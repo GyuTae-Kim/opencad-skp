@@ -256,7 +256,10 @@ describe('측정값 칸(Vcb)', () => {
     expect(clear.hidden).toBe(true);
     vcb.setGuides(3);
     expect(clear.hidden).toBe(false);
-    expect(clear.getAttribute('aria-label')).toBe('안내점 3개 지우기');
+    // 244차(WCAG 2.5.3): 이름은 보이는 글(「안내점 3」 — 따로 단 이름 없음), 무엇을 하는지는 풀이(title). 전에는 풀이가 이름이라 영어·중국어·독일어에서 보이는 글을 품지 않았다(labelname244)
+    expect(clear.hasAttribute('aria-label')).toBe(false);
+    expect(clear.textContent).toBe('안내점 3');
+    expect(clear.title).toBe('안내점 3개 지우기');
     clear.click();
     expect(onClearGuides).toHaveBeenCalledTimes(1);
     expect(clear.hidden).toBe(true);
@@ -272,10 +275,12 @@ describe('측정값 칸(Vcb)', () => {
     vcb.setGuides(0, 2);
     expect(clear.hidden).toBe(false);
     expect(clear.textContent).toBe('안내선 2');
-    expect(clear.getAttribute('aria-label')).toBe('안내선 2개 지우기');
+    expect(clear.title).toBe('안내선 2개 지우기');
     vcb.setGuides(1, 2);
     expect(clear.textContent).toBe('안내 3');
-    expect(clear.getAttribute('aria-label')).toBe('안내점 1개와 안내선 2개 지우기');
+    expect(clear.title).toBe('안내점 1개와 안내선 2개 지우기');
+    // 244차: 이름은 보이는 글(풀이 「안내점 1개와 안내선 2개 지우기」는 보이는 「안내 3」을 품지 않았다 — 다섯 언어 모두)
+    expect(clear.hasAttribute('aria-label')).toBe(false);
     vcb.setGuides(0, 0);
     expect(clear.hidden).toBe(true);
   });

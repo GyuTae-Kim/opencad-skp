@@ -184,7 +184,10 @@ export class Vcb {
     if (!this.editingValue) this.input.value = text;
   }
 
-  /** 안내점·안내선 수(있으면 지우기 단추 — 한 가지만 있으면 그 이름, 둘 다 있으면 "안내 n") */
+  /**
+   * 안내점·안내선 수(있으면 지우기 단추 — 한 가지만 있으면 그 이름, 둘 다 있으면 "안내 n"). 244차(WCAG 2.5.3): 이름은 보이는 글(따로 달지 않음 — 173차 꼴),
+   * 무엇을 하는지는 풀이(title — 화면 읽기 설명). 전에는 풀이가 이름이라 영어·중국어·독일어에서 수 차례가 달라 보이는 글을 품지 않았고, 둘 다 있으면 다섯 언어 모두 「안내 n」을 품지 않았다
+   */
   setGuides(points: number, lines = 0): void {
     const p = Math.max(0, points | 0);
     const l = Math.max(0, lines | 0);
@@ -192,9 +195,7 @@ export class Vcb {
     this.clearBtn.hidden = !(n > 0);
     this.leave(this.clearBtn);
     this.guideCount.textContent = !n ? '' : !l ? `안내점 ${p}` : !p ? `안내선 ${l}` : `안내 ${n}`;
-    const t = !l ? `안내점 ${p}개 지우기` : !p ? `안내선 ${l}개 지우기` : `안내점 ${p}개와 안내선 ${l}개 지우기`;
-    this.clearBtn.title = t;
-    this.clearBtn.setAttribute('aria-label', t);
+    this.clearBtn.title = !l ? `안내점 ${p}개 지우기` : !p ? `안내선 ${l}개 지우기` : `안내점 ${p}개와 안내선 ${l}개 지우기`;
   }
 
   /** 고른 안내(안내점·안내선, 없으면 null): 있으면 그 하나를 지우는 단추를 보인다 */
