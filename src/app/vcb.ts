@@ -21,10 +21,13 @@ import { DEFAULT_UNITS, parseAngle, parseLength, usesDecimalComma, type UnitsDis
 /** 칸이 받는 값: 줄자 길이 · 각도기 각도 */
 export type VcbKind = 'length' | 'angle';
 
-/** 칸 종류별 글 */
+/**
+ * 칸 종류별 글. bad(못 읽은 값)는 받는 꼴의 예시를 든다(245차 — WCAG 3.3.3: 전에는 「길이를 읽지 못했습니다」뿐이라 무엇을 치면 되는지 몰랐다).
+ * 예시는 parseLength·parseAngle이 읽는 꼴이고, 사전 값도 그 언어 화면에서 칸이 읽는 꼴(독일어는 소수 쉼표 — usesDecimalComma)
+ */
 const KIND_TEXT: Readonly<Record<VcbKind, { label: string; title: string; go: string; empty: string; bad: string }>> = {
-  length: { label: '길이', title: '길이를 치고 Enter: 시작점에서 그 길이에 안내점을 찍습니다', go: '길이 넣기', empty: '길이를 치세요', bad: '길이를 읽지 못했습니다' },
-  angle: { label: '각도', title: '각도(도, 경사 1:6)를 치고 Enter: 중심을 지나 그 각도로 돈 안내선을 둡니다', go: '각도 넣기', empty: '각도를 치세요', bad: '각도를 읽지 못했습니다' },
+  length: { label: '길이', title: '길이를 치고 Enter: 시작점에서 그 길이에 안내점을 찍습니다', go: '길이 넣기', empty: '길이를 치세요', bad: '길이를 읽지 못했습니다 — 수로 치세요(예: 1200 · 1.2 m · 5\'6")' },
+  angle: { label: '각도', title: '각도(도, 경사 1:6)를 치고 Enter: 중심을 지나 그 각도로 돈 안내선을 둡니다', go: '각도 넣기', empty: '각도를 치세요', bad: '각도를 읽지 못했습니다 — 도나 경사로 치세요(예: 30 · 22.5° · 1:6)' },
 };
 
 export interface VcbOptions {
@@ -115,8 +118,11 @@ export class Vcb {
     });
     this.input.addEventListener('input', () => this.setMessage(null));
     this.input.addEventListener('blur', () => {
-      // 아무것도 바꾸지 않고 나가면 다시 지금 값을 보인다
-      if (this.input.value === this.live || !this.input.value.trim()) this.stopEditing();
+      // 아무것도 바꾸지 않고 나가면 다시 지금 값을 보이고 그 알림(친 것이 없음 등)도 거둔다(245차 — 전에는 칸이 맞는 지금 값으로 돌아간 뒤에도 말풍선·aria-invalid가 남아
+      // 화면 읽기가 지금 값을 잘못된 값으로 읽었다, WCAG 3.3.1). 친 글이 남은 채 나가면 그 글이 칸에 보이는 동안 알림도 남는다
+      if (this.input.value !== this.live && this.input.value.trim()) return;
+      this.stopEditing();
+      this.setMessage(null);
     });
     this.input.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
@@ -264,12 +270,16 @@ export class Vcb {
 
   /** 입력 그만두기(Esc) */
   cancel(): void {
-    this.setMessage(null);
     this.finish();
   }
 
+  /**
+   * 넣음·Esc 뒤: 지금 값으로 돌아가며 알림을 거둔다(245차 — 넣지 못한 까닭(커서 방향·시작점) 뒤 고치지 않고 다시 넣어 들어가면 전에는 거두지 않아,
+   * 칸이 지금 값으로 돌아간 뒤에도 말풍선·aria-invalid가 남았다 — WCAG 3.3.1)
+   */
   private finish(): void {
     this.stopEditing();
+    this.setMessage(null);
     if (this.opts.returnFocus) this.opts.returnFocus();
     else this.input.blur();
   }

@@ -128,7 +128,7 @@ const FLOAT: Readonly<Record<string, Float>> = {
   '.trow .twisty::after': { row: 13, verdict: 'none', what: '펼치기 투명 누름 자리', why: '칠하지 않음' },
   '.measure-bar': { row: 14, verdict: 'whole-fixed', what: '측정 띠·고른 것 카드·카메라 띠 — 카메라 띠가 측정 띠를, 띠 안 목록·잠글 방향 줄이 장면 탭을', why: '같은 z 3 — DOM 뒤가 위(184차 ②)' },
   '.vcb': { row: 15, verdict: 'partial', what: '넓은 화면 측정값 칸 — 캔버스', why: '카메라 띠는 184차 liftAbove로 비킴' },
-  '.vcb-msg': { row: 16, verdict: 'whole-fixed', what: '측정값 칸 말풍선 — 띠 안이면 첫 줄 버튼', why: '두 줄 말풍선이 버튼 높이를 넘음(아래 it), 넣기 잘못 뒤 입력·Esc에만 거둠' },
+  '.vcb-msg': { row: 16, verdict: 'whole-fixed', what: '측정값 칸 말풍선 — 띠 안이면 첫 줄 버튼', why: '두 줄 말풍선이 버튼 높이를 넘음(아래 it), 넣기 잘못 뒤 입력·Esc·넣음에 거두고 친 글이 남은 떠남에는 남음(245차)' },
   '.walk-stick': { row: 17, verdict: 'partial', what: '조이스틱 — 캔버스', why: '초점 받지 않음' },
   '.anno-layer': { row: 18, verdict: 'partial', what: '문자·치수 라벨 — 캔버스', why: '누르기 통과' },
   '.measure-tip': { row: 19, verdict: 'partial', what: '측정 툴팁 — 캔버스', why: '242차 Esc로 닫힘' },
@@ -229,7 +229,7 @@ const EVIDENCE: Readonly<Record<number, readonly Src[]>> = {
     ['src/app/app.ts', /if \(this\.menu && ev\.key === 'Escape'\) \{/],
     ['src/app/picklist.ts', /closeOutside\(\[menu\], \(\) => this\.close\(\)\)/],
   ],
-  // 16: 말풍선은 칸 안(칸이 띠 안 relative·z 3), 입력·Esc·숨김에만 거두고 칸을 떠나도 남는다
+  // 16: 말풍선은 칸 안(칸이 띠 안 relative·z 3), 입력·Esc·숨김·넣음에 거두고 친 글이 남은 채 칸을 떠나도 남는다(245차 — 지금 값으로 돌아간 떠남에는 거둠)
   16: [
     ['src/app/vcb.ts', /this\.clearBtn,\n\s*this\.msg,\n\s*\);/],
     ['src/app/vcb.ts', /this\.input\.addEventListener\('input', \(\) => this\.setMessage\(null\)\);/],

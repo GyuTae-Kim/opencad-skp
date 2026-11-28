@@ -1,0 +1,240 @@
+// @vitest-environment jsdom
+/**
+ * 245차: 입력 오류 알림(WCAG 3.3.1 Error Identification·3.3.3 Error Suggestion — 다섯 언어 화면).
+ * 받을 수 없는 값을 넣으면 (가) 오류가 글로 알려지고(색·모양만이 아니라), (나) 그 칸에 이어지며(aria-invalid·aria-describedby), (다) 고칠 길을 알면 제안한다(받는 꼴).
+ * 조용히 가장 가까운 허용 값으로 맞추고 그 값이 칸에 보이면 오류가 아니다. 3D 보기 캔버스 키 입력(가상 커서)은 값 칸이 아니라 셈 밖.
+ * (1) src에서 값을 받는 칸(input·textarea·select를 만드는 자리)은 모두 감사 표(.runtime/r245/progress.md — 아래 ROWS·FIELDS)의 한 줄이다. 새 칸은 표에 판정을 더한 뒤.
+ * (2) 오류 글을 내는 칸 가운데 칸에 이을 수 있는 것은 측정값 칸(vcb.ts) 하나(파일 칸은 숨은 칸이라 알림 상자가 열기 동작의 답 — 228·229차). 측정값 칸을 번역층과 함께 붙이고
+ *     언어마다(공용 언어 메뉴) 못 읽는 글을 쳐(input) Enter(requestSubmit — 칸에서 Enter와 같은 폼 넣기)로 넣어 (가)(나)(다)를 본다 — (다)는 말풍선이 든 예시를
+ *     그 언어 화면에서 쳐 넣어 모두 들어가는지(독일어는 소수 쉼표 — 236차: 측정값 칸 읽기만 화면 언어를 따름).
+ * 245차 고친 것: 못 읽은 길이·각도 알림이 받는 꼴을 말하지 않았다(3.3.3) → 꼴 예시를 든 글. 넣지 못한 까닭(커서 방향 — 칸 글이 아니라 상태) 뒤 고치지 않고 넣어 들어가거나
+ *     친 것 없이 Enter한 뒤 떠나 칸이 지금 값으로 돌아가도 말풍선·aria-invalid가 남아, 맞는 지금 값을 잘못된 값으로 읽었다(3.3.1) → 넣음·지금 값으로 돌아간 떠남에 거둔다
+ *     (못 읽는 글이 칸에 남은 채 떠나면 그 글이 보이는 동안 오류도 남긴다).
+ * 기다림은 조건과 마감 시간(공용 규칙 13번 — 번역층은 DOM이 잇달아 조용할 때까지).
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { installLocalization, uiText } from '../../src/app/i18n';
+import { Vcb, type VcbKind } from '../../src/app/vcb';
+
+const CODES = ['ko', 'en', 'ja', 'zh-CN', 'de'] as const;
+type Code = (typeof CODES)[number];
+
+// ───────────────────────── (1) 값 칸 감사 표 ─────────────────────────
+
+/** 표 줄 → 칸·받을 수 없는 값 처리·판정(.runtime/r245/progress.md 표) */
+const ROWS: Record<number, { what: string; handling: string; verdict: string }> = {
+  1: { what: '측정값 칸(줄자 길이·각도기 각도)', handling: '오류 글(말풍선 role=status)', verdict: '(가)(나)(다) 지킴 — 245차 고침(꼴 예시·넣음과 떠남에 거둠)' },
+  2: { what: '구성 찾기 칸', handling: '받을 수 없는 값 없음(0개는 결과 글 — aria-live)', verdict: '셈 밖' },
+  3: { what: '단면 위치 막대(range 0~1000)', handling: '브라우저가 범위 안 값만(맞출 값 없음 — aria-valuetext)', verdict: '셈 밖' },
+  4: { what: '시야각 막대(range 10~120)', handling: '브라우저가 범위 안 값만(setFov도 같은 한도)', verdict: '셈 밖' },
+  5: { what: '파일 칸(숨김 — 열기 버튼이 엶)', handling: '오류 글(알림 상자 role=alert — 크기 한도·SKP 아님·옛 판)', verdict: '(가)(다) 지킴, (나) 이을 칸 없음 — 둠' },
+  6: { what: '그림 저장 크기(radio)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
+  7: { what: '그림 저장 체크(배경 투명·글 넣기)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
+  8: { what: '보이기 체크(보기 켜기·태그·태그 폴더·윤곽 줄·나무 줄·찾은 줄)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
+  9: { what: '긴 값 칸(textarea readonly)', handling: '읽기만', verdict: '셈 밖' },
+  10: { what: '복사 칸(화면 밖 임시 textarea)', handling: '사용자 칸 아님', verdict: '셈 밖' },
+};
+/** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
+const FIELDS: Record<string, [kind: string, row: number][]> = {
+  'app/app.ts': [['range', 3], ['range', 4], ['file', 5]],
+  'app/attrview.ts': [['textarea', 9]],
+  'app/clipboard.ts': [['textarea', 10]],
+  'app/exporter.ts': [['radio', 6], ['checkbox', 7]],
+  'app/infotab.ts': [['checkbox', 8], ['search', 2], ['checkbox', 8], ['checkbox', 8]],
+  'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],
+  'app/vcb.ts': [['text', 1]],
+};
+const SRC = resolve(__dirname, '../../src');
+const tsFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? tsFiles(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : []));
+const MAKE = /\bh\(\s*'(input|textarea|select)'|createElement\(\s*'(input|textarea|select)'/g;
+
+// ───────────────────────── (2) 측정값 칸 — 다섯 언어 ─────────────────────────
+
+/** 245차 못 읽은 값 알림 원문(vcb.ts KIND_TEXT bad) */
+const BAD: Record<VcbKind, string> = {
+  length: '길이를 읽지 못했습니다 — 수로 치세요(예: 1200 · 1.2 m · 5\'6")',
+  angle: '각도를 읽지 못했습니다 — 도나 경사로 치세요(예: 30 · 22.5° · 1:6)',
+};
+/** 예시를 차례로 넣으면 칸이 넘기는 값(길이 mm — 기본 단위 mm, 각도 도) */
+const WANT: Record<VcbKind, number[]> = { length: [1200, 1200, 1676.4], angle: [30, 22.5, (Math.atan2(1, 6) * 180) / Math.PI] };
+const round = (v: number): number => Math.round(v * 1e6) / 1e6;
+/** 말풍선 끝 괄호 안 예시(머리 「예:」·「e.g.」·「例:」·「例如：」·「z. B.」를 떼고 「 · 」로 나눔) */
+const examples = (text: string): string[] =>
+  (/[(（]([^()（）]*)[)）]$/.exec(text.trim())?.[1] ?? '')
+    .replace(/^(?:예|e\.g\.|例如|例|z\. B\.)\s*[:：]?\s*/, '')
+    .split(' · ')
+    .filter(Boolean);
+
+/** DOM이 매크로 작업 세 차례 잇달아 조용할 때까지(MutationObserver — 공용 규칙 13번, 마감 5초) */
+async function settle(): Promise<void> {
+  let changed = false;
+  const watch = new MutationObserver(() => {
+    changed = true;
+  });
+  watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  try {
+    for (let quiet = 0, end = Date.now() + 5_000; quiet < 3 && Date.now() < end; ) {
+      changed = false;
+      await new Promise((r) => setTimeout(r, 0));
+      quiet = changed ? 0 : quiet + 1;
+    }
+  } finally {
+    watch.disconnect();
+  }
+}
+/** 공용 언어 메뉴로 바꾼다(사전을 받은 뒤 번역층까지 — 조건을 마감 시간 안에서 기다림) */
+async function choose(code: Code): Promise<void> {
+  document.querySelector<HTMLButtonElement>(`.language-list [data-language="${code}"]`)!.click();
+  for (const end = Date.now() + 5_000; document.documentElement.lang !== code && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  await settle();
+}
+
+let dispose: (() => void) | undefined;
+let vcb: Vcb;
+/** 3D 보기 자리(넣거나 Esc한 뒤 초점이 가는 곳 — app.ts returnFocus) */
+let view: HTMLButtonElement;
+/** 측정 도구의 답(넣지 못한 까닭 글, 넣었으면 null) */
+let answer: string | null = null;
+const got: number[] = [];
+const msg = (): HTMLElement => vcb.el.querySelector<HTMLElement>('.vcb-msg')!;
+const invalid = (): string | null => vcb.input.getAttribute('aria-invalid');
+/** 칸에 초점을 두고 글을 친다(input 사건) */
+const type = (text: string): void => {
+  vcb.input.focus();
+  vcb.input.value = text;
+  vcb.input.dispatchEvent(new Event('input', { bubbles: true }));
+};
+/** Enter: 칸의 폼 넣기(requestSubmit — 칸에서 Enter와 같은 submit 사건) */
+const enter = async (): Promise<void> => {
+  vcb.el.requestSubmit();
+  await settle();
+};
+
+beforeAll(async () => {
+  history.replaceState(null, '', '/opencad-skp/');
+  const root = document.body.appendChild(document.createElement('div'));
+  view = root.appendChild(document.createElement('button'));
+  vcb = new Vcb({ onSubmit: (v) => (got.push(v), answer), onClearGuides: () => {}, returnFocus: () => view.focus() });
+  root.append(vcb.el);
+  vcb.show(true);
+  dispose = await installLocalization(root);
+  await settle();
+});
+afterAll(() => {
+  dispose?.();
+  dispose = undefined;
+  document.body.innerHTML = '';
+  history.replaceState(null, '', '/');
+});
+
+describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
+  it('src에서 값을 받는 칸(input·textarea·select를 만드는 자리)은 모두 감사 표의 한 줄 — 파일마다 원문 차례의 칸 꼴이 표와 같다(새 칸은 표에 판정을 더한 뒤)', () => {
+    const found: Record<string, string[]> = {};
+    const invalidAt: string[] = [];
+    const editable: string[] = [];
+    for (const path of tsFiles(SRC)) {
+      const s = readFileSync(path, 'utf8');
+      const rel = path.slice(SRC.length + 1).split('\\').join('/');
+      for (const m of s.matchAll(MAKE)) {
+        const tag = m[1] ?? m[2]!;
+        const from = m.index ?? 0;
+        (found[rel] ??= []).push(tag === 'input' ? (/type:\s*'(\w+)'/.exec(s.slice(from, from + 300))?.[1] ?? 'text') : tag);
+      }
+      if (s.includes("'aria-invalid'")) invalidAt.push(rel);
+      if (/contentEditable\s*=|['"]contenteditable['"]\s*[:,]/.test(s)) editable.push(rel);
+    }
+    expect(found).toEqual(Object.fromEntries(Object.entries(FIELDS).map(([f, list]) => [f, list.map(([kind]) => kind)])));
+    // 표의 줄은 모두 쓰이고(같은 꼴은 같은 줄), 칸에 잘못된 값을 다는 곳은 오류 글을 내는 측정값 칸뿐, 글을 고치는 칸(contenteditable)은 없음
+    expect([...new Set(Object.values(FIELDS).flatMap((list) => list.map(([, row]) => row)))].sort((a, b) => a - b)).toEqual(Object.keys(ROWS).map(Number));
+    expect(invalidAt).toEqual(['app/vcb.ts']);
+    expect(ROWS[FIELDS['app/vcb.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
+    expect(editable).toEqual([]);
+  });
+
+  it('(가)(나)(다) 다섯 언어: 못 읽는 글을 쳐 Enter하면 보이는 말풍선 글(그 언어 사전 값)이 칸의 설명이고 aria-invalid, 그 글이 든 예시는 그 언어 화면에서 쳐 넣으면 모두 들어간다', async () => {
+    const left: string[] = [];
+    for (const lang of CODES) {
+      await choose(lang);
+      for (const kind of ['length', 'angle'] as const) {
+        const at = `${lang} ${kind}`;
+        vcb.setKind(kind);
+        vcb.setLive(kind === 'length' ? '100 mm' : '45.0°');
+        answer = null;
+        type('abc');
+        await enter();
+        const m = msg();
+        const text = m.textContent ?? '';
+        // (가) 글로(색만이 아니라): 보이는 말풍선·알림 칸(role=status), 한국어 밖 언어는 한글 없음
+        expect([m.hidden, m.getAttribute('role'), text !== ''], at).toEqual([false, 'status', true]);
+        if (lang !== 'ko') expect(text, at).not.toMatch(/[가-힣]/);
+        // (나) 칸에 이음: 잘못된 값 표시와 설명(말풍선)
+        expect([invalid(), vcb.input.getAttribute('aria-describedby')?.split(/\s+/).includes(m.id)], at).toEqual(['true', true]);
+        // (다) 받는 꼴 예시 셋 — 그 언어 화면에서 차례로 쳐 넣으면 모두 들어가고 말풍선·aria-invalid를 거둔다
+        const ex = examples(text);
+        expect(ex.length, `${at}: ${text}`).toBe(3);
+        got.length = 0;
+        for (const e of ex) {
+          type(e);
+          await enter();
+          if (!m.hidden || invalid() !== null) left.push(`${at}: 「${e}」 → ${m.textContent}`);
+        }
+        expect(got.map(round), at).toEqual(WANT[kind].map(round));
+        // 글은 그 언어 사전의 통째 열쇠 값(조각마다 옮긴 글이 아님)
+        expect(text, at).toBe(uiText(BAD[kind]));
+      }
+    }
+    expect(left).toEqual([]);
+  });
+
+  it('넣지 못한 까닭(커서 방향 — 칸 글이 아니라 상태) 뒤 고치지 않고 넣기 버튼으로 넣어 들어가면 말풍선·aria-invalid를 거둔다(다섯 언어)', async () => {
+    const left: string[] = [];
+    const go = vcb.el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    for (const lang of CODES) {
+      await choose(lang);
+      vcb.setKind('length');
+      vcb.setLive('100 mm');
+      answer = '커서를 잴 방향으로 옮긴 뒤 치세요';
+      type('250');
+      await enter();
+      expect([msg().hidden, msg().textContent, invalid()], lang).toEqual([false, uiText('커서를 잴 방향으로 옮긴 뒤 치세요'), 'true']);
+      // 커서를 옮긴 뒤(이제 측정 도구가 넣음) 손가락으로 넣기 버튼 — 칸 글은 그대로(250)
+      answer = null;
+      go.focus();
+      go.click();
+      await settle();
+      if (!msg().hidden || invalid() !== null) left.push(`${lang}: ${msg().textContent} · aria-invalid=${invalid()}`);
+      expect(vcb.input.value, lang).toBe('100 mm');
+    }
+    expect(left).toEqual([]);
+  });
+
+  it('친 것 없이 Enter한 뒤 떠나면(칸이 지금 값으로 돌아감) 거두고, 못 읽는 글이 칸에 남은 채 떠나면 그 글이 보이는 동안 남겼다가 Esc로 거둔다(다섯 언어)', async () => {
+    const left: string[] = [];
+    for (const lang of CODES) {
+      await choose(lang);
+      vcb.setKind('length');
+      vcb.setLive('100 mm');
+      answer = null;
+      type('');
+      await enter();
+      expect([msg().hidden, msg().textContent, invalid()], lang).toEqual([false, uiText('길이를 치세요'), 'true']);
+      view.focus();
+      await settle();
+      if (vcb.input.value !== '100 mm' || !msg().hidden || invalid() !== null) left.push(`${lang}: ${vcb.input.value} · ${msg().textContent} · aria-invalid=${invalid()}`);
+      // 못 읽는 글이 남은 채 떠남: 칸에 그 글이 보이는 동안 오류도 남는다 → Esc로 거둠(지금 값으로)
+      type('abc');
+      await enter();
+      view.focus();
+      await settle();
+      expect([vcb.input.value, msg().hidden, invalid()], lang).toEqual(['abc', false, 'true']);
+      vcb.input.focus();
+      vcb.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await settle();
+      expect([vcb.input.value, msg().hidden, invalid()], lang).toEqual(['100 mm', true, null]);
+    }
+    expect(left).toEqual([]);
+  });
+});
