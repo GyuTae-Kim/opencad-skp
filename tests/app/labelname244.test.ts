@@ -1,0 +1,529 @@
+// @vitest-environment jsdom
+/**
+ * 244차: 보이는 이름표가 이름에 드는지(WCAG 2.5.3 Label in Name — 말로 조작하는 사용자가 화면에 보이는 낱말로 그 칸을 부를 수 있게).
+ * 글이 보이는 누를 칸은 접근 이름(aria-labelledby·aria-label·이름표·이름이 되는 title)이 보이는 글을 담아야 한다. 대소문자·문장부호·기호는 가리지 않고(NFKC·소문자·문장부호와 기호는 빈칸),
+ * 아이콘만 있는 칸은 셈 밖, 보이는 글 뒤에 단축키 「(F)」를 붙인 이름은 담는다. 번역층은 보이는 글과 aria-label을 따로 옮기므로 다섯 언어 화면에서 센다.
+ * (1) 실제 앱 틀(SkpViewerApp.mount)을 넓은 손가락 화면(1920×1080 — 도구 막대 글이 모두 보이고 측정 띠도 쓰는 꼴, 좁은 화면은 도구 막대·제목 막대 글이 숨어 아이콘만)으로 한 번 붙이고 번역층을 건 뒤,
+ *     언어마다(ko → en → ja → zh-CN → de, 공용 언어 메뉴로) 처음 화면·문서(장면 탭·상태 막대)·패널 네 탭(나무 모두 펼침)·측정·고른 것·카메라 띠·새 판 띠·측정값 칸(안내 수 세 꼴)·
+ *     앱 설정 메뉴·받기 실패 알림을 차례로 그려, 누를 수 있는 마디(targetsize235 CLICK) 가운데 글이 보이는 것마다 보이는 글(styles.css의 display 규칙으로 숨는 글·svg·aria-hidden은 뺌.
+ *     입력은 이름표 글 — 수·칩은 값이라 뺌(172차) — 이나 자리 글)과 이름(aria-labelledby → aria-label → 이름표 → 자리 글 → 글 → title)을 견준다.
+ *     줄 번호는 누르는 칸 표(targetsize235 AUDIT·KEYS — .runtime/r235·r239/progress.md)와 같고, 줄마다 이름 꼴(NAMES — .runtime/r244/progress.md 표)에 없는 꼴이면(새로 따로 단 이름) 실패한다.
+ * (2) 그리지 않는 칸(측정 도구 조각이 붙이는 고른 것 카드의 안내 버튼 셋, 이름이 파일 글 틀인 칸)은 같은 언어 화면에서 보이는 글 열쇠와 이름 열쇠를 앱 번역(uiText)으로 견준다.
+ * (3) src/app에서 이름을 따로 다는 글자 수(파일마다)가 표와 같아야 한다(새 자리는 그 칸의 보이는 글·이름을 표에 더한 뒤 — 그리지 않는 상태의 칸도 놓치지 않게).
+ * 244차 고친 것: 측정값 칸 안내 수 ✕(「안내점 3」)는 이름이 풀이(「안내점 3개 지우기」)라 영어·중국어·독일어에서 수 차례가 달라 보이는 글을 품지 않았고, 안내점·안내선이 함께면
+ *     다섯 언어 모두 「안내 3」을 품지 않았다 → 이름을 보이는 글로(173차 꼴 — 풀이는 title 설명). 중국어 고른 것 카드 「全部」 버튼 이름 选择所有可见参考对象 → 选择全部可见参考对象.
+ * 기다림은 조건과 마감 시간(공용 규칙 13번 — 번역층·다시 그리기는 DOM이 잇달아 조용할 때까지).
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { skpToScene } from '../../src/index';
+import { createDoc, type SkpDoc } from '../../src/app/doc';
+import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
+import { installLocalization, uiText } from '../../src/app/i18n';
+import { SkpViewerApp } from '../../src/app/app';
+import type { Panel } from '../../src/app/panel';
+import type { Vcb } from '../../src/app/vcb';
+import { GUIDE_DELETE_TEXT, GUIDE_HIDE_LABEL, GUIDE_HIDE_TEXT, GUIDE_SELECT_ALL_LABEL, GUIDE_SELECT_ALL_TEXT, guideDeleteLabel } from '../../src/app/measure';
+
+const CODES = ['ko', 'en', 'ja', 'zh-CN', 'de'] as const;
+type Code = (typeof CODES)[number];
+
+// ───────────────────────── styles.css의 display 규칙(넓은 마우스 화면) ─────────────────────────
+
+interface Rule {
+  sels: string[];
+  body: string;
+  media: string[];
+}
+/** 규칙 목록(targetsize235 readRules — 주석을 뺀 글, @media는 조건을 쌓고 다른 @ 규칙은 건너뜀) */
+function readRules(src: string, media: string[] = [], out: Rule[] = []): Rule[] {
+  for (let i = 0; ; ) {
+    const open = src.indexOf('{', i);
+    if (open < 0) return out;
+    let depth = 1;
+    let j = open + 1;
+    for (; j < src.length && depth; j++) depth += src[j] === '{' ? 1 : src[j] === '}' ? -1 : 0;
+    const head = src.slice(i, open).trim();
+    const inner = src.slice(open + 1, j - 1);
+    if (head.startsWith('@media')) readRules(inner, [...media, head.slice(6).trim()], out);
+    else if (!head.startsWith('@')) out.push({ sels: head.split(',').map((s) => s.trim()), body: inner, media });
+    i = j;
+  }
+}
+const RULES = readRules(readFileSync(resolve(__dirname, '../../src/app/styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+
+/**
+ * 넓은 손가락 화면(1920×1080, pointer: coarse — 터치 모니터·큰 태블릿 가로): 도구 막대 글을 숨기는 폭 조건(1,679.98px) 위라 도구 막대·제목 막대 글이 모두 보이고,
+ * 측정·고른 것 띠도 보인다(styles.css 1768 — 넓은 마우스 화면은 측정 띠를 쓰지 않음). 마우스에서만 보이는 글은 처음 화면 끌어 놓기 칸 안내 둘(.fine-only — 칸 이름은 글)뿐
+ */
+const XL = { w: 1920, h: 1080, coarse: true };
+function feature(f: string): boolean {
+  const q = f.trim().match(/^\(\s*([\w-]+)\s*:\s*([^)]*?)\s*\)$/);
+  if (!q) return ['screen', 'all'].includes(f.trim());
+  const [, k, v] = q as unknown as [string, string, string];
+  if (k === 'pointer') return v === (XL.coarse ? 'coarse' : 'fine');
+  if (k === 'max-width') return XL.w <= parseFloat(v);
+  if (k === 'min-width') return XL.w >= parseFloat(v);
+  if (k === 'max-height') return XL.h <= parseFloat(v);
+  if (k === 'min-height') return XL.h >= parseFloat(v);
+  return false;
+}
+const mediaMatch = (q: string): boolean => q.split(',').some((part) => part.split(/\s+and\s+/).every((f) => feature(f)));
+
+/** 선택자 구체성(id·클래스·속성·가짜 클래스·태그 — :not() 등은 안 선택자로 셈) */
+function spec(sel: string): number {
+  const s = sel.replace(/:(?:not|is|has)\(([^()]*)\)/g, ' $1 ');
+  const ids = s.match(/#[\w-]+/g)?.length ?? 0;
+  const cls = s.match(/\.[\w-]+|\[[^\]]*\]|:[\w-]+/g)?.length ?? 0;
+  const tags = s.replace(/\[[^\]]*\]/g, '').match(/(?:^|[\s>+~])[a-z][\w-]*/gi)?.length ?? 0;
+  return ids * 10_000 + cls * 100 + tags;
+}
+interface Display {
+  sel: string;
+  spec: number;
+  order: number;
+  important: boolean;
+  none: boolean;
+}
+/** 마지막 겹 선택자의 첫 클래스(없으면 태그, 그것도 없으면 *)로 나눈 display 규칙(가짜 요소 규칙은 뺌) */
+const DISPLAY = new Map<string, Display[]>();
+RULES.forEach((r, order) => {
+  if (!r.media.every(mediaMatch)) return;
+  const d = [...r.body.matchAll(/(?:^|;)\s*display\s*:\s*([^;]+)/g)].at(-1)?.[1]?.trim();
+  if (!d) return;
+  for (const sel of r.sels) {
+    if (sel.includes('::')) continue;
+    const last = sel.replace(/\([^()]*\)/g, '()').trim().split(/\s*[\s>+~]\s*/).pop() ?? '';
+    const key = last.match(/\.([\w-]+)/) ? `.${last.match(/\.([\w-]+)/)![1]}` : (last.match(/^[a-z][\w-]*/i)?.[0].toLowerCase() ?? '*');
+    const list = DISPLAY.get(key) ?? [];
+    DISPLAY.set(key, list);
+    list.push({ sel, spec: spec(sel), order, important: d.includes('!important'), none: /^none\b/.test(d) });
+  }
+});
+const beats = (a: Display, b: Display): boolean => (a.important !== b.important ? a.important : a.spec !== b.spec ? a.spec > b.spec : a.order > b.order);
+/** 그 요소 자신이 display: none인가(맞는 규칙 가운데 !important·구체성·원문 차례로 이기는 것, 인라인 style) */
+function cssNone(el: Element): boolean {
+  let best: Display | undefined;
+  for (const key of ['*', el.localName, ...[...el.classList].map((c) => `.${c}`)])
+    for (const r of DISPLAY.get(key) ?? []) {
+      if (best && !beats(r, best)) continue;
+      let hit = false;
+      try {
+        hit = el.matches(r.sel);
+      } catch {
+        hit = false;
+      }
+      if (hit) best = r;
+    }
+  const inline = (el as HTMLElement).style?.display;
+  if (inline && !best?.important) return inline === 'none';
+  return !!best?.none;
+}
+let selfCache = new Map<Element, boolean>();
+const selfShown = (el: Element): boolean => {
+  let v = selfCache.get(el);
+  if (v === undefined) selfCache.set(el, (v = !el.hasAttribute('hidden') && !cssNone(el)));
+  return v;
+};
+const shown = (el: Element): boolean => {
+  for (let e: Element | null = el; e && e !== document.body; e = e.parentElement) if (!selfShown(e)) return false;
+  return true;
+};
+
+// ───────────────────────── 보이는 글과 이름 ─────────────────────────
+
+/** 비교 꼴: NFKC·소문자, 문장부호·기호는 빈칸, 빈칸은 하나로 */
+const norm = (s: string): string =>
+  s
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+/** 이름표의 값 칸(수·칩·시야각 값 — 172차: 이름표가 아니라 값) */
+const VALUE = '.count, .chip, .fov-value';
+/** 보이는 글 마디(숨은 요소·그림·aria-hidden·입력은 뺌) */
+function seen(el: Element, skip?: string): string {
+  let out = '';
+  for (const n of el.childNodes) {
+    if (n.nodeType === Node.TEXT_NODE) out += n.nodeValue ?? '';
+    else if (n instanceof Element && !n.matches('svg, [aria-hidden="true"], input, textarea, select, script, style') && !(skip && n.matches(skip)) && selfShown(n)) out += seen(n, skip);
+  }
+  return out;
+}
+const labelable = (el: Element): el is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement => el.matches('input, textarea, select');
+const labelsOf = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, skip?: string): string => [...(el.labels ?? [])].map((l) => seen(l, skip)).join(' ');
+/** 보이는 글: 입력은 이름표 글(값 칸 뺌), 없으면 빈 칸의 자리 글. 그 밖은 보이는 글 마디 */
+function visible(el: Element): string {
+  if (!labelable(el)) return seen(el);
+  const l = labelsOf(el, VALUE);
+  if (norm(l)) return l;
+  const ph = el.getAttribute('placeholder');
+  return ph && !el.value ? ph : '';
+}
+type Way = 'labelledby' | 'aria-label' | 'label' | 'placeholder' | 'content' | 'title';
+/** 접근 이름과 그 출처(aria-labelledby → aria-label → 이름표 → 자리 글 → 글 → title — 이 앱이 쓰는 갈래만) */
+function nameOf(el: Element): [string, Way] {
+  const by = el.getAttribute('aria-labelledby');
+  if (by) return [by.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' '), 'labelledby'];
+  const al = el.getAttribute('aria-label');
+  if (al?.trim()) return [al, 'aria-label'];
+  if (labelable(el)) {
+    const l = labelsOf(el);
+    if (norm(l)) return [l, 'label'];
+    const ph = el.getAttribute('placeholder');
+    if (ph) return [ph, 'placeholder'];
+  } else {
+    const c = seen(el);
+    if (norm(c)) return [c, 'content'];
+  }
+  return [el.getAttribute('title') ?? '', 'title'];
+}
+
+// ───────────────────────── 누르는 칸 표(targetsize235 AUDIT 그대로 — 줄 번호 같음) ─────────────────────────
+
+const AUDIT: readonly (readonly [sel: string, row: number])[] = [
+  ['.trow .twisty', 15],
+  [".prow.pick > input[type='checkbox']", 16],
+  ['.fov-range', 25],
+  ['.sec-range', 6],
+  ['label input', 17],
+  ['label.vcb-label', 24],
+  ['label.fov', 25],
+  ['label.prow', 14],
+  ['.prow.pick', 14],
+  ['.ml-copy-btn', 12],
+  ['.mini-btn', 11],
+  ['.seg-btn', 13],
+  ['.resizer', 36],
+  ['.ptab', 9],
+  ['.scene-tab', 7],
+  ['.scene-play', 8],
+  ['.icon-btn', 10],
+  ['.language-trigger', 3],
+  ['.language-list button', 4],
+  ['.menu-item', 30],
+  ['.titlebar .tbtn', 1],
+  ['.tbtn', 5],
+  ['a.brand', 2],
+  ['.mb-btn', 23],
+  ['.vcb-btn, .vcb-input', 24],
+  ['.st-warn', 26],
+  ['.btn, .dropzone', 27],
+  ['.start .foot a', 28],
+  ['.recent-open, .recent-del, .recent-clear', 29],
+  ['.search-input', 18],
+  ['.measure-history > summary', 19],
+  ['.attr-dict > summary', 20],
+  ['tr.pick, button.def-cell', 21],
+  ['button.scene-card', 22],
+  ['.ex-opt', 31],
+  ['.ml-row', 32],
+  ['.walk-stick', 33],
+  ['textarea.attr-full', 35],
+  ["input[type='file'][hidden], .sc-body", 37],
+];
+const CLICK =
+  'button, a[href], input, textarea, select, summary, label, [role=separator][tabindex], [role=tab], [role=treeitem], [role^=menuitem], [role=application], [tabindex]:not([tabindex="-1"]), tr.pick, .dropzone';
+/** 칸을 품는 역할(이름은 제목·탭 — 누를 칸이 아님): 조이스틱 application·바로 가기 본문 region·창·무리·탭 몸통 */
+const CONTAINER = '[role=application], [role=region], [role=dialog], [role=group], [role=tabpanel]';
+const sig = (el: Element): string => `${el.localName}${[...el.classList].map((c) => `.${c}`).join('')}`;
+
+/**
+ * 이름 꼴 표(.runtime/r244/progress.md 표 — 줄마다 글이 보이는 마디가 이름을 얻는 길). 빈 목록은 글이 보이는 마디가 없는 줄(아이콘만·글 없음·셈 밖 역할).
+ * 그린 마디의 꼴이 그 줄 목록에 없으면 실패(새로 따로 단 이름은 이 표와 progress.md 표에 보이는 글·이름을 더한 뒤)
+ */
+const NAMES: Readonly<Record<number, { ways: readonly Way[]; why: string }>> = {
+  1: { ways: ['aria-label'], why: '제목 막대 열기·예제 열기·OpenCAD 도구·GitHub — 이름은 보이는 글(173차) 또는 보이는 글을 품는 풀이(176차), 테마는 아이콘만' },
+  2: { ways: ['content'], why: 'a.brand — 보이는 글(title은 풀이)' },
+  3: { ways: [], why: '언어 버튼 — 아이콘만(이름 「언어 선택」)' },
+  4: { ways: ['content'], why: '언어 목록 — 원어 이름' },
+  5: { ways: ['aria-label'], why: '도구 막대 글 보이는 버튼 23 — 보이는 글을 품는 풀이·「표준 뷰 메뉴」·「{0}축 단면」·보이는 글(그림 저장), 이전·다음 보기·단면 끔·뒤집기·채우기·좁은 화면 메뉴 버튼는 아이콘만' },
+  6: { ways: [], why: '단면 위치 막대 — 보이는 이름표 없음(172차)' },
+  7: { ways: ['content'], why: '장면 탭 — 장면 이름(파일 글)' },
+  8: { ways: [], why: '장면 재생 — 아이콘만' },
+  9: { ways: ['content'], why: '패널 탭' },
+  10: { ways: [], why: '닫기 — 아이콘만' },
+  11: { ways: ['content'], why: 'mini-btn(알림 다시 시도·새 판 띠·패널 아래 띠 등)' },
+  12: { ways: [], why: '줄 복사 — 아이콘만' },
+  13: { ways: ['content'], why: '3D 누르기 방식' },
+  14: { ways: ['content'], why: '패널 줄(나무·윗단계·찾기 treeitem·단면·재질 button — 라벨 줄은 안 입력 17번)' },
+  15: { ways: [], why: '펼치기 — 아이콘만' },
+  16: { ways: [], why: '나무 줄 보이기 체크 — 이름표 없음(줄 이름은 treeitem 이름, 체크 이름 「{0} 보이기」가 줄 이름을 품음 — 사전 짝)' },
+  17: { ways: ['aria-label', 'label'], why: '라벨 안 입력 — 태그·보기 켜기·태그 폴더 체크(이름 「태그 {0} 보이기」·보이는 글과 같은 열쇠 — 수·칩은 값), 그림 저장 선택(라벨 글)' },
+  18: { ways: ['aria-label'], why: '찾기 칸 — 이름은 자리 글과 같은 열쇠(172차)' },
+  19: { ways: ['content'], why: 'summary' },
+  20: { ways: ['content'], why: 'summary' },
+  21: { ways: ['content'], why: '정의 표 줄·이름 버튼' },
+  22: { ways: ['content'], why: '장면 카드' },
+  23: { ways: ['content', 'aria-label'], why: '측정·고른 것·카메라 띠 — 다시 재기(이름과 보이는 글이 같은 열쇠), 그 밖은 보이는 글이나 아이콘만. 고른 안내 셋은 측정 도구 조각 — 사전 짝' },
+  24: { ways: ['label', 'content'], why: '측정값 칸 — 입력은 이름표(for), 안내 수 ✕는 보이는 글(244차 — 전에는 풀이가 이름), 들어가기·되돌리기·다시 하기·휴지통은 아이콘만' },
+  25: { ways: ['aria-label'], why: '시야각 막대 — 이름 「시야각(도)」이 이름표 「시야각」을 품음' },
+  26: { ways: ['content'], why: '상태 막대 경고' },
+  27: { ways: ['content'], why: '처음 화면 버튼·끌어 놓기 칸' },
+  28: { ways: ['content'], why: '처음 화면 끝 링크' },
+  29: { ways: ['content'], why: '최근 문서(지우기 ✕는 아이콘만)' },
+  30: { ways: ['content'], why: '메뉴 항목' },
+  31: { ways: [], why: '그림 저장 선택 라벨 — 셈은 안 입력(17번)' },
+  32: { ways: ['content'], why: '최근 측정 줄' },
+  33: { ways: [], why: '걷기 조이스틱 — 글 없음(셈 밖 역할)' },
+  34: { ways: [], why: '3D 보기 캔버스 — 코어(jsdom에 그리지 않음)' },
+  35: { ways: ['aria-label'], why: '긴 값 글 칸 — 그리지 않음, 이름 「{0} 전체 값」이 이웃 열쇠(파일 글)를 품음 — 사전 짝' },
+  36: { ways: [], why: '창 가르개 — 글 없음' },
+  37: { ways: [], why: '숨긴 파일 입력·바로 가기 본문(region — 이름은 제목 labelledby)' },
+};
+
+/** 그리지 않는 칸: [칸, 보이는 글 열쇠, 이름 열쇠](측정 도구 조각 measure.ts mountGuideDelete, 파일 글 틀 — {0}은 파일 글이 그대로 든다) */
+const PAIRS: readonly (readonly [cell: string, shown: string, name: string])[] = [
+  ['고른 것 카드 안내 모두 고르기 .sel-all(손가락)', GUIDE_SELECT_ALL_TEXT, GUIDE_SELECT_ALL_LABEL],
+  ['고른 것 카드 고른 안내 숨기기 .sel-hide', GUIDE_HIDE_TEXT, GUIDE_HIDE_LABEL],
+  ['고른 것 카드 지우기 .sel-del(안내점 하나)', GUIDE_DELETE_TEXT, guideDeleteLabel(1, 0)],
+  ['고른 것 카드 지우기 .sel-del(안내선 하나)', GUIDE_DELETE_TEXT, guideDeleteLabel(0, 1)],
+  ['고른 것 카드 지우기 .sel-del(여럿)', GUIDE_DELETE_TEXT, guideDeleteLabel(2, 1)],
+  ['나무·윗단계·찾기 줄 보이기 체크(이웃 줄 이름)', '{0}', '{0} 보이기'],
+  ['태그 줄 보이기 체크', '{0}', '태그 {0} 보이기'],
+  ['태그 폴더 줄 보이기 체크', '{0}', '태그 폴더 {0} 보이기'],
+  ['긴 값 글 칸(이웃 열쇠)', '{0}', '{0} 전체 값'],
+];
+
+/** 측정값 칸 안내 수 ✕를 그리는 수(안내점·안내선)와 언어마다 보이는 글·풀이(title — 244차: 이름은 보이는 글) */
+const GUIDES = [
+  [3, 0],
+  [0, 2],
+  [1, 2],
+] as const;
+const CLEAR: Record<Code, readonly (readonly [shown: string, title: string])[]> = {
+  ko: [
+    ['안내점 3', '안내점 3개 지우기'],
+    ['안내선 2', '안내선 2개 지우기'],
+    ['안내 3', '안내점 1개와 안내선 2개 지우기'],
+  ],
+  en: [
+    ['Guide points 3', 'Clear 3 guide points'],
+    ['Guide lines 2', 'Clear 2 guide lines'],
+    ['Guides 3', 'Clear 1 guide points and 2 guide lines'],
+  ],
+  ja: [
+    ['ガイド点 3', 'ガイド点 3 個を消去'],
+    ['ガイド線 2', 'ガイド線 2 本を消去'],
+    ['ガイド 3', 'ガイド点 1 個とガイド線 2 本を消去'],
+  ],
+  'zh-CN': [
+    ['参考点 3', '清除 3 个参考点'],
+    ['参考线 2', '清除 2 条参考线'],
+    ['参考对象 3', '清除 1 个参考点和 2 条参考线'],
+  ],
+  de: [
+    ['Hilfspunkte 3', '3 Hilfspunkte löschen'],
+    ['Hilfslinien 2', '2 Hilfslinien löschen'],
+    ['Hilfselemente 3', '1 Hilfspunkte und 2 Hilfslinien löschen'],
+  ],
+};
+
+// ───────────────────────── 다섯 언어로 그리기 ─────────────────────────
+
+/** 시험에서 부르는 앱 안쪽 */
+interface Inner {
+  doc: SkpDoc | null;
+  panel: Panel;
+  vcb: Vcb;
+  els: { notice: HTMLElement; measureBar: HTMLElement; selBar: HTMLElement; camBar: HTMLElement; updateBar: HTMLElement };
+  refreshChrome(): void;
+  renderSceneTabs(): void;
+  toggleThemeMenu(): void;
+  closeMenu(): void;
+}
+
+/** DOM이 매크로 작업 세 차례 잇달아 조용할 때까지(MutationObserver — 공용 규칙 13번, 마감 5초) */
+async function tick(): Promise<void> {
+  let changed = false;
+  const watch = new MutationObserver(() => {
+    changed = true;
+  });
+  watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  try {
+    for (let quiet = 0, end = Date.now() + 5_000; quiet < 3 && Date.now() < end; ) {
+      changed = false;
+      await new Promise((r) => setTimeout(r, 0));
+      quiet = changed ? 0 : quiet + 1;
+    }
+  } finally {
+    watch.disconnect();
+  }
+}
+/** 조건을 시간으로 기다린 뒤 번역층을 기다린다(마감 — 지나면 아래 셈이 잡는다) */
+async function until(ok: () => boolean, ms = 5000): Promise<void> {
+  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  await tick();
+}
+/** 공용 언어 메뉴로 바꾼다(사전을 받은 뒤 번역층·앱 languagechange까지) */
+async function choose(code: Code): Promise<void> {
+  document.querySelector<HTMLButtonElement>(`.language-list [data-language="${code}"]`)!.click();
+  await until(() => document.documentElement.lang === code);
+}
+/** 브라우저가 조각을 받지 못한 꼴의 오류(core.ts isChunkLoadError가 알아본다) */
+const chunkError = (name: string): TypeError => new TypeError(`Failed to fetch dynamically imported module: http://x/assets/${name}-x.js`);
+
+interface Seen {
+  lang: Code;
+  state: string;
+  row: number | null;
+  sig: string;
+  shown: string;
+  name: string;
+  way: Way;
+  title: string;
+}
+const SEEN: Seen[] = [];
+const PAIRED: { lang: Code; cell: string; shown: string; name: string }[] = [];
+const one = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+let dispose: (() => void) | undefined;
+beforeAll(async () => {
+  // 패널이 기다리지 않고 받는 조각(탭 몸통·속성 사전)을 미리(ci-guard 5 — uilang214·targetsize235 꼴)
+  await (await import('../../src/app/panel')).loadPanelTabs();
+  await import('../../src/app/attrview');
+  if (typeof Element.prototype.scrollIntoView !== 'function') Element.prototype.scrollIntoView = () => {};
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: mediaMatch(q), media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
+  history.replaceState(null, '', '/opencad-skp/');
+  const root = document.body.appendChild(document.createElement('div'));
+  root.id = 'app';
+  const app = new SkpViewerApp(root);
+  app.mount();
+  const a = app as unknown as Inner;
+  dispose = await installLocalization(root, (...x) => app.loadFailed(...x));
+  await tick();
+  const bytes = sampleSkpBytes(undefined, (s) => s);
+  const d = createDoc(SAMPLE_NAME, bytes.length, { scene: skpToScene(bytes, { name: SAMPLE_NAME, outline: true }), ms: 12 });
+  for (const lang of CODES) {
+    if (lang !== 'ko') await choose(lang);
+    // 언어마다 마디의 글·이름이 앞에서 본 것과 같으면 다시 세지 않는다(도구 막대처럼 상태가 바뀌어도 그대로인 마디)
+    const done = new WeakMap<Element, string>();
+    const take = (state: string): void => {
+      selfCache = new Map();
+      for (const el of document.querySelectorAll(CLICK)) {
+        if (el.matches('label') || el.matches(CONTAINER) || !shown(el)) continue;
+        const key = `${el.textContent}|${el.getAttribute('aria-label')}|${el.getAttribute('title')}|${labelable(el) ? labelsOf(el) : ''}`;
+        if (done.get(el) === key) continue;
+        const v = visible(el);
+        if (!norm(v)) continue;
+        done.set(el, key);
+        const [name, way] = nameOf(el);
+        SEEN.push({ lang, state, row: AUDIT.find(([s]) => el.matches(s))?.[1] ?? null, sig: sig(el), shown: one(v), name: one(name), way, title: el.getAttribute('title') ?? '' });
+      }
+    };
+    // 처음 화면(문서 없음)
+    a.doc = null;
+    a.refreshChrome();
+    a.renderSceneTabs();
+    await tick();
+    take('처음 화면');
+    // 문서: 장면 탭·상태 막대, 패널 태그·구성·정보 탭
+    a.doc = d;
+    a.refreshChrome();
+    a.renderSceneTabs();
+    for (const tab of ['tags', 'outline', 'info'] as const) {
+      d.panelTab = tab;
+      a.panel.show(d);
+      await (tab === 'info' ? until(() => !!a.panel.el.querySelector('.scene-card')) : tick());
+      take(`패널 ${tab}`);
+    }
+    d.panelTab = 'outline';
+    for (let i = 0; i < (d.tree?.count ?? 0); i++) d.expanded.add(i);
+    a.panel.rerender();
+    await tick();
+    take('나무 모두 펼침');
+    d.panelTab = 'entity';
+    d.selection = { kind: 'node', index: 0 };
+    a.panel.rerender();
+    await until(() => !a.panel.el.querySelector('.pbody > div:empty'), 2000);
+    take('선택 탭');
+    d.selection = null;
+    // 측정·고른 것·카메라 띠·새 판 띠·측정값 칸(측정·고르기·걷기·새 판에서 보이는 칸 — hidden만 풂), 측정값 칸 안내 수 세 꼴
+    const bars = [a.els.measureBar, a.els.selBar, a.els.camBar, a.els.updateBar, a.vcb.el];
+    for (const b of bars) b.hidden = false;
+    for (const [p, l] of GUIDES) {
+      a.vcb.setGuides(p, l);
+      await tick();
+      take(`띠·측정값 칸 안내 ${p}·${l}`);
+    }
+    a.vcb.setGuides(0, 0);
+    for (const b of bars) b.hidden = true;
+    // 앱 설정 메뉴, 받기 실패 알림(다시 시도)
+    a.toggleThemeMenu();
+    await tick();
+    take('앱 설정 메뉴');
+    a.closeMenu();
+    // 앱은 받지 못한 까닭을 콘솔에 적는다(시험 출력에 다섯 번 남지 않게 그동안만 막음)
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    app.loadFailed('키보드 바로 가기', () => undefined, chunkError('shortcuts'));
+    quiet.mockRestore();
+    await tick();
+    take('받기 실패 알림');
+    (a.els.notice.lastElementChild as HTMLElement).click();
+    await tick();
+    // 그리지 않는 칸: 같은 언어 화면의 앱 번역
+    for (const [cell, v, n] of PAIRS) PAIRED.push({ lang, cell, shown: uiText(v), name: uiText(n) });
+  }
+}, 60_000);
+afterAll(() => {
+  dispose?.();
+  dispose = undefined;
+  document.body.innerHTML = '';
+  history.replaceState(null, '', '/');
+  vi.unstubAllGlobals();
+});
+
+describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 언어 화면)', () => {
+  it('다섯 언어 모두 그렸고, 글이 보이는 누를 칸은 모두 누르는 칸 표의 한 줄에 들며 이름 꼴이 그 줄의 꼴이다(따로 단 이름이 있는 줄은 언어마다 같다)', () => {
+    for (const lang of CODES) expect(SEEN.filter((s) => s.lang === lang).length, lang).toBeGreaterThan(40);
+    expect(SEEN.filter((s) => s.row === null).map((s) => s.sig)).toEqual([]);
+    const off = new Set(SEEN.filter((s) => !NAMES[s.row!]!.ways.includes(s.way)).map((s) => `${s.sig} — 표 ${s.row}번 줄: ${s.way}`));
+    expect([...off].sort()).toEqual([]);
+    for (const lang of CODES) {
+      const rows = [...new Set(SEEN.filter((s) => s.lang === lang && (s.way === 'aria-label' || s.way === 'labelledby')).map((s) => s.row!))].sort((x, y) => x - y);
+      expect(rows, lang).toEqual([1, 5, 17, 18, 23, 25]);
+    }
+  });
+
+  it('제목 막대·도구 막대 글 보이는 버튼 27개(176차 셈과 같음)는 다섯 언어 화면 모두 이름이 보이는 글을 담는다', () => {
+    for (const lang of CODES) {
+      const bar = SEEN.filter((s) => s.lang === lang && (s.row === 1 || s.row === 5));
+      expect(bar.length, lang).toBe(27);
+      expect(bar.filter((s) => !norm(s.name).includes(norm(s.shown))).map((s) => `${s.shown} ↔ ${s.name}`), lang).toEqual([]);
+    }
+  });
+
+  it('그린 칸: 다섯 언어 화면에서 이름이 보이는 글을 담는다', () => {
+    const miss = SEEN.filter((s) => !norm(s.name).includes(norm(s.shown))).map((s) => `${s.lang} ${s.state} ${s.sig}: 「${s.shown}」 ↔ 「${s.name}」`);
+    expect(miss).toEqual([]);
+  });
+
+  it('고친 것: 측정값 칸 안내 수 ✕는 이름이 보이는 글이고(따로 단 이름 없음) 무엇을 하는지는 풀이(title) — 다섯 언어', () => {
+    for (const lang of CODES) {
+      const got = SEEN.filter((s) => s.lang === lang && s.sig === 'button.vcb-btn.vcb-clear').map((s) => [s.way, s.shown, s.name, s.title]);
+      expect(got, lang).toEqual(CLEAR[lang].map(([shown, title]) => ['content', shown, shown, title]));
+    }
+  });
+
+  it('그리지 않는 칸(측정 도구 조각의 고른 안내 셋·파일 글 틀 이름): 같은 언어 화면의 번역에서 이름이 보이는 글을 담는다', () => {
+    expect(PAIRED.length).toBe(CODES.length * PAIRS.length);
+    expect(PAIRED.filter((p) => !norm(p.name).includes(norm(p.shown))).map((p) => `${p.lang} ${p.cell}: 「${p.shown}」 ↔ 「${p.name}」`)).toEqual([]);
+    // 고친 값(중국어 — 보이는 글 「全部」 낱말로, 같은 사전에 겹치는 값 없음)
+    expect(PAIRED.find((p) => p.lang === 'zh-CN' && p.cell.includes('.sel-all'))?.name).toBe('选择全部可见参考对象');
+  });
+
+  it('src/app에서 이름을 따로 다는 글자(aria-label·aria-labelledby) 수는 파일마다 표와 같다 — 새 자리는 그 칸의 보이는 글·이름을 표에 더한 뒤(그리지 않는 상태의 칸도)', () => {
+    const dir = resolve(__dirname, '../../src/app');
+    const got = Object.fromEntries(
+      readdirSync(dir)
+        .filter((f) => f.endsWith('.ts'))
+        .sort()
+        .map((f) => [f, readFileSync(resolve(dir, f), 'utf8').match(/aria-label/g)?.length ?? 0] as const)
+        .filter(([, n]) => n > 0),
+    );
+    // 244차: vcb.ts 5 → 4(안내 수 ✕의 이름 달기를 지움)
+    expect(got).toEqual({ 'app.ts': 32, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 12, 'joystick.ts': 1, 'measure.ts': 6, 'panel.ts': 14, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
+  });
+});
