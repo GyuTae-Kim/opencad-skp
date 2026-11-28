@@ -1,0 +1,578 @@
+// @vitest-environment jsdom
+/**
+ * 254차: 모형을 다시 열 때마다 쌓이는 듣기·관찰자 감사(STEP 252·DWG 364차와 같은 주제 — 접근성 감사 밖의 기능 쪽).
+ * 기준: 앱이 사는 동안 한 번 다는 듣기·관찰자는 괜찮다. 모형을 열 때마다·패널·탭을 다시 그릴 때마다·창을 열 때마다·측정을 켤 때마다 window·document·오래 사는 칸
+ * (3D 보기 칸·앱 뿌리·측정 띠 같은 this.els 앱 칸)에 다는 듣기(addEventListener)·관찰자(MutationObserver·ResizeObserver·matchMedia change)는 그것이 사라질 때 떼거나 다시 달지 않아야 한다
+ * (떼지 않으면 열 때마다 쌓여 옛 모형·옛 칸을 붙잡고, 한 사건에 옛 처리기가 거듭 돈다).
+ * (ㄱ) 실제 앱(SkpViewerApp.mount + main.ts처럼 번역층 + 실제 코어 뷰어 — 캔버스 그리기 문맥만 가짜 WebGL2, tests/fakegl)에서 예제 모형을 다섯 번 열고
+ *     (openBlob이 해석 뒤 부르는 setDoc — 해석 워커는 jsdom에 없다) 살아 있는 듣기·관찰자 수가 둘째와 다섯째 뒤 같은지 본다. 측정(줄자·각도기) 켜고 끄기,
+ *     패널 탭 다시 그리기, 바로 가기 안내·그림 저장 창·보기 설정 메뉴·표준 뷰 메뉴·겹친 것 목록 열고 닫기는 세 번씩, 인쇄는 두 번(afterprint·60초 뒤) — 회차마다 같은지.
+ *     셈: EventTarget 듣기를 감싸 대상(window·document·문서에 붙은 칸 — 3D 보기 칸·앱 칸)·사건·캡처마다 처리기 수(같은 사건·처리기·캡처는 한 번 — DOM 규칙,
+ *     `{ once: true }`는 셈 밖, 떼어진 칸은 셈 밖), matchMedia는 change 듣기 수, 관찰자는 observe 뒤 disconnect 전인 것 수.
+ * (ㄴ) 소스 글 셈: 다는 자리 표(.runtime/r254/progress.md 표 A·B·C)와 src를 견줘, 표 밖에 새 자리가 생기면(없어지면) 실패한다 —
+ *     창·문서 듣기·matchMedia·관찰자는 줄마다(표 A), 칸에 직접 다는 듣기는 함수 몸통마다 줄 수(표 B·C).
+ * 254차는 쌓이는 자리가 없어 고친 것이 없다(코어 node_modules 안 듣기는 실제 뷰어로 함께 세고 보고만).
+ */
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FakeGL, fake2d } from '../fakegl/fakegl';
+import { skpToScene } from '../../src/index';
+import { createDoc, type SkpDoc } from '../../src/app/doc';
+import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
+import { installLocalization } from '../../src/app/i18n';
+import { SkpViewerApp } from '../../src/app/app';
+import type { MeasureTool } from '../../src/app/measure';
+import type { PickList } from '../../src/app/picklist';
+import type { ExportDialog } from '../../src/app/exporter';
+import type { Panel } from '../../src/app/panel';
+
+// ───────────────────────── (ㄱ) 살아 있는 듣기 세기 ─────────────────────────
+
+/** window 꼴 대상(전역·jsdom 창 — 둘 다 이것 하나로 센다) */
+const WIN = { name: 'window' };
+/** 대상 → 「사건(캡처)」 → 처리기 */
+const live = new Map<object, Map<string, Set<unknown>>>();
+const isWin = (t: unknown): boolean => t === window || t === globalThis || t === document.defaultView;
+function note(t: object, type: string, fn: unknown, opts: unknown, on: boolean): void {
+  if (!fn) return;
+  if (on && typeof opts === 'object' && opts !== null && (opts as AddEventListenerOptions).once) return;
+  const target = isWin(t) ? WIN : t;
+  const key = `${type}${(typeof opts === 'boolean' ? opts : typeof opts === 'object' && opts !== null && !!(opts as EventListenerOptions).capture) ? ' 캡처' : ''}`;
+  let m = live.get(target);
+  if (!m) live.set(target, (m = new Map()));
+  let s = m.get(key);
+  if (!s) m.set(key, (s = new Set()));
+  if (on) s.add(fn);
+  else s.delete(fn);
+}
+
+/** matchMedia 흉내(jsdom에 없다 — 코어 움직임 줄이기·화소 비율과 앱 미디어 질의가 change를 듣는다): 늘 맞지 않음(넓은 마우스 화면) */
+class FakeMql {
+  readonly matches = false;
+  onchange: unknown = null;
+  constructor(readonly media: string) {}
+  addEventListener(type: string, fn: unknown): void {
+    note(this, type, fn, undefined, true);
+  }
+  removeEventListener(type: string, fn: unknown): void {
+    note(this, type, fn, undefined, false);
+  }
+  addListener(fn: unknown): void {
+    note(this, 'change', fn, undefined, true);
+  }
+  removeListener(fn: unknown): void {
+    note(this, 'change', fn, undefined, false);
+  }
+  dispatchEvent(): boolean {
+    return true;
+  }
+}
+
+/** 살아 있는 관찰자(observe 뒤 disconnect 전) */
+const liveObs = { MutationObserver: new Set<object>(), ResizeObserver: new Set<object>() };
+/** ResizeObserver 흉내(jsdom에 없다 — 코어 뷰어·덧그림 층·측정 도구 막대 버튼이 쓴다) */
+class FakeRO {
+  constructor(readonly cb: unknown) {}
+  observe(): void {
+    liveObs.ResizeObserver.add(this);
+  }
+  unobserve(): void {}
+  disconnect(): void {
+    liveObs.ResizeObserver.delete(this);
+  }
+}
+
+let host: HTMLElement | null = null;
+/** 대상의 무리: 떼어진 칸·워커 등은 null(셈 밖) */
+function group(t: object): string | null {
+  if (t === WIN) return 'window';
+  if (t === document) return 'document';
+  if (t instanceof FakeMql) return 'matchMedia';
+  if (t instanceof Node) return !t.isConnected ? null : host?.contains(t) ? '3D 보기 칸' : '앱 칸';
+  return null;
+}
+/** 지금 살아 있는 듣기·관찰자 수(「무리 사건」 → 수) */
+function snap(): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [t, m] of live) {
+    const g = group(t);
+    if (!g) continue;
+    for (const [k, s] of m) if (s.size) out[`${g} ${k}`] = (out[`${g} ${k}`] ?? 0) + s.size;
+  }
+  for (const [k, s] of Object.entries(liveObs)) if (s.size) out[`관찰자 ${k}`] = s.size;
+  return out;
+}
+const total = (s: Record<string, number>): number => Object.values(s).reduce((a, b) => a + b, 0);
+
+/** 번역층·다시 그리기를 기다린다: DOM이 매크로 작업 네 차례 잇달아 조용할 때까지, 마감 5초(uilang214 tick 꼴 — 공용 규칙 13번) */
+async function settle(): Promise<void> {
+  let changed = false;
+  const watch = new MutationObserver(() => {
+    changed = true;
+  });
+  watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  try {
+    for (let quiet = 0, end = Date.now() + 5_000; quiet < 4 && Date.now() < end; ) {
+      changed = false;
+      await new Promise((r) => setTimeout(r, 0));
+      quiet = changed ? 0 : quiet + 1;
+    }
+  } finally {
+    watch.disconnect();
+  }
+}
+/** 조건을 시간으로 기다린 뒤 다시 그리기를 기다린다(마감 5초 — 지나면 뒤 확인이 잡는다) */
+async function until(ok: () => boolean, ms = 5000): Promise<void> {
+  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  await settle();
+}
+
+/** 시험에서 부르는 앱 안쪽 */
+interface Inner {
+  doc: SkpDoc | null;
+  viewer: { canvas: HTMLCanvasElement; dispose(): void } | null;
+  measureTool: MeasureTool | null;
+  pickList: PickList | null;
+  exportDialog: ExportDialog | null;
+  shortcutsClose: (() => void) | null;
+  menu: HTMLElement | null;
+  panel: Panel;
+  els: { viewHost: HTMLElement; viewBtn: HTMLButtonElement };
+  ensureViewer(): Promise<boolean>;
+  setDoc(d: SkpDoc): Promise<void>;
+  toggleMoreMenu(): void;
+  toggleViewMenu(btn: HTMLButtonElement): void;
+  openShortcuts(): void;
+  savePng(): void;
+  toggleMeasure(on?: boolean): void;
+  toggleProtractor(on?: boolean): void;
+}
+
+const SAMPLE = sampleSkpBytes(undefined, (s) => s);
+/** 예제 모형 문서(열 때마다 새로 — 해석기가 주는 꼴 그대로) */
+const sampleDoc = (): SkpDoc => createDoc(SAMPLE_NAME, SAMPLE.length, { scene: skpToScene(SAMPLE, { name: SAMPLE_NAME, outline: true }), ms: 12 });
+
+/** 셈 기록(차수 보고용 — 아래 R254_REPORT) */
+const report: Record<string, unknown> = {};
+const undo: (() => void)[] = [];
+let dispose: (() => void) | undefined;
+let inner: Inner | null = null;
+beforeAll(async () => {
+  // 앱이 기다리지 않고 받는 조각(탭 몸통·측정 도구·치수 끝 표시·문맥 복구·바로 가기 안내·그림 저장 창)을 미리 받아 둔다(ci-guard 5 — 모두 맨 위 곁효과 없음)
+  await (await import('../../src/app/panel')).loadPanelTabs();
+  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/shortcuts'), import('../../src/app/exporter'), import('../../src/app/attrview')]) await m;
+  // 듣기 감싸기: jsdom EventTarget 원형(칸·문서·jsdom 창)과, 전역이 따로 쥔 창 함수(vitest jsdom은 창 함수를 전역에 묶어 둔다)
+  let proto: object | null = document;
+  while (proto && !Object.prototype.hasOwnProperty.call(proto, 'addEventListener')) proto = Object.getPrototypeOf(proto);
+  const wrap = (o: Record<string, unknown>): void => {
+    const add = o.addEventListener as (...x: unknown[]) => unknown;
+    const remove = o.removeEventListener as (...x: unknown[]) => unknown;
+    o.addEventListener = function (this: object, type: string, fn: unknown, opts?: unknown) {
+      note(this ?? WIN, type, fn, opts, true);
+      return add.call(this, type, fn, opts);
+    };
+    o.removeEventListener = function (this: object, type: string, fn: unknown, opts?: unknown) {
+      note(this ?? WIN, type, fn, opts, false);
+      return remove.call(this, type, fn, opts);
+    };
+    undo.push(() => {
+      o.addEventListener = add;
+      o.removeEventListener = remove;
+    });
+  };
+  wrap(proto as Record<string, unknown>);
+  for (const w of new Set<object>([globalThis, window])) if (Object.prototype.hasOwnProperty.call(w, 'addEventListener')) wrap(w as Record<string, unknown>);
+  // 관찰자: MutationObserver는 jsdom 것을 그대로 쓰고 observe·disconnect만 센다, ResizeObserver·matchMedia는 흉내
+  const mo = MutationObserver.prototype;
+  const observe = mo.observe;
+  const disconnect = mo.disconnect;
+  mo.observe = function (this: MutationObserver, t: Node, o?: MutationObserverInit) {
+    liveObs.MutationObserver.add(this);
+    return observe.call(this, t, o);
+  };
+  mo.disconnect = function (this: MutationObserver) {
+    liveObs.MutationObserver.delete(this);
+    return disconnect.call(this);
+  };
+  undo.push(() => {
+    mo.observe = observe;
+    mo.disconnect = disconnect;
+  });
+  vi.stubGlobal('ResizeObserver', FakeRO);
+  vi.stubGlobal('matchMedia', (q: string) => new FakeMql(q));
+  // 캔버스 그리기 문맥: webgl2는 가짜 WebGL2(캔버스마다 하나), 2d는 가짜 2D(뷰 큐브)
+  const gls = new WeakMap<HTMLCanvasElement, unknown>();
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
+    if (type === 'webgl2') {
+      if (!gls.has(this)) gls.set(this, new FakeGL(this));
+      return gls.get(this);
+    }
+    return type === '2d' ? fake2d() : null;
+  } as typeof getContext;
+  undo.push(() => (HTMLCanvasElement.prototype.getContext = getContext));
+  if (typeof Element.prototype.scrollIntoView !== 'function') {
+    Element.prototype.scrollIntoView = () => {};
+    undo.push(() => Reflect.deleteProperty(Element.prototype, 'scrollIntoView'));
+  }
+});
+afterAll(() => {
+  const a = inner;
+  a?.measureTool?.dispose();
+  a?.viewer?.dispose();
+  dispose?.();
+  document.body.innerHTML = '';
+  history.replaceState(null, '', '/');
+  for (const f of undo.splice(0).reverse()) f();
+  vi.unstubAllGlobals();
+});
+
+describe('254차: 실제 앱 — 모형을 다시 열고 창·측정·메뉴를 거듭 열고 닫아도 살아 있는 듣기·관찰자 수가 그대로', () => {
+  it('예제 모형을 다섯 번 열어도 둘째와 다섯째 뒤 같고, 측정 켜고 끄기·패널 탭 다시 그리기·창·메뉴·겹친 것 목록 열고 닫기·인쇄는 회차마다 같다(창·메뉴는 닫으면 열기 전과 같다)', async () => {
+    // 감싸기가 창·문서·칸 듣기를 센다(같은 처리기를 두 번 달면 한 번, 떼면 0)
+    const probe = (): void => {};
+    const before = snap();
+    window.addEventListener('r254', probe);
+    window.addEventListener('r254', probe);
+    document.addEventListener('r254', probe, true);
+    document.body.addEventListener('r254', probe);
+    expect(snap()).toEqual({ ...before, 'window r254': 1, 'document r254 캡처': 1, '앱 칸 r254': 1 });
+    window.removeEventListener('r254', probe);
+    document.removeEventListener('r254', probe, true);
+    document.body.removeEventListener('r254', probe);
+    expect(snap()).toEqual(before);
+
+    history.replaceState(null, '', '/opencad-skp/');
+    const root = document.body.appendChild(document.createElement('div'));
+    root.id = 'app';
+    const app = new SkpViewerApp(root);
+    app.mount();
+    dispose = await installLocalization(root, (...x) => app.loadFailed(...x));
+    await settle();
+    const a = app as unknown as Inner;
+    inner = a;
+    expect(await a.ensureViewer()).toBe(true);
+    await until(() => !!a.measureTool);
+    expect(a.measureTool).not.toBeNull();
+    host = a.els.viewHost;
+
+    // ① 모형 열기 다섯 번
+    const opened: Record<string, number>[] = [];
+    for (let i = 0; i < 5; i++) {
+      const d = sampleDoc();
+      await a.setDoc(d);
+      await settle();
+      expect(a.doc).toBe(d);
+      opened.push(snap());
+    }
+    const s2 = opened[1]!;
+    expect(opened[4], '모형 열기 2번째 → 5번째').toEqual(s2);
+    // 셈이 비지 않는다: 앱·측정 도구의 창 키(캡처 둘)·창 blur·끌어 놓기, 3D 보기 칸 누름(앱·측정 도구·겹친 것 목록), 미디어 질의 change(앱 셋 + 코어), 관찰자(번역층 둘·덧그림 층·측정 도구 막대·코어)
+    expect(s2['window keydown 캡처']).toBeGreaterThanOrEqual(2);
+    expect(s2['window blur']).toBeGreaterThanOrEqual(1);
+    expect(s2['window drop']).toBe(1);
+    expect(s2['3D 보기 칸 pointerdown']).toBeGreaterThanOrEqual(3);
+    expect(s2['matchMedia change']).toBeGreaterThanOrEqual(3);
+    expect(s2['관찰자 MutationObserver']).toBeGreaterThanOrEqual(2);
+    expect(s2['관찰자 ResizeObserver']).toBeGreaterThanOrEqual(3);
+    report['모형 열기 1·2·5번째 뒤 합'] = [opened[0]!, s2, opened[4]!].map(total);
+    report['모형 열기 2번째 뒤'] = s2;
+
+    /** run을 n번 하고 회차마다 센 것(첫 회와 끝 회가 같아야) */
+    const rounds = async (what: string, n: number, run: () => Promise<void>, same: boolean): Promise<void> => {
+      const base = snap();
+      const got: Record<string, number>[] = [];
+      for (let i = 0; i < n; i++) {
+        await run();
+        got.push(snap());
+      }
+      expect(got[n - 1], `${what} — 1회 → ${n}회`).toEqual(got[0]);
+      if (same) expect(got[0], `${what} — 열기 전과`).toEqual(base);
+      report[`${what} — 앞·회차 합`] = [total(base), ...got.map(total)];
+    };
+
+    // ② 측정 켜고 끄기(줄자 → 각도기 → 끔)
+    await rounds('측정 켜고 끄기', 3, async () => {
+      a.toggleMeasure(true);
+      await until(() => a.measureTool?.mode === 'tape');
+      a.toggleProtractor(true);
+      await until(() => a.measureTool?.mode === 'protractor');
+      a.toggleProtractor(false);
+      await until(() => !a.measureTool?.active);
+    }, false);
+    // ③ 패널 탭 다시 그리기(구성·선택·정보·태그 — 탭 몸통은 다시 그릴 때마다 새 칸)
+    await rounds('패널 탭 다시 그리기', 3, async () => {
+      for (const tab of ['outline', 'entity', 'info', 'tags'] as const) {
+        a.doc!.panelTab = tab;
+        a.panel.rerender();
+        await settle();
+      }
+    }, true);
+    // ④ 바로 가기 안내(모달 — 열 때 조각을 받는다)
+    await rounds('바로 가기 안내 열고 닫기', 3, async () => {
+      a.openShortcuts();
+      await until(() => !!a.shortcutsClose);
+      a.shortcutsClose!();
+      await until(() => !a.shortcutsClose);
+    }, true);
+    // ⑤ 그림 저장 창(다시 누르면 닫음)
+    await rounds('그림 저장 창 열고 닫기', 3, async () => {
+      a.savePng();
+      await until(() => !!a.exportDialog?.isOpen);
+      a.savePng();
+      await until(() => !a.exportDialog?.isOpen);
+    }, true);
+    // ⑥ 메뉴 둘: 연 동안은 바깥 누르기·밖 초점 닫기의 창 듣기 둘이 다음 차례에 붙고(kbd.ts closeOutside), 닫으면 뗀다
+    const menu = (open: () => void, close: () => void) => async (): Promise<void> => {
+      const s = snap();
+      open();
+      await until(() => (snap()['window focusin 캡처'] ?? 0) > (s['window focusin 캡처'] ?? 0));
+      expect(a.menu).not.toBeNull();
+      expect([snap()['window pointerdown 캡처'] ?? 0, snap()['window focusin 캡처'] ?? 0]).toEqual([(s['window pointerdown 캡처'] ?? 0) + 1, (s['window focusin 캡처'] ?? 0) + 1]);
+      close();
+      await until(() => !a.menu);
+    };
+    await rounds('보기 설정 메뉴 열고 닫기', 3, menu(() => a.toggleMoreMenu(), () => a.toggleMoreMenu()), true);
+    await rounds('표준 뷰 메뉴 열고 닫기', 3, menu(() => a.toggleViewMenu(a.els.viewBtn), () => a.toggleViewMenu(a.els.viewBtn)), true);
+    // ⑦ 겹친 것 목록(고르기 도구 — 창 resize는 열 때 바로, 바깥 닫기 둘은 다음 차례)
+    await rounds('겹친 것 목록 열고 닫기', 3, async () => {
+      const s = snap();
+      expect(a.pickList!.open(20, 20, 'mouse')).toBe(true);
+      await until(() => (snap()['window focusin 캡처'] ?? 0) > (s['window focusin 캡처'] ?? 0));
+      expect(snap()['window resize']).toBe((s['window resize'] ?? 0) + 1);
+      a.pickList!.close();
+      await settle();
+    }, true);
+    // ⑧ 인쇄: 인쇄 쪽을 붙이고 afterprint를 달았다가 afterprint(1회)·60초 뒤(2회)에 뗀다
+    const { printImage } = await import('../../src/app/exporter');
+    const u = URL as unknown as Record<string, unknown>;
+    const urls = [u.createObjectURL, u.revokeObjectURL];
+    u.createObjectURL = () => 'blob:r254';
+    u.revokeObjectURL = () => {};
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const base = snap();
+      const got: Record<string, number>[] = [];
+      for (const after of [true, false]) {
+        printImage(new Blob(['r254']), SAMPLE_NAME);
+        const img = document.querySelector<HTMLImageElement>('.print-sheet img');
+        if (img && !img.complete) img.dispatchEvent(new Event('load'));
+        expect(snap()['window afterprint']).toBe((base['window afterprint'] ?? 0) + 1);
+        if (after) window.dispatchEvent(new Event('afterprint'));
+        vi.runOnlyPendingTimers();
+        expect(document.querySelector('.print-sheet')).toBeNull();
+        got.push(snap());
+      }
+      expect(got).toEqual([base, base]);
+      expect(print).toHaveBeenCalledTimes(2);
+      report['인쇄(afterprint·60초 뒤) — 앞·회차 합'] = [total(base), ...got.map(total)];
+    } finally {
+      vi.useRealTimers();
+      print.mockRestore();
+      [u.createObjectURL, u.revokeObjectURL] = urls;
+    }
+    // 차수 기록용 셈(R254_REPORT에 W 안 .runtime 경로를 줄 때만 — CI는 쓰지 않음)
+    const out = process.env.R254_REPORT;
+    if (out) writeFileSync(out, `${JSON.stringify(report, null, 1)}\n`);
+  });
+});
+
+// ───────────────────────── (ㄴ) 소스 글 셈 ─────────────────────────
+
+/** 표 A 줄(progress.md 표 A — 창·문서 듣기 A·matchMedia M·관찰자 O): 그 줄의 소스 글. 떼는 줄은 「뗌」 */
+type RowA = readonly [row: string, code: RegExp];
+/** 창·문서 듣기(window·document·ownerDocument·전역 — 다는 줄·떼는 줄, 측정 도구의 on·capture 도우미로 창에 다는 줄) */
+const GLOBAL = /(?:\bwindow|\bdocument|\.ownerDocument|\bglobalThis|\bself)\.(?:add|remove)EventListener\(|\bon(?:<\w+>)?\(window,|\bcapture(?:<\w+>)?\(window,/;
+/** 관찰자 만들기·끊기 */
+const OBS = /\bnew (?:Mutation|Resize|Intersection|Performance)Observer\(|\.disconnect\(\)/;
+/** 미디어 질의와 그 change 듣기 */
+const MEDIA = /\bmatchMedia\(|\.addListener\(|\.removeListener\(|(?:Query|\))\??\.(?:add|remove)EventListener\(/;
+/** 없어야 하는 꼴(시간 고리·끊기 신호 — 쓰면 표에 더한다) */
+const NONE = /\bsetInterval\(|\bAbortController\b|\bsignal\s*:/;
+const LINES: Record<'global' | 'obs' | 'media', Record<string, RowA[]>> = {
+  global: {
+    'app/app.ts': [
+      ['A1', /^\s*window\.addEventListener\('keydown', \(ev\) => this\.onKey\(ev\), true\);$/],
+      ['A2', /^\s*window\.addEventListener\($/],
+      ['A3', /^\s*window\.addEventListener\('dragenter', \(e\) => \{$/],
+      ['A4', /^\s*window\.addEventListener\('dragover', \(e\) => \{$/],
+      ['A5', /^\s*window\.addEventListener\('dragleave', \(e\) => \{$/],
+      ['A6', /^\s*window\.addEventListener\('drop', \(e\) => \{$/],
+      ['A7', /^\s*window\.addEventListener\('resize', \(\) => \{$/],
+    ],
+    'app/exporter.ts': [
+      ['A14 뗌', /^\s*window\.removeEventListener\('afterprint', done\);$/],
+      ['A14', /^\s*window\.addEventListener\('afterprint', done\);$/],
+    ],
+    'app/flash.ts': [['A10', /^\s*el\.ownerDocument\.addEventListener\('focusout', \(e\) => \{$/]],
+    'app/kbd.ts': [
+      ['A11', /^\s*window\.addEventListener\('pointerdown', away, true\);$/],
+      ['A12', /^\s*window\.addEventListener\('focusin', away, true\);$/],
+      ['A11 뗌', /^\s*window\.removeEventListener\('pointerdown', away, true\);$/],
+      ['A12 뗌', /^\s*window\.removeEventListener\('focusin', away, true\);$/],
+    ],
+    'app/measure.ts': [
+      ['A8', /^\s*on\(window, 'blur', \(\) => \{$/],
+      ['A9', /^\s*capture<KeyboardEvent>\(window, 'keydown', \(e\) => \{$/],
+    ],
+    'app/picklist.ts': [
+      ['A13', /^\s*window\.addEventListener\('resize', resize\);$/],
+      ['A13 뗌', /^\s*window\.removeEventListener\('resize', resize\);$/],
+    ],
+  },
+  obs: {
+    'app/i18n.ts': [
+      ['O1', /^\s*const observer = new MutationObserver\(records => \{$/],
+      ['O2', /^\s*const titleObserver = new MutationObserver\(\(\) => \{$/],
+      ['O1·O2 뗌', /^\s*observer\.disconnect\(\); titleObserver\.disconnect\(\); control\.dispose\(\);$/],
+    ],
+    'app/measure.ts': [
+      ['O3 뗌(앞 것)', /^\s*this\.barFit\?\.disconnect\(\);$/],
+      ['O3', /^\s*this\.barFit = typeof ResizeObserver === 'function' \? new ResizeObserver\(\(\) => this\.fitToolbarSelectAll\(\)\) : null;$/],
+      ['O3 뗌', /^\s*this\.barFit\?\.disconnect\(\);$/],
+    ],
+    'app/overlay.ts': [
+      ['O4', /^\s*this\.ro = new ResizeObserver\(\(\) => this\.invalidate\(\)\);$/],
+      ['O4 뗌', /^\s*this\.ro\?\.disconnect\(\);$/],
+    ],
+  },
+  media: {
+    'app/app.ts': [
+      ['M1', /^const media = \(q: string\): MediaQueryList \| null => \(typeof matchMedia === 'function' \? matchMedia\(q\) : null\);$/],
+      ['M2', /^\s*media\('\(prefers-color-scheme: dark\)'\)\?\.addEventListener\('change', \(e\) => \{$/],
+      ['M3', /^\s*this\.phoneQuery\?\.addEventListener\('change', /],
+      ['M4', /^\s*this\.bandQuery\?\.addEventListener\('change', /],
+    ],
+    'app/texlimits.ts': [
+      ['M5', /^\s*out\.coarse = matchMedia\('\(pointer: coarse\)'\)\.matches;$/],
+      ['M5', /^\s*out\.narrow = matchMedia\('\(max-width: 760px\)'\)\.matches;$/],
+    ],
+    'app/theme.ts': [['M6', /matchMedia\('\(prefers-color-scheme: dark\)'\)\.matches;$/]],
+  },
+};
+const PATTERN = { global: GLOBAL, obs: OBS, media: MEDIA } as const;
+
+/** 표 몫(줄 수): A 창·문서 듣기(글자 꼴)·M 미디어 질의 change·B 오래 사는 칸·C 셈 밖(새 칸) */
+type Parts = Partial<Record<'A' | 'M' | 'B' | 'C', number>>;
+/** 표 B·C(칸에 직접 다는 듣기 — addEventListener가 든 줄): 함수 몸통(from 글부터 to 글 앞까지, to가 없으면 파일 끝)마다 표 묶음과 몫 */
+interface Slice {
+  from: string;
+  to: string | null;
+  row: string;
+  parts: Parts;
+}
+/** 파일마다 몸통 목록과 몸통 밖 줄(rest — 그 묶음과 몫) */
+const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: Parts } }> = {
+  'app/app.ts': {
+    slices: [
+      { from: '  mount(): void {', to: '  private buildStart(): HTMLElement {', row: 'B1', parts: { B: 28 } },
+      { from: '  private buildStart(): HTMLElement {', to: '  private buildRecent(): HTMLElement {', row: 'B1', parts: { B: 3 } },
+      { from: '  private buildRecent(): HTMLElement {', to: '  private async refreshRecent(): Promise<void> {', row: 'B1', parts: { B: 1 } },
+      { from: '  private recentRow(', to: '  async openRecent(', row: 'C1', parts: { C: 2 } },
+      { from: '  private bindWindow(): void {', to: '  chooseFile(): void {', row: 'A1~A7·M2~M4', parts: { A: 7, M: 3 } },
+      { from: '  private watchCanvas(', to: '  private onPick(', row: 'B2', parts: { B: 7 } },
+      { from: '  private renderMeasureLog(): void {', to: '  select(sel: Selection | null): void {', row: 'C1', parts: { C: 3 } },
+      { from: '  private renderSceneTabs(): void {', to: '  stepPage(delta: 1 | -1): void {', row: 'C1', parts: { C: 3 } },
+      { from: '  private bindResizer(): void {', to: '  savePng(): void {', row: 'B3', parts: { B: 7 } },
+      { from: '  private openMenu(', to: '  private menuOff:', row: 'C1', parts: { C: 2 } },
+      { from: '  private showNotice(', to: '  private noticeText(): void {', row: 'C1', parts: { C: 1 } },
+    ],
+  },
+  'app/attrview.ts': { slices: [], rest: { row: 'C7', parts: { C: 1 } } },
+  'app/exporter.ts': {
+    slices: [
+      { from: 'export function printImage(', to: 'export class ExportDialog {', row: 'A14·C2', parts: { A: 1, C: 1 } },
+      { from: '  open(): void {', to: null, row: 'C2', parts: { C: 5 } },
+    ],
+  },
+  'app/flash.ts': { slices: [{ from: '  constructor(el: HTMLElement) {', to: '  show(text: string', row: 'B4·A10', parts: { B: 2, A: 1 } }] },
+  'app/infotab.ts': { slices: [], rest: { row: 'C3', parts: { C: 22 } } },
+  'app/joystick.ts': { slices: [], rest: { row: 'B5', parts: { B: 5 } } },
+  'app/kbd.ts': { slices: [{ from: 'export function closeOutside(', to: 'export function setRange(', row: 'A11·A12', parts: { A: 2 } }] },
+  'app/measure.ts': {
+    slices: [
+      { from: '    private readonly viewer: MeasureViewer,', to: '  get active(): boolean {', row: 'B8', parts: { B: 2 } },
+      { from: '  mountLockMenu(', to: '  get lockMenuOpen(): boolean {', row: 'B9', parts: { B: 3 } },
+      { from: '  mountUndo(host: HTMLElement): void {', to: '  private reveal(): void {', row: 'B9', parts: { B: 1 } },
+      { from: '  mountGuideDelete(host: HTMLElement): void {', to: '  mountToolbarSelectAll(gap: HTMLElement): void {', row: 'B9', parts: { B: 3 } },
+      { from: '  mountToolbarSelectAll(gap: HTMLElement): void {', to: '  fitToolbarSelectAll(): void {', row: 'B9', parts: { B: 1 } },
+      { from: 'function capture<', to: null, row: 'B8', parts: { B: 1 } },
+    ],
+  },
+  'app/panel.ts': { slices: [{ from: '  constructor(private readonly host: PanelHost) {', to: '  show(d: SkpDoc | null): void {', row: 'B7', parts: { B: 2 } }], rest: { row: 'C4', parts: { C: 15 } } },
+  'app/picklist.ts': {
+    slices: [
+      { from: '  constructor(', to: '  get enabled(): boolean {', row: 'B10', parts: { B: 7 } },
+      { from: '  private show(items', to: '  private previewItem(', row: 'A13·C5', parts: { A: 1, C: 5 } },
+    ],
+  },
+  'app/shortcuts.ts': { slices: [], rest: { row: 'C6', parts: { C: 4 } } },
+  'app/vcb.ts': { slices: [], rest: { row: 'B6', parts: { B: 7 } } },
+  'inflatepipe.ts': { slices: [], rest: { row: 'C8', parts: { C: 5 } } },
+};
+const sum = (p: Parts | undefined): number => Object.values(p ?? {}).reduce((a, b) => a + b, 0);
+
+const SRC = resolve(__dirname, '../../src');
+/** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249·pointercancel248 꼴) */
+const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|\s)\/\/.*$/gm, '$1');
+const ADD = /addEventListener\(/;
+const lineCount = (s: string, re: RegExp): number => s.split('\n').filter((l) => re.test(l)).length;
+
+describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', () => {
+  it('src의 창·문서 듣기·matchMedia·관찰자 자리가 모두 표 A에 들고, 칸에 다는 듣기는 함수 몸통마다 줄 수가 표 B·C와 같다 — 새 자리는 표에 더해야 통과, 시간 고리·끊기 신호는 없다', () => {
+    const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
+    expect(files.length).toBeGreaterThan(40);
+    const src = Object.fromEntries(files.map((f) => [f, code(readFileSync(resolve(SRC, f), 'utf8'))]));
+    // 표 A: 무리마다 파일·줄이 표와 같고 차례대로 그 줄
+    for (const g of ['global', 'obs', 'media'] as const) {
+      const found: Record<string, string[]> = {};
+      for (const f of files) {
+        const lines = src[f]!.split('\n').filter((l) => PATTERN[g].test(l));
+        if (lines.length) found[f] = lines;
+      }
+      expect(Object.fromEntries(Object.entries(found).map(([f, l]) => [f, l.length])), g).toEqual(Object.fromEntries(Object.entries(LINES[g]).map(([f, rows]) => [f, rows.length])));
+      for (const [f, rows] of Object.entries(LINES[g])) rows.forEach(([row, re], i) => expect(found[f]?.[i], `표 ${row} — ${f}`).toMatch(re));
+    }
+    expect(files.filter((f) => NONE.test(src[f]!))).toEqual([]);
+    // 표 B·C: addEventListener 줄 — 파일마다 몸통 줄 수의 합 + 몸통 밖(rest) = 파일 줄 수, 표에 없는 파일은 0
+    const counted: Record<string, number> = {};
+    for (const f of files) {
+      const n = lineCount(src[f]!, ADD);
+      if (n) counted[f] = n;
+    }
+    expect(counted).toEqual(Object.fromEntries(Object.entries(ADD_SITES).map(([f, s]) => [f, s.slices.reduce((a, x) => a + sum(x.parts), 0) + sum(s.rest?.parts)])));
+    for (const [f, s] of Object.entries(ADD_SITES)) {
+      const text = src[f]!;
+      let inSlices = 0;
+      for (const x of s.slices) {
+        expect(text.split(x.from).length - 1, `${f}: ${x.from}`).toBe(1);
+        const at = text.indexOf(x.from);
+        const end = x.to === null ? text.length : text.indexOf(x.to, at + x.from.length);
+        expect(end, `${f}: ${x.to}`).toBeGreaterThan(at);
+        const n = lineCount(text.slice(at, end), ADD);
+        expect(n, `표 ${x.row} — ${f} ${x.from.trim()}`).toBe(sum(x.parts));
+        inSlices += n;
+      }
+      expect(lineCount(text, ADD) - inSlices, `${f} 몸통 밖`).toBe(sum(s.rest?.parts));
+    }
+    // 셈(progress.md): 창·문서 듣기 다는 줄 14(A1~A14)·떼는 줄 4(A11·A12·A13·A14 — 측정 도구 A8·A9는 off 목록의 도우미 줄이 뗌), matchMedia 줄 7(M1~M6), 관찰자 만들기 4·끊기 4줄.
+    // addEventListener 줄 164 = 창 글자 꼴 12(A — window 11·ownerDocument 1) + change 3(M) + 오래 사는 칸 80(B) + 셈 밖 69(C)
+    const rowsOf = (g: 'global' | 'obs' | 'media'): string[] => Object.values(LINES[g]).flatMap((r) => r.map(([row]) => row));
+    expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
+    expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌']);
+    expect(rowsOf('media')).toHaveLength(7);
+    expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
+    const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
+    const by = (k: keyof Parts): number => parts.reduce((a, p) => a + (p[k] ?? 0), 0);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([12, 3, 80, 69, 164]);
+    // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
+    for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
+    expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);
+    expect(OBS.test('const o = new IntersectionObserver(f)') && OBS.test('ro.disconnect()') && !OBS.test('port.disconnected')).toBe(true);
+    expect(MEDIA.test("mq.addListener(f)") && MEDIA.test("this.bandQuery?.removeEventListener('change', f)") && !MEDIA.test("cb.addEventListener('change', f)")).toBe(true);
+    expect(NONE.test('const t = setInterval(f, 9)') && NONE.test('fetch(u, { signal: c.signal })') && !NONE.test('const signals = 1;')).toBe(true);
+    expect(code('// window.addEventListener(\nconst a = 1;')).not.toMatch(GLOBAL);
+  });
+});
