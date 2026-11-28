@@ -1,0 +1,231 @@
+// @vitest-environment jsdom
+/**
+ * 250차: 입력 칸 이름표·안내(WCAG 3.3.2 Labels or Instructions) — 사용자가 값을 넣는 칸마다 보이는 이름표나 안내가 있어야 한다.
+ * (가) 칸 곁에 보이는 이름표(label·칸 곁 글·묶음 제목 legend)나 칸 안에 늘 보이는 글이면 통과 — 자리 글(placeholder)만이면 실패(치면 사라짐), 따로 단 이름만 있고 화면에 이름 글이 없으면 실패,
+ * (나) 받는 꼴이 정해진 칸은 넣기 전에 그 꼴을 알 수 있음(보이는 글·title), (다) 꼭 넣어야 하는 칸은 그것이 보임(이 앱에는 없음 — required 0).
+ * 셈 밖: 숨은 파일 고르기(버튼이 이름), 화면에 보이지 않는 코드용 칸(복사 칸), 읽기만 하는 칸, 번역층 안 고르개 글(칸이 아님), 코어 패키지 안 칸.
+ * 감사 표(FIELD — 줄 번호는 .runtime/r250/progress.md 표)와 src의 입력 칸 자리(h('input'·'select'·'textarea')·createElement·contenteditable — 지시문 grep 꼴)를
+ * 소스 글(주석 뺌 — keytrap249 꼴)로 대 보고, 표 밖에 새 자리가 생기면(없어지면) 실패한다. 줄마다 보이는 이름표·받는 꼴 안내의 근거를 소스 글로 본다.
+ * 고친 것: 구성 찾기 칸은 자리 글만 보여(치면 사라짐) 같은 글을 보이는 이름표(label for)로 두고 자리 글·따로 단 이름을 뺐다 — 실제 패널에서 이름이 숨지 않은 이름표에서 오는지 본다.
+ * 남긴 것: 단면 위치 막대(보이는 이름 글 없음 — 도구 막대 폭 설계라 고르지 않음, progress.md).
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { Panel, loadPanelTabs, type PanelHost } from '../../src/app/panel';
+import { rowDoc } from './rowdoc';
+
+beforeAll(async () => {
+  // 구성 탭 몸통은 탭 몸통 조각(infotab.ts) — 패널을 그리기 전에 받아 둔다(ci-guard 5)
+  await loadPanelTabs();
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+// ───────────────────────── 감사 표 ─────────────────────────
+
+/** (가) 판정: 통과 · 실패(고르지 않고 둠) · 고침(이번 차수) */
+type Verdict = '통과' | '실패' | '고침';
+/** 보이는 이름표의 꼴: 감싼 label · label for · 칸 곁 글(같은 줄 이름) · 없음 */
+type Shown = 'label 감쌈' | 'label for' | '칸 곁 글' | '없음';
+interface Row {
+  what: string;
+  /** 칸 갈래 */
+  kind: string;
+  /** 보이는 이름표 꼴 — 셈 밖이면 null */
+  shown: Shown | null;
+  /** (가) — 셈 밖이면 null */
+  a: Verdict | null;
+  /** (나) 받는 꼴이 정해진 칸이면 넣기 전에 보이는 안내 */
+  format?: string;
+  /** 셈 밖이면 까닭 */
+  out?: string;
+  /** 주석을 뺀 소스 글의 그 자리 줄 */
+  code: RegExp;
+}
+
+/** progress.md 표 1~18줄(자리마다 한 줄 — 파일 안 원문 차례) */
+const FIELD: Record<number, Row> = {
+  1: { what: '단면 위치 막대', kind: 'range', shown: '없음', a: '실패', code: /^\s*const secRange = h\('input', \{ class: 'sec-range', type: 'range', / },
+  2: { what: '시야각 막대(카메라 띠)', kind: 'range', shown: 'label 감쌈', a: '통과', code: /^\s*const fovRange = h\('input', \{ class: 'fov-range', type: 'range', / },
+  3: { what: '파일 칸', kind: 'file', shown: null, a: null, out: '숨은 파일 고르기 — 열기 버튼이 이름', code: /^\s*const fileInput = h\('input', \{ type: 'file', .*hidden: true, 'aria-hidden': 'true', tabindex: '-1' \}\);$/ },
+  4: { what: '긴 값 칸(전체 값 보기)', kind: 'textarea', shown: null, a: null, out: '읽기만 — 넣는 값 없음(같은 줄 열쇠 dt가 보임)', code: /^\s*const box = h\('textarea', \{ class: 'attr-full', readonly: true, / },
+  5: { what: '복사 칸', kind: 'textarea', shown: null, a: null, out: '화면 밖 코드용 칸(복사 뒤 뗌)', code: /^\s*const ta = document\.createElement\('textarea'\);$/ },
+  6: { what: '그림 저장 크기', kind: 'radio', shown: 'label 감쌈', a: '통과', code: /^\s*const input = h\('input', \{ type: 'radio', name: 'export-size' \}\);$/ },
+  7: { what: '그림 저장 체크(배경 투명·글 넣기)', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const input = h\('input', \{ type: 'checkbox' \}\);$/ },
+  8: { what: '번역층 SKIP 선택자', kind: '칸 아님', shown: null, a: null, out: '번역층 안 고르개 글', code: /^const SKIP = '.*\[contenteditable\]:not\(\[contenteditable="false"\]\), textarea, input, / },
+  9: { what: '번역층 속성 옮기기 거르개', kind: '칸 아님', shown: null, a: null, out: '번역층 안 고르개 글', code: /^\s*if \(\(el\.matches\(SKIP\) && !el\.matches\('input, textarea, canvas, \[contenteditable\]'\)\) \|\| / },
+  10: { what: '번역층 마디 훑기 거르개', kind: '칸 아님', shown: null, a: null, out: '번역층 안 고르개 글', code: /^\s*if \(node\.matches\(SKIP\)\) \{ if \(node\.matches\('input, textarea, canvas, \[contenteditable\]'\)\) element\(node\); return; \}$/ },
+  11: { what: '윗단계 목록 줄 보이기 체크', kind: 'checkbox', shown: '칸 곁 글', a: '통과', code: /^\s*const cb = keep\(h\('input', \{ type: 'checkbox', 'data-outline': / },
+  12: { what: '구성 찾기 칸', kind: 'search', shown: 'label for', a: '고침', code: /^\s*const input = h\('input', \{$/ },
+  13: { what: '찾은 줄 보이기 체크', kind: 'checkbox', shown: '칸 곁 글', a: '통과', code: /^\s*const cb = keep\(h\('input', \{ type: 'checkbox', 'aria-label': mixText\(mix`\$\{nameText\(name\)\} 보이기`\), title: '보이기·숨기기' \}\), 'aria-label'\);$/ },
+  14: { what: '나무 줄 보이기 체크', kind: 'checkbox', shown: '칸 곁 글', a: '통과', code: /^\s*const cb = h\('input', \{$/ },
+  15: { what: '보기 켜기 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const cb = h\('input', \{ type: 'checkbox', 'aria-label': label \}\);$/ },
+  16: { what: '태그 줄 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const cb = h\('input', \{ type: 'checkbox', 'data-tag': t\.name, / },
+  17: { what: '태그 폴더 줄 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const cb = h\('input', \{ type: 'checkbox', 'data-folder': String\(i\), / },
+  18: {
+    what: '측정값 칸',
+    kind: 'text',
+    shown: 'label for',
+    a: '통과',
+    format: '길이 — 칸 안 지금 값(모형 단위 글), 각도 — 풀이 「각도(도, 경사 1:6)」·칸 안 지금 각도',
+    code: /^\s*this\.input = h\('input', \{$/,
+  },
+};
+
+/** src의 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
+const FILES: Record<string, number[]> = {
+  'app/app.ts': [1, 2, 3],
+  'app/attrview.ts': [4],
+  'app/clipboard.ts': [5],
+  'app/exporter.ts': [6, 7],
+  'app/i18n.ts': [8, 9, 10],
+  'app/infotab.ts': [11, 12, 13, 14],
+  'app/panel.ts': [15, 16, 17],
+  'app/vcb.ts': [18],
+};
+
+const SRC = resolve(__dirname, '../../src');
+const ROWS = Array.from({ length: 18 }, (_, i) => i + 1);
+/** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
+const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
+/** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
+const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|\s)\/\/.*$/gm, '$1');
+const css = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''));
+const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts') || f.endsWith('.css')).map((f) => f.split(sep).join('/'));
+const read = (f: string): string => (f.endsWith('.css') ? css : code)(readFileSync(resolve(SRC, f), 'utf8'));
+/** marker(그대로의 글) 뒤 첫 「{」부터 짝 「}」까지의 몸통 */
+const body = (src: string, marker: string): string => {
+  const at = src.indexOf(marker);
+  expect(at, marker).toBeGreaterThanOrEqual(0);
+  const open = src.indexOf('{', at);
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) return src.slice(open, i + 1);
+  }
+  return '';
+};
+
+describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
+  it('src의 입력 칸 자리가 모두 표(FILES)에 들고 그 줄이 판정을 가진다 — 새 자리는 표에 더해야 통과', () => {
+    expect(files.length).toBeGreaterThan(40);
+    const found: Record<string, string[]> = {};
+    for (const f of files) {
+      const lines = read(f)
+        .split('\n')
+        .filter((l) => SITE.test(l));
+      if (lines.length) found[f] = lines;
+    }
+    expect(Object.fromEntries(Object.entries(found).map(([f, l]) => [f, l.length]))).toEqual(Object.fromEntries(Object.entries(FILES).map(([f, rows]) => [f, rows.length])));
+    for (const [f, rows] of Object.entries(FILES)) rows.forEach((n, i) => expect(found[f]?.[i], `표 ${n}번 줄 — ${f}`).toMatch(FIELD[n]!.code));
+    // 표 줄: 1~18이 자리마다 하나씩, 판정이 있거나 셈 밖 까닭
+    expect(Object.keys(FIELD).map(Number)).toEqual(ROWS);
+    expect(Object.values(FILES).flat().sort((a, b) => a - b)).toEqual(ROWS);
+    for (const [n, r] of Object.entries(FIELD)) expect(!!r.what && !!r.kind && !!r.a === !!r.shown && !!r.a !== !!r.out, n).toBe(true);
+    // 셈: 자리 18 = 셈 밖 6 + 판정 12 — (가) 통과 10(감싼 label 6·label for 1·칸 곁 글 3)·실패 1(둠)·고침 1, (나) 받는 꼴이 정해진 칸 1
+    const rows = Object.entries(FIELD);
+    const pick = (ok: (r: Row) => boolean): number[] => rows.filter(([, r]) => ok(r)).map(([n]) => Number(n));
+    expect(pick((r) => !!r.out)).toEqual([3, 4, 5, 8, 9, 10]);
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17], [12, 18], [11, 13, 14], [1]]);
+    expect(pick((r) => !!r.format)).toEqual([18]);
+    // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
+    for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);
+    expect(SITE.test(`h('label', { class: 'search-label', for: id }, find)`)).toBe(false);
+    expect(code("// h('input', {})\nconst a = 1;")).not.toMatch(SITE);
+  });
+
+  it('판정 근거: 통과 칸은 보이는 이름표가 칸을 감싸거나(for) 칸 곁에 이름 글이 있고, 측정값 칸은 넣기 전에 받는 꼴이 보이며, 자리 글을 단 칸·꼭 넣어야 하는 칸은 없다', () => {
+    const app = read('app/app.ts');
+    const ex = read('app/exporter.ts');
+    const info = read('app/infotab.ts');
+    const panel = read('app/panel.ts');
+    const vcb = read('app/vcb.ts');
+    // 1 단면 위치 막대: 이름표 없이 무리 안에 그대로(따로 단 이름·풀이뿐 — 둠)
+    expect(app).toContain(`h('div', { class: 'tgroup sec-group', role: 'group', 'aria-label': '단면 보기' }, secMenuBtn, h('div', { class: 'tgroup seg wide-only' }, ...secBtns.values()), secRange, secFlip, secFill),`);
+    expect(app).not.toMatch(/h\('label'[^\n]*secRange/);
+    // 2 시야각: 보이는 글 「시야각」과 값을 품은 label
+    expect(app).toContain(`h('label', { class: 'fov' }, h('span', { class: 'fov-label' }, '시야각'), fovRange, fovValue),`);
+    // 6·7 그림 저장: label이 칸과 글을 감싸고, 크기 라디오 묶음은 legend 「크기」
+    expect(ex).toContain("return h('label', { class: 'ex-opt' }, input, h('span', {}, label), h('small', { 'data-i18n-skip': '' }, `${s.width} × ${s.height}`));");
+    expect(ex).toContain(`return h('label', { class: 'ex-opt' }, input, h('span', {}, label));`);
+    expect(ex).toMatch(/h\(\s*'fieldset',\s*\{ class: 'ex-group' \},\s*h\('legend', \{\}, '크기'\),/);
+    // 11·13·14 줄 보이기 체크: 같은 줄에서 체크 바로 뒤 종류 칩·이름 글
+    expect(body(info, 'function outlineRow(')).toMatch(/\bcb,\s*h\('span', \{ class: `kind k-\$\{r\.kind\}` \}, KIND_LABEL\[r\.kind\]\),\s*h\('span', \{ class: 'name', translate: 'no' \}, uiName\(r\.name\)/);
+    expect(body(info, 'function searchRow(')).toMatch(/\bcb,\s*h\('span', \{ class: `kind k-\$\{kind\}` \}, KIND_LABEL\[kind\]\),\s*h\('span', \{ class: 'name' \}, uiName\(name\)/);
+    expect(body(info, 'function nodeRow(')).toMatch(/twisty,\s*cb,\s*h\('span', \{ class: `kind k-\$\{kind\}` \}, KIND_LABEL\[kind\]\),\s*h\('span', \{ class: 'name' \}, uiName\(name\)/);
+    // 12 구성 찾기 칸(고침): 칸 앞 보이는 이름표(for) — 글은 자리 글이던 같은 열쇠, 칸에는 자리 글·따로 단 이름이 없다
+    const search = body(info, 'function searchBox(');
+    expect(search).toContain(`const find = '이름·정의·태그로 찾기';`);
+    expect(search).toContain(`h('label', { class: 'search-label', for: id }, find), input);`);
+    expect(body(search, `const input = h('input', {`)).not.toMatch(/placeholder|aria-label/);
+    // 15·16·17 패널 체크: label이 칸과 이름 글을 감쌈
+    expect(panel).toContain("return h('label', { class: `prow opt${disabled ? ' off' : ''}`, title }, cb, h('span', { class: 'name' }, label), countEl(count));");
+    expect(body(panel, 'const tagRow = (t: TagRow, depth: number): HTMLElement => {')).toMatch(/h\(\s*'label',[\s\S]*\bcb,[\s\S]*h\('span', \{ class: 'name', translate: 'no' \}, t\.name\),/);
+    expect(body(panel, 'd.tagFolders.forEach((f, i) => {')).toMatch(/h\(\s*'label',[\s\S]*\bcb,[\s\S]*h\('span', \{ class: 'name', translate: 'no' \}, f\.name \|\| uiText\('\(이름 없는 폴더\)'\)\),/);
+    // 18 측정값 칸: label for, (나) 넣기 전에 칸 안 지금 값(모형 단위 글 — 입력 중이 아니면 칸 값)·각도 풀이의 꼴
+    expect(vcb).toContain(`this.label = h('label', { class: 'vcb-label', for: id }, KIND_TEXT.length.label);`);
+    expect(vcb).toContain(`title: '각도(도, 경사 1:6)를 치고 Enter: 중심을 지나 그 각도로 돈 안내선을 둡니다'`);
+    expect(body(vcb, '  setLive(text: string): void {')).toContain('if (!this.editingValue) this.input.value = text;');
+    expect(app).toContain('this.vcb.setLive(value === null || !d ? \'\' : kind === \'angle\' ? formatAngle(value, d.units) : formatLength(value * mmPerSceneUnit(d.scene.units), d.units));');
+    // 자리 글: 칸에 다는 곳 0 — src에 남은 글은 번역층이 옮기는 속성 목록 둘뿐(스타일 ::placeholder 규칙도 0)
+    const ph = Object.fromEntries(files.map((f) => [f, read(f).match(/placeholder/g)?.length ?? 0] as const).filter(([, n]) => n > 0));
+    expect(ph).toEqual({ 'app/i18n.ts': 2 });
+    // (다) 꼭 넣어야 하는 칸: 없음
+    expect(files.filter((f) => /\brequired\b|aria-required/.test(read(f)))).toEqual([]);
+  });
+});
+
+// ───────────────────────── 고친 것: 구성 찾기 칸의 보이는 이름표(실제 패널) ─────────────────────────
+
+describe('250차 고친 것: 구성 찾기 칸의 이름은 보이는 이름표에서 온다(WCAG 3.3.2)', () => {
+  it('구성 탭(나무·한 단계 목록이 같은 searchBox): 칸 앞 이름표(label for)가 숨지 않고 같은 글을 보이며, 칸에는 자리 글·따로 단 이름이 없다 — 찾는 글을 친 뒤 다시 그려도 그대로', () => {
+    const d = rowDoc();
+    d.panelTab = 'outline';
+    const noop = (): void => {};
+    const host: PanelHost = {
+      setTagVisible: noop, setAllTagsVisible: noop, setOutlineVisible: noop, setNodeVisible: noop, setExpanded: noop, collapseAll: noop, setPickMode: noop,
+      setShowSoft: noop, setShowHidden: noop, setFolderVisible: noop, setAnnotationVisible: noop, setFileSection: noop, applyPage: noop,
+      hideSelection: noop, isolateSelection: noop, unhideAll: noop, isolated: false, measureHint: null, measureLogList: [],
+      copyMeasure: noop, clearMeasureLog: noop,
+      select: noop, selectPickedPart: noop, zoomToSelection: noop, closePanel: noop, measuring: false,
+    };
+    const panel = new Panel(host);
+    document.body.append(panel.el);
+    panel.el.hidden = false;
+    panel.show(d);
+    const check = (value: string): void => {
+      const all = [...panel.el.querySelectorAll<HTMLInputElement>('.pbody input[type="search"]')];
+      expect(all).toHaveLength(1);
+      const input = all[0]!;
+      expect(input.value).toBe(value);
+      const labels = [...(input.labels ?? [])];
+      expect(labels.map((l) => [l.className, l.textContent, l.htmlFor])).toEqual([['search-label', '이름·정의·태그로 찾기', input.id]]);
+      expect(input.id).toBe('outline-search');
+      expect(document.querySelectorAll(`[id="${input.id}"]`)).toHaveLength(1);
+      // 이름표는 같은 찾기 영역 안 칸 바로 앞이고, 이름표에서 문서까지 hidden인 조상이 없다
+      const label = labels[0]!;
+      expect([label.parentElement, label.nextElementSibling]).toEqual([input.parentElement, input]);
+      for (let el: HTMLElement | null = label; el && el !== document.body; el = el.parentElement) expect(el.hidden, el.className).toBe(false);
+      // 이름은 이름표에서: 자리 글·따로 단 이름이 없다(찾기 영역 이름은 그대로)
+      expect(['placeholder', 'aria-label', 'aria-labelledby'].map((a) => input.getAttribute(a))).toEqual([null, null, null]);
+      expect([input.parentElement!.getAttribute('role'), input.parentElement!.getAttribute('aria-label')]).toEqual(['search', '그룹·컴포넌트 찾기(이름·정의·태그)']);
+    };
+    check('');
+    d.outlineQuery = 'Near';
+    panel.rerender();
+    check('Near');
+    // 스타일: 이름표 규칙은 보이는 블록이고, 이름표·찾기 영역을 숨기는 규칙이 없다(어느 미디어 조건에서도)
+    const sheet = css(readFileSync(resolve(SRC, 'app/styles.css'), 'utf8'));
+    expect(body(sheet, '.search-label {')).toMatch(/display:\s*block;/);
+    const hide = [...sheet.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter(([, sel, decl]) => /search-(?:label|box)/.test(sel!) && /display:\s*none|visibility:\s*hidden/.test(decl!));
+    expect(hide.map(([, sel]) => sel!.trim())).toEqual([]);
+    // 이름표 글은 사전에 있던 열쇠(새 원문 0 — 네 언어 값이 있다)
+    for (const lang of ['en', 'ja', 'zh-CN', 'de']) {
+      const cat = JSON.parse(readFileSync(resolve(__dirname, `../../site/locales/${lang}.json`), 'utf8')) as Record<string, string>;
+      expect(cat['이름·정의·태그로 찾기'], lang).toMatch(/\S/);
+    }
+  });
+});

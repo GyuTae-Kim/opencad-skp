@@ -252,7 +252,7 @@ const NAMES: Readonly<Record<number, { ways: readonly Way[]; why: string }>> = {
   15: { ways: [], why: '펼치기 — 아이콘만' },
   16: { ways: [], why: '나무 줄 보이기 체크 — 이름표 없음(줄 이름은 treeitem 이름, 체크 이름 「{0} 보이기」가 줄 이름을 품음 — 사전 짝)' },
   17: { ways: ['aria-label', 'label'], why: '라벨 안 입력 — 태그·보기 켜기·태그 폴더 체크(이름 「태그 {0} 보이기」·보이는 글과 같은 열쇠 — 수·칩은 값), 그림 저장 선택(라벨 글)' },
-  18: { ways: ['aria-label'], why: '찾기 칸 — 이름은 자리 글과 같은 열쇠(172차)' },
+  18: { ways: ['label'], why: '찾기 칸 — 이름은 칸 앞 보이는 이름표(for — 250차, 글은 172차에 자리 글·이름으로 맞춘 같은 열쇠)' },
   19: { ways: ['content'], why: 'summary' },
   20: { ways: ['content'], why: 'summary' },
   21: { ways: ['content'], why: '정의 표 줄·이름 버튼' },
@@ -483,7 +483,8 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     expect([...off].sort()).toEqual([]);
     for (const lang of CODES) {
       const rows = [...new Set(SEEN.filter((s) => s.lang === lang && (s.way === 'aria-label' || s.way === 'labelledby')).map((s) => s.row!))].sort((x, y) => x - y);
-      expect(rows, lang).toEqual([1, 5, 17, 18, 23, 25]);
+      // 250차: 찾기 칸(18)은 이름표가 이름이라 따로 단 이름이 없다
+      expect(rows, lang).toEqual([1, 5, 17, 23, 25]);
     }
   });
 
@@ -523,7 +524,7 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
         .map((f) => [f, readFileSync(resolve(dir, f), 'utf8').match(/aria-label/g)?.length ?? 0] as const)
         .filter(([, n]) => n > 0),
     );
-    // 244차: vcb.ts 5 → 4(안내 수 ✕의 이름 달기를 지움)
-    expect(got).toEqual({ 'app.ts': 32, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 12, 'joystick.ts': 1, 'measure.ts': 6, 'panel.ts': 14, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
+    // 244차: vcb.ts 5 → 4(안내 수 ✕의 이름 달기를 지움). 250차: infotab.ts 12 → 11(찾기 칸의 이름 달기를 지우고 보이는 이름표로)
+    expect(got).toEqual({ 'app.ts': 32, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 11,'joystick.ts': 1, 'measure.ts': 6, 'panel.ts': 14, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
   });
 });
