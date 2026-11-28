@@ -1,0 +1,359 @@
+// @vitest-environment jsdom
+/**
+ * 247차: 상태 메시지(WCAG 4.1.3 Status Messages) — 초점을 옮기지 않고 화면에 나타나는 상태 글(일의 결과·진행·오류·찾은 수)은 화면 읽기에 알려져야 하고
+ * (role=status·alert·log·aria-live 칸 안), 같은 글이 짧은 사이에 거듭 알려지지 않아야 한다(앱이 다시 그릴 때마다 같은 글을 새 마디로 넣음·수십 ms마다 바뀌는 진행 글).
+ * 감사 표(LIVE — 줄 번호는 .runtime/r247/progress.md 표 1)와 src에서 알림 칸을 두는 자리를 소스 글로 대 보고 — 표 밖에 새 자리가 생기면(없어지면) 실패한다.
+ * 고친 것: 여는 중 덮개는 덮개째 aria-live라 진행 알림(해석 워커 40 ms·큰 모형 올리기 묶음마다)마다 제목 마디를 새로 넣고 단계·% 글이 바뀌어 화면 읽기가 거듭 읽었다 —
+ * 알림 칸을 제목 「… 여는 중…」 하나로 두고, 떠 있는 덮개의 같은 제목은 마디를 그대로 둔다(단계·%는 보이는 글과 진행 막대 값 — 알림 칸 밖).
+ * 실제 앱 틀(SkpViewerApp.mount)에서 해석 워커 손님만 진행 알림을 보내는 가짜로 바꾸고 파일 열기(openFile)로 본다. 3D 보기 코어·측정·놓기 조각 받기는 끝나지 않는 가짜
+ * (ci-guard 5 — 앱이 기다리지 않고 받는 조각이 시험 뒤에 돌지 않게, 무거운 코어를 받지 않게).
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+type AppModule = typeof import('../../src/app/app');
+type CoreModule = typeof import('../../src/app/core');
+
+// ───────────────────────── 감사 표 ─────────────────────────
+
+type Kind = '결과' | '진행' | '오류' | '수';
+type Verdict = '고침' | '지킴' | '둠';
+interface Live {
+  what: string;
+  kinds: Kind[];
+  /** 알림 칸(그 칸의 role·aria-live) */
+  region: string;
+  /** 같은 글이 거듭 알려지는가와 근거 */
+  again: string;
+  verdict: Verdict;
+  /** 소스 글에서 그 칸을 두는 줄 */
+  code: RegExp;
+}
+
+/** progress.md 표 1의 1~15줄(알림 칸을 두는 자리마다 한 줄) */
+const LIVE: Record<number, Live> = {
+  1: {
+    what: '알림 상자(열기 오류·경고·받기 실패·그림 저장 실패·넓은 화면 복사 결과·2점 투시 거절·문맥 잃음)',
+    kinds: ['결과', '오류'],
+    region: 'role=alert',
+    again: '바꿔 띄우면 떼고 붙임(229차 — 사용자가 거듭 누른 같은 글만 다시), 가벼운 글은 경고·오류를 덮지 않음(159차)',
+    verdict: '지킴',
+    code: /const notice = h\('div', \{ class: 'notice', role: 'alert', hidden: true \}\);/,
+  },
+  2: {
+    what: '여는 중 덮개 제목 「<파일> 여는 중…」',
+    kinds: ['진행'],
+    region: 'aria-live polite(247차부터 제목 칸만)',
+    again: '247차 고침: 떠 있는 덮개의 같은 제목은 마디 그대로 — 전에는 덮개째 알림 칸이라 진행 알림(40 ms·묶음)마다 제목 마디를 새로 넣고 단계·%가 바뀜',
+    verdict: '고침',
+    code: /const busyTitle = h\('div', \{ class: 'busy-title', 'data-i18n-skip': '', 'aria-live': 'polite' \}\);/,
+  },
+  3: {
+    what: '측정 띠 결과·안내 글(좁은 화면·손가락 기기)',
+    kinds: ['결과'],
+    region: 'aria-live polite',
+    again: 'refreshStatus마다 같은 글도 새 마디(앱 스스로 다시 그림 — 안내 수·패널·펼침·장면) — 남은 일',
+    verdict: '둠',
+    code: /const measureText = h\('div', \{ class: 'mb-text', 'aria-live': 'polite' \}\);/,
+  },
+  4: {
+    what: '측정 띠 잠깐 알림(복사했습니다·못했습니다·안내 두기 켬/끔)',
+    kinds: ['결과'],
+    region: 'role=status',
+    again: 'sayLive again — 사용자가 거듭한 같은 글만 다시(222차)',
+    verdict: '지킴',
+    code: /const measureFlash = h\('div', \{ class: 'measure-flash', role: 'status', hidden: true \}\);/,
+  },
+  5: {
+    what: '고른 것 카드 글(좁은 화면·패널 닫힘)',
+    kinds: ['결과'],
+    region: 'aria-live polite',
+    again: 'refreshSelBar마다 같은 글도 새 마디(장면 바꿈·안내 수 등) — 남은 일',
+    verdict: '둠',
+    code: /const selText = h\('div', \{ class: 'mb-text', 'aria-live': 'polite' \}\);/,
+  },
+  6: {
+    what: '새 판 띠(새 버전이 있습니다)',
+    kinds: ['결과'],
+    region: 'role=status',
+    again: '숨김만 풂 — 글 마디 그대로',
+    verdict: '지킴',
+    code: /\{ class: 'update-bar', role: 'status', hidden: true \},/,
+  },
+  7: {
+    what: '전체 값 읽기 실패(속성 사전)',
+    kinds: ['오류'],
+    region: 'role=alert',
+    again: '버튼 자리에 한 번 붙음(152차 — 성공은 초점이 값 칸으로)',
+    verdict: '지킴',
+    code: /h\('p', \{ class: 'hint', role: 'alert' \}, '전체 값을 읽지 못했습니다\.'\)/,
+  },
+  8: {
+    what: '그림 저장 창 진행 「그림 만드는 중…」',
+    kinds: ['진행'],
+    region: 'aria-live polite',
+    again: '누름마다 한 번 — 끝은 창 닫힘·내려받기/공유(브라우저), 실패는 알림 상자',
+    verdict: '지킴',
+    code: /const status = h\('p', \{ class: 'ex-status', 'aria-live': 'polite' \}\);/,
+  },
+  9: {
+    what: '구성 찾기 찾은 수(나무 없는 목록)',
+    kinds: ['수'],
+    region: 'aria-live polite',
+    again: '입력마다(사용자) — 패널 다시 그림은 글을 넣은 뒤 붙는 새 칸',
+    verdict: '지킴',
+    code: /const found = h\('p', \{ class: 'hint search-note', hidden: true, 'aria-live': 'polite' \}\);/,
+  },
+  10: {
+    what: '구성 찾기 찾은 수(나무)',
+    kinds: ['수'],
+    region: 'aria-live polite',
+    again: '9와 같음',
+    verdict: '지킴',
+    code: /const found = h\('p', \{ class: 'hint search-note', hidden: true, 'aria-live': 'polite' \}\);/,
+  },
+  11: {
+    what: '가상 커서 알림 칸(찍은 점·결과 줄·고른 것·잠금·끝 닿음)',
+    kinds: ['결과'],
+    region: 'role=status(숨은 칸)',
+    again: 'sayLive — 사용자 거듭만 다시(222~224차), 키 밖 변화는 가라앉은 뒤 한 번(127차)',
+    verdict: '지킴',
+    code: /el\.setAttribute\('role', 'status'\);/,
+  },
+  12: {
+    what: '측정 툴팁(스냅 이름·Tab 차례, 진행 중 길이·각도 — 마우스·펜)',
+    kinds: ['결과'],
+    region: 'role=status(가상 커서는 aria-hidden — 125차)',
+    again: '그리기 틀마다 같은 글자(다시 읽지 않음), 진행 중 값은 커서마다 바뀜 — 124·168차 설계, 남은 일',
+    verdict: '둠',
+    code: /this\.tip\.setAttribute\('role', 'status'\);/,
+  },
+  13: {
+    what: '탭 몸통 받기 실패 글',
+    kinds: ['오류'],
+    region: 'role=alert',
+    again: '다시 그림의 같은 글은 role 없이(234차)',
+    verdict: '지킴',
+    code: /role: failShown\.get\(body\) === key \? undefined : 'alert'/,
+  },
+  14: {
+    what: '패널 아래 띠(고른 것·점 자리·측정 결과·안내·최근 측정 — 버튼 포함)',
+    kinds: ['결과'],
+    region: 'aria-live polite',
+    again: 'refreshSelection·refreshVisibility마다 통째로 다시 그림(보이기 체크·펼침에도) — 남은 일',
+    verdict: '둠',
+    code: /this\.foot = h\('div', \{ class: 'pfoot', hidden: true, 'aria-live': 'polite' \}\);/,
+  },
+  15: {
+    what: '측정값 칸 말풍선(치세요·못 읽음·못 넣은 까닭)',
+    kinds: ['오류'],
+    region: 'role=status + aria-live polite(한 칸에 둘 — 같은 마디의 같은 값이라 알림 칸 하나)',
+    again: 'sayLive again — 사용자 거듭만 다시(222차), 칸의 aria-describedby는 설명(알림 아님)',
+    verdict: '지킴',
+    code: /this\.msg = h\('span', \{ id: `\$\{id\}-msg`, class: 'vcb-msg', role: 'status', 'aria-live': 'polite', hidden: true \}\);/,
+  },
+};
+
+/** src의 알림 칸 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
+const FILES: Record<string, number[]> = {
+  'app/app.ts': [1, 2, 3, 4, 5, 6],
+  'app/attrview.ts': [7],
+  'app/exporter.ts': [8],
+  'app/infotab.ts': [9, 10],
+  'app/keypick.ts': [11],
+  'app/measure.ts': [12],
+  'app/panel.ts': [13, 14],
+  'app/vcb.ts': [15],
+};
+
+const SRC = resolve(__dirname, '../../src');
+const ROWS = Array.from({ length: 15 }, (_, i) => i + 1);
+/** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
+const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
+/** 주석을 뺀 소스 글(줄 차례는 그대로) */
+const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|\s)\/\/.*$/gm, '$1');
+const read = (f: string): string => readFileSync(resolve(SRC, f), 'utf8');
+
+describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
+  it('src에서 알림 칸을 두는 자리가 모두 표(FILES)에 들고 그 줄이 갈래·칸·거듭 알림 판정을 가진다 — 새 자리는 표에 더해야 통과', () => {
+    const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
+    expect(files.length).toBeGreaterThan(40);
+    const found: Record<string, string[]> = {};
+    for (const f of files) {
+      const lines = code(read(f))
+        .split('\n')
+        .filter((l) => MARK.test(l));
+      if (lines.length) found[f] = lines;
+    }
+    expect(Object.fromEntries(Object.entries(found).map(([f, l]) => [f, l.length]))).toEqual(Object.fromEntries(Object.entries(FILES).map(([f, rows]) => [f, rows.length])));
+    for (const [f, rows] of Object.entries(FILES)) rows.forEach((n, i) => expect(found[f]?.[i], `표 ${n}번 줄 — ${f}`).toMatch(LIVE[n]!.code));
+    // 표 줄: 1~15가 자리마다 하나씩, 줄마다 글 갈래·칸·거듭 알림 판정
+    expect(Object.keys(LIVE).map(Number)).toEqual(ROWS);
+    expect(
+      Object.values(FILES)
+        .flat()
+        .sort((a, b) => a - b),
+    ).toEqual(ROWS);
+    for (const [n, r] of Object.entries(LIVE)) expect(r.kinds.length > 0 && !!r.what && !!r.region && !!r.again, n).toBe(true);
+    // 셈: 고침 1(여는 중 덮개)·지킴 10·둠 4(앱 다시 그리기의 같은 글 새 마디 셋·툴팁 값), 갈래 결과 8·진행 2·오류 4·수 2(알림 상자는 결과·오류 둘)
+    const by = (v: Verdict): number => Object.values(LIVE).filter((r) => r.verdict === v).length;
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([1, 10, 4]);
+    const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([8, 2, 4, 2]);
+    // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
+    expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
+    expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);
+  });
+
+  it('247차 고친 자리: 여는 중 덮개는 알림 칸이 아니고 제목 칸만 알림 칸이며, setBusy는 새로 뜰 때·제목이 바뀔 때만 제목 마디를 넣는다 — 측정값 칸 말풍선은 한 마디에 role=status와 aria-live', () => {
+    const app = read('app/app.ts');
+    /** `const <이름> = h(` 호출 하나의 원본(괄호 짝까지 — ui.test 45차 꼴) */
+    const call = (src: string, name: string): string => {
+      const at = src.indexOf(`const ${name} = h(`);
+      expect(at, name).toBeGreaterThan(0);
+      let depth = 0;
+      for (let i = src.indexOf('(', at); i < src.length; i++) {
+        if (src[i] === '(') depth++;
+        else if (src[i] === ')' && --depth === 0) return src.slice(at, i + 1);
+      }
+      return '';
+    };
+    const busy = call(app, 'busy');
+    expect(busy).toContain(`{ class: 'busy', hidden: true },`);
+    expect(busy).not.toMatch(MARK);
+    expect(call(app, 'busyTitle')).toContain(`'aria-live': 'polite'`);
+    const setBusy = app.slice(app.indexOf('  private setBusy('), app.indexOf('  private showNotice('));
+    expect(setBusy).toMatch(/\n\s*const was = this\.busy;\n/);
+    expect(setBusy).toMatch(/if \(!was \|\| JSON\.stringify\(head\) !== JSON\.stringify\(this\.busyHead\)\) e\.busyTitle\.replaceChildren\(\.\.\.mixNodes\(\(this\.busyHead = head\)\)\);/);
+    expect(setBusy.match(/busyTitle\.replaceChildren\(/g)).toHaveLength(1);
+    // 단계·%는 보이는 글(알림 칸 밖)과 진행 막대 값
+    expect(setBusy).toContain("e.busyBar.parentElement!.setAttribute('aria-valuenow', String(pct));");
+    expect(setBusy).toContain('e.busyStage.textContent = `${stage} · ${pct}%`;');
+    // 언어를 바꾸면 떠 있는 덮개 제목을 새 언어로(바뀐 글 — 그대로)
+    expect(app).toContain('if (this.busy) this.els.busyTitle.replaceChildren(...mixNodes(this.busyHead));');
+    // 측정값 칸 말풍선: 알림 칸 표시가 한 h() 호출(한 마디)에 둘 — 그 파일의 알림 칸 자리는 그 하나
+    const vcb = code(read('app/vcb.ts'));
+    expect(vcb.split('\n').filter((l) => MARK.test(l))).toHaveLength(1);
+    expect(vcb).toMatch(LIVE[15]!.code);
+  });
+});
+
+// ───────────────────────── 앱 틀(가짜 해석 워커 손님) ─────────────────────────
+
+/** 시험에서 보는 앱 안쪽 */
+interface Inner {
+  els: { busy: HTMLElement; busyTitle: HTMLElement; busyStage: HTMLElement; busyBar: HTMLElement; notice: HTMLElement };
+  client: { open: (name: string, file: Blob, progress?: (fraction: number, stage: string) => void) => Promise<unknown>; cancel: () => void };
+  vcb: { el: HTMLElement; input: HTMLInputElement };
+  openFile(file: File): Promise<void>;
+}
+
+/** 끝나지 않는 받기(앱이 기다리지 않고 받는 조각 — 시험이 끝난 뒤 돌지 않는다) */
+const never = <T>(): Promise<T> => new Promise<T>(() => {});
+let mod: AppModule;
+beforeAll(async () => {
+  vi.resetModules();
+  vi.doMock('../../src/app/core', async (importOriginal) => ({ ...(await importOriginal<CoreModule>()), loadViewerCore: never, loadMeasure: never, loadRelease: never }));
+  mod = await import('../../src/app/app');
+});
+afterAll(() => {
+  vi.doUnmock('../../src/app/core');
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+function mount(): { root: HTMLElement; a: Inner } {
+  const root = document.body.appendChild(document.createElement('div'));
+  root.id = 'app';
+  const app = new mod.SkpViewerApp(root);
+  app.mount();
+  return { root, a: app as unknown as Inner };
+}
+
+const LIVE_SEL = '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]';
+
+/** 알림 칸 안(칸 자신 포함)의 바뀜 기록 → 「칸 class: 그때 칸 글」 — 앞서 받은 기록은 버리고 그 뒤 것만 */
+function liveChanges(root: HTMLElement): () => string[] {
+  const obs = new MutationObserver(() => {});
+  obs.observe(root, { subtree: true, childList: true, characterData: true });
+  return () =>
+    obs.takeRecords().flatMap((r) => {
+      const t = r.target;
+      const el = (t instanceof Element ? t : t.parentElement)?.closest(LIVE_SEL);
+      return el ? [`${el.className}: ${el.textContent}`] : [];
+    });
+}
+
+describe('247차: 여는 중 덮개 — 알림 칸은 제목 하나, 진행 알림마다 거듭 넣지 않음(실제 앱 틀·파일 열기)', () => {
+  it('파일을 열면 제목 「a.skp 여는 중…」이 알림 칸에 한 번 들고, 진행 알림(단계·%)이 이어 와도 알림 칸은 바뀌지 않는다 — 단계·%는 보이는 글과 진행 막대 값, 덮개가 숨었다 다시 열면 다시 한 번', async () => {
+    const { root, a } = mount();
+    const opens: { progress: (fraction: number, stage: string) => void; reject: (e: Error) => void }[] = [];
+    a.client.open = (_name, _file, progress) => new Promise((_, reject) => void opens.push({ progress: progress!, reject }));
+    a.client.cancel = () => {};
+    const said = liveChanges(root);
+    const busySaid = (): string[] => said().filter((s) => s.startsWith('busy'));
+    // ① 열기 시작(openBlob 첫 setBusy — 해석 준비 중): 제목 칸에 한 번
+    const first = a.openFile(new File([new Uint8Array(16)], 'a.skp'));
+    expect(a.els.busy.hidden).toBe(false);
+    expect(busySaid()).toEqual(['busy-title: a.skp 여는 중…']);
+    const node = a.els.busyTitle.firstChild;
+    // ② 해석 워커의 진행 알림(40 ms마다·새 단계는 곧바로 — progress.ts) 다섯: 알림 칸은 그대로(제목 마디도 같은 것), 보이는 단계·%·진행 막대 값만 바뀜
+    const p = opens[0]!.progress;
+    p(0.02, '그림 꺼내는 중');
+    p(0.1, '모형 요소 읽는 중');
+    p(0.3, '모형 요소 읽는 중');
+    p(0.6, '모형 요소 읽는 중');
+    p(0.97, '무늬 그림 손질하는 중');
+    expect(busySaid()).toEqual([]);
+    expect(a.els.busyTitle.firstChild).toBe(node);
+    expect(a.els.busyTitle.textContent).toBe('a.skp 여는 중…');
+    expect(a.els.busyStage.textContent).toBe('무늬 그림 손질하는 중 · 97%');
+    expect(a.els.busyBar.parentElement!.getAttribute('aria-valuenow')).toBe('97');
+    expect(a.els.busyStage.closest(LIVE_SEL)).toBeNull();
+    expect(a.els.busyBar.closest(LIVE_SEL)).toBeNull();
+    // ③ 열지 못함: 덮개가 숨고 알림 상자(role=alert)가 오류를 알린다 — 덮개 알림 칸은 그대로
+    opens[0]!.reject(new Error('x'));
+    await first;
+    expect(a.els.busy.hidden).toBe(true);
+    expect(busySaid()).toEqual([]);
+    expect(a.els.notice.hidden).toBe(false);
+    expect(a.els.notice.querySelector('.notice-text b')!.textContent).toBe('"a.skp" 파일을 열지 못했습니다');
+    // ④ 같은 파일을 다시 열면(숨었던 덮개가 새로 뜸) 같은 제목도 다시 한 번, 진행 알림은 그대로 조용
+    const again = a.openFile(new File([new Uint8Array(16)], 'a.skp'));
+    expect(busySaid()).toEqual(['busy-title: a.skp 여는 중…']);
+    opens[1]!.progress(0.4, '모형 요소 읽는 중');
+    opens[1]!.progress(0.5, '모형 요소 읽는 중');
+    expect(busySaid()).toEqual([]);
+    // ⑤ 여는 동안 다른 파일을 열면(덮개가 떠 있는 채 제목이 바뀜) 바뀐 제목을 한 번 — 앞 열기의 늦은 진행·실패는 버린다
+    const third = a.openFile(new File([new Uint8Array(16)], 'b.skp'));
+    expect(busySaid()).toEqual(['busy-title: b.skp 여는 중…']);
+    opens[1]!.progress(0.6, '모형 요소 읽는 중');
+    opens[1]!.reject(new Error('y'));
+    await again;
+    opens[2]!.progress(0.2, '모형 요소 읽는 중');
+    expect(busySaid()).toEqual([]);
+    expect([a.els.busy.hidden, a.els.busyTitle.textContent, a.els.busyStage.textContent]).toEqual([false, 'b.skp 여는 중…', '모형 요소 읽는 중 · 20%']);
+    opens[2]!.reject(new Error('z'));
+    await third;
+    expect(a.els.busy.hidden).toBe(true);
+  });
+
+  it('붙인 앱 틀의 알림 칸 여덟(알림 상자·덮개·측정 띠 글·잠깐 알림·고른 것 카드 글·새 판 띠·측정값 칸 말풍선·패널 아래 띠)은 서로 안에 들지 않는다 — 측정값 칸 말풍선은 한 마디(role=status·aria-live)', () => {
+    const { root, a } = mount();
+    const live = [...root.querySelectorAll<HTMLElement>(LIVE_SEL)];
+    expect(live).toHaveLength(8);
+    for (const el of live) {
+      expect(el.parentElement!.closest(LIVE_SEL), el.className).toBeNull();
+      expect(el.querySelector(LIVE_SEL), el.className).toBeNull();
+    }
+    const msg = a.vcb.el.querySelector<HTMLElement>('.vcb-msg')!;
+    expect(live).toContain(msg);
+    expect([msg.getAttribute('role'), msg.getAttribute('aria-live')]).toEqual(['status', 'polite']);
+    expect(a.vcb.el.querySelectorAll(LIVE_SEL)).toHaveLength(1);
+    // 칸의 설명(aria-describedby)이 말풍선을 가리킨다 — 설명은 알림 칸이 아니라 같은 글이 두 칸에서 읽히지 않음
+    expect(a.vcb.input.getAttribute('aria-describedby')).toBe(msg.id);
+  });
+});
