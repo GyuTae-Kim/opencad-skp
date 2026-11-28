@@ -134,10 +134,11 @@ describe('대비 규칙이 토큰을 쓴다(47차)', () => {
     expect(bodies('kbd')).toMatch(/color:\s*var\(--text-dim\)/);
     for (const s of ['.prow.sel .count', '.prow:hover .count', '.prow.sel .name small']) expect(bodies(s), s).toMatch(/color:\s*var\(--text-dim\)/);
   });
-  it('찾기 칸·측정값 칸 경계는 입력 칸 경계 토큰, 찾기 칸 자리 글은 옅은 글(Chrome 기본 #757575는 2.8:1)', () => {
+  it('찾기 칸·측정값 칸 경계는 입력 칸 경계 토큰, 찾기 칸 이름표는 흐린 글 토큰(250차 — 자리 글 대신 보이는 이름표, 자리 글 규칙은 쓰는 칸이 없어 지움)', () => {
     expect(bodies('.search-input')).toMatch(/border:\s*1px solid var\(--border-input\)/);
     expect(bodies('.vcb-input')).toMatch(/border:\s*1px solid var\(--border-input\)/);
-    expect(bodies('.search-input::placeholder')).toMatch(/color:\s*var\(--text-faint\)/);
+    expect(bodies('.search-label')).toMatch(/color:\s*var\(--text-dim\)/);
+    expect(css).not.toMatch(/::placeholder/);
   });
   it('숨긴 폴더·그룹 아래 줄·빈 줄·재생에서 뺀 장면 탭은 반투명 대신 글 색(반투명 글 1.9~3.1:1)', () => {
     expect(bodies('.prow.dimmed')).not.toMatch(/opacity/);

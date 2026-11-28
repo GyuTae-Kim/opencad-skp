@@ -1175,6 +1175,14 @@ kbd {
   margin: 0 2px 6px;
 }
 
+/* 찾기 칸 앞 보이는 이름표(250차 — WCAG 3.3.2: 자리 글만이면 치면 사라짐). 흐린 글은 절 제목과 같은 토큰 */
+.search-label {
+  display: block;
+  margin: 0 0 3px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
 .search-input {
   box-sizing: border-box;
   width: 100%;
@@ -1186,11 +1194,6 @@ kbd {
   background: var(--bg-elev);
   border: 1px solid var(--border-input);
   border-radius: 6px;
-}
-
-.search-input::placeholder {
-  color: var(--text-faint);
-  opacity: 1;
 }
 
 .search-input:focus-visible {

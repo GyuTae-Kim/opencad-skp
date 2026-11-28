@@ -450,13 +450,14 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
 
 /** 구성 찾기 칸: 이름·정의·태그로 거른다(글자를 칠 때마다 목록만 다시 그린다, Esc로 지운다) */
 function searchBox(d: SkpDoc, refill: () => void): HTMLElement {
-  // 이름은 보이는 이름표인 자리 글과 같은 글(172차 — WCAG 2.5.3: 이름이 「그룹·컴포넌트 찾기(이름·정의·태그)」라 자리 글을 품지 않았다), 무엇을 찾는지는 찾기 영역 이름으로
+  // 칸 앞 보이는 이름표(for)가 이름(250차 — WCAG 3.3.2: 전에는 자리 글만 보여 치면 사라졌고 이름은 따로 달았다). 글은 그때 자리 글·이름이던 같은 글이라
+  // 이름 = 보이는 글(172차 — 2.5.3), 무엇을 찾는지는 찾기 영역 이름으로. id는 하나(패널은 하나, 찾기 칸은 구성 탭에 하나 — 다시 그려도 같은 그림)
   const find = '이름·정의·태그로 찾기';
+  const id = 'outline-search';
   const input = h('input', {
+    id,
     class: 'search-input',
     type: 'search',
-    placeholder: find,
-    'aria-label': find,
     value: d.outlineQuery,
     autocomplete: 'off',
     spellcheck: 'false',
@@ -475,7 +476,7 @@ function searchBox(d: SkpDoc, refill: () => void): HTMLElement {
     d.outlineQuery = '';
     refill();
   });
-  return h('div', { class: 'search-box', role: 'search', 'aria-label': '그룹·컴포넌트 찾기(이름·정의·태그)' }, input);
+  return h('div', { class: 'search-box', role: 'search', 'aria-label': '그룹·컴포넌트 찾기(이름·정의·태그)' }, h('label', { class: 'search-label', for: id }, find), input);
 }
 
 /** 찾은 노드 한 줄: 종류·이름(정의·태그)·위치 경로·면 수 — 누르면 고르고 조상을 펼친다, 두 번 누르면 확대 */

@@ -1238,8 +1238,8 @@ describe('이름·값 줄을 설명 목록으로(171차 — WCAG 1.3.1 정보와
   });
 });
 
-describe('찾기 칸의 이름을 보이는 자리 글로(172차 — WCAG 2.5.3 말로 부르는 이름·4.1.2 이름)', () => {
-  it('구성 탭 찾기 칸(나무·한 단계 목록이 모두 searchBox)의 접근 이름(aria-label)이 보이는 이름표인 자리 글과 같고, 무엇을 찾는지는 찾기 영역 이름으로 — 찾는 글을 친 뒤에도 그대로, 있던 두 글뿐', () => {
+describe('찾기 칸의 이름을 보이는 글로(172차 — WCAG 2.5.3 말로 부르는 이름·4.1.2 이름, 250차 — 3.3.2 보이는 이름표)', () => {
+  it('구성 탭 찾기 칸(나무·한 단계 목록이 모두 searchBox)의 접근 이름이 칸 앞 보이는 이름표(label for)의 글이고, 무엇을 찾는지는 찾기 영역 이름으로 — 찾는 글을 친 뒤에도 그대로, 있던 두 글뿐', () => {
     const d = rowDoc();
     d.panelTab = 'outline';
     const noop = (): void => {};
@@ -1261,16 +1261,16 @@ describe('찾기 칸의 이름을 보이는 자리 글로(172차 — WCAG 2.5.3 
     };
     const check = (): void => {
       const input = field();
-      // 보이는 이름표: 감싼 label·for가 없고 자리 글뿐(위 절 제목은 「그룹·컴포넌트 N개」)
-      expect([input.className, input.labels!.length, input.placeholder]).toEqual(['search-input', 0, '이름·정의·태그로 찾기']);
-      // 이름은 aria-label(자리 글에만 기대지 않음)이고 그 글이 보이는 자리 글 그대로(고치기 전: 「그룹·컴포넌트 찾기(이름·정의·태그)」 — 자리 글을 품지 않았다)
-      expect([input.getAttribute('aria-label'), input.hasAttribute('aria-labelledby')]).toEqual([input.placeholder, false]);
+      // 보이는 이름표: 칸 앞 label(for) 하나(250차 — 전에는 자리 글뿐이라 치면 사라졌다, 위 절 제목은 「그룹·컴포넌트 N개」)
+      expect([input.className, [...input.labels!].map((l) => [l.className, l.textContent]), input.placeholder]).toEqual(['search-input', [['search-label', '이름·정의·태그로 찾기']], '']);
+      // 이름은 그 이름표 글(따로 단 이름 없음 — 172차에 자리 글과 같게 했던 글 그대로, 그 전: 「그룹·컴포넌트 찾기(이름·정의·태그)」 — 보이는 글을 품지 않았다)
+      expect([input.hasAttribute('aria-label'), input.hasAttribute('aria-labelledby')]).toEqual([false, false]);
       // 무엇을 찾는지(그룹·컴포넌트를 이름·정의·태그로)는 감싼 찾기 영역(role=search)의 이름으로 — 칸 이름이던 같은 글
       const box = input.parentElement!;
       expect([box.className, box.getAttribute('role'), box.getAttribute('aria-label')]).toEqual(['search-box', 'search', '그룹·컴포넌트 찾기(이름·정의·태그)']);
     };
     check();
-    // 찾는 글을 친 뒤 다시 그려도(자리 글이 보이지 않아도) 이름 그대로
+    // 찾는 글을 친 뒤 다시 그려도 이름표·이름 그대로
     d.outlineQuery = 'Near';
     panel.rerender();
     expect(field().value).toBe('Near');
