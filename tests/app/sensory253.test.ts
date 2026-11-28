@@ -1,0 +1,308 @@
+/**
+ * 253차: 감각 특성(WCAG 1.3.3 Sensory Characteristics)·의미 있는 순서(WCAG 1.3.2 Meaningful Sequence).
+ * (가) 화면 안내 글은 대상을 자리·모양·크기·방향·색·소리만으로 부르지 않는다 — 대상의 보이는 이름(버튼 글·탭·패널 이름)이 함께 있으면 통과.
+ *     셈 밖: 3D 보기 방향 이름(보기 이름 자체)·그리기 축 이름·마우스 버튼 이름(장치의 이름)·끄는 방향(조작의 방향)·모형 안 이름(예제 모형의 컴포넌트·재질).
+ * (나) 화면에서 보이는 읽는 차례와 DOM 차례가 뜻을 바꿀 만큼 다르지 않다 — styles.css(와 .ts가 넣는 CSS)의 order·-reverse·grid-area·grid-row·
+ *     grid-column·position: absolute|fixed 규칙. 셈 밖: 꾸밈(::after 표적 넓힘)·3D 위 덧그림·보이지 않는 칸·알림 영역 관례(나타나면 곧 읽히는 알림 칸).
+ * 감사 표(SENSE·ORDER·TS_CSS — 줄 번호는 .runtime/r253/progress.md 표)와 src 소스 글(주석 뺌 — keytrap249 꼴)·사전 원문 열쇠·styles.css 규칙(obscure243 꼴)을 대 보고,
+ * 표 밖에 새 원문·새 규칙이 생기면(표의 줄이 없어지면) 실패한다 — 새 것은 판정을 표에 더한다. 253차는 실패가 없어 고친 것이 없다.
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = resolve(__dirname, '../..');
+const SRC = resolve(ROOT, 'src');
+/** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249·pointercancel248 꼴) */
+const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|\s)\/\/.*$/gm, '$1');
+const read = (f: string): string => code(readFileSync(resolve(SRC, f), 'utf8'));
+const FILES = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
+/** 사전 원문 열쇠(네 사전 열쇠는 같다 — check:i18n) */
+const KEYS = Object.keys(JSON.parse(readFileSync(resolve(ROOT, 'site/locales/en.json'), 'utf8')) as Record<string, string>);
+/** 파일마다 grep 꼴이 걸린 코드 줄 */
+const grep = (re: RegExp): Record<string, string[]> => {
+  const out: Record<string, string[]> = {};
+  for (const f of FILES) {
+    const lines = read(f)
+      .split('\n')
+      .filter((l) => re.test(l));
+    if (lines.length) out[f] = lines;
+  }
+  return out;
+};
+const counts = (m: Record<string, unknown[]>): Record<string, number> => Object.fromEntries(Object.entries(m).map(([f, l]) => [f, l.length]));
+
+// ───────────────────────── (가) 안내 원문 ─────────────────────────
+
+/** 지시문 grep 꼴(자리·모양·색 낱말) */
+const WORDS = /오른쪽|왼쪽|위쪽|아래쪽|위의|아래의|옆의|빨간|파란|초록|노란|동그란|네모|세모/;
+/** 보충 꼴: 자리 낱말 뒤 화면 칸 이름 · 화면 칸 이름 뒤 자리 낱말(「아래 띠에서」·「패널 아래」 꼴) */
+const NEAR_A = /(위|아래|옆|오른|왼|가운데|가장자리|끝)[가-힣]* ?(띠|막대|패널|버튼|단추|칸|메뉴|탭|목록|줄|상자|시트)/;
+const NEAR_B = /(띠|막대|패널|버튼|칸|메뉴|탭|목록|상자|시트|화면) ?(위|아래|옆|오른쪽|왼쪽|가운데|가장자리|끝|구석)/;
+
+type Out = '3D 방향 이름' | '마우스 버튼' | '모형 안 이름' | '축 이름' | '조작 방향';
+interface Sense {
+  /** 사전 원문 열쇠 */
+  key: string;
+  /** 가리키는 것 */
+  what: string;
+  /** 통과면 함께 있는 보이는 이름, 셈 밖이면 갈래 */
+  pass?: string;
+  out?: Out;
+}
+
+/** progress.md (가) 표 1~16 */
+const SENSE: Record<number, Sense> = {
+  1: { key: '표준 뷰 (1 앞 · 2 뒤 · 3 왼쪽 · 4 오른쪽 · 5 위 · 6 아래 · 7 등각)', what: '표준 뷰 버튼 풀이의 보기 이름', out: '3D 방향 이름' },
+  2: { key: '왼쪽 끌기 돌리기 · 오른쪽 끌기 옮기기 · 휠 확대 · F 전체 보기 · 1~7 표준 뷰 · F7 격자', what: '처음 화면 키 줄의 마우스 버튼', out: '마우스 버튼' },
+  3: { key: '빨강·초록·파랑 축', what: '정보 탭 그리기 축 줄 머리(SketchUp 축 이름 — 측정 잠금 「빨강 축으로 잠그기」와 같은 이름)', out: '축 이름' },
+  4: { key: '왼쪽 끌기: 돌리기 · 오른쪽(가운데) 끌기: 옮기기 · 휠: 확대·축소', what: '정보 탭 조작 줄의 마우스 버튼', out: '마우스 버튼' },
+  5: { key: 'F: 전체 보기 · 1~7: 앞·뒤·왼쪽·오른쪽·위·아래·등각 · F7: 격자 · Ctrl/⌘+O: 열기', what: '정보 탭 조작 줄의 보기 이름', out: '3D 방향 이름' },
+  6: { key: '파란 천', what: '예제 모형 재질 이름', out: '모형 안 이름' },
+  7: { key: '앞 왼쪽 다리', what: '예제 모형 컴포넌트 이름', out: '모형 안 이름' },
+  8: { key: '앞 오른쪽 다리', what: '예제 모형 컴포넌트 이름', out: '모형 안 이름' },
+  9: { key: '뒤 왼쪽 다리', what: '예제 모형 컴포넌트 이름', out: '모형 안 이름' },
+  10: { key: '뒤 오른쪽 다리', what: '예제 모형 컴포넌트 이름', out: '모형 안 이름' },
+  11: { key: '앞 · 뒤 · 왼쪽 · 오른쪽 · 위 · 아래 · 남동 등각', what: '바로 가기 안내 1~7 줄의 보기 이름', out: '3D 방향 이름' },
+  12: {
+    key: '줄자·각도기를 끈 동안 안내를 누르거나 끌기: Ctrl(Mac은 Option)은 더하기, Shift는 넣고 빼기, Shift+Ctrl(Shift+Option)은 빼기 — 끌면 고르기 상자(오른쪽으로 끌면 다 든 것, 왼쪽은 걸친 것까지)',
+    what: '고르기 상자를 끄는 방향(고르기 방식)',
+    out: '조작 방향',
+  },
+  13: {
+    key: '3D 보기에 초점이 있을 때(줄자·각도기를 끈 동안): 겹친 면·모서리 목록 열기(가상 커서 자리, 커서가 꺼져 있으면 마우스 자리나 3D 보기 가운데 — 초점이 간 줄은 3D에 미리 강조). 마우스는 오른쪽 버튼을 끌지 않고 떼기, 손가락·펜은 길게 누르기',
+    what: '마우스 오른쪽 버튼(3D 보기 가운데는 「3D 보기」 이름과 함께)',
+    out: '마우스 버튼',
+  },
+  14: { key: '입력 칸에 글을 넣는 동안에는 바로 가기가 듣지 않습니다. 3D 보기: 왼쪽 끌기 돌리기 · 오른쪽 끌기 옮기기 · 휠 확대.', what: '바로 가기 안내 끝 줄의 마우스 버튼', out: '마우스 버튼' },
+  15: { key: '오른쪽', what: '코어 뷰 큐브 면·표준 뷰 메뉴 이름', out: '3D 방향 이름' },
+  16: { key: '왼쪽', what: '코어 뷰 큐브 면·표준 뷰 메뉴 이름', out: '3D 방향 이름' },
+};
+/** src 코드 줄 → 표 줄(파일 안 차례 — sample.ts 끝 둘은 「파란 천」을 다시 부르는 줄). 15·16은 코어 글이라 src에 따로 선 글이 없다 */
+const SENSE_AT: Record<string, number[]> = {
+  'app/app.ts': [1, 2],
+  'app/infotab.ts': [3, 4, 5],
+  'app/sample.ts': [6, 7, 8, 9, 10, 6, 6],
+  'app/shortcuts.ts': [11, 12, 13, 14],
+};
+const CORE = [15, 16];
+/** 보충 꼴에 걸린 원문(13은 위 표 줄) */
+const NEAR: Record<string, Sense> = {
+  [SENSE[13]!.key]: { ...SENSE[13]! },
+  '패널 가장자리를 끌면 폭(좁은 화면은 높이)이 바뀝니다. 두 번 누르면 처음 크기로': { key: '', what: '창 가르개(정보 탭 조작 줄)', pass: '패널' },
+};
+
+// ───────────────────────── (나) CSS 차례 규칙 ─────────────────────────
+
+interface Rule {
+  sels: string[];
+  body: string;
+  media: string[];
+}
+/** styles.css 규칙 읽기(obscure243·235·241차 꼴 — 주석 뺌, @media 조건 쌓음) */
+function readRules(src: string, media: string[] = [], out: Rule[] = []): Rule[] {
+  for (let i = 0; ; ) {
+    const open = src.indexOf('{', i);
+    if (open < 0) return out;
+    let depth = 1;
+    let j = open + 1;
+    for (; j < src.length && depth; j++) depth += src[j] === '{' ? 1 : src[j] === '}' ? -1 : 0;
+    const head = src.slice(i, open).trim();
+    const inner = src.slice(open + 1, j - 1);
+    if (head.startsWith('@media')) readRules(inner, [...media, head.slice(6).trim()], out);
+    else if (!head.startsWith('@')) out.push({ sels: head.split(',').map((s) => s.trim()), body: inner, media });
+    i = j;
+  }
+}
+const CSS = readFileSync(resolve(SRC, 'app/styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+/** 차례를 바꾸는 선언인지(선언 이름으로 가른다 — border·border-* 는 order가 아니다) */
+const reorders = (name: string, value: string): boolean =>
+  name === 'order' || /-reverse/.test(value) || /^grid-(area|row|column)(-start|-end)?$/.test(name) || (name === 'position' && /^(absolute|fixed)$/.test(value));
+const found = (rules: Rule[]): string[] =>
+  rules.flatMap((r) =>
+    r.body
+      .split(';')
+      .map((d) => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()] as const)
+      .filter(([n, v]) => n.length > 0 && reorders(n, v))
+      .map(([n, v]) => `${r.media.length ? `@media ${r.media.join(' · ')} ` : ''}${r.sels.join(', ')} { ${n}: ${v} }`),
+  );
+
+type Order = '통과' | '알림 영역 관례' | '꾸밈' | '3D 덧그림' | '보이지 않음';
+/** progress.md (나) 표 1~28(styles.css 차례) — [규칙, 판정, 근거] */
+const ORDER: [string, Order, string][] = [
+  ['.view-host { position: absolute }', '통과', '장면 탭 뒤 둘째 — 화면도 장면 탭 밑'],
+  ['.start { position: absolute }', '통과', '문서가 없을 때 stage를 덮는 한 칸 — 띠·장면 탭은 숨음, 안 차례 = DOM'],
+  ['@media (max-width: 400px) .recent-meta { grid-column: 2 }', '통과', '아이콘 → 이름 → 크기·시간이 이름 아래 줄 둘째 칸 — 같은 차례'],
+  ['.notice { position: absolute }', '알림 영역 관례', 'role=alert — 나타나면 곧 읽히는 혼자 선 알림(화면은 3D 보기 위 가운데)'],
+  ['.busy { position: absolute }', '통과', '여는 중 stage를 덮는 카드 하나 — 안 차례 = DOM'],
+  ['.dropcover { position: fixed }', '통과', '끌어 놓는 동안만 보이는 덮개 하나(누르는 칸 없음)'],
+  ['.menu { position: fixed }', '통과', '열면 초점이 항목으로, Tab·Esc로 닫고 버튼 곁으로 — 읽는 차례가 초점으로 버튼 뒤에 이어짐'],
+  ['.resizer::after { position: absolute }', '꾸밈', '가르개 표시'],
+  ['.scene-tabs { position: absolute }', '통과', 'stage 첫째 — 화면도 3D 보기 위(44차)'],
+  ['.overlay { position: absolute }', '3D 덧그림', '문자·치수·측정 표시 층'],
+  ['.overlay-svg { position: absolute }', '3D 덧그림', '〃'],
+  ['.overlay-labels { position: absolute }', '3D 덧그림', '〃'],
+  ['.trow .twisty::after { position: absolute }', '꾸밈', '누르는 표적 넓힘'],
+  ['.measure-bar { position: absolute }', '통과', '3D 보기 뒤 — 화면도 3D 보기 아래 가운데'],
+  ['.vcb { position: absolute }', '통과', '띠와 따로 선 이름 붙은 묶음, 띠를 쓰는 화면은 DOM째 띠 안(placeVcb)'],
+  ['.vcb-msg { position: absolute }', '통과', '칸에 친 값의 알림 — 칸 뒤가 뜻 차례(aria-describedby)'],
+  ['.walk-stick { position: absolute }', '통과', 'Tab 칸이 아닌 따로 선 조작 칸'],
+  ['.anno-layer { position: absolute }', '3D 덧그림', '문자·치수 라벨 층'],
+  ['.language-control-floating { position: fixed }', '통과', '앱 화면은 제목 막대 끝으로 옮기고 이 class를 뗌(header가 없을 때만)'],
+  ['.language-list { position: fixed }', '통과', 'site-kit 메뉴 — 열면 초점이 항목으로, 닫으면 버튼으로'],
+  ['.export-dialog { position: absolute }', '통과', '열면 초점이 창 안 PNG 저장 버튼, Esc·닫기로 연 곳으로'],
+  ['.measure-log { position: absolute }', '통과', '펼치기 버튼(aria-controls) 뒤 펼침 내용 — 화면은 띠 위'],
+  ['.mb-lockmenu { position: absolute }', '통과', '잠금 버튼(aria-controls) 뒤 띠 끝 — 화면은 띠 위'],
+  ['.measure-flash { position: absolute }', '알림 영역 관례', 'role=status 잠깐 알림(글만)'],
+  ['.update-bar { position: absolute }', '알림 영역 관례', 'role=status 새 판 알림'],
+  ['.sc-backdrop { position: fixed }', '통과', '모달 — 뒤 칸 inert, 열면 초점이 닫기 버튼'],
+  ['@media (pointer: coarse) .trow .twisty::after { position: absolute }', '꾸밈', '누르는 표적 넓힘'],
+  [
+    '@media (pointer: coarse) .titlebar .tbtn::after, .language-trigger::after, .toolbar .tbtn::after, .vcb-btn::after, .scene-play::after, .mb-btn::after { position: absolute }',
+    '꾸밈',
+    '누르는 표적 넓힘',
+  ],
+];
+/** .ts가 넣는 CSS(소스 글) — 차례·자리 바꿈. border·변수 이름의 order(타입 표기)는 잡지 않는다 */
+const TS_CSS = /position:\s*(?:absolute|fixed)|\.position = '(?:absolute|fixed)'|style\.order|(?:^|[^-a-zA-Z])order\s*:\s*-?\d|-reverse|grid-(?:area|row|column)\s*:|\.grid(?:Area|Row|Column)|flexDirection/;
+/** progress.md (나) 표 T1~T7 — 파일마다 [줄 글, 판정] */
+const TS_AT: Record<string, [RegExp, Order][]> = {
+  'app/annotations.ts': [[/^\s*s\.position = 'absolute';$/, '3D 덧그림']],
+  'app/clipboard.ts': [[/^\s*ta\.style\.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';$/, '보이지 않음']],
+  'app/keypick.ts': [[/^\s*el\.style\.cssText = 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;/, '보이지 않음']],
+  'app/measure.ts': [
+    [/^\s*this\.layer\.style\.cssText = 'position:absolute;inset:0;pointer-events:none;';$/, '3D 덧그림'],
+    [/^\s*this\.tip\.style\.cssText = 'position:absolute;left:0;top:0;/, '3D 덧그림'],
+    [/^\s*this\.tipBox\.style\.cssText = 'position:absolute;inset:0;/, '3D 덧그림'],
+    [/^\s*el\.style\.cssText = `position:absolute;left:\$\{Math\.round\(x\)\}px;/, '3D 덧그림'],
+  ],
+};
+
+/** marker(그대로의 글) 뒤 첫 「{」부터 짝 「}」까지의 몸통(keytrap249 꼴) */
+const body = (src: string, marker: string): string => {
+  const at = src.indexOf(marker);
+  expect(at, marker).toBeGreaterThanOrEqual(0);
+  const open = src.indexOf('{', at);
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) return src.slice(open, i + 1);
+  }
+  return '';
+};
+
+describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·사전 원문·styles.css 규칙)', () => {
+  it('(가) 자리·모양·색 낱말이 든 화면 원문이 모두 표(SENSE)에 들고 판정을 가진다 — src 코드 줄·사전 원문 열쇠·보충 꼴, 새 원문은 표에 더해야 통과', () => {
+    expect(FILES.length).toBeGreaterThan(40);
+    // src 코드 줄(주석 뺌): 파일마다 줄 수와 그 줄이 표 줄의 원문을 그대로(따옴표 안) 담는지
+    const lines = grep(WORDS);
+    expect(counts(lines)).toEqual(counts(SENSE_AT));
+    for (const [f, rows] of Object.entries(SENSE_AT)) rows.forEach((n, i) => expect(lines[f]?.[i], `표 ${n}번 줄 — ${f}`).toContain(`'${SENSE[n]!.key}'`));
+    // 사전 원문 열쇠: 걸린 열쇠 = 표의 원문 16(코어 글 둘은 src에 따로 선 글이 없다 — 뷰 큐브 면·표준 뷰 메뉴는 core-split·i18n-name176이 본다)
+    expect(KEYS.filter((k) => WORDS.test(k)).sort()).toEqual(Object.values(SENSE).map((r) => r.key).sort());
+    const all = FILES.map(read).join('\n');
+    for (const n of CORE) expect(all.includes(`'${SENSE[n]!.key}'`), SENSE[n]!.key).toBe(false);
+    // 보충 꼴(지시문 grep 밖 — 자리 낱말과 화면 칸 이름이 붙은 꼴): 걸린 열쇠 = 표 13번과 패널 가장자리 줄
+    expect(KEYS.filter((k) => NEAR_A.test(k) || NEAR_B.test(k)).sort()).toEqual(Object.keys(NEAR).sort());
+    // 판정: 통과는 함께 있는 보이는 이름이 원문 안에, 셈 밖은 갈래 — 둘 중 하나만
+    for (const [n, r] of [...Object.entries(SENSE), ...Object.entries(NEAR)]) {
+      expect(!!r.what && !!r.pass !== !!r.out, n).toBe(true);
+      if (r.pass) expect(n.startsWith(r.pass) || n.includes(r.pass), n).toBe(true);
+    }
+    // 셈: 원문 16 = 통과 0 · 실패 0 · 셈 밖 16(3D 방향 이름 5·마우스 버튼 4·모형 안 이름 5·축 이름 1·조작 방향 1), 보충 꼴 통과 1
+    const by = (o: Out): number[] =>
+      Object.entries(SENSE)
+        .filter(([, r]) => r.out === o)
+        .map(([n]) => Number(n));
+    expect(Object.keys(SENSE).map(Number)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    expect([by('3D 방향 이름'), by('마우스 버튼'), by('모형 안 이름'), by('축 이름'), by('조작 방향')]).toEqual([[1, 5, 11, 15, 16], [2, 4, 13, 14], [6, 7, 8, 9, 10], [3], [12]]);
+    expect(Object.values(NEAR).filter((r) => r.pass).length).toBe(1);
+    // 판정 근거: 창 가르개는 보이는 「패널」과 접근 이름 「패널 크기 바꾸기」를 가진다, 마우스 버튼 줄은 마우스 기기에서만 보인다(처음 화면 키 줄·바로 가기 안내 끝 줄)
+    const app = read('app/app.ts');
+    expect(app).toContain(`'aria-label': '패널 크기 바꾸기(끌기·누르기·화살표 키, 두 번 누르면 처음 크기)',`);
+    expect(read('app/infotab.ts')).toContain(`h('li', {}, '패널 가장자리를 끌면 폭(좁은 화면은 높이)이 바뀝니다. 두 번 누르면 처음 크기로'),`);
+    expect(app).toContain(`h('p', { class: 'keys fine-only' }, '${SENSE[2]!.key}'),`);
+    expect(read('app/shortcuts.ts')).toContain(`h('p', { class: 'sc-note fine-only' }, '${SENSE[14]!.key}'),`);
+    // 셈이 비지 않는 대조: 자리·모양·색만으로 부르는 꼴은 잡고, 주석 속 낱말은 잡지 않는다
+    for (const s of ['오른쪽 위 버튼을 누르세요', '빨간 칸을 고르세요', '동그란 아이콘', '아래의 목록']) expect(WORDS.test(s), s).toBe(true);
+    for (const s of ['아래 띠에서 고르세요', '오른쪽 위 버튼', '패널 아래 줄', '도구 막대 끝']) expect(NEAR_A.test(s) || NEAR_B.test(s), s).toBe(true);
+    expect(code("// 오른쪽 패널\nconst a = '빨강';")).not.toMatch(WORDS);
+    expect(code("/** 왼쪽 위 원점 */\nconst a = 1;")).not.toMatch(WORDS);
+  });
+
+  it('(나) 차례를 바꾸는 CSS 규칙이 모두 표(ORDER·TS_CSS)에 들고 판정을 가진다 — styles.css 선언 이름으로 가름(border는 order가 아님), 새 규칙은 표에 더해야 통과', () => {
+    const rules = readRules(CSS);
+    expect(rules.length).toBeGreaterThan(300);
+    expect(found(rules)).toEqual(ORDER.map(([r]) => r));
+    // .ts가 넣는 CSS
+    const ts = grep(TS_CSS);
+    expect(counts(ts)).toEqual(counts(TS_AT));
+    for (const [f, rows] of Object.entries(TS_AT)) rows.forEach(([re], i) => expect(ts[f]?.[i], `${f} ${i + 1}`).toMatch(re));
+    // 셈: styles.css 28 = 통과 17 · 실패 0 · 셈 밖 11(알림 영역 관례 3·꾸밈 4·3D 덧그림 4), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
+    const n = (o: Order): number[] => ORDER.flatMap(([, v], i) => (v === o ? [i + 1] : []));
+    expect([n('통과'), n('알림 영역 관례'), n('꾸밈'), n('3D 덧그림'), n('보이지 않음')]).toEqual([
+      [1, 2, 3, 5, 6, 7, 9, 14, 15, 16, 17, 19, 20, 21, 22, 23, 26],
+      [4, 24, 25],
+      [8, 13, 27, 28],
+      [10, 11, 12, 18],
+      [],
+    ]);
+    for (const [r, , why] of ORDER) expect(why.length, r).toBeGreaterThan(0);
+    const tsv = Object.values(TS_AT).flat().map(([, v]) => v);
+    expect([tsv.filter((v) => v === '3D 덧그림').length, tsv.filter((v) => v === '보이지 않음').length]).toEqual([5, 2]);
+    // 셈이 비지 않는 대조: order·-reverse·grid 자리·absolute는 잡고, border·relative·sticky는 잡지 않는다
+    const t = (s: string): string[] => found(readRules(s));
+    expect(t('.a { border: 1px solid; order: 2 } .b { flex-direction: row-reverse } .c { grid-row: 1 / 3 } @media (x) { .d { position: fixed } }')).toEqual([
+      '.a { order: 2 }',
+      '.b { flex-direction: row-reverse }',
+      '.c { grid-row: 1 / 3 }',
+      '@media (x) .d { position: fixed }',
+    ]);
+    expect(t('.a { border-bottom: 0; position: relative } .b { position: sticky; z-index: 3 }')).toEqual([]);
+    expect(TS_CSS.test(`el.style.cssText = 'border:0;order:2'`) && !TS_CSS.test(`el.style.cssText = 'border:0'`) && !TS_CSS.test('const order: number[] = [];')).toBe(true);
+  });
+
+  it('(나) 판정 근거: 3D 보기 칸의 DOM 차례·띠 안 차례·떠 있는 창과 메뉴의 초점 이동·모달 inert·알림 칸 역할(소스 글)', () => {
+    const app = read('app/app.ts');
+    // stage DOM 차례: 장면 탭(화면 위) → 3D 보기 → 띠 셋(화면 아래 가운데) → 측정값 칸 → 조이스틱 → 처음 화면 → 알림 → 여는 중 → 새 판 띠, 그림 저장 창은 stage 끝에 붙음
+    expect(app).toContain(`const stage = h('div', { class: 'stage' }, sceneTabs, viewHost, measureBar, selBar, camBar, this.vcb.el, this.stick.el, start, notice, busy, updateBar);`);
+    expect(app).toMatch(/new m\.ExportDialog\([^\n]*, stage\);/);
+    // 측정 띠 안: 결과 글 → 버튼 → 기록 목록(펼치기 버튼 aria-controls) → 잠깐 알림, 잠글 방향 줄은 띠 끝(잠금 버튼 aria-controls), 띠 안 측정값 칸은 버튼 뒤 기록 앞
+    expect(app).toMatch(/'aria-label': '측정', hidden: true \},\s*measureText,\s*h\('div', \{ class: 'mb-acts' \}, measureGuide, measureLock, measureCopy, measureLogBtn, measureClear, measureClose\),\s*measureLogEl,\s*measureFlash,\s*\);/);
+    expect(app).toContain(`'aria-controls': 'measure-log'`);
+    expect(app).toContain('tool.mountLockMenu(this.els.measureBar, this.els.measureLock);');
+    const lock = body(read('app/measure.ts'), '  mountLockMenu(host: HTMLElement, owner?: HTMLElement): void {');
+    expect(lock).toContain(`owner.setAttribute('aria-controls', m.id);`);
+    expect(lock.trimEnd()).toMatch(/host\.append\(m\);\s*\}$/);
+    expect(body(app, '  private placeVcb(): void {')).toContain('if (band) host.insertBefore(this.vcb.el, this.els.measureLog);');
+    // 측정값 칸 안: 이름표 → 칸 → 버튼 → 알림 말풍선(칸에서 aria-describedby)
+    const vcb = read('app/vcb.ts');
+    expect(vcb).toMatch(/'aria-label': '측정값', hidden: true, novalidate: true \},\s*this\.label,\s*this\.input,\s*go,\s*this\.delBtn,\s*this\.clearBtn,\s*this\.msg,\s*\);/);
+    expect(vcb).toContain("'aria-describedby': `${id}-msg`,");
+    // 최근 문서 줄: 아이콘 → 이름 → 크기·시간(좁은 화면은 이름 아래 줄)
+    expect(app).toMatch(/\{ class: 'recent-open' \},\s*h\('span', \{ class: 'recent-icon'[^\n]*\n\s*h\('span', \{ class: 'recent-name'[^\n]*\n\s*h\('span', \{ class: 'recent-meta' \}/);
+    // 메뉴·겹친 것 목록: body 끝에 붙인 뒤 초점이 항목으로
+    const menu = body(app, '  private openMenu(btn: HTMLButtonElement, label: string, items: MenuItem[]): void {');
+    expect(menu.indexOf('document.body.append(menu);')).toBeGreaterThan(-1);
+    expect(menu.indexOf('as HTMLElement | null)?.focus();')).toBeGreaterThan(menu.indexOf('document.body.append(menu);'));
+    const pick = read('app/picklist.ts');
+    expect(pick.indexOf('?.focus({ preventScroll: true });', pick.indexOf('document.body.append(menu);'))).toBeGreaterThan(-1);
+    // 그림 저장 창: 붙인 뒤 초점이 창 안 PNG 저장 버튼으로
+    expect(read('app/exporter.ts')).toMatch(/this\.parent\.append\(el\);\s*this\.el = el;\s*el\.querySelector<HTMLElement>\('button\.primary'\)\?\.focus\(\);/);
+    // 바로 가기 안내: 뒤 칸 inert, 붙인 뒤 초점이 닫기 버튼
+    const sc = read('app/shortcuts.ts');
+    expect(sc).toContain(`for (const el of back) el.setAttribute('inert', '');`);
+    expect(sc).toMatch(/parent\.append\(backdrop\);\s*closeBtn\.focus\(\);/);
+    // 언어 고르기: 제목 막대가 있으면 그 끝으로 옮기고 떠 있는 class를 뗀다(앱은 제목 막대 header가 늘 있음)
+    const i18n = read('app/i18n.ts');
+    expect(i18n).toContain(`const host = root.querySelector('.titlebar, .topbar, header');`);
+    expect(i18n).toContain(`if (host) { control.element.classList.remove('language-control-floating'); if (control.element.parentNode !== host) host.append(control.element); }`);
+    expect(app).toMatch(/'header',\s*\{ class: 'titlebar', 'aria-owns': 'view-tools' \},/);
+    // 조이스틱은 Tab 칸이 아니다
+    expect(read('app/joystick.ts')).not.toMatch(/tabindex|\.focus\(/);
+    // 알림 영역 관례의 셋: 알림 상자 role=alert, 새 판 띠·잠깐 알림 role=status
+    expect(app).toContain(`const notice = h('div', { class: 'notice', role: 'alert', hidden: true });`);
+    expect(app).toContain(`{ class: 'update-bar', role: 'status', hidden: true },`);
+    expect(app).toContain(`const measureFlash = h('div', { class: 'measure-flash', role: 'status', hidden: true });`);
+  });
+});
