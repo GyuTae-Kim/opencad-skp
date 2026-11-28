@@ -187,8 +187,8 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.busy-title': {
     row: 24,
     way: 'alt',
-    // 여는 동안만 보이는 글 — 덮개는 aria-live(화면 읽기 온 글), 다 열면 정보 탭 이름 줄·제목 막대 문서 이름 풀이
-    alt: [['app.ts', /\{ class: 'busy', hidden: true, 'aria-live': 'polite' \}/], INFO_NAME, DOC_TITLE],
+    // 여는 동안만 보이는 글 — 제목 칸은 aria-live(화면 읽기 온 글 — 247차부터 덮개 대신 제목 칸), 다 열면 정보 탭 이름 줄·제목 막대 문서 이름 풀이
+    alt: [['app.ts', /\{ class: 'busy-title', 'data-i18n-skip': '', 'aria-live': 'polite' \}/], INFO_NAME, DOC_TITLE],
     text: '「<파일> 여는 중…」',
   },
   '.bar': { row: 25, way: 'none', text: '진행 막대' },

@@ -622,14 +622,15 @@ export class SkpViewerApp implements PanelHost {
     // 가운데
     const viewHost = h('div', { class: 'view-host' });
     const notice = h('div', { class: 'notice', role: 'alert', hidden: true });
-    const busyTitle = h('div', { class: 'busy-title', 'data-i18n-skip': '' });
+    // 여는 중 덮개의 알림 칸은 제목 「… 여는 중…」 하나(247차 — WCAG 4.1.3: 덮개째 aria-live였을 때는 진행 알림마다 단계·% 글이 바뀌고 제목을 새로 넣어 거듭 읽혔다, setBusy)
+    const busyTitle = h('div', { class: 'busy-title', 'data-i18n-skip': '', 'aria-live': 'polite' });
     const busyBar = h('i');
     const busyStage = h('div', { class: 'busy-stage' });
     const cancelBtn = h('button', { class: 'mini-btn' }, '취소');
     cancelBtn.addEventListener('click', () => this.cancelOpen());
     const busy = h(
       'div',
-      { class: 'busy', hidden: true, 'aria-live': 'polite' },
+      { class: 'busy', hidden: true },
       h(
         'div',
         { class: 'busy-card' },
@@ -3615,6 +3616,8 @@ export class SkpViewerApp implements PanelHost {
 
   private setBusy(name: string | FileText | null, fraction = 0, stage = ''): void {
     const e = this.els;
+    // 247차: 덮개가 이미 떠 있었는지(제목 알림 칸 — 아래)
+    const was = this.busy;
     // 덮개를 숨기는 한 자리(「취소」 누름·Esc·다 열림·실패 — 194차): 초점이 덮개 안(「취소」)이었으면 알림 ✕와 같은 곳(3D 보기, 문서 전이면 「파일 열기」 — 44차)으로
     // (WCAG 2.4.3, STEP 189차 꼴 — 전에는 숨은 버튼과 함께 문서로 빠졌다). 덮개 밖 초점은 그대로, 보이게 하거나 단계만 바꾸는 부름은 보지 않는다
     const keep = name === null ? keepBarFocus(e.busy, this.viewer && this.doc ? this.viewer.canvas : e.start.querySelector('button')) : null;
@@ -3625,8 +3628,10 @@ export class SkpViewerApp implements PanelHost {
       this.closeMenu();
       const pct = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
       // 파일 이름은 그대로(52차 — "무늬 · 이.skp 여는 중…"이 "Texture · Opening 이.skp…"로 바뀌었다), 앱이 지은 이름(예제)은 앱 글 조각 그대로
-      this.busyHead = mix`${typeof name === 'string' ? fileText(name) : name} 여는 중…`;
-      e.busyTitle.replaceChildren(...mixNodes(this.busyHead));
+      const head = mix`${typeof name === 'string' ? fileText(name) : name} 여는 중…`;
+      // 247차(WCAG 4.1.3): 제목은 알림 칸 — 덮개가 새로 뜰 때·제목이 바뀔 때만 넣고, 떠 있는 덮개의 같은 제목은 마디를 그대로 둔다(진행 알림 — 해석 40 ms·올리기 묶음마다 — 에 거듭 읽히지 않게).
+      // 단계·%는 너무 자주 바뀌어 알림 칸 밖(보이는 글과 진행 막대 값 aria-valuenow)
+      if (!was || JSON.stringify(head) !== JSON.stringify(this.busyHead)) e.busyTitle.replaceChildren(...mixNodes((this.busyHead = head)));
       e.busyBar.style.width = `${Math.max(2, pct)}%`;
       e.busyBar.parentElement!.setAttribute('aria-valuenow', String(pct));
       e.busyStage.textContent = `${stage} · ${pct}%`;
