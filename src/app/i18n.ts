@@ -38,13 +38,17 @@ export function mixText(parts: Mixed): string {
   const [text, files] = mixed(parts);
   return text.replace(/[-]/g, c => files[c.charCodeAt(0) - 0xe000] ?? c);
 }
-/** 섞은 글 → 화면 마디(파일 글은 translate="no" 묶음). 담는 요소에 data-i18n-skip을 둔다 */
+/** 섞은 글 → 화면 마디(파일 글은 translate="no" 묶음 — 조각 언어(FileText.lang)가 있으면 lang도, 252차). 담는 요소에 data-i18n-skip을 둔다 */
 export function mixNodes(parts: Mixed): (string | Node)[] {
   const [text, files] = mixed(parts);
+  // 자리 글자 차례 = 파일 글 조각 차례(slotText)
+  const langs = parts.flatMap(p => typeof p === 'string' ? [] : [p.lang]);
   return text.split(/([-])/).filter(Boolean).map(x => {
     const file = files[x.charCodeAt(0) - 0xe000];
     if (x.length > 1 || file === undefined) return x;
     const el = document.createElement('span'); el.setAttribute('translate', 'no'); el.textContent = file;
+    const lang = langs[x.charCodeAt(0) - 0xe000];
+    if (lang) el.lang = lang;
     return el;
   });
 }
@@ -158,7 +162,10 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
     if (host) { control.element.classList.remove('language-control-floating'); if (control.element.parentNode !== host) host.append(control.element); }
     if (!control.element.isConnected) { control.element.classList.add('language-control-floating'); root.append(control.element); }
   }
-  let titleSource = sourceMessage(document.title);
+  // 252차(WCAG 2.4.2): 다른 언어 쪽(처음 제목 = 그 언어 사이트 제목)의 사전을 받지 못해 한국어로 세우면 그 제목의 원문을 거꾸로 찾지 못해,
+  // 한국어 화면에도 뒤에 고른 언어에도 그 언어 제목이 남았다 — 한글 없는 처음 제목은 사이트 제목 원문으로(앱이 쓰는 제목은 늘 한국어 앱 이름으로 끝난다)
+  const shown = sourceMessage(document.title);
+  let titleSource = language !== currentLanguage(location.href) && !/[가-힣]/.test(shown) ? metadataForLanguage('ko').title : shown;
   function metadata(): void {
     const data = metadataForLanguage(language);
     document.documentElement.lang = language;
@@ -219,7 +226,9 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
     if (current === translate(titleSource,language) || (titleSource.endsWith(originalName) && current === titleSource.slice(0,-originalName.length)+translatedName)) return;
     titleSource=sourceMessage(current);
     if (current.endsWith(originalName)) document.title=current.slice(0,-originalName.length)+translatedName;
-    else document.title=translate(current,language);
+    // 252차: 거꾸로 찾은 원문을 옮긴다 — 지금 글을 옮기면 한글 없는 다른 언어 사전 값(다른 언어 쪽의 처음 제목)은 그대로 돌아와 같은 글을 다시 쓰고,
+    // 쓰면 같은 글이어도 바뀜 기록이 생겨 이 감시가 다시 불려 끝없이 돌았다(탭 멈춤 — STEP 249차 꼴. SKP 앱은 그 글을 쓰지 않아 번역층 길에서만)
+    else document.title=translate(titleSource,language);
   });
   if (title) titleObserver.observe(title,{childList:true,subtree:true,characterData:true});
   return () => {

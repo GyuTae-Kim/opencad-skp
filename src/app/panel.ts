@@ -102,10 +102,11 @@ export const loadPanelTabs: () => Promise<typeof import('./infotab')> = onceImpo
 
 /**
  * 228차: 나눠 받는 조각·사전을 받지 못한 알림 글 — {0}은 그 탭·창·칸의 보이는 이름 또는 언어 원어 이름(앱 글 조각 — 화면 언어로 옮겨 끼운다.
- * 원어 이름은 한글이 없어 번역기가 그대로 둔다). 까닭 글(브라우저의 영어 오류 글)은 넣지 않는다(부른 쪽이 콘솔에만)
+ * 원어 이름은 한글이 없어 번역기가 그대로 둔다). 까닭 글(브라우저의 영어 오류 글)은 넣지 않는다(부른 쪽이 콘솔에만).
+ * 252차: lang — 원어 이름이면 그 언어(화면 마디에 lang — WCAG 3.1.2)
  */
-export const loadFailText = (name: string): Mixed => {
-  const n: FileText = { file: name, ui: true };
+export const loadFailText = (name: string, lang?: string): Mixed => {
+  const n: FileText = { file: name, ui: true, lang };
   return mix`${n}을(를) 불러오지 못했습니다.`;
 };
 /** 228차: 다시 시도 버튼(알림 상자 — app.ts loadFailed — 와 탭 몸통 알림 글이 함께 쓴다). f는 누름 사건을 받지 않는 함수. 229차: 글을 받는다(새로 고침) */

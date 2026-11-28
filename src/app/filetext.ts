@@ -11,6 +11,8 @@ export interface FileText {
    * 옮길 때 사전 틀의 {0}에 든 글도 앱 글로 옮긴다(번역기 uiParameters — 까닭 글 안의 "{0}({1}바이트 자리)" 같은 틀)
    */
   readonly ui?: boolean;
+  /** 252차: 화면 언어와 다른 언어로 쓴 조각의 언어(사전을 받지 못한 알림의 언어 원어 이름 — WCAG 3.1.2). 화면 마디(i18n.ts mixNodes)에 lang으로 단다 */
+  readonly lang?: string;
 }
 
 /** 앱 글(문자열)과 파일 글이 섞인 글 */

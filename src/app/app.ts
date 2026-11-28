@@ -3693,7 +3693,8 @@ export class SkpViewerApp implements PanelHost {
    */
   loadFailed(name: string, retry: () => unknown, error: unknown, key = name): void {
     console.error(error);
-    this.showNotice('error', loadFailText(name), '');
+    // 252차: 언어 사전이면(번역층이 넷째 인자로 언어 코드를 넘긴다 — 이름은 그 언어 원어 이름) 이름 조각에 그 언어를(WCAG 3.1.2)
+    this.showNotice('error', loadFailText(name, key === name ? undefined : key), '');
     this.retryNote(key, retry);
   }
 
