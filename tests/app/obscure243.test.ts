@@ -137,7 +137,7 @@ const FLOAT: Readonly<Record<string, Float>> = {
   '.export-dialog': { row: 22, verdict: 'whole-fixed', what: '그림 저장 창 — 알림 ✕·띠 버튼·측정값 칸·낮은 화면 장면 탭', why: '비모달 — Esc는 창 안 초점일 때만이라 예외 아님(184차)' },
   '.measure-log': { row: 23, verdict: 'whole-fixed', what: '최근 측정 목록 — 낮은 3D 보기의 장면 탭', why: '닫기는 기록 버튼(초점을 옮겨야)' },
   '.mb-lockmenu': { row: 24, verdict: 'whole-fixed', what: '잠글 방향 줄 — 아주 낮은 3D 보기의 장면 탭', why: '닫기는 고르기·버튼' },
-  '.measure-flash': { row: 25, verdict: 'partial', what: '잠깐 알림(24px) — 최근 측정 줄·잠글 방향 버튼', why: '24 < 38, 1.6초' },
+  '.measure-flash': { row: 25, verdict: 'partial', what: '잠깐 알림(24px) — 최근 측정 줄·잠글 방향 버튼', why: '24 < 38, 1.6초(키보드로 띄우면 그 버튼에 초점이 남은 동안 더 — 246차, 그래도 일부)' },
   '.update-bar': { row: 26, verdict: 'whole-fixed', what: '새 판 띠 — 장면 탭·알림 버튼·그림 저장 창·진행 취소·좁고 낮은 창의 띠(처음 화면 줄은 고르지 않음)', why: '앱이 띄운 칸, 「나중에」는 초점을 옮겨야' },
   '.sc-backdrop': { row: 27, verdict: 'exempt', what: '바로 가기 안내', why: '모달 — 뒤 문서 inert' },
   '(pointer: coarse) | .trow .twisty::after': { row: 28, verdict: 'none', what: '펼치기 투명 누름 자리(손가락)', why: '칠하지 않음' },
