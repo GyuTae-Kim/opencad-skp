@@ -6,6 +6,9 @@ import { DEFAULT_UNITS, parseAngle, parseLength, usesDecimalComma, type UnitsDis
 const ARCH: UnitsDisplay = { ...DEFAULT_UNITS, lengthUnit: 'inch', lengthFormat: 'architectural', lengthPrecision: 3 };
 const CM: UnitsDisplay = { ...DEFAULT_UNITS, lengthUnit: 'cm' };
 const ENG: UnitsDisplay = { ...DEFAULT_UNITS, lengthUnit: 'feet', lengthFormat: 'engineering', lengthPrecision: 2 };
+/** 못 읽은 값 알림(245차 — 받는 꼴의 예시를 든 글, WCAG 3.3.3. 전에는 「길이를 읽지 못했습니다」·「각도를 읽지 못했습니다」뿐 — 예시가 들어가는지는 inputerror245) */
+const BAD_LENGTH = '길이를 읽지 못했습니다 — 수로 치세요(예: 1200 · 1.2 m · 5\'6")';
+const BAD_ANGLE = '각도를 읽지 못했습니다 — 도나 경사로 치세요(예: 30 · 22.5° · 1:6)';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -143,7 +146,7 @@ describe('측정값 칸(Vcb)', () => {
     vcb.submit();
     const msg = vcb.el.querySelector<HTMLElement>('.vcb-msg')!;
     expect(msg.hidden).toBe(false);
-    expect(msg.textContent).toBe('길이를 읽지 못했습니다');
+    expect(msg.textContent).toBe(BAD_LENGTH);
     expect(vcb.input.hasAttribute('aria-invalid')).toBe(true);
     vcb.input.value = '250';
     vcb.submit();
@@ -171,7 +174,7 @@ describe('측정값 칸(Vcb)', () => {
     // 못 읽는 글
     vcb.begin('x');
     vcb.submit();
-    expect(msg.textContent).toBe('길이를 읽지 못했습니다');
+    expect(msg.textContent).toBe(BAD_LENGTH);
     expect(invalid()).toBe('true');
     // 글을 고치면 알림과 함께 뺀다
     vcb.input.dispatchEvent(new Event('input'));
@@ -205,7 +208,7 @@ describe('측정값 칸(Vcb)', () => {
     expect(invalid()).toBeNull();
     vcb.begin('x');
     vcb.submit();
-    expect(msg.textContent).toBe('각도를 읽지 못했습니다');
+    expect(msg.textContent).toBe(BAD_ANGLE);
     expect(invalid()).toBe('true');
     // 칸이 숨으면(측정 끝) 뺀다
     vcb.show(false);
@@ -389,7 +392,7 @@ describe('측정값 칸(Vcb)', () => {
     expect(onSubmit.mock.lastCall?.[0]).toBeCloseTo((Math.atan(1 / 6) * 180) / Math.PI, 12);
     vcb.begin('x');
     vcb.submit();
-    expect(vcb.el.querySelector<HTMLElement>('.vcb-msg')!.textContent).toBe('각도를 읽지 못했습니다');
+    expect(vcb.el.querySelector<HTMLElement>('.vcb-msg')!.textContent).toBe(BAD_ANGLE);
     // 줄자로 돌아오면 길이 칸(자판은 그대로 글 자판)
     vcb.setKind('length');
     expect(vcb.el.querySelector('.vcb-label')?.textContent).toBe('길이');
@@ -449,12 +452,12 @@ describe('222차: 고치지 않고 Enter를 거듭해 같은 알림이 나오면
     vcb.setLive('100 mm');
     vcb.begin('x');
     vcb.submit();
-    expect([msg.textContent, msg.hidden, frames.size]).toEqual(['길이를 읽지 못했습니다', false, 0]);
+    expect([msg.textContent, msg.hidden, frames.size]).toEqual([BAD_LENGTH, false, 0]);
     // 고치지 않고 Enter 거듭: 같은 알림 — 비우고 다음 프레임에 다시(고치기 전에는 글이 그대로라 읽히지 않았다)
     vcb.submit();
     expect([msg.textContent, msg.hidden, vcb.input.getAttribute('aria-invalid'), frames.size]).toEqual(['', false, 'true', 1]);
     flush();
-    expect(msg.textContent).toBe('길이를 읽지 못했습니다');
+    expect(msg.textContent).toBe(BAD_LENGTH);
     // 읽었지만 넣지 못한 까닭(측정 도구가 돌려준 글)도 처음은 곧바로, 거듭은 같은 꼴
     vcb.input.value = '250';
     vcb.submit();
@@ -468,11 +471,11 @@ describe('222차: 고치지 않고 Enter를 거듭해 같은 알림이 나오면
     // 거둔 뒤 같은 틀린 글은 곧바로(앞 글은 빈 글), 글을 고치면(input — 거둠) 다시 곧바로
     vcb.begin('x');
     vcb.submit();
-    expect([msg.textContent, frames.size]).toEqual(['각도를 읽지 못했습니다', 0]);
+    expect([msg.textContent, frames.size]).toEqual([BAD_ANGLE, 0]);
     vcb.input.dispatchEvent(new Event('input'));
     expect(msg.hidden).toBe(true);
     vcb.submit();
-    expect([msg.textContent, msg.hidden, frames.size]).toEqual(['각도를 읽지 못했습니다', false, 0]);
+    expect([msg.textContent, msg.hidden, frames.size]).toEqual([BAD_ANGLE, false, 0]);
     // 친 것이 없음(「각도를 치세요」)도 거듭은 같은 꼴, 비운 사이 Esc(입력 그만두기)로 거두면 다시 넣지 않는다
     vcb.input.value = '';
     vcb.submit();
