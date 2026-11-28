@@ -52,7 +52,7 @@ import {
 import { DEFAULT_UNITS, formatAngle, formatLength, mmPerSceneUnit } from './units';
 import type { Overlay } from './overlay';
 import { cardName, cardRows, entityInfo } from './entity';
-import { h, icon, reopenMenu } from './dom';
+import { h, icon, putLive, reopenMenu } from './dom';
 import {
   canHideNode,
   createDoc,
@@ -3837,18 +3837,20 @@ export class SkpViewerApp implements PanelHost {
     e.selBar.hidden = !on;
     back();
     e.selBar.classList.toggle('is-guide', !!guide);
+    // 251차: 카드 글은 같은 마디를 그대로 두고(putLive — 장면·안내 수·틀 갱신 등이 같은 글을 새 마디로 넣었다), 숨는 카드는 비운다(다시 뜰 때 새로 — 지금처럼 읽힘)
     if (guide) {
-      e.selText.replaceChildren(h('b', { class: 'mb-value' }, guide));
+      putLive(e.selText, h('b', { class: 'mb-value' }, guide));
       e.selPart.hidden = true;
       return;
     }
+    if (!on) putLive(e.selText);
     if (!on || !d) return;
     const info = entityInfo(selectionEntity(d), d.units, mmPerSceneUnit(d.scene.units));
     const name = cardName(info);
     // 이름·태그 같은 파일 글은 번역하지 않는다(이름 칸의 앱 자리 글과 "3개" 같은 앱 글 값은 옮긴다 — 52차)
     const head = h('b', { class: 'mb-value' }, info.title, name ? h('span', { class: 'mb-name', 'data-i18n-skip': '' }, uiName(name)) : null);
     const facts = cardRows(info).map((r) => h('span', { class: 'mb-fact' }, h('span', { class: 'mb-k' }, r.label), h('span', { translate: r.file ? 'no' : null }, r.value)));
-    e.selText.replaceChildren(head, ...(facts.length ? [h('span', { class: 'mb-sub' }, ...facts)] : []));
+    putLive(e.selText, head, ...(facts.length ? [h('span', { class: 'mb-sub' }, ...facts)] : []));
     const part = partOfPick(d);
     e.selPart.hidden = !part;
     // 키보드로 누른 「면만」이 면을 골라 스스로 숨으면 같은 카드의 「자세히」로(190차 — 150차 꼴, 카드째 숨으면 위 189차 길), 초점이 그 버튼 밖이면 그대로
@@ -3902,19 +3904,21 @@ export class SkpViewerApp implements PanelHost {
     const on = !!d && !!tool?.active;
     e.measureBar.hidden = !on;
     this.placeVcb();
+    // 251차: 숨는 띠의 결과 글은 비운다(다시 뜰 때 모두 새로 넣어 지금처럼 읽힘)
+    if (!on) putLive(e.measureText);
     if (!on || !d || !tool) return;
     const t = e.measureText;
-    t.replaceChildren();
+    // 251차: 같은 마디는 그대로(putLive — 안내 수·잠금·고르기·장면·펼침·패널 등 refreshStatus 18곳이 같은 글을 새 마디로 넣어 거듭 읽혔다)
     if (d.measure) {
       const mm = mmPerSceneUnit(d.scene.units);
       const axes = measureAxes(d.measure, d.units, mm);
-      t.append(h('b', { class: 'mb-value' }, measureText(d.measure, d.units, mm)));
       // 축마다 한 덩어리로 줄을 바꾼다("dz ~" / "-171 mm"로 갈리지 않게)
-      if (axes) t.append(h('span', { class: 'mb-sub' }, ...axes.split(' · ').map((x) => h('span', { class: 'mb-fact mb-axis' }, x))));
+      const sub = axes ? [h('span', { class: 'mb-sub' }, ...axes.split(' · ').map((x) => h('span', { class: 'mb-fact mb-axis' }, x)))] : [];
+      putLive(t, h('b', { class: 'mb-value' }, measureText(d.measure, d.units, mm)), ...sub);
     } else {
-      t.append(h('span', { class: 'mb-hint' }, this.measureHint ?? ''));
+      const hint = h('span', { class: 'mb-hint' }, this.measureHint ?? '');
       const lock = this.measureLockHint();
-      if (lock) t.append(h('span', { class: 'mb-sub mb-lock-hint' }, lock));
+      putLive(t, hint, ...(lock ? [h('span', { class: 'mb-sub mb-lock-hint' }, lock)] : []));
     }
     // 다시 재기: 진행 중 점·결과·끌어온 점이 있으면(지울 것을 측정 조각이 정한다 — 결과는 d.measure와 같다)
     e.measureClear.disabled = !tool.clearable;

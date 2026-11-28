@@ -12,7 +12,7 @@
  * 229차: 다시 시도를 누른 뒤 또 받지 못하면 그 버튼이 새로 고침(reloadButton — 알림 상자 쪽 app.ts retryNote와 같은 규칙).
  */
 import { onceImport } from './core';
-import { h, icon } from './dom';
+import { h, icon, putLive } from './dom';
 import { focusIfLost, focusSpot, listKeys, listRows, refocus } from './kbd';
 import type { MeasureToolResult } from './measure';
 import {
@@ -541,8 +541,8 @@ export class Panel {
     // 통째로 다시 그려 떼어질 칸에 초점이 있으면 그 열쇠(지난 그리기 때 적어 둔 것 — 151차)
     const a = document.activeElement;
     const key = a && f.contains(a) ? this.footKeys.get(a) : undefined;
-    f.innerHTML = '';
     if (!d) {
+      putLive(f);
       f.hidden = true;
       return;
     }
@@ -613,7 +613,9 @@ export class Panel {
       det.addEventListener('toggle', () => (this.logOpen = det.open));
     }
     f.hidden = !lines.length;
-    f.append(...lines);
+    // 251차: 같은 글 줄은 마디 그대로(putLive — 보이기 체크·펼침·찾기 입력·render의 둘째 그리기마다 같은 글을 새 마디로 넣어 거듭 읽혔다).
+    // 버튼 줄·최근 측정(처리기)은 도우미가 늘 새로 넣고 그 뒤 줄도 새로 — 떼어진 버튼의 초점은 아래에서 되살린다
+    putLive(f, ...lines);
     // 칸마다 열쇠(태그|data-key ?? aria-label ?? 글 — 번역층이 옮기기 전 원문, NC 137차 꼴. 띠에는 입력 칸이 없어 label 글 갈래는 없음)를 적고,
     // 초점이 띠 안이었으면 같은 열쇠의 첫 칸 → 반대 동작 → 3D 보기 가운데 처음 쓸 수 있는 곳으로(150차 차례 — 151차).
     // 지우기만 하면 떼어진 버튼의 초점이 문서로 빠져(focus fixup) 다음 Tab이 문서 처음부터였다

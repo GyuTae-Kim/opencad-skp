@@ -1,5 +1,5 @@
 /**
- * 작은 DOM 도우미: 요소 만들기(h)와 선 그림 아이콘.
+ * 작은 DOM 도우미: 요소 만들기(h)·알림 칸 마디 넣기(putLive)와 선 그림 아이콘.
  */
 
 type Attrs = Record<string, string | number | boolean | undefined | null>;
@@ -24,6 +24,33 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
     el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
   return el;
+}
+
+/** 처리기를 다는 칸(버튼·접기 머리·입력·링크) — 이것이 든 마디는 putLive가 늘 새로 넣는다 */
+const LIVE_FRESH = 'button, summary, input, select, textarea, a';
+/** 알림 칸 → 지난번에 넣은 마디의 열쇠(null은 늘 새로 넣는 마디) */
+const liveKeys = new WeakMap<Element, (string | null)[]>();
+
+/**
+ * 251차: 알림 칸(aria-live)에 마디를 넣는다 — 앱이 같은 상태로 다시 그릴 때 같은 글을 새 마디로 넣으면 화면 읽기가 거듭 읽을 수 있다(WCAG 4.1.3 — 247차 남은 일).
+ * 칸마다 지난번에 넣은 마디의 열쇠(넣기 전 outerHTML·글과 지금 화면 언어)를 두고, 앞에서부터 같은 마디는 그대로 두고 처음 달라진 마디부터 바꾼다(모두 같으면 손대지 않음).
+ * 번역층(i18n.ts)은 글 마디를 제자리에서 옮겨(nodeValue) 마디 수·차례가 그대로라 넣기 전 원문으로 견준다. 칸의 마디 수가 기록과 다르면(앱 밖에서 고침) 통째로,
+ * 언어가 바뀌면 열쇠가 달라 통째로 다시. 버튼·접기 머리·입력·링크가 든 마디는 늘 새로 넣는다(그대로 두면 옛 처리기가 옛 상태를 잡음 — 그 뒤 마디도 새로).
+ * 마디 없이 부르면 비운다(숨는 칸 — 다시 뜰 때 모두 새로 넣어 지금처럼 읽힌다)
+ */
+export function putLive(el: Element, ...nodes: (Node | string)[]): void {
+  const lang = document.documentElement.lang;
+  const keys = nodes.map((n) =>
+    typeof n === 'string' ? `${lang}#${n}` : !(n instanceof Element) ? `${lang}#${n.textContent}` : n.matches(LIVE_FRESH) || n.querySelector(LIVE_FRESH) ? null : `${lang}${n.outerHTML}`,
+  );
+  const old = liveKeys.get(el);
+  const kids = el.childNodes;
+  let i = 0;
+  if (old?.length === kids.length) while (i < keys.length && keys[i] !== null && keys[i] === old[i]) i++;
+  liveKeys.set(el, keys);
+  if (i === keys.length && i === kids.length) return;
+  while (kids.length > i) el.lastChild!.remove();
+  el.append(...nodes.slice(i));
 }
 
 /** 24×24 선 아이콘(stroke = currentColor) */

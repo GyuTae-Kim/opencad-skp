@@ -7,6 +7,7 @@
  * 알림 칸을 제목 「… 여는 중…」 하나로 두고, 떠 있는 덮개의 같은 제목은 마디를 그대로 둔다(단계·%는 보이는 글과 진행 막대 값 — 알림 칸 밖).
  * 실제 앱 틀(SkpViewerApp.mount)에서 해석 워커 손님만 진행 알림을 보내는 가짜로 바꾸고 파일 열기(openFile)로 본다. 3D 보기 코어·측정·놓기 조각 받기는 끝나지 않는 가짜
  * (ci-guard 5 — 앱이 기다리지 않고 받는 조각이 시험 뒤에 돌지 않게, 무거운 코어를 받지 않게).
+ * 251차: 표 3·5·14줄(앱이 같은 상태로 다시 그릴 때 같은 글을 새 마디로 넣음 — 남은 일)은 공통 도우미 putLive(dom.ts)로 고쳐 「고침」 — 실제 앱 틀 바뀜 셈은 putlive251.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
@@ -53,8 +54,8 @@ const LIVE: Record<number, Live> = {
     what: '측정 띠 결과·안내 글(좁은 화면·손가락 기기)',
     kinds: ['결과'],
     region: 'aria-live polite',
-    again: 'refreshStatus마다 같은 글도 새 마디(앱 스스로 다시 그림 — 안내 수·패널·펼침·장면) — 남은 일',
-    verdict: '둠',
+    again: '251차 고침: putLive — 같은 상태로 다시 그리면(refreshStatus 18곳 — 안내 수·패널·펼침·장면) 같은 마디 그대로, 숨으면 비움(전에는 같은 글도 새 마디)',
+    verdict: '고침',
     code: /const measureText = h\('div', \{ class: 'mb-text', 'aria-live': 'polite' \}\);/,
   },
   4: {
@@ -69,8 +70,8 @@ const LIVE: Record<number, Live> = {
     what: '고른 것 카드 글(좁은 화면·패널 닫힘)',
     kinds: ['결과'],
     region: 'aria-live polite',
-    again: 'refreshSelBar마다 같은 글도 새 마디(장면 바꿈·안내 수 등) — 남은 일',
-    verdict: '둠',
+    again: '251차 고침: putLive — 같은 고른 것으로 다시 그리면(refreshSelBar — 장면 바꿈·안내 수 등) 같은 마디 그대로, 숨으면 비움(전에는 같은 글도 새 마디)',
+    verdict: '고침',
     code: /const selText = h\('div', \{ class: 'mb-text', 'aria-live': 'polite' \}\);/,
   },
   6: {
@@ -141,8 +142,8 @@ const LIVE: Record<number, Live> = {
     what: '패널 아래 띠(고른 것·점 자리·측정 결과·안내·최근 측정 — 버튼 포함)',
     kinds: ['결과'],
     region: 'aria-live polite',
-    again: 'refreshSelection·refreshVisibility마다 통째로 다시 그림(보이기 체크·펼침에도) — 남은 일',
-    verdict: '둠',
+    again: '251차 고침(글 줄): putLive — 같은 글 줄은 마디 그대로, 버튼 줄·최근 측정(처리기)은 늘 새로(전에는 refreshSelection·refreshVisibility마다 통째로)',
+    verdict: '고침',
     code: /this\.foot = h\('div', \{ class: 'pfoot', hidden: true, 'aria-live': 'polite' \}\);/,
   },
   15: {
@@ -196,9 +197,10 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
         .sort((a, b) => a - b),
     ).toEqual(ROWS);
     for (const [n, r] of Object.entries(LIVE)) expect(r.kinds.length > 0 && !!r.what && !!r.region && !!r.again, n).toBe(true);
-    // 셈: 고침 1(여는 중 덮개)·지킴 10·둠 4(앱 다시 그리기의 같은 글 새 마디 셋·툴팁 값), 갈래 결과 8·진행 2·오류 4·수 2(알림 상자는 결과·오류 둘)
+    // 셈: 고침 4(여는 중 덮개 — 247차, 측정 띠 결과 글·고른 것 카드 글·패널 아래 띠 — 251차 putLive)·지킴 10·둠 1(툴팁 값), 갈래 결과 8·진행 2·오류 4·수 2(알림 상자는 결과·오류 둘)
     const by = (v: Verdict): number => Object.values(LIVE).filter((r) => r.verdict === v).length;
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([1, 10, 4]);
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([4, 10, 1]);
+    expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
     expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([8, 2, 4, 2]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
