@@ -3,7 +3,10 @@
  * 종류(kind)를 붙여 띄운 알림은 그 종류로만 거둘 수 있다(다른 알림은 그대로 둔다 — 21차까지는 잠글 방향이 없다는 알림을
  * 잠금이 걸리면 거뒀다. 22차부터 그때는 측정 띠 위에 잠글 방향 고르기 줄을 연다).
  * 166차(WCAG 2.2.1 — 연장): 마우스·펜을 알림 위에 올린 동안은 사라지지 않고, 떠나면 그 시간을 처음부터 다시 잰다
- * (측정 띠 화면의 복사 결과는 다시 볼 곳이 없다). 알림에는 초점을 받는 칸이 없어 초점 길은 없다
+ * (측정 띠 화면의 복사 결과는 다시 볼 곳이 없다).
+ * 246차(같은 기준 — 키보드): 알림에는 초점을 받는 칸이 없어(읽기만) 키보드 사용자의 자리는 알림을 띄운 버튼이다 — 띄울 때 키보드 초점(:focus-visible)이 든 버튼에
+ * 초점이 남은 동안은 때가 되어도 더 두고, 그 버튼에서 초점이 떠나면 처음 시간을 다시 잰다(키보드로 복사했다가 실패한 글이 그 버튼 위에서 1.6초 뒤 사라졌다).
+ * 마우스·손가락으로 누른 버튼의 초점은 :focus-visible이 아니라 보통 화면은 그대로다
  */
 export class FlashNote {
   private readonly el: HTMLElement;
@@ -12,6 +15,8 @@ export class FlashNote {
   /** 보이는 시간(떠나면 다시 이만큼)과 포인터가 알림 위에 있는지(166차) */
   private ms = 0;
   private held = false;
+  /** 246차: 띄울 때 키보드 초점이 든 버튼(없으면 null) */
+  private anchor: Element | null = null;
 
   constructor(el: HTMLElement) {
     this.el = el;
@@ -22,6 +27,12 @@ export class FlashNote {
     el.addEventListener('pointerleave', () => {
       this.held = false;
       if (!el.hidden) this.arm();
+    });
+    // 246차: 띄운 버튼에서 초점이 떠나면(어디로든) 처음 시간을 다시 — 올린 동안이면 포인터가 떠날 때 잰다
+    el.ownerDocument.addEventListener('focusout', (e) => {
+      if (e.target !== this.anchor) return;
+      this.anchor = null;
+      if (!el.hidden && !this.held) this.arm();
     });
   }
 
@@ -34,13 +45,15 @@ export class FlashNote {
     this.el.hidden = false;
     this.kind = kind;
     this.ms = ms;
+    this.anchor = keyFocus(this.el.ownerDocument);
     this.stopTimer();
     if (!this.held) this.arm();
   }
 
   private arm(): void {
     this.stopTimer();
-    this.timer = setTimeout(() => this.hide(), this.ms);
+    // 246차: 때가 되어도 띄운 버튼에 초점이 그대로면 그만큼 더 둔다(버튼이 지워져 떠남이 오지 않아도 다음 때에 거둔다)
+    this.timer = setTimeout(() => (this.anchor && this.anchor === this.el.ownerDocument.activeElement ? this.arm() : this.hide()), this.ms);
   }
 
   /** 그 종류 알림이 떠 있으면 거둔다 */
@@ -54,12 +67,24 @@ export class FlashNote {
     this.kind = null;
     // 올린 채 거둬도 숨은 칸에는 떠남이 오지 않을 수 있다 — 다음 알림은 다시 시간을 잰다
     this.held = false;
+    this.anchor = null;
   }
 
   private stopTimer(): void {
     if (this.timer === null) return;
     clearTimeout(this.timer);
     this.timer = null;
+  }
+}
+
+/** 246차: 지금 키보드 초점이 든 버튼 — 버튼 밖(3D 보기 등)·:focus-visible 아님(마우스·손가락으로 누름)·그 선택자를 모르는 브라우저는 null */
+function keyFocus(doc: Document): Element | null {
+  const a = doc.activeElement;
+  if (a?.localName !== 'button') return null;
+  try {
+    return a.matches(':focus-visible') ? a : null;
+  } catch {
+    return null;
   }
 }
 

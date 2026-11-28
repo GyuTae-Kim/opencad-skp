@@ -58,7 +58,7 @@ const HOVER: Record<number, Row> = {
   },
   4: { what: '뷰 큐브 올림 강조(코어)', verdict: '셈 밖', why: '큐브 자신의 꼴 바뀜 — 새 내용 아님' },
   5: { what: 'CSS :hover·:focus 규칙', verdict: '셈 밖', why: '트리거 자신의 배경·글 색·테두리·초점 테두리, 243차 초점 든 칸의 겹침 차례만(아래 it)' },
-  6: { what: '측정 띠 잠깐 알림', verdict: '셈 밖', why: '누름·키로 띄움 — 올림은 시간을 멈추기만(166차)' },
+  6: { what: '측정 띠 잠깐 알림', verdict: '셈 밖', why: '누름·키로 띄움 — 올림·띄운 버튼의 키보드 초점은 시간을 멈추기만(166·246차 — timing246 시험)' },
   7: { what: '듣기만 하는 자리(끌기·rove·메뉴 닫기·입력 칸)', verdict: '셈 밖', why: '아무것도 띄우지 않음' },
   8: { what: '가상 커서·정밀 조준의 툴팁', verdict: '셈 밖', why: '키·누름으로 띄움' },
   9: { what: '브라우저 title 말풍선', verdict: '셈 밖', why: '사용자 에이전트 몫' },
@@ -67,7 +67,7 @@ const HOVER: Record<number, Row> = {
 /** src의 올림·초점 사건 문자열 — 파일(src 기준) → 사건 → [수, 표 줄] */
 const LISTEN: Record<string, Record<string, [count: number, rows: number[]]>> = {
   'app/app.ts': { pointermove: [2, [7]] },
-  'app/flash.ts': { pointerenter: [1, [6]], pointerleave: [1, [6]] },
+  'app/flash.ts': { pointerenter: [1, [6]], pointerleave: [1, [6]], focusout: [1, [6]] },
   'app/infotab.ts': { focusin: [1, [7]] },
   'app/joystick.ts': { pointermove: [1, [7]] },
   'app/kbd.ts': { focusin: [2, [7]] },
