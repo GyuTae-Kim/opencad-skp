@@ -16,10 +16,13 @@ export async function copyText(text: string): Promise<boolean> {
     ta.setAttribute('readonly', '');
     ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
     document.body.append(ta);
-    ta.select();
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return ok;
+    try {
+      ta.select();
+      return document.execCommand('copy');
+    } finally {
+      // 259차: execCommand가 없거나 던져도(폐기 예정 API — 없는 환경·막힌 문맥) 숨긴 글 칸을 지운다(남으면 보이지 않는 Tab 칸이 복사마다 쌓였다)
+      ta.remove();
+    }
   } catch {
     return false;
   }

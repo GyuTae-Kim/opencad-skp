@@ -347,6 +347,9 @@ export class ExportDialog {
           } catch (e) {
             // 사용자가 공유 창을 닫음
             if ((e as { name?: string })?.name !== 'AbortError') throw e;
+            // 259차: 닫은 것은 공유가 아니다 — 통계(내보내기 끝냄)를 남기지 않고 조용히 끝낸다(상자는 그대로, 버튼은 finally가 푼다)
+            status.textContent = '';
+            return;
           }
         } else printImage(blob, this.host.docName());
         this.host.track(kind);
