@@ -122,16 +122,30 @@ ctx.onmessage = async (ev: MessageEvent<ParseRequest | DeferNotice>) => {
     post({ id: req.id, type: 'error', message: errorText(e) });
     return;
   }
-  // 큰 모형은 지문을 지문 워커가 구한다(넘기면 배열이 비므로 넘기기 전에 가른다)
-  const done: ParseResponse = isBigScene(result) ? { id: req.id, type: 'done', result, separatePrint: true } : { id: req.id, type: 'done', result };
+  let done: ParseResponse;
   try {
-    post(done, collectTransfers(result));
-  } catch {
-    // 이전이 막히면(드문 경우) 복사로 보낸다
-    post(done);
+    // 큰 모형은 지문을 지문 워커가 구한다(넘기면 배열이 비므로 넘기기 전에 가른다)
+    done = isBigScene(result) ? { id: req.id, type: 'done', result, separatePrint: true } : { id: req.id, type: 'done', result };
+    try {
+      post(done, collectTransfers(result));
+    } catch {
+      // 이전이 막히면(드문 경우) 복사로 보낸다
+      post(done);
+    }
+  } catch (e) {
+    // 256차: 복사로도 보내지 못하면(넘길 수 없는 값 — DataCloneError) 같은 id로 오류를 답한다. 이 처리기는 async라 여기서 던지면 워커 안 약속 거부로 끝나
+    // 화면 Worker의 onerror로 가지 않는다(브라우저는 잡히지 않은 동기 예외만 넘긴다) — 화면이 응답을 끝내 받지 못해 여는 중 덮개가 남았다
+    post({ id: req.id, type: 'error', message: errorText(e) });
+    return;
   }
   if ('separatePrint' in done) return;
   // 파일 내용 지문: 결과를 보낸 뒤 덩이씩 읽으며(파일 전체를 들지 않는다). 못 구하면 null(그 파일은 안내를 기억하지 않는다)
   const digest = await filePrint(req.file);
   post({ id: req.id, type: 'print', digest }, digest ? [digest] : []);
+};
+
+// 256차: 화면이 보낸 메시지를 풀지 못하면(messageerror — 요청 id를 알 수 없고 onmessage가 불리지 않아 응답이 없다) 던진다.
+// 잡히지 않은 동기 예외는 브라우저가 화면 Worker의 error 사건으로 넘겨 client.ts onerror가 기다리던 요청을 오류로 끝낸다(여는 중 덮개가 남지 않게)
+ctx.onmessageerror = () => {
+  throw new Error('messageerror');
 };

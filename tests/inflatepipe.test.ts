@@ -45,9 +45,10 @@ function fakeWorker(o: { serve?: boolean } = {}): PipeWorker & { terminated: boo
   const w = {
     terminated: false,
     postMessage: (m: unknown, t: Transferable[]) => port1.postMessage(m, t as never),
-    addEventListener: (type: 'message' | 'error', fn: (e: MessageEvent) => void) => {
+    addEventListener: (type: 'message' | 'error' | 'messageerror', fn: (e: MessageEvent) => void) => {
       if (type === 'error') errors.push(fn);
-      else {
+      // 256차: messageerror(pipeInflate가 error와 같은 길로 단다)는 메시지 듣기로 받지 않는다
+      else if (type === 'message') {
         port1.addEventListener('message', fn as never);
         port1.start();
       }

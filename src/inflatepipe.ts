@@ -40,7 +40,7 @@ export interface PipePort {
 
 /** 풀기 워커 손잡이(띄운 Worker — 다 쓰면 끈다) */
 export interface PipeWorker extends PipePort {
-  addEventListener(type: 'message' | 'error', fn: (e: MessageEvent) => void): void;
+  addEventListener(type: 'message' | 'error' | 'messageerror', fn: (e: MessageEvent) => void): void;
   terminate(): void;
 }
 
@@ -150,8 +150,9 @@ export function pipeInflate(spawn: () => PipeWorker | null, fallback: InflatePum
           else worker.postMessage({ type: 'credit', n: 1 } satisfies PipeRequest, []);
         } else if (m?.type === 'end') finish(() => resolve(m.ok));
       });
-      // 워커를 띄우지 못함(스크립트를 못 받음 등): 조각을 받기 전이면 같은 스레드에서 처음부터, 받은 뒤면 실패(부르는 쪽이 다른 길로 읽는다)
-      worker.addEventListener('error', () => finish(() => (got ? resolve(false) : fallback(data, onChunk).then(resolve, reject))));
+      // 워커를 띄우지 못함(스크립트를 못 받음 등)·256차: 보낸 조각·끝 알림을 풀지 못함(messageerror — 그 메시지는 오지 않는다):
+      // 조각을 받기 전이면 같은 스레드에서 처음부터, 받은 뒤면 실패(부르는 쪽이 다른 길로 읽는다)
+      for (const type of ['error', 'messageerror'] as const) worker.addEventListener(type, () => finish(() => (got ? resolve(false) : fallback(data, onChunk).then(resolve, reject))));
       worker.postMessage({ type: 'start', blob: file.blob, start: file.start, end: file.start + data.length, credit: PIPE_CREDIT } satisfies PipeRequest, []);
     });
   };

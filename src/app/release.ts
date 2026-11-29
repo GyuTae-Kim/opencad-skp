@@ -196,7 +196,7 @@ export function recolorJob(make: WorkerFactory, req: Omit<RecolorRequest, 'id' |
   const end = (): void => {
     if (!w) return;
     w.onmessage = null;
-    w.onerror = null;
+    w.onerror = w.onmessageerror = null;
     w.terminate();
     w = null;
   };
@@ -219,9 +219,10 @@ export function recolorJob(make: WorkerFactory, req: Omit<RecolorRequest, 'id' |
         resolve(m.result);
       } else if (m.type === 'error') fail(new Error(m.message));
     };
-    w.onerror = (ev: ErrorEvent) => {
+    // 256차: 워커가 보낸 메시지를 풀지 못해도(messageerror — 그 응답은 오지 않는다) 죽었을 때와 같은 길로
+    w.onerror = w.onmessageerror = (ev: Event) => {
       ev.preventDefault();
-      fail(new Error(ev.message || 'recolor worker stopped'));
+      fail(new Error((ev as ErrorEvent).message || 'recolor worker stopped'));
     };
     const msg: RecolorRequest = { id: 1, type: 'recolor', ...req };
     try {
