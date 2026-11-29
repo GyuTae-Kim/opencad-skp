@@ -84,7 +84,9 @@ export function occludedBy(f: Pick<ViewFrame, 'eye' | 'basis'>, p: readonly numb
 /** 카메라·크기가 같은지 가리는 열쇠 */
 export function frameKey(f: Pick<ViewFrame, 'eye' | 'basis' | 'width' | 'height' | 'projection' | 'pixelPerDepth' | 'pixelConst'>): string {
   const r = (v: number): string => (Number.isFinite(v) ? v.toPrecision(7) : 'x');
-  return [f.width, f.height, f.projection, ...f.eye.map(r), ...f.basis.back.map(r), ...f.basis.up.map(r), r(f.pixelPerDepth), r(f.pixelConst)].join(',');
+  // 267차: 눈 자리는 15자리 — 7자리는 원점에서 아주 먼 모형(1e10 mm)에서 1~10 m 안의 옮김을 같은 보기로 보아 가림을 다시 판정하지 않았다
+  const e = (v: number): string => (Number.isFinite(v) ? v.toPrecision(15) : 'x');
+  return [f.width, f.height, f.projection, ...f.eye.map(e), ...f.basis.back.map(r), ...f.basis.up.map(r), r(f.pixelPerDepth), r(f.pixelConst)].join(',');
 }
 /** 라벨 상자 안쪽 여백(px, 어림 크기에 더한다 — CSS padding 1px 2px와 맞춘다) */
 const PAD_X = 4;
