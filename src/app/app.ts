@@ -4046,21 +4046,25 @@ export class SkpViewerApp implements PanelHost {
   async launch(req: LaunchRequest): Promise<void> {
     // 열다 멈춘 탭이 남긴 공유 받은 큰 파일 사본은 지운다(지금 열 것은 둔다)
     void this.recent.sweepShared(req.kind === 'shared' ? req.key : null);
+    // 주소의 ?shared는 한 번 쓰는 인자라 지운다(다시 읽어도 또 열지 않게). 260차: 빈 값(알림만)도 지우고 다른 인자·해시는 쓴 글 그대로 —
+    // URLSearchParams로 다시 쓰면 ?sample이 ?sample=로, %20이 +로 바뀌어 물음 조각만 걸러 잇는다(사이트 키트 withoutLaunchQuery 꼴)
+    const all = location.search.slice(1).split('&');
+    const rest = all.filter((p) => !new URLSearchParams(p).has('shared'));
+    if (rest.length < all.length) {
+      try {
+        history.replaceState(history.state, '', location.pathname + (rest.join('&') ? `?${rest.join('&')}` : '') + location.hash);
+      } catch {
+        /* 주소를 못 바꾸면 그대로 */
+      }
+    }
     if (req.kind === 'sample') await this.openSample();
     else if (req.kind === 'url') await this.openUrl(req.url, req.name);
     else if (req.kind === 'shared') await this.openShared(req.key);
     else if (req.kind === 'error') this.showNotice('error', '주소의 파일을 열 수 없습니다', req.message);
   }
 
-  /** 홈 화면 앱이 공유 받은 파일(서비스 워커가 이 브라우저의 최근 문서에 넣었다)을 연다. 주소의 ?shared는 지운다(다시 읽어도 또 열지 않게) */
+  /** 홈 화면 앱이 공유 받은 파일(서비스 워커가 이 브라우저의 최근 문서에 넣었다)을 연다. 주소의 ?shared는 launch가 지운다(다시 읽어도 또 열지 않게) */
   async openShared(key: string): Promise<void> {
-    try {
-      const u = new URL(location.href);
-      u.searchParams.delete('shared');
-      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
-    } catch {
-      /* 주소를 못 바꾸면 그대로 */
-    }
     if (key === ':none' || key === ':error') {
       this.showNotice(
         'error',

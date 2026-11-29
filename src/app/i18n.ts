@@ -206,7 +206,8 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
     language = next;
     active = next;
     control.setLanguage(language);
-    history.replaceState(history.state,'',url.pathname+url.search+url.hash);
+    // 260차: 주소를 바꾸지 못하는 창(사이트 틀 sandbox 등 — SecurityError)이면 주소는 그대로 두고 화면을 바꾼다(전에는 던져 화면 언어가 반만 바뀌고 메뉴 누름이 잡히지 않은 거부)
+    try { history.replaceState(history.state,'',url.pathname+url.search+url.hash); } catch { /* 주소를 못 바꾸면 그대로 */ }
     metadata(); canvasLabels(); update(presentationRoot);
     mountSelector();
     root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));
