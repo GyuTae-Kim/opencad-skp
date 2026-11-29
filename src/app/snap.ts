@@ -620,9 +620,21 @@ export interface SnapInput {
 /** 124차: 그 자리 스냅 후보 수 한도(코어 0.116.0 tabCycle·measureCandidates와 같은 16개) */
 export const MAX_SNAP_CANDIDATES = 16;
 
+/**
+ * 267차: 같은 자리·길이 0을 가를 셈 오차의 좌표 크기(세계 — 점들의 원점 거리, 1 이상 FAR_COORD 이하). 좌표 크기에 그대로 비례한 허용치(1e-9 × 1e10 mm = 10 mm)는
+ * 원점에서 아주 먼 모형(지도 좌표)에서 10 mm 안의 두 점을 같은 점으로 보았다(줄자 둘째 점·안내점·Tab 후보). 해석기는 100 m 넘게 먼 형상을 1 km 칸 묶음 원점 둘레로 적어
+ * (src/scene.ts LARGE_COORD_INCH) 먼 자리도 원점 1 km 둘레만큼 정밀하므로, 그보다 먼 좌표는 1 km(1e6 mm) 자리의 허용치를 쓴다(가까운 모형은 예전과 같다)
+ */
+export const FAR_COORD = 1e6;
+export function coordScale(...ps: readonly (readonly number[])[]): number {
+  let m = 1;
+  for (const p of ps) m = Math.max(m, Math.hypot(p[0]!, p[1]!, p[2]!));
+  return Math.min(m, FAR_COORD);
+}
+
 /** 같은 자리(세계 — 셈 오차 안) */
 const sameSpot = (a: readonly number[], b: readonly number[]): boolean =>
-  Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) <= 1e-9 * Math.max(1, Math.hypot(a[0]!, a[1]!, a[2]!));
+  Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) <= 1e-9 * coordScale(a);
 
 /** 후보가 차지한 자리: 잠근 선으로 옮겨 온 점이면 옮겨 온 자리(같은 점을 잠근 선에 다시 내리지 않게), 아니면 그 점 */
 const spotOf = (s: Snap): V3 => s.from ?? s.point;

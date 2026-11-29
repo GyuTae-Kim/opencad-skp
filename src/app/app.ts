@@ -2194,8 +2194,10 @@ export class SkpViewerApp implements PanelHost {
     const d = this.doc;
     if (!this.sliding || !d) return;
     const loop = (d.scene.meta as { animation?: { loop?: boolean } } | undefined)?.animation?.loop !== false;
-    const next = nextSlide(slideshowOrder(d.pages), d.page, loop, this.slides);
-    if (next === null) {
+    const order = slideshowOrder(d.pages);
+    const next = nextSlide(order, d.page, loop, this.slides);
+    // 267차: 재생할 장면이 하나뿐이면 한 번 보인 뒤 멈춘다(되풀이 재생이 같은 장면을 장면 시간마다 다시 적용했다 — 전환·지연 0이면 0 ms마다 장면 탭을 새로 그렸다)
+    if (next === null || (this.slides > 0 && order.length === 1)) {
       this.stopSlideshow();
       return;
     }

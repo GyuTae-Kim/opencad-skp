@@ -127,6 +127,7 @@ import {
   axisOf,
   chooseSnap,
   closestOnLine,
+  coordScale,
   lockOf,
   parallelInferenceLock,
   probeOffsets,
@@ -780,7 +781,7 @@ export function aimPoint(
 export function pointAlong(a: readonly number[], toward: readonly number[], length: number): V3 | null {
   const d = sub(toward, a);
   const l = Math.hypot(d[0], d[1], d[2]);
-  if (!(l > 1e-9 * Math.max(1, Math.hypot(a[0]!, a[1]!, a[2]!))) || !Number.isFinite(length)) return null;
+  if (!(l > 1e-9 * coordScale(a)) || !Number.isFinite(length)) return null;
   return addScaled(a, d, length / l);
 }
 
@@ -794,7 +795,7 @@ export function parallelOffset(a: readonly number[], edge: readonly [readonly nu
   const d = sub(toward, a);
   const w = addScaled(d, u, -dot(d, u));
   const l = Math.hypot(w[0], w[1], w[2]);
-  if (!(l > 1e-9 * Math.max(1, Math.hypot(a[0]!, a[1]!, a[2]!)))) return null;
+  if (!(l > 1e-9 * coordScale(a))) return null;
   return addScaled(a, w, length / l);
 }
 
@@ -807,7 +808,7 @@ export function edgeFoot(a: readonly number[], edge: readonly [readonly number[]
   if (!dot(u, u)) return null;
   const d = sub(p, a);
   const w = addScaled(d, u, -dot(d, u));
-  const scale = Math.max(1, Math.hypot(a[0]!, a[1]!, a[2]!), Math.hypot(d[0], d[1], d[2]));
+  const scale = Math.max(coordScale(a), Math.hypot(d[0], d[1], d[2]));
   if (!(Math.hypot(w[0], w[1], w[2]) > 1e-9 * scale)) return null;
   return addScaled(a, w, 1);
 }
@@ -821,7 +822,7 @@ export function edgeOfTap(s: Pick<Snap, 'kind' | 'edge' | 'inferred' | 'locked'>
   if (!s?.edge || !TAP_EDGE_KINDS.has(s.kind) || s.inferred || s.locked) return null;
   const [a, b] = s.edge;
   const d = sub(b, a);
-  if (!(Math.hypot(d[0], d[1], d[2]) > 1e-9 * Math.max(1, Math.hypot(a[0], a[1], a[2])))) return null;
+  if (!(Math.hypot(d[0], d[1], d[2]) > 1e-9 * coordScale(a))) return null;
   return [[a[0], a[1], a[2]], [b[0], b[1], b[2]]];
 }
 
@@ -830,7 +831,7 @@ export function collinear(e: readonly [readonly number[], readonly number[]], f:
   const u = unit(sub(e[1], e[0]));
   const v = unit(sub(f[1], f[0]));
   if (!dot(u, u) || !dot(v, v) || Math.abs(dot(u, v)) < 1 - 1e-6) return false;
-  const scale = Math.max(1, ...[e[0], e[1], f[0], f[1]].map((p) => Math.hypot(p[0]!, p[1]!, p[2]!)), Math.hypot(...sub(e[1], e[0])));
+  const scale = Math.max(coordScale(e[0], e[1], f[0], f[1]), Math.hypot(...sub(e[1], e[0])));
   return [f[0], f[1]].every((p) => {
     const w = sub(p, e[0]);
     return Math.hypot(...addScaled(w, u, -dot(w, u))) <= 1e-6 * scale;
@@ -4429,7 +4430,7 @@ function forwardOf(f: ViewFrame): V3 {
 
 function samePoint(a: readonly number[], b: readonly number[]): boolean {
   const d = Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
-  return d <= 1e-9 * Math.max(1, Math.hypot(a[0]!, a[1]!, a[2]!));
+  return d <= 1e-9 * coordScale(a);
 }
 
 /** 안내선 gl과 점 p를 지나는 단위 방향 u의 직선이 같은 직선인지 */
@@ -4437,5 +4438,5 @@ function sameLine(gl: GuideLine, p: readonly number[], u: readonly number[]): bo
   if (Math.abs(dot(gl.dir, u)) < 1 - 1e-9) return false;
   const w = sub(p, gl.point);
   const r = addScaled(w, gl.dir, -dot(w, gl.dir));
-  return Math.hypot(r[0], r[1], r[2]) <= 1e-9 * Math.max(1, Math.hypot(p[0]!, p[1]!, p[2]!), Math.hypot(gl.point[0], gl.point[1], gl.point[2]));
+  return Math.hypot(r[0], r[1], r[2]) <= 1e-9 * coordScale(p, gl.point);
 }

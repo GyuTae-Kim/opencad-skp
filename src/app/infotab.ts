@@ -82,8 +82,12 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTM
   // 범위 크기·최소·최대(73차에 첫 화면 조각 doc.ts의 boundsSize를 여기로 옮김 — 정보 탭만 쓴다)
   const b = s.bounds;
   if (b) {
-    rows.push(row('범위 크기', `${fmtNum(b.max[0] - b.min[0], 1)} × ${fmtNum(b.max[1] - b.min[1], 1)} × ${fmtNum(b.max[2] - b.min[2], 1)} ${u}`));
-    rows.push(row('최소', fmtPt(b.min, 1)), row('최대', fmtPt(b.max, 1)));
+    // 267차: 가장 긴 변이 1 단위보다 짧은 모형은 그 변이 두 자리까지 보이게 소수 자리를 늘린다(6자리까지 — 전에는 0.001 mm 모형이 「0 × 0 × 0 mm」)
+    const size = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
+    const top = Math.max(...size);
+    const n = top > 0 && top < 1 ? Math.min(6, 1 + Math.ceil(-Math.log10(top))) : 1;
+    rows.push(row('범위 크기', `${fmtNum(size[0], n)} × ${fmtNum(size[1], n)} × ${fmtNum(size[2], n)} ${u}`));
+    rows.push(row('최소', fmtPt(b.min, n)), row('최대', fmtPt(b.max, n)));
   }
   out.push(section('모형 통계', rows.length ? h('dl', {}, ...rows) : null));
   // 위치(Model Info > 위치)·그림자 설정·옮긴 그리기 축
