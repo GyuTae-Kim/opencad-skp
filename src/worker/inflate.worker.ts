@@ -4,4 +4,11 @@
  */
 import { serveInflate } from '../inflatepipe';
 
-serveInflate(self as unknown as DedicatedWorkerGlobalScope);
+const ctx = self as unknown as DedicatedWorkerGlobalScope;
+serveInflate(ctx);
+
+// 256차: 해석 워커가 보낸 메시지를 풀지 못하면(messageerror — 시작·더 보내라 알림이 오지 않아 풀기가 멈춘다) 던져 해석 워커 쪽 Worker의 error 사건으로
+// (inflatepipe.ts pipeInflate — 조각을 받기 전이면 같은 스레드에서 처음부터, 받은 뒤면 실패)
+ctx.onmessageerror = () => {
+  throw new Error('messageerror');
+};

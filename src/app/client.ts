@@ -90,9 +90,10 @@ export class ParseClient {
       if (m.type === 'print') p.print?.(m.digest);
       else if (m.type === 'error') p.reject(new Error(m.message));
     };
-    w.onerror = (ev: ErrorEvent) => {
+    // 256차: 워커가 보낸 메시지를 풀지 못해도(messageerror — 그 응답은 오지 않는다) 죽었을 때와 같은 길로(기다리던 요청을 오류로 — 여는 중 덮개가 남지 않게)
+    w.onerror = w.onmessageerror = (ev: Event) => {
       ev.preventDefault();
-      this.fail(new Error(ev.message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'), false);
+      this.fail(new Error((ev as ErrorEvent).message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'), false);
       w.terminate();
       if (this.worker === w) this.worker = null;
     };
@@ -127,7 +128,7 @@ export class ParseClient {
       const m = ev.data;
       if (m && m.type === 'print' && m.id === id) end(m.digest);
     };
-    pw.onerror = (ev: ErrorEvent) => {
+    pw.onerror = pw.onmessageerror = (ev: Event) => {
       ev.preventDefault();
       end(null);
     };

@@ -15,3 +15,8 @@ ctx.onmessage = async (ev: MessageEvent<PrintRequest>) => {
   const msg: ParseResponse = { id: req.id, type: 'print', digest };
   ctx.postMessage(msg, digest ? [digest] : []);
 };
+
+// 256차: 화면이 보낸 메시지를 풀지 못하면(messageerror — onmessage가 불리지 않는다) 던져 화면 Worker의 error 사건으로(client.ts printApart — 지문은 null)
+ctx.onmessageerror = () => {
+  throw new Error('messageerror');
+};
