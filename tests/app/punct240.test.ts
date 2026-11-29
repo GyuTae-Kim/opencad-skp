@@ -83,7 +83,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["withLengthUnit(p, units)).join(' × ')", 'num'],
     ["e.locked === true ? '잠김' : ''].filter(Boolean).join(' · ')", 'same'],
   ],
-  'app/exporter.ts': [['`${title} · ${new Date().toLocaleDateString(', 'same']],
+  // 264차: 인쇄 머리의 이름은 파일 글 묶음(span translate="no" — 방향 가둠) 뒤에 「 · 날짜」를 잇는다(가름 글자 그대로)
+  'app/exporter.ts': [['` · ${new Date().toLocaleDateString(', 'same']],
   'app/filetext.ts': [["sep = ' · '", 'same']],
   'app/format.ts': [
     ['`${fmtNum(p[0], digits)}, ${fmtNum(p[1], digits)}, ${fmtNum(p[2], digits)}`', 'num'],
