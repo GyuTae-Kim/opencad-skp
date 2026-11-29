@@ -1,0 +1,457 @@
+// @vitest-environment jsdom
+/**
+ * 263차: 화면 크기 바뀜 견딤 감사(STEP 261차와 같은 주제 — 휴대폰 쪽 기능 견딤).
+ * 기준: 작업하는 도중 화면 크기가 바뀌어도(휴대폰을 돌림·창 크기 바꾸기·주소 막대가 숨고 나타남(높이만)·좁은 화면 ↔ 넓은 화면 경계)
+ * (가) 잡히지 않은 예외가 없고, (나) 열린 메뉴·겹친 것 목록·그림 저장 창·측정값 칸·조이스틱이 새 크기에 맞게 다시 놓이거나 닫히며(닫히면 초점이 갈 곳이 있음),
+ * (다) 3D 보기 캔버스가 새 크기를 따르고 보던 것(문서·고른 것·측정 기록)이 그대로이며, (라) 기억한 패널 크기는 지금 창 안으로 잘리고,
+ * (바) 잇단 크기 바뀜·관찰자 알림에도 일이 쌓이지 않는다(덧그림은 한 프레임에 한 번, 장면 맞춤은 같은 종횡비면 아무 일 없음).
+ * 실제 앱(가짜 WebGL2·가짜 그림 틀)에서 창 폭·높이(innerWidth·innerHeight)를 바꾸고 resize·미디어 질의 change·ResizeObserver 알림을 보낸다
+ * (jsdom은 레이아웃이 없어 자리 셈은 앱이 읽는 값 — getBoundingClientRect·clientWidth·clientHeight·offsetHeight 가짜로).
+ * 고친 것(.runtime/r263/progress.md 표): 높이만 바뀌면 열린 메뉴를 버튼 아래 새 창 안으로 다시 놓음(전에는 연 때 높이로 굴림 한도를 두어 낮아진 창 밖으로 잘림),
+ * 폭이 바뀌어 닫는 메뉴·창 크기로 닫는 겹친 것 목록의 초점(전에는 닫힌 칸과 함께 문서로), 그림 저장 창의 크기 글(전에는 연 때 크기),
+ * 가르개 화살표 키(전에는 창보다 큰 기억 값에서 한 걸음을 세어 몇 번 눌러도 그대로), 측정 띠 경계를 넘을 때 측정값 칸의 초점, 휴대폰을 돌린 뒤 조이스틱 자리(카메라 띠 높이).
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FakeGL, fake2d } from '../fakegl/fakegl';
+import { skpToScene } from '../../src/index';
+import { createDoc, type SkpDoc } from '../../src/app/doc';
+import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
+import { exportSizes } from '../../src/app/exportimage';
+import { LAYOUT_KEY, clampPanelWidth, clampSheetFraction } from '../../src/app/layout';
+import { NARROW_WIDTH, SkpViewerApp } from '../../src/app/app';
+import type { MeasureToolResult } from '../../src/app/measure';
+
+// ───────────────────────── 화면 흉내 ─────────────────────────
+
+interface Screen {
+  w: number;
+  h: number;
+  coarse: boolean;
+}
+const WIDE: Screen = { w: 1280, h: 800, coarse: false };
+/** 휴대폰 세로(좁은 화면)·가로(폭은 760px을 넘고 높이가 낮음) */
+const PORTRAIT: Screen = { w: 390, h: 844, coarse: true };
+const LANDSCAPE: Screen = { w: 844, h: 390, coarse: true };
+let scr: Screen = WIDE;
+/** 3D 보기(캔버스) CSS 크기: 창 폭 그대로, 높이는 도구 막대·상태 줄을 뺀 만큼 */
+const viewW = (): number => scr.w;
+const viewH = (): number => scr.h - 100;
+
+/** 미디어 질의 한 조각: max-width·max-height·pointer: coarse(움직임 줄이기는 늘 맞음 — 코어가 카메라를 바로 옮김), 나머지는 맞지 않음 */
+function feature(f: string, s: Screen): boolean {
+  const w = /^\(max-width:\s*([\d.]+)px\)$/.exec(f);
+  if (w) return s.w <= Number(w[1]);
+  const h = /^\(max-height:\s*([\d.]+)px\)$/.exec(f);
+  if (h) return s.h <= Number(h[1]);
+  if (f === '(pointer: coarse)') return s.coarse;
+  return f === '(prefers-reduced-motion: reduce)';
+}
+const evalQuery = (q: string, s: Screen): boolean => q.split(',').some((alt) => alt.trim().split(/\s+and\s+/).every((f) => feature(f.trim(), s)));
+
+type MqlListener = (e: { matches: boolean; media: string }) => void;
+const mqls: FakeMql[] = [];
+/** matchMedia 흉내: matches는 지금 화면으로 그때 잰다(브라우저처럼), change는 setScreen이 resize 뒤에 보낸다 */
+class FakeMql {
+  onchange: MqlListener | null = null;
+  private readonly fns = new Set<MqlListener>();
+  private last: boolean;
+  constructor(readonly media: string) {
+    this.last = evalQuery(media, scr);
+    mqls.push(this);
+  }
+  get matches(): boolean {
+    return evalQuery(this.media, scr);
+  }
+  addEventListener(t: string, f: MqlListener): void {
+    if (t === 'change') this.fns.add(f);
+  }
+  removeEventListener(t: string, f: MqlListener): void {
+    if (t === 'change') this.fns.delete(f);
+  }
+  addListener(f: MqlListener): void {
+    this.fns.add(f);
+  }
+  removeListener(f: MqlListener): void {
+    this.fns.delete(f);
+  }
+  dispatchEvent(): boolean {
+    return true;
+  }
+  /** 지금 화면에서 맞음이 바뀌었으면 change */
+  update(): void {
+    const m = this.matches;
+    if (m === this.last) return;
+    this.last = m;
+    const e = { matches: m, media: this.media };
+    for (const f of [...this.fns]) f(e);
+    this.onchange?.(e);
+  }
+}
+
+/** ResizeObserver 흉내: notifyRO가 관찰하는 칸마다 알린다(코어는 contentRect를 읽는다 — 3D 보기 크기) */
+const ros = new Set<FakeRO>();
+class FakeRO {
+  readonly targets = new Set<Element>();
+  constructor(readonly cb: ResizeObserverCallback) {
+    ros.add(this);
+  }
+  observe(t: Element): void {
+    this.targets.add(t);
+  }
+  unobserve(t: Element): void {
+    this.targets.delete(t);
+  }
+  disconnect(): void {
+    this.targets.clear();
+    ros.delete(this);
+  }
+}
+function notifyRO(): void {
+  for (const ro of [...ros]) {
+    const entries = [...ro.targets].map((target) => ({ target, contentRect: { width: viewW(), height: viewH() } }));
+    if (entries.length) ro.cb(entries as unknown as ResizeObserverEntry[], ro as unknown as ResizeObserver);
+  }
+}
+
+/** 화면을 바꾼다: 창 크기 → resize → 맞음이 바뀐 미디어 질의 change(브라우저 그림 틀 차례 — resize 단계가 미디어 질의 알림보다 먼저) */
+function setScreen(next: Screen): void {
+  scr = next;
+  window.dispatchEvent(new Event('resize'));
+  for (const m of [...mqls]) m.update();
+}
+
+/** 가짜 그림 틀: 쌓아 두고 frame()이 그때 쌓인 것을 한 번씩 돌린다(던진 것은 모아 끝에 본다) */
+const frames = new Map<number, FrameRequestCallback>();
+let frameId = 0;
+const frameErrors: unknown[] = [];
+function frame(): void {
+  const due = [...frames.values()];
+  frames.clear();
+  const t = performance.now();
+  for (const cb of due)
+    try {
+      cb(t);
+    } catch (e) {
+      frameErrors.push(e);
+    }
+}
+
+/** 번역층·다시 그리기를 기다린다: DOM이 매크로 작업 네 차례 잇달아 조용할 때까지, 마감 5초(공용 규칙 13번) */
+async function settle(): Promise<void> {
+  let changed = false;
+  const watch = new MutationObserver(() => {
+    changed = true;
+  });
+  watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  try {
+    for (let quiet = 0, end = Date.now() + 5_000; quiet < 4 && Date.now() < end; ) {
+      changed = false;
+      await new Promise((r) => setTimeout(r, 0));
+      quiet = changed ? 0 : quiet + 1;
+    }
+  } finally {
+    watch.disconnect();
+  }
+}
+
+/** 조건이 설 때까지(마감 5초 — 공용 규칙 13번) */
+async function until(ok: () => boolean, what: string): Promise<void> {
+  await vi.waitFor(
+    () => {
+      if (!ok()) throw new Error(what);
+    },
+    { timeout: 5_000, interval: 5 },
+  );
+}
+
+/** 칸 자리 가짜(jsdom은 늘 0) */
+const rect = (left: number, top: number, width: number, height: number): DOMRect =>
+  ({ left, top, width, height, x: left, y: top, right: left + width, bottom: top + height, toJSON: () => ({}) }) as DOMRect;
+
+// ───────────────────────── 실제 앱 ─────────────────────────
+
+/** 시험에서 부르는 앱 안쪽 */
+interface Inner {
+  doc: SkpDoc | null;
+  viewer: ({ canvas: HTMLCanvasElement; getCamera(): object; setCamera(c: object): void; pickCandidates(...x: unknown[]): unknown; dispose(): void } & Record<string, unknown>) | null;
+  measureTool: { mode: string | null; dispose(): void } | null;
+  measureLog: readonly MeasureToolResult[];
+  menu: HTMLElement | null;
+  pickList: { open(x: number, y: number, type: string): boolean; element: HTMLElement | null } | null;
+  exportDialog: { isOpen: boolean } | null;
+  overlay: { paintNow(): void } | null;
+  layout: { panelWidth?: number; sheet?: number };
+  root: HTMLElement;
+  vcb: { el: HTMLElement; shown: boolean };
+  stick: { el: HTMLElement };
+  els: { themeBtn: HTMLButtonElement; resizer: HTMLElement; workspace: HTMLElement; camBar: HTMLElement };
+  ensureViewer(): Promise<boolean>;
+  setDoc(d: SkpDoc): Promise<void>;
+  applyLayout(): void;
+  savePng(): void;
+  toggleMeasure(on?: boolean): void;
+  setWalk(on: boolean): void;
+  closeCamBar(): void;
+  refitScene(): void;
+  onPick(p: unknown): void;
+  onMeasure(m: MeasureToolResult | null): void;
+}
+
+const SAMPLE = sampleSkpBytes(undefined, (s) => s);
+/** 예제 모형 문서 */
+const sampleDoc = (): SkpDoc => createDoc(SAMPLE_NAME, SAMPLE.length, { scene: skpToScene(SAMPLE, { name: SAMPLE_NAME, outline: true }), ms: 12 });
+
+const undo: (() => void)[] = [];
+const uncaught: unknown[] = [];
+const onError = (e: Event): void => void uncaught.push((e as ErrorEvent).error ?? (e as PromiseRejectionEvent).reason ?? e);
+let a: Inner;
+
+/** 지금 초점 칸(시험 글 — 버튼·칸 이름) */
+const focused = (): string => {
+  const el = document.activeElement as HTMLElement | null;
+  return !el || el === document.body ? 'body' : `${el.localName}.${el.className}`;
+};
+const named = (el: Element | null | undefined): string => (!el ? 'body' : `${el.localName}.${(el as HTMLElement).className}`);
+
+describe('263차: 실제 앱 — 작업하는 도중 화면 크기가 바뀌어도 열린 것이 새 크기에 맞고 초점·보던 것이 남는다', () => {
+  beforeAll(async () => {
+    // 앱이 기다리지 않고 받는 조각(탭 몸통·측정 도구·치수 끝 표시·문맥 복구·속성 사전 칸·그림 저장)을 미리 받아 둔다(ci-guard 5 — 모두 맨 위 곁효과 없음)
+    await (await import('../../src/app/panel')).loadPanelTabs();
+    for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/exporter')]) await m;
+    localStorage.removeItem(LAYOUT_KEY);
+    for (const k of ['innerWidth', 'innerHeight'] as const) {
+      const own = Object.getOwnPropertyDescriptor(window, k);
+      Object.defineProperty(window, k, { configurable: true, get: () => (k === 'innerWidth' ? scr.w : scr.h) });
+      undo.push(() => (own ? Object.defineProperty(window, k, own) : Reflect.deleteProperty(window, k)));
+    }
+    vi.stubGlobal('ResizeObserver', FakeRO);
+    vi.stubGlobal('matchMedia', (q: string) => new FakeMql(q));
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      frames.set(++frameId, cb);
+      return frameId;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => void frames.delete(id));
+    const gls = new WeakMap<HTMLCanvasElement, unknown>();
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
+      if (type === 'webgl2') {
+        if (!gls.has(this)) gls.set(this, new FakeGL(this));
+        return gls.get(this);
+      }
+      return type === '2d' ? fake2d() : null;
+    } as typeof getContext;
+    undo.push(() => (HTMLCanvasElement.prototype.getContext = getContext));
+    if (typeof Element.prototype.scrollIntoView !== 'function') {
+      Element.prototype.scrollIntoView = () => {};
+      undo.push(() => Reflect.deleteProperty(Element.prototype, 'scrollIntoView'));
+    }
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onError);
+    undo.push(() => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onError);
+    });
+    history.replaceState(null, '', '/opencad-skp/');
+    const root = document.body.appendChild(document.createElement('div'));
+    root.id = 'app';
+    const app = new SkpViewerApp(root);
+    app.mount();
+    a = app as unknown as Inner;
+    expect(await a.ensureViewer()).toBe(true);
+    await until(() => !!a.measureTool && !!a.pickList, '측정 도구·겹친 것 목록을 만드는 중');
+    // 3D 보기 캔버스 CSS 크기(앱이 종횡비·그림 크기를 읽는다)
+    const cv = a.viewer!.canvas;
+    Object.defineProperty(cv, 'clientWidth', { configurable: true, get: viewW });
+    Object.defineProperty(cv, 'clientHeight', { configurable: true, get: viewH });
+    await a.setDoc(sampleDoc());
+    notifyRO();
+    frame();
+    await settle();
+  });
+  afterAll(() => {
+    a?.measureTool?.dispose();
+    a?.viewer?.dispose();
+    document.body.innerHTML = '';
+    history.replaceState(null, '', '/');
+    localStorage.removeItem(LAYOUT_KEY);
+    for (const f of undo.splice(0).reverse()) f();
+    vi.unstubAllGlobals();
+    frames.clear();
+    mqls.length = 0;
+    ros.clear();
+    scr = WIDE;
+  });
+
+  it('메뉴: 높이만 바뀌면(주소 막대) 열린 메뉴를 버튼 아래 새 창 안으로 다시 놓고, 폭이 바뀌면(휴대폰을 돌림) 닫고 초점은 메뉴 버튼으로', () => {
+    setScreen(WIDE);
+    const btn = a.els.themeBtn;
+    btn.getBoundingClientRect = () => rect(1000, 8, 40, 40);
+    btn.click();
+    const menu = a.menu!;
+    expect(menu, '앱 설정 메뉴').not.toBeNull();
+    expect(menu.contains(document.activeElement), '연 메뉴 안 초점').toBe(true);
+    // 굴림 한도: 버튼 아래 4px부터 창 아래 12px까지(openMenu)
+    const room = (): string => `${Math.max(120, scr.h - btn.getBoundingClientRect().bottom - 12)}px`;
+    expect(menu.style.maxHeight).toBe(room());
+    setScreen({ ...WIDE, h: 600 });
+    expect(a.menu, '높이만 바뀌면 닫지 않음').toBe(menu);
+    expect.soft(menu.style.maxHeight, '낮아진 창 안으로 다시 놓음').toBe(room());
+    expect.soft(menu.contains(document.activeElement), '초점은 메뉴 안 그대로').toBe(true);
+    setScreen({ ...WIDE, w: 1000, h: 600 });
+    expect(a.menu, '폭이 바뀌면 닫음').toBeNull();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect.soft(focused(), '닫힌 메뉴의 초점은 메뉴 버튼으로').toBe(named(btn));
+    expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+
+  it('겹친 것 목록: 창 크기가 바뀌면 닫고 초점은 3D 보기로(Esc·Tab으로 닫을 때와 같은 곳)', () => {
+    setScreen(WIDE);
+    const v = a.viewer!;
+    const d = a.doc!;
+    const picks = vi.spyOn(v, 'pickCandidates').mockReturnValue([{ kind: 'mesh', id: d.scene.meshes[0]!.id, index: 0, point: [0, 0, 0] }]);
+    try {
+      expect(a.pickList!.open(100, 100, 'mouse')).toBe(true);
+      const list = a.pickList!.element!;
+      expect(list.contains(document.activeElement), '연 목록 안 초점').toBe(true);
+      setScreen({ ...WIDE, h: 700 });
+      expect(a.pickList!.element, '창 크기가 바뀌면 닫음').toBeNull();
+      expect.soft(focused(), '닫힌 목록의 초점은 3D 보기로').toBe(named(v.canvas));
+    } finally {
+      picks.mockRestore();
+    }
+    expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+
+  it('그림 저장 창: 연 동안 3D 보기 크기가 바뀌면 크기 글이 지금 크기(만들 그림 크기)를 따르고 창·초점은 그대로', async () => {
+    setScreen(WIDE);
+    a.savePng();
+    await until(() => !!a.exportDialog?.isOpen, '그림 저장 창이 열리기를');
+    const dlg = document.querySelector<HTMLElement>('.export-dialog')!;
+    const shown = (): (string | null)[] => [...dlg.querySelectorAll('.ex-opt small')].map((s) => s.textContent);
+    const want = (): string[] => exportSizes(viewW(), viewH(), window.devicePixelRatio || 1).map((s) => `${s.width} × ${s.height}`);
+    expect(shown()).toEqual(want());
+    const at = document.activeElement;
+    expect(dlg.contains(at), '창 안 초점').toBe(true);
+    setScreen({ w: 1000, h: 640, coarse: false });
+    expect.soft(shown(), '크기 글이 지금 크기').toEqual(want());
+    expect([a.exportDialog!.isOpen, document.activeElement === at]).toEqual([true, true]);
+    a.savePng();
+    expect(a.exportDialog!.isOpen).toBe(false);
+    expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+
+  it('가르개: 기억한 패널 폭·시트 높이가 지금 창보다 크면 창 안으로 보이고(값·CSS 변수), 화살표 키 한 번이 곧바로 한 걸음 줄인다', () => {
+    const r = a.els.resizer;
+    const now = (): number => Number(r.getAttribute('aria-valuenow'));
+    const key = (k: string): void => void r.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    try {
+      // 넓은 화면: 720px 패널(이 창에서 끌어 둔 값) → 창이 800px로 줄면 560px로 보임 → → 한 번에 16px 줄어듦
+      setScreen(WIDE);
+      a.layout.panelWidth = 720;
+      a.applyLayout();
+      expect(now()).toBe(clampPanelWidth(720, WIDE.w));
+      setScreen({ w: 800, h: 800, coarse: false });
+      const w0 = clampPanelWidth(720, 800);
+      expect([now(), a.root.style.getPropertyValue('--panel-w')], '지금 창 안으로').toEqual([w0, `${w0}px`]);
+      key('ArrowRight');
+      expect.soft(now(), '→ 한 번에 한 걸음(16px)').toBe(clampPanelWidth(w0 - 16, 800));
+      // 좁은 화면: 85% 시트 → 작업 영역이 300px로 낮아지면 3D 보기 80px를 남기는 높이로 보임 → ↓ 한 번에 16px 줄어듦
+      const ws = a.els.workspace;
+      ws.getBoundingClientRect = () => rect(0, 50, 700, 300);
+      Object.defineProperty(ws, 'clientHeight', { configurable: true, get: () => 300 });
+      a.layout.sheet = 0.85;
+      setScreen({ w: 700, h: 400, coarse: false });
+      const f0 = clampSheetFraction(0.85, 300);
+      expect(now(), '지금 창 안으로').toBe(Math.round(f0 * 100));
+      key('ArrowDown');
+      expect.soft(now(), '↓ 한 번에 한 걸음(16px)').toBe(Math.round(clampSheetFraction((f0 * 300 - 16) / 300, 300) * 100));
+    } finally {
+      delete a.layout.panelWidth;
+      delete a.layout.sheet;
+      Reflect.deleteProperty(a.els.workspace, 'getBoundingClientRect');
+      Reflect.deleteProperty(a.els.workspace, 'clientHeight');
+      setScreen(WIDE);
+      localStorage.removeItem(LAYOUT_KEY);
+    }
+    expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+
+  it('측정값 칸: 창 폭이 측정 띠 경계를 넘을 때 칸에 있던 초점은 옮긴 칸(숨으면 3D 보기)으로', async () => {
+    setScreen(WIDE);
+    a.toggleMeasure(true);
+    await until(() => a.measureTool?.mode === 'tape', '줄자를 켜는 중');
+    const vcb = a.vcb;
+    const input = vcb.el.querySelector('input')!;
+    expect(vcb.shown, '넓은 화면 측정값 칸').toBe(true);
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    setScreen({ w: 700, h: 800, coarse: false });
+    expect(vcb.el.closest('.measure-bar'), '측정 띠 안으로 옮김').not.toBeNull();
+    expect.soft(focused(), '초점은 칸(숨었으면 3D 보기)').toBe(named(vcb.shown ? input : a.viewer!.canvas));
+    setScreen(WIDE);
+    expect(vcb.el.closest('.measure-bar'), '띠 밖으로 돌아옴').toBeNull();
+    a.toggleMeasure(false);
+    await until(() => !a.measureTool?.mode, '줄자를 끄는 중');
+    expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+
+  it('조이스틱: 걷는 동안 휴대폰을 돌리면 카메라 띠 높이(폭에 따라 글 줄 수가 다름)를 다시 재어 띠 위에 둔다', () => {
+    const bar = a.els.camBar;
+    // 세로 화면은 띠 글이 세 줄(120px), 가로는 한 줄(60px)
+    Object.defineProperty(bar, 'offsetHeight', { configurable: true, get: () => (scr.w < NARROW_WIDTH ? 120 : 60) });
+    try {
+      setScreen(LANDSCAPE);
+      a.setWalk(true);
+      const stick = a.stick.el;
+      expect([stick.hidden, bar.hidden], '걷는 동안 조이스틱·카메라 띠').toEqual([false, false]);
+      const above = (): string => `${bar.offsetHeight + 22}px`;
+      expect(stick.style.bottom).toBe(above());
+      setScreen(PORTRAIT);
+      expect.soft(stick.style.bottom, '돌린 뒤 띠 위').toBe(above());
+      setScreen(LANDSCAPE);
+      expect.soft(stick.style.bottom, '다시 돌린 뒤 띠 위').toBe(above());
+    } finally {
+      a.setWalk(false);
+      a.closeCamBar();
+      Reflect.deleteProperty(bar, 'offsetHeight');
+      setScreen(WIDE);
+    }
+    expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+
+  it('잇달아 돌리고 늘려도 보던 것(문서·고른 것·측정 기록)이 그대로, 3D 보기 캔버스는 새 크기, 덧그림은 한 프레임에 한 번, 장면 맞춤은 다시 해도 같음', () => {
+    setScreen(WIDE);
+    const v = a.viewer!;
+    const d = a.doc!;
+    a.onPick({ kind: 'mesh', id: d.scene.meshes[0]!.id, index: 0, point: [0, 0, 0] });
+    const sel = d.selection;
+    expect(sel, '고른 것').not.toBeNull();
+    const tape: MeasureToolResult = { kind: 'tape', a: [0, 0, 0], b: [1000, 0, 0], distance: 1000, dx: 1000, dy: 0, dz: 0 };
+    a.onMeasure(tape);
+    const log = [...a.measureLog];
+    frame();
+    // 돌리는 동안 여러 번(폭·높이·경계를 넘나듦) — 그림 틀 없이 잇달아, 관찰자 알림도 여러 번
+    const paint = vi.spyOn(a.overlay!, 'paintNow');
+    for (const s of [PORTRAIT, LANDSCAPE, PORTRAIT, { ...PORTRAIT, h: 780 }, PORTRAIT]) {
+      setScreen(s);
+      notifyRO();
+    }
+    frame();
+    expect(paint, '덧그림은 한 프레임에 한 번').toHaveBeenCalledTimes(1);
+    paint.mockRestore();
+    frame();
+    // 같은 종횡비로 다시 맞춰도 카메라가 그대로(멱등 — 쌓인 맞춤이 여러 번 돌아도 같은 결과)
+    const cam = v.getCamera();
+    const set = vi.spyOn(v, 'setCamera');
+    a.refitScene();
+    expect(set).not.toHaveBeenCalled();
+    set.mockRestore();
+    expect(v.getCamera()).toEqual(cam);
+    expect([v.canvas.width, v.canvas.height], '3D 보기 캔버스가 새 크기(화소 비율 1)').toEqual([viewW() * (window.devicePixelRatio || 1), viewH() * (window.devicePixelRatio || 1)]);
+    expect([a.doc === d, d.selection, a.measureLog], '보던 것 그대로').toEqual([true, sel, log]);
+    setScreen(WIDE);
+    notifyRO();
+    frame();
+    expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+});

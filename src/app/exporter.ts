@@ -310,6 +310,18 @@ export class ExportDialog {
     if (restore && o?.isConnected) o.focus();
   }
 
+  /** 263차: 연 동안 3D 보기 크기가 바뀌면(휴대폰을 돌림·창 크기) 크기 글을 지금 크기로 — 전에는 연 때 크기였다(그림은 누를 때의 크기로 만든다) */
+  refit(): void {
+    const el = this.el;
+    const cv = el && this.host.context()?.viewer.canvas;
+    if (!el || !cv) return;
+    const now = exportSizes(cv.clientWidth, cv.clientHeight, window.devicePixelRatio || 1);
+    el.querySelectorAll('.ex-opt small').forEach((s, i) => {
+      const z = now[i];
+      if (z) s.textContent = `${z.width} × ${z.height}`;
+    });
+  }
+
   open(): void {
     this.close();
     const active = document.activeElement;

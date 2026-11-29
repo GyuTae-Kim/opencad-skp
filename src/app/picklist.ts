@@ -241,7 +241,8 @@ export class PickList {
     menu.style.maxHeight = `${Math.max(120, H - 16)}px`;
     this.menu = menu;
     (buttons.find((b) => !b.disabled) ?? buttons[0])?.focus({ preventScroll: true });
-    const resize = (): void => this.close();
+    // 창 크기가 바뀌면 닫고 3D 보기로(263차 — Esc·Tab과 같은 곳, 전에는 닫힌 목록과 함께 초점이 문서로)
+    const resize = (): void => this.dismiss();
     // 바깥을 누르거나 초점이 목록 밖으로 나가면 닫는다 — 연 누르기 뒤의 사건부터(162차: 초점도 — 앱 도구 막대 메뉴와 같은 도우미, 초점은 옮긴 자리 그대로)
     const away = closeOutside([menu], () => this.close());
     window.addEventListener('resize', resize);

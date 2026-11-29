@@ -1041,13 +1041,20 @@ export class SkpViewerApp implements PanelHost {
     } catch {
       /* 오래된 브라우저 */
     }
-    // 휴대폰 주소 막대가 숨고 나타날 때(높이만 바뀜)는 열린 메뉴를 닫지 않는다
+    // 휴대폰 주소 막대가 숨고 나타날 때(높이만 바뀜)는 열린 메뉴를 닫지 않고 새 창 안으로 다시 놓는다(263차 — 전에는 연 때 높이로 굴림 한도를 두어 낮아진 창 밖으로 잘렸다)
     let lastWidth = window.innerWidth;
     window.addEventListener('resize', () => {
       const turned = window.innerWidth !== lastWidth;
+      // 263차: 폭이 바뀌어 닫는 메뉴 안 초점은 메뉴 버튼으로(전에는 닫힌 메뉴와 함께 문서로)
+      const b = this.menuBtn;
       if (turned) this.closeMenu();
+      else this.placeMenu();
+      focusIfLost(b);
       lastWidth = window.innerWidth;
       this.applyLayout();
+      // 263차: 카메라 띠 높이는 폭(글 줄 수)에 따라 다르다 — 조이스틱·넓은 화면 측정값 칸을 다시 띠 위로, 열린 그림 저장 창의 크기 글은 지금 크기로
+      if (!this.els.camBar.hidden) this.refreshCamBar();
+      this.exportDialog?.refit();
       // 폭이 바뀌면(휴대폰을 돌림) 장면 맞춤을 새 종횡비로 — 높이만 바뀌는 주소 막대·시트는 건드리지 않는다
       if (turned) requestAnimationFrame(() => this.refitScene());
     });
@@ -3114,14 +3121,15 @@ export class SkpViewerApp implements PanelHost {
     el.addEventListener('keydown', (e) => {
       const ws = this.els.workspace.getBoundingClientRect();
       const step = e.shiftKey ? 64 : 16;
+      // 263차: 한 걸음은 보이는 크기(지금 창 안으로 자른 값)에서 — 전에는 창보다 큰 기억 값에서 세어 몇 번 눌러도 그대로였다
       if (this.narrow && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
-        const cur = (this.layout.sheet ?? SHEET_DEFAULT) * ws.height;
+        const cur = clampSheetFraction(this.layout.sheet ?? SHEET_DEFAULT, ws.height) * ws.height;
         moveTo(0, ws.bottom - (cur + (e.key === 'ArrowUp' ? step : -step)));
         storeLayout(this.layout);
       } else if (!this.narrow && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
-        const cur = this.layout.panelWidth ?? PANEL_WIDTH_DEFAULT;
+        const cur = clampPanelWidth(this.layout.panelWidth ?? PANEL_WIDTH_DEFAULT, window.innerWidth);
         moveTo(ws.right - (cur + (e.key === 'ArrowLeft' ? step : -step)), 0);
         storeLayout(this.layout);
       } else if (e.key === 'Enter' || e.key === ' ' || e.key === 'Home' || e.key === 'End') {
@@ -3368,14 +3376,9 @@ export class SkpViewerApp implements PanelHost {
       if (!menuTab(e, this.menuBtn, () => this.closeMenu())) listKeys(e, [...menu.querySelectorAll<HTMLElement>('.menu-item')], 'ArrowUp', 'ArrowDown', true, 0);
     });
     document.body.append(menu);
-    const r = btn.getBoundingClientRect();
-    const w = menu.offsetWidth;
-    menu.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left))}px`;
-    menu.style.top = `${r.bottom + 4}px`;
-    // 낮은 화면(휴대폰 가로 등)에서는 창 안에서 굴린다
-    menu.style.maxHeight = `${Math.max(120, window.innerHeight - r.bottom - 12)}px`;
     this.menu = menu;
     this.menuBtn = btn;
+    this.placeMenu();
     btn.setAttribute('aria-expanded', 'true');
     ((menu.querySelector('.menu-item.checked') ?? menu.querySelector('.menu-item:not(:disabled)')) as HTMLElement | null)?.focus();
     // 바깥을 누르거나 초점이 메뉴·버튼 밖으로 나가면 닫는다(162차 — Tab 밖의 길로 열린 채 남으면 그 칸의 Esc를 아래 onKey가 메뉴 닫기로 먼저 가져갔다)
@@ -3383,6 +3386,17 @@ export class SkpViewerApp implements PanelHost {
   }
 
   private menuOff: (() => void) | null = null;
+
+  /** 열린 메뉴 자리: 버튼 아래, 창 안(낮은 화면 — 휴대폰 가로 등 — 에서는 창 안에서 굴린다). 연 때와 높이만 바뀔 때(263차) */
+  private placeMenu(): void {
+    const menu = this.menu;
+    if (!menu || !this.menuBtn) return;
+    const r = this.menuBtn.getBoundingClientRect();
+    const w = menu.offsetWidth;
+    menu.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left))}px`;
+    menu.style.top = `${r.bottom + 4}px`;
+    menu.style.maxHeight = `${Math.max(120, window.innerHeight - r.bottom - 12)}px`;
+  }
 
   private closeMenu(): void {
     if (!this.menu) return;
@@ -3878,7 +3892,10 @@ export class SkpViewerApp implements PanelHost {
     const tool = this.measureTool;
     const band = !!this.bandQuery?.matches;
     const host = band ? this.els.measureBar : this.els.measureBar.parentElement;
+    // 263차: 칸에 초점이 있던 채 옮기면(창 폭이 측정 띠 경계를 넘음) 초점이 문서로 갔다 — 옮긴 칸(숨으면 3D 보기)으로 되돌린다
+    let had = false;
     if (host && this.vcb.el.parentElement !== host) {
+      had = this.vcb.el.contains(document.activeElement);
       // 띠 안에서는 결과 줄 다음, 기록·알림 앞
       if (band) host.insertBefore(this.vcb.el, this.els.measureLog);
       else host.insertBefore(this.vcb.el, this.els.measureBar.nextSibling);
@@ -3892,6 +3909,7 @@ export class SkpViewerApp implements PanelHost {
     this.els.measureBar.classList.toggle('has-vcb', band && show);
     // 넓은 화면 칸은 카메라 띠가 열린 동안 띠 위에(184차 — 띠가 칸을 덮었다, vcb.ts liftAbove)
     this.vcb.liftAbove(this.els.camBar);
+    if (had) focusIfLost(show ? this.vcb.el.querySelector('input') : this.viewer?.canvas);
   }
 
   /** 측정값 칸에 친 값(길이 mm · 각도 도) 넣기 → 못 넣었으면 알릴 글 */
