@@ -110,7 +110,7 @@ import {
 } from './layout';
 import { Panel, loadFailText, reloadButton, retryButton, type PanelHost } from './panel';
 import { RecentStore, canKeepRecent, nameOfRecentId, recentTimeText, type RecentEntry } from './recent';
-import { sceneHasGeometry } from './protocol';
+import { sceneHasGeometry, type ParseResult } from './protocol';
 import { deviceHints, textureLimitsFor, type TextureLimits } from './texlimits';
 import { THEME_CHOICES, applyThemeChoice, readStoredTheme, resolveTheme, storeTheme, systemPrefersDark, themeChoiceOf, type ThemeChoice, type ThemeName } from './theme';
 import { childrenOf, isAncestor, isSplit, nodeBox, nodePath, normalizeRanges, type PickMode } from './tree';
@@ -1156,8 +1156,9 @@ export class SkpViewerApp implements PanelHost {
     if (!this.measureTool) void loadMeasure().catch(() => undefined);
     // 열려 있던 큰 모형의 무늬 다시 손질은 이 열기가 끝날 때까지 멈춘다
     this.ctxWatch?.pause();
+    let res: ParseResult | undefined;
     try {
-      const res = await this.client.open(
+      res = await this.client.open(
         name,
         file,
         (f, stage) => {
@@ -1215,6 +1216,8 @@ export class SkpViewerApp implements PanelHost {
       return false;
     } finally {
       if (this.parsingSeq === seq) this.parsingSeq = 0;
+      // 262차: 받은 결과를 문서로 보이지 않고 끝냈으면(밀림·옛 판·빈 장면·3D 보기 없음·문서 만들기 실패) 그 무늬 그림(ImageBitmap)을 닫는다 — 전에는 GC까지 GPU·화면 밖 메모리를 쥐었다
+      if (res && this.doc?.scene !== res.scene) revokeImages({ scene: res.scene, images: null });
       // 열지 못해 앞 문서가 그대로면 덮개를 숨기며 멈춘 다시 손질을 잇는다(setBusy)
       if (seq === this.openSeq) this.setBusy(null);
     }
@@ -4106,8 +4109,8 @@ export class SkpViewerApp implements PanelHost {
   }
 }
 
-/** 문서가 쓰던 그림 Blob 주소와 워커가 넘긴 무늬 ImageBitmap을 푼다(뷰어는 이미 다음 장면으로 바꿨다) */
-function revokeImages(d: SkpDoc): void {
+/** 문서가 쓰던 그림 Blob 주소와 워커가 넘긴 무늬 ImageBitmap을 푼다(뷰어는 이미 다음 장면으로 바꿨다). 262차: 문서로 보이지 않고 끝낸 해석 결과의 무늬도(주소 없이 — openBlob) */
+function revokeImages(d: Pick<SkpDoc, 'scene' | 'images'>): void {
   for (const u of d.images?.urls ?? [])
     try {
       URL.revokeObjectURL(u);
