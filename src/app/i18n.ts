@@ -105,7 +105,7 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
   let language = currentLanguage(location.href);
   // 257차: 언어 바꾸기 차례(changeLanguage) — 사전을 받는 사이 다른 언어를 다시 받으면(알림 상자 다시 시도) 늦게 온 앞 사전은 받음·받지 못함 모두 버린다
   let turn = 0;
-  const fail =(code: string, error: unknown): void => onFail?.(languages.find(l => l.code === code)!.label, () => changeLanguage(code), error, code);
+  const fail = (code: string, error: unknown): void => onFail?.(languages.find(l => l.code === code)!.label, () => changeLanguage(code), error, code);
   await (installed = loadLanguage(language).then(() => { active = language; }, (e: unknown) => { fail(language, e); language = 'ko'; }));
   const originalViews = Object.entries(VIEW_LABELS);
   function canvasLabels(): void {
