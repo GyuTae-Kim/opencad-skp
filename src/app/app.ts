@@ -2511,7 +2511,8 @@ export class SkpViewerApp implements PanelHost {
     d.panelTab = 'entity';
     this.panel.show(d);
     this.setPanelOpen(true);
-    if (this.narrow) requestAnimationFrame(() => requestAnimationFrame(() => this.zoomToSelection()));
+    // 257차: 두 프레임 뒤 그 문서가 그대로일 때만(그 사이 다른 파일이 열리면 새 문서의 장면 맞춤을 끝냈다)
+    if (this.narrow) requestAnimationFrame(() => requestAnimationFrame(() => this.doc === d && this.zoomToSelection()));
   }
 
   private showInfoTab(): void {
@@ -2988,8 +2989,11 @@ export class SkpViewerApp implements PanelHost {
     if (!v) return;
     const h1 = this.els.viewHost.clientHeight;
     if (!this.userMoved) {
+      // 257차: 두 프레임 사이 다른 파일이 열렸으면 하지 않는다(새 문서가 기억한 처음 보기를 전체 보기로 덮고 장면 맞춤을 끝냈다)
+      const d = this.doc;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
+          if (this.doc !== d) return;
           // 뷰 큐브를 끌어 돌린 뒤 등(움직였다고 적지 않은 경우)에도 넓힌 시야각으로 전체 보기를 하지 않게
           this.unwidenScene();
           this.viewer?.fit(false);
