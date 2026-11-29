@@ -94,6 +94,8 @@ export function recentTimeText(time: number, now: number): string {
   if (dt < 3_600_000) return `${Math.floor(dt / 60_000)}분 전`;
   if (dt < 86_400_000) return `${Math.floor(dt / 3_600_000)}시간 전`;
   const d = new Date(time);
+  // 날짜로 나타낼 수 없는 시각(깨진 기록의 범위 밖 수)은 위 수가 아닌 때처럼 빈 글
+  if (Number.isNaN(d.getTime())) return '';
   const p = (n: number): string => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
@@ -128,13 +130,17 @@ export class RecentStore {
     }
   }
 
-  /** 저장한 파일(다시 열기 — 시간을 새로 한다). 없으면 null */
+  /** 저장한 파일(다시 열기 — 시간을 새로 한다). 없으면 null(줄은 있는데 바이트가 없거나 다른 꼴이면 그 줄도 지운다) */
   async open(id: string, now = Date.now()): Promise<{ entry: RecentEntry; data: Blob } | null> {
     if (!this.backend) return null;
     try {
       const entry = (await this.backend.entries()).find((e) => e.id === id);
       const data = entry ? await this.backend.data(id) : null;
-      if (!entry || !data) return null;
+      if (!entry || !data) {
+        // 깨진 기록: 다시 그린 목록에 남아 누를 때마다 찾지 못하지 않게(바이트 읽기가 실패한 때는 아래 catch — 줄을 둔다)
+        if (entry) await this.backend.remove([id]).catch(() => undefined);
+        return null;
+      }
       const fresh = { ...entry, time: now };
       await this.backend.touch(fresh).catch(() => undefined);
       return { entry: fresh, data };
