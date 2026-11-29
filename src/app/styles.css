@@ -82,6 +82,12 @@
   display: none !important;
 }
 
+/* 264차: 파일에서 온 글 묶음(translate="no" — i18n.ts mixNodes·이름 칸)은 방향을 가둔다. 이름의 방향 바꿈 글자(U+202E 등)가 문단 끝까지 이어져
+   뒤에 이은 앱 글(「· 그룹 · 면 3」·「여는 중…」·「파일을 열지 못했습니다」)까지 거꾸로 보이던 것(유니코드 양방향 고립 — 블록 칸에는 그대로) */
+[translate='no'] {
+  unicode-bidi: isolate;
+}
+
 html,
 body {
   margin: 0;
