@@ -103,7 +103,9 @@ const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], scrip
  */
 export async function installLocalization(root: HTMLElement, onFail?: (name: string, retry: () => unknown, error: unknown, key: string) => void): Promise<() => void> {
   let language = currentLanguage(location.href);
-  const fail = (code: string, error: unknown): void => onFail?.(languages.find(l => l.code === code)!.label, () => changeLanguage(code), error, code);
+  // 257차: 언어 바꾸기 차례(changeLanguage) — 사전을 받는 사이 다른 언어를 다시 받으면(알림 상자 다시 시도) 늦게 온 앞 사전은 받음·받지 못함 모두 버린다
+  let turn = 0;
+  const fail =(code: string, error: unknown): void => onFail?.(languages.find(l => l.code === code)!.label, () => changeLanguage(code), error, code);
   await (installed = loadLanguage(language).then(() => { active = language; }, (e: unknown) => { fail(language, e); language = 'ko'; }));
   const originalViews = Object.entries(VIEW_LABELS);
   function canvasLabels(): void {
@@ -192,7 +194,9 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
     }
   }
   async function changeLanguage(next: string): Promise<void> {
-    try { await loadLanguage(next); } catch (e) { fail(next, e); return; }
+    const mine = ++turn;
+    try { await loadLanguage(next); } catch (e) { if (mine === turn) fail(next, e); return; }
+    if (mine !== turn) return;
     const url = new URL(languageUrl(location.href,next));
     // Dev servers use /en/; published apps use /opencad-<format>/en/.
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
