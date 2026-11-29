@@ -332,6 +332,8 @@ export class ContextWatch {
   private owed: ReleaseSource | null = null;
   /** 103차: 문서 판 번호(setSource마다 하나 오른다) — 손질 결과를 주는 동안 문서가 바뀌면 남은 그림을 주지 않는다(apply) */
   private gen = 0;
+  /** 261차: 다시 주기 차례(fill·start마다 하나 오른다) — 손질 결과를 주는 사이 또 잃었다 되찾으면 앞 차례의 결과 주기가 늦게 끝나 새 차례 몫을 끝내지 않게 */
+  private round = 0;
   private readonly offs: (() => void)[];
 
   constructor(
@@ -375,6 +377,7 @@ export class ContextWatch {
     this.filling = true;
     this.owed = src;
     this.t0 = now();
+    this.round++;
     this.parts = 1;
     this.given = 0;
     this.recolor(src, list, true);
@@ -458,6 +461,7 @@ export class ContextWatch {
     this.stash = null;
     this.stopRaw();
     this.t0 = now();
+    this.round++;
     this.parts = 0;
     this.given = 0;
     const raw = held.filter((t) => t.raw);
@@ -520,6 +524,7 @@ export class ContextWatch {
    */
   private async apply(src: ReleaseSource, res: RecolorResult): Promise<void> {
     const gen = this.gen;
+    const round = this.round;
     const live = (): boolean => this.gen === gen && this.src === src && this.v.scene === src.scene;
     // 61차: 처음 열 때 미룬 손질의 재질 목록 견본(해석 워커가 하던 견본 바꾸기)
     if (res.swatches && live()) {
@@ -553,7 +558,8 @@ export class ContextWatch {
         settle(h);
       }
     }
-    this.partDone(src, textures);
+    // 261차: 주는 사이 새 차례(start — 또 잃었다 되찾음)가 시작됐으면 그 몫은 새 차례 손질이 끝낸다(전에는 여기서 새 몫을 줄여 「평균색」 경고가 남았다)
+    if (round === this.round) this.partDone(src, textures);
   }
 
   /**
