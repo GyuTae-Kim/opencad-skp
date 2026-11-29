@@ -545,15 +545,21 @@ export function docImages(images: SkpImages | undefined, make: UrlMaker): DocIma
     return u;
   };
   const out: DocImages = { model: null, materials: new Map(), components: new Map(), scenes: [], skipped: images.skipped ?? 0, urls };
-  if (images.model) out.model = { name: images.model.name, url: url(images.model.bytes, images.model.mime) };
-  for (const m of images.materials ?? []) if (!out.materials.has(m.folder)) out.materials.set(m.folder, { name: m.name, url: url(m.bytes, m.mime) });
-  for (const c of images.components ?? [])
-    if (!out.components.has(c.path)) {
-      const u = url(c.bytes, c.mime);
-      out.components.set(c.path, u);
-      if (!out.components.has(c.name)) out.components.set(c.name, u);
-    }
-  for (const sc of images.scenes ?? []) out.scenes.push({ name: sc.name, url: url(sc.bytes, sc.mime), path: sc.path });
+  try {
+    if (images.model) out.model = { name: images.model.name, url: url(images.model.bytes, images.model.mime) };
+    for (const m of images.materials ?? []) if (!out.materials.has(m.folder)) out.materials.set(m.folder, { name: m.name, url: url(m.bytes, m.mime) });
+    for (const c of images.components ?? [])
+      if (!out.components.has(c.path)) {
+        const u = url(c.bytes, c.mime);
+        out.components.set(c.path, u);
+        if (!out.components.has(c.name)) out.components.set(c.name, u);
+      }
+    for (const sc of images.scenes ?? []) out.scenes.push({ name: sc.name, url: url(sc.bytes, sc.mime), path: sc.path });
+  } catch (e) {
+    // 259차: 주소를 만들다 던지면(메모리 — Blob·createObjectURL) 그때까지 만든 주소를 푼다(문서가 생기지 않아 문서를 바꿀 때 푸는 길이 닿지 않는다)
+    for (const u of urls) URL.revokeObjectURL(u);
+    throw e;
+  }
   return out;
 }
 

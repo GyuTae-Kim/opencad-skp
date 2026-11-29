@@ -131,7 +131,13 @@ export function swapSwatches(images: DocImages | null | undefined, list: readonl
 function swapSwatch(images: DocImages | null | undefined, folder: string, blob: Blob): boolean {
   const m = images?.materials.get(folder);
   if (!images || !m || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
-  const url = URL.createObjectURL(blob);
+  let url: string;
+  try {
+    url = URL.createObjectURL(blob);
+  } catch {
+    // 259차: 주소를 만들지 못하면(메모리) 원래 색 견본을 그대로 둔다 — 던지면 손질 결과 주기(apply)가 거부로 끝나 색 바꾼 무늬를 주지 못하고 잡히지 않은 거부가 났다
+    return false;
+  }
   const i = images.urls.indexOf(m.url);
   try {
     URL.revokeObjectURL(m.url);
