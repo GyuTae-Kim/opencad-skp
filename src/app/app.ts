@@ -3044,6 +3044,14 @@ export class SkpViewerApp implements PanelHost {
     r.setAttribute('aria-valuetext', `${Math.round(now)}${unit}`);
   }
 
+  /**
+   * 268차: 지금 바꾸는 크기 하나(좁은 화면은 시트 높이, 넓은 화면은 패널 폭)만 저장소의 지금 값에 합쳐 쓴다.
+   * 전에는 이 창의 묶음을 통째로 써, 다른 탭이 그 사이 바꾼 다른 크기를 이 창이 연 때의 옛 값으로 지웠다
+   */
+  private saveLayout(): void {
+    storeLayout(this.narrow ? { sheet: this.layout.sheet } : { panelWidth: this.layout.panelWidth });
+  }
+
   /** 가르개를 눌러(끌지 않고)·Enter로: 다음 크기 단계(가장 크면 가장 작은 단계로). Home·End는 가장 작게·크게 */
   private stepPanelSize(to?: 'min' | 'max'): void {
     const h0 = this.els.viewHost.clientHeight;
@@ -3059,7 +3067,7 @@ export class SkpViewerApp implements PanelHost {
       this.layout.panelWidth = to ? clampPanelWidth(to === 'min' ? 0 : 1e9, vw) : nextSize(cur, steps, 1);
     }
     this.applyLayout();
-    storeLayout(this.layout);
+    this.saveLayout();
     if (this.narrow && this.doc) this.afterViewHeightChange(h0);
   }
 
@@ -3108,7 +3116,7 @@ export class SkpViewerApp implements PanelHost {
       if (!drag || e.pointerId !== drag.id) return;
       drag = null;
       el.classList.remove('dragging');
-      storeLayout(this.layout);
+      this.saveLayout();
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
@@ -3117,7 +3125,7 @@ export class SkpViewerApp implements PanelHost {
       if (this.narrow) delete this.layout.sheet;
       else delete this.layout.panelWidth;
       this.applyLayout();
-      storeLayout(this.layout);
+      this.saveLayout();
       if (this.narrow && this.doc) this.afterViewHeightChange(h0);
     });
     el.addEventListener('keydown', (e) => {
@@ -3128,12 +3136,12 @@ export class SkpViewerApp implements PanelHost {
         e.preventDefault();
         const cur = clampSheetFraction(this.layout.sheet ?? SHEET_DEFAULT, ws.height) * ws.height;
         moveTo(0, ws.bottom - (cur + (e.key === 'ArrowUp' ? step : -step)));
-        storeLayout(this.layout);
+        this.saveLayout();
       } else if (!this.narrow && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
         const cur = clampPanelWidth(this.layout.panelWidth ?? PANEL_WIDTH_DEFAULT, window.innerWidth);
         moveTo(ws.right - (cur + (e.key === 'ArrowLeft' ? step : -step)), 0);
-        storeLayout(this.layout);
+        this.saveLayout();
       } else if (e.key === 'Enter' || e.key === ' ' || e.key === 'Home' || e.key === 'End') {
         // 누르기와 같은 크기 단계(Enter·Space), 가장 작게(Home)·크게(End)
         e.preventDefault();

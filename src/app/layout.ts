@@ -74,9 +74,10 @@ export function readLayout(s: StorageLike | null = storage()): StoredLayout {
   }
 }
 
+/** 268차: 넘긴 칸만 저장소의 지금 값에 합쳐 쓴다(undefined면 그 칸을 지움) — 다른 탭이 그 사이 바꾼 다른 칸을 이 창의 옛 값으로 덮지 않게 */
 export function storeLayout(l: StoredLayout, s: StorageLike | null = storage()): void {
   try {
-    s?.setItem(LAYOUT_KEY, JSON.stringify(l));
+    s?.setItem(LAYOUT_KEY, JSON.stringify({ ...readLayout(s), ...l }));
   } catch {
     /* 저장소를 못 쓰면 이번 창에서만 */
   }
