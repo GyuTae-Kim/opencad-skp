@@ -315,6 +315,7 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     const calls: string[] = [];
     for (const f of ['app/app.ts', 'app/picklist.ts']) for (const m of read(f).matchAll(/closeOutside\(\[[^\n]*/g)) calls.push(`${f}: ${m[0]}`);
     expect(calls).toEqual(['app/app.ts: closeOutside([menu, btn], () => this.closeMenu());', 'app/picklist.ts: closeOutside([menu], () => this.close());']);
-    expect(body(vcb, `    this.input.addEventListener('keydown', (e) => {`)).toMatch(/^\{\s*if \(e\.key !== 'Escape'\) return;/);
+    // 265차: 측정값 칸 Esc는 입력기 조합 중이 아닐 때만(keys.ts composing) — Esc 밖의 키(Tab 등)는 여전히 받지 않는다
+    expect(body(vcb, `    this.input.addEventListener('keydown', (e) => {`)).toMatch(/^\{\s*if \(e\.key !== 'Escape' \|\| composing\(e\)\) return;/);
   });
 });

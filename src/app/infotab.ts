@@ -7,6 +7,7 @@
 import type { SkpAxesMeta } from '../meta';
 import { h, icon } from './dom';
 import { rove, treeKeys } from './kbd';
+import { composing } from './keys';
 import {
   KIND_LABEL,
   componentImage,
@@ -469,7 +470,8 @@ function searchBox(d: SkpDoc, refill: () => void): HTMLElement {
     timer = window.setTimeout(refill, 120);
   });
   input.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !input.value) return;
+    // 265차: 입력기 조합 중 Esc는 입력기 몫(전에는 조합을 끝내는 Esc가 칸을 비워 쓰던 글을 잃었다)
+    if (e.key !== 'Escape' || !input.value || composing(e)) return;
     e.preventDefault();
     e.stopPropagation();
     input.value = '';

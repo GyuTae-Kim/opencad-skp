@@ -93,7 +93,7 @@ import {
 } from './doc';
 import { MAX_FILE_BYTES, SKP_ACCEPT, baseName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
 import type { AnnotationMarks } from './dimmarks';
-import { VIEW_MENU, charKeyOutside, inList, inModal, isEditableTarget, isViewKey, keyAction, loadCharKeysAnywhere, menuKey, storeCharKeysAnywhere } from './keys';
+import { VIEW_MENU, charKeyOutside, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, storeCharKeysAnywhere } from './keys';
 import type { LaunchRequest } from './launch';
 import {
   PANEL_WIDTH_DEFAULT,
@@ -3431,6 +3431,8 @@ export class SkpViewerApp implements PanelHost {
       }
       return;
     }
+    // 265차: 라틴 밖 자판(한글·かな·키릴)의 글자 키는 물리 키(code)의 라틴 글자로 읽는다(T·F·Ctrl/⌘+O — 코어 규칙에도 그 글자로 넘긴다. 라틴 자판은 적힌 글자 그대로)
+    ev = latinKeyEvent(ev);
     if (this.sliding && !['Shift', 'Control', 'Alt', 'Meta'].includes(ev.key)) this.stopSlideshow();
     if (this.menu && ev.key === 'Escape') {
       ev.preventDefault();
