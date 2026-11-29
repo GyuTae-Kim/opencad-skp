@@ -108,6 +108,25 @@ export function isEditableTarget(t: EventTarget | null): boolean {
   return !!el.isContentEditable;
 }
 
+/**
+ * 265차(입력기·자판 배치): 앱 창 키(app.ts onKey)가 읽을 키 사건. 적힌 글자(key)가 라틴 밖 글자 하나(한글 ㄹ·かな は·키릴 а 등 — 한글·일본어·러시아어 자판을 켠 채)이거나
+ * 입력기의 'Process'면 물리 키(code) KeyA~KeyZ의 라틴 글자(소문자)로 key만 바꾼 사건(다른 값·preventDefault·stopPropagation은 원래 사건)을, 아니면 그 사건을 돌려준다 —
+ * T 줄자·F 전체 보기(코어 규칙에도 F로 넘김)·Ctrl/⌘+O 열기가 라틴 자판의 그 글자와 같은 일을 한다(전에는 아무 일도 하지 않았다). 라틴 자판(AZERTY·Dvorak)은 적힌 글자 그대로
+ * (물리 자리로 읽으면 AZERTY의 A가 Q, ?(code KeyM)가 M이 된다). 측정 잠금 X·Y·Z·L(measure.ts lockKeyOf — 219차)과 같은 물리 키 대체
+ */
+export function latinKeyEvent(e: KeyboardEvent): KeyboardEvent {
+  const k = (e.key === 'Process' || (/^\p{L}$/u.test(e.key) && !/\p{Script=Latin}/u.test(e.key))) && /^Key[A-Z]$/.test(e.code ?? '') ? e.code.slice(3).toLowerCase() : '';
+  return !k ? e : new Proxy(e, { get: (t, p) => (p === 'key' ? k : ((v: unknown) => (typeof v === 'function' ? v.bind(t) : v))(Reflect.get(t, p))) });
+}
+
+/**
+ * 265차: 입력기 조합 중 키인지 — isComposing, 또는 keyCode 229(Safari는 조합을 끝내는 Enter·Esc의 keydown에서 isComposing이 이미 false).
+ * 글 칸은 이 키로 넣기·지우기·그만두기를 하지 않는다(조합을 끝내는 Esc는 입력기 몫 — 전에는 측정값 칸·구성 찾기 칸의 Esc가 쓰던 글을 버렸다)
+ */
+export function composing(e: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>): boolean {
+  return e.isComposing || e.keyCode === 229;
+}
+
 /** 키 대상이 화살표·PageUp·PageDown을 스스로 쓰는 곳(패널 목록·메뉴·장면 탭·패널 크기 손잡이·슬라이더 등 입력)인지(app.ts 창 키 — keypick.ts LIST_TARGETS와 같은 고르개) */
 export function inList(t: EventTarget | null): boolean {
   const el = t as Element | null;

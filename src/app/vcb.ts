@@ -16,6 +16,7 @@
 import { h, icon } from './dom';
 import { sayLive } from './flash';
 import { leaveDisabled } from './kbd';
+import { composing } from './keys';
 import { DEFAULT_UNITS, parseAngle, parseLength, usesDecimalComma, type UnitsDisplay } from './units';
 
 /** 칸이 받는 값: 줄자 길이 · 각도기 각도 */
@@ -125,7 +126,8 @@ export class Vcb {
       this.setMessage(null);
     });
     this.input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
+      // 265차: 입력기 조합 중 Esc(조합 끝내기·취소)는 입력기 몫 — 전에는 입력을 그만둬 친 글을 지금 값으로 덮었다
+      if (e.key !== 'Escape' || composing(e)) return;
       // 측정 점은 그대로 두고 입력만 그만둔다(창의 Esc 차례로 가지 않게)
       e.preventDefault();
       e.stopPropagation();
