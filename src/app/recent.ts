@@ -100,6 +100,18 @@ export function recentTimeText(time: number, now: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/**
+ * 266차: 시계를 뒤로 돌려 지금(now) 뒤로 적힌 다른 항목(미래 시각)은 지금 바로 앞으로 고쳐 적는다(미래 항목끼리 차례는 그대로 — 시각 고정).
+ * 방금 연 것(id)이 맨 앞이라 넘친 것 지우기가 그것을 지우지 않는다(전에는 목록이 차 있으면 방금 연 파일이 곧바로 지워지고, 다시 연 파일은 맨 뒤로 갔다).
+ * 고쳐 적기에 실패해도 그대로 간다. 고친 목록(새것부터)
+ */
+async function pinFuture(b: RecentBackend, list: readonly RecentEntry[], id: string, now: number): Promise<RecentEntry[]> {
+  const out = sortRecent(list);
+  let i = 0;
+  for (const e of out) if (e.id !== id && e.time >= now) await b.touch(Object.assign(e, { time: now - ++i })).catch(() => undefined);
+  return out;
+}
+
 export class RecentStore {
   constructor(private readonly backend: RecentBackend | null = idbBackend()) {}
 
@@ -121,7 +133,7 @@ export class RecentStore {
     try {
       const entry: RecentEntry = { id: recentId(name, size), name, size, time: now };
       await this.backend.put(entry, data).catch(async () => this.backend!.put(entry, data instanceof Blob ? await data.arrayBuffer() : data));
-      const extra = overflowIds(await this.backend.entries());
+      const extra = overflowIds(await pinFuture(this.backend, await this.backend.entries(), entry.id, now));
       if (extra.length) await this.backend.remove(extra);
       return true;
     } catch {
@@ -134,7 +146,8 @@ export class RecentStore {
   async open(id: string, now = Date.now()): Promise<{ entry: RecentEntry; data: Blob } | null> {
     if (!this.backend) return null;
     try {
-      const entry = (await this.backend.entries()).find((e) => e.id === id);
+      const list = await this.backend.entries();
+      const entry = list.find((e) => e.id === id);
       const data = entry ? await this.backend.data(id) : null;
       if (!entry || !data) {
         // 깨진 기록: 다시 그린 목록에 남아 누를 때마다 찾지 못하지 않게(바이트 읽기가 실패한 때는 아래 catch — 줄을 둔다)
@@ -143,6 +156,7 @@ export class RecentStore {
       }
       const fresh = { ...entry, time: now };
       await this.backend.touch(fresh).catch(() => undefined);
+      await pinFuture(this.backend, list, id, now);
       return { entry: fresh, data };
     } catch {
       return null;

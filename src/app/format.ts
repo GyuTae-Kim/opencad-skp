@@ -29,8 +29,9 @@ export function formatMs(ms: number): string {
   if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
   const s = ms / 1000;
   if (s < 60) return `${Number(s.toFixed(s < 10 ? 2 : 1))}초`;
-  const m = Math.floor(s / 60);
-  return `${m}분 ${Math.round(s - m * 60)}초`;
+  // 266차: 초를 먼저 반올림한다(나머지 초만 반올림하면 119.6초가 「1분 60초」였다)
+  const r = Math.round(s);
+  return `${Math.floor(r / 60)}분 ${r % 60}초`;
 }
 
 /** 숫자 → 글(소수 digits 자리까지, 끝 0 없이, 천 단위 쉼표) */

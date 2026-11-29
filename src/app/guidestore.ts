@@ -165,6 +165,10 @@ export function saveGuides(
     files[key] = e;
   } else if (files[key]) delete files[key];
   else return true;
+  // 266차: 시계를 뒤로 돌려 지금(now) 뒤로 적힌 다른 파일(미래 시각)은 지금 바로 앞으로(차례 그대로 — 시각 고정). 지금 파일이 가장 새것이라
+  // 오래된 것 버리기가 그 사이 쓴 다른 파일을 먼저 버리지 않는다(전에는 시계를 돌린 뒤 쓴 파일이 진짜 오래된 파일보다 먼저 버려졌다)
+  let i = 0;
+  for (const k of byAge(files)) if (k !== key && files[k]!.t >= now) files[k]!.t = now - ++i;
   const order = byAge(files);
   for (const k of order.slice(GUIDE_FILES_MAX)) if (k !== key) delete files[k];
   let text = serialize(files);
