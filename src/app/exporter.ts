@@ -282,6 +282,8 @@ export interface ExportDialogHost {
 export class ExportDialog {
   private el: HTMLElement | null = null;
   private opts = { double: false, transparent: false, overlays: true };
+  /** 261차: 그림을 만드는 중(상자를 닫고 다시 열어도 하나 — 한 뷰어를 겹쳐 찍으면 투명 배경 두 장의 바탕·화소 비율이 섞인다) */
+  private busy = false;
 
   constructor(
     private readonly host: ExportDialogHost,
@@ -332,12 +334,17 @@ export class ExportDialog {
     const status = h('p', { class: 'ex-status', 'aria-live': 'polite' });
     const run = async (kind: 'png' | 'share' | 'print', btn: HTMLButtonElement): Promise<void> => {
       const c = this.host.context();
-      if (!c) return;
+      // 261차: 그리는 동안 누른 다른 버튼·닫고 다시 연 상자의 버튼은 거절한다(바쁨 깃발 — 전에는 두 그림을 한 뷰어에 겹쳐 찍었다)
+      if (!c || this.busy) return;
+      const own = this.el;
       const size = this.opts.double ? sizes[1]! : sizes[0]!;
+      this.busy = true;
       btn.disabled = true;
       status.textContent = '그림 만드는 중…';
       try {
         const blob = await renderExport(c, { ratio: size.ratio, transparent: this.opts.transparent, overlays: this.opts.overlays });
+        // 261차: 그리는 사이 상자를 닫았으면(✕·Esc·그림 저장 버튼·새 문서) 내보내지 않는다 — 전에는 닫은 뒤에도 내려받고(새 문서 이름으로) 다시 연 상자를 닫았다
+        if (this.el !== own) return;
         const name = exportFileName(this.host.docName(), this.opts.double, this.opts.transparent);
         if (kind === 'png') downloadBlob(blob, name);
         else if (kind === 'share') {
@@ -359,6 +366,7 @@ export class ExportDialog {
         status.textContent = '';
         this.host.notify(e);
       } finally {
+        this.busy = false;
         btn.disabled = false;
       }
     };

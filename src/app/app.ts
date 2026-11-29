@@ -1155,7 +1155,6 @@ export class SkpViewerApp implements PanelHost {
     // 측정 도구 조각도 함께(처음 켤 때 기다리지 않게 — 실패는 처음 켤 때 알린다)
     if (!this.measureTool) void loadMeasure().catch(() => undefined);
     // 열려 있던 큰 모형의 무늬 다시 손질은 이 열기가 끝날 때까지 멈춘다
-    const before = this.doc;
     this.ctxWatch?.pause();
     try {
       const res = await this.client.open(
@@ -1216,9 +1215,8 @@ export class SkpViewerApp implements PanelHost {
       return false;
     } finally {
       if (this.parsingSeq === seq) this.parsingSeq = 0;
+      // 열지 못해 앞 문서가 그대로면 덮개를 숨기며 멈춘 다시 손질을 잇는다(setBusy)
       if (seq === this.openSeq) this.setBusy(null);
-      // 열지 못해 앞 문서가 그대로면 멈춘 다시 손질을 잇는다
-      if (seq === this.openSeq && this.doc === before) this.ctxWatch?.resume();
     }
   }
 
@@ -3628,6 +3626,9 @@ export class SkpViewerApp implements PanelHost {
     this.busy = name !== null;
     e.busy.hidden = name === null;
     keep?.();
+    // 261차: 여는 일이 끝났다(다 열림·실패·「취소」·뒤 열기가 앞 열기를 밀어낸 뒤 받지 못함) — 열기가 멈춘 지금 문서의 다시 손질을 잇는다
+    // (새 문서면 setSource가 이미 거둬 아무 일 없음. 전에는 openBlob 끝에서만 이어 「취소」·밀린 뒤 실패에 멈춘 채 남았다)
+    if (name === null) this.ctxWatch?.resume();
     if (name !== null) {
       this.closeMenu();
       const pct = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
