@@ -25,12 +25,19 @@ import { progressFor } from './progress';
 import { pipeInflate } from '../inflatepipe';
 import { pumpInflate } from '../modelstream';
 import type { SkpAttrDictsMeta } from '../meta';
+import { isOutOfMemory } from '../oom';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
 function post(msg: ParseResponse, transfer: Transferable[] = []): void {
   ctx.postMessage(msg, transfer);
 }
+
+/**
+ * 오류 응답 글. 269차: 파일을 읽다·풀다·장면을 만들다·결과를 옮기다 기기 메모리가 모자라면(oom.ts — RangeError 「Array buffer allocation failed」·
+ * DataCloneError 「out of memory」) 영어 원문 대신 이미 있는 메모리 글(app/client.ts — 이 워커가 응답 없이 죽었을 때와 같은 글)로
+ */
+const failText = (e: unknown): string => (isOutOfMemory(e) ? '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)' : errorText(e));
 
 /** 풀기 워커(49차 — inflate.worker.ts). 워커 안에서 워커를 띄울 수 없는 곳이면 null(같은 스레드에서 푼다) */
 function inflateWorker(): Worker | null {
@@ -97,6 +104,9 @@ async function open(req: ParseRequest): Promise<ParseResult> {
   // 아직 읽지 못하는 옛 판의 알림도(62차 — 같은 까닭으로 여기서 만든다. 화면은 이 알림이 있으면 장면을 보이지 않는다)
   const old = unsupportedNotice(scene, req.name);
   if (old) result.unsupported = old;
+  // 269차: 한도(images.ts 개수·한 장·전체 크기)·모르는 꼴·읽기 실패로 건너뛴 그림의 경고(이미 있는 글)를 장면 경고 끝에 — 전에는 그림 목록에만 남아
+  // 화면이 보이지 않았다(그 무늬 재질은 조용히 평균색). 손상·빈 모형·옛 판 알림은 위에서 고른 그대로
+  if (images?.warnings.length) scene.warnings = [...(scene.warnings ?? []), ...images.warnings];
   // 아주 긴 속성 글 값은 앞부분만 장면 정보로, 원래 글은 Blob으로(47차 — 펼칠 때 화면이 잘라 읽는다)
   const long = splitLongAttrs((scene.meta as { attributes?: SkpAttrDictsMeta[] } | undefined)?.attributes);
   if (long) result.attrLong = long;
@@ -119,7 +129,7 @@ ctx.onmessage = async (ev: MessageEvent<ParseRequest | DeferNotice>) => {
   try {
     result = await open(req);
   } catch (e) {
-    post({ id: req.id, type: 'error', message: errorText(e) });
+    post({ id: req.id, type: 'error', message: failText(e) });
     return;
   }
   let done: ParseResponse;
@@ -135,7 +145,7 @@ ctx.onmessage = async (ev: MessageEvent<ParseRequest | DeferNotice>) => {
   } catch (e) {
     // 256차: 복사로도 보내지 못하면(넘길 수 없는 값 — DataCloneError) 같은 id로 오류를 답한다. 이 처리기는 async라 여기서 던지면 워커 안 약속 거부로 끝나
     // 화면 Worker의 onerror로 가지 않는다(브라우저는 잡히지 않은 동기 예외만 넘긴다) — 화면이 응답을 끝내 받지 못해 여는 중 덮개가 남았다
-    post({ id: req.id, type: 'error', message: errorText(e) });
+    post({ id: req.id, type: 'error', message: failText(e) });
     return;
   }
   if ('separatePrint' in done) return;
