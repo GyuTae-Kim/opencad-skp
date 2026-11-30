@@ -66,7 +66,8 @@ const HOVER: Record<number, Row> = {
 
 /** src의 올림·초점 사건 문자열 — 파일(src 기준) → 사건 → [수, 표 줄] */
 const LISTEN: Record<string, Record<string, [count: number, rows: number[]]>> = {
-  'app/app.ts': { pointermove: [2, [7]] },
+  // 270차: 셋째는 창의 끌기 뒤 첫 포인터 움직임 — 남은 끌어 놓기 덮개를 걷기만(아무것도 띄우지 않음, 표 7)
+  'app/app.ts': { pointermove: [3, [7]] },
   'app/flash.ts': { pointerenter: [1, [6]], pointerleave: [1, [6]], focusout: [1, [6]] },
   'app/infotab.ts': { focusin: [1, [7]] },
   'app/joystick.ts': { pointermove: [1, [7]] },

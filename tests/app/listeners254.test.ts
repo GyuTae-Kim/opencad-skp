@@ -400,6 +400,8 @@ const LINES: Record<'global' | 'obs' | 'media', Record<string, RowA[]>> = {
       ['A4', /^\s*window\.addEventListener\('dragover', \(e\) => \{$/],
       ['A5', /^\s*window\.addEventListener\('dragleave', \(e\) => \{$/],
       ['A6', /^\s*window\.addEventListener\('drop', \(e\) => \{$/],
+      // 270차: 끌기 뒤 첫 포인터 움직임에 남은 끌어 놓기 덮개를 걷는다(앱이 사는 동안 하나 — 떼지 않음)
+      ['A15', /^\s*window\.addEventListener\('pointermove', \(\) => \{$/],
       ['A7', /^\s*window\.addEventListener\('resize', \(\) => \{$/],
     ],
     'app/exporter.ts': [
@@ -471,7 +473,7 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
       { from: '  private buildStart(): HTMLElement {', to: '  private buildRecent(): HTMLElement {', row: 'B1', parts: { B: 3 } },
       { from: '  private buildRecent(): HTMLElement {', to: '  private async refreshRecent(): Promise<void> {', row: 'B1', parts: { B: 1 } },
       { from: '  private recentRow(', to: '  async openRecent(', row: 'C1', parts: { C: 2 } },
-      { from: '  private bindWindow(): void {', to: '  chooseFile(): void {', row: 'A1~A7·M2~M4', parts: { A: 7, M: 3 } },
+      { from: '  private bindWindow(): void {', to: '  chooseFile(): void {', row: 'A1~A7·A15·M2~M4', parts: { A: 8, M: 3 } },
       { from: '  private watchCanvas(', to: '  private onPick(', row: 'B2', parts: { B: 7 } },
       { from: '  private renderMeasureLog(): void {', to: '  select(sel: Selection | null): void {', row: 'C1', parts: { C: 3 } },
       { from: '  private renderSceneTabs(): void {', to: '  stepPage(delta: 1 | -1): void {', row: 'C1', parts: { C: 3 } },
@@ -557,16 +559,16 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
       }
       expect(lineCount(text, ADD) - inSlices, `${f} 몸통 밖`).toBe(sum(s.rest?.parts));
     }
-    // 셈(progress.md): 창·문서 듣기 다는 줄 14(A1~A14)·떼는 줄 4(A11·A12·A13·A14 — 측정 도구 A8·A9는 off 목록의 도우미 줄이 뗌), matchMedia 줄 7(M1~M6), 관찰자 만들기 4·끊기 4줄.
-    // addEventListener 줄 164 = 창 글자 꼴 12(A — window 11·ownerDocument 1) + change 3(M) + 오래 사는 칸 80(B) + 셈 밖 69(C)
+    // 셈(progress.md): 창·문서 듣기 다는 줄 15(A1~A15 — A15는 270차)·떼는 줄 4(A11·A12·A13·A14 — 측정 도구 A8·A9는 off 목록의 도우미 줄이 뗌), matchMedia 줄 7(M1~M6), 관찰자 만들기 4·끊기 4줄.
+    // addEventListener 줄 165 = 창 글자 꼴 13(A — window 12·ownerDocument 1) + change 3(M) + 오래 사는 칸 80(B) + 셈 밖 69(C)
     const rowsOf = (g: 'global' | 'obs' | 'media'): string[] => Object.values(LINES[g]).flatMap((r) => r.map(([row]) => row));
-    expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
+    expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
     expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌']);
     expect(rowsOf('media')).toHaveLength(7);
     expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
     const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
     const by = (k: keyof Parts): number => parts.reduce((a, p) => a + (p[k] ?? 0), 0);
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([12, 3, 80, 69, 164]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([13, 3, 80, 69, 165]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

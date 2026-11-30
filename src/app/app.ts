@@ -1007,6 +1007,12 @@ export class SkpViewerApp implements PanelHost {
     );
     // 끌어다 놓기: 창 어디에나
     const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    // 270차: 파일이 아닌 끌기(다른 페이지의 글·링크·그림)는 입력 칸 밖에서 놓을 수 없게 한다 — 전에는 브라우저 기본 동작이 그 링크·그림으로 옮겨 가 연 문서를 잃었다(입력 칸은 글 넣기 그대로)
+    const refuse = (e: DragEvent): void => {
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+    };
     window.addEventListener('dragenter', (e) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
@@ -1014,9 +1020,12 @@ export class SkpViewerApp implements PanelHost {
       this.els.dropCover.hidden = false;
     });
     window.addEventListener('dragover', (e) => {
-      if (!hasFiles(e)) return;
+      if (!hasFiles(e)) return refuse(e);
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      // 270차: 위에 있는 동안은 덮개를 띄워 둔다(들어옴을 덜 보낸 브라우저·아래 포인터 움직임으로 걷은 뒤에도 놓을 자리를 보인다)
+      this.dragDepth ||= 1;
+      this.els.dropCover.hidden = false;
     });
     window.addEventListener('dragleave', (e) => {
       if (!hasFiles(e)) return;
@@ -1024,12 +1033,19 @@ export class SkpViewerApp implements PanelHost {
       if (!this.dragDepth) this.els.dropCover.hidden = true;
     });
     window.addEventListener('drop', (e) => {
-      if (!hasFiles(e)) return;
+      if (!hasFiles(e)) return refuse(e);
       e.preventDefault();
       this.dragDepth = 0;
       this.els.dropCover.hidden = true;
       const f = e.dataTransfer?.files?.[0];
       if (f) void this.openFile(f);
+    });
+    // 270차: 끌기 동안 브라우저는 포인터 사건을 보내지 않는다 — 끌기 뒤 첫 포인터 움직임이면 끌기는 끝났다. 나감을 덜 보낸 끌기(Safari·창 밖으로 빨리 나감·Esc·
+    // 다른 창으로 옮김·탭 숨김)에 남은 덮개를 걷고 셈을 0으로(전에는 다음 끌기까지 앱을 가렸고, 덮개는 포인터를 받지 않아 눌러도 걷히지 않았다)
+    window.addEventListener('pointermove', () => {
+      if (this.els.dropCover.hidden) return;
+      this.dragDepth = 0;
+      this.els.dropCover.hidden = true;
     });
     // 시스템 테마(직접 고르지 않았을 때만 따른다)
     try {
