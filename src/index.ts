@@ -20,6 +20,7 @@ import type { SkpMetaExtras } from './meta';
 import { MfcRefused, readMfcModel, rememberMfcImages, takeMfcResult } from './mfcmodel';
 import { readModelDat, type SkpModel } from './model';
 import { inflateNative, STREAM_MIN_BYTES, streamModelDat, type InflateInput, type InflatePump } from './modelstream';
+import { isOutOfMemory } from './oom';
 import { buildSceneParts, type ScenePbr, type SceneTexture } from './scene';
 import { axesMeta, cameraMeta, edgeColoringFor, locationMeta, pagesMeta, shadowMeta, styleFor, unitsFor } from './scene-meta';
 import { parseStyleXml } from './styles';
@@ -221,6 +222,8 @@ function readMfcPackage(bytes: Uint8Array, st: Start, opts: SkpOptions): Package
       meta.unsupported = true;
       return emptyScene(name, [e.message], meta);
     }
+    // 269차: 메모리가 모자라 난 오류는 「읽지 못했습니다」(파일 탓)로 감싸지 않고 그대로 던진다(oom.ts — 해석 워커가 메모리 글로 답한다). 아래 단계 catch도 같다
+    if (isOutOfMemory(e)) throw e;
     return emptyScene(name, [`SketchUp 파일을 읽지 못했습니다: ${e instanceof Error ? e.message : String(e)}`], meta);
   }
 }
@@ -499,6 +502,7 @@ function sceneFrom(read: Package | Scene3d, st: Start, opts: SkpOptions): Scene3
     if (opts.maxUvVertices !== undefined) build.maxUvVertices = opts.maxUvVertices;
     parts = buildSceneParts(model, materials, u.scale, build);
   } catch (e) {
+    if (isOutOfMemory(e)) throw e;
     return emptyScene(name, [...warnings, `장면을 만들지 못했습니다: ${e instanceof Error ? e.message : String(e)}`], meta);
   }
   warnings.push(...parts.warnings);
@@ -684,6 +688,7 @@ function* packageReads(found: FoundZip, st: Start, opts: Pick<SkpOptions, 'textu
     for (const [k, v] of textureImages(materials, opts, warnings, folders)) texImages.set(k, v);
     return { modelItem, salvaged: found.salvaged, materials, styles, damaged, texImages };
   } catch (e) {
+    if (isOutOfMemory(e)) throw e;
     return emptyScene(name, [...warnings, `SketchUp 파일을 읽지 못했습니다: ${e instanceof Error ? e.message : String(e)}`], meta);
   }
 }
@@ -712,7 +717,8 @@ function readPackageModel(bytes: Uint8Array, pkg: OpenPackage, st: Start, opts: 
       try {
         dat = pre && pre.length === modelItem.size ? pre : readZipItem(bytes, modelItem, unpacking);
       } catch (e) {
-        // 압축이 중간에 깨졌으면 앞부분이라도
+        // 압축이 중간에 깨졌으면 앞부분이라도(269차: 메모리가 모자라 못 푼 것은 깨진 것이 아니다 — 앞부분만 읽어 손상으로 알리지 않고 그대로 던진다)
+        if (isOutOfMemory(e)) throw e;
         const part = readZipItemPartial(bytes, modelItem);
         if (part.data.length < 6) throw e;
         dat = part.data;
@@ -725,6 +731,7 @@ function readPackageModel(bytes: Uint8Array, pkg: OpenPackage, st: Start, opts: 
     progress(0.4, '모형 요소 읽는 중');
     model = readModelDat(dat, (f) => progress(0.4 + 0.24 * f, '모형 요소 읽는 중'), { textured: texImages.keys() });
   } catch (e) {
+    if (isOutOfMemory(e)) throw e;
     return emptyScene(name, [...warnings, `SketchUp 파일을 읽지 못했습니다: ${e instanceof Error ? e.message : String(e)}`], meta);
   }
   return { model, materials, styles, damaged, texImages };
@@ -801,6 +808,7 @@ async function streamPackageModel(
   try {
     res = await streamModelDat(data, item.size, { textured: pkg.texImages.keys() }, (f) => progress(0.4 + 0.24 * f, '모형 요소 읽는 중'), opts.inflate);
   } catch (e) {
+    if (isOutOfMemory(e)) throw e;
     return emptyScene(name, [...warnings, `SketchUp 파일을 읽지 못했습니다: ${e instanceof Error ? e.message : String(e)}`], meta);
   }
   told(typeof res === 'string' ? res : res.held ? 'held' : 'stream');

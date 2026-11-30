@@ -58,6 +58,7 @@ import {
 import { MendBuffer, textRoundTrip, type TextRoundTrip } from './mfcmend';
 import { MfcError, MfcStream } from './mfcstream';
 import { HIDDEN_CLASSES, MfcView, RENDERING_BLOCK, type MfcPage } from './mfcview';
+import { isOutOfMemory } from './oom';
 import { animationFromOptions, ifcGuid, lengthUnitCode, unitsFromOptions, type SkpOptions } from './vffcommon';
 
 /** 읽는 CSketchUpModel 스키마: SketchUp 7(21) ~ 2020(29) */
@@ -1809,8 +1810,13 @@ function finishPages(dec: Decoder, raws: MfcPage[], final: Int32Array, animation
   return pages;
 }
 
-/** 멈춘 까닭 → 사람이 읽는 글(at: 고쳐 읽기 사본 자리 → 원래 파일 자리) */
+/**
+ * 멈춘 까닭 → 사람이 읽는 글(at: 고쳐 읽기 사본 자리 → 원래 파일 자리).
+ * 269차: 기기 메모리가 모자라 난 오류(oom.ts)는 글로 바꾸지 않고 그대로 던진다 — 까닭을 적는 catch 셋(형상 앞·형상·형상 뒤)이 모두 여기를 거친다.
+ * 전에는 모든 RangeError를 「객체가 너무 깊게 겹쳤습니다」로 적어 메모리 부족이 깊은 겹처럼 보이고 앞부분만 그렸다(이제 그 글은 호출 스택 넘침만)
+ */
 function why(e: unknown, at: (p: number) => number = (p) => p): string {
+  if (isOutOfMemory(e)) throw e;
   if (e instanceof MfcError) return `${e.message}(${Math.max(0, at(e.offset)).toLocaleString('en-US')}바이트 자리)`;
   if (e instanceof RangeError) return '객체가 너무 깊게 겹쳤습니다';
   return e instanceof Error ? e.message : String(e);
