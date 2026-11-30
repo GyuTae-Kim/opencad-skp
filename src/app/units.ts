@@ -253,23 +253,19 @@ export function unitsLabel(d: UnitsDisplay): string {
  * (십진 → 길이 단위, 건축·분수 → 인치, 공학 → 피트). 받는 꼴: 1200 · 1200mm · 1.2 m · 120 cm · 1,5(소수 쉼표 — 점이 없을 때) ·
  * 5' · 5'6" · 5' 6 1/2" · 5'-6" · 6 1/2" · 3/4" · 48in · 4ft. 앞의 −는 반대 방향, 앞의 ~(칸에 보이던 반올림 표시)는 건너뛴다.
  * 쉼표: decimalComma(소수 쉼표를 쓰는 언어 — usesDecimalComma)면 소수점이다. 아니면 세 자리 묶음(1,500 · 12,345.5)은 천 단위 구분으로
- * 빼고(1,500을 1.5로 읽어 천 배 짧은 안내점을 찍지 않게), 그 밖의 쉼표(1,5)는 점이 없을 때 소수점으로 읽는다.
+ * 빼고(1,500을 1.5로 읽어 천 배 짧은 안내점을 찍지 않게), 그 밖의 쉼표(1,5)는 점이 없을 때 소수점으로 읽는다(commas).
+ * 271차: 작은따옴표 천 단위(스위스 1'234.5 — 인치 표시 없는 세 자리 인치)는 피트·인치로 읽지 않고 거절한다(전에는 1피트 234.5인치 = 6261.1 mm로 넣었다).
  */
 export function parseLength(text: string, d: UnitsDisplay = DEFAULT_UNITS, decimalComma = false): number | null {
-  let s = String(text ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/[″“”]/g, '"')
-    .replace(/[′‘’]/g, "'");
-  if (!s) return null;
-  let sign = 1;
-  if (/^[-+−]/.test(s)) {
-    if (s[0] !== '+') sign = -1;
-    s = s.slice(1).trim();
-  }
-  s = s.replace(/^~\s*/, '');
-  if (!decimalComma && /^\d{1,3}(?:,\d{3})+(?![\d,])/.test(s)) s = s.replace(/^[\d,]+/, (m) => m.replace(/,/g, ''));
-  if (!s.includes('.')) s = s.replace(/,/g, '.');
+  const [sign, rest] = signed(
+    String(text ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[″“”]/g, '"')
+      .replace(/[′‘’]/g, "'"),
+  );
+  const s = commas(rest, decimalComma);
+  if (!s || /^\d{1,3}'\d{3}(?:\.\d*)?$/.test(s)) return null;
   const NUM = String.raw`(?:\d+(?:\.\d*)?|\.\d+)`;
   const FRAC = String.raw`(\d+)\s*/\s*(\d+)`;
   const frac = (n?: string, m?: string): number | null => {
@@ -305,20 +301,14 @@ export function parseLength(text: string, d: UnitsDisplay = DEFAULT_UNITS, decim
  * 쉼표는 parseLength와 같다: decimalComma면 소수점, 아니면 세 자리 묶음은 천 단위 구분, 그 밖의 쉼표는 점이 없을 때 소수점.
  */
 export function parseAngle(text: string, decimalComma = false): number | null {
-  let s = String(text ?? '')
-    .trim()
-    .toLowerCase();
+  const [sign, s] = signed(
+    String(text ?? '')
+      .trim()
+      .toLowerCase(),
+  );
   if (!s) return null;
-  let sign = 1;
-  if (/^[-+−]/.test(s)) {
-    if (s[0] !== '+') sign = -1;
-    s = s.slice(1).trim();
-  }
-  s = s.replace(/^~\s*/, '');
   const num = (t: string): number | null => {
-    let v = t.trim();
-    if (!decimalComma && /^\d{1,3}(?:,\d{3})+$/.test(v)) v = v.replace(/,/g, '');
-    if (!v.includes('.')) v = v.replace(/,/g, '.');
+    const v = commas(t.trim(), decimalComma);
     return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(v) ? Number(v) : null;
   };
   let deg: number | null;
@@ -330,6 +320,24 @@ export function parseAngle(text: string, decimalComma = false): number | null {
     deg = (Math.atan2(rise, run) * 180) / Math.PI;
   } else deg = num(s.replace(/\s*(?:°|º|deg|degrees?)$/, ''));
   return deg !== null && Number.isFinite(deg) && Math.abs(deg) < 1e9 ? sign * deg : null;
+}
+
+/**
+ * 길이·각도 글 머리(271차 — parseLength·parseAngle 한 곳): 앞의 반올림 표시(~)와 부호(−·-는 반대 방향)를 뗀다 → [부호, 나머지].
+ * 칸·측정 글은 반올림 표시가 부호 앞이라(formatLength 「~ -12 mm」 — 측정 띠 축 성분 dx·dy·dz) 전에는 그 글을 다시 붙여 넣으면 읽지 못했다
+ */
+function signed(s: string): [number, string] {
+  const m = /^(?:~\s*)?([-+−]?)\s*(?:~\s*)?/.exec(s)!;
+  return [m[1] && m[1] !== '+' ? -1 : 1, s.slice(m[0].length)];
+}
+
+/**
+ * 쉼표 풀기(parseLength·parseAngle 한 곳): decimalComma면 소수점이되, 세 자리 묶음 뒤에 소수점이 오는 글(정보 탭 범위 크기·좌표 — fmtNum은 화면 언어와 상관없이
+ * ko-KR 꼴 「1,234.568」)은 천 단위로 뺀다(271차 — 전에는 독일어 화면에서 그 글을 읽지 못했다). 아니면 세 자리 묶음은 천 단위, 그 밖의 쉼표는 점이 없을 때 소수점
+ */
+function commas(s: string, decimalComma: boolean): string {
+  if ((decimalComma ? /^\d{1,3}(?:,\d{3})+\./ : /^\d{1,3}(?:,\d{3})+(?![\d,])/).test(s)) s = s.replace(/^[\d,]+/, (m) => m.replace(/,/g, ''));
+  return s.includes('.') ? s : s.replace(/,/g, '.');
 }
 
 /** 이 언어가 소수점으로 쉼표를 쓰는지(독일어 등 — 측정값 칸이 1,5를 1.5로 읽는다) */
