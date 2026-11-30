@@ -20,6 +20,7 @@ import { SkpViewerApp } from '../../src/app/app';
 import { sceneHasGeometry } from '../../src/app/protocol';
 import { skpFileToScene, skpToScene, skpToSceneAsync, type SkpFileResult } from '../../src/index';
 import { bytesSource, type SkpSource } from '../../src/range';
+import { isOutOfMemory } from '../../src/oom';
 import { nodeDeflate } from '../build';
 import type { SkpDoc } from '../../src/app/doc';
 
@@ -164,6 +165,34 @@ describe('269차 해석기: 메모리가 모자라 난 오류는 파일이 깨�
     // 대조: 메모리 꼴이 아닌 오류(깨진 파일 꼴)는 예전처럼 그 단계 글로(던지지 않고 빈 장면)
     const broken = skpToScene(STORED.slice(), throwing('maxUvVertices', new Error('깨짐')));
     expect(broken.warnings?.at(-1)).toBe('장면을 만들지 못했습니다: 깨짐');
+  });
+
+  it('망가진 파일의 음수 길이(「Invalid typed array length: -1」)는 메모리가 아니다 — 해석기는 예전처럼 앞부분 살리기(손상)·「읽지 못했습니다」로 끝내고 던지지 않는다', () => {
+    const cases: [unknown, boolean][] = [
+      [oom(), true],
+      [new RangeError('Invalid typed array length: 4294967296'), true],
+      [new RangeError('Invalid array length'), true],
+      [cloneOom(), true],
+      [new RangeError('Invalid typed array length: -1'), false],
+      [new RangeError('Invalid array length: -5'), false],
+      [new RangeError('Maximum call stack size exceeded'), false],
+      [new RangeError('모서리 번호가 표 밖입니다'), false],
+    ];
+    expect(cases.map(([e]) => isOutOfMemory(e))).toEqual(cases.map(([, want]) => want));
+    const junk = (): RangeError => new RangeError('Invalid typed array length: -1');
+    const throwing = <T extends object>(key: string, err: unknown): T =>
+      Object.defineProperty({}, key, {
+        get: () => {
+          throw err;
+        },
+      }) as T;
+    // model.dat 통째 풀기가 던지면: 앞부분 살리기(손상 표시와 경고 — 「일부만 보입니다」 알림)
+    const part = skpToScene(STORED.slice(), { inflated: { get: () => throwing('length', junk()), delete: () => true } as unknown as Map<string, Uint8Array> });
+    expect([part.meta?.damaged, part.warnings?.some((w) => w.startsWith('model.dat를 끝까지 풀지 못해 앞부분만 읽었습니다(Invalid typed array length: -1)'))]).toEqual([true, true]);
+    expect(sceneHasGeometry(part)).toBe(true);
+    // model.dat 읽기가 던지면: 「읽지 못했습니다」 빈 장면(워커는 「열지 못했습니다」와 그 글 — 메모리 글이 아님)
+    const read = skpToScene(STORED.slice(), throwing('inflated', junk()));
+    expect(read.warnings?.at(-1)).toBe('SketchUp 파일을 읽지 못했습니다: Invalid typed array length: -1');
   });
 });
 

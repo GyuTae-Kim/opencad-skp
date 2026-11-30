@@ -7,8 +7,10 @@
  * 결과를 옮기다 모자람(DataCloneError 「Data cannot be cloned, out of memory」). 호출 스택 넘침(RangeError 「Maximum call stack size exceeded」)은 메모리가 아니다(깊은 파일)
  */
 const OUT_OF_MEMORY = /allocation failed|out of memory|invalid (typed )?array length|invalid string length|not a small enough positive integer|allocation size overflow/i;
+/** 음수 길이(V8 `new Uint8Array(-1)` → 「Invalid typed array length: -1」)는 메모리와 상관없이 늘 던지는 망가진 파일의 쓰레기 길이라 메모리가 아니다(앞부분 살리기·손상 알림 길로). 숫자 없는 꼴·양수 길이는 메모리로 둔다 */
+const NEGATIVE_LENGTH = /invalid (typed )?array length: -\d/i;
 
 export function isOutOfMemory(e: unknown): boolean {
   const text = e instanceof Error ? e.message : typeof e === 'string' ? e : '';
-  return OUT_OF_MEMORY.test(text);
+  return OUT_OF_MEMORY.test(text) && !NEGATIVE_LENGTH.test(text);
 }
