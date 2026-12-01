@@ -2100,6 +2100,7 @@ export class MeasureTool {
       b.addEventListener('click', () => run());
       return b;
     };
+    const first = !this.undoBtn;
     this.undoBtn ??= make('vcb-undo', GUIDE_UNDO_LABEL, UNDO_PATHS, () => this.undo());
     this.redoBtn ??= make('vcb-redo', GUIDE_REDO_LABEL, REDO_PATHS, () => this.redo());
     const at = host.querySelector('.vcb-del');
@@ -2107,6 +2108,24 @@ export class MeasureTool {
     host.insertBefore(this.redoBtn, at);
     this.undoBtn.hidden = !this.canUndo;
     this.redoBtn.hidden = !this.canRedo;
+    // 285차: 휴대폰·태블릿 화면 자판이 이 칸(측정 띠 둘째 줄·넓은 화면 오른쪽 아래 — 3D 보기 아래에 붙은 absolute 칸)을 가리면 가린 만큼 칸·띠를 올린다
+    // (3D 보기의 --kb-lift — styles.css .measure-bar·.vcb). 전에는 문서·.app·3D 보기가 모두 overflow: hidden이고 앱 높이(100dvh)는 자판으로 줄지 않아,
+    // 보이는 화면을 밀어 주지 못하는 브라우저(iOS Safari)에서 칸·넣기 버튼·알림 말풍선이 자판 뒤에 남았다. 올림 = 3D 보기 아래 끝 − 보이는 화면(visualViewport) 아래 끝이라
+    // 브라우저가 보이는 화면을 밀어 칸이 보이면 0(두 번 올리지 않음). 칸(그 버튼 포함)에 초점이 있을 때만, 두 손가락 확대 중(scale ≠ 1)에는 올리지 않는다
+    const vv = typeof window === 'undefined' ? null : window.visualViewport;
+    if (!vv || !first) return;
+    const lift = (): void => {
+      const stage = host.closest<HTMLElement>('.stage');
+      if (!stage) return;
+      const n = host.contains(document.activeElement) && Math.abs(vv.scale - 1) < 0.01 ? Math.round(stage.getBoundingClientRect().bottom - vv.offsetTop - vv.height) : 0;
+      if (n > 0) stage.style.setProperty('--kb-lift', `${n}px`);
+      else stage.style.removeProperty('--kb-lift');
+    };
+    const ons: [EventTarget, string][] = [[vv, 'resize'], [vv, 'scroll'], [host, 'focusin']];
+    for (const [t, type] of ons) {
+      t.addEventListener(type, lift);
+      this.off.push(() => t.removeEventListener(type, lift));
+    }
   }
 
   /** 숨긴 안내를 다시 보인다(안내를 두거나 되돌렸을 때) */

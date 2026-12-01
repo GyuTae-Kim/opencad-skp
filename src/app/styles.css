@@ -1709,6 +1709,8 @@ button.scene-card.sel {
   position: absolute;
   left: 50%;
   bottom: 10px;
+  /* 285차 — 화면 자판이 가린 만큼 올린다(measure.ts mountUndo가 3D 보기에 두는 --kb-lift). 앞 줄은 var를 모르는 브라우저 몫 */
+  bottom: calc(10px + var(--kb-lift, 0px));
   z-index: 3;
   display: none;
   align-items: center;
@@ -1865,6 +1867,8 @@ button.scene-card.sel {
   position: absolute;
   right: 10px;
   bottom: 10px;
+  /* 285차 — 화면 자판이 가린 만큼(.measure-bar와 같음 — 띠 안에서는 아래 bottom auto로 띠를 따른다) */
+  bottom: calc(10px + var(--kb-lift, 0px));
   z-index: 3;
   display: flex;
   align-items: center;
