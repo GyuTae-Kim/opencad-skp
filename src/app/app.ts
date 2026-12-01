@@ -117,7 +117,7 @@ import { childrenOf, isAncestor, isSplit, nodeBox, nodePath, normalizeRanges, ty
 import { cssHex, isLightBackground, loadFileBackground, safeStorage, skyBackground, storeFileBackground, styleBackground, viewerTheme } from './backdrop';
 import type { BackgroundOptions, Rgba } from 'opencad-viewer3d';
 import { DEFAULT_EDGE_COLOR, LineContrast, edgeLooks, lineColorOverrides } from './linecontrast';
-import { closeOutside, disclose, focusIfLost, focusSpot, keepBarFocus, keepRowFocus, leaveDisabled, listKeys, listRows, menuTab, refocus, setRange, toolbarKeys } from './kbd';
+import { closeOutside, closeWatch, disclose, focusIfLost, focusSpot, keepBarFocus, keepRowFocus, leaveDisabled, listKeys, listRows, menuTab, refocus, setRange, toolbarKeys } from './kbd';
 import type { Rgb, SkpEdgeColorMode, SkpShadowMeta, SkpStyleMeta } from '../meta';
 import { WalkStick } from './joystick';
 import { Vcb, vcbStartKey, type VcbKind } from './vcb';
@@ -465,6 +465,8 @@ export class SkpViewerApp implements PanelHost {
   /** 273차: 주소 파일 받기를 끊는 것(openUrl — setBusy가 끊는다) */
   private urlAbort: AbortController | null = null;
   private busy = false;
+  /** 290차: 여는 중 덮개가 떠 있는 동안 뒤로 버튼을 받는 것(거두는 함수 — setBusy) */
+  private busyBack: (() => void) | null = null;
   /** 여는 중 덮개 제목(섞은 글 — 언어를 바꾸면 다시 그린다) */
   private busyHead: Mixed = [];
   private ready = false;
@@ -3456,8 +3458,9 @@ export class SkpViewerApp implements PanelHost {
     this.placeMenu();
     btn.setAttribute('aria-expanded', 'true');
     ((menu.querySelector('.menu-item.checked') ?? menu.querySelector('.menu-item:not(:disabled)')) as HTMLElement | null)?.focus();
-    // 바깥을 누르거나 초점이 메뉴·버튼 밖으로 나가면 닫는다(162차 — Tab 밖의 길로 열린 채 남으면 그 칸의 Esc를 아래 onKey가 메뉴 닫기로 먼저 가져갔다)
-    this.menuOff = closeOutside([menu, btn], () => this.closeMenu());
+    // 바깥을 누르거나 초점이 메뉴·버튼 밖으로 나가면 닫는다(162차 — Tab 밖의 길로 열린 채 남으면 그 칸의 Esc를 아래 onKey가 메뉴 닫기로 먼저 가져갔다).
+    // 290차: 뒤로 버튼·뒤로 몸짓은 Esc와 같게(닫고 메뉴 버튼으로 초점 — onKey)
+    this.menuOff = closeOutside([menu, btn], () => this.closeMenu(), () => (this.closeMenu(), btn.focus()));
   }
 
   private menuOff: (() => void) | null = null;
@@ -3752,6 +3755,12 @@ export class SkpViewerApp implements PanelHost {
       e.busyBar.style.width = `${Math.max(2, pct)}%`;
       e.busyBar.parentElement!.setAttribute('aria-valuenow', String(pct));
       e.busyStage.textContent = `${stage} · ${pct}%`;
+    }
+    // 290차: 떠 있는 동안 뒤로 버튼·뒤로 몸짓은 「취소」·Esc와 같은 그만 열기(전에는 앱을 떠나 열던 파일과 앞 문서를 모두 잃었다), 숨기면 거둔다
+    if (name !== null) this.busyBack ??= closeWatch(() => this.cancelOpen());
+    else {
+      this.busyBack?.();
+      this.busyBack = null;
     }
   }
 

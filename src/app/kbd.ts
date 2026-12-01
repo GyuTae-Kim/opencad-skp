@@ -174,9 +174,10 @@ export function disclose(b: HTMLElement, list: HTMLElement, open: boolean): void
 /**
  * 띄운 메뉴·목록을 바깥 누르기와 밖으로 나간 초점에 닫는다(162차 — WAI-ARIA APG Menu Button, NC 152차 꼴): 창 캡처 pointerdown·focusin을 같은 듣기로,
  * 대상이 inside(메뉴·연 버튼) 밖이면 close. 연 차례 뒤의 사건부터 받고, 거두는 함수를 돌려준다(닫을 때 부름 — 타이머도 거둠). 초점은 옮기지 않는다.
- * Tab 밖의 길(측정값 칸에 숫자를 쳐 칸으로 간 초점, 화면 읽기 프로그램이 옮긴 초점)로 메뉴가 열린 채 남으면 그 칸의 Esc를 앱 창 키가 메뉴 닫기로 먼저 가져갔다
+ * Tab 밖의 길(측정값 칸에 숫자를 쳐 칸으로 간 초점, 화면 읽기 프로그램이 옮긴 초점)로 메뉴가 열린 채 남으면 그 칸의 Esc를 앱 창 키가 메뉴 닫기로 먼저 가져갔다.
+ * 290차: esc(그 칸의 Esc 길 — 없으면 close)로 뒤로 버튼·뒤로 몸짓도 받는다(closeWatch — 거두는 함수가 함께 거둔다)
  */
-export function closeOutside(inside: readonly Element[], close: () => void): () => void {
+export function closeOutside(inside: readonly Element[], close: () => void, esc = close): () => void {
   const away = (e: Event): void => {
     if (!inside.some((el) => el.contains(e.target as Node))) close();
   };
@@ -184,11 +185,31 @@ export function closeOutside(inside: readonly Element[], close: () => void): () 
     window.addEventListener('pointerdown', away, true);
     window.addEventListener('focusin', away, true);
   });
+  const back = closeWatch(esc);
   return () => {
     clearTimeout(t);
     window.removeEventListener('pointerdown', away, true);
     window.removeEventListener('focusin', away, true);
+    back();
   };
+}
+
+/**
+ * 290차(휴대폰 뒤로 가기): 띄운 칸을 안드로이드 뒤로 버튼·뒤로 몸짓(브라우저의 닫기 요청 — CloseWatcher, 크롬 120+)에도 close(그 칸의 Esc와 같은 길)로 닫는다.
+ * 전에는 받는 곳이 없어 브라우저가 앞 쪽으로 가 앱을 떠났다(연 모형·보기가 사라짐). 겹친 칸은 나중에 연 것부터(브라우저가 쌓는다). 칸을 다른 길로 닫으면 돌려준 함수로
+ * 거둔다(닫힌 뒤 부르면 아무 일 없음). CloseWatcher가 없는 브라우저(사파리 등)는 아무것도 하지 않는다 — history 꼴(pushState)은 쓰지 않는다.
+ * 데스크톱 크롬은 기본 동작을 막지 않은 Esc도 닫기 요청으로 보낸다(앱 Esc 처리가 preventDefault하면 오지 않는다)
+ */
+export function closeWatch(close: () => void): () => void {
+  type Watcher = { onclose: unknown; destroy(): void };
+  const C = (globalThis as { CloseWatcher?: new () => Watcher }).CloseWatcher;
+  let w: Watcher | undefined;
+  try {
+    if (C) (w = new C()).onclose = close;
+  } catch {
+    /* 활성이 아닌 문서 */
+  }
+  return () => w?.destroy();
 }
 
 /**
