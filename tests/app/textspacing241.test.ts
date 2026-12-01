@@ -123,7 +123,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['보기 켜기(앱 글 — 47차 줄 바꿈)', [['panel.ts', /class: `prow opt\$\{disabled \? ' off' : ''\}`, title \}, cb, h\('span', \{ class: 'name' \}, label\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   [
     '단면(241차 줄 바꿈 — 줄 풀이는 누를 때 할 일이라 이름이 없다)',
-    [['panel.ts', /h\('span', \{ class: 'swatch sec', 'aria-hidden': 'true' \}\),\s*h\('span', \{ class: 'name' \}, sp\.name/], ['styles.css', /\.swatch\.sec \+ \.name \{\s*white-space: normal;\s*overflow-wrap: anywhere;/]],
+    [['panel.ts', /h\('span', \{ class: 'swatch sec', 'aria-hidden': 'true' \}\),\s*h\('span', \{ class: 'name', translate: sp\.name \? 'no' : null \}, sp\.name/], ['styles.css', /\.swatch\.sec \+ \.name \{\s*white-space: normal;\s*overflow-wrap: anywhere;/]],
   ],
   ['태그(줄 풀이 「이름: 면 · 모서리」)', [['panel.ts', /title: mixText\(!t\.hasGeometry \? mix`\$\{name\}: 그릴 것이 없는 태그`/]]],
   ['태그 폴더(줄 풀이)', [['panel.ts', /title: mixText\(mix`태그 폴더 \$\{name\} — 숨기면 안의 태그가 모두 숨습니다`\)/]]],

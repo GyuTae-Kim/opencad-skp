@@ -389,8 +389,9 @@ export class Panel {
         const b = h(
           'button',
           { class: `prow pick${on ? ' sel' : ''}`, 'aria-pressed': on ? 'true' : 'false', title: on ? '누르면 이 단면을 끕니다' : '누르면 이 단면으로 자릅니다(같은 그룹의 다른 단면은 꺼짐)' },
+          // 279차: 단면 이름(파일 글)은 브라우저 쪽 번역도 옮기지 않게(번역층은 .plist .name을 건너뜀) — 이름 없으면 앱 글 「단면 n」이라 둔다
           h('span', { class: 'swatch sec', 'aria-hidden': 'true' }),
-          h('span', { class: 'name' }, sp.name || uiText(`단면 ${i + 1}`)),
+          h('span', { class: 'name', translate: sp.name ? 'no' : null }, sp.name || uiText(`단면 ${i + 1}`)),
           sp.active ? chip('활성', '파일에서 활성인 단면') : null,
           sp.node >= 0 ? chip('그룹 안', '그룹·컴포넌트 안의 단면 — 그 그룹 안쪽만 자릅니다') : null,
           // 태그 이름(파일 글)

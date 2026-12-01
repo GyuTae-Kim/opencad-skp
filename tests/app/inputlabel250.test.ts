@@ -154,8 +154,8 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     expect(ex).toMatch(/h\(\s*'fieldset',\s*\{ class: 'ex-group' \},\s*h\('legend', \{\}, '크기'\),/);
     // 11·13·14 줄 보이기 체크: 같은 줄에서 체크 바로 뒤 종류 칩·이름 글
     expect(body(info, 'function outlineRow(')).toMatch(/\bcb,\s*h\('span', \{ class: `kind k-\$\{r\.kind\}` \}, KIND_LABEL\[r\.kind\]\),\s*h\('span', \{ class: 'name', translate: 'no' \}, uiName\(r\.name\)/);
-    expect(body(info, 'function searchRow(')).toMatch(/\bcb,\s*h\('span', \{ class: `kind k-\$\{kind\}` \}, KIND_LABEL\[kind\]\),\s*h\('span', \{ class: 'name' \}, uiName\(name\)/);
-    expect(body(info, 'function nodeRow(')).toMatch(/twisty,\s*cb,\s*h\('span', \{ class: `kind k-\$\{kind\}` \}, KIND_LABEL\[kind\]\),\s*h\('span', \{ class: 'name' \}, uiName\(name\)/);
+    expect(body(info, 'function searchRow(')).toMatch(/\bcb,\s*h\('span', \{ class: `kind k-\$\{kind\}` \}, KIND_LABEL\[kind\]\),\s*h\('span', \{ class: 'name', translate: 'no' \}, uiName\(name\)/);
+    expect(body(info, 'function nodeRow(')).toMatch(/twisty,\s*cb,\s*h\('span', \{ class: `kind k-\$\{kind\}` \}, KIND_LABEL\[kind\]\),\s*h\('span', \{ class: 'name', translate: 'no' \}, uiName\(name\)/);
     // 12 구성 찾기 칸(고침): 칸 앞 보이는 이름표(for) — 글은 자리 글이던 같은 열쇠, 칸에는 자리 글·따로 단 이름이 없다
     const search = body(info, 'function searchBox(');
     expect(search).toContain(`const find = '이름·정의·태그로 찾기';`);

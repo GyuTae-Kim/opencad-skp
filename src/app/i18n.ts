@@ -94,7 +94,8 @@ export function localizeCubeFaces(faces: readonly { label: string }[]): void {
 
 type RecordValue = { source: string; rendered: string };
 // Scene names come from the model; playback controls beside them are authored UI.
-const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], script, style, [contenteditable]:not([contenteditable="false"]), textarea, input, code, pre, canvas, svg, .anno-layer, .pmi-layer, .docname, .doc-name, .code-list, .cmd-input, .file-name, .tree .name, .tree-name, .boot-recent-list button, .plist .name, .def-cell, .scene-tabs .scene-tab, .scene-cap, .group-item:not(.opt) .name';
+// 279차: font는 브라우저 쪽 번역(Chrome·Edge)이 넣은 번역 글 — 앱은 font를 만들지 않는다. 그 안 글을 거꾸로 찾아 되옮기면 번역기가 다시 옮겨 서로 다시 불렀다
+const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], script, style, [contenteditable]:not([contenteditable="false"]), textarea, input, code, pre, canvas, svg, .anno-layer, .pmi-layer, .docname, .doc-name, .code-list, .cmd-input, .file-name, .tree .name, .tree-name, .boot-recent-list button, .plist .name, .def-cell, .scene-tabs .scene-tab, .scene-cap, .group-item:not(.opt) .name, font';
 /**
  * onFail(228차 — main.ts가 앱 loadFailed를 넘긴다): 사전을 받지 못함(오프라인에서 새 판 등 — WCAG 3.3.1·4.1.3). 앱이 바꾸기 전 화면 언어로 「{0}을(를) 불러오지 못했습니다.」
  * ({0} 언어 원어 이름 — 언어 메뉴 글과 같게)와 다시 시도(그 언어를 다시 받는다)를 알린다 — 까닭 글(브라우저 오류)은 콘솔에만.
@@ -230,6 +231,8 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
     const translatedName = translate(originalName,language);
     if (current === translate(titleSource,language) || (titleSource.endsWith(originalName) && current === titleSource.slice(0,-originalName.length)+translatedName)) return;
     titleSource=sourceMessage(current);
+    // 279차: 브라우저 쪽 번역이 켜진 동안(번역기 font가 있음) 번역기가 바꾼 제목을 다시 쓰지 않는다(원문만 적어 둔다 — 다시 쓰면 번역기가 다시 옮겨 서로 다시 불렀다)
+    if (document.querySelector('font')) return;
     if (current.endsWith(originalName)) document.title=current.slice(0,-originalName.length)+translatedName;
     // 252차: 거꾸로 찾은 원문을 옮긴다 — 지금 글을 옮기면 한글 없는 다른 언어 사전 값(다른 언어 쪽의 처음 제목)은 그대로 돌아와 같은 글을 다시 쓰고,
     // 쓰면 같은 글이어도 바뀜 기록이 생겨 이 감시가 다시 불려 끝없이 돌았다(탭 멈춤 — STEP 249차 꼴. SKP 앱은 그 글을 쓰지 않아 번역층 길에서만)

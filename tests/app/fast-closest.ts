@@ -8,9 +8,18 @@
  */
 import { afterAll, beforeAll } from 'vitest';
 
-/** 부른 시험 파일의 beforeAll에서 Element.prototype.closest를 바꾸고 afterAll에서 되돌린다(시험 파일 맨 위·describe 밖에서 한 번 부른다) */
-export function fastClosest(): void {
+/**
+ * 279차 memo(부른 파일이 고른다 — 지금 uilang238만): 같은 DOM 판 동안 (요소, 선택자)의 matches·closest 답을 기억한다(시간만 — 답은 같다).
+ * 판은 jsdom 문서 impl의 `_version`(Node-impl `_modified` — 자식을 넣거나 빼거나 속성이 바뀌면 그 마디와 문서까지 조상 모두에서 오른다, 글 마디 data 바뀜은 오르지 않는다)이고,
+ * 판이 바뀌면 기억을 모두 비운다. 상태 의사 클래스(`:not(` 밖의 쌍점 — :checked·:focus처럼 판에 잡히지 않는 상태)나 :scope가 든 선택자,
+ * 이 문서에 붙지 않은 요소는 기억하지 않고 원래 길로 — 그런 선택자가 없는 꼴(태그·클래스·속성·결합자·:not)의 답은 트리와 속성만으로 정해진다.
+ * 번역층 update는 글 마디마다 부모의 closest(SKIP)로 같은 조상 줄을 다시 오르고, 글을 고쳐도(data) 판이 그대로라 형제·자손 마디가 기억을 쓴다.
+ * jsdom이 `_version`을 내지 않으면(판 올림) 기억 없이 위 오르기 그대로
+ */
+/** 부른 시험 파일의 beforeAll에서 Element.prototype.closest(memo면 matches도)를 바꾸고 afterAll에서 되돌린다(시험 파일 맨 위·describe 밖에서 한 번 부른다) */
+export function fastClosest(opts: { memo?: boolean } = {}): void {
   let native: typeof Element.prototype.closest | undefined;
+  let nativeMatches: typeof Element.prototype.matches | undefined;
   beforeAll(() => {
     const orig = (native = Element.prototype.closest);
     Element.prototype.closest = function (this: Element, selectors: string): Element | null {
@@ -18,8 +27,60 @@ export function fastClosest(): void {
       for (let el: Element | null = this; el; el = el.parentElement) if (el.matches(selectors)) return el;
       return null;
     } as typeof orig;
+    const doc = document;
+    const impl = Object.getOwnPropertySymbols(doc).find((s) => s.description === 'impl');
+    const docImpl = impl ? (doc as unknown as Record<symbol, { _version?: unknown } | undefined>)[impl] : undefined;
+    if (!opts.memo || !docImpl || typeof docImpl._version !== 'number') return;
+    const state = docImpl;
+    const match = (nativeMatches = Element.prototype.matches);
+    const climb = Element.prototype.closest;
+    let seen = -1;
+    const matched = new Map<string, WeakMap<Element, boolean>>();
+    const nearest = new Map<string, WeakMap<Element, Element | null>>();
+    const table = <T>(memo: Map<string, WeakMap<Element, T>>, selectors: string): WeakMap<Element, T> => {
+      if (state._version !== seen) {
+        seen = state._version as number;
+        matched.clear();
+        nearest.clear();
+      }
+      let t = memo.get(selectors);
+      if (!t) memo.set(selectors, (t = new WeakMap()));
+      return t;
+    };
+    const memoable = (el: Element, selectors: unknown): boolean =>
+      typeof selectors === 'string' && !/:(?!not\()/.test(selectors) && el.ownerDocument === doc && el.isConnected;
+    const is = (el: Element, selectors: string, t: WeakMap<Element, boolean>): boolean => {
+      let r = t.get(el);
+      if (r === undefined) t.set(el, (r = match.call(el, selectors)));
+      return r;
+    };
+    Element.prototype.matches = function (this: Element, selectors: string): boolean {
+      return memoable(this, selectors) ? is(this, selectors, table(matched, selectors)) : match.call(this, selectors);
+    } as typeof match;
+    Element.prototype.closest = function (this: Element, selectors: string): Element | null {
+      if (!memoable(this, selectors)) return climb.call(this, selectors) as Element | null;
+      const near = table(nearest, selectors);
+      const own = table(matched, selectors);
+      const path: Element[] = [];
+      let found: Element | null = null;
+      for (let el: Element | null = this; el; el = el.parentElement) {
+        const hit = near.get(el);
+        if (hit !== undefined) {
+          found = hit;
+          break;
+        }
+        path.push(el);
+        if (is(el, selectors, own)) {
+          found = el;
+          break;
+        }
+      }
+      for (const el of path) near.set(el, found);
+      return found;
+    } as typeof orig;
   });
   afterAll(() => {
     if (native) Element.prototype.closest = native;
+    if (nativeMatches) Element.prototype.matches = nativeMatches;
   });
 }

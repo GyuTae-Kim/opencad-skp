@@ -725,6 +725,8 @@ export class AnnotationLabels {
     this.options = { ...options };
     this.el = document.createElement('div');
     this.el.className = 'anno-layer';
+    // 279차: 파일의 글·치수는 브라우저 쪽 번역도 옮기지 않게(번역층은 .anno-layer를 건너뜀)
+    this.el.setAttribute('translate', 'no');
     host.labels.append(this.el);
     host.set(ANNOTATIONS_KEY, this.painter);
   }
