@@ -26,7 +26,7 @@ import { mfcFile, squareEntities } from './mfcwrite';
  */
 expect.addEqualityTesters([(a: unknown, b: unknown) => (a instanceof Uint8Array && b instanceof Uint8Array && a.constructor === b.constructor ? Buffer.compare(a, b) === 0 : undefined)]);
 
-const sha =(b: Uint8Array): string => createHash('sha256').update(b).digest('hex').slice(0, 16);
+const sha = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex').slice(0, 16);
 
 /** 읽은 자리를 적는 SkpSource */
 function counted(bytes: Uint8Array): { src: SkpSource; reads: [number, number][] } {
