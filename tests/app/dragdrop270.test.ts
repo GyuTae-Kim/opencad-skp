@@ -373,7 +373,7 @@ describe('270차 실제 앱: 창 어디에나 파일을 끌어 놓기 — 끌기
     expect(uncaught.slice(errs)).toEqual([]);
   });
 
-  it('(다) 여러 파일을 놓으면 첫 파일을 열고 그 이름이 여는 중 덮개·문서 이름에 보인다 — 나머지를 버렸다는 알림은 없다(이미 있는 원문이 없어 판정만 — 지금 꼴)', async () => {
+  it('(다) 여러 파일을 놓으면 첫 파일을 열고 그 이름이 여는 중 덮개·문서 이름에 보인다 — 293차부터 연 뒤 첫 파일만 열었다고 안내한다(dragdrop293)', async () => {
     const a = inner!;
     const errs = uncaught.length;
     const dt = filesOf(skp('first.skp'), skp('second.skp'));
@@ -383,7 +383,8 @@ describe('270차 실제 앱: 창 어디에나 파일을 끌어 놓기 — 끌기
     await until(() => idle(a) && a.doc?.name === 'first.skp', '여러 파일 놓기');
     await a.docPrint;
     await settle();
-    expect([head.includes('first.skp'), head.includes('second.skp'), a.doc?.name, noticeText(a)], '첫 파일만 — 여는 중 제목·문서 이름').toEqual([true, false, 'first.skp', '']);
+    expect([head.includes('first.skp'), head.includes('second.skp'), a.doc?.name, noticeText(a)], '첫 파일만 — 여는 중 제목·문서 이름·안내').toEqual([true, false, 'first.skp', '놓은 파일 2개 가운데 "first.skp"만 열었습니다']);
+    a.closeNotice();
     expect(uncaught.slice(errs)).toEqual([]);
   });
 

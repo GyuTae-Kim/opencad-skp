@@ -511,7 +511,9 @@ describe('목록 키와 고르기', () => {
     // 58차: 고르기 직전 막힘(측정·걷기)은 목록이 allowed로 다시 본다(앱 choosePicked를 줄였다 — 첫 화면 조각)
     expect(app).toMatch(/choose: \(p, sel\) => this\.selectPicked\(this\.doc!, p, sel\),/);
     expect(app).toMatch(/const sel = selectionForPick\(d, p, !!e\?\.altKey, !!e\?\.cycle\);\n\s*this\.selectPicked\(d, p, sel\);/);
-    expect(app.match(/this\.pickList\?\.close\(\);/g)?.length).toBe(2);
+    // 293차: 문서를 바꾸면(setDoc) Esc처럼 닫아 목록 안 초점을 3D 보기로(dismiss — 끌어 놓은 새 문서가 목록과 함께 초점을 문서로 빼던 것), 언어를 바꾸면 close 그대로
+    expect(app.match(/this\.pickList\?\.close\(\);/g)?.length).toBe(1);
+    expect(app).toMatch(/\n\s*this\.pickList\?\.dismiss\(\);\n\s*\/\/ 앞 문서의 장면 전환/);
     // 창 키 처리(캡처 단계)는 목록이 열려 있으면 Esc를 목록에 보낸다(고른 것 지우기로 가지 않는다 — 58차: 판정은 목록 조각의 escape)
     expect(app).toMatch(/if \(this\.pickList\?\.escape\(ev\)\) return;/);
   });
