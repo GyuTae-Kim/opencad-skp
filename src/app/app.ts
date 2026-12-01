@@ -437,6 +437,8 @@ export class SkpViewerApp implements PanelHost {
   private pickList: PickList | null = null;
   /** 지금 문서의 파일 내용 지문(SHA-256 — 측정 도구가 그 파일의 안내를 기억·되살리는 열쇠, openBlob) */
   private docPrint: Promise<ArrayBuffer | null> | null = null;
+  /** 287차: 지금 문서의 지문 버리기(해석 손님 dropPrint — 지문을 받을 때까지만 쥔다). 다음 문서를 화면에 올리면 부른다(openBlob) */
+  private dropPrint: (() => void) | null = null;
   /** 그래픽 문맥 잃음·되찾음 안내와 놓은 것 다시 주기(release.ts — 조각을 받으면 뷰어마다 하나), 그 안내로 띄운 알림 */
   private ctxWatch: ContextWatch | null = null;
   private ctxNotice: NoticeState | null = null;
@@ -1247,6 +1249,16 @@ export class SkpViewerApp implements PanelHost {
         },
         rel,
       );
+      // 287차: 화면이 이 문서로 바뀌었으면 앞 문서의 지문은 버린다(지문 워커를 끝냄 — 전에는 다음 문서를 연 뒤에도 앞 큰 파일의 지문을 끝까지 구했다).
+      // 이 문서의 것은 지문을 받을 때까지만 쥔다(버리기 함수는 지문을 기다리는 요청 — 그 파일 — 을 쥔다)
+      if (this.doc === doc) {
+        this.dropPrint?.();
+        const drop = (this.dropPrint = res.dropPrint ?? null);
+        const letGo = (): void => {
+          if (this.dropPrint === drop) this.dropPrint = null;
+        };
+        void res.print?.then(letGo, letGo);
+      }
       // 일부만 읽었거나 고쳐 읽은 파일·한도에 걸린 모형의 알림(글은 해석 워커가 만든다 — worker/notice.ts)
       if (res.notice) this.showNotice('warn', res.notice.title, res.notice.text);
       await uploaded;
