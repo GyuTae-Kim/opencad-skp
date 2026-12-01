@@ -28,7 +28,11 @@ export class WalkStick {
   private readonly knob: HTMLElement;
   private active: number | null = null;
 
-  constructor(private readonly onInput: (i: { forward: number; right: number }) => void) {
+  /** onHidden(295차): 탭이 숨을 때(아래 숨김 듣기 — 앱이 미룬 저장을 곧바로 쓴다, 새 듣개 없이) */
+  constructor(
+    private readonly onInput: (i: { forward: number; right: number }) => void,
+    private readonly onHidden?: () => void,
+  ) {
     this.knob = h('div', { class: 'stick-knob' });
     this.el = h('div', { class: 'walk-stick', role: 'application', 'aria-label': '걷기 조이스틱: 위로 끌면 앞으로, 옆으로 끌면 옆으로 걷습니다', hidden: true }, this.knob);
     const move = (e: PointerEvent): void => {
@@ -69,8 +73,10 @@ export class WalkStick {
     this.el.addEventListener('lostpointercapture', end);
     // 286차: 탭이 숨으면(다른 탭·앱, 화면 꺼짐) 뗀 것으로 본다 — 숨을 때 pointerup·pointercancel이 오지 않으면 돌아온 뒤에도 계속 걷고
     // 손잡이가 앞 누름에 묶여 새 누름을 받지 않았다(걷기 키는 코어가 숨김에 뗀다)
+    // 295차: 숨을 때 앱의 미룬 저장도(규격은 탭을 닫거나 떠날 때 pagehide 앞에 visibilitychange hidden을 보낸다 — 닫힌 탭에서는 시계가 더 돌지 않는다)
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden' && this.active !== null) this.release();
+      if (document.visibilityState === 'hidden') this.onHidden?.();
     });
   }
 

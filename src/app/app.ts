@@ -744,7 +744,8 @@ export class SkpViewerApp implements PanelHost {
       h('label', { class: 'fov' }, h('span', { class: 'fov-label' }, '시야각'), fovRange, fovValue),
       h('div', { class: 'mb-acts' }, walkBtn, gravityBtn, collideBtn, twoPointBtn, camClose),
     );
-    this.stick = new WalkStick((i) => this.viewer?.setWalkInput(i));
+    // 295차: 탭이 숨으면(닫기·떠나기) 가르개 화살표 되풀이로 미룬 크기를 곧바로 쓴다(조이스틱의 숨김 듣기 하나 — 새 듣개 없이)
+    this.stick = new WalkStick((i) => this.viewer?.setWalkInput(i), () => this.layoutHeld?.());
     // 새 판 알림(서비스 워커가 새 판을 받아 기다릴 때)
     const updLater = h('button', { class: 'mini-btn' }, '나중에');
     const updateBar = h(
@@ -3134,6 +3135,8 @@ export class SkpViewerApp implements PanelHost {
 
   /** 292차: 저장소에 못 쓴 크기 칸(다음 saveLayout이 함께 쓴다) */
   private layoutDue: StoredLayout = {};
+  /** 295차: 가르개 화살표 되풀이로 미룬 크기를 곧바로 쓰기(bindResizer가 둔다 — 탭이 숨을 때 조이스틱의 숨김 듣기가 부른다) */
+  private layoutHeld?: () => void;
 
   /** 가르개를 눌러(끌지 않고)·Enter로: 다음 크기 단계(가장 크면 가장 작은 단계로). Home·End는 가장 작게·크게 */
   private stepPanelSize(to?: 'min' | 'max'): void {
@@ -3216,8 +3219,12 @@ export class SkpViewerApp implements PanelHost {
     let held = 0;
     const keySave = (repeat: boolean): void => {
       clearTimeout(held);
-      if (repeat) held = window.setTimeout(() => this.saveLayout(), HELD_CALM_MS);
-      else this.saveLayout();
+      held = repeat ? window.setTimeout(() => keySave(false), HELD_CALM_MS) : 0;
+      if (!repeat) this.saveLayout();
+    };
+    // 295차: 미룬 크기는 탭이 숨을 때(닫기·떠나기) 곧바로 — 전에는 멈춘 뒤 0.3초 안에 탭을 닫으면 첫 누름 크기로 남았다. 미룬 것이 없으면 쓰지 않는다
+    this.layoutHeld = (): void => {
+      if (held) keySave(false);
     };
     el.addEventListener('keydown', (e) => {
       const ws = this.els.workspace.getBoundingClientRect();
