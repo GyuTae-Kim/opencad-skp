@@ -1434,12 +1434,16 @@ export class MeasureTool {
     this.off.push(capture(trap, 'pointermove', (e) => this.onBoxMove(e)));
     this.off.push(capture(trap, 'pointerup', (e) => this.onBoxUp(e, false)));
     this.off.push(capture(trap, 'pointercancel', (e) => this.onBoxUp(e, true)));
-    // Ctrl·Option을 누른 채 휠(확대)을 돌렸으면 안내 두기 키 누르기가 아니다
+    // Ctrl·Option을 누른 채 휠(확대)을 돌렸으면 안내 두기 키 누르기가 아니다.
+    // 283차: 3D 보기 밖(패널·도구 막대·상태 막대 — 브라우저 확대 Ctrl+휠)의 휠도 창 캡처로 본다. 전에는 캔버스 휠만 보아, 줄자·각도기를 켠 채 패널 위에서
+    // Ctrl+휠로 화면을 키우고 Ctrl을 떼면 안내 두기가 켜지고 꺼졌다(막지 않는 듣기 — 확대·굴림은 그대로 브라우저와 코어 몫)
     const wheel = (): void => {
       this.modTap = false;
     };
-    cv.addEventListener('wheel', wheel, { passive: true });
-    this.off.push(() => cv.removeEventListener('wheel', wheel));
+    if (typeof window !== 'undefined') {
+      window.addEventListener('wheel', wheel, { capture: true, passive: true });
+      this.off.push(() => window.removeEventListener('wheel', wheel, { capture: true }));
+    }
     // 창이 초점을 잃으면 Shift를 뗀 것으로 본다(떼기 keyup을 놓치지 않게)
     if (typeof window !== 'undefined') {
       on(window, 'blur', () => {
