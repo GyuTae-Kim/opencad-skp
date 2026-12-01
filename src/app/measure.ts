@@ -1447,6 +1447,13 @@ export class MeasureTool {
         this.setShift(false);
         this.setPlaneLock(false);
       });
+      // 277차: 뒤로·앞으로 가기로 문서를 떠날 때(pagehide — 페이지 되살림 캐시에 넣어도)도 뗀 것으로 본다. 떠난 사이 뗀 keyup은 다른 문서로 가고 창 blur도 오지 않을 수 있어
+      // 되살린 뒤 Shift를 뗐는데도 방향 잠금·평면 고정이 남고, 늦게 온 안내 두기 키 keyup 하나가 안내 두기를 바꿨다
+      on(window, 'pagehide', () => {
+        this.modTap = false;
+        this.setShift(false);
+        this.setPlaneLock(false);
+      });
       // 126차: Shift 누름 동안 다른 키를 누르면(창 어디든 — 앱이 측정 도구에 넘기지 않는 측정값 칸 숫자 등도) 그 누름의 Shift+Tab 되돌리기를 버린다.
       // 앱 창 capture 뒤에 붙어 같은 Tab의 처리(cycleKey) 뒤에 온다
       this.off.push(
