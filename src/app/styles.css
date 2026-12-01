@@ -3178,11 +3178,23 @@ button.def-cell {
     color: HighlightText;
   }
 
-  .swatch {
+  /* 색이 곧 뜻인 견본(태그·재질, 274차: 잠글 방향 축 색 점 — 글 「빨강 축으로 잠그기」·3D 축 색과 맞게)과 3D 보기 위 문자·치수 라벨(274차: 파일 글 색이 CanvasText로 바뀌고
+     테(text-shadow)가 지워져 바뀌지 않는 캔버스(파일 배경·면 색) 위에서 읽히지 않았다)은 제 색 그대로 */
+  .swatch,
+  .mb-lockswatch,
+  .anno-label {
     forced-color-adjust: none;
   }
 
+  /* 창 가르개 막대: 초점과 끄는 중(274차 — 끄는 중 막대도 바탕 색만이라 사라졌다. 마우스 올림은 상태가 아니라 둔다) */
+  .resizer.dragging::after,
   .resizer:focus-visible::after {
+    background: Highlight;
+  }
+
+  /* 바탕 색만으로 그린 그림(274차): 진척 막대 채움(막대·채움이 모두 Canvas — 글 「단계 · N%」는 남음)·걷기 조이스틱 손잡이(테두리 없음 — 민 방향이 보이지 않았다) */
+  .bar i,
+  .stick-knob {
     background: Highlight;
   }
 }
