@@ -387,3 +387,29 @@ describe('291차 (다) role=alert는 오류·경고만(소스 글)', () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe('291차 (B) 워크플로 — Node 20 판 액션이 다시 들어오지 않고, 기준 보고서 작업은 배포 작업을 기다리지 않는다(소스 글)', () => {
+  const dir = resolve(__dirname, '../../.github/workflows');
+  const read = (f: string): string => readFileSync(resolve(dir, f), 'utf8');
+  it('캐시 액션(cache·cache/restore·cache/save)은 v5 밑, 결과 올리기(upload-artifact)는 v6 밑이면 실패 — v4·upload-artifact v5는 Node 20 판(「Node.js 20 is deprecated」)', () => {
+    const bad: string[] = [];
+    let n = 0;
+    for (const f of readdirSync(dir).filter((x) => /\.ya?ml$/.test(x)))
+      for (const m of read(f).matchAll(/uses: (actions\/(cache(?:\/restore|\/save)?|upload-artifact)@v(\d+))/g)) {
+        n++;
+        if (Number(m[3]) < (m[2] === 'upload-artifact' ? 6 : 5)) bad.push(`${f}: ${m[1]}`);
+      }
+    expect(n).toBeGreaterThanOrEqual(10);
+    expect(bad).toEqual([]);
+  });
+  it('deploy.yml 기준 보고서 작업은 needs 없이 같은 vite build로 스스로 빌드하고(배포 작업의 빌드 캐시를 받지 않음) 글꼴 기다림 10분·작업 15분', () => {
+    const s = read('deploy.yml');
+    const job = s.slice(s.indexOf('\n  baseline-reports:\n'));
+    expect(job.length).toBeGreaterThan(100);
+    expect(job).not.toMatch(/\n {4}needs:/);
+    expect(job).toMatch(/\n {4}timeout-minutes: 15\n/);
+    expect(job).toMatch(/\n {8}run: npx vite build\n/);
+    expect(job).not.toContain('key: mobile-baseline-${{ github.sha }}');
+    expect(job).toMatch(/Wait for mobile audit tools[^\n]*\n(?: {8}[^\n]*\n)*? {8}timeout-minutes: 10\n/);
+  });
+});
