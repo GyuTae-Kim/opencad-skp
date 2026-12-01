@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # 시험(npm test)은 CI 워크플로(ci.yml)가 같은 PR에서 함께 돌려 여기서는 다시 돌리지 않는다
+    # 291차: 캐시 액션은 v5·결과 올리기는 v6(Node 24 — v4는 Node 20 판이라 실행마다 「Node.js 20 is deprecated」 경고, Node 20 판이 막히면 이 검사가 깨진다).
+    # v5는 v4와 같은 캐시 서비스·같은 열쇠라 main 배포가 v4로 남긴 캐시(한글 글꼴·기준 빌드·기준 보고서)를 그대로 받고, 쓰는 입력(path·key·name·include-hidden-files)도 같다
     steps:
       # 289차(NC 272·DWG 394차 꼴): 러너 CPU를 작업 요약에 한 줄 — 견줌·빌드 시간이 러너에 따라 갈리는지 시험 조각과 함께 본다
       - name: Runner info
@@ -38,7 +40,7 @@ jobs:
       - name: Restore the Korean glyph files of the last install
         id: glyph-cache
         if: steps.glyph-key.outputs.key != 'none'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
@@ -69,7 +71,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bg"
           nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       - run: npm run test:seo
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: content-history
           path: site/content-history.json
@@ -101,7 +103,7 @@ jobs:
       # 예산 판정(check-performance-budget)은 후보 가운데 값만 보므로 어느 길이든 같다
       - name: Restore the baseline reports measured by the main deploy
         id: baseline-reports
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .runtime/baseline-reports
           key: mobile-baseline-reports-${{ github.event.pull_request.base.sha }}
@@ -122,7 +124,7 @@ jobs:
       - name: Restore the comparison baseline saved by the main deploy
         id: baseline-cache
         if: steps.baseline-measured.outputs.use != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: dist
           key: mobile-baseline-${{ github.event.pull_request.base.sha }}
@@ -199,7 +201,7 @@ jobs:
         shell: bash
         run: node_modules/.bin/opencad-site check-performance-budget .runtime/performance tools/performance-budget.json | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: mobile-validation
@@ -213,7 +215,7 @@ jobs:
       # 다른 PR은 main 배포(deploy.yml baseline-reports)가 같은 열쇠로 남긴 것을 받는다
       - name: Save the Korean glyph files for re-runs
         if: ${{ !cancelled() && steps.audit-tools.outputs.glyphs-staged == 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}

@@ -37,7 +37,7 @@ const LIVE: Record<number, Live> = {
   1: {
     what: '알림 상자(열기 오류·경고·받기 실패·그림 저장 실패·넓은 화면 복사 결과·2점 투시 거절·문맥 잃음)',
     kinds: ['결과', '오류'],
-    region: 'role=alert',
+    region: 'role=alert(291차부터 오류·경고만 — 안내는 showNotice가 role=status로, 한 박자 뒤 글을 다시 붙임)',
     again: '바꿔 띄우면 떼고 붙임(229차 — 사용자가 거듭 누른 같은 글만 다시), 가벼운 글은 경고·오류를 덮지 않음(159차)',
     verdict: '지킴',
     code: /const notice = h\('div', \{ class: 'notice', role: 'alert', hidden: true \}\);/,
@@ -126,8 +126,8 @@ const LIVE: Record<number, Live> = {
     what: '측정 툴팁(스냅 이름·Tab 차례, 진행 중 길이·각도 — 마우스·펜)',
     kinds: ['결과'],
     region: 'role=status(가상 커서는 aria-hidden — 125차)',
-    again: '그리기 틀마다 같은 글자(다시 읽지 않음), 진행 중 값은 커서마다 바뀜 — 124·168차 설계, 남은 일',
-    verdict: '둠',
+    again: '291차 고침: 글이 바뀌면 알림을 끈 채(aria-live off) 보이기만, 0.5초 그대로면 켜고 다시 붙여 한 번 — 전에는 진행 중 값이 커서마다 바뀌고 같은 글도 그리기 틀마다 새 마디(마우스 60번·궤도 끌기 60번에 알림 60번, liveregion291)',
+    verdict: '고침',
     code: /this\.tip\.setAttribute\('role', 'status'\);/,
   },
   13: {
@@ -172,6 +172,8 @@ const SRC = resolve(__dirname, '../../src');
 const ROWS = Array.from({ length: 15 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
+/** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
+const TOGGLE = /\b(?:set|remove)Attribute\(['"]aria-live['"]/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로) */
 const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|\s)\/\/.*$/gm, '$1');
 const read = (f: string): string => readFileSync(resolve(SRC, f), 'utf8');
@@ -181,14 +183,18 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
     expect(files.length).toBeGreaterThan(40);
     const found: Record<string, string[]> = {};
+    const toggles: Record<string, number> = {};
     for (const f of files) {
-      const lines = code(read(f))
-        .split('\n')
-        .filter((l) => MARK.test(l));
+      const all = code(read(f)).split('\n');
+      const lines = all.filter((l) => MARK.test(l) && !TOGGLE.test(l));
       if (lines.length) found[f] = lines;
+      const t = all.filter((l) => TOGGLE.test(l)).length;
+      if (t) toggles[f] = t;
     }
     expect(Object.fromEntries(Object.entries(found).map(([f, l]) => [f, l.length]))).toEqual(Object.fromEntries(Object.entries(FILES).map(([f, rows]) => [f, rows.length])));
     for (const [f, rows] of Object.entries(FILES)) rows.forEach((n, i) => expect(found[f]?.[i], `표 ${n}번 줄 — ${f}`).toMatch(LIVE[n]!.code));
+    // 291차: 있는 알림 칸의 aria-live 끄고 켜기(새 칸이 아님 — 표 밖)는 여기서 센다: 측정 띠 결과 글(패널을 연 동안 끔) 1·찾은 수(칠 때 끔·멈추면 켬) 2·툴팁(바뀌면 끔·멈추면 켬) 2
+    expect(toggles).toEqual({ 'app/app.ts': 1, 'app/infotab.ts': 2, 'app/measure.ts': 2 });
     // 표 줄: 1~15가 자리마다 하나씩, 줄마다 글 갈래·칸·거듭 알림 판정
     expect(Object.keys(LIVE).map(Number)).toEqual(ROWS);
     expect(
@@ -197,10 +203,10 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
         .sort((a, b) => a - b),
     ).toEqual(ROWS);
     for (const [n, r] of Object.entries(LIVE)) expect(r.kinds.length > 0 && !!r.what && !!r.region && !!r.again, n).toBe(true);
-    // 셈: 고침 4(여는 중 덮개 — 247차, 측정 띠 결과 글·고른 것 카드 글·패널 아래 띠 — 251차 putLive)·지킴 10·둠 1(툴팁 값), 갈래 결과 8·진행 2·오류 4·수 2(알림 상자는 결과·오류 둘)
+    // 셈: 고침 5(여는 중 덮개 — 247차, 측정 띠 결과 글·고른 것 카드 글·패널 아래 띠 — 251차 putLive, 툴팁 — 291차)·지킴 10·둠 0, 갈래 결과 8·진행 2·오류 4·수 2(알림 상자는 결과·오류 둘)
     const by = (v: Verdict): number => Object.values(LIVE).filter((r) => r.verdict === v).length;
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([4, 10, 1]);
-    expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 14]);
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 10, 0]);
+    expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
     expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([8, 2, 4, 2]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다

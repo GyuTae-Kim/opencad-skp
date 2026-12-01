@@ -121,7 +121,7 @@ import { closeOutside, closeWatch, disclose, focusIfLost, focusSpot, keepBarFocu
 import type { Rgb, SkpEdgeColorMode, SkpShadowMeta, SkpStyleMeta } from '../meta';
 import { WalkStick } from './joystick';
 import { Vcb, vcbStartKey, type VcbKind } from './vcb';
-import { FlashNote, barShown, noticeFree } from './flash';
+import { FlashNote, barShown, noticeFree, sayShown } from './flash';
 import { errorParts, frameNodes, mixNodes, statusTitle, uiName, uiReady, uiText } from './i18n';
 import { fileText, isAppName, mix, plainText, type FileText, type Mixed } from './filetext';
 
@@ -3752,6 +3752,8 @@ export class SkpViewerApp implements PanelHost {
       // 247차(WCAG 4.1.3): 제목은 알림 칸 — 덮개가 새로 뜰 때·제목이 바뀔 때만 넣고, 떠 있는 덮개의 같은 제목은 마디를 그대로 둔다(진행 알림 — 해석 40 ms·올리기 묶음마다 — 에 거듭 읽히지 않게).
       // 단계·%는 너무 자주 바뀌어 알림 칸 밖(보이는 글과 진행 막대 값 aria-valuenow)
       if (!was || JSON.stringify(head) !== JSON.stringify(this.busyHead)) e.busyTitle.replaceChildren(...mixNodes((this.busyHead = head)));
+      // 291차: 새로 뜬 덮개의 제목은 한 박자 뒤 다시 붙인다(덮개와 함께 트리에 든 제목은 읽히지 않았다 — 같은 파일 다시 열기도, sayShown)
+      if (!was) sayShown(e.busyTitle);
       e.busyBar.style.width = `${Math.max(2, pct)}%`;
       e.busyBar.parentElement!.setAttribute('aria-valuenow', String(pct));
       e.busyStage.textContent = `${stage} · ${pct}%`;
@@ -3777,6 +3779,8 @@ export class SkpViewerApp implements PanelHost {
     // 229차: 새 알림은 다시 시도 알림이 아니다(retryNote가 띄운 뒤 다시 적는다 — loadDone이 남의 알림을 닫지 않게)
     this.failKey = '';
     n.className = `notice ${kind}`;
+    // 291차(WCAG 4.1.3): role=alert(하던 말을 끊음)는 오류·경고만 — 안내(복사함·2점 투시 거절·문맥 잃음·되찾음·빈 장면)는 status
+    n.setAttribute('role', kind === 'info' ? 'status' : 'alert');
     n.innerHTML = '';
     const close = h('button', { class: 'icon-btn', title: '알림 닫기', 'aria-label': '알림 닫기', html: icon('close') });
     close.addEventListener('click', () => {
@@ -3784,14 +3788,13 @@ export class SkpViewerApp implements PanelHost {
       // 숨는 알림 안 초점은 3D 보기로(문서가 없으면 처음 화면의 첫 단추로 — 44차)
       focusIfLost(this.viewer && this.doc ? this.viewer.canvas : this.els.start.querySelector('button'), n);
     });
-    n.append(
-      h('span', { class: 'notice-icon', html: icon(kind === 'info' ? 'info' : 'warn', 22) }),
-      h('div', { class: 'notice-text', 'data-i18n-skip': '' }, h('b', {}), h('span', {})),
-      close,
-    );
+    const box = h('div', { class: 'notice-text', 'data-i18n-skip': '' }, h('b', {}), h('span', {}));
+    n.append(h('span', { class: 'notice-icon', html: icon(kind === 'info' ? 'info' : 'warn', 22) }), box, close);
     this.noticeText();
+    // 291차: status(안내)는 숨었다 뜨거나 떼었다 붙인 칸의 글을 읽지 않으므로 한 박자 뒤 글을 다시 붙인다(sayShown)
+    if (kind === 'info') sayShown(box);
     // 229차(WCAG 4.1.3): 떠 있는 알림을 바꿔 띄우면 상자(role=alert)를 떼고 그 자리에 새로 붙인다(NC 211차 같은 글 하나 규칙 — 알림은 하나).
-    // 같은 버튼을 거듭 눌러 같은 글이면 안 마디만 바꿔서는 화면 읽기 프로그램이 다시 읽지 않을 수 있다(다른 글은 붙여도 같게 읽힌다). 숨었다 뜨는 알림은 뜰 때 읽힌다
+    // 같은 버튼을 거듭 눌러 같은 글이면 안 마디만 바꿔서는 화면 읽기 프로그램이 다시 읽지 않을 수 있다(다른 글은 붙여도 같게 읽힌다). 숨었다 뜨는 alert는 뜰 때 읽힌다
     if (!n.hidden) n.before(n);
     n.hidden = false;
     return true;
@@ -3959,6 +3962,8 @@ export class SkpViewerApp implements PanelHost {
     // 카메라 띠가 열려 있으면 그 자리를 쓴다. 고르기 도구로 고른 안내는 패널을 열었거나 넓은 화면이어도 띄운다(지우기 단추 — 측정 도구 조각이 붙임)
     const guide = !!d && !this.measuring && e.camBar.hidden ? (this.measureTool?.guidePickText(true) ?? null) : null;
     const on = !!guide || (!!d && !!d.selection && !this.measuring && !this.panelOpen && e.camBar.hidden);
+    // 291차: 카드가 새로 뜨면(처음 고름) 카드 글을 한 박자 뒤 다시 붙인다(카드와 함께 트리에 든 글은 읽히지 않았다 — sayShown)
+    if (e.selBar.hidden && on) sayShown(e.selText);
     // 숨는 카드 안 초점(✕·Esc·자세히 — 189차)은 3D 보기로(44차 ✕와 같은 곳), 카드 밖 초점은 그대로
     const back = keepBarFocus(e.selBar, this.viewer?.canvas);
     e.selBar.hidden = !on;
@@ -4034,12 +4039,17 @@ export class SkpViewerApp implements PanelHost {
     const d = this.doc;
     const tool = this.measureTool;
     const on = !!d && !!tool?.active;
+    const was = e.measureBar.hidden;
     e.measureBar.hidden = !on;
     this.placeVcb();
     // 251차: 숨는 띠의 결과 글은 비운다(다시 뜰 때 모두 새로 넣어 지금처럼 읽힘)
     if (!on) putLive(e.measureText);
     if (!on || !d || !tool) return;
     const t = e.measureText;
+    // 291차: 측정을 켜 띠가 새로 뜨면 첫 안내를 한 박자 뒤 다시 붙인다(띠와 함께 트리에 든 글은 읽히지 않았다 — sayShown).
+    // 패널이 보이는 동안은 패널 아래 띠가 같은 안내·결과를 알리므로 이 칸은 알림을 끈다(고른 것 카드가 패널을 열면 숨는 것과 같은 꼴 — 전에는 두 칸이 거듭 읽었다)
+    if (was) sayShown(t);
+    t.setAttribute('aria-live', this.panel.el.hidden ? 'polite' : 'off');
     // 251차: 같은 마디는 그대로(putLive — 안내 수·잠금·고르기·장면·펼침·패널 등 refreshStatus 18곳이 같은 글을 새 마디로 넣어 거듭 읽혔다)
     if (d.measure) {
       const mm = mmPerSceneUnit(d.scene.units);
@@ -4224,6 +4234,8 @@ export class SkpViewerApp implements PanelHost {
   offerUpdate(apply: () => void): void {
     const n = this.els.updateBar;
     n.hidden = false;
+    // 291차: 띠와 함께 트리에 든 글은 읽히지 않으므로 글(버튼 밖 첫 칸)을 한 박자 뒤 다시 붙인다(sayShown — 새 판을 다시 알려도 한 번 더)
+    sayShown(n.firstElementChild!);
     const ok = n.querySelector<HTMLButtonElement>('.upd-apply')!;
     ok.onclick = () => {
       ok.disabled = true;
