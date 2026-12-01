@@ -537,7 +537,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
       expect(Object.fromEntries(Object.entries(found).map(([f, l]) => [f, l.length])), g).toEqual(Object.fromEntries(Object.entries(LINES[g]).map(([f, rows]) => [f, rows.length])));
       for (const [f, rows] of Object.entries(LINES[g])) rows.forEach(([row, re], i) => expect(found[f]?.[i], `표 ${row} — ${f}`).toMatch(re));
     }
-    expect(files.filter((f) => NONE.test(src[f]!))).toEqual([]);
+    // 273차: 끊기 신호는 주소 파일 받기 하나(app.ts openUrl — fetch의 signal, 듣기를 떼는 신호가 아니다: 필드·만들기·fetch 세 줄). 시간 고리는 없다
+    expect(Object.fromEntries(files.filter((f) => NONE.test(src[f]!)).map((f) => [f, lineCount(src[f]!, NONE)]))).toEqual({ 'app/app.ts': 3 });
     // 표 B·C: addEventListener 줄 — 파일마다 몸통 줄 수의 합 + 몸통 밖(rest) = 파일 줄 수, 표에 없는 파일은 0
     const counted: Record<string, number> = {};
     for (const f of files) {

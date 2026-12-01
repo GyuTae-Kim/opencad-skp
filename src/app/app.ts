@@ -455,6 +455,8 @@ export class SkpViewerApp implements PanelHost {
   /** 분리해서 보기 중인지(다시 누르면 모두 보이기) */
   private isolatedOn = false;
   private openSeq = 0;
+  /** 273차: 주소 파일 받기를 끊는 것(openUrl — setBusy가 끊는다) */
+  private urlAbort: AbortController | null = null;
   private busy = false;
   /** 여는 중 덮개 제목(섞은 글 — 언어를 바꾸면 다시 그린다) */
   private busyHead: Mixed = [];
@@ -1105,8 +1107,9 @@ export class SkpViewerApp implements PanelHost {
     const seq = ++this.openSeq;
     this.setBusy(name, 0.005, '파일 받는 중');
     let file: Blob;
+    const ac = (this.urlAbort = new AbortController());
     try {
-      const res = await fetch(url, { credentials: 'same-origin' });
+      const res = await fetch(url, { credentials: 'same-origin', signal: ac.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       file = await res.blob();
     } catch (e) {
@@ -1240,7 +1243,11 @@ export class SkpViewerApp implements PanelHost {
     } finally {
       if (this.parsingSeq === seq) this.parsingSeq = 0;
       // 262차: 받은 결과를 문서로 보이지 않고 끝냈으면(밀림·옛 판·빈 장면·3D 보기 없음·문서 만들기 실패) 그 무늬 그림(ImageBitmap)을 닫는다 — 전에는 GC까지 GPU·화면 밖 메모리를 쥐었다
-      if (res && this.doc?.scene !== res.scene) revokeImages({ scene: res.scene, images: null });
+      // 273차: 그 파일의 지문도 버린다(dropPrint — 지문 워커를 끝냄. 전에는 「취소」·밀린 큰 파일의 지문을 끝까지 구했다)
+      if (res && this.doc?.scene !== res.scene) {
+        revokeImages({ scene: res.scene, images: null });
+        res.dropPrint?.();
+      }
       // 열지 못해 앞 문서가 그대로면 덮개를 숨기며 멈춘 다시 손질을 잇는다(setBusy)
       if (seq === this.openSeq) this.setBusy(null);
     }
@@ -3483,6 +3490,14 @@ export class SkpViewerApp implements PanelHost {
       ev.stopPropagation();
       return;
     }
+    // 273차: 여는 중 Esc는 맨 먼저 그만 열기(keys.ts Esc 차례 — 취소가 맨 앞). 전에는 측정 도구·키 고르기·고른 안내가 먼저 받아
+    // 앞 문서의 측정 점·결과·고른 안내를 지우고 두세 번째 Esc에야 그만 열었다(글 칸 안 Esc는 그 칸 것)
+    if (this.busy && ev.key === 'Escape' && !isEditableTarget(ev.target) && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.cancelOpen();
+      return;
+    }
     const v = this.viewer;
     const tool = this.measureTool;
     // 안내 되돌리기·다시 하기(Ctrl·⌘+Z, Ctrl+Y·Ctrl·⌘+Shift+Z — 도구를 끈 동안에도, 입력 칸은 브라우저 몫)
@@ -3681,6 +3696,9 @@ export class SkpViewerApp implements PanelHost {
     // 261차: 여는 일이 끝났다(다 열림·실패·「취소」·뒤 열기가 앞 열기를 밀어낸 뒤 받지 못함) — 열기가 멈춘 지금 문서의 다시 손질을 잇는다
     // (새 문서면 setSource가 이미 거둬 아무 일 없음. 전에는 openBlob 끝에서만 이어 「취소」·밀린 뒤 실패에 멈춘 채 남았다)
     if (name === null) this.ctxWatch?.resume();
+    // 273차: 받던 주소 파일(openUrl)은 덮개를 숨기거나(「취소」·Esc·다른 열기가 끝남) 다른 열기가 덮개를 띄우면 끊는다 — 받는 동안 이 부름은 그 둘뿐이다(진척은 차례 번호로 거름).
+    // 전에는 그만둔 뒤에도 파일을 끝까지 받았다. 다 받은 뒤의 abort는 아무 일 없음
+    this.urlAbort?.abort();
     if (name !== null) {
       this.closeMenu();
       const pct = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
