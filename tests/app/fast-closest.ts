@@ -56,7 +56,7 @@ export function fastClosest(opts: { memo?: boolean } = {}): void {
     };
     Element.prototype.matches = function (this: Element, selectors: string): boolean {
       return memoable(this, selectors) ? is(this, selectors, table(matched, selectors)) : match.call(this, selectors);
-    };
+    } as typeof match;
     Element.prototype.closest = function (this: Element, selectors: string): Element | null {
       if (!memoable(this, selectors)) return climb.call(this, selectors) as Element | null;
       const near = table(nearest, selectors);
