@@ -797,8 +797,8 @@ export class SkpViewerApp implements PanelHost {
     const status = h('footer', { class: 'statusbar' }, stMain, stWarn, stSel);
 
     const dropCover = h('div', { class: 'dropcover', hidden: true }, h('div', { class: 'dropcover-card', html: `${icon('drop', 40)}<b>놓으면 엽니다</b><span>SketchUp(.skp) 파일</span>` }));
-    // 휴대폰은 accept의 확장자(.skp)를 시스템 형식으로 못 바꾸면 파일을 고를 수 없게 흐리게 보인다(iOS) — 거르지 않고 고른 뒤 해석기가 알린다
-    const fileInput = h('input', { type: 'file', accept: this.coarseQuery?.matches ? null : SKP_ACCEPT, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
+    // 거르기(accept)는 고를 때 정한다(chooseFile — 281차)
+    const fileInput = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
     fileInput.addEventListener('change', () => {
       const f = fileInput.files?.[0];
       fileInput.value = '';
@@ -1086,12 +1086,24 @@ export class SkpViewerApp implements PanelHost {
     this.phoneQuery?.addEventListener('change', () => this.viewer?.setViewCubeSize(this.viewCubeSize()));
     // 넓은 화면 ↔ 측정 띠 화면이 바뀌면 측정값 칸을 옮긴다
     this.bandQuery?.addEventListener('change', () => this.placeVcb());
+    // 281차: 쓰는 동안 입력 방식이 바뀌면(2-in-1 기기의 태블릿 모드·마우스를 꽂거나 뺌) 걷기 조이스틱(숨으면 걷기도 멈춤)·걷기 안내·측정 안내·
+    // 상태 줄 잠금·고른 안내 글을 그 방식으로(전에는 다른 일이 다시 그릴 때까지 앞 방식 그대로 — 손가락으로 누른 조이스틱이 남아 계속 걸었다)
+    this.coarseQuery?.addEventListener('change', () => {
+      this.refreshCamBar();
+      this.measureTool?.refreshHint();
+      this.refreshStatus();
+    });
   }
 
   // ───────────────────────── 열기 ─────────────────────────
 
   chooseFile(): void {
-    this.els.fileInput.click();
+    const f = this.els.fileInput;
+    // 휴대폰은 accept의 확장자(.skp)를 시스템 형식으로 못 바꾸면 파일을 고를 수 없게 흐리게 보인다(iOS) — 손가락 기기는 거르지 않고 고른 뒤 해석기가 알린다.
+    // 281차: 고를 때의 입력 방식으로(전에는 앱을 띄울 때 한 번 정해 2-in-1 기기를 태블릿 ↔ 노트북으로 바꿔도 처음 값)
+    if (this.coarseQuery?.matches) f.removeAttribute('accept');
+    else f.accept = SKP_ACCEPT;
+    f.click();
   }
 
   async openFile(file: File): Promise<void> {
