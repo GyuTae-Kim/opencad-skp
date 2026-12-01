@@ -120,8 +120,11 @@ export function lost(inside?: Element | null): boolean {
   return !a || a === document.body || !a.isConnected || !!a.closest('[hidden]') || !!inside?.contains(a);
 }
 
-/** 쓸 수 있는 곳인지: 문서에 붙어 있고 숨은 곳 밖이며 꺼지지 않음(측정 조각 notifyGuides의 숨김 판정과 같음 — 134·136·137차) */
-const usable = (el: HTMLElement): boolean => el.isConnected && !el.closest('[hidden]') && !(el as HTMLButtonElement).disabled;
+/**
+ * 쓸 수 있는 곳인지: 문서에 붙어 있고 숨은 곳 밖이며 꺼지지 않음(측정 조각 notifyGuides의 숨김 판정과 같음 — 134·136·137차).
+ * 296차: 그려지는 곳(checkVisibility — CSS로 숨은 좁은 화면 전용·넓은 화면 전용 단추는 초점을 받지 못해 문서로 빠졌다. 없는 브라우저는 그대로)
+ */
+const usable = (el: HTMLElement): boolean => el.isConnected && !el.closest('[hidden]') && !(el as HTMLButtonElement).disabled && el.checkVisibility?.() !== false;
 
 /** 초점이 사라졌으면(또는 곧 숨길 inside 안이면) el로 옮긴다(키보드 사용자가 제자리를 잃지 않게 — 스크롤은 그대로) */
 export function focusIfLost(el: HTMLElement | null | undefined, inside?: Element | null): void {

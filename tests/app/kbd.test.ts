@@ -322,7 +322,8 @@ describe('줄 목록을 통째로 다시 그려도 초점을 가까운 줄로(18
     // 앱 원문: ✕·「모두 지우기」는 지운 뒤 refreshRecent, refreshRecent는 다시 그리기 앞에 부르고 그린 뒤 돌려준 함수를 부른다.
     // 갈 곳이 없으면 처음 화면 첫 버튼(「파일 열기」 — 알림 ✕·새 판 「나중에」와 같은 자리)
     const app = readFileSync(resolve(__dirname, '../../src/app/app.ts'), 'utf8');
-    expect(app).toContain("del.addEventListener('click', () => void this.recent.remove(e.id).then(() => this.refreshRecent()));");
+    // 296차: ✕는 마우스 두 번 누름의 둘째 click(detail 2 이상)을 지우지 않는다(다시 그린 다음 줄 ✕가 받아 둘을 지웠다 — resize296 (A2)), 지우는 꼴은 그대로
+    expect(app).toContain("del.addEventListener('click', (ev) => ev.detail < 2 && void this.recent.remove(e.id).then(() => this.refreshRecent()));");
     expect(app).toContain("clear.addEventListener('click', () => void this.recent.clear().then(() => this.refreshRecent()));");
     expect(app).toMatch(
       /const back = keepRowFocus\(this\.recentCard, this\.recentList, \(\) => this\.els\.start\.querySelector\('button'\)\);\n\s*this\.recentList\.replaceChildren\(\.\.\.list\.map\(\(e\) => this\.recentRow\(e, now\)\)\);\n\s*this\.recentCard\.hidden = !list\.length;\n\s*back\(\);/,

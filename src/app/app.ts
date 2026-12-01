@@ -973,7 +973,9 @@ export class SkpViewerApp implements PanelHost {
     );
     open.addEventListener('click', () => void this.openRecent(e));
     const del = h('button', { class: 'recent-del', title: '목록에서 지우기', 'aria-label': `최근 문서에서 지우기: ${e.name}`, html: icon('close', 16) });
-    del.addEventListener('click', () => void this.recent.remove(e.id).then(() => this.refreshRecent()));
+    // 296차: 마우스 두 번 누름의 둘째 click(detail 2 이상)은 지우지 않는다 — 첫 click이 지우고 다시 그리면 아래 줄 ✕가 같은 자리로 올라와 저장한 문서 둘이 지워졌다(NC 282차 꼴).
+    // 키보드 Enter·Space·코드 click은 detail 0이라 그대로
+    del.addEventListener('click', (ev) => ev.detail < 2 && void this.recent.remove(e.id).then(() => this.refreshRecent()));
     return h('li', { class: 'recent-row' }, open, del);
   }
 
@@ -1080,11 +1082,12 @@ export class SkpViewerApp implements PanelHost {
     let lastWidth = window.innerWidth;
     window.addEventListener('resize', () => {
       const turned = window.innerWidth !== lastWidth;
-      // 263차: 폭이 바뀌어 닫는 메뉴 안 초점은 메뉴 버튼으로(전에는 닫힌 메뉴와 함께 문서로)
+      // 263차: 폭이 바뀌어 닫는 메뉴 안 초점은 메뉴 버튼으로(전에는 닫힌 메뉴와 함께 문서로).
+      // 296차: 그 버튼이 새 폭에서 숨으면(좁은 화면 전용 단면 메뉴 버튼 — 넓은 화면으로) 3D 보기로(전에는 숨은 버튼에 맡겨 문서로)
       const b = this.menuBtn;
       if (turned) this.closeMenu();
       else this.placeMenu();
-      focusIfLost(b);
+      if (b) for (const t of [b, this.viewer?.canvas]) focusIfLost(t);
       lastWidth = window.innerWidth;
       this.applyLayout();
       // 263차: 카메라 띠 높이는 폭(글 줄 수)에 따라 다르다 — 조이스틱·넓은 화면 측정값 칸을 다시 띠 위로, 열린 그림 저장 창의 크기 글은 지금 크기로
@@ -1092,6 +1095,8 @@ export class SkpViewerApp implements PanelHost {
       this.exportDialog?.refit();
       // 폭이 바뀌면(휴대폰을 돌림) 장면 맞춤을 새 종횡비로 — 높이만 바뀌는 주소 막대·시트는 건드리지 않는다
       if (turned) requestAnimationFrame(() => this.refitScene());
+      // 296차: 폭이 바뀌면(휴대폰을 돌림) 잡은 걷기 조이스틱은 뗀 것으로 — 조이스틱이 새 화면 구석으로 옮아 그대로인 손가락 자리로 센 걸음이 끝까지 튀었다
+      if (turned) this.stick.stop();
     });
     // 휴대폰(좁은 화면·낮은 가로 화면)에서는 뷰 큐브를 줄인다
     this.phoneQuery?.addEventListener('change', () => this.viewer?.setViewCubeSize(this.viewCubeSize()));
@@ -3126,10 +3131,11 @@ export class SkpViewerApp implements PanelHost {
   /**
    * 268차: 지금 바꾸는 크기 하나(좁은 화면은 시트 높이, 넓은 화면은 패널 폭)만 저장소의 지금 값에 합쳐 쓴다.
    * 전에는 이 창의 묶음을 통째로 써, 다른 탭이 그 사이 바꾼 다른 크기를 이 창이 연 때의 옛 값으로 지웠다.
-   * 292차: 못 쓴 크기(저장 공간 부족 등)는 쥐었다가 다음 쓰기에 함께 — 전에는 그 뒤 다른 화면 꼴의 크기를 쓰면 못 쓴 크기가 빠졌다
+   * 292차: 못 쓴 크기(저장 공간 부족 등)는 쥐었다가 다음 쓰기에 함께 — 전에는 그 뒤 다른 화면 꼴의 크기를 쓰면 못 쓴 크기가 빠졌다.
+   * 296차: narrow = 쓸 꼴(가르개 끌기는 시작한 꼴 — 끄는 사이 화면 꼴이 바뀌어도 끈 크기를 쓴다)
    */
-  private saveLayout(): void {
-    const l = { ...this.layoutDue, ...(this.narrow ? { sheet: this.layout.sheet } : { panelWidth: this.layout.panelWidth }) };
+  private saveLayout(narrow = this.narrow): void {
+    const l = { ...this.layoutDue, ...(narrow ? { sheet: this.layout.sheet } : { panelWidth: this.layout.panelWidth }) };
     this.layoutDue = storeLayout(l) ? {} : l;
   }
 
@@ -3159,7 +3165,8 @@ export class SkpViewerApp implements PanelHost {
 
   private bindResizer(): void {
     const el = this.els.resizer;
-    let drag: { id: number; x: number; y: number } | null = null;
+    // 296차: n = 끌기를 시작한 꼴(좁은 화면 — 시트 높이, 넓은 화면 — 패널 폭)
+    let drag: { id: number; x: number; y: number; n: boolean } | null = null;
     const moveTo = (clientX: number, clientY: number): void => {
       const ws = this.els.workspace.getBoundingClientRect();
       if (this.narrow) {
@@ -3180,7 +3187,7 @@ export class SkpViewerApp implements PanelHost {
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, n: this.narrow };
       moved = false;
       try {
         el.setPointerCapture(e.pointerId);
@@ -3191,6 +3198,8 @@ export class SkpViewerApp implements PanelHost {
     });
     el.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id || (!moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4)) return;
+      // 296차: 끄는 사이 넓은 ↔ 좁은 화면이 바뀌면(창 크기·돌림·확대) 끌기를 끝낸다 — 전에는 다음 움직임이 다른 방향 크기(폭을 끌다 시트 높이)를 손 자리로 정해 튀었다
+      if (drag.n !== this.narrow) return end(e);
       moved = true;
       moveTo(e.clientX, e.clientY);
     });
@@ -3200,9 +3209,11 @@ export class SkpViewerApp implements PanelHost {
     });
     const end = (e: PointerEvent): void => {
       if (!drag || e.pointerId !== drag.id) return;
+      // 296차: 끈 크기는 시작한 꼴의 칸으로(전에는 뗄 때 꼴의 칸을 써 — 꼴이 바뀐 뒤 떼면 끈 크기가 저장되지 않았다)
+      const n = drag.n;
       drag = null;
       el.classList.remove('dragging');
-      this.saveLayout();
+      this.saveLayout(n);
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
