@@ -126,7 +126,8 @@ describe('154차: 복사 결과를 알릴 곳(넓은 마우스 화면·측정을
 
   it('앱: 복사 결과는 띠가 보이면 띠 잠깐 알림, 아니면 알림 상자(성공 info·실패 error — 그림 저장 실패·2점 투시 안내와 같은 길), 띠 밖에서 부르는 길은 복사뿐 — 떠 있는 경고·오류는 덮어쓰지 않음', () => {
     const app = readFileSync(resolve(__dirname, '../../src/app/app.ts'), 'utf8');
-    expect(app).toMatch(/import \{ FlashNote, barShown, noticeFree \} from '\.\/flash';/);
+    // 291차: 숨었다 보인 알림 칸 다시 붙이기(sayShown)도 같은 모듈에서
+    expect(app).toMatch(/import \{ FlashNote, barShown, noticeFree, sayShown \} from '\.\/flash';/);
     const copy = app.slice(app.indexOf('  copyMeasure(which'), app.indexOf('  clearMeasureLog(): void'));
     expect(copy).toMatch(
       /void copyText\(text\)\.then\(\(ok\) => \{\n\s*const t = ok \? '복사했습니다' : '복사하지 못했습니다';\n(?:\s*\/\/[^\n]*\n)*\s*if \(barShown\(this\.els\.measureBar, this\.bandQuery\)\) this\.flashMeasure\(t\);\n\s*else this\.showNotice\(ok \? 'info' : 'error', t, '', true\);\n\s*\}\);/,

@@ -686,6 +686,8 @@ describe('214차: 다른 언어 화면에 앱 한국어가 남지 않는다(WCAG
     const bytes = sampleSkpBytes(undefined, (s) => s);
     const d = createDoc(SAMPLE_NAME, bytes.length, { scene: skpToScene(bytes, { name: SAMPLE_NAME, outline: true }), ms: 12 });
     a.doc = d;
+    // 291차: 실제 앱처럼 패널에도 문서를 — 패널이 보이는 동안 측정 안내·결과는 패널 아래 띠(aria-live)가 알리고 측정 띠 결과 글은 알림을 끈다(두 칸이 거듭 읽지 않게)
+    a.panel.show(d);
     a.refreshChrome();
     const fv = fakeViewer(a);
     const live = (): string => document.querySelector('.kp-live')?.textContent ?? '';

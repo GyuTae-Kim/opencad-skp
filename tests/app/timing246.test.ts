@@ -56,6 +56,10 @@ const TIMED: Record<number, Row> = {
   14: { what: '머물러 끌어오기', verdict: '셈 밖', why: '띄우는 추론' },
   15: { what: '정밀 조준 길게 누르기', verdict: '셈 밖', why: '띄우는 손짓 판정' },
   16: { what: '워커 무늬 받기 한 차례 쉬기', verdict: '셈 밖', why: '화면 없음' },
+  // 291차(화면 낭독기 알림 홍수·누락): 알림 칸을 닫지 않고 한 박자 뒤·멈춘 뒤 한 번 읽게 하는 시계 셋
+  17: { what: '숨었다 보인 알림 칸 글 다시 붙이기(sayShown)', verdict: '셈 밖', why: '0.1초 뒤 같은 마디를 다시 붙여 읽게 함 — 닫지 않음' },
+  18: { what: '구성 찾기 찾은 수 멈춘 뒤 알리기', verdict: '셈 밖', why: '입력이 1초 멈추면 알림을 켜고 한 번 — 닫지 않음' },
+  19: { what: '측정 툴팁 멈춘 뒤 알리기', verdict: '셈 밖', why: '글이 0.5초 그대로면 알림을 켜고 한 번 — 닫지 않음' },
 };
 
 /** src의 시간 함수 부름 — 파일(src 기준) → [수, 표 줄(파일 안 차례)] */
@@ -64,17 +68,17 @@ const CALLS: Record<string, [count: number, rows: number[]]> = {
   'app/app.ts': [3, [2, 3, 4]],
   'app/dimmarks.ts': [1, [7]],
   'app/exporter.ts': [2, [8, 9]],
-  'app/flash.ts': [1, [1]],
-  'app/infotab.ts': [1, [5]],
+  'app/flash.ts': [2, [1, 17]],
+  'app/infotab.ts': [2, [18, 5]],
   'app/kbd.ts': [1, [10]],
-  'app/measure.ts': [4, [12, 13, 14, 15]],
+  'app/measure.ts': [5, [12, 13, 14, 15, 19]],
   'app/picklist.ts': [1, [11]],
   'worker/textures.ts': [1, [16]],
 };
 
 const SRC = resolve(__dirname, '../../src');
 const TIMER = /\b(?:setTimeout|setInterval|requestIdleCallback)\(/g;
-const ROWS = Array.from({ length: 16 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 19 }, (_, i) => i + 1);
 
 describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
   it('src의 시간 함수 부름이 모두 표(CALLS)에 들고 그 줄이 판정을 가진다 — 새 자리는 표에 더해야 통과, 애니메이션·전환 끝으로 닫는 길과 CSS 키프레임은 없다', () => {
@@ -99,9 +103,9 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
       if (r.verdict === '셈 밖') expect(r.why, n).toBeTruthy();
       else expect([r.kind, r.act, r.hold, r.other, r.close].every((t) => !!t) && r.ms! > 0, n).toBe(true);
     }
-    // 셈: 시간으로 닫는 내용 1(고친 것 1 — 동작 버튼이 든 것 0), 셈 밖 15
+    // 셈: 시간으로 닫는 내용 1(고친 것 1 — 동작 버튼이 든 것 0), 셈 밖 18(291차 +3 — 알림을 닫지 않는 다시 붙이기·멈춘 뒤 알리기)
     const by = (v: Verdict): number => Object.values(TIMED).filter((r) => r.verdict === v).length;
-    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([1, 0, 15]);
+    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([1, 0, 18]);
   });
 
   it('앱: 잠깐 알림 칸에는 버튼이 없고(읽기만) 부르는 곳 둘은 기본 1.6초, 동작 버튼이 든 알림 상자(✕·다시 시도)·새 판 띠(새로 고침)에는 시간 닫힘이 없다 — app.ts 타이머 셋은 표 2·3·4', () => {

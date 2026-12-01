@@ -276,14 +276,13 @@ export function renderOutline(p: TabPanel, d: SkpDoc): void {
   const list = treeBox('plist', '그룹·컴포넌트');
   const found = h('p', { class: 'hint search-note', hidden: true, 'aria-live': 'polite' });
   const cut = h('p', { class: 'hint', hidden: true }, `처음 ${fmtCount(LIST_LIMIT)}개만 보입니다.`);
-  const fill = (): void => {
+  const fill = (typed = false): void => {
     list.innerHTML = '';
     const q = normalizeQuery(d.outlineQuery);
     const res = q ? searchOutline(d.outline, d.outlineQuery) : null;
     const rows = res ? res.rows : d.outline.slice(0, LIST_LIMIT);
     for (const r of rows) list.append(outlineRow(p, d, r));
-    found.hidden = !res;
-    if (res) found.textContent = foundText(res.total, res.rows.length);
+    putFound(found, res ? foundText(res.total, res.rows.length) : null, typed);
     cut.hidden = !!res || d.outline.length <= LIST_LIMIT;
     p.refreshSelection();
     p.refreshVisibility();
@@ -416,7 +415,7 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
     }
   };
   // 찾는 글이 있으면 맞는 노드만 한 줄씩(경로와 함께), 없으면 나무
-  const fill = (): void => {
+  const fill = (typed = false): void => {
     list.innerHTML = '';
     rows = 0;
     cut = false;
@@ -424,11 +423,10 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
     if (normalizeQuery(d.outlineQuery)) {
       const res = searchTree(t, d.outlineQuery);
       for (const n of res.nodes) list.append(searchRow(p, d, t, n));
-      found.hidden = false;
-      found.textContent = foundText(res.total, res.nodes.length);
+      putFound(found, foundText(res.total, res.nodes.length), typed);
       cutNote.hidden = true;
     } else {
-      found.hidden = true;
+      putFound(found, null, typed);
       const loose = d.outline.find((r) => r.kind === 'loose');
       if (loose) list.append(outlineRow(p, d, loose));
       addChildren(-1);
@@ -455,8 +453,34 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
   renderDefinitions(p, d, treeDefinitionCounts(t), '컴포넌트 정의별 개수(모든 단계)');
 }
 
-/** 구성 찾기 칸: 이름·정의·태그로 거른다(글자를 칠 때마다 목록만 다시 그린다, Esc로 지운다) */
-function searchBox(d: SkpDoc, refill: () => void): HTMLElement {
+/** 291차: 찾은 수 글 칸마다 입력이 멈춘 뒤 알릴 시계 */
+const foundCalm = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+/** 291차: 칠 때 찾은 수 글이 이만큼 그대로면(입력이 멈춤) 알린다 */
+const FOUND_CALM_MS = 1000;
+
+/**
+ * 291차(WCAG 4.1.3 — 알림 홍수·누락): 찾은 수 글(aria-live — null이면 숨김). 보이는 글은 곧바로 바꾸고, 글자를 칠 때(typed — 120 ms 미룸이라 전에는 한 글자마다
+ * 읽는 줄이 쌓였다)는 알림을 끈 채(aria-live off) 입력이 FOUND_CALM_MS 멈추면 켜고 마디를 다시 붙여 한 번 알린다(같은 찾은 수·처음 보인 칸도 읽힘).
+ * 다시 그리기·Esc 비움(typed 아님)은 알리지 않는다
+ */
+function putFound(el: HTMLElement, text: string | null, typed: boolean): void {
+  clearTimeout(foundCalm.get(el));
+  el.hidden = text === null;
+  el.setAttribute('aria-live', typed ? 'off' : 'polite');
+  if (text === null) return;
+  el.textContent = text;
+  if (typed)
+    foundCalm.set(
+      el,
+      setTimeout(() => {
+        el.setAttribute('aria-live', 'polite');
+        el.replaceChildren(...el.childNodes);
+      }, FOUND_CALM_MS),
+    );
+}
+
+/** 구성 찾기 칸: 이름·정의·태그로 거른다(글자를 칠 때마다 목록만 다시 그린다 — 찾은 수는 멈춘 뒤 알림, Esc로 지운다) */
+function searchBox(d: SkpDoc, refill: (typed?: boolean) => void): HTMLElement {
   // 칸 앞 보이는 이름표(for)가 이름(250차 — WCAG 3.3.2: 전에는 자리 글만 보여 치면 사라졌고 이름은 따로 달았다). 글은 그때 자리 글·이름이던 같은 글이라
   // 이름 = 보이는 글(172차 — 2.5.3), 무엇을 찾는지는 찾기 영역 이름으로. id는 하나(패널은 하나, 찾기 칸은 구성 탭에 하나 — 다시 그려도 같은 그림)
   const find = '이름·정의·태그로 찾기';
@@ -473,7 +497,7 @@ function searchBox(d: SkpDoc, refill: () => void): HTMLElement {
   input.addEventListener('input', () => {
     d.outlineQuery = input.value;
     clearTimeout(timer);
-    timer = window.setTimeout(refill, 120);
+    timer = window.setTimeout(() => refill(true), 120);
   });
   input.addEventListener('keydown', (e) => {
     // 285차: 화면 자판의 Enter(찾기)는 손가락 기기에서 자판만 내린다 — 찾기는 칠 때마다 걸러 두어 넣을 것이 없는데, 전에는 Enter가 아무 일도 하지 않아

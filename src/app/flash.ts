@@ -120,6 +120,8 @@ const lastSaid = new WeakMap<HTMLElement, { text: string; frame: number }>();
  * 측정 띠·상태 줄의 221차 「잠글 방향이 없습니다」는 다시 그리는 조립 글의 한 조각이라 측정 도구 상태(noLockAgain)로 같은 규칙을 따른다
  */
 export function sayLive(el: HTMLElement, text: string, again = false): void {
+  // 291차: 숨은 칸에 넣으면(부른 쪽이 곧 보임 — 측정 띠 잠깐 알림·측정값 칸 알림) 칸이 트리에 든 뒤 다시 붙인다(sayShown)
+  if (el.hidden && text) sayShown(el);
   const last = lastSaid.get(el);
   if (last?.frame) cancelAnimationFrame(last.frame);
   let frame = 0;
@@ -131,4 +133,15 @@ export function sayLive(el: HTMLElement, text: string, again = false): void {
     });
   } else el.textContent = text;
   lastSaid.set(el, { text, frame });
+}
+
+/**
+ * 291차 (마)(WCAG 4.1.3): 글이 든 채 숨김에서 보이거나 떼었다 붙인 알림 칸(role=status·aria-live polite)은 칸과 글이 함께 접근성 트리에 들어
+ * 화면 낭독기가 바뀜으로 읽지 않는다(칸 생김만 — alert만 뜰 때 읽힘). 칸이 트리에 든 뒤(0.1초) 든 마디를 그대로 떼었다 다시 붙여 바뀜으로 읽게 한다 —
+ * 보이는 글은 그대로이고, 번역층은 마디마다 옮긴 기록이 있어 다시 옮기지 않는다(i18n.ts update). 그때 칸이 숨었으면 그대로
+ */
+export function sayShown(el: Element): void {
+  setTimeout(() => {
+    if (!el.closest('[hidden]')) el.replaceChildren(...el.childNodes);
+  }, 100);
 }

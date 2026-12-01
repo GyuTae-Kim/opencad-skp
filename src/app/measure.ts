@@ -622,6 +622,9 @@ const REDO_PATHS = '<path d="M20.5 7.5v5.5H15"/><path d="M3.5 17a8.5 8.5 0 0 1 1
 /** 정밀 조준 십자선(반지름 16에 팔 6과 흰 테)이 차지하는 반지름 — 결과 글이 비켜 간다 */
 const RETICLE_AVOID_R = 24;
 
+/** 291차: 툴팁 글이 이만큼 그대로면(마우스가 멈춤) 알린다 — 끌어온 점 머무르기(코어 TRACK_DWELL_MS)와 같은 0.5초 */
+const TIP_CALM_MS = 500;
+
 /** 되돌리기 목록 한 칸: 그때의 안내점·안내선 배열과 숨긴 안내(배열·모음은 고치지 않고 늘 새로 만들므로 통째로 기억한다) */
 interface GuideSnapshot {
   pts: V3[];
@@ -1379,6 +1382,9 @@ export class MeasureTool {
   private haloNow: string | null = null;
   private readonly layer: HTMLDivElement;
   private readonly tip: HTMLDivElement;
+  /** 291차: 툴팁에 마지막으로 넣은 글(바뀔 때만 넣는다 — 숨으면 '')과 글이 멈춘 뒤 한 번 알릴 시계 */
+  private tipSaid = '';
+  private tipCalm: ReturnType<typeof setTimeout> | undefined;
   /** 툴팁 칸(168차): aria-hidden인 덧그림 층 밖, 그 층 바로 뒤 형제 */
   private readonly tipBox: HTMLDivElement;
   private readonly off: (() => void)[] = [];
@@ -4191,10 +4197,26 @@ export class MeasureTool {
     // 242차: Esc로 닫은 마우스·펜 툴팁(tipOff)은 다시 띄울 때까지 숨긴다
     if (!c || !text || this.dragging || (this.tipOff && (c.type === 'mouse' || c.type === 'pen'))) {
       el.style.display = 'none';
+      // 291차: 숨으면 다음에 뜬 글은 같은 글이어도 새 글(멈춘 뒤 다시 알림)
+      this.tipSaid = '';
+      clearTimeout(this.tipCalm);
       return;
     }
     // 지금 화면 언어의 글로 재어 놓는다(localize — 번역층이 나중에 바꾸면 한국어 글 크기로 놓인다)
-    el.textContent = this.opts.localize ? this.opts.localize(text) : text;
+    const said = this.opts.localize ? this.opts.localize(text) : text;
+    // 291차(WCAG 4.1.3 — 알림 홍수): 마우스를 따라 그리기 틀마다 바뀌는 글(추정 이름·진행 중 길이·각도)은 알림을 끈 채(aria-live off) 보이기만 하고,
+    // 글이 TIP_CALM_MS 그대로면 켜고 마디를 다시 붙여 한 번 알린다(멈춘 자리 — 뜬 칸도 그때 읽힘). 전에는 role=status 칸 글이 1초에 수십 번 바뀌고
+    // 궤도 끌기 동안에도 같은 글을 틀마다 새 마디로 넣어 읽는 줄이 쌓였다. 같은 글은 다시 넣지 않는다
+    if (said !== this.tipSaid) {
+      this.tipSaid = said;
+      el.textContent = said;
+      el.setAttribute('aria-live', 'off');
+      clearTimeout(this.tipCalm);
+      this.tipCalm = setTimeout(() => {
+        el.removeAttribute('aria-live');
+        el.replaceChildren(...el.childNodes);
+      }, TIP_CALM_MS);
+    }
     // 가상 커서(59차)는 알림 칸이 이 글과 좌표를 함께 읽는다 — 툴팁 알림(role=status)은 두 번 읽히지 않게 감춘다
     if (c.type === 'keyboard') el.setAttribute('aria-hidden', 'true');
     else el.removeAttribute('aria-hidden');
