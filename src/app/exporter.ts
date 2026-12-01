@@ -241,8 +241,12 @@ export function downloadBlob(b: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
+/** 278차: 아직 걷지 않은 앞 인쇄 쪽의 걷기(afterprint가 오지 않는 휴대폰은 60초 남는다 — 그 사이 다시 인쇄하면 쪽 둘의 그림이 함께 찍혔다) */
+let lastPrint: (() => void) | null = null;
+
 /** 인쇄: 인쇄 전용 쪽(그림 한 장과 이름·날짜)을 붙이고 인쇄 창을 연 뒤 지운다 */
 export function printImage(b: Blob, title: string): void {
+  lastPrint?.();
   const url = URL.createObjectURL(b);
   const sheet = h(
     'div',
@@ -253,12 +257,15 @@ export function printImage(b: Blob, title: string): void {
     // 264차: 이름은 파일 글 묶음(translate="no" — 방향을 가둔다)으로 — 이름의 방향 바꿈 글자(U+202E)가 뒤 날짜까지 거꾸로 찍던 것
     h('p', { class: 'print-cap', 'data-i18n-skip': '' }, h('span', { translate: 'no' }, title), ` · ${new Date().toLocaleDateString(document.documentElement.lang || undefined)}`),
   );
-  document.body.append(sheet);
+  // 278차: body 맨 앞에 — 인쇄 매체 규칙(styles.css `body > .print-sheet ~ *`)이 쪽이 있을 때만 그 뒤(앱 화면)를 숨긴다
+  document.body.prepend(sheet);
   const done = (): void => {
     window.removeEventListener('afterprint', done);
     sheet.remove();
     URL.revokeObjectURL(url);
+    if (lastPrint === done) lastPrint = null;
   };
+  lastPrint = done;
   window.addEventListener('afterprint', done);
   const img = sheet.querySelector('img')!;
   const go = (): void => {
