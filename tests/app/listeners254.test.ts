@@ -268,7 +268,7 @@ describe('254차: 실제 앱 — 모형을 다시 열고 창·측정·메뉴를 
     }
     const s2 = opened[1]!;
     expect(opened[4], '모형 열기 2번째 → 5번째').toEqual(s2);
-    // 셈이 비지 않는다: 앱·측정 도구의 창 키(캡처 둘)·창 blur·끌어 놓기, 3D 보기 칸 누름(앱·측정 도구·겹친 것 목록), 미디어 질의 change(앱 셋 + 코어), 관찰자(번역층 둘·덧그림 층·측정 도구 막대·코어)
+    // 셈이 비지 않는다: 앱·측정 도구의 창 키(캡처 둘)·창 blur·끌어 놓기, 3D 보기 칸 누름(앱·측정 도구·겹친 것 목록), 미디어 질의 change(앱 넷 — 281차 coarse + 코어), 관찰자(번역층 둘·덧그림 층·측정 도구 막대·코어)
     expect(s2['window keydown 캡처']).toBeGreaterThanOrEqual(2);
     expect(s2['window blur']).toBeGreaterThanOrEqual(1);
     expect(s2['window drop']).toBe(1);
@@ -448,6 +448,8 @@ const LINES: Record<'global' | 'obs' | 'media', Record<string, RowA[]>> = {
       ['M2', /^\s*media\('\(prefers-color-scheme: dark\)'\)\?\.addEventListener\('change', \(e\) => \{$/],
       ['M3', /^\s*this\.phoneQuery\?\.addEventListener\('change', /],
       ['M4', /^\s*this\.bandQuery\?\.addEventListener\('change', /],
+      // 281차: 입력 방식(손가락 ↔ 마우스·키보드)이 바뀌면 조이스틱·걷기·측정 안내를 다시(앱이 사는 동안 하나 — 떼지 않음)
+      ['M7', /^\s*this\.coarseQuery\?\.addEventListener\('change', \(\) => \{$/],
     ],
     'app/texlimits.ts': [
       ['M5', /^\s*out\.coarse = matchMedia\('\(pointer: coarse\)'\)\.matches;$/],
@@ -475,7 +477,7 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
       { from: '  private buildStart(): HTMLElement {', to: '  private buildRecent(): HTMLElement {', row: 'B1', parts: { B: 3 } },
       { from: '  private buildRecent(): HTMLElement {', to: '  private async refreshRecent(): Promise<void> {', row: 'B1', parts: { B: 1 } },
       { from: '  private recentRow(', to: '  async openRecent(', row: 'C1', parts: { C: 2 } },
-      { from: '  private bindWindow(): void {', to: '  chooseFile(): void {', row: 'A1~A7·A15·M2~M4', parts: { A: 8, M: 3 } },
+      { from: '  private bindWindow(): void {', to: '  chooseFile(): void {', row: 'A1~A7·A15·M2~M4·M7', parts: { A: 8, M: 4 } },
       { from: '  private watchCanvas(', to: '  private onPick(', row: 'B2', parts: { B: 7 } },
       { from: '  private renderMeasureLog(): void {', to: '  select(sel: Selection | null): void {', row: 'C1', parts: { C: 3 } },
       { from: '  private renderSceneTabs(): void {', to: '  stepPage(delta: 1 | -1): void {', row: 'C1', parts: { C: 3 } },
@@ -562,16 +564,16 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
       }
       expect(lineCount(text, ADD) - inSlices, `${f} 몸통 밖`).toBe(sum(s.rest?.parts));
     }
-    // 셈(progress.md): 창·문서 듣기 다는 줄 16(A1~A16 — A15는 270차, A16은 277차)·떼는 줄 4(A11·A12·A13·A14 — 측정 도구 A8·A16·A9는 off 목록의 도우미 줄이 뗌), matchMedia 줄 7(M1~M6), 관찰자 만들기 4·끊기 4줄.
-    // addEventListener 줄 165 = 창 글자 꼴 13(A — window 12·ownerDocument 1) + change 3(M) + 오래 사는 칸 80(B) + 셈 밖 69(C)
+    // 셈(progress.md): 창·문서 듣기 다는 줄 16(A1~A16 — A15는 270차, A16은 277차)·떼는 줄 4(A11·A12·A13·A14 — 측정 도구 A8·A16·A9는 off 목록의 도우미 줄이 뗌), matchMedia 줄 8(M1~M7 — M7은 281차), 관찰자 만들기 4·끊기 4줄.
+    // addEventListener 줄 166 = 창 글자 꼴 13(A — window 12·ownerDocument 1) + change 4(M) + 오래 사는 칸 80(B) + 셈 밖 69(C)
     const rowsOf = (g: 'global' | 'obs' | 'media'): string[] => Object.values(LINES[g]).flatMap((r) => r.map(([row]) => row));
     expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
     expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌']);
-    expect(rowsOf('media')).toHaveLength(7);
+    expect(rowsOf('media')).toHaveLength(8);
     expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
     const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
     const by = (k: keyof Parts): number => parts.reduce((a, p) => a + (p[k] ?? 0), 0);
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([13, 3, 80, 69, 165]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([13, 4, 80, 69, 166]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

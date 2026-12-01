@@ -3733,8 +3733,8 @@ export class MeasureTool {
     this.dropResult();
   }
 
-  /** 안내 글(바뀌면 onHint)과 잠금·화살표 평면(바뀌면 onLock) 알리기 */
-  private refreshHint(): void {
+  /** 안내 글(바뀌면 onHint)과 잠금·화살표 평면(바뀌면 onLock) 알리기. 281차: 앱도 부른다 — 입력 방식(손가락 ↔ 마우스·키보드)이 바뀌면 그 방식의 안내로 */
+  refreshHint(): void {
     const h = measureHint(this.modeValue, this.pts.length, !!this.resultValue, this.opts.touch?.() ?? false, this.edgeStart, this.guideOn);
     if (h !== this.lastHint) {
       this.lastHint = h;
