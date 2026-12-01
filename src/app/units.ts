@@ -324,9 +324,11 @@ export function parseAngle(text: string, decimalComma = false): number | null {
 
 /**
  * 길이·각도 글 머리(271차 — parseLength·parseAngle 한 곳): 앞의 반올림 표시(~)와 부호(−·-는 반대 방향)를 뗀다 → [부호, 나머지].
- * 칸·측정 글은 반올림 표시가 부호 앞이라(formatLength 「~ -12 mm」 — 측정 띠 축 성분 dx·dy·dz) 전에는 그 글을 다시 붙여 넣으면 읽지 못했다
+ * 칸·측정 글은 반올림 표시가 부호 앞이라(formatLength 「~ -12 mm」 — 측정 띠 축 성분 dx·dy·dz) 전에는 그 글을 다시 붙여 넣으면 읽지 못했다.
+ * 295차: 전각 ASCII 꼴(U+FF01~FF5E — 한국어·일본어 입력기의 전각 숫자·마침표·쉼표·빼기·단위 글자·따옴표)은 반각으로 읽는다(전에는 뜻이 분명한 「１２．５」를 못 읽은 값으로 버렸다)
  */
 function signed(s: string): [number, string] {
+  s = s.replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
   const m = /^(?:~\s*)?([-+−]?)\s*(?:~\s*)?/.exec(s)!;
   return [m[1] && m[1] !== '+' ? -1 : 1, s.slice(m[0].length)];
 }
