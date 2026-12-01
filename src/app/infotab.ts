@@ -146,7 +146,8 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTM
         'button',
         { class: `scene-card pick${on ? ' sel' : ''}`, 'aria-pressed': on ? 'true' : 'false', title: [name, pg.description].filter(Boolean).join('\n'), 'data-i18n-keep': 'title' },
         url ? h('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'scene-blank', html: icon('scene', 28) }),
-        h('span', { class: 'scene-cap' }, name, d.activePage === i ? chip(uiText('활성'), uiText('파일을 저장할 때 고른 장면')) : null),
+        // 276차: 이름은 제 칸(.scene-name — 말줄임)으로 — 글 마디째면 아주 긴 이름이 뒤 「활성」 칩을 카드 밖으로 밀었다
+        h('span', { class: 'scene-cap' }, h('span', { class: 'scene-name' }, name), d.activePage === i ? chip(uiText('활성'), uiText('파일을 저장할 때 고른 장면')) : null),
       );
       card.addEventListener('click', () => applyPage(i));
       grid.append(card);

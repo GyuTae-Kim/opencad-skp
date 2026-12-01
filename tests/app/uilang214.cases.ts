@@ -43,6 +43,7 @@ import { unsupportedNotice } from '../../src/worker/notice';
 import { catalogs, sourceMessage, translate } from '../../site/i18n.mjs';
 import { header, i32, tlv, u8 } from '../build';
 import { ID13, mfcFile, squareEntities } from '../mfcwrite';
+import { fastClosest } from './fast-closest';
 
 const CODES = ['en', 'ja', 'zh-CN', 'de'] as const;
 const HANGUL = /[가-힣]/;
@@ -331,6 +332,9 @@ export const PARTS = { a: ['en', 'de'], b: ['ja', 'zh-CN'] } as const satisfies 
 
 /** 214차 시험을 그 파일에 둔다: codes는 언어 걸음을 돌 언어, rest는 언어 걸음 밖 시험도 둘지(한 파일에만) */
 export function uilang214(codes: readonly Code[], rest: boolean): void {
+// 276차(시간만 — 단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 — 한글 자리 훑기(hangulSpots)가 요소마다, 번역층이 글 마디마다 부르는 closest의 선택자 다시 풀기가
+// 두 파일 CPU 시간의 절반 가까이였다(276차 표본 — jsdom closest 77·74%: hangulSpots 52·55%, 번역층 24·19%; 그 안 nwsapi parse 45·42%). 도우미 tests/app/fast-closest.ts
+fastClosest();
 beforeAll(async () => {
   // 패널이 기다리지 않고 받는 조각(탭 몸통 — panel.ts loadPanelTabs, 226차부터 정보 탭에 구성·선택 탭 몸통도·속성 사전 — infotab.ts void import)을
   // 미리 받아 둔다(ci-guard 5 — 시험 파일이 끝난 뒤 모듈을 평가하지 않게. 탭 몸통은 패널이 받은 조각을 쥐어야 곧바로 그리므로 패널의 받기로)

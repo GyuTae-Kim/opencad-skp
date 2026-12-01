@@ -758,11 +758,18 @@ input[type='checkbox'] {
   box-shadow: var(--shadow);
 }
 
+/* 276차: 제목 칸 통째 말줄임이면 아주 긴 파일 이름 뒤 「여는 중…」이 잘렸다 — 이름 묶음(파일 글)만 한 줄 말줄임, 뒤 글은 다음 줄로라도 보인다(전체 이름은 알림 칸 — 화면 읽기) */
 .busy-title {
+  font-weight: 600;
+}
+
+.busy-title > [translate='no'] {
+  display: inline-block;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  vertical-align: bottom;
 }
 
 .bar {
@@ -855,8 +862,11 @@ input[type='checkbox'] {
   outline: none;
 }
 
+/* 276차: 겹친 것 목록의 아주 긴 이름(파일 글)은 항목 안에서 끊는다 — min-width: auto면 항목이 메뉴·화면 밖으로 넘치고 뒤 종류 칸이 밀렸다 */
 .menu-item .menu-label {
   flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* 겹친 것 고르기 목록(57차): 이름 뒤 맞은 것의 종류(면·모서리·보조점) — 키 글과 같은 옅은 색(초점·마우스 바탕 위에서도 4.5:1) */
@@ -1059,6 +1069,13 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+/* 276차: 단면 줄 끝 태그 이름(파일 글)은 수 칸과 달리 줄어 줄을 바꾼다 — 아주 긴 이름이 줄을 패널 밖으로 밀었다 */
+.prow .count[translate='no'] {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .chip {
   flex: none;
   padding: 0 6px;
@@ -1128,11 +1145,13 @@ kbd {
   font-size: 12px;
 }
 
+/* 276차: 경고 속 아주 긴 꾸러미 항목 이름(파일 글)은 줄 안에서 끊는다(패널이 가로로 굴렀다) */
 .warns,
 .help {
   margin: 0;
   padding-left: 18px;
   color: var(--text-dim);
+  overflow-wrap: anywhere;
 }
 
 .warns li,
@@ -1435,6 +1454,13 @@ button.scene-card.sel {
   white-space: nowrap;
 }
 
+/* 276차: 장면 이름은 제 칸(span)에서 말줄임 — flex 칸의 글 마디는 익명 항목이라 말줄임이 듣지 않고 아주 긴 이름이 뒤 「활성」 칩을 카드 밖으로 밀었다(전체 이름은 카드 풀이) */
+.scene-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* 3D 보기 위 장면 탭 줄 */
 .scene-tabs {
   position: absolute;
@@ -1697,12 +1723,14 @@ button.scene-card.sel {
   transform: translateX(-50%);
 }
 
+/* 276차: 띄어쓰기 없는 긴 이름(고른 것 카드)은 띠 안에서 끊는다 — 200차는 폭 360px 아래만이라 390px 휴대폰·손가락 태블릿에서 버튼 위로 넘쳤다 */
 .mb-text {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .mb-value {
@@ -2298,6 +2326,7 @@ button.scene-card.sel {
   border-radius: 6px;
 }
 
+/* 276차: 사전 이름·열쇠(파일 글)가 아주 길면 칸 안에서 끊는다 — 이름 칸 min-width: auto가 칩·개수를, 열쇠 칸(104px)이 값 칸을 패널 밖으로 밀었다 */
 .attr-dict > summary {
   display: flex;
   gap: 6px;
@@ -2305,6 +2334,7 @@ button.scene-card.sel {
   padding: 4px 8px;
   font-weight: 600;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 .attr-dict > summary .count {
@@ -2315,6 +2345,10 @@ button.scene-card.sel {
 
 .attr-dict .prop-row {
   padding-inline: 8px;
+}
+
+.attr-dict .k {
+  overflow-wrap: anywhere;
 }
 
 /* 앞부분만 받은 아주 긴 글 값(47차): 전체 값 보기 단추와 읽기 전용 글 칸(고르고 복사) */
@@ -2554,11 +2588,13 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
     object-fit: contain;
   }
 
+  /* 276차: 아주 긴 문서 이름은 쪽 안에서 끊는다(쪽 폭을 넘어 뒤 날짜가 잘렸다) */
   .print-cap {
     margin: 6px 0 0;
     color: #333;
     font: 11px system-ui, sans-serif;
     text-align: center;
+    overflow-wrap: anywhere;
   }
 
   @page {
@@ -3038,6 +3074,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 
 /* 정의별 개수 줄의 이름 단추(키보드·화면 읽기용 — 보이는 모양은 예전 글 그대로) */
+/* 276차: 아주 긴 정의 이름(파일 글)은 칸 안에서 끊는다 — 표 자동 배치가 이름 통째 폭으로 표를 넓혀 패널이 가로로 굴렀다 */
 button.def-cell {
   width: 100%;
   padding: 0;
@@ -3047,6 +3084,7 @@ button.def-cell {
   background: none;
   border: 0;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 /* 메뉴 항목의 키보드 초점: 배경만 바뀌면 마우스 올림과 같고 메뉴 바탕과 대비가 1.2:1이라 안쪽 테두리를 더한다(WCAG 2.4.7 — 언어 목록처럼) */
