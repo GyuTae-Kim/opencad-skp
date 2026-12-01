@@ -338,7 +338,8 @@ export class ExportDialog {
     if (!ctx) return;
     const cv = ctx.viewer.canvas;
     const sizes = exportSizes(cv.clientWidth, cv.clientHeight, window.devicePixelRatio || 1);
-    if (sizes.length < 2) this.opts.double = false;
+    // 280차(WCAG 3.3.7 중복 입력): 2배 크기가 없는 동안(기기 화소 비율 2 이상 — 화면 확대·다른 모니터)은 화면 크기로 내되 고른 2배는 지우지 않는다(다시 생기면 그대로)
+    const double = (): boolean => this.opts.double && sizes.length > 1;
     const radio = (on: boolean, s: ExportSize, label: string, set: () => void): HTMLElement => {
       const input = h('input', { type: 'radio', name: 'export-size' });
       input.checked = on;
@@ -357,7 +358,7 @@ export class ExportDialog {
       // 261차: 그리는 동안 누른 다른 버튼·닫고 다시 연 상자의 버튼은 거절한다(바쁨 깃발 — 전에는 두 그림을 한 뷰어에 겹쳐 찍었다)
       if (!c || this.busy) return;
       const own = this.el;
-      const size = this.opts.double ? sizes[1]! : sizes[0]!;
+      const size = double() ? sizes[1]! : sizes[0]!;
       this.busy = true;
       btn.disabled = true;
       status.textContent = '그림 만드는 중…';
@@ -365,7 +366,7 @@ export class ExportDialog {
         const blob = await renderExport(c, { ratio: size.ratio, transparent: this.opts.transparent, overlays: this.opts.overlays });
         // 261차: 그리는 사이 상자를 닫았으면(✕·Esc·그림 저장 버튼·새 문서) 내보내지 않는다 — 전에는 닫은 뒤에도 내려받고(새 문서 이름으로) 다시 연 상자를 닫았다
         if (this.el !== own) return;
-        const name = exportFileName(this.host.docName(), this.opts.double, this.opts.transparent);
+        const name = exportFileName(this.host.docName(), double(), this.opts.transparent);
         if (kind === 'png') downloadBlob(blob, name);
         else if (kind === 'share') {
           const file = new File([blob], name, { type: 'image/png' });
@@ -405,8 +406,8 @@ export class ExportDialog {
         'fieldset',
         { class: 'ex-group' },
         h('legend', {}, '크기'),
-        radio(!this.opts.double, sizes[0]!, '화면 크기', () => (this.opts.double = false)),
-        sizes[1] ? radio(this.opts.double, sizes[1], '2배 크기', () => (this.opts.double = true)) : null,
+        radio(!double(), sizes[0]!, '화면 크기', () => (this.opts.double = false)),
+        sizes[1] ? radio(double(), sizes[1], '2배 크기', () => (this.opts.double = true)) : null,
       ),
       check(this.opts.transparent, '배경 투명(PNG)', (v) => (this.opts.transparent = v)),
       check(this.opts.overlays, '글·치수·측정 넣기', (v) => (this.opts.overlays = v)),

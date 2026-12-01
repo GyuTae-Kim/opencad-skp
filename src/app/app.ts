@@ -133,6 +133,11 @@ export const NARROW_WIDTH = 760;
 const NARROW_MQ = `(max-width: ${NARROW_WIDTH - 0.02}px)`;
 /** 미디어 질의(matchMedia가 없는 환경이면 null) */
 const media = (q: string): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia(q) : null);
+/** 280차(WCAG 3.3.7 중복 입력): 지금 축 단면의 위치·뒤집기를 문서에 적는다 — 끄거나 다른 축·파일 단면으로 바꾸기 전에(그 축을 다시 켜면 그대로, 새 문서는 새로) */
+const keepAxisSection = (d: SkpDoc, v: Viewer3d): void => {
+  const s = v.section;
+  if (s?.axis) (d.axisSections ??= {})[s.axis] = { t: s.t, flip: s.flip };
+};
 /** 뷰 큐브 한 변(CSS 화소): 넓은 화면 · 좁은 화면 */
 export const VIEW_CUBE_WIDE = 112;
 export const VIEW_CUBE_NARROW = 76;
@@ -2309,6 +2314,7 @@ export class SkpViewerApp implements PanelHost {
     const v = this.viewer;
     if (!d || !v || !fileSections) return;
     const r = fileSections.sectionPlanesFor(d, list, this.caps);
+    keepAxisSection(d, v);
     v.setSections(r.planes.length ? r.planes : null);
     d.fileSections = r.applied;
     d.sectionSkipped = r.skipped;
@@ -2965,17 +2971,19 @@ export class SkpViewerApp implements PanelHost {
 
   // ───────────────────────── 단면 ─────────────────────────
 
-  /** 단면 축 고르기(null = 끔). 같은 축이면 위치는 그대로, 새 축이면 가운데 */
+  /** 단면 축 고르기(null = 끔). 앞서 켠 축이면 그 위치·뒤집기, 처음 켜는 축이면 가운데 */
   setSectionAxis(axis: SectionAxis | null): void {
     const v = this.viewer;
-    if (!v || !this.doc) return;
+    const d = this.doc;
+    if (!v || !d) return;
+    keepAxisSection(d, v);
     // 축 단면은 파일 단면을 대신한다
-    this.doc.fileSections = [];
-    this.doc.sectionSkipped = { scope: 0, limit: 0 };
+    d.fileSections = [];
+    d.sectionSkipped = { scope: 0, limit: 0 };
     if (!axis) v.setSection(null);
     else {
-      const cur = v.section;
-      v.setSectionAxis(axis, cur && cur.axis === axis ? cur.t : 0.5, { caps: this.caps, outline: true, plane: true });
+      const was = d.axisSections?.[axis];
+      v.setSectionAxis(axis, was?.t ?? 0.5, { caps: this.caps, outline: true, plane: true, flip: !!was?.flip });
     }
     this.refreshToolbar();
   }

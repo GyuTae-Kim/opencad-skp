@@ -3,7 +3,7 @@
  * 해석기가 scene.meta에 적은 것(판·단위·통계·tagStats·materialStats·outline·tree·extraItems)을 안전하게 읽어 화면용 꼴로 바꾼다.
  * meta가 비었거나 옛 꼴이어도 장면(그물 이름·묶음)에서 최소한의 목록을 만든다.
  */
-import type { IndexRange, Pick3d, RangeSelection, Scene3d, SceneIssue } from 'opencad-viewer3d';
+import type { IndexRange, Pick3d, RangeSelection, Scene3d, SceneIssue, SectionAxis } from 'opencad-viewer3d';
 import type { SkpImages } from '../images';
 import type {
   SkpAnnotationItems,
@@ -292,6 +292,8 @@ export interface SkpDoc {
   fileSections: number[];
   /** 마지막으로 적용하려던 파일 단면 가운데 적용하지 못한 수: 그 그룹만 자를 수 없는 그룹 안 단면 · 코어 평면 수 한도를 넘은 것 */
   sectionSkipped: { scope: number; limit: number };
+  /** 280차(WCAG 3.3.7 중복 입력): 축 단면마다 마지막 위치(장면 범위 안 0~1)·뒤집기 — 끄거나 다른 축·파일 단면으로 갔다 그 축을 다시 켜면 그대로(이 문서 동안만) */
+  axisSections?: Partial<Record<SectionAxis, { t: number; flip: boolean }>>;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
