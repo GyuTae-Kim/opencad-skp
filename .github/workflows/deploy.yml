@@ -57,12 +57,32 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Start installing Korean glyphs and warming Chrome in the background
+      # 287차(NC 270차 꼴): 한글 글꼴은 휴대폰 검사(mobile-validation.yml)와 같은 캐시 길 — 같은 열쇠(러너 이미지 ImageOS·CPU·ImageVersion)·같은 스크립트
+      # (.github/korean-glyphs.sh — 캐시가 있으면 / 에 풀고, 없으면 apt). 이 작업은 main에서 돌아 여기서 남긴 캐시는 모든 PR이 받는다(PR 실행이 남긴 캐시는
+      # 그 PR에서만 — 기준 빌드 캐시와 같은 까닭, CI 3차). NC는 배포 작업 끝에 찾기만(lookup-only) 하고 없을 때만 깔아 남기지만, SKP는 이 작업이 기준 세 번을
+      # 재려고 글꼴을 어차피 깔므로 받아 풀어 쓰고, 받지 못해 이미지 목록으로 깔았을 때만(처음·이미지 판이 바뀜) 묶은 파일을 맨 끝에 남긴다
+      - name: Pick the Korean glyph cache key
+        id: glyph-key
+        run: |
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+          echo "key $k"
+      - name: Restore the Korean glyph files of the last install
+        id: glyph-cache
+        if: steps.glyph-key.outputs.key != 'none'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/noto-cjk
+          key: ${{ steps.glyph-key.outputs.key }}
+      - name: Start warming Chrome in the background
         run: |
           mkdir -p "$RUNNER_TEMP/bg"
-          nohup sh -c 'rc=1; for i in 1 2 3; do if sudo apt-get update -qq -o Acquire::Retries=3 && sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 fonts-noto-cjk; then rc=0; break; fi; echo "fonts install attempt $i failed"; sleep 5; done; echo $rc > "$RUNNER_TEMP/bg/fonts.rc"' > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
           nohup sh -c 't=$(date +%s%N); timeout 60 "$(command -v google-chrome-stable || command -v google-chrome)" --headless --no-sandbox --disable-dev-shm-usage --enable-unsafe-swiftshader --user-data-dir="$RUNNER_TEMP/bg/warm-profile" --dump-dom about:blank > /dev/null 2>&1; w=$?; echo "chrome warm-up exit $w in $(( ($(date +%s%N) - t) / 1000000 )) ms"; echo 0 > "$RUNNER_TEMP/bg/warm.rc"' > "$RUNNER_TEMP/bg/warm.log" 2>&1 &
       - uses: actions/checkout@v5
+      - name: Start installing Korean glyphs in the background
+        env:
+          GLYPH_STAGE: ${{ steps.glyph-key.outputs.key != 'none' && steps.glyph-cache.outputs.cache-hit != 'true' && '1' || '0' }}
+        run: nohup sh .github/korean-glyphs.sh > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -80,11 +100,14 @@ jobs:
           key: mobile-baseline-${{ github.sha }}
           fail-on-cache-miss: true
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
+        id: audit-tools
         timeout-minutes: 5
         run: |
           until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ] && [ -e "$RUNNER_TEMP/bg/warm.rc" ]; do sleep 0.5; done
           tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log" "$RUNNER_TEMP/bg/warm.log"
           stat -c '%y %n' "$RUNNER_TEMP"/bg/*.rc
+          # 287차: 캐시 없이 이미지 목록으로 깔아 파일을 묶었으면 묶은 목록을 보이고 끝 단계가 남긴다
+          if [ -e "$RUNNER_TEMP/bg/glyph-staged" ]; then cat "$RUNNER_TEMP/bg/glyph-files"; echo "glyphs-staged=true" >> "$GITHUB_OUTPUT"; fi
           [ "$(cat "$RUNNER_TEMP/bg/fonts.rc")" = 0 ] && [ "$(cat "$RUNNER_TEMP/bg/audit.rc")" = 0 ]
       - name: Measure the baseline cold mobile loads (three rounds)
         timeout-minutes: 5
@@ -106,3 +129,11 @@ jobs:
         with:
           path: .runtime/baseline-reports
           key: mobile-baseline-reports-${{ github.sha }}
+      # 287차: 캐시를 받지 못해 이미지 목록으로 깐 실행만 묶은 글꼴 파일을 main 캐시로 남긴다(PR의 휴대폰 검사·다음 배포가 같은 열쇠로 받는다).
+      # 기준 재기가 실패해도 깐 글꼴은 남긴다(!cancelled)
+      - name: Save the Korean glyph files for the mobile check
+        if: ${{ !cancelled() && steps.audit-tools.outputs.glyphs-staged == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/noto-cjk
+          key: ${{ steps.glyph-key.outputs.key }}
