@@ -45,7 +45,21 @@ jobs:
         with:
           name: content-history
           path: site/content-history.json
-      - run: npm run build
+      # 282차: npm run build(tsc --noEmit && vite build && check:seo && check:i18n)의 네 일을 그대로 하되 비교가 쓰지 않는 형 검사(tsc)를 vite build와 겹쳐 돈다.
+      # 281차 뒤 비교 앞 도구 기다림이 0초가 되어(#327) 빌드가 비교 앞 길을 혼자 쥐었다(#327 빌드 13.8초 = tsc 4.3 · vite 7.9 · 두 검사 1.4초, 275~280차 tsc 2.5~4.5초).
+      # dist와 두 검사는 그대로이고, 형 검사가 실패하면 그 출력과 함께 이 단계가 실패한다(전에는 vite build 앞에서 멈췄다 — 작업이 실패하는 것은 같다)
+      - name: Build the candidate (type check alongside vite build — the four steps of npm run build)
+        run: |
+          npm run -s typecheck > "$RUNNER_TEMP/typecheck.log" 2>&1 &
+          typecheck_pid=$!
+          npx vite build
+          npm run check:seo
+          npm run check:i18n
+          typecheck_rc=0
+          wait "$typecheck_pid" || typecheck_rc=$?
+          cat "$RUNNER_TEMP/typecheck.log"
+          echo "type check exit $typecheck_rc"
+          exit "$typecheck_rc"
       - name: Set the candidate build aside
         run: |
           mkdir -p .runtime/performance
@@ -84,6 +98,8 @@ jobs:
         run: |
           until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ] && [ -e "$RUNNER_TEMP/bg/warm.rc" ]; do sleep 0.5; done
           tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log" "$RUNNER_TEMP/bg/warm.log"
+          # 282차: 뒤 일마다 끝난 시각(빌드 끝·이 단계 시작과 견주어 다음 줄이기를 잰다 — 전에는 기다림이 0이면 글꼴이 언제 끝났는지 알 수 없었다)
+          stat -c '%y %n' "$RUNNER_TEMP"/bg/*.rc
           [ "$(cat "$RUNNER_TEMP/bg/fonts.rc")" = 0 ] && [ "$(cat "$RUNNER_TEMP/bg/audit.rc")" = 0 ]
       - name: Compare cold mobile loads
         timeout-minutes: 8
