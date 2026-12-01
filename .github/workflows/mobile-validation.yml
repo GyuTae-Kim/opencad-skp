@@ -14,6 +14,10 @@ jobs:
     timeout-minutes: 20
     # 시험(npm test)은 CI 워크플로(ci.yml)가 같은 PR에서 함께 돌려 여기서는 다시 돌리지 않는다
     steps:
+      # 289차(NC 272·DWG 394차 꼴): 러너 CPU를 작업 요약에 한 줄 — 견줌·빌드 시간이 러너에 따라 갈리는지 시험 조각과 함께 본다
+      - name: Runner info
+        run: |
+          echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
       # 휴대폰 로딩 비교에 쓰는 한글 글꼴(apt)·lighthouse(npm) 설치와 Chrome 데우기는 빌드·기준 빌드와 함께 뒤에서 한다
       # (CI 1차 — 전에는 기준 빌드가 끝난 뒤 차례로 설치해 약 15~25초를 더 기다렸다). 비교 바로 앞 단계에서 셋의 끝을 기다리고 실패면 멈춘다.
       # 281차: 글꼴과 Chrome 데우기는 저장소·node가 없어도 되므로 맨 앞에서 시작해 checkout·setup-node·npm ci와도 겹친다(NC 264·STEP 277차와 같은 길).
