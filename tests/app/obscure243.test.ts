@@ -225,9 +225,9 @@ const EVIDENCE: Readonly<Record<number, readonly Src[]>> = {
   ],
   4: [['src/app/keys.ts', /if \(k\.key === 'Escape' && k\.busy && !mod && !k\.alt\) return \{ kind: 'cancelOpen' \};/]],
   6: [
-    ['src/app/app.ts', /this\.menuOff = closeOutside\(\[menu, btn\], \(\) => this\.closeMenu\(\)\);/],
+    ['src/app/app.ts', /this\.menuOff = closeOutside\(\[menu, btn\], \(\) => this\.closeMenu\(\), \(\) => \(this\.closeMenu\(\), btn\.focus\(\)\)\);/],
     ['src/app/app.ts', /if \(this\.menu && ev\.key === 'Escape'\) \{/],
-    ['src/app/picklist.ts', /closeOutside\(\[menu\], \(\) => this\.close\(\)\)/],
+    ['src/app/picklist.ts', /closeOutside\(\[menu\], \(\) => this\.close\(\), \(\) => this\.dismiss\(\)\)/],
   ],
   // 16: 말풍선은 칸 안(칸이 띠 안 relative·z 3), 입력·Esc·숨김·넣음에 거두고 친 글이 남은 채 칸을 떠나도 남는다(245차 — 지금 값으로 돌아간 떠남에는 거둠)
   16: [

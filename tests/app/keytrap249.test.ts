@@ -324,7 +324,8 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     expect(info).toMatch(/box\.addEventListener\('focusin', \(e\) => \{\s*const it = [^\n]*\n\s*if \(it\) rove\(/);
     const calls: string[] = [];
     for (const f of ['app/app.ts', 'app/picklist.ts']) for (const m of read(f).matchAll(/closeOutside\(\[[^\n]*/g)) calls.push(`${f}: ${m[0]}`);
-    expect(calls).toEqual(['app/app.ts: closeOutside([menu, btn], () => this.closeMenu());', 'app/picklist.ts: closeOutside([menu], () => this.close());']);
+    // 290차: 셋째 인자(뒤로 버튼 — Esc와 같은 길)만 초점을 연 곳으로 — 바깥 누르기·초점 나감 닫기(둘째)는 그대로 초점을 옮기지 않는다
+    expect(calls).toEqual(['app/app.ts: closeOutside([menu, btn], () => this.closeMenu(), () => (this.closeMenu(), btn.focus()));', 'app/picklist.ts: closeOutside([menu], () => this.close(), () => this.dismiss());']);
     // 265차: 측정값 칸 Esc는 입력기 조합 중이 아닐 때만(keys.ts composing) — Esc 밖의 키(Tab 등)는 여전히 받지 않는다
     expect(body(vcb, `    this.input.addEventListener('keydown', (e) => {`)).toMatch(/^\{\s*if \(e\.key !== 'Escape' \|\| composing\(e\)\) return;/);
   });

@@ -3,6 +3,7 @@
  * 대화 상자는 열리면 닫기 단추에 초점을 두고, Tab은 상자 안에서만 돌고, Esc·닫기·바깥 누르기로 닫으면 연 곳에 초점을 돌려준다.
  */
 import { h, icon } from './dom';
+import { closeWatch } from './kbd';
 
 /** 바로 가기 한 줄: 키(여럿이면 "또는"), 하는 일 */
 export interface Shortcut {
@@ -146,12 +147,15 @@ export function openShortcutsDialog(parent: HTMLElement, onClose: () => void): (
   const close = (): void => {
     if (closed) return;
     closed = true;
+    unwatch();
     backdrop.remove();
     // 연 곳에 초점을 돌려주기 전에 푼다(inert 안은 초점을 받지 않는다)
     for (const el of back) el.removeAttribute('inert');
     if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
     onClose();
   };
+  // 290차: 뒤로 버튼·뒤로 몸짓도 Esc와 같은 close로(닫힐 때 거둔다)
+  const unwatch = closeWatch(close);
   closeBtn.addEventListener('click', close);
   // 바깥(어두운 바탕) 누르기: 마우스는 누를 때 닫는다. 손가락·펜은 그 탭의 click에서 닫는다(140차) — 브라우저는 손가락 탭을 뗀 뒤
   // 그 자리 요소에 click을 내므로, 누를 때 바탕을 떼면 그 click이 밑의 제목 막대·도구 막대 단추·링크, 장면 탭을 누른다.

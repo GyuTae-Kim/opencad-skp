@@ -237,7 +237,8 @@ describe('248차 감사 표 — 누름 사건 자리(소스 글)', () => {
     // 7 바깥 누르기 닫기: 부르는 곳은 앱 메뉴·겹친 것 목록 둘이고, 닫는 함수는 값을 버리거나 일을 실행하지 않는다
     const calls: string[] = [];
     for (const f of ['app/app.ts', 'app/picklist.ts', 'app/kbd.ts']) for (const m of read(f).matchAll(/closeOutside\(\[[^\n]*/g)) calls.push(`${f}: ${m[0]}`);
-    expect(calls).toEqual(['app/app.ts: closeOutside([menu, btn], () => this.closeMenu());', 'app/picklist.ts: closeOutside([menu], () => this.close());']);
+    // 290차: 셋째 인자는 뒤로 버튼·뒤로 몸짓(Esc와 같은 길 — 닫고 초점만, 일을 실행하지 않음)
+    expect(calls).toEqual(['app/app.ts: closeOutside([menu, btn], () => this.closeMenu(), () => (this.closeMenu(), btn.focus()));', 'app/picklist.ts: closeOutside([menu], () => this.close(), () => this.dismiss());']);
     const closeMenu = body(app, '  private closeMenu(): void {');
     expect(closeMenu).toContain('this.menu.remove();');
     expect(closeMenu).not.toMatch(/\.run\(|\.value\b|choose\(|clear\(/);

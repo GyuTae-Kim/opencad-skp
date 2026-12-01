@@ -243,8 +243,9 @@ export class PickList {
     (buttons.find((b) => !b.disabled) ?? buttons[0])?.focus({ preventScroll: true });
     // 창 크기가 바뀌면 닫고 3D 보기로(263차 — Esc·Tab과 같은 곳, 전에는 닫힌 목록과 함께 초점이 문서로)
     const resize = (): void => this.dismiss();
-    // 바깥을 누르거나 초점이 목록 밖으로 나가면 닫는다 — 연 누르기 뒤의 사건부터(162차: 초점도 — 앱 도구 막대 메뉴와 같은 도우미, 초점은 옮긴 자리 그대로)
-    const away = closeOutside([menu], () => this.close());
+    // 바깥을 누르거나 초점이 목록 밖으로 나가면 닫는다 — 연 누르기 뒤의 사건부터(162차: 초점도 — 앱 도구 막대 메뉴와 같은 도우미, 초점은 옮긴 자리 그대로).
+    // 290차: 뒤로 버튼·뒤로 몸짓은 Esc와 같게(닫고 3D 보기로)
+    const away = closeOutside([menu], () => this.close(), () => this.dismiss());
     window.addEventListener('resize', resize);
     this.menuOff = () => {
       away();

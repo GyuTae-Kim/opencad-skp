@@ -8,6 +8,7 @@
 import type { Viewer3d } from 'opencad-viewer3d';
 import type { AnnotationLabels } from './annotations';
 import { h, icon } from './dom';
+import { closeWatch } from './kbd';
 import { exportFileName, exportSizes, labelBoxOrigin, labelOps, unmatte, type ExportSize, type LabelOp } from './exportimage';
 import type { Overlay } from './overlay';
 
@@ -304,10 +305,14 @@ export class ExportDialog {
 
   /** 대화 상자를 연 곳(닫을 때 초점을 돌려준다 — 키보드로 연 사람이 제자리를 잃지 않게) */
   private opener: HTMLElement | null = null;
+  /** 290차: 연 동안 뒤로 버튼·뒤로 몸짓을 받는 것(거두는 함수 — 닫을 때) */
+  private back: (() => void) | null = null;
 
   close(): void {
     const el = this.el;
     if (!el) return;
+    this.back?.();
+    this.back = null;
     // 초점이 상자 안(또는 아무 데도 없음)이었을 때만 연 곳으로 돌려준다(사용자가 이미 다른 곳을 눌렀으면 그대로)
     const active = document.activeElement;
     const restore = !active || active === document.body || el.contains(active);
@@ -420,6 +425,8 @@ export class ExportDialog {
         this.close();
       }
     });
+    // 290차: 뒤로 버튼·뒤로 몸짓은 Esc와 같은 close(그리는 중이면 run이 내보내지 않는다 — 261차)
+    this.back = closeWatch(() => this.close());
     this.parent.append(el);
     this.el = el;
     el.querySelector<HTMLElement>('button.primary')?.focus();
