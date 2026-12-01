@@ -48,6 +48,8 @@ jobs:
       # 282차: npm run build(tsc --noEmit && vite build && check:seo && check:i18n)의 네 일을 그대로 하되 비교가 쓰지 않는 형 검사(tsc)를 vite build와 겹쳐 돈다.
       # 281차 뒤 비교 앞 도구 기다림이 0초가 되어(#327) 빌드가 비교 앞 길을 혼자 쥐었다(#327 빌드 13.8초 = tsc 4.3 · vite 7.9 · 두 검사 1.4초, 275~280차 tsc 2.5~4.5초).
       # dist와 두 검사는 그대로이고, 형 검사가 실패하면 그 출력과 함께 이 단계가 실패한다(전에는 vite build 앞에서 멈췄다 — 작업이 실패하는 것은 같다)
+      # CI 15차(#272) 첫 판이 같은 겹치기를 재 얻는 것이 없었다(SKP 10~12 → 11초 — 그때는 글꼴·lighthouse 받기·Chrome 데우기 셋이 빌드와 함께 돌며 CPU를 나눔).
+      # 281차가 글꼴·데우기를 맨 앞으로 옮겨(#327 데우기는 빌드 1.4초째에 끝남) 다시 잰다 — 다음 PR에서 빌드가 줄지 않으면 npm run build 한 줄로 되돌린다
       - name: Build the candidate (type check alongside vite build — the four steps of npm run build)
         run: |
           npm run -s typecheck > "$RUNNER_TEMP/typecheck.log" 2>&1 &
