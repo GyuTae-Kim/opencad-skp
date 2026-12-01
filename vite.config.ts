@@ -30,6 +30,9 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    // 284차(공용 규칙 19번 — NC 266차 꼴): jsdom 시험 파일이 건 시계를 파일 끝에 비우고 그 뒤 울림은 부르지 않는다(환경을 닫은 뒤 울린 앱 시계의
+    // `document is not defined`가 「Unhandled Errors」로 실행을 실패시키지 않게 — 파일 끝 차례가 다른 main 배포에서만 드러나던 꼴). 18번 시계 장부·가짜 시계는 그 위에 얹힌다
+    setupFiles: ['./tests/file-end-timers.ts'],
     testTimeout: 120_000,
     // CI 8차: --shard 조각을 파일 무게(tests/shard-weights.json)로 고르게 나눈다(tests/weighted-sequencer.ts)
     sequence: { sequencer: WeightedSequencer },
