@@ -1,0 +1,541 @@
+// @vitest-environment jsdom
+/**
+ * 289차: 처리하지 않은 약속 거절·잡히지 않은 오류 전수 감사(STEP 286·NC 274·DWG 397차와 같은 주제). 259차 클립보드·267차 워커·284차 복사처럼
+ * 한 곳씩 고쳐 온 「거절이 조용히 버려져 단추를 눌러도 아무 일 없음」을 한 번에 훑는다(.runtime/r289/progress.md 표 A — 자리 33·전역 1, 어김 0).
+ * 정적: src/app의 `void` 부름(약속을 버리는 자리)마다 거절을 어떻게 받는지 표로 고정한다 — 그 자리 문장 안 두 갈래·catch, 또는 부르는 함수가 안에서 다 잡음
+ * (그 함수 본문의 catch), 또는 코어·site-kit 계약(거절 없음 — 근거), 또는 약속이 아님. 표 밖 새 `void` 자리가 생기면 실패한다(새 자리는 판정한 뒤 표에).
+ * 전역 unhandledrejection·error 듣개는 두지 않는다(289차 판단 「콘솔만」 — 일반 실패 원문이 사전에 없고 코어·site-kit·확장 프로그램 것을 가를 수 없다).
+ * 실제 앱(jsdom — 실제 해석 워커 모듈을 같은 스레드 흉내로, 실제 코어 뷰어 — 가짜 WebGL2): 문서 하나를 연 뒤 I/O 약속을 하나씩 거절시켜
+ * (해석 워커 오류 답·죽음, 주소 받기 거절·404, 최근 문서 IndexedDB 거절, 코어 toBlob 거절 — vi.spyOn(…).mockRejectedValue, 전체 화면 거절)
+ * 알림 글·덮개·aria-busy·disabled가 풀리는지, 문서·장면 탭·패널·안내 차례·제목·주소가 반쯤 바뀌지 않는지, 잡히지 않은 거부 0을 본다 — 어긴 것 목록 전체를 메시지로.
+ * 파일 끝에 가짜(워커·임시 주소·관찰자·그림 틀·전역 stub·spy)를 되돌린다(공용 규칙 18번 — 19번 공용 설정과 함께).
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FakeGL, fake2d } from '../fakegl/fakegl';
+import { sampleSkpBytes } from '../../src/app/sample';
+import { installLocalization } from '../../src/app/i18n';
+import { SkpViewerApp } from '../../src/app/app';
+import { RecentStore, type RecentBackend, type RecentEntry } from '../../src/app/recent';
+import type { SkpDoc } from '../../src/app/doc';
+
+const ROOT = resolve(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+/** 시험 도우미·워커 흉내가 쓰는 시계 */
+const realTimeout = setTimeout;
+
+// ───────────────────────── 정적: `void` 자리 표 ─────────────────────────
+
+/** 거절을 받는 꼴: near — 그 자리 문장 안(두 갈래·catch), inner — 부르는 함수 본문(파일·함수 이름, 기본 /catch/), core — 코어·site-kit 계약, sync — 약속이 아님 */
+interface How {
+  n: number;
+  near?: RegExp;
+  inner?: [string, string, RegExp?][];
+  core?: string;
+  sync?: [string, string];
+}
+const OPEN_BLOB: [string, string] = ['src/app/app.ts', 'openBlob'];
+const KEEP_RECENT: [string, string] = ['src/app/app.ts', 'keepRecent'];
+const LIST: [string, string] = ['src/app/recent.ts', 'list'];
+const CATCH_NONE = /\.catch\(\(\) => \{\}\)/;
+/** 파일 · `void` 뒤 부름 → 셈·받는 꼴(표 A의 P 번호) */
+const VOID_SITES: Record<string, How> = {
+  // P1 예제 열기(도구 막대·처음 화면): import·만들기는 openSample의 try, 뒤는 openBlob의 try
+  'app.ts this.openSample': { n: 2, inner: [['src/app/app.ts', 'openSample'], OPEN_BLOB] },
+  // P2 파일 고르기·끌어 놓기
+  'app.ts this.openFile': { n: 2, inner: [OPEN_BLOB, KEEP_RECENT] },
+  // P5 최근 문서 모두 지우기·한 줄 지우기(못 지우면 그대로 — 258차)
+  'app.ts this.recent.clear': { n: 1, inner: [['src/app/recent.ts', 'clear'], LIST] },
+  'app.ts this.recent.remove': { n: 1, inner: [['src/app/recent.ts', 'remove'], LIST] },
+  // P6 최근 목록 다시 그리기·저장·남은 공유 사본 지우기
+  'app.ts this.refreshRecent': { n: 3, inner: [LIST] },
+  'app.ts this.keepRecent': { n: 1, inner: [KEEP_RECENT] },
+  'app.ts this.recent.sweepShared': { n: 1, inner: [['src/app/recent.ts', 'sweepShared']] },
+  // P3 최근 문서 다시 열기
+  'app.ts this.openRecent': { n: 1, inner: [['src/app/recent.ts', 'open'], OPEN_BLOB] },
+  // P7 미리 받기(실패는 처음 켤 때 알림)
+  'app.ts loadViewerCore': { n: 1, near: /\.catch\(\(\) => undefined\)/ },
+  'app.ts loadMeasure': { n: 1, near: /\.catch\(\(\) => undefined\)/ },
+  'app.ts this.ensureMeasureTool': { n: 1, near: /\.catch\(\(\) => undefined\)/ },
+  // P8 놓기 조각(받지 못하면 문맥 잃음 안내 없이)
+  'app.ts loadRelease': { n: 1, near: /\(\) => undefined,/ },
+  // P9·P13·P14 치수 끝 표시·그림 저장·바로 가기 조각
+  'app.ts import': { n: 3, near: /\(\) => undefined,|\(e: unknown\) => this\.loadFailed\(/ },
+  // P10 파일 지문(풀기만)
+  'app.ts res.print?.then': { n: 1, near: /then\(letGo, letGo\)/ },
+  // P11 복사(클립보드 API·숨긴 글 칸 둘 다 try — 실패 false)
+  'app.ts copyText': { n: 1, inner: [['src/app/clipboard.ts', 'copyText']] },
+  // P12 카메라 옮기기
+  'app.ts v.flyTo': { n: 1, core: '코어 viewer.ts flyTo·goto — Promise.resolve·풀기만(거절 없음)' },
+  // P15 전체 화면(알림 없음 — 259차 판정, 원문 없음)
+  'app.ts document.exitFullscreen?.': { n: 1, near: CATCH_NONE },
+  'app.ts document.documentElement.requestFullscreen?.': { n: 1, near: CATCH_NONE },
+  // P16 그림 저장·공유·인쇄 버튼(run의 try·catch·finally)
+  'exporter.ts run': { n: 1, inner: [['src/app/exporter.ts', 'run', /\} catch \(e\) \{[\s\S]*\} finally \{/]] },
+  // P17 속성 사전 칸 조각
+  'infotab.ts loadAttrView': { n: 1, near: /\.then\(put, fail\)/ },
+  // P28 주소 인자 열기·P2 설치 앱 파일·P30 서비스 워커·P27 번역층
+  'main.ts app.launch': { n: 1, inner: [['src/app/app.ts', 'openSample'], ['src/app/app.ts', 'openUrl'], OPEN_BLOB, ['src/app/recent.ts', 'take'], ['src/app/recent.ts', 'sweepShared'], ['src/app/recent.ts', 'open']] },
+  'main.ts app.openFile': { n: 1, inner: [OPEN_BLOB, KEEP_RECENT] },
+  'main.ts registerServiceWorker': { n: 1, inner: [['node_modules/opencad-site-kit/pwa/client.ts', 'registerServiceWorker']], core: 'site-kit — 등록 실패를 null로(셈 밖)' },
+  'main.ts installLocalization': { n: 1, inner: [['src/app/i18n.ts', 'installLocalization', /\.then\(\(\) => \{ active = language; \}, \(e: unknown\) => \{ fail\(language, e\)/]] },
+  // P20 파일 지문(두 갈래)·P21 동기(boolean)
+  'measure.ts Promise.resolve': { n: 1, near: /\(\) => undefined,/ },
+  'measure.ts this.selectAllGuides': { n: 1, sync: ['src/app/measure.ts', 'selectAllGuides'] },
+  // P22·P23 색 바꾼 무늬 주기·쥔 바이트 다시 주기(Blob 읽기 try, 코어는 풀지 못하면 false)
+  'release.ts this.apply': { n: 2, inner: [['src/app/release.ts', 'apply']], core: '코어 setTexture — 풀지 못하면 false(거절 없음)' },
+  'release.ts Promise.all': { n: 1, inner: [['src/app/release.ts', 'giveRaw']], core: '코어 restoreTexture — 풀지 못하면 false(거절 없음)' },
+};
+
+/** `void 부름(` 자리(주석 줄 빼고): 파일 · 부름 → 글 안 자리들 */
+function voidSites(): Map<string, { file: string; at: number[] }> {
+  const out = new Map<string, { file: string; at: number[] }>();
+  for (const f of readdirSync(join(ROOT, 'src/app')).filter((x) => x.endsWith('.ts')).sort()) {
+    const src = read(`src/app/${f}`);
+    let off = 0;
+    for (const line of src.split('\n')) {
+      const t = line.trim();
+      if (!t.startsWith('//') && !t.startsWith('*')) {
+        const re = /(?:^|[^\w$.])void ([A-Za-z_$][\w$.?]*)\(/g;
+        for (let m = re.exec(line); m; m = re.exec(line)) {
+          const key = `${f} ${m[1]}`;
+          const e = out.get(key) ?? { file: f, at: [] };
+          e.at.push(off + m.index + m[0].indexOf('void'));
+          out.set(key, e);
+        }
+      }
+      off += line.length + 1;
+    }
+  }
+  return out;
+}
+
+/** 자리에서 문장 끝까지(괄호 깊이 0의 `,`·`;`·`)`, 또는 깊이 0의 줄 끝 — 다음 줄이 `.`으로 이어지면 계속). 따옴표 글·// 주석은 건너뛴다 */
+function statementAt(src: string, at: number): string {
+  let depth = 0;
+  let i = at;
+  for (; i < src.length; i++) {
+    const c = src[i]!;
+    if (c === '/' && src[i + 1] === '/') {
+      i = src.indexOf('\n', i) - 1;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === '\\') i++;
+      continue;
+    }
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') {
+      if (--depth < 0) break;
+    } else if (depth === 0 && (c === ',' || c === ';')) break;
+    else if (depth === 0 && c === '\n' && !/^\s*\./.test(src.slice(i + 1, i + 200))) break;
+  }
+  return src.slice(at, i);
+}
+
+/** 함수·메서드·const 화살표 본문(선언 줄부터 같은 들여쓰기의 닫는 } 까지) */
+function bodyOf(path: string, name: string): string {
+  const src = read(path);
+  // 형 선언 줄(인터페이스 — `clear(): Promise<void>;`)은 본문이 아니다
+  const re = new RegExp(`^( *)(?:export )?(?:(?:private|static|public) )*(?:async )?(?:function )?${name.replace(/\$/g, '\\$')}\\((?![^\\n]*;\\s*$)|^( *)const ${name} = async `, 'm');
+  const m = re.exec(src);
+  if (!m) return '';
+  const indent = m[1] ?? m[2] ?? '';
+  const rest = src.slice(m.index);
+  const end = rest.indexOf(`\n${indent}}`);
+  return end < 0 ? '' : rest.slice(0, end + indent.length + 2);
+}
+
+// ───────────────────────── 해석 워커 흉내(같은 스레드 — reopen287·workerfail256 꼴) ─────────────────────────
+
+let parser: FakeWorker | null = null;
+/** 다음 열기 요청에서 해석 워커가 응답 없이 죽는다(메모리 부족 등 — 화면 Worker의 error 사건) */
+let crashNext = false;
+const scope = {
+  onmessage: null as ((ev: MessageEvent) => unknown) | null,
+  postMessage(data: unknown): void {
+    const w = parser;
+    if (w) realTimeout(() => w.deliver(data), 0);
+  },
+};
+class FakeWorker {
+  onmessage: ((ev: MessageEvent) => void) | null = null;
+  onerror: ((ev: Event) => void) | null = null;
+  onmessageerror: ((ev: Event) => void) | null = null;
+  private dead = false;
+  constructor(url: URL | string) {
+    // 풀기·지문 워커는 만들지 못한다(해석 워커 모듈이 같은 스레드에서 푼다, 작은 예제라 지문은 해석 워커가 보낸다)
+    if (!String(url).includes('parse.worker')) throw new Error('이 시험은 해석 워커만 흉내 낸다');
+    parser = this;
+  }
+  postMessage(data: unknown): void {
+    if (this.dead) return;
+    if ((data as { type?: string } | null)?.type === 'open' && crashNext) {
+      crashNext = false;
+      realTimeout(() => {
+        if (!this.dead) this.onerror?.({ message: '', preventDefault: () => undefined } as unknown as Event);
+      }, 0);
+      return;
+    }
+    realTimeout(() => {
+      if (!this.dead) void scope.onmessage?.({ data } as MessageEvent);
+    }, 0);
+  }
+  deliver(data: unknown): void {
+    if (!this.dead) this.onmessage?.({ data } as MessageEvent);
+  }
+  terminate(): void {
+    this.dead = true;
+    if (parser === this) parser = null;
+  }
+}
+
+// ───────────────────────── 그림 틀·기다림 ─────────────────────────
+
+const frames = new Map<number, FrameRequestCallback>();
+let frameId = 0;
+const frameErrors: unknown[] = [];
+function frame(): void {
+  const due = [...frames.values()];
+  frames.clear();
+  const t = performance.now();
+  for (const cb of due)
+    try {
+      cb(t);
+    } catch (e) {
+      frameErrors.push(e);
+    }
+}
+/** 조건이 설 때까지(마감 5초 — 공용 규칙 13번). 서지 않으면 false */
+async function until(ok: () => boolean): Promise<boolean> {
+  try {
+    await vi.waitFor(
+      () => {
+        frame();
+        if (!ok()) throw new Error('아직');
+      },
+      { timeout: 5_000, interval: 5 },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** 조용해질 때까지: 그림 틀을 돌리며 DOM이 매크로 작업 네 차례 잇달아 바뀌지 않을 때까지, 마감 5초(reopen287 꼴) */
+async function quiet(): Promise<void> {
+  let changed = false;
+  const watch = new MutationObserver(() => {
+    changed = true;
+  });
+  watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  try {
+    for (let calm = 0, end = Date.now() + 5_000; calm < 4 && Date.now() < end; ) {
+      changed = false;
+      await new Promise((r) => realTimeout(r, 0));
+      frame();
+      calm = changed ? 0 : calm + 1;
+    }
+  } finally {
+    watch.disconnect();
+  }
+}
+
+// ───────────────────────── 실제 앱 ─────────────────────────
+
+interface Inner {
+  doc: SkpDoc | null;
+  viewer: ({ dispose(): void; toBlob(type?: string): Promise<Blob | null> } & Record<string, unknown>) | null;
+  measureTool: { dispose(): void; fileTicket: number } | null;
+  busy: boolean;
+  panel: { doc: SkpDoc | null };
+  recent: RecentStore;
+  recentList: HTMLElement;
+  recentCard: HTMLElement;
+  els: { busy: HTMLElement; notice: HTMLElement; sceneTabs: HTMLElement };
+  ensureViewer(): Promise<boolean>;
+  openFile(file: File): Promise<void>;
+  openUrl(url: string): Promise<void>;
+  refreshRecent(): Promise<void>;
+  savePng(): void;
+  toggleFullscreen(): void;
+  closeNotice(): void;
+  loadFailed(name: string, retry: () => unknown, error: unknown, key?: string): void;
+}
+const SAMPLE = sampleSkpBytes();
+const undo: (() => void)[] = [];
+/** 잡히지 않은 예외·약속 거부(process·창) */
+const uncaught: string[] = [];
+let a: Inner;
+let dispose: (() => void) | null = null;
+
+/** 반쯤 바뀌면 안 되는 것: 문서·패널 문서·측정 도구 안내 차례(openFile)·장면 탭·제목·주소·최근 줄 수 */
+interface Look {
+  doc: SkpDoc | null;
+  panelDoc: SkpDoc | null;
+  ticket: number;
+  tabs: string;
+  title: string;
+  url: string;
+  recent: number;
+}
+const look = (): Look => ({
+  doc: a.doc,
+  panelDoc: a.panel.doc,
+  ticket: a.measureTool?.fileTicket ?? -1,
+  tabs: a.els.sceneTabs.textContent ?? '',
+  title: document.title,
+  url: location.href,
+  recent: a.recentList.children.length,
+});
+const disabledNow = (): Element[] => [...document.querySelectorAll('button:disabled, input:disabled')];
+const noticeTitle = (): string => (a.els.notice.hidden ? '' : (a.els.notice.querySelector('.notice-text b')?.textContent ?? ''));
+const noticeText = (): string => (a.els.notice.hidden ? '' : (a.els.notice.textContent ?? ''));
+
+/**
+ * 거절 한 꼴: 알림을 닫고 act를 부른 뒤 — want.title이면 그 오류 알림이 뜰 때까지, 아니면 조용해질 때까지 — 기다려
+ * (가) 알림 글 (나) 덮개·바쁨·aria-busy·새로 막힌 버튼 (다) 문서·패널·안내 차례·장면 탭·제목·주소·최근 줄 수(want.same이면) 잡히지 않은 거부를 bad에 적는다
+ */
+async function rejectCase(label: string, act: () => unknown, want: { title?: RegExp; text?: RegExp; same: boolean }, bad: string[]): Promise<void> {
+  a.closeNotice();
+  await quiet();
+  const before = look();
+  const blocked = new Set(disabledNow());
+  const errs = uncaught.length;
+  // 부른 약속이 끝날 때까지 그림 틀을 돌린다(열기는 화면에 올리기 전에 그림 틀 한 번을 기다린다)
+  let settled = false;
+  const going = Promise.resolve()
+    .then(act)
+    .catch((e: unknown) => void bad.push(`${label}: (가) 부른 약속이 거절됨 — ${String(e)}`))
+    .finally(() => (settled = true));
+  if (want.title && !(await until(() => !a.els.notice.hidden && a.els.notice.className === 'notice error'))) bad.push(`${label}: (가) 오류 알림이 뜨지 않음(알림 「${noticeText()}」)`);
+  if (!(await until(() => settled))) bad.push(`${label}: 부른 약속이 끝나지 않음`);
+  await going;
+  await quiet();
+  if (want.title && !want.title.test(noticeTitle())) bad.push(`${label}: (가) 알림 제목 「${noticeTitle()}」 — ${want.title}여야 함`);
+  if (want.text && !want.text.test(noticeText())) bad.push(`${label}: (가) 알림 글 「${noticeText()}」 — ${want.text}`);
+  if (!want.title && noticeTitle()) bad.push(`${label}: 알림이 뜨지 않아야 함(설계 — 조용히) — 「${noticeTitle()}」`);
+  if (!a.els.busy.hidden || a.busy) bad.push(`${label}: (나) 여는 중 덮개가 남음`);
+  const busyEls = document.querySelectorAll('[aria-busy="true"]').length;
+  if (busyEls) bad.push(`${label}: (나) aria-busy 남음 ${busyEls}`);
+  const stuck = disabledNow().filter((b) => !blocked.has(b));
+  if (stuck.length) bad.push(`${label}: (나) 새로 막힌 버튼 ${stuck.map((b) => b.textContent?.trim() || b.getAttribute('aria-label')).join('·')}`);
+  if (want.same) {
+    const after = look();
+    for (const k of Object.keys(before) as (keyof Look)[]) if (before[k] !== after[k]) bad.push(`${label}: (다) ${k}이(가) 바뀜 — 반쯤 바뀐 상태`);
+  }
+  for (const u of uncaught.slice(errs)) bad.push(`${label}: 잡히지 않음 — ${u}`);
+}
+
+beforeAll(async () => {
+  // 앱이 기다리지 않고 받는 조각을 미리 받아 둔다(ci-guard 5 — reopen287이 미리 받는 것과 같은 모듈, 맨 위 곁효과 없음)
+  await (await import('../../src/app/panel')).loadPanelTabs();
+  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/exporter')]) await m;
+  // 해석 워커 모듈: 맨 위에서 self를 쥐므로 불러오는 동안만 self를 흉내 칸으로
+  const selfDesc = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  Object.defineProperty(globalThis, 'self', { value: scope, configurable: true, writable: true });
+  try {
+    await import('../../src/worker/parse.worker');
+  } finally {
+    if (selfDesc) Object.defineProperty(globalThis, 'self', selfDesc);
+    else Reflect.deleteProperty(globalThis, 'self');
+  }
+  expect(typeof scope.onmessage).toBe('function');
+  vi.stubGlobal('Worker', FakeWorker);
+  // jsdom Blob에는 arrayBuffer가 없다(해석기가 읽는다 — FileReader로)
+  if (typeof Blob.prototype.arrayBuffer !== 'function') {
+    Blob.prototype.arrayBuffer = function (this: Blob): Promise<ArrayBuffer> {
+      return new Promise((ok, fail) => {
+        const fr = new FileReader();
+        fr.onload = () => ok(fr.result as ArrayBuffer);
+        fr.onerror = () => fail(fr.error);
+        fr.readAsArrayBuffer(this);
+      });
+    };
+    undo.push(() => Reflect.deleteProperty(Blob.prototype, 'arrayBuffer'));
+  }
+  const u = URL as unknown as Record<string, unknown>;
+  const savedUrl = [u.createObjectURL, u.revokeObjectURL];
+  let n = 0;
+  u.createObjectURL = (): string => `blob:r289/${++n}`;
+  u.revokeObjectURL = (): void => {};
+  undo.push(() => ([u.createObjectURL, u.revokeObjectURL] = savedUrl));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => true }));
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.set(++frameId, cb);
+    return frameId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => void frames.delete(id));
+  const gls = new WeakMap<HTMLCanvasElement, unknown>();
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
+    if (type === 'webgl2') {
+      if (!gls.has(this)) gls.set(this, new FakeGL(this));
+      return gls.get(this);
+    }
+    return type === '2d' ? fake2d() : null;
+  } as typeof getContext;
+  undo.push(() => (HTMLCanvasElement.prototype.getContext = getContext));
+  if (typeof Element.prototype.scrollIntoView !== 'function') {
+    Element.prototype.scrollIntoView = () => {};
+    undo.push(() => Reflect.deleteProperty(Element.prototype, 'scrollIntoView'));
+  }
+  const onRejection = (r: unknown): void => void uncaught.push(`약속 거부: ${String(r)}`);
+  const onException = (e: unknown): void => void uncaught.push(`예외: ${String(e)}`);
+  const onWinError = (e: ErrorEvent): void => void uncaught.push(`창 오류: ${String(e.error ?? e.message)}`);
+  const onWinRejection = (e: PromiseRejectionEvent): void => void uncaught.push(`창 약속 거부: ${String(e.reason)}`);
+  process.on('unhandledRejection', onRejection);
+  process.on('uncaughtException', onException);
+  window.addEventListener('error', onWinError);
+  window.addEventListener('unhandledrejection', onWinRejection);
+  undo.push(() => {
+    process.off('unhandledRejection', onRejection);
+    process.off('uncaughtException', onException);
+    window.removeEventListener('error', onWinError);
+    window.removeEventListener('unhandledrejection', onWinRejection);
+  });
+  history.replaceState(null, '', '/opencad-skp/');
+  const root = document.body.appendChild(document.createElement('div'));
+  root.id = 'app';
+  const app = new SkpViewerApp(root);
+  app.mount();
+  a = app as unknown as Inner;
+  dispose = await installLocalization(root, (...x) => a.loadFailed(...x));
+  expect(await a.ensureViewer()).toBe(true);
+  expect(await until(() => !!a.measureTool)).toBe(true);
+  await quiet();
+});
+afterAll(() => {
+  a?.measureTool?.dispose();
+  a?.viewer?.dispose();
+  dispose?.();
+  document.body.innerHTML = '';
+  history.replaceState(null, '', '/');
+  frames.clear();
+  vi.restoreAllMocks();
+  for (const f of undo.splice(0).reverse()) f();
+  vi.unstubAllGlobals();
+});
+
+describe('289차: 거절될 수 있는 약속은 모두 받고, 거절되면 알리며 덮개·바쁨이 풀리고 반쯤 바뀌지 않는다', { timeout: 30_000 }, () => {
+  it('정적: src/app의 `void` 자리마다 거절을 받는 꼴이 표와 같다(새 자리는 판정한 뒤 표에) · 전역 unhandledrejection·error 듣개 0(289차 판단 — 콘솔만)', () => {
+    const bad: string[] = [];
+    const sites = voidSites();
+    for (const [key, s] of sites) {
+      const how = VOID_SITES[key];
+      if (!how) {
+        bad.push(`표 밖 새 자리: ${key} ×${s.at.length} — 거절될 수 있는 약속이면 받는 갈래를 달고(있는 알림 원문으로), 아니면 근거와 함께 표에`);
+        continue;
+      }
+      if (s.at.length !== how.n) bad.push(`${key}: 자리 ${s.at.length} — 표 ${how.n}`);
+      const src = read(`src/app/${s.file}`);
+      if (how.near) for (const at of s.at) if (!how.near.test(statementAt(src, at))) bad.push(`${key}: 그 자리 문장에 거절 받는 갈래(${how.near}) 없음 — 「${statementAt(src, at).replace(/\s+/g, ' ').slice(0, 120)}」`);
+      for (const [path, fn, re] of how.inner ?? []) {
+        const body = bodyOf(path, fn);
+        if (!body) bad.push(`${key}: ${path} ${fn} 본문을 찾지 못함`);
+        else if (!(re ?? /catch/).test(body)) bad.push(`${key}: ${path} ${fn}이(가) 안에서 다 잡지 않음(${re ?? /catch/})`);
+      }
+      if (how.sync && !new RegExp(`^ *${how.sync[1]}\\(\\): boolean \\{`, 'm').test(read(how.sync[0]))) bad.push(`${key}: ${how.sync[1]}이(가) 동기 함수가 아님`);
+      if (!how.near && !how.inner && !how.sync && !how.core) bad.push(`${key}: 받는 꼴 없음`);
+    }
+    for (const key of Object.keys(VOID_SITES)) if (!sites.has(key)) bad.push(`표에만 있는 자리(지웠으면 표에서도): ${key}`);
+    // (라) 전역 처리: 289차 판단 「콘솔만」(progress G1) — 더하면 이 판단과 듣개 표(listeners254·reopen287)를 함께 다시
+    const globals = /window\.addEventListener\('(?:error|unhandledrejection)'|onunhandledrejection|window\.onerror|self\.onerror/;
+    for (const f of readdirSync(join(ROOT, 'src/app')).filter((x) => x.endsWith('.ts')))
+      read(`src/app/${f}`)
+        .split('\n')
+        .forEach((l, i) => {
+          if (globals.test(l)) bad.push(`src/app/${f}:${i + 1} 전역 오류 듣개(289차 판단 콘솔만) — ${l.trim()}`);
+        });
+    // 셈이 뜻이 있으려면: 표 자리 합 = 찾은 자리 합(35 — progress 표 A 셈)
+    const total = [...sites.values()].reduce((s, x) => s + x.at.length, 0);
+    expect(bad, `어긴 것:\n${bad.join('\n')}`).toEqual([]);
+    expect(total).toBe(Object.values(VOID_SITES).reduce((s, x) => s + x.n, 0));
+  });
+
+  it('실제 앱: 문서 하나를 연 뒤 해석 워커 오류·죽음, 주소 받기 거절·404, 최근 문서 IndexedDB 거절, 코어 toBlob 거절, 전체 화면 거절 — 알림·덮개·aria-busy·disabled·반쯤 바뀜·잡히지 않음 0', async () => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    // 앞 문서(작은 예제)를 연다 — 아래 실패는 모두 이 문서를 그대로 두어야 한다
+    const opening = a.openFile(new File([SAMPLE as BlobPart], 'model.skp'));
+    expect(await until(() => !!a.doc && a.els.busy.hidden === true)).toBe(true);
+    await opening;
+    await quiet();
+    const first = a.doc;
+    expect(first?.name).toBe('model.skp');
+
+    // P4 파일 읽기·해석 워커 오류 답(깨진 파일 — 해석 워커가 같은 id로 오류를 답한다)
+    await rejectCase('깨진 파일 열기(해석 워커 오류 답)', () => a.openFile(new File([new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]) as BlobPart], 'broken.skp')), { title: /"broken\.skp" 파일을 열지 못했습니다/, same: true }, bad);
+    // P4 해석 워커가 응답 없이 죽음(메모리 부족 — Worker error 사건)
+    crashNext = true;
+    await rejectCase('해석 워커 죽음', () => a.openFile(new File([SAMPLE as BlobPart], 'crash.skp')), { title: /"crash\.skp" 파일을 열지 못했습니다/, text: /해석 워커가 멈췄습니다/, same: true }, bad);
+    // P29 주소 파일 받기(?open=) — 망 끊김(fetch 거절)·HTTP 404
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    await rejectCase('주소 받기 거절(망 끊김)', () => a.openUrl('/models/remote.skp'), { title: /"remote\.skp" 파일을 받지 못했습니다/, text: /Failed to fetch/, same: true }, bad);
+    vi.stubGlobal('fetch', () => Promise.resolve({ ok: false, status: 404, blob: () => Promise.resolve(new Blob()) }));
+    await rejectCase('주소 받기 404', () => a.openUrl('/models/missing.skp'), { title: /"missing\.skp" 파일을 받지 못했습니다/, text: /HTTP 404/, same: true }, bad);
+
+    // P3·P5·P6 최근 문서: IndexedDB가 목록 읽기만 되고 바이트 읽기·시각 고치기·지우기·저장은 거절(저장 공간 막힘·다른 탭이 판을 올림)
+    const entry: RecentEntry = { id: 'old.skp:10', name: 'old.skp', size: 10, time: Date.now() - 60_000 };
+    const refuse = (what: string) => (): Promise<never> => Promise.reject(new DOMException(`${what} 거절`, 'UnknownError'));
+    const backend: RecentBackend = {
+      entries: () => Promise.resolve([{ ...entry }]),
+      put: refuse('put'),
+      touch: refuse('touch'),
+      data: refuse('data'),
+      dataKeys: refuse('dataKeys'),
+      remove: refuse('remove'),
+      clear: refuse('clear'),
+    };
+    a.recent = new RecentStore(backend);
+    await a.refreshRecent();
+    expect(a.recentList.querySelectorAll('.recent-open')).toHaveLength(1);
+    await rejectCase('최근 문서 다시 열기(바이트 읽기 거절)', () => a.recentList.querySelector<HTMLButtonElement>('.recent-open')!.click(), { title: /"old\.skp" 파일을 찾지 못했습니다/, same: true }, bad);
+    // 지우기·모두 지우기 거절: 못 지우면 그대로(258차 판정 — 알림 없음, 목록은 저장소 그대로 다시 그림)
+    await rejectCase('최근 문서 한 줄 지우기 거절', () => a.recentList.querySelector<HTMLButtonElement>('.recent-del')!.click(), { same: true }, bad);
+    await rejectCase('최근 문서 모두 지우기 거절', () => a.recentCard.querySelector<HTMLButtonElement>('.recent-clear')!.click(), { same: true }, bad);
+    // 저장 거절(두 번 — Blob·바이트): 열기는 되고 최근 목록은 그대로, 알림 없음(조용히 — 258차)
+    await rejectCase('연 파일 최근 문서 저장 거절', () => a.openFile(new File([SAMPLE as BlobPart], 'kept.skp')), { same: false }, bad);
+    if (a.doc === first || a.doc?.name !== 'kept.skp') bad.push(`저장 거절 뒤 열기: 문서 ${a.doc?.name} — kept.skp여야 함`);
+    if (a.recentList.children.length !== 1) bad.push(`저장 거절 뒤 최근 줄 ${a.recentList.children.length} — 저장소 그대로 1`);
+
+    // P16 그림 저장: 코어 toBlob 거절(문맥 잃음·캔버스 한도) — 알림, 버튼이 풀려 다시 누를 수 있음
+    a.savePng();
+    if (!(await until(() => !!document.querySelector('.export-dialog')))) bad.push('그림 저장 상자가 열리지 않음');
+    // 그림 풀기(jsdom에는 없다 — 브라우저에는 있다): 없으면 부름 앞에서 ReferenceError로 끝나 코어 toBlob까지 닿지 않는다. 앞 열기 뒤에 두고 파일 끝에 되돌린다
+    const g = globalThis as { createImageBitmap?: unknown };
+    const hadBitmap = Object.getOwnPropertyDescriptor(g, 'createImageBitmap');
+    g.createImageBitmap = (): Promise<{ width: number; height: number; close(): void }> => Promise.resolve({ width: 1, height: 1, close() {} });
+    undo.push(() => (hadBitmap ? Object.defineProperty(g, 'createImageBitmap', hadBitmap) : Reflect.deleteProperty(g, 'createImageBitmap')));
+    const shot = vi.spyOn(a.viewer!, 'toBlob').mockRejectedValue(new Error('3D 보기 문맥이 없어 그림을 만들 수 없습니다'));
+    const png = (): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>('.export-dialog .ex-acts button')].find((b) => (b.textContent ?? '').includes('PNG 저장'));
+    for (const round of [1, 2]) {
+      await rejectCase(`그림 저장 코어 toBlob 거절 ${round}번째`, () => png()?.click(), { title: /그림을 저장하지 못했습니다/, text: /문맥이 없어/, same: true }, bad);
+      if (!png() || png()!.disabled) bad.push(`그림 저장 ${round}번째 뒤 PNG 저장 버튼이 없거나 막힘`);
+    }
+    if (shot.mock.calls.length !== 2) bad.push(`코어 toBlob 부름 ${shot.mock.calls.length} — 두 번 눌러 2여야 함(거절시킨 약속까지 닿음)`);
+    shot.mockRestore();
+    a.savePng();
+    if (document.querySelector('.export-dialog')) bad.push('그림 저장 상자를 닫지 못함');
+
+    // P15 전체 화면 거절(iOS·권한): 잡히지 않은 거부 없이 조용히(259차 판정 — 사전에 원문 없음)
+    Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: () => Promise.reject(new TypeError('Permissions check failed')) });
+    try {
+      await rejectCase('전체 화면 거절', () => a.toggleFullscreen(), { same: true }, bad);
+    } finally {
+      Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
+    }
+
+    expect(bad, `어긴 것:\n${bad.join('\n')}`).toEqual([]);
+    expect(frameErrors).toEqual([]);
+    expect(uncaught.slice(errs)).toEqual([]);
+  });
+});
