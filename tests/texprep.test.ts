@@ -38,12 +38,30 @@ function pixels(n: number, seed: number): Uint8ClampedArray {
   return out;
 }
 
-/** 화소마다 따로 바꾼 결과(화소 하나짜리 배열로 부른다 — 기억 칸이 다른 화소를 쓰지 못한다) */
+/**
+ * 화소마다 따로 바꾼 결과(화소 하나짜리 배열로 부른다 — 기억 칸이 다른 화소를 쓰지 못한다).
+ * 278차(시간만 — 결과 그대로): 화소 하나짜리 바이트 배열 대신 일반 배열로 부른다. 바이트 배열 길은 부를 때마다 기억 칸(32K칸 둘 — 256 KB)을 새로 만들어 채워
+ * 화소 17만 번이 이 파일 CPU 시간의 절반이었다(278차 표본). 화소 하나면 두 길 모두 같은 화소 셈(pixel) 한 번이고, 일반 배열에 남은 반올림 값을
+ * 바이트 배열에 넣으면(out.set — 0~255로 묶음) 바이트 배열로 불렀을 때 그 자리에 적는 값과 같다(알파는 그대로)
+ */
 function perPixel(src: Uint8ClampedArray, spec: ColorizeSpec): Uint8ClampedArray {
   const out = new Uint8ClampedArray(src.length);
-  for (let i = 0; i + 3 < src.length; i += 4) out.set(colorizeRgba(src.slice(i, i + 4), spec), i);
+  for (let i = 0; i + 3 < src.length; i += 4) out.set(colorizeRgba(Array.from(src.subarray(i, i + 4)), spec), i);
   return out;
 }
+
+/**
+ * 278차(시간만 — 단언 그대로): 큰 화소 배열(Uint8ClampedArray 2만~7만 화소)의 toEqual은 vitest 기본 견줌(iterableEquality)이 원소를 하나씩 equals로 돌고
+ * Object.entries로 칸 열쇠를 한 번 더 견줘, 견줌이 이 파일 CPU 시간의 23%였다(278차 표본 — 펼친 일반 배열 견줌 포함). 칸 밖 속성이 없는 바이트 배열이면
+ * 기본 견줌의 참·거짓은 「같은 생성자 · 같은 길이 · 같은 바이트」와 같다(277차 range.test 견주개와 같은 꼴) — 같은 생성자의 두 Uint8ClampedArray만 바이트로 견주고,
+ * 다른 것(생성자가 다른 쌍 포함)은 기본 견줌에 넘긴다(undefined)
+ */
+expect.addEqualityTesters([
+  (a: unknown, b: unknown) =>
+    a instanceof Uint8ClampedArray && b instanceof Uint8ClampedArray && a.constructor === b.constructor
+      ? Buffer.compare(new Uint8Array(a.buffer, a.byteOffset, a.length), new Uint8Array(b.buffer, b.byteOffset, b.length)) === 0
+      : undefined,
+]);
 
 describe('색 바꾸기 기억 칸(33차)', () => {
   it('같은 색 화소를 다시 써도 화소마다 계산한 것과 바이트까지 같다(알파는 그대로)', () => {

@@ -21,6 +21,11 @@ import { readPages } from '../../src/app/pages';
 import { Panel, loadPanelTabs, type PanelHost } from '../../src/app/panel';
 import { catalogs, registerCatalog, sourceMessage, translate } from '../../site/i18n.mjs';
 import { dimPoint, edge, entities, face, f64, instance, materialXml, modelDat, sectionPlanes, skpFile, texts, tlv, utf8, val, vertex } from '../build';
+import { fastClosest } from './fast-closest';
+
+// 278차(시간만 — 단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 — 번역층(src/app/i18n.ts update)이 글 마디·요소마다 부르는 closest의 선택자 다시 풀기가
+// 이 파일 CPU 시간의 59%였다(278차 표본 — 거의 모두 네 언어 패널 둘러보기의 번역층). 도우미 tests/app/fast-closest.ts
+fastClosest();
 
 const XSS_IMG = '<img src=x onerror="window.__xss=1">';
 const XSS_B = '<b data-xss="1">굵게</b>';
