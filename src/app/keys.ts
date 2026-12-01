@@ -106,6 +106,12 @@ export function onceKey(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | '
   return ['Escape', 'Enter', ' ', 'F7'].includes(k) || isViewKey({ key: k, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey }) || (!e.altKey && (e.ctrlKey || e.metaKey ? /^o$/i : /^t$/i).test(k));
 }
 
+/**
+ * 294차(키를 누르고 있을 때 — 무거운 일): 누른 채 되풀이(repeat)가 멈췄다고 보는 때(ms). 운영 체제 되풀이는 30 ms 안팎마다라 이만큼 다음 되풀이가 없으면
+ * 손을 뗀 것이다(떼지 못한 채 창이 초점을 잃어 keyup이 오지 않아도 시계는 돈다). 되풀이마다 하던 저장소 쓰기(가르개 크기·파일별 안내)와 알림 칸 글(가상 커서 자리)은 이때 한 번
+ */
+export const HELD_CALM_MS = 300;
+
 /** 이벤트 대상이 글을 넣는 곳인지 */
 export function isEditableTarget(t: EventTarget | null): boolean {
   if (!t || typeof (t as HTMLElement).tagName !== 'string') return false;

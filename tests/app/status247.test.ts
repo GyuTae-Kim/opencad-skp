@@ -193,8 +193,9 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     }
     expect(Object.fromEntries(Object.entries(found).map(([f, l]) => [f, l.length]))).toEqual(Object.fromEntries(Object.entries(FILES).map(([f, rows]) => [f, rows.length])));
     for (const [f, rows] of Object.entries(FILES)) rows.forEach((n, i) => expect(found[f]?.[i], `표 ${n}번 줄 — ${f}`).toMatch(LIVE[n]!.code));
-    // 291차: 있는 알림 칸의 aria-live 끄고 켜기(새 칸이 아님 — 표 밖)는 여기서 센다: 측정 띠 결과 글(패널을 연 동안 끔) 1·찾은 수(칠 때 끔·멈추면 켬) 2·툴팁(바뀌면 끔·멈추면 켬) 2
-    expect(toggles).toEqual({ 'app/app.ts': 1, 'app/infotab.ts': 2, 'app/measure.ts': 2 });
+    // 291차: 있는 알림 칸의 aria-live 끄고 켜기(새 칸이 아님 — 표 밖)는 여기서 센다: 측정 띠 결과 글(패널을 연 동안 끔) 1·찾은 수(칠 때 끔·멈추면 켬) 2·툴팁(바뀌면 끔·멈추면 켬) 2.
+    // 294차: 가상 커서 알림 칸(표 11번 — 키를 누른 채 되풀이 동안 끔·되풀이가 멈추면 켬·한 번 누름에 켬) 3
+    expect(toggles).toEqual({ 'app/app.ts': 1, 'app/infotab.ts': 2, 'app/keypick.ts': 3, 'app/measure.ts': 2 });
     // 표 줄: 1~15가 자리마다 하나씩, 줄마다 글 갈래·칸·거듭 알림 판정
     expect(Object.keys(LIVE).map(Number)).toEqual(ROWS);
     expect(

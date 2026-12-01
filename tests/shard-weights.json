@@ -49,6 +49,7 @@
   "tests/app/kbd.test.ts": 11964,
   "tests/app/keypick.test.ts": 1272,
   "tests/app/keyrepeat272.test.ts": 1643,
+  "tests/app/keyrepeat294.test.ts": 9650,
   "tests/app/keytrap249.test.ts": 107,
   "tests/app/labelname244.test.ts": 7329,
   "tests/app/labelspot.test.ts": 325,

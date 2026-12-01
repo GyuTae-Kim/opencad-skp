@@ -33,7 +33,7 @@ import { KEY_SNAP_MESSAGES, formatKeySnapMessage, keySnapMessages, type KeySnapM
 import { selectionForPick, selectionParts, type SkpDoc } from './doc';
 import { sayLive } from './flash';
 import { mixText, uiText } from './i18n';
-import { isEditableTarget } from './keys';
+import { HELD_CALM_MS, isEditableTarget } from './keys';
 import { selKey } from './panel';
 import { KEY_AT_TEXT, formatLength, mmPerSceneUnit } from './units';
 
@@ -253,8 +253,27 @@ export class KeyPick {
    * 같은 글이면 한 프레임 비웠다 다시 넣어 다시 읽힌다. 앱·코어가 스스로 넣는 글(가라앉은 자리 글·언어 바꿈·끄기)은 같아도 그대로
    */
   private write(text: string, again = false): void {
-    sayLive(this.live, text, again);
+    const el = this.live;
+    clearTimeout(this.calm);
+    // 294차(키를 누르고 있을 때 — WCAG 4.1.3 알림 홍수): 누른 채 되풀이(화살표·Tab — 1초에 약 30번)의 자리 글은 알림을 끈 채(aria-live off) 넣고,
+    // 되풀이가 멈추면(HELD_CALM_MS — 떼지 못한 채 창이 초점을 잃어도) 켜고 마디를 다시 붙여 마지막 자리를 한 번 알린다(끝에 닿은 거듭도 그때 한 번).
+    // 전에는 되풀이마다 글을 바꾸거나 같은 글을 비웠다 다시 넣어 읽는 줄이 쌓였다(291차 표 L10). 한 번 누름은 예전 그대로 곧바로
+    if (this.held && text) {
+      el.setAttribute('aria-live', 'off');
+      sayLive(el, text);
+      this.calm = setTimeout(() => {
+        el.removeAttribute('aria-live');
+        el.replaceChildren(...el.childNodes);
+      }, HELD_CALM_MS);
+      return;
+    }
+    el.removeAttribute('aria-live');
+    sayLive(el, text, again);
   }
+
+  /** 294차: 마지막 키가 누른 채 되풀이였는지(handleKey가 적는다)와 되풀이가 멈춘 뒤 알릴 시계 */
+  private held = false;
+  private calm: ReturnType<typeof setTimeout> | undefined;
 
   /** 223차: 앞 알림의 커서 자리(켜기·옮기기에 적고 끄면 지운다 — 'x,y') */
   private at: string | null = null;
@@ -314,6 +333,8 @@ export class KeyPick {
    *   도구가 다루지 않은 화살표도 코어로 보내지 않는다(커서는 Enter로만 켠다 — NC 56차와 같다)
    */
   handleKey(e: KeyboardEvent): boolean {
+    // 294차: 앱 창 키가 코어(가상 커서 옮기기·후보 돌리기)보다 먼저 이리로 넘기므로 여기서 되풀이를 적는다(그 키의 알림 글이 write로 온다)
+    this.held = e.repeat;
     const h = this.app.measureTool;
     if (!h?.active || isEditableTarget(e.target)) return false;
     const arrow = e.key.startsWith('Arrow');
