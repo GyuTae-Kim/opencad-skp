@@ -184,7 +184,8 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.notice': { row: 21, way: 'grows', text: '알림(3D 보기 위 — 장면 탭 줄 아래, 아래 시험)' },
   '.icon-btn': { row: 22, way: 'none', text: '닫기 ✕(아이콘 — 이름은 aria-label·title)' },
   '.busy': { row: 23, way: 'grows', text: '여는 중 덮개(가운데 카드)' },
-  '.busy-title': {
+  // 276차: 제목 칸 통째 말줄임 → 이름 묶음(파일 글)만 한 줄 말줄임(뒤 「여는 중…」은 줄을 바꿔 보임 — longname276)
+  ".busy-title > [translate='no']": {
     row: 24,
     way: 'alt',
     // 여는 동안만 보이는 글 — 제목 칸은 aria-live(화면 읽기 온 글 — 247차부터 덮개 대신 제목 칸), 다 열면 정보 탭 이름 줄·제목 막대 문서 이름 풀이
@@ -273,6 +274,13 @@ const SPACING: Readonly<Record<string, Cell>> = {
     way: 'none',
     text: '투명 누름 자리(막대 안쪽 여백 위)',
   },
+  // 276차: 장면 카드 이름 칸(44번 .scene-cap 안 — flex 칸의 글 마디는 말줄임이 듣지 않아 이름을 제 칸으로 뗌). 다른 길은 44번과 같은 카드 풀이
+  '.scene-name': {
+    row: 99,
+    way: 'alt',
+    alt: [['infotab.ts', /class: `scene-card pick\$\{on \? ' sel' : ''\}`, 'aria-pressed': on \? 'true' : 'false', title: \[name, pg\.description\]/]],
+    text: '장면 카드 이름(276차)',
+  },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -288,9 +296,9 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys.filter((k) => !(k in SPACING)).sort()).toEqual([]);
     expect(Object.keys(SPACING).filter((k) => !keys.includes(k)).sort()).toEqual([]);
-    // 줄 번호는 progress.md 표 1~98에서 고친 두 줄(19·26)을 뺀 것, 셈이 비지 않음(판정 여섯 꼴이 모두 있음)
+    // 줄 번호는 progress.md 표 1~98에서 고친 두 줄(19·26)을 뺀 것과 276차 99(장면 카드 이름 칸), 셈이 비지 않음(판정 여섯 꼴이 모두 있음)
     const rows = Object.values(SPACING).map((c) => c.row);
-    expect(rows).toEqual(Array.from({ length: 98 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26));
+    expect(rows).toEqual(Array.from({ length: 99 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
