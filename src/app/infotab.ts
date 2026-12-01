@@ -147,7 +147,8 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTM
         { class: `scene-card pick${on ? ' sel' : ''}`, 'aria-pressed': on ? 'true' : 'false', title: [name, pg.description].filter(Boolean).join('\n'), 'data-i18n-keep': 'title' },
         url ? h('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'scene-blank', html: icon('scene', 28) }),
         // 276차: 이름은 제 칸(.scene-name — 말줄임)으로 — 글 마디째면 아주 긴 이름이 뒤 「활성」 칩을 카드 밖으로 밀었다
-        h('span', { class: 'scene-cap' }, h('span', { class: 'scene-name' }, name), d.activePage === i ? chip(uiText('활성'), uiText('파일을 저장할 때 고른 장면')) : null),
+        // 279차: 이름(파일 글)은 브라우저 쪽 번역도 옮기지 않게 — 「활성」 칩·이름 없는 장면의 「장면 n」은 앱 글이라 둔다
+        h('span', { class: 'scene-cap' }, h('span', { class: 'scene-name', translate: pg.unnamed ? null : 'no' }, name), d.activePage === i ? chip(uiText('활성'), uiText('파일을 저장할 때 고른 장면')) : null),
       );
       card.addEventListener('click', () => applyPage(i));
       grid.append(card);
@@ -513,9 +514,10 @@ function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement 
       title: `${uiName(name)}${path ? ` — ${path}` : ''}`,
       'data-i18n-keep': 'title',
     },
+    // 279차: 이름·정의·경로(파일 글)는 브라우저 쪽 번역도 옮기지 않게(번역층은 .tree .name을 건너뜀 — outlineRow와 같게)
     cb,
     h('span', { class: `kind k-${kind}` }, KIND_LABEL[kind]),
-    h('span', { class: 'name' }, uiName(name), sub ? h('small', {}, ` ${sub}`) : null, path ? h('small', { class: 'path' }, path) : null),
+    h('span', { class: 'name', translate: 'no' }, uiName(name), sub ? h('small', {}, ` ${sub}`) : null, path ? h('small', { class: 'path' }, path) : null),
     countEl(`면 ${fmtCount(t.faces[n]!)}`),
   );
   // 찾은 항목을 고르면 나무에서도 보이게(찾기를 지웠을 때) 조상을 펼친다 — 누르기와 고르기 키 모두(239차: Enter·Space로 고르면 펼치지 않아
@@ -579,10 +581,11 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement {
       title: `${uiName(name)}${sub ? ` (${sub})` : ''} — ${uiText(hasKids ? '누르면 강조, 두 번 누르면 확대, › 펼치기' : '누르면 강조, 두 번 누르면 확대')}`,
       'data-i18n-keep': 'title',
     },
+    // 279차: 이름·정의(파일 글)는 브라우저 쪽 번역도 옮기지 않게(outlineRow와 같게)
     twisty,
     cb,
     h('span', { class: `kind k-${kind}` }, KIND_LABEL[kind]),
-    h('span', { class: 'name' }, uiName(name), sub ? h('small', {}, ` ${sub}`) : null),
+    h('span', { class: 'name', translate: 'no' }, uiName(name), sub ? h('small', {}, ` ${sub}`) : null),
     hiddenInModel ? chip('숨김', '모형에서 숨긴 항목 — "숨긴 형상 보기"를 켜면 보입니다') : null,
     countEl(`면 ${fmtCount(t.faces[n]!)}`),
   );
@@ -619,7 +622,8 @@ function renderDefinitions(p: TabPanel, d: SkpDoc, defs: { name: string; count: 
         h(
           'td',
           {},
-          h('button', { class: 'def-cell' }, img ? keep(h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy', decoding: 'async', title: mixText(mix`${name} 미리보기`) })) : null, x.name),
+          // 279차: 정의 이름(파일 글)은 브라우저 쪽 번역도 옮기지 않게(번역층은 .def-cell을 건너뜀 — 미리보기 그림 title은 앱이 미리 옮긴 글)
+          h('button', { class: 'def-cell', translate: 'no' }, img ? keep(h('img', { class: 'thumb', src: img, alt: '', loading: 'lazy', decoding: 'async', title: mixText(mix`${name} 미리보기`) })) : null, x.name),
         ),
         h('td', { class: 'num' }, fmtCount(x.count)),
       ),

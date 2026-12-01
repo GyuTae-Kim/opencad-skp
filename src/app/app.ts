@@ -123,7 +123,7 @@ import { WalkStick } from './joystick';
 import { Vcb, vcbStartKey, type VcbKind } from './vcb';
 import { FlashNote, barShown, noticeFree } from './flash';
 import { errorParts, frameNodes, mixNodes, statusTitle, uiName, uiReady, uiText } from './i18n';
-import { fileText, mix, plainText, type FileText, type Mixed } from './filetext';
+import { fileText, isAppName, mix, plainText, type FileText, type Mixed } from './filetext';
 
 export const APP_TITLE = 'OpenCAD SketchUp 뷰어';
 const TOOLS_URL = 'https://gyutae-kim.github.io/opencad';
@@ -525,7 +525,8 @@ export class SkpViewerApp implements PanelHost {
       h('a', { class: `tbtn ${cls}`.trim(), href, target: '_blank', rel: 'noopener noreferrer', title, 'aria-label': title, html: `${icon(ico)}<span class="lbl">${label}</span>` });
 
     // 제목 막대
-    const docName = h('span', { class: 'docname' });
+    // 279차: 문서 이름(파일 글)은 브라우저 쪽 번역도 옮기지 않게(번역층은 .docname을 건너뜀)
+    const docName = h('span', { class: 'docname', translate: 'no' });
     const themeBtn = tbtn('테마', 'moon', '', () => this.toggleThemeMenu(), 'icon-only');
     themeBtn.setAttribute('aria-haspopup', 'menu');
     themeBtn.setAttribute('aria-expanded', 'false');
@@ -2260,6 +2261,8 @@ export class SkpViewerApp implements PanelHost {
           class: `scene-tab${on ? ' on' : ''}${pg.includeInAnimation === false ? ' no-play' : ''}`,
           role: 'tab',
           'data-page': String(i),
+          // 279차: 장면 이름(파일 글)은 브라우저 쪽 번역도 옮기지 않게 — 이름 없는 장면의 「장면 n」은 앱 글이라 둔다
+          translate: pg.unnamed ? null : 'no',
           tabindex: i === cur ? '0' : '-1',
           'aria-selected': on ? 'true' : 'false',
           title: [name, pg.description].filter(Boolean).join('\n'),
@@ -3393,7 +3396,8 @@ export class SkpViewerApp implements PanelHost {
         it.checked !== undefined ? h('span', { class: 'menu-check', html: it.checked ? icon('check', 15) : '' }) : null,
         it.icon ? h('span', { class: 'menu-ico', html: icon(it.icon, 16) }) : null,
         h('span', { class: 'menu-label' }, uiText(it.label)),
-        it.kbd ? h('kbd', {}, it.kbd) : null,
+        // 279차: 단축키 글은 브라우저 쪽 번역도 옮기지 않게(바로 가기 안내 kbd와 같게)
+        it.kbd ? h('kbd', { translate: 'no' }, it.kbd) : null,
       );
       item.addEventListener('click', () => {
         // 고른 뒤 초점은 메뉴 단추로(지운 항목과 함께 body로 사라지지 않게 — 여는 창·띠는 그 단추를 연 곳으로 기억한다)
@@ -3924,7 +3928,8 @@ export class SkpViewerApp implements PanelHost {
     const info = entityInfo(selectionEntity(d), d.units, mmPerSceneUnit(d.scene.units));
     const name = cardName(info);
     // 이름·태그 같은 파일 글은 번역하지 않는다(이름 칸의 앱 자리 글과 "3개" 같은 앱 글 값은 옮긴다 — 52차)
-    const head = h('b', { class: 'mb-value' }, info.title, name ? h('span', { class: 'mb-name', 'data-i18n-skip': '' }, uiName(name)) : null);
+    // 279차: 파일 글 이름은 브라우저 쪽 번역도 옮기지 않게(앱 자리 글 「(이름 없음)」 등은 둔다)
+    const head = h('b', { class: 'mb-value' }, info.title, name ? h('span', { class: 'mb-name', 'data-i18n-skip': '', translate: isAppName(name) ? null : 'no' }, uiName(name)) : null);
     const facts = cardRows(info).map((r) => h('span', { class: 'mb-fact' }, h('span', { class: 'mb-k' }, r.label), h('span', { translate: r.file ? 'no' : null }, r.value)));
     putLive(e.selText, head, ...(facts.length ? [h('span', { class: 'mb-sub' }, ...facts)] : []));
     const part = partOfPick(d);
