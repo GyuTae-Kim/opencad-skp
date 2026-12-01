@@ -74,11 +74,16 @@ export function readLayout(s: StorageLike | null = storage()): StoredLayout {
   }
 }
 
-/** 268차: 넘긴 칸만 저장소의 지금 값에 합쳐 쓴다(undefined면 그 칸을 지움) — 다른 탭이 그 사이 바꾼 다른 칸을 이 창의 옛 값으로 덮지 않게 */
-export function storeLayout(l: StoredLayout, s: StorageLike | null = storage()): void {
+/**
+ * 268차: 넘긴 칸만 저장소의 지금 값에 합쳐 쓴다(undefined면 그 칸을 지움) — 다른 탭이 그 사이 바꾼 다른 칸을 이 창의 옛 값으로 덮지 않게.
+ * 292차: 썼으면 true(못 쓰면 이번 창에서만 — 부르는 쪽이 못 쓴 칸을 다음 쓰기에 함께 넘긴다)
+ */
+export function storeLayout(l: StoredLayout, s: StorageLike | null = storage()): boolean {
   try {
     s?.setItem(LAYOUT_KEY, JSON.stringify({ ...readLayout(s), ...l }));
+    return !!s;
   } catch {
     /* 저장소를 못 쓰면 이번 창에서만 */
+    return false;
   }
 }

@@ -75,7 +75,8 @@ async function page(req) {
   const cache = await caches.open(CACHE);
   try {
     const res = await fetch(req);
-    if (res.ok && PRECACHE_PATHS.has(url.pathname)) await cache.put(key, res.clone());
+    // 292차: 캐시에 못 넣어도(저장 공간 부족 등) 받은 쪽을 낸다 — 전에는 넣기 거절이 아래 catch로 가 받은 새 쪽 대신 옛 캐시를, 캐시도 없으면 오류(빈 화면)를 냈다
+    if (res.ok && PRECACHE_PATHS.has(url.pathname)) await cache.put(key, res.clone()).catch(() => {});
     return res;
   } catch (e) {
     const hit = (await cache.match(key)) || (await cache.match(key + 'index.html')) || (await cache.match(new URL('./', self.registration.scope).href));

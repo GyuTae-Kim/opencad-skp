@@ -298,6 +298,11 @@ export interface MeasureToolOptions {
   placedLabels?: () => readonly { box: { x: number; y: number; w: number; h: number }; crowded?: boolean }[];
   /** 안내 보이기와 파일별 안내(guidestore.ts)를 기억하는 곳(없으면 이 브라우저 localStorage, null이면 기억하지 않음) */
   storage?: GuideStorage | null;
+  /**
+   * 292차: 파일별 안내를 기억하지 못했을 때(저장 공간 부족·비공개 창 등 — 다시 열면 되살아나지 않는다) 알릴 글을 넘긴다. 띄웠으면 true — 도구마다 한 번
+   * (못 띄웠으면 다음 실패에 다시, 다시 되면 조용히). storage가 null(기억하지 않기로 함)이면 부르지 않는다
+   */
+  onSaveFail?: (text: string) => boolean;
   /** 결과 글(길이·각도)이 비켜 갈 앱 요소(3D 보기 위에 뜬 측정 띠·측정값 칸 — 보이지 않는 요소는 넘어간다) */
   labelAvoid?: () => readonly (Element | null | undefined)[];
   /** 다른 점에서 끌어온 축(점 위에 머물러 기억한 점의 축 — 기본 켬, setTrack으로 바꾼다) */
@@ -415,6 +420,9 @@ export const MAX_GUIDE_UNDO = 100;
 
 /** 안내 보이기 설정을 이 브라우저에 기억하는 열쇠('0' = 숨김) */
 export const GUIDES_SHOWN_KEY = 'opencad-skp.guides';
+
+/** 292차: 파일별 안내를 기억하지 못한 알림(도구마다 한 번 — onSaveFail) */
+export const GUIDES_NOT_SAVED = '이 브라우저에 안내점·안내선을 기억하지 못했습니다(저장 공간 부족·비공개 창 등). 파일을 다시 열면 이번에 둔 안내는 없습니다.';
 
 /** 보기 설정 메뉴의 안내 보이기 항목 글 */
 export const GUIDES_SHOWN_LABEL = '안내점·안내선 보이기';
@@ -1374,6 +1382,8 @@ export class MeasureTool {
   private savedPts: V3[] | null = null;
   private savedLns: GuideLine[] | null = null;
   private savedHid: ReadonlySet<GuideRef> | null = null;
+  /** 292차: 안내를 기억하지 못한 알림을 띄웠는지(도구마다 한 번) */
+  private saveWarned = false;
   /** 이번 그리기의 결과 글(툴팁을 둔 뒤 피할 자리와 겹치면 옮긴다): 요소, 기준점, 화면 선분, 비킬 점 표식 */
   private labelQueue: { el: HTMLDivElement; x: number; y: number; seg: [number[], number[]] | null; soft: LabelCircle[] }[] = [];
   private readonly painter = (f: ViewFrame): void => this.paint(f);
@@ -1873,6 +1883,8 @@ export class MeasureTool {
    * 지문을 받기 전에 안내를 두었으면(드물다) 기억한 것 대신 그 안내를 기억한다. 늦게 온 앞 문서의 지문은 버린다
    */
   openFile(print: ArrayBuffer | null | PromiseLike<ArrayBuffer | null>): void {
+    // 292차: 앞 파일의 못 쓴 안내를 비우기 전에 한 번 더 써 본다(쓴 것이 그대로면 아무것도 하지 않는다)
+    this.persist();
     const ticket = ++this.fileTicket;
     this.fileKey = null;
     this.clearGuides(true);
@@ -1910,11 +1922,18 @@ export class MeasureTool {
    */
   private persist(force = false): void {
     if (!this.fileKey || (!force && this.savedPts === this.guidePts && this.savedLns === this.guideLns && this.savedHid === this.hidGuides)) return;
-    const base = force ? null : { pts: this.savedPts ?? [], lns: this.savedLns ?? [], hid: this.savedHid ?? NO_GUIDES };
-    this.savedPts = this.guidePts;
-    this.savedLns = this.guideLns;
-    this.savedHid = this.hidGuides;
-    saveGuides(this.storage, this.fileKey, this.guidePts, this.guideLns, Date.now(), this.hidGuides, base);
+    // 292차: 바탕 없는 쓰기를 못 했으면(savedPts null) 다음 쓰기도 바탕 없이
+    const base = force || !this.savedPts ? null : { pts: this.savedPts, lns: this.savedLns ?? [], hid: this.savedHid ?? NO_GUIDES };
+    if (saveGuides(this.storage, this.fileKey, this.guidePts, this.guideLns, Date.now(), this.hidGuides, base)) {
+      this.savedPts = this.guidePts;
+      this.savedLns = this.guideLns;
+      this.savedHid = this.hidGuides;
+      return;
+    }
+    // 292차: 못 썼으면(저장 공간 부족·비공개 창 등) 바탕을 그대로 두어 다음 바뀜(그리고 다른 파일을 열기 전)에 다시 쓴다 — 전에는 못 쓴 안내를 바탕으로 삼아,
+    // 다음 쓰기가 저장에 없는 그 안내를 다른 탭이 지운 것으로 보고 뺐다. 다시 열면 되살아나지 않으므로 도구마다 한 번 알린다(기억하지 않기로 한 도구는 빼고)
+    if (!base) this.savedPts = null;
+    if (!this.saveWarned && this.opts.storage !== null) this.saveWarned = !!this.opts.onSaveFail?.(GUIDES_NOT_SAVED);
   }
 
   /** 되돌릴 안내 변경이 있는지 */

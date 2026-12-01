@@ -1548,6 +1548,8 @@ export class SkpViewerApp implements PanelHost {
       onLock: () => this.refreshStatus(),
       // 안내 두기 켜고 끄기·안내점·안내선 수: 측정 띠 단추·측정값 칸의 안내 수
       onGuides: () => this.refreshStatus(),
+      // 292차: 파일별 안내를 이 브라우저에 기억하지 못함(글은 측정 조각) — 경고, 떠 있는 경고·오류는 덮지 않는 가벼운 글(못 띄우면 측정 도구가 다음 실패에 다시)
+      onSaveFail: (t) => this.showNotice('warn', t, '', true),
       // 고르기 상자·모두 고르기(Ctrl+A·⌘A)로 안내를 고르면 고른 형상은 푼다(누르기로 고른 것은 onPick이 푼다)
       onGuidePick: () => this.applySelection(null, false),
       // 모두 풀기(Ctrl+T·Shift+⌘A): 고른 형상도 푼다(고른 것이 없었으면 키는 브라우저 몫)
@@ -3112,11 +3114,16 @@ export class SkpViewerApp implements PanelHost {
 
   /**
    * 268차: 지금 바꾸는 크기 하나(좁은 화면은 시트 높이, 넓은 화면은 패널 폭)만 저장소의 지금 값에 합쳐 쓴다.
-   * 전에는 이 창의 묶음을 통째로 써, 다른 탭이 그 사이 바꾼 다른 크기를 이 창이 연 때의 옛 값으로 지웠다
+   * 전에는 이 창의 묶음을 통째로 써, 다른 탭이 그 사이 바꾼 다른 크기를 이 창이 연 때의 옛 값으로 지웠다.
+   * 292차: 못 쓴 크기(저장 공간 부족 등)는 쥐었다가 다음 쓰기에 함께 — 전에는 그 뒤 다른 화면 꼴의 크기를 쓰면 못 쓴 크기가 빠졌다
    */
   private saveLayout(): void {
-    storeLayout(this.narrow ? { sheet: this.layout.sheet } : { panelWidth: this.layout.panelWidth });
+    const l = { ...this.layoutDue, ...(this.narrow ? { sheet: this.layout.sheet } : { panelWidth: this.layout.panelWidth }) };
+    this.layoutDue = storeLayout(l) ? {} : l;
   }
+
+  /** 292차: 저장소에 못 쓴 크기 칸(다음 saveLayout이 함께 쓴다) */
+  private layoutDue: StoredLayout = {};
 
   /** 가르개를 눌러(끌지 않고)·Enter로: 다음 크기 단계(가장 크면 가장 작은 단계로). Home·End는 가장 작게·크게 */
   private stepPanelSize(to?: 'min' | 'max'): void {

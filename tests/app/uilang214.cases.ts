@@ -334,7 +334,8 @@ export const PARTS = { a: ['en', 'de'], b: ['ja', 'zh-CN'] } as const satisfies 
 export function uilang214(codes: readonly Code[], rest: boolean): void {
 // 276차(시간만 — 단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 — 한글 자리 훑기(hangulSpots)가 요소마다, 번역층이 글 마디마다 부르는 closest의 선택자 다시 풀기가
 // 두 파일 CPU 시간의 절반 가까이였다(276차 표본 — jsdom closest 77·74%: hangulSpots 52·55%, 번역층 24·19%; 그 안 nwsapi parse 45·42%). 도우미 tests/app/fast-closest.ts
-fastClosest();
+// 292차(시간만 — 단언 그대로): 279차가 uilang238에만 켠 memo(같은 DOM 판 동안 matches·closest 답 기억 — 상태 의사 클래스·:scope·문서 밖 요소는 원래 길)를 이 두 파일에도
+fastClosest({ memo: true });
 beforeAll(async () => {
   // 패널이 기다리지 않고 받는 조각(탭 몸통 — panel.ts loadPanelTabs, 226차부터 정보 탭에 구성·선택 탭 몸통도·속성 사전 — infotab.ts void import)을
   // 미리 받아 둔다(ci-guard 5 — 시험 파일이 끝난 뒤 모듈을 평가하지 않게. 탭 몸통은 패널이 받은 조각을 쥐어야 곧바로 그리므로 패널의 받기로)
