@@ -2294,6 +2294,9 @@ export class MeasureTool {
     if (this.disposed || this.modeValue || e.type !== 'keydown' || isEditableTarget(e.target)) return false;
     const all = selectAllKey(e, this.opts.guideKey);
     if (all) {
+      // 284차: 3D 보기 밖 초점에서 문서에 골라 둔 글이 있으면(패널·측정 띠의 값을 끌어 고름) Ctrl/⌘+A는 브라우저 몫(글 모두 고르기). 전에는 안내 모두 고르기로 먹고
+      // 패널을 다시 그려 골라 둔 글까지 풀었다. 3D 보기 초점이거나 골라 둔 글이 없으면 26차 그대로
+      if (all === 'all' && e.target !== this.viewer.canvas && !(this.viewer.canvas.ownerDocument.getSelection()?.isCollapsed ?? true)) return false;
       if (!(all === 'all' ? this.selectAllGuides() : this.selectNone())) return false;
       e.preventDefault();
       return true;
