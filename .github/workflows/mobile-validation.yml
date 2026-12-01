@@ -144,7 +144,8 @@ jobs:
           if [ "$same_deps" = 0 ]; then npm ci; fi
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
         id: audit-tools
-        timeout-minutes: 5
+        # 288차(공용 규칙 20번 — DWG #451): 글꼴 캐시가 없는 첫 실행(러너 이미지 판이 바뀜)에 apt 미러까지 느리면 글꼴만 326초가 걸려 5분 끊기에 걸렸다 — 10분(작업 끊기 20분 안)
+        timeout-minutes: 10
         run: |
           until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ] && [ -e "$RUNNER_TEMP/bg/warm.rc" ]; do sleep 0.5; done
           tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log" "$RUNNER_TEMP/bg/warm.log"

@@ -102,7 +102,13 @@ function openDb() {
       if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: 'id' });
       if (!d.objectStoreNames.contains(DATA)) d.createObjectStore(DATA);
     };
-    r.onsuccess = () => resolve(r.result);
+    r.onsuccess = () => {
+      const d = r.result;
+      // 288차: 다른 탭이 판을 올리려 하면 닫아 막지 않는다(앱 recent.ts와 같은 꼴 — 전에는 듣지 않아 서비스 워커가 쉬어 끝날 때까지 그 탭이 막혔다).
+      // 막힘(onblocked)은 이 연결이 판 1만 열어 생길 길이 없고, 생겨도 다른 탭이 닫으면 풀려 이어 열리므로 실패로 바꾸지 않는다
+      d.onversionchange = () => d.close();
+      resolve(d);
+    };
     r.onerror = () => reject(r.error);
   });
 }
@@ -119,13 +125,14 @@ function done(t) {
 async function receiveShare(req) {
   const back = new URL('./', req.url);
   const go = (q) => Response.redirect(`${back.href}?shared=${encodeURIComponent(q)}`, 303);
+  let db = null;
   try {
     const form = await req.formData();
     const file = form.getAll('file').find((f) => f && typeof f === 'object' && typeof f.arrayBuffer === 'function');
     if (!file) return go(':none');
     const data = await file.arrayBuffer();
     const name = (file.name || 'shared.skp').replace(/^.*[\\/]/, '');
-    const db = await openDb();
+    db = await openDb();
     if (data.byteLength > RECENT_MAX_BYTES) {
       const key = `shared:${Date.now()}:${name}`;
       const t = db.transaction(DATA, 'readwrite');
@@ -156,5 +163,8 @@ async function receiveShare(req) {
     return go(id);
   } catch (e) {
     return go(':error');
+  } finally {
+    // 288차: 공유 하나를 다 넣으면 닫는다(전에는 공유마다 연결을 새로 열고 닫지 않아 서비스 워커가 쉬어 끝날 때까지 쌓였다)
+    db?.close();
   }
 }

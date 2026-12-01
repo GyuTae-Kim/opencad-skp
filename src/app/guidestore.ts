@@ -140,8 +140,52 @@ function write(storage: GuideStorage, text: string | null): boolean {
   }
 }
 
+/** 288차: 이 탭이 마지막으로 쓰거나 되살린 그 파일의 안내(saveGuides의 바탕 — 같은 파일을 다른 탭이 그 사이 고쳤는지 견준다) */
+export interface GuideBase {
+  pts: readonly (readonly number[])[];
+  lns: readonly GuideLine[];
+  hid: ReadonlySet<unknown>;
+}
+
+/** 합친 안내도 한 종류마다 새것 쪽 이만큼(loadGuides 기본·measure.ts 한도와 같은 수) */
+const MERGED_MAX = 50;
+
+/** 안내점·안내선 → 저장 꼴 수(점 x, y, z · 선은 점 셋과 방향 셋) */
+const pointNums = (p: readonly number[]): number[] => [p[0]!, p[1]!, p[2]!];
+const lineNums = (l: GuideLine): number[] => [l.point[0], l.point[1], l.point[2], l.dir[0], l.dir[1], l.dir[2]];
+
+/**
+ * 288차: 같은 파일을 두 탭에서 고칠 때 — 이 탭 안내(mine·숨김 mh)를 이 탭이 마지막으로 쓴 바탕(base·bh)과 그 사이 다른 탭이 쓴 저장 값(st·숨긴 번호 sh)에 견주어 합친다.
+ * 다른 탭이 지운 것(바탕에 있고 저장에 없음)은 빼고, 다른 탭이 더한 것(저장에 있고 바탕·이 탭에 없음)은 뒤에 두며, 숨김은 이 탭이 바꿨으면 이 탭 것·아니면 저장 값
+ * (전에는 이 탭 안내로 통째로 바꿔 다른 탭이 둔 안내·숨김이 사라지고 다른 탭이 지운 안내가 되살아났다). 다른 탭이 쓰지 않았으면(저장 = 바탕) mine 그대로(차례까지).
+ * 새것 쪽 MERGED_MAX개까지. [안내, 숨긴 번호]
+ */
+function mergeIn(mine: number[][], mh: boolean[], base: number[][], bh: boolean[], st: number[][], sh: number[] | undefined, n: number): [number[][], number[]] {
+  const id = (a: readonly number[]): string => a.join();
+  const was = new Map<string, boolean>(base.map((x, i) => [id(x), bh[i]!]));
+  const now = new Map<string, [number[], boolean]>();
+  st.forEach((x, i) => {
+    if (finite(x, n)) now.set(id(x), [x, !!sh?.includes(i)]);
+  });
+  const out: [number[], boolean][] = [];
+  const seen = new Set<string>();
+  mine.forEach((x, i) => {
+    const k = id(x);
+    const b = was.get(k);
+    const s = now.get(k);
+    seen.add(k);
+    if (b === undefined) out.push([x, mh[i]!]);
+    else if (s) out.push([x, mh[i] !== b ? mh[i]! : s[1]]);
+  });
+  for (const [k, s] of now) if (!was.has(k) && !seen.has(k)) out.push(s);
+  const keep = out.slice(-MERGED_MAX);
+  return [keep.map((e) => e[0]), keep.flatMap((e, i) => (e[1] ? [i] : []))];
+}
+
 /**
  * 그 파일의 안내 기억하기(now = 지금 시각 ms — 오래된 것 버리기에 쓴다). 안내가 없으면 그 항목을 뺀다. hidden에 든 안내(pts·lns의 객체)는 숨긴 것으로 둔다.
+ * base(288차 — 이 탭이 마지막으로 쓴 안내)를 주면 같은 파일을 다른 탭이 그 사이 고친 것과 합친다(mergeIn). 그 파일 기억이 없으면(넘쳐 버림·사이트 자료 지움 —
+ * 다른 탭의 「모두 지움」과 가를 수 없다) 이 탭 것을 쓴다(합쳐 이 탭 안내를 지우지 않게). 주지 않으면 전처럼 이 탭 안내로 바꾼다(파일을 열어 되살린 첫 쓰기).
  * 파일 수·글 길이 한도를 넘으면 오래된 파일부터 버리고, 저장이 막히면 오래된 절반을 버려 한 번 더 해 본다. 저장했으면 true
  */
 export function saveGuides(
@@ -151,19 +195,27 @@ export function saveGuides(
   lns: readonly GuideLine[],
   now: number,
   hidden?: ReadonlySet<unknown> | null,
+  base?: GuideBase | null,
 ): boolean {
   if (!storage || !isGuideKey(key)) return false;
   const files = readGuideFiles(storage);
-  if (pts.length || lns.length) {
-    const e: Entry = { t: now, p: pts.map((p) => [p[0]!, p[1]!, p[2]!]), l: lns.map((l) => [l.point[0], l.point[1], l.point[2], l.dir[0], l.dir[1], l.dir[2]]) };
-    if (hidden?.size) {
-      const hp = pts.flatMap((p, i) => (hidden.has(p) ? [i] : []));
-      const hl = lns.flatMap((l, i) => (hidden.has(l) ? [i] : []));
-      if (hp.length) e.hp = hp;
-      if (hl.length) e.hl = hl;
-    }
+  const flags = (a: readonly unknown[], h: ReadonlySet<unknown> | null | undefined): boolean[] => a.map((x) => !!h?.has(x));
+  const at = (f: boolean[]): number[] => f.flatMap((v, i) => (v ? [i] : []));
+  let p = pts.map(pointNums);
+  let l = lns.map(lineNums);
+  let hp = at(flags(pts, hidden));
+  let hl = at(flags(lns, hidden));
+  const old = files[key];
+  if (base && old) {
+    [p, hp] = mergeIn(p, flags(pts, hidden), base.pts.map(pointNums), flags(base.pts, base.hid), old.p, old.hp, 3);
+    [l, hl] = mergeIn(l, flags(lns, hidden), base.lns.map(lineNums), flags(base.lns, base.hid), old.l, old.hl, 6);
+  }
+  if (p.length || l.length) {
+    const e: Entry = { t: now, p, l };
+    if (hp.length) e.hp = hp;
+    if (hl.length) e.hl = hl;
     files[key] = e;
-  } else if (files[key]) delete files[key];
+  } else if (old) delete files[key];
   else return true;
   // 266차: 시계를 뒤로 돌려 지금(now) 뒤로 적힌 다른 파일(미래 시각)은 지금 바로 앞으로(차례 그대로 — 시각 고정). 지금 파일이 가장 새것이라
   // 오래된 것 버리기가 그 사이 쓴 다른 파일을 먼저 버리지 않는다(전에는 시계를 돌린 뒤 쓴 파일이 진짜 오래된 파일보다 먼저 버려졌다)

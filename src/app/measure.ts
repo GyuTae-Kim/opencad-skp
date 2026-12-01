@@ -1898,13 +1898,17 @@ export class MeasureTool {
     this.notifyGuides();
   }
 
-  /** 안내가 바뀌었으면(force면 늘) 이 파일 열쇠로 기억한다(막히면 이번 세션만) */
+  /**
+   * 안내가 바뀌었으면(force면 늘) 이 파일 열쇠로 기억한다(막히면 이번 세션만). 288차: 지난번 쓴 안내를 바탕으로 넘겨, 같은 파일을 연 다른 탭이 그 사이 둔·지운·숨긴
+   * 안내와 합친다(guidestore.ts mergeIn — 이 탭 화면은 제 안내 그대로, 다시 열면 합친 것). 파일을 열어 되살린 첫 쓰기(force — adoptFile)는 바탕 없이 그대로 쓴다
+   */
   private persist(force = false): void {
     if (!this.fileKey || (!force && this.savedPts === this.guidePts && this.savedLns === this.guideLns && this.savedHid === this.hidGuides)) return;
+    const base = force ? null : { pts: this.savedPts ?? [], lns: this.savedLns ?? [], hid: this.savedHid ?? NO_GUIDES };
     this.savedPts = this.guidePts;
     this.savedLns = this.guideLns;
     this.savedHid = this.hidGuides;
-    saveGuides(this.storage, this.fileKey, this.guidePts, this.guideLns, Date.now(), this.hidGuides);
+    saveGuides(this.storage, this.fileKey, this.guidePts, this.guideLns, Date.now(), this.hidGuides, base);
   }
 
   /** 되돌릴 안내 변경이 있는지 */
