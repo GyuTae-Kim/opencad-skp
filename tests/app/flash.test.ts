@@ -152,7 +152,7 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
     expect(noticeFree(box, 'error', false)).toBe(false);
   });
 
-  it('앱: 규칙은 showNotice 한 자리 — 가벼운 글은 넷(복사 결과·2점 투시 거절·문맥 안내 info·292차 안내 기억 못 함 warn)만 light로 부르고, 문맥 안내는 띄웠을 때만 쥔다(남의 경고를 쥐면 거둘 때 그것을 닫음)', () => {
+  it('앱: 규칙은 showNotice 한 자리 — 가벼운 글은 다섯(복사 결과·2점 투시 거절·문맥 안내 info·292차 안내 기억 못 함 warn·293차 여러 파일 놓기 info)만 light로 부르고, 문맥 안내는 띄웠을 때만 쥔다(남의 경고를 쥐면 거둘 때 그것을 닫음)', () => {
     const app = readFileSync(resolve(__dirname, '../../src/app/app.ts'), 'utf8');
     const show = app.slice(app.indexOf('  private showNotice('), app.indexOf('  /** 알림 제목·글을 지금 언어로'));
     // light면 154차 판정(비었거나 info거나 앞 가벼운 글)일 때만 띄우고 띄웠는지 돌려준다. 무거운 글은 지금처럼 늘 띄운다
@@ -167,10 +167,12 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
     // 부르는 곳 18 가운데 가벼운 글은 셋 — 나머지(열기 결과·해석 경고·오류, 빈 장면 info도 사용자가 연 파일의 결과)는 넷째 인자 없이 늘 띄운다
     // (228차 +1: 조각·사전을 받지 못한 알림 loadFailed 한 자리 — 무거운 글, 다시 시도 버튼은 띄운 뒤 그 상자에 더한다)
     // (292차 +1: 파일별 안내를 이 브라우저에 기억하지 못함 — 측정 도구가 도구마다 한 번 부르는 가벼운 경고, 떠 있는 경고·오류는 덮지 않고 못 띄우면 다음 실패에 다시)
-    expect(app.match(/this\.showNotice\(/g)).toHaveLength(19);
+    // (293차 +1: 여러 파일을 놓으면 연 뒤 「놓은 파일 N개 가운데 "이름"만 열었습니다」 — 가벼운 안내, 떠 있는 해석 경고는 덮지 않는다)
+    expect(app.match(/this\.showNotice\(/g)).toHaveLength(20);
     // (252차: 언어 사전이면 이름 조각의 언어 — 넷째 인자가 언어 코드, WCAG 3.1.2)
     expect(app).toMatch(/\n {4}this\.showNotice\('error', loadFailText\(name, key === name \? undefined : key\), ''\);\n/);
-    expect(app.match(/this\.showNotice\([^\n]*, (?:true|kind === 'info')\)/g)).toHaveLength(4);
+    expect(app.match(/this\.showNotice\([^\n]*, (?:true|kind === 'info')\)/g)).toHaveLength(5);
+    expect(app).toMatch(/this\.showNotice\('info', mix`놓은 파일 \$\{fmtCount\(more\.length \+ 1\)\}개 가운데 "\$\{fileText\(f\.name\)\}"만 열었습니다`, '', true\)/);
     expect(app).toMatch(/onSaveFail: \(t\) => this\.showNotice\('warn', t, '', true\),/);
     expect(app).toMatch(/else this\.showNotice\(ok \? 'info' : 'error', t, '', true\);/);
     expect(app).toMatch(/this\.showNotice\('info', '2점 투시로 바꿀 수 없습니다', '[^'\n]*', true\);/);

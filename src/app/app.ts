@@ -1049,8 +1049,14 @@ export class SkpViewerApp implements PanelHost {
       e.preventDefault();
       this.dragDepth = 0;
       this.els.dropCover.hidden = true;
-      const f = e.dataTransfer?.files?.[0];
-      if (f) void this.openFile(f);
+      // 293차: 여러 파일을 놓으면 첫 파일만 연다 — 열었으면 그 사실을 가벼운 안내로(전에는 나머지를 말없이 버렸다. 떠 있는 해석 경고는 덮지 않는다)
+      const [f, ...more] = e.dataTransfer?.files ?? [];
+      if (f) void this.openFile(f).then((ok) => ok && more.length && this.showNotice('info', mix`놓은 파일 ${fmtCount(more.length + 1)}개 가운데 "${fileText(f.name)}"만 열었습니다`, '', true));
+    });
+    // 293차: 앱이 그린 그림(재질 견본·정보 탭 미리보기·장면 카드·정의 칸)은 끌지 않는다 — 크롬·파이어폭스는 그림 끌기에 'Files'를 실어 「놓으면 엽니다」 덮개가 뜨고
+    // 놓으면 그 그림을 열려다 「SketchUp 파일이 아닙니다」 알림이 떴다(STEP 290차 머리 줄 그림 꼴). 앱 밖에서 끌어온 그림 파일은 그대로
+    this.root.addEventListener('dragstart', (e) => {
+      if (e.target instanceof HTMLImageElement) e.preventDefault();
     });
     // 270차: 끌기 동안 브라우저는 포인터 사건을 보내지 않는다 — 끌기 뒤 첫 포인터 움직임이면 끌기는 끝났다. 나감을 덜 보낸 끌기(Safari·창 밖으로 빨리 나감·Esc·
     // 다른 창으로 옮김·탭 숨김)에 남은 덮개를 걷고 셈을 0으로(전에는 다음 끌기까지 앱을 가렸고, 덮개는 포인터를 받지 않아 눌러도 걷히지 않았다)
@@ -1110,17 +1116,20 @@ export class SkpViewerApp implements PanelHost {
     f.click();
   }
 
-  async openFile(file: File): Promise<void> {
+  /** 293차: 열어 보였는지 돌려준다(여러 파일을 놓았으면 연 뒤 알린다 — 끌어 놓기) */
+  async openFile(file: File): Promise<boolean> {
     const attempt = beginOpen('local', 'skp');
     if (file.size > MAX_FILE_BYTES) {
       attempt.error('size_limit');
       this.showNotice('error', mix`"${fileText(file.name)}" 파일이 너무 큽니다`, `${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`);
-      return;
+      return false;
     }
     const seq = ++this.openSeq;
     // 파일은 읽지 않고 그대로 워커로 넘긴다(워커가 필요한 자리만 읽는다 — 큰 파일을 화면 쪽에 통째로 들지 않게)
     const name = baseName(file.name);
-    if (await this.openBlob(name, file, seq, attempt)) void this.keepRecent(file, name);
+    const ok = await this.openBlob(name, file, seq, attempt);
+    if (ok) void this.keepRecent(file, name);
+    return ok;
   }
 
   /** 같은 출처 주소의 파일 열기(?open=) */
@@ -1301,8 +1310,9 @@ export class SkpViewerApp implements PanelHost {
     this.closeNotice();
     this.stopSlideshow();
     this.exportDialog?.close();
-    // 앞 문서의 겹친 것 목록(그 문서의 고르기)
-    this.pickList?.close();
+    // 앞 문서의 겹친 것 목록(그 문서의 고르기). 293차: Esc처럼 닫아 목록 안 초점은 3D 보기로(전에는 목록을 연 채 끌어 놓은 새 문서가 목록과 함께 초점을 문서로 뺐다 —
+    // 열린 목록은 바깥 초점에 닫히므로 초점은 목록 안이다. 목록의 close는 초점 사건이 부르는 몸통이라 초점을 옮기지 않는다 — keytrap249)
+    this.pickList?.dismiss();
     // 앞 문서의 장면 전환·이전 보기 움직임은 여기서 끝낸다(그 끝 알림이 새 문서에 2점 투시·보기 기록을 남기지 않게 — 54차, 코어 flyTo는 새 장면이 가져가면 늦게 풀린다)
     this.stopCameraAnim();
     // 걷기·2점 투시는 새 문서에서 끈다(카메라 띠는 열려 있으면 그대로)
@@ -3752,7 +3762,10 @@ export class SkpViewerApp implements PanelHost {
     // 전에는 그만둔 뒤에도 파일을 끝까지 받았다. 다 받은 뒤의 abort는 아무 일 없음
     this.urlAbort?.abort();
     if (name !== null) {
+      // 293차: 여는 일이 닫는 메뉴 안 초점은 메뉴 단추로(전에는 메뉴를 연 채 끌어 놓은 파일을 열면 닫힌 메뉴와 함께 문서로 빠졌다 — 263차 폭 바꿈 꼴)
+      const b = this.menuBtn;
       this.closeMenu();
+      focusIfLost(b);
       const pct = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
       // 파일 이름은 그대로(52차 — "무늬 · 이.skp 여는 중…"이 "Texture · Opening 이.skp…"로 바뀌었다), 앱이 지은 이름(예제)은 앱 글 조각 그대로
       const head = mix`${typeof name === 'string' ? fileText(name) : name} 여는 중…`;
