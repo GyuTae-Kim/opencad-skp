@@ -497,7 +497,7 @@ describe('264차: 실제 앱 — 파일에서 온 글은 글로만 들어가고 
         else Reflect.deleteProperty(globalThis, 'createImageBitmap');
         delete v.toBlob;
       }
-      expect.soft(downloadName, '(다) 내려받기 이름 = 문서 이름 + .png(글 그대로 — 브라우저가 이름을 다듬는다)').toBe(exportFileName(name, false, false));
+      expect.soft(downloadName, '(다) 내려받기 이름 = exportFileName(282차: 앱이 safeFileStem으로 다듬은 문서 이름 + .png — exportname282)').toBe(exportFileName(name, false, false));
       // 인쇄 쪽 머리(「이름 · 날짜」 — 이름 뒤에 앱이 쓴 날짜): 상자를 다시 열어 「인쇄」
       v.toBlob = () => Promise.resolve(new Blob([new Uint8Array(8)], { type: 'image/png' }));
       Object.defineProperty(globalThis, 'createImageBitmap', { configurable: true, writable: true, value: async () => ({ width: 4, height: 3, close() {} }) });

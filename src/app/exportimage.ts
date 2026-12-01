@@ -109,8 +109,41 @@ export function labelBoxOrigin(align: LabelAlign, w: number, h: number): [number
   }
 }
 
-/** 내보낼 파일 이름(확장자 뺀 문서 이름, 2배면 @2x, 투명이면 -transparent) */
+/** 282차: 파일 이름에 못 쓰는 글자 — Windows 금지 글자·제어 글자와 방향 바꿈 글자(Bidi_Control — 이름 가운데에 두면 보이는 확장자를 속인다) */
+const BAD_NAME_CHAR = /[<>:"/\\|?*\u0000-\u001f\u007f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+/** Windows 예약 이름(장치 — 확장자가 붙어도 같다: CON.png·nul.tar.gz) */
+const RESERVED_NAME = /^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])(?=\s*(?:\.|$))/i;
+
+/**
+ * 282차: 내려받기·공유 파일 이름의 줄기(확장자 앞)를 운영 체제가 받는 꼴로. 전에는 문서 이름(주소 ?open=의 경로 끝·공유 받은 파일 이름 포함)을
+ * 그대로 써 `<a download>`는 브라우저마다 다르게 다듬고 공유(Web Share)는 그대로 넘겼다.
+ * 금지·제어·방향 바꿈 글자는 `_`로, 앞뒤 점·빈칸은 지우고(점뿐이면 숨은 파일 `.png`), 예약 이름이면 `_`를 덧붙이고, 비면 대신 이름(model).
+ * 뒤에 붙일 꼬리(tail — `@2x-transparent.png` 꼴)까지 UTF-8 255바이트(macOS·Linux·Android 한도 — Windows의 UTF-16 255자보다 늘 좁다)를 넘으면
+ * 줄기만 글자 묶음(서로게이트 쌍·결합 문자·한글 자모·ZWJ 그림 글자) 경계에서 줄인다
+ */
+export function safeFileStem(stem: string, tail = ''): string {
+  const enc = new TextEncoder();
+  const room = 255 - enc.encode(tail).length;
+  const trim = (s: string): string => s.replace(/^[\s.]+|[\s.]+$/g, '');
+  let s = trim(stem.replace(BAD_NAME_CHAR, '_')).replace(RESERVED_NAME, '$1_');
+  if (enc.encode(s).length > room) {
+    // Intl.Segmenter가 없는 브라우저는 결합 문자까지만 묶는다(서로게이트 쌍은 u 플래그가 지킨다)
+    const parts: Iterable<{ segment: string }> =
+      typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s) : Array.from(s.matchAll(/\P{M}\p{M}*|\p{M}+/gu), (m) => ({ segment: m[0] }));
+    let out = '';
+    let n = 0;
+    for (const { segment } of parts) {
+      n += enc.encode(segment).length;
+      if (n > room) break;
+      out += segment;
+    }
+    s = trim(out);
+  }
+  return s || 'model';
+}
+
+/** 내보낼 파일 이름(확장자 뺀 문서 이름 — 282차 safeFileStem으로 다듬음, 2배면 @2x, 투명이면 -transparent) */
 export function exportFileName(docName: string, ratioTag: boolean, transparent: boolean): string {
-  const stem = docName.replace(/\.[^./\\]+$/, '') || 'model';
-  return `${stem}${ratioTag ? '@2x' : ''}${transparent ? '-transparent' : ''}.png`;
+  const tail = `${ratioTag ? '@2x' : ''}${transparent ? '-transparent' : ''}.png`;
+  return safeFileStem(docName.replace(/\.[^./\\]+$/, ''), tail) + tail;
 }
