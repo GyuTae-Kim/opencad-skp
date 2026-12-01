@@ -14,7 +14,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type { KeyboardSnapOptions, Viewer3d } from 'opencad-viewer3d';
 import type { CameraState } from 'opencad-viewer3d/camera';
 import type { Scene3d } from 'opencad-viewer3d/types';
@@ -29,6 +29,7 @@ import type { MeasureMode, MeasureTool, MeasureViewer } from '../../src/app/meas
 import { Overlay } from '../../src/app/overlay';
 import type { Panel } from '../../src/app/panel';
 import { unsupportedNotice } from '../../src/worker/notice';
+import { fastClosest } from './fast-closest';
 
 const CODES = ['ko', 'en', 'ja', 'zh-CN', 'de'] as const;
 type Code = (typeof CODES)[number];
@@ -206,18 +207,8 @@ async function choose(code: Code): Promise<void> {
 /** 브라우저가 조각을 받지 못한 꼴의 오류(core.ts isChunkLoadError가 알아본다) */
 const chunkError = (name: string): TypeError => new TypeError(`Failed to fetch dynamically imported module: http://x/assets/${name}-x.js`);
 
-/**
- * 275차(시간만 — 단언 그대로): jsdom의 closest(nwsapi 2.2 `_closest`)는 부를 때마다 선택자 글을 처음부터 다시 푼다(같은 nwsapi의 matches는 컴파일한 선택자를 다시 쓴다).
- * 번역층(src/app/i18n.ts update)이 글 마디·요소마다 긴 SKIP 목록으로 closest를 불러, 언어 바꿈 80번 동안 그 다시 풀기가 이 파일 CPU 시간의 약 절반이었다(275차 CPU 표본 — nwsapi parse 46%).
- * 브라우저의 closest는 원생 코드라 jsdom 몫이므로, DOM 규칙의 closest(자기부터 조상으로 올라가며 처음 맞는 요소)를 matches로 그대로 짜 이 파일 동안만 바꿔 둔다 — 결과는 같고 선택자 풀이만 한 번.
- * :scope가 든 선택자는 원래 것으로(조상에서 :scope 뜻이 달라진다)
- */
-const nativeClosest = Element.prototype.closest;
-const closestByMatches = function (this: Element, selectors: string): Element | null {
-  if (String(selectors).includes(':scope')) return nativeClosest.call(this, selectors) as Element | null;
-  for (let el: Element | null = this; el; el = el.parentElement) if (el.matches(selectors)) return el;
-  return null;
-} as typeof nativeClosest;
+// 275차(시간만 — 단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로(번역층이 언어 바꿈 80번 동안 부르는 closest의 선택자 다시 풀기 — 276차에 도우미 tests/app/fast-closest.ts로 모음)
+fastClosest();
 
 let dispose: (() => void) | undefined;
 beforeAll(async () => {
@@ -229,10 +220,6 @@ beforeAll(async () => {
   await import('../../src/app/shortcuts');
   // jsdom에는 scrollIntoView가 없다(장면 탭·패널이 고른 줄을 보이는 자리로 굴린다)
   if (typeof Element.prototype.scrollIntoView !== 'function') Element.prototype.scrollIntoView = () => {};
-  Element.prototype.closest = closestByMatches;
-});
-afterAll(() => {
-  Element.prototype.closest = nativeClosest;
 });
 afterEach(() => {
   dispose?.();
