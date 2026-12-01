@@ -47,3 +47,6 @@ for (const round of [1, 2, 3]) {
     console.log(`${name}: chrome ${ms(started, launched)} ms · lighthouse ${ms(launched, ran)} ms · write+close ${ms(ran, done)} ms`);
   }
 }
+// 280차: 여섯 번을 마치고 보고서를 모두 쓰고(writeFile 기다림) Chrome을 끈 뒤 곧 끝낸다. 전에는 마지막 번 뒤에도 남은 연결 유지 소켓·시계가
+// 이벤트 고리를 붙잡아 다음 단계까지 4.4초(275~279차 PR 다섯 실행 모두 ±0.1초)를 더 기다렸다. 재는 번·설정·차례·보고서는 그대로, 실패는 위 throw가 먼저 끝낸다
+process.exit(0);
