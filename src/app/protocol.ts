@@ -110,6 +110,8 @@ export interface ParseResult {
   images?: SkpImages;
   /** 파일 내용 SHA-256 32바이트(손님이 붙인다 — 워커가 결과 뒤에 보낸다, 못 구하면 null) */
   print?: Promise<ArrayBuffer | null>;
+  /** 273차: 화면이 이 결과를 보이지 않고 버리면 부른다 — 지문을 구하지 않는다(지문 워커를 끝내고 print는 null, 손님이 붙인다) */
+  dropPrint?: () => void;
   /** 큰 모형이라 워커가 법선·무늬 좌표를 줄였으면 그 셈(worker/pack.ts — 28차) */
   packed?: PackStats;
   /** 일부만 읽었거나(고쳐 읽었거나) 한도에 걸린 파일의 알림(worker/notice.ts — 41차, 글을 첫 화면 JS에 두지 않으려고 워커가 만든다) */

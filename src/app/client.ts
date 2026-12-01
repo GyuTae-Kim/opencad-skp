@@ -56,9 +56,16 @@ export class ParseClient {
     });
   }
 
-  /** 진행 중인 해석을 멈춘다(워커를 끝내고 기다리던 요청은 실패로). 다음 open에서 워커를 새로 만든다. 지문만 기다리면 그대로 둔다 */
+  /**
+   * 진행 중인 해석을 멈춘다(워커를 끝내고 기다리던 요청은 실패로). 다음 open에서 워커를 새로 만든다. 지문만 기다리면 그대로 둔다.
+   * 273차: 지문 워커가 따로 구하는 지문(열려 있는 큰 모형 문서의 것)도 그대로 — 해석 워커가 죽었을 때와 같은 길(fail(e, false)).
+   * 전에는 새 파일 「취소」·Esc가 그 지문 워커까지 끝내 열린 문서의 지문이 null(그 문서의 안내를 기억하지 못함)이었다
+   */
   cancel(): void {
-    for (const p of this.pending.values()) if (!p.print) return this.dispose();
+    if (![...this.pending.values()].some((p) => !p.print)) return;
+    this.fail(new Error('해석을 멈췄습니다'), false);
+    this.worker?.terminate();
+    this.worker = null;
   }
 
   dispose(): void {
@@ -80,9 +87,10 @@ export class ParseClient {
         p.progress?.(m.fraction, m.stage);
         return;
       }
-      // 결과에는 뒤따라 올 지문의 약속을 붙이고 지문까지 기다린다
+      // 결과에는 뒤따라 올 지문의 약속을 붙이고 지문까지 기다린다. 273차: 화면이 보이지 않고 버린 결과(「취소」·밀림·옛 판·빈 장면)는 dropPrint로
+      // 지문을 버린다(지문 워커를 끝냄 — 전에는 그만둔 큰 파일의 지문을 끝까지 구했다: 결과를 받은 요청은 cancel 밖)
       if (m.type === 'done') {
-        p.resolve({ ...m.result, print: new Promise((r) => (p.print = r)) });
+        p.resolve({ ...m.result, print: new Promise((r) => (p.print = r)), dropPrint: () => this.end(m.id, p, null) });
         if (m.separatePrint) this.printApart(m.id, p, w);
         return;
       }
@@ -110,12 +118,7 @@ export class ParseClient {
       w.terminate();
       this.worker = null;
     }
-    const end = (digest: ArrayBuffer | null): void => {
-      p.printer?.terminate();
-      if (this.pending.get(id) !== p) return;
-      this.pending.delete(id);
-      p.print?.(digest);
-    };
+    const end = (digest: ArrayBuffer | null): void => this.end(id, p, digest);
     let pw: Worker;
     try {
       pw = new Worker(new URL('../worker/print.worker.ts', import.meta.url), { type: 'module', name: 'opencad-skp-print' });
@@ -138,6 +141,14 @@ export class ParseClient {
     } catch {
       end(null);
     }
+  }
+
+  /** 지문을 끝낸다(받음·지문 워커가 죽음·273차 버린 결과는 null): 지문 워커를 끝내고, 아직 기다리던 요청이면 지문 약속을 한 번 푼다 */
+  private end(id: number, p: Pending, digest: ArrayBuffer | null): void {
+    p.printer?.terminate();
+    if (this.pending.get(id) !== p) return;
+    this.pending.delete(id);
+    p.print?.(digest);
   }
 
   /** 기다리던 요청을 실패로(지문은 null로). printers가 false면 지문 워커가 구하는 요청은 그대로 둔다(해석 워커만 죽었을 때) */
