@@ -191,9 +191,9 @@ async function tick(): Promise<void> {
     watch.disconnect();
   }
 }
-/** 조건을 시간으로 기다린 뒤 번역층을 기다린다(마감 5초 — 지나면 아래 확인이 잡는다) */
+/** 조건을 시간으로 기다린 뒤 번역층을 기다린다(마감 5초 — 지나면 아래 확인이 잡는다). 279차(시간만): 조건을 매크로 작업마다 본다(전에는 10 ms마다 — 언어 바꿈 80번이 사전을 받은 뒤에도 그만큼 쉬었다) */
 async function until(ok: () => boolean, ms = 5000): Promise<void> {
-  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 0));
   await tick();
 }
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
@@ -208,7 +208,8 @@ async function choose(code: Code): Promise<void> {
 const chunkError = (name: string): TypeError => new TypeError(`Failed to fetch dynamically imported module: http://x/assets/${name}-x.js`);
 
 // 275차(시간만 — 단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로(번역층이 언어 바꿈 80번 동안 부르는 closest의 선택자 다시 풀기 — 276차에 도우미 tests/app/fast-closest.ts로 모음)
-fastClosest();
+// 279차(시간만): 같은 DOM 판 동안 matches·closest 답을 기억(memo — 번역층이 글 마디마다 같은 조상 줄을 다시 오르는 nwsapi 맞춤, 278차 표본 58%)
+fastClosest({ memo: true });
 
 let dispose: (() => void) | undefined;
 beforeAll(async () => {
