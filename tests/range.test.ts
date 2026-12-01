@@ -18,6 +18,14 @@ import { zipImageReads } from '../src/images';
 import { concat, edge, entities, face, IDENTITY13, instance, materialXml, modelDat, pngRgb, skpFile, styleXml, vertex, zip } from './build';
 import { mfcFile, squareEntities } from './mfcwrite';
 
+/**
+ * 277차(시간만 — 단언 그대로): 큰 바이트 배열(200 KB 그림 항목·덩이)의 toEqual은 vitest 기본 견줌(iterableEquality)이 원소를 하나씩 equals로 돌고
+ * Object.entries로 칸 열쇠를 한 번 더 견줘, 이 파일 CPU 시간의 72%였다(277차 표본). 기본 견줌의 참·거짓은 바이트 배열에 칸 밖 속성이 없으면
+ * 「같은 생성자 · 같은 길이 · 같은 바이트」와 같다 — 이 파일의 바이트 배열(slice·subarray·풀기 결과)에는 칸 밖 속성이 없다.
+ * 그래서 같은 생성자의 두 Uint8Array(Buffer 포함)만 길이·바이트로 견주고, 다른 것(생성자가 다른 쌍 포함)은 기본 견줌에 넘긴다(undefined)
+ */
+expect.addEqualityTesters([(a: unknown, b: unknown) => (a instanceof Uint8Array && b instanceof Uint8Array && a.constructor === b.constructor ? Buffer.compare(a, b) === 0 : undefined)]);
+
 const sha = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex').slice(0, 16);
 
 /** 읽은 자리를 적는 SkpSource */

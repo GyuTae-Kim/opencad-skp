@@ -12,7 +12,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { catalogs, languages } from '../../site/i18n.mjs';
+import { fastClosest } from './fast-closest';
 import { rowDoc } from './rowdoc';
+
+// 277차(시간만 — 단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 — 한글 자리 훑기(hangulSpots)가 요소마다, 번역층이 글 마디마다 부르는 closest의 선택자 다시 풀기가
+// 이 파일 CPU 시간의 58%였다(277차 표본 — hangulSpots 37%, 번역층 20%). 도우미 tests/app/fast-closest.ts
+fastClosest();
 
 type AppModule = typeof import('../../src/app/app');
 type I18nModule = typeof import('../../src/app/i18n');

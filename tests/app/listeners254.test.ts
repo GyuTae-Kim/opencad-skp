@@ -417,7 +417,9 @@ const LINES: Record<'global' | 'obs' | 'media', Record<string, RowA[]>> = {
     ],
     'app/measure.ts': [
       ['A8', /^\s*on\(window, 'blur', \(\) => \{$/],
-      ['A9', /^\s*capture<KeyboardEvent>\(window, 'keydown', \(e\) => \{$/],
+      // 277차: 문서를 떠날 때(pagehide — 페이지 되살림 캐시)도 누르고 있음을 뗀 것으로(측정 도구가 사는 동안 하나 — off 목록의 도우미 줄이 뗌)
+      ['A16', /^\s*on\(window, 'pagehide', \(\) => \{$/],
+      ['A9',/^\s*capture<KeyboardEvent>\(window, 'keydown', \(e\) => \{$/],
     ],
     'app/picklist.ts': [
       ['A13', /^\s*window\.addEventListener\('resize', resize\);$/],
@@ -560,10 +562,10 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
       }
       expect(lineCount(text, ADD) - inSlices, `${f} 몸통 밖`).toBe(sum(s.rest?.parts));
     }
-    // 셈(progress.md): 창·문서 듣기 다는 줄 15(A1~A15 — A15는 270차)·떼는 줄 4(A11·A12·A13·A14 — 측정 도구 A8·A9는 off 목록의 도우미 줄이 뗌), matchMedia 줄 7(M1~M6), 관찰자 만들기 4·끊기 4줄.
+    // 셈(progress.md): 창·문서 듣기 다는 줄 16(A1~A16 — A15는 270차, A16은 277차)·떼는 줄 4(A11·A12·A13·A14 — 측정 도구 A8·A16·A9는 off 목록의 도우미 줄이 뗌), matchMedia 줄 7(M1~M6), 관찰자 만들기 4·끊기 4줄.
     // addEventListener 줄 165 = 창 글자 꼴 13(A — window 12·ownerDocument 1) + change 3(M) + 오래 사는 칸 80(B) + 셈 밖 69(C)
     const rowsOf = (g: 'global' | 'obs' | 'media'): string[] => Object.values(LINES[g]).flatMap((r) => r.map(([row]) => row));
-    expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
+    expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
     expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌']);
     expect(rowsOf('media')).toHaveLength(7);
     expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
