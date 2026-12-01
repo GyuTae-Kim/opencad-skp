@@ -111,7 +111,7 @@ import { safeStorage } from './backdrop';
 import { icon } from './dom';
 import { digestHex, loadGuides, saveGuides, type GuideStorage } from './guidestore';
 import { measureLine } from './doc';
-import { isEditableTarget } from './keys';
+import { HELD_CALM_MS, isEditableTarget } from './keys';
 import { screenPoint, screenSegment, svgEl, type Overlay } from './overlay';
 import { KEY_AT_TEXT, formatAngle, formatLength, mmPerSceneUnit, type UnitsDisplay } from './units';
 import {
@@ -1384,6 +1384,9 @@ export class MeasureTool {
   private savedHid: ReadonlySet<GuideRef> | null = null;
   /** 292차: 안내를 기억하지 못한 알림을 띄웠는지(도구마다 한 번) */
   private saveWarned = false;
+  /** 294차: 누른 채 되풀이한 되돌리기 키를 처리하는 중인지(그동안 안내 저장은 미룬다)와 미룬 저장 시계 */
+  private heldKey = false;
+  private persistLater: ReturnType<typeof setTimeout> | undefined;
   /** 이번 그리기의 결과 글(툴팁을 둔 뒤 피할 자리와 겹치면 옮긴다): 요소, 기준점, 화면 선분, 비킬 점 표식 */
   private labelQueue: { el: HTMLDivElement; x: number; y: number; seg: [number[], number[]] | null; soft: LabelCircle[] }[] = [];
   private readonly painter = (f: ViewFrame): void => this.paint(f);
@@ -1473,6 +1476,8 @@ export class MeasureTool {
         this.modTap = false;
         this.setShift(false);
         this.setPlaneLock(false);
+        // 294차: 누른 채 되돌리기로 미룬 안내 저장도 떠나기 전에 곧바로(시계는 문서를 내리면 돌지 않는다)
+        this.persist();
       });
       // 126차: Shift 누름 동안 다른 키를 누르면(창 어디든 — 앱이 측정 도구에 넘기지 않는 측정값 칸 숫자 등도) 그 누름의 Shift+Tab 되돌리기를 버린다.
       // 앱 창 capture 뒤에 붙어 같은 Tab의 처리(cycleKey) 뒤에 온다
@@ -1921,6 +1926,13 @@ export class MeasureTool {
    * 안내와 합친다(guidestore.ts mergeIn — 이 탭 화면은 제 안내 그대로, 다시 열면 합친 것). 파일을 열어 되살린 첫 쓰기(force — adoptFile)는 바탕 없이 그대로 쓴다
    */
   private persist(force = false): void {
+    clearTimeout(this.persistLater);
+    // 294차(키를 누르고 있을 때): 누른 채 되풀이한 되돌리기·다시 하기(undoKey) 동안은 되풀이가 멈춘 뒤(HELD_CALM_MS) 한 번 — 전에는 되풀이마다 안내 묶음을 통째로 읽고 써
+    // 1초에 약 30번이었다. 떠날 때(pagehide)·다른 파일을 열 때는 곧바로 쓴다(미룬 것도 함께)
+    if (this.heldKey) {
+      this.persistLater = setTimeout(() => this.persist(), HELD_CALM_MS);
+      return;
+    }
     if (!this.fileKey || (!force && this.savedPts === this.guidePts && this.savedLns === this.guideLns && this.savedHid === this.hidGuides)) return;
     // 292차: 바탕 없는 쓰기를 못 했으면(savedPts null) 다음 쓰기도 바탕 없이
     const base = force || !this.savedPts ? null : { pts: this.savedPts, lns: this.savedLns ?? [], hid: this.savedHid ?? NO_GUIDES };
@@ -1966,7 +1978,11 @@ export class MeasureTool {
     if (!k) return false;
     // Ctrl을 눌러 Z를 쳤으니 Ctrl 떼기는 안내 두기 전환이 아니다
     this.modTap = false;
-    if (!(k === 'undo' ? this.undo() : this.redo())) return false;
+    // 294차: 누른 채 되풀이도 한 단계씩 되돌리되 안내 저장은 되풀이가 멈춘 뒤 한 번(persist)
+    this.heldKey = e.repeat;
+    const done = k === 'undo' ? this.undo() : this.redo();
+    this.heldKey = false;
+    if (!done) return false;
     e.preventDefault();
     return true;
   }

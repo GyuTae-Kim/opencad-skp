@@ -93,7 +93,7 @@ import {
 } from './doc';
 import { MAX_FILE_BYTES, SKP_ACCEPT, baseName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
 import type { AnnotationMarks } from './dimmarks';
-import { VIEW_MENU, charKeyOutside, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
+import { HELD_CALM_MS, VIEW_MENU, charKeyOutside, composing, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
 import type { LaunchRequest } from './launch';
 import {
   PANEL_WIDTH_DEFAULT,
@@ -3211,6 +3211,14 @@ export class SkpViewerApp implements PanelHost {
       this.saveLayout();
       if (this.narrow && this.doc) this.afterViewHeightChange(h0);
     });
+    // 294차(키를 누르고 있을 때): 화살표 크기 저장 — 한 번 누름은 곧바로, 누른 채 되풀이는 크기만 옮기고 저장소에는 되풀이가 멈춘 뒤(HELD_CALM_MS) 한 번.
+    // 전에는 되풀이마다 저장소의 크기 묶음을 읽고 다시 써 1초에 약 30번이었다(떼지 못한 채 창이 초점을 잃어도 시계는 돈다)
+    let held = 0;
+    const keySave = (repeat: boolean): void => {
+      clearTimeout(held);
+      if (repeat) held = window.setTimeout(() => this.saveLayout(), HELD_CALM_MS);
+      else this.saveLayout();
+    };
     el.addEventListener('keydown', (e) => {
       const ws = this.els.workspace.getBoundingClientRect();
       const step = e.shiftKey ? 64 : 16;
@@ -3219,16 +3227,17 @@ export class SkpViewerApp implements PanelHost {
         e.preventDefault();
         const cur = clampSheetFraction(this.layout.sheet ?? SHEET_DEFAULT, ws.height) * ws.height;
         moveTo(0, ws.bottom - (cur + (e.key === 'ArrowUp' ? step : -step)));
-        this.saveLayout();
+        keySave(e.repeat);
       } else if (!this.narrow && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
         const cur = clampPanelWidth(this.layout.panelWidth ?? PANEL_WIDTH_DEFAULT, window.innerWidth);
         moveTo(ws.right - (cur + (e.key === 'ArrowLeft' ? step : -step)), 0);
-        this.saveLayout();
+        keySave(e.repeat);
       } else if (e.key === 'Enter' || e.key === ' ' || e.key === 'Home' || e.key === 'End') {
-        // 누르기와 같은 크기 단계(Enter·Space), 가장 작게(Home)·크게(End)
+        // 누르기와 같은 크기 단계(Enter·Space), 가장 작게(Home)·크게(End). 294차: 누른 채 되풀이는 막기만(Home·End 되풀이가 같은 크기를 되풀이마다 저장소에 썼다 —
+        // Enter·Space 되풀이는 창 키가 먼저 버린다)
         e.preventDefault();
-        this.stepPanelSize(e.key === 'Home' ? 'min' : e.key === 'End' ? 'max' : undefined);
+        if (!e.repeat) this.stepPanelSize(e.key === 'Home' ? 'min' : e.key === 'End' ? 'max' : undefined);
       }
     });
   }
@@ -3546,8 +3555,10 @@ export class SkpViewerApp implements PanelHost {
     if (menuKey(ev.target, ev.key, ev.ctrlKey || ev.metaKey || ev.altKey)) return;
     // 178차: 앱 설정 「3D 보기 밖에서도 한 글자 단축키」를 껐으면 3D 보기 밖 초점의 글자·숫자·기호 키(수정 키 없이)는 받지 않는다(WCAG 2.1.4 — 브라우저 몫, 기본 동작도 그대로)
     if (!this.charKeysAnywhere && charKeyOutside(ev, this.els.viewHost)) return;
-    // 272차: 누른 채 되풀이는 켜고 끄기·한 번만 할 일의 키(keys.ts onceKey)면 버린다 — 기본 동작(버튼 누름)과 뒤 칸·3D 보기 키 처리까지 막는다. 글 칸 안은 글 넣기 그대로
-    if (ev.repeat && !isEditableTarget(ev.target) && onceKey(ev)) {
+    // 272차: 누른 채 되풀이는 켜고 끄기·한 번만 할 일의 키(keys.ts onceKey)면 버린다 — 기본 동작(버튼 누름)과 뒤 칸·3D 보기 키 처리까지 막는다. 글 칸 안은 글 넣기 그대로.
+    // 294차: 글 칸 안의 Enter 되풀이도(조합 중 빼고) — 한 줄 칸의 Enter는 글을 넣지 않고 브라우저 암묵 제출이라, 못 넣는 측정값 칸에서 누르고 있으면 되풀이마다 다시 넣어
+    // 못 넣은 까닭 알림이 1초에 약 30번 거듭 읽혔다
+    if (ev.repeat && onceKey(ev) && (!isEditableTarget(ev.target) || (ev.key === 'Enter' && !composing(ev)))) {
       ev.preventDefault();
       ev.stopPropagation();
       return;

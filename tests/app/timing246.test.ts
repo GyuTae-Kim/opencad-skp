@@ -60,25 +60,30 @@ const TIMED: Record<number, Row> = {
   17: { what: '숨었다 보인 알림 칸 글 다시 붙이기(sayShown)', verdict: '셈 밖', why: '0.1초 뒤 같은 마디를 다시 붙여 읽게 함 — 닫지 않음' },
   18: { what: '구성 찾기 찾은 수 멈춘 뒤 알리기', verdict: '셈 밖', why: '입력이 1초 멈추면 알림을 켜고 한 번 — 닫지 않음' },
   19: { what: '측정 툴팁 멈춘 뒤 알리기', verdict: '셈 밖', why: '글이 0.5초 그대로면 알림을 켜고 한 번 — 닫지 않음' },
+  // 294차(키를 누르고 있을 때): 누른 채 되풀이가 멈춘 뒤(0.3초) 한 번 하는 시계 셋 — 무엇도 닫지 않는다
+  20: { what: '가르개 화살표 되풀이가 멈춘 뒤 크기 저장', verdict: '셈 밖', why: '저장소 쓰기 한 번 — 화면 글 없음' },
+  21: { what: '가상 커서 되풀이가 멈춘 뒤 알리기', verdict: '셈 밖', why: '알림을 켜고 마지막 자리 글을 한 번 — 닫지 않음' },
+  22: { what: '안내 되돌리기 되풀이가 멈춘 뒤 파일별 안내 저장', verdict: '셈 밖', why: '저장소 쓰기 한 번 — 화면 글 없음' },
 };
 
 /** src의 시간 함수 부름 — 파일(src 기준) → [수, 표 줄(파일 안 차례)] */
 const CALLS: Record<string, [count: number, rows: number[]]> = {
   'app/annotations.ts': [1, [6]],
-  'app/app.ts': [3, [2, 3, 4]],
+  'app/app.ts': [4, [2, 3, 4, 20]],
   'app/dimmarks.ts': [1, [7]],
   'app/exporter.ts': [2, [8, 9]],
   'app/flash.ts': [2, [1, 17]],
   'app/infotab.ts': [2, [18, 5]],
   'app/kbd.ts': [1, [10]],
-  'app/measure.ts': [5, [12, 13, 14, 15, 19]],
+  'app/keypick.ts': [1, [21]],
+  'app/measure.ts': [6, [12, 22, 13, 14, 15, 19]],
   'app/picklist.ts': [1, [11]],
   'worker/textures.ts': [1, [16]],
 };
 
 const SRC = resolve(__dirname, '../../src');
 const TIMER = /\b(?:setTimeout|setInterval|requestIdleCallback)\(/g;
-const ROWS = Array.from({ length: 19 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 22 }, (_, i) => i + 1);
 
 describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
   it('src의 시간 함수 부름이 모두 표(CALLS)에 들고 그 줄이 판정을 가진다 — 새 자리는 표에 더해야 통과, 애니메이션·전환 끝으로 닫는 길과 CSS 키프레임은 없다', () => {
@@ -103,9 +108,9 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
       if (r.verdict === '셈 밖') expect(r.why, n).toBeTruthy();
       else expect([r.kind, r.act, r.hold, r.other, r.close].every((t) => !!t) && r.ms! > 0, n).toBe(true);
     }
-    // 셈: 시간으로 닫는 내용 1(고친 것 1 — 동작 버튼이 든 것 0), 셈 밖 18(291차 +3 — 알림을 닫지 않는 다시 붙이기·멈춘 뒤 알리기)
+    // 셈: 시간으로 닫는 내용 1(고친 것 1 — 동작 버튼이 든 것 0), 셈 밖 21(291차 +3 — 알림을 닫지 않는 다시 붙이기·멈춘 뒤 알리기, 294차 +3 — 키 되풀이가 멈춘 뒤 저장·알림)
     const by = (v: Verdict): number => Object.values(TIMED).filter((r) => r.verdict === v).length;
-    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([1, 0, 18]);
+    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([1, 0, 21]);
   });
 
   it('앱: 잠깐 알림 칸에는 버튼이 없고(읽기만) 부르는 곳 둘은 기본 1.6초, 동작 버튼이 든 알림 상자(✕·다시 시도)·새 판 띠(새로 고침)에는 시간 닫힘이 없다 — app.ts 타이머 셋은 표 2·3·4', () => {
