@@ -403,12 +403,20 @@ const LINES: Record<'global' | 'obs' | 'media', Record<string, RowA[]>> = {
       // 270차: 끌기 뒤 첫 포인터 움직임에 남은 끌어 놓기 덮개를 걷는다(앱이 사는 동안 하나 — 떼지 않음)
       ['A15', /^\s*window\.addEventListener\('pointermove', \(\) => \{$/],
       ['A7', /^\s*window\.addEventListener\('resize', \(\) => \{$/],
+      // 286차: 장면 재생이 숨은 탭에서 넘길 때가 되면 다음 보임까지 한 번 듣기(once — 넘기면 떨어짐, 쌓이지 않음)
+      ['A20', /^\s*document\.addEventListener\('visibilitychange', \(\) => this\.slideNext\(\), \{ once: true \}\);$/],
     ],
     'app/exporter.ts': [
       ['A14 뗌', /^\s*window\.removeEventListener\('afterprint', done\);$/],
       ['A14', /^\s*window\.addEventListener\('afterprint', done\);$/],
     ],
-    'app/flash.ts': [['A10', /^\s*el\.ownerDocument\.addEventListener\('focusout', \(e\) => \{$/]],
+    'app/flash.ts': [
+      ['A10', /^\s*el\.ownerDocument\.addEventListener\('focusout', \(e\) => \{$/],
+      // 286차: 탭이 숨은 동안 알림 시계를 멈추고 보이면 다시 잰다(알림 칸 하나에 하나 — 앱이 사는 동안, 떼지 않음)
+      ['A18', /^\s*el\.ownerDocument\.addEventListener\('visibilitychange', \(\) => \{$/],
+    ],
+    // 286차: 탭이 숨으면 누르던 걷기 조이스틱을 뗀 것으로(조이스틱 하나 — 앱이 사는 동안, 떼지 않음)
+    'app/joystick.ts': [['A19', /^\s*document\.addEventListener\('visibilitychange', \(\) => \{$/]],
     'app/kbd.ts': [
       ['A11', /^\s*window\.addEventListener\('pointerdown', away, true\);$/],
       ['A12', /^\s*window\.addEventListener\('focusin', away, true\);$/],
@@ -490,6 +498,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
       { from: '  private openMenu(', to: '  private menuOff:', row: 'C1', parts: { C: 2 } },
       { from: '  private showNotice(', to: '  private noticeText(): void {', row: 'C1', parts: { C: 1 } },
     ],
+    // 286차: 몸통 밖 — slideNext의 숨은 탭 기다림(A20)
+    rest: { row: 'A20', parts: { A: 1 } },
   },
   'app/attrview.ts': { slices: [], rest: { row: 'C7', parts: { C: 1 } } },
   'app/exporter.ts': {
@@ -498,9 +508,9 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
       { from: '  open(): void {', to: null, row: 'C2', parts: { C: 5 } },
     ],
   },
-  'app/flash.ts': { slices: [{ from: '  constructor(el: HTMLElement) {', to: '  show(text: string', row: 'B4·A10', parts: { B: 2, A: 1 } }] },
+  'app/flash.ts': { slices: [{ from: '  constructor(el: HTMLElement) {', to: '  show(text: string', row: 'B4·A10·A18', parts: { B: 2, A: 2 } }] },
   'app/infotab.ts': { slices: [], rest: { row: 'C3', parts: { C: 22 } } },
-  'app/joystick.ts': { slices: [], rest: { row: 'B5', parts: { B: 5 } } },
+  'app/joystick.ts': { slices: [], rest: { row: 'B5·A19', parts: { B: 5, A: 1 } } },
   'app/kbd.ts': { slices: [{ from: 'export function closeOutside(', to: 'export function setRange(', row: 'A11·A12', parts: { A: 2 } }] },
   'app/measure.ts': {
     slices: [
@@ -570,16 +580,16 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
       }
       expect(lineCount(text, ADD) - inSlices, `${f} 몸통 밖`).toBe(sum(s.rest?.parts));
     }
-    // 셈(progress.md): 창·문서 듣기 다는 줄 17(A1~A17 — A15는 270차, A16은 277차, A17은 283차)·떼는 줄 5(A11·A12·A13·A14·A17 — 측정 도구 A8·A16·A9는 off 목록의 도우미 줄이 뗌), matchMedia 줄 9(M1~M8 — M7은 281차, M8은 285차), 관찰자 만들기 4·끊기 4줄.
-    // addEventListener 줄 167 = 창 글자 꼴 14(A — window 13·ownerDocument 1) + change 4(M) + 오래 사는 칸 80(B) + 셈 밖 69(C) — 283차: 측정 도구 휠이 캔버스(B8)에서 창(A17)으로, 285차: 측정값 칸 화면 자판 따라가기(B9)
+    // 셈(progress.md): 창·문서 듣기 다는 줄 20(A1~A20 — A15는 270차, A16은 277차, A17은 283차, A18~A20은 286차 탭 숨김)·떼는 줄 5(A11·A12·A13·A14·A17 — 측정 도구 A8·A16·A9는 off 목록의 도우미 줄이 뗌, A20은 once), matchMedia 줄 9(M1~M8 — M7은 281차, M8은 285차), 관찰자 만들기 4·끊기 4줄.
+    // addEventListener 줄 170 = 창 글자 꼴 17(A — window 13·document 2·ownerDocument 2) + change 4(M) + 오래 사는 칸 80(B) + 셈 밖 69(C) — 283차: 측정 도구 휠이 캔버스(B8)에서 창(A17)으로, 285차: 측정값 칸 화면 자판 따라가기(B9), 286차: 탭 숨김 셋(A18~A20)
     const rowsOf = (g: 'global' | 'obs' | 'media'): string[] => Object.values(LINES[g]).flatMap((r) => r.map(([row]) => row));
-    expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16', 'A17', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
+    expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16', 'A17', 'A18', 'A19', 'A2', 'A20', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
     expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌', 'A17 뗌']);
     expect(rowsOf('media')).toHaveLength(9);
     expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
     const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
     const by = (k: keyof Parts): number => parts.reduce((a, p) => a + (p[k] ?? 0), 0);
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([14, 4, 80, 69, 167]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([17, 4, 80, 69, 170]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

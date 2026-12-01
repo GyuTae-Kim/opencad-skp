@@ -34,6 +34,11 @@ export class FlashNote {
       this.anchor = null;
       if (!el.hidden && !this.held) this.arm();
     });
+    // 286차(WCAG 2.2.1·4.1.3): 탭이 숨은 동안은 시계를 멈추고(arm이 걸지 않음) 다시 보이면 처음 시간을 다시 잰다(알림 칸 하나에 듣기 하나).
+    // 숨은 탭의 시계도 늦춰질 뿐 돌아, 숨기 직전·숨은 동안 뜬 알림(탭을 바꿔 거절된 「복사하지 못했습니다」 등)이 사용자가 돌아오기 전에 사라졌다
+    el.ownerDocument.addEventListener('visibilitychange', () => {
+      if (!el.hidden && !this.held) this.arm();
+    });
   }
 
   /**
@@ -52,6 +57,8 @@ export class FlashNote {
 
   private arm(): void {
     this.stopTimer();
+    // 286차: 숨은 동안은 걸지 않는다(보이면 위 visibilitychange 듣기가 다시 건다 — 띄운 버튼에 초점이 남아 다시 거는 사슬도 숨은 동안 멈춤)
+    if (this.el.ownerDocument.visibilityState === 'hidden') return;
     // 246차: 때가 되어도 띄운 버튼에 초점이 그대로면 그만큼 더 둔다(버튼이 지워져 떠남이 오지 않아도 다음 때에 거둔다)
     this.timer = setTimeout(() => (this.anchor && this.anchor === this.el.ownerDocument.activeElement ? this.arm() : this.hide()), this.ms);
   }

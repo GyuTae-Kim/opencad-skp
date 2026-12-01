@@ -2234,6 +2234,12 @@ export class SkpViewerApp implements PanelHost {
   private slideNext(): void {
     const d = this.doc;
     if (!this.sliding || !d) return;
+    // 286차: 탭이 숨은 동안은 넘기지 않고 다시 보일 때 그 자리에서 이어 넘긴다(한 번 듣기). 전에는 숨은 탭에서도 장면 시간마다 보이지 않는 장면을 적용하고
+    // 장면 탭 줄·패널·도구 막대를 다시 그려 배터리를 쓰고, 돌아오면 여러 장면을 건너뛴 자리였다
+    if (document.visibilityState === 'hidden') {
+      document.addEventListener('visibilitychange', () => this.slideNext(), { once: true });
+      return;
+    }
     const loop = (d.scene.meta as { animation?: { loop?: boolean } } | undefined)?.animation?.loop !== false;
     const order = slideshowOrder(d.pages);
     const next = nextSlide(order, d.page, loop, this.slides);

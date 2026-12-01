@@ -498,7 +498,7 @@ describe('266차: 실제 앱 — 탭 숨김·잠자기 뒤 시간 뜀(가짜 시
     expect.soft(loadGuides(st, A)?.pts, '방금 쓴 A의 안내').toEqual([[1, 1, 1]]);
   });
 
-  it('(라) 장면 재생: 잠자기(벽시계 5분) 뒤 깨면 한 단계씩, 숨긴 60초의 밀린 타이머를 몰아 돌려도 사슬 하나(간격 = 장면 시간)·마지막 장면과 카메라가 맞다', async () => {
+  it('(라) 장면 재생: 잠자기(벽시계 5분) 뒤 깨면 한 단계씩, 숨긴 60초의 밀린 타이머를 몰아 돌려도 넘기지 않고(286차) 돌아오면 한 단계 — 사슬 하나(간격 = 장면 시간)·마지막 장면과 카메라가 맞다', async () => {
     const v = a.viewer!;
     const d = a.doc!;
     const order = slideshowOrder(d.pages);
@@ -523,24 +523,27 @@ describe('266차: 실제 앱 — 탭 숨김·잠자기 뒤 시간 뜀(가짜 시
         vi.advanceTimersByTime(last.t + slideDurationMs(d.pages[last.i]!, last.s) - performance.now());
         expect.soft(calls.length, `깨어남 ${w} — 한 단계`).toBe(n + 1);
       }
-      // 탭을 숨긴 채 60초: 밀린 타이머를 한 번에 몰아 돌린다(그림 틀은 멈춤 — 숨은 동안 코어는 카메라를 바로 끝 자리로)
+      // 탭을 숨긴 채 60초: 밀린 타이머를 한 번에 몰아 돌린다(그림 틀은 멈춤 — 숨은 동안 코어는 카메라를 바로 끝 자리로).
+      // 286차부터 숨은 동안은 넘기지 않고(전에는 숨긴 동안에도 넘겨 보이지 않는 장면을 적용했다) 돌아오면 그 자리에서 한 단계(hiddentab286)
+      const hid = calls.length;
       setVisible(false);
       await flush();
       vi.advanceTimersByTime(60_000);
       await flush();
-      expect.soft(calls.length, '숨긴 동안에도 넘김').toBeGreaterThan(6);
-      for (let k = 1; k < calls.length; k++) {
-        const p = calls[k - 1]!;
-        expect.soft(calls[k]!.t - p.t, `${k}번째 간격 = 장면 시간(사슬 하나)`).toBe(slideDurationMs(d.pages[p.i]!, p.s));
-        expect.soft(calls[k]!.i, `${k}번째 장면 차례`).toBe(nextSlide(order, p.i, loop, k));
-      }
+      expect.soft(calls.length, '숨긴 동안 넘기지 않음(286차)').toBe(hid);
       const tabs = [...document.querySelectorAll('.scene-list [aria-selected]')];
       expect.soft([d.page, tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true'), a.flying, a.sliding], '마지막 장면·고른 탭·옮김 끝·재생 중').toEqual([calls.at(-1)!.i, calls.at(-1)!.i, false, true]);
-      const end = v.getCamera();
+      same(v.getCamera(), v.getCamera(), '숨긴 동안 카메라');
       setVisible(true);
       frame();
       await flush();
-      same(v.getCamera(), end, '돌아온 그림 — 카메라는 마지막 장면 그대로');
+      expect.soft(calls.length, '돌아오면 그 자리에서 한 단계(286차)').toBe(hid + 1);
+      for (let k = 1; k < calls.length; k++) {
+        const p = calls[k - 1]!;
+        // 숨기 전 사슬은 간격 = 장면 시간, 돌아온 단계는 숨은 시간 뒤(간격 셈 밖)
+        if (k < hid) expect.soft(calls[k]!.t - p.t, `${k}번째 간격 = 장면 시간(사슬 하나)`).toBe(slideDurationMs(d.pages[p.i]!, p.s));
+        expect.soft(calls[k]!.i, `${k}번째 장면 차례`).toBe(nextSlide(order, p.i, loop, k));
+      }
     } finally {
       spy.mockRestore();
       a.stopSlideshow();

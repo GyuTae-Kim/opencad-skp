@@ -67,6 +67,11 @@ export class WalkStick {
     this.el.addEventListener('pointerup', end);
     this.el.addEventListener('pointercancel', end);
     this.el.addEventListener('lostpointercapture', end);
+    // 286차: 탭이 숨으면(다른 탭·앱, 화면 꺼짐) 뗀 것으로 본다 — 숨을 때 pointerup·pointercancel이 오지 않으면 돌아온 뒤에도 계속 걷고
+    // 손잡이가 앞 누름에 묶여 새 누름을 받지 않았다(걷기 키는 코어가 숨김에 뗀다)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && this.active !== null) this.release();
+    });
   }
 
   /** 손잡이를 가운데로 돌리고 멈춘다 */
