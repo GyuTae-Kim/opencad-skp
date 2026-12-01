@@ -2920,14 +2920,16 @@ export class MeasureTool {
     if (key !== 'ArrowDown' && !axis) return false;
     if (this.directing) {
       const cur = this.lockValue;
+      // 272차: 누른 채 되풀이는 잠금을 다시 켜고 끄지 않는다(받은 키로 막기만 — keyLock X·Y·Z·L과 같게. 전에는 되풀이마다 잠금·풂이 뒤집혀 손을 뗀 때 잠금이 우연에 맡겨졌다)
       if (axis) {
+        if (repeat) return true;
         if (cur?.kind === 'axis' && cur.axis === axis) this.setLock(null);
         else this.setLock({ ...axisInferenceLock(axis, this.axes), source: 'key' });
         return true;
       }
       // ↓: 모서리와 나란히·수직(자홍) 잠금 켜고 끄기 — 지금 커서 밑 나란함·수직, 없으면 앞서 지나간 모서리와 나란히
       if (cur && cur.kind !== 'axis') {
-        this.setLock(null);
+        if (!repeat) this.setLock(null);
         return true;
       }
       const h = this.lockable(this.freshHover());
@@ -2940,11 +2942,13 @@ export class MeasureTool {
         else if (!repeat) this.sayNoLockAgain();
         return false;
       }
-      this.setLock({ ...l, source: 'key' });
+      // 272차: 되풀이(첫 누름이 풀었던 것)는 다시 잠그지 않는다
+      if (!repeat) this.setLock({ ...l, source: 'key' });
       return true;
     }
-    // 각도기 중심을 찍기 전: 각도기 평면을 그 축에 고정(같은 키를 다시 누르면 풀기)
+    // 각도기 중심을 찍기 전: 각도기 평면을 그 축에 고정(같은 키를 다시 누르면 풀기 — 272차: 누른 채 되풀이는 막기만)
     if (this.modeValue === 'protractor' && !this.pts.length && axis) {
+      if (repeat) return true;
       this.planeAxisValue = this.planeAxisValue === axis ? null : axis;
       this.hoverDirty = true;
       this.refreshHint();

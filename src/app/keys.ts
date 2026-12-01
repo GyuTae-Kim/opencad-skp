@@ -95,6 +95,17 @@ export function isViewKey(k: Pick<KeyInput, 'key' | 'ctrl' | 'meta' | 'alt'>): b
   return k.key === 'f' || k.key === 'F' || Object.prototype.hasOwnProperty.call(VIEW_KEYS, k.key);
 }
 
+/**
+ * 272차(키를 누르고 있을 때): 누른 채 되풀이(repeat — 운영 체제가 처음 약 0.5초 뒤 30 ms 안팎마다 다시 보낸다)를 앱 창 키(app.ts onKey)가 버릴 키.
+ * 켜고 끄기(T 줄자·F7 격자, Enter·Space로 누르는 버튼·나무 줄 고르기·패널 가르개 크기 단계)와 한 번만 할 일(F 전체 보기·1~7 표준 뷰 카메라 옮김, Ctrl/⌘+O 고르기 창,
+ * Esc 한 단계, 3D 보기 Enter의 가상 커서 켜기·찍기·고르기): 전에는 되풀이마다 다시 해 손을 뗀 때 켜짐이 되풀이 수에 달렸고, 카메라 옮김이 끝없이 다시 시작했고,
+ * 창·칸을 닫은 Esc·Enter의 되풀이가 초점이 돌아간 3D 보기로 새어 측정 점을 지우거나 커서를 켰다. 화살표·PageUp·PageDown·Tab·되돌리기·걷기 키는 되풀이가 맞아 넣지 않는다
+ */
+export function onceKey(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean {
+  const k = e.key;
+  return ['Escape', 'Enter', ' ', 'F7'].includes(k) || isViewKey({ key: k, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey }) || (!e.altKey && (e.ctrlKey || e.metaKey ? /^o$/i : /^t$/i).test(k));
+}
+
 /** 이벤트 대상이 글을 넣는 곳인지 */
 export function isEditableTarget(t: EventTarget | null): boolean {
   if (!t || typeof (t as HTMLElement).tagName !== 'string') return false;

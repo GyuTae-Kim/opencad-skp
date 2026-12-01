@@ -93,7 +93,7 @@ import {
 } from './doc';
 import { MAX_FILE_BYTES, SKP_ACCEPT, baseName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
 import type { AnnotationMarks } from './dimmarks';
-import { VIEW_MENU, charKeyOutside, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, storeCharKeysAnywhere } from './keys';
+import { VIEW_MENU, charKeyOutside, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
 import type { LaunchRequest } from './launch';
 import {
   PANEL_WIDTH_DEFAULT,
@@ -3459,7 +3459,8 @@ export class SkpViewerApp implements PanelHost {
     }
     // 265차: 라틴 밖 자판(한글·かな·키릴)의 글자 키는 물리 키(code)의 라틴 글자로 읽는다(T·F·Ctrl/⌘+O — 코어 규칙에도 그 글자로 넘긴다. 라틴 자판은 적힌 글자 그대로)
     ev = latinKeyEvent(ev);
-    if (this.sliding && !['Shift', 'Control', 'Alt', 'Meta'].includes(ev.key)) this.stopSlideshow();
+    // 272차: 누른 채 되풀이는 재생을 멈추지 않는다(Enter로 ▶를 누른 채면 첫 되풀이가 곧 멈췄다 — 새 누름은 그대로 멈춤)
+    if (this.sliding && !ev.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(ev.key)) this.stopSlideshow();
     if (this.menu && ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
@@ -3476,6 +3477,12 @@ export class SkpViewerApp implements PanelHost {
     if (menuKey(ev.target, ev.key, ev.ctrlKey || ev.metaKey || ev.altKey)) return;
     // 178차: 앱 설정 「3D 보기 밖에서도 한 글자 단축키」를 껐으면 3D 보기 밖 초점의 글자·숫자·기호 키(수정 키 없이)는 받지 않는다(WCAG 2.1.4 — 브라우저 몫, 기본 동작도 그대로)
     if (!this.charKeysAnywhere && charKeyOutside(ev, this.els.viewHost)) return;
+    // 272차: 누른 채 되풀이는 켜고 끄기·한 번만 할 일의 키(keys.ts onceKey)면 버린다 — 기본 동작(버튼 누름)과 뒤 칸·3D 보기 키 처리까지 막는다. 글 칸 안은 글 넣기 그대로
+    if (ev.repeat && !isEditableTarget(ev.target) && onceKey(ev)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
     const v = this.viewer;
     const tool = this.measureTool;
     // 안내 되돌리기·다시 하기(Ctrl·⌘+Z, Ctrl+Y·Ctrl·⌘+Shift+Z — 도구를 끈 동안에도, 입력 칸은 브라우저 몫)
