@@ -454,6 +454,8 @@ const LINES: Record<'global' | 'obs' | 'media', Record<string, RowA[]>> = {
       // 281차: 입력 방식(손가락 ↔ 마우스·키보드)이 바뀌면 조이스틱·걷기·측정 안내를 다시(앱이 사는 동안 하나 — 떼지 않음)
       ['M7', /^\s*this\.coarseQuery\?\.addEventListener\('change', \(\) => \{$/],
     ],
+    // 285차: 구성 찾기 칸의 Enter(화면 자판 찾기)마다 손가락 기기인지 그때 읽는다(손가락이면 자판만 내림 — 듣기가 아니라 떼지 않음)
+    'app/infotab.ts': [['M8', /^\s*if \(!composing\(e\) && typeof matchMedia === 'function' && matchMedia\('\(pointer: coarse\)'\)\.matches\) input\.blur\(\);$/]],
     'app/texlimits.ts': [
       ['M5', /^\s*out\.coarse = matchMedia\('\(pointer: coarse\)'\)\.matches;$/],
       ['M5', /^\s*out\.narrow = matchMedia\('\(max-width: 760px\)'\)\.matches;$/],
@@ -504,7 +506,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
     slices: [
       { from: '    private readonly viewer: MeasureViewer,', to: '  get active(): boolean {', row: 'B8·A17', parts: { B: 1, A: 1 } },
       { from: '  mountLockMenu(', to: '  get lockMenuOpen(): boolean {', row: 'B9', parts: { B: 3 } },
-      { from: '  mountUndo(host: HTMLElement): void {', to: '  private reveal(): void {', row: 'B9', parts: { B: 1 } },
+      // 285차: 측정값 칸이 화면 자판을 따라 올라가게 보이는 화면(visualViewport resize·scroll)과 칸 focusin을 한 줄 고리로(측정 도구가 사는 동안 — off 목록이 뗌)
+      { from: '  mountUndo(host: HTMLElement): void {', to: '  private reveal(): void {', row: 'B9', parts: { B: 2 } },
       { from: '  mountGuideDelete(host: HTMLElement): void {', to: '  mountToolbarSelectAll(gap: HTMLElement): void {', row: 'B9', parts: { B: 3 } },
       { from: '  mountToolbarSelectAll(gap: HTMLElement): void {', to: '  fitToolbarSelectAll(): void {', row: 'B9', parts: { B: 1 } },
       { from: 'function capture<', to: null, row: 'B8', parts: { B: 1 } },
@@ -567,16 +570,16 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
       }
       expect(lineCount(text, ADD) - inSlices, `${f} 몸통 밖`).toBe(sum(s.rest?.parts));
     }
-    // 셈(progress.md): 창·문서 듣기 다는 줄 17(A1~A17 — A15는 270차, A16은 277차, A17은 283차)·떼는 줄 5(A11·A12·A13·A14·A17 — 측정 도구 A8·A16·A9는 off 목록의 도우미 줄이 뗌), matchMedia 줄 8(M1~M7 — M7은 281차), 관찰자 만들기 4·끊기 4줄.
-    // addEventListener 줄 166 = 창 글자 꼴 14(A — window 13·ownerDocument 1) + change 4(M) + 오래 사는 칸 79(B) + 셈 밖 69(C) — 283차: 측정 도구 휠이 캔버스(B8)에서 창(A17)으로
+    // 셈(progress.md): 창·문서 듣기 다는 줄 17(A1~A17 — A15는 270차, A16은 277차, A17은 283차)·떼는 줄 5(A11·A12·A13·A14·A17 — 측정 도구 A8·A16·A9는 off 목록의 도우미 줄이 뗌), matchMedia 줄 9(M1~M8 — M7은 281차, M8은 285차), 관찰자 만들기 4·끊기 4줄.
+    // addEventListener 줄 167 = 창 글자 꼴 14(A — window 13·ownerDocument 1) + change 4(M) + 오래 사는 칸 80(B) + 셈 밖 69(C) — 283차: 측정 도구 휠이 캔버스(B8)에서 창(A17)으로, 285차: 측정값 칸 화면 자판 따라가기(B9)
     const rowsOf = (g: 'global' | 'obs' | 'media'): string[] => Object.values(LINES[g]).flatMap((r) => r.map(([row]) => row));
     expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16', 'A17', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
     expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌', 'A17 뗌']);
-    expect(rowsOf('media')).toHaveLength(8);
+    expect(rowsOf('media')).toHaveLength(9);
     expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
     const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
     const by = (k: keyof Parts): number => parts.reduce((a, p) => a + (p[k] ?? 0), 0);
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([14, 4, 79, 69, 166]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([14, 4, 80, 69, 167]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

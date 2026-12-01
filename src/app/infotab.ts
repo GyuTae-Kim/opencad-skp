@@ -476,6 +476,12 @@ function searchBox(d: SkpDoc, refill: () => void): HTMLElement {
     timer = window.setTimeout(refill, 120);
   });
   input.addEventListener('keydown', (e) => {
+    // 285차: 화면 자판의 Enter(찾기)는 손가락 기기에서 자판만 내린다 — 찾기는 칠 때마다 걸러 두어 넣을 것이 없는데, 전에는 Enter가 아무 일도 하지 않아
+    // 자판이 찾은 목록(휴대폰은 아래 시트)을 가린 채 남았다. 측정값 칸(app.ts returnFocus)과 같은 꼴, 조합 중 Enter는 입력기 몫이고 키보드·마우스 기기는 초점 그대로
+    if (e.key === 'Enter') {
+      if (!composing(e) && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) input.blur();
+      return;
+    }
     // 265차: 입력기 조합 중 Esc는 입력기 몫(전에는 조합을 끝내는 Esc가 칸을 비워 쓰던 글을 잃었다)
     if (e.key !== 'Escape' || !input.value || composing(e)) return;
     e.preventDefault();

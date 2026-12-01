@@ -29,7 +29,7 @@ interface Row {
   code: RegExp;
 }
 
-/** progress.md 표 1~18줄(자리마다 한 줄) */
+/** progress.md 표 1~18줄(자리마다 한 줄 — 19는 .runtime/r285/progress.md 표 A F1) */
 const TRAP: Record<number, Row> = {
   1: {
     group: 'tab',
@@ -158,17 +158,25 @@ const TRAP: Record<number, Row> = {
     exit: '가두기(Esc·닫기)',
     code: /^\s*for \(const el of back\) el\.removeAttribute\('inert'\);$/,
   },
+  // 285차: 측정값 칸이 화면 자판을 따라 올라가게 칸의 focusin(보이는 화면 resize·scroll과 한 고리)에서 3D 보기 --kb-lift만 다시 센다
+  19: {
+    group: 'focus',
+    what: '측정값 칸 focusin(화면 자판 올림 — 285차)',
+    key: 'focusin — 3D 보기 --kb-lift만 셈',
+    exit: '초점 그대로',
+    code: /^\s*const ons: \[EventTarget, string\]\[\] = \[\[vv, 'resize'\], \[vv, 'scroll'\], \[host, 'focusin'\]\];$/,
+  },
 };
 
 /** src의 자리 — 무리 → 파일(src 기준) → 표 줄(파일 안 차례) */
 const FILES: Record<Group, Record<string, number[]>> = {
   tab: { 'app/kbd.ts': [1], 'app/keypick.ts': [2], 'app/measure.ts': [3, 4], 'app/picklist.ts': [5], 'app/shortcuts.ts': [6] },
-  focus: { 'app/flash.ts': [7], 'app/infotab.ts': [8], 'app/kbd.ts': [9, 10], 'app/measure.ts': [11], 'app/vcb.ts': [12] },
+  focus: { 'app/flash.ts': [7], 'app/infotab.ts': [8], 'app/kbd.ts': [9, 10], 'app/measure.ts': [11, 19], 'app/vcb.ts': [12] },
   modal: { 'app/exporter.ts': [13], 'app/keys.ts': [14], 'app/shortcuts.ts': [15, 16, 17, 18] },
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 18 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 19 }, (_, i) => i + 1);
 /** (ㄱ) Tab 키와 견주는 글(따옴표·백틱 안 Tab — 견줌·case·괄호 인수). 바로 가기 안내 자료의 `['Tab', …]`(키를 받지 않음)는 잡지 않는다 */
 const TAB = /(?:[!=]==?\s*|case\s+|\()(['"`])Tab\1|(['"`])Tab\2\s*(?:\)|[!=]==?)/;
 /** (ㄴ) 초점 사건 글 */
@@ -218,10 +226,10 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
         .sort((a, b) => a - b),
     ).toEqual(ROWS);
     for (const [n, r] of Object.entries(TRAP)) expect(!!r.what && !!r.key && !!r.exit !== !!r.out, n).toBe(true);
-    // 셈: 자리 18(Tab 6·초점 사건 6·모달·inert 6) = 통과 17·셈 밖 1·실패 0 — 보통 키 4·다른 키(안내 있음) 3·가두기 5·초점 그대로 5
+    // 셈: 자리 19(Tab 6·초점 사건 7·모달·inert 6 — 285차 측정값 칸 focusin 하나) = 통과 18·셈 밖 1·실패 0 — 보통 키 4·다른 키(안내 있음) 3·가두기 5·초점 그대로 6
     const rows = Object.values(TRAP);
-    expect((['tab', 'focus', 'modal'] as const).map((g) => rows.filter((r) => r.group === g).length)).toEqual([6, 6, 6]);
-    expect([rows.filter((r) => r.exit).length, rows.filter((r) => r.out).length]).toEqual([17, 1]);
+    expect((['tab', 'focus', 'modal'] as const).map((g) => rows.filter((r) => r.group === g).length)).toEqual([6, 7, 6]);
+    expect([rows.filter((r) => r.exit).length, rows.filter((r) => r.out).length]).toEqual([18, 1]);
     const by = (x: Exit): number[] =>
       Object.entries(TRAP)
         .filter(([, r]) => r.exit === x)
@@ -230,7 +238,7 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
       [1, 5, 13, 14],
       [2, 3, 4],
       [6, 15, 16, 17, 18],
-      [7, 8, 9, 11, 12],
+      [7, 8, 9, 11, 12, 19],
     ]);
     // 셈이 비지 않는 대조: 견주는 Tab 글(따옴표 셋·case·괄호 인수)은 잡고, 안내 자료의 키 목록·주석 속 낱말·inert가 든 다른 낱말은 잡지 않는다
     for (const s of [`if (e.key == "Tab")`, 'switch (k) { case `Tab`: }', `keys.includes('Tab')`, `'Tab' !== e.key`]) expect(TAB.test(s), s).toBe(true);
@@ -306,6 +314,8 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
       body(app, '  private closeMenu(): void {'),
       body(pick, '  close(): void {'),
       body(measure, `      on(window, 'blur', () => {`),
+      // 285차(19): 측정값 칸 focusin이 부르는 올림 셈 — 3D 보기 --kb-lift만
+      body(measure, '    const lift = (): void => {'),
       body(vcb, `    this.input.addEventListener('blur', () => {`),
       body(vcb, '  private stopEditing(): void {'),
       body(vcb, '  private setMessage(text: string | null, again = false): void {'),
