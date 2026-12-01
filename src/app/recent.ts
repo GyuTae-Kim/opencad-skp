@@ -269,8 +269,15 @@ export function idbBackend(given?: IDBFactory): RecentBackend | null {
     },
     async put(entry, data) {
       const t = (await open()).transaction(both, 'readwrite');
-      t.objectStore(RECENT_STORE).put(entry);
-      t.objectStore(RECENT_DATA_STORE).put(data, entry.id);
+      // 292차: 바이트 쓰기가 바로 던지면(Blob을 받지 않는 저장소 — DataCloneError) 기록을 취소한다 — 전에는 앞의 줄 쓰기만 저절로 적혀,
+      // 바이트로 한 번 더도 못 넣으면 넣지 못한 파일이 목록에 남아 누르면 「찾지 못했습니다」였다
+      try {
+        t.objectStore(RECENT_STORE).put(entry);
+        t.objectStore(RECENT_DATA_STORE).put(data, entry.id);
+      } catch (e) {
+        t.abort();
+        throw e;
+      }
       await finished(t);
     },
     async touch(entry) {
