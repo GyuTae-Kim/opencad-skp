@@ -435,4 +435,46 @@ describe('291차 (B) 워크플로 — Node 20 판 액션이 다시 들어오지 
     if (!sh.includes('if [ "$rc" = 0 ] && [ "${GLYPH_STAGE:-0}" = 1 ] && [ "$how" = image-lists ]; then')) bad.push('korean-glyphs.sh 묶기 조건(이미지 목록 apt 길만)이 바뀜');
     expect(bad).toEqual([]);
   });
+  it('301차 main 배포: 시험은 PR CI와 같은 조각(같은 명령·조각 수), 빌드·시험 작업은 읽기 권한만, 올리기는 둘 다 통과한 뒤 빌드 작업이 남긴 같은 열쇠의 dist로(없으면 실패)', () => {
+    const s = read('deploy.yml');
+    const ci = read('ci.yml');
+    /** 작업 하나의 글(다음 작업 머리 앞까지) */
+    const job = (text: string, name: string): string => {
+      const i = text.indexOf(`\n  ${name}:\n`);
+      if (i < 0) return '';
+      const rest = text.slice(i + 1);
+      const j = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
+      return j < 0 ? rest : rest.slice(0, j + 2);
+    };
+    const bad: string[] = [];
+    const [build, test, deploy, ciTest] = [job(s, 'build'), job(s, 'test'), job(s, 'deploy'), job(ci, 'test')];
+    if (!build || !test || !deploy || !ciTest) bad.push(`작업이 없음(build ${!!build} · test ${!!test} · deploy ${!!deploy} · ci test ${!!ciTest})`);
+    // 같은 조각: matrix·이름·vitest 명령 줄이 ci.yml 시험 작업과 같다
+    const shards = (t: string): string => /\n {8}shard: (\[[\d, ]+\])\n/.exec(t)?.[1] ?? '없음';
+    const runLine = (t: string): string => /\n {6}- run: (npx vitest run --shard=[^\n]+)\n/.exec(t)?.[1] ?? '없음';
+    const n = JSON.parse(shards(ciTest).replace('없음', '[]')).length as number;
+    if (shards(test) !== shards(ciTest) || runLine(test) !== runLine(ciTest) || runLine(test) !== `npx vitest run --shard=\${{ matrix.shard }}/${n}` || !test.includes(`name: test (\${{ matrix.shard }}/${n})`))
+      bad.push(`조각이 PR CI와 다름(배포 ${shards(test)} ${runLine(test)} · ci ${shards(ciTest)} ${runLine(ciTest)})`);
+    if (/\n\s*- run: npm test\n/.test(s)) bad.push('배포에 조각 없는 전체 시험(npm test)이 남음');
+    const runnerInfo = (t: string): string => /\n {6}- name: Runner info\n {8}run: \|\n {10}([^\n]+)\n/.exec(t)?.[1] ?? '없음';
+    if (runnerInfo(test) === '없음' || runnerInfo(test) !== runnerInfo(ciTest)) bad.push(`조각 작업 러너 정보 줄(${runnerInfo(test)})`);
+    if (!/\n {4}timeout-minutes: \d+\n/.test(test)) bad.push('조각 작업 timeout-minutes 없음');
+    // 권한: build·test는 읽기만, deploy는 위(contents: write)를 받는다
+    for (const [name, t] of [['build', build], ['test', test]] as const) if (!/\n {4}permissions:\n {6}contents: read\n/.test(t)) bad.push(`${name} 권한이 읽기만이 아님`);
+    if (/\n {4}permissions:/.test(deploy) || !/\npermissions:\n {2}contents: write\n/.test(s)) bad.push('deploy 권한(위 contents: write를 받아야)');
+    // 빌드는 휴대폰 검사가 받는 기준 빌드 열쇠로 남기고, 올리기는 둘 다 통과한 뒤 같은 열쇠로 받는다(없으면 실패)
+    const key = 'key: mobile-baseline-${{ github.sha }}';
+    if (!/\n {6}- run: npm run build\n/.test(build) || !build.includes('uses: actions/cache/save@v5') || !build.includes(key) || !/\n {6}- run: npm run test:seo\n/.test(build)) bad.push('build 작업(빌드·기준 빌드 캐시 남기기·두 검사)');
+    if (!/\n {4}needs: \[build, test\]\n/.test(deploy)) bad.push('deploy가 needs [build, test]가 아님');
+    if (!/uses: actions\/cache\/restore@v5\n {8}with:\n {10}path: dist\n {10}key: mobile-baseline-\$\{\{ github\.sha \}\}\n {10}fail-on-cache-miss: true\n/.test(deploy)) bad.push('deploy가 같은 열쇠의 dist를 fail-on-cache-miss로 받지 않음');
+    if (deploy.indexOf('Restore this commit') < 0 || deploy.indexOf('Restore this commit') > deploy.indexOf('peaceiris/actions-gh-pages@v4')) bad.push('deploy — dist 받기가 올리기 앞이 아님');
+    // 휴대폰 검사는 PR 기준 커밋(= 이 main 커밋)의 같은 머리 열쇠로 받는다
+    if (!mobile().includes('key: mobile-baseline-${{ github.event.pull_request.base.sha }}')) bad.push('휴대폰 검사가 받는 기준 빌드 열쇠가 바뀜');
+    // 그대로 둘 것: 같은 이름 실행 묶음(concurrency)
+    if (!/\nconcurrency:\n {2}group: pages\n {2}cancel-in-progress: true\n/.test(s)) bad.push('concurrency가 바뀜');
+    expect(bad).toEqual([]);
+    function mobile(): string {
+      return read('mobile-validation.yml');
+    }
+  });
 });

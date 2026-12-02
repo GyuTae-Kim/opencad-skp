@@ -154,7 +154,8 @@ describe('파일별 안내 기억(guidestore)', () => {
         },
       }),
     );
-    expect(Object.keys(readGuideFiles(s)).sort()).toEqual([key(2), key(3)]);
+    // 301차: 항목은 칸마다 보고 모양이 다른 안내만 뺀다 — 남은 안내가 없는 항목(key(1)·key(3))은 읽을 때 뺀다(전에는 key(3)을 모양이 다른 안내째 남겨 다시 썼다)
+    expect(Object.keys(readGuideFiles(s)).sort()).toEqual([key(2)]);
     expect(loadGuides(s, key(2))).toEqual({
       pts: [[1, 2, 3], [4, 5, 6]],
       lns: [
