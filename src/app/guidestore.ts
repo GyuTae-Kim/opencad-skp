@@ -41,9 +41,6 @@ interface Entry {
   hl?: number[];
 }
 
-/** 숨긴 번호 칸(0 이상 정수 목록 — 아니면 없는 것으로) */
-const indexList = (a: unknown): number[] | undefined => (Array.isArray(a) && a.every((i) => Number.isInteger(i) && i >= 0) ? a : undefined);
-
 type Files = Record<string, Entry>;
 
 /** 이 모듈이 쓰는 저장소 기능(removeItem이 없으면 빈 꼴을 쓴다) */
@@ -62,7 +59,24 @@ export function digestHex(b: ArrayBuffer | ArrayBufferView): string {
 
 const finite = (a: unknown, n: number): a is number[] => Array.isArray(a) && a.length === n && a.every((v) => typeof v === 'number' && Number.isFinite(v));
 
-/** 저장된 파일 목록(못 읽거나 모양이 다르면 빈 목록 — 모양이 다른 항목만 뺀다) */
+/**
+ * 301차: 저장된 안내 칸 하나(점 n = 3·선 n = 6) — 모양이 다른 안내(수 아닌 좌표·개수가 다름·길이 0 방향·겹친 배열)만 빼고 숨긴 번호(h)를 남은 차례로 옮긴다
+ * (이상한 번호만 버림). 배열이 아니면 빈 칸. [안내, 숨긴 번호]
+ */
+function pick(a: unknown, n: number, h: unknown): [number[][], number[]] {
+  const hid = new Set(Array.isArray(h) ? h : []);
+  const out: number[][] = [];
+  const at: number[] = [];
+  if (Array.isArray(a))
+    a.forEach((x, i) => {
+      if (!finite(x, n) || (n === 6 && !(Math.hypot(x[3]!, x[4]!, x[5]!) > 0))) return;
+      if (hid.has(i)) at.push(out.length);
+      out.push(x);
+    });
+  return [out, at];
+}
+
+/** 저장된 파일 목록(못 읽거나 모양이 다르면 빈 목록 — 301차: 항목은 칸마다 보고 이상한 칸·안내만 뺀다) */
 export function readGuideFiles(storage: GuideStorage | null): Files {
   let raw: string | null = null;
   try {
@@ -81,12 +95,17 @@ export function readGuideFiles(storage: GuideStorage | null): Files {
   if ((data as { v?: unknown })?.v !== 1 || !files || typeof files !== 'object') return {};
   const out: Files = {};
   for (const [k, e] of Object.entries(files as Record<string, unknown>)) {
-    const x = e as Partial<Entry> | null;
-    if (!isGuideKey(k) || !x || typeof x.t !== 'number' || !Number.isFinite(x.t) || !Array.isArray(x.p) || !Array.isArray(x.l)) continue;
-    const entry: Entry = { t: x.t, p: x.p, l: x.l };
-    const hp = indexList(x.hp), hl = indexList(x.hl);
-    if (hp?.length) entry.hp = hp;
-    if (hl?.length) entry.hl = hl;
+    const x = e as Partial<Record<keyof Entry, unknown>> | null;
+    if (!isGuideKey(k) || !x || typeof x !== 'object') continue;
+    // 301차: 칸마다 — 시각이 수가 아니면 가장 오래된 것(0)으로, 점·선 칸은 모양이 다른 안내만 빼고, 남은 안내가 없을 때만 항목을 뺀다. 전에는 칸 하나가 이상하면
+    // 항목을 통째로 버려 그 파일의 멀쩡한 안내를 되살리지 않고 다른 파일을 열어 쓸 때 말없이 지웠고, 숨긴 번호 하나가 이상하면 숨김을 모두 풀었고, 다른 항목의
+    // 이상한 안내를 그대로 다시 썼으며, 깊게 겹친 배열 안내가 남아 다시 쓸 때 JSON.stringify가 RangeError를 던졌다(저장의 try 밖 — 파일 열기에 잡히지 않은 거절)
+    const [p, hp] = pick(x.p, 3, x.hp);
+    const [l, hl] = pick(x.l, 6, x.hl);
+    if (!p.length && !l.length) continue;
+    const entry: Entry = { t: typeof x.t === 'number' && Number.isFinite(x.t) ? x.t : 0, p, l };
+    if (hp.length) entry.hp = hp;
+    if (hl.length) entry.hl = hl;
     out[k] = entry;
   }
   return out;
