@@ -675,6 +675,8 @@ export class SkpViewerApp implements PanelHost {
     let lockPressedAt = -Infinity;
     measureLock.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') return;
+      // 300차: 펜 옆 버튼·지우개(주 버튼이 아닌 누름 — 브라우저는 click 대신 문맥 메뉴를 낸다)는 받지 않는다(전에는 누르는 순간 잠금을 바꿨다)
+      if (e.button !== 0) return;
       e.preventDefault();
       lockPressedAt = performance.now();
       this.toggleMeasureLock();
@@ -1637,7 +1639,11 @@ export class SkpViewerApp implements PanelHost {
     }, { passive: true });
     // 뷰 큐브를 누르면 표준 뷰 + 전체 보기
     const cube = v.host.querySelector<HTMLElement>('.v3d-cube');
-    cube?.addEventListener('pointerdown', () => (this.userMoved = false));
+    // 300차: 주 버튼만(코어도 큐브는 주 버튼만 받는다) — 전에는 오른쪽·가운데·펜 옆 버튼 누름이 보기를 바꾸지 않고 「보기를 움직였음」만 지워,
+    // 그 뒤 시트 높이가 바뀌면(afterViewHeightChange) 확대해 둔 보기를 전체 보기로 덮었다
+    cube?.addEventListener('pointerdown', (e) => {
+      if (e.button === 0) this.userMoved = false;
+    });
     // 뷰 큐브 누르기·가운데 단추 두 번 누르기(코어의 표준 뷰·전체 보기)도 넓힌 시야각을 먼저 되돌린다.
     // 코어보다 먼저 받도록 보기 바탕의 캡처 단계에서 본다(코어와 같은 문턱: 큐브 끌기 3화소, 가운데 두 번 420 ms·8화소)
     let cubeDown: { x: number; y: number } | null = null;
@@ -3197,6 +3203,9 @@ export class SkpViewerApp implements PanelHost {
       el.classList.add('dragging');
     });
     el.addEventListener('pointermove', (e) => {
+      // 300차: 마우스 주 버튼을 뗐는데 떼기가 오지 않았으면(Mac Ctrl+누르기 — 브라우저 메뉴가 떼기를 가져감) 같은 끝내기로. 전에는 메뉴를 닫은 뒤
+      // 버튼 없이 지나가도 패널 크기가 손을 따라오고 끄는 꼴(dragging)이 다음 누름까지 남았다(끌기가 없으면 end는 아무 일 없음)
+      if (e.pointerType === 'mouse' && !(e.buttons & 1)) return end(e);
       if (!drag || e.pointerId !== drag.id || (!moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4)) return;
       // 296차: 끄는 사이 넓은 ↔ 좁은 화면이 바뀌면(창 크기·돌림·확대) 끌기를 끝낸다 — 전에는 다음 움직임이 다른 방향 크기(폭을 끌다 시트 높이)를 손 자리로 정해 튀었다
       if (drag.n !== this.narrow) return end(e);

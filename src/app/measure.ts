@@ -1772,6 +1772,8 @@ export class MeasureTool {
     };
     m.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') return;
+      // 300차: 펜 옆 버튼·지우개(주 버튼이 아닌 누름)는 고르지 않는다(전에는 누르는 순간 그 방향으로 잠갔다 — click은 주 버튼만 온다)
+      if (e.button !== 0) return;
       const b = (e.target as Element | null)?.closest?.('[data-lock]') ?? null;
       if (!b) return;
       e.preventDefault();
