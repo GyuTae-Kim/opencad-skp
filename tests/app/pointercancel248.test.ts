@@ -44,10 +44,10 @@ const PRESS: Record<number, Row> = {
   },
   3: {
     what: '뷰 큐브(앱 깃발)',
-    does: '보기를 사용자가 움직였는지 깃발만 지움 — 표준 뷰는 코어',
+    does: '보기를 사용자가 움직였는지 깃발만 지움(300차 — 주 버튼만) — 표준 뷰는 코어',
     pass: [],
     out: '화면 결과 없음(깃발)',
-    code: /^\s*cube\?\.addEventListener\('pointerdown', \(\) => \(this\.userMoved = false\)\);$/,
+    code: /^\s*cube\?\.addEventListener\('pointerdown', \(e\) => \{$/,
   },
   4: {
     what: '3D 보기 바탕 캡처(뷰 큐브 누름·마우스 가운데 단추 두 번)',

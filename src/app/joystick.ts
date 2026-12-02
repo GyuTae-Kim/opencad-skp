@@ -50,6 +50,9 @@ export class WalkStick {
     };
     this.el.addEventListener('pointerdown', (e) => {
       if (this.active !== null) return;
+      // 300차: 주 버튼(손가락·펜 끝·마우스 왼쪽)으로만 잡는다 — 전에는 마우스 오른쪽·가운데 버튼·펜 옆 버튼 누름도 걷기를 시작하고,
+      // 그 누름의 브라우저 메뉴가 떼기(pointerup)를 가져가면 손을 뗀 뒤에도 계속 걸었다
+      if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       this.active = e.pointerId;
@@ -62,7 +65,10 @@ export class WalkStick {
       move(e);
     });
     this.el.addEventListener('pointermove', (e) => {
-      if (e.pointerId === this.active) move(e);
+      if (e.pointerId !== this.active) return;
+      // 300차: 마우스 주 버튼을 뗐는데 떼기가 오지 않았으면(Mac Ctrl+누르기 — 브라우저 메뉴가 떼기를 가져감) 뗀 것으로(전에는 버튼 없이 지나가도 걸었다)
+      if (e.pointerType === 'mouse' && !(e.buttons & 1)) return this.release();
+      move(e);
     });
     const end = (e: PointerEvent): void => {
       if (e.pointerId !== this.active) return;
