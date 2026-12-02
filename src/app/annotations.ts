@@ -155,6 +155,8 @@ export interface LayoutOptions {
   maxScreenPx?: number;
   /** 글꼴이 없는 라벨의 글 크기(px) */
   defaultPx?: number;
+  /** 298차: 브라우저 최소 글꼴 크기(px — 그보다 작은 글은 그 크기로 그려진다. 0·없음 = 설정 없음) */
+  minPx?: number;
 }
 
 /** 놓은 라벨 하나 */
@@ -460,6 +462,7 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
   const crowd = o.crowd ?? 'hide';
   const defaultPx = isNum(o.defaultPx) && o.defaultPx > 0 ? o.defaultPx : DEFAULT_LABEL_PX;
   const maxScreen = isNum(o.maxScreenPx) && o.maxScreenPx > 0 ? o.maxScreenPx : MAX_LABEL_PX;
+  const minPx = isNum(o.minPx) && o.minPx > 0 ? o.minPx : 0;
   const W = f.width;
   const H = f.height;
   const out: Placement[] = [];
@@ -511,6 +514,8 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
         if (b && Math.hypot(b[0] - x, b[1] - y) > 1e-6) angle = readableAngle(x, y, b[0], b[1]);
       }
     }
+    // 298차: 브라우저 최소 글꼴보다 작은 글은 그 크기로 그려진다 — 어림 상자(겹침·가장자리)와 쓰는 글 크기도 그 크기로(전에는 작게 어림해 커진 라벨끼리 겹쳤다)
+    px = Math.max(px, minPx);
     const w0 = it.em[0] * px + PAD_X;
     const h0 = it.em[1] * px + PAD_Y;
     const r = (angle * Math.PI) / 180;
@@ -696,6 +701,21 @@ interface ElState {
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
 /**
+ * 298차: 브라우저 최소 글꼴 크기(크롬·파이어폭스 설정 — px로 적은 글도 그보다 작으면 그 크기로 그린다)를 1px 글 한 줄(줄 높이 1)의 높이로 잰다.
+ * 1 이하(설정 없음·배치 없는 환경)면 0
+ */
+function minFontPx(host: HTMLElement): number {
+  const p = document.createElement('div');
+  // 라벨 층(넘침 숨김·라벨은 모두 절대 자리) 흐름 안 맨 위에 잠깐 — 재고 곧 뗀다
+  p.style.cssText = 'visibility:hidden;font-size:1px;line-height:1';
+  p.textContent = 'x';
+  host.append(p);
+  const h = p.offsetHeight;
+  p.remove();
+  return h > 1 ? h : 0;
+}
+
+/**
  * 문자·치수 라벨 덧그림. 만들면 덧그림 층에 'annotations' 그리기 함수를 둔다.
  * 쓰는 차례: new AnnotationLabels(overlay) → setData(문서 글·치수·장면 단위·모형 단위) → setFilter(보기 상태가 바뀔 때마다) → dispose(문서를 닫을 때).
  */
@@ -717,6 +737,8 @@ export class AnnotationLabels {
   private occKey = '';
   private lastKey = '';
   private occTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  /** 브라우저 최소 글꼴을 잼(첫 그림 때 한 번 — 298차) */
+  private minMeasured = false;
   /** 덧그림 층이 부르는 그리기 함수 */
   readonly painter = (f: ViewFrame): void => this.paint(f);
 
@@ -822,6 +844,12 @@ export class AnnotationLabels {
   /** 지금 프레임으로 그린다(덧그림 층이 부른다) */
   paint(f: ViewFrame): void {
     if (this.disposed) return;
+    // 298차: 첫 그림 때 한 번 브라우저 최소 글꼴을 잰다(층이 문서에 붙은 뒤 — 부른 쪽이 준 minPx가 있으면 그것)
+    if (!this.minMeasured) {
+      this.minMeasured = true;
+      const min = minFontPx(this.el);
+      if (min > 0) this.options = { minPx: min, ...this.options };
+    }
     if (!this.cand) this.cand = annotationCandidates(this.items, this.filter);
     let cand = this.cand;
     if (this.occlusion && cand.length) {

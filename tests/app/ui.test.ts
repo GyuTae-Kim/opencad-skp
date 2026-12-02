@@ -250,10 +250,13 @@ describe('글 간격을 넓혀도 글이 든 칸이 잘리거나 겹치지 않�
       ['.vcb-btn', 13, 2],
       ['.statusbar', 13, 0],
     ];
+    // 298차(최소 글꼴 — fontsize298): 이 가운데 최소 글꼴에 잘리던 칸은 높이를 못 박지 않고 같은 값의 최소 높이로 늘어난다(한 줄이면 그 높이 그대로)
+    const grows = ['.tbtn', '.tgroup.seg .tbtn', '.st-warn', '.search-input', '.vcb-input', '.vcb-btn', '.statusbar'];
     for (const [sel, inherited, border] of cells) {
       const body = rule(sel);
-      expect(px(body, 'height'), sel).toBeGreaterThan(0);
-      expect((px(body, 'font-size') || inherited) * 1.5 + border, sel).toBeLessThanOrEqual(px(body, 'height'));
+      const h = grows.includes(sel) ? px(body, 'min-height') : px(body, 'height');
+      expect([h > 0, grows.includes(sel) ? px(body, 'height') : 0], sel).toEqual([true, 0]);
+      expect((px(body, 'font-size') || inherited) * 1.5 + border, sel).toBeLessThanOrEqual(h);
     }
   });
 
