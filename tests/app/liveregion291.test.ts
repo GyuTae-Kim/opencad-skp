@@ -412,4 +412,27 @@ describe('291차 (B) 워크플로 — Node 20 판 액션이 다시 들어오지 
     expect(job).not.toContain('key: mobile-baseline-${{ github.sha }}');
     expect(job).toMatch(/Wait for mobile audit tools[^\n]*\n(?: {8}[^\n]*\n)*? {8}timeout-minutes: 10\n/);
   });
+  it('297차 한글 글꼴 캐시: PR 휴대폰 검사의 받기만 앞 이미지 판 머리(restore-keys)로도 받고, 그 남기기·main 배포 받기·남기기는 정확한 열쇠만(NC 283차 꼴)', () => {
+    // 워크플로를 단계로 나눠 noto-cjk 캐시 단계만(단계 앞 주석은 그 앞 단계 몫 — actions/cache 줄이 없는 단계는 빠짐)
+    const steps = (f: string): string[] =>
+      read(f)
+        .split(/\n(?=\s*- (?:name|uses):)/)
+        .filter((s) => /noto-cjk/.test(s) && /actions\/cache\/(?:restore|save)@/.test(s));
+    const exact = /key: \$\{\{ steps\.glyph-key\.outputs\.key \}\}/;
+    const bad: string[] = [];
+    const pr = steps('mobile-validation.yml');
+    const restores = pr.filter((s) => /cache\/restore@/.test(s));
+    if (restores.length !== 1 || restores.some((s) => !exact.test(s) || !/restore-keys: \$\{\{ steps\.glyph-key\.outputs\.prefix \}\}/.test(s)))
+      bad.push(`mobile-validation 글꼴 받기 ${restores.length}곳 — validate-mobile 하나, 정확한 열쇠 + 앞 머리 restore-keys여야`);
+    const exactOnly = [...pr.filter((s) => /cache\/save@/.test(s)), ...steps('deploy.yml')];
+    if (exactOnly.length !== 3) bad.push(`정확한 열쇠만 쓸 글꼴 캐시 단계 ${exactOnly.length}곳(PR 남기기 1·배포 받기 1·남기기 1이어야)`);
+    for (const s of exactOnly) if (/restore-keys/.test(s) || !exact.test(s)) bad.push(`정확한 열쇠만이어야: ${s.trim().split('\n')[0]}`);
+    const prefixes = read('mobile-validation.yml').split('echo "prefix=noto-cjk-${ImageOS:-}-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"').length - 1;
+    if (prefixes !== 1) bad.push(`열쇠 단계 머리 출력 ${prefixes}곳(하나여야)`);
+    // 앞 판 파일을 받으면(cache-hit false) 스크립트가 캐시 길 — apt·묶기(새 열쇠로 남기기)는 받은 파일을 풀지 못할 때만
+    const sh = readFileSync(resolve(dir, '../korean-glyphs.sh'), 'utf8');
+    if (!sh.includes('if [ -s "$c/files.tar" ] && sudo tar -xpf "$c/files.tar" -C / && sudo fc-cache -s; then')) bad.push('korean-glyphs.sh 캐시 길 줄이 바뀜');
+    if (!sh.includes('if [ "$rc" = 0 ] && [ "${GLYPH_STAGE:-0}" = 1 ] && [ "$how" = image-lists ]; then')) bad.push('korean-glyphs.sh 묶기 조건(이미지 목록 apt 길만)이 바뀜');
+    expect(bad).toEqual([]);
+  });
 });
