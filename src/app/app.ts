@@ -3738,6 +3738,9 @@ export class SkpViewerApp implements PanelHost {
     this.viewer?.setTheme(viewerTheme(this.theme, this.backdrop));
     // 하늘·지면은 파일 배경을 쓸 때만
     this.viewer?.setBackground(this.fileBg && this.doc ? this.styleSky : null);
+    // 297차: 덧그림(측정 선·점·안내의 테두리 — 그릴 때 글자 색과 반대 밝기를 SVG 속성에 박는다)도 새 테마로 다시 그린다(그림 틀 하나로 모임).
+    // 전에는 치수 끝 표시 조각의 곁길(refreshMarks → invalidate)에만 기대어, 그 조각을 받지 못하면 카메라를 움직일 때까지 옛 테마 테두리가 남았다
+    this.overlay?.invalidate();
     this.applyLineContrast();
     if (this.els) {
       const choice = themeChoiceOf(this.themeStored);

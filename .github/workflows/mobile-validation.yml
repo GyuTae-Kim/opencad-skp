@@ -28,7 +28,7 @@ jobs:
       # 같은 자리에 푸는 길이 먼저다(.github/korean-glyphs.sh — 같은 판·같은 파일, 캐시가 없으면 apt). 받기 단계는 저장소를 쓰지 않아 checkout 앞,
       # 푸는 스크립트는 저장소 파일이라 checkout 바로 뒤에 뒤에서(nohup) 시작한다.
       # 열쇠 = 러너 이미지(ImageOS·CPU·ImageVersion) — 이미지 판이 패키지 목록과 그 후보 판(apt 길이 먼저 까는 판)을 정한다. 앞(foreground) 단계에서 apt를 부르지 않는다
-      # (NC #315: `apt-cache policy`가 찬 목록을 처음 읽느라 9.5초 — 임계 경로). 정확히 맞을 때만 받고(다른 이미지 판의 파일은 받지 않음),
+      # (NC #315: `apt-cache policy`가 찬 목록을 처음 읽느라 9.5초 — 임계 경로). 정확한 열쇠가 먼저이고(297차부터 없으면 같은 OS·CPU의 앞 이미지 판 — 아래),
       # 이미지 판이 바뀌면 main 배포(deploy.yml baseline-reports)가 새로 남긴다 — PR 실행이 남긴 캐시는 그 PR(다시 돌리기)에서만 받을 수 있다(기준 빌드 캐시와 같은 까닭 — CI 3차).
       # 이미지 값을 모르면(자체 러너) 캐시를 쓰지 않는다
       - name: Pick the Korean glyph cache key
@@ -36,7 +36,12 @@ jobs:
         run: |
           if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
           echo "key=$k" >> "$GITHUB_OUTPUT"
+          echo "prefix=noto-cjk-${ImageOS:-}-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
           echo "key $k"
+      # 297차(NC 283차 꼴): 러너 이미지 판이 바뀐 주(main 배포가 새 판 열쇠를 남기기 전)의 PR은 정확한 열쇠가 없어 한글 글꼴을 apt로 깔았다(NC #326 기다림 21초 + 남기기 4초,
+      # STEP #332 214초). 같은 OS·CPU의 앞 이미지 판 캐시(restore-keys — 가장 최근 것)도 받는다: 두 판의 꾸러미가 같다(fonts-noto-cjk 1:20240730+repack1-1build1·같은 12파일·
+      # 91,212 KiB, 파일 이름에 판 없음). 앞 머리로 받으면 cache-hit은 false지만 korean-glyphs.sh가 files.tar가 있으면 캐시 길(묶기는 apt 길 안에만 — 이 PR이 새 열쇠로
+      # 남기지 않음), 풀기가 실패하면 전처럼 apt 길로 깔고 묶는다. 새 판 열쇠는 그대로 main 배포(deploy.yml — 정확한 열쇠만)가 apt로 깔아 남긴다
       - name: Restore the Korean glyph files of the last install
         id: glyph-cache
         if: steps.glyph-key.outputs.key != 'none'
@@ -44,6 +49,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
+          restore-keys: ${{ steps.glyph-key.outputs.prefix }}
       # 287차: Chrome 데우기는 캐시 받기 뒤로(NC #315: 데우기와 겹친 받기 단계가 2.4초 — 겹치지 않으면 0.4초). 데우기(10~15초)는 그래도 비교보다 한참 먼저 끝난다
       - name: Start warming Chrome in the background
         run: |
