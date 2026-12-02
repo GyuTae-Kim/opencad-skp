@@ -358,6 +358,9 @@ export class ContextWatch {
     this.owed = null;
     this.src = src;
     if (this.state !== 'lost') this.state = 'ok';
+    // 299차: 잃은 동안 연 새 문서 — 앱은 새 문서마다 앞 문서의 알림을 닫고 먼저 앞 문서를 거둔다(app.ts setDoc closeNotice → setSource(null)).
+    // 그때 잃음 안내를 다시 띄운다(전에는 새 문서가 빈 3D 보기에 아무 안내 없이 되찾을 때까지 남았다). 놓아 올린 문서의 둘째 부름(src)은 이미 떠 있어 다시 띄우지 않는다
+    else if (!src) this.ui.show('info', CONTEXT_LOST_TITLE, CONTEXT_LOST_TEXT);
     // 61차: 해석 워커가 첫 그림 뒤로 미룬 색 바꾸기가 있으면 곧바로 손질해 준다
     if (src) this.fill();
   }
@@ -414,8 +417,10 @@ export class ContextWatch {
   }
 
   dispose(): void {
-    this.setSource(null);
     for (const off of this.offs) off();
+    // 299차: 없애는 거두기는 잃은 동안이어도 잃음 안내를 다시 띄우지 않는다(setSource)
+    this.state = 'ok';
+    this.setSource(null);
   }
 
   private lost(): void {

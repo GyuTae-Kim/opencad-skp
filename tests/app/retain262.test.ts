@@ -14,7 +14,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { sampleSkpBytes } from '../../src/app/sample';
-import { prepareRelease, type ReleaseSource } from '../../src/app/release';
+import { CONTEXT_LOST_TITLE, prepareRelease, type ReleaseSource } from '../../src/app/release';
 import type { ParseResult, RecolorResult } from '../../src/app/protocol';
 import type { MeasureToolResult } from '../../src/app/measure';
 import { SkpViewerApp } from '../../src/app/app';
@@ -462,8 +462,14 @@ describe('262차: 실제 앱 — 새 문서를 열면 옛 문서·그 배열·�
       // 바르게: B의 것은 그대로(지금 문서의 그림·주소를 닫거나 풀지 않음)
       expect.soft((bitmaps.get('b.skp') ?? []).filter((b) => b.closed).length, 'B의 무늬 그림은 닫지 않음').toBe(0);
       expect.soft(B.images!.urls.filter((x) => !live.has(x)), 'B의 그림 주소는 살아 있음').toEqual([]);
-      // 닫힌 함수 안은 못 따라가므로 겉으로: 알림(다시 시도 버튼을 쥔 상자)·그림 저장 상자·측정 기록·다시 칠하기 원천·쥔 결과가 비었다
-      expect.soft([a.els.notice.hidden, a.notice, a.exportDialog?.isOpen, a.measureLog.length, w.src, w.stash], 'B를 연 뒤 알림·상자·측정 기록·다시 칠하기').toEqual([true, null, false, 0, null, null]);
+      // 닫힌 함수 안은 못 따라가므로 겉으로: 알림(다시 시도 버튼을 쥔 상자)·그림 저장 상자·측정 기록·다시 칠하기 원천·쥔 결과가 비었다.
+      // 299차: 이 시험은 w.lost()로 문맥 잃음을 흉내 낸 채(되찾음은 아래 finally) B를 연다 — 잃은 동안 연 새 문서는 앞 문서를 거둘 때(setSource(null))
+      // 잃음 안내를 다시 띄우므로(release.ts setSource — 전에는 빈 3D 보기에 안내 없음) 알림 칸에는 A의 「다시 시도」 알림 대신 잃음 안내(버튼 없음 — A를 쥐지 않음)가 뜬다
+      const n = a.notice as { kind: string; title: string[] } | null;
+      expect.soft(
+        [a.els.notice.hidden, n?.kind, n?.title.join(''), a.els.notice.querySelectorAll('.mini-btn').length, a.exportDialog?.isOpen, a.measureLog.length, w.src, w.stash],
+        'B를 연 뒤 알림(잃음 안내 — 다시 시도 버튼 없음)·상자·측정 기록·다시 칠하기',
+      ).toEqual([false, 'info', CONTEXT_LOST_TITLE, 0, false, 0, null, null]);
       expect.soft(shown.slice(-2), '화면에 올린 문서').toEqual(['a.skp', 'b.skp']);
       idle(a, 'B를 연 뒤');
       // 코어 몫(보고만): 코어 뷰어 안에서 A에 닿는 곳(가짜 WebGL2는 건너뜀)
