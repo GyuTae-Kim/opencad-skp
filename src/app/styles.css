@@ -207,7 +207,8 @@ input[type='checkbox'] {
   justify-content: center;
   gap: 6px;
   flex: none;
-  height: 32px;
+  /* 298차: 높이는 최소만 — 브라우저 최소 글꼴(24px)로 커진 글 줄(34.8)이 32px 칸을 넘었다. 기본 설정은 내용(아이콘 18·글 줄 18.85 + 테두리)이 작아 32 그대로, 부모는 모두 align-items center라 늘지 않음 */
+  min-height: 32px;
   padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 7px;
@@ -285,7 +286,7 @@ input[type='checkbox'] {
 }
 
 .tgroup.seg .tbtn {
-  height: 28px;
+  min-height: 28px;
 }
 
 .tsep {
@@ -324,7 +325,8 @@ input[type='checkbox'] {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  height: 26px;
+  /* 298차: 최소만(넘침 숨김 칸이라 최소 글꼴 20·24px에서 글 위아래가 잘렸다) — .app grid 넷째 auto 줄(옆 1fr 줄이 남는 높이를 가짐)이라 기본 설정은 26 그대로 */
+  min-height: 26px;
   padding: 0 10px;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   box-sizing: content-box;
@@ -345,7 +347,7 @@ input[type='checkbox'] {
 
 .st-warn {
   flex: none;
-  height: 20px;
+  min-height: 20px;
   padding: 0 8px;
   border: 0;
   border-radius: 10px;
@@ -919,7 +921,8 @@ kbd {
   border: 1px solid var(--border-soft);
   border-radius: 4px;
   color: var(--text-dim);
-  font: 11px/18px var(--mono);
+  /* 298차: 줄 높이는 비율로(11 × 1.6364 = 옛 18px) — px면 최소 글꼴로 커진 키 글자를 키 테두리가 가로질렀다(메뉴 항목·바로 가기 안내) */
+  font: 11px/1.6364 var(--mono);
 }
 
 /* ---------------------------------------------------------------- 패널 */
@@ -1083,7 +1086,8 @@ kbd {
   background: var(--bg-hover);
   color: var(--text-dim);
   font-size: 11px;
-  line-height: 17px;
+  /* 298차: px 줄 높이(17px)는 최소 글꼴로 커진 글보다 배지 바탕이 낮았다 — 같은 17px의 비율(11 × 1.5455) */
+  line-height: 1.5455;
 }
 
 .swatch {
@@ -1103,7 +1107,7 @@ kbd {
   padding: 0 6px;
   border-radius: 4px;
   font-size: 11px;
-  line-height: 18px;
+  line-height: 1.6364;
 }
 
 .k-group {
@@ -1211,7 +1215,8 @@ kbd {
 .search-input {
   box-sizing: border-box;
   width: 100%;
-  height: 30px;
+  /* 298차: 최소만(블록 흐름 안 — 최소 글꼴 20·24px 줄이 칸을 넘었다). 손가락 40px는 아래 그대로 */
+  min-height: 30px;
   padding: 0 9px;
   color: var(--text);
   font: inherit;
@@ -1892,7 +1897,8 @@ button.scene-card.sel {
 
 .vcb-input {
   width: 9.5em;
-  height: 30px;
+  /* 298차: 최소만(.vcb는 align-items center — 기본 설정 30 그대로, 최소 글꼴 24px 줄 34.8에 맞춰 늘어남) */
+  min-height: 30px;
   min-width: 0;
   padding: 0 8px;
   border: 1px solid var(--border-input);
@@ -1914,7 +1920,8 @@ button.scene-card.sel {
   align-items: center;
   justify-content: center;
   width: 30px;
-  height: 30px;
+  /* 298차: 최소만 — 「안내점 N ✕」(12px)가 최소 글꼴 20·24px에서 칸을 넘었다(아이콘 단추는 내용 16 + 테두리라 30×30 그대로) */
+  min-height: 30px;
   padding: 0;
   border: 1px solid var(--border-soft);
   border-radius: 7px;
@@ -2110,11 +2117,11 @@ button.scene-card.sel {
   }
 
   .tbtn {
-    height: 38px;
+    min-height: 38px;
   }
 
   .tgroup.seg .tbtn {
-    height: 34px;
+    min-height: 34px;
   }
 
   .prow {

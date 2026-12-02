@@ -159,12 +159,12 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.brand': { row: 5, way: 'grows', text: '처음 화면 링크 — 넓어지면 앱 이름 칸이 줄어듦' },
   '.brand-text': { row: 6, way: 'alt', alt: [BRAND_TITLE], text: '앱 이름' },
   '.docname': { row: 7, way: 'alt', alt: [DOC_TITLE, INFO_NAME], text: '문서 이름(파일 글)' },
-  '.tbtn': { row: 8, way: 'fits', font: 13, edge: 2, text: '도구·제목 막대 버튼' },
-  '.tgroup.seg .tbtn': { row: 9, way: 'fits', font: 13, edge: 2, text: '묶음 안 버튼' },
+  // 298차(최소 글꼴 — fontsize298): 높이를 같은 값의 최소 높이로 — 8번은 줄 바꿈 금지라 표에 남아 늘어남, 묶음 안 버튼(9번)은 위험 선언이 없어져 표 밖
+  '.tbtn': { row: 8, way: 'grows', text: '도구·제목 막대 버튼(298차 최소 높이 32·손가락 38)' },
   '.tsep': { row: 10, way: 'none', text: '가름 선' },
   '.stage': { row: 11, way: 'none', text: '3D 보기 자리(안에 뜨는 칸은 절대 위치 줄마다)' },
   '.view-host': { row: 12, way: 'none', text: '3D 캔버스 자리' },
-  '.statusbar': { row: 13, way: 'fits', edge: 0, text: '상태 막대(content-box) — 넓어지면 모형 정보·고른 것 칸이 줄어듦' },
+  '.statusbar': { row: 13, way: 'grows', text: '상태 막대(298차 최소 높이 26 — 넘침 숨김이라 표에) — 넓어지면 모형 정보·고른 것 칸이 줄어듦' },
   '.st-main': {
     row: 14,
     way: 'alt',
@@ -176,7 +176,6 @@ const SPACING: Readonly<Record<string, Cell>> = {
     ],
     text: '모형 정보 줄',
   },
-  '.st-warn': { row: 15, way: 'fits', edge: 0, text: '상태 막대 경고 N' },
   '.st-sel': { row: 16, way: 'alt', alt: [SEL_TITLE], text: '고른 것·측정 안내' },
   '.start': { row: 17, way: 'scroll', text: '처음 화면' },
   '.btn': { row: 18, way: 'fits', font: 13, edge: 2, text: '처음 화면·그림 저장 버튼' },
@@ -196,13 +195,9 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.dropcover': { row: 27, way: 'grows', text: '끌어 놓기 덮개' },
   '.menu': { row: 28, way: 'scroll', text: '메뉴(항목은 줄 바꿈)' },
   '.menu-sep': { row: 29, way: 'none', text: '메뉴 가름' },
-  kbd: { row: 30, way: 'grows', text: '키 글(px 줄 높이 — 사용자 줄 높이가 덮고, 높이 못 박지 않은 칸 안)' },
   '.ptab': { row: 31, way: 'fits', font: 13, edge: 2, text: '패널 탭' },
   '.prow .name': { row: 32, way: 'alt', alt: NAME_ROWS.flatMap(([, ways]) => ways), text: '패널 줄 이름(8곳 — 아래 시험)' },
-  '.chip': { row: 33, way: 'grows', text: '칩(px 줄 높이)' },
   '.swatch': { row: 34, way: 'none', text: '색 견본' },
-  '.kind': { row: 35, way: 'grows', text: '종류 칩(px 줄 높이)' },
-  '.search-input': { row: 36, way: 'fits', edge: 2, text: '구성 찾기 칸' },
   '.search-row .name .path': { row: 37, way: 'alt', alt: [SEARCH_TITLE], text: '찾은 줄 경로(파일 글)' },
   '(pointer: coarse) | .search-input': { row: 38, way: 'fits', edge: 2, text: '구성 찾기 칸(손가락 16px)' },
   '.resizer::after': { row: 39, way: 'none', text: '가르개 막대' },
@@ -229,9 +224,7 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.mb-btn': { row: 55, way: 'fits', edge: 2, text: '띠 버튼' },
   '.vcb': { row: 56, way: 'grows', text: '측정값 칸(넓은 화면)' },
   '.vcb-label': { row: 57, way: 'grows', text: '측정값 칸 이름표' },
-  '.vcb-input': { row: 58, way: 'fits', font: 13, edge: 2, text: '측정값 칸' },
-  '.vcb-btn': { row: 59, way: 'fits', font: 12, edge: 2, text: '측정값 칸 버튼(「안내점 N ✕」 12px)' },
-  '.vcb-clear': { row: 60, way: 'grows', text: '「안내점 N ✕」(폭 auto — 높이는 59번 셈)' },
+  '.vcb-clear': { row: 60, way: 'grows', text: '「안내점 N ✕」(폭 auto — 높이는 .vcb-btn 최소 높이 30, 298차)' },
   '.vcb-msg': { row: 61, way: 'grows', text: '측정값 칸 위 말풍선' },
   '.measure-bar .vcb-undo:not([hidden]), .measure-bar .vcb-redo:not([hidden])': { row: 62, way: 'none', text: '되돌리기·다시 하기(아이콘)' },
   '(pointer: coarse) | .vcb-input': { row: 63, way: 'fits', edge: 2, text: '측정값 칸(손가락 16px)' },
@@ -239,8 +232,6 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.walk-stick': { row: 65, way: 'none', text: '걷기 조이스틱' },
   '.stick-knob': { row: 66, way: 'none', text: '조이스틱 손잡이' },
   '(pointer: coarse) | .menu-item': { row: 67, way: 'grows', text: '메뉴 항목(손가락 40 — 뒤 규칙 height auto가 덮음)' },
-  '(pointer: coarse) | .tbtn': { row: 68, way: 'fits', font: 13, edge: 2, text: '도구·제목 막대 버튼(손가락)' },
-  '(pointer: coarse) | .tgroup.seg .tbtn': { row: 69, way: 'fits', font: 13, edge: 2, text: '묶음 안 버튼(손가락)' },
   "(pointer: coarse) | input[type='checkbox']": { row: 70, way: 'none', text: '확인 칸(손가락)' },
   '(max-width: 759.98px) | .titlebar': { row: 71, way: 'fits', font: 14, edge: 8, text: '제목 막대(좁은 화면 로고 글 14px)' },
   '(max-width: 759.98px) | .resizer::after': { row: 72, way: 'none', text: '시트 손잡이 막대' },
@@ -296,9 +287,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys.filter((k) => !(k in SPACING)).sort()).toEqual([]);
     expect(Object.keys(SPACING).filter((k) => !keys.includes(k)).sort()).toEqual([]);
-    // 줄 번호는 progress.md 표 1~98에서 고친 두 줄(19·26)을 뺀 것과 276차 99(장면 카드 이름 칸), 셈이 비지 않음(판정 여섯 꼴이 모두 있음)
+    // 줄 번호는 progress.md 표 1~98에서 고친 두 줄(19·26)을 뺀 것과 276차 99(장면 카드 이름 칸), 셈이 비지 않음(판정 여섯 꼴이 모두 있음).
+    // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖
     const rows = Object.values(SPACING).map((c) => c.row);
-    expect(rows).toEqual(Array.from({ length: 99 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26));
+    const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
+    expect(rows).toEqual(Array.from({ length: 99 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 

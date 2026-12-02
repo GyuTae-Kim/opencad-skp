@@ -255,9 +255,10 @@ describe('다시 흐르기(47차 — 1.4.10, 1280px 창 400% = 320×256)', () =>
   const cascade = (sel: string, w: number, ht: number): string => `${top(sel)};${fitting(sel, w, ht)}`;
   /** 마지막으로 이기는 그 속성의 px 값(min-height는 height로 세지 않음) */
   const px = (prop: string, s: string): number => Number([...s.matchAll(new RegExp(`(?:^|[;\\s])${prop}:\\s*([\\d.]+)px`, 'g'))].pop()?.[1]);
-  // 손셈(3D 보기 높이): 창 − 제목 막대(+ 아래 선 1) − 도구 막대 한 줄(위아래 여백 + 버튼 + 아래 선 1) − 상태 막대(+ 위 선 1)
+  // 손셈(3D 보기 높이): 창 − 제목 막대(+ 아래 선 1) − 도구 막대 한 줄(위아래 여백 + 버튼 + 아래 선 1) − 상태 막대(+ 위 선 1).
+  // 298차: 도구 막대 버튼·상태 막대는 최소 높이(최소 글꼴에 늘어남 — 기본 설정은 같은 값)
   const stage = (w: number, ht: number): number =>
-    ht - (px('height', cascade('.titlebar', w, ht)) + 1) - (2 * px('padding', cascade('.toolbar', w, ht)) + px('height', cascade('.tbtn', w, ht)) + 1) - (px('height', cascade('.statusbar', w, ht)) + 1);
+    ht - (px('height', cascade('.titlebar', w, ht)) + 1) - (2 * px('padding', cascade('.toolbar', w, ht)) + px('min-height', cascade('.tbtn', w, ht)) + 1) - (px('min-height', cascade('.statusbar', w, ht)) + 1);
   const sizes: [number, number][] = [[320, 256], [320, 300], [320, 400], [1280, 300], [1280, 400], [1280, 800], [320, 568]];
   it('그림 저장 창은 3D 보기 안 남은 높이까지만 두고 그 안에서 굴린다(47차 알림 꼴 — 반대쪽 8px), 넓은 화면·높은 창은 한도에 닿지 않아 그대로', () => {
     expect(sizes.map(([w, ht]) => stage(w, ht))).toEqual([143, 187, 287, 185, 285, 685, 455]);
