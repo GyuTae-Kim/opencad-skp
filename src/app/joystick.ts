@@ -88,6 +88,11 @@ export class WalkStick {
     this.onInput({ forward: 0, right: 0 });
   }
 
+  /** 296차: 잡은 조이스틱을 뗀 것으로(휴대폰을 돌릴 때 — 앱 창 resize). 잡지 않았으면 아무 일 없음 */
+  stop(): void {
+    if (this.active !== null) this.release();
+  }
+
   setVisible(on: boolean): void {
     if (!on && this.active !== null) this.release();
     this.el.hidden = !on;

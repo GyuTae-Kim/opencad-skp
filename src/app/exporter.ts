@@ -8,7 +8,7 @@
 import type { Viewer3d } from 'opencad-viewer3d';
 import type { AnnotationLabels } from './annotations';
 import { h, icon } from './dom';
-import { closeWatch } from './kbd';
+import { closeWatch, focusIfLost } from './kbd';
 import { exportFileName, exportSizes, labelBoxOrigin, labelOps, unmatte, type ExportSize, type LabelOp } from './exportimage';
 import type { Overlay } from './overlay';
 
@@ -320,7 +320,8 @@ export class ExportDialog {
     this.el = null;
     const o = this.opener;
     this.opener = null;
-    if (restore && o?.isConnected) o.focus();
+    // 296차: 연 곳이 그 사이 숨었으면(넓은 화면 전용 그림 저장 버튼 — 좁은 화면으로) 3D 보기로(전에는 숨은 버튼에 맡겨 문서로)
+    if (restore) for (const t of [o, this.host.context()?.viewer.canvas]) focusIfLost(t);
   }
 
   /** 263차: 연 동안 3D 보기 크기가 바뀌면(휴대폰을 돌림·창 크기) 크기 글을 지금 크기로 — 전에는 연 때 크기였다(그림은 누를 때의 크기로 만든다) */
