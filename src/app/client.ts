@@ -79,7 +79,10 @@ export class ParseClient {
   private ensure(): Worker {
     if (this.worker) return this.worker;
     const w = new Worker(new URL('../worker/parse.worker.ts', import.meta.url), { type: 'module', name: 'opencad-skp-parse' });
+    /** 303차: 이 워커에서 응답을 받았는지(아래 error 가르기) */
+    let heard = false;
     w.onmessage = (ev: MessageEvent<ParseResponse>) => {
+      heard = true;
       const m = ev.data;
       const p = this.pending.get(m.id);
       if (!p) return;
@@ -99,9 +102,12 @@ export class ParseClient {
       else if (m.type === 'error') p.reject(new Error(m.message));
     };
     // 256차: 워커가 보낸 메시지를 풀지 못해도(messageerror — 그 응답은 오지 않는다) 죽었을 때와 같은 길로(기다리던 요청을 오류로 — 여는 중 덮개가 남지 않게)
+    // 303차: 응답 하나 없이 글 없는 error는 워커 스크립트를 받지 못한 것이다(새 판 배포 뒤 옛 탭이 옛 워커 조각을 찾아 404·연결 끊김 — 브라우저는 글 없는 사건만 준다).
+    // 조각 받기 실패 글(core.ts isChunkLoadError가 알아본다 — 앱이 새로 고침 안내)로 — 전에는 메모리 글이라 같은 파일을 다시 열어도 같은 실패였다
     w.onerror = w.onmessageerror = (ev: Event) => {
       ev.preventDefault();
-      this.fail(new Error((ev as ErrorEvent).message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'), false);
+      const lost = !heard && ev.type === 'error' && 'Importing a module script failed (parse worker)';
+      this.fail(new Error((ev as ErrorEvent).message || lost || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'), false);
       w.terminate();
       if (this.worker === w) this.worker = null;
     };

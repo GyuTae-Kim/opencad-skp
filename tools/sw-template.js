@@ -76,12 +76,27 @@ async function page(req) {
   try {
     const res = await fetch(req);
     // 292차: 캐시에 못 넣어도(저장 공간 부족 등) 받은 쪽을 낸다 — 전에는 넣기 거절이 아래 catch로 가 받은 새 쪽 대신 옛 캐시를, 캐시도 없으면 오류(빈 화면)를 냈다
-    if (res.ok && PRECACHE_PATHS.has(url.pathname)) await cache.put(key, res.clone()).catch(() => {});
+    // 303차: 이 판의 쪽만 넣는다(ownPage) — 새 배포 뒤 옛 워커가 맡은 탭이 받은 새 판 쪽을 옛 캐시에 넣으면, 오프라인에서 옛 캐시가 새 쪽을 내고
+    // 그 쪽의 나눠 받는 조각은 옛 캐시에 없어 옛 판이 온전히 열리지 않았다(같은 판 쪽은 넣어 CDN 묵은 쪽으로 담긴 캐시를 고치는 길은 그대로)
+    if (res.ok && PRECACHE_PATHS.has(url.pathname) && (await ownPage(res.clone()))) await cache.put(key, res.clone()).catch(() => {});
     return res;
   } catch (e) {
     const hit = (await cache.match(key)) || (await cache.match(key + 'index.html')) || (await cache.match(new URL('./', self.registration.scope).href));
     if (hit) return hit;
     throw e;
+  }
+}
+
+/**
+ * 303차: 받은 쪽이 이 판의 것인지 — 쪽 글이 부르는 빌드 결과 스크립트·스타일(assets/…js·css — 뿌리 쪽은 ./assets/, 언어 쪽은 <base href="../">로 같은 앱 뿌리의 assets/)이
+ * 모두 이 판의 미리 담을 목록에 있다(내용 해시 이름이라 다른 판의 쪽이면 없다). 부르는 것이 없으면 그대로 넣고, 글을 못 읽으면 넣지 않는다
+ */
+async function ownPage(res) {
+  try {
+    const refs = (await res.text()).match(/assets\/[\w./-]+?\.(?:js|css)\b/g) || [];
+    return refs.every((a) => PRECACHE_PATHS.has(new URL(a, SCOPE).pathname));
+  } catch {
+    return false;
   }
 }
 
