@@ -477,7 +477,8 @@ export class SkpViewerApp implements PanelHost {
   /** 최근 문서(이 브라우저의 IndexedDB에만) — 시작 화면 카드 */
   private readonly recent = new RecentStore();
   private readonly recentCard = h('section', { class: 'recent', 'aria-labelledby': 'recent-title', hidden: true });
-  private readonly recentList = h('ul', { class: 'recent-list' });
+  // 320차: 글머리표를 지운 목록(styles.css list-style: none)은 WebKit·VoiceOver가 목록 뜻을 빼 줄 수·차례가 들리지 않았다 — 역할을 밝힌다(WCAG 1.3.1)
+  private readonly recentList = h('ul', { class: 'recent-list', role: 'list' });
   /** 최근 문서 줄 열기 단추 id 차례(316차 — ✕의 설명) */
   private recentSeq = 0;
 
@@ -919,7 +920,8 @@ export class SkpViewerApp implements PanelHost {
         this.buildRecent(),
         h(
           'ul',
-          { class: 'facts' },
+          // 320차: 최근 문서 목록과 같은 까닭(글머리표를 지운 목록)
+          { class: 'facts', role: 'list' },
           h('li', {}, h('b', {}, '지원 형식 '), 'SketchUp 3~8·2013~2027에서 저장한 파일 (확장자 .skp)'),
           h('li', { class: 'muted' }, h('b', {}, '아직 못 읽음 '), 'SketchUp 1·2에서 저장한 아주 옛 파일(판만 알려 드립니다)'),
           h('li', {}, h('span', { class: 'lock', html: icon('lock', 15) }), h('b', {}, '파일은 이 브라우저 밖으로 나가지 않습니다. '), '서버로 올리지 않고 이 컴퓨터에서 읽습니다.'),

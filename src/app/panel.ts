@@ -180,6 +180,16 @@ export const countEl = (text: string): HTMLElement => h('span', { class: 'count'
 
 export const section = (title: string, ...children: (Node | null)[]): HTMLElement =>
   h('section', { class: 'psec' }, h('h3', {}, title), ...children);
+/**
+ * 320차: 제목 아래 체크·단추 줄 무리의 절(보기·단면 평면·태그·재질, 정보 탭 장면) — 이름 없는 절은 화면 읽기에 아무 뜻 없는 칸이라 줄들이 한 묶음인지
+ * 들리지 않았다(WCAG 1.3.1). 절을 묶음(group — 쓴 역할이라 영역은 아님)으로, 이름은 보이는 제목(번역층이 옮기는 그 글 — 새 글 0, 수 「N개」도 들림).
+ * 모양 그대로(줄을 감싸는 목록 칸은 격자·줄 CSS가 바뀌어 두지 않음). id는 그릴 때마다 차례로(문서에 하나)
+ */
+export const groupSection = (title: string, ...children: (Node | null)[]): HTMLElement => {
+  const id = `psec-${++groupSeq}`;
+  return h('section', { class: 'psec', role: 'group', 'aria-labelledby': id }, h('h3', { id }, title), ...children);
+};
+let groupSeq = 0;
 
 /** 아래 띠 버튼의 반대 동작 열쇠(151차 — 누름으로 그 버튼이 없어지면 초점을 둘 첫 곳, 150차 차례: 숨기기 ↔ 모두 보이기) */
 const FOOT_BACK: Record<string, string> = { 'button|hide': 'button|show', 'button|show': 'button|hide' };
@@ -395,7 +405,7 @@ export class Panel {
       view.push(
         toggle('단면 기호 보기', `${fmtCount(d.sectionPlanes.length)}개`, d.showSectionPlanes, false, (v) => this.host.setAnnotationVisible('sectionPlanes', v), '파일에 놓인 단면 평면의 기호(사각형)를 보입니다'),
       );
-    if (view.length) this.body.append(section('보기', ...view));
+    if (view.length) this.body.append(groupSection('보기', ...view));
 
     // 파일 단면: 누르면 켜고 끈다(여러 개 — 모형 단면은 모형 전체, 그룹·컴포넌트 안 단면은 그 그룹 안쪽만 자른다)
     if (d.sectionPlanes.length) {
@@ -421,7 +431,7 @@ export class Panel {
       if (sk.scope) notes.push(`그룹 안 단면 ${fmtCount(sk.scope)}개는 모형이 너무 커서 그 그룹만 자를 수 없어 적용하지 않았습니다.`);
       if (sk.limit) notes.push(`단면은 한 번에 ${MAX_FILE_SECTIONS}개까지라 ${fmtCount(sk.limit)}개는 적용하지 않았습니다.`);
       this.body.append(
-        section(
+        groupSection(
           `단면 평면 ${fmtCount(d.sectionPlanes.length)}개`,
           list,
           d.fileSections.length
@@ -506,7 +516,7 @@ export class Panel {
       for (const t of tags) if (t.folder === i) list.append(tagRow(t, depth + 1));
     });
     this.body.append(
-      section(`태그 ${fmtCount(tags.length)}개`, tags.length ? h('div', { class: 'pbar' }, allOn, allOff) : null, tags.length ? list : hint('태그가 없습니다.')),
+      groupSection(`태그 ${fmtCount(tags.length)}개`, tags.length ? h('div', { class: 'pbar' }, allOn, allOff) : null, tags.length ? list : hint('태그가 없습니다.')),
     );
 
     const mats = d.materials;
@@ -543,7 +553,7 @@ export class Panel {
       mlist.append(b);
     }
     this.body.append(
-      section(
+      groupSection(
         `재질 ${fmtCount(mats.length)}개`,
         mats.length ? mlist : hint('재질이 없습니다.'),
         mats.length > LIST_LIMIT ? hint(`처음 ${fmtCount(LIST_LIMIT)}개만 보입니다.`) : null,
