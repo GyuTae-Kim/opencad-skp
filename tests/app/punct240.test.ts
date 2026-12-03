@@ -129,7 +129,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`${nameText(m.name)} — 누르면 이 재질의 면을 강조합니다`', 'dict'],
   ],
   'app/picklist.ts': [["c.textContent ?? '').join(' · ')", 'code']],
-  'app/placetext.ts': [['`${Math.abs(lat).toFixed(4)}° ${ns}, ', 'num']],
+  // 308차: 위도·경도 글을 한 조각 함수로(반올림해 0이면 북·동) — 이어 붙이는 「, 」는 그대로
+  'app/placetext.ts': [["`${part(lat, 'N', 'S')}, ${part(lon, 'E', 'W')}`", 'num']],
   'app/search.ts': [["names.reverse().join(' › ')", 'file']],
   'app/snap.ts': [['} · ${', 'same', 8]],
   'app/units.ts': [

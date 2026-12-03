@@ -161,6 +161,16 @@ const numPairs = (): [string, number][] => [
   ...NUMS.map((v): [string, number] => [fmtNum(v, 3), Number(v.toFixed(3))]),
   ...fmtPt(POINT).split(', ').map((t, i): [string, number] => [t, Number(POINT[i]!.toFixed(3))]),
 ];
+/**
+ * 천 단위 쉼표 뒤에 소수점이 오는 글(307차까지 정보 탭 fmtNum 꼴 「1,234.568」 — 308차부터 fmtNum은 쉼표 없이 쓰지만
+ * 영어 꼴 글을 다른 곳에서 붙여 넣으면 칸은 그대로 보인 값으로 읽는다)과 그 값
+ */
+const GROUPED: [string, number][] = [
+  ['1,234.568', 1234.568],
+  ['1,234,567.891', 1234567.891],
+  ['-1,234.5', -1234.5],
+  ['-2,000.25', -2000.25],
+];
 
 /** 측정값 칸의 못 읽은 값 글(한국어 원문 — vcb.ts KIND_TEXT.bad를 칸에서 읽는다) */
 function badText(kind: 'length' | 'angle'): string {
@@ -269,7 +279,8 @@ describe('271차: 순수 함수 — 글 꼴 × 화면 언어 다섯', () => {
   });
 
   it('V3 (라)(다) 고침: 독일어 화면(소수 쉼표)에서도 천 단위 쉼표 뒤에 소수점이 오는 글(정보 탭 범위 크기·좌표 — fmtNum 「1,234.568」)을 보인 값으로 읽는다', () => {
-    const pairs = numPairs().filter(([t]) => t.includes(',') && t.includes('.'));
+    // 308차: fmtNum이 쉼표 없이 쓰므로 307차까지의 꼴을 글로 둔다(GROUPED) — fmtNum 글 돌려 읽기는 위 it(쉼표 없음 — 다섯 언어 모두)
+    const pairs = GROUPED;
     expect(pairs.length, '쉼표와 소수점이 함께 든 글').toBeGreaterThan(0);
     for (const [t, v] of pairs)
       for (const s of [t, `${t} mm`]) for (const l of LANGS) expect.soft(parseLength(s, MM, comma(l)), `${l} ${s}`).toBe(v);
@@ -575,7 +586,8 @@ describe('271차: 실제 앱 — 측정값 칸에 붙여 넣기', () => {
   it('V3 (라) 고침(실제 앱): 독일어 화면에서 정보 탭 범위 크기·좌표 글(fmtNum 「1,234.568 mm」)을 붙여 넣으면 보인 값으로 넣는다', async () => {
     await measuring(true, () => {
       document.documentElement.lang = 'de';
-      const pairs = numPairs().filter(([t]) => t.includes(',') && t.includes('.'));
+      // 308차: 307차까지의 정보 탭 꼴(GROUPED — fmtNum은 이제 쉼표 없이)
+      const pairs = GROUPED;
       expect(pairs.length, '쉼표와 소수점이 함께 든 글').toBeGreaterThan(0);
       for (const [t, v] of pairs) {
         const r = put(`${t} mm`);
