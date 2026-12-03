@@ -53,7 +53,9 @@ if (root) {
     openUrl: (url: string) => app.openUrl(url),
     app,
   };
-  void app.launch(parseLaunch(location.search, location.href));
+  // 304차: 상대 ?open= 주소는 쪽의 기준 주소로 푼다 — 언어 쪽(/en/ 등)은 <base href="../">(앱 뿌리)라 한국어 쪽과 같은 파일
+  // (전에는 지금 주소로 풀어 언어를 바꾼 뒤 새로 고치거나 언어 쪽 링크를 열면 /en/ 아래 없는 파일을 받았다)
+  void app.launch(parseLaunch(location.search, document.baseURI));
   // 데스크톱 설치 앱으로 연 .skp(file_handlers — 여럿이면 읽힌 첫 파일)
   consumeLaunchFiles((files) => void app.openFile(files[0]!));
   // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘기는 .skp(여럿이면 첫 파일). 열기를 마치면 풀리는 Promise를 돌려줘 부모가 끝을 안다

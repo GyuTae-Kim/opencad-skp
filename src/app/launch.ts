@@ -17,9 +17,11 @@ export type LaunchRequest =
   | { kind: 'error'; message: Mixed };
 
 export function parseLaunch(search: string, base: string): LaunchRequest {
-  let params: URLSearchParams;
+  // 304차: 인자 이름은 대소문자를 가리지 않는다(손으로 고친 링크·휴대폰 자동 대문자의 ?Open=·?SAMPLE·?Shared= — 전에는 시작 화면만 말없이 떴다).
+  // 값은 그대로, 같은 이름이 둘이면 처음 것(get). app.ts launch의 ?shared 지우기도 같은 기준
+  const params = new URLSearchParams();
   try {
-    params = new URLSearchParams(search);
+    for (const [k, v] of new URLSearchParams(search)) params.append(k.toLowerCase(), v);
   } catch {
     return { kind: 'none' };
   }
