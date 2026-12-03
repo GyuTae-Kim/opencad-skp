@@ -3327,11 +3327,13 @@ button.def-cell {
 
 /*
  * 투명도 줄이기(prefers-reduced-transparency: reduce)·대비 높이기(315차): 3D 보기 위 반투명 바탕 가운데 가장 나쁜 장면 색 위에서 기준 밑인 것만 불투명하게 —
- * 측정 띠·고른 것 카드(옅은 글이 흰 모형 면 위 4.19:1)·걷기 조이스틱(손잡이가 받침과 1.2~1.5:1). 장면 탭 줄·측정값 칸은 기준을 넘어 그대로
+ * 측정 띠·고른 것 카드(옅은 글이 흰 모형 면 위 4.19:1)·걷기 조이스틱(손잡이가 받침과 1.2~1.5:1)·측정값 칸(329차 — 칸 경계·단추 테두리가 어두운 테마 흰 모형 면 위 2.54:1,
+ * 칸 바탕이 둘레와 거의 같아 경계가 곧 칸 모양 — WCAG 1.4.11). 장면 탭 줄은 기준을 넘어 그대로
  */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .measure-bar,
-  .walk-stick {
+  .walk-stick,
+  .vcb {
     background: var(--bg-elev);
   }
 
