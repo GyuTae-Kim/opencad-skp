@@ -85,10 +85,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bg"
           nohup sh -c 'for n in 1 2; do timeout -k 5 135 npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; rc=$?; [ "$rc" = 0 ] && break; echo "install attempt $n: exit $rc (124 = timed out after 135 s)"; done; echo $rc > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       - run: npm run test:seo
+      # 331차(NC 317차 꼴): 이 결과와 아래 비교 결과는 받아 쓰는 곳(download-artifact·도구·문서)이 없고 성공 때도 늘 올려 저장소 기본 90일 동안 쌓였다
+      # (2026-12-04 content-history 394개·mobile-validation 387개 460 MB). 그 PR 실행을 볼 동안만 두게 7일 — 조건·파일 그대로, 지난 결과는 그대로 둔다
       - uses: actions/upload-artifact@v6
         with:
           name: content-history
           path: site/content-history.json
+          retention-days: 7
       # 282차: npm run build(tsc --noEmit && vite build && check:seo && check:i18n)의 네 일을 그대로 하되 비교가 쓰지 않는 형 검사(tsc)를 vite build와 겹쳐 돈다.
       # 281차 뒤 비교 앞 도구 기다림이 0초가 되어(#327) 빌드가 비교 앞 길을 혼자 쥐었다(#327 빌드 13.8초 = tsc 4.3 · vite 7.9 · 두 검사 1.4초, 275~280차 tsc 2.5~4.5초).
       # dist와 두 검사는 그대로이고, 형 검사가 실패하면 그 출력과 함께 이 단계가 실패한다(전에는 vite build 앞에서 멈췄다 — 작업이 실패하는 것은 같다)
@@ -220,6 +223,8 @@ jobs:
         with:
           name: mobile-validation
           include-hidden-files: true
+          # 331차: 7일(위 content-history와 같은 까닭 — 받아 쓰는 곳 없음)
+          retention-days: 7
           path: |
             .runtime/performance/*.json
             .runtime/performance/*.html
