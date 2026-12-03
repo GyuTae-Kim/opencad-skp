@@ -17,7 +17,7 @@ import { TEXTURE_LIMIT } from 'opencad-viewer3d/texture';
 import { skpFileToScene, STREAM_MIN_BYTES, type SkpFileResult, type SkpImages } from '../index';
 import { collectTransfers, errorText, isBigScene, sceneHasGeometry, type DeferNotice, type ParseRequest, type ParseResponse, type ParseResult } from '../app/protocol';
 import { deferAllowed, dropPbrMaps, markDeferredTrim, PBR_MIN_TEXTURE_LIMIT, prepareSceneTextures } from './textures';
-import { damageNotice, emptySceneNotice, unsupportedNotice } from './notice';
+import { damageNotice, emptySceneNotice, hiddenOnlyNotice, unsupportedNotice } from './notice';
 import { packBigScene } from './pack';
 import { filePrint } from './print';
 import { splitLongAttrs } from './attrlong';
@@ -99,8 +99,9 @@ async function open(req: ParseRequest): Promise<ParseResult> {
   // 일부만 읽었거나 고쳐 읽은 파일의 알림(41차 — 글을 첫 화면 JS에 두지 않으려고 여기서 만든다. 화면은 그대로 보인다)
   const notice = damageNotice(scene, req.name);
   if (notice) result.notice = notice;
-  // 그릴 것이 없는 장면의 알림도(53차 — 같은 까닭으로 여기서 만든다)
-  if (!sceneHasGeometry(scene)) result.empty = emptySceneNotice(scene, req.name);
+  // 그릴 것이 없는 장면의 알림도(53차 — 같은 까닭으로 여기서 만든다). 311차: 그릴 것이 모두 숨긴 형상이면 그 안내(화면은 열고 손상 알림이 없을 때 띄운다)
+  const empty = sceneHasGeometry(scene) ? hiddenOnlyNotice(scene, req.name) : emptySceneNotice(scene, req.name);
+  if (empty) result.empty = empty;
   // 아직 읽지 못하는 옛 판의 알림도(62차 — 같은 까닭으로 여기서 만든다. 화면은 이 알림이 있으면 장면을 보이지 않는다)
   const old = unsupportedNotice(scene, req.name);
   if (old) result.unsupported = old;

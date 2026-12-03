@@ -1,4 +1,7 @@
 {
+  "\"{0}\" 모형의 형상이 모두 숨겨져 있습니다": "All geometry in the model \"{0}\" is hidden",
+  "파일이 비어 있습니다(0바이트). 받기나 복사가 끝났는지 확인한 뒤 다시 열어 주세요.": "The file is empty (0 bytes). Check that the download or copy has finished, then open it again.",
+  "패널 \"태그·재질\" 탭의 \"숨긴 형상 보기\"를 켜면 보입니다.": "Turn on “Show hidden geometry” on the “Tags & Materials” tab of the panel to see it.",
   "\"{0}\" 모형이 비어 있습니다": "The model \"{0}\" is empty",
   "\"{0}\" 정의의 인스턴스 {1}개를 모두 고릅니다": "Selects all {1} instances of the \"{0}\" definition",
   "\"{0}\" 파일은 SketchUp 3보다 옛 형식으로 저장되어 있습니다. 이 뷰어는 SketchUp 3~8·2013~2027 파일을 읽습니다. SketchUp 3 이상(가능하면 2021 이상)에서 다시 저장한 뒤 열어 주세요.": "The \"{0}\" file is saved in a format older than SketchUp 3. This viewer reads SketchUp 3–8 and 2013–2027 files. Please save it again in SketchUp 3 or later (preferably 2021 or later) and open it.",

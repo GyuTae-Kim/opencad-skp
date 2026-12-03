@@ -27,6 +27,7 @@
   "tests/app/dragdrop293.test.ts": 4047,
   "tests/app/embed.test.ts": 8,
   "tests/app/embed305.test.ts": 2332,
+  "tests/app/empty311.test.ts": 5125,
   "tests/app/entity.test.ts": 31,
   "tests/app/exportfail259.test.ts": 2852,
   "tests/app/exportimage.test.ts": 109,

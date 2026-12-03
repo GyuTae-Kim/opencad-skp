@@ -392,7 +392,8 @@ describe('305차: 다른 웹페이지 안(iframe)에 넣은 앱 — 막힌 틀·
       await app.openFile(new File([], 'zero.skp'));
       await settle();
       const direct = notice();
-      if (!fromParent.shown || JSON.stringify(fromParent) !== JSON.stringify(direct) || !fromParent.text.includes('SketchUp 파일이 아닙니다'))
+      // 311차: 0바이트 까닭 글은 「파일이 비어 있습니다(0바이트)」(빈 상태 견딤 감사 — 전에는 「SketchUp 파일이 아닙니다」)
+      if (!fromParent.shown || JSON.stringify(fromParent) !== JSON.stringify(direct) || !fromParent.text.includes('파일이 비어 있습니다(0바이트)'))
         bad.push(`(나) 0바이트: 부모 ${JSON.stringify(fromParent)} — 독립 열기 ${JSON.stringify(direct)}`);
       app.closeNotice();
       // .skp가 아닌 이름: site-kit이 거르고 부모에 unsupported(앱 화면·문서 그대로 — site-kit 몫)
