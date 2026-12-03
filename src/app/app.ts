@@ -355,7 +355,8 @@ interface MenuItem {
 
 export class SkpViewerApp implements PanelHost {
   private readonly root: HTMLElement;
-  private els!: Els;
+  // 332차: 보기 설정 메뉴 항목(장면 카메라 조각 moreMenu)이 시야각 칸·걷기 단추와 아래 상태들을 읽는다 — private이 아님(타입만, 내보내는 JS 그대로)
+  els!: Els;
   // 318차: 표준 뷰 메뉴 항목(장면 카메라 조각 viewMenu)이 읽는다 — private이 아님(타입만, 내보내는 JS 그대로)
   viewer: Viewer3d | null = null;
   private doc: SkpDoc | null = null;
@@ -376,8 +377,8 @@ export class SkpViewerApp implements PanelHost {
   private readonly bandQuery = media(`${NARROW_MQ}, (pointer: coarse)`);
   /** 측정값 칸(VCB): 줄자 길이·각도기 각도를 보이고 쳐서 넣는다 */
   private vcb!: Vcb;
-  private projection: Projection = 'perspective';
-  private renderMode: RenderMode = 'shadedEdges';
+  projection: Projection = 'perspective';
+  renderMode: RenderMode = 'shadedEdges';
   private theme: ThemeName;
   /** 기억한 테마(null = 시스템 설정 따르기) */
   private themeStored: ThemeName | null;
@@ -396,7 +397,7 @@ export class SkpViewerApp implements PanelHost {
   /** 곡선(묶음 차례#곡선 번호) → 중심(측정 "중심" 추정, 문서마다) */
   private curveCenters = new Map<string, [number, number, number] | null>();
   /** 파일·장면 스타일 배경 쓰기(사용자 설정)와 지금 스타일의 배경 색 */
-  private fileBg = loadFileBackground(safeStorage());
+  fileBg = loadFileBackground(safeStorage());
   /** 178차: 한 글자 단축키(F·1~7·T·?·걷기·측정값 칸 숫자)를 3D 보기 밖 초점에서도 받기(앱 설정 — 기억, 기본 켬 = 177차까지와 같음) */
   private charKeysAnywhere = loadCharKeysAnywhere(safeStorage());
   private styleBg: Rgb | null = null;
@@ -456,7 +457,7 @@ export class SkpViewerApp implements PanelHost {
   /** 측정 도구 안내 글(상태 막대·패널 아래 띠) */
   measureHint: string | null = null;
   /** 이전·다음 보기 기록(칸마다 그때의 장면 맞춤 — 되돌릴 때 지금 화면 방향에 다시 맞춘다) */
-  private readonly history = new ViewHistory<SceneFit>(HISTORY_LIMIT, sameSceneFit);
+  readonly history = new ViewHistory<SceneFit>(HISTORY_LIMIT, sameSceneFit);
   private historyTimer = 0;
   /** 분리해서 보기 중인지(다시 누르면 모두 보이기) */
   private isolatedOn = false;
@@ -2720,7 +2721,7 @@ export class SkpViewerApp implements PanelHost {
   // ───────────────────────── 걷기·시야각·2점 투시 ─────────────────────────
 
   /** 걷는 중(코어 setNavigation('walk'))·2점 투시 켜짐·조이스틱 */
-  private walking = false;
+  walking = false;
   /** 걷기 중력(바닥 따라가기)·부딪힘(벽 앞 멈춤) — 코어 0.8.0, SketchUp 걷기처럼 처음엔 켬(이 창에서만 기억) */
   private walkGravity = true;
   private walkCollide = true;
@@ -2736,7 +2737,7 @@ export class SkpViewerApp implements PanelHost {
     if (this.walking) this.viewer?.setNavigation('walk', { collide: on });
     this.refreshCamBar();
   }
-  private twoPointOn = false;
+  twoPointOn = false;
   private stick!: WalkStick;
 
   /**
@@ -2869,9 +2870,9 @@ export class SkpViewerApp implements PanelHost {
   /** 지금 그림자 설정(모형, 장면이 기억하면 그 장면의 것) */
   private activeShadow: SkpShadowMeta | null = null;
   /** 그림자를 그리는지(처음엔 파일의 그림자 보이기) */
-  private shadowsOn = false;
+  shadowsOn = false;
   /** 안개를 그리는지(처음엔 스타일의 안개)와 안개 거리·색을 읽을 스타일 */
-  private fogOn = false;
+  fogOn = false;
   private fogStyle: SkpStyleMeta | null = null;
 
   setShadows(on: boolean): void {
@@ -2894,10 +2895,10 @@ export class SkpViewerApp implements PanelHost {
    * 예제 집은 0.8 ms 늘었다(휴대폰 화면 재기는 끔·켬 모두 17 ms 안팎에 붙어 가르지 못했다). 휴대폰 GPU를 그 1/3~1/5로 보면(코어 README 0.49.0 어림)
    * 큰 모형은 움직이는 그림마다 3~37 ms가 더해져 60 fps 몫(16.7 ms)을 넘기 쉽다
    */
-  private aoOn = false;
+  aoOn = false;
   private aoMovingChoice: boolean | null = null;
 
-  private get aoMovingOff(): boolean {
+  get aoMovingOff(): boolean {
     return this.aoMovingChoice ?? (!!this.phoneQuery?.matches || (!!this.doc && isBigScene(this.doc)));
   }
 
@@ -2930,7 +2931,7 @@ export class SkpViewerApp implements PanelHost {
   }
 
   /** 외곽선(스타일 "윤곽선" — 코어 화면 공간 외곽선) */
-  private profilesOn = false;
+  profilesOn = false;
   private profileWidth = 2;
 
   setProfiles(on: boolean): void {
@@ -2943,7 +2944,7 @@ export class SkpViewerApp implements PanelHost {
    * 뒤 모서리(스타일 "뒤 모서리" — 코어 hiddenEdges): 면 뒤로 가려진 모서리를 흐린 점선으로.
    * 코어 0.8.0 shaded로 SketchUp처럼 음영 방식에서도 그리고, 점선 색은 지금 모형 모서리가 띠는 색이다
    */
-  private backEdgesOn = false;
+  backEdgesOn = false;
 
   setBackEdges(on: boolean): void {
     this.backEdgesOn = on;
@@ -2971,7 +2972,7 @@ export class SkpViewerApp implements PanelHost {
   }
 
   /** 태그 색으로 칠하기(스타일 "태그 색으로" — 코어 setItemColor, 장면을 올리면 풀리므로 다시 건다) */
-  private colorByTag = false;
+  colorByTag = false;
 
   setColorByTag(on: boolean): void {
     this.colorByTag = on;
@@ -3015,15 +3016,15 @@ export class SkpViewerApp implements PanelHost {
   }
 
   // 격자·뷰 큐브·좌표축 상태는 뷰어가 들고 있다(뷰어를 만들기 전에는 뷰어 기본값 켜짐)
-  private get gridOn(): boolean {
+  get gridOn(): boolean {
     return this.viewer?.gridVisible ?? true;
   }
 
-  private get cubeOn(): boolean {
+  get cubeOn(): boolean {
     return this.viewer?.viewCubeVisible ?? true;
   }
 
-  private get axesOn(): boolean {
+  get axesOn(): boolean {
     return this.viewer?.axesVisible ?? true;
   }
 
@@ -3416,47 +3417,9 @@ export class SkpViewerApp implements PanelHost {
       if (same) return;
     }
     if (!this.viewer || !this.doc) return;
-    // 휴대폰: 넓은 화면 도구 막대에만 있는 단추(이전·다음 보기, 투영, 그리기 방식, 격자·뷰 큐브·좌표축·배경, 그림 저장)도
-    const phone = !!this.phoneQuery?.matches;
-    const narrowItems: MenuItem[] = phone
-      ? [
-          { label: '이전 보기', icon: 'back', disabled: !this.history.canBack(), run: () => this.viewBack() },
-          { label: '다음 보기', icon: 'forward', disabled: !this.history.canForward(), run: () => this.viewForward() },
-          { label: '원근 투영', checked: this.projection === 'perspective', sep: true, run: () => this.setProjection('perspective') },
-          { label: '평행 투영', checked: this.projection === 'orthographic', run: () => this.setProjection('orthographic') },
-          ...RENDER_MODES.map(([m, label], i): MenuItem => ({ label, checked: this.renderMode === m, sep: i === 0, run: () => this.setRenderMode(m) })),
-          { label: '격자', checked: this.gridOn, toggle: true, sep: true, run: () => this.toggleGrid() },
-          { label: '뷰 큐브', checked: this.cubeOn, toggle: true, run: () => this.toggleCube() },
-          { label: '좌표축', checked: this.axesOn, toggle: true, run: () => this.toggleAxes() },
-          { label: '파일 배경 색', checked: this.fileBg, toggle: true, run: () => this.setFileBackground(!this.fileBg) },
-        ]
-      : [];
-    this.openMenu(btn, '보기 설정', [
-      ...narrowItems,
-      { label: '외곽선(윤곽 굵게)', checked: this.profilesOn, toggle: true, sep: true, run: () => this.setProfiles(!this.profilesOn) },
-      { label: '뒤 모서리(숨은 선에서 점선)', checked: this.backEdgesOn, toggle: true, run: () => this.setBackEdges(!this.backEdgesOn) },
-      { label: '태그 색으로 칠하기', checked: this.colorByTag, toggle: true, run: () => this.setColorByTag(!this.colorByTag) },
-      // 줄자·각도기로 둔 안내점·안내선 보이기·이 파일의 안내 모두 지우기(측정 도구 조각이 항목을 준다 — 문서를 열 때 받는다), 손가락 기기는 안내 모두 고르기도
-      ...(this.measureTool?.guideMenuItems(!!this.coarseQuery?.matches) ?? []),
-      { label: '그림자(파일의 날짜·시각·위치)', checked: this.shadowsOn, toggle: true, sep: true, run: () => this.setShadows(!this.shadowsOn) },
-      { label: '안개', checked: this.fogOn, toggle: true, run: () => this.setFogOn(!this.fogOn) },
-      { label: '주변 가림(구석·틈 어둡게)', checked: this.aoOn, toggle: true, run: () => this.setAmbientOcclusion(!this.aoOn) },
-      { label: '움직이는 동안 주변 가림 끄기', checked: this.aoMovingOff, toggle: true, disabled: !this.aoOn, run: () => this.setAoMovingOff(!this.aoMovingOff) },
-      { label: '걷기(1인칭)', icon: 'walk', checked: this.walking, toggle: true, sep: true, run: () => this.setWalk(!this.walking) },
-      { label: '2점 투시', checked: this.twoPointOn, toggle: true, run: () => this.setTwoPoint(!this.twoPointOn) },
-      {
-        label: '시야각·카메라 띠…',
-        icon: 'camera',
-        run: () => {
-          // 연 띠로 초점을 옮긴다(키보드로 연 사람이 띠를 찾아가지 않아도 — 평행 투영이면 시야각이 꺼져 있어 걷기 단추로)
-          this.openCamBar();
-          const f = this.els.fovRange;
-          (f.disabled ? this.els.walkBtn : f).focus({ preventScroll: true });
-        },
-      },
-      ...(document.fullscreenEnabled ? [{ label: '전체 화면', icon: 'expand', checked: this.fullscreenOn, toggle: true, sep: true, run: () => this.toggleFullscreen() }] : []),
-      ...(phone ? [{ label: '그림 저장…', icon: 'image', sep: !document.fullscreenEnabled, run: () => this.savePng() }] : []),
-    ]);
+    // 332차: 항목은 장면 카메라 조각이 만든다(318차 표준 뷰·323차 단면 메뉴 꼴 — 첫 화면 JS 덜기, 뷰어가 있으면 그 조각은 늘 있다).
+    // 휴대폰은 넓은 화면 도구 막대에만 있는 단추(이전·다음 보기, 투영, 그리기 방식, 격자·뷰 큐브·좌표축·배경, 그림 저장)도
+    this.openMenu(btn, '보기 설정', sceneCamera!.moreMenu(this, !!this.phoneQuery?.matches, !!this.coarseQuery?.matches, RENDER_MODES));
   }
 
   /** 테마 메뉴: 시스템 설정 따르기 · 밝게 · 어둡게 */
@@ -3521,7 +3484,7 @@ export class SkpViewerApp implements PanelHost {
   }
 
   /** 전체 화면(Fullscreen API — 앱 전체를, 지원하지 않는 브라우저는 메뉴에 없다) */
-  private get fullscreenOn(): boolean {
+  get fullscreenOn(): boolean {
     return !!document.fullscreenElement;
   }
 
