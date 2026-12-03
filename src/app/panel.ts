@@ -477,7 +477,9 @@ export class Panel {
           'data-i18n-keep': 'title',
         },
         cb,
-        t.color ? h('span', { class: 'swatch tag', style: `background:${rgbCss(t.color)}`, title: '태그 색' }) : null,
+        // 326차(WCAG 1.1.1): 태그 색 칸은 뜻 있는 그림(「태그 색으로 칠하기」의 그 색)이라 그림 역할에 이름 = 칠한 색 값(한글 없는 값 — 새 원문 없음),
+        // 풀이 「태그 색」은 설명으로 그대로. 전에는 빈 칸이라 화면 낭독기에 색이 없었다(NC 312차 공구 표 색 견본 꼴)
+        t.color ? h('span', { class: 'swatch tag', style: `background:${rgbCss(t.color)}`, role: 'img', 'aria-label': rgbCss(t.color), title: '태그 색' }) : null,
         h('span', { class: 'name', translate: 'no' }, t.name),
         t.default ? chip('기본') : null,
         t.lineStyle ? keep(chip('점선', mixText(mix`선 종류: ${F(t.lineStyle)} — 이 태그의 모서리를 점선으로 그립니다`))) : null,
