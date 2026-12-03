@@ -9,6 +9,7 @@
  *   0x7FFF + u32 = 칸이 0x7FFF 이상일 때(0x80000000이 서 있으면 클래스 칸).
  * 클래스와 객체가 칸 번호 하나를 같이 센다(칸 0 = 없음). 객체는 칸을 먼저 받고 나서 칸을 읽으므로 안쪽 칸이 바깥 객체를 되가리킬 수 있다.
  * 문자열(CString): u8 길이, 0xFF면 u16, 그것도 0xFFFF면 u32. 0xFF 0xFFFE가 앞에 오면 UTF-16LE(그 뒤 길이를 다시 같은 꼴로).
+ * 좁은 글은 latin-1로 읽되, 한국어 Windows 시스템 코드 페이지(CP949)로 쓴 글로 보이면(보수적 규칙 — narrowKorean) 그 글로 읽는다(307차).
  * 기록에 길이가 없어서 모르는 클래스는 건너뛸 수 없다 — 읽는 함수가 없는 클래스를 만나면 거기서 멈춘다(MfcError 'unsupported').
  */
 
@@ -45,6 +46,42 @@ export const BAD_REF = Symbol('bad-ref');
 export type MfcReadFn = (slot: number) => unknown;
 
 const utf16 = new TextDecoder('utf-16le');
+/** CP949 풀개(처음 쓸 때 만든다 — 만들 수 없는 엔진이면 null, 늘 latin-1) */
+let cp949: TextDecoder | null | undefined;
+
+/**
+ * 좁은 글이 한국어 Windows 시스템 코드 페이지(CP949)로 쓴 글이면 그 글, 아니면 null(307차 — 옛 판이 좁은 글을 시스템 코드 페이지로 쓴 파일; 실제 표본은 아직 없다).
+ * 보수적으로: 0x80 이상 바이트가 모두 KS X 1001 두 바이트 짝(앞 0xA1~0xC8 — 기호·자모·한글 줄, 뒤 0xA1~0xFE)이고, 한글 음절 짝(앞 0xB0~0xC8)이
+ * 하나 이상이며, 오류 없이 풀릴 때만. 외톨이 바이트·뒤가 ASCII인 짝·한자 줄(0xCA~)이 있으면 null — 서유럽(latin-1·CP1252) 이름(é·ü 뒤 ASCII,
+ * 소문자 악센트는 0xE0 이상)·Shift-JIS(앞 0x81~0x9F)·GB2312·Big5는 latin-1 그대로 남는다
+ */
+function narrowKorean(b: Uint8Array, p: number, end: number): string | null {
+  let hangul = 0;
+  for (let i = p; i < end; i++) {
+    const c = b[i]!;
+    if (c < 0x80) continue;
+    const t = i + 1 < end ? b[i + 1]! : 0;
+    if (c < 0xa1 || c > 0xc8 || t < 0xa1 || t > 0xfe) return null;
+    if (c >= 0xb0) hangul++;
+    i++;
+  }
+  if (!hangul) return null;
+  if (cp949 === undefined) {
+    try {
+      cp949 = new TextDecoder('euc-kr', { fatal: true });
+    } catch {
+      cp949 = null;
+    }
+  }
+  if (!cp949) return null;
+  try {
+    return cp949.decode(b.subarray(p, end));
+  } catch (e) {
+    // 풀 수 없는 칸(빈 줄 0xAD~0xAF 등)은 TypeError — 메모리 부족(RangeError)은 그대로 던진다(269차)
+    if (e instanceof TypeError) return null;
+    throw e;
+  }
+}
 
 export class MfcStream {
   /** 읽는 바이트(글 왕복 손상 고쳐 읽기는 빠진 2바이트를 메운 사본으로 바꿔 끼운다 — useBuffer) */
@@ -182,7 +219,7 @@ export class MfcStream {
     return v;
   }
 
-  /** CString(좁은 글은 latin-1, 0xFF 0xFFFE 앞붙이면 UTF-16LE) */
+  /** CString(좁은 글은 latin-1 — 한국어 Windows CP949로 보이면 그 글(307차 narrowKorean), 0xFF 0xFFFE 앞붙이면 UTF-16LE) */
   cstr(): string {
     const at = this.pos;
     let n = this.u8();
@@ -205,8 +242,14 @@ export class MfcStream {
     if (!size) return '';
     if (wide) return utf16.decode(this.b.subarray(p, p + size));
     let s = '';
-    for (let i = p; i < p + size; i++) s += String.fromCharCode(this.b[i]!);
-    return s;
+    let high = 0;
+    for (let i = p; i < p + size; i++) {
+      const c = this.b[i]!;
+      high |= c;
+      s += String.fromCharCode(c);
+    }
+    // ASCII 좁은 글(클래스·설정 이름 등)은 그대로 — 0x80 이상 바이트가 있을 때만 CP949인지 본다
+    return high & 0x80 ? (narrowKorean(this.b, p, p + size) ?? s) : s;
   }
 
   // ── 객체 ──────────────────────────────────────────────────────
