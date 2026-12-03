@@ -64,6 +64,8 @@ export interface PanelHost {
   readonly measureHint: string | null;
   /** 최근 측정(새것이 앞) */
   readonly measureLogList: readonly MeasureToolResult[];
+  /** 측정 도구(330차 — 결과 줄 약어 dx·dy·dz 풀이 axesNote만 읽는다, 측정 도구 조각을 받기 전 null) */
+  readonly measureTool?: { readonly axesNote: string } | null;
   copyMeasure(which: number | 'all' | 'current'): void;
   clearMeasureLog(): void;
   select(sel: Selection | null): void;
@@ -623,7 +625,8 @@ export class Panel {
       const m = d.measure;
       const mm = mmPerSceneUnit(d.scene.units);
       const axes = measureAxes(m, d.units, mm);
-      lines.push(h('div', {}, h('b', {}, `${measureText(m, d.units, mm)} `), axes ? h('span', { class: 'dim' }, axes) : null));
+      // 330차(WCAG 3.1.4): 결과 줄의 약어 dx·dy·dz 풀이를 title로(글은 측정 도구 조각 — 측정 띠에도 달면 첫 화면 JS 여유 밖, 결정 거리)
+      lines.push(h('div', {}, h('b', {}, `${measureText(m, d.units, mm)} `), axes ? h('span', { class: 'dim', title: this.host.measureTool?.axesNote }, axes) : null));
     } else if (this.host.measuring) lines.push(h('div', { class: 'dim' }, this.host.measureHint ?? '측정: 점을 누르세요 · Esc = 지우기, 한 번 더 = 끄기'));
     // 최근 측정(새것부터): 줄마다 복사, 모두 복사·기록 지우기. 줄은 목록으로 묶는다(156차 — 줄 수·차례를 읽고 같은 이름의 줄 복사 버튼이 그 줄 글과 한 칸)
     const log = this.host.measureLogList;

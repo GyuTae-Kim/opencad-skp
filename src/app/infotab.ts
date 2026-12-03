@@ -721,6 +721,15 @@ const loadAttrView = (): Promise<typeof import('./attrview')> =>
     },
   ));
 
+/**
+ * 330차(WCAG 3.1.4 약어): 화면 어디에도 풀이가 없던 정보 줄 약어의 풀이 — 칸 이름(dt)의 title로(번역층이 옮긴다).
+ * GUID·정의 GUID 칸 이름, 재질 「색」 칸 값의 RGB. 글은 이 조각에(첫 화면 JS 0). 내보내지 않는다(이 조각의 내보내기는 패널이 부르는 탭 몸통 셋 — core-split)
+ */
+const ABBR_NOTES = {
+  GUID: 'GUID: 개체마다 붙은 고유 번호(전역 고유 식별자)',
+  RGB: 'RGB: 빨강·초록·파랑 세 값(0~255)',
+} as const;
+
 /** 고른 것의 정보(SketchUp의 엔티티 정보처럼): 이름·정의·태그·재질·크기·넓이·GUID·설명·속성 사전. 고른 것이 없으면 모형 */
 export function renderEntity(p: TabPanel, d: SkpDoc): void {
   const e = entityInfo(selectionEntity(d), d.units, mmPerSceneUnit(d.scene.units));
@@ -728,6 +737,9 @@ export function renderEntity(p: TabPanel, d: SkpDoc): void {
     // 앱 자리 이름이 낀 값(경로의 「(이름 없음)」 — 215차)은 그 조각만 지금 언어로 옮겨 넣는다(파일 글 줄이라 번역층은 건너뛴다 — 언어를 바꾸면 다시 그린다)
     const el = row(r.label, r.parts ? mixText(r.parts) : r.value, r.file);
     if (r.title) el.querySelector('.v')?.setAttribute('title', r.title);
+    // 330차: 약어 칸 이름(GUID·정의 GUID)·앱이 만든 색 값(RGB …)의 풀이는 칸 이름 title로
+    const note = r.label.endsWith('GUID') ? ABBR_NOTES.GUID : !r.file && r.value.startsWith('RGB ') ? ABBR_NOTES.RGB : null;
+    if (note) el.querySelector('.k')?.setAttribute('title', note);
     return el;
   });
   // 그룹을 고른 뒤 누른 면·모서리 하나만 다시 고르기(SketchUp에서 그룹에 들어가 면을 누르는 것처럼)
