@@ -213,10 +213,12 @@ jobs:
           cache: npm
       # serve-performance(공용 사이트 도구 opencad-site)와 이 커밋의 빌드(291차)를 쓰려고
       - run: npm ci
+      # 321차(NC 307차 꼴 — NC #351 실행 47129596732: 뒤 lighthouse 설치가 네트워크에서 멈춰 기다림 10분 끊기): 휴대폰 검사(mobile-validation.yml)와 같은 줄 —
+      # 한 번 135초(최근 설치 열 번 가운데 가장 긴 44.1초 × 3 — 이 작업 47129249328)에 끊고 한 번 더, 둘 다 실패하면 끝 코드(124 = 시간 끊김)를 audit.rc에
       - name: Start installing lighthouse in the background
         run: |
           mkdir -p "$RUNNER_TEMP/bg"
-          nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
+          nohup sh -c 'for n in 1 2; do timeout -k 5 135 npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; rc=$?; [ "$rc" = 0 ] && break; echo "install attempt $n: exit $rc (124 = timed out after 135 s)"; done; echo $rc > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       # 291차: 배포 작업이 남기는 빌드(mobile-baseline-<커밋>)를 기다리지 않고 같은 vite build로 — 글꼴·lighthouse 깔기·Chrome 데우기와 겹친다
       - name: Build this commit for the baseline (the deploy job's vite build)
         run: npx vite build
