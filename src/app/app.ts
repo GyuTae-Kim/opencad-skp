@@ -961,6 +961,9 @@ export class SkpViewerApp implements PanelHost {
       h('div', { class: 'recent-head' }, h('h2', { id: 'recent-title' }, '최근 문서'), clear),
       this.recentList,
       h('p', { class: 'recent-note' }, '파일은 이 기기의 이 브라우저에만 저장되고, 서버로 보내지 않습니다.'),
+      // 335차(WCAG 2.2.6 감사): 브라우저가 사이트 자료를 지우면 최근 문서가 말없이 사라지고 비면 카드가 숨어 까닭도 없었다 — 언제 지워지는지 알린다
+      // (persist()는 저절로 부르지 않는다 — Firefox는 권한 물음 창을 띄운다)
+      h('p', { class: 'recent-note' }, '브라우저가 사이트 자료를 지우면 사라집니다(비공개 창을 닫을 때, Safari에서 7일 동안 이 사이트를 열지 않을 때).'),
     );
     void this.refreshRecent();
     return this.recentCard;
@@ -1015,8 +1018,9 @@ export class SkpViewerApp implements PanelHost {
     const b = retryButton(() => (x.click(), undo().then(() => this.refreshRecent())), '되돌리기');
     x.before(b);
     let left = 11;
-    // 10초가 다 되면 되돌리기 단추를 떼고 끝(지운 알림 글은 다른 안내처럼 ✕까지 — 알림이 먼저 닫히거나 덮여도 셈은 10초 안에 끝나 쥔 바이트를 놓는다)
-    const tick = (): unknown => ((left = box.matches(':hover,:focus-within') ? 10 : left - 1) ? setTimeout(tick, 1e3) : b.remove());
+    // 10초가 다 되면 되돌리기 단추를 떼고 끝(지운 알림 글은 다른 안내처럼 ✕까지 — 알림이 먼저 닫히거나 덮여도 셈은 10초 안에 끝나 쥔 바이트를 놓는다).
+    // 335차(WCAG 2.2.6 감사): 탭이 숨은 동안도 처음 10초로 — 지운 뒤 다른 탭에 다녀오면 돌아오기 전에 되돌리기가 모르게 떨어져 있었다(측정 띠 잠깐 알림 286차와 같은 멈춤)
+    const tick = (): unknown => ((left = box.matches(':hover,:focus-within') || document.hidden ? 10 : left - 1) ? setTimeout(tick, 1e3) : b.remove());
     tick();
   }
 
