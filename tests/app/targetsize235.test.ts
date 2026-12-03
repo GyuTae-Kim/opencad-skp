@@ -196,6 +196,8 @@ const AUDIT: readonly (readonly [sel: string, row: number])[] = [
   ['.walk-stick', 33],
   ['textarea.attr-full', 35],
   ["input[type='file'][hidden], .sc-body", 37],
+  // 323차: 건너뛰기 링크(초점이 든 동안만 보임 — 안쪽 여백 6·12 + 글 줄이라 24 이상, 초점이 없으면 자름이라 누르는 자리 없음)
+  ['a.skip-link', 38],
 ];
 
 /**
@@ -266,6 +268,7 @@ const KEYS: Readonly<Record<number, KeyPath>> = {
   35: { reach: ['tab'], focus: '전역', why: 'textarea' },
   36: { reach: ['tab'], own: '[role=separator]', focus: '.resizer:focus-visible::after', drag: '끌기 — 한 번 누르기 다음 크기 단계·두 번 누르기 처음 크기', why: 'app.ts bindResizer 화살표·Shift·Enter·Space·Home·End, applyLayout aria-valuenow' },
   37: { reach: [], own: '.sc-body', focus: '.sc-body:focus-visible', why: '누름 대상 아님(숨긴 파일 입력, 굴리는 본문은 브라우저 굴리기 키)' },
+  38: { reach: ['tab'], focus: '전역', why: '제목 막대 맨 앞 a[href] — 쪽 첫 Tab 칸, Enter로 본문 첫 칸(323차 app.ts mount)' },
 };
 
 /** 기본 동작(Enter·Space — 링크는 Enter)이 있는 마디 */
@@ -597,8 +600,8 @@ describe('239차: 누르는 칸마다 키보드 길(WCAG 2.1.1)·초점 보임(2
     vi.restoreAllMocks();
   });
 
-  it('표: KEYS가 감사 표 1~37줄과 AUDIT 줄을 모두 품고, 초점 꼴 선택자는 styles.css에, 바로 가기는 안내(SHORTCUTS)에 있다', () => {
-    expect(Object.keys(KEYS).map(Number)).toEqual(Array.from({ length: 37 }, (_, i) => i + 1));
+  it('표: KEYS가 감사 표 1~38줄(38은 323차 건너뛰기 링크)과 AUDIT 줄을 모두 품고, 초점 꼴 선택자는 styles.css에, 바로 가기는 안내(SHORTCUTS)에 있다', () => {
+    expect(Object.keys(KEYS).map(Number)).toEqual(Array.from({ length: 38 }, (_, i) => i + 1));
     for (const [, row] of AUDIT) expect(KEYS[row], `표 ${row}번 줄`).toBeDefined();
     for (const [row, k] of Object.entries(KEYS)) {
       if (k.focus.startsWith('.')) expect(RULES.some((r) => r.sels.includes(k.focus)), `표 ${row}번 줄 ${k.focus}`).toBe(true);

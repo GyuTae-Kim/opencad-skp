@@ -108,7 +108,7 @@ describe('242차 감사 표 — 올림·초점 자리(소스 글)', () => {
     expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([1, 2, 6]);
   });
 
-  it('styles.css의 :hover·:focus 규칙 32(올림 23·초점 12 — 셋은 둘 다, :focus-within 0)은 트리거 자신의 꼴만 바꾼다(243차 둘은 초점 든 칸의 겹침 차례) — 내용을 띄우는 규칙이 생기면 실패', () => {
+  it('styles.css의 :hover·:focus 규칙 33(올림 23·초점 13 — 셋은 둘 다, :focus-within 0)은 트리거 자신의 꼴만 바꾼다(243차 둘은 초점 든 칸의 겹침 차례, 323차 하나는 건너뛰기 링크 자름) — 내용을 띄우는 규칙이 생기면 실패', () => {
     const css = readFileSync(resolve(SRC, 'app/styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rules: { sels: string[]; body: string }[] = [];
     const read = (src: string): void => {
@@ -129,13 +129,17 @@ describe('242차 감사 표 — 올림·초점 자리(소스 글)', () => {
     const hov = rules.filter((r) => r.sels.some((s) => s.includes(':hover')));
     const foc = rules.filter((r) => r.sels.some((s) => s.includes(':focus')));
     const both = new Set([...hov, ...foc]);
-    expect([hov.length, foc.length, both.size]).toEqual([23, 12, 32]);
+    // 323차: 초점 규칙 12 → 13 — 건너뛰기 링크(WCAG 2.4.1)가 초점이 없을 때 자신을 1화소로 자르는 규칙(트리거 자신의 꼴 — 초점을 받으면 그 링크 글이 보일 뿐 새 내용을 띄우지 않음)
+    expect([hov.length, foc.length, both.size]).toEqual([23, 13, 33]);
     expect(rules.filter((r) => r.sels.some((s) => s.includes(':focus-within')))).toEqual([]);
     const STYLE_ONLY = new Set(['background', 'background-color', 'color', 'border-color', 'outline', 'outline-offset', 'border-radius']);
     // 243차(WCAG 2.4.11): 키보드 초점이 든 칸·버튼을 그동안 앞으로 — 겹침 차례(z-index)와 그 자리 그대로인 relative뿐(새 내용을 띄우지 않음, obscure243 시험)
     const RAISE = (p: string, v: string): boolean => p === 'z-index' || (p === 'position' && v === 'relative');
+    // 323차: 건너뛰기 링크 자름 규칙은 그 링크 하나만 고르고 자름 선언(알림 칸 꼴 — bypass323 시험)만 둔다
+    const SELF_HIDE = (r: { sels: string[] }): boolean => r.sels.length === 1 && r.sels[0] === '.skip-link:not(:focus)';
+    expect([...both].filter(SELF_HIDE)).toHaveLength(1);
     const bad: string[] = [];
-    for (const r of both)
+    for (const r of [...both].filter((x) => !SELF_HIDE(x)))
       for (const d of r.body.split(';')) {
         const c = d.indexOf(':');
         const p = c > 0 ? d.slice(0, c).trim() : '';

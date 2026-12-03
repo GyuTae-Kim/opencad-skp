@@ -14,9 +14,10 @@
  * 226차까지는 이 셋이 첫 화면 그래프에 있어 코어 camera(코어 뷰어가 쓰는 궤도·이동·확대 함수까지 모듈 글 통째로)와 그것이 끌어오는 math·bounds가 첫 화면 조각에 실렸다.
  * 처음 화면에서 부르는 sameSceneFit(보기 기록 필드 초기값)과 doc.ts가 부르는 읽기 함수는 pages.ts에 남긴다.
  * - 318차: 표준 뷰 메뉴 항목(viewMenu — 표준 뷰 차례 VIEW_MENU와 끝의 확대·축소). 메뉴는 문서·뷰어가 있을 때만 열려 이 조각이 늘 있다.
+ * - 323차: 좁은 화면 단면 메뉴 항목(sectionMenu — 같은 까닭: 첫 화면 조각에 건너뛰기 링크 자리).
  * 규칙은 비공개 참조 뷰어의 카메라·장면 코드와 그쪽 형식 명세에서 옮겼다.
  */
-import type { Box3, RenderMode, ViewName, Viewer3d } from 'opencad-viewer3d';
+import type { Box3, RenderMode, SectionAxis, ViewName, Viewer3d } from 'opencad-viewer3d';
 import { DEFAULT_FOV, basisFromAngles, cameraBasis, cameraEye, dirToAngles, lerpCamera, type CameraState } from 'opencad-viewer3d/camera';
 import { VIEW_LABELS, viewKeyOf } from 'opencad-viewer3d/viewkeys';
 import type { SkpAxesMeta, SkpCameraMeta, SkpPageMeta, SkpStyleMeta, Vec3 } from '../meta';
@@ -49,12 +50,44 @@ export interface ViewMenuHost {
   stopSlideshow(): void;
 }
 
-/** 표준 뷰 메뉴 항목(앱 메뉴 항목 꼴의 일부) */
+/** 표준 뷰·단면 메뉴 항목(앱 메뉴 항목 꼴의 일부 — checked가 있으면 고르기 표시, toggle이면 켜고 끄는 항목) */
 export interface ViewMenuItem {
   label: string;
+  icon?: string;
   kbd?: string;
+  checked?: boolean;
+  toggle?: boolean;
+  disabled?: boolean;
   sep?: boolean;
   run: () => void;
+}
+
+/** 단면 메뉴를 여는 앱(SkpViewerApp — 꼴만, 값으로 가져오지 않는다) */
+export interface SectionMenuHost {
+  readonly viewer: Viewer3d | null;
+  /** 잘린 면 채우기 */
+  readonly sectionFill: boolean;
+  setSectionAxis(axis: SectionAxis | null): void;
+  flipSection(): void;
+  setSectionFill(on: boolean): void;
+}
+
+/**
+ * 좁은 화면의 단면 메뉴 항목(앱 toggleSectionMenu — 넓은 화면은 도구 막대 단추): 끔 · X · Y · Z · 뒤집기 · 채우기.
+ * 323차: 앱 메서드에서 옮겼다 — 첫 화면 조각에 건너뛰기 링크(WCAG 2.4.1)를 두려고 문서·뷰어가 있을 때만 여는 메뉴 만들기를 이 조각으로(318차 viewMenu 꼴, 항목·차례 그대로)
+ */
+export function sectionMenu(app: SectionMenuHost): ViewMenuItem[] {
+  const sec = app.viewer?.section;
+  return [
+    { label: '단면 보기 끄기', checked: !sec, run: () => app.setSectionAxis(null) },
+    ...(['x', 'y', 'z'] as const).map((a) => ({
+      label: `${a.toUpperCase()}축에 수직인 단면(+${a.toUpperCase()} 쪽을 잘라 냄)`,
+      checked: sec?.axis === a,
+      run: () => app.setSectionAxis(a),
+    })),
+    { label: '자르는 쪽 뒤집기', icon: 'flip', sep: true, disabled: !sec, run: () => app.flipSection() },
+    { label: '잘린 면 채우기', checked: app.sectionFill, toggle: true, run: () => app.setSectionFill(!app.sectionFill) },
+  ];
 }
 
 /**

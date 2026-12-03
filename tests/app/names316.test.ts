@@ -28,6 +28,11 @@ import { SkpViewerApp } from '../../src/app/app';
 import { loadFail } from '../../src/app/panel';
 import { tapeResult } from '../../src/app/measure';
 import type { RecentEntry } from '../../src/app/recent';
+import { fastClosest } from './fast-closest';
+
+// 323차(CI 시간만 — 단언 그대로): 이 파일 동안 jsdom closest를 matches 오르기로·같은 DOM 판 동안 답을 기억(uilang238 꼴 memo). 다섯 언어마다 번역층이 글 마디마다,
+// 이 파일의 칸 훑기가 칸마다 숨김 조상을 closest로 찾는다
+fastClosest({ memo: true });
 
 const CODES = ['ko', 'en', 'ja', 'zh-CN', 'de'] as const;
 type Code = (typeof CODES)[number];

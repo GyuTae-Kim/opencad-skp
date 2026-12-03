@@ -162,6 +162,8 @@ const ORDER: [string, Order, string][] = [
     '꾸밈',
     '누르는 표적 넓힘',
   ],
+  // 323차(WCAG 2.4.1): 건너뛰기 링크 — DOM에서도 제목 막대 맨 앞(쪽 첫 Tab 칸)이고 화면도 제목 막대 왼쪽 위
+  ['.skip-link { position: absolute }', '통과', '제목 막대 맨 앞 링크 — 읽는 차례·Tab 차례·보이는 자리가 모두 맨 앞(초점이 든 동안만 보임)'],
 ];
 /** .ts가 넣는 CSS(소스 글) — 차례·자리 바꿈. border·변수 이름의 order(타입 표기)는 잡지 않는다 */
 const TS_CSS = /position:\s*(?:absolute|fixed)|\.position = '(?:absolute|fixed)'|style\.order|(?:^|[^-a-zA-Z])order\s*:\s*-?\d|-reverse|grid-(?:area|row|column)\s*:|\.grid(?:Area|Row|Column)|flexDirection/;
@@ -238,10 +240,10 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
     const ts = grep(TS_CSS);
     expect(counts(ts)).toEqual(counts(TS_AT));
     for (const [f, rows] of Object.entries(TS_AT)) rows.forEach(([re], i) => expect(ts[f]?.[i], `${f} ${i + 1}`).toMatch(re));
-    // 셈: styles.css 28 = 통과 17 · 실패 0 · 셈 밖 11(알림 영역 관례 3·꾸밈 4·3D 덧그림 4), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
+    // 셈: styles.css 29 = 통과 18(323차 건너뛰기 링크 29번) · 실패 0 · 셈 밖 11(알림 영역 관례 3·꾸밈 4·3D 덧그림 4), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
     const n = (o: Order): number[] => ORDER.flatMap(([, v], i) => (v === o ? [i + 1] : []));
     expect([n('통과'), n('알림 영역 관례'), n('꾸밈'), n('3D 덧그림'), n('보이지 않음')]).toEqual([
-      [1, 2, 3, 5, 6, 7, 9, 14, 15, 16, 17, 19, 20, 21, 22, 23, 26],
+      [1, 2, 3, 5, 6, 7, 9, 14, 15, 16, 17, 19, 20, 21, 22, 23, 26, 29],
       [4, 24, 25],
       [8, 13, 27, 28],
       [10, 11, 12, 18],

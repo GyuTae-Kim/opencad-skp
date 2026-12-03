@@ -223,6 +223,8 @@ const AUDIT: readonly (readonly [sel: string, row: number])[] = [
   ['.walk-stick', 33],
   ['textarea.attr-full', 35],
   ["input[type='file'][hidden], .sc-body", 37],
+  // 323차: 건너뛰기 링크
+  ['a.skip-link', 38],
 ];
 const CLICK =
   'button, a[href], input, textarea, select, summary, label, [role=separator][tabindex], [role=tab], [role=treeitem], [role^=menuitem], [role=application], [tabindex]:not([tabindex="-1"]), tr.pick, .dropzone';
@@ -272,6 +274,7 @@ const NAMES: Readonly<Record<number, { ways: readonly Way[]; why: string }>> = {
   35: { ways: ['aria-label'], why: '긴 값 글 칸 — 그리지 않음, 이름 「{0} 전체 값」이 이웃 열쇠(파일 글)를 품음 — 사전 짝' },
   36: { ways: [], why: '창 가르개 — 글 없음' },
   37: { ways: [], why: '숨긴 파일 입력·바로 가기 본문(region — 이름은 제목 labelledby)' },
+  38: { ways: ['content'], why: '건너뛰기 링크 — 보이는 글(초점이 든 동안만 보임 — 323차)' },
 };
 
 /** 그리지 않는 칸: [칸, 보이는 글 열쇠, 이름 열쇠](측정 도구 조각 measure.ts mountGuideDelete, 파일 글 틀 — {0}은 파일 글이 그대로 든다) */

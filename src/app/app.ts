@@ -541,10 +541,19 @@ export class SkpViewerApp implements PanelHost {
     const themeBtn = tbtn('테마', 'moon', '', () => this.toggleThemeMenu(), 'icon-only');
     themeBtn.setAttribute('aria-haspopup', 'menu');
     themeBtn.setAttribute('aria-expanded', 'false');
+    // 323차(WCAG 2.4.1 블록 건너뛰기 — G1): 쪽 첫 Tab 칸. 영역(182차)은 화면 낭독기 길뿐이라 키보드만 쓰는 사람은 제목 막대·도구 막대를 다 지났다(넓은 화면 문서 — 본문 첫 칸까지 Tab 32번).
+    // 누르면 주소 그대로(# 이동을 막음) 본문 첫 칸으로 — 여는 중 「취소」, 처음 화면 「파일 열기」, 문서면 장면 재생(장면이 있을 때)·3D 보기 가운데 보이는 첫 칸.
+    // 초점이 없을 때는 1화소 자름(styles.css — 보이는 화면·마우스 그대로)
+    const skip = h('a', { class: 'skip-link', href: '#' }, '본문으로 건너뛰기');
+    skip.addEventListener('click', (e) => {
+      e.preventDefault();
+      [cancelBtn, start.querySelector('button'), sceneTabs.querySelector('button'), this.viewer?.canvas].find((el) => el && !el.closest('[hidden]'))?.focus();
+    });
     // 제목 막대(banner)가 바로 뒤 형제인 보기 도구 막대를 품는다(182차 — role=toolbar는 랜드마크가 아니라 도구 막대만 랜드마크 밖이었다, WCAG 1.3.1·2.4.1. DOM·모양·Tab 차례 그대로)
     const title = h(
       'header',
       { class: 'titlebar', 'aria-owns': 'view-tools' },
+      skip,
       h('a', { class: 'brand', href: './', title: `${APP_TITLE} 처음 화면` }, h('span', { class: 'logo', html: icon('logo', 22) }), h('span', { class: 'brand-text' }, h('b', {}, 'OpenCAD'), h('span', { class: 'brand-sub' }, ' SketchUp 뷰어'))),
       docName,
       h('span', { class: 'spacer' }),
@@ -3106,8 +3115,8 @@ export class SkpViewerApp implements PanelHost {
     this.refreshToolbar();
   }
 
-  /** 잘린 면 채우기(닫힌 입체만): 처음엔 파일 스타일을 따르고, 사용자가 켜고 끈다 */
-  private sectionFill = true;
+  /** 잘린 면 채우기(닫힌 입체만): 처음엔 파일 스타일을 따르고, 사용자가 켜고 끈다(323차: 단면 메뉴 항목 — 장면 카메라 조각 sectionMenu — 이 읽는다, private이 아님 — 타입만) */
+  sectionFill = true;
 
   /** 코어 단면 채우기 선택 */
   private get caps(): 'closed' | 'none' {
@@ -3386,19 +3395,9 @@ export class SkpViewerApp implements PanelHost {
       this.closeMenu();
       if (same) return;
     }
-    const v = this.viewer;
-    if (!v || !this.doc) return;
-    const sec = v.section;
-    this.openMenu(btn, '단면 보기', [
-      { label: '단면 보기 끄기', checked: !sec, run: () => this.setSectionAxis(null) },
-      ...(['x', 'y', 'z'] as const).map((a) => ({
-        label: `${a.toUpperCase()}축에 수직인 단면(+${a.toUpperCase()} 쪽을 잘라 냄)`,
-        checked: sec?.axis === a,
-        run: () => this.setSectionAxis(a),
-      })),
-      { label: '자르는 쪽 뒤집기', icon: 'flip', sep: true, disabled: !sec, run: () => this.flipSection() },
-      { label: '잘린 면 채우기', checked: this.sectionFill, toggle: true, run: () => this.setSectionFill(!this.sectionFill) },
-    ]);
+    if (!this.viewer || !this.doc) return;
+    // 323차: 항목은 장면 카메라 조각이 만든다(318차 표준 뷰 메뉴 꼴 — 첫 화면 조각에 건너뛰기 링크 자리, 뷰어가 있으면 그 조각은 늘 있다)
+    this.openMenu(btn, '단면 보기', sceneCamera!.sectionMenu(this));
   }
 
   /** 좁은 화면의 보기 설정 메뉴: 넓은 화면 도구 막대에만 있는 단추(이전·다음 보기, 투영, 그리기 방식, 격자·뷰 큐브·좌표축, PNG) */
