@@ -116,7 +116,10 @@ export interface ParseResult {
   packed?: PackStats;
   /** 일부만 읽었거나(고쳐 읽었거나) 한도에 걸린 파일의 알림(worker/notice.ts — 41차, 글을 첫 화면 JS에 두지 않으려고 워커가 만든다) */
   notice?: ParseNotice;
-  /** 그릴 것이 없는 장면이면 그 알림(53차 — worker/notice.ts emptySceneNotice, 같은 까닭으로 워커가 만든다) */
+  /**
+   * 그릴 것이 없는 장면이면 그 알림(53차 — worker/notice.ts emptySceneNotice, 같은 까닭으로 워커가 만든다).
+   * 311차: 그릴 것이 모두 숨긴 형상이면 그 안내(hiddenOnlyNotice — 화면은 문서를 연 뒤 손상 알림이 없을 때 띄운다)
+   */
   empty?: EmptyNotice;
   /** 아직 읽지 못하는 옛 판이면 그 알림(62차 — worker/notice.ts unsupportedNotice, 같은 까닭으로 워커가 만든다. 화면은 장면을 보이지 않는다) */
   unsupported?: ParseNotice;

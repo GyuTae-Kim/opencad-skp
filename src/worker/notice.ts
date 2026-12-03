@@ -8,7 +8,7 @@
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { releaseName, unsupportedVersion } from '../app/edition';
 import { fileText, mix } from '../app/filetext';
-import type { EmptyNotice, ParseNotice } from '../app/protocol';
+import { sceneHasGeometry, type EmptyNotice, type ParseNotice } from '../app/protocol';
 import { warningParts } from '../app/warntext';
 
 /**
@@ -62,4 +62,20 @@ export function emptySceneNotice(s: Pick<Scene3d, 'warnings' | 'meta'>, name: st
         : 'SketchUp 파일은 맞지만 그릴 면·모서리가 없습니다. SketchUp에서 형상을 넣고 저장했는지 확인해 주세요.',
     ],
   };
+}
+
+/**
+ * 311차(빈 상태 견딤): 그릴 것은 있지만 모두 숨긴 형상(meta.extraItems.hidden — 부드러운 모서리 soft와 함께 화면이 처음에 숨긴다, app/doc.ts itemVisible)인
+ * 장면의 안내, 아니면 null. 화면은 문서를 열지만 3D 보기가 빈 채다 — 전에는 알림 없이 빈 화면이었다(「숨긴 형상 보기」 칸은 패널을 열어야 보이고 휴대폰은 닫힌 시트).
+ * 무엇이 없는지(보이는 형상)와 어떻게 보는지(「숨긴 형상 보기」)를 빈 모형 안내와 같은 꼴(info)로 알린다. 파일 이름은 파일 글 자리
+ */
+export function hiddenOnlyNotice(s: Scene3d, name: string): EmptyNotice | null {
+  const x = (s.meta as { extraItems?: { hidden?: unknown; soft?: unknown } } | undefined)?.extraItems;
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+  const hidden = list(x?.hidden);
+  if (!hidden.length) return null;
+  const off = new Set([...hidden, ...list(x?.soft)]);
+  const on = (item: { id: string }): boolean => !off.has(item.id);
+  if (sceneHasGeometry({ ...s, meshes: s.meshes.filter(on), lines: s.lines.filter(on), points: s.points?.filter(on) })) return null;
+  return { kind: 'info', title: mix`"${fileText(name)}" 모형의 형상이 모두 숨겨져 있습니다`, text: ['패널 "태그·재질" 탭의 "숨긴 형상 보기"를 켜면 보입니다.'] };
 }

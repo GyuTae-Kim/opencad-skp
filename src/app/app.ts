@@ -1292,6 +1292,8 @@ export class SkpViewerApp implements PanelHost {
       }
       // 일부만 읽었거나 고쳐 읽은 파일·한도에 걸린 모형의 알림(글은 해석 워커가 만든다 — worker/notice.ts)
       if (res.notice) this.showNotice('warn', res.notice.title, res.notice.text);
+      // 311차: 그릴 것이 모두 숨긴 형상인 모형(빈 3D 보기)의 안내 — 워커가 만든다(worker/notice.ts hiddenOnlyNotice, 전에는 알림 없이 빈 화면)
+      else if (res.empty) this.showNotice(res.empty.kind, res.empty.title, res.empty.text);
       await uploaded;
       if (seq !== this.openSeq || this.doc !== doc) return false;
       attempt.success();

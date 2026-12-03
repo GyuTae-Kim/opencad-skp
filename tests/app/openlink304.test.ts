@@ -414,7 +414,8 @@ describe('304차: 실제 앱 — 링크로 열기', () => {
       ['다른 출처로 넘김', 'hop.skp', GOT('hop.skp'), /./],
       ['503', 'e503.skp', GOT('e503.skp'), /^HTTP 503$/],
       ['HTML 200(사이트 404 쪽)', 'page.skp', OPEN('page.skp'), new RegExp(NOT_SKP)],
-      ['0바이트', 'zero.skp', OPEN('zero.skp'), new RegExp(NOT_SKP)],
+      // 311차: 0바이트는 다른 형식이 아니라 비어 있다고(빈 상태 견딤 감사 — 해석기 까닭 글, 제목은 그대로 「열지 못했습니다」)
+      ['0바이트', 'zero.skp', OPEN('zero.skp'), /^파일이 비어 있습니다\(0바이트\)\. /],
       ['도중 끊김', 'cut.skp', GOT('cut.skp'), /^network error$/],
     ];
     for (const [what, file, title, text] of cases) {

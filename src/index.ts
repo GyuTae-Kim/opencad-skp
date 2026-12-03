@@ -193,7 +193,11 @@ function startScene(bytes: Uint8Array, opts: SkpOptions): Start | Scene3d {
   };
   progress(0.02, '파일 머리 읽는 중');
   const header = readSkpHeader(bytes);
-  if (!header) return emptyScene(name, ['SketchUp 파일이 아닙니다(머리 표지 "SketchUp Model"이 없습니다)'], { format: 'SketchUp' });
+  // 311차: 0바이트 파일(덜 받은 클라우드 파일·끊긴 복사 — 휴대폰에서 흔함)은 다른 형식이 아니라 비어 있다고 알린다(빈 상태 견딤 감사 — 전에는 「SketchUp 파일이 아닙니다」)
+  if (!header)
+    return emptyScene(name, [bytes.length ? 'SketchUp 파일이 아닙니다(머리 표지 "SketchUp Model"이 없습니다)' : '파일이 비어 있습니다(0바이트). 받기나 복사가 끝났는지 확인한 뒤 다시 열어 주세요.'], {
+      format: 'SketchUp',
+    });
   const meta: Record<string, unknown> = { format: 'SketchUp', version: header.version, container: header.container };
   const warnings: string[] = [];
   if (header.container !== 'mfc') {

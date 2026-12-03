@@ -168,7 +168,8 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
     // (228차 +1: 조각·사전을 받지 못한 알림 loadFailed 한 자리 — 무거운 글, 다시 시도 버튼은 띄운 뒤 그 상자에 더한다)
     // (292차 +1: 파일별 안내를 이 브라우저에 기억하지 못함 — 측정 도구가 도구마다 한 번 부르는 가벼운 경고, 떠 있는 경고·오류는 덮지 않고 못 띄우면 다음 실패에 다시)
     // (293차 +1: 여러 파일을 놓으면 연 뒤 「놓은 파일 N개 가운데 "이름"만 열었습니다」 — 가벼운 안내, 떠 있는 해석 경고는 덮지 않는다)
-    expect(app.match(/this\.showNotice\(/g)).toHaveLength(20);
+    // (311차 +1: 그릴 것이 모두 숨긴 형상인 모형을 연 뒤 손상 알림이 없으면 워커가 만든 안내(res.empty — 빈 장면 꼴 info) — 사용자가 연 파일의 결과라 무거운 글)
+    expect(app.match(/this\.showNotice\(/g)).toHaveLength(21);
     // (252차: 언어 사전이면 이름 조각의 언어 — 넷째 인자가 언어 코드, WCAG 3.1.2)
     expect(app).toMatch(/\n {4}this\.showNotice\('error', loadFailText\(name, key === name \? undefined : key\), ''\);\n/);
     expect(app.match(/this\.showNotice\([^\n]*, (?:true|kind === 'info')\)/g)).toHaveLength(5);
