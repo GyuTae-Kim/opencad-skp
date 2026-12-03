@@ -454,7 +454,8 @@ describe('281차 감사 표 — 손가락 기기 질의를 읽는 자리(소스 
     for (const f of ['src/app/app.ts', 'src/app/measure.ts', 'src/app/shortcuts.ts', 'src/app/joystick.ts', 'src/app/picklist.ts'])
       for (const l of read(f).split('\n')) if (/coarse|touch\(\)/i.test(l) && /\.style\.(?:width|height|min|padding)|classList\.(?:add|toggle)\('(?:touch|coarse)/.test(l)) see(`${f}: 손가락 여부로 크기·class — ${l.trim()}`, false);
     const coarseCss = css.split('\n').filter((l) => l.includes('pointer: coarse'));
-    see(`CSS coarse 질의 열여섯 줄(${coarseCss.length})`, coarseCss.length === 16);
+    // 325차: 휴대폰 가로 덩이(패널째 굴림·몸통 최소 96px — orientation325) 한 줄을 더해 열일곱
+    see(`CSS coarse 질의 열일곱 줄(${coarseCss.length})`, coarseCss.length === 17);
     for (const l of coarseCss) see(`CSS coarse는 @media 질의 — ${l.trim()}`, l.startsWith('@media '));
     // matchMedia(…).matches를 바로 읽는 자리는 무늬 한도(시작 한 번 — 기기 메모리 어림, 263차 판정)와 테마 처음 값뿐
     const direct: string[] = [];
