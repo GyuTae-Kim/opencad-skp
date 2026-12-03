@@ -71,9 +71,10 @@ describe('260차: 주소 값에 닿는 자리(소스 글)', () => {
     // SKP에는 보기 링크(해시)가 없다 — hashchange를 듣는 자리 0
     expect(files.filter((f) => read(f).includes('hashchange'))).toEqual([]);
     // 고친 줄: ?shared 지우기는 launch에서 물음 조각만 걸러(빈 값도 — 다른 인자는 쓴 글 그대로) · 언어 바꾸기의 주소 바꾸기는 try
+    // (304차: 이름은 대소문자를 가리지 않는다 — parseLaunch와 같은 기준, openlink304)
     const app = read('app/app.ts');
     const launch = app.slice(app.indexOf('  async launch(req: LaunchRequest)'), app.indexOf('  async openShared('));
-    expect(launch).toMatch(/const rest = all\.filter\(\(p\) => !new URLSearchParams\(p\)\.has\('shared'\)\);/);
+    expect(launch).toMatch(/const rest = all\.filter\(\(p\) => !\[\.\.\.new URLSearchParams\(p\)\.keys\(\)\]\.some\(\(k\) => k\.toLowerCase\(\) === 'shared'\)\);/);
     expect(app.slice(app.indexOf('  async openShared('))).not.toContain('searchParams.delete');
     expect(read('app/i18n.ts')).toMatch(/try \{ history\.replaceState\(history\.state,'',url\.pathname\+url\.search\+url\.hash\); \} catch \{/);
   });

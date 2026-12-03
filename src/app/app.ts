@@ -1148,7 +1148,9 @@ export class SkpViewerApp implements PanelHost {
     let file: Blob;
     const ac = (this.urlAbort = new AbortController());
     try {
-      const res = await fetch(url, { credentials: 'same-origin', signal: ac.signal });
+      // 304차: 같은 출처만 받는다(mode) — 같은 출처 주소가 다른 출처로 넘기면(리다이렉트) 브라우저가 그 요청을 보내기 전에 막아 「받지 못했습니다」
+      // (전에는 같은 출처 검사가 첫 주소에만 걸려, 넘긴 곳이 CORS를 열면 다른 출처 파일을 받아 열었다)
+      const res = await fetch(url, { credentials: 'same-origin', mode: 'same-origin', signal: ac.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       file = await res.blob();
     } catch (e) {
@@ -4252,9 +4254,10 @@ export class SkpViewerApp implements PanelHost {
     // 열다 멈춘 탭이 남긴 공유 받은 큰 파일 사본은 지운다(지금 열 것은 둔다)
     void this.recent.sweepShared(req.kind === 'shared' ? req.key : null);
     // 주소의 ?shared는 한 번 쓰는 인자라 지운다(다시 읽어도 또 열지 않게). 260차: 빈 값(알림만)도 지우고 다른 인자·해시는 쓴 글 그대로 —
-    // URLSearchParams로 다시 쓰면 ?sample이 ?sample=로, %20이 +로 바뀌어 물음 조각만 걸러 잇는다(사이트 키트 withoutLaunchQuery 꼴)
+    // URLSearchParams로 다시 쓰면 ?sample이 ?sample=로, %20이 +로 바뀌어 물음 조각만 걸러 잇는다(사이트 키트 withoutLaunchQuery 꼴).
+    // 304차: 이름은 parseLaunch처럼 대소문자를 가리지 않는다(?Shared=도 읽고 지운다)
     const all = location.search.slice(1).split('&');
-    const rest = all.filter((p) => !new URLSearchParams(p).has('shared'));
+    const rest = all.filter((p) => ![...new URLSearchParams(p).keys()].some((k) => k.toLowerCase() === 'shared'));
     if (rest.length < all.length) {
       try {
         history.replaceState(history.state, '', location.pathname + (rest.join('&') ? `?${rest.join('&')}` : '') + location.hash);
