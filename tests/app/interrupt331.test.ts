@@ -6,8 +6,9 @@
  * (가) 알림 자리 표(SPOTS)를 고정하고 실제 앱(가짜 WebGL2 — motion322 꼴)에서 붙어 있는 칸의 role·aria-live가 표와 같은지, assertive 0,
  * (나) 여는 중 진척 30번·장면 재생 3걸음·걷기·궤도 카메라 바뀜 30번 동안 읽힐 알림 수(셈 꼴: liveregion291 — 칸이 앞 걸음에 트리에 있었고 켜져 있으며 그 안 마디가 바뀜),
  * (라) 뒤에서 끝난 일(진척·다 열림·새 판 알림·문맥 잃음 안내)이 사용자가 둔 초점·연 칸을 빼앗지 않는지 — 어긴 것 목록 전체를 메시지로.
- * 결정 거리 둘(D1 여는 중 진척이 연 메뉴를 닫음·D2 다 열림이 닫는 알림 상자 안 초점이 문서로)은 고치면 첫 화면 JS가 늘어(어림 +4·+5 B — 여유 약 4 B, 지시문:
- * 1 B라도 늘면 결정 거리) 고치지 않고 표(DECIDE)에 둔다 — 고치면 이 표와 .runtime/r331/interrupt-table.md·README를 함께 고친다.
+ * 331차 결정 거리 둘(D1 여는 중 진척이 연 메뉴를 닫음·D2 다 열림이 닫는 알림 상자 안 초점이 문서로)은 첫 화면 JS 여유(약 4 B) 때문에 두었다가
+ * 332차에 고쳤다(보기 설정 메뉴 항목을 장면 카메라 조각으로 옮겨 만든 여유 — D1 setBusy는 덮개가 새로 뜰 때만 메뉴를 닫고, D2 closeNotice는 숨기는 상자 안
+ * 초점을 ✕와 같은 곳으로). 실제 앱 (라) 셈은 어긴 것 0이어야 한다 — 다시 나오면 FIXED 글이 메시지에 든다.
  * (B) 결과 올리기(upload-artifact): 받아 쓰는 곳(download-artifact)이 없는 올리기는 보관 7일 이하(NC 317차 꼴 — 저장소 기본 90일이 쌓였다).
  * 파일 끝에 이 파일이 건 시계·가짜를 되돌린다(공용 규칙 18·19번). 기다림은 조건과 마감 시간(13번).
  */
@@ -33,7 +34,7 @@ function checker(): { see(what: string, ok: boolean): void; bad: string[] } {
 
 type By = '사용자 동작' | '뒤에서 끝난 일' | '시계';
 type Urgency = 'alert' | 'status' | 'polite' | '초점 옮김' | '모달' | '알림 아님';
-type Verdict = '지킴' | '둠' | '결정 거리' | '셈 밖';
+type Verdict = '지킴' | '둠' | '결정 거리' | '고침' | '셈 밖';
 interface Spot {
   what: string;
   /** 자리(파일:줄 — 331차 머리 기준, 문서용) */
@@ -70,10 +71,10 @@ const SPOTS: Spot[] = [
   { what: '탭 몸통 받기 실패', at: 'panel.ts:146', by: ['사용자 동작'], urgency: ['alert'], off: '다시 시도 — 다시 그림은 role 없이(234차)', verdict: '지킴', why: '누른 탭이 열리지 않음(급함 맞음)' },
   { what: '바로 가기 안내 창', at: 'shortcuts.ts:139', by: ['사용자 동작'], urgency: ['모달', '초점 옮김'], off: '✕·Esc·바깥 — 연 곳으로 초점', verdict: '지킴', why: '사용자가 연 창 — 다 열림이 닫지 않음(293차)' },
   { what: '그림 저장 창', at: 'exporter.ts:411·app.ts:1385', by: ['사용자 동작', '뒤에서 끝난 일'], urgency: ['초점 옮김'], off: '취소·Esc — 새 문서가 열리면 닫힘(초점은 연 단추 — 293차)', verdict: '둠', why: '문서가 바뀌어 저장할 그림이 없어짐' },
-  { what: '메뉴(테마·보기 설정·단면)', at: 'app.ts:3570·3865', by: ['사용자 동작', '뒤에서 끝난 일'], urgency: ['초점 옮김'], off: 'Esc·바깥·Tab', verdict: '결정 거리', why: 'D1 — 여는 중 진척(해석 워커·올리기 묶음)마다 setBusy가 닫아 여는 동안 연 메뉴가 곧 닫히고 초점이 메뉴 단추로(고치면 첫 화면 JS 어림 +4 B)' },
+  { what: '메뉴(테마·보기 설정·단면)', at: 'app.ts:3570·3865', by: ['사용자 동작', '뒤에서 끝난 일'], urgency: ['초점 옮김'], off: 'Esc·바깥·Tab', verdict: '고침', why: 'D1(332차 고침) — 여는 중 진척(해석 워커·올리기 묶음)마다 setBusy가 닫아 여는 동안 연 메뉴가 곧 닫히고 초점이 메뉴 단추로 갔다 → 덮개가 새로 뜰 때만 닫음' },
   { what: '겹친 것 목록', at: 'picklist.ts:243·app.ts:1388', by: ['사용자 동작', '뒤에서 끝난 일'], urgency: ['초점 옮김'], off: 'Esc·바깥 — 새 문서가 열리면 닫힘(초점 3D 보기 — 293차)', verdict: '둠', why: '고른 후보가 앞 문서의 것' },
   { what: '모형 연 뒤 초점(refreshChrome)', at: 'app.ts:3977', by: ['뒤에서 끝난 일'], urgency: ['초점 옮김'], off: '처음 화면 안 초점일 때만(숨는 칸) 3D 보기로', verdict: '지킴', why: 'NC 317차 꼴(다 열리면 늘 3D 보기로) 없음 — 열기 단추·Ctrl+O·끌어 놓기는 초점 그대로, 처음 화면 파일 열기·예제·최근 문서는 3D 보기로(44차)' },
-  { what: '다 열림의 알림 닫기(setDoc)', at: 'app.ts:1383', by: ['뒤에서 끝난 일'], urgency: ['초점 옮김'], off: '없음', verdict: '결정 거리', why: 'D2 — 숨기는 알림 상자 안 초점(✕·다시 시도·되돌리기)을 옮기지 않아 문서(body)로 빠짐(✕ 누름 길만 focusIfLost — 고치면 어림 +5 B)' },
+  { what: '다 열림의 알림 닫기(setDoc)', at: 'app.ts:1383', by: ['뒤에서 끝난 일'], urgency: ['초점 옮김'], off: '없음', verdict: '고침', why: 'D2(332차 고침) — 숨기는 알림 상자 안 초점(✕·다시 시도·되돌리기)을 옮기지 않아 문서(body)로 빠졌다(✕ 누름 길만 focusIfLost) → closeNotice가 닫는 길 모두에서 ✕와 같은 곳으로' },
   { what: '덮개 숨김 초점(setBusy null)', at: 'app.ts:3852', by: ['뒤에서 끝난 일'], urgency: ['초점 옮김'], off: '덮개 안(「취소」) 초점일 때만', verdict: '지킴', why: '숨는 칸 안 초점만 옮김(194차)' },
   { what: '최근 문서 지움 되돌리기(10초)', at: 'app.ts:1013', by: ['사용자 동작', '시계'], urgency: ['status'], off: '올리거나 초점이 든 동안 10초로 되돌림', verdict: '지킴', why: '사용자가 지운 일의 되돌리기' },
   { what: '끌어 놓기 덮개', at: 'app.ts:817', by: ['사용자 동작'], urgency: ['알림 아님'], off: '끌기를 그만두면 걷힘(270·293차)', verdict: '지킴', why: '사용자가 끄는 동안만' },
@@ -81,8 +82,11 @@ const SPOTS: Spot[] = [
   { what: '설치 권유', at: '없음(beforeinstallprompt 0)', by: [], urgency: ['알림 아님'], off: '—', verdict: '셈 밖', why: '앱·site-kit 모두 띄우지 않음' },
 ];
 
-/** 결정 거리 — 실제 앱 (라) 셈에서 나오는 어긴 글(고치면 이 둘을 지우고 SPOTS 판정을 「고침」으로) */
-const DECIDE = [
+/**
+ * 332차에 고친 331차 결정 거리 — 실제 앱 (라) 셈에서 331차에 나오던 어긴 글(옛 코드의 글 그대로). 고친 뒤 셈은 어긴 것 0이어야 하고(아래 단언),
+ * 이 글이 다시 나오면 되살아난 것이다
+ */
+const FIXED = [
   'D1 메뉴: 여는 중 진척 한 번에 연 메뉴가 닫힘(메뉴 열림 false · 초점 button.tbtn.icon-only)',
   'D2 알림 상자: 다 열린 뒤 알림 ✕의 초점이 문서로(숨은 칸 안)',
 ];
@@ -92,7 +96,8 @@ describe('331차 (A) 알림 자리 표 — 띄우는 것·급함·끄는 길(소
     const c = checker();
     c.see(`표 줄 ${SPOTS.length}(26이어야)`, SPOTS.length === 26);
     const by = (v: Verdict): number => SPOTS.filter((s) => s.verdict === v).length;
-    c.see(`판정 지킴·둠·결정 거리·셈 밖 = ${[by('지킴'), by('둠'), by('결정 거리'), by('셈 밖')].join('·')}(20·2·2·2여야)`, [by('지킴'), by('둠'), by('결정 거리'), by('셈 밖')].join('·') === '20·2·2·2');
+    // 332차: 331차 결정 거리 둘(D1·D2)을 고쳤다 — 결정 거리 0·고침 2
+    c.see(`판정 지킴·둠·결정 거리·고침·셈 밖 = ${[by('지킴'), by('둠'), by('결정 거리'), by('고침'), by('셈 밖')].join('·')}(20·2·0·2·2여야)`, [by('지킴'), by('둠'), by('결정 거리'), by('고침'), by('셈 밖')].join('·') === '20·2·0·2·2');
     const urg = (u: Urgency): number => SPOTS.filter((s) => s.urgency.includes(u)).length;
     // 급함 갈래: alert 셋(알림 상자·속성 값·탭 몸통 — 모두 일 실패)·초점 옮김 일곱(창 둘·메뉴·목록·연 뒤·알림 닫기·덮개 숨김)·모달 하나
     c.see(`급함 alert ${urg('alert')}·초점 옮김 ${urg('초점 옮김')}·모달 ${urg('모달')}(3·7·1이어야)`, urg('alert') === 3 && urg('초점 옮김') === 7 && urg('모달') === 1);
@@ -456,7 +461,7 @@ describe('331차 실제 앱 — 알림 자리·잦은 말하기·스스로 옮�
     expect([frameErrors, uncaught.slice(errs)], '잡히지 않은 예외 없음').toEqual([[], []]);
   });
 
-  it('(라) 뒤에서 끝난 일(진척·다 열림·새 판 알림·문맥 잃음 안내)이 사용자가 둔 초점·연 칸을 빼앗지 않는다 — 어긴 것은 결정 거리 둘(D1·D2)뿐', async () => {
+  it('(라) 뒤에서 끝난 일(진척·다 열림·새 판 알림·문맥 잃음 안내)이 사용자가 둔 초점·연 칸을 빼앗지 않는다 — 어긴 것 0(332차: 331차 결정 거리 D1·D2 고침)', async () => {
     const c = checker();
     const errs = uncaught.length;
     const canvas = a.viewer!.canvas;
@@ -510,7 +515,8 @@ describe('331차 실제 앱 — 알림 자리·잦은 말하기·스스로 옮�
     canvas.focus();
     drain();
     await settle();
-    expect(c.bad, `어긴 것 ${c.bad.length} — 결정 거리 둘 밖에 새로 어긴 것이 있거나, 결정 거리를 고쳤으면 DECIDE·SPOTS 판정·interrupt-table.md·README를 함께 고친다`).toEqual(DECIDE);
+    // 332차: D1·D2를 고쳐 어긴 것 0(되살아나면 FIXED 글이 그대로 나온다)
+    expect(c.bad, `어긴 것 ${c.bad.length}(되살아난 332차 고침 ${c.bad.filter((b) => FIXED.includes(b)).length})`).toEqual([]);
     expect([frameErrors, uncaught.slice(errs)], '잡히지 않은 예외 없음').toEqual([[], []]);
   });
 });

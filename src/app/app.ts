@@ -3823,10 +3823,13 @@ export class SkpViewerApp implements PanelHost {
     // 전에는 그만둔 뒤에도 파일을 끝까지 받았다. 다 받은 뒤의 abort는 아무 일 없음
     this.urlAbort?.abort();
     if (name !== null) {
-      // 293차: 여는 일이 닫는 메뉴 안 초점은 메뉴 단추로(전에는 메뉴를 연 채 끌어 놓은 파일을 열면 닫힌 메뉴와 함께 문서로 빠졌다 — 263차 폭 바꿈 꼴)
-      const b = this.menuBtn;
-      this.closeMenu();
-      focusIfLost(b);
+      // 293차: 여는 일이 닫는 메뉴 안 초점은 메뉴 단추로(전에는 메뉴를 연 채 끌어 놓은 파일을 열면 닫힌 메뉴와 함께 문서로 빠졌다 — 263차 폭 바꿈 꼴).
+      // 332차(WCAG 2.2.4 — 331차 D1): 덮개가 새로 뜰 때 한 번만 닫는다 — 진척 알림(해석 40 ms·올리기 묶음)마다 닫아 여는 동안 연 메뉴가 곧 닫히고 초점이 메뉴 단추로 갔다
+      if (!was) {
+        const b = this.menuBtn;
+        this.closeMenu();
+        focusIfLost(b);
+      }
       const pct = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
       // 파일 이름은 그대로(52차 — "무늬 · 이.skp 여는 중…"이 "Texture · Opening 이.skp…"로 바뀌었다), 앱이 지은 이름(예제)은 앱 글 조각 그대로
       const head = mix`${typeof name === 'string' ? fileText(name) : name} 여는 중…`;
@@ -3864,11 +3867,7 @@ export class SkpViewerApp implements PanelHost {
     n.setAttribute('role', kind === 'info' ? 'status' : 'alert');
     n.innerHTML = '';
     const close = h('button', { class: 'icon-btn', title: '알림 닫기', 'aria-label': '알림 닫기', html: icon('close') });
-    close.addEventListener('click', () => {
-      this.closeNotice();
-      // 숨는 알림 안 초점은 3D 보기로(문서가 없으면 처음 화면의 첫 단추로 — 44차)
-      focusIfLost(this.viewer && this.doc ? this.viewer.canvas : this.els.start.querySelector('button'), n);
-    });
+    close.addEventListener('click', () => this.closeNotice());
     // 316차: 제목(b)에 id — 다시 시도·새로 고침의 설명(retryNote)
     const box = h('div', { class: 'notice-text', 'data-i18n-skip': '' }, h('b', { id: 'notice-title' }), h('span', {}));
     n.append(h('span', { class: 'notice-icon', html: icon(kind === 'info' ? 'info' : 'warn', 22) }), box, close);
@@ -3893,8 +3892,12 @@ export class SkpViewerApp implements PanelHost {
   }
 
   private closeNotice(): void {
+    const n = this.els.notice;
     this.notice = null;
-    this.els.notice.hidden = true;
+    n.hidden = true;
+    // 숨는 알림 안 초점은 3D 보기로(문서가 없으면 처음 화면의 첫 단추로 — 44차). 332차(WCAG 2.2.4·2.4.3 — 331차 D2): ✕ 누름만이 아니라 닫는 길 모두 —
+    // 다 열림(setDoc)·문맥 되찾음이 닫는 알림의 ✕·다시 시도에 있던 초점이 문서로 빠졌다(초점이 상자 밖이면 그대로)
+    focusIfLost(this.viewer && this.doc ? this.viewer.canvas : this.els.start.querySelector('button'), n);
   }
 
   /**
