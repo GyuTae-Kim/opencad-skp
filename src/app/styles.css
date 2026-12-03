@@ -3155,6 +3155,36 @@ button.def-cell {
 }
 
 /*
+ * 블록 건너뛰기(323차 — WCAG 2.4.1, G1): 제목 막대 맨 앞 「본문으로 건너뛰기」 링크는 키보드 초점이 갈 때만 제목 막대 왼쪽 위에 보인다(흐름 밖 — 제목 막대 칸 그대로).
+ * 초점이 없을 때는 가상 커서 알림 칸(keypick.ts)과 같은 1화소 자름이라 보이는 화면·마우스·손가락 누르기 그대로(자른 칸은 누르는 자리도 없다).
+ * 쌓임 z 5: 위치 없는 제목 막대 글 위, 3D 보기 위 알림·그림 저장 창(6)·여는 덮개·새 판 띠(7)·초점 든 칸(8)과 메뉴(50)·바로 가기 안내(60)·끌기 덮개(100)·언어 목록 밑
+ */
+.skip-link {
+  position: absolute;
+  top: calc(4px + env(safe-area-inset-top, 0px));
+  left: calc(4px + env(safe-area-inset-left, 0px));
+  z-index: 5;
+  padding: 6px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:not(:focus) {
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
  * 손가락 기기 414~899px: 넓어진 제목 막대 단추에 밀려 "OpenCAD SketchUp 뷰어"가 말줄임으로 잘렸다(44차 다섯 언어 × 여섯 폭 점검 —
  * 414px, 태블릿 768px은 파일 이름까지). 400px 아래처럼 "OpenCAD"만 둔다(이름은 링크 제목 풍선)
  */

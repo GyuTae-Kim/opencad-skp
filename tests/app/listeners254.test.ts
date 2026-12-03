@@ -486,7 +486,8 @@ interface Slice {
 const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: Parts } }> = {
   'app/app.ts': {
     slices: [
-      { from: '  mount(): void {', to: '  private buildStart(): HTMLElement {', row: 'B1', parts: { B: 28 } },
+      // 323차: 제목 막대 맨 앞 건너뛰기 링크 click(앱 평생 하나 — WCAG 2.4.1, 본문 첫 칸으로 초점) 28 → 29
+      { from: '  mount(): void {', to: '  private buildStart(): HTMLElement {', row: 'B1', parts: { B: 29 } },
       { from: '  private buildStart(): HTMLElement {', to: '  private buildRecent(): HTMLElement {', row: 'B1', parts: { B: 3 } },
       { from: '  private buildRecent(): HTMLElement {', to: '  private async refreshRecent(): Promise<void> {', row: 'B1', parts: { B: 1 } },
       { from: '  private recentRow(', to: '  async openRecent(', row: 'C1', parts: { C: 2 } },
@@ -582,7 +583,7 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
       expect(lineCount(text, ADD) - inSlices, `${f} 몸통 밖`).toBe(sum(s.rest?.parts));
     }
     // 셈(progress.md): 창·문서 듣기 다는 줄 20(A1~A20 — A15는 270차, A16은 277차, A17은 283차, A18~A20은 286차 탭 숨김)·떼는 줄 5(A11·A12·A13·A14·A17 — 측정 도구 A8·A16·A9는 off 목록의 도우미 줄이 뗌, A20은 once), matchMedia 줄 9(M1~M8 — M7은 281차, M8은 285차), 관찰자 만들기 4·끊기 4줄.
-    // addEventListener 줄 171 = 창 글자 꼴 17(A — window 13·document 2·ownerDocument 2) + change 4(M) + 오래 사는 칸 81(B) + 셈 밖 69(C) — 283차: 측정 도구 휠이 캔버스(B8)에서 창(A17)으로, 285차: 측정값 칸 화면 자판 따라가기(B9), 286차: 탭 숨김 셋(A18~A20), 293차: 앱 뿌리 dragstart(B1)
+    // addEventListener 줄 172 = 창 글자 꼴 17(A — window 13·document 2·ownerDocument 2) + change 4(M) + 오래 사는 칸 82(B) + 셈 밖 69(C) — 283차: 측정 도구 휠이 캔버스(B8)에서 창(A17)으로, 285차: 측정값 칸 화면 자판 따라가기(B9), 286차: 탭 숨김 셋(A18~A20), 293차: 앱 뿌리 dragstart(B1), 323차: 건너뛰기 링크 click(B1)
     const rowsOf = (g: 'global' | 'obs' | 'media'): string[] => Object.values(LINES[g]).flatMap((r) => r.map(([row]) => row));
     expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16', 'A17', 'A18', 'A19', 'A2', 'A20', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
     expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌', 'A17 뗌']);
@@ -590,7 +591,7 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
     const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
     const by = (k: keyof Parts): number => parts.reduce((a, p) => a + (p[k] ?? 0), 0);
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([17, 4, 81, 69, 171]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([17, 4, 82, 69, 172]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

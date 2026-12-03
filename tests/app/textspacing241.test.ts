@@ -272,6 +272,17 @@ const SPACING: Readonly<Record<string, Cell>> = {
     alt: [['infotab.ts', /class: `scene-card pick\$\{on \? ' sel' : ''\}`, 'aria-pressed': on \? 'true' : 'false', title: \[name, pg\.description\]/]],
     text: '장면 카드 이름(276차)',
   },
+  // 323차(WCAG 2.4.1): 건너뛰기 링크 — 바탕(절대 위치, 높이를 못 박지 않음)은 초점이 든 동안 보이고, 초점이 없을 때는 알림 칸 1화소 자름(온 글은 초점을 주면 바탕 규칙으로)
+  '.skip-link': { row: 100, way: 'grows', text: '건너뛰기 링크(초점이 든 동안 — 제목 막대 왼쪽 위)' },
+  '.skip-link:not(:focus)': {
+    row: 101,
+    way: 'alt',
+    alt: [
+      ['app.ts', /h\('a', \{ class: 'skip-link', href: '#' \}, '본문으로 건너뛰기'\)/],
+      ['styles.css', /\.skip-link \{\s*position: absolute;/],
+    ],
+    text: '건너뛰기 링크 1화소 자름(초점이 없을 때)',
+  },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -288,10 +299,10 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     expect(keys.filter((k) => !(k in SPACING)).sort()).toEqual([]);
     expect(Object.keys(SPACING).filter((k) => !keys.includes(k)).sort()).toEqual([]);
     // 줄 번호는 progress.md 표 1~98에서 고친 두 줄(19·26)을 뺀 것과 276차 99(장면 카드 이름 칸), 셈이 비지 않음(판정 여섯 꼴이 모두 있음).
-    // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖
+    // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 99 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 101 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 

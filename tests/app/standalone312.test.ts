@@ -332,9 +332,9 @@ describe('312차: 설치 앱(독립 창) — 바깥 링크·파일 열기·안�
       }
       return same;
     };
-    // 처음 화면: 같은 범위 링크는 로고(처음 화면)뿐
+    // 처음 화면: 같은 범위 링크는 건너뛰기 링크(323차 — 쪽 안 이동, 누르면 주소 그대로 본문 첫 칸으로)와 로고(처음 화면)뿐
     const start = links('처음 화면');
-    if (JSON.stringify(start) !== JSON.stringify(['brand → /opencad-skp/'])) bad.push(`(가) 처음 화면 같은 범위 링크 ${JSON.stringify(start)} — 로고 하나여야`);
+    if (JSON.stringify(start) !== JSON.stringify(['skip-link → /opencad-skp/', 'brand → /opencad-skp/'])) bad.push(`(가) 처음 화면 같은 범위 링크 ${JSON.stringify(start)} — 건너뛰기 링크·로고 둘이어야`);
     const outside = [...document.querySelectorAll<HTMLAnchorElement>('a[target="_blank"]')].length;
     if (outside !== 4) bad.push(`(가) 처음 화면 새 창 링크 ${outside}개(제목 막대 둘·처음 화면 둘이어야 — 시험 틀)`);
     // 문서를 연 뒤도
@@ -495,10 +495,11 @@ describe('312차: 설치 앱(독립 창) — 바깥 링크·파일 열기·안�
         .forEach((line, i) => {
           if (!line.includes("h('a'")) return;
           n++;
-          if (line.includes("href: './'")) return;
+          // 323차: 건너뛰기 링크(href '#' — 쪽 안, 누르면 주소 그대로 본문 첫 칸으로)도 로고처럼 같은 범위
+          if (line.includes("href: './'") || line.includes("href: '#'")) return;
           if (!line.includes("target: '_blank'") || !/rel: '[^']*\bnoopener\b/.test(line)) bad.push(`(가) src/app/${f}:${i + 1} 링크에 target·rel 없음 — ${line.trim()}`);
         });
-    if (n !== 4) bad.push(`(가) 앱 링크 자리 ${n}곳(제목 막대 도우미·로고·처음 화면 둘 — 넷이어야, 새 자리는 표에)`);
+    if (n !== 5) bad.push(`(가) 앱 링크 자리 ${n}곳(제목 막대 도우미·건너뛰기·로고·처음 화면 둘 — 다섯이어야, 새 자리는 표에)`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
 });
