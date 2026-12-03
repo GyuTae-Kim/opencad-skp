@@ -181,7 +181,9 @@ function drawMeasureBoxes(g: CanvasRenderingContext2D, layer: HTMLElement, host:
     g.strokeStyle = cs.borderTopColor;
     g.lineWidth = 1;
     g.beginPath();
-    g.roundRect?.(x + 0.5, y + 0.5, r.width - 1, r.height - 1, parseFloat(cs.borderTopLeftRadius) || 0);
+    // 306차: roundRect가 없는 브라우저(iOS Safari 15.4~15.x — Safari 16 전)는 모서리 없는 상자로(전에는 길이 비어 바탕·테두리가 그림에서 빠지고 글만 남았다)
+    if (typeof g.roundRect === 'function') g.roundRect(x + 0.5, y + 0.5, r.width - 1, r.height - 1, parseFloat(cs.borderTopLeftRadius) || 0);
+    else g.rect(x + 0.5, y + 0.5, r.width - 1, r.height - 1);
     g.fill();
     g.stroke();
     g.fillStyle = cs.color;
