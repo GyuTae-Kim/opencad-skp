@@ -1022,6 +1022,7 @@
   "인터넷 연결이 끊겨 측정 도구를 받지 못했습니다. 연결되면 줄자·각도기 버튼을 다시 누르세요.": "Couldn't load the measuring tools because you're offline. Once you're back online, press the Tape Measure or Protractor button again.",
   "3D 보기 기능을 받지 못했습니다. 앱의 새 버전이 나왔을 수 있습니다. 새로 고친 뒤 파일을 다시 여세요.": "Couldn't load the 3D view. A new version of the app may be available. Reload the page, then open the file again.",
   "인터넷 연결이 끊겨 3D 보기 기능을 받지 못했습니다. 연결되면 파일을 다시 여세요.": "Couldn't load the 3D view because you're offline. Once you're back online, open the file again.",
+  "인터넷 연결이 끊겼습니다. 연결되면 다시 시도하세요.": "You're offline. Once you're back online, try again.",
   "안내점·안내선 보이기": "Show guide points and guide lines",
   "방금 바꾼 안내 되돌리기": "Undo the last guide change",
   "안내점·안내선을 두거나 지운 것 되돌리기(100단계)": "Undo placing or deleting guide points and guide lines (up to 100 steps)",

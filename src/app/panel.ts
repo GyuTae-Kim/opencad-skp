@@ -109,6 +109,11 @@ export const loadFailText = (name: string, lang?: string): Mixed => {
   const n: FileText = { file: name, ui: true, lang };
   return mix`${n}을(를) 불러오지 못했습니다.`;
 };
+/**
+ * 313차: 받지 못한 때 연결이 끊겼으면(navigator.onLine 거짓) 그 까닭 글(받기 실패 알림 상자의 글 칸·탭 몸통 알림 글 뒤·?open= 받기 실패 글), 아니면 빈 글.
+ * 전에는 끊긴 동안에도 「…을(를) 불러오지 못했습니다.」뿐(까닭 없음)이거나 브라우저 영어 원문(「Failed to fetch」)이었다
+ */
+export const offlineText = (): string => (navigator.onLine === false ? '인터넷 연결이 끊겼습니다. 연결되면 다시 시도하세요.' : '');
 /** 228차: 다시 시도 버튼(알림 상자 — app.ts loadFailed — 와 탭 몸통 알림 글이 함께 쓴다). f는 누름 사건을 받지 않는 함수. 229차: 글을 받는다(새로 고침) */
 export function retryButton(f: () => unknown, label = '다시 시도'): HTMLButtonElement {
   const b = h('button', { class: 'mini-btn' }, label);
@@ -130,13 +135,16 @@ export const reloadButton = (): HTMLButtonElement => retryButton(() => location.
 export function loadFail(body: HTMLElement, again: (() => void) | null, name?: string): Node[] {
   // 몸통은 늘 지금 탭 버튼을 가리킨다(render — aria-labelledby)
   const tab = document.getElementById(body.getAttribute('aria-labelledby')!)!;
-  const text = mixText(loadFailText(name ?? tab.textContent!));
+  // 313차: 연결이 끊겼으면 그 까닭을 덧붙인다(offlineText)
+  const off = offlineText();
+  const text = mixText(loadFailText(name ?? tab.textContent!)) + (off && ` ${uiText(off)}`);
   const key = (again ? '1' : '2') + text;
   const p = h('p', { class: 'hint', role: failShown.get(body) === key ? undefined : 'alert' }, text);
   queueMicrotask(() => {
     if (p.isConnected && !p.closest('[hidden]')) failShown.set(body, key);
   });
-  return [p, again ? retryButton(() => (tab.focus(), again())) : reloadButton()];
+  // 313차: 다시 시도를 누르면 그 몸통의 바로 앞 글 기록을 지운다 — 끊긴 동안 또 받지 못하면 같은 글·같은 버튼이라(전에는 새로 고침으로 바뀌어 읽혔다) 화면 읽기가 다시 읽게
+  return [p, again ? retryButton(() => (failShown.delete(body), tab.focus(), again())) : reloadButton()];
 }
 /**
  * 234차: 몸통마다 바로 앞에 보인 받기 실패 글의 열쇠(버튼 꼴 + 옮긴 글). 앱이 몸통을 다시 그리면(고르기·측정·펼침·장면·문서 다시 보이기 — 몸통을 비우고 다시 그린다)
@@ -229,7 +237,9 @@ export class Panel {
       if (this.doc && this.doc.panelTab !== 'tags') this.render(true);
     };
     loadPanelTabs().then(done, (e: unknown) => {
-      this.tabsFail = this.tabsFail < 0 ? 2 : 1;
+      // 313차: 끊긴 동안 받지 못한 것은 「다시 시도 뒤 또 받지 못함」(새로 고침)으로 세지 않는다 — 서비스 워커가 맡지 않은 쪽을 새로 고치면
+      // 브라우저의 연결 없음 쪽이 되어 연 문서를 잃는다. 이어진 뒤 다시 시도가 다시 받고, 그때도 받지 못해야 새로 고침(229차)
+      this.tabsFail = this.tabsFail < 0 && navigator.onLine !== false ? 2 : 1;
       console.error(e);
       done();
     });

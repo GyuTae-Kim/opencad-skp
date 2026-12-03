@@ -108,7 +108,7 @@ import {
   storeLayout,
   type StoredLayout,
 } from './layout';
-import { Panel, loadFailText, reloadButton, retryButton, type PanelHost } from './panel';
+import { Panel, loadFailText, offlineText, reloadButton, retryButton, type PanelHost } from './panel';
 import { RecentStore, canKeepRecent, nameOfRecentId, recentTimeText, type RecentEntry } from './recent';
 import { sceneHasGeometry, type ParseResult } from './protocol';
 import { deviceHints, textureLimitsFor, type TextureLimits } from './texlimits';
@@ -1166,7 +1166,11 @@ export class SkpViewerApp implements PanelHost {
     } catch (e) {
       if (seq === this.openSeq) {
         this.setBusy(null);
-        this.showNotice('error', mix`"${fileText(name)}" 파일을 받지 못했습니다`, errorParts(e));
+        // 313차: 연결이 끊겼으면 브라우저 영어 원문(「Failed to fetch」·「NetworkError …」·「Load failed」) 대신 끊긴 까닭과 다시 시도(이어지면 다시 받는다 — 전에는 쪽 새로 고침뿐).
+        // 연결된 때의 받기 실패(404·503·도중 끊김·다른 출처로 넘김 — 304차)는 그대로
+        const off = offlineText();
+        this.showNotice('error', mix`"${fileText(name)}" 파일을 받지 못했습니다`, off || errorParts(e));
+        if (off) this.retryNote('open', () => this.openUrl(url, name));
         attempt.error('fetch_error');
       }
       return;
@@ -3906,8 +3910,9 @@ export class SkpViewerApp implements PanelHost {
    */
   loadFailed(name: string, retry: () => unknown, error: unknown, key = name): void {
     console.error(error);
-    // 252차: 언어 사전이면(번역층이 넷째 인자로 언어 코드를 넘긴다 — 이름은 그 언어 원어 이름) 이름 조각에 그 언어를(WCAG 3.1.2)
-    this.showNotice('error', loadFailText(name, key === name ? undefined : key), '');
+    // 252차: 언어 사전이면(번역층이 넷째 인자로 언어 코드를 넘긴다 — 이름은 그 언어 원어 이름) 이름 조각에 그 언어를(WCAG 3.1.2).
+    // 313차: 글 칸은 연결이 끊겼으면 그 까닭(offlineText — 전에는 끊긴 동안에도 빈 글)
+    this.showNotice('error', loadFailText(name, key === name ? undefined : key), offlineText());
     this.retryNote(key, retry);
   }
 
@@ -3918,6 +3923,9 @@ export class SkpViewerApp implements PanelHost {
    */
   private retryNote(key: string, retry: () => unknown): void {
     this.failKey = key;
+    // 313차: 끊긴 동안 받지 못한 것은 다시 시도 셈에서 뺀다 — 새로 고침을 권하면 서비스 워커가 맡지 않은 쪽은 브라우저의 연결 없음 쪽이 되어 연 문서를 잃는다.
+    // 이어진 뒤 다시 시도가 다시 받고, 그때도 받지 못해야 새로 고침(229차 — 탭 몸통 셈 panel.ts needTabs와 같게)
+    if (navigator.onLine === false) this.retried.delete(key);
     const x = this.els.notice.lastElementChild as HTMLElement;
     x.before(this.retried.has(key) ? reloadButton() : retryButton(() => (this.retried.add(key), x.click(), retry())));
   }
