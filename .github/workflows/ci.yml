@@ -32,6 +32,10 @@ jobs:
     # 310차: 작업 시간 제한 — 멈춘 시험(새지 않는 시계·워커 걸림)이 GitHub 기본 360분 동안 PR 검사를 노란 채로 두고 러너를 붙잡지 않게.
     # 최근 실행 둘(308·309차 PR)의 조각 작업 가장 긴 48초 × 3 = 144초 → 최소 10분
     timeout-minutes: 10
+    # 313차: 아래 「Note a failed main deploy」가 main 배포 실행 기록을 읽는다(actions: read — 읽기만)
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -42,6 +46,24 @@ jobs:
       - name: Runner info
         run: |
           echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+      # 313차(NC 299차 꼴): main 배포가 실패한 채 묻히지 않게 — 끝난 main 배포 하나를 보고 실패면 PR 검사 annotations에 경고 한 줄과 작업 요약 한 줄.
+      # 11-27·11-28 main 배포 실패 둘(시험 흔들림 — 다음 병합 배포가 11·16분 뒤 덮음)은 PR 검사에 보이지 않아 12-03 실패 실행을 따로 찾을 때까지 몰랐다.
+      # 조각 5 하나에서만(308~312차 PR 다섯에서 가장 늦은 작업이 된 적이 없고 4~25초 먼저 끝남 — 이 단계 약 1초라 벽시계 그대로), 실패해도 PR 검사를 실패로 만들지 않는다
+      - name: Note a failed main deploy
+        if: ${{ matrix.shard == 5 }}
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --branch main --status completed --limit 1 --json conclusion,headSha,url --jq '.[0] | "\(.conclusion) \(.headSha[0:8]) \(.url)"' || true)
+          echo "last finished main deploy: ${last:-unknown}"
+          case "$last" in
+            failure*|timed_out*|startup_failure*)
+              echo "::warning title=Main deploy failed::The last finished main deploy did not pass ($last) - the site still serves an older version until a main deploy passes"
+              echo "Main deploy failed: $last - the site still serves an older version until a main deploy passes." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
