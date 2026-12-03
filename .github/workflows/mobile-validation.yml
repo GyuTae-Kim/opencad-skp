@@ -70,7 +70,7 @@ jobs:
         run: nohup sh .github/korean-glyphs.sh > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       # lighthouse는 setup-node의 node 22·npm으로 받는다(그 앞이면 러너 기본 node로 받고, setup-node가 npm 캐시를 푸는 동안 같은 캐시에 쓴다).
