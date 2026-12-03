@@ -78,6 +78,9 @@ export class ParseClient {
 
   private ensure(): Worker {
     if (this.worker) return this.worker;
+    // 305차: 출처가 불투명하면(다른 웹페이지가 sandbox에 allow-same-origin 없이 넣음) 모듈 워커를 받을 수 없다(같은 출처만) — 브라우저 영어 오류
+    // (「Failed to construct 'Worker'…」·사건이면 303차 조각 받기 실패 — 새로 고침 안내) 대신 사전 글로
+    if (globalThis.origin === 'null') throw new Error('이 앱을 넣은 웹페이지가 파일 읽기를 막았습니다. 앱을 따로 열어 여세요.');
     const w = new Worker(new URL('../worker/parse.worker.ts', import.meta.url), { type: 'module', name: 'opencad-skp-parse' });
     /** 303차: 이 워커에서 응답을 받았는지(아래 error 가르기) */
     let heard = false;

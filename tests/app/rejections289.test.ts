@@ -43,8 +43,10 @@ const CATCH_NONE = /\.catch\(\(\) => \{\}\)/;
 const VOID_SITES: Record<string, How> = {
   // P1 예제 열기(도구 막대·처음 화면): import·만들기는 openSample의 try, 뒤는 openBlob의 try
   'app.ts this.openSample': { n: 2, inner: [['src/app/app.ts', 'openSample'], OPEN_BLOB] },
-  // P2 파일 고르기·끌어 놓기
-  'app.ts this.openFile': { n: 2, inner: [OPEN_BLOB, KEEP_RECENT] },
+  // P2 파일 고르기(305차: 끌어 놓기는 아래 openFirst — 넣은 화면의 부모 파일과 함께 씀)
+  'app.ts this.openFile': { n: 1, inner: [OPEN_BLOB, KEEP_RECENT] },
+  // P2 끌어 놓기(305차): openFirst는 openFile을 기다린 뒤 가벼운 안내(동기)만 — 거절은 openFile과 같은 길(openBlob의 try·keepRecent의 catch)
+  'app.ts this.openFirst': { n: 1, inner: [['src/app/app.ts', 'openFirst', /await this\.openFile\(f\)/], OPEN_BLOB, KEEP_RECENT] },
   // P5 최근 문서 모두 지우기·한 줄 지우기(못 지우면 그대로 — 258차)
   'app.ts this.recent.clear': { n: 1, inner: [['src/app/recent.ts', 'clear'], LIST] },
   'app.ts this.recent.remove': { n: 1, inner: [['src/app/recent.ts', 'remove'], LIST] },
