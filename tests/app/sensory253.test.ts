@@ -40,7 +40,7 @@ const WORDS = /오른쪽|왼쪽|위쪽|아래쪽|위의|아래의|옆의|빨간|
 const NEAR_A = /(위|아래|옆|오른|왼|가운데|가장자리|끝)[가-힣]* ?(띠|막대|패널|버튼|단추|칸|메뉴|탭|목록|줄|상자|시트)/;
 const NEAR_B = /(띠|막대|패널|버튼|칸|메뉴|탭|목록|상자|시트|화면) ?(위|아래|옆|오른쪽|왼쪽|가운데|가장자리|끝|구석)/;
 
-type Out = '3D 방향 이름' | '마우스 버튼' | '모형 안 이름' | '축 이름' | '조작 방향';
+type Out = '3D 방향 이름' | '마우스 버튼' | '모형 안 이름' | '축 이름' | '조작 방향' | '색 값 이름';
 interface Sense {
   /** 사전 원문 열쇠 */
   key: string;
@@ -77,11 +77,15 @@ const SENSE: Record<number, Sense> = {
   14: { key: '입력 칸에 글을 넣는 동안에는 바로 가기가 듣지 않습니다. 3D 보기: 왼쪽 끌기 돌리기 · 오른쪽 끌기 옮기기 · 휠 확대.', what: '바로 가기 안내 끝 줄의 마우스 버튼', out: '마우스 버튼' },
   15: { key: '오른쪽', what: '코어 뷰 큐브 면·표준 뷰 메뉴 이름', out: '3D 방향 이름' },
   16: { key: '왼쪽', what: '코어 뷰 큐브 면·표준 뷰 메뉴 이름', out: '3D 방향 이름' },
+  // 330차(WCAG 3.1.4 약어 풀이 — 감각 특성으로 부르는 글이 아니라 약어를 푸는 이름): 줄자 결과 dx·dy·dz는 그리기 축(SketchUp 축 이름 — 3번과 같음), RGB는 색 값의 세 성분
+  17: { key: 'dx·dy·dz: 빨강·초록·파랑 축 방향 길이', what: '패널 아래 띠 결과 줄 축 성분 약어의 풀이(title — 330차)', out: '축 이름' },
+  18: { key: 'RGB: 빨강·초록·파랑 세 값(0~255)', what: '선택 탭 재질 색 칸 값 약어의 풀이(칸 이름 title — 330차)', out: '색 값 이름' },
 };
 /** src 코드 줄 → 표 줄(파일 안 차례 — sample.ts 끝 둘은 「파란 천」을 다시 부르는 줄). 15·16은 코어 글이라 src에 따로 선 글이 없다 */
 const SENSE_AT: Record<string, number[]> = {
   'app/app.ts': [1, 2],
-  'app/infotab.ts': [3, 4, 5],
+  'app/infotab.ts': [3, 4, 5, 18],
+  'app/measure.ts': [17],
   'app/sample.ts': [6, 7, 8, 9, 10, 6, 6],
   'app/shortcuts.ts': [11, 12, 13, 14],
 };
@@ -200,7 +204,7 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
     const lines = grep(WORDS);
     expect(counts(lines)).toEqual(counts(SENSE_AT));
     for (const [f, rows] of Object.entries(SENSE_AT)) rows.forEach((n, i) => expect(lines[f]?.[i], `표 ${n}번 줄 — ${f}`).toContain(`'${SENSE[n]!.key}'`));
-    // 사전 원문 열쇠: 걸린 열쇠 = 표의 원문 16(코어 글 둘은 src에 따로 선 글이 없다 — 뷰 큐브 면·표준 뷰 메뉴는 core-split·i18n-name176이 본다)
+    // 사전 원문 열쇠: 걸린 열쇠 = 표의 원문 18(253차 16 + 330차 약어 풀이 둘, 코어 글 둘은 src에 따로 선 글이 없다 — 뷰 큐브 면·표준 뷰 메뉴는 core-split·i18n-name176이 본다)
     expect(KEYS.filter((k) => WORDS.test(k)).sort()).toEqual(Object.values(SENSE).map((r) => r.key).sort());
     const all = FILES.map(read).join('\n');
     for (const n of CORE) expect(all.includes(`'${SENSE[n]!.key}'`), SENSE[n]!.key).toBe(false);
@@ -211,13 +215,13 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
       expect(!!r.what && !!r.pass !== !!r.out, n).toBe(true);
       if (r.pass) expect(n.startsWith(r.pass) || n.includes(r.pass), n).toBe(true);
     }
-    // 셈: 원문 16 = 통과 0 · 실패 0 · 셈 밖 16(3D 방향 이름 5·마우스 버튼 4·모형 안 이름 5·축 이름 1·조작 방향 1), 보충 꼴 통과 1
+    // 셈: 원문 18 = 통과 0 · 실패 0 · 셈 밖 18(3D 방향 이름 5·마우스 버튼 4·모형 안 이름 5·축 이름 2·조작 방향 1·색 값 이름 1 — 17·18은 330차 약어 풀이), 보충 꼴 통과 1
     const by = (o: Out): number[] =>
       Object.entries(SENSE)
         .filter(([, r]) => r.out === o)
         .map(([n]) => Number(n));
-    expect(Object.keys(SENSE).map(Number)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
-    expect([by('3D 방향 이름'), by('마우스 버튼'), by('모형 안 이름'), by('축 이름'), by('조작 방향')]).toEqual([[1, 5, 11, 15, 16], [2, 4, 13, 14], [6, 7, 8, 9, 10], [3], [12]]);
+    expect(Object.keys(SENSE).map(Number)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+    expect([by('3D 방향 이름'), by('마우스 버튼'), by('모형 안 이름'), by('축 이름'), by('조작 방향'), by('색 값 이름')]).toEqual([[1, 5, 11, 15, 16], [2, 4, 13, 14], [6, 7, 8, 9, 10], [3, 17], [12], [18]]);
     expect(Object.values(NEAR).filter((r) => r.pass).length).toBe(1);
     // 판정 근거: 창 가르개는 보이는 「패널」과 접근 이름 「패널 크기 바꾸기」를 가진다, 마우스 버튼 줄은 마우스 기기에서만 보인다(처음 화면 키 줄·바로 가기 안내 끝 줄)
     const app = read('app/app.ts');

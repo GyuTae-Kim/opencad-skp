@@ -160,6 +160,13 @@ export function guideKeyHint(mode: MeasureMode | null, points: number, guide: bo
   return `${GUIDE_KEY_NAMES[key]}: ${guide ? '안내 두기 끄기' : '안내 두기'}`;
 }
 
+/**
+ * 330차(WCAG 3.1.4 약어): 줄자 결과 축 성분 약어 dx·dy·dz의 풀이 — 패널 아래 띠(넓은 화면·패널을 연 화면) 결과 줄의 title.
+ * 화면 어디에도 풀이가 없었다. 글은 이 조각에(첫 화면 JS를 늘리지 않게 — lockHintText와 같은 꼴), 패널은 MeasureTool.axesNote로 받는다
+ * (측정 띠에도 달면 첫 화면 JS가 여유를 넘었다 — 결정 거리)
+ */
+export const AXES_NOTE = 'dx·dy·dz: 빨강·초록·파랑 축 방향 길이';
+
 /** 잠근 방향 이름(잠금 안내): 축 · 모서리와 나란히 · 모서리에 수직 · 면에 수직 */
 export type LockName = Axis | 'parallel' | 'perpendicular' | 'facePerpendicular';
 
@@ -1649,6 +1656,9 @@ export class MeasureTool {
     const t = m ? trackHint(this.tracker.size) : null;
     return hint && t ? `${hint} · ${t}` : (hint ?? t);
   }
+
+  /** 줄자 결과 축 성분 약어 dx·dy·dz의 풀이(330차 — 패널 아래 띠 결과 줄 title, 글은 이 조각의 AXES_NOTE) */
+  readonly axesNote = AXES_NOTE;
 
   /** 다른 점에서 끌어온 축을 쓰는지(기본 켬) */
   get track(): boolean {

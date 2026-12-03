@@ -4180,7 +4180,8 @@ export class SkpViewerApp implements PanelHost {
     if (d.measure) {
       const mm = mmPerSceneUnit(d.scene.units);
       const axes = measureAxes(d.measure, d.units, mm);
-      // 축마다 한 덩어리로 줄을 바꾼다("dz ~" / "-171 mm"로 갈리지 않게)
+      // 축마다 한 덩어리로 줄을 바꾼다("dz ~" / "-171 mm"로 갈리지 않게).
+      // 330차: 약어 dx·dy·dz 풀이(title)는 패널 아래 띠 결과 줄에만 — 이 칸에도 달면 첫 화면 JS가 여유(21 B)를 넘었다(손가락 기기는 풍선 글도 뜨지 않음, 결정 거리)
       const sub = axes ? [h('span', { class: 'mb-sub' }, ...axes.split(' · ').map((x) => h('span', { class: 'mb-fact mb-axis' }, x)))] : [];
       putLive(t, h('b', { class: 'mb-value' }, measureText(d.measure, d.units, mm)), ...sub);
     } else {
