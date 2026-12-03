@@ -148,10 +148,10 @@ describe('패널 아래 띠 「분리해서 보기」 풀이는 누르기 전 �
     expect(iso().textContent).toBe('분리해서 보기');
     expect(iso().hasAttribute('aria-pressed')).toBe(false);
     expect(iso().title).toBe(TODO);
-    // 누름 → 「분리 풀기」·눌림, 풀이는 지금 상태(옛 원문)
+    // 누름 → 「분리 풀기」, 풀이는 지금 상태(옛 원문). 316차: 눌림 속성 없음 — 보이는 글(이름)이 할 일을 따라가 「분리 풀기, 눌림」으로 엇갈려 읽혔다(APG 토글)
     iso().click();
     expect(iso().textContent).toBe('분리 풀기');
-    expect(iso().getAttribute('aria-pressed')).toBe('true');
+    expect(iso().hasAttribute('aria-pressed')).toBe(false);
     expect(iso().title).toBe(NOW);
     // 다시 누름 → 처음대로
     iso().click();

@@ -139,13 +139,19 @@ export function loadFail(body: HTMLElement, again: (() => void) | null, name?: s
   const off = offlineText();
   const text = mixText(loadFailText(name ?? tab.textContent!)) + (off && ` ${uiText(off)}`);
   const key = (again ? '1' : '2') + text;
-  const p = h('p', { class: 'hint', role: failShown.get(body) === key ? undefined : 'alert' }, text);
+  // 316차: 글에 id(그릴 때마다 차례 — 문서에서 겹치지 않게), 버튼의 설명은 이 글 — 알림 상자의 다시 시도와 이름이 같아 가르지 못했다(WCAG 2.4.6)
+  const id = `load-fail-${++failSeq}`;
+  const p = h('p', { class: 'hint', id, role: failShown.get(body) === key ? undefined : 'alert' }, text);
   queueMicrotask(() => {
     if (p.isConnected && !p.closest('[hidden]')) failShown.set(body, key);
   });
   // 313차: 다시 시도를 누르면 그 몸통의 바로 앞 글 기록을 지운다 — 끊긴 동안 또 받지 못하면 같은 글·같은 버튼이라(전에는 새로 고침으로 바뀌어 읽혔다) 화면 읽기가 다시 읽게
-  return [p, again ? retryButton(() => (failShown.delete(body), tab.focus(), again())) : reloadButton()];
+  const b = again ? retryButton(() => (failShown.delete(body), tab.focus(), again())) : reloadButton();
+  b.setAttribute('aria-describedby', id);
+  return [p, b];
 }
+/** 316차: 받기 실패 글 id 차례 */
+let failSeq = 0;
 /**
  * 234차: 몸통마다 바로 앞에 보인 받기 실패 글의 열쇠(버튼 꼴 + 옮긴 글). 앱이 몸통을 다시 그리면(고르기·측정·펼침·장면·문서 다시 보이기 — 몸통을 비우고 다시 그린다)
  * 같은 글은 role=alert 없는 같은 글로 넣어 새 alert 마디가 생기지 않게 한다(WCAG 4.1.3 — 전에는 그릴 때마다 새 alert 마디라 사용자가 아무것도 누르지 않아도 거듭 읽힐 수 있었다).
@@ -574,8 +580,9 @@ export class Panel {
     const anyHidden = d.hiddenNodes.size > 0 || d.hiddenOutline.size > 0;
     if (canHide || anyHidden) {
       const act = (label: string, ico: string, title: string, run: () => void, on = false): HTMLButtonElement => {
-        // data-key: 분리 버튼은 누르면 이름이 바뀐다(다시 그려도 같은 버튼으로 — 151차)
-        const b = h('button', { class: `mini-btn${on ? ' on' : ''}`, 'data-key': ico, title, 'aria-pressed': on ? 'true' : undefined, html: `${icon(ico, 14)}<span>${label}</span>` });
+        // data-key: 분리 버튼은 누르면 이름이 바뀐다(다시 그려도 같은 버튼으로 — 151차).
+        // 316차: 눌림 속성은 두지 않는다 — 이름(보이는 글)이 할 일을 따라가 켠 때 「분리 풀기, 눌림」으로 엇갈려 읽혔다(WCAG 4.1.2, APG 토글: 이름이 바뀌면 눌림 없이)
+        const b = h('button', { class: `mini-btn${on ? ' on' : ''}`, 'data-key': ico, title, html: `${icon(ico, 14)}<span>${label}</span>` });
         b.addEventListener('click', run);
         return b;
       };
@@ -611,10 +618,11 @@ export class Panel {
       const mm = mmPerSceneUnit(d.scene.units);
       const rows = log.map((m, i) => {
         // data-key: 줄 버튼은 이름이 모두 같아 다시 그리면 첫 줄로 갔다 — 열쇠에 줄 차례(202차, 192차 측정 띠 기록과 같은 차례 줄로)
-        const b = h('button', { class: 'mini-btn ml-copy-btn', 'data-key': `ml-copy-${i}`, title: '이 결과 글 복사', 'aria-label': '이 결과 글 복사', html: icon('copy', 13) });
+        // 316차: 설명은 그 줄 글(줄마다 이름이 같아 로터·음성 제어에서 가르지 못했다 — WCAG 2.4.6). id는 줄 차례(아래 띠는 하나)
+        const b = h('button', { class: 'mini-btn ml-copy-btn', 'data-key': `ml-copy-${i}`, title: '이 결과 글 복사', 'aria-label': '이 결과 글 복사', 'aria-describedby': `ml-line-${i}`, html: icon('copy', 13) });
         b.addEventListener('click', () => this.host.copyMeasure(i));
         // "거리·각도"도 번역층이 옮긴다(값과 축 이름은 사전 틀이 그대로 끼운다 — 31차 전에는 다른 언어에서도 한국어로 남았다)
-        return h('div', { class: 'ml-line' }, h('span', {}, measureLine(m, d.units, mm)), b);
+        return h('div', { class: 'ml-line' }, h('span', { id: `ml-line-${i}` }, measureLine(m, d.units, mm)), b);
       });
       const all = h('button', { class: 'mini-btn' }, '모두 복사');
       all.addEventListener('click', () => this.host.copyMeasure('all'));
