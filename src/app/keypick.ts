@@ -312,6 +312,20 @@ export class KeyPick {
    */
   follow(measure: 'tape' | 'protractor' | null): void {
     this.setMode(!measure ? 'pick' : this.app.measureTool?.active ? measure : null);
+    // 310차: 앱은 걷기를 켜고 끌 때(문서를 바꿔 걷기가 끝날 때도) 도구 막대를 맞추며 여기를 부른다 — 캔버스 aria-keyshortcuts를 걷기에 맞춘다
+    this.aria();
+  }
+
+  /**
+   * 310차: 캔버스 aria-keyshortcuts(KEY_SHORTCUTS)는 가상 커서를 켤 수 있을 때만 — 방식이 있고 걷지 않을 때. 걷는 동안 코어는 가상 커서 키를 받지 않아
+   * (keyboardKey — 걷기면 커서를 끄고 넘긴다: 화살표는 걷기·돌기, Enter는 아무 일도 하지 않음) 적힌 Enter가 듣지 않았다. 같은 값이면 건드리지 않는다
+   */
+  private aria(): void {
+    const cv = this.v.canvas;
+    const want = this.mode && this.v.navigation !== 'walk' ? KEY_SHORTCUTS : null;
+    if (cv.getAttribute('aria-keyshortcuts') === want) return;
+    if (want) cv.setAttribute('aria-keyshortcuts', want);
+    else cv.removeAttribute('aria-keyshortcuts');
   }
 
   /**
@@ -377,7 +391,6 @@ export class KeyPick {
   }
 
   private apply(): void {
-    const cv = this.v.canvas;
     // 127차: 줄자·각도기면 키 밖의 변화 뒤 가라앉은 커서 자리 글을 측정 도구가 이 알림 칸에 쓰게 하고(코어 커서가 켜졌을 때만), 아니면 거둔다
     const say = (t: string): void => {
       if (this.v.keyboardCursor) this.write(t);
@@ -385,7 +398,7 @@ export class KeyPick {
     this.app.measureTool?.keyWatch?.(this.mode && this.mode !== 'pick' ? say : null);
     if (!this.mode) {
       this.v.setKeyboardSnap(false);
-      cv.removeAttribute('aria-keyshortcuts');
+      this.aria();
       this.write('');
       return;
     }
@@ -416,7 +429,7 @@ export class KeyPick {
       const hint = KEY_MEASURE_HINT.map((t) => uiText(t)).join(M.hintJoin);
       this.v.setKeyboardSnap({ pickCycle: false, messages, announce: (a) => this.sayMeasure(a, M, hint) });
     }
-    cv.setAttribute('aria-keyshortcuts', KEY_SHORTCUTS);
+    this.aria();
   }
 
   /** 줄자·각도기 알림: 커서를 켜고 옮길 때마다 측정 도구의 그 자리 추정 글, 끌 때 끈 글(Enter 찍기는 handleKey가 알린다) */

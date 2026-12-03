@@ -730,7 +730,7 @@ export class SkpViewerApp implements PanelHost {
     const twoPointBtn = h('button', { class: 'mb-btn', title: '2점 투시: 세로선을 곧게(수평으로 보고 렌즈를 위아래로 옮김)', 'aria-pressed': 'false' }, '2점 투시');
     twoPointBtn.addEventListener('click', () => this.setTwoPoint(!this.twoPointOn));
     // 걷는 동안만: 바닥 따라가기(중력)·벽 앞 멈춤(부딪힘) — SketchUp 걷기처럼 처음엔 둘 다 켬
-    const gravityBtn = h('button', { class: 'mb-btn', title: '중력: 바닥·계단을 따라 걷기(끄면 Q/E로 위아래)', 'aria-pressed': 'true', hidden: true }, '중력');
+    const gravityBtn = h('button', { class: 'mb-btn', title: '중력: 바닥·계단을 따라 걷기(끄면 E/Q로 위아래)', 'aria-pressed': 'true', hidden: true }, '중력');
     gravityBtn.addEventListener('click', () => this.setWalkGravity(!this.walkGravity));
     const collideBtn = h('button', { class: 'mb-btn', title: '부딪힘: 벽·면을 지나가지 않기', 'aria-pressed': 'true', hidden: true }, '부딪힘');
     collideBtn.addEventListener('click', () => this.setWalkCollide(!this.walkCollide));
@@ -2686,7 +2686,7 @@ export class SkpViewerApp implements PanelHost {
   private stick!: WalkStick;
 
   /**
-   * 걷기(SketchUp 걷기·둘러보기·카메라 위치 정하기): 끌기 = 제자리에서 둘러보기, 휠·W/S·↑/↓ = 앞뒤, A/D = 옆, ←/→ = 돌기, Q/E·PageUp/PageDown = 위아래,
+   * 걷기(SketchUp 걷기·둘러보기·카메라 위치 정하기): 끌기 = 제자리에서 둘러보기, 휠·W/S·↑/↓ = 앞뒤, A/D = 옆, ←/→ = 돌기, E/Q·PageUp/PageDown = 위·아래(310차 — 카메라 띠 안내도 E/Q),
    * 두 번 누르기 = 그 자리에 눈높이(5′6″)로 서기. 원근으로 바꾸고 측정·2점 투시·장면 재생은 끈다. 휴대폰은 조이스틱으로 걷는다.
    * 코어 0.8.0 중력(바닥·계단 따라가기 — 그동안 위아래 키는 듣지 않는다)·부딪힘(벽 앞 멈춤)은 카메라 띠에서 켜고 끈다(처음엔 켬)
    */
@@ -2797,8 +2797,8 @@ export class SkpViewerApp implements PanelHost {
             ? touch
               ? '한 손가락 끌기: 둘러보기 · 조이스틱: 걷기 · 두 손가락: 벌려 앞으로·끌어 옆/위아래 · 두 번 누르기: 그 자리에 서기'
               : this.walkGravity
-                ? '끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기(중력을 끄면 Q/E로 위아래)'
-                : '끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · Q/E: 위아래 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기'
+                ? '끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기(중력을 끄면 E/Q로 위아래)'
+                : '끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · E/Q: 위아래 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기'
             : persp
               ? '시야각을 바꾸거나 걷기·2점 투시를 켭니다'
               : '평행 투영에서는 시야각을 쓰지 않습니다',
