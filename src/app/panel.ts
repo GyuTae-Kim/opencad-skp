@@ -198,7 +198,8 @@ export class Panel {
   readonly el: HTMLElement;
   private readonly tabsEl: HTMLElement;
   private readonly body: HTMLElement;
-  private readonly foot: HTMLElement;
+  /** 아래 띠(알림 칸) — 앱이 장면 재생 동안 알림을 끈다(322차) */
+  readonly foot: HTMLElement;
   private doc: SkpDoc | null = null;
   /** 최근 측정 목록을 펼쳐 두었는지(다시 그려도 지킨다) */
   private logOpen = false;

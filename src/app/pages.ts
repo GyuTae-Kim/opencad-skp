@@ -492,10 +492,14 @@ export function nextSlide(order: readonly number[], current: number | null, loop
   return loop || started === 0 ? order[0]! : null;
 }
 
-/** 장면 하나를 보이는 시간(ms): 전환 시간(카메라 옮기기, 앱은 4초에서 자른다) + 지연 시간(없으면 1초) */
+/**
+ * 장면 하나를 보이는 시간(ms): 전환 시간(카메라 옮기기, 앱은 4초에서 자른다) + 지연 시간(없으면 1초).
+ * 322차(WCAG 2.3.1 세 번 번쩍임): 0.5초 밑으로 내리지 않는다(1초에 두 번까지) — 모형 「장면 전환 사용」을 끄고 지연을 0으로 두면 0 ms마다 장면(배경·그림 꼴·
+ * 그림자·카메라)을 바꿔 1초에 셋을 훨씬 넘게 화면 밝기가 바뀔 수 있었다. 0.5초 넘는 장면 시간은 그대로다
+ */
 export function slideDurationMs(page: Pick<SkpPageMeta, 'delay'>, transitionS: number): number {
   const t = Number.isFinite(transitionS) && transitionS > 0 ? Math.min(transitionS, 4) : 0;
-  return Math.round((t + delaySeconds(page)) * 1000);
+  return Math.max(500, Math.round((t + delaySeconds(page)) * 1000));
 }
 
 // 227차: 장면 전환 진행·카메라(easeInOut·transitionProgress·transitionCamera — 코어 lerpCamera)는 장면 카메라 조각(scenecam.ts)에

@@ -85,6 +85,9 @@ describe('장면 재생', () => {
   it('한 장면 시간 = 전환(4초에서 자름) + 지연(없으면 1초)', () => {
     expect(slideDurationMs({ delay: 3 }, 2)).toBe(5000);
     expect(slideDurationMs({}, 10)).toBe(5000);
-    expect(slideDurationMs({ delay: 0 }, 0)).toBe(0);
+    // 322차(WCAG 2.3.1): 0.5초 밑으로 내리지 않는다(전에는 0 — 0 ms마다 장면을 바꿈, motion322)
+    expect(slideDurationMs({ delay: 0 }, 0)).toBe(500);
+    expect(slideDurationMs({ delay: 0.2 }, 0.2)).toBe(500);
+    expect(slideDurationMs({ delay: 0.3 }, 0.3)).toBe(600);
   });
 });
