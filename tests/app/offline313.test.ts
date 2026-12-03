@@ -177,24 +177,58 @@ describe('313차 (B) main 배포 실패가 묻히지 않는다 — PR 시험 조
     if (!/\npermissions:\n {2}contents: read\n/.test(ci)) bad.push('ci.yml 위 권한이 바뀜');
     for (const f of ['deploy.yml', 'mobile-validation.yml']) if (/actions: (read|write)/.test(read(`.github/workflows/${f}`))) bad.push(`${f}에 actions 권한(이 단계 밖)`);
     if ((ci + read('.github/workflows/deploy.yml') + read('.github/workflows/mobile-validation.yml')).split(`- name: ${STEP}`).length - 1 !== 1) bad.push('경고 단계가 하나가 아님');
+    // 333차(NC 319차 꼴): 끝난 배포가 cancelled일 때만 그 실행의 작업 목록을 한 번 더(gh 부름 둘 — 목록·그 실행), 제한 값(분)은 deploy.yml 작업 제한과 같다
+    const limits = Object.fromEntries([...step.matchAll(/\n {10}(BUILD|TEST|DEPLOY)_LIMIT_MIN: (\d+)/g)].map((m) => [m[1]!.toLowerCase(), Number(m[2])]));
+    const deploy = read('.github/workflows/deploy.yml');
+    for (const name of ['build', 'test', 'deploy']) {
+      const want = Number(/^ {4}timeout-minutes: (\d+)\s*$/m.exec(job(deploy, name))?.[1] ?? NaN);
+      if (limits[name] !== want) bad.push(`${name} 제한 ${limits[name]}분 ≠ deploy.yml ${want}분`);
+    }
+    if (script.split(/\bgh /).length - 1 !== 2) bad.push(`gh 부름 ${script.split(/\bgh /).length - 1}(목록 하나·취소일 때 그 실행 하나여야)`);
+    const cancelled = script.slice(script.indexOf('cancelled*)'), script.indexOf('esac'));
+    if (!cancelled.includes('gh run view "${last##*/}" --repo "$GITHUB_REPOSITORY" --json jobs') || !/\|\| true\)/.test(cancelled)) bad.push('취소 갈래에 그 실행 작업 목록 받기·|| true 없음');
+    if (!cancelled.includes('::warning title=Main deploy timed out::') || !cancelled.includes('>> "$GITHUB_STEP_SUMMARY"')) bad.push('취소 갈래 경고 줄·작업 요약 줄 없음');
     expect(bad, bad.join('\n')).toEqual([]);
   });
 
-  it('셸: 실패·시간 끊김이면 경고 한 줄과 요약 한 줄, 성공·취소·gh 실패면 경고 없이 0으로 끝난다(가짜 gh)', () => {
+  it('셸: 실패·시간 끊김이면 경고 한 줄과 요약 한 줄, 성공·취소·gh 실패면 경고 없이 0으로 끝난다(가짜 gh) — 333차: 취소가 작업 제한에 닿았으면 경고(그 실행 한 번 더)', () => {
     const bad: string[] = [];
     // 작업 요약은 이 시험이 만든 임시 폴더 안 파일로(끝에 지움). 313차 #359: 요약을 표준 출력 장치 파일로 주었더니 GitHub 러너에서 vitest가 띄운 자식 셸은
     // 그것을 열지 못해(「No such device or address」) 실패했다 — 로컬 터미널에서만 열린다. tests/ci-devstdout313.test.ts가 그 꼴(장치 파일 경로 글자)을 막는다
     const dir = mkdtempSync(join(tmpdir(), 'offline313-'));
     let n = 0;
-    const run = (fake: string | null): { out: string; summary: string; code: number | null } => {
+    // 333차: 단계 env의 작업 제한(분)을 셸에 그대로(위 단언이 deploy.yml과 견줌)
+    const limits = Object.fromEntries([...step.matchAll(/\n {10}((?:BUILD|TEST|DEPLOY)_LIMIT_MIN): (\d+)/g)].map((m) => [m[1]!, m[2]!]));
+    /** 가짜 gh: run list는 거른 글(FAKE_GH) 그대로, run view는 FAKE_JOBS를 시스템 jq로 --jq 거르개에(a11yprefs315 꼴) — 비면 실패. 부른 기록은 CALLS 파일 */
+    const gh = String.raw`
+gh() {
+  echo "$*" >> "$CALLS"
+  if [ "$1 $2" = "run view" ]; then
+    local filter=""
+    while [ $# -gt 0 ]; do
+      case "$1" in --jq) filter="$2"; shift ;; esac
+      shift
+    done
+    if [ -z "$FAKE_JOBS" ]; then echo 'HTTP 502' >&2; return 1; fi
+    printf '%s' "$FAKE_JOBS" | jq -r "$filter"
+    return
+  fi
+  if [ -n "$FAKE_GH" ]; then printf '%s\n' "$FAKE_GH"; else echo 'HTTP 403: Resource not accessible by integration' >&2; return 1; fi
+}
+`;
+    const run = (fake: string | null, jobs = ''): { out: string; summary: string; code: number | null; views: number } => {
       const summaryFile = join(dir, `summary-${++n}.md`);
-      const gh = `gh() { if [ -n "$FAKE_GH" ]; then printf '%s\\n' "$FAKE_GH"; else echo 'HTTP 403: Resource not accessible by integration' >&2; return 1; fi; }\n`;
+      const callsFile = join(dir, `calls-${n}.txt`);
       const r = spawnSync('bash', ['-e', '-c', gh + script], {
         encoding: 'utf8',
-        env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'owner/repo', GITHUB_STEP_SUMMARY: summaryFile, ...(fake === null ? {} : { FAKE_GH: fake }) },
+        env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'owner/repo', GITHUB_STEP_SUMMARY: summaryFile, CALLS: callsFile, FAKE_JOBS: jobs, ...limits, ...(fake === null ? {} : { FAKE_GH: fake }) },
       });
-      return { out: r.stdout + r.stderr, summary: existsSync(summaryFile) ? readFileSync(summaryFile, 'utf8') : '', code: r.status };
+      const calls = existsSync(callsFile) ? readFileSync(callsFile, 'utf8') : '';
+      return { out: r.stdout + r.stderr, summary: existsSync(summaryFile) ? readFileSync(summaryFile, 'utf8') : '', code: r.status, views: calls.split('run view').length - 1 };
     };
+    /** 가짜 작업 목록: [이름, 결론, 걸린 초] — 시작은 같은 때 */
+    const jobsOf = (...list: [string, string, number][]): string =>
+      JSON.stringify({ jobs: list.map(([name, conclusion, s]) => ({ name, conclusion, startedAt: '2026-12-03T10:00:00Z', completedAt: new Date(Date.parse('2026-12-03T10:00:00Z') + s * 1000).toISOString().replace('.000Z', 'Z') })) });
     try {
       if (!script) bad.push('셸 몸통 없음');
       else {
@@ -203,10 +237,33 @@ describe('313차 (B) main 배포 실패가 묻히지 않는다 — PR 시험 조
           const r = run(`${c} 9729f902 ${url}`);
           if (r.code !== 0 || r.out.split('::warning title=Main deploy failed::').length - 1 !== 1 || !r.out.includes(url)) bad.push(`${c}: 끝 ${r.code} · ${r.out.trim()}`);
           if (r.summary.split('Main deploy failed:').length - 1 !== 1 || !r.summary.includes(`${c} 9729f902 ${url}`)) bad.push(`${c}: 작업 요약 「${r.summary.trim()}」 — 실패 줄 하나여야`);
+          if (r.views !== 0) bad.push(`${c}: 그 실행 작업 목록을 ${r.views}번 받음(취소일 때만)`);
         }
         for (const fake of ['success 7b5e3459 ' + url, 'cancelled 4c51bf53 ' + url, '', null]) {
           const r = run(fake);
           if (r.code !== 0 || r.out.includes('::warning') || r.summary !== '') bad.push(`${fake ?? 'gh 실패'}: 끝 ${r.code} · ${r.out.trim()} · 요약 「${r.summary.trim()}」`);
+          if (r.views !== (fake?.startsWith('cancelled') ? 1 : 0)) bad.push(`${fake ?? 'gh 실패'}: 그 실행 작업 목록 받기 ${r.views}번`);
+        }
+        // 333차: 취소된 배포 — 사이트를 내는 작업이 제한(분 × 60)에 30초 안으로 닿았으면 경고·요약 한 줄, 뒤 병합에 밀린 짧은 취소·기준 보고서·성공 작업은 조용히
+        const cancel = `cancelled 4c51bf53 ${url}`;
+        const hits: [string, [string, string, number][], string | null][] = [
+          ['시험 조각 15분', [['build', 'success', 20], ['test (3/5)', 'cancelled', 900], ['deploy', 'skipped', 0]], 'test (3/5) 900s'],
+          ['빌드 9분 35초', [['build', 'cancelled', 575]], 'build 575s'],
+          ['올리기 14분 50초', [['deploy', 'cancelled', 890]], 'deploy 890s'],
+          ['뒤 병합에 밀림(58초)', [['build', 'cancelled', 58], ['test (1/5)', 'cancelled', 58]], null],
+          ['빌드 9분 29초(30초 밖)', [['build', 'cancelled', 569]], null],
+          ['기준 보고서 15분(사이트 밖)', [['baseline-reports', 'cancelled', 900]], null],
+          ['성공한 긴 작업', [['test (2/5)', 'success', 900]], null],
+        ];
+        for (const [what, list, want] of hits) {
+          const r = run(cancel, jobsOf(...list));
+          const warned = r.out.split('::warning title=Main deploy timed out::').length - 1;
+          if (r.code !== 0 || r.views !== 1) bad.push(`${what}: 끝 ${r.code} · 작업 목록 받기 ${r.views}번`);
+          if (want === null) {
+            if (warned || r.summary !== '') bad.push(`${what}: 경고가 나옴 — ${r.out.trim()} · 요약 「${r.summary.trim()}」`);
+          } else if (warned !== 1 || !r.out.includes(want) || r.summary.split('Main deploy timed out:').length - 1 !== 1 || !r.summary.includes(`(${want})`)) {
+            bad.push(`${what}: 경고·요약 한 줄(${want})이어야 — ${r.out.trim()} · 요약 「${r.summary.trim()}」`);
+          }
         }
       }
     } finally {

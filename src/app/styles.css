@@ -2026,6 +2026,11 @@ button.scene-card.sel {
   flex-basis: 100%;
 }
 
+/* 333차(WCAG 1.4.8 긴 줄): 넓은 화면 걷기 키 안내가 한 줄로 독일어 97.5em(195자)·한국어 69.5em이었다 — 글 칸만 40em(라틴 80자·한글 40자)에서 줄을 바꾼다 */
+.cam-bar .mb-sub {
+  max-width: 40em;
+}
+
 .cam-bar .fov {
   display: flex;
   flex: 1 1 160px;
