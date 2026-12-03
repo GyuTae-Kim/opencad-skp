@@ -709,7 +709,8 @@ const loadAttrView = (): Promise<typeof import('./attrview')> =>
     (m) => (attrView = m),
     (err: unknown) => {
       console.error(err);
-      attrFail = attrFail < 0 ? 2 : 1;
+      // 313차: 끊긴 동안 받지 못한 것은 다시 시도 뒤 또 받지 못함(새로 고침)으로 세지 않는다(panel.ts needTabs와 같은 까닭)
+      attrFail = attrFail < 0 && navigator.onLine !== false ? 2 : 1;
       attrLoad = null;
       throw err;
     },
