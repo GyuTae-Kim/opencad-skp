@@ -3980,6 +3980,8 @@ IndexedDB 열기 `onerror`·`onblocked`·`versionchange`) 가득 차거나(`Quot
   (코어는 E 위·Q 아래 — 142차가 바로 가기 안내만 고치고 이 줄은 남겼음) → 원문 「E/Q: 위아래」, 네 사전 「E/Q: up/down」·「E/Q: hoch/runter」·「E/Q: 上下」·「E/Q：上下」
   (영어·독일어는 이미 down/up로 맞았던 것을 같은 차례로). (2) 걷는 동안 캔버스 `aria-keyshortcuts`가 「ArrowLeft ArrowRight ArrowUp ArrowDown Enter」 그대로였습니다 — 코어는 걷기면
   가상 커서 키를 받지 않아(Enter는 아무 일도 하지 않고 화살표는 걷기·돌기) 적힌 키가 듣지 않았습니다 → 걷는 동안은 빼고, 걷기를 끝내면(Esc·T 줄자·새 문서) 다시 적습니다(keypick.ts — 키 동작 그대로).
+  (3) 리드 검토가 찾은 같은 꼴: 중력을 켠 걷기 안내 「…(중력을 끄면 Q/E로 위아래)」와 중력 단추 풍선 글 「…(끄면 Q/E로 위아래)」도 「up and down with Q/E」·「mit Q/E hoch und runter」·
+  「Q/Eで上下」·「Q/E 上下」로 Q가 위로 읽혀, 원문·사전 넷을 「E/Q」 차례로 맞췄습니다(시험은 세 줄을 다섯 언어로 — 쌍점 없이 낱말과 함께 쓴 꼴도).
 - 그대로 둔 것: Ctrl+A·⌘+A, Ctrl+T·⌘+Shift+A 칩 쌍은 판마다 그 판 칩만 듣습니다(Windows·Linux Ctrl, Mac ⌘ — SketchUp 도움말과 같은 쌍 표기). 표 밖에서 일하는 키(메뉴 키, 도구 막대·탭 Home·End,
   가르개 Space, 나무 줄 Enter·Space, 찾기 칸 Esc, 측정값 칸 `.`·`,`·`-`, 고르기 방식 Enter로 커서 켜기)는 모두 되돌릴 수 있는 일이고, 문서 닫기·숨김 모두 풀기·설정 바꾸기 키는 없습니다.
   줄자 시작점 전 화살표처럼 측정 차례에 따라 듣는 키는 표 줄의 조건과 같습니다.
