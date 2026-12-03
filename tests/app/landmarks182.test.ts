@@ -207,7 +207,9 @@ describe('화면 영역의 랜드마크(182차 — WCAG 1.3.1·2.4.1)', () => {
       .map((f) => readFileSync(resolve(SRC, f), 'utf8'))
       .join('\n');
     const count = (re: RegExp): number => all.match(re)?.length ?? 0;
-    expect([/h\(\s*'header'/g, /h\(\s*'main'/g, /h\(\s*'footer'/g, /h\(\s*'aside'/g, /h\(\s*'nav'/g, /role: 'search'/g, /role: 'region'/g, /h\('section', \{[^}]*aria-label/g].map(count)).toEqual([1, 1, 1, 1, 0, 1, 1, 1]);
+    // 320차: 쓴 역할이 있는 section(패널 묶음 절 — role group)은 region이 아니라 이름이 있어도 세지 않는다
+    expect([/h\(\s*'header'/g, /h\(\s*'main'/g, /h\(\s*'footer'/g, /h\(\s*'aside'/g, /h\(\s*'nav'/g, /role: 'search'/g, /role: 'region'/g, /h\('section', \{(?![^}]*role: )[^}]*aria-label/g].map(count)).toEqual([1, 1, 1, 1, 0, 1, 1, 1]);
+    expect(count(/h\('section', \{ class: 'psec', role: 'group', 'aria-labelledby': id \}/g)).toBe(1);
     expect(readFileSync(resolve(SRC, 'shortcuts.ts'), 'utf8')).toMatch(/role: 'dialog', 'aria-modal': 'true'/);
   });
 

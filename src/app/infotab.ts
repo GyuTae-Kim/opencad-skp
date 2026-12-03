@@ -29,7 +29,7 @@ import { latLonText, shadowTimeText, tzText } from './placetext';
 import { fileText as F, mix, nameText } from './filetext';
 import { fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
-import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, hint, keep, loadFail, row, section, selKey, type TabPanel } from './panel';
+import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, groupSection, hint, keep, loadFail, row, section, selKey, type TabPanel } from './panel';
 import { normalizeQuery, parentPath, searchOutline, searchTree } from './search';
 import { sunForShadow } from './sun';
 import { NODE_HIDDEN, NODE_MORE, childrenOf, isSplit, nodeDefinition, nodeName, nodePath, nodeTag, treeDefinitionCounts, type PickMode, type TreeView } from './tree';
@@ -153,12 +153,13 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTM
       card.addEventListener('click', () => applyPage(i));
       grid.append(card);
     });
-    out.push(section(`장면 ${fmtCount(d.pages.length)}개`, hint('누르면 그 장면으로 바꿉니다(카메라·숨긴 태그·숨긴 개체·단면·스타일·그림자·그리기 축 중 장면이 기억하는 것). PageUp·PageDown으로도 넘깁니다.'), grid));
+    // 320차: 카드 무리는 제목 이름의 묶음(panel.ts groupSection — 장면 그림도)
+    out.push(groupSection(`장면 ${fmtCount(d.pages.length)}개`, hint('누르면 그 장면으로 바꿉니다(카메라·숨긴 태그·숨긴 개체·단면·스타일·그림자·그리기 축 중 장면이 기억하는 것). PageUp·PageDown으로도 넘깁니다.'), grid));
   } else if (scenes.length) {
     const grid = h('div', { class: 'scene-grid' });
     for (const sc of scenes.slice(0, 100))
       grid.append(h('figure', { class: 'scene-card', title: sc.name, translate: 'no' }, h('img', { src: sc.url, alt: '', loading: 'lazy', decoding: 'async' }), h('figcaption', {}, sc.name)));
-    out.push(section(`장면 그림 ${fmtCount(scenes.length)}개`, hint('파일 안의 장면 미리보기 그림입니다(장면 목록을 읽지 못한 파일).'), grid));
+    out.push(groupSection(`장면 그림 ${fmtCount(scenes.length)}개`, hint('파일 안의 장면 미리보기 그림입니다(장면 목록을 읽지 못한 파일).'), grid));
   }
   const warns = s.warnings ?? [];
   // 54차: 3D 뷰어 코어가 장면을 받으며 빼거나 고쳐 그린 깨진 입력(코어 0.50.0 sceneIssues)을 해석기 경고 뒤로 잇는다
@@ -671,14 +672,18 @@ function renderDefinitions(p: TabPanel, d: SkpDoc, defs: { name: string; count: 
     bindPick(p, tr, d, sel);
     tbody.append(tr);
   }
-  p.body.append(
-    section(
-      title,
-      hint('줄을 누르면 그 정의의 인스턴스를 모두 고르고, 두 번 누르면 그것들에 맞춰 봅니다.'),
-      h('table', { class: 'ptable' }, h('thead', {}, h('tr', {}, h('th', {}, '정의'), h('th', { class: 'num' }, '개수'))), tbody),
-    ),
+  // 320차: 표 이름은 절 제목(WCAG 1.3.1 — 머리 칸은 있어도 이름이 없어 표 목록·표에 들어갈 때 무슨 표인지 들리지 않았다). id는 그릴 때마다 차례로(문서에 하나)
+  const id = `defs-${++defsSeq}`;
+  const sec = section(
+    title,
+    hint('줄을 누르면 그 정의의 인스턴스를 모두 고르고, 두 번 누르면 그것들에 맞춰 봅니다.'),
+    h('table', { class: 'ptable', 'aria-labelledby': id }, h('thead', {}, h('tr', {}, h('th', {}, '정의'), h('th', { class: 'num' }, '개수'))), tbody),
   );
+  sec.querySelector('h3')!.id = id;
+  p.body.append(sec);
 }
+/** 320차: 정의 표 제목 id 차례 */
+let defsSeq = 0;
 
 function indent(depth: number): number {
   return 4 + (depth - 1) * 14;
