@@ -79,7 +79,8 @@ const VOID_SITES: Record<string, How> = {
   'infotab.ts loadAttrView': { n: 1, near: /\.then\(put, fail\)/ },
   // P28 주소 인자 열기·P2 설치 앱 파일·P30 서비스 워커·P27 번역층
   'main.ts app.launch': { n: 1, inner: [['src/app/app.ts', 'openSample'], ['src/app/app.ts', 'openUrl'], OPEN_BLOB, ['src/app/recent.ts', 'take'], ['src/app/recent.ts', 'sweepShared'], ['src/app/recent.ts', 'open']] },
-  'main.ts app.openFile': { n: 1, inner: [OPEN_BLOB, KEEP_RECENT] },
+  // 312차: 설치 앱 파일 열기도 openFirst(여럿이면 첫 파일을 연 뒤 안내 — 거절은 openFile과 같은 길)
+  'main.ts app.openFirst': { n: 1, inner: [['src/app/app.ts', 'openFirst', /await this\.openFile\(f\)/], OPEN_BLOB, KEEP_RECENT] },
   'main.ts registerServiceWorker': { n: 1, inner: [['node_modules/opencad-site-kit/pwa/client.ts', 'registerServiceWorker']], core: 'site-kit — 등록 실패를 null로(셈 밖)' },
   'main.ts installLocalization': { n: 1, inner: [['src/app/i18n.ts', 'installLocalization', /\.then\(\(\) => \{ active = language; \}, \(e: unknown\) => \{ fail\(language, e\)/]] },
   // P20 파일 지문(두 갈래)·P21 동기(boolean)

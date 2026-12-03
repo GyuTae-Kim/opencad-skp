@@ -21,6 +21,9 @@
         } catch (e) {}
         if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         document.documentElement.setAttribute('data-theme', t);
+        // 머리 색(독립 창 상태 표시줄·주소 막대)도 첫 그림부터 그 테마로 — 앱을 세운 뒤 applyTheme가 쓰는 값과 같게(312차, 밝은 테마의 어두운 색 번쩍임)
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#1b2027' : '#f4f5f7');
       })();
     </script>
     <style>

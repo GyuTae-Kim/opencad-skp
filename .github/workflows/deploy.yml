@@ -27,6 +27,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
+      # 312차: 검사(npm run build의 check:seo·check:i18n·test:seo) 실패 까닭 줄을 annotations로(휴대폰 검사와 같은 맞추개 — 명령 그대로)
+      - name: Show check failures as annotations
+        run: echo "::add-matcher::.github/check-failure-matcher.json"
       - uses: actions/setup-node@v5
         with:
           node-version: 22

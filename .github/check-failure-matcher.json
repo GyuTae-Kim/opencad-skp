@@ -1,0 +1,13 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "opencad-site-checks",
+      "pattern": [
+        {
+          "regexp": "^\\s*(AssertionError \\[ERR_ASSERTION\\]: .+|not ok \\d+ - .+)$",
+          "message": 1
+        }
+      ]
+    }
+  ]
+}

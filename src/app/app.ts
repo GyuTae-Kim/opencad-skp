@@ -3446,7 +3446,9 @@ export class SkpViewerApp implements PanelHost {
       // 178차: 한 글자 단축키를 끄는 길(WCAG 2.1.4 — 음성 입력이 친 글자가 명령으로 가지 않게). 끄면 3D 보기 밖 초점의 글자 키는 브라우저 몫
       { label: '3D 보기 밖에서도 한 글자 단축키(F·1~7·T·? 등)', checked: this.charKeysAnywhere, toggle: true, run: () => this.setCharKeysAnywhere(!this.charKeysAnywhere) },
       // 다른 웹페이지에 넣은 화면(iframe)에서는 방문 통계를 켜지 않으므로 그 설정도 두지 않는다
-      ...(isFramed() ? [] : [{ label: '방문 통계 설정', icon: 'lock', run: showAnalyticsSettings }])],
+      ...(isFramed() ? [] : [{ label: '방문 통계 설정', icon: 'lock', run: showAnalyticsSettings }]),
+      // 312차: 홈 화면 앱(독립 창 — 주소창·새로 고침 단추가 없다)은 앱 안에서 다시 읽는 길(그래픽 장치를 되찾지 못한 채 멈춘 화면 등). 보통 탭은 브라우저 단추
+      ...(media('(display-mode: standalone)')?.matches || (navigator as { standalone?: boolean }).standalone ? [{ label: '새로 고침', sep: true, run: () => location.reload() }] : [])],
     );
   }
 
