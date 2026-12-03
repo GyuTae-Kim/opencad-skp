@@ -1054,9 +1054,7 @@ export class SkpViewerApp implements PanelHost {
       e.preventDefault();
       this.dragDepth = 0;
       this.els.dropCover.hidden = true;
-      // 293차: 여러 파일을 놓으면 첫 파일만 연다 — 열었으면 그 사실을 가벼운 안내로(전에는 나머지를 말없이 버렸다. 떠 있는 해석 경고는 덮지 않는다)
-      const [f, ...more] = e.dataTransfer?.files ?? [];
-      if (f) void this.openFile(f).then((ok) => ok && more.length && this.showNotice('info', mix`놓은 파일 ${fmtCount(more.length + 1)}개 가운데 "${fileText(f.name)}"만 열었습니다`, '', true));
+      void this.openFirst(e.dataTransfer?.files ?? []);
     });
     // 293차: 앱이 그린 그림(재질 견본·정보 탭 미리보기·장면 카드·정의 칸)은 끌지 않는다 — 크롬·파이어폭스는 그림 끌기에 'Files'를 실어 「놓으면 엽니다」 덮개가 뜨고
     // 놓으면 그 그림을 열려다 「SketchUp 파일이 아닙니다」 알림이 떴다(STEP 290차 머리 줄 그림 꼴). 앱 밖에서 끌어온 그림 파일은 그대로
@@ -1137,6 +1135,18 @@ export class SkpViewerApp implements PanelHost {
     const name = baseName(file.name);
     const ok = await this.openBlob(name, file, seq, attempt);
     if (ok) void this.keepRecent(file, name);
+    return ok;
+  }
+
+  /**
+   * 293차: 여러 파일이면 첫 파일만 연다 — 열었으면 그 사실을 가벼운 안내로(전에는 나머지를 말없이 버렸다. 떠 있는 해석 경고는 덮지 않는다).
+   * 305차: 끌어 놓기와 다른 웹페이지에 넣은 화면(부모 페이지가 넘긴 파일 — main.ts)이 함께 쓴다(전에는 넣은 화면이 나머지를 말없이 버렸다)
+   */
+  async openFirst(files: Iterable<File>): Promise<boolean> {
+    const [f, ...more] = files;
+    if (!f) return false;
+    const ok = await this.openFile(f);
+    if (ok && more.length) this.showNotice('info', mix`놓은 파일 ${fmtCount(more.length + 1)}개 가운데 "${fileText(f.name)}"만 열었습니다`, '', true);
     return ok;
   }
 
