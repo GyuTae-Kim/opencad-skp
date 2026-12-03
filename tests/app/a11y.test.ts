@@ -432,7 +432,8 @@ describe('제목 막대·도구 막대 버튼의 화면 읽기 이름(173차 —
     expect(shown.filter((c) => c.named).map((c) => c.label)).toEqual(['예제 열기', '그림 저장']);
     const exporter = readFileSync(resolve(__dirname, '../../src/app/exporter.ts'), 'utf8');
     expect(app).toContain("html: `${icon('sample')}<span>예제 열기</span>`");
-    expect(app).toContain("label: '그림 저장…'");
+    // 332차: 보기 설정 메뉴 항목은 장면 카메라 조각(scenecam.ts moreMenu — 첫 화면 JS 덜기)이 만든다
+    expect(readFileSync(resolve(__dirname, '../../src/app/scenecam.ts'), 'utf8')).toContain("label: '그림 저장…'");
     expect(exporter).toContain("'aria-label': '그림 저장'");
     for (const lang of ['en', 'de', 'ja', 'zh-CN']) {
       const dict = JSON.parse(readFileSync(resolve(__dirname, `../../site/locales/${lang}.json`), 'utf8')) as Record<string, string>;

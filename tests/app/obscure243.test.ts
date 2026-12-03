@@ -155,9 +155,10 @@ const FLOAT: Readonly<Record<string, Float>> = {
 
 // ───────────────────────── 3D 보기 칸(app.ts 차례) ─────────────────────────
 
-/** app.ts 769 `stage` 자식 차례(같은 z면 DOM 뒤가 위) + 그 뒤 그림 저장 창(exporter.ts — parent = stage) */
+/** app.ts 769 `stage` 자식 차례(같은 z면 DOM 뒤가 위) + 그 뒤 그림 저장 창(exporter.ts — parent = stage). 332차: 알림은 장면 탭 바로 뒤(navorder332 — z 6이라 덮는 셈 그대로) */
 const STAGE: readonly (readonly [name: string, sel: string])[] = [
   ['sceneTabs', '.scene-tabs'],
+  ['notice', '.notice'],
   ['viewHost', '.view-host'],
   ['measureBar', '.measure-bar'],
   ['selBar', '.measure-bar'],
@@ -165,7 +166,6 @@ const STAGE: readonly (readonly [name: string, sel: string])[] = [
   ['vcb', '.vcb'],
   ['stick', '.walk-stick'],
   ['start', '.start'],
-  ['notice', '.notice'],
   ['busy', '.busy'],
   ['updateBar', '.update-bar'],
   ['exportDialog', '.export-dialog'],
@@ -282,7 +282,7 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
   it('3D 보기 칸 차례(app.ts)와 바탕 z: 3D 보기는 쌓임 맥락이 아니고, 장면 탭·띠·측정값 칸·처음 화면 3 < 알림·그림 저장 창 6 < 진행·새 판 띠 7 < 사용자가 연 층', () => {
     const app = SRC('src/app/app.ts');
     const line = /const stage = h\('div', \{ class: 'stage' \}, ([^)]*)\);/.exec(app)?.[1];
-    expect(line?.split(', ')).toEqual(['sceneTabs', 'viewHost', 'measureBar', 'selBar', 'camBar', 'this.vcb.el', 'this.stick.el', 'start', 'notice', 'busy', 'updateBar']);
+    expect(line?.split(', ')).toEqual(['sceneTabs', 'notice', 'viewHost', 'measureBar', 'selBar', 'camBar', 'this.vcb.el', 'this.stick.el', 'start', 'busy', 'updateBar']);
     // 그림 저장 창은 그 뒤(3D 보기 칸 끝에 붙임)
     expect(app).toMatch(/new m\.ExportDialog\(\{[^\n]*\}, stage\);/);
     expect(SRC('src/app/exporter.ts')).toContain('this.parent.append(el);');

@@ -270,8 +270,9 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
 
   it('(나) 판정 근거: 3D 보기 칸의 DOM 차례·띠 안 차례·떠 있는 창과 메뉴의 초점 이동·모달 inert·알림 칸 역할(소스 글)', () => {
     const app = read('app/app.ts');
-    // stage DOM 차례: 장면 탭(화면 위) → 3D 보기 → 띠 셋(화면 아래 가운데) → 측정값 칸 → 조이스틱 → 처음 화면 → 알림 → 여는 중 → 새 판 띠, 그림 저장 창은 stage 끝에 붙음
-    expect(app).toContain(`const stage = h('div', { class: 'stage' }, sceneTabs, viewHost, measureBar, selBar, camBar, this.vcb.el, this.stick.el, start, notice, busy, updateBar);`);
+    // stage DOM 차례: 장면 탭(화면 위) → 알림(장면 탭 아래 — 332차 navorder332: 화면 위인데 아래 띠 뒤였다) → 3D 보기 → 띠 셋(화면 아래 가운데) → 측정값 칸 → 조이스틱 →
+    // 처음 화면 → 여는 중 → 새 판 띠(여는 중 덮개와 z가 같아 뒤 — 결정 거리), 그림 저장 창은 stage 끝에 붙음
+    expect(app).toContain(`const stage = h('div', { class: 'stage' }, sceneTabs, notice, viewHost, measureBar, selBar, camBar, this.vcb.el, this.stick.el, start, busy, updateBar);`);
     expect(app).toMatch(/new m\.ExportDialog\([^\n]*, stage\);/);
     // 측정 띠 안: 결과 글 → 버튼 → 기록 목록(펼치기 버튼 aria-controls) → 잠깐 알림, 잠글 방향 줄은 띠 끝(잠금 버튼 aria-controls), 띠 안 측정값 칸은 버튼 뒤 기록 앞
     expect(app).toMatch(/'aria-label': '측정', hidden: true \},\s*measureText,\s*h\('div', \{ class: 'mb-acts' \}, measureGuide, measureLock, measureCopy, measureLogBtn, measureClear, measureClose\),\s*measureLogEl,\s*measureFlash,\s*\);/);

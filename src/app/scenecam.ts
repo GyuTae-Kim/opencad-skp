@@ -15,9 +15,10 @@
  * 처음 화면에서 부르는 sameSceneFit(보기 기록 필드 초기값)과 doc.ts가 부르는 읽기 함수는 pages.ts에 남긴다.
  * - 318차: 표준 뷰 메뉴 항목(viewMenu — 표준 뷰 차례 VIEW_MENU와 끝의 확대·축소). 메뉴는 문서·뷰어가 있을 때만 열려 이 조각이 늘 있다.
  * - 323차: 좁은 화면 단면 메뉴 항목(sectionMenu — 같은 까닭: 첫 화면 조각에 건너뛰기 링크 자리).
+ * - 332차: 보기 설정 메뉴 항목(moreMenu — 첫 화면 JS 덜기: 여는 중 메뉴 닫기·알림 상자 초점 두 고침 자리).
  * 규칙은 비공개 참조 뷰어의 카메라·장면 코드와 그쪽 형식 명세에서 옮겼다.
  */
-import type { Box3, RenderMode, SectionAxis, ViewName, Viewer3d } from 'opencad-viewer3d';
+import type { Box3, Projection, RenderMode, SectionAxis, ViewName, Viewer3d } from 'opencad-viewer3d';
 import { DEFAULT_FOV, basisFromAngles, cameraBasis, cameraEye, dirToAngles, lerpCamera, type CameraState } from 'opencad-viewer3d/camera';
 import { VIEW_LABELS, viewKeyOf } from 'opencad-viewer3d/viewkeys';
 import type { SkpAxesMeta, SkpCameraMeta, SkpPageMeta, SkpStyleMeta, Vec3 } from '../meta';
@@ -87,6 +88,98 @@ export function sectionMenu(app: SectionMenuHost): ViewMenuItem[] {
     })),
     { label: '자르는 쪽 뒤집기', icon: 'flip', sep: true, disabled: !sec, run: () => app.flipSection() },
     { label: '잘린 면 채우기', checked: app.sectionFill, toggle: true, run: () => app.setSectionFill(!app.sectionFill) },
+  ];
+}
+
+/** 보기 설정 메뉴를 여는 앱(SkpViewerApp — 꼴만, 값으로 가져오지 않는다. 휴대폰·손가락 기기 판정과 그리기 방식 표는 앱이 넘긴다) */
+export interface MoreMenuHost {
+  readonly history: { canBack(): boolean; canForward(): boolean };
+  readonly projection: Projection;
+  readonly renderMode: RenderMode;
+  readonly gridOn: boolean;
+  readonly cubeOn: boolean;
+  readonly axesOn: boolean;
+  readonly fileBg: boolean;
+  readonly profilesOn: boolean;
+  readonly backEdgesOn: boolean;
+  readonly colorByTag: boolean;
+  readonly shadowsOn: boolean;
+  readonly fogOn: boolean;
+  readonly aoOn: boolean;
+  readonly aoMovingOff: boolean;
+  readonly walking: boolean;
+  readonly twoPointOn: boolean;
+  readonly fullscreenOn: boolean;
+  /** 측정 도구 조각(안내 보이기·지우기 항목 — 문서를 열 때 받는다) */
+  readonly measureTool: { guideMenuItems(touch?: boolean): ViewMenuItem[] } | null;
+  readonly els: { readonly fovRange: HTMLInputElement; readonly walkBtn: HTMLElement };
+  viewBack(): void;
+  viewForward(): void;
+  setProjection(p: Projection): void;
+  setRenderMode(m: RenderMode): void;
+  toggleGrid(): void;
+  toggleCube(): void;
+  toggleAxes(): void;
+  setFileBackground(on: boolean): void;
+  setProfiles(on: boolean): void;
+  setBackEdges(on: boolean): void;
+  setColorByTag(on: boolean): void;
+  setShadows(on: boolean): void;
+  setFogOn(on: boolean): void;
+  setAmbientOcclusion(on: boolean): void;
+  setAoMovingOff(on: boolean): void;
+  setWalk(on: boolean): void;
+  setTwoPoint(on: boolean): void;
+  openCamBar(): void;
+  toggleFullscreen(): void;
+  savePng(): void;
+}
+
+/**
+ * 보기 설정 메뉴 항목(앱 toggleMoreMenu — 넓은 화면도): 외곽선·뒤 모서리·태그 색, 안내(측정 도구 조각), 그림자·안개·주변 가림, 걷기·2점 투시·시야각 띠, 전체 화면.
+ * 휴대폰(phone)은 넓은 화면 도구 막대에만 있는 단추(이전·다음 보기, 투영, 그리기 방식, 격자·뷰 큐브·좌표축·배경, 그림 저장 — 막대 차례 그대로)도 담는다.
+ * 332차: 앱 메서드에서 옮겼다 — 첫 화면 JS 덜기(318차 viewMenu·323차 sectionMenu 꼴, 메뉴는 문서·뷰어가 있을 때만 열려 이 조각이 늘 있다 — 처음 누름에 기다림 없음, 항목·차례 그대로)
+ */
+export function moreMenu(app: MoreMenuHost, phone: boolean, touch: boolean, modes: readonly (readonly [RenderMode, string, ...string[]])[]): ViewMenuItem[] {
+  return [
+    ...(phone
+      ? [
+          { label: '이전 보기', icon: 'back', disabled: !app.history.canBack(), run: () => app.viewBack() },
+          { label: '다음 보기', icon: 'forward', disabled: !app.history.canForward(), run: () => app.viewForward() },
+          { label: '원근 투영', checked: app.projection === 'perspective', sep: true, run: () => app.setProjection('perspective') },
+          { label: '평행 투영', checked: app.projection === 'orthographic', run: () => app.setProjection('orthographic') },
+          ...modes.map(([m, label], i): ViewMenuItem => ({ label, checked: app.renderMode === m, sep: i === 0, run: () => app.setRenderMode(m) })),
+          { label: '격자', checked: app.gridOn, toggle: true, sep: true, run: () => app.toggleGrid() },
+          { label: '뷰 큐브', checked: app.cubeOn, toggle: true, run: () => app.toggleCube() },
+          { label: '좌표축', checked: app.axesOn, toggle: true, run: () => app.toggleAxes() },
+          { label: '파일 배경 색', checked: app.fileBg, toggle: true, run: () => app.setFileBackground(!app.fileBg) },
+          // 332차(WCAG 3.2.3): 넓은 화면 도구 막대 차례 그대로 — 그림 저장은 격자·배경 묶음 다음 묶음(줄자·각도기 뒤)이고 보기 설정 메뉴 단추보다 앞이라
+          // 메뉴 항목(외곽선…)보다 앞(전에는 메뉴 맨 끝이라 휴대폰에서만 차례가 달랐다)
+          { label: '그림 저장…', icon: 'image', sep: true, run: () => app.savePng() },
+        ]
+      : []),
+    { label: '외곽선(윤곽 굵게)', checked: app.profilesOn, toggle: true, sep: true, run: () => app.setProfiles(!app.profilesOn) },
+    { label: '뒤 모서리(숨은 선에서 점선)', checked: app.backEdgesOn, toggle: true, run: () => app.setBackEdges(!app.backEdgesOn) },
+    { label: '태그 색으로 칠하기', checked: app.colorByTag, toggle: true, run: () => app.setColorByTag(!app.colorByTag) },
+    // 줄자·각도기로 둔 안내점·안내선 보이기·이 파일의 안내 모두 지우기(측정 도구 조각이 항목을 준다 — 문서를 열 때 받는다), 손가락 기기는 안내 모두 고르기도
+    ...(app.measureTool?.guideMenuItems(touch) ?? []),
+    { label: '그림자(파일의 날짜·시각·위치)', checked: app.shadowsOn, toggle: true, sep: true, run: () => app.setShadows(!app.shadowsOn) },
+    { label: '안개', checked: app.fogOn, toggle: true, run: () => app.setFogOn(!app.fogOn) },
+    { label: '주변 가림(구석·틈 어둡게)', checked: app.aoOn, toggle: true, run: () => app.setAmbientOcclusion(!app.aoOn) },
+    { label: '움직이는 동안 주변 가림 끄기', checked: app.aoMovingOff, toggle: true, disabled: !app.aoOn, run: () => app.setAoMovingOff(!app.aoMovingOff) },
+    { label: '걷기(1인칭)', icon: 'walk', checked: app.walking, toggle: true, sep: true, run: () => app.setWalk(!app.walking) },
+    { label: '2점 투시', checked: app.twoPointOn, toggle: true, run: () => app.setTwoPoint(!app.twoPointOn) },
+    {
+      label: '시야각·카메라 띠…',
+      icon: 'camera',
+      run: () => {
+        // 연 띠로 초점을 옮긴다(키보드로 연 사람이 띠를 찾아가지 않아도 — 평행 투영이면 시야각이 꺼져 있어 걷기 단추로)
+        app.openCamBar();
+        const f = app.els.fovRange;
+        (f.disabled ? app.els.walkBtn : f).focus({ preventScroll: true });
+      },
+    },
+    ...(document.fullscreenEnabled ? [{ label: '전체 화면', icon: 'expand', checked: app.fullscreenOn, toggle: true, sep: true, run: () => app.toggleFullscreen() }] : []),
   ];
 }
 
