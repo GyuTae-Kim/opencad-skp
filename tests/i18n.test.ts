@@ -997,7 +997,8 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
         en: 'Drag the edge of the panel to change its width (or height, on narrow screens). Double-press to reset to original size',
         ja: 'パネルの端をドラッグすると、幅（画面が狭い場合は高さ）が変更されます。2回押すと元のサイズに',
         'zh-CN': '拖动面板边缘可更改宽度（窄屏幕上可更改高度）。按两次恢复原尺寸',
-        de: 'Ziehen Sie am Rand des Bedienfelds, um die Breite (bzw. Höhe auf schmalen Bildschirmen) zu ändern. Zweimal drücken, um zur Originalgröße zurückzukehren',
+        // 324차: 독일어 패널은 한 낱말 Panel(Bedienfeld → Panel — 패널 ✕·영역 이름과 같게)
+        de: 'Ziehen Sie am Rand des Panels, um die Breite (bzw. Höhe auf schmalen Bildschirmen) zu ändern. Zweimal drücken, um zur Originalgröße zurückzukehren',
       }],
     ];
     expect(want.map(([k]) => k)).toEqual(LEFT);

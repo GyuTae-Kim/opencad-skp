@@ -83,10 +83,11 @@ export class Vcb {
     const go = h('button', { class: 'vcb-btn', type: 'submit', title: KIND_TEXT.length.go, 'aria-label': KIND_TEXT.length.go, html: icon('enter', 16) });
     this.goBtn = go;
     this.label = h('label', { class: 'vcb-label', for: id }, KIND_TEXT.length.label);
-    // 안내점 지우기: 수를 함께 보여 측정 끝내기(✕)와 헷갈리지 않게
+    // 안내점 지우기: 수를 함께 보인다. 324차(WCAG 3.2.4): 아이콘은 같은 일(보기 설정 메뉴 「이 파일의 안내 모두 지우기」)·고른 안내 지우기와 같은 휴지통 —
+    // 전에는 ✕라 같은 측정 띠 안 측정 끝내기 ✕와 같은 그림이 다른 일을 했다(보이는 글·이름·풀이는 그대로)
     this.guideCount = h('span', { class: 'vcb-gn' });
     this.clearBtn = h('button', { class: 'vcb-btn vcb-clear', hidden: true }, this.guideCount);
-    this.clearBtn.insertAdjacentHTML('beforeend', icon('close', 12));
+    this.clearBtn.insertAdjacentHTML('beforeend', icon('trash', 12));
     this.clearBtn.addEventListener('click', () => {
       this.opts.onClearGuides();
       this.setGuides(0);

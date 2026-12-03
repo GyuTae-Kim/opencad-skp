@@ -79,7 +79,8 @@ describe('제목 막대·도구 막대 버튼의 이름이 다섯 언어 모두 
       ['원근 투영', 'de', 'Perspektive (Projektion)', '원근'],
       ['바닥 격자 (F7)', 'ja', '床の格子 (F7)', '격자'],
       ['바닥 격자 (F7)', 'de', 'Raster am Boden (F7)', '격자'],
-      ['패널 열기·닫기', 'de', 'Bedienfeld öffnen/schließen', '패널'],
+      // 324차(3.2.4): 독일어 패널은 패널 ✕·영역 이름·패널 탭과 같은 낱말 Panel로(보이는 글 「패널」도 Panel — 품음 그대로)
+      ['패널 열기·닫기', 'de', 'Panel öffnen/schließen', '패널'],
       ['표준 뷰 메뉴', 'de', 'Standardansichten-Menü', '표준 뷰'],
       ['OpenCAD 도구 목록(새 창)', 'de', 'OpenCAD-Tools-Liste (neues Fenster)', 'OpenCAD 도구'],
     ];
