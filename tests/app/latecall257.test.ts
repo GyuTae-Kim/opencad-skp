@@ -62,6 +62,8 @@ const ROWS: Record<string, Row> = {
   T20: { what: '가르개 화살표 되풀이가 멈춘 뒤 크기 저장(다음 키가 거둠, 지금 크기를 씀)', guards: ['거둠', '해 없음'], verdict: '통과' },
   T21: { what: '가상 커서 되풀이가 멈춘 뒤 알림 칸 다시 켜기(다음 글이 거둠, 그 칸의 마디만 다시 붙임)', guards: ['거둠', '해 없음'], verdict: '통과' },
   T22: { what: '되돌리기 되풀이가 멈춘 뒤 파일별 안내 저장(다음 저장·다른 파일 열기·떠남이 곧바로 쓰고 거둠)', guards: ['거둠', '해 없음'], verdict: '통과' },
+  // 317차: 최근 문서를 지운 뒤 되돌리기 단추의 1초 셈 — 10초(올림·초점 동안 더) 뒤 그 단추만 뗀다(알림이 먼저 닫히거나 덮였으면 숨은·떨어진 단추 — 해 없음, 쥔 바이트를 놓음)
+  T23: { what: '최근 문서 되돌리기 1초 셈(10초 뒤 그 단추만 뗌 — 다른 상태를 건드리지 않음)', guards: ['해 없음'], verdict: '통과', alone: true },
   R1: { what: '창 폭 바뀜 뒤 장면 맞춤(그때의 문서·맞춤을 읽음 — 새 문서는 같은 종횡비로 이미 맞춤)', guards: ['해 없음'], verdict: '통과', alone: true },
   R2: { what: '열기 중 한 프레임 쉬기(T2와 같은 줄)', guards: ['살아 있음'], verdict: '통과', alone: true },
   R3: {
@@ -90,7 +92,7 @@ const ROWS: Record<string, Row> = {
 /** src의 나중에 도는 부름(시계·그림 틀) — 파일(src 기준) → 그 파일 안 차례대로 표 줄(app.ts 2514·2991~2992는 두 프레임이라 둘씩) */
 const CALLS: Record<string, string[]> = {
   'app/annotations.ts': ['T1'],
-  'app/app.ts': ['R1', 'R2', 'T2', 'T3', 'T4', 'R3', 'R3', 'R4', 'R4', 'T20'],
+  'app/app.ts': ['T23', 'R1', 'R2', 'T2', 'T3', 'T4', 'R3', 'R3', 'R4', 'R4', 'T20'],
   'app/dimmarks.ts': ['T5'],
   'app/exporter.ts': ['T6', 'T7'],
   'app/flash.ts': ['T8', 'R5', 'T17'],
@@ -142,10 +144,10 @@ describe('257차 감사 표 — 나중에 도는 부름(소스 글)', () => {
       }
       if (r.verdict === '고침') expect(read(r.fix![0]), id).toMatch(r.fix![1]);
     }
-    // 셈: 시계 22(291차 +3·294차 +3)·그림 틀 부름 9(자리 일곱), 짝 없는 것 아홉(시계 다섯·그림 틀 넷), 고친 것 둘(R3·R4) — 언어 바꾸기(약속 뒤)는 아래 줄
+    // 셈: 시계 23(291차 +3·294차 +3·317차 +1)·그림 틀 부름 9(자리 일곱), 짝 없는 것 열(시계 여섯·그림 틀 넷), 고친 것 둘(R3·R4) — 언어 바꾸기(약속 뒤)는 아래 줄
     const ids = Object.values(CALLS).flat();
-    expect([ids.filter((x) => x[0] === 'T').length, ids.filter((x) => x[0] === 'R').length, new Set(ids.filter((x) => x[0] === 'R')).size]).toEqual([22, 9, 7]);
-    expect(Object.keys(ROWS).filter((id) => ROWS[id]!.alone)).toEqual(['T2', 'T6', 'T7', 'T16', 'T17', 'R1', 'R2', 'R3', 'R4']);
+    expect([ids.filter((x) => x[0] === 'T').length, ids.filter((x) => x[0] === 'R').length, new Set(ids.filter((x) => x[0] === 'R')).size]).toEqual([23, 9, 7]);
+    expect(Object.keys(ROWS).filter((id) => ROWS[id]!.alone)).toEqual(['T2', 'T6', 'T7', 'T16', 'T17', 'T23', 'R1', 'R2', 'R3', 'R4']);
     expect(Object.keys(ROWS).filter((id) => ROWS[id]!.verdict === '고침')).toEqual(['R3', 'R4']);
     // 약속 뒤 P17(언어 바꾸기): 바꾸기 차례 번호 — 늦게 온 앞 사전은 받음·받지 못함 모두 버린다
     expect(read('app/i18n.ts')).toMatch(/const mine = \+\+turn;\n\s*try \{ await loadLanguage\(next\); \} catch \(e\) \{ if \(mine === turn\) fail\(next, e\); return; \}\n\s*if \(mine !== turn\) return;\n/);

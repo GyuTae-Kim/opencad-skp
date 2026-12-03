@@ -811,6 +811,8 @@
   "최근 문서": "Zuletzt geöffnet",
   "최근 문서 목록을 모두 지웁니다(원래 파일은 그대로)": "Die ganze Liste der zuletzt geöffneten Dokumente leeren (die Originaldateien bleiben unverändert)",
   "최근 문서에서 지우기: {0}": "Aus „Zuletzt geöffnet“ entfernen: {0}",
+  "최근 문서에서 지웠습니다": "Aus „Zuletzt geöffnet“ entfernt",
+  "되돌리기": "Rückgängig machen",
   "최근 측정 {0}개": "{0} letzte Messungen",
   "최근 측정 기록": "Letzte Messungen",
   "최근 측정 기록 {0}개": "{0} letzte Messungen",
