@@ -3,7 +3,7 @@
  * 컴포넌트 창의 "인스턴스 고르기"처럼. 이름·정의·태그에 찾는 글이 들어 있으면(대소문자·한글 조합 무시) 맞는다.
  */
 import type { OutlineRow } from './doc';
-import { nodeDefinition, nodeName, nodeTag, type TreeData } from './tree';
+import { nodeDefinition, nodeName, type TreeData } from './tree';
 
 /** 한 번에 보이는 찾은 항목 수 */
 export const SEARCH_LIMIT = 500;
@@ -13,7 +13,13 @@ export function normalizeQuery(q: string): string {
   return q.normalize('NFC').trim().toLocaleLowerCase();
 }
 
-const has = (text: string, q: string): boolean => text.normalize('NFC').toLocaleLowerCase().includes(q);
+const fold = (text: string): string => text.normalize('NFC').toLocaleLowerCase();
+const has = (text: string, q: string): boolean => fold(text).includes(q);
+/**
+ * 302차: 나무마다 다듬은(NFC·소문자) 노드 이름·정의 이름·태그 이름 — 처음 찾을 때 한 번 만들어 쥔다(전에는 글자를 칠 때마다 노드마다 셋을 다시 다듬었다 —
+ * 노드 5만이면 한 글자에 15만 번). 나무 자료는 문서마다 새로 읽고 바꾸지 않는다
+ */
+const folded = new WeakMap<TreeData, [string[], string[], string[]]>();
 
 /** 나무 노드 찾기: 이름·정의·태그. 노드 차례(얕은 단계부터)로 limit개까지, total은 맞은 전체 수 */
 export function searchTree(t: TreeData, query: string, limit = SEARCH_LIMIT): { nodes: number[]; total: number } {
@@ -21,8 +27,11 @@ export function searchTree(t: TreeData, query: string, limit = SEARCH_LIMIT): { 
   const nodes: number[] = [];
   let total = 0;
   if (!q) return { nodes, total };
+  let f = folded.get(t);
+  if (!f) folded.set(t, (f = [Array.from({ length: t.count }, (_, i) => fold(nodeName(t, i))), t.definitionNames.map(fold), t.tagNames.map(fold)]));
+  const [names, defs, tags] = f;
   for (let i = 0; i < t.count; i++) {
-    if (!(has(nodeName(t, i), q) || has(nodeDefinition(t, i), q) || has(nodeTag(t, i), q))) continue;
+    if (!(names[i]!.includes(q) || (defs[t.definition[i]!] ?? '').includes(q) || (tags[t.tag[i]!] ?? '').includes(q))) continue;
     total++;
     if (nodes.length < limit) nodes.push(i);
   }
