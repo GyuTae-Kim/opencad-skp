@@ -306,7 +306,7 @@
   "깨진 태그 항목을 건너뛰었습니다": "Broken tag entry skipped",
   "꾸러미(ZIP) 목록 읽는 중": "Reading package (ZIP) list",
   "꾸러미에 model.dat가 없습니다": "model.dat not found in package",
-  "끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · Q/E: 위아래 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기": "Drag: look around · W/S·↑/↓: forward/back · A/D: sideways · ←/→: turn · Q/E: down/up · Shift: faster · Double-click: stand there · Esc: stop",
+  "끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · E/Q: 위아래 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기": "Drag: look around · W/S·↑/↓: forward/back · A/D: sideways · ←/→: turn · E/Q: up/down · Shift: faster · Double-click: stand there · Esc: stop",
   "끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기(중력을 끄면 Q/E로 위아래)": "Drag: look around · W/S·↑/↓: forward/back · A/D: sideways · ←/→: turn · Shift: faster · Double-click: stand there · Esc: stop (turn off gravity to move up and down with Q/E)",
   "끌어서 단면 옮기기": "Move section by dragging",
   "끌거나 눌러서 패널 크기 바꾸기 · 두 번 누르면 처음 크기": "Drag or press to change the panel size · Double-press for the initial size",

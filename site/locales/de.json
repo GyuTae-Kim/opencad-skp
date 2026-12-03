@@ -306,7 +306,7 @@
   "깨진 태그 항목을 건너뛰었습니다": "Defekter Tag-Eintrag übersprungen",
   "꾸러미(ZIP) 목록 읽는 중": "Paketliste (ZIP) wird gelesen",
   "꾸러미에 model.dat가 없습니다": "model.dat nicht im Paket gefunden",
-  "끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · Q/E: 위아래 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기": "Ziehen: umsehen · W/S·↑/↓: vor/zurück · A/D: seitwärts · ←/→: drehen · Q/E: runter/hoch · Umschalt: schneller · Doppelklick: dort stehen · Esc: beenden",
+  "끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · E/Q: 위아래 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기": "Ziehen: umsehen · W/S·↑/↓: vor/zurück · A/D: seitwärts · ←/→: drehen · E/Q: hoch/runter · Umschalt: schneller · Doppelklick: dort stehen · Esc: beenden",
   "끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기(중력을 끄면 Q/E로 위아래)": "Ziehen: umsehen · W/S·↑/↓: vor/zurück · A/D: seitwärts · ←/→: drehen · Umschalt: schneller · Doppelklick: dort stehen · Esc: beenden (Schwerkraft ausschalten, um mit Q/E hoch und runter zu gehen)",
   "끌어서 단면 옮기기": "Schnitt durch Ziehen verschieben",
   "끌거나 눌러서 패널 크기 바꾸기 · 두 번 누르면 처음 크기": "Panelgröße durch Ziehen oder Drücken ändern · Zweimal drücken für die ursprüngliche Größe",
