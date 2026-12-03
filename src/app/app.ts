@@ -479,6 +479,8 @@ export class SkpViewerApp implements PanelHost {
   private readonly recent = new RecentStore();
   private readonly recentCard = h('section', { class: 'recent', 'aria-labelledby': 'recent-title', hidden: true });
   private readonly recentList = h('ul', { class: 'recent-list' });
+  /** 최근 문서 줄 열기 단추 id 차례(316차 — ✕의 설명) */
+  private recentSeq = 0;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -974,7 +976,9 @@ export class SkpViewerApp implements PanelHost {
       h('span', { class: 'recent-meta' }, formatBytes(e.size), ' · ', h('span', {}, recentTimeText(e.time, now))),
     );
     open.addEventListener('click', () => void this.openRecent(e));
-    const del = h('button', { class: 'recent-del', title: '목록에서 지우기', 'aria-label': `최근 문서에서 지우기: ${e.name}`, html: icon('close', 16) });
+    // 316차: ✕의 설명은 그 줄 열기 단추(이름·크기·시각) — 고쳐 저장한 같은 이름·다른 크기 두 줄의 ✕ 이름이 같았다(WCAG 2.4.6). id는 그릴 때마다 차례로(문서에 하나)
+    open.id = `recent-${++this.recentSeq}`;
+    const del = h('button', { class: 'recent-del', title: '목록에서 지우기', 'aria-label': `최근 문서에서 지우기: ${e.name}`, 'aria-describedby': open.id, html: icon('close', 16) });
     // 296차: 마우스 두 번 누름의 둘째 click(detail 2 이상)은 지우지 않는다 — 첫 click이 지우고 다시 그리면 아래 줄 ✕가 같은 자리로 올라와 저장한 문서 둘이 지워졌다(NC 282차 꼴).
     // 키보드 Enter·Space·코드 click은 detail 0이라 그대로
     del.addEventListener('click', (ev) => ev.detail < 2 && void this.recent.remove(e.id).then(() => this.refreshRecent()));
@@ -2325,11 +2329,12 @@ export class SkpViewerApp implements PanelHost {
     el.innerHTML = '';
     el.hidden = !d || !d.pages.length;
     if (!d) return;
-    // 장면 재생(▶/■)
+    // 장면 재생(▶/■). 316차: 이름은 「장면 재생」 하나 + 눌림(전에는 재생 중 이름이 「장면 재생 멈추기」라 「…멈추기, 눌림」으로 엇갈려 읽혔다 — WCAG 4.1.2, NC 302차 꼴).
+    // 지금 할 일은 풀이(title)
     const play = h('button', {
       class: `scene-play${this.sliding ? ' on' : ''}`,
       title: this.sliding ? '장면 재생 멈추기' : '장면 재생: 장면을 전환 시간과 지연 시간마다 차례로 넘깁니다(3D를 누르거나 장면을 고르면 멈춤)',
-      'aria-label': this.sliding ? '장면 재생 멈추기' : '장면 재생',
+      'aria-label': '장면 재생',
       'aria-pressed': this.sliding ? 'true' : 'false',
       html: icon(this.sliding ? 'stop' : 'play', 16),
     });
@@ -3876,7 +3881,8 @@ export class SkpViewerApp implements PanelHost {
       // 숨는 알림 안 초점은 3D 보기로(문서가 없으면 처음 화면의 첫 단추로 — 44차)
       focusIfLost(this.viewer && this.doc ? this.viewer.canvas : this.els.start.querySelector('button'), n);
     });
-    const box = h('div', { class: 'notice-text', 'data-i18n-skip': '' }, h('b', {}), h('span', {}));
+    // 316차: 제목(b)에 id — 다시 시도·새로 고침의 설명(retryNote)
+    const box = h('div', { class: 'notice-text', 'data-i18n-skip': '' }, h('b', { id: 'notice-title' }), h('span', {}));
     n.append(h('span', { class: 'notice-icon', html: icon(kind === 'info' ? 'info' : 'warn', 22) }), box, close);
     this.noticeText();
     // 291차: status(안내)는 숨었다 뜨거나 떼었다 붙인 칸의 글을 읽지 않으므로 한 박자 뒤 글을 다시 붙인다(sayShown)
@@ -3927,7 +3933,10 @@ export class SkpViewerApp implements PanelHost {
     // 이어진 뒤 다시 시도가 다시 받고, 그때도 받지 못해야 새로 고침(229차 — 탭 몸통 셈 panel.ts needTabs와 같게)
     if (navigator.onLine === false) this.retried.delete(key);
     const x = this.els.notice.lastElementChild as HTMLElement;
-    x.before(this.retried.has(key) ? reloadButton() : retryButton(() => (this.retried.add(key), x.click(), retry())));
+    const b = this.retried.has(key) ? reloadButton() : retryButton(() => (this.retried.add(key), x.click(), retry()));
+    // 316차: 설명은 이 알림 제목(무엇을 받지 못했는지) — 패널 몸통 받기 실패의 다시 시도와 이름이 같아 로터·음성 제어에서 가르지 못했다(WCAG 2.4.6)
+    b.setAttribute('aria-describedby', 'notice-title');
+    x.before(b);
   }
 
   /** 229차: 그 열쇠의 조각·사전을 받았다(다시 시도·다른 길 — 메뉴·다시 열기·버튼): 다시 시도 셈을 지우고, 떠 있는 그 실패 알림이면 ✕처럼 닫는다(초점도 ✕와 같은 곳) */

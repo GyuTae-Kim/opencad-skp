@@ -75,6 +75,7 @@
   "tests/app/menukey.test.ts": 79,
   "tests/app/modalkey.test.ts": 145,
   "tests/app/multitab268.test.ts": 2474,
+  "tests/app/names316.test.ts": 16283,
   "tests/app/nofeature306.test.ts": 1798,
   "tests/app/numedge295.test.ts": 1741,
   "tests/app/numform236.test.ts": 7010,
