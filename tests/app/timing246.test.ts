@@ -64,12 +64,23 @@ const TIMED: Record<number, Row> = {
   20: { what: '가르개 화살표 되풀이가 멈춘 뒤 크기 저장', verdict: '셈 밖', why: '저장소 쓰기 한 번 — 화면 글 없음' },
   21: { what: '가상 커서 되풀이가 멈춘 뒤 알리기', verdict: '셈 밖', why: '알림을 켜고 마지막 자리 글을 한 번 — 닫지 않음' },
   22: { what: '안내 되돌리기 되풀이가 멈춘 뒤 파일별 안내 저장', verdict: '셈 밖', why: '저장소 쓰기 한 번 — 화면 글 없음' },
+  // 317차(되돌리기 어려운 일): 최근 문서를 지운 뒤 알림 상자의 되돌리기 단추 — 누를 것을 시간으로 떼는 자리, (가) 꼴로 올림·초점 동안 멈춤
+  23: {
+    what: '최근 문서 지운 뒤 알림 상자의 되돌리기 단추(10초 뒤 뗌 — 「최근 문서에서 지웠습니다」 글은 ✕까지 남음)',
+    verdict: '지킴',
+    kind: '안내(role=status) 안 동작 버튼(되돌리기)',
+    ms: 10_000,
+    act: '되돌리기(지운 줄·바이트를 원래 시각·크기로)',
+    hold: '1초마다 셈 — 올림(:hover)·초점(:focus-within) 동안은 처음 10초로 되돌림(떠난 뒤 처음 10초)',
+    other: '알림 글은 남고 지운 결과는 최근 문서 목록에 보임(줄이 빠짐) — 되돌리기는 쥔 바이트를 놓아야 해서 시간 제한(휴대폰 메모리)',
+    close: '✕(알림 닫기 — 되돌리기 없이), 다른 알림이 덮으면 함께 사라짐',
+  },
 };
 
 /** src의 시간 함수 부름 — 파일(src 기준) → [수, 표 줄(파일 안 차례)] */
 const CALLS: Record<string, [count: number, rows: number[]]> = {
   'app/annotations.ts': [1, [6]],
-  'app/app.ts': [4, [2, 3, 4, 20]],
+  'app/app.ts': [5, [23, 2, 3, 4, 20]],
   'app/dimmarks.ts': [1, [7]],
   'app/exporter.ts': [2, [8, 9]],
   'app/flash.ts': [2, [1, 17]],
@@ -83,7 +94,7 @@ const CALLS: Record<string, [count: number, rows: number[]]> = {
 
 const SRC = resolve(__dirname, '../../src');
 const TIMER = /\b(?:setTimeout|setInterval|requestIdleCallback)\(/g;
-const ROWS = Array.from({ length: 22 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 23 }, (_, i) => i + 1);
 
 describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
   it('src의 시간 함수 부름이 모두 표(CALLS)에 들고 그 줄이 판정을 가진다 — 새 자리는 표에 더해야 통과, 애니메이션·전환 끝으로 닫는 길과 CSS 키프레임은 없다', () => {
@@ -108,9 +119,9 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
       if (r.verdict === '셈 밖') expect(r.why, n).toBeTruthy();
       else expect([r.kind, r.act, r.hold, r.other, r.close].every((t) => !!t) && r.ms! > 0, n).toBe(true);
     }
-    // 셈: 시간으로 닫는 내용 1(고친 것 1 — 동작 버튼이 든 것 0), 셈 밖 21(291차 +3 — 알림을 닫지 않는 다시 붙이기·멈춘 뒤 알리기, 294차 +3 — 키 되풀이가 멈춘 뒤 저장·알림)
+    // 셈: 시간으로 닫는 내용 2(고친 것 1 — 측정 띠 잠깐 알림, 지킴 1 — 317차 되돌리기 알림: 동작 버튼이 든 것, 올림·초점 동안 멈춤), 셈 밖 21(291차 +3 — 알림을 닫지 않는 다시 붙이기·멈춘 뒤 알리기, 294차 +3 — 키 되풀이가 멈춘 뒤 저장·알림)
     const by = (v: Verdict): number => Object.values(TIMED).filter((r) => r.verdict === v).length;
-    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([1, 0, 21]);
+    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([1, 1, 21]);
   });
 
   it('앱: 잠깐 알림 칸에는 버튼이 없고(읽기만) 부르는 곳 둘은 기본 1.6초, 동작 버튼이 든 알림 상자(✕·다시 시도)·새 판 띠(새로 고침)에는 시간 닫힘이 없다 — app.ts 타이머 셋은 표 2·3·4', () => {
@@ -121,7 +132,9 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
     expect(app).toMatch(/this\.flashMeasure\(t\.guideMode \? '[^'\n]*' : '[^'\n]*'\);/);
     expect(app).toMatch(/if \(barShown\(this\.els\.measureBar, this\.bandQuery\)\) this\.flashMeasure\(t\);/);
     expect(app.match(/this\.flashMeasure\(/g)).toHaveLength(2);
-    // 셋(CALLS의 3)이 이 자리들뿐이라 알림 상자·새 판 띠를 시간으로 닫는 길은 없다
+    // 셋(CALLS의 3)이 이 자리들뿐이라 다시 시도 알림 상자·새 판 띠를 시간으로 닫는 길은 없다.
+    // 317차(표 23): 알림 상자 안 누를 것을 시간으로 떼는 것은 최근 문서 되돌리기 단추 하나(알림은 닫지 않음) — 1초마다 세고 올림·초점 동안은 처음 10초로 되돌린다
+    expect(app).toMatch(/\(\(left = box\.matches\(':hover,:focus-within'\) \? 10 : left - 1\) \? setTimeout\(tick, 1e3\) : b\.remove\(\)\)/);
     expect(app).toContain('await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));');
     expect(app).toMatch(/this\.historyTimer = window\.setTimeout\(\(\) => \{\n\s*if \(this\.history\.settle\(performance\.now\(\)\)\) this\.refreshToolbar\(\);\n\s*\}, HISTORY_SETTLE_MS \+ 30\);/);
     expect(app).toContain('this.slideTimer = window.setTimeout(() => this.slideNext(), slideDurationMs(d.pages[next]!, seconds));');

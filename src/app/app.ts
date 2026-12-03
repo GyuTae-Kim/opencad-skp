@@ -944,7 +944,7 @@ export class SkpViewerApp implements PanelHost {
   /** 시작 화면의 최근 문서 카드(비었으면 숨김) */
   private buildRecent(): HTMLElement {
     const clear = h('button', { class: 'recent-clear', title: '최근 문서 목록을 모두 지웁니다(원래 파일은 그대로)' }, '모두 지우기');
-    clear.addEventListener('click', () => void this.recent.clear().then(() => this.refreshRecent()));
+    clear.addEventListener('click', () => void this.dropRecent(null));
     this.recentCard.append(
       h('div', { class: 'recent-head' }, h('h2', { id: 'recent-title' }, '최근 문서'), clear),
       this.recentList,
@@ -981,8 +981,31 @@ export class SkpViewerApp implements PanelHost {
     const del = h('button', { class: 'recent-del', title: '목록에서 지우기', 'aria-label': `최근 문서에서 지우기: ${e.name}`, 'aria-describedby': open.id, html: icon('close', 16) });
     // 296차: 마우스 두 번 누름의 둘째 click(detail 2 이상)은 지우지 않는다 — 첫 click이 지우고 다시 그리면 아래 줄 ✕가 같은 자리로 올라와 저장한 문서 둘이 지워졌다(NC 282차 꼴).
     // 키보드 Enter·Space·코드 click은 detail 0이라 그대로
-    del.addEventListener('click', (ev) => ev.detail < 2 && void this.recent.remove(e.id).then(() => this.refreshRecent()));
+    del.addEventListener('click', (ev) => ev.detail < 2 && void this.dropRecent(e.id));
     return h('li', { class: 'recent-row' }, open, del);
+  }
+
+  /**
+   * 317차: 최근 문서 지우기(✕ 한 줄·「모두 지우기」 — id가 null이면 모두). 잘못 누른 한 번에 다시 만들 수 없는 저장 사본이 말없이 사라졌다 —
+   * 지우기 전에 줄·바이트를 쥐고(크기 합이 한 파일 한도를 넘으면 쥐지 않고 지금처럼 — recent.ts hold) 알림 상자에 「되돌리기」를 10초 둔다(다시 시도 단추 꼴).
+   * 246차 꼴(WCAG 2.2.1): 1초마다 세고, 알림에 올리거나 초점이 든 동안은 처음 10초로 되돌린다(새 듣기 없이). 10초 뒤 단추를 떼어 쥔 바이트를 놓는다.
+   * 지우기(remove·clear)·다시 그리기는 그대로다
+   */
+  private async dropRecent(id: string | null): Promise<void> {
+    const r = this.recent;
+    const undo = await r.hold(id);
+    await (id ? r.remove(id) : r.clear());
+    await this.refreshRecent();
+    if (!undo) return;
+    this.showNotice('info', '최근 문서에서 지웠습니다', id ? [fileText(nameOfRecentId(id))] : '');
+    const box = this.els.notice;
+    const x = box.lastElementChild as HTMLElement;
+    const b = retryButton(() => (x.click(), undo().then(() => this.refreshRecent())), '되돌리기');
+    x.before(b);
+    let left = 11;
+    // 10초가 다 되면 되돌리기 단추를 떼고 끝(지운 알림 글은 다른 안내처럼 ✕까지 — 알림이 먼저 닫히거나 덮여도 셈은 10초 안에 끝나 쥔 바이트를 놓는다)
+    const tick = (): unknown => ((left = box.matches(':hover,:focus-within') ? 10 : left - 1) ? setTimeout(tick, 1e3) : b.remove());
+    tick();
   }
 
   /** 최근 문서 다시 열기(저장한 바이트로) */

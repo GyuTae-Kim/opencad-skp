@@ -47,9 +47,12 @@ const VOID_SITES: Record<string, How> = {
   'app.ts this.openFile': { n: 1, inner: [OPEN_BLOB, KEEP_RECENT] },
   // P2 끌어 놓기(305차): openFirst는 openFile을 기다린 뒤 가벼운 안내(동기)만 — 거절은 openFile과 같은 길(openBlob의 try·keepRecent의 catch)
   'app.ts this.openFirst': { n: 1, inner: [['src/app/app.ts', 'openFirst', /await this\.openFile\(f\)/], OPEN_BLOB, KEEP_RECENT] },
-  // P5 최근 문서 모두 지우기·한 줄 지우기(못 지우면 그대로 — 258차)
-  'app.ts this.recent.clear': { n: 1, inner: [['src/app/recent.ts', 'clear'], LIST] },
-  'app.ts this.recent.remove': { n: 1, inner: [['src/app/recent.ts', 'remove'], LIST] },
+  // P5 최근 문서 모두 지우기·한 줄 지우기(못 지우면 그대로 — 258차). 317차: dropRecent가 지우기 전에 되돌릴 줄·바이트를 쥐고(hold) 지운 뒤 다시 그린다 —
+  // 몸은 안에서 다 잡는 부름(hold·remove·clear·list)만 기다리고, 되돌리기 단추는 hold가 돌려준 함수(그 안 try·catch) 뒤 다시 그림
+  'app.ts this.dropRecent': {
+    n: 2,
+    inner: [['src/app/app.ts', 'dropRecent', /\n\s*await \(id \? r\.remove\(id\) : r\.clear\(\)\);/], ['src/app/recent.ts', 'hold', /\} catch \{[\s\S]*\} catch \{/], ['src/app/recent.ts', 'remove'], ['src/app/recent.ts', 'clear'], LIST],
+  },
   // P6 최근 목록 다시 그리기·저장·남은 공유 사본 지우기
   'app.ts this.refreshRecent': { n: 3, inner: [LIST] },
   'app.ts this.keepRecent': { n: 1, inner: [KEEP_RECENT] },

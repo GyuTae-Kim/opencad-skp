@@ -178,8 +178,11 @@ describe('RecentStore', () => {
     expect(await s.open('a.skp:1')).toBeNull();
     await expect(s.remove('a.skp:1')).resolves.toBeUndefined();
     await expect(s.clear()).resolves.toBeUndefined();
+    // 317차: 되돌릴 줄·바이트를 쥐지 못하면 null(되돌리기 없이 지금처럼 지운다)
+    expect(await s.hold(null)).toBeNull();
     const none = new RecentStore(null);
     expect(await none.list()).toEqual([]);
     expect(await none.add('a.skp', buf(1))).toBe(false);
+    expect(await none.hold('a.skp:1')).toBeNull();
   });
 });

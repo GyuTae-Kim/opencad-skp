@@ -202,6 +202,30 @@ export class RecentStore {
       /* 못 지우면 그대로 */
     }
   }
+
+  /**
+   * 317차: 지우기(✕·「모두 지우기」 — id가 null이면 모두) 전에 되돌릴 줄(저장소 그대로)과 바이트를 쥐고 되돌리기를 돌려준다.
+   * 크기 합이 한 파일 한도(RECENT_MAX_BYTES)를 넘으면 바이트를 읽지 않고 null(휴대폰 탭에 큰 할당을 만들지 않는다 — 되돌리기 없이 지금처럼 지운다). 없거나 못 읽어도 null.
+   * 되돌리기는 원래 이름·크기·마지막 연 시각 그대로 바이트(예전 항목·공유 파일과 같은 꼴 — Blob을 받지 않는 저장소에도 들어감)로 다시 넣는다 —
+   * 그 사이 다른 탭이 같은 문서를 넣었으면 그것을 둔다(288차 두 탭). 못 넣으면 그대로
+   */
+  async hold(id: string | null): Promise<(() => Promise<void>) | null> {
+    const b = this.backend!;
+    try {
+      const list = (await b.entries()).filter((e) => !id || e.id === id);
+      if (!list.length || list.reduce((n, e) => n + e.size, 0) > RECENT_MAX_BYTES) return null;
+      const bytes = await Promise.all(list.map(async (e) => (await b.data(e.id))!.arrayBuffer()));
+      return async () => {
+        try {
+          for (const [i, e] of list.entries()) if (!(await b.entries()).some((x) => x.id === e.id)) await b.put(e, bytes[i]!);
+        } catch {
+          /* 못 넣으면 그대로 */
+        }
+      };
+    } catch {
+      return null;
+    }
+  }
 }
 
 // ───────────────────────── IndexedDB ─────────────────────────
