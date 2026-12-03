@@ -71,7 +71,7 @@ const TIMED: Record<number, Row> = {
     kind: '안내(role=status) 안 동작 버튼(되돌리기)',
     ms: 10_000,
     act: '되돌리기(지운 줄·바이트를 원래 시각·크기로)',
-    hold: '1초마다 셈 — 올림(:hover)·초점(:focus-within) 동안은 처음 10초로 되돌림(떠난 뒤 처음 10초)',
+    hold: '1초마다 셈 — 올림(:hover)·초점(:focus-within)·숨은 탭(335차) 동안은 처음 10초로 되돌림(떠나거나 보인 뒤 처음 10초)',
     other: '알림 글은 남고 지운 결과는 최근 문서 목록에 보임(줄이 빠짐) — 되돌리기는 쥔 바이트를 놓아야 해서 시간 제한(휴대폰 메모리)',
     close: '✕(알림 닫기 — 되돌리기 없이), 다른 알림이 덮으면 함께 사라짐',
   },
@@ -133,8 +133,9 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
     expect(app).toMatch(/if \(barShown\(this\.els\.measureBar, this\.bandQuery\)\) this\.flashMeasure\(t\);/);
     expect(app.match(/this\.flashMeasure\(/g)).toHaveLength(2);
     // 셋(CALLS의 3)이 이 자리들뿐이라 다시 시도 알림 상자·새 판 띠를 시간으로 닫는 길은 없다.
-    // 317차(표 23): 알림 상자 안 누를 것을 시간으로 떼는 것은 최근 문서 되돌리기 단추 하나(알림은 닫지 않음) — 1초마다 세고 올림·초점 동안은 처음 10초로 되돌린다
-    expect(app).toMatch(/\(\(left = box\.matches\(':hover,:focus-within'\) \? 10 : left - 1\) \? setTimeout\(tick, 1e3\) : b\.remove\(\)\)/);
+    // 317차(표 23): 알림 상자 안 누를 것을 시간으로 떼는 것은 최근 문서 되돌리기 단추 하나(알림은 닫지 않음) — 1초마다 세고 올림·초점 동안은 처음 10초로 되돌린다.
+    // 335차(WCAG 2.2.6 감사): 탭이 숨은 동안도 처음 10초로(돌아오기 전에 되돌리기가 모르게 떨어졌다 — 측정 띠 잠깐 알림 286차와 같은 멈춤, tests/app/expiry335가 동작으로 봄)
+    expect(app).toMatch(/\(\(left = box\.matches\(':hover,:focus-within'\) \|\| document\.hidden \? 10 : left - 1\) \? setTimeout\(tick, 1e3\) : b\.remove\(\)\)/);
     expect(app).toContain('await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));');
     expect(app).toMatch(/this\.historyTimer = window\.setTimeout\(\(\) => \{\n\s*if \(this\.history\.settle\(performance\.now\(\)\)\) this\.refreshToolbar\(\);\n\s*\}, HISTORY_SETTLE_MS \+ 30\);/);
     expect(app).toContain('this.slideTimer = window.setTimeout(() => this.slideNext(), slideDurationMs(d.pages[next]!, seconds));');
