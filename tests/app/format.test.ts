@@ -40,8 +40,10 @@ describe('크기·시간 글', () => {
 
 describe('숫자 글', () => {
   it('fmtNum · fmtCount · fmtPt', () => {
-    expect(fmtNum(1234.56789)).toBe('1,234.568');
-    expect(fmtNum(1234.5, 1)).toBe('1,234.5');
+    // 308차: 길이·좌표 글은 천 단위 쉼표 없이(측정 띠 formatLength와 같은 꼴 — 독일어 화면이 「2,000」을 2로 읽음), 셈 수 fmtCount는 쉼표 그대로
+    expect(fmtNum(1234.56789)).toBe('1234.568');
+    expect(fmtNum(1234.5, 1)).toBe('1234.5');
+    expect(fmtNum(1e21, 1)).toBe('1000000000000000000000');
     expect(fmtNum(2)).toBe('2');
     expect(fmtNum(-0.0001)).toBe('0');
     expect(fmtNum(undefined)).toBe('—');

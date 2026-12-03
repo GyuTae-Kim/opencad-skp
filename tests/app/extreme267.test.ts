@@ -492,7 +492,8 @@ describe('267차: 실제 앱 — 빈·아주 작은·아주 큰·원점에서 �
           expect.soft(userMoved, '아주 작은 모델 — 처음 보기는 파일 카메라').toBe(true);
         }
         if (c.name === 'huge.skp') expect.soft(size, '아주 큰 모델 — 범위 크기 글(지수 꼴 없음)').toMatch(/^[\d,]+(\.\d)? × [\d,]+(\.\d)? × [\d,]+(\.\d)? mm$/);
-        if (c.name === 'edge.skp') expect.soft(size, '모서리 하나 — 범위 크기').toBe('1,000 × 0 × 0 mm');
+        // 308차: 정보 탭 길이 글은 천 단위 쉼표 없이(측정 띠와 같은 꼴 — numdisplay308)
+        if (c.name === 'edge.skp') expect.soft(size, '모서리 하나 — 범위 크기').toBe('1000 × 0 × 0 mm');
         if (c.name === 'point.skp') expect.soft(size, '점 하나 — 범위 크기').toBe('0 × 0 × 0 mm');
         if (c.name === 'one.skp') expect.soft(a.els.sceneTabs.querySelectorAll('[role="tab"]').length, '장면 하나 — 장면 탭 하나').toBe(1);
         if (c.name === 'broken.skp') {
@@ -620,7 +621,7 @@ describe('267차: 실제 앱 — 빈·아주 작은·아주 큰·원점에서 �
         seen.push(s);
       }
     }
-    expect.soft(fmtNum(1e10, 1), '정보 탭 수 꼴 — 1e10').toBe('10,000,000,000');
+    expect.soft(fmtNum(1e10, 1), '정보 탭 수 꼴 — 1e10(308차: 천 단위 쉼표 없이)').toBe('10000000000');
     const ms = performance.now() - t0;
     expect.soft(ms, '글 만들기(분수 줄이기 포함)가 곧 끝남').toBeLessThan(500);
     note(task, `(다) ${seen.length}개 ${ms.toFixed(1)} ms — ${seen.slice(0, 8).join(' | ')} …`);

@@ -115,8 +115,12 @@ function precisionOf(value: number | null | undefined, fallback: number): number
   return Number.isFinite(value) && value >= 0 ? Math.min(Math.floor(value), 6) : fallback;
 }
 
-function decimalText(value: number, digits: number): string {
-  const text = value.toFixed(digits);
+/**
+ * 소수 digits자리 글(-0은 0). 308차: 1e21 넘는 값은 toFixed가 지수 꼴(「1e+21 mm」)이라 Intl로 편다(정보 탭 fmtNum과 같은 자릿수 —
+ * 위도·경도·시간대 글도 이것으로)
+ */
+export function decimalText(value: number, digits: number): string {
+  const text = Math.abs(value) < 1e21 ? value.toFixed(digits) : value.toLocaleString('en-US', { useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits });
   return /^-0(\.0*)?$/.test(text) ? text.slice(1) : text;
 }
 

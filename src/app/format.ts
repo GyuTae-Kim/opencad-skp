@@ -34,11 +34,14 @@ export function formatMs(ms: number): string {
   return `${Math.floor(r / 60)}분 ${r % 60}초`;
 }
 
-/** 숫자 → 글(소수 digits 자리까지, 끝 0 없이, 천 단위 쉼표) */
+/**
+ * 숫자 → 글(소수 digits 자리까지, 끝 0 없이). 308차: 천 단위 쉼표 없이 — 같은 길이의 측정 띠·선택 탭(formatLength)과 같은 꼴이고,
+ * 정보 탭·아래 띠의 「2,000」을 독일어 화면(소수 쉼표)이 2로 읽어 측정값 칸에 붙여 넣으면 2 mm였다(271차 결정 거리). 셈 수는 fmtCount(쉼표 그대로)
+ */
 export function fmtNum(v: number | undefined | null, digits = 3): string {
   if (v === undefined || v === null || !Number.isFinite(v)) return '—';
   const r = Number(v.toFixed(digits));
-  return Object.is(r, -0) ? '0' : r.toLocaleString('ko-KR', { maximumFractionDigits: digits });
+  return Object.is(r, -0) ? '0' : r.toLocaleString('ko-KR', { maximumFractionDigits: digits, useGrouping: false });
 }
 
 /** 개수 → "1,234" */
