@@ -106,6 +106,17 @@ function pairs(text: string): { a: string; b: string; words: string }[] {
     return m ? [{ a: m[1]!, b: m[2]!, words: m[3]! }] : [];
   });
 }
+/**
+ * 키 짝 조각 모두: 「키/키: 낱말」 꼴은 그 낱말, 「Q/E로 위아래」·「up and down with Q/E」처럼 쌍점 없이 낱말과 함께 쓴 꼴(중력 켬 안내·중력 단추 풍선 글)은
+ * 그 조각 글 전체 — 둘 다 먼저 나오는 낱말이 첫 키의 일로 읽힌다
+ */
+function keyPairs(text: string): { a: string; b: string; words: string }[] {
+  return text.split(/\s+·\s+/).flatMap((seg) => {
+    const colon = /^([A-Z])\/([A-Z])[^:：]*[:：]\s*(.+)$/.exec(seg.trim());
+    if (colon) return [{ a: colon[1]!, b: colon[2]!, words: colon[3]! }];
+    return [...seg.matchAll(/(?<![A-Za-z])([A-Z])\/([A-Z])(?![A-Za-z])/g)].map((m) => ({ a: m[1]!, b: m[2]!, words: seg }));
+  });
+}
 /** 짝 낱말(앞에 오는 것이 첫 키의 일): 위·아래, 앞·뒤 */
 const UP_WORDS: Record<string, [string, string]> = { ko: ['위', '아래'], en: ['up', 'down'], de: ['hoch', 'runter'], ja: ['上', '下'], 'zh-CN': ['上', '下'] };
 const FWD_WORDS: Record<string, [string, string]> = { ko: ['앞', '뒤'], en: ['forward', 'back'], de: ['vor', 'zurück'], ja: ['前', '後'], 'zh-CN': ['前', '后'] };
@@ -225,7 +236,7 @@ interface Inner {
   menu: HTMLElement | null;
   layout: { panelWidth?: number; sheet?: number };
   vcb: { el: HTMLElement; input: HTMLInputElement; shown: boolean; editing: boolean; kind: string; submit(): void };
-  els: { themeBtn: HTMLButtonElement; resizer: HTMLElement; sceneTabs: HTMLElement; camText: HTMLElement };
+  els: { themeBtn: HTMLButtonElement; resizer: HTMLElement; sceneTabs: HTMLElement; camText: HTMLElement; gravityBtn: HTMLButtonElement };
   ensureViewer(): Promise<boolean>;
   setDoc(d: SkpDoc): Promise<void>;
   toggleMeasure(on?: boolean): void;
@@ -1187,20 +1198,34 @@ describe('310차 실제 앱 — 표 줄마다 그 키를 보내면 적힌 일이
       const fast = len(move({ key: 'W', code: 'KeyW', shiftKey: true }).d);
       c.see(`Shift+W ÷ W = ${(fast / slow).toFixed(2)}(약 3)`, fast / slow > 2.5 && fast / slow < 3.5);
     }
-    // 카메라 띠 걷기 안내(중력 끔): 「키/키: 낱말」 짝은 첫 키가 첫 낱말 — 다섯 언어 모두 코어와 같아야(W 앞, 높이가 오르는 키가 위)
-    const hint = a.els.camText.querySelector('.mb-sub')?.textContent ?? '';
-    c.see(`시험 틀: 카메라 띠 걷기 안내 「${hint}」 · 위로 가는 키 ${upKey}`, pairs(hint).length >= 2 && upKey !== '');
-    for (const code of ['ko', ...LANGS]) {
+    // 카메라 띠 걷기 안내(중력 끔·켬)와 중력 단추 풍선 글: 키 짝은 첫 키가 먼저 나오는 낱말 — 다섯 언어 모두 코어와 같아야(W 앞, 높이가 오르는 키가 위).
+    // 「키/키: 낱말」 꼴과 「Q/E로 위아래」·「up and down with Q/E」 꼴(쌍점 없이 낱말과 함께 — 리드 검토가 찾은 중력 켬 줄) 모두(keyPairs)
+    const sub = (): string => a.els.camText.querySelector('.mb-sub')?.textContent ?? '';
+    const hintOff = sub();
+    a.setWalkGravity(true);
+    const hintOn = sub();
+    a.setWalkGravity(false);
+    const hints = [
+      ['중력 끔 안내', hintOff],
+      ['중력 켬 안내', hintOn],
+      ['중력 단추 풍선 글', a.els.gravityBtn.title],
+    ] as const;
+    c.see(
+      `시험 틀: 걷기 안내 「${hintOff}」·「${hintOn}」·중력 단추 「${a.els.gravityBtn.title}」 · 위로 가는 키 ${upKey}`,
+      pairs(hintOff).length >= 2 && hints.every(([, h]) => keyPairs(h).some((p) => p.a === 'E' || p.a === 'Q')) && upKey !== '',
+    );
+    for (const [what, hint] of hints)
+      for (const code of ['ko', ...LANGS]) {
       const text = code === 'ko' ? hint : translate(hint, code);
-      c.see(`${code} 걷기 안내 번역 없음`, code === 'ko' || (!!text && text !== hint));
-      for (const p of pairs(text)) {
+      c.see(`${code} ${what} 번역 없음`, code === 'ko' || (!!text && text !== hint));
+      for (const p of keyPairs(text)) {
         const keys = [p.a, p.b].sort().join('');
         const spec: { words: [string, string]; first: string; second: string } | null =
           keys === 'EQ' ? { words: UP_WORDS[code]!, first: upKey, second: upKey === 'E' ? 'Q' : 'E' } : keys === 'SW' ? { words: FWD_WORDS[code]!, first: 'W', second: 'S' } : null;
         if (!spec) continue;
         const f = firstOf(p.words, spec.words);
         c.see(
-          `${code} 「${p.a}/${p.b}: ${p.words}」 — 첫 키 ${p.a}가 「${f < 0 ? '?' : spec.words[f]}」로 읽힘(코어: ${spec.first} ${spec.words[0]}·${spec.second} ${spec.words[1]})`,
+          `${code} ${what} 「${p.a}/${p.b} … ${p.words}」 — 첫 키 ${p.a}가 「${f < 0 ? '?' : spec.words[f]}」로 읽힘(코어: ${spec.first} ${spec.words[0]}·${spec.second} ${spec.words[1]})`,
           f >= 0 && p.a === (f === 0 ? spec.first : spec.second),
         );
       }
