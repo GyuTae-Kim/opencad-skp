@@ -580,13 +580,15 @@ describe('267차: 실제 앱 — 빈·아주 작은·아주 큰·원점에서 �
     const apply = vi.spyOn(a, 'applyPage');
     try {
       a.startSlideshow();
-      // 100 ms(진짜 시계 — 0 ms 사슬이면 그동안 수십 번)
-      await new Promise((r) => setTimeout(r, 100));
+      // 322차: 장면 하나 보이는 시간은 0.5초 밑으로 내리지 않는다(WCAG 2.3.1 — motion322) — 전에는 100 ms 뒤 보았다. 멈출 때까지(진짜 시계, 마감 3초 — 공용 규칙 13번;
+      // 0 ms 사슬이면 그동안 수십 번 적용)
+      const t0 = Date.now();
+      for (const end = t0 + 3000; a.sliding && Date.now() < end; ) await new Promise((r) => setTimeout(r, 20));
       const n = apply.mock.calls.length;
       const still = a.sliding;
       a.stopSlideshow();
-      note(task, `(6) 장면 하나 재생: 100 ms 동안 장면 적용 ${n}번 · 재생 중 ${still}`);
-      expect.soft(n, '100 ms 동안 장면 적용 수').toBeLessThanOrEqual(2);
+      note(task, `(6) 장면 하나 재생: 멈출 때까지 ${Date.now() - t0} ms 동안 장면 적용 ${n}번 · 재생 중 ${still}`);
+      expect.soft(n, '멈출 때까지 장면 적용 수').toBeLessThanOrEqual(2);
       expect.soft(still, '한 번 보인 뒤 재생 멈춤').toBe(false);
     } finally {
       a.stopSlideshow();
