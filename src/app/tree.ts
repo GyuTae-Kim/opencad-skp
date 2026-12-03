@@ -280,17 +280,22 @@ export function nodeRanges(t: TreeView, scene: Scene3d, i: number): Map<number, 
   return out;
 }
 
-/** 여러 노드의 구간을 항목마다 합친다 */
+/**
+ * 여러 노드의 구간을 항목마다 합친다. 302차: 항목마다 모두 모은 뒤 한 번 정렬·합친다(전에는 노드마다 쌓인 목록 전체를 다시 정렬해
+ * 같은 그물에 든 노드 k개면 k²에 비례 — 볼트 4000개 「같은 정의 모두 고르기」·너트 4000개를 숨긴 장면에서 누를 때마다 수백 ms). 합친 구간은 같다
+ */
 export function mergeNodeRanges(t: TreeView, scene: Scene3d, nodes: Iterable<number>): Map<number, IndexRange[]> {
   const out = new Map<number, IndexRange[]>();
+  const grown = new Set<IndexRange[]>();
   for (const n of nodes)
     for (const [it, list] of nodeRanges(t, scene, n)) {
       const cur = out.get(it);
       if (cur) {
-        cur.push(...list);
-        normalizeRanges(cur);
+        for (const r of list) cur.push(r);
+        grown.add(cur);
       } else out.set(it, list);
     }
+  for (const cur of grown) normalizeRanges(cur);
   return out;
 }
 

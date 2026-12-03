@@ -374,6 +374,17 @@ function pickBar(p: TabPanel, d: SkpDoc, collapse = false): HTMLElement {
   return bar;
 }
 
+/**
+ * 302차: 나무마다 쥐는 정의별 개수 표·그룹 수·그림 수 — 나무는 문서마다 새로 읽고 바꾸지 않는다. 전에는 다시 그릴 때마다(펼치기·더 보기·장면·3D 누름·찾기 비움)
+ * 같은 나무로 노드를 세 번 훑고 정의 이름을 사전 순으로 다시 정렬했다(정의 수천이면 그것만 한 입력에 수십 ms)
+ */
+const treeTotals = new WeakMap<TreeView, { defs: { name: string; count: number }[]; groups: number; images: number }>();
+function totalsOf(t: TreeView): { defs: { name: string; count: number }[]; groups: number; images: number } {
+  let v = treeTotals.get(t);
+  if (!v) treeTotals.set(t, (v = { defs: treeDefinitionCounts(t), groups: countKind(t, 0), images: countKind(t, 2) }));
+  return v;
+}
+
 function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
   const bar = pickBar(p, d, true);
 
@@ -438,8 +449,7 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
   };
   fill();
 
-  const groups = countKind(t, 0);
-  const images = countKind(t, 2);
+  const { defs, groups, images } = totalsOf(t);
   const comps = t.count - groups - images;
   const notes: string[] = [`그룹 ${fmtCount(groups)} · 컴포넌트 ${fmtCount(comps)}${images ? ` · 그림 ${fmtCount(images)}` : ''}(모든 단계, ${t.listedDepth}단계까지).`];
   notes.push('› 버튼으로 펼치면 3D에서 누를 때도 그 안의 항목을 고릅니다. 누르면 강조, 두 번 누르면 확대합니다.');
@@ -450,7 +460,7 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
   if (t.runsDropped) notes.push('항목이 너무 많아 3D에서 깊은 단계를 눌러 고르지는 못합니다.');
   // 문장마다 줄을 바꿔 잇는다(번역층이 줄마다 옮긴다 — 빈칸으로 이으면 첫 문장의 틀이 뒤 문장까지 잡아 한국어로 남았다). 줄바꿈은 빈칸으로 보인다
   p.body.append(section(`그룹·컴포넌트 ${fmtCount(t.count)}개`, bar, searchBox(d, fill), hint(notes.join('\n')), found, list, cutNote));
-  renderDefinitions(p, d, treeDefinitionCounts(t), '컴포넌트 정의별 개수(모든 단계)');
+  renderDefinitions(p, d, defs, '컴포넌트 정의별 개수(모든 단계)');
 }
 
 /** 291차: 찾은 수 글 칸마다 입력이 멈춘 뒤 알릴 시계 */

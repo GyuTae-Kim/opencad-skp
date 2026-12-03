@@ -2109,11 +2109,15 @@ export class SkpViewerApp implements PanelHost {
     this.applyTagVisibility();
   }
 
-  /** 태그마다 실제 숨김(태그 자신 또는 든 폴더)을 뷰어에 맞춘다 */
-  private applyTagVisibility(): void {
+  /**
+   * 태그마다 실제 숨김(태그 자신 또는 든 폴더)을 뷰어에 맞춘다. panel이 false면 뷰어만(302차 — 장면 바꿈은 끝에 패널을 다시 그리고 라벨을 거르므로,
+   * 전에는 곧 떼어 낼 나무 줄 수천 개의 보이기 맞추기와 라벨 거르기를 한 번 더 했다)
+   */
+  private applyTagVisibility(panel = true): void {
     const d = this.doc;
     if (!d) return;
     for (const t of d.tags) this.viewer?.setGroupVisible(t.name, !tagHidden(d, t.name));
+    if (!panel) return;
     this.panel.refreshVisibility();
     this.refreshAnnotations();
   }
@@ -2215,7 +2219,7 @@ export class SkpViewerApp implements PanelHost {
       this.applyTheme();
     } else if (edgeChanged) this.applyLineContrast();
     d.page = index;
-    this.applyTagVisibility();
+    this.applyTagVisibility(false);
     this.refreshItemVisibility();
     this.refreshAnnotations();
     if (plan.camera) {
