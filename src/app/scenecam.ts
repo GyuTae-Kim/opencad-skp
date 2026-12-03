@@ -141,7 +141,6 @@ export interface MoreMenuHost {
  * 332차: 앱 메서드에서 옮겼다 — 첫 화면 JS 덜기(318차 viewMenu·323차 sectionMenu 꼴, 메뉴는 문서·뷰어가 있을 때만 열려 이 조각이 늘 있다 — 처음 누름에 기다림 없음, 항목·차례 그대로)
  */
 export function moreMenu(app: MoreMenuHost, phone: boolean, touch: boolean, modes: readonly (readonly [RenderMode, string, ...string[]])[]): ViewMenuItem[] {
-  const fullscreen = document.fullscreenEnabled;
   return [
     ...(phone
       ? [
@@ -154,6 +153,9 @@ export function moreMenu(app: MoreMenuHost, phone: boolean, touch: boolean, mode
           { label: '뷰 큐브', checked: app.cubeOn, toggle: true, run: () => app.toggleCube() },
           { label: '좌표축', checked: app.axesOn, toggle: true, run: () => app.toggleAxes() },
           { label: '파일 배경 색', checked: app.fileBg, toggle: true, run: () => app.setFileBackground(!app.fileBg) },
+          // 332차(WCAG 3.2.3): 넓은 화면 도구 막대 차례 그대로 — 그림 저장은 격자·배경 묶음 다음 묶음(줄자·각도기 뒤)이고 보기 설정 메뉴 단추보다 앞이라
+          // 메뉴 항목(외곽선…)보다 앞(전에는 메뉴 맨 끝이라 휴대폰에서만 차례가 달랐다)
+          { label: '그림 저장…', icon: 'image', sep: true, run: () => app.savePng() },
         ]
       : []),
     { label: '외곽선(윤곽 굵게)', checked: app.profilesOn, toggle: true, sep: true, run: () => app.setProfiles(!app.profilesOn) },
@@ -177,8 +179,7 @@ export function moreMenu(app: MoreMenuHost, phone: boolean, touch: boolean, mode
         (f.disabled ? app.els.walkBtn : f).focus({ preventScroll: true });
       },
     },
-    ...(fullscreen ? [{ label: '전체 화면', icon: 'expand', checked: app.fullscreenOn, toggle: true, sep: true, run: () => app.toggleFullscreen() }] : []),
-    ...(phone ? [{ label: '그림 저장…', icon: 'image', sep: !fullscreen, run: () => app.savePng() }] : []),
+    ...(document.fullscreenEnabled ? [{ label: '전체 화면', icon: 'expand', checked: app.fullscreenOn, toggle: true, sep: true, run: () => app.toggleFullscreen() }] : []),
   ];
 }
 

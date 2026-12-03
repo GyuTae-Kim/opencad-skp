@@ -793,8 +793,9 @@ export class SkpViewerApp implements PanelHost {
       // 키보드로 누른 안내 수 ✕·휴지통이 숨을 때 초점을 둘 3D 보기(150차 — 측정 띠 안이면 칸이 먼저 되돌리기로)
       view: () => this.viewer?.canvas,
     });
-    // 장면 탭은 3D 보기 위에 놓이므로 Tab 차례도 3D 보기 앞(WCAG 2.4.3 — 44차)
-    const stage = h('div', { class: 'stage' }, sceneTabs, viewHost, measureBar, selBar, camBar, this.vcb.el, this.stick.el, start, notice, busy, updateBar);
+    // 장면 탭은 3D 보기 위에 놓이므로 Tab 차례도 3D 보기 앞(WCAG 2.4.3 — 44차). 332차(1.3.2·2.4.3): 알림 상자도 3D 보기 위(장면 탭 아래)라 장면 탭 바로 뒤
+    // (전에는 아래 띠·처음 화면 뒤라 ✕·다시 시도가 아래 띠 다음 Tab 칸이었다 — z가 달라 그리는 차례 그대로). 새 판 띠는 여는 중 덮개와 z가 같아(뒤가 위) 그대로 끝
+    const stage = h('div', { class: 'stage' }, sceneTabs, notice, viewHost, measureBar, selBar, camBar, this.vcb.el, this.stick.el, start, busy, updateBar);
     this.stageEl = stage;
     // 창 가르개(APG Window Splitter): 값·방향은 applyLayout이 맞춘다. 끌지 않고 누르기·Enter로 크기 단계(WCAG 2.5.7)
     const resizer = h('div', {
@@ -4098,9 +4099,10 @@ export class SkpViewerApp implements PanelHost {
     let had = false;
     if (host && this.vcb.el.parentElement !== host) {
       had = this.vcb.el.contains(document.activeElement);
-      // 띠 안에서는 결과 줄 다음, 기록·알림 앞
+      // 띠 안에서는 결과 줄 다음, 기록·알림 앞. 332차(WCAG 3.2.3·2.4.3): 넓은 화면은 처음 붙인 자리(카메라 띠 뒤 — mount의 stage 차례)로
+      // (전에는 측정 띠 바로 뒤라 좁은 창을 지난 뒤 칸이 고른 것 카드·카메라 띠 앞으로 와 측정과 카메라 띠를 함께 연 Tab 차례가 창 폭 이력에 따라 바뀌었다)
       if (band) host.insertBefore(this.vcb.el, this.els.measureLog);
-      else host.insertBefore(this.vcb.el, this.els.measureBar.nextSibling);
+      else host.insertBefore(this.vcb.el, this.els.camBar.nextSibling);
     }
     const mode = this.doc ? (tool?.mode ?? null) : null;
     if (mode) this.vcb.setKind(mode === 'protractor' ? 'angle' : 'length');
