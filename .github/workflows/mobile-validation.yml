@@ -58,6 +58,10 @@ jobs:
           # Chrome 찬 시작(CI 6차가 찍은 값 1~22초)을 혼자 물던 것). 따로 된 프로필·60초 끊기, 실패해도 비교를 막지 않는다. 비교는 그대로 번마다 새 프로필이다
           nohup sh -c 't=$(date +%s%N); timeout 60 "$(command -v google-chrome-stable || command -v google-chrome)" --headless --no-sandbox --disable-dev-shm-usage --enable-unsafe-swiftshader --user-data-dir="$RUNNER_TEMP/bg/warm-profile" --dump-dom about:blank > /dev/null 2>&1; w=$?; echo "chrome warm-up exit $w in $(( ($(date +%s%N) - t) / 1000000 )) ms"; echo 0 > "$RUNNER_TEMP/bg/warm.rc"' > "$RUNNER_TEMP/bg/warm.log" 2>&1 &
       - uses: actions/checkout@v5
+      # 312차: 검사(check:seo·check:i18n·test:seo — site-kit node:assert·node:test)가 실패하면 그 까닭 줄(「AssertionError [ERR_ASSERTION]: …」·「not ok N - …」)을
+      # PR 검사 annotations로 올린다(전에는 「exit code 1」뿐이라 긴 로그를 열어야 했다 — ci-guard 1번 STEP #234). 명령·덮는 일 그대로, 성공 실행에는 그 줄이 없다
+      - name: Show check failures as annotations
+        run: echo "::add-matcher::.github/check-failure-matcher.json"
       # CI 12차(apt 세 번 다시 하기 — 2026-11-28 STEP #256 「E: Unable to locate package fonts-noto-cjk」)의 apt 길은 스크립트 안에 그대로.
       # 캐시를 받지 못했고 이미지 목록으로 깔았으면 깐 파일을 묶어 두고 이 작업 끝에 남긴다
       - name: Start installing Korean glyphs in the background
