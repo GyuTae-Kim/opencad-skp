@@ -1137,14 +1137,21 @@ export class SkpViewerApp implements PanelHost {
     });
     // 휴대폰(좁은 화면·낮은 가로 화면)에서는 뷰 큐브를 줄인다
     this.phoneQuery?.addEventListener('change', () => this.viewer?.setViewCubeSize(this.viewCubeSize()));
-    // 넓은 화면 ↔ 측정 띠 화면이 바뀌면 측정값 칸을 옮긴다
-    this.bandQuery?.addEventListener('change', () => this.placeVcb());
+    // 넓은 화면 ↔ 측정 띠 화면이 바뀌면 측정값 칸을 옮긴다.
+    // 328차: 그 바뀜에 숨는 칸(측정 띠·고른 것 카드·휴대폰 막대 단추 — CSS 질의) 안 초점은 3D 보기로(넓은 화면 태블릿에 트랙패드·키보드를 이어 마우스 판정이 되거나
+    // 창 폭이 760을 넘으면 띠가 숨는데 그 ✕·복사 등에 있던 초점이 문서로 빠졌다 — 측정값 칸은 위 placeVcb가 먼저, 그려지는 곳 판정은 kbd usable)
+    this.bandQuery?.addEventListener('change', () => {
+      this.placeVcb();
+      leaveDisabled(document.activeElement as HTMLButtonElement, this.viewer?.canvas);
+    });
     // 281차: 쓰는 동안 입력 방식이 바뀌면(2-in-1 기기의 태블릿 모드·마우스를 꽂거나 뺌) 걷기 조이스틱(숨으면 걷기도 멈춤)·걷기 안내·측정 안내·
     // 상태 줄 잠금·고른 안내 글을 그 방식으로(전에는 다른 일이 다시 그릴 때까지 앞 방식 그대로 — 손가락으로 누른 조이스틱이 남아 계속 걸었다)
+    // 328차: 숨는 손가락 전용 단추(좁은 창 — 측정 띠 화면은 그대로) 안 초점도 3D 보기로(refreshStatus가 측정값 칸을 옮긴 뒤)
     this.coarseQuery?.addEventListener('change', () => {
       this.refreshCamBar();
       this.measureTool?.refreshHint();
       this.refreshStatus();
+      leaveDisabled(document.activeElement as HTMLButtonElement, this.viewer?.canvas);
     });
   }
 
