@@ -529,6 +529,7 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     );
     // 244차: vcb.ts 5 → 4(안내 수 ✕의 이름 달기를 지움). 250차: infotab.ts 12 → 11(찾기 칸의 이름 달기를 지우고 보이는 이름표로)
     // 320차: panel.ts 14 → 15(묶음 절 이름 = 보이는 제목), infotab.ts 11 → 12(정의 표 이름 = 절 제목) — 누를 칸이 아닌 절·표라 이름 꼴 표 밖
-    expect(got).toEqual({ 'app.ts': 32, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'panel.ts': 15, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
+    // 326차: panel.ts 15 → 16(태그 색 칸 그림 역할의 이름 = 색 값 — WCAG 1.1.1, nontext326) — 보이는 글 없는 그림이라 이름 꼴 표 밖
+    expect(got).toEqual({ 'app.ts': 32, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'panel.ts': 16, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
   });
 });
