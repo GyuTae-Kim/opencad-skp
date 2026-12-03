@@ -289,7 +289,8 @@ describe('그리기 축 자리 축선의 SketchUp 모양(113차 — 코어 0.108
     expect(app).toContain('annotating?.showDocAxes(v, d);');
     // 메뉴 「좌표축」과 도구 막대 버튼 둘 다 toggleAxes
     expect(app).toContain("tbtn('좌표축', 'axes', '좌표축 보이기', () => this.toggleAxes())");
-    expect(app).toContain("{ label: '좌표축', checked: this.axesOn, toggle: true, run: () => this.toggleAxes() }");
+    // 332차: 휴대폰 보기 설정 메뉴 항목은 장면 카메라 조각(scenecam.ts moreMenu — 첫 화면 JS 덜기)이 만든다
+    expect(readFileSync(resolve(__dirname, '../../src/app/scenecam.ts'), 'utf8')).toContain("{ label: '좌표축', checked: app.axesOn, toggle: true, run: () => app.toggleAxes() }");
   });
 });
 

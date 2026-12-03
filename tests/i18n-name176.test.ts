@@ -145,7 +145,8 @@ describe('제목 막대·도구 막대 버튼의 이름이 다섯 언어 모두 
     // 쓰는 자리: 바로 가기 안내 F7 줄, 도구 막대 「격자」 버튼(보이는 글·이름)과 휴대폰 보기 설정 메뉴 항목, 처음 화면 키 줄, 정보 탭 조작 줄
     expect(shortcuts).toContain(`{ keys: ['F7'], label: '${TOGGLE}' }`);
     expect(app).toContain("tbtn('격자', 'grid', '바닥 격자 (F7)', ");
-    expect(app).toContain("{ label: '격자', checked: this.gridOn, ");
+    // 332차: 휴대폰 보기 설정 메뉴 항목은 장면 카메라 조각(scenecam.ts moreMenu)이 만든다
+    expect(readFileSync(resolve(__dirname, '../src/app/scenecam.ts'), 'utf8')).toContain("{ label: '격자', checked: app.gridOn, ");
     expect(app).toContain(`'${START}'`);
     expect(infotab).toContain(`'${INFO}'`);
     const keys = ['격자', '바닥 격자 (F7)', TOGGLE, START, INFO].sort();
@@ -172,7 +173,7 @@ describe('제목 막대·도구 막대 버튼의 이름이 다섯 언어 모두 
     const TOGGLE = '바닥 격자 켜고 끄기';
     // 쓰는 자리(204차와 같음): 도구 막대 「격자」 버튼(보이는 글·이름)·휴대폰 보기 설정 메뉴 항목, 바로 가기 안내 F7 줄, 처음 화면 키 줄, 정보 탭 조작 줄
     expect(app).toContain(`tbtn('격자', 'grid', '${NAME}', `);
-    expect(app).toContain("{ label: '격자', checked: this.gridOn, ");
+    expect(readFileSync(resolve(__dirname, '../src/app/scenecam.ts'), 'utf8')).toContain("{ label: '격자', checked: app.gridOn, ");
     expect(shortcuts).toContain(`{ keys: ['F7'], label: '${TOGGLE}' }`);
     expect(app).toContain(`'${START}'`);
     expect(infotab).toContain(`'${INFO}'`);
