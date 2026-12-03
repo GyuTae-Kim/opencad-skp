@@ -247,8 +247,7 @@ describe('제목 막대·도구 막대 버튼의 이름이 다섯 언어 모두 
       ['zh-CN', KEYS, '前 · 后 · 左 · 右 · 上 · 下 · 东南等轴测', /顶|底/],
       ['zh-CN', VIEWS, '标准视图（1 前视图 · 2 后视图 · 3 左视图 · 4 右视图 · 5 上视图 · 6 下视图 · 7 等轴测图）', /俯|底/],
       ['de', VIEWS, 'Standardansichten (1 Vorne · 2 Hinten · 3 Links · 4 Rechts · 5 Oben · 6 Unten · 7 Isometrie)', /Vorderansicht|Rückansicht|isometrisch/i],
-      // 324차: 키 이름은 바로 가기 칩과 같은 Ctrl(Strg → Ctrl — 칩은 번역하지 않는다)
-      ['de', INFO, 'F: Gesamtansicht · 1~7: Vorne, hinten, links, rechts, oben, unten, Isometrie · F7: Raster · Ctrl/⌘+O: Öffnen', /isometrisch/i],
+      ['de', INFO, 'F: Gesamtansicht · 1~7: Vorne, hinten, links, rechts, oben, unten, Isometrie · F7: Raster · Strg/⌘+O: Öffnen', /isometrisch/i],
       ['ja', KEYS, '前 · 後 · 左 · 右 · 上 · 下 · 南東アイソメ', /等角/],
       ['ja', VIEWS, '標準ビュー（1 前 · 2 後 · 3 左 · 4 右 · 5 上 · 6 下 · 7 アイソメ）', /等角/],
       ['ja', INFO, 'F：全体を表示・1〜7：前・後・左・右・上・下・アイソメ・F7：格子・Ctrl/⌘+O：開く', /等角/],

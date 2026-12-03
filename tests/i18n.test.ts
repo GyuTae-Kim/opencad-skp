@@ -863,8 +863,7 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
         en: 'Protractor: select the center point · hold Shift to lock the plane',
         ja: '分度器: 中心点を選択してください · Shiftキーを押している間は平面を固定',
         'zh-CN': '量角器：选择中心点 · 按住 Shift 键固定平面',
-        // 324차: 키 이름은 바로 가기 칩과 같은 Shift(Umschalttaste → Shift)
-        de: 'Winkelmesser: Mittelpunkt auswählen · Shift gedrückt halten, um die Ebene zu fixieren',
+        de: 'Winkelmesser: Mittelpunkt auswählen · Umschalttaste gedrückt halten, um die Ebene zu fixieren',
       }],
       ['누르면 이 단면으로 자릅니다(같은 그룹의 다른 단면은 꺼짐)', {
         en: 'Press to cut with this section (other sections in the same group turn off)',

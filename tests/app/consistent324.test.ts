@@ -4,7 +4,8 @@
  * 같은 일이 자리마다 다르게 불리거나 같은 아이콘이 자리마다 다른 일을 하면 헤매고, 음성 조작이 한 자리에서만 된다.
  * (가) 같은 일 · 다른 이름: 앱 안 여러 자리에 나오는 일마다(무리 표 GROUPS) 접근 이름·풀이(title)가 핵심 낱말을, 아이콘이 무리 아이콘을 쓰는지
  * (나) 같은 아이콘 · 다른 일: 아이콘마다 하는 일 낱말(ICON_JOBS) — 뒤로(back)·자물쇠(lock)의 두 일은 사용자 결정 거리로 고정(늘면 실패)
- * (다) 단축키 안내 꼴: 「X+Y」(빈칸 없음, ⌘도 「⌘+X」 — 운영체제별 칩은 지킴), 바로 가기 칩은 번역하지 않으므로 사전 넷도 원문의 라틴 키 이름 그대로
+ * (다) 단축키 안내 꼴: 「X+Y」(빈칸 없음, ⌘도 「⌘+X」 — 운영체제별 칩은 지킴), 같은 언어 안에서 같은 키는 한 낱말(자판 글자 — 독일어 Strg·Umschalt·Entf…, 중국어 空格键).
+ *     바로 가기 칩은 번역하지 않아 독일어·중국어에서 칩과 글의 키 낱말이 다르다 — 칩을 번역할지는 사용자 결정 거리(단언하지 않음, 리드 검토 324차 보완)
  * (라) 다섯 언어: 무리 안 같은 한국어 낱말의 번역이 사전 넷에서 같은 낱말(NC 310차가 찾은 꼴 — 3D 보기 띠 ✕의 「끝내기」가 영어 Finish·Stop으로 갈림)
  * 판정 표: .runtime/r324/progress.md. 실제 앱(bypass323 꼴 — 가짜 WebGL2·그림 틀). 파일 끝에 시계·가짜를 되돌린다(공용 규칙 18·19번).
  */
@@ -70,9 +71,21 @@ const I18N_GROUPS: { 일: string; keys: string[]; core: Record<Lang, RegExp> }[]
   { 일: '걷기', keys: ['걷기', '걷기(1인칭)', '걷기(1인칭): 눈 자리에서 둘러보고 걷기', '걷기 끝내기', '카메라 띠 닫기(걷기 끝내기)'], core: { en: /walk/i, ja: /ウォーク/, 'zh-CN': /漫游/, de: /gehen/i } },
 ];
 
-/** 원문에 라틴 글자로 적은 키 이름(바로 가기 칩·풍선과 같은 글 — 칩은 번역하지 않는다) */
-const KEY_NAMES = ['Ctrl', 'Shift', 'Enter', 'Space', 'Delete', 'Backspace', 'Esc', 'Tab', 'Option', 'Alt', 'PageUp', 'PageDown', 'Home', 'End'];
 const word = (k: string): RegExp => new RegExp(`(^|[^A-Za-z])${k}([^A-Za-z]|$)`);
+/**
+ * 원문(한국어 열쇠)에 적은 키 이름 → 언어마다 그 키를 부르는 낱말(자판 글자 — 독일어 Strg·Umschalt(taste)·Eingabe·Leertaste·Entf·Rücktaste, 중국어 空格键 —
+ * 176·310차가 고른 낱말). 바로 가기 창 칩은 번역하지 않아 독일어·중국어에서 칩(Ctrl·Space)과 글(Strg·空格键)이 다르다 — 칩을 번역할지는 사용자 결정 거리(src·첫 화면 바이트)
+ */
+const KEY_WORDS: Record<string, Record<string, RegExp>> = {
+  Ctrl: { Ctrl: word('Ctrl'), Strg: /Strg/ },
+  Shift: { Shift: word('Shift'), Umschalt: /Umschalt/ },
+  Enter: { Enter: word('Enter'), Eingabe: /Eingabe(?!feld)/ },
+  Space: { Space: word('Space'), Leertaste: /Leertaste/, 空格: /空格/, スペース: /スペース/ },
+  Delete: { Delete: word('Delete'), Entf: word('Entf') },
+  Backspace: { Backspace: word('Backspace'), Rücktaste: /Rücktaste/ },
+};
+/** 같은 언어 안에서 한 키를 두 낱말로 부르는 것 — 앞 차수부터 섞임(독일어 Shift 7·Umschalt 4, Enter 5·Eingabe 1 — 어느 쪽으로 맞출지 사용자 결정 거리, 늘면 실패) */
+const KEY_MIX: Record<string, string[]> = { 'de Shift': ['Shift', 'Umschalt'], 'de Enter': ['Eingabe', 'Enter'] };
 /** 섞인 단축키 꼴: 「Ctrl + O」(+ 둘레 빈칸)·「⌘O」(⌘에 바로 붙은 글자)·「Ctrl-O」 */
 const MIXED = /(?:Ctrl|Shift|Alt|Option|Cmd|⌘|Strg)\s+\+|\+\s+(?:Ctrl|Shift|Alt|Option|⌘)|⌘[A-Za-z0-9]|\b(?:Ctrl|Shift|Alt)-[A-Za-z0-9]/;
 
@@ -92,14 +105,26 @@ describe('324차 사전·바로 가기 자료 — (라) 무리 안 같은 낱말
     expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
   });
 
-  it('(다) 원문의 라틴 키 이름은 사전 넷 번역에도 그대로(바로 가기 칩·풍선과 한 이름), 단축키 꼴은 「X+Y」 하나', () => {
+  it('(다) 같은 언어 안에서 같은 키는 한 낱말(자판 글자 — 번역도 그 키를 부름), 단축키 꼴은 「X+Y」 하나', () => {
     const c = checker();
+    const used = new Map<string, Set<string>>();
     for (const lang of LANGS)
       for (const [k, v] of Object.entries(cat(lang))) {
         if (typeof v !== 'string') continue;
-        for (const name of KEY_NAMES) if (word(name).test(k)) c.see(`${lang} [${name}] ${k.slice(0, 40)} → ${v.slice(0, 80)}`, word(name).test(v));
+        for (const [name, words] of Object.entries(KEY_WORDS)) {
+          if (!words[name]!.test(k)) continue;
+          const got = Object.entries(words).filter(([, re]) => re.test(v)).map(([w]) => w);
+          c.see(`${lang} [${name}] ${k.slice(0, 40)} → ${v.slice(0, 80)}(그 키를 부르는 낱말 없음)`, got.length > 0);
+          for (const w of got) used.set(`${lang} ${name}`, (used.get(`${lang} ${name}`) ?? new Set<string>()).add(w));
+        }
         c.see(`${lang} 섞인 단축키 꼴: ${k.slice(0, 40)} → ${v.slice(0, 60)}`, !MIXED.test(k) && !MIXED.test(v));
       }
+    for (const [at, words] of used) {
+      const got = [...words].sort();
+      const known = KEY_MIX[at];
+      c.see(`${at}: ${got.join('·')}(한 낱말${known ? ` — 앞 차수부터 섞임 ${known.join('·')}, 결정 거리` : ''})`, known ? JSON.stringify(got) === JSON.stringify(known) : got.length === 1);
+    }
+    for (const at of Object.keys(KEY_MIX)) c.see(`시험 틀: ${at} 셈 있음`, used.has(at));
     // 바로 가기 창 칩: 조합은 빈칸 없는 「X+Y」, ⌘는 「⌘+X」(운영체제별 칩을 따로 두는 것은 지킴)
     const chips = SHORTCUTS.flatMap((g) => g.items.flatMap((it) => it.keys));
     c.see(`시험 틀: 칩 ${chips.length}`, chips.length > 40);
