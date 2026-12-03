@@ -214,6 +214,22 @@ describe('313차 (B) main 배포 실패가 묻히지 않는다 — PR 시험 조
     }
     expect(bad, bad.join('\n')).toEqual([]);
   });
+
+  it('318차: 앱 번들 꾸러미 취약점 알림(NC 304차 꼴) — 조각 5 하나·실패해도 PR 검사 통과·잠금 파일만 읽어 npm ci 앞·개발 도구 셈 밖·판을 바꾸지 않음', () => {
+    const bad: string[] = [];
+    const AUDIT = 'Audit app bundle packages';
+    const s = steps.find((x) => x.includes(`- name: ${AUDIT}\n`)) ?? '';
+    if (!s) bad.push(`ci.yml test 작업에 「${AUDIT}」 단계 없음`);
+    if (!/\n {8}if: \$\{\{ matrix\.shard == 5 \}\}\n/.test(s)) bad.push('조각 5 하나에서만이 아님(벽시계 밖 조각)');
+    if (!/\n {8}continue-on-error: true\n/.test(s)) bad.push('continue-on-error: true 없음(실패해도 PR 검사를 실패로 만들지 않아야)');
+    if (!/\n {8}timeout-minutes: 2\n/.test(s)) bad.push('단계 timeout-minutes 2 없음');
+    if (!/\n {8}run: npm audit --omit=dev --audit-level=high$/.test(s.trimEnd())) bad.push(`명령 줄이 다름: ${s.trim().split('\n').at(-1)}`);
+    const at = (k: string): number => steps.findIndex((x) => x.includes(k));
+    if (!(at('uses: actions/setup-node@v5') < at(`- name: ${AUDIT}`) && at(`- name: ${AUDIT}`) < at('- run: npm ci'))) bad.push('단계 차례가 setup-node 뒤·npm ci 앞이 아님');
+    if ((ci + read('.github/workflows/deploy.yml') + read('.github/workflows/mobile-validation.yml')).split('npm audit').length - 1 !== 1) bad.push('npm audit 단계가 하나가 아님');
+    if (/npm audit fix|npm install |npm update/.test(ci)) bad.push('꾸러미 판을 바꾸는 명령이 있음');
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
 });
 
 // ───────────────────────── 실제 앱 공용 틀 ─────────────────────────

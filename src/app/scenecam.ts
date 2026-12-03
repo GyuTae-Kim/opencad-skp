@@ -13,10 +13,12 @@
  * - 맞춰 보기(view.ts)와 3D 보기 덧그림 층(overlay.ts)도 같은 값으로 다시 내보낸다(둘 다 코어 camera를 값으로 쓰고 뷰어가 있을 때만 쓴다).
  * 226차까지는 이 셋이 첫 화면 그래프에 있어 코어 camera(코어 뷰어가 쓰는 궤도·이동·확대 함수까지 모듈 글 통째로)와 그것이 끌어오는 math·bounds가 첫 화면 조각에 실렸다.
  * 처음 화면에서 부르는 sameSceneFit(보기 기록 필드 초기값)과 doc.ts가 부르는 읽기 함수는 pages.ts에 남긴다.
+ * - 318차: 표준 뷰 메뉴 항목(viewMenu — 표준 뷰 차례 VIEW_MENU와 끝의 확대·축소). 메뉴는 문서·뷰어가 있을 때만 열려 이 조각이 늘 있다.
  * 규칙은 비공개 참조 뷰어의 카메라·장면 코드와 그쪽 형식 명세에서 옮겼다.
  */
-import type { Box3, RenderMode } from 'opencad-viewer3d';
+import type { Box3, RenderMode, ViewName, Viewer3d } from 'opencad-viewer3d';
 import { DEFAULT_FOV, basisFromAngles, cameraBasis, cameraEye, dirToAngles, lerpCamera, type CameraState } from 'opencad-viewer3d/camera';
+import { VIEW_LABELS, viewKeyOf } from 'opencad-viewer3d/viewkeys';
 import type { SkpAxesMeta, SkpCameraMeta, SkpPageMeta, SkpStyleMeta, Vec3 } from '../meta';
 import {
   SKP_DEFAULT_FOV_DEG,
@@ -34,6 +36,49 @@ import {
 
 export { cameraForBox, keepViewOnHeightChange } from './view';
 export { Overlay } from './overlay';
+
+/** 표준 뷰 메뉴 차례(318차 — keys.ts에서 옮김: 메뉴를 만드는 이 조각만 쓴다) */
+export const VIEW_MENU: readonly ViewName[] = ['top', 'front', 'right', 'left', 'back', 'bottom', 'seIso', 'swIso', 'neIso', 'nwIso'];
+
+/** 표준 뷰 메뉴를 여는 앱(SkpViewerApp — 꼴만, 값으로 가져오지 않는다) */
+export interface ViewMenuHost {
+  readonly viewer: Viewer3d | null;
+  /** 3D 보기를 사용자가 움직였는지(시트 높이가 바뀌어도 전체 보기로 덮지 않는다) */
+  userMoved: boolean;
+  setView(v: ViewName): void;
+  stopSlideshow(): void;
+}
+
+/** 표준 뷰 메뉴 항목(앱 메뉴 항목 꼴의 일부) */
+export interface ViewMenuItem {
+  label: string;
+  kbd?: string;
+  sep?: boolean;
+  run: () => void;
+}
+
+/**
+ * 표준 뷰 메뉴 항목(앱 toggleViewMenu): 표준 뷰(키 글자 안내 — 코어 viewKeyOf)와 끝에 확대·축소.
+ * 318차(WCAG 2.5.1 몸짓): 휴대폰에서 3D 보기 확대·축소가 두 손가락 집기뿐이었다(휠·Ctrl+휠이 없다) — 한 번 누름 「확대」·「축소」(NC 304차 꼴, 코어 zoomBy:
+ * 대상점 둘레 거리만 0.8배·1.25배 — 방향·대상점·투영 그대로). 두 손가락 집기처럼 장면 재생을 멈추고 「보기를 움직였음」으로 둔다.
+ * 걷는 중에는 두지 않는다(앞뒤는 조이스틱·키 — 코어 zoomBy는 부딪힘·중력 밖으로 눈을 옮긴다). 첫 화면 JS 여유가 없어 메뉴 만들기째 이 조각에 둔다
+ */
+export function viewMenu(app: ViewMenuHost): ViewMenuItem[] {
+  const items = VIEW_MENU.map((v) => {
+    const item: ViewMenuItem = { label: VIEW_LABELS[v], run: () => app.setView(v) };
+    const key = viewKeyOf(v);
+    if (key) item.kbd = key;
+    return item;
+  });
+  if (app.viewer?.navigation === 'walk') return items;
+  const zoom = (factor: number) => (): void => {
+    app.stopSlideshow();
+    app.userMoved = true;
+    app.viewer?.zoomBy(factor);
+  };
+  items.push({ label: '확대', sep: true, run: zoom(0.8) }, { label: '축소', run: zoom(1.25) });
+  return items;
+}
 
 export const MIN_FOV_DEG = 1;
 export const MAX_FOV_DEG = 120;

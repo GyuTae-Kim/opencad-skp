@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { VIEW_KEYS } from 'opencad-viewer3d';
 import { VIEW_KEYS as CAMERA_VIEW_KEYS, viewKeyOf } from 'opencad-viewer3d/camera';
 import { VIEW_KEYS as SMALL_VIEW_KEYS } from 'opencad-viewer3d/viewkeys';
-import { VIEW_MENU, isEditableTarget, isViewKey, keyAction } from '../../src/app/keys';
+import { isEditableTarget, isViewKey, keyAction } from '../../src/app/keys';
+// 318차: 표준 뷰 메뉴 차례는 메뉴 항목을 만드는 장면 카메라 조각으로 옮겼다(첫 화면 JS 여유 — 값·기대는 그대로)
+import { VIEW_MENU } from '../../src/app/scenecam';
 import { parseLaunch } from '../../src/app/launch';
 import { THEME_KEY, readStoredTheme, resolveTheme, storeTheme } from '../../src/app/theme';
 
