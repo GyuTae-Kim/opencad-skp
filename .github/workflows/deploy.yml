@@ -49,25 +49,67 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 315차: 아래 판정 단계가 이 커밋의 병합 PR·트리·PR 머리 검사 결과를 읽는다(읽기만)
     permissions:
       contents: read
+      checks: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5]
     name: test (${{ matrix.shard }}/5)
     steps:
+      # 315차(NC 301차 꼴): main 커밋이 PR 스쿼시 병합이고(merge_commit_sha) 그 트리가 PR 머리 트리와 같으며, PR 머리의 시험 조각 N개(ci.yml — 같은 이름
+      # test (k/N)·같은 명령·같은 무게표)가 모두 통과했으면 같은 트리를 다시 시험하지 않는다(받기·설치·vitest 건너뜀). 최근 main 배포 다섯 모두 트리 같음·
+      # PR 조각 다섯 통과였고 deploy가 시험 조각을 9~29초 기다렸다(조각 러너 158~199초). 병합 PR 없는 push·트리 다름·조각 하나라도 실패·API 실패·손으로 돌린
+      # 실행은 까닭 한 줄과 함께 전처럼 시험한다(continue-on-error — 판정 실패가 배포를 막지 않음). 버리는 것: 흔들리는 시험을 main에서 한 번 더 잡던 몫
+      # (11-27·11-28 main 배포 실패 둘이 그 흔들림 — 흔들림은 고칠 거리이지 배포를 막을 거리가 아니다)
+      - name: Check whether a pull request already passed these test shards on this tree
+        id: proven
+        if: ${{ github.event_name == 'push' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          head=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA)][0].head.sha // empty' || true)
+          why=""
+          if [ -z "$head" ]; then
+            why="no pull request merged into main as $GITHUB_SHA"
+          else
+            tree=$(gh api "$api/git/commits/$GITHUB_SHA" --jq .tree.sha || true)
+            head_tree=$(gh api "$api/git/commits/$head" --jq .tree.sha || true)
+            if [ -z "$tree" ] || [ "$tree" != "$head_tree" ]; then
+              why="tree ${tree:-unknown} is not the pull request head $head tree ${head_tree:-unknown}"
+            else
+              passed=$(gh api "$api/commits/$head/check-runs?per_page=100" --jq '[.check_runs[] | select(.conclusion == "success" and (.name | startswith("test (") and endswith("/" + env.SHARDS + ")"))) | .name] | unique | length' || true)
+              if [ "$passed" != "$SHARDS" ]; then why="pull request head $head passed ${passed:-unknown} of $SHARDS test shards"; fi
+            fi
+          fi
+          if [ -n "$why" ]; then
+            echo "Test shard runs: $why" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "proven=true" >> "$GITHUB_OUTPUT"
+          echo "Test shard skipped: pull request head $head passed all $SHARDS test shards on the same tree $tree" | tee -a "$GITHUB_STEP_SUMMARY"
       # 289차 꼴(ci.yml과 같음): 러너 CPU를 작업 요약에 한 줄 — 같은 무게표인데 조각 시간이 러너에 따라 갈려 느린 러너를 가린다
       - name: Runner info
         run: |
           echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v5
+        if: steps.proven.outputs.proven != 'true'
       - uses: actions/setup-node@v5
+        if: steps.proven.outputs.proven != 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.proven.outputs.proven != 'true'
       - run: npx vitest run --shard=${{ matrix.shard }}/5
+        if: steps.proven.outputs.proven != 'true'
   deploy:
     needs: [build, test]
     runs-on: ubuntu-latest
