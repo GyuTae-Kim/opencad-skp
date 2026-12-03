@@ -345,6 +345,8 @@ beforeAll(async () => {
   measure = await import('../../src/app/measure');
   await import('../../src/app/exporter');
   await import('../../src/app/shortcuts');
+  // 318차: 앱은 뷰어를 코어 입구와 함께 받는 조각(장면 카메라 조각 — 표준 뷰 메뉴 항목을 만든다)을 받은 뒤에만 만든다 — 가짜 뷰어를 넣기 전에 같은 받기를(단언 그대로)
+  await (await import('../../src/app/core')).loadViewerCore();
   // jsdom에는 scrollIntoView가 없다(장면 탭·패널이 고른 줄을 보이는 자리로 굴린다)
   if (typeof Element.prototype.scrollIntoView !== 'function') Element.prototype.scrollIntoView = () => {};
 });

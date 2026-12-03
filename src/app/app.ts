@@ -12,8 +12,6 @@
 // 코어 입구(Viewer3d — 그리기·고르기)는 문서를 열 때 나눠 받는다(core.ts). 여기서는 타입과 작은 모듈만 가져온다
 import type { Pick3d, IndexRange, PickEvent, Projection, RenderMode, SectionAxis, ViewName, Viewer3d } from 'opencad-viewer3d';
 import type { CameraState, ViewFrame } from 'opencad-viewer3d/camera';
-// 표준 뷰 이름·키 표는 코어 viewkeys에서 바로(camera가 같은 객체를 다시 내보낸다 — 227차: 코어 camera는 첫 화면에서 값으로 가져오지 않는다)
-import { VIEW_LABELS, viewKeyOf } from 'opencad-viewer3d/viewkeys';
 // 장면 카메라 조각(scenecam.ts — 장면 카메라·세로 화면 맞춤·처음 카메라·장면 적용 계획·맞춰 보기·덧그림 층, 227차)은 코어 입구와 함께 받는다(sceneCamera —
 // 뷰어는 코어를 받은 뒤에만 만들므로 뷰어가 있는 자리에서는 늘 있다)
 import { FirstUse, annotating, chunkFailText, fileSections, isChunkLoadError, keyPicking, loadMeasure, loadRelease, loadViewerCore, pickListing, sceneCamera, sunLight } from './core';
@@ -93,7 +91,7 @@ import {
 } from './doc';
 import { MAX_FILE_BYTES, SKP_ACCEPT, baseName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
 import type { AnnotationMarks } from './dimmarks';
-import { HELD_CALM_MS, VIEW_MENU, charKeyOutside, composing, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
+import { HELD_CALM_MS, charKeyOutside, composing, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
 import type { LaunchRequest } from './launch';
 import {
   PANEL_WIDTH_DEFAULT,
@@ -358,7 +356,8 @@ interface MenuItem {
 export class SkpViewerApp implements PanelHost {
   private readonly root: HTMLElement;
   private els!: Els;
-  private viewer: Viewer3d | null = null;
+  // 318차: 표준 뷰 메뉴 항목(장면 카메라 조각 viewMenu)이 읽는다 — private이 아님(타입만, 내보내는 JS 그대로)
+  viewer: Viewer3d | null = null;
   private doc: SkpDoc | null = null;
   private readonly client = new ParseClient();
   /** 무늬 그림 한도(기기마다 — 뷰어와 해석 워커가 같은 값을 쓴다) */
@@ -383,8 +382,8 @@ export class SkpViewerApp implements PanelHost {
   /** 기억한 테마(null = 시스템 설정 따르기) */
   private themeStored: ThemeName | null;
   private layout: StoredLayout;
-  /** 3D 보기를 사용자가 직접 돌리거나 옮기거나 확대했는지(전체 보기·표준 뷰를 하면 false) */
-  private userMoved = false;
+  /** 3D 보기를 사용자가 직접 돌리거나 옮기거나 확대했는지(전체 보기·표준 뷰를 하면 false — 318차: 표준 뷰 메뉴 확대·축소가 true로, private이 아님) */
+  userMoved = false;
   /** 구간을 숨겨 둔 항목 id(다음에 바뀌면 풀려고)와 지금 숨긴 구간(항목 차례 → 구간) */
   private rangedIds = new Set<string>();
   /** 그림 저장 창(처음 열 때 조각을 받아 만든다 — 44차, 첫 화면 JS에서 뺐다)·받는 중인지·창을 붙일 3D 보기 자리 */
@@ -3370,16 +3369,8 @@ export class SkpViewerApp implements PanelHost {
       return;
     }
     if (!this.viewer || !this.doc) return;
-    this.openMenu(
-      btn,
-      '표준 뷰',
-      VIEW_MENU.map((v) => {
-        const item: MenuItem = { label: VIEW_LABELS[v], run: () => this.setView(v) };
-        const key = viewKeyOf(v);
-        if (key) item.kbd = key;
-        return item;
-      }),
-    );
+    // 318차: 항목(표준 뷰·확대·축소)은 장면 카메라 조각이 만든다(첫 화면 JS 여유 — 뷰어가 있으면 그 조각은 늘 있다)
+    this.openMenu(btn, '표준 뷰', sceneCamera!.viewMenu(this));
   }
 
   /** 좁은 화면의 단면 메뉴: 끔 · X · Y · Z · 뒤집기(넓은 화면은 도구 막대 단추) */

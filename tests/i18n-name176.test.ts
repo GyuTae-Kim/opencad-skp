@@ -212,7 +212,9 @@ describe('제목 막대·도구 막대 버튼의 이름이 다섯 언어 모두 
     const VIEWS = '표준 뷰 (1 앞 · 2 뒤 · 3 왼쪽 · 4 오른쪽 · 5 위 · 6 아래 · 7 등각)';
     const KEYS = '앞 · 뒤 · 왼쪽 · 오른쪽 · 위 · 아래 · 남동 등각';
     // 쓰는 자리: 표준 뷰 메뉴 항목(코어 VIEW_LABELS), 표준 뷰 버튼 풍선, 바로 가기 안내 1~7 줄, 정보 탭 조작 줄
-    expect(app).toContain('{ label: VIEW_LABELS[v], run: () => this.setView(v) }');
+    // 318차: 메뉴 항목은 장면 카메라 조각(scenecam.ts viewMenu — 끝에 확대·축소, 첫 화면 JS 여유)이 만들고 앱은 그것을 연다
+    expect(readFileSync(resolve(__dirname, '../src/app/scenecam.ts'), 'utf8')).toContain('{ label: VIEW_LABELS[v], run: () => app.setView(v) }');
+    expect(app).toContain("this.openMenu(btn, '표준 뷰', sceneCamera!.viewMenu(this));");
     expect(app).toContain(`title: '${VIEWS}',`);
     expect(shortcuts).toContain(`{ keys: ['1', '2', '3', '4', '5', '6', '7'], label: '${KEYS}' }`);
     expect(infotab).toContain(`'${INFO}'`);
