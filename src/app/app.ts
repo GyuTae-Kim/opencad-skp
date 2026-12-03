@@ -1286,7 +1286,10 @@ export class SkpViewerApp implements PanelHost {
       return true;
     } catch (e) {
       if (seq !== this.openSeq) return false;
-      this.showNotice('error', mix`"${fileText(name)}" 파일을 열지 못했습니다`, errorParts(e));
+      // 303차: 해석 워커 스크립트를 받지 못함(새 판 배포 뒤 옛 탭 — client.ts)은 3D 보기 조각과 같은 글·다시 시도(또 받지 못하면 새로 고침 — ensureViewer 꼴)
+      const chunk = isChunkLoadError(e);
+      this.showNotice('error', mix`"${fileText(name)}" 파일을 열지 못했습니다`, chunk ? chunkFailText('viewer', navigator.onLine !== false) : errorParts(e));
+      if (chunk && again) this.retryNote('viewer', again);
       attempt.error('parse_error');
       return false;
     } finally {
@@ -4302,9 +4305,16 @@ export class SkpViewerApp implements PanelHost {
     // 291차: 띠와 함께 트리에 든 글은 읽히지 않으므로 글(버튼 밖 첫 칸)을 한 박자 뒤 다시 붙인다(sayShown — 새 판을 다시 알려도 한 번 더)
     sayShown(n.firstElementChild!);
     const ok = n.querySelector<HTMLButtonElement>('.upd-apply')!;
+    // 303차: 알릴 때 이 쪽을 맡은 워커를 쥔다 — 다른 탭이 먼저 새로 고침을 골라 새 판이 이 쪽까지 맡았으면(clients.claim — site-kit은 남이 고른 바뀜이라 다시 읽지 않는다)
+    // 기다리는 워커가 없어 SKIP_WAITING에 바뀜 알림이 다시 오지 않으므로 곧바로 다시 읽는다(전에는 단추만 꺼지고 아무 일도 없었다).
+    // 다시 알리면(판 A→B→C — 누른 B가 C 설치로 버려짐) 단추를 다시 켠다
+    const sw = navigator.serviceWorker;
+    const was = sw?.controller;
+    ok.disabled = false;
     ok.onclick = () => {
       ok.disabled = true;
-      apply();
+      if (sw?.controller !== was) location.reload();
+      else apply();
     };
   }
 }
