@@ -76,10 +76,14 @@ jobs:
       # lighthouse는 setup-node의 node 22·npm으로 받는다(그 앞이면 러너 기본 node로 받고, setup-node가 npm 캐시를 푸는 동안 같은 캐시에 쓴다).
       # 받는 데 8~13초라 빌드가 끝나기 전에 끝난다(275~280차). CI 18차: 이 흐름에는 브라우저 확인 단계가 없어 받기만 하던 @playwright/cli를 뺐다
       # (NC·STEP은 CI 17차 browser-check 작업이 쓴다)
+      # 321차(NC 307차 꼴 — NC #351 실행 47129596732: 뒤에서 도는 lighthouse 설치가 네트워크에서 멈춰 기다림 단계 10분 끊기에 걸려 휴대폰 검사가 실패):
+      # 설치 한 번을 135초에 끊고(timeout -k 5 — 끊어도 끝나지 않으면 5초 뒤 KILL) 한 번 더 한다. 135초 = 최근 설치 열 번(휴대폰 검사 7.4~12.8초 · main 배포
+      # 기준 보고서 6.3~44.1초 — 같은 명령) 가운데 가장 긴 44.1초 × 3(20초를 넘으면 × 3 · 5초 단위), 가장 나쁠 때 2 × 140 = 280초로 기다림 10분 안.
+      # 둘 다 실패하면 마지막 끝 코드(124 = 시간 끊김)를 audit.rc와 로그에 남겨 기다림 단계가 실패로 알린다(전용 캐시는 PR마다 1~3초를 더해 두지 않는다)
       - name: Start installing lighthouse in the background
         run: |
           mkdir -p "$RUNNER_TEMP/bg"
-          nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
+          nohup sh -c 'for n in 1 2; do timeout -k 5 135 npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; rc=$?; [ "$rc" = 0 ] && break; echo "install attempt $n: exit $rc (124 = timed out after 135 s)"; done; echo $rc > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       - run: npm run test:seo
       - uses: actions/upload-artifact@v6
         with:
