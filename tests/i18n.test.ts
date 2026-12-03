@@ -863,7 +863,8 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
         en: 'Protractor: select the center point · hold Shift to lock the plane',
         ja: '分度器: 中心点を選択してください · Shiftキーを押している間は平面を固定',
         'zh-CN': '量角器：选择中心点 · 按住 Shift 键固定平面',
-        de: 'Winkelmesser: Mittelpunkt auswählen · Umschalttaste gedrückt halten, um die Ebene zu fixieren',
+        // 324차: 키 이름은 바로 가기 칩과 같은 Shift(Umschalttaste → Shift)
+        de: 'Winkelmesser: Mittelpunkt auswählen · Shift gedrückt halten, um die Ebene zu fixieren',
       }],
       ['누르면 이 단면으로 자릅니다(같은 그룹의 다른 단면은 꺼짐)', {
         en: 'Press to cut with this section (other sections in the same group turn off)',
@@ -997,7 +998,8 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
         en: 'Drag the edge of the panel to change its width (or height, on narrow screens). Double-press to reset to original size',
         ja: 'パネルの端をドラッグすると、幅（画面が狭い場合は高さ）が変更されます。2回押すと元のサイズに',
         'zh-CN': '拖动面板边缘可更改宽度（窄屏幕上可更改高度）。按两次恢复原尺寸',
-        de: 'Ziehen Sie am Rand des Bedienfelds, um die Breite (bzw. Höhe auf schmalen Bildschirmen) zu ändern. Zweimal drücken, um zur Originalgröße zurückzukehren',
+        // 324차: 독일어 패널은 한 낱말 Panel(Bedienfeld → Panel — 패널 ✕·영역 이름과 같게)
+        de: 'Ziehen Sie am Rand des Panels, um die Breite (bzw. Höhe auf schmalen Bildschirmen) zu ändern. Zweimal drücken, um zur Originalgröße zurückzukehren',
       }],
     ];
     expect(want.map(([k]) => k)).toEqual(LEFT);

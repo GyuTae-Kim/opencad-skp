@@ -823,7 +823,7 @@
   "축소": "Zoom out",
   "취소": "Cancel",
   "측정": "Measure",
-  "측정 끝내기": "Finish measuring",
+  "측정 끝내기": "Stop measuring",
   "측정: {0} mm (ΔX {1} ΔY {2} ΔZ {3})": "Measurement: {0} mm (ΔX {1} ΔY {2} ΔZ {3})",
   "측정: 점을 누르세요": "Measure: Select a point",
   "측정: 점을 누르세요 · Esc = 지우기, 한 번 더 = 끄기": "Measure: Select a point · Esc = Clear, press again = Exit",
