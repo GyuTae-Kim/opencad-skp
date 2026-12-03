@@ -11,7 +11,8 @@
  * 어긴 것 목록 전체를 메시지로 낸다. 파일 끝에 navigator.onLine·fetch·Worker 등 전역 가짜와 가짜 모듈을 되돌린다(공용 18·19번 — 남은 시계는 setupFiles가 비운다).
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { precache as rule } from '../../tools/site.mjs';
@@ -181,25 +182,35 @@ describe('313차 (B) main 배포 실패가 묻히지 않는다 — PR 시험 조
 
   it('셸: 실패·시간 끊김이면 경고 한 줄과 요약 한 줄, 성공·취소·gh 실패면 경고 없이 0으로 끝난다(가짜 gh)', () => {
     const bad: string[] = [];
-    const run = (fake: string | null): { out: string; code: number | null } => {
+    // 작업 요약은 이 시험이 만든 임시 폴더 안 파일로(끝에 지움). 313차 #359: 요약을 표준 출력 장치 파일로 주었더니 GitHub 러너에서 vitest가 띄운 자식 셸은
+    // 그것을 열지 못해(「No such device or address」) 실패했다 — 로컬 터미널에서만 열린다. tests/ci-devstdout313.test.ts가 그 꼴(장치 파일 경로 글자)을 막는다
+    const dir = mkdtempSync(join(tmpdir(), 'offline313-'));
+    let n = 0;
+    const run = (fake: string | null): { out: string; summary: string; code: number | null } => {
+      const summaryFile = join(dir, `summary-${++n}.md`);
       const gh = `gh() { if [ -n "$FAKE_GH" ]; then printf '%s\\n' "$FAKE_GH"; else echo 'HTTP 403: Resource not accessible by integration' >&2; return 1; fi; }\n`;
       const r = spawnSync('bash', ['-e', '-c', gh + script], {
         encoding: 'utf8',
-        env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'owner/repo', GITHUB_STEP_SUMMARY: '/dev/stdout', ...(fake === null ? {} : { FAKE_GH: fake }) },
+        env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'owner/repo', GITHUB_STEP_SUMMARY: summaryFile, ...(fake === null ? {} : { FAKE_GH: fake }) },
       });
-      return { out: r.stdout + r.stderr, code: r.status };
+      return { out: r.stdout + r.stderr, summary: existsSync(summaryFile) ? readFileSync(summaryFile, 'utf8') : '', code: r.status };
     };
-    if (!script) bad.push('셸 몸통 없음');
-    else {
-      const url = 'https://github.com/owner/repo/actions/runs/1';
-      for (const c of ['failure', 'timed_out', 'startup_failure']) {
-        const r = run(`${c} 9729f902 ${url}`);
-        if (r.code !== 0 || !r.out.includes(`::warning title=Main deploy failed::`) || !r.out.includes(url) || r.out.split('Main deploy failed').length - 1 !== 2) bad.push(`${c}: 끝 ${r.code} · ${r.out.trim()}`);
+    try {
+      if (!script) bad.push('셸 몸통 없음');
+      else {
+        const url = 'https://github.com/owner/repo/actions/runs/1';
+        for (const c of ['failure', 'timed_out', 'startup_failure']) {
+          const r = run(`${c} 9729f902 ${url}`);
+          if (r.code !== 0 || r.out.split('::warning title=Main deploy failed::').length - 1 !== 1 || !r.out.includes(url)) bad.push(`${c}: 끝 ${r.code} · ${r.out.trim()}`);
+          if (r.summary.split('Main deploy failed:').length - 1 !== 1 || !r.summary.includes(`${c} 9729f902 ${url}`)) bad.push(`${c}: 작업 요약 「${r.summary.trim()}」 — 실패 줄 하나여야`);
+        }
+        for (const fake of ['success 7b5e3459 ' + url, 'cancelled 4c51bf53 ' + url, '', null]) {
+          const r = run(fake);
+          if (r.code !== 0 || r.out.includes('::warning') || r.summary !== '') bad.push(`${fake ?? 'gh 실패'}: 끝 ${r.code} · ${r.out.trim()} · 요약 「${r.summary.trim()}」`);
+        }
       }
-      for (const fake of ['success 7b5e3459 ' + url, 'cancelled 4c51bf53 ' + url, '', null]) {
-        const r = run(fake);
-        if (r.code !== 0 || r.out.includes('::warning')) bad.push(`${fake ?? 'gh 실패'}: 끝 ${r.code} · ${r.out.trim()}`);
-      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
     expect(bad, bad.join('\n')).toEqual([]);
   });
