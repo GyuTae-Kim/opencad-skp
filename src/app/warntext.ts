@@ -4,7 +4,7 @@
  * ("재질 파일을 읽지 못했습니다: materials/무늬 · 면 · 이/material.xml"의 "면")까지 바꾸던 것을 막는다.
  */
 import type { SceneIssue, SceneIssueCode } from 'opencad-viewer3d';
-import { fileText, type Mixed } from './filetext';
+import { fileText, rawEnglish, type Mixed } from './filetext';
 import { fmtCount } from './format';
 
 /**
@@ -63,7 +63,11 @@ export function warningParts(text: string): Mixed {
     const close = head.endsWith('(') && text.endsWith(')') ? ')' : '';
     const reason = text.slice(head.length, text.length - close.length);
     const item = ITEM_HEAD.exec(reason);
-    if (reason && !(item && HANGUL.test(reason.slice(item.index + item[0].length)))) return close ? [head, { file: reason, ui: true }, close] : [head, { file: reason, ui: true }];
+    if (reason && !(item && HANGUL.test(reason.slice(item.index + item[0].length)))) {
+      // 339차(WCAG 3.1.2): 날 영어 까닭 글(JS 엔진 오류 「Offset is outside the bounds of the DataView」 등 — 해석기가 그대로 잇는다)은 lang="en" 조각(지우지 않는다)
+      const part = rawEnglish(reason) ? { file: reason, ui: true, lang: 'en' } : { file: reason, ui: true };
+      return close ? [head, part, close] : [head, part];
+    }
   }
   const m = ITEM_HEAD.exec(text);
   if (!m) return [text];

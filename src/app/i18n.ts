@@ -3,7 +3,7 @@ import { createLanguageMenu } from 'opencad-site-kit/i18n/language-menu';
 import { VIEW_LABELS } from 'opencad-viewer3d/viewkeys';
 /** Localize only presentation DOM. CAD data, input values and command keys stay intact. */
 import { currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
-import { isAppName, slotText, type Mixed } from './filetext';
+import { isAppName, rawEnglish, slotText, type Mixed } from './filetext';
 import { errorText } from './protocol';
 
 const loaders: Record<string, () => Promise<{default: Record<string,string>}>> = {
@@ -76,6 +76,11 @@ export const uiName = (name: string): string => isAppName(name) ? uiText(name) :
  */
 export function errorParts(e: unknown): Mixed {
   const t = errorText(e);
+  // 339차(WCAG 3.1.2 부분 언어): 날 영어 글(브라우저·JS 엔진·GL 드라이버 — filetext.ts rawEnglish)은 지우지 않고 lang="en" 조각으로 — 글 통째,
+  // 또는 「: 」 없는 한 마디 한국어 머리 뒤(코어 사전 틀 「3D 셰이더 컴파일 실패: {0}」 — 머리는 앱 글이라 틀로 옮긴다). 두 겹 머리·한글 든 까닭은 아래 한 조각
+  const m = /^([^:]*[가-힣][^:]*: )(.*)$/s.exec(t);
+  const raw = m ? m[2]! : t;
+  if (rawEnglish(raw)) return [...(m ? [m[1]!] : []), { file: raw, ui: true, lang: 'en' }];
   return [{ file: t, get ui() { const s = activeText(t, true); return s === t || !/[가-힣]/.test(s); } }];
 }
 
