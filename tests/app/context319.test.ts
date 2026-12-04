@@ -144,6 +144,27 @@ async function until(ok: () => boolean, what: string): Promise<void> {
     { timeout: 5_000, interval: 5 },
   );
 }
+/**
+ * 350차(공용 규칙 13번 — 고정 200 ms 대신): 찾기 칸 input 뒤 미룬 다시 그리기(infotab.ts searchBox 120 ms)가 돌 때까지(마감 3초 — keyrepeat294와 같은 꼴).
+ * 다시 그리기는 늘 찾은 수 칸(.search-note)의 aria-live를 다시 쓰고 칸 글이 있으면 보이므로 숨김이 지금 칸 글과 맞는 바뀜을 본다. input을 보낸 바로 뒤에 부른다
+ */
+function refilled(box: HTMLInputElement): Promise<void> {
+  const note = box.closest('.search-box')?.parentElement?.querySelector<HTMLElement>('.search-note');
+  expect(note, '찾은 수 칸').toBeTruthy();
+  return new Promise((done, fail) => {
+    const watch = new MutationObserver(() => {
+      if (note!.hidden !== !box.value) return;
+      clearTimeout(end);
+      watch.disconnect();
+      done();
+    });
+    const end = setTimeout(() => {
+      watch.disconnect();
+      fail(new Error('찾기 칸 미룬 다시 그리기가 3초 안에 돌지 않음'));
+    }, 3_000);
+    watch.observe(note!, { attributes: true, attributeFilter: ['aria-live'] });
+  });
+}
 
 // ───────────────────────── 실제 앱 ─────────────────────────
 
@@ -501,8 +522,8 @@ describe('319차 실제 앱(넓은 마우스 화면) — 초점·화살표·값�
       const q0 = context();
       search.value = 'a';
       search.dispatchEvent(new Event('input', { bubbles: true }));
-      // 찾기는 120 ms 뒤 목록을 다시 그린다(infotab.ts searchBox) — 시간으로 기다린 뒤 조용해질 때까지
-      await new Promise((r) => setTimeout(r, 200));
+      // 찾기는 120 ms 뒤 목록을 다시 그린다(infotab.ts searchBox) — 그 다시 그리기가 돈 뒤 조용해질 때까지(350차: 고정 200 ms 대신 조건)
+      await refilled(search);
       await settle();
       const q1 = context();
       c.see(`구성 찾기 칸 값만으로: ${changed(q0, q1).join(' · ')}`, changed(q0, q1).length === 0);
