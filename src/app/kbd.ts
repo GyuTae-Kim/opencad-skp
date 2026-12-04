@@ -70,7 +70,8 @@ export function menuTab(e: KeyboardEvent, btn: HTMLElement | null, close: () => 
  */
 export function treeKeys(e: KeyboardEvent, tree: HTMLElement): boolean {
   if (listKeys(e, [...tree.querySelectorAll<HTMLElement>('[role=treeitem]')], 'ArrowUp', 'ArrowDown', false, 2)) return true;
-  if (e.defaultPrevented || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return false;
+  // 351차: Alt·⌘·Ctrl과 함께인 ←·→는 브라우저 몫(Alt+←·⌘+← 뒤로 — listKeys와 같게)
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return false;
   const items = [...tree.querySelectorAll<HTMLElement>('[role=treeitem]')];
   const cur = document.activeElement as HTMLElement;
   const i = items.indexOf(cur);

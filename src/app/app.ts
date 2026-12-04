@@ -3339,6 +3339,8 @@ export class SkpViewerApp implements PanelHost {
       if (held) keySave(false);
     };
     el.addEventListener('keydown', (e) => {
+      // 351차(예약 단축키 감사): Alt·⌘·Ctrl과 함께인 키는 브라우저 몫 — Alt+←/→·⌘+←/→(뒤로·앞으로)·Alt+Home(첫 페이지)을 막았다(도움말은 수정 키 없는 화살표·Home·End)
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       const ws = this.els.workspace.getBoundingClientRect();
       const step = e.shiftKey ? 64 : 16;
       // 263차: 한 걸음은 보이는 크기(지금 창 안으로 자른 값)에서 — 전에는 창보다 큰 기억 값에서 세어 몇 번 눌러도 그대로였다
@@ -3674,6 +3676,7 @@ export class SkpViewerApp implements PanelHost {
       ctrl: ev.ctrlKey,
       meta: ev.metaKey,
       alt: ev.altKey,
+      shift: ev.shiftKey,
       editable: isEditableTarget(ev.target),
       hasDoc: !!this.doc && !!v && !this.busy,
       measurePoints: tool?.pointCount ?? 0,

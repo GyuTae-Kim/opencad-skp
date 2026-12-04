@@ -2937,7 +2937,9 @@ export class MeasureTool {
     const gk = this.opts.guideKey ?? 'Control';
     if (e.key === gk) {
       if (e.type === 'keydown') {
-        if (!e.repeat) this.modTap = true;
+        // 351차(예약 단축키 감사 ④): 그 키만 — 다른 명령 수정 키(⌘·Windows 키, 판의 다른 쪽 Ctrl·Alt)를 쥔 채 누르면 탭이 아니다. Mac VoiceOver VO 키(Ctrl+Option)·
+        // NVDA Ctrl+Alt 명령·Win+Ctrl은 낭독기·OS가 글자 키를 가져가 페이지에는 수정 키만 와서, 떼면 안내 두기가 바뀌었다
+        if (!e.repeat) this.modTap = !e.metaKey && !(gk === 'Alt' ? e.ctrlKey : e.altKey);
         return false;
       }
       if (e.type !== 'keyup' || !this.modTap) return false;
