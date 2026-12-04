@@ -154,6 +154,11 @@ function typed(r: TlvReader, tag: number, s: number, e: number, warn: Warn, dept
   }
 }
 
+/** 속성 사전에 넣기(__proto__ 같은 이름도 제 칸으로 — 350차: 2020 이하 해석기 mfcmodel.ts·재질 XML과 같은 꼴) */
+function put<T>(o: Record<string, T>, k: string, v: T): void {
+  Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+}
+
 /**
  * 속성 목록 0x36b1 → 사전 이름 → 열쇠 → 값. 같은 이름 사전이 둘이면 뒤 것이 이긴다.
  * 깨진 곳 앞까지만 읽는다(예외를 던지지 않는다). 사전이 하나도 없으면 undefined.
@@ -179,13 +184,13 @@ export function readAttrList(r: TlvReader, list: TlvNode, warn: Warn): SkpAttrDi
             if (et === TAG.ATTR_KEY) key = r.str({ tag: et, start: es, end: ee });
             else if (et === TAG.VARIANT && key !== undefined) {
               const v = readValue(r, { tag: et, start: es, end: ee }, warn);
-              if (v !== undefined) entries[key] = v;
+              if (v !== undefined) put(entries, key, v);
               key = undefined;
             }
           });
         }
       });
-      (out ??= {})[name] = entries;
+      put((out ??= {}), name, entries);
     });
   });
   if (broken) warn('깨진 속성 사전의 뒷부분을 건너뛰었습니다');

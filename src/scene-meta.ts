@@ -264,14 +264,19 @@ export function attrValueMeta(v: SkpAttr, scale = 1, depth = 0): SkpAttrValueMet
   }
 }
 
+/** 속성 사전에 넣기(__proto__ 같은 이름도 제 칸으로 — 350차: 해석기가 put으로 지킨 칸을 화면용으로 옮길 때 잃었다) */
+function put<T>(o: Record<string, T>, k: string, v: T): void {
+  Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+}
+
 /** 속성 사전들 → 화면용(사전 이름 → 열쇠 → 값) */
 export function attrDictsMeta(d: SkpAttrDicts, scale = 1): SkpAttrDictsMeta {
   const out: SkpAttrDictsMeta = {};
   for (const [name, dict] of Object.entries(d)) {
     if (!dict || typeof dict !== 'object') continue;
     const o: Record<string, SkpAttrValueMeta> = {};
-    for (const [k, v] of Object.entries(dict)) o[k] = attrValueMeta(v, scale);
-    out[name] = o;
+    for (const [k, v] of Object.entries(dict)) put(o, k, attrValueMeta(v, scale));
+    put(out, name, o);
   }
   return out;
 }
