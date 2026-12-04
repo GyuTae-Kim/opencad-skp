@@ -12,6 +12,8 @@
  * 순서·개수·크기 규칙은 저장소 바탕(RecentBackend)을 바꿔 끼워 시험한다.
  */
 
+import { nameOrder } from './format';
+
 export interface RecentEntry {
   /** `${이름}:${크기}` */
   id: string;
@@ -71,12 +73,12 @@ export function staleSharedKeys(keys: readonly string[], keep: string | null, no
 /** 저장할 수 있는 크기인지(빈 파일·60 MB 초과는 아님) */
 export const canKeepRecent = (size: number): boolean => Number.isFinite(size) && size > 0 && size <= RECENT_MAX_BYTES;
 
-/** 새것부터(같은 시각이면 이름 차례), 모양이 이상한 항목은 뺀다 */
+/** 새것부터(같은 시각이면 이름 차례 — 348차: 화면 언어의 자연 순서 nameOrder, 전에는 실행 환경 기본 지역), 모양이 이상한 항목은 뺀다 */
 export function sortRecent(list: readonly RecentEntry[]): RecentEntry[] {
   return list
     .filter((e) => e && typeof e.id === 'string' && typeof e.name === 'string' && Number.isFinite(e.size) && Number.isFinite(e.time))
     .map(({ id, name, size, time }) => ({ id, name, size, time }))
-    .sort((a, b) => b.time - a.time || a.name.localeCompare(b.name));
+    .sort((a, b) => b.time - a.time || nameOrder(a.name, b.name));
 }
 
 /** 개수 한도를 넘어 지울 항목 id(오래된 것부터) */
