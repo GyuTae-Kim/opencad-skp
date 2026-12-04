@@ -83,6 +83,12 @@ export const uiName = (name: string): string => isAppName(name) ? uiText(name) :
  */
 export function errorParts(e: unknown): Mixed {
   const t = errorText(e);
+  // 359차(오류 글 날 원문 감사 ② — NC 345 꼴): 글이 아닌 값(「[object Object]」·「undefined」·「null」·빈 글)과 글 없이 이름만 남은 오류(「TypeError」·DOMException 이름 —
+  // 워커가 글로 넘긴 것도)는 읽을 까닭이 아니다 — 알림은 원문 제목만(여섯 자리 모두 제목이 앞선다 — plain339), 값은 콘솔에(228차 「까닭은 콘솔에」 꼴)
+  if (/^(?:\[object \w*\]|undefined|null|\w*(?:Error|Exception)|\s*)$/.test(t)) {
+    console.error(e);
+    return [];
+  }
   // 339차(WCAG 3.1.2 부분 언어): 날 영어 글(브라우저·JS 엔진·GL 드라이버 — filetext.ts rawEnglish)은 지우지 않고 lang="en" 조각으로 — 글 통째,
   // 또는 「: 」 없는 한 마디 한국어 머리 뒤(코어 사전 틀 「3D 셰이더 컴파일 실패: {0}」 — 머리는 앱 글이라 틀로 옮긴다). 두 겹 머리·한글 든 까닭은 아래 한 조각
   const m = /^([^:]*[가-힣][^:]*: )(.*)$/s.exec(t);

@@ -167,7 +167,8 @@ describe('339차 (ㄴ) 날 영어 글 가름(errorParts·warningParts)', () => {
       ['HTTP 상태(앱이 지은 글)', new Error(RAW.http), [{ file: RAW.http, lang: 'en' }]],
       ['워커 error 사건 글', new Error(RAW.worker), [{ file: RAW.worker, lang: 'en' }]],
       ['Safari 글(굽은 따옴표)', new Error('The operation couldn’t be completed.'), [{ file: 'The operation couldn’t be completed.', lang: 'en' }]],
-      ['빈 글(오류 이름)', new TypeError(''), [{ file: 'TypeError', lang: 'en' }]],
+      // 359차: 글 없이 이름만 남은 오류는 내부 꼴 — 글 칸에 두지 않는다(원문 제목만, 값은 콘솔 — rawerror359)
+      ['빈 글(오류 이름 — 359차 내부 꼴)', new TypeError(''), []],
       ['GL 로그 — 코어 사전 틀 머리 뒤', new Error(SHADER), ['3D 셰이더 컴파일 실패: ', { file: RAW.gl, lang: 'en' }]],
       ['한국어 코어 글', new Error(KOREAN_CORE), [{ file: KOREAN_CORE }]],
       ['두 겹 머리 + 파일 이름', 'SketchUp 파일을 읽지 못했습니다: ZIP 항목이 잘렸습니다: model.dat', [{ file: 'SketchUp 파일을 읽지 못했습니다: ZIP 항목이 잘렸습니다: model.dat' }]],
