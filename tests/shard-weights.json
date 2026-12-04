@@ -97,6 +97,7 @@
   "tests/app/punct240.test.ts": 580,
   "tests/app/putlive251.test.ts": 2279,
   "tests/app/pwa.test.ts": 66,
+  "tests/app/race341.test.ts": 5150,
   "tests/app/recent.test.ts": 30,
   "tests/app/reentry261.test.ts": 3241,
   "tests/app/rejections289.test.ts": 2594,

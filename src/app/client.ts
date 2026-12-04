@@ -109,10 +109,13 @@ export class ParseClient {
     // 조각 받기 실패 글(core.ts isChunkLoadError가 알아본다 — 앱이 새로 고침 안내)로 — 전에는 메모리 글이라 같은 파일을 다시 열어도 같은 실패였다
     w.onerror = w.onmessageerror = (ev: Event) => {
       ev.preventDefault();
+      // 341차: 끈 워커(「취소」·뒤 열기·큰 모형 결과 뒤)·이미 오류로 끝낸 워커(error·messageerror가 함께 온 둘째)의 늦은 사건은 버린다 — 그 워커의 요청은 끌 때
+      // 이미 끝냈다. 전에는 같음 확인이 없어 그 사이 새 워커로 시작한 뒤 열기의 요청까지 오류로 끝내 뒤 파일 위에 「파일을 열지 못했습니다」가 떴다(NC 327차 꼴)
+      if (this.worker !== w) return;
       const lost = !heard && ev.type === 'error' && 'Importing a module script failed (parse worker)';
       this.fail(new Error((ev as ErrorEvent).message || lost || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'), false);
       w.terminate();
-      if (this.worker === w) this.worker = null;
+      this.worker = null;
     };
     this.worker = w;
     return w;
