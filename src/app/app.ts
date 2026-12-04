@@ -1902,8 +1902,9 @@ export class SkpViewerApp implements PanelHost {
     // 줄은 목록으로 묶는다(156차 — 화면 읽기 프로그램이 줄 수·차례를 읽게, 머리·버튼 줄은 목록 밖)
     // 통째로 바꿔도 키보드 초점은 같은 차례 줄의 복사 버튼·같은 버튼으로(192차 — 패널·장면 탭과 같은 44차 꼴, 목록 요소째 새로 만들어 keepRowFocus는 맞지 않음).
     // 안내 글·점 취소 Esc·Shift 잠금·안내 두기 등 다른 길의 refreshStatus마다 다시 그려 줄 안 버튼의 초점이 문서로 빠졌다(WCAG 2.4.3). 기록 밖 초점은 그대로
+    // 346차(WCAG 1.3.1): 보이는 목록 머리는 머리글 3단계(패널 절 h3과 같은 모형 화면 단계 — 굵은 글뿐이라 머리글 이동으로 찾지 못했다), 요소는 그대로 역할로만
     const spot = focusSpot(el);
-    el.replaceChildren(h('div', { class: 'ml-head' }, h('b', {}, `최근 측정 ${fmtCount(this.measureLog.length)}개`)), listRows(rows), h('div', { class: 'pbar ml-acts' }, all, clear));
+    el.replaceChildren(h('div', { class: 'ml-head' }, h('b', { role: 'heading', 'aria-level': '3' }, `최근 측정 ${fmtCount(this.measureLog.length)}개`)), listRows(rows), h('div', { class: 'pbar ml-acts' }, all, clear));
     refocus(el, spot);
   }
 
