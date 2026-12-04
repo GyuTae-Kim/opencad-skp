@@ -417,9 +417,19 @@ describe('302차 일의 수 — 입력 하나가 같은 큰 일을 되풀이하�
       ['› 펼치기', () => a.setExpanded(0, true)],
       ['누르기 방식 바꿈', () => a.setPickMode('deepest')],
     ] as [string, () => void][]) {
-      const lc = calls(String.prototype, 'localeCompare', run);
+      // 348차: 이름 차례는 Intl.Collator(nameOrder — format.ts)로 견준다 — localeCompare 부름과 Collator compare 읽기를 함께 센다
+      let collated = 0;
+      const lc = calls(String.prototype, 'localeCompare', () => {
+        const spy = vi.spyOn(Intl.Collator.prototype, 'compare', 'get');
+        try {
+          run();
+        } finally {
+          collated += spy.mock.calls.length;
+          spy.mockRestore();
+        }
+      });
       // 고치기 전: 다시 그릴 때마다 정의 102개를 사전 순으로(같은 개수끼리) 다시 정렬
-      if (lc > 0) bad.push(`${what}: 정의 표 사전 순 견주기 ${lc}번(한도 0 — 정의 ${MID.partDefs + 2})`);
+      if (lc + collated > 0) bad.push(`${what}: 정의 표 사전 순 견주기 ${lc + collated}번(한도 0 — 정의 ${MID.partDefs + 2})`);
       await settle();
     }
     a.setPickMode('open');

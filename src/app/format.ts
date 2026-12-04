@@ -50,6 +50,30 @@ export function fmtCount(n: number | undefined | null): string {
   return Math.round(n).toLocaleString('ko-KR');
 }
 
+/** 화면 언어 → 이름 차례 견주개(언어마다 한 번 만든다) */
+const collators = new Map<string, Intl.Collator>();
+
+/**
+ * 348차: 사람에게 보이는 이름 목록의 차례(최근 문서·재질·정의별 개수 — 같은 시각·같은 수끼리)를 가르는 한곳.
+ * 화면 언어(번역층이 적는 html lang — 측정값 칸 소수 쉼표·인쇄 날짜와 같은 자리)의 Intl.Collator(numeric): 「T2 < t3 < T10」·「Part9 < Part10」·「a < B < é」.
+ * 전에는 지역 인자 없는 비교(실행 환경 기본 지역 — ko_KR 셸·C.UTF-8 CI·브라우저 UI 언어마다 차례가 달랐다)나 옵션 없는 'ko'(숫자 글자 차례 「Part10 < Part9」)였다.
+ * DOM이 없거나(Node 시험·워커) 모르는 꼬리표면 'ko'(목록 [화면 언어, 'ko'] — 받치는 첫 언어를 고른다). 같다고 보면 글자 차례로 끝까지 가른다(차례가 늘 하나)
+ */
+export function nameOrder(a: string, b: string): number {
+  const lang = (typeof document !== 'undefined' && document.documentElement?.lang) || 'ko';
+  let c = collators.get(lang);
+  if (!c) {
+    try {
+      c = new Intl.Collator([lang, 'ko'], { numeric: true });
+    } catch {
+      /* 꼴이 틀린 꼬리표 */
+      c = new Intl.Collator('ko', { numeric: true });
+    }
+    collators.set(lang, c);
+  }
+  return c.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+}
+
 /** 점 → "x, y, z" */
 export function fmtPt(p: readonly number[] | undefined | null, digits = 3): string {
   if (!p) return '—';

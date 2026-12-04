@@ -53,7 +53,7 @@ const HIDDEN: [string, string, boolean][] = [
 // ───────────────────────── (가) 함수·소스 ─────────────────────────
 
 /** 값 자리(내려받기·공유·복사·주소·최근 문서·저장·정렬·찾기) — 이 꼴이 든 줄에 표시 글자 함수가 함께 있으면 표시 글자가 값으로 간다 */
-const SINK = /\.download\s*=|downloadBlob\(|new File\(|navigator\.share\(|copyText\(|writeText\(|replaceState\(|pushState\(|recentId\(|localeCompare\(|setItem\(|\.put\(|normalizeQuery\(|search(?:Tree|Outline)\(|recent\.(?:add|remove|open)\(/;
+const SINK = /\.download\s*=|downloadBlob\(|new File\(|navigator\.share\(|copyText\(|writeText\(|replaceState\(|pushState\(|recentId\(|localeCompare\(|nameOrder\(|setItem\(|\.put\(|normalizeQuery\(|search(?:Tree|Outline)\(|recent\.(?:add|remove|open)\(/;
 const DISPLAY = /\b(?:isolateText|bidiEdges|uiName|mixText|statusTitle|keyPickName)\(/;
 
 describe('343차 (가) 함수·소스 — 표시 글자 함수가 값 자리에 닿지 않음, 찾는 글은 앱이 붙인 앞뒤 가둠 글자를 벗김', () => {

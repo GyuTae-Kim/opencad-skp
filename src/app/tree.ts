@@ -6,6 +6,7 @@
  * - 강조·숨기기·맞춰 보기: 따로 나눈 노드는 항목 id(그물·모서리)로, 나누지 않은 깊은 노드는 구간에서 모은 선분·범위로 한다.
  */
 import type { Box3, IndexRange, Scene3d } from 'opencad-viewer3d';
+import { nameOrder } from './format';
 
 /** 해석기 SkpTree와 같은 꼴(화면 쪽에서 검사해 받는다) */
 export interface TreeData {
@@ -446,5 +447,5 @@ export function treeDefinitionCounts(t: TreeData): { name: string; count: number
     const name = nodeDefinition(t, i);
     map.set(name, (map.get(name) ?? 0) + 1);
   }
-  return [...map].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko'));
+  return [...map].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || nameOrder(a.name, b.name));
 }

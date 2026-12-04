@@ -104,21 +104,6 @@ export function endMark(out: number[], p: Vec3, dir: Vec3, perp: Vec3, kind: Arr
   }
 }
 
-/** 선형 치수 선분: 치수선 + 연장선(넘침 over) + 두 끝 표시 */
-export function linearSegments(out: number[], L: LinearLayout, perp: Vec3, arrow: Arrow | undefined, mark: number): void {
-  seg(out, L.a, L.b);
-  const over = mark * 0.6;
-  for (const ext of [L.extA, L.extB]) {
-    if (!ext) continue;
-    const d = unit(sub(ext[1], ext[0]));
-    seg(out, ext[0], d ? add(ext[1], mulS(d, over)) : ext[1]);
-  }
-  const d = unit(sub(L.b, L.a));
-  if (!d) return;
-  endMark(out, L.a, mulS(d, -1), perp, arrow, mark);
-  endMark(out, L.b, d, perp, arrow, mark);
-}
-
 /** 끝 표시 꼴 번호(meta.annotationMarks.kind): 1 빗금 · 2 점 · 3 닫힌 화살 · 4 열린 화살 */
 export const MARK_KIND: Readonly<Record<Exclude<Arrow, 'none'>, number>> = Object.freeze({ slash: 1, dot: 2, closed: 3, open: 4 });
 /** 표시 꼴 번호: 연장선 넘침(그 점에서 dir 쪽으로 선을 조금 더 긋는다) */

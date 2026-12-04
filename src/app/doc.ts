@@ -29,7 +29,7 @@ import { edgeGeometry, faceBox, faceGeometry, faceOfTriangle, readFaceIndex, seg
 import type { MeasureToolResult } from './measure';
 import { readActivePage, readAxes, readPages, readSectionPlane, readShadow, type ScenePage } from './pages';
 import { formatAngle, formatArea, formatLength, mmPerSceneUnit, readUnits, type UnitsDisplay } from './units';
-import { fmtCount } from './format';
+import { fmtCount, nameOrder } from './format';
 import type { AttrLong, ParseResult } from './protocol';
 import {
   deepestNodeAt,
@@ -442,7 +442,8 @@ export function materialRows(scene: Scene3d): MaterialRow[] {
     }
     rows.push(...map.values());
   }
-  return rows.sort((a, b) => (b.faces ?? 0) - (a.faces ?? 0) || b.backFaces - a.backFaces || a.name.localeCompare(b.name, 'ko'));
+  // 348차: 같은 면 수끼리는 화면 언어의 자연 순서(전에는 옵션 없는 'ko' — 「Part10 < Part9」)
+  return rows.sort((a, b) => (b.faces ?? 0) - (a.faces ?? 0) || b.backFaces - a.backFaces || nameOrder(a.name, b.name));
 }
 
 /** 재질 목록 줄의 수: 면 수, 뒷면에 칠한 면이 있으면 "뒷면 n"(뒷면만이면 그것만) */
@@ -489,7 +490,7 @@ export function definitionCounts(rows: readonly OutlineRow[]): { name: string; k
     if (e) e.count++;
     else map.set(key, { name: r.definition, kind: r.kind, count: 1 });
   }
-  return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko'));
+  return [...map.values()].sort((a, b) => b.count - a.count || nameOrder(a.name, b.name));
 }
 
 export const KIND_LABEL: Record<OutlineRow['kind'], string> = { group: '그룹', component: '컴포넌트', image: '그림', loose: '형상' };
