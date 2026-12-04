@@ -1,0 +1,269 @@
+// @vitest-environment jsdom
+/**
+ * 356차 (A) 숫자 표시 일관성 감사(NC 342차 주제). 같은 값이 화면 곳곳(상태 막대·패널 정보 탭·아래 띠 측정·말풍선·aria 글)에서
+ * ① 같은 자릿수·같은 셈 수 꼴, ② 「-0」 0, ③ 지수 꼴(「1e-7」·「1e+21」) 0, ④ 한 화면 안 셈 수의 자릿수 구분 꼴 하나, ⑤ 길이 자릿수가 모형 단위 정밀도를 따름.
+ * 고친 것: 상태 막대 경고 수(app.ts refreshStatus)가 날 수(「경고 1008」)라 같은 값의 정보 탭 경고 칸 머리(「경고 1,008개」)·같은 막대의 「면 1,234,567」과
+ * 꼴이 갈렸다 — 셈 수 도우미 fmtCount로(새 도우미·새 원문 0, 사전 틀 「경고 {0}」 그대로).
+ * (1) 소스: src/app 코드 줄에서 한글 낱말 + 빈칸 바로 뒤에 끼운 템플릿 자리 가운데 수 도우미(fmtCount·fmtNum·fmtPt·formatBytes·formatMs·formatLength·
+ *     formatArea·formatVolume·formatAngle·decimalText·toLocaleString('ko-KR'))를 비킨 자리는 판정 표(RAW — 글·이름·한도 1,000 아래 수·작은 수)와 같다.
+ *     새 자리는 판정과 함께 표에 더해야 통과한다(셈 낱말 「개·자」 바로 앞 자리는 236차 numform236이 본다).
+ * (2) 실제 앱(SkpViewerApp + 번역층 — 해석 워커·뷰어 없이, longname276 꼴): 메모리에서 만든 문서(파일 픽스처 0 — 면 1,234,567·모서리 2,500·
+ *     경고 1,008·범위에 -0.0004·1e-7·1e21·줄자 축 성분 -0.0004·1e-7)를 상태 막대·패널 정보 탭·아래 띠에 보이고 한국어·영어에서 ①~⑤.
+ * 둔 것·결정 거리는 .runtime/r356/numfmt-table.md(formatMs·formatBytes 반올림 경계, 정보 탭 범위·점 좌표 소수 1자리(장면 단위), 독일어 셈 수 쉼표 — 236차, 속성 값 날 글).
+ * 번역층 기다림은 DOM이 잇달아 조용할 때까지(마감 5초 — 공용 규칙 13번), 탭 몸통·속성 사전·그림 저장 조각은 beforeAll에서 미리 받는다(5번).
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { SceneIssue } from 'opencad-viewer3d';
+import { TRACK_MAX } from 'opencad-viewer3d/track';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SkpViewerApp } from '../../src/app/app';
+import { MAX_SECTION_PLANES, MEASURE_LOG_LIMIT, type SkpDoc } from '../../src/app/doc';
+import { installLocalization } from '../../src/app/i18n';
+import { MAX_GUIDE_LINES, MAX_GUIDE_POINTS, type MeasureToolResult } from '../../src/app/measure';
+import { loadPanelTabs, type Panel } from '../../src/app/panel';
+import { DEFAULT_UNITS, type UnitsDisplay } from '../../src/app/units';
+import { rowDoc } from './rowdoc';
+
+// ───────────────────────── (1) 소스 ─────────────────────────
+
+const APP = resolve(__dirname, '../../src/app');
+/** 주석 줄과 줄 끝 주석을 뺀 줄(numform236 codeLines 꼴 — 줄 차례는 그대로) */
+const codeLines = (text: string): string[] =>
+  text.split('\n').map((l) => (/^\s*(?:\/\/|\/\*|\*)/.test(l) ? '' : l.replace(/(^|[\s;,){])\/\/(?!\/).*$/, '$1')));
+/** 한글 낱말 + 빈칸 바로 뒤에 끼운 템플릿 자리 */
+const SLOT = /(?<=[가-힣] )\$\{([^{}]*)\}/g;
+/** 수 도우미 */
+const GROUPED = /^(?:fmtCount|fmtNum|fmtPt|formatBytes|formatMs|formatLength|formatArea|formatVolume|formatAngle|decimalText)\(|\.toLocaleString\('ko-KR'\)$/;
+const FILE_TEXT = '파일 글(이름·태그·경로) — 수가 아님';
+const GUIDES = '한도 아래 셈 수 — 안내점·안내선 한도(MAX_GUIDE_POINTS·MAX_GUIDE_LINES)';
+const DEPTH = '작은 수 — 나무 단계(정의 겹 한도 아래)';
+/** 수 도우미를 비킨 자리(「파일 식」 → 판정). 356차 셈: 자리 98 — 수 도우미 61 · 표 37자리(열쇠 29) */
+const RAW: Record<string, string> = {
+  "app.ts systemPrefersDark() ? '어두움' : '밝음'": '글 — 테마 낱말',
+  "app.ts this.theme === 'dark' ? '어두움' : '밝음'": '글 — 테마 낱말',
+  'app.ts unitSummary(info, d.scene.units)': '글 — 단위 이름',
+  'app.ts this.measureLog.length': '한도 아래 셈 수 — 최근 측정 기록 칸 수(MEASURE_LOG_LIMIT)',
+  'doc.ts coord': '글 — 좌표 단위 이름',
+  'doc.ts nameText(name)': FILE_TEXT,
+  'doc.ts fileText(r.tag)': FILE_TEXT,
+  'doc.ts namePath(nodePathNames(d, t.parent[i]!))': FILE_TEXT,
+  'doc.ts fileText(tag)': FILE_TEXT,
+  'doc.ts nameText(m.name)': FILE_TEXT,
+  'doc.ts fileText(sel.name)': FILE_TEXT,
+  'doc.ts fileText(e.tag)': FILE_TEXT,
+  'format.ts r % 60': '작은 수 — 분 뒤 초(60 아래)',
+  'infotab.ts t.listedDepth + 1': DEPTH,
+  'infotab.ts t.listedDepth': DEPTH,
+  'infotab.ts t.splitDepth': DEPTH,
+  'measure.ts n': '한도 아래 셈 수 — 끌어온 점(코어 TRACK_MAX)',
+  'measure.ts points': GUIDES,
+  'measure.ts lines': GUIDES,
+  'measure.ts points + lines': GUIDES,
+  'pages.ts index + 1': '이름 — 이름 없는 장면 「장면 n」(SketchUp 「Scene n」 꼴 이름이라 자릿수 구분 없음)',
+  'panel.ts i + 1': '이름 — 이름 없는 단면 「단면 n」',
+  'panel.ts MAX_FILE_SECTIONS': '한도 값 — 한 번에 쓰는 파일 단면(MAX_SECTION_PLANES)',
+  'panel.ts name': FILE_TEXT,
+  'units.ts precisionOf(d.lengthPrecision, 0)': '작은 수 — 소수 자리(6 아래)',
+  'units.ts precisionOf(d.lengthPrecision, 2)': '작은 수 — 소수 자리(6 아래)',
+  'vcb.ts p': GUIDES,
+  'vcb.ts l': GUIDES,
+  'vcb.ts n': GUIDES,
+};
+/** 표의 「한도 아래 셈 수」가 기대는 한도 — 1,000 아래라 셈 수 꼴과 보이는 글이 같다 */
+const LIMITS: [limit: number, what: string][] = [
+  [MEASURE_LOG_LIMIT, '최근 측정 기록 칸 수'],
+  [TRACK_MAX, '끌어온 점'],
+  [MAX_GUIDE_POINTS + MAX_GUIDE_LINES, '안내점 + 안내선'],
+  [MAX_SECTION_PLANES, '한 번에 쓰는 파일 단면'],
+];
+
+describe('356차 (1) 소스: 한글 낱말 뒤 템플릿 자리의 수 꼴', () => {
+  it('수 도우미를 비킨 자리는 판정 표 그대로 · 한도는 1,000 아래 · 상태 막대 경고 수는 fmtCount', () => {
+    const slots = readdirSync(APP)
+      .filter((f) => f.endsWith('.ts'))
+      .sort()
+      .flatMap((file) =>
+        codeLines(readFileSync(resolve(APP, file), 'utf8')).flatMap((line, i) =>
+          [...line.matchAll(SLOT)].map((m) => ({ at: `${file}:${i + 1}`, expr: m[1]!.trim(), key: `${file} ${m[1]!.trim()}` })),
+        ),
+      );
+    const raw = slots.filter((s) => !GROUPED.test(s.expr));
+    const fresh = raw.filter((s) => !(s.key in RAW)).map((s) => `${s.at} ${s.expr} — 새 자리(수 도우미로 바꾸거나 판정과 함께 표에)`);
+    expect(fresh, fresh.join('\n')).toEqual([]);
+    expect([...new Set(raw.map((s) => s.key))].sort(), '표에만 남은 자리는 표에서 지운다').toEqual(Object.keys(RAW).sort());
+    for (const [limit, what] of LIMITS) expect(limit, what).toBeLessThan(1000);
+    expect(slots.filter((s) => s.key === 'app.ts fmtCount(w)').map((s) => s.at), '상태 막대 경고 수').toHaveLength(1);
+    // 셈이 비지 않는 대조(356차: 자리 98 — 수 도우미 61)
+    expect(slots.length - raw.length).toBeGreaterThanOrEqual(61);
+  });
+});
+
+// ───────────────────────── (2) 실제 앱 ─────────────────────────
+
+/** 시험에서 부르는 앱 안쪽 */
+interface Inner {
+  doc: SkpDoc | null;
+  panel: Panel;
+  els: { stMain: HTMLElement; stWarn: HTMLElement; stSel: HTMLElement };
+  refreshStatus(): void;
+}
+
+/** 셈 수 도우미가 내는 꼴(언어와 상관없이 천 단위 쉼표 — 236차) */
+const FACES = '1,234,567';
+const EDGES = '2,500';
+const WARNS = '1,008';
+/** 「-0」·「-0.000」(뒤에 0 아닌 숫자가 없는 음의 영) */
+const MINUS_ZERO = /(?<![\d.,])[-−]0(?:[.,]0+)?(?![.,]?\d)/;
+/** 지수 꼴 */
+const EXPONENT = /\d(?:[.,]\d+)?e[-+]?\d/i;
+/** 자릿수 구분 없는 네 자리 넘는 수(소수·쉼표 묶음의 한 마디가 아닌 것) */
+const UNGROUPED = /(?<![\d.,])\d{4,}(?![\d.,])/;
+/** 줄자 거리(장면 단위 inch 1234.5678 = 31358.02212 mm)의 모형 단위 글 — 단위마다 소수 자리가 그 정밀도 */
+const LENGTHS: [units: UnitsDisplay, text: string][] = [
+  [DEFAULT_UNITS, '31358 mm'],
+  [{ ...DEFAULT_UNITS, lengthUnit: 'm', lengthPrecision: 3 }, '31.358 m'],
+  [{ ...DEFAULT_UNITS, lengthUnit: 'inch', lengthPrecision: 2 }, '1234.57"'],
+];
+
+/** 메모리에서 만든 문서: 천 넘는 셈 수·아주 작은 값·큰 값·-0.0004 꼴 */
+function bigDoc(): SkpDoc {
+  const d = rowDoc();
+  Object.assign(d.info, { faces: 1_234_567, edges: 2500, definitions: 1000, instances: 999_999, triangles: 2_000_000, segments: 1001 });
+  d.scene.warnings = ['w0', 'w1', 'w2'];
+  d.scene.bounds = { min: [-0.0004, 1e-7, -1e-9], max: [1e21, 2.5e-7, 12.34] };
+  const coreIssues = Array.from({ length: 1005 }, (): SceneIssue => ({ code: 'normals', action: 'fixed', kind: 'mesh', count: 1 }));
+  const measure: MeasureToolResult = { kind: 'tape', a: [0, 0, 0], b: [1234.5678, -0.0004, 1e-7], distance: 1234.5678, dx: 1234.5678, dy: -0.0004, dz: 1e-7 };
+  return Object.assign(d, { size: 1536 * 1024, ms: 1234, coreIssues, measure, panelTab: 'info' as const });
+}
+
+/** 보이는 글과 풀이 글(글 마디·title·aria-label·aria-valuetext) */
+function shown(root: Element): string[] {
+  const out: string[] = [];
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeValue?.trim() && !n.parentElement?.closest('script, style')) out.push(n.nodeValue);
+  for (const el of root.querySelectorAll('[title], [aria-label], [aria-valuetext]'))
+    for (const name of ['title', 'aria-label', 'aria-valuetext']) {
+      const v = el.getAttribute(name);
+      if (v) out.push(v);
+    }
+  return out;
+}
+
+/** 번역층을 기다린다: (lang이면 문서 언어가 그 언어가 된 뒤) DOM이 매크로 작업 네 차례 잇달아 조용할 때까지, 마감 5초 */
+async function settle(lang?: string): Promise<void> {
+  let changed = false;
+  const watch = new MutationObserver(() => {
+    changed = true;
+  });
+  watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  try {
+    for (let quiet = 0, end = Date.now() + 5_000; quiet < 4 && Date.now() < end; ) {
+      changed = false;
+      await new Promise((r) => setTimeout(r, 0));
+      quiet = (lang === undefined || document.documentElement.lang === lang) && !changed ? quiet + 1 : 0;
+    }
+  } finally {
+    watch.disconnect();
+  }
+}
+
+let a: Inner;
+let root: HTMLElement;
+let dispose: (() => void) | undefined;
+const undo: (() => void)[] = [];
+
+/** 화면 언어를 code로(언어 메뉴 — 이미 그 언어면 그대로) */
+async function switchTo(code: 'ko' | 'en'): Promise<void> {
+  if (document.documentElement.lang !== code) document.querySelector<HTMLButtonElement>(`.language-list [data-language="${code}"]`)!.click();
+  await settle(code);
+}
+
+/** 문서를 보이고(상태 막대·패널 정보 탭·아래 띠) ①~⑤ 어긴 것 목록 */
+async function check(code: 'ko' | 'en'): Promise<string[]> {
+  await switchTo(code);
+  const d = bigDoc();
+  a.doc = d;
+  a.panel.show(d);
+  a.refreshStatus();
+  await settle(code);
+  const bad: string[] = [];
+  const see = (ok: boolean, what: string): void => {
+    if (!ok) bad.push(`${code}: ${what}`);
+  };
+  const st = { main: a.els.stMain.textContent ?? '', warn: a.els.stWarn.textContent ?? '', sel: a.els.stSel.textContent ?? '' };
+  const panel = a.panel.el;
+  const warnHead = panel.querySelector('ul.warns')?.closest('section')?.querySelector('h3')?.textContent ?? '';
+  const counts = [...panel.querySelectorAll('dd.v')].map((el) => el.textContent ?? '').filter((t) => /^[\d,]+$/.test(t));
+  const foot = a.panel.foot.textContent ?? '';
+  // ① 같은 값 같은 글: 경고 수(상태 막대 ↔ 정보 탭 경고 칸 머리)·면·모서리 수(상태 막대 ↔ 정보 탭 모형 통계)·줄자 거리(상태 막대 ↔ 아래 띠)
+  see(!a.els.stWarn.hidden && st.warn.includes(WARNS), `① 상태 막대 경고 「${st.warn}」에 ${WARNS} 없음`);
+  see(warnHead.includes(WARNS), `① 정보 탭 경고 칸 머리 「${warnHead}」에 ${WARNS} 없음`);
+  for (const n of [FACES, EDGES]) {
+    see(st.main.includes(n), `① 상태 막대 「${st.main}」에 ${n} 없음`);
+    see(counts.includes(n), `① 정보 탭 모형 통계 ${JSON.stringify(counts)}에 ${n} 없음`);
+  }
+  see(st.sel.includes(LENGTHS[0]![1]) && foot.includes(LENGTHS[0]![1]), `① 줄자 거리 — 상태 막대 「${st.sel}」·아래 띠 「${foot}」에 ${LENGTHS[0]![1]}`);
+  // ②·③ 앱 뿌리 전체(상태 막대·패널·띠·말풍선·aria)
+  for (const t of shown(root)) {
+    see(!MINUS_ZERO.test(t), `② 「-0」: ${t.slice(0, 120)}`);
+    see(!EXPONENT.test(t), `③ 지수 꼴: ${t.slice(0, 120)}`);
+  }
+  // ④ 한 화면(상태 막대·정보 탭 칸 머리·셈 수 줄) 안 셈 수는 모두 자릿수 구분 꼴
+  const heads = [...panel.querySelectorAll('section.psec > h3')].map((el) => el.textContent ?? '');
+  for (const t of [st.main, a.els.stMain.title, st.warn, ...heads, ...counts]) see(!UNGROUPED.test(t), `④ 자릿수 구분 없는 셈 수: ${t.slice(0, 120)}`);
+  // ⑤ 단위를 바꾸면 줄자 거리 자릿수가 그 단위 정밀도(상태 막대·아래 띠 같은 글)
+  for (const [units, text] of LENGTHS) {
+    d.units = units;
+    a.refreshStatus();
+    a.panel.refreshSelection();
+    await settle(code);
+    const sel = a.els.stSel.textContent ?? '';
+    const ft = a.panel.foot.textContent ?? '';
+    see(sel.includes(text) && ft.includes(text), `⑤ ${units.lengthUnit}·소수 ${units.lengthPrecision}: 상태 막대 「${sel}」·아래 띠 「${ft}」에 ${text}`);
+    see(!MINUS_ZERO.test(ft) && !EXPONENT.test(ft), `⑤ ${units.lengthUnit}: 아래 띠 축 성분 「${ft}」에 「-0」·지수 꼴`);
+  }
+  return bad;
+}
+
+describe('356차 (2) 실제 앱 — 천 넘는 셈 수·아주 작은·큰 값·-0.0004를 보인 상태 막대·정보 탭·아래 띠', () => {
+  beforeAll(async () => {
+    // 앱이 기다리지 않고 받는 조각(탭 몸통·속성 사전 칸·그림 저장)을 미리(ci-guard 5 — 맨 위 곁효과 없음)
+    await loadPanelTabs();
+    await import('../../src/app/attrview');
+    await import('../../src/app/exporter');
+    if (typeof Element.prototype.scrollIntoView !== 'function') {
+      Element.prototype.scrollIntoView = () => {};
+      undo.push(() => Reflect.deleteProperty(Element.prototype, 'scrollIntoView'));
+    }
+    const u = URL as unknown as Record<string, unknown>;
+    const saved = [u.createObjectURL, u.revokeObjectURL];
+    u.createObjectURL = (): string => 'blob:r356/1';
+    u.revokeObjectURL = (): void => undefined;
+    undo.push(() => ([u.createObjectURL, u.revokeObjectURL] = saved));
+    history.replaceState(null, '', '/opencad-skp/');
+    root = document.body.appendChild(document.createElement('div'));
+    root.id = 'app';
+    const s = new SkpViewerApp(root);
+    s.mount();
+    a = s as unknown as Inner;
+    dispose = await installLocalization(root);
+    await settle('ko');
+  });
+  afterAll(() => {
+    dispose?.();
+    document.body.innerHTML = '';
+    history.replaceState(null, '', '/');
+    for (const f of undo.splice(0).reverse()) f();
+  });
+
+  it('한국어: ① 같은 값 같은 글 · ② 「-0」 0 · ③ 지수 꼴 0 · ④ 셈 수 자릿수 구분 꼴 하나 · ⑤ 길이 자릿수 = 모형 단위 정밀도', async () => {
+    const bad = await check('ko');
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+
+  it('영어(사전 틀 「Warning {0}」 등에 같은 수 글): ①~⑤ 같음', async () => {
+    const bad = await check('en');
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+});

@@ -4068,7 +4068,8 @@ export class SkpViewerApp implements PanelHost {
     e.stMain.title = parts.join(' · ');
     const w = (d.scene.warnings?.length ?? 0) + d.coreIssues.length;
     e.stWarn.hidden = !w;
-    e.stWarn.textContent = `경고 ${w}`;
+    // 356차: 셈 수 꼴(fmtCount — 천 단위 쉼표)로 — 날 수면 같은 값의 정보 탭 경고 칸 머리(「경고 1,008개」)·같은 막대의 「면 1,234,567」과 갈렸다(「경고 1008」)
+    e.stWarn.textContent = `경고 ${fmtCount(w)}`;
     let sel = '';
     let picked: Mixed = [];
     if (d.measure) sel = measureText(d.measure, d.units, mmPerSceneUnit(d.scene.units));
