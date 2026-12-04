@@ -418,9 +418,11 @@ describe('320차 (A) 실제 앱 — 표·묶음·목록·이름-값 줄의 역�
  * ci 47127752078·47123370138·47118017884·47109917166·47099730561 / deploy 47129249328·47123819984·47118295703·47110133193·47099917871 /
  * mobile 47127752379·47123370114·47118018267·47109916930·47099730672. deploy test는 PR 조각이 같은 트리에서 통과했으면 시험을 건너뛰어(315차) 최근 11초 —
  * 증명이 서지 않으면 PR 조각과 같은 시험을 돌리므로 PR 조각 가장 긴 51초로 셈한다. 새 작업·한도 단 단계는 이 표에 잰 값을 더한 뒤.
+ * 340차 triage(조각 가르기 — 조각이 실패·취소된 실행에서만, 지난 30일 ci 실행 361에 실패 3)는 아직 돈 적이 없어 가장 긴 꼴로 어림: 작업 준비 약 5초 + 작업 목록 넷·쉼 셋
+ * (RETRY_PAUSE 15초 × 3 = 45초) ≈ 60초 — 한도 5분(×5). 돈 뒤에는 잰 값으로 고친다.
  */
 const RECENT: Record<string, { jobs: Record<string, number>; steps: Record<string, number> }> = {
-  'ci.yml': { jobs: { test: 51 }, steps: { 'Note a failed main deploy': 3, 'Audit app bundle packages': 1 } },
+  'ci.yml': { jobs: { test: 51, triage: 60 }, steps: { 'Note a failed main deploy': 3, 'Audit app bundle packages': 1 } },
   'deploy.yml': {
     jobs: { build: 23, test: 51, deploy: 41, 'baseline-reports': 78 },
     steps: {
@@ -476,7 +478,7 @@ describe('320차 (B) 워크플로 셋 — 작업·단계 시간 한도 ≥ 최�
       }
       for (const s of Object.keys(want.steps)) c.see(`${f}: 표의 단계 「${s}」에 한도가 없거나 이름이 바뀜`, named.has(s));
     }
-    c.see(`시험 틀: 작업 ${nj}개(ci 1·deploy 4·mobile 1 — 여섯이어야)·한도 단 단계 ${ns}개(여덟이어야)`, nj === 6 && ns === 8);
+    c.see(`시험 틀: 작업 ${nj}개(ci 2·deploy 4·mobile 1 — 일곱이어야, 340차 triage)·한도 단 단계 ${ns}개(여덟이어야)`, nj === 7 && ns === 8);
     expect(c.bad, `어긴 것 ${c.bad.length}\n${c.bad.join('\n')}`).toEqual([]);
   });
 });

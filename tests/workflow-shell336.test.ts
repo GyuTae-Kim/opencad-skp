@@ -110,7 +110,8 @@ const BASH4_SKIP: Record<string, string> = {};
 
 /** (ㄱ) 표: 워크플로마다 run: 블록 수 · 셸별 수 · ${{ }} 든 블록 수 · 안쪽 sh -c 글 수 · 부르는 .sh 파일 */
 const TABLE = [
-  { file: 'ci.yml', blocks: 9, shells: 'bash(기본) 9', exprs: 1, inner: 0, files: '' },
+  // 340차: ci.yml triage(조각 가르기) 블록 하나 더 — ${{ }} 없음(값은 env)
+  { file: 'ci.yml', blocks: 10, shells: 'bash(기본) 10', exprs: 1, inner: 0, files: '' },
   { file: 'deploy.yml', blocks: 17, shells: 'bash(기본) 17', exprs: 1, inner: 2, files: '.github/korean-glyphs.sh' },
   { file: 'mobile-validation.yml', blocks: 16, shells: 'bash 1 · bash(기본) 15', exprs: 0, inner: 2, files: '.github/korean-glyphs.sh' },
 ];
@@ -163,8 +164,8 @@ describe('336차 (B) 워크플로 run: 블록 셸 문법 미리 검사', () => {
       if (err) bad.push(`${f} sh: ${err}`);
     }
     expect(bad, bad.join('\n\n')).toEqual([]);
-    // 블록 42 + 안쪽 sh -c 4 + .sh 파일 1
-    expect(checked).toBe(47);
+    // 블록 43(340차 triage 하나 더) + 안쪽 sh -c 4 + .sh 파일 1
+    expect(checked).toBe(48);
   });
 
   it('(ㄹ) bash 4+ 전용 문법 0 — 로컬 bash 3.2와 러너 bash 5의 bash -n이 갈리지 않는다(쓰면 BASH4_SKIP에 까닭)', () => {

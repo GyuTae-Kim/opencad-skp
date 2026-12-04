@@ -114,3 +114,79 @@ jobs:
         run: |
           line=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '[.jobs[] | select(.name == env.SHARD)][0] | (now - (.started_at | fromdateiso8601) | floor) as $s | ([.steps[]? | select(.conclusion == "cancelled" or (.status == "in_progress" and .name != "Note a cancelled test shard")) | .name][0] // "an unknown step") as $at | "\(env.SHARD) was cancelled after \($s)s (job limit \(env.LIMIT_MIN) min) in step \"\($at)\" - " + (if $s >= (env.LIMIT_MIN | tonumber) * 60 - 30 then "it reached the job time limit." else "it stopped before the limit: a newer commit cancelled this group, or someone cancelled the run." end)' || true)
           echo "${line:-$SHARD was cancelled (the job list could not be read).}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # 340차(NC 326차 꼴 — 러너 잃음·배정 없음 가르기): 시험 조각이 러너를 받지 못하거나(러너 이름 빔) 러너가 보고를 멈춰(실패한 단계 없이 끊김) 끝나면
+  # 위 335차 단계는 그 작업 안 단계라 돌지 못해 실행 요약이 빈다 — 작업 목록을 손으로 열어 「코드 무관 → 실패한 조각만 다시」를 가려야 했다(NC #370).
+  # 조각이 실패했거나 그 조각만 끊긴 실행에서만(모두 통과면 건너뜀 — 러너 0초, 새 커밋·사람이 실행 전체를 취소하면 cancelled()가 참이라 돌지 않음)
+  # 이 실행의 작업 목록을 받아 실패·취소 조각마다 갈래 한 줄(no runner·setup·cancelled·test·runner lost·steps not listed yet·other)을 실행 요약에,
+  # 코드와 무관한 셋(no runner·runner lost·setup)만 경고. 목록은 끝난 작업의 단계·결론을 늦게 채워(NC #371) 단계 0·실패 단계 없음이면 잠깐 두고 두 번까지 더 받는다.
+  # 체크아웃·npm 없이 읽기만, 늘 성공(알리기만). 갈래·부른 수는 tests/triage340이 가짜 gh로 셸을 돌려 본다. 지난 30일 ci 실행 361 — 실패 3(시험 둘·빌드 하나), 러너 없음·잃음 0
+  triage:
+    name: sort failed shards
+    needs: test
+    if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    # 작업 목록 읽기만 — 가장 긴 꼴(목록 넷·쉼 셋)도 약 1분(310차 「최소 10분」은 npm·시험 작업 몫 — shortcuts310·structure320 표에 까닭)
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Sort the failed test shards
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY_PAUSE: 15
+        run: |
+          url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          # 실패·취소된 조각(이름 「test (」)마다 「조각|갈래|처음 실패·취소된 단계」 한 줄 — 알림 단계 셋(continue-on-error)은 셈 밖, 단계 이름은 위 test 작업 것
+          sort='.jobs[] | select((.name | startswith("test (")) and (.conclusion == "failure" or .conclusion == "cancelled"))
+            | ([.steps[]? | select((.conclusion == "failure" or .conclusion == "cancelled") and ((.name | IN("Note a failed main deploy", "Audit app bundle packages", "Note a cancelled test shard")) | not)) | .name][0] // "") as $s
+            | (if (.runner_name // "") == "" then "no runner"
+              elif ((.steps // []) | length) == 0 then "steps not listed yet"
+              elif $s == "" then "runner lost"
+              elif ($s | IN("Set up job", "Runner info", "Run actions/checkout@v5", "Run actions/setup-node@v5", "Run npm ci")) then "setup"
+              elif .conclusion == "cancelled" then "cancelled"
+              elif ($s | startswith("Run npx vitest run")) then "test"
+              else "other" end) as $k
+            | "\(.name)|\($k)|\($s)"'
+          reads=1
+          if ! rows=$(gh api "$url" --jq "$sort"); then
+            sleep "$RETRY_PAUSE"
+            reads=2
+            if ! rows=$(gh api "$url" --jq "$sort"); then
+              echo "::warning title=Sort failed shards::The job list of this run could not be read - open the failed test shards to see where they stopped"
+              echo "Failed test shards: the job list could not be read." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          # 끝난 작업의 단계·결론은 목록에 늦게 찬다 — 단계 0(러너 이름 있음)·실패 단계 없음이면 잠깐 두고 두 번까지 더 받는다(늘 유한)
+          for _ in 1 2; do
+            case "$rows" in
+              *"|steps not listed yet|"* | *"|runner lost|"*) ;;
+              *) break ;;
+            esac
+            sleep "$RETRY_PAUSE"
+            reads=$((reads + 1))
+            next=$(gh api "$url" --jq "$sort") || break
+            rows=$next
+          done
+          if [ -z "$rows" ]; then
+            echo "Failed test shards: no failed or cancelled test shard in the job list (read $reads time(s))." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "Failed test shards (job list read $reads time(s)):" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "$rows" | while IFS='|' read -r shard kind at; do
+            case "$kind" in
+              "no runner") note="no runner was assigned to it - not the code; re-run only the failed shards" ;;
+              "runner lost") note="its runner stopped reporting with no failed step - not the code; re-run only the failed shards" ;;
+              setup) note="it stopped while setting up in \"$at\" - not the code; re-run only the failed shards" ;;
+              cancelled) note="it was cancelled in \"$at\" (the job time limit or a cancelled run - see its last step)" ;;
+              test) note="tests failed in \"$at\" - see the test annotations" ;;
+              "steps not listed yet") note="its steps were not listed yet - open the job to see where it stopped" ;;
+              *) note="it stopped in \"$at\" - open the job to see why" ;;
+            esac
+            echo "- $shard: $kind - $note" >> "$GITHUB_STEP_SUMMARY"
+            case "$kind" in
+              "no runner" | "runner lost" | setup) echo "::warning title=$shard::$note" ;;
+            esac
+          done
