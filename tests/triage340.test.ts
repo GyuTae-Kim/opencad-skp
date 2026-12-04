@@ -9,6 +9,8 @@
  * (ㄱ) 워크플로 글: 작업 차례·needs·if 세 조건·러너·제한·권한(actions: read만)·체크아웃·npm·uses 없음·단계 하나(continue-on-error)·준비·알림 단계 이름이 ci.yml 시험 작업의 실제 단계 이름.
  * (ㄴ) run: 블록을 꺼내 가짜 gh(셸 함수 — 부를 때마다 F_JOBS_n 응답을 시스템 jq로 --jq 거름, 502 흉내)·가짜 sleep으로 실제 셸을 돌려 갈래·경고 수·부른 수·쉼 수를 본다.
  * 작업 요약은 이 시험이 만든 임시 폴더 안 파일로(끝에 지움 — 공용 26번). 지난 실행 표: .runtime/r340/runs-table.md.
+ * 341차(NC 327차 (ㄹ)): npm ci에 `--no-audit --no-fund`를 달아 단계 이름이 「Run npm ci --no-audit --no-fund」 — 준비 단계 판정을 글자 같음(IN)에서 앞부분 맞춤
+ * (startswith("Run npm ci"))으로 바꿨다(깃발 단 이름·옛 이름 모두 setup). 워크플로 npm ci 자리는 tests/npmci341.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -98,11 +100,15 @@ describe('340차 (B) ci.yml triage — 워크플로 글', () => {
       .filter((s) => /\n {8}continue-on-error: true\n/.test(`${s}\n`))
       .map(apiName);
     c.see('조각 이름이 「test (」로 시작하지 않음', /\n {4}name: test \(\$\{\{ matrix\.shard \}\}\/\d\)\n/.test(test) && script.includes('startswith("test (")'));
+    // 341차(NC 327차 (ㄹ)): npm ci에 깃발을 달아 단계 이름이 「Run npm ci --no-audit --no-fund」 — 글자 같음(IN)이면 npm ci 실패가 other로 갈려, npm ci는 앞부분 맞춤
     const setup = inList('Set up job');
-    c.see(`준비 단계 ${JSON.stringify(setup)}`, JSON.stringify(setup) === JSON.stringify(['Set up job', 'Runner info', 'Run actions/checkout@v5', 'Run actions/setup-node@v5', 'Run npm ci']));
+    c.see(`준비 단계 ${JSON.stringify(setup)}`, JSON.stringify(setup) === JSON.stringify(['Set up job', 'Runner info', 'Run actions/checkout@v5', 'Run actions/setup-node@v5']));
+    c.see('npm ci 준비 단계가 앞부분 맞춤(startswith("Run npm ci"))이 아님', /IN\("Set up job"[^)]*\) or startswith\("Run npm ci"\)\) then "setup"/.test(script));
     const vitest = names.findIndex((n) => n.startsWith('Run npx vitest run --shard=N/'));
     c.see(`시험 단계 이름 없음(${JSON.stringify(names)})`, vitest >= 0 && script.includes('startswith("Run npx vitest run")'));
     for (const s of setup.slice(1)) c.see(`준비 단계 「${s}」가 시험 작업에 없거나 시험 단계 뒤`, names.includes(s) && names.indexOf(s) < vitest);
+    const npmci = names.filter((n) => n.startsWith('Run npm ci'));
+    c.see(`npm ci 단계 ${JSON.stringify(npmci)} — 하나·시험 단계 앞`, npmci.length === 1 && names.indexOf(npmci[0]!) < vitest);
     const skip = inList('Note a failed main deploy');
     c.see(`알림 단계(셈 밖) ${JSON.stringify(skip)} — 시험 작업의 continue-on-error 단계 ${JSON.stringify(quiet)}`, JSON.stringify(skip) === JSON.stringify(quiet) && quiet.length === 3);
     c.see(`셸 가짜 단계 차례가 시험 작업과 다름 ${JSON.stringify(names)}`, JSON.stringify(NAMES(1).slice(1, -3)) === JSON.stringify(names.map((n) => n.replace('N/', '1/'))));
@@ -120,7 +126,7 @@ const NAMES = (n: number): string[] => [
   'Run actions/checkout@v5',
   'Run actions/setup-node@v5',
   'Audit app bundle packages',
-  'Run npm ci',
+  'Run npm ci --no-audit --no-fund',
   'Run npm run typecheck',
   `Run npx vitest run --shard=${n}/5`,
   'Run npm run test:seo',
@@ -149,6 +155,11 @@ function shard(n: number, conclusion: 'success' | 'failure' | 'cancelled', stop:
 }
 const VITEST = 'Run npx vitest run --shard={n}/5';
 const passed = (n: number): object => shard(n, 'success', 'Complete job', 'success');
+/** 341차: 조각 작업의 단계 이름 하나를 바꾼다(깃발 전 커밋을 다시 돌린 실행의 옛 단계 이름 「Run npm ci」) */
+const renamed = (job: object, from: string, to: string): object => {
+  const j = job as { steps: { name: string }[] };
+  return { ...j, steps: j.steps.map((s) => (s.name === from ? { ...s, name: to } : s)) };
+};
 const list = (...jobs: object[]): string => JSON.stringify({ total_count: jobs.length + 1, jobs: [...jobs, { name: 'sort failed shards', status: 'in_progress', conclusion: null, runner_name: 'GitHub Actions 2', steps: [] }] });
 
 /** 가짜 gh(부를 때마다 F_JOBS_n — 없으면 F_JOBS — 응답을 시스템 jq로 --jq 거름, 502면 실패)·가짜 sleep(쉰 초를 적음) */
@@ -186,7 +197,8 @@ describe('340차 (B) ci.yml triage — 셸(가짜 gh·sleep)', () => {
     /** [무엇, 응답들, 갈래 줄(조각 갈래), 경고 조각, 부른 수] */
     const cases: [what: string, responses: string[], kinds: string[], warned: string[], calls: number][] = [
       ['시험 실패 · 다른 조각 통과', [list(passed(1), shard(2, 'failure', VITEST, 'failure'), passed(3))], ['test (2/5) test'], [], 1],
-      ['준비 실패(npm ci)', [list(shard(3, 'failure', 'Run npm ci', 'failure'))], ['test (3/5) setup'], ['test (3/5)'], 1],
+      ['준비 실패(Run npm ci --no-audit --no-fund — 341차 깃발 단 이름)', [list(shard(3, 'failure', 'Run npm ci --no-audit --no-fund', 'failure'))], ['test (3/5) setup'], ['test (3/5)'], 1],
+      ['준비 실패(옛 이름 Run npm ci — 깃발 전 커밋을 다시 돌린 실행)', [list(renamed(shard(2, 'failure', 'Run npm ci --no-audit --no-fund', 'failure'), 'Run npm ci --no-audit --no-fund', 'Run npm ci'))], ['test (2/5) setup'], ['test (2/5)'], 1],
       ['준비 실패(Set up job)', [list(shard(4, 'failure', 'Set up job', 'failure'))], ['test (4/5) setup'], ['test (4/5)'], 1],
       ['시간 제한(시험 단계 끊김 · 끊긴 조각 단계는 돎)', [list(shard(4, 'cancelled', VITEST, 'cancelled', 'success'))], ['test (4/5) cancelled'], [], 1],
       ['러너 없음(러너 이름 빔 · 단계 0 — 다시 받지 않음)', [list(shard(5, 'cancelled', null, null, null, ''))], ['test (5/5) no runner'], ['test (5/5)'], 1],

@@ -355,7 +355,8 @@ describe('315차 (B) main 배포 시험 조각: PR이 같은 트리에서 조각
         if (!script.includes(k)) bad.push(`셸에 「${k}」 없음`);
     }
     const skip = "        if: steps.proven.outputs.proven != 'true'\n";
-    for (const k of ['- uses: actions/checkout@v5\n', '- uses: actions/setup-node@v5\n', '- run: npm ci\n', '- run: npx vitest run --shard=${{ matrix.shard }}/5\n']) {
+    // 341차: npm ci는 감사·후원 글 없이(--no-audit --no-fund — tests/npmci341)
+    for (const k of ['- uses: actions/checkout@v5\n', '- uses: actions/setup-node@v5\n', '- run: npm ci --no-audit --no-fund\n', '- run: npx vitest run --shard=${{ matrix.shard }}/5\n']) {
       // 단계 글은 다음 단계 앞 줄바꿈 없이 끝난다(나눔 꼴) — 끝 줄인 조건도 같은 줄로 보게 줄바꿈을 붙여 견준다
       const s = `${steps.find((x) => x.includes(k)) ?? ''}\n`;
       if (!s.includes(skip)) bad.push(`「${k.trim()}」 단계에 판정 건너뛰기 조건 없음`);

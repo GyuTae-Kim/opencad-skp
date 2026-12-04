@@ -72,7 +72,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
+      # 341차: npm ci는 감사·후원 글 없이(취약점은 ci.yml 감사 단계가 따로 본다 — tests/npmci341). 아래 기준 빌드의 조건부 둘도 같다
       # lighthouse는 setup-node의 node 22·npm으로 받는다(그 앞이면 러너 기본 node로 받고, setup-node가 npm 캐시를 푸는 동안 같은 캐시에 쓴다).
       # 받는 데 8~13초라 빌드가 끝나기 전에 끝난다(275~280차). CI 18차: 이 흐름에는 브라우저 확인 단계가 없어 받기만 하던 @playwright/cli를 뺐다
       # (NC·STEP은 CI 17차 browser-check 작업이 쓴다)
@@ -158,13 +159,13 @@ jobs:
           same_deps=0
           if git diff --quiet "$BASE_SHA" "$GITHUB_SHA" -- package.json package-lock.json; then same_deps=1; fi
           git checkout --detach "$BASE_SHA"
-          if [ "$same_deps" = 0 ]; then npm ci; fi
+          if [ "$same_deps" = 0 ]; then npm ci --no-audit --no-fund; fi
           # CI 15차: 기준 커밋은 main에서 이미 tsc·두 검사를 거친 판이고 견주기에는 dist만 쓴다 — vite build만(두 검사는 dist를 읽기만 해 npm run build와 같은 dist)
           npx vite build
           mv dist .runtime/performance/baseline
           git checkout --detach "$GITHUB_SHA"
           # 기준 커밋의 node_modules를 이 커밋의 것으로 되돌린다(성능 명령은 공용 사이트 도구 opencad-site-kit에 있다)
-          if [ "$same_deps" = 0 ]; then npm ci; fi
+          if [ "$same_deps" = 0 ]; then npm ci --no-audit --no-fund; fi
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
         id: audit-tools
         # 288차(공용 규칙 20번 — DWG #451): 글꼴 캐시가 없는 첫 실행(러너 이미지 판이 바뀜)에 apt 미러까지 느리면 글꼴만 326초가 걸려 5분 끊기에 걸렸다 — 10분(작업 끊기 20분 안)

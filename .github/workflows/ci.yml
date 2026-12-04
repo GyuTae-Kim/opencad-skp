@@ -90,7 +90,9 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         run: npm audit --omit=dev --audit-level=high
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
+      # 341차(NC 327차 꼴 — 로그 잡음·npm ci 곁일): 취약점은 위 단계가 따로 보므로 npm ci의 감사(레지스트리 요청 한 번)·후원 글은 끈다 — npm ci 한 번마다
+      # 감사 4·후원 2·빈 4줄(#386 실측 — 「1 high」는 개발 도구까지 센 수, 318차 셈 밖). 깃발로만(env로 끄면 위 감사 단계와 맞물림이 불분명) — tests/npmci341
       # CI 6차: main으로 가는 PR에서는 휴대폰 검사(mobile-validation.yml)가 같은 npm run test:seo와 npm run build의 네 일(tsc --noEmit — typecheck와 같은 일, 282차부터 vite build와 겹쳐 —
       # · vite build · check:seo · check:i18n)를 돌리므로 여기서는 시험만 돌린다. 다른 base의 PR과 손으로 돌린 실행에서는 전처럼 모두 돌린다
       - run: npm run typecheck
@@ -139,12 +141,13 @@ jobs:
         run: |
           url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
           # 실패·취소된 조각(이름 「test (」)마다 「조각|갈래|처음 실패·취소된 단계」 한 줄 — 알림 단계 셋(continue-on-error)은 셈 밖, 단계 이름은 위 test 작업 것
+          # (341차: npm ci 단계는 깃발이 붙은 이름이라 앞부분 맞춤 — 글자 같음이면 npm ci 실패가 other로 갈렸다)
           sort='.jobs[] | select((.name | startswith("test (")) and (.conclusion == "failure" or .conclusion == "cancelled"))
             | ([.steps[]? | select((.conclusion == "failure" or .conclusion == "cancelled") and ((.name | IN("Note a failed main deploy", "Audit app bundle packages", "Note a cancelled test shard")) | not)) | .name][0] // "") as $s
             | (if (.runner_name // "") == "" then "no runner"
               elif ((.steps // []) | length) == 0 then "steps not listed yet"
               elif $s == "" then "runner lost"
-              elif ($s | IN("Set up job", "Runner info", "Run actions/checkout@v5", "Run actions/setup-node@v5", "Run npm ci")) then "setup"
+              elif ($s | IN("Set up job", "Runner info", "Run actions/checkout@v5", "Run actions/setup-node@v5") or startswith("Run npm ci")) then "setup"
               elif .conclusion == "cancelled" then "cancelled"
               elif ($s | startswith("Run npx vitest run")) then "test"
               else "other" end) as $k
