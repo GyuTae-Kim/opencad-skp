@@ -1,0 +1,372 @@
+// @vitest-environment jsdom
+/**
+ * 337차 (A): 입력 칸 꼴 감사(WCAG 1.3.5 입력 목적 식별 — AA: 사용자 자신에 관한 정보 칸이 있으면 알맞은 autocomplete; 나머지 꼴은 쓰기 편함·운동 장애 판단 거리,
+ * NC 323차와 같은 주제). 손 떨림·한 손 사용자는 휴대폰에서 칸에 맞지 않는 자판, 칸을 덮는 자동 완성 목록, 이름·찾기 글을 바꾸는 자동 대문자·자동 고침을 다시 고치느라 힘이 든다.
+ * (가) 칸 표(SITES — 앱이 만드는 칸 자리 15, 소스 글 조각으로 고정 · 셈 밖: 코어 안·site-kit 안 칸 0)
+ * (나) 1.3.5 — 사용자 정보 칸 0: 글을 치는 칸은 측정값 칸·구성 찾기 칸 둘이고 autocomplete는 off나 없음뿐
+ * (다) 숫자 칸 — number 칸 0, 측정값 칸은 133차 글 자판(inputmode 없음 — 앞 −·경사 1:6의 :·단위 글자를 받는다)
+ * (라) 측정·찾기 칸 — 자동 고침 끔(autocorrect off — spellcheck=false는 iOS에서 밑줄만 끈다), 측정값 칸 자동 대문자 끔(찾기 칸은 대소문자를 가리지 않아 둠 — 285차)
+ * (마) 브라우저 자동 완성 — 글 칸은 autocomplete off·name 없음, 측정값 칸 form은 action 없음 · (바) Enter 자판 글 — 측정값 칸 완료, 찾기 칸은 type=search(찾기)
+ * 고친 것: 측정값 칸·구성 찾기 칸 autocorrect off(속성 2). 판정 표: .runtime/r337/inputs-table.md. 실제 앱(help336 꼴 — 가짜 WebGL2·그림 틀). 파일 끝에 시계·가짜를 되돌린다(공용 규칙 18·19번).
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FakeGL, fake2d } from '../fakegl/fakegl';
+import { skpToScene } from '../../src/index';
+import { createDoc, type SkpDoc } from '../../src/app/doc';
+import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
+import { SkpViewerApp } from '../../src/app/app';
+import { installLocalization } from '../../src/app/i18n';
+import { copyText } from '../../src/app/clipboard';
+
+const ROOT = resolve(__dirname, '../..');
+const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
+
+/** 어긴 것 목록(시험이 어긴 것 전체를 메시지로 낸다) */
+function checker(): { see(what: string, ok: boolean): void; bad: string[] } {
+  const bad: string[] = [];
+  return { bad, see: (what, ok) => void (ok || bad.push(what)) };
+}
+
+type Verdict = '고침' | '지킴' | '자판 없음';
+/** (가) 칸 표: [열쇠, 칸, 파일, 소스 조각, 받는 값, 판정] */
+const SITES: [key: string, field: string, file: string, snippet: string, value: string, verdict: Verdict][] = [
+  ['vcb', '측정값 칸(길이·각도)', 'src/app/vcb.ts', "autocorrect: 'off',\n      spellcheck: 'false',\n      'aria-describedby': `${id}-msg`,", '길이·각도(앞 −·1:6·단위 글자)', '고침'],
+  ['search', '구성 찾기 칸', 'src/app/infotab.ts', "autocorrect: 'off',\n    spellcheck: 'false',\n  });", '그룹·컴포넌트·정의·태그 이름', '고침'],
+  ['attr', '속성 전체 값(읽기만)', 'src/app/attrview.ts', "h('textarea', { class: 'attr-full', readonly: true, rows: 8, spellcheck: 'false'", '읽기만', '지킴'],
+  ['copy', '복사용 숨긴 칸(화면 밖 임시)', 'src/app/clipboard.ts', "ta.setAttribute('readonly', '');", '읽기만', '지킴'],
+  ['sec-range', '단면 위치 막대', 'src/app/app.ts', "h('input', { class: 'sec-range', type: 'range'", '막대', '자판 없음'],
+  ['fov-range', '시야각 막대', 'src/app/app.ts', "h('input', { class: 'fov-range', type: 'range'", '막대', '자판 없음'],
+  ['file', '파일 칸(숨김)', 'src/app/app.ts', "h('input', { type: 'file', hidden: true", '파일', '자판 없음'],
+  ['export-size', '그림 저장 · 크기', 'src/app/exporter.ts', "h('input', { type: 'radio', name: 'export-size' })", '고르기', '자판 없음'],
+  ['export-check', '그림 저장 · 체크 둘', 'src/app/exporter.ts', "const input = h('input', { type: 'checkbox' });", '켬/끔', '자판 없음'],
+  ['outline', '윗단계 목록 줄 보이기', 'src/app/infotab.ts', "h('input', { type: 'checkbox', 'data-outline': String(r.index)", '켬/끔', '자판 없음'],
+  ['found', '찾은 줄 보이기', 'src/app/infotab.ts', "title: '보이기·숨기기' }), 'aria-label');", '켬/끔', '자판 없음'],
+  ['tree', '구성 나무 줄 보이기', 'src/app/infotab.ts', "const cb = h('input', {\n    type: 'checkbox',\n    'aria-label': mixText(mix`${label} 보이기`),", '켬/끔', '자판 없음'],
+  ['opt', '태그 탭 보기 체크', 'src/app/panel.ts', "const cb = h('input', { type: 'checkbox', 'aria-label': label });", '켬/끔', '자판 없음'],
+  ['tag', '태그 보이기', 'src/app/panel.ts', "h('input', { type: 'checkbox', 'data-tag': t.name", '켬/끔', '자판 없음'],
+  ['folder', '태그 폴더 보이기', 'src/app/panel.ts', "h('input', { type: 'checkbox', 'data-folder': String(i)", '켬/끔', '자판 없음'],
+];
+const SRC = join(ROOT, 'src/app');
+const APP_FILES = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
+
+describe('337차 소스 글 — (가) 칸 표가 소스에 있고 앱이 만드는 칸 자리가 표와 같다, number·inputmode·contenteditable 0', () => {
+  it('칸 자리 15 = 표, 판정 셈(고침 2·지킴 2·자판 없음 11)', () => {
+    const c = checker();
+    for (const [key, , file, snippet, , verdict] of SITES) c.see(`표 ${key}(${verdict}) — ${file}에 ${JSON.stringify(snippet)}`, read(file).includes(snippet));
+    const counts = (v: Verdict): number => SITES.filter((r) => r[5] === v).length;
+    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 15 && counts('고침') === 2 && counts('지킴') === 2 && counts('자판 없음') === 11);
+    // 앱이 칸을 만드는 자리(h('input'·'textarea')·createElement) — 새 칸이 생기면 표에 더하고 꼴을 판정한다
+    const made: string[] = [];
+    for (const f of APP_FILES) for (const m of read(`src/app/${f}`).matchAll(/\bh\('(input|textarea)'|createElement\('(input|textarea)'\)/g)) made.push(`${f} ${m[1] ?? m[2]}`);
+    c.see(`앱이 만드는 칸 자리 ${made.length}(표 ${SITES.length}): ${made.join(' · ')}`, made.length === SITES.length);
+    // (다) number 칸·inputmode 값 0(측정값 칸은 글 자판 — 133차), contenteditable을 켜는 자리 0
+    for (const f of APP_FILES) {
+      const t = read(`src/app/${f}`);
+      c.see(`(다) ${f}: type number`, !/type: 'number'/.test(t));
+      c.see(`(다) ${f}: inputmode 값`, !/\binputmode: '|\.inputMode = /.test(t));
+      c.see(`${f}: contenteditable 켬`, !/contenteditable: |\.contentEditable = /i.test(t));
+    }
+    expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
+  });
+});
+
+// ───────────────────────── 실제 앱 틀(help336 꼴) ─────────────────────────
+
+const frames = new Map<number, FrameRequestCallback>();
+let frameId = 0;
+function frame(): void {
+  const due = [...frames.values()];
+  frames.clear();
+  const t = performance.now();
+  for (const cb of due) cb(t);
+}
+/** DOM이 매크로 작업 네 차례 잇달아 조용할 때까지, 마감 5초(공용 규칙 13번) */
+async function settle(): Promise<void> {
+  let changed = false;
+  const watch = new MutationObserver(() => {
+    changed = true;
+  });
+  watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  try {
+    for (let quiet = 0, end = Date.now() + 5_000; quiet < 4 && Date.now() < end; ) {
+      changed = false;
+      await new Promise((r) => setTimeout(r, 0));
+      frame();
+      quiet = changed ? 0 : quiet + 1;
+    }
+  } finally {
+    watch.disconnect();
+  }
+}
+async function until(ok: () => boolean, what: string): Promise<void> {
+  await vi.waitFor(
+    () => {
+      frame();
+      if (!ok()) throw new Error(what);
+    },
+    { timeout: 5_000, interval: 5 },
+  );
+}
+
+interface Inner {
+  viewer: { canvas: HTMLCanvasElement; dispose(): void } | null;
+  measureTool: { active: boolean; dispose(): void } | null;
+  vcb: { el: HTMLFormElement; input: HTMLInputElement };
+  panel: { el: HTMLElement; show(d: SkpDoc | null): void };
+  els: { secRange: HTMLInputElement; camBar: HTMLElement };
+  ensureViewer(): Promise<boolean>;
+  setDoc(d: SkpDoc): Promise<void>;
+  setPanelOpen(on: boolean): void;
+  toggleMeasure(on?: boolean): void;
+  toggleProtractor(): void;
+  setMeasureMode(m: null): void;
+  setSectionAxis(axis: 'x' | 'y' | 'z' | null): void;
+  openCamBar(): void;
+  savePng(): void;
+  stopSlideshow(): void;
+}
+
+const SAMPLE = sampleSkpBytes(undefined, (s) => s);
+
+/** 앱 안 칸 → 표 열쇠(차례대로 — 찾은 줄은 나무 줄보다 먼저) */
+const KEYS: [key: string, sel: string][] = [
+  ['vcb', 'input.vcb-input'],
+  ['search', 'input.search-input'],
+  ['sec-range', 'input.sec-range'],
+  ['fov-range', 'input.fov-range'],
+  ['file', 'input[type=file]'],
+  ['export-size', '.export-dialog input[type=radio][name=export-size]'],
+  ['export-check', '.export-dialog input[type=checkbox]'],
+  ['opt', 'label.prow.opt > input[type=checkbox]'],
+  ['tag', 'input[type=checkbox][data-tag]'],
+  ['folder', 'input[type=checkbox][data-folder]'],
+  ['outline', 'input[type=checkbox][data-outline]'],
+  ['found', '.search-row > input[type=checkbox]'],
+  ['tree', '.trow > input[type=checkbox]'],
+  ['attr', 'textarea.attr-full'],
+];
+const keyOf = (el: Element): string | null => KEYS.find(([, s]) => el.matches(s))?.[0] ?? null;
+const ATTRS = ['type', 'inputmode', 'autocomplete', 'autocapitalize', 'autocorrect', 'spellcheck', 'enterkeyhint', 'readonly', 'name'] as const;
+const props = (el: Element | null | undefined): Record<string, string | null> => Object.fromEntries(ATTRS.map((k) => [k, el?.getAttribute(k) ?? null]));
+/** 글을 치는 칸의 꼴(받는 값에 맞춘 것) */
+const TEXT_FIELDS: Record<string, Record<string, string | null>> = {
+  // 측정 값: 글 자판(앞 −·:·단위 — 133차), 자동 대문자·자동 고침·맞춤법 끔, 자동 완성 끔, Enter = 완료
+  vcb: { type: 'text', inputmode: null, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', readonly: null, name: null },
+  // 찾기 글(이름): 찾기 자판(Enter = 찾기), 자동 고침·맞춤법·자동 완성 끔 — 자동 대문자는 결과를 바꾸지 않아 둠(285차)
+  search: { type: 'search', inputmode: null, autocomplete: 'off', autocapitalize: null, autocorrect: 'off', spellcheck: 'false', enterkeyhint: null, readonly: null, name: null },
+};
+const READ_ONLY = new Set(['attr', 'copy']);
+const NO_KEYS = new Set(['range', 'checkbox', 'radio', 'file']);
+
+const undo: (() => void)[] = [];
+const uncaught: unknown[] = [];
+const onError = (e: Event): void => void uncaught.push((e as ErrorEvent).error ?? (e as PromiseRejectionEvent).reason ?? e);
+const spies: { mock: { results: { type: string; value: unknown }[] }; mockRestore(): void }[] = [];
+let a: Inner;
+let root: HTMLElement;
+let dispose: (() => void) | undefined;
+
+beforeAll(async () => {
+  // 공용 규칙 18번: 이 파일이 건 시계를 끝에 모두 끈다(19번 공용 설정과 함께)
+  for (const host of new Set<object>([globalThis, window])) spies.push(vi.spyOn(host as typeof globalThis, 'setTimeout'), vi.spyOn(host as typeof globalThis, 'setInterval'));
+  // 앱이 기다리지 않고 받는 조각을 미리 받아 둔다(ci-guard 5 — help336과 같은 모듈, 맨 위 곁효과 없음)
+  await (await import('../../src/app/panel')).loadPanelTabs();
+  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/picklist'), import('../../src/app/scenecam'), import('../../src/app/exporter')]) await m;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  // 넓은 마우스 화면(어느 질의도 맞지 않음)
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    media,
+    matches: false,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => true,
+  }));
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.set(++frameId, cb);
+    return frameId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => void frames.delete(id));
+  const gls = new WeakMap<HTMLCanvasElement, unknown>();
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
+    if (type === 'webgl2') {
+      if (!gls.has(this)) gls.set(this, new FakeGL(this));
+      return gls.get(this);
+    }
+    return type === '2d' ? fake2d() : null;
+  } as typeof getContext;
+  undo.push(() => (HTMLCanvasElement.prototype.getContext = getContext));
+  if (typeof Element.prototype.scrollIntoView !== 'function') {
+    Element.prototype.scrollIntoView = () => {};
+    undo.push(() => Reflect.deleteProperty(Element.prototype, 'scrollIntoView'));
+  }
+  const u = URL as unknown as Record<string, unknown>;
+  const urls = [u.revokeObjectURL];
+  u.revokeObjectURL = (): void => undefined;
+  undo.push(() => ([u.revokeObjectURL] = urls));
+  window.addEventListener('error', onError);
+  window.addEventListener('unhandledrejection', onError);
+  undo.push(() => {
+    window.removeEventListener('error', onError);
+    window.removeEventListener('unhandledrejection', onError);
+  });
+  history.replaceState(null, '', '/opencad-skp/');
+  root = document.body.appendChild(document.createElement('div'));
+  root.id = 'app';
+  const app = new SkpViewerApp(root);
+  app.mount();
+  a = app as unknown as Inner;
+  dispose = await installLocalization(root);
+  await settle();
+});
+afterAll(() => {
+  a?.stopSlideshow();
+  a?.measureTool?.dispose();
+  a?.viewer?.dispose();
+  dispose?.();
+  document.body.innerHTML = '';
+  history.replaceState(null, '', '/');
+  for (const f of undo.splice(0).reverse()) f();
+  // 공용 규칙 19번: matchMedia·그림 틀·ResizeObserver 가짜를 되돌린다
+  vi.unstubAllGlobals();
+  frames.clear();
+  for (const s of spies.splice(0)) {
+    for (const r of s.mock.results)
+      if (r.type === 'return') {
+        clearTimeout(r.value as ReturnType<typeof setTimeout>);
+        clearInterval(r.value as ReturnType<typeof setInterval>);
+      }
+    s.mockRestore();
+  }
+});
+
+describe('337차 실제 앱 — 칸마다 받는 값에 맞는 자판·자동 완성·자동 대문자·자동 고침, 사용자 정보 칸 0', () => {
+  it('첫 화면 · 줄자·각도기 측정값 칸 · 카메라 띠 · 단면 · 태그 탭 · 구성 탭(찾기) · 그림 저장 창 · 복사', async () => {
+    const c = checker();
+    const errs = uncaught.length;
+    const seen = new Map<string, number>();
+    const tally: string[] = [];
+    /** 칸 하나의 꼴을 판정한다 */
+    const judge = (state: string, key: string, el: Element | null | undefined): void => {
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+      const p = props(el);
+      // (나) 1.3.5: 사용자 정보 자동 완성 토큰을 둔 칸 0 — 칸마다 autocomplete는 off나 없음
+      c.see(`${state}: (나) ${key} autocomplete 「${p.autocomplete}」`, p.autocomplete === null || p.autocomplete === 'off');
+      const want = TEXT_FIELDS[key];
+      if (want) c.see(`${state}: (다)·(라)·(마)·(바) ${key} 꼴 ${JSON.stringify(p)} — 기대 ${JSON.stringify(want)}`, JSON.stringify(p) === JSON.stringify(want));
+      else if (READ_ONLY.has(key)) c.see(`${state}: ${key} 읽기 전용 아님 ${JSON.stringify(p)}`, p.readonly !== null);
+      else c.see(`${state}: ${key} 자판이 뜨는 꼴 ${JSON.stringify(p)}`, NO_KEYS.has(p.type ?? ''));
+    };
+    /** 상태 하나: 앱 안 모든 칸(숨은 것 포함) — 표 밖 칸·number 칸·contenteditable 0 */
+    const take = (state: string): void => {
+      const fields = [...root.querySelectorAll('input, textarea')];
+      for (const el of fields) {
+        const key = keyOf(el);
+        c.see(`${state}: 표 밖 칸 ${el.localName}[type=${el.getAttribute('type')}].${el.className}`, !!key);
+        if (key) judge(state, key, el);
+      }
+      c.see(`${state}: (다) number 칸 ${root.querySelectorAll('input[type=number]').length}`, root.querySelectorAll('input[type=number]').length === 0);
+      c.see(`${state}: contenteditable ${root.querySelectorAll('[contenteditable]').length}`, root.querySelectorAll('[contenteditable]').length === 0);
+      tally.push(`${state} ${fields.length}`);
+    };
+
+    // 1. 첫 화면(문서 없음): 단면 위치 막대·숨은 파일 칸·시야각 막대(숨은 띠 안)
+    take('첫 화면');
+
+    // 2. 문서 + 줄자: 측정값 칸(길이) — (마) 칸을 든 form은 action 없음(보낼 곳이 없어 브라우저가 친 값을 기억할 까닭 없음)
+    expect(await a.ensureViewer()).toBe(true);
+    await until(() => !!a.measureTool, '측정 도구를 만드는 중');
+    const d = createDoc(SAMPLE_NAME, SAMPLE.length, { scene: skpToScene(SAMPLE, { name: SAMPLE_NAME, outline: true }), ms: 12 });
+    await a.setDoc(d);
+    a.toggleMeasure(true);
+    await until(() => !!a.measureTool?.active && !a.vcb.el.hidden, '줄자 켜기 — 측정값 칸');
+    take('줄자 측정값 칸');
+    c.see(`(마) 측정값 칸 form action 「${a.vcb.el.getAttribute('action')}」`, a.vcb.el.getAttribute('action') === null && a.vcb.el.localName === 'form');
+
+    // 3. 각도기: 같은 측정값 칸(각도) — 종류가 바뀌어도 꼴 그대로
+    a.toggleProtractor();
+    await until(() => !a.vcb.el.hidden && a.vcb.el.querySelector('label')?.textContent === '각도', '각도기 — 측정값 칸 각도');
+    take('각도기 측정값 칸');
+    a.setMeasureMode(null);
+    await settle();
+
+    // 4. 카메라 띠 · 5. 단면 X(막대 켜짐)
+    a.openCamBar();
+    await settle();
+    c.see('시험 틀: 카메라 띠 열림', !a.els.camBar.hidden);
+    take('카메라 띠');
+    a.setSectionAxis('x');
+    await settle();
+    c.see(`시험 틀: 단면 위치 막대 켜짐 disabled=${a.els.secRange.disabled}`, !a.els.secRange.disabled);
+    take('단면 X');
+    a.setSectionAxis(null);
+    await settle();
+
+    // 6. 태그 탭 · 7. 구성 탭(찾기 칸 — 친 뒤 찾은 줄)
+    a.setPanelOpen(true);
+    d.panelTab = 'tags';
+    a.panel.show(d);
+    await settle();
+    take('태그 탭');
+    d.panelTab = 'outline';
+    a.panel.show(d);
+    await settle();
+    take('구성 탭');
+    const search = root.querySelector<HTMLInputElement>('input.search-input');
+    const first = (root.querySelector('.trow .name')?.firstChild?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 2);
+    c.see(`시험 틀: 찾기 칸·첫 줄 이름 「${first}」`, !!search && !!first);
+    if (search && first) {
+      search.value = first;
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await until(() => !!root.querySelector('.search-row'), '찾은 줄');
+      await settle();
+      take('구성 탭 찾기');
+    }
+
+    // 8. 그림 저장 창: 크기 고르기·체크 둘
+    a.savePng();
+    await until(() => !!document.querySelector('.export-dialog'), '그림 저장 창');
+    await settle();
+    take('그림 저장 창');
+    a.savePng();
+    await settle();
+
+    // 9. 복사(클립보드 API가 없을 때 숨긴 글 칸) — 칸이 있는 동안의 꼴
+    const nav = navigator as unknown as Record<string, unknown>;
+    const doc = document as unknown as Record<string, unknown>;
+    const hadExec = Object.prototype.hasOwnProperty.call(doc, 'execCommand');
+    const oldExec = doc.execCommand;
+    let copyEl: Element | undefined;
+    Object.defineProperty(nav, 'clipboard', { value: undefined, configurable: true });
+    doc.execCommand = (): boolean => {
+      copyEl = [...document.body.children].find((n) => n.localName === 'textarea');
+      return true;
+    };
+    try {
+      c.see('시험 틀: 복사 됨', await copyText('1200 mm'));
+    } finally {
+      Reflect.deleteProperty(nav, 'clipboard');
+      if (hadExec) doc.execCommand = oldExec;
+      else Reflect.deleteProperty(doc, 'execCommand');
+    }
+    c.see('시험 틀: 복사 칸을 봄', !!copyEl);
+    judge('복사', 'copy', copyEl);
+
+    // 꼭 본 칸(예제 모형에 있는 것) — 속성 전체 값(attr)·태그 폴더·윗단계 목록·보기 체크는 예제에 따라 없을 수 있어 소스 표로만
+    for (const k of ['vcb', 'search', 'sec-range', 'fov-range', 'file', 'export-size', 'export-check', 'tag', 'tree', 'found', 'copy']) c.see(`시험 틀: ${k} 칸을 보지 못함`, (seen.get(k) ?? 0) > 0);
+    expect(c.bad, `어긴 것 ${c.bad.length} · 셈 ${tally.join(' / ')}`).toEqual([]);
+    expect(uncaught.slice(errs), '잡히지 않은 예외 없음').toEqual([]);
+  });
+});
