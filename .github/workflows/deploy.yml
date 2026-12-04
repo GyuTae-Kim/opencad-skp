@@ -74,9 +74,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHARDS: ${{ strategy.job-total }}
+          # 357차: 커밋 글은 env로만 받는다(run 글에 식으로 넣지 않는다 — 셸 주입 막기)
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           api="repos/$GITHUB_REPOSITORY"
           head=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA)][0].head.sha // empty' || true)
+          # 357차(NC 343 꼴): 스쿼시 병합 직후에는 commits/…/pulls(커밋 ↔ PR 연결)가 몇 초 늦게 차 먼저 물은 조각이 빈 목록으로 시험을 다 돌았다
+          # (347~356차 main 배포 10 가운데 3·조각 5). 비면 커밋 글 첫 줄 끝 (#N)의 숫자만 받아 그 PR이 병합됨·기준 main·병합 커밋 = 이 커밋일 때만 그 머리로 잇는다
+          if [ -z "$head" ]; then
+            n=$(printf '%s\n' "$HEAD_MESSAGE" | sed -n '1s/.*(#\([0-9][0-9]*\))$/\1/p')
+            if [ -n "$n" ]; then
+              pr=$(gh api "$api/pulls/$n" --jq '[(.merged_at != null), .base.ref, .merge_commit_sha, .head.sha] | map(tostring) | join(" ")' || true)
+              case "$pr" in "true main $GITHUB_SHA "*) head=${pr##* } ;; esac
+            fi
+          fi
           why=""
           if [ -z "$head" ]; then
             why="no pull request merged into main as $GITHUB_SHA"
