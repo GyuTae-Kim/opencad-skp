@@ -635,6 +635,8 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement {
     countEl(`면 ${fmtCount(t.faces[n]!)}`),
   );
   bindPick(p, item, d, sel, (e) => {
+    // 351차: Alt·⌘·Ctrl과 함께인 ←·→는 펼치기·접기가 아니다(브라우저 뒤로·앞으로 — 나무 이동 treeKeys와 같게)
+    if (e.altKey || e.ctrlKey || e.metaKey) return false;
     if (e.key === 'ArrowRight' && hasKids && !open) {
       e.preventDefault();
       p.host.setExpanded(n, true);

@@ -30,6 +30,8 @@ export interface KeyInput {
   ctrl?: boolean;
   meta?: boolean;
   alt?: boolean;
+  /** 351차: Shift — 열기(Ctrl/⌘+O)·격자(F7)는 Shift 없이만(Shift가 함께인 조합은 브라우저 몫) */
+  shift?: boolean;
   /** 입력 칸·편집 가능한 곳에 초점 */
   editable?: boolean;
   /** 열린 문서가 있는지(해석 중이면 false) */
@@ -62,7 +64,9 @@ const LIST_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'P
 export function keyAction(k: KeyInput): KeyAction | null {
   if (k.editable) return null;
   const mod = !!(k.ctrl || k.meta);
-  if (mod && !k.alt && (k.key === 'o' || k.key === 'O')) return { kind: 'open' };
+  // 351차(예약 단축키 감사 — NC 337 꼴): Shift가 함께면 열기가 아니다 — Chrome·Edge Ctrl+Shift+O 북마크 관리자·Firefox Ctrl/⌘+Shift+O 북마크 라이브러리(도움말은 Ctrl/⌘+O만).
+  // Caps Lock의 Ctrl+O(key 'O', Shift 없음)는 그대로 열기
+  if (mod && !k.alt && !k.shift && (k.key === 'o' || k.key === 'O')) return { kind: 'open' };
   if (k.key === 'Escape' && k.busy && !mod && !k.alt) return { kind: 'cancelOpen' };
   // ? = 바로 가기 안내(Shift+/ — 걷기 키와 겹치지 않는다)
   if (k.key === '?' && !mod && !k.alt) return { kind: 'help' };
@@ -70,7 +74,8 @@ export function keyAction(k: KeyInput): KeyAction | null {
   if (mod || k.alt) return null;
   // 패널 목록·메뉴·슬라이더에 초점이 있으면 이동 키는 그쪽 것(걷기·장면 넘기기로 보내지 않는다)
   if (k.inList && LIST_KEYS.has(k.key)) return null;
-  if (k.key === 'F7') return { kind: 'grid' };
+  // 351차: Shift+F7은 격자가 아니다(Firefox 스타일 편집기 — 도움말은 F7만)
+  if (k.key === 'F7' && !k.shift) return { kind: 'grid' };
   // 걷는 중 PageUp·PageDown은 위·아래로(장면 넘기기 대신)
   if (k.walking && (k.key === 'PageDown' || k.key === 'PageUp')) return { kind: 'viewer' };
   if (k.hasPages && (k.key === 'PageDown' || k.key === 'PageUp')) return { kind: 'page', delta: k.key === 'PageDown' ? 1 : -1 };
