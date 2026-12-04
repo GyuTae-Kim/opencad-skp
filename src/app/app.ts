@@ -469,6 +469,9 @@ export class SkpViewerApp implements PanelHost {
   private busyBack: (() => void) | null = null;
   /** 여는 중 덮개 제목(섞은 글 — 언어를 바꾸면 다시 그린다) */
   private busyHead: Mixed = [];
+  /** 353차: 여는 중 덮개의 지금 진행(0~1, 모름이면 음수)과 넣은 단계 글(원문 — 같은 글을 다시 넣지 않게) */
+  private busyAt = 0;
+  private busyText = '';
   private ready = false;
   private notice: NoticeState | null = null;
   private menu: HTMLElement | null = null;
@@ -1029,7 +1032,7 @@ export class SkpViewerApp implements PanelHost {
   async openRecent(e: Pick<RecentEntry, 'id' | 'name'>): Promise<void> {
     const attempt = beginOpen('local', 'skp');
     const seq = this.stopParse(++this.openSeq);
-    this.setBusy(e.name, 0.005, '파일 읽는 중');
+    this.setBusy(e.name, -1, '파일 읽는 중');
     const got = await this.recent.open(e.id);
     if (seq !== this.openSeq) return;
     if (!got) {
@@ -1205,7 +1208,7 @@ export class SkpViewerApp implements PanelHost {
   async openUrl(url: string, name = baseName(new URL(url, location.href).pathname) || 'model.skp'): Promise<void> {
     const attempt = beginOpen('url', 'skp');
     const seq = this.stopParse(++this.openSeq);
-    this.setBusy(name, 0.005, '파일 받는 중');
+    this.setBusy(name, -1, '파일 받는 중');
     let file: Blob;
     const ac = (this.urlAbort = new AbortController());
     try {
@@ -1234,7 +1237,7 @@ export class SkpViewerApp implements PanelHost {
     const attempt = beginOpen('sample', 'skp');
     const seq = this.stopParse(++this.openSeq);
     // 예제 이름은 앱이 지은 글이라 앱 글 조각으로(214차 — 파일 글 자리라 다른 언어에서도 「예제 모형」으로 남았다)
-    this.setBusy({ file: '예제 모형', ui: true }, 0.005, '예제 모형 만드는 중');
+    this.setBusy({ file: '예제 모형', ui: true }, -1, '예제 모형 만드는 중');
     let bytes: Uint8Array;
     let name: string;
     let sample: typeof import('./sample') | undefined;
@@ -1326,8 +1329,10 @@ export class SkpViewerApp implements PanelHost {
         if (n) this.showNotice(n.kind, n.title, n.text);
         return false;
       }
-      // GPU에 올리기: 작은 모형은 한 번에(그 전에 단계 글을 한 번 그린다), 큰 모형은 프레임마다 나눠 올리며 실제 진행을 보인다
-      this.setBusy(name, isBigScene(res) ? 0 : 0.99, '화면에 올리는 중');
+      // GPU에 올리기: 작은 모형은 한 번에(그 전에 단계 글을 한 번 그린다), 큰 모형은 프레임마다 나눠 올리며 실제 진행을 보인다.
+      // 353차(진행 감사 ①): 큰 모형 올리기는 해석이 닿은 자리(98% 꼴)부터 100%까지 잇는다 — 전에는 0%로 돌아가 같은 열기 안에서 진행이 뒤로 갔다(묶음 수는 단계 글에)
+      const from = this.busyAt;
+      this.setBusy(name, isBigScene(res) ? from : 0.99, '화면에 올리는 중');
       await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
       if (seq !== this.openSeq) return false;
       // 코어를 아직 못 받았으면 기다린다(받지 못하면 '3D 보기를 열 수 없습니다' 알림, 열려 있던 문서는 그대로)
@@ -1341,7 +1346,7 @@ export class SkpViewerApp implements PanelHost {
       const uploaded = this.setDoc(
         doc,
         (done, total) => {
-          if (seq === this.openSeq) this.setBusy(name, total ? done / total : 1, `화면에 올리는 중 · 묶음 ${fmtCount(done)}/${fmtCount(total)}`);
+          if (seq === this.openSeq) this.setBusy(name, from + (1 - from) * (total ? done / total : 1), `화면에 올리는 중 · 묶음 ${fmtCount(done)}/${fmtCount(total)}`);
         },
         rel,
       );
@@ -3851,7 +3856,10 @@ export class SkpViewerApp implements PanelHost {
         this.closeMenu();
         focusIfLost(b);
       }
-      const pct = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
+      // 353차(진행 감사 ③): fraction < 0은 길이를 모르는 단계(주소 받기·최근 문서 읽기·공유 꺼내기·예제 만들기 — 진행을 재지 않음) — 정해진 1% 대신 모름 꼴
+      // (aria-valuenow 없음·단계 글에 % 없음). 지금 값을 쥔다(큰 모형 올리기가 해석이 닿은 이 자리부터 잇는다 — openBlob ①)
+      this.busyAt = fraction;
+      const pct = fraction < 0 ? -1 : Math.round(Math.min(1, fraction) * 100);
       // 파일 이름은 그대로(52차 — "무늬 · 이.skp 여는 중…"이 "Texture · Opening 이.skp…"로 바뀌었다), 앱이 지은 이름(예제)은 앱 글 조각 그대로
       const head = mix`${typeof name === 'string' ? fileText(name) : name} 여는 중…`;
       // 247차(WCAG 4.1.3): 제목은 알림 칸 — 덮개가 새로 뜰 때·제목이 바뀔 때만 넣고, 떠 있는 덮개의 같은 제목은 마디를 그대로 둔다(진행 알림 — 해석 40 ms·올리기 묶음마다 — 에 거듭 읽히지 않게).
@@ -3859,9 +3867,17 @@ export class SkpViewerApp implements PanelHost {
       if (!was || JSON.stringify(head) !== JSON.stringify(this.busyHead)) e.busyTitle.replaceChildren(...mixNodes((this.busyHead = head)));
       // 291차: 새로 뜬 덮개의 제목은 한 박자 뒤 다시 붙인다(덮개와 함께 트리에 든 제목은 읽히지 않았다 — 같은 파일 다시 열기도, sayShown)
       if (!was) sayShown(e.busyTitle);
-      e.busyBar.style.width = `${Math.max(2, pct)}%`;
-      e.busyBar.parentElement!.setAttribute('aria-valuenow', String(pct));
-      e.busyStage.textContent = `${stage} · ${pct}%`;
+      // 353차(④): 실제로 바뀐 것만 쓴다 — 전에는 진행 알림(해석 40 ms·큰 모형 올리기 프레임마다)마다 같은 %·같은 글을 다시 넣었다(aria-valuenow·너비·단계 글)
+      const bar = e.busyBar.parentElement!;
+      const now = pct < 0 ? null : String(pct);
+      if (bar.getAttribute('aria-valuenow') !== now) {
+        if (now === null) bar.removeAttribute('aria-valuenow');
+        else bar.setAttribute('aria-valuenow', now);
+      }
+      const width = `${Math.max(2, pct)}%`;
+      if (e.busyBar.style.width !== width) e.busyBar.style.width = width;
+      const text = pct < 0 ? stage : `${stage} · ${pct}%`;
+      if (text !== this.busyText) e.busyStage.textContent = this.busyText = text;
     }
     // 290차: 떠 있는 동안 뒤로 버튼·뒤로 몸짓은 「취소」·Esc와 같은 그만 열기(전에는 앱을 떠나 열던 파일과 앞 문서를 모두 잃었다), 숨기면 거둔다
     if (name !== null) this.busyBack ??= closeWatch(() => this.cancelOpen());
@@ -4335,7 +4351,7 @@ export class SkpViewerApp implements PanelHost {
     // 60 MB보다 커서 최근 목록에 넣지 않은 파일: 한 번 꺼내 열고 지운다
     const attempt = beginOpen('local', 'skp');
     const seq = this.stopParse(++this.openSeq);
-    this.setBusy(name, 0.005, '파일 읽는 중');
+    this.setBusy(name, -1, '파일 읽는 중');
     const data = await this.recent.take(key);
     if (seq !== this.openSeq) return;
     if (!data) {

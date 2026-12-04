@@ -237,9 +237,10 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     expect(setBusy).toMatch(/\n\s*const was = this\.busy;\n/);
     expect(setBusy).toMatch(/if \(!was \|\| JSON\.stringify\(head\) !== JSON\.stringify\(this\.busyHead\)\) e\.busyTitle\.replaceChildren\(\.\.\.mixNodes\(\(this\.busyHead = head\)\)\);/);
     expect(setBusy.match(/busyTitle\.replaceChildren\(/g)).toHaveLength(1);
-    // 단계·%는 보이는 글(알림 칸 밖)과 진행 막대 값
-    expect(setBusy).toContain("e.busyBar.parentElement!.setAttribute('aria-valuenow', String(pct));");
-    expect(setBusy).toContain('e.busyStage.textContent = `${stage} · ${pct}%`;');
+    // 단계·%는 보이는 글(알림 칸 밖)과 진행 막대 값 — 353차: 실제로 바뀐 것만 쓰고, 길이를 모르는 단계(fraction < 0)는 값·% 없이(progress353)
+    expect(setBusy).toContain("else bar.setAttribute('aria-valuenow', now);");
+    expect(setBusy).toContain('const text = pct < 0 ? stage : `${stage} · ${pct}%`;');
+    expect(setBusy).toContain('if (text !== this.busyText) e.busyStage.textContent = this.busyText = text;');
     // 언어를 바꾸면 떠 있는 덮개 제목을 새 언어로(바뀐 글 — 그대로)
     expect(app).toContain('if (this.busy) this.els.busyTitle.replaceChildren(...mixNodes(this.busyHead));');
     // 측정값 칸 말풍선: 알림 칸 표시가 한 h() 호출(한 마디)에 둘 — 그 파일의 알림 칸 자리는 그 하나
