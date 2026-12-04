@@ -452,7 +452,8 @@ describe('304차: 실제 앱 — 링크로 열기', () => {
     await until(() => !app.els.busy.hidden && fetched.length === 1, '느린 주소를 받는 중');
     await settle();
     const cancel = app.els.busy.querySelector<HTMLButtonElement>('.mini-btn');
-    same(bad, '받는 중 덮개', [app.els.busyTitle.textContent, /^파일 받는 중 · \d+%$/.test(app.els.busyStage.textContent ?? ''), !!cancel && !cancel.hidden, ended], ['slow.skp 여는 중…', true, true, false]);
+    // 353차: 받는 동안은 길이를 모르는 단계 — 정해진 % 없이 단계 글만(진행 막대 aria-valuenow 없음, progress353)
+    same(bad, '받는 중 덮개', [app.els.busyTitle.textContent, /^파일 받는 중$/.test(app.els.busyStage.textContent ?? ''), !!cancel && !cancel.hidden, ended], ['slow.skp 여는 중…', true, true, false]);
     cancel?.click();
     await opening;
     await settle();

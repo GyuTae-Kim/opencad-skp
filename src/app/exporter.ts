@@ -380,6 +380,8 @@ export class ExportDialog {
         if (kind === 'png') downloadBlob(blob, name);
         else if (kind === 'share') {
           const file = new File([blob], name, { type: 'image/png' });
+          // 353차(진행 감사 ⑤): 그림은 다 만들었다 — 공유 창이 떠 있는 동안 「그림 만드는 중…」을 남기지 않는다(전에는 공유 창을 닫을 때까지 남았다)
+          status.textContent = '';
           try {
             await navigator.share({ files: [file], title: name });
           } catch (e) {
