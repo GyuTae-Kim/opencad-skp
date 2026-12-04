@@ -457,10 +457,12 @@ describe('335차 (B) 끊긴 시험 조각 — 걸린 초·제한·끊긴 단계�
     // (ㄹ) 실패를 감추지 않음: 권한은 읽기만 그대로, continue-on-error는 알림 단계 셋뿐, 시험 단계에 조건·재시도 없음
     c.see('test 작업 권한이 contents: read·actions: read가 아님', /\n {4}permissions:\n {6}contents: read\n {6}actions: read\n/.test(test));
     c.see('ci.yml 위 권한이 바뀜', /\npermissions:\n {2}contents: read\n/.test(ci));
-    c.see(`ci.yml continue-on-error ${ci.match(/^ {8}continue-on-error: true$/gm)?.length ?? 0}(알림 단계 셋 — main 배포·꾸러미·끊긴 조각)`, (ci.match(/^ {8}continue-on-error: true$/gm)?.length ?? 0) === 3);
+    // 340차: 넷 — 시험 작업의 알림 단계 셋(main 배포·꾸러미·끊긴 조각)과 조각 가르기(triage — 실패한 조각을 가르기만, 늘 성공)
+    c.see(`ci.yml continue-on-error ${ci.match(/^ {8}continue-on-error: true$/gm)?.length ?? 0}(알림 단계 넷 — main 배포·꾸러미·끊긴 조각·조각 가르기)`, (ci.match(/^ {8}continue-on-error: true$/gm)?.length ?? 0) === 4);
     const vitest = steps.find((s) => s.includes('- run: npx vitest run --shard=')) ?? '';
     c.see('시험 단계에 조건·continue-on-error가 붙음', !!vitest && !/\n {8}(if|continue-on-error):/.test(vitest));
-    c.see('재시도 꼴(retry)이 생김', !/retry/i.test(ci));
+    // 340차: 조각 가르기(triage)의 RETRY_PAUSE는 늦게 찬 작업 목록을 다시 읽는 쉼(시험을 다시 돌리지 않음 — tests/triage340) — 그 작업 밖에서 셈
+    c.see('재시도 꼴(retry)이 생김', !/retry/i.test(ci.replace(job(ci, 'triage'), '')));
     const all = ['ci.yml', 'deploy.yml', 'mobile-validation.yml'].map((f) => read(`.github/workflows/${f}`)).join('\n');
     c.see('끊긴 조각 단계가 하나가 아님', all.split(`- name: ${STEP}`).length - 1 === 1);
     expect(c.bad, `어긴 것 ${c.bad.length}\n${c.bad.join('\n')}`).toEqual([]);

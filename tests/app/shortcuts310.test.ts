@@ -481,9 +481,12 @@ describe('310차 소스 글 — 키 처리 자리의 키·풍선 글·aria가 �
         n++;
         const m = /^ {4}timeout-minutes: (\d+)\s*$/m.exec(j.body);
         c.see(`${f} ${j.name}: 작업 timeout-minutes 없음`, !!m);
-        if (m) c.see(`${f} ${j.name}: timeout-minutes ${m[1]}(10 이상이어야 — 가장 긴 실제 시간 × 3, 최소 10분)`, Number(m[1]) >= 10);
+        // 340차 예외: ci.yml triage(조각 가르기)는 작업 목록을 읽기만 한다(체크아웃·npm·시험 없음 — 가장 긴 꼴 약 1분, structure320 표) — 「최소 10분」은 npm·시험이
+        // 러너마다 흔들리는 작업의 몫이라 여기는 5분(NC 326차와 같게 — 멈춘 gh가 실행 끝을 5분 넘게 붙잡지 않게)
+        const min = f === 'ci.yml' && j.name === 'triage' ? 5 : 10;
+        if (m) c.see(`${f} ${j.name}: timeout-minutes ${m[1]}(${min} 이상이어야 — 가장 긴 실제 시간 × 3, 최소 10분 · triage는 5분)`, Number(m[1]) >= min);
       }
-    c.see(`시험 틀: 작업 ${n}개(ci 1·deploy 4·mobile 1 — 여섯이어야)`, n === 6);
+    c.see(`시험 틀: 작업 ${n}개(ci 2·deploy 4·mobile 1 — 일곱이어야, 340차 triage)`, n === 7);
     expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
   });
 });
