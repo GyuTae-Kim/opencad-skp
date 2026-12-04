@@ -53,6 +53,7 @@
   "tests/app/inputerror245.test.ts": 1282,
   "tests/app/inputlabel250.test.ts": 312,
   "tests/app/inputswitch281.test.ts": 1274,
+  "tests/app/invisible343.test.ts": 9300,
   "tests/app/joystick.test.ts": 6,
   "tests/app/kbd.test.ts": 11964,
   "tests/app/keypick.test.ts": 1272,

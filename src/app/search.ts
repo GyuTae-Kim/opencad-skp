@@ -8,9 +8,18 @@ import { nodeDefinition, nodeName, type TreeData } from './tree';
 /** 한 번에 보이는 찾은 항목 수 */
 export const SEARCH_LIMIT = 500;
 
-/** 찾는 글 다듬기(앞뒤 빈칸, 소문자, 한글 조합 NFC) */
+/**
+ * 찾는 글 다듬기(앞뒤 빈칸, 소문자, 한글 조합 NFC). 343차(보이지 않는 글자 감사): 나무·찾은 줄·카드 이름 마디(342차 uiName·isolateText·bidiEdges)를 골라 복사해
+ * 넣으면 앱이 화면에만 붙인 가둠 글자(앞 FSI U+2068·뒤 PDI U+2069)가 찾는 글에 남아 그 이름을 찾지 못했다 — 앞끝 FSI·뒤끝 PDI만 벗긴다
+ * (includes로 찾으니 맞는 것이 늘기만 한다. 글 속 가둠 글자·다른 보이지 않는 글자는 그대로 — 같게 볼지는 사용자 결정 거리)
+ */
 export function normalizeQuery(q: string): string {
-  return q.normalize('NFC').trim().toLocaleLowerCase();
+  const s = q.normalize('NFC').trim();
+  let i = 0;
+  let j = s.length;
+  while (i < j && s.charCodeAt(i) === 0x2068) i++;
+  while (j > i && s.charCodeAt(j - 1) === 0x2069) j--;
+  return s.slice(i, j).trim().toLocaleLowerCase();
 }
 
 const fold = (text: string): string => text.normalize('NFC').toLocaleLowerCase();
