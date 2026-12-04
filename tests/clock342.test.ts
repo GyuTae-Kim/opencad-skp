@@ -123,6 +123,7 @@ function scan(): Found {
 const TIMED: Record<string, [lines: number, why: string]> = {
   'tests/app/address260.test.ts': [1, '성능 한도 — (라) 아주 긴 주소 다루기 처리 시간 5초 밑'],
   'tests/app/extreme267.test.ts': [1, '성능 한도 — 큰·작은 길이·넓이·부피 글 만들기(분수 줄이기) 0.5초 밑'],
+  'tests/app/inject350.test.ts': [1, '성능 한도 — 「(a+)+$」 꼴 이름·값이 든 재질 XML 스무 번·파일 하나 해석 2초 밑(파일 글로 만드는 정규식 0 — 350차)'],
   'tests/app/inp302.test.ts': [1, '기록만 — 입력마다 잰 동기 시간 200 ms 넘음 목록을 콘솔에 적을 뿐 단언하지 않음(재기 시험)'],
   'tests/app/numedge295.test.ts': [3, '성능 한도 — 극단 값 넣기 한 번 1초 밑(멈춤 없음)'],
   'tests/app/numinput271.test.ts': [1, '성능 한도 — 측정값 칸 글 하나 읽기 2초 밑(멈춤 없음)'],
@@ -135,8 +136,7 @@ const TIMED: Record<string, [lines: number, why: string]> = {
 };
 /** ② 판정한 예외(파일 → [자리 수, 까닭]) — 늦게 오면 덜 볼 뿐 깨지지 않는 단언 */
 const WAITS: Record<string, [sites: number, why: string]> = {
-  'tests/app/keyrepeat294.test.ts': [2, '찾기 칸 미룬 다시 그리기(120 ms)를 200 ms 기다린 뒤 어긴 것 목록 없음 단언 — 늦으면 덜 볼 뿐'],
-  'tests/app/numedge295.test.ts': [1, '찾기 칸 미룬 다시 그리기를 200 ms 기다린 뒤 어긴 것 목록 없음 단언 — 늦으면 덜 볼 뿐'],
+  // 350차: keyrepeat294(2)·numedge295(1)의 찾기 칸 200 ms 기다림은 「미룬 다시 그리기가 돌 때까지」(조건)로 바뀌어 표에서 뺐다(sleeps350)
   'tests/inflatepipe.test.ts': [2, '흐름 제어 — 몫을 다 쓴 뒤 더 기다려도 조각이 늘지 않음(150·100 ms) — 늦으면 덜 볼 뿐'],
 };
 

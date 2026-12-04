@@ -72,6 +72,28 @@ async function until(ok: () => boolean, what: string): Promise<void> {
   );
 }
 
+/**
+ * 350차(공용 규칙 13번 — 고정 200 ms 대신): 찾기 칸 input 뒤 미룬 다시 그리기(infotab.ts searchBox 120 ms)가 돌 때까지(진짜 시계, 마감 3초 — keyrepeat294와 같은 꼴).
+ * 다시 그리기는 늘 찾은 수 칸(.search-note)의 aria-live를 다시 쓰고 칸 글이 비면 숨기므로 숨김이 지금 칸 글과 맞는 바뀜을 본다. input을 보낸 바로 뒤에 부른다
+ */
+function refilled(box: HTMLInputElement): Promise<void> {
+  const note = box.closest('.search-box')?.parentElement?.querySelector<HTMLElement>('.search-note');
+  expect(note, '찾은 수 칸').toBeTruthy();
+  return new Promise((done, fail) => {
+    const watch = new MutationObserver(() => {
+      if (note!.hidden !== !box.value) return;
+      clearTimeout(end);
+      watch.disconnect();
+      done();
+    });
+    const end = setTimeout(() => {
+      watch.disconnect();
+      fail(new Error('찾기 칸 미룬 다시 그리기가 3초 안에 돌지 않음'));
+    }, 3_000);
+    watch.observe(note!, { attributes: true, attributeFilter: ['aria-live'] });
+  });
+}
+
 /** 가짜 시계(앱이 거는 시계만 — 그림 틀은 위 가짜, performance.now는 진짜라 걸린 시간을 잰다) */
 const fakeClock = (): void => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
 
@@ -423,6 +445,7 @@ describe('295차: 실제 앱 — 숫자 칸 경계값', () => {
     const box = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>('#outline-search');
     expect(box(), '구성 찾기 칸').toBeTruthy();
     const set = vi.spyOn(Storage.prototype, 'setItem');
+    let cleared: Promise<void> | undefined;
     fakeClock();
     try {
       for (const [name, text] of VALUES) {
@@ -450,9 +473,10 @@ describe('295차: 실제 앱 — 숫자 칸 경계값', () => {
       if (b) {
         b.value = '';
         b.dispatchEvent(new Event('input', { bubbles: true }));
+        cleared = refilled(b);
       }
     }
-    await new Promise((r) => setTimeout(r, 200));
+    await cleared;
     await settle();
     expect(bad, bad.join('\n')).toEqual([]);
     expect([frameErrors, uncaught]).toEqual([[], []]);

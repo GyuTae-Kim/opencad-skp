@@ -72,13 +72,15 @@ export interface SkpMaterialPbr {
 /** PBR 그림 쓰임(재질 폴더의 그림 하나가 맡는 것 — 가림은 108차) */
 export type SkpPbrRole = 'normal' | 'roughness' | 'metallic' | 'occlusion';
 
-const XML_ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+/** 350차: 파일 글(`&이름;`)로 찾는 표라 물려받은 열쇠가 없게(`&constructor;`가 「function Object() …」 글로 풀렸다 — NC 336차 xml.ts 꼴) */
+const XML_ENT: Record<string, string> = Object.assign(Object.create(null), { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" });
 
 function unescapeXml(s: string): string {
   return s.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-z]+);/g, (m, e: string) => {
     if (e[0] === '#') {
       const code = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+      // 350차: 글자 범위(0x10FFFF) 밖 수는 적힌 글 그대로(String.fromCodePoint가 던져 그 재질 XML을 통째 버렸다 — 이름·색·무늬·속성)
+      return code <= 0x10ffff ? String.fromCodePoint(code) : m;
     }
     return XML_ENT[e] ?? m;
   });

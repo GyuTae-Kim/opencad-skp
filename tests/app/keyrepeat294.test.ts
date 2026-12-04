@@ -279,6 +279,30 @@ async function tab(k: string): Promise<void> {
   await settle();
 }
 
+/**
+ * 350차(공용 규칙 13번 — 고정 200 ms 대신): 찾기 칸 input 뒤 미룬 다시 그리기(infotab.ts searchBox 120 ms)가 돌 때까지(진짜 시계, 마감 3초).
+ * 다시 그리기(fill)는 늘 찾은 수 칸(.search-note)의 aria-live를 다시 쓰고 칸 글이 있으면 보이고 비면 숨기므로, 그 칸의 aria-live 바뀜 가운데 숨김이 지금 칸 글과
+ * 맞는 것을 본다(찾은 수 알림 시계 — 1초 — 는 aria-live만 바꿔 숨김이 맞지 않으면 건너뜀). 부하로 늦어도 그 시계를 다음 it으로 넘기지 않는다.
+ * input을 보낸 바로 뒤(같은 차례)에 부른다
+ */
+function refilled(box: HTMLInputElement): Promise<void> {
+  const note = box.closest('.search-box')?.parentElement?.querySelector<HTMLElement>('.search-note');
+  expect(note, '찾은 수 칸').toBeTruthy();
+  return new Promise((done, fail) => {
+    const watch = new MutationObserver(() => {
+      if (note!.hidden !== !box.value) return;
+      clearTimeout(end);
+      watch.disconnect();
+      done();
+    });
+    const end = setTimeout(() => {
+      watch.disconnect();
+      fail(new Error('찾기 칸 미룬 다시 그리기가 3초 안에 돌지 않음'));
+    }, 3_000);
+    watch.observe(note!, { attributes: true, attributeFilter: ['aria-live'] });
+  });
+}
+
 describe('294차: 실제 앱 — 키를 누르고 있을 때(무거운 일·떼기·입력 칸·기본 동작)', () => {
   beforeAll(async () => {
     // 앱이 기다리지 않고 받는 조각을 미리 받아 둔다(ci-guard 5 — 모두 맨 위 곁효과 없음, keyrepeat272와 같은 목록)
@@ -533,9 +557,9 @@ describe('294차: 실제 앱 — 키를 누르고 있을 때(무거운 일·떼�
     find!.focus();
     find!.value = 'x'.repeat(40);
     find!.dispatchEvent(new Event('input', { bubbles: true }));
+    await refilled(find!);
     await settle();
-    await new Promise((r) => setTimeout(r, 200));
-    await settle();
+    let cleared: Promise<void> | undefined;
     fakeClock();
     try {
       const len0 = find!.value.length;
@@ -550,9 +574,10 @@ describe('294차: 실제 앱 — 키를 누르고 있을 때(무거운 일·떼�
       if (f) {
         f.value = '';
         f.dispatchEvent(new Event('input', { bubbles: true }));
+        cleared = refilled(f);
       }
     }
-    await new Promise((r) => setTimeout(r, 200));
+    await cleared;
     await settle();
     expect(bad, [...bad, '— 잰 값 —', ...seen].join('\n')).toEqual([]);
     expect([frameErrors, uncaught]).toEqual([[], []]);
@@ -640,6 +665,7 @@ describe('294차: 실제 앱 — 키를 누르고 있을 때(무거운 일·떼�
     const box = (): HTMLInputElement => document.querySelector<HTMLInputElement>('#outline-search')!;
     expect(box(), '구성 찾기 칸').toBeTruthy();
     const fit = vi.spyOn(a.viewer!, 'fit').mockImplementation(() => Promise.resolve(true));
+    let cleared: Promise<void> | undefined;
     fakeClock();
     try {
       for (const [key, code] of [
@@ -659,8 +685,9 @@ describe('294차: 실제 앱 — 키를 누르고 있을 때(무거운 일·떼�
       fit.mockRestore();
       box().value = '';
       box().dispatchEvent(new Event('input', { bubbles: true }));
+      cleared = refilled(box());
     }
-    await new Promise((r) => setTimeout(r, 200));
+    await cleared;
     await settle();
     expect(bad, bad.join('\n')).toEqual([]);
     expect([frameErrors, uncaught]).toEqual([[], []]);
