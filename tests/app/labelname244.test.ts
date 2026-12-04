@@ -302,10 +302,11 @@ const CLEAR: Record<Code, readonly (readonly [shown: string, title: string])[]> 
     ['안내선 2', '안내선 2개 지우기'],
     ['안내 3', '안내점 1개와 안내선 2개 지우기'],
   ],
+  // 347차: 영어·독일어 풀이는 수와 상관없는 「이름: 수」 꼴(전에는 「Clear 1 guide points」·「1 Hilfspunkte」 — tests/plural347.test.ts)
   en: [
-    ['Guide points 3', 'Clear 3 guide points'],
-    ['Guide lines 2', 'Clear 2 guide lines'],
-    ['Guides 3', 'Clear 1 guide points and 2 guide lines'],
+    ['Guide points 3', 'Clear guide points: 3'],
+    ['Guide lines 2', 'Clear guide lines: 2'],
+    ['Guides 3', 'Clear guide points: 1, guide lines: 2'],
   ],
   ja: [
     ['ガイド点 3', 'ガイド点 3 個を消去'],
@@ -318,9 +319,9 @@ const CLEAR: Record<Code, readonly (readonly [shown: string, title: string])[]> 
     ['参考对象 3', '清除 1 个参考点和 2 条参考线'],
   ],
   de: [
-    ['Hilfspunkte 3', '3 Hilfspunkte löschen'],
-    ['Hilfslinien 2', '2 Hilfslinien löschen'],
-    ['Hilfselemente 3', '1 Hilfspunkte und 2 Hilfslinien löschen'],
+    ['Hilfspunkte 3', 'Hilfspunkte löschen: 3'],
+    ['Hilfslinien 2', 'Hilfslinien löschen: 2'],
+    ['Hilfselemente 3', 'Löschen – Hilfspunkte: 1, Hilfslinien: 2'],
   ],
 };
 

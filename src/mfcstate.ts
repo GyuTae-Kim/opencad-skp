@@ -214,9 +214,9 @@ export class MfcState {
     return { material: typeof m === 'number' ? m : -1, flags, layer: typeof l === 'number' ? l : -1 };
   }
 
-  /** 지금 묶음의 정점·모서리 값인지 보고 묶음 안 차례를 돌려준다 */
+  /** 지금 묶음의 정점·모서리 값인지 보고 묶음 안 차례를 돌려준다(347차: what 뒤 조사는 두 꼴 — 「모서리 정점가」였다) */
   local(packed: unknown, what: string): number {
-    if (typeof packed !== 'number' || cidOf(packed) !== this.top.cid) throw new MfcError('corrupt', `${what}가 다른 요소 묶음에 속합니다`, this.s.pos);
+    if (typeof packed !== 'number' || cidOf(packed) !== this.top.cid) throw new MfcError('corrupt', `${what}이(가) 다른 요소 묶음에 속합니다`, this.s.pos);
     return indexOf(packed);
   }
 

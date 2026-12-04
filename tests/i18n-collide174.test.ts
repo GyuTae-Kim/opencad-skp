@@ -105,7 +105,8 @@ const LEFT: Record<Lang, [value: string, keys: string[], why: Why][]> = {
     ['Hidden', ['숨긴', '숨김'], 'unused'],
     ['Locked', ['잠김', '잠금'], 'same'],
     ['Unknown', ['모름', '알 수 없음'], 'same'],
-    ['{0} recent measurements', ['최근 측정 {0}개', '최근 측정 기록 {0}개'], 'template'],
+    // 347차: 수와 상관없는 「이름: 수」 꼴로 바꿈(같은 두 열쇠의 겹침 그대로)
+    ['Recent measurements: {0}', ['최근 측정 {0}개', '최근 측정 기록 {0}개'], 'template'],
   ],
   ja: [
     ['テーブル', ['식탁', '탁자'], 'file'],
@@ -125,7 +126,7 @@ const LEFT: Record<Lang, [value: string, keys: string[], why: Why][]> = {
     ['Hilfspunkt', ['보조점', '안내점'], 'same-thing'],
     ['Unbekannt', ['모름', '알 수 없음'], 'same'],
     ['Versteckt', ['숨긴', '숨김'], 'unused'],
-    ['{0} letzte Messungen', ['최근 측정 {0}개', '최근 측정 기록 {0}개'], 'template'],
+    ['Letzte Messungen: {0}', ['최근 측정 {0}개', '최근 측정 기록 {0}개'], 'template'],
   ],
 };
 /**
