@@ -1028,7 +1028,7 @@ export class SkpViewerApp implements PanelHost {
   /** 최근 문서 다시 열기(저장한 바이트로) */
   async openRecent(e: Pick<RecentEntry, 'id' | 'name'>): Promise<void> {
     const attempt = beginOpen('local', 'skp');
-    const seq = ++this.openSeq;
+    const seq = this.stopParse(++this.openSeq);
     this.setBusy(e.name, 0.005, '파일 읽는 중');
     const got = await this.recent.open(e.id);
     if (seq !== this.openSeq) return;
@@ -1204,7 +1204,7 @@ export class SkpViewerApp implements PanelHost {
   /** 같은 출처 주소의 파일 열기(?open=) */
   async openUrl(url: string, name = baseName(new URL(url, location.href).pathname) || 'model.skp'): Promise<void> {
     const attempt = beginOpen('url', 'skp');
-    const seq = ++this.openSeq;
+    const seq = this.stopParse(++this.openSeq);
     this.setBusy(name, 0.005, '파일 받는 중');
     let file: Blob;
     const ac = (this.urlAbort = new AbortController());
@@ -1232,7 +1232,7 @@ export class SkpViewerApp implements PanelHost {
 
   async openSample(): Promise<void> {
     const attempt = beginOpen('sample', 'skp');
-    const seq = ++this.openSeq;
+    const seq = this.stopParse(++this.openSeq);
     // 예제 이름은 앱이 지은 글이라 앱 글 조각으로(214차 — 파일 글 자리라 다른 언어에서도 「예제 모형」으로 남았다)
     this.setBusy({ file: '예제 모형', ui: true }, 0.005, '예제 모형 만드는 중');
     let bytes: Uint8Array;
@@ -1268,6 +1268,16 @@ export class SkpViewerApp implements PanelHost {
     this.client.cancel();
     this.parsingSeq = 0;
     this.setBusy(null);
+  }
+
+  /**
+   * 349차: 받거나 읽은 뒤 해석하는 열기 입구(최근 문서·주소·예제·공유)가 차례 번호를 잡는 자리 — 앞 파일을 아직 해석 중이면 여기서 멈춘다(openBlob 첫머리와 같은 꼴:
+   * 해석 워커를 끝내고 기다리던 요청은 실패로, 앞 열기는 차례 번호로 조용히 버림). 전에는 덮개 밖 뒤 열기(예제 열기 단추·최근 문서 줄·주소 「다시 시도」·넣은 화면 손잡이)가
+   * 받거나 읽거나 만드는 동안 앞 해석 워커가 앞 파일을 계속 해석했다(결과만 버림 — NC 335차 꼴). 받은 차례 번호를 그대로 돌려준다
+   */
+  private stopParse(seq: number): number {
+    if (this.parsingSeq) this.client.cancel();
+    return seq;
   }
 
   private parsingSeq = 0;
@@ -4321,7 +4331,7 @@ export class SkpViewerApp implements PanelHost {
     }
     // 60 MB보다 커서 최근 목록에 넣지 않은 파일: 한 번 꺼내 열고 지운다
     const attempt = beginOpen('local', 'skp');
-    const seq = ++this.openSeq;
+    const seq = this.stopParse(++this.openSeq);
     this.setBusy(name, 0.005, '파일 읽는 중');
     const data = await this.recent.take(key);
     if (seq !== this.openSeq) return;
