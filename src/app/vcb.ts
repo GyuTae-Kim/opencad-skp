@@ -75,6 +75,8 @@ export class Vcb {
       enterkeyhint: 'done',
       autocomplete: 'off',
       autocapitalize: 'off',
+      // 337차(입력 칸 꼴 감사 — NC 323차 꼴): iOS 자동 고침이 친 단위 글자(mm·ft 등)를 낱말로 바꾸지 않게 — spellcheck=false는 밑줄만 끈다
+      autocorrect: 'off',
       spellcheck: 'false',
       'aria-describedby': `${id}-msg`,
       title: KIND_TEXT.length.title,

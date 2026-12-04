@@ -502,6 +502,9 @@ function searchBox(d: SkpDoc, refill: (typed?: boolean) => void): HTMLElement {
     type: 'search',
     value: d.outlineQuery,
     autocomplete: 'off',
+    // 337차(입력 칸 꼴 감사 — NC 323차 꼴): iOS 자동 고침이 친 그룹·정의·태그 이름을 사전 낱말로 바꾸지 않게(spellcheck=false는 밑줄만 끈다).
+    // 자동 대문자는 그대로 둔다 — 찾기가 대소문자를 가리지 않아 결과가 같다(285차)
+    autocorrect: 'off',
     spellcheck: 'false',
   });
   let timer = 0;
