@@ -95,8 +95,9 @@ describe('language URLs and UI presentation', () => {
     expect(labels).toContain('공학(소수 피트) · 소수 3자리');
     for (const {code} of languages.filter(item => item.code !== 'ko'))
       for (const label of labels) expect(translate(label, code), `${code}: ${label}`).not.toMatch(/[가-힣]/);
-    expect(translate('mm · 십진 · 소수 0자리', 'en')).toBe('mm · Decimal · 0 decimal places');
-    expect(translate('인치 · 십진 · 소수 2자리', 'en')).toBe('Inch · Decimal · 2 decimal places');
+    // 347차: 영어 값은 수와 상관없는 「이름: 수」 꼴(소수 1자리가 「1 decimal places」였다 — tests/plural347.test.ts)
+    expect(translate('mm · 십진 · 소수 0자리', 'en')).toBe('mm · Decimal · Decimal places: 0');
+    expect(translate('인치 · 십진 · 소수 2자리', 'en')).toBe('Inch · Decimal · Decimal places: 2');
     expect(translate('공학(소수 피트) · 소수 2자리', 'de')).toBe('Ingenieurwesen (Dezimalfuß) · Dezimalstellen 2');
     expect(translate('mm · 소수 2자리', 'ja')).toBe('mm・小数点以下2桁');
   });

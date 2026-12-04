@@ -215,7 +215,8 @@ export class MfcStream {
   count(limit: number, what: string): number {
     const at = this.pos;
     const v = this.u32();
-    if (v > limit || v > this.end - this.pos) throw new MfcError('corrupt', `${what} 수 ${v}가 말이 되지 않습니다`, at);
+    // 347차: 수 뒤 조사는 두 꼴(1이면 「1가」였다 — 받침은 끝자리 읽기에 달림)
+    if (v > limit || v > this.end - this.pos) throw new MfcError('corrupt', `${what} 수 ${v}이(가) 말이 되지 않습니다`, at);
     return v;
   }
 
@@ -274,10 +275,10 @@ export class MfcStream {
       if (tag === NEW_CLASS_TAG) return this.newClassObject(expected, at);
       return this.newObject(this.className(tag & ~CLASS_TAG, at), expected, at);
     }
-    // 이미 읽은 객체 참조
-    if (tag >= this.names.length) return this.badRef(lenient, `아직 읽지 않은 칸 ${tag}를 가리킵니다`, at, expected);
+    // 이미 읽은 객체 참조(347차: 칸 번호 뒤 조사는 두 꼴 — 1이면 「1를」이었다)
+    if (tag >= this.names.length) return this.badRef(lenient, `아직 읽지 않은 칸 ${tag}을(를) 가리킵니다`, at, expected);
     const value = this.values[tag];
-    if (value === CLASS) return this.badRef(lenient, `클래스 칸 ${tag}를 객체로 가리킵니다`, at, expected);
+    if (value === CLASS) return this.badRef(lenient, `클래스 칸 ${tag}을(를) 객체로 가리킵니다`, at, expected);
     const name = this.names[tag]!;
     if (expected && !expected.has(name)) return this.badRef(lenient, `${[...expected].join('/')} 자리에 ${name} 참조가 있습니다`, at, expected);
     this.lastClass = name;
@@ -326,7 +327,7 @@ export class MfcStream {
   private newClassObject(expected: ReadonlySet<string> | undefined, at: number): unknown {
     this.u16(); // 스키마: 옛 파일은 CVersionMap으로 스키마를 알린다(내려 저장한 파일은 여기에 지금 판 스키마를 적는다)
     const size = this.u16();
-    if (!(size > 0 && size <= MAX_CLASS_NAME)) throw new MfcError('corrupt', `클래스 이름 길이 ${size}가 말이 되지 않습니다`, at);
+    if (!(size > 0 && size <= MAX_CLASS_NAME)) throw new MfcError('corrupt', `클래스 이름 길이 ${size}이(가) 말이 되지 않습니다`, at);
     const raw = this.bytes(size);
     let name = '';
     for (const c of raw) name += String.fromCharCode(c < 0x80 ? c : 0xfffd);
@@ -337,7 +338,7 @@ export class MfcStream {
   }
 
   private className(index: number, at: number): string {
-    if (index >= this.names.length || this.values[index] !== CLASS) throw new MfcError('corrupt', `객체 꼬리표가 클래스가 아닌 칸 ${index}를 가리킵니다`, at);
+    if (index >= this.names.length || this.values[index] !== CLASS) throw new MfcError('corrupt', `객체 꼬리표가 클래스가 아닌 칸 ${index}을(를) 가리킵니다`, at);
     return this.names[index]!;
   }
 
