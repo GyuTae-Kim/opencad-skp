@@ -20,6 +20,12 @@ export type Mixed = readonly (string | FileText)[];
 
 export const fileText = (file: string): FileText => ({ file });
 
+/**
+ * 339차(WCAG 3.1.2 부분 언어): 날 영어 글인지 — 글자가 라틴 문자뿐인 글(한글·가나·한자 등 다른 문자 0, 라틴 글자 하나 이상 —브라우저·JS 엔진·GL 드라이버의 오류 글 「Failed to fetch」 등).
+ * 오류 값을 화면 언어 글에 이을 때 이 조각은 lang="en"을 단다(i18n.ts errorParts·warntext.ts warningParts — 날 글은 진단에 쓰므로 지우지 않는다)
+ */
+export const rawEnglish = (s: string): boolean => /\p{sc=Latn}/u.test(s) && !/[^\p{sc=Latn}\P{L}]/u.test(s);
+
 /** 앱 글 틀에 값 끼우기: mix`태그 ${fileText(name)} 보이기`. fileText·섞은 글이 아닌 값(수·앱 글)은 앱 글로 잇는다 */
 export function mix(s: TemplateStringsArray, ...v: (string | number | FileText | Mixed)[]): Mixed {
   const out: (string | FileText)[] = [];
