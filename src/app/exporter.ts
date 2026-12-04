@@ -10,6 +10,7 @@ import type { AnnotationLabels } from './annotations';
 import { h, icon } from './dom';
 import { closeWatch, focusIfLost } from './kbd';
 import { exportFileName, exportSizes, labelBoxOrigin, labelOps, unmatte, type ExportSize, type LabelOp } from './exportimage';
+import { bidiEdges, bidiText } from './filetext';
 import type { Overlay } from './overlay';
 
 export interface ExportOptions {
@@ -258,7 +259,8 @@ export function printImage(b: Blob, title: string): void {
     h('img', { src: url, alt: title, translate: 'no' }),
     // 날짜는 화면 언어 꼴로(237차 — 번역층이 html lang에 둔 언어, 전에는 브라우저 지역이라 화면 언어와 갈렸다)
     // 264차: 이름은 파일 글 묶음(translate="no" — 방향을 가둔다)으로 — 이름의 방향 바꿈 글자(U+202E)가 뒤 날짜까지 거꾸로 찍던 것
-    h('p', { class: 'print-cap', 'data-i18n-skip': '' }, h('span', { translate: 'no' }, title), ` · ${new Date().toLocaleDateString(document.documentElement.lang || undefined)}`),
+    // 342차: 가둠 글자 짝을 맞추고 가둘 이름은 dir=auto(i18n.ts mixNodes 꼴) — 짝 없는 PDI 뒤 덮어쓰기가 칸 가둠을 새어 날짜까지 뒤집었다
+    h('p', { class: 'print-cap', 'data-i18n-skip': '' }, h('span', { translate: 'no', dir: bidiText(title) ? 'auto' : null }, bidiEdges(title)), ` · ${new Date().toLocaleDateString(document.documentElement.lang || undefined)}`),
   );
   // 278차: body 맨 앞에 — 인쇄 매체 규칙(styles.css `body > .print-sheet ~ *`)이 쪽이 있을 때만 그 뒤(앱 화면)를 숨긴다
   document.body.prepend(sheet);

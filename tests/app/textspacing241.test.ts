@@ -114,7 +114,8 @@ const src = (file: string): string => {
 type Src = readonly [file: string, code: RegExp];
 
 const BRAND_TITLE: Src = ['app.ts', /h\('a', \{ class: 'brand', href: '\.\/', title: `\$\{APP_TITLE\} 처음 화면` \}/];
-const DOC_TITLE: Src = ['app.ts', /e\.docName\.title = d \? `\$\{d\.name\} \(/];
+// 342차: 제목 막대 풀이의 이름은 가둘 글이면 FSI…PDI로(isolateText — bidi342) — 온 이름을 얻는 길은 그대로
+const DOC_TITLE: Src = ['app.ts', /e\.docName\.title = d \? `\$\{isolateText\(d\.name\)\} \(/];
 const INFO_NAME: Src = ['infotab.ts', /row\('이름', d\.name, true\)/];
 const SEL_TITLE: Src = ['app.ts', /e\.stSel\.title = statusTitle\(/];
 const SEARCH_TITLE: Src = ['infotab.ts', /title: `\$\{uiName\(name\)\}\$\{path \? ` — \$\{path\}` : ''\}`/];

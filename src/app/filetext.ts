@@ -26,6 +26,35 @@ export const fileText = (file: string): FileText => ({ file });
  */
 export const rawEnglish = (s: string): boolean => /\p{sc=Latn}/u.test(s) && !/[^\p{sc=Latn}\P{L}]/u.test(s);
 
+/**
+ * 342차(WCAG 1.3.2 의미 있는 차례 — 파일 글 방향 가둠, NC 328차 꼴): 오른쪽에서 왼쪽으로 쓰는 글자(히브리·아랍 등)나 방향 제어 글자(Bidi_Control —
+ * U+200E·U+200F·U+061C·U+202A~U+202E·U+2066~U+2069)를 품은 글 — 가둘 글. 왼쪽 글자뿐인 이름은 그대로 둔다(보이는 글·화면 낭독 글·복사 글이 바뀌지 않게)
+ */
+const BIDI = /[\p{Bidi_C}\p{sc=Hebr}\p{sc=Arab}\p{sc=Syrc}\p{sc=Thaa}\p{sc=Nkoo}\p{sc=Samr}\p{sc=Mand}\p{sc=Adlm}\p{sc=Rohg}\p{sc=Yezi}]/u;
+export const bidiText = (s: string): boolean => BIDI.test(s);
+/** 가둠 글자 FSI(U+2068)·PDI(U+2069) — 소스에 날 글자로 두지 않는다(공용 규칙 15번) */
+const FSI = String.fromCharCode(0x2068);
+const PDI = String.fromCharCode(0x2069);
+/**
+ * 342차: 가둠 글자 짝 맞춤 — 짝 없는 PDI 수만큼 앞에 FSI, 닫지 않은 LRI·RLI·FSI(U+2066~U+2068) 수만큼 뒤에 PDI. 짝이 맞지 않으면 파일 글이 둘레 칸의 가둠
+ * (CSS isolate·FSI…PDI)을 먼저 닫거나(짝 없는 PDI 뒤 덮어쓰기가 칸 밖 앱 글로) 뒤 앱 글까지 가둔다(닫지 않은 가둠). 글 속 방향 글자는 지우거나 바꾸지 않는다(사용자 자료)
+ */
+export function bidiEdges(s: string): string {
+  let open = 0;
+  let lead = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c > 0x2065 && c < 0x2069) open++;
+    else if (c === 0x2069) {
+      if (open) open--;
+      else lead++;
+    }
+  }
+  return FSI.repeat(lead) + s + PDI.repeat(open);
+}
+/** 342차: 속성·제목 글(CSS로 못 가둔다)에 잇는 파일 글 — 가둘 글이면 FSI…PDI로 감싸고 짝을 맞춘다(이름의 U+202E가 뒤 앱 글 「 보이기」·「 - 앱 이름」을 뒤집었다) */
+export const isolateText = (s: string): string => (BIDI.test(s) ? FSI + bidiEdges(s) + PDI : s);
+
 /** 앱 글 틀에 값 끼우기: mix`태그 ${fileText(name)} 보이기`. fileText·섞은 글이 아닌 값(수·앱 글)은 앱 글로 잇는다 */
 export function mix(s: TemplateStringsArray, ...v: (string | number | FileText | Mixed)[]): Mixed {
   const out: (string | FileText)[] = [];

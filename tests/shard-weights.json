@@ -10,6 +10,7 @@
   "tests/app/backbutton290.test.ts": 1677,
   "tests/app/backdrop.test.ts": 53,
   "tests/app/bfcache277.test.ts": 849,
+  "tests/app/bidi342.test.ts": 5900,
   "tests/app/brokenfile255.test.ts": 3985,
   "tests/app/buttons300.test.ts": 2354,
   "tests/app/cancel273.test.ts": 1780,

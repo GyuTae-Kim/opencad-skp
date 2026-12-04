@@ -26,7 +26,7 @@ import {
 } from './doc';
 import { entityInfo } from './entity';
 import { latLonText, shadowTimeText, tzText } from './placetext';
-import { fileText as F, mix, nameText } from './filetext';
+import { fileText as F, isolateText, mix, nameText } from './filetext';
 import { fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
 import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, groupSection, hint, keep, loadFail, row, section, selKey, type TabPanel } from './panel';
@@ -313,7 +313,8 @@ function outlineRow(p: TabPanel, d: SkpDoc, r: OutlineRow): HTMLElement {
   cb.checked = !d.hiddenOutline.has(r.index);
   cb.addEventListener('change', () => p.host.setOutlineVisible(r.index, cb.checked));
   cb.addEventListener('click', (e) => e.stopPropagation());
-  const sub = [r.definition && r.definition !== r.name ? r.definition : null, r.kind !== 'loose' ? r.tag : null].filter(Boolean).join(' · ');
+  // 342차: 덧글(정의 · 태그 — 파일 글 둘)은 이름마다 가둔다(앞 이름의 U+202E가 「 · 」와 뒤 이름을 뒤집지 않게 — filetext.ts isolateText)
+  const sub = [r.definition && r.definition !== r.name ? r.definition : null, r.kind !== 'loose' ? r.tag : null].filter(Boolean).map((x) => isolateText(x!)).join(' · ');
   const item = h(
     'div',
     { class: 'prow pick', role: 'treeitem', 'aria-level': '1', tabindex: '0', 'data-sel': selKey(sel), title: '누르면 강조, 두 번 누르면 확대' },
@@ -539,7 +540,7 @@ function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement 
   const tag = nodeTag(t, n);
   const path = parentPath(t, n, uiName);
   const kind = t.kind[n] === 0 ? 'group' : t.kind[n] === 2 ? 'image' : 'component';
-  const sub = [def && def !== name ? def : null, tag].filter(Boolean).join(' · ');
+  const sub = [def && def !== name ? def : null, tag].filter(Boolean).map((x) => isolateText(x!)).join(' · ');
   const cb = keep(h('input', { type: 'checkbox', 'aria-label': mixText(mix`${nameText(name)} 보이기`), title: '보이기·숨기기' }), 'aria-label');
   cb.checked = !d.hiddenNodes.has(n);
   cb.disabled = !(isSplit(t, n) || !t.runsDropped);
@@ -609,7 +610,7 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement {
   cb.addEventListener('change', () => p.host.setNodeVisible(n, cb.checked));
   cb.addEventListener('click', (e) => e.stopPropagation());
   const kind = t.kind[n] === 0 ? 'group' : t.kind[n] === 2 ? 'image' : 'component';
-  const sub = [def && def !== name ? def : null, tag].filter(Boolean).join(' · ');
+  const sub = [def && def !== name ? def : null, tag].filter(Boolean).map((x) => isolateText(x!)).join(' · ');
   const item = h(
     'div',
     {

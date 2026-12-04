@@ -3,7 +3,7 @@ import { createLanguageMenu } from 'opencad-site-kit/i18n/language-menu';
 import { VIEW_LABELS } from 'opencad-viewer3d/viewkeys';
 /** Localize only presentation DOM. CAD data, input values and command keys stay intact. */
 import { currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
-import { isAppName, rawEnglish, slotText, type Mixed } from './filetext';
+import { bidiEdges, bidiText, isAppName, isolateText, rawEnglish, slotText, type Mixed } from './filetext';
 import { errorText } from './protocol';
 
 const loaders: Record<string, () => Promise<{default: Record<string,string>}>> = {
@@ -35,7 +35,9 @@ function mixed(parts: Mixed): [string, string[]] {
   return slotText(parts, activeText);
 }
 export function mixText(parts: Mixed): string {
-  const [text, files] = mixed(parts);
+  const [text, raw] = mixed(parts);
+  // 342차(WCAG 1.3.2): 속성 글은 CSS로 못 가둔다 — 가둘 파일 글은 FSI…PDI로(filetext.ts isolateText — 이름의 U+202E가 뒤 앱 글 「 보이기」까지 뒤집었다)
+  const files = raw.map(isolateText);
   return text.replace(/[-]/g, c => files[c.charCodeAt(0) - 0xe000] ?? c);
 }
 /** 섞은 글 → 화면 마디(파일 글은 translate="no" 묶음 — 조각 언어(FileText.lang)가 있으면 lang도, 252차). 담는 요소에 data-i18n-skip을 둔다 */
@@ -46,7 +48,9 @@ export function mixNodes(parts: Mixed): (string | Node)[] {
   return text.split(/([-])/).filter(Boolean).map(x => {
     const file = files[x.charCodeAt(0) - 0xe000];
     if (x.length > 1 || file === undefined) return x;
-    const el = document.createElement('span'); el.setAttribute('translate', 'no'); el.textContent = file;
+    // 342차(WCAG 1.3.2): 가둠 글자 짝을 맞추고(짝이 안 맞으면 칸의 CSS 가둠을 새어 나가 뒤 앱 글까지 뒤집었다), 가둘 글이면 방향을 그 글에서(dir=auto)
+    const el = document.createElement('span'); el.setAttribute('translate', 'no'); el.textContent = bidiEdges(file);
+    if (bidiText(file)) el.dir = 'auto';
     const lang = langs[x.charCodeAt(0) - 0xe000];
     if (lang) el.lang = lang;
     return el;
@@ -65,8 +69,11 @@ export function frameNodes(frame: string, parts: Mixed): (string | Node)[] {
   const [head = '', tail = ''] = uiText(frame).split('{0}');
   return [head, ...mixNodes(parts), tail].filter((x) => x !== '');
 }
-/** 이름 칸 글: 앱 자리 글("(이름 없음)" 등)만 지금 언어로, 파일 글은 그대로(번역층이 건너뛰는 칸에 넣을 때) */
-export const uiName = (name: string): string => isAppName(name) ? uiText(name) : name;
+/**
+ * 이름 칸 글: 앱 자리 글("(이름 없음)" 등)만 지금 언어로, 파일 글은 그대로(번역층이 건너뛰는 칸에 넣을 때).
+ * 342차: 가둘 파일 글은 FSI…PDI로(isolateText) — 나무 줄 풀이·찾기 경로(속성 글)와 이름 칸 안 덧글(정의 · 태그)까지 이름의 U+202E가 뒤집지 않게
+ */
+export const uiName = (name: string): string => isAppName(name) ? uiText(name) : isolateText(name);
 /**
  * 실행 중 오류(브라우저·워커·코어가 던진 것 — protocol.ts errorText) → 알림 글(60차): 사전 글이면(지금 언어로 다 옮겨진다 — 사전 열쇠, 틀 자리에 든 까닭 글까지 사전 글)
  * 앱 글 조각(ui — 틀 자리 글도 옮긴다, 59차 해석기 까닭 글과 같은 길)으로 두어 화면 언어를 따르고, 옮긴 글에 한글이 남으면(사전에 없는 한국어 글을 번역기가

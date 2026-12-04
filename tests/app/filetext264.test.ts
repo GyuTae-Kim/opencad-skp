@@ -379,7 +379,9 @@ describe('264차: 실제 앱 — 파일에서 온 글은 글로만 들어가고 
       expect.soft([d.tree!.names[longNode], d.tree!.names[rloNode], d.modelName, d.modelDescription === LONG], '공격 글이 문서에').toEqual([LONG, P.rlo, P.svg, true]);
       // 해석기 알림(꾸러미 항목 이름) — 뒤에 앱 글
       spots.set('해석기 알림', a.els.notice.cloneNode(true) as Element);
-      expect.soft([a.els.docName.textContent, document.title.startsWith(name)], '제목 막대·문서 제목에 이름이 글로').toEqual([name, true]);
+      // 342차: 문서 제목·최근 문서 ✕ 이름(속성 글 — CSS로 못 가둠)은 가둘 이름을 FSI(U+2068)…PDI(U+2069)로 감싼다(filetext.ts isolateText — bidi342)
+      const iso = `${String.fromCharCode(0x2068)}${name}${String.fromCharCode(0x2069)}`;
+      expect.soft([a.els.docName.textContent, document.title.startsWith(`${iso} - `)], '제목 막대·문서 제목에 이름이 글로(제목은 가둠)').toEqual([name, true]);
       expect.soft(a.els.sceneTabs.textContent, '장면 탭 줄에 장면 이름이 글로').toContain(P.rlo);
       scan('연 뒤(제목 막대·장면 탭·해석기 알림)');
 
@@ -444,7 +446,7 @@ describe('264차: 실제 앱 — 파일에서 온 글은 글로만 들어가고 
       // 최근 문서 줄(파일 이름)
       const row = a.recentRow({ id: `${name}:1`, name, size: 1, time: Date.now() }, Date.now());
       document.body.append(row);
-      expect.soft([row.querySelector('.recent-name')?.textContent, row.querySelector('.recent-del')?.getAttribute('aria-label')?.endsWith(name)], '최근 문서 줄 — 글·이름 속성').toEqual([name, true]);
+      expect.soft([row.querySelector('.recent-name')?.textContent, row.querySelector('.recent-del')?.getAttribute('aria-label')?.endsWith(`: ${iso}`)], '최근 문서 줄 — 글·이름 속성(속성은 가둠)').toEqual([name, true]);
       scan('최근 문서 줄');
       row.remove();
 
