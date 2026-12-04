@@ -87,6 +87,7 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     if (/environmentOptions|resources:/.test(vite)) bad.push('③ vite.config: 시험 절에 jsdom 자원 설정');
     expect(bad, bad.join('\n')).toEqual([]);
     // 셈(352차): fetch 대역을 둔 시험 파일 11 → 353차 12(progress353 — 주소로 열기 진행: 받기를 쥐었다 푸는 가짜 fetch)
-    expect(stubs).toHaveLength(12);
+    // → 355차 13(response355 — 주소로 열기 응답: 진짜 Response를 돌려주는 가짜 fetch)
+    expect(stubs).toHaveLength(13);
   });
 });

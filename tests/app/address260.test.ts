@@ -34,6 +34,8 @@ const SITE = /location\.(?:hash|search|href)|URLSearchParams|hashchange|decodeUR
 const SITES: Record<string, number> = {
   // 자동 확인 openUrl의 기본 이름·?shared 지우기(260차 — 물음 조각·조각 거르기·주소 바꾸기)
   'app/app.ts': 4,
+  // 355차: 받은 파일 이름 풀기(downloadName — 주소 끝·서버 이름 %풀기, try 안)
+  'app/format.ts': 1,
   // 처음 언어·처음 제목 원문·언어 바꾸기 주소·주소 바꾸기
   'app/i18n.ts': 4,
   // 물음 풀기(URLSearchParams 둘)·주소 끝 이름 풀기

@@ -91,6 +91,23 @@ export function baseName(name: string): string {
   return name.replace(/^.*[\\/]/, '');
 }
 
+/**
+ * 355차: 주소로 받은 파일 이름 — 서버 이름(Content-Disposition의 filename*=UTF-8''… > filename) > 주소 경로 끝(%풀기). 못 정하면 ''.
+ * 머리 값은 브라우저가 바이트를 latin1 글자로 주므로 날 UTF-8 filename은 다시 UTF-8로 푼다(풀리지 않으면 그대로 — latin1 이름).
+ * 마지막 마디만(경로 나눔 앞은 버림)·제어 글자는 걷는다. UTF-8 아닌 filename*는 읽지 않는다
+ */
+export function downloadName(cd: string | null, path: string): string {
+  const star = /filename\*\s*=\s*utf-8'[^']*'([^;\s]+)/i.exec(cd ?? '');
+  const plain = /filename\s*=\s*"?([^";]*)/i.exec(cd ?? '');
+  let v = star?.[1] ?? plain?.[1] ?? path;
+  try {
+    v = decodeURIComponent(star || !plain ? v : escape(v));
+  } catch {
+    /* 풀리지 않으면 그대로 */
+  }
+  return baseName(v).replace(/[\x00-\x1f\x7f]/g, '').trim();
+}
+
 /** 파일 이름의 확장자(소문자, 점 없이). 없으면 '' */
 export function fileExtension(name: string): string {
   const m = /\.([^.]+)$/.exec(baseName(name));

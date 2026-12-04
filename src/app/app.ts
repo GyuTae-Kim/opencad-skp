@@ -89,7 +89,7 @@ import {
   type Selection,
   type SkpDoc,
 } from './doc';
-import { MAX_FILE_BYTES, SKP_ACCEPT, baseName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
+import { MAX_FILE_BYTES, SKP_ACCEPT, baseName, downloadName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
 import type { AnnotationMarks } from './dimmarks';
 import { HELD_CALM_MS, charKeyOutside, composing, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
 import type { LaunchRequest } from './launch';
@@ -1204,8 +1204,12 @@ export class SkpViewerApp implements PanelHost {
     return ok;
   }
 
-  /** 같은 출처 주소의 파일 열기(?open=) */
-  async openUrl(url: string, name = baseName(new URL(url, location.href).pathname) || 'model.skp'): Promise<void> {
+  /**
+   * 같은 출처 주소의 파일 열기(?open=·자동화 API). 355차: 이름은 서버 이름(Content-Disposition) > 준 이름 > 주소 끝(%풀기 — downloadName).
+   * 전에는 이름 없이 부른 API가 「%ED%95%9C….skp」를 문서 이름·창 제목에 그대로 썼고 서버가 준 이름을 읽지 않았다
+   */
+  async openUrl(url: string, given?: string): Promise<void> {
+    let name = given || downloadName(null, new URL(url, location.href).pathname) || 'model.skp';
     const attempt = beginOpen('url', 'skp');
     const seq = this.stopParse(++this.openSeq);
     this.setBusy(name, -1, '파일 받는 중');
@@ -1215,7 +1219,12 @@ export class SkpViewerApp implements PanelHost {
       // 304차: 같은 출처만 받는다(mode) — 같은 출처 주소가 다른 출처로 넘기면(리다이렉트) 브라우저가 그 요청을 보내기 전에 막아 「받지 못했습니다」
       // (전에는 같은 출처 검사가 첫 주소에만 걸려, 넘긴 곳이 CORS를 열면 다른 출처 파일을 받아 열었다)
       const res = await fetch(url, { credentials: 'same-origin', mode: 'same-origin', signal: ac.signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      // 355차: 200 아닌 2xx(204·205 빈 몸·206 부분 몸)는 다 받은 파일이 아니다 — 「HTTP n」(전에는 0바이트·조각을 해석했다)
+      if (!res.ok || res.status > 203) throw new Error(`HTTP ${res.status}`);
+      // 머리가 없는 덕 타입 응답도 견딘다(서버 이름 없음)
+      name = downloadName(res.headers?.get('content-disposition') ?? null, '') || name;
+      // 355차: 웹 페이지(로그인·오류 쪽 — content-type HTML)는 해석하지 않는다(전에는 해석기가 「SketchUp 파일이 아닙니다」)
+      if (/html/i.test(res.headers?.get('content-type') ?? '')) throw new Error(`HTTP ${res.status} text/html`);
       file = await res.blob();
     } catch (e) {
       if (seq === this.openSeq) {
