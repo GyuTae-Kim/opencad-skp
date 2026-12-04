@@ -14,6 +14,7 @@
   "tests/app/backdrop.test.ts": 50,
   "tests/app/bfcache277.test.ts": 875,
   "tests/app/bidi342.test.ts": 4590,
+  "tests/app/biglist352.test.ts": 8925,
   "tests/app/brokenfile255.test.ts": 3796,
   "tests/app/buttons300.test.ts": 2416,
   "tests/app/bypass323.test.ts": 1334,

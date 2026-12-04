@@ -299,8 +299,11 @@ export class Panel {
     for (const cb of this.body.querySelectorAll<HTMLInputElement>('input[data-tag]')) cb.checked = !d.hiddenTags.has(cb.dataset.tag!);
     for (const cb of this.body.querySelectorAll<HTMLInputElement>('input[data-folder]')) cb.checked = !d.hiddenFolders.has(Number(cb.dataset.folder));
     // 숨긴 폴더 안의 태그·폴더는 흐리게
+    // 352차: 이름 → 태그는 한 번 모아 찾는다(전에는 줄마다 태그 전체를 훑어 태그 수의 제곱 — 태그 1만이면 태그 탭 그리기·보이기 바꿈마다 jsdom 14초, 1천은 0.3초).
+    // 같은 이름이 둘이면 앞 태그(find와 같게 — 거꾸로 넣어 앞 것이 남음)
+    const byName = new Map(d.tags.map((t) => [t.name, t] as const).reverse());
     for (const el of this.body.querySelectorAll<HTMLElement>('[data-tagrow]')) {
-      const t = d.tags.find((x) => x.name === el.dataset.tagrow);
+      const t = byName.get(el.dataset.tagrow!);
       el.classList.toggle('dimmed', !!t && t.folder >= 0 && folderHidden(d, t.folder));
     }
     for (const el of this.body.querySelectorAll<HTMLElement>('[data-folderrow]')) {
