@@ -1902,6 +1902,8 @@ export class SkpViewerApp implements PanelHost {
     const el = this.els.measureLog;
     disclose(this.els.measureLogBtn, el, !!el.hidden);
     if (!el.hidden) this.renderMeasureLog();
+    // 357차: 기록 버튼을 다시 눌러 접으면 목록 안 초점(사파리 — 누름에 버튼 초점 없음)은 기록 버튼으로(191차 잠금 줄 꼴 — 전에는 숨은 목록과 함께 문서로)
+    else focusIfLost(this.els.measureLogBtn, el);
   }
 
   private renderMeasureLog(): void {
@@ -3421,7 +3423,7 @@ export class SkpViewerApp implements PanelHost {
 
   private toggleViewMenu(btn: HTMLButtonElement): void {
     if (this.menu) {
-      this.closeMenu();
+      this.menuBack();
       return;
     }
     if (!this.viewer || !this.doc) return;
@@ -3434,7 +3436,7 @@ export class SkpViewerApp implements PanelHost {
     const btn = this.els.secMenuBtn;
     if (this.menu) {
       const same = this.menuBtn === btn;
-      this.closeMenu();
+      this.menuBack();
       if (same) return;
     }
     if (!this.viewer || !this.doc) return;
@@ -3447,7 +3449,7 @@ export class SkpViewerApp implements PanelHost {
     const btn = this.els.moreBtn;
     if (this.menu) {
       const same = this.menuBtn === btn;
-      this.closeMenu();
+      this.menuBack();
       if (same) return;
     }
     if (!this.viewer || !this.doc) return;
@@ -3461,7 +3463,7 @@ export class SkpViewerApp implements PanelHost {
     const btn = this.els.themeBtn;
     if (this.menu) {
       const same = this.menuBtn === btn;
-      this.closeMenu();
+      this.menuBack();
       if (same) return;
     }
     const cur = themeChoiceOf(this.themeStored);
@@ -3566,11 +3568,22 @@ export class SkpViewerApp implements PanelHost {
     btn.setAttribute('aria-expanded', 'true');
     ((menu.querySelector('.menu-item.checked') ?? menu.querySelector('.menu-item:not(:disabled)')) as HTMLElement | null)?.focus();
     // 바깥을 누르거나 초점이 메뉴·버튼 밖으로 나가면 닫는다(162차 — Tab 밖의 길로 열린 채 남으면 그 칸의 Esc를 아래 onKey가 메뉴 닫기로 먼저 가져갔다).
-    // 290차: 뒤로 버튼·뒤로 몸짓은 Esc와 같게(닫고 메뉴 버튼으로 초점 — onKey)
-    this.menuOff = closeOutside([menu, btn], () => this.closeMenu(), () => (this.closeMenu(), btn.focus()));
+    // 290차: 뒤로 버튼·뒤로 몸짓은 Esc와 같게(닫고 메뉴 버튼으로 초점 — onKey). 357차: 같은 menuBack(숨은 버튼이면 3D 보기·스크롤 없이)
+    this.menuOff = closeOutside([menu, btn], () => this.closeMenu(), () => this.menuBack());
   }
 
   private menuOff: (() => void) | null = null;
+
+  /**
+   * 357차(초점 복귀 감사 — NC 343 꼴): 메뉴를 닫고 사라진 초점(떼어진 항목)은 연 버튼으로, 그 버튼이 숨었으면 3D 보기로(296차 폭 바뀜 꼴 — 스크롤 없이).
+   * 연 버튼 다시 누르기·Esc·뒤로 몸짓이 이 한 길이다 — 누름에 버튼 초점을 주지 않는 사파리·맥 파이어폭스에서 다시 눌러 닫으면 초점이 숨은 항목과 함께 문서로 빠졌다.
+   * 이미 다른 곳에 간 초점은 그대로(바깥 누르기·초점 나감은 closeMenu만 — 초점을 옮기지 않는다)
+   */
+  private menuBack(): void {
+    const b = this.menuBtn;
+    this.closeMenu();
+    for (const t of [b, this.viewer?.canvas]) focusIfLost(t);
+  }
 
   /** 열린 메뉴 자리: 버튼 아래, 창 안(낮은 화면 — 휴대폰 가로 등 — 에서는 창 안에서 굴린다). 연 때와 높이만 바뀔 때(263차) */
   private placeMenu(): void {
@@ -3623,9 +3636,7 @@ export class SkpViewerApp implements PanelHost {
     if (this.menu && ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
-      const btn = this.menuBtn;
-      this.closeMenu();
-      btn?.focus();
+      this.menuBack();
       return;
     }
     // 겹친 것 목록(57차)이 열려 있으면 Esc는 목록만 닫고 3D 보기로 돌아간다(고른 것을 지우지 않는다 — 목록에 초점이 가면 코어 가상 커서는 이미 꺼졌다)

@@ -227,7 +227,7 @@ const EVIDENCE: Readonly<Record<number, readonly Src[]>> = {
   ],
   4: [['src/app/keys.ts', /if \(k\.key === 'Escape' && k\.busy && !mod && !k\.alt\) return \{ kind: 'cancelOpen' \};/]],
   6: [
-    ['src/app/app.ts', /this\.menuOff = closeOutside\(\[menu, btn\], \(\) => this\.closeMenu\(\), \(\) => \(this\.closeMenu\(\), btn\.focus\(\)\)\);/],
+    ['src/app/app.ts', /this\.menuOff = closeOutside\(\[menu, btn\], \(\) => this\.closeMenu\(\), \(\) => this\.menuBack\(\)\);/],
     ['src/app/app.ts', /if \(this\.menu && ev\.key === 'Escape'\) \{/],
     ['src/app/picklist.ts', /closeOutside\(\[menu\], \(\) => this\.close\(\), \(\) => this\.dismiss\(\)\)/],
   ],

@@ -262,7 +262,8 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     const tab = body(kbd, 'export function menuTab(e: KeyboardEvent, btn: HTMLElement | null, close: () => void): boolean {');
     expect(tab.match(/preventDefault/g)).toHaveLength(1);
     expect(tab).toContain('if (e.shiftKey && btn) e.preventDefault();');
-    expect(tab).toMatch(/close\(\);\s*btn\?\.focus\(\);\s*return true;/);
+    // 357차: 돌려주는 초점은 스크롤 없이(preventScroll — NC 343 ⑤ 꼴)
+    expect(tab).toMatch(/close\(\);\s*btn\?\.focus\(\{ preventScroll: true \}\);\s*return true;/);
     expect(app).toContain(`if (!menuTab(e, this.menuBtn, () => this.closeMenu())) listKeys(`);
     // 2·3 가상 커서: 측정 도구가 받은 Tab만(글이 있을 때) 다루고, 아니면 지나간다(코어도 pickCycle false라 넘김 — keypick 시험)
     const kp = body(keypick, '  handleKey(e: KeyboardEvent): boolean {');
@@ -294,7 +295,7 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     expect(sc).toContain(`closeBtn.addEventListener('click', close);`);
     const close = body(sc, '  const close = (): void => {');
     expect(close.indexOf(`el.removeAttribute('inert')`)).toBeGreaterThan(-1);
-    expect(close.indexOf(`el.removeAttribute('inert')`)).toBeLessThan(close.indexOf('opener.focus()'));
+    expect(close.indexOf(`el.removeAttribute('inert')`)).toBeLessThan(close.indexOf('opener.focus({ preventScroll: true })'));
     expect(sc.match(/backdrop\.remove\(\)/g)).toHaveLength(1);
     // 14 앱 창 키: 모달이 열린 동안 상자 밖 초점의 키는 전파만 막고(Tab 기본 동작 그대로) Esc만 막고 닫는다
     const modal = body(app, '    if (this.shortcutsClose) {');
@@ -324,8 +325,8 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     expect(info).toMatch(/box\.addEventListener\('focusin', \(e\) => \{\s*const it = [^\n]*\n\s*if \(it\) rove\(/);
     const calls: string[] = [];
     for (const f of ['app/app.ts', 'app/picklist.ts']) for (const m of read(f).matchAll(/closeOutside\(\[[^\n]*/g)) calls.push(`${f}: ${m[0]}`);
-    // 290차: 셋째 인자(뒤로 버튼 — Esc와 같은 길)만 초점을 연 곳으로 — 바깥 누르기·초점 나감 닫기(둘째)는 그대로 초점을 옮기지 않는다
-    expect(calls).toEqual(['app/app.ts: closeOutside([menu, btn], () => this.closeMenu(), () => (this.closeMenu(), btn.focus()));', 'app/picklist.ts: closeOutside([menu], () => this.close(), () => this.dismiss());']);
+    // 290차: 셋째 인자(뒤로 버튼 — Esc와 같은 길)만 초점을 연 곳으로 — 바깥 누르기·초점 나감 닫기(둘째)는 그대로 초점을 옮기지 않는다(357차: 셋째는 menuBack)
+    expect(calls).toEqual(['app/app.ts: closeOutside([menu, btn], () => this.closeMenu(), () => this.menuBack());', 'app/picklist.ts: closeOutside([menu], () => this.close(), () => this.dismiss());']);
     // 265차: 측정값 칸 Esc는 입력기 조합 중이 아닐 때만(keys.ts composing) — Esc 밖의 키(Tab 등)는 여전히 받지 않는다
     expect(body(vcb, `    this.input.addEventListener('keydown', (e) => {`)).toMatch(/^\{\s*if \(e\.key !== 'Escape' \|\| composing\(e\)\) return;/);
   });

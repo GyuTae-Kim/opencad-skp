@@ -151,7 +151,8 @@ export function openShortcutsDialog(parent: HTMLElement, onClose: () => void): (
     backdrop.remove();
     // 연 곳에 초점을 돌려주기 전에 푼다(inert 안은 초점을 받지 않는다)
     for (const el of back) el.removeAttribute('inert');
-    if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
+    // 357차: 돌려주는 초점은 스크롤 없이(NC 343 ⑤ 꼴)
+    if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
     onClose();
   };
   // 290차: 뒤로 버튼·뒤로 몸짓도 Esc와 같은 close로(닫힐 때 거둔다)
