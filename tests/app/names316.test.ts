@@ -297,7 +297,8 @@ function take(lang: Code, state: string): void {
     (el): Head => ({
       level: el.getAttribute('role') === 'heading' ? Number(el.getAttribute('aria-level') ?? 2) : Number(el.localName[1]),
       text: one(seen(el)),
-      panel: !!el.closest('aside.panel'),
+      // 346차: 측정 띠 기록 머리(role=heading 3단계)도 패널 절 h3과 같은 모형 화면 단계 — 측정 띠는 DOM에서 패널 앞이라 그 상태의 첫 제목
+      panel: !!el.closest('aside.panel, .measure-bar'),
       dialog: !!el.closest('[role=dialog]'),
     }),
   );
@@ -751,7 +752,7 @@ describe('316차: 이름이 하는 일을 알려 준다(WCAG 2.4.6·4.1.2·1.3.1
           bad.add(`${s.state}|영역|${role}`, s.lang, `${s.state}: 영역 ${role} ${names.length}개 — ${names.map((n) => `「${n}」`).join(', ')}`);
     }
     expect(bad.list(), `어긴 것(${total()})`).toEqual([]);
-    // 사용자 결정 거리(둠): 처음 화면이 숨은 모형 화면은 h1·h2 없이 패널 절 h3로 시작 — 상태가 있다는 것만 고정(늘거나 다른 꼴이면 위에서 걸린다)
+    // 사용자 결정 거리(둠): 처음 화면이 숨은 모형 화면은 h1·h2 없이 패널 절 h3(346차부터 측정 띠 기록 머리 h3도)로 시작 — 상태가 있다는 것만 고정(늘거나 다른 꼴이면 위에서 걸린다)
     expect(panelStart.size, [...panelStart].join(', ')).toBeGreaterThan(0);
     expect(panelStart.has('처음 화면·최근 문서(같은 이름 두 줄)')).toBe(false);
   });

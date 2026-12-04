@@ -15,6 +15,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Panel, loadPanelTabs, type PanelHost } from '../../src/app/panel';
 import { rowDoc } from './rowdoc';
+import { navigationsDuring } from './navigations';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -142,8 +143,8 @@ describe('패널 탭 몸통 조각 받기(226차)', () => {
     expect(button(b.body(), '다시 시도')).toBeUndefined();
     expect(ours(err)).toBe(3);
     expect(document.activeElement).toBe(tab());
-    // 새로 고침은 다시 받지 않는다(되풀이 고리 없음)
-    button(b.body(), '새로 고침')!.click();
+    // 새로 고침은 다시 받지 않는다(되풀이 고리 없음). 346차: 다시 읽기(jsdom 탐색 알림) 하나를 받아 센다 — CI 로그에 쌓인 호출 줄이 남지 않게
+    expect(navigationsDuring(() => button(b.body(), '새로 고침')!.click())).toBe(1);
     await new Promise((r) => setTimeout(r, 20));
     expect(ours(err)).toBe(3);
     // 234차: 앞의 거듭 그리기(rerender)는 앱이 같은 글을 다시 그린 것이라 role 없는 같은 글 하나(새로 고침이 처음 보일 때 alert로 읽혔다 — 위 shown)
@@ -202,8 +203,8 @@ describe('패널 탭 몸통 조각 받기(226차)', () => {
     expect(b.body().querySelectorAll('[role=alert]')).toHaveLength(1);
     expect(b.body().querySelector('[role=alert]')!.textContent).toBe('속성 사전을(를) 불러오지 못했습니다.');
     expect(button(b.body(), '다시 시도')).toBeUndefined();
-    // 새로 고침은 다시 받지 않는다
-    button(b.body(), '새로 고침')!.click();
+    // 새로 고침은 다시 받지 않는다(346차: 다시 읽기 — jsdom 탐색 알림 — 하나를 받아 셈)
+    expect(navigationsDuring(() => button(b.body(), '새로 고침')!.click())).toBe(1);
     await new Promise((r) => setTimeout(r, 20));
     expect(ours(err)).toBe(3);
   });

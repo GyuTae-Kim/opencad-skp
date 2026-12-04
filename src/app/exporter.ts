@@ -413,7 +413,9 @@ export class ExportDialog {
     const el = h(
       'div',
       { class: 'export-dialog', role: 'dialog', 'aria-label': '그림 저장', 'aria-modal': 'false' },
-      h('div', { class: 'ex-head' }, h('b', {}, '그림 저장'), closeBtn),
+      // 346차(WCAG 1.3.1): 보이는 상자 제목은 머리글 2단계(단축키 창 h2와 같은 대화 상자 단계) — 전에는 굵은 글뿐이라 머리글 이동(H 키·로터)으로 찾지 못했다.
+      // 요소는 그대로(CSS·시험 고르개 그대로), 역할로만
+      h('div', { class: 'ex-head' }, h('b', { role: 'heading', 'aria-level': '2' }, '그림 저장'), closeBtn),
       h(
         'fieldset',
         { class: 'ex-group' },

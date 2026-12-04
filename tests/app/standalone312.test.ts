@@ -21,6 +21,7 @@ import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { RecentStore, type RecentBackend, type RecentEntry } from '../../src/app/recent';
 import { sampleSkpBytes } from '../../src/app/sample';
 import type { SkpDoc } from '../../src/app/doc';
+import { catchNavigations } from './navigations';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -273,12 +274,15 @@ describe('312차: 설치 앱(독립 창) — 바깥 링크·파일 열기·안�
     process.on('unhandledRejection', onRejection);
     process.on('uncaughtException', onException);
     window.addEventListener('error', onWinError);
+    // 346차: 탐색 알림은 이 파일이 받는다(기본 전달이 CI 로그에 쌓인 호출 줄을 남기지 않게 — 수는 듣개 navigations로 단언). 듣개는 그 뒤에 단다
+    const nav = catchNavigations();
     vc.on('jsdomError', onJsdomError);
     undo.push(() => {
       process.off('unhandledRejection', onRejection);
       process.off('uncaughtException', onException);
       window.removeEventListener('error', onWinError);
       vc.off('jsdomError', onJsdomError);
+      nav.restore();
     });
     // index.html처럼 머리 색 메타(정적 어두운 값)를 둔다 — 앱이 세운 뒤 applyTheme가 테마 값으로 바꾼다
     const meta = document.head.appendChild(document.createElement('meta'));

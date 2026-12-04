@@ -16,6 +16,7 @@ import { catalogs, translate } from '../../site/i18n.mjs';
 import { fillSlots, slotText } from '../../src/app/filetext';
 import { loadFailText } from '../../src/app/panel';
 import { rowDoc } from './rowdoc';
+import { navigationsDuring } from './navigations';
 
 type AppModule = typeof import('../../src/app/app');
 type I18nModule = typeof import('../../src/app/i18n');
@@ -113,8 +114,8 @@ describe('228차: 창·예제 조각을 받지 못하면 알림 하나와 다시
     expect(n.lastElementChild!.getAttribute('aria-label')).toBe('알림 닫기');
     expect(title(n)).toBe('키보드 바로 가기을(를) 불러오지 못했습니다.');
     expect(text(n)).toBe('');
-    // 새로 고침은 다시 시도를 부르지 않는다(되풀이 고리 없음 — 다시 받지 않아 콘솔 오류 그대로, 알림 그대로)
-    reloads(n)[0]!.click();
+    // 새로 고침은 다시 시도를 부르지 않는다(되풀이 고리 없음 — 다시 받지 않아 콘솔 오류 그대로, 알림 그대로). 346차: 다시 읽기(jsdom 탐색 알림) 하나를 받아 셈
+    expect(navigationsDuring(() => reloads(n)[0]!.click())).toBe(1);
     await new Promise((r) => setTimeout(r, 20));
     expect(ours(err)).toBe(2);
     expect(a.shortcutsLoading).toBe(false);
@@ -174,7 +175,8 @@ describe('228차: 창·예제 조각을 받지 못하면 알림 하나와 다시
     expect(retries(n)).toHaveLength(0);
     expect(reloads(n)).toHaveLength(1);
     expect(title(n)).toBe('예제 모형을(를) 불러오지 못했습니다.');
-    reloads(n)[0]!.click();
+    // 346차: 새로 고침은 다시 읽는다(jsdom 탐색 알림 하나를 받아 셈 — CI 로그에 쌓인 호출 줄이 남지 않게)
+    expect(navigationsDuring(() => reloads(n)[0]!.click())).toBe(1);
     await new Promise((r) => setTimeout(r, 20));
     expect(ours(err)).toBe(2);
     expect(a.els.busy.hidden).toBe(true);
