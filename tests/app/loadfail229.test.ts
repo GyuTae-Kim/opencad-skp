@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rowDoc } from './rowdoc';
+import { navigationsDuring } from './navigations';
 
 type AppModule = typeof import('../../src/app/app');
 type CoreModule = typeof import('../../src/app/core');
@@ -106,8 +107,8 @@ describe('229차: 3D 보기·측정 도구 조각을 받지 못하면 다시 시
     expect(title(n)).toBe('3D 보기를 열 수 없습니다');
     expect(text(n)).toBe(core.chunkFailText('viewer', true));
     expect(labels(n)).toEqual(['새로 고침', '알림 닫기']);
-    // 새로 고침은 다시 시도를 부르지 않는다(jsdom은 탐색하지 않아 알림 그대로)
-    reloads(n)[0]!.click();
+    // 새로 고침은 다시 시도를 부르지 않는다(jsdom은 탐색하지 않아 알림 그대로). 346차: 다시 읽기(jsdom 탐색 알림) 하나를 받아 셈
+    expect(navigationsDuring(() => reloads(n)[0]!.click())).toBe(1);
     await new Promise((r) => setTimeout(r, 20));
     expect(again).toHaveBeenCalledTimes(1);
     expect(n.hidden).toBe(false);

@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fillTemplate } from 'opencad-site-kit/pwa/sw-plugin';
 import { registerServiceWorker, type SwContainer, type SwRegistration, type SwWorker } from 'opencad-site-kit/pwa/client';
 import { chunkFailText } from '../../src/app/core';
+import { catchNavigations } from './navigations';
 
 // ───────────────────────── (ㄱ) 서비스 워커 ─────────────────────────
 
@@ -289,6 +290,7 @@ let navigations = 0;
 const onJsdomError = (e: Error): void => {
   if (/navigation/.test(e.message)) navigations++;
 };
+let nav: ReturnType<typeof catchNavigations> | undefined;
 const uncaught: string[] = [];
 const onRejection = (r: unknown): void => void uncaught.push(`약속 거부: ${String(r)}`);
 const onException = (e: unknown): void => void uncaught.push(`예외: ${String(e)}`);
@@ -301,6 +303,8 @@ beforeAll(async () => {
   mod = await import('../../src/app/app');
   vi.stubGlobal('Worker', FakeParseWorker);
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, get: () => swNow });
+  // 346차: 탐색 알림은 이 파일이 받는다(기본 전달이 CI 로그에 쌓인 호출 줄을 남기지 않게 — 수는 아래 듣개 navigations로 단언). 듣개는 그 뒤에 단다
+  nav = catchNavigations();
   vc.on('jsdomError', onJsdomError);
   process.on('unhandledRejection', onRejection);
   process.on('uncaughtException', onException);
@@ -313,6 +317,7 @@ afterAll(() => {
   Reflect.deleteProperty(navigator, 'serviceWorker');
   swNow = undefined;
   vc.off('jsdomError', onJsdomError);
+  nav?.restore();
   process.off('unhandledRejection', onRejection);
   process.off('uncaughtException', onException);
   window.removeEventListener('error', onWinError);
