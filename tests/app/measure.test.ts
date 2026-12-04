@@ -5727,6 +5727,11 @@ describe('측정 도구: 마우스 미리 보기에서 Tab으로 겹친 스냅 �
   afterEach(() => {
     vi.restoreAllMocks();
   });
+  // 342차: 둘레 고르기 시간 예산(마우스 6 ms — measure.ts PROBE_BUDGET_MS, 진짜 시계)이 붐비는 러너에서 먼저 끊기면 후보가 줄어 — 11-27·11-28 main 배포 실패 둘
+  // (아래 「포인터가 돌린 자리에서 4화소 안이면…」이 「모서리에 2/3」 대신 「끝점」) — 이 묶음 모든 시험의 시계를 멈춘다(126차 꼴, 위 afterEach가 되돌린다 — clock342)
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+  });
   /** 측정 도구에 넘긴 키(앱 창 capture → keypick.ts → handleKey): [받았는지, 기본 동작을 막았는지] */
   const press = (r: Rig, key: string, o: KeyboardEventInit & { target?: EventTarget } = {}): [boolean, boolean] => {
     const { target, ...init } = o;
@@ -5977,6 +5982,10 @@ describe('측정 도구: 가상 커서(키보드)에서 Tab으로 겹친 스냅 
   // 126차 시험이 멈춘 시계를 되돌린다
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+  // 342차: 둘레 고르기 시간 예산(6 ms — 진짜 시계)이 붐비는 러너에서 먼저 끊기지 않게 이 묶음 모든 시험의 시계를 멈춘다(위 마우스 묶음과 같은 꼴 — clock342)
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockReturnValue(0);
   });
   /** 가상 커서를 켠 동안 keypick.ts가 측정 도구에 넘기는 키(기본 대상 = 3D 보기): [알림 글(받지 않으면 null), 기본 동작을 막았는지] */
   const cyc = (r: Rig, key: string, o: KeyboardEventInit & { target?: EventTarget | null; type?: string } = {}): [string | null, boolean] => {
