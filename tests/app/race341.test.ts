@@ -1,0 +1,669 @@
+// @vitest-environment jsdom
+/**
+ * 341차 (A): 겹친 비동기 일 견딤 감사(경쟁 상태 — WCAG 3.2.1·3.2.2 뜻밖의 맥락 바뀜과 맞물림, NC 327차와 같은 주제).
+ * 사용자가 한 일이 끝나기 전에 다음 일을 하면(여는 도중 다른 파일 열기·「취소」, 늦게 받는 탭 몸통 조각이 오기 전에 패널 닫기, 언어 사전을 받는 사이 다른 언어,
+ * 그림 저장 두 번·그리는 사이 다른 파일) 늦게 끝난 앞 일이 뒤 일의 결과를 덮거나·닫은 판이 다시 열리거나·두 번 일하거나·앞 일의 결과·오류가 뒤 문서에 섞이지 않는지 본다.
+ * (가) 겹치는 일 표: src/app의 기다림 줄(await·.then(·워커 postMessage/onmessage/onerror/onmessageerror·fetch( — 주석 줄 빼고)을 파일마다 세어 표와 견주고
+ *     (새 자리가 생기면 여기서 걸린다 — 막는 꼴을 정해 표에), 사이에 다른 일을 할 수 있는 자리 29마다 막는 꼴의 글이 그 파일에 있는지 본다(표 .runtime/r341/race-table.md).
+ * (나) 실제 앱(SkpViewerApp.mount + 실제 코어 뷰어 — 가짜 WebGL2, 해석 워커는 실제 모듈을 같은 스레드에서 — cancel273 꼴, 쥔 요청은 시험이 푼다)에서 차례를 뒤집는다:
+ *     ① A 열기 → B 열기 → B 끝 → A 끝(파일 둘·주소 받기와 파일), ② A 열기 → 「취소」 → A 끝, ③ 탭 몸통 조각이 오기 전 패널 닫기 → 조각 옴,
+ *     ④ 언어 사전을 받는 사이 다른 언어 → 앞 사전 옴, ⑤ 그림 저장 창·저장 단추 두 번, ⑥ 끈 워커의 늦은 답, ⑦ 끈 워커의 늦은 error·messageerror(둘 다)·닫은 그림 저장 상자의 늦은 실패.
+ *     가짜 워커는 끈 뒤에도 답·사건을 넣는다(브라우저보다 나쁜 꼴 — 앱 쪽 막는 꼴만으로 버리는지). 어긴 것 목록 전체를 메시지로.
+ * 탭 몸통 조각(infotab)과 언어 사전은 vi.doMock으로 늦춘다(latecall257·plain339 꼴 — vi.resetModules 뒤 앱을 새로 받는다).
+ * 기다림은 조건과 마감 시간(공용 규칙 13번), 파일 끝에 시계·가짜·문서·번역층을 되돌린다(18·19번).
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FakeGL, fake2d } from '../fakegl/fakegl';
+import { sampleSkpBytes } from '../../src/app/sample';
+
+type AppModule = typeof import('../../src/app/app');
+type PanelModule = typeof import('../../src/app/panel');
+type RecentModule = typeof import('../../src/app/recent');
+type I18nModule = typeof import('../../src/app/i18n');
+type RecentEntry = import('../../src/app/recent').RecentEntry;
+type RecentData = import('../../src/app/recent').RecentData;
+
+const SRC = resolve(__dirname, '../../src');
+const read = (f: string): string => readFileSync(resolve(SRC, f), 'utf8');
+const see = (bad: string[], what: string, ok: boolean): void => void (ok || bad.push(what));
+
+// ───────────────────────── (가) 겹치는 일 표 ─────────────────────────
+
+/** 기다림 줄(주석 줄 빼고) */
+const WAIT = /\bawait\b|\.then\(|postMessage|onmessage|onerror|onmessageerror|fetch\(/;
+const isComment = (l: string): boolean => /^\s*(?:\/\/|\*|\/\*)/.test(l);
+/** src/app 파일마다 기다림 줄 수(122줄 13파일) — 같은 일 안 기다림(그림 만들기 11·최근 문서 저장소 36·예제 2·복사 1 등)도 센다 */
+const WAITS: Record<string, number> = {
+  'app.ts': 37,
+  'attrview.ts': 1,
+  'client.ts': 8,
+  'clipboard.ts': 1,
+  'core.ts': 3,
+  'exporter.ts': 13,
+  'i18n.ts': 3,
+  'infotab.ts': 2,
+  'measure.ts': 1,
+  'panel.ts': 2,
+  'recent.ts': 36,
+  'release.ts': 13,
+  'sample.ts': 2,
+};
+type Verdict = '막음' | '해 없음' | '고침' | '판단';
+/** 사이에 다른 일을 할 수 있는 자리: [무엇, 그 사이 할 수 있는 일, 막는 꼴 글([파일, 글]…), 판정] */
+const SITES: [what: string, between: string, guards: [string, string][], verdict: Verdict][] = [
+  ['파일 열기·여러 파일 놓기', '다른 파일 열기·「취소」·Esc', [['app.ts', 'if (ok) void this.keepRecent(file, name);'], ['app.ts', 'if (ok && more.length)']], '막음'],
+  ['최근 문서 열기', '다른 파일 열기·「취소」', [['app.ts', 'const got = await this.recent.open(e.id);']], '막음'],
+  ['주소 파일 받기', '다른 파일 열기·「취소」', [['app.ts', 'const ac = (this.urlAbort = new AbortController());'], ['app.ts', 'this.urlAbort?.abort();']], '막음'],
+  ['예제 열기', '다른 파일 열기·「취소」', [['app.ts', "sample = await import('./sample');"]], '막음'],
+  ['주소·공유로 띄움(launch·openShared)', '다른 파일 열기', [['app.ts', 'const data = await this.recent.take(key);']], '막음'],
+  ['openBlob 기다림 다섯(해석·한 프레임·3D 보기·놓기 조각·올리기)·지문', '다른 파일 열기·「취소」', [['app.ts', 'if (seq !== this.openSeq || this.doc !== doc) return false;'], ['app.ts', 'if (this.dropPrint === drop) this.dropPrint = null;']], '막음'],
+  ['해석 워커 답(onmessage)', '「취소」·뒤 열기(워커를 끔)', [['client.ts', 'const p = this.pending.get(m.id);']], '막음'],
+  ['해석 워커 error·messageerror', '「취소」·뒤 열기·큰 모형 결과 뒤(워커를 끔)', [['client.ts', 'if (this.worker !== w) return;']], '고침'],
+  ['지문 워커 답·오류', '다른 파일 열기·「취소」', [['client.ts', "if (m && m.type === 'print' && m.id === id) end(m.digest);"], ['client.ts', 'if (this.pending.get(id) !== p) return;']], '막음'],
+  ['놓기 조각을 받으면 그 열기의 워커에 알림(defer)', '「취소」·뒤 열기', [['client.ts', "() => w.postMessage({ type: 'defer' } satisfies DeferNotice),"]], '해 없음'],
+  ['3D 보기 만들기(코어 조각)', '다른 파일 열기', [['app.ts', 'if (this.viewer) return true;']], '막음'],
+  ['치수 끝 표시 조각', '다른 파일 열기', [['app.ts', 'if (this.overlay !== ov) return;']], '막음'],
+  ['문맥 복구 조각', '다른 파일 열기', [['app.ts', 'if (this.ctxWatch) return this.ctxWatch;']], '막음'],
+  ['측정 도구 처음 켜기', '같은 단추 다시·Esc·다른 파일', [['app.ts', 'if (this.measureTool || !v || !o) return this.measureTool;'], ['core.ts', 'return this.loadingValue ? this.wantValue : null;'], ['app.ts', "if (want) this.showNotice('error', '측정 도구를 열 수 없습니다'"]], '막음'],
+  ['측정 결과 복사', '다른 파일 열기', [['app.ts', "else this.showNotice(ok ? 'info' : 'error', t, '', true);"]], '해 없음'],
+  ['카메라 옮기기(flyTo)', '다른 움직임·다른 파일', [['app.ts', 'if (id !== this.flight) return;']], '막음'],
+  ['그림 저장 창 처음 열기(조각)', '같은 단추 다시(닫으려는 뜻)·다른 파일', [['app.ts', '} else if (!this.exportLoading && this.stageEl) {'], ['app.ts', 'if (this.viewer && this.doc) this.savePng();']], '판단'],
+  ['그림 저장·공유·인쇄(run)', '같은 단추·다른 단추·✕·다른 파일', [['exporter.ts', 'if (!c || this.busy) return;'], ['exporter.ts', 'if (this.el !== own) return;'], ['exporter.ts', 'if (this.el === own) this.host.notify(e);']], '고침'],
+  ['단축키 창(조각)', '? 다시·Esc·다른 파일', [['app.ts', 'if (this.shortcutsClose || this.shortcutsLoading) return;']], '판단'],
+  ['최근 문서 다시 그리기', '✕·다른 열기(또 그림)', [['app.ts', 'const back = keepRowFocus(this.recentCard, this.recentList']], '막음'],
+  ['최근 문서 지우기(되돌리기 알림)', '✕ 두 번·파일 열기', [['app.ts', 'ev.detail < 2 && void this.dropRecent(e.id)']], '판단'],
+  ['최근 문서 남기기', '다른 파일 열기', [['app.ts', 'if (await this.recent.add(name, file)) await this.refreshRecent();']], '막음'],
+  ['언어 바꾸기(사전 받기)', '다른 언어(앞서 받지 못한 언어의 다시 시도)', [['i18n.ts', 'if (mine !== turn) return;'], ['i18n.ts', 'if (mine === turn) fail(next, e);']], '막음'],
+  ['탭 몸통 조각(구성·선택·정보)', '패널 닫기·다른 탭·다른 파일', [['panel.ts', 'if (tabs || this.tabsWait || this.tabsFail > 0) return;'], ['panel.ts', "if (this.doc && this.doc.panelTab !== 'tags') this.render(true);"]], '막음'],
+  ['속성 사전 칸 조각', '다른 고르기·탭·파일(몸통을 다시 그림)', [['infotab.ts', 'slot.replaceWith(']], '막음'],
+  ['속성 「전체 값 보기」', '다른 고르기·패널 닫기', [['attrview.ts', 'more.disabled = true;'], ['attrview.ts', 'more.replaceWith(box);']], '막음'],
+  ['파일 지문으로 안내 되살리기', '다른 파일 열기', [['measure.ts', 'if (ticket === this.fileTicket && b && !this.disposed) this.adoptFile(digestHex(b));']], '막음'],
+  ['무늬 다시 손질 결과(워커·화면)', '다른 파일·또 잃음', [['release.ts', 'if (this.job !== job || this.src !== src || this.v.scene !== src.scene) return dropResult(res);'], ['release.ts', '(res) => (stopped ? dropResult(res) : resolve(res)),'], ['release.ts', 'w.onerror = w.onmessageerror = null;']], '막음'],
+  ['무늬 다시 주기(apply·giveRaw)', '다른 파일·또 잃었다 되찾음', [['release.ts', 'if (round === this.round) this.partDone(src, textures);'], ['release.ts', 'const live = (): boolean => this.gen === gen && this.src === src && this.v.scene === src.scene;'], ['release.ts', 'if (this.raw !== run) return;']], '막음'],
+];
+
+describe('341차 (가) 겹치는 일 표(소스 글)', () => {
+  it('기다림 줄은 표의 파일·수 그대로(122줄 13파일), 자리 29마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+    const bad: string[] = [];
+    const got: Record<string, number> = {};
+    for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
+      const n = read(`app/${f}`)
+        .split('\n')
+        .filter((l) => WAIT.test(l) && !isComment(l)).length;
+      if (n) got[f] = n;
+    }
+    for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
+      if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
+    const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
+    see(bad, `기다림 줄 합 ${total} — 122`, total === 122);
+    see(bad, `자리 ${SITES.length} — 29`, SITES.length === 29);
+    for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
+    const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;
+    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 22,2,2,3`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[22,2,2,3]');
+    // NC 327차 꼴: 「지금 워커가 있을 때만」 버리면 끈 뒤·새 워커가 서기 전의 늦은 사건이 샌다 — src 어디에도 없어야
+    for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) see(bad, `${f}: this.worker && this.worker !== 꼴`, !/this\.worker && this\.worker !==/.test(read(`app/${f}`)));
+    // 해석 워커 오류 처리기는 첫 줄(preventDefault) 바로 뒤에 워커 같음 확인 — 그 뒤에만 기다리던 요청을 오류로
+    const client = read('app/client.ts');
+    see(bad, 'client.ts 해석 워커 오류 처리기 머리 꼴', /w\.onerror = w\.onmessageerror = \(ev: Event\) => \{\n\s*ev\.preventDefault\(\);\n(?:\s*\/\/.*\n)*\s*if \(this\.worker !== w\) return;\n/.test(client));
+    // 그림 저장 run: 닫은 상자의 일은 성공(내보내기)도 실패(알림)도 알리지 않는다
+    see(bad, 'exporter.ts 실패 길 꼴', /\} catch \(e\) \{\n\s*status\.textContent = '';\n(?:\s*\/\/.*\n)*\s*if \(this\.el === own\) this\.host\.notify\(e\);\n/.test(read('app/exporter.ts')));
+    expect(bad, `어긴 것 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
+  });
+});
+
+// ───────────────────────── (나) 실제 앱 ─────────────────────────
+
+/** 가짜 그림 틀: 쌓아 두고 frame()이 그때 쌓인 것을 한 번씩 돌린다(열기의 「한 프레임 쉼」을 시험이 돌린다) */
+const frames = new Map<number, FrameRequestCallback>();
+let frameId = 0;
+function frame(): void {
+  const due = [...frames.values()];
+  frames.clear();
+  const t = performance.now();
+  for (const cb of due) cb(t);
+}
+/** DOM이 매크로 작업 네 차례 잇달아 조용할 때까지(그림 틀도 돌림), 마감 5초(공용 규칙 13번) */
+async function settle(): Promise<void> {
+  let changed = false;
+  const watch = new MutationObserver(() => {
+    changed = true;
+  });
+  watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  try {
+    for (let quiet = 0, end = Date.now() + 5_000; quiet < 4 && Date.now() < end; ) {
+      changed = false;
+      await new Promise((r) => setTimeout(r, 0));
+      frame();
+      quiet = changed ? 0 : quiet + 1;
+    }
+  } finally {
+    watch.disconnect();
+  }
+}
+/** 조건이 설 때까지(그림 틀을 돌리며, 마감 5초) */
+async function until(ok: () => boolean, what: string): Promise<void> {
+  await vi.waitFor(
+    () => {
+      frame();
+      if (!ok()) throw new Error(what);
+    },
+    { timeout: 5_000, interval: 5 },
+  );
+}
+const deferred = (): { promise: Promise<void>; resolve: () => void } => {
+  let done: () => void = () => undefined;
+  const promise = new Promise<void>((r) => (done = r));
+  return { promise, resolve: () => done() };
+};
+
+/** 워커 쪽 답은 요청 id로 그 요청을 넘긴 흉내 워커에 */
+const route = new Map<number, FakeWorker>();
+/** 워커 쪽 self 흉내(해석 워커 모듈이 맨 위에서 const ctx = self로 쥔다) */
+const scope = {
+  onmessage: null as ((ev: MessageEvent) => unknown) | null,
+  onmessageerror: null as unknown,
+  postMessage(data: unknown): void {
+    const w = route.get((data as { id?: number }).id ?? -1);
+    if (w) setTimeout(() => w.deliver(data), 0);
+  },
+  addEventListener: (): void => undefined,
+};
+/** 다음 열기 요청을 해석 워커가 쥔다(시험이 풀 때까지 답하지 않음 — 오래 걸리는 해석) */
+let nextHold = false;
+/** 해석 워커 흉내(같은 스레드 — 실제 해석 워커 모듈). 끈 뒤에도 답·사건을 넣는다(late — 앱이 버려야 한다). 지문·풀기 워커는 만들지 못한다 */
+class FakeWorker {
+  static all: FakeWorker[] = [];
+  onmessage: ((ev: MessageEvent) => void) | null = null;
+  onerror: ((ev: Event) => void) | null = null;
+  onmessageerror: ((ev: Event) => void) | null = null;
+  terminated = false;
+  /** 끈 뒤에 넣은 답 수 */
+  late = 0;
+  readonly held: unknown[] = [];
+  constructor(url: URL | string) {
+    if (!String(url).includes('parse.worker')) throw new Error('이 시험은 해석 워커만 흉내 낸다');
+    FakeWorker.all.push(this);
+  }
+  /** 받은 열기 요청 수(모든 흉내 워커) */
+  static opens = 0;
+  postMessage(data: unknown): void {
+    if (this.terminated) return;
+    if ((data as { type?: string }).type === 'open') FakeWorker.opens++;
+    if ((data as { type?: string }).type === 'open' && nextHold) {
+      nextHold = false;
+      return void this.held.push(data);
+    }
+    // 쥔 요청 뒤의 알림(놓기 조각 — defer)도 차례대로 쥔다
+    if (this.held.length) return void this.held.push(data);
+    this.forward(data);
+  }
+  private forward(data: unknown): void {
+    const id = (data as { id?: number }).id;
+    if (typeof id === 'number') route.set(id, this);
+    setTimeout(() => void scope.onmessage?.({ data } as MessageEvent), 0);
+  }
+  /** 쥔 요청을 실제 해석 워커 모듈로(끈 뒤면 그 답은 늦은 답) */
+  release(): void {
+    for (const d of this.held.splice(0)) this.forward(d);
+  }
+  deliver(data: unknown): void {
+    if (this.terminated) this.late++;
+    this.onmessage?.({ data } as MessageEvent);
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+  /** 늦은 오류 사건 둘(응답 없이 죽음·메시지를 풀지 못함 — 브라우저는 둘을 함께 보낼 수 있다) */
+  fail(): void {
+    this.onerror?.(new ErrorEvent('error', { message: '', cancelable: true }));
+    this.onmessageerror?.(new MessageEvent('messageerror'));
+  }
+}
+const holder = (): FakeWorker | undefined => FakeWorker.all.find((w) => w.held.length > 0 && !w.terminated);
+
+/** 최근 문서 저장소 흉내(jsdom에 IndexedDB가 없다 — reentry261 꼴) */
+class MemBackend {
+  rows = new Map<string, RecentEntry>();
+  bytes = new Map<string, Blob>();
+  async entries(): Promise<RecentEntry[]> {
+    return [...this.rows.values()].map((e) => ({ ...e }));
+  }
+  async put(entry: RecentEntry, data: RecentData): Promise<void> {
+    this.rows.set(entry.id, { ...entry });
+    this.bytes.set(entry.id, data instanceof Blob ? data : new Blob([data]));
+  }
+  async touch(entry: RecentEntry): Promise<void> {
+    this.rows.set(entry.id, { ...entry });
+  }
+  async data(id: string): Promise<Blob | null> {
+    return this.bytes.get(id) ?? null;
+  }
+  async dataKeys(): Promise<string[]> {
+    return [...this.bytes.keys()];
+  }
+  async remove(ids: readonly string[]): Promise<void> {
+    for (const id of ids) {
+      this.rows.delete(id);
+      this.bytes.delete(id);
+    }
+  }
+  async clear(): Promise<void> {
+    this.rows.clear();
+    this.bytes.clear();
+  }
+}
+
+/** 시험에서 부르는 앱 안쪽 */
+interface Inner {
+  doc: { name: string; panelTab: string } | null;
+  viewer: ({ dispose(): void } & Record<string, unknown>) | null;
+  measureTool: { dispose(): void } | null;
+  busy: boolean;
+  parsingSeq: number;
+  panelOpen: boolean;
+  panel: { el: HTMLElement; body: HTMLElement; doc: unknown };
+  exportDialog: { isOpen: boolean } | null;
+  recent: unknown;
+  els: { busy: HTMLElement; notice: HTMLElement; panelBtn: HTMLButtonElement };
+  ensureViewer(): Promise<boolean>;
+  openFile(file: File): Promise<boolean>;
+  openUrl(url: string, name?: string): Promise<void>;
+  setPanelOpen(on: boolean): void;
+  closeNotice(): void;
+  loadFailed(name: string, retry: () => unknown, error: unknown, key?: string): void;
+}
+
+const SAMPLE = sampleSkpBytes();
+const JA = JSON.parse(readFileSync(resolve(__dirname, '../../site/locales/ja.json'), 'utf8')) as Record<string, string>;
+/** 탭 몸통 조각(infotab)을 시험이 풀 때까지 늦춘다 */
+const tabsGate = deferred();
+const mem = new MemBackend();
+const undo: (() => void)[] = [];
+const uncaught: string[] = [];
+const spies: { mock: { results: { type: string; value: unknown }[] }; mockRestore(): void }[] = [];
+/** 주소 받기 흉내(①): 받기 시작을 적고 시험이 풀 때까지 — 끊겨도 늦게 끝난다(브라우저보다 나쁜 꼴) */
+let fetchCall: { signal: AbortSignal | undefined; done: (r: Response) => void } | null = null;
+let a: Inner;
+let panelMod: PanelModule;
+let i18nMod: I18nModule;
+let dispose: (() => void) | undefined;
+let root: HTMLElement;
+
+const notice = (): string => (a.els.notice.hidden ? '' : (a.els.notice.textContent ?? ''));
+const idle = (): boolean => a.els.busy.hidden && !a.busy && a.parsingSeq === 0;
+const recentNames = (): string[] => [...mem.rows.values()].map((e) => e.name).sort();
+const where = (): string => location.pathname + location.search;
+
+/** 파일을 고른 것처럼 열기 시작한다(끝났는지를 돌려준다) */
+function startOpen(name: string, hold = false): () => boolean {
+  nextHold = hold;
+  let done = false;
+  a.openFile(new File([SAMPLE as BlobPart], name)).then(
+    () => void (done = true),
+    (e: unknown) => void uncaught.push(`openFile 거부: ${String(e)}`),
+  );
+  return () => done;
+}
+async function openDone(name: string): Promise<void> {
+  const ended = startOpen(name);
+  await until(() => ended() && a.doc?.name === name && idle(), `${name} 여는 중`);
+  await settle();
+}
+/** 모듈을 불러오는 동안만 self를 흉내 칸으로 */
+async function withSelf<T>(load: () => Promise<T>): Promise<T> {
+  const desc = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  Object.defineProperty(globalThis, 'self', { value: scope, configurable: true, writable: true });
+  try {
+    return await load();
+  } finally {
+    if (desc) Object.defineProperty(globalThis, 'self', desc);
+    else Reflect.deleteProperty(globalThis, 'self');
+  }
+}
+
+beforeAll(async () => {
+  // 공용 규칙 18번: 이 파일이 건 시계를 끝에 모두 끈다(19번 공용 설정과 함께)
+  for (const host of new Set<object>([globalThis, window])) spies.push(vi.spyOn(host as typeof globalThis, 'setTimeout'), vi.spyOn(host as typeof globalThis, 'setInterval'));
+  vi.resetModules();
+  vi.doMock('../../src/app/infotab', async (importOriginal) => {
+    await tabsGate.promise;
+    return importOriginal();
+  });
+  await withSelf(() => import('../../src/worker/parse.worker'));
+  expect(typeof scope.onmessage).toBe('function');
+  const appMod: AppModule = await import('../../src/app/app');
+  const recentMod: RecentModule = await import('../../src/app/recent');
+  panelMod = await import('../../src/app/panel');
+  i18nMod = await import('../../src/app/i18n');
+  // 앱이 기다리지 않고 받는 조각을 미리 받아 둔다(ci-guard 5 — 맨 위 곁효과 없음). 탭 몸통(infotab)은 ③이 늦춘다
+  await import('../../src/app/measure');
+  await import('../../src/app/dimmarks');
+  await import('../../src/app/release');
+  await import('../../src/app/attrview');
+  await import('../../src/app/exporter');
+  await import('../../src/app/shortcuts');
+  vi.stubGlobal('Worker', FakeWorker);
+  vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => new Promise<Response>((done) => (fetchCall = { signal: init?.signal ?? undefined, done })));
+  // 그림 풀기(jsdom에 없다 — 그림 저장이 코어 그림을 부르기 전에 이름을 찾는다)
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 4, height: 3, close() {} }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal('matchMedia', (media: string) => ({ matches: false, media, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => true }));
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.set(++frameId, cb);
+    return frameId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => void frames.delete(id));
+  const gls = new WeakMap<HTMLCanvasElement, unknown>();
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
+    if (type === 'webgl2') {
+      if (!gls.has(this)) gls.set(this, new FakeGL(this));
+      return gls.get(this);
+    }
+    return type === '2d' ? fake2d() : null;
+  } as typeof getContext;
+  undo.push(() => (HTMLCanvasElement.prototype.getContext = getContext));
+  if (typeof Element.prototype.scrollIntoView !== 'function') {
+    Element.prototype.scrollIntoView = () => {};
+    undo.push(() => Reflect.deleteProperty(Element.prototype, 'scrollIntoView'));
+  }
+  // jsdom Blob에는 arrayBuffer가 없다(해석기가 blob.slice().arrayBuffer()로 읽는다 — FileReader로)
+  if (typeof Blob.prototype.arrayBuffer !== 'function') {
+    Blob.prototype.arrayBuffer = function (this: Blob): Promise<ArrayBuffer> {
+      return new Promise((ok, fail) => {
+        const fr = new FileReader();
+        fr.onload = () => ok(fr.result as ArrayBuffer);
+        fr.onerror = () => fail(fr.error);
+        fr.readAsArrayBuffer(this);
+      });
+    };
+    undo.push(() => Reflect.deleteProperty(Blob.prototype, 'arrayBuffer'));
+  }
+  const u = URL as unknown as Record<string, unknown>;
+  const urls = [u.createObjectURL, u.revokeObjectURL];
+  u.createObjectURL = () => 'blob:r341';
+  u.revokeObjectURL = () => {};
+  undo.push(() => ([u.createObjectURL, u.revokeObjectURL] = urls));
+  // 받기 실패 알림(loadFailed — ④)은 까닭을 콘솔에 남긴다 — 시험 출력에 내지 않는다
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+  undo.push(() => quiet.mockRestore());
+  const onRejection = (r: unknown): void => void uncaught.push(`약속 거부: ${String(r)}`);
+  const onException = (e: unknown): void => void uncaught.push(`예외: ${String(e)}`);
+  const onWin = (e: Event): void => void uncaught.push(`창: ${String((e as ErrorEvent).error ?? (e as PromiseRejectionEvent).reason ?? e)}`);
+  process.on('unhandledRejection', onRejection);
+  process.on('uncaughtException', onException);
+  window.addEventListener('error', onWin);
+  window.addEventListener('unhandledrejection', onWin);
+  undo.push(() => {
+    process.off('unhandledRejection', onRejection);
+    process.off('uncaughtException', onException);
+    window.removeEventListener('error', onWin);
+    window.removeEventListener('unhandledrejection', onWin);
+  });
+  history.replaceState(null, '', '/opencad-skp/');
+  root = document.body.appendChild(document.createElement('div'));
+  root.id = 'app';
+  const app = new appMod.SkpViewerApp(root);
+  app.mount();
+  a = app as unknown as Inner;
+  a.recent = new recentMod.RecentStore(mem);
+  expect(await a.ensureViewer()).toBe(true);
+  await until(() => !!a.measureTool, '측정 도구를 만드는 중');
+  await settle();
+});
+afterAll(() => {
+  dispose?.();
+  a?.measureTool?.dispose();
+  a?.viewer?.dispose();
+  document.body.innerHTML = '';
+  history.replaceState(null, '', '/');
+  for (const f of undo.splice(0).reverse()) f();
+  vi.unstubAllGlobals();
+  vi.doUnmock('../../src/app/infotab');
+  vi.doUnmock('../../site/locales/de.json');
+  vi.doUnmock('../../site/locales/ja.json');
+  frames.clear();
+  for (const s of spies.splice(0)) {
+    for (const r of s.mock.results)
+      if (r.type === 'return') {
+        clearTimeout(r.value as ReturnType<typeof setTimeout>);
+        clearInterval(r.value as ReturnType<typeof setInterval>);
+      }
+    s.mockRestore();
+  }
+});
+
+describe('341차 (나) 실제 앱 — 차례를 뒤집어도 마지막 일이 이기고 앞 일의 결과·오류가 섞이지 않는다', () => {
+  it('③ 탭 몸통 조각이 오기 전에 패널을 닫으면 조각이 와도 닫힌 채이고 초점이 튀지 않으며, 몸통은 지금 문서로 그린다', async () => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    await openDone('x341.skp');
+    a.setPanelOpen(true);
+    const tab = document.getElementById('ptab-outline');
+    see(bad, '구성 탭 단추 없음', !!tab);
+    tab?.click();
+    see(bad, `받는 동안 구성 몸통이 비어야(조각을 늦춤) — ${a.panel.body.childElementCount}`, a.doc?.panelTab === 'outline' && a.panel.body.childElementCount === 0);
+    document.getElementById('ptab-outline')?.focus();
+    a.setPanelOpen(false);
+    const was = document.activeElement;
+    see(bad, '패널을 닫았는데 초점이 패널 안', !a.panel.el.contains(was));
+    tabsGate.resolve();
+    await panelMod.loadPanelTabs();
+    await settle();
+    see(bad, `조각 뒤 패널이 다시 열림(hidden ${a.panel.el.hidden}·panelOpen ${a.panelOpen})`, a.panel.el.hidden && !a.panelOpen);
+    see(bad, `조각 뒤 초점이 옮겨 감(${(document.activeElement as HTMLElement | null)?.outerHTML.slice(0, 80)})`, document.activeElement === was);
+    see(bad, '조각 뒤 몸통이 지금 문서의 구성으로 그려지지 않음', a.panel.doc === a.doc && a.panel.body.childElementCount > 0);
+    see(bad, `알림 ${notice()}`, notice() === '');
+    a.setPanelOpen(true);
+    await settle();
+    see(bad, '다시 연 패널이 구성 탭이 아님', !a.panel.el.hidden && document.getElementById('ptab-outline')?.getAttribute('aria-selected') === 'true' && a.panel.body.childElementCount > 0);
+    see(bad, `잡히지 않은 예외 ${uncaught.slice(errs).join(' / ')}`, uncaught.length === errs);
+    expect(bad, `어긴 것 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('① 여는 도중 다른 파일: 앞 파일이 늦게 끝나도(⑥ 끈 워커의 늦은 답) 화면·제목·최근 문서·주소는 뒤 파일 — 주소 받기가 늦게 끝나도 같다', async () => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    const at = where();
+    const doneA = startOpen('a341.skp', true);
+    await until(() => !!holder(), 'a341 해석을 쥠');
+    const A = holder()!;
+    const doneB = startOpen('b341.skp');
+    await until(() => doneB() && a.doc?.name === 'b341.skp' && idle(), 'b341 열림');
+    see(bad, 'b341을 열 때 a341 워커를 끄지 않음', A.terminated);
+    A.release();
+    await until(() => doneA() && A.late >= 2, 'a341 늦은 답(결과·지문)');
+    await until(() => recentNames().includes('b341.skp'), '최근 문서 남기기');
+    await settle();
+    see(bad, `① 문서 ${a.doc?.name}·제목 ${document.title} — b341`, a.doc?.name === 'b341.skp' && document.title.startsWith('b341.skp - '));
+    see(bad, `① 최근 문서 ${JSON.stringify(recentNames())} — a341 없이 b341`, !recentNames().includes('a341.skp'));
+    see(bad, `① 주소 ${where()} — ${at}(문서를 주소에 담지 않음)`, where() === at);
+    see(bad, `① 알림 ${notice()}`, notice() === '');
+    see(bad, '① 여는 중 표시가 남음', idle());
+    // 주소 받기 A(늦게 끝남) → 파일 c341 → 받기가 끝남: 버리고(받기는 끊었다) c341 그대로
+    const urlDone = a.openUrl('/models/u341.skp');
+    await until(() => !!fetchCall, '주소 받기 시작');
+    const call = fetchCall!;
+    const doneC = startOpen('c341.skp');
+    await until(() => doneC() && a.doc?.name === 'c341.skp' && idle(), 'c341 열림');
+    see(bad, '① 다른 열기가 주소 받기를 끊지 않음', !!call.signal?.aborted);
+    const posted = FakeWorker.opens;
+    call.done({ ok: true, status: 200, blob: async () => new Blob([SAMPLE as BlobPart]) } as unknown as Response);
+    await urlDone;
+    await settle();
+    see(bad, `① 늦게 받은 주소 파일이 열림 — 문서 ${a.doc?.name}·제목 ${document.title}`, a.doc?.name === 'c341.skp' && document.title.startsWith('c341.skp - '));
+    see(bad, `① 늦게 받은 주소 파일을 해석함(열기 요청 ${FakeWorker.opens - posted})`, FakeWorker.opens === posted);
+    see(bad, `① 알림 ${notice()}`, notice() === '');
+    see(bad, '① 여는 중 표시가 남음', idle());
+    fetchCall = null;
+    see(bad, `잡히지 않은 예외 ${uncaught.slice(errs).join(' / ')}`, uncaught.length === errs);
+    expect(bad, `어긴 것 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('② 여는 도중 「취소」: 늦게 끝난 앞 파일(⑥ 끈 워커의 늦은 답)은 열리지 않고 앞 문서·제목·최근 문서 그대로', async () => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    const before = a.doc?.name;
+    const doneD = startOpen('d341.skp', true);
+    await until(() => !!holder() && a.busy, 'd341 해석을 쥠');
+    const D = holder()!;
+    a.els.busy.querySelector<HTMLButtonElement>('.mini-btn')!.click();
+    await until(() => doneD() && idle(), '「취소」');
+    see(bad, '「취소」가 워커를 끄지 않음', D.terminated);
+    D.release();
+    await until(() => D.late >= 2, 'd341 늦은 답(결과·지문)');
+    await settle();
+    see(bad, `② 문서 ${a.doc?.name}·제목 ${document.title} — ${before}`, a.doc?.name === before && document.title.startsWith(`${before} - `));
+    see(bad, `② 최근 문서 ${JSON.stringify(recentNames())} — d341 없음`, !recentNames().includes('d341.skp'));
+    see(bad, `② 알림 ${notice()}`, notice() === '');
+    see(bad, '② 여는 중 표시가 남음', idle());
+    see(bad, `잡히지 않은 예외 ${uncaught.slice(errs).join(' / ')}`, uncaught.length === errs);
+    expect(bad, `어긴 것 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('⑦ 끈 워커의 늦은 error·messageerror(둘이 함께)는 뒤 문서의 열기를 실패로 만들지 않고 오류 알림을 띄우지 않는다', async () => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    startOpen('e341.skp', true);
+    await until(() => !!holder(), 'e341 해석을 쥠');
+    const E = holder()!;
+    const doneF = startOpen('f341.skp', true);
+    await until(() => !!holder() && holder() !== E, 'f341 해석을 새 워커가 쥠');
+    const F = holder()!;
+    see(bad, 'f341을 열 때 e341 워커를 끄지 않음', E.terminated);
+    // f341을 해석하는 동안 끈 e341 워커의 늦은 사건 둘
+    E.fail();
+    await settle();
+    see(bad, `⑦ 끈 워커의 늦은 사건이 뒤 열기 위에 알림 — ${notice()}`, notice() === '');
+    see(bad, '⑦ 끈 워커의 늦은 사건이 뒤 열기를 끝냄(여는 중 덮개가 걷힘)', !a.els.busy.hidden && a.busy);
+    F.release();
+    await until(() => doneF() && idle(), 'f341 끝');
+    await settle();
+    see(bad, `⑦ 문서 ${a.doc?.name}·제목 ${document.title} — f341`, a.doc?.name === 'f341.skp' && document.title.startsWith('f341.skp - '));
+    see(bad, `⑦ 알림 ${notice()}`, notice() === '');
+    // 다 연 뒤에 또 온 늦은 사건도 아무 일 없음
+    E.fail();
+    await settle();
+    see(bad, `⑦ 다 연 뒤 늦은 사건 — 문서 ${a.doc?.name}·알림 ${notice()}`, a.doc?.name === 'f341.skp' && notice() === '');
+    see(bad, `잡히지 않은 예외 ${uncaught.slice(errs).join(' / ')}`, uncaught.length === errs);
+    expect(bad, `어긴 것 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('⑤ 그림 저장 창·저장 단추를 빠르게 두 번 — 창 하나·한 번 찍기, ⑦ 그리는 사이 상자를 닫으면(다른 파일·✕) 늦은 실패를 알리지 않는다', async () => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    const dialogs = (): number => document.querySelectorAll('.export-dialog').length;
+    const dialogBtn = (label: string): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>('.export-dialog .ex-acts button')].find((x) => (x.textContent ?? '').includes(label));
+    const v = a.viewer!;
+    let shots = 0;
+    const fails: ((e: Error) => void)[] = [];
+    v.toBlob = () => {
+      shots++;
+      return new Promise<Blob>((_ok, no) => void fails.push(no));
+    };
+    const failShots = (): void => {
+      for (const no of fails.splice(0)) no(new Error('3D 보기 문맥이 없어 그림을 만들 수 없습니다'));
+    };
+    try {
+      // 창 열기 단추 두 번(처음은 조각을 받는 동안 — 둘째 누름은 바쁨 깃발이 버린다): 창 하나(판단 거리 — 받은 뒤 창이 열린다)
+      const open = document.querySelector<HTMLButtonElement>('button.tbtn[aria-label="그림 저장"]');
+      see(bad, '도구 막대 「그림 저장」 단추 없음', !!open);
+      open?.click();
+      open?.click();
+      await until(() => dialogs() > 0, '그림 저장 창');
+      await settle();
+      see(bad, `⑤ 창 ${dialogs()}개 — 하나`, dialogs() === 1 && !!a.exportDialog?.isOpen);
+      // 「PNG 저장」 뒤 그리는 동안 「인쇄」: 한 번만 찍는다(바쁨 깃발)
+      const png = dialogBtn('PNG 저장');
+      see(bad, `「PNG 저장」 단추 없음(창 ${dialogs()}·${document.querySelector('.export-dialog')?.outerHTML.slice(0, 300)})`, !!png);
+      png?.click();
+      await until(() => shots === 1 || notice() !== '', '찍기');
+      see(bad, `⑤ 첫 찍기 ${shots}·알림 ${notice()}`, shots === 1);
+      dialogBtn('인쇄')?.click();
+      await settle();
+      see(bad, `⑤ 찍기 ${shots} — 한 번`, shots === 1);
+      // 그리는 사이 다른 파일(상자가 닫힘) → 그림 실패: 새 문서 위에 「그림을 저장하지 못했습니다」를 띄우지 않는다
+      await openDone('h341.skp');
+      see(bad, '다른 파일을 열었는데 상자가 남음', dialogs() === 0);
+      failShots();
+      await settle();
+      see(bad, `⑦ 닫힌 상자(다른 파일)의 늦은 실패 알림 — ${notice()}`, notice() === '');
+      // ✕로 닫은 뒤 실패도 같다
+      open?.click();
+      await until(() => dialogs() === 1, '그림 저장 창 다시');
+      const png2 = dialogBtn('PNG 저장');
+      see(bad, `둘째 「PNG 저장」 단추 ${!!png2}·꺼짐 ${png2?.disabled}·바쁨 ${(a.exportDialog as unknown as { busy: boolean }).busy}·찍기 ${shots}·알림 ${notice()}`, !!png2 && !png2.disabled);
+      png2?.click();
+      await until(() => shots === 2, '찍기 둘째').catch(() => bad.push(`찍기 둘째 ${shots}·알림 ${notice()}`));
+      document.querySelector<HTMLButtonElement>('.export-dialog .ex-head button')?.click();
+      see(bad, '✕로 닫지 못함', dialogs() === 0);
+      failShots();
+      await settle();
+      see(bad, `⑦ ✕로 닫은 상자의 늦은 실패 알림 — ${notice()}`, notice() === '');
+      // 대조: 열린 상자의 실패는 그대로 알린다
+      open?.click();
+      await until(() => dialogs() === 1, '그림 저장 창 셋째');
+      dialogBtn('PNG 저장')?.click();
+      await until(() => shots === 3, '찍기 셋째');
+      failShots();
+      await settle();
+      see(bad, `열린 상자의 실패는 알려야 — ${notice()}`, notice().includes('그림을 저장하지 못했습니다'));
+    } catch (e) {
+      bad.push(`멈춤: ${String(e)} — 찍기 ${shots}·창 ${dialogs()}·알림 ${notice()}`);
+    } finally {
+      failShots();
+      document.querySelector<HTMLButtonElement>('.export-dialog .ex-head button')?.click();
+      delete v.toBlob;
+      a.closeNotice();
+      await settle();
+    }
+    see(bad, `잡히지 않은 예외 ${uncaught.slice(errs).join(' / ')}`, uncaught.length === errs);
+    expect(bad, `어긴 것 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('④ 언어 사전을 받는 사이 다른 언어(앞서 받지 못한 언어의 「다시 시도」): 늦게 온 앞 사전은 버리고 마지막 언어로 남는다', async () => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    dispose = await i18nMod.installLocalization(root, (...x) => a.loadFailed(...x));
+    await settle();
+    const pick = (code: string): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>(`[data-language="${code}"]`);
+    // 독일어 사전을 한 번 받지 못함(알림과 「다시 시도」)
+    vi.doMock('../../site/locales/de.json', () => {
+      throw new TypeError('Failed to fetch dynamically imported module: http://x/assets/de-x.js');
+    });
+    pick('de')?.click();
+    await until(() => !a.els.notice.hidden, '독일어 받지 못함 알림');
+    vi.doUnmock('../../site/locales/de.json');
+    const gate = deferred();
+    let served = false;
+    vi.doMock('../../site/locales/ja.json', async () => {
+      await gate.promise;
+      served = true;
+      return { default: JA };
+    });
+    // 메뉴로 일본어(늦게 옴) → 받는 동안 알림의 「다시 시도」로 독일어
+    pick('ja')?.click();
+    const retry = [...a.els.notice.querySelectorAll('button')].find((b) => b.textContent === '다시 시도');
+    see(bad, '독일어 알림에 「다시 시도」 없음', !!retry);
+    retry?.click();
+    await until(() => document.documentElement.lang === 'de', '독일어');
+    gate.resolve();
+    await until(() => served, '늦은 일본어 사전');
+    await settle();
+    see(bad, `④ 문서 언어 ${document.documentElement.lang} — de`, document.documentElement.lang === 'de');
+    see(bad, `④ 주소 ${location.pathname} — 독일어 쪽`, location.pathname.endsWith('/de/'));
+    see(bad, `④ 메뉴 고름 de ${pick('de')?.getAttribute('aria-checked')}·ja ${pick('ja')?.getAttribute('aria-checked')}`, pick('de')?.getAttribute('aria-checked') === 'true' && pick('ja')?.getAttribute('aria-checked') === 'false');
+    see(bad, `④ 알림 ${notice()}`, notice() === '');
+    see(bad, `잡히지 않은 예외 ${uncaught.slice(errs).join(' / ')}`, uncaught.length === errs);
+    expect(bad, `어긴 것 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
+  });
+});

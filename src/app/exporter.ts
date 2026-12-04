@@ -393,7 +393,9 @@ export class ExportDialog {
         if (kind !== 'share') this.close();
       } catch (e) {
         status.textContent = '';
-        this.host.notify(e);
+        // 341차: 그리는 사이 닫은 상자(✕·Esc·그림 저장 버튼·새 문서)의 실패는 알리지 않는다 — 닫은 상자의 그림은 내보내지 않는 것(261차)과 같은 짝.
+        // 전에는 다른 파일을 연 뒤 늦게 실패한 앞 문서의 그림이 새 문서 위에 「그림을 저장하지 못했습니다」를 띄웠다
+        if (this.el === own) this.host.notify(e);
       } finally {
         this.busy = false;
         btn.disabled = false;
