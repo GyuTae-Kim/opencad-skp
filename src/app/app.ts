@@ -121,7 +121,7 @@ import { WalkStick } from './joystick';
 import { Vcb, vcbStartKey, type VcbKind } from './vcb';
 import { FlashNote, barShown, noticeFree, sayShown } from './flash';
 import { errorParts, frameNodes, mixNodes, statusTitle, uiName, uiReady, uiText } from './i18n';
-import { fileText, isAppName, mix, plainText, type FileText, type Mixed } from './filetext';
+import { bidiEdges, fileText, isAppName, isolateText, mix, plainText, type FileText, type Mixed } from './filetext';
 
 export const APP_TITLE = 'OpenCAD SketchUp 뷰어';
 const TOOLS_URL = 'https://gyutae-kim.github.io/opencad';
@@ -993,7 +993,8 @@ export class SkpViewerApp implements PanelHost {
     open.addEventListener('click', () => void this.openRecent(e));
     // 316차: ✕의 설명은 그 줄 열기 단추(이름·크기·시각) — 고쳐 저장한 같은 이름·다른 크기 두 줄의 ✕ 이름이 같았다(WCAG 2.4.6). id는 그릴 때마다 차례로(문서에 하나)
     open.id = `recent-${++this.recentSeq}`;
-    const del = h('button', { class: 'recent-del', title: '목록에서 지우기', 'aria-label': `최근 문서에서 지우기: ${e.name}`, 'aria-describedby': open.id, html: icon('close', 16) });
+    // 342차(WCAG 1.3.2): 이름은 가둘 글이면 FSI…PDI로(속성 글 — filetext.ts isolateText)
+    const del = h('button', { class: 'recent-del', title: '목록에서 지우기', 'aria-label': `최근 문서에서 지우기: ${isolateText(e.name)}`, 'aria-describedby': open.id, html: icon('close', 16) });
     // 296차: 마우스 두 번 누름의 둘째 click(detail 2 이상)은 지우지 않는다 — 첫 click이 지우고 다시 그리면 아래 줄 ✕가 같은 자리로 올라와 저장한 문서 둘이 지워졌다(NC 282차 꼴).
     // 키보드 Enter·Space·코드 click은 detail 0이라 그대로
     del.addEventListener('click', (ev) => ev.detail < 2 && void this.dropRecent(e.id));
@@ -1504,7 +1505,8 @@ export class SkpViewerApp implements PanelHost {
     if (old && old !== d) revokeImages(old);
     this.panel.show(d);
     this.renderSceneTabs();
-    document.title = `${d.name} - ${APP_TITLE}`;
+    // 342차(WCAG 1.3.2·2.4.2): 문서 제목은 CSS로 못 가둔다 — 가둘 이름은 FSI…PDI로(U+202E 이름이 「 - 앱 이름」까지 뒤집었다)
+    document.title = `${isolateText(d.name)} - ${APP_TITLE}`;
     this.refreshChrome();
     return done;
   }
@@ -3948,7 +3950,7 @@ export class SkpViewerApp implements PanelHost {
     if (d && e.start.contains(document.activeElement)) focusIfLost(this.viewer?.canvas, e.start);
     e.start.hidden = !!d;
     e.docName.textContent = d ? d.name : '';
-    e.docName.title = d ? `${d.name} (${docLabel(d.info)})` : '';
+    e.docName.title = d ? `${isolateText(d.name)} (${docLabel(d.info)})` : '';
     const open = this.panelOpen && !!d;
     this.panel.el.hidden = !open;
     e.resizer.hidden = !open;
@@ -4079,7 +4081,8 @@ export class SkpViewerApp implements PanelHost {
     // 이름·태그 같은 파일 글은 번역하지 않는다(이름 칸의 앱 자리 글과 "3개" 같은 앱 글 값은 옮긴다 — 52차)
     // 279차: 파일 글 이름은 브라우저 쪽 번역도 옮기지 않게(앱 자리 글 「(이름 없음)」 등은 둔다)
     const head = h('b', { class: 'mb-value' }, info.title, name ? h('span', { class: 'mb-name', 'data-i18n-skip': '', translate: isAppName(name) ? null : 'no' }, uiName(name)) : null);
-    const facts = cardRows(info).map((r) => h('span', { class: 'mb-fact' }, h('span', { class: 'mb-k' }, r.label), h('span', { translate: r.file ? 'no' : null }, r.value)));
+    // 342차: 파일 글 값(태그·재질)은 가둠 글자 짝을 맞춘다 — 짝 없는 PDI 뒤 덮어쓰기가 뒤 사실(「재질 …」)까지 뒤집었다
+    const facts = cardRows(info).map((r) => h('span', { class: 'mb-fact' }, h('span', { class: 'mb-k' }, r.label), h('span', { translate: r.file ? 'no' : null }, r.file ? bidiEdges(r.value) : r.value)));
     putLive(e.selText, head, ...(facts.length ? [h('span', { class: 'mb-sub' }, ...facts)] : []));
     const part = partOfPick(d);
     e.selPart.hidden = !part;

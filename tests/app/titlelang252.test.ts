@@ -247,7 +247,8 @@ describe('252차 소스 글: 제목·html lang을 쓰는 자리', () => {
     expect(count(/documentElement\.lang\s*=(?!=)/g)).toEqual({ 'app/i18n.ts': 1 });
     const app = read('src/app/app.ts');
     const setDoc = app.slice(app.indexOf('  private setDoc('), app.indexOf('  private async ensureViewer('));
-    expect(setDoc).toContain('    document.title = `${d.name} - ${APP_TITLE}`;\n');
+    // 342차: 가둘 이름은 FSI…PDI로(filetext.ts isolateText — 왼쪽 글자 이름은 그대로라 감시가 보는 끝 「 - 앱 이름」은 같다, bidi342)
+    expect(setDoc).toContain('    document.title = `${isolateText(d.name)} - ${APP_TITLE}`;\n');
     expect(app).toContain("export const APP_TITLE = 'OpenCAD SketchUp 뷰어';");
     expect(META.siteName).toBe('OpenCAD SketchUp 뷰어');
     const src = read('src/app/i18n.ts');

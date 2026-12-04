@@ -137,7 +137,8 @@ describe('324차 사전·바로 가기 자료 — (라) 무리 안 같은 낱말
     const c = checker();
     const SRC: [자리: string, file: string, re: RegExp][] = [
       ['그림 저장 창 ✕ 「닫기」', 'exporter.ts', /'aria-label': '닫기', html: icon\('close'\)/],
-      ['최근 문서 줄 ✕ 「최근 문서에서 지우기: 이름」(목록에서 빼기 — ✕)', 'app.ts', /'aria-label': `최근 문서에서 지우기: \$\{e\.name\}`[^\n]*html: icon\('close', 16\)/],
+      // 342차: 이름은 가둘 글이면 FSI…PDI로(isolateText — bidi342)
+      ['최근 문서 줄 ✕ 「최근 문서에서 지우기: 이름」(목록에서 빼기 — ✕)', 'app.ts', /'aria-label': `최근 문서에서 지우기: \$\{isolateText\(e\.name\)\}`[^\n]*html: icon\('close', 16\)/],
       ['패널 아래 띠 「숨기기」(hide)', 'panel.ts', /act\('숨기기', 'hide', /],
       ['패널 아래 띠 「모두 보이기」(show)', 'panel.ts', /act\('모두 보이기', 'show', /],
       ['패널 아래 띠 측정 기록 줄 복사(copy)', 'panel.ts', /'aria-label': '이 결과 글 복사'[^\n]*html: icon\('copy', 13\)/],
