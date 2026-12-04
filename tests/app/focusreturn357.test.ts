@@ -1,0 +1,479 @@
+// @vitest-environment jsdom
+/**
+ * 357차 (A): 초점 복귀 감사(WCAG 2.4.3·2.4.7 — NC 343·STEP 354·DWG 465차와 같은 주제, 표 .runtime/r357/focus-table.md).
+ * 겹쳐 뜨는 것(도구 막대 메뉴 넷·측정 띠 기록·그림 저장 창·바로 가기 안내·겹친 것 목록·알림·여는 중 덮개·카메라 띠·패널)을 키보드로 연 뒤 닫는 길마다 닫으면
+ * ① 초점이 연 자리(연 단추)로 — body·떼어진 칸·숨은 칸이 아님, ② 연 단추가 숨었으면 3D 보기로, ③ 이미 다른 곳에 간 초점은 그대로, ④ 연 단추 aria-expanded false,
+ * ⑤ 돌려주는 focus는 스크롤 없이(HTMLElement.prototype.focus를 감싸 닫은 뒤 초점 자리로 옮긴 부름의 인수에 preventScroll).
+ * 사파리·맥 파이어폭스 꼴: 누름에 버튼 초점을 주지 않으므로 「연 단추 다시 누르기」는 초점을 메뉴 항목·펼친 목록·창 안에 둔 채 click()(jsdom click은 초점을 옮기지 않는다).
+ * 357차 고침(코드 판정 — 고치기 전 꼴이면 어김): 메뉴 다시 누르기 넷·측정 띠 기록 다시 누르기 ①, 메뉴 Esc·뒤로 몸짓·Tab·Shift+Tab·바로 가기 안내 닫기 셋 ⑤,
+ * 숨은 연 단추의 Esc ②. 어긴 것 목록 전체를 메시지로 낸다. (정적) preventScroll 없이 부르는 .focus()는 여는 자리·화살표 이동·가둔 Tab·셈 밖 표(OPEN)뿐.
+ * 실제 앱(가짜 WebGL2·가짜 그림 틀·가짜 CloseWatcher — backbutton290·clipboard284 꼴). 기다림은 조건과 마감 시간(공용 규칙 13번),
+ * 파일 끝에 이 파일이 건 시계·spy·가짜를 되돌린다(18·19번).
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FakeGL, fake2d } from '../fakegl/fakegl';
+import { skpToScene } from '../../src/index';
+import { createDoc, type SkpDoc } from '../../src/app/doc';
+import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
+import { SkpViewerApp } from '../../src/app/app';
+import { tapeResult } from '../../src/app/measure';
+
+const ROOT = resolve(__dirname, '../..');
+
+// ───────────────────────── 가짜 CloseWatcher(backbutton290 꼴) ─────────────────────────
+
+class FakeCloseWatcher {
+  /** 살아 있는 것(만든 차례 — 끝이 맨 위) */
+  static live: FakeCloseWatcher[] = [];
+  onclose: ((e: Event) => void) | null = null;
+  constructor() {
+    FakeCloseWatcher.live.push(this);
+  }
+  private drop(): boolean {
+    const i = FakeCloseWatcher.live.indexOf(this);
+    if (i < 0) return false;
+    FakeCloseWatcher.live.splice(i, 1);
+    return true;
+  }
+  destroy(): void {
+    this.drop();
+  }
+  close(): void {
+    if (this.drop()) this.onclose?.(new Event('close'));
+  }
+}
+/** 뒤로 버튼·뒤로 몸짓: 맨 위 살아 있는 지켜보개를 닫는다 */
+function back(): void {
+  FakeCloseWatcher.live.at(-1)?.close();
+}
+
+// ───────────────────────── 그림 틀·기다림 ─────────────────────────
+
+const frames = new Map<number, FrameRequestCallback>();
+let frameId = 0;
+const frameErrors: unknown[] = [];
+function frame(): void {
+  const due = [...frames.values()];
+  frames.clear();
+  const t = performance.now();
+  for (const cb of due)
+    try {
+      cb(t);
+    } catch (e) {
+      frameErrors.push(e);
+    }
+}
+/** 다시 그리기를 기다린다: DOM이 매크로 작업 네 차례 잇달아 조용할 때까지, 마감 5초(공용 규칙 13번) */
+async function settle(): Promise<void> {
+  let changed = false;
+  const watch = new MutationObserver(() => {
+    changed = true;
+  });
+  watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  try {
+    for (let quiet = 0, end = Date.now() + 5_000; quiet < 4 && Date.now() < end; ) {
+      changed = false;
+      await new Promise((r) => setTimeout(r, 0));
+      frame();
+      quiet = changed ? 0 : quiet + 1;
+    }
+  } finally {
+    watch.disconnect();
+  }
+}
+/** 조건이 설 때까지(마감 5초) */
+async function until(ok: () => boolean, what: string): Promise<void> {
+  await vi.waitFor(
+    () => {
+      if (!ok()) throw new Error(what);
+    },
+    { timeout: 5_000, interval: 5 },
+  );
+}
+/** keydown을 지금 초점 칸(없으면 몸)에 보낸다 */
+function key(k: string, o: KeyboardEventInit = {}): void {
+  (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, composed: true, ...o }));
+}
+
+// ───────────────────────── 실제 앱 ─────────────────────────
+
+interface Inner {
+  doc: SkpDoc | null;
+  viewer: ({ canvas: HTMLCanvasElement; pickCandidates(...x: unknown[]): unknown; dispose(): void } & Record<string, unknown>) | null;
+  measureTool: { dispose(): void } | null;
+  menu: HTMLElement | null;
+  measureLog: unknown[];
+  pickList: { open(x: number, y: number, type: string): boolean; element: HTMLElement | null } | null;
+  exportDialog: { isOpen: boolean } | null;
+  shortcutsClose: (() => void) | null;
+  panel: { el: HTMLElement };
+  els: {
+    viewBtn: HTMLButtonElement;
+    secMenuBtn: HTMLButtonElement;
+    moreBtn: HTMLButtonElement;
+    themeBtn: HTMLButtonElement;
+    panelBtn: HTMLButtonElement;
+    measureBar: HTMLElement;
+    measureLogBtn: HTMLButtonElement;
+    measureLog: HTMLElement;
+    camBar: HTMLElement;
+    notice: HTMLElement;
+    busy: HTMLElement;
+  };
+  ensureViewer(): Promise<boolean>;
+  setDoc(d: SkpDoc): Promise<void>;
+  toggleMeasure(on?: boolean): void;
+  onMeasure(m: unknown): void;
+  showNotice(kind: string, title: string, text: string): boolean;
+  closeNotice(): void;
+  setBusy(name: string | null, fraction?: number): void;
+  setPanelOpen(on: boolean): void;
+}
+const SAMPLE = sampleSkpBytes(undefined, (s) => s);
+const sampleDoc = (): SkpDoc => createDoc(SAMPLE_NAME, SAMPLE.length, { scene: skpToScene(SAMPLE, { name: SAMPLE_NAME, outline: true }), ms: 12 });
+
+const undo: (() => void)[] = [];
+const uncaught: unknown[] = [];
+const onError = (e: Event): void => void uncaught.push((e as ErrorEvent).error ?? (e as PromiseRejectionEvent).reason ?? e);
+const spies: { mock: { results: { type: string; value: unknown }[] }; mockRestore(): void }[] = [];
+let a: Inner;
+/** HTMLElement.prototype.focus 감쌈(부른 인수·대상 — ⑤) */
+let focusCalls: { mock: { calls: unknown[][]; contexts: unknown[] } };
+/** 측정 띠를 쓰는 화면(좁은 화면·손가락 — app.ts bandQuery)인지: 질의 꼴 `(max-width: …), (pointer: coarse)`만 이 값을 따른다 */
+let band = false;
+
+beforeAll(async () => {
+  // 공용 규칙 18번: 이 파일이 건 시계를 끝에 모두 끈다(19번 공용 설정과 함께)
+  for (const host of new Set<object>([globalThis, window])) spies.push(vi.spyOn(host as typeof globalThis, 'setTimeout'), vi.spyOn(host as typeof globalThis, 'setInterval'));
+  const f = vi.spyOn(HTMLElement.prototype, 'focus');
+  spies.push(f);
+  focusCalls = f as unknown as typeof focusCalls;
+  // 앱이 기다리지 않고 받는 조각을 미리 받아 둔다(ci-guard 5 — backbutton290이 미리 받는 것과 같은 모듈, 맨 위 곁효과 없음)
+  await (await import('../../src/app/panel')).loadPanelTabs();
+  for (const m of [
+    import('../../src/app/measure'),
+    import('../../src/app/dimmarks'),
+    import('../../src/app/release'),
+    import('../../src/app/attrview'),
+    import('../../src/app/exporter'),
+    import('../../src/app/shortcuts'),
+    import('../../src/app/picklist'),
+  ])
+    await m;
+  // 가짜 CloseWatcher(파일 끝에 지운다)
+  Object.defineProperty(globalThis, 'CloseWatcher', { configurable: true, writable: true, value: FakeCloseWatcher });
+  undo.push(() => Reflect.deleteProperty(globalThis, 'CloseWatcher'));
+  // 그림 풀기(jsdom에는 없다 — backbutton290 꼴)
+  const hadBitmap = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  Object.defineProperty(globalThis, 'createImageBitmap', { configurable: true, writable: true, value: () => Promise.resolve({ width: 1, height: 1, close() {} }) });
+  undo.push(() => (hadBitmap ? Object.defineProperty(globalThis, 'createImageBitmap', hadBitmap) : Reflect.deleteProperty(globalThis, 'createImageBitmap')));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    media,
+    get matches() {
+      return band && media.endsWith(', (pointer: coarse)');
+    },
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => true,
+  }));
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.set(++frameId, cb);
+    return frameId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => void frames.delete(id));
+  const gls = new WeakMap<HTMLCanvasElement, unknown>();
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
+    if (type === 'webgl2') {
+      if (!gls.has(this)) gls.set(this, new FakeGL(this));
+      return gls.get(this);
+    }
+    return type === '2d' ? fake2d() : null;
+  } as typeof getContext;
+  undo.push(() => (HTMLCanvasElement.prototype.getContext = getContext));
+  if (typeof Element.prototype.scrollIntoView !== 'function') {
+    Element.prototype.scrollIntoView = () => {};
+    undo.push(() => Reflect.deleteProperty(Element.prototype, 'scrollIntoView'));
+  }
+  window.addEventListener('error', onError);
+  window.addEventListener('unhandledrejection', onError);
+  undo.push(() => {
+    window.removeEventListener('error', onError);
+    window.removeEventListener('unhandledrejection', onError);
+  });
+  history.replaceState(null, '', '/opencad-skp/');
+  const root = document.body.appendChild(document.createElement('div'));
+  root.id = 'app';
+  const app = new SkpViewerApp(root);
+  app.mount();
+  a = app as unknown as Inner;
+  expect(await a.ensureViewer()).toBe(true);
+  await until(() => !!a.measureTool && !!a.pickList, '측정 도구·겹친 것 목록을 만드는 중');
+  await a.setDoc(sampleDoc());
+  await settle();
+  // 겹친 것 목록 후보(코어 후보 — 예제 첫 그물)
+  const d = a.doc!;
+  spies.push(vi.spyOn(a.viewer!, 'pickCandidates').mockReturnValue([{ kind: 'mesh', id: d.scene.meshes[0]!.id, index: 0, point: [0, 0, 0] }]));
+});
+afterAll(() => {
+  a?.measureTool?.dispose();
+  a?.viewer?.dispose();
+  document.body.innerHTML = '';
+  history.replaceState(null, '', '/');
+  for (const f of undo.splice(0).reverse()) f();
+  vi.unstubAllGlobals();
+  frames.clear();
+  FakeCloseWatcher.live.splice(0);
+  for (const s of spies.splice(0)) {
+    for (const r of s.mock.results)
+      if (r.type === 'return') {
+        clearTimeout(r.value as ReturnType<typeof setTimeout>);
+        clearInterval(r.value as ReturnType<typeof setInterval>);
+      }
+    s.mockRestore();
+  }
+});
+
+// ───────────────────────── 닫는 길 하나 보기 ─────────────────────────
+
+/** 요소를 짧게 이른다(초점 자리 메시지) */
+const desc = (el: Element | null): string =>
+  el ? `${el.localName}${el.className && typeof el.className === 'string' ? `.${el.className.split(' ')[0]}` : ''}[${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 12) ?? ''}]` : 'null';
+interface Want {
+  /** 닫힌 뒤 초점이 있어야 할 곳 */
+  to: HTMLElement;
+  /** 닫힌 뒤 aria-expanded가 false여야 할 연 단추 */
+  expanded?: HTMLElement;
+  /** 아직 열려 있으면 true(시험 틀 — 닫는 길이 닫지 못함) */
+  open?: () => boolean;
+  /** 닫는 길 안에서 시험이 스스로 초점을 옮김(⑤ 셈 밖) */
+  own?: boolean;
+}
+/** close를 부르고 ① 사라짐·자리 ④ aria-expanded ⑤ preventScroll을 본다(어긴 것을 bad에) */
+async function closeBy(bad: string[], what: string, close: () => unknown, w: Want): Promise<void> {
+  const n0 = focusCalls.mock.calls.length;
+  await close();
+  await settle();
+  const act = document.activeElement as HTMLElement | null;
+  if (w.open?.()) bad.push(`${what}: 닫히지 않음(시험 틀)`);
+  if (!act || act === document.body || !act.isConnected || act.closest('[hidden]')) bad.push(`${what}: ①② 초점이 ${desc(act)} — 사라짐(body·떼어짐·숨은 칸), ${desc(w.to)}여야`);
+  else if (act !== w.to) bad.push(`${what}: 초점이 ${desc(act)} — ${desc(w.to)}여야`);
+  if (w.expanded && w.expanded.getAttribute('aria-expanded') !== 'false') bad.push(`${what}: ④ ${desc(w.expanded)} aria-expanded ${w.expanded.getAttribute('aria-expanded')}`);
+  if (!w.own)
+    focusCalls.mock.calls.slice(n0).forEach((args, i) => {
+      if (focusCalls.mock.contexts[n0 + i] === w.to && (args[0] as FocusOptions | undefined)?.preventScroll !== true) bad.push(`${what}: ⑤ ${desc(w.to)}로 돌려주는 focus에 preventScroll 없음`);
+    });
+}
+/** 키보드로 연 단추에 초점 → 누름으로 연다(메뉴는 첫 항목에 초점) */
+async function openBy(btn: HTMLElement): Promise<void> {
+  btn.focus();
+  btn.click();
+  await settle();
+}
+
+describe('357차 (A) 실제 앱 — 겹쳐 뜨는 것을 닫는 길마다 초점이 연 자리로(사파리 꼴 다시 누르기 포함)', { timeout: 60_000 }, () => {
+  it('도구 막대 메뉴 넷 × 닫는 길 일곱(다시 누르기·Esc·뒤로 몸짓·Tab·Shift+Tab·항목 고르기·초점 나감) + 숨은 연 단추의 Esc', async () => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    const canvas = a.viewer!.canvas;
+    const fit = document.querySelector<HTMLElement>('button[title="전체 보기 (F)"]')!;
+    const menus: [string, HTMLButtonElement][] = [
+      ['표준 뷰', a.els.viewBtn],
+      ['단면', a.els.secMenuBtn],
+      ['보기 설정', a.els.moreBtn],
+      ['앱 설정', a.els.themeBtn],
+    ];
+    const isOpen = (): boolean => !!a.menu;
+    for (const [name, btn] of menus) {
+      const ways: [string, () => unknown, HTMLElement, boolean][] = [
+        ['연 단추 다시 누르기(사파리 꼴 — 초점은 항목에)', () => btn.click(), btn, false],
+        ['Esc', () => key('Escape'), btn, false],
+        ['뒤로 몸짓', () => back(), btn, false],
+        ['Tab', () => key('Tab'), btn, false],
+        ['Shift+Tab', () => key('Tab', { shiftKey: true }), btn, false],
+        ['항목 고르기', () => (document.activeElement as HTMLElement).click(), btn, false],
+        // ③ 초점이 밖(도구 막대 다른 단추)으로 나가 닫히면 그 자리 그대로 — 빼앗아 오지 않는다
+        ['초점 나감(③)', () => fit.focus(), fit, true],
+      ];
+      for (const [way, close, to, own] of ways) {
+        await openBy(btn);
+        if (!a.menu?.contains(document.activeElement) || btn.getAttribute('aria-expanded') !== 'true') {
+          bad.push(`${name} 메뉴: 열리지 않음·초점이 항목에 없음(시험 틀 — ${way})`);
+          continue;
+        }
+        await closeBy(bad, `${name} 메뉴 · ${way}`, close, { to, expanded: btn, open: isOpen, own });
+      }
+    }
+    // ② 연 단추가 그 사이 숨었으면(좁은 화면 전용 단추 등) Esc는 3D 보기로 — 숨은 단추에 맡기지 않는다
+    const more = a.els.moreBtn;
+    await openBy(more);
+    more.hidden = true;
+    await closeBy(bad, '보기 설정 메뉴 · 연 단추가 숨은 뒤 Esc(②)', () => key('Escape'), { to: canvas, open: isOpen });
+    more.hidden = false;
+    await settle();
+    expect([frameErrors, uncaught.slice(errs)], '잡히지 않은 예외·처리하지 않은 거절 없음').toEqual([[], []]);
+    expect(bad, `어긴 것 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('측정 띠 「최근 측정 기록」: 목록 안 초점에서 다시 누르기(사파리 꼴)는 기록 버튼으로 · 밖(3D 보기) 초점은 그대로', async () => {
+    const bad: string[] = [];
+    const canvas = a.viewer!.canvas;
+    band = true;
+    try {
+      a.toggleMeasure(true);
+      await settle();
+      a.onMeasure(tapeResult([0, 0, 0], [0, 250, 0]));
+      a.onMeasure(tapeResult([0, 0, 0], [1000, 0, 0]));
+      await settle();
+      const lb = a.els.measureLogBtn;
+      expect([a.els.measureBar.hidden, lb.disabled, a.measureLog.length], '측정 띠·기록 버튼·기록 둘').toEqual([false, false, 2]);
+      await openBy(lb);
+      expect([a.els.measureLog.hidden, lb.getAttribute('aria-expanded')], '기록 펼침').toEqual([false, 'true']);
+      a.els.measureLog.querySelector<HTMLElement>('.ml-row')!.focus();
+      await closeBy(bad, '측정 기록 · 다시 누르기(사파리 꼴 — 초점은 기록 줄에)', () => lb.click(), { to: lb, expanded: lb, open: () => !a.els.measureLog.hidden });
+      await openBy(lb);
+      canvas.focus();
+      await closeBy(bad, '측정 기록 · 다시 누르기(초점은 3D 보기 — ③)', () => lb.click(), { to: canvas, expanded: lb, open: () => !a.els.measureLog.hidden });
+    } finally {
+      a.toggleMeasure(false);
+      band = false;
+      a.measureLog = [];
+      await settle();
+    }
+    expect(bad, `어긴 것 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  it('앞 차수 길(대조 — 바뀌지 않음): 그림 저장 창·바로 가기 안내·겹친 것 목록·알림·여는 중 덮개·카메라 띠·패널', async () => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    const canvas = a.viewer!.canvas;
+    // 그림 저장 창(비모달 — 넓은 화면 그림 저장 단추): 다시 누르기·Esc·뒤로 몸짓·✕ → 그림 저장 단추
+    const png = document.querySelector<HTMLElement>('button.tbtn[aria-label="그림 저장"]')!;
+    const exportOpen = (): boolean => !!a.exportDialog?.isOpen;
+    for (const [way, close] of [
+      ['다시 누르기(사파리 꼴)', () => png.click()],
+      ['Esc', () => key('Escape')],
+      ['뒤로 몸짓', () => back()],
+      ['✕', () => document.querySelector<HTMLElement>('.export-dialog .ex-head button')!.click()],
+    ] as const) {
+      await openBy(png);
+      await until(exportOpen, '그림 저장 창');
+      await settle();
+      await closeBy(bad, `그림 저장 창 · ${way}`, close, { to: png, open: exportOpen });
+    }
+    // 바로 가기 안내(앱 설정 메뉴 항목으로 엶 — 모달): Esc·✕·뒤로 몸짓 → 앱 설정 단추
+    const theme = a.els.themeBtn;
+    for (const [way, close] of [
+      ['Esc', () => key('Escape')],
+      ['✕', () => document.querySelector<HTMLElement>('.sc-head button')!.click()],
+      ['뒤로 몸짓', () => back()],
+    ] as const) {
+      await openBy(theme);
+      [...(a.menu?.querySelectorAll<HTMLElement>('.menu-item') ?? [])].find((b) => b.textContent?.includes('키보드 바로 가기'))?.click();
+      await until(() => !!a.shortcutsClose, '바로 가기 안내');
+      await settle();
+      await closeBy(bad, `바로 가기 안내 · ${way}`, close, { to: theme, open: () => !!a.shortcutsClose });
+    }
+    // 겹친 것 목록(3D 보기에서 엶): Esc·Tab·뒤로 몸짓·줄 고르기 → 3D 보기
+    for (const [way, close] of [
+      ['Esc', () => key('Escape')],
+      ['Tab', () => key('Tab')],
+      ['뒤로 몸짓', () => back()],
+      ['줄 고르기', () => (document.activeElement as HTMLElement).click()],
+    ] as const) {
+      canvas.focus();
+      a.pickList!.open(100, 100, 'mouse');
+      await settle();
+      await closeBy(bad, `겹친 것 목록 · ${way}`, close, { to: canvas, open: () => !!a.pickList?.element });
+    }
+    // 알림 ✕ → 3D 보기(332차)
+    a.showNotice('error', '시험 알림', '글');
+    await settle();
+    a.els.notice.querySelector<HTMLElement>('button[aria-label="알림 닫기"]')!.focus();
+    await closeBy(bad, '알림 · ✕(사파리 꼴)', () => a.els.notice.querySelector<HTMLElement>('button[aria-label="알림 닫기"]')!.click(), { to: canvas, open: () => !a.els.notice.hidden });
+    // 여는 중 덮개 「취소」에 초점이 있는 채 다 열림 → 3D 보기(194차)
+    a.setBusy('시험.skp', 0.5);
+    await settle();
+    a.els.busy.querySelector<HTMLElement>('.mini-btn')!.focus();
+    await closeBy(bad, '여는 중 덮개 · 다 열림', () => a.setBusy(null), { to: canvas, open: () => !a.els.busy.hidden });
+    // 카메라 띠(보기 설정 메뉴 항목으로 엶 — 시야각 막대에 초점) ✕ → 보기 설정 단추
+    const more = a.els.moreBtn;
+    await openBy(more);
+    [...(a.menu?.querySelectorAll<HTMLElement>('.menu-item') ?? [])].find((b) => b.textContent?.includes('시야각·카메라 띠'))?.click();
+    await settle();
+    const camClose = a.els.camBar.querySelector<HTMLElement>('button[aria-label="카메라 띠 닫기"]')!;
+    await closeBy(bad, '카메라 띠 · ✕(사파리 꼴 — 초점은 시야각 막대에)', () => camClose.click(), { to: more, open: () => !a.els.camBar.hidden });
+    // 패널(패널 단추 다시 누르기 — 초점은 패널 탭에) → 패널 단추(44차), 다시 연다
+    a.setPanelOpen(true);
+    await settle();
+    a.panel.el.querySelector<HTMLElement>('[role=tab]')!.focus();
+    await closeBy(bad, '패널 · 패널 단추 다시 누르기(사파리 꼴)', () => a.els.panelBtn.click(), { to: a.els.panelBtn, open: () => !a.panel.el.hidden });
+    a.setPanelOpen(true);
+    await settle();
+    expect([frameErrors, uncaught.slice(errs)], '잡히지 않은 예외·처리하지 않은 거절 없음').toEqual([[], []]);
+    expect(bad, `어긴 것 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
+  });
+});
+
+// ───────────────────────── (정적) preventScroll 없이 부르는 focus ─────────────────────────
+
+/** preventScroll 없이 .focus()를 부르는 자리(파일 → [줄 앞부분, 까닭]) — 돌려주는 초점이 아닌 자리뿐 */
+const OPEN: Record<string, [code: RegExp, why: string][]> = {
+  'app/app.ts': [
+    [/\[cancelBtn, start\.querySelector\('button'\), sceneTabs\.querySelector\('button'\), this\.viewer\?\.canvas\]\.find\(/, '여는 자리 — 「본문으로 건너뛰기」가 본문 첫 칸으로(건너뛰기 링크는 그 칸을 보이게 하는 것이 맞다)'],
+    [/\(\(menu\.querySelector\('\.menu-item\.checked'\) \?\? menu\.querySelector\('\.menu-item:not\(:disabled\)'\)\) as HTMLElement \| null\)\?\.focus\(\);/, '여는 자리 — 연 메뉴의 고른·첫 항목(연 단추 바로 아래)'],
+  ],
+  'app/attrview.ts': [[/^\s*box\.focus\(\);$/, '여는 자리 — 「전체 값 보기」가 연 글 칸'] ],
+  'app/exporter.ts': [[/el\.querySelector<HTMLElement>\('button\.primary'\)\?\.focus\(\);/, '여는 자리 — 그림 저장 창의 PNG 저장']],
+  'app/kbd.ts': [
+    [/^\s*items\[j\]!\.focus\(\);$/, '화살표 이동(listKeys — 목록 안 다음 칸을 보이게)'],
+    [/^\s*items\[j\]!\.focus\(\);$/, '화살표 이동(treeKeys — 나무 안 다음 줄을 보이게)'],
+  ],
+  'app/panel.ts': [[/retryButton\(\(\) => \(failShown\.delete\(body\), tab\.focus\(\), again\(\)\)\)/, '셈 밖 — 겹쳐 뜨는 것이 아님(패널 받기 실패 「다시 시도」가 그 탭으로 — 탭 줄은 패널 머리)']],
+  'app/shortcuts.ts': [
+    [/list\[\(i \+ \(e\.shiftKey \? list\.length - 1 : 1\)\) % list\.length\]!\.focus\(\);/, '가둔 Tab(모달 안 닫기 단추 ↔ 본문)'],
+    [/^\s*closeBtn\.focus\(\);$/, '여는 자리 — 바로 가기 안내의 닫기 단추'],
+  ],
+};
+
+describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
+  it('src/app의 인수 없는 .focus()는 표(OPEN — 여는 자리·화살표 이동·가둔 Tab·셈 밖)뿐, 그 밖의 .focus(…)는 모두 { preventScroll: true }', () => {
+    const SRC = join(ROOT, 'src/app');
+    const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => `app/${f.split(sep).join('/')}`);
+    expect(files.length).toBeGreaterThan(40);
+    const bad: string[] = [];
+    let calls = 0;
+    for (const f of files) {
+      const lines = readFileSync(join(ROOT, 'src', f), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''))
+        .split('\n')
+        .map((l) => l.replace(/(^|\s)\/\/.*$/, '$1'));
+      const bare = lines.filter((l) => /\.focus\(\)/.test(l));
+      const want = OPEN[f] ?? [];
+      if (bare.length !== want.length) bad.push(`${f}: 인수 없는 .focus() ${bare.length} — 표 ${want.length}(새 자리면 돌려주는 초점인지 보고 preventScroll 또는 표에 까닭)`);
+      else bare.forEach((l, i) => void (want[i]![0].test(l) || bad.push(`${f}: 표 ${i + 1}번 줄과 다름 — ${l.trim().slice(0, 100)}`)));
+      for (const l of lines)
+        for (const m of l.matchAll(/\.focus\(([^)]*)\)/g)) {
+          calls++;
+          if (m[1] && m[1] !== '{ preventScroll: true }') bad.push(`${f}: .focus(${m[1]}) — { preventScroll: true }가 아님`);
+        }
+    }
+    expect(bad, bad.join('\n')).toEqual([]);
+    // 셈(357차): src/app의 .focus( 부름 29(357차 앞 31 — 메뉴 Esc·뒤로 몸짓의 btn.focus() 둘이 menuBack으로) — 인수 없는 9(표) · preventScroll 20
+    expect(calls).toBe(29);
+    for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
+  });
+});

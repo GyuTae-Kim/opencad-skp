@@ -1066,8 +1066,9 @@ describe('열린 메뉴·목록 밖으로 초점이 나가면 닫기(162차 — 
       expect(src).toMatch(/import \{[^}]*\bcloseOutside\b[^}]*\} from '\.\/kbd';/);
       expect(src).not.toMatch(/addEventListener\('pointerdown', away/);
     }
-    // 290차: 셋째 인자는 뒤로 버튼·뒤로 몸짓을 Esc와 같은 길로 닫는 것(closeWatch)
-    expect(app).toContain('this.menuOff = closeOutside([menu, btn], () => this.closeMenu(), () => (this.closeMenu(), btn.focus()));');
+    // 290차: 셋째 인자는 뒤로 버튼·뒤로 몸짓을 Esc와 같은 길로 닫는 것(closeWatch) — 357차: Esc·다시 누르기와 같은 menuBack(닫고 사라진 초점을 연 버튼으로, 숨었으면 3D 보기 — 스크롤 없이)
+    expect(app).toContain('this.menuOff = closeOutside([menu, btn], () => this.closeMenu(), () => this.menuBack());');
+    expect(app).toMatch(/private menuBack\(\): void \{\n\s*const b = this\.menuBtn;\n\s*this\.closeMenu\(\);\n\s*for \(const t of \[b, this\.viewer\?\.canvas\]\) focusIfLost\(t\);\n\s*\}/);
     expect(pick).toContain('const away = closeOutside([menu], () => this.close(), () => this.dismiss());');
     // ?로 바로 가기 안내를 열 때 겹친 것 목록도 앱 메뉴처럼 먼저 닫고 연 곳(3D 보기)으로 — 안내가 닫히면 그리로 초점을 돌려준다(목록 항목은 떼어져 돌아갈 곳이 없음)
     expect(app).toMatch(/openShortcuts\(\): void \{\n\s*if \(this\.shortcutsClose \|\| this\.shortcutsLoading\) return;\n\s*const b = this\.menuBtn;\n\s*this\.closeMenu\(\);\n\s*focusIfLost\(b\);\n\s*this\.pickList\?\.dismiss\(\);\n/);

@@ -131,7 +131,8 @@ export function reopenMenu(menu: HTMLElement, reopen: () => HTMLElement | null):
   const next = reopen();
   if (next) {
     next.scrollTop = top;
-    if (active && !menu.contains(active) && active.isConnected) active.focus();
+    // 357차: 되돌리는 초점은 스크롤 없이(NC 343 ⑤ 꼴)
+    if (active && !menu.contains(active) && active.isConnected) active.focus({ preventScroll: true });
   }
   return next;
 }

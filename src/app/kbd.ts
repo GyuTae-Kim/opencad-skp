@@ -60,7 +60,8 @@ export function menuTab(e: KeyboardEvent, btn: HTMLElement | null, close: () => 
   if (e.key !== 'Tab') return false;
   if (e.shiftKey && btn) e.preventDefault();
   close();
-  btn?.focus();
+  // 357차: 돌려주는 초점은 스크롤 없이(NC 343 ⑤ 꼴)
+  btn?.focus({ preventScroll: true });
   return true;
 }
 
