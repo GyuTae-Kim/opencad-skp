@@ -1,0 +1,92 @@
+/**
+ * 352차 (B): 시험 중 바깥 망 요청 감사(NC 338·STEP 349·DWG 460차와 같은 주제 — topic-nc338 (B)).
+ * 시험이 실제 바깥 망(fetch·XHR·소켓·script src·글꼴·이미지·서비스 워커 등록·sendBeacon·방문 통계)을 부르면 CI에서 느리거나 망 탓으로 흔들린다.
+ * 셈(.runtime/r352/network-table.md): tests/ 주소 글 파일 28 — 모두 시험 안 글(예약 이름 x·*.test·*.example·example.com, 글로만 견주는 공개 주소 넷),
+ * fetch 대역 11, 실제 바깥 부름 0(의심 파일 여덟을 소켓 잇기·이름 풀기·fetch·http(s) 셈 도구로 돌림 — 일꾼 여덟 0, vitest 본 프로세스 localhost 이름 풀기 2).
+ * 앱이 시험 중 부를 수 있는 길: 주소로 열기 fetch(같은 출처만 — 그 길을 부르는 시험은 대역), 방문 통계(main.ts만 켬 — https·사이트 호스트에서만 스크립트를
+ * 붙임, jsdom은 localhost), 서비스 워커 등록(main.ts — jsdom에 serviceWorker 없음), jsdom 자원 받기 없음(vitest 기본 resources 없음). 최근 실패 실행 6 — 망 탓 0.
+ * 지키는 것(재발 막기 — 판정 글이 주소 글로 셈되지 않게 주소 꼴은 정규식 조각으로만):
+ * ① tests/의 주소 호스트는 예약 이름이거나 표(PUBLIC_TEXT)의 공개 주소 — 새 공개 호스트·새 파일은 표에 더해야 통과(그 줄이 부르지 않는 글인지 보게)
+ * ② 공개 주소가 든 줄에 망 부르기 꼴(fetch·Request·XHR·sendBeacon·http(s) get·request·WebSocket·EventSource·import()) 0
+ * ③ Node 망 모듈(http·https·net·tls·dgram·dns·undici)을 가져오는 시험 0, jsdom 자원 받기를 켜는 꼴(ResourceLoader·resources usable) 0, vite.config 시험 절 environmentOptions 0
+ * ④ 시험 코드가 fetch를 부르거나 앱의 주소로 열기(a.openUrl·app.openUrl)를 부르는 파일은 fetch 대역도 둔다
+ * 셈 밖: 바깥 fetch를 공용 설정(setupFiles)에서 막는 꼴은 득실 표만(사용자 결정 거리 — NC 338차).
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = resolve(__dirname, '..');
+const SELF = 'tests/network352.test.ts';
+const files = (readdirSync(join(ROOT, 'tests'), { recursive: true }) as string[])
+  .filter((f) => /\.(ts|mjs|js)$/.test(f))
+  .map((f) => relative(ROOT, join(ROOT, 'tests', f)).split('\\').join('/'))
+  .filter((f) => f !== SELF)
+  .sort();
+const src = Object.fromEntries(files.map((f) => [f, readFileSync(join(ROOT, f), 'utf8')]));
+const code = (l: string): boolean => !/^\s*(\/\/|\*|\/\*)/.test(l);
+
+/** 주소 글의 호스트(스킴 뒤 — 경로·물음·조각·따옴표 앞까지) */
+const URL_RE = /https?:\/\/([^\s'"`)\]}>\\/?#]+)/g;
+/** 예약 이름(RFC 2606·6761 — 실제로 풀리지 않는 이름)·틀 자리·이 기계 */
+const reserved = (host: string): boolean =>
+  host === 'x' || host === 'localhost' || host.startsWith('127.0.0.1') || host.startsWith('[::1') || host.includes('${') || /\.(test|example|invalid|localhost)(:\d+)?$/.test(host) || /^example\.(com|org|net)$/.test(host);
+/** 글로만 쓰는 공개 주소(링크 href·xmlns·사이트 주소 견주기) → 쓰는 파일 */
+const PUBLIC_TEXT: Record<string, string[]> = {
+  'github.com': ['tests/app/offline313.test.ts', 'tests/app/wcag22new280.test.ts'],
+  'gyutae-kim.github.io': ['tests/app/input.test.ts', 'tests/app/openlink304.test.ts', 'tests/app/wcag22new280.test.ts', 'tests/i18n.test.ts'],
+  'sketchup.google.com': ['tests/matattrs.test.ts'],
+  'www.w3.org': ['tests/app/dimmarks.test.ts'],
+};
+const CALL = /(^|[^\w.])fetch\(|new Request\(|XMLHttpRequest|sendBeacon\(|\bhttps?\.(get|request)\(|new WebSocket\(|new EventSource\(|\bimport\(/;
+const STUB = /stubGlobal\(\s*['"]fetch['"]|(globalThis|window)\.fetch\s*=|spyOn\(\s*(globalThis|window),\s*['"]fetch['"]|defineProperty\(\s*globalThis,\s*['"]fetch['"]/;
+
+describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
+  it('① 주소 호스트는 예약 이름이거나 공개 주소 표의 그 파일 · ② 공개 주소가 든 줄에 망 부르기 꼴 0', () => {
+    const bad: string[] = [];
+    const pub: Record<string, Set<string>> = {};
+    let withUrl = 0;
+    for (const f of files) {
+      let any = false;
+      src[f]!.split('\n').forEach((l, i) => {
+        for (const m of l.matchAll(URL_RE)) {
+          any = true;
+          const host = m[1]!.toLowerCase();
+          if (reserved(host)) continue;
+          (pub[host] ??= new Set()).add(f);
+          if (!PUBLIC_TEXT[host]?.includes(f)) bad.push(`① ${f}:${i + 1} 표에 없는 공개 호스트 ${host}`);
+          if (code(l) && CALL.test(l)) bad.push(`② ${f}:${i + 1} 공개 주소 줄에 망 부르기 꼴: ${l.trim().slice(0, 120)}`);
+        }
+      });
+      if (any) withUrl++;
+    }
+    // 표에 남은 쓰지 않는 줄도 지운다(셈이 비지 않게)
+    for (const [host, fs] of Object.entries(PUBLIC_TEXT)) for (const f of fs) if (!pub[host]?.has(f)) bad.push(`① 표의 ${host} — ${f}에 그 주소 없음(표에서 지움)`);
+    expect(bad, bad.join('\n')).toEqual([]);
+    // 셈(352차): 주소 글이 든 시험 파일 28 — 늘면 새 파일이 시험 안 글인지 보고 이 수를 고친다
+    expect(withUrl).toBe(28);
+  });
+
+  it('③ Node 망 모듈·jsdom 자원 받기 0, vite.config 시험 절 environmentOptions 0 · ④ fetch·주소로 열기를 부르는 시험은 fetch 대역', () => {
+    const bad: string[] = [];
+    const NET_IMPORT = /from ['"](node:)?(http|https|net|tls|dgram|dns|undici)['"]|require\(['"](node:)?(http|https|net|tls|dgram|dns|undici)['"]\)/;
+    const stubs: string[] = [];
+    for (const f of files) {
+      const s = src[f]!;
+      const lines = s.split('\n');
+      lines.forEach((l, i) => {
+        if (NET_IMPORT.test(l)) bad.push(`③ ${f}:${i + 1} Node 망 모듈: ${l.trim()}`);
+        if (code(l) && /ResourceLoader|resources:\s*['"]usable['"]/.test(l)) bad.push(`③ ${f}:${i + 1} jsdom 자원 받기: ${l.trim()}`);
+      });
+      if (STUB.test(s)) stubs.push(f);
+      // 따옴표·정규식 안 글(「'fetch(u…'」)은 부르는 줄이 아니다 — 앞 글자가 글자·점·따옴표·사선이 아닌 fetch( 만
+      const calls = lines.filter((l) => code(l) && (/(^|[^\w.'"`/])fetch\(/.test(l) || /\b(a|app)\.openUrl\(/.test(l)));
+      if (calls.length && !STUB.test(s)) bad.push(`④ ${f}: fetch·주소로 열기를 부르는데 fetch 대역 없음 — ${calls[0]!.trim().slice(0, 100)}`);
+    }
+    const vite = readFileSync(join(ROOT, 'vite.config.ts'), 'utf8');
+    if (/environmentOptions|resources:/.test(vite)) bad.push('③ vite.config: 시험 절에 jsdom 자원 설정');
+    expect(bad, bad.join('\n')).toEqual([]);
+    // 셈(352차): fetch 대역을 둔 시험 파일 11
+    expect(stubs).toHaveLength(11);
+  });
+});

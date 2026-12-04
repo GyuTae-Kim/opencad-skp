@@ -30,7 +30,7 @@ import { fileText as F, isolateText, mix, nameText } from './filetext';
 import { fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
 import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, groupSection, hint, keep, loadFail, row, section, selKey, type TabPanel } from './panel';
-import { normalizeQuery, parentPath, searchOutline, searchTree } from './search';
+import { SEARCH_LIMIT, normalizeQuery, parentPath, searchOutline, searchTree } from './search';
 import { sunForShadow } from './sun';
 import { NODE_HIDDEN, NODE_MORE, childrenOf, isSplit, nodeDefinition, nodeName, nodePath, nodeTag, treeDefinitionCounts, type PickMode, type TreeView } from './tree';
 import { mmPerSceneUnit, unitsLabel } from './units';
@@ -38,6 +38,19 @@ import { coreIssueText, warningParts } from './warntext';
 
 /** 기본 그리기 축(세계 축) — 장면이 기본 축으로 되돌렸을 때 적는다 */
 const WORLD_AXES: SkpAxesMeta = { origin: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+
+/** 정보 탭에 그리는 장면 카드·장면 그림 수(나머지 장면은 장면 탭 줄·PageUp·PageDown으로 — 352차부터 아래에 「처음 N개만 보입니다.」) */
+const SCENE_CARDS = 200;
+const SCENE_PICTURES = 100;
+/** 정의 표에 그리는 줄 수(나머지 정의는 찾기 칸으로 그 인스턴스를 찾는다 — 352차부터 표 이름 칸 수·「처음 N개만 보입니다.」) */
+const DEF_ROWS = 500;
+/** 352차: 잘라 그린 목록 아래 보이는 잘림 글(태그·재질 탭 LIST_LIMIT 글과 같은 틀 — 새 원문 0). 다 그렸으면 null */
+const cutHint = (total: number, shown: number): HTMLElement | null => (total > shown ? hint(`처음 ${fmtCount(shown)}개만 보입니다.`) : null);
+/**
+ * 352차(WCAG 1.3.1·4.1.2 — NC 338차 꼴): 잘라 그린 목록 줄(나무 줄·찾은 줄·경고 줄)의 전체 수 안 자리. 화면 낭독기는 이것이 없으면 DOM에 있는 줄만 세어
+ * 「200개 중 1번째」(자식 1만을 200줄까지 그린 나무)로 읽었다
+ */
+const inSet = (pos: number, size: number): Record<string, number> => ({ 'aria-posinset': pos, 'aria-setsize': size });
 
 /** 정보 탭의 칸들. applyPage: 장면 카드를 누르면 그 장면으로 */
 export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTMLElement[] {
@@ -137,7 +150,7 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTM
     // 장면(페이지): 누르면 그 장면의 카메라·숨긴 태그·숨긴 개체·단면·스타일을 적용한다
     const thumbs = new Map(scenes.map((sc) => [sc.path, sc.url] as const));
     const grid = h('div', { class: 'scene-grid' });
-    d.pages.slice(0, 200).forEach((pg, i) => {
+    d.pages.slice(0, SCENE_CARDS).forEach((pg, i) => {
       const url = (pg.thumbnail && thumbs.get(pg.thumbnail)) || scenes.find((sc) => sc.name === pg.name)?.url || null;
       const on = d.page === i;
       // 도움말은 장면 이름·설명(파일 글). 이름 칸(.scene-cap)은 번역층이 건너뛰므로 앱 글(이름 없는 장면의 "장면 n" — 149차부터 readPage 표시로 가름·활성)은 여기서 옮긴다
@@ -154,12 +167,12 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTM
       grid.append(card);
     });
     // 320차: 카드 무리는 제목 이름의 묶음(panel.ts groupSection — 장면 그림도)
-    out.push(groupSection(`장면 ${fmtCount(d.pages.length)}개`, hint('누르면 그 장면으로 바꿉니다(카메라·숨긴 태그·숨긴 개체·단면·스타일·그림자·그리기 축 중 장면이 기억하는 것). PageUp·PageDown으로도 넘깁니다.'), grid));
+    out.push(groupSection(`장면 ${fmtCount(d.pages.length)}개`, hint('누르면 그 장면으로 바꿉니다(카메라·숨긴 태그·숨긴 개체·단면·스타일·그림자·그리기 축 중 장면이 기억하는 것). PageUp·PageDown으로도 넘깁니다.'), grid, cutHint(d.pages.length, SCENE_CARDS)));
   } else if (scenes.length) {
     const grid = h('div', { class: 'scene-grid' });
-    for (const sc of scenes.slice(0, 100))
+    for (const sc of scenes.slice(0, SCENE_PICTURES))
       grid.append(h('figure', { class: 'scene-card', title: sc.name, translate: 'no' }, h('img', { src: sc.url, alt: '', loading: 'lazy', decoding: 'async' }), h('figcaption', {}, sc.name)));
-    out.push(groupSection(`장면 그림 ${fmtCount(scenes.length)}개`, hint('파일 안의 장면 미리보기 그림입니다(장면 목록을 읽지 못한 파일).'), grid));
+    out.push(groupSection(`장면 그림 ${fmtCount(scenes.length)}개`, hint('파일 안의 장면 미리보기 그림입니다(장면 목록을 읽지 못한 파일).'), grid, cutHint(scenes.length, SCENE_PICTURES)));
   }
   const warns = s.warnings ?? [];
   // 54차: 3D 뷰어 코어가 장면을 받으며 빼거나 고쳐 그린 깨진 입력(코어 0.50.0 sceneIssues)을 해석기 경고 뒤로 잇는다
@@ -173,8 +186,9 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTM
         ? h(
             'ul',
             { class: 'warns' },
-            ...warns.slice(0, 300).map((w) => h('li', { 'data-i18n-skip': '' }, ...mixNodes(warningParts(w)))),
-            ...issues.slice(0, 100).map((i) => h('li', { 'data-i18n-skip': '' }, ...mixNodes([coreIssueText(i)]))),
+            // 352차: 잘라 그린 줄(경고 300·코어 고침 100까지)마다 전체 수 안 자리(화면 낭독기가 「경고 N개 중 M번째」 — 보이는 수는 절 제목, NC 338차 꼴)
+            ...warns.slice(0, 300).map((w, k) => h('li', { 'data-i18n-skip': '', ...inSet(k + 1, count) }, ...mixNodes(warningParts(w)))),
+            ...issues.slice(0, 100).map((i, k) => h('li', { 'data-i18n-skip': '', ...inSet(warns.length + k + 1, count) }, ...mixNodes([coreIssueText(i)]))),
           )
         : hint('해석기가 남긴 경고가 없습니다.'),
     ),
@@ -212,6 +226,9 @@ const treeBox = (cls: string, label: string): HTMLElement => {
   box.addEventListener(
     'click',
     (e) => {
+      // 352차: 찾은 줄 끝 「… n개 더 보기」는 그 단추가 맡긴 일(새 듣기 없이 이 상자 누름에서 — foundMore)
+      const act = moreActs.get(e.target as Element);
+      if (act) return act();
       const cb = boxHit(e.target as HTMLElement, e);
       if (!cb) return;
       e.stopPropagation();
@@ -258,6 +275,34 @@ function foundText(total: number, shown: number): string {
   return total > shown ? `찾은 항목 ${fmtCount(total)}개 중 처음 ${fmtCount(shown)}개` : `찾은 항목 ${fmtCount(total)}개`;
 }
 
+/** 352차: 찾은 줄 「더 보기」 단추 → 누르면 할 일(나무 상자 누름이 부른다 — 새 듣기 0) */
+const moreActs = new WeakMap<Element, () => void>();
+/** 352차: 찾은 줄을 보이는 수의 열쇠(문서의 childLimit — 나무 「더 보기」와 같은 곳, 노드 차례·모형 바로 아래(-1)와 겹치지 않는 -2) */
+const FOUND_KEY = -2;
+
+/**
+ * 352차(2026-11-02 사용자 「처리는 로컬이니 파일 크기로 거절하거나 자르지 말 것」 — NC 338차 코드 찾기 한도 거둠 꼴): 찾은 결과는 모두 쥐고(전에는 SEARCH_LIMIT 500개만
+ * 받아 501째부터는 볼 길이 없었다 — 찾은 수 글만 「N개 중 처음 500개」) 보이는 줄만 SEARCH_LIMIT부터 나눠 그린다(나무 「더 보기」 꼴 — 한 번에 그리는 마디 수는 그대로).
+ * 보이는 수는 문서에 두어 다시 그려도(고르기·보이기·장면) 그대로, 글자를 새로 치면 처음부터. 돌려주는 값은 이번에 그릴 찾은 줄 수
+ */
+function foundShown(d: SkpDoc, total: number, typed: boolean): number {
+  if (typed) d.childLimit.delete(FOUND_KEY);
+  return Math.min(total, d.childLimit.get(FOUND_KEY) ?? SEARCH_LIMIT);
+}
+
+/** 352차: 찾은 줄 끝 「… n개 더 보기」(나무 「더 보기」와 같은 꼴·같은 글 — 나무 줄, 자리는 다음 찾은 줄의 자리). 키보드로 누르면 새로 보인 첫 줄로(193차 꼴) */
+function foundMore(list: HTMLElement, d: SkpDoc, shown: number, total: number, refill: () => void): void {
+  if (shown >= total) return;
+  const b = h('button', { class: 'mini-btn more-btn', role: 'treeitem', 'aria-level': '1', ...inSet(shown + 1, total) }, `… ${fmtCount(total - shown)}개 더 보기`);
+  moreActs.set(b, () => {
+    const had = document.activeElement === b;
+    d.childLimit.set(FOUND_KEY, shown + SEARCH_LIMIT * 2);
+    refill();
+    if (had) list.querySelectorAll<HTMLElement>('[role=treeitem]')[shown]?.focus({ preventScroll: true });
+  });
+  list.append(b);
+}
+
 /** 구성 탭 몸통(나무가 있으면 나무, 없으면 모형 바로 아래 한 단계 목록)과 컴포넌트 정의별 개수 표 */
 export function renderOutline(p: TabPanel, d: SkpDoc): void {
   if (d.tree) {
@@ -280,10 +325,13 @@ export function renderOutline(p: TabPanel, d: SkpDoc): void {
   const fill = (typed = false): void => {
     list.innerHTML = '';
     const q = normalizeQuery(d.outlineQuery);
-    const res = q ? searchOutline(d.outline, d.outlineQuery) : null;
-    const rows = res ? res.rows : d.outline.slice(0, LIST_LIMIT);
-    for (const r of rows) list.append(outlineRow(p, d, r));
-    putFound(found, res ? foundText(res.total, res.rows.length) : null, typed);
+    // 352차: 찾은 줄은 모두 쥐고 보이는 줄만 나눠 그린다(foundShown·foundMore), 줄마다 전체 수 안 자리(inSet)
+    const res = q ? searchOutline(d.outline, d.outlineQuery, Infinity) : null;
+    const total = res ? res.total : d.outline.length;
+    const shown = res ? foundShown(d, total, typed) : Math.min(total, LIST_LIMIT);
+    (res ? res.rows : d.outline).slice(0, shown).forEach((r, i) => list.append(outlineRow(p, d, r, i + 1, total)));
+    if (res) foundMore(list, d, shown, total, fill);
+    putFound(found, res ? foundText(total, shown) : null, typed);
     cut.hidden = !!res || d.outline.length <= LIST_LIMIT;
     p.refreshSelection();
     p.refreshVisibility();
@@ -306,8 +354,8 @@ export function renderOutline(p: TabPanel, d: SkpDoc): void {
   renderDefinitions(p, d, definitionCounts(d.outline).filter((x) => x.kind === 'component'), '컴포넌트 정의별 개수');
 }
 
-/** 윗단계 목록 한 줄(나무가 없을 때, 나무에서는 바로 놓인 형상 줄) */
-function outlineRow(p: TabPanel, d: SkpDoc, r: OutlineRow): HTMLElement {
+/** 윗단계 목록 한 줄(나무가 없을 때, 나무에서는 바로 놓인 형상 줄). pos·size: 그 목록 전체 수 안 자리(352차 — inSet) */
+function outlineRow(p: TabPanel, d: SkpDoc, r: OutlineRow, pos: number, size: number): HTMLElement {
   const sel: Selection = { kind: 'outline', index: r.index };
   const cb = keep(h('input', { type: 'checkbox', 'data-outline': String(r.index), 'aria-label': mixText(mix`${nameText(r.name)} 보이기`) }), 'aria-label');
   cb.checked = !d.hiddenOutline.has(r.index);
@@ -317,7 +365,7 @@ function outlineRow(p: TabPanel, d: SkpDoc, r: OutlineRow): HTMLElement {
   const sub = [r.definition && r.definition !== r.name ? r.definition : null, r.kind !== 'loose' ? r.tag : null].filter(Boolean).map((x) => isolateText(x!)).join(' · ');
   const item = h(
     'div',
-    { class: 'prow pick', role: 'treeitem', 'aria-level': '1', tabindex: '0', 'data-sel': selKey(sel), title: '누르면 강조, 두 번 누르면 확대' },
+    { class: 'prow pick', role: 'treeitem', 'aria-level': '1', ...inSet(pos, size), tabindex: '0', 'data-sel': selKey(sel), title: '누르면 강조, 두 번 누르면 확대' },
     d.tree ? h('span', { class: 'twisty-space' }) : null,
     cb,
     h('span', { class: `kind k-${r.kind}` }, KIND_LABEL[r.kind]),
@@ -395,9 +443,13 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
   const cutNote = h('p', { class: 'hint', hidden: true }, `처음 ${fmtCount(TREE_ROW_LIMIT)}줄만 보입니다. 펼친 노드를 접어 보세요.`);
   let rows = 0;
   let cut = false;
+  // 바로 놓인 형상 줄(있으면 모형 바로 아래 첫 줄 — 1단계 자리를 하나 민다)
+  const loose = d.outline.find((r) => r.kind === 'loose');
   const addChildren = (parent: number): void => {
     const kids = childrenOf(t, parent);
     const limit = d.childLimit.get(parent) ?? CHILD_LIMIT;
+    // 352차: 줄마다 형제 전체 수 안 자리(inSet — 자식 1만을 200줄까지 그려도 「1만 개 중 1번째」, 「더 보기」는 다음 아이의 자리)
+    const off = parent < 0 && loose ? 1 : 0;
     for (let k = 0; k < kids.length; k++) {
       if (rows >= TREE_ROW_LIMIT) {
         cut = true;
@@ -407,7 +459,7 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
         // 나무 안 줄이라 treeitem(단추라 Enter·Space는 그대로 누르기)
         const more = h(
           'button',
-          { class: 'mini-btn more-btn', role: 'treeitem', 'aria-level': String(t.depth[kids[k]!]!), 'data-more': String(parent), style: `margin-left:${indent(t.depth[kids[k]!]!) + 22}px` },
+          { class: 'mini-btn more-btn', role: 'treeitem', 'aria-level': String(t.depth[kids[k]!]!), ...inSet(k + 1 + off, kids.length + off), 'data-more': String(parent), style: `margin-left:${indent(t.depth[kids[k]!]!) + 22}px` },
           `… ${fmtCount(kids.length - k)}개 더 보기`,
         );
         more.addEventListener('click', () => {
@@ -422,7 +474,7 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
         return;
       }
       const n = kids[k]!;
-      list.append(nodeRow(p, d, t, n));
+      list.append(nodeRow(p, d, t, n, k + 1 + off, kids.length + off));
       rows++;
       if (d.expanded.has(n)) addChildren(n);
     }
@@ -434,14 +486,16 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
     cut = false;
     // 찾은 노드도 한 단계 나무 줄(같은 키로 오르내린다)
     if (normalizeQuery(d.outlineQuery)) {
-      const res = searchTree(t, d.outlineQuery);
-      for (const n of res.nodes) list.append(searchRow(p, d, t, n));
-      putFound(found, foundText(res.total, res.nodes.length), typed);
+      // 352차: 찾은 노드는 모두 쥐고(한도 없이) 보이는 줄만 나눠 그린다(foundShown·foundMore), 줄마다 찾은 수 안 자리
+      const res = searchTree(t, d.outlineQuery, Infinity);
+      const shown = foundShown(d, res.total, typed);
+      res.nodes.slice(0, shown).forEach((n, i) => list.append(searchRow(p, d, t, n, i + 1, res.total)));
+      foundMore(list, d, shown, res.total, fill);
+      putFound(found, foundText(res.total, shown), typed);
       cutNote.hidden = true;
     } else {
       putFound(found, null, typed);
-      const loose = d.outline.find((r) => r.kind === 'loose');
-      if (loose) list.append(outlineRow(p, d, loose));
+      if (loose) list.append(outlineRow(p, d, loose, 1, t.rootCount + 1));
       addChildren(-1);
       cutNote.hidden = !cut;
     }
@@ -533,7 +587,7 @@ function searchBox(d: SkpDoc, refill: (typed?: boolean) => void): HTMLElement {
 }
 
 /** 찾은 노드 한 줄: 종류·이름(정의·태그)·위치 경로·면 수 — 누르면 고르고 조상을 펼친다, 두 번 누르면 확대 */
-function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement {
+function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, size: number): HTMLElement {
   const sel = nodeSelection(d, n);
   const name = nodeName(t, n);
   const def = nodeDefinition(t, n);
@@ -552,6 +606,8 @@ function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement 
       class: 'prow pick trow search-row',
       role: 'treeitem',
       'aria-level': '1',
+      // 352차: 찾은 수 안 자리(나눠 그려도 「찾은 N개 중 M번째」 — inSet)
+      ...inSet(pos, size),
       tabindex: '0',
       'data-sel': selKey(sel),
       'data-node': String(n),
@@ -578,7 +634,7 @@ function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement 
   return item;
 }
 
-function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement {
+function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, size: number): HTMLElement {
   const sel = nodeSelection(d, n);
   const depth = t.depth[n]!;
   const hasKids = t.childCount[n]! > 0;
@@ -618,6 +674,8 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement {
       role: 'treeitem',
       tabindex: '0',
       'aria-level': String(depth),
+      // 352차: 형제 전체 수 안 자리(자식을 CHILD_LIMIT·나무 줄 수 한도까지만 그려도 — inSet)
+      ...inSet(pos, size),
       'aria-expanded': hasKids ? (open ? 'true' : 'false') : null,
       'data-sel': selKey(sel),
       'data-node': String(n),
@@ -656,7 +714,10 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number): HTMLElement {
 function renderDefinitions(p: TabPanel, d: SkpDoc, defs: { name: string; count: number }[], title: string): void {
   if (!defs.length) return;
   const tbody = h('tbody');
-  for (const x of defs.slice(0, 500)) {
+  // 352차: 잘라 그렸으면 표 전체 줄 수(머리 줄 + 정의 수)와 줄마다 자리(aria-rowcount·aria-rowindex — 화면 낭독기가 DOM 줄 수 501이 아닌 전체를 읽는다), 표 아래 잘림 글
+  const cut = defs.length > DEF_ROWS;
+  let at = 1;
+  for (const x of defs.slice(0, DEF_ROWS)) {
     const img = componentImage(d, x.name);
     // 누르면 이 정의의 인스턴스를 모두 고른다(SketchUp 컴포넌트 창의 "인스턴스 고르기"), 두 번 누르면 그것들에 맞춰 본다
     const sel: Selection = { kind: 'definition', name: x.name };
@@ -665,7 +726,7 @@ function renderDefinitions(p: TabPanel, d: SkpDoc, defs: { name: string; count: 
     const tr = keep(
       h(
         'tr',
-        { class: 'pick', 'data-sel': selKey(sel), title: mixText(mix`누르면 "${name}" 인스턴스 ${fmtCount(x.count)}개를 모두 고릅니다 · 두 번 누르면 맞춰 보기`) },
+        { class: 'pick', 'aria-rowindex': cut ? ++at : null, 'data-sel': selKey(sel), title: mixText(mix`누르면 "${name}" 인스턴스 ${fmtCount(x.count)}개를 모두 고릅니다 · 두 번 누르면 맞춰 보기`) },
         h(
           'td',
           {},
@@ -683,7 +744,13 @@ function renderDefinitions(p: TabPanel, d: SkpDoc, defs: { name: string; count: 
   const sec = section(
     title,
     hint('줄을 누르면 그 정의의 인스턴스를 모두 고르고, 두 번 누르면 그것들에 맞춰 봅니다.'),
-    h('table', { class: 'ptable', 'aria-labelledby': id }, h('thead', {}, h('tr', {}, h('th', {}, '정의'), h('th', { class: 'num' }, '개수'))), tbody),
+    h(
+      'table',
+      { class: 'ptable', 'aria-labelledby': id, 'aria-rowcount': cut ? defs.length + 1 : null },
+      h('thead', {}, h('tr', { 'aria-rowindex': cut ? 1 : null }, h('th', {}, '정의'), h('th', { class: 'num' }, '개수'))),
+      tbody,
+    ),
+    cutHint(defs.length, DEF_ROWS),
   );
   sec.querySelector('h3')!.id = id;
   p.body.append(sec);
