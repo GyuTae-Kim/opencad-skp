@@ -62,6 +62,7 @@ import { MendBuffer, textRoundTrip, type TextRoundTrip } from './mfcmend';
 import { MfcError, MfcStream } from './mfcstream';
 import { HIDDEN_CLASSES, MfcView, RENDERING_BLOCK, type MfcPage } from './mfcview';
 import { isOutOfMemory } from './oom';
+import { faceNormalOk } from './scene';
 import { animationFromOptions, ifcGuid, lengthUnitCode, unitsFromOptions, type SkpOptions } from './vffcommon';
 
 /** 읽는 CSketchUpModel 스키마: SketchUp 7(21) ~ 2020(29) */
@@ -238,6 +239,11 @@ const MEND_BUDGET = 8;
 const MEND_UNITS = [0x2028, 0x2029] as const;
 /** 이미 고쳐 보다 못한 멈춤(바깥 목록이 같은 자리를 다시 시험하지 않게) */
 const unmendable = new WeakSet<object>();
+/**
+ * 390차: 평면 칸이 그릴 수 없는 값이라 바깥 고리 정점으로 법선을 다시 구한 면. 고쳐 읽기 끝 확인(verifyMended)에서 이 법선은 정점에서 온 것이라
+ * 정점 좌표를 고를 근거로 쓰지 않고, 면 평면 확인 앞에서 그때 정점으로 다시 구한다
+ */
+const redoneNormals = new WeakSet<SkpFace>();
 
 class Decoder {
   readonly st: MfcState;
@@ -1323,7 +1329,6 @@ class Decoder {
     if (this.mend) for (const l of loops) if (l.alts) this.mendChain(l, c.edges);
     if (!bad && !loops.length) bad = '고리가 없는 면을 건너뛰었습니다';
     if (!bad && loops.some((l) => l.edges.length < 3)) bad = '모서리가 셋보다 적은 고리를 가진 면을 건너뛰었습니다';
-    if (!bad && !plane.slice(0, 3).every(Number.isFinite)) bad = '평면이 수가 아닌 면을 건너뛰었습니다';
     // 바깥 고리를 앞으로(나머지는 구멍)
     if (!bad && !loops[0]!.outer) loops.sort((x, y) => (x.outer === y.outer ? 0 : x.outer ? -1 : 1));
     const vloops: number[][] = [];
@@ -1341,6 +1346,18 @@ class Decoder {
         }
         vloops.push(vs);
       }
+    // 390차: 평면 칸이 그릴 수 없는 값(scene.ts faceNormalOk가 아님 — NaN·무한·2^64 넘음·0 길이)이면 바깥 고리 정점으로 법선을 다시 구한다
+    // (2021 이후 389차 repairFaceNormals와 같은 원칙·셈 — 정점은 멀쩡하고 평면은 정점에서 다시 셀 수 있는 덧 자료; 평면 거리 칸은 그리기에 쓰지 않는다).
+    // 다시 구하지 못하면 지금처럼: 수가 아닌 칸은 빼고(있던 원문), 유한한 칸(0 길이·큰 값)은 그대로 둔다(장면이 있던 삼각화 실패 길로)
+    let normal: [number, number, number] = [plane[0]!, plane[1]!, plane[2]!];
+    let redone = false;
+    if (!bad && !faceNormalOk(normal[0], normal[1], normal[2])) {
+      const n = outerNormal(c.pos, vloops[0]!);
+      if (n) {
+        normal = n;
+        redone = true;
+      } else if (!normal.every(Number.isFinite)) bad = '평면이 수가 아닌 면을 건너뛰었습니다';
+    }
     const m = this.mend;
     if (m) {
       // 고쳐 읽기 시험의 벌점: 단위가 아닌 법선, 이어지지 않는 고리
@@ -1351,7 +1368,8 @@ class Decoder {
       st.note(bad);
       return -1;
     }
-    const f: SkpFace = { loops: vloops, normal: [plane[0]!, plane[1]!, plane[2]!], flags: d.flags[0] ? FLAG_HIDDEN : 0, loopEdges: loops.map((l) => l.edges) };
+    const f: SkpFace = { loops: vloops, normal, flags: d.flags[0] ? FLAG_HIDDEN : 0, loopEdges: loops.map((l) => l.edges) };
+    if (redone) redoneNormals.add(f);
     // 법선(평면 앞 세 값)이나 고리의 모서리 사용을 확신할 수 없으면 끝에 면 평면으로 확인한다(d는 쓰지 않는다)
     if (m) {
       if (this.inSpan(planeAt, planeAt + 24) || loops.some((l) => l.mended)) m.faces.push(f);
@@ -1993,11 +2011,18 @@ function verifyMended(dec: Decoder): { drop: Set<SkpFace>; lost: number; checked
   let repointed = 0;
   for (const c of dec.st.collections) {
     const vs = verts.get(c.cid);
-    // 확신할 수 없는 정점: 그 정점을 쓰는 면들이 가장 평평해지는 좌표를 고른다(다른 확신할 수 없는 정점이 고쳐지면 다시 — 몇 바퀴)
+    /** 면 평면 확인 — 390차: 평면 칸을 정점으로 다시 구한 면은 그때 정점으로 법선을 다시 구해 잰다(그 면은 평평함만 본다) */
+    const fit = (f: SkpFace, orient = true): number => {
+      if (redoneNormals.has(f)) f.normal = outerNormal(c.pos, f.loops[0]!) ?? [0, 0, 0];
+      return faceFit(f, c.pos, orient);
+    };
+    // 확신할 수 없는 정점: 그 정점을 쓰는 면들이 가장 평평해지는 좌표를 고른다(다른 확신할 수 없는 정점이 고쳐지면 다시 — 몇 바퀴).
+    // 390차: 평면 칸을 정점으로 다시 구한 면은 넣지 않는다 — 그 평면은 고를 정점에서 왔으니 고를 근거가 아니다(읽은 좌표 쪽으로만 기운다)
     const uses = new Map<number, SkpFace[]>();
     const settled = new Set<number>();
     if (vs) {
-      for (const f of c.faces)
+      for (const f of c.faces) {
+        if (redoneNormals.has(f)) continue;
         for (const l of f.loops)
           for (const v of l)
             if (vs.has(v)) {
@@ -2005,6 +2030,7 @@ function verifyMended(dec: Decoder): { drop: Set<SkpFace>; lost: number; checked
               if (!list.includes(f)) list.push(f);
               uses.set(v, list);
             }
+      }
       // 후보 좌표 p가 면 f의 평면에서 떨어진 거리: 평면 높이는 f의 믿을 수 있는 정점(확인할 정점이 아니거나 이미 정한 것)에서 잰다(없으면 NaN)
       const off = (f: SkpFace, v: number, p: readonly number[]): number => {
         const [nx, ny, nz] = f.normal;
@@ -2069,7 +2095,7 @@ function verifyMended(dec: Decoder): { drop: Set<SkpFace>; lost: number; checked
         if (!revs || !f.loopEdges) return;
         f.loops = f.loopEdges.map((l, j) => l.map((e, k) => (revs[j]![k] ? (c.edges[e]?.b ?? -1) : (c.edges[e]?.a ?? -1))));
       };
-      const worst = (fs: readonly SkpFace[]): number => Math.max(...fs.map((f) => (f.loops.every((l) => l.every((v) => v >= 0)) ? faceFit(f, c.pos) : Infinity)));
+      const worst = (fs: readonly SkpFace[]): number => Math.max(...fs.map((f) => (f.loops.every((l) => l.every((v) => v >= 0)) ? fit(f) : Infinity)));
       for (const [e, altA, altB] of alts) {
         const fs = facesOf.get(index.get(e)!) ?? [];
         if (!fs.length || worst(fs) <= MEND_PLANE_TOL) continue;
@@ -2109,11 +2135,11 @@ function verifyMended(dec: Decoder): { drop: Set<SkpFace>; lost: number; checked
       if (!touch && edges.size && f.loopEdges) touch = f.loopEdges.some((l) => l.some((e) => e >= 0 && edges.has(c.edges[e]!)));
       if (!touch) {
         // 고치지 않은 면도 글 왕복이 같은 길이로 바꾼 참조(알아볼 수 없는 CR → LF)로 정점이 틀렸을 수 있다 — 저장된 평면에서 크게 벗어난 면은 그리지 않는다
-        if (faceFit(f, c.pos, false) > MEND_LOOSE_TOL) drop.add(f);
+        if (fit(f, false) > MEND_LOOSE_TOL) drop.add(f);
         continue;
       }
       checked++;
-      const ok = faceFit(f, c.pos) <= MEND_PLANE_TOL;
+      const ok = fit(f) <= MEND_PLANE_TOL;
       if (!ok) drop.add(f);
       if (vs && !ok) for (const l of f.loops) for (const v of l) if (vs.has(v)) bad.add(v);
     }
@@ -2131,6 +2157,38 @@ function verifyMended(dec: Decoder): { drop: Set<SkpFace>; lost: number; checked
       }
   }
   return { drop, lost, checked, picked, repointed };
+}
+
+/**
+ * 390차: 바깥 고리 정점으로 다시 구한 단위 법선 — 2021 이후 scene.ts repairFaceNormals(389차)와 같은 셈(첫 정점 기준으로 뺀 Newell 합, 같은 차례라 비트까지 같다).
+ * 방향은 고리 감김 쪽(faceFit이 바깥 고리 방향을 보는 뜻과 같다). 정점을 모르거나 0 길이·유한하지 않으면 null
+ */
+function outerNormal(pos: readonly number[], outer: readonly number[]): [number, number, number] | null {
+  const len = outer.length;
+  if (len < 3) return null;
+  const o = 3 * outer[0]!;
+  const ox = pos[o]!;
+  const oy = pos[o + 1]!;
+  const oz = pos[o + 2]!;
+  let sx = 0;
+  let sy = 0;
+  let sz = 0;
+  for (let i = 1; i < len - 1; i++) {
+    const a = 3 * outer[i]!;
+    const b = 3 * outer[i + 1]!;
+    const ax = pos[a]! - ox;
+    const ay = pos[a + 1]! - oy;
+    const az = pos[a + 2]! - oz;
+    const bx = pos[b]! - ox;
+    const by = pos[b + 1]! - oy;
+    const bz = pos[b + 2]! - oz;
+    sx += ay * bz - az * by;
+    sy += az * bx - ax * bz;
+    sz += ax * by - ay * bx;
+  }
+  // 모르는 정점(-1 — 칸 밖)은 NaN으로 번져 아래에서 걸린다
+  const l = Math.hypot(sx, sy, sz);
+  return l > 0 && l < Infinity ? [sx / l, sy / l, sz / l] : null;
 }
 
 /**
