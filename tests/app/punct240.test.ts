@@ -50,7 +50,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['phoneQuery = media(`${NARROW_MQ}, (pointer: coarse) and', 'code'],
     ['bandQuery = media(`${NARROW_MQ}, (pointer: coarse)`)', 'code'],
     ['`그리기: ${label}`', 'dict'],
-    ["formatBytes(e.size), ' · ', h('span'", 'same'],
+    // 382차: 시각 글 칸(at)은 줄 앞에서 만들어 쥔다(바뀌는 때에 그 칸 글만 고쳐 씀 — recentclock382), 가름 「 · 」은 그대로
+    ["formatBytes(e.size), ' · ', at)", 'same'],
     // 342차: 이름은 가둘 글이면 FSI…PDI로(isolateText — bidi342), 가름 글자는 그대로
     ['`최근 문서에서 지우기: ${isolateText(e.name)}`', 'dict'],
     ['`${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`', 'dict'],

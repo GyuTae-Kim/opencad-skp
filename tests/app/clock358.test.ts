@@ -39,6 +39,7 @@ const SITES: Site[] = [
   { file: 'src/app/app.ts', has: 'lockPressedAt = ', clock: 'mono', why: '① 방향 잠금 단추 손가락 누름 시각(뒤따르는 click 1초 거르기)' },
   { file: 'src/app/app.ts', has: 'now() - lockPressedAt', clock: 'mono', why: '① 방향 잠금 click 거르기 1초' },
   { file: 'src/app/app.ts', has: 'const now = ', clock: 'wall', why: '② 최근 문서 목록 그리기의 지금(방금·n분 전·날짜 — 저장 시각이 벽시계)' },
+  { file: 'src/app/app.ts', has: 'this.tickRecent(Date.now())', clock: 'wall', why: '② 최근 문서 줄 시각 글을 바뀌는 때에 고쳐 쓸 때의 지금(382차 — 저장 시각이 벽시계)' },
   { file: 'src/app/app.ts', has: 'const t = ', clock: 'mono', why: '① 가운데 단추 두 번 누름 420 ms' },
   { file: 'src/app/app.ts', has: 'this.lastUp = {', clock: 'mono', why: '① 3D 누른 자리의 시각' },
   { file: 'src/app/app.ts', has: 'this.lastUp.t', clock: 'mono', why: '① 누른 자리 1초 안(안내 고르기)' },
@@ -145,7 +146,8 @@ describe('358차 (A) 시간 재기 — 차이·제한은 단조 시계, 시각 �
     for (const x of SITES) if (used.get(x) !== 1) bad.push(`표 ${x.file} 「${x.has}」 맞은 줄 ${used.get(x) ?? 0}(하나여야)`);
     expect(bad, bad.join('\n')).toEqual([]);
     const n = (c: Clock): number => found.filter((s) => s.clock === c).length;
-    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([26, 9, 13, 4]);
+    // 382차: 벽 9 → 10(최근 문서 줄 시각 글 고쳐 쓰기 — tickRecent)
+    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([27, 10, 13, 4]);
   });
 
   it('(1) 판정: 벽시계 자리는 모두 ② 보이기·저장, 단조·대체 꼴은 ① 차이·제한 — 대체 꼴은 한 줄 한 꼴(두 시계를 섞어 빼지 않음 ③④)', () => {

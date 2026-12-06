@@ -107,7 +107,7 @@ import {
   type StoredLayout,
 } from './layout';
 import { Panel, loadFailText, offlineText, reloadButton, retryButton, type PanelHost } from './panel';
-import { RecentStore, canKeepRecent, nameOfRecentId, recentTimeText, type RecentEntry } from './recent';
+import { RecentStore, canKeepRecent, nameOfRecentId, recentNextChange, recentTimeText, type RecentEntry } from './recent';
 import { sceneHasGeometry, type ParseResult } from './protocol';
 import { deviceHints, textureLimitsFor, type TextureLimits } from './texlimits';
 import { THEME_CHOICES, applyThemeChoice, readStoredTheme, resolveTheme, storeTheme, systemPrefersDark, themeChoiceOf, type ThemeChoice, type ThemeName } from './theme';
@@ -485,6 +485,9 @@ export class SkpViewerApp implements PanelHost {
   private readonly recentList = h('ul', { class: 'recent-list', role: 'list' });
   /** 최근 문서 줄 열기 단추 id 차례(316차 — ✕의 설명) */
   private recentSeq = 0;
+  /** 382차: 그린 줄마다 [시각 글 칸, 줄 시각, 쓴 글]과 그 글이 다음에 바뀔 때 고쳐 쓰는 시계(tickRecent) */
+  private recentTimes: [HTMLElement, number, string][] = [];
+  private recentClock?: ReturnType<typeof setTimeout>;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -988,20 +991,42 @@ export class SkpViewerApp implements PanelHost {
     const now = Date.now();
     // 다시 그리면 누른 ✕·찾지 못해 지운 줄의 열기가 빠지고 「모두 지우기」는 숨는 카드에 남는다 — 초점이 카드 안이었으면 그 자리에 온 줄의 열기,
     // 줄이 없으면 처음 화면 첫 버튼(「파일 열기」)으로(188차 — 초점이 문서로 빠졌다)
+    this.recentTimes = [];
     const back = keepRowFocus(this.recentCard, this.recentList, () => this.els.start.querySelector('button'));
     this.recentList.replaceChildren(...list.map((e) => this.recentRow(e, now)));
     this.recentCard.hidden = !list.length;
     back();
+    this.tickRecent(now);
+  }
+
+  /**
+   * 382차(DWG 484 꼴): 처음 화면을 켜 둔 채 시간이 흐르면 줄 시각 글(방금·n분 전·n시간 전 → 날짜)이 그린 때 값으로 남았다(375차는 탭이 다시 보일 때만 다시 그림) —
+   * 가장 먼저 바뀌는 줄의 그때(recentNextChange)에 시계 하나를 걸어, 울리면 바뀐 줄 글만 그 자리에서 고쳐 쓰고(저장소 다시 읽기·줄 새로 만들기 0 — 초점 그대로) 다음 때로 다시 건다.
+   * 처음 화면이 숨었거나(문서 열림) 탭이 숨었으면 쓰지도 걸지도 않는다(돌아오면 375차 다시 그리기가 다시 건다). 하루 넘은 줄(날짜)만이면 시계 0, 한 번에 하루까지(setTimeout 한도)
+   */
+  private tickRecent(now: number): void {
+    clearTimeout(this.recentClock);
+    if (this.els.start.hidden || document.hidden) return;
+    let wait = Infinity;
+    for (const r of this.recentTimes) {
+      const s = recentTimeText(r[1], now);
+      if (s !== r[2]) r[0].textContent = r[2] = s;
+      wait = Math.min(wait, recentNextChange(r[1], now));
+    }
+    if (wait < Infinity) this.recentClock = setTimeout(() => this.tickRecent(Date.now()), Math.min(wait, 86_400_000));
   }
 
   private recentRow(e: RecentEntry, now: number): HTMLElement {
+    const when = recentTimeText(e.time, now);
+    const at = h('span', {}, when);
+    this.recentTimes.push([at, e.time, when]);
     const open = h(
       'button',
       { class: 'recent-open' },
       h('span', { class: 'recent-icon', html: icon('open', 18) }),
       h('span', { class: 'recent-name', translate: 'no' }, e.name),
       // 크기와 시각은 따로 번역되게 나눈다(독일어 "vor 3 Min."이 크기 앞으로 가지 않게)
-      h('span', { class: 'recent-meta' }, formatBytes(e.size), ' · ', h('span', {}, recentTimeText(e.time, now))),
+      h('span', { class: 'recent-meta' }, formatBytes(e.size), ' · ', at),
     );
     open.addEventListener('click', () => void this.openRecent(e));
     // 316차: ✕의 설명은 그 줄 열기 단추(이름·크기·시각) — 고쳐 저장한 같은 이름·다른 크기 두 줄의 ✕ 이름이 같았다(WCAG 2.4.6). id는 그릴 때마다 차례로(문서에 하나)
