@@ -25,6 +25,19 @@ export interface ZipItem {
   truncated?: boolean;
 }
 
+/**
+ * 363차: 한도 판정(그림·스타일 XML)에 쓸 원래 크기. 목록의 크기 칸이 형식상 나올 수 있으면 그 값, 아니면 깨진 칸으로 보고 압축 크기(받을 바이트)로 어림한다 —
+ * 저장(0) 항목은 원래 크기가 압축 크기와 같고, DEFLATE(8)는 압축 바이트 n개가 많아야 n × 1032 + 1024바이트로 풀린다(src/inflate.ts plausible·
+ * src/modelstream.ts maxInflatedSize와 같은 규칙). 받은 뒤 실제 길이로 다시 보는 곳(그림 한도)은 그대로. 전에는 크기 칸만 깨진 멀쩡한 무늬·스타일을
+ * 「너무 크다」며 건너뛰었다. 모르는 방식은 칸 그대로(읽을 때 「지원하지 않는 ZIP 압축 방식」)
+ */
+export function zipSizeHint(item: ZipItem): number {
+  const { method, size, compressedSize: n } = item;
+  if (method === 0) return n;
+  if (method === 8 && size > n * 1032 + 1024) return n;
+  return size;
+}
+
 const utf8 = new TextDecoder('utf-8');
 const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
 
