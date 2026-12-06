@@ -209,14 +209,27 @@ export function xfNormal(m: ArrayLike<number>, n: readonly number[]): Vec3 | nul
   ]);
 }
 
-/** 평면 a·x+b·y+c·z+d = 0(남는 쪽 ≥ 0)을 m으로 옮긴 세계 평면((a,b,c) 단위). 못 하면 null */
+/**
+ * 평면 a·x+b·y+c·z+d = 0(남는 쪽 ≥ 0)을 m으로 옮긴 세계 평면((a,b,c) 단위). 못 하면 null.
+ * 394차: 평면 옮기기는 M⁻ᵀ라 3×3 행렬식이 0인(0 배율·한 축 0 배율 — 뒤집을 수 없는) 행렬은 null — 법선이 납작해진 축이면 여인수가 0이 아니어서
+ * 상(像) 평면으로 「옮겨져」 활성이면 z < 0을 경고 없이 잘랐다. 법선은 여인수 길이로 나눠(xfNormal의 1e-12 문턱 없이) 작은 배율(1e-6)도 옮긴다
+ */
 export function xfPlane(m: ArrayLike<number>, plane: readonly number[]): [number, number, number, number] | null {
   const n = [plane[0]!, plane[1]!, plane[2]!];
   const l2 = dot(n, n);
   if (!(l2 > 0) || !Number.isFinite(plane[3])) return null;
+  const { k, det } = cofactor(m);
+  if (det === 0 || !Number.isFinite(det)) return null;
+  const s = det < 0 ? -1 : 1;
+  const v: Vec3 = [
+    s * (k[0]! * n[0]! + k[3]! * n[1]! + k[6]! * n[2]!),
+    s * (k[1]! * n[0]! + k[4]! * n[1]! + k[7]! * n[2]!),
+    s * (k[2]! * n[0]! + k[5]! * n[1]! + k[8]! * n[2]!),
+  ];
+  const l = len(v);
   const p0 = xfPoint(m, mulS(n, -plane[3]! / l2));
-  const n2 = xfNormal(m, n);
-  if (!n2 || !isVec(p0)) return null;
+  if (!(l > 0) || !Number.isFinite(l) || !isVec(p0)) return null;
+  const n2: Vec3 = [v[0] / l, v[1] / l, v[2] / l];
   return [n2[0], n2[1], n2[2], -dot(n2, p0)];
 }
 
