@@ -62,8 +62,8 @@ const VOID_SITES: Record<string, How> = {
       LIST,
     ],
   },
-  // P6 최근 목록 다시 그리기·저장·남은 공유 사본 지우기
-  'app.ts this.refreshRecent': { n: 3, inner: [LIST] },
+  // P6 최근 목록 다시 그리기·저장·남은 공유 사본 지우기. 375차: 탭이 다시 보일 때 처음 화면 목록 다시 그리기 하나(조이스틱 숨김 듣기의 보임 갈래 — recenttime375)
+  'app.ts this.refreshRecent': { n: 4, inner: [LIST] },
   'app.ts this.keepRecent': { n: 1, inner: [KEEP_RECENT] },
   'app.ts this.recent.sweepShared': { n: 1, inner: [['src/app/recent.ts', 'sweepShared']] },
   // P3 최근 문서 다시 열기

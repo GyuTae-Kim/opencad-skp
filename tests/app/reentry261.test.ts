@@ -33,7 +33,8 @@ const VOID_CALL = /void this\.[a-zA-Z]+\(/;
 const VOIDS: Record<string, number> = {
   // 예제 열기 둘·파일 고르기·끌어다 놓기·최근 목록 그리기 셋·최근 문서 열기·최근 문서 남기기·측정 도구 만들기,
   // 317차 +2: 최근 문서 지우기 둘(✕·「모두 지우기」 — dropRecent; 옛 `void this.recent.remove(`·`clear(`는 이 꼴에 걸리지 않았다. 두 번 누름은 아래 실제 앱 시험)
-  'app/app.ts': 12,
+  // 375차 +1: 탭이 다시 보일 때 처음 화면 최근 목록 다시 그리기(refreshRecent — 겹쳐 불러도 마지막 목록으로 그림, reentry 아래 실제 앱 시험·recenttime375)
+  'app/app.ts': 13,
   // 안내 모두 고르기(메뉴 — 동기, 돌려받은 참거짓만 버림)
   'app/measure.ts': 1,
   // 손질 결과 주기 둘(쥐어 둔 결과·손질이 끝난 결과)

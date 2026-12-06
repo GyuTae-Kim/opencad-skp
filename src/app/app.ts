@@ -762,7 +762,11 @@ export class SkpViewerApp implements PanelHost {
       h('div', { class: 'mb-acts' }, walkBtn, gravityBtn, collideBtn, twoPointBtn, camClose),
     );
     // 295차: 탭이 숨으면(닫기·떠나기) 가르개 화살표 되풀이로 미룬 크기를 곧바로 쓴다(조이스틱의 숨김 듣기 하나 — 새 듣개 없이)
-    this.stick = new WalkStick((i) => this.viewer?.setWalkInput(i), () => this.layoutHeld?.());
+    // 375차: 탭이 다시 보이면 처음 화면(문서 없음)의 최근 문서 목록을 다시 그린다(조이스틱의 숨김 듣기 — 새 듣개 없이). 줄 시각 글(「방금」·「n분 전」)이
+    // 그린 때 값으로 남아 다음 날 돌아와도 「방금」이었고, 그 사이 다른 탭이 연 문서도 없었다. 문서가 열려 처음 화면이 숨었으면 읽지 않는다
+    this.stick = new WalkStick((i) => this.viewer?.setWalkInput(i), () => this.layoutHeld?.(), () => {
+      if (!this.els.start.hidden) void this.refreshRecent();
+    });
     // 새 판 알림(서비스 워커가 새 판을 받아 기다릴 때)
     const updLater = h('button', { class: 'mini-btn' }, '나중에');
     const updateBar = h(

@@ -28,10 +28,14 @@ export class WalkStick {
   private readonly knob: HTMLElement;
   private active: number | null = null;
 
-  /** onHidden(295차): 탭이 숨을 때(아래 숨김 듣기 — 앱이 미룬 저장을 곧바로 쓴다, 새 듣개 없이) */
+  /**
+   * onHidden(295차): 탭이 숨을 때(아래 숨김 듣기 — 앱이 미룬 저장을 곧바로 쓴다, 새 듣개 없이).
+   * onShown(375차): 다시 보일 때(같은 듣기 — 앱이 처음 화면 최근 문서 줄의 시각 글을 다시 그린다)
+   */
   constructor(
     private readonly onInput: (i: { forward: number; right: number }) => void,
     private readonly onHidden?: () => void,
+    private readonly onShown?: () => void,
   ) {
     this.knob = h('div', { class: 'stick-knob' });
     this.el = h('div', { class: 'walk-stick', role: 'application', 'aria-label': '걷기 조이스틱: 위로 끌면 앞으로, 옆으로 끌면 옆으로 걷습니다', hidden: true }, this.knob);
@@ -83,6 +87,7 @@ export class WalkStick {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden' && this.active !== null) this.release();
       if (document.visibilityState === 'hidden') this.onHidden?.();
+      else if (document.visibilityState === 'visible') this.onShown?.();
     });
   }
 
