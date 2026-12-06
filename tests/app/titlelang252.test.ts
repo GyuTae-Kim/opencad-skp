@@ -11,6 +11,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAX_FILE_BYTES } from '../../src/app/format';
+import { fastClosest } from './fast-closest';
+
+// 366차(시간만 — 시험·단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 하고 같은 DOM 판 동안 답을 기억한다(번역층이 언어를 바꿀 때마다
+// 글 마디마다 부르는 closest의 선택자 다시 풀기 — 275·276·279차 uilang 꼴, tests/app/fast-closest.ts)
+fastClosest({ memo: true });
 
 type AppModule = typeof import('../../src/app/app');
 type I18nModule = typeof import('../../src/app/i18n');
