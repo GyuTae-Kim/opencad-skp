@@ -23,8 +23,8 @@ import { fastClosest } from './fast-closest';
 import { rowDoc } from './rowdoc';
 
 // 292차(시간만 — 시험·단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로(태그 1,000줄을 독일어로 옮기고 영어로 다시 옮기는 번역층이 글 마디마다 부르는
-// closest의 선택자 다시 풀기 — 275·276차 uilang 꼴, tests/app/fast-closest.ts)
-fastClosest();
+// closest의 선택자 다시 풀기 — 275·276차 uilang 꼴, tests/app/fast-closest.ts). 367차: 같은 DOM 판 동안 답을 기억(279차 memo — 시간만, 답은 같다)
+fastClosest({ memo: true });
 
 const noop = (): void => {};
 const host: PanelHost = {
