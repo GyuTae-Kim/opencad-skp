@@ -21,11 +21,12 @@ const TOP = Object.entries(weights)
   .map(([f]) => f);
 /**
  * 355차 셈: 시험마다 도는 덩이 안 src·site 글 읽기 자리. kbd·filenames는 시험마다 다른 소스 줄을 보는 정적 시험(되풀이 몫 파일 시간 1% 밑 — 둠),
- * sweep·biglist352는 한 시험 한 자리(되풀이 아님)
+ * sweep·biglist352는 한 시험 한 자리(되풀이 아님). 370차 무게표로 상위 20에 든 measure는 시험마다 다른 app.ts·measure.ts 줄을 보는 정적 시험 셋(250 KB 안팎 읽기 셋 — 파일 시간 1% 밑 — 둠)
  */
 const SEEN: Record<string, number> = {
   'tests/app/kbd.test.ts': 20,
   'tests/app/filenames.test.ts': 3,
+  'tests/app/measure.test.ts': 3,
   'tests/sweep.test.ts': 1,
   'tests/app/biglist352.test.ts': 1,
 };
