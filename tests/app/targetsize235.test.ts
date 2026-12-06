@@ -352,6 +352,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/**
+ * 예제 파일 바이트(앱의 「예제 열기」와 같은 모형)는 파일에 한 번 만든다(368차 — collect·treeApp이 부를 때마다 여섯 번 새로 만들던 것, 읽기만 하므로 같은 바이트;
+ * 해석·문서는 시험마다 바뀌는 상태라 부를 때마다 새로 — uilang238·bidi342 꼴)
+ */
+const SAMPLE = sampleSkpBytes(undefined, (s) => s);
+
 /** 앱은 만들 때 미디어 질의(좁은 화면·휴대폰·손가락)를 잡는다 — 그 꼴의 matchMedia로 */
 const stubMedia = (m: Form): void => {
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: mediaMatch(q, m), media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
@@ -377,7 +383,7 @@ async function collect(m: Form): Promise<Map<Element, Reach | 'none'>> {
     });
   take();
   // 예제 문서(앱의 「예제 열기」와 같은 모형) — 장면 탭·상태 막대·패널
-  const bytes = sampleSkpBytes(undefined, (s) => s);
+  const bytes = SAMPLE;
   const d = createDoc(SAMPLE_NAME, bytes.length, { scene: skpToScene(bytes, { name: SAMPLE_NAME, outline: true }), ms: 12 });
   a.doc = d;
   a.refreshChrome();
@@ -482,7 +488,7 @@ async function treeApp(m: Form): Promise<{ a: Inner; d: SkpDoc; rows: HTMLElemen
   const app = new SkpViewerApp(root);
   app.mount();
   const a = app as unknown as Inner;
-  const bytes = sampleSkpBytes(undefined, (s) => s);
+  const bytes = SAMPLE;
   const d = createDoc(SAMPLE_NAME, bytes.length, { scene: skpToScene(bytes, { name: SAMPLE_NAME, outline: true }), ms: 12 });
   a.doc = d;
   d.panelTab = 'outline';
