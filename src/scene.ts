@@ -2577,7 +2577,12 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         break;
       }
       const plane = Array.isArray(sp.plane) && sp.plane.length >= 4 ? A.xfPlane(m, sp.plane) : null;
-      if (!plane) continue;
+      if (!plane) {
+        // 393차: 평면 칸 자체가 그릴 수 없는 값(유한하지 않음 — 읽기가 그대로 넘김·0 길이 법선)이면 392차와 같은 깨진 단면(경고)
+        const q = sp.plane;
+        if (!(Array.isArray(q) && q.length >= 4 && q.slice(0, 4).every(Number.isFinite) && q[0]! * q[0]! + q[1]! * q[1]! + q[2]! * q[2]! > 0)) brokenSections++;
+        continue;
+      }
       // 392차(그물 밖 칸 셈): 평면에서 원점에 가장 가까운 점(단위 법선 × −거리)이 그릴 수 있는 좌표가 아니면(pointOk — 2^64) 그 단면만 뺀다.
       // 거리 칸이 나올 수 없는 값(−1e300·−2^65)인 활성 단면은 앱·코어를 그대로 지나 모형 전체를 잘라 경고 없이 빈 화면이었다
       if (!pointOk(-plane[3] * plane[0], -plane[3] * plane[1], -plane[3] * plane[2])) {
