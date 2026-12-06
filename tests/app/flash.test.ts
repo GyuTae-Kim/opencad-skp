@@ -170,7 +170,8 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
     // (293차 +1: 여러 파일을 놓으면 연 뒤 「놓은 파일 N개 가운데 "이름"만 열었습니다」 — 가벼운 안내, 떠 있는 해석 경고는 덮지 않는다)
     // (311차 +1: 그릴 것이 모두 숨긴 형상인 모형을 연 뒤 손상 알림이 없으면 워커가 만든 안내(res.empty — 빈 장면 꼴 info) — 사용자가 연 파일의 결과라 무거운 글)
     // (317차 +1: 최근 문서를 지운 뒤 「최근 문서에서 지웠습니다」와 되돌리기 — 사용자가 누른 일의 결과라 무거운 글, light 셈 그대로)
-    expect(app.match(/this\.showNotice\(/g)).toHaveLength(22);
+    // (362차 +1: 파일 목록이 빈 끌어 놓기 — 「놓은 것에 파일이 없었습니다 …」 경고, 사용자가 놓은 일의 결과라 무거운 글(공유 받기에 파일이 없을 때처럼), light 셈 그대로)
+    expect(app.match(/this\.showNotice\(/g)).toHaveLength(23);
     // (252차: 언어 사전이면 이름 조각의 언어 — 넷째 인자가 언어 코드, WCAG 3.1.2. 313차: 글 칸은 연결이 끊겼으면 그 까닭 — offlineText, 연결됐으면 전처럼 빈 글)
     expect(app).toMatch(/\n {4}this\.showNotice\('error', loadFailText\(name, key === name \? undefined : key\), offlineText\(\)\);\n/);
     expect(app.match(/this\.showNotice\([^\n]*, (?:true|kind === 'info')\)/g)).toHaveLength(5);

@@ -484,6 +484,9 @@ describe('293차 실제 앱: 끌어 놓기 견딤 — 파일이 아닌 끌기·�
     const drop = drag('drop', empty);
     await settle();
     if (!over.defaultPrevented || !drop.defaultPrevented || coverUp() || !idle() || a.doc !== prev) bad.push(`빈 파일 목록: 위 ${over.defaultPrevented} · 놓기 ${drop.defaultPrevented} · 덮개 ${coverUp()} · 여는 중 ${!idle()} · 문서 ${a.doc === prev ? '그대로' : '바뀜'}`);
+    // 362차: 빈 파일 목록은 경고 하나(전에는 말없이 끝남 — 자세한 것은 emptydrop362). 다음 놓기의 알림을 기다리기 전에 닫는다
+    if (!noticeText().includes('놓은 것에 파일이 없었습니다')) bad.push(`빈 파일 목록: 알림 「${noticeText()}」 — 경고여야`);
+    a.closeNotice();
     failRead = new DOMException('A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError');
     const dir = filesOf(new File([new Uint8Array(96)], 'drawings'));
     drag('dragenter', dir);

@@ -334,6 +334,7 @@
   "노드가 많아 {0}단계부터는 목록에 넣지 않았습니다(그 안을 누르면 {1}단계 항목을 고릅니다).": "Wegen vieler Knoten sind Ebenen ab {0} nicht in der Liste (ein Drücken darin wählt das Element der Ebene {1}).",
   "녹색 축에": "Auf grüner Achse",
   "놓으면 엽니다": "Öffnet sich beim Loslassen",
+  "놓은 것에 파일이 없었습니다. 파일로 저장한 뒤 다시 놓거나 \"열기\"로 골라 주세요.": "Das Abgelegte enthielt keine Datei. Speichern Sie es als Datei und legen Sie es erneut ab oder wählen Sie es mit „Öffnen“.",
   "놓은 파일 {0}개 가운데 \"{1}\"만 열었습니다": "Von {0} abgelegten Dateien wurde nur „{1}“ geöffnet",
   "놓인 수": "Anzahl platziert",
   "누르기: 고르기(펼친 단계) · Alt+누르기: 가장 안쪽 · 두 번 누르기: 한 단계 들어가기": "Klicken: auswählen (aufgeklappte Ebene) · Alt+Klick: innerste · Doppelklick: eine Ebene hinein",
