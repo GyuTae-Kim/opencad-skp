@@ -25,7 +25,7 @@ import { buildSceneParts, type ScenePbr, type SceneTexture } from './scene';
 import { axesMeta, cameraMeta, edgeColoringFor, locationMeta, pagesMeta, shadowMeta, styleFor, unitsFor } from './scene-meta';
 import { parseStyleXml } from './styles';
 import { blobSource, HEAD_BYTES, readSourceDirectory, SourceItems, type SkpSource } from './range';
-import { findSkpZipItems, readZipItem, readZipItemPartial, runZipReads, runZipReadsAsync, zipItemData, type ZipItem, type ZipReads } from './zip';
+import { findSkpZipItems, readZipItem, readZipItemPartial, runZipReads, runZipReadsAsync, zipItemData, zipSizeHint, type ZipItem, type ZipReads } from './zip';
 
 export { readSkpHeader, type SkpHeader } from './header';
 export { readModelDat, type SkpModel } from './model';
@@ -655,12 +655,13 @@ function* packageReads(found: FoundZip, st: Start, opts: Pick<SkpOptions, 'textu
     }
     const text = new TextDecoder('utf-8');
     progress(0.1, '재질 읽는 중');
-    plan?.(dir.filter((it) => (STYLE_XML.test(it.name) && it.size <= MAX_STYLE_XML_BYTES) || MATERIAL_XML.test(it.name)));
+    // 363차: 스타일 글 한도는 zipSizeHint로(형식상 나올 수 없는 깨진 크기 칸이면 압축 크기 — 전에는 그 값만 보고 멀쩡한 스타일을 건너뛰었다)
+    plan?.(dir.filter((it) => (STYLE_XML.test(it.name) && zipSizeHint(it) <= MAX_STYLE_XML_BYTES) || MATERIAL_XML.test(it.name)));
     for (const item of dir) {
       const sm = STYLE_XML.exec(item.name);
       if (sm) {
         // 한 파일 16 MiB까지(참조 해석기와 같은 한도 — 스타일 글은 보통 수십 KB)
-        if (item.size > MAX_STYLE_XML_BYTES) {
+        if (zipSizeHint(item) > MAX_STYLE_XML_BYTES) {
           warnings.push(`스타일 파일이 너무 커서 건너뛰었습니다: ${item.name}`);
           continue;
         }

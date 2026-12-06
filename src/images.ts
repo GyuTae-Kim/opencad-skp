@@ -18,7 +18,7 @@ import { readSkpHeader } from './header';
 import { parseMaterialPbr, parseMaterialXml, pbrFiles, type SkpMaterialInfo, type SkpPbrRole } from './materials';
 import type { MfcImageRef } from './mfcstate';
 import { mfcImageRefs } from './mfcmodel';
-import { findSkpZipItems, runZipReads, type ZipItem, type ZipReads } from './zip';
+import { findSkpZipItems, runZipReads, zipSizeHint, type ZipItem, type ZipReads } from './zip';
 
 export interface SkpImage {
   /** 꾸러미 안 경로 */
@@ -205,9 +205,14 @@ export interface SkpPbrReads {
   readonly limits: ImageLimits;
 }
 
-/** 이 그림을 넣으면 한도를 넘는지(꾸러미 목록의 크기로 — 받은 바이트의 크기는 받은 뒤 다시 본다) */
-const overLimit = (w: ImageWant, count: number, total: number, l: ImageLimits): boolean =>
-  count >= l.maxCount || w.item.size > l.maxEach || w.item.compressedSize > l.maxEach || total + w.item.size > l.maxTotal || !!w.item.truncated;
+/**
+ * 이 그림을 넣으면 한도를 넘는지(꾸러미 목록의 크기로 — 받은 바이트의 크기는 받은 뒤 다시 본다).
+ * 363차: 목록 크기는 zipSizeHint로 — 형식상 나올 수 없는 깨진 크기 칸이면 압축 크기로 어림(전에는 그 값만 보고 멀쩡한 무늬를 건너뛰었다)
+ */
+const overLimit = (w: ImageWant, count: number, total: number, l: ImageLimits): boolean => {
+  const size = zipSizeHint(w.item);
+  return count >= l.maxCount || size > l.maxEach || w.item.compressedSize > l.maxEach || total + size > l.maxTotal || !!w.item.truncated;
+};
 
 /**
  * 미리 읽기 차례 어림(48차): 그림마다 목록의 크기만큼 받는다고 보고 readWants와 같은 한도를 건다.
@@ -226,7 +231,7 @@ function planWants(wants: readonly ImageWant[], count: number, total: number, mo
     if ((w.kind === 'preview' && model) || overLimit(w, n, sum, l)) continue;
     list.push(w.item);
     n++;
-    sum += w.item.size;
+    sum += zipSizeHint(w.item);
     if (w.kind === 'model' || w.kind === 'preview') model = true;
   }
   return list;
