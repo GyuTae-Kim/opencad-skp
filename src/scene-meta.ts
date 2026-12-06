@@ -106,8 +106,11 @@ export function cameraMeta(c: SkpCamera | undefined, scale: number): SkpCameraMe
   if (!c || !point3(c.eye) || !point3(c.target) || !(Number.isFinite(scale) && scale !== 0)) return undefined;
   const eye: Vec3 = [c.eye[0] * scale, c.eye[1] * scale, c.eye[2] * scale];
   const target: Vec3 = [c.target[0] * scale, c.target[1] * scale, c.target[2] * scale];
+  // 389차(값 칸 셈 — 2020 이하 장면 카메라 눈 1e-300): 눈–대상 거리·위 길이도 평행 높이와 같은 아래 한도(2^-64 인치) — 0보다 크기만 하면
+  // 1e-300 거리가 Float32에서 0이 되어 화면 행렬이 NaN(그림이 사라짐). 거리는 눈 = 목표처럼 카메라 없음, 위는 기본
+  if (!(Math.hypot(c.eye[0] - c.target[0], c.eye[1] - c.target[1], c.eye[2] - c.target[2]) >= 2 ** -64)) return undefined;
   if (!(Math.hypot(eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]) > 0)) return undefined;
-  const up: Vec3 = point3(c.up) && Math.hypot(c.up[0], c.up[1], c.up[2]) > 0 ? [c.up[0], c.up[1], c.up[2]] : [0, 0, 1];
+  const up: Vec3 = point3(c.up) && Math.hypot(c.up[0], c.up[1], c.up[2]) >= 2 ** -64 ? [c.up[0], c.up[1], c.up[2]] : [0, 0, 1];
   const out: SkpCameraMeta = { eye, target, up, perspective: c.perspective !== false };
   if (out.perspective) {
     if (c.fov !== undefined && Number.isFinite(c.fov) && c.fov > 0 && c.fov < 180) out.fovY = c.fov;
