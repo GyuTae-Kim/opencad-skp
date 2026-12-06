@@ -19,7 +19,7 @@
 
 import { edgesFrom, emptyEdges, emptyFaces, facesFrom } from './entities';
 import type { SkpHeader } from './header';
-import type { SkpMaterialInfo } from './materials';
+import { tileSizeOk, type SkpMaterialInfo } from './materials';
 import {
   FLAG_HIDDEN,
   FLAG_SMOOTH,
@@ -27,6 +27,7 @@ import {
   matrixFrom13,
   placementOk,
   pointOk,
+  texMatrixOk,
   type SkpAttr,
   type SkpAttrDicts,
   type SkpBehavior,
@@ -929,7 +930,8 @@ class Decoder {
     };
     // 무늬 크기: 2021+ material.xml의 xScale·yScale과 같은 뜻(인치). 0·음수·수가 아니면 1인치(2021+ 읽기와 같게)
     if (textured) {
-      const size = (v: number): number => (Number.isFinite(v) && v > 0 ? v : 1);
+      // 388차: 2^-64 ~ 2^64 인치 밖(아주 작거나 큰 크기 — materials.ts tileSizeOk)도 1인치(그리면 1 / 크기가 무늬 좌표를 무한으로)
+      const size = (v: number): number => (tileSizeOk(v) ? v : 1);
       out.tile = { width: size(width), height: size(height), average: [avg[0]!, avg[1]!, avg[2]!] };
     }
     if (texture) out.texture = texture;
@@ -1370,7 +1372,8 @@ class Decoder {
       const map = (v: readonly number[], flags: number, mat: number | undefined): SkpTextureMap | undefined => {
         if (!(flags & 1) || mat === undefined || !this.materials[mat]?.info.texture) return undefined;
         const m = v.slice(0, 9);
-        return m.length === 9 && m.every(Number.isFinite) ? { kind: 0, matrix: Float64Array.from(m) } : undefined;
+        // 388차: 유한하지만 나올 수 없는 칸(2^64 넘음 — model.ts texMatrixOk)도 유한하지 않을 때와 같이 위치 없음(기본 투영 — 그리면 무늬 좌표가 무한)
+        return m.length === 9 && texMatrixOk(m) ? { kind: 0, matrix: Float64Array.from(m) } : undefined;
       };
       const fm = map(t.front, t.frontFlags, f.front);
       const bm = map(t.back, t.backFlags, f.back);

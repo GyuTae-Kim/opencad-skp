@@ -811,6 +811,12 @@ export function readFaceItem(r: TlvReader, start: number, end: number, s: ItemRe
     } catch {
       s.warn('깨진 무늬 투영을 건너뛰었습니다(기본 투영으로 칠합니다)');
     }
+    // 388차: 나올 수 없는 행렬 칸(유한하지 않거나 2^64 넘음 — texMatrixOk)도 깨진 투영과 같다(그 쪽은 기본 투영 — 그리면 무늬 좌표가 무한)
+    const badFront = !!frontMap && !texMatrixOk(frontMap.matrix);
+    const badBack = !!backMap && !texMatrixOk(backMap.matrix);
+    if (badFront) frontMap = undefined;
+    if (badBack) backMap = undefined;
+    if (badFront || badBack) s.warn('깨진 무늬 투영을 건너뛰었습니다(기본 투영으로 칠합니다)');
   }
   faceTable.add(loops, loopEdges, r.f64(planeN, 0), r.f64(planeN, 1), r.f64(planeN, 2), b.flags, b.material, back, b.layer, b.id, attrs, frontMap, backMap);
 }
@@ -858,6 +864,16 @@ export function placementOk(m: ArrayLike<number>): boolean {
  */
 export function pointOk(x: number, y: number, z: number): boolean {
   return Math.abs(x) <= PLACEMENT_MAX && Math.abs(y) <= PLACEMENT_MAX && Math.abs(z) <= PLACEMENT_MAX;
+}
+
+/**
+ * 388차(값 칸 셈 — 무늬 위치 행렬): 면 무늬 위치 행렬 f64 9개(열 우선 3×3)가 그릴 수 있는 값인지 — 9칸 모두 유한하고 |값|이 PLACEMENT_MAX(2^64) 안.
+ * 깨진 f64가 유한하지만 나올 수 없는 값(3.5e38·-1e300·1e155)으로 남으면 역행렬로 만든 무늬 좌표가 Float32에서 무한이 되었다 — 경고 없이, 같은 그물(재질 묶음)의 멀쩡한 면까지
+ */
+export function texMatrixOk(m: ArrayLike<number>): boolean {
+  if (m.length < 9) return false;
+  for (let i = 0; i < 9; i++) if (!(Math.abs(m[i]!) <= PLACEMENT_MAX)) return false;
+  return true;
 }
 
 /** 잘렸어도 앞부분을 살리는 목록 꼬리표(값 꼬리표는 잘린 내용을 쓰면 안 된다) */
