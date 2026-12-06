@@ -317,14 +317,30 @@ export function idbBackend(given?: IDBFactory): RecentBackend | null {
     });
     return db;
   };
+  /**
+   * 378차: 기록을 연다 — 쥔 연결이 닫혀 있으면(브라우저가 닫음: 사이트 데이터 지움·저장소 오류 — 강제 닫기, transaction()이 InvalidStateError)
+   * 그 연결을 버리고 한 번만 다시 연다. 전에는 판 올림·열기 실패 때만 버려 새로 고칠 때까지 모든 부름이 실패했다(목록이 비고·새로 연 파일을 기억하지 못하고·
+   * 남은 사본을 누르면 거짓 「사본이 지워졌습니다」). 함께 만난 부름은 먼저 다시 연 연결을 함께 쓴다(같은 약속일 때만 버림). 열기 실패·다른 오류는 그대로 던진다
+   */
+  const tx = async (stores: string | string[], mode: IDBTransactionMode): Promise<IDBTransaction> => {
+    const held = open();
+    const d = await held;
+    try {
+      return d.transaction(stores, mode);
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'InvalidStateError')) throw e;
+      if (db === held) db = null;
+      return (await open()).transaction(stores, mode);
+    }
+  };
   const both = [RECENT_STORE, RECENT_DATA_STORE];
   return {
     async entries() {
-      const t = (await open()).transaction(RECENT_STORE, 'readonly');
+      const t = await tx(RECENT_STORE, 'readonly');
       return (await done(t.objectStore(RECENT_STORE).getAll())) as RecentEntry[];
     },
     async put(entry, data) {
-      const t = (await open()).transaction(both, 'readwrite');
+      const t = await tx(both, 'readwrite');
       // 292차: 바이트 쓰기가 바로 던지면(Blob을 받지 않는 저장소 — DataCloneError) 기록을 취소한다 — 전에는 앞의 줄 쓰기만 저절로 적혀,
       // 바이트로 한 번 더도 못 넣으면 넣지 못한 파일이 목록에 남아 누르면 「찾지 못했습니다」였다
       try {
@@ -337,21 +353,21 @@ export function idbBackend(given?: IDBFactory): RecentBackend | null {
       await finished(t);
     },
     async touch(entry) {
-      const t = (await open()).transaction(RECENT_STORE, 'readwrite');
+      const t = await tx(RECENT_STORE, 'readwrite');
       t.objectStore(RECENT_STORE).put(entry);
       await finished(t);
     },
     async data(id) {
-      const t = (await open()).transaction(RECENT_DATA_STORE, 'readonly');
+      const t = await tx(RECENT_DATA_STORE, 'readonly');
       const v = await done(t.objectStore(RECENT_DATA_STORE).get(id));
       return v instanceof Blob ? v : v instanceof ArrayBuffer ? new Blob([v]) : null;
     },
     async dataKeys() {
-      const t = (await open()).transaction(RECENT_DATA_STORE, 'readonly');
+      const t = await tx(RECENT_DATA_STORE, 'readonly');
       return ((await done(t.objectStore(RECENT_DATA_STORE).getAllKeys())) as IDBValidKey[]).filter((k): k is string => typeof k === 'string');
     },
     async remove(ids) {
-      const t = (await open()).transaction(both, 'readwrite');
+      const t = await tx(both, 'readwrite');
       for (const id of ids) {
         t.objectStore(RECENT_STORE).delete(id);
         t.objectStore(RECENT_DATA_STORE).delete(id);
@@ -359,7 +375,7 @@ export function idbBackend(given?: IDBFactory): RecentBackend | null {
       await finished(t);
     },
     async clear() {
-      const t = (await open()).transaction(both, 'readwrite');
+      const t = await tx(both, 'readwrite');
       t.objectStore(RECENT_STORE).clear();
       t.objectStore(RECENT_DATA_STORE).clear();
       await finished(t);
