@@ -176,7 +176,8 @@ describe('325차: 1.3.4 화면 방향 — 잠금·방향 질의·휴대폰 가�
 
   it('(다) 휴대폰 가로 덩이: app.ts phoneQuery와 같은 조건, 패널째 굴림·몸통 최소 96px만 — 큰 칸을 숨기지 않는다', () => {
     expect(read('src/app/app.ts')).toContain(`phoneQuery = media(\`\${NARROW_MQ}, ${LANDSCAPE_MQ}\`)`);
-    const block = RULES.filter((r) => r.media.length === 1 && r.media[0] === LANDSCAPE_MQ);
+    // 397차: 같은 덩이에 좁고 낮은 마우스 창을 더함(같은 아래 시트 — phoneQuery의 NARROW_MQ 갈래 · 높이 500 아래, shortsheet397)
+    const block = RULES.filter((r) => r.media.length === 1 && r.media[0] === `${LANDSCAPE_MQ}, (max-width: 759.98px) and (max-height: 499.98px)`);
     expect(block.map((r) => `${r.sels.join(', ')} { ${r.body.trim().replace(/\s+/g, ' ')} }`), '휴대폰 가로 덩이').toEqual([
       '.panel { overflow-y: auto; }',
       `.pbody { min-height: ${BODY_MIN}px; }`,
