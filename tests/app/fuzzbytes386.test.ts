@@ -111,11 +111,11 @@ describe('386차 바이트 바꿈 퍼즈: 나올 수 없는 배치 행렬을 그
     expect(scene.meshes.map((m) => m.positions.length).reduce((a, b) => a + b, 0)).toBe(good.meshes.map((m) => m.positions.length).reduce((a, b) => a + b, 0));
   });
 
-  it('placementOk: 정직한 배치(단위·먼 이동·큰 확대·w 0과 작은 w)는 받고, 유한하지 않거나 w로 나눈 칸이 2^64를 넘는 배치만 거른다', () => {
+  it('placementOk: 정직한 배치(단위·먼 이동·큰 확대·w 0과 작은 w)는 받고, 유한하지 않거나 w로 나눈 칸이 상한(395차부터 코어 좌표 한도 ÷ 25.4 ≈ 3.94e13 — 전 2^64)을 넘는 배치만 거른다', () => {
     const at = (x: number, w = 1): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0, w];
-    for (const ok of [IDENTITY13, at(1e9), at(-4e8), [1e6, 0, 0, 0, 1e6, 0, 0, 0, 1e6, 0, 0, 0, 1], at(5, 0), at(5, 1e-3), at(5, 1e300), IDENTITY13.slice(0, 12), at(2 ** 64)])
+    for (const ok of [IDENTITY13, at(1e9), at(-4e8), [1e6, 0, 0, 0, 1e6, 0, 0, 0, 1e6, 0, 0, 0, 1], at(5, 0), at(5, 1e-3), at(5, 1e300), IDENTITY13.slice(0, 12), at(3.9e13)])
       expect(placementOk(ok), JSON.stringify(ok)).toBe(true);
-    for (const bad of [at(NaN), at(Infinity), [HUGE, ...at(0).slice(1)], at(1, TINY_W), at(2 ** 65), at(1, 1e-20), IDENTITY13.slice(0, 11)])
+    for (const bad of [at(NaN), at(Infinity), [HUGE, ...at(0).slice(1)], at(1, TINY_W), at(2 ** 65), at(2 ** 64), at(1e16), at(1, 1e-20), IDENTITY13.slice(0, 11)])
       expect(placementOk(bad), JSON.stringify(bad)).toBe(false);
     // 행렬 만들기(matrixFrom13)는 그대로 — w 0·유한하지 않은 w는 1
     expect(Array.from(matrixFrom13(at(5, 0))).slice(12)).toEqual([5, 0, 0, 1]);
