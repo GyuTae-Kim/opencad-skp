@@ -3309,7 +3309,7 @@ export class SkpViewerApp implements PanelHost {
 
   /** 292차: 저장소에 못 쓴 크기 칸(다음 saveLayout이 함께 쓴다) */
   private layoutDue: StoredLayout = {};
-  /** 295차: 가르개 화살표 되풀이로 미룬 크기를 곧바로 쓰기(bindResizer가 둔다 — 탭이 숨을 때 조이스틱의 숨김 듣기가 부른다) */
+  /** 295차: 가르개 화살표 되풀이로 미룬 크기를 곧바로 쓰기, 383차: 포인터 끌기도 끝냄(bindResizer가 둔다 — 탭이 숨을 때 조이스틱의 숨김 듣기가 부른다) */
   private layoutHeld?: () => void;
 
   /** 가르개를 눌러(끌지 않고)·Enter로: 다음 크기 단계(가장 크면 가장 작은 단계로). Home·End는 가장 작게·크게 */
@@ -3378,7 +3378,7 @@ export class SkpViewerApp implements PanelHost {
     el.addEventListener('click', (e) => {
       if (!moved && e.detail < 2) this.stepPanelSize();
     });
-    const end = (e: PointerEvent): void => {
+    const end = (e: Pick<PointerEvent, 'pointerId'>): void => {
       if (!drag || e.pointerId !== drag.id) return;
       // 296차: 끈 크기는 시작한 꼴의 칸으로(전에는 뗄 때 꼴의 칸을 써 — 꼴이 바뀐 뒤 떼면 끈 크기가 저장되지 않았다)
       const n = drag.n;
@@ -3405,8 +3405,11 @@ export class SkpViewerApp implements PanelHost {
       if (!repeat) this.saveLayout();
     };
     // 295차: 미룬 크기는 탭이 숨을 때(닫기·떠나기) 곧바로 — 전에는 멈춘 뒤 0.3초 안에 탭을 닫으면 첫 누름 크기로 남았다. 미룬 것이 없으면 쓰지 않는다
+    // 383차(DWG 485차 꼴): 포인터로 끄는 중 숨으면 취소처럼 끝낸다(끈 크기를 쓰고 끄는 꼴을 거둠). 숨을 때 떼기·취소가 오지 않으면 끈 크기를 쓰지 않아
+    // 숨은 채 탭을 닫으면 잃었고 손잡이 강조(dragging)가 남았으며, 펜은 300차 「단추를 뗀 마우스면 끝냄」 밖이라 같은 펜으로 돌아와 떠서 지나기만 해도 패널이 따라왔다
     this.layoutHeld = (): void => {
       if (held) keySave(false);
+      if (drag) end({ pointerId: drag.id });
     };
     el.addEventListener('keydown', (e) => {
       // 351차(예약 단축키 감사): Alt·⌘·Ctrl과 함께인 키는 브라우저 몫 — Alt+←/→·⌘+←/→(뒤로·앞으로)·Alt+Home(첫 페이지)을 막았다(도움말은 수정 키 없는 화살표·Home·End)
