@@ -1101,6 +1101,8 @@ export class SkpViewerApp implements PanelHost {
       e.preventDefault();
       this.dragDepth = 0;
       this.els.dropCover.hidden = true;
+      // 362차: Files 꼴인데 목록이 빈 놓기(메일 첨부·사진 앱의 약속 파일·폴더를 빈 목록으로 주는 브라우저)는 경고 하나 — 전에는 덮개만 걷히고 말없이 끝났다
+      if (!e.dataTransfer?.files.length) this.showNotice('warn', '놓은 것에 파일이 없었습니다. 파일로 저장한 뒤 다시 놓거나 "열기"로 골라 주세요.', '');
       void this.openFirst(e.dataTransfer?.files ?? []);
     });
     // 293차: 앱이 그린 그림(재질 견본·정보 탭 미리보기·장면 카드·정의 칸)은 끌지 않는다 — 크롬·파이어폭스는 그림 끌기에 'Files'를 실어 「놓으면 엽니다」 덮개가 뜨고

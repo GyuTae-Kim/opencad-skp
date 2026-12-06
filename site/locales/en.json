@@ -334,6 +334,7 @@
   "노드가 많아 {0}단계부터는 목록에 넣지 않았습니다(그 안을 누르면 {1}단계 항목을 고릅니다).": "Because there are many nodes, levels from {0} on are not listed (pressing inside selects the level-{1} item).",
   "녹색 축에": "On green axis",
   "놓으면 엽니다": "Drop to open",
+  "놓은 것에 파일이 없었습니다. 파일로 저장한 뒤 다시 놓거나 \"열기\"로 골라 주세요.": "The drop contained no file. Save it as a file, then drop it again or choose it with \"Open\".",
   "놓은 파일 {0}개 가운데 \"{1}\"만 열었습니다": "Opened only \"{1}\" of the {0} dropped files",
   "놓인 수": "Number placed",
   "누르기: 고르기(펼친 단계) · Alt+누르기: 가장 안쪽 · 두 번 누르기: 한 단계 들어가기": "Click: select (expanded level) · Alt+click: innermost · Double-click: go one level in",
