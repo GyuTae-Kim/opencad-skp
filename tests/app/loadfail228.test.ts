@@ -8,6 +8,7 @@
  * 조각마다 한 시험 앱만 받는다(같은 조각을 두 앱이 동시에 받지 않게 — vitest가 둘째를 self-import로 봄, NC 211차). 기다림은 조건과 마감 시간(vi.waitFor — 공용 규칙 13번).
  * 229차: 다시 시도를 누른 뒤 또 받지 못하면 그 알림 버튼만 「새로 고침」(글은 그대로 하나 — 새 판과 옛 캐시가 엇갈리면 브라우저가 실패한 모듈 받기를 기억해 다시 시도도 받지 못할 수 있다),
  * 새로 고침은 다시 시도를 부르지 않고(jsdom은 탐색하지 않는다 — 콘솔 글은 앱이 남긴 오류 객체만 센다), 다른 길(메뉴·언어 메뉴)로 받으면 떠 있는 그 실패 알림을 닫는다.
+ * 369차(CI — 실시간 기다림): vi.waitFor는 5 ms마다 묻는다(간격을 주지 않으면 vitest 기본 50 ms — 조건이 서도 다음 물음까지 진짜 시계로 기다렸다). 마감(기본 1초)은 그대로.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -90,7 +91,7 @@ describe('228차: 창·예제 조각을 받지 못하면 알림 하나와 다시
     const a = await mount(mod);
     const n = a.els.notice;
     a.openShortcuts();
-    await vi.waitFor(() => expect(n.hidden).toBe(false));
+    await vi.waitFor(() => expect(n.hidden).toBe(false), { interval: 5 });
     expect(n.className).toBe('notice error');
     expect(title(n)).toBe('키보드 바로 가기을(를) 불러오지 못했습니다.');
     expect(text(n)).toBe('');
@@ -105,7 +106,7 @@ describe('228차: 창·예제 조각을 받지 못하면 알림 하나와 다시
     retries(n)[0]!.click();
     expect(n.hidden).toBe(true);
     expect(document.activeElement).toBe(a.els.start.querySelector('button'));
-    await vi.waitFor(() => expect(n.hidden).toBe(false));
+    await vi.waitFor(() => expect(n.hidden).toBe(false), { interval: 5 });
     expect(err).toHaveBeenCalledTimes(2);
     expect(document.querySelectorAll('.notice')).toHaveLength(1);
     // 229차: 다시 시도를 누른 뒤 또 받지 못함 — 글은 그대로 하나, 버튼만 새로 고침(✕는 끝 그대로)
@@ -123,9 +124,9 @@ describe('228차: 창·예제 조각을 받지 못하면 알림 하나와 다시
     // 다른 길(메뉴·? — openShortcuts)로 받을 수 있게 되면 창이 열리고 떠 있던 실패 알림은 닫힌다
     vi.doUnmock('../../src/app/shortcuts');
     a.openShortcuts();
-    await vi.waitFor(() => expect(document.querySelector('.sc-box')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('.sc-box')).not.toBeNull(), { interval: 5 });
     expect(n.hidden).toBe(true);
-    await vi.waitFor(() => expect(a.shortcutsLoading).toBe(false));
+    await vi.waitFor(() => expect(a.shortcutsLoading).toBe(false), { interval: 5 });
     a.shortcutsClose?.();
   });
 
@@ -136,22 +137,22 @@ describe('228차: 창·예제 조각을 받지 못하면 알림 하나와 다시
     a.doc = rowDoc();
     const n = a.els.notice;
     a.savePng();
-    await vi.waitFor(() => expect(n.hidden).toBe(false));
+    await vi.waitFor(() => expect(n.hidden).toBe(false), { interval: 5 });
     expect(title(n)).toBe('그림 저장을(를) 불러오지 못했습니다.');
     expect(text(n)).toBe('');
     expect(err).toHaveBeenCalledTimes(1);
     expect(retries(n)).toHaveLength(1);
-    await vi.waitFor(() => expect(a.exportLoading).toBe(false));
+    await vi.waitFor(() => expect(a.exportLoading).toBe(false), { interval: 5 });
     // 다시 시도도 받지 못하면 알림 하나가 다시 뜬다 — 229차: 버튼만 새로 고침(글 그대로)
     retries(n)[0]!.click();
     expect(n.hidden).toBe(true);
-    await vi.waitFor(() => expect(n.hidden).toBe(false));
+    await vi.waitFor(() => expect(n.hidden).toBe(false), { interval: 5 });
     expect(err).toHaveBeenCalledTimes(2);
     expect(document.querySelectorAll('.notice')).toHaveLength(1);
     expect(retries(n)).toHaveLength(0);
     expect(reloads(n)).toHaveLength(1);
     expect(title(n)).toBe('그림 저장을(를) 불러오지 못했습니다.');
-    await vi.waitFor(() => expect(a.exportLoading).toBe(false));
+    await vi.waitFor(() => expect(a.exportLoading).toBe(false), { interval: 5 });
     a.viewer = null;
     a.doc = null;
   });
@@ -168,7 +169,7 @@ describe('228차: 창·예제 조각을 받지 못하면 알림 하나와 다시
     expect(err).toHaveBeenCalledTimes(1);
     expect(retries(n)).toHaveLength(1);
     retries(n)[0]!.click();
-    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(2), { interval: 5 });
     expect(n.hidden).toBe(false);
     expect(a.els.busy.hidden).toBe(true);
     // 229차: 다시 시도 뒤 또 받지 못함 — 버튼만 새로 고침(글 그대로), 새로 고침은 예제를 다시 열지 않는다
@@ -200,7 +201,7 @@ describe('228차: 언어 사전을 받지 못하면 바꾸기 전 화면 언어�
     const n = a.els.notice;
     expect(document.documentElement.lang).toBe('en');
     document.querySelector<HTMLButtonElement>('[data-language="de"]')!.click();
-    await vi.waitFor(() => expect(n.hidden).toBe(false));
+    await vi.waitFor(() => expect(n.hidden).toBe(false), { interval: 5 });
     // 231차: 영어 틀도 이름을 따옴표로(같은 사전 문장 안 이름 자리 "{n}" 10 : 감싸지 않음 6 — i18n.test 50차 규칙 표 231차 줄)
     expect(title(n)).toBe('Couldn\'t load "Deutsch".');
     expect(text(n)).toBe('');
@@ -209,11 +210,11 @@ describe('228차: 언어 사전을 받지 못하면 바꾸기 전 화면 언어�
     expect(document.querySelector('[data-language="en"]')!.getAttribute('aria-checked')).toBe('true');
     expect(document.querySelector('[data-language="de"]')!.getAttribute('aria-checked')).toBe('false');
     // 다시 시도 버튼 글도 화면 언어로(번역층이 옮김)
-    await vi.waitFor(() => expect(retries(n).map((b) => b.textContent)).toEqual(['Try again']));
+    await vi.waitFor(() => expect(retries(n).map((b) => b.textContent)).toEqual(['Try again']), { interval: 5 });
     vi.doUnmock('../../site/locales/de.json');
     retries(n)[0]!.click();
     expect(n.hidden).toBe(true);
-    await vi.waitFor(() => expect(document.documentElement.lang).toBe('de'));
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe('de'), { interval: 5 });
     expect(document.querySelector('[data-language="de"]')!.getAttribute('aria-checked')).toBe('true');
     expect(n.hidden).toBe(true);
   });
@@ -237,7 +238,7 @@ describe('228차: 언어 사전을 받지 못하면 바꾸기 전 화면 언어�
     vi.doUnmock('../../site/locales/en.json');
     // 다시 시도 대신 언어 메뉴로 같은 언어를 고른다(다른 길 — 알림은 그대로 떠 있다가 받으면 닫힌다)
     document.querySelector<HTMLButtonElement>('[data-language="en"]')!.click();
-    await vi.waitFor(() => expect(document.documentElement.lang).toBe('en'));
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe('en'), { interval: 5 });
     expect(document.querySelector('[data-language="en"]')!.getAttribute('aria-checked')).toBe('true');
     expect(n.hidden).toBe(true);
     expect(err).toHaveBeenCalledTimes(1);

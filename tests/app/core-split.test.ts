@@ -345,10 +345,11 @@ describe('측정 도구 나눠 받기', () => {
     const done = vi.fn();
     const f = new FirstUse<'tape'>(load, done);
     f.request('tape');
-    await vi.waitFor(() => expect(done).toHaveBeenCalledWith('tape', err));
+    // 369차(CI — 실시간 기다림): 5 ms마다 묻는다(간격을 주지 않으면 vitest 기본 50 ms — 조건이 서도 다음 물음까지 진짜 시계로 기다렸다). 마감(기본 1초) 그대로
+    await vi.waitFor(() => expect(done).toHaveBeenCalledWith('tape', err), { interval: 5 });
     expect(f.loading).toBe(false);
     f.request('tape');
-    await vi.waitFor(() => expect(done).toHaveBeenLastCalledWith('tape', null));
+    await vi.waitFor(() => expect(done).toHaveBeenLastCalledWith('tape', null), { interval: 5 });
     expect(load).toHaveBeenCalledTimes(2);
   });
 

@@ -6,6 +6,7 @@
  * 같은 글 알림이 떠 있는 채로 같은 버튼을 다시 누르면 상자를 떼고 그 자리에 새로 붙인다(알림 하나 — 글이 같으면 화면 읽기 프로그램이 다시 읽지 않을 수 있다, NC 211차 같은 글 하나 규칙).
  * 다시 시도는 조각 오류(isChunkLoadError — 브라우저 글)에만 주므로 core.ts 받기 함수를 브라우저 꼴 TypeError로 거부하는 가짜로 바꾼다(vi.doMock 공장이 던지면 vitest가 제 글로 감싼다).
  * 측정 도구 조각은 앱이 기다리지 않고 받는 길(FirstUse)이라 beforeAll에서 미리 불러 둔다(ci-guard 5). 기다림은 조건과 마감 시간(vi.waitFor — 공용 규칙 13번).
+ * 369차(CI — 실시간 기다림): vi.waitFor는 5 ms마다 묻는다(간격을 주지 않으면 vitest 기본 50 ms — 조건이 서도 다음 물음까지 진짜 시계로 기다렸다). 마감은 그대로.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -97,12 +98,12 @@ describe('229차: 3D 보기·측정 도구 조각을 받지 못하면 다시 시
     expect(labels(n)).toEqual(['다시 시도', '알림 닫기']);
     expect(document.querySelectorAll('.notice')).toHaveLength(1);
     // 같은 글이 떠 있는 채로 다시 띄웠다 — 상자를 떼고 그 자리에 새로 붙임(한 번)
-    await vi.waitFor(() => expect(moved()).toBe(1));
+    await vi.waitFor(() => expect(moved()).toBe(1), { interval: 5 });
     // 다시 시도: 닫고 그 열기를 처음부터 — 또 받지 못하면 숨은 상자가 다시 떠(떼지 않음) 같은 글, 버튼만 새로 고침
     retries(n)[0]!.click();
     expect(n.hidden).toBe(true);
     expect(again).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(n.hidden).toBe(false));
+    await vi.waitFor(() => expect(n.hidden).toBe(false), { interval: 5 });
     expect(moved()).toBe(1);
     expect(title(n)).toBe('3D 보기를 열 수 없습니다');
     expect(text(n)).toBe(core.chunkFailText('viewer', true));
@@ -121,7 +122,7 @@ describe('229차: 3D 보기·측정 도구 조각을 받지 못하면 다시 시
     const n = a.els.notice;
     const moved = reattached(n);
     a.toggleMeasure();
-    await vi.waitFor(() => expect(n.hidden).toBe(false));
+    await vi.waitFor(() => expect(n.hidden).toBe(false), { interval: 5 });
     expect(title(n)).toBe('측정 도구를 열 수 없습니다');
     expect(text(n)).toBe(core.chunkFailText('measure', true));
     expect(labels(n)).toEqual(['다시 시도', '알림 닫기']);
@@ -129,7 +130,7 @@ describe('229차: 3D 보기·측정 도구 조각을 받지 못하면 다시 시
     expect(moved()).toBe(0);
     // 같은 글 알림이 떠 있는 채로 같은 버튼(줄자)을 다시 누름 — 또 받지 못함: 상자를 떼고 그 자리에 새로 붙인다(알림 하나). 누른 것은 다시 시도가 아니라 다시 시도 그대로
     a.toggleMeasure();
-    await vi.waitFor(() => expect(moved()).toBe(1));
+    await vi.waitFor(() => expect(moved()).toBe(1), { interval: 5 });
     expect(n.isConnected).toBe(true);
     expect(n.hidden).toBe(false);
     expect(document.querySelectorAll('.notice')).toHaveLength(1);
@@ -138,14 +139,14 @@ describe('229차: 3D 보기·측정 도구 조각을 받지 못하면 다시 시
     // 다시 시도: 닫고 그 버튼 동작을 다시 — 또 받지 못하면 숨은 상자가 다시 떠(떼지 않음) 버튼만 새로 고침
     retries(n)[0]!.click();
     expect(n.hidden).toBe(true);
-    await vi.waitFor(() => expect(n.hidden).toBe(false));
+    await vi.waitFor(() => expect(n.hidden).toBe(false), { interval: 5 });
     expect(moved()).toBe(1);
     expect(text(n)).toBe(core.chunkFailText('measure', true));
     expect(labels(n)).toEqual(['새로 고침', '알림 닫기']);
     // 다른 길(줄자 버튼)로 받으면 떠 있던 실패 알림을 닫는다(✕처럼)
     state.measure = true;
     a.toggleMeasure();
-    await vi.waitFor(() => expect(n.hidden).toBe(true), { timeout: 10_000 });
+    await vi.waitFor(() => expect(n.hidden).toBe(true), { timeout: 10_000, interval: 5 });
   });
 
   it('열기 길: 예제·최근 문서·주소는 openBlob에 그 열기를 처음부터 다시 하는 함수를 넘기고, 고르기·끌어 놓기·공유 받은 큰 파일은 넘기지 않는다. 뷰어를 만들면 3D 보기 실패 알림을 닫는다', () => {

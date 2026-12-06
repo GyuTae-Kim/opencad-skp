@@ -11,6 +11,7 @@
  * 새로 고침은 다시 받지 않는다(jsdom은 탐색하지 않는다).
  * 234차: 실패 글이 떠 있는 채 앱이 몸통을 다시 그리면(고르기·측정·탭 다시 그리기·문서 다시 보이기) 같은 글(같은 버튼)은 role 없는 같은 글 하나 — 새 alert 마디 0
  * (전에는 그릴 때마다 새 role=alert 마디라 사용자가 아무것도 누르지 않아도 화면 읽기가 거듭 읽을 수 있었다, WCAG 4.1.3). 처음 보인 글과 다시 시도의 또 실패(새로 고침)는 alert로 읽힌다.
+ * 369차(CI — 실시간 기다림): vi.waitFor는 5 ms마다 묻는다(간격을 주지 않으면 vitest 기본 50 ms — 조건이 서도 다음 물음까지 진짜 시계로 기다렸다). 마감(기본 1초)은 그대로.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Panel, loadPanelTabs, type PanelHost } from '../../src/app/panel';
@@ -67,7 +68,7 @@ describe('패널 탭 몸통 조각 받기(226차)', () => {
     expect(loadPanelTabs()).toBe(pending);
     await pending;
     // 받은 뒤 그 탭을 다시 그림(나무·찾기 칸·정의 표)
-    await vi.waitFor(() => expect(body().querySelector('[role=tree]')).not.toBeNull());
+    await vi.waitFor(() => expect(body().querySelector('[role=tree]')).not.toBeNull(), { interval: 5 });
     const waited = body().innerHTML;
     // 받은 패널은 곧바로 그린다(옮기기 전과 같은 꼴 — 같은 문서·같은 탭이면 같은 그림)
     const b = mount();
@@ -92,7 +93,7 @@ describe('패널 탭 몸통 조각 받기(226차)', () => {
     const { d, panel, body } = mount(fresh.Panel);
     const again = (): HTMLButtonElement => button(body(), '다시 시도')!;
     // 문서를 보인 패널의 미리 받기가 받지 못함(console.error 한 번 — 까닭 글은 콘솔에만). 태그 탭은 첫 화면 조각이라 그대로
-    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(1), { interval: 5 });
     expect(body().querySelector('[role=alert]')).toBeNull();
     // 구성 탭: 곧바로 알림 글과 다시 시도(빈 칸이 아님). 거듭 그려도 다시 받지 않는다(알림이 되풀이되지 않게 — console.error 그대로 한 번)
     d.panelTab = 'outline';
@@ -110,7 +111,7 @@ describe('패널 탭 몸통 조각 받기(226차)', () => {
     again().focus();
     again().click();
     expect(document.activeElement).toBe(panel.el.querySelector('#ptab-outline'));
-    await vi.waitFor(() => expect(body().querySelector('[role=tree]')).not.toBeNull());
+    await vi.waitFor(() => expect(body().querySelector('[role=tree]')).not.toBeNull(), { interval: 5 });
     expect(body().querySelector('[role=alert]')).toBeNull();
     expect(document.activeElement).toBe(panel.el.querySelector('#ptab-outline'));
     expect(err).toHaveBeenCalledTimes(1);
@@ -121,15 +122,15 @@ describe('패널 탭 몸통 조각 받기(226차)', () => {
     vi.doMock('../../src/app/infotab', chunkFail('infotab'));
     const next = await import('../../src/app/panel');
     const b = mount(next.Panel);
-    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(2), { interval: 5 });
     b.d.panelTab = 'outline';
     b.panel.rerender();
     const tab = (): HTMLElement => b.panel.el.querySelector<HTMLElement>('#ptab-outline')!;
     button(b.body(), '다시 시도')!.focus();
     button(b.body(), '다시 시도')!.click();
     expect(document.activeElement).toBe(tab());
-    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(3));
-    await vi.waitFor(() => expect(button(b.body(), '새로 고침')).toBeTruthy());
+    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(3), { interval: 5 });
+    await vi.waitFor(() => expect(button(b.body(), '새로 고침')).toBeTruthy(), { interval: 5 });
     const shown = b.body().querySelectorAll('[role=alert]');
     expect(shown).toHaveLength(1);
     expect(shown[0]!.textContent).toBe('구성을(를) 불러오지 못했습니다.');
@@ -169,7 +170,7 @@ describe('패널 탭 몸통 조각 받기(226차)', () => {
       return m;
     };
     const { panel, body } = await open();
-    await vi.waitFor(() => expect(body().querySelector('[role=alert]')).not.toBeNull());
+    await vi.waitFor(() => expect(body().querySelector('[role=alert]')).not.toBeNull(), { interval: 5 });
     expect(body().querySelector('[role=alert]')!.textContent).toBe('속성 사전을(를) 불러오지 못했습니다.');
     expect(err).toHaveBeenCalledTimes(1);
     // 모형 정보 줄은 그대로(칸 하나만 알림 글)
@@ -186,18 +187,18 @@ describe('패널 탭 몸통 조각 받기(226차)', () => {
     again.focus();
     again.click();
     expect(document.activeElement).toBe(panel.el.querySelector('#ptab-entity'));
-    await vi.waitFor(() => expect(body().querySelector('.attr-dict')).not.toBeNull());
+    await vi.waitFor(() => expect(body().querySelector('.attr-dict')).not.toBeNull(), { interval: 5 });
     expect(body().querySelector('[role=alert]')).toBeNull();
 
     // 229차: 새 패널 모듈 — 다시 시도도 받지 못하면 칸 자리 알림 글 하나, 버튼은 새로 고침(초점은 다시 시도가 맡긴 탭 버튼 그대로)
     document.body.innerHTML = '';
     const b = await open();
-    await vi.waitFor(() => expect(button(b.body(), '다시 시도')).toBeTruthy());
+    await vi.waitFor(() => expect(button(b.body(), '다시 시도')).toBeTruthy(), { interval: 5 });
     expect(ours(err)).toBe(2);
     button(b.body(), '다시 시도')!.focus();
     button(b.body(), '다시 시도')!.click();
     expect(document.activeElement).toBe(b.panel.el.querySelector('#ptab-entity'));
-    await vi.waitFor(() => expect(button(b.body(), '새로 고침')).toBeTruthy());
+    await vi.waitFor(() => expect(button(b.body(), '새로 고침')).toBeTruthy(), { interval: 5 });
     expect(document.activeElement).toBe(b.panel.el.querySelector('#ptab-entity'));
     expect(ours(err)).toBe(3);
     expect(b.body().querySelectorAll('[role=alert]')).toHaveLength(1);
@@ -215,7 +216,7 @@ describe('패널 탭 몸통 조각 받기(226차)', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const fresh = await import('../../src/app/panel');
     const { d, panel, body } = mount(fresh.Panel);
-    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(err).toHaveBeenCalledTimes(1), { interval: 5 });
     const FAIL = '선택을(를) 불러오지 못했습니다.';
     const fails = (): Element[] => [...body().querySelectorAll('p.hint')].filter((p) => p.textContent === FAIL);
     const alerts = (): number => body().querySelectorAll('[role=alert]').length;
@@ -242,7 +243,7 @@ describe('패널 탭 몸통 조각 받기(226차)', () => {
     // 사용자가 누른 다시 시도가 또 받지 못하면 버튼이 새로 고침으로 바뀐 글 — alert 하나로 읽힘(228·229차), 초점은 다시 시도가 맡긴 탭 버튼
     button(body(), '다시 시도')!.click();
     expect(document.activeElement).toBe(tab());
-    await vi.waitFor(() => expect(button(body(), '새로 고침')).toBeTruthy());
+    await vi.waitFor(() => expect(button(body(), '새로 고침')).toBeTruthy(), { interval: 5 });
     expect(fails()).toHaveLength(1);
     expect(fails()[0]!.getAttribute('role')).toBe('alert');
     expect(alerts()).toBe(1);
