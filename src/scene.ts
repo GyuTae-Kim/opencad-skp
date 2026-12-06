@@ -38,6 +38,7 @@ import {
   FLAG_HIDDEN,
   FLAG_LOCKED,
   FLAG_SOFT_SMOOTH,
+  pointOk,
   type SkpDefinition,
   type SkpEntities,
   type SkpInstance,
@@ -469,32 +470,94 @@ interface FaceGroup {
   smoothed: boolean;
 }
 
-/** 면 고리 하나(꼭짓점 정점 번호 V[s, e))의 넓이(Newell 합을 단위 법선 n에 투영, 첫 정점 기준으로 빼서 큰 좌표에서도 정밀하게) */
-function loopArea(points: Float64Array, V: Int32Array, s: number, e: number, n: ArrayLike<number>): number {
+/** Newell 합 자리(loopNewellInto가 적는다 — 받는 함수는 붙들지 않는다) */
+const newellAt = new Float64Array(3);
+
+/**
+ * 면 고리 하나(꼭짓점 정점 번호 V[s, e))의 Newell 합(넓이 벡터 × 2 — 고리 감김 쪽 법선 방향)을 out[0, 3)에. 첫 정점 기준으로 빼서 큰 좌표에서도 정밀하게.
+ * 꼭짓점이 셋보다 적으면 0. loopArea(넓이)와 repairFaceNormals(389차 — 나올 수 없는 평면 칸의 법선 다시 구하기)가 함께 쓴다
+ */
+function loopNewellInto(points: Float64Array, V: Int32Array, s: number, e: number, out: Float64Array): void {
   const len = e - s;
-  if (len < 3) return 0;
-  const o = 3 * V[s]!;
-  const ox = points[o]!;
-  const oy = points[o + 1]!;
-  const oz = points[o + 2]!;
   let sx = 0;
   let sy = 0;
   let sz = 0;
-  for (let i = 1; i < len - 1; i++) {
-    const a = 3 * V[s + i]!;
-    const b = 3 * V[s + i + 1]!;
-    const ax = points[a]! - ox;
-    const ay = points[a + 1]! - oy;
-    const az = points[a + 2]! - oz;
-    const bx = points[b]! - ox;
-    const by = points[b + 1]! - oy;
-    const bz = points[b + 2]! - oz;
-    sx += ay * bz - az * by;
-    sy += az * bx - ax * bz;
-    sz += ax * by - ay * bx;
+  if (len >= 3) {
+    const o = 3 * V[s]!;
+    const ox = points[o]!;
+    const oy = points[o + 1]!;
+    const oz = points[o + 2]!;
+    for (let i = 1; i < len - 1; i++) {
+      const a = 3 * V[s + i]!;
+      const b = 3 * V[s + i + 1]!;
+      const ax = points[a]! - ox;
+      const ay = points[a + 1]! - oy;
+      const az = points[a + 2]! - oz;
+      const bx = points[b]! - ox;
+      const by = points[b + 1]! - oy;
+      const bz = points[b + 2]! - oz;
+      sx += ay * bz - az * by;
+      sy += az * bx - ax * bz;
+      sz += ax * by - ay * bx;
+    }
   }
+  out[0] = sx;
+  out[1] = sy;
+  out[2] = sz;
+}
+
+/** 면 고리 하나(꼭짓점 정점 번호 V[s, e))의 넓이(Newell 합을 단위 법선 n에 투영) */
+function loopArea(points: Float64Array, V: Int32Array, s: number, e: number, n: ArrayLike<number>): number {
+  if (e - s < 3) return 0;
+  loopNewellInto(points, V, s, e, newellAt);
+  const sx = newellAt[0]!;
+  const sy = newellAt[1]!;
+  const sz = newellAt[2]!;
   const d = sx * n[0]! + sy * n[1]! + sz * n[2]!;
   return Math.abs(n[0] || n[1] || n[2] ? d : Math.hypot(sx, sy, sz)) / 2;
+}
+
+/**
+ * 389차(값 칸 셈 — 면 평면): 면 평면 법선 칸이 그릴 수 있는 값인지 — 세 칸이 유한하고 |값| ≤ 2^64(model.ts pointOk — 배치 행렬·정점 좌표·
+ * 무늬 위치 행렬과 같은 상한)이며 길이가 0이 아님
+ */
+export function faceNormalOk(nx: number, ny: number, nz: number): boolean {
+  return pointOk(nx, ny, nz) && hypot3(nx, ny, nz) > 0;
+}
+
+/**
+ * 389차: 면 표의 법선 가운데 그릴 수 없는 값(faceNormalOk가 아님)을 바깥 고리 정점의 Newell 합(loopArea와 같은 합)으로 다시 구해 단위 법선으로 고쳐 적는다.
+ * 정점은 멀쩡하고 평면은 정점에서 다시 셀 수 있는 덧 자료다 — 깨진 칸(−무한)은 무늬 좌표를 NaN으로, 큰 칸(1e300)은 버릴 축을 틀리게 골라 면을 삼각화하지 못하게 했다.
+ * 바깥 고리 감김은 면 법선 쪽에서 반시계라(mfcmodel.ts faceFit이 같은 뜻으로 본다) 다시 구한 법선도 앞면 쪽이다.
+ * 다시 구한 법선도 0 길이·유한하지 않으면 그 면 차례에 1을 적어 돌려준다(그 면은 있던 「삼각형으로 나누지 못한 면」 길 — 법선은 0으로 둔다).
+ * 고칠 면이 없으면 null이고 표를 바꾸지 않는다(정상 파일은 그대로)
+ */
+export function repairFaceNormals(points: Float64Array, faces: SkpFaces): Uint8Array | null {
+  const N = faces.normal;
+  const LS = faces.loopStart;
+  const CS = faces.cornerStart;
+  let bad: Uint8Array | null = null;
+  for (let k = 0; k < faces.length; k++) {
+    const o = 3 * k;
+    if (faceNormalOk(N[o]!, N[o + 1]!, N[o + 2]!)) continue;
+    const li = LS[k]!;
+    loopNewellInto(points, faces.vertex, CS[li]!, CS[li + 1]!, newellAt);
+    const x = newellAt[0]!;
+    const y = newellAt[1]!;
+    const z = newellAt[2]!;
+    const l = hypot3(x, y, z);
+    if (l > 0 && l < Infinity) {
+      N[o] = x / l;
+      N[o + 1] = y / l;
+      N[o + 2] = z / l;
+      continue;
+    }
+    N[o] = 0;
+    N[o + 1] = 0;
+    N[o + 2] = 0;
+    (bad ??= new Uint8Array(faces.length))[k] = 1;
+  }
+  return bad;
 }
 
 /** 면마다 다시 쓰는 투영 행렬(3×4)과 평면 틀(x 3, y 3) 자리(prepare — 받는 함수는 붙들지 않는다) */
@@ -567,6 +630,8 @@ export function prepare(
   const layerKey = (l: number | undefined): number => (l === undefined || l === defaultLayer ? -1 : l);
   const groups = new Map<string, FaceGroup>();
   const hidden = new Map<string, FaceGroup>();
+  // 389차: 면 평면 칸이 그릴 수 없는 값이면 고리 정점으로 법선을 다시 구한다(이어 칠하기·삼각화·무늬 투영이 함께 읽는 표라 그 앞에서). 다시 구하지 못한 면은 아래에서 삼각화 실패 길로
+  const badNormal = repairFaceNormals(ents.points, ents.faces);
   const cn = smooth ? cornerNormals(ents) : null;
   const cnFace = cn ? cn.faceIndex : null;
   const cnStart = cn ? cn.start : null;
@@ -677,7 +742,7 @@ export function prepare(
     const g = faceGroups[at]!;
     const before = g.pos.n;
     const tri0 = g.idx.n;
-    if (!triangulateFace(ents.points, F, fi, g.pos, g.idx)) {
+    if ((badNormal && badNormal[fi]) || !triangulateFace(ents.points, F, fi, g.pos, g.idx)) {
       if (!isHidden) counter.failed++;
       failedHere++;
       continue;
