@@ -89,6 +89,7 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // 셈(352차): fetch 대역을 둔 시험 파일 11 → 353차 12(progress353 — 주소로 열기 진행: 받기를 쥐었다 푸는 가짜 fetch)
     // → 355차 13(response355 — 주소로 열기 응답: 진짜 Response를 돌려주는 가짜 fetch)
     // → 359차 14(rawerror359 — 오류 글: 값을 던지거나 몸을 읽다 끊기는 가짜 fetch)
-    expect(stubs).toHaveLength(14);
+    // → 376차 15(reconnect376 — 연결이 돌아옴: 끊긴 동안 거절하고 이어지면 404를 돌려주는 가짜 fetch)
+    expect(stubs).toHaveLength(15);
   });
 });
