@@ -2350,6 +2350,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   let guideCount = 0;
   let annSeen = false;
   const annLimited = { texts: false, dimensions: false, guides: false, sections: false, segments: false };
+  /** 392차: 거리 칸이 나올 수 없는 값이라 뺀 단면 평면 수(경고 「깨진 단면을 건너뛰었습니다」) */
+  let brokenSections = 0;
   const annMin: Vec3 = [Infinity, Infinity, Infinity];
   const annMax: Vec3 = [-Infinity, -Infinity, -Infinity];
   const extendAnn = (p: Vec3): void => {
@@ -2576,6 +2578,12 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       }
       const plane = Array.isArray(sp.plane) && sp.plane.length >= 4 ? A.xfPlane(m, sp.plane) : null;
       if (!plane) continue;
+      // 392차(그물 밖 칸 셈): 평면에서 원점에 가장 가까운 점(단위 법선 × −거리)이 그릴 수 있는 좌표가 아니면(pointOk — 2^64) 그 단면만 뺀다.
+      // 거리 칸이 나올 수 없는 값(−1e300·−2^65)인 활성 단면은 앱·코어를 그대로 지나 모형 전체를 잘라 경고 없이 빈 화면이었다
+      if (!pointOk(-plane[3] * plane[0], -plane[3] * plane[1], -plane[3] * plane[2])) {
+        brokenSections++;
+        continue;
+      }
       const hidden = hiddenSub || (sp.flags & FLAG_HIDDEN) !== 0;
       const tag = elemTag(sp.layer, here);
       const n: Vec3 = [plane[0], plane[1], plane[2]];
@@ -3380,6 +3388,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   if (annLimited.dimensions) warnings.push(`치수가 너무 많아 ${MAX_DIMENSIONS.toLocaleString('en-US')}개까지만 담았습니다`);
   if (annLimited.guides) warnings.push(`보조선이 너무 많아 ${MAX_GUIDES.toLocaleString('en-US')}개까지만 담았습니다`);
   if (annLimited.sections) warnings.push(`단면 평면이 너무 많아 ${MAX_SECTION_PLANES.toLocaleString('en-US')}개까지만 담았습니다`);
+  if (brokenSections) warnings.push('깨진 단면을 건너뛰었습니다');
   if (annLimited.segments) warnings.push(`주석 선분이 너무 많아(${MAX_ANNOTATION_SEGMENTS.toLocaleString('en-US')}개 한도) 일부 주석은 선을 그리지 않았습니다`);
 
   // 나눌 단계를 정할 때 열쇠만 셈하고 끝내 옮기지 않은 묶음(너무 깊은 배치 등): 예전처럼 처음 삼각화하는 몫의 경고 수(삼각화 실패·무늬 투영)를 센다
