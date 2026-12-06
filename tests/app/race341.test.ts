@@ -17,6 +17,11 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { sampleSkpBytes } from '../../src/app/sample';
+import { fastClosest } from './fast-closest';
+
+// 367차(시간만 — 시험·단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 하고 같은 DOM 판 동안 답을 기억한다(언어를 바꿀 때 번역층이
+// 글 마디마다 부르는 closest의 선택자 다시 풀기 — 275·276·279차 uilang 꼴, tests/app/fast-closest.ts)
+fastClosest({ memo: true });
 
 type AppModule = typeof import('../../src/app/app');
 type PanelModule = typeof import('../../src/app/panel');

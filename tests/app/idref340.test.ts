@@ -23,6 +23,11 @@ import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { SkpViewerApp } from '../../src/app/app';
 import { installLocalization } from '../../src/app/i18n';
+import { fastClosest } from './fast-closest';
+
+// 367차(시간만 — 시험·단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 하고 같은 DOM 판 동안 답을 기억한다(영어로 바꿀 때 번역층이
+// 글 마디마다 부르는 closest의 선택자 다시 풀기 — 275·276·279차 uilang 꼴, tests/app/fast-closest.ts)
+fastClosest({ memo: true });
 
 const ROOT = resolve(__dirname, '../..');
 const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');

@@ -9,7 +9,7 @@
 import { afterAll, beforeAll } from 'vitest';
 
 /**
- * 279차 memo(부른 파일이 고른다 — 279차 uilang238, 그 뒤 uilang214·214b·names316, 366차 uilang232·filenames·titlelang252·labelname244·invisible343): 같은 DOM 판 동안 (요소, 선택자)의 matches·closest 답을 기억한다(시간만 — 답은 같다).
+ * 279차 memo(부른 파일이 고른다 — 279차 uilang238, 그 뒤 uilang214·214b·names316, 366차 uilang232·filenames·titlelang252·labelname244·invisible343, 367차 numform236·landmarks338·valuetext345·idref340·race341·navorder332): 같은 DOM 판 동안 (요소, 선택자)의 matches·closest 답을 기억한다(시간만 — 답은 같다).
  * 판은 jsdom 문서 impl의 `_version`(Node-impl `_modified` — 자식을 넣거나 빼거나 속성이 바뀌면 그 마디와 문서까지 조상 모두에서 오른다, 글 마디 data 바뀜은 오르지 않는다)이고,
  * 판이 바뀌면 기억을 모두 비운다. 상태 의사 클래스(`:not(` 밖의 쌍점 — :checked·:focus처럼 판에 잡히지 않는 상태)나 :scope가 든 선택자,
  * 이 문서에 붙지 않은 요소는 기억하지 않고 원래 길로 — 그런 선택자가 없는 꼴(태그·클래스·속성·결합자·:not)의 답은 트리와 속성만으로 정해진다.
