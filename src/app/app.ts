@@ -1012,8 +1012,10 @@ export class SkpViewerApp implements PanelHost {
    */
   private async dropRecent(id: string | null): Promise<void> {
     const r = this.recent;
+    // 364차: 「모두 지우기」는 누를 때 있던 것만(clearSeen) — 되돌릴 바이트를 쥐는 사이 연 파일·다른 탭이 넣은 문서까지 지웠다
+    const seen = id ? null : await r.snapshot();
     const undo = await r.hold(id);
-    await (id ? r.remove(id) : r.clear());
+    await (id ? r.remove(id) : r.clearSeen(seen));
     await this.refreshRecent();
     if (!undo) return;
     this.showNotice('info', '최근 문서에서 지웠습니다', id ? [fileText(nameOfRecentId(id))] : '');

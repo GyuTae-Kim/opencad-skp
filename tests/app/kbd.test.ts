@@ -326,7 +326,8 @@ describe('줄 목록을 통째로 다시 그려도 초점을 가까운 줄로(18
     // 317차: ✕·「모두 지우기」는 지우기 전에 되돌릴 줄·바이트를 쥐는 dropRecent를 부르고, dropRecent가 지운 뒤 refreshRecent(그 뒤 되돌리기 알림 — undo317)
     expect(app).toContain("del.addEventListener('click', (ev) => ev.detail < 2 && void this.dropRecent(e.id));");
     expect(app).toContain("clear.addEventListener('click', () => void this.dropRecent(null));");
-    expect(app).toMatch(/\n\s*await \(id \? r\.remove\(id\) : r\.clear\(\)\);\n\s*await this\.refreshRecent\(\);/);
+    // 364차: 「모두 지우기」는 누를 때 있던 것만 지운다(clearSeen — clearall364), 지운 뒤 refreshRecent는 그대로
+    expect(app).toMatch(/\n\s*await \(id \? r\.remove\(id\) : r\.clearSeen\(seen\)\);\n\s*await this\.refreshRecent\(\);/);
     expect(app).toMatch(
       /const back = keepRowFocus\(this\.recentCard, this\.recentList, \(\) => this\.els\.start\.querySelector\('button'\)\);\n\s*this\.recentList\.replaceChildren\(\.\.\.list\.map\(\(e\) => this\.recentRow\(e, now\)\)\);\n\s*this\.recentCard\.hidden = !list\.length;\n\s*back\(\);/,
     );

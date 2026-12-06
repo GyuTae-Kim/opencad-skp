@@ -34,9 +34,12 @@ const see = (bad: string[], what: string, ok: boolean): void => void (ok || bad.
 /** 기다림 줄(주석 줄 빼고) */
 const WAIT = /\bawait\b|\.then\(|postMessage|onmessage|onerror|onmessageerror|fetch\(/;
 const isComment = (l: string): boolean => /^\s*(?:\/\/|\*|\/\*)/.test(l);
-/** src/app 파일마다 기다림 줄 수(122줄 13파일) — 같은 일 안 기다림(그림 만들기 11·최근 문서 저장소 36·예제 2·복사 1 등)도 센다 */
+/**
+ * src/app 파일마다 기다림 줄 수(128줄 13파일) — 같은 일 안 기다림(그림 만들기 11·최근 문서 저장소 41·예제 2·복사 1 등)도 센다.
+ * 364차 +6: 「모두 지우기」의 누를 때 모습 읽기(app.ts snapshot 부름 1·recent.ts snapshot 1·clearSeen 4) — 아래 자리 표 364차 줄
+ */
 const WAITS: Record<string, number> = {
-  'app.ts': 37,
+  'app.ts': 38,
   'attrview.ts': 1,
   'client.ts': 8,
   'clipboard.ts': 1,
@@ -46,7 +49,7 @@ const WAITS: Record<string, number> = {
   'infotab.ts': 2,
   'measure.ts': 1,
   'panel.ts': 2,
-  'recent.ts': 36,
+  'recent.ts': 41,
   'release.ts': 13,
   'sample.ts': 2,
 };
@@ -74,6 +77,8 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
   ['단축키 창(조각)', '? 다시·Esc·다른 파일', [['app.ts', 'if (this.shortcutsClose || this.shortcutsLoading) return;']], '판단'],
   ['최근 문서 다시 그리기', '✕·다른 열기(또 그림)', [['app.ts', 'const back = keepRowFocus(this.recentCard, this.recentList']], '막음'],
   ['최근 문서 지우기(되돌리기 알림)', '✕ 두 번·파일 열기', [['app.ts', 'ev.detail < 2 && void this.dropRecent(e.id)']], '판단'],
+  // 364차: 「모두 지우기」가 되돌릴 바이트를 쥐는 사이 새로 저장된·다시 연 문서·새 공유 사본까지 통째로 지우던 것 — 누를 때 모습만 지움(clearall364)
+  ['최근 문서 「모두 지우기」 쥐는 사이', '파일 열기·다른 탭 넣기·공유 받기', [['app.ts', 'await (id ? r.remove(id) : r.clearSeen(seen));'], ['recent.ts', 'if (!was.has(k) && !seen.keys.includes(k)) keep.add(k);']], '고침'],
   ['최근 문서 남기기', '다른 파일 열기', [['app.ts', 'if (await this.recent.add(name, file)) await this.refreshRecent();']], '막음'],
   ['언어 바꾸기(사전 받기)', '다른 언어(앞서 받지 못한 언어의 다시 시도)', [['i18n.ts', 'if (mine !== turn) return;'], ['i18n.ts', 'if (mine === turn) fail(next, e);']], '막음'],
   ['탭 몸통 조각(구성·선택·정보)', '패널 닫기·다른 탭·다른 파일', [['panel.ts', 'if (tabs || this.tabsWait || this.tabsFail > 0) return;'], ['panel.ts', "if (this.doc && this.doc.panelTab !== 'tags') this.render(true);"]], '막음'],
@@ -85,7 +90,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
 ];
 
 describe('341차 (가) 겹치는 일 표(소스 글)', () => {
-  it('기다림 줄은 표의 파일·수 그대로(122줄 13파일), 자리 29마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+  it('기다림 줄은 표의 파일·수 그대로(128줄 13파일 — 364차 +6), 자리 30마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
     const bad: string[] = [];
     const got: Record<string, number> = {};
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
@@ -97,11 +102,11 @@ describe('341차 (가) 겹치는 일 표(소스 글)', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
       if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
     const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
-    see(bad, `기다림 줄 합 ${total} — 122`, total === 122);
-    see(bad, `자리 ${SITES.length} — 29`, SITES.length === 29);
+    see(bad, `기다림 줄 합 ${total} — 128`, total === 128);
+    see(bad, `자리 ${SITES.length} — 30`, SITES.length === 30);
     for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
     const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;
-    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 22,2,2,3`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[22,2,2,3]');
+    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 22,2,3,3`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[22,2,3,3]');
     // NC 327차 꼴: 「지금 워커가 있을 때만」 버리면 끈 뒤·새 워커가 서기 전의 늦은 사건이 샌다 — src 어디에도 없어야
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) see(bad, `${f}: this.worker && this.worker !== 꼴`, !/this\.worker && this\.worker !==/.test(read(`app/${f}`)));
     // 해석 워커 오류 처리기는 첫 줄(preventDefault) 바로 뒤에 워커 같음 확인 — 그 뒤에만 기다리던 요청을 오류로
