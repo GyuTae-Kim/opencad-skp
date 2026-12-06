@@ -26,6 +26,7 @@ import {
   FLAG_SOFT,
   matrixFrom13,
   placementOk,
+  pointOk,
   type SkpAttr,
   type SkpAttrDicts,
   type SkpBehavior,
@@ -1106,7 +1107,8 @@ class Decoder {
     this.st.preamble();
     const at = s.pos;
     const p = s.vec3();
-    if (!(Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]))) throw new MfcError('corrupt', '정점 위치가 수가 아닙니다', at);
+    // 387차: 유한하지만 나올 수 없는 위치(2^64 넘음 — model.ts pointOk)도 깨진 값으로(그리면 Float32 좌표가 무한)
+    if (!pointOk(p[0], p[1], p[2])) throw new MfcError('corrupt', '정점 위치가 수가 아닙니다', at);
     const c = this.st.top;
     c.pos.push(p[0], p[1], p[2]);
     const packed = pack(c.cid, c.pos.length / 3 - 1);
