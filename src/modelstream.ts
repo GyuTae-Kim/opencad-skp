@@ -212,9 +212,19 @@ export class ModelDatStream {
   }
 }
 
-/** 원시 DEFLATE 바이트를 내장 풀기로 푼다(정확히 expected 바이트일 때만), 아니면 null */
+/**
+ * 압축 바이트 n개가 풀려 나올 수 있는 가장 큰 크기 — DEFLATE는 1바이트로 많아야 258바이트(약 1032배)까지 늘어난다.
+ * JS 풀기(src/inflate.ts inflateCore의 plausible)와 같은 규칙: 목록의 원래 크기가 이보다 크면 깨진 크기 칸이다
+ */
+const maxInflatedSize = (n: number): number => n * 1032 + 1024;
+
+/**
+ * 원시 DEFLATE 바이트를 내장 풀기로 푼다(정확히 expected 바이트일 때만), 아니면 null.
+ * 360차: 나올 수 없는 크기(깨진 크기 칸)는 버퍼를 잡지 않고 null — 전에는 그 크기(ZIP 크기 칸이면 4 GiB까지)를 먼저 잡아, 잡지 못하는 기기는
+ * 깨진 파일을 메모리 부족(src/oom.ts)으로 알리고 잡는 기기는 큰 메모리를 쥐었다. null이면 부른 쪽이 JS 풀기(늘려 가며 풂)로 읽는다
+ */
 export async function inflateNative(data: Uint8Array, expected: number): Promise<Uint8Array | null> {
-  if (typeof DecompressionStream === 'undefined' || !(expected > 0)) return null;
+  if (typeof DecompressionStream === 'undefined' || !(expected > 0) || expected > maxInflatedSize(data.length)) return null;
   const out = new Uint8Array(expected);
   let o = 0;
   const ok = await pumpInflate(data, (chunk) => {
