@@ -14,7 +14,10 @@
 import type { SkpAttr, SkpAttrDicts } from './model';
 import type { Rgba } from 'opencad-viewer3d/types';
 
-/** 무늬 한 장 크기(인치)의 위 한도: 2^64 — model.ts PLACEMENT_MAX(배치 행렬 칸·정점 좌표의 상한)와 같은 값, 아래 한도는 그 역수 */
+/**
+ * 무늬 한 장 크기(인치)의 위 한도: 2^64(388차 — 그때 model.ts PLACEMENT_MAX와 같은 값), 아래 한도는 그 역수. 395차가 PLACEMENT_MAX를
+ * 코어 좌표 한도(1e15 장면 단위 ÷ 25.4)로 내린 것은 좌표 몫이라 여기는 그대로 둔다 — 크기는 무늬 좌표(1 / 크기)와 정보 탭 글로만 가고 코어 좌표 한도를 지나지 않는다
+ */
 const TILE_MAX = 2 ** 64;
 const TILE_MIN = 2 ** -64;
 

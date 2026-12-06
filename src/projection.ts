@@ -51,7 +51,10 @@ export function planeAxes(normal: readonly number[]): [V3, V3] {
   return [[a[0]!, a[1]!, a[2]!], [a[3]!, a[4]!, a[5]!]];
 }
 
-/** 역행렬 칸의 상한: 2^64 — model.ts PLACEMENT_MAX(배치 행렬 칸·정점 좌표·무늬 위치 행렬 칸의 상한)와 같은 값 */
+/**
+ * 역행렬 칸의 상한: 2^64(388차 — 그때 model.ts PLACEMENT_MAX와 같은 값). 395차가 PLACEMENT_MAX를 코어 좌표 한도(1e15 장면 단위 ÷ 25.4)로 내린 것은 좌표 몫이라
+ * 여기는 그대로 둔다 — 역행렬 칸은 무늬 좌표(한 장 단위 — 면마다 정수 부분을 빼 Float32로)로만 가고 코어 좌표 한도를 지나지 않는다
+ */
 const INV_MAX = 2 ** 64;
 
 /** 3×3 역행렬(행 우선 a0…a8)을 out[0, 9)에. 뒤집을 수 없거나 칸이 유한하지 않거나 INV_MAX를 넘으면 false */

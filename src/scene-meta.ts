@@ -94,7 +94,10 @@ export function unitsFor(lengthUnit: number | undefined): { units: Scene3d['unit
   }
 }
 
-/** 세 칸이 모두 그릴 수 있는 좌표인지(유한하고 |값| ≤ 2^64 — 388차부터 model.ts pointOk, 전에는 유한만) */
+/**
+ * 세 칸이 모두 그릴 수 있는 좌표인지(model.ts pointOk — 388차부터, 전에는 유한만. 상한은 388차 2^64, 395차부터 코어 좌표 한도 ÷ 25.4 ≈ 3.94e13:
+ * 장면 카메라 눈이 그 사이 값이면 그 장면을 고를 때 모형을 못 봤다)
+ */
 const point3 = (v: readonly number[] | undefined): v is Vec3 => !!v && v.length >= 3 && pointOk(v[0]!, v[1]!, v[2]!);
 /** 평행 높이·종횡비가 그릴 수 있는 값인지(2^-64 ~ 2^64 — 388차, 전에는 유한한 양수) */
 const sizeOk = (v: number): boolean => v >= 2 ** -64 && v <= 2 ** 64;

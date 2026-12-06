@@ -167,9 +167,10 @@ describe('388차 값 칸 셈: 무늬 좌표를 만드는 칸의 나올 수 없�
   });
 
   it('경계 표: texMatrixOk·tileSizeOk·역행렬 칸 상한 — 정직한 값(먼 이동·작은·큰 배율)은 받는다', () => {
-    for (const ok of [ID9, JM, [1e-6, 0, 0, 0, 1e-6, 0, 1e9, -4e8, 1], [2 ** 64, 0, 0, 0, -(2 ** 64), 0, 0, 0, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0]])
+    // 395차: 행렬 칸 상한은 PLACEMENT_MAX(코어 좌표 한도 ÷ 25.4 ≈ 3.94e13 — 전 2^64). 무늬 크기(tileSizeOk)·역행렬 칸 상한은 좌표가 아니라 2^64 그대로
+    for (const ok of [ID9, JM, [1e-6, 0, 0, 0, 1e-6, 0, 1e9, -4e8, 1], [3.9e13, 0, 0, 0, -3.9e13, 0, 0, 0, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0]])
       expect(texMatrixOk(ok), JSON.stringify(ok)).toBe(true);
-    for (const bad of [put(ID9, 0, NaN), put(ID9, 4, Infinity), put(ID9, 8, -Infinity), put(ID9, 3, 2 ** 65), put(ID9, 6, -1e300), put(ID9, 2, 3.5e38), ID9.slice(0, 8)])
+    for (const bad of [put(ID9, 0, NaN), put(ID9, 4, Infinity), put(ID9, 8, -Infinity), put(ID9, 3, 2 ** 65), put(ID9, 1, 2 ** 64), put(ID9, 6, -1e300), put(ID9, 2, 3.5e38), ID9.slice(0, 8)])
       expect(texMatrixOk(bad), String(bad)).toBe(false);
     for (const ok of [1, 0.001, 39.37, 2 ** -64, 2 ** 64, 1e6]) expect(tileSizeOk(ok), String(ok)).toBe(true);
     for (const bad of [0, -1, NaN, Infinity, 1e-40, 1e300, 2 ** 65, 2 ** -65]) expect(tileSizeOk(bad), String(bad)).toBe(false);
