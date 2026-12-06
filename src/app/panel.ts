@@ -113,9 +113,10 @@ export const loadFailText = (name: string, lang?: string): Mixed => {
 };
 /**
  * 313차: 받지 못한 때 연결이 끊겼으면(navigator.onLine 거짓) 그 까닭 글(받기 실패 알림 상자의 글 칸·탭 몸통 알림 글 뒤·?open= 받기 실패 글), 아니면 빈 글.
- * 전에는 끊긴 동안에도 「…을(를) 불러오지 못했습니다.」뿐(까닭 없음)이거나 브라우저 영어 원문(「Failed to fetch」)이었다
+ * 전에는 끊긴 동안에도 「…을(를) 불러오지 못했습니다.」뿐(까닭 없음)이거나 브라우저 영어 원문(「Failed to fetch」)이었다.
+ * 376차: off — 기본은 지금 연결. 참이면 늘 까닭 글(연결이 돌아왔을 때 떠 있는 알림 글이 그 까닭인지 견준다 — app.ts bindWindow online)
  */
-export const offlineText = (): string => (navigator.onLine === false ? '인터넷 연결이 끊겼습니다. 연결되면 다시 시도하세요.' : '');
+export const offlineText = (off = navigator.onLine === false): string => (off ? '인터넷 연결이 끊겼습니다. 연결되면 다시 시도하세요.' : '');
 /** 228차: 다시 시도 버튼(알림 상자 — app.ts loadFailed — 와 탭 몸통 알림 글이 함께 쓴다). f는 누름 사건을 받지 않는 함수. 229차: 글을 받는다(새로 고침) */
 export function retryButton(f: () => unknown, label = '다시 시도'): HTMLButtonElement {
   const b = h('button', { class: 'mini-btn' }, label);

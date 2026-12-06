@@ -1153,6 +1153,17 @@ export class SkpViewerApp implements PanelHost {
       // 296차: 폭이 바뀌면(휴대폰을 돌림) 잡은 걷기 조이스틱은 뗀 것으로 — 조이스틱이 새 화면 구석으로 옮아 그대로인 손가락 자리로 센 걸음이 끝까지 튀었다
       if (turned) this.stick.stop();
     });
+    // 376차: 연결이 돌아오면 떠 있는 받기 실패 글의 끊긴 까닭(「인터넷 연결이 끊겼습니다…」 — offlineText)을 걷는다. 전에는 다시 이어진 뒤에도 알림(언어 사전·늦은 조각·
+    // ?open= 받기)과 패널 탭 몸통·속성 사전 칸 글이 「끊겼습니다」로 남았다. 글은 그때 이어져 있었으면 냈을 꼴(까닭 없음 — 313차 앞), 다시 시도는 그대로(받기는 부르지 않음).
+    // 몸통은 받기 실패 글이 있을 때만 다시 그린다(고르기·펼침이 다시 그리는 길과 같다 — 실패 글이 지금 연결로 다시 만들어짐)
+    window.addEventListener('online', () => {
+      const nt = this.notice;
+      if (nt && nt.text.length === 1 && nt.text[0] === offlineText(true)) {
+        nt.text = [''];
+        this.noticeText();
+      }
+      if (this.panel.el.querySelector('p.hint[id^="load-fail-"]')) this.panel.rerender();
+    });
     // 휴대폰(좁은 화면·낮은 가로 화면)에서는 뷰 큐브를 줄인다
     this.phoneQuery?.addEventListener('change', () => this.viewer?.setViewCubeSize(this.viewCubeSize()));
     // 넓은 화면 ↔ 측정 띠 화면이 바뀌면 측정값 칸을 옮긴다.
