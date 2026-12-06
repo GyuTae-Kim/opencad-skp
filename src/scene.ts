@@ -2578,9 +2578,9 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       }
       const plane = Array.isArray(sp.plane) && sp.plane.length >= 4 ? A.xfPlane(m, sp.plane) : null;
       if (!plane) {
-        // 393차: 평면 칸 자체가 그릴 수 없는 값(유한하지 않음 — 읽기가 그대로 넘김·0 길이 법선)이면 392차와 같은 깨진 단면(경고)
-        const q = sp.plane;
-        if (!(Array.isArray(q) && q.length >= 4 && q.slice(0, 4).every(Number.isFinite) && q[0]! * q[0]! + q[1]! * q[1]! + q[2]! * q[2]! > 0)) brokenSections++;
+        // 393차: 평면 칸 자체가 그릴 수 없는 값(유한하지 않음 — 읽기가 그대로 넘김·0 길이 법선)이면 392차와 같은 깨진 단면(경고).
+        // 394차: 평면 칸이 32바이트가 아님(읽기가 NaN 넷으로 넘김)·놓는 행렬이 뒤집을 수 없음(0 배율 — xfPlane null)도 같은 깨진 단면(경고 없이 빠지던 것)
+        brokenSections++;
         continue;
       }
       // 392차(그물 밖 칸 셈): 평면에서 원점에 가장 가까운 점(단위 법선 × −거리)이 그릴 수 있는 좌표가 아니면(pointOk — 2^64) 그 단면만 뺀다.

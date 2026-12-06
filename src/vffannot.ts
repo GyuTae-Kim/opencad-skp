@@ -293,9 +293,10 @@ export function readGuidePoint(env: AnnotEnv, n: TlvNode): SkpGuide {
 // ── 단면 평면 ────────────────────────────────────────────────────
 
 /**
- * 단면 평면 0x445c. 평면이 32바이트가 아니면 (0, 0, 1, 0).
+ * 단면 평면 0x445c.
  * 393차: 칸이 유한하지 않아도(NaN·무한) 그대로 넘긴다 — 장면 쌓기(scene.ts)가 「깨진 단면」으로 빼고 경고한다
- * ((0, 0, 1, 0)으로 바꿔 두면 활성일 때 모형의 z < 0 쪽이 경고 없이 잘렸다)
+ * ((0, 0, 1, 0)으로 바꿔 두면 활성일 때 모형의 z < 0 쪽이 경고 없이 잘렸다).
+ * 394차: 평면 칸이 없거나 꼭 32바이트가 아니면 (0, 0, 1, 0) 대신 그릴 수 없는 값(NaN 넷)으로 넘겨 같은 「깨진 단면」 길로
  */
 export function readSection(env: AnnotEnv, n: TlvNode, activeId: number | undefined): SkpSectionPlane {
   const r = env.r;
@@ -303,7 +304,7 @@ export function readSection(env: AnnotEnv, n: TlvNode, activeId: number | undefi
   const v = r.f64n(r.first(n, TAG.SECTION_PLANE), 4);
   const s: SkpSectionPlane = {
     flags: c.flags,
-    plane: v ? [v[0]!, v[1]!, v[2]!, v[3]!] : [0, 0, 1, 0],
+    plane: v ? [v[0]!, v[1]!, v[2]!, v[3]!] : [NaN, NaN, NaN, NaN],
     name: r.str(r.first(n, TAG.SECTION_NAME)) ?? '',
     symbol: r.str(r.first(n, TAG.SECTION_SYMBOL)) ?? '',
     active: activeId !== undefined && activeId === c.pid,
