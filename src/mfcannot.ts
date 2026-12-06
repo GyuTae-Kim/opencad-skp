@@ -148,7 +148,8 @@ export function annotationReaders(st: MfcState): Record<string, MfcReadFn> {
       const co = common(pre, d);
       const sp: SkpSectionPlane = {
         flags: co.flags,
-        plane: v.every(Number.isFinite) ? [v[0]!, v[1]!, v[2]!, v[3]!] : [0, 0, 1, 0],
+        // 393차: 유한하지 않은 칸도 그대로 — 장면 쌓기가 「깨진 단면」으로 뺀다((0, 0, 1, 0)으로 바꾸면 활성일 때 z < 0이 경고 없이 잘렸다)
+        plane: [v[0]!, v[1]!, v[2]!, v[3]!],
         name,
         symbol,
         active: false,
