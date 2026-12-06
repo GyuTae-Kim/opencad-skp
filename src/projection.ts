@@ -51,7 +51,10 @@ export function planeAxes(normal: readonly number[]): [V3, V3] {
   return [[a[0]!, a[1]!, a[2]!], [a[3]!, a[4]!, a[5]!]];
 }
 
-/** 3×3 역행렬(행 우선 a0…a8)을 out[0, 9)에. 뒤집을 수 없거나 유한하지 않으면 false */
+/** 역행렬 칸의 상한: 2^64 — model.ts PLACEMENT_MAX(배치 행렬 칸·정점 좌표·무늬 위치 행렬 칸의 상한)와 같은 값 */
+const INV_MAX = 2 ** 64;
+
+/** 3×3 역행렬(행 우선 a0…a8)을 out[0, 9)에. 뒤집을 수 없거나 칸이 유한하지 않거나 INV_MAX를 넘으면 false */
 function inv3Into(a0: number, a1: number, a2: number, a3: number, a4: number, a5: number, a6: number, a7: number, a8: number, out: number[]): boolean {
   const c0 = a4 * a8 - a5 * a7, c1 = a5 * a6 - a3 * a8, c2 = a3 * a7 - a4 * a6;
   const det = a0 * c0 + a1 * c1 + a2 * c2;
@@ -66,7 +69,8 @@ function inv3Into(a0: number, a1: number, a2: number, a3: number, a4: number, a5
   out[6] = c2 * k;
   out[7] = (a1 * a6 - a0 * a7) * k;
   out[8] = (a0 * a4 - a1 * a3) * k;
-  for (let i = 0; i < 9; i++) if (!Number.isFinite(out[i]!)) return false;
+  // 388차: 역행렬 칸이 INV_MAX를 넘으면(거의 뒤집을 수 없는 행렬 — 칸 하나가 1e-155·1e-300) 뒤집지 못한 것과 같다(그리면 무늬 좌표가 Float32에서 무한)
+  for (let i = 0; i < 9; i++) if (!(Math.abs(out[i]!) <= INV_MAX)) return false;
   return true;
 }
 

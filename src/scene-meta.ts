@@ -13,7 +13,7 @@
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { SkpAttrDictsMeta, SkpAttrValueMeta, SkpAxesMeta, SkpCameraMeta, SkpEdgeColorMode, SkpLocationMeta, SkpPageMeta, SkpShadowMeta, SkpStyleMeta, Vec3 } from './meta';
-import type { SkpAttr, SkpAttrDicts, SkpAxes, SkpCamera, SkpModel, SkpRenderingRaw, SkpShadowInfo } from './model';
+import { pointOk, type SkpAttr, type SkpAttrDicts, type SkpAxes, type SkpCamera, type SkpModel, type SkpRenderingRaw, type SkpShadowInfo } from './model';
 import { resolveStyle } from './styles';
 
 /** 장면 use 깃발 */
@@ -94,21 +94,25 @@ export function unitsFor(lengthUnit: number | undefined): { units: Scene3d['unit
   }
 }
 
-const finite3 = (v: readonly number[] | undefined): v is Vec3 =>
-  !!v && v.length >= 3 && Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]);
+/** 세 칸이 모두 그릴 수 있는 좌표인지(유한하고 |값| ≤ 2^64 — 388차부터 model.ts pointOk, 전에는 유한만) */
+const point3 = (v: readonly number[] | undefined): v is Vec3 => !!v && v.length >= 3 && pointOk(v[0]!, v[1]!, v[2]!);
+/** 평행 높이·종횡비가 그릴 수 있는 값인지(2^-64 ~ 2^64 — 388차, 전에는 유한한 양수) */
+const sizeOk = (v: number): boolean => v >= 2 ** -64 && v <= 2 ** 64;
 
 /** 모형·장면 카메라 → 장면 좌표 카메라. 눈 = 목표이거나 비유한이면 없음 */
 export function cameraMeta(c: SkpCamera | undefined, scale: number): SkpCameraMeta | undefined {
-  if (!c || !finite3(c.eye) || !finite3(c.target) || !(Number.isFinite(scale) && scale !== 0)) return undefined;
+  // 388차(값 칸 셈 — 카메라): 눈·대상·위가 나올 수 없는 값(유한하지 않거나 2^64 인치 넘음 — model.ts pointOk)이면 깨진 카메라·위와 같다
+  // (1e300 × 배율이 화면 거리·대상점을 Float32 밖으로 — 그림이 사라짐), 평행 높이·종횡비는 2^-64 ~ 2^64 밖이면 없는 것과 같다(아주 작은 높이는 화면을 한 점으로)
+  if (!c || !point3(c.eye) || !point3(c.target) || !(Number.isFinite(scale) && scale !== 0)) return undefined;
   const eye: Vec3 = [c.eye[0] * scale, c.eye[1] * scale, c.eye[2] * scale];
   const target: Vec3 = [c.target[0] * scale, c.target[1] * scale, c.target[2] * scale];
   if (!(Math.hypot(eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]) > 0)) return undefined;
-  const up: Vec3 = finite3(c.up) && Math.hypot(c.up[0], c.up[1], c.up[2]) > 0 ? [c.up[0], c.up[1], c.up[2]] : [0, 0, 1];
+  const up: Vec3 = point3(c.up) && Math.hypot(c.up[0], c.up[1], c.up[2]) > 0 ? [c.up[0], c.up[1], c.up[2]] : [0, 0, 1];
   const out: SkpCameraMeta = { eye, target, up, perspective: c.perspective !== false };
   if (out.perspective) {
     if (c.fov !== undefined && Number.isFinite(c.fov) && c.fov > 0 && c.fov < 180) out.fovY = c.fov;
-  } else if (c.height !== undefined && Number.isFinite(c.height) && c.height > 0) out.height = c.height * Math.abs(scale);
-  if (c.aspect !== undefined && Number.isFinite(c.aspect) && c.aspect > 0) out.aspect = c.aspect;
+  } else if (c.height !== undefined && sizeOk(c.height)) out.height = c.height * Math.abs(scale);
+  if (c.aspect !== undefined && sizeOk(c.aspect)) out.aspect = c.aspect;
   if (c.twoPoint) out.twoPoint = true;
   return out;
 }

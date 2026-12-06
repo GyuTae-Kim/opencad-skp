@@ -14,6 +14,18 @@
 import type { SkpAttr, SkpAttrDicts } from './model';
 import type { Rgba } from 'opencad-viewer3d/types';
 
+/** 무늬 한 장 크기(인치)의 위 한도: 2^64 — model.ts PLACEMENT_MAX(배치 행렬 칸·정점 좌표의 상한)와 같은 값, 아래 한도는 그 역수 */
+const TILE_MAX = 2 ** 64;
+const TILE_MIN = 2 ** -64;
+
+/**
+ * 388차(값 칸 셈 — 재질 무늬 크기): 무늬 한 장 가로·세로(인치 — xScale·yScale, 2020 이하 재질 무늬 크기)가 그릴 수 있는 값인지 — 2^-64 ~ 2^64.
+ * 0·음수·수가 아닌 값과 함께, 깨진 칸이 아주 작은 값(1e-40·1e-300)이면 1 / 크기가 무늬 좌표를 Float32에서 무한으로 만들었다(아주 큰 값은 정보 탭 크기가 Float32 넘음)
+ */
+export function tileSizeOk(v: number): boolean {
+  return v >= TILE_MIN && v <= TILE_MAX;
+}
+
 /** 재질 무늬(material.xml의 texture 꼬리표) */
 export interface SkpMaterialTexture {
   /** 무늬 한 장의 가로·세로(인치, xScale·yScale) — 면 위에서 이 길이마다 되풀이한다 */
@@ -224,7 +236,8 @@ export function parseMaterialXml(xml: string): SkpMaterialInfo | null {
   if (tex) {
     const size = (k: string): number => {
       const v = Number(tex.get(k));
-      return Number.isFinite(v) && v > 0 ? v : 1;
+      // 388차: 2^-64 ~ 2^64 인치 밖(tileSizeOk)도 0·음수·수가 아닐 때처럼 1인치
+      return tileSizeOk(v) ? v : 1;
     };
     const t: SkpMaterialTexture = { width: size('xScale'), height: size('yScale') };
     const img = tagAttrs(xml.slice(at), 'image');
@@ -285,7 +298,7 @@ export function parseMaterialPbr(xml: string): SkpMaterialPbr | undefined {
   if (of && os > 0) out.occlusion = { file: of, strength: os };
   const w = Number(el.attrs.get('xScale'));
   const h = Number(el.attrs.get('yScale'));
-  if ((out.normal || out.roughness?.file || out.metallic?.file || out.occlusion) && w > 0 && h > 0 && Number.isFinite(w) && Number.isFinite(h)) out.tile = { width: w, height: h };
+  if ((out.normal || out.roughness?.file || out.metallic?.file || out.occlusion) && tileSizeOk(w) && tileSizeOk(h)) out.tile = { width: w, height: h };
   return out.metallic || out.roughness || out.normal || out.occlusion ? out : undefined;
 }
 
