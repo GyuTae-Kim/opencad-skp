@@ -310,6 +310,8 @@ export interface MeasureToolOptions {
    * (못 띄웠으면 다음 실패에 다시, 다시 되면 조용히). storage가 null(기억하지 않기로 함)이면 부르지 않는다
    */
   onSaveFail?: (text: string) => boolean;
+  /** 377차: onSaveFail로 알린 뒤 다시 기억했을 때(저장 공간이 다시 생김) 그 글을 넘긴다 — 떠 있는 그 알림을 걷는다(거짓이 된 「다시 열면 없습니다」) */
+  onSaveOk?: (text: string) => void;
   /** 결과 글(길이·각도)이 비켜 갈 앱 요소(3D 보기 위에 뜬 측정 띠·측정값 칸 — 보이지 않는 요소는 넘어간다) */
   labelAvoid?: () => readonly (Element | null | undefined)[];
   /** 다른 점에서 끌어온 축(점 위에 머물러 기억한 점의 축 — 기본 켬, setTrack으로 바꾼다) */
@@ -1952,6 +1954,9 @@ export class MeasureTool {
       this.savedPts = this.guidePts;
       this.savedLns = this.guideLns;
       this.savedHid = this.hidGuides;
+      // 377차: 기억하지 못한 알림을 띄운 뒤 다시 쓰였으면(저장 공간이 다시 생김) 그 알림을 걷게 한다 — 전에는 못 쓴 안내까지 모두 쓰인 뒤에도
+      // 「다시 열면 이번에 둔 안내는 없습니다」가 남았다. 알림은 세션에 한 번 그대로(saveWarned — 292차)
+      if (this.saveWarned) this.opts.onSaveOk?.(GUIDES_NOT_SAVED);
       return;
     }
     // 292차: 못 썼으면(저장 공간 부족·비공개 창 등) 바탕을 그대로 두어 다음 바뀜(그리고 다른 파일을 열기 전)에 다시 쓴다 — 전에는 못 쓴 안내를 바탕으로 삼아,
