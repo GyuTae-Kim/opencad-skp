@@ -510,7 +510,8 @@ describe('314차 소스 글 — 고리·시계 자리 표(자리마다 멈춤 �
   const TABLE: Record<string, [number, number, number]> = {
     'src/app/annotations.ts': [0, 1, 0],
     // 317차 +1 setTimeout: 최근 문서 되돌리기 1초 셈 — 최근 문서를 지운 뒤 10초(알림에 올림·초점 동안은 더)만 돌고 되돌리기 단추를 떼며 끝
-    'src/app/app.ts': [6, 5, 0],
+    // 382차 +1 setTimeout: 처음 화면 최근 문서 줄 시각 글이 바뀌는 때에 한 번(tickRecent) — 문서가 열려 처음 화면이 숨거나 탭이 숨으면 걸지 않고, 하루 넘은 줄만이면 0
+    'src/app/app.ts': [6, 6, 0],
     'src/app/dimmarks.ts': [0, 1, 0],
     'src/app/exporter.ts': [0, 2, 0],
     'src/app/flash.ts': [1, 2, 0],

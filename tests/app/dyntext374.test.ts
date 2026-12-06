@@ -630,6 +630,10 @@ const isFalse = (b: Bad): boolean => FALSE.some(([f, re]) => f === b.file && re.
  */
 const REVIEWED: [key: string, why: string][] = [
   ['src/app/app.ts selectionParts var:set:picked', '상태 막대 고른 것 — picked는 frameNodes(틀·섞은 글을 앱이 옮김)·statusTitle(mixText)로만'],
+  // 382차: 최근 문서 줄 시각 글을 바뀌는 때에 고쳐 쓰는 tickRecent — 쓴 한국어 글을 줄마다 기억해 견주기만, 화면에는 같은 값을 그 칸 글(h span·textContent)로 넣어 번역층이 옮김
+  ['src/app/app.ts recentTimeText other:when→call:recentTimes.push#0', '최근 문서 줄 시각 글 기억(382차 — 견줌용, 화면에는 같은 값을 그 칸 h(span)으로 넣어 번역층이 옮김)'],
+  ['src/app/app.ts recentTimeText other:s→IfStatement', '최근 문서 줄 시각 글 바뀜 견줌(382차 — 기억한 한국어 글과 견주기만, 값을 보이지 않음)'],
+  ['src/app/app.ts recentTimeText other:s→set:r[2]', '최근 문서 줄 시각 글 기억 고침(382차 — 같은 줄에서 그 칸 textContent로 넣어 번역층이 옮김)'],
   ['src/app/doc.ts selectionParts other:call:plainText#0', 'selectionText — app.ts snapshot()(자동 확인용, 화면 밖)만 부름'],
   ['src/app/infotab.ts unitsLabel other:call:row#1', '정보 탭 「단위 형식」 — panel.ts row: dd 글 마디 + 같은 값 title(번역층이 통째로, 실제 꼴 네 언어 한글 0 — ②)'],
   ['src/app/infotab.ts formatMs other:call:row#1', '정보 탭 「읽은 시간」 — 같은 row(「1.2초」·「1분 5초」 네 언어 한글 0 — ②)'],

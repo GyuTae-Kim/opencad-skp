@@ -103,6 +103,16 @@ export function recentTimeText(time: number, now: number): string {
 }
 
 /**
+ * 382차: recentTimeText 글이 다음에 바뀌기까지 ms — 방금은 1분이 찰 때, n분 전은 n+1분, n시간 전은 n+1시간(24시간이면 날짜). 날짜(하루 넘음)·수가 아님은 바뀌지 않는다(Infinity)
+ */
+export function recentNextChange(time: number, now: number): number {
+  const dt = now - time;
+  if (!(dt < 86_400_000) || !Number.isFinite(dt)) return Infinity;
+  const step = dt < 3_600_000 ? 60_000 : 3_600_000;
+  return (Math.max(0, Math.floor(dt / step)) + 1) * step - dt;
+}
+
+/**
  * 266차: 시계를 뒤로 돌려 지금(now) 뒤로 적힌 다른 항목(미래 시각)은 지금 바로 앞으로 고쳐 적는다(미래 항목끼리 차례는 그대로 — 시각 고정).
  * 방금 연 것(id)이 맨 앞이라 넘친 것 지우기가 그것을 지우지 않는다(전에는 목록이 차 있으면 방금 연 파일이 곧바로 지워지고, 다시 연 파일은 맨 뒤로 갔다).
  * 고쳐 적기에 실패해도 그대로 간다. 고친 목록(새것부터)
