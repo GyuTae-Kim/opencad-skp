@@ -543,7 +543,8 @@ class VertexRecord {
             return;
           }
           const v = r.vec3(p);
-          if (!v) return;
+          // 387차: 묶음 읽기가 건너뛴 나올 수 없는 좌표(pointOk)는 여기서도 찾지 않는다
+          if (!v || !pointOk(v[0], v[1], v[2])) return;
           this.add(id, xyz.length / 3);
           xyz.push(v[0], v[1], v[2]);
         });
@@ -850,6 +851,15 @@ export function placementOk(m: ArrayLike<number>): boolean {
   return true;
 }
 
+/**
+ * 387차(퍼즈 둘째 — 정점 칸 큰 값): 정점 좌표(인치)가 그릴 수 있는 값인지 — 셋 모두 유한하고 |값|이 PLACEMENT_MAX(2^64, 배치 행렬 칸과 같은 상한) 안.
+ * 깨진 f64가 NaN·무한이거나 유한하지만 나올 수 없는 값(1e155·3.5e38·Number.MAX_VALUE)으로 남으면 Float32 좌표가 무한이 되어
+ * 그물·선·범위에 무한·NaN이 들었다 — 경고 없이, 같은 그물에 모인 멀쩡한 면까지
+ */
+export function pointOk(x: number, y: number, z: number): boolean {
+  return Math.abs(x) <= PLACEMENT_MAX && Math.abs(y) <= PLACEMENT_MAX && Math.abs(z) <= PLACEMENT_MAX;
+}
+
 /** 잘렸어도 앞부분을 살리는 목록 꼬리표(값 꼬리표는 잘린 내용을 쓰면 안 된다) */
 const LIST_TAGS = new Set<number>([
   TAG.VERTICES,
@@ -942,10 +952,18 @@ function readEntities(ctx: Ctx, r: TlvReader, n: TlvNode, tolerant: boolean): Sk
         note(ctx, '좌표가 없는 정점을 건너뛰었습니다');
         return;
       }
+      const x = r.f64(p, 0);
+      const y = r.f64(p, 1);
+      const z = r.f64(p, 2);
+      // 387차: 나올 수 없는 좌표(유한하지 않거나 2^64 넘음 — pointOk)도 좌표가 없는 것과 같다(그리면 Float32 좌표가 무한)
+      if (!pointOk(x, y, z)) {
+        note(ctx, '좌표가 없는 정점을 건너뛰었습니다');
+        return;
+      }
       // 정점 찾기(붙은 치수 점)는 좌표가 꼭 24바이트인 정점만 본다
       if (p.end - p.start === 24) rec.add(id, pts.length / 3);
       vIndex.set(id, pts.length / 3);
-      pts.push(r.f64(p, 0), r.f64(p, 1), r.f64(p, 2));
+      pts.push(x, y, z);
     });
   } finally {
     // 정점 목록 틀이 깨져 묶음을 건너뛰어도 정점 찾기 기록은 좌표를 지닌다
