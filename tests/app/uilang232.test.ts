@@ -17,7 +17,8 @@ import { rowDoc } from './rowdoc';
 
 // 277차(시간만 — 단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 — 한글 자리 훑기(hangulSpots)가 요소마다, 번역층이 글 마디마다 부르는 closest의 선택자 다시 풀기가
 // 이 파일 CPU 시간의 58%였다(277차 표본 — hangulSpots 37%, 번역층 20%). 도우미 tests/app/fast-closest.ts
-fastClosest();
+// 366차(시간만 — 단언 그대로): 279차 memo도 켠다(같은 DOM 판 동안 matches·closest 답 기억 — uilang214·238 꼴, README 남은 일 「uilang232·filenames에도 memo」)
+fastClosest({ memo: true });
 
 type AppModule = typeof import('../../src/app/app');
 type I18nModule = typeof import('../../src/app/i18n');
@@ -79,9 +80,12 @@ async function tick(): Promise<void> {
     watch.disconnect();
   }
 }
-/** 조건을 시간으로 기다린 뒤 번역층을 기다린다(마감 5초 — 지나면 아래 soft 확인이 잡는다) */
+/**
+ * 조건을 시간으로 기다린 뒤 번역층을 기다린다(마감 5초 — 지나면 아래 soft 확인이 잡는다).
+ * 366차(시간만 — 단언 그대로): 조건을 매크로 작업마다 묻는다(전에는 10 ms마다 — 조건이 맞은 뒤에도 그만큼 쉬었다, 279차 uilang238 꼴)
+ */
 async function until(ok: () => boolean, ms = 5000): Promise<void> {
-  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 0));
   await tick();
 }
 

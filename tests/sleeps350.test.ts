@@ -86,7 +86,7 @@ const POLLS: Record<string, [ms: number[], why: string]> = {
   'tests/app/targetsize235.test.ts': [[10], POLL],
   'tests/app/titlelang252.test.ts': [[10], POLL],
   'tests/app/uilang214.cases.ts': [[10], POLL],
-  'tests/app/uilang232.test.ts': [[10], POLL],
+  // 366차: uilang232는 매크로 작업마다 묻는다(0 ms — 279차 uilang238 꼴, 표에서 뺌)
   'tests/inflatepipe.test.ts': [[5], POLL],
   'tests/restore.test.ts': [[1, 1, 1], '흉내 받기 차례(1 ms) 고리 — 조건 기다림'],
 };

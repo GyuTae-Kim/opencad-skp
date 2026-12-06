@@ -25,6 +25,11 @@ import { SkpViewerApp } from '../../src/app/app';
 import type { Panel } from '../../src/app/panel';
 import type { Vcb } from '../../src/app/vcb';
 import { GUIDE_DELETE_TEXT, GUIDE_HIDE_LABEL, GUIDE_HIDE_TEXT, GUIDE_SELECT_ALL_LABEL, GUIDE_SELECT_ALL_TEXT, guideDeleteLabel } from '../../src/app/measure';
+import { fastClosest } from './fast-closest';
+
+// 366차(시간만 — 시험·단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 하고 같은 DOM 판 동안 답을 기억한다(다섯 언어로 바꿀 때마다 번역층이
+// 글 마디마다 부르는 closest의 선택자 다시 풀기 — 275·276·279차 uilang 꼴, tests/app/fast-closest.ts)
+fastClosest({ memo: true });
 
 const CODES = ['ko', 'en', 'ja', 'zh-CN', 'de'] as const;
 type Code = (typeof CODES)[number];

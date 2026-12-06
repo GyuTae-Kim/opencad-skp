@@ -23,6 +23,11 @@ import { exportFileName } from '../../src/app/exportimage';
 import { bidiEdges, isolateText } from '../../src/app/filetext';
 import { RecentStore, recentId, type RecentBackend, type RecentEntry } from '../../src/app/recent';
 import { normalizeQuery } from '../../src/app/search';
+import { fastClosest } from './fast-closest';
+
+// 366차(시간만 — 시험·단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 하고 같은 DOM 판 동안 답을 기억한다(언어를 바꿨다 되돌릴 때 번역층이
+// 글 마디마다 부르는 closest의 선택자 다시 풀기 — 275·276·279차 uilang 꼴, tests/app/fast-closest.ts)
+fastClosest({ memo: true });
 
 const ROOT = resolve(__dirname, '../..');
 const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
