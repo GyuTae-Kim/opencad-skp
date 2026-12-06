@@ -142,8 +142,13 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
     // Keep spacing around split text nodes and inline elements.
     return { source, rendered: rendered === source ? source : (source.match(/^\s*/)?.[0] ?? '') + rendered + (source.match(/\s*$/)?.[0] ?? '') };
   }
+  // 371차: 조상은 부른 update가 이미 봤다(SKIP 밖 — 아래 두 선택자를 SKIP이 품는다) — 번역 안 함 표시는 제 것만 본다(전에는 closest로 조상 줄을 다시 오름)
   function element(el: Element): void {
-    if ((el.matches(SKIP) && !el.matches('input, textarea, canvas, [contenteditable]')) || el.closest('[translate="no"], [data-i18n-skip]')) return;
+    if ((el.matches(SKIP) && !el.matches('input, textarea, canvas, [contenteditable]')) || el.matches('[translate="no"], [data-i18n-skip]')) return;
+    attrs(el);
+  }
+  // 371차: 속성 옮기기 몸통 — SKIP 밖 요소는 update가 위 거르개 없이 곧바로 부른다(그 요소엔 거르개가 늘 통과)
+  function attrs(el: Element): void {
     const records = attributes.get(el) ?? new Map<string, RecordValue>(); attributes.set(el, records);
     // data-i18n-keep: 파일 글이거나 앱이 이미 옮겨 넣은 속성(mixText — 52차)
     const keep = el.getAttribute('data-i18n-keep')?.split(' ');
@@ -159,17 +164,21 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
       records.set('href',{source,rendered}); if (el.getAttribute('href') !== rendered) el.setAttribute('href',rendered);
     }
   }
-  function update(node: Node): void {
+  // 371차: 조상 줄 판정(부모부터 위로 SKIP인 요소가 있는가). 걷기는 부모를 이미 본 채 자식으로 내려가 자식마다 조상 줄을 다시 오르지 않고(inside),
+  // 감시 부름은 그 부름 안에서 요소마다 한 번만 본다(observer) — 전에는 글 마디·요소마다 closest(SKIP)로 지나온 조상 줄을 다시 올랐다(마디 수 × 깊이)
+  const climb = (el: Element | null): boolean => !!el?.closest(SKIP);
+  const inside = (): boolean => false;
+  function update(node: Node, skipped = climb): void {
     if (node.nodeType === Node.TEXT_NODE) {
-      if (!node.parentElement || node.parentElement.closest(SKIP)) return;
+      if (!node.parentElement || skipped(node.parentElement)) return;
       const record = value(node.nodeValue ?? '', texts.get(node)); texts.set(node, record);
       if (node.nodeValue !== record.rendered) node.nodeValue = record.rendered;
       return;
     }
-    if (!(node instanceof Element) || node.parentElement?.closest(SKIP)) return;
+    if (!(node instanceof Element) || skipped(node.parentElement)) return;
     if (node.matches(SKIP)) { if (node.matches('input, textarea, canvas, [contenteditable]')) element(node); return; }
-    element(node);
-    for (const child of Array.from(node.childNodes)) update(child);
+    attrs(node);
+    for (const child of Array.from(node.childNodes)) update(child, inside);
   }
   function mountSelector(): void {
     // The shared widget preserves native language names with translate="no".
@@ -232,9 +241,17 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
     root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));
   }
   const observer = new MutationObserver(records => {
+    // 371차: 이 부름 동안 트리와 SKIP이 보는 속성은 그대로다(update는 글 값과 위 속성 여섯만 바꾼다) — 조상 판정을 요소마다 한 번 기억
+    const seen = new Map<Element, boolean>();
+    const skipped = (el: Element | null): boolean => {
+      if (!el) return false;
+      let hit = seen.get(el);
+      if (hit === undefined) seen.set(el, (hit = el.matches(SKIP) || skipped(el.parentElement)));
+      return hit;
+    };
     for (const record of records) {
-      if (record.type === 'childList') for (const node of Array.from(record.addedNodes)) update(node);
-      else update(record.target);
+      if (record.type === 'childList') for (const node of Array.from(record.addedNodes)) update(node, skipped);
+      else update(record.target, skipped);
     }
     mountSelector();
   });
