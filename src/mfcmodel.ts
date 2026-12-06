@@ -25,6 +25,7 @@ import {
   FLAG_SMOOTH,
   FLAG_SOFT,
   matrixFrom13,
+  placementOk,
   type SkpAttr,
   type SkpAttrDicts,
   type SkpBehavior,
@@ -1075,7 +1076,8 @@ class Decoder {
     if (typeof def !== 'number' || !this.defs[def]) throw new MfcError('corrupt', '정의가 없는 인스턴스입니다', s.pos);
     const at = s.pos;
     const rows = s.doubles(13);
-    if (!rows.every(Number.isFinite)) throw new MfcError('corrupt', '인스턴스 변환이 수가 아닙니다', at);
+    // 386차: 유한하지만 나올 수 없는 배치(w로 나눈 칸이 2^64 넘음 — model.ts placementOk)도 깨진 값으로(그리면 좌표가 NaN)
+    if (!rows.every(Number.isFinite) || !placementOk(rows)) throw new MfcError('corrupt', '인스턴스 변환이 수가 아닙니다', at);
     // CComponentInstance 3(SketchUp 4)은 이름이 없다
     const name = (st.schemas.get('CComponentInstance') ?? 4) >= 4 ? s.cstr() : '';
     const guid = st.schema('CComponentInstance') >= 5 ? ifcGuid(s.bytes(16)) : undefined;

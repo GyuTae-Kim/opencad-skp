@@ -834,6 +834,22 @@ export function matrixFrom13(m: ArrayLike<number>): Float64Array {
   return c;
 }
 
+/** 배치 행렬 칸을 w로 나눈 값의 상한: 2^64 = Float32 최댓값의 제곱근(배치 칸과 좌표가 둘 다 이 안이면 곱이 Float32 안) */
+const PLACEMENT_MAX = 2 ** 64;
+
+/**
+ * 386차(바이트 바꿈 퍼즈): 배치 행렬 f64 13개(3×3 행·이동·w — 12개면 w 1)가 그릴 수 있는 값인지. 칸 12개를 w로 나눈 값(w는 matrixFrom13과 같게 0·유한하지 않으면 1)이
+ * 모두 유한하고 PLACEMENT_MAX 안이어야 한다. 깨진 f64 하나가 유한하지만 나올 수 없는 값(칸 -5.5e303·w 3.6e-304)으로 남으면 펼친 좌표가 Float32 밖으로 넘쳐
+ * 그물·선에 NaN이 들었다 — 경고 없이, 같은 그물에 모인 멀쩡한 형상까지
+ */
+export function placementOk(m: ArrayLike<number>): boolean {
+  if (m.length < 12) return false;
+  const w0 = m.length > 12 ? m[12]! : 1;
+  const w = Number.isFinite(w0) && w0 !== 0 ? Math.abs(w0) : 1;
+  for (let i = 0; i < 12; i++) if (!(Math.abs(m[i]!) / w <= PLACEMENT_MAX)) return false;
+  return true;
+}
+
 /** 잘렸어도 앞부분을 살리는 목록 꼬리표(값 꼬리표는 잘린 내용을 쓰면 안 된다) */
 const LIST_TAGS = new Set<number>([
   TAG.VERTICES,
@@ -979,7 +995,8 @@ function readEntities(ctx: Ctx, r: TlvReader, n: TlvNode, tolerant: boolean): Sk
     const b = readBase(r, node);
     const def = r.uint(r.first(node, TAG.INSTANCE_DEF));
     const xf = r.f64s(r.first(node, TAG.INSTANCE_XFORM));
-    if (def === undefined || !xf || xf.length < 12) {
+    // 386차: 나올 수 없는 배치(유한하지 않은 칸·w로 나눈 칸이 2^64 넘음 — placementOk)도 변환이 없는 것과 같다(그리면 좌표가 NaN)
+    if (def === undefined || !xf || xf.length < 12 || !placementOk(xf)) {
       note(ctx, '정의·변환이 없는 인스턴스를 건너뛰었습니다');
       return;
     }
