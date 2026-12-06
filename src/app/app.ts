@@ -1684,6 +1684,10 @@ export class SkpViewerApp implements PanelHost {
       onGuides: () => this.refreshStatus(),
       // 292차: 파일별 안내를 이 브라우저에 기억하지 못함(글은 측정 조각) — 경고, 떠 있는 경고·오류는 덮지 않는 가벼운 글(못 띄우면 측정 도구가 다음 실패에 다시)
       onSaveFail: (t) => this.showNotice('warn', t, '', true),
+      // 377차: 다시 기억했으면(저장 공간이 다시 생김) 떠 있는 그 알림을 닫는다 — 전에는 「다시 열면 이번에 둔 안내는 없습니다」가 거짓이 된 뒤에도 남았다(사용자가 닫았거나 다른 알림이면 그대로)
+      onSaveOk: (t) => {
+        if (this.notice?.title[0] === t) this.closeNotice();
+      },
       // 고르기 상자·모두 고르기(Ctrl+A·⌘A)로 안내를 고르면 고른 형상은 푼다(누르기로 고른 것은 onPick이 푼다)
       onGuidePick: () => this.applySelection(null, false),
       // 모두 풀기(Ctrl+T·Shift+⌘A): 고른 형상도 푼다(고른 것이 없었으면 키는 브라우저 몫)
