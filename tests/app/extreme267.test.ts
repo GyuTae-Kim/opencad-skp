@@ -578,21 +578,25 @@ describe('267차: 실제 앱 — 빈·아주 작은·아주 큰·원점에서 �
     await open({ name: 'one-play.skp', shape: single });
     expect(a.doc!.pages.length).toBe(1);
     const apply = vi.spyOn(a, 'applyPage');
+    // 369차(CI — 실시간 기다림): 장면 시간을 진짜 시계로 기다리지 않고 가짜 시계(넘기기 시계·Date)로 넘긴다 — 이 시험은 시간 길이가 아니라
+    // 「멈출 때까지 같은 장면을 몇 번 적용하는가」를 본다(0 ms 사슬이면 가짜 시간 3초 동안 수십 번 — 또는 가짜 시계의 시계 수 한도에 걸려 던짐). 마감 3초·20 ms 걸음 그대로
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
       a.startSlideshow();
-      // 322차: 장면 하나 보이는 시간은 0.5초 밑으로 내리지 않는다(WCAG 2.3.1 — motion322) — 전에는 100 ms 뒤 보았다. 멈출 때까지(진짜 시계, 마감 3초 — 공용 규칙 13번;
+      // 322차: 장면 하나 보이는 시간은 0.5초 밑으로 내리지 않는다(WCAG 2.3.1 — motion322) — 전에는 100 ms 뒤 보았다. 멈출 때까지(마감 3초 — 공용 규칙 13번;
       // 0 ms 사슬이면 그동안 수십 번 적용)
       const t0 = Date.now();
-      for (const end = t0 + 3000; a.sliding && Date.now() < end; ) await new Promise((r) => setTimeout(r, 20));
+      for (const end = t0 + 3000; a.sliding && Date.now() < end; ) vi.advanceTimersByTime(20);
       const n = apply.mock.calls.length;
       const still = a.sliding;
       a.stopSlideshow();
-      note(task, `(6) 장면 하나 재생: 멈출 때까지 ${Date.now() - t0} ms 동안 장면 적용 ${n}번 · 재생 중 ${still}`);
+      note(task, `(6) 장면 하나 재생: 멈출 때까지 ${Date.now() - t0} ms(가짜 시계) 동안 장면 적용 ${n}번 · 재생 중 ${still}`);
       expect.soft(n, '멈출 때까지 장면 적용 수').toBeLessThanOrEqual(2);
       expect.soft(still, '한 번 보인 뒤 재생 멈춤').toBe(false);
     } finally {
       a.stopSlideshow();
       apply.mockRestore();
+      vi.useRealTimers();
     }
   });
 

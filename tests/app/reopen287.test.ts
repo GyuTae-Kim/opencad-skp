@@ -10,6 +10,7 @@
  * (라) 늦게 온 앞 문서의 지문이 새 문서의 안내 열쇠를 바꾸지 않는지. 지문 워커 흉내는 시험이 답할 때까지 답하지 않는다(큰 파일의 긴 지문).
  * 고친 것(.runtime/r287/progress.md 표 A): W2 app.ts openBlob — 화면이 새 문서로 바뀌면 앞 문서의 지문을 버린다(지문 워커를 끝냄).
  * 파일 끝에 감싼 듣개·시계(vi.spyOn)와 가짜(워커·임시 주소·관찰자·그림 틀)를 되돌리고 남은 시계를 비운다(공용 규칙 18번 — 19번 공용 설정과 함께).
+ * 369차(CI — 실시간 기다림): 앱 시계는 진짜 시간과 함께 흐르는 가짜 시계 — 조용함을 기다릴 때 앱의 1초 안 시계(보기 기록 380 ms 등)를 진짜 시계로 기다리지 않고 넘긴다.
  */
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -162,8 +163,10 @@ function grew(base: Record<string, number>, now: Record<string, number>, what: s
 }
 
 /**
- * 조용해질 때까지: 그림 틀을 돌리며 DOM이 매크로 작업 네 차례 잇달아 바뀌지 않고 앱이 건 1초 안 한 번 시계가 다 울릴 때까지, 마감 5초(공용 규칙 13번 — 진짜 시계).
- * 마감이 지나면 그대로 셈한다(끝나지 않는 짧은 시계 사슬은 셈에 남는다)
+ * 조용해질 때까지: 그림 틀을 돌리며 DOM이 매크로 작업 네 차례 잇달아 바뀌지 않고 앱이 건 1초 안 한 번 시계가 다 울릴 때까지, 마감 5초(공용 규칙 13번).
+ * 마감이 지나면 그대로 셈한다(끝나지 않는 짧은 시계 사슬은 셈에 남는다).
+ * 369차: 앱 시계는 가짜 시계(beforeAll) — DOM이 조용한데 1초 안 한 번 시계가 남았으면 다음 시계까지 넘긴다(그 사이 울릴 다른 시계도 차례대로 운다 — 진짜 시계로
+ * 기다린 것과 같은 차례). 마감 5초는 앱 시계(가짜 performance — 진짜 시간과 넘긴 시간을 함께 셈)로 잰다
  */
 async function quiet(): Promise<void> {
   let changed = false;
@@ -172,11 +175,12 @@ async function quiet(): Promise<void> {
   });
   watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
   try {
-    for (let calm = 0, end = Date.now() + 5_000; calm < 4 && Date.now() < end; ) {
+    for (let calm = 0, end = performance.now() + 5_000; calm < 4 && performance.now() < end; ) {
       changed = false;
       await new Promise((r) => realTimeout(r, 0));
       frame();
       const short = [...timers.values()].some((t) => !t.repeat && t.ms <= 1_000);
+      if (short && !changed) vi.advanceTimersToNextTimer();
       calm = changed || short ? 0 : calm + 1;
     }
   } finally {
@@ -334,7 +338,11 @@ beforeAll(async () => {
       }),
     );
   }
-  // 앱 시계 장부(vi.spyOn — 공용 규칙 18번: 파일 끝에 남은 것을 비운다). 울리면·비우면 뺀다
+  // 369차(CI — 실시간 기다림): 앱 시계는 가짜 시계 위에서 돈다 — 진짜 시간과 함께 1 ms씩 흐르고(shouldAdvanceTime: 0 ms·해석·열기 사슬은 그대로 돈다),
+  // quiet()가 DOM이 조용한데 앱이 건 1초 안 한 번 시계(열 때마다 보기 기록 HISTORY_SETTLE_MS + 30 = 380 ms 등)만 남으면 다음 시계까지 넘긴다(전에는 그 시간을
+  // 진짜 시계로 돌며 기다렸다 — 열기 열하나). performance도 같은 가짜 시계(앱의 시간 견줌 — 기록 settle 등 — 이 넘긴 시간을 본다). 세는 것·단언은 그대로. 파일 끝에 되돌린다
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'], shouldAdvanceTime: true, advanceTimeDelta: 1 });
+  // 앱 시계 장부(vi.spyOn — 공용 규칙 18번: 파일 끝에 남은 것을 비운다). 울리면·비우면 뺀다 — 가짜 시계 위(369차)
   const setT = globalThis.setTimeout;
   const setI = globalThis.setInterval;
   const clearT = globalThis.clearTimeout;
@@ -387,6 +395,8 @@ afterAll(() => {
   frames.clear();
   for (const s of spies.splice(0).reverse()) s.mockRestore();
   for (const f of undo.splice(0).reverse()) f();
+  // 369차: 시계 장부를 비운 뒤 가짜 시계를 거둔다(남은 가짜 시계는 울리지 않는다 — 파일 끝)
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 

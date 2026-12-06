@@ -89,9 +89,11 @@ function scan(): { file: string; line: number; text: string; clock: Clock }[] {
  */
 const ONE_SIDED: Record<string, [sites: number, why: string]> = {
   'tests/app/bfcache277.test.ts:Date': [1, '최근 문서 시각 — 앱이 벽시계로 저장하고 다른 탭이 쓴 시각과 차례를 견줌'],
+  'tests/app/extreme267.test.ts:Date': [1, '장면 하나 재생(369차) — 앱 길은 시계를 읽지 않고 넘기기 시계(가짜)만 걸며, 시험 마감 3초는 가짜 Date로 잼'],
   'tests/app/hiddentab286.test.ts:performance': [1, '걷기 걸음 — 코어 그림 틀 시각(단조)만 읽음'],
   'tests/app/printdate237.test.ts:Date': [1, '인쇄 머리 날짜 — 벽시계 보이기'],
   'tests/app/progress353.test.ts:Date': [1, '시험이 잰 99% 머문 시간(기록 줄의 벽시계) — 앱 길은 시계를 읽지 않고 코어 약속은 시험이 푼다'],
+  'tests/app/reopen287.test.ts:performance': [1, '같은 파일 다섯 번 열기(369차) — 시간을 견주는 길(보기 기록 가라앉기·측정 now)은 단조 시계(가짜)만 읽고, 벽시계는 최근 문서 시각 저장·보이기(셈·단언 밖)'],
 };
 
 /** 최근 문서 저장소 바탕(메모리) */

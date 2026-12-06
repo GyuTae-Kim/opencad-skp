@@ -4,7 +4,8 @@
  * 먼저 끝나 그 일의 늦은 시계를 다음 it으로 넘긴다. 셈(350차 — .runtime/r350/sleeps-table.md): 고치기 전 157자리·정적 합 1,576 ms, 100 ms 이상 7
  * (찾기 칸 120 ms 미룸을 200 ms로 기다린 다섯 — 350차가 「다시 그리기가 돌 때까지」로 바꿈 — 와 inflatepipe 「더 늘지 않음」 둘), 0 ms 아닌 고리 안 대기는
  * 조건 기다림의 물음 간격뿐. 정적 판정(tests/ 아래 .ts, 이 파일 밖 — 주석 줄 밖):
- * ① 100 ms 이상 고정 대기는 표(LONG)뿐 ② 매개로 받은 시간 대기는 표(PARAM)뿐 ③ 0 ms 아닌 고리 안 고정 대기는 표(POLLS — 조건 물음)뿐 ④ 정적 합은 예산 안.
+ * ① 100 ms 이상 고정 대기는 표(LONG)뿐 ② 매개로 받은 시간 대기는 표(PARAM)뿐 ③ 0 ms 아닌 고리 안 고정 대기는 표(POLLS — 조건 물음)뿐 ④ 정적 합은 예산 안
+ * ⑤ (369차) vi.waitFor·waitUntil은 물음 간격을 준다(기본 50 ms 물음 0).
  * 고리 안 = 그 줄 앞에 for·while 머리가 있거나, 그 줄을 감싼 블록 머리(들여쓰기로 찾음 — if·else·try 블록은 더 위로)가 for·while·do.
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -75,7 +76,7 @@ const PARAM: Record<string, [sites: number, why: string]> = {
 const POLL = '조건 기다림(until·choose 꼴 — 마감 시간 안 조건)의 물음 간격';
 const POLLS: Record<string, [ms: number[], why: string]> = {
   'tests/app/backbutton290.test.ts': [[5], POLL],
-  'tests/app/extreme267.test.ts': [[20], POLL],
+  // 369차: extreme267 장면 하나 재생의 20 ms 걸음은 가짜 시계로 넘긴다(진짜 시계 기다림 0 — 표에서 뺌)
   'tests/app/filenames.test.ts': [[10], POLL],
   'tests/app/inputerror245.test.ts': [[10], POLL],
   'tests/app/labelname244.test.ts': [[10], POLL],
@@ -92,6 +93,32 @@ const POLLS: Record<string, [ms: number[], why: string]> = {
 };
 /** ④ 정적 합 예산(ms) — 350차 고친 뒤 셈에 여유 조금. 늘리려면 ①·③ 표와 까닭을 먼저 */
 const BUDGET_MS = 600;
+
+/**
+ * ⑤ 369차(CI — 실시간 기다림): vi.waitFor·vi.waitUntil 부름 괄호 안에 물음 간격(interval)이 없으면 vitest 기본 50 ms마다 묻는다 —
+ * 조건이 이미 서도 다음 물음까지 진짜 시계로 기다린다(고치기 전 40자리·6파일, 나머지 99자리는 interval 5). 「파일:줄」 목록과 모든 자리 수
+ */
+function bareWaits(): { bare: string[]; all: number } {
+  const bare: string[] = [];
+  let all = 0;
+  for (const file of FILES) {
+    const text = readFileSync(join(ROOT, file), 'utf8');
+    const lines = text.split('\n');
+    for (const m of text.matchAll(/\bvi\s*\.\s*wait(?:For|Until)\s*\(/g)) {
+      const line = text.slice(0, m.index).split('\n').length;
+      if (COMMENT.test(lines[line - 1]!)) continue;
+      all++;
+      let depth = 0;
+      let end = m.index + m[0].length - 1;
+      for (; end < text.length; end++) {
+        if (text[end] === '(') depth++;
+        else if (text[end] === ')' && --depth === 0) break;
+      }
+      if (!/\binterval\s*:/.test(text.slice(m.index, end + 1))) bare.push(`${file}:${line}`);
+    }
+  }
+  return { bare, all };
+}
 
 describe('350차 (B) 시험 속 고정 대기 — 100 ms 이상·매개·고리 안 대기는 판정한 표뿐, 정적 합은 예산 안', () => {
   const sites = scan();
@@ -125,5 +152,10 @@ describe('350차 (B) 시험 속 고정 대기 — 100 ms 이상·매개·고리 
     expect(sum, `정적 합 ${sum} ms(자리 ${sites.length})`).toBeLessThanOrEqual(BUDGET_MS);
     expect(sites.length, '시험 틀 — 고정 대기 자리').toBeGreaterThan(100);
     expect(sites.filter((s) => s.loop && s.ms === 0).length, '시험 틀 — 0 ms 틱 고리(settle 꼴)').toBeGreaterThan(50);
+  });
+  it('⑤ vi.waitFor·vi.waitUntil은 물음 간격(interval)을 준다 — 기본 50 ms로 묻는 자리 0(369차)', () => {
+    const { bare, all } = bareWaits();
+    expect(bare, `물음 간격 없는 ${bare.length}(interval: 5 꼴로 — 마감은 그대로)\n${bare.join('\n')}`).toEqual([]);
+    expect(all, '시험 틀 — vi.waitFor·waitUntil 자리').toBeGreaterThan(100);
   });
 });

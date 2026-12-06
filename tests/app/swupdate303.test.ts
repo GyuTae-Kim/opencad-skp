@@ -354,9 +354,10 @@ describe('303차 (ㄴ) 실제 앱', () => {
     const retry = [...n.querySelectorAll('button')].find((b) => b.textContent === '다시 시도');
     if (retry) {
       retry.click();
-      await vi.waitFor(() => expect(n.hidden).toBe(false), { timeout: 5_000 });
-      await vi.waitFor(() => expect(made).toHaveLength(2), { timeout: 5_000 });
-      await vi.waitFor(() => expect(noticeText(n)).not.toBe(''), { timeout: 5_000 });
+      // 369차(CI — 실시간 기다림): 5 ms마다 묻는다(간격을 주지 않으면 vitest 기본 50 ms — 조건이 서도 다음 물음까지 진짜 시계로 기다렸다). 마감 5초 그대로
+      await vi.waitFor(() => expect(n.hidden).toBe(false), { timeout: 5_000, interval: 5 });
+      await vi.waitFor(() => expect(made).toHaveLength(2), { timeout: 5_000, interval: 5 });
+      await vi.waitFor(() => expect(noticeText(n)).not.toBe(''), { timeout: 5_000, interval: 5 });
       const again = [noticeText(n), labels(n).join('·')];
       if (again[0] !== want || again[1] !== '새로 고침·알림 닫기') bad.push(`(가) 다시 시도 뒤 또 받지 못함: ${again.join(' | ')} — 같은 글에 새로 고침이어야`);
     }

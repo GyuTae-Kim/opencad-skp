@@ -421,7 +421,10 @@ describe('257차: 언어 바꾸기 — 사전을 받는 사이 다른 언어를 
     return (app as unknown as { els: { notice: HTMLElement } }).els;
   }
 
-  /** 독일어를 한 번 받지 못해 알림(다시 시도)을 띄운 뒤, 영어 사전은 gate까지 늦게(then이 받음·받지 못함을 정한다) 메뉴로 영어를 고르고 다시 시도로 독일어를 받는다 */
+  /**
+   * 독일어를 한 번 받지 못해 알림(다시 시도)을 띄운 뒤, 영어 사전은 gate까지 늦게(then이 받음·받지 못함을 정한다) 메뉴로 영어를 고르고 다시 시도로 독일어를 받는다.
+   * 369차(CI — 실시간 기다림): 이 묶음의 vi.waitFor는 5 ms마다 묻는다(간격을 주지 않으면 vitest 기본 50 ms — 조건이 서도 다음 물음까지 진짜 시계로 기다렸다). 마감 5초 그대로
+   */
   async function race(late: () => Promise<{ default: Record<string, string> }>): Promise<{ notice: HTMLElement; gate: () => void }> {
     vi.resetModules();
     vi.doMock('../../site/locales/de.json', fail('de'));
@@ -433,13 +436,13 @@ describe('257차: 언어 바꾸기 — 사전을 받는 사이 다른 언어를 
     const els = await mount();
     expect(document.documentElement.lang).toBe('ko');
     pick('de').click();
-    await vi.waitFor(() => expect(els.notice.hidden).toBe(false), { timeout: 5_000 });
+    await vi.waitFor(() => expect(els.notice.hidden).toBe(false), { timeout: 5_000, interval: 5 });
     vi.doUnmock('../../site/locales/de.json');
     pick('en').click();
     // 메뉴 버튼은 영어 사전을 받는 동안 꺼진다(메뉴로는 다른 언어를 고를 수 없다)
     expect(document.querySelector<HTMLButtonElement>('.language-trigger')!.disabled).toBe(true);
     retry(els.notice).click();
-    await vi.waitFor(() => expect(document.documentElement.lang).toBe('de'), { timeout: 5_000 });
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe('de'), { timeout: 5_000, interval: 5 });
     await settle();
     expect(els.notice.hidden).toBe(true);
     return { notice: els.notice, gate: gate.resolve };
@@ -453,7 +456,7 @@ describe('257차: 언어 바꾸기 — 사전을 받는 사이 다른 언어를 
       return { default: EN };
     });
     gate();
-    await vi.waitFor(() => expect(served).toBe(true), { timeout: 5_000 });
+    await vi.waitFor(() => expect(served).toBe(true), { timeout: 5_000, interval: 5 });
     await settle();
     expect(document.documentElement.lang).toBe('de');
     expect(pick('de').getAttribute('aria-checked')).toBe('true');
@@ -471,7 +474,7 @@ describe('257차: 언어 바꾸기 — 사전을 받는 사이 다른 언어를 
     // 앞서 독일어를 받지 못한 한 번
     expect(err).toHaveBeenCalledTimes(1);
     gate();
-    await vi.waitFor(() => expect(served).toBe(true), { timeout: 5_000 });
+    await vi.waitFor(() => expect(served).toBe(true), { timeout: 5_000, interval: 5 });
     await settle();
     expect(notice.hidden).toBe(true);
     expect(err).toHaveBeenCalledTimes(1);
