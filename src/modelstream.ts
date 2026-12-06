@@ -334,7 +334,7 @@ function rangeChunks(src: RangeReader): () => Promise<Uint8Array | null> {
 /**
  * 꾸러미의 압축된 model.dat(원시 DEFLATE)를 내장 풀기로 풀면서 읽는다 → 모형.
  * 'inflate': 내장 풀기가 없거나 실패했거나 풀린 길이가 expected와 다르다(예전에 미리 풀기가 실패했을 때처럼 해석기가 직접 푼다).
- * 'shape': 풀기는 되지만 조각으로 읽을 수 없는 꼴(깨진 뿌리 등) — 통째로 풀어 한 버퍼로 읽는다.
+ * 'shape': 풀기는 되지만 조각으로 읽을 수 없는 꼴(깨진 뿌리, 압축 바이트로 나올 수 없는 expected 등) — 통째로 풀어 한 버퍼로 읽는다.
  * 모형과 함께 held(정의 절을 하나씩 읽지 못하고 통째로 들고 읽었는지)를 낸다. onProgress는 풀린 바이트 비율(0~1).
  * pump는 풀기를 맡을 곳(기본은 같은 스레드 — 앱 해석 워커는 풀기 워커에 맡긴다. 받는 바이트·차례가 같아 결과도 같다)
  */
@@ -346,6 +346,8 @@ export async function streamModelDat(
   pump: InflatePump = pumpInflate,
 ): Promise<{ model: SkpModel; held: boolean } | 'inflate' | 'shape'> {
   if (typeof DecompressionStream === 'undefined' || !(expected > 0)) return 'inflate';
+  // 크기 칸이 DEFLATE로 나올 수 없게 크면(깨짐) 끝까지 풀어도 길이가 맞지 않는다 — 풀어 읽고 버리지 않고 곧바로 통째로(380차)
+  if (expected > maxInflatedSize(data.length)) return 'shape';
   let stream: ModelDatStream;
   try {
     stream = new ModelDatStream(expected, opts);
