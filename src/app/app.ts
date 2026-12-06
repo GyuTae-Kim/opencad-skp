@@ -764,7 +764,13 @@ export class SkpViewerApp implements PanelHost {
     // 295차: 탭이 숨으면(닫기·떠나기) 가르개 화살표 되풀이로 미룬 크기를 곧바로 쓴다(조이스틱의 숨김 듣기 하나 — 새 듣개 없이)
     // 375차: 탭이 다시 보이면 처음 화면(문서 없음)의 최근 문서 목록을 다시 그린다(조이스틱의 숨김 듣기 — 새 듣개 없이). 줄 시각 글(「방금」·「n분 전」)이
     // 그린 때 값으로 남아 다음 날 돌아와도 「방금」이었고, 그 사이 다른 탭이 연 문서도 없었다. 문서가 열려 처음 화면이 숨었으면 읽지 않는다
-    this.stick = new WalkStick((i) => this.viewer?.setWalkInput(i), () => this.layoutHeld?.(), () => {
+    // 379차: 숨을 때 측정 도구·겹친 것 목록의 누름 장부도 거둔다 — pointercancel·pointerup이 오지 않으면 돌아온 뒤 측정 누르기가 둘째 손가락으로 읽혀
+    // 모두 무시되고(측정을 끌 때까지) 조준·길게 누르기 시계가 숨은 동안 울려 조준·목록이 남았다(286차는 조이스틱만 뗌)
+    this.stick = new WalkStick((i) => this.viewer?.setWalkInput(i), () => {
+      this.layoutHeld?.();
+      this.measureTool?.releasePresses();
+      this.pickList?.releasePresses();
+    }, () => {
       if (!this.els.start.hidden) void this.refreshRecent();
     });
     // 새 판 알림(서비스 워커가 새 판을 받아 기다릴 때)

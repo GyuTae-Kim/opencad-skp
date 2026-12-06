@@ -3619,6 +3619,24 @@ export class MeasureTool {
     this.overlay.invalidate();
   }
 
+  /**
+   * 379차: 누름 장부를 모두 거둔다(앱이 탭이 숨을 때 부름 — 찍은 점·결과·도구는 그대로, 점은 찍지 않음). 숨을 때 브라우저가 pointercancel·pointerup을
+   * 보내지 않으면 옛 손가락이 장부에 남아 돌아온 뒤 한 손가락 누르기가 둘째 손가락으로 읽혀 모두 무시됐고(손가락은 누를 때마다 새 번호라 측정을 끌 때까지),
+   * 정밀 조준은 떼지 않을 손가락을 기다리며 남았다(조준 시계도 숨은 동안 울림). 마우스 고르기 상자도 거둔다
+   */
+  releasePresses(): void {
+    if (this.disposed) return;
+    this.cancelAim();
+    this.presses.clear();
+    this.cancelTap = false;
+    if (this.dragging) {
+      this.dragging = false;
+      this.hoverDirty = true;
+    }
+    this.box = null;
+    this.overlay.invalidate();
+  }
+
   /** Shift 고정 켜기·끄기(중심을 찍은 뒤에는 평면이 이미 정해져 상관없다) */
   private setPlaneLock(on: boolean): void {
     if (on) {

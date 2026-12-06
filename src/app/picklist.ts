@@ -307,6 +307,15 @@ export class PickList {
     this.press = null;
   }
 
+  /**
+   * 379차: 기다리던 길게 누르기·마우스 오른쪽 누름을 거둔다(앱이 탭이 숨을 때 부름 — 열린 목록은 그대로). 숨을 때 브라우저가 pointercancel을 보내지 않으면
+   * 길게 누르기 시계가 숨은 동안 울려 돌아오면 부르지 않은 목록이 열려 있었다
+   */
+  releasePresses(): void {
+    this.cancelPress();
+    this.right = null;
+  }
+
   private longPress(id: number): void {
     const p = this.press;
     if (!p || p.id !== id) return;
