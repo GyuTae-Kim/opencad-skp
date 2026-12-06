@@ -87,7 +87,8 @@ describe('258차: 저장소에 닿는 자리(소스 글)', () => {
     const body = src.slice(src.indexOf('export class RecentStore'), src.indexOf('const done = <T>'));
     const methods = body.split(/\n {2}(?=async \w+\()/).slice(1);
     // 317차: 지우기 전 되돌릴 줄·바이트 쥐기(hold — 돌려주는 되돌리기도 안에 try·catch)도 try·catch 안(못 읽으면 null — 되돌리기 없이 지금처럼, 못 넣으면 그대로)
-    expect(methods.map((m) => /^async (\w+)/.exec(m)?.[1])).toEqual(['list', 'add', 'open', 'take', 'sweepShared', 'remove', 'clear', 'hold']);
+    // 364차: 「모두 지우기」의 누를 때 모습 읽기(snapshot — 못 읽으면 null)·그것만 지우기(clearSeen — 못 지우면 그대로)도 try·catch 안
+    expect(methods.map((m) => /^async (\w+)/.exec(m)?.[1])).toEqual(['list', 'add', 'open', 'take', 'sweepShared', 'remove', 'clear', 'snapshot', 'clearSeen', 'hold']);
     expect(methods.filter((m) => !(m.includes('try {') && m.includes('} catch'))).map((m) => m.slice(0, 40))).toEqual([]);
   });
 });

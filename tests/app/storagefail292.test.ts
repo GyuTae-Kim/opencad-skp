@@ -33,7 +33,8 @@ const DELETES = /\.removeItem\(|\.delete\(|\.clear\(\)|\.remove\(|delete files\[
 /** 저장 모듈마다 지우는 자리 수(292차 감사 표 — .runtime/r292/progress.md): 새로 생기면 실패 */
 const DELETE_SITES: Record<string, number> = {
   // 최근 문서: 넘친 것·깨진 줄·한 번 쓸 자리 꺼내기·남은 한 번 쓸 자리·사용자 ✕·「모두 지우기」 + IndexedDB 바탕 지우기 둘·비우기 둘
-  'src/app/recent.ts': 10,
+  // 364차 +2: 「모두 지우기」가 누를 때 있던 것만 지우기(clearSeen — 그 사이 바뀐 것이 있으면 골라 지우기, 없으면 지금처럼 비우기)
+  'src/app/recent.ts': 12,
   // 파일별 안내: 모두 지운 파일 빼기·열쇠 지우기, 파일 수·글 길이 한도 넘침, 저장이 막힐 때 오래된 절반(있던 길 — 사용자 결정 거리)
   'src/app/guidestore.ts': 5,
   // 「시스템 설정 따르기」를 고르면 테마 기억 지우기

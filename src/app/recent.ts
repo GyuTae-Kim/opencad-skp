@@ -205,6 +205,36 @@ export class RecentStore {
     }
   }
 
+  /** 364차: 「모두 지우기」를 누를 때 저장소에 있던 것(항목·바이트 열쇠 — clearSeen). 못 읽으면 null(그때는 지금처럼 모두 지운다) */
+  async snapshot(): Promise<{ entries: RecentEntry[]; keys: string[] } | null> {
+    try {
+      return this.backend ? { entries: await this.backend.entries(), keys: await this.backend.dataKeys() } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 364차: 「모두 지우기」 — 누를 때(snapshot) 있던 것만 지운다. 되돌릴 바이트를 쥐는 동안(hold — 60 MB까지 읽음) 새로 넣거나 다시 열어
+   * 시각이 바뀐 문서(그 사이 연 파일·다른 탭이 넣은 것)와 새 한 번 쓸 자리는 둔다 — 전에는 clear가 그것까지 지워 되돌리기에도 없었다.
+   * 그 사이 바뀐 것이 없거나 snapshot이 없으면 지금처럼 clear
+   */
+  async clearSeen(seen: { entries: readonly RecentEntry[]; keys: readonly string[] } | null): Promise<void> {
+    const b = this.backend;
+    try {
+      if (!b) return;
+      if (seen) {
+        const was = new Map(seen.entries.map((e) => [e.id, e.time]));
+        const keep = new Set((await b.entries()).filter((e) => !was.has(e.id) || !Object.is(was.get(e.id), e.time)).map((e) => e.id));
+        for (const k of await b.dataKeys()) if (!was.has(k) && !seen.keys.includes(k)) keep.add(k);
+        if (keep.size) return await b.remove([...new Set([...was.keys(), ...seen.keys])].filter((k) => !keep.has(k)));
+      }
+      await b.clear();
+    } catch {
+      /* 못 지우면 그대로 */
+    }
+  }
+
   /**
    * 317차: 지우기(✕·「모두 지우기」 — id가 null이면 모두) 전에 되돌릴 줄(저장소 그대로)과 바이트를 쥐고 되돌리기를 돌려준다.
    * 크기 합이 한 파일 한도(RECENT_MAX_BYTES)를 넘으면 바이트를 읽지 않고 null(휴대폰 탭에 큰 할당을 만들지 않는다 — 되돌리기 없이 지금처럼 지운다). 없거나 못 읽어도 null.
