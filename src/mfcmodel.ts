@@ -2095,7 +2095,12 @@ function verifyMended(dec: Decoder): { drop: Set<SkpFace>; lost: number; checked
         if (!revs || !f.loopEdges) return;
         f.loops = f.loopEdges.map((l, j) => l.map((e, k) => (revs[j]![k] ? (c.edges[e]?.b ?? -1) : (c.edges[e]?.a ?? -1))));
       };
-      const worst = (fs: readonly SkpFace[]): number => Math.max(...fs.map((f) => (f.loops.every((l) => l.every((v) => v >= 0)) ? fit(f) : Infinity)));
+      // 405차: 한 변을 쓰는 면 수는 파일이 정해 펼침 인자로 넘기지 않는다(Safari 65,536 넘으면 RangeError) — 빈 목록 -Infinity·NaN 그대로
+      const worst = (fs: readonly SkpFace[]): number => {
+        let w = -Infinity;
+        for (const f of fs) w = Math.max(w, f.loops.every((l) => l.every((v) => v >= 0)) ? fit(f) : Infinity);
+        return w;
+      };
       for (const [e, altA, altB] of alts) {
         const fs = facesOf.get(index.get(e)!) ?? [];
         if (!fs.length || worst(fs) <= MEND_PLANE_TOL) continue;

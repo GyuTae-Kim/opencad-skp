@@ -1092,7 +1092,8 @@ export function prepareKeys(ents: SkpEntities, defaultLayer: number | undefined,
     } else set = lineLayers;
     set.add(layerKey(opt(E.layer[ei]!)));
   }
-  keys.push(...hiddenKeys);
+  // 405차: 숨긴 면 묶음 수(재질×태그 쌍)는 파일이 정해 펼침 인자로 넘기지 않는다(Safari 65,536 넘으면 RangeError)
+  for (const k of hiddenKeys) keys.push(k);
   for (const l of lineLayers) keys.push(`l${l}`);
   for (const l of softLayers) keys.push(`x1|${l}`);
   for (const l of hiddenLayers) keys.push(`x2|${l}`);

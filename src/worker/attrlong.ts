@@ -36,7 +36,8 @@ export function splitLongAttrs(attrs: SkpAttrDictsMeta[] | undefined, limit = AT
         dict[k] = v.slice(0, head);
       }
       done.set(dict, mine);
-      refs.push(...mine);
+      // 405차: 긴 값 수는 파일이 정해 펼침 인자로 넘기지 않는다(Safari 65,536·V8 약 12만 넘으면 RangeError)
+      for (const r of mine) refs.push(r);
     }
   });
   return refs.length ? { blob: new Blob(parts as BlobPart[], { type: 'text/plain;charset=utf-8' }), refs } : null;
