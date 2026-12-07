@@ -25,7 +25,7 @@ import {
   type SkpDoc,
 } from './doc';
 import { entityInfo } from './entity';
-import { latLonText, shadowTimeText, tzText } from './placetext';
+import { latLonText, northAngleText, shadowTimeText, tzText } from './placetext';
 import { fileText as F, isolateText, mix, nameText } from './filetext';
 import { fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
@@ -112,7 +112,9 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTM
     if (name) place.push(row('장소', name, true));
     if (loc.latitude !== undefined && loc.longitude !== undefined) place.push(row('위도·경도', latLonText(loc.latitude, loc.longitude)));
     place.push(row('지리 참조', loc.georeferenced ? '있음(지도 위치에 맞춤)' : '없음'));
-    if (loc.northAngle !== undefined && loc.northAngle !== 0) place.push(row('북쪽 각', `${fmtNum(loc.northAngle, 2)}°`));
+    // 399차: 0°·360° 가까운 각은 자리를 늘리고 0°·360°로 반올림되면 행 없음(전에는 0.001°가 「0°」, 해석이 낸 360이 「360°」)
+    const north = loc.northAngle !== undefined ? northAngleText(loc.northAngle) : null;
+    if (north) place.push(row('북쪽 각', north));
     if (loc.tz !== undefined) place.push(row('시간대', tzText(loc.tz)));
   }
   if (sh?.time !== undefined) {
