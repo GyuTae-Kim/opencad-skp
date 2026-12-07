@@ -275,12 +275,16 @@ export function readGuideLine(env: AnnotEnv, n: TlvNode): SkpGuide | undefined {
   return g;
 }
 
-/** 보조점 0x426c. 선으로 보이기(0x426f)면 start = 기준점(0x426e) */
+/**
+ * 보조점 0x426c. 선으로 보이기(0x426f)면 start = 기준점(0x426e).
+ * 410차: 자리 칸(0x426d)이 없거나 꼭 24바이트가 아니면 원점 대신 그릴 수 없는 값(NaN 셋)으로 넘긴다 — 장면 쌓기(scene.ts)가
+ * 「깨진 보조점」으로 빼고 경고한다(394차 단면 평면과 같은 꼴. 전에는 경고 없이 원점에 그렸다)
+ */
 export function readGuidePoint(env: AnnotEnv, n: TlvNode): SkpGuide {
   const r = env.r;
   const holder = r.first(n, TAG.GUIDE_BASE) ?? n;
   const c = common(r, holder);
-  const g: SkpGuide = { flags: c.flags, kind: 'point', point: r.vec3(r.first(n, TAG.GUIDE_POINT_POS)) ?? [0, 0, 0] };
+  const g: SkpGuide = { flags: c.flags, kind: 'point', point: r.vec3(r.first(n, TAG.GUIDE_POINT_POS)) ?? [NaN, NaN, NaN] };
   if (c.pid !== undefined) g.pid = c.pid;
   if (c.layer !== undefined) g.layer = c.layer;
   if (r.flag(r.first(n, TAG.GUIDE_POINT_AS_LINE))) {
