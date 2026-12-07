@@ -103,8 +103,20 @@ const point3 = (v: readonly number[] | undefined): v is Vec3 => !!v && v.length 
 const sizeOk = (v: number): boolean => v >= 2 ** -64 && v <= 2 ** 64;
 
 /**
+ * 위 벡터가 시선(눈 − 목표)과 나란한지(420차) — 사이각의 사인이 1e-9 이하면 위가 화면 위를 정하지 못한다
+ * (app/scenecam.ts가 굴림 0·위에서 본 보기의 yaw 기본으로 그려 위 [0,0,1]과 같은 보기 — 파일의 위를 잃음). 파일 값끼리 견준다(배율과 무관)
+ */
+function upAlongSight(up: Vec3, d: readonly number[]): boolean {
+  const x = up[1] * d[2]! - up[2] * d[1]!;
+  const y = up[2] * d[0]! - up[0] * d[2]!;
+  const z = up[0] * d[1]! - up[1] * d[0]!;
+  return Math.hypot(x, y, z) <= 1e-9 * Math.hypot(up[0], up[1], up[2]) * Math.hypot(d[0]!, d[1]!, d[2]!);
+}
+
+/**
  * 모형·장면 카메라 → 장면 좌표 카메라. 눈 = 목표이거나 비유한이면 없음.
  * onLostUp(418차): 남긴 카메라의 위 벡터가 있는데 그릴 수 없어 기본 [0,0,1]로 바꿀 때 부른다 — 부른 쪽이 알린다
+ * (420차부터 시선과 나란한 위도 — 보기를 정하지 못해 기본 위와 같은 보기)
  */
 export function cameraMeta(c: SkpCamera | undefined, scale: number, onLostUp?: () => void): SkpCameraMeta | undefined {
   // 388차(값 칸 셈 — 카메라): 눈·대상·위가 나올 수 없는 값(유한하지 않거나 2^64 인치 넘음 — model.ts pointOk)이면 깨진 카메라·위와 같다
@@ -116,7 +128,8 @@ export function cameraMeta(c: SkpCamera | undefined, scale: number, onLostUp?: (
   // 1e-300 거리가 Float32에서 0이 되어 화면 행렬이 NaN(그림이 사라짐). 거리는 눈 = 목표처럼 카메라 없음, 위는 기본
   if (!(Math.hypot(c.eye[0] - c.target[0], c.eye[1] - c.target[1], c.eye[2] - c.target[2]) >= 2 ** -64)) return undefined;
   if (!(Math.hypot(eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]) > 0)) return undefined;
-  const upOk = point3(c.up) && Math.hypot(c.up[0], c.up[1], c.up[2]) >= 2 ** -64;
+  // 420차: 시선과 나란한 위(사인 ≤ 1e-9)도 쓸 수 없는 위와 같다 — 그리는 보기가 기본 위와 같으니 같은 길로 알린다
+  const upOk = point3(c.up) && Math.hypot(c.up[0], c.up[1], c.up[2]) >= 2 ** -64 && !upAlongSight(c.up, [c.eye[0] - c.target[0], c.eye[1] - c.target[1], c.eye[2] - c.target[2]]);
   // 418차: 위를 [0,0,1]로 바꾸면 굴린 보기·내려다본 보기가 다르게 기울어 보인다 — 그리되 말없이 두지 않는다(칸이 아예 없으면 그대로)
   if (!upOk && c.up) onLostUp?.();
   const up: Vec3 = upOk ? [c.up[0], c.up[1], c.up[2]] : [0, 0, 1];
