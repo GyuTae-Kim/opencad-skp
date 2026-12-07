@@ -172,8 +172,11 @@ function dimBase(env: AnnotEnv, holder: TlvNode, kind: SkpDimension['kind']): Sk
   const d: SkpDimension = { ...common(r, base), kind, text: r.str(r.first(base, TAG.DIM_TEXT)) ?? '' };
   const font = fontRef(env, r.first(base, TAG.DIM_FONT));
   if (font !== undefined) d.font = font;
-  const aligned = r.flag(r.first(base, TAG.DIM_ALIGNED));
-  if (aligned !== undefined) d.alignedText = aligned;
+  // 422차: 글 정렬 칸(1바이트 깃발)이 있는데 1바이트가 아니면 전에는 0바이트를 거짓, 긴 칸을 첫 바이트로 읽어 모형 기본(치수 기본값 정렬)을
+  // 말없이 덮었다(글 방향만 바뀜). 글 방향은 치수 선·값을 바꾸지 않는 보조 칸이라 414·416차 꼴로 칸을 넣지 않아 모형 기본대로 그리되 알린다
+  const alignedNode = r.first(base, TAG.DIM_ALIGNED);
+  if (alignedNode !== undefined && alignedNode.end - alignedNode.start === 1) d.alignedText = r.flag(alignedNode) === true;
+  else if (alignedNode !== undefined) env.warn('글 방향 칸을 읽지 못한 치수 글을 모형 기본 방향으로 그립니다');
   const arrow = arrowName(r.i32Exact(r.first(base, TAG.DIM_ARROW)));
   if (arrow) d.arrow = arrow;
   return d;
