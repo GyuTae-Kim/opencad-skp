@@ -459,11 +459,17 @@ function sceneFrom(read: Package | Scene3d, st: Start, opts: SkpOptions): Scene3
   // 56차: 색 무늬 없이 PBR 그림만 있는 재질은 그 그림을 받았으면 무늬 좌표만 만든다(그물에 무늬 id는 달지 않는다 — 코어 0.43.0은 무늬 그림이 없어도
   // PBR 그림이 있으면 무늬 좌표를 올린다). 한 장 크기는 <mat:pbrMR xScale yScale>
   const pbrFolders = new Set((opts.pbrTextures ?? []).map((p) => p.folder));
+  // 427차: 그림이 있는데 한 장 크기가 규격 밖(0·음수·글·무한·2^-64 ~ 2^64 밖 — parseMaterialPbr가 tile을 두지 않음)이면 무늬 좌표가 없어 PBR 그림을
+  // 모두 뺀다(재질 색으로 칠함 — 1인치로 대신 그리면 SketchUp과 다를 수 있다). 전에는 알림 없이 뺐다 — PBR 그림을 받을 때만 센다
+  let badTile = 0;
   for (const [id, folder] of model.materials) {
     const info = materials.get(folder);
-    const tile = info?.pbr?.tile;
-    if (tile && !info.texture && pbrFolders.has(folder)) sceneTex.set(id, { id: `skp-uv-${id}`, w: tile.width, h: tile.height, uvOnly: true });
+    const p = info?.pbr;
+    const tile = p?.tile;
+    if (tile && !info?.texture && pbrFolders.has(folder)) sceneTex.set(id, { id: `skp-uv-${id}`, w: tile.width, h: tile.height, uvOnly: true });
+    else if (opts.pbrTextures && p && !tile && !info?.texture && (p.normal || p.roughness?.file || p.metallic?.file || p.occlusion)) badTile++;
   }
+  if (badTile) warnings.push(`그림 한 장 크기가 깨진 PBR 재질 ${badTile.toLocaleString('en-US')}개는 PBR 그림 없이 칠했습니다`);
   const { pbr: scenePbr, sources: pbrSources } = pbrFor(model.materials, materials, sceneTex, opts.pbrTextures);
   // 모형 스타일(렌더링 설정 + 그 스타일의 style.xml): 재질 없는 면은 스타일 앞면 색으로 칠한다(SketchUp 기본 화면처럼)
   let style: ReturnType<typeof styleFor>;
