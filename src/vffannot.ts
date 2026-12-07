@@ -201,7 +201,11 @@ export function readLinearDim(env: AnnotEnv, n: TlvNode): SkpDimension {
   const nu = unit3(normal);
   if (nu) d.normal = nu;
   const xaxis = r.vec3(r.first(n, TAG.LINEAR_XAXIS));
-  const alignment = r.i32Exact(r.first(n, TAG.LINEAR_ALIGNMENT));
+  const alignNode = r.first(n, TAG.LINEAR_ALIGNMENT);
+  const alignment = r.i32Exact(alignNode);
+  // 413차: 정렬 칸이 있는데 4바이트가 아니면 잰 축을 모른다 — 전에는 정렬 없음(두 점 방향)으로 읽혀 잰 축·값이 경고 없이 바뀌었다.
+  // 412차 점과 같은 꼴로 두 점을 그릴 수 없는 값으로 두어(뒤에 풀리는 붙은 점도) 장면이 「깨진 치수」로 빼고 알린다. 칸이 없으면 그대로 두 점 방향
+  const lostAxis = alignNode !== undefined && alignment === undefined;
   const distance = r.f64Exact(r.first(n, TAG.LINEAR_OFFSET));
   const layout = (): void => {
     const l = linearLayout(d.start!, d.end!, normal, xaxis, alignment, distance);
@@ -211,11 +215,11 @@ export function readLinearDim(env: AnnotEnv, n: TlvNode): SkpDimension {
     else delete d.offset;
   };
   placePoint(env, dimPoint(r, r.first(n, TAG.LINEAR_START), env.warn, true), (p) => {
-    d.start = p;
+    d.start = lostAxis ? [NaN, NaN, NaN] : p;
     if (d.end) layout();
   });
   placePoint(env, dimPoint(r, r.first(n, TAG.LINEAR_END), env.warn, true), (p) => {
-    d.end = p;
+    d.end = lostAxis ? [NaN, NaN, NaN] : p;
     layout();
   });
   const pos = textAlignmentName(r.i32Exact(r.first(n, TAG.LINEAR_TEXT_POS)));
@@ -247,10 +251,16 @@ export function readRadialDim(env: AnnotEnv, n: TlvNode): SkpDimension | undefin
   const d = dimBase(env, n, diameter ? 'diameter' : 'radial');
   const edge = r.uint(r.first(n, TAG.RADIAL_EDGE));
   if (edge === undefined) return undefined;
-  const a = r.f64Exact(r.first(n, TAG.RADIAL_ANGLE));
-  const angle = a !== undefined && Number.isFinite(a) ? a : 0;
-  const l = r.f64Exact(r.first(n, TAG.RADIAL_LEADER));
+  // 413차: 각도·끌어낸 선 배율 칸이 있는데 8바이트가 아니거나 유한하지 않으면 각 0·배율 1로 말없이 그리지 않고(화살이 닿는 호 자리·글 자리가
+  // 바뀌었다) 각을 NaN으로 넘겨 호 위 점·끌어낸 자리가 그릴 수 없는 값이 되게 한다 — 장면이 「깨진 치수」로 빼고 알린다
+  // (장면은 끌어낸 자리만 그릴 수 없으면 호 위 점으로 대신 쓰므로 배율이 깨져도 각으로 알린다). 칸이 없으면 그대로 각 0·배율 1
+  const aNode = r.first(n, TAG.RADIAL_ANGLE);
+  const a = r.f64Exact(aNode);
+  const lNode = r.first(n, TAG.RADIAL_LEADER);
+  const l = r.f64Exact(lNode);
   const leader = l !== undefined && Number.isFinite(l) ? l : undefined;
+  const lost = (aNode !== undefined && (a === undefined || !Number.isFinite(a))) || (lNode !== undefined && leader === undefined);
+  const angle = lost ? NaN : (a ?? 0);
   const arc = env.localArc(edge);
   if (arc) return fillRadial(d, arc, angle, leader) ? d : undefined;
   env.deferArc(edge, d, (found) => fillRadial(d, found, angle, leader));
