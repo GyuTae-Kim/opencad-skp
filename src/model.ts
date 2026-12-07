@@ -628,13 +628,17 @@ const backMatrixAt = new Float64Array(9);
 const SIDE_TAGS: readonly number[] = [TAG.TEX_MATRIX, TAG.TEX_KIND, TAG.TEX_DIR];
 const sideKids: (TlvNode | undefined)[] = [];
 
+/** 409차: readFaceItem이 면마다 다시 쓰는 「행렬이 짧아 버린 쪽」 표(면마다 새 객체를 만들지 않는다 — 위 행렬 자리와 같은 꼴) */
+const texShort = { front: false, back: false };
+
 /**
  * 면 바탕의 무늬 투영(앞·뒤). 없거나 깨졌으면 빈 결과. 낸 투영의 행렬은 다음 면을 읽으면 바뀐다(위 자리 — 받는 쪽은 곧바로 옮겨 적는다).
  * 같은 쪽 투영이 또 나오면 처음 것을 쓰고(뒤 것의 행렬은 적지 않는다), 꼬리표를 찾는 차례·던지는 곳은 예전과 같다(내보내는 것은 시험용).
  * 51차: 속성 목록·투영 목록은 r.each와 같은 검사로 그 자리에서 돌고(면마다 닫힘 함수 둘을 만들지 않는다 — readFaceItem과 같은 꼴),
  * 투영 한쪽의 행렬·종류·방향은 자식을 한 번만 돌아 찾는다(firstEach — r.first를 셋 부른 것과 같은 값, 같은 자리에서 같은 글로 던진다)
+ * 409차: short를 주면 행렬 칸이 아홉 칸(72바이트)보다 짧아 버린 쪽을 적는다(받는 쪽이 그쪽 투영을 쓸 면이면 알린다 — 전에는 경고 없이 기본 투영)
  */
-export function readTextureMaps(r: TlvReader, face: TlvNode): { front?: SkpTextureMap; back?: SkpTextureMap } {
+export function readTextureMaps(r: TlvReader, face: TlvNode, short?: { front: boolean; back: boolean }): { front?: SkpTextureMap; back?: SkpTextureMap } {
   const out: { front?: SkpTextureMap; back?: SkpTextureMap } = {};
   const items = r.path(face, TAG.BASE, TAG.ID_BOX, TAG.ATTRS, TAG.ATTR_LIST, TAG.ATTR_ITEMS);
   if (!items) return out;
@@ -667,7 +671,11 @@ export function readTextureMaps(r: TlvReader, face: TlvNode): { front?: SkpTextu
       const dirN = sideKids[2];
       // 행렬 앞 9칸은 바이트에서 바로 형식 배열로(33차 — 큰 무늬 모형에서 면마다 수 배열 둘을 거쳐 만들지 않는다. 값과 읽는 차례는 같다)
       const mn = firstFound(sideKids[0], broken);
-      if (!mn || mn.end - mn.start < 72) continue;
+      if (!mn) continue;
+      if (mn.end - mn.start < 72) {
+        if (short) short[st === TAG.TEX_FRONT ? 'front' : 'back'] = true;
+        continue;
+      }
       const front = st === TAG.TEX_FRONT;
       const taken = front ? out.front !== undefined : out.back !== undefined;
       const matrix = front ? frontMatrixAt : backMatrixAt;
@@ -818,10 +826,14 @@ export function readFaceItem(r: TlvReader, start: number, end: number, s: ItemRe
   let frontMap: SkpTextureMap | undefined;
   let backMap: SkpTextureMap | undefined;
   if (tf || tb) {
+    // 409차: 그쪽 재질이 무늬인데 그쪽 투영이 행렬이 짧아 버려졌으면 깨진 투영과 같게 알린다(전에는 경고 없이 기본 투영으로 칠했다)
+    let short = false;
     try {
-      const maps = readTextureMaps(r, { tag: TAG.FACE, start, end });
+      texShort.front = texShort.back = false;
+      const maps = readTextureMaps(r, { tag: TAG.FACE, start, end }, texShort);
       if (tf && maps.front) frontMap = maps.front;
       if (tb && maps.back) backMap = maps.back;
+      short = (tf && !maps.front && texShort.front) || (tb && !maps.back && texShort.back);
     } catch {
       s.warn('깨진 무늬 투영을 건너뛰었습니다(기본 투영으로 칠합니다)');
     }
@@ -830,7 +842,7 @@ export function readFaceItem(r: TlvReader, start: number, end: number, s: ItemRe
     const badBack = !!backMap && !texMatrixOk(backMap.matrix);
     if (badFront) frontMap = undefined;
     if (badBack) backMap = undefined;
-    if (badFront || badBack) s.warn('깨진 무늬 투영을 건너뛰었습니다(기본 투영으로 칠합니다)');
+    if (badFront || badBack || short) s.warn('깨진 무늬 투영을 건너뛰었습니다(기본 투영으로 칠합니다)');
   }
   faceTable.add(loops, loopEdges, r.f64(planeN, 0), r.f64(planeN, 1), r.f64(planeN, 2), b.flags, b.material, back, b.layer, b.id, attrs, frontMap, backMap);
 }
