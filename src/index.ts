@@ -942,6 +942,8 @@ function pbrFor(
 
 /** 파일 칸이 깨진 카메라를 건너뛸 때 해석기(vffroot.ts·mfcview.ts)가 내는 알림 — 417차부터 그릴 수 없어 버린 카메라도 */
 const CAMERA_LOST = '깨진 카메라를 건너뛰었습니다';
+/** 418차: 남긴 모형·장면 카메라의 위 벡터를 그릴 수 없어 기본 [0,0,1](파랑 축 위)로 그릴 때 */
+const UP_LOST = '위 벡터를 쓸 수 없는 카메라를 파랑 축이 위인 보기로 그립니다';
 
 /** 417차: 같은 경고 줄(해석기가 모은 「 (N개)」 꼬리 포함)이 이미 있으면 그 줄에 수를 더하고, 없으면 끝에 새 줄로(꼬리는 model.ts와 같은 꼴) */
 function addCounted(warnings: string[], m: string, more: number): void {
@@ -971,7 +973,9 @@ function extrasMeta(
 ): SkpMetaExtras {
   const out: SkpMetaExtras = {};
   if (model.units) out.units = model.units;
-  const cam = cameraMeta(model.camera, scale);
+  // 418차: 위 벡터만 그릴 수 없으면 카메라는 남기고 위를 기본으로 그리되(cameraMeta) 모형·장면을 한 줄로 모아 알린다
+  let lostUps = 0;
+  const cam = cameraMeta(model.camera, scale, () => lostUps++);
   if (cam) out.camera = cam;
   // 417차: 파일 칸으로는 읽힌 모형·장면 카메라를 그릴 수 없는 값(눈·목표가 좌표 한도 밖, 눈–목표 거리 < 2^-64 — cameraMeta)이라 버리면
   // 말없이 잃었다(장면 탭을 눌러도 보기가 그대로, 모형 카메라는 전체 보기로). 388차가 깨진 카메라와 같다고 본 값이라 같은 알림으로
@@ -985,6 +989,7 @@ function extrasMeta(
         sectionPids: parts.sectionPids,
         hiddenAnnotations: parts.pageAnnotations,
         onLostCamera: () => lostCameras++,
+        onLostUp: () => lostUps++,
       });
       out.pages = p.pages;
       if (p.activePage !== undefined) out.activePage = p.activePage;
@@ -993,6 +998,7 @@ function extrasMeta(
     warnings.push(`장면 목록을 풀지 못했습니다(${e instanceof Error ? e.message : String(e)})`);
   }
   if (lostCameras) addCounted(warnings, CAMERA_LOST, lostCameras);
+  if (lostUps) addCounted(warnings, UP_LOST, lostUps);
   if (model.animation?.loop !== undefined) out.animation = { loop: model.animation.loop };
   try {
     const loc = locationMeta(model);

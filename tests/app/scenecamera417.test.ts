@@ -77,7 +77,7 @@ describe('417차 그릴 수 없는 장면 카메라 — 버리되 알림', () =>
     expect(camLines(warnings)).toEqual([]);
   });
 
-  it('그대로: 위 벡터만 0 길이면 카메라는 남고 위는 기본 [0,0,1] — 알림 0(보조 칸, 남은 일)', () => {
+  it('그대로: 위 벡터만 0 길이면 카메라는 남고 위는 기본 [0,0,1] — 깨진 카메라 알림 0(위 알림은 418차 cameraup418)', () => {
     const { warnings, meta } = open({ camera: good(), pages: [page('앞', { eye: [0, -50, 10], target: [0, 0, 0], up: [0, 0, 0] })] });
     expect(meta.pages?.[0]?.camera?.up).toEqual([0, 0, 1]);
     expect(camLines(warnings)).toEqual([]);
