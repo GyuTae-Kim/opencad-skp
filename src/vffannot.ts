@@ -252,7 +252,10 @@ function fillRadial(d: SkpDimension, arc: SkpCurve, angle: number, leader: numbe
   if (!arc.center || !arc.xaxis || !arc.normal) return false;
   const c = arc.center;
   const xl = Math.hypot(...arc.xaxis);
-  const radius = arc.radius || xl;
+  // 425차: 반지름 칸이 음수·NaN이면 호 위 점이 중심 건너편·x축 길이(단위 x축이면 1)로, x축이 길이 0이면 중심 한 점으로 경고 없이
+  // 그려졌다 — 413차 꼴로 그릴 수 없는 값(NaN)을 넘겨 장면이 「깨진 치수」로 빼고 알린다. 반지름 칸이 0·없음이면 그대로 x축 길이
+  const r = arc.radius || xl;
+  const radius = Number.isFinite(xl) && xl > 0 && !Number.isNaN(arc.radius ?? 0) && !(r < 0) ? r : NaN;
   const xu = scale3(arc.xaxis, 1 / (xl || 1));
   const yu = cross3(arc.normal, xu);
   const dir = add3(scale3(xu, Math.cos(angle)), scale3(yu, Math.sin(angle)));
@@ -285,7 +288,8 @@ export function readRadialDim(env: AnnotEnv, n: TlvNode): SkpDimension | undefin
   const badLeader = !lost && lNode !== undefined && leader === undefined;
   const fill = (arc: SkpCurve): boolean => {
     const ok = fillRadial(d, arc, angle, leader);
-    if (ok && badLeader) env.warn('끌어낸 선 배율을 읽지 못한 반지름·지름 치수를 배율 1로 그립니다');
+    // 425차: 잰 호의 반지름·x축이 깨져 빠지는 치수에는 배율 알림을 내지 않는다(각도가 깨진 갈래와 같은 꼴)
+    if (ok && badLeader && d.arcPoint?.every(Number.isFinite)) env.warn('끌어낸 선 배율을 읽지 못한 반지름·지름 치수를 배율 1로 그립니다');
     return ok;
   };
   const arc = env.localArc(edge);
