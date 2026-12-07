@@ -232,8 +232,11 @@ export function annotationReaders(st: MfcState): Record<string, MfcReadFn> {
         return -1;
       }
       // 호 위 점 = 중심 + cos·x축 + sin·(법선 × x축) — x축 길이가 반지름이다
+      // 426차: x축이 길이 0이면 호 위 점·글 자리가 중심 한 점으로 경고 없이 그려졌다(치수 목록에 값 0) — 425차 VFF 꼴로 그릴 수 없는
+      // 값(NaN)을 넘겨 장면이 「깨진 치수」로 빼고 알린다. 비유한 호 값은 곡선 읽기가 이미 버려 위에서 알리고, 반지름 칸이 따로 없어 음수 갈래가 없다
       const yaxis = cross3(arc.normal, arc.xaxis);
-      const dir = add3(scale3(arc.xaxis, Math.cos(angle)), scale3(yaxis, Math.sin(angle)));
+      const flat = !(Math.hypot(...arc.xaxis) > 0);
+      const dir = scale3(add3(scale3(arc.xaxis, Math.cos(angle)), scale3(yaxis, Math.sin(angle))), flat ? NaN : 1);
       dim.center = arc.center;
       dim.arcPoint = add3(arc.center, dir);
       dim.attach = add3(arc.center, scale3(dir, Number.isFinite(distance) ? distance : 1));
