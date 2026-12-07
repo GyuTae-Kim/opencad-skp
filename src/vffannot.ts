@@ -251,19 +251,26 @@ export function readRadialDim(env: AnnotEnv, n: TlvNode): SkpDimension | undefin
   const d = dimBase(env, n, diameter ? 'diameter' : 'radial');
   const edge = r.uint(r.first(n, TAG.RADIAL_EDGE));
   if (edge === undefined) return undefined;
-  // 413차: 각도·끌어낸 선 배율 칸이 있는데 8바이트가 아니거나 유한하지 않으면 각 0·배율 1로 말없이 그리지 않고(화살이 닿는 호 자리·글 자리가
-  // 바뀌었다) 각을 NaN으로 넘겨 호 위 점·끌어낸 자리가 그릴 수 없는 값이 되게 한다 — 장면이 「깨진 치수」로 빼고 알린다
-  // (장면은 끌어낸 자리만 그릴 수 없으면 호 위 점으로 대신 쓰므로 배율이 깨져도 각으로 알린다). 칸이 없으면 그대로 각 0·배율 1
+  // 413차: 각도 칸이 있는데 8바이트가 아니거나 유한하지 않으면 각 0으로 말없이 그리지 않고(화살이 닿는 호 자리·글 자리가 바뀌었다)
+  // 각을 NaN으로 넘겨 호 위 점·끌어낸 자리가 그릴 수 없는 값이 되게 한다 — 장면이 「깨진 치수」로 빼고 알린다. 칸이 없으면 그대로 각 0
+  // 414차: 끌어낸 선 배율 칸만 깨졌으면 잰 호·호 위 점은 맞으므로 빼지 않고(413차는 이것도 각 NaN으로 빼 지나쳤다) 413차 전처럼
+  // 배율 1로 그리되, 호를 채운 뒤에 알린다(호를 못 찾거나 각도도 깨져 빠지는 치수에는 알리지 않음). 칸이 없으면 그대로 배율 1(알림 0)
   const aNode = r.first(n, TAG.RADIAL_ANGLE);
   const a = r.f64Exact(aNode);
   const lNode = r.first(n, TAG.RADIAL_LEADER);
   const l = r.f64Exact(lNode);
   const leader = l !== undefined && Number.isFinite(l) ? l : undefined;
-  const lost = (aNode !== undefined && (a === undefined || !Number.isFinite(a))) || (lNode !== undefined && leader === undefined);
+  const lost = aNode !== undefined && (a === undefined || !Number.isFinite(a));
   const angle = lost ? NaN : (a ?? 0);
+  const badLeader = !lost && lNode !== undefined && leader === undefined;
+  const fill = (arc: SkpCurve): boolean => {
+    const ok = fillRadial(d, arc, angle, leader);
+    if (ok && badLeader) env.warn('끌어낸 선 배율을 읽지 못한 반지름·지름 치수를 배율 1로 그립니다');
+    return ok;
+  };
   const arc = env.localArc(edge);
-  if (arc) return fillRadial(d, arc, angle, leader) ? d : undefined;
-  env.deferArc(edge, d, (found) => fillRadial(d, found, angle, leader));
+  if (arc) return fill(arc) ? d : undefined;
+  env.deferArc(edge, d, fill);
   return d;
 }
 
