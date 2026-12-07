@@ -78,10 +78,16 @@ function oldReadFace(r: TlvReader, start: number, end: number, s: ItemReadState,
   const loops: number[][] = [];
   const loopEdges: number[][] = [];
   const missing = { n: 0 };
+  // 408차: 쓰임 목록이 없거나 모서리가 셋보다 적은 고리(모르는 모서리 탓은 빼고)가 있으면 면째 건너뛴다 — readFaceItem과 같게
+  let short = 0;
   r.each(loopsN.start, loopsN.end, (lt, ls, le) => {
     if (lt !== TAG.LOOP) return;
     const uses = r.first({ tag: lt, start: ls, end: le }, TAG.LOOP_USES);
-    if (!uses) return;
+    if (!uses) {
+      short++;
+      return;
+    }
+    const was = missing.n;
     const loop: number[] = [];
     const via: number[] = [];
     r.each(uses.start, uses.end, (ut, us, ue) => {
@@ -99,10 +105,17 @@ function oldReadFace(r: TlvReader, start: number, end: number, s: ItemReadState,
     if (loop.length >= 3) {
       loops.push(loop);
       loopEdges.push(via);
-    }
+    } else if (missing.n === was) short++;
   });
   if (missing.n > 0) s.warn('모서리를 찾지 못한 면 고리가 있습니다');
-  if (loops.length === 0) return;
+  if (short > 0) {
+    s.warn('모서리가 셋보다 적은 고리를 가진 면을 건너뛰었습니다');
+    return;
+  }
+  if (loops.length === 0) {
+    s.warn('고리가 없는 면을 건너뛰었습니다');
+    return;
+  }
   const f: SkpFace = { loops, normal: [plane[0]!, plane[1]!, plane[2]!], flags: b.flags, loopEdges };
   if (b.material !== undefined) f.front = b.material;
   const back = r.uint(r.first(node, TAG.FACE_BACK));
