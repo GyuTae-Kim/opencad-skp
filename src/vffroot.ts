@@ -124,12 +124,19 @@ export function readAxesValue(r: TlvReader, rec: TlvNode): SkpAxes | null | unde
   return axesValue(v(TAG.AXES_ORIGIN), v(TAG.AXES_X), v(TAG.AXES_Y), v(TAG.AXES_Z));
 }
 
-/** 원점·세 축 → 축(단위 벡터로). 모자라거나 축 길이가 0이면, 또는 기본 축이면 undefined */
+/** 원점·세 축 → 축(단위 벡터로). 모자라거나 축 길이가 0이면, 세 축이 한 평면이면, 또는 기본 축이면 undefined */
 export function axesOf(origin?: [number, number, number], x?: [number, number, number], y?: [number, number, number], z?: [number, number, number]): SkpAxes | undefined {
   return axesValue(origin, x, y, z) ?? undefined;
 }
 
-/** axesOf와 같되 기본 축(원점 0, 단위 축)이면 null */
+/** 421차: 깨진 그리기 축(칸은 있는데 쓸 수 없는 축 — 모형·장면, 2021+·2020 이하)을 빼고 내는 해석기 알림 */
+export const AXES_LOST = '깨진 그리기 축을 건너뛰었습니다';
+
+/**
+ * axesOf와 같되 기본 축(원점 0, 단위 축)이면 null.
+ * 421차: 세 단위 축이 한 평면(부피 |x·(y×z)| ≤ 1e-9 — 나란한 빨강·초록도)이면 깨진 축(undefined)이다. 받으면 줄자 dx·dy·dz 성분·축 고정이 틀린 방향이고
+ * (파랑 = 빨강이면 곧게 선 거리의 dz = 0) 코어 축선의 파랑(빨강 × 초록)과 측정의 파랑이 달랐다. 왼손 축(부피 −1 — 실제 표본 장면의 돌린 축 꼴)은 그대로
+ */
 export function axesValue(origin?: [number, number, number], x?: [number, number, number], y?: [number, number, number], z?: [number, number, number]): SkpAxes | null | undefined {
   if (!origin || !x || !y || !z) return undefined;
   const unit = (a: [number, number, number]): [number, number, number] | null => {
@@ -140,6 +147,8 @@ export function axesValue(origin?: [number, number, number], x?: [number, number
   const uy = unit(y);
   const uz = unit(z);
   if (!ux || !uy || !uz) return undefined;
+  const volume = ux[0] * (uy[1] * uz[2] - uy[2] * uz[1]) - ux[1] * (uy[0] * uz[2] - uy[2] * uz[0]) + ux[2] * (uy[0] * uz[1] - uy[1] * uz[0]);
+  if (!(Math.abs(volume) > 1e-9)) return undefined;
   const near = (a: readonly number[], b: readonly number[]): boolean => Math.abs(a[0]! - b[0]!) + Math.abs(a[1]! - b[1]!) + Math.abs(a[2]! - b[2]!) < 1e-12;
   if (near(origin, [0, 0, 0]) && near(ux, [1, 0, 0]) && near(uy, [0, 1, 0]) && near(uz, [0, 0, 1])) return null;
   return { origin, x: ux, y: uy, z: uz };
@@ -428,11 +437,13 @@ function readPage(r: TlvReader, n: TlvNode, layers: LayerSet, styles: StyleSet, 
     if (rec) page.shadowInfo = readShadowInfo(r, rec);
   }
   // 73차: 이 장면이 기억하는 그리기 축(깃발 0x008 "Axes Location" — 714f → 4650, 기본 축이면 null). 칸이 깨졌으면 모른다(칸 없음)
+  // 421차: 기록은 있는데 쓸 수 없는 축(칸 모자람·비유한·길이 0·한 평면)이면 알린다 — 모형 축(model.ts)과 한 줄로 모인다
   if (page.flags & 0x008) {
     const holder = r.first(n, TAG.PAGE_AXES);
     const rec = holder && r.first(holder, TAG.AXES);
     const axes = rec ? readAxesValue(r, rec) : undefined;
     if (axes !== undefined) page.axes = axes;
+    else if (rec) warn(AXES_LOST);
   }
   const thumb = r.first(n, TAG.PAGE_THUMBNAIL);
   const path = thumb && r.first(thumb, TAG.TEXTURE_PATH);
