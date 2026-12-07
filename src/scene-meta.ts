@@ -102,8 +102,11 @@ const point3 = (v: readonly number[] | undefined): v is Vec3 => !!v && v.length 
 /** 평행 높이·종횡비가 그릴 수 있는 값인지(2^-64 ~ 2^64 — 388차, 전에는 유한한 양수) */
 const sizeOk = (v: number): boolean => v >= 2 ** -64 && v <= 2 ** 64;
 
-/** 모형·장면 카메라 → 장면 좌표 카메라. 눈 = 목표이거나 비유한이면 없음 */
-export function cameraMeta(c: SkpCamera | undefined, scale: number): SkpCameraMeta | undefined {
+/**
+ * 모형·장면 카메라 → 장면 좌표 카메라. 눈 = 목표이거나 비유한이면 없음.
+ * onLostUp(418차): 남긴 카메라의 위 벡터가 있는데 그릴 수 없어 기본 [0,0,1]로 바꿀 때 부른다 — 부른 쪽이 알린다
+ */
+export function cameraMeta(c: SkpCamera | undefined, scale: number, onLostUp?: () => void): SkpCameraMeta | undefined {
   // 388차(값 칸 셈 — 카메라): 눈·대상·위가 나올 수 없는 값(유한하지 않거나 2^64 인치 넘음 — model.ts pointOk)이면 깨진 카메라·위와 같다
   // (1e300 × 배율이 화면 거리·대상점을 Float32 밖으로 — 그림이 사라짐), 평행 높이·종횡비는 2^-64 ~ 2^64 밖이면 없는 것과 같다(아주 작은 높이는 화면을 한 점으로)
   if (!c || !point3(c.eye) || !point3(c.target) || !(Number.isFinite(scale) && scale !== 0)) return undefined;
@@ -113,7 +116,10 @@ export function cameraMeta(c: SkpCamera | undefined, scale: number): SkpCameraMe
   // 1e-300 거리가 Float32에서 0이 되어 화면 행렬이 NaN(그림이 사라짐). 거리는 눈 = 목표처럼 카메라 없음, 위는 기본
   if (!(Math.hypot(c.eye[0] - c.target[0], c.eye[1] - c.target[1], c.eye[2] - c.target[2]) >= 2 ** -64)) return undefined;
   if (!(Math.hypot(eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]) > 0)) return undefined;
-  const up: Vec3 = point3(c.up) && Math.hypot(c.up[0], c.up[1], c.up[2]) >= 2 ** -64 ? [c.up[0], c.up[1], c.up[2]] : [0, 0, 1];
+  const upOk = point3(c.up) && Math.hypot(c.up[0], c.up[1], c.up[2]) >= 2 ** -64;
+  // 418차: 위를 [0,0,1]로 바꾸면 굴린 보기·내려다본 보기가 다르게 기울어 보인다 — 그리되 말없이 두지 않는다(칸이 아예 없으면 그대로)
+  if (!upOk && c.up) onLostUp?.();
+  const up: Vec3 = upOk ? [c.up[0], c.up[1], c.up[2]] : [0, 0, 1];
   const out: SkpCameraMeta = { eye, target, up, perspective: c.perspective !== false };
   if (out.perspective) {
     if (c.fov !== undefined && Number.isFinite(c.fov) && c.fov > 0 && c.fov < 180) out.fovY = c.fov;
@@ -161,6 +167,8 @@ export interface PagesContext {
   hiddenAnnotations?: readonly (readonly number[] | undefined)[];
   /** 417차: 카메라를 기억하는 장면의 읽힌 카메라를 그릴 수 없어(cameraMeta) 버릴 때마다 부른다 — 부른 쪽이 알린다 */
   onLostCamera?: () => void;
+  /** 418차: 카메라를 기억하는 장면의 위 벡터를 그릴 수 없어(cameraMeta) 기본 [0,0,1]로 바꿀 때마다 부른다 — 부른 쪽이 알린다 */
+  onLostUp?: () => void;
 }
 
 const clampTime = (v: number | undefined, max: number): number | undefined => (v !== undefined && Number.isFinite(v) && v >= 0 ? Math.min(v, max) : undefined);
@@ -190,7 +198,7 @@ export function pagesMeta(model: SkpModel, scale: number, ctx: PagesContext = {}
     const out: SkpPageMeta = { name: typeof p.name === 'string' ? p.name : '' };
     if (p.description) out.description = p.description;
     if (flags & PAGE_USE_CAMERA) {
-      const cam = cameraMeta(p.camera, scale);
+      const cam = cameraMeta(p.camera, scale, ctx.onLostUp);
       if (cam) out.camera = cam;
       // 417차: 파일 칸으로는 읽힌 카메라(유한 · 눈 ≠ 목표)를 그릴 수 없는 값이라 버리면 장면 탭이 보기를 바꾸지 않는다 — 말없이 두지 않는다
       else if (p.camera) ctx.onLostCamera?.();
