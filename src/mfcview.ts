@@ -10,7 +10,7 @@
  */
 
 import type { SkpAnnotationDefaults, SkpAxes, SkpCamera, SkpFont, SkpPage, SkpRenderingRaw, SkpShadowInfo, Vec3 } from './model';
-import { axesValue } from './vffroot';
+import { AXES_LOST, axesValue } from './vffroot';
 import { MfcError, type MfcReadFn } from './mfcstream';
 import { C, type MfcState } from './mfcstate';
 import { arrowName, leaderName, textAlignmentName } from './vffcommon';
@@ -513,7 +513,10 @@ export class MfcView {
     const v = s.doubles(12);
     s.skip(1);
     const p = (i: number): [number, number, number] => [v[i]!, v[i + 1]!, v[i + 2]!];
-    return v.every(Number.isFinite) ? axesValue(p(0), p(3), p(6), p(9)) : undefined;
+    const out = v.every(Number.isFinite) ? axesValue(p(0), p(3), p(6), p(9)) : undefined;
+    // 421차: 쓸 수 없는 축(비유한·길이 0·한 평면)은 빼고 알린다 — 모형 꼬리·장면 축 모두, 2021+(model.ts·vffroot.ts)와 같은 알림
+    if (out === undefined) this.st.note(AXES_LOST);
+    return out;
   }
 
   /**

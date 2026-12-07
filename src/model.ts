@@ -42,7 +42,7 @@ import {
   unitsFromOptions,
   type Warn,
 } from './vffcommon';
-import { readAnnotationDefaults, readAxes, readCamera, readFonts, readLayers, readLineStyles, readModelProperties, readPages, readRenderingValues, readShadowInfo, readStyles, type LayerSet, type StyleSet } from './vffroot';
+import { AXES_LOST, readAnnotationDefaults, readAxesValue, readCamera, readFonts, readLayers, readLineStyles, readModelProperties, readPages, readRenderingValues, readShadowInfo, readStyles, type LayerSet, type StyleSet } from './vffroot';
 import { TAG } from './vfftags';
 
 export { TAG } from './vfftags';
@@ -1594,10 +1594,13 @@ export class ModelParse {
       const rec = r.firstSafe(n, TAG.SHADOW_INFO);
       return rec ? readShadowInfo(r, rec) : undefined;
     });
-    const axes = this.section('axes', TAG.AXES_SECTION, '그리기 축', (r, n) => {
+    const axesRead = this.section('axes', TAG.AXES_SECTION, '그리기 축', (r, n) => {
       const rec = r.firstSafe(n, TAG.AXES);
-      return rec ? readAxes(r, rec) : undefined;
+      return rec ? { axes: readAxesValue(r, rec) } : undefined;
     });
+    // 421차: 기록은 있는데 쓸 수 없는 축(칸 모자람·비유한·길이 0·한 평면)이면 세계 축으로 빼고 알린다(기본 축 null은 그대로 칸 없음)
+    if (axesRead && axesRead.axes === undefined) note(this.phase('axes'), AXES_LOST);
+    const axes = axesRead?.axes ?? undefined;
     const classifications = this.section('props', TAG.CLASSIFICATION_SECTION, '분류 체계', (r, n) => readClassifications(r, n));
     // 표본에서 빈 꼴로만 본 뿌리 절에 내용이 있으면 읽지 않았다고 알린다(87차)
     const rootCtx = this.phase('root');
