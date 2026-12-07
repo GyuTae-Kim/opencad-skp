@@ -180,7 +180,9 @@ export function annotationReaders(st: MfcState): Record<string, MfcReadFn> {
         if (Number.isFinite(sx) && Number.isFinite(sy)) t.screen = [sx, sy];
       } else {
         t.point = p;
+        // 416차: 벡터가 유한하지 않으면 장면이 글을 붙는 점 위에 말없이 그렸다 — VFF(vffannot readText)와 같이 붙는 점에 그리되 알린다
         if (finite3(leader)) t.leader = leader;
+        else st.note('지시선 벡터를 읽지 못한 글을 붙는 점에 그립니다');
       }
       return push((x) => x.texts, t);
     },

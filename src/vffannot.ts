@@ -144,8 +144,12 @@ export function readText(env: AnnotEnv, n: TlvNode): SkpText {
   // 점 종류 0 = 화면 글(붙는 점이 없다)
   if (raw?.kind !== 0) placePoint(env, raw, (p) => (t.point = p));
   if (lt === 'view_based' || lt === 'pushpin') {
-    const v = r.vec3(r.first(n, TAG.TEXT_LEADER));
-    if (v) t.leader = v;
+    // 416차: 지시선 벡터 칸이 있는데 방향으로 읽히지 않으면(24바이트가 아님·유한하지 않음) 장면이 글을 붙는 점 위에 말없이 그렸다(글 자리가 바뀜).
+    // 글 자리는 그림의 뜻을 바꾸지 않는 보조 칸이라 414차 꼴로 빼지 않고 붙는 점에 그리되 알린다. 칸이 아예 없으면 그대로(칸 없는 꼴은 결정 거리), 0 길이는 쓸 수 있는 값
+    const ln = r.first(n, TAG.TEXT_LEADER);
+    const v = r.vec3(ln);
+    if (v && v.every(Number.isFinite)) t.leader = v;
+    else if (ln !== undefined && raw?.kind !== 0) env.warn('지시선 벡터를 읽지 못한 글을 붙는 점에 그립니다');
   } else {
     const x = r.f64Exact(r.first(n, TAG.TEXT_SCREEN_X));
     const y = r.f64Exact(r.first(n, TAG.TEXT_SCREEN_Y));
