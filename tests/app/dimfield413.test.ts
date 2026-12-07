@@ -6,6 +6,8 @@
  *   그러면 1배로 읽혀 화살이 닿는 호 자리·글 자리가 경고 없이 바뀌었다.
  * 이제 412차 치수 점과 같은 꼴로 그릴 수 없는 값(NaN)을 넘겨 장면 쌓기가 사전에 이미 있는 원문 「깨진 치수를 건너뛰었습니다」로 빼고 알린다(새 원문 0).
  * 그대로인 것: 칸이 아예 없으면 지금처럼 정렬 0(두 점 방향)·각 0·배율 1. 4바이트인 모르는 정렬 값(3 이상)도 지금처럼 축 없음.
+ * 414차(리드 첫 후보 — 413차 위험): 끌어낸 선 배율 칸**만** 깨졌으면 잰 호·호 위 점은 맞으므로 치수를 빼지 않고 413차 전처럼 배율 1로 그리되,
+ * 새 원문 「끌어낸 선 배율을 읽지 못한 반지름·지름 치수를 배율 1로 그립니다」로 알린다(호를 채운 뒤에만 — 각도도 깨져 빠지는 치수에는 0).
  */
 import { describe, expect, it } from 'vitest';
 import type { SkpCurve, SkpDimension, SkpEntities, SkpModel } from '../../src/model';
@@ -171,16 +173,16 @@ describe('413차 반지름 치수 각도·끌어낸 선 배율 칸이 있는데 
     expect(dimCount(scene([d]))).toBe(1);
   });
 
+  // 414차: 413차에는 '배율 칸 4바이트'·'배율 -무한'도 여기서 빼기를 기대했다. 배율 칸만 깨지면 잰 호·호 위 점은 맞아 치수를 통째로
+  // 빼는 것은 지나쳐(413차 전에는 배율 1로 그렸다) 아래 414차 describe로 옮겼다 — 빼지 않고 배율 1로 그리되 알린다. 각도 갈래는 그대로 뺀다
   const BAD: [string, Uint8Array[]][] = [
     ['각도 칸 0바이트', [tlv(TAG.RADIAL_ANGLE)]],
     ['각도 칸 4바이트', [tlv(TAG.RADIAL_ANGLE, i32(1))]],
     ['각도 NaN', [tlv(TAG.RADIAL_ANGLE, f64(NaN))]],
     ['각도 +무한', [tlv(TAG.RADIAL_ANGLE, f64(Infinity))]],
-    ['배율 칸 4바이트', [tlv(TAG.RADIAL_ANGLE, f64(Math.PI / 2)), tlv(TAG.RADIAL_LEADER, i32(1))]],
-    ['배율 -무한', [tlv(TAG.RADIAL_ANGLE, f64(Math.PI / 2)), tlv(TAG.RADIAL_LEADER, f64(-Infinity))]],
   ];
   for (const [name, extra] of BAD) {
-    it(`${name}: 각 0·배율 1로 말없이 그리지 않고 그릴 수 없는 자리 → 장면이 빼고 「깨진 치수」 경고 한 번`, () => {
+    it(`${name}: 각 0으로 말없이 그리지 않고 그릴 수 없는 자리 → 장면이 빼고 「깨진 치수」 경고 한 번`, () => {
       const d = readRadial(...extra);
       expect(finite(d.arcPoint) && finite(d.attach)).toBe(false);
       const good = readRadial(tlv(TAG.RADIAL_ANGLE, f64(Math.PI / 2)));
@@ -189,4 +191,64 @@ describe('413차 반지름 치수 각도·끌어낸 선 배율 칸이 있는데 
       expect(count(p.warnings, DIM)).toBe(1);
     });
   }
+});
+
+const LEADER = '끌어낸 선 배율을 읽지 못한 반지름·지름 치수를 배율 1로 그립니다';
+
+describe('414차 끌어낸 선 배율 칸만 깨졌을 때 — 빼지 않고 배율 1로 그리되 알림', () => {
+  /** 반지름 치수를 읽고 경고를 모은다. arcNow가 false면 호를 뒤에 찾는다(deferArc — later()가 찾은 호로 채움) */
+  function readRadialWarn(arcNow: boolean, ...extra: Uint8Array[]) {
+    const body = cat([tlv(TAG.RADIAL_EDGE, i32(7)), ...extra]);
+    const warns: string[] = [];
+    let later: (() => boolean) | undefined;
+    const e: AnnotEnv = {
+      ...env(body),
+      warn: (m) => warns.push(m),
+      localArc: (pid) => (arcNow && pid === 7 ? ARC : undefined),
+      deferArc: (_pid, _dim, make) => {
+        later = () => make(ARC);
+      },
+    };
+    const d = readRadialDim(e, { tag: 0x5dc0, start: 0, end: body.length });
+    expect(d).toBeDefined();
+    return { d: d!, warns, later: () => later?.() };
+  }
+
+  const BAD_LEADER: [string, Uint8Array][] = [
+    ['배율 칸 4바이트', tlv(TAG.RADIAL_LEADER, i32(1))],
+    ['배율 칸 0바이트', tlv(TAG.RADIAL_LEADER)],
+    ['배율 NaN', tlv(TAG.RADIAL_LEADER, f64(NaN))],
+    ['배율 -무한', tlv(TAG.RADIAL_LEADER, f64(-Infinity))],
+  ];
+  for (const [name, leader] of BAD_LEADER) {
+    it(`${name}: 호 위 [0,2,0]·끌어낸 자리도 배율 1로 [0,2,0] — 장면에 그대로 그리고 「깨진 치수」 0, 배율 알림 한 번`, () => {
+      const { d, warns } = readRadialWarn(true, tlv(TAG.RADIAL_ANGLE, f64(Math.PI / 2)), leader);
+      close(d.arcPoint, [0, 2, 0]);
+      close(d.attach, [0, 2, 0]);
+      expect(count(warns, LEADER)).toBe(1);
+      const p = scene([d]);
+      expect(dimCount(p)).toBe(1);
+      expect(count(p.warnings, DIM)).toBe(0);
+    });
+  }
+
+  it('호를 뒤에 찾으면 채운 뒤에 알린다(찾기 전 0 — 호를 끝내 못 찾아 빠지는 치수에는 배율 알림 없음)', () => {
+    const { d, warns, later } = readRadialWarn(false, tlv(TAG.RADIAL_LEADER, i32(1)));
+    expect(warns).toEqual([]);
+    expect(later()).toBe(true);
+    close(d.attach, [2, 0, 0]);
+    expect(count(warns, LEADER)).toBe(1);
+  });
+
+  it('각도 칸도 깨졌으면 413차대로 빼고 배율 알림은 내지 않는다', () => {
+    const { d, warns } = readRadialWarn(true, tlv(TAG.RADIAL_ANGLE, i32(1)), tlv(TAG.RADIAL_LEADER, i32(1)));
+    expect(finite(d.arcPoint)).toBe(false);
+    expect(count(warns, LEADER)).toBe(0);
+    expect(count(scene([d]).warnings, DIM)).toBe(1);
+  });
+
+  it('그대로: 멀쩡한 배율 1.5·배율 칸 없음은 알림 0', () => {
+    expect(readRadialWarn(true, tlv(TAG.RADIAL_LEADER, f64(1.5))).warns).toEqual([]);
+    expect(readRadialWarn(true).warns).toEqual([]);
+  });
 });
