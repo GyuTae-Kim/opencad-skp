@@ -65,6 +65,11 @@ export class Vcb {
   private kindValue: VcbKind = 'length';
   private live = '';
   private editingValue = false;
+  /**
+   * 403차(DWG 504차 꼴): 칸을 누를 때 보이던 지금 값 글(친 것이 아님). 칸에 초점이 있는 동안 지금 값이 바뀌면(커서가 3D 보기로 돌아감 — 입력 중이라 칸 글은
+   * 덮지 않는다) 칸에 남은 옛 반올림 글(「~ 3728 mm」)이 지금 값 글과 달라져, 전에는 손대지 않은 채 Enter하면 그 글을 친 값으로 넣었다(3727.6 → 3728)
+   */
+  private shownAtFocus = '';
 
   constructor(private readonly opts: VcbOptions) {
     const id = `vcb-${++vcbSeq}`;
@@ -117,6 +122,7 @@ export class Vcb {
     this.input.addEventListener('focus', () => {
       if (this.editingValue) return;
       this.editingValue = true;
+      this.shownAtFocus = this.input.value;
       // 지금 값이 들어 있으면 통째로 골라 두어, 치면 바뀐다(SketchUp 측정값 칸처럼)
       this.input.select();
     });
@@ -124,7 +130,8 @@ export class Vcb {
     this.input.addEventListener('blur', () => {
       // 아무것도 바꾸지 않고 나가면 다시 지금 값을 보이고 그 알림(친 것이 없음 등)도 거둔다(245차 — 전에는 칸이 맞는 지금 값으로 돌아간 뒤에도 말풍선·aria-invalid가 남아
       // 화면 읽기가 지금 값을 잘못된 값으로 읽었다, WCAG 3.3.1). 친 글이 남은 채 나가면 그 글이 칸에 보이는 동안 알림도 남는다
-      if (this.input.value !== this.live && this.input.value.trim()) return;
+      // 403차: 누를 때 보이던 글 그대로(지금 값이 그 사이 바뀜)도 친 것이 없음 — 새 지금 값으로 돌아간다
+      if (this.input.value !== this.live && this.input.value !== this.shownAtFocus && this.input.value.trim()) return;
       this.stopEditing();
       this.setMessage(null);
     });
@@ -237,6 +244,8 @@ export class Vcb {
   begin(first = ''): void {
     if (this.el.hidden) return;
     this.editingValue = true;
+    // 403차: 키보드로 새로 치기 시작 — 앞서 누를 때 보이던 글은 잊는다(칸 글이 친 첫 글자)
+    this.shownAtFocus = '';
     this.setMessage(null);
     this.input.value = first;
     this.input.focus({ preventScroll: true });
@@ -254,7 +263,8 @@ export class Vcb {
     const t = KIND_TEXT[this.kindValue];
     // 보이던 지금 값을 그대로 넣으면(칸만 누르고 Enter) 친 것이 없다.
     // 222차: 넣기의 알림 셋은 사용자 동작의 답이라 고치지 않고 거듭 넣어 같은 알림이 나오면 다시 알린다(setMessage again)
-    if (!text || text === this.live.trim()) {
+    // 403차: 칸을 누를 때 보이던 글 그대로도(그 뒤 지금 값이 바뀌었어도) 친 것이 없다
+    if (!text || text === this.live.trim() || text === this.shownAtFocus.trim()) {
       this.setMessage(t.empty, true);
       return;
     }
