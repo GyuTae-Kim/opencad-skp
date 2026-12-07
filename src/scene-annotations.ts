@@ -198,15 +198,23 @@ export function xfVector(m: ArrayLike<number>, v: readonly number[]): Vec3 {
   return [c0[0] * v[0]! + c1[0] * v[1]! + c2[0] * v[2]!, c0[1] * v[0]! + c1[1] * v[1]! + c2[1] * v[2]!, c0[2] * v[0]! + c1[2] * v[1]! + c2[2] * v[2]!];
 }
 
-/** 법선 옮기기(역전치, 거울상이면 방향을 바로잡는다). 단위, 못 하면 null */
+/**
+ * 법선 옮기기(역전치, 거울상이면 방향을 바로잡는다). 단위, 못 하면 null.
+ * 428차: 문턱은 여인수 × 법선 항 크기에 맞춘다(394차 xfPlane처럼 배율과 상관없이). 절대 문턱(unit의 1e-12)은 여인수(배율²)에 걸려 1e-6보다 작게 놓인
+ * 컴포넌트 안 치수 법선이 null이 되었고, 끝 표시가 치수 평면이 아니라 아무 수직으로 서서 그려졌다. 행렬식 0으로 정말 0이 되는 축(과 그 반올림 찌꺼기)만 null
+ */
 export function xfNormal(m: ArrayLike<number>, n: readonly number[]): Vec3 | null {
   const { k, det } = cofactor(m);
   const s = det < 0 ? -1 : 1;
-  return unit([
-    s * (k[0]! * n[0]! + k[3]! * n[1]! + k[6]! * n[2]!),
-    s * (k[1]! * n[0]! + k[4]! * n[1]! + k[7]! * n[2]!),
-    s * (k[2]! * n[0]! + k[5]! * n[1]! + k[8]! * n[2]!),
-  ]);
+  const n0 = n[0]!;
+  const n1 = n[1]!;
+  const n2 = n[2]!;
+  const t = [k[0]! * n0, k[3]! * n1, k[6]! * n2, k[1]! * n0, k[4]! * n1, k[7]! * n2, k[2]! * n0, k[5]! * n1, k[8]! * n2];
+  const v: Vec3 = [s * (t[0]! + t[1]! + t[2]!), s * (t[3]! + t[4]! + t[5]!), s * (t[6]! + t[7]! + t[8]!)];
+  let mag = 0;
+  for (const x of t) mag += Math.abs(x);
+  const l = len(v);
+  return l > 1e-12 * mag && Number.isFinite(l) ? [v[0] / l, v[1] / l, v[2] / l] : null;
 }
 
 /**
