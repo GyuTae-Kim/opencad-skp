@@ -44,6 +44,16 @@ export function fmtNum(v: number | undefined | null, digits = 3): string {
   return Object.is(r, -0) ? '0' : r.toLocaleString('ko-KR', { maximumFractionDigits: digits, useGrouping: false });
 }
 
+/**
+ * 재질 불투명도(α 0~1) → "40 %". 400차(399차 북쪽 각 꼴): 재질 정보는 반투명(α < 0.999)일 때만 이 행을 그리는데 정수 %로만 반올림해
+ * α 0.995~0.999가 「100 %」(불투명 기본값 글), 0 < α < 0.005가 「0 %」였다. 100 %·0 %에서 0.5 % 안이면 유효 숫자 둘까지 자리를 늘린다(6자리까지)
+ */
+export function opacityText(a: number): string {
+  const p = a * 100;
+  const off = Math.min(Math.abs(p), Math.abs(100 - p));
+  return `${fmtNum(p, off < 0.5 ? Math.min(6, 1 + Math.ceil(-Math.log10(off))) : 0)} %`;
+}
+
 /** 개수 → "1,234" */
 export function fmtCount(n: number | undefined | null): string {
   if (n === undefined || n === null || !Number.isFinite(n)) return '—';
