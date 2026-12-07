@@ -29,13 +29,20 @@ interface DimPointRaw {
   link?: DimLink;
 }
 
-/** holder 안 첫 0x5208 */
-function dimPoint(r: TlvReader, holder: TlvNode | undefined, warn: Warn): DimPointRaw | undefined {
+/**
+ * holder 안 첫 0x5208.
+ * 412차: brokenAsNaN(선형 치수)이면 저장 위치 칸이 있는데 꼭 24바이트가 아닐 때 원점 대신 그릴 수 없는 값(NaN 셋)으로 둔다 —
+ * 장면 쌓기(scene.ts)가 「깨진 치수」로 빼고 경고한다(410차 보조점과 같은 꼴. 전에는 placePoint가 경고 없이 원점에 그렸다).
+ * 칸이 아예 없는 점은 정상 형식인지가 결정 거리라 그대로 원점. 붙은 점이 풀리면 그 위치가 덮는다
+ */
+function dimPoint(r: TlvReader, holder: TlvNode | undefined, warn: Warn, brokenAsNaN = false): DimPointRaw | undefined {
   const p = holder && r.firstSafe(holder, TAG.DIM_POINT);
   if (!p) return undefined;
   const out: DimPointRaw = {};
-  const stored = r.vec3(r.firstSafe(p, TAG.DIM_POINT_POS));
+  const posNode = r.firstSafe(p, TAG.DIM_POINT_POS);
+  const stored = r.vec3(posNode);
   if (stored) out.stored = stored;
+  else if (posNode && brokenAsNaN) out.stored = [NaN, NaN, NaN];
   const kind = r.i32Exact(r.firstSafe(p, TAG.DIM_POINT_KIND));
   if (kind !== undefined) out.kind = kind;
   const conn = r.firstSafe(p, TAG.DIM_POINT_LINK);
@@ -203,11 +210,11 @@ export function readLinearDim(env: AnnotEnv, n: TlvNode): SkpDimension {
     if (l.offset) d.offset = l.offset;
     else delete d.offset;
   };
-  placePoint(env, dimPoint(r, r.first(n, TAG.LINEAR_START), env.warn), (p) => {
+  placePoint(env, dimPoint(r, r.first(n, TAG.LINEAR_START), env.warn, true), (p) => {
     d.start = p;
     if (d.end) layout();
   });
-  placePoint(env, dimPoint(r, r.first(n, TAG.LINEAR_END), env.warn), (p) => {
+  placePoint(env, dimPoint(r, r.first(n, TAG.LINEAR_END), env.warn, true), (p) => {
     d.end = p;
     layout();
   });
