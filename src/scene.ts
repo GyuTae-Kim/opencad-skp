@@ -2353,6 +2353,13 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const annLimited = { texts: false, dimensions: false, guides: false, sections: false, segments: false };
   /** 392차: 거리 칸이 나올 수 없는 값이라 뺀 단면 평면 수(경고 「깨진 단면을 건너뛰었습니다」) */
   let brokenSections = 0;
+  /**
+   * 406차: 점·방향이 그릴 수 없는 값(NaN·무한 — 두 읽기가 저장 좌표 칸을 유한 검사 없이 넘김·놓는 행렬로 넘침·보조선 방향 0 길이)이라 뺀
+   * 치수·보조선·보조점 수(경고 「깨진 치수/보조선/보조점을 건너뛰었습니다」 — 단면 392차와 같은 꼴, 전에는 목록·그림에서 경고 없이 빠졌다)
+   */
+  let brokenDims = 0;
+  let brokenGuideLines = 0;
+  let brokenGuidePoints = 0;
   const annMin: Vec3 = [Infinity, Infinity, Infinity];
   const annMax: Vec3 = [-Infinity, -Infinity, -Infinity];
   const extendAnn = (p: Vec3): void => {
@@ -2474,14 +2481,20 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       let first: Vec3;
       let draw: AnnRec['draw'];
       if (d.kind === 'linear') {
-        if (!A.isVec(d.start) || !A.isVec(d.end)) continue;
+        if (!A.isVec(d.start) || !A.isVec(d.end)) {
+          brokenDims++;
+          continue;
+        }
         const S = A.xfPoint(m, d.start);
         const E = A.xfPoint(m, d.end);
         const offV = A.isVec(d.offset) ? A.xfVector(m, d.offset) : null;
         const off = offV && A.len(offV) > 0 ? offV : null;
         const axis = A.isVec(d.measureAxis) ? A.unit(A.xfVector(m, d.measureAxis)) : null;
         const lay = A.linearLayout(S, E, off, axis);
-        if (![...lay.a, ...lay.b, lay.value].every(Number.isFinite)) continue;
+        if (![...lay.a, ...lay.b, lay.value].every(Number.isFinite)) {
+          brokenDims++;
+          continue;
+        }
         const dir = A.unit(A.sub(lay.b, lay.a)) ?? axis ?? A.unit(A.sub(E, S));
         dm = { kind: 'linear', text: typeof d.text === 'string' ? d.text : '', value: lay.value, textPoint: midpoint(lay.a, lay.b), tag, hidden, node: dn };
         if (dir) dm.direction = dir;
@@ -2493,13 +2506,19 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         extendAnn(lay.a);
         extendAnn(lay.b);
       } else {
-        if (!A.isVec(d.center) || !A.isVec(d.arcPoint)) continue;
+        if (!A.isVec(d.center) || !A.isVec(d.arcPoint)) {
+          brokenDims++;
+          continue;
+        }
         const c = A.xfPoint(m, d.center);
         const ap = A.xfPoint(m, d.arcPoint);
         const at = A.isVec(d.attach) ? A.xfPoint(m, d.attach) : ap;
         const r = A.len(A.sub(ap, c));
         const diameter = d.kind === 'diameter';
-        if (![...c, ...ap, ...at, r].every(Number.isFinite)) continue;
+        if (![...c, ...ap, ...at, r].every(Number.isFinite)) {
+          brokenDims++;
+          continue;
+        }
         dm = { kind: diameter ? 'diameter' : 'radial', text: typeof d.text === 'string' ? d.text : '', value: r * (diameter ? 2 : 1), textPoint: at, tag, hidden, node: dn };
         const dir = A.unit(A.sub(ap, c));
         if (dir) dm.direction = dir;
@@ -2532,7 +2551,11 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         annLimited.guides = true;
         break;
       }
-      if (!A.isVec(g.point)) continue;
+      if (!A.isVec(g.point)) {
+        if (g.kind === 'point') brokenGuidePoints++;
+        else brokenGuideLines++;
+        continue;
+      }
       guideCount++;
       const hidden = hiddenSub || (g.flags & FLAG_HIDDEN) !== 0;
       if (!keepLines(hidden)) continue;
@@ -2557,7 +2580,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         continue;
       }
       const dir = A.isVec(g.direction) ? A.unit(A.xfVector(m, g.direction)) : null;
-      if (!dir) continue;
+      if (!dir) {
+        brokenGuideLines++;
+        continue;
+      }
       extendAnn(P);
       recs.push({
         kind: 'guides',
@@ -3395,6 +3421,9 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   if (annLimited.guides) warnings.push(`보조선이 너무 많아 ${MAX_GUIDES.toLocaleString('en-US')}개까지만 담았습니다`);
   if (annLimited.sections) warnings.push(`단면 평면이 너무 많아 ${MAX_SECTION_PLANES.toLocaleString('en-US')}개까지만 담았습니다`);
   if (brokenSections) warnings.push('깨진 단면을 건너뛰었습니다');
+  if (brokenDims) warnings.push('깨진 치수를 건너뛰었습니다');
+  if (brokenGuideLines) warnings.push('깨진 보조선을 건너뛰었습니다');
+  if (brokenGuidePoints) warnings.push('깨진 보조점을 건너뛰었습니다');
   if (annLimited.segments) warnings.push(`주석 선분이 너무 많아(${MAX_ANNOTATION_SEGMENTS.toLocaleString('en-US')}개 한도) 일부 주석은 선을 그리지 않았습니다`);
 
   // 나눌 단계를 정할 때 열쇠만 셈하고 끝내 옮기지 않은 묶음(너무 깊은 배치 등): 예전처럼 처음 삼각화하는 몫의 경고 수(삼각화 실패·무늬 투영)를 센다
