@@ -1161,6 +1161,7 @@
   "깨진 치수를 건너뛰었습니다": "Skipped a broken dimension",
   "끌어낸 선 배율을 읽지 못한 반지름·지름 치수를 배율 1로 그립니다": "Radius/diameter dimensions whose leader scale could not be read are drawn at scale 1",
   "법선을 읽지 못한 선형 치수를 띄우지 않고 그립니다": "Linear dimensions whose normal could not be read are drawn without their offset",
+  "지시선 벡터를 읽지 못한 글을 붙는 점에 그립니다": "Texts whose leader vector could not be read are drawn at their attachment point",
   "깨진 보조선을 건너뛰었습니다": "Skipped a broken auxiliary line",
   "깨진 보조점을 건너뛰었습니다": "Skipped a broken auxiliary point",
   "깨진 단면을 건너뛰었습니다": "Skipped a broken section",
