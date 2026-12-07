@@ -752,6 +752,9 @@ export function readFaceItem(r: TlvReader, start: number, end: number, s: ItemRe
   const loops: number[][] = [];
   const loopEdges: number[][] = [];
   let missing = 0;
+  // 408차: 쓰임 목록이 없거나 모서리가 셋보다 적은 고리 수(모르는 모서리 탓은 빼고) — 있으면 옛 형식처럼 면째 건너뛰고 알린다
+  // (전에는 경고 없이 그 고리만 빼서, 바깥 고리가 빠지면 구멍 고리가 바깥 자리로 올라가 구멍이 채워진 면으로 그려졌다)
+  let short = 0;
   // 고리 목록(r.each와 같다: 머리가 잘렸거나 길이가 넘친 자식에서 같은 글로 던진다)
   const le0 = loopsN.end;
   let lp = loopsN.start;
@@ -764,7 +767,11 @@ export function readFaceItem(r: TlvReader, start: number, end: number, s: ItemRe
     lp = le;
     if (lt !== TAG.LOOP) continue;
     const uses = r.firstIn(ls, le, TAG.LOOP_USES);
-    if (!uses) continue;
+    if (!uses) {
+      short++;
+      continue;
+    }
+    const was = missing;
     const loop: number[] = [];
     const via: number[] = [];
     const ue0 = uses.end;
@@ -792,10 +799,17 @@ export function readFaceItem(r: TlvReader, start: number, end: number, s: ItemRe
     if (loop.length >= 3) {
       loops.push(loop);
       loopEdges.push(via);
-    }
+    } else if (missing === was) short++;
   }
   if (missing > 0) s.warn('모서리를 찾지 못한 면 고리가 있습니다');
-  if (loops.length === 0) return;
+  if (short > 0) {
+    s.warn('모서리가 셋보다 적은 고리를 가진 면을 건너뛰었습니다');
+    return;
+  }
+  if (loops.length === 0) {
+    s.warn('고리가 없는 면을 건너뛰었습니다');
+    return;
+  }
   const back = r.uint(firstFound(backN, broken));
   const attrs = readHeaderAttrs(r, b.header, s.warn);
   // 무늬 투영은 그쪽 재질이 무늬 재질인 면만 읽는다(무늬를 지운 재질의 면에도 남아 있다)
