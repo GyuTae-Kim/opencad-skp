@@ -197,16 +197,27 @@ export function linearLayout(start: Vec3, end: Vec3, normal: Vec3 | undefined, x
 export function readLinearDim(env: AnnotEnv, n: TlvNode): SkpDimension {
   const r = env.r;
   const d = dimBase(env, n, 'linear');
-  const normal = r.vec3(r.first(n, TAG.LINEAR_NORMAL));
+  const nNode = r.first(n, TAG.LINEAR_NORMAL);
+  const normal = r.vec3(nNode);
   const nu = unit3(normal);
   if (nu) d.normal = nu;
-  const xaxis = r.vec3(r.first(n, TAG.LINEAR_XAXIS));
+  const xNode = r.first(n, TAG.LINEAR_XAXIS);
+  const xaxis = r.vec3(xNode);
   const alignNode = r.first(n, TAG.LINEAR_ALIGNMENT);
   const alignment = r.i32Exact(alignNode);
   // 413차: 정렬 칸이 있는데 4바이트가 아니면 잰 축을 모른다 — 전에는 정렬 없음(두 점 방향)으로 읽혀 잰 축·값이 경고 없이 바뀌었다.
   // 412차 점과 같은 꼴로 두 점을 그릴 수 없는 값으로 두어(뒤에 풀리는 붙은 점도) 장면이 「깨진 치수」로 빼고 알린다. 칸이 없으면 그대로 두 점 방향
-  const lostAxis = alignNode !== undefined && alignment === undefined;
+  // 415차: 정렬 1(x축)·2(법선×x축)가 쓰는 칸이 있는데 방향으로 읽히지 않으면(24바이트가 아님·유한하지 않음·0 길이) 잰 축을 못 구해
+  // 장면이 두 점 방향으로 말없이 쟀다(잰 값이 틀림) — 같은 꼴로 뺀다. 칸이 아예 없으면 그대로(칸 없는 꼴은 결정 거리)
+  const badN = nNode !== undefined && !nu;
+  const badX = xNode !== undefined && !unit3(xaxis);
+  const lostAxis = (alignNode !== undefined && alignment === undefined) || ((alignment === 1 || alignment === 2) && badX) || (alignment === 2 && badN);
   const distance = r.f64Exact(r.first(n, TAG.LINEAR_OFFSET));
+  // 415차: 법선 칸만 깨지고 정렬이 법선을 쓰지 않으면(0·없음·1) 잰 값은 맞고 띄움만 사라진다(치수선이 잰 점 위로) — 414차 보조 칸 꼴로
+  // 빼지 않고 띄움 없이 그리되 알린다(띄움 거리가 0 아닌 유한 값일 때만 — 그 밖은 그림이 같다)
+  const usesNoNormal = alignment === undefined || alignment === 0 || alignment === 1;
+  const offsetLost = badN && !lostAxis && usesNoNormal && distance !== undefined && Number.isFinite(distance) && distance !== 0;
+  if (offsetLost) env.warn('법선을 읽지 못한 선형 치수를 띄우지 않고 그립니다');
   const layout = (): void => {
     const l = linearLayout(d.start!, d.end!, normal, xaxis, alignment, distance);
     if (l.axis) d.measureAxis = l.axis;
