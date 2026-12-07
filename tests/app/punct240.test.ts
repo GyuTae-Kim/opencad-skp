@@ -155,6 +155,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['`스타일 파일이 너무 커서 건너뛰었습니다: ${item.name}`', 'dict'],
     ['`스타일 파일을 읽지 못했습니다: ${item.name}`', 'dict'],
     ['`재질 파일을 읽지 못했습니다: ${item.name}`', 'dict'],
+    // 417차: 그릴 수 없어 버린 카메라 수를 해석기 알림 줄에 더하는 꼬리(model.ts·mfcmodel.ts와 같은 틀 「{0} ({1}개)」)
+    ["`${m} (${k.toLocaleString('en-US')}개)`", 'dict'],
   ],
   'mfcmodel.ts': [
     ['파일의 형식(모형 스키마 ${model}, 렌더링 스키마', 'dict'],
@@ -214,8 +216,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
         expect(used.get(`${file}\t${s}`) ?? 0, `${file}: ${s}`).toBe(n);
         counts[verdict] += n;
       }
-    // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15
-    expect(counts).toEqual({ dict: 51, same: 27, num: 14, file: 17, code: 15 });
+    // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15 — 417차 사전 +1(index.ts 카메라 알림 수 꼬리)
+    expect(counts).toEqual({ dict: 52, same: 27, num: 14, file: 17, code: 15 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

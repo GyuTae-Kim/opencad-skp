@@ -159,6 +159,8 @@ export interface PagesContext {
   sectionPids?: readonly (number | undefined)[];
   /** 장면 차례마다 그 장면이 숨기는 맨 위 주석 묶음(숨긴 형상을 기억하지 않는 장면은 undefined — 장면 만들기가 정한다) */
   hiddenAnnotations?: readonly (readonly number[] | undefined)[];
+  /** 417차: 카메라를 기억하는 장면의 읽힌 카메라를 그릴 수 없어(cameraMeta) 버릴 때마다 부른다 — 부른 쪽이 알린다 */
+  onLostCamera?: () => void;
 }
 
 const clampTime = (v: number | undefined, max: number): number | undefined => (v !== undefined && Number.isFinite(v) && v >= 0 ? Math.min(v, max) : undefined);
@@ -190,6 +192,8 @@ export function pagesMeta(model: SkpModel, scale: number, ctx: PagesContext = {}
     if (flags & PAGE_USE_CAMERA) {
       const cam = cameraMeta(p.camera, scale);
       if (cam) out.camera = cam;
+      // 417차: 파일 칸으로는 읽힌 카메라(유한 · 눈 ≠ 목표)를 그릴 수 없는 값이라 버리면 장면 탭이 보기를 바꾸지 않는다 — 말없이 두지 않는다
+      else if (p.camera) ctx.onLostCamera?.();
     }
     if (flags & PAGE_USE_STYLE) {
       const st = styleFor(p.rendering, ctx.styles, scale);

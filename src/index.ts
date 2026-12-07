@@ -940,6 +940,26 @@ function pbrFor(
   return { pbr, sources };
 }
 
+/** 파일 칸이 깨진 카메라를 건너뛸 때 해석기(vffroot.ts·mfcview.ts)가 내는 알림 — 417차부터 그릴 수 없어 버린 카메라도 */
+const CAMERA_LOST = '깨진 카메라를 건너뛰었습니다';
+
+/** 417차: 같은 경고 줄(해석기가 모은 「 (N개)」 꼬리 포함)이 이미 있으면 그 줄에 수를 더하고, 없으면 끝에 새 줄로(꼬리는 model.ts와 같은 꼴) */
+function addCounted(warnings: string[], m: string, more: number): void {
+  let k = more;
+  let at = warnings.length;
+  for (let i = 0; i < warnings.length; i++) {
+    const w = warnings[i]!;
+    const tail = w.startsWith(m) ? /^ \((\d[\d,]*)개\)$/.exec(w.slice(m.length)) : null;
+    const had = w === m ? 1 : tail ? Number(tail[1]!.replace(/,/g, '')) : 0;
+    if (had > 0) {
+      k += had;
+      at = i;
+      break;
+    }
+  }
+  warnings[at] = k > 1 ? `${m} (${k.toLocaleString('en-US')}개)` : m;
+}
+
 /** 뿌리 절·주석·나무 정보 → meta에 더할 칸(src/meta.ts SkpMetaExtras). 없거나 풀지 못한 칸은 빠진다 */
 function extrasMeta(
   model: SkpModel,
@@ -953,16 +973,26 @@ function extrasMeta(
   if (model.units) out.units = model.units;
   const cam = cameraMeta(model.camera, scale);
   if (cam) out.camera = cam;
+  // 417차: 파일 칸으로는 읽힌 모형·장면 카메라를 그릴 수 없는 값(눈·목표가 좌표 한도 밖, 눈–목표 거리 < 2^-64 — cameraMeta)이라 버리면
+  // 말없이 잃었다(장면 탭을 눌러도 보기가 그대로, 모형 카메라는 전체 보기로). 388차가 깨진 카메라와 같다고 본 값이라 같은 알림으로
+  let lostCameras = model.camera && !cam ? 1 : 0;
   if (style) out.style = style;
   try {
     if (model.pages?.length) {
-      const p = pagesMeta(model, scale, { styles, nodePids: parts.nodePids, sectionPids: parts.sectionPids, hiddenAnnotations: parts.pageAnnotations });
+      const p = pagesMeta(model, scale, {
+        styles,
+        nodePids: parts.nodePids,
+        sectionPids: parts.sectionPids,
+        hiddenAnnotations: parts.pageAnnotations,
+        onLostCamera: () => lostCameras++,
+      });
       out.pages = p.pages;
       if (p.activePage !== undefined) out.activePage = p.activePage;
     }
   } catch (e) {
     warnings.push(`장면 목록을 풀지 못했습니다(${e instanceof Error ? e.message : String(e)})`);
   }
+  if (lostCameras) addCounted(warnings, CAMERA_LOST, lostCameras);
   if (model.animation?.loop !== undefined) out.animation = { loop: model.animation.loop };
   try {
     const loc = locationMeta(model);
