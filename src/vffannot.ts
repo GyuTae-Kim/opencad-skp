@@ -140,7 +140,9 @@ export function readText(env: AnnotEnv, n: TlvNode): SkpText {
   const t: SkpText = { ...common(r, n), text: r.str(r.first(n, TAG.TEXT_STRING)) ?? '' };
   const lt = leaderName(r.i32Exact(r.first(n, TAG.TEXT_LEADER_TYPE)) ?? 0);
   if (lt) t.leaderType = lt;
-  const raw = dimPoint(r, r.first(n, TAG.TEXT_POINT), env.warn);
+  // 423차: 저장 위치 칸이 있는데 24바이트가 아니면 원점 대신 그릴 수 없는 값(NaN 셋) — 장면이 「깨진 문자」로 빼고 알린다
+  // (전에는 글·지시선을 경고 없이 모형 원점에 그렸다. 412차 치수 점과 같은 꼴, 칸이 아예 없으면 그대로 원점)
+  const raw = dimPoint(r, r.first(n, TAG.TEXT_POINT), env.warn, true);
   // 점 종류 0 = 화면 글(붙는 점이 없다)
   if (raw?.kind !== 0) placePoint(env, raw, (p) => (t.point = p));
   if (lt === 'view_based' || lt === 'pushpin') {

@@ -2360,6 +2360,11 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   let brokenDims = 0;
   let brokenGuideLines = 0;
   let brokenGuidePoints = 0;
+  /**
+   * 423차: 붙는 점 칸이 있는데 그릴 수 없는 값(NaN·무한 — VFF 읽기가 24바이트가 아닌 저장 위치 칸을 NaN으로 넘김·MFC 저장 위치)이라 뺀 글 수
+   * (경고 「깨진 문자를 건너뛰었습니다」 — 전에는 길이가 다른 칸은 원점에 그렸고, 비유한 값은 점 없는 글로 남아 라벨에서 말없이 빠졌다)
+   */
+  let brokenTexts = 0;
   const annMin: Vec3 = [Infinity, Infinity, Infinity];
   const annMax: Vec3 = [-Infinity, -Infinity, -Infinity];
   const extendAnn = (p: Vec3): void => {
@@ -2430,6 +2435,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       if (texts.length >= MAX_TEXTS) {
         annLimited.texts = true;
         break;
+      }
+      if (t.point !== undefined && !A.isVec(t.point)) {
+        brokenTexts++;
+        continue;
       }
       const hidden = hiddenSub || (t.flags & FLAG_HIDDEN) !== 0;
       const tag = elemTag(t.layer, here);
@@ -3424,6 +3433,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   if (brokenDims) warnings.push('깨진 치수를 건너뛰었습니다');
   if (brokenGuideLines) warnings.push('깨진 보조선을 건너뛰었습니다');
   if (brokenGuidePoints) warnings.push('깨진 보조점을 건너뛰었습니다');
+  if (brokenTexts) warnings.push('깨진 문자를 건너뛰었습니다');
   if (annLimited.segments) warnings.push(`주석 선분이 너무 많아(${MAX_ANNOTATION_SEGMENTS.toLocaleString('en-US')}개 한도) 일부 주석은 선을 그리지 않았습니다`);
 
   // 나눌 단계를 정할 때 열쇠만 셈하고 끝내 옮기지 않은 묶음(너무 깊은 배치 등): 예전처럼 처음 삼각화하는 몫의 경고 수(삼각화 실패·무늬 투영)를 센다
