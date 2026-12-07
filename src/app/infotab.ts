@@ -25,7 +25,7 @@ import {
   type SkpDoc,
 } from './doc';
 import { entityInfo } from './entity';
-import { latLonText, northAngleText, shadowTimeText, tzText } from './placetext';
+import { latLonText, northAngleText, shadowTimeText, sunAzimuthText, tzText } from './placetext';
 import { fileText as F, isolateText, mix, nameText } from './filetext';
 import { fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
@@ -124,7 +124,8 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTM
   if (sh && (sh.light !== undefined || sh.dark !== undefined)) place.push(row('밝음·어둠', `${sh.light ?? '?'} · ${sh.dark ?? '?'}`));
   if (sh?.display !== undefined) place.push(row('그림자 보이기', sh.display ? '켬' : '끔'));
   const sun = sunForShadow(sh);
-  if (sun) place.push(row('해 고도·방위', `${fmtNum(sun.elevation, 1)}° · ${fmtNum(sun.azimuth, 1)}°`));
+  // 401차: 방위가 반올림해 360이면 0°(전에는 359.95° 넘는 방위가 「360°」 — 0°와 같은 방향)
+  if (sun) place.push(row('해 고도·방위', `${fmtNum(sun.elevation, 1)}° · ${sunAzimuthText(sun.azimuth)}`));
   // 지금 그리기 축(73차 — 그리기 축을 기억하는 장면을 고르면 그 장면의 축. 장면이 기본 축으로 되돌렸으면 기본 축도 적는다)
   const axPage = d.axesPage !== null ? d.pages[d.axesPage] : undefined;
   const ax = d.drawAxes ?? (axPage ? WORLD_AXES : null);

@@ -98,7 +98,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["d.classifications.join(' · ')", 'file'],
     ["[loc.city, loc.country].filter((x) => x && x !== 'N/A').join(', ')", 'file'],
     ['`${sh.light ??', 'num'],
-    ['`${fmtNum(sun.elevation, 1)}° · ${fmtNum(sun.azimuth, 1)}°`', 'num'],
+    // 401차: 해 방위 글을 placetext.ts sunAzimuthText로(반올림해 360이면 0°) — 가름 「 · 」는 그대로
+    ['`${fmtNum(sun.elevation, 1)}° · ${sunAzimuthText(sun.azimuth)}`', 'num'],
     ["fmtPt(a, 3)).join(' · ')", 'num'],
     ["title: [name, pg.description].filter(Boolean).join('\\n')", 'file'],
     ['hint(`그룹 ${fmtCount(groups)} · 컴포넌트 ${fmtCount(comps)}. 누르면', 'dict'],
