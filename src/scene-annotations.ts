@@ -63,7 +63,10 @@ export function linearLayout(S: Vec3, E: Vec3, off: Vec3 | null, axis: Vec3 | nu
   const along = axis ? dot(sub(E, S), axis) : 0;
   const b = axis ? add(a, mulS(axis, along)) : off ? add(E, off) : E;
   const value = axis ? Math.abs(along) : len(sub(E, S));
-  return { a, b, extA: len(sub(a, S)) > 1e-9 ? [S, a] : null, extB: len(sub(b, E)) > 1e-9 ? [E, b] : null, value };
+  // 429차: 연장선 문턱은 치수 크기(|E − S|)에 맞춘다(428차 xfNormal처럼 배율과 상관없이). 절대 1e-9인치는 아주 작은 배율(1e-7)로 놓인 컴포넌트 안
+  // 치수의 짧은 띄움(0.001인치 → 세계 1e-10)에 걸려, 1배로 놓으면 그리는 연장선과 그 넘침 표시가 말없이 빠졌다
+  const tol = 1e-9 * len(sub(E, S));
+  return { a, b, extA: len(sub(a, S)) > tol ? [S, a] : null, extB: len(sub(b, E)) > tol ? [E, b] : null, value };
 }
 
 /**
