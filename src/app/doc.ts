@@ -440,7 +440,8 @@ export function materialRows(scene: Scene3d): MaterialRow[] {
       if (!r) map.set(name, (r = { name, folder: null, color: [m.color[0], m.color[1], m.color[2], m.color[3]], textured: false, texture: null, faces: null, backFaces: 0, area: null, meshIds: [] }));
       r.meshIds.push(m.id);
     }
-    rows.push(...map.values());
+    // 405차: 재질 이름 수는 파일이 정해 펼침 인자로 넘기지 않는다(Safari 65,536 넘으면 RangeError)
+    for (const r of map.values()) rows.push(r);
   }
   // 348차: 같은 면 수끼리는 화면 언어의 자연 순서(전에는 옵션 없는 'ko' — 「Part10 < Part9」)
   return rows.sort((a, b) => (b.faces ?? 0) - (a.faces ?? 0) || b.backFaces - a.backFaces || nameOrder(a.name, b.name));
