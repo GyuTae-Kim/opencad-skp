@@ -14,7 +14,7 @@ import { TAG } from '../src/vfftags';
 
 // ── 33차 식 ──────────────────────────────────────────────
 
-function oldReadTextureMaps(r: TlvReader, faceNode: TlvNode): { front?: SkpTextureMap; back?: SkpTextureMap } {
+function oldReadTextureMaps(r: TlvReader, faceNode: TlvNode, short?: { front: boolean; back: boolean }): { front?: SkpTextureMap; back?: SkpTextureMap } {
   const out: { front?: SkpTextureMap; back?: SkpTextureMap } = {};
   const items = r.path(faceNode, TAG.BASE, TAG.ID_BOX, TAG.ATTRS, TAG.ATTR_LIST, TAG.ATTR_ITEMS);
   if (!items) return out;
@@ -25,7 +25,12 @@ function oldReadTextureMaps(r: TlvReader, faceNode: TlvNode): { front?: SkpTextu
       const side = r.firstIn(ss, se, TAG.TEX_SIDE);
       if (!side) return;
       const mn = r.first(side, TAG.TEX_MATRIX);
-      if (!mn || mn.end - mn.start < 72) return;
+      if (!mn) return;
+      // 409차: 행렬이 아홉 칸보다 짧아 버린 쪽을 적는다(readTextureMaps와 같게)
+      if (mn.end - mn.start < 72) {
+        if (short) short[st === TAG.TEX_FRONT ? 'front' : 'back'] = true;
+        return;
+      }
       const matrix = new Float64Array(9);
       for (let i = 0; i < 9; i++) matrix[i] = r.f64(mn, i);
       const kn = r.first(side, TAG.TEX_KIND);
@@ -128,9 +133,12 @@ function oldReadFace(r: TlvReader, start: number, end: number, s: ItemReadState,
   const tb = back !== undefined && s.texturedIds.has(back);
   if (tf || tb) {
     try {
-      const maps = oldReadTextureMaps(r, node);
+      const short = { front: false, back: false };
+      const maps = oldReadTextureMaps(r, node, short);
       if (tf && maps.front) f.frontMap = maps.front;
       if (tb && maps.back) f.backMap = maps.back;
+      // 409차: 그쪽 재질이 무늬인데 행렬이 짧아 그쪽 투영을 버렸으면 알린다(readFaceItem과 같게)
+      if ((tf && !maps.front && short.front) || (tb && !maps.back && short.back)) s.warn('깨진 무늬 투영을 건너뛰었습니다(기본 투영으로 칠합니다)');
     } catch {
       s.warn('깨진 무늬 투영을 건너뛰었습니다(기본 투영으로 칠합니다)');
     }
