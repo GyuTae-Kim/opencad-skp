@@ -1163,7 +1163,7 @@
   "끌어낸 선 배율을 읽지 못한 반지름·지름 치수를 배율 1로 그립니다": "Radius-/Durchmesser-Bemaßungen, deren Führungslinienmaßstab nicht gelesen werden konnte, werden im Maßstab 1 gezeichnet",
   "법선을 읽지 못한 선형 치수를 띄우지 않고 그립니다": "Lineare Bemaßungen, deren Normale nicht gelesen werden konnte, werden ohne Abstand gezeichnet",
   "지시선 벡터를 읽지 못한 글을 붙는 점에 그립니다": "Texte, deren Führungslinienvektor nicht gelesen werden konnte, werden am Ankerpunkt gezeichnet",
-  "글 방향 칸을 읽지 못한 치수 글을 모형 기본 방향으로 그립니다": "Maßtexte, deren Textausrichtung nicht gelesen werden konnte, werden in der Standardausrichtung des Modells gezeichnet",
+  "글 방향 칸을 읽지 못한 치수 글을 모형 기본 방향으로 그립니다": "Bemaßungstexte, deren Textausrichtung nicht gelesen werden konnte, werden in der Standardausrichtung des Modells gezeichnet",
   "위 벡터를 쓸 수 없는 카메라를 파랑 축이 위인 보기로 그립니다": "Kameras, deren Aufwärtsvektor nicht verwendbar ist, werden mit der blauen Achse nach oben gezeichnet",
   "깨진 보조선을 건너뛰었습니다": "Defekte Hilfslinie übersprungen",
   "깨진 보조점을 건너뛰었습니다": "Defekter Hilfspunkt übersprungen",
