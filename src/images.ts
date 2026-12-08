@@ -369,9 +369,10 @@ export function* zipImageReads(
         const at = info?.texture?.path ? imageAt.get(info.texture.path) : undefined;
         const hit = at ?? (file ? f.images.find((it) => fileOf(it) === file) : undefined);
         if (hit) pick = hit;
-        else if (!file && info?.pbr) {
+        else if (info?.pbr) {
           // 56차: 색 무늬 없는 PBR 재질의 견본은 PBR 그림(법선 그림 등)이 아닌 그림(재질 미리보기)으로.
           // 57차: 그런 그림이 없으면(폴더 그림이 모두 PBR 그림) 견본 그림을 두지 않는다 — 재질 목록은 재질 색을 보인다
+          // 438차: 색 무늬를 가리켰는데 그 그림이 꾸러미에 없는 재질도 같다 — 전에는 꾸러미 차례 첫 그림이 법선·거칠기 그림이어도 색 무늬로 입혔다
           const maps = new Set(pbrFiles(info.pbr).map((x) => x[1]));
           pick = maps.size ? f.images.find((it) => !maps.has(fileOf(it))) : pick;
         }
