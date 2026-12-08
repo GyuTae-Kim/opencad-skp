@@ -29,8 +29,15 @@ describe('측정값 칸 지수 꼴 (442차)', () => {
     expect(parseAngle(exp)).toBe(want);
   });
 
-  it.each(['1e', 'e5', '1e+', '1e20', '2e cm', '1e1e1'])('못 읽는 꼴 %s 는 그대로 null', (t) => {
+  // 1e-400은 0 아닌 가수가 0으로 잦아드는 수 — 「0」이 아니라 못 읽은 값(295차 numedge295 기대), 1e309는 Infinity
+  it.each(['1e', 'e5', '1e+', '1e20', '2e cm', '1e1e1', '1e-400', '1e309', '-1e-400'])('못 읽는 꼴 %s 는 그대로 null(길이·각도)', (t) => {
     expect(parseLength(t)).toBeNull();
+    expect(parseAngle(t)).toBeNull();
+  });
+
+  it('0 가수의 지수(0e5)는 0으로 읽음 — 잦아듦이 아님', () => {
+    expect(parseLength('0e5')).toBe(parseLength('0'));
+    expect(parseAngle('0e-400')).toBe(parseAngle('0'));
   });
 
   it.each(['12.5', `1'6"`, '1,5', '3/4"'])('지수 없는 옛 꼴 %s 는 그대로 읽음', (t) => {

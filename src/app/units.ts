@@ -298,7 +298,7 @@ export function parseLength(text: string, d: UnitsDisplay = DEFAULT_UNITS, decim
     } else unit = d.lengthFormat === 'decimal' ? d.lengthUnit : d.lengthFormat === 'engineering' ? 'feet' : 'inch';
     mm = ((nu[1] !== undefined ? Number(nu[1]) : 0) + f) * MM_PER[unit];
   }
-  return Number.isFinite(mm) && Math.abs(mm) < 1e15 ? sign * mm : null;
+  return Number.isFinite(mm) && Math.abs(mm) < 1e15 && !underflow(s) ? sign * mm : null;
 }
 
 /**
@@ -325,7 +325,12 @@ export function parseAngle(text: string, decimalComma = false): number | null {
     if (rise === null || run === null || (rise === 0 && run === 0)) return null;
     deg = (Math.atan2(rise, run) * 180) / Math.PI;
   } else deg = num(s.replace(/\s*(?:°|º|deg|degrees?)$/, ''));
-  return deg !== null && Number.isFinite(deg) && Math.abs(deg) < 1e9 ? sign * deg : null;
+  return deg !== null && Number.isFinite(deg) && Math.abs(deg) < 1e9 && !underflow(s) ? sign * deg : null;
+}
+
+/** 442차: 0 아닌 가수가 지수로 0이 되는 수(1e-400 — 배정밀도 밑으로 잦아듦)가 글에 있는지 — 「0」이 아니라 못 읽은 값으로 둔다(295차 기대 그대로) */
+function underflow(s: string): boolean {
+  return (s.match(/(?:\d+(?:\.\d*)?|\.\d+)e[-+]?\d+/g) ?? []).some((t) => Number(t) === 0 && /[1-9]/.test(t.split('e')[0]!));
 }
 
 /**

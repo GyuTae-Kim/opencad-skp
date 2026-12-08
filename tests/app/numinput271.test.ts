@@ -412,8 +412,8 @@ async function measuring(mock: boolean, f: () => void): Promise<void> {
   expect([frameErrors, uncaught]).toEqual([[], []]);
 }
 
-/** 거절해야 하는 글(읽지 못함 — 엉뚱한 값 대신) */
-const BAD = ['1e3', '1e400', 'Infinity', 'NaN', '0x10', '5..5', 'mm', '=5', '\u20135', '\u200b1200', '1.234,5'];
+/** 거절해야 하는 글(읽지 못함 — 엉뚱한 값 대신). 442차: 지수 꼴 `1e3`은 이제 그 뜻(1000 — 위 (가)의 「1e3은 1이 아님」)으로 읽으므로 지수 자리가 빈 `1e+`로 바꿈 */
+const BAD = ['1e+', '1e400', 'Infinity', 'NaN', '0x10', '5..5', 'mm', '=5', '\u20135', '\u200b1200', '1.234,5'];
 
 describe('271차: 실제 앱 — 측정값 칸에 붙여 넣기', () => {
   beforeAll(async () => {
