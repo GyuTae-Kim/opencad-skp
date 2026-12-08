@@ -3936,7 +3936,8 @@ export class SkpViewerApp implements PanelHost {
       // 353차(진행 감사 ③): fraction < 0은 길이를 모르는 단계(주소 받기·최근 문서 읽기·공유 꺼내기·예제 만들기 — 진행을 재지 않음) — 정해진 1% 대신 모름 꼴
       // (aria-valuenow 없음·단계 글에 % 없음). 지금 값을 쥔다(큰 모형 올리기가 해석이 닿은 이 자리부터 잇는다 — openBlob ①)
       this.busyAt = fraction;
-      const pct = fraction < 0 ? -1 : Math.round(Math.min(1, fraction) * 100);
+      // 453차: 다 열기 전(fraction < 1)은 99%까지 — 전에는 0.995 이상을 반올림해 아직 여는 중인데 「100%」(큰 모형 올리기 60묶음 가운데 45~59번째)
+      const pct = fraction < 0 ? -1 : Math.min(Math.round(Math.min(1, fraction) * 100), fraction < 1 - 1e-9 ? 99 : 100);
       // 파일 이름은 그대로(52차 — "무늬 · 이.skp 여는 중…"이 "Texture · Opening 이.skp…"로 바뀌었다), 앱이 지은 이름(예제)은 앱 글 조각 그대로
       const head = mix`${typeof name === 'string' ? fileText(name) : name} 여는 중…`;
       // 247차(WCAG 4.1.3): 제목은 알림 칸 — 덮개가 새로 뜰 때·제목이 바뀔 때만 넣고, 떠 있는 덮개의 같은 제목은 마디를 그대로 둔다(진행 알림 — 해석 40 ms·올리기 묶음마다 — 에 거듭 읽히지 않게).
