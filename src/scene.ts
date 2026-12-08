@@ -2440,15 +2440,22 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         brokenTexts++;
         continue;
       }
+      const leaderType = t.leaderType ?? 'none';
+      const at = A.isVec(t.point) ? A.xfPoint(m, t.point) : undefined;
+      const textAt = leaderType !== 'none' && at && A.isVec(t.leader) ? A.xfPoint(m, A.add(t.point!, t.leader)) : undefined;
+      // 431차: 날 붙는 점은 유한해도 놓는 변환(단위 배율·배치 배율)이나 지시선 벡터를 더하며 넘쳐 그릴 수 없는 자리면 위와 같이 뺀다(치수·보조선은 406차에
+      // 넘침도 뺐다). 전에는 붙는 점 없는 글·무한 글 자리로 목록(정보 줄 「문자」 셈)에 남고 라벨은 말없이 빠지거나 무한 자리에 놓였다
+      if ((at && !A.isVec(at)) || (textAt && !A.isVec(textAt))) {
+        brokenTexts++;
+        continue;
+      }
       const hidden = hiddenSub || (t.flags & FLAG_HIDDEN) !== 0;
       const tag = elemTag(t.layer, here);
-      const leaderType = t.leaderType ?? 'none';
       const tn = sceneNode(ents, t.pid, hidden, node);
       const tm: SkpTextMeta = { text: typeof t.text === 'string' ? t.text : '', leaderType, tag, hidden, node: tn };
-      const at = A.isVec(t.point) ? A.xfPoint(m, t.point) : undefined;
-      if (at && A.isVec(at)) tm.point = at;
+      if (at) tm.point = at;
       const withLeader = leaderType !== 'none' && !!tm.point;
-      if (withLeader) tm.textPoint = A.isVec(t.leader) ? A.xfPoint(m, A.add(t.point!, t.leader)) : tm.point;
+      if (withLeader) tm.textPoint = textAt ?? tm.point;
       if (t.screen && Number.isFinite(t.screen[0]) && Number.isFinite(t.screen[1])) tm.screen = [t.screen[0], t.screen[1]];
       const arrow = t.arrow ?? (withLeader ? defaults.leaderArrow : undefined);
       if (arrow) tm.arrow = arrow;
