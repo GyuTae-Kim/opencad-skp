@@ -37,6 +37,8 @@ export function sunAzimuthText(a: number): string {
  * 수 글은 decimalText(아주 큰 값도 지수 꼴 없이 — 옛 판 해석기는 유한한지만 본다)
  */
 export function latLonText(lat: number, lon: number): string {
+  // 439차: 둘 가운데 하나라도 수가 아니면 통째 「—」(전에는 「NaN° N」·「∞° N」 — 반쪽만 「—」면 반구 글자가 틀릴 수 있음)
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '—';
   const part = (v: number, pos: string, neg: string): string => {
     const t = decimalText(Math.abs(v), 4);
     return `${t}° ${v < 0 && Number(t) ? neg : pos}`;
@@ -49,6 +51,7 @@ export function latLonText(lat: number, lon: number): string {
  * 반올림해 0분인 아주 작은 음수가 「UTC−0」이었다)
  */
 export function tzText(tz: number): string {
+  if (!Number.isFinite(tz)) return '—'; // 439차: 전에는 「UTC+NaN」·「UTC−NaN」
   const mins = Math.round(Math.abs(tz) * 60);
   const m = mins % 60;
   return `UTC${tz < 0 && mins ? '−' : '+'}${decimalText((mins - m) / 60, 0)}${m ? `:${String(m).padStart(2, '0')}` : ''}`;
