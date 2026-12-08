@@ -2567,7 +2567,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         annLimited.guides = true;
         break;
       }
-      if (!A.isVec(g.point)) {
+      // 432차: 날 칸은 유한한데 놓는 변환(배치 배율)으로 넘친 점도 깨진 보조점·보조선 — 무한 좌표로 점 묶음에 들거나
+      // 그리기 고리(선분이 유한하지 않으면 건너뜀)에서 경고 없이 빠지던 것(431차 글과 같은 꼴)
+      const P = A.isVec(g.point) ? A.xfPoint(m, g.point) : undefined;
+      if (!A.isVec(P)) {
         if (g.kind === 'point') brokenGuidePoints++;
         else brokenGuideLines++;
         continue;
@@ -2576,7 +2579,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       const hidden = hiddenSub || (g.flags & FLAG_HIDDEN) !== 0;
       if (!keepLines(hidden)) continue;
       const tag = elemTag(g.layer, here);
-      const P = A.xfPoint(m, g.point);
       if (g.kind === 'point') {
         guidePoints.push({ p: P, tag, hidden });
         extendAnn(P);
@@ -2590,6 +2592,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       if (A.isVec(g.start) && A.isVec(g.end)) {
         const S = A.xfPoint(m, g.start);
         const E = A.xfPoint(m, g.end);
+        if (!A.isVec(S) || !A.isVec(E)) {
+          brokenGuideLines++;
+          continue;
+        }
         recs.push({ kind: 'guides', tag, hidden, node, color: GUIDE_COLOR, first: S, draw: (out) => A.seg(out, S, E) });
         extendAnn(S);
         extendAnn(E);
