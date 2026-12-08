@@ -155,11 +155,13 @@ function fractionParts(inches: number, precision: number): FractionParts {
   return { sign: inches < 0 && units > 0 ? '-' : '', whole, numerator, den, shown: (Math.sign(inches) * units) / denominator };
 }
 
+/** 445차: 정수 인치·피트도 decimalText로 — 1e21 넘으면 템플릿 글이 지수 꼴(「1e+21"」)이라 편다 */
 function fractionText(p: FractionParts): string {
   const fraction = p.numerator ? `${p.numerator}/${p.den}` : '';
-  if (!fraction) return `${p.whole}`;
+  const whole = decimalText(p.whole, 0);
+  if (!fraction) return whole;
   if (p.whole === 0) return fraction;
-  return `${p.whole} ${fraction}`;
+  return `${whole} ${fraction}`;
 }
 
 /** 길이(mm) → 모형 단위 글 */
@@ -175,8 +177,9 @@ export function formatLength(mm: number, d: UnitsDisplay = DEFAULT_UNITS, o: For
     const feet = Math.floor(parts.whole / 12);
     const rest = { ...parts, whole: parts.whole - feet * 12 };
     if (feet === 0) return `${mark}${parts.sign}${fractionText(rest)}"`;
-    if (rest.whole === 0 && rest.numerator === 0) return `${mark}${parts.sign}${feet}'`;
-    return `${mark}${parts.sign}${feet}' ${fractionText(rest)}"`;
+    const feetText = decimalText(feet, 0);
+    if (rest.whole === 0 && rest.numerator === 0) return `${mark}${parts.sign}${feetText}'`;
+    return `${mark}${parts.sign}${feetText}' ${fractionText(rest)}"`;
   }
   const unit: LengthUnitName = d.lengthFormat === 'engineering' ? 'feet' : d.lengthUnit;
   const value = mm / MM_PER[unit];
