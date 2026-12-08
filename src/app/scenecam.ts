@@ -218,10 +218,10 @@ const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]
 /**
  * 곧장 위(눈이 위, backZ ≥ 0)·아래를 볼 때 화면 위가 위 벡터 쪽이 되는 yaw.
  * 코어 basisFromAngles를 거꾸로 푼 식: pitch = +90°이면 화면 위 = (−sin yaw, cos yaw, 0), −90°이면 (sin yaw, −cos yaw, 0).
- * 위 벡터의 수평 성분이 없으면 null.
+ * 위 벡터의 수평 성분이 없으면(위 벡터 길이에 대한 비 1e-9 이하 — 짧은 위 벡터도 방향으로 본다) null.
  */
 function yawFromUp(backZ: number, up: readonly number[]): number | null {
-  if (Math.hypot(up[0]!, up[1]!) < 1e-9) return null;
+  if (!(Math.hypot(up[0]!, up[1]!) > 1e-9 * Math.hypot(up[0]!, up[1]!, up[2]!))) return null;
   return backZ >= 0 ? Math.atan2(-up[0]!, up[1]!) : Math.atan2(up[0]!, -up[1]!);
 }
 
@@ -276,8 +276,9 @@ export function rollFromUp(yaw: number, pitch: number, up: readonly number[]): n
   const b = basisFromAngles(yaw, pitch);
   const k = dot(up, b.back);
   const u: Vec3 = [up[0]! - b.back[0] * k, up[1]! - b.back[1] * k, up[2]! - b.back[2] * k];
-  // 위 벡터가 화면 아래쪽을 가리키는(90° 넘게 기운) 카메라는 깨진 값으로 보고 굴리지 않는다(그림이 뒤집히지 않게)
-  if (!(Math.hypot(...u) > 1e-9) || !(dot(u, b.up) > 0)) return 0;
+  // 위 벡터가 화면 아래쪽을 가리키는(90° 넘게 기운) 카메라는 깨진 값으로 보고 굴리지 않는다(그림이 뒤집히지 않게).
+  // 나란함은 위 벡터 길이에 대한 비(사이각 사인 1e-9 이하)로 본다 — 짧은 위 벡터도 방향이 같으면 같은 굴림
+  if (!(Math.hypot(...u) > 1e-9 * Math.hypot(up[0]!, up[1]!, up[2]!)) || !(dot(u, b.up) > 0)) return 0;
   const r = Math.atan2(-dot(u, b.right), dot(u, b.up));
   return Math.abs(r) < ROLL_EPS ? 0 : r;
 }
