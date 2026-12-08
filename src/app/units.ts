@@ -117,9 +117,10 @@ function precisionOf(value: number | null | undefined, fallback: number): number
 
 /**
  * 소수 digits자리 글(-0은 0). 308차: 1e21 넘는 값은 toFixed가 지수 꼴(「1e+21 mm」)이라 Intl로 편다(정보 탭 fmtNum과 같은 자릿수 —
- * 위도·경도·시간대 글도 이것으로)
+ * 위도·경도·시간대 글도 이것으로). 439차: 수 아닌 값(NaN·±Infinity)은 「NaN」·「∞」 대신 「—」(fmtNum과 같은 관례)
  */
 export function decimalText(value: number, digits: number): string {
+  if (!Number.isFinite(value)) return '—';
   const text = Math.abs(value) < 1e21 ? value.toFixed(digits) : value.toLocaleString('en-US', { useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits });
   return /^-0(\.0*)?$/.test(text) ? text.slice(1) : text;
 }
