@@ -6208,6 +6208,18 @@ MFC 호(`CArcCurve`)에는 반지름 칸이 따로 없고 x축 길이가 반지�
   소스 글 읽기 3)이 지금 셈과 같아 표 그대로입니다. 새 표로 조각이 옮긴 파일 248은 로컬 전체 시험이 되어 돌리지 않았습니다(PR CI 조각 다섯이 봄).
 - 크기: 앱·해석 워커 그대로(시험만).
 
+443차는 리드 첫 후보(442차 남은 것) — 정보 탭 값 글이 수 아닌 값(NaN·±Infinity)을 「NaN」·「Infinity」·「∞」 글자로 보이는 자리 — 를 시험으로 셌고,
+셈이 0이라 가드로 굳혔습니다(앱·해석기 코드 그대로 — 시험만).
+- 셈: `src/app/entity.ts` `entityInfo`·`entityTitle`은 수 필드(고른 수·놓인 수·크기·길이·반지름·선분·넓이·부피·면·모서리)를 모두 `isNum`(`Number.isFinite`)으로 거르고,
+  장면 한 단위 mm가 비유한이면 1로 셉니다. 유한한 큰 값에 장면 단위를 곱해 넘친 값(1e308 × 25.4)은 439차 units 글 함수가 「—」로 바꿉니다. 정보 탭이 쓰는
+  `src/app/format.ts` 수 글 함수(`fmtNum`·`fmtCount`·`formatBytes`·`formatMs`·`fmtPt`·`opacityText`)도 비유한이면 「—」입니다. 지금 코드로 새 시험을 돌려 새는 글자 0이었습니다.
+- 442차가 적은 `String(value)` 갈래는 속성 사전 값(`attributeText`)입니다 — 파일에 저장된 값을 그대로 보이는 자리라 바꾸지 않았습니다(「—」로 바꿀지는 결정 거리 — 남은 일).
+- 곁셈: `parseLength`·`parseAngle`을 부르는 src 자리는 `src/app/vcb.ts` 측정값 칸 하나이고 바로 다음 줄이 `value === null`을 거릅니다 — `!`·`as` 단언 0(442차가 새로 만든
+  null 갈래 `1e-400`도 못 읽은 값 알림으로 갑니다 — 코드 읽기).
+- 시험: `tests/app/infononfinite443.test.ts`(it 4, 로컬 Duration 0.21초) — 개체 셋(컴포넌트·면·그룹) × 비유한 셋을 모든 수 필드에, 비유한 장면 단위, 넘침
+  (1e306~1e308 × 25.4, 단위 숨김 포함), format.ts 수 글 함수 — 새는 글자 0. 새 원문 0. 무게 없는 시험 파일 1 → 2.
+- 크기: 앱·해석 워커 그대로(시험만).
+
 442차는 리드 첫 후보(DWG 536차 꼴) — 측정값 칸의 수 꼴이 지수 뒤 `+`(`1.5E+01`·`1e+3`)를 읽지 못해, 앱이 보인 지수 꼴 글을 다시 넣으면 거절되는 자리 — 를
 시험으로 셌고 고쳤습니다.
 - 셈: `src/app`에서 사용자가 친 수 글을 읽는 자리는 측정값 칸의 `src/app/units.ts` `parseLength`·`parseAngle` 둘이었습니다(그 밖의 `Number(…)`는 범위 칸 `secRange`·
@@ -12364,6 +12376,10 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
   - (442차 — 리드 첫 후보, DWG 536차 꼴) 측정값 칸(`parseLength`·`parseAngle`)이 지수 꼴(`1.5E+01`·`1e-7`)을 못 읽어 null로 버리던 것을 읽게 고쳤습니다(위 "개발"의 442차,
     `tests/app/expinput442.test.ts` — 고치기 전 지수 꼴 11 실패, 새 원문 0). 남은 것: (1) 정보 탭 값 글(`src/app/entity.ts`)이 수 아닌 값을 `String(value)` 그대로
     「NaN」·「Infinity」로 보일 수 있는 갈래는 코드 읽기만 했습니다 — 439차 줄 (1)과 함께 다음 차수에 시험으로 셈. (2) 측정값 칸이 아닌 수 입력 칸은 범위 칸뿐이라 같은 꼴 셈 0입니다.
+  - (443차 — 리드 첫 후보, 442차 줄 (1)) 정보 탭 값 글(`entityInfo`·`entityTitle`과 `src/app/format.ts` 수 글 함수 — 점 좌표 `fmtPt` 포함)이 수 아닌 값(NaN·±Infinity)과
+    장면 단위를 곱해 넘친 값을 글자로 보이지 않음을 셌습니다(셈 0 — 위 "개발"의 443차, `tests/app/infononfinite443.test.ts`로 굳힘; 439차 줄 (1)의 해석기 몫은 보지 않음).
+    `parseLength`·`parseAngle`을 부르는 자리의 단언도 0입니다. 남은 것: (1) 속성 사전 값(`attributeText`)은 파일에 저장된 NaN·Infinity를 그대로 「NaN」·「Infinity」로
+    보입니다 — 「—」로 바꿀지는 결정 거리입니다(코드 읽기 — 시험 안 함).
 
 ## 내력
 
