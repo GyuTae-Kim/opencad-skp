@@ -271,7 +271,8 @@ export function parseLength(text: string, d: UnitsDisplay = DEFAULT_UNITS, decim
   );
   const s = commas(rest, decimalComma);
   if (!s || /^\d{1,3}'\d{3}(?:\.\d*)?$/.test(s)) return null;
-  const NUM = String.raw`(?:\d+(?:\.\d*)?|\.\d+)`;
+  // 442차: 지수 꼴(1.5e+01·1e-7 — 정보 탭 값 글이 아주 작은·큰 수를 보이는 꼴)도 읽는다(전에는 「e+01」이 단위 자리에 맞지 않아 못 읽은 값)
+  const NUM = String.raw`(?:(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)`;
   const FRAC = String.raw`(\d+)\s*/\s*(\d+)`;
   const frac = (n?: string, m?: string): number | null => {
     if (n === undefined || m === undefined) return 0;
@@ -314,7 +315,7 @@ export function parseAngle(text: string, decimalComma = false): number | null {
   if (!s) return null;
   const num = (t: string): number | null => {
     const v = commas(t.trim(), decimalComma);
-    return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(v) ? Number(v) : null;
+    return /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?$/.test(v) ? Number(v) : null; // 442차: 지수 꼴도(parseLength NUM과 같음)
   };
   let deg: number | null;
   const slope = /^([^:]+):([^:]+)$/.exec(s);
