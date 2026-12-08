@@ -97,6 +97,8 @@ export const MAX_EXTRA_SEGMENTS = 2_000_000;
 export const MAX_PLACEMENTS = 2_000_000;
 /** 인스턴스 겹 깊이 한도(자기 자신을 품는 깨진 파일 보호) */
 const MAX_DEPTH = 64;
+/** Float32 가장 큰 유한값(그물·선 좌표가 담기는 꼴 — 434차 placedOk) */
+const F32_MAX = 3.4028234663852886e38;
 /** outline으로 따로 나눌 윗단계 인스턴스 수 기본 한도(그리기 호출 수 보호) */
 export const MAX_OUTLINE_ENTRIES = 1000;
 /** 나무에 넣는 노드 수 한도(넓이 우선, 단계 단위로 자른다) */
@@ -1863,6 +1865,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   let placementsStopped = false;
   let missingDefs = 0;
   let cycles = 0;
+  /** 434차: 겹친 배치를 곱한 세계 자리가 넘쳐 그리지 않은 배치 수(경고는 386차 읽기와 같은 원문) */
+  let overflowPlacements = 0;
 
   // ── 단면 채우기 묶음 나누기: 칸마다 묶음별 범위 상자 모음(겹치는 닫힌 입체 배치는 다른 묶음) ──
   const localBoxes = new Map<Prepared, Float64Array>();
@@ -2325,6 +2329,18 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       }
     }
     return A.isVec(lo) && A.isVec(hi) ? { min: lo, max: hi } : null;
+  };
+  /**
+   * 434차: 정의를 m으로 놓은 자리가 그릴 수 있는지 — 로컬 범위 여덟 꼭짓점을 옮긴 상자가 유한하고 Float32 안(|값| ≤ 3.4e38).
+   * 읽기는 꼭짓점(387차 pointOk)과 배치 칸(386차 placementOk)을 저마다 상한 안으로 거르지만 겹친 배치의 곱은 넘칠 수 있다(배율 1e13 세 겹이면 4e39) —
+   * 그대로 그리면 그물 좌표에 무한·NaN이 들고(같은 그물의 멀쩡한 면까지) 장면 상자가 넓어졌다. 그릴 것이 없는 정의는 그대로(안쪽 배치가 저마다 본다)
+   */
+  const placedOk = (e: SkpEntities, m: Float64Array): boolean => {
+    if (!localBounds(e)) return true;
+    const b = worldBox(e, m);
+    if (!b) return false;
+    for (let i = 0; i < 3; i++) if (!(Math.abs(b.min[i]!) <= F32_MAX && Math.abs(b.max[i]!) <= F32_MAX)) return false;
+    return true;
   };
 
   // ── 주석 모으기(배치마다 세계 좌표로). 선분은 장면 범위가 정해진 뒤(끝 표시 크기·끝없는 보조선 자르기) 그린다 ──
@@ -2999,20 +3015,23 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       }
       const layer = inst.layer !== undefined && inst.layer !== model.defaultLayer ? inst.layer : inhLayer;
       const placed = mul4(m, inst.matrix);
-      if (own) {
+      // 434차: 겹친 배치의 곱이 넘쳐 그릴 수 없는 자리(placedOk)면 그리지 않고 알린다 — 나무 노드 자리·구간 끝은 그대로(빈 노드)
+      const fits = placedOk(def.entities, placed);
+      if (!fits) overflowPlacements++;
+      if (own && fits) {
         const vol = volumeOf(def.entities);
         if (vol !== undefined) nodeVolume![child] = vol * Math.abs(linearOf(placed).det);
       }
       // "항상 카메라 보기" 컴포넌트: 그 배치(안쪽 포함)를 따로 모아 코어가 Z축 둘레로 돌리게(안쪽의 같은 깃발은 바깥 배치를 따른다)
       let childBb = bb;
-      if (!bb && !hiddenSub && !hiddenInst && def.behavior?.alwaysFaceCamera) {
+      if (fits && !bb && !hiddenSub && !hiddenInst && def.behavior?.alwaysFaceCamera) {
         if (billboards < MAX_BILLBOARDS) childBb = { key: `|bb${billboards++}`, origin: A.xfPoint(placed, [0, 0, 0]), front: frontOf(placed), edges: new Map() };
         else billboardsSkipped++;
         if (childBb) billboardList.push(childBb);
       }
-      emit(def.entities, placed, inst.material ?? inhMat, layer, depth + 1, stack, childSlot, child, hiddenSub || hiddenInst, childBb);
+      if (fits) emit(def.entities, placed, inst.material ?? inhMat, layer, depth + 1, stack, childSlot, child, hiddenSub || hiddenInst, childBb);
       // 모형에서 숨겼지만 어떤 장면에서는 보이는 인스턴스: 그 노드 몫으로 보통 색 그림을 하나 더(숨긴 안쪽의 안쪽은 이미 숨김 그대로)
-      if (hiddenInst && !hiddenSub && own && inst.pid !== undefined && revealPids.has(inst.pid) && !revealLimited) {
+      if (fits && hiddenInst && !hiddenSub && own && inst.pid !== undefined && revealPids.has(inst.pid) && !revealLimited) {
         if (revealNodes.size >= MAX_REVEAL_NODES && !revealNodes.has(child)) revealLimited = true;
         else {
           revealNodes.add(child);
@@ -3458,6 +3477,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   }
   if (counter.failed) warnings.push(`삼각형으로 나누지 못한 면 ${counter.failed.toLocaleString('en-US')}개를 건너뛰었습니다(면적이 0인 면 등)`);
   if (missingDefs) warnings.push(`정의를 찾지 못한 인스턴스 ${missingDefs.toLocaleString('en-US')}개를 건너뛰었습니다`);
+  // 434차: 386차 읽기(나올 수 없는 배치는 변환이 없는 것과 같다)와 같은 원문 한 줄(수를 이어 붙이지 않는다 — 240차 문장부호 감사 표 밖 조립 0)
+  if (overflowPlacements) warnings.push('정의·변환이 없는 인스턴스를 건너뛰었습니다');
   if (cycles) warnings.push(`자기 자신을 품거나 너무 깊은 인스턴스 ${cycles.toLocaleString('en-US')}개를 건너뛰었습니다`);
   if (truncated)
     warnings.push(`형상이 너무 커서(펼친 면 정점 ${MAX_OUTPUT_VERTICES.toLocaleString('en-US')}개 한도) 일부만 그렸습니다`);
