@@ -29,7 +29,7 @@ interface Row {
   code: RegExp;
 }
 
-/** progress.md 표 1~18줄(자리마다 한 줄 — 19는 .runtime/r285/progress.md 표 A F1) */
+/** progress.md 표 1~18줄(자리마다 한 줄 — 19는 .runtime/r285/progress.md 표 A F1, 20~23은 유입 ④-1 파일 주소 창) */
 const TRAP: Record<number, Row> = {
   1: {
     group: 'tab',
@@ -166,17 +166,46 @@ const TRAP: Record<number, Row> = {
     exit: '초점 그대로',
     code: /^\s*const ons: \[EventTarget, string\]\[\] = \[\[vv, 'resize'\], \[vv, 'scroll'\], \[host, 'focusin'\]\];$/,
   },
+  // 유입 ④-1: 파일 주소 창(openurl.ts — 다른 사이트 확인 창·「주소로 열기」 창)은 바로 가기 안내(15~18)와 같은 모달 꼴. Tab은 가두지 않는다(inert가 뒤 칸을 막음)
+  20: {
+    group: 'modal',
+    what: '파일 주소 창 상자 aria-modal=true',
+    key: 'Esc·「취소」·뒤로 버튼 — 닫고 연 곳으로(Tab은 기본 동작, 바깥 누르기로는 닫지 않음)',
+    exit: '가두기(Esc·닫기)',
+    code: /^\s*const box = h\('div', \{ class: 'sc-box ou-box', role: 'dialog', 'aria-modal': 'true',/,
+  },
+  21: {
+    group: 'modal',
+    what: '파일 주소 창 — 이미 inert인 뒤 칸은 건드리지 않음',
+    key: '—',
+    exit: '가두기(Esc·닫기)',
+    code: /^\s*const back = \[\.\.\.parent\.children\]\.filter\(\(el\) => !el\.hasAttribute\('inert'\)\);$/,
+  },
+  22: {
+    group: 'modal',
+    what: '파일 주소 창 — 열린 동안 뒤 칸 inert',
+    key: '—',
+    exit: '가두기(Esc·닫기)',
+    code: /^\s*for \(const el of back\) el\.setAttribute\('inert', ''\);$/,
+  },
+  23: {
+    group: 'modal',
+    what: '파일 주소 창 — 닫을 때 inert 풂(연 곳에 초점을 돌려주기 전)',
+    key: '—',
+    exit: '가두기(Esc·닫기)',
+    code: /^\s*for \(const el of back\) el\.removeAttribute\('inert'\);$/,
+  },
 };
 
 /** src의 자리 — 무리 → 파일(src 기준) → 표 줄(파일 안 차례) */
 const FILES: Record<Group, Record<string, number[]>> = {
   tab: { 'app/kbd.ts': [1], 'app/keypick.ts': [2], 'app/measure.ts': [3, 4], 'app/picklist.ts': [5], 'app/shortcuts.ts': [6] },
   focus: { 'app/flash.ts': [7], 'app/infotab.ts': [8], 'app/kbd.ts': [9, 10], 'app/measure.ts': [11, 19], 'app/vcb.ts': [12] },
-  modal: { 'app/exporter.ts': [13], 'app/keys.ts': [14], 'app/shortcuts.ts': [15, 16, 17, 18] },
+  modal: { 'app/exporter.ts': [13], 'app/keys.ts': [14], 'app/openurl.ts': [20, 21, 22, 23], 'app/shortcuts.ts': [15, 16, 17, 18] },
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 19 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 23 }, (_, i) => i + 1);
 /** (ㄱ) Tab 키와 견주는 글(따옴표·백틱 안 Tab — 견줌·case·괄호 인수). 바로 가기 안내 자료의 `['Tab', …]`(키를 받지 않음)는 잡지 않는다 */
 const TAB = /(?:[!=]==?\s*|case\s+|\()(['"`])Tab\1|(['"`])Tab\2\s*(?:\)|[!=]==?)/;
 /** (ㄴ) 초점 사건 글 */
@@ -228,8 +257,9 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     for (const [n, r] of Object.entries(TRAP)) expect(!!r.what && !!r.key && !!r.exit !== !!r.out, n).toBe(true);
     // 셈: 자리 19(Tab 6·초점 사건 7·모달·inert 6 — 285차 측정값 칸 focusin 하나) = 통과 18·셈 밖 1·실패 0 — 보통 키 4·다른 키(안내 있음) 3·가두기 5·초점 그대로 6
     const rows = Object.values(TRAP);
-    expect((['tab', 'focus', 'modal'] as const).map((g) => rows.filter((r) => r.group === g).length)).toEqual([6, 7, 6]);
-    expect([rows.filter((r) => r.exit).length, rows.filter((r) => r.out).length]).toEqual([18, 1]);
+    // 유입 ④-1: 파일 주소 창 모달 넷(20~23) — 자리 23 = 통과 22·셈 밖 1, 가두기 9
+    expect((['tab', 'focus', 'modal'] as const).map((g) => rows.filter((r) => r.group === g).length)).toEqual([6, 7, 10]);
+    expect([rows.filter((r) => r.exit).length, rows.filter((r) => r.out).length]).toEqual([22, 1]);
     const by = (x: Exit): number[] =>
       Object.entries(TRAP)
         .filter(([, r]) => r.exit === x)
@@ -237,7 +267,7 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     expect([by('보통 키'), by('다른 키(안내 있음)'), by('가두기(Esc·닫기)'), by('초점 그대로')]).toEqual([
       [1, 5, 13, 14],
       [2, 3, 4],
-      [6, 15, 16, 17, 18],
+      [6, 15, 16, 17, 18, 20, 21, 22, 23],
       [7, 8, 9, 11, 12, 19],
     ]);
     // 셈이 비지 않는 대조: 견주는 Tab 글(따옴표 셋·case·괄호 인수)은 잡고, 안내 자료의 키 목록·주석 속 낱말·inert가 든 다른 낱말은 잡지 않는다
@@ -297,6 +327,16 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     expect(close.indexOf(`el.removeAttribute('inert')`)).toBeGreaterThan(-1);
     expect(close.indexOf(`el.removeAttribute('inert')`)).toBeLessThan(close.indexOf('opener.focus({ preventScroll: true })'));
     expect(sc.match(/backdrop\.remove\(\)/g)).toHaveLength(1);
+    // 20~23 파일 주소 창(유입 ④-1): Esc·「취소」·뒤로 버튼이 같은 close — 뒤 칸 inert를 풀고 연 곳으로, 상자를 떼는 곳은 close 하나
+    const ou = read('app/openurl.ts');
+    expect(body(ou, `  box.addEventListener('keydown', (e) => {`)).toMatch(/if \(e\.key !== 'Escape'\) return;\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*close\(false\);/);
+    const ouClose = body(ou, '  const close = (ok: boolean): void => {');
+    expect(ouClose.indexOf(`el.removeAttribute('inert')`)).toBeGreaterThan(-1);
+    expect(ouClose.indexOf(`el.removeAttribute('inert')`)).toBeLessThan(ouClose.indexOf('opener.focus({ preventScroll: true })'));
+    expect(ou.match(/backdrop\.remove\(\)/g)).toHaveLength(1);
+    expect(ou).not.toMatch(TAB);
+    const ouKey = body(app, '    if (this.urlDialog) {');
+    expect(ouKey).toMatch(/if \(!inModal\(ev\.target\)\) \{\s*ev\.stopPropagation\(\);\s*if \(ev\.key === 'Escape'\) \{\s*ev\.preventDefault\(\);\s*this\.urlDialog\(\);/);
     // 14 앱 창 키: 모달이 열린 동안 상자 밖 초점의 키는 전파만 막고(Tab 기본 동작 그대로) Esc만 막고 닫는다
     const modal = body(app, '    if (this.shortcutsClose) {');
     expect(modal).toMatch(/if \(!inModal\(ev\.target\)\) \{\s*ev\.stopPropagation\(\);\s*if \(ev\.key === 'Escape'\) \{\s*ev\.preventDefault\(\);\s*this\.shortcutsClose\(\);/);

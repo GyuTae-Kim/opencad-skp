@@ -32,7 +32,8 @@ const REPLACEMENT = String.fromCharCode(0xfffd);
 
 const BASE = 'https://gyutae-kim.github.io/opencad-skp/';
 const ROOT = 'https://gyutae-kim.github.io/';
-const SAME = ['같은 출처(이 사이트)의 주소만 열 수 있습니다.'];
+/** 유입 ④-1: http·https 밖 주소의 까닭 글(공용 규칙 scheme — 전에는 「같은 출처(이 사이트)의 주소만 …」) */
+const SCHEME = ['http·https 주소의 파일만 열 수 있습니다.'];
 /** [경우, 물음, 기준 주소, 기대 값] */
 const CASES: [string, string, string, LaunchRequest][] = [
   // (가) 대소문자 다른 이름(손으로 고친 링크·휴대폰 자동 대문자) — 같은 인자로 읽는다
@@ -42,7 +43,7 @@ const CASES: [string, string, string, LaunchRequest][] = [
   ['?Sample=1', '?Sample=1', BASE, { kind: 'sample' }],
   ['?Shared=', '?Shared=%EC%A7%91.skp%3A120', BASE, { kind: 'shared', key: '집.skp:120' }],
   ['?SHARED= 빈 값', '?SHARED=', BASE, { kind: 'error', message: ['공유 받은 파일을 찾지 못했습니다.'] }],
-  ['?OPEN=javascript:', '?OPEN=javascript:alert(1)', BASE, { kind: 'error', message: SAME }],
+  ['?OPEN=javascript:', '?OPEN=javascript:alert(1)', BASE, { kind: 'error', message: SCHEME }],
   ['풀어 쓴 이름(op%65n)', '?op%65n=/m.skp', BASE, { kind: 'url', url: `${ROOT}m.skp`, name: 'm.skp' }],
   // (가) 두 번 나온 인자 — 첫 값
   ['?open 두 번', '?open=/a.skp&open=/b.skp', BASE, { kind: 'url', url: `${ROOT}a.skp`, name: 'a.skp' }],

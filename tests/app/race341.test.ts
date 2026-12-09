@@ -45,7 +45,8 @@ const isComment = (l: string): boolean => /^\s*(?:\/\/|\*|\/\*)/.test(l);
  * 378차 +2: 최근 문서 저장소 기록 열기(recent.ts tx — 연결 기다림 1·닫힌 연결이면 다시 열기 1; 부르던 일곱 자리는 `(await open()).transaction` → `await tx(` 같은 수) — 아래 자리 표 378차 줄
  */
 const WAITS: Record<string, number> = {
-  'app.ts': 38,
+  // 유입 ④-1 +6: 다른 사이트 확인 창(한 박자·사전·고르기·받기 — openRemote 넷, launch 갈래 하나)·링크 복사 결과 알림(.then) — 아래 자리 표 유입 ④-1 줄
+  'app.ts': 44,
   'attrview.ts': 1,
   'client.ts': 8,
   'clipboard.ts': 1,
@@ -77,6 +78,10 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
   ['문맥 복구 조각', '다른 파일 열기', [['app.ts', 'if (this.ctxWatch) return this.ctxWatch;']], '막음'],
   ['측정 도구 처음 켜기', '같은 단추 다시·Esc·다른 파일', [['app.ts', 'if (this.measureTool || !v || !o) return this.measureTool;'], ['core.ts', 'return this.loadingValue ? this.wantValue : null;'], ['app.ts', "if (want) this.showNotice('error', '측정 도구를 열 수 없습니다'"]], '막음'],
   ['측정 결과 복사', '다른 파일 열기', [['app.ts', "else this.showNotice(ok ? 'info' : 'error', t, '', true);"]], '해 없음'],
+  // 유입 ④-1: 링크 복사 결과는 가벼운 알림 하나(떠 있는 경고·오류를 덮지 않음) — 그 사이 다른 파일을 열어도 알림만
+  ['링크 복사(유입 ④-1)', '다른 파일 열기', [['app.ts', "void copyText(openUrlLink(location.href, url)).then((ok) => this.showNotice(ok ? 'info' : 'error', ok ? '링크를 복사했습니다' : '링크를 복사하지 못했습니다', '', true));"]], '해 없음'],
+  // 유입 ④-1: 확인 창이 고르기를 기다리는 사이 「주소로 열기」는 막고(창은 하나), 끌어 놓은 파일이 먼저 열려도 「열기」의 받기가 openSeq로 그것을 밀어낸다(사용자가 고른 차례)
+  ['다른 사이트 확인 창(고르기를 기다림 — 유입 ④-1)', '「주소로 열기」·끌어 놓기·파일 고르기', [['app.ts', 'const ok = await new Promise<boolean>((done) => (this.urlDialog = confirmRemoteOpen(document.body, req.host, req.url, done)));'], ['app.ts', 'if (this.urlDialog) return;']], '판단'],
   ['카메라 옮기기(flyTo)', '다른 움직임·다른 파일', [['app.ts', 'if (id !== this.flight) return;']], '막음'],
   ['그림 저장 창 처음 열기(조각)', '같은 단추 다시(닫으려는 뜻)·다른 파일', [['app.ts', '} else if (!this.exportLoading && this.stageEl) {'], ['app.ts', 'if (this.viewer && this.doc) this.savePng();']], '판단'],
   ['그림 저장·공유·인쇄(run)', '같은 단추·다른 단추·✕·다른 파일', [['exporter.ts', 'if (!c || this.busy) return;'], ['exporter.ts', 'if (this.el !== own) return;'], ['exporter.ts', 'if (this.el === own) this.host.notify(e);']], '고침'],
@@ -98,7 +103,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
 ];
 
 describe('341차 (가) 겹치는 일 표(소스 글)', () => {
-  it('기다림 줄은 표의 파일·수 그대로(130줄 13파일 — 364차 +6·378차 +2), 자리 31마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+  it('기다림 줄은 표의 파일·수 그대로(136줄 13파일 — 364차 +6·378차 +2·유입 ④-1 +6), 자리 33마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
     const bad: string[] = [];
     const got: Record<string, number> = {};
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
@@ -110,11 +115,11 @@ describe('341차 (가) 겹치는 일 표(소스 글)', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
       if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
     const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
-    see(bad, `기다림 줄 합 ${total} — 130`, total === 130);
-    see(bad, `자리 ${SITES.length} — 31`, SITES.length === 31);
+    see(bad, `기다림 줄 합 ${total} — 136`, total === 136);
+    see(bad, `자리 ${SITES.length} — 33`, SITES.length === 33);
     for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
     const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;
-    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 22,2,4,3`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[22,2,4,3]');
+    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 22,3,4,4`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[22,3,4,4]');
     // NC 327차 꼴: 「지금 워커가 있을 때만」 버리면 끈 뒤·새 워커가 서기 전의 늦은 사건이 샌다 — src 어디에도 없어야
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) see(bad, `${f}: this.worker && this.worker !== 꼴`, !/this\.worker && this\.worker !==/.test(read(`app/${f}`)));
     // 해석 워커 오류 처리기는 첫 줄(preventDefault) 바로 뒤에 워커 같음 확인 — 그 뒤에만 기다리던 요청을 오류로

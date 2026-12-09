@@ -230,6 +230,8 @@ const AUDIT: readonly (readonly [sel: string, row: number])[] = [
   ["input[type='file'][hidden], .sc-body", 37],
   // 323차: 건너뛰기 링크
   ['a.skip-link', 38],
+  // 유입 ④-1: 처음 화면 「주소로 열기」
+  ['.dz-url', 39],
 ];
 const CLICK =
   'button, a[href], input, textarea, select, summary, label, [role=separator][tabindex], [role=tab], [role=treeitem], [role^=menuitem], [role=application], [tabindex]:not([tabindex="-1"]), tr.pick, .dropzone';
@@ -280,6 +282,7 @@ const NAMES: Readonly<Record<number, { ways: readonly Way[]; why: string }>> = {
   36: { ways: [], why: '창 가르개 — 글 없음' },
   37: { ways: [], why: '숨긴 파일 입력·바로 가기 본문(region — 이름은 제목 labelledby)' },
   38: { ways: ['content'], why: '건너뛰기 링크 — 보이는 글(초점이 든 동안만 보임 — 323차)' },
+  39: { ways: ['content'], why: '처음 화면 「주소로 열기」 — 보이는 글(유입 ④-1)' },
 };
 
 /** 그리지 않는 칸: [칸, 보이는 글 열쇠, 이름 열쇠](측정 도구 조각 measure.ts mountGuideDelete, 파일 글 틀 — {0}은 파일 글이 그대로 든다) */
@@ -536,6 +539,7 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     // 244차: vcb.ts 5 → 4(안내 수 ✕의 이름 달기를 지움). 250차: infotab.ts 12 → 11(찾기 칸의 이름 달기를 지우고 보이는 이름표로)
     // 320차: panel.ts 14 → 15(묶음 절 이름 = 보이는 제목), infotab.ts 11 → 12(정의 표 이름 = 절 제목) — 누를 칸이 아닌 절·표라 이름 꼴 표 밖
     // 326차: panel.ts 15 → 16(태그 색 칸 그림 역할의 이름 = 색 값 — WCAG 1.1.1, nontext326) — 보이는 글 없는 그림이라 이름 꼴 표 밖
-    expect(got).toEqual({ 'app.ts': 32, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'panel.ts': 16, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
+    // 유입 ④-1: openurl.ts 1(파일 주소 창 이름 = 보이는 제목 aria-labelledby — 누를 칸이 아닌 상자라 이름 꼴 표 밖)
+    expect(got).toEqual({ 'app.ts': 32, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
   });
 });

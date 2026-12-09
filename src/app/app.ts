@@ -92,7 +92,9 @@ import {
 import { MAX_FILE_BYTES, SKP_ACCEPT, baseName, downloadName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
 import type { AnnotationMarks } from './dimmarks';
 import { HELD_CALM_MS, charKeyOutside, composing, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
-import type { LaunchRequest } from './launch';
+import { urlName, type LaunchRequest } from './launch';
+import { askOpenAddress, confirmRemoteOpen, remoteFailText } from './openurl';
+import { openUrlFinalAllowed, openUrlInit, openUrlLink } from 'opencad-site-kit/open-url';
 import {
   PANEL_WIDTH_DEFAULT,
   PANEL_WIDTH_MIN,
@@ -923,6 +925,12 @@ export class SkpViewerApp implements PanelHost {
       e.stopPropagation();
       void this.openSample();
     });
+    // 파일 주소로 열기(유입 ④-1 — 다른 사이트의 공개 파일도, 받는 규칙은 시작 주소 ?open=과 같다): 파일 열기 곁에 작게
+    const urlBtn = h('button', { class: 'dz-url' }, '주소로 열기');
+    urlBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openAddress();
+    });
     // 끌어다 놓는 칸은 마우스로 눌러도 열기(키보드·화면 읽기는 안의 두 단추 — 44차: 칸이 role=button이라 안 단추가 단추 안 단추였고,
     // 칸의 Enter·Space 받기가 안 단추의 키까지 가로채 "예제 열기"에서 Enter를 누르면 파일 고르기가 열렸다)
     const zone = h(
@@ -933,6 +941,7 @@ export class SkpViewerApp implements PanelHost {
       h('p', { class: 'dz-sub fine-only' }, '창 어디에 놓아도 열립니다'),
       h('p', { class: 'dz-main coarse-only' }, '.skp 파일을 골라 여세요'),
       h('div', { class: 'dz-actions' }, openBtn, sampleBtn),
+      h('p', { class: 'dz-more' }, urlBtn),
     );
     zone.addEventListener('click', () => this.chooseFile());
     return h(
@@ -951,7 +960,7 @@ export class SkpViewerApp implements PanelHost {
           { class: 'facts', role: 'list' },
           h('li', {}, h('b', {}, '지원 형식 '), 'SketchUp 3~8·2013~2027에서 저장한 파일 (확장자 .skp)'),
           h('li', { class: 'muted' }, h('b', {}, '아직 못 읽음 '), 'SketchUp 1·2에서 저장한 아주 옛 파일(판만 알려 드립니다)'),
-          h('li', {}, h('span', { class: 'lock', html: icon('lock', 15) }), h('b', {}, '파일은 이 브라우저 밖으로 나가지 않습니다. '), '서버로 올리지 않고 이 컴퓨터에서 읽습니다.'),
+          h('li', {}, h('span', { class: 'lock', html: icon('lock', 15) }), h('b', {}, '파일은 이 브라우저 밖으로 나가지 않습니다. '), '서버로 올리지 않고 이 컴퓨터에서 읽습니다(주소로 연 파일은 그 사이트에서 이 브라우저로 바로 받습니다).'),
         ),
         h('p', { class: 'keys fine-only' }, '왼쪽 끌기 돌리기 · 오른쪽 끌기 옮기기 · 휠 확대 · F 전체 보기 · 1~7 표준 뷰 · F7 격자'),
         h('p', { class: 'keys coarse-only' }, '한 손가락 끌기 돌리기 · 두 손가락 옮기기·확대 · 줄자·각도기는 길게 눌러 정밀 조준'),
@@ -1255,10 +1264,12 @@ export class SkpViewerApp implements PanelHost {
   }
 
   /**
-   * 같은 출처 주소의 파일 열기(?open=·자동화 API). 355차: 이름은 서버 이름(Content-Disposition) > 준 이름 > 주소 끝(%풀기 — downloadName).
-   * 전에는 이름 없이 부른 API가 「%ED%95%9C….skp」를 문서 이름·창 제목에 그대로 썼고 서버가 준 이름을 읽지 않았다
+   * 주소의 파일 열기(?open=·처음 화면 「주소로 열기」·자동화 API). 355차: 이름은 서버 이름(Content-Disposition) > 준 이름 > 주소 끝(%풀기 — downloadName).
+   * 전에는 이름 없이 부른 API가 「%ED%95%9C….skp」를 문서 이름·창 제목에 그대로 썼고 서버가 준 이름을 읽지 않았다.
+   * crossOrigin(유입 ④-1 — 공용 규칙 opencad-site-kit/open-url): 다른 사이트의 https 파일 — 확인 창으로 고른 시작 주소·사용자가 넣은 주소만.
+   * 그 밖(자동화 API 포함)은 지금처럼 같은 출처만 받는다
    */
-  async openUrl(url: string, given?: string): Promise<void> {
+  async openUrl(url: string, given?: string, crossOrigin = false): Promise<void> {
     let name = given || downloadName(null, new URL(url, location.href).pathname) || 'model.skp';
     const attempt = beginOpen('url', 'skp');
     const seq = this.stopParse(++this.openSeq);
@@ -1267,8 +1278,11 @@ export class SkpViewerApp implements PanelHost {
     const ac = (this.urlAbort = new AbortController());
     try {
       // 304차: 같은 출처만 받는다(mode) — 같은 출처 주소가 다른 출처로 넘기면(리다이렉트) 브라우저가 그 요청을 보내기 전에 막아 「받지 못했습니다」
-      // (전에는 같은 출처 검사가 첫 주소에만 걸려, 넘긴 곳이 CORS를 열면 다른 출처 파일을 받아 열었다)
-      const res = await fetch(url, { credentials: 'same-origin', mode: 'same-origin', signal: ac.signal });
+      // (전에는 같은 출처 검사가 첫 주소에만 걸려, 넘긴 곳이 CORS를 열면 다른 출처 파일을 받아 열었다).
+      // 다른 사이트 파일은 공용 받기 설정(openUrlInit — CORS, 쿠키·보낸 쪽 주소 없이)이 덮고, 넘겨진 끝 주소는 공용 규칙으로 다시 본다(openUrlFinalAllowed)
+      const target = { crossOrigin };
+      const res = await fetch(url, { credentials: 'same-origin', mode: 'same-origin', signal: ac.signal, ...openUrlInit(target) });
+      if (!openUrlFinalAllowed(res.url ?? '', target, location.href)) throw new Error('넘겨진 주소의 파일은 받지 않습니다.');
       // 355차: 200 아닌 2xx(204·205 빈 몸·206 부분 몸)는 다 받은 파일이 아니다 — 「HTTP n」(전에는 0바이트·조각을 해석했다)
       if (!res.ok || res.status > 203) throw new Error(`HTTP ${res.status}`);
       // 머리가 없는 덕 타입 응답도 견딘다(서버 이름 없음)
@@ -1282,14 +1296,23 @@ export class SkpViewerApp implements PanelHost {
         // 313차: 연결이 끊겼으면 브라우저 영어 원문(「Failed to fetch」·「NetworkError …」·「Load failed」) 대신 끊긴 까닭과 다시 시도(이어지면 다시 받는다 — 전에는 쪽 새로 고침뿐).
         // 연결된 때의 받기 실패(404·503·도중 끊김·다른 출처로 넘김 — 304차)는 그대로
         const off = offlineText();
-        this.showNotice('error', mix`"${fileText(name)}" 파일을 받지 못했습니다`, off || errorParts(e));
-        if (off) this.retryNote('open', () => this.openUrl(url, name));
+        // 유입 ④-1: 다른 사이트 받기의 TypeError는 그 사이트의 CORS 막힘과 연결 끊김을 가를 수 없다 — 두 까닭을 함께 말하고(remoteFailText), 원래 주소를 새 창으로 여는 단추(내려받아 직접 열기)
+        const remote = crossOrigin && e instanceof TypeError;
+        this.showNotice('error', mix`"${fileText(name)}" 파일을 받지 못했습니다`, remote ? remoteFailText(url) : off || errorParts(e));
+        if (off) this.retryNote('open', () => this.openUrl(url, name, crossOrigin));
+        if (remote) this.sourceNote(url);
         attempt.error('fetch_error');
       }
       return;
     }
     if (seq !== this.openSeq) return;
-    await this.openBlob(name, file, seq, attempt, () => this.openUrl(url, name));
+    await this.openBlob(name, file, seq, attempt, () => this.openUrl(url, name, crossOrigin), new URL(url, location.href).href);
+  }
+
+  /** 유입 ④-1: 막 띄운 다른 사이트 받기 실패 알림의 ✕ 앞에 「원래 주소 열기」(새 창 — 브라우저가 그 파일을 보이거나 내려받는다) */
+  private sourceNote(url: string): void {
+    const x = this.els.notice.lastElementChild as HTMLElement;
+    x.before(h('a', { class: 'mini-btn notice-link', href: url, target: '_blank', rel: 'noopener noreferrer' }, '원래 주소 열기'));
   }
 
   async openSample(): Promise<void> {
@@ -1348,7 +1371,7 @@ export class SkpViewerApp implements PanelHost {
    * 파일 해석(Blob·File은 복사 없이 워커로 넘어간다). seq가 더 새 요청에 밀리면 결과를 버린다. 열어 보였으면 true.
    * again(229차): 그 열기를 처음부터 다시 하는 함수(예제·최근 문서·주소 — 3D 보기 조각을 받지 못한 알림의 다시 시도). 고르거나 끌어 놓은 파일은 바이트를 쥐지 않아 없다
    */
-  private async openBlob(name: string, file: Blob, seq: number, attempt: OpenAttempt, again?: () => unknown): Promise<boolean> {
+  private async openBlob(name: string, file: Blob, seq: number, attempt: OpenAttempt, again?: () => unknown, url?: string): Promise<boolean> {
     const size = file.size;
     this.setBusy(name, 0.01, '해석 준비 중');
     // 앞 파일을 아직 해석 중이면 멈추고(동기 해석이라 기다리면 늦어진다) 새 파일을 읽는다
@@ -1400,6 +1423,8 @@ export class SkpViewerApp implements PanelHost {
       const rel = isBigScene(res) ? await loadRelease().catch(() => null) : null;
       if (seq !== this.openSeq) return false;
       const doc = createDoc(name, size, res, { makeUrl: (b, mime) => URL.createObjectURL(new Blob([b as BlobPart], { type: mime })) });
+      // 유입 ④-1: 주소로 받은 파일은 그 주소를 둔다(정보 탭 「링크 복사」 — 끌어 놓기·고르기·최근 문서로 연 파일은 주소가 없다)
+      if (url) doc.url = url;
       // 파일 내용 지문(SHA-256 — 안내를 파일별로 기억하는 열쇠): 워커가 결과를 보낸 뒤 파일을 덩이씩 읽으며 구해 보낸다(못 구하면 null)
       this.docPrint = res.print ?? null;
       const uploaded = this.setDoc(
@@ -3554,6 +3579,9 @@ export class SkpViewerApp implements PanelHost {
   /** 바로 가기 안내 조각을 받는 중(두 번 열지 않게) */
   private shortcutsLoading = false;
 
+  /** 유입 ④-1: 열린 파일 주소 창(다른 사이트 확인 창·「주소로 열기」 창 — openurl.ts 모달)의 「취소」 */
+  private urlDialog: (() => void) | null = null;
+
   openShortcuts(): void {
     if (this.shortcutsClose || this.shortcutsLoading) return;
     const b = this.menuBtn;
@@ -3682,6 +3710,17 @@ export class SkpViewerApp implements PanelHost {
         if (ev.key === 'Escape') {
           ev.preventDefault();
           this.shortcutsClose();
+        }
+      }
+      return;
+    }
+    // 유입 ④-1: 파일 주소 창(openurl.ts 모달)도 같은 규칙 — 상자 안 키는 상자 것, 상자 밖 키는 뒤로 보내지 않고 Esc는 「취소」
+    if (this.urlDialog) {
+      if (!inModal(ev.target)) {
+        ev.stopPropagation();
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          this.urlDialog();
         }
       }
       return;
@@ -4390,6 +4429,50 @@ export class SkpViewerApp implements PanelHost {
     return this.viewer;
   }
 
+  /**
+   * 유입 ④-1: 시작 주소 ?open=이 다른 사이트의 https 파일 — 받기 전에 확인 창(사이트 이름·주소, openurl.ts). 「열기」면 받고, 「취소」면 처음 화면 그대로 두고
+   * 주소의 ?open을 지운다(새로 고침해도 다시 묻지 않게 — 아래 launch의 ?shared 지우기와 같은 꼴: 다른 인자·해시는 쓴 글 그대로, 이름은 대소문자를 가리지 않는다)
+   */
+  private async openRemote(req: { url: string; name: string; host: string }): Promise<void> {
+    // 주소로 바로 열면 화면 언어 사전을 받기 전일 수 있다 — 창 글을 그 언어로(?sample 예제 이름 53차 꼴). main.ts는 launch를 부른 뒤 같은 차례에 번역층을 건다
+    // (installLocalization이 사전 받기 약속을 그때 세운다) — 한 박자 넘긴 뒤 그 약속을 기다린다(전에는 처음 약속을 잡아 언어 쪽에서도 본문이 한국어였다)
+    await Promise.resolve();
+    await uiReady();
+    const ok = await new Promise<boolean>((done) => (this.urlDialog = confirmRemoteOpen(document.body, req.host, req.url, done)));
+    this.urlDialog = null;
+    if (ok) {
+      await this.openUrl(req.url, req.name, true);
+      return;
+    }
+    const all = location.search.slice(1).split('&');
+    const rest = all.filter((p) => ![...new URLSearchParams(p).keys()].some((k) => k.toLowerCase() === 'open'));
+    try {
+      history.replaceState(history.state, '', location.pathname + (rest.join('&') ? `?${rest.join('&')}` : '') + location.hash);
+    } catch {
+      /* 주소를 못 바꾸면 그대로 */
+    }
+    // 연 곳이 없던 창(시작 — 문서 몸)이면 처음 화면 첫 단추로
+    focusIfLost(this.els.start.querySelector('button'));
+  }
+
+  /** 처음 화면 「주소로 열기」(유입 ④-1): 창에 넣은 주소의 파일을 받는다 — 사용자가 직접 넣은 주소라 다른 사이트도 확인 창 없이 */
+  openAddress(): void {
+    if (this.urlDialog) return;
+    this.urlDialog = askOpenAddress(document.body, document.baseURI, (t) => {
+      this.urlDialog = null;
+      // 연 곳(누른 단추)이 초점을 받지 않았으면(사파리는 누른 단추에 초점을 주지 않는다) 그 단추로 — 초점이 문서로 빠지지 않게
+      focusIfLost(this.els.start.querySelector<HTMLElement>('.dz-url'));
+      if (t) void this.openUrl(t.url, urlName(t.url), t.crossOrigin);
+    });
+  }
+
+  /** 유입 ④-1: 주소로 연 파일을 이 앱으로 여는 공유 링크(앱 쪽 주소 — 언어 주소 그대로 — 의 다른 인자를 빼고 ?open=<파일 주소>)를 복사한다(정보 탭 「링크 복사」) */
+  copyLink(): void {
+    const url = this.doc?.url;
+    if (!url) return;
+    void copyText(openUrlLink(location.href, url)).then((ok) => this.showNotice(ok ? 'info' : 'error', ok ? '링크를 복사했습니다' : '링크를 복사하지 못했습니다', '', true));
+  }
+
   /** 처음 주소 인자 처리 */
   async launch(req: LaunchRequest): Promise<void> {
     // 열다 멈춘 탭이 남긴 공유 받은 큰 파일 사본은 지운다(지금 열 것은 둔다)
@@ -4408,6 +4491,7 @@ export class SkpViewerApp implements PanelHost {
     }
     if (req.kind === 'sample') await this.openSample();
     else if (req.kind === 'url') await this.openUrl(req.url, req.name);
+    else if (req.kind === 'remote') await this.openRemote(req);
     else if (req.kind === 'shared') await this.openShared(req.key);
     else if (req.kind === 'error') this.showNotice('error', '주소의 파일을 열 수 없습니다', req.message);
   }

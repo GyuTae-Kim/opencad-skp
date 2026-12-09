@@ -172,6 +172,8 @@ export interface SkpDoc {
   readonly id: number;
   name: string;
   size: number;
+  /** 주소로 받은 파일의 절대 주소(유입 ④-1 — 정보 탭 「링크 복사」). 끌어 놓기·고르기·최근 문서·예제로 연 파일은 없다 */
+  url?: string;
   scene: Scene3d;
   /** 해석 시간(ms) */
   ms: number;

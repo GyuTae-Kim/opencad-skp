@@ -32,8 +32,9 @@ const read = (f: string): string => readFileSync(resolve(SRC, f), 'utf8');
 const SITE = /location\.(?:hash|search|href)|URLSearchParams|hashchange|decodeURIComponent\(|history\.(?:replace|push)State/;
 /** progress.md 표의 자리: 파일마다 닿는 코드 줄 수(주석 줄 빼고) */
 const SITES: Record<string, number> = {
-  // 자동 확인 openUrl의 기본 이름·?shared 지우기(260차 — 물음 조각·조각 거르기·주소 바꾸기)
-  'app/app.ts': 4,
+  // 자동 확인 openUrl의 기본 이름·?shared 지우기(260차 — 물음 조각·조각 거르기·주소 바꾸기).
+  // 유입 ④-1 +6: 넘겨진 끝 주소 검사·받은 주소(링크 복사)의 기준 주소, 다른 사이트 확인 창 「취소」의 ?open 지우기(물음 조각·조각 거르기·주소 바꾸기 — try 안), 링크 복사의 앱 쪽 주소
+  'app/app.ts': 10,
   // 355차: 받은 파일 이름 풀기(downloadName — 주소 끝·서버 이름 %풀기, try 안)
   'app/format.ts': 1,
   // 처음 언어·처음 제목 원문·언어 바꾸기 주소·주소 바꾸기
@@ -304,18 +305,20 @@ describe('260차: 실제 앱 — 시작 물음이 깨졌거나 이상하거나 �
     vi.unstubAllGlobals();
   });
 
-  it('(나) ?open=이 받을 수 없는 주소(다른 출처·javascript:·data:·file:·blob:·빈 값·잘못된 주소 글): 받지 않고 「주소의 파일을 열 수 없습니다」, 덮개 없음, 주소 그대로', async () => {
+  // 유입 ④-1: 다른 사이트 https 주소는 이제 확인 창 뒤 받는다(openurl.test) — 받지 않는 것은 다른 사이트 http·http(s) 밖 주소(공용 규칙 까닭 글)
+  it('(나) ?open=이 받을 수 없는 주소(다른 사이트 http·javascript:·data:·file:·blob:·빈 값·잘못된 주소 글): 받지 않고 「주소의 파일을 열 수 없습니다」, 덮개 없음, 주소 그대로', async () => {
     const errs = uncaught.length;
     const before = app.doc;
-    const SAME = '같은 출처(이 사이트)의 주소만 열 수 있습니다.';
+    const INSECURE = '다른 사이트의 파일은 https 주소만 열 수 있습니다.';
+    const SCHEME = 'http·https 주소의 파일만 열 수 있습니다.';
     const EMPTY = 'open 인자에 열 파일 주소가 없습니다.';
     const cases: [string, string][] = [
-      ['?open=https://evil.example/m.skp', SAME],
-      ['?open=javascript:alert(1)', SAME],
-      ['?open=data:application/octet-stream;base64,AAAA', SAME],
-      ['?open=file:///etc/passwd', SAME],
+      ['?open=http://evil.example/m.skp', INSECURE],
+      ['?open=javascript:alert(1)', SCHEME],
+      ['?open=data:application/octet-stream;base64,AAAA', SCHEME],
+      ['?open=file:///etc/passwd', SCHEME],
       // 이 출처의 blob: 주소도(남이 만든 것 — 받는 길은 http(s)만)
-      [`?open=blob:${location.origin}/0f0f`, SAME],
+      [`?open=blob:${location.origin}/0f0f`, SCHEME],
       ['?open=', EMPTY],
       ['?open=%20', EMPTY],
       ['?open=http://[::1', '열 파일 주소를 읽지 못했습니다: http://[::1'],

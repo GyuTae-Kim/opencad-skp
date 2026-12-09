@@ -442,6 +442,11 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
     [/^\s*items\[j\]!\.focus\(\);$/, '화살표 이동(listKeys — 목록 안 다음 칸을 보이게)'],
     [/^\s*items\[j\]!\.focus\(\);$/, '화살표 이동(treeKeys — 나무 안 다음 줄을 보이게)'],
   ],
+  // 유입 ④-1: 파일 주소 창(openurl.ts) — 닫을 때 연 곳으로 돌려주는 초점은 preventScroll
+  'app/openurl.ts': [
+    [/^\s*first\.focus\(\);$/, '여는 자리 — 파일 주소 창의 첫 칸(다른 사이트 확인 창 「취소」·「주소로 열기」 창 주소 칸)'],
+    [/^\s*input\.focus\(\);$/, '받지 않는 주소 — 까닭 글을 단 주소 칸으로(창 안, 고칠 칸)'],
+  ],
   'app/panel.ts': [[/retryButton\(\(\) => \(failShown\.delete\(body\), tab\.focus\(\), again\(\)\)\)/, '셈 밖 — 겹쳐 뜨는 것이 아님(패널 받기 실패 「다시 시도」가 그 탭으로 — 탭 줄은 패널 머리)']],
   'app/shortcuts.ts': [
     [/list\[\(i \+ \(e\.shiftKey \? list\.length - 1 : 1\)\) % list\.length\]!\.focus\(\);/, '가둔 Tab(모달 안 닫기 단추 ↔ 본문)'],
@@ -472,8 +477,9 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
         }
     }
     expect(bad, bad.join('\n')).toEqual([]);
-    // 셈(357차): src/app의 .focus( 부름 29(357차 앞 31 — 메뉴 Esc·뒤로 몸짓의 btn.focus() 둘이 menuBack으로) — 인수 없는 9(표) · preventScroll 20
-    expect(calls).toBe(29);
+    // 셈(357차): src/app의 .focus( 부름 29(357차 앞 31 — 메뉴 Esc·뒤로 몸짓의 btn.focus() 둘이 menuBack으로) — 인수 없는 9(표) · preventScroll 20.
+    // 유입 ④-1 파일 주소 창(openurl.ts) +3 — 인수 없는 2(표) · preventScroll 1
+    expect(calls).toBe(32);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });
