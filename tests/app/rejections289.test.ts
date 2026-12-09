@@ -74,8 +74,9 @@ const VOID_SITES: Record<string, How> = {
   'app.ts this.ensureMeasureTool': { n: 1, near: /\.catch\(\(\) => undefined\)/ },
   // P8 놓기 조각(받지 못하면 문맥 잃음 안내 없이)
   'app.ts loadRelease': { n: 1, near: /\(\) => undefined,/ },
-  // P9·P13·P14 치수 끝 표시·그림 저장·바로 가기 조각. 유입 ④-2 +1: 공유용 HTML 조각(받지 못하면 loadFailed — 만들기·저장 실패는 그 안 try의 알림)
-  'app.ts import': { n: 4, near: /\(\) => undefined,|\(e: unknown\) => this\.loadFailed\(/ },
+  // P9·P13·P14 치수 끝 표시·그림 저장·바로 가기 조각. 유입 ④-2 +1: 공유용 HTML 조각(받지 못하면 loadFailed — 만들기·저장 실패는 그 안 try의 알림).
+  // 유입 ⑤ +1: 위챗 알림 띠 조각(위챗 안에서만 — 받지 못하면 띠 없이)
+  'app.ts import': { n: 5, near: /\(\) => undefined,|\(e: unknown\) => this\.loadFailed\(/ },
   // P10 파일 지문(풀기만)
   'app.ts res.print?.then': { n: 1, near: /then\(letGo, letGo\)/ },
   // P11 복사(클립보드 API·숨긴 글 칸 둘 다 try — 실패 false). 유입 ④-1: 정보 탭 「링크 복사」(copyLink) +1

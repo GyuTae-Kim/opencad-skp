@@ -46,8 +46,8 @@ const isComment = (l: string): boolean => /^\s*(?:\/\/|\*|\/\*)/.test(l);
  */
 const WAITS: Record<string, number> = {
   // 유입 ④-1 +6: 다른 사이트 확인 창(한 박자·사전·고르기·받기 — openRemote 넷, launch 갈래 하나)·링크 복사 결과 알림(.then) — 아래 자리 표 유입 ④-1 줄.
-  // 유입 ④-2 +2: 공유용 HTML 조각 받기(.then)·만들어 내려받기(await) — 아래 자리 표 유입 ④-2 줄
-  'app.ts': 46,
+  // 유입 ④-2 +2: 공유용 HTML 조각 받기(.then)·만들어 내려받기(await) — 아래 자리 표 유입 ④-2 줄. 유입 ⑤ +1: 위챗 알림 띠 조각 받기(.then)
+  'app.ts': 47,
   'attrview.ts': 1,
   'client.ts': 8,
   'clipboard.ts': 1,
@@ -86,6 +86,8 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
   // 유입 ④-1: 확인 창이 고르기를 기다리는 사이 「주소로 열기」는 막고(창은 하나), 끌어 놓은 파일이 먼저 열려도 「열기」의 받기가 openSeq로 그것을 밀어낸다(사용자가 고른 차례)
   // 유입 ④-2: 공유 조각을 받고 HTML을 만드는 사이 같은 단추는 버리고(만드는 중 깃발), 다른 파일을 열어도 누른 때의 문서(원본·이름)를 저장한다
   ['공유용 HTML로 저장(조각 받기·만들기 — 유입 ④-2)', '같은 단추 다시·다른 파일 열기', [['app.ts', 'if (!d || this.shareSaving) return;'], ['app.ts', '.finally(() => (this.shareSaving = false));']], '막음'],
+  // 유입 ⑤: 위챗 띠 조각을 받는 사이 파일을 열어도 띠는 숨은 처음 화면 카드에 들 뿐, 받는 사이 닫힌 띠(떼어짐)는 다시 놓지 않는다
+  ['위챗 알림 띠 조각(유입 ⑤)', '파일 열기·언어 바꾸기·띠 닫기', [['app.ts', 'if (!m || !card || (old && !old.isConnected)) return;']], '해 없음'],
   ['다른 사이트 확인 창(고르기를 기다림 — 유입 ④-1)', '「주소로 열기」·끌어 놓기·파일 고르기', [['app.ts', 'const ok = await new Promise<boolean>((done) => (this.urlDialog = confirmRemoteOpen(document.body, req.host, req.url, done)));'], ['app.ts', 'if (this.urlDialog) return;']], '판단'],
   ['카메라 옮기기(flyTo)', '다른 움직임·다른 파일', [['app.ts', 'if (id !== this.flight) return;']], '막음'],
   ['그림 저장 창 처음 열기(조각)', '같은 단추 다시(닫으려는 뜻)·다른 파일', [['app.ts', '} else if (!this.exportLoading && this.stageEl) {'], ['app.ts', 'if (this.viewer && this.doc) this.savePng();']], '판단'],
@@ -108,7 +110,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
 ];
 
 describe('341차 (가) 겹치는 일 표(소스 글)', () => {
-  it('기다림 줄은 표의 파일·수 그대로(139줄 14파일 — 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3), 자리 34마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+  it('기다림 줄은 표의 파일·수 그대로(140줄 14파일 — 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1), 자리 35마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
     const bad: string[] = [];
     const got: Record<string, number> = {};
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
@@ -120,11 +122,11 @@ describe('341차 (가) 겹치는 일 표(소스 글)', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
       if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
     const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
-    see(bad, `기다림 줄 합 ${total} — 139`, total === 139);
-    see(bad, `자리 ${SITES.length} — 34`, SITES.length === 34);
+    see(bad, `기다림 줄 합 ${total} — 140`, total === 140);
+    see(bad, `자리 ${SITES.length} — 35`, SITES.length === 35);
     for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
     const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;
-    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 23,3,4,4`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[23,3,4,4]');
+    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 23,4,4,4`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[23,4,4,4]');
     // NC 327차 꼴: 「지금 워커가 있을 때만」 버리면 끈 뒤·새 워커가 서기 전의 늦은 사건이 샌다 — src 어디에도 없어야
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) see(bad, `${f}: this.worker && this.worker !== 꼴`, !/this\.worker && this\.worker !==/.test(read(`app/${f}`)));
     // 해석 워커 오류 처리기는 첫 줄(preventDefault) 바로 뒤에 워커 같음 확인 — 그 뒤에만 기다리던 요청을 오류로

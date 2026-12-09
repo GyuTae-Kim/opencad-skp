@@ -34,7 +34,8 @@ const reserved = (host: string): boolean =>
 /** 글로만 쓰는 공개 주소(링크 href·xmlns·사이트 주소 견주기) → 쓰는 파일 */
 const PUBLIC_TEXT: Record<string, string[]> = {
   'github.com': ['tests/app/offline313.test.ts', 'tests/app/openurl.test.ts', 'tests/app/wcag22new280.test.ts'],
-  'gyutae-kim.github.io': ['tests/app/input.test.ts', 'tests/app/openlink304.test.ts', 'tests/app/wcag22new280.test.ts', 'tests/i18n.test.ts'],
+  // 유입 ⑤: 위챗 띠의 안내 쪽 링크 주소 견주기(글로만)
+  'gyutae-kim.github.io': ['tests/app/input.test.ts', 'tests/app/openlink304.test.ts', 'tests/app/wcag22new280.test.ts', 'tests/app/wechat.test.ts', 'tests/i18n.test.ts'],
   // 유입 ④-1: GitHub 파일 쪽 주소를 원본 파일 주소로 바꾸는 규칙 견주기(글로만 — 받기는 가짜 fetch)
   'raw.githubusercontent.com': ['tests/app/openurl.test.ts'],
   'sketchup.google.com': ['tests/matattrs.test.ts'],
@@ -65,8 +66,8 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // 표에 남은 쓰지 않는 줄도 지운다(셈이 비지 않게)
     for (const [host, fs] of Object.entries(PUBLIC_TEXT)) for (const f of fs) if (!pub[host]?.has(f)) bad.push(`① 표의 ${host} — ${f}에 그 주소 없음(표에서 지움)`);
     expect(bad, bad.join('\n')).toEqual([]);
-    // 셈(352차): 주소 글이 든 시험 파일 28 — 늘면 새 파일이 시험 안 글인지 보고 이 수를 고친다(유입 ④-1 openurl +1 → 29)
-    expect(withUrl).toBe(29);
+    // 셈(352차): 주소 글이 든 시험 파일 28 — 늘면 새 파일이 시험 안 글인지 보고 이 수를 고친다(유입 ④-1 openurl +1 → 29, ⑤ wechat +1 → 30)
+    expect(withUrl).toBe(30);
   });
 
   it('③ Node 망 모듈·jsdom 자원 받기 0, vite.config 시험 절 environmentOptions 0 · ④ fetch·주소로 열기를 부르는 시험은 fetch 대역', () => {

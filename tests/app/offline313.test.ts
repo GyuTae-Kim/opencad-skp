@@ -66,6 +66,8 @@ const LATE: Record<string, string> = {
   'src/app/app.ts ./shortcuts': '키보드 바로 가기 — loadFailed',
   // 유입 ④-2: 공유용 HTML(요소 원문을 품음 — 누를 때 받음)
   'src/app/app.ts ./sharehtml': '공유용 HTML — loadFailed',
+  // 유입 ⑤: 위챗 안 브라우저 알림 띠(위챗일 때만 받음) — 받지 못하면 띠 없이(꾸밈 — 보기·열기는 그대로)
+  'src/app/app.ts opencad-site-kit/wechat': '위챗 알림 띠 — 안내 없이 띠 없음',
   // 앱 안 도구 쪽(SKP STL 변환 — skp-stl-converter/): 첫 파일에서 받는 변환기, 누를 때 받는 ZIP 쓰기
   'src/convert/main.ts ./make': 'STL 변환기 — 그 파일 줄에 「변환 기능을 받지 못했습니다」(page.ts lazyWork MakerGone — 다음 파일에서 다시 받음)',
   'src/convert/tool.ts ./zip': 'ZIP 쓰기 — 오류 칸 「ZIP 파일을 만들지 못했습니다」(다시 누르면 다시 받음)',
