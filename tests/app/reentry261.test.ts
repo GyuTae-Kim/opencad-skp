@@ -39,6 +39,8 @@ const VOIDS: Record<string, number> = {
   'app/measure.ts': 1,
   // 손질 결과 주기 둘(쥐어 둔 결과·손질이 끝난 결과)
   'app/release.ts': 2,
+  // SKP STL 변환 쪽 차례 돌리기 둘(파일 넣기·다시 처리 — pump는 running 깃발로 겹치지 않고, 늦은 차례의 결과는 round로 버린다. 연타는 tests/convert/page)
+  'convert/queue.ts': 2,
 };
 const isComment = (t: string): boolean => t.startsWith('*') || t.startsWith('/*') || t.startsWith('//');
 

@@ -42,6 +42,8 @@ const SITES: Record<string, number> = {
   'app/exporter.ts': 11,
   // 견본 주소 만들기 되는지·만들기·앞 주소 풀기
   'app/release.ts': 3,
+  // SKP STL 변환 쪽(convert/tool.ts): 내려받기 주소 만들기·4초 뒤 풀기(saveBlob — 앱 exporter.ts downloadBlob과 같은 길), 통계 둘(파일 하나·ZIP)
+  'convert/tool.ts': 4,
   // 워커 견본 PNG(convertToBlob — 실패는 견본 없음)
   'worker/textures.ts': 1,
 };

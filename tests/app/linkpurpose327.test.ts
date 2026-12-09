@@ -63,6 +63,8 @@ const LINK_KEYS = [
   '개발자 포트폴리오',
   '무료 온라인 스케치업 뷰어로 SKP 파일 열기',
   'OpenCAD 무료 DWG·DXF 캐드',
+  // SKP STL 변환 쪽: 앱 뿌리 정적 첫 화면의 「도구: SKP STL 변환」 줄(앱 안 도구 쪽 skp-stl-converter/ — 같은 창, 링크 글이 목적지 이름)
+  'SKP STL 변환',
 ];
 
 describe('327차 소스 글 — (라) 링크처럼 쓰는 단추 0, 정적 소개 링크, (마) 사전 넷', () => {
@@ -79,7 +81,8 @@ describe('327차 소스 글 — (라) 링크처럼 쓰는 단추 0, 정적 소�
     }
     const page = new DOMParser().parseFromString(read('index.html'), 'text/html');
     const intro = [...page.querySelectorAll<HTMLAnchorElement>('a[href]')];
-    c.see(`시험 틀: 정적 소개 링크 ${intro.length}(여섯)`, intro.length === 6);
+    // SKP STL 변환 쪽: 「도구:」 줄 링크 하나를 더해 6 → 7
+    c.see(`시험 틀: 정적 소개 링크 ${intro.length}(일곱)`, intro.length === 7);
     for (const l of intro) {
       const t = l.textContent?.trim() ?? '';
       c.see(`(가) index.html 링크 「${t}」 목적 없는 글`, !purposeless('ko', t));

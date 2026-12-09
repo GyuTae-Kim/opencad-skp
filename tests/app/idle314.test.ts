@@ -521,6 +521,8 @@ describe('314차 소스 글 — 고리·시계 자리 표(자리마다 멈춤 �
     'src/app/measure.ts': [1, 6, 0],
     'src/app/overlay.ts': [1, 0, 0],
     'src/app/picklist.ts': [0, 1, 0],
+    // SKP STL 변환 쪽 +1 setTimeout: 내려받기 주소를 4초 뒤 한 번 풀고 끝(앱 exporter.ts와 같은 길 — 고리 아님)
+    'src/convert/tool.ts': [0, 1, 0],
     'src/worker/textures.ts': [0, 1, 0],
   };
   it('src 전체: setInterval 0, requestAnimationFrame·setTimeout 부름은 표의 파일·수 그대로', () => {

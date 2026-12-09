@@ -1,0 +1,26 @@
+{
+  "title": "스케치업 STL 변환 — SKP 파일을 STL·OBJ로 무료 변환 | OpenCAD",
+  "description": "SketchUp(스케치업) SKP 파일을 3D 프린팅용 STL(이진)이나 OBJ로 바꾸는 무료 웹 도구입니다. 좌표는 mm로 저장하고, 여러 파일을 한 번에 바꿔 ZIP으로 받을 수 있으며, 파일은 서버로 보내지 않고 브라우저에서 변환합니다.",
+  "application": {
+    "name": "OpenCAD SKP STL 변환",
+    "alternateName": "스케치업 STL 변환기",
+    "applicationCategory": "DesignApplication",
+    "applicationSubCategory": "SKP STL 변환 도구",
+    "operatingSystem": "Web browser",
+    "browserRequirements": "JavaScript 지원 브라우저",
+    "isAccessibleForFree": true,
+    "license": "https://github.com/GyuTae-Kim/opencad-skp/blob/main/LICENSE",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "KRW"
+    },
+    "featureList": [
+      "SketchUp SKP 파일을 STL(이진)로 변환",
+      "SketchUp SKP 파일을 OBJ로 변환",
+      "좌표를 mm로 저장(3D 프린팅 슬라이서 기본 단위)",
+      "여러 파일을 차례로 변환하고 ZIP으로 받기"
+    ],
+    "sameAs": "https://github.com/GyuTae-Kim/opencad-skp"
+  }
+}

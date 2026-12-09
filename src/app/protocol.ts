@@ -8,6 +8,7 @@
  * 큰 모형은 워커가 법선·무늬 좌표를 작은 정수 배열로 줄여 넘긴다(packed — 28차, worker/pack.ts).
  * 큰 모형을 올린 뒤 그래픽 문맥을 되찾으면 화면이 쥐고 있던 색을 바꾼 무늬의 원래 그림 바이트만 작은 손질 워커(worker/recolor.worker.ts)에 넘겨
  * 다시 손질한 그림을 받는다(recolor — 29차, release.ts. 27·28차는 같은 파일을 해석 워커로 다시 풀었다).
+ * SKP STL 변환 쪽(src/convert)은 같은 해석 워커에 삼각형 파일을 묻는다(MeshRequest — 장면 대신 STL·OBJ 바이트만 돌려받는다).
  */
 import type { Scene3d, Texture3d } from 'opencad-viewer3d/types';
 import type { SkpImages } from '../images';
@@ -94,13 +95,50 @@ export interface PrintRequest {
   file: Blob;
 }
 
+/** 삼각형 파일 형식(SKP STL 변환 쪽 — src/convert/meshfile.ts meshesToStl·meshesToObj) */
+export type MeshFormat = 'stl' | 'obj';
+
+/**
+ * 삼각형 파일 요청(SKP STL 변환 쪽 — src/convert): 파일을 앱 열기와 같은 길로 해석해 워커 안에서 STL(이진)·OBJ 바이트로 바꿔 그 바이트만 돌려받는다.
+ * 장면·그림은 화면으로 넘기지 않고 지문도 구하지 않는다(워커에 남는 문서가 없다 — 파일마다 한 벌만)
+ */
+export interface MeshRequest {
+  id: number;
+  type: 'mesh';
+  /** 파일 이름(알림 글·STL 머리·OBJ 주석에 적는다) */
+  name: string;
+  /** 파일(Blob·File — 복사 없이 넘어가고 워커가 필요한 자리만 읽는다) */
+  file: Blob;
+  format: MeshFormat;
+}
+
+/** 삼각형 파일 결과. 좌표는 늘 mm(장면 단위에서 바꾼다 — SketchUp 내부 단위는 인치) */
+export interface MeshResult {
+  /** STL·OBJ 바이트(이전된다). 넣을 삼각형이 없으면 빈 버퍼 */
+  data: ArrayBuffer;
+  /** 넣은 삼각형 수(0이면 바꿀 면이 없다 — 아래 unsupported·empty가 없으면 보이는 면이 없는 것) */
+  triangles: number;
+  /** 넣은 그물 수(OBJ의 o 묶음 수 — 재질·태그마다) */
+  meshes: number;
+  /** 모형 단위 설정(해석기 meta.lengthUnit — mm·cm·m·inch·ft·yd). 모르면 없다 */
+  modelUnit?: string;
+  /** 아직 읽지 못하는 옛 판(앱 열기와 같은 알림 — worker/notice.ts unsupportedNotice) */
+  unsupported?: ParseNotice;
+  /** 그릴 것이 없는 장면(앱 열기와 같은 알림 — worker/notice.ts emptySceneNotice) */
+  empty?: EmptyNotice;
+  /** 일부만 읽었거나 고쳐 읽은 파일·한도에 걸린 모형(앱이 열며 띄우는 경고와 같은 알림 — worker/notice.ts damageNotice). 결과는 그대로 만든다 */
+  notice?: ParseNotice;
+}
+
 export type ParseResponse =
   | { id: number; type: 'progress'; fraction: number; stage: string }
   /** separatePrint: 이 결과의 지문은 해석 워커가 보내지 않는다(큰 모형 — 화면이 해석 워커를 끝내고 지문 워커에 묻는다, 34차) */
   | { id: number; type: 'done'; result: ParseResult; separatePrint?: boolean }
   | { id: number; type: 'error'; message: string }
   /** 결과(done) 뒤: 파일 내용 SHA-256 32바이트(못 구하면 null) */
-  | { id: number; type: 'print'; digest: ArrayBuffer | null };
+  | { id: number; type: 'print'; digest: ArrayBuffer | null }
+  /** 삼각형 파일(MeshRequest의 대답 — 지문은 뒤따르지 않는다) */
+  | { id: number; type: 'mesh'; result: MeshResult };
 
 export interface ParseResult {
   scene: Scene3d;
