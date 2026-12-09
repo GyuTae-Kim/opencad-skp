@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- site-metadata -->
+    <meta name="theme-color" content="#1b2027" />
+    <!-- 첫 그림 전 테마: 앱과 같은 저장 값(opencad-skp.theme — 앱 index.html과 같은 규칙), 없으면 시스템 설정. 머리 색도 앱과 같은 값 -->
+    <script>
+      (function () {
+        var t = null;
+        try {
+          t = localStorage.getItem('opencad-skp.theme');
+        } catch (e) {}
+        if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#1b2027' : '#f4f5f7');
+      })();
+    </script>
+    <!-- 앱 뿌리의 파일(도구 쪽은 앱 뿌리 아래 한 단계 — 언어 쪽은 빌드가 넣는 base가 이 폴더를 가리킨다). 홈 화면 앱 정보는 앱 것을 그대로 쓴다 -->
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="manifest" href="../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SKP 뷰어" />
+  </head>
+  <body>
+    <div id="app" class="cv-app">
+      <!-- 앱 뿌리(SKP 뷰어) 링크는 상대 주소 ../ — 빌드 번역기가 언어 쪽마다 그 쪽 주소에서 풀어 앱의 그 언어 주소로 바꾼다(opencad-site-kit #33) -->
+      <header class="cv-top">
+        <nav class="cv-crumbs" aria-label="이동 경로">
+          <a class="cv-brand" href="../">OpenCAD SketchUp 뷰어</a>
+          <span class="cv-sep" aria-hidden="true">›</span>
+          <span aria-current="page">STL 변환</span>
+        </nav>
+        <a class="btn cv-viewer-link" href="../">SKP 뷰어 열기</a>
+      </header>
+      <main class="cv-main">
+        <h1>스케치업 STL 변환</h1>
+        <p class="cv-lead">SketchUp(스케치업) SKP 파일을 STL·OBJ 메시 파일로 바꿉니다. 3D 프린터 슬라이서나 3D 프로그램에서 바로 쓸 수 있고, 여러 파일을 한 번에 바꿀 수 있습니다. 무료이며 설치·회원가입 없이, 파일은 서버로 보내지 않고 이 브라우저 안에서만 처리합니다.</p>
+
+        <section class="cv-card cv-tool" aria-label="STL 변환 설정과 파일">
+          <fieldset class="cv-formats">
+            <legend>저장 형식</legend>
+            <div class="cv-options">
+              <label class="cv-option"><input type="radio" name="format" value="stl" checked /><span class="cv-option-text"><b>STL(이진)</b><span>3D 프린터 슬라이서가 바로 읽는 형식, 파일이 작습니다</span></span></label>
+              <label class="cv-option"><input type="radio" name="format" value="obj" /><span class="cv-option-text"><b>OBJ</b><span>재질·태그마다 이름 묶음이 들어가 3D 프로그램에서 나눠 다루기 좋습니다</span></span></label>
+            </div>
+            <p class="cv-rerun" id="cv-rerun-box" hidden><button type="button" class="btn primary" id="cv-rerun">이 설정으로 다시 변환</button></p>
+          </fieldset>
+
+          <div class="cv-drop" id="cv-drop">
+            <p class="cv-drop-title">SKP 파일을 여기에 끌어다 놓으세요</p>
+            <p class="cv-drop-sub">여러 파일을 한 번에 넣을 수 있습니다. 파일마다 STL·OBJ 파일 한 개를 이 브라우저에서 만듭니다.</p>
+            <button type="button" class="btn primary" id="cv-pick" disabled>파일 고르기</button>
+            <input type="file" id="cv-input" accept=".skp,.SKP" multiple hidden />
+          </div>
+          <p class="cv-status" id="cv-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="cv-card cv-results" id="cv-results" aria-labelledby="cv-results-title" hidden>
+          <div class="cv-results-head">
+            <h2 id="cv-results-title"></h2>
+            <button type="button" class="btn" id="cv-change">설정 바꾸기</button>
+          </div>
+          <ul class="cv-files" id="cv-files"></ul>
+          <p class="cv-alert" id="cv-alert" role="alert"></p>
+          <div class="cv-actions">
+            <button type="button" class="btn primary" id="cv-zip" disabled>모두 ZIP으로 받기</button>
+            <button type="button" class="btn" id="cv-more">파일 더 넣기</button>
+            <button type="button" class="btn" id="cv-clear">목록 비우기</button>
+          </div>
+          <p class="cv-hint">숨긴 태그의 형상도 넣으려면 SketchUp에서 그 태그를 켜고 저장한 뒤 다시 넣으세요.</p>
+        </section>
+
+        <ul class="cv-facts">
+          <li>SketchUp 3~2027에서 저장한 SKP 파일(.skp)을 넣을 수 있습니다.</li>
+          <li>STL·OBJ 좌표는 mm로 저장합니다. SketchUp 모형 단위(인치·cm·m 등)는 결과 줄에 보여 줍니다.</li>
+          <li>SKP 뷰어가 파일을 처음 열 때 보이는 면과 같은 삼각형을 씁니다.</li>
+        </ul>
+        <div class="cv-ad" id="cv-ad"></div>
+
+        <section class="cv-guide" aria-labelledby="cv-diff-title">
+          <h2 id="cv-diff-title">SKP와 STL·OBJ의 차이</h2>
+          <p>SKP는 SketchUp(스케치업)의 모형 파일입니다. 면과 모서리 말고도 그룹·컴포넌트 구조, 재질과 무늬, 태그(레이어), 장면, 스타일, 치수·글 같은 주석을 함께 담습니다.</p>
+          <p>STL과 OBJ는 형상을 작은 삼각형의 모음(메시)으로 나타냅니다. 3D 프린터 슬라이서, 렌더링·게임 엔진, 메시 편집기는 대개 SKP를 읽지 못하고 STL·OBJ를 읽으므로, SketchUp 모형을 이런 프로그램에서 쓰려면 삼각형 메시로 바꿔야 합니다. SketchUp 면은 평평한 다각형이라 삼각형으로 나눠도 모양이 그대로입니다.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-print-title">
+          <h2 id="cv-print-title">3D 프린팅에 쓰기</h2>
+          <p>Cura·PrusaSlicer·Bambu Studio 같은 슬라이서에 STL 파일을 그대로 넣으면 됩니다. 좌표를 mm로 저장하므로 SketchUp에서 그린 크기 그대로 열립니다.</p>
+          <p>3D 프린팅에는 빈틈없이 닫힌 솔리드가 필요합니다. 빠진 면, 겹친 면, 두께 없는 면(한 장짜리 벽·판)이 있으면 슬라이서가 출력하지 못하거나 잘못 자를 수 있습니다. 이럴 때는 슬라이서나 메시 편집기의 메시 고치기 기능을 쓰거나, SketchUp에서 그룹·컴포넌트를 솔리드로 만든 뒤 다시 저장하세요.</p>
+          <p>모형 전체가 제자리에 놓인 채 한 파일에 들어갑니다. 일부만 출력하려면 SketchUp에서 그 부분만 남겨 따로 저장한 뒤 넣으세요.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-unit-title">
+          <h2 id="cv-unit-title">단위와 축</h2>
+          <p>SketchUp은 길이를 파일 안에서 인치로 적고, 모형 정보의 단위 설정(mm·cm·m·인치·피트 등)은 화면에 보이는 단위입니다. 이 도구는 모형 단위와 상관없이 STL·OBJ 좌표를 mm로 바꿔 저장하고, 모형 단위 설정은 결과 줄에 보여 줍니다. OBJ에는 첫 줄 주석에도 적습니다.</p>
+          <p>축은 바꾸지 않습니다. SketchUp처럼 파란 축(Z)이 위입니다. 슬라이서는 Z를 위로 읽어 모형이 선 그대로 놓이고, Y가 위인 3D 프로그램에서는 가져오기 설정에서 위 축을 Z로 고르세요.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-lost-title">
+          <h2 id="cv-lost-title">STL·OBJ에 들어가지 않는 것</h2>
+          <p>STL에는 삼각형 면만 들어갑니다. 재질과 색, 무늬, 태그, 장면, 그룹·컴포넌트 구조와 이름, 치수·글 같은 주석, 모서리(선)만으로 된 형상은 들어가지 않습니다.</p>
+          <p>OBJ에는 재질·태그마다 이름 묶음(o 줄)이 들어가 3D 프로그램에서 나눠 고를 수 있습니다. 그룹·컴포넌트 이름은 들어가지 않고, 색·재질 파일(MTL)은 만들지 않습니다.</p>
+          <p>SketchUp에서 숨긴 형상·숨긴 개체와 숨긴 태그의 형상은 SKP 뷰어에서 처음 열었을 때처럼 넣지 않습니다.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-faq-title">
+          <h2 id="cv-faq-title">자주 묻는 질문</h2>
+          <details>
+            <summary>스케치업 파일을 STL로 바꾸려면 어떻게 하나요?</summary>
+            <p>「파일 고르기」로 .skp 파일을 고르거나 이 화면에 끌어다 놓으면 파일마다 STL을 만듭니다. 다 되면 「내려받기」를 누르세요. SketchUp이나 확장 프로그램이 없어도 됩니다.</p>
+          </details>
+          <details>
+            <summary>어느 SketchUp 판에서 저장한 파일을 넣을 수 있나요?</summary>
+            <p>SketchUp 3~8과 2013~2027에서 저장한 .skp 파일을 넣을 수 있습니다. 무료판·Pro 같은 제품 종류와 상관없이 파일 형식만 맞으면 됩니다.</p>
+          </details>
+          <details>
+            <summary>STL 파일의 단위는 무엇인가요?</summary>
+            <p>STL에는 단위가 없어 슬라이서는 보통 수를 mm로 읽습니다. 이 도구는 SketchUp 모형 단위와 상관없이 좌표를 mm로 바꿔 저장하므로 슬라이서에서 그린 크기 그대로 열립니다. 모형 단위 설정은 결과 줄에서 볼 수 있습니다.</p>
+          </details>
+          <details>
+            <summary>STL과 OBJ 가운데 무엇을 골라야 하나요?</summary>
+            <p>3D 프린팅에는 STL(이진)이 가장 널리 쓰이고 파일도 작습니다. 재질·태그별로 나눠 다뤄야 하는 3D 프로그램(Blender 등)에는 OBJ가 편합니다.</p>
+          </details>
+          <details>
+            <summary>색이나 재질, 무늬도 함께 바뀌나요?</summary>
+            <p>아니요. STL·OBJ에는 삼각형 면만 들어가고 색·재질·무늬는 들어가지 않습니다(OBJ에는 재질·태그별 이름 묶음만 남습니다). 색과 재질은 SKP 뷰어에서 열어 보세요.</p>
+          </details>
+          <details>
+            <summary>슬라이서가 오류를 내거나 일부가 빠져 보여요.</summary>
+            <p>STL은 SketchUp 면을 그대로 담으므로 닫히지 않은 형상(빠진 면·두께 없는 면)은 슬라이서가 고치거나 거부할 수 있습니다. 슬라이서의 메시 고치기를 쓰거나 SketchUp에서 솔리드로 만든 뒤 다시 저장하세요. 숨긴 태그의 형상은 들어가지 않으니 필요한 태그를 켜고 저장했는지도 확인하세요.</p>
+          </details>
+          <details>
+            <summary>SKP 파일이 서버로 올라가나요?</summary>
+            <p>아니요. 파일 읽기와 변환은 모두 사용 중인 브라우저 안에서 하며, SKP 파일을 서버로 보내지 않습니다.</p>
+          </details>
+          <details>
+            <summary>여러 파일을 한 번에 바꿀 수 있나요?</summary>
+            <p>네. 여러 파일을 함께 넣으면 하나씩 차례로 바꿉니다. 하나씩 내려받거나 「모두 ZIP으로 받기」로 한 번에 받을 수 있습니다. 파일 이름은 그대로 두고 확장자만 .stl·.obj로 바꿉니다.</p>
+          </details>
+        </section>
+      </main>
+      <footer class="cv-foot">
+        <nav aria-label="사이트 이동"><a href="../">SKP 뷰어 열기</a> · <a href="https://gyutae-kim.github.io/opencad">OpenCAD 도구 목록</a> · <a href="https://gyutae-kim.github.io/">개발자 포트폴리오</a> · <a href="https://github.com/GyuTae-Kim/opencad-skp" target="_blank" rel="noopener noreferrer">GitHub 소스 코드</a></nav>
+        <p>SketchUp은 Trimble Inc.의 상표이며, 이 프로젝트는 Trimble과 관계가 없습니다.</p>
+      </footer>
+    </div>
+    <noscript>이 변환 도구는 JavaScript가 필요합니다.</noscript>
+    <script type="module" src="/src/convert/main.ts"></script>
+  </body>
+</html>

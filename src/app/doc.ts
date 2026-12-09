@@ -3,7 +3,7 @@
  * 해석기가 scene.meta에 적은 것(판·단위·통계·tagStats·materialStats·outline·tree·extraItems)을 안전하게 읽어 화면용 꼴로 바꾼다.
  * meta가 비었거나 옛 꼴이어도 장면(그물 이름·묶음)에서 최소한의 목록을 만든다.
  */
-import type { IndexRange, Pick3d, RangeSelection, Scene3d, SceneIssue, SectionAxis } from 'opencad-viewer3d';
+import type { IndexRange, Mesh3d, Pick3d, RangeSelection, Scene3d, SceneIssue, SectionAxis } from 'opencad-viewer3d';
 import type { SkpImages } from '../images';
 import type {
   SkpAnnotationItems,
@@ -646,11 +646,35 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
     ...readMetaExtras(scene),
   };
   // 파일에서 숨긴 태그·폴더는 처음부터 숨긴다(SketchUp에서 연 것과 같게)
-  for (const t of doc.tags) if (!t.visible) doc.hiddenTags.add(t.name);
-  doc.tagFolders.forEach((f, i) => {
-    if (f.visible === false) doc.hiddenFolders.add(i);
-  });
+  Object.assign(doc, fileHiddenTags(doc.tags, doc.tagFolders));
   return doc;
+}
+
+/** 파일에서 숨긴 태그·태그 폴더(처음부터 숨긴다 — SketchUp에서 연 것과 같게. createDoc·openingMeshes가 함께 쓴다) */
+function fileHiddenTags(tags: readonly TagRow[], folders: readonly SkpTagFolderMeta[]): Pick<SkpDoc, 'hiddenTags' | 'hiddenFolders'> {
+  const hiddenTags = new Set<string>();
+  const hiddenFolders = new Set<number>();
+  for (const t of tags) if (!t.visible) hiddenTags.add(t.name);
+  folders.forEach((f, i) => {
+    if (f.visible === false) hiddenFolders.add(i);
+  });
+  return { hiddenTags, hiddenFolders };
+}
+
+/**
+ * 파일을 막 열었을 때 보이는 그물(SKP STL 변환 쪽 — convert/meshjob.ts가 해석 워커 안에서 부른다). 앱이 문서를 처음 보일 때와 같은 판정:
+ * 파일에서 숨긴 태그·태그 폴더(createDoc — 뷰어 setGroupVisible), 부드러운·숨긴 형상과 장면이 다시 보이는 숨김 인스턴스(itemVisible — 처음에는 끈다).
+ * 처음 열 때는 사용자가 숨긴 나무 노드·바깥 목록 항목이 없고, 주석(치수·지시선·보조선·단면 기호)은 선분이라 그물에 없다
+ */
+export function openingMeshes(scene: Scene3d): Mesh3d[] {
+  const extras = readExtras(scene);
+  const reveal = readReveal(scene);
+  const tags = tagRows(scene);
+  const tagFolders = objects<SkpTagFolderMeta>(meta(scene).tagFolders);
+  const shown = { tags, tagFolders, ...fileHiddenTags(tags, tagFolders) };
+  return scene.meshes.filter(
+    (m) => !reveal.has(m.id) && !extras?.soft.has(m.id) && !extras?.hidden.has(m.id) && !(m.group !== undefined && tagHidden(shown, m.group)),
+  );
 }
 
 /** 모형 모서리 선분 묶음 id 머리(보통·부드러운·숨긴·장면에서 다시 보이는 개체 모서리 — 주석의 치수·지시선·보조선·단면 기호는 아님) */

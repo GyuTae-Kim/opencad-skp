@@ -119,8 +119,14 @@ const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], scrip
  * ({0} 언어 원어 이름 — 언어 메뉴 글과 같게)와 다시 시도(그 언어를 다시 받는다)를 알린다 — 까닭 글(브라우저 오류)은 콘솔에만.
  * 첫 사전이면 한국어로 세운다(언어 메뉴는 둔다 — NC 212차 꼴, 전에는 번역층이 서지 않아 메뉴도 없었다).
  * 229차: 넷째 인자는 언어 코드(다시 시도 셈·실패 알림의 열쇠 — 다른 길(언어 메뉴)로 받으면 languagechange의 코드로 앱이 그 알림을 닫는다)
+ * options.page: 앱 안 도구 쪽(opencad-site-kit 「도구 쪽」 — resolvePages가 다듬은 쪽, SKP STL 변환 skp-stl-converter/). 언어를 바꿀 때 머리 정보(제목·설명·대표 주소·og·구조화 자료)를
+ * 앱 뿌리가 아니라 그 쪽의 것으로 쓰고, 개발 서버에서도 주소를 그 쪽 언어 주소(languageUrl — 번역기가 개발 서버의 /skp-stl-converter/en/도 안다)로 둔다
  */
-export async function installLocalization(root: HTMLElement, onFail?: (name: string, retry: () => unknown, error: unknown, key: string) => void): Promise<() => void> {
+export async function installLocalization(
+  root: HTMLElement,
+  onFail?: (name: string, retry: () => unknown, error: unknown, key: string) => void,
+  options: { page?: { metadata: { url: string } } } = {},
+): Promise<() => void> {
   let language = currentLanguage(location.href);
   // 257차: 언어 바꾸기 차례(changeLanguage) — 사전을 받는 사이 다른 언어를 다시 받으면(알림 상자 다시 시도) 늦게 온 앞 사전은 받음·받지 못함 모두 버린다
   let turn = 0;
@@ -195,9 +201,9 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
   // 252차(WCAG 2.4.2): 다른 언어 쪽(처음 제목 = 그 언어 사이트 제목)의 사전을 받지 못해 한국어로 세우면 그 제목의 원문을 거꾸로 찾지 못해,
   // 한국어 화면에도 뒤에 고른 언어에도 그 언어 제목이 남았다 — 한글 없는 처음 제목은 사이트 제목 원문으로(앱이 쓰는 제목은 늘 한국어 앱 이름으로 끝난다)
   const shown = sourceMessage(document.title);
-  let titleSource = language !== currentLanguage(location.href) && !/[가-힣]/.test(shown) ? metadataForLanguage('ko').title : shown;
+  let titleSource = language !== currentLanguage(location.href) && !/[가-힣]/.test(shown) ? metadataForLanguage('ko', options.page?.metadata).title : shown;
   function metadata(): void {
-    const data = metadataForLanguage(language);
+    const data = metadataForLanguage(language, options.page?.metadata);
     document.documentElement.lang = language;
     const previous = titleSource;
     document.title = translate(previous,language);
@@ -226,8 +232,8 @@ export async function installLocalization(root: HTMLElement, onFail?: (name: str
     try { await loadLanguage(next); } catch (e) { if (mine === turn) fail(next, e); return; }
     if (mine !== turn) return;
     const url = new URL(languageUrl(location.href,next));
-    // Dev servers use /en/; published apps use /opencad-<format>/en/.
-    if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+    // Dev servers use /en/; published apps use /opencad-<format>/en/. 도구 쪽은 번역기가 개발 서버 주소(/skp-stl-converter/en/)도 알아 languageUrl 그대로
+    if (!options.page && (location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
       const base = location.pathname.match(/^\/(?:2dcad-viewer|opencad-(?:dwgdxf|skp|step|nc))\//)?.[0] ?? '/';
       url.pathname = base + (next === 'ko' ? '' : next + '/');
     }

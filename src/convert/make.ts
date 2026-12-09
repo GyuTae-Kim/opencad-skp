@@ -1,0 +1,34 @@
+/**
+ * SKP STL 변환 쪽의 변환기(첫 파일을 넣을 때 받는 몫 — page.ts lazyWork): 앱 열기와 같은 해석 워커(app/client.ts ParseClient·worker/parse.worker.ts)에
+ * 파일(File 그대로 — 화면에서 읽지 않는다)을 넘겨 STL·OBJ 바이트만 받는다(워커 안 일은 meshjob.ts — 장면·3D 보기는 이 쪽에 오지 않는다).
+ * 파일마다 워커에 남는 문서가 없고, 기다리는 파일을 다 돌면(release) 워커를 놓는다 — 큰 모형 여럿을 차례로 넣어도 메모리는 한 벌만.
+ */
+import { ParseClient } from '../app/client';
+import { baseName } from '../app/format';
+import { MESH_MIME, MeshRefused, type MeshFile, type MeshTarget, noFacesFailure, noticeFailure, outputName } from './rules';
+
+export class MeshMaker {
+  private readonly client = new ParseClient();
+
+  /** 파일 하나 → STL·OBJ. 옛 판·그릴 것 없음은 그 알림, 보이는 면이 없으면 「바꿀 면이 없습니다」로 MeshRefused */
+  async make(file: File, t: MeshTarget, progress: (fraction: number) => void): Promise<MeshFile> {
+    const r = await this.client.mesh(baseName(file.name), file, t.format, (f) => progress(f));
+    if (r.unsupported) throw new MeshRefused(noticeFailure(r.unsupported, 'unsupported'));
+    if (r.empty) throw new MeshRefused(noticeFailure(r.empty, 'empty'));
+    if (!r.triangles) throw new MeshRefused(noFacesFailure());
+    const out: MeshFile = { blob: new Blob([r.data], { type: MESH_MIME[t.format] }), name: outputName(file.name, t.format), triangles: r.triangles, meshes: r.meshes };
+    if (r.modelUnit) out.modelUnit = r.modelUnit;
+    if (r.notice) out.notice = r.notice;
+    return out;
+  }
+
+  /** 돌던 해석을 멈춘다(워커를 끝낸다 — 다음 파일은 새 워커) */
+  cancel(): void {
+    this.client.cancel();
+  }
+
+  /** 워커를 놓는다(기다리는 파일을 다 돌았을 때 — 다음 파일은 새 워커) */
+  release(): void {
+    this.client.dispose();
+  }
+}

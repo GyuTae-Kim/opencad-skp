@@ -1,0 +1,158 @@
+/**
+ * SKP STL 변환 쪽(skp-stl-converter/)의 저장 형식·이름·단위 글·실패 안내 — 화면 없이 시험하는 순수 함수(쪽 첫 화면이 받는 가벼운 몫).
+ *
+ * - 저장 형식: STL(이진 — 기본) 또는 OBJ. 바이트는 해석 워커 안에서 만든다(meshjob.ts — 좌표는 늘 mm, 축은 SketchUp 그대로 Z가 위).
+ *   곡면 품질 고르기는 없다: SketchUp 면은 이미 평면 다각형이라 해석기가 그 다각형을 그대로 삼각형으로 나눈다(나눔 촘촘함을 고를 곡면이 없다).
+ * - 저장 이름은 원래 이름에서 확장자를 떼고 .stl·.obj(앱 그림 저장과 같은 이름 다듬기 — app/exportimage.ts safeFileStem).
+ *   ZIP 안에서는 같은 이름(대소문자 무시)을 「이름(2).확장자」로 나눈다.
+ * - 실패 안내는 앱 열기와 같은 글(app.ts openFile·openBlob — 「"이름" 파일을 열지 못했습니다」 + 까닭, 너무 큰 파일, 옛 판·빈 모형 알림은 워커가 만든 그대로).
+ *   글은 파일 글이 섞인 꼴(Mixed — 화면이 mixNodes로 옮긴다)이다.
+ */
+import type { OpenError } from 'opencad-site-kit/analytics';
+import { isChunkLoadError } from '../app/core';
+import { safeFileStem } from '../app/exportimage';
+import { fileText, mix, type Mixed } from '../app/filetext';
+import { baseName, fmtCount, formatBytes, MAX_FILE_BYTES } from '../app/format';
+import { errorParts } from '../app/i18n';
+import type { EmptyNotice, MeshFormat, ParseNotice } from '../app/protocol';
+
+export interface MeshTarget {
+  format: MeshFormat;
+}
+
+/** 처음 고른 설정: STL(이진) */
+export const DEFAULT_TARGET: MeshTarget = { format: 'stl' };
+
+/** 고르기 단추 값 → 설정(모르는 값은 처음 값) */
+export function meshTarget(format: string | undefined): MeshTarget {
+  return { format: format === 'obj' ? 'obj' : 'stl' };
+}
+
+/** 결과 칸 제목(사전에 있는 원문) */
+export const FORMAT_TITLE: Readonly<Record<MeshFormat, string>> = { stl: 'STL로 변환', obj: 'OBJ로 변환' };
+
+/** 변환한 파일 하나(차례가 쥐는 결과) */
+export interface MeshFile {
+  blob: Blob;
+  /** 저장 이름(outputName) */
+  name: string;
+  triangles: number;
+  meshes: number;
+  /** 모형 단위 설정(mm·cm·m·inch·ft·yd — 모르면 없음). 좌표는 늘 mm */
+  modelUnit?: string;
+  /** 일부만 읽은 파일의 알림(앱이 열며 띄우는 경고와 같은 것 — 결과 줄 아래에 둔다) */
+  notice?: ParseNotice;
+}
+
+/** 단위 이름 → 결과 줄 글(인치는 in — 앱 정보 탭 unitSummary와 같은 꼴) */
+const unitName = (u: string): string => (u === 'inch' ? 'in' : u);
+
+/** 결과 줄의 요약: 「삼각형 1,234 · 단위 mm · 모형 단위 cm」(모형 단위를 모르면 그 조각은 없다) */
+export function meshSummary(r: Pick<MeshFile, 'triangles' | 'modelUnit'>): string {
+  return `삼각형 ${fmtCount(r.triangles)} · 단위 mm${r.modelUnit ? ` · 모형 단위 ${unitName(r.modelUnit)}` : ''}`;
+}
+
+/** 내려받을 파일의 MIME */
+export const MESH_MIME: Readonly<Record<MeshFormat, string>> = { stl: 'model/stl', obj: 'model/obj' };
+
+/** 저장 이름: 원래 이름(경로 뺌)에서 끝 확장자를 떼고 고른 형식의 확장자(앱 그림 저장 exportFileName과 같은 다듬기 — 바꿀 글자는 _, 비면 model) */
+export function outputName(name: string, format: MeshFormat): string {
+  const tail = `.${format}`;
+  return safeFileStem(baseName(name).replace(/\.[^./\\]+$/, ''), tail) + tail;
+}
+
+/**
+ * ZIP 안 이름: 경로 나눔(/ \)과 제어 글자는 「_」로(폴더가 생기지 않게), 같은 이름(대소문자 무시 — Windows·macOS 기본 파일 시스템)은
+ * 둘째부터 「이름(2).확장자」
+ */
+export function zipEntryNames(names: readonly string[]): string[] {
+  const taken = new Set<string>();
+  return names.map((name) => {
+    const safe = name.replace(/[\\/\u0000-\u001f\u007f]/g, '_') || 'model';
+    const dot = safe.lastIndexOf('.');
+    const stem = dot > 0 ? safe.slice(0, dot) : safe;
+    const ext = dot > 0 ? safe.slice(dot) : '';
+    let out = safe;
+    for (let i = 2; taken.has(out.toLowerCase()); i++) out = `${stem}(${i})${ext}`;
+    taken.add(out.toLowerCase());
+    return out;
+  });
+}
+
+/** 「모두 ZIP으로 받기」 파일 이름(SKP-STL.zip·SKP-OBJ.zip) */
+export function zipFileName(t: MeshTarget): string {
+  return `SKP-${t.format.toUpperCase()}.zip`;
+}
+
+export interface Failure {
+  /** 무엇이 문제인지(앱 열기 알림의 제목과 같은 글 — 파일 이름은 파일 글 자리) */
+  title: Mixed;
+  /** 까닭·할 일(앱 열기 알림의 글과 같은 글). 없으면 빈 배열 */
+  text: Mixed;
+  /** 읽기(해석)는 됐다(바꿀 면이 없음) — 방문 통계에는 열기 성공(앱도 그 파일을 연다) */
+  opened: boolean;
+  /** 방문 통계 열기 오류 갈래(앱 열기 app.ts openBlob과 같은 나눔) */
+  kind: OpenError;
+}
+
+/** 워커가 결과 없이 알림만 보냈다(옛 판·그릴 것 없음 — 앱은 그 알림을 띄우고 열지 않는다) */
+export class MeshRefused extends Error {
+  constructor(readonly failure: Failure) {
+    super('');
+    this.name = 'MeshRefused';
+  }
+}
+
+/** 변환 조각(첫 파일에서 받는 몫)을 받지 못했다(까닭은 cause) */
+export class MakerGone extends Error {
+  constructor(cause: unknown) {
+    super('', { cause });
+    this.name = 'MakerGone';
+  }
+}
+
+/** 보이는 면이 없을 때(STL·OBJ는 삼각형만 담는다) */
+export const NO_FACES = '바꿀 면이 없습니다.';
+export const NO_FACES_HINT =
+  '이 모형에는 모서리(선)만 있거나, 면이 숨긴 형상·숨긴 태그·숨긴 개체에만 있습니다. STL·OBJ에는 처음 열 때 보이는 면(삼각형)만 들어갑니다. SKP 뷰어로 열어 확인하세요.';
+/** 변환 조각(첫 파일에서 받는 몫)·해석 워커 스크립트를 받지 못했을 때 */
+export const LOAD_FAILED_HINT = '변환 기능을 받지 못했습니다. 인터넷 연결을 확인하고 페이지를 새로 고친 뒤 파일을 다시 넣으세요.';
+
+/** 앱 열기 실패 제목(app.ts openBlob — 「"이름" 파일을 열지 못했습니다」) */
+const openFailed = (name: string): Mixed => mix`"${fileText(name)}" 파일을 열지 못했습니다`;
+
+/** 워커 알림(옛 판·그릴 것 없음) → 안내(글은 워커가 만든 그대로 — 앱 열기 알림과 같다) */
+export function noticeFailure(n: ParseNotice | EmptyNotice, kind: OpenError): Failure {
+  return { title: n.title, text: n.text, opened: false, kind };
+}
+
+/** 해석은 됐지만 보이는 삼각형이 없다 — 앱은 그 파일을 연다(방문 통계 열기 성공) */
+export function noFacesFailure(): Failure {
+  return { title: [NO_FACES], text: [NO_FACES_HINT], opened: true, kind: 'empty' };
+}
+
+/** 차례가 던진 것 → 안내(워커 알림·조각 받기 실패·그 밖의 해석 오류). name은 화면이 보이는 파일 이름 */
+export function meshFailure(e: unknown, name: string): Failure {
+  if (e instanceof MeshRefused) return e.failure;
+  // 조각(변환기)이나 해석 워커 스크립트를 받지 못함(새 판 배포 뒤 옛 탭·인터넷 끊김 — client.ts의 「Importing a module script failed」)
+  if (e instanceof MakerGone || isChunkLoadError(e)) return { title: openFailed(name), text: [LOAD_FAILED_HINT], opened: false, kind: 'parse_error' };
+  // 앱 열기와 같은 조각: 제목 + 까닭(errorParts — 날 영어 글은 lang="en" 조각)
+  return { title: openFailed(name), text: errorParts(e), opened: false, kind: 'parse_error' };
+}
+
+/** 넣기 전 거르기: 앱이 여는 크기 한도(app.ts openFile과 같은 글·갈래). 통과면 null */
+export function admitFile(file: Pick<File, 'name' | 'size'>): Failure | null {
+  if (file.size <= MAX_FILE_BYTES) return null;
+  return {
+    title: mix`"${fileText(file.name)}" 파일이 너무 큽니다`,
+    text: [`${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`],
+    opened: false,
+    kind: 'size_limit',
+  };
+}
+
+/** ZIP이 4GB(32비트 크기·위치)나 항목 65,535개를 넘을 때(zip.ts가 던지고 화면 tool.ts가 이 글로 알린다 — ZIP 쓰기는 누를 때 받는 조각이라 글은 여기에) */
+export const ZIP_TOO_LARGE = 'ZIP 파일이 4GB를 넘어 만들 수 없습니다. 파일을 하나씩 내려받으세요.';
+
+/** 큰 파일 기준: 넘으면 미리 알린다(크기로 막지 않는다 — 한도는 admitFile) */
+export const BIG_FILE_BYTES = 100 * 1024 * 1024;

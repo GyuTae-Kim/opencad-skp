@@ -1,0 +1,67 @@
+/**
+ * SKP STL 변환 쪽(skp-stl-converter/)의 워커 안 일(DOM 없음 — 해석 워커 parse.worker.ts의 'mesh' 요청, Node 시험에서도 부른다):
+ * 앱 열기와 같은 해석이 만든 장면 → 파일을 막 열었을 때 보이는 그물(app/doc.ts openingMeshes) → STL(이진)·OBJ 바이트(meshfile.ts).
+ *
+ * - 단위: SketchUp은 길이를 인치로 적고 해석기는 모형 단위 설정에 따라 장면 단위를 정한다(mm·cm → mm, m → m, 인치·피트·야드 → inch — scene-meta.ts unitsFor).
+ *   STL·OBJ 좌표는 늘 mm(× app/units.ts mmPerSceneUnit — 3D 프린팅 슬라이서가 STL을 mm로 읽는다). 모형 단위 설정은 결과(modelUnit)와 OBJ 머리 주석에 적는다.
+ * - 축은 바꾸지 않는다(SketchUp처럼 Z가 위 — 슬라이서도 Z가 위).
+ * - 들어가지 않는 것: 숨긴 형상·부드러운 모서리·꺼진 태그(폴더)·숨긴 개체(장면이 다시 보이는 것 포함 — 처음 열 때 꺼짐), 모서리·주석 선분(삼각형이 아니다).
+ * - 알림은 앱 열기와 같은 것(worker/notice.ts): 옛 판(unsupported)·그릴 것 없음(empty)은 결과 없이, 일부만 읽은 파일(notice)은 결과와 함께.
+ * - 머리 글(STL 80바이트 머리·OBJ 첫 줄 주석)은 「OpenCAD SketchUp viewer - 이름 - units mm」(OBJ는 모형 단위도).
+ */
+import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
+import { readUtf16String } from '../header';
+import { HEAD_BYTES } from '../range';
+import { openingMeshes } from '../app/doc';
+import { sceneHasGeometry, type MeshFormat, type MeshResult } from '../app/protocol';
+import { mmPerSceneUnit } from '../app/units';
+import { damageNotice, emptySceneNotice, unsupportedNotice } from '../worker/notice';
+import { meshesToObj, meshesToStl, triCount } from './meshfile';
+
+/** 쓰기(STL·OBJ 만들기)가 차지하는 진행 몫 — 해석이 대부분의 시간 */
+export const WRITE_SHARE = 0.05;
+
+/**
+ * 읽기 전 거르기: 머리 표지가 「SketchUp Model」이 아니면(다른 형식·빈 파일) 머리 덩이만 해석기에 넘긴다 — 해석기는 그 파일 전체를 읽은 것과 같은 판정
+ * (「SketchUp 파일이 아닙니다」·빈 파일 글 — 앱 열기와 같은 알림)을 내고, 큰 다른 파일(동영상 등)을 통째로 읽지 않는다.
+ * 표지는 머리 덩이(HEAD_BYTES) 안에 다 든다(짧은 길이 앞붙이 글 — header.ts) — 표지가 맞으면 파일 그대로
+ */
+export async function skpSource(file: Blob): Promise<Blob> {
+  const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
+  return readUtf16String(head, 0)?.[0] === 'SketchUp Model' ? file : new Blob([head as BlobPart]);
+}
+
+/** 모형 단위 설정(해석기 meta.lengthUnit — mm·cm·m·inch·ft·yd). 모르면 undefined */
+export function modelUnitOf(scene: Pick<Scene3d, 'meta'>): string | undefined {
+  const u = (scene.meta as { lengthUnit?: unknown } | undefined)?.lengthUnit;
+  return typeof u === 'string' && u ? u : undefined;
+}
+
+/**
+ * 장면 → STL·OBJ. 옛 판·그릴 것이 없는 장면은 앱 열기와 같은 알림만(빈 바이트), 보이는 삼각형이 없으면 빈 결과(triangles 0 — 화면이 「바꿀 면이 없습니다」).
+ * progress(쓰기 단계)는 해석 몫(1 − WRITE_SHARE) 뒤에서 한 번
+ */
+export function sceneToMeshFile(scene: Scene3d, name: string, format: MeshFormat, progress: (fraction: number, stage: string) => void = () => {}): MeshResult {
+  const modelUnit = modelUnitOf(scene);
+  const base: Pick<MeshResult, 'modelUnit'> = modelUnit ? { modelUnit } : {};
+  const nothing = { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0 };
+  const unsupported = unsupportedNotice(scene, name);
+  if (unsupported) return { ...nothing, unsupported };
+  if (!sceneHasGeometry(scene)) return { ...nothing, empty: emptySceneNotice(scene, name) };
+  const meshes: Mesh3d[] = openingMeshes(scene).filter((m) => triCount(m) > 0);
+  let triangles = 0;
+  for (const m of meshes) triangles += triCount(m);
+  if (!triangles) return nothing;
+  const notice = damageNotice(scene, name);
+  progress(1 - WRITE_SHARE, format);
+  const scale = mmPerSceneUnit(scene.units);
+  const head = `OpenCAD SketchUp viewer - ${name} - units mm`;
+  let data: ArrayBuffer;
+  if (format === 'stl') data = meshesToStl(meshes, head, scale);
+  else {
+    // OBJ 글 → UTF-8(이름·재질·태그에 한글이 있을 수 있다). 옮길 버퍼가 바이트 길이와 꼭 맞게(남는 몫이 있으면 잘라 복사)
+    const u = new TextEncoder().encode(meshesToObj(meshes, modelUnit ? `${head} - model units ${modelUnit}` : head, scale));
+    data = u.byteLength === u.buffer.byteLength ? (u.buffer as ArrayBuffer) : u.slice().buffer;
+  }
+  return { ...base, data, triangles, meshes: meshes.length, ...(notice ? { notice } : {}) };
+}
