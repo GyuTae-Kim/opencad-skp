@@ -78,8 +78,10 @@ const VOID_SITES: Record<string, How> = {
   'app.ts import': { n: 3, near: /\(\) => undefined,|\(e: unknown\) => this\.loadFailed\(/ },
   // P10 파일 지문(풀기만)
   'app.ts res.print?.then': { n: 1, near: /then\(letGo, letGo\)/ },
-  // P11 복사(클립보드 API·숨긴 글 칸 둘 다 try — 실패 false)
-  'app.ts copyText': { n: 1, inner: [['src/app/clipboard.ts', 'copyText']] },
+  // P11 복사(클립보드 API·숨긴 글 칸 둘 다 try — 실패 false). 유입 ④-1: 정보 탭 「링크 복사」(copyLink) +1
+  'app.ts copyText': { n: 2, inner: [['src/app/clipboard.ts', 'copyText']] },
+  // 유입 ④-1: 「주소로 열기」 창에서 고른 주소 받기 — 주소는 공용 규칙이 푼 절대 주소라 첫 줄 new URL이 던지지 않고, 받기·열기는 openUrl의 try·openBlob의 try
+  'app.ts this.openUrl': { n: 1, inner: [['src/app/app.ts', 'openUrl'], OPEN_BLOB] },
   // P12 카메라 옮기기
   'app.ts v.flyTo': { n: 1, core: '코어 viewer.ts flyTo·goto — Promise.resolve·풀기만(거절 없음)' },
   // P15 전체 화면(알림 없음 — 259차 판정, 원문 없음)

@@ -503,7 +503,8 @@ describe('312차: 설치 앱(독립 창) — 바깥 링크·파일 열기·안�
           if (line.includes("href: './'") || line.includes("href: '#'")) return;
           if (!line.includes("target: '_blank'") || !/rel: '[^']*\bnoopener\b/.test(line)) bad.push(`(가) src/app/${f}:${i + 1} 링크에 target·rel 없음 — ${line.trim()}`);
         });
-    if (n !== 5) bad.push(`(가) 앱 링크 자리 ${n}곳(제목 막대 도우미·건너뛰기·로고·처음 화면 둘 — 다섯이어야, 새 자리는 표에)`);
+    // 유입 ④-1: 다른 사이트 받기 실패 알림의 「원래 주소 열기」(새 창·noopener) +1
+    if (n !== 6) bad.push(`(가) 앱 링크 자리 ${n}곳(제목 막대 도우미·건너뛰기·로고·처음 화면 둘·받기 실패 알림 「원래 주소 열기」 — 여섯이어야, 새 자리는 표에)`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
 });

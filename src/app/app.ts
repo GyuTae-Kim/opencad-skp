@@ -93,7 +93,7 @@ import { MAX_FILE_BYTES, SKP_ACCEPT, baseName, downloadName, fmtCount, formatByt
 import type { AnnotationMarks } from './dimmarks';
 import { HELD_CALM_MS, charKeyOutside, composing, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
 import { urlName, type LaunchRequest } from './launch';
-import { askOpenAddress, confirmRemoteOpen } from './openurl';
+import { askOpenAddress, confirmRemoteOpen, remoteFailText } from './openurl';
 import { openUrlFinalAllowed, openUrlInit, openUrlLink } from 'opencad-site-kit/open-url';
 import {
   PANEL_WIDTH_DEFAULT,
@@ -1296,12 +1296,9 @@ export class SkpViewerApp implements PanelHost {
         // 313차: 연결이 끊겼으면 브라우저 영어 원문(「Failed to fetch」·「NetworkError …」·「Load failed」) 대신 끊긴 까닭과 다시 시도(이어지면 다시 받는다 — 전에는 쪽 새로 고침뿐).
         // 연결된 때의 받기 실패(404·503·도중 끊김·다른 출처로 넘김 — 304차)는 그대로
         const off = offlineText();
-        // 유입 ④-1: 다른 사이트 받기의 TypeError는 그 사이트의 CORS 막힘과 연결 끊김을 가를 수 없다 — 두 까닭을 함께 말하고, 원래 주소를 새 창으로 여는 단추(내려받아 직접 열기)
+        // 유입 ④-1: 다른 사이트 받기의 TypeError는 그 사이트의 CORS 막힘과 연결 끊김을 가를 수 없다 — 두 까닭을 함께 말하고(remoteFailText), 원래 주소를 새 창으로 여는 단추(내려받아 직접 열기)
         const remote = crossOrigin && e instanceof TypeError;
-        const why = remote
-          ? mix`${fileText(new URL(url).host)}에서 파일을 받지 못했습니다. 그 사이트가 다른 사이트의 파일 읽기를 막았거나 인터넷 연결이 끊겼습니다. 파일을 내려받아 직접 여십시오.`
-          : off || errorParts(e);
-        this.showNotice('error', mix`"${fileText(name)}" 파일을 받지 못했습니다`, why);
+        this.showNotice('error', mix`"${fileText(name)}" 파일을 받지 못했습니다`, remote ? remoteFailText(url) : off || errorParts(e));
         if (off) this.retryNote('open', () => this.openUrl(url, name, crossOrigin));
         if (remote) this.sourceNote(url);
         attempt.error('fetch_error');

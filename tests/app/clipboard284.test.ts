@@ -532,15 +532,19 @@ describe('284차: 실제 앱 — 글 칸·패널에 골라 둔 글의 Ctrl/⌘ +
 });
 
 describe('284차: 정적 글', () => {
-  it('(나) copyText는 writeText 앞에 기다림이 없고, 부르는 자리는 copyMeasure 한 곳(기다림 없이 그 click 안)', () => {
+  it('(나) copyText는 writeText 앞에 기다림이 없고, 부르는 자리는 copyMeasure·copyLink(유입 ④-1 정보 탭 「링크 복사」) 두 곳(기다림 없이 그 click 안)', () => {
     const clip = read('src/app/clipboard.ts');
     const body = clip.slice(clip.indexOf('export async function copyText'));
     expect(body.indexOf('await '), '첫 기다림이 writeText').toBe(body.indexOf('await navigator.clipboard.writeText(text);'));
     const app = read('src/app/app.ts');
-    expect(app.match(/copyText\(/g), 'copyText를 부르는 자리').toHaveLength(1);
+    expect(app.match(/copyText\(/g), 'copyText를 부르는 자리').toHaveLength(2);
     const copy = app.slice(app.indexOf('  copyMeasure(which'), app.indexOf('void copyText(text)'));
     expect(copy.length, 'copyMeasure 안').toBeGreaterThan(0);
     expect(copy, 'copyMeasure에서 copyText 앞 기다림').not.toMatch(/await /);
+    // 유입 ④-1: 링크 복사도 정보 탭 단추 click 안에서 기다림 없이(패널이 host.copyLink를 곧바로 부름)
+    const link = app.slice(app.indexOf('  copyLink(): void {'), app.indexOf('void copyText(openUrlLink(location.href, url))'));
+    expect(link.length, 'copyLink 안').toBeGreaterThan(0);
+    expect(link, 'copyLink에서 copyText 앞 기다림').not.toMatch(/await /);
   });
 
   it('(다)(라) copy·cut·paste·selectstart 듣개 0, user-select: none은 3D 보기 둘(.view-host·.anno-label)뿐이고 패널 아래 띠는 text', () => {

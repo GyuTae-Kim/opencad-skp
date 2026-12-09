@@ -47,6 +47,10 @@ function modal(parent: HTMLElement, title: string, main: HTMLElement, first: HTM
   return close;
 }
 
+/** 다른 사이트 받기 실패(TypeError — 그 사이트의 CORS 막힘과 연결 끊김을 가를 수 없다)의 알림 글: 두 까닭과 내려받아 직접 열 길 */
+export const remoteFailText = (url: string): Mixed =>
+  mix`${fileText(new URL(url).host)}에서 파일을 받지 못했습니다. 그 사이트가 다른 사이트의 파일 읽기를 막았거나 인터넷 연결이 끊겼습니다. 파일을 내려받아 직접 여십시오.`;
+
 /**
  * 다른 사이트의 파일을 받기 전 확인 창(시작 주소 ?open=이 다른 사이트의 https 파일일 때 — 사용자가 고르지 않은 받기는 하지 않는다).
  * 사이트 이름(host — 국제화 도메인은 xn-- 꼴 그대로라 닮은 글자로 속이지 못한다)과 받을 주소 전체(고정폭, 길면 줄 바꿈)를 보인다.

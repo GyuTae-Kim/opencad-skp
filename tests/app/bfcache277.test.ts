@@ -460,7 +460,8 @@ describe('277차: 실제 앱 — 뒤로·앞으로 가기와 페이지 되살림
     const src = files.map((f) => [f, strip(readFileSync(resolve(SRC, f), 'utf8'))] as const);
     const where = (re: RegExp): string[] => src.flatMap(([f, s]) => s.split('\n').filter((l) => re.test(l)).map(() => f));
     expect.soft(where(/history\.pushState\(|['"`](?:popstate|hashchange)['"`]/), '기록을 쌓는 자리').toEqual([]);
-    expect.soft(where(/history\.replaceState\(/).sort(), '기록을 바꿔 쓰는 자리').toEqual(['app/app.ts', 'app/i18n.ts']);
+    // 유입 ④-1: 다른 사이트 확인 창 「취소」의 ?open 지우기(한 번 쓰는 인자 — ?shared 지우기와 같은 꼴) +1
+    expect.soft(where(/history\.replaceState\(/).sort(), '기록을 바꿔 쓰는 자리').toEqual(['app/app.ts', 'app/app.ts', 'app/i18n.ts']);
     expect.soft(where(/['"`](?:unload|beforeunload)['"`]|\bonunload\b|\bonbeforeunload\b/), 'unload 듣개').toEqual([]);
     expect.soft(where(/['"`](?:pagehide|pageshow)['"`]/), '떠남·되살림 듣개').toEqual(['app/measure.ts']);
     const root = resolve(__dirname, '../..');

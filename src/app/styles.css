@@ -1241,10 +1241,19 @@ kbd {
   margin: 0 2px 4px;
 }
 
-/* 손가락 기기: 누르기 쉬운 높이, iOS가 칸에 들어갈 때 화면을 키우지 않는 16px 글 */
+/* 손가락 기기: 누르기 쉬운 높이, iOS가 칸에 들어갈 때 화면을 키우지 않는 16px 글(유입 ④-1 「주소로 열기」 단추·주소 칸도 이 덩이에) */
 @media (pointer: coarse) {
   .search-input {
     height: 40px;
+    font-size: 16px;
+  }
+
+  .dz-url {
+    min-height: 44px;
+  }
+
+  .ou-input {
+    min-height: 44px;
     font-size: 16px;
   }
 }
@@ -3070,18 +3079,6 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   justify-content: flex-end;
   gap: 8px;
   padding: 6px 16px 14px;
-}
-
-/* 손가락 기기: 누르기 쉬운 높이, iOS가 칸에 들어갈 때 화면을 키우지 않는 16px 글 */
-@media (pointer: coarse) {
-  .dz-url {
-    min-height: 44px;
-  }
-
-  .ou-input {
-    min-height: 44px;
-    font-size: 16px;
-  }
 }
 
 /*
