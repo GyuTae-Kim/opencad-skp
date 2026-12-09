@@ -35,6 +35,12 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   8: { what: '보이기 체크(보기 켜기·태그·태그 폴더·윤곽 줄·나무 줄·찾은 줄)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   9: { what: '긴 값 칸(textarea readonly)', handling: '읽기만', verdict: '셈 밖' },
   10: { what: '복사 칸(화면 밖 임시 textarea)', handling: '사용자 칸 아님', verdict: '셈 밖' },
+  // 유입 ④-1: 처음 화면 「주소로 열기」 창 — 받지 않는 주소면 칸 아래 까닭 글(시작 주소 ?open=과 같은 글)을 칸에 잇는다
+  11: {
+    what: '파일 주소 칸(「주소로 열기」 창 type=url)',
+    handling: '오류 글(칸 아래 role=alert — 빈 값·읽지 못하는 주소·http·https 밖·다른 사이트 http·사용자 이름·암호가 든 주소)',
+    verdict: '(가)(나)(다) 지킴 — 까닭 글이 고칠 길(https 주소만 등)을 말하고 aria-invalid·aria-describedby로 칸에 잇고, 고쳐 치면 거둠',
+  },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
 const FIELDS: Record<string, [kind: string, row: number][]> = {
@@ -43,6 +49,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/clipboard.ts': [['textarea', 10]],
   'app/exporter.ts': [['radio', 6], ['checkbox', 7]],
   'app/infotab.ts': [['checkbox', 8], ['search', 2], ['checkbox', 8], ['checkbox', 8]],
+  'app/openurl.ts': [['url', 11]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],
   'app/vcb.ts': [['text', 1]],
 };
@@ -149,8 +156,10 @@ describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
     expect(found).toEqual(Object.fromEntries(Object.entries(FIELDS).map(([f, list]) => [f, list.map(([kind]) => kind)])));
     // 표의 줄은 모두 쓰이고(같은 꼴은 같은 줄), 칸에 잘못된 값을 다는 곳은 오류 글을 내는 측정값 칸뿐, 글을 고치는 칸(contenteditable)은 없음
     expect([...new Set(Object.values(FIELDS).flatMap((list) => list.map(([, row]) => row)))].sort((a, b) => a - b)).toEqual(Object.keys(ROWS).map(Number));
-    expect(invalidAt).toEqual(['app/vcb.ts']);
+    // 유입 ④-1: 「주소로 열기」 창의 파일 주소 칸도 오류 글을 칸에 잇는다
+    expect(invalidAt).toEqual(['app/openurl.ts', 'app/vcb.ts']);
     expect(ROWS[FIELDS['app/vcb.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
+    expect(ROWS[FIELDS['app/openurl.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(editable).toEqual([]);
   });
 

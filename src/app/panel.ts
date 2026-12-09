@@ -67,6 +67,8 @@ export interface PanelHost {
   /** 측정 도구(330차 — 결과 줄 약어 dx·dy·dz 풀이 axesNote만 읽는다, 측정 도구 조각을 받기 전 null) */
   readonly measureTool?: { readonly axesNote: string } | null;
   copyMeasure(which: number | 'all' | 'current'): void;
+  /** 유입 ④-1: 주소로 연 파일을 이 앱으로 여는 링크 복사(정보 탭 — 없으면 단추 없음) */
+  copyLink?(): void;
   clearMeasureLog(): void;
   select(sel: Selection | null): void;
   /** 마지막으로 3D에서 누른 자리의 면·모서리 하나를 고른다(그룹을 고른 뒤 누른 면의 넓이를 볼 때) */
@@ -363,7 +365,7 @@ export class Panel {
     else if (!tabs) this.needTabs();
     else if (d.panelTab === 'outline') tabs.renderOutline(this.tabView, d);
     else if (d.panelTab === 'entity') tabs.renderEntity(this.tabView, d);
-    else this.body.append(...tabs.infoSections(d, (i) => this.host.applyPage(i)));
+    else this.body.append(...tabs.infoSections(d, (i) => this.host.applyPage(i), () => this.host.copyLink?.()));
   }
 
   // ───────────────────────── 태그·재질 ─────────────────────────

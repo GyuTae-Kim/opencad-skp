@@ -57,28 +57,30 @@ const REFS: Record<string, [number, string]> = {
   'app.ts': [6, 'labelledby 1(최근 문서 카드) · owns 1(제목 막대 → 도구 막대) · controls 2(측정 기록 단추·창 가르개) · describedby 2(최근 문서 ✕·알림 다시 시도)'],
   'infotab.ts': [2, 'for 1(구성 찾기 칸 이름표) · labelledby 1(정의 표)'],
   'measure.ts': [1, 'controls 1(방향 잠금 단추 → 잠글 방향 줄)'],
+  'openurl.ts': [4, 'labelledby 1(파일 주소 창 — 유입 ④-1) · describedby 3(주소 칸 → 안내 글, 받지 않는 주소면 안내 글·까닭 글, 고치면 안내 글로)'],
   'panel.ts': [5, 'describedby 2(받기 실패 다시 시도·기록 줄 복사) · labelledby 2(묶음 절·탭 몸통) · controls 1(패널 탭)'],
   'shortcuts.ts': [2, 'labelledby 2(단축키 창·본문 영역)'],
   'vcb.ts': [2, 'describedby 1(측정값 칸 → 알림 글) · for 1(측정값 칸 이름표)'],
 };
-/** 속성마다 두는 줄 수(합 18) */
-const BY_ATTR: Record<string, number> = { 'aria-labelledby': 6, 'aria-describedby': 5, 'aria-controls': 4, 'aria-owns': 1, for: 2 };
+/** 속성마다 두는 줄 수(합 22 — 유입 ④-1 파일 주소 창 +4) */
+const BY_ATTR: Record<string, number> = { 'aria-labelledby': 7, 'aria-describedby': 8, 'aria-controls': 4, 'aria-owns': 1, for: 2 };
 /** 파일마다 [id를 만드는 줄 수, 만드는 id] */
 const MAKES: Record<string, [number, string]> = {
   'app.ts': [5, 'view-tools · measure-log · recent-title · recent-N(차례) · notice-title'],
   'infotab.ts': [2, 'outline-search · defs-N(차례)'],
   'measure.ts': [1, 'measure-lockmenu'],
+  'openurl.ts': [3, 'ou-title · ou-error · ou-hint(파일 주소 창 — 한 번에 하나만 열린다)'],
   'panel.ts': [6, 'load-fail-N(차례) · psec-N(차례) · pbody · side-panel · ptab-<탭> · ml-line-<줄>'],
   'shortcuts.ts': [1, 'sc-title'],
   'vcb.ts': [2, 'vcb-N(차례) · vcb-N-msg'],
 };
 /** 앱이 만드는 id 이름(차례 꼴은 앞 조각) — site-kit id와 겹치지 않아야 */
-const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 'notice-title', 'outline-search', 'defs-', 'measure-lockmenu', 'load-fail-', 'psec-', 'pbody', 'side-panel', 'ptab-', 'ml-line-', 'sc-title', 'vcb-'];
+const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 'notice-title', 'outline-search', 'defs-', 'measure-lockmenu', 'load-fail-', 'psec-', 'pbody', 'side-panel', 'ptab-', 'ml-line-', 'sc-title', 'vcb-', 'ou-title', 'ou-hint', 'ou-error'];
 /** site-kit이 만드는 id(언어 메뉴 — 언어 단추 aria-controls, 방문 통계 상자 — 지우고 다시 만듦, 통계 스크립트) */
 const SITE_KIT_IDS = ['language-menu', 'opencad-analytics-choice', 'opencad-ga4'];
 
 describe('340차 (가) id 참조 표', () => {
-  it('속성을 두는 줄 18(6파일)·id를 만드는 줄 17(6파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
+  it('속성을 두는 줄 22(7파일)·id를 만드는 줄 20(7파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
     const c = checker();
     const refs: Record<string, number> = {};
     const makes: Record<string, number> = {};

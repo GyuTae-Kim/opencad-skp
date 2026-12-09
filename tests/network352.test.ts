@@ -33,8 +33,10 @@ const reserved = (host: string): boolean =>
   host === 'x' || host === 'localhost' || host.startsWith('127.0.0.1') || host.startsWith('[::1') || host.includes('${') || /\.(test|example|invalid|localhost)(:\d+)?$/.test(host) || /^example\.(com|org|net)$/.test(host);
 /** 글로만 쓰는 공개 주소(링크 href·xmlns·사이트 주소 견주기) → 쓰는 파일 */
 const PUBLIC_TEXT: Record<string, string[]> = {
-  'github.com': ['tests/app/offline313.test.ts', 'tests/app/wcag22new280.test.ts'],
+  'github.com': ['tests/app/offline313.test.ts', 'tests/app/openurl.test.ts', 'tests/app/wcag22new280.test.ts'],
   'gyutae-kim.github.io': ['tests/app/input.test.ts', 'tests/app/openlink304.test.ts', 'tests/app/wcag22new280.test.ts', 'tests/i18n.test.ts'],
+  // 유입 ④-1: GitHub 파일 쪽 주소를 원본 파일 주소로 바꾸는 규칙 견주기(글로만 — 받기는 가짜 fetch)
+  'raw.githubusercontent.com': ['tests/app/openurl.test.ts'],
   'sketchup.google.com': ['tests/matattrs.test.ts'],
   'www.w3.org': ['tests/app/dimmarks.test.ts'],
 };
@@ -63,8 +65,8 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // 표에 남은 쓰지 않는 줄도 지운다(셈이 비지 않게)
     for (const [host, fs] of Object.entries(PUBLIC_TEXT)) for (const f of fs) if (!pub[host]?.has(f)) bad.push(`① 표의 ${host} — ${f}에 그 주소 없음(표에서 지움)`);
     expect(bad, bad.join('\n')).toEqual([]);
-    // 셈(352차): 주소 글이 든 시험 파일 28 — 늘면 새 파일이 시험 안 글인지 보고 이 수를 고친다
-    expect(withUrl).toBe(28);
+    // 셈(352차): 주소 글이 든 시험 파일 28 — 늘면 새 파일이 시험 안 글인지 보고 이 수를 고친다(유입 ④-1 openurl +1 → 29)
+    expect(withUrl).toBe(29);
   });
 
   it('③ Node 망 모듈·jsdom 자원 받기 0, vite.config 시험 절 environmentOptions 0 · ④ fetch·주소로 열기를 부르는 시험은 fetch 대역', () => {
@@ -90,6 +92,7 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // → 355차 13(response355 — 주소로 열기 응답: 진짜 Response를 돌려주는 가짜 fetch)
     // → 359차 14(rawerror359 — 오류 글: 값을 던지거나 몸을 읽다 끊기는 가짜 fetch)
     // → 376차 15(reconnect376 — 연결이 돌아옴: 끊긴 동안 거절하고 이어지면 404를 돌려주는 가짜 fetch)
-    expect(stubs).toHaveLength(15);
+    // → 유입 ④-1 16(openurl — 파일 주소로 열기: 다른 사이트 받기 실패·http로 넘김을 돌려주는 가짜 fetch)
+    expect(stubs).toHaveLength(16);
   });
 });

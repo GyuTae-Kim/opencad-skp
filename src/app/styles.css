@@ -2967,6 +2967,123 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   line-height: 1.5;
 }
 
+/* 파일 주소로 열기(유입 ④-1 — openurl.ts): 처음 화면의 작은 단추와 두 창(다른 사이트 확인·주소 넣기 — 바로 가기 안내의 바탕·상자·머리 꼴) */
+.dz-more {
+  margin: 8px 0 0;
+}
+
+.dz-url {
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.dz-url:hover {
+  background: var(--bg-hover);
+}
+
+.ou-box {
+  width: min(480px, 100%);
+}
+
+.ou-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+}
+
+/* 긴 주소는 본문 칸 안에서 굴린다(단추 줄은 늘 보인다) */
+.ou-body {
+  overflow: auto;
+  padding: 10px 16px 2px;
+}
+
+.ou-body p {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+/* 받을 주소 전체: 고정폭, 어디서든 줄을 바꿔 가로로 넘치지 않는다 */
+.ou-body .ou-url {
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.ou-label > span {
+  display: block;
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.ou-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 7px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+}
+
+.ou-body .ou-hint {
+  margin: 4px 0 8px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+.ou-body .ou-error {
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+/* 다른 사이트 받기 실패 알림의 「원래 주소 열기」(새 창 링크를 작은 단추 꼴로): 좁은 화면에서도 한 줄 폭을 지킨다(알림 글 칸이 대신 줄어듦) */
+.notice-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ou-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 6px 16px 14px;
+}
+
+/* 손가락 기기: 누르기 쉬운 높이, iOS가 칸에 들어갈 때 화면을 키우지 않는 16px 글 */
+@media (pointer: coarse) {
+  .dz-url {
+    min-height: 44px;
+  }
+
+  .ou-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
 /*
  * ---------------------------------------------------------------- 휴대폰 점검(43차)
  * 카메라 띠 단추 줄: 320px 휴대폰에서 걷는 동안 다섯 단추(걷기·중력·부딪힘·2점 투시·닫기)가 띠보다 넓어 닫기가 화면 밖으로 나갔다.

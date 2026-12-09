@@ -86,15 +86,17 @@ describe('주소 인자', () => {
     expect(parseLaunch('?theme=dark', base)).toEqual({ kind: 'none' });
   });
 
-  it('?open=은 같은 출처만, 이름은 경로 끝(풀어 쓴 글)', () => {
+  // 유입 ④-1: 다른 사이트 https 파일은 확인 창 뒤 받는다(remote — openurl.test), 다른 사이트 http·http(s) 밖은 그대로 거절
+  it('?open=은 같은 출처는 바로(url)·다른 사이트 https는 확인 창(remote), 이름은 경로 끝(풀어 쓴 글)', () => {
     expect(parseLaunch('?open=samples/%EC%A7%91.skp', base)).toEqual({
       kind: 'url',
       url: 'https://gyutae-kim.github.io/opencad-skp/samples/%EC%A7%91.skp',
       name: '집.skp',
     });
     expect(parseLaunch('?open=/m.skp&sample', base)).toMatchObject({ kind: 'url', name: 'm.skp' });
-    expect(parseLaunch('?open=https://evil.example/m.skp', base).kind).toBe('error');
-    expect(parseLaunch('?open=//evil.example/m.skp', base).kind).toBe('error');
+    expect(parseLaunch('?open=https://evil.example/m.skp', base)).toEqual({ kind: 'remote', url: 'https://evil.example/m.skp', name: 'm.skp', host: 'evil.example' });
+    expect(parseLaunch('?open=//evil.example/m.skp', base)).toMatchObject({ kind: 'remote', host: 'evil.example' });
+    expect(parseLaunch('?open=http://evil.example/m.skp', base).kind).toBe('error');
     expect(parseLaunch('?open=javascript:alert(1)', base).kind).toBe('error');
     expect(parseLaunch('?open=', base).kind).toBe('error');
   });

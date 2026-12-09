@@ -31,6 +31,8 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/app.ts': { h1: 1, h2: 1, heading: 1 },
   'src/app/attrview.ts': { h3: 1 },
   'src/app/exporter.ts': { heading: 1 },
+  // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)
+  'src/app/openurl.ts': { h2: 1 },
   'src/app/panel.ts': { h3: 2 },
   'src/app/shortcuts.ts': { h2: 1, h3: 1 },
 };

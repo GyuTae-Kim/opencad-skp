@@ -47,16 +47,18 @@ const SITES: [key: string, field: string, file: string, snippet: string, value: 
   ['opt', '태그 탭 보기 체크', 'src/app/panel.ts', "const cb = h('input', { type: 'checkbox', 'aria-label': label });", '켬/끔', '자판 없음'],
   ['tag', '태그 보이기', 'src/app/panel.ts', "h('input', { type: 'checkbox', 'data-tag': t.name", '켬/끔', '자판 없음'],
   ['folder', '태그 폴더 보이기', 'src/app/panel.ts', "h('input', { type: 'checkbox', 'data-folder': String(i)", '켬/끔', '자판 없음'],
+  // 유입 ④-1: 처음 화면 「주소로 열기」 창의 파일 주소 칸(type=url — 주소 자판, 같은 사이트 상대 주소도 받아 novalidate). 처음부터 꼴을 맞춰 「지킴」
+  ['url', '파일 주소 칸(「주소로 열기」 창)', 'src/app/openurl.ts', "autocorrect: 'off',\n    spellcheck: 'false',\n    enterkeyhint: 'go',", '파일 주소(https·같은 사이트 상대 주소)', '지킴'],
 ];
 const SRC = join(ROOT, 'src/app');
 const APP_FILES = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
 
 describe('337차 소스 글 — (가) 칸 표가 소스에 있고 앱이 만드는 칸 자리가 표와 같다, number·inputmode·contenteditable 0', () => {
-  it('칸 자리 15 = 표, 판정 셈(고침 2·지킴 2·자판 없음 11)', () => {
+  it('칸 자리 16 = 표, 판정 셈(고침 2·지킴 3·자판 없음 11 — 유입 ④-1 파일 주소 칸 +1 지킴)', () => {
     const c = checker();
     for (const [key, , file, snippet, , verdict] of SITES) c.see(`표 ${key}(${verdict}) — ${file}에 ${JSON.stringify(snippet)}`, read(file).includes(snippet));
     const counts = (v: Verdict): number => SITES.filter((r) => r[5] === v).length;
-    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 15 && counts('고침') === 2 && counts('지킴') === 2 && counts('자판 없음') === 11);
+    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 16 && counts('고침') === 2 && counts('지킴') === 3 && counts('자판 없음') === 11);
     // 앱이 칸을 만드는 자리(h('input'·'textarea')·createElement) — 새 칸이 생기면 표에 더하고 꼴을 판정한다
     const made: string[] = [];
     for (const f of APP_FILES) for (const m of read(`src/app/${f}`).matchAll(/\bh\('(input|textarea)'|createElement\('(input|textarea)'\)/g)) made.push(`${f} ${m[1] ?? m[2]}`);
@@ -126,6 +128,8 @@ interface Inner {
   openCamBar(): void;
   savePng(): void;
   stopSlideshow(): void;
+  openAddress(): void;
+  urlDialog: (() => void) | null;
 }
 
 const SAMPLE = sampleSkpBytes(undefined, (s) => s);
@@ -146,6 +150,7 @@ const KEYS: [key: string, sel: string][] = [
   ['found', '.search-row > input[type=checkbox]'],
   ['tree', '.trow > input[type=checkbox]'],
   ['attr', 'textarea.attr-full'],
+  ['url', 'input.ou-input'],
 ];
 const keyOf = (el: Element): string | null => KEYS.find(([, s]) => el.matches(s))?.[0] ?? null;
 const ATTRS = ['type', 'inputmode', 'autocomplete', 'autocapitalize', 'autocorrect', 'spellcheck', 'enterkeyhint', 'readonly', 'name'] as const;
@@ -156,6 +161,8 @@ const TEXT_FIELDS: Record<string, Record<string, string | null>> = {
   vcb: { type: 'text', inputmode: null, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', readonly: null, name: null },
   // 찾기 글(이름): 찾기 자판(Enter = 찾기), 자동 고침·맞춤법·자동 완성 끔 — 자동 대문자는 결과를 바꾸지 않아 둠(285차)
   search: { type: 'search', inputmode: null, autocomplete: 'off', autocapitalize: null, autocorrect: 'off', spellcheck: 'false', enterkeyhint: null, readonly: null, name: null },
+  // 파일 주소(유입 ④-1): 주소 자판(type=url), 자동 대문자·자동 고침·맞춤법·자동 완성 끔, Enter = 이동(열기)
+  url: { type: 'url', inputmode: null, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', readonly: null, name: null },
 };
 const READ_ONLY = new Set(['attr', 'copy']);
 const NO_KEYS = new Set(['range', 'checkbox', 'radio', 'file']);
@@ -284,6 +291,14 @@ describe('337차 실제 앱 — 칸마다 받는 값에 맞는 자판·자동 �
 
     // 1. 첫 화면(문서 없음): 단면 위치 막대·숨은 파일 칸·시야각 막대(숨은 띠 안)
     take('첫 화면');
+    // 1-1. 처음 화면 「주소로 열기」 창(유입 ④-1 — 문서 몸에 붙는 모달): 파일 주소 칸, 칸을 든 form은 action 없음
+    a.openAddress();
+    await settle();
+    judge('주소로 열기 창', 'url', document.querySelector('input.ou-input'));
+    c.see(`(마) 주소 창 form action 「${document.querySelector('form.ou-main')?.getAttribute('action')}」`, document.querySelector('form.ou-main')?.getAttribute('action') === null);
+    a.urlDialog?.();
+    await settle();
+    c.see('시험 틀: 주소 창 닫힘', !document.querySelector('.ou-box'));
 
     // 2. 문서 + 줄자: 측정값 칸(길이) — (마) 칸을 든 form은 action 없음(보낼 곳이 없어 브라우저가 친 값을 기억할 까닭 없음)
     expect(await a.ensureViewer()).toBe(true);
@@ -365,7 +380,7 @@ describe('337차 실제 앱 — 칸마다 받는 값에 맞는 자판·자동 �
     judge('복사', 'copy', copyEl);
 
     // 꼭 본 칸(예제 모형에 있는 것) — 속성 전체 값(attr)·태그 폴더·윗단계 목록·보기 체크는 예제에 따라 없을 수 있어 소스 표로만
-    for (const k of ['vcb', 'search', 'sec-range', 'fov-range', 'file', 'export-size', 'export-check', 'tag', 'tree', 'found', 'copy']) c.see(`시험 틀: ${k} 칸을 보지 못함`, (seen.get(k) ?? 0) > 0);
+    for (const k of ['vcb', 'search', 'sec-range', 'fov-range', 'file', 'export-size', 'export-check', 'tag', 'tree', 'found', 'copy', 'url']) c.see(`시험 틀: ${k} 칸을 보지 못함`, (seen.get(k) ?? 0) > 0);
     expect(c.bad, `어긴 것 ${c.bad.length} · 셈 ${tally.join(' / ')}`).toEqual([]);
     expect(uncaught.slice(errs), '잡히지 않은 예외 없음').toEqual([]);
   });

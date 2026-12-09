@@ -72,6 +72,15 @@ const FIELD: Record<number, Row> = {
     format: '길이 — 칸 안 지금 값(모형 단위 글), 각도 — 풀이 「각도(도, 경사 1:6)」·칸 안 지금 각도',
     code: /^\s*this\.input = h\('input', \{$/,
   },
+  // 유입 ④-1: 처음 화면 「주소로 열기」 창의 파일 주소 칸 — 칸과 보이는 글 「파일 주소」를 감싼 label, 칸 아래 받는 꼴 안내(aria-describedby)
+  19: {
+    what: '파일 주소 칸(「주소로 열기」 창)',
+    kind: 'url',
+    shown: 'label 감쌈',
+    a: '통과',
+    format: '칸 아래 늘 보이는 안내 「GitHub 파일 주소도 됩니다」(aria-describedby) — https 주소·같은 사이트 상대 주소',
+    code: /^\s*const input = h\('input', \{$/,
+  },
 };
 
 /** src의 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
@@ -82,12 +91,13 @@ const FILES: Record<string, number[]> = {
   'app/exporter.ts': [6, 7],
   'app/i18n.ts': [8, 9, 10],
   'app/infotab.ts': [11, 12, 13, 14],
+  'app/openurl.ts': [19],
   'app/panel.ts': [15, 16, 17],
   'app/vcb.ts': [18],
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 18 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 19 }, (_, i) => i + 1);
 /** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
 const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
@@ -128,9 +138,10 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     const rows = Object.entries(FIELD);
     const pick = (ok: (r: Row) => boolean): number[] => rows.filter(([, r]) => ok(r)).map(([n]) => Number(n));
     expect(pick((r) => !!r.out)).toEqual([3, 4, 5, 8, 9, 10]);
-    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18], [1], [12]]);
-    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17], [12, 18], [11, 13, 14], [1]]);
-    expect(pick((r) => !!r.format)).toEqual([18]);
+    // 유입 ④-1: 19(파일 주소 칸) — 통과·감싼 label·받는 꼴 안내 각 +1
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19], [12, 18], [11, 13, 14], [1]]);
+    expect(pick((r) => !!r.format)).toEqual([18, 19]);
     // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
     for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);
     expect(SITE.test(`h('label', { class: 'search-label', for: id }, find)`)).toBe(false);
@@ -170,6 +181,11 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     expect(vcb).toContain(`title: '각도(도, 경사 1:6)를 치고 Enter: 중심을 지나 그 각도로 돈 안내선을 둡니다'`);
     expect(body(vcb, '  setLive(text: string): void {')).toContain('if (!this.editingValue) this.input.value = text;');
     expect(app).toContain('this.vcb.setLive(value === null || !d ? \'\' : kind === \'angle\' ? formatAngle(value, d.units) : formatLength(value * mmPerSceneUnit(d.scene.units), d.units));');
+    // 19 파일 주소 칸: label이 보이는 글 「파일 주소」와 칸을 감싸고, 칸 아래 늘 보이는 안내 글을 칸에 잇는다(자리 글·따로 단 이름 없음)
+    const ou = read('app/openurl.ts');
+    expect(ou).toContain(`h('label', { class: 'ou-label' }, h('span', {}, '파일 주소'), input), h('p', { class: 'ou-hint', id: 'ou-hint' }, 'GitHub 파일 주소도 됩니다')`);
+    expect(body(ou, `const input = h('input', {`)).toContain(`'aria-describedby': 'ou-hint',`);
+    expect(body(ou, `const input = h('input', {`)).not.toMatch(/placeholder|aria-label/);
     // 자리 글: 칸에 다는 곳 0 — src에 남은 글은 번역층이 옮기는 속성 목록 둘뿐(스타일 ::placeholder 규칙도 0)
     const ph = Object.fromEntries(files.map((f) => [f, read(f).match(/placeholder/g)?.length ?? 0] as const).filter(([, n]) => n > 0));
     expect(ph).toEqual({ 'app/i18n.ts': 2 });

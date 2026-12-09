@@ -52,8 +52,15 @@ const cutHint = (total: number, shown: number): HTMLElement | null => (total > s
  */
 const inSet = (pos: number, size: number): Record<string, number> => ({ 'aria-posinset': pos, 'aria-setsize': size });
 
-/** 정보 탭의 칸들. applyPage: 장면 카드를 누르면 그 장면으로 */
-export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTMLElement[] {
+/** 정보 탭 파일 절의 「링크 복사」 단추 */
+function linkButton(copyLink: () => void): HTMLElement {
+  const b = h('button', { class: 'mini-btn', title: '이 파일을 이 앱으로 여는 링크를 복사합니다' }, '링크 복사');
+  b.addEventListener('click', copyLink);
+  return b;
+}
+
+/** 정보 탭의 칸들. applyPage: 장면 카드를 누르면 그 장면으로, copyLink: 주소로 연 파일의 「링크 복사」(유입 ④-1) */
+export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copyLink?: () => void): HTMLElement[] {
   const out: HTMLElement[] = [];
   const s = d.scene;
   const info = d.info;
@@ -78,6 +85,8 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void): HTM
         row('크기', formatBytes(d.size)),
         row('읽은 시간', formatMs(d.ms)),
       ),
+      // 유입 ④-1: 주소로 연 파일은 이 앱으로 그 파일을 여는 링크를 복사한다(포럼·메신저에 붙이는 「이 파일 보기」 — 끌어 놓기·고르기로 연 파일은 주소가 없어 없음)
+      d.url && copyLink ? linkButton(copyLink) : null,
     ),
   );
   const rows: HTMLElement[] = [];
