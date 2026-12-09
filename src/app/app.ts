@@ -128,6 +128,11 @@ import { bidiEdges, fileText, isAppName, isolateText, mix, plainText, type FileT
 export const APP_TITLE = 'OpenCAD SketchUp 뷰어';
 const TOOLS_URL = 'https://gyutae-kim.github.io/opencad';
 const REPO_URL = 'https://github.com/GyuTae-Kim/opencad-skp';
+/**
+ * 유입 ④-2: 공유용 HTML로 저장에 쓰려고 연 원본 파일(Blob)을 문서에 쥐는 크기 한도 — 공용 모듈의 원본 한도(share-html SHARE_HTML_MAX_BYTES, 200 MiB)와 같다
+ * (그보다 큰 파일은 공유용 HTML로 만들 수 없어 쥐지 않는다 — 주소로 받은 큰 파일의 메모리를 문서가 사는 동안 붙잡지 않게. 시험이 두 값이 같은지 본다)
+ */
+const SHARE_KEEP_BYTES = 200 * 1024 * 1024;
 /** 이보다 좁으면 패널이 아래 시트가 된다(styles.css와 같은 값) */
 export const NARROW_WIDTH = 760;
 const NARROW_MQ = `(max-width: ${NARROW_WIDTH - 0.02}px)`;
@@ -392,6 +397,8 @@ export class SkpViewerApp implements PanelHost {
   /** 그림 저장 창(처음 열 때 조각을 받아 만든다 — 44차, 첫 화면 JS에서 뺐다)·받는 중인지·창을 붙일 3D 보기 자리 */
   private exportDialog: ExportDialog | null = null;
   private exportLoading = false;
+  /** 유입 ④-2: 공유용 HTML을 만드는 중(조각 받기·압축 — 거듭 누름은 버린다) */
+  private shareSaving = false;
   private stageEl: HTMLElement | null = null;
   /** 최근 측정(새것이 앞)·측정 띠 알림 */
   private measureLog: MeasureToolResult[] = [];
@@ -1425,6 +1432,8 @@ export class SkpViewerApp implements PanelHost {
       const doc = createDoc(name, size, res, { makeUrl: (b, mime) => URL.createObjectURL(new Blob([b as BlobPart], { type: mime })) });
       // 유입 ④-1: 주소로 받은 파일은 그 주소를 둔다(정보 탭 「링크 복사」 — 끌어 놓기·고르기·최근 문서로 연 파일은 주소가 없다)
       if (url) doc.url = url;
+      // 유입 ④-2: 연 원본 파일 그대로(고른·놓은 파일·최근 문서·주소로 받은 파일·예제 — 정보 탭 「공유용 HTML로 저장」). 공유 한도보다 크면 쥐지 않는다
+      if (size <= SHARE_KEEP_BYTES) doc.source = file;
       // 파일 내용 지문(SHA-256 — 안내를 파일별로 기억하는 열쇠): 워커가 결과를 보낸 뒤 파일을 덩이씩 읽으며 구해 보낸다(못 구하면 null)
       this.docPrint = res.print ?? null;
       const uploaded = this.setDoc(
@@ -4471,6 +4480,32 @@ export class SkpViewerApp implements PanelHost {
     const url = this.doc?.url;
     if (!url) return;
     void copyText(openUrlLink(location.href, url)).then((ok) => this.showNotice(ok ? 'info' : 'error', ok ? '링크를 복사했습니다' : '링크를 복사하지 못했습니다', '', true));
+  }
+
+  /**
+   * 유입 ④-2: 공유용 HTML로 저장(정보 탭 「파일」 절) — 연 원본 SKP 바이트 그대로·이름 그대로 품은 HTML 한 파일을 내려받는다(받는 사람은 아무 브라우저에서 바로 본다).
+   * 공유 조각(sharehtml.ts — 요소 원문 약 30 KB)은 누를 때 받는다(받지 못하면 「공유용 HTML을(를) 불러오지 못했습니다.」와 다시 시도 — 228차 꼴).
+   * 저장이 끝나면 방문 통계 내보내기(html). 빈 파일·200 MB 넘음은 그 까닭, 그 밖은 저장 실패 글
+   */
+  saveShareHtml(): void {
+    const d = this.doc;
+    if (!d || this.shareSaving) return;
+    this.shareSaving = true;
+    void import('./sharehtml')
+      .then(
+        async (m) => {
+          // 229차: 받았다(단추·다시 시도) — 떠 있는 공유용 HTML 받기 실패 알림을 닫는다
+          this.loadDone('공유용 HTML');
+          try {
+            await m.saveShareHtml(d.name, d.source, d.size);
+            trackExport('html');
+          } catch (e) {
+            this.showNotice('error', '공유용 HTML을 저장하지 못했습니다', m.shareFailText(e) ?? errorParts(e));
+          }
+        },
+        (e: unknown) => this.loadFailed('공유용 HTML', () => this.saveShareHtml(), e),
+      )
+      .finally(() => (this.shareSaving = false));
   }
 
   /** 처음 주소 인자 처리 */

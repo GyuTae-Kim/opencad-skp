@@ -33,7 +33,7 @@ const HANGUL = /[가-힣]/;
 const JOIN = /\b(?:e|err|error)\.message\b|\(ev as ErrorEvent\)\.message|String\((?:e|err|error)(?: \?\? '')?\)|\bm\.message\b|errorText\(|errorParts\(|warningParts\(/;
 /** 파일마다 [줄 수, 판정] — 「보임」은 사용자 화면에 닿는 자리(나머지는 함수·이음·가름·보이지 않음) */
 const JOINS: Record<string, [number, string]> = {
-  'app/app.ts': [6, '보임 — 알림 글 칸: 원문 제목 + errorParts(주소 받기·예제 만들기·파일 열기·3D 보기·측정 도구·그림 저장)'],
+  'app/app.ts': [7, '보임 — 알림 글 칸: 원문 제목 + errorParts(주소 받기·예제 만들기·파일 열기·3D 보기·측정 도구·그림 저장·공유용 HTML 저장 — 유입 ④-2)'],
   'app/client.ts': [4, '이음 — 해석 워커 오류(만들기·보내기·error 응답·error 사건)를 Error로 → app.ts 파일 열기 알림'],
   'app/core.ts': [1, '가름만 — 조각 받기 실패 알아봄(글은 chunkFailText 원문)'],
   'app/i18n.ts': [2, '함수 — errorParts(날 영어 글을 lang="en" 조각으로)'],
@@ -47,7 +47,7 @@ const JOINS: Record<string, [number, string]> = {
 };
 
 describe('339차 (ㄱ) 소스 글 표', () => {
-  it('오류 값을 글로 잇는 줄은 표의 파일·수 그대로(보이는 자리 11줄), app.ts의 errorParts 여섯은 모두 한국어 원문 제목이 앞선 오류 알림', () => {
+  it('오류 값을 글로 잇는 줄은 표의 파일·수 그대로(보이는 자리 12줄 — 유입 ④-2 +1), app.ts의 errorParts 일곱은 모두 한국어 원문 제목이 앞선 오류 알림', () => {
     const got: Record<string, number> = {};
     for (const dir of ['app', 'worker'])
       for (const f of readdirSync(resolve(SRC, dir)).filter((x) => x.endsWith('.ts'))) {
@@ -60,12 +60,12 @@ describe('339차 (ㄱ) 소스 글 표', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(JOINS)]))
       if (got[k] !== JOINS[k]?.[0]) bad.push(`${k}: ${got[k] ?? 0}줄 — 표 ${JOINS[k]?.[0] ?? 0}줄(${JOINS[k]?.[1] ?? '새 자리 — 보이면 errorParts·warningParts 길로'})`);
     const shown = Object.values(JOINS).filter(([, why]) => why.startsWith('보임')).reduce((s, [n]) => s + n, 0);
-    if (shown !== 11) bad.push(`보이는 자리 ${shown}줄 — 11이어야`);
+    if (shown !== 12) bad.push(`보이는 자리 ${shown}줄 — 12이어야`);
     // 원문 없이 날 글만 홀로 뜨는 알림이 없다: 오류 값 앞에 한국어 제목(사전 열쇠 — 화면 언어로 옮긴다)
     const lines = read('app/app.ts').split('\n').filter((l) => /errorParts\(/.test(l));
     for (const l of lines)
       if (!/this\.showNotice\('error', (?:'[^']*[가-힣][^']*'|mix`[^`]*[가-힣][^`]*`), /.test(l)) bad.push(`app.ts 원문 제목 없는 오류 값: ${l.trim().slice(0, 90)}`);
-    if (lines.length !== 6) bad.push(`app.ts errorParts 줄 ${lines.length} — 6이어야`);
+    if (lines.length !== 7) bad.push(`app.ts errorParts 줄 ${lines.length} — 7이어야`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
 });

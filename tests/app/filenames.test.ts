@@ -432,7 +432,8 @@ describe('파일 글을 앱 글과 섞기(filetext·mixText)', () => {
     expect((nodes[0] as HTMLElement).textContent).toBe('알 수 없는 오류 · 면');
     const app = readFileSync(resolve(__dirname, '../../src/app/app.ts'), 'utf8');
     expect(app).not.toMatch(/errorText\(/);
-    expect(app.match(/this\.showNotice\('error', [^\n]*errorParts\((e|error)\)\)/g)?.length).toBe(6);
+    // 유입 ④-2 +1: 공유용 HTML 저장 실패(빈 파일·한도 넘음은 사전 까닭 글, 그 밖은 errorParts)
+    expect(app.match(/this\.showNotice\('error', [^\n]*errorParts\((e|error)\)\)/g)?.length).toBe(7);
     expect(app).toMatch(/h\('div', \{ class: 'notice-text', 'data-i18n-skip': '' \}/);
   });
 

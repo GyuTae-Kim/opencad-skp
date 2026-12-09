@@ -1282,5 +1282,12 @@
   "링크를 복사했습니다": "Link copied",
   "링크를 복사하지 못했습니다": "Could not copy the link",
   "링크 복사": "Copy link",
-  "이 파일을 이 앱으로 여는 링크를 복사합니다": "Copies a link that opens this file in this app"
+  "이 파일을 이 앱으로 여는 링크를 복사합니다": "Copies a link that opens this file in this app",
+  "공유용 HTML로 저장": "Save as share HTML",
+  "받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 파일 하나로 저장합니다. 보기 화면은 인터넷에서 OpenCAD 앱을 불러옵니다.": "Saves a single HTML file that the recipient can view right away in a browser without installing anything. The viewer loads the OpenCAD app from the internet.",
+  "공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.": "The share HTML contains this file as is, so the recipient can also extract the original file.",
+  "빈 파일은 공유용 HTML로 만들 수 없습니다.": "An empty file cannot be saved as share HTML.",
+  "200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다.": "Files larger than 200 MB cannot be saved as share HTML.",
+  "공유용 HTML을 저장하지 못했습니다": "Could not save the share HTML",
+  "공유용 HTML": "Share HTML"
 }

@@ -514,8 +514,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
     ],
   },
   'app/flash.ts': { slices: [{ from: '  constructor(el: HTMLElement) {', to: '  show(text: string', row: 'B4·A10·A18', parts: { B: 2, A: 2 } }] },
-  // 유입 ④-1: 정보 탭 파일 절 「링크 복사」 click(탭을 다시 그리면 단추째 바뀜) 22 → 23
-  'app/infotab.ts': { slices: [], rest: { row: 'C3', parts: { C: 23 } } },
+  // 유입 ④-1: 정보 탭 파일 절 「링크 복사」 click(탭을 다시 그리면 단추째 바뀜) 22 → 23. 유입 ④-2: 「공유용 HTML로 저장」 click 23 → 24
+  'app/infotab.ts': { slices: [], rest: { row: 'C3', parts: { C: 24 } } },
   'app/joystick.ts': { slices: [], rest: { row: 'B5·A19', parts: { B: 5, A: 1 } } },
   'app/kbd.ts': { slices: [{ from: 'export function closeOutside(', to: 'export function setRange(', row: 'A11·A12', parts: { A: 2 } }] },
   'app/measure.ts': {
@@ -604,8 +604,9 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
     const by = (k: keyof Parts): number => parts.reduce((a, p) => a + (p[k] ?? 0), 0);
     // SKP STL 변환 쪽: 오래 사는 칸 +1(B10)·셈 밖 +1(C9) — 173 → 175
-    // 유입 ④-1 파일 주소로 열기: 오래 사는 칸 +1(B1 처음 화면 단추)·셈 밖 +7(C3 링크 복사 1·C10 파일 주소 창 6) — 175 → 183
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 77, 183]);
+    // 유입 ④-1 파일 주소로 열기: 오래 사는 칸 +1(B1 처음 화면 단추)·셈 밖 +7(C3 링크 복사 1·C10 파일 주소 창 6) — 175 → 183.
+    // 유입 ④-2 공유용 HTML: 셈 밖 +1(C3 정보 탭 단추) — 184
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 78, 184]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);
