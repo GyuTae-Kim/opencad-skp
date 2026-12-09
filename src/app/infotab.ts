@@ -65,13 +65,13 @@ function linkButton(copyLink: () => void): HTMLElement {
  */
 function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void): HTMLElement | null {
   const link = d.url && copyLink ? linkButton(copyLink) : null;
-  let html: HTMLElement | null = null;
+  let save: HTMLElement | null = null;
   if (shareHtml) {
-    html = h('button', { class: 'mini-btn', title: '받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 파일 하나로 저장합니다. 보기 화면은 인터넷에서 OpenCAD 앱을 불러옵니다.' }, '공유용 HTML로 저장');
-    html.addEventListener('click', shareHtml);
+    save = h('button', { class: 'mini-btn', title: '받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 파일 하나로 저장합니다. 보기 화면은 인터넷에서 OpenCAD 앱을 불러옵니다.' }, '공유용 HTML로 저장');
+    save.addEventListener('click', shareHtml);
   }
-  if (!link && !html) return null;
-  return h('div', { class: 'file-share' }, h('div', { class: 'file-acts' }, link, html), html ? hint('공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.') : null);
+  if (!link && !save) return null;
+  return h('div', { class: 'file-share' }, h('div', { class: 'file-acts' }, link, save), save ? hint('공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.') : null);
 }
 
 /**

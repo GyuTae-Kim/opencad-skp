@@ -65,6 +65,8 @@ const ABBR: [abbr: string, file: string, snippet: string, where: string, verdict
   ['MIT', 'src/app/app.ts', "'OpenCAD 오픈소스 프로젝트(MIT) · '", '둘레 글(오픈소스 프로젝트) — 허가 이름, 「MIT 허가」 풀이 없음', '판단 거리'],
   ['X·Y·Z(단면 축)', 'src/app/app.ts', "'aria-label': `${axis.toUpperCase()}축 단면`", '같은 칸 이름(축)·풍선 글(수직인 단면)', '같은 칸'],
   ['X-ray', 'src/app/app.ts', "['xray', 'X-ray', 'xray'],", '없음 — 풍선 글 「그리기: X-ray」(풀이는 새 원문 + 첫 화면 JS)', '결정 거리'],
+  // 유입 ④-2: 정보 탭 「공유용 HTML로 저장」 — 같은 칸 풍선 글이 「브라우저에서 바로 보는 HTML 파일 하나」(웹 쪽 파일)로 풀고, 아래 안내 줄이 그 안에 파일이 든다고 말함
+  ['HTML', 'src/app/infotab.ts', "'공유용 HTML로 저장'", '같은 칸 풍선 글(브라우저에서 바로 보는 HTML 파일 하나)·아래 안내 줄', '둘레 글'],
   ['WebGL2(코어 글)', 'node_modules/opencad-viewer3d/src/viewer.ts', "'이 브라우저는 WebGL2를 지원하지 않아 3D 보기를 열 수 없습니다'", '코어 안', '셈 밖'],
 ];
 /** (나) 전문 용어 표: [용어, 파일, 처음 나오는 자리 원문 조각, 풀이 자리, 판정] */
@@ -100,7 +102,7 @@ describe('330차 소스 글 — (가) 약어 표·(나) 용어 표가 소스에 
     for (const [what, file, snippet, , verdict] of [...ABBR, ...TERMS]) c.see(`표 ${what}(${verdict}) — ${file}에 ${snippet}`, read(file).includes(snippet));
     for (const [file, snippet] of FIXES) c.see(`고친 자리 없음 — ${file}: ${snippet}`, read(file).includes(snippet));
     const counts = (v: Verdict): number => [...ABBR, ...TERMS].filter((r) => r[4] === v).length;
-    c.see(`표 셈: 약어 ${ABBR.length}·용어 ${TERMS.length}·고침 ${counts('고침')}·결정 거리 ${counts('결정 거리')}`, ABBR.length === 25 && TERMS.length === 14 && counts('고침') === 4 && counts('결정 거리') === 2);
+    c.see(`표 셈: 약어 ${ABBR.length}·용어 ${TERMS.length}·고침 ${counts('고침')}·결정 거리 ${counts('결정 거리')}`, ABBR.length === 26 && TERMS.length === 14 && counts('고침') === 4 && counts('결정 거리') === 2);
     for (const [abbr, note] of [['dx·dy·dz', AXES_NOTE], ['GUID', GUID_NOTE], ['RGB', RGB_NOTE]] as const) {
       c.see(`(라) 원문 꼴 ${note}`, note.startsWith(`${abbr}: `) && HANGUL.test(note));
       for (const lang of LANGS) {
@@ -172,7 +174,7 @@ const SAMPLE = sampleSkpBytes(undefined, (s) => s);
 /** 약어 꼴 낱말(두 글자 넘는 대문자·숫자+대문자·줄자 축 성분) — 단어 안 조각(OpenCAD·GitHub)은 빼고 */
 const TOKEN = /(?<![A-Za-z0-9])(?:\d[A-Z]|[A-Z]{2,}\d*|d[xyz])(?![A-Za-z])/g;
 /** 표에 있는 약어 꼴 낱말(KB·MB·GB는 단위 — 셈 밖) */
-const KNOWN = new Set(['3D', 'GUID', 'RGB', 'dx', 'dy', 'dz', 'MIT', 'PNG', 'SKP', 'KB', 'MB', 'GB']);
+const KNOWN = new Set(['3D', 'GUID', 'RGB', 'dx', 'dy', 'dz', 'MIT', 'PNG', 'SKP', 'HTML', 'KB', 'MB', 'GB']);
 /** 고친 셋: 약어 꼴 · 풀이 글 · 풀이가 닿는 칸 */
 const FIXED = [
   { abbr: 'dx·dy·dz', re: /^d[xyz]$/, note: AXES_NOTE },

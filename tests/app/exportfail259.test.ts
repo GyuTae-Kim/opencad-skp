@@ -32,8 +32,8 @@ const read = (f: string): string => readFileSync(resolve(SRC, f), 'utf8');
 const SITE = /toBlob\(|convertToBlob\(|clipboard\.|execCommand\(|navigator\.share|requestFullscreen|createObjectURL|revokeObjectURL|trackExport\(|\.download =/;
 /** progress.md 표의 자리: 파일마다 닿는 코드 줄 수(주석 줄 빼고) */
 const SITES: Record<string, number> = {
-  // 문서 그림 주소 만들기(makeUrl)·그림 저장 상자 통계·전체 화면·문서 그림 주소 풀기
-  'app/app.ts': 4,
+  // 문서 그림 주소 만들기(makeUrl)·그림 저장 상자 통계·전체 화면·문서 그림 주소 풀기, 유입 ④-2 공유용 HTML 통계(trackExport('html') — 내려받기는 exporter.ts downloadBlob)
+  'app/app.ts': 5,
   // 클립보드 API 쓰기·숨긴 글 칸 execCommand
   'app/clipboard.ts': 2,
   // 문서 그림 주소를 만들다 던지면 만든 주소 풀기(259차)
