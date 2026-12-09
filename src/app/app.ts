@@ -28,6 +28,7 @@ import { copyText } from './clipboard';
 import { HISTORY_LIMIT, HISTORY_SETTLE_MS, ViewHistory } from './history';
 import { beginOpen, showAnalyticsSettings, trackExport, type OpenAttempt } from 'opencad-site-kit/analytics';
 import { isFramed } from 'opencad-site-kit/embed/app';
+import type { WeChatLanguage } from 'opencad-site-kit/wechat';
 // 측정 도구 자체(measure.ts·snap.ts)는 문서를 열 때 나눠 받는다(core.ts loadMeasure) — 여기서는 형과 작은 글·키 규칙만
 import type { LockName, MeasureTool, MeasureToolResult } from './measure';
 import { guideKeyFor, type GuideKey, type MeasureMode } from './measurehints';
@@ -399,6 +400,10 @@ export class SkpViewerApp implements PanelHost {
   private exportLoading = false;
   /** 유입 ④-2: 공유용 HTML을 만드는 중(조각 받기·압축 — 거듭 누름은 버린다) */
   private shareSaving = false;
+  /** 유입 ⑤: 처음 화면 카드(위챗 알림 띠 자리)·위챗 안에서만 받은 공용 위챗 모듈·놓은 띠(닫으면 떼어짐) */
+  private startCard: HTMLElement | null = null;
+  private weChat: typeof import('opencad-site-kit/wechat') | null = null;
+  private weChatBar: HTMLElement | null = null;
   private stageEl: HTMLElement | null = null;
   /** 최근 측정(새것이 앞)·측정 띠 알림 */
   private measureLog: MeasureToolResult[] = [];
@@ -525,6 +530,8 @@ export class SkpViewerApp implements PanelHost {
       this.refreshStatus();
       // 장면 탭의 이름 없는 장면 글(149차 — 탭은 번역층이 건너뜀)
       if (this.doc?.pages.some((p) => p.unnamed)) this.renderSceneTabs();
+      // 유입 ⑤: 위챗 알림 띠도 새 언어로(공용 모듈 글 — 번역층이 건너뜀)
+      this.placeWeChat();
       // 떠 있는 알림의 제목·글도(파일 이름을 끼워 옮겨 넣은 글 — 53차)
       this.noticeText();
       // 여는 중 덮개 제목도(214차 — 번역층이 서기 전에 주소로 연 예제·파일의 제목이 다음 단계까지 한국어로 남았다)
@@ -951,7 +958,7 @@ export class SkpViewerApp implements PanelHost {
       h('p', { class: 'dz-more' }, urlBtn),
     );
     zone.addEventListener('click', () => this.chooseFile());
-    return h(
+    const start = h(
       'div',
       { class: 'start' },
       h(
@@ -983,6 +990,42 @@ export class SkpViewerApp implements PanelHost {
         ),
       ),
     );
+    this.startCard = start.firstElementChild as HTMLElement;
+    this.loadWeChat();
+    return start;
+  }
+
+  /**
+   * 유입 ⑤ 위챗 안에서 열기: 위챗 안 브라우저(MicroMessenger — 보기는 되지만 내려받기·저장을 막는다)면 처음 화면 맨 위에 공용 알림 띠
+   * (opencad-site-kit/wechat — 「오른쪽 위 ··· → 브라우저에서 열기」·위챗 파일 여는 법 안내 쪽). 첫 화면 JS를 아끼려고 위챗일 때만 그 모듈을 받고,
+   * 다른 웹페이지에 넣은 화면(iframe)에서는 띄우지 않는다. 받지 못하면 띠 없이(꾸밈 — 보기는 그대로)
+   */
+  private loadWeChat(): void {
+    if (isFramed() || !/MicroMessenger/i.test(navigator.userAgent)) return;
+    void import('opencad-site-kit/wechat').then(
+      (m) => {
+        this.weChat = m;
+        this.placeWeChat();
+      },
+      () => undefined,
+    );
+  }
+
+  /**
+   * 위챗 알림 띠를 지금 화면 언어로 놓는다(처음·언어를 바꿀 때 — 띠 글은 공용 모듈 다섯 언어라 앱 번역층이 건너뛴다). 닫은 띠(떼어짐)는 다시 놓지 않는다
+   * (공용 모듈도 그 탭에서 닫았으면 null)
+   */
+  private placeWeChat(): void {
+    const m = this.weChat;
+    const card = this.startCard;
+    const old = this.weChatBar;
+    if (!m || !card || (old && !old.isConnected)) return;
+    const bar = m.weChatNotice({ lang: document.documentElement.lang as WeChatLanguage });
+    bar?.setAttribute('data-i18n-skip', '');
+    if (bar && old) old.replaceWith(bar);
+    else if (bar) card.prepend(bar);
+    else old?.remove();
+    this.weChatBar = bar;
   }
 
   /** 시작 화면의 최근 문서 카드(비었으면 숨김) */
