@@ -537,6 +537,12 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/shortcuts.ts': { slices: [], rest: { row: 'C6', parts: { C: 4 } } },
   'app/vcb.ts': { slices: [], rest: { row: 'B6', parts: { B: 7 } } },
   'inflatepipe.ts': { slices: [], rest: { row: 'C8', parts: { C: 5 } } },
+  // SKP STL 변환 쪽(앱 밖 도구 쪽 skp-stl-converter/): 쪽 틀의 칸·문서 끌어 놓기 듣기를 다는 도우미 한 줄(쪽이 사는 동안 — dispose가 떼는 함수 목록으로 모두 뗌, B10),
+  // 결과 줄마다 새로 만드는 내려받기 단추 click(줄을 다시 그리면 단추째 바뀜, C9)
+  'convert/tool.ts': {
+    slices: [{ from: '  const on = <K extends keyof HTMLElementEventMap>(', to: '  for (const el of spec.inputs) on(el,', row: 'B10', parts: { B: 1 } }],
+    rest: { row: 'C9', parts: { C: 1 } },
+  },
 };
 const sum = (p: Parts | undefined): number => Object.values(p ?? {}).reduce((a, b) => a + b, 0);
 
@@ -593,7 +599,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
     const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
     const by = (k: keyof Parts): number => parts.reduce((a, p) => a + (p[k] ?? 0), 0);
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 82, 69, 173]);
+    // SKP STL 변환 쪽: 오래 사는 칸 +1(B10)·셈 밖 +1(C9) — 173 → 175
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 83, 70, 175]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

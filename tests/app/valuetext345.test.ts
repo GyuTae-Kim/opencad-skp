@@ -352,7 +352,7 @@ afterAll(() => {
 });
 
 describe('345차 (가) 값 위젯 표', () => {
-  it('src에서 값 위젯을 만드는 자리는 app.ts 셋(단면 위치·시야각 막대·진행 막대) — 새 값 위젯은 값 글과 함께 이 표에', () => {
+  it('src에서 값 위젯을 만드는 자리는 app.ts 셋(단면 위치·시야각 막대·진행 막대)과 STL 변환 쪽 진행 막대 — 새 값 위젯은 값 글과 함께 이 표에', () => {
     const src = resolve(__dirname, '../../src');
     const got: Record<string, number> = {};
     for (const f of readdirSync(src, { recursive: true }) as string[]) {
@@ -360,7 +360,9 @@ describe('345차 (가) 값 위젯 표', () => {
       const n = (readFileSync(join(src, f), 'utf8').match(MAKES) ?? []).length;
       if (n) got[`src/${f.split(sep).join('/')}`] = n;
     }
-    expect(got).toEqual({ 'src/app/app.ts': 3 });
+    // SKP STL 변환 쪽(앱 밖 도구 쪽 skp-stl-converter/): 파일 줄마다 진행 막대 하나(<progress max=1> — 이름은 그 줄 파일 이름 aria-labelledby, 값 글 없이 value 0~1·
+    // 화면 읽기는 퍼센트, 옆에 보이는 글 「변환하는 중…」, 알림 칸 밖 — 상태 칸은 시작과 끝만). 앱 화면의 위 셋과 따로(tests/convert/page)
+    expect(got).toEqual({ 'src/app/app.ts': 3, 'src/convert/tool.ts': 1 });
   });
 });
 

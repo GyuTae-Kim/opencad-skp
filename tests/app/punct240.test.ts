@@ -143,6 +143,17 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['`${fmt} · 1/${2 **', 'same'],
   ],
   'app/vcb.ts': [['this.delBtn.title = `${t} (Delete)`', 'dict']],
+  // SKP STL 변환 쪽(src/convert): OBJ 글의 줄 바꿈 잇기(화면 글 아님), 결과 줄 요약(조각 「삼각형 {0}」·「단위 {0}」·「모형 단위 {0}」마다 사전 — 가름 「 · 」 그대로),
+  // 너무 큰 파일 글(앱 openFile과 같은 틀 열쇠), 쪽 HTML과 어긋난 개발 오류 글(화면 글 아님), 결과 줄 요약·크기 사이 가름
+  'convert/meshfile.ts': [["return `${out.join('\\n')}\\n`;", 'code']],
+  'convert/rules.ts': [
+    ['`삼각형 ${fmtCount(r.triangles)} · 단위 mm', 'same'],
+    ['`${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`', 'dict'],
+  ],
+  'convert/tool.ts': [
+    ['throw new Error(`${page}: missing ${selector}`)', 'code'],
+    ["setText(row.sep, sum ? ' · ' : '')", 'same'],
+  ],
   'app/warntext.ts': [
     ["head.endsWith('(') && text.endsWith(')') ? ')' : ''", 'code'],
     ["name.endsWith(')') && head.split('(')", 'code'],
@@ -217,7 +228,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
         counts[verdict] += n;
       }
     // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15 — 417차 사전 +1(index.ts 카메라 알림 수 꼬리)
-    expect(counts).toEqual({ dict: 52, same: 27, num: 14, file: 17, code: 15 });
+    // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2
+    expect(counts).toEqual({ dict: 53, same: 29, num: 14, file: 17, code: 17 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

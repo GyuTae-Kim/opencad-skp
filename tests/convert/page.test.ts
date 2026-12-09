@@ -197,7 +197,7 @@ describe('SKP STL 변환 쪽 화면', () => {
     const t = mount(work);
     t.add(fileOf('hold.skp', BIG_FILE_BYTES + 1));
     await until(() => work.calls.length === 1, '변환 시작');
-    expect(t.rows()[0]!.slice(2)).toEqual(['변환하는 중…', '', `큰 파일(${formatBytes(BIG_FILE_BYTES + 1)})이라 변환하는 데 시간이 걸리고 메모리를 많이 씁니다. 다른 탭을 닫아 두면 좋습니다.`]);
+    expect(t.rows()[0]!.slice(2)).toEqual(['변환하는 중…', '', `큰 파일(${formatBytes(BIG_FILE_BYTES + 1)})이라 변환하는 데 시간이 걸리고 메모리를 많이 씁니다. 쓰지 않는 다른 앱을 닫아 두면 좋습니다.`]);
     expect(t.root.querySelector('progress')!.getAttribute('aria-labelledby')).toBe(t.root.querySelector('.cv-file-name')!.id);
     t.$<HTMLButtonElement>('#cv-clear').click();
     expect([work.cancels, t.$<HTMLElement>('#cv-results').hidden, t.rows().length, t.status()]).toEqual([1, true, 0, '목록을 비웠습니다.']);

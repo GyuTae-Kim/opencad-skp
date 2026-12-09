@@ -60,7 +60,8 @@ export class FileQueue<T, R> {
   /** 파일을 목록 끝에 넣고 차례로 처리한다 */
   add(files: readonly File[]): Job<R>[] {
     const added = files.map((file): Job<R> => ({ id: this.nextId++, file, state: 'waiting', progress: 0 }));
-    this.jobs.push(...added);
+    // 하나씩 넣는다(펼침 인자는 인자 수 한도가 있다 — 405차, 한 번에 수만 개를 놓아도)
+    for (const job of added) this.jobs.push(job);
     this.hooks.change?.(null);
     void this.pump();
     return added;

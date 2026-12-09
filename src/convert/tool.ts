@@ -12,7 +12,7 @@
 import { beginOpen, type ExportFormat, trackExport } from 'opencad-site-kit/analytics';
 import { h } from '../app/dom';
 import type { Mixed } from '../app/filetext';
-import { formatBytes } from '../app/format';
+import { fmtCount, formatBytes } from '../app/format';
 import { mixNodes } from '../app/i18n';
 import type { ParseNotice } from '../app/protocol';
 import type { FileAdmit, FileQueue, Job, QueueHooks } from './queue';
@@ -147,9 +147,10 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
         const n = queue.jobs.length;
         if (!n) return;
         const done = queue.jobs.filter((j) => j.state === 'done').length;
-        if (done === n) announce(`파일 ${n}개를 모두 변환했습니다.`);
-        else if (!done) announce(`파일 ${n}개를 모두 변환하지 못했습니다.`);
-        else announce(`파일 ${n}개 가운데 ${done}개를 변환했고 ${n - done}개는 변환하지 못했습니다.`);
+        // 수는 앱과 같은 천 단위 꼴(fmtCount — 236차)
+        if (done === n) announce(`파일 ${fmtCount(n)}개를 모두 변환했습니다.`);
+        else if (!done) announce(`파일 ${fmtCount(n)}개를 모두 변환하지 못했습니다.`);
+        else announce(`파일 ${fmtCount(n)}개 가운데 ${fmtCount(done)}개를 변환했고 ${fmtCount(n - done)}개는 변환하지 못했습니다.`);
       },
     },
     spec.admit,
@@ -220,7 +221,7 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
       if (job.state === 'done' && r?.notice) extra.push(mixedLine(row, 'cv-file-warn', r.notice.title), mixedLine(row, 'cv-file-hint', r.notice.text));
       row.extra.replaceChildren(...extra);
     }
-    if (row.note) setText(row.note, `큰 파일(${formatBytes(job.file.size)})이라 변환하는 데 시간이 걸리고 메모리를 많이 씁니다. 다른 탭을 닫아 두면 좋습니다.`);
+    if (row.note) setText(row.note, `큰 파일(${formatBytes(job.file.size)})이라 변환하는 데 시간이 걸리고 메모리를 많이 씁니다. 쓰지 않는 다른 앱을 닫아 두면 좋습니다.`);
     if (row.bar) row.bar.value = job.progress;
     paintActions();
   }
@@ -283,18 +284,21 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
     if (!queue.jobs.length) queue.target = spec.selected();
     const running = queue.active;
     queue.add(files);
-    announce(running ? `파일 ${files.length}개를 더 넣었습니다.` : `파일 ${files.length}개를 변환합니다.`);
+    announce(running ? `파일 ${fmtCount(files.length)}개를 더 넣었습니다.` : `파일 ${fmtCount(files.length)}개를 변환합니다.`);
   }
 
-  // ---- 사건
-  const off = new AbortController();
-  const on = <K extends keyof HTMLElementEventMap>(el: EventTarget, type: K, fn: (ev: HTMLElementEventMap[K]) => void) => el.addEventListener(type, fn as EventListener, { signal: off.signal });
+  // ---- 사건(dispose가 모두 뗀다 — 듣기마다 떼는 함수를 쥔다)
+  const offs: (() => void)[] = [];
+  const on = <K extends keyof HTMLElementEventMap>(el: EventTarget, type: K, fn: (ev: HTMLElementEventMap[K]) => void) => {
+    el.addEventListener(type, fn as EventListener);
+    offs.push(() => el.removeEventListener(type, fn as EventListener));
+  };
   for (const el of spec.inputs) on(el, 'change', paintPicker);
   on(rerun, 'click', () => {
     queue.rerun(spec.selected());
     // 돌던 해석은 멈춘다(그 결과는 차례가 이미 버렸다 — 다음 파일은 새 설정으로)
     spec.abort?.();
-    announce(`파일 ${queue.jobs.length}개를 변환합니다.`);
+    announce(`파일 ${fmtCount(queue.jobs.length)}개를 변환합니다.`);
     // 단추가 사라지니 초점을 결과 제목 옆 단추로(초점이 문서 처음으로 가지 않게)
     change.focus();
   });
@@ -359,6 +363,8 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
   pick.disabled = false;
   return {
     queue,
-    dispose: () => off.abort(),
+    dispose: () => {
+      for (const off of offs.splice(0)) off();
+    },
   };
 }

@@ -4,7 +4,7 @@
  * 셈(348차): src 줄 머리 export 1,359줄 · 내보낸 이름 1,335 — 시험 밖이 부름 718 · 시험만 392(둠) · 그 파일 안에서만 223(표 — export 떼기는 판단 거리) ·
  *   아무도 2(지움 — scene-annotations.ts 옛 치수 선분 함수·vffcommon.ts 벡터 유한 검사). 쓰지 않는 src 파일 0/99 · 부르는 곳 없는 스크립트 1/13(표) · 쓰지 않는 의존 0/8.
  * 가져오기 셈: 정적 import·export … from(이름·* as 이름의 멤버·export * 사슬) · 동적 import('…')(그 파일에 이름 낱말이 보이면 쓴 것으로 넉넉히) ·
- *   new URL('…', import.meta.url) 워커 · vi.mock · index.html 진입점. 그 파일 안 쓰임은 이름 낱말 수(선언 하나 빼고).
+ *   new URL('…', import.meta.url) 워커 · vi.mock · index.html·도구 쪽 HTML(skp-stl-converter/index.html) 진입점. 그 파일 안 쓰임은 이름 낱말 수(선언 하나 빼고).
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -26,6 +26,8 @@ const OTHER = [
   ...walk('site', /\.(html|mjs|js|ts)$/),
   'vite.config.ts',
   'index.html',
+  // 앱 안 도구 쪽 입구 HTML(site/pages.mjs — SKP STL 변환 skp-stl-converter/index.html → src/convert/main.ts)도 index.html처럼 진입점
+  'skp-stl-converter/index.html',
 ].filter((f) => existsSync(join(ROOT, f)));
 const ALL = [...SRC, ...OTHER];
 const text = new Map(ALL.map((f) => [f, read(f)]));

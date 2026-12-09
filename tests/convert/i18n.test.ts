@@ -11,13 +11,15 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { localizeHtml } from 'opencad-site-kit/i18n/localization-plugin';
 import { OPENCAD_ANALYTICS, OPENCAD_SITE } from 'opencad-site-kit/presets/opencad';
+import metadata from '../../site/metadata.json';
 import { translate } from '../../site/i18n.mjs';
 import { site } from '../../tools/site.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const LANGS = ['en', 'ja', 'zh-CN', 'de'] as const;
 const HANGUL = /[가-힣]/;
-const APP = 'https://gyutae-kim.github.io/opencad-skp/';
+/** 앱 뿌리 주소(사이트 정보 — 공개 주소를 시험 글에 다시 적지 않는다, 352차) */
+const APP = metadata.url;
 const PATH = 'skp-stl-converter/';
 const normalize = (s: string) => s.replace(/\s+/g, ' ').trim();
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');

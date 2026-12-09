@@ -62,7 +62,7 @@ button, input { font: inherit; color: inherit; }
 .cv-sep, .cv-crumbs [aria-current] { color: var(--text-dim); }
 .cv-crumbs [aria-current] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 4px 14px; border: 1px solid var(--border-input); border-radius: 6px; background: var(--bg-elev); color: var(--text); text-decoration: none; cursor: pointer; touch-action: manipulation; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 4px 14px; border: 1px solid var(--border-input); border-radius: 6px; background: var(--bg-elev); color: var(--text); text-decoration: none; cursor: pointer; }
 .btn:hover:not(:disabled) { background: var(--bg-hover); }
 .btn.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(0.92); }

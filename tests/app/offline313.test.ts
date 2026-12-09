@@ -64,6 +64,9 @@ const LATE: Record<string, string> = {
   'src/app/app.ts ./dimmarks': '치수 끝 표시 — 꾸밈, 안내 없음',
   'src/app/app.ts ./exporter': '그림 저장 — loadFailed',
   'src/app/app.ts ./shortcuts': '키보드 바로 가기 — loadFailed',
+  // 앱 안 도구 쪽(SKP STL 변환 — skp-stl-converter/): 첫 파일에서 받는 변환기, 누를 때 받는 ZIP 쓰기
+  'src/convert/main.ts ./make': 'STL 변환기 — 그 파일 줄에 「변환 기능을 받지 못했습니다」(page.ts lazyWork MakerGone — 다음 파일에서 다시 받음)',
+  'src/convert/tool.ts ./zip': 'ZIP 쓰기 — 오류 칸 「ZIP 파일을 만들지 못했습니다」(다시 누르면 다시 받음)',
 };
 /** 워커 스크립트 자리 → 받지 못하면 */
 const WORKERS: Record<string, string> = {

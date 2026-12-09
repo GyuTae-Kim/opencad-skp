@@ -11,10 +11,11 @@ type V3 = [number, number, number];
 /** 그물 정점 i의 세계 좌표(× scale) */
 function worldPoint(m: Mesh3d, i: number, scale: number): V3 {
   const P = m.positions;
-  const o = m.origin ?? [0, 0, 0];
-  const x = P[i * 3]! + o[0];
-  const y = P[i * 3 + 1]! + o[1];
-  const z = P[i * 3 + 2]! + o[2];
+  // 묶음 원점(없으면 positions가 세계 좌표 — 원점 칸이 없을 때만 0을 더한다)
+  const o = m.origin;
+  const x = P[i * 3]! + (o ? o[0] : 0);
+  const y = P[i * 3 + 1]! + (o ? o[1] : 0);
+  const z = P[i * 3 + 2]! + (o ? o[2] : 0);
   const M = m.matrix;
   if (!M) return [x * scale, y * scale, z * scale];
   return [(M[0]! * x + M[4]! * y + M[8]! * z + M[12]!) * scale, (M[1]! * x + M[5]! * y + M[9]! * z + M[13]!) * scale, (M[2]! * x + M[6]! * y + M[10]! * z + M[14]!) * scale];

@@ -57,6 +57,8 @@ const SITES: Site[] = [
   { file: 'src/worker/pack.ts', has: 'const t0 = ', clock: 'fallback', why: '① 짐 꾸리기 걸린 시간 시작' },
   { file: 'src/worker/pack.ts', has: 'st.ms = ', clock: 'fallback', why: '① 짐 꾸리기 걸린 시간' },
   { file: 'src/worker/parse.worker.ts', has: 'const t0 = ', clock: 'mono', why: '① 해석 걸린 시간 시작' },
+  // SKP STL 변환 쪽 「모두 ZIP으로 받기」: ZIP 항목 시각(DOS 날짜·시각 — 내려받은 파일 목록에 보이는 저장 시각)
+  { file: 'src/convert/zip.ts', has: 'dosTime(e.modified ?? new Date())', clock: 'wall', why: '② ZIP 항목 저장 시각(풀면 파일 수정 시각으로 보임 — 벽시계)' },
   { file: 'src/worker/parse.worker.ts', has: 'result.ms = ', clock: 'mono', why: '① 해석 걸린 시간(정보 탭 「읽은 시간」)' },
   { file: 'src/worker/progress.ts', has: 'export function progressFor(', clock: 'mono', why: '① 진행 알림 거르기 40 ms(기본 시계)' },
   { file: 'src/worker/textures.ts', has: 'const t0 = ', clock: 'mono', why: '① 무늬 손질 걸린 시간 시작' },
@@ -146,8 +148,8 @@ describe('358차 (A) 시간 재기 — 차이·제한은 단조 시계, 시각 �
     for (const x of SITES) if (used.get(x) !== 1) bad.push(`표 ${x.file} 「${x.has}」 맞은 줄 ${used.get(x) ?? 0}(하나여야)`);
     expect(bad, bad.join('\n')).toEqual([]);
     const n = (c: Clock): number => found.filter((s) => s.clock === c).length;
-    // 382차: 벽 9 → 10(최근 문서 줄 시각 글 고쳐 쓰기 — tickRecent)
-    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([27, 10, 13, 4]);
+    // 382차: 벽 9 → 10(최근 문서 줄 시각 글 고쳐 쓰기 — tickRecent). SKP STL 변환 쪽: 벽 10 → 11(ZIP 항목 시각)
+    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([28, 11, 13, 4]);
   });
 
   it('(1) 판정: 벽시계 자리는 모두 ② 보이기·저장, 단조·대체 꼴은 ① 차이·제한 — 대체 꼴은 한 줄 한 꼴(두 시계를 섞어 빼지 않음 ③④)', () => {
