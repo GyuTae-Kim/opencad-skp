@@ -247,7 +247,7 @@ describe('228차: 언어 사전을 받지 못하면 바꾸기 전 화면 언어�
 
 describe('228차 사전: 새 원문 둘(알림 틀·다시 시도)', () => {
   it('네 언어에 있고, 틀 {0}에 탭·창·칸 이름(앱 글)을 끼워도 한글이 남지 않는다', () => {
-    const names = ['구성', '선택', '정보', '속성 사전', '키보드 바로 가기', '그림 저장', '예제 모형'];
+    const names = ['구성', '선택', '정보', '속성 사전', '키보드 바로 가기', '그림 저장', '예제 모형', '공유용 HTML'];
     for (const code of CODES) {
       expect(catalogs[code]!['{0}을(를) 불러오지 못했습니다.'], code).toContain('{0}');
       expect(translate('다시 시도', code), code).not.toMatch(HANGUL);

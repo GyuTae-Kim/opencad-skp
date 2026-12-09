@@ -30,6 +30,8 @@ const SPLIT_APP = [
   'src/app/sun.ts',
   'src/app/picklist.ts',
   'src/app/annotations.ts',
+  // 유입 ④-2: 공유용 HTML(공용 요소 원문 약 30 KB를 품음 — 단추를 누를 때 받는다)
+  'src/app/sharehtml.ts',
 ];
 
 /** 주석을 뺀 글(주석 속 예시를 가져오기로 세지 않게) */

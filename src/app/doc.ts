@@ -174,6 +174,8 @@ export interface SkpDoc {
   size: number;
   /** 주소로 받은 파일의 절대 주소(유입 ④-1 — 정보 탭 「링크 복사」). 끌어 놓기·고르기·최근 문서·예제로 연 파일은 없다 */
   url?: string;
+  /** 연 원본 파일 그대로(유입 ④-2 — 정보 탭 「공유용 HTML로 저장」). 200 MiB보다 큰 파일은 쥐지 않는다(app.ts SHARE_KEEP_BYTES) */
+  source?: Blob;
   scene: Scene3d;
   /** 해석 시간(ms) */
   ms: number;

@@ -172,7 +172,8 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
     // (317차 +1: 최근 문서를 지운 뒤 「최근 문서에서 지웠습니다」와 되돌리기 — 사용자가 누른 일의 결과라 무거운 글, light 셈 그대로)
     // (362차 +1: 파일 목록이 빈 끌어 놓기 — 「놓은 것에 파일이 없었습니다 …」 경고, 사용자가 놓은 일의 결과라 무거운 글(공유 받기에 파일이 없을 때처럼), light 셈 그대로)
     // (유입 ④-1 +1: 정보 탭 「링크 복사」 결과 — 측정 결과 복사와 같은 가벼운 글, 떠 있는 경고·오류는 덮지 않는다)
-    expect(app.match(/this\.showNotice\(/g)).toHaveLength(24);
+    // (유입 ④-2 +1: 공유용 HTML을 저장하지 못함 — 사용자가 누른 일의 결과라 무거운 글, light 셈 그대로)
+    expect(app.match(/this\.showNotice\(/g)).toHaveLength(25);
     // (252차: 언어 사전이면 이름 조각의 언어 — 넷째 인자가 언어 코드, WCAG 3.1.2. 313차: 글 칸은 연결이 끊겼으면 그 까닭 — offlineText, 연결됐으면 전처럼 빈 글)
     expect(app).toMatch(/\n {4}this\.showNotice\('error', loadFailText\(name, key === name \? undefined : key\), offlineText\(\)\);\n/);
     expect(app.match(/this\.showNotice\([^\n]*, (?:true|kind === 'info')\)/g)).toHaveLength(6);

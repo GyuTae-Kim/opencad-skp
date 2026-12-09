@@ -1282,5 +1282,12 @@
   "링크를 복사했습니다": "Link kopiert",
   "링크를 복사하지 못했습니다": "Link konnte nicht kopiert werden",
   "링크 복사": "Link kopieren",
-  "이 파일을 이 앱으로 여는 링크를 복사합니다": "Kopiert einen Link, der diese Datei in dieser App öffnet"
+  "이 파일을 이 앱으로 여는 링크를 복사합니다": "Kopiert einen Link, der diese Datei in dieser App öffnet",
+  "공유용 HTML로 저장": "Als Freigabe-HTML speichern",
+  "받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 파일 하나로 저장합니다. 보기 화면은 인터넷에서 OpenCAD 앱을 불러옵니다.": "Speichert eine einzelne HTML-Datei, die der Empfänger ohne Installation direkt im Browser ansehen kann. Die Ansicht lädt die OpenCAD-App aus dem Internet.",
+  "공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.": "Die Freigabe-HTML enthält diese Datei unverändert, sodass der Empfänger auch die Originaldatei entnehmen kann.",
+  "빈 파일은 공유용 HTML로 만들 수 없습니다.": "Eine leere Datei kann nicht als Freigabe-HTML gespeichert werden.",
+  "200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다.": "Dateien über 200 MB können nicht als Freigabe-HTML gespeichert werden.",
+  "공유용 HTML을 저장하지 못했습니다": "Freigabe-HTML konnte nicht gespeichert werden",
+  "공유용 HTML": "Freigabe-HTML"
 }

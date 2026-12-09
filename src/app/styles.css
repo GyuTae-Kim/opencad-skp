@@ -3064,6 +3064,14 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   font-size: 12.5px;
 }
 
+/* 정보 탭 파일 절의 공유 줄(유입 ④-1 「링크 복사」·④-2 「공유용 HTML로 저장」 — 좁은 패널이면 줄을 바꿈) */
+.file-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
 /* 다른 사이트 받기 실패 알림의 「원래 주소 열기」(새 창 링크를 작은 단추 꼴로): 좁은 화면에서도 한 줄 폭을 지킨다(알림 글 칸이 대신 줄어듦) */
 .notice-link {
   display: inline-flex;
