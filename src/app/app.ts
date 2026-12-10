@@ -4247,9 +4247,10 @@ export class SkpViewerApp implements PanelHost {
     // "고른 것"과 설명은 따로 옮긴다: 한 글로 두면 다른 언어에서 "고른 것: {0}"이 설명 전체를 그대로 잡아 한국어로 남는다.
     // 설명의 이름·태그 같은 파일 글은 그대로, 앱 글만 지금 언어로(52차 — 언어를 바꾸면 다시 그린다).
     // 240차: 틀 머리(쌍점까지)도 사전 틀로 옮긴다 — 「고른 것」·「: 」 마디로 이으면 쌍점이 어느 언어든 반각(중국어 상태 줄 묶음은 「：」)
-    if (picked.length) e.stSel.replaceChildren(h('span', { 'data-i18n-skip': '' }, ...frameNodes('고른 것: {0}', picked)));
-    else if (lock) e.stSel.replaceChildren(h('span', {}, sel), ' · ', h('span', { class: 'st-lock' }, lock));
-    else e.stSel.textContent = sel;
+    // 468차: 같은 글은 같은 마디로(putLive — 이 칸이 알림 칸이 될 때 refreshStatus마다 같은 글을 거듭 읽지 않게, 251차 꼴)
+    if (picked.length) putLive(e.stSel, h('span', { 'data-i18n-skip': '' }, ...frameNodes('고른 것: {0}', picked)));
+    else if (lock) putLive(e.stSel, h('span', {}, sel), ' · ', h('span', { class: 'st-lock' }, lock));
+    else putLive(e.stSel, sel);
     // title은 보이는 글 그대로 — 말줄임이면 잠금 안내도 여기서 본다(181차, 고른 것은 측정 중이 아닐 때만이라 잠금 안내와 함께 오지 않음)
     e.stSel.title = statusTitle(picked.length ? picked : [sel], lock);
     e.stSel.setAttribute('data-i18n-keep', 'title');
@@ -4264,6 +4265,9 @@ export class SkpViewerApp implements PanelHost {
     // 카메라 띠가 열려 있으면 그 자리를 쓴다. 고르기 도구로 고른 안내는 패널을 열었거나 넓은 화면이어도 띄운다(지우기 단추 — 측정 도구 조각이 붙임)
     const guide = !!d && !this.measuring && e.camBar.hidden ? (this.measureTool?.guidePickText(true) ?? null) : null;
     const on = !!guide || (!!d && !!d.selection && !this.measuring && !this.panelOpen && e.camBar.hidden);
+    // 468차(WCAG 4.1.3 — STEP 475차 꼴): 카메라 띠가 이 카드 자리를 쓰고 패널도 닫혔으면 고른 결과가 상태 줄에만 보여 어느 알림 칸에도 들지 않았다 —
+    // 그때만 상태 줄 고른 것 칸이 알린다(카드·패널 아래 띠·측정 띠가 보이면 그 칸이 알리므로 끔 — 거듭 읽지 않게)
+    e.stSel.setAttribute('aria-live', !!d && !this.measuring && !this.panelOpen && !e.camBar.hidden ? 'polite' : 'off');
     // 291차: 카드가 새로 뜨면(처음 고름) 카드 글을 한 박자 뒤 다시 붙인다(카드와 함께 트리에 든 글은 읽히지 않았다 — sayShown)
     if (e.selBar.hidden && on) sayShown(e.selText);
     // 숨는 카드 안 초점(✕·Esc·자세히 — 189차)은 3D 보기로(44차 ✕와 같은 곳), 카드 밖 초점은 그대로

@@ -299,7 +299,8 @@ describe('240차: 고친 자리 — 다섯 언어에서 묶음 다수 꼴, 한�
       if (code === 'ko') expect(cell.textContent).toBe('고른 것: 그룹 무늬 · 이 · 면 6');
     }
     const app = read('app/app.ts');
-    expect(app).toContain("if (picked.length) e.stSel.replaceChildren(h('span', { 'data-i18n-skip': '' }, ...frameNodes('고른 것: {0}', picked)));");
+    // 468차: 같은 글은 같은 마디로(putLive — 카메라 띠·패널 닫힘에서 이 칸이 알림 칸이 됨, selannounce468)
+    expect(app).toContain("if (picked.length) putLive(e.stSel, h('span', { 'data-i18n-skip': '' }, ...frameNodes('고른 것: {0}', picked)));");
     // 언어를 바꾸면 다시 그린다(번역층 밖 칸)
     expect(app).toMatch(/addEventListener\('languagechange'[\s\S]*?this\.refreshStatus\(\);/);
   });
