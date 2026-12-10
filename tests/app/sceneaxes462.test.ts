@@ -6,7 +6,8 @@
  * 코드 읽기: 해석기 넷(2021+ 모형 절 01fc·장면 714f, 2020 이하 모형 꼬리·장면 CSketchCS)이 모두 vffroot.ts axesValue 하나(단위 벡터로,
  * 기본 축이면 null — 모형은 칸 없음으로)로 짓고, meta는 scene-meta.ts axesMeta, 문서·장면은 pages.ts readAxes 한 꼴({ origin, x, y, z })로 옮긴다 —
  * 열쇠 차례·없는 칸이 갈릴 수 없고 −0은 JSON 글에서 0이다. 그래서 같은 축이면 안내 0, 다른 축이면 안내(대조).
- * 기본 아닌 축의 수 찌꺼기(1e-15 꼴)는 다른 축으로 센다 — SketchUp이 장면 축을 모형 축과 다른 수로 저장하는지 근거가 없어 결정 거리(지금 동작만 굳힘).
+ * 기본 아닌 축의 수 찌꺼기(1e-15 꼴)는 462차에 다른 축으로 셌다(결정 거리 — 지금 동작만 굳힘). 472차: 사용자 결정(12-10)으로 같은 축으로 보게
+ * 고쳤다 — infotab.ts는 이제 JSON 열쇠가 아니라 칸의 수마다 상대 허용 오차 1e-9로 견준다(찌꺼기 줄의 기대도 바꿈, 자세한 꼴은 sceneaxes472).
  * 파일 끝에 바꾼 프로토타입·전역을 되돌린다(공용 규칙 18·19번).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -202,9 +203,11 @@ describe('462차: 실제 앱 — 정보 탭 장면 규칙 안내는 같은 축�
     expect(hint, `${name}: 다른 축인데 안내 없음`).toBe(true);
   });
 
-  it('수 찌꺼기(결정 거리 — 지금 동작): 장면 빨강 축 y 성분 1e-15만 다르면 다른 축으로 센다', async () => {
+  // 472차: 사용자 결정(12-10 — 리드 추천안)으로 수 찌꺼기는 같은 축(상대 허용 오차 1e-9)으로 보게 고쳐 기대를 바꿨다(전에는 다른 축으로 세어 안내가 떴다 —
+  // 찌꺼기 꼴 여럿과 대조는 tests/app/sceneaxes472.test.ts)
+  it('수 찌꺼기(472차 결정 — 같은 축): 장면 빨강 축 y 성분 1e-15만 다르면 같은 축으로 보아 안내 0', async () => {
     const hint = await hintOf(f2021(MOVED, MOVED_RESIDUE)());
     console.info(`장면축462 | 찌꺼기 1e-15 | 안내 ${hint}`);
-    expect(hint, '허용 오차를 두기로 정하면 이 줄도 바꾼다(README 결정 거리)').toBe(true);
+    expect(hint, '수 찌꺼기만 다른 축은 같은 축(472차 — 사용자 결정 12-10)').toBe(false);
   });
 });

@@ -163,9 +163,15 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
   }
   // 이름 없는 장면의 "장면 n"은 앱 글(149차 — 번역층이 옮긴다)
   if (axPage) place.push(row('그리기 축을 정한 장면', axPage.name, !axPage.unnamed));
-  // 파일과 다른 축을 기억하는 장면이 있거나 장면이 축을 정했으면 장면 규칙을 알린다
-  const key = (a: SkpAxesMeta | null | undefined): string => JSON.stringify(a ?? null);
-  const sceneAxes = !!axPage || d.pages.some((p) => p.axes !== undefined && key(p.axes) !== key(d.axes));
+  // 파일과 다른 축을 기억하는 장면이 있거나 장면이 축을 정했으면 장면 규칙을 알린다.
+  // 472차(사용자 결정 12-10): 축 칸(원점·빨강·초록·파랑)의 수마다 상대 허용 오차 1e-9로 견준다(1보다 작은 수는 1에 대해 — 단위 벡터 성분·0 가까운
+  // 원점). 전에는 JSON 글로 견줘 1e-15 꼴 수 찌꺼기만 다른 장면에도 안내가 떴다. 기본 축(null — 해석기가 칸 합 1e-12 안이면 null)은 WORLD_AXES로 견준다
+  const sameAxes = (p: SkpAxesMeta | null | undefined, q: SkpAxesMeta | null | undefined): boolean => {
+    const a = p ?? WORLD_AXES;
+    const b = q ?? WORLD_AXES;
+    return (['origin', 'x', 'y', 'z'] as const).every((k) => a[k].every((v, i) => Math.abs(v - b[k][i]!) <= 1e-9 * Math.max(1, Math.abs(v), Math.abs(b[k][i]!))));
+  };
+  const sceneAxes = !!axPage || d.pages.some((p) => p.axes !== undefined && !sameAxes(p.axes, d.axes));
   if (place.length || sceneAxes)
     out.push(
       section(
