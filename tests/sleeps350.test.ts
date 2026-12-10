@@ -90,6 +90,8 @@ const POLLS: Record<string, [ms: number[], why: string]> = {
   // 366차: uilang232는 매크로 작업마다 묻는다(0 ms — 279차 uilang238 꼴, 표에서 뺌)
   // SKP STL 변환 쪽 화면 시험: 가짜 변환기의 차례가 끝날 때까지(until — 마감 5초) 2 ms마다 묻는다(STEP 변환 쪽 page 시험과 같은 꼴)
   'tests/convert/page.test.ts': [[2], POLL],
+  // 477차: 변환 쪽 「목록 비우기」 뒤 넣기 시험도 같은 꼴(until — 마감 5초, 2 ms마다; STEP clearadd487과 같은 꼴)
+  'tests/convert/clearadd477.test.ts': [[2], POLL],
   'tests/inflatepipe.test.ts': [[5], POLL],
   'tests/restore.test.ts': [[1, 1, 1], '흉내 받기 차례(1 ms) 고리 — 조건 기다림'],
 };
