@@ -282,7 +282,8 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
     alert.textContent = '';
     // 목록이 비었으면 지금 고른 설정으로 시작한다(목록이 있으면 그 설정 — 바꾸려면 「다시 …」)
     if (!queue.jobs.length) queue.target = spec.selected();
-    const running = queue.active;
+    // 빈 목록에 넣으면 「변환합니다」: 비운 뒤에도 cancel이 닿지 않는 앞 파일(변환기 조각을 받는 중 — lazyWork)이 끝날 때까지 active가 참이다(477차)
+    const running = queue.jobs.length > 0 && queue.active;
     queue.add(files);
     announce(running ? `파일 ${fmtCount(files.length)}개를 더 넣었습니다.` : `파일 ${fmtCount(files.length)}개를 변환합니다.`);
   }
