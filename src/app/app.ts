@@ -3095,9 +3095,10 @@ export class SkpViewerApp implements PanelHost {
     v.setFog(d && this.fogOn ? L.fogFor(this.fogStyle, d.scene.bounds) : null);
   }
 
-  /** 외곽선(스타일 "윤곽선" — 코어 화면 공간 외곽선) */
+  /** 외곽선(스타일 "윤곽선" — 코어 화면 공간 외곽선). 굵기는 스타일 굵기, 스타일에 없으면 기본 굵기 */
   profilesOn = false;
-  private profileWidth = 2;
+  private static readonly PROFILE_WIDTH = 2;
+  private profileWidth = SkpViewerApp.PROFILE_WIDTH;
 
   setProfiles(on: boolean): void {
     this.profilesOn = on;
@@ -3152,6 +3153,8 @@ export class SkpViewerApp implements PanelHost {
   private applyStyleLooks(style: SkpStyleMeta | null | undefined, first: boolean): void {
     const d = this.doc;
     if (typeof style?.profileWidth === 'number') this.profileWidth = Math.min(5, Math.max(1, style.profileWidth));
+    // 460차: 새 문서에서 스타일에 굵기가 없으면(옛 판·범위 밖) 앞 파일의 굵기를 이어 쓰지 않고 기본 굵기
+    else if (first) this.profileWidth = SkpViewerApp.PROFILE_WIDTH;
     if (typeof style?.profiles === 'boolean') this.setProfiles(style.profiles && !(first && d && isBigScene(d)));
     else if (first) this.setProfiles(false);
     if (typeof style?.backEdges === 'boolean') this.setBackEdges(style.backEdges);
