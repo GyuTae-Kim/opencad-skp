@@ -453,7 +453,8 @@ describe('311차: 빈 상태(파일 없음·0바이트·빈 모형·숨긴 형�
     await open('blank.skp', blankFile());
     n = noticeNow();
     bad.push(...idle('빈 모형'));
-    if (a.doc !== null || a.els.start.hidden) bad.push('빈 모형 (다) 처음 화면이 그대로가 아님');
+    // 479차: 깨지지 않은 빈 모형은 SketchUp처럼 그 모형을 문서로 연다(빈 3D 보기 + 안내 — tests/app/emptyopen479). 전에는 처음 화면 그대로였다
+    if (a.doc?.name !== 'blank.skp' || !a.els.start.hidden) bad.push('빈 모형 (다) 빈 모형이 문서로 열리지 않음(479차)');
     if (!n.shown || n.kind !== 'info' || n.role !== 'status' || !n.text.includes('blank.skp') || !n.text.includes('모형이 비어 있습니다')) bad.push(`빈 모형 (다)(라) 「비어 있음」 안내(role=status)가 아님: ${JSON.stringify(n)}`);
     if (BAD.test(n.text)) bad.push(`빈 모형 (가) 알림 글: 「${n.text}」`);
     if (a.notice) bad.push(...langBad('빈 모형 알림', [a.notice.title, a.notice.text]));
@@ -510,13 +511,16 @@ describe('311차: 빈 상태(파일 없음·0바이트·빈 모형·숨긴 형�
     expect(bad, report(bad)).toEqual([]);
   });
 
-  it('빈 모형을 문서가 열린 채 열면 안내만 뜨고 앞 문서 그대로(255차 규칙) — 보이는 형상이 섞인 모형에는 빈 상태 알림이 없다((바))', async () => {
+  // 479차: 전에는 「안내만 뜨고 앞 문서 그대로(255차 규칙)」를 기대로 굳혔다 — SketchUp은 열기가 열린 모형을 바꾸고(포럼 근거) 빈 모형도 빈 화면으로 열므로
+  // 빈 모형도 앞 문서를 바꾼다(열지 못한 파일만 255차 규칙 그대로 — tests/app/emptyopen479)
+  it('빈 모형을 문서가 열린 채 열면 그 모형이 문서가 되고 안내가 뜬다(479차) — 보이는 형상이 섞인 모형에는 빈 상태 알림이 없다((바))', async () => {
     const bad: string[] = [];
     const errs = uncaught.length;
     const prev = a.doc;
     await open('blank.skp', blankFile());
     const n = noticeNow();
-    if (a.doc !== prev || !n.shown || n.kind !== 'info' || !n.text.includes('모형이 비어 있습니다')) bad.push(`문서가 열린 채 빈 모형 (다) 앞 문서·안내: 문서 ${String(a.doc?.name)}·${JSON.stringify(n)}`);
+    if (a.doc === prev || a.doc?.name !== 'blank.skp' || visibleItems() || !n.shown || n.kind !== 'info' || !n.text.includes('모형이 비어 있습니다'))
+      bad.push(`문서가 열린 채 빈 모형 (다) 문서·안내: 문서 ${String(a.doc?.name)}·보이는 항목 ${visibleItems()}·${JSON.stringify(n)}`);
     bad.push(...idle('문서가 열린 채 빈 모형'));
     await open('mixed.skp', mixedFile());
     const m = noticeNow();

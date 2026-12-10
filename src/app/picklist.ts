@@ -263,7 +263,8 @@ export class PickList {
 
   private onDown(e: PointerEvent): void {
     if (!this.on) return;
-    if (e.pointerType === 'mouse') {
+    // 479차: 펜 옆 버튼(button 2 — Pointer Events가 마우스 오른쪽·문맥 메뉴에 맞춘 버튼)도 마우스 오른쪽처럼 떼면 목록. 전에는 마우스만이었다
+    if (e.pointerType === 'mouse' || (e.pointerType === 'pen' && e.button === 2)) {
       this.right = e.button === 2 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
       return;
     }

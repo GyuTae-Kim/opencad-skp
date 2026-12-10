@@ -518,7 +518,9 @@ describe('267차: 실제 앱 — 빈·아주 작은·아주 큰·원점에서 �
       });
       await until(() => !a.els.notice.hidden, '빈 모델 알림');
       expect.soft(a.els.notice.textContent, '(1) 빈 모델 — 이미 있는 알림').toContain('비어 있습니다');
-      expect.soft(a.doc?.name, '(1) 빈 모델 — 열려 있던 문서 그대로').toBe(before);
+      // 479차: 전에는 「열려 있던 문서 그대로」(before)를 기대로 굳혔다 — SketchUp은 빈 모형도 열어 열린 모형을 바꾸므로 그 모형이 문서가 된다(tests/app/emptyopen479)
+      expect.soft(before, '(1) 빈 모델 — 앞 문서가 있었음(바뀌는지 보려면)').not.toBe('empty.skp');
+      expect.soft(a.doc?.name, '(1) 빈 모델 — 그 모형이 문서가 됨(479차)').toBe('empty.skp');
       expect.soft(badTexts(), '(1) 빈 모델 — 화면에 NaN 없음').toEqual([]);
       note(task, `(1) 빈 모델: 끝남 ${ms.toFixed(0)} ms · 알림 「${(a.els.notice.textContent ?? '').slice(0, 60)}」 · 문서 ${a.doc?.name}`);
     } finally {

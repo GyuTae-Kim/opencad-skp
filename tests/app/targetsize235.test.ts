@@ -634,8 +634,8 @@ describe('239차: 누르는 칸마다 키보드 길(WCAG 2.1.1)·초점 보임(2
       // 메뉴 항목은 마우스 올림과 같은 배경 규칙(none) 뒤에 안쪽 테두리로 되살린다(170차)
       for (const s of ['.menu-item:focus-visible', '.search-input:focus-visible', '.language-trigger:focus-visible', '.language-list button:focus-visible', '.sc-body:focus-visible'])
         expect(decls(m, ':focus-visible', s).get('outline'), `${m.name} ${s}`).toBe('2px solid var(--accent)');
-      // 창 가르개는 테두리 대신 가운데 강조색 막대
-      expect(decls(m, ':focus-visible', '.resizer:focus-visible').get('outline'), m.name).toBe('none');
+      // 창 가르개는 가운데 강조색 막대 + 479차부터 안쪽 2px 고리(전에는 outline: none — 막대만으로는 WCAG 2.4.13 넓이·대비 높이기 전후 대비가 모자랐다, uicontrast329)
+      expect(decls(m, ':focus-visible', '.resizer:focus-visible').get('outline'), m.name).toBe('2px solid var(--accent)');
       expect(decls(m, '.resizer:focus-visible::after').get('background'), m.name).toBe('var(--accent)');
     }
     // 3D 보기 캔버스 테두리는 코어가 그리고(:focus-visible일 때 안쪽 2px) 색만 앱 강조색

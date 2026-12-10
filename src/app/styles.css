@@ -1359,8 +1359,10 @@ kbd {
   background: var(--accent);
 }
 
+/* 479차: 막대만으로는 초점 표시 넓이가 둘레 2px 고리보다 작고 대비 높이기에서 전후 대비가 3:1 밑이었다(WCAG 2.4.13) — 다른 초점처럼 2px 강조색 고리를 손잡이 안쪽에 */
 .resizer:focus-visible {
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* 무늬 견본·미리보기 그림 */

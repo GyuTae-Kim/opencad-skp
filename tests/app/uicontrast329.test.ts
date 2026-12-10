@@ -198,6 +198,8 @@ function pairs(theme: Theme, s: Setting): Pair[] {
     ['상자 테두리', line('.sc-box', 'border')],
   ]);
   vs(G, '.resizer:focus-visible::after 막대', bg('.resizer:focus-visible::after'), named('패널', '3D 바탕'));
+  // 479차: 손잡이도 둘레 2px 안쪽 고리(2.4.13 — 막대만으로는 넓이·대비 높이기 전후 대비가 모자랐다) — 투명한 손잡이 밑 바탕(패널·3D 보기)과
+  vs(G, '.resizer:focus-visible(안쪽 고리)', ring('.resizer:focus-visible'), named('패널', '3D 바탕'));
   vs(G, '3D 보기 캔버스 고리 색(--v3d-focus — 코어가 2px 안쪽 outline으로 그림)', fg('.view-host', '--v3d-focus'), named('3D 바탕'));
 
   // (나) 입력 칸 경계·채움·켬 표시
@@ -320,9 +322,10 @@ describe('329차 (라) 초점 고리 크기 · 강제 색(소스 글)', () => {
   const last = new Map<string, string>();
   for (const r of normal)
     for (const sel of r.sels) if (sel.includes(':focus') && !sel.includes(':has(') && r.body.has('outline')) last.set(sel, r.body.get('outline')!);
-  const RINGS = [':focus-visible', '.search-input:focus-visible', '.language-trigger:focus-visible', '.language-list button:focus-visible', '.sc-body:focus-visible', '.menu-item:focus-visible'];
+  // 479차: 손잡이(.resizer)도 고리 표에 — 전에는 outline을 끄고 막대만이었다(2.4.13 AAA 판단 거리 → 풀림)
+  const RINGS = [':focus-visible', '.search-input:focus-visible', '.language-trigger:focus-visible', '.language-list button:focus-visible', '.sc-body:focus-visible', '.menu-item:focus-visible', '.resizer:focus-visible'];
 
-  it('outline 초점 고리는 표의 여섯이고 모두 2px 넘는 실선(같음 포함), outline을 끈 초점은 손잡이 하나(막대 — 넓은 화면 2px·좁은 화면 4px)', () => {
+  it('outline 초점 고리는 표의 일곱이고 모두 2px 넘는 실선(같음 포함), outline을 끈 초점 0(479차 — 손잡이도 고리 + 막대: 넓은 화면 2px·좁은 화면 4px)', () => {
     const bad: string[] = [];
     const rings = [...last].filter(([, o]) => !/^(none|0)(\s|$)/.test(o));
     const off = [...last].filter(([, o]) => /^(none|0)(\s|$)/.test(o)).map(([sel]) => sel);
@@ -331,7 +334,7 @@ describe('329차 (라) 초점 고리 크기 · 강제 색(소스 글)', () => {
       const [w, style] = o.split(' ');
       if (!(parseFloat(w!) >= 2) || !/px$/.test(w!) || style !== 'solid') bad.push(`${sel} { outline: ${o} } — 2px 밑이거나 실선 아님`);
     }
-    if (JSON.stringify(off) !== JSON.stringify(['.resizer:focus-visible'])) bad.push(`outline을 끈 초점: ${off.join(' · ')}`);
+    if (off.length) bad.push(`outline을 끈 초점: ${off.join(' · ')}`);
     // 손잡이 막대: 넓은 화면은 6px 칸에서 양옆 2px을 뺀 세로 막대, 좁은 화면은 시트 위 4px 가로 막대
     const wide = 6 - 2 * parseFloat(decl('.resizer::after', 'inset', NORMAL).split(' ')[1]!);
     if (decl('.resizer', 'flex', NORMAL) !== '0 0 6px' || wide < 2) bad.push(`넓은 화면 손잡이 막대 ${wide}px`);
@@ -340,16 +343,18 @@ describe('329차 (라) 초점 고리 크기 · 강제 색(소스 글)', () => {
     expect(bad, bad.join('\n')).toEqual([]);
   });
 
-  it('2.4.13(AAA) 판단 거리: 좁은 화면 손잡이 막대는 초점 전후 같은 자리 색 대비가 대비 높이기에서만 3:1 밑(입력 칸 경계 토큰 ↔ 강조색) — 넓이도 둘레 고리 밑(README 판단 표)', () => {
-    const narrow = RULES.find((r) => r.media.some((m) => m.includes('max-width: 759.98px')) && r.sels.includes('.resizer::after') && r.body.has('background'))!;
-    const got: string[] = [];
-    for (const s of SETTINGS)
-      for (const t of THEMES) {
-        const T = tokens(t, s);
-        const r = ratio(paint(T, narrow.body.get('background')!), paint(T, decl('.resizer:focus-visible::after', 'background', s)));
-        if (r < NEED) got.push(`${t} ${s.name}`);
-      }
-    expect(got).toEqual(['dark 대비 높이기', 'light 대비 높이기']);
+  // 479차: 전에는 「2.4.13(AAA) 판단 거리 — 좁은 화면 막대가 대비 높이기에서만 초점 전후 3:1 밑(dark·light 대비 높이기), 넓이도 둘레 고리 밑」을 굳혔다.
+  // 근거(WCAG 2.2 Understanding 2.4.13 Focus Appearance): 초점 표시는 칸 둘레 2px 두께 넓이 이상이고 같은 화소의 초점 전후 대비가 3:1 이상.
+  // 손잡이에 둘레 2px 안쪽 실선 고리(앱의 다른 초점 고리와 같은 강조색)를 더해 풂 — 고리 자리는 초점 전 투명(손잡이 밑 패널·3D 바탕)이라 전후 대비는 (가) 표의
+  // 「.resizer:focus-visible(안쪽 고리) vs 패널·3D 바탕」 쌍(두 테마 × 설정마다 3:1 검사)과 같다. 막대(::after)는 그대로 둔다(끄는 중·마우스 올림 표시)
+  it('2.4.13(AAA) 풀림(479차): 손잡이 초점은 둘레 2px 안쪽 실선 강조색 고리(넓이 = 둘레 2px 고리) + 가운데 막대 그대로', () => {
+    const narrow = RULES.find((r) => r.media.some((m) => m.includes('max-width: 759.98px')) && r.sels.includes('.resizer::after') && r.body.has('background'));
+    for (const s of SETTINGS) {
+      expect(decl('.resizer:focus-visible', 'outline', s), s.name).toBe('2px solid var(--accent)');
+      expect(decl('.resizer:focus-visible', 'outline-offset', s), s.name).toBe('-2px');
+      expect(decl('.resizer:focus-visible::after', 'background', s), s.name).toBe('var(--accent)');
+    }
+    expect(narrow?.body.get('background')).toBe('var(--border-soft)');
   });
 
   it('강제 색: 초점 표시는 outline(시스템 색으로 남음)이거나 고대비 덩이의 시스템 색 — box-shadow·바탕만인 초점 0(판정은 forcedcolors274와 같은 꼴)', () => {

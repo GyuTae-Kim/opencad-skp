@@ -447,7 +447,8 @@ describe('300차: 실제 앱 — 주 버튼이 아닌 누름·길게 누르기·
         // 줄자 누름과 다른 자리(가운데 두 번 누르기 — 코어 전체 보기 — 로 이어지지 않게)
         press(cv, pointerType, button, buttons, 420, 260);
         const list = !!a.pickList?.element;
-        if (name === '마우스 오른쪽') see(`고르기 — ${name}: 겹친 것 목록(앱 문맥 메뉴)이 열리지 않음`, list);
+        // 479차: 펜 옆 버튼도 마우스 오른쪽처럼 겹친 것 목록(Pointer Events — 옆 버튼은 오른쪽 버튼·문맥 메뉴에 맞춘 것, button·buttons 2). 전에는 마우스만이었다
+        if (name === '마우스 오른쪽' || name === '펜 옆 버튼') see(`고르기 — ${name}: 겹친 것 목록(앱 문맥 메뉴)이 열리지 않음`, list);
         else see(`고르기 — ${name}: 겹친 것 목록이 열림`, !list);
         see(`고르기 — ${name}: 고른 것이 바뀜`, d.selection === sel0);
         a.pickList?.close();

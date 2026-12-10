@@ -1453,7 +1453,10 @@ export class SkpViewerApp implements PanelHost {
         this.showNotice('warn', old.title, old.text);
         return false;
       }
-      if (!sceneHasGeometry(res.scene)) {
+      // 479차: 깨지지 않은 빈 모형(info)은 SketchUp처럼 그 모형을 문서로 연다(앞 문서를 바꿈 — Windows SketchUp의 열기는 열린 모형을 닫고 새 파일만 남김,
+      // 빈 모형도 빈 화면으로 엶). 전에는 열지 못함처럼 앞 문서를 두고 안내만 띄워 제목·3D 보기(앞 모형)와 안내(빈 모형)가 어긋났다. 열지 못한 것(오류)은 255차 그대로
+      const blank = !sceneHasGeometry(res.scene);
+      if (blank && res.empty?.kind !== 'info') {
         attempt.error('empty');
         // 알림 글은 해석 워커가 만든다(53차 — worker/notice.ts emptySceneNotice)
         // (워커가 같은 sceneHasGeometry로 가려 그릴 것이 없는 장면이면 늘 단다)
@@ -1502,7 +1505,8 @@ export class SkpViewerApp implements PanelHost {
       else if (res.empty) this.showNotice(res.empty.kind, res.empty.title, res.empty.text);
       await uploaded;
       if (seq !== this.openSeq || this.doc !== doc) return false;
-      attempt.success();
+      if (blank) attempt.error('empty');
+      else attempt.success();
       return true;
     } catch (e) {
       if (seq !== this.openSeq) return false;
