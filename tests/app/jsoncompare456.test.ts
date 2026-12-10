@@ -6,6 +6,7 @@
 // 두 번 불러 견주는 꼴(infotab.ts 장면 규칙 안내 `key(p.axes) !== key(d.axes)` — 73차부터)을 놓쳤다(461차가 찾음).
 // 꼴 C로 넓히고, 그 자리는 문서·장면 축이 같은 짓기(vffroot.ts axesValue → pages.ts readAxes 한 꼴)라 열쇠 차례·없는 칸이
 // 같아 허용한다(실제 앱 셈 — tests/app/sceneaxes462.test.ts). 알려진 자리만 식 글자로 허용하고, 새 견줌이 들어오지 않게 굳힌다.
+// 472차: 사용자 결정(12-10)으로 그 자리는 칸의 수마다 상대 허용 오차 1e-9로 견주게 고쳐(1e-15 꼴 수 찌꺼기 = 같은 축) 허용 목록에서 뺐다.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -25,7 +26,7 @@ const KEY_FN = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[^;\n]*?=>\s*JSON\.
 /** 알려진 자리(파일, 식 글자, 까닭) — 이 식이 바뀌면 이 가드도 함께 본다 */
 const KNOWN: [string, string, string][] = [
   ['app.ts', 'JSON.stringify(head) !== JSON.stringify(this.busyHead)', '여는 덮개 제목 — 같은 mix 짓기로 만든 섞은 글끼리 견줌(456차)'],
-  ['infotab.ts', 'key(p.axes) !== key(d.axes)', '장면 규칙 안내 — 문서·장면 축이 같은 axesValue → readAxes 한 꼴이라 열쇠 차례·없는 칸이 같음(462차 — sceneaxes462)'],
+  // 472차: infotab.ts 장면 규칙 안내(`key(p.axes) !== key(d.axes)`)는 칸의 수마다 허용 오차로 견주게 고쳐 이 목록에서 뺐다(sceneaxes472)
 ];
 
 /** src/app 아래 .ts 파일(하위 폴더 포함)을 뿌리 기준 이름으로. */
@@ -80,7 +81,7 @@ describe('456차 — 같은 값 판정에 통째 JSON 견줌 없음', () => {
     expect(hitLines('const key = (a) => JSON.stringify(a);\nif (key(a) !== other(b)) x();\nif (mykey(a) !== mykey(b)) y();')).toEqual([]);
   });
 
-  it('src/app에서 두 JSON 글을 견주는 줄은 알려진 두 자리(덮개 제목·장면 규칙 안내)뿐이다', () => {
+  it('src/app에서 두 JSON 글을 견주는 줄은 알려진 한 자리(덮개 제목)뿐이다(472차 — 장면 규칙 안내는 수로 견줌)', () => {
     const known: string[] = [];
     const found: string[] = [];
     for (const f of files) {
