@@ -107,7 +107,8 @@ describe('측정 중 상태 막대 잠금 안내 칸의 title(181차 — WCAG 1.
     expect(statusTitle([], null)).toBe('');
     // 앱 원문: 보이는 칸 꼴(위 시험과 같은 마디), title은 이 함수로, 번역층은 title을 건너뜀, 문서가 없을 때(빈 글)도 title을 비움
     const app = readFileSync(resolve(__dirname, '../../src/app/app.ts'), 'utf8');
-    expect(app).toContain("else if (lock) e.stSel.replaceChildren(h('span', {}, sel), ' · ', h('span', { class: 'st-lock' }, lock));");
+    // 468차: 같은 글은 같은 마디로(putLive — 카메라 띠·패널 닫힘에서 이 칸이 알림 칸이 됨, selannounce468)
+    expect(app).toContain("else if (lock) putLive(e.stSel, h('span', {}, sel), ' · ', h('span', { class: 'st-lock' }, lock));");
     expect(app).toContain('e.stSel.title = statusTitle(picked.length ? picked : [sel], lock);');
     expect(app).toContain("e.stSel.setAttribute('data-i18n-keep', 'title');");
     expect(app).toContain("e.stSel.textContent = e.stSel.title = '';");

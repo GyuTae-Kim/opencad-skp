@@ -298,8 +298,9 @@ describe('251차 고친 자리(소스 글)', () => {
     expect(foot).toContain('putLive(f, ...lines);');
     expect(foot.match(/putLive\(f\);/g)).toHaveLength(1);
     // 부르는 자리: app.ts 6(측정 띠 결과 글 셋·카드 글 셋)·panel.ts 2(아래 띠) — 다른 칸에 쓰면 이 셈과 README 표를 함께
+    // 468차: + app.ts 3(상태 줄 고른 것 칸 — 카메라 띠가 카드 자리를 쓰고 패널도 닫혔을 때 알림 칸, selannounce468)
     const calls = (f: string): string[] => code(read(f)).match(/putLive\((\w+(?:\.\w+)*)/g) ?? [];
-    expect([...calls('app.ts'), ...calls('panel.ts')].sort()).toEqual(['putLive(e.measureText', 'putLive(e.selText', 'putLive(e.selText', 'putLive(e.selText', 'putLive(f', 'putLive(f', 'putLive(t', 'putLive(t'].sort());
+    expect([...calls('app.ts'), ...calls('panel.ts')].sort()).toEqual(['putLive(e.measureText', 'putLive(e.selText', 'putLive(e.selText', 'putLive(e.selText', 'putLive(e.stSel', 'putLive(e.stSel', 'putLive(e.stSel', 'putLive(f', 'putLive(f', 'putLive(t', 'putLive(t'].sort());
     for (const f of ['attrview.ts', 'exporter.ts', 'infotab.ts', 'keypick.ts', 'measure.ts', 'vcb.ts', 'flash.ts', 'i18n.ts']) expect(code(read(f)), f).not.toContain('putLive(');
     // 도우미: 언어(documentElement.lang)를 열쇠에, 버튼·접기 머리·입력·링크가 든 마디는 열쇠 없음(늘 새로), 마디 수가 다르면 통째로
     const dom = read('dom.ts');
