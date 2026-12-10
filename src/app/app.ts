@@ -4268,8 +4268,9 @@ export class SkpViewerApp implements PanelHost {
     // 468차(WCAG 4.1.3 — STEP 475차 꼴): 카메라 띠가 이 카드 자리를 쓰고 패널도 닫혔으면 고른 결과가 상태 줄에만 보여 어느 알림 칸에도 들지 않았다 —
     // 그때만 상태 줄 고른 것 칸이 알린다(카드·패널 아래 띠·측정 띠가 보이면 그 칸이 알리므로 끔 — 거듭 읽지 않게).
     // 469차: 띠 화면이 아니면(넓은 화면·마우스) 카드는 CSS로 숨는다(styles.css `.measure-bar` — 고르기 도구 안내 카드만 보임) — 그때도 이 칸이 알린다
+    // 470차: 측정 띠도 같은 CSS로 숨는다 — 측정 중이면 띠 화면이 아닐 때(패널 닫힘) 이 칸이 측정 결과·안내를 알린다(띠 화면은 측정 띠, 패널은 패널 아래 띠)
     const band = !!this.bandQuery?.matches;
-    e.stSel.setAttribute('aria-live', !!d && !this.measuring && !this.panelOpen && (!e.camBar.hidden || (!band && !guide)) ? 'polite' : 'off');
+    e.stSel.setAttribute('aria-live', !!d && !this.panelOpen && (this.measuring ? !band : !e.camBar.hidden || (!band && !guide)) ? 'polite' : 'off');
     // 291차: 카드가 새로 뜨면(처음 고름) 카드 글을 한 박자 뒤 다시 붙인다(카드와 함께 트리에 든 글은 읽히지 않았다 — sayShown)
     if (e.selBar.hidden && on) sayShown(e.selText);
     // 숨는 카드 안 초점(✕·Esc·자세히 — 189차)은 3D 보기로(44차 ✕와 같은 곳), 카드 밖 초점은 그대로
