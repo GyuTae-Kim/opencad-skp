@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <base href="../">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- localized-metadata:start --><title translate="no">SketchUp to STL Converter — Convert SKP Files to STL or OBJ for Free | OpenCAD</title>
+    <link rel="canonical" href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/en/">
+    <link rel="sitemap" type="application/xml" href="https://gyutae-kim.github.io/opencad-skp/sitemap.xml">
+    <meta name="description" content="A free web tool that converts SketchUp SKP files into STL (binary) for 3D printing or into OBJ. Coordinates are saved in mm, several files can be converted at once and downloaded as a ZIP, and your files stay private: they are converted in your browser and never sent to a server.">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="author" content="Sean Kim">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="SketchUp to STL Converter — Convert SKP Files to STL or OBJ for Free | OpenCAD">
+    <meta name="twitter:description" content="A free web tool that converts SketchUp SKP files into STL (binary) for 3D printing or into OBJ. Coordinates are saved in mm, several files can be converted at once and downloaded as a ZIP, and your files stay private: they are converted in your browser and never sent to a server.">
+    <meta name="twitter:image" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta name="twitter:image:alt" content="OpenCAD's DWG·DXF, STEP, SketchUp, NC free viewer screen">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="OpenCAD SketchUp Viewer">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="SketchUp to STL Converter — Convert SKP Files to STL or OBJ for Free | OpenCAD">
+    <meta property="og:description" content="A free web tool that converts SketchUp SKP files into STL (binary) for 3D printing or into OBJ. Coordinates are saved in mm, several files can be converted at once and downloaded as a ZIP, and your files stay private: they are converted in your browser and never sent to a server.">
+    <meta property="og:url" content="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/en/">
+    <meta property="og:image" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta property="og:image:secure_url" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="OpenCAD's DWG·DXF, STEP, SketchUp, NC free viewer screen">
+    <link rel="alternate" hreflang="ko" href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/">
+    <link rel="alternate" hreflang="en" href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/en/">
+    <link rel="alternate" hreflang="ja" href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/ja/">
+    <link rel="alternate" hreflang="zh-CN" href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/zh-CN/">
+    <link rel="alternate" hreflang="de" href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/de/">
+    <link rel="alternate" hreflang="x-default" href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/en/#app","name":"OpenCAD SKP to STL Converter","alternateName":"SketchUp STL converter","applicationCategory":"DesignApplication","applicationSubCategory":"SKP to STL conversion tool","operatingSystem":"Web browser","browserRequirements":"Browsers with JavaScript support","isAccessibleForFree":true,"license":"https://github.com/GyuTae-Kim/opencad-skp/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"featureList":["Convert SketchUp SKP files to STL (binary)","Convert SketchUp SKP files to OBJ","Save coordinates in mm (the default unit of 3D printing slicers)","Convert several files in turn and download them as a ZIP"],"sameAs":"https://github.com/GyuTae-Kim/opencad-skp","url":"https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/en/","description":"A free web tool that converts SketchUp SKP files into STL (binary) for 3D printing or into OBJ. Coordinates are saved in mm, several files can be converted at once and downloaded as a ZIP, and your files stay private: they are converted in your browser and never sent to a server.","inLanguage":"en","image":"https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg","author":{"@type":"Person","name":"Sean Kim","url":"https://gyutae-kim.github.io/en/"},"dateModified":"2026-12-11T13:17:06Z"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Sean Kim","item":"https://gyutae-kim.github.io/en/"},{"@type":"ListItem","position":2,"name":"OpenCAD","item":"https://gyutae-kim.github.io/en/opencad"},{"@type":"ListItem","position":3,"name":"OpenCAD SketchUp Viewer","item":"https://gyutae-kim.github.io/opencad-skp/en/"},{"@type":"ListItem","position":4,"name":"SKP to STL converter","item":"https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/en/"}]}]}</script><!-- localized-metadata:end -->
+    <meta name="theme-color" content="#1b2027" />
+    <!-- 첫 그림 전 테마: 앱과 같은 저장 값(opencad-skp.theme — 앱 index.html과 같은 규칙), 없으면 시스템 설정. 머리 색도 앱과 같은 값 -->
+    <script>
+      (function () {
+        var t = null;
+        try {
+          t = localStorage.getItem('opencad-skp.theme');
+        } catch (e) {}
+        if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#1b2027' : '#f4f5f7');
+      })();
+    </script>
+    <!-- 앱 뿌리의 파일(도구 쪽은 앱 뿌리 아래 한 단계 — 언어 쪽은 빌드가 넣는 base가 이 폴더를 가리킨다). 홈 화면 앱 정보는 앱 것을 그대로 쓴다 -->
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="manifest" href="../en/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SKP Viewer" />
+    <script type="module" crossorigin src="../assets/skp-stl-converter-COgVmvDF.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/dom-BhTiM_5M.js">
+    <link rel="modulepreload" crossorigin href="../assets/exportimage-DZfvSYlp.js">
+    <link rel="stylesheet" crossorigin href="../assets/skp-stl-converter-B208hLQy.css">
+  </head>
+  <body>
+    <div id="app" class="cv-app">
+      <!-- 앱 뿌리(SKP 뷰어) 링크는 상대 주소 ../ — 빌드 번역기가 언어 쪽마다 그 쪽 주소에서 풀어 앱의 그 언어 주소로 바꾼다(opencad-site-kit #33) -->
+      <header class="cv-top">
+        <nav class="cv-crumbs" aria-label="Breadcrumb">
+          <a class="cv-brand" href="https://gyutae-kim.github.io/opencad-skp/en/">OpenCAD SketchUp Viewer</a>
+          <span class="cv-sep" aria-hidden="true">›</span>
+          <span aria-current="page">STL converter</span>
+        </nav>
+        <a class="btn cv-viewer-link" href="https://gyutae-kim.github.io/opencad-skp/en/">Open SKP Viewer</a>
+      </header>
+      <main class="cv-main"><nav data-static-languages aria-label="Language"><a href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/" lang="ko" hreflang="ko">한국어</a> · <a href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/en/" lang="en" hreflang="en" aria-current="true">English</a> · <a href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/ja/" lang="ja" hreflang="ja">日本語</a> · <a href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a> · <a href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/de/" lang="de" hreflang="de">Deutsch</a></nav>
+        <h1>SketchUp to STL converter</h1>
+        <p class="cv-lead">Convert SketchUp SKP files into STL or OBJ mesh files. Use them directly in 3D printer slicers or other 3D programs, and convert several files at once. It is free, needs no installation or sign-up, and your files are never sent to a server: everything happens in this browser.</p>
+
+        <section class="cv-card cv-tool" aria-label="STL conversion settings and files">
+          <fieldset class="cv-formats">
+            <legend>Output format</legend>
+            <div class="cv-options">
+              <label class="cv-option"><input type="radio" name="format" value="stl" checked /><span class="cv-option-text"><b>STL (binary)</b><span>The format 3D printer slicers read directly; small files</span></span></label>
+              <label class="cv-option"><input type="radio" name="format" value="obj" /><span class="cv-option-text"><b>OBJ</b><span>Holds a named group for each material and tag, handy for handling them separately in 3D programs</span></span></label>
+            </div>
+            <p class="cv-rerun" id="cv-rerun-box" hidden><button type="button" class="btn primary" id="cv-rerun">Convert again with these settings</button></p>
+          </fieldset>
+
+          <div class="cv-drop" id="cv-drop">
+            <p class="cv-drop-title">Drag and drop SKP files here</p>
+            <p class="cv-drop-sub">You can add several files at once. One STL or OBJ file is created for each file, in this browser.</p>
+            <button type="button" class="btn primary" id="cv-pick" disabled>Choose files</button>
+            <input type="file" id="cv-input" accept=".skp,.SKP" multiple hidden />
+          </div>
+          <p class="cv-status" id="cv-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="cv-card cv-results" id="cv-results" aria-labelledby="cv-results-title" hidden>
+          <div class="cv-results-head">
+            <h2 id="cv-results-title"></h2>
+            <button type="button" class="btn" id="cv-change">Change settings</button>
+          </div>
+          <ul class="cv-files" id="cv-files"></ul>
+          <p class="cv-alert" id="cv-alert" role="alert"></p>
+          <div class="cv-actions">
+            <button type="button" class="btn primary" id="cv-zip" disabled>Download all as ZIP</button>
+            <button type="button" class="btn" id="cv-more">Add more files</button>
+            <button type="button" class="btn" id="cv-clear">Clear list</button>
+          </div>
+          <p class="cv-hint">To include geometry on hidden tags too, turn those tags on in SketchUp, save, and add the file again.</p>
+        </section>
+
+        <ul class="cv-facts">
+          <li>Accepts SKP files (.skp) saved in SketchUp 3–2027.</li>
+          <li>STL and OBJ coordinates are saved in mm. The SketchUp model unit (inches, cm, m and so on) is shown in the results list.</li>
+          <li>Uses the same triangles as the faces the SKP Viewer shows when it first opens the file.</li>
+        </ul>
+        <div class="cv-ad" id="cv-ad"></div>
+
+        <section class="cv-guide" aria-labelledby="cv-diff-title">
+          <h2 id="cv-diff-title">How SKP differs from STL and OBJ</h2>
+          <p>SKP is the SketchUp model file. Besides faces and edges, it holds the group and component structure, materials and textures, tags (layers), scenes, styles and annotations such as dimensions and text.</p>
+          <p>STL and OBJ describe shapes as a collection of small triangles (a mesh). 3D printer slicers, rendering and game engines, and mesh editors usually cannot read SKP but do read STL and OBJ, so to use a SketchUp model in such programs it has to be converted into a triangle mesh. SketchUp faces are flat polygons, so dividing them into triangles keeps their shape exactly.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-print-title">
+          <h2 id="cv-print-title">Using it for 3D printing</h2>
+          <p>Load the STL file as is into a slicer such as Cura, PrusaSlicer or Bambu Studio. Coordinates are saved in mm, so the model opens at the size you drew it in SketchUp.</p>
+          <p>3D printing needs a closed, watertight solid. Missing faces, overlapping faces or faces without thickness (single-sheet walls or panels) can keep a slicer from printing the model or make it slice it wrongly. In that case use the mesh repair feature of your slicer or mesh editor, or make the groups and components solid in SketchUp and save again.</p>
+          <p>The whole model goes into one file with everything in place. To print only part of it, keep just that part in SketchUp, save it separately and add that file.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-unit-title">
+          <h2 id="cv-unit-title">Units and axes</h2>
+          <p>SketchUp stores lengths in inches inside the file; the unit setting in Model Info (mm, cm, m, inches, feet and so on) is the unit shown on screen. This tool converts STL and OBJ coordinates to mm regardless of the model unit, and shows the model unit setting in the results list. In OBJ files it is also written in the comment on the first line.</p>
+          <p>The axes are not changed: as in SketchUp, the Z axis is the height direction. Slicers read Z as height, so the model stands as it does in SketchUp; in 3D programs that use Y for height, choose Z as the height axis in the import settings.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-lost-title">
+          <h2 id="cv-lost-title">What STL and OBJ leave out</h2>
+          <p>STL holds triangle faces only. Materials and colors, textures, tags, scenes, the group and component structure and names, annotations such as dimensions and text, and shapes made only of lines are not included.</p>
+          <p>OBJ holds a named group (an o line) for each material and tag, so they can be selected separately in 3D programs. Group and component names are not included, and no color or material file (MTL) is created.</p>
+          <p>Hidden geometry, hidden objects and geometry on hidden tags in SketchUp are left out, just as when the file is first opened in the SKP Viewer.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-faq-title">
+          <h2 id="cv-faq-title">Frequently asked questions</h2>
+          <details>
+            <summary>How do you convert a SketchUp file to STL?</summary>
+            <p>Pick .skp files with “Choose files”, or drag them onto this page, and an STL is created for each file. When it is done, press “Download file”. You do not need SketchUp or any extension.</p>
+          </details>
+          <details>
+            <summary>Files from which SketchUp versions can be added?</summary>
+            <p>.skp files saved in SketchUp 3–8 and 2013–2027 are accepted. The edition (free, Pro and so on) does not matter as long as the file format matches.</p>
+          </details>
+          <details>
+            <summary>What unit does the STL file use?</summary>
+            <p>STL has no units, so slicers normally read the numbers as mm. This tool converts the coordinates to mm regardless of the SketchUp model unit, so the model opens in the slicer at the size you drew it. The model unit setting is shown in the results list.</p>
+          </details>
+          <details>
+            <summary>STL or OBJ: which should you choose?</summary>
+            <p>For 3D printing, STL (binary) is the most widely used and gives small files. For 3D programs where materials and tags are handled separately (such as Blender), OBJ is handier.</p>
+          </details>
+          <details>
+            <summary>Are colors, materials and textures converted too?</summary>
+            <p>No. STL and OBJ hold only triangle faces; colors, materials and textures are not included (OBJ keeps only the named groups per material and tag). To see colors and materials, open the file in the SKP Viewer.</p>
+          </details>
+          <details>
+            <summary>The slicer reports errors or parts seem to be missing.</summary>
+            <p>The STL holds the SketchUp faces as they are, so a slicer may repair or reject shapes that are not closed (missing faces or faces without thickness). Use the slicer's mesh repair, or make the model solid in SketchUp and save again. Geometry on hidden tags is not included, so also check that the tags you need were turned on when you saved.</p>
+          </details>
+          <details>
+            <summary>Are my SKP files uploaded to a server?</summary>
+            <p>No. Reading and converting both happen in the browser you are using, and SKP files are never sent to a server.</p>
+          </details>
+          <details>
+            <summary>Can several files be converted at once?</summary>
+            <p>Yes. Add several files together and they are converted one after another. Download them one by one, or all at once with “Download all as ZIP”. File names stay the same; only the extension changes to .stl or .obj.</p>
+          </details>
+        </section>
+      </main>
+      <footer class="cv-foot">
+        <nav aria-label="Site navigation"><a href="https://gyutae-kim.github.io/opencad-skp/en/">Open SKP Viewer</a> · <a href="https://gyutae-kim.github.io/en/opencad">OpenCAD tools list</a> · <a href="https://gyutae-kim.github.io/en/">Developer Portfolio</a> · <a href="https://github.com/GyuTae-Kim/opencad-skp" target="_blank" rel="noopener noreferrer">GitHub source code</a></nav>
+        <p>SketchUp is a trademark of Trimble Inc. This project is not affiliated with Trimble.</p>
+      </footer>
+    </div>
+    <noscript>This converter requires JavaScript.</noscript>
+  </body>
+</html>
