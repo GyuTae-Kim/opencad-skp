@@ -4859,6 +4859,10 @@ aria-activedescendant·label의 for 등)이 앱의 모든 상태에서 꼭 하�
   **풀림(490차 — 근거 WAI-ARIA APG Slider 패턴 키보드: 화살표 「Increase the value of the slider by one step.」·Page Up/Down(선택) 「by an amount larger than the step
   change」·Home·End — 걸음 크기는 정하지 않음; 첫 판단 단면 막대 한 걸음 0.1%): 지금 화살표 0.1%·PageUp/Down 10%·Home·End(브라우저 기본 range 키)가 그 꼴과 같습니다 — 앱 코드 0,
   가드 `tests/app/valuetext345.test.ts`(걸음·범위 표와 ⑤ 키). 진행 막대 단계 낱말·가르개 「px」 낱말은 남음.**
+  **502차(근거 MDN ARIA progressbar role 「Assistive technologies often present the value of `aria-valuenow` as a percentage. If this would not be accurate use this property …」·
+  MDN aria-valuetext 「only needed when the numeric value of `aria-valuenow` is not meaningful」·WAI-ARIA APG Window Splitter — 값 글 문장 없음): 진행 막대 단계 낱말은 풀림 — 같음
+  (0~100 값이 보이는 퍼센트와 같아 값 글을 두지 않고, 단계는 옆 보이는 글; 가드 valuetext345), 가르개 「px」 낱말은 결정(12-11 — 원칙: 값 글은 다른 값 위젯과 같은
+  「수 + 단위 기호」 꼴(「12.3%」·「35°」·「320px」) — 번역층 밖 속성에 새 원문을 두지 않음; 가드 valuetext345 값 글 꼴).**
 - 재발 막기: 새 `tests/app/valuetext345.test.ts` — src에서 값 위젯을 만드는 자리 수와 실제 앱의 값 위젯 표(역할·범위·걸음·이름)를 고정하고 ①~⑤를 봅니다(어긴 것 전체를 메시지로).
   로컬 시험 시간 약 2.6초라 시험 무게표에 넣었습니다(6525).
 - CI(대소문자·경로 차이): 로컬 macOS(대소문자를 가리지 않음, `core.ignorecase` 참)에서 열리는 이름이 리눅스 러너에서 열리지 않는 꼴을 셌습니다. 추적 파일 400에 대소문자만 다른
@@ -4881,6 +4885,9 @@ aria-activedescendant·label의 for 등)이 앱의 모든 상태에서 꼭 하�
   속성 사전 이름(펼침 summary 안).
 - 판단 거리: 알림 상자의 굵은 요지 줄(알림 낭독의 일부 — 머리글로 매기면 「제목」을 덧붙여 읽음), 처음 화면 사실 줄의 굵은 머리말(「지원 형식」 — 줄 안 인라인, NC와 같은 판단).
   모형 화면이 h1·h2 없이 h3로 시작하는 것과 단계 뜀은 이미 사용자 결정 거리입니다.
+  **풀림(502차 — 근거 WCAG 기법 H42 시험 2 「Check that heading markup is not used when content is not a heading」·WAI 튜토리얼 Headings 「Headings communicate the
+  organization of the content on the page」; 첫 판단 알림 상자 굵은 요지 줄): 그 줄은 한 알림 글(role alert·status 한 칸)의 첫 부분이지 뒤 글 덩이를 나누는 절 머리가 아니라
+  지금처럼 머리글로 매기지 않는 것이 같습니다 — 앱 코드 0, 가드 headings346 KEEP 표(까닭 글을 「502차 풂 — H42 시험 2」로). h3 시작은 492차 결정 그대로.**
 - 재발 막기: 새 `tests/app/headings346.test.ts` — src의 머리글 자리 수·머리 꼴 class 줄(품음·까닭)과 실제 앱 상태 열여섯의 패널 밖 머리글 표·패널 절마다 h3 하나·①~⑤를 고정하고
   꾸민 꼴 여덟을 잡는지 봅니다(로컬 약 1초). `tests/app/names316.test.ts`의 「모형 화면 첫 제목 h3(사용자 결정 거리)」에 측정 띠 기록 머리를 더했습니다.
 - CI(시험 중 콘솔 잡음): 345차 PR 실행 조각 다섯 로그 1,534줄 가운데 vitest 콘솔 묶음은 55줄(3.6% — stdout 18묶음 모두 시험이 일부러 남기는 측정 줄, stderr 0)이고,
@@ -6788,6 +6795,21 @@ NaN이 들거나 알림 없이 다른 방향으로 바뀌는지 — 를 시험�
 - 고침: 견줄 열쇠만 `normalize('NFC').toLowerCase()`로 맞췄습니다(이름 글자는 받은 그대로 — 첫 이름은 NFD도 그대로, 뒤 이름만 「이름(2)」).
 - 시험: `tests/convert/zipnames476.test.ts`(it 10 — `it.each` 표 둘; 고치기 전 실패 6, 파일 0.82 s·시험 8 ms라 무게표에 넣지 않음). 무게 없는 시험 파일 2 → 3.
 - 크기: 첫 화면 조각·해석 워커 그대로(변환 쪽만 — 수정일 빌드로 확인).
+
+502차는 리드가 정한 주제(490차 목록에서 501차가 푼 `?` AltGr 자판 다음 셋 — 진행 막대 단계 낱말·가르개 「px」 낱말·알림 굵은 요지 줄)를 근거로 풀었습니다
+(앱 코드·스타일·사전·코어·워크플로 그대로, 새 시험 0 — 시험 한 파일의 까닭 글·README). 같은 목록 줄의 「h3 시작」은 492차가 이미 결정해(WAI 튜토리얼 Headings) 덧말만 달았습니다.
+- ① 진행 막대 단계 낱말(345차 판단 거리): 근거 MDN ARIA progressbar role(「Assistive technologies often present the value of `aria-valuenow` as a percentage. If this would not be
+  accurate use this property to make the progress bar value understandable.」)·MDN aria-valuetext(「only needed when the numeric value of `aria-valuenow` is not meaningful」). 여는 중 진행
+  막대는 0~100 `aria-valuenow`가 보이는 퍼센트와 같고(값 글 없음), 길이를 모르는 단계는 값을 두지 않으며(353차), 단계 낱말은 막대 옆 보이는 글이라 지금 꼴과 같아 풀림 — 가드
+  `tests/app/valuetext345.test.ts`(값 글 없음·값 42 = 보이는 「· 42%」).
+- ② 가르개 「px」 낱말(345차 판단·결정 거리): WAI-ARIA APG Window Splitter는 `aria-valuenow`(「a decimal value representing the current position of the separator」)·범위·이름만
+  정하고 값 글 문장이 없으며, MDN aria-valuetext의 단위 든 예도 기호 꼴(「8% (34 minutes) remaining」)이라 단위를 낱말로 쓰라는 근거를 못 찾았습니다 — 결정(12-11 — 원칙: 값 글은
+  다른 값 위젯과 같은 「수 + 단위 기호」 꼴(「12.3%」·「35°」·「320px」), 번역층 밖 속성에 새 원문을 두지 않음 — 345차 ② 다섯 언어 같은 기호 글). 가드 valuetext345(값 글 `${now}px`·
+  ko 값 글 꼴).
+- ③ 알림 굵은 요지 줄(346차 판단 거리): WCAG 기법 H42 시험 2(「Check that heading markup is not used when content is not a heading」)·WAI 튜토리얼 Headings(「Headings communicate
+  the organization of the content on the page」 — 같거나 높은 단계 머리글이 새 절을 엶). 알림 상자(role alert·status 한 칸)의 굵은 줄은 한 알림 글의 첫 부분이지 뒤 글 덩이를 나누는 절
+  머리가 아니라 머리글로 매기지 않는 지금 꼴과 같아 풀림 — 가드 `tests/app/headings346.test.ts` KEEP 표(까닭 글 「판단 거리」 → 「502차 풂 — H42 시험 2」, 기대 바뀜 0).
+- 크기: 앱 코드·스타일·사전을 바꾸지 않아 모든 조각이 501차 줄 그대로입니다(첫 화면 JS 123,403 B·CSS 42.49 kB).
 
 501차는 리드가 정한 주제(490차 목록에서 500차가 푼 「속성 2,000자 자름」 다음 셋 — 보이지 않는 글자 이름 셋·제목 가둠 글자·`?` AltGr 자판)를 근거로 풀었습니다
 (앱 코드 세 파일·새 시험 하나·시험 기대 한 파일·README — 스타일·사전·코어·워크플로 그대로).
@@ -13017,10 +13039,14 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 실기 확인 거리: VoiceOver·TalkBack으로 단면 위치·시야각 막대를 옮길 때 「12.3%」·「35°」 같은 단위 값이 읽히는지, 진행 막대가 퍼센트로 읽히는지 실제 기기로 듣지
     않았습니다(jsdom — 속성으로 셈). (2) 판단 거리: 단면 막대 한 걸음 0.1%, 진행 막대 값 글의 단계 낱말, 가르개 「px」 읽힘. (3) 344차 남은 것은 그대로입니다(위 344차 줄).
     **풀림(490차 — 근거 WAI-ARIA APG Slider 키보드(화살표 한 걸음·Page Up/Down 더 큰 걸음·Home·End); (2)의 첫 판단 단면 막대 한 걸음): 지금 0.1%·10%·끝이 그 꼴과 같음 — 위 "개발"의 345차 덧말, 가드 valuetext345. 단계 낱말·「px」 낱말은 남음.**
+    **502차: 진행 막대 단계 낱말은 풀림 — 같음(MDN progressbar role — 값이 퍼센트로 정확하면 값 글 없음), 가르개 「px」 낱말은 결정(12-11 — 원칙: 값 글은 「수 + 단위 기호」 꼴,
+    번역층 밖 속성에 새 원문 0) — 위 "개발"의 345차 덧말, 가드 valuetext345.**
   - (346차 보이는 머리글·시험 중 콘솔 잡음) 그림 저장 창 제목과 측정 띠 기록 머리를 머리글로 드러냈고(머리글 2·3단계 — 나머지 머리 꼴 칸은 머리글이거나 품거나 까닭이 있음),
     새로 고침을 누르는 시험이 jsdom 탐색 알림을 받아 세게 해 CI 로그의 묶음 밖 잡음 77줄을 거뒀습니다(위 "개발"의 346차).
     남은 것: (1) 실기 확인 거리: VoiceOver 로터·NVDA H 키로 정보 탭·패널 절·그림 저장 창·측정 기록 머리를 옮겨 다니는지 실제 화면 읽기 프로그램으로 듣지 않았습니다(jsdom — 속성으로 셈).
     (2) 판단 거리: 알림 상자 굵은 요지 줄, 처음 화면 사실 줄의 굵은 머리말, 시험 측정 줄을 실패 글에만 남길지, setupFiles 콘솔 알림 꼴. (3) 345차 남은 것은 그대로입니다(위 345차 줄).
+    **풀림(502차 — 근거 WCAG 기법 H42 시험 2; (2)의 첫 판단 알림 상자 굵은 요지 줄): 절 머리가 아닌 알림 글의 첫 부분이라 머리글로 매기지 않는 지금 꼴과 같음 — 위 "개발"의 346차 덧말,
+    가드 headings346. 나머지 셋은 그대로.**
   - (347차 수에 따른 말 꼴·건너뛰는 시험) 1이 될 수 있는 수 글의 영어·독일어 값을 「이름: 수」 꼴로(영어 43·독일어 37), 해석기 오류 글 수 뒤 조사를 두 꼴로 했고(여섯),
     CI가 실제로 건너뛰는 시험은 큰 모형 시간 재기 하나뿐임을 정적 시험으로 고정했습니다(위 "개발"의 347차).
     남은 것: (1) 실기 확인 거리: 영어·독일어 화면에서 인스턴스 1개·객체 1개·경고 1개·장면 1개일 때 정보 탭·패널·측정값 칸 풀이 글을 실제 브라우저로 보지 않았습니다(사전 판정·jsdom).
@@ -13721,8 +13747,8 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 덧말 없는 앱 쪽 거리(주제 — 그 줄은 위 "개발"·"남은 일"에서 낱말로 찾음): 큰 모형 나눠 올리기 「취소」(491차 풂)·그림 저장 2배 캔버스 상한(491차 풂)·글 크기 px → rem(491차 풂)·
     나무 4000줄 다시 그리기(492차 풂)·영역 이름(ARIA in HTML)(492차 풂)·받지 않은 측정값 글 좁힘(492차 풂)·뒤로·자물쇠 그림과 표준 뷰 메뉴(493차 풂)·손가락 + 하드웨어 키보드 Enter 초점(493차 풂)·3D 위 반투명 경계 2.54(493차 풂)·
     측정 띠 dx·dy·dz 풀이(494차 풂)·새 판 띠 DOM 끝 z(494차 풂)·줄 간격 1.5와 문단 틈(494차 풂)·면·모서리 경로(495차 풂)·되돌리기 남은 시간과 안내 기억 지워짐(497차 풂)·측정값 칸 예시와 손가락 풍선(498차 풂)·랜드마크 셋(498차 풂)·기술 낱말 풀이와
-    한국어로 남는 둘째 문장(498차 풂)·vcb 시험 기본 지역(TZ·LANG 문단)(500차 풂)·숨은 대상 이름(500차 풂)·창 조각 받는 동안 거둘 길(499차 풂)·속성 2,000자 자름(500차 풂)·보이지 않는 글자 이름 셋(501차 풂)·제목 가둠 글자(501차 풂)·`?` AltGr 자판(501차 풂)·진행 막대 단계 낱말·가르개 「px」 낱말·h3 시작과
-    알림 굵은 요지 줄·`Intl.PluralRules`·CSP `<meta>`·새 단축키(F7·Ctrl+T)·목록 가상화와 노드 5만·첫 문서 99% 머묾·서버 이름과 `filename*`·좌표 자릿수와 반올림 경계·권한 거절 글·
+    한국어로 남는 둘째 문장(498차 풂)·vcb 시험 기본 지역(TZ·LANG 문단)(500차 풂)·숨은 대상 이름(500차 풂)·창 조각 받는 동안 거둘 길(499차 풂)·속성 2,000자 자름(500차 풂)·보이지 않는 글자 이름 셋(501차 풂)·제목 가둠 글자(501차 풂)·`?` AltGr 자판(501차 풂)·진행 막대 단계 낱말(502차 풂)·가르개 「px」 낱말(502차 풂)·h3 시작(492차 풂)과
+    알림 굵은 요지 줄(502차 풂)·`Intl.PluralRules`·CSP `<meta>`·새 단축키(F7·Ctrl+T)·목록 가상화와 노드 5만·첫 문서 99% 머묾·서버 이름과 `filename*`·좌표 자릿수와 반올림 경계·권한 거절 글·
     칸 없는 치수와 긴 칸 첫 바이트·평행 높이 1e-300·269차 남은 것(폴더 영어 까닭·blur 덮개·그림 끌기 덮개)·272차 탭만 숨음·진척 막대 칸 테두리·277차 인쇄 모양·storage 듣개 하나·
     CP949 한 줄·좌표 단위와 소수(360차)·줄이기 켜도 재생 간격·측정 기록 지우기 되돌리기·걷기 위아래 단추·목록 항목 칸·공유 사본 쓸기 시계·크기 칸 깨진 절·넣은 화면과 설치 앱
     빈 목록 알림·✕ 한 줄 지우기·사본 지움 설계와 저절로 다시 받기·다른 탭 테마·해석기 값 갈래(SketchUp이 그 값을 만드는지 근거 없음 — 숨긴 것 태그 셈·배치 배율 0 등).
@@ -13795,6 +13821,13 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 490차 줄 목록의 「진행 막대 단계 낱말」부터(가르개 「px」 낱말·h3 시작과 알림 굵은 요지 줄 …) 그대로. (2) 실제 브라우저·운영 체제로는 확인하지 않았습니다(jsdom) —
     `?`를 AltGr·Option으로만 치는 실제 자판 이름, 보이지 않는 글자뿐인 이름의 그림 저장을 운영 체제가 받는 이름. (3) 찾기는 이름·찾는 글 모두에서 기본 무시 글자를 빼므로 U+200C가 든
     찾는 글이 U+200C 없는 이름도 찾습니다(맞는 것이 늘기만 — Firefox는 찾는 글에 없는 것만 건너뜀).
+  - (502차 — 리드가 정함, 490차 목록에서 501차 다음 셋) 진행 막대 단계 낱말(풀림 — 같음: MDN ARIA progressbar role — 값이 퍼센트로 정확하면 값 글 없음, 단계는 옆 보이는 글;
+    가드 valuetext345), 가르개 「px」 낱말(결정(12-11 — 원칙: 값 글은 다른 값 위젯과 같은 「수 + 단위 기호」 꼴, 번역층 밖 속성에 새 원문 0): APG Window Splitter·MDN aria-valuetext가
+    단위 낱말을 요구하지 않음; 가드 valuetext345), 알림 굵은 요지 줄(풀림 — 같음: WCAG 기법 H42 시험 2 — 절 머리가 아닌 알림 글은 머리글로 매기지 않음; 가드 headings346 —
+    까닭 글만 맞춤)(위 "개발"의 502차). h3 시작은 492차 결정 그대로. 앱 코드 0, 새 시험 0 — 무게 없는 시험 파일 5 그대로.
+    남은 것: (1) 490차 줄 목록의 `Intl.PluralRules`부터(CSP `<meta>`·새 단축키(F7·Ctrl+T) …) 그대로. (2) 실제 화면 읽기 프로그램으로 「320px」·진행 막대 퍼센트·알림 낭독을 듣지
+    않았습니다(jsdom — 속성으로 셈; 345·346차 (1) 실기 확인 거리 그대로). (3) 다음 후보: MDN progressbar role의 「If the progress bar is describing the loading progress of a particular
+    region of a page, include the `aria-describedby` attribute … and set the `aria-busy` attribute to `true` on the region」 — 여는 동안 3D 보기 영역의 aria-busy는 이번에 세지 않았습니다.
   - (460차 — 작업자가 고름, 파일을 바꿔도 남는 상태) 새 문서의 외곽선 굵기는 스타일에 굵기가 없으면 기본 2로 둡니다(위 "개발"의 460차 — `tests/app/profilewidth460.test.ts`).
     남은 것: (1) 결정 거리: 같은 파일 안에서 장면 스타일이 굵기를 기억하지 않을 때 앞 장면 굵기를 이어 가는 것(SketchUp 장면 스타일 동작 근거 없음).
     **결정(12-10 — 그대로: SketchUp은 장면이 스타일을 저장하지 않으면 지금 스타일을 그대로 씁니다.)**
