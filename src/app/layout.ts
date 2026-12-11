@@ -60,18 +60,28 @@ function storage(): StorageLike | null {
   }
 }
 
-export function readLayout(s: StorageLike | null = storage()): StoredLayout {
+/**
+ * 488차: 저장 읽기 한 곳 — 아는 칸(유한한 수만)과 모르는 칸(이 앱보다 새 판 탭이 더한 칸 — 다시 쓸 때 그대로 낸다, `__proto__`는 빼고).
+ * 486차 안내 기억(guidestore)과 같은 꼴(Protocol Buffers Unknown Fields). 전에는 아는 칸만 돌려줘 storeLayout이 새 판 칸을 지웠다
+ */
+function readStored(s: StorageLike | null): { known: StoredLayout; rest: Record<string, unknown> } {
   try {
     const raw = s?.getItem(LAYOUT_KEY);
-    if (!raw) return {};
+    if (!raw) return { known: {}, rest: {} };
     const o = JSON.parse(raw) as Record<string, unknown>;
-    const out: StoredLayout = {};
-    if (typeof o.panelWidth === 'number' && Number.isFinite(o.panelWidth)) out.panelWidth = o.panelWidth;
-    if (typeof o.sheet === 'number' && Number.isFinite(o.sheet)) out.sheet = o.sheet;
-    return out;
+    const known: StoredLayout = {};
+    if (typeof o.panelWidth === 'number' && Number.isFinite(o.panelWidth)) known.panelWidth = o.panelWidth;
+    if (typeof o.sheet === 'number' && Number.isFinite(o.sheet)) known.sheet = o.sheet;
+    const keep = typeof o === 'object' && !Array.isArray(o);
+    const rest = keep ? Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'panelWidth' && k !== 'sheet' && k !== '__proto__')) : {};
+    return { known, rest };
   } catch {
-    return {};
+    return { known: {}, rest: {} };
   }
+}
+
+export function readLayout(s: StorageLike | null = storage()): StoredLayout {
+  return readStored(s).known;
 }
 
 /**
@@ -79,8 +89,18 @@ export function readLayout(s: StorageLike | null = storage()): StoredLayout {
  * 292차: 썼으면 true(못 쓰면 이번 창에서만 — 부르는 쪽이 못 쓴 칸을 다음 쓰기에 함께 넘긴다)
  */
 export function storeLayout(l: StoredLayout, s: StorageLike | null = storage()): boolean {
+  // 488차: 모르는 칸(rest)도 그대로 낸다(아는 칸은 읽은 값 위에 넘긴 칸). 다시 쓸 수 없을 만큼 깊은 모르는 칸(JSON.stringify RangeError —
+  // 301차 깊은 중첩 견딤)이면 모르는 칸만 빼고 쓴다(크기 저장이 막히지 않게)
+  const { known, rest } = readStored(s);
+  const next = { ...known, ...l };
+  let text: string;
   try {
-    s?.setItem(LAYOUT_KEY, JSON.stringify({ ...readLayout(s), ...l }));
+    text = JSON.stringify({ ...rest, ...next });
+  } catch {
+    text = JSON.stringify(next);
+  }
+  try {
+    s?.setItem(LAYOUT_KEY, text);
     return !!s;
   } catch {
     /* 저장소를 못 쓰면 이번 창에서만 */
