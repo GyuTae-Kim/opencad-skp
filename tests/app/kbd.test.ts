@@ -1487,7 +1487,10 @@ describe('여는 중 덮개 「취소」에 둔 초점을 덮개가 숨을 때 3
     // 앱 원문: 「취소」 click·Esc(덮개가 보이는 동안 keyAction → cancelOpen)·openBlob 끝(다 열림·실패)이 모두 setBusy(null), 덮개를 숨기는 줄은 하나,
     // 갈 곳은 알림 ✕와 같은 곳(44차)이고 처음 화면 첫 버튼은 「파일 열기」
     expect(app).toContain("cancelBtn.addEventListener('click', () => this.cancelOpen());");
-    expect(app).toMatch(/cancelOpen\(\): void \{\n\s*this\.openSeq\+\+;\n\s*this\.client\.cancel\(\);\n\s*this\.parsingSeq = 0;\n\s*this\.setBusy\(null\);\n\s*\}/);
+    // 491차: 큰 모형을 나눠 올리는 단계는 덮개만 걷는 갈래가 앞에 섬(uploadclose491) — 두 갈래 모두 setBusy(null)로 숨김
+    expect(app).toMatch(
+      /cancelOpen\(\): void \{\n(?:\s*\/\/[^\n]*\n)*\s*if \(this\.uploadSeq && this\.uploadSeq === this\.openSeq\) \{\n\s*this\.uploadSeq = 0;\n\s*this\.setBusy\(null\);\n\s*return;\n\s*\}\n\s*this\.openSeq\+\+;\n\s*this\.client\.cancel\(\);\n\s*this\.parsingSeq = 0;\n\s*this\.setBusy\(null\);\n\s*\}/,
+    );
     expect(app).toMatch(/act\.kind === 'cancelOpen'\) \{\n\s*ev\.preventDefault\(\);\n\s*ev\.stopPropagation\(\);\n\s*this\.cancelOpen\(\);\n/);
     expect(app).toContain('if (seq === this.openSeq) this.setBusy(null);');
     expect(app.match(/\.busy\.hidden = /g)).toHaveLength(1);
