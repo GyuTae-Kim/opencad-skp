@@ -2539,6 +2539,18 @@ export class SkpViewerApp implements PanelHost {
     // 322차(WCAG 2.2.2·4.1.3): 장면 재생 동안은 패널 아래 띠의 알림을 끈다 — 장면마다 패널을 다시 그려 버튼 줄(251차 — 늘 새 마디)을 다시 넣어 같은 글을
     // 장면마다 읽었다(끌 길은 재생을 멈추는 것뿐). 재생 시작·장면마다(패널 다시 그리기 앞)·멈춤에 이 줄을 지나 멈추면 다시 켠다
     this.panel.foot.setAttribute('aria-live', this.sliding ? 'off' : 'polite');
+    // 480차(WAI-ARIA APG Tabs·Carousel — 고른 탭은 있던 탭의 aria-selected·tabindex로): 재생 중(▶가 이미 ■)이고 탭 이름이 같으면 줄을 새로 짓지 않고
+    // 고른 탭만 바꾼다 — 전에는 장면마다 새로 지어 초점이 ▶·장면 탭에 있으면 같은 자리 새 단추로 옮겨 화면 낭독기가 장면마다 다시 읽었다
+    const old = [...el.querySelectorAll<HTMLElement>('.scene-tab')];
+    if (this.sliding && d && el.querySelector('.scene-play.on') && old.length === d.pages.length && old.every((b, i) => b.textContent === (d.pages[i]!.unnamed ? uiText(d.pages[i]!.name) : d.pages[i]!.name))) {
+      old.forEach((b, i) => {
+        b.classList.toggle('on', d.page === i);
+        b.tabIndex = d.page === i ? 0 : -1;
+        b.setAttribute('aria-selected', String(d.page === i));
+      });
+      el.querySelector('.scene-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
     el.innerHTML = '';
     el.hidden = !d || !d.pages.length;
     if (!d) return;

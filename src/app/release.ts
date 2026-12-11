@@ -62,6 +62,12 @@ export const RAW_RESTORE_LANES = 4;
 /** 문맥을 잃었을 때 */
 export const CONTEXT_LOST_TITLE = '3D 그래픽을 다시 준비하는 중입니다';
 export const CONTEXT_LOST_TEXT = '브라우저가 그래픽 장치를 잠시 놓았습니다. 되찾는 대로 모형을 다시 그립니다.';
+/**
+ * 480차(WebGL 규격 — 문맥 되돌림은 「Await a restorable drawing buffer」로 기한이 없어 브라우저가 끝내 되돌려 주지 않을 수 있다): 잃은 뒤 이만큼 되찾지 못하면
+ * 잃음 안내 글을 할 일로 바꾼다(전에는 「되찾는 대로」가 끝까지 남아 할 일 안내가 없었다). 되찾거나 없애면 시계를 거두고, 잃을 때마다 새로 건다
+ */
+export const CONTEXT_STUCK_MS = 10_000;
+export const CONTEXT_STUCK_TEXT = '브라우저가 그래픽 장치를 아직 되돌려 주지 않았습니다. 계속 이대로면 페이지를 새로 고친 뒤 파일을 다시 여세요.';
 /** 놓아 올린 문서: 되찾은 뒤 무늬를 다 올릴 때까지(앱이 쥐어 둔 색 바꾼 무늬를 다시 손질하고 코어가 놓은 그림을 다시 푸는 동안 — 30차부터 코어 끝 알림까지) */
 export const RESTORE_TITLE = '무늬를 다시 준비하는 중입니다';
 export const RESTORE_TEXT = '메모리를 아끼려고 놓아 둔 무늬 그림을 다시 만듭니다. 그동안 그 무늬 면은 평균색으로 보입니다.';
@@ -334,6 +340,9 @@ export class ContextWatch {
   private gen = 0;
   /** 261차: 다시 주기 차례(fill·start마다 하나 오른다) — 손질 결과를 주는 사이 또 잃었다 되찾으면 앞 차례의 결과 주기가 늦게 끝나 새 차례 몫을 끝내지 않게 */
   private round = 0;
+  /** 480차: 잃은 뒤 할 일 안내로 바꾸는 시계와 지금 잃음 안내 글(새 문서가 다시 띄울 때도 같은 글) */
+  private stuck: ReturnType<typeof setTimeout> | undefined;
+  private lostText = CONTEXT_LOST_TEXT;
   private readonly offs: (() => void)[];
 
   constructor(
@@ -360,7 +369,7 @@ export class ContextWatch {
     if (this.state !== 'lost') this.state = 'ok';
     // 299차: 잃은 동안 연 새 문서 — 앱은 새 문서마다 앞 문서의 알림을 닫고 먼저 앞 문서를 거둔다(app.ts setDoc closeNotice → setSource(null)).
     // 그때 잃음 안내를 다시 띄운다(전에는 새 문서가 빈 3D 보기에 아무 안내 없이 되찾을 때까지 남았다). 놓아 올린 문서의 둘째 부름(src)은 이미 떠 있어 다시 띄우지 않는다
-    else if (!src) this.ui.show('info', CONTEXT_LOST_TITLE, CONTEXT_LOST_TEXT);
+    else if (!src) this.ui.show('info', CONTEXT_LOST_TITLE, this.lostText);
     // 61차: 해석 워커가 첫 그림 뒤로 미룬 색 바꾸기가 있으면 곧바로 손질해 준다
     if (src) this.fill();
   }
@@ -418,6 +427,7 @@ export class ContextWatch {
 
   dispose(): void {
     for (const off of this.offs) off();
+    clearTimeout(this.stuck);
     // 299차: 없애는 거두기는 잃은 동안이어도 잃음 안내를 다시 띄우지 않는다(setSource)
     this.state = 'ok';
     this.setSource(null);
@@ -427,10 +437,18 @@ export class ContextWatch {
     this.state = 'lost';
     // 미룬 손질을 주던 중이면 되찾을 때 문맥 복구 길(start)이 잇는다(받은 손질은 쥐었다가 준다)
     this.filling = false;
+    this.lostText = CONTEXT_LOST_TEXT;
+    clearTimeout(this.stuck);
+    this.stuck = setTimeout(() => {
+      if (this.state !== 'lost') return;
+      this.lostText = CONTEXT_STUCK_TEXT;
+      this.ui.show('info', CONTEXT_LOST_TITLE, CONTEXT_STUCK_TEXT);
+    }, CONTEXT_STUCK_MS);
     this.ui.show('info', CONTEXT_LOST_TITLE, CONTEXT_LOST_TEXT);
   }
 
   private restored(need: ContextRestoreNeed): void {
+    clearTimeout(this.stuck);
     this.ui.refresh();
     // 안내는 코어 끝 알림(done)에 거둔다 — 그때까지 다시 올리는 중
     this.state = 'restoring';
