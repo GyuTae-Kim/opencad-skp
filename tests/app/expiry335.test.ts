@@ -320,8 +320,12 @@ async function fresh(list: [name: string, ago: number, size: number][]): Promise
 
 /** 판단 거리(고치지 않음): [자리, 지금 꼴, 까닭] — 아래 실제 앱·소스 값과 같은지 견준다 */
 const JUDGE: [place: string, now: boolean, why: string][] = [
-  ['되돌리기 알림 — 남은 시간 글', false, '맴돌기·초점·숨은 탭 동안 멈추고 10초로 돌아감 — 남은 초를 매초 바꿔 말하면 끼어듦(331차), 새 원문·live 바꿈이 필요해 판단 거리'],
-  ['파일별 안내 기억 — 브라우저 지움·40개 넘침을 알리는 글', false, '저장 실패 알림만 있음 — 기억한다는 안내 자체가 없어 「다시 열면 있겠지」 믿음이 생기지 않음, 알리려면 측정 도움 글에 새 원문(결정 거리)'],
+  // 497차 풀림(WCAG 2.2.6 Understanding 「Timeouts should be displayed to the user once at the beginning … and not at each step」): 매초 바꾸지 않고(그대로) 몇 초인지는
+  // 지운 알림에 한 번 — 「10초 안에 되돌릴 수 있습니다.」(새 원문 — pan497). 지금 꼴 false → true
+  ['되돌리기 알림 — 남은 시간 글', true, '지운 알림 글에 「10초 안에 되돌릴 수 있습니다.」 한 번 — 맴돌기·초점·숨은 탭 동안 멈추고 10초로 돌아가며 남은 초를 매초 바꿔 말하지 않음(331차 끼어듦 — 그대로)'],
+  // 497차 풀림 — 같음(같은 Understanding 2.2.6 「keep the user data for at least 20 hours」·「only applies to timeouts that are within the content provider's knowledge or control」):
+  // 안내 기억은 시간으로 지우지 않고(40개 넘침은 개수) 브라우저 지움은 앱 밖이라 알릴 시간 제한이 아님 — 지금 꼴 그대로
+  ['파일별 안내 기억 — 브라우저 지움·40개 넘침을 알리는 글', false, '저장 실패 알림만 있음 — 시간으로 지우지 않아 2.2.6 알릴 시간 제한이 아님(497차 풀림 — 같음), 브라우저 지움은 앱이 알 수 없음'],
   ['기억한 설정이 지워지면 기본값 — 칸에 보임', true, '테마·패널 크기·안내 보이기·파일 배경·문자 키는 지워지면 기본값으로 돌아가 그 칸·화면에 보인다'],
 ];
 

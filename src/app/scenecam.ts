@@ -13,7 +13,7 @@
  * - 맞춰 보기(view.ts)와 3D 보기 덧그림 층(overlay.ts)도 같은 값으로 다시 내보낸다(둘 다 코어 camera를 값으로 쓰고 뷰어가 있을 때만 쓴다).
  * 226차까지는 이 셋이 첫 화면 그래프에 있어 코어 camera(코어 뷰어가 쓰는 궤도·이동·확대 함수까지 모듈 글 통째로)와 그것이 끌어오는 math·bounds가 첫 화면 조각에 실렸다.
  * 처음 화면에서 부르는 sameSceneFit(보기 기록 필드 초기값)과 doc.ts가 부르는 읽기 함수는 pages.ts에 남긴다.
- * - 318차: 표준 뷰 메뉴 항목(viewMenu — 표준 뷰 차례 VIEW_MENU와 끝의 확대·축소). 메뉴는 문서·뷰어가 있을 때만 열려 이 조각이 늘 있다.
+ * - 318차: 표준 뷰 메뉴 항목(viewMenu — 표준 뷰 차례 VIEW_MENU와 끝의 확대·축소, 497차 화면 옮기기 넷 — panView). 메뉴는 문서·뷰어가 있을 때만 열려 이 조각이 늘 있다.
  * - 323차: 좁은 화면 단면 메뉴 항목(sectionMenu — 같은 까닭: 첫 화면 조각에 건너뛰기 링크 자리).
  * - 332차: 보기 설정 메뉴 항목(moreMenu — 첫 화면 JS 덜기: 여는 중 메뉴 닫기·알림 상자 초점 두 고침 자리).
  * 규칙은 비공개 참조 뷰어의 카메라·장면 코드와 그쪽 형식 명세에서 옮겼다.
@@ -184,10 +184,24 @@ export function moreMenu(app: MoreMenuHost, phone: boolean, touch: boolean, mode
 }
 
 /**
- * 표준 뷰 메뉴 항목(앱 toggleViewMenu): 표준 뷰(키 글자 안내 — 코어 viewKeyOf)와 끝에 확대·축소.
+ * 497차(WCAG 2.5.7 끄는 동작 — STEP 501차 꼴): 모형을 화면에서 오른쪽(dx > 0)·위(dy > 0)로 화면 높이의 dx·dy배 옮긴 카메라.
+ * 대상점(눈도 함께)을 화면 축(코어 cameraBasis — 굴림 포함)의 반대쪽으로 옮긴다 — 끌기와 같은 방향, 보는 방향·거리·굴림·렌즈 이동(2점 투시)은 그대로.
+ * 화면 높이 = 2·distance·tan(fovY/2)(원근은 대상점 깊이에서, 평행은 화면 그대로 — 코어 CameraState 주석 「반높이 = distance·tan(fovY/2)」)
+ */
+export function panView(c: CameraState, dx: number, dy: number): CameraState {
+  const { right, up } = cameraBasis(c);
+  const h = 2 * c.distance * Math.tan(c.fovY / 2);
+  const t = c.target;
+  return { ...c, target: [t[0] - (right[0] * dx + up[0] * dy) * h, t[1] - (right[1] * dx + up[1] * dy) * h, t[2] - (right[2] * dx + up[2] * dy) * h] };
+}
+
+/**
+ * 표준 뷰 메뉴 항목(앱 toggleViewMenu): 표준 뷰(키 글자 안내 — 코어 viewKeyOf)와 끝에 확대·축소·화면 옮기기 넷.
  * 318차(WCAG 2.5.1 몸짓): 휴대폰에서 3D 보기 확대·축소가 두 손가락 집기뿐이었다(휠·Ctrl+휠이 없다) — 한 번 누름 「확대」·「축소」(NC 304차 꼴, 코어 zoomBy:
  * 대상점 둘레 거리만 0.8배·1.25배 — 방향·대상점·투영 그대로). 두 손가락 집기처럼 장면 재생을 멈추고 「보기를 움직였음」으로 둔다.
- * 걷는 중에는 두지 않는다(앞뒤는 조이스틱·키 — 코어 zoomBy는 부딪힘·중력 밖으로 눈을 옮긴다). 첫 화면 JS 여유가 없어 메뉴 만들기째 이 조각에 둔다
+ * 걷는 중에는 두지 않는다(앞뒤는 조이스틱·키 — 코어 zoomBy는 부딪힘·중력 밖으로 눈을 옮긴다). 첫 화면 JS 여유가 없어 메뉴 만들기째 이 조각에 둔다.
+ * 497차(WCAG 2.5.7·2.5.1 — 179차 후보 「임의 자리 옮기기는 두 손가락만」): 임의 화면 이동도 오른쪽·가운데 끌기와 두 손가락 끌기뿐이었다 — 확대·축소 다음에
+ * 「모형을 왼쪽으로」·「오른쪽으로」·「위로」·「아래로」(모형이 그쪽으로, 끌기와 같은 방향 · 화면 높이의 1/5씩 — panView). 확대·축소와 같은 갈래(걷는 중 없음·재생 멈춤·「보기를 움직였음」)
  */
 export function viewMenu(app: ViewMenuHost): ViewMenuItem[] {
   const items = VIEW_MENU.map((v) => {
@@ -202,7 +216,20 @@ export function viewMenu(app: ViewMenuHost): ViewMenuItem[] {
     app.userMoved = true;
     app.viewer?.zoomBy(factor);
   };
-  items.push({ label: '확대', sep: true, run: zoom(0.8) }, { label: '축소', run: zoom(1.25) });
+  const pan = (dx: number, dy: number) => (): void => {
+    app.stopSlideshow();
+    app.userMoved = true;
+    const v = app.viewer;
+    if (v) v.setCamera(panView(v.getCamera(), dx, dy));
+  };
+  items.push(
+    { label: '확대', sep: true, run: zoom(0.8) },
+    { label: '축소', run: zoom(1.25) },
+    { label: '모형을 왼쪽으로', run: pan(-0.2, 0) },
+    { label: '모형을 오른쪽으로', run: pan(0.2, 0) },
+    { label: '모형을 위로', run: pan(0, 0.2) },
+    { label: '모형을 아래로', run: pan(0, -0.2) },
+  );
   return items;
 }
 
