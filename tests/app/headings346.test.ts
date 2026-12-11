@@ -64,7 +64,8 @@ const KEEP: [string, string][] = [
   ['.phead', '패널 탭 줄·닫기'],
   ['.titlebar', '제목 막대'],
   ['.busy-title', '여는 중 진행 값 글(aria-live)'],
-  ['.notice-text > b', '알림(alert·status) 요지 첫 줄 — 알림 낭독의 일부(판단 거리)'],
+  // 502차: 판단 거리를 풂 — WCAG 기법 H42 시험 2 「heading markup is not used when content is not a heading」(이 줄은 한 알림 글의 첫 부분이지 절 머리가 아님)
+  ['.notice-text > b', '알림(alert·status) 요지 첫 줄 — 알림 낭독의 일부(502차 풂 — H42 시험 2)'],
   ['.facts b', '처음 화면 사실 줄 안 머리말(지원 형식 — NC와 같은 판단 거리)'],
   ['.mb-value', '측정·고른 것·카메라 띠 값 글'],
   ['.pfoot b', '패널 아래 띠(aria-live) 값 줄 머리말·측정 값'],
