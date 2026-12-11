@@ -87,7 +87,7 @@ describe('323차 소스 글 — 건너뛰기 링크 꼴(다)(마)(사)', () => {
     c.see(`시험 틀: keypick.ts 자름 꼴 ${want.length}(여덟)`, want.length === 8);
     const got = hidden ? [...hidden].map(([k, v]) => `${k}:${v}`).sort() : [];
     c.see(`숨김 규칙 ${got.join(';')} — keypick.ts ${want.join(';')}`, JSON.stringify(got) === JSON.stringify(want));
-    // z: 제목 막대 글(위치 없음) 위, 3D 보기 위 덮개·창·알림 상자(알림·그림 저장 창 6·진행·새 판 띠 7·초점 든 칸 8)와 사용자가 연 층(메뉴 50·바로 가기 안내 60·끌기 덮개 100·언어 목록) 밑
+    // z: 제목 막대 글(위치 없음) 위, 3D 보기 위 덮개·창·알림 상자(알림·그림 저장 창 6·진행 7·새 판 띠 8·초점 든 칸 9 — 494차)와 사용자가 연 층(메뉴 50·바로 가기 안내 60·끌기 덮개 100·언어 목록) 밑
     const z = Number(base?.get('z-index'));
     const covers = ['.notice', '.export-dialog', '.busy', '.update-bar', '.stage > .notice:has(:focus-visible)', '.menu', '.sc-backdrop', '.dropcover', '.language-list'].map((s) => [s, zOf(s)] as const);
     c.see(`시험 틀: 덮개 z ${covers.map(([s, v]) => `${s} ${v}`).join(', ')}`, covers.every(([, v]) => Number.isFinite(v) && v > 0));

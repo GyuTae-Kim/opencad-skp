@@ -86,8 +86,11 @@ const STAGE_BAND: Record<string, [sel: string, band: Band]> = {
   start: ['.start', '덮개'],
   busy: ['.busy', '덮개'],
 };
-/** 결정 거리: 위 띠인데 DOM은 덮개 뒤 — 같은 z(7)인 여는 중 덮개보다 앞에 붙이면 그 밑에 그려져 보이는 화면이 바뀐다(z를 바꾸는 디자인 결정) */
-const DECIDE_STAGE = ['updateBar'];
+/**
+ * 결정 거리였던 것(332차): 새 판 띠는 위 띠인데 DOM은 덮개 뒤였다(같은 z 7인 여는 중 덮개보다 앞에 붙이면 그 밑에 그려짐).
+ * 494차 고침(WCAG 기법 C27 — 소스 차례 = 보이는 차례): 알림 상자 바로 뒤에 붙이고 z를 덮개보다 하나 크게(8 — 243차 초점 올림은 9) — 보이는 쌓임은 그대로.
+ */
+const DECIDE_STAGE: string[] = [];
 
 describe('332차 (라) 소스 글 — 차례를 바꾸는 CSS 규칙 표, 3D 보기 칸 붙이는 차례 = 보이는 위아래', () => {
   it('styles.css order·-reverse·grid 자리 규칙은 표 하나(같은 차례), .ts가 넣는 차례 바꿈 0, stage 자식은 위 → 3D 보기 → 아래(덮개·결정 거리 뺌)', () => {
@@ -119,9 +122,10 @@ describe('332차 (라) 소스 글 — 차례를 바꾸는 CSS 규칙 표, 3D 보
       const before = seq.slice(0, j).filter((m) => rank[STAGE_BAND[m]![1]] > rank[STAGE_BAND[n]![1]]);
       if (before.length) c.see(`(라) stage: ${n}(${STAGE_BAND[n]![1]} 띠)가 ${before.join('·')}(아래 띠·3D 보기) 뒤에 붙음 — 보이는 위아래와 Tab·읽는 차례가 갈림`, false);
     });
-    // 결정 거리 근거: 새 판 띠 z = 여는 중 덮개 z(같으면 DOM 뒤가 위 — 앞으로 옮기면 덮개 밑)
-    const z = (sel: string): string | undefined => base(sel).get('z-index');
-    c.see(`결정 거리 근거: .update-bar z ${z('.update-bar')}·.busy z ${z('.busy')}(같아야)·DOM 덮개 뒤`, z('.update-bar') === z('.busy') && line.indexOf('updateBar') > line.indexOf('busy'));
+    // 494차: 새 판 띠는 알림 상자 바로 뒤(위 띠끼리 — 332차 알림 상자 꼴)이고 z가 여는 중 덮개보다 커 DOM 앞이어도 덮개 위(보이는 쌓임 그대로)
+    const z = (sel: string): number => Number(base(sel).get('z-index'));
+    c.see(`494차: stage의 updateBar 자리 ${line.indexOf('updateBar')}(알림 상자 ${line.indexOf('notice')} 바로 뒤여야)`, line.indexOf('updateBar') === line.indexOf('notice') + 1);
+    c.see(`494차: .update-bar z ${z('.update-bar')} > .busy z ${z('.busy')}(덮개 위 그대로)`, z('.update-bar') > z('.busy'));
     expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
   });
 });
