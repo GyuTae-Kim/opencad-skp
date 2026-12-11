@@ -55,6 +55,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 342차: 이름은 가둘 글이면 FSI…PDI로(isolateText — bidi342), 가름 글자는 그대로
     ['`최근 문서에서 지우기: ${isolateText(e.name)}`', 'dict'],
     ['`${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`', 'dict'],
+    // 485차: 느린 받기의 받은 바이트 / 전체(사전 틀 「파일 받는 중 · {0} / {1}」 — 넷 모두)
+    ['`파일 받는 중 · ${formatBytes(got)} / ${formatBytes(total)}`', 'dict'],
     ["uiText(measureLine(m, d.units, mm))).join('\\n')", 'code'],
     ["title: [name, pg.description].filter(Boolean).join('\\n')", 'file'],
     ['`앱 설정 · 테마: ${label}', 'dict'],
@@ -228,8 +230,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
         counts[verdict] += n;
       }
     // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15 — 417차 사전 +1(index.ts 카메라 알림 수 꼬리)
-    // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2
-    expect(counts).toEqual({ dict: 53, same: 29, num: 14, file: 17, code: 17 });
+    // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체)
+    expect(counts).toEqual({ dict: 54, same: 29, num: 14, file: 17, code: 17 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

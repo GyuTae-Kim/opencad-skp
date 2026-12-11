@@ -62,3 +62,25 @@ export function parseLaunch(search: string, base: string): LaunchRequest {
   if (params.has('sample')) return { kind: 'sample' };
   return { kind: 'none' };
 }
+
+/**
+ * 485차: 설치 앱 launchQueue로 파일 없이 온 주소(launch_handler focus-existing — 열린 창은 그대로, targetURL만)를 처음 열 것으로 넘기는 처리(main.ts).
+ * 첫 시작에도 쪽 주소와 같은 targetURL이 온다(Web App Launch 규격 — 모든 시작이 LaunchParams를 넣음) — 그 하나는 건너뛴다(처음 launch가 이미 엶).
+ * 다른 주소·두 번째 같은 주소는 parseLaunch 그대로, 열 것 없는 주소(앱 아이콘으로 다시 켬)는 부르지 않는다. 전에는 창만 앞으로 오고 ?open=을 열지 않았다
+ */
+export function launchTargets(first: string, base: string, go: (req: LaunchRequest) => void): (url: string) => void {
+  let pending: string | null = first;
+  return (url) => {
+    const again = url === pending;
+    pending = null;
+    if (again) return;
+    let search: string;
+    try {
+      search = new URL(url).search;
+    } catch {
+      return;
+    }
+    const req = parseLaunch(search, base);
+    if (req.kind !== 'none') go(req);
+  };
+}

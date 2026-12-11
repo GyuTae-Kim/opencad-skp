@@ -64,7 +64,8 @@ const VOID_SITES: Record<string, How> = {
   },
   // P6 최근 목록 다시 그리기·저장·남은 공유 사본 지우기. 375차: 탭이 다시 보일 때 처음 화면 목록 다시 그리기 하나(조이스틱 숨김 듣기의 보임 갈래 — recenttime375)
   'app.ts this.refreshRecent': { n: 4, inner: [LIST] },
-  'app.ts this.keepRecent': { n: 1, inner: [KEEP_RECENT] },
+  // 485차 +1: 주소로 연 파일도 최근 문서에(openUrl — 파일 열기와 같은 keepRecent의 catch)
+  'app.ts this.keepRecent': { n: 2, inner: [KEEP_RECENT] },
   'app.ts this.recent.sweepShared': { n: 1, inner: [['src/app/recent.ts', 'sweepShared']] },
   // P3 최근 문서 다시 열기
   'app.ts this.openRecent': { n: 1, inner: [['src/app/recent.ts', 'open'], OPEN_BLOB] },
@@ -92,8 +93,8 @@ const VOID_SITES: Record<string, How> = {
   'exporter.ts run': { n: 1, inner: [['src/app/exporter.ts', 'run', /\} catch \(e\) \{[\s\S]*\} finally \{/]] },
   // P17 속성 사전 칸 조각
   'infotab.ts loadAttrView': { n: 1, near: /\.then\(put, fail\)/ },
-  // P28 주소 인자 열기·P2 설치 앱 파일·P30 서비스 워커·P27 번역층
-  'main.ts app.launch': { n: 1, inner: [['src/app/app.ts', 'openSample'], ['src/app/app.ts', 'openUrl'], OPEN_BLOB, ['src/app/recent.ts', 'take'], ['src/app/recent.ts', 'sweepShared'], ['src/app/recent.ts', 'open']] },
+  // P28 주소 인자 열기·P2 설치 앱 파일·P30 서비스 워커·P27 번역층. 485차 +1: 열린 설치 앱에 링크로 온 주소(launchTargets — 같은 launch의 거절 받는 꼴)
+  'main.ts app.launch': { n: 2, inner: [['src/app/app.ts', 'openSample'], ['src/app/app.ts', 'openUrl'], OPEN_BLOB, ['src/app/recent.ts', 'take'], ['src/app/recent.ts', 'sweepShared'], ['src/app/recent.ts', 'open']] },
   // 312차: 설치 앱 파일 열기도 openFirst(여럿이면 첫 파일을 연 뒤 안내 — 거절은 openFile과 같은 길)
   'main.ts app.openFirst': { n: 1, inner: [['src/app/app.ts', 'openFirst', /await this\.openFile\(f\)/], OPEN_BLOB, KEEP_RECENT] },
   'main.ts registerServiceWorker': { n: 1, inner: [['node_modules/opencad-site-kit/pwa/client.ts', 'registerServiceWorker']], core: 'site-kit — 등록 실패를 null로(셈 밖)' },

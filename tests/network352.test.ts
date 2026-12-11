@@ -69,7 +69,8 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // 셈(352차): 주소 글이 든 시험 파일 28 — 늘면 새 파일이 시험 안 글인지 보고 이 수를 고친다(유입 ④-1 openurl +1 → 29, ⑤ wechat +1 → 30,
     // 474차 openurllang474 +1 → 31 — 시작 주소 물음 글의 예약 이름(files.example)·앱 쪽 경로뿐, 받지 않는 주소라 부르지 않음,
     // 484차 sourcelink484 +1 → 32 — 받기 실패 알림 「원래 주소 열기」의 예약 이름(files.example) 주소, 가짜 fetch가 TypeError로 거절해 부르지 않음)
-    expect(withUrl).toBe(32);
+    // 485차 launchurl485 +1 → 33 — 열린 설치 앱에 링크로 온 다른 사이트 ?open= 주소의 예약 이름(files.example — 받지 않고 갈래만 셈)
+    expect(withUrl).toBe(33);
   });
 
   it('③ Node 망 모듈·jsdom 자원 받기 0, vite.config 시험 절 environmentOptions 0 · ④ fetch·주소로 열기를 부르는 시험은 fetch 대역', () => {
@@ -99,6 +100,7 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // → 474차 17(openurllang474 — 받지 않는 주소의 까닭 알림 언어: 받기를 모두 실패로 돌리고 부른 수가 0인지 보는 가짜 fetch)
     // → 483차 18(openaddr483 — 다른 파일을 연 뒤 주소의 ?open: 예제 바이트·503을 돌려주는 가짜 fetch)
     // → 484차 20(sampleaddr484 — 다른 파일을 연 뒤 주소의 ?sample: 예제 바이트·503을 돌려주는 가짜 fetch · sourcelink484 — 받기 실패 알림의 새 창 예고: TypeError로 거절하는 가짜 fetch)
-    expect(stubs).toHaveLength(20);
+    // → 485차 21(urlopen485 — 주소로 연 파일의 최근 문서·바이트 진행: 머리·몸 조각을 정해 돌려주는 가짜 fetch)
+    expect(stubs).toHaveLength(21);
   });
 });

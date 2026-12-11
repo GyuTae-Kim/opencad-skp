@@ -521,7 +521,8 @@ describe('304차: 실제 앱 — 링크로 열기', () => {
       const ms = await launchAt(`/opencad-skp/?shared=${'k'.repeat(1 << 18)}`);
       const n = notice();
       if (!(ms < 5_000) || !n.shown || !n.title.endsWith('" 파일을 찾지 못했습니다') || where() !== '/opencad-skp/' || !idle()) bad.push(`아주 긴 열쇠: ${Math.round(ms)} ms·알림 ${n.shown}·주소 ${where().slice(0, 40)}`);
-      // 같은 ?shared=<최근 문서 id> 두 번·같은 ?open= 두 번: 최근 문서 줄 수 그대로(링크로 연 파일은 넣지 않는다 — 설계)
+      // 같은 ?shared=<최근 문서 id> 두 번·같은 ?open= 두 번: 최근 문서 줄 수가 늘지 않음 — 485차: 링크로 연 파일은 한 줄로 넣는다
+      // (SketchUp 처음 화면 최근 목록 — 어디서 온 파일이든 연 파일; 같은 링크 두 번은 같은 id라 한 줄 — tests/app/urlopen485.test.ts)
       const rows = async (): Promise<string[]> => (await mem.entries()).map((e) => e.id).sort();
       const before = await rows();
       for (let i = 0; i < 2; i++) {
@@ -529,7 +530,7 @@ describe('304차: 실제 앱 — 링크로 열기', () => {
         same(bad, `최근 문서 id ${i + 1}번째`, [app.doc?.name, notice().shown], ['kept.skp', false]);
       }
       for (let i = 0; i < 2; i++) await launchAt('/opencad-skp/?open=/opencad-skp/models/linked.skp');
-      same(bad, '(바) 최근 문서 줄', await rows(), before);
+      same(bad, '(바) 최근 문서 줄', await rows(), [...before, `linked.skp:${sample.size}`].sort());
       same(bad, '마지막 링크 열기', app.doc?.name, 'linked.skp');
     } finally {
       app.recent = saved;
