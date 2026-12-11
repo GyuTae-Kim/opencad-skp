@@ -298,7 +298,8 @@ function take(lang: Code, state: string): void {
       level: el.getAttribute('role') === 'heading' ? Number(el.getAttribute('aria-level') ?? 2) : Number(el.localName[1]),
       text: one(seen(el)),
       // 346차: 측정 띠 기록 머리(role=heading 3단계)도 패널 절 h3과 같은 모형 화면 단계 — 측정 띠는 DOM에서 패널 앞이라 그 상태의 첫 제목
-      panel: !!el.closest('aside.panel, .measure-bar'),
+      // 498차: 패널은 aside가 아니라 이름 있는 section(region — APG complementary 최상위, landmarks338)
+      panel: !!el.closest('section.panel, .measure-bar'),
       dialog: !!el.closest('[role=dialog]'),
     }),
   );

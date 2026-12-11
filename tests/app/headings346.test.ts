@@ -106,7 +106,8 @@ interface Audit {
 function audit(state: string, roots: Element[]): Audit {
   const inScope = (el: Element): boolean => !el.closest('.view-host') && shown(el);
   const all = (sel: string): Element[] => [...new Set(roots.flatMap((r) => [...(r.matches(sel) ? [r] : []), ...r.querySelectorAll(sel)]))].filter(inScope);
-  const heads: Head[] = all(HEADING).map((el) => ({ level: levelOf(el), text: one(el.textContent), where: el.closest('aside.panel') ? 'panel' : el.closest('[role=dialog]') ? 'dialog' : 'app', el }));
+  // 498차: 패널은 aside가 아니라 이름 있는 section(region — APG complementary 최상위, landmarks338)
+  const heads: Head[] = all(HEADING).map((el) => ({ level: levelOf(el), text: one(el.textContent), where: el.closest('section.panel') ? 'panel' : el.closest('[role=dialog]') ? 'dialog' : 'app', el }));
   const bad: string[] = [];
   const cells: string[] = [];
   // ② 머리 꼴 칸: 머리글이거나 머리글을 품거나 머리글 안이면 됨, 아니면 KEEP 까닭 — 머리 꼴 칸 안의 머리 꼴 칸은 바깥이 맡는다
@@ -144,7 +145,7 @@ function audit(state: string, roots: Element[]): Audit {
       : by
         ? `aria-labelledby → h${title.level} 「${one(document.getElementById(by)?.textContent)}」${document.getElementById(by) === title.el ? '' : ' — 다른 칸'}`
         : `aria-label 「${label}」 = 제목 머리글 ${title.level}단계 글${label === title.text ? '' : ' — 다름'}`;
-  return { heads, bad, cells, panelSecs: all('aside.panel section.psec').length, dialog };
+  return { heads, bad, cells, panelSecs: all('section.panel section.psec').length, dialog };
 }
 
 // ───────────────────────── 넓은 손가락 화면(names316 꼴 — 측정·고른 것 띠가 보이는 꼴) ─────────────────────────

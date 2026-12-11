@@ -228,7 +228,8 @@ interface Case {
   raw: string | null;
   /**
    * 다른 언어 화면에 남는 한국어(알려진 판단 거리 — 339차 표): 일부만 읽은 알림은 사전 틀 「파일이 잘렸거나 … 그렸습니다. {0}」이 뒤의 해석기 경고를
-   * 그대로 끼워(틀 자리 값은 옮기지 않는다 — 사이트 키트 translate) 둘째 문장 머리가 한국어로 남는다. 고치면(새 틀 열쇠·알림 글 문장마다 옮기기 — 결정 거리) 여기서 뺀다
+   * 그대로 끼워(틀 자리 값은 옮기지 않는다 — 사이트 키트 translate) 둘째 문장 머리가 한국어로 남는다. 고치면(새 틀 열쇠·알림 글 문장마다 옮기기 — 결정 거리) 여기서 뺀다.
+   * 498차가 고쳐 뺐다(문장마다 옮기기 — 지금 이 칸을 쓰는 경우 0, 새 알려진 남음이 생길 때만 쓴다)
    */
   leftKorean?: string;
   run(a: Inner): unknown;
@@ -256,7 +257,7 @@ const CASES: Case[] = [
     what: '일부만 읽음 — 해석기 까닭 글',
     title: '"f.skp" 파일의 일부만 보입니다',
     raw: RAW.inflate,
-    leftKorean: 'model.dat를 끝까지 풀지 못해 앞부분만 읽었습니다(',
+    // 498차: 알려진 한국어 남음(leftKorean 'model.dat를 끝까지 풀지 못해 앞부분만 읽었습니다(')을 뺐다 — 두 문장을 줄 바꿈으로 갈라 번역기가 줄마다 옮김(damagelang498)
     run: (a) => {
       const n = notice.damageNotice({ warnings: [WARN_DAMAGE], meta: { damaged: true } }, 'f.skp')!;
       a.showNotice('warn', n.title, n.text);

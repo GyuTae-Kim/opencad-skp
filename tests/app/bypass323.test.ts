@@ -379,7 +379,8 @@ describe('323차 실제 앱 — 건너뛰기 링크(가)(나)(다)', () => {
     let r = pressSkip();
     c.see(`누름: 기본 동작 막음 ${r.prevented}·주소 ${r.href}`, r.prevented && r.href === '그대로');
     c.see(`누른 뒤 초점 ${sig(document.activeElement)}(장면 재생)`, document.activeElement === play);
-    c.see(`영역 ${landmarks().join(', ')}(banner·main·complementary 「모형 패널」·contentinfo)`, landmarks().join() === 'banner,main,complementary:모형 패널,contentinfo' || landmarks().join() === 'banner,main,complementary:모형 패널,search:그룹·컴포넌트 찾기(이름·정의·태그),contentinfo');
+    // 498차: 패널은 main 안 이름 있는 section(region — APG complementary 최상위, landmarks338)
+    c.see(`영역 ${landmarks().join(', ')}(banner·main·region 「모형 패널」·contentinfo)`, landmarks().join() === 'banner,main,region:모형 패널,contentinfo' || landmarks().join() === 'banner,main,region:모형 패널,search:그룹·컴포넌트 찾기(이름·정의·태그),contentinfo');
     // 장면 없는 문서: 장면 탭 줄이 숨어 본문 첫 칸은 3D 보기
     await a.setDoc(sampleDoc(true));
     await settle();
