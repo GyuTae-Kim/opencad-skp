@@ -149,6 +149,9 @@ function audit(body: HTMLElement, state: string): Audit {
     if (of(r).length > 1) bad.push(`${state}: ${r} ${of(r).length}(하나까지)`);
     for (const e of of(r)) if (holders(e).some(isMark)) bad.push(`${state}: ${r}가 최상위가 아님(${holders(e).map(label).join(' > ')})`);
   }
+  // 498차(WAI-ARIA APG Landmark Regions — 「complementary landmarks should be top level landmarks (e.g. not contained within any other landmarks)」):
+  // complementary도 다른 랜드마크 안에 두지 않는다(338차는 main 안 complementary 「모형 패널」을 판단 거리로 두었다 — 498차가 이름 있는 section(region)으로 고침)
+  for (const e of of('complementary')) if (holders(e).some(isMark)) bad.push(`${state}: complementary가 최상위가 아님(${holders(e).map(label).join(' > ')})`);
   for (const r of LANDMARKS) {
     const names = of(r).map(nameOf);
     if (names.length < 2) continue;
@@ -315,11 +318,12 @@ const PANEL_NAME = '모형 패널';
 const SEARCH_NAME = '그룹·컴포넌트 찾기(이름·정의·태그)';
 const NAMES = [PANEL_NAME, SEARCH_NAME, '최근 문서', '키보드 바로 가기', '그림 저장', '보기 도구'];
 const BASE = ['banner', 'main', 'contentinfo'];
+/** 498차: 패널은 main 안 이름 있는 region(전에는 complementary — APG 「top level」과 어긋남, 위 audit 규칙) */
 const panelMarks = (panel: string, search?: string): string[] => [
   'banner',
   'main',
-  `main > complementary:${panel}`,
-  ...(search ? [`main > complementary:${panel} > search:${search}`] : []),
+  `main > region:${panel}`,
+  ...(search ? [`main > region:${panel} > search:${search}`] : []),
   'contentinfo',
 ];
 /** (가) 상태별 랜드마크 표(접근성 트리 차례) — 바뀌면 .runtime 판정 표와 함께 고친다 */
@@ -354,7 +358,7 @@ const AREAS: Record<string, [sel: string, holder: string][]> = {
     ['.scene-tabs', 'main'],
     ['.view-host canvas', 'main'],
   ],
-  '패널 · 구성 탭': [['.ptabs', `complementary:${PANEL_NAME}`]],
+  '패널 · 구성 탭': [['.ptabs', `region:${PANEL_NAME}`]],
   '측정 띠 · 측정값 칸': [
     ['.measure-bar[aria-label="측정"]', 'main'],
     ['form.vcb', 'main'],
@@ -365,7 +369,7 @@ const AREAS: Record<string, [sel: string, holder: string][]> = {
   '새 판 띠': [['.update-bar', 'main']],
   '끌어 놓기 덮개': [['.dropcover', '밖']],
   '휴대폰 · 걷기 조이스틱': [['.walk-stick', 'main']],
-  '휴대폰 · 아래 시트(패널)': [['.panel', `complementary:${PANEL_NAME}`]],
+  '휴대폰 · 아래 시트(패널)': [['.panel', `region:${PANEL_NAME}`]],
 };
 /** 판단 거리(1.3.1 어김 아님 — 고치려면 DOM 짜임을 바꿔야 해 둠): 상태 → 랜드마크 밖 보이는 내용을 품은 칸, 까닭 */
 const JUDGE: Record<string, [sel: string, why: string]> = {

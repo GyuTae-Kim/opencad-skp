@@ -995,7 +995,7 @@
   "파일을 저장할 때 고른 장면": "The scene selected when the file was saved",
   "파일이 끝나기 전에 잘렸습니다": "The file was truncated before reaching its end.",
   "파일이 잘렸거나 깨져 model.dat를 찾지 못했습니다(파일을 끝까지 받았는지 확인해 주세요)": "The file is truncated or corrupted; 'model.dat' could not be found. (Please verify that the file was downloaded completely.)",
-  "파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다. {0}": "Due to truncation or corruption, only the readable portions of the file have been rendered. {0}",
+  "파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다.": "Due to truncation or corruption, only the readable portions of the file have been rendered.",
   "판": "Version",
   "패널": "Panel",
   "패널 가장자리를 끌면 폭(좁은 화면은 높이)이 바뀝니다. 두 번 누르면 처음 크기로": "Drag the edge of the panel to change its width (or height, on narrow screens). Double-press to reset to original size",

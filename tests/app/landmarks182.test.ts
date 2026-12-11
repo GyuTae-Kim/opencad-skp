@@ -182,14 +182,15 @@ describe('화면 영역의 랜드마크(182차 — WCAG 1.3.1·2.4.1)', () => {
     expect([roleOf(s.toolbar), nameOf(s.toolbar), landmark(s.toolbar)]).toEqual(['toolbar', '보기 도구', null]);
     expect(landmarkOf(s.header.querySelector('.language-trigger')!)).toBe('banner');
     expect(landmarkOf(s.canvas)).toBe('main');
-    if (open) expect(landmarkOf(s.panel.el.querySelector('button')!)).toBe('complementary:모형 패널');
+    // 498차: 패널은 main 안 이름 있는 section(region — APG 「complementary landmarks should be top level landmarks」, landmarks338 규칙)
+    if (open) expect(landmarkOf(s.panel.el.querySelector('button')!)).toBe('region:모형 패널');
     else expect(landmarkOf(s.root.querySelector('#recent-title')!)).toBe('region:최근 문서');
   });
 
-  it('랜드마크는 종류마다 하나라 이름이 겹치지 않고 HTML-AAM대로 읽힌다(구획 밖 header·footer, main 안 aside = complementary, 이름 없는 section은 region 아님)', async () => {
+  it('랜드마크는 종류마다 하나라 이름이 겹치지 않고 HTML-AAM대로 읽힌다(구획 밖 header·footer, main 안 이름 있는 section = region, 이름 없는 section은 region 아님)', async () => {
     for (const [open, want] of [
       [false, ['banner', 'main', 'region:최근 문서', 'contentinfo']],
-      [true, ['banner', 'main', 'complementary:모형 패널', 'contentinfo']],
+      [true, ['banner', 'main', 'region:모형 패널', 'contentinfo']],
     ] as const) {
       dispose?.();
       document.body.innerHTML = '';
@@ -200,15 +201,15 @@ describe('화면 영역의 랜드마크(182차 — WCAG 1.3.1·2.4.1)', () => {
       // 패널 절(h3만 — 이름 없음)은 region이 아니다
       expect([roleOf(s.psec), landmark(s.psec)]).toEqual(['generic', null]);
     }
-    // 앱 전체(src/app)에서 랜드마크가 되는 요소: header·main·footer·aside 하나씩, nav 없음, search는 패널 찾기 칸 하나, region은 바로 가기 창(모달) 안 하나,
-    // 이름 붙은 section은 최근 문서 하나(패널 절·속성 사전·바로 가기 묶음 section은 이름이 없음)
+    // 앱 전체(src/app)에서 랜드마크가 되는 요소: header·main·footer 하나씩, aside 0(498차 — 패널을 이름 있는 section으로), nav 없음, search는 패널 찾기 칸 하나,
+    // region은 바로 가기 창(모달) 안 하나, 이름 붙은 section은 최근 문서·패널 둘(패널 절·속성 사전·바로 가기 묶음 section은 이름이 없음)
     const all = readdirSync(SRC)
       .filter((f) => f.endsWith('.ts'))
       .map((f) => readFileSync(resolve(SRC, f), 'utf8'))
       .join('\n');
     const count = (re: RegExp): number => all.match(re)?.length ?? 0;
     // 320차: 쓴 역할이 있는 section(패널 묶음 절 — role group)은 region이 아니라 이름이 있어도 세지 않는다
-    expect([/h\(\s*'header'/g, /h\(\s*'main'/g, /h\(\s*'footer'/g, /h\(\s*'aside'/g, /h\(\s*'nav'/g, /role: 'search'/g, /role: 'region'/g, /h\('section', \{(?![^}]*role: )[^}]*aria-label/g].map(count)).toEqual([1, 1, 1, 1, 0, 1, 1, 1]);
+    expect([/h\(\s*'header'/g, /h\(\s*'main'/g, /h\(\s*'footer'/g, /h\(\s*'aside'/g, /h\(\s*'nav'/g, /role: 'search'/g, /role: 'region'/g, /h\('section', \{(?![^}]*role: )[^}]*aria-label/g].map(count)).toEqual([1, 1, 1, 0, 0, 1, 1, 2]);
     expect(count(/h\('section', \{ class: 'psec', role: 'group', 'aria-labelledby': id \}/g)).toBe(1);
     expect(readFileSync(resolve(SRC, 'shortcuts.ts'), 'utf8')).toMatch(/role: 'dialog', 'aria-modal': 'true'/);
   });

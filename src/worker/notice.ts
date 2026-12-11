@@ -35,7 +35,9 @@ export function damageNotice(scene: Pick<Scene3d, 'warnings' | 'meta'>, name: st
     const why = warns.find((w) => /잘렸|깨져|깨진/.test(w)) ?? warns[0] ?? '';
     if (why.startsWith(MENDED_HEAD) && !warns.some((w) => w !== why && /잘렸|깨져|깨진|멈췄|읽지 못했|건너뛰었/.test(w)))
       return { title: mix`"${fileText(name)}" 파일을 고쳐 읽었습니다`, text: warningParts(why) };
-    return { title: mix`"${fileText(name)}" 파일의 일부만 보입니다`, text: ['파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다. ', ...warningParts(why)] };
+    // 498차(WCAG 3.1.2): 두 문장을 줄 바꿈으로 가른다 — 번역기가 줄마다 옮긴다(사이트 키트 translate). 전에는 틀 「… 그렸습니다. {0}」이 경고를 자리 값으로 그대로 끼워
+    // 다른 언어 화면에 둘째 문장이 한국어로 남았다. 알림 칸은 white-space: normal이라 보이는 글은 같다(빈칸 하나)
+    return { title: mix`"${fileText(name)}" 파일의 일부만 보입니다`, text: why ? ['파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다.\n', ...warningParts(why)] : ['파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다.'] };
   }
   if (meta.limited === true) return { title: ['모형이 너무 커서 일부만 그렸습니다'], text: warningParts(warns.find((w) => /한도/.test(w)) ?? '') };
   return null;

@@ -230,7 +230,9 @@ export class Panel {
     close.addEventListener('click', () => this.host.closePanel());
     this.body = h('div', { class: 'pbody', role: 'tabpanel', id: 'pbody' });
     this.foot = h('div', { class: 'pfoot', hidden: true, 'aria-live': 'polite' });
-    this.el = h('aside', { class: 'panel', id: 'side-panel', 'aria-label': '모형 패널', hidden: true }, h('div', { class: 'phead' }, this.tabsEl, close), this.body, this.foot);
+    // 498차(WAI-ARIA APG Landmark Regions — complementary는 다른 랜드마크 안에 두지 않음): 패널은 main(작업 공간) 안이라 이름 있는 section(region 「모형 패널」).
+    // 전에는 aside(complementary)였다 — 랜드마크 목록 이름·자리는 그대로
+    this.el = h('section', { class: 'panel', id: 'side-panel', 'aria-label': '모형 패널', hidden: true }, h('div', { class: 'phead' }, this.tabsEl, close), this.body, this.foot);
     this.tabView = {
       host,
       body: this.body,

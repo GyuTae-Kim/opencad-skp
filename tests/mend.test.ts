@@ -333,7 +333,8 @@ describe('일부만 읽은 파일의 알림(41차 — 해석 워커가 만든다
     const cut = skpToScene(Uint8Array.from([...bytes.subarray(0, at + 2), ...bytes.subarray(at + 4)]));
     const c = plain(damageNotice(cut, 'b.skp'))!;
     expect(c.title).toBe('"b.skp" 파일의 일부만 보입니다');
-    expect(c.text).toMatch(/^파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다\. 형상을 읽다 멈췄습니다/);
+    // 498차: 두 문장은 줄 바꿈으로 가른다(번역기가 줄마다 옮김 — 다른 언어 화면에 둘째 문장이 한국어로 남던 것, damagelang498). 알림 칸은 white-space: normal이라 보이는 글은 같다
+    expect(c.text).toMatch(/^파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다\.\n형상을 읽다 멈췄습니다/);
   });
 
   it('고쳐 읽고도 멈추거나 건너뛴 곳이 남으면 일부만 보인다고, 한도에 걸린 모형은 한도 경고와 함께', () => {
@@ -343,15 +344,15 @@ describe('일부만 읽은 파일의 알림(41차 — 해석 워커가 만든다
       plain(damageNotice({ ...(warnings ? { warnings } : {}), meta }, name));
     expect(dn([mend, stop], { damaged: true }, 'c.skp')).toEqual({
       title: '"c.skp" 파일의 일부만 보입니다',
-      text: `파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다. ${mend}`,
+      text: `파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다.\n${mend}`,
     });
     expect(dn([stop, mend], { damaged: true }, 'c.skp')!.title).toBe('"c.skp" 파일의 일부만 보입니다');
     const skipped = '깨진 참조 3개를 건너뛰었습니다(첫 자리 9바이트) — 그 모서리와 그 모서리를 쓰는 면은 그리지 않습니다';
     expect(dn([mend, skipped], { damaged: true }, 'c.skp')!.title).toBe('"c.skp" 파일의 일부만 보입니다');
     expect(dn([mend], { damaged: true }, 'c.skp')!.title).toBe('"c.skp" 파일을 고쳐 읽었습니다');
-    // 까닭 글이 없으면 첫 경고, 그것도 없으면 빈 글
-    expect(dn(['무엇'], { damaged: true }, 'd.skp')!.text).toBe('파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다. 무엇');
-    expect(dn(undefined, { damaged: true }, 'd.skp')!.text).toBe('파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다. ');
+    // 까닭 글이 없으면 첫 경고, 그것도 없으면 첫 문장만(498차 — 전에는 끝 빈칸이 붙어 통째 열쇠에도 틀에도 맞지 않았다)
+    expect(dn(['무엇'], { damaged: true }, 'd.skp')!.text).toBe('파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다.\n무엇');
+    expect(dn(undefined, { damaged: true }, 'd.skp')!.text).toBe('파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다.');
     expect(dn(['a', '인스턴스 배치 한도 2,000,000에 걸렸습니다'], { limited: true }, 'e.skp')).toEqual({
       title: '모형이 너무 커서 일부만 그렸습니다',
       text: '인스턴스 배치 한도 2,000,000에 걸렸습니다',
