@@ -64,6 +64,8 @@ function tableNames(): Set<string> {
 const OFF_TABLE: Record<string, string> = {
   Process: '입력기 조합 중 글자 키 — 물리 키(code)의 라틴 글자로 바꿔 그 글자 키 줄로 읽는다(keys.ts latinKeyEvent·charKeyOutside)',
   ContextMenu: '메뉴 키 — Shift+F10 줄과 같은 일(picklist.ts). 칩 글은 번역층 밖이라 「메뉴 키」를 표에 넣지 않음(142차), README 키 표에는 있음',
+  // 490차: 일을 하는 키가 아니라 「누르기만 해서는 장면 재생을 멈추지 않는 수정 키」 목록에 든 자리(app.ts 재생 멈춤 줄 — UI Events key 값 §3.2 수정 키)
+  AltGraph: 'AltGr 수정 키 — 장면 재생 중 이것만 누르면 재생을 멈추지 않는 목록에만 있음(Shift·Ctrl·Alt·Meta와 같음, 490차). 단축키가 아니라 표에 넣지 않음',
 };
 
 /** 앱 소스의 키 처리 자리가 비교하는 키(표 이름) → 자리(파일:줄) */
