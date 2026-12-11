@@ -267,8 +267,10 @@ const DROPS: [string, string | null][] = [
   ['모두 지우기', null],
 ];
 
-describe('497차 ② 최근 문서를 지운 알림 — 몇 초 안에 되돌릴 수 있는지 처음 한 번(매초 바꾸지 않음)', () => {
-  it.each(DROPS)('%s: 알림 글에 「10초 안에 되돌릴 수 있습니다.」 한 번, 셈이 돌아도 글 그대로', async (_n, id) => {
+// 499차: 되돌리기를 24시간 남겨(WCAG 2.2.1 20 Hour Exception — STEP 503 꼴, tests/app/undoday499) 20시간 넘게 남기면 2.2.6도 알릴 시간 제한이 아니라
+// 497차 시간 글을 뺐다 — 아래 둘은 기대를 새 동작(시간 글 0·옛 열쇠 0, 매초 바꾸지 않음은 그대로)으로 바꿈
+describe('497차 ② 최근 문서를 지운 알림 — 시간 글(499차부터 0 — 24시간), 매초 바꾸지 않음', () => {
+  it.each(DROPS)('%s: 알림 글에 「10초 안에 되돌릴 수 있습니다.」 0(499차), 셈이 돌아도 글 그대로', async (_n, id) => {
     const bad: string[] = [];
     const back = holdTicks();
     try {
@@ -287,9 +289,9 @@ describe('497차 ② 최근 문서를 지운 알림 — 몇 초 안에 되돌릴
       if (box.hidden || !undoBtn) bad.push(`시험 틀: 지운 알림·되돌리기 없음(${box.hidden ? '알림 숨음' : text()})`);
       const first = text();
       const count = first.split(UNDO_TIME).length - 1;
-      if (count !== 1) bad.push(`알림 글에 되돌릴 수 있는 시간 ${count}번(한 번이어야) — 「${first}」`);
+      if (count !== 0) bad.push(`알림 글에 옛 시간 글 ${count}번(499차부터 0 — 24시간) — 「${first}」`);
       if (id && !first.includes('r1.skp')) bad.push(`지운 파일 이름이 없음 — 「${first}」`);
-      // 1초 셈 셋이 돌아도 글은 그대로(매초 바꿔 말하지 않음 — not at each step)
+      // 1초 셈이 돌아도(499차부터 셈 0) 글은 그대로(매초 바꿔 말하지 않음 — not at each step)
       for (let i = 0; i < 3; i++) ticks.shift()?.();
       if (text() !== first) bad.push(`셈이 돈 뒤 글이 바뀜 「${first}」 → 「${text()}」`);
     } finally {
@@ -300,8 +302,8 @@ describe('497차 ② 최근 문서를 지운 알림 — 몇 초 안에 되돌릴
     expect(uncaught, '잡히지 않은 오류').toEqual([]);
   });
 
-  it('새 원문이 네 사전에 있고 한글 없음', () => {
-    const bad = LANGS.filter((l) => !dict(l)[UNDO_TIME] || /[가-힣]/.test(dict(l)[UNDO_TIME]!)).map((l) => `${l}: ${dict(l)[UNDO_TIME] ?? '없음'}`);
+  it('497차 원문이 네 사전에서 빠짐(499차 — 쓰는 곳 0)', () => {
+    const bad = LANGS.filter((l) => UNDO_TIME in dict(l)).map((l) => `${l}: ${dict(l)[UNDO_TIME]}`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
 });

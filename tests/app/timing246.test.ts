@@ -65,15 +65,17 @@ const TIMED: Record<number, Row> = {
   21: { what: '가상 커서 되풀이가 멈춘 뒤 알리기', verdict: '셈 밖', why: '알림을 켜고 마지막 자리 글을 한 번 — 닫지 않음' },
   22: { what: '안내 되돌리기 되풀이가 멈춘 뒤 파일별 안내 저장', verdict: '셈 밖', why: '저장소 쓰기 한 번 — 화면 글 없음' },
   // 317차(되돌리기 어려운 일): 최근 문서를 지운 뒤 알림 상자의 되돌리기 단추 — 누를 것을 시간으로 떼는 자리, (가) 꼴로 올림·초점 동안 멈춤
+  // 499차(WCAG 2.2.1 20 Hour Exception — 리드 결정 12-11, STEP 503 꼴): 같은 일을 할 다른 길이 없는 알림이라 올림·초점·숨은 탭 멈춤은 끄기·고치기·늘이기가
+  // 아니었다 — 10초·멈춤 → 24시간 한 번(RECENT_UNDO_MS). 지킴 → 고침
   23: {
-    what: '최근 문서 지운 뒤 알림 상자의 되돌리기 단추(10초 뒤 뗌 — 「최근 문서에서 지웠습니다」 글은 ✕까지 남음)',
-    verdict: '지킴',
+    what: '최근 문서 지운 뒤 알림 상자의 되돌리기 단추(24시간 뒤 뗌 — 「최근 문서에서 지웠습니다」 글은 ✕까지 남음)',
+    verdict: '고침',
     kind: '안내(role=status) 안 동작 버튼(되돌리기)',
-    ms: 10_000,
+    ms: 86_400_000,
     act: '되돌리기(지운 줄·바이트를 원래 시각·크기로)',
-    hold: '1초마다 셈 — 올림(:hover)·초점(:focus-within)·숨은 탭(335차) 동안은 처음 10초로 되돌림(떠나거나 보인 뒤 처음 10초)',
+    hold: '멈춤 없음 — 20시간 넘음(2.2.1 20 Hour Exception, 499차 — 전에는 1초마다 세고 올림·초점·숨은 탭 동안 처음 10초로)',
     other: '알림 글은 남고 지운 결과는 최근 문서 목록에 보임(줄이 빠짐) — 되돌리기는 쥔 바이트를 놓아야 해서 시간 제한(휴대폰 메모리)',
-    close: '✕(알림 닫기 — 되돌리기 없이), 다른 알림이 덮으면 함께 사라짐',
+    close: '✕(알림 닫기 — 되돌리기 없이)·다른 알림이 덮으면 그 자리에서 단추를 떼고 시계를 거둠(쥔 바이트를 놓음 — 499차 drop)',
   },
   // 382차: 처음 화면을 켜 둔 채 시간이 흐르면 최근 문서 줄 시각 글이 바뀌는 때에 그 칸 글만 지금 값으로(무엇도 닫지 않음)
   24: { what: '처음 화면 최근 문서 줄 시각 글 고쳐 쓰기(tickRecent)', verdict: '셈 밖', why: '바뀌는 때에 그 줄 시각 글만 지금 값으로 — 닫지 않음' },
@@ -129,8 +131,9 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
     }
     // 셈: 시간으로 닫는 내용 2(고친 것 1 — 측정 띠 잠깐 알림, 지킴 1 — 317차 되돌리기 알림: 동작 버튼이 든 것, 올림·초점 동안 멈춤), 셈 밖 21(291차 +3 — 알림을 닫지 않는 다시 붙이기·멈춘 뒤 알리기, 294차 +3 — 키 되풀이가 멈춘 뒤 저장·알림)
     // 382차: 셈 밖 22(+1 — 최근 문서 줄 시각 글 고쳐 쓰기). SKP STL 변환 쪽: 셈 밖 23(+1 — 내려받기 주소 풀기). 480차: 셈 밖 24(+1 — 못 되찾은 잃음 안내를 할 일 글로, 닫지 않음)
+    // 499차: 표 23 지킴 → 고침(되돌리기 24시간 — 20 Hour Exception)
     const by = (v: Verdict): number => Object.values(TIMED).filter((r) => r.verdict === v).length;
-    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([1, 1, 24]);
+    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([2, 0, 24]);
   });
 
   it('앱: 잠깐 알림 칸에는 버튼이 없고(읽기만) 부르는 곳 둘은 기본 1.6초, 동작 버튼이 든 알림 상자(✕·다시 시도)·새 판 띠(새로 고침)에는 시간 닫힘이 없다 — app.ts 타이머 셋은 표 2·3·4', () => {
@@ -144,7 +147,9 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
     // 셋(CALLS의 3)이 이 자리들뿐이라 다시 시도 알림 상자·새 판 띠를 시간으로 닫는 길은 없다.
     // 317차(표 23): 알림 상자 안 누를 것을 시간으로 떼는 것은 최근 문서 되돌리기 단추 하나(알림은 닫지 않음) — 1초마다 세고 올림·초점 동안은 처음 10초로 되돌린다.
     // 335차(WCAG 2.2.6 감사): 탭이 숨은 동안도 처음 10초로(돌아오기 전에 되돌리기가 모르게 떨어졌다 — 측정 띠 잠깐 알림 286차와 같은 멈춤, tests/app/expiry335가 동작으로 봄)
-    expect(app).toMatch(/\(\(left = box\.matches\(':hover,:focus-within'\) \|\| document\.hidden \? 10 : left - 1\) \? setTimeout\(tick, 1e3\) : b\.remove\(\)\)/);
+    // 499차(표 23 고침): 1초 셈·멈춤 → 24시간 한 번(RECENT_UNDO_MS), 닫히거나 덮이면 drop이 떼고 거둠
+    expect(app).toMatch(/const t = setTimeout\(\(\) => b\.remove\(\), RECENT_UNDO_MS\);\n\s*this\.notice!\.drop = \(\) => \(clearTimeout\(t\), b\.remove\(\)\);/);
+    expect(app).not.toContain("box.matches(':hover,:focus-within')");
     expect(app).toContain('await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));');
     expect(app).toMatch(/this\.historyTimer = window\.setTimeout\(\(\) => \{\n\s*if \(this\.history\.settle\(performance\.now\(\)\)\) this\.refreshToolbar\(\);\n\s*\}, HISTORY_SETTLE_MS \+ 30\);/);
     expect(app).toContain('this.slideTimer = window.setTimeout(() => this.slideNext(), slideDurationMs(d.pages[next]!, seconds));');

@@ -155,12 +155,13 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
   it('앱: 규칙은 showNotice 한 자리 — 가벼운 글은 여섯(복사 결과·2점 투시 거절·문맥 안내 info·292차 안내 기억 못 함 warn·293차 여러 파일 놓기 info·유입 ④-1 링크 복사 결과)만 light로 부르고, 문맥 안내는 띄웠을 때만 쥔다(남의 경고를 쥐면 거둘 때 그것을 닫음)', () => {
     const app = readFileSync(resolve(__dirname, '../../src/app/app.ts'), 'utf8');
     const show = app.slice(app.indexOf('  private showNotice('), app.indexOf('  /** 알림 제목·글을 지금 언어로'));
-    // light면 154차 판정(비었거나 info거나 앞 가벼운 글)일 때만 띄우고 띄웠는지 돌려준다. 무거운 글은 지금처럼 늘 띄운다
+    // light면 154차 판정(비었거나 info거나 앞 가벼운 글)일 때만 띄우고 띄웠는지 돌려준다. 무거운 글은 지금처럼 늘 띄운다.
+    // 499차: 실제로 덮을 때(light 거름 뒤)만 앞 알림이 쥔 것을 거둔다(drop — 최근 문서 되돌리기 24시간 시계·바이트)
     expect(show).toMatch(
-      /^ {2}private showNotice\(kind: NoticeKind, title: string \| Mixed, text: string \| Mixed, light = false\): boolean \{\n\s*const n = this\.els\.notice;\n\s*if \(light && !noticeFree\(n, this\.notice\?\.kind, !!this\.notice\?\.light\)\) return false;\n\s*this\.notice = \{ kind, title: [^\n]*, light \};\n/,
+      /^ {2}private showNotice\(kind: NoticeKind, title: string \| Mixed, text: string \| Mixed, light = false\): boolean \{\n\s*const n = this\.els\.notice;\n\s*if \(light && !noticeFree\(n, this\.notice\?\.kind, !!this\.notice\?\.light\)\) return false;\n\s*\/\/ 499차[^\n]*\n\s*this\.notice\?\.drop\?\.\(\);\n\s*this\.notice = \{ kind, title: [^\n]*, light \};\n/,
     );
     expect(show).toMatch(/n\.hidden = false;\n\s*return true;\n\s*\}\n/);
-    expect(app).toMatch(/interface NoticeState \{\n {2}kind: NoticeKind;\n {2}title: Mixed;\n {2}text: Mixed;\n {2}\/\*\*[^\n]*\*\/\n {2}light: boolean;\n\}/);
+    expect(app).toMatch(/interface NoticeState \{\n {2}kind: NoticeKind;\n {2}title: Mixed;\n {2}text: Mixed;\n {2}\/\*\*[^\n]*\*\/\n {2}light: boolean;\n {2}\/\*\*[^\n]*\*\/\n {2}drop\?: \(\) => void;\n\}/);
     // 판정을 부르는 곳은 이 한 자리뿐, 복사 결과를 따로 쥐던 것은 없다
     expect(app.match(/noticeFree\(/g)).toHaveLength(1);
     expect(app).not.toMatch(/copyNotice/);

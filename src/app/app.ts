@@ -149,6 +149,11 @@ export const VIEW_CUBE_WIDE = 112;
 export const VIEW_CUBE_NARROW = 76;
 /** 정의의 인스턴스 모두에 맞춰 볼 때 범위를 셀 노드 수 한도 */
 const MAX_FIT_NODES = 5000;
+/**
+ * 499차(WCAG 2.2.1 A — 리드 결정 12-11, STEP 503 꼴): 지운 최근 문서를 되살리는 길은 그 알림의 「되돌리기」뿐이라 「20 Hour Exception」(20시간 넘음)으로 24시간 둔다
+ * (setTimeout 한도 2^31 − 1 ms 안). 전에는 10초 — 올림·초점·숨은 탭 동안 멈춤은 끄기·고치기·늘이기 어느 것도 아니었다
+ */
+const RECENT_UNDO_MS = 24 * 60 * 60 * 1000;
 
 const RENDER_MODES: [RenderMode, string, string][] = [
   ['shaded', '음영', 'shaded'],
@@ -168,6 +173,8 @@ interface NoticeState {
   text: Mixed;
   /** 가벼운 글(159차 — showNotice light: 복사 결과·2점 투시 거절·문맥 잃음·되찾는 중 안내)이면 다음 가벼운 글이 바꿔 띄운다 */
   light: boolean;
+  /** 499차: 이 알림이 닫히거나 덮일 때 거둘 것(최근 문서 되돌리기 — 단추를 떼고 시계를 거둬 쥔 바이트를 놓음) */
+  drop?: () => void;
 }
 
 /** window.opencadApp.state() 꼴 */
@@ -1107,9 +1114,9 @@ export class SkpViewerApp implements PanelHost {
 
   /**
    * 317차: 최근 문서 지우기(✕ 한 줄·「모두 지우기」 — id가 null이면 모두). 잘못 누른 한 번에 다시 만들 수 없는 저장 사본이 말없이 사라졌다 —
-   * 지우기 전에 줄·바이트를 쥐고(크기 합이 한 파일 한도를 넘으면 쥐지 않고 지금처럼 — recent.ts hold) 알림 상자에 「되돌리기」를 10초 둔다(다시 시도 단추 꼴).
-   * 246차 꼴(WCAG 2.2.1): 1초마다 세고, 알림에 올리거나 초점이 든 동안은 처음 10초로 되돌린다(새 듣기 없이). 10초 뒤 단추를 떼어 쥔 바이트를 놓는다.
-   * 지우기(remove·clear)·다시 그리기는 그대로다
+   * 지우기 전에 줄·바이트를 쥐고(크기 합이 한 파일 한도를 넘으면 쥐지 않고 지금처럼 — recent.ts hold) 알림 상자에 「되돌리기」를 둔다(다시 시도 단추 꼴).
+   * 499차(WCAG 2.2.1 20 Hour Exception — STEP 503 꼴): 24시간(RECENT_UNDO_MS) 뒤 단추를 떼어 쥔 바이트를 놓는다(전에는 10초를 1초마다 세고 올림·초점·숨은 탭 동안 멈춤 — 246·335차).
+   * ✕·되돌리기·다른 알림으로 닫히거나 덮이면 그 자리에서 떼고 시계를 거둔다(알림 기록의 drop). 지우기(remove·clear)·다시 그리기는 그대로다
    */
   private async dropRecent(id: string | null): Promise<void> {
     const r = this.recent;
@@ -1119,18 +1126,15 @@ export class SkpViewerApp implements PanelHost {
     await (id ? r.remove(id) : r.clearSeen(seen));
     await this.refreshRecent();
     if (!undo) return;
-    // 497차(WCAG 2.2.6 Understanding 「Timeouts should be displayed to the user once at the beginning … and not at each step」): 몇 초 안에 되돌릴 수 있는지 처음 한 번(매초 바꾸지 않음)
-    const within = '10초 안에 되돌릴 수 있습니다.';
-    this.showNotice('info', '최근 문서에서 지웠습니다', id ? [fileText(nameOfRecentId(id)), ' — ', within] : within);
-    const box = this.els.notice;
-    const x = box.lastElementChild as HTMLElement;
+    // 499차: 시간 글 없음 — 24시간(20시간 넘음)이면 2.2.6도 알릴 시간 제한이 아니다(Understanding 2.2.6 「keep the user data for at least 20 hours」 — 497차가 읽은 것).
+    // 497차 「10초 안에 되돌릴 수 있습니다.」를 빼고 지운 파일 이름만(497 전 꼴)
+    this.showNotice('info', '최근 문서에서 지웠습니다', id ? [fileText(nameOfRecentId(id))] : '');
+    const x = this.els.notice.lastElementChild as HTMLElement;
     const b = retryButton(() => (x.click(), undo().then(() => this.refreshRecent())), '되돌리기');
     x.before(b);
-    let left = 11;
-    // 10초가 다 되면 되돌리기 단추를 떼고 끝(지운 알림 글은 다른 안내처럼 ✕까지 — 알림이 먼저 닫히거나 덮여도 셈은 10초 안에 끝나 쥔 바이트를 놓는다).
-    // 335차(WCAG 2.2.6 감사): 탭이 숨은 동안도 처음 10초로 — 지운 뒤 다른 탭에 다녀오면 돌아오기 전에 되돌리기가 모르게 떨어져 있었다(측정 띠 잠깐 알림 286차와 같은 멈춤)
-    const tick = (): unknown => ((left = box.matches(':hover,:focus-within') || document.hidden ? 10 : left - 1) ? setTimeout(tick, 1e3) : b.remove());
-    tick();
+    // 24시간이 되면 되돌리기 단추만 뗀다(지운 알림 글은 다른 안내처럼 ✕까지). 먼저 닫히거나 덮이면 drop이 떼고 시계를 거둬 쥔 바이트를 곧 놓는다
+    const t = setTimeout(() => b.remove(), RECENT_UNDO_MS);
+    this.notice!.drop = () => (clearTimeout(t), b.remove());
   }
 
   /** 최근 문서 다시 열기(저장한 바이트로) */
@@ -4136,6 +4140,8 @@ export class SkpViewerApp implements PanelHost {
   private showNotice(kind: NoticeKind, title: string | Mixed, text: string | Mixed, light = false): boolean {
     const n = this.els.notice;
     if (light && !noticeFree(n, this.notice?.kind, !!this.notice?.light)) return false;
+    // 499차: 덮는 알림 — 앞 알림이 쥔 것(최근 문서 되돌리기 시계·바이트)을 거둔다
+    this.notice?.drop?.();
     this.notice = { kind, title: typeof title === 'string' ? [title] : title, text: typeof text === 'string' ? [text] : text, light };
     // 229차: 새 알림은 다시 시도 알림이 아니다(retryNote가 띄운 뒤 다시 적는다 — loadDone이 남의 알림을 닫지 않게)
     this.failKey = '';
@@ -4170,6 +4176,8 @@ export class SkpViewerApp implements PanelHost {
 
   private closeNotice(): void {
     const n = this.els.notice;
+    // 499차: 닫는 알림이 쥔 것(최근 문서 되돌리기 시계·바이트)을 거둔다
+    this.notice?.drop?.();
     this.notice = null;
     n.hidden = true;
     // 숨는 알림 안 초점은 3D 보기로(문서가 없으면 처음 화면의 첫 단추로 — 44차). 332차(WCAG 2.2.4·2.4.3 — 331차 D2): ✕ 누름만이 아니라 닫는 길 모두 —

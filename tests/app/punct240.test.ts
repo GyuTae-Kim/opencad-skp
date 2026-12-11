@@ -54,8 +54,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["formatBytes(e.size), ' · ', at)", 'same'],
     // 342차: 이름은 가둘 글이면 FSI…PDI로(isolateText — bidi342), 가름 글자는 그대로
     ['`최근 문서에서 지우기: ${isolateText(e.name)}`', 'dict'],
-    // 497차: 지운 알림 글 — 파일 글 뒤 가름 「 — 」 + 되돌릴 시간 원문(번역층이 「 — 」로 나눠 조각마다 옮김 — 가름 글자 그대로, 「 — 」 묶음 다수 꼴)
-    ["[fileText(nameOfRecentId(id)), ' — ', within]", 'same'],
+    // 497차: 지운 알림 글 — 파일 글 뒤 가름 「 — 」 + 되돌릴 시간 원문. 499차: 되돌리기 24시간으로 시간 글을 빼 파일 글만(497 전 꼴) — 이음 줄 0이라 표에서 뺌
     ['`${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`', 'dict'],
     // 485차: 느린 받기의 받은 바이트 / 전체(사전 틀 「파일 받는 중 · {0} / {1}」 — 넷 모두)
     ['`파일 받는 중 · ${formatBytes(got)} / ${formatBytes(total)}`', 'dict'],
@@ -233,7 +232,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
       }
     // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15 — 417차 사전 +1(index.ts 카메라 알림 수 꼬리)
     // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체). 497차 같음 +1(지운 알림 「파일 — 되돌릴 시간」)
-    expect(counts).toEqual({ dict: 54, same: 30, num: 14, file: 17, code: 17 });
+    // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0)
+    expect(counts).toEqual({ dict: 54, same: 29, num: 14, file: 17, code: 17 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

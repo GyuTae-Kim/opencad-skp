@@ -322,7 +322,8 @@ async function fresh(list: [name: string, ago: number, size: number][]): Promise
 const JUDGE: [place: string, now: boolean, why: string][] = [
   // 497차 풀림(WCAG 2.2.6 Understanding 「Timeouts should be displayed to the user once at the beginning … and not at each step」): 매초 바꾸지 않고(그대로) 몇 초인지는
   // 지운 알림에 한 번 — 「10초 안에 되돌릴 수 있습니다.」(새 원문 — pan497). 지금 꼴 false → true
-  ['되돌리기 알림 — 남은 시간 글', true, '지운 알림 글에 「10초 안에 되돌릴 수 있습니다.」 한 번 — 맴돌기·초점·숨은 탭 동안 멈추고 10초로 돌아가며 남은 초를 매초 바꿔 말하지 않음(331차 끼어듦 — 그대로)'],
+  // 499차(리드 결정 12-11 — WCAG 2.2.1 20 Hour Exception, STEP 503 꼴): 되돌리기를 24시간 남겨 20시간 넘음 — 2.2.6도 알릴 시간 제한이 아니라 시간 글을 뺌. 지금 꼴 true → false
+  ['되돌리기 알림 — 남은 시간 글', false, '499차: 되돌리기 24시간(20시간 넘음 — 2.2.1·2.2.6 모두 알릴 시간 제한 아님) — 지운 알림 글은 지운 파일 이름만, 매초 바꿔 말하지 않음(그대로)'],
   // 497차 풀림 — 같음(같은 Understanding 2.2.6 「keep the user data for at least 20 hours」·「only applies to timeouts that are within the content provider's knowledge or control」):
   // 안내 기억은 시간으로 지우지 않고(40개 넘침은 개수) 브라우저 지움은 앱 밖이라 알릴 시간 제한이 아님 — 지금 꼴 그대로
   ['파일별 안내 기억 — 브라우저 지움·40개 넘침을 알리는 글', false, '저장 실패 알림만 있음 — 시간으로 지우지 않아 2.2.6 알릴 시간 제한이 아님(497차 풀림 — 같음), 브라우저 지움은 앱이 알 수 없음'],
@@ -354,7 +355,8 @@ describe('335차 (A) 실제 앱 — 최근 문서가 브라우저 지움에 사�
     expect(uncaught.slice(errs), '잡히지 않은 예외 없음').toEqual([]);
   });
 
-  it('(다) 되돌리기 10초: 숨은 탭 동안은 멈추고(335차) 보이면 처음 10초 — 맴돌기·초점은 317차 그대로, 남은 시간 글은 판단 거리', async () => {
+  // 499차(WCAG 2.2.1 20 Hour Exception — STEP 503 꼴, undoday499): 숨은 탭 멈춤(335차)·1초 셈은 24시간 한 번 시계로 바뀜 — 기대를 새 동작(숨었다 보여도 단추 그대로·1초 셈 0)으로
+  it('(다) 되돌리기 24시간(499차): 숨은 탭 동안·보인 뒤 모두 1초 셈 없이 단추 그대로 — 남은 시간 글은 판단 거리 표', async () => {
     const c = checker();
     const errs = uncaught.length;
     const back = holdTicks();
@@ -372,13 +374,11 @@ describe('335차 (A) 실제 앱 — 최근 문서가 브라우저 지움에 사�
         tick(3);
         setHidden(true);
         tick(30);
-        c.see('(다) 숨은 탭 동안 시간이 다 되어 되돌리기를 뗌(돌아온 사용자가 모르게 되돌릴 기회가 사라짐 — 숨은 동안은 멈춰야)', u.isConnected);
+        c.see('(다) 숨은 탭 동안 되돌리기가 떨어짐(24시간 전 — 돌아온 사용자가 모르게 되돌릴 기회가 사라짐)', u.isConnected);
         setHidden(false);
-        tick(9);
-        c.see('(다) 보인 뒤 처음 10초를 다시 주지 않음(9초에 뗌)', u.isConnected);
-        tick(1);
-        c.see('(다) 보인 뒤 10초가 지나도 되돌리기가 붙어 있음(쥔 바이트를 놓지 않음)', !u.isConnected);
-        c.see(`(다) 뗀 뒤에도 셈이 남음 ${ticks.length}`, ticks.length === 0);
+        tick(30);
+        c.see('(다) 보인 뒤 되돌리기가 떨어짐(24시간 전)', u.isConnected);
+        c.see(`(다) 1초 셈 ${ticks.length}(499차부터 0 — 24시간 한 번 시계)`, ticks.length === 0);
       }
       c.see(`(다) 시간이 지난 뒤 줄 ${rows().join(',')}·저장 ${[...m.rows.keys()].join(',')} — 지운 것은 지금처럼 사라짐`, rows().join() === 'r2.skp' && !m.rows.has(recentId('r1.skp', 11)));
       // 판단 거리 표 = 지금 꼴
