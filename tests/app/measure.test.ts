@@ -6840,7 +6840,8 @@ describe('측정값 칸을 측정 띠 안에 보일지(132차 — 좁은 창의 
 
   it('앱 측정값 칸 자리(placeVcb)와 창 키(onKey)는 이 판정을 쓴다(첫 화면 조각에 같은 식을 두지 않는다)', () => {
     const app = readFileSync(resolve(__dirname, '../../src/app/app.ts'), 'utf8');
-    expect(app).toContain('const show = !!mode && (!band || tool!.vcbInBand);');
+    // 492차: 친 글이 남은 칸(vcb.editing)도 띠 안에 둔다(WCAG 1.4.10 F102 — 좁히면 글을 버렸다, vcbnarrow492) — 판정 몫은 그대로 tool.vcbInBand
+    expect(app).toContain('const show = !!mode && (!band || tool!.vcbInBand || this.vcb.editing);');
     expect(app).toContain('const typing = tool?.typing;');
     expect(app).not.toContain('tool.pointCount === 1');
   });

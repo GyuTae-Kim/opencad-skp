@@ -13,7 +13,7 @@
  */
 import { onceImport } from './core';
 import { h, icon, putLive } from './dom';
-import { focusIfLost, focusSpot, listKeys, listRows, refocus } from './kbd';
+import { focusIfLost, focusSpot, listKeys, listRows, refocus, roveTree } from './kbd';
 import type { MeasureToolResult } from './measure';
 import {
   MAX_SECTION_PLANES,
@@ -293,6 +293,9 @@ export class Panel {
       if (el.getAttribute('role') === 'treeitem') el.setAttribute('aria-selected', on ? 'true' : 'false');
       else (el.localName === 'button' ? el : el.querySelector('button'))?.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    // 492차: 나무에 Tab으로 들어오면 고른 줄(APG Tree View) — 다시 그린 나무(그릴 때는 고른 표시 전이라 첫 줄이었다)·고르기만 바뀐 나무 모두.
+    // 초점이 그 나무 안이면 옮긴 줄 그대로(로빙)
+    for (const tree of this.body.querySelectorAll('[role=tree]')) if (!tree.contains(document.activeElement)) roveTree(tree);
     if (reveal) this.body.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
     this.renderFoot();
   }

@@ -3855,6 +3855,9 @@ IndexedDB 열기 `onerror`·`onblocked`·`versionchange`) 가득 차거나(`Quot
   측정 스냅(장면마다 한 번 만든 색인)·단면·걷기 조이스틱·최근 문서 저장(Blob 그대로)은 구성 요소 수에 비례하는 일이 없습니다.
 - 판단 거리: 펼친 나무 줄이 4000줄(줄 수 한도)이면 다시 그리기·찾기 비움·장면 바꿈이 jsdom에서 650~800 ms입니다 — 줄 수 한도 설계와 다시 그리기 구조라, 바뀐 줄만 고치기·
   나눠 그리기는 구조를 바꾸는 일입니다(실제 브라우저 시간은 실기로). 곁에서 본 것: 다시 그린 나무의 Tab 차례 줄이 고른 줄이 아니라 첫 줄입니다(초점이 나무 안이면 되돌림이 맞춤).
+  **풀림(492차 — 근거 WAI-ARIA APG Tree View 키보드: 「If a node is selected before the tree receives focus, focus is set on the selected node.」): Tab 차례 줄은
+  고쳤습니다 — 다시 그린 나무·고르기만 바뀐 나무 모두 고른 줄(없으면 첫 줄; `tests/app/treetab492.test.ts`). 시간 몫은 결정(12-11 — 원칙: 반응 시간 판단은 실제 브라우저
+  현장 값(web.dev INP — 「good」 200 ms 이하, 75번째 백분위)으로 하고 jsdom 시간은 그 값이 아님 — 줄 수 한도 4,000줄이 상한, 구조 바꿈은 실기 측정이 문턱을 넘을 때).**
 - 재발 막기: `tests/app/inp302.test.ts` — 실제 앱 중간 모형(노드 801, 조립 아래 깊은 노드)에서 입력마다 배열 정렬·글 다듬기·사전 순 견주기·나무 줄 보이기 맞추기 수를
   단언하고(시간이 아니라 일의 수 — 러너 빠르기에 흔들리지 않음), 고치기 전 셈과 찾은 노드·합친 구간을 견주며, 바꾼 자리 꼴을 소스 글로 봅니다(고치기 전 넷 실패 — 어긴 것 19줄,
   로컬 1.5초). 큰 모형 재기는 `INP302_BIG=1`일 때만 돕니다(CI 건너뜀).
@@ -4184,6 +4187,9 @@ IndexedDB 열기 `onerror`·`onblocked`·`versionchange`) 가득 차거나(`Quot
   「모두 복사」·「기록 지우기」·「새로 고침」)은 지킴. 모형이 열린 화면은 처음 화면(h1·h2)이 숨어 패널 절 h3로 시작합니다 — 태그를 바꾸면 스타일·시험이 바뀌고 h3의 aria-level은
   ARIA in HTML이 허용하지 않아 사용자 결정 거리입니다. 영역(배너·본문·패널·상태 막대·최근 문서·찾기·바로 가기 본문)은 종류마다 이름이 다릅니다. 3D 보기·뷰 큐브는 코어 몫(캔버스 이름
   「3D 보기」), 언어 메뉴 목록·방문 통계 상자는 site-kit 몫입니다.
+  **결정(12-11 — 원칙: 고정 영역(패널)의 머리글 단계는 바꾸지 않음 — 근거 WAI 튜토리얼 Headings 「In fixed sections of the page, for example in sidebars, the heading
+  ranks should not change」, ARIA in HTML(요소가 이미 가진 뜻을 aria-*로 다시 적는 꼴은 권하지 않음 — h3에 aria-level 0). 같은 글의 「Skipping heading ranks can be
+  confusing and should be avoided where possible」은 권고라, 모형 화면에 새 숨은 h1을 두지 않고 패널 절 h3 그대로 — 492차, 가드 `tests/app/headings346.test.ts`).**
 - 재발 막기: `tests/app/names316.test.ts` — 실제 앱(가짜 WebGL2)·번역층으로 다섯 언어 × 상태 열일곱의 (가) 같은 이름·설명·다른 일, (나) 이름 없음·상태 따라 바뀌는 이름,
   (다) 제목 차례·같은 글 제목·영역 이름, (라) 다른 언어 한국어, (마) 상태 뒤 속성·이름을 봅니다(어긴 것 목록 전체 — 고치기 전 (가) 셋·(나) 둘 실패, 로컬 6.5초 — 무게표에 더함).
 - CI: 단계 시간 흔들림 — 최근 PR의 성공한 CI 열·휴대폰 검사 열을 작업·단계마다 최소·가운데·최대·폭으로 보았습니다(시험 조각 작업 30~57초, 휴대폰 검사 36~80초).
@@ -4299,6 +4305,9 @@ IndexedDB 열기 `onerror`·`onblocked`·`versionchange`) 가득 차거나(`Quot
   그림 저장·걷기 설정은 남고 안내점·안내선은 파일 지문으로 되살립니다. 같은 문서를 다시 읽는 길은 없습니다(열기는 늘 새 문서). 보안·확인 입력은 없습니다.
 - 판단으로 둔 것: 넓은 화면에서 받지 않은 글을 둔 채 창을 측정 띠 경계 밑으로 좁히면(결과가 아직 없음) 칸이 숨으며 글을 버립니다(띠에서는 결과가 있어야 칸이 보이는 설계 —
   손가락 기기는 늘 띠라 해당 없음, 고치면 첫 화면 조각이 늚). 선택 탭 속성 사전의 펼침은 다시 그리면 처음 꼴입니다(넣거나 고른 정보가 아닌 보기 접힘 — 기억하려면 새 듣개).
+  **풀림(492차 — 근거 WCAG 2.2 Understanding 1.4.10 Reflow 「Content can be presented without loss of information or functionality」·실패 기법 F102 「content disappearing
+  and not being available when content has reflowed」): 받지 않은 글 몫은 고쳤습니다 — 친 글이 남은 측정값 칸은 띠 화면으로 좁혀도 띠 안에 남습니다(`src/app/app.ts`
+  placeVcb, `tests/app/vcbnarrow492.test.ts`). 속성 사전 펼침은 그대로(보기 접힘 — 정보 잃음 아님).**
 - 재발 막기: `tests/app/reentry321.test.ts` (A) — 실제 앱(넓은 마우스 화면 가짜)에서 11칸에 값을 넣고 패널 탭·패널 접고 펴기·언어 바꿈·장면을 바꿨다 돌아오기 뒤 남는지
   (장면이 기억하는 칸은 그 장면 값), 고친 측정값 글을 Enter로 넣는지, 새 문서가 그 문서 몫만 비우는지, 번역층이 입력 칸을 건너뛰는지를 봅니다(어긴 것 목록 전체 — 첫 번 통과, 로컬 약 1.4초).
 - CI: (1) 뒤에서 도는 lighthouse 받기(휴대폰 검사·main 배포 기준 재기)를 한 번 135초에 끊고(`timeout -k 5 135`) 한 번 더 하며, 둘 다 실패하면 끝 코드(124 = 시간 끊김)를 `audit.rc`·로그에 남겨
@@ -6722,6 +6731,24 @@ NaN이 들거나 알림 없이 다른 방향으로 바뀌는지 — 를 시험�
 - 고침: 견줄 열쇠만 `normalize('NFC').toLowerCase()`로 맞췄습니다(이름 글자는 받은 그대로 — 첫 이름은 NFD도 그대로, 뒤 이름만 「이름(2)」).
 - 시험: `tests/convert/zipnames476.test.ts`(it 10 — `it.each` 표 둘; 고치기 전 실패 6, 파일 0.82 s·시험 8 ms라 무게표에 넣지 않음). 무게 없는 시험 파일 2 → 3.
 - 크기: 첫 화면 조각·해석 워커 그대로(변환 쪽만 — 수정일 빌드로 확인).
+
+492차는 리드가 정한 주제(490차 "남은 일" 목록에서 491차가 푼 셋 다음 셋을 근거로 풀기)를 했습니다(앱 코드 네 파일·새 시험 둘·README — 사전·스타일·코어·워크플로 그대로).
+- ① 302차 판단 거리 「펼친 나무 4000줄 다시 그리기(jsdom 650~800 ms)」와 곁에서 본 「다시 그린 나무의 Tab 차례 줄이 첫 줄」: 근거 WAI-ARIA APG Tree View 키보드
+  「If a node is selected before the tree receives focus, focus is set on the selected node.」. 패널이 나무를 다시 그릴 때는 목록을 붙이기 전에 고른 표시를 찾아 첫 줄이 Tab
+  차례였고, 고르기만 바뀌면(3D 누름·선택 탭) Tab 차례를 다시 맞추지 않았습니다(실제 앱 — 고치기 전 4 가운데 2 실패: 둘 다 「첫 줄」). 이제 다 그린 나무의 로빙
+  (`roveTree` — `src/app/infotab.ts`에서 `src/app/kbd.ts`로 옮김)을 패널이 고른 표시를 바꾼 뒤에도 부릅니다(`src/app/panel.ts` refreshSelection — 초점이 그 나무 안이면 옮긴
+  줄 그대로). 시간 몫은 결정(12-11 — 원칙: 반응 시간은 실제 브라우저 현장 값(web.dev INP — good 200 ms 이하)으로 판단, jsdom 시간은 그 값이 아님 — 줄 수 한도가 상한).
+- ② 316차 사용자 결정 거리 「모형이 열린 화면은 h1·h2 없이 패널 절 h3로 시작(h3의 aria-level은 ARIA in HTML이 허용하지 않음)」: 근거 WAI 튜토리얼 Headings 「In fixed
+  sections of the page, for example in sidebars, the heading ranks should not change」(건너뜀은 「should be avoided where possible」 권고) → 결정(12-11 — 원칙: 고정 영역의
+  머리글 단계는 바꾸지 않음; 앱 코드 0, 가드 `tests/app/headings346.test.ts`).
+- ③ 321차 판단으로 둔 것 「넓은 화면에서 받지 않은 측정값 글을 둔 채 창을 측정 띠 경계 밑으로 좁히면 칸이 숨으며 글을 버림」: 근거 WCAG 2.2 Understanding 1.4.10 Reflow
+  「Content can be presented without loss of information or functionality」·실패 기법 F102 「content disappearing and not being available when content has reflowed」.
+  실제 앱(띠 화면 질의만 바꾸는 matchMedia 대역 — 고치기 전 5 가운데 3 실패: 받지 않은 글·치던 글 모두 좁히면 빈 칸·숨음, 다시 넓혀도 빈 칸). 이제 친 글이 남은 칸
+  (`vcb.editing`)은 띠 화면에서도 띠 안에 둡니다(`src/app/app.ts` placeVcb 한 줄 — 친 글이 없거나 Esc로 그만두면 앞처럼 숨음).
+- 시험: `tests/app/treetab492.test.ts`(inp302 틀 — 실제 앱·rowdoc 모형, it 4, 고치기 전 실패 2, 시험 0.81 s)·`tests/app/vcbnarrow492.test.ts`(reentry321 틀, it 5, 고치기 전 실패 3,
+  시험 0.84 s) — 둘 다 2초 밑이라 무게표에 넣지 않음, 무게 없는 시험 파일 6 → 8. 소스 글을 고정하던 `tests/app/kbd.test.ts`(kbd 가져오기 줄)·`tests/app/measure.test.ts`
+  (placeVcb 줄)는 새 줄을 까닭과 함께 받게 했습니다.
+- 크기: 첫 화면 JS 123,325 → 123,343 B(+18, gzip -9 41,407 → 41,413 B), CSS 42,533 B 그대로.
 
 491차는 리드가 정한 주제(490차 "남은 일" 목록의 앞 셋을 근거로 풀기)를 했습니다(앱 코드 한 곳·시험 하나·README — 사전·스타일·코어·워크플로 그대로).
 - ① 273차 결정 거리 「큰 모형을 화면에 나눠 올리는 동안의 『취소』」: 근거 Microsoft Win32 진행 막대 지침 「Cancel button」(앞 상태로 돌아갈 때만 Cancel — 아니면 반쯤 한 일을
@@ -12381,6 +12408,9 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 실기 확인 거리: 실제 큰 SKP(구성 요소 수천·면 수십만)를 느린 휴대폰에서 열고 곧바로 모델 트리 펼치기·찾기 칸·장면 탭·태그를 누르기, 크롬 성능 패널의
     INP(상호작용 다음 그림)·긴 작업으로 재기를 하지 않았습니다(jsdom 합성 모형 — DOM이 브라우저보다 느림).
     (2) 사용자 결정 거리: 펼친 나무 줄 4000개 다시 그리기(jsdom 650~800 ms)를 바뀐 줄만 고치기·나눠 그리기로 바꿀지(구조 바꿈), 다시 그린 나무의 Tab 차례 줄을 고른 줄로 둘지.
+    **풀림(492차 — 근거 WAI-ARIA APG Tree View 「If a node is selected before the tree receives focus, focus is set on the selected node.」): Tab 차례 줄은 고른 줄로
+    고침(`tests/app/treetab492.test.ts`). 시간 몫은 결정(12-11 — 원칙: 반응 시간은 실제 브라우저 현장 값(web.dev INP 200 ms)으로 판단, jsdom 시간은 그 값이 아님 —
+    줄 수 한도 4,000줄이 상한, 구조 바꿈은 (1)의 실기 측정이 문턱을 넘을 때).**
     (3) CI — 다음 PR에서 볼 것: 후보 빌드가 12초(#347)로 되풀이되면 vite 묶기 시간을 형 검사 겹침 몫과 나눠 잴 것. 새 시험 inp302는 로컬 1.5초(문턱 2초 밑)라 무게표에 넣지 않았습니다.
     (4) 301차 남은 것은 그대로입니다(위 301차 줄).
   - (303차 새 판 배포 뒤 열린 탭 견딤 감사) 경우 18가지를 보고, 다른 탭이 새로 고침을 고른 뒤 이 탭의 「새로 고침」이 아무 일도 하지 않던 것·판 A→B→C에 단추가 꺼진 채이던 것·
@@ -12543,6 +12573,8 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     고르는 것과 설명(그 줄·그 알림 글)이 읽히는지를 해 보지 않았습니다(jsdom — 이름·설명을 셈 도우미로 셈).
     (2) 사용자 결정 거리: 모형이 열린 화면은 h1·h2 없이 패널 절 h3로 시작합니다(태그를 바꾸면 스타일·시험이 바뀜 — h3의 aria-level은 ARIA in HTML이 허용하지 않음).
     이름 없는 같은 정의 인스턴스 줄에 차례 번호를 붙일지(파일 글이 같은 줄 — 지금은 나무 차례·단계가 가름).
+    **결정(12-11 — 원칙: 고정 영역(패널)의 머리글 단계는 바꾸지 않음 — WAI 튜토리얼 Headings 「In fixed sections of the page, for example in sidebars, the heading ranks
+    should not change」·단계 건너뜀은 「should be avoided where possible」 권고; (2) 첫 문장 h3 시작만 — 492차, 패널 절 h3 그대로·aria-level 0). 차례 번호 문장은 그대로 남음.**
     (3) CI — 단계 시간 흔들림: 휴대폰 검사 기다림 꼬리(lighthouse 받기가 npm 저장소 느림으로 45초)가 잦아지면 lighthouse 받기 캐시를 다시 견줄 거리(앞 단계 1~2초 대 꼬리 약 30초).
     (4) 315차 남은 것은 그대로입니다(위 315차 줄).
     (4) 314차 남은 것은 그대로입니다(위 314차 줄).
@@ -12581,6 +12613,8 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 실기 확인 거리: 실제 휴대폰(VoiceOver·TalkBack 포함)에서 장면 탭·패널 탭을 오가고 아래 시트를 닫았다 열고 언어를 바꾼 뒤 단면 위치·시야각·찾기 글·
     측정값 칸 글이 남는지 해 보지 않았습니다(jsdom — 가짜 WebGL2·앱이 듣는 언어 바꿈 사건).
     (2) 판단으로 둔 것: 넓은 화면에서 받지 않은 측정값 글을 둔 채 창을 측정 띠 경계 밑으로 좁히면 버려짐(지키려면 첫 화면 조각이 늚), 선택 탭 속성 사전 펼침을 다시 그려도 지키기(새 듣개).
+    **풀림(492차 — 근거 WCAG 2.2 Understanding 1.4.10 Reflow·실패 기법 F102 「content disappearing and not being available when content has reflowed」): 받지 않은
+    측정값 글은 고침 — 친 글이 남은 칸은 띠 화면에서도 띠 안에 둠(`tests/app/vcbnarrow492.test.ts`). 속성 사전 펼침은 그대로(보기 접힘 — 정보·기능 잃음 아님).**
     (3) CI — lighthouse 전용 캐시는 두지 않았습니다(PR마다 1~3초 — 받기가 자주 끊기면 다시 셈할 거리). `npm ci` 몫은 2~4초라 `node_modules` 캐시도 그대로입니다.
     (4) 320차 남은 것은 그대로입니다(위 320차 줄 — (3)은 이번에 고침).
   - (322차 저절로 움직이거나 바뀌는 내용 감사) 움직이는 것 12갈래·알림 칸 15 가운데 장면 재생 간격 하한 없음(번쩍임)과 재생 중 패널 아래 띠 거듭 알림을 고쳤습니다(위 "개발"의 322차).
@@ -13450,7 +13484,7 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     가운데 셋을 근거로 풀었습니다 — AltGr만 눌러도 장면 재생이 멈춤(고침 — W3C UI Events key 값 §3.2: 수정 키 목록에 `AltGraph`; `tests/app/altgraph490.test.ts`), 단면 막대 한 걸음
     0.1%(풀림 — 같음: WAI-ARIA APG Slider; 가드 valuetext345), 찾기 칸 `enterkeyhint`·`autocapitalize`(풀림 — 같음: MDN 두 문서; 가드 inputs337). 무게 없는 시험 파일 4 → 5.
     남은 것: (1) 덧말 없는 앱 쪽 거리(주제 — 그 줄은 위 "개발"·"남은 일"에서 낱말로 찾음): 큰 모형 나눠 올리기 「취소」(491차 풂)·그림 저장 2배 캔버스 상한(491차 풂)·글 크기 px → rem(491차 풂)·
-    나무 4000줄 다시 그리기·영역 이름(ARIA in HTML)·받지 않은 측정값 글 좁힘·뒤로·자물쇠 그림과 표준 뷰 메뉴·손가락 + 하드웨어 키보드 Enter 초점·3D 위 반투명 경계 2.54·
+    나무 4000줄 다시 그리기(492차 풂)·영역 이름(ARIA in HTML)(492차 풂)·받지 않은 측정값 글 좁힘(492차 풂)·뒤로·자물쇠 그림과 표준 뷰 메뉴·손가락 + 하드웨어 키보드 Enter 초점·3D 위 반투명 경계 2.54·
     측정 띠 dx·dy·dz 풀이·새 판 띠 DOM 끝 z·줄 간격 1.5와 문단 틈·면·모서리 경로·되돌리기 남은 시간과 안내 기억 지워짐·측정값 칸 예시와 손가락 풍선·랜드마크 셋·기술 낱말 풀이와
     한국어로 남는 둘째 문장·창 조각 받는 동안 거둘 길·속성 2,000자 자름·보이지 않는 글자 이름 셋·제목 가둠 글자·`?` AltGr 자판·진행 막대 단계 낱말·가르개 「px」 낱말·h3 시작과
     알림 굵은 요지 줄·`Intl.PluralRules`·CSP `<meta>`·새 단축키(F7·Ctrl+T)·목록 가상화와 노드 5만·첫 문서 99% 머묾·서버 이름과 `filename*`·좌표 자릿수와 반올림 경계·권한 거절 글·
@@ -13465,6 +13499,12 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     무게 없는 시험 파일 5 → 6.
     남은 것: (1) 490차 줄 목록의 넷째부터(나무 4000줄 다시 그리기·영역 이름(ARIA in HTML)·받지 않은 측정값 글 좁힘 …) 그대로. (2) 나눠 올리는 단계에서 덮개를 걷은 뒤
     그 올리기를 멈출 길은 코어 몫(273차 (6) 그대로). 실제 큰 모형·실제 브라우저 번역(「닫기」 → Close 등)으로는 확인하지 않았습니다(jsdom — 가짜 올리기).
+  - (492차 — 리드가 정함, 490차 남은 목록에서 491차가 푼 셋 다음 셋을 근거로 풀기) 다시 그린 모델 트리의 Tab 차례 줄(고침 — WAI-ARIA APG Tree View: 고른 줄이 있으면
+    그 줄로; `tests/app/treetab492.test.ts`)·4000줄 다시 그리기 시간(결정 — 원칙: 실제 브라우저 INP로 판단), 모형 화면 h3 시작(결정 — 원칙: WAI 튜토리얼 Headings —
+    사이드바 같은 고정 영역의 머리글 단계는 바꾸지 않음), 받지 않은 측정값 글 좁힘(고침 — WCAG 1.4.10 Reflow·F102: 친 글이 남은 칸은 띠 안에 둠;
+    `tests/app/vcbnarrow492.test.ts`)(위 "개발"의 492차). 무게 없는 시험 파일 6 → 8.
+    남은 것: (1) 490차 줄 목록의 일곱째부터(뒤로·자물쇠 그림과 표준 뷰 메뉴·손가락 + 하드웨어 키보드 Enter 초점 …) 그대로. (2) 316차 (2)의 「이름 없는 같은 정의 인스턴스
+    줄에 차례 번호」는 그대로. 실제 브라우저·화면 읽기 프로그램·실제 창 크기 바꿈으로는 확인하지 않았습니다(jsdom — matchMedia 대역).
   - (460차 — 작업자가 고름, 파일을 바꿔도 남는 상태) 새 문서의 외곽선 굵기는 스타일에 굵기가 없으면 기본 2로 둡니다(위 "개발"의 460차 — `tests/app/profilewidth460.test.ts`).
     남은 것: (1) 결정 거리: 같은 파일 안에서 장면 스타일이 굵기를 기억하지 않을 때 앞 장면 굵기를 이어 가는 것(SketchUp 장면 스타일 동작 근거 없음).
     **결정(12-10 — 그대로: SketchUp은 장면이 스타일을 저장하지 않으면 지금 스타일을 그대로 씁니다.)**

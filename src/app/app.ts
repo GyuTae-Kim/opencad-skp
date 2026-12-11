@@ -4388,7 +4388,8 @@ export class SkpViewerApp implements PanelHost {
     }
     const mode = this.doc ? (tool?.mode ?? null) : null;
     if (mode) this.vcb.setKind(mode === 'protractor' ? 'angle' : 'length');
-    const show = !!mode && (!band || tool!.vcbInBand);
+    // 492차(WCAG 1.4.10 — F102 「content disappearing … when content has reflowed」): 친 글이 남은 칸은 창을 좁혀도 띠 안에 둔다(전에는 숨기며 버렸다)
+    const show = !!mode && (!band || tool!.vcbInBand || this.vcb.editing);
     this.vcb.show(show);
     this.vcb.setGuides(tool?.guides.length ?? 0, tool?.guideLines.length ?? 0);
     this.vcb.setSelected(mode ? (tool?.selectedGuide ?? null) : null);
