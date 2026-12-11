@@ -26,6 +26,15 @@ export function rove(items: readonly HTMLElement[], on: HTMLElement | null | und
 }
 
 /**
+ * 다 그린 나무(role=tree): 고른 줄(.sel — 없으면 첫 줄)만 Tab 차례(줄 안 보이기 체크까지). 492차: WAI-ARIA APG Tree View 「If a node is selected
+ * before the tree receives focus, focus is set on the selected node.」 — 구성 탭 나무가 다시 그릴 때와 패널이 고른 표시를 바꿀 때 같이 쓴다
+ */
+export function roveTree(box: Element): void {
+  const items = [...box.querySelectorAll<HTMLElement>('[role=treeitem]')];
+  rove(items, items.find((el) => el.classList.contains('sel')) ?? items[0], true);
+}
+
+/**
  * 목록 안 이동(초점만 옮긴다 — 고르기는 Enter·Space): 꺼진 항목은 건너뛴다. roving 1 = 옮긴 항목만 Tab 차례, 2 = 줄 안 체크까지, 0 = 그대로(메뉴).
  * 다룬 키면 true
  */

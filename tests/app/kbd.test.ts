@@ -1414,9 +1414,10 @@ describe('나무 「더 보기」를 끝까지 펼쳐 그 버튼이 사라지면
     );
     expect(pan.match(/document\.activeElement === more/g)).toHaveLength(1);
     expect(pan.match(/data-more/g)).toHaveLength(2);
-    // 새 가져오기 없음(나무 로빙은 나무 상자 focusin의 rove가 맞춘다)
-    expect(pan).toMatch(/\nimport \{ rove, treeKeys \} from '\.\/kbd';\n/);
-    expect(readFileSync(resolve(__dirname, '../../src/app/panel.ts'), 'utf8')).toMatch(/\nimport \{ focusIfLost, focusSpot, listKeys, listRows, refocus \} from '\.\/kbd';\n/);
+    // 새 가져오기 없음(나무 로빙은 나무 상자 focusin의 rove가 맞춘다). 492차: 다 그린 나무의 고른 줄 로빙(roveTree)을 kbd.ts로 옮겨 infotab(다시 채움)·panel(고른 표시를
+    // 바꾼 뒤 — 다시 그린 나무·고르기만 바뀐 나무, APG Tree View 「focus is set on the selected node」)이 함께 씀 — 그 이름 하나만 더해짐(treetab492)
+    expect(pan).toMatch(/\nimport \{ rove, roveTree, treeKeys \} from '\.\/kbd';\n/);
+    expect(readFileSync(resolve(__dirname, '../../src/app/panel.ts'), 'utf8')).toMatch(/\nimport \{ focusIfLost, focusSpot, listKeys, listRows, refocus, roveTree \} from '\.\/kbd';\n/);
     expect(pan).toMatch(/box\.addEventListener\('focusin', \(e\) => \{\n\s*const it = \(e\.target as HTMLElement\)\.closest<HTMLElement>\('\[role=treeitem\]'\);\n\s*if \(it\) rove\(\[\.\.\.box\.querySelectorAll<HTMLElement>\('\[role=treeitem\]'\)\], it, true\);\n/);
   });
 });

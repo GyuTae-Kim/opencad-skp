@@ -6,7 +6,7 @@
  */
 import type { SkpAxesMeta } from '../meta';
 import { h, icon } from './dom';
-import { rove, treeKeys } from './kbd';
+import { rove, roveTree, treeKeys } from './kbd';
 import { composing } from './keys';
 import {
   KIND_LABEL,
@@ -299,12 +299,6 @@ function boxHit(row: HTMLElement, e: MouseEvent): HTMLInputElement | null {
   const y1 = Math.min(R.bottom, y0 + Math.max(24, r.height));
   return e.clientX >= x0 && e.clientX < x1 && e.clientY >= y0 && e.clientY < y1 ? cb : null;
 }
-
-/** 다 그린 나무: 고른 줄(없으면 첫 줄)만 Tab 차례 */
-const roveTree = (box: HTMLElement): void => {
-  const items = [...box.querySelectorAll<HTMLElement>('[role=treeitem]')];
-  rove(items, items.find((el) => el.classList.contains('sel')) ?? items[0], true);
-};
 
 /** 찾은 수 글 */
 function foundText(total: number, shown: number): string {
