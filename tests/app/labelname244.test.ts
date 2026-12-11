@@ -296,6 +296,8 @@ const PAIRS: readonly (readonly [cell: string, shown: string, name: string])[] =
   ['태그 줄 보이기 체크', '{0}', '태그 {0} 보이기'],
   ['태그 폴더 줄 보이기 체크', '{0}', '태그 폴더 {0} 보이기'],
   ['긴 값 글 칸(이웃 열쇠)', '{0}', '{0} 전체 값'],
+  // 484차: 다른 사이트 받기 실패 알림에만 그리는 링크 — 새 창이라 이름은 보이는 글을 품는 「…(새 창)」(WCAG G201, sourcelink484)
+  ['받기 실패 알림 원래 주소 열기 .notice-link(새 창)', '원래 주소 열기', '원래 주소 열기(새 창)'],
 ];
 
 /** 측정값 칸 안내 수 ✕를 그리는 수(안내점·안내선)와 언어마다 보이는 글·풀이(title — 244차: 이름은 보이는 글) */
@@ -541,6 +543,7 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     // 326차: panel.ts 15 → 16(태그 색 칸 그림 역할의 이름 = 색 값 — WCAG 1.1.1, nontext326) — 보이는 글 없는 그림이라 이름 꼴 표 밖
     // 유입 ④-1: openurl.ts 1(파일 주소 창 이름 = 보이는 제목 aria-labelledby — 누를 칸이 아닌 상자라 이름 꼴 표 밖)
     // 483차: app.ts 32 → 34(처음 화면 끝 새 창 링크 둘의 이름 = 보이는 글을 품는 「…(새 창)」 — WCAG G201, newwindow483; 이름 꼴 표 28번 줄)
-    expect(got).toEqual({ 'app.ts': 34, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
+    // 484차: app.ts 34 → 35(받기 실패 알림 「원래 주소 열기」의 이름 = 「원래 주소 열기(새 창)」 — G201, sourcelink484; 그리지 않는 칸 짝 표 PAIRS 끝 줄)
+    expect(got).toEqual({ 'app.ts': 35, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
   });
 });

@@ -43,6 +43,8 @@ const isComment = (l: string): boolean => /^\s*(?:\/\/|\*|\/\*)/.test(l);
  * src/app 파일마다 기다림 줄 수(128줄 13파일) — 같은 일 안 기다림(그림 만들기 11·최근 문서 저장소 41·예제 2·복사 1 등)도 센다.
  * 364차 +6: 「모두 지우기」의 누를 때 모습 읽기(app.ts snapshot 부름 1·recent.ts snapshot 1·clearSeen 4) — 아래 자리 표 364차 줄
  * 378차 +2: 최근 문서 저장소 기록 열기(recent.ts tx — 연결 기다림 1·닫힌 연결이면 다시 열기 1; 부르던 일곱 자리는 `(await open()).transaction` → `await tx(` 같은 수) — 아래 자리 표 378차 줄
+ * 484차 +4: 저장 공간 넘침이면 오래된 최근 문서를 지우고 한 번 더 넣기(recent.ts add 안 — 넣기 감싸기 1·목록 읽기 1·지우기 1·다시 넣기 1). 같은 add 일 안의 기다림이라
+ * 새 자리 0 — 사이에 다른 파일을 열어도 「최근 문서 남기기」 자리(app.ts가 add 결과를 기다린 뒤에만 다시 그림)가 막는다(quotatrim484)
  */
 const WAITS: Record<string, number> = {
   // 유입 ④-1 +6: 다른 사이트 확인 창(한 박자·사전·고르기·받기 — openRemote 넷, launch 갈래 하나)·링크 복사 결과 알림(.then) — 아래 자리 표 유입 ④-1 줄.
@@ -57,7 +59,7 @@ const WAITS: Record<string, number> = {
   'infotab.ts': 2,
   'measure.ts': 1,
   'panel.ts': 2,
-  'recent.ts': 43,
+  'recent.ts': 47,
   'release.ts': 13,
   'sample.ts': 2,
   // 유입 ④-2: 공유용 HTML 만들기(공용 모듈 — 원본 읽기·압축) 1
@@ -110,7 +112,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
 ];
 
 describe('341차 (가) 겹치는 일 표(소스 글)', () => {
-  it('기다림 줄은 표의 파일·수 그대로(140줄 14파일 — 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1), 자리 35마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+  it('기다림 줄은 표의 파일·수 그대로(144줄 14파일 — 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4), 자리 35마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
     const bad: string[] = [];
     const got: Record<string, number> = {};
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
@@ -122,7 +124,7 @@ describe('341차 (가) 겹치는 일 표(소스 글)', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
       if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
     const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
-    see(bad, `기다림 줄 합 ${total} — 140`, total === 140);
+    see(bad, `기다림 줄 합 ${total} — 144`, total === 144);
     see(bad, `자리 ${SITES.length} — 35`, SITES.length === 35);
     for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
     const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;

@@ -476,6 +476,8 @@ export class SkpViewerApp implements PanelHost {
   /** 분리해서 보기 중인지(다시 누르면 모두 보이기) */
   private isolatedOn = false;
   private openSeq = 0;
+  /** 484차: 예제 열기(openSample)의 열기 차례 — setDoc이 지금 차례와 견줘 예제가 아닌 문서면 주소의 ?sample을 뺀다 */
+  private sampleSeq = 0;
   /** 273차: 주소 파일 받기를 끊는 것(openUrl — setBusy가 끊는다) */
   private urlAbort: AbortController | null = null;
   private busy = false;
@@ -1360,15 +1362,19 @@ export class SkpViewerApp implements PanelHost {
     await this.openBlob(name, file, seq, attempt, () => this.openUrl(url, name, crossOrigin), new URL(url, location.href).href);
   }
 
-  /** 유입 ④-1: 막 띄운 다른 사이트 받기 실패 알림의 ✕ 앞에 「원래 주소 열기」(새 창 — 브라우저가 그 파일을 보이거나 내려받는다) */
+  /**
+   * 유입 ④-1: 막 띄운 다른 사이트 받기 실패 알림의 ✕ 앞에 「원래 주소 열기」(새 창 — 브라우저가 그 파일을 보이거나 내려받는다).
+   * 484차: 이름 끝에 새 창 예고(G201 보기 1 — 483차 시작 화면 바닥 링크 꼴; 보이는 글은 이름 안에 그대로 — 2.5.3)
+   */
   private sourceNote(url: string): void {
     const x = this.els.notice.lastElementChild as HTMLElement;
-    x.before(h('a', { class: 'mini-btn notice-link', href: url, target: '_blank', rel: 'noopener noreferrer' }, '원래 주소 열기'));
+    x.before(h('a', { class: 'mini-btn notice-link', href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': '원래 주소 열기(새 창)' }, '원래 주소 열기'));
   }
 
   async openSample(): Promise<void> {
     const attempt = beginOpen('sample', 'skp');
     const seq = this.stopParse(++this.openSeq);
+    this.sampleSeq = seq;
     // 예제 이름은 앱이 지은 글이라 앱 글 조각으로(214차 — 파일 글 자리라 다른 언어에서도 「예제 모형」으로 남았다)
     this.setBusy({ file: '예제 모형', ui: true }, -1, '예제 모형 만드는 중');
     let bytes: Uint8Array;
@@ -1547,8 +1553,10 @@ export class SkpViewerApp implements PanelHost {
     this.stopSlideshow();
     this.exportDialog?.close();
     // 483차: 주소의 ?open= 링크 파일이 아닌 문서로 바꾸면 주소에서 ?open을 뺀다(MDN replaceState — 지금 기록 항목의 주소를 지금 상태로; 전에는 새로 고침이 링크 파일을 다시 열었다)
+    // 484차: 예제 열기로 연 문서가 아니면 ?sample도 함께 뺀다(같은 꼴 — 전에는 새로 고침이 예제를 다시 만들어 열었다; 예제를 다시 열면·열기가 실패하면 그대로)
     const link = parseLaunch(location.search, document.baseURI);
-    if (!('url' in link) || new URL(link.url, location.href).href !== d.url) this.dropOpenArg();
+    const stale = !('url' in link) || new URL(link.url, location.href).href !== d.url ? ['open'] : [];
+    this.dropArgs(this.sampleSeq === this.openSeq ? stale : [...stale, 'sample']);
     // 앞 문서의 겹친 것 목록(그 문서의 고르기). 293차: Esc처럼 닫아 목록 안 초점은 3D 보기로(전에는 목록을 연 채 끌어 놓은 새 문서가 목록과 함께 초점을 문서로 뺐다 —
     // 열린 목록은 바깥 초점에 닫히므로 초점은 목록 안이다. 목록의 close는 초점 사건이 부르는 몸통이라 초점을 옮기지 않는다 — keytrap249)
     this.pickList?.dismiss();
@@ -4526,15 +4534,15 @@ export class SkpViewerApp implements PanelHost {
       await this.openUrl(req.url, req.name, true);
       return;
     }
-    this.dropOpenArg();
+    this.dropArgs(['open']);
     // 연 곳이 없던 창(시작 — 문서 몸)이면 처음 화면 첫 단추로
     focusIfLost(this.els.start.querySelector('button'));
   }
 
-  /** 주소의 ?open을 뺀다(다른 인자·해시는 쓴 글 그대로, 이름은 대소문자를 가리지 않는다 — 기록 항목은 늘리지 않음) */
-  private dropOpenArg(): void {
+  /** 주소에서 그 이름(소문자 — ?open·484차 ?sample)의 인자를 뺀다(다른 인자·해시는 쓴 글 그대로, 이름은 대소문자를 가리지 않는다 — 기록 항목은 늘리지 않음) */
+  private dropArgs(names: readonly string[]): void {
     const all = location.search.slice(1).split('&');
-    const rest = all.filter((p) => ![...new URLSearchParams(p).keys()].some((k) => k.toLowerCase() === 'open'));
+    const rest = all.filter((p) => ![...new URLSearchParams(p).keys()].some((k) => names.includes(k.toLowerCase())));
     if (rest.length === all.length) return;
     try {
       history.replaceState(history.state, '', location.pathname + (rest.join('&') ? `?${rest.join('&')}` : '') + location.hash);

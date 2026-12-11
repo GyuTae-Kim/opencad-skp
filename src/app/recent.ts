@@ -144,7 +144,24 @@ export class RecentStore {
     if (!this.backend || !canKeepRecent(size)) return false;
     try {
       const entry: RecentEntry = { id: recentId(name, size), name, size, time: now };
-      await this.backend.put(entry, data).catch(async () => this.backend!.put(entry, data instanceof Blob ? await data.arrayBuffer() : data));
+      const b = this.backend;
+      const put = (): Promise<void> => b.put(entry, data).catch(async () => b.put(entry, data instanceof Blob ? await data.arrayBuffer() : data));
+      // 484차: 저장 공간이 차면(QuotaExceededError — MDN 저장 한도: try…catch로 처리, 버릴 때는 가장 오래 쓰지 않은 것부터 LRU) 가장 오래된 최근 문서부터
+      // 새 파일 크기만큼 지우고 한 번 더(되풀이 0). 넘침이 아니거나 지울 옛 항목이 없으면 그대로 실패(전에는 넘침도 삼켜 새 파일을 기억하지 못했다)
+      await put().catch(async (e: unknown) => {
+        if (!(e instanceof DOMException && e.name === 'QuotaExceededError')) throw e;
+        const old: string[] = [];
+        let freed = 0;
+        for (const x of sortRecent(await b.entries()).reverse()) {
+          if (freed >= size) break;
+          if (x.id === entry.id) continue;
+          old.push(x.id);
+          freed += x.size;
+        }
+        if (!old.length) throw e;
+        await b.remove(old);
+        await put();
+      });
       const extra = overflowIds(await pinFuture(this.backend, await this.backend.entries(), entry.id, now));
       if (extra.length) await this.backend.remove(extra);
       return true;
