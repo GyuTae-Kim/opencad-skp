@@ -314,6 +314,8 @@ interface Els {
   busyTitle: HTMLElement;
   busyBar: HTMLElement;
   busyStage: HTMLElement;
+  /** 491차: 덮개의 「취소」 단추(큰 모형을 나눠 올리는 단계에서는 「닫기」 — setBusy) */
+  busyCancel: HTMLElement;
   stMain: HTMLElement;
   stWarn: HTMLButtonElement;
   stSel: HTMLElement;
@@ -889,6 +891,7 @@ export class SkpViewerApp implements PanelHost {
       busyTitle,
       busyBar,
       busyStage,
+      busyCancel: cancelBtn,
       stMain,
       stWarn,
       stSel,
@@ -1422,11 +1425,23 @@ export class SkpViewerApp implements PanelHost {
 
   /** 여는 중인 파일을 그만 연다(해석 중이면 워커를 끝낸다). 열려 있던 문서는 그대로 둔다 */
   cancelOpen(): void {
+    // 491차: 큰 모형을 화면에 나눠 올리는 단계(앞 문서는 이미 내림 — 돌아갈 수 없고 코어 올리기도 멈출 수 없음)면 덮개만 걷고 열기는 끝까지(최근 문서에 듦).
+    // 근거 Microsoft 진행 막대 지침 「Cancel button」(앞 상태로 돌아갈 때만 Cancel — 아니면 반쯤 한 일을 그대로 두는 Stop)·Apple HIG(멈출 수 있을 때만). 전에는 연 문서를 버린 열기로 셈했다
+    if (this.uploadSeq && this.uploadSeq === this.openSeq) {
+      this.uploadSeq = 0;
+      this.setBusy(null);
+      return;
+    }
     this.openSeq++;
     this.client.cancel();
     this.parsingSeq = 0;
     this.setBusy(null);
   }
+
+  /** 491차: 문서를 화면에 올린(setDoc) 열기의 차례 번호 — 덮개를 걷으면 0(남은 올리기 진행이 덮개를 다시 띄우지 않게) */
+  private uploadSeq = 0;
+  /** 491차: 덮개 단추에 쓴 원문(「취소」·「닫기」 — 번역층이 옮긴 글과 견주지 않게) */
+  private busyLabel = '취소';
 
   /**
    * 349차: 받거나 읽은 뒤 해석하는 열기 입구(최근 문서·주소·예제·공유)가 차례 번호를 잡는 자리 — 앞 파일을 아직 해석 중이면 여기서 멈춘다(openBlob 첫머리와 같은 꼴:
@@ -1505,10 +1520,11 @@ export class SkpViewerApp implements PanelHost {
       if (size <= SHARE_KEEP_BYTES) doc.source = file;
       // 파일 내용 지문(SHA-256 — 안내를 파일별로 기억하는 열쇠): 워커가 결과를 보낸 뒤 파일을 덩이씩 읽으며 구해 보낸다(못 구하면 null)
       this.docPrint = res.print ?? null;
+      this.uploadSeq = seq;
       const uploaded = this.setDoc(
         doc,
         (done, total) => {
-          if (seq === this.openSeq) this.setBusy(name, from + (1 - from) * (total ? done / total : 1), `화면에 올리는 중 · 묶음 ${fmtCount(done)}/${fmtCount(total)}`);
+          if (seq === this.openSeq && this.uploadSeq === seq) this.setBusy(name, from + (1 - from) * (total ? done / total : 1), `화면에 올리는 중 · 묶음 ${fmtCount(done)}/${fmtCount(total)}`);
         },
         rel,
       );
@@ -1541,6 +1557,7 @@ export class SkpViewerApp implements PanelHost {
       return false;
     } finally {
       if (this.parsingSeq === seq) this.parsingSeq = 0;
+      if (this.uploadSeq === seq) this.uploadSeq = 0;
       // 262차: 받은 결과를 문서로 보이지 않고 끝냈으면(밀림·옛 판·빈 장면·3D 보기 없음·문서 만들기 실패) 그 무늬 그림(ImageBitmap)을 닫는다 — 전에는 GC까지 GPU·화면 밖 메모리를 쥐었다
       // 273차: 그 파일의 지문도 버린다(dropPrint — 지문 워커를 끝냄. 전에는 「취소」·밀린 큰 파일의 지문을 끝까지 구했다)
       if (res && this.doc?.scene !== res.scene) {
@@ -4095,6 +4112,9 @@ export class SkpViewerApp implements PanelHost {
       if (e.busyBar.style.width !== width) e.busyBar.style.width = width;
       const text = pct < 0 ? stage : `${stage} · ${pct}%`;
       if (text !== this.busyText) e.busyStage.textContent = this.busyText = text;
+      // 491차: 나눠 올리는 단계(앞 문서로 돌아갈 수 없음)의 단추는 「닫기」 — 덮개만 걷는다(cancelOpen; Microsoft 지침 「change the button label … in the middle of the operation」)
+      const label = this.uploadSeq && this.uploadSeq === this.openSeq ? '닫기' : '취소';
+      if (label !== this.busyLabel) e.busyCancel.textContent = this.busyLabel = label;
     }
     // 290차: 떠 있는 동안 뒤로 버튼·뒤로 몸짓은 「취소」·Esc와 같은 그만 열기(전에는 앱을 떠나 열던 파일과 앞 문서를 모두 잃었다), 숨기면 거둔다
     if (name !== null) this.busyBack ??= closeWatch(() => this.cancelOpen());
