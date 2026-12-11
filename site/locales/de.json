@@ -1280,6 +1280,7 @@
   "넘겨진 주소의 파일은 받지 않습니다.": "Dateien unter einer weitergeleiteten Adresse werden nicht geladen.",
   "{0}에서 파일을 받지 못했습니다. 그 사이트가 다른 사이트의 파일 읽기를 막았거나 인터넷 연결이 끊겼습니다. 파일을 내려받아 직접 여십시오.": "Die Datei konnte nicht von {0} geladen werden. Diese Website verbietet anderen Websites das Lesen ihrer Dateien, oder die Internetverbindung ist unterbrochen. Laden Sie die Datei herunter und öffnen Sie sie selbst.",
   "원래 주소 열기": "Ursprüngliche Adresse öffnen",
+  "원래 주소 열기(새 창)": "Ursprüngliche Adresse öffnen (neues Fenster)",
   "링크를 복사했습니다": "Link kopiert",
   "링크를 복사하지 못했습니다": "Link konnte nicht kopiert werden",
   "링크 복사": "Link kopieren",

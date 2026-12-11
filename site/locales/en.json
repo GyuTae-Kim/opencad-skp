@@ -1280,6 +1280,7 @@
   "넘겨진 주소의 파일은 받지 않습니다.": "Files at a redirected address are not downloaded.",
   "{0}에서 파일을 받지 못했습니다. 그 사이트가 다른 사이트의 파일 읽기를 막았거나 인터넷 연결이 끊겼습니다. 파일을 내려받아 직접 여십시오.": "Could not download the file from {0}. That site blocks other sites from reading its files, or the internet connection was lost. Download the file and open it yourself.",
   "원래 주소 열기": "Open original address",
+  "원래 주소 열기(새 창)": "Open original address (new window)",
   "링크를 복사했습니다": "Link copied",
   "링크를 복사하지 못했습니다": "Could not copy the link",
   "링크 복사": "Copy link",
