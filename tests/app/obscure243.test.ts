@@ -4,7 +4,7 @@
  * (position fixed·absolute·sticky 또는 z-index)을 모두 감사 표(FLOAT — 줄 번호는 .runtime/r243/progress.md 표)에 두고 줄마다 판정을 본다 —
  * 표 밖에 떠 있는 칸 규칙이 새로 생기거나 표의 줄이 없어지면 실패한다(새 칸은 판정을 표에 더한다).
  * 3D 보기(.stage — 굴리지 않는다) 안 칸끼리 통째로 가릴 수 있던 짝(PAIRS — 184차가 고르지 않은 ②④⑤⑥⑦⑪와 이번에 찾은 것)은 규칙 셈으로 근거를 보이고,
- * 고친 것: 키보드 초점(:focus-visible)이 든 칸을 그동안만 맨 위(z 8)로, 측정 띠 안 초점 버튼을 측정값 칸 말풍선 위(z 4)로 — 쌓임 차례만 바꿔 보통 화면은 그대로.
+ * 고친 것: 키보드 초점(:focus-visible)이 든 칸을 그동안만 맨 위(z 8 — 494차부터 새 판 띠 8 위의 9)로, 측정 띠 안 초점 버튼을 측정값 칸 말풍선 위(z 4)로 — 쌓임 차례만 바꿔 보통 화면은 그대로.
  * jsdom은 배치를 하지 않으므로 규칙 글과 앱 원문만 읽는다(앱을 그리지 않음).
  */
 import { readFileSync } from 'node:fs';
@@ -159,6 +159,8 @@ const FLOAT: Readonly<Record<string, Float>> = {
 const STAGE: readonly (readonly [name: string, sel: string])[] = [
   ['sceneTabs', '.scene-tabs'],
   ['notice', '.notice'],
+  // 494차(WCAG 기법 C27 — 소스 차례 = 보이는 차례): 새 판 띠는 위 띠라 알림 상자 바로 뒤(전에는 덮개 뒤 DOM 끝 — z를 덮개보다 크게 해 쌓임은 그대로)
+  ['updateBar', '.update-bar'],
   ['viewHost', '.view-host'],
   ['measureBar', '.measure-bar'],
   ['selBar', '.measure-bar'],
@@ -167,7 +169,6 @@ const STAGE: readonly (readonly [name: string, sel: string])[] = [
   ['stick', '.walk-stick'],
   ['start', '.start'],
   ['busy', '.busy'],
-  ['updateBar', '.update-bar'],
   ['exportDialog', '.export-dialog'],
 ];
 const selOf = (name: string): string => STAGE.find(([n]) => n === name)![1];
@@ -212,7 +213,7 @@ const PAIRS: readonly (readonly [cover: string, covered: string, rows: readonly 
 const KEEP: Readonly<Record<string, string>> = {
   viewHost: '캔버스는 3D 보기 전체라 뜬 칸에 일부만 가려짐 — 올리면 그동안 띠·탭·측정값 칸이 모두 그 밑',
   start: '처음 화면을 올리면 키보드로 연 열기의 실패 알림이 곧바로 덮임(초점이 「파일 열기」에 남음)',
-  updateBar: '3D 보기 칸 가운데 맨 위(가장 큰 z·DOM 뒤)',
+  updateBar: '3D 보기 칸 가운데 맨 위(가장 큰 바탕 z — 494차부터 덮개 7보다 큰 8, DOM은 알림 상자 바로 뒤)',
 };
 const FOCUS_BOXES = STAGE.map(([n]) => n).filter((n) => n !== 'stick');
 
@@ -279,10 +280,11 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
     expect(PAIRS.length).toBe(21);
   });
 
-  it('3D 보기 칸 차례(app.ts)와 바탕 z: 3D 보기는 쌓임 맥락이 아니고, 장면 탭·띠·측정값 칸·처음 화면 3 < 알림·그림 저장 창 6 < 진행·새 판 띠 7 < 사용자가 연 층', () => {
+  it('3D 보기 칸 차례(app.ts)와 바탕 z: 3D 보기는 쌓임 맥락이 아니고, 장면 탭·띠·측정값 칸·처음 화면 3 < 알림·그림 저장 창 6 < 진행 7 < 새 판 띠 8(494차) < 사용자가 연 층', () => {
     const app = SRC('src/app/app.ts');
     const line = /const stage = h\('div', \{ class: 'stage' \}, ([^)]*)\);/.exec(app)?.[1];
-    expect(line?.split(', ')).toEqual(['sceneTabs', 'notice', 'viewHost', 'measureBar', 'selBar', 'camBar', 'this.vcb.el', 'this.stick.el', 'start', 'busy', 'updateBar']);
+    // 494차(C27): 새 판 띠는 위 띠라 알림 상자 바로 뒤(전에는 DOM 끝 — 같은 z 7 덮개 위가 되려고)
+    expect(line?.split(', ')).toEqual(['sceneTabs', 'notice', 'updateBar', 'viewHost', 'measureBar', 'selBar', 'camBar', 'this.vcb.el', 'this.stick.el', 'start', 'busy']);
     // 그림 저장 창은 그 뒤(3D 보기 칸 끝에 붙임)
     expect(app).toMatch(/new m\.ExportDialog\(\{[^\n]*\}, stage\);/);
     expect(SRC('src/app/exporter.ts')).toContain('this.parent.append(el);');
@@ -297,7 +299,7 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
       start: 3,
       notice: 6,
       busy: 7,
-      updateBar: 7,
+      updateBar: 8,
       exportDialog: 6,
     });
     // 3D 보기·작업 공간은 relative에 z·쌓임을 만드는 속성이 없다(안 칸의 z가 그대로 겨룸), 띠는 transform으로 제 쌓임 맥락
@@ -398,7 +400,7 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
     expect(z).toBeLessThan(Math.min(...['.menu', '.sc-backdrop', '.dropcover', '.language-list'].map((s) => Number(decls(WIDE, s).get('z-index')))));
     const raised = raise!.sels.map((s) => /^\.stage > (\.[\w-]+):has/.exec(s)![1]);
     for (const n of FOCUS_BOXES) expect(raised.includes(selOf(n)) !== n in KEEP, n).toBe(true);
-    // 새 판 띠는 가장 큰 바탕 z이고 같은 z(진행)보다 DOM 뒤 — 3D 보기 칸 가운데 맨 위
+    // 새 판 띠는 가장 큰 바탕 z — 3D 보기 칸 가운데 맨 위(494차부터 진행 7보다 큰 8이라 DOM이 알림 상자 바로 뒤여도; 올린 z는 그보다 큼 — 위 줄)
     for (const [n] of STAGE) if (n !== 'updateBar') expect(above(zOf('updateBar'), 'updateBar', zOf(n), n), n).toBe(true);
     // 띠 안 버튼 규칙도 relative(자리 그대로)와 z뿐
     const btn = RULES.find((r) => key(r) === BTN_KEY);

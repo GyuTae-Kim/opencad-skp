@@ -4,7 +4,8 @@
  * 인지 장애·3D 모형을 처음 보는 사람·외국어 사용자는 「dx」·「GUID」·「RGB」 같은 약어를 모르면 그 칸을 읽지 못한다.
  * (가) 앱 UI에 보이는 약어마다 풀이 자리(같은 칸 title·aria-label·둘레 글·도움말) — 화면 어디에도 풀이가 없던 셋만 고쳤다:
  *   G1 줄자 결과 축 성분 dx·dy·dz — 패널 아래 띠(넓은 화면·패널을 연 화면) 결과 줄의 title(글은 측정 도구 조각 axesNote — 첫 화면 JS를 늘리지 않게;
- *      측정 띠(좁은 화면·손가락)에도 달면 첫 화면 JS가 여유 21 B를 넘어 결정 거리),
+ *      측정 띠(좁은 화면·손가락)에도 달면 첫 화면 JS가 여유 21 B를 넘어 결정 거리였다 — 494차가 측정 띠 축 칸 묶음에도 같은 title로 고침:
+ *      WCAG 2.2 Understanding 3.1.4 Situation A — 모든 나옴에 풀이 장치, 332차 덜기·첫 화면 허용으로 바이트 까닭은 풀림),
  *   G2 선택 탭 GUID·정의 GUID 칸 이름, G3 재질 색 값 RGB 칸 이름(정보 탭 조각 — 칸 이름 dt의 title)
  * (나) 전문 용어가 처음 나오는 자리의 풀이(표), (다) 사용자 문서 글(이름·태그·재질·GUID 값)은 셈 밖, (라) 새 원문 셋은 사전 넷에서 약어를 품고 풀이가 있다,
  * (마) 보이는 화면 그대로(title만 — 새 듣개 0). 셈 밖: 단위 기호·키 이름, 코어 안(3D 보기 안 글·뷰 큐브·코어 오류 글), site-kit 안.
@@ -57,7 +58,7 @@ const ABBR: [abbr: string, file: string, snippet: string, where: string, verdict
   ['RGB', 'src/app/doc.ts', "{ label: '색', value: `RGB ${m.color", '칸 이름 「색」뿐 → 칸 이름 title(G3)', '고침'],
   ['rgb()', 'src/app/panel.ts', "'aria-label': rgbCss(t.color), title: '태그 색'", '풍선 글(설명) 「태그 색」·재질 색 칸 RGB 풀이(G3) — 패널은 첫 화면 JS', '판단 거리'],
   ['dx·dy·dz', 'src/app/doc.ts', 'return `dx ${f(m.dx)} · dy ${f(m.dy)} · dz ${f(m.dz)}`;', '없음 → 패널 아래 띠 결과 줄 title(G1 — 넓은 화면·패널을 연 화면)', '고침'],
-  ['dx·dy·dz(측정 띠)', 'src/app/app.ts', "const sub = axes ? [h('span', { class: 'mb-sub' }, ...axes", '패널 아래 띠 결과 줄 title(G1) — 이 칸에도 달면 첫 화면 JS 여유 밖(손가락 기기는 풍선 글도 안 뜸)', '결정 거리'],
+  ['dx·dy·dz(측정 띠)', 'src/app/app.ts', "const sub = axes ? [h('span', { class: 'mb-sub', title: this.measureTool?.axesNote }, ...axes", '없음 → 측정 띠 축 칸 묶음 title(494차 — 패널 아래 띠 결과 줄 G1과 같은 풀이; 손가락 기기 풍선 글은 브라우저 몫)', '고침'],
   ['dx·dy·dz(기록 줄)', 'src/app/app.ts', "h('span', {}, measureLine(m, d.units, mm))", '같은 결과를 잰 결과 줄 title(G1) — 기록 줄 둘에는 없음(첫 화면 JS)', '판단 거리'],
   ['3D', 'src/app/app.ts', "'SketchUp 파일을 브라우저에서 3D로 보기'", '없음 — 일상어(3차원), 쓰는 원문 80개 넘게', '판단 거리'],
   ['2D', 'src/worker/textures.ts', "'2D 그리기 문맥이 없습니다'", '브라우저 그리기 기능 고장(진단)', '판단 거리'],
@@ -102,7 +103,7 @@ describe('330차 소스 글 — (가) 약어 표·(나) 용어 표가 소스에 
     for (const [what, file, snippet, , verdict] of [...ABBR, ...TERMS]) c.see(`표 ${what}(${verdict}) — ${file}에 ${snippet}`, read(file).includes(snippet));
     for (const [file, snippet] of FIXES) c.see(`고친 자리 없음 — ${file}: ${snippet}`, read(file).includes(snippet));
     const counts = (v: Verdict): number => [...ABBR, ...TERMS].filter((r) => r[4] === v).length;
-    c.see(`표 셈: 약어 ${ABBR.length}·용어 ${TERMS.length}·고침 ${counts('고침')}·결정 거리 ${counts('결정 거리')}`, ABBR.length === 26 && TERMS.length === 14 && counts('고침') === 4 && counts('결정 거리') === 2);
+    c.see(`표 셈: 약어 ${ABBR.length}·용어 ${TERMS.length}·고침 ${counts('고침')}·결정 거리 ${counts('결정 거리')}`, ABBR.length === 26 && TERMS.length === 14 && counts('고침') === 5 && counts('결정 거리') === 1); // 494차: 측정 띠 dx·dy·dz 결정 거리 → 고침
     for (const [abbr, note] of [['dx·dy·dz', AXES_NOTE], ['GUID', GUID_NOTE], ['RGB', RGB_NOTE]] as const) {
       c.see(`(라) 원문 꼴 ${note}`, note.startsWith(`${abbr}: `) && HANGUL.test(note));
       for (const lang of LANGS) {
@@ -299,8 +300,9 @@ describe('330차 실제 앱 — 약어 꼴 낱말은 모두 표에 있고, 고�
           c.see(`${state}: 표 밖 약어 「${t}」 — ${el.localName}.${el.getAttribute('class') ?? ''} 「${ownText(el).trim().slice(0, 40)}」`, KNOWN.has(t));
           const f = FIXED.find((x) => x.re.test(t));
           if (!f) continue;
-          // 기록 줄(패널 「최근 측정」)·측정 띠(좁은 화면·손가락)의 dx·dy·dz는 패널 아래 띠 결과 줄 title이 풀이 자리(첫 화면 JS 여유 밖 — 판단·결정 거리)
-          const dxElse = f.abbr === 'dx·dy·dz' ? (el.closest('.ml-line') ? '기록 줄(판단 거리)' : el.closest('.measure-bar') ? '측정 띠(결정 거리)' : null) : null;
+          // 기록 줄(패널 「최근 측정」)의 dx·dy·dz는 패널 아래 띠 결과 줄 title이 풀이 자리(첫 화면 JS — 판단 거리).
+          // 측정 띠(좁은 화면·손가락)는 494차부터 축 칸 묶음 title로 닿아야 한다(전에는 결정 거리로 뺌)
+          const dxElse = f.abbr === 'dx·dy·dz' && el.closest('.ml-line') ? '기록 줄(판단 거리)' : null;
           const way = reach(el, f.note) ?? dxElse;
           hits.set(`${t} ${way ?? '풀이 없음'}`, (hits.get(`${t} ${way ?? '풀이 없음'}`) ?? 0) + 1);
           c.see(`${state}: ${f.abbr} 풀이가 닿지 않음 — ${el.localName}.${el.getAttribute('class') ?? ''} 「${(el.textContent ?? '').trim().slice(0, 40)}」`, !!way);
@@ -334,7 +336,8 @@ describe('330차 실제 앱 — 약어 꼴 낱말은 모두 표에 있고, 고�
     const measuring = take('줄자 결과');
     const sub = a.els.measureText.querySelector('.mb-sub');
     const dim = document.querySelector('.pfoot span.dim');
-    c.see(`시험 틀: 측정 띠 축 칸 ${sub?.querySelectorAll('.mb-axis').length}(셋 — 풀이는 패널 아래 띠, 결정 거리)`, sub?.querySelectorAll('.mb-axis').length === 3);
+    c.see(`시험 틀: 측정 띠 축 칸 ${sub?.querySelectorAll('.mb-axis').length}(셋)`, sub?.querySelectorAll('.mb-axis').length === 3);
+    c.see(`(494차) 측정 띠 축 칸 묶음 title 「${sub?.getAttribute('title')}」(패널 아래 띠와 같은 풀이여야)`, sub?.getAttribute('title') === AXES_NOTE);
     c.see(`(G1) 패널 아래 띠 축 줄 title 「${dim?.getAttribute('title')}」·글 「${dim?.textContent}」`, dim?.getAttribute('title') === AXES_NOTE && /^dx .+ · dy .+ · dz /.test(dim?.textContent ?? ''));
     c.see(`시험 틀: 줄자 결과 dx·dy·dz 셈 ${count(measuring, /^d[xyz] /)}(여섯 넘게 — 측정 띠 셋·패널 결과 줄·기록 줄)`, count(measuring, /^d[xyz] /) >= 6);
 

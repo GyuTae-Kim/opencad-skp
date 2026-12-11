@@ -831,7 +831,8 @@ export class SkpViewerApp implements PanelHost {
     });
     // 장면 탭은 3D 보기 위에 놓이므로 Tab 차례도 3D 보기 앞(WCAG 2.4.3 — 44차). 332차(1.3.2·2.4.3): 알림 상자도 3D 보기 위(장면 탭 아래)라 장면 탭 바로 뒤
     // (전에는 아래 띠·처음 화면 뒤라 ✕·다시 시도가 아래 띠 다음 Tab 칸이었다 — z가 달라 그리는 차례 그대로). 새 판 띠는 여는 중 덮개와 z가 같아(뒤가 위) 그대로 끝
-    const stage = h('div', { class: 'stage' }, sceneTabs, notice, viewHost, measureBar, selBar, camBar, this.vcb.el, this.stick.el, start, busy, updateBar);
+    // 494차(WCAG 기법 C27 — 소스 차례 = 보이는 차례): 새 판 띠는 화면 위라 알림 상자 바로 뒤(전에는 덮개 뒤 DOM 끝 — z는 styles.css에서 덮개보다 크게)
+    const stage = h('div', { class: 'stage' }, sceneTabs, notice, updateBar, viewHost, measureBar, selBar, camBar, this.vcb.el, this.stick.el, start, busy);
     this.stageEl = stage;
     // 창 가르개(APG Window Splitter): 값·방향은 applyLayout이 맞춘다. 끌지 않고 누르기·Enter로 크기 단계(WCAG 2.5.7)
     const resizer = h('div', {
@@ -4432,8 +4433,8 @@ export class SkpViewerApp implements PanelHost {
       const mm = mmPerSceneUnit(d.scene.units);
       const axes = measureAxes(d.measure, d.units, mm);
       // 축마다 한 덩어리로 줄을 바꾼다("dz ~" / "-171 mm"로 갈리지 않게).
-      // 330차: 약어 dx·dy·dz 풀이(title)는 패널 아래 띠 결과 줄에만 — 이 칸에도 달면 첫 화면 JS가 여유(21 B)를 넘었다(손가락 기기는 풍선 글도 뜨지 않음, 결정 거리)
-      const sub = axes ? [h('span', { class: 'mb-sub' }, ...axes.split(' · ').map((x) => h('span', { class: 'mb-fact mb-axis' }, x)))] : [];
+      // 330차: 약어 dx·dy·dz 풀이(title)는 패널 아래 띠 결과 줄에만이었다 — 494차(WCAG 3.1.4 — 같은 뜻 약어는 나오는 곳마다 풀이)부터 이 칸에도 같은 글
+      const sub = axes ? [h('span', { class: 'mb-sub', title: this.measureTool?.axesNote }, ...axes.split(' · ').map((x) => h('span', { class: 'mb-fact mb-axis' }, x)))] : [];
       putLive(t, h('b', { class: 'mb-value' }, measureText(d.measure, d.units, mm)), ...sub);
     } else {
       const hint = h('span', { class: 'mb-hint' }, this.measureHint ?? '');
