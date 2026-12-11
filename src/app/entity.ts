@@ -134,7 +134,10 @@ export function attributeText(value: unknown): string {
       s = String(value);
     }
   } else s = String(value);
-  return s.length > ATTR_VALUE_CHARS ? `${s.slice(0, ATTR_VALUE_CHARS)}…` : s;
+  if (s.length <= ATTR_VALUE_CHARS) return s;
+  // 500차: UTF-16 자리에서 자르므로 마지막 자리가 서로게이트 짝의 앞 반쪽이면 그 짝을 통째로 뺀다(전에는 짝 없는 반쪽이 … 앞에 남아 대체 글자 U+FFFD로 보임)
+  const head = s.charCodeAt(ATTR_VALUE_CHARS - 1);
+  return `${s.slice(0, head >= 0xd800 && head <= 0xdbff ? ATTR_VALUE_CHARS - 1 : ATTR_VALUE_CHARS)}…`;
 }
 
 /** 속성 사전 → 화면 목록(사전 이름·열쇠는 글 차례, 객체가 아닌 사전은 뺀다) */
