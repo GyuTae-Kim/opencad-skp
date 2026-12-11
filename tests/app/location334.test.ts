@@ -240,7 +240,11 @@ interface Inner {
 const SAMPLE = sampleSkpBytes(undefined, (s) => s);
 const sampleDoc = (): SkpDoc => createDoc(SAMPLE_NAME, SAMPLE.length, { scene: skpToScene(SAMPLE, { name: SAMPLE_NAME, outline: true }), ms: 12 });
 
-/** 판단 거리(화면 어딘가에는 있어 고치지 않음): [자리, 지금 꼴, 까닭] — 아래 실제 앱 값과 같은지 견준다 */
+/**
+ * 판단 거리(화면 어딘가에는 있어 고치지 않음): [자리, 지금 꼴, 까닭] — 아래 실제 앱 값과 같은지 견준다.
+ * 495차: 앞 둘(면·모서리 경로)은 풀림 — WCAG 2.2 Understanding 2.4.8 「Information about the user's location … is available」(충분 기법 G65 빵 부스러기 등 —
+ * 모든 자리에 보이라는 문장 없음): 선택 탭 「위치」에 경로가 있어 기준과 같다(이 표가 그 동작의 가드)
+ */
 const JUDGE: [place: string, now: boolean, why: string][] = [
   ['상태 줄·패널 아래 띠 — 면·모서리를 고르면 위치 경로', false, '선택 탭 「위치」 줄에 있음(상태 줄은 면·넓이·재질·태그 — 노드를 고르면 「위치」가 듦)'],
   ['고른 것 카드(휴대폰) — 위치 경로', false, '카드는 이름과 치수·태그·재질 넷까지, 「자세히」 한 번이면 선택 탭 「위치」(상태 줄에도 「위치」 — 좁으면 말줄임)'],
