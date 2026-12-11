@@ -3827,7 +3827,8 @@ export class SkpViewerApp implements PanelHost {
     // 265차: 라틴 밖 자판(한글·かな·키릴)의 글자 키는 물리 키(code)의 라틴 글자로 읽는다(T·F·Ctrl/⌘+O — 코어 규칙에도 그 글자로 넘긴다. 라틴 자판은 적힌 글자 그대로)
     ev = latinKeyEvent(ev);
     // 272차: 누른 채 되풀이는 재생을 멈추지 않는다(Enter로 ▶를 누른 채면 첫 되풀이가 곧 멈췄다 — 새 누름은 그대로 멈춤)
-    if (this.sliding && !ev.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(ev.key)) this.stopSlideshow();
+    // 490차: AltGr(AltGraph)도 수정 키(UI Events key 값 §3.2) — 그것만 눌러도 재생이 멈췄다
+    if (this.sliding && !ev.repeat && !['Shift', 'Control', 'Alt', 'AltGraph', 'Meta'].includes(ev.key)) this.stopSlideshow();
     if (this.menu && ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
