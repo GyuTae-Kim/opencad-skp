@@ -80,6 +80,9 @@ const SENSE: Record<number, Sense> = {
   // 330차(WCAG 3.1.4 약어 풀이 — 감각 특성으로 부르는 글이 아니라 약어를 푸는 이름): 줄자 결과 dx·dy·dz는 그리기 축(SketchUp 축 이름 — 3번과 같음), RGB는 색 값의 세 성분
   17: { key: 'dx·dy·dz: 빨강·초록·파랑 축 방향 길이', what: '패널 아래 띠 결과 줄 축 성분 약어의 풀이(title — 330차)', out: '축 이름' },
   18: { key: 'RGB: 빨강·초록·파랑 세 값(0~255)', what: '선택 탭 재질 색 칸 값 약어의 풀이(칸 이름 title — 330차)', out: '색 값 이름' },
+  // 497차(WCAG 2.5.7 — 끌지 않는 화면 이동): 표준 뷰 메뉴 항목 이름이 곧 그 일(모형이 화면에서 그쪽으로 옮김 — 「모형을 위로」·「아래로」는 지시문 낱말 밖) — 화면 칸 자리를 가리키는 안내가 아님
+  19: { key: '모형을 왼쪽으로', what: '표준 뷰 메뉴 화면 옮기기 항목(모형이 움직이는 쪽 — 497차)', out: '조작 방향' },
+  20: { key: '모형을 오른쪽으로', what: '표준 뷰 메뉴 화면 옮기기 항목(모형이 움직이는 쪽 — 497차)', out: '조작 방향' },
 };
 /** src 코드 줄 → 표 줄(파일 안 차례 — sample.ts 끝 둘은 「파란 천」을 다시 부르는 줄). 15·16은 코어 글이라 src에 따로 선 글이 없다 */
 const SENSE_AT: Record<string, number[]> = {
@@ -87,6 +90,7 @@ const SENSE_AT: Record<string, number[]> = {
   'app/infotab.ts': [3, 4, 5, 18],
   'app/measure.ts': [17],
   'app/sample.ts': [6, 7, 8, 9, 10, 6, 6],
+  'app/scenecam.ts': [19, 20],
   'app/shortcuts.ts': [11, 12, 13, 14],
 };
 const CORE = [15, 16];
@@ -215,13 +219,14 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
       expect(!!r.what && !!r.pass !== !!r.out, n).toBe(true);
       if (r.pass) expect(n.startsWith(r.pass) || n.includes(r.pass), n).toBe(true);
     }
-    // 셈: 원문 18 = 통과 0 · 실패 0 · 셈 밖 18(3D 방향 이름 5·마우스 버튼 4·모형 안 이름 5·축 이름 2·조작 방향 1·색 값 이름 1 — 17·18은 330차 약어 풀이), 보충 꼴 통과 1
+    // 셈: 원문 20 = 통과 0 · 실패 0 · 셈 밖 20(3D 방향 이름 5·마우스 버튼 4·모형 안 이름 5·축 이름 2·조작 방향 3·색 값 이름 1 — 17·18은 330차 약어 풀이,
+    // 19·20은 497차 화면 옮기기 메뉴 항목), 보충 꼴 통과 1
     const by = (o: Out): number[] =>
       Object.entries(SENSE)
         .filter(([, r]) => r.out === o)
         .map(([n]) => Number(n));
-    expect(Object.keys(SENSE).map(Number)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
-    expect([by('3D 방향 이름'), by('마우스 버튼'), by('모형 안 이름'), by('축 이름'), by('조작 방향'), by('색 값 이름')]).toEqual([[1, 5, 11, 15, 16], [2, 4, 13, 14], [6, 7, 8, 9, 10], [3, 17], [12], [18]]);
+    expect(Object.keys(SENSE).map(Number)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    expect([by('3D 방향 이름'), by('마우스 버튼'), by('모형 안 이름'), by('축 이름'), by('조작 방향'), by('색 값 이름')]).toEqual([[1, 5, 11, 15, 16], [2, 4, 13, 14], [6, 7, 8, 9, 10], [3, 17], [12, 19, 20], [18]]);
     expect(Object.values(NEAR).filter((r) => r.pass).length).toBe(1);
     // 판정 근거: 창 가르개는 보이는 「패널」과 접근 이름 「패널 크기 바꾸기」를 가진다, 마우스 버튼 줄은 마우스 기기에서만 보인다(처음 화면 키 줄·바로 가기 안내 끝 줄)
     const app = read('app/app.ts');

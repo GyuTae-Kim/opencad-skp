@@ -1119,7 +1119,9 @@ export class SkpViewerApp implements PanelHost {
     await (id ? r.remove(id) : r.clearSeen(seen));
     await this.refreshRecent();
     if (!undo) return;
-    this.showNotice('info', '최근 문서에서 지웠습니다', id ? [fileText(nameOfRecentId(id))] : '');
+    // 497차(WCAG 2.2.6 Understanding 「Timeouts should be displayed to the user once at the beginning … and not at each step」): 몇 초 안에 되돌릴 수 있는지 처음 한 번(매초 바꾸지 않음)
+    const within = '10초 안에 되돌릴 수 있습니다.';
+    this.showNotice('info', '최근 문서에서 지웠습니다', id ? [fileText(nameOfRecentId(id)), ' — ', within] : within);
     const box = this.els.notice;
     const x = box.lastElementChild as HTMLElement;
     const b = retryButton(() => (x.click(), undo().then(() => this.refreshRecent())), '되돌리기');
