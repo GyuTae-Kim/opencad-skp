@@ -84,8 +84,11 @@ const KEY_WORDS: Record<string, Record<string, RegExp>> = {
   Delete: { Delete: word('Delete'), Entf: word('Entf') },
   Backspace: { Backspace: word('Backspace'), Rücktaste: /Rücktaste/ },
 };
-/** 같은 언어 안에서 한 키를 두 낱말로 부르는 것 — 앞 차수부터 섞임(독일어 Shift 7·Umschalt 4, Enter 5·Eingabe 1 — 어느 쪽으로 맞출지 사용자 결정 거리, 늘면 실패) */
-const KEY_MIX: Record<string, string[]> = { 'de Shift': ['Shift', 'Umschalt'], 'de Enter': ['Eingabe', 'Enter'] };
+/**
+ * 같은 언어 안에서 한 키를 두 낱말로 부르는 것 — 앞 차수부터 섞였던 독일어 Shift·Umschalt, Enter·Eingabe는 481차가 독일어 자판 낱말(Umschalt·Eingabe)로
+ * 맞춤(근거: Microsoft 독일어 바로 가기 표 STRG·UMSCHALT·EINGABETASTE — 바로 가기 창 칩도 shortcuts.ts chipText로 같은 갈래). 이제 섞임 0 — 새로 섞이면 실패
+ */
+const KEY_MIX: Record<string, string[]> = {};
 /** 섞인 단축키 꼴: 「Ctrl + O」(+ 둘레 빈칸)·「⌘O」(⌘에 바로 붙은 글자)·「Ctrl-O」 */
 const MIXED = /(?:Ctrl|Shift|Alt|Option|Cmd|⌘|Strg)\s+\+|\+\s+(?:Ctrl|Shift|Alt|Option|⌘)|⌘[A-Za-z0-9]|\b(?:Ctrl|Shift|Alt)-[A-Za-z0-9]/;
 

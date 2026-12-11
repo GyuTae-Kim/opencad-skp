@@ -3765,6 +3765,9 @@ IndexedDB 열기 `onerror`·`onblocked`·`versionchange`) 가득 차거나(`Quot
   새로 고침 같은 할 일 안내가 없습니다 — 둘 다 사용자 결정 거리(남은 일).
   **풀림(480차 — 근거: WebGL 규격의 문맥 되돌림 단계 「Await a restorable drawing buffer」는 기한이 없어 끝내 안 올 수 있음): 잃은 뒤 10초 안에 되찾지 못하면 같은 잃음 안내 글을
   「페이지를 새로 고친 뒤 파일을 다시 여세요」로 바꿉니다(`src/app/release.ts` — 위 "개발"의 480차). 인쇄의 빈 3D 칸 까닭 글은 481차.**
+  **풀림(481차 — 근거: MDN beforeprint 「allow pages to change their content before printing starts」·「you should prefer the use of a @media print CSS at-rule」):
+  잃은 동안 캔버스 바로 앞에 인쇄용 한 줄(잃음 안내 글, 10초 뒤에는 할 일 글 — 새 원문 0)을 두고, 화면에서는 숨기며 인쇄에서만 그 줄을 찍고 빈 캔버스를 숨깁니다
+  (`src/app/release.ts` printNote·`src/app/styles.css` `.gl-print-note` — 278차 알림 숨김은 그대로, 되찾거나 없애면 거둠; 위 "개발"의 481차).**
 - 재발 막기: `tests/app/contextlost299.test.ts` — 실제 앱에서 캔버스에 문맥 잃음·되찾음 사건을 보내 일마다 잃은 동안 알림·알림 영역 글·여는 중 덮개·잡히지 않은 오류와
   되찾은 뒤 상태를 보고, 거듭(세 번·한꺼번에 세 번)의 안내·듣개·시계·워커·임시 주소·저장소 쓰기, 열린 메뉴·바로 가기 안내·그림 저장 창과 초점, 가짜 뷰어로 놓아 올린
   문서의 새 문서·끝 알림 전에 또 잃기·세 번 되풀이를 봅니다(고치기 전 둘 실패 — 새 문서, 로컬 1.2초).
@@ -4313,6 +4316,8 @@ IndexedDB 열기 `onerror`·`onblocked`·`versionchange`) 가득 차거나(`Quot
   되살렸습니다(다섯 언어). 듣개는 링크의 click 하나(앱 평생 — 듣개 표 B1). 첫 화면 JS 여유(약 15 B) 때문에 좁은 화면 단면 메뉴 항목 만들기를 장면 카메라 조각
   (`src/app/scenecam.ts` `sectionMenu` — 318차 표준 뷰 메뉴 꼴, 문서·뷰어가 있을 때만 열림)으로 옮겨 자리를 만들었습니다.
 - 판단으로 둔 것(사용자 결정 거리): 영역 사이를 옮기는 키(F6 꼴)는 두지 않았습니다(링크가 길 — 키는 한 글자 단축키·단축키 창과 겹칠 거리). 문서 화면의 링크는 장면 재생 ▶로 가고 3D 보기는 그 뒤 Tab 둘입니다.
+  **결정(12-11 — 원칙: 브라우저 키와 겹치는 키는 두지 않음, NC 같은 줄과 같음 — 근거: Chrome 도움말 바로 가기 표 「Jump to the address bar — Ctrl + l or Alt + d or F6」, Chromium 키보드 접근 문서
+  「F6 or Shift+F6 … switches to the next pane」(웹 내용·도구 막대·북마크 막대) — F6는 브라우저가 자기 영역 사이에 먼저 씀): 그대로 건너뛰기 링크가 길이고, `tests/app/bypass323.test.ts` 「F6 처리 0」이 가드(481차).**
 - 재발 막기: 새 `tests/app/bypass323.test.ts` — 소스 글(건너뛰기 링크 규칙 둘 — 자름은 keypick.ts 알림 칸 선언 그대로, 바탕은 절대 위치·숨김 없음, z는 덮개·창·알림 상자·메뉴 밑,
   F6 처리 0, 사전 넷, 단면 메뉴 자리)과 실제 앱(넓은 마우스 화면 가짜 — 좁은 화면 Tab 수는 styles.css가 숨기는 도구 막대 칸을 빼고 셈)에서 처음 화면·여는 중·문서(장면 넷·장면 없음)마다
   쪽 첫 Tab 칸이 건너뛰기 링크이고 누르면 기본 동작을 막고 본문 첫 칸으로 가는지, 영역 목록을 봅니다(고치기 전 5/5 실패, 로컬 약 1초).
@@ -4338,6 +4343,9 @@ IndexedDB 열기 `onerror`·`onblocked`·`versionchange`) 가득 차거나(`Quot
   (`src/app/vcb.ts` — 같은 측정 띠 안 측정 끝내기 ✕와 같은 그림이 다른 일이었음; 보이는 글·이름·풀이 그대로, 새 듣개 0).
   **칩 번역(480차 — 근거: Microsoft 지원 문서의 바로 가기 표 — 독일어 「STRG+LEERTASTE」·중국어 「Ctrl+空格键」): 중국어는 풀림(Ctrl·Shift·Enter는 라틴 그대로, 칩에 Space 없음 —
   칩과 글이 같음). 독일어는 칩을 번역하는 쪽이지만 같은 창 풀이 글에 Shift·Enter가 남아(값 13줄) 칩 표와 함께 맞출 거리 — 481차.**
+  **풀림(481차 — 근거: Microsoft 독일어 바로 가기 표 「STRG+LEERTASTE」·「STRG+EINGABETASTE」·「ALT+UMSCHALT+DRUCK」): 독일어 쪽 바로 가기 창 칩은 독일어 자판 낱말
+  (Ctrl→Strg·Shift→Umschalt·Enter→Eingabe·Delete→Entf·Backspace→Rücktaste — `src/app/shortcuts.ts` chipText, 화면 언어 de만)이고, de 값 12줄의 Shift·Enter도
+  Umschalt·Eingabe로 맞춰 칩과 글이 한 낱말입니다. 영어·일본어·중국어는 칩과 글이 같은 라틴 이름 그대로(위 "개발"의 481차).**
 - 지킨 것: 단축키 꼴은 「X+Y」 하나(Ctrl+O·Shift+Tab·Alt+누르기, ⌘는 칩 「⌘+O」 따로 — 운영체제별), ✕는 「이 자리에서 걷어 냄」 한 뜻(닫기·끝내기·선택 해제·목록에서 빼기 — 이름이 일을 말함).
 - 판단으로 둔 것(사용자 결정 거리 — 그림을 바꾸는 디자인 결정): 뒤로 그림이 이전 보기(도구 막대)·다시 재기(측정 띠), 자물쇠가 방향 잠금(측정 띠)·방문 통계 설정(앱 설정 메뉴),
   표준 뷰 메뉴와 그리기 「숨은 선」 단추가 같은 그림(`src/app/dom.ts` views·hiddenLine — 넓은 화면 도구 막대에 함께, 보이는 글로 가름). 측정 띠 기록 줄은 이름이 결과 글(2.5.3)이라 「복사」는 아이콘·풀이로만.
@@ -6672,6 +6680,21 @@ NaN이 들거나 알림 없이 다른 방향으로 바뀌는지 — 를 시험�
 - 고침: 견줄 열쇠만 `normalize('NFC').toLowerCase()`로 맞췄습니다(이름 글자는 받은 그대로 — 첫 이름은 NFD도 그대로, 뒤 이름만 「이름(2)」).
 - 시험: `tests/convert/zipnames476.test.ts`(it 10 — `it.each` 표 둘; 고치기 전 실패 6, 파일 0.82 s·시험 8 ms라 무게표에 넣지 않음). 무게 없는 시험 파일 2 → 3.
 - 크기: 첫 화면 조각·해석 워커 그대로(변환 쪽만 — 수정일 빌드로 확인).
+
+481차는 리드가 정한 주제(사용자 지시 12-11 — 근거를 찾아 풀기)로 480차가 넘긴 둘(독일어 바로 가기 칩·풀이 글, 문맥 잃은 동안 인쇄의 빈 3D 칸)과 323차 판단 거리(영역 사이 키 F6)를 근거대로 풀었습니다(앱 코드·스타일·독일어 사전).
+- 324차 「독일어 칩과 글의 키 이름」 → 풀림: Microsoft 독일어 바로 가기 표(「STRG+LEERTASTE」·「STRG+EINGABETASTE」·「ALT+UMSCHALT+DRUCK」)는 키 이름을 독일어 자판 낱말로 씁니다.
+  화면 언어가 독일어면 바로 가기 창 칩을 Strg·Umschalt·Eingabe·Entf·Rücktaste로 보이고(`src/app/shortcuts.ts` chipText — 칩은 번역층 밖이라 표 하나, 나눠 받는 조각),
+  de 값 12줄에 남은 Shift 8·Enter 5를 Umschalt·Eingabe로 바꿨습니다(새 열쇠 0). 영어·일본어·중국어는 칩과 글이 같은 라틴 이름이라 그대로입니다.
+- 299차 「잃은 동안 인쇄가 빈 3D 칸을 까닭 없이 찍음」 → 풀림: MDN beforeprint는 인쇄 전에 바꿀 내용을 말하며 @media print 규칙을 먼저 쓰라고 합니다. 잃은 동안 캔버스 바로 앞에
+  인쇄용 한 줄(잃음 안내 글, 10초 뒤에는 할 일 글 — 새 원문 0, aria-hidden)을 두고 화면에서는 숨기며, 인쇄에서만 그 줄을 찍고 빈 캔버스를 숨깁니다
+  (`src/app/release.ts` printNote — 되찾음·없앰에 거둠, `src/app/styles.css` `.gl-print-note`; 278차 알림 숨김은 그대로).
+- 323차 「영역 사이 키(F6 꼴)」 → 결정(12-11 — 원칙: 브라우저 키와 겹치는 키는 두지 않음): Chrome 도움말 「Jump to the address bar — … F6」·Chromium 키보드 접근 문서
+  「F6 … switches to the next pane」 — 브라우저가 먼저 쓰는 키라 그대로 건너뛰기 링크가 길입니다(가드 `tests/app/bypass323.test.ts` 「F6 처리 0」).
+- 시험: `tests/app/keynames481.test.ts`(it 8 — `it.each` 표 하나; 고치기 전 실패 3, 시험 54 ms)·`tests/app/printlost481.test.ts`(it 7 — `it.each` 표 하나, 실제 코어로 잃고 되찾기·가짜 시계;
+  고치기 전 실패 4, 시험 0.79 s) — 무게표에 넣지 않음. 무게 없는 시험 파일 8 → 10. 옛 기대를 새 값에 맞췄습니다(까닭 덧말): consistent324(독일어 키 낱말 섞임 KEY_MIX → 없음)·
+  i18n.test(220차 lockHint·206차 각도기 풍선의 de 값).
+- 크기: 첫 화면 JS 121,328 B 그대로(480차 빌드와 견줌, `gzip -9` 40,690 → 40,686 B), 첫 화면 CSS 42,404 → 42,533 B(+129 — 인쇄 규칙 셋), shortcuts 조각 8.24 kB·release 조각 15.46 kB.
+  앱 지문이 바뀌어 수정일을 갱신했습니다.
 
 480차는 리드가 정한 주제(사용자 지시 12-11 — 근거를 찾아 풀기)로 남은 판단 거리 셋(299차 문맥 잃음 할 일 안내·322차 재생 중 장면 탭 초점·324차 바로 가기 칩 번역)을 근거대로 풀었습니다(앱 코드·사전 넷).
 - 322차 「재생 중 초점이 ▶·장면 탭이면 장면마다 새 단추로 초점을 되돌림」 → 풀림: WAI-ARIA APG Tabs 패턴은 고른 탭을 있던 탭의 aria-selected·tabindex로 바꾸고,
@@ -12080,6 +12103,8 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     얼마 뒤 새로 고침 안내를 띄울지(시간 기준·새 원문).
     **풀림(480차 — 근거: WebGL 규격 「Await a restorable drawing buffer」 — 되돌림에 기한 없음, 브라우저 GPU 오류 띠도 「다시 읽기」를 줌): 10초 안에 못 되찾으면 잃음 안내 글을
     새로 고친 뒤 다시 열기로 바꿈(새 원문 하나 — 사전 넷). 인쇄의 빈 3D 칸 까닭 글은 481차(278차 알림 숨김 규칙의 예외 — 첫 화면 코드·인쇄 CSS).**
+    **풀림(481차 — 근거: MDN beforeprint — 인쇄에 낼 것은 @media print 규칙으로): 잃은 동안 캔버스 앞 인쇄용 한 줄(잃음·할 일 글 재사용 — 새 원문 0, 화면 숨김·
+    인쇄에서 빈 캔버스 대신 — release.ts 나눠 받는 조각·styles.css; 첫 화면 JS 0).**
     (3) CI — 다음 PR에서 볼 것: 휴대폰 검사 lighthouse 첫 번 데우기 몫(1.2~2.0초)과 시험 조각 5/5의 가져오기·변환 몫(누적 21~26초) — 둘을 한 차수에 함께 줄여야 PR 벽시계
     3초를 넘깁니다. 새 시험 contextlost299는 로컬 1.2초(문턱 2초 밑)라 무게표에 넣지 않았습니다.
     (4) 298차 남은 것은 그대로입니다(위 298차 줄).
@@ -12315,6 +12340,8 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 실기 확인 거리: 실제 키보드(Safari는 「Tab으로 링크 강조」 설정 포함)로 쪽 처음부터 Tab을 눌러 링크가 제목 막대 왼쪽 위에 보이고 Enter로 본문 첫 칸(「파일 열기」·장면 재생·3D 보기·여는 중 「취소」)에
     가는지, iPhone 노치·홈 화면 앱에서 링크가 안전 영역 안에 보이는지, 화면 낭독기(VoiceOver·TalkBack·NVDA)가 링크를 쪽 첫 칸으로 읽는지 해 보지 않았습니다(jsdom — Tab 차례·초점 셈, 규칙 글).
     (2) 사용자 결정 거리: 영역 사이 키(F6 꼴)는 두지 않음, 문서 화면의 링크는 장면 재생 ▶로(3D 보기는 그 뒤 Tab 둘).
+    **결정(12-11 — 원칙: 브라우저 키와 겹치는 키는 두지 않음 — 근거: Chrome 도움말 「Jump to the address bar — … F6」·Chromium 키보드 접근 문서 「F6 … switches to the next pane」):
+    F6는 브라우저가 주소창·도구 막대·웹 내용 사이에 먼저 씀 → 그대로(가드 bypass323 「F6 처리 0」 — 481차).**
     (3) CI — 느린 시험 상위 10 가운데 이름 감사 시험 하나에 기억 도우미(−43%)를 걸었고, 나머지 거리(CI 약 3~6초 — 번역 시험 두 개의 memo·키 누르고 있기 시험의 진짜 기다림)는 다음 차수 거리입니다.
     (4) 322차 남은 것은 그대로입니다(위 322차 줄).
   - (324차 일관된 식별 감사) 같은 일이 번역에서 다른 낱말로 갈리던 여섯(영어 측정 끝내기·독일어 패널·숨긴 안내 모두 보이기·재생 중 풀이, 일본어 숨기기 풀이·연결 끊김 안내)과
@@ -12326,6 +12353,8 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     src·첫 화면 바이트가 드는 일), 독일어 글의 Shift·Umschalt·Enter·Eingabe 섞임을 한 낱말로 맞출지.
     **칩 번역 — 중국어 풀림·독일어 481차(480차 — 근거: Microsoft 지원 문서 바로 가기 표 독일어 「STRG+LEERTASTE」·중국어 「Ctrl+空格键」): 중국어는 칩과 글이 같음(칩에 Space 없음).
     독일어는 칩(바로 가기 창 — 나눠 받는 조각, 첫 화면 밖)과 글의 Shift 8·Enter 5를 Umschalt·Eingabe로 함께 맞출 거리 → 481차.**
+    **풀림(481차 — 근거: Microsoft 독일어 바로 가기 표 STRG·UMSCHALT·EINGABETASTE): 독일어 칩은 Strg·Umschalt·Eingabe·Entf·Rücktaste(shortcuts.ts chipText — 화면 언어 de만),
+    de 값의 Shift 8·Enter 5도 Umschalt·Eingabe로 — 칩과 글이 한 낱말(consistent324 섞임 0).**
     (3) CI — main 배포 임계 경로 29~71초 가운데 실제 사이트 확인(Pages 빌드 기다림)이 가장 깁니다. 줄일 거리(약 3~4초)는 5초 밑이라 그대로, Pages 원천을 GitHub Actions로 바꿀지는 사용자 결정 거리입니다.
     첫 화면 JS 허용 여유는 이번 고침 뒤 아래 "크기 기준"의 324차 줄.
     (4) 323차 남은 것은 그대로입니다(위 323차 줄).
@@ -13088,6 +13117,12 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 481차: 독일어 바로 가기 칩(Ctrl→Strg·Shift→Umschalt·Enter→Eingabe·Delete→Entf·Backspace→Rücktaste)과 같은 창 풀이 글의 Shift 8·Enter 5를 함께 맞추기,
     잃은 동안 브라우저 인쇄의 빈 3D 칸 까닭 글(278차 알림 숨김의 예외 — 첫 화면 코드·인쇄 CSS). (2) 실기 확인 거리: 실제 화면 낭독기로 재생 중 탭 초점, 실제 GPU 문맥 잃음
     (WEBGL_lose_context)으로 10초 뒤 안내를 듣지 않았습니다(jsdom — 초점 마디·알림 글 셈, 가짜 시계).
+  - (481차 — 리드가 정함, 사용자 지시 12-11) 480차 남은 것 (1) 둘 — 독일어 바로 가기 칩·풀이 글(풀림 — Strg·Umschalt·Eingabe·Entf·Rücktaste 한 갈래, Microsoft 독일어 표 근거)·
+    잃은 동안 인쇄의 빈 3D 칸(풀림 — 캔버스 앞 인쇄용 한 줄, MDN beforeprint·@media print 근거) — 과 323차 영역 사이 키 F6(결정 12-11 — 원칙: 브라우저 키와 겹치는 키는 두지 않음,
+    Chrome 도움말·Chromium 문서 근거)를 풀었습니다(위 "개발"의 481차).
+    남은 것: (1) 실기 확인 거리: 실제 브라우저 인쇄 미리 보기·실제 GPU 문맥 잃음으로 인쇄용 줄이 빈 캔버스 자리에 찍히는지, 독일어 화면 번역층이 숨긴 인쇄용 줄 글도 옮기는지 보지 않았습니다
+    (jsdom — 마디·글·styles.css 규칙 글 셈). (2) 독일어 Home·End·PageUp·PageDown 칩(독일어 자판 Pos1·Ende·Bild↑·Bild↓)은 같은 창 풀이 글에 그 이름이 없어 그대로 — 근거를 읽지 않음.
+    (3) 무게 없는 시험 파일 10 — 다음 SKP 차수 하나는 무게표.
     남은 것: 같은 판단 다른 자리 0(`queue.active`는 이 줄과 ZIP 단추(다 돌기 전 누르지 않게 — 비면 결과가 없어 꺼짐) 둘뿐).
   - (460차 — 작업자가 고름, 파일을 바꿔도 남는 상태) 새 문서의 외곽선 굵기는 스타일에 굵기가 없으면 기본 2로 둡니다(위 "개발"의 460차 — `tests/app/profilewidth460.test.ts`).
     남은 것: (1) 결정 거리: 같은 파일 안에서 장면 스타일이 굵기를 기억하지 않을 때 앞 장면 굵기를 이어 가는 것(SketchUp 장면 스타일 동작 근거 없음).

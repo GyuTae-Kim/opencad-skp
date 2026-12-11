@@ -105,12 +105,23 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
   },
 ];
 
+/**
+ * 481차: 독일어 쪽 칩은 독일어 자판 낱말(Microsoft 독일어 바로 가기 표 STRG·UMSCHALT·EINGABETASTE — 같은 창 풀이 글(de 사전)과 한 갈래).
+ * 칩은 번역층 밖(translate no — 한글 없는 글은 사전에 둘 수 없음)이라 여기서 바꾼다. 다른 언어는 칩·글 모두 라틴 이름 그대로
+ */
+const DE_KEYS: Readonly<Record<string, string>> = { Ctrl: 'Strg', Shift: 'Umschalt', Enter: 'Eingabe', Delete: 'Entf', Backspace: 'Rücktaste' };
+
+/** 칩 글 — 화면 언어가 독일어면 조합(+)의 키마다 독일어 이름 */
+export function chipText(k: string, lang = document.documentElement.lang): string {
+  return /^de(-|$)/i.test(lang) ? k.split('+').map((p) => DE_KEYS[p] ?? p).join('+') : k;
+}
+
 /** 키 하나를 글로(화면에 kbd로) */
 function keyChips(keys: readonly string[]): HTMLElement {
   const wrap = h('span', { class: 'sc-keys' });
   keys.forEach((k, i) => {
     if (i) wrap.append(' ');
-    wrap.append(h('kbd', { translate: 'no' }, k));
+    wrap.append(h('kbd', { translate: 'no' }, chipText(k)));
   });
   return wrap;
 }

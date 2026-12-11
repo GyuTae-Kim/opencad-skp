@@ -2598,10 +2598,26 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   display: none;
 }
 
+/* 481차: 3D 보기 문맥을 잃은 동안 캔버스 바로 앞의 인쇄용 한 줄(release.ts printNote) — 화면에는 알림이 있어 숨긴다 */
+.gl-print-note {
+  display: none;
+}
+
 @media print {
   /* 278차: 인쇄 쪽(앱 「그림 저장 → 인쇄」 — body 맨 앞에 붙인다)이 있을 때만 그 밖을 숨긴다. 쪽 없이 브라우저 인쇄(Ctrl+P·⌘P·브라우저 메뉴)를 누르면
      전에는 body 자식이 모두 숨어 빈 쪽이 찍혔다 — 이제 화면을 그대로 찍는다(:has() 대신 형제 결합자 — 모르는 브라우저가 규칙째 버리지 않게) */
   body > .print-sheet ~ * {
+    display: none !important;
+  }
+
+  /* 481차: 문맥을 잃은 동안은 빈 캔버스 대신 그 까닭 한 줄을 찍는다(278차가 알림을 종이에서 빼서 까닭 없는 빈 칸만 찍혔다 — MDN: 인쇄에 낼 것은 @media print로) */
+  .gl-print-note {
+    display: block !important;
+    margin: 1rem;
+    color: var(--text);
+  }
+
+  .gl-print-note ~ canvas {
     display: none !important;
   }
 
