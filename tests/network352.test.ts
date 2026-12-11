@@ -96,6 +96,7 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // → 376차 15(reconnect376 — 연결이 돌아옴: 끊긴 동안 거절하고 이어지면 404를 돌려주는 가짜 fetch)
     // → 유입 ④-1 16(openurl — 파일 주소로 열기: 다른 사이트 받기 실패·http로 넘김을 돌려주는 가짜 fetch)
     // → 474차 17(openurllang474 — 받지 않는 주소의 까닭 알림 언어: 받기를 모두 실패로 돌리고 부른 수가 0인지 보는 가짜 fetch)
-    expect(stubs).toHaveLength(17);
+    // → 483차 18(openaddr483 — 다른 파일을 연 뒤 주소의 ?open: 예제 바이트·503을 돌려주는 가짜 fetch)
+    expect(stubs).toHaveLength(18);
   });
 });

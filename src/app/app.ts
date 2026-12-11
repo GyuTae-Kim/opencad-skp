@@ -93,7 +93,7 @@ import {
 import { MAX_FILE_BYTES, SKP_ACCEPT, baseName, downloadName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
 import type { AnnotationMarks } from './dimmarks';
 import { HELD_CALM_MS, charKeyOutside, composing, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
-import { urlName, type LaunchRequest } from './launch';
+import { parseLaunch, urlName, type LaunchRequest } from './launch';
 import { askOpenAddress, confirmRemoteOpen, remoteFailText } from './openurl';
 import { openUrlFinalAllowed, openUrlInit, openUrlLink } from 'opencad-site-kit/open-url';
 import {
@@ -982,9 +982,10 @@ export class SkpViewerApp implements PanelHost {
           'p',
           { class: 'foot' },
           'OpenCAD 오픈소스 프로젝트(MIT) · ',
-          h('a', { href: TOOLS_URL, target: '_blank', rel: 'noopener noreferrer' }, 'OpenCAD 도구 목록'),
+          // 483차: 새 창 링크는 이름 끝에 새 창 예고(G201 — 제목 막대 둘과 같은 있는 원문, 보이는 글은 이름 안에 그대로)
+          h('a', { href: TOOLS_URL, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'OpenCAD 도구 목록(새 창)' }, 'OpenCAD 도구 목록'),
           ' · ',
-          h('a', { href: REPO_URL, target: '_blank', rel: 'noopener noreferrer' }, 'GitHub'),
+          h('a', { href: REPO_URL, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'GitHub 소스 코드(새 창)' }, 'GitHub'),
           h('br'),
           'SketchUp은 Trimble Inc.의 상표이며, 이 프로젝트는 Trimble과 관계가 없습니다.',
         ),
@@ -1545,6 +1546,9 @@ export class SkpViewerApp implements PanelHost {
     this.closeNotice();
     this.stopSlideshow();
     this.exportDialog?.close();
+    // 483차: 주소의 ?open= 링크 파일이 아닌 문서로 바꾸면 주소에서 ?open을 뺀다(MDN replaceState — 지금 기록 항목의 주소를 지금 상태로; 전에는 새로 고침이 링크 파일을 다시 열었다)
+    const link = parseLaunch(location.search, document.baseURI);
+    if (!('url' in link) || new URL(link.url, location.href).href !== d.url) this.dropOpenArg();
     // 앞 문서의 겹친 것 목록(그 문서의 고르기). 293차: Esc처럼 닫아 목록 안 초점은 3D 보기로(전에는 목록을 연 채 끌어 놓은 새 문서가 목록과 함께 초점을 문서로 뺐다 —
     // 열린 목록은 바깥 초점에 닫히므로 초점은 목록 안이다. 목록의 close는 초점 사건이 부르는 몸통이라 초점을 옮기지 않는다 — keytrap249)
     this.pickList?.dismiss();
@@ -4522,15 +4526,21 @@ export class SkpViewerApp implements PanelHost {
       await this.openUrl(req.url, req.name, true);
       return;
     }
+    this.dropOpenArg();
+    // 연 곳이 없던 창(시작 — 문서 몸)이면 처음 화면 첫 단추로
+    focusIfLost(this.els.start.querySelector('button'));
+  }
+
+  /** 주소의 ?open을 뺀다(다른 인자·해시는 쓴 글 그대로, 이름은 대소문자를 가리지 않는다 — 기록 항목은 늘리지 않음) */
+  private dropOpenArg(): void {
     const all = location.search.slice(1).split('&');
     const rest = all.filter((p) => ![...new URLSearchParams(p).keys()].some((k) => k.toLowerCase() === 'open'));
+    if (rest.length === all.length) return;
     try {
       history.replaceState(history.state, '', location.pathname + (rest.join('&') ? `?${rest.join('&')}` : '') + location.hash);
     } catch {
       /* 주소를 못 바꾸면 그대로 */
     }
-    // 연 곳이 없던 창(시작 — 문서 몸)이면 처음 화면 첫 단추로
-    focusIfLost(this.els.start.querySelector('button'));
   }
 
   /** 처음 화면 「주소로 열기」(유입 ④-1): 창에 넣은 주소의 파일을 받는다 — 사용자가 직접 넣은 주소라 다른 사이트도 확인 창 없이 */
