@@ -521,6 +521,8 @@ describe('314차 소스 글 — 고리·시계 자리 표(자리마다 멈춤 �
     'src/app/measure.ts': [1, 6, 0],
     'src/app/overlay.ts': [1, 0, 0],
     'src/app/picklist.ts': [0, 1, 0],
+    // 480차 +1 setTimeout: 문맥을 잃은 뒤 10초에 한 번 할 일 안내로 바꾸고 끝(되찾음·없앰·다시 잃음에 clearTimeout — 고리 아님)
+    'src/app/release.ts': [0, 1, 0],
     // SKP STL 변환 쪽 +1 setTimeout: 내려받기 주소를 4초 뒤 한 번 풀고 끝(앱 exporter.ts와 같은 길 — 고리 아님)
     'src/convert/tool.ts': [0, 1, 0],
     'src/worker/textures.ts': [0, 1, 0],

@@ -191,8 +191,9 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
     expect(app.match(/this\.ctxNotice = this\.notice/g)).toHaveLength(1);
     const rel = readFileSync(resolve(__dirname, '../../src/app/release.ts'), 'utf8');
     // (299차 +1: 잃은 동안 연 새 문서 — 앞 문서를 거두는 setSource(null)에서 잃음 안내를 다시 띄움(앱이 새 문서에서 알림을 닫는다), 가벼운 글 그대로)
-    expect(rel.match(/this\.ui\.show\(/g)).toHaveLength(5);
-    expect(rel.match(/this\.ui\.show\('info', (?:CONTEXT_LOST|RESTORE)_TITLE/g)).toHaveLength(4);
+    // (480차 +1: 잃은 뒤 10초 안에 못 되찾으면 같은 잃음 안내를 할 일 글(CONTEXT_STUCK_TEXT)로 다시 띄움 — 가벼운 글(info) 그대로, 떠 있는 경고를 덮지 않음)
+    expect(rel.match(/this\.ui\.show\(/g)).toHaveLength(6);
+    expect(rel.match(/this\.ui\.show\('info', (?:CONTEXT_LOST|RESTORE)_TITLE/g)).toHaveLength(5);
     expect(rel.match(/this\.ui\.show\('warn', RESTORE_FAIL_TITLE/g)).toHaveLength(1);
   });
 });
