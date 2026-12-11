@@ -230,8 +230,8 @@ function keyOf(el: Element, count: Map<string, number>): string {
   if (count.get(s) === 1) return s;
   return `${s}@${idOf(el)}`;
 }
-/** 같은 명령의 두 길(원문 — 언어마다 앱 번역으로 견준다) */
-const SAME = ['모두 복사', '기록 지우기', '새로 고침'];
+/** 같은 명령의 두 길(원문 — 언어마다 앱 번역으로 견준다). 483차: 「OpenCAD 도구 목록(새 창)」·「GitHub 소스 코드(새 창)」 — 도구 막대 링크와 처음 화면 바닥 링크가 같은 주소를 같은 새 창으로 엶(G201 새 창 예고 이름) */
+const SAME = ['모두 복사', '기록 지우기', '새로 고침', 'OpenCAD 도구 목록(새 창)', 'GitHub 소스 코드(새 창)'];
 /** 하는 일 열쇠: 장면 탭 ↔ 장면 카드는 그 장면, 같은 명령 이름은 그 이름, 그 밖은 마디마다 다른 일 */
 function actOf(el: Element, name: string, same: Set<string>): string {
   if (el.matches('.scene-tab[data-page]')) return `장면 ${(el as HTMLElement).dataset.page}`;

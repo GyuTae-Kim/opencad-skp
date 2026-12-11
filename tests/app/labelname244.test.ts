@@ -271,7 +271,7 @@ const NAMES: Readonly<Record<number, { ways: readonly Way[]; why: string }>> = {
   25: { ways: ['aria-label'], why: '시야각 막대 — 이름 「시야각(도)」이 이름표 「시야각」을 품음' },
   26: { ways: ['content'], why: '상태 막대 경고' },
   27: { ways: ['content'], why: '처음 화면 버튼·끌어 놓기 칸' },
-  28: { ways: ['content'], why: '처음 화면 끝 링크' },
+  28: { ways: ['aria-label'], why: '처음 화면 끝 링크 — 483차: 새 창이라 이름은 보이는 글을 품는 「…(새 창)」(WCAG G201 — 제목 막대 1번 줄과 같은 원문, 영어·독일어 보이는 글 번역을 맞춤)' },
   29: { ways: ['content'], why: '최근 문서(지우기 ✕는 아이콘만)' },
   30: { ways: ['content'], why: '메뉴 항목' },
   31: { ways: [], why: '그림 저장 선택 라벨 — 셈은 안 입력(17번)' },
@@ -495,8 +495,8 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     expect([...off].sort()).toEqual([]);
     for (const lang of CODES) {
       const rows = [...new Set(SEEN.filter((s) => s.lang === lang && (s.way === 'aria-label' || s.way === 'labelledby')).map((s) => s.row!))].sort((x, y) => x - y);
-      // 250차: 찾기 칸(18)은 이름표가 이름이라 따로 단 이름이 없다
-      expect(rows, lang).toEqual([1, 5, 17, 23, 25]);
+      // 250차: 찾기 칸(18)은 이름표가 이름이라 따로 단 이름이 없다. 483차: 처음 화면 끝 새 창 링크(28)는 「…(새 창)」 이름(G201 — 보이는 글을 품음)
+      expect(rows, lang).toEqual([1, 5, 17, 23, 25, 28]);
     }
   });
 
@@ -540,6 +540,7 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     // 320차: panel.ts 14 → 15(묶음 절 이름 = 보이는 제목), infotab.ts 11 → 12(정의 표 이름 = 절 제목) — 누를 칸이 아닌 절·표라 이름 꼴 표 밖
     // 326차: panel.ts 15 → 16(태그 색 칸 그림 역할의 이름 = 색 값 — WCAG 1.1.1, nontext326) — 보이는 글 없는 그림이라 이름 꼴 표 밖
     // 유입 ④-1: openurl.ts 1(파일 주소 창 이름 = 보이는 제목 aria-labelledby — 누를 칸이 아닌 상자라 이름 꼴 표 밖)
-    expect(got).toEqual({ 'app.ts': 32, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
+    // 483차: app.ts 32 → 34(처음 화면 끝 새 창 링크 둘의 이름 = 보이는 글을 품는 「…(새 창)」 — WCAG G201, newwindow483; 이름 꼴 표 28번 줄)
+    expect(got).toEqual({ 'app.ts': 34, 'attrview.ts': 2, 'exporter.ts': 2, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
   });
 });

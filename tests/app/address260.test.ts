@@ -34,7 +34,9 @@ const SITE = /location\.(?:hash|search|href)|URLSearchParams|hashchange|decodeUR
 const SITES: Record<string, number> = {
   // 자동 확인 openUrl의 기본 이름·?shared 지우기(260차 — 물음 조각·조각 거르기·주소 바꾸기).
   // 유입 ④-1 +6: 넘겨진 끝 주소 검사·받은 주소(링크 복사)의 기준 주소, 다른 사이트 확인 창 「취소」의 ?open 지우기(물음 조각·조각 거르기·주소 바꾸기 — try 안), 링크 복사의 앱 쪽 주소
-  'app/app.ts': 10,
+  // 483차 +2: 문서를 바꿀 때(setDoc) 주소의 ?open 링크 풀기(parseLaunch(location.search, …))와 그 주소를 openUrl이 doc.url을 짓는 꼴로(location.href 기준) —
+  // 링크 파일이 아닌 문서면 ?open 지우기(dropOpenArg — 「취소」 갈래와 같은 셈 한 곳, 주소 바꾸기는 try 안 그대로)
+  'app/app.ts': 12,
   // 355차: 받은 파일 이름 풀기(downloadName — 주소 끝·서버 이름 %풀기, try 안)
   'app/format.ts': 1,
   // 처음 언어·처음 제목 원문·언어 바꾸기 주소·주소 바꾸기
