@@ -68,8 +68,9 @@ export function keyAction(k: KeyInput): KeyAction | null {
   // Caps Lock의 Ctrl+O(key 'O', Shift 없음)는 그대로 열기
   if (mod && !k.alt && !k.shift && (k.key === 'o' || k.key === 'O')) return { kind: 'open' };
   if (k.key === 'Escape' && k.busy && !mod && !k.alt) return { kind: 'cancelOpen' };
-  // ? = 바로 가기 안내(Shift+/ — 걷기 키와 겹치지 않는다)
-  if (k.key === '?' && !mod && !k.alt) return { kind: 'help' };
+  // ? = 바로 가기 안내(Shift+/ — 걷기 키와 겹치지 않는다). 501차: AltGr(윈도는 Ctrl+Alt 깃발)·Mac Option(Alt 깃발)으로 `?`를 치는 자판도 —
+  // AltGr는 Shift처럼 글자를 고르는 수정 키(W3C UI Events key 값 §2.2 glyph modifier key)라 key가 이미 '?'다. Ctrl만·⌘가 함께면 그대로 거른다
+  if (k.key === '?' && !k.meta && (k.alt || !k.ctrl)) return { kind: 'help' };
   if (!k.hasDoc) return null;
   if (mod || k.alt) return null;
   // 패널 목록·메뉴·슬라이더에 초점이 있으면 이동 키는 그쪽 것(걷기·장면 넘기기로 보내지 않는다)
