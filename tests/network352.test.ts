@@ -70,7 +70,8 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // 474차 openurllang474 +1 → 31 — 시작 주소 물음 글의 예약 이름(files.example)·앱 쪽 경로뿐, 받지 않는 주소라 부르지 않음,
     // 484차 sourcelink484 +1 → 32 — 받기 실패 알림 「원래 주소 열기」의 예약 이름(files.example) 주소, 가짜 fetch가 TypeError로 거절해 부르지 않음)
     // 485차 launchurl485 +1 → 33 — 열린 설치 앱에 링크로 온 다른 사이트 ?open= 주소의 예약 이름(files.example — 받지 않고 갈래만 셈)
-    expect(withUrl).toBe(33);
+    // 486차 swlife486 +1 → 34 — 서비스 워커 범위의 예약 이름(x.test — swupdate303 꼴, 워커의 fetch는 가짜 망이라 부르지 않음)
+    expect(withUrl).toBe(34);
   });
 
   it('③ Node 망 모듈·jsdom 자원 받기 0, vite.config 시험 절 environmentOptions 0 · ④ fetch·주소로 열기를 부르는 시험은 fetch 대역', () => {

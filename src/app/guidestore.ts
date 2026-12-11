@@ -8,6 +8,8 @@
  * - 숨긴 안내(25차 Edit › Hide)는 그 번호를 함께 두어 숨긴 채 되살린다(숨긴 것이 없으면 꼴이 예전과 같고, 예전 항목은 모두 보이는 것으로 읽는다).
  * - 저장이 막히면(사생활 보호 창·저장 공간 가득) 오래된 파일 절반을 버리고 한 번 더 해 보고, 그래도 안 되면 그만둔다 — 앱은 그대로 돌고 이번 세션만 기억한다.
  * - 읽은 값은 모양을 확인한다(열쇠 꼴, 수가 아닌 좌표, 길이 0 방향은 버린다). 좌표는 자르지 않고 그대로 둔다(되살린 안내에 그대로 붙게).
+ * - 486차: 이 판이 모르는 칸(새 판이 더한 맨 위·항목 칸)은 다시 쓸 때 그대로 둔다(Protocol Buffers 「Unknown Fields」 꼴 — 옛 탭이 새 판 칸을 지우지 않게).
+ *   이 앱보다 새 저장 판(수 v > 1)은 꼴을 몰라 읽지 않고 쓰지도 않는다(새 판 값을 덮지 않음 — 이 탭은 이번 세션만 기억).
  *
  * 이 모듈은 측정 도구 조각(measure.ts)에서만 가져온다 — 첫 화면 JS 밖.
  */
@@ -39,9 +41,26 @@ interface Entry {
   l: number[][];
   hp?: number[];
   hl?: number[];
+  /** 486차: 이 판이 모르는 칸(다시 쓸 때 그대로) */
+  [unknownField: string]: unknown;
 }
 
 type Files = Record<string, Entry>;
+
+/** 486차: 이 판이 아는 칸(맨 위·항목) — 그 밖은 모르는 칸 */
+const KNOWN_TOP: ReadonlySet<string> = new Set(['v', 'files']);
+const KNOWN_ENTRY: ReadonlySet<string> = new Set(['t', 'p', 'l', 'hp', 'hl']);
+
+/** 486차: 모르는 칸만(아는 칸과 `__proto__`는 빼고 — 원형을 바꾸지 않게) */
+const unknownOf = (x: object, known: ReadonlySet<string>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(x).filter(([k]) => !known.has(k) && k !== '__proto__'));
+
+/** 486차: 읽은 저장 — 파일 목록, 맨 위 모르는 칸, 이 앱보다 새 판인지(그러면 읽지도 쓰지도 않는다) */
+interface Store {
+  files: Files;
+  rest: Record<string, unknown>;
+  newer: boolean;
+}
 
 /** 이 모듈이 쓰는 저장소 기능(removeItem이 없으면 빈 꼴을 쓴다) */
 export type GuideStorage = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>;
@@ -78,21 +97,30 @@ function pick(a: unknown, n: number, h: unknown): [number[][], number[]] {
 
 /** 저장된 파일 목록(못 읽거나 모양이 다르면 빈 목록 — 301차: 항목은 칸마다 보고 이상한 칸·안내만 뺀다) */
 export function readGuideFiles(storage: GuideStorage | null): Files {
+  return readStore(storage).files;
+}
+
+/** 486차: 저장 읽기 한 곳 — 파일 목록(readGuideFiles)과 맨 위 모르는 칸, 새 판인지 */
+function readStore(storage: GuideStorage | null): Store {
+  const none: Store = { files: {}, rest: {}, newer: false };
   let raw: string | null = null;
   try {
     raw = storage?.getItem(GUIDE_STORE_KEY) ?? null;
   } catch {
-    return {};
+    return none;
   }
-  if (!raw) return {};
+  if (!raw) return none;
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
-    return {};
+    return none;
   }
-  const files = (data as { v?: unknown; files?: unknown } | null)?.files;
-  if ((data as { v?: unknown })?.v !== 1 || !files || typeof files !== 'object') return {};
+  const d = data as { v?: unknown; files?: unknown } | null;
+  // 486차: 이 앱보다 새 판(수 v > 1)은 꼴을 몰라 읽지 않고 쓰지도 않는다(saveGuides — 새 판 값을 덮지 않게). 판이 없거나 깨진 값은 전처럼 빈 목록(새로 씀)
+  if (typeof d?.v === 'number' && d.v > 1) return { ...none, newer: true };
+  const files = d?.files;
+  if (d?.v !== 1 || !files || typeof files !== 'object') return none;
   const out: Files = {};
   for (const [k, e] of Object.entries(files as Record<string, unknown>)) {
     const x = e as Partial<Record<keyof Entry, unknown>> | null;
@@ -103,12 +131,13 @@ export function readGuideFiles(storage: GuideStorage | null): Files {
     const [p, hp] = pick(x.p, 3, x.hp);
     const [l, hl] = pick(x.l, 6, x.hl);
     if (!p.length && !l.length) continue;
-    const entry: Entry = { t: typeof x.t === 'number' && Number.isFinite(x.t) ? x.t : 0, p, l };
+    // 486차: 모르는 칸은 그대로 지닌다(다시 쓸 때 냄)
+    const entry: Entry = { ...unknownOf(x, KNOWN_ENTRY), t: typeof x.t === 'number' && Number.isFinite(x.t) ? x.t : 0, p, l };
     if (hp.length) entry.hp = hp;
     if (hl.length) entry.hl = hl;
     out[k] = entry;
   }
-  return out;
+  return { files: out, rest: unknownOf(d as object, KNOWN_TOP), newer: false };
 }
 
 /** 기억한 그 파일의 안내(없거나 비었으면 null). 점·선은 maxPoints·maxLines개까지(새것 쪽), 모양이 다른 것은 뺀다. 숨긴 안내는 숨긴 채(hid) */
@@ -142,9 +171,9 @@ export function loadGuides(storage: GuideStorage | null, key: string, maxPoints 
 /** 오래 쓰지 않은 것부터 차례(새것이 앞) */
 const byAge = (files: Files): string[] => Object.keys(files).sort((a, b) => files[b]!.t - files[a]!.t || (a < b ? -1 : 1));
 
-/** 저장 글(파일이 없으면 null) */
-function serialize(files: Files): string | null {
-  return Object.keys(files).length ? JSON.stringify({ v: 1, files }) : null;
+/** 저장 글(파일도 맨 위 모르는 칸도 없으면 null). 486차: 맨 위 모르는 칸(rest)도 그대로 낸다 */
+function serialize(files: Files, rest: Record<string, unknown>): string | null {
+  return Object.keys(files).length || Object.keys(rest).length ? JSON.stringify({ ...rest, v: 1, files }) : null;
 }
 
 /** 글을 저장(null이면 열쇠를 지운다). 됐으면 true */
@@ -217,7 +246,9 @@ export function saveGuides(
   base?: GuideBase | null,
 ): boolean {
   if (!storage || !isGuideKey(key)) return false;
-  const files = readGuideFiles(storage);
+  // 486차: 이 앱보다 새 저장 판이면 쓰지 않는다(새 판 값을 덮지 않음 — persist가 이번 세션만 기억하고 한 번 알린다)
+  const { files, rest, newer } = readStore(storage);
+  if (newer) return false;
   const flags = (a: readonly unknown[], h: ReadonlySet<unknown> | null | undefined): boolean[] => a.map((x) => !!h?.has(x));
   const at = (f: boolean[]): number[] => f.flatMap((v, i) => (v ? [i] : []));
   let p = pts.map(pointNums);
@@ -230,7 +261,8 @@ export function saveGuides(
     [l, hl] = mergeIn(l, flags(lns, hidden), base.lns.map(lineNums), flags(base.lns, base.hid), old.l, old.hl, 6);
   }
   if (p.length || l.length) {
-    const e: Entry = { t: now, p, l };
+    // 486차: 그 항목의 모르는 칸은 그대로(아는 칸만 새 값 — 숨김을 모두 풀면 hp·hl은 빠짐)
+    const e: Entry = { ...(old ? unknownOf(old, KNOWN_ENTRY) : {}), t: now, p, l };
     if (hp.length) e.hp = hp;
     if (hl.length) e.hl = hl;
     files[key] = e;
@@ -242,17 +274,17 @@ export function saveGuides(
   for (const k of byAge(files)) if (k !== key && files[k]!.t >= now) files[k]!.t = now - ++i;
   const order = byAge(files);
   for (const k of order.slice(GUIDE_FILES_MAX)) if (k !== key) delete files[k];
-  let text = serialize(files);
+  let text = serialize(files, rest);
   // 글이 길면 오래된 것부터(지금 파일은 남긴다)
   for (let i = order.length - 1; text !== null && text.length > GUIDE_STORE_MAX_CHARS && i >= 0; i--) {
     const k = order[i]!;
     if (k === key || !files[k]) continue;
     delete files[k];
-    text = serialize(files);
+    text = serialize(files, rest);
   }
   if (write(storage, text)) return true;
   // 저장 공간이 모자라면 오래된 절반을 버리고 한 번 더
-  const rest = byAge(files).filter((k) => k !== key);
-  for (const k of rest.slice(Math.floor(rest.length / 2))) delete files[k];
-  return write(storage, serialize(files));
+  const older = byAge(files).filter((k) => k !== key);
+  for (const k of older.slice(Math.floor(older.length / 2))) delete files[k];
+  return write(storage, serialize(files, rest));
 }
