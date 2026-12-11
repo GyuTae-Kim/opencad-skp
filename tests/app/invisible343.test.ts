@@ -88,8 +88,16 @@ describe('343차 (가) 함수·소스 — 표시 글자 함수가 값 자리에 
         if (normalizeQuery(shown) !== normalizeQuery(name)) bad.push(`${label}: ${how} 글로 찾는 글이 원문과 다름(앞 FSI ${count(normalizeQuery(shown), FSI)}·뒤 PDI ${count(normalizeQuery(shown), PDI)})`);
       }
     }
-    // 앞뒤 끝만 — 글 속 가둠 글자·끝이 아닌 자리·다른 보이지 않는 글자는 그대로(같게 볼지는 결정 거리)
-    for (const s of [`a${FSI}b${PDI}c`, `${PDI}ab`, `ab${FSI}`, `a${C(0x200b)}b`, `${C(0x200b)}ab`]) if (normalizeQuery(s) !== s) bad.push(`글자 ${[...s].length}개 글 — 앞끝 FSI·뒤끝 PDI 밖을 벗김`);
+    // 343차는 앞뒤 끝만 벗기고 글 속 가둠 글자·다른 보이지 않는 글자는 그대로 뒀다(같게 볼지는 결정 거리). 501차가 그 결정 거리를 근거로 풂 — 찾기는 기본 무시 글자
+    // (Default_Ignorable_Code_Point — 가둠 글자·U+200B 포함)를 어디서든 건너뜀(W3C Character Model: String Matching §2.9·Firefox 82 찾기, tests/app/invisible501.test.ts)
+    for (const [s, want] of [
+      [`a${FSI}b${PDI}c`, 'abc'],
+      [`${PDI}ab`, 'ab'],
+      [`ab${FSI}`, 'ab'],
+      [`a${C(0x200b)}b`, 'ab'],
+      [`${C(0x200b)}ab`, 'ab'],
+    ] as const)
+      if (normalizeQuery(s) !== want) bad.push(`글자 ${[...s].length}개 글 — 기본 무시 글자를 건너뛰지 않음`);
     // ㉡ 그림 저장 이름(실제 앱은 (나) ㉠에서 exportFileName(문서 이름 원문)을 쓰는 것을 본다): 확장자 뒤·앞의 보이지 않는 글자가 있어도 확장자를 떼고 .png
     for (const [label, name, ext] of HIDDEN) {
       const out = exportFileName(name, false, false);

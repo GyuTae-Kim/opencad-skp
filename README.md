@@ -4799,8 +4799,15 @@ aria-activedescendant·label의 for 등)이 앱의 모든 상태에서 꼭 하�
   그대로). 새 원문·듣개 0입니다.
 - 판단 거리: 문서 제목의 가둠 글자가 북마크·방문 기록·인쇄 PDF 이름으로, 골라 복사한 이름 글이 다른 앱으로 갑니다(표시 쪽이라 둠). 다른 웹페이지에 넣은 화면은 확장자 뒤에 U+200B가 든
   파일을 지원하지 않는 형식으로 돌려보냅니다(사이트 키트의 확장자 거르기 몫). 마우스 기기 열기 상자는 브라우저가 확장자로 흐리게 합니다.
+  **제목의 가둠 글자는 풀림 — 같음(501차 — 근거: W3C i18n [How to use Unicode controls for bidi text](https://www.w3.org/International/questions/qa-bidi-unicode-controls.en) —
+  제어 글자는 「only appropriate for inline use」이고 마크업을 못 쓰는 「_within_ the `title` element」가 그 자리, 고친 예도 RLI…PDI로 감싼 title 값; 가드 `tests/app/invisible501.test.ts`).**
 - 결정 거리: 보이지 않는 글자만 다른 두 이름을 같은 최근 문서로 볼지, 찾기가 보이지 않는 글자를 건너뛸지(「ab」로 a·U+00AD·b), 보이지 않는 글자뿐인 이름의 그림 저장 이름을
   대신 이름(model)으로 볼지.
+  **셋 모두 정함(501차): 최근 문서는 풀림 — 같음(W3C [Character Model: String Matching](https://www.w3.org/TR/charmod-norm) §3.2.2.1 식별자는 접지 않고 견줌·§2.6 U+200C는
+  페르시아어 뜻을 바꿈 — 보이지 않는 글자만 다른 이름은 다른 파일, `recentId` 원문 그대로); 찾기는 고침(같은 문서 §2.9 「find」 기능에는 더한 같음이 맞음·Firefox 82
+  [찾기](https://bugzilla.mozilla.org/show_bug.cgi?id=389651) 「ignore non-matching default-ignorable characters」 — 이름·찾는 글 모두 기본 무시 글자(Default_Ignorable_Code_Point)를
+  건너뜀, `src/app/search.ts`); 그림 저장 이름은 결정(12-11 — 원칙: 보이는 글자가 없는 이름은 빈 이름과 같게 대신 이름 model — 282차 규칙, U+FEFF뿐인 이름은 이미 그랬음;
+  `src/app/exportimage.ts` `safeFileStem`). `tests/app/invisible501.test.ts`.**
 - 재발 막기: 새 `tests/app/invisible343.test.ts` — 함수(값 자리 줄 × 표시 글자 함수 0·그림 저장 이름·찾는 글)와 실제 앱(같은 스레드 해석 워커로 열기 — 이름 넷의 그림 저장·공유 이름·
   최근 문서·✕·언어를 바꾼 제목, 나무·찾은 줄 이름 마디 글로 찾기, 보이지 않는 글자 이름 일곱 열기). 고치기 전 4 가운데 2 실패(함수 10·찾기 8), 로컬 약 3.7초라 시험 무게표에
   넣었습니다(9300).
@@ -4825,6 +4832,10 @@ aria-activedescendant·label의 for 등)이 앱의 모든 상태에서 꼭 하�
   **풀림(490차 — 근거 W3C UI Events KeyboardEvent key Values §3.2 Modifier Keys 표: AltGraph는 Alt·Control·Meta·Shift와 같은 수정 키 「The Alternate Graphics (AltGr or
   AltGraph) key」; 첫 문장 AltGr 재생 멈춤): 272차 「수정 키만 누르면 재생 그대로」 목록에 `AltGraph`를 더했습니다(`src/app/app.ts` — AltGr로 친 글자는 새 키라 그대로 멈춤,
   `tests/app/altgraph490.test.ts`). `?` 자판·실기 둘은 남음.**
+  **`?` 자판은 고침(501차 — 근거: W3C [UI Events KeyboardEvent key Values](https://www.w3.org/TR/uievents-key/) §2.2 「A glyph modifier key is any of the following modifier keys:
+  Shift, CapsLock or AltGr.」·MDN [getModifierState](https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/getModifierState) 표(Windows AltGraph 「Both Alt and Ctrl keys are
+  pressed, or AltGr key is pressed」, Mac 「⌥ Option key pressed」) — AltGr·Option으로 친 `?`도 바로 가기 안내를 엶(`src/app/keys.ts` `keyAction`, Ctrl만·⌘는 그대로 거름;
+  `tests/app/invisible501.test.ts`).**
 - 재발 막기: 새 `tests/app/altgr344.test.ts` — 판정 함수 여덟에 두 꼴 34글자(같은 물리 키의 수정 키 없는·Ctrl만 꼴은 단축키라는 견줌과 함께)와 실제 앱 자리 일곱(글 칸 둘·3D 보기 둘·
   문서 몸·메뉴·AltGr 누름 차례)을 봅니다(어긴 것 전체를 「자리 · 꼴 글자(code) · 까닭」으로). src 듣개 줄·거르기 줄은 읽지 않아(표를 고정하는 범위를 좁게) 처리기를 더해도 깨지지 않습니다.
   로컬 시험 시간 약 0.8초(불러오기까지 2~3초)라 시험 무게표에 넣지 않았습니다(2초 밑).
@@ -6777,6 +6788,24 @@ NaN이 들거나 알림 없이 다른 방향으로 바뀌는지 — 를 시험�
 - 고침: 견줄 열쇠만 `normalize('NFC').toLowerCase()`로 맞췄습니다(이름 글자는 받은 그대로 — 첫 이름은 NFD도 그대로, 뒤 이름만 「이름(2)」).
 - 시험: `tests/convert/zipnames476.test.ts`(it 10 — `it.each` 표 둘; 고치기 전 실패 6, 파일 0.82 s·시험 8 ms라 무게표에 넣지 않음). 무게 없는 시험 파일 2 → 3.
 - 크기: 첫 화면 조각·해석 워커 그대로(변환 쪽만 — 수정일 빌드로 확인).
+
+501차는 리드가 정한 주제(490차 목록에서 500차가 푼 「속성 2,000자 자름」 다음 셋 — 보이지 않는 글자 이름 셋·제목 가둠 글자·`?` AltGr 자판)를 근거로 풀었습니다
+(앱 코드 세 파일·새 시험 하나·시험 기대 한 파일·README — 스타일·사전·코어·워크플로 그대로).
+- ① 보이지 않는 글자 이름 셋(343차 결정 거리): 근거 W3C Character Model: String Matching — §3.2.2.1(식별자는 접지 않고 견줌)·§2.6(U+200C는 페르시아어 뜻을 바꿈)·§2.9(「find」
+  기능에는 더한 같음이 맞음)와 Firefox 82 찾기(「ignore non-matching default-ignorable characters」). (가) 보이지 않는 글자만 다른 두 이름은 다른 최근 문서 — 지금(`recentId` 원문)과
+  같아 풀림(가드). (나) 구성 찾기는 이름 속 U+00AD·U+200B·U+2060·U+FEFF와 찾는 글 속 U+200B를 건너뛰지 못해 「ab」로 a·U+00AD·b를 찾지 못했습니다 — 이름·찾는 글 모두에서 기본 무시
+  글자(Default_Ignorable_Code_Point — 343차가 벗기던 앞끝 FSI·뒤끝 PDI 포함)를 빼고 견줍니다(`src/app/search.ts` `normalizeQuery`·`fold` — 맞는 것이 늘기만, 보이지 않는 글자뿐인
+  찾는 글은 빈 찾기). (다) 그림 저장 이름은 글로 읽히는 근거를 못 찾아 결정(12-11 — 원칙: 보이는 글자가 없는 이름은 빈 이름과 같게 대신 이름 model — 282차 규칙, U+FEFF뿐인 이름은
+  이미 그랬음): U+200B·U+2060 등뿐인 이름이 그 글자 그대로 파일 이름이 되던 것을 model로(`src/app/exportimage.ts` `safeFileStem` — 보이는 글자가 있으면 이름 속 글자는 그대로).
+- ② 제목 가둠 글자(343차 판단 거리): W3C i18n 「How to use Unicode controls for bidi text」 — 제어 글자는 줄 안 쓰임이고 마크업을 못 쓰는 title 안이 그 자리, 고친 예도 RLI…PDI로
+  감싼 값 — 문서 제목의 FSI…PDI(342차 `isolateText`)와 같아 풀림(가드).
+- ③ `?` AltGr 자판(344차 판단 거리): W3C UI Events key 값 §2.2(AltGr는 Shift처럼 글자를 고르는 glyph modifier key)·MDN getModifierState 표(Windows AltGraph = Alt와 Ctrl 함께,
+  Mac = Option). `keyAction`이 Alt 깃발이 있으면 `?`를 걸러, AltGr·Option으로 `?`를 치는 자판은 바로 가기 안내를 열지 못했습니다 — Alt가 함께면(AltGr·Option) 안내, Ctrl만·⌘가
+  함께면 그대로 거름(`src/app/keys.ts`; 글 칸은 글).
+- 시험: 새 `tests/app/invisible501.test.ts`(표 KEYS 7·FINDS 10·STEMS 7·IDS 3·TITLES 3·제목 소스 글 1·실제 앱 처음 화면 몸 4 = 35, 고치기 전 13 실패, 시험 77 ms라 무게표에 넣지
+  않음 — 무게 없는 시험 파일 4 → 5). 기대만: invisible343 92(글 속 가둠 글자·U+200B는 그대로 → 건너뜀).
+- 크기: 첫 화면 JS 123,403 → 123,403 B(0, vite gzip 41.57 kB — 예산 jsBytes 110,592), CSS 42.49 kB 그대로. 첫 화면이 미리 받는 keys 조각은 2,724 B(gzip 1.30 kB — 고치기 전 값은
+  재지 않음; 조건 한 줄), search.ts는 정보 탭 조각(infotab 26,065 B), exportimage.ts는 그림 저장 조각(2,112 B)이라 첫 화면 밖.
 
 500차는 리드가 정한 주제(490차 셈 표에는 있으나 "남은 일" 490차 목록에 빠진 둘 — vcb 시험 기본 지역·숨은 대상 이름 — 과 목록에서 499차가 푼 것 다음 하나 「속성 2,000자 자름」)를
 했습니다(앱 코드 한 파일·새 시험 하나·시험 기대 한 파일·README — 스타일·사전·코어·워크플로 그대로).
@@ -12973,11 +13002,15 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 실기 확인 거리: 아랍어 이름 모형을 그림 저장해 운영 체제가 받은 파일 이름에 보이지 않는 글자가 없는지, 나무 줄 이름을 실제 브라우저에서 골라 복사하면 가둠 글자가
     따라가는지 보지 않았습니다(jsdom — 마디 글로 셈). (2) 결정 거리 셋(보이지 않는 글자만 다른 이름을 같은 최근 문서로·찾기가 건너뛸지·보이지 않는 글자뿐인 이름의 그림 저장 이름)과
     판단 거리(제목의 가둠 글자가 북마크·인쇄 PDF 이름으로 — 표시 쪽, 넣은 화면의 확장자 거르기 — 사이트 키트 몫). (3) 342차 남은 것은 그대로입니다(위 342차 줄).
+    **(2)의 결정 거리 셋·제목 판단 거리는 501차가 풂 — 최근 문서 풀림(같음)·찾기 고침(기본 무시 글자 건너뜀)·그림 저장 이름 결정(12-11 — 원칙: 보이는 글자가 없으면 model)·
+    제목 가둠 글자 풀림(같음 — W3C i18n: title 안에는 가둠 제어 글자), 위 "개발"의 343차 덧말.**
   - (344차 AltGr·Option 글자 입력·망 의존 단계) 글 칸·3D 보기·메뉴에서 AltGr·Option 글자가 앱 단축키로 먹히거나 막히지 않음을 시험으로 고정했고(어김 0), 바깥 망 명령 25자리의
     재시도와 지난 실패를 셌습니다(망 탓 0 — 워크플로 그대로, 위 "개발"의 344차).
     남은 것: (1) 실기 확인 거리: 윈도 독일어 자판에서 찾기 칸에 AltGr+Q(@)·AltGr+7({), Mac 독일어 자판에서 Option+L(@)을 실제 브라우저로 치지 않았습니다(jsdom — 사건 꼴로 셈).
     리눅스 AltGr·Firefox 윈도의 AltGr 사건 차례도 같습니다. (2) 판단 거리: AltGr만 눌러도 장면 재생이 멈춤, `?`를 AltGr·Option으로만 치는 자판의 바로 가기 안내 키.
     **풀림(490차 — 근거 W3C UI Events key 값 §3.2 수정 키 표의 AltGraph; 첫 판단 AltGr 재생 멈춤): 재생을 멈추지 않는 수정 키 목록에 AltGraph를 더함 — 위 "개발"의 344차 덧말, `tests/app/altgraph490.test.ts`.**
+    **둘째 판단 `?` 자판은 고침(501차 — UI Events key 값 §2.2: AltGr는 Shift처럼 글자를 고르는 glyph modifier key·MDN getModifierState 표: AltGr·Option으로 친 `?`도 안내),
+    위 "개발"의 344차 덧말.**
     (3) 343차 남은 것은 그대로입니다(위 343차 줄).
   - (345차 값 위젯·대소문자 경로 차이) 단면 위치·시야각 막대·진행 막대·패널 가르개가 사람이 읽는 값(퍼센트·도·px)을 주고 값이 바뀌어도 낡지 않음을 시험으로 고정했고(어김 0),
     글로 부르는 파일 이름이 실제 이름과 대소문자까지 같음을 정적 시험으로 고정했습니다(어긋남 0 — 위 "개발"의 345차).
@@ -13688,7 +13721,7 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 덧말 없는 앱 쪽 거리(주제 — 그 줄은 위 "개발"·"남은 일"에서 낱말로 찾음): 큰 모형 나눠 올리기 「취소」(491차 풂)·그림 저장 2배 캔버스 상한(491차 풂)·글 크기 px → rem(491차 풂)·
     나무 4000줄 다시 그리기(492차 풂)·영역 이름(ARIA in HTML)(492차 풂)·받지 않은 측정값 글 좁힘(492차 풂)·뒤로·자물쇠 그림과 표준 뷰 메뉴(493차 풂)·손가락 + 하드웨어 키보드 Enter 초점(493차 풂)·3D 위 반투명 경계 2.54(493차 풂)·
     측정 띠 dx·dy·dz 풀이(494차 풂)·새 판 띠 DOM 끝 z(494차 풂)·줄 간격 1.5와 문단 틈(494차 풂)·면·모서리 경로(495차 풂)·되돌리기 남은 시간과 안내 기억 지워짐(497차 풂)·측정값 칸 예시와 손가락 풍선(498차 풂)·랜드마크 셋(498차 풂)·기술 낱말 풀이와
-    한국어로 남는 둘째 문장(498차 풂)·vcb 시험 기본 지역(TZ·LANG 문단)(500차 풂)·숨은 대상 이름(500차 풂)·창 조각 받는 동안 거둘 길(499차 풂)·속성 2,000자 자름(500차 풂)·보이지 않는 글자 이름 셋·제목 가둠 글자·`?` AltGr 자판·진행 막대 단계 낱말·가르개 「px」 낱말·h3 시작과
+    한국어로 남는 둘째 문장(498차 풂)·vcb 시험 기본 지역(TZ·LANG 문단)(500차 풂)·숨은 대상 이름(500차 풂)·창 조각 받는 동안 거둘 길(499차 풂)·속성 2,000자 자름(500차 풂)·보이지 않는 글자 이름 셋(501차 풂)·제목 가둠 글자(501차 풂)·`?` AltGr 자판(501차 풂)·진행 막대 단계 낱말·가르개 「px」 낱말·h3 시작과
     알림 굵은 요지 줄·`Intl.PluralRules`·CSP `<meta>`·새 단축키(F7·Ctrl+T)·목록 가상화와 노드 5만·첫 문서 99% 머묾·서버 이름과 `filename*`·좌표 자릿수와 반올림 경계·권한 거절 글·
     칸 없는 치수와 긴 칸 첫 바이트·평행 높이 1e-300·269차 남은 것(폴더 영어 까닭·blur 덮개·그림 끌기 덮개)·272차 탭만 숨음·진척 막대 칸 테두리·277차 인쇄 모양·storage 듣개 하나·
     CP949 한 줄·좌표 단위와 소수(360차)·줄이기 켜도 재생 간격·측정 기록 지우기 되돌리기·걷기 위아래 단추·목록 항목 칸·공유 사본 쓸기 시계·크기 칸 깨진 절·넣은 화면과 설치 앱
@@ -13756,6 +13789,12 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     가둠 글자는 풀림 — UAX #9 X8)(위 "개발"의 500차; `tests/app/attrcut500.test.ts`). 무게 없는 시험 파일 3 → 4.
     남은 것: (1) 490차 줄 목록의 「보이지 않는 글자 이름 셋」부터(제목 가둠 글자·`?` AltGr 자판 …) 그대로. (2) 2,000자 자름은 코드 포인트 경계까지만 — 여러 코드 포인트로 된 글자 묶음(ZWJ 이은 그림 글자·
     결합 기호)은 갈릴 수 있습니다(갈려도 짝 없는 서로게이트는 아님). (3) 다른 소수 쉼표 지역 셸(fr·ru 등)과 그 밖 시험 파일은 de 셸로만 본 11파일 밖이라 확인하지 않았습니다.
+  - (501차 — 리드가 정함, 490차 목록에서 500차 다음 셋) 보이지 않는 글자 이름 셋(최근 문서 풀림 — 같음: Character Model §3.2.2.1·§2.6 / 찾기 고침 — §2.9·Firefox 82 찾기: 이름·찾는 글의
+    기본 무시 글자를 건너뜀 / 그림 저장 이름 결정(12-11 — 원칙: 보이는 글자가 없으면 model))·제목 가둠 글자(풀림 — 같음: W3C i18n title 안 제어 글자)·`?` AltGr 자판(고침 — UI Events
+    key 값 §2.2·MDN getModifierState 표: AltGr·Option으로 친 `?`도 안내)(위 "개발"의 501차; `tests/app/invisible501.test.ts`). 무게 없는 시험 파일 4 → 5.
+    남은 것: (1) 490차 줄 목록의 「진행 막대 단계 낱말」부터(가르개 「px」 낱말·h3 시작과 알림 굵은 요지 줄 …) 그대로. (2) 실제 브라우저·운영 체제로는 확인하지 않았습니다(jsdom) —
+    `?`를 AltGr·Option으로만 치는 실제 자판 이름, 보이지 않는 글자뿐인 이름의 그림 저장을 운영 체제가 받는 이름. (3) 찾기는 이름·찾는 글 모두에서 기본 무시 글자를 빼므로 U+200C가 든
+    찾는 글이 U+200C 없는 이름도 찾습니다(맞는 것이 늘기만 — Firefox는 찾는 글에 없는 것만 건너뜀).
   - (460차 — 작업자가 고름, 파일을 바꿔도 남는 상태) 새 문서의 외곽선 굵기는 스타일에 굵기가 없으면 기본 2로 둡니다(위 "개발"의 460차 — `tests/app/profilewidth460.test.ts`).
     남은 것: (1) 결정 거리: 같은 파일 안에서 장면 스타일이 굵기를 기억하지 않을 때 앞 장면 굵기를 이어 가는 것(SketchUp 장면 스타일 동작 근거 없음).
     **결정(12-10 — 그대로: SketchUp은 장면이 스타일을 저장하지 않으면 지금 스타일을 그대로 씁니다.)**

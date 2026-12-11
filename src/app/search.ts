@@ -9,20 +9,18 @@ import { nodeDefinition, nodeName, type TreeData } from './tree';
 export const SEARCH_LIMIT = 500;
 
 /**
- * 찾는 글 다듬기(앞뒤 빈칸, 소문자, 한글 조합 NFC). 343차(보이지 않는 글자 감사): 나무·찾은 줄·카드 이름 마디(342차 uiName·isolateText·bidiEdges)를 골라 복사해
- * 넣으면 앱이 화면에만 붙인 가둠 글자(앞 FSI U+2068·뒤 PDI U+2069)가 찾는 글에 남아 그 이름을 찾지 못했다 — 앞끝 FSI·뒤끝 PDI만 벗긴다
- * (includes로 찾으니 맞는 것이 늘기만 한다. 글 속 가둠 글자·다른 보이지 않는 글자는 그대로 — 같게 볼지는 사용자 결정 거리)
+ * 기본 무시 글자(Unicode Default_Ignorable_Code_Point — U+00AD·U+200B~U+200F·U+2060~U+206F·U+FEFF·이체 선택자 등). 501차: 찾기는 이름·찾는 글 모두에서 건너뛴다
+ * (W3C Character Model: String Matching §2.9 — 「find」 기능에는 더한 같음이 맞음, Firefox 82 찾기 「ignore non-matching default-ignorable characters」).
+ * 343차가 앞끝 FSI(U+2068)·뒤끝 PDI(U+2069)만 벗기던 것(나무·찾은 줄 이름 마디를 복사해 넣은 찾는 글)도 이 안에 든다. includes로 찾으니 맞는 것이 늘기만 한다
  */
+const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
+
+/** 찾는 글 다듬기(기본 무시 글자 빼기, 앞뒤 빈칸, 소문자, 한글 조합 NFC) — 보이지 않는 글자뿐이면 빈 글(찾지 않음) */
 export function normalizeQuery(q: string): string {
-  const s = q.normalize('NFC').trim();
-  let i = 0;
-  let j = s.length;
-  while (i < j && s.charCodeAt(i) === 0x2068) i++;
-  while (j > i && s.charCodeAt(j - 1) === 0x2069) j--;
-  return s.slice(i, j).trim().toLocaleLowerCase();
+  return q.normalize('NFC').replace(IGNORABLE, '').trim().toLocaleLowerCase();
 }
 
-const fold = (text: string): string => text.normalize('NFC').toLocaleLowerCase();
+const fold = (text: string): string => text.normalize('NFC').replace(IGNORABLE, '').toLocaleLowerCase();
 const has = (text: string, q: string): boolean => fold(text).includes(q);
 /**
  * 302차: 나무마다 다듬은(NFC·소문자) 노드 이름·정의 이름·태그 이름 — 처음 찾을 때 한 번 만들어 쥔다(전에는 글자를 칠 때마다 노드마다 셋을 다시 다듬었다 —

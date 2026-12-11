@@ -117,7 +117,7 @@ const RESERVED_NAME = /^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b
 /**
  * 282차: 내려받기·공유 파일 이름의 줄기(확장자 앞)를 운영 체제가 받는 꼴로. 전에는 문서 이름(주소 ?open=의 경로 끝·공유 받은 파일 이름 포함)을
  * 그대로 써 `<a download>`는 브라우저마다 다르게 다듬고 공유(Web Share)는 그대로 넘겼다.
- * 금지·제어·방향 바꿈 글자는 `_`로, 앞뒤 점·빈칸은 지우고(점뿐이면 숨은 파일 `.png`), 예약 이름이면 `_`를 덧붙이고, 비면 대신 이름(model).
+ * 금지·제어·방향 바꿈 글자는 `_`로, 앞뒤 점·빈칸은 지우고(점뿐이면 숨은 파일 `.png`), 예약 이름이면 `_`를 덧붙이고, 비면(보이는 글자가 없으면 — 501차) 대신 이름(model).
  * 뒤에 붙일 꼬리(tail — `@2x-transparent.png` 꼴)까지 UTF-8 255바이트(macOS·Linux·Android 한도 — Windows의 UTF-16 255자보다 늘 좁다)를 넘으면
  * 줄기만 글자 묶음(서로게이트 쌍·결합 문자·한글 자모·ZWJ 그림 글자) 경계에서 줄인다
  */
@@ -139,7 +139,9 @@ export function safeFileStem(stem: string, tail = ''): string {
     }
     s = trim(out);
   }
-  return s || 'model';
+  // 501차: 보이는 글자가 없는 이름(기본 무시 글자 U+200B·U+00AD·U+2060 등뿐)도 빈 이름과 같게 대신 이름 — U+FEFF뿐인 이름은 이미 위 trim(\s)으로 그랬다.
+  // 보이는 글자가 있으면 이름 속 보이지 않는 글자는 그대로 둔다(파일 이름은 식별자 — W3C Character Model: String Matching §3.2.2.1)
+  return s.replace(/\p{Default_Ignorable_Code_Point}/gu, '') ? s : 'model';
 }
 
 /** 내보낼 파일 이름(확장자 뺀 문서 이름 — 282차 safeFileStem으로 다듬음, 2배면 @2x, 투명이면 -transparent) */
