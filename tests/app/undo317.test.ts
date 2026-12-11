@@ -4,7 +4,7 @@
  * (최근 문서 — 이 브라우저에 저장한 파일 사본)를 말없이 지우지 않는지(.runtime/r317/progress.md 표 — 일 13, 어김 2).
  * 실제 앱(SkpViewerApp.mount + 실제 코어 뷰어 — 캔버스 문맥만 가짜 WebGL2)에서 최근 문서 저장소를 메모리 바탕(바이트 읽기 수를 셈)으로 바꿔
  * (가)·(다) ✕ 한 줄·「모두 지우기」를 한 번 누른 뒤 되돌리기가 있고 누르면 차례·크기·마지막 연 시각·바이트가 원래대로인지,
- * (나) 되돌리기 없이 시간이 지나면(10초 — 알림에 초점이 든 동안은 멈춤, WCAG 2.2.1 246차 꼴) 지금처럼 사라지는지,
+ * (나) 되돌리기 없이 시간이 지나면(10초 — 알림에 초점이 든 동안은 멈춤, WCAG 2.2.1 246차 꼴; 499차부터 24시간 한 번 — 20 Hour Exception) 지금처럼 사라지는지,
  * (다-2) 크기 합이 한 파일 한도(60 MB)를 넘는 「모두 지우기」는 바이트를 읽지 않고 되돌리기 없이 지금처럼 지우는지,
  * (다) 그 사이 다른 탭이 같은 문서를 다시 넣었으면 되돌리기가 그것을 덮지 않는지, (바) 못 지웠으면(258차 — 그대로) 줄이 남고 되돌리기가 저장소를 바꾸지 않는지,
  * 지킴 확인: 안내 모두 지우기는 되돌리면 저장(파일별 안내 기억)까지 돌아오는지, (마) 새 글이 네 사전에 있는지 본다.
@@ -159,15 +159,21 @@ async function fresh(list: [name: string, ago: number, size: number, meta?: numb
   return m;
 }
 
-/** 1초 셈(setTimeout 1000 ms)을 모아 시험이 울린다 — 그 밖 시계는 그대로 */
+/** 1초 셈(setTimeout 1000 ms)을 모아 시험이 울린다 — 499차: 20시간 넘는 시계(되돌리기 24시간)도 longs에 모음, 그 밖 시계는 그대로 */
 const ticks: (() => void)[] = [];
+const longs: (() => void)[] = [];
 function holdTicks(): () => void {
   const real = globalThis.setTimeout;
   const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: unknown, ms?: number, ...rest: unknown[]) =>
-    ms === 1000 && typeof fn === 'function' ? (ticks.push(fn as () => void), 0) : (real as (...x: unknown[]) => unknown)(fn, ms, ...rest)) as unknown as typeof setTimeout);
+    ms === 1000 && typeof fn === 'function'
+      ? (ticks.push(fn as () => void), 0)
+      : (ms ?? 0) > 20 * 60 * 60 * 1000 && typeof fn === 'function'
+        ? (longs.push(fn as () => void), 0)
+        : (real as (...x: unknown[]) => unknown)(fn, ms, ...rest)) as unknown as typeof setTimeout);
   return () => {
     spy.mockRestore();
     ticks.length = 0;
+    longs.length = 0;
   };
 }
 /** 모은 셈을 k번까지 울린다(울린 수) */
@@ -292,7 +298,8 @@ describe('317차: 실제 앱 — 잘못 누른 한 번이 다시 만들 수 없�
     expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
   });
 
-  it('(나) 되돌리기 없이 10초가 지나면 되돌리기 단추를 떼고(쥔 바이트를 놓음) 지운 것은 지금처럼 사라진다 — 알림에 초점이 든 동안은 멈추고 떠난 뒤 처음 10초', async () => {
+  // 499차(WCAG 2.2.1 20 Hour Exception — STEP 503 꼴, undoday499): 10초·올림/초점 멈춤 → 24시간 한 번(1초 셈 없음) — 기대를 새 동작으로
+  it('(나) 되돌리기 없이 24시간이 지나면 되돌리기 단추를 떼고(쥔 바이트를 놓음) 지운 것은 지금처럼 사라진다 — 초점이 들고 나도 1초 셈 없이 그 시계 하나(499차)', async () => {
     const bad: string[] = [];
     const errs = uncaught.length;
     const back = holdTicks();
@@ -307,17 +314,16 @@ describe('317차: 실제 앱 — 잘못 누른 한 번이 다시 만들 수 없�
       const u = undoBtn();
       if (!u) bad.push('(가) ✕ 한 번 뒤 되돌리기 없음');
       else {
-        if (tick(9) !== 9 || !noticeShown() || !u.isConnected) bad.push(`(나) 9초 뒤 알림 ${noticeShown() ? '있음' : '닫힘'}·되돌리기 ${u.isConnected ? '있음' : '없음'}(10초 동안 있어야)`);
-        // 키보드 초점이 되돌리기에 든 동안은 멈춘다(246차 꼴 — 누를 것이 든 내용)
+        if (ticks.length !== 0 || longs.length !== 1) bad.push(`(나) 지운 뒤 시계: 1초 셈 ${ticks.length}·20시간 넘는 것 ${longs.length}(0·1이어야)`);
+        // 초점이 되돌리기에 들고 나도 시계는 그대로(멈춤·처음으로 되돌림 없음 — 24시간이 그 몫)
         u.focus();
         tick(30);
-        if (!u.isConnected) bad.push('(나) 초점이 되돌리기에 든 채 시간이 다 되어 뗌(WCAG 2.2.1 — 멈춰야)');
         u.blur();
-        tick(9);
-        if (!u.isConnected) bad.push('(나) 초점이 떠난 뒤 처음 10초를 다시 주지 않음(9초에 뗌)');
-        tick(1);
-        if (u.isConnected) bad.push('(나) 10초가 지나도 되돌리기 단추가 붙어 있음(쥔 바이트를 놓지 않음)');
-        if (ticks.length) bad.push(`(나) 뗀 뒤에도 셈이 남음 ${ticks.length}`);
+        tick(30);
+        if (!noticeShown() || !u.isConnected) bad.push(`(나) 24시간 전에 알림 ${noticeShown() ? '있음' : '닫힘'}·되돌리기 ${u.isConnected ? '있음' : '없음'}(있어야)`);
+        longs.shift()?.();
+        if (u.isConnected) bad.push('(나) 24시간이 지나도 되돌리기 단추가 붙어 있음(쥔 바이트를 놓지 않음)');
+        if (ticks.length || longs.length) bad.push(`(나) 뗀 뒤에도 셈이 남음 ${ticks.length + longs.length}`);
       }
       await settle();
       if (J(rows()) !== J(['r2.skp']) || m.rows.has(recentId('r1.skp', 11))) bad.push(`(나) 시간이 지난 뒤 [${rows().join(', ')}]·저장 ${[...m.rows.keys()].join(', ')} — r1이 지금처럼 사라져야`);
