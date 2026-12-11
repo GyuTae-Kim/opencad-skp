@@ -52,7 +52,11 @@ describe('측정값 칸 글 읽기(parseLength → mm)', () => {
     expect(parseLength('1,500', DEFAULT_UNITS, true)).toBe(1.5);
     expect(parseLength('1,5 m', DEFAULT_UNITS, true)).toBe(1500);
     expect(usesDecimalComma('de')).toBe(true);
-    for (const l of ['ko', 'en', 'ja', 'zh-CN', '', null]) expect(usesDecimalComma(l), String(l)).toBe(false);
+    for (const l of ['ko', 'en', 'ja', 'zh-CN']) expect(usesDecimalComma(l), l).toBe(false);
+    // 빈 lang·null은 실행 환경의 기본 지역을 따른다(Node는 셸의 LC_ALL·LANG — 500차 실측 `LC_ALL=de_DE.UTF-8`이면 de-DE·「1,5」).
+    // 전에는 false로 못 박아 소수 쉼표 지역 셸에서 이 시험만 실패했다(339차 판단 거리). 기본 지역 이름을 적어 부른 값과 같은지만 본다.
+    const host = new Intl.NumberFormat().resolvedOptions().locale;
+    for (const l of ['', null]) expect(usesDecimalComma(l), String(l)).toBe(usesDecimalComma(host));
   });
 
   it('칸에 보이던 반올림 표시(~)는 건너뛴다', () => {
