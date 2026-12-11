@@ -283,6 +283,8 @@ export interface WatchViewer {
   restoreTexture(id: string, src: TextureSource): Promise<boolean>;
   /** 103차(코어 0.95.0): 손질한 그림과 잰 alpha 주기(첫 그림 뒤로 미룬 손질·문맥 복구 뒤 다시 손질 — 코어가 alpha로 반투명 차례·그림자를 다시 정한다) */
   setTexture(id: string, src: TextureUpdate): Promise<boolean>;
+  /** 481차: 3D 보기 캔버스(잃은 동안 그 바로 앞에 인쇄용 한 줄 — printNote) */
+  readonly canvas?: HTMLCanvasElement;
 }
 
 /** 앱 쪽 안내(알림 보이기·우리 알림이 떠 있으면 거두기)와 라벨·치수 끝 표시 가림 판정 다시 하기 */
@@ -343,6 +345,8 @@ export class ContextWatch {
   /** 480차: 잃은 뒤 할 일 안내로 바꾸는 시계와 지금 잃음 안내 글(새 문서가 다시 띄울 때도 같은 글) */
   private stuck: ReturnType<typeof setTimeout> | undefined;
   private lostText = CONTEXT_LOST_TEXT;
+  /** 481차: 잃은 동안 캔버스 바로 앞의 인쇄용 한 줄(화면에서는 숨김 — styles.css .gl-print-note) */
+  private note: HTMLElement | null = null;
   private readonly offs: (() => void)[];
 
   constructor(
@@ -428,6 +432,7 @@ export class ContextWatch {
   dispose(): void {
     for (const off of this.offs) off();
     clearTimeout(this.stuck);
+    this.printNote(null);
     // 299차: 없애는 거두기는 잃은 동안이어도 잃음 안내를 다시 띄우지 않는다(setSource)
     this.state = 'ok';
     this.setSource(null);
@@ -442,13 +447,35 @@ export class ContextWatch {
     this.stuck = setTimeout(() => {
       if (this.state !== 'lost') return;
       this.lostText = CONTEXT_STUCK_TEXT;
+      this.printNote(CONTEXT_STUCK_TEXT);
       this.ui.show('info', CONTEXT_LOST_TITLE, CONTEXT_STUCK_TEXT);
     }, CONTEXT_STUCK_MS);
+    this.printNote(CONTEXT_LOST_TEXT);
     this.ui.show('info', CONTEXT_LOST_TITLE, CONTEXT_LOST_TEXT);
+  }
+
+  /**
+   * 481차: 잃은 동안 브라우저 인쇄의 빈 3D 칸에 까닭 한 줄 — 278차가 알림을 종이에서 빼서 빈 칸만 찍혔다(MDN: 인쇄에 낼 것은 @media print 규칙으로).
+   * 캔버스 바로 앞에 둔다(styles.css — 화면에서는 숨기고 인쇄에서만 이 줄을 보이며 뒤의 빈 캔버스를 숨김). null이면 거둔다
+   */
+  private printNote(text: string | null): void {
+    const cv = this.v.canvas;
+    if (!text || !cv?.parentElement) {
+      this.note?.remove();
+      this.note = null;
+      return;
+    }
+    this.note ??= document.createElement('p');
+    this.note.className = 'gl-print-note';
+    // 화면 읽기에는 같은 글의 알림이 있다 — 종이용 줄은 접근성 나무에서 뺀다(화면 CSS도 숨김)
+    this.note.setAttribute('aria-hidden', 'true');
+    this.note.textContent = text;
+    if (this.note.nextElementSibling !== cv) cv.before(this.note);
   }
 
   private restored(need: ContextRestoreNeed): void {
     clearTimeout(this.stuck);
+    this.printNote(null);
     this.ui.refresh();
     // 안내는 코어 끝 알림(done)에 거둔다 — 그때까지 다시 올리는 중
     this.state = 'restoring';

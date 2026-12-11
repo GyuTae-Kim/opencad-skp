@@ -193,11 +193,12 @@ describe('language URLs and UI presentation', () => {
     // 220차: 키 이름(Shift·X·Y·Z·L)은 옮기지 않는다 — 「Shift·화살표로 방향 잠금」 값 꼴. 알림은 21차까지 잠금 버튼 알림의 앞 조각 「잠글 방향이 없습니다: …」(22차에 고르기 줄로 바꾸며 지움)과
     // 그때 네 언어 값 그대로(ja는 같은 사전 「잠글 방향 고르기」 ロックする方向を選ぶ와도 같은 낱말).
     // 230차: zh는 키 이름 뒤 한자에 빈칸(같은 사전 라틴 글자 뒤 빈칸 124 : 없음 10 — 같은 키 줄 「用 Shift·X·Y·Z·L 锁定方向」·「锁定方向 Shift·X·Y·Z·L」 꼴)
+    // 481차: 독일어만 Shift → Umschalt(Microsoft 독일어 바로 가기 표 UMSCHALT — 같은 사전·바로 가기 창 칩과 한 낱말, consistent324 섞임 0). 다른 언어는 라틴 그대로
     expect(languages.filter((l) => l.code !== 'ko').map(({ code }) => translate(lockHint('tape', 1, null, null, false, true)!, code))).toEqual([
       'Shift·X·Y·Z·L lock the direction',
       'Shift·X·Y·Z·Lで方向をロック',
       'Shift·X·Y·Z·L 锁定方向',
-      'Shift·X·Y·Z·L sperren die Richtung',
+      'Umschalt·X·Y·Z·L sperren die Richtung',
     ]);
     expect(languages.filter((l) => l.code !== 'ko').map(({ code }) => translate(`${LOCK_HINTS.x} · ${LOCK_NONE_HINT}`, code))).toEqual([
       'Locked to red axis · No direction to lock',
@@ -244,8 +245,8 @@ describe('language URLs and UI presentation', () => {
     const word: Record<string, RegExp> = { en: /\block\b/i, de: /\bfixier/, ja: /固定/, 'zh-CN': /固定/ };
     for (const [code, re] of Object.entries(word))
       for (const k of [LINE, TITLE, HINT]) expect(catalogs[code][k], `${code}: ${k}`).toMatch(re);
-    // 고친 값: 평면은 fixieren, 방향은 그대로 sperren — 네 사전에서 하나뿐이라 거꾸로 찾기가 제 원문으로
-    const value = 'Winkelmesser: Mittelpunkt → Bezugsrichtung → Messrichtung (Shift = Ebene fixieren oder Richtung sperren) · Esc zum Löschen';
+    // 고친 값: 평면은 fixieren, 방향은 그대로 sperren — 네 사전에서 하나뿐이라 거꾸로 찾기가 제 원문으로(481차: 키 이름 Shift → Umschalt — 독일어 자판 낱말 한 갈래)
+    const value = 'Winkelmesser: Mittelpunkt → Bezugsrichtung → Messrichtung (Umschalt = Ebene fixieren oder Richtung sperren) · Esc zum Löschen';
     expect(catalogs.de[TITLE]).toBe(value);
     expect(value).not.toMatch(/Ebene oder Richtung sperren/);
     const all = Object.keys(word).flatMap((code) => Object.values(catalogs[code]));
