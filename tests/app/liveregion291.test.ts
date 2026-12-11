@@ -467,7 +467,8 @@ describe('291차 (B) 워크플로 — Node 20 판 액션이 다시 들어오지 
     if (!/\n {6}- run: npm run build\n/.test(build) || !build.includes('uses: actions/cache/save@v5') || !build.includes(key) || !/\n {6}- run: npm run test:seo\n/.test(build)) bad.push('build 작업(빌드·기준 빌드 캐시 남기기·두 검사)');
     if (!/\n {4}needs: \[build, test\]\n/.test(deploy)) bad.push('deploy가 needs [build, test]가 아님');
     if (!/uses: actions\/cache\/restore@v5\n {8}with:\n {10}path: dist\n {10}key: mobile-baseline-\$\{\{ github\.sha \}\}\n {10}fail-on-cache-miss: true\n/.test(deploy)) bad.push('deploy가 같은 열쇠의 dist를 fail-on-cache-miss로 받지 않음');
-    if (deploy.indexOf('Restore this commit') < 0 || deploy.indexOf('Restore this commit') > deploy.indexOf('peaceiris/actions-gh-pages@v4')) bad.push('deploy — dist 받기가 올리기 앞이 아님');
+    // 488차: 올리기 액션이 판 태그(@v4)에서 커밋 SHA 고정(@84c30a85… # v4.1.0)으로 바뀜 — 판 글자 없이 액션 이름까지만 찾는다
+    if (deploy.indexOf('Restore this commit') < 0 || deploy.indexOf('Restore this commit') > deploy.indexOf('peaceiris/actions-gh-pages@')) bad.push('deploy — dist 받기가 올리기 앞이 아님');
     // 휴대폰 검사는 PR 기준 커밋(= 이 main 커밋)의 같은 머리 열쇠로 받는다
     if (!mobile().includes('key: mobile-baseline-${{ github.event.pull_request.base.sha }}')) bad.push('휴대폰 검사가 받는 기준 빌드 열쇠가 바뀜');
     // 그대로 둘 것: 같은 이름 실행 묶음(concurrency)

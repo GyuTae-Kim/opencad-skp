@@ -261,7 +261,8 @@ describe('301차: 저장된 값 읽기 견딤 — 이상한 값은 그것만 버
         // (나) 열기만으로 다시 쓰지 않음(사용자 값을 바꾸지 않는다)
         const changed = Object.entries(values).filter(([k, v]) => localStorage.getItem(k) !== v).map(([k]) => k);
         want(!changed.length, `${name}: 열기만으로 다시 쓴 열쇠 ${changed.join(', ')}`);
-        // (나) 크기를 바꾸면 읽어 고친 값만 합쳐 쓴다(형 다른 칸·Infinity는 빠지고 수만)
+        // (나) 크기를 바꾸면 읽어 고친 값만 합쳐 쓴다(형 다른 아는 칸·Infinity는 빠지고 수만).
+        // 488차: 모르는 칸(extra — 새 판 탭이 더했을 수 있는 칸)은 그대로 남긴다(Protocol Buffers Unknown Fields — tests/app/layoutkeep488.test.ts)
         a.stepPanelSize();
         let stored: unknown;
         try {
@@ -270,7 +271,8 @@ describe('301차: 저장된 값 읽기 견딤 — 이상한 값은 그것만 버
           stored = '읽을 수 없음';
         }
         const vals = stored && typeof stored === 'object' && !Array.isArray(stored) ? Object.entries(stored) : [];
-        want(vals.length > 0 && vals.every(([k, v]) => (k === 'panelWidth' || k === 'sheet') && typeof v === 'number' && Number.isFinite(v)), `${name}: 크기를 바꾼 뒤 저장 값 ${String(localStorage.getItem(LAYOUT_KEY)).slice(0, 80)}`);
+        const okVal = ([k, v]: [string, unknown]): boolean => (k === 'panelWidth' || k === 'sheet' ? typeof v === 'number' && Number.isFinite(v) : k === 'extra' && JSON.stringify(v) === '[1,2]');
+        want(vals.length > 0 && vals.every(okVal), `${name}: 크기를 바꾼 뒤 저장 값 ${String(localStorage.getItem(LAYOUT_KEY)).slice(0, 80)}`);
         const pw = (stored as { panelWidth?: number } | null)?.panelWidth;
         want(typeof pw === 'number' && pw >= PANEL_WIDTH_MIN && pw <= PANEL_WIDTH_MAX, `${name}: 바꾼 패널 폭 ${pw}`);
         // (마) 큰 값·깊은 중첩에도 첫 화면이 멈추지 않음(앱을 세우는 데 — 느슨한 한도, 잰 값은 메시지에)
@@ -381,7 +383,9 @@ describe('301차: 저장된 값 읽기 견딤 — 이상한 값은 그것만 버
       want(!rawProblems().length, `(라) 다시 쓴 저장 값에 이상한 값 — ${rawProblems().join(' / ')}`);
       a.stepPanelSize();
       const lay = localStorage.getItem(LAYOUT_KEY) ?? '';
-      want(/^\{"sheet":-3,"panelWidth":\d+\}$/.test(lay), `(라) 다른 탭이 쓴 크기 묶음 — 이 탭이 쓴 뒤 형 다른 칸·깊은 중첩은 빠지고 수만(저장: ${lay.slice(0, 80)})`);
+      // 488차: 모르는 칸 x는 다시 쓸 수 있으면 그대로 남고(Protocol Buffers Unknown Fields — layoutkeep488), 엔진이 그 깊이를 다시 쓰지 못하면(JSON.stringify RangeError) 그 칸만 빠진다 — 어느 쪽이든 아는 칸은 수만, 저장은 막히지 않음
+      const lm = /^\{(?:"x":(\[+\]+),)?"sheet":-3,"panelWidth":\d+\}$/.exec(lay);
+      want(!!lm && (lm[1] === undefined || lm[1] === deep(10_000)), `(라) 다른 탭이 쓴 크기 묶음 — 이 탭이 쓴 뒤 형 다른 아는 칸은 빠지고 수만, 모르는 칸은 그대로(저장: ${lay.slice(0, 80)})`);
       want(a.theme === 'light' && document.documentElement.dataset.theme === 'light', `(라) 다른 탭이 쓴 엉뚱한 테마를 따르지 않음(${a.theme})`);
     } finally {
       root.remove();

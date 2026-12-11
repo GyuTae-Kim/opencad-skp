@@ -603,7 +603,8 @@ describe('314차 (B) main 배포가 실제 사이트에 이 빌드가 보일 때
     if (!step) bad.push(`deploy 작업에 「${STEP}」 단계 없음`);
     else {
       if (steps.at(-1) !== step) bad.push('확인 단계가 deploy 작업 맨 끝이 아님');
-      const pub = deploy.indexOf('uses: peaceiris/actions-gh-pages@v4');
+      // 488차: 올리기 액션이 판 태그(@v4)에서 커밋 SHA 고정(@84c30a85… # v4.1.0)으로 바뀜 — 판 글자 없이 액션 이름까지만 찾는다
+      const pub = deploy.indexOf('uses: peaceiris/actions-gh-pages@');
       if (pub < 0 || pub > deploy.indexOf(`- name: ${STEP}`)) bad.push('확인 단계가 올리기 뒤가 아님');
       if (/\n {8}continue-on-error:/.test(step)) bad.push('확인 단계에 continue-on-error — 실패가 배포 실행을 실패로 만들어야(313차 경고 단계가 다음 PR에 알림)');
       const stepMin = Number(/\n {8}timeout-minutes: (\d+)\n/.exec(step)?.[1] ?? 0);
