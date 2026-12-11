@@ -1145,8 +1145,8 @@ export class SkpViewerApp implements PanelHost {
     void this.refreshRecent();
   }
 
-  /** 고르거나 끌어다 놓아 연 파일을 최근 문서에 저장(파일 그대로 — 브라우저가 IndexedDB로 옮겨 적는다) */
-  private async keepRecent(file: File, name: string): Promise<void> {
+  /** 고르거나 끌어다 놓아 연 파일(485차: 주소로 받은 파일도)을 최근 문서에 저장(파일 그대로 — 브라우저가 IndexedDB로 옮겨 적는다) */
+  private async keepRecent(file: Blob, name: string): Promise<void> {
     if (!canKeepRecent(file.size)) return;
     try {
       if (await this.recent.add(name, file)) await this.refreshRecent();
@@ -1338,11 +1338,25 @@ export class SkpViewerApp implements PanelHost {
       if (!openUrlFinalAllowed(res.url ?? '', target, location.href)) throw new Error('넘겨진 주소의 파일은 받지 않습니다.');
       // 355차: 200 아닌 2xx(204·205 빈 몸·206 부분 몸)는 다 받은 파일이 아니다 — 「HTTP n」(전에는 0바이트·조각을 해석했다)
       if (!res.ok || res.status > 203) throw new Error(`HTTP ${res.status}`);
-      // 머리가 없는 덕 타입 응답도 견딘다(서버 이름 없음)
-      name = downloadName(res.headers?.get('content-disposition') ?? null, '') || name;
       // 355차: 웹 페이지(로그인·오류 쪽 — content-type HTML)는 해석하지 않는다(전에는 해석기가 「SketchUp 파일이 아닙니다」)
       if (/html/i.test(res.headers?.get('content-type') ?? '')) throw new Error(`HTTP ${res.status} text/html`);
-      file = await res.blob();
+      // 485차: 길이(Content-Length)를 알면 받은 바이트 / 전체를 단계 글에 — 막대는 모름 꼴 그대로(받기 %를 막대에 쓰면 해석 1%로 뒤로 감 — 353차 ①).
+      // 압축 응답(Content-Encoding)은 길이가 압축 크기라(읽은 조각은 푼 바이트) 세지 않고, 길이·몸 읽개가 없으면 지금처럼 한 번에. 넘으면 지금 글로
+      const total = Number(res.headers?.get('content-length'));
+      const reader = total > 0 && !res.headers?.get('content-encoding') ? res.body?.getReader() : undefined;
+      if (reader) {
+        const parts: Uint8Array[] = [];
+        for (let got = 0, r; !(r = await reader.read()).done; ) {
+          parts.push(r.value);
+          got += r.value.byteLength;
+          // 단계 글만 바꾼다(이름·모름 꼴 막대는 그대로라 setBusy와 같은 셈 — setBusy를 부르면 받기를 끊는다, 273차)
+          const text = got <= total ? `파일 받는 중 · ${formatBytes(got)} / ${formatBytes(total)}` : '파일 받는 중';
+          if (seq === this.openSeq && text !== this.busyText) this.els.busyStage.textContent = this.busyText = text;
+        }
+        file = new Blob(parts as BlobPart[]);
+      } else file = await res.blob();
+      // 머리가 없는 덕 타입 응답도 견딘다(서버 이름 없음). 485차: 받은 뒤에(받는 동안 덮개 제목 그대로 — 다시 읽힘 0)
+      name = downloadName(res.headers?.get('content-disposition') ?? null, '') || name;
     } catch (e) {
       if (seq === this.openSeq) {
         this.setBusy(null);
@@ -1359,7 +1373,9 @@ export class SkpViewerApp implements PanelHost {
       return;
     }
     if (seq !== this.openSeq) return;
-    await this.openBlob(name, file, seq, attempt, () => this.openUrl(url, name, crossOrigin), new URL(url, location.href).href);
+    // 485차: 열었으면 최근 문서에도(SketchUp 처음 화면 최근 목록 — 어디서 온 파일이든 연 파일; 받은 이름·받은 바이트로 파일 열기와 같은 넣기)
+    const ok = await this.openBlob(name, file, seq, attempt, () => this.openUrl(url, name, crossOrigin), new URL(url, location.href).href);
+    if (ok) void this.keepRecent(file, name);
   }
 
   /**

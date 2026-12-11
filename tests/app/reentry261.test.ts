@@ -35,7 +35,8 @@ const VOIDS: Record<string, number> = {
   // 317차 +2: 최근 문서 지우기 둘(✕·「모두 지우기」 — dropRecent; 옛 `void this.recent.remove(`·`clear(`는 이 꼴에 걸리지 않았다. 두 번 누름은 아래 실제 앱 시험)
   // 375차 +1: 탭이 다시 보일 때 처음 화면 최근 목록 다시 그리기(refreshRecent — 겹쳐 불러도 마지막 목록으로 그림, reentry 아래 실제 앱 시험·recenttime375)
   // 유입 ④-1 +1: 「주소로 열기」 창에서 고른 주소 받기(openUrl — 창은 한 번에 하나, 새 열기는 openSeq로 앞 열기를 밀어냄 — 주소로 연 파일·끌어 놓기와 같은 길)
-  'app/app.ts': 14,
+  // 485차 +1: 주소로 연 파일 최근 문서 남기기(openUrl — keepRecent, 파일 열기와 같은 자리 꼴: add 결과를 기다린 뒤에만 다시 그림·실패는 삼킴)
+  'app/app.ts': 15,
   // 안내 모두 고르기(메뉴 — 동기, 돌려받은 참거짓만 버림)
   'app/measure.ts': 1,
   // 손질 결과 주기 둘(쥐어 둔 결과·손질이 끝난 결과)

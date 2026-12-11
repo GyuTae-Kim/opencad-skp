@@ -43,8 +43,8 @@ const SITES: Record<string, number> = {
   'app/i18n.ts': 4,
   // 물음 풀기(URLSearchParams 둘)·주소 끝 이름 풀기
   'app/launch.ts': 3,
-  // 시작 물음 넘기기
-  'app/main.ts': 1,
+  // 시작 물음 넘기기. 485차 +1: 처음 쪽 주소(startUrl — 설치 앱 첫 시작의 같은 targetURL을 한 번 건너뛸 기준, 견주기만)
+  'app/main.ts': 2,
 };
 const isComment = (t: string): boolean => t.startsWith('*') || t.startsWith('/*') || t.startsWith('//');
 /** 그 줄이 try 안이다: 같은 줄에 `try {`가 있거나, 바로 위(3줄 안)에 `try {`가 있고 그 사이에 블록을 닫는 줄이 없다 */

@@ -4062,7 +4062,7 @@ IndexedDB 열기 `onerror`·`onblocked`·`versionchange`) 가득 차거나(`Quot
   `theme-color`가 정적 어두운 값이라 Android 독립 창 상태 표시줄·머리가 어둡다가 밝게 바뀌었습니다 → 같은 스크립트가 메타도 앱(applyTheme)과 같은 값으로(index.html).
   (3) 그래픽 장치를 되찾지 못해 「3D 그래픽을 다시 준비하는 중」 안내가 남는 등 멈춘 화면에서 독립 창은 다시 읽을 길이 없었습니다 → 앱 설정 메뉴(테마 단추)에
   독립 창일 때만 「새로 고침」(보통 탭은 브라우저 단추 — 메뉴 그대로).
-- 그대로 둔 것: 열린 설치 앱에 링크로 온 주소만(launch_handler `focus-existing` — 파일 없이 targetURL)은 첫 시작에도 같은 주소가 와 그대로 넘기면 두 번 열 수 있어 사용자 결정 거리,
+- 그대로 둔 것: 열린 설치 앱에 링크로 온 주소만(launch_handler `focus-existing` — 파일 없이 targetURL)은 첫 시작에도 같은 주소가 와 그대로 넘기면 두 번 열 수 있어 사용자 결정 거리(풀림 — 485차: 첫 시작의 같은 주소 하나만 건너뛰고 엶),
   방문 통계 동의 상자(화면 아래 12px — 안전 영역 없음)는 site-kit 몫, 메뉴·겹친 것 목록은 화면 끝 8px까지라 독립 창 홈 표시줄 칸에 몇 px 걸칩니다(아래 "남은 일" 312차).
 - 재발 막기: `tests/app/standalone312.test.ts` — 실제 입구(main.ts)를 독립 창 가짜(matchMedia·navigator.standalone·launchQueue)로 불러 링크·안내 글·새 판 알림·앱 설정 메뉴(세 꼴과 보통 탭)·
   launchQueue(여럿·열린 문서에 두 번째·빠른 두 번·주소만)·첫 그림 전 스크립트의 머리 색 넷·안전 영역·manifest·메타 소스 글을 봅니다(고치기 전 넷 실패, 로컬 2초 안).
@@ -6685,6 +6685,24 @@ NaN이 들거나 알림 없이 다른 방향으로 바뀌는지 — 를 시험�
 - 고침: 견줄 열쇠만 `normalize('NFC').toLowerCase()`로 맞췄습니다(이름 글자는 받은 그대로 — 첫 이름은 NFD도 그대로, 뒤 이름만 「이름(2)」).
 - 시험: `tests/convert/zipnames476.test.ts`(it 10 — `it.each` 표 둘; 고치기 전 실패 6, 파일 0.82 s·시험 8 ms라 무게표에 넣지 않음). 무게 없는 시험 파일 2 → 3.
 - 크기: 첫 화면 조각·해석 워커 그대로(변환 쪽만 — 수정일 빌드로 확인).
+
+485차는 리드가 정한 주제(사용자 지시 12-11 — 근거를 찾아 풀기, 484차가 남긴 후보 둘 + 312차 사용자 결정 거리 하나)로 셋을 근거대로 고쳤습니다(앱 코드·사전 넷).
+- 링크로 연 파일을 최근 문서에 → 풀림: SketchUp iPad 도움말 「Working with SketchUp Files」(처음 화면에 최근 파일이 들고, 다른 곳의 파일을 열어도 — Open from — 그 파일 타일이 생김:
+  어디서 왔든 연 파일). 주소(링크 `?open=`·처음 화면 「주소로 열기」·다른 사이트 확인 창)로 받은 파일을 열었으면 파일 열기와 같은 넣기로 최근 문서에 둡니다(받은 이름 — 서버 이름이면 그 이름,
+  받은 바이트). 받기 실패·해석 실패는 넣지 않고, 같은 링크를 두 번 열어도 한 줄입니다. 전에는 주소로 연 파일은 최근 문서에 들지 않았습니다.
+- 느린 받기의 바이트 진행률 → 풀림: Jake Archibald 「Fetch streams are great, but not for measuring upload/download progress」(압축 응답은 Content-Length가 압축 크기·읽은 조각은
+  푼 바이트) + 353차 공통 기준 ①(같은 열기 안 뒤로 감 0)·③(모름 꼴이면 % 글 0). Content-Length를 알고 몸 읽개가 있고 Content-Encoding이 없으면 조각을 읽으며 받은 바이트 / 전체를
+  단계 글에 씁니다(「파일 받는 중 · 40 B / 64 B」 — 새 원문 하나·사전 넷). 막대(progressbar)는 모름 꼴 그대로입니다 — 받기 %를 막대에 쓰면 받기 99%에서 해석 1%로 뒤로 갑니다.
+  받은 수가 길이를 넘으면 「파일 받는 중」으로 되돌리고, 길이·몸 읽개가 없거나 압축이면 지금처럼 한 번에 받습니다. 단계 글만 바꿔(setBusy를 부르지 않음 — 받기를 끊는 273차 자리) 받기를 끊지 않습니다.
+- 열린 설치 앱에 링크로 온 주소(manifest `launch_handler` `focus-existing` — 창은 그대로, 파일 없이 `targetURL`) → 풀림: WICG Web App Launch 규격(launch 알고리즘 — 모든 시작이
+  `targetURL`을 시작 주소로 한 LaunchParams를 launchQueue에 넣음, 첫 시작 포함). `src/app/launch.ts` `launchTargets`를 site-kit `consumeLaunchFiles`의 주소 처리로 넘겨, 첫 시작의
+  쪽 주소(`main.ts` `startUrl` — launch가 `?shared`를 지우기 전)와 같은 `targetURL` 하나만 건너뛰고 다른 주소·두 번째 같은 주소는 parseLaunch → launch(열 것 없는 주소는 부르지 않음).
+  전에는 창만 앞으로 오고 `?open=`을 열지 않았습니다.
+- 시험: `tests/app/launchurl485.test.ts`(it 7 — `it.each` 표 하나, 실제 `main.ts`를 앱·번역층·통계·넣은 화면·PWA 조각만 가짜로; 고치기 전 실패 5)·`tests/app/urlopen485.test.ts`(it 10 —
+  `it.each` 표 둘, 실제 앱 + 가짜 코어·해석 워커·받기·메모리 최근 문서; 고치기 전 실패 4) — 2초 밑이라 무게표에 넣지 않음. 무게 없는 시험 파일 6 → 8. 옛 표를 새 값에 맞췄습니다(까닭 덧말):
+  network352(주소 글 시험 파일 32 → 33·fetch 대역 20 → 21)·address260(main.ts 1 → 2)·openlink304 (바)(링크로 연 파일 한 줄)·punct240(사전 판정 53 → 54)·race341(기다림 줄 app.ts 47 → 48 —
+  같은 받기 일 안, 새 자리 0)·reentry261(app.ts 14 → 15)·rejections289(keepRecent 1 → 2·main.ts app.launch 1 → 2).
+- 크기: 첫 화면 JS 121,998 → 122,657 B(+659 — 484차 빌드와 견줌, `gzip -9` 40,902 → 41,169 B +267, 차수당 허용 +300 B gzip 안), 첫 화면 CSS 42,533 B 그대로. 앱 지문이 바뀌어 수정일을 갱신했습니다.
 
 484차는 리드가 정한 주제(사용자 지시 12-11 — 근거를 찾아 풀기, 483차가 남긴 후보)로 483차 남은 것 셋을 근거대로 고쳤습니다(앱 코드·사전 넷).
 - 다른 파일을 연 뒤 남는 `?sample` → 풀림: 483차와 같은 근거(MDN `history.replaceState` — 주소는 지금 상태를 나타냄, 리드 결정 12-11 「같은 꼴 `?sample`도」). 예제 열기가
@@ -12229,6 +12247,8 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     링크로 연 파일을 최근 문서에 넣기는 484차(같은 근거로 `?sample`도 견줄 거리).**
     **풀림(484차 — 근거: MDN `history.replaceState`, 리드 결정 12-11 「같은 꼴 `?sample`도」): 예제가 아닌 문서를 열면 주소에서 `sample`도 뺌(483차와 같은 한 자리·같은 지우기 —
     예제를 보는 동안·같은 예제를 다시 열 때·열기 실패 때는 그대로, `tests/app/sampleaddr484.test.ts`). 바이트 진행률·링크로 연 파일을 최근 문서에 넣기는 485차.**
+    **풀림(485차 — 근거: SketchUp iPad 도움말 「Working with SketchUp Files」·Jake Archibald 「Fetch streams … not for measuring progress」): 링크로 연 파일은
+    파일 열기와 같이 최근 문서에, 느린 받기는 Content-Length를 알면 받은 바이트 / 전체를 단계 글에(막대는 모름 꼴 — 353차 ①; 압축 응답은 세지 않음 — `tests/app/urlopen485.test.ts`).**
     (3) CI — 다음 PR에서 볼 것: 최근 60 실행에 흔들리는 시험·바깥 탓 실패가 없었습니다(실패 1은 299차 시험 기대 — 공용 25번으로 막음). 새 시험 openlink304는 로컬 1.8초(문턱 2초 밑)라
     무게표에 넣지 않았습니다.
     (4) 303차 남은 것은 그대로입니다(위 303차 줄).
@@ -12324,6 +12344,8 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     가로 노치 쪽 오른쪽 끝 메뉴는 옆 안전 영역에 몇 px 걸칩니다 — 실기로 가려지는지 볼 거리. 단축키 창은 iPhone SE 독립 창에서 상자 위 4px가 상태 표시줄에 겹칩니다(머리 글·닫기는 밖).
     (2) 사용자 결정 거리: 열린 설치 앱에 링크로 온 주소(launch_handler `focus-existing` — 데스크톱 Chrome 링크 사로잡기, 파일 없이 targetURL)는 창만 앞으로 오고 ?open=을 열지 않습니다.
     넘기려면 첫 시작에도 같은 주소가 오므로 겹침 막기(이미 처리한 주소·한 번 쓰는 ?shared=)가 필요해 정할 거리. 방문 통계 동의 상자의 안전 영역은 site-kit 몫입니다.
+    **풀림(485차 — 근거: WICG Web App Launch 규격 「If params is a URL, set params to a new LaunchParams with targetURL set to params.」 — 모든 시작(첫 시작 포함)이
+    LaunchParams를 넣음): 파일 없이 온 targetURL을 parseLaunch로 열고, 첫 시작의 쪽 주소와 같은 targetURL 하나만 건너뜁니다(`launchTargets` — `tests/app/launchurl485.test.ts`).**
     (3) CI — 실패 진단 감사(실패 실행 넷 — PR CI 299차·main 배포 둘·휴대폰 검사, 실행마다 작업 목록 한 번·실패 작업마다 annotations 한 번): vitest 단언 실패와 배포 시험 조각은
     github-actions 보고기(설정 없이 CI에서 저절로 — vitest 4)가 파일:줄·시험 이름·차이를 annotations로, 셈을 작업 요약으로 올리고, 처리 안 된 오류는 「Unhandled error」 annotation,
     tsc는 setup-node 문제 맞추개(어림 — 실패 실행 없음), 예산 넘음은 요약 표에 보입니다. SEO·i18n 검사는 「exit code 1」뿐이라 문제 맞추개를 더했습니다(성공 실행 단계 하나 — 0초 반올림).
@@ -13215,13 +13237,23 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 484차: 느린 받기의 바이트 진행률, 링크로 연 파일을 최근 문서에 넣을지, 다른 파일을 연 뒤 남는 `?sample`(같은 replaceState 근거로 견줄 거리), 저장 공간이 찼을 때
     최근 문서 옛 항목을 지워 자리를 낼지(LRU 근거는 「지워 자리를 냄」 쪽 — `src/app/recent.ts` 넣기 실패 갈래). (2) 받기 실패 알림의 「원래 주소 열기」(새 창 링크)도 이름에 새 창 예고가 없음
     — 시작 화면 바닥 밖이라 이번 범위 밖(같은 G201 근거, 새 원문 하나). (3) 실기 확인 거리: 실제 화면 낭독기의 링크 이름·실제 브라우저 주소 줄 새로 고침을 보지 않았습니다(jsdom).
-    **풀림(484차 — 아래 484차 줄): (1)의 `?sample`·저장 공간이 찼을 때 최근 문서, (2)의 「원래 주소 열기」 새 창 예고. 바이트 진행률·링크로 연 파일을 최근 문서에 넣기는 485차.**
+    **풀림(484차 — 아래 484차 줄): (1)의 `?sample`·저장 공간이 찼을 때 최근 문서, (2)의 「원래 주소 열기」 새 창 예고. 바이트 진행률·링크로 연 파일을 최근 문서에 넣기는 485차(풀림 — 아래 485차 줄).**
   - (484차 — 리드가 정함, 사용자 지시 12-11) 483차 남은 것 셋을 근거로 풀었습니다(위 "개발"의 484차) — 다른 파일을 연 뒤 남는 `?sample`(풀림 — 예제가 아닌 문서를 열면 주소에서 뺌,
     MDN replaceState·리드 결정 12-11), 저장 공간이 찼을 때 최근 문서(풀림 — 가장 오래된 것부터 새 파일 크기만큼 지우고 한 번 더, MDN 저장 한도 LRU·IDBTransaction.error),
     받기 실패 알림 「원래 주소 열기」(풀림 — 이름 「원래 주소 열기(새 창)」, WCAG G201·2.5.3 — 새 원문 하나·사전 넷). 무게 없는 시험 파일 3 → 6.
     남은 것: (1) 485차: 느린 받기의 바이트 진행률, 링크로 연 파일을 최근 문서에 넣을지. (2) 같은 꼴 다른 자리: launch의 `?shared` 지우기는 같은 셈을 따로 둡니다(`src/app/app.ts` —
     뜻은 같아 이번엔 바꾸지 않음). (3) 실기 확인 거리: 실제 브라우저의 저장 공간 넘침(IndexedDB 기록 취소)·주소 줄 새로 고침·화면 낭독기 링크 이름은 보지 않았습니다(jsdom·가짜 저장소).
     (4) 넘침 뒤 다시 넣기도 실패하면 지운 옛 최근 문서는 돌아오지 않습니다(LRU — 브라우저가 저장소를 지우는 꼴과 같음).
+    **풀림(485차 — 아래 485차 줄): (1)의 느린 받기의 바이트 진행률·링크로 연 파일을 최근 문서에.**
+  - (485차 — 리드가 정함, 사용자 지시 12-11) 484차 남은 것 둘과 312차 사용자 결정 거리 하나를 근거로 풀었습니다(위 "개발"의 485차) — 링크로 연 파일을 최근 문서에
+    (풀림 — 열었으면 파일 열기와 같은 넣기, 받은 이름·받은 바이트; SketchUp iPad 도움말 「Working with SketchUp Files」 — 처음 화면 최근 목록에 어디서 연 파일이든 듦),
+    느린 받기의 바이트 진행률(풀림 — Content-Length를 알면 받은 바이트 / 전체를 단계 글에, 막대는 모름 꼴 그대로 — 353차 ① 같은 열기 안 뒤로 감 0;
+    압축 응답은 길이가 압축 크기라 세지 않음 — Jake Archibald 「Fetch streams … not for measuring progress」; 새 원문 하나·사전 넷),
+    열린 설치 앱에 링크로 온 주소(풀림 — launch_handler focus-existing의 targetURL을 연다, 첫 시작의 같은 주소는 한 번 건너뜀; WICG Web App Launch 규격 —
+    모든 시작이 LaunchParams를 넣음). 무게 없는 시험 파일 6 → 8.
+    남은 것: (1) 같은 꼴 다른 자리: launch의 `?shared` 지우기는 같은 셈을 따로 둡니다(484차 (2) 그대로). (2) 실기 확인 거리: 실제 데스크톱 설치 앱의 링크 사로잡기(focus-existing)·
+    실제 느린 받기의 단계 글·실제 브라우저 압축 응답은 보지 않았습니다(jsdom·가짜 받기). (3) 보통 탭에서 첫 시작 LaunchParams가 오지 않은 채 같은 주소의 링크가
+    열린 설치 앱으로 오면 첫 하나는 건너뜁니다(규격상 설치 앱 창의 첫 시작은 늘 LaunchParams를 넣음 — 코드 읽기, 시험 안 함).
   - (460차 — 작업자가 고름, 파일을 바꿔도 남는 상태) 새 문서의 외곽선 굵기는 스타일에 굵기가 없으면 기본 2로 둡니다(위 "개발"의 460차 — `tests/app/profilewidth460.test.ts`).
     남은 것: (1) 결정 거리: 같은 파일 안에서 장면 스타일이 굵기를 기억하지 않을 때 앞 장면 굵기를 이어 가는 것(SketchUp 장면 스타일 동작 근거 없음).
     **결정(12-10 — 그대로: SketchUp은 장면이 스타일을 저장하지 않으면 지금 스타일을 그대로 씁니다.)**
