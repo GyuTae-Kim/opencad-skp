@@ -45,9 +45,13 @@ export function annotationReaders(st: MfcState): Record<string, MfcReadFn> {
 
   const point = (c: Collection, i: number): Vec3 => [c.pos[3 * i]!, c.pos[3 * i + 1]!, c.pos[3 * i + 2]!];
 
-  /** 붙는 점 */
+  /** 마지막 붙는 점의 종류(0 화면 글, 1 자유 점 … — 2021+ 5209와 같은 값) */
+  let pointKind = 0;
+
+  /** 붙는 점: i32 종류, 4바이트, 점, 붙은 객체, 10바이트 */
   const anchor = (): Vec3 => {
-    s.skip(8);
+    pointKind = s.i32();
+    s.skip(4);
     const p = s.vec3();
     const target = s.readObject();
     const cls = s.lastClass;
@@ -118,14 +122,16 @@ export function annotationReaders(st: MfcState): Record<string, MfcReadFn> {
       return push((x) => x.guides, g);
     },
 
-    /** 보조점: 그리기 요소, 점, 25바이트 */
+    /** 보조점: 그리기 요소, 점, 기준점, u8 선으로 보이기(509차 — 2021+ 426d·426e·426f와 차례·크기가 같다. 전에는 뒤 25바이트를 건너뛰어 점선이 빠졌다) */
     CConstructionPoint: () => {
       const pre = st.preamble();
       const d = st.drawing();
       const p = s.vec3();
-      s.skip(25);
+      const anchor = s.vec3();
+      const asLine = s.u8() !== 0;
       const c = common(pre, d);
       const g: SkpGuide = { flags: c.flags, kind: 'point', point: p };
+      if (asLine) g.start = anchor;
       if (c.pid !== undefined) g.pid = c.pid;
       if (c.layer !== undefined) g.layer = c.layer;
       return push((x) => x.guides, g);
@@ -160,7 +166,11 @@ export function annotationReaders(st: MfcState): Record<string, MfcReadFn> {
       return packed;
     },
 
-    /** 문자: 그리기 요소(재질 = 글 색), 글꼴, 화면 x·y, 붙는 점, 지시선 벡터, 24바이트, u32 지시선 종류, 11바이트, 글, 5바이트 */
+    /**
+     * 문자: 그리기 요소(재질 = 글 색), 글꼴, 화면 x·y, 붙는 점, 지시선 벡터, 24바이트, u32 지시선 종류, i32, u8, u32 끝 표시, 2바이트, 글, 5바이트.
+     * 509차: 지시선 종류부터는 모형 문자 기본값(mfcview annotationDefaults — i32 종류, i32, u8, i32 끝 표시, u8)과 같은 꼴이다. 전에는 11바이트를 건너뛰어
+     * 화살표 없음으로 저장한 지시선에도 모형 기본 화살표를 그렸다(같은 모형을 2020·2026판으로 저장한 실제 파일 짝에서 봄)
+     */
     CText: () => {
       const pre = st.preamble();
       const d = st.drawing();
@@ -168,16 +178,22 @@ export function annotationReaders(st: MfcState): Record<string, MfcReadFn> {
       const sx = s.f64();
       const sy = s.f64();
       const p = anchor();
+      const onScreen = pointKind === 0;
       const leader = s.vec3();
       s.skip(24);
       const lt = LEADERS[s.u32()] ?? 'none';
-      s.skip(11);
+      s.skip(5);
+      const arrow = arrowName(s.u32());
+      s.skip(2);
       const text = s.cstr();
       s.skip(5);
       const t: SkpText = { ...common(pre, d), text, leaderType: lt };
       if (typeof font === 'number') t.font = font;
+      if (arrow) t.arrow = arrow;
       if (lt === 'none') {
         if (Number.isFinite(sx) && Number.isFinite(sy)) t.screen = [sx, sy];
+        // 509차: 지시선은 없지만 점에 붙은 글은 2021+처럼 그 점에 — 전에는 화면에 고정한 글로 보였다(위와 같은 실제 파일 짝)
+        if (!onScreen) t.point = p;
       } else {
         t.point = p;
         // 416차: 벡터가 유한하지 않으면 장면이 글을 붙는 점 위에 말없이 그렸다 — VFF(vffannot readText)와 같이 붙는 점에 그리되 알린다

@@ -53,16 +53,16 @@ describe('위치·그림자·그리기 축', () => {
     expect((plain.meta as Record<string, any>).location.georeferenced).toBe(false);
   });
 
-  it('2020 이하: 모형 꼬리 CShadowInfo·CSketchCS(깃발은 자리를 몰라 넣지 않는다)', () => {
+  it('2020 이하: 모형 꼬리 CShadowInfo·CSketchCS, 그림자 켜짐·면·바닥(509차 — 전에는 켠 그림자도 꺼진 채 열렸다)', () => {
     const bytes = mfcFile({
       schemas: 'v20',
       root: squareEntities(),
-      shadow: { time: 1_600_000_000, city: 'Москва', country: 'RU', lon: 37.6, lat: 55.75, tz: 3, north: [0, 1, 0], light: 60, dark: 40 },
+      shadow: { time: 1_600_000_000, city: 'Москва', country: 'RU', lon: 37.6, lat: 55.75, tz: 3, north: [0, 1, 0], light: 60, dark: 40, display: true, onGround: false },
       axes: [1, 2, 3, 0, 1, 0, -1, 0, 0, 0, 0, 1],
     });
     const m = skpToScene(bytes).meta as Record<string, any>;
     expect(m.location).toMatchObject({ city: 'Москва', country: 'RU', latitude: 55.75, longitude: 37.6, tz: 3, northAngle: 0, georeferenced: false });
-    expect(m.shadow).toEqual({ time: 1_600_000_000, city: 'Москва', country: 'RU', longitude: 37.6, latitude: 55.75, tz: 3, north: [0, 1, 0], light: 60, dark: 40 });
+    expect(m.shadow).toEqual({ time: 1_600_000_000, city: 'Москва', country: 'RU', longitude: 37.6, latitude: 55.75, tz: 3, north: [0, 1, 0], light: 60, dark: 40, display: true, onFaces: true, onGround: false });
     expect(m.axes).toEqual({ origin: [1, 2, 3], x: [0, 1, 0], y: [-1, 0, 0], z: [0, 0, 1] });
     // 기본 꼬리(단위 축)
     expect((skpToScene(mfcFile({ schemas: 'v20', root: squareEntities() })).meta as Record<string, any>).axes).toBeUndefined();

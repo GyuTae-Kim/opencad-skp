@@ -642,7 +642,10 @@ export class SkpViewerApp implements PanelHost {
       ['z', axisBtn('z')],
     ]);
     const secRange = h('input', { class: 'sec-range', type: 'range', min: '0', max: '1000', step: '1', value: '500', 'aria-label': '단면 위치', title: '단면 위치(장면 범위 안)' });
-    secRange.addEventListener('input', () => this.viewer?.setSectionPosition(Number(secRange.value) / 1000));
+    secRange.addEventListener('input', () => {
+      this.lookTouched('sectionPlanes');
+      this.viewer?.setSectionPosition(Number(secRange.value) / 1000);
+    });
     const secFlip = tbtn('뒤집기', 'flip', '자르는 쪽 뒤집기', () => this.flipSection(), 'icon-only sec-flip');
     const secFill = tbtn('채우기', 'fill', '잘린 면 채우기(닫힌 입체 — 파일 스타일의 단면 채우기를 따름)', () => this.setSectionFill(!this.sectionFill), 'icon-only sec-fill');
     // 좁은 화면(휴대폰): 보기·측정에 쓰는 단추만 한 줄에 두고, 단면 축과 나머지 보기 설정은 메뉴로 모은다
@@ -2422,6 +2425,7 @@ export class SkpViewerApp implements PanelHost {
     const old = d.hiddenTagNodes;
     d.hiddenTagNodes = annotating?.tagHiddenNodes(d) ?? old;
     if (!panel) return;
+    this.lookTouched('hiddenTags');
     this.panel.refreshVisibility();
     if (old.size || d.hiddenTagNodes.size) this.refreshItemVisibility();
     else this.refreshAnnotations();
@@ -2431,6 +2435,7 @@ export class SkpViewerApp implements PanelHost {
   setAnnotationVisible(kind: 'texts' | 'dimensions' | 'guides' | 'sectionPlanes', on: boolean): void {
     const d = this.doc;
     if (!d) return;
+    this.lookTouched('style');
     if (kind === 'texts') d.showTexts = on;
     else if (kind === 'dimensions') d.showDimensions = on;
     else if (kind === 'guides') d.showGuides = on;
@@ -2553,6 +2558,20 @@ export class SkpViewerApp implements PanelHost {
   private sliding = false;
   private slides = 0;
 
+  /** 재생이 장면을 거는 중(그 안의 그리기 방식·외곽선 …은 사람이 바꾼 것이 아니다) */
+  private paging = false;
+
+  /**
+   * 509차: 재생 중 사람이 그리기 방식·단면·태그·숨김·주석·그림자를 바꾸면, 재생할 장면 가운데 그것을 기억하는 장면이 있을 때 재생을 멈춘다 — 전에는 키로 바꾸면 멈추고
+   * 단추·체크로 바꾸면 다음 장면이 말없이 덮었다(카메라는 viewTouched). 아무 장면도 기억하지 않는 것은 덮이지 않으므로 바꾼 채 재생을 이어 간다
+   */
+  private lookTouched(key: 'hiddenTags' | 'hiddenNodes' | 'sectionPlanes' | 'style' | 'shadow'): void {
+    const d = this.doc;
+    if (!this.sliding || this.paging || !d) return;
+    // 스타일이 잘린 면을 끈 장면도 단면을 바꾼다(scenecam.ts pagePlan setsSection)
+    if (slideshowOrder(d.pages).some((i) => d.pages[i]![key] || (key === 'sectionPlanes' && d.pages[i]!.style?.sectionCuts === false))) this.stopSlideshow();
+  }
+
   /** 장면 재생 켜고 끄기(▶ 단추) */
   toggleSlideshow(): void {
     if (this.sliding) this.stopSlideshow();
@@ -2594,7 +2613,13 @@ export class SkpViewerApp implements PanelHost {
       return;
     }
     this.slides++;
-    const seconds = this.applyPage(next, true);
+    this.paging = true;
+    let seconds: number;
+    try {
+      seconds = this.applyPage(next, true);
+    } finally {
+      this.paging = false;
+    }
     this.slideTimer = window.setTimeout(() => this.slideNext(), slideDurationMs(d.pages[next]!, seconds));
   }
 
@@ -2677,6 +2702,7 @@ export class SkpViewerApp implements PanelHost {
   setFileSection(index: number | null): void {
     const d = this.doc;
     if (!d || !this.viewer) return;
+    this.lookTouched('sectionPlanes');
     let next: number[] = [];
     if (index !== null) {
       const sp = d.sectionPlanes.find((p) => p.index === index);
@@ -2744,6 +2770,7 @@ export class SkpViewerApp implements PanelHost {
       d.hiddenOutline.delete(sel.index);
     } else return;
     this.isolatedOn = true;
+    this.lookTouched('hiddenNodes');
     this.refreshItemVisibility();
     if (t && node !== null && node >= 0 && annotating) {
       const { nodeEmpty, tagsHiding } = annotating;
@@ -2770,6 +2797,7 @@ export class SkpViewerApp implements PanelHost {
   unhideAll(): void {
     const d = this.doc;
     if (!d) return;
+    this.lookTouched('hiddenNodes');
     d.hiddenNodes.clear();
     d.hiddenOutline.clear();
     this.endIsolate();
@@ -2787,6 +2815,7 @@ export class SkpViewerApp implements PanelHost {
       this.setNodeVisible(r.node, on);
       return;
     }
+    this.lookTouched('hiddenNodes');
     if (on) d.hiddenOutline.delete(index);
     else d.hiddenOutline.add(index);
     this.refreshItemVisibility();
@@ -2797,6 +2826,7 @@ export class SkpViewerApp implements PanelHost {
   setNodeVisible(node: number, on: boolean): void {
     const d = this.doc;
     if (!d?.tree || !canHideNode(d, node)) return;
+    this.lookTouched('hiddenNodes');
     if (on) d.hiddenNodes.delete(node);
     else d.hiddenNodes.add(node);
     this.refreshItemVisibility();
@@ -2985,6 +3015,7 @@ export class SkpViewerApp implements PanelHost {
   }
 
   setRenderMode(m: RenderMode): void {
+    this.lookTouched('style');
     this.renderMode = m;
     this.viewer?.setRenderMode(m);
     this.applyLineContrast();
@@ -3151,12 +3182,14 @@ export class SkpViewerApp implements PanelHost {
   private fogStyle: SkpStyleMeta | null = null;
 
   setShadows(on: boolean): void {
+    this.lookTouched('shadow');
     this.shadowsOn = on;
     this.applyLighting();
     this.refreshToolbar();
   }
 
   setFogOn(on: boolean): void {
+    this.lookTouched('style');
     this.fogOn = on;
     this.applyLighting();
   }
@@ -3211,6 +3244,7 @@ export class SkpViewerApp implements PanelHost {
   private profileWidth = SkpViewerApp.PROFILE_WIDTH;
 
   setProfiles(on: boolean): void {
+    this.lookTouched('style');
     this.profilesOn = on;
     this.applyEdgeLooks();
     this.refreshToolbar();
@@ -3223,6 +3257,7 @@ export class SkpViewerApp implements PanelHost {
   backEdgesOn = false;
 
   setBackEdges(on: boolean): void {
+    this.lookTouched('style');
     this.backEdgesOn = on;
     this.applyEdgeLooks();
     this.refreshToolbar();
@@ -3251,6 +3286,7 @@ export class SkpViewerApp implements PanelHost {
   colorByTag = false;
 
   setColorByTag(on: boolean): void {
+    this.lookTouched('style');
     this.colorByTag = on;
     const d = this.doc;
     const v = this.viewer;
@@ -3317,6 +3353,7 @@ export class SkpViewerApp implements PanelHost {
   }
 
   toggleAxes(on = !this.axesOn): void {
+    this.lookTouched('style');
     // 왼쪽 아래 축 표시와 장면 안 축선을 함께(113차 격자를 끈 동안, 117차부터 격자가 보여도 — annotations.ts showAxes, 코어와 함께 받음: 뷰어가 있으면 늘 있다)
     annotating?.showAxes(this.viewer, on);
     this.refreshToolbar();
@@ -3384,6 +3421,7 @@ export class SkpViewerApp implements PanelHost {
     const v = this.viewer;
     const d = this.doc;
     if (!v || !d) return;
+    this.lookTouched('sectionPlanes');
     keepAxisSection(d, v);
     // 축 단면은 파일 단면을 대신한다
     const had = d.fileSections.length;
@@ -3400,6 +3438,7 @@ export class SkpViewerApp implements PanelHost {
   }
 
   flipSection(): void {
+    this.lookTouched('sectionPlanes');
     this.viewer?.flipSection();
     this.refreshToolbar();
   }
@@ -3413,6 +3452,7 @@ export class SkpViewerApp implements PanelHost {
   }
 
   setSectionFill(on: boolean): void {
+    this.lookTouched('style');
     this.sectionFill = on;
     this.applySectionFill();
     this.refreshToolbar();
