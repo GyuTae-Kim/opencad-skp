@@ -59,7 +59,7 @@ describe('318차 (ㄱ) 소스 글 — 기기 움직임·쓸어 넘기기 듣기 
     c.see('G5 걷기 두 번 누르기 서기(tapToStand: true — pages.ts walkOptionsFor)', (read('src/app/pages.ts').match(/tapToStand: true/g) ?? []).length === 2);
     const app = read('src/app/app.ts');
     c.see('G2 면·모서리 두 번 누르기 → 맞춰 보기(그 자리를 가운데로)', app.includes("if (e?.clicks === 2 && (sel?.kind === 'face' || sel?.kind === 'edge')) this.zoomToSelection();"));
-    c.see('G2 고른 것 카드 「자세히」 → 좁은 화면 맞춰 보기', /if \(this\.narrow\) requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => this\.doc === d && this\.zoomToSelection\(\)\)\);/.test(app));
+    c.see('G2 고른 것 카드 「자세히」 → 좁은 화면 맞춰 보기', /if \(this\.narrow\) requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => this\.doc === d && this\.zoomSelection\(\)\)\);/.test(app));
     c.see('G10 가르개 한 번 누르기 → 다음 크기 단계', app.includes('if (!moved && e.detail < 2) this.stepPanelSize();'));
     const css = read('src/app/styles.css');
     c.see('(라) 손가락 기기 메뉴 항목 min-height 44px', /@media \(pointer: coarse\) \{\n {2}\.menu-item \{\n {4}height: auto;\n {2}\}\n\n {2}\.menu-item,\n[\s\S]*?\{\n {4}min-height: 44px;\n {2}\}/.test(css));

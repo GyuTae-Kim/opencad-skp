@@ -79,7 +79,7 @@ const ROWS: Record<string, Row> = {
     guards: ['살아 있음'],
     verdict: '고침',
     alone: true,
-    fix: ['app/app.ts', /requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => this\.doc === d && this\.zoomToSelection\(\)\)\);/],
+    fix: ['app/app.ts', /requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => this\.doc === d && this\.zoomSelection\(\)\)\);/],
   },
   R4: {
     what: '좁은 화면 패널 열고 닫기 두 프레임 뒤 전체 보기 — 그 사이 다른 파일이 열리면 새 문서가 기억한 처음 보기를 덮었다',
@@ -270,7 +270,7 @@ interface Inner {
   setPanelOpen(on: boolean): void;
   setView(v: 'front'): void;
   showEntityTab(): void;
-  zoomToSelection(): void;
+  zoomSelection(): void;
 }
 
 const SAMPLE = sampleSkpBytes(undefined, (s) => s);
@@ -365,7 +365,7 @@ describe('257차: 실제 앱 — 좁은 화면에서 두 프레임 뒤에 하는
     await a.setDoc(sampleDoc());
     a.setPanelOpen(true);
     frames3();
-    const zoom = vi.spyOn(a, 'zoomToSelection');
+    const zoom = vi.spyOn(a, 'zoomSelection');
     a.showEntityTab();
     frames3();
     expect(zoom).toHaveBeenCalledTimes(1);

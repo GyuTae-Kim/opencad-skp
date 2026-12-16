@@ -1,6 +1,6 @@
 /**
  * SKP STL 변환 쪽(skp-stl-converter/)의 워커 안 일(DOM 없음 — 해석 워커 parse.worker.ts의 'mesh' 요청, Node 시험에서도 부른다):
- * 앱 열기와 같은 해석이 만든 장면 → 파일을 막 열었을 때 보이는 그물(app/doc.ts openingMeshes) → STL(이진)·OBJ 바이트(meshfile.ts).
+ * 앱 열기와 같은 해석이 만든 장면 → 파일을 막 열었을 때 보이는 그물(app/tagnodes.ts openingMeshes) → STL(이진)·OBJ 바이트(meshfile.ts).
  *
  * - 단위: SketchUp은 길이를 인치로 적고 해석기는 모형 단위 설정에 따라 장면 단위를 정한다(mm·cm → mm, m → m, 인치·피트·야드 → inch — scene-meta.ts unitsFor).
  *   STL·OBJ 좌표는 늘 mm(× app/units.ts mmPerSceneUnit — 3D 프린팅 슬라이서가 STL을 mm로 읽는다). 모형 단위 설정은 결과(modelUnit)와 OBJ 머리 주석에 적는다.
@@ -12,7 +12,7 @@
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import { readUtf16String } from '../header';
 import { HEAD_BYTES } from '../range';
-import { openingMeshes } from '../app/doc';
+import { openingMeshes } from '../app/tagnodes';
 import { sceneHasGeometry, type MeshFormat, type MeshResult } from '../app/protocol';
 import { mmPerSceneUnit } from '../app/units';
 import { damageNotice, emptySceneNotice, unsupportedNotice } from '../worker/notice';

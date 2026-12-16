@@ -7,13 +7,17 @@
  *
  * 507차(끝의 두 묶음 — 합성 모형 wideDoc): 부모의 처음 200개(CHILD_LIMIT) 밖 아이를 3D·찾은 줄·다른 탭에서 골라도 나무에 그 줄이 나오고 보이게 구르는지,
  * 같은 일을 하는 길(숨기기 단추 · 나무 체크 · 분리해서 보기 · 모두 보이기 · 장면, 단면 줄 · 도구 막대 · 장면)이 같은 결과인지, 좌표 글이 단위와 상관없이 같은 눈금인지
+ *
+ * 508차(끝의 네 묶음 — 합성 모형 tagDoc): 꺼진 태그를 단 그룹의 안쪽(다른 태그)이 숨는지, 숨긴 그룹을 분리하면 보이는지, 글·보조점만 든 태그를 켜고 끌 수 있는지,
+ * 보기를 바꾸는 열여섯 길이 장면 재생을 멈추고 「보기를 움직였음」을 같은 뜻으로 적는지
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Pick3d, Scene3d } from 'opencad-viewer3d';
+import type { CameraState, Pick3d, Scene3d } from 'opencad-viewer3d';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { createDoc, type Selection, type SkpDoc } from '../../src/app/doc';
 import { nodeDefinition, nodeName } from '../../src/app/tree';
 import { SkpViewerApp } from '../../src/app/app';
+import { HISTORY_SETTLE_MS } from '../../src/app/history';
 import { CHILD_LIMIT } from '../../src/app/panel';
 import { edgesFrom, facesFrom } from '../../src/entities';
 import type { SkpDefinition, SkpEntities, SkpInstance, SkpModel } from '../../src/model';
@@ -22,7 +26,7 @@ import { rowDoc } from './rowdoc';
 
 interface Inner {
   doc: SkpDoc | null;
-  viewer: { dispose(): void; sections: readonly unknown[] } | null;
+  viewer: { dispose(): void; sections: readonly unknown[]; host: HTMLElement; canvas: HTMLCanvasElement; isVisible(id: string): boolean; getCamera(): CameraState; setCamera(c: CameraState): void } | null;
   labels: { itemList: readonly { text: string }[]; placements: readonly { item: number }[] } | null;
   els: { secBtns: Map<string, HTMLElement>; panelBtn: HTMLElement };
   measureTool: { dispose(): void } | null;
@@ -36,6 +40,14 @@ interface Inner {
   setPanelOpen(on: boolean): void;
   applyPage(i: number): number;
   setShowHidden(on: boolean): void;
+  // 508차
+  sliding: boolean;
+  userMoved: boolean;
+  hiddenRanges: ReadonlyMap<number, readonly { start: number; count: number }[]>;
+  toggleSlideshow(): void;
+  setWalk(on: boolean): void;
+  showEntityTab(): void;
+  setAllTagsVisible(on: boolean): void;
 }
 
 const frames = new Map<number, FrameRequestCallback>();
@@ -502,5 +514,247 @@ describe('507차: 같은 일을 하는 길은 같은 결과', () => {
     }
     expect(bad, bad.join('\n')).toEqual([]);
     expect(got[2]).toBe('1.2345 × 0.0191 × 0.061 m | 1.2345, 0.0191, 0.061 | 1.2345, 0.0191, 0.061 m | 점 1.2345, 0.0191, 0.061 m');
+  });
+});
+
+// ───────────────────────── 508차 ─────────────────────────
+
+/**
+ * 태그·숨김이 겹친 모형: 「바깥」(태그 가) 안에 「속 나」(태그 나) · 「속 다」(태그 없음), 모형 바로 아래 「딴것」(태그 나), 파일에서 숨긴 「숨은 것」(태그 없음).
+ * 노드 차례 = 바깥 0 · 딴것 1 · 숨은 것 2 · 속 나 3 · 속 다 4. split이 거짓이면 안쪽 둘은 나누지 않은 깊은 노드(그물 안 구간)
+ */
+function tagDoc(split: boolean, off: string[] = [], more: Record<string, unknown> = {}): SkpDoc {
+  const square = (layer?: number): SkpEntities => ({
+    ...nothing(),
+    points: Float64Array.from([0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1]),
+    faces: facesFrom([{ loops: [[0, 1, 2, 3]], normal: [1, 0, 0], flags: 0, loopEdges: [[0, 1, 2, 3]], ...(layer ? { layer } : {}) }]),
+    edges: edgesFrom([0, 1, 2, 3].map((j) => ({ a: j, b: (j + 1) % 4, flags: 0 }))),
+  });
+  const inst = (definition: number, x: number, name: string, layer?: number, flags = 0): SkpInstance => ({ definition, matrix: at(x), flags, kind: 'group', name, ...(layer ? { layer } : {}) });
+  const defs = new Map<number, SkpDefinition>([
+    [10, { id: 10, name: '판', kind: 'group', entities: square() }],
+    [11, { id: 11, name: '조립', kind: 'group', entities: { ...nothing(), instances: [inst(10, 2, '속 나', 3), inst(10, 4, '속 다')] } }],
+  ]);
+  const model: SkpModel = {
+    materials: new Map(),
+    layers: new Map([[1, 'Layer0'], [2, '가'], [3, '나'], [4, '글만']]),
+    defaultLayer: 1,
+    definitions: defs,
+    root: { ...nothing(), instances: [inst(11, 0, '바깥', 2), inst(10, 10, '딴것', 3), inst(10, 20, '숨은 것', undefined, 1)] },
+    counts: { vertices: 0, edges: 0, faces: 4, instances: 5 },
+    warnings: [],
+  };
+  const p = buildSceneParts(model, new Map(), 1, { outline: true, extras: true, ...(split ? {} : { maxSplitItems: 3 }) });
+  for (const t of p.tags) t.visible = !off.includes(t.name);
+  const scene: Scene3d = { name: 't', units: 'inch', meshes: p.meshes, lines: p.lines, meta: { tree: p.tree, outline: p.outline, faceRuns: p.faceRuns, tagStats: p.tags, extraItems: p.extras, ...more } };
+  if (p.bounds) scene.bounds = p.bounds;
+  return createDoc('tag.skp', 1, { scene, ms: 1 });
+}
+const NODES = ['바깥', '딴것', '숨은 것', '속 나', '속 다'];
+/** 3D에 (뷰어가 그리는) 면이 남은 노드 이름 */
+function seen(): string[] {
+  const d = a.doc!;
+  const t = d.tree!;
+  const out = new Set<string>();
+  t.runItem.forEach((item, r) => {
+    const id = d.scene.meshes[item]?.id;
+    const start = t.runStart[r]!;
+    if (id && a.viewer!.isVisible(id) && !a.hiddenRanges.get(item)?.some((x) => x.start <= start && start < x.start + x.count)) out.add(nodeName(t, t.runNode[r]!));
+  });
+  return NODES.filter((n) => out.has(n));
+}
+const footBtn = (label: string): HTMLElement => [...document.querySelectorAll<HTMLElement>('.pfoot button')].find((b) => b.textContent === label)!;
+const noticeText = (): string => {
+  const n = document.querySelector<HTMLElement>('.notice')!;
+  return n.hidden ? '' : n.querySelector('.notice-text')!.textContent!;
+};
+
+describe('508차: 그룹의 태그를 끄면 안쪽은 제 태그가 켜져 있어도 숨는다(SketchUp — 전에는 다른 태그를 단 안쪽이 그대로 남았다)', () => {
+  it.each([['안쪽도 따로 나눈 장면', true], ['안쪽은 한 그물 안 구간', false]] as const)('%s: 태그 줄 · 「모두 숨기기」 · 장면 · 파일에서 숨긴 태그', async (_name, split) => {
+    const bad: string[] = [];
+    const see = (what: string, want: string[]): void => {
+      if (JSON.stringify(seen()) !== JSON.stringify(want)) bad.push(`${what}: 보임 ${JSON.stringify(seen())} — ${JSON.stringify(want)}이어야`);
+    };
+    const all = ['딴것', '속 나', '속 다'];
+    await show(tagDoc(split, [], { pages: [{ name: '가 숨김', hiddenTags: ['가'] }, { name: '보임', hiddenTags: [] }] }));
+    tab('tags').click();
+    const row = (name: string): HTMLInputElement => document.querySelector<HTMLInputElement>(`#pbody input[data-tag="${name}"]`)!;
+    see('처음', all);
+    row('가').click();
+    see('「가」 끔', ['딴것']);
+    row('나').click();
+    see('「가」·「나」 끔', []);
+    row('가').click();
+    see('「나」만 끔', ['속 다']);
+    row('나').click();
+    see('둘 다 켬', all);
+    a.applyPage(0);
+    see('장면 「가 숨김」', ['딴것']);
+    a.applyPage(1);
+    see('장면 「보임」', all);
+    await show(tagDoc(split, ['가']));
+    see('파일에서 「가」 숨김', ['딴것']);
+    a.setAllTagsVisible(true);
+    see('「모두 보기」', all);
+    expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+});
+
+describe('508차: 숨긴 그룹을 「분리해서 보기」하면 그 그룹이 보인다(전에는 빈 화면 — STEP 앱 512차 꼴)', () => {
+  const node5 = (name: string): number => NODES.indexOf(name);
+  const off = (name: string): void => (a.setExpanded(0, true), tab('outline').click(), rowOf(node5(name))!.querySelector('input')!.click());
+  const isolate = (name: string): void => {
+    a.setExpanded(0, true);
+    tab('outline').click();
+    rowOf(node5(name))!.click();
+    footBtn('분리해서 보기').click();
+  };
+  const ROUTES: [string, string, () => void, string[]][] = [
+    ['그 줄의 체크를 끈 그룹', '딴것', () => off('딴것'), ['딴것']],
+    ['바깥 그룹의 체크를 끈 안쪽 그룹', '속 다', () => off('바깥'), ['속 다']],
+    ['장면이 숨긴 그룹', '딴것', () => void a.applyPage(0), ['딴것']],
+    ['안쪽을 하나씩 모두 숨긴 그룹', '바깥', () => (off('속 나'), off('속 다')), ['속 나', '속 다']],
+    ['안쪽 하나만 숨긴 그룹(숨긴 안쪽은 그대로)', '바깥', () => off('속 나'), ['속 다']],
+    ['파일에서 숨긴 그룹(숨긴 형상으로 — 푸는 순간 도로 꺼짐)', '숨은 것', () => {}, ['숨은 것']],
+  ];
+  it.each(ROUTES)('%s', async (_name, name, before, want) => {
+    await show(tagDoc(false, [], { pages: [{ name: '딴것 숨김', hiddenNodes: [1] }] }));
+    before();
+    isolate(name);
+    expect(seen()).toEqual(want);
+    expect(noticeText()).toBe('');
+    footBtn('분리 풀기').click();
+    expect([seen(), a.doc!.showHidden]).toEqual([['딴것', '속 나', '속 다'], false]);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('태그가 꺼진 그룹: 태그는 그대로 두고 어느 태그인지 알린다 — 그 태그를 켜면 그것만 보인다', async () => {
+    await show(tagDoc(false, ['가']));
+    isolate('속 다');
+    expect(seen()).toEqual([]);
+    expect(noticeText()).toContain('가');
+    tab('tags').click();
+    document.querySelector<HTMLInputElement>('#pbody input[data-tag="가"]')!.click();
+    expect(seen()).toEqual(['속 다']);
+  });
+});
+
+describe('508차: 형상 없이 글·보조점만 든 태그도 켜고 끌 수 있다(전에는 「비어 있음」으로 막혀 「모두 보기」로도 안 나왔다)', () => {
+  it.each([
+    ['글', { texts: [{ text: '메모', point: [1, 1, 1], leaderType: 'none', tag: '글만', hidden: false, node: -1 }] }, {}],
+    ['보조점', {}, { points: [{ id: 'skp-guide-points-0', positions: Float32Array.from([1, 1, 1]), group: '글만' }] }],
+  ] as const)('%s', async (_name, more, scene) => {
+    const d0 = tagDoc(false, ['글만'], more);
+    const d = createDoc('tag.skp', 1, { scene: { ...d0.scene, ...(scene as unknown as Partial<Scene3d>) }, ms: 1 });
+    await show(d);
+    tab('tags').click();
+    const row = (): HTMLInputElement => document.querySelector<HTMLInputElement>('#pbody input[data-tag="글만"]')!;
+    expect([row().disabled, row().checked]).toEqual([false, false]);
+    [...document.querySelectorAll<HTMLElement>('#pbody button')].find((b) => b.textContent === '모두 보기')!.click();
+    expect([row().checked, d.hiddenTags.has('글만')]).toEqual([true, false]);
+    row().click();
+    expect(d.hiddenTags.has('글만')).toBe(true);
+    // 정말 빈 태그는 그대로
+    await show(tagDoc(false));
+    tab('tags').click();
+    expect(row().disabled).toBe(true);
+  });
+});
+
+describe('508차: 보기를 바꾸는 길은 모두 장면 재생을 멈추고 「보기를 움직였음」을 같은 뜻으로 적는다', () => {
+  const size: [string, PropertyDescriptor | undefined][] = [];
+  beforeAll(async () => {
+    for (const [k, v] of [['clientWidth', 800], ['clientHeight', 600]] as const) {
+      size.push([k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+    }
+    const cam = (x: number) => ({ eye: [x, -30, 10], target: [5, 0, 0], up: [0, 0, 1], perspective: true, fovY: 35 });
+    await show(tagDoc(false, [], { pages: [{ name: '하나', camera: cam(0) }, { name: '둘', camera: cam(20) }] }));
+  });
+  afterAll(() => {
+    for (const [k, d] of size) if (d) Object.defineProperty(HTMLElement.prototype, k, d);
+    else Reflect.deleteProperty(HTMLElement.prototype, k);
+  });
+  const key = (k: string, code = ''): void => void a.viewer!.canvas.dispatchEvent(new KeyboardEvent('keydown', { key: k, code, bubbles: true, cancelable: true }));
+  const btn = (label: string): HTMLElement => [...document.querySelectorAll<HTMLElement>('.toolbar button, .cam-bar button')].find((b) => b.getAttribute('aria-label') === label || b.textContent === label)!;
+  const menu = (item: string): void => {
+    btn('표준 뷰 메뉴').click();
+    [...document.querySelectorAll<HTMLElement>('[role=menu] button')].find((b) => b.textContent!.startsWith(item))!.click();
+  };
+  const ptr = (el: Element, type: string, x: number, y: number, o: PointerEventInit = {}): void =>
+    void el.dispatchEvent(
+      Object.defineProperties(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, ...o }), {
+        pointerId: { value: 1 },
+        pointerType: { value: o.pointerType ?? 'mouse' },
+      }),
+    );
+  const cube = (o: PointerEventInit, ...at: [number, number][]): void => {
+    const c = a.viewer!.host.querySelector('.v3d-cube')!;
+    ptr(c, 'pointerdown', ...at[0]!, o);
+    for (const p of at.slice(1)) ptr(c, 'pointermove', ...p, o);
+    ptr(c, 'pointerup', ...at.at(-1)!, o);
+  };
+  const mid = (type: string): void => ptr(a.viewer!.canvas, type, 400, 300, { button: 1, buttons: type === 'pointerup' ? 0 : 4 });
+  /** [길, 할 일, 하고 난 뒤 「보기를 움직였음」 — null이면 전 값 그대로, 카메라가 그대로여도 되는 길] */
+  const WAYS: [string, () => void, boolean | null][] = [
+    ['키 F', () => key('f'), false],
+    ['키 1', () => key('1'), false],
+    ['도구 막대 「전체 보기」', () => btn('전체 보기 (F)').click(), false],
+    ['표준 뷰 메뉴 「위」', () => menu('위'), false],
+    ['뷰 큐브 누르기', () => cube({}, [48, 48]), false],
+    ['가운데 단추 두 번', () => ['pointerdown', 'pointerup', 'pointerdown', 'pointerup'].forEach(mid), false],
+    ['뷰 큐브 끌기', () => cube({}, [48, 48], [60, 52], [80, 56]), true],
+    ['표준 뷰 메뉴 「확대」', () => menu('확대'), true],
+    ['표준 뷰 메뉴 「모형을 위로」', () => menu('모형을 위로'), true],
+    ['「이전 보기」', () => btn('이전 보기(카메라 기록)').click(), true],
+    ['「다음 보기」', () => btn('다음 보기(카메라 기록)').click(), true],
+    ['나무 줄 두 번 누르기(맞춰 보기)', () => void rowOf(1)!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), true],
+    ['시야각', () => {
+      const r = document.querySelector<HTMLInputElement>('.fov-range')!;
+      r.value = r.value === '50' ? '40' : '50';
+      r.dispatchEvent(new Event('input', { bubbles: true }));
+    }, true],
+    ['「평행」', () => btn('평행 투영').click(), null],
+    ['「원근」', () => btn('원근 투영').click(), null],
+    ['「2점 투시」', () => btn('2점 투시').click(), true],
+  ];
+  it.each([true, false])('재생을 켠 채 길마다(전에 움직였음 = %s)', async (moved) => {
+    const bad: string[] = [];
+    tab('outline').click();
+    for (const [name, go, want] of WAYS) {
+      // 앞 길의 카메라 움직임을 끝내고, 이전·다음 보기는 보기 기록 두 칸을 만든다(멈춤 HISTORY_SETTLE_MS)
+      for (const dx of name.endsWith('보기」') && name.startsWith('「') ? [1, 2] : []) {
+        a.viewer!.setCamera({ ...a.viewer!.getCamera(), shiftX: 0, shiftY: 0, yaw: 0.4 * dx });
+        let k = 0;
+        await pump(() => ++k > 2, 1_000);
+        await new Promise((r) => setTimeout(r, HISTORY_SETTLE_MS + 60));
+      }
+      if (name === '「다음 보기」') btn('이전 보기(카메라 기록)').click();
+      a.toggleSlideshow();
+      a.userMoved = moved;
+      if (!a.sliding) bad.push(`${name}: 재생이 켜지지 않음(시험 틀)`);
+      go();
+      if (a.sliding) bad.push(`${name}: 장면 재생이 멈추지 않음(다음 장면이 덮음)`);
+      if (a.userMoved !== (want ?? moved)) bad.push(`${name}: 「보기를 움직였음」 ${a.userMoved} — ${want ?? moved}이어야`);
+      if (a.sliding) a.toggleSlideshow();
+    }
+    expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('보기를 바꾸지 않는 누름은 깃발을 건드리지 않는다: 손가락으로 접힌 큐브를 펴는 첫 누름 · 걷는 중 걷기 키(움직임)', () => {
+    // 코어는 만들 때 잰 크기(jsdom은 0)로 큐브를 펼지 정한다
+    Object.assign(a.viewer!, { cssW: 800, cssH: 600 });
+    a.userMoved = true;
+    cube({ pointerType: 'touch' }, [48, 48]);
+    expect([a.userMoved, (a.viewer as unknown as { viewCubeExpanded: boolean }).viewCubeExpanded], '큐브 펴기').toEqual([true, true]);
+    ptr(a.viewer!.canvas, 'pointerdown', 10, 10, { pointerType: 'touch' });
+    ptr(a.viewer!.canvas, 'pointerup', 10, 10, { pointerType: 'touch' });
+    a.setWalk(true);
+    key('w', 'KeyW');
+    const walked = a.userMoved;
+    a.setWalk(false);
+    expect(walked, '걷는 중 W — 시트를 열면 전체 보기로 덮임').toBe(true);
   });
 });

@@ -45,10 +45,9 @@ export const VIEW_MENU: readonly ViewName[] = ['top', 'front', 'right', 'left', 
 /** 표준 뷰 메뉴를 여는 앱(SkpViewerApp — 꼴만, 값으로 가져오지 않는다) */
 export interface ViewMenuHost {
   readonly viewer: Viewer3d | null;
-  /** 3D 보기를 사용자가 움직였는지(시트 높이가 바뀌어도 전체 보기로 덮지 않는다) */
-  userMoved: boolean;
   setView(v: ViewName): void;
-  stopSlideshow(): void;
+  /** 보기를 바꾸기 앞: 장면 재생을 멈추고 「보기를 움직였음」(시트 높이가 바뀌어도 전체 보기로 덮지 않는다)을 적는다 */
+  viewTouched(moved: boolean): void;
 }
 
 /** 표준 뷰·단면 메뉴 항목(앱 메뉴 항목 꼴의 일부 — checked가 있으면 고르기 표시, toggle이면 켜고 끄는 항목) */
@@ -212,13 +211,11 @@ export function viewMenu(app: ViewMenuHost): ViewMenuItem[] {
   });
   if (app.viewer?.navigation === 'walk') return items;
   const zoom = (factor: number) => (): void => {
-    app.stopSlideshow();
-    app.userMoved = true;
+    app.viewTouched(true);
     app.viewer?.zoomBy(factor);
   };
   const pan = (dx: number, dy: number) => (): void => {
-    app.stopSlideshow();
-    app.userMoved = true;
+    app.viewTouched(true);
     const v = app.viewer;
     if (v) v.setCamera(panView(v.getCamera(), dx, dy));
   };

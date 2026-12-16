@@ -63,7 +63,7 @@ describe('259차: 내보내기·복사·공유·전체 화면 자리(소스 글)
     expect(fs).toHaveLength(2);
     expect(fs.filter((l) => !l.includes('.catch(() => {})'))).toEqual([]);
     // 고친 줄: 공유 창을 닫으면 통계 없이 끝냄 · 숨긴 글 칸은 finally에서 지움 · 문서 그림 주소를 만들다 던지면 만든 주소를 풂 · 견본 주소를 만들지 못하면 원래 견본
-    expect(read('app/exporter.ts')).toMatch(/if \(\(e as \{ name\?: string \}\)\?\.name !== 'AbortError'\) throw e;\n(?:\s*\/\/.*\n)*\s*status\.textContent = '';\n\s*return;\n/);
+    expect(read('app/exporter.ts')).toMatch(/if \(why !== 'AbortError'\) throw e;\n(?:\s*\/\/.*\n)*\s*status\.textContent = '';\n\s*return;\n/);
     expect(read('app/clipboard.ts')).toMatch(/\} finally \{\n(?:\s*\/\/.*\n)*\s*ta\.remove\(\);\n/);
     expect(read('app/doc.ts')).toMatch(/\} catch \(e\) \{\n(?:\s*\/\/.*\n)*\s*for \(const u of urls\) URL\.revokeObjectURL\(u\);\n\s*throw e;\n/);
     expect(read('app/release.ts')).toMatch(/try \{\n\s*url = URL\.createObjectURL\(blob\);\n\s*\} catch \{\n(?:\s*\/\/.*\n)*\s*return false;\n/);
@@ -463,16 +463,38 @@ describe('259차: 실제 앱 — 그림 저장·공유·복사·전체 화면이
       expect.soft(tracked, '공유 취소 (라) 통계 없음(공유하지 않았다)').toEqual([]);
       expect.soft(leftUrls(), '공유 취소 (마)').toEqual([]);
       clear(a);
-      // 공유 거절(NotAllowedError — 권한·사용자 동작 없음)·나눌 수 없는 파일(TypeError)
-      for (const [e, what] of [
-        [new DOMException('Permission denied', 'NotAllowedError'), '공유 NotAllowedError'],
-        [new TypeError('Failed to share: files cannot be shared'), '공유 TypeError'],
-      ] as const) {
-        v.toBlob = () => Promise.resolve(new Blob([new Uint8Array(8)], { type: 'image/png' }));
-        shareFail = e;
-        expectExportFailed(a, await press('공유', what), what);
-        clear(a);
-      }
+      // 나눌 수 없는 파일(TypeError)
+      v.toBlob = () => Promise.resolve(new Blob([new Uint8Array(8)], { type: 'image/png' }));
+      shareFail = new TypeError('Failed to share: files cannot be shared');
+      expectExportFailed(a, await press('공유', '공유 TypeError'), '공유 TypeError');
+      clear(a);
+      // 508차 거절(NotAllowedError — 그림을 만드는 사이 누름 시간이 지남): 실패가 아니라 한 번 더 누르라고 알리고, 그 누름은 다시 만들지 않고 곧바로 공유 창을 연다
+      const denied = new DOMException('Must be handling a user gesture to perform a share request.', 'NotAllowedError');
+      let made = 0;
+      v.toBlob = () => (made++, Promise.resolve(new Blob([new Uint8Array(8)], { type: 'image/png' })));
+      const status = (): string | null | undefined => dialogEl()?.querySelector('.ex-status')?.textContent;
+      const again = '그림이 준비되었습니다. "공유"를 한 번 더 누르세요.';
+      shareFail = denied;
+      const nb = await press('공유', '공유 거절 첫 번째');
+      expect.soft([status(), notice(a)[0], nb.disabled, app.exportDialog?.isOpen, made, tracked], '공유 거절 — 알림 대신 한 번 더 누르라고').toEqual([again, false, false, true, 1, []]);
+      shareFail = null;
+      await press('공유', '공유 거절 뒤 한 번 더');
+      expect.soft([status(), notice(a)[0], made, tracked], '한 번 더 — 만들어 둔 그림으로 공유').toEqual(['', false, 1, ['share']]);
+      clear(a);
+      // 보기·선택이 바뀌었으면 만들어 둔 것을 쓰지 않는다
+      v.toBlob = () => (made++, Promise.resolve(new Blob([new Uint8Array(8)], { type: 'image/png' })));
+      shareFail = denied;
+      made = 0;
+      await press('공유', '공유 거절 — 선택 바꾸기 전');
+      const notes = dialogEl()!.querySelector<HTMLInputElement>('input[type=checkbox]:checked')!;
+      notes.click();
+      await press('공유', '공유 거절 — 선택 바꾼 뒤');
+      expect.soft([status(), made], '선택을 바꾸면 새로 만든다').toEqual([again, 2]);
+      // 곧바로 열어도 거절이면 브라우저 정책 — 날 영어 글 대신 다음 할 일을 알린다
+      expectExportFailed(a, await press('공유', '공유 막힘'), '공유 막힘', '브라우저가 공유를 막았습니다. "PNG 저장"으로 저장한 뒤 그 파일을 공유하세요.');
+      expect.soft(made, '공유 막힘 — 다시 만들지 않음').toBe(2);
+      notes.click();
+      clear(a);
       // 대조: 공유 성공 — 통계 share, 상자는 그대로(다른 앱으로도 보낼 수 있게)
       v.toBlob = () => Promise.resolve(new Blob([new Uint8Array(8)], { type: 'image/png' }));
       await press('공유', '공유 성공');

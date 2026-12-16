@@ -1,5 +1,5 @@
 /**
- * SKP STL 변환 쪽의 진짜 처리기: 워커 안 일(src/convert/meshjob.ts — 앱 열기와 같은 해석 skpFileToScene, 처음 열 때 보이는 그물 app/doc.ts openingMeshes,
+ * SKP STL 변환 쪽의 진짜 처리기: 워커 안 일(src/convert/meshjob.ts — 앱 열기와 같은 해석 skpFileToScene, 처음 열 때 보이는 그물 app/tagnodes.ts openingMeshes,
  * STL·OBJ 쓰기 meshfile.ts), 해석 워커의 'mesh' 요청(src/worker/parse.worker.ts — 가짜 self로 들여와 ParseClient와 잇는다, empty311 꼴), 변환기(src/convert/make.ts MeshMaker).
  * - STL: 80바이트 머리(「OpenCAD SketchUp viewer - 이름 - units mm」)·삼각형 수·길이 84 + 50n, 좌표는 mm(모형 단위 mm·inch·m이 같은 크기 — SketchUp 내부 단위는 인치)
  * - OBJ: 머리 주석(모형 단위)·o 묶음·v·f 수, 예제 집(src/app/sample.ts — 저장소 안 예제 SKP)도 삼각형 > 0
@@ -12,7 +12,8 @@ import type { Scene3d } from 'opencad-viewer3d/types';
 import { edge, entities, face, modelDat, skpFile, vertex, type TagSpec } from '../build';
 import { skpFileToScene } from '../../src/index';
 import { HEAD_BYTES } from '../../src/range';
-import { createDoc, itemVisible, openingMeshes, tagHidden } from '../../src/app/doc';
+import { createDoc, itemVisible, tagHidden } from '../../src/app/doc';
+import { openingMeshes } from '../../src/app/tagnodes';
 import { ParseClient } from '../../src/app/client';
 import { plainText } from '../../src/app/filetext';
 import type { MeshResult, ParseResponse } from '../../src/app/protocol';

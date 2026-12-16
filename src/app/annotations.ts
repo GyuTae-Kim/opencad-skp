@@ -31,6 +31,9 @@ import { nodeHiddenByUser, type SkpDoc } from './doc';
 import type { Overlay } from './overlay';
 import { DEFAULT_UNITS, formatLength, mmPerSceneUnit, type UnitsDisplay } from './units';
 
+// 508차: 꺼진 태그를 단 그룹의 안쪽 숨기기도 이 조각과 함께(뷰어가 있어야 쓴다 — 첫 화면에 싣지 않게)
+export { nodeEmpty, tagHiddenNodes, tagsHiding } from './tagnodes';
+
 /** 덧그림 층 열쇠 */
 export const ANNOTATIONS_KEY = 'annotations';
 /** 한 번에 그리는 라벨 수 */
@@ -545,7 +548,7 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
  */
 export function annotationHiddenRanges(d: SkpDoc): Map<number, IndexRange[]> {
   const out = new Map<number, IndexRange[]>();
-  if (!d.annotationRuns.size || (!d.hiddenNodes.size && !d.hiddenOutline.size)) return out;
+  if (!d.annotationRuns.size || (!d.hiddenNodes.size && !d.hiddenTagNodes.size && !d.hiddenOutline.size)) return out;
   const memo = new Map<number, boolean>();
   const hidden = (n: number): boolean => {
     let v = memo.get(n);

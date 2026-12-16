@@ -633,12 +633,13 @@ describe('300차 감사 표 — 끌기·누르는 순간 하는 일의 버튼 �
     // P1·P10 누르는 순간 잠금(손가락·펜), P3 뷰 큐브 깃발
     has('P1 방향 잠금 버튼 — 주 버튼만', app, `    measureLock.addEventListener('pointerdown', (e) => {`, 'if (e.button !== 0) return;');
     has('P10 잠글 방향 줄 — 주 버튼만', measure, `    m.addEventListener('pointerdown', (e) => {`, 'if (e.button !== 0) return;');
-    has('P3 뷰 큐브 — 주 버튼만 깃발을 지움', app, `    cube?.addEventListener('pointerdown', (e) => {`, 'if (e.button === 0) this.userMoved = false;');
-    // 듣개 수(src/app — 주석 뺌): 누름 12·contextmenu 2(겹친 것 목록)·auxclick 0·mousedown 0·lostpointercapture 1(조이스틱) — 새 듣개 0
+    // 508차: 깃발은 뗄 때 보기 바탕의 듣개 하나가 적는다(누르기·끌기를 가름 — 큐브 누름 듣개 하나를 뺌)
+    has('P3 뷰 큐브 — 주 버튼 누름만 봄', app, `        if (cube && cube.contains(e.target as Node)) {`, 'cubeDown = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;');
+    // 듣개 수(src/app — 주석 뺌): 누름 11·contextmenu 2(겹친 것 목록)·auxclick 0·mousedown 0·lostpointercapture 1(조이스틱) — 새 듣개 0
     const files = readdirSync(join(ROOT, 'src/app')).filter((f) => f.endsWith('.ts'));
     const count = (re: RegExp): string[] => files.flatMap((f) => code(read(`src/app/${f}`)).split('\n').filter((l) => re.test(l)).map((l) => `${f}: ${l.trim()}`));
     const downs = count(/'pointerdown'/);
-    see(`누름 듣개 ${downs.length}(12이어야):\n  ${downs.join('\n  ')}`, downs.length === 12);
+    see(`누름 듣개 ${downs.length}(11이어야):\n  ${downs.join('\n  ')}`, downs.length === 11);
     const menus = count(/addEventListener\('contextmenu'/);
     see(`contextmenu 듣개 ${menus.length}(겹친 것 목록 둘이어야):\n  ${menus.join('\n  ')}`, menus.length === 2 && menus.every((l) => l.startsWith('picklist.ts')));
     see(`auxclick·mousedown 듣개 0(${count(/'(auxclick|mousedown)'/).join(' | ')})`, count(/'(auxclick|mousedown)'/).length === 0);

@@ -42,16 +42,10 @@ const PRESS: Record<number, Row> = {
     pass: ['③', '④'],
     code: /^\s*cv\.addEventListener\('pointerdown', \(e\) => \{$/,
   },
-  3: {
-    what: '뷰 큐브(앱 깃발)',
-    does: '보기를 사용자가 움직였는지 깃발만 지움(300차 — 주 버튼만) — 표준 뷰는 코어',
-    pass: [],
-    out: '화면 결과 없음(깃발)',
-    code: /^\s*cube\?\.addEventListener\('pointerdown', \(e\) => \{$/,
-  },
+  // 3(뷰 큐브 — 앱 깃발)은 508차에 4로 합침(깃발은 뗄 때 적는다)
   4: {
     what: '3D 보기 바탕 캡처(뷰 큐브 누름·마우스 가운데 단추 두 번)',
-    does: '큐브는 누른 자리 기록뿐(되돌리기는 뗌), 가운데 두 번째 누름은 넓힌 시야각 되돌리기(코어 fit과 같은 누름)',
+    does: '큐브는 장면 재생 멈춤·누른 자리 기록뿐(깃발·되돌리기는 뗌 — 508차), 가운데 두 번째 누름은 넓힌 시야각 되돌리기(코어 fit과 같은 누름)',
     pass: ['①', '③'],
     code: /^\s*'pointerdown',$/,
   },
@@ -111,7 +105,7 @@ const PRESS: Record<number, Row> = {
 
 /** src의 누름 사건 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
 const FILES: Record<string, number[]> = {
-  'app/app.ts': [1, 2, 3, 4, 5],
+  'app/app.ts': [1, 2, 4, 5],
   'app/joystick.ts': [6],
   'app/kbd.ts': [7, 8],
   'app/measure.ts': [9, 10],
@@ -120,7 +114,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 12 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 12 }, (_, i) => i + 1).filter((n) => n !== 3);
 /** 누름 사건 글(따옴표·백틱 안) */
 const DOWN = /(['"`])(?:pointerdown|mousedown|touchstart)\1/;
 /** 사건 속성 꼴(대입·h() 속성·HTML 글) */
@@ -156,7 +150,7 @@ describe('248차 감사 표 — 누름 사건 자리(소스 글)', () => {
     expect(Object.fromEntries(Object.entries(found).map(([f, l]) => [f, l.length]))).toEqual(Object.fromEntries(Object.entries(FILES).map(([f, rows]) => [f, rows.length])));
     for (const [f, rows] of Object.entries(FILES)) rows.forEach((n, i) => expect(found[f]?.[i], `표 ${n}번 줄 — ${f}`).toMatch(PRESS[n]!.code));
     expect(props).toEqual([]);
-    // 표 줄: 1~12가 자리마다 하나씩, 통과면 근거, 셈 밖이면 까닭
+    // 표 줄: 1~12(3 빼고)가 자리마다 하나씩, 통과면 근거, 셈 밖이면 까닭
     expect(Object.keys(PRESS).map(Number)).toEqual(ROWS);
     expect(
       Object.values(FILES)
@@ -164,9 +158,9 @@ describe('248차 감사 표 — 누름 사건 자리(소스 글)', () => {
         .sort((a, b) => a - b),
     ).toEqual(ROWS);
     for (const [n, r] of Object.entries(PRESS)) expect(!!r.what && !!r.does && (r.pass.length > 0) !== !!r.out, n).toBe(true);
-    // 셈: 자리 12 = 통과 9·셈 밖 3·실패 0, 근거 ① 4·② 2·③ 6·④ 5, 바깥 누름 닫기 2(버리는 값 없음)
+    // 셈: 자리 11 = 통과 9·셈 밖 2·실패 0(508차 — 3을 4로 합침), 근거 ① 4·② 2·③ 6·④ 5, 바깥 누름 닫기 2(버리는 값 없음)
     const rows = Object.values(PRESS);
-    expect([rows.filter((r) => r.pass.length).length, rows.filter((r) => r.out).length]).toEqual([9, 3]);
+    expect([rows.filter((r) => r.pass.length).length, rows.filter((r) => r.out).length]).toEqual([9, 2]);
     const by = (p: Pass): number => rows.filter((r) => r.pass.includes(p)).length;
     expect([by('①'), by('②'), by('③'), by('④')]).toEqual([4, 2, 6, 5]);
     const outside = rows.filter((r) => r.outside);
@@ -213,9 +207,9 @@ describe('248차 감사 표 — 누름 사건 자리(소스 글)', () => {
     expect(body(app, `    el.addEventListener('click', (e) => {`)).toContain('this.stepPanelSize();');
     // 4 3D 보기 바탕: 큐브 누름은 자리 기록뿐(되돌리기는 3화소 안 뗌), 가운데 두 번째 누름의 시야각 되돌리기는 보기 기록에 들어 이전 보기로(③)
     const host = body(app, `v.host.addEventListener(\n      'pointerdown',`);
-    expect(host).toMatch(/cubeDown = e\.button === 0 \? \{ x: e\.clientX, y: e\.clientY \} : null;\s*return;/);
-    expect(host.match(/this\.unwidenScene\(\);/g)).toHaveLength(1);
-    expect(body(app, `v.host.addEventListener(\n      'pointerup',`)).toContain('if (d && cube?.contains(e.target as Node) && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) this.unwidenScene();');
+    expect(host).toMatch(/cubeDown = e\.button === 0 \? \{ x: e\.clientX, y: e\.clientY \} : null;\s*if \(cubeDown\) this\.stopSlideshow\(\);\s*return;/);
+    expect(host.match(/this\.viewTouched\(false\);/g)).toHaveLength(1);
+    expect(body(app, `v.host.addEventListener(\n      'pointerup',`)).toContain('if (drag || !touch || v.viewCubeExpanded) this.viewTouched(drag);');
     expect(app).toContain('v.onCameraChange((c) => this.onCamera(c));');
     expect(body(app, '  private onCamera(c: CameraState): void {')).toContain('this.history.observe(c, performance.now(), this.sceneFit);');
     // 1·10 방향 잠금: 손가락·펜만 누름에서(마우스는 click), 다시 누르면 풂(③), 줄은 그 탭의 click까지 남김(141차 — 밑 칸 click 없음)

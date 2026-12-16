@@ -496,7 +496,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
       { from: '  private recentRow(', to: '  async openRecent(', row: 'C1', parts: { C: 2 } },
       // 293차: 앱 뿌리 dragstart(앱이 그린 그림은 끌지 않음 — 앱 평생 하나, B1). 376차: 창 online(A21) A 8 → 9
       { from: '  private bindWindow(): void {', to: '  chooseFile(): void {', row: 'A1~A7·A15·A21·M2~M4·M7·B1', parts: { A: 9, M: 4, B: 1 } },
-      { from: '  private watchCanvas(', to: '  private onPick(', row: 'B2', parts: { B: 7 } },
+      // 508차: 뷰 큐브 누름 듣기를 보기 바탕의 캡처 듣기에 합침 7 → 6
+      { from: '  private watchCanvas(', to: '  private onPick(', row: 'B2', parts: { B: 6 } },
       { from: '  private renderMeasureLog(): void {', to: '  select(sel: Selection | null): void {', row: 'C1', parts: { C: 3 } },
       { from: '  private renderSceneTabs(): void {', to: '  stepPage(delta: 1 | -1): void {', row: 'C1', parts: { C: 3 } },
       { from: '  private bindResizer(): void {', to: '  savePng(): void {', row: 'B3', parts: { B: 7 } },
@@ -608,7 +609,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // SKP STL 변환 쪽: 오래 사는 칸 +1(B10)·셈 밖 +1(C9) — 173 → 175
     // 유입 ④-1 파일 주소로 열기: 오래 사는 칸 +1(B1 처음 화면 단추)·셈 밖 +7(C3 링크 복사 1·C10 파일 주소 창 6) — 175 → 183.
     // 유입 ④-2 공유용 HTML: 셈 밖 +1(C3 정보 탭 단추) — 184
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 79, 185]);
+    // 508차 뷰 큐브 누름 듣기를 보기 바탕 것에 합침: 오래 사는 칸 −1(B2)
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 83, 79, 184]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);
