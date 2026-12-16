@@ -16,6 +16,7 @@ import {
   nodeSelection,
   partOfPick,
   releaseName,
+  selectedNode,
   selectionDefinition,
   selectionEntity,
   unitLabel,
@@ -34,7 +35,7 @@ import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, groupSection, hint, keep, loadF
 import { SEARCH_LIMIT, normalizeQuery, parentPath, searchOutline, searchTree } from './search';
 import { sunForShadow } from './sun';
 import { NODE_HIDDEN, NODE_MORE, childrenOf, isSplit, nodeDefinition, nodeName, nodePath, nodeTag, treeDefinitionCounts, type PickMode, type TreeView } from './tree';
-import { mmPerSceneUnit, unitsLabel } from './units';
+import { coordDigits, mmPerSceneUnit, unitsLabel } from './units';
 import { coreIssueText, warningParts } from './warntext';
 
 /** 기본 그리기 축(세계 축) — 장면이 기본 축으로 되돌렸을 때 적는다 */
@@ -149,7 +150,7 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
     // 267차: 가장 긴 변이 1 단위보다 짧은 모형은 그 변이 두 자리까지 보이게 소수 자리를 늘린다(6자리까지 — 전에는 0.001 mm 모형이 「0 × 0 × 0 mm」)
     const size = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
     const top = Math.max(...size);
-    const n = top > 0 && top < 1 ? Math.min(6, 1 + Math.ceil(-Math.log10(top))) : 1;
+    const n = Math.max(coordDigits(s.units), top > 0 && top < 1 ? Math.min(6, 1 + Math.ceil(-Math.log10(top))) : 1);
     rows.push(row('범위 크기', `${fmtNum(size[0], n)} × ${fmtNum(size[1], n)} × ${fmtNum(size[2], n)} ${u}`));
     rows.push(row('최소', fmtPt(b.min, n)), row('최대', fmtPt(b.max, n)));
   }
@@ -181,7 +182,7 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
   const axPage = d.axesPage !== null ? d.pages[d.axesPage] : undefined;
   const ax = d.drawAxes ?? (axPage ? WORLD_AXES : null);
   if (ax) {
-    place.push(row('그리기 축 원점', `${fmtPt(ax.origin, 1)}${u ? ` ${u}` : ''}`));
+    place.push(row('그리기 축 원점', `${fmtPt(ax.origin, coordDigits(s.units))}${u ? ` ${u}` : ''}`));
     place.push(row('빨강·초록·파랑 축', [ax.x, ax.y, ax.z].map((a) => fmtPt(a, 3)).join(' · ')));
   }
   // 이름 없는 장면의 "장면 n"은 앱 글(149차 — 번역층이 옮긴다)
@@ -491,6 +492,13 @@ function totalsOf(t: TreeView): { defs: { name: string; count: number }[]; group
   return v;
 }
 
+/**
+ * 507차: 고른 줄이 「더 보기」 뒤에 있을 때 따로 그린 묶음(문서 → 부모 → 아이 차례 [처음, 끝)) — 3D에서 부모의 처음 200개 밖 아이를 고르면 나무에 그 줄이 없었다.
+ * 앞에서부터 그 줄까지 모두 이으면 아이 수십만(504차 — 노드 50만)에서 누름 하나가 수십만 줄을 그려, 그 줄이 든 CHILD_LIMIT개만 그리고 앞·뒤는 「더 보기」로 둔다.
+ * 보이는 수(childLimit)처럼 문서마다 쥐어 다시 그려도 그대로(부모마다 하나 — 다른 묶음의 줄을 고르면 그리로)
+ */
+const pickedRows = new WeakMap<SkpDoc, Map<number, [number, number]>>();
+
 function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
   const bar = pickBar(p, d, true);
 
@@ -502,41 +510,59 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
   const stopped = new Map<number, number>();
   // 바로 놓인 형상 줄(있으면 모형 바로 아래 첫 줄 — 1단계 자리를 하나 민다)
   const loose = d.outline.find((r) => r.kind === 'loose');
-  // box·from: 「더 보기」를 누르면 그 부모의 from째 아이부터 버튼 자리에 잇는다
-  const addChildren = (parent: number, box: ParentNode = list, from = 0): void => {
+  const wins = pickedRows.get(d) ?? new Map<number, [number, number]>();
+  pickedRows.set(d, wins);
+  /** 507차: k째에서 멈춘 부모의 남은 아이 가운데 따로 그릴 묶음(고른 노드로 가는 아이가 든 CHILD_LIMIT개, 없으면 앞서 그린 묶음). 없으면 null */
+  const nearRows = (parent: number, kids: readonly number[], k: number): [number, number] | null => {
+    const at = (nodePath(t, selectedNode(d, d.selection) ?? -1).find((x) => t.parent[x] === parent) ?? -1) - kids[0]!;
+    let w = wins.get(parent);
+    if (at >= k && !(w && at >= w[0] && at < w[1])) {
+      const a = at - (at % CHILD_LIMIT);
+      wins.set(parent, (w = [a, Math.min(kids.length, a + CHILD_LIMIT)]));
+    }
+    return w && w[1] > k ? [Math.max(w[0], k), w[1]] : null;
+  };
+  // box·from: 「더 보기」를 누르면 그 부모의 from째 아이부터 버튼 자리에 잇는다. 507차 — end: 그 버튼이 맡은 끝(따로 그린 묶음 앞까지), near: 따로 그린 묶음(줄 수 한도 없이)과 그 뒤
+  const addChildren = (parent: number, box: ParentNode = list, from = 0, end = -1, near = false): void => {
     const kids = childrenOf(t, parent);
-    const limit = d.childLimit.get(parent) ?? CHILD_LIMIT;
+    const limit = near ? wins.get(parent)![1] : (d.childLimit.get(parent) ?? CHILD_LIMIT);
+    const stop = end < 0 ? kids.length : end;
     // 352차: 줄마다 형제 전체 수 안 자리(inSet — 자식 1만을 200줄까지 그려도 「1만 개 중 1번째」, 「더 보기」는 다음 아이의 자리)
     const off = parent < 0 && loose ? 1 : 0;
-    for (let k = from; k < kids.length; k++) {
+    for (let k = from; k < stop; k++) {
       const n = kids[k]!;
-      const full = rows >= rowLimit;
+      const full = !near && rows >= rowLimit;
       if (full || k >= limit) {
         if (full) stopped.set(parent, k);
+        const win = end < 0 && !near ? nearRows(parent, kids, k) : null;
+        const to = win ? win[0] : stop;
         // 나무 안 줄이라 treeitem(단추라 Enter·Space는 그대로 누르기)
         const more = h(
           'button',
           { class: 'mini-btn more-btn', role: 'treeitem', 'aria-level': String(t.depth[kids[k]!]!), ...inSet(k + 1 + off, kids.length + off), 'data-more': String(parent), style: `margin-left:${indent(t.depth[kids[k]!]!) + 22}px` },
-          `… ${fmtCount(kids.length - k)}개 더 보기`,
+          `… ${fmtCount(to - k)}개 더 보기`,
         );
         more.addEventListener('click', () => {
           // 키보드로 누른 초점은 새로 나온 첫 줄로(193차 — 로빙은 나무 상자 focusin, WCAG 2.4.3. 506차부터 버튼이 남아도 — 352차 찾은 줄 꼴: 버튼은 이은 줄 아래
           // 화면 밖으로 밀린다). 초점이 이 버튼에 없었으면 그대로
           const had = document.activeElement === more;
           // 506차: 한도에 걸린 다른 부모는 지금 자리에 멈춰 두고(늘린 줄을 누른 부모가 쓰게) 줄 수 한도를 늘린다. 다시 그려도 그대로이게 문서에 둔다
-          stopped.delete(parent);
+          if (!near) stopped.delete(parent);
           for (const [q, at] of stopped) d.childLimit.set(q, at);
-          d.childLimit.set(parent, k + CHILD_LIMIT * 5);
+          if (near) wins.get(parent)![1] = k + CHILD_LIMIT * 5;
+          else d.childLimit.set(parent, k + CHILD_LIMIT * 5);
           d.childLimit.set(ROWS_KEY, (rowLimit = Math.max(rowLimit, rows + CHILD_LIMIT * 5)));
           // 506차: 이 버튼 자리에 새 줄만 잇는다(전에는 탭을 통째로 다시 그려, 보인 줄이 많을수록 한 번 누르기가 느렸다)
           const next = document.createDocumentFragment();
-          addChildren(parent, next, k);
+          addChildren(parent, next, k, to, near);
           more.replaceWith(next);
           p.refreshSelection();
           p.refreshVisibility();
           if (had) list.querySelector<HTMLElement>(`[data-node="${n}"]`)?.focus({ preventScroll: true });
         });
-        box.append(more);
+        // 따로 그린 묶음이 바로 이어지면 버튼 없이
+        if (to > k) box.append(more);
+        if (win) addChildren(parent, box, to, -1, true);
         return;
       }
       box.append(nodeRow(p, d, t, n, k + 1 + off, kids.length + off));
@@ -545,6 +571,8 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
     }
   };
   // 찾는 글이 있으면 맞는 노드만 한 줄씩(경로와 함께), 없으면 나무
+  // 507차: 찾은 줄을 고른 뒤 찾기 글을 지우면 나무의 그 줄이 보이게 굴린다(찾기 칸만 비우면 그대로)
+  let picked = false;
   const fill = (typed = false): void => {
     list.innerHTML = '';
     rows = 0;
@@ -554,7 +582,7 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
       // 352차: 찾은 노드는 모두 쥐고(한도 없이) 보이는 줄만 나눠 그린다(foundShown·foundMore), 줄마다 찾은 수 안 자리
       const res = searchTree(t, d.outlineQuery, Infinity);
       const shown = foundShown(d, res.total, typed);
-      res.nodes.slice(0, shown).forEach((n, i) => list.append(searchRow(p, d, t, n, i + 1, res.total)));
+      res.nodes.slice(0, shown).forEach((n, i) => list.append(searchRow(p, d, t, n, i + 1, res.total, () => (picked = true))));
       foundMore(list, d, shown, res.total, fill);
       putFound(found, foundText(res.total, shown), typed);
     } else {
@@ -565,6 +593,10 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
     p.refreshSelection();
     p.refreshVisibility();
     roveTree(list);
+    if (picked && !d.outlineQuery.trim()) {
+      picked = false;
+      list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+    }
   };
   fill();
 
@@ -650,7 +682,7 @@ function searchBox(d: SkpDoc, refill: (typed?: boolean) => void): HTMLElement {
 }
 
 /** 찾은 노드 한 줄: 종류·이름(정의·태그)·위치 경로·면 수 — 누르면 고르고 조상을 펼친다, 두 번 누르면 확대 */
-function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, size: number): HTMLElement {
+function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, size: number, onPick: () => void): HTMLElement {
   const sel = nodeSelection(d, n);
   const name = nodeName(t, n);
   const def = nodeDefinition(t, n);
@@ -688,6 +720,7 @@ function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, 
   // 찾기를 지운 나무에서 고른 줄이 접힌 채 숨었다, WCAG 2.1.1). 키는 bindPick의 고르기와 같은 조건(줄 자신이 받은 Enter·Space)이고 고르기보다 먼저(누르기 차례와 같게)
   const reveal = (): void => {
     for (const a of nodePath(t, n).slice(0, -1)) d.expanded.add(a);
+    onPick();
   };
   item.addEventListener('click', reveal);
   bindPick(p, item, d, sel, (e) => {

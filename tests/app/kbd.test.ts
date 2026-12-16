@@ -1436,12 +1436,13 @@ describe('나무 「더 보기」를 끝까지 펼쳐 그 버튼이 사라지면
     const add = pan.slice(pan.indexOf('  const addChildren = '), pan.indexOf('  // 찾는 글이 있으면'));
     expect(add).toMatch(/\{ class: 'mini-btn more-btn', role: 'treeitem', 'aria-level': [^\n]*, 'data-more': String\(parent\), style: /);
     expect(add).toMatch(/const had = document\.activeElement === more;\n/);
-    expect(add).toMatch(/d\.childLimit\.set\(parent, k \+ CHILD_LIMIT \* 5\);\n\s*d\.childLimit\.set\(ROWS_KEY, \(rowLimit = Math\.max\(rowLimit, rows \+ CHILD_LIMIT \* 5\)\)\);/);
-    expect(add).toMatch(/addChildren\(parent, next, k\);\n\s*more\.replaceWith\(next\);\n\s*p\.refreshSelection\(\);\n\s*p\.refreshVisibility\(\);\n\s*if \(had\) list\.querySelector<HTMLElement>\(`\[data-node="\$\{n\}"\]`\)\?\.focus\(\{ preventScroll: true \}\);/);
+    // 507차: 따로 그린 묶음(near) 뒤의 버튼은 그 묶음을 늘리고, 앞의 버튼은 묶음 앞까지만(to) 잇는다
+    expect(add).toMatch(/if \(near\) wins\.get\(parent\)!\[1\] = k \+ CHILD_LIMIT \* 5;\n\s*else d\.childLimit\.set\(parent, k \+ CHILD_LIMIT \* 5\);\n\s*d\.childLimit\.set\(ROWS_KEY, \(rowLimit = Math\.max\(rowLimit, rows \+ CHILD_LIMIT \* 5\)\)\);/);
+    expect(add).toMatch(/addChildren\(parent, next, k, to, near\);\n\s*more\.replaceWith\(next\);\n\s*p\.refreshSelection\(\);\n\s*p\.refreshVisibility\(\);\n\s*if \(had\) list\.querySelector<HTMLElement>\(`\[data-node="\$\{n\}"\]`\)\?\.focus\(\{ preventScroll: true \}\);/);
     expect(add).not.toContain('p.rerender()');
     expect(pan.match(/document\.activeElement === more/g)).toHaveLength(1);
     expect(pan.match(/data-more/g)).toHaveLength(1);
-    expect(add).toMatch(/const full = rows >= rowLimit;\n\s*if \(full \|\| k >= limit\) \{/);
+    expect(add).toMatch(/const full = !near && rows >= rowLimit;\n\s*if \(full \|\| k >= limit\) \{/);
     // 새 가져오기 없음(나무 로빙은 나무 상자 focusin의 rove가 맞춘다). 492차: 다 그린 나무의 고른 줄 로빙(roveTree)을 kbd.ts로 옮겨 infotab(다시 채움)·panel(고른 표시를
     // 바꾼 뒤 — 다시 그린 나무·고르기만 바뀐 나무, APG Tree View 「focus is set on the selected node」)이 함께 씀 — 그 이름 하나만 더해짐(treetab492)
     expect(pan).toMatch(/\nimport \{ rove, roveTree, treeKeys \} from '\.\/kbd';\n/);

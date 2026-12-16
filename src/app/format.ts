@@ -15,7 +15,8 @@ export function formatBytes(n: number): string {
   const units = ['KB', 'MB', 'GB', 'TB'];
   let v = n / 1024;
   let i = 0;
-  while (v >= 1024 && i < units.length - 1) {
+  // 507차: 반올림해 1024가 되면 다음 단위로(전에는 1 MiB 바로 아래 512바이트가 「1,024 KB」)
+  while (Math.round(v) >= 1024 && i < units.length - 1) {
     v /= 1024;
     i++;
   }
@@ -26,9 +27,10 @@ export function formatBytes(n: number): string {
 /** 밀리초 → "45 ms" · "1.2초" · "1분 5초" */
 export function formatMs(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) return '—';
-  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
+  // 507차: 반올림해 다음 단위가 되는 값은 그 단위로(전에는 999.5 ms가 「1000 ms」, 59.95초가 「60초」)
+  if (ms < 999.5) return `${Math.max(0, Math.round(ms))} ms`;
   const s = ms / 1000;
-  if (s < 60) return `${Number(s.toFixed(s < 10 ? 2 : 1))}초`;
+  if (s < 59.95) return `${Number(s.toFixed(s < 10 ? 2 : 1))}초`;
   // 266차: 초를 먼저 반올림한다(나머지 초만 반올림하면 119.6초가 「1분 60초」였다)
   const r = Math.round(s);
   return `${Math.floor(r / 60)}분 ${r % 60}초`;

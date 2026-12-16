@@ -25,6 +25,8 @@ describe('크기·시간 글', () => {
     expect(formatBytes(1536 * 1024 * 1024)).toBe('1.5 GB');
     expect(formatBytes(-1)).toBe('—');
     expect(formatBytes(Number.NaN)).toBe('—');
+    // 507차: 반올림해 1024가 되는 값은 다음 단위로(전에는 「1,024 KB」·「1,024 MB」·「1,024 GB」)
+    expect([1024 ** 2 - 1, 1023.5 * 1024, 1023.49 * 1024, 1024 ** 3 - 1, 1024 ** 4 - 1, 1500 * 1024 ** 4].map(formatBytes)).toEqual(['1 MB', '1 MB', '1,023 KB', '1 GB', '1 TB', '1,500 TB']);
   });
 
   it('formatMs', () => {
@@ -35,6 +37,8 @@ describe('크기·시간 글', () => {
     expect(formatMs(12_340)).toBe('12.3초');
     expect(formatMs(65_000)).toBe('1분 5초');
     expect(formatMs(Number.POSITIVE_INFINITY)).toBe('—');
+    // 507차: 반올림해 다음 단위가 되는 값은 그 단위로(전에는 「1000 ms」·「60초」)
+    expect([999.49, 999.5, 999.99, 9_996, 59_949, 59_950, 59_999].map(formatMs)).toEqual(['999 ms', '1초', '1초', '10초', '59.9초', '1분 0초', '1분 0초']);
   });
 });
 

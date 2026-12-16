@@ -83,6 +83,12 @@ export function mmPerSceneUnit(units: string | undefined): number {
   return units === 'inch' ? 25.4 : units === 'm' ? 1000 : 1;
 }
 
+/**
+ * 507차: 장면 좌표(정보 탭 범위·그리기 축 원점, 아래 띠 「점」)를 적을 소수 자리 — 한 눈금이 0.1 mm를 넘지 않게(mm 1 · inch 3 · m 4).
+ * 전에는 장면 단위와 상관없이 1자리라, 같은 모형도 미터 모형이면 0.1 m·인치 모형이면 2.5 mm 눈금이었다(0.75 in 판이 「0.8」)
+ */
+export const coordDigits = (units: string | undefined): number => 1 + Math.ceil(Math.log10(mmPerSceneUnit(units)));
+
 export function lengthUnitOf(name: unknown): LengthUnitName {
   if (typeof name !== 'string') return 'mm';
   return ALIASES[name.trim().toLowerCase()] ?? 'mm';
