@@ -506,7 +506,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
     // 286차: 몸통 밖 — slideNext의 숨은 탭 기다림(A20)
     rest: { row: 'A20', parts: { A: 1 } },
   },
-  'app/attrview.ts': { slices: [], rest: { row: 'C7', parts: { C: 1 } } },
+  // 505차: 나머지 열쇠·사전을 잇는 「… n개 더 보기」 click 1 → 2(칸을 다시 그리면 단추째 바뀜 — 전체 값 보기와 같음)
+  'app/attrview.ts': { slices: [], rest: { row: 'C7', parts: { C: 2 } } },
   'app/exporter.ts': {
     slices: [
       { from: 'export function printImage(', to: 'export class ExportDialog {', row: 'A14·C2', parts: { A: 1, C: 1 } },
@@ -606,7 +607,7 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // SKP STL 변환 쪽: 오래 사는 칸 +1(B10)·셈 밖 +1(C9) — 173 → 175
     // 유입 ④-1 파일 주소로 열기: 오래 사는 칸 +1(B1 처음 화면 단추)·셈 밖 +7(C3 링크 복사 1·C10 파일 주소 창 6) — 175 → 183.
     // 유입 ④-2 공유용 HTML: 셈 밖 +1(C3 정보 탭 단추) — 184
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 78, 184]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 79, 185]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

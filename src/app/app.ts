@@ -147,8 +147,6 @@ const keepAxisSection = (d: SkpDoc, v: Viewer3d): void => {
 /** 뷰 큐브 한 변(CSS 화소): 넓은 화면 · 좁은 화면 */
 export const VIEW_CUBE_WIDE = 112;
 export const VIEW_CUBE_NARROW = 76;
-/** 정의의 인스턴스 모두에 맞춰 볼 때 범위를 셀 노드 수 한도 */
-const MAX_FIT_NODES = 5000;
 /**
  * 499차(WCAG 2.2.1 A — 리드 결정 12-11, STEP 503 꼴): 지운 최근 문서를 되살리는 길은 그 알림의 「되돌리기」뿐이라 「20 Hour Exception」(20시간 넘음)으로 24시간 둔다
  * (setTimeout 한도 2^31 − 1 ms 안). 전에는 10초 — 올림·초점·숨은 탭 동안 멈춤은 끄기·고치기·늘이기 어느 것도 아니었다
@@ -2199,12 +2197,12 @@ export class SkpViewerApp implements PanelHost {
       this.animateCamera(sceneCamera!.cameraForBox(v.getCamera(), pb, v.canvas.clientWidth / Math.max(1, v.canvas.clientHeight)));
       return;
     }
-    // 정의의 인스턴스 모두: 보이는 노드 범위를 합친다(많으면 앞의 MAX_FIT_NODES개)
+    // 정의의 인스턴스 모두: 보이는 노드 범위를 합친다(505차: 모두 — 전에는 앞 5,000개만 세어 그 밖의 인스턴스가 화면 밖이었다)
     const defNodes = selectedDefinitionNodes(d, sel);
     if (defNodes.length && d.tree) {
       const lo: [number, number, number] = [Infinity, Infinity, Infinity];
       const hi: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-      for (const n of defNodes.slice(0, MAX_FIT_NODES)) {
+      for (const n of defNodes) {
         const b = nodeBox(d.tree, d.scene, n, (item) => v.isVisible(this.itemId(item)), this.hiddenRanges);
         if (!b) continue;
         for (let k = 0; k < 3; k++) {

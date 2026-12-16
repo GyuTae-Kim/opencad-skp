@@ -75,7 +75,7 @@ describe('속성 사전 칸: 전체 값 보기', () => {
     const doc = { attrLong: long, scene: { meta: { attributes: attrs } } } as unknown as SkpDoc;
     const dicts = attributeDicts(attrs[0]);
     expect(longRefs(long, attrs).get(dicts[0]!.src!)?.get('conf')?.chars).toBe(original.length);
-    const el = attrSection(doc, { title: '', rows: [], dicts, moreDicts: 0 });
+    const el = attrSection(doc, { title: '', rows: [], dicts, moreDicts: [] });
     document.body.append(el);
     const btns = el.querySelectorAll<HTMLButtonElement>('button.attr-more');
     expect(btns).toHaveLength(1);
@@ -104,7 +104,7 @@ describe('속성 사전 칸: 전체 값 보기', () => {
     // 워커는 4,000자 이하 글을 떼지 않는다 — Blob 자리 없음
     expect(splitLongAttrs(attrs)).toBeNull();
     const doc = { scene: { meta: { attributes: attrs } } } as unknown as SkpDoc;
-    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[0]), moreDicts: 0 });
+    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[0]), moreDicts: [] });
     document.body.append(el);
     // 자른 글 줄(conf·edge)에만 — 자르지 않은 2,000자 글·글이 아닌 목록(화면 글은 잘려도)은 그대로
     const btns = [...el.querySelectorAll<HTMLButtonElement>('button.attr-more')];
@@ -125,23 +125,23 @@ describe('속성 사전 칸: 전체 값 보기', () => {
     el.remove();
   });
 
-  it('긴 값이 없는 문서는 예전 칸 그대로(단추 없음)', () => {
+  it('긴 값이 없는 문서는 예전 칸 그대로(전체 값 단추 없음 — 나머지 사전은 「… n개 더 보기」, 505차)', () => {
     const attrs: SkpAttrDictsMeta[] = [{ A: { k: 'v' } }];
     const doc = { scene: { meta: { attributes: attrs } } } as unknown as SkpDoc;
-    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[0], 'definition'), moreDicts: 2 });
+    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[0], 'definition'), moreDicts: attributeDicts({ B: { k: 1 }, C: { k: 2 } }) });
     expect(el.querySelector('h3')!.textContent).toBe('속성 사전');
     expect(el.querySelector('summary')!.textContent).toBe('A정의1개');
-    expect(el.querySelector('button')).toBeNull();
-    expect(el.querySelector('.hint')!.textContent).toBe('사전 2개는 줄였습니다.');
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['… 2개 더 보기']);
+    expect(el.querySelector('.hint')).toBeNull();
   });
 
-  it('152차: 전체 값을 읽지 못해 버튼 자리에 새로 붙는 글은 role=alert(화면 읽기 프로그램이 읽게 — NC 135·STEP 143차 꼴), 처음 그린 안내 글은 그대로', async () => {
+  it('152차: 전체 값을 읽지 못해 버튼 자리에 새로 붙는 글은 role=alert(화면 읽기 프로그램이 읽게 — NC 135·STEP 143차 꼴), 처음 그린 「더 보기」는 알림 아님', async () => {
     const attrs: SkpAttrDictsMeta[] = [{ Render: { conf: big(50_000, '렌더 설정;') } }];
     const long = splitLongAttrs(attrs)!;
     // Blob을 읽지 못함(디스크로 내린 Blob이 사라짐 등)
     long.blob = { slice: () => ({ text: () => Promise.reject(new Error('NotReadableError')) }) } as unknown as Blob;
     const doc = { attrLong: long, scene: { meta: { attributes: attrs } } } as unknown as SkpDoc;
-    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[0]), moreDicts: 1 });
+    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[0]), moreDicts: attributeDicts({ B: { k: 1 } }) });
     document.body.append(el);
     el.querySelector<HTMLButtonElement>('button.attr-more')!.click();
     await new Promise((r) => setTimeout(r, 0));
@@ -151,26 +151,26 @@ describe('속성 사전 칸: 전체 값 보기', () => {
     // aria-live 없이 role=alert(새로 붙어도 읽힘 — 알림 상자 오류와 같은 꼴)
     expect(note.getAttribute('role')).toBe('alert');
     expect(note.hasAttribute('aria-live')).toBe(false);
-    // 처음 그린 칸의 안내 글(줄인 사전 수)은 알림이 아니다(패널이 선택 탭을 다시 그릴 때마다 읽히지 않게)
-    const more = el.querySelector<HTMLElement>(':scope > .hint')!;
-    expect(more.textContent).toBe('사전 1개는 줄였습니다.');
+    // 처음 그린 칸의 나머지 사전 버튼(505차 — 전에는 줄인 사전 수 글)은 알림이 아니다(패널이 선택 탭을 다시 그릴 때마다 읽히지 않게)
+    const more = el.querySelector<HTMLElement>(':scope > .more-btn')!;
+    expect(more.textContent).toBe('… 1개 더 보기');
     expect(more.hasAttribute('role')).toBe(false);
     el.remove();
   });
 });
 
 describe('속성 사전 줄을 설명 목록으로(171차 — WCAG 1.3.1 정보와 관계, 패널 이름·값 줄과 같은 꼴)', () => {
-  it('사전마다 요약 뒤 열쇠·값 줄을 dl 하나로 묶고(줄 칸 div > dt.k + dd.v — 클래스·글 그대로), 줄인 열쇠 수 안내는 dl 밖, 전체 값 보기 버튼은 값 칸 dd 안', () => {
+  it('사전마다 요약 뒤 열쇠·값 줄을 dl 하나로 묶고(줄 칸 div > dt.k + dd.v — 클래스·글 그대로), 나머지 열쇠 「더 보기」는 dl 밖, 전체 값 보기 버튼은 값 칸 dd 안', () => {
     const many: Record<string, string> = {};
     for (let i = 0; i <= ATTR_KEY_LIMIT; i++) many[`k${String(i).padStart(4, '0')}`] = `v${i}`;
     const attrs: SkpAttrDictsMeta[] = [{ A: { conf: big(ATTR_VALUE_CHARS + 1), mode: 'fast' }, B: many }];
     const doc = { scene: { meta: { attributes: attrs } } } as unknown as SkpDoc;
-    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[0]), moreDicts: 0 });
+    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[0]), moreDicts: [] });
     const dicts = [...el.querySelectorAll('details.attr-dict')];
     // 고치기 전: 요약 뒤 줄 칸(DIV)이 사전 칸에 바로 — 열쇠와 값이 짝 없는 두 글
     expect(dicts.map((x) => [...x.children].map((c) => c.tagName))).toEqual([
       ['SUMMARY', 'DL'],
-      ['SUMMARY', 'DL', 'P'],
+      ['SUMMARY', 'DL', 'BUTTON'],
     ]);
     const rows = [...el.querySelectorAll('.prop-row')];
     expect(rows).toHaveLength(2 + ATTR_KEY_LIMIT);
@@ -182,6 +182,6 @@ describe('속성 사전 줄을 설명 목록으로(171차 — WCAG 1.3.1 정보�
       ['mode', 'no'],
     ]);
     expect(el.querySelector('button.attr-more')!.closest('dd')!.className).toBe('v');
-    expect(dicts[1]!.querySelector(':scope > p.hint')!.textContent).toBe('열쇠 1개는 더 있어 줄였습니다.');
+    expect(dicts[1]!.querySelector(':scope > button.more-btn')!.textContent).toBe('… 1개 더 보기');
   });
 });

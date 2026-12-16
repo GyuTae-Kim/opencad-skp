@@ -82,7 +82,7 @@ export interface PanelHost {
   readonly view?: HTMLElement | null;
 }
 
-/** 목록이 아주 길 때 한 번에 그리는 줄 수(태그·재질 탭과 구성 탭 한 단계 목록 — infotab.ts) */
+/** 목록이 아주 길 때 한 번에 그리는 줄 수(태그·재질 탭의 파일 단면과 구성 탭 한 단계 목록 — infotab.ts. 해석기가 단면 1,000·한 단계 목록 1,000에서 멈춰 지금은 닿지 않는다) */
 export const LIST_LIMIT = 2000;
 /** 나무에서 한 노드의 자식을 처음에 그리는 수(더 보기로 늘린다 — 구성 탭 나무, infotab.ts) */
 export const CHILD_LIMIT = 200;
@@ -539,7 +539,8 @@ export class Panel {
 
     const mats = d.materials;
     const mlist = h('div', { class: 'plist' });
-    for (const m of mats.slice(0, LIST_LIMIT)) {
+    // 505차: 재질도 태그처럼 모두 그린다(사용자 원칙 — 자르지 않음). 전에는 2,000에서 잘라 그 밖의 재질은 목록에서 볼 길이 없었다
+    for (const m of mats) {
       const sel: Selection = { kind: 'material', name: m.name };
       const tex = materialImage(d, m);
       const swatch = tex
@@ -574,7 +575,6 @@ export class Panel {
       groupSection(
         `재질 ${fmtCount(mats.length)}개`,
         mats.length ? mlist : hint('재질이 없습니다.'),
-        mats.length > LIST_LIMIT ? hint(`처음 ${fmtCount(LIST_LIMIT)}개만 보입니다.`) : null,
       ),
     );
   }
