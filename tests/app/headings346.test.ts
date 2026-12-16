@@ -334,7 +334,7 @@ async function pass(): Promise<void> {
   take('선택 탭·고른 것');
   const body = a.panel.el.querySelector<HTMLElement>('[role=tabpanel]')!;
   const attrs = { Render: { mode: 'fast', size: '2' } };
-  body.append(attrSection({ scene: { meta: { attributes: [attrs] } } } as unknown as SkpDoc, { title: '', rows: [], dicts: attributeDicts(attrs, 'definition'), moreDicts: 0 }));
+  body.append(attrSection({ scene: { meta: { attributes: [attrs] } } } as unknown as SkpDoc, { title: '', rows: [], dicts: attributeDicts(attrs, 'definition'), moreDicts: [] }));
   await settle();
   take('선택 탭·속성 사전');
   a.select(null);

@@ -16,7 +16,7 @@ export const pathValue = (names: readonly string[]): string | Mixed => (names.so
 
 /** 속성 값 글은 이 글자 수에서 자른다 */
 export const ATTR_VALUE_CHARS = 2000;
-/** 사전 하나에서 보일 열쇠 수 · 보일 사전 수(나머지는 more로 센다) */
+/** 사전 하나에서 처음 그릴 열쇠 수 · 처음 그릴 사전 수(나머지는 more·moreDicts — 칸의 「… n개 더 보기」가 이만큼씩 잇는다, 505차) */
 export const ATTR_KEY_LIMIT = 1000;
 export const ATTR_DICT_LIMIT = 200;
 
@@ -101,9 +101,9 @@ export interface AttrDictView {
   source: 'instance' | 'definition';
   /** [열쇠, 값 글] — 열쇠 차례 */
   entries: [string, string][];
-  /** ATTR_KEY_LIMIT를 넘어 뺀 열쇠 수 */
-  more: number;
-  /** 원래 사전 객체(앞부분만 받은 긴 값의 자리를 찾는 열쇠 — attrview.ts) */
+  /** ATTR_KEY_LIMIT 뒤의 나머지 열쇠(열쇠 차례 — 값 글은 그릴 때 만든다) */
+  more: string[];
+  /** 원래 사전 객체(앞부분만 받은 긴 값의 자리를 찾는 열쇠·나머지 열쇠의 값 — attrview.ts) */
   src?: object;
 }
 
@@ -111,8 +111,8 @@ export interface EntityInfo {
   title: string;
   rows: InfoRow[];
   dicts: AttrDictView[];
-  /** ATTR_DICT_LIMIT를 넘어 뺀 사전 수 */
-  moreDicts: number;
+  /** ATTR_DICT_LIMIT 뒤의 나머지 사전 */
+  moreDicts: AttrDictView[];
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -148,12 +148,11 @@ export function attributeDicts(dicts: SkpAttrDictsMeta | null | undefined, sourc
     const d = (dicts as Record<string, unknown>)[name];
     if (!d || typeof d !== 'object' || Array.isArray(d)) continue;
     const keys = Object.keys(d).sort(byText);
-    const shown = keys.slice(0, ATTR_KEY_LIMIT);
     out.push({
       name,
       source,
-      entries: shown.map((k) => [k, attributeText((d as Record<string, SkpAttrValueMeta>)[k])]),
-      more: keys.length - shown.length,
+      entries: keys.slice(0, ATTR_KEY_LIMIT).map((k) => [k, attributeText((d as Record<string, SkpAttrValueMeta>)[k])]),
+      more: keys.slice(ATTR_KEY_LIMIT),
       src: d,
     });
   }
@@ -231,8 +230,7 @@ export function entityInfo(e: EntityInput, units: UnitsDisplay, mmPerUnit: numbe
   add('상태', state);
   for (const r of e.extra ?? []) if (r && r.label && r.value) rows.push({ ...r });
   const all = [...attributeDicts(e.attrs, 'instance'), ...attributeDicts(e.definitionAttrs, 'definition')];
-  const dicts = all.slice(0, ATTR_DICT_LIMIT);
-  return { title: entityTitle(e), rows, dicts, moreDicts: all.length - dicts.length };
+  return { title: entityTitle(e), rows, dicts: all.slice(0, ATTR_DICT_LIMIT), moreDicts: all.slice(ATTR_DICT_LIMIT) };
 }
 
 /** 고른 것 카드(휴대폰)에 보일 행: 치수(크기·길이·넓이)와 놓인 수·태그·재질만, 이 차례로 많아야 CARD_ROWS개 */

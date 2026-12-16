@@ -44,7 +44,7 @@ const SCENE_CARDS = 200;
 const SCENE_PICTURES = 100;
 /** 정의 표에 그리는 줄 수(나머지 정의는 찾기 칸으로 그 인스턴스를 찾는다 — 352차부터 표 이름 칸 수·「처음 N개만 보입니다.」) */
 const DEF_ROWS = 500;
-/** 352차: 잘라 그린 목록 아래 보이는 잘림 글(태그·재질 탭 LIST_LIMIT 글과 같은 틀 — 새 원문 0). 다 그렸으면 null */
+/** 352차: 잘라 그린 목록 아래 보이는 잘림 글(구성 탭 한 단계 목록 LIST_LIMIT 글과 같은 틀 — 새 원문 0). 다 그렸으면 null */
 const cutHint = (total: number, shown: number): HTMLElement | null => (total > shown ? hint(`처음 ${fmtCount(shown)}개만 보입니다.`) : null);
 /**
  * 352차(WCAG 1.3.1·4.1.2 — NC 338차 꼴): 잘라 그린 목록 줄(나무 줄·찾은 줄·경고 줄)의 전체 수 안 자리. 화면 낭독기는 이것이 없으면 DOM에 있는 줄만 세어

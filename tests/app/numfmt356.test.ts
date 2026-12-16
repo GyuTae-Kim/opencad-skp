@@ -94,8 +94,8 @@ describe('356차 (1) 소스: 한글 낱말 뒤 템플릿 자리의 수 꼴', () 
     expect([...new Set(raw.map((s) => s.key))].sort(), '표에만 남은 자리는 표에서 지운다').toEqual(Object.keys(RAW).sort());
     for (const [limit, what] of LIMITS) expect(limit, what).toBeLessThan(1000);
     expect(slots.filter((s) => s.key === 'app.ts fmtCount(w)').map((s) => s.at), '상태 막대 경고 수').toHaveLength(1);
-    // 셈이 비지 않는 대조(356차: 자리 98 — 수 도우미 61)
-    expect(slots.length - raw.length).toBeGreaterThanOrEqual(61);
+    // 셈이 비지 않는 대조(356차: 자리 98 — 수 도우미 61, 505차 58: 잘림 글 셋 — 줄인 열쇠·사전 수, 재질 「처음 2,000개만」 — 을 없앰)
+    expect(slots.length - raw.length).toBeGreaterThanOrEqual(58);
   });
 });
 

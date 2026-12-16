@@ -116,7 +116,7 @@ const sec = (p: Panel, head: RegExp): HTMLElement | undefined => [...p.el.queryS
 const treeItems = (p: Panel): HTMLElement[] => [...p.el.querySelectorAll<HTMLElement>('[role=tree] [role=treeitem]')];
 
 describe('352차 (가)(나) 목록 표 — 1천·1만 두 크기의 줄 수·DOM 마디 수', () => {
-  it('나눠·잘라 그린 목록(나무·찾은 줄·정의 표·장면 카드·경고)은 두 크기에서 마디 수가 같고, 전부 그린 태그는 10배·재질은 한도(2,000)까지 비례', () => {
+  it('나눠·잘라 그린 목록(나무·찾은 줄·정의 표·장면 카드·경고)은 두 크기에서 마디 수가 같고, 전부 그린 태그·재질은 10배', () => {
     expect([CHILD_LIMIT, SEARCH_LIMIT, LIST_LIMIT]).toEqual([200, 500, 2000]);
     const rows: Record<string, number[]> = {};
     const put = (k: string, v: number): void => void (rows[k] ??= []).push(v);
@@ -162,13 +162,14 @@ describe('352차 (가)(나) 목록 표 — 1천·1만 두 크기의 줄 수·DOM
       '장면 카드': [200, 200],
       '경고 줄': [300, 300],
       '태그 줄': [1000, 10000],
-      '재질 줄': [1000, 2000],
+      // 505차: 재질도 태그처럼 모두 그린다(전에는 2,000에서 잘라 그 밖은 볼 길이 없었음)
+      '재질 줄': [1000, 10000],
     };
     for (const [k, v] of Object.entries(want)) if (JSON.stringify(rows[k]) !== JSON.stringify(v)) bad.push(`${k}: ${JSON.stringify(rows[k])}(기대 ${JSON.stringify(v)})`);
-    // 마디: 나눠·잘라 그린 것은 크기와 상관없이 같고, 태그(전부 그림)는 10배, 재질은 2배(1,000 → 한도 2,000)
+    // 마디: 나눠·잘라 그린 것은 크기와 상관없이 같고, 태그·재질(전부 그림 — 재질은 505차부터)은 10배
     for (const k of ['나무 마디', '찾은 줄 마디', '정의 표 마디', '장면 카드 마디', '경고 마디']) if (rows[k]![0] !== rows[k]![1] || rows[k]![0]! <= 0) bad.push(`${k}: ${rows[k]}(두 크기 같아야)`);
     if (rows['태그 마디']![1] !== 10 * rows['태그 마디']![0]!) bad.push(`태그 마디: ${rows['태그 마디']}(10배여야)`);
-    if (rows['재질 마디']![1] !== 2 * rows['재질 마디']![0]!) bad.push(`재질 마디: ${rows['재질 마디']}(2배여야)`);
+    if (rows['재질 마디']![1] !== 10 * rows['재질 마디']![0]!) bad.push(`재질 마디: ${rows['재질 마디']}(10배여야)`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
 

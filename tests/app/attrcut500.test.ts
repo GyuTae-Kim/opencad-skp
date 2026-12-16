@@ -52,7 +52,7 @@ describe('속성 값 화면 글: 2,000자 자름이 서로게이트 짝을 가�
   it('선택 탭 속성 칸의 줄 글·도움말에도 짝 없는 서로게이트가 없음', () => {
     const attrs: SkpAttrDictsMeta[] = [{ V: { conf: CASES[0]![1], plain: CASES[3]![1] } }];
     const doc = { scene: { meta: { attributes: attrs } } } as unknown as SkpDoc;
-    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[0]), moreDicts: 0 });
+    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[0]), moreDicts: [] });
     document.body.append(el);
     const cells = [...el.querySelectorAll<HTMLElement>('.prop-row .v [translate="no"]')];
     expect(cells).toHaveLength(2);

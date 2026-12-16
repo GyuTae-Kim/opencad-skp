@@ -105,7 +105,7 @@ describe('속성 사전', () => {
       ['k10', '1'],
     ]);
     expect(dicts[1]!.source).toBe('definition');
-    expect(dicts[1]!.more).toBe(0);
+    expect(dicts[1]!.more).toEqual([]);
     expect(attributeDicts(null)).toEqual([]);
   });
 
@@ -115,7 +115,7 @@ describe('속성 사전', () => {
       ['inst', 'instance'],
       ['def', 'definition'],
     ]);
-    expect(info.moreDicts).toBe(0);
+    expect(info.moreDicts).toEqual([]);
   });
 });
 

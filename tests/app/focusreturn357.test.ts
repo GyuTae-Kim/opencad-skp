@@ -479,7 +479,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     expect(bad, bad.join('\n')).toEqual([]);
     // 셈(357차): src/app의 .focus( 부름 29(357차 앞 31 — 메뉴 Esc·뒤로 몸짓의 btn.focus() 둘이 menuBack으로) — 인수 없는 9(표) · preventScroll 20.
     // 유입 ④-1 파일 주소 창(openurl.ts) +3 — 인수 없는 2(표) · preventScroll 1
-    expect(calls).toBe(32);
+    // 505차 속성 사전 「… n개 더 보기」(attrview.ts — 새로 보인 첫 칸으로) +1 — preventScroll
+    expect(calls).toBe(33);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });
