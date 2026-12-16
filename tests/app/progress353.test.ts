@@ -5,7 +5,7 @@
  * 주소로 열기·최근 문서·공유 받은 파일·예제·여러 파일·다시 하기·「취소」), 그림 저장 창 상태 글(「그림 만드는 중…」), 측정 도구 받기(aria-busy), 문맥 되찾기 안내.
  * 가짜 해석 워커(client.open)·가짜 fetch·가짜 올리기(setDoc — 큰 모형은 묶음을 프레임마다)로 진행 알림을 차례로 보내 setBusy마다 aria-valuenow·단계 글·덮개를 적는다.
  * ① 같은 열기 안에서 뒤로 간 횟수 0(전에는 큰 모형 올리기가 해석 98%에서 0%로), ② 끝: 큰 모형은 100% 뒤 숨김, 작은 모형은 99%에서 문서가 보이는 같은 차례에 숨김
- * (「문서가 보이는 것이 다 됨」 — NC 339 판단 꼴)·첫 문서는 3D 보기 코어를 받는 동안 99%에 머묾(가짜 시계 — 판단 거리), ③ 길이를 모르는 단계(받기·최근 문서·공유·예제)는
+ * (「문서가 보이는 것이 다 됨」 — NC 339 판단 꼴)·첫 문서는 3D 보기 코어를 받는 동안 모름 꼴(504차 — 전에는 99%에 머묾), ③ 길이를 모르는 단계(받기·최근 문서·공유·예제)는
  * aria-valuenow 없음·% 없음(전에는 1% 고정), ④ 같은 값 다시 쓰기 0(실제로 바뀐 속성·글만 — 전에는 알림마다 aria-valuenow·너비·글을 다시 넣음),
  * ⑤ 단계 글 = 지금 단계(받은 뒤 「받는 중」 없음, 공유 창이 떠 있는 동안 「그림 만드는 중…」 없음 — 전에는 남음).
  * 기다림은 조건과 마감 시간(공용 규칙 13번), 파일 끝 시계는 공용 설정이 비운다(18·19번).
@@ -79,6 +79,8 @@ const PARSE: [number, string][] = [
 
 const never = <T>(): Promise<T> => new Promise<T>(() => {});
 const opens: Open[] = [];
+/** 코어와 함께 받는 장면 카메라 조각(첫 문서 시험만 null — 아직 받는 중) */
+let cam: unknown = {};
 /** 가짜 받기의 몸통을 내주는 문(주소로 열기마다) */
 let gate: (() => void) | null = null;
 let a: Inner;
@@ -120,7 +122,7 @@ async function until(ok: () => boolean, what: string): Promise<void> {
 }
 
 /** 한 열기의 기록 판정(①~⑤) — 어긴 것 글 */
-function judge(job: string, s: Step[], end: '99' | '100'): string[] {
+function judge(job: string, s: Step[], end: '99' | '100' | null): string[] {
   const bad: string[] = [];
   const shown = s.filter((x) => !x.hidden);
   let hi = -1;
@@ -164,7 +166,16 @@ async function openOne(start: () => Promise<unknown>, scene: Scene): Promise<voi
 
 beforeAll(async () => {
   vi.resetModules();
-  vi.doMock('../../src/app/core', async (importOriginal) => ({ ...(await importOriginal<CoreModule>()), loadViewerCore: never, loadMeasure: never, loadRelease: () => Promise.resolve(null) }));
+  // 504차: 장면 카메라 조각(코어와 함께 받음)은 시험이 쥔 값 — 있으면 코어를 이미 받은 셈, null이면 아직 받는 중(모름 꼴)
+  vi.doMock('../../src/app/core', async (importOriginal) => ({
+    ...(await importOriginal<CoreModule>()),
+    get sceneCamera() {
+      return cam;
+    },
+    loadViewerCore: never,
+    loadMeasure: never,
+    loadRelease: () => Promise.resolve(null),
+  }));
   vi.doMock('../../src/app/protocol', async (importOriginal) => {
     const m = await importOriginal<ProtocolModule>();
     return { ...m, isBigScene: (d: Parameters<ProtocolModule['isBigScene']>[0]) => BIG.has(d.scene) || m.isBigScene(d) };
@@ -330,8 +341,9 @@ describe('353차 (나) 실제 앱 — 여는 중 덮개', () => {
     expect(bad, bad.join('\n')).toEqual([]);
   });
 
-  it('② 첫 문서: 3D 보기 코어를 받는 동안 99%(「화면에 올리는 중」)에 머물고 코어가 오면 문서와 함께 거둠 — 머묾 길이는 코어 받기 시간(가짜 시계, 판단 거리)', async () => {
+  it('② 첫 문서: 3D 보기 코어를 받는 동안은 모름 꼴(「화면에 올리는 중」 — 504차, 전에는 99%에 머묾)이고 코어가 오면 문서와 함께 거둠 — 머묾 길이는 코어 받기 시간(가짜 시계)', async () => {
     const CORE_MS = 5_000;
+    cam = null;
     // 가짜 시계는 Date만(그림 틀·올리기 쉼은 참 시계 0 ms) — 코어 약속은 시험이 쥐었다가 5,000 ms 뒤 푼다
     vi.useFakeTimers({ toFake: ['Date'] });
     let core: ((ok: boolean) => void) | null = null;
@@ -349,17 +361,18 @@ describe('353차 (나) 실제 앱 — 여는 중 덮개', () => {
       for (const [f, stage] of PARSE) w.progress(f, stage);
       w.resolve({ scene: small(), ms: 1 });
       await asking;
-      const at = steps.find((x) => x.now === '99');
+      const at = steps.find((x) => x.text === '화면에 올리는 중');
       vi.advanceTimersByTime(CORE_MS);
       const mid = [!a.els.busy.hidden, look().now, look().text];
       core!(true);
       await job;
       const hide = steps.find((x) => x.hidden);
       const dwell = hide && at ? hide.t - at.t : -1;
-      console.info(`진행353 | 첫 문서 99% 머묾 ${dwell} ms(가짜 시계 — 코어 받기 ${CORE_MS} ms)`);
-      expect([mid, dwell, judge('첫 문서', steps, '99')]).toEqual([[true, '99', '화면에 올리는 중 · 99%'], CORE_MS, []]);
+      console.info(`진행353 | 첫 문서 모름 꼴 머묾 ${dwell} ms(가짜 시계 — 코어 받기 ${CORE_MS} ms)`);
+      expect([mid, dwell, judge('첫 문서', steps, null)]).toEqual([[true, null, '화면에 올리는 중'], CORE_MS, []]);
     } finally {
       vi.useRealTimers();
+      cam = {};
       a.ensureViewer = async () => true;
     }
   });

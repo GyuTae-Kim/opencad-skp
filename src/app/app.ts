@@ -1513,7 +1513,9 @@ export class SkpViewerApp implements PanelHost {
       // GPU에 올리기: 작은 모형은 한 번에(그 전에 단계 글을 한 번 그린다), 큰 모형은 프레임마다 나눠 올리며 실제 진행을 보인다.
       // 353차(진행 감사 ①): 큰 모형 올리기는 해석이 닿은 자리(98% 꼴)부터 100%까지 잇는다 — 전에는 0%로 돌아가 같은 열기 안에서 진행이 뒤로 갔다(묶음 수는 단계 글에)
       const from = this.busyAt;
-      this.setBusy(name, isBigScene(res) ? from : 0.99, '화면에 올리는 중');
+      // 504차: 첫 문서가 3D 보기 코어를 아직 받는 중이면(sceneCamera — 코어와 함께 받는다) 얼마나 걸릴지 모르므로 모름 꼴. 전에는 받는 동안 99%에 멈춰 있었다
+      // (Apple HIG Progress indicators: 앞 90%를 금방, 나머지를 오래 보이면 멈춘 것처럼 보인다). 받은 뒤 큰 모형은 아래에서 from부터 잇는다
+      this.setBusy(name, !sceneCamera ? -1 : isBigScene(res) ? from : 0.99, '화면에 올리는 중');
       await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
       if (seq !== this.openSeq) return false;
       // 코어를 아직 못 받았으면 기다린다(받지 못하면 '3D 보기를 열 수 없습니다' 알림, 열려 있던 문서는 그대로)

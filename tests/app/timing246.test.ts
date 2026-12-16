@@ -107,7 +107,7 @@ const TIMER = /\b(?:setTimeout|setInterval|requestIdleCallback)\(/g;
 const ROWS = Array.from({ length: 26 }, (_, i) => i + 1);
 
 describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
-  it('src의 시간 함수 부름이 모두 표(CALLS)에 들고 그 줄이 판정을 가진다 — 새 자리는 표에 더해야 통과, 애니메이션·전환 끝으로 닫는 길과 CSS 키프레임은 없다', () => {
+  it('src의 시간 함수 부름이 모두 표(CALLS)에 들고 그 줄이 판정을 가진다 — 새 자리는 표에 더해야 통과, 애니메이션·전환 끝으로 닫는 길은 없고 CSS 키프레임은 모름 꼴 막대 하나', () => {
     const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
     expect(files.length).toBeGreaterThan(40);
     const found: Record<string, number> = {};
@@ -120,7 +120,8 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
     }
     expect(found).toEqual(Object.fromEntries(Object.entries(CALLS).map(([f, [n]]) => [f, n])));
     expect(ends).toEqual([]);
-    expect(readFileSync(resolve(SRC, 'app/styles.css'), 'utf8')).not.toMatch(/@keyframes/);
+    // 504차: 키프레임은 여는 중 모름 꼴 막대(끝이 없는 되풀이 — 시간으로 닫는 것이 아님) 하나
+    expect([...readFileSync(resolve(SRC, 'app/styles.css'), 'utf8').matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1])).toEqual(['bar-slide']);
     // 표 줄: 1~16이 부르는 자리마다 하나씩, 시간으로 닫는 내용(고침·지킴)은 갈래·시간·동작·멈춤·다른 자리·✕/Esc를, 셈 밖은 까닭을 가진다
     expect(Object.keys(TIMED).map(Number)).toEqual(ROWS);
     for (const [f, [n, rows]] of Object.entries(CALLS)) expect(rows, f).toHaveLength(n);

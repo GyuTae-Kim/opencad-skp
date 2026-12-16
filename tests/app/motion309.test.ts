@@ -3,7 +3,8 @@
  * 309차: 움직임 줄이기 설정 견딤 감사 — 전정 장애·멀미가 있는 사용자는 OS에서 「동작 줄이기」(prefers-reduced-motion: reduce)를 켠다(WCAG 2.3.3·2.2.2).
  * (가) CSS 전환·애니메이션(끌어 놓기 칸·진척 막대·가르개·나무 화살표·조이스틱 손잡이)이 줄이기에서 멈추는지 — styles.css를 글로 읽어
  *     전환·애니메이션을 고른 선언마다 움직임 줄이기 블록(맨 위 단계 `*, ::before, ::after { transition: none !important; animation: none !important }`)에 덮이는지 표로 본다
- *     (!important 전환·다른 가상 요소·줄이기 블록 안 움직임·scroll-behavior: smooth·@keyframes가 있으면 어김),
+ *     (!important 전환·다른 가상 요소·줄이기 블록 안 움직임·scroll-behavior: smooth·@keyframes가 있으면 어김 — 504차부터 여는 중 모름 꼴 막대 bar-slide만 둠:
+ *     줄이기를 켜지 않은 묶음(no-preference) 안에만 있고 줄이기 블록의 animation: none에도 덮인다),
  * (나) 스크립트 움직임(장면 탭·장면 재생·전체 보기·표준 뷰 카메라, 굴려 보이기)이 줄이기를 보는지 — 앱은 뷰어를 animate 'auto'로 만들고 카메라를 코어 flyTo로 옮기며
  *     animate 인자를 덮지 않는다(소스 글 표 + 실제 앱에서 그림 틀을 돌리지 않아도 부른 그때 끝 자리, 그림 틀 고리 0, scrollIntoView에 smooth 0),
  * (다) 연 채 OS 설정을 바꾸면(matchMedia change) 바로 따르는지 — 끄면 다시 움직이고 옮기는 중 켜면 그 자리에서 끝 자리, 줄이기 질의 듣개는 코어 하나(앱 0 — 문서를 다시 열어도),
@@ -72,6 +73,9 @@ function cssDecls(src: string): Decl[] {
 }
 
 const REDUCE_MEDIA = `@media ${REDUCE}`;
+const NO_PREFERENCE = '(prefers-reduced-motion: no-preference)';
+/** 따로 본 키프레임: 504차 여는 중 모름 꼴 막대(불러오는 동안만 — WCAG 2.2.2 Note 4 essential, Apple HIG 「Keep progress indicators moving」) */
+const LOOKED = ['bar-slide'];
 /** 움직이는 선언: 전환·애니메이션(none·길이 0 뺌) */
 const moving = (d: Decl): boolean => /^(transition|animation)(-|$)/.test(d.prop) && !/^none\b/i.test(d.value) && !/^0m?s(\s*!important)?$/.test(d.value);
 
@@ -97,9 +101,11 @@ function auditCss(src: string, file: string): { rows: string[]; bad: string[] } 
     rows.push(at);
     c.see(`${at} — ${why.join(' · ')}`, !why.length);
   }
-  // 덮지 못하는 움직임: scroll-behavior: smooth(전환·애니메이션 밖), @keyframes(animation이 끄지만 있으면 따로 보기 — 지금 0)
+  // 덮지 못하는 움직임: scroll-behavior: smooth(전환·애니메이션 밖), @keyframes(animation이 끄지만 있으면 따로 보기 — 504차: 본 것은 LOOKED 하나)
   for (const d of decls.filter((x) => x.prop === 'scroll-behavior' && /smooth/.test(x.value))) c.see(`${file}:${d.line} ${d.sel} { scroll-behavior: ${d.value} } — 줄이기 블록이 덮지 않는 부드러운 굴림`, false);
-  const frames = [...src.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]);
+  const frames = [...src.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]!).filter((f) => !LOOKED.includes(f));
+  // 본 키프레임을 쓰는 선언은 줄이기를 켜지 않은 묶음 안에만
+  for (const d of decls.filter((x) => moving(x) && LOOKED.some((f) => x.value.includes(f)))) c.see(`${file}:${d.line} ${d.sel} { ${d.prop}: ${d.value} } — ${NO_PREFERENCE} 밖`, d.media === `@media ${NO_PREFERENCE}`);
   c.see(`@keyframes ${frames.join(', ')} — 줄이기 블록 animation: none이 끄는지 따로 보기`, frames.length === 0);
   return { rows, bad: c.bad };
 }

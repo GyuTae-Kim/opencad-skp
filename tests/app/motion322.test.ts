@@ -6,7 +6,7 @@
  *     키(Esc·Space)·3D 누름·휠로 멈춘다,
  * (나) 장면 재생 중 화면 낭독기가 읽을 알림 0 — 패널 아래 띠(버튼 줄이 든 알림 칸 — 251차가 늘 새로 넣음)를 장면마다 다시 넣어 버튼 이름을 장면마다 읽었다(고침:
  *     재생 동안 그 칸의 알림을 끄고 멈추면 켬). 패널을 닫은 고른 것 카드는 같은 글이라 0, 멈춘 뒤 바뀐 글은 그대로 읽힘,
- * (다) 깜박임 0 — styles.css @keyframes·animation 0, 전환은 상태가 바뀔 때만 0.2초 밑, src/app setInterval 0,
+ * (다) 깜박임 0 — styles.css @keyframes·animation은 여는 중 모름 꼴 막대 하나(504차 — 불러오는 동안만, WCAG 2.2.2 Note 4 essential), 전환은 상태가 바뀔 때만 0.2초 밑, src/app setInterval 0,
  * (라) 번쩍임 — 전환·지연 0인 장면(모형 「장면 전환 사용」 끔 + 지연 0)은 0 ms마다 장면(배경·그림 꼴·카메라)을 바꿔 1초에 셋을 훨씬 넘을 수 있었다(고침: 장면 하나 보이는 시간 하한) —
  *     실제 앱에서 그런 모형을 3초 재생해 1초 창마다 장면 바꿈 ≤ 3, 재생은 이어짐.
  * 셈 꼴(알림): liveregion291 꼴 — 칸이 앞 걸음에 트리에 있었고 지금 켜져 있으며(aria-live off 아님) 그 안 마디가 바뀌면 알림, 글과 함께 새로 든 칸은 alert만.
@@ -41,11 +41,12 @@ function perSecond(times: readonly number[]): number {
 // ───────────────────────── 소스 글: 깜박임·번쩍임 ─────────────────────────
 
 describe('322차 소스 글 — 깜박임 0, 장면 바꿈 간격 하한 (다)(라)', () => {
-  it('(다) styles.css에 @keyframes·움직이는 animation 0, 전환은 0.2초 밑(상태가 바뀔 때 한 번), src/app에 setInterval·Web Animations 0', () => {
+  it('(다) styles.css에 @keyframes·움직이는 animation은 여는 중 모름 꼴 막대(bar-slide) 하나, 전환은 0.2초 밑(상태가 바뀔 때 한 번), src/app에 setInterval·Web Animations 0', () => {
     const c = checker();
     const css = readFileSync(join(APP_DIR, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    c.see('@keyframes(스스로 되풀이할 수 있는 움직임)', !/@keyframes/.test(css));
-    for (const m of css.matchAll(/(?:^|[;{\s])animation(?:-[\w-]+)?\s*:\s*([^;}]+)/g)) c.see(`animation: ${m[1]!.trim()}(none만)`, /^none\b/.test(m[1]!.trim()));
+    const frames = [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]);
+    c.see(`@keyframes ${frames.join(', ')}(스스로 되풀이할 수 있는 움직임 — bar-slide 하나만)`, frames.join() === 'bar-slide');
+    for (const m of css.matchAll(/(?:^|[;{\s])animation(?:-[\w-]+)?\s*:\s*([^;}]+)/g)) c.see(`animation: ${m[1]!.trim()}(none·bar-slide만)`, /^(none|bar-slide)\b/.test(m[1]!.trim()));
     const trans = [...css.matchAll(/(?:^|[;{\s])transition\s*:\s*([^;}]+)/g)].map((m) => m[1]!.trim());
     c.see(`시험 틀: 전환 ${trans.length}(다섯 넘게 — 파서)`, trans.length >= 5);
     for (const v of trans) for (const s of v.matchAll(/(\d*\.?\d+)(m?s)\b/g)) c.see(`transition: ${v} — ${s[0]}(0.2초 밑)`, Number(s[1]) / (s[2] === 'ms' ? 1000 : 1) < 0.2);
