@@ -34,7 +34,7 @@ import {
   type TagRow,
 } from './doc';
 import { fmtCount, fmtPt, rgbCss } from './format';
-import { mmPerSceneUnit } from './units';
+import { coordDigits, mmPerSceneUnit } from './units';
 import { hiddenByNodes, type PickMode } from './tree';
 import { fileText as F, mix, nameText, type FileText, type Mixed } from './filetext';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
@@ -298,7 +298,8 @@ export class Panel {
     // 492차: 나무에 Tab으로 들어오면 고른 줄(APG Tree View) — 다시 그린 나무(그릴 때는 고른 표시 전이라 첫 줄이었다)·고르기만 바뀐 나무 모두.
     // 초점이 그 나무 안이면 옮긴 줄 그대로(로빙)
     for (const tree of this.body.querySelectorAll('[role=tree]')) if (!tree.contains(document.activeElement)) roveTree(tree);
-    if (reveal) this.body.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+    // 507차: 고른 줄만(켠 파일 단면 줄도 .sel — 태그·재질 탭에서 3D로 고를 때마다 그 단면 줄로 굴렀다)
+    if (reveal) this.body.querySelector('[data-sel].sel')?.scrollIntoView({ block: 'nearest' });
     this.renderFoot();
   }
 
@@ -352,6 +353,8 @@ export class Panel {
         if (d.panelTab === k) return;
         d.panelTab = k as PanelTab;
         this.render();
+        // 507차: 다른 탭에서 고른 줄은 구성 탭을 열 때 보이게
+        if (k === 'outline') this.refreshSelection(true);
       });
       this.tabsEl.append(b);
     }
@@ -598,7 +601,7 @@ export class Panel {
     if (text.length) {
       // 이름·태그 같은 파일 글은 그대로, 앱 글만 지금 언어로(언어를 바꾸면 다시 그린다)
       lines.push(h('div', {}, h('b', {}, '고른 것 '), h('span', { 'data-i18n-skip': '' }, ...mixNodes(text))));
-      if (d.pick) lines.push(h('div', { class: 'dim' }, `점 ${fmtPt(d.pick.point, 1)}${u ? ` ${u}` : ''}`));
+      if (d.pick) lines.push(h('div', { class: 'dim' }, `점 ${fmtPt(d.pick.point, coordDigits(d.scene.units))}${u ? ` ${u}` : ''}`));
       const n = selectedNode(d, d.selection);
       if (d.tree && n !== null && n >= 0 && d.tree.childCount[n]! > 0 && !d.expanded.has(n) && d.pickMode === 'open')
         lines.push(h('div', { class: 'dim' }, '안쪽 항목을 고르려면 3D에서 두 번 누르거나 목록에서 › 버튼으로 펼치세요.'));

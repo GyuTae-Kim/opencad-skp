@@ -85,6 +85,7 @@ import {
   pushMeasure,
   nodeHiddenForLabels,
   annotationShown,
+  folderHidden,
   tagHidden,
   unitSummary,
   type Selection,
@@ -1991,12 +1992,16 @@ export class SkpViewerApp implements PanelHost {
     d.pick = p;
     const n = selectedNode(d, sel);
     let opened = false;
-    if (d.tree && n !== null && n >= 0)
+    if (d.tree && n !== null && n >= 0) {
       for (const a of nodePath(d.tree, n).slice(0, -1))
         if (!d.expanded.has(a)) {
           d.expanded.add(a);
           opened = true;
         }
+      // 507차: 「더 보기」 뒤에 있어 나무에 없는 줄도 그린다(고른 줄이 든 묶음 — infotab.ts pickedRows)
+      opened ||= !this.panel.el.querySelector(`[data-node="${n}"]`);
+    }
+    d.selection = sel;
     if (opened && d.panelTab === 'outline') this.panel.rerender();
     this.applySelection(sel, true);
   }
@@ -2014,8 +2019,10 @@ export class SkpViewerApp implements PanelHost {
     if (next === undefined) return false;
     d.pick = p;
     d.expanded.add(n);
+    // 507차: 고른 것을 먼저 바꿔야 나무가 그 줄을 그린다(selectPicked와 같게)
+    d.selection = nodeSelection(d, next);
     if (d.panelTab === 'outline') this.panel.rerender();
-    this.applySelection(nodeSelection(d, next), true);
+    this.applySelection(d.selection, true);
     return true;
   }
 
@@ -2419,7 +2426,6 @@ export class SkpViewerApp implements PanelHost {
     else if (kind === 'guides') d.showGuides = on;
     else d.showSectionPlanes = on;
     this.refreshItemVisibility();
-    this.refreshAnnotations();
     this.panel.rerender();
   }
 
@@ -2509,7 +2515,6 @@ export class SkpViewerApp implements PanelHost {
     d.page = index;
     this.applyTagVisibility(false);
     this.refreshItemVisibility();
-    this.refreshAnnotations();
     if (plan.camera) {
       const to = plan.camera;
       this.sceneFit = plan.fit;
@@ -2724,7 +2729,6 @@ export class SkpViewerApp implements PanelHost {
     this.isolatedOn = true;
     this.refreshItemVisibility();
     this.panel.refreshVisibility();
-    this.refreshAnnotations();
     this.refreshToolbar();
   }
 
@@ -2737,7 +2741,6 @@ export class SkpViewerApp implements PanelHost {
     this.isolatedOn = false;
     this.refreshItemVisibility();
     this.panel.refreshVisibility();
-    this.refreshAnnotations();
     this.refreshToolbar();
   }
 
@@ -2842,8 +2845,10 @@ export class SkpViewerApp implements PanelHost {
       v.setHiddenRanges(id, item >= 0 ? hiddenSelection(d, item, null) : null);
     }
     this.rangedIds = next;
-    if (d.selection?.kind === 'node') this.applySelection(d.selection, false);
-    this.refreshMarks();
+    // 507차: 윗단계 항목(outline)도 — 선택 탭 「상태 숨김」 줄이 「모두 보이기」 뒤에도 남았다
+    if (d.selection?.kind === 'node' || d.selection?.kind === 'outline') this.applySelection(d.selection, false);
+    // 507차: 글·치수 라벨도 여기서 맞춘다 — 분리해서 보기·모두 보이기·장면만 맞추고 숨기기 단추·나무 체크·숨긴 형상 보기는 빠져, 숨긴 그룹의 글이 그 자리에 떠 있었다
+    this.refreshAnnotations();
   }
 
   /** 문자·치수 라벨을 보이기 상태(태그·숨긴 노드·켜고 끄기)에 맞춰 다시 그린다 */
@@ -2851,7 +2856,8 @@ export class SkpViewerApp implements PanelHost {
     const d = this.doc;
     const l = this.labels;
     if (!d || !l) return;
-    const hiddenTags = new Set(d.tags.filter((t) => tagHidden(d, t.name)).map((t) => t.name));
+    // 507차: 숨기기마다 부르므로 태그마다 한 번만 본다(tagHidden은 이름으로 태그를 찾아 태그 수의 제곱)
+    const hiddenTags = new Set(d.tags.filter((t) => d.hiddenTags.has(t.name) || folderHidden(d, t.folder)).map((t) => t.name));
     const sec = this.viewer?.section ?? null;
     // 여러 단면: 그룹 안 단면은 그 노드(와 안쪽) 라벨만 자른다
     const t = d.tree;
@@ -3345,6 +3351,7 @@ export class SkpViewerApp implements PanelHost {
     if (!v || !d) return;
     keepAxisSection(d, v);
     // 축 단면은 파일 단면을 대신한다
+    const had = d.fileSections.length;
     d.fileSections = [];
     d.sectionSkipped = { scope: 0, limit: 0 };
     if (!axis) v.setSection(null);
@@ -3352,6 +3359,8 @@ export class SkpViewerApp implements PanelHost {
       const was = d.axisSections?.[axis];
       v.setSectionAxis(axis, was?.t ?? 0.5, { caps: this.caps, outline: true, plane: true, flip: !!was?.flip });
     }
+    // 507차: 패널의 파일 단면 줄도 꺼진 꼴로(줄 누르기·장면은 패널을 다시 그려, 도구 막대로 끄면 줄이 눌린 채·「파일 단면 모두 끄기」가 남았다)
+    if (had && d.panelTab === 'tags') this.panel.rerender();
     this.refreshToolbar();
   }
 
@@ -3388,6 +3397,8 @@ export class SkpViewerApp implements PanelHost {
     this.refreshChrome();
     // 닫으면 패널(또는 가르개) 안 초점은 패널 단추로(44차 — 패널 닫기 단추와 함께 사라졌다)
     if (!on) focusIfLost(this.els.panelBtn);
+    // 507차: 패널을 닫은 채 3D에서 고른 줄도 열 때 보이게(숨은 동안은 굴리지 못한다)
+    else this.panel.refreshSelection(true);
     if (this.viewer && this.doc && this.narrowQuery?.matches) this.afterViewHeightChange(h0);
   }
 
