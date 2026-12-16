@@ -904,7 +904,6 @@
   "채우기: {0}": "Fill: {0}",
   "채우기: 닫힌 것": "Fill: Closed",
   "처음 {0}개만 보입니다.": "Only the first {0} are shown.",
-  "처음 {0}줄만 보입니다. 펼친 노드를 접어 보세요.": "Only the first {0} lines are shown. Try collapsing the expanded nodes.",
   "최근 문서": "Recent documents",
   "최근 문서 목록을 모두 지웁니다(원래 파일은 그대로)": "Clear the whole recent documents list (the original files stay as they are)",
   "최근 문서에서 지우기: {0}": "Remove from recent documents: {0}",

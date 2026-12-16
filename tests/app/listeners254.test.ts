@@ -506,8 +506,9 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
     // 286차: 몸통 밖 — slideNext의 숨은 탭 기다림(A20)
     rest: { row: 'A20', parts: { A: 1 } },
   },
-  // 505차: 나머지 열쇠·사전을 잇는 「… n개 더 보기」 click 1 → 2(칸을 다시 그리면 단추째 바뀜 — 전체 값 보기와 같음)
-  'app/attrview.ts': { slices: [], rest: { row: 'C7', parts: { C: 2 } } },
+  'app/attrview.ts': { slices: [], rest: { row: 'C7', parts: { C: 1 } } },
+  // 505차 속성 사전 「… n개 더 보기」 click — 506차에 정의 표·장면·경고와 함께 쓰는 more.ts로(칸을 다시 그리면 단추째 바뀜 — 전체 값 보기와 같음)
+  'app/more.ts': { slices: [], rest: { row: 'C7', parts: { C: 1 } } },
   'app/exporter.ts': {
     slices: [
       { from: 'export function printImage(', to: 'export class ExportDialog {', row: 'A14·C2', parts: { A: 1, C: 1 } },

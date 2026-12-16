@@ -7,7 +7,7 @@
  * 가짜 fetch가 돌려주는 진짜 Response(갈래마다 시험 안 글·바이트 — 파일 픽스처 0)를 넣고 문서 이름·창 제목·여는 중 덮개 제목·알림·진행 값·해석 요청을 본다.
  * ① 이름: 서버 이름(Content-Disposition filename*=UTF-8''… > filename — 머리 값은 바이트를 latin1 글자로 준 것이라 날 UTF-8은 다시 푼다) > 준 이름 > 주소 끝(%풀기).
  *    마지막 마디만·제어 글자 걷음, 끝이 비면 model.skp, 확장자 없음은 그대로(해석은 확장자를 보지 않는다), 같은 출처 안 넘김은 링크 주소 끝(304차 판단),
- *    UTF-8 아닌 filename*는 읽지 않는다(결정 거리 — 주소 끝)
+ *    UTF-8로 풀리지 않는 filename*는 읽지 않는다(506차 — STEP 352차 꼴: filename, 그것도 없으면 주소 끝), 따옴표 안 이름은 `;`·`\\"`까지 통째로
  * ② 웹 페이지(content-type HTML — 로그인·오류 쪽)는 해석 전에 「받지 못했습니다」·HTTP n text/html, content-type 없는 HTML 몸은 해석기 머리 표지 검사(「SketchUp 파일이 아닙니다」 — 304차 그대로)
  * ③ 받기 진행은 모름 꼴(353차) — gzip 머리와 짧은 Content-Length에도 aria-valuenow 없음, 끊긴 몸은 「받지 못했습니다」
  * ④ 200 아닌 2xx(204·205·206)·304는 「HTTP n」(다 받은 파일이 아니다), 빈 200은 해석기 「파일이 비어 있습니다(0바이트)」(311차), 201·203은 연다
@@ -296,7 +296,11 @@ const NAMES: Case[] = [
   { branch: '①', what: '경로 나눔·제어 글자가 든 filename은 마지막 마디·제어 글자 걷음', reply: ok({ 'content-disposition': `attachment; filename="..\\\\x/b${CTRL}c.skp"` }), open: api('/opencad-skp/dl/4'), want: { doc: 'bc.skp' } },
   { branch: '①', what: '서버 이름이 API가 준 이름보다 앞', reply: ok({ 'content-disposition': 'attachment; filename="server.skp"' }), open: api('/opencad-skp/dl/5', 'given.skp'), want: { doc: 'server.skp' } },
   { branch: '①', what: '서버 이름이 없으면 준 이름', reply: ok(), open: api('/opencad-skp/dl/6', 'given.skp'), want: { doc: 'given.skp' } },
-  { branch: '①', what: 'UTF-8 아닌 filename*는 읽지 않음(주소 끝)', reply: ok({ 'content-disposition': "attachment; filename*=iso-8859-1''caf%E9.skp" }), open: api('/opencad-skp/dl/k.skp'), want: { doc: 'k.skp' } },
+  { branch: '①', what: 'UTF-8로 풀리지 않는 filename*는 읽지 않음(주소 끝)', reply: ok({ 'content-disposition': "attachment; filename*=iso-8859-1''caf%E9.skp" }), open: api('/opencad-skp/dl/k.skp'), want: { doc: 'k.skp' } },
+  // 506차: STEP 352차·NC 341차와 같은 꼴 — 전에는 따옴표 안 `;`에서 이름이 잘리고, 깨진 filename*가 %꼴 그대로 문서 이름이 됐다
+  { branch: '①', what: '따옴표 안 ;이 든 filename은 통째로', reply: ok({ 'content-disposition': 'attachment; filename="A동;1층.skp"'.replace(/[^\x00-\x7f]+/g, latin1) }), open: api('/opencad-skp/dl/6'), want: { doc: 'A동;1층.skp' } },
+  { branch: '①', what: '따옴표 안 \\"(이스케이프한 따옴표)는 따옴표로', reply: ok({ 'content-disposition': 'attachment; filename="12\\" door.skp"; size=9' }), open: api('/opencad-skp/dl/7'), want: { doc: '12" door.skp' } },
+  { branch: '①', what: '깨진 filename*는 filename으로', reply: ok({ 'content-disposition': "attachment; filename*=UTF-8''%ED%95%zz.skp; filename=\"plain.skp\"" }), open: api('/opencad-skp/dl/8'), want: { doc: 'plain.skp' } },
   { branch: '①', what: '끝이 빈 경로는 model.skp', reply: ok(), open: api('/opencad-skp/dl/'), want: { doc: 'model.skp' } },
   { branch: '①', what: '확장자 없음은 그대로', reply: ok(), open: api('/opencad-skp/dl/house'), want: { doc: 'house' } },
   {

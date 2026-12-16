@@ -29,6 +29,7 @@ import { latLonText, northAngleText, shadowTimeText, sunAzimuthText, tzText } fr
 import { fileText as F, isolateText, mix, nameText } from './filetext';
 import { fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
+import { moreBtn } from './more';
 import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, groupSection, hint, keep, loadFail, row, section, selKey, type TabPanel } from './panel';
 import { SEARCH_LIMIT, normalizeQuery, parentPath, searchOutline, searchTree } from './search';
 import { sunForShadow } from './sun';
@@ -39,13 +40,35 @@ import { coreIssueText, warningParts } from './warntext';
 /** 기본 그리기 축(세계 축) — 장면이 기본 축으로 되돌렸을 때 적는다 */
 const WORLD_AXES: SkpAxesMeta = { origin: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 
-/** 정보 탭에 그리는 장면 카드·장면 그림 수(나머지 장면은 장면 탭 줄·PageUp·PageDown으로 — 352차부터 아래에 「처음 N개만 보입니다.」) */
+/** 정보 탭에 처음 그리는 장면 카드·장면 그림·경고 줄 수, 정의 표 줄 수(나머지는 「… n개 더 보기」로 끝까지 — 506차, 전에는 「처음 N개만 보입니다.」 글뿐) */
 const SCENE_CARDS = 200;
 const SCENE_PICTURES = 100;
-/** 정의 표에 그리는 줄 수(나머지 정의는 찾기 칸으로 그 인스턴스를 찾는다 — 352차부터 표 이름 칸 수·「처음 N개만 보입니다.」) */
+const WARN_ROWS = 300;
 const DEF_ROWS = 500;
-/** 352차: 잘라 그린 목록 아래 보이는 잘림 글(구성 탭 한 단계 목록 LIST_LIMIT 글과 같은 틀 — 새 원문 0). 다 그렸으면 null */
-const cutHint = (total: number, shown: number): HTMLElement | null => (total > shown ? hint(`처음 ${fmtCount(shown)}개만 보입니다.`) : null);
+/**
+ * 506차: 보이는 수를 두는 열쇠(문서의 childLimit — 나무 노드·모형 바로 아래(-1)·찾은 줄(-2)과 겹치지 않는 음수. 장면 카드와 장면 그림은 함께 나오지 않음).
+ * 문서에 두어 장면을 눌러 패널을 다시 그려도 이어 본 만큼 그대로
+ */
+const ROWS_KEY = -3;
+const DEFS_KEY = -4;
+const SCENES_KEY = -5;
+const WARNS_KEY = -6;
+/** 506차: 목록을 first개(이어 보았으면 그만큼)까지 그리고 나머지를 잇는 버튼을 돌려준다(다 그렸으면 null). add(i)는 i번째 칸을 넣고 초점을 받을 칸을 돌려준다 */
+function drawList(d: SkpDoc, key: number, first: number, total: number, add: (i: number) => HTMLElement, done?: () => void): HTMLElement | null {
+  const draw = (from: number, to: number): HTMLElement => {
+    const el = add(from);
+    for (let i = from + 1; i < to; i++) add(i);
+    return el;
+  };
+  const shown = Math.min(total, d.childLimit.get(key) ?? first);
+  if (shown) draw(0, shown);
+  return moreBtn(total, shown, CHILD_LIMIT * 5, (from, to) => {
+    d.childLimit.set(key, to);
+    const el = draw(from, to);
+    done?.();
+    return el;
+  });
+}
 /**
  * 352차(WCAG 1.3.1·4.1.2 — NC 338차 꼴): 잘라 그린 목록 줄(나무 줄·찾은 줄·경고 줄)의 전체 수 안 자리. 화면 낭독기는 이것이 없으면 DOM에 있는 줄만 세어
  * 「200개 중 1번째」(자식 1만을 200줄까지 그린 나무)로 읽었다
@@ -187,7 +210,8 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
     // 장면(페이지): 누르면 그 장면의 카메라·숨긴 태그·숨긴 개체·단면·스타일을 적용한다
     const thumbs = new Map(scenes.map((sc) => [sc.path, sc.url] as const));
     const grid = h('div', { class: 'scene-grid' });
-    d.pages.slice(0, SCENE_CARDS).forEach((pg, i) => {
+    const more = drawList(d, SCENES_KEY, SCENE_CARDS, d.pages.length, (i) => {
+      const pg = d.pages[i]!;
       const url = (pg.thumbnail && thumbs.get(pg.thumbnail)) || scenes.find((sc) => sc.name === pg.name)?.url || null;
       const on = d.page === i;
       // 도움말은 장면 이름·설명(파일 글). 이름 칸(.scene-cap)은 번역층이 건너뛰므로 앱 글(이름 없는 장면의 "장면 n" — 149차부터 readPage 표시로 가름·활성)은 여기서 옮긴다
@@ -202,32 +226,33 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
       );
       card.addEventListener('click', () => applyPage(i));
       grid.append(card);
+      return card;
     });
     // 320차: 카드 무리는 제목 이름의 묶음(panel.ts groupSection — 장면 그림도)
-    out.push(groupSection(`장면 ${fmtCount(d.pages.length)}개`, hint('누르면 그 장면으로 바꿉니다(카메라·숨긴 태그·숨긴 개체·단면·스타일·그림자·그리기 축 중 장면이 기억하는 것). PageUp·PageDown으로도 넘깁니다.'), grid, cutHint(d.pages.length, SCENE_CARDS)));
+    out.push(groupSection(`장면 ${fmtCount(d.pages.length)}개`, hint('누르면 그 장면으로 바꿉니다(카메라·숨긴 태그·숨긴 개체·단면·스타일·그림자·그리기 축 중 장면이 기억하는 것). PageUp·PageDown으로도 넘깁니다.'), grid, more));
   } else if (scenes.length) {
     const grid = h('div', { class: 'scene-grid' });
-    for (const sc of scenes.slice(0, SCENE_PICTURES))
-      grid.append(h('figure', { class: 'scene-card', title: sc.name, translate: 'no' }, h('img', { src: sc.url, alt: '', loading: 'lazy', decoding: 'async' }), h('figcaption', {}, sc.name)));
-    out.push(groupSection(`장면 그림 ${fmtCount(scenes.length)}개`, hint('파일 안의 장면 미리보기 그림입니다(장면 목록을 읽지 못한 파일).'), grid, cutHint(scenes.length, SCENE_PICTURES)));
+    const more = drawList(d, SCENES_KEY, SCENE_PICTURES, scenes.length, (i) => {
+      const sc = scenes[i]!;
+      return grid.appendChild(h('figure', { class: 'scene-card', title: sc.name, translate: 'no' }, h('img', { src: sc.url, alt: '', loading: 'lazy', decoding: 'async' }), h('figcaption', {}, sc.name)));
+    });
+    out.push(groupSection(`장면 그림 ${fmtCount(scenes.length)}개`, hint('파일 안의 장면 미리보기 그림입니다(장면 목록을 읽지 못한 파일).'), grid, more));
   }
   const warns = s.warnings ?? [];
   // 54차: 3D 뷰어 코어가 장면을 받으며 빼거나 고쳐 그린 깨진 입력(코어 0.50.0 sceneIssues)을 해석기 경고 뒤로 잇는다
   const issues = d.coreIssues;
   const count = warns.length + issues.length;
+  const warnList = h('ul', { class: 'warns' });
+  // 352차: 줄마다 전체 수 안 자리(화면 낭독기가 「경고 N개 중 M번째」 — 보이는 수는 절 제목, NC 338차 꼴). 506차: 300줄 뒤는 「… n개 더 보기」(전에는 볼 길이 없었다)
+  // 53차: 경고 끝의 꾸러미 항목 이름(재질·스타일 폴더)은 파일 글로 — 앱 글만 옮겨 넣고 번역층은 건너뛴다(언어를 바꾸면 패널이 다시 그린다)
+  const moreWarns = drawList(d, WARNS_KEY, WARN_ROWS, count, (i) =>
+    warnList.appendChild(h('li', { 'data-i18n-skip': '', ...inSet(i + 1, count) }, ...mixNodes(i < warns.length ? warningParts(warns[i]!) : [coreIssueText(issues[i - warns.length]!)]))),
+  );
   out.push(
     section(
       count ? `경고 ${fmtCount(count)}개` : '경고',
-      // 53차: 경고 끝의 꾸러미 항목 이름(재질·스타일 폴더)은 파일 글로 — 앱 글만 옮겨 넣고 번역층은 건너뛴다(언어를 바꾸면 패널이 다시 그린다)
-      count
-        ? h(
-            'ul',
-            { class: 'warns' },
-            // 352차: 잘라 그린 줄(경고 300·코어 고침 100까지)마다 전체 수 안 자리(화면 낭독기가 「경고 N개 중 M번째」 — 보이는 수는 절 제목, NC 338차 꼴)
-            ...warns.slice(0, 300).map((w, k) => h('li', { 'data-i18n-skip': '', ...inSet(k + 1, count) }, ...mixNodes(warningParts(w)))),
-            ...issues.slice(0, 100).map((i, k) => h('li', { 'data-i18n-skip': '', ...inSet(warns.length + k + 1, count) }, ...mixNodes([coreIssueText(i)]))),
-          )
-        : hint('해석기가 남긴 경고가 없습니다.'),
+      count ? warnList : hint('해석기가 남긴 경고가 없습니다.'),
+      moreWarns,
     ),
     section(
       '조작',
@@ -248,7 +273,7 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
 
 // ───────────────────────── 구성(226차에 panel.ts에서 옮김) ─────────────────────────
 
-/** 나무 전체에서 그리는 줄 수 한도 */
+/** 나무 전체에서 처음 그리는 줄 수 한도(펼친 노드가 쌓여 다시 그리기가 저절로 무거워지지 않게 — 506차부터 「더 보기」를 누르면 그만큼 늘어난다) */
 const TREE_ROW_LIMIT = 4000;
 
 /** 나무 상자(APG Tree View — ↑↓·Home·End·→·←, 줄 하나만 Tab 차례·그 줄의 보이기 체크까지). 줄을 누르거나 초점이 오면 그 줄이 Tab 차례 */
@@ -471,22 +496,23 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
 
   const list = treeBox('plist tree', '그룹·컴포넌트 나무');
   const found = h('p', { class: 'hint search-note', hidden: true, 'aria-live': 'polite' });
-  const cutNote = h('p', { class: 'hint', hidden: true }, `처음 ${fmtCount(TREE_ROW_LIMIT)}줄만 보입니다. 펼친 노드를 접어 보세요.`);
   let rows = 0;
-  let cut = false;
+  // 506차: 줄 수 한도에 걸려 멈춘 부모 → 그때까지 그린 아이 수(부모마다 「더 보기」를 둔다 — 전에는 「처음 4,000줄만 … 접어 보세요」 글뿐이라 아이가 4,000을 넘는 부모는 끝까지 볼 길이 없었다)
+  let rowLimit = d.childLimit.get(ROWS_KEY) ?? TREE_ROW_LIMIT;
+  const stopped = new Map<number, number>();
   // 바로 놓인 형상 줄(있으면 모형 바로 아래 첫 줄 — 1단계 자리를 하나 민다)
   const loose = d.outline.find((r) => r.kind === 'loose');
-  const addChildren = (parent: number): void => {
+  // box·from: 「더 보기」를 누르면 그 부모의 from째 아이부터 버튼 자리에 잇는다
+  const addChildren = (parent: number, box: ParentNode = list, from = 0): void => {
     const kids = childrenOf(t, parent);
     const limit = d.childLimit.get(parent) ?? CHILD_LIMIT;
     // 352차: 줄마다 형제 전체 수 안 자리(inSet — 자식 1만을 200줄까지 그려도 「1만 개 중 1번째」, 「더 보기」는 다음 아이의 자리)
     const off = parent < 0 && loose ? 1 : 0;
-    for (let k = 0; k < kids.length; k++) {
-      if (rows >= TREE_ROW_LIMIT) {
-        cut = true;
-        return;
-      }
-      if (k >= limit) {
+    for (let k = from; k < kids.length; k++) {
+      const n = kids[k]!;
+      const full = rows >= rowLimit;
+      if (full || k >= limit) {
+        if (full) stopped.set(parent, k);
         // 나무 안 줄이라 treeitem(단추라 Enter·Space는 그대로 누르기)
         const more = h(
           'button',
@@ -494,27 +520,35 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
           `… ${fmtCount(kids.length - k)}개 더 보기`,
         );
         more.addEventListener('click', () => {
-          // 키보드로 누른 이 버튼이 끝까지 펼쳐(또는 나무 줄 수 한도로) 다시 그려지지 않으면 새로 나온 첫 줄로(193차 — APG Tree View 로빙은 나무 상자 focusin, WCAG 2.4.3:
-          // 패널 다시 그리기의 refocus는 버튼 차례 열쇠라 아래 다른 부모의 버튼·아래 띠 버튼·문서로 갔다). 초점이 이 버튼에 없었거나 같은 부모의 버튼이 남으면 그대로
+          // 키보드로 누른 초점은 새로 나온 첫 줄로(193차 — 로빙은 나무 상자 focusin, WCAG 2.4.3. 506차부터 버튼이 남아도 — 352차 찾은 줄 꼴: 버튼은 이은 줄 아래
+          // 화면 밖으로 밀린다). 초점이 이 버튼에 없었으면 그대로
           const had = document.activeElement === more;
-          d.childLimit.set(parent, limit + CHILD_LIMIT * 5);
-          p.rerender();
-          if (had && !p.body.querySelector(`[data-more="${parent}"]`)) p.body.querySelector<HTMLElement>(`[data-node="${kids[limit]}"]`)?.focus({ preventScroll: true });
+          // 506차: 한도에 걸린 다른 부모는 지금 자리에 멈춰 두고(늘린 줄을 누른 부모가 쓰게) 줄 수 한도를 늘린다. 다시 그려도 그대로이게 문서에 둔다
+          stopped.delete(parent);
+          for (const [q, at] of stopped) d.childLimit.set(q, at);
+          d.childLimit.set(parent, k + CHILD_LIMIT * 5);
+          d.childLimit.set(ROWS_KEY, (rowLimit = Math.max(rowLimit, rows + CHILD_LIMIT * 5)));
+          // 506차: 이 버튼 자리에 새 줄만 잇는다(전에는 탭을 통째로 다시 그려, 보인 줄이 많을수록 한 번 누르기가 느렸다)
+          const next = document.createDocumentFragment();
+          addChildren(parent, next, k);
+          more.replaceWith(next);
+          p.refreshSelection();
+          p.refreshVisibility();
+          if (had) list.querySelector<HTMLElement>(`[data-node="${n}"]`)?.focus({ preventScroll: true });
         });
-        list.append(more);
+        box.append(more);
         return;
       }
-      const n = kids[k]!;
-      list.append(nodeRow(p, d, t, n, k + 1 + off, kids.length + off));
+      box.append(nodeRow(p, d, t, n, k + 1 + off, kids.length + off));
       rows++;
-      if (d.expanded.has(n)) addChildren(n);
+      if (d.expanded.has(n)) addChildren(n, box);
     }
   };
   // 찾는 글이 있으면 맞는 노드만 한 줄씩(경로와 함께), 없으면 나무
   const fill = (typed = false): void => {
     list.innerHTML = '';
     rows = 0;
-    cut = false;
+    stopped.clear();
     // 찾은 노드도 한 단계 나무 줄(같은 키로 오르내린다)
     if (normalizeQuery(d.outlineQuery)) {
       // 352차: 찾은 노드는 모두 쥐고(한도 없이) 보이는 줄만 나눠 그린다(foundShown·foundMore), 줄마다 찾은 수 안 자리
@@ -523,12 +557,10 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
       res.nodes.slice(0, shown).forEach((n, i) => list.append(searchRow(p, d, t, n, i + 1, res.total)));
       foundMore(list, d, shown, res.total, fill);
       putFound(found, foundText(res.total, shown), typed);
-      cutNote.hidden = true;
     } else {
       putFound(found, null, typed);
       if (loose) list.append(outlineRow(p, d, loose, 1, t.rootCount + 1));
       addChildren(-1);
-      cutNote.hidden = !cut;
     }
     p.refreshSelection();
     p.refreshVisibility();
@@ -546,7 +578,7 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
     notes.push(`그리기가 느려지지 않게 ${t.splitDepth}단계까지만 따로 메시를 나누고, 더 깊은 항목은 메시 안 구간으로 숨기고 강조합니다.`);
   if (t.runsDropped) notes.push('항목이 너무 많아 3D에서 깊은 단계를 눌러 고르지는 못합니다.');
   // 문장마다 줄을 바꿔 잇는다(번역층이 줄마다 옮긴다 — 빈칸으로 이으면 첫 문장의 틀이 뒤 문장까지 잡아 한국어로 남았다). 줄바꿈은 빈칸으로 보인다
-  p.body.append(section(`그룹·컴포넌트 ${fmtCount(t.count)}개`, bar, searchBox(d, fill), hint(notes.join('\n')), found, list, cutNote));
+  p.body.append(section(`그룹·컴포넌트 ${fmtCount(t.count)}개`, bar, searchBox(d, fill), hint(notes.join('\n')), found, list));
   renderDefinitions(p, d, defs, '컴포넌트 정의별 개수(모든 단계)');
 }
 
@@ -745,10 +777,10 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, si
 function renderDefinitions(p: TabPanel, d: SkpDoc, defs: { name: string; count: number }[], title: string): void {
   if (!defs.length) return;
   const tbody = h('tbody');
-  // 352차: 잘라 그렸으면 표 전체 줄 수(머리 줄 + 정의 수)와 줄마다 자리(aria-rowcount·aria-rowindex — 화면 낭독기가 DOM 줄 수 501이 아닌 전체를 읽는다), 표 아래 잘림 글
+  // 352차: 나눠 그리면 표 전체 줄 수(머리 줄 + 정의 수)와 줄마다 자리(aria-rowcount·aria-rowindex — 화면 낭독기가 DOM 줄 수 501이 아닌 전체를 읽는다). 506차: 500줄 뒤는 「… n개 더 보기」
   const cut = defs.length > DEF_ROWS;
-  let at = 1;
-  for (const x of defs.slice(0, DEF_ROWS)) {
+  const add = (i: number): HTMLElement => {
+    const x = defs[i]!;
     const img = componentImage(d, x.name);
     // 누르면 이 정의의 인스턴스를 모두 고른다(SketchUp 컴포넌트 창의 "인스턴스 고르기"), 두 번 누르면 그것들에 맞춰 본다
     const sel: Selection = { kind: 'definition', name: x.name };
@@ -757,7 +789,7 @@ function renderDefinitions(p: TabPanel, d: SkpDoc, defs: { name: string; count: 
     const tr = keep(
       h(
         'tr',
-        { class: 'pick', 'aria-rowindex': cut ? ++at : null, 'data-sel': selKey(sel), title: mixText(mix`누르면 "${name}" 인스턴스 ${fmtCount(x.count)}개를 모두 고릅니다 · 두 번 누르면 맞춰 보기`) },
+        { class: 'pick', 'aria-rowindex': cut ? i + 2 : null, 'data-sel': selKey(sel), title: mixText(mix`누르면 "${name}" 인스턴스 ${fmtCount(x.count)}개를 모두 고릅니다 · 두 번 누르면 맞춰 보기`) },
         h(
           'td',
           {},
@@ -769,7 +801,10 @@ function renderDefinitions(p: TabPanel, d: SkpDoc, defs: { name: string; count: 
     );
     bindPick(p, tr, d, sel);
     tbody.append(tr);
-  }
+    return tr.querySelector('button')!;
+  };
+  // 이은 줄에도 고른 표시(눌림)를 맞춘다
+  const more = drawList(d, DEFS_KEY, DEF_ROWS, defs.length, add, () => p.refreshSelection());
   // 320차: 표 이름은 절 제목(WCAG 1.3.1 — 머리 칸은 있어도 이름이 없어 표 목록·표에 들어갈 때 무슨 표인지 들리지 않았다). id는 그릴 때마다 차례로(문서에 하나)
   const id = `defs-${++defsSeq}`;
   const sec = section(
@@ -781,7 +816,7 @@ function renderDefinitions(p: TabPanel, d: SkpDoc, defs: { name: string; count: 
       h('thead', {}, h('tr', { 'aria-rowindex': cut ? 1 : null }, h('th', {}, '정의'), h('th', { class: 'num' }, '개수'))),
       tbody,
     ),
-    cutHint(defs.length, DEF_ROWS),
+    more,
   );
   sec.querySelector('h3')!.id = id;
   p.body.append(sec);

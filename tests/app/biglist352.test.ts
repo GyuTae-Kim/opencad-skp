@@ -5,7 +5,7 @@
  * (Panel — 탭 몸통 조각 infotab.ts)에 그려 DOM 마디 수가 항목 수에 비례하는지 세고(표 .runtime/r352/biglist-table.md와 같음), 잘라 그린 목록은
  * ② 화면 낭독기가 전체 수와 지금 자리를 아는지(나무 줄·목록 줄 aria-setsize·aria-posinset, 표 aria-rowcount·aria-rowindex, 보이는 「처음 N개만 보입니다.」),
  * ③ 끝까지 닿는지(찾은 줄 「… n개 더 보기」 — 키보드 End·누름), ④ 찾은 결과 수를 자르는 한도가 없는지(2026-11-02 사용자 「처리는 로컬이니 파일 크기로
- * 거절하거나 자르지 말 것」 — 보이는 줄만 나눠 그리는 것은 다르다) 단언한다. 어긴 것 목록 전체를 메시지로 낸다.
+ * 거절하거나 자르지 말 것」 — 보이는 줄만 나눠 그리는 것은 다르다) 단언한다. 506차: 정의 표·장면 카드·장면 그림·경고·구성 나무(줄 4,000)도 「… n개 더 보기」로 끝까지. 어긴 것 목록 전체를 메시지로 낸다.
  * 문서는 시험 안에서 만든다(rowDoc에 넓은 나무·장면·경고·태그·재질을 얹음 — 파일 픽스처 0). 가볍게(로컬 3초 안 목표) — 3D 코어 없이 패널만.
  */
 import { readFileSync } from 'node:fs';
@@ -113,6 +113,8 @@ const tab = (p: Panel, d: SkpDoc, t: SkpDoc['panelTab']): void => {
 };
 /** 제목이 head에 맞는 절 */
 const sec = (p: Panel, head: RegExp): HTMLElement | undefined => [...p.el.querySelectorAll<HTMLElement>('section')].find((s) => head.test(s.querySelector('h3')?.textContent ?? ''));
+/** 그 목록이 든 절의 「… n개 더 보기」(506차 — more.ts) */
+const moreOf = (el: Element | null | undefined): HTMLButtonElement | null => el?.closest('section')?.querySelector<HTMLButtonElement>(':scope > .more-btn') ?? null;
 const treeItems = (p: Panel): HTMLElement[] => [...p.el.querySelectorAll<HTMLElement>('[role=tree] [role=treeitem]')];
 
 describe('352차 (가)(나) 목록 표 — 1천·1만 두 크기의 줄 수·DOM 마디 수', () => {
@@ -182,7 +184,7 @@ describe('352차 (가)(나) 목록 표 — 1천·1만 두 크기의 줄 수·DOM
 });
 
 describe('352차 ② 잘라 그린 목록의 전체 수·지금 자리', () => {
-  it('나무 줄·「더 보기」·찾은 줄(aria-setsize·aria-posinset), 정의 표(aria-rowcount·aria-rowindex·「처음 500개만」), 장면 카드(「처음 200개만」), 경고 줄 — 1만', () => {
+  it('나무 줄·「더 보기」·찾은 줄(aria-setsize·aria-posinset), 정의 표(aria-rowcount·aria-rowindex·「… n개 더 보기」), 장면 카드(「… n개 더 보기」), 경고 줄 — 1만', () => {
     const n = 10000;
     const bad: string[] = [];
     const see = (what: string, ok: boolean): void => void (ok || bad.push(what));
@@ -200,7 +202,7 @@ describe('352차 ② 잘라 그린 목록의 전체 수·지금 자리', () => {
     see(`정의 표 aria-rowcount ${table.getAttribute('aria-rowcount')}`, table.getAttribute('aria-rowcount') === String(n + 1));
     see(`정의 표 머리 줄 aria-rowindex ${trs[0]?.getAttribute('aria-rowindex')}`, trs[0]?.getAttribute('aria-rowindex') === '1');
     see(`정의 표 끝 줄 aria-rowindex ${trs.at(-1)?.getAttribute('aria-rowindex')}`, trs.at(-1)?.getAttribute('aria-rowindex') === '501');
-    see('정의 표 절 「처음 500개만 보입니다.」', !!table.closest('section')?.textContent?.includes(`처음 ${ko(500)}개만 보입니다.`));
+    see('정의 표 절 「… n개 더 보기」', moreOf(table)?.textContent === `… ${ko(n - 500)}개 더 보기`);
     d.outlineQuery = '부품';
     p.rerender();
     const found = treeItems(p);
@@ -211,7 +213,7 @@ describe('352차 ② 잘라 그린 목록의 전체 수·지금 자리', () => {
     see(`찾은 수 글 ${p.el.querySelector('.search-note')?.textContent}`, p.el.querySelector('.search-note')?.textContent === `찾은 항목 ${ko(n)}개 중 처음 ${ko(500)}개`);
     d.outlineQuery = '';
     tab(p, d, 'info');
-    see('장면 절 「처음 200개만 보입니다.」', !!p.el.querySelector('.scene-grid')?.closest('section')?.textContent?.includes(`처음 ${ko(200)}개만 보입니다.`));
+    see('장면 절 「… n개 더 보기」', moreOf(p.el.querySelector('.scene-grid'))?.textContent === `… ${ko(n - 200)}개 더 보기`);
     const li = [...p.el.querySelectorAll('ul.warns > li')];
     see(`경고 첫 줄 ${pos(li[0])}`, pos(li[0]) === `1/${n}`);
     see(`경고 끝 줄 ${pos(li.at(-1))}`, pos(li.at(-1)) === `300/${n}`);
@@ -238,10 +240,10 @@ describe('352차 ② 잘라 그린 목록의 전체 수·지금 자리', () => {
     const s = bigDoc(100);
     const q = stage(s, 'outline');
     see(`작은 정의 표 aria-rowcount ${q.el.querySelector('table.ptable')?.getAttribute('aria-rowcount')}`, !q.el.querySelector('table.ptable')?.hasAttribute('aria-rowcount'));
-    see('작은 정의 표 「처음 …개만」 없음', !q.el.textContent!.includes('개만 보입니다.'));
+    see('작은 정의 표 잘림 글·「더 보기」 없음', !/개만 보입니다|더 보기/.test(q.el.textContent!));
     see(`작은 나무 부품 줄 ${pos(treeItems(q)[2])}`, pos(treeItems(q)[2]) === '1/100');
     tab(q, s, 'info');
-    see('작은 장면 절 「처음 …개만」 없음', !q.el.textContent!.includes('개만 보입니다.'));
+    see('작은 장면 절 잘림 글·「더 보기」 없음', !/개만 보입니다|더 보기/.test(q.el.textContent!));
     expect(bad, bad.join('\n')).toEqual([]);
   });
 });
@@ -274,5 +276,72 @@ describe('352차 ③④ 찾은 줄은 모두 쥐고 「… n개 더 보기」로
       await vi.waitFor(() => expect(treeItems(p), `${what}: 새로 치면 처음부터`).toHaveLength(SEARCH_LIMIT + 1), { timeout: 3000, interval: 10 });
       p.el.remove();
     }
+  });
+});
+
+// 구성 나무 줄 4,000은 kbd.test.ts(193차 묶음)가 본다
+describe('506차 정의 표·장면 카드·장면 그림·경고도 「… n개 더 보기」로 끝까지(전에는 「처음 N개만 보입니다」 글뿐이거나 글도 없이 잘림)', () => {
+  const N = 1300;
+  /** 끝까지 누른다 — 누를 때마다 초점이 새로 보인 첫 칸(처음 그린 수 자리)으로 가는지 보고, 끝 줄 수를 돌려준다 */
+  function toEnd(list: Element, what: string, bad: string[]): number {
+    for (let guard = 0; guard < 10 && moreOf(list); guard++) {
+      const b = moreOf(list)!;
+      const had = list.children.length;
+      b.focus();
+      b.click();
+      const at = document.activeElement;
+      const want = list.children[had];
+      if (at !== want && !want?.contains(at)) bad.push(`${what}: ${had}줄 뒤 누름 — 초점 ${at?.tagName}.${at?.className}`);
+    }
+    return list.children.length;
+  }
+
+  it(`정의 표 ${N}: 끝 줄까지(aria-rowindex)·이은 줄도 고른 표시, 다시 그려도 그대로`, () => {
+    const bad: string[] = [];
+    const d = bigDoc(N);
+    d.selection = { kind: 'definition', name: `정의 ${N}` };
+    const p = stage(d, 'outline');
+    const body = (): Element => p.el.querySelector('table.ptable tbody')!;
+    expect(body().children.length).toBe(500);
+    expect([toEnd(body(), '정의 표', bad), bad]).toEqual([N, []]);
+    const last = [...body().children].find((r) => r.textContent!.startsWith(`정의 ${N}`))!;
+    expect([last.classList.contains('sel'), last.querySelector('button')!.getAttribute('aria-pressed')]).toEqual([true, 'true']);
+    expect([p.el.querySelector('table.ptable')!.getAttribute('aria-rowcount'), body().lastElementChild!.getAttribute('aria-rowindex')]).toEqual([String(N + 1), String(N + 1)]);
+    p.rerender();
+    expect(body().children.length).toBe(N);
+    p.el.remove();
+  });
+
+  it(`장면 카드 ${N}(이름·누르면 그 장면)·경고 ${N}(+ 코어 고침 — 전체 수 안 자리)·장면 그림 ${N}`, () => {
+    const bad: string[] = [];
+    const d = bigDoc(N);
+    d.coreIssues = [{ code: 'positions', count: 1234 }] as unknown as SkpDoc['coreIssues'];
+    const applied: number[] = [];
+    const p = new Panel({ ...host(), applyPage: (i: number) => void applied.push(i) });
+    document.body.append(p.el);
+    p.el.hidden = false;
+    d.panelTab = 'info';
+    p.show(d);
+    const grid = (): Element => p.el.querySelector('.scene-grid')!;
+    const warns = (): Element => p.el.querySelector('ul.warns')!;
+    expect([grid().children.length, warns().children.length]).toEqual([200, 300]);
+    expect([toEnd(grid(), '장면 카드', bad), toEnd(warns(), '경고', bad), bad]).toEqual([N, N + 1, []]);
+    (grid().lastElementChild as HTMLElement).click();
+    expect([applied, grid().lastElementChild!.textContent]).toEqual([[N - 1], `장면 ${N}번`]);
+    expect([pos(warns().children[N - 1]), pos(warns().lastElementChild)]).toEqual([`${N}/${N + 1}`, `${N + 1}/${N + 1}`]);
+    expect(warns().lastElementChild!.textContent).toContain('좌표가 깨진 정점 1,234개');
+    // 장면을 누르면 패널이 다시 그려진다 — 이어 본 만큼 그대로
+    p.rerender();
+    expect([grid().children.length, warns().children.length]).toEqual([N, N + 1]);
+    p.el.remove();
+    // 장면 목록을 읽지 못한 파일: 장면 그림만
+    const e = bigDoc(1);
+    e.pages = [];
+    e.images = { scenes: Array.from({ length: N }, (_, i) => ({ name: `그림 ${i + 1}`, path: `s${i}`, url: 'data:,' })), components: new Map(), materials: new Map() } as never;
+    const q = stage(e, 'info');
+    const pics = q.el.querySelector('.scene-grid')!;
+    expect(pics.children.length).toBe(100);
+    expect([toEnd(pics, '장면 그림', bad), bad, pics.lastElementChild!.textContent]).toEqual([N, [], `그림 ${N}`]);
+    q.el.remove();
   });
 });
