@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { skpToScene } from '../src/index';
 import { inflateRaw, inflateRawPartial } from '../src/inflate';
 import { readModelDat } from '../src/model';
-import { buildSceneParts } from '../src/scene';
+import { MAX_TREE_NODES, buildSceneParts } from '../src/scene';
 import { readZipDirectory, scanZipLocal } from '../src/zip';
 import { IDENTITY13, base, concat, edge, entities, face, instance, modelDat, skpFile, tlv, u16, u32, vertex } from './build';
 
@@ -217,8 +217,8 @@ describe('순환·불어나는 컴포넌트', () => {
     expect(parts.stats.placements).toBe(50_000);
     expect(parts.limited).toBe(true);
     expect(parts.warnings.some((w) => w.includes('인스턴스 배치가 너무 많아'))).toBe(true);
-    // 나무는 노드 한도에서 단계 단위로 잘린다
-    expect(parts.tree!.count).toBeLessThanOrEqual(50_000);
+    // 나무는 노드 한도(504차부터 50만)에서 단계 단위로 잘린다
+    expect(parts.tree!.count).toBeLessThanOrEqual(MAX_TREE_NODES);
     expect(parts.tree!.unlisted).toBe(true);
     expect(progress.length).toBeGreaterThan(3);
   });

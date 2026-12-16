@@ -101,8 +101,12 @@ const MAX_DEPTH = 64;
 const F32_MAX = 3.4028234663852886e38;
 /** outline으로 따로 나눌 윗단계 인스턴스 수 기본 한도(그리기 호출 수 보호) */
 export const MAX_OUTLINE_ENTRIES = 1000;
-/** 나무에 넣는 노드 수 한도(넓이 우선, 단계 단위로 자른다) */
-export const MAX_TREE_NODES = 50_000;
+/**
+ * 나무에 넣는 노드 수 한도(넓이 우선, 단계 단위로 자른다). 504차: 5만에서 50만으로 — SketchUp Outliner는 모든 인스턴스를 보이는데(SketchUp 포럼 — 인스턴스 약 13만 모형),
+ * 여기서는 단계째 잘라 360 × 360 겹 모형(노드 129,960)은 첫 단계 360줄만 남았다. 이제 서로 불어나는 깨진 파일 보호로만 둔다(펼침 한도 MAX_PLACEMENTS와 같은 뜻)
+ * (잰 값: 노드 50만이면 만들기 +0.8초, 형식 배열 12 → 52 MB — 구간 수는 나무에 넣지 않아도 같다 — README 504차)
+ */
+export const MAX_TREE_NODES = 500_000;
 /** 깊은 단계까지 나눌 때 그물·모서리 항목 수 어림 한도(= 그리기 호출 수 어림) */
 export const MAX_SPLIT_ITEMS = 3000;
 /**
