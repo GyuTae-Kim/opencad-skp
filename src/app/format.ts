@@ -104,18 +104,22 @@ export function baseName(name: string): string {
 /**
  * 355차: 주소로 받은 파일 이름 — 서버 이름(Content-Disposition의 filename*=UTF-8''… > filename) > 주소 경로 끝(%풀기). 못 정하면 ''.
  * 머리 값은 브라우저가 바이트를 latin1 글자로 주므로 날 UTF-8 filename은 다시 UTF-8로 푼다(풀리지 않으면 그대로 — latin1 이름).
- * 마지막 마디만(경로 나눔 앞은 버림)·제어 글자는 걷는다. UTF-8 아닌 filename*는 읽지 않는다
+ * 마지막 마디만(경로 나눔 앞은 버림)·제어 글자는 걷는다. 506차(STEP 352차 꼴): 따옴표 안 이름은 `;`·`\"`까지 통째로(전에는 `;`에서 잘림), filename*가 UTF-8로
+ * 풀리지 않으면(깨진 %·다른 문자 집합 — RFC 8187은 보내는 쪽에 UTF-8만 둠) filename, 그것도 없으면 주소 끝
  */
 export function downloadName(cd: string | null, path: string): string {
-  const star = /filename\*\s*=\s*utf-8'[^']*'([^;\s]+)/i.exec(cd ?? '');
-  const plain = /filename\s*=\s*"?([^";]*)/i.exec(cd ?? '');
-  let v = star?.[1] ?? plain?.[1] ?? path;
-  try {
-    v = decodeURIComponent(star || !plain ? v : escape(v));
-  } catch {
-    /* 풀리지 않으면 그대로 */
-  }
-  return baseName(v).replace(/[\x00-\x1f\x7f]/g, '').trim();
+  const star = /filename\*\s*=\s*[^']*'[^']*'([^;\s]+)/i.exec(cd ?? '')?.[1];
+  const m = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|"?([^";]+))/i.exec(cd ?? '');
+  const plain = m?.[1]?.replace(/\\(["\\])/g, '$1') ?? m?.[2];
+  const open = (v: string, bad: string): string => {
+    try {
+      return decodeURIComponent(v);
+    } catch {
+      return bad;
+    }
+  };
+  const name = (v: string): string => baseName(v).replace(/[\x00-\x1f\x7f]/g, '').trim();
+  return (star && name(open(star, ''))) || (plain && name(open(escape(plain), plain))) || name(open(path, path));
 }
 
 /** 파일 이름의 확장자(소문자, 점 없이). 없으면 '' */

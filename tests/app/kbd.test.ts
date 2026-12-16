@@ -1355,7 +1355,7 @@ describe('나무 「더 보기」를 끝까지 펼쳐 그 버튼이 사라지면
     b.click();
   };
 
-  it('「더 보기」에 초점이 있을 때 끝까지 펼쳐(또는 나무 줄 수 한도 4,000줄로) 그 버튼이 다시 그려지지 않으면 새로 나온 첫 줄(로빙 tabindex 0), 남으면 같은 버튼 그대로', () => {
+  it('「더 보기」에 초점이 있을 때 누르면 새로 나온 첫 줄로(로빙 tabindex 0) — 버튼이 사라지든(193차) 남든(506차 — 나무 줄 수 한도 4,000줄에 걸려도 남음)', () => {
     expect(CHILD_LIMIT).toBe(200);
     // 부모 P0(노드 0 — 아이 2~2201, 한 번 누른 꼴로 1,200개까지 보임)·P1(노드 1 — 아이 2202~5201)
     const s = stage(2200, 3000);
@@ -1370,19 +1370,46 @@ describe('나무 「더 보기」를 끝까지 펼쳐 그 버튼이 사라지면
     expect(s.more()).toHaveLength(1);
     expect(document.activeElement).toBe(s.row(1202));
     s.roving(s.row(1202));
-    // ② P1 「더 보기」: 끝이 아님(1,200 < 3,000, 줄 3,402 < 4,000) → 같은 차례의 새 「더 보기」(1,800개) 그대로 — 패널 refocus
+    // ② P1 「더 보기」: 끝이 아님(1,200 < 3,000, 줄 3,402 < 4,000) → 「더 보기」(1,800개)가 이은 줄 아래 남고 초점은 새로 나온 첫 줄(노드 2202 + 200).
+    //    506차 전에는 그 버튼 그대로 — 1,000줄 아래 화면 밖
     press(s.more()[0]!);
     expect(s.more()).toHaveLength(1);
-    expect(document.activeElement).toBe(s.more()[0]);
+    expect(document.activeElement).toBe(s.row(2402));
     expect(s.more()[0]!.textContent).toContain(`${(1800).toLocaleString('ko-KR')}개`);
-    s.roving(s.more()[0]!);
-    // ③ 다시 누름: 끝은 아니지만(2,200 < 3,000) P1 아이 앞 줄이 2,202라 1,798번째 아이에서 나무 줄 수 한도(4,000줄)에 걸려 「더 보기」를 그리지 않음 → 사라짐
-    //    → 새로 나온 첫 줄(노드 2202 + 1,200). 고치기 전: 뒤에 button.mini-btn이 없어 문서(body)로
+    s.roving(s.row(2402));
+    // ③ 다시 누름: 끝은 아님(2,200 < 3,000) — 누를 때 줄 수 한도가 함께 늘어(줄 3,402 + 1,000) 「더 보기」(800개)가 남고 초점은 새로 나온 첫 줄(노드 2202 + 1,200).
+    //    506차 전: 1,798번째 아이에서 줄 수 한도(4,000줄)에 걸려 「더 보기」 없이 「처음 4,000줄만」 글뿐 — 나머지 아이를 볼 길이 없었다
+    press(s.more()[0]!);
+    expect(s.more()).toHaveLength(1);
+    expect(s.items()).toHaveLength(4402 + 1);
+    expect(s.more()[0]!.textContent).toContain('800개');
+    expect(document.activeElement).toBe(s.row(3402));
+    // ④ 끝까지: 버튼이 사라지고 새로 나온 첫 줄(노드 2202 + 2,200)
     press(s.more()[0]!);
     expect(s.more()).toHaveLength(0);
-    expect(s.items()).toHaveLength(4000);
-    expect(document.activeElement).toBe(s.row(3402));
-    s.roving(s.row(3402));
+    expect(s.items()).toHaveLength(2 + 2200 + 3000);
+    expect(document.activeElement).toBe(s.row(4402));
+    s.roving(s.row(4402));
+  });
+
+  it('506차: 줄 수 한도에 걸리면 열린 부모마다 「더 보기」가 남고, 누른 부모의 새 줄이 보이며 다른 부모는 그 자리에 멈춘다 — 끝까지 볼 길', () => {
+    // 부모 P0(노드 0 — 아이 60)·P1(노드 1 — 아이 60). 한도는 작은 값으로(문서 childLimit의 -3 — infotab.ts ROWS_KEY, 처음 값 4,000은 위 시험)
+    const s = stage(60, 60);
+    s.d.childLimit.set(-3, 50);
+    s.panel.show(s.d);
+    const texts = (): (string | null)[] => s.more().map((b) => b.textContent);
+    // 줄 50(P0 + 아이 49) 뒤: P0의 나머지 11, 모형 바로 아래의 나머지 1(P1)
+    expect([s.items().length, texts()]).toEqual([52, ['… 11개 더 보기', '… 1개 더 보기']]);
+    // 모형 바로 아래 버튼을 누르면 P1과 그 아이가 보이고 P0는 49에서 멈춘 채
+    press(s.more()[1]!);
+    expect([s.items().length, texts()]).toEqual([1 + 49 + 1 + 1 + 60, ['… 11개 더 보기']]);
+    expect(document.activeElement).toBe(s.row(1));
+    press(s.more()[0]!);
+    expect([s.items().length, texts()]).toEqual([2 + 120, []]);
+    expect(document.activeElement).toBe(s.row(2 + 49));
+    // 통째로 다시 그려도 이어 본 만큼 그대로
+    s.panel.rerender();
+    expect([s.items().length, texts()]).toEqual([2 + 120, []]);
   });
 
   it('초점이 「더 보기」에 없으면(3D 보기·다른 줄 — Safari 누르기는 버튼에 초점을 주지 않는다) 끝까지 펼쳐도 그 자리 그대로 — 앱은 「더 보기」 click 한 자리에서', () => {
@@ -1394,7 +1421,7 @@ describe('나무 「더 보기」를 끝까지 펼쳐 그 버튼이 사라지면
     s.more()[0]!.click();
     expect(s.more()).toHaveLength(0);
     expect(document.activeElement).toBe(s.view);
-    // 다른 줄에 초점이 있는 채 누름 → 같은 줄 그대로(패널 refocus가 data-node 열쇠로 되찾음 — 새 첫 줄로 끌어오지 않음)
+    // 다른 줄에 초점이 있는 채 누름 → 같은 줄 그대로(506차부터 새 줄만 이어 그 줄 마디도 그대로 — 새 첫 줄로 끌어오지 않음)
     s.d.childLimit.clear();
     s.panel.rerender();
     expect(s.more()).toHaveLength(1);
@@ -1402,18 +1429,19 @@ describe('나무 「더 보기」를 끝까지 펼쳐 그 버튼이 사라지면
     s.more()[0]!.click();
     expect(s.more()).toHaveLength(0);
     expect(document.activeElement).toBe(s.row(6));
-    // 원문: 「더 보기」에 부모 열쇠 data-more(다시 그린 본문에 같은 부모의 「더 보기」가 있는지 — 끝 셈만으로는 줄 수 한도를 놓친다),
-    // click은 다시 그리기 앞에 초점이 그 버튼인지 보아 두고 뒤에 버튼이 없으면 새로 나온 첫 줄(누르기 전 limit 자리 아이)로 — 스크롤은 그대로
+    // 원문: 「더 보기」에 부모 열쇠 data-more, click은 새 줄을 잇기 앞에 초점이 그 버튼인지 보아 두고 버튼 자리에 새 줄만 잇는다(탭을 다시 그리지 않음 — 506차) 뒤 새로 나온 첫 줄(n)로 — 스크롤은 그대로
     // (226차: 구성 탭 나무는 탭 몸통 조각 infotab.ts로 옮겼다 — 패널 메서드의 this.rerender·this.body가 패널 몫 p.rerender·p.body, 들여쓰기 한 단계 얕음.
     // 나무 상자·로빙 가져오기(rove·treeKeys)도 함께 옮겨 panel.ts의 kbd 가져오기에서 빠짐)
     const pan = readFileSync(resolve(__dirname, '../../src/app/infotab.ts'), 'utf8');
     const add = pan.slice(pan.indexOf('  const addChildren = '), pan.indexOf('  // 찾는 글이 있으면'));
     expect(add).toMatch(/\{ class: 'mini-btn more-btn', role: 'treeitem', 'aria-level': [^\n]*, 'data-more': String\(parent\), style: /);
-    expect(add).toMatch(
-      /more\.addEventListener\('click', \(\) => \{\n(\s*\/\/[^\n]*\n)*\s*const had = document\.activeElement === more;\n\s*d\.childLimit\.set\(parent, limit \+ CHILD_LIMIT \* 5\);\n\s*p\.rerender\(\);\n\s*if \(had && !p\.body\.querySelector\(`\[data-more="\$\{parent\}"\]`\)\) p\.body\.querySelector<HTMLElement>\(`\[data-node="\$\{kids\[limit\]\}"\]`\)\?\.focus\(\{ preventScroll: true \}\);\n\s*\}\);\n/,
-    );
+    expect(add).toMatch(/const had = document\.activeElement === more;\n/);
+    expect(add).toMatch(/d\.childLimit\.set\(parent, k \+ CHILD_LIMIT \* 5\);\n\s*d\.childLimit\.set\(ROWS_KEY, \(rowLimit = Math\.max\(rowLimit, rows \+ CHILD_LIMIT \* 5\)\)\);/);
+    expect(add).toMatch(/addChildren\(parent, next, k\);\n\s*more\.replaceWith\(next\);\n\s*p\.refreshSelection\(\);\n\s*p\.refreshVisibility\(\);\n\s*if \(had\) list\.querySelector<HTMLElement>\(`\[data-node="\$\{n\}"\]`\)\?\.focus\(\{ preventScroll: true \}\);/);
+    expect(add).not.toContain('p.rerender()');
     expect(pan.match(/document\.activeElement === more/g)).toHaveLength(1);
-    expect(pan.match(/data-more/g)).toHaveLength(2);
+    expect(pan.match(/data-more/g)).toHaveLength(1);
+    expect(add).toMatch(/const full = rows >= rowLimit;\n\s*if \(full \|\| k >= limit\) \{/);
     // 새 가져오기 없음(나무 로빙은 나무 상자 focusin의 rove가 맞춘다). 492차: 다 그린 나무의 고른 줄 로빙(roveTree)을 kbd.ts로 옮겨 infotab(다시 채움)·panel(고른 표시를
     // 바꾼 뒤 — 다시 그린 나무·고르기만 바뀐 나무, APG Tree View 「focus is set on the selected node」)이 함께 씀 — 그 이름 하나만 더해짐(treetab492)
     expect(pan).toMatch(/\nimport \{ rove, roveTree, treeKeys \} from '\.\/kbd';\n/);

@@ -12,6 +12,7 @@ import { ATTR_DICT_LIMIT, ATTR_KEY_LIMIT, attributeText, type AttrDictView, type
 import { fmtCount } from './format';
 import { fileText, mix } from './filetext';
 import { mixText } from './i18n';
+import { moreBtn } from './more';
 import type { AttrLong, AttrLongRef } from './protocol';
 
 type Dict = Record<string, SkpAttrValueMeta>;
@@ -37,26 +38,6 @@ export function longRefs(long: AttrLong, attributes: readonly unknown[] | undefi
 /** 긴 값 하나의 원래 글(Blob의 그 자리만 읽는다) */
 export function readLong(long: AttrLong, r: AttrLongRef): Promise<string> {
   return long.blob.slice(r.at, r.at + r.bytes).text();
-}
-
-/**
- * 505차: 나머지 rest개를 step개씩 잇는 「… n개 더 보기」(구성 나무와 같은 글·꼴 — 새 원문 0). add(from)은 그 자리부터 이어 그리고 새로 보인 첫 칸을 돌려준다.
- * 키보드로 누르면 초점은 새로 보인 첫 칸으로(352차 찾은 줄 꼴 — 버튼은 이은 줄 아래 화면 밖으로 밀린다)
- */
-function moreBtn(rest: number, step: number, add: (from: number) => HTMLElement): HTMLElement | null {
-  if (!rest) return null;
-  let at = 0;
-  const label = (): string => `… ${fmtCount(rest - at)}개 더 보기`;
-  const b = h('button', { class: 'mini-btn more-btn' }, label());
-  b.addEventListener('click', () => {
-    const had = document.activeElement === b;
-    const first = add(at);
-    at += step;
-    if (at < rest) b.textContent = label();
-    else b.remove();
-    if (had) first.focus({ preventScroll: true });
-  });
-  return b;
 }
 
 /** "속성 사전" 칸 */
@@ -106,16 +87,15 @@ export function attrSection(d: SkpDoc, e: EntityInfo): HTMLElement {
         h('span', { class: 'count' }, `${fmtCount(dict.entries.length + dict.more.length)}개`),
       ),
       dl,
-      moreBtn(dict.more.length, ATTR_KEY_LIMIT, (from) => {
-        const rows = dict.more.slice(from, from + ATTR_KEY_LIMIT).map((k) => line([k, attributeText((dict.src as Dict)[k])]));
+      moreBtn(dict.more.length, 0, ATTR_KEY_LIMIT, (from, to) => {
+        const rows = dict.more.slice(from, to).map((k) => line([k, attributeText((dict.src as Dict)[k])]));
         dl.append(...rows);
-        rows[0]!.tabIndex = -1;
         return rows[0]!;
       }),
     );
   };
-  const more = moreBtn(e.moreDicts.length, ATTR_DICT_LIMIT, (from) => {
-    const next = e.moreDicts.slice(from, from + ATTR_DICT_LIMIT).map(block);
+  const more = moreBtn(e.moreDicts.length, 0, ATTR_DICT_LIMIT, (from, to) => {
+    const next = e.moreDicts.slice(from, to).map(block);
     more!.before(...next);
     return next[0]!.querySelector('summary')!;
   });
