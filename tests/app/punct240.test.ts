@@ -68,6 +68,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["e.stMain.title = parts.join(' · ')", 'same'],
     ["h('span', {}, sel), ' · ', h('span', { class: 'st-lock' }, lock)", 'same'],
     ["axes.split(' · ')", 'code'],
+    // 508차: 꺼진 태그 이름들(파일 글)을 한 자리에 잇는다
+    ["${fileText(off.join(', '))}", 'file'],
   ],
   'app/doc.ts': [
     ['`${model} · 좌표 ${coord}`', 'dict'],
@@ -232,8 +234,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
       }
     // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15 — 417차 사전 +1(index.ts 카메라 알림 수 꼬리)
     // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체). 497차 같음 +1(지운 알림 「파일 — 되돌릴 시간」)
-    // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0)
-    expect(counts).toEqual({ dict: 54, same: 29, num: 14, file: 17, code: 17 });
+    // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들)
+    expect(counts).toEqual({ dict: 54, same: 29, num: 14, file: 18, code: 17 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -363,30 +363,44 @@ export class ExportDialog {
       return h('label', { class: 'ex-opt' }, input, h('span', {}, label));
     };
     const status = h('p', { class: 'ex-status', 'aria-live': 'polite' });
+    // 508차: 공유가 거절된(NotAllowedError) 그림 — MDN navigator.share: 누름 직후에만 열 수 있어, 큰 그림을 만드는 사이 그 시간이 지나면 거절된다.
+    // 같은 보기·선택으로 한 번 더 누르면 만들어 둔 것으로 곧바로 연다(전에는 「그림을 저장하지 못했습니다」와 날 영어 글이 떴고, 다시 눌러도 또 만드느라 되풀이였다)
+    let ready: { key: string; file: File } | null = null;
     const run = async (kind: 'png' | 'share' | 'print', btn: HTMLButtonElement): Promise<void> => {
       const c = this.host.context();
       // 261차: 그리는 동안 누른 다른 버튼·닫고 다시 연 상자의 버튼은 거절한다(바쁨 깃발 — 전에는 두 그림을 한 뷰어에 겹쳐 찍었다)
       if (!c || this.busy) return;
       const own = this.el;
       const size = double() ? sizes[1]! : sizes[0]!;
+      const key = JSON.stringify([size, this.opts, c.viewer.getCamera()]);
+      const made = kind === 'share' && ready?.key === key ? ready.file : null;
+      ready = null;
       this.busy = true;
       btn.disabled = true;
       status.textContent = '그림 만드는 중…';
       try {
-        const blob = await renderExport(c, { ratio: size.ratio, transparent: this.opts.transparent, overlays: this.opts.overlays });
+        const blob = made ?? (await renderExport(c, { ratio: size.ratio, transparent: this.opts.transparent, overlays: this.opts.overlays }));
         // 261차: 그리는 사이 상자를 닫았으면(✕·Esc·그림 저장 버튼·새 문서) 내보내지 않는다 — 전에는 닫은 뒤에도 내려받고(새 문서 이름으로) 다시 연 상자를 닫았다
         if (this.el !== own) return;
         const name = exportFileName(this.host.docName(), double(), this.opts.transparent);
         if (kind === 'png') downloadBlob(blob, name);
         else if (kind === 'share') {
-          const file = new File([blob], name, { type: 'image/png' });
+          const file = made ?? new File([blob], name, { type: 'image/png' });
           // 353차(진행 감사 ⑤): 그림은 다 만들었다 — 공유 창이 떠 있는 동안 「그림 만드는 중…」을 남기지 않는다(전에는 공유 창을 닫을 때까지 남았다)
           status.textContent = '';
           try {
             await navigator.share({ files: [file], title: name });
           } catch (e) {
+            const why = (e as { name?: string })?.name;
+            if (why === 'NotAllowedError') {
+              // 곧바로 열어도 거절이면 누름 시간이 아니라 브라우저 정책(iframe 권한·보안)
+              if (made) throw new Error('브라우저가 공유를 막았습니다. "PNG 저장"으로 저장한 뒤 그 파일을 공유하세요.');
+              ready = { key, file };
+              status.textContent = '그림이 준비되었습니다. "공유"를 한 번 더 누르세요.';
+              return;
+            }
             // 사용자가 공유 창을 닫음
-            if ((e as { name?: string })?.name !== 'AbortError') throw e;
+            if (why !== 'AbortError') throw e;
             // 259차: 닫은 것은 공유가 아니다 — 통계(내보내기 끝냄)를 남기지 않고 조용히 끝낸다(상자는 그대로, 버튼은 finally가 푼다)
             status.textContent = '';
             return;

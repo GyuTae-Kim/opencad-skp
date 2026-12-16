@@ -406,6 +406,7 @@ describe('353차 (나) 실제 앱 — 그림 저장 창', () => {
       Object.defineProperty(canvas, 'clientWidth', { value: 320 });
       Object.defineProperty(canvas, 'clientHeight', { value: 200 });
       const viewer = {
+        getCamera: () => ({}),
         canvas,
         toBlob: async () => {
           drawing.push(status());

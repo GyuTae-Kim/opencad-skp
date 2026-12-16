@@ -3,7 +3,7 @@
  * 해석기가 scene.meta에 적은 것(판·단위·통계·tagStats·materialStats·outline·tree·extraItems)을 안전하게 읽어 화면용 꼴로 바꾼다.
  * meta가 비었거나 옛 꼴이어도 장면(그물 이름·묶음)에서 최소한의 목록을 만든다.
  */
-import type { IndexRange, Mesh3d, Pick3d, RangeSelection, Scene3d, SceneIssue, SectionAxis } from 'opencad-viewer3d';
+import type { IndexRange, Pick3d, RangeSelection, Scene3d, SceneIssue, SectionAxis } from 'opencad-viewer3d';
 import type { SkpImages } from '../images';
 import type {
   SkpAnnotationItems,
@@ -47,6 +47,7 @@ import {
   readTree,
   type PickMode,
   type SegmentSet,
+  type TreeData,
   type TreeView,
 } from './tree';
 
@@ -84,7 +85,7 @@ export interface TagRow {
   /** 펼친 뒤 그린 면 수(모르면 null) */
   faces: number | null;
   edges: number | null;
-  /** 장면에 이 태그의 그물·모서리가 있는지(없으면 켜고 끌 것이 없다) */
+  /** 장면에 이 태그로 켜고 끌 것이 있는지(그물·모서리·글·치수·보조점, 이 태그를 단 그룹·컴포넌트) */
   hasGeometry: boolean;
   /** 파일에서 태그 자신이 보이는지(폴더 보임과는 따로, 모르면 true) */
   visible: boolean;
@@ -220,6 +221,8 @@ export interface SkpDoc {
   hiddenOutline: Set<number>;
   /** 숨긴 나무 노드 */
   hiddenNodes: Set<number>;
+  /** 508차: 태그가 꺼져 안쪽(다른 태그까지)이 모두 숨는 나무 노드(tagnodes.ts tagHiddenNodes — 앱이 태그 보임을 바꿀 때마다 다시 구한다) */
+  hiddenTagNodes: ReadonlySet<number>;
   /** 펼친 나무 노드(3D 고르기 단계도 이것을 따른다) */
   expanded: Set<number>;
   /** 노드마다 보일 자식 수(아주 많을 때 "더 보기") */
@@ -380,7 +383,9 @@ function sceneGroups(s: Scene3d): Set<string> {
 /** 태그 목록: meta.tagStats(모형 차례) — 없으면 장면 묶음에서 */
 export function tagRows(scene: Scene3d): TagRow[] {
   const groups = sceneGroups(scene);
-  const stats = meta(scene).tagStats;
+  const { tagStats: stats, tree, texts, dimensions } = meta(scene);
+  // 508차: 형상 없이 지시선 없는 글·보조점만 든 태그와, 안쪽이 모두 다른 태그인 그룹의 태그도 켜고 끌 것이 있다(전에는 「비어 있음」으로 막혀 파일에서 숨은 태그면 「모두 보기」로도 나오지 않았다)
+  const used = new Set<unknown>([...groups, ...(scene.points ?? []).map((p) => p.group), ...((tree as Partial<TreeData> | undefined)?.tagNames ?? []), ...objects<SkpTextMeta>(texts).map((x) => x.tag), ...objects<SkpDimensionMeta>(dimensions).map((x) => x.tag)]);
   const rows: TagRow[] = [];
   const seen = new Set<string>();
   if (Array.isArray(stats))
@@ -395,7 +400,7 @@ export function tagRows(scene: Scene3d): TagRow[] {
         default: o.default === true,
         faces: num(o.faces),
         edges: num(o.edges),
-        hasGeometry: groups.has(name),
+        hasGeometry: used.has(name),
         visible: o.visible !== false,
         color: rgba(o.color),
         folder: num(o.folder) ?? -1,
@@ -636,6 +641,7 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
     hiddenFolders: new Set(),
     hiddenOutline: new Set(),
     hiddenNodes: new Set(),
+    hiddenTagNodes: new Set(),
     expanded: new Set(),
     childLimit: new Map(),
     pickMode: 'open',
@@ -654,7 +660,7 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
   return doc;
 }
 
-/** 파일에서 숨긴 태그·태그 폴더(처음부터 숨긴다 — SketchUp에서 연 것과 같게. createDoc·openingMeshes가 함께 쓴다) */
+/** 파일에서 숨긴 태그·태그 폴더(처음부터 숨긴다 — SketchUp에서 연 것과 같게. createDoc·openingTags가 함께 쓴다) */
 function fileHiddenTags(tags: readonly TagRow[], folders: readonly SkpTagFolderMeta[]): Pick<SkpDoc, 'hiddenTags' | 'hiddenFolders'> {
   const hiddenTags = new Set<string>();
   const hiddenFolders = new Set<number>();
@@ -665,20 +671,11 @@ function fileHiddenTags(tags: readonly TagRow[], folders: readonly SkpTagFolderM
   return { hiddenTags, hiddenFolders };
 }
 
-/**
- * 파일을 막 열었을 때 보이는 그물(SKP STL 변환 쪽 — convert/meshjob.ts가 해석 워커 안에서 부른다). 앱이 문서를 처음 보일 때와 같은 판정:
- * 파일에서 숨긴 태그·태그 폴더(createDoc — 뷰어 setGroupVisible), 부드러운·숨긴 형상과 장면이 다시 보이는 숨김 인스턴스(itemVisible — 처음에는 끈다).
- * 처음 열 때는 사용자가 숨긴 나무 노드·바깥 목록 항목이 없고, 주석(치수·지시선·보조선·단면 기호)은 선분이라 그물에 없다
- */
-export function openingMeshes(scene: Scene3d): Mesh3d[] {
-  const extras = readExtras(scene);
-  const reveal = readReveal(scene);
+/** 파일을 막 열었을 때의 태그 보임(createDoc과 같다 — STL 변환의 openingMeshes가 쓴다) */
+export function openingTags(scene: Scene3d): Pick<SkpDoc, 'tags' | 'tagFolders' | 'hiddenTags' | 'hiddenFolders'> {
   const tags = tagRows(scene);
   const tagFolders = objects<SkpTagFolderMeta>(meta(scene).tagFolders);
-  const shown = { tags, tagFolders, ...fileHiddenTags(tags, tagFolders) };
-  return scene.meshes.filter(
-    (m) => !reveal.has(m.id) && !extras?.soft.has(m.id) && !extras?.hidden.has(m.id) && !(m.group !== undefined && tagHidden(shown, m.group)),
-  );
+  return { tags, tagFolders, ...fileHiddenTags(tags, tagFolders) };
 }
 
 /** 모형 모서리 선분 묶음 id 머리(보통·부드러운·숨긴·장면에서 다시 보이는 개체 모서리 — 주석의 치수·지시선·보조선·단면 기호는 아님) */
@@ -1098,17 +1095,20 @@ export function canHideNode(d: SkpDoc, node: number): boolean {
   return isSplit(t, node) || !t.runsDropped;
 }
 
+/** 노드나 조상이 숨었는지 — 사용자가 숨겼거나(hiddenNodes) 태그가 꺼졌거나(hiddenTagNodes) */
+const nodeOff = (d: Pick<SkpDoc, 'tree' | 'hiddenNodes' | 'hiddenTagNodes'>, node: number): boolean =>
+  !!d.tree && (hiddenByNodes(d.tree, d.hiddenNodes, node) || hiddenByNodes(d.tree, d.hiddenTagNodes, node));
+
 /**
  * 숨긴 나누지 않은 노드들의 구간을 항목마다 합친다(코어 setHiddenRanges용, 항목 차례 → 구간).
  * 조상이 이미 숨은 노드는 건너뛴다(조상 구간·항목 숨김에 들어 있다)
  */
 export function hiddenNodeRanges(d: SkpDoc): Map<number, IndexRange[]> {
   const t = d.tree;
-  if (!t || !d.hiddenNodes.size || t.runsDropped) return new Map();
+  if (!t || (!d.hiddenNodes.size && !d.hiddenTagNodes.size) || t.runsDropped) return new Map();
   const nodes: number[] = [];
-  for (const n of d.hiddenNodes) {
-    if (n < 0 || n >= t.count || isSplit(t, n)) continue;
-    if (t.parent[n]! >= 0 && hiddenByNodes(t, d.hiddenNodes, t.parent[n]!)) continue;
+  for (const n of [...d.hiddenNodes, ...d.hiddenTagNodes]) {
+    if (n < 0 || n >= t.count || isSplit(t, n) || nodeOff(d, t.parent[n]!)) continue;
     nodes.push(n);
   }
   return mergeNodeRanges(t, d.scene, nodes);
@@ -1143,8 +1143,7 @@ export function itemVisible(d: SkpDoc, item: number): boolean {
   const rn = d.revealOf.get(id);
   if (rn !== undefined) {
     if (!d.revealNodes.has(rn)) return false;
-    if (d.tree && d.tree.parent[rn] !== undefined && d.tree.parent[rn]! >= 0 && hiddenByNodes(d.tree, d.hiddenNodes, d.tree.parent[rn]!)) return false;
-    if (d.hiddenNodes.has(rn)) return false;
+    if (nodeOff(d, rn)) return false;
     if (d.tree && d.hiddenOutline.size) {
       const o = d.nodeOutline.get(nodePath(d.tree, rn)[0]!);
       if (o !== undefined && d.hiddenOutline.has(o)) return false;
@@ -1172,11 +1171,7 @@ export function itemVisible(d: SkpDoc, item: number): boolean {
     const o = d.itemOutline.get(id);
     if (o !== undefined && d.hiddenOutline.has(o)) return false;
   }
-  if (d.tree && d.hiddenNodes.size) {
-    const owner = d.tree.itemOwner[item]!;
-    if (owner >= 0 && hiddenByNodes(d.tree, d.hiddenNodes, owner)) return false;
-  }
-  return true;
+  return !d.tree || !nodeOff(d, d.tree.itemOwner[item]!);
 }
 
 /** 노드 경로의 이름들(뿌리 쪽부터 — 「집 › 의자 › 다리」. 215차: 한 글로 잇지 않고 namePath·pathValue로 — 이름 없는 그룹의 「(이름 없음)」을 화면 언어로) */
@@ -1259,14 +1254,14 @@ export function treeKindLabel(kind: number): string {
 /**
  * 노드를 사용자가 보기에서 숨겼는지(나무 체크·숨기기·분리해서 보기 — 노드나 조상, 그 노드의 윗단계 목록 항목). 노드 -1(모형에 바로 놓인 것)은
  * "바로 놓인 형상" 목록 항목을 숨겼을 때. 노드 −2 − k(모형에 바로 놓였고 장면이 숨기는 주석 묶음 k)는 그 장면을 고른 동안(hiddenNodes에 든다)도.
- * 태그는 보지 않는다(주석 선분은 태그 묶음이라 뷰어가 따로 가린다)
+ * 주석 선분 자신의 태그는 보지 않는다(태그 묶음이라 뷰어가 따로 가린다). 508차: 꺼진 태그를 단 그룹 안(hiddenTagNodes)이면 참
  */
-export function nodeHiddenByUser(d: Pick<SkpDoc, 'tree' | 'outline' | 'hiddenOutline' | 'hiddenNodes' | 'nodeOutline'>, node: number): boolean {
+export function nodeHiddenByUser(d: Pick<SkpDoc, 'tree' | 'outline' | 'hiddenOutline' | 'hiddenNodes' | 'hiddenTagNodes' | 'nodeOutline'>, node: number): boolean {
   const t = d.tree;
   if (node < 0 || !t || node >= t.count) {
     return d.hiddenNodes.has(node) || d.hiddenOutline.has(d.outline.findIndex((r) => r.kind === 'loose'));
   }
-  if (hiddenByNodes(t, d.hiddenNodes, node)) return true;
+  if (nodeOff(d, node)) return true;
   const o = d.nodeOutline.get(nodePath(t, node)[0]!);
   return o !== undefined && d.hiddenOutline.has(o);
 }

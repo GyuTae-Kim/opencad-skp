@@ -483,6 +483,8 @@ export class SkpViewerApp implements PanelHost {
   private historyTimer = 0;
   /** 분리해서 보기 중인지(다시 누르면 모두 보이기) */
   private isolatedOn = false;
+  /** 508차: 파일에서 숨긴 것을 분리하느라 「숨긴 형상 보기」를 켰는지(분리를 끝내면 도로 끈다) */
+  private ghostOn = false;
   private openSeq = 0;
   /** 484차: 예제 열기(openSample)의 열기 차례 — setDoc이 지금 차례와 견줘 예제가 아닌 문서면 주소의 ?sample을 뺀다 */
   private sampleSeq = 0;
@@ -600,7 +602,7 @@ export class SkpViewerApp implements PanelHost {
     // 보기 도구 막대
     const sep = (): HTMLElement => h('span', { class: 'tsep', 'aria-hidden': 'true' });
     const fitBtn = tbtn('전체 보기', 'fit', '전체 보기 (F)', () => {
-      this.unwidenScene();
+      this.viewTouched(false);
       this.viewer?.fit();
     });
     const backBtn = tbtn('이전 보기', 'back', '이전 보기(카메라 기록)', () => this.viewBack(), 'icon-only wide-only');
@@ -1666,11 +1668,11 @@ export class SkpViewerApp implements PanelHost {
     // 안내와 되돌리기 목록은 그 모형의 것이라 새 문서면 비우고, 이 브라우저에 기억한 그 파일의 안내를 되살린다(파일 내용 지문으로)
     this.measureTool?.openFile(this.docPrint);
     this.vcb.setUnits(d.units);
+    // 파일에서 숨긴 태그·태그 폴더는 처음부터 숨긴다
+    this.applyTagVisibility(false);
     // 부드러운 모서리·숨긴 형상은 처음에 숨긴다(장면 범위에는 들어 있지 않다)
     this.refreshItemVisibility();
-    // 파일에서 숨긴 태그·태그 폴더는 처음부터 숨긴다
-    for (const t of d.tags) if (tagHidden(d, t.name)) v.setGroupVisible(t.name, false);
-    this.isolatedOn = false;
+    this.isolatedOn = this.ghostOn = false;
     this.userMoved = false;
     this.history.reset(null);
     // 파일이 기억한 보기: 스타일의 그리기 방식, 활성 모형 단면, 처음 카메라(모형을 실제로 보여 줄 때만), 지금 장면
@@ -1919,19 +1921,13 @@ export class SkpViewerApp implements PanelHost {
       if (down && e.buttons && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= dragStartPx(e.pointerType)) this.userMoved = true;
     });
     cv.addEventListener('pointerup', () => (down = null));
-    cv.addEventListener('wheel', () => {
-      this.userMoved = true;
-      this.stopSlideshow();
-    }, { passive: true });
-    // 뷰 큐브를 누르면 표준 뷰 + 전체 보기
+    cv.addEventListener('wheel', () => this.viewTouched(true), { passive: true });
     const cube = v.host.querySelector<HTMLElement>('.v3d-cube');
-    // 300차: 주 버튼만(코어도 큐브는 주 버튼만 받는다) — 전에는 오른쪽·가운데·펜 옆 버튼 누름이 보기를 바꾸지 않고 「보기를 움직였음」만 지워,
-    // 그 뒤 시트 높이가 바뀌면(afterViewHeightChange) 확대해 둔 보기를 전체 보기로 덮었다
-    cube?.addEventListener('pointerdown', (e) => {
-      if (e.button === 0) this.userMoved = false;
-    });
     // 뷰 큐브 누르기·가운데 단추 두 번 누르기(코어의 표준 뷰·전체 보기)도 넓힌 시야각을 먼저 되돌린다.
-    // 코어보다 먼저 받도록 보기 바탕의 캡처 단계에서 본다(코어와 같은 문턱: 큐브 끌기 3화소, 가운데 두 번 420 ms·8화소)
+    // 코어보다 먼저 받도록 보기 바탕의 캡처 단계에서 본다(코어와 같은 문턱: 큐브 끌기 3화소·손가락 10화소, 가운데 두 번 420 ms·8화소)
+    // 300차: 큐브는 주 버튼만(코어도 그렇다) — 전에는 오른쪽·가운데·펜 옆 버튼 누름이 보기를 바꾸지 않고 「보기를 움직였음」만 지워,
+    // 그 뒤 시트 높이가 바뀌면(afterViewHeightChange) 확대해 둔 보기를 전체 보기로 덮었다
+    // 508차: 큐브도 3D처럼 재생을 멈추고, 끌어 돌린 것은 「움직였음」(전에는 지웠다), 손가락으로 접힌 큐브를 펴는 첫 누름은 보기가 그대로라 적지 않는다
     let cubeDown: { x: number; y: number } | null = null;
     let middle = { t: -Infinity, x: 0, y: 0 };
     v.host.addEventListener(
@@ -1939,13 +1935,14 @@ export class SkpViewerApp implements PanelHost {
       (e) => {
         if (cube && cube.contains(e.target as Node)) {
           cubeDown = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+          if (cubeDown) this.stopSlideshow();
           return;
         }
         if (e.pointerType !== 'mouse' || e.button !== 1) return;
         const t = performance.now();
         if (t - middle.t < 420 && Math.hypot(e.clientX - middle.x, e.clientY - middle.y) < 8) {
           middle.t = -Infinity;
-          this.unwidenScene();
+          this.viewTouched(false);
         } else middle = { t, x: e.clientX, y: e.clientY };
       },
       true,
@@ -1957,7 +1954,10 @@ export class SkpViewerApp implements PanelHost {
         if (e.target === cv) this.lastUp = { x: e.clientX, y: e.clientY, t: performance.now() };
         const d = cubeDown;
         cubeDown = null;
-        if (d && cube?.contains(e.target as Node) && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) this.unwidenScene();
+        if (!d || !cube?.contains(e.target as Node)) return;
+        const touch = e.pointerType === 'touch';
+        const drag = Math.hypot(e.clientX - d.x, e.clientY - d.y) >= (touch ? dragStartPx('touch') : 3);
+        if (drag || !touch || v.viewCubeExpanded) this.viewTouched(drag);
       },
       true,
     );
@@ -2194,6 +2194,12 @@ export class SkpViewerApp implements PanelHost {
   }
 
   zoomToSelection(): void {
+    this.viewTouched(true);
+    this.zoomSelection();
+  }
+
+  /** 고른 것에 맞춰 본다(「자세히」가 시트를 연 뒤에는 앱이 스스로 부른다 — 「보기를 움직였음」은 그대로) */
+  private zoomSelection(): void {
     const d = this.doc;
     const v = this.viewer;
     if (!d || !v) return;
@@ -2349,7 +2355,7 @@ export class SkpViewerApp implements PanelHost {
     this.stopCameraAnim();
     const c = this.history.back(performance.now());
     if (!c) return;
-    this.userMoved = true;
+    this.viewTouched(true);
     this.projection = c.projection;
     this.animateCamera(this.restoreView(c), 280, () => {
       this.history.done();
@@ -2361,7 +2367,7 @@ export class SkpViewerApp implements PanelHost {
     this.stopCameraAnim();
     const c = this.history.forward();
     if (!c) return;
-    this.userMoved = true;
+    this.viewTouched(true);
     this.projection = c.projection;
     this.animateCamera(this.restoreView(c), 280, () => {
       this.history.done();
@@ -2412,9 +2418,13 @@ export class SkpViewerApp implements PanelHost {
     const d = this.doc;
     if (!d) return;
     for (const t of d.tags) this.viewer?.setGroupVisible(t.name, !tagHidden(d, t.name));
+    // 508차: 꺼진 태그를 단 그룹은 안쪽이 다른 태그여도 숨는다(SketchUp — 감싼 그룹의 태그도 켜져 있어야 보인다). 그런 그룹이 있을 때만 항목 보이기를 다시 맞춘다
+    const old = d.hiddenTagNodes;
+    d.hiddenTagNodes = annotating?.tagHiddenNodes(d) ?? old;
     if (!panel) return;
     this.panel.refreshVisibility();
-    this.refreshAnnotations();
+    if (old.size || d.hiddenTagNodes.size) this.refreshItemVisibility();
+    else this.refreshAnnotations();
   }
 
   /** 글·치수·보조선·단면 기호 보이기 */
@@ -2464,7 +2474,7 @@ export class SkpViewerApp implements PanelHost {
       // 숨긴 개체 목록은 저장 당시 전체 상태다: 보기에서 숨긴 것은 버리고(위에서 비움) 장면 목록으로 바꾼다
       d.hiddenOutline.clear();
       for (const n of plan.hiddenNodes) if (canHideNode(d, n)) d.hiddenNodes.add(n);
-      this.isolatedOn = false;
+      this.endIsolate();
       // 모형에서 숨겼지만 이 장면은 숨기지 않는 개체는 보인다
       d.revealNodes = revealNodesFor(d, plan.hiddenNodes) ?? d.revealNodes;
     }
@@ -2702,7 +2712,11 @@ export class SkpViewerApp implements PanelHost {
     this.applySelection(null, false);
   }
 
-  /** 고른 그룹·컴포넌트만 보이게 한다(같은 경로의 다른 항목을 모두 숨긴다). 다시 부르면 모두 보이기 */
+  /**
+   * 고른 그룹·컴포넌트만 보이게 한다(같은 경로의 다른 항목을 모두 숨긴다). 다시 부르면 모두 보이기.
+   * 508차: 숨긴 것을 나무에서 골라 분리하면 빈 화면이었다 — 자신과 바깥 그룹의 숨김을 풀고, 그래도 보이는 것이 없으면 안쪽 숨김, 파일에서 숨긴 형상(푸는 순간 도로 끔) 차례로 푼다.
+   * 꺼진 태그는 그대로 두고 어느 태그인지 알린다(STEP 앱 512차 이것만 보기 — 레이어와 같은 꼴)
+   */
   isolateSelection(): void {
     const d = this.doc;
     const sel = d?.selection;
@@ -2715,6 +2729,8 @@ export class SkpViewerApp implements PanelHost {
     const t = d.tree;
     if (t && node !== null && node >= 0) {
       const path = nodePath(t, node);
+      for (const n of path) d.hiddenNodes.delete(n);
+      d.hiddenOutline.delete(d.nodeOutline.get(path[0]!)!);
       // 뿌리 단계: 다른 윗단계 노드와 바로 놓인 형상
       for (let i = 0; i < t.rootCount; i++) if (i !== path[0] && canHideNode(d, i)) d.hiddenNodes.add(i);
       for (let k = 1; k < path.length; k++) for (const c of childrenOf(t, path[k - 1]!)) if (c !== path[k] && canHideNode(d, c)) d.hiddenNodes.add(c);
@@ -2725,11 +2741,29 @@ export class SkpViewerApp implements PanelHost {
       d.outline.forEach((_, i) => {
         if (i !== sel.index) d.hiddenOutline.add(i);
       });
+      d.hiddenOutline.delete(sel.index);
     } else return;
     this.isolatedOn = true;
     this.refreshItemVisibility();
+    if (t && node !== null && node >= 0 && annotating) {
+      const { nodeEmpty, tagsHiding } = annotating;
+      const off = tagsHiding(d, node);
+      const empty = (): boolean => nodeEmpty(d, node, (item) => !!this.viewer?.isVisible(this.itemId(item)), this.hiddenRanges);
+      if (off.length) this.showNotice('info', '분리한 것의 태그가 꺼져 있습니다', mix`패널 "태그·재질" 탭에서 이 태그나 그 폴더를 켜면 보입니다: ${fileText(off.join(', '))}`, true);
+      else if (empty()) {
+        for (const n of d.hiddenNodes) if (isAncestor(t, node, n)) d.hiddenNodes.delete(n);
+        this.refreshItemVisibility();
+        if (!d.showHidden && empty()) this.setShowHidden((this.ghostOn = true));
+      }
+    }
     this.panel.refreshVisibility();
     this.refreshToolbar();
+  }
+
+  /** 분리를 끝낸다 — 분리하며 켠 「숨긴 형상 보기」도 도로 끈다 */
+  private endIsolate(): void {
+    this.isolatedOn = false;
+    if (this.ghostOn) this.setShowHidden((this.ghostOn = false));
   }
 
   /** 숨긴 그룹·컴포넌트를 모두 보인다(태그는 그대로) */
@@ -2738,7 +2772,7 @@ export class SkpViewerApp implements PanelHost {
     if (!d) return;
     d.hiddenNodes.clear();
     d.hiddenOutline.clear();
-    this.isolatedOn = false;
+    this.endIsolate();
     this.refreshItemVisibility();
     this.panel.refreshVisibility();
     this.refreshToolbar();
@@ -2924,7 +2958,7 @@ export class SkpViewerApp implements PanelHost {
     this.panel.show(d);
     this.setPanelOpen(true);
     // 257차: 두 프레임 뒤 그 문서가 그대로일 때만(그 사이 다른 파일이 열리면 새 문서의 장면 맞춤을 끝냈다)
-    if (this.narrow) requestAnimationFrame(() => requestAnimationFrame(() => this.doc === d && this.zoomToSelection()));
+    if (this.narrow) requestAnimationFrame(() => requestAnimationFrame(() => this.doc === d && this.zoomSelection()));
   }
 
   private showInfoTab(): void {
@@ -2938,6 +2972,7 @@ export class SkpViewerApp implements PanelHost {
   // ───────────────────────── 보기 명령 ─────────────────────────
 
   setProjection(p: Projection): void {
+    this.stopSlideshow();
     this.projection = p;
     this.viewer?.setProjection(p);
     // 걷기·2점 투시는 원근에서만
@@ -3012,7 +3047,7 @@ export class SkpViewerApp implements PanelHost {
     const f = (Math.min(120, Math.max(10, deg)) * Math.PI) / 180;
     this.sceneFit = null;
     v.setCamera(sceneCamera!.withFov(v.getCamera(), f));
-    this.userMoved = true;
+    this.viewTouched(true);
     this.refreshCamBar();
   }
 
@@ -3036,7 +3071,7 @@ export class SkpViewerApp implements PanelHost {
       this.twoPointOn = false;
       v.setLensShift(0, 0);
     }
-    this.userMoved = true;
+    this.viewTouched(true);
     this.refreshCamBar();
   }
 
@@ -3827,9 +3862,18 @@ export class SkpViewerApp implements PanelHost {
   }
 
   setView(v: ViewName): void {
-    this.userMoved = false;
-    this.unwidenScene();
+    this.viewTouched(false);
     this.viewer?.setView(v);
+  }
+
+  /**
+   * 508차: 사람이 보기(카메라)를 바꾸는 길은 모두 여기를 지난다 — 장면 재생을 멈추고(SketchUp처럼 — 안 멈추면 다음 장면이 곧 덮는다) 「보기를 움직였음」을 적는다.
+   * moved가 거짓(전체 보기·표준 뷰·뷰 큐브 고르기)이면 넓힌 시야각도 되돌린다(그 뒤 시트 높이가 바뀌면 다시 전체 보기). 전에는 길마다 따로라 키만 재생을 멈췄다
+   */
+  viewTouched(moved: boolean): void {
+    this.stopSlideshow();
+    this.userMoved = moved;
+    if (!moved) this.unwidenScene();
   }
 
   // ───────────────────────── 키 ─────────────────────────
@@ -4006,7 +4050,8 @@ export class SkpViewerApp implements PanelHost {
     if (viewKey) this.unwidenScene();
     if (v.handleKey(ev)) {
       ev.stopPropagation();
-      if (viewKey || this.walking) this.userMoved = false;
+      // 508차: 걷기 키는 보기를 움직인 것 — 전에는 지워 걷다가 시트를 열면 전체 보기로 덮었다
+      if (viewKey || this.walking) this.userMoved = !viewKey;
     }
   }
 
