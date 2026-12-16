@@ -1,4 +1,6 @@
 {
+  "원점에서 먼 모형이라 STL을 원점 가까이로 옮겨 담았습니다.": "Das Modell liegt weit vom Ursprung entfernt, daher wurde die STL-Datei nahe an den Ursprung verschoben.",
+  "STL은 좌표를 32비트 수로 적어 그대로 담으면 모양이 뭉개집니다. 옮긴 거리(mm): X {0} · Y {1} · Z {2}. 원래 자리가 필요하면 OBJ로 변환하세요.": "STL speichert Koordinaten als 32-Bit-Zahlen; unverändert geschrieben würde die Form verzerrt. Verschoben um (mm): X {0} · Y {1} · Z {2}. Wenn Sie die ursprüngliche Position brauchen, konvertieren Sie in OBJ.",
   "\"{0}\" 모형의 형상이 모두 숨겨져 있습니다": "Die gesamte Geometrie im Modell „{0}“ ist ausgeblendet",
   "파일이 비어 있습니다(0바이트). 받기나 복사가 끝났는지 확인한 뒤 다시 열어 주세요.": "Die Datei ist leer (0 Byte). Prüfen Sie, ob das Herunterladen oder Kopieren abgeschlossen ist, und öffnen Sie sie dann erneut.",
   "패널 \"태그·재질\" 탭의 \"숨긴 형상 보기\"를 켜면 보입니다.": "Schalten Sie im Panel auf der Registerkarte „Tag · Material“ die Option „Ausgeblendete Geometrie anzeigen“ ein, um sie zu sehen.",

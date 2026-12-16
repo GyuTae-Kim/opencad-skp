@@ -5,6 +5,7 @@
  * - 단위: SketchUp은 길이를 인치로 적고 해석기는 모형 단위 설정에 따라 장면 단위를 정한다(mm·cm → mm, m → m, 인치·피트·야드 → inch — scene-meta.ts unitsFor).
  *   STL·OBJ 좌표는 늘 mm(× app/units.ts mmPerSceneUnit — 3D 프린팅 슬라이서가 STL을 mm로 읽는다). 모형 단위 설정은 결과(modelUnit)와 OBJ 머리 주석에 적는다.
  * - 축은 바꾸지 않는다(SketchUp처럼 Z가 위 — 슬라이서도 Z가 위).
+ * - 원점에서 1 km 넘게 떨어진 모형의 STL은 원점 가까이로 옮겨 담고 옮긴 거리를 알린다(509차 — STL 좌표는 32비트 수). OBJ는 원래 자리 그대로
  * - 들어가지 않는 것: 숨긴 형상·부드러운 모서리·꺼진 태그(폴더)·숨긴 개체(장면이 다시 보이는 것 포함 — 처음 열 때 꺼짐), 모서리·주석 선분(삼각형이 아니다).
  * - 알림은 앱 열기와 같은 것(worker/notice.ts): 옛 판(unsupported)·그릴 것 없음(empty)은 결과 없이, 일부만 읽은 파일(notice)은 결과와 함께.
  * - 머리 글(STL 80바이트 머리·OBJ 첫 줄 주석)은 「OpenCAD SketchUp viewer - 이름 - units mm」(OBJ는 모형 단위도).
@@ -12,11 +13,15 @@
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import { readUtf16String } from '../header';
 import { HEAD_BYTES } from '../range';
+import { fmtCount } from '../app/format';
 import { openingMeshes } from '../app/tagnodes';
 import { sceneHasGeometry, type MeshFormat, type MeshResult } from '../app/protocol';
 import { mmPerSceneUnit } from '../app/units';
 import { damageNotice, emptySceneNotice, unsupportedNotice } from '../worker/notice';
-import { meshesToObj, meshesToStl, triCount } from './meshfile';
+import { farShift, meshesToObj, meshesToStl, triCount } from './meshfile';
+
+/** 원점에서 먼 모형의 STL(meshfile.ts farShift — 말없이 옮기지 않는다) */
+export const FAR_TITLE = '원점에서 먼 모형이라 STL을 원점 가까이로 옮겨 담았습니다.';
 
 /** 쓰기(STL·OBJ 만들기)가 차지하는 진행 몫 — 해석이 대부분의 시간 */
 export const WRITE_SHARE = 0.05;
@@ -52,13 +57,19 @@ export function sceneToMeshFile(scene: Scene3d, name: string, format: MeshFormat
   let triangles = 0;
   for (const m of meshes) triangles += triCount(m);
   if (!triangles) return nothing;
-  const notice = damageNotice(scene, name);
+  let notice = damageNotice(scene, name);
   progress(1 - WRITE_SHARE, format);
   const scale = mmPerSceneUnit(scene.units);
   const head = `OpenCAD SketchUp viewer - ${name} - units mm`;
   let data: ArrayBuffer;
-  if (format === 'stl') data = meshesToStl(meshes, head, scale);
-  else {
+  if (format === 'stl') {
+    const shift = farShift(meshes, scale);
+    data = meshesToStl(meshes, head, scale, shift);
+    if (shift.some((v) => v)) {
+      const moved = `STL은 좌표를 32비트 수로 적어 그대로 담으면 모양이 뭉개집니다. 옮긴 거리(mm): X ${fmtCount(0 - shift[0])} · Y ${fmtCount(0 - shift[1])} · Z ${fmtCount(0 - shift[2])}. 원래 자리가 필요하면 OBJ로 변환하세요.`;
+      notice = notice ? { title: notice.title, text: [...notice.text, '\n', FAR_TITLE, '\n', moved] } : { title: [FAR_TITLE], text: [moved] };
+    }
+  } else {
     // OBJ 글 → UTF-8(이름·재질·태그에 한글이 있을 수 있다). 옮길 버퍼가 바이트 길이와 꼭 맞게(남는 몫이 있으면 잘라 복사)
     const u = new TextEncoder().encode(meshesToObj(meshes, modelUnit ? `${head} - model units ${modelUnit}` : head, scale));
     data = u.byteLength === u.buffer.byteLength ? (u.buffer as ArrayBuffer) : u.slice().buffer;

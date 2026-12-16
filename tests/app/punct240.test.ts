@@ -151,6 +151,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // SKP STL 변환 쪽(src/convert): OBJ 글의 줄 바꿈 잇기(화면 글 아님), 결과 줄 요약(조각 「삼각형 {0}」·「단위 {0}」·「모형 단위 {0}」마다 사전 — 가름 「 · 」 그대로),
   // 너무 큰 파일 글(앱 openFile과 같은 틀 열쇠), 쪽 HTML과 어긋난 개발 오류 글(화면 글 아님), 결과 줄 요약·크기 사이 가름
   'convert/meshfile.ts': [["return `${out.join('\\n')}\\n`;", 'code']],
+  'convert/meshjob.ts': [['`STL은 좌표를 32비트 수로 적어', 'dict']],
   'convert/rules.ts': [
     ['`삼각형 ${fmtCount(r.triangles)} · 단위 mm', 'same'],
     ['`${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`', 'dict'],
@@ -234,8 +235,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
       }
     // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15 — 417차 사전 +1(index.ts 카메라 알림 수 꼬리)
     // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체). 497차 같음 +1(지운 알림 「파일 — 되돌릴 시간」)
-    // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들)
-    expect(counts).toEqual({ dict: 54, same: 29, num: 14, file: 18, code: 17 });
+    // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들). 509차 사전 +1(먼 모형의 STL을 옮긴 거리)
+    expect(counts).toEqual({ dict: 55, same: 29, num: 14, file: 18, code: 17 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

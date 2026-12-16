@@ -10,6 +10,8 @@
  *
  * 508차(끝의 네 묶음 — 합성 모형 tagDoc): 꺼진 태그를 단 그룹의 안쪽(다른 태그)이 숨는지, 숨긴 그룹을 분리하면 보이는지, 글·보조점만 든 태그를 켜고 끌 수 있는지,
  * 보기를 바꾸는 열여섯 길이 장면 재생을 멈추고 「보기를 움직였음」을 같은 뜻으로 적는지
+ *
+ * 509차(끝 묶음): 재생 중 그리기 방식·단면·태그·숨김·주석·그림자를 바꾸는 스물세 길이, 그것을 기억하는 장면이 재생에 있으면 멈추고 없으면 이어 가며 바꾼 것이 남는지
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CameraState, Pick3d, Scene3d } from 'opencad-viewer3d';
@@ -756,5 +758,86 @@ describe('508차: 보기를 바꾸는 길은 모두 장면 재생을 멈추고 �
     const walked = a.userMoved;
     a.setWalk(false);
     expect(walked, '걷는 중 W — 시트를 열면 전체 보기로 덮임').toBe(true);
+  });
+});
+
+describe('509차: 재생 중 사람이 바꾼 것을 다음 장면이 덮지 않는다 — 장면이 기억하는 것이면 재생을 멈추고, 기억하지 않으면 이어 간다', () => {
+  type Any = Record<string, any>;
+  const app = (): Any => a as unknown as Any;
+  const d = (): SkpDoc => a.doc!;
+  const btn = (label: string): HTMLElement => [...document.querySelectorAll<HTMLElement>('.toolbar button')].find((b) => b.getAttribute('aria-label') === label)!;
+  const more = (item: string): void => {
+    document.querySelector<HTMLElement>('.toolbar button[aria-label^="보기 설정"]')!.click();
+    [...document.querySelectorAll<HTMLElement>('[role=menu] button')].find((b) => b.textContent!.startsWith(item))!.click();
+  };
+  const inPanel = (k: string, sel: string, label = ''): void => {
+    tab(k).click();
+    [...document.querySelectorAll<HTMLElement>(`#pbody ${sel}`)].find((b) => !label || b.textContent === label || b.getAttribute('aria-label') === label)!.click();
+  };
+  const sections = (): string => JSON.stringify(a.viewer!.sections);
+  const nodes = (): string => JSON.stringify([[...d().hiddenNodes], [...d().hiddenOutline]]);
+  const tags = (): string => JSON.stringify([[...d().hiddenTags].sort(), [...d().hiddenFolders]]);
+  const pickRow = (): void => (tab('outline').click(), rowOf(1)!.click());
+  const axisOn = (): void => app().setSectionAxis('x');
+  const hide = (): void => (unhide(), void d().hiddenNodes.add(1));
+  const unhide = (): void => app().unhideAll();
+  /** [길, 할 일, 바뀐 값 읽기, 재생 전에 둘 것] */
+  const WAYS: [string, () => void, () => unknown, (() => void)?][] = [
+    ['그리기 방식 「와이어프레임」', () => btn('그리기: 와이어프레임').click(), () => app().renderMode],
+    ['「좌표축」', () => btn('좌표축 보이기').click(), () => app().axesOn],
+    ...(['외곽선', '뒤 모서리', '태그 색', '그림자', '안개'] as const).map((n, i): [string, () => void, () => unknown] => [`보기 설정 「${n}」`, () => more(n), () => app()[['profilesOn', 'backEdgesOn', 'colorByTag', 'shadowsOn', 'fogOn'][i]!]]),
+    ['「X축 단면」', () => btn('X축 단면').click(), sections],
+    ['단면 위치', () => {
+      const r = document.querySelector<HTMLInputElement>('.sec-range')!;
+      r.value = r.value === '300' ? '700' : '300';
+      r.dispatchEvent(new Event('input', { bubbles: true }));
+    }, sections, axisOn],
+    ['단면 「뒤집기」', () => btn('자르는 쪽 뒤집기').click(), sections, axisOn],
+    ['단면 「채우기」', () => btn('잘린 면 채우기(닫힌 입체 — 파일 스타일의 단면 채우기를 따름)').click(), () => app().sectionFill, axisOn],
+    ['「단면 끔」', () => btn('단면 보기 끄기').click(), sections, axisOn],
+    ['파일 단면 줄', () => inPanel('tags', '.swatch.sec'), sections],
+    ['「파일 단면 모두 끄기」', () => inPanel('tags', 'button', '파일 단면 모두 끄기'), sections, () => (app().setFileSection(null), app().setFileSection(0))],
+    ['「글 보기」', () => inPanel('tags', 'input', '글 보기'), () => d().showTexts],
+    ['「단면 기호 보기」', () => inPanel('tags', 'input', '단면 기호 보기'), () => d().showSectionPlanes],
+    ['태그 체크', () => inPanel('tags', 'input[data-tag="가"]'), tags],
+    ['태그 「모두 숨기기」', () => inPanel('tags', 'button', '모두 숨기기'), tags],
+    ['태그 폴더', () => app().setFolderVisible(0, d().hiddenFolders.has(0)), tags],
+    ['구성 줄 체크', () => (tab('outline').click(), rowOf(1)!.querySelector('input')!.click()), nodes, unhide],
+    ['「숨기기」', () => (pickRow(), footBtn('숨기기').click()), nodes, unhide],
+    ['「분리해서 보기」', () => (pickRow(), footBtn('분리해서 보기').click()), nodes, unhide],
+    ['「모두 보이기」', () => (tab('outline').click(), app().panel.rerender(), footBtn('모두 보이기').click()), nodes, hide],
+  ];
+  const cam = (x: number): unknown => ({ eye: [x, -30, 10], target: [5, 0, 0], up: [0, 0, 1], perspective: true, fovY: 35 });
+  const style = { faceStyle: 'shaded', edges: true, xray: false, profiles: false, backEdges: false, colorByTag: false, axes: true, texts: true, dimensions: true, guides: true, sectionPlanes: true, sectionCuts: true, sectionFill: true, fog: false };
+  const open = async (all: boolean): Promise<void> => {
+    const keep = all ? { hiddenTags: [], hiddenFolders: [], hiddenNodes: [], sectionPlanes: [], style, shadow: { display: false } } : {};
+    await show(
+      tagDoc(false, [], {
+        pages: [{ name: '하나', camera: cam(0), ...keep }, { name: '둘', camera: cam(20), ...keep }, { name: '재생 밖', includeInAnimation: false, hiddenTags: [], hiddenNodes: [], sectionPlanes: [], style, shadow: { display: false } }],
+        tagFolders: [{ name: '폴더', visible: true, parent: -1 }],
+        texts: [{ text: '메모', point: [1, 1, 1], leaderType: 'none', tag: 'Layer0', hidden: false, node: -1 }],
+        sectionPlanes: [{ name: '가로', plane: [0, 0, -1, 0.5], active: false, tag: 'Layer0', hidden: false, node: -1, size: 2 }],
+      }),
+    );
+  };
+  it.each([['다 기억하는 장면', true], ['카메라만 기억하는 장면', false]] as const)('%s', async (_name, all) => {
+    const bad: string[] = [];
+    await open(all);
+    for (const [name, go, read, before] of WAYS) {
+      a.toggleSlideshow();
+      // 재생이 첫 장면을 건 뒤에 둔다(보기만 — 재생은 그대로 이어지는 중)
+      before?.();
+      if (!app().sliding) a.toggleSlideshow(), before?.();
+      const start = read();
+      go();
+      const now = read();
+      if (Object.is(now, start)) bad.push(`${name}: 바뀐 것이 없음(시험 틀) ${String(start)}`);
+      if (app().sliding !== !all) bad.push(`${name}: 재생 ${app().sliding ? '이어짐' : '멈춤'}`);
+      if (app().sliding) (a as unknown as { applyPage(i: number, s: boolean): number }).applyPage(d().page === 0 ? 1 : 0, true);
+      if (!Object.is(read(), now)) bad.push(`${name}: 다음 장면이 덮음`);
+      if (app().sliding) a.toggleSlideshow();
+    }
+    expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
   });
 });

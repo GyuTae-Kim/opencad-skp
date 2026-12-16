@@ -403,6 +403,8 @@ export interface MfcTextSpec {
   leader: number;
   at?: MfcAnchor;
   leaderVec?: Vec3;
+  /** 끝 표시(없으면 모형 기본 — 새 글은 그 값으로 만든다) */
+  arrow?: number;
   screen?: [number, number];
   /** MfcSpec.fonts 차례 */
   font?: number;
@@ -443,6 +445,8 @@ export interface MfcGuideSpec {
   dir?: Vec3;
   /** 선 끝 매개변수(없으면 끝없음 ±1e30) */
   range?: [number, number];
+  /** 선으로 보이는 보조점의 기준점 */
+  anchor?: Vec3;
   layer?: number;
   hidden?: boolean;
   pid?: number;
@@ -546,6 +550,11 @@ export interface MfcRenderSpec {
   profiles?: boolean;
   hiddenGeometry?: boolean;
   sectionFill?: boolean;
+  /** (SketchUp 6+) 글·치수 보이기(기본 보임) */
+  texts?: boolean;
+  dims?: boolean;
+  /** (SketchUp 6+) 안개 켜기(기본: 끔 · 색 없음 · 배경 색 씀 · 거리 −1) */
+  fog?: { color?: Vec3; useBackground?: boolean; start?: number; end?: number };
 }
 
 /** 스타일 설정: [항목 번호, 꼴(1 bool, 4 수, 5 색, 6 float, 7 double), 값(색은 [r,g,b,a])] */
@@ -642,7 +651,7 @@ export interface MfcSpec {
   /** 모형 작업 사본(없으면 null을 써서 스타일 목록 끝을 쓰게 한다) */
   currentStyle?: MfcStyleSpec;
   /** 모형 꼬리 CShadowInfo(기본: Boulder, USA) */
-  shadow?: { time?: number; city?: string; country?: string; lon?: number; lat?: number; tz?: number; north?: Vec3; light?: number; dark?: number };
+  shadow?: { time?: number; city?: string; country?: string; lon?: number; lat?: number; tz?: number; north?: Vec3; light?: number; dark?: number; display?: boolean; onFaces?: boolean; onGround?: boolean };
   /** 모형 꼬리 CSketchCS: 원점·x·y·z(f64 12개, 기본 단위 축) */
   axes?: number[];
 }
@@ -651,19 +660,19 @@ export interface MfcSpec {
 
 /** 렌더링 덩어리 칸 자리(src/mfcview.ts와 같은 형식 기록에서) */
 const BLOCK_SIZE: Record<number, number> = { 22: 129, 25: 135, 28: 150, 32: 189, 33: 190, 35: 197, 36: 216, 37: 221, 38: 222, 39: 223 };
-const F36 = { xray: 6, background: 13, foreground: 17, texture: 32, profiles: 42, hiddenGeometry: 58, front: 63, back: 67, sky: 123, ground: 131, drawSky: 135, drawGround: 136 };
-const F38 = { ...F36, background: 14, foreground: 18, texture: 33, profiles: 43, hiddenGeometry: 59, front: 64, back: 68, sky: 124, ground: 132, drawSky: 136, drawGround: 137, sectionFill: 167 };
+const F36 = { xray: 6, background: 13, foreground: 17, texture: 32, profiles: 42, hiddenGeometry: 58, front: 63, back: 67, sky: 123, ground: 131, drawSky: 135, drawGround: 136, fog: 89, axes: 119 };
+const F38 = { ...F36, background: 14, foreground: 18, texture: 33, profiles: 43, hiddenGeometry: 59, front: 64, back: 68, sky: 124, ground: 132, drawSky: 136, drawGround: 137, sectionFill: 167, fog: 90, axes: 120 };
 const FIELDS: Record<number, Record<string, number>> = {
   // SketchUp 3: RenderMode가 0(4의 앞 2바이트 없음), 하늘 뒤 4바이트 없음
   22: { mode: 0, xray: 4, background: 11, foreground: 15, texture: 30, profiles: 40, front: 50, back: 54, sky: 76, ground: 80, drawSky: 84, drawGround: 85 },
   25: { xray: 6, background: 13, foreground: 17, texture: 32, profiles: 42, front: 52, back: 56, sky: 78, ground: 86, drawSky: 90, drawGround: 91 },
-  28: { ...F36, sky: 89, ground: 97, drawSky: 101, drawGround: 102 },
+  28: { ...F36, sky: 89, ground: 97, drawSky: 101, drawGround: 102, fog: NaN, axes: NaN },
   32: F36,
   35: F36,
   36: F36,
   37: { ...F36, sectionFill: 166 },
   38: F38,
-  39: { ...F38, front: 65, back: 69, sky: 125, ground: 133, drawSky: 137, drawGround: 138, sectionFill: 168 },
+  39: { ...F38, front: 65, back: 69, sky: 125, ground: 133, drawSky: 137, drawGround: 138, sectionFill: 168, fog: 91, axes: 121 },
 };
 
 /** 요소 묶음마다 쓴 객체 칸 */
@@ -844,6 +853,14 @@ export function mfcFile(spec: MfcSpec): Uint8Array {
     rgb('back', r?.back ?? [164, 178, 187]);
     rgb('sky', r?.sky);
     rgb('ground', r?.ground);
+    if (f.axes) b.set([1, r?.texts === false ? 0 : 1, r?.dims === false ? 0 : 1], f.axes);
+    if (f.fog) {
+      const g = r?.fog;
+      b.set([g ? 1 : 0, ...(g?.color ? [...g.color, 255] : [0, 0, 0, 0]), (g?.useBackground ?? !g?.color) ? 1 : 0], f.fog);
+      const dv = new DataView(b.buffer);
+      dv.setFloat64(f.fog + 6, g?.start ?? -1, true);
+      dv.setFloat64(f.fog + 14, g?.end ?? -1, true);
+    }
     if (w.schema('CSketchUpModel') >= 26) w.u8(0);
     w.raw(b);
   };
@@ -962,7 +979,7 @@ export function mfcFile(spec: MfcSpec): Uint8Array {
     w.str(o.city ?? 'Boulder');
     w.str(o.country ?? 'USA');
     w.f64(o.lon ?? -105.27, o.lat ?? 40.01, o.tz ?? -7, ...(o.north ?? [0, 1, 0]));
-    w.raw([0, 1, 1, 0]);
+    w.raw([o.display ? 1 : 0, o.onFaces === false ? 0 : 1, o.onGround === false ? 0 : 1, 0]);
     w.i32(o.light ?? 80);
     w.i32(o.dark ?? 20);
     if (trail) w.raw([0, 0]);
@@ -985,9 +1002,10 @@ export function mfcFile(spec: MfcSpec): Uint8Array {
     w.u8(f.hidden ? 1 : 0);
   };
 
-  /** 붙는 점 */
-  const anchor = (a: MfcAnchor, slots: Slots): void => {
-    w.zeros(8);
+  /** 붙는 점(종류: 0 화면 글, 1 자유, 2 정점, 4 모서리 — 2021+ 5209와 같은 값) */
+  const anchor = (a: MfcAnchor, slots: Slots, screen = false): void => {
+    w.i32(screen ? 0 : Array.isArray(a) ? 1 : 'edge' in a ? 4 : 2);
+    w.i32(4);
     if (Array.isArray(a)) {
       w.f64(...a);
       w.nil();
@@ -1112,11 +1130,14 @@ export function mfcFile(spec: MfcSpec): Uint8Array {
           drawing(t.material, t, t.layer);
           fontRef(t.font);
           w.f64(...(t.screen ?? [0, 0]));
-          anchor(t.at ?? [0, 0, 0], slots);
+          anchor(t.at ?? [0, 0, 0], slots, !t.at);
           w.f64(...(t.leaderVec ?? [0, 0, 0]));
           w.zeros(24);
           w.u32(t.leader);
-          w.raw([1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1]);
+          w.u32(1);
+          w.u8(1);
+          w.u32(t.arrow ?? spec.defaults?.leaderArrow ?? 2);
+          w.raw([0, 1]);
           w.str(t.text);
           w.zeros(5);
         });
@@ -1169,7 +1190,10 @@ export function mfcFile(spec: MfcSpec): Uint8Array {
               w.f64(...(g.range ?? [-1e30, 1e30]));
               w.zeros(4);
             }
-          } else w.zeros(25);
+          } else {
+            w.f64(...(g.anchor ?? [0, 0, 0]));
+            w.u8(g.anchor ? 1 : 0);
+          }
         });
       }),
     );

@@ -89,7 +89,7 @@ export interface SkpStyleMeta {
 
 /**
  * 위치·그림자 설정(Model Info > 위치, 그림자 창 — 참조 해석기와 같은 칸). time은 그곳 시각을 UTC 초처럼 적은 것(시간대 tz를 빼면 실제 UTC).
- * north는 모형 축에서 북쪽 방향((0, 1, 0) = 북쪽 각 0). 읽지 못한 칸은 빠진다(2020 이하는 켜고 끄기 깃발이 없다)
+ * north는 모형 축에서 북쪽 방향((0, 1, 0) = 북쪽 각 0). 읽지 못한 칸은 빠진다(2020 이하는 useSun이 없다 — 509차부터 나머지 깃발은 읽는다)
  */
 export interface SkpShadowMeta {
   time?: number;

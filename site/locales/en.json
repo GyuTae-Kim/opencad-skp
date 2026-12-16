@@ -1,4 +1,6 @@
 {
+  "원점에서 먼 모형이라 STL을 원점 가까이로 옮겨 담았습니다.": "This model is far from the origin, so the STL was moved close to it.",
+  "STL은 좌표를 32비트 수로 적어 그대로 담으면 모양이 뭉개집니다. 옮긴 거리(mm): X {0} · Y {1} · Z {2}. 원래 자리가 필요하면 OBJ로 변환하세요.": "STL stores coordinates as 32-bit numbers, so writing them as they are would distort the shape. Moved by (mm): X {0} · Y {1} · Z {2}. If you need the original position, convert to OBJ.",
   "\"{0}\" 모형의 형상이 모두 숨겨져 있습니다": "All geometry in the model \"{0}\" is hidden",
   "파일이 비어 있습니다(0바이트). 받기나 복사가 끝났는지 확인한 뒤 다시 열어 주세요.": "The file is empty (0 bytes). Check that the download or copy has finished, then open it again.",
   "패널 \"태그·재질\" 탭의 \"숨긴 형상 보기\"를 켜면 보입니다.": "Turn on “Show hidden geometry” on the “Tags & Materials” tab of the panel to see it.",

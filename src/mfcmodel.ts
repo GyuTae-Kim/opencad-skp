@@ -1831,6 +1831,9 @@ function finishPages(dec: Decoder, raws: MfcPage[], final: Int32Array, animation
     if (p.delay === undefined && animation?.sceneDelay !== undefined) p.delay = animation.sceneDelay;
     return p;
   });
+  // 509차: 모형에서 숨긴 인스턴스는 어느 장면의 숨긴 목록에도 없어도 번호를 붙인다 — 번호가 없으면 장면이 다시 보여야 하는 것(scene.ts revealPids)을
+  // 알아보지 못해, 장면을 만든 뒤 숨긴 그룹이 2016 이하 파일에서만 그 장면을 골라도 나오지 않았다
+  for (const c of st.collections) for (const i of c.instances) if (i.flags & FLAG_HIDDEN) idOf(i);
   if (unresolved) st.note(`장면이 숨긴 개체 ${unresolved.toLocaleString('en-US')}개를 찾지 못했습니다`);
   return pages;
 }

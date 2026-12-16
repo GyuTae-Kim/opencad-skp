@@ -1,7 +1,8 @@
 /**
  * 삼각형 파일 쓰기(순수, DOM 없음 — SKP STL 변환 쪽의 해석 워커 안에서 부른다): 화면용 삼각형(Mesh3d)을 이진 STL·OBJ로.
  * 출처: OpenCAD STEP 뷰어(같은 저작자·MIT — github.com/GyuTae-Kim/opencad-step) src/app/export.ts의 meshesToStl·meshesToObj를 옮겼다.
- * 바꾼 것은 좌표 배율(scale) 하나뿐이다 — SketchUp 장면 단위(인치·mm·m)를 mm로 쓴다(STL은 단위가 없어 슬라이서가 mm로 읽는다).
+ * 바꾼 것은 좌표 배율(scale) — SketchUp 장면 단위(인치·mm·m)를 mm로 쓴다(STL은 단위가 없어 슬라이서가 mm로 읽는다) — 과,
+ * 원점에서 먼 모형(509차 — 측량 좌표에 놓은 모형 등)의 정밀도: STL은 빼낼 거리(farShift), OBJ는 자릿수(num)다.
  * 좌표는 세계 좌표(자리 변환 matrix·묶음 원점 origin 반영), 축은 바꾸지 않는다(SketchUp처럼 Z가 위).
  */
 import type { Mesh3d } from 'opencad-viewer3d/types';
@@ -33,8 +34,28 @@ export function triCount(m: Mesh3d): number {
   return Math.floor((m.indices ? m.indices.length : m.positions.length / 3) / 3);
 }
 
-/** 이진 STL(80바이트 머리 + 삼각형 수 + 삼각형마다 법선·세 점·속성 2바이트) */
-export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD SketchUp viewer', scale = 1): ArrayBuffer {
+/** 이보다(mm) 먼 자리의 STL 좌표(32비트 수)는 눈금이 0.06 mm를 넘는다 — 25 km면 2 mm, 500 km면 32 mm */
+export const STL_FAR = 1e6;
+
+/** 축마다 모형 전체가 원점에서 STL_FAR보다 멀면 빼낼 거리(mm, 1 m의 배수), 아니면 0(509차 — 전에는 그대로 담아 모양이 뭉개졌다) */
+export function farShift(meshes: readonly Mesh3d[], scale = 1): V3 {
+  // 해석기는 원점에서 100 m보다 먼 형상을 묶음 원점이 있는 그물로만 낸다(scene.ts LARGE_COORD_INCH) — 하나라도 없으면 먼 모형이 아니다
+  if (!meshes.every((m) => m.origin)) return [0, 0, 0];
+  const lo: V3 = [Infinity, Infinity, Infinity];
+  const hi: V3 = [-Infinity, -Infinity, -Infinity];
+  for (const m of meshes)
+    for (let k = 0, n = 3 * triCount(m); k < n; k++) {
+      const p = worldPoint(m, m.indices ? m.indices[k]! : k, scale);
+      for (let a = 0; a < 3; a++) {
+        lo[a] = Math.min(lo[a]!, p[a]!);
+        hi[a] = Math.max(hi[a]!, p[a]!);
+      }
+    }
+  return lo.map((v, a) => (v > STL_FAR || hi[a]! < -STL_FAR ? Math.floor(v / 1000) * 1000 : 0)) as V3;
+}
+
+/** 이진 STL(80바이트 머리 + 삼각형 수 + 삼각형마다 법선·세 점·속성 2바이트). shift만큼 빼서 담는다 */
+export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD SketchUp viewer', scale = 1, shift: V3 = [0, 0, 0]): ArrayBuffer {
   let n = 0;
   for (const m of meshes) n += triCount(m);
   const buf = new ArrayBuffer(84 + n * 50);
@@ -42,6 +63,10 @@ export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD SketchU
   const head = new TextEncoder().encode(header.slice(0, 79));
   new Uint8Array(buf, 0, 80).set(head.subarray(0, 80));
   dv.setUint32(80, n, true);
+  const at = (m: Mesh3d, i: number): V3 => {
+    const p = worldPoint(m, i, scale);
+    return [p[0] - shift[0], p[1] - shift[1], p[2] - shift[2]];
+  };
   let off = 84;
   for (const m of meshes) {
     const I = m.indices;
@@ -51,9 +76,9 @@ export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD SketchU
       let ib = I ? I[t * 3 + 1]! : t * 3 + 1;
       let ic = I ? I[t * 3 + 2]! : t * 3 + 2;
       if (flip) [ib, ic] = [ic, ib];
-      const a = worldPoint(m, ia, scale);
-      const b = worldPoint(m, ib, scale);
-      const c = worldPoint(m, ic, scale);
+      const a = at(m, ia);
+      const b = at(m, ib);
+      const c = at(m, ic);
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       const w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
       const nx = u[1]! * w[2]! - u[2]! * w[1]!;
@@ -100,7 +125,10 @@ export function meshesToObj(meshes: readonly Mesh3d[], comment = 'OpenCAD Sketch
   return `${out.join('\n')}\n`;
 }
 
-/** 좌표 수 글(유효 숫자 9자리 — float32 그물 정밀도보다 넉넉히, 유한하지 않으면 0) */
+/**
+ * 좌표 수 글(유효 숫자 9자리 — float32 그물 정밀도보다 넉넉히, 유한하지 않으면 0).
+ * 509차: 10만(mm면 100 m)부터는 소수 4자리 — 먼 자리의 그물은 묶음 원점(배정밀도)을 따로 두어 9자리로 자르면 500 km에서 1 mm 눈금이 되었다
+ */
 function num(v: number): string {
-  return Number.isFinite(v) ? String(Number(v.toPrecision(9))) : '0';
+  return Number.isFinite(v) ? String(Number(Math.abs(v) < 1e5 ? v.toPrecision(9) : v.toFixed(4))) : '0';
 }

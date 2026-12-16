@@ -32,10 +32,12 @@ type Field =
   | 'ground'
   | 'drawSky'
   | 'drawGround'
-  | 'sectionFill';
+  | 'sectionFill'
+  | 'fog'
+  | 'texts';
 
 /** 덩어리 안 칸 자리(2017+ 앞 1바이트를 뺀 뒤) */
-const RO_36: Partial<Record<Field, number>> = {
+const RO_5: Partial<Record<Field, number>> = {
   xray: 6,
   background: 13,
   foreground: 17,
@@ -49,6 +51,12 @@ const RO_36: Partial<Record<Field, number>> = {
   drawSky: 135,
   drawGround: 136,
 };
+/**
+ * 509차: SketchUp 6부터 앞뒷면 색과 하늘 색 사이 34바이트에 안개와 글·치수 보이기가 있다 — 2021+ 레코드 735f~7364·7343~7346과 차례·크기가 같다:
+ * fog = u8 켜짐, RGBA 색, u8 배경 색 쓰기, f64 시작·끝 거리(22바이트), texts = u8 문자 · u8 치수(바로 앞 u8이 축 보이기, 바로 뒤가 보조선 숨기기).
+ * 실제 파일 71개의 덩어리 79개가 모두 2021+ 기본값(0·색 없음·1·−1·−1 / 1·1·1·0)이고, 축 보이기 바이트는 그것을 끈 파일의 스타일 항목 7008과 같았다
+ */
+const RO_36: Partial<Record<Field, number>> = { ...RO_5, fog: 89, texts: 120 };
 const RO_38: Partial<Record<Field, number>> = {
   xray: 6,
   background: 14,
@@ -63,6 +71,8 @@ const RO_38: Partial<Record<Field, number>> = {
   drawSky: 136,
   drawGround: 137,
   sectionFill: 167,
+  fog: 90,
+  texts: 121,
 };
 const RO_FIELDS: Readonly<Record<number, Partial<Record<Field, number>>>> = {
   // SketchUp 3: 4의 앞 2바이트가 없어(RenderMode가 0) 모두 2 당겨지고, 4의 하늘 뒤 4바이트(82~85)가 없어 지면부터 4 더 당겨진다
@@ -70,14 +80,14 @@ const RO_FIELDS: Readonly<Record<number, Partial<Record<Field, number>>>> = {
   // SketchUp 4: 5의 48~58(선 끝·깊이 굵기 등 11바이트)이 없어 앞뒷면 색부터 11 당겨지고, 숨긴 형상 칸은 자리를 몰라 넣지 않는다
   25: { xray: 6, background: 13, foreground: 17, texture: 32, profiles: 42, front: 52, back: 56, sky: 78, ground: 86, drawSky: 90, drawGround: 91 },
   // SketchUp 5: 앞뒷면 색까지는 32~36과 같고, 그 뒤 34바이트(안개 칸 등)가 없어 하늘·지면이 34 당겨진다
-  28: { ...RO_36, sky: 89, ground: 97, drawSky: 101, drawGround: 102 },
+  28: { ...RO_5, sky: 89, ground: 97, drawSky: 101, drawGround: 102 },
   32: RO_36,
   33: RO_36,
   35: RO_36,
   36: RO_36,
   37: { ...RO_36, sectionFill: 166 },
   38: RO_38,
-  39: { ...RO_38, front: 65, back: 69, sky: 125, ground: 133, drawSky: 137, drawGround: 138, sectionFill: 168 },
+  39: { ...RO_38, front: 65, back: 69, sky: 125, ground: 133, drawSky: 137, drawGround: 138, sectionFill: 168, fog: 91, texts: 122 },
 };
 
 /** 덩어리 값이 이기는 칸: [0x733c 자식 꼬리표, 칸] */
@@ -87,6 +97,18 @@ const BLOCK_FLAGS: readonly [number, Field][] = [
   [0x7380, 'hiddenGeometry'],
   [0x7376, 'sectionFill'],
 ];
+/** 덩어리 그대로 옮기는 칸: [0x733c 자식 꼬리표, 칸 안 자리, 바이트 수] — 안개(켜짐·색·배경 색 쓰기·시작·끝), 글·치수 보이기 */
+const FOG_PARTS = [
+  [0x735f, 0, 1],
+  [0x7360, 1, 4],
+  [0x7361, 5, 1],
+  [0x7362, 6, 8],
+  [0x7363, 14, 8],
+] as const;
+const TEXT_PARTS = [
+  [0x7344, 0, 1],
+  [0x7345, 1, 1],
+] as const;
 /** 스타일 값이 이기는 색: [꼬리표, 칸, 스타일 항목] */
 const STYLE_COLORS: readonly [number, Field, number][] = [
   [0x7357, 'background', 4000],
@@ -366,6 +388,14 @@ export class MfcView {
       if (o !== undefined) values.set(tag, new Uint8Array([block[o] ? 1 : 0]));
     };
     for (const [tag, f] of BLOCK_FLAGS) flag(tag, f);
+    const copy = (f: Field, parts: readonly (readonly [tag: number, skip: number, size: number])[]): void => {
+      for (const [tag, skip, n] of parts) {
+        const o = at(f, skip + n);
+        if (o !== undefined) values.set(tag, block.slice(o + skip, o + skip + n));
+      }
+    };
+    copy('fog', FOG_PARTS);
+    copy('texts', TEXT_PARTS);
     // SketchUp 3~5(렌더링 스키마 32 아래)는 스타일이 없다: 덩어리의 네 바이트 0 색(배경·모서리 색)은 정하지 않은 색이라 넣지 않는다(SketchUp 기본색)
     const unsetZero = this.st.schema('CRenderingOptions') < 32;
     for (const [tag, f, item] of STYLE_COLORS) {
@@ -471,8 +501,9 @@ export class MfcView {
 
   /**
    * 줄 안에 쓴 CShadowInfo: 2021+ 6590과 같은 차례 — 앞머리, u32 시각, u8, 도시, 나라, f64 경도·위도·시간대, f64×3 북쪽, 4바이트 깃발,
-   * i32 밝음·어둠, 2바이트(SketchUp 3의 모형 꼬리는 이 2바이트가 없다 — trail). 깃발 넷은 2020 이하 파일이 모두 0 1 1 0이라 어느 것이 그림자 보이기인지 몰라
-   * 넣지 않는다(참조 해석기와 같다)
+   * i32 밝음·어둠, 2바이트(SketchUp 3의 모형 꼬리는 이 2바이트가 없다 — trail).
+   * 509차: 깃발 넷 = 그림자 보이기·면에·바닥에·모서리 그림자(2021+ 6599·659b·659c·659d 차례, 실제 파일 72개의 기록 75개는 모두 기본값 0 1 1 0). 2021+에서 더 있는 둘(659a·65a0)은
+   * 끝 2바이트라 읽지 않는다 — 끝 2바이트가 없는 SketchUp 3에도 그림자 켜고 끄기는 있으므로 보이기는 앞 넷 안이고, 차례로 첫째다
    */
   shadowInfo(trail = true): SkpShadowInfo {
     const st = this.st;
@@ -490,7 +521,10 @@ export class MfcView {
     if (fin(v[1])) out.latitude = v[1];
     if (fin(v[2])) out.tz = v[2];
     if (fin(v[3]) && fin(v[4]) && fin(v[5])) out.north = [v[3], v[4], v[5]];
-    s.skip(4);
+    out.display = s.u8() !== 0;
+    out.onFaces = s.u8() !== 0;
+    out.onGround = s.u8() !== 0;
+    s.skip(1);
     out.light = s.i32();
     out.dark = s.i32();
     if (trail) s.skip(2);
