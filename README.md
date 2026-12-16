@@ -4909,6 +4909,9 @@ aria-activedescendant·label의 for 등)이 앱의 모든 상태에서 꼭 하�
 - 둔 것: 늘 2 이상인 글(같은 정의 인스턴스 모두 고르기·놓은 파일 가운데·경고 꼬리 「(N개)」·고른 안내 여럿 지우기·찾은 항목 중 처음 N개·같은 종류 N개), 한도 값(「…까지만 담았습니다」·
   「… 한도」·「…겹보다 깊게」 등), 이미 수와 상관없는 꼴(「Guide points: N」·「material(s)」·「N more」·독일어 「Treffer」·「Stück」), 코어 개발 통계 글. 일본어·중국어는 조수사가
   수와 상관없어 어긋남 0입니다. `Intl.PluralRules`로 단·복수 열쇠를 나누는 길(「1 warning」·「2 warnings」처럼 자연스러운 꼴)은 사용자 결정 거리로 둡니다.
+  **풀림(503차 — 근거 CLDR Language Plural Rules: 한국어·일본어·중국어는 기수 범주가 other 하나, 영어·독일어는 one(「i = 1 and v = 0」)·other; MDN Intl.PluralRules: other는
+  「also used if the language only has one form」 — 1이 될 수 있는 영어·독일어 글은 「이름: 수」 꼴이라 모든 범주에 맞고 늘 2 이상인 글의 복수 꼴은 other라 맞음: 지금 동작과 같음.
+  단·복수 열쇠 나누기는 자연스러움만 더함 — 가드 `tests/app/busyregion503.test.ts` (ㄱ)·plural347)**
 - 재발 막기: 새 `tests/plural347.test.ts` — 사전 열쇠·src 틀 글의 한 꼴 조사 0, 영어·독일어 수 자리 뒤 복수 꼴은 판정 표(늘 2 이상은 그 src 조건 글로 고정)와 같음, 고친 열쇠에
   0·1·2를 넣어 다섯 언어로 옮긴 글에 한글 남음·「1 + 복수」·조사 어긋남 0, 일본어 「つ」·중국어 「两」 0(고치기 전 넷 중 셋 실패). 기대를 바꾼 시험: `tests/i18n.test.ts`(소수 자리
   두 줄)·`tests/i18n-collide174.test.ts`(최근 측정 두 열쇠의 겹친 값)·`tests/app/labelname244.test.ts`(측정값 칸 지우기 풀이 영어·독일어).
@@ -4977,7 +4980,8 @@ aria-activedescendant·label의 for 등)이 앱의 모든 상태에서 꼭 하�
   이름·열쇠를 대괄호로 넣어, `__proto__`라는 사전·열쇠가 제 칸이 아니라 객체 원형을 바꾸고 선택 탭에서 사라졌습니다(2020 이하 해석기·재질 XML은 이미 제 칸으로 넣음).
   개체 참조 표는 `Object.create(null)`로(NC 336차 꼴), 범위 밖 수 참조는 적힌 글 그대로, 사전 넣기 둘은 2020 이하 해석기와 같은 `put`(defineProperty)으로 했습니다.
   태그 꼴·`javascript:` 꼴 이름은 고치기 전에도 화면에 글로만 보였습니다.
-- 둔 것: CSP `<meta>` 더하기(사용자 결정 거리 — 표만), 코드 이름만 받는 보통 객체 표(아이콘·단위 별칭·스타일 열쇠 — 파일 글이 닿지 않음).
+- 둔 것: CSP `<meta>` 더하기(사용자 결정 거리 — 표만 — **결정(12-11 — 원칙: 넣지 않음 — AdSense 도움말 「Note that publishers are not required to use CSP.」·「we only support
+  strict CSP」(nonce를 페이지의 모든 스크립트에): 정적 쪽 `<meta>`는 응답마다 새 nonce를 지을 수 없고 다른 정책은 「may break without notice」 — 광고 흐름 밖에서 정하지 않음; 503차)**), 코드 이름만 받는 보통 객체 표(아이콘·단위 별칭·스타일 열쇠 — 파일 글이 닿지 않음).
 - 재발 막기: 새 `tests/app/inject350.test.ts` — (가) HTML 자리 줄 수·끼움 식 이름·이름을 넣는 도우미의 첫 인자가 고정 원문인지·이름 표 꼴·`new RegExp` 넷이 코드 글인지를 정적으로,
   (나) 재질 XML `&constructor;`·범위 밖 수 참조, 두 판의 `__proto__`·`constructor`·`toString`·`valueOf` 사전·열쇠가 화면용 정보와 선택 탭까지 제 칸으로 가는지(Object.prototype 새 열쇠 0),
   `(a+)+$` 꼴 글의 해석 시간, `?open=javascript:`를, (다) 실제 앱에서 `javascript:…<img … onerror=…><b>굵게</b>` 꼴 이름이 열두 상태에서 글로만 보이는지 봅니다
@@ -6795,6 +6799,25 @@ NaN이 들거나 알림 없이 다른 방향으로 바뀌는지 — 를 시험�
 - 고침: 견줄 열쇠만 `normalize('NFC').toLowerCase()`로 맞췄습니다(이름 글자는 받은 그대로 — 첫 이름은 NFD도 그대로, 뒤 이름만 「이름(2)」).
 - 시험: `tests/convert/zipnames476.test.ts`(it 10 — `it.each` 표 둘; 고치기 전 실패 6, 파일 0.82 s·시험 8 ms라 무게표에 넣지 않음). 무게 없는 시험 파일 2 → 3.
 - 크기: 첫 화면 조각·해석 워커 그대로(변환 쪽만 — 수정일 빌드로 확인).
+
+503차는 리드가 정한 주제(490차 목록의 `Intl.PluralRules`, 502차가 남긴 다음 후보 — 여는 동안 영역의 aria-busy, 목록 다음 하나 — CSP `<meta>`)를 근거로 풀었습니다
+(앱 화면 코드 한 곳·시험 둘(새 시험 하나·id 표 하나)·README, 스타일·사전·코어·워크플로 그대로, 새 원문 0).
+- ① `Intl.PluralRules`(347차 사용자 결정 거리): CLDR Language Plural Rules 표는 한국어·일본어·중국어의 기수 범주를 other 하나로, 영어·독일어를 one(「i = 1 and v = 0」)·other로
+  두고, MDN Intl.PluralRules는 other를 「also used if the language only has one form」이라 적습니다. 347차가 1이 될 수 있는 영어·독일어 글을 「이름: 수」 꼴로 바꿔 모든 범주에 맞고,
+  늘 2 이상인 글의 복수 꼴은 0·2~(other)에 맞아 지금 동작과 같아 풀림 — 단·복수 열쇠 나누기는 자연스러움만 더합니다. 가드 `tests/app/busyregion503.test.ts` (ㄱ)(다섯 언어
+  `pluralCategories`·1·0·2의 범주가 CLDR 표와 같음)·`tests/plural347.test.ts`(「1 + 복수」 0).
+- ② 여는 동안 갈아 끼워지는 영역: MDN progressbar role(「If the progress bar is describing the loading progress of a particular region of a page, include the `aria-describedby`
+  attribute … and set the `aria-busy` attribute to `true` on the region」 — 502차가 읽음)·MDN aria-busy(「set aria-busy="true" until loading is complete」 — 둘 다 권고)와 달리
+  3D 보기(`.view-host`)·옆 패널(모델 트리)에 aria-busy·aria-describedby가 없었습니다(고치기 전 새 시험 9 가운데 1 실패 — 받는 동안 두 영역 `[null, null]`). 고침: 여는 중 덮개의 진행
+  막대에 `id="busy-bar"`, `setBusy`가 덮개를 띄우고 숨길 때만 두 영역에 `aria-busy="true"`·`aria-describedby="busy-bar"`를 두고 거둡니다. 모델 트리 상자는 문서마다 새로 지어
+  늘 있는 옆 패널에 둡니다. 덮개(247차 제목 알림 칸)는 두 영역의 형제라 aria-busy 밖입니다. 가드 busyregion503 (ㄴ)(열기 전 없음·받는 동안 두 영역 — id 하나·role progressbar·
+  덮개와 제목 알림 칸은 영역 밖·「취소」·받기 실패 뒤 거둠), `tests/app/idref340.test.ts` id 표(app.ts 두는 줄 6 → 7·만드는 줄 5 → 6·describedby 8 → 9, busy-bar).
+- ③ CSP `<meta>`(사용자 결정 거리 — 표만): AdSense 도움말(「Note that publishers are not required to use CSP.」·「Because the domains that the AdSense ad code uses change over time,
+  we only support strict CSP」·「apply the nonce to every script tag on your page」·「More restrictive policies may break without notice.」) — 정적 쪽(GitHub Pages)의 `<meta>`는
+  응답마다 새 nonce를 지을 수 없어 광고 코드가 받는 꼴을 만들 수 없습니다 → 결정(12-11 — 원칙: 넣지 않음 — 광고 흐름 밖에서 정하지 않음). 앱 코드 0.
+- 재발 막기: 혼자 돌림 첫 번에 setBusy 앞머리를 잘라 new Function으로 돌리는 `tests/app/kbd.test.ts`(TS 꼴 새 줄에 SyntaxError)와 id 표 idref340이 걸려, 새 덩이를 앞머리 밖(290차
+  뒤로 버튼 줄 앞)으로 옮기고 id 표를 맞췄습니다(171파일 통과).
+- 크기: 첫 화면 JS 123,403 → 123,643바이트(+240, vite gzip 41.57 → 41.62 kB, gzip -9 41,407 → 41,458바이트 — 모바일 예산 jsBytes 110,592 안), 첫 화면 스타일 42.49 kB 그대로.
 
 502차는 리드가 정한 주제(490차 목록에서 501차가 푼 `?` AltGr 자판 다음 셋 — 진행 막대 단계 낱말·가르개 「px」 낱말·알림 굵은 요지 줄)를 근거로 풀었습니다
 (앱 코드·스타일·사전·코어·워크플로 그대로, 새 시험 0 — 시험 한 파일의 까닭 글·README). 같은 목록 줄의 「h3 시작」은 492차가 이미 결정해(WAI 튜토리얼 Headings) 덧말만 달았습니다.
@@ -13050,7 +13073,7 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
   - (347차 수에 따른 말 꼴·건너뛰는 시험) 1이 될 수 있는 수 글의 영어·독일어 값을 「이름: 수」 꼴로(영어 43·독일어 37), 해석기 오류 글 수 뒤 조사를 두 꼴로 했고(여섯),
     CI가 실제로 건너뛰는 시험은 큰 모형 시간 재기 하나뿐임을 정적 시험으로 고정했습니다(위 "개발"의 347차).
     남은 것: (1) 실기 확인 거리: 영어·독일어 화면에서 인스턴스 1개·객체 1개·경고 1개·장면 1개일 때 정보 탭·패널·측정값 칸 풀이 글을 실제 브라우저로 보지 않았습니다(사전 판정·jsdom).
-    (2) 사용자 결정 거리: `Intl.PluralRules`로 단·복수 열쇠 나누기(자연스러운 「1 warning」 꼴). 판단 거리: `expect.requireAssertions`, 이름 자리 뒤 조사.
+    (2) 사용자 결정 거리: `Intl.PluralRules`로 단·복수 열쇠 나누기(자연스러운 「1 warning」 꼴) **— 풀림(503차 — CLDR 복수 범주·MDN Intl.PluralRules: 지금 글이 범주마다 맞음; 위 "개발"의 347차 덧말)**. 판단 거리: `expect.requireAssertions`, 이름 자리 뒤 조사.
     (3) 346차 남은 것은 그대로입니다(위 346차 줄).
   - (348차 목록 정렬·쓰지 않는 것) 최근 문서·재질·정의별 개수 목록에서 같은 시각·같은 수끼리의 이름 차례를 화면 언어의 자연 순서로 했고(실행 환경에 따라 달라지던 최근 문서 포함),
     아무도 쓰지 않는 해석기 내보내기 둘을 지웠습니다(위 "개발"의 348차).
@@ -13064,7 +13087,7 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
   - (350차 파일 글 주입·시험 속 고정 대기) 재질 XML 개체 참조 표를 물려받은 열쇠 없는 표로, 글자 범위 밖 수 참조를 적힌 글 그대로, 속성 사전 넣기 둘을 제 칸으로 했고,
     찾기 칸 미룬 다시 그리기를 고정 200 ms로 기다리던 시험 다섯 자리를 조건 기다림으로 바꿨습니다(위 "개발"의 350차).
     남은 것: (1) 실기 확인 거리: 태그 꼴·`javascript:` 꼴 이름(파일·태그·재질·장면)과 `__proto__` 속성 사전이 든 SKP를 휴대폰에서 열어 나무·제목·선택 탭에 글로만 보이는지 실제 기기로 보지
-    않았습니다(jsdom). (2) 사용자 결정 거리: CSP `<meta>` 더하기(표만). 판단 거리: 코드 이름만 받는 보통 객체 표(아이콘·단위 별칭)도 `Object.create(null)`로 할지, inflatepipe 「더 늘지 않음」
+    않았습니다(jsdom). (2) 사용자 결정 거리: CSP `<meta>` 더하기(표만) **— 결정(12-11 — 원칙: 넣지 않음 — 광고 코드는 nonce strict CSP만 받고 정적 쪽은 응답마다 nonce를 못 지음, CSP는 필수 아님; 503차 — 위 "개발" 줄 덧말)**. 판단 거리: 코드 이름만 받는 보통 객체 표(아이콘·단위 별칭)도 `Object.create(null)`로 할지, inflatepipe 「더 늘지 않음」
     기다림을 흐름 끝 신호로 바꿀지. (3) 349차 남은 것은 그대로입니다(위 349차 줄).
   - (351차 예약 단축키·시험 무게표 낡음) 열기·격자가 Shift 조합을, 구성 나무·패널 가르개가 Alt·⌘·Ctrl 조합을 브라우저에 넘기게 했고, 안내 두기 탭이 낭독기 수정 키 조합에
     바뀌지 않게 했으며, 시험 무게표를 최근 PR 실행 여섯의 파일별 가장 긴 값으로 새로 했습니다(위 "개발"의 351차).
@@ -13116,7 +13139,7 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
   - (361차 수에 따른 말 꼴 감시 넓히기) DWG 468차에서 온 꼴(영어·독일어 「{n} + 복수 명사」가 1에서 틀림)을 다시 세니 347차 뒤 새로 생긴 것·놓친 것이 0이라 값은 그대로이고,
     셈 단위 표 밖 열쇠까지 보는 감시 시험을 더했습니다(위 "개발"의 361차). CI는 바꾸지 않았습니다.
     남은 것: (1) 실기 확인 거리: 347차 줄 (1) 그대로(영어·독일어 화면에서 수 1일 때 정보 탭·패널·측정값 칸 글을 실제 브라우저로 보지 않음).
-    (2) 사용자 결정 거리: 347차 줄 (2) `Intl.PluralRules`로 단·복수 열쇠 나누기 그대로. 코어 개발 쪽 통계 줄 「Draw {1} times」는 앱 화면 밖이라 앱 사전 값은 그대로 둡니다(코어 몫).
+    (2) 사용자 결정 거리: 347차 줄 (2) `Intl.PluralRules`로 단·복수 열쇠 나누기 그대로(**503차 풂 — 347차 줄 덧말**). 코어 개발 쪽 통계 줄 「Draw {1} times」는 앱 화면 밖이라 앱 사전 값은 그대로 둡니다(코어 몫).
     (3) 360차 남은 것은 그대로입니다(위 360차 줄).
   - (362차 파일 목록이 빈 끌어 놓기) STEP 357차에서 온 꼴 — 'Files' 꼴인데 목록이 빈 놓기가 덮개만 걷고 말없이 끝나던 것을 경고 알림 하나로 했습니다(위 "개발"의 362차). CI는 바꾸지 않았습니다.
     남은 것: (1) 실기 확인 거리: 실제 브라우저(macOS Safari·Chrome·Firefox, Windows Edge)에서 메일 첨부·사진 앱 그림·클라우드 약속 파일·폴더를 끌어 놓아 목록이 정말 비는지와
@@ -13748,7 +13771,7 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     나무 4000줄 다시 그리기(492차 풂)·영역 이름(ARIA in HTML)(492차 풂)·받지 않은 측정값 글 좁힘(492차 풂)·뒤로·자물쇠 그림과 표준 뷰 메뉴(493차 풂)·손가락 + 하드웨어 키보드 Enter 초점(493차 풂)·3D 위 반투명 경계 2.54(493차 풂)·
     측정 띠 dx·dy·dz 풀이(494차 풂)·새 판 띠 DOM 끝 z(494차 풂)·줄 간격 1.5와 문단 틈(494차 풂)·면·모서리 경로(495차 풂)·되돌리기 남은 시간과 안내 기억 지워짐(497차 풂)·측정값 칸 예시와 손가락 풍선(498차 풂)·랜드마크 셋(498차 풂)·기술 낱말 풀이와
     한국어로 남는 둘째 문장(498차 풂)·vcb 시험 기본 지역(TZ·LANG 문단)(500차 풂)·숨은 대상 이름(500차 풂)·창 조각 받는 동안 거둘 길(499차 풂)·속성 2,000자 자름(500차 풂)·보이지 않는 글자 이름 셋(501차 풂)·제목 가둠 글자(501차 풂)·`?` AltGr 자판(501차 풂)·진행 막대 단계 낱말(502차 풂)·가르개 「px」 낱말(502차 풂)·h3 시작(492차 풂)과
-    알림 굵은 요지 줄(502차 풂)·`Intl.PluralRules`·CSP `<meta>`·새 단축키(F7·Ctrl+T)·목록 가상화와 노드 5만·첫 문서 99% 머묾·서버 이름과 `filename*`·좌표 자릿수와 반올림 경계·권한 거절 글·
+    알림 굵은 요지 줄(502차 풂)·`Intl.PluralRules`(503차 풂)·CSP `<meta>`(503차 풂)·새 단축키(F7·Ctrl+T)·목록 가상화와 노드 5만·첫 문서 99% 머묾·서버 이름과 `filename*`·좌표 자릿수와 반올림 경계·권한 거절 글·
     칸 없는 치수와 긴 칸 첫 바이트·평행 높이 1e-300·269차 남은 것(폴더 영어 까닭·blur 덮개·그림 끌기 덮개)·272차 탭만 숨음·진척 막대 칸 테두리·277차 인쇄 모양·storage 듣개 하나·
     CP949 한 줄·좌표 단위와 소수(360차)·줄이기 켜도 재생 간격·측정 기록 지우기 되돌리기·걷기 위아래 단추·목록 항목 칸·공유 사본 쓸기 시계·크기 칸 깨진 절·넣은 화면과 설치 앱
     빈 목록 알림·✕ 한 줄 지우기·사본 지움 설계와 저절로 다시 받기·다른 탭 테마·해석기 값 갈래(SketchUp이 그 값을 만드는지 근거 없음 — 숨긴 것 태그 셈·배치 배율 0 등).
@@ -13828,6 +13851,13 @@ npm run sweep -- --dirs "$HOME/Downloads" --min-mb 25 --mem --jobs 1 --out .runt
     남은 것: (1) 490차 줄 목록의 `Intl.PluralRules`부터(CSP `<meta>`·새 단축키(F7·Ctrl+T) …) 그대로. (2) 실제 화면 읽기 프로그램으로 「320px」·진행 막대 퍼센트·알림 낭독을 듣지
     않았습니다(jsdom — 속성으로 셈; 345·346차 (1) 실기 확인 거리 그대로). (3) 다음 후보: MDN progressbar role의 「If the progress bar is describing the loading progress of a particular
     region of a page, include the `aria-describedby` attribute … and set the `aria-busy` attribute to `true` on the region」 — 여는 동안 3D 보기 영역의 aria-busy는 이번에 세지 않았습니다.
+    **풀림(503차 — 고침: 여는 동안 3D 보기·옆 패널에 `aria-busy="true"`·진행 막대 `aria-describedby`, 끝나면 거둠 — 근거 MDN aria-busy·progressbar role(권고); 가드 busyregion503)**
+  - (503차 — 리드가 정함, 490차 목록 `Intl.PluralRules`·502차 다음 후보·목록 다음 하나) `Intl.PluralRules`(풀림 — 같음: CLDR 복수 범주 — 한국어·일본어·중국어는
+    other 하나, 영어·독일어 one·other; 지금 글이 범주마다 맞음; 가드 busyregion503 (ㄱ)·plural347), 여는 동안 3D 보기·옆 패널 aria-busy와 진행 막대 aria-describedby(고침 —
+    MDN aria-busy·progressbar role 권고; 가드 busyregion503 (ㄴ)·idref340 표), CSP `<meta>`(결정(12-11 — 원칙: 넣지 않음 — AdSense 도움말: strict(nonce) CSP만, CSP는 필수 아님))
+    (위 "개발"의 503차). 새 원문 0, 새 시험 하나 — 무게 없는 시험 파일 5 → 6.
+    남은 것: (1) 490차 줄 목록의 새 단축키(F7·Ctrl+T)부터(목록 가상화와 노드 5만 …) 그대로. (2) 실제 화면 읽기 프로그램이 aria-busy 영역을 기다렸다 읽는지는 듣지 않았습니다
+    (jsdom — 속성으로 셈; 실기 확인 거리). (3) 모델 트리 상자(`role="tree"`)는 문서마다 새로 지어 늘 있는 옆 패널 전체에 aria-busy를 둡니다(여는 동안 패널의 다른 탭도 함께).
   - (460차 — 작업자가 고름, 파일을 바꿔도 남는 상태) 새 문서의 외곽선 굵기는 스타일에 굵기가 없으면 기본 2로 둡니다(위 "개발"의 460차 — `tests/app/profilewidth460.test.ts`).
     남은 것: (1) 결정 거리: 같은 파일 안에서 장면 스타일이 굵기를 기억하지 않을 때 앞 장면 굵기를 이어 가는 것(SketchUp 장면 스타일 동작 근거 없음).
     **결정(12-10 — 그대로: SketchUp은 장면이 스타일을 저장하지 않으면 지금 스타일을 그대로 씁니다.)**

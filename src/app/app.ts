@@ -692,7 +692,8 @@ export class SkpViewerApp implements PanelHost {
         'div',
         { class: 'busy-card' },
         busyTitle,
-        h('div', { class: 'bar', role: 'progressbar', 'aria-label': '해석 진행률', 'aria-valuemin': '0', 'aria-valuemax': '100' }, busyBar),
+        // 503차: id는 여는 동안 갈아 끼워지는 영역(3D 보기·옆 패널)이 aria-describedby로 잇는다(setBusy — MDN progressbar role 권고)
+        h('div', { class: 'bar', id: 'busy-bar', role: 'progressbar', 'aria-label': '해석 진행률', 'aria-valuemin': '0', 'aria-valuemax': '100' }, busyBar),
         h('div', { class: 'busy-row' }, busyStage, cancelBtn),
       ),
     );
@@ -4122,6 +4123,22 @@ export class SkpViewerApp implements PanelHost {
       // 491차: 나눠 올리는 단계(앞 문서로 돌아갈 수 없음)의 단추는 「닫기」 — 덮개만 걷는다(cancelOpen; Microsoft 지침 「change the button label … in the middle of the operation」)
       const label = this.uploadSeq && this.uploadSeq === this.openSeq ? '닫기' : '취소';
       if (label !== this.busyLabel) e.busyCancel.textContent = this.busyLabel = label;
+    }
+    // 503차(MDN progressbar role 「set the aria-busy attribute to true on the region」·MDN aria-busy — 둘 다 권고): 여는 동안 갈아 끼워지는 영역
+    // (3D 보기·옆 패널 — 모델 트리는 문서마다 새로 지으므로 늘 있는 패널)은 aria-busy·진행 막대 aria-describedby, 끝나면 거둔다. 덮개(제목 알림 칸)는 두 영역의 형제라
+    // 그 밖(247차 알림이 막히지 않음). 덮개가 뜨고 숨을 때만 쓴다(진행 알림마다 쓰지 않음)
+    if (was !== this.busy) {
+      const mark = (r: HTMLElement): void => {
+        if (this.busy) {
+          r.setAttribute('aria-busy', 'true');
+          r.setAttribute('aria-describedby', 'busy-bar');
+        } else {
+          r.removeAttribute('aria-busy');
+          r.removeAttribute('aria-describedby');
+        }
+      };
+      mark(e.viewHost);
+      mark(this.panel.el);
     }
     // 290차: 떠 있는 동안 뒤로 버튼·뒤로 몸짓은 「취소」·Esc와 같은 그만 열기(전에는 앱을 떠나 열던 파일과 앞 문서를 모두 잃었다), 숨기면 거둔다
     if (name !== null) this.busyBack ??= closeWatch(() => this.cancelOpen());
