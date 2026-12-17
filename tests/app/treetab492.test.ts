@@ -18,13 +18,17 @@
  *
  * 517차(맨 끝 묶음 — 두 꼴로 쓴 합성 SKP matModel): 같은 면의 재질을 3D에서 면을 골라 보든(선택 탭 「재질」·「뒷면 재질」) 재질 탭에서 재질을 골라 보든(강조한 그물)
  * 같은지. 전에는 뒷면에만 쓴 재질 줄(면 수가 적어 목록 뒤)이 그물 → 재질 지도를 덮어써, 앞 A·뒤 B 면과 앞 없음·뒤 B 면의 「재질」이 B였다(면 셋 가운데 둘)
+ *
+ * 518차(맨 끝 세 묶음 — 두 꼴로 쓴 합성 SKP): 재질 탭에서 고른 재질의 면 수가 목록 줄·선택 탭 정보 줄·한 줄 설명에서 같은지(전에는 선택 탭이 앞면 수만 — 뒷면에만 쓴 재질은 「면 0」),
+ * 단위 설정 아홉에서 줄자 길이 글과 정보 탭 「단위」·「단위 형식」·「범위 크기」 단위가 맞는지(셈 — 어긋남 0), 단면 기호 글(「A」)이 기호 화살 끝에 보이고 단면 기호 보이기·태그·장면 숨김을
+ * 기호 선분과 함께 따르는지(전에는 기호 글이 화면 어디에도 없었다)
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { cameraBasis } from 'opencad-viewer3d/camera';
 import { cubeHit, cubeLayout } from 'opencad-viewer3d/viewcube';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
-import { createDoc, selectionIds, type Selection, type SkpDoc } from '../../src/app/doc';
+import { createDoc, selectionIds, selectionText, type Selection, type SkpDoc } from '../../src/app/doc';
 import { nodeDefinition, nodeName } from '../../src/app/tree';
 import { SkpViewerApp } from '../../src/app/app';
 import { cubePicks } from '../../src/app/scenecam';
@@ -1195,6 +1199,221 @@ describe('517차: 같은 면의 재질 — 3D에서 면을 골라도, 재질 탭
       const picked = [...byPick].filter(([, two]) => two.includes(name)).map(([id]) => id).sort();
       expect(lit).toEqual(picked);
     }
+    expect(uncaught).toEqual([]);
+  });
+});
+
+/**
+ * 518차: 면 여섯 — 앞 A·뒤 B / 앞 A만 / 앞 없음·뒤 B / 앞 C·뒤 C / 앞 B만 / 앞 A·뒤 D(B는 뒷면 둘·앞면 하나, D는 뒷면에만,
+ * C는 한 면의 두 쪽 — 해석기는 앞과 같은 뒷면을 따로 세지 않는다)
+ */
+function mat518(): Model {
+  const sq = (x: number): [number, number, number][] => [[x, 0, 0], [x + 10, 0, 0], [x + 10, 10, 0], [x, 10, 0]];
+  return {
+    materials: [
+      { name: 'A빨강', rgb: [200, 0, 0] },
+      { name: 'B파랑', rgb: [0, 0, 200] },
+      { name: 'C초록', rgb: [0, 160, 0] },
+      { name: 'D노랑', rgb: [220, 200, 0] },
+    ],
+    root: {
+      pts: [...sq(0), ...sq(20), ...sq(40), ...sq(60), ...sq(80), ...sq(100)],
+      faces: [
+        { loops: [[0, 1, 2, 3]], mat: 0, back: 1 },
+        { loops: [[4, 5, 6, 7]], mat: 0 },
+        { loops: [[8, 9, 10, 11]], back: 1 },
+        { loops: [[12, 13, 14, 15]], mat: 2, back: 2 },
+        { loops: [[16, 17, 18, 19]], mat: 1 },
+        { loops: [[20, 21, 22, 23]], mat: 0, back: 3 },
+      ],
+    },
+  };
+}
+
+describe('518차: 같은 재질의 면 수 — 재질 탭 줄과 선택 탭(정보 줄·한 줄 설명)이 같은 수(앞면 「면 n」·뒷면 「뒷면 n」)', () => {
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('%s 꼴: 앞·뒷면에 쓴 재질을 골라도 선택 탭이 재질 탭 줄과 같은 수(전에는 앞면 수만 — 뒷면에만 쓴 재질은 「면 0」)', async (_name, write) => {
+    const bytes = write(mat518());
+    await show(createDoc('mat518.skp', bytes.length, { scene: skpToScene(bytes, { name: 'mat518.skp', outline: true, extras: true }), ms: 1 }));
+    const rows = (): Record<string, string> => {
+      const out: Record<string, string> = {};
+      for (const dt of document.querySelectorAll('#pbody dl dt')) out[dt.textContent ?? ''] = dt.nextElementSibling?.textContent ?? '';
+      return out;
+    };
+    const got: Record<string, [string, string, string]> = {};
+    for (const name of ['A빨강', 'B파랑', 'C초록', 'D노랑']) {
+      tab('tags').click();
+      await settle();
+      const list = document.querySelector<HTMLElement>(`#pbody .prow.pick[data-sel="m:${name}"] .count`)?.textContent ?? '(줄 없음)';
+      a.select({ kind: 'material', name });
+      a.showEntityTab();
+      await settle();
+      const r = rows();
+      const info = [r['면'] !== undefined ? `면 ${r['면']}` : '', r['뒷면'] !== undefined ? `뒷면 ${r['뒷면']}` : ''].filter(Boolean).join(' · ');
+      got[name] = [list, info, selectionText(a.doc!, a.doc!.selection)];
+    }
+    expect(got).toEqual({
+      A빨강: ['면 3', '면 3', '재질 A빨강 · 면 3'],
+      B파랑: ['면 1 · 뒷면 2', '면 1 · 뒷면 2', '재질 B파랑 · 면 1 · 뒷면 2'],
+      C초록: ['면 1', '면 1', '재질 C초록 · 면 1'],
+      D노랑: ['뒷면 1', '뒷면 1', '재질 D노랑 · 뒷면 1'],
+    });
+    expect(uncaught).toEqual([]);
+  });
+});
+
+/** 518차: 가로 1,000 mm · 세로 500 mm 판 하나(파일은 인치)와 단위 설정(UnitsOptions — LengthUnit·LengthFormat·LengthPrecision) */
+function unitModel(unit: number, format: number, precision: number): Model {
+  const L = 1000 / 25.4;
+  const W = 500 / 25.4;
+  return {
+    root: { pts: [[0, 0, 0], [L, 0, 0], [L, W, 0], [0, W, 0]], faces: [{ loops: [[0, 1, 2, 3]] }] },
+    options: [['UnitsOptions', [['LengthUnit', { i32: unit }], ['LengthFormat', { i32: format }], ['LengthPrecision', { i32: precision }]]]],
+  };
+}
+
+describe('518차: 측정 도구의 길이 글과 정보 탭 단위(단위·단위 형식)가 같은 모형에서 같은 단위', () => {
+  const size: [string, PropertyDescriptor | undefined][] = [];
+  beforeAll(() => {
+    // 측정 도구의 화면 점은 보기 크기가 있어야 잡힌다(jsdom은 0)
+    for (const [k, v] of [['clientWidth', 800], ['clientHeight', 600]] as const) {
+      size.push([k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+    }
+  });
+  afterAll(() => {
+    for (const [k, d] of size) if (d) Object.defineProperty(HTMLElement.prototype, k, d);
+    else Reflect.deleteProperty(HTMLElement.prototype, k);
+  });
+  /**
+   * [이름, LengthUnit, LengthFormat, LengthPrecision, 정보 탭 「단위」, 「단위 형식」, 「범위 크기」 단위, 줄자 글(1,000 mm)] — SketchUp 단위 칸 값(0 인치·1 피트·2 mm·3 cm·4 m·5 야드,
+   * 0 십진·1 건축·2 공학·3 분수). 「범위 크기」는 좌표 글이라 「단위」 줄이 적은 좌표 단위(다르면 「· 좌표 …」, 같으면 모형 단위)로 쓴다(267·507차 — 0.1 mm 눈금)
+   */
+  const CASES: [string, number, number, number, string, string, string, string][] = [
+    ['십진 인치', 0, 0, 2, 'in', '인치 · 십진 · 소수 2자리', 'in', '거리 ~ 39.37"'],
+    ['십진 피트', 1, 0, 2, 'ft · 좌표 in', '피트 · 십진 · 소수 2자리', 'in', "거리 ~ 3.28'"],
+    ['십진 mm', 2, 0, 0, 'mm', 'mm · 십진 · 소수 0자리', 'mm', '거리 1000 mm'],
+    ['십진 cm', 3, 0, 1, 'cm · 좌표 mm', 'cm · 십진 · 소수 1자리', 'mm', '거리 100.0 cm'],
+    ['십진 m', 4, 0, 3, 'm', 'm · 십진 · 소수 3자리', 'm', '거리 1.000 m'],
+    ['십진 야드', 5, 0, 2, 'yd · 좌표 in', '야드 · 십진 · 소수 2자리', 'in', '거리 ~ 1.09 yd'],
+    ['건축', 0, 1, 4, 'in', '건축(피트·인치·분수) · 1/16"', 'in', '거리 ~ 3\' 3 3/8"'],
+    ['공학', 1, 2, 2, 'ft · 좌표 in', '공학(소수 피트) · 소수 2자리', 'in', "거리 ~ 3.28'"],
+    ['분수', 0, 3, 3, 'in', '분수 인치 · 1/8"', 'in', '거리 ~ 39 3/8"'],
+  ];
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('%s 꼴: 단위 설정 아홉 — 줄자로 잰 1,000 mm 글이 정보 탭의 단위·단위 형식과 같은 단위', async (_name, write) => {
+    const app = a as unknown as Inner & { setMeasureMode(m: 'tape' | null): void; measureTool: { keyHover(x: number, y: number): string; keyPlace(shift: boolean): string } | null };
+    const got: string[] = [];
+    const want: string[] = [];
+    for (const [name, unit, format, precision, unitRow, formatRow, boxUnit, tape] of CASES) {
+      const bytes = write(unitModel(unit, format, precision));
+      await show(createDoc(`unit518-${unit}-${format}.skp`, bytes.length, { scene: skpToScene(bytes, { name: 'unit518.skp', outline: true }), ms: 1 }));
+      tab('info').click();
+      await settle();
+      const row = (k: string): string => [...document.querySelectorAll('#pbody .prop-row')].find((x) => x.querySelector('.k')?.textContent === k)?.querySelector('.v')?.textContent ?? '(없음)';
+      const info = [row('단위'), row('단위 형식'), row('범위 크기').replace(/^.* /, '')];
+      // 줄자: 판의 두 끝점(장면 좌표 — 범위 최소, 최소 + 가로)을 키보드 가상 커서로 찍는다. 가짜 WebGL은 화면 고르기를 못 해 그 자리 추정(끝점)만 대역으로 준다(267차 꼴)
+      app.setMeasureMode('tape');
+      let n = 0;
+      await pump(() => ++n > 3, 5_000);
+      const b = a.doc!.scene.bounds!;
+      const tool = app.measureTool!;
+      let cur: number[] = b.min;
+      const snapAt = vi.spyOn(tool as unknown as { snapAt(): unknown }, 'snapAt').mockImplementation(() => ({ kind: 'endpoint', point: [...cur], label: '끝점' }));
+      const said: string[] = [];
+      try {
+        for (const p of [b.min, [b.max[0], b.min[1], b.min[2]]]) {
+          cur = p;
+          tool.keyHover(400, 300);
+          said.push(tool.keyPlace(false));
+        }
+      } finally {
+        snapAt.mockRestore();
+      }
+      app.setMeasureMode(null);
+      await settle();
+      got.push(`${name}: ${info.join(' | ')} | ${said[1]!.replace(/ \(.*$/, '')}`);
+      want.push(`${name}: ${unitRow} | ${formatRow} | ${boxUnit} | ${tape}`);
+    }
+    expect(got).toEqual(want);
+    expect(uncaught).toEqual([]);
+  });
+});
+
+/** 518차: 판 하나(100 × 100인치)와 단면 평면 둘 — A(x = 50, 태그 Layer0), B(y = 50, 태그 「단면 태그」) — 장면 「A 숨김」은 단면 A를 숨긴다 */
+function secModel(): Model {
+  return {
+    layers: [{ name: 'Layer0' }, { name: '단면 태그' }],
+    root: {
+      pts: [[0, 0, 0], [100, 0, 0], [100, 100, 0], [0, 100, 0]],
+      faces: [{ loops: [[0, 1, 2, 3]] }],
+      sections: [
+        { plane: [1, 0, 0, -50], name: '단면 A', symbol: 'A' },
+        { plane: [0, 1, 0, -50], name: '단면 B', symbol: 'B', layer: 1 },
+      ],
+    },
+    pages: [
+      { name: 'A 숨김', hidden: [{ kind: 'section', index: 0 }] },
+      { name: '모두', hidden: [] },
+    ],
+  };
+}
+
+describe('518차: 단면 기호 글(「A」 등) — 기호 화살 끝에 보이고, 단면 기호 보이기·태그·장면 숨김을 기호 선분과 함께 따른다', () => {
+  type Any = Record<string, any>;
+  const app = (): Any => a as unknown as Any;
+  const size: [string, PropertyDescriptor | undefined][] = [];
+  beforeAll(() => {
+    // 라벨은 화면 크기가 있어야 놓인다(jsdom은 0)
+    for (const [k, v] of [['clientWidth', 800], ['clientHeight', 600]] as const) {
+      size.push([k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+    }
+  });
+  afterAll(() => {
+    for (const [k, d] of size) if (d) Object.defineProperty(HTMLElement.prototype, k, d);
+    else Reflect.deleteProperty(HTMLElement.prototype, k);
+  });
+  /** 그림 틀을 돌린 뒤 화면에 놓인 단면 기호 글과, 기호 선분 묶음이 보이는지 */
+  async function look(): Promise<string> {
+    let n = 0;
+    await pump(() => ++n > 3, 5_000);
+    const d = a.doc!;
+    const items = app().labels.itemList as { text: string; kind: string }[];
+    const texts = (app().labels.placements as { item: number }[]).filter((p) => items[p.item]!.kind === 'section').map((p) => items[p.item]!.text).sort();
+    const lines = d.scene.lines.filter((l) => d.annotationKind.get(l.id) === 'sectionPlanes' && a.viewer!.isVisible(l.id)).length;
+    return `${texts.join('') || '없음'} · 기호 선분 ${lines}`;
+  }
+
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('%s 꼴: 기호마다 글 둘, 끄고 켜기·태그·장면이 기호 선분과 같은 때 숨는다(전에는 기호 글이 화면 어디에도 없었다)', async (_name, write) => {
+    const bytes = write(secModel());
+    await show(createDoc('sec518.skp', bytes.length, { scene: skpToScene(bytes, { name: 'sec518.skp', outline: true }), ms: 1 }));
+    const d = a.doc!;
+    // 해석기: 기호 글·자리 둘(화살 끝 너머 — 남는 쪽)
+    const metaPlanes = d.sectionPlanesRaw as { symbol?: string; symbolAt?: number[][]; plane: number[] }[];
+    expect(metaPlanes.map((p) => p.symbol)).toEqual(['A', 'B']);
+    for (const p of metaPlanes) for (const q of p.symbolAt!) expect(p.plane[0]! * q[0]! + p.plane[1]! * q[1]! + p.plane[2]! * q[2]! + p.plane[3]!).toBeGreaterThan(0);
+    const seen: string[] = [await look()];
+    app().setAnnotationVisible('sectionPlanes', false);
+    seen.push(await look());
+    app().setAnnotationVisible('sectionPlanes', true);
+    seen.push(await look());
+    app().setTagVisible('단면 태그', false);
+    seen.push(await look());
+    app().setTagVisible('단면 태그', true);
+    seen.push(await look());
+    a.applyPage(0);
+    seen.push(await look());
+    a.applyPage(1);
+    seen.push(await look());
+    expect(seen).toEqual(['AABB · 기호 선분 2', '없음 · 기호 선분 0', 'AABB · 기호 선분 2', 'AA · 기호 선분 1', 'AABB · 기호 선분 2', 'BB · 기호 선분 1', 'AABB · 기호 선분 2']);
     expect(uncaught).toEqual([]);
   });
 });

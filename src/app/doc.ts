@@ -1302,7 +1302,9 @@ export function selectionParts(d: SkpDoc, sel: Selection | null, pick: Pick3d | 
   }
   if (sel.kind === 'material') {
     const m = d.materials.find((x) => x.name === sel.name);
-    return m ? mix`재질 ${nameText(m.name)}${m.faces !== null ? ` · 면 ${m.faces.toLocaleString('ko-KR')}` : ''}` : [];
+    // 518차: 재질 탭 줄과 같은 수(materialCount — 뒷면에 칠한 면이 있으면 「뒷면 n」, 뒷면만이면 그것만). 전에는 앞면 수만 적어 뒷면에만 쓴 재질이 「면 0」
+    const count = m ? materialCount(m) : '';
+    return m ? mix`재질 ${nameText(m.name)}${count ? ` · ${count}` : ''}` : [];
   }
   if (sel.kind === 'definition') {
     const n = d.tree ? selectedDefinitionNodes(d, sel).length : d.outline.filter((r) => r.definition === sel.name && r.kind === 'component').length;
@@ -1469,7 +1471,9 @@ export function selectionEntity(d: SkpDoc): EntityInput {
       return {
         kind: 'material',
         name: m.name,
-        faces: m.faces,
+        // 518차: 재질 탭 줄(materialCount)과 같은 수 — 뒷면에만 쓴 재질은 「면 0」 대신 「뒷면」 줄만, 뒷면에도 칠했으면 「뒷면」 줄을 더한다
+        faces: m.faces === 0 && m.backFaces > 0 ? null : m.faces,
+        backFaces: m.backFaces > 0 ? m.backFaces : null,
         area: m.area,
         extra: [
           { label: '색', value: `RGB ${m.color.slice(0, 3).map((c) => Math.round(c * 255)).join(', ')}` },

@@ -78,6 +78,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['`면 ${fmtCount(m.faces)} · ${back}`', 'dict'],
     ['mix` (${fileText(def)})`', 'file'],
     ['mix`컴포넌트 정의 ${fileText(sel.name)} · 놓인 수', 'dict'],
+    // 518차: 고른 재질의 한 줄 설명 — 재질 이름(파일 글) 뒤에 재질 탭 줄과 같은 수 글(materialCount — 사전 글)
+    ["${count ? ` · ${count}` : ''}", 'dict'],
     ["'모서리'} · 길이 ${formatLength(", 'dict'],
     ['`RGB ${m.color.slice(0, 3)', 'num'],
     ['`${measureText(m, units, mmPerUnit)} (${axes})`', 'num'],
@@ -236,8 +238,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
       }
     // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15 — 417차 사전 +1(index.ts 카메라 알림 수 꼬리)
     // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체). 497차 같음 +1(지운 알림 「파일 — 되돌릴 시간」)
-    // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들). 509차 사전 +1(먼 모형의 STL을 옮긴 거리)
-    expect(counts).toEqual({ dict: 55, same: 29, num: 14, file: 18, code: 17 });
+    // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들). 509차 사전 +1(먼 모형의 STL을 옮긴 거리). 518차 사전 +1(고른 재질의 수 글)
+    expect(counts).toEqual({ dict: 56, same: 29, num: 14, file: 18, code: 17 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

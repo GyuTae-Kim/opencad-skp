@@ -244,6 +244,19 @@ export function xfPlane(m: ArrayLike<number>, plane: readonly number[]): [number
   return [n2[0], n2[1], n2[2], -dot(n2, p0)];
 }
 
+/**
+ * 518차: 단면 기호 글(단면 평면의 「기호」)을 둘 자리 둘 — sectionSymbol의 화살 둘 끝 너머(화살 길이의 반만큼 더, 남는 쪽). 크기가 없으면 null.
+ * SketchUp은 단면 평면의 기호(세 글자까지)를 모형 창의 단면 표시에 보인다(검색 요지 — SketchUp 블로그 「Five things you need to know about Section Planes in
+ * SketchUp Pro」, C API SUSectionPlaneRef·Ruby API SectionPlane 설명). 정확한 자리는 근거가 없어 이 기호 그림의 화살 끝으로 정했다(결정 2026-12-17 — 원칙: 읽은 글은 보인다)
+ */
+export function sectionSymbolLabels(center: Vec3, n: Vec3, size: number): [Vec3, Vec3] | null {
+  if (!(size > 0)) return null;
+  const u = perpendicular(n);
+  // sectionSymbol의 화살 길이(size × 0.35)의 1.5배 — 화살촉 너머
+  const out = mulS(n, size * 0.35 * 1.5);
+  return [add(add(center, mulS(u, -size)), out), add(add(center, mulS(u, size)), out)];
+}
+
 /** 단면 기호: 평면 위 center를 가운데로 한 반 크기 size의 사각형과 남는 쪽(+법선)을 가리키는 화살 둘 */
 export function sectionSymbol(out: number[], center: Vec3, n: Vec3, size: number): void {
   if (!(size > 0)) return;

@@ -2664,7 +2664,12 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         size = 0.5 * A.len(A.sub(wb.max, wb.min));
       }
       if (!(size > 0)) size = 50 * Math.abs(scale);
-      sections.push({ name: sp.name || sp.symbol || '', plane, active: !!sp.active, tag, hidden, node, size });
+      const sm: SkpSectionPlaneMeta = { name: sp.name || sp.symbol || '', plane, active: !!sp.active, tag, hidden, node, size };
+      // 518차: 기호 글(「A」 등)과 그 자리 — 기호 선분을 그리는 단면만, 노드는 기호 선분과 같은 것(장면이 숨기는 주석 묶음이면 −2 − k). 전에는 읽기만 하고 화면 어디에도 없었다
+      const symbol = typeof sp.symbol === 'string' ? sp.symbol.trim() : '';
+      const symbolAt = symbol && keepLines(hidden) ? A.sectionSymbolLabels(center, n, size) : null;
+      if (symbolAt) Object.assign(sm, { symbol, symbolAt, symbolNode: sceneNode(ents, sp.pid, hidden, node) });
+      sections.push(sm);
       sectionPids.push(sp.pid);
       extendAnn(center);
       // 기호만 장면 묶음 노드로(자르기는 장면이 숨겨도 그대로 — 숨긴 단면 평면과 같게)

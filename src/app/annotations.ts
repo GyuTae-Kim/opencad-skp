@@ -95,7 +95,8 @@ const PAD_X = 4;
 const PAD_Y = 2;
 const LINE_EM = 1.2;
 
-export type LabelKind = 'text' | 'screen' | 'dim';
+/** 518차: 'section' = 단면 기호 글(meta.sectionPlanes symbol — 단면 기호 보이기로 켜고 끈다) */
+export type LabelKind = 'text' | 'screen' | 'dim' | 'section';
 /** 자리 기준점에 대한 라벨 상자 자리 */
 export type LabelAlign = 'center' | 'right' | 'left' | 'above' | 'below' | 'topLeft';
 
@@ -135,6 +136,8 @@ export interface AnnotationFilter {
   texts: boolean;
   /** 치수 글 보이기 */
   dimensions: boolean;
+  /** 518차: 단면 기호 글 보이기(단면 기호 보이기와 같은 칸 — 없으면 보임) */
+  sectionPlanes?: boolean;
   hiddenTags: ReadonlySet<string>;
   /** 노드(−1 = 모형 바로 아래)가 (조상 포함) 숨겨졌는지 — 부른 쪽이 판정한다 */
   isNodeHidden: ((node: number) => boolean) | null;
@@ -371,9 +374,29 @@ export function prepareDimensions(dims: readonly unknown[] | null | undefined, u
   return out;
 }
 
+/**
+ * 518차: meta.sectionPlanes → 단면 기호 글 라벨(기호 글이 있고 자리 둘이 있는 단면만 — 자리마다 하나). 전에는 해석기가 기호를 읽기만 하고 화면 어디에도 없었다.
+ * 글꼴·색은 파일에 없어 기본(화면 크기 글), 태그·숨김·노드는 그 단면 기호 선분과 같다
+ */
+export function prepareSections(planes: readonly unknown[] | null | undefined): AnnotationItem[] {
+  const out: AnnotationItem[] = [];
+  for (const raw of planes ?? []) {
+    const o = obj(raw);
+    if (!o || typeof o.symbol !== 'string' || !o.symbol.trim() || !Array.isArray(o.symbolAt)) continue;
+    for (const p of o.symbolAt) {
+      const at = vec3(p);
+      if (!at) continue;
+      const item = baseItem({ tag: o.tag, hidden: o.hidden, node: Number.isInteger(o.symbolNode) ? o.symbolNode : o.node }, 'section', o.symbol.trim());
+      item.at = at;
+      out.push(item);
+    }
+  }
+  return out;
+}
+
 // ───────────────────────── 고르기·배치(순수) ─────────────────────────
 
-const PRIORITY: Record<LabelKind, number> = { screen: 0, dim: 1, text: 2 };
+const PRIORITY: Record<LabelKind, number> = { screen: 0, dim: 1, text: 2, section: 3 };
 
 /** 거르기를 지난 라벨 차례(우선순위 → 파일 차례). 카메라와 상관없는 것만 본다 */
 export function annotationCandidates(items: readonly AnnotationItem[], f: AnnotationFilter): number[] {
@@ -387,7 +410,7 @@ export function annotationCandidates(items: readonly AnnotationItem[], f: Annota
   const secs: NonNullable<AnnotationFilter['sections']> = f.sections ?? (f.section ? [f.section] : []);
   const out: number[] = [];
   items.forEach((it, i) => {
-    if (it.kind === 'dim' ? !f.dimensions : !f.texts) return;
+    if (it.kind === 'section' ? f.sectionPlanes === false : it.kind === 'dim' ? !f.dimensions : !f.texts) return;
     if (it.hidden && !f.showHidden) return;
     if (f.hiddenTags.has(it.tag)) return;
     if (nodeHidden(it.node)) return;
@@ -753,9 +776,15 @@ export class AnnotationLabels {
     host.set(ANNOTATIONS_KEY, this.painter);
   }
 
-  /** 문서의 글·치수(meta.texts·meta.dimensions), 장면 좌표 단위(scene.units), 모형 표시 단위 */
-  setData(texts: readonly unknown[] | null | undefined, dims: readonly unknown[] | null | undefined, sceneUnits: string | undefined, units: UnitsDisplay = DEFAULT_UNITS): void {
-    this.items = [...prepareTexts(texts), ...prepareDimensions(dims, units, mmPerSceneUnit(sceneUnits))];
+  /** 문서의 글·치수(meta.texts·meta.dimensions), 장면 좌표 단위(scene.units), 모형 표시 단위, 단면 평면(meta.sectionPlanes — 518차 기호 글) */
+  setData(
+    texts: readonly unknown[] | null | undefined,
+    dims: readonly unknown[] | null | undefined,
+    sceneUnits: string | undefined,
+    units: UnitsDisplay = DEFAULT_UNITS,
+    sections: readonly unknown[] | null = null,
+  ): void {
+    this.items = [...prepareTexts(texts), ...prepareDimensions(dims, units, mmPerSceneUnit(sceneUnits)), ...prepareSections(sections)];
     this.cand = null;
     this.resetOcclusion();
   }
