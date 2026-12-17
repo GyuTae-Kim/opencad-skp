@@ -242,12 +242,12 @@ export class BoxSet {
 export const LARGE_COORD_INCH = 1e5 / 25.4;
 
 /**
- * 주석 한도: 문자·치수·보조선(보조점 포함)은 각각, 주석 선분 전체. 513차: 단면 평면은 자르지 않는다(1,000개에서 멈춰 그 뒤 단면은 목록·기호에 없고
- * 끝의 활성 단면도 빠져 열 때 자르지 않았다 — 사용자 원칙 「크기로 자르지 말 것」. 단면 하나는 메타 한 칸과 기호 선분 몇 개 — 선분은 주석 선분 한도 안)
+ * 주석 한도: 주석 선분 전체(그리기 몫 — 모서리 MAX_OUTPUT_SEGMENTS와 같은 꼴, 넘으면 뒤 주석은 선 없이 글·목록만). 문자·치수·보조선·보조점·단면 평면은 수로 자르지 않는다
+ * (사용자 원칙 「크기로 자르지 말 것」). 513차: 단면 평면 1,000개 한도를 뺐다(그 뒤 단면은 목록·기호에 없고 끝의 활성 단면도 빠져 열 때 자르지 않았다).
+ * 514차: 문자·치수·보조선(보조점 포함) 각 2만 개 한도를 뺐다 — 그 뒤 것은 라벨·장면 정보의 수·선 어디에도 없었고, 보조선이 2만 개를 채우면 보조점은 하나도
+ * 담지 않았다. 셈(.runtime/r514 — 각 30만 개 합성): 해석은 수에 비례하고 라벨은 한 그림에 LABEL_LIMIT개만 놓으며, 선분은 선형 치수 1~3·보조선 1·지시선 1이라
+ * 이 한도에는 선형 치수 약 33만 개에서야 닿는다(예전 세 한도로는 닿을 수 없던 값)
  */
-export const MAX_TEXTS = 20_000;
-export const MAX_DIMENSIONS = 20_000;
-export const MAX_GUIDES = 20_000;
 export const MAX_ANNOTATION_SEGMENTS = 1_000_000;
 /** 주석 선 색(재질·모형 기본값이 없을 때) */
 export const ANNOTATION_COLOR: Rgba = [0, 0, 0, 1];
@@ -2370,9 +2370,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const sectionPids: (number | undefined)[] = [];
   const recs: AnnRec[] = [];
   const guidePoints: { p: Vec3; tag: string; hidden: boolean }[] = [];
-  let guideCount = 0;
   let annSeen = false;
-  const annLimited = { texts: false, dimensions: false, guides: false, segments: false };
+  const annLimited = { segments: false };
   /** 392차: 거리 칸이 나올 수 없는 값이라 뺀 단면 평면 수(경고 「깨진 단면을 건너뛰었습니다」) */
   let brokenSections = 0;
   /**
@@ -2454,10 +2453,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const collectAnnotations = (ents: SkpEntities, m: Float64Array, here: number, node: number, hiddenSub: boolean): void => {
     annSeen = true;
     for (const t of ents.texts ?? []) {
-      if (texts.length >= MAX_TEXTS) {
-        annLimited.texts = true;
-        break;
-      }
       if (t.point !== undefined && !A.isVec(t.point)) {
         brokenTexts++;
         continue;
@@ -2505,10 +2500,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         });
     }
     for (const d of ents.dimensions ?? []) {
-      if (dims.length >= MAX_DIMENSIONS) {
-        annLimited.dimensions = true;
-        break;
-      }
       const hidden = hiddenSub || (d.flags & FLAG_HIDDEN) !== 0;
       const tag = elemTag(d.layer, here);
       const dn = sceneNode(ents, d.pid, hidden, node);
@@ -2585,10 +2576,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       if (keepLines(hidden)) recs.push({ kind: 'dimensions', tag, hidden, node: dn, color: lineColor(color, ANNOTATION_COLOR), first, draw });
     }
     for (const g of ents.guides ?? []) {
-      if (guideCount >= MAX_GUIDES) {
-        annLimited.guides = true;
-        break;
-      }
       // 432차: 날 칸은 유한한데 놓는 변환(배치 배율)으로 넘친 점도 깨진 보조점·보조선 — 무한 좌표로 점 묶음에 들거나
       // 그리기 고리(선분이 유한하지 않으면 건너뜀)에서 경고 없이 빠지던 것(431차 글과 같은 꼴)
       const P = A.isVec(g.point) ? A.xfPoint(m, g.point) : undefined;
@@ -2597,7 +2584,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         else brokenGuideLines++;
         continue;
       }
-      guideCount++;
       const hidden = hiddenSub || (g.flags & FLAG_HIDDEN) !== 0;
       if (!keepLines(hidden)) continue;
       const tag = elemTag(g.layer, here);
@@ -3459,9 +3445,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       if (sk.hidden) hiddenIds.push(id);
     }
   }
-  if (annLimited.texts) warnings.push(`문자가 너무 많아 ${MAX_TEXTS.toLocaleString('en-US')}개까지만 담았습니다`);
-  if (annLimited.dimensions) warnings.push(`치수가 너무 많아 ${MAX_DIMENSIONS.toLocaleString('en-US')}개까지만 담았습니다`);
-  if (annLimited.guides) warnings.push(`보조선이 너무 많아 ${MAX_GUIDES.toLocaleString('en-US')}개까지만 담았습니다`);
   if (brokenSections) warnings.push('깨진 단면을 건너뛰었습니다');
   if (brokenDims) warnings.push('깨진 치수를 건너뛰었습니다');
   if (brokenGuideLines) warnings.push('깨진 보조선을 건너뛰었습니다');

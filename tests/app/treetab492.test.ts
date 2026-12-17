@@ -12,6 +12,9 @@
  * 보기를 바꾸는 열여섯 길이 장면 재생을 멈추고 「보기를 움직였음」을 같은 뜻으로 적는지(510차 — 그 묶음 끝: 뷰 큐브의 빈 자리를 누르면 코어처럼 아무것도 바꾸지 않는지)
  *
  * 509차(끝 묶음): 재생 중 그리기 방식·단면·태그·숨김·주석·그림자를 바꾸는 스물세 길이, 그것을 기억하는 장면이 재생에 있으면 멈추고 없으면 이어 가며 바꾼 것이 남는지
+ *
+ * 514차(맨 끝 묶음 — 실제 해석기로 읽은 합성 SKP tagSkp): 태그를 끄는 길(태그 체크·폴더 체크·장면 탭·장면 재생)이 같은 화면(3D 항목·글 라벨·치수 끝 표시·패널 체크)을 만들고
+ * 되돌리면 처음과 같은지, 표준 뷰 길(키·메뉴·뷰 큐브)이 보통·걷기·2점 투시·평행·측정 중 어느 상태에서도 같은 카메라·도구 상태를 남기는지(셈 — 어긋남 0)
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
@@ -27,6 +30,8 @@ import { CHILD_LIMIT } from '../../src/app/panel';
 import { edgesFrom, facesFrom } from '../../src/entities';
 import type { SkpDefinition, SkpEntities, SkpInstance, SkpModel } from '../../src/model';
 import { buildSceneParts } from '../../src/scene';
+import { skpToScene } from '../../src/index';
+import { IDENTITY13, dimPoint, edge, entities, face, guideLines, guidePoints, instance, linearDims, modelDat, skpFile, texts, vertex } from '../build';
 import { rowDoc } from './rowdoc';
 
 interface Inner {
@@ -897,6 +902,230 @@ describe('509차: 재생 중 사람이 바꾼 것을 다음 장면이 덮지 않
       if (!Object.is(read(), now)) bad.push(`${name}: 다음 장면이 덮음`);
       if (app().sliding) a.toggleSlideshow();
     }
+    expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+});
+
+// ───────────────────────── 514차 ─────────────────────────
+
+/**
+ * 실제 해석기로 읽는 합성 SKP: 태그 A(폴더 F 안)·B, 모형 바로 아래 삼각형(B)·그룹 G(A — 안에 삼각형과 글 「in G」)·글 TA(A)·TB(B, 지시선)·T0(태그 없음)·
+ * 선형 치수(A, 닫힌 화살)·보조선·보조점(A), 장면 P0(A 숨김)·P1(폴더 F 숨김)·P2(모두 보임 — 숨긴 태그만 기억)
+ */
+function tagSkp(): SkpDoc {
+  const tri = (layer?: number): { vertices: Uint8Array[]; edges: Uint8Array[]; faces: Uint8Array[] } => {
+    const o = layer ? { layer } : {};
+    return {
+      vertices: [vertex(1, 0, 0, 0), vertex(2, 10, 0, 0), vertex(3, 0, 10, 0)],
+      edges: [edge(4, 1, 2, o), edge(5, 2, 3, o), edge(6, 3, 1, o)],
+      faces: [face(7, [0, 0, 1, 0], [[[4, true], [5, true], [6, true]]], o)],
+    };
+  };
+  const bytes = skpFile(
+    modelDat({
+      tags: [
+        { id: 1, name: 'Layer0' },
+        { id: 2, name: 'A' },
+        { id: 3, name: 'B' },
+      ],
+      defaultLayer: 1,
+      tagFolders: [{ id: 50, name: 'F', tags: [2] }],
+      definitions: [{ name: 'D', entities: entities(60, { ...tri(), extra: [texts([{ id: 61, text: 'in G', point: dimPoint(1, [1, 1, 0]), leaderType: 0 }])] }) }],
+      root: entities(undefined, {
+        ...tri(3),
+        groups: [instance(10, 60, [...IDENTITY13.slice(0, 9), 20, 0, 0, 1], { layer: 2 })],
+        extra: [
+          texts([
+            { id: 20, text: 'TA', point: dimPoint(1, [5, 5, 0]), leaderType: 0, layer: 2 },
+            { id: 21, text: 'TB', point: dimPoint(1, [2, 8, 0]), leader: [3, 3, 0], leaderType: 2, layer: 3 },
+            { id: 22, text: 'T0', point: dimPoint(1, [8, 1, 0]), leaderType: 0 },
+          ]),
+          linearDims([{ id: 23, start: dimPoint(1, [0, -5, 0]), end: dimPoint(1, [10, -5, 0]), offset: 1, layer: 2, arrow: 3 }]),
+          guideLines([{ id: 24, point: [0, 15, 0], direction: [1, 0, 0], range: [0, 10], layer: 2 }]),
+          guidePoints([{ id: 25, point: [3, 3, 3], layer: 2 }]),
+        ],
+      }),
+      pages: {
+        list: [
+          { id: 70, name: 'P0', flags: 0x20, tags: [2] },
+          { id: 71, name: 'P1', flags: 0x20, folders: [50] },
+          { id: 72, name: 'P2', flags: 0x20 },
+        ],
+      },
+    }),
+  );
+  return createDoc('tags514.skp', bytes.length, { scene: skpToScene(bytes, { name: 'tags514.skp', outline: true }), ms: 1 });
+}
+
+describe('514차: 같은 일을 하는 길은 같은 화면 — 태그 끄기(태그 체크·폴더 체크·장면 탭·장면 재생), 표준 뷰(키·메뉴·뷰 큐브)', () => {
+  type Any = Record<string, any>;
+  const app = (): Any => a as unknown as Any;
+  const size: [string, PropertyDescriptor | undefined][] = [];
+  beforeAll(() => {
+    // 라벨·뷰 큐브는 화면 크기가 있어야 놓인다(jsdom은 0)
+    for (const [k, v] of [['clientWidth', 800], ['clientHeight', 600]] as const) {
+      size.push([k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+    }
+  });
+  afterAll(() => {
+    for (const [k, d] of size) if (d) Object.defineProperty(HTMLElement.prototype, k, d);
+    else Reflect.deleteProperty(HTMLElement.prototype, k);
+  });
+  const frame = async (): Promise<void> => {
+    let n = 0;
+    await pump(() => ++n > 3, 5_000);
+  };
+
+  it('태그: 태그 체크 = 장면 탭 = 장면 재생(A 숨김), 폴더 체크 = 장면 탭(폴더 F 숨김) — 3D 항목·글 라벨·치수 끝 표시·패널 체크가 같고, 되돌리면 처음과 같다', async () => {
+    await show(tagSkp());
+    tab('tags').click();
+    const d = (): SkpDoc => a.doc!;
+    const look = async (): Promise<{ view: string; panel: string }> => {
+      await frame();
+      const ids = [...d().scene.meshes.map((m) => m.id), ...d().scene.lines.map((l) => l.id), ...(d().scene.points ?? []).map((p) => p.id)];
+      const view = JSON.stringify({
+        items: ids.filter((id) => a.viewer!.isVisible(id)),
+        labels: a.labels!.placements.map((p) => a.labels!.itemList[p.item]!.text).sort(),
+        marks: app().marks.drawnCount,
+      });
+      const panel = JSON.stringify(
+        [...document.querySelectorAll<HTMLInputElement>('#pbody input[data-tag], #pbody input[data-folder]')].map((c) => `${c.dataset.tag ?? `폴더 ${c.dataset.folder}`}:${c.checked}:${!!c.closest('.dimmed')}`),
+      );
+      return { view, panel };
+    };
+    const check = (sel: string): void => document.querySelector<HTMLInputElement>(`#pbody ${sel}`)!.click();
+    const page = (i: number): void => document.querySelector<HTMLElement>(`.scene-tab[data-page="${i}"]`)!.click();
+    const base = await look();
+    const bad: string[] = [];
+    // 장면 재생: P2에서 ▶ → 다음 장면 P0을 건 뒤 멈춘다
+    const play = (): void => (page(2), document.querySelector<HTMLElement>('.scene-play')!.click());
+    const stop = (): void => void (app().sliding && document.querySelector<HTMLElement>('.scene-play')!.click());
+    const GROUPS: [string, [string, () => void, () => void][]][] = [
+      [
+        'A 숨김',
+        [
+          ['태그 체크 A', () => check('input[data-tag="A"]'), () => check('input[data-tag="A"]')],
+          ['장면 탭 P0', () => page(0), () => page(2)],
+          ['장면 재생 → P0', play, () => (stop(), page(2))],
+        ],
+      ],
+      [
+        '폴더 F 숨김',
+        [
+          ['폴더 체크 F', () => check('input[data-folder="0"]'), () => check('input[data-folder="0"]')],
+          ['장면 탭 P1', () => page(1), () => page(2)],
+        ],
+      ],
+    ];
+    const views: string[] = [];
+    for (const [group, routes] of GROUPS) {
+      let first: { view: string; panel: string } | null = null;
+      for (const [name, go, back] of routes) {
+        go();
+        const got = await look();
+        if (app().sliding) stop();
+        if (got.view === base.view) bad.push(`${group} · ${name}: 화면이 그대로(시험 틀)`);
+        if (first && got.view !== first.view) bad.push(`${group} · ${name}: 화면 ${got.view} — 첫 길 ${first.view}`);
+        if (first && got.panel !== first.panel) bad.push(`${group} · ${name}: 패널 ${got.panel} — 첫 길 ${first.panel}`);
+        first ??= got;
+        back();
+        const again = await look();
+        if (again.view !== base.view || again.panel !== base.panel) bad.push(`${group} · ${name}: 되돌린 뒤 ${again.view} ${again.panel}`);
+      }
+      views.push(first!.view);
+    }
+    // 폴더 F에는 태그 A만 들어 있어 두 무리의 화면도 같다(패널은 A 체크가 꺼진 꼴과 흐린 꼴로 다르다)
+    if (views[0] !== views[1]) bad.push(`A 숨김 ${views[0]} — 폴더 F 숨김 ${views[1]}`);
+    expect(JSON.parse(views[0]!).labels).toEqual(['T0', 'TB']);
+    expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('표준 뷰: 키 · 표준 뷰 메뉴 · 뷰 큐브가 보통 · 걷기 · 2점 투시 · 평행 · 측정 중에 같은 카메라와 도구 상태를 남긴다', async () => {
+    await show(tagSkp());
+    const v = (): Viewer3d => a.viewer! as unknown as Viewer3d;
+    const key = (k: string): void => void a.viewer!.canvas.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const btn = (label: string): HTMLElement => [...document.querySelectorAll<HTMLElement>('.toolbar button, .cam-bar button')].find((b) => b.getAttribute('aria-label') === label || b.textContent === label)!;
+    const menu = (item: string): void => {
+      btn('표준 뷰 메뉴').click();
+      [...document.querySelectorAll<HTMLElement>('[role=menu] button')].find((b) => b.textContent!.startsWith(item))!.click();
+    };
+    const ptr = (el: Element, type: string, x: number, y: number): void =>
+      void el.dispatchEvent(
+        Object.defineProperties(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y }), {
+          pointerId: { value: 1 },
+          pointerType: { value: 'mouse' },
+        }),
+      );
+    /** 지금 카메라의 뷰 큐브에서 그 방향(면 가운데)을 고르는 자리를 눌러 본다 */
+    const cube = (dir: readonly number[]): boolean => {
+      const s = v().viewCubeSize;
+      const b = cameraBasis(v().getCamera());
+      for (let x = 0; x < s; x++)
+        for (let y = 0; y < s; y++) {
+          const hit = cubeHit(b, cubeLayout(s), x, y);
+          if (!hit || hit.dir.some((c, i) => Math.abs(c - dir[i]!) > 1e-9)) continue;
+          const el = a.viewer!.host.querySelector('.v3d-cube')!;
+          ptr(el, 'pointerdown', x, y);
+          ptr(el, 'pointerup', x, y);
+          return true;
+        }
+      return false;
+    };
+    const r = (x: number | undefined): number => Math.round((x ?? 0) * 1e4) / 1e4;
+    const state = async (): Promise<string> => {
+      await frame();
+      const c = v().getCamera();
+      const pressed = (label: string): string | null => btn(label)?.getAttribute('aria-pressed') ?? null;
+      return JSON.stringify({
+        camera: [r(c.yaw), r(c.pitch), c.projection, r(c.distance), r(c.shiftX), r(c.shiftY), r(c.fovY), ...c.target.map(r)],
+        walking: app().walking,
+        navigation: v().navigation,
+        twoPoint: app().twoPointOn,
+        userMoved: a.userMoved,
+        sceneFit: !!app().sceneFit,
+        measuring: !!app().measureTool?.active,
+        pressed: ['걷기', '원근 투영', '평행 투영', '2점 투시'].map(pressed),
+      });
+    };
+    const start = async (mode: string): Promise<void> => {
+      if (app().walking) app().setWalk(false);
+      if (app().twoPointOn) app().setTwoPoint(false);
+      app().setMeasureMode(null);
+      app().setProjection('perspective');
+      v().setCamera({ ...v().getCamera(), yaw: 0.7, pitch: mode === 'twoPoint' ? 0.1 : 0.4, shiftX: 0, shiftY: 0 });
+      a.userMoved = true;
+      if (mode === 'walk') app().setWalk(true);
+      if (mode === 'twoPoint') app().setTwoPoint(true);
+      if (mode === 'ortho') app().setProjection('orthographic');
+      if (mode === 'measure') app().setMeasureMode('distance');
+      await frame();
+    };
+    const VIEWS: [string, string, string, number[], number][] = [
+      ['위', '5', '위', [0, 0, 1], Math.PI / 2],
+      ['앞', '1', '앞', [0, -1, 0], 0],
+    ];
+    const bad: string[] = [];
+    for (const mode of ['plain', 'walk', 'twoPoint', 'ortho', 'measure'])
+      for (const [name, k, item, dir, pitch] of VIEWS) {
+        // 2점 투시(앙각 0)에서는 큐브의 윗면이 보이지 않아 누를 수 없다
+        if (mode === 'twoPoint' && dir[2]) continue;
+        await start(mode);
+        key(k);
+        const byKey = await state();
+        await start(mode);
+        menu(item);
+        const byMenu = await state();
+        await start(mode);
+        if (!cube(dir)) bad.push(`${mode} · ${name}: 큐브에서 그 면을 찾지 못함(시험 틀)`);
+        const byCube = await state();
+        if (Math.abs(v().getCamera().pitch - pitch) > 1e-6) bad.push(`${mode} · ${name}: 앙각 ${v().getCamera().pitch}(시험 틀)`);
+        if (byMenu !== byKey) bad.push(`${mode} · ${name}: 메뉴 ${byMenu} — 키 ${byKey}`);
+        if (byCube !== byKey) bad.push(`${mode} · ${name}: 큐브 ${byCube} — 키 ${byKey}`);
+      }
+    await start('plain');
     expect(bad, bad.join('\n')).toEqual([]);
     expect(uncaught).toEqual([]);
   });
