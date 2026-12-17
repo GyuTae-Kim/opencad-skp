@@ -77,22 +77,35 @@ export function nodeEmpty(d: Pick<SkpDoc, 'scene' | 'tree'>, node: number, visib
  * 파일을 막 열었을 때 보이는 그물(SKP STL 변환 쪽 — convert/meshjob.ts가 해석 워커 안에서 부른다). 앱이 문서를 처음 보일 때와 같은 판정:
  * 파일에서 숨긴 태그·태그 폴더(createDoc — 뷰어 setGroupVisible), 부드러운·숨긴 형상과 장면이 다시 보이는 숨김 인스턴스(itemVisible — 처음에는 끈다),
  * 꺼진 태그를 단 그룹의 안쪽(508차 — 다른 태그를 단 것도. 나누지 않은 깊은 노드는 그 삼각형만 뺀다).
- * 처음 열 때는 사용자가 숨긴 나무 노드·바깥 목록 항목이 없고, 주석(치수·지시선·보조선·단면 기호)은 선분이라 그물에 없다
+ * 처음 열 때는 사용자가 숨긴 나무 노드·바깥 목록 항목이 없고, 주석(치수·지시선·보조선·단면 기호)은 선분이라 그물에 없다.
+ * 519차: images가 거짓이면 그림(SketchUp Image — 나무 노드 종류 2)과 그 안쪽도 뺀다(STL·OBJ 변환 — SketchUp STL 내보내기는 면·그룹·컴포넌트만 담고 그림은 건너뛴다).
+ * 나누지 않은 깊은 그림은 그 삼각형만 빼므로, 구간을 버린 큰 나무(구간 200만 넘음)나 나무에 들지 못한 단계(노드 50만 넘음)의 그림은 남는다(508차 태그와 같은 한계)
  */
-export function openingMeshes(scene: Scene3d): Mesh3d[] {
+export function openingMeshes(scene: Scene3d, images = true): Mesh3d[] {
   const extras = readExtras(scene);
   const reveal = readReveal(scene);
   const t = readTree(scene);
   const d: TagState = { scene, tree: t, ...openingTags(scene), annotationRuns: new Map(), lineIndex: new Map() };
   const shown = scene.meshes.filter((m) => !reveal.has(m.id) && !extras?.soft.has(m.id) && !extras?.hidden.has(m.id) && !(m.group !== undefined && tagHidden(d, m.group)));
   const nodes = tagHiddenNodes(d);
+  // 그림이거나 그림 안인 노드(부모가 늘 먼저 온다) — 맨 바깥 그림만 구간을 모은다
+  const pic = !images && t?.kind.includes(2) ? new Uint8Array(t.count) : null;
+  if (pic)
+    for (let i = 0; i < t!.count; i++) {
+      const p = t!.parent[i]!;
+      if (p >= 0 && pic[p]) pic[i] = 1;
+      else if (t!.kind[i] === 2) {
+        pic[i] = 1;
+        nodes.add(i);
+      }
+    }
   if (!t || !nodes.size) return shown;
   const top = topOff(d, offTags(d));
   const ranges = mergeNodeRanges(t, scene, [...nodes].filter((n) => !isSplit(t, n)));
   return shown.flatMap((m) => {
     const item = t.itemIndex.get(m.id)!;
     const owner = t.itemOwner[item]!;
-    if (owner >= 0 && top[owner]! >= 0) return [];
+    if (owner >= 0 && (top[owner]! >= 0 || pic?.[owner])) return [];
     const hidden = ranges.get(item);
     if (!hidden) return [m];
     const indices: number[] = [];

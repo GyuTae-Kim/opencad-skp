@@ -5,7 +5,9 @@
  * - OBJ: 머리 주석(모형 단위)·o 묶음·v·f 수, 예제 집(src/app/sample.ts — 저장소 안 예제 SKP)도 삼각형 > 0
  * - 보이는 그물은 앱이 처음 여는 꼴과 같다(createDoc + itemVisible + 숨긴 태그 — 숨긴 형상·숨긴 태그·장면이 다시 보이는 숨김 개체는 빠진다)
  * - 알림은 앱 열기와 같은 것(빈 모형·SketchUp 아님·0바이트), 선만 있는 모형은 삼각형 0, SketchUp이 아닌 큰 파일은 머리 덩이만 읽는다
- * 모형은 시험용 쓰기 도구(tests/build — skpFile·modelDat)로 메모리에서 만든다(저장소에 실제 SketchUp 파일을 두지 않는다).
+ * - 519차: 그림(SketchUp Image)은 STL·OBJ에 넣지 않는다(SketchUp STL 내보내기 — SketchUp/sketchup-stl exporter.rb find_faces는 면·그룹·컴포넌트만 담고 그림은 건너뛴다).
+ *   앱 화면(처음 보이는 그물)에는 그대로. 모형 바로 아래·그룹 안 그림(두 꼴 — tests/twowriters), 나누지 않은 깊은 그림(해석기 buildSceneParts — 나눔 한도 1)
+ * 모형은 시험용 쓰기 도구(tests/build — skpFile·modelDat, tests/twowriters)로 메모리에서 만든다(저장소에 실제 SketchUp 파일을 두지 않는다).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Scene3d } from 'opencad-viewer3d/types';
@@ -22,6 +24,10 @@ import { MeshMaker } from '../../src/convert/make';
 import { meshesToStl, triCount } from '../../src/convert/meshfile';
 import { sceneToMeshFile, skpSource, WRITE_SHARE } from '../../src/convert/meshjob';
 import { MeshRefused } from '../../src/convert/rules';
+import { edgesFrom, facesFrom } from '../../src/entities';
+import type { SkpDefinition, SkpEntities, SkpInstance, SkpModel } from '../../src/model';
+import { buildSceneParts } from '../../src/scene';
+import { mfcOf, vffOf, type Ents, type Model } from '../twowriters';
 
 // ───────────────────────── 모형(메모리에서) ─────────────────────────
 
@@ -75,6 +81,35 @@ function stlMax(data: ArrayBuffer): [number, number, number] {
   for (let t = 0; t < n; t++) for (let v = 0; v < 3; v++) for (let k = 0; k < 3; k++) max[k] = Math.max(max[k]!, dv.getFloat32(84 + t * 50 + 12 + v * 12 + k * 4, true));
   return max;
 }
+/** STL 삼각형 정점들의 축마다 최솟값(mm) */
+function stlMin(data: ArrayBuffer): [number, number, number] {
+  const dv = new DataView(data);
+  const n = dv.getUint32(80, true);
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  for (let t = 0; t < n; t++) for (let v = 0; v < 3; v++) for (let k = 0; k < 3; k++) min[k] = Math.min(min[k]!, dv.getFloat32(84 + t * 50 + 12 + v * 12 + k * 4, true));
+  return min;
+}
+const triTotal = (ms: readonly { indices?: Uint32Array; positions: Float32Array }[]): number => ms.reduce((n, m) => n + triCount(m as Parameters<typeof triCount>[0]), 0);
+
+/**
+ * 519차: 상자(한 변 5인치, 원점) · 그림 「평면도」(100 × 50인치 판 — (−50, −50)에 비켜 놓음) · 그룹 「집」((30, 0)에 상자 10과 그 위 z = 20의 같은 그림).
+ * boxes가 거짓이면 그림 하나만(표준 파일 image_entity 꼴 — SketchUp 그림 정의는 무늬를 입힌 면 하나)
+ */
+function picModel(boxes = true): Model {
+  const cube = (a: number): Ents => ({
+    pts: [[0, 0, 0], [a, 0, 0], [a, a, 0], [0, a, 0], [0, 0, a], [a, 0, a], [a, a, a], [0, a, a]],
+    faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]].map((l) => ({ loops: [l] })),
+  });
+  const T = (x: number, y: number, z: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, y, z, 1];
+  return {
+    materials: [{ name: '평면도 그림', rgb: [120, 120, 120] }],
+    defs: [
+      { name: '평면도.png', kind: 'image', ents: { pts: [[0, 0, 0], [100, 0, 0], [100, 50, 0], [0, 50, 0]], faces: [{ loops: [[0, 1, 2, 3]], mat: 0 }] } },
+      { name: '집', kind: 'group', ents: { ...cube(10), insts: [{ kind: 'image', def: 0, m: T(0, 0, 20) }] } },
+    ],
+    root: boxes ? { ...cube(5), insts: [{ kind: 'image', def: 0, m: T(-50, -50, 0) }, { kind: 'group', def: 1, m: T(30, 0, 0), name: '집' }] } : { insts: [{ kind: 'image', def: 0, m: T(-50, -50, 0) }] },
+  };
+}
 
 describe('워커 안 일: SKP → STL·OBJ(좌표 mm)', () => {
   it('STL: 머리·삼각형 수·길이 84 + 50n, 모형 단위가 mm·인치·m이어도 40인치 상자는 1016 mm(SketchUp 내부 단위 인치 → mm)', async () => {
@@ -109,6 +144,59 @@ describe('워커 안 일: SKP → STL·OBJ(좌표 mm)', () => {
     const scene = await sceneOf(fileOf(root(box(10), box(10, { at: 20, layer: 2 }), box(10, { at: 40, flags: 7 })), { lengthUnit: 2, tags }));
     expect(scene.meshes.reduce((n, m) => n + triCount(m), 0)).toBe(36);
     expect(sceneToMeshFile(scene, 'a.skp', 'stl').triangles).toBe(12);
+  });
+
+  it('519차: 그림(SketchUp Image)은 STL·OBJ에 넣지 않는다 — SketchUp STL 내보내기처럼(앱 화면에는 그대로), 모형 바로 아래·그룹 안 그림, 두 꼴', async () => {
+    const IN = 25.4;
+    for (const [form, write] of [['2021+', vffOf], ['2020 이하', mfcOf]] as const) {
+      const scene = await sceneOf(write(picModel()), 'pic.skp');
+      const stl = sceneToMeshFile(scene, 'pic.skp', 'stl');
+      const obj = sceneToMeshFile(scene, 'pic.skp', 'obj');
+      // 앱이 처음 보이는 그물: 상자 12 + 12, 그림 2 + 2 / STL·OBJ: 상자만
+      expect([triTotal(openingMeshes(scene)), stl.triangles, stl.data.byteLength, obj.triangles, lines(text(obj.data), 'f ')], form).toEqual([28, 24, 84 + 50 * 24, 24, 24]);
+      // 범위도 상자만(그림이 들면 x −50 … 130 · y −50 … 50 · z 0 … 20인치)
+      const box = [...stlMin(stl.data), ...stlMax(stl.data)];
+      [0, 0, 0, 40 * IN, 10 * IN, 10 * IN].forEach((v, i) => expect(box[i], `${form} 범위 ${i}`).toBeCloseTo(v, 2));
+      // 그림만 든 모형(표준 파일 image_entity 꼴): 삼각형 0 — 화면은 「바꿀 면이 없습니다」(빈 모형·옛 판 알림이 아님)
+      const only = sceneToMeshFile(await sceneOf(write(picModel(false)), 'p.skp'), 'p.skp', 'stl');
+      expect([only.triangles, only.data.byteLength, only.empty, only.unsupported], form).toEqual([0, 0, undefined, undefined]);
+    }
+  });
+
+  it('519차: 나누지 않은 깊은 그림(나눔 한도 1 — 그룹 그물 안 구간)도 그 삼각형만 빼고, 같은 그물의 다른 면은 그대로', () => {
+    const none = (): SkpEntities => ({ points: new Float64Array(0), faces: facesFrom([]), edges: edgesFrom([]), instances: [] });
+    const quad = (w: number, h: number): SkpEntities => ({
+      ...none(),
+      points: Float64Array.from([0, 0, 0, w, 0, 0, w, h, 0, 0, h, 0]),
+      faces: facesFrom([{ loops: [[0, 1, 2, 3]], normal: [0, 0, 1], flags: 0, loopEdges: [[0, 1, 2, 3]] }]),
+      edges: edgesFrom([0, 1, 2, 3].map((j) => ({ a: j, b: (j + 1) % 4, flags: 0 }))),
+    });
+    const at = (x: number, y: number, z: number): Float64Array => Float64Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+    const inst = (definition: number, matrix: Float64Array, kind: SkpInstance['kind']): SkpInstance => ({ definition, matrix, flags: 0, kind });
+    const defs = new Map<number, SkpDefinition>([
+      [1, { id: 1, name: '평면도.png', kind: 'image', entities: quad(100, 50) }],
+      [2, { id: 2, name: '판', entities: { ...quad(10, 10), instances: [inst(1, at(0, 0, 5), 'image')] } }],
+      [3, { id: 3, name: '조립', kind: 'group', entities: { ...none(), instances: [inst(2, at(0, 0, 0), 'component'), inst(2, at(20, 0, 0), 'component')] } }],
+    ]);
+    const model: SkpModel = {
+      materials: new Map(),
+      layers: new Map([[1, 'Layer0']]),
+      defaultLayer: 1,
+      definitions: defs,
+      root: { ...none(), instances: [inst(3, at(0, 0, 0), 'group')] },
+      counts: { vertices: 0, edges: 0, faces: 4, instances: 5 },
+      warnings: [],
+    };
+    const p = buildSceneParts(model, new Map(), 1, { outline: true, maxSplitItems: 1 });
+    const t = p.tree!;
+    const pics = [...Array(t.count).keys()].filter((i) => t.kind[i] === 2);
+    // 시험 틀: 그림 노드 둘이 나누지 않은 깊은 노드(그물 안 구간)
+    expect(pics.map((i) => [t.depth[i], t.meshFirst[i]])).toEqual([[3, -1], [3, -1]]);
+    const scene: Scene3d = { name: 't', units: 'inch', meshes: p.meshes, lines: p.lines, meta: { tree: p.tree, outline: p.outline, faceRuns: p.faceRuns, tagStats: p.tags } };
+    expect([triTotal(openingMeshes(scene)), triTotal(openingMeshes(scene, false)), sceneToMeshFile(scene, 't.skp', 'stl').triangles]).toEqual([8, 4, 4]);
+    // 남은 삼각형은 판 둘(z = 0)뿐 — 그림(z = 5)이 아니다
+    const stl = sceneToMeshFile(scene, 't.skp', 'stl');
+    expect([stlMax(stl.data)[2], stlMax(stl.data)[0]]).toEqual([0, 30 * 25.4].map((v) => Math.fround(v)));
   });
 
   it('예제 집(저장소 안 예제 SKP — 숨긴 그룹·태그 폴더·장면 넷): 처음 보이는 그물이 앱이 문서를 처음 보일 때(createDoc + itemVisible + 숨긴 태그)와 같고, STL·OBJ 삼각형 > 0', async () => {
