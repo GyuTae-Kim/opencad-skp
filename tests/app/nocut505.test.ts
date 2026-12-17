@@ -7,15 +7,37 @@
  * 재질 목록(2,000 밖)은 biglist352가 본다. 기다림은 조건과 마감 시간(공용 규칙 13번), 파일 끝에 가짜를 되돌린다(18·19번).
  * 513차 (ㄷ) 단면 평면: 해석기가 1,000개에서 멈춰(경고 글뿐) 그 뒤 단면은 목록·기호에 없고, 끝의 활성 단면도 빠져 파일을 열면 자르지 않았다 — 모두 담고,
  *     태그 탭 목록은 처음 2,000줄 뒤 「… n개 더 보기」로 끝까지(누른 단면이 다시 그려도 그 자리에 그대로).
+ * 514차 (ㅁ) 문자·치수·보조선: 해석기가 각 2만 개에서 멈춰(경고 글뿐) 그 뒤 것은 라벨·태그 탭의 수·선 어디에도 없었고, 보조선이 2만 개를 채우면 보조점은
+ *     하나도 담지 않았다 — 모두 담고, 끝 글도 그 자리를 보면 라벨로 놓인다.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_FOV } from 'opencad-viewer3d/camera';
+import type { AnnotationLabels } from '../../src/app/annotations';
 import { SkpViewerApp } from '../../src/app/app';
 import { createDoc, type Selection, type SkpDoc } from '../../src/app/doc';
 import { isSplit } from '../../src/app/tree';
 import { ATTR_DICT_LIMIT, ATTR_KEY_LIMIT } from '../../src/app/entity';
+import { frameFor } from '../../src/app/overlay';
 import { LIST_LIMIT } from '../../src/app/panel';
 import { skpToScene } from '../../src/index';
-import { IDENTITY13, edge, entities, face, instance, modelDat, sectionPlanes, skpFile, val, vertex, type AttrDictsSpec } from '../build';
+import {
+  IDENTITY13,
+  dimPoint,
+  edge,
+  entities,
+  face,
+  guideLines,
+  guidePoints,
+  instance,
+  linearDims,
+  modelDat,
+  sectionPlanes,
+  skpFile,
+  texts,
+  val,
+  vertex,
+  type AttrDictsSpec,
+} from '../build';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 
 const KEYS = 2_500;
@@ -25,6 +47,9 @@ const BOLTS = 5_200;
 const FAR = 100_000;
 /** 513차: 모형 바로 아래 단면 평면 수(끝 것이 파일에서 활성) */
 const SECTIONS = 2_600;
+/** 514차: 모형 바로 아래 문자·선형 치수·보조선 수(옛 한도 2만을 넘음)와 그 뒤 보조점 수 */
+const ANN = 20_050;
+const GUIDE_POINTS = 50;
 
 interface Inner {
   doc: SkpDoc | null;
@@ -37,6 +62,7 @@ interface Inner {
   hideSelection(): void;
   showEntityTab(): void;
   zoomToSelection(): void;
+  labels: AnnotationLabels | null;
 }
 
 const tri = {
@@ -71,6 +97,20 @@ function sectionDoc(): SkpDoc {
   const list = Array.from({ length: SECTIONS }, (_, i) => ({ id: 20_000 + i, plane: [0, 0, 1, -i / 100] as [number, number, number, number], name: `S${pad(i)}`, symbol: String(i) }));
   const bytes = skpFile(modelDat({ root: entities(undefined, { ...tri, extra: [sectionPlanes(list)], activeSection: 20_000 + SECTIONS - 1 }) }));
   return createDoc('sections.skp', bytes.length, { scene: skpToScene(bytes, { name: 'sections.skp', outline: true }), ms: 1 });
+}
+
+/** 514차: 삼각형 하나와 모형 바로 아래 문자(y 0)·선형 치수(y 10)·보조선(y 20) ANN개씩(x = 2i인치)과 보조점(y 30) GUIDE_POINTS개 */
+function annotationDoc(): SkpDoc {
+  let id = 30_000;
+  const p = (i: number, y: number): [number, number, number] => [i * 2, y, 0];
+  const extra = [
+    texts(Array.from({ length: ANN }, (_, i) => ({ id: id++, text: `T${i}`, point: dimPoint(1, p(i, 0)), leaderType: 0 }))),
+    linearDims(Array.from({ length: ANN }, (_, i) => ({ id: id++, start: dimPoint(1, p(i, 10)), end: dimPoint(1, [i * 2 + 1, 10, 0]), offset: 0.5 }))),
+    guideLines(Array.from({ length: ANN }, (_, i) => ({ id: id++, point: p(i, 20), direction: [1, 0, 0] as [number, number, number], range: [0, 1] as [number, number] }))),
+    guidePoints(Array.from({ length: GUIDE_POINTS }, (_, i) => ({ id: id++, point: p(i, 30) }))),
+  ];
+  const bytes = skpFile(modelDat({ root: entities(undefined, { ...tri, extra }) }));
+  return createDoc('annotations.skp', bytes.length, { scene: skpToScene(bytes, { name: 'annotations.skp', outline: true }), ms: 1 });
 }
 
 describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
@@ -216,5 +256,31 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
     last().focus();
     last().click();
     expect([s.fileSections, rows().length, last().getAttribute('aria-pressed'), document.activeElement === last()]).toEqual([[], SECTIONS, 'false', true]);
+  });
+
+  it(`514차 (ㅁ) 문자·치수·보조선 ${ANN}개씩과 보조점 ${GUIDE_POINTS}개: 모두 담고(태그 탭의 수·라벨·선), 끝 글도 그 자리를 보면 라벨로 놓인다`, async () => {
+    const s = annotationDoc();
+    await a.setDoc(s);
+    const segs = (head: string): number => s.scene.lines.filter((l) => l.id.startsWith(head)).reduce((n, l) => n + l.positions.length / 6, 0);
+    const points = (s.scene.points ?? []).reduce((n, q) => n + q.positions.length / 3, 0);
+    // 첫 셈: 문자·치수·보조선 선분 20,000, 보조점 0(보조선이 한도를 먼저 채움), 「너무 많아」 경고 셋
+    expect([s.texts.length, s.dimensions.length, segs('skp-guides-'), points, (s.scene.warnings ?? []).filter((w) => w.includes('너무 많아'))]).toEqual([
+      ANN,
+      ANN,
+      ANN,
+      GUIDE_POINTS,
+      [],
+    ]);
+    // 태그 탭 「보기」 절의 글·치수 수
+    a.panel.el.querySelector<HTMLButtonElement>('#ptab-tags')!.click();
+    const count = (name: string): string | null | undefined =>
+      [...a.panel.el.querySelectorAll<HTMLElement>('label.prow.opt')].find((r) => r.querySelector('.name')?.textContent === name)?.querySelector('.count')?.textContent;
+    expect([count('글 보기'), count('치수 보기')]).toEqual([`${ko(ANN)}개`, `${ko(ANN)}개`]);
+    // 라벨은 모두 받고, 끝 글 자리를 내려다보면(평행 투영, 세로 10인치) 그 글이 놓인다
+    const l = a.labels!;
+    expect(l.size).toBe(2 * ANN);
+    const end = s.texts.at(-1)!.point!;
+    l.paint(frameFor({ target: [end[0], end[1], end[2]], distance: 5 / Math.tan(DEFAULT_FOV / 2), yaw: 0, pitch: Math.PI / 2, projection: 'orthographic', fovY: DEFAULT_FOV }, 800, 600));
+    expect(l.placements.map((p) => l.itemList[p.item]!.text)).toContain(`T${ANN - 1}`);
   });
 });
