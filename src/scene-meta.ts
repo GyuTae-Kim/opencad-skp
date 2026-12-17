@@ -271,14 +271,15 @@ export function attrValueMeta(v: SkpAttr, scale = 1, depth = 0): SkpAttrValueMet
   if (v === null || typeof v === 'boolean' || typeof v === 'string') return v;
   if (typeof v === 'number') return Number.isFinite(v) ? v : String(v);
   if (Array.isArray(v)) {
-    if (depth > 8) return '[…]';
+    // 512차: 원소 수·깊이로 자르지 않는다(전에는 256개 뒤 「, …」·9겹부터 「[…]」라 선택 탭에서도 볼 길이 없었다 — 사용자 원칙). 깊이는 해석기 한도(32겹 —
+    // vffcommon.ts·mfcstate.ts·materials.ts)라 해석기가 낸 값은 닿지 않는다(직접 부른 값의 막음만). 긴 글은 해석 워커가 떼어 「전체 값 보기」로(47·146차)
+    if (depth > 32) return '[…]';
     return `[${v
-      .slice(0, 256)
       .map((x) => {
         const s = attrValueMeta(x, scale, depth + 1);
         return typeof s === 'string' && !(Array.isArray(x) || (x && typeof x === 'object')) ? JSON.stringify(s) : String(s);
       })
-      .join(', ')}${v.length > 256 ? ', …' : ''}]`;
+      .join(', ')}]`;
   }
   if (typeof v !== 'object') return null;
   switch (v.kind) {

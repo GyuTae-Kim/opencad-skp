@@ -1,6 +1,6 @@
 // 458차: 파일이 준 「범위가 정해진」 재질 값(불투명도 0~1, 색 칸 0~255, 무늬 크기 > 0)이
 // 범위 밖·비유한일 때 그 값이 부호·크기 그대로 그림에 들어가지 않는지 센다(NC 434~436차 꼴).
-// 코드: src/materials.ts parseMaterialXml — 알파는 useTrans=1이고 0 < trans < 1일 때만
+// 코드: src/materials.ts parseMaterialXml — 알파는 useTrans=1이고 0 < trans ≤ 1일 때만(512차부터 trans 1도)
 // max(0.15, 1 − trans)(511차부터 — trans는 투명도), 색 칸은 0~255로 자르고 비유한이면 0.8, 무늬 크기는 tileSizeOk 밖이면 1인치.
 // 첫 셈 0 — 지금 동작을 가드로 굳힌다(입력 꼴은 tests/pbr.test.ts의 material.xml 머리 그대로).
 import { describe, expect, it } from 'vitest';
@@ -88,5 +88,38 @@ describe('511차: material.xml trans는 투명도', () => {
       expect(stat.color[3]).toBeCloseTo(0.35, 12);
       expect(sc.meshes.some((m) => Math.abs((m.color[3] ?? 1) - 0.35) < 1e-12)).toBe(true);
     }
+  });
+});
+
+// 512차: 불투명도 0(useTrans=1·trans=1 — 투명도 1)인 재질은 두 꼴 모두 꽉 찬 불투명(알파 1)으로 그렸다. 불투명도 0.05(투명도 0.95)는 바닥 0.15인데
+// 그보다 더 투명한 0만 거꾸로 막힌 면이었다(해석기가 0 < 불투명도일 때만 알파를 썼다). SketchUp 도움말 「Editing Materials」: 불투명도
+// 「0 is fully transparent」 — 그래서 불투명도 0도 0.05처럼 바닥 0.15(458차 설계 — 보이지 않게 되지는 않음). 투명도 0~1 밖은 그대로 불투명(458차 범위).
+describe('512차: 불투명도 0(투명도 1) 재질', () => {
+  it('material.xml trans 1은 바닥 0.15 — useTrans 0·1 초과(범위 밖)는 그대로 불투명', () => {
+    expect(parseMaterialXml(xml('useTrans="1" trans="1" hasTexture="0"'))!.color[3]).toBe(0.15);
+    expect(parseMaterialXml(xml('useTrans="1" trans="1.0" hasTexture="0"'))!.color[3]).toBe(0.15);
+    expect(parseMaterialXml(xml('useTrans="0" trans="1" hasTexture="0"'))!.color[3]).toBe(1);
+    expect(parseMaterialXml(xml('useTrans="1" trans="1.0001" hasTexture="0"'))!.color[3]).toBe(1);
+  });
+
+  it.each([
+    [0, 0.15],
+    [0.05, 0.15],
+    [-0.5, 1],
+    [1.5, 1],
+  ])('불투명도 %s 재질을 2021+ 꼴과 2020 이하 꼴로 적으면 둘 다 알파 %s(재질 목록·그물)', (opacity, want) => {
+    const model: Model = {
+      materials: [{ name: '유리', rgb: [150, 200, 232], opacity }],
+      layers: [{ name: 'Layer0' }],
+      root: { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]], mat: 0 }] },
+    };
+    const got: string[] = [];
+    for (const [form, bytes] of [['2021+', vffOf(model)], ['2020 이하', mfcOf(model)]] as const) {
+      const sc = skpToScene(bytes, { name: 't' });
+      const stat = (sc.meta!.materialStats as { name: string; color: number[] }[]).find((m) => m.name === '유리')!;
+      const mesh = sc.meshes.map((m) => m.color[3] ?? 1);
+      got.push(`${form} 재질 ${stat.color[3]} 그물 ${mesh.join(',')}`);
+    }
+    expect(got).toEqual([`2021+ 재질 ${want} 그물 ${want}`, `2020 이하 재질 ${want} 그물 ${want}`]);
   });
 });

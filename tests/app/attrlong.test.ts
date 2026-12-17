@@ -10,6 +10,8 @@ import { ATTR_KEY_LIMIT, ATTR_VALUE_CHARS, attributeDicts, attributeText } from 
 import { ATTR_HEAD_CHARS, ATTR_LONG_CHARS, type AttrLong, type AttrLongRef } from '../../src/app/protocol';
 import type { SkpAttrDictsMeta } from '../../src/meta';
 import type { SkpDoc } from '../../src/app/doc';
+import { skpToScene } from '../../src/index';
+import { mfcOf, vffOf, type Attr, type Model } from '../twowriters';
 
 /** Blob 바이트(jsdom Blob에는 arrayBuffer·text가 없어 FileReader로 읽는다) */
 async function blobBytes(b: Blob): Promise<Uint8Array> {
@@ -183,5 +185,57 @@ describe('속성 사전 줄을 설명 목록으로(171차 — WCAG 1.3.1 정보�
     ]);
     expect(el.querySelector('button.attr-more')!.closest('dd')!.className).toBe('v');
     expect(dicts[1]!.querySelector(':scope > button.more-btn')!.textContent).toBe('… 1개 더 보기');
+  });
+});
+
+// 512차: 목록 속성 값은 해석기가 화면용 글로 바꿀 때(src/scene-meta.ts attrValueMeta) 256개에서 「, …」로, 9겹부터 「[…]」로 잘라,
+// 선택 탭 줄 글에도 「전체 값 보기」에도 257째 원소부터·9겹 안쪽은 볼 길이 없었다(사용자 원칙 — 크기로 자르지 말 것, 끝까지 볼 길이 있어야 한다).
+// 이제 해석기가 읽은 만큼(목록 깊이 32겹 — 해석기 한도) 모두 글로 바꾸고, 긴 글은 47·146차 길(해석 워커가 떼어 「전체 값 보기」)로 끝까지 보인다.
+describe('512차: 목록 속성 값을 자르지 않음', () => {
+  const ints = (n: number): Attr[] => Array.from({ length: n }, (_, i) => ({ i32: i }));
+  const listText = (n: number): string => `[${Array.from({ length: n }, (_, i) => i).join(', ')}]`;
+  let deep: Attr = [{ i32: 7 }];
+  for (let i = 1; i < 12; i++) deep = [deep];
+  const model: Model = {
+    layers: [{ name: 'Layer0' }],
+    root: {
+      pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+      faces: [{ loops: [[0, 1, 2, 3]] }],
+      attrs: [['목록', [['짧음', ints(300)], ['긺', ints(3000)], ['깊음', deep]]]],
+    },
+  };
+
+  it.each([
+    ['2021+ 꼴', vffOf],
+    ['2020 이하 꼴', mfcOf],
+  ] as const)('%s 모형의 목록 300개·3,000개·12겹 — 장면 정보 글에 끝 원소까지, 선택 탭 줄 글·「전체 값 보기」로 끝까지', async (_name, write) => {
+    const sc = skpToScene(write(model), { name: 't' });
+    const attrs = (sc.meta as { attributes?: SkpAttrDictsMeta[] }).attributes!;
+    const at = attrs.findIndex((a) => a['목록']);
+    expect(at).toBeGreaterThanOrEqual(0);
+    const dict = attrs[at]!['목록']!;
+    // 고치기 전: 짧음 「[0, …, 255, …]」, 긺도 256개에서, 깊음은 9겹째가 「[…]」
+    expect(dict['짧음']).toBe(listText(300));
+    expect(dict['긺']).toBe(listText(3000));
+    expect(dict['깊음']).toBe(`${'['.repeat(12)}7${']'.repeat(12)}`);
+    // 앱 길: 해석 워커가 긴 글(4,000자 넘음 — 긺)을 떼고, 선택 탭 속성 칸이 그린다
+    const long = splitLongAttrs(attrs)!;
+    expect(long.refs.map((r) => r.k)).toEqual(['긺']);
+    const bytes = await blobBytes(long.blob);
+    long.blob = { slice: (a: number, b: number) => ({ text: async () => new TextDecoder().decode(bytes.subarray(a, b)) }) } as unknown as Blob;
+    const doc = { attrLong: long, scene: { meta: { attributes: attrs } } } as unknown as SkpDoc;
+    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[at]), moreDicts: [] });
+    document.body.append(el);
+    const rows = new Map([...el.querySelectorAll('.prop-row')].map((r) => [r.querySelector('.k')!.textContent!, r]));
+    // 2,000자 아래 목록은 줄 글이 곧 전체(끝 원소 299까지)
+    expect(rows.get('짧음')!.querySelector('.v [translate="no"]')!.textContent).toBe(listText(300));
+    expect(rows.get('깊음')!.querySelector('.v [translate="no"]')!.textContent).toBe(dict['깊음']);
+    // 긴 목록은 「전체 값 보기」로 끝 원소 2999까지
+    const btn = rows.get('긺')!.querySelector<HTMLButtonElement>('button.attr-more')!;
+    expect(btn.textContent).toBe(`전체 값 보기(${listText(3000).length.toLocaleString('ko-KR')}자)`);
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(rows.get('긺')!.querySelector<HTMLTextAreaElement>('textarea.attr-full')!.value).toBe(listText(3000));
+    el.remove();
   });
 });
