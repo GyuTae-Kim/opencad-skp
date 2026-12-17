@@ -26,6 +26,9 @@
  * 519차(맨 끝 묶음 — 두 꼴로 쓴 합성 SKP grpSecModel·mat518): 그룹·컴포넌트 안 단면의 기호 글이 그 그룹을 숨기는 다섯 길(숨기기 단추·나무 체크·분리해서 보기·태그·장면)에서
  * 기호 선분과 함께 숨고(셈 — 어긋남 0), 그림 저장(실제 renderExport — 2D 문맥의 fillText를 셈)에 화면과 같은 글이 찍히는지. 전에는 「글·치수·측정 넣기」를 끄면
  * 기호 선분은 3D 그림에 남고 기호 글만 빠졌다. 같은 재질을 앞뒤에 칠한 면은 「면 1」뿐인 셈이 재질을 고를 때 강조하는 면 수(면 + 뒷면)와 맞는지(결정 — README 519차)
+ *
+ * 522차(맨 끝 묶음 — 508차 합성 모형 tagDoc): 분리를 푸는 길이 같은 상태를 남기는지 — 아래 띠 「분리 풀기」를 고른 채 누름 · 3D 빈 곳 누름/Esc/고른 줄 다시 누름으로
+ * 고른 것을 지운 뒤 누름(전에는 아무 일도 없었다) · 나무 체크로 숨긴 것을 모두 다시 켬(전에는 단추가 「분리 풀기」로 남아 다음 누름이 분리만 풀었다)
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
@@ -1576,6 +1579,71 @@ describe('519차: 그룹 안 단면의 기호 글 — 그룹을 숨기는 길마
       }
     }
     expect(bad).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+});
+
+// ───────────────────────── 522차 ─────────────────────────
+
+describe('522차: 분리를 푸는 길은 같은 상태 — 「분리 풀기」를 고른 것을 지운 뒤(3D 빈 곳 누름 · Esc · 고른 줄 다시 누름) 눌러도, 나무 체크로 숨긴 것을 모두 켜도', () => {
+  const node5 = (name: string): number => NODES.indexOf(name);
+  const isolate = (name: string): void => {
+    a.setExpanded(0, true);
+    tab('outline').click();
+    rowOf(node5(name))!.click();
+    footBtn('분리해서 보기').click();
+  };
+  const esc = (): void => void a.viewer!.canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  const ROUTES: [string, (name: string) => void][] = [
+    ['고른 채(대조)', () => {}],
+    ['3D 빈 곳을 눌러 고른 것을 지운 뒤', () => a.onPick(null)],
+    ['Esc로 고른 것을 지운 뒤', esc],
+    ['나무에서 고른 줄을 다시 눌러 지운 뒤', (name) => rowOf(node5(name))!.click()],
+  ];
+  it.each(ROUTES)('%s', async (_name, clear) => {
+    const bad: string[] = [];
+    // 「숨은 것」은 파일에서 숨긴 그룹 — 분리하며 켠 「숨긴 형상 보기」도 풀면 도로 끈다(508차)
+    for (const name of ['딴것', '숨은 것']) {
+      await show(tagDoc(false));
+      isolate(name);
+      await settle();
+      clear(name);
+      await settle();
+      const sel = a.doc!.selection;
+      const label = footBtn('분리 풀기')?.textContent ?? null;
+      footBtn('분리 풀기')?.click();
+      await settle();
+      const got = JSON.stringify({ seen: seen(), isolated: (a as unknown as { isolated: boolean }).isolated, ghost: a.doc!.showHidden, iso: footBtn('분리 풀기')?.textContent ?? null });
+      const want = JSON.stringify({ seen: ['딴것', '속 나', '속 다'], isolated: false, ghost: false, iso: null });
+      if (label !== '분리 풀기') bad.push(`${name}: 고른 것을 지운 뒤 「분리 풀기」 단추 없음(시험 틀)`);
+      if (got !== want) bad.push(`${name}(고른 것 ${sel ? sel.kind : '없음'}): 「분리 풀기」 뒤 ${got}`);
+    }
+    expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('분리한 뒤 나무 체크로 숨긴 것을 모두 다시 켠 길도 「분리 풀기」와 같은 상태 — 다음 누름이 다시 분리한다', async () => {
+    const bad: string[] = [];
+    for (const name of ['딴것', '속 다']) {
+      const state = (): string => JSON.stringify({ seen: seen(), isolated: (a as unknown as { isolated: boolean }).isolated, btn: footBtn('분리 풀기')?.textContent ?? footBtn('분리해서 보기')?.textContent ?? null });
+      await show(tagDoc(false));
+      isolate(name);
+      await settle();
+      footBtn('분리 풀기').click();
+      await settle();
+      const byButton = state();
+      await show(tagDoc(false));
+      isolate(name);
+      await settle();
+      const hidden = [...a.doc!.hiddenNodes];
+      if (!hidden.length) bad.push(`${name}: 분리가 숨긴 노드 없음(시험 틀)`);
+      a.setExpanded(0, true);
+      for (const n of hidden) rowOf(n)!.querySelector('input')!.click();
+      await settle();
+      const byChecks = state();
+      if (byChecks !== byButton) bad.push(`${name}: 체크로 모두 켬 ${byChecks} — 「분리 풀기」 ${byButton}`);
+    }
+    expect(bad, bad.join('\n')).toEqual([]);
     expect(uncaught).toEqual([]);
   });
 });

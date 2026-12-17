@@ -2752,12 +2752,15 @@ export class SkpViewerApp implements PanelHost {
    */
   isolateSelection(): void {
     const d = this.doc;
-    const sel = d?.selection;
-    if (!d || !sel) return;
+    if (!d) return;
+    // 522차: 분리 중이면 고른 것과 상관없이 푼다 — 아래 띠는 고른 것이 없어도 「분리 풀기」를 보이는데, 전에는 3D 빈 곳 누름·Esc·고른 줄 다시 누름으로
+    // 고른 것을 지운 뒤 누르면 아무 일도 없었다(고른 채 누른 길과 다름)
     if (this.isolatedOn) {
       this.unhideAll();
       return;
     }
+    const sel = d.selection;
+    if (!sel) return;
     const node = selectedNode(d, sel);
     const t = d.tree;
     if (t && node !== null && node >= 0) {
@@ -2825,8 +2828,17 @@ export class SkpViewerApp implements PanelHost {
     this.lookTouched('hiddenNodes');
     if (on) d.hiddenOutline.delete(index);
     else d.hiddenOutline.add(index);
+    if (on) this.isolateShown(d);
     this.refreshItemVisibility();
     this.panel.refreshVisibility();
+  }
+
+  /**
+   * 522차: 분리한 뒤 나무 체크로 숨긴 것을 모두 다시 켜면 분리도 끝낸다(「분리 풀기」와 같은 상태 — 분리하며 켠 「숨긴 형상 보기」도 끈다).
+   * 전에는 단추가 「분리 풀기」로 남아, 모두 보이는데도 다음 누름이 다시 분리하지 않고 분리만 풀었다
+   */
+  private isolateShown(d: SkpDoc): void {
+    if (this.isolatedOn && !d.hiddenNodes.size && !d.hiddenOutline.size) this.endIsolate();
   }
 
   /** 노드 보이기·숨기기: 따로 나눈 노드는 항목째, 나누지 않은 깊은 노드는 그물 안 구간째(코어 setHiddenRanges) */
@@ -2836,6 +2848,7 @@ export class SkpViewerApp implements PanelHost {
     this.lookTouched('hiddenNodes');
     if (on) d.hiddenNodes.delete(node);
     else d.hiddenNodes.add(node);
+    if (on) this.isolateShown(d);
     this.refreshItemVisibility();
     this.panel.refreshVisibility();
   }
