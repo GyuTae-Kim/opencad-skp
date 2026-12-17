@@ -788,7 +788,7 @@ function sampleFile(model: Uint8Array, compress?: Compressor): Uint8Array {
       ...MATERIALS.map(([, name, rgb, alpha]): [string, string] => [
         T(name),
         alpha !== undefined
-          ? materialXml(T(name), rgb, alpha, 1)
+          ? materialXml(T(name), rgb, 1 - alpha, 1) // trans는 투명도(511차 — SketchUp처럼 1 − 불투명도)
           : TEXTURED.has(name)
             ? materialXml(T(name), rgb, 1, 0, true, { file: `${T(name)}.png`, width: TEXTURE_TILE[name]! / 25.4, height: TEXTURE_TILE[name]! / 25.4, average: rgb })
             : materialXml(T(name), rgb),

@@ -1,10 +1,12 @@
 // 458차: 파일이 준 「범위가 정해진」 재질 값(불투명도 0~1, 색 칸 0~255, 무늬 크기 > 0)이
 // 범위 밖·비유한일 때 그 값이 부호·크기 그대로 그림에 들어가지 않는지 센다(NC 434~436차 꼴).
 // 코드: src/materials.ts parseMaterialXml — 알파는 useTrans=1이고 0 < trans < 1일 때만
-// max(0.15, trans), 색 칸은 0~255로 자르고 비유한이면 0.8, 무늬 크기는 tileSizeOk 밖이면 1인치.
+// max(0.15, 1 − trans)(511차부터 — trans는 투명도), 색 칸은 0~255로 자르고 비유한이면 0.8, 무늬 크기는 tileSizeOk 밖이면 1인치.
 // 첫 셈 0 — 지금 동작을 가드로 굳힌다(입력 꼴은 tests/pbr.test.ts의 material.xml 머리 그대로).
 import { describe, expect, it } from 'vitest';
+import { skpToScene } from '../../src/index';
 import { parseMaterialXml } from '../../src/materials';
+import { mfcOf, vffOf, type Model } from '../twowriters';
 
 const xml = (attrs: string, inner = ''): string =>
   `<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n<materialDocument>\n  <mat:material name="m" ${attrs}>\n${inner}  </mat:material>\n</materialDocument>\n`;
@@ -21,8 +23,8 @@ describe('재질 값 범위 밖(458차)', () => {
     expect(m!.color[1]).toBeCloseTo(64 / 255, 12);
     expect(m!.color[2]).toBeCloseTo(32 / 255, 12);
     expect(m!.color[3]).toBe(0.5);
-    // 아주 옅은 값은 바닥 0.15(설계 — 보이지 않게 되지 않음)
-    expect(parseMaterialXml(xml('useTrans="1" trans="0.05" hasTexture="0"'))!.color[3]).toBe(0.15);
+    // 아주 옅은 값(투명도 0.95 — 불투명도 0.05)은 바닥 0.15(설계 — 보이지 않게 되지 않음)
+    expect(parseMaterialXml(xml('useTrans="1" trans="0.95" hasTexture="0"'))!.color[3]).toBe(0.15);
   });
 
   it('불투명도 0~1 밖·비유한은 알파로 쓰지 않고 불투명(1)', () => {
@@ -60,5 +62,31 @@ describe('재질 값 범위 밖(458차)', () => {
       if (!t || t.width !== 1 || t.height !== 1) bad.push(`${x},${y}→${t?.width},${t?.height}`);
     }
     expect(bad).toEqual([]);
+  });
+});
+
+// 511차: 2021+ material.xml의 trans는 투명도다(알파 = 1 − trans). 510차까지는 trans를 알파로 써, 반투명 재질이 거꾸로(유리 20 %가 80 %) 보였다.
+// 근거: SketchUp C API 표준 파일 alpha_material(2026판 — 비공개 참조 해석기의 기대값, 읽기만 함)은 trans="0.65000000000000002"이고
+// C API 기대값 alpha(불투명도)가 0.35 — 같은 모형의 3~2020판(CMaterial 투명도 칸)도 0.35다.
+describe('511차: material.xml trans는 투명도', () => {
+  it('C API 표준 파일의 trans 0.65 → 불투명도 0.35, 이름에 불투명도를 적은 실제 재질도 이름대로', () => {
+    expect(parseMaterialXml(xml('colorRed="120" colorGreen="180" colorBlue="220" trans="0.65000000000000002" useTrans="1" hasTexture="0"'))!.color[3]).toBeCloseTo(0.35, 12);
+    // 실제 2021+ 파일의 유리 재질(이름의 % = 불투명도): clear 20 % → trans 0.8, frosted 75 % → 0.25, smoke 30 % → 0.7
+    const got = ['0.8', '0.25', '0.7'].map((t) => parseMaterialXml(xml(`useTrans="1" trans="${t}" hasTexture="0"`))!.color[3]);
+    expect(got.map((a) => Math.round(a * 100) / 100)).toEqual([0.2, 0.75, 0.3]);
+  });
+
+  it('같은 반투명 재질을 2021+ 꼴과 2020 이하 꼴로 적으면 같은 불투명도로 그린다', () => {
+    const model: Model = {
+      materials: [{ name: '유리', rgb: [150, 200, 232], opacity: 0.35 }],
+      layers: [{ name: 'Layer0' }],
+      root: { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]], mat: 0 }] },
+    };
+    for (const bytes of [vffOf(model), mfcOf(model)]) {
+      const sc = skpToScene(bytes, { name: 't' });
+      const stat = (sc.meta!.materialStats as { name: string; color: number[] }[]).find((m) => m.name === '유리')!;
+      expect(stat.color[3]).toBeCloseTo(0.35, 12);
+      expect(sc.meshes.some((m) => Math.abs((m.color[3] ?? 1) - 0.35) < 1e-12)).toBe(true);
+    }
   });
 });

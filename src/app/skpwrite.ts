@@ -867,7 +867,7 @@ const xmlAttr = (v: string): string => v.replace(/&/g, '&amp;').replace(/"/g, '&
 
 /**
  * material.xml 글. hasTexture이고 tex를 주면 texture 꼬리표를 넣는다(colorizeType이 있으면 type 2 — 색을 바꾼 무늬, 아니면 type 1).
- * rgb는 무늬 재질이면 무늬 평균색(type 1) 또는 바꾼 색(type 2)
+ * rgb는 무늬 재질이면 무늬 평균색(type 1) 또는 바꾼 색(type 2). trans는 XML 칸 그대로 — 투명도(= 1 − 불투명도, 511차: SketchUp C API 표준 파일)
  */
 export function materialXml(name: string, rgb: [number, number, number], trans = 1, useTrans = 0, hasTexture = false, tex?: MaterialTextureOpts): string {
   const type = hasTexture && tex ? (tex.colorizeType !== undefined ? 2 : 1) : 0;

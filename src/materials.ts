@@ -223,11 +223,12 @@ export function parseMaterialXml(xml: string): SkpMaterialInfo | null {
     const v = Number(attrs.get(k));
     return Number.isFinite(v) ? Math.min(255, Math.max(0, v)) / 255 : 0.8;
   };
-  // 불투명도: useTrans=1이고 0<trans<1일 때만 trans를 알파로 쓴다.
-  // (trans=0·useTrans=1인 재질이 미리보기 그림에서 불투명하게 보여, 0은 불투명으로 둔다 — 확실하지 않음)
+  // 불투명도: trans는 투명도라 알파 = 1 − trans(511차 — SketchUp C API 표준 파일 alpha_material의 trans 0.65가 C API 기대값 alpha 0.35,
+  // 2020 이하 CMaterial의 투명도 칸과 같은 뜻. 510차까지는 trans를 알파로 써 유리 20 %가 80 %로 보였다). useTrans=1이고 0<trans<1일 때만(trans 0은 불투명 —
+  // 2020 이하 읽기와 같은 범위), 너무 옅으면 0.15
   let alpha = 1;
   const trans = Number(attrs.get('trans'));
-  if (attrs.get('useTrans') === '1' && Number.isFinite(trans) && trans > 0 && trans < 1) alpha = Math.max(0.15, trans);
+  if (attrs.get('useTrans') === '1' && Number.isFinite(trans) && trans > 0 && trans < 1) alpha = Math.max(0.15, 1 - trans);
   // 무늬: hasTexture가 0이 아니면 texture 꼬리표를 본다(그 뒤의 첫 image가 무늬 그림 — PBR 그림 꼬리표는 그 뒤에 온다)
   const at = attrs.get('hasTexture') !== '0' ? xml.search(/<(?:[\w-]+:)?texture\b/) : -1;
   const tex = at >= 0 ? tagAttrs(xml.slice(at), 'texture') : null;
