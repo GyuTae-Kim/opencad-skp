@@ -936,13 +936,21 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
   return concat([len, head, data, crc]);
 }
 
-/** 작은 RGB PNG(예제·시험용 그림). pixel(x, y) → [r, g, b] 0~255 */
-export function pngRgb(w: number, h: number, pixel: (x: number, y: number) => readonly [number, number, number]): Uint8Array {
+/**
+ * PNG(표본 8비트, 무압축 저장 블록). raw는 줄마다 거르기 바이트(0)를 앞에 둔 화소 줄 h개, colorType은 0 흑백 · 2 RGB · 4 흑백+알파 · 6 RGBA.
+ * 520차: 해석기가 브라우저가 못 그리는 TIFF 무늬를 PNG로 바꿀 때도 쓴다(images.ts tiffToPng)
+ */
+export function pngImage(w: number, h: number, colorType: 0 | 2 | 4 | 6, raw: Uint8Array): Uint8Array {
   const ihdr = new Uint8Array(13);
   const dv = new DataView(ihdr.buffer);
   dv.setUint32(0, w);
   dv.setUint32(4, h);
-  ihdr.set([8, 2, 0, 0, 0], 8);
+  ihdr.set([8, colorType, 0, 0, 0], 8);
+  return concat([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk('IHDR', ihdr), pngChunk('IDAT', zlibStored(raw)), pngChunk('IEND', new Uint8Array(0))]);
+}
+
+/** 작은 RGB PNG(예제·시험용 그림). pixel(x, y) → [r, g, b] 0~255 */
+export function pngRgb(w: number, h: number, pixel: (x: number, y: number) => readonly [number, number, number]): Uint8Array {
   const raw = new Uint8Array(h * (1 + 3 * w));
   for (let y = 0; y < h; y++) {
     const row = y * (1 + 3 * w);
@@ -952,7 +960,7 @@ export function pngRgb(w: number, h: number, pixel: (x: number, y: number) => re
       raw.set([c[0] & 0xff, c[1] & 0xff, c[2] & 0xff], row + 1 + 3 * x);
     }
   }
-  return concat([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk('IHDR', ihdr), pngChunk('IDAT', zlibStored(raw)), pngChunk('IEND', new Uint8Array(0))]);
+  return pngImage(w, h, 2, raw);
 }
 
 /** 원시 DEFLATE 압축 함수(Node의 deflateRawSync 등). null을 돌려주거나 함수가 없으면 저장 방식 */

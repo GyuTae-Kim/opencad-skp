@@ -526,7 +526,6 @@
   "모서리 · 길이 {0}": "Edge · Length {0}",
   "모서리 목록": "Edge List",
   "모서리 정점": "Edge vertex",
-  "모서리가 너무 많아(선분 {0}개 한도) 일부 모서리는 그리지 않았습니다": "Some edges were not drawn because there were too many edges (limit {0} line segments)",
   "모서리가 셋보다 적은 고리를 가진 면을 건너뛰었습니다": "Faces with fewer than three edges were skipped",
   "모서리를 찾지 못한 면 고리가 있습니다": "There is a face loop for which no edge was found.",
   "모서리만": "Edge only",

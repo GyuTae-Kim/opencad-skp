@@ -103,7 +103,8 @@ export interface Folder {
   children?: Folder[];
 }
 export interface Model {
-  materials?: { name: string; rgb: V; opacity?: number; texture?: { file: string; width: number; height: number; avg: V; colorize?: 0 | 1 }; attrs?: Dicts }[];
+  /** texture.image: 무늬 그림 바이트(없으면 IMAGE — 520차 TIFF 무늬 시험) */
+  materials?: { name: string; rgb: V; opacity?: number; texture?: { file: string; width: number; height: number; avg: V; colorize?: 0 | 1; image?: Uint8Array }; attrs?: Dicts }[];
   layers?: { name: string; hidden?: boolean; color?: V; lineStyle?: string; attrs?: Dicts }[];
   activeLayer?: number;
   folders?: Folder[];
@@ -370,7 +371,7 @@ export function vffOf(m: Model): Uint8Array {
       ],
     extra: [
       ...(m.render ? [{ name: 'styles/스타일/style.xml', data: utf8(styleXml([])) }] : []),
-      ...mats.flatMap((x) => (x.texture ? [{ name: `materials/${x.name}/${x.texture.file}`, data: IMAGE }] : [])),
+      ...mats.flatMap((x) => (x.texture ? [{ name: `materials/${x.name}/${x.texture.file}`, data: x.texture.image ?? IMAGE }] : [])),
     ],
   });
 }
@@ -454,7 +455,7 @@ export function mfcOf(m: Model, schemas: 'v8' | 'v15' | 'v17' | 'v18' | 'v19' | 
             name: x.name,
             color: [...x.rgb, 255] as [number, number, number, number],
             ...(x.opacity !== undefined ? { transparency: 1 - x.opacity, useAlpha: true } : {}),
-            ...(x.texture ? { texture: { image: IMAGE, path: x.texture.file, width: x.texture.width, height: x.texture.height, avg: [...x.texture.avg, 255] as [number, number, number, number] } } : {}),
+            ...(x.texture ? { texture: { image: x.texture.image ?? IMAGE, path: x.texture.file, width: x.texture.width, height: x.texture.height, avg: [...x.texture.avg, 255] as [number, number, number, number] } } : {}),
             ...(x.texture?.colorize !== undefined ? { type: 2 } : {}),
             ...(x.attrs ? { attrs: mDicts(x.attrs) } : {}),
           })),

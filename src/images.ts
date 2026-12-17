@@ -10,7 +10,7 @@
  * 2020 이하(src/mfcmodel.ts가 읽으며 모은 자리): 모형 미리보기, 재질 무늬(폴더 = 재질 열쇠), 컴포넌트 미리보기(CThumbnail),
  * 2020 장면 미리보기. 날 Windows DIB(아주 옛 파일)는 BMP 파일 머리를 붙여 브라우저가 그릴 수 있게 한다.
  *
- * 그림 꼴은 이름이 아니라 첫 바이트(PNG·JPEG·GIF·BMP·WebP 표지)로 가린다. 브라우저가 못 그리는 꼴은 건너뛴다.
+ * 그림 꼴은 이름이 아니라 첫 바이트(PNG·JPEG·GIF·BMP·WebP 표지)로 가린다. 브라우저가 못 그리는 꼴은 건너뛴다(520차부터 무압축 TIFF는 PNG로 바꿔 넣는다 — tiffToPng).
  * 큰 파일·많은 파일에서 메모리가 터지지 않게 개수·한 장 크기·전체 크기 한도를 둔다(풀기 전에 중앙 목록의 크기로 거른다).
  */
 
@@ -19,6 +19,7 @@ import { parseMaterialPbr, parseMaterialXml, pbrFiles, type SkpMaterialInfo, typ
 import type { MfcImageRef } from './mfcstate';
 import { mfcImageRefs } from './mfcmodel';
 import { findSkpZipItems, runZipReads, zipSizeHint, type ZipItem, type ZipReads } from './zip';
+import { pngImage } from './app/skpwrite';
 
 export interface SkpImage {
   /** 꾸러미 안 경로 */
@@ -118,6 +119,75 @@ export function dibToBmp(dib: Uint8Array): Uint8Array | null {
   return out;
 }
 
+/**
+ * TIFF 무늬 → PNG(520차 — 브라우저는 TIFF를 그리지 못해 이 무늬를 건너뛰고 평균색으로 칠했다. SketchUp은 TIFF 그림을 들여와 무늬로 쓴다:
+ * 도움말 "Importing and Exporting Image Files"의 표에서 TIFF는 들여오기·내보내기 모두 됨). 읽는 꼴은 무압축(Compression 1)·띠(strip) 나눔·
+ * 한 화소의 표본이 잇닿은 꼴(PlanarConfiguration 1)·표본 8비트·흑백(PhotometricInterpretation 0·1 — 표본 1, 알파면 2)·RGB(2 — 표본 3, 알파면 4)뿐이고
+ * 다른 꼴(LZW·Deflate 등 압축, 타일, 8비트가 아닌 표본, 팔레트·CMYK)은 null — 예전처럼 건너뛴다(장면 경고).
+ * 덧 표본(알파)은 ExtraSamples가 2(곱하지 않은 알파)면 그대로, 1(곱한 알파)·0(정하지 않음)·없음이면 곱한 알파로 보고 색을 나눈다 —
+ * libtiff(tif_getimage.c TIFFRGBAImageBegin)가 정하지 않은 덧 표본을 표본이 셋보다 많을 때 곱한 알파로 보는 것을 따랐다(알파 0·255 화소는 어느 쪽이든 같다)
+ */
+export function tiffToPng(b: Uint8Array): Uint8Array | null {
+  if (b.length < 8) return null;
+  const le = b[0] === 0x49 && b[1] === 0x49;
+  if (!le && !(b[0] === 0x4d && b[1] === 0x4d)) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (dv.getUint16(2, le) !== 42) return null;
+  const ifd = dv.getUint32(4, le);
+  if (ifd + 2 > b.length) return null;
+  const n = dv.getUint16(ifd, le);
+  if (ifd + 2 + 12 * n > b.length) return null;
+  /** 꼬리표 값(SHORT·LONG 목록 — 네 바이트 안이면 그 자리, 넘으면 가리키는 곳) */
+  const tags = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) {
+    const e = ifd + 2 + 12 * i;
+    const type = dv.getUint16(e + 2, le);
+    const count = dv.getUint32(e + 4, le);
+    const size = type === 3 ? 2 : type === 4 ? 4 : 0;
+    if (!size) continue;
+    const at = size * count <= 4 ? e + 8 : dv.getUint32(e + 8, le);
+    if (at + size * count > b.length) return null;
+    const v: number[] = [];
+    for (let k = 0; k < count; k++) v.push(size === 2 ? dv.getUint16(at + 2 * k, le) : dv.getUint32(at + 4 * k, le));
+    tags.set(dv.getUint16(e, le), v);
+  }
+  const one = (tag: number, def: number): number => tags.get(tag)?.[0] ?? def;
+  const w = one(256, 0);
+  const h = one(257, 0);
+  const spp = one(277, 1);
+  const photo = one(262, -1);
+  const gray = photo === 0 || photo === 1;
+  const color = gray ? 1 : photo === 2 ? 3 : 0;
+  const offsets = tags.get(273);
+  if (!(w > 0 && h > 0) || !color || (spp !== color && spp !== color + 1) || one(259, 1) !== 1 || (spp > 1 && one(284, 1) !== 1)) return null;
+  // 무압축 화소는 파일 안에 다 있어야 한다(깨진 머리의 큰 너비·높이로 큰 배열을 잡지 않게 먼저 본다)
+  // BitsPerSample이 없으면 1비트(기본값)라 건너뛴다
+  if (one(339, 1) !== 1 || !tags.get(258)?.every((bits) => bits === 8) || !offsets || w * h * spp > b.length) return null;
+  const rps = Math.min(h, one(278, h) || h);
+  if (offsets.length < Math.ceil(h / rps)) return null;
+  const premul = spp > color && one(338, 0) !== 2;
+  const raw = new Uint8Array(h * (1 + w * spp));
+  for (let y = 0; y < h; y++) {
+    const strip = Math.floor(y / rps);
+    const src = offsets[strip]! + (y - strip * rps) * w * spp;
+    if (src + w * spp > b.length) return null;
+    const row = y * (1 + w * spp) + 1;
+    for (let x = 0; x < w; x++) {
+      const s = src + x * spp;
+      const d = row + x * spp;
+      const a = spp > color ? b[s + color]! : 255;
+      for (let c = 0; c < color; c++) {
+        let v = b[s + c]!;
+        if (photo === 0) v = 255 - v;
+        if (premul) v = a ? Math.min(255, Math.round((v * 255) / a)) : 0;
+        raw[d + c] = v;
+      }
+      if (spp > color) raw[d + color] = a;
+    }
+  }
+  return pngImage(w, h, ((gray ? 0 : 2) + (spp > color ? 4 : 0)) as 0 | 2 | 4 | 6, raw);
+}
+
 /** 2020 이하: 모은 그림 자리 → 그림(한도·꼴 거르기는 꾸러미와 같다) */
 function mfcImages(bytes: Uint8Array, refs: readonly MfcImageRef[], out: SkpImages, maxCount: number, maxEach: number, maxTotal: number): SkpImages {
   const order: Record<MfcImageRef['kind'], number> = { model: 0, scene: 1, material: 2, component: 3 };
@@ -135,6 +205,7 @@ function mfcImages(bytes: Uint8Array, refs: readonly MfcImageRef[], out: SkpImag
     const raw = bytes.subarray(ref.start, ref.end);
     let data: Uint8Array | null = imageMime(raw) ? raw.slice() : null;
     if (!data && (ref.dib || raw[0] === 40)) data = dibToBmp(raw);
+    if (!data) data = tiffToPng(raw);
     const mime = data && imageMime(data);
     if (!data || !mime) {
       out.skipped++;
@@ -275,7 +346,13 @@ function* readWants(
       miss();
       continue;
     }
-    const mime = imageMime(data);
+    let mime = imageMime(data);
+    // 520차: 브라우저가 못 그리는 무압축 TIFF는 PNG로 바꿔 넣는다(한도는 바꾼 바이트로 센다)
+    const png = mime ? null : tiffToPng(data);
+    if (png) {
+      data = png;
+      mime = 'image/png';
+    }
     if (!mime || data.length > l.maxEach) {
       miss();
       continue;

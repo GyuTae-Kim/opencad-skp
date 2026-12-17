@@ -526,7 +526,6 @@
   "모서리 · 길이 {0}": "Kante · Länge {0}",
   "모서리 목록": "Kantenliste",
   "모서리 정점": "Kantenscheitelpunkt",
-  "모서리가 너무 많아(선분 {0}개 한도) 일부 모서리는 그리지 않았습니다": "Einige Kanten wurden nicht gezeichnet, weil zu viele Kanten vorhanden waren (maximal {0} Liniensegmente)",
   "모서리가 셋보다 적은 고리를 가진 면을 건너뛰었습니다": "Flächen mit weniger als drei Kanten wurden übersprungen",
   "모서리를 찾지 못한 면 고리가 있습니다": "Es gibt eine Flächenschleife, für die keine Kante gefunden wurde.",
   "모서리만": "Nur Kante",
