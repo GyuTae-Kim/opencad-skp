@@ -112,6 +112,8 @@ export interface MaterialRow {
   /** 이 재질 면의 넓이 합(장면 단위², 모르면 null) */
   area: number | null;
   meshIds: string[];
+  /** 517차: meshIds 가운데 이 재질이 뒷면에만 칠해진 그물(meta.materialStats backMeshIds — 없으면 없음) */
+  backMeshIds?: string[];
   /** 재질 속성 사전의 meta.attributes 차례(없으면 null) */
   attrs?: number | null;
 }
@@ -189,8 +191,10 @@ export interface SkpDoc {
   outlineSkipped: number;
   /** 항목 id → outline 차례 */
   itemOutline: Map<string, number>;
-  /** 그물 id → 재질 이름 */
+  /** 그물 id → 앞면 재질 이름 */
   meshMaterial: Map<string, string>;
+  /** 517차: 그물 id → 앞과 다른 뒷면 재질 이름(뒷면 재질이 따로 있는 그물만) */
+  meshBackMaterial: Map<string, string>;
   /** 그물·모서리 묶음 id → 장면 차례(면·모서리 고르기) */
   meshIndex: Map<string, number>;
   lineIndex: Map<string, number>;
@@ -442,6 +446,7 @@ export function materialRows(scene: Scene3d): MaterialRow[] {
         backFaces: num(o.backFaces) ?? 0,
         area: num(o.area),
         meshIds,
+        backMeshIds: Array.isArray(o.backMeshIds) ? o.backMeshIds.filter((id): id is string => typeof id === 'string' && ids.has(id)) : [],
         attrs: num(o.attrs),
       });
     }
@@ -615,8 +620,13 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
   const materials = materialRows(scene);
   const itemOutline = new Map<string, number>();
   for (const r of outline) for (const id of r.ids) itemOutline.set(id, r.index);
+  // 517차: 앞면 재질과 뒷면 재질을 가른다 — 전에는 뒷면 재질 줄의 meshIds도 같은 지도에 넣어, 목록에서 뒤에 오는(면 수 적은) 뒷면 재질이 앞면 재질을 덮어썼다
   const meshMaterial = new Map<string, string>();
-  for (const m of materials) for (const id of m.meshIds) meshMaterial.set(id, m.name);
+  const meshBackMaterial = new Map<string, string>();
+  for (const m of materials) {
+    const back = new Set(m.backMeshIds);
+    for (const id of m.meshIds) (back.has(id) ? meshBackMaterial : meshMaterial).set(id, m.name);
+  }
   const skipped = num(meta(scene).outlineSkipped) ?? 0;
   const tree = readTree(scene);
   const nodeOutline = new Map<number, number>();
@@ -634,6 +644,7 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
     outlineSkipped: skipped,
     itemOutline,
     meshMaterial,
+    meshBackMaterial,
     meshIndex: new Map(scene.meshes.map((m, i) => [m.id, i])),
     lineIndex: new Map(scene.lines.map((l, i) => [l.id, i])),
     faceIndex: readFaceIndex(scene),
@@ -1382,7 +1393,15 @@ export function selectionEntity(d: SkpDoc): EntityInput {
     const mesh = d.scene.meshes[sel.item];
     if (mesh) {
       const g = faceGeometry(mesh, sel.start, sel.count);
-      return { kind: 'face', area: g.area, material: d.meshMaterial.get(mesh.id) ?? null, tag: mesh.group ?? null, path: pickPath(d) };
+      return {
+        kind: 'face',
+        area: g.area,
+        material: d.meshMaterial.get(mesh.id) ?? null,
+        // 517차: 앞과 다른 뒷면 재질(SketchUp 엔티티 정보도 면의 앞·뒷면 재질을 따로 보인다)
+        backMaterial: d.meshBackMaterial.get(mesh.id) ?? null,
+        tag: mesh.group ?? null,
+        path: pickPath(d),
+      };
     }
   }
   if (sel?.kind === 'definition') {

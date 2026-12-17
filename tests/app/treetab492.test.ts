@@ -15,13 +15,16 @@
  *
  * 514차(맨 끝 묶음 — 실제 해석기로 읽은 합성 SKP tagSkp): 태그를 끄는 길(태그 체크·폴더 체크·장면 탭·장면 재생)이 같은 화면(3D 항목·글 라벨·치수 끝 표시·패널 체크)을 만들고
  * 되돌리면 처음과 같은지, 표준 뷰 길(키·메뉴·뷰 큐브)이 보통·걷기·2점 투시·평행·측정 중 어느 상태에서도 같은 카메라·도구 상태를 남기는지(셈 — 어긋남 0)
+ *
+ * 517차(맨 끝 묶음 — 두 꼴로 쓴 합성 SKP matModel): 같은 면의 재질을 3D에서 면을 골라 보든(선택 탭 「재질」·「뒷면 재질」) 재질 탭에서 재질을 골라 보든(강조한 그물)
+ * 같은지. 전에는 뒷면에만 쓴 재질 줄(면 수가 적어 목록 뒤)이 그물 → 재질 지도를 덮어써, 앞 A·뒤 B 면과 앞 없음·뒤 B 면의 「재질」이 B였다(면 셋 가운데 둘)
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
 import { cameraBasis } from 'opencad-viewer3d/camera';
 import { cubeHit, cubeLayout } from 'opencad-viewer3d/viewcube';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
-import { createDoc, type Selection, type SkpDoc } from '../../src/app/doc';
+import { createDoc, selectionIds, type Selection, type SkpDoc } from '../../src/app/doc';
 import { nodeDefinition, nodeName } from '../../src/app/tree';
 import { SkpViewerApp } from '../../src/app/app';
 import { cubePicks } from '../../src/app/scenecam';
@@ -33,6 +36,7 @@ import { buildSceneParts } from '../../src/scene';
 import { skpToScene } from '../../src/index';
 import { IDENTITY13, dimPoint, edge, entities, face, guideLines, guidePoints, instance, linearDims, modelDat, skpFile, texts, vertex } from '../build';
 import { rowDoc } from './rowdoc';
+import { mfcOf, vffOf, type Model } from '../twowriters';
 
 interface Inner {
   doc: SkpDoc | null;
@@ -58,6 +62,8 @@ interface Inner {
   setWalk(on: boolean): void;
   showEntityTab(): void;
   setAllTagsVisible(on: boolean): void;
+  // 517차
+  setPickMode(mode: 'face'): void;
 }
 
 const frames = new Map<number, FrameRequestCallback>();
@@ -1127,6 +1133,68 @@ describe('514차: 같은 일을 하는 길은 같은 화면 — 태그 끄기(�
       }
     await start('plain');
     expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+});
+
+/** 517차: 면 셋 — 앞 A·뒤 B / 앞 A만 / 앞 없음·뒤 B(B는 뒷면에만 쓰여 재질 목록에서 A 뒤) */
+function matModel(): Model {
+  const sq = (x: number): [number, number, number][] => [[x, 0, 0], [x + 10, 0, 0], [x + 10, 10, 0], [x, 10, 0]];
+  return {
+    materials: [
+      { name: 'A빨강', rgb: [200, 0, 0] },
+      { name: 'B파랑', rgb: [0, 0, 200] },
+    ],
+    root: {
+      pts: [...sq(0), ...sq(20), ...sq(40)],
+      faces: [
+        { loops: [[0, 1, 2, 3]], mat: 0, back: 1 },
+        { loops: [[4, 5, 6, 7]], mat: 0 },
+        { loops: [[8, 9, 10, 11]], back: 1 },
+      ],
+    },
+  };
+}
+
+describe('517차: 같은 면의 재질 — 3D에서 면을 골라도, 재질 탭에서 재질을 골라도 같다(SketchUp 엔티티 정보는 면의 앞·뒷면 재질을 따로 보인다)', () => {
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('%s 꼴: 면마다 「재질」은 앞면, 「뒷면 재질」은 앞과 다른 뒷면 — 재질 탭에서 고른 재질이 강조하는 그물과 같은 면들', async (_name, write) => {
+    const bytes = write(matModel());
+    await show(createDoc('mat517.skp', bytes.length, { scene: skpToScene(bytes, { name: 'mat517.skp', outline: true, extras: true }), ms: 1 }));
+    const d = a.doc!;
+    a.setPickMode('face');
+    const rows = (): Record<string, string> => {
+      const out: Record<string, string> = {};
+      for (const dt of document.querySelectorAll('#pbody dl dt')) out[dt.textContent ?? ''] = dt.nextElementSibling?.textContent ?? '';
+      return out;
+    };
+    /** 3D에서 그 그물의 면을 눌러 고른 뒤 선택 탭의 재질 두 칸 */
+    const byPick = new Map<string, [string | undefined, string | undefined]>();
+    for (const m of d.scene.meshes) {
+      a.onPick({ id: m.id, kind: 'mesh', index: 0 } as Pick3d);
+      a.showEntityTab();
+      await settle();
+      expect(a.doc!.selection?.kind).toBe('face');
+      const r = rows();
+      byPick.set(m.id, [r['재질'], r['뒷면 재질']]);
+    }
+    // 면마다 그물 하나(앞·뒷면 재질이 서로 달라 묶음이 갈린다) — 왼쪽(x)부터 면 0·1·2
+    const minX = (id: string): number => Math.min(...d.scene.meshes.find((m) => m.id === id)!.positions.filter((_, i) => i % 3 === 0));
+    expect([...byPick].sort(([p], [q]) => minX(p) - minX(q)).map(([, two]) => two)).toEqual([
+      ['A빨강', 'B파랑'],
+      ['A빨강', undefined],
+      ['기본 재질', 'B파랑'],
+    ]);
+    // 재질 탭에서 재질을 고르면 강조하는 그물 = 3D에서 고른 면의 재질 두 칸 가운데 하나가 그 재질인 그물
+    for (const name of ['A빨강', 'B파랑']) {
+      a.select({ kind: 'material', name });
+      await settle();
+      const lit = [...(a.doc!.selection ? selectionIds(a.doc!, a.doc!.selection) : [])].sort();
+      const picked = [...byPick].filter(([, two]) => two.includes(name)).map(([id]) => id).sort();
+      expect(lit).toEqual(picked);
+    }
     expect(uncaught).toEqual([]);
   });
 });

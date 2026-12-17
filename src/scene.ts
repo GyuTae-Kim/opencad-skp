@@ -8,6 +8,7 @@
  *   - 나누기: 그리기 호출 수가 터지지 않게, 항목 수 어림이 한도(MAX_SPLIT_ITEMS) 안인 가장 깊은 단계(splitDepth)까지만
  *     노드마다 그물·모서리를 따로 모은다. 그보다 깊은 노드는 그 단계 조상의 그물에 함께 들어간다.
  *     모형 바로 아래 단계(1)는 예전처럼 늘 나눈다(윗단계가 MAX_OUTLINE_ENTRIES를 넘으면 나누지 않는다).
+ *     숨긴 인스턴스(와 안쪽)는 나누지 않는다(517차 — 숨긴 형상 묶음이 개체 수만큼 생기지 않게, 노드 몫은 구간으로).
  *   - 구간(runs): 펼치기는 깊이 우선이라 한 노드의 안쪽 전부가 각 그물·모서리 묶음 안에서 이어진 구간이 된다.
  *     덧붙일 때마다 (항목, 시작 삼각형·선분, 노드)를 적어 두면, 화면이 고른 삼각형에서 가장 안쪽 노드를 찾고
  *     나누지 않은 깊은 노드도 그 구간으로 강조·맞춰 보기할 수 있다.
@@ -1222,6 +1223,11 @@ export interface SkpMaterialStat {
   /** 그린 면 넓이 합(세계, 장면 단위²) */
   area: number;
   meshIds: string[];
+  /**
+   * meshIds 가운데 이 재질이 뒷면에만 칠해진 그물(앞면은 다른 재질 — 있을 때만). 517차: 화면은 면 고르기의 「재질」(앞면)·「뒷면 재질」을 이것으로 가른다
+   * (전에는 meshIds만 보고 목록 차례로 덮어써, 뒷면 재질 줄이 뒤에 오면 앞면 대신 뒷면 재질을 「재질」로 보였다)
+   */
+  backMeshIds?: string[];
   /** 재질 속성 사전의 meta.attributes 차례(속성 사전이 있는 재질만) */
   attrs?: number;
 }
@@ -2685,6 +2691,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       }
   }
   const REVEAL_SLOT = Number.MAX_SAFE_INTEGER;
+  /** 517차: 모형 바로 아래 숨긴 인스턴스(와 안쪽)의 숨긴 형상 묶음 칸 — 모든 나눈 노드 칸 뒤·다시 보이기 칸 앞(항목 차례가 칸 차례), 임자 노드 없음 */
+  const GHOST_SLOT = REVEAL_SLOT - 1;
   // 516차: 노드마다 따로 두던 묶음(노드 200개 한도 — 그리기 호출이 노드 수만큼)을 (태그, 재질…) 묶음 하나에 모으고, 노드는 나무 구간(runs)으로 가른다
   // (보통 형상의 나누지 않은 깊은 노드와 같은 길 — 앱은 그 장면이 다시 보이지 않는 노드·사용자가 숨긴 노드의 구간을 숨긴다)
   const revealFaces = new Map<string, Bucket>();
@@ -3009,7 +3017,12 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       const own = T !== null && child !== node && child >= 0;
       let childSlot = slot;
       if (own) {
-        if (T.depth[child]! <= splitDepth || forced.has(child)) {
+        // 517차: 숨긴 인스턴스(와 그 안쪽)는 따로 나누지 않는다 — 나누면 숨긴 형상 그물·모서리가 노드마다 따로 생겨, 숨긴 개체 1,000개면 항목 2,000개(큰 장면 기준
+        // INCREMENTAL_ITEMS 1,500을 넘어 나눠 올리고 스타일 외곽선을 끔)와 숨긴 형상 보기의 그리기 호출이 개체 수만큼이었다. 감싼 칸의 숨긴 묶음에 넣고(모형 바로 아래면
+        // 바로 놓인 형상 칸 대신 GHOST_SLOT — 「모형에 바로 놓인 형상」 항목에 섞이지 않게) 노드 몫은 나무 구간으로 가른다(나누지 않은 깊은 노드와 같은 길)
+        if (hiddenSub || hiddenInst) {
+          if (slot === 0 && (T.depth[child]! <= splitDepth || forced.has(child))) childSlot = GHOST_SLOT;
+        } else if (T.depth[child]! <= splitDepth || forced.has(child)) {
           childSlot = slotNode.length;
           slotNode.push(child);
           nodeSlot![child] = childSlot;
@@ -3230,6 +3243,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       bs.backFaces = (bs.backFaces ?? 0) + bk.faces;
       if (mesh.backTexture) bs.texture = mesh.backTexture;
       if (!bs.meshIds.includes(mesh.id)) bs.meshIds.push(mesh.id);
+      if (bs !== ms) (bs.backMeshIds ??= []).push(mesh.id);
     }
     const ss = slotStat(bk.slot);
     ss.faces += bk.faces;
