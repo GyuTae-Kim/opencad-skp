@@ -6,7 +6,8 @@
  *   STL·OBJ 좌표는 늘 mm(× app/units.ts mmPerSceneUnit — 3D 프린팅 슬라이서가 STL을 mm로 읽는다). 모형 단위 설정은 결과(modelUnit)와 OBJ 머리 주석에 적는다.
  * - 축은 바꾸지 않는다(SketchUp처럼 Z가 위 — 슬라이서도 Z가 위).
  * - 원점에서 1 km 넘게 떨어진 모형의 STL은 원점 가까이로 옮겨 담고 옮긴 거리를 알린다(509차 — STL 좌표는 32비트 수). OBJ는 원래 자리 그대로
- * - 들어가지 않는 것: 숨긴 형상·부드러운 모서리·꺼진 태그(폴더)·숨긴 개체(장면이 다시 보이는 것 포함 — 처음 열 때 꺼짐), 모서리·주석 선분(삼각형이 아니다).
+ * - 들어가지 않는 것: 숨긴 형상·부드러운 모서리·꺼진 태그(폴더)·숨긴 개체(장면이 다시 보이는 것 포함 — 처음 열 때 꺼짐), 모서리·주석 선분(삼각형이 아니다),
+ *   그림(SketchUp Image — 519차: SketchUp STL 내보내기(SketchUp/sketchup-stl exporter.rb find_faces)는 면·그룹·컴포넌트만 담고 그림은 건너뛴다. OBJ도 같은 삼각형).
  * - 알림은 앱 열기와 같은 것(worker/notice.ts): 옛 판(unsupported)·그릴 것 없음(empty)은 결과 없이, 일부만 읽은 파일(notice)은 결과와 함께.
  * - 머리 글(STL 80바이트 머리·OBJ 첫 줄 주석)은 「OpenCAD SketchUp viewer - 이름 - units mm」(OBJ는 모형 단위도).
  */
@@ -53,7 +54,7 @@ export function sceneToMeshFile(scene: Scene3d, name: string, format: MeshFormat
   const unsupported = unsupportedNotice(scene, name);
   if (unsupported) return { ...nothing, unsupported };
   if (!sceneHasGeometry(scene)) return { ...nothing, empty: emptySceneNotice(scene, name) };
-  const meshes: Mesh3d[] = openingMeshes(scene).filter((m) => triCount(m) > 0);
+  const meshes: Mesh3d[] = openingMeshes(scene, false).filter((m) => triCount(m) > 0);
   let triangles = 0;
   for (const m of meshes) triangles += triCount(m);
   if (!triangles) return nothing;

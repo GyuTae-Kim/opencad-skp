@@ -22,6 +22,10 @@
  * 518차(맨 끝 세 묶음 — 두 꼴로 쓴 합성 SKP): 재질 탭에서 고른 재질의 면 수가 목록 줄·선택 탭 정보 줄·한 줄 설명에서 같은지(전에는 선택 탭이 앞면 수만 — 뒷면에만 쓴 재질은 「면 0」),
  * 단위 설정 아홉에서 줄자 길이 글과 정보 탭 「단위」·「단위 형식」·「범위 크기」 단위가 맞는지(셈 — 어긋남 0), 단면 기호 글(「A」)이 기호 화살 끝에 보이고 단면 기호 보이기·태그·장면 숨김을
  * 기호 선분과 함께 따르는지(전에는 기호 글이 화면 어디에도 없었다)
+ *
+ * 519차(맨 끝 묶음 — 두 꼴로 쓴 합성 SKP grpSecModel·mat518): 그룹·컴포넌트 안 단면의 기호 글이 그 그룹을 숨기는 다섯 길(숨기기 단추·나무 체크·분리해서 보기·태그·장면)에서
+ * 기호 선분과 함께 숨고(셈 — 어긋남 0), 그림 저장(실제 renderExport — 2D 문맥의 fillText를 셈)에 화면과 같은 글이 찍히는지. 전에는 「글·치수·측정 넣기」를 끄면
+ * 기호 선분은 3D 그림에 남고 기호 글만 빠졌다. 같은 재질을 앞뒤에 칠한 면은 「면 1」뿐인 셈이 재질을 고를 때 강조하는 면 수(면 + 뒷면)와 맞는지(결정 — README 519차)
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
@@ -1414,6 +1418,164 @@ describe('518차: 단면 기호 글(「A」 등) — 기호 화살 끝에 보이
     a.applyPage(1);
     seen.push(await look());
     expect(seen).toEqual(['AABB · 기호 선분 2', '없음 · 기호 선분 0', 'AABB · 기호 선분 2', 'AA · 기호 선분 1', 'AABB · 기호 선분 2', 'BB · 기호 선분 1', 'AABB · 기호 선분 2']);
+    expect(uncaught).toEqual([]);
+  });
+});
+
+/** 519차: 판 하나 · 그룹 G((200, 0) — 태그 「G태그」, 안에 단면 「G」) · 컴포넌트 K 둘((0, 200)·(50, 200) — 정의 안 단면 「K」) · 장면 「G 숨김」(G 인스턴스)·「모두」 */
+function grpSecModel(): Model {
+  const sq = (s: number): [number, number, number][] => [[0, 0, 0], [s, 0, 0], [s, s, 0], [0, s, 0]];
+  const T = (x: number, y: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, y, 0, 1];
+  return {
+    layers: [{ name: 'Layer0' }, { name: 'G태그' }],
+    defs: [
+      { name: 'G정의', kind: 'group', ents: { pts: sq(10), faces: [{ loops: [[0, 1, 2, 3]] }], sections: [{ plane: [1, 0, 0, -5], name: '단면 G', symbol: 'G' }] } },
+      { name: 'K정의', kind: 'component', ents: { pts: sq(10), faces: [{ loops: [[0, 1, 2, 3]] }], sections: [{ plane: [0, 1, 0, -5], name: '단면 K', symbol: 'K' }] } },
+    ],
+    root: {
+      pts: sq(100),
+      faces: [{ loops: [[0, 1, 2, 3]] }],
+      insts: [
+        { kind: 'group', def: 0, m: T(200, 0), name: 'G', layer: 1 },
+        { kind: 'component', def: 1, m: T(0, 200), name: 'K1' },
+        { kind: 'component', def: 1, m: T(50, 200), name: 'K2' },
+      ],
+    },
+    pages: [
+      { name: 'G 숨김', hidden: [{ kind: 'instance', index: 0 }] },
+      { name: '모두', hidden: [] },
+    ],
+  };
+}
+
+describe('519차: 그룹 안 단면의 기호 글 — 그룹을 숨기는 길마다 기호 선분과 함께 숨고, 그림 저장에도 화면과 같은 글(「글·치수·측정 넣기」를 꺼도)', () => {
+  type Any = Record<string, any>;
+  const app = (): Any => a as unknown as Any;
+  const size: [string, PropertyDescriptor | undefined][] = [];
+  beforeAll(() => {
+    // 라벨은 화면 크기가 있어야 놓인다(jsdom은 0)
+    for (const [k, v] of [['clientWidth', 800], ['clientHeight', 600]] as const) {
+      size.push([k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+    }
+  });
+  afterAll(() => {
+    for (const [k, d] of size) if (d) Object.defineProperty(HTMLElement.prototype, k, d);
+    else Reflect.deleteProperty(HTMLElement.prototype, k);
+  });
+  const foot = (label: string): HTMLElement => [...document.querySelectorAll<HTMLElement>('.pfoot button')].find((b) => b.textContent === label)!;
+  const check = (n: number): HTMLInputElement => rowOf(n)!.querySelector('input')!;
+  /** 실제 그림 저장(renderExport — 앱의 exportContext)이 2D 문맥에 쓴 글. 3D 그림·완성 그림은 대역(가짜 WebGL은 화소를 내지 않는다) */
+  async function exported(overlays: boolean): Promise<string> {
+    const { renderExport } = await import('../../src/app/exporter');
+    const v = a.viewer as unknown as Any;
+    const shot = v.toBlob;
+    v.toBlob = async () => new Blob([new Uint8Array(8)], { type: 'image/png' });
+    const drawn: string[] = [];
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      if (type !== '2d') return (getContext as (...x: unknown[]) => unknown).call(this, type, ...rest);
+      const g = fake2d() as unknown as Any;
+      return new Proxy(g, { get: (t, k) => (k === 'fillText' ? (s: string) => void drawn.push(s) : t[k as string]), set: (t, k, val) => ((t[k as string] = val), true) });
+    } as typeof getContext;
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (cb: BlobCallback) {
+      cb(new Blob([new Uint8Array(8)], { type: 'image/png' }));
+    } as typeof toBlob;
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 800, height: 600, close() {} }));
+    try {
+      await renderExport(app().exportContext(), { ratio: 1, transparent: false, overlays });
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext;
+      HTMLCanvasElement.prototype.toBlob = toBlob;
+      v.toBlob = shot;
+    }
+    return drawn.sort().join('') || '없음';
+  }
+  /** 화면의 단면 기호 글 · 보이는 기호 선분 묶음 수 · 그림 저장(넣기 켬 · 끔)의 글 */
+  async function look(): Promise<string> {
+    let n = 0;
+    await pump(() => ++n > 3, 5_000);
+    const d = a.doc!;
+    const items = app().labels.itemList as { text: string; kind: string }[];
+    const texts = (app().labels.placements as { item: number }[]).filter((p) => items[p.item]!.kind === 'section').map((p) => items[p.item]!.text).sort();
+    const lines = d.scene.lines.filter((l) => d.annotationKind.get(l.id) === 'sectionPlanes' && a.viewer!.isVisible(l.id)).length;
+    return `${texts.join('') || '없음'} · 선분 ${lines} · 그림 ${await exported(true)} · 넣기 끔 ${await exported(false)}`;
+  }
+
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('%s 꼴: 숨기기 단추 · 나무 체크 · 분리해서 보기 · 태그 · 장면 — 화면 글 = 그림 저장 글(전에는 넣기를 끄면 기호 글만 빠졌다)', async (_name, write) => {
+    const bytes = write(grpSecModel());
+    await show(createDoc('grpsec519.skp', bytes.length, { scene: skpToScene(bytes, { name: 'grpsec519.skp', outline: true }), ms: 1 }));
+    tab('outline').click();
+    await settle();
+    // 해석기: 기호 자리는 놓인 자리(세계 좌표 — G는 (200, 0) 옆, K는 인스턴스마다)
+    expect((a.doc!.sectionPlanesRaw as { symbol: string; symbolAt: number[][] }[]).map((p) => `${p.symbol}@${Math.round(p.symbolAt[0]![0]!)},${Math.round(p.symbolAt[0]![1]!)}`)).toEqual(['G@209,5', 'K@5,209', 'K@55,209']);
+    const all = 'GGKKKK · 선분 2 · 그림 GGKKKK · 넣기 끔 GGKKKK';
+    const noG = 'KKKK · 선분 1 · 그림 KKKK · 넣기 끔 KKKK';
+    const seen: [string, string][] = [['처음', await look()]];
+    const G = node('G');
+    const K1 = node('K1');
+    const step = async (name: string, act: () => void | Promise<void>): Promise<void> => {
+      await act();
+      await settle();
+      seen.push([name, await look()]);
+    };
+    await step('G 숨기기', () => (a.select({ kind: 'node', index: G }), settle().then(() => foot('숨기기').click())));
+    await step('모두 보이기', () => foot('모두 보이기').click());
+    await step('G 체크 끔', () => check(G).click());
+    await step('G 체크 켬', () => check(G).click());
+    await step('K1 숨기기', () => (a.select({ kind: 'node', index: K1 }), settle().then(() => foot('숨기기').click())));
+    await step('모두 보이기 ', () => foot('모두 보이기').click());
+    await step('K1 분리', () => (a.select({ kind: 'node', index: K1 }), settle().then(() => foot('분리해서 보기').click())));
+    await step('분리 풀기', () => (foot('분리 풀기').click(), a.select(null)));
+    await step('G태그 끔', () => app().setTagVisible('G태그', false));
+    await step('G태그 켬', () => app().setTagVisible('G태그', true));
+    await step('장면 G 숨김', () => void a.applyPage(0));
+    await step('장면 모두', () => void a.applyPage(1));
+    await step('단면 기호 끔', () => app().setAnnotationVisible('sectionPlanes', false));
+    await step('단면 기호 켬', () => app().setAnnotationVisible('sectionPlanes', true));
+    expect(seen).toEqual([
+      ['처음', all],
+      ['G 숨기기', noG],
+      ['모두 보이기', all],
+      ['G 체크 끔', noG],
+      ['G 체크 켬', all],
+      ['K1 숨기기', 'GGKK · 선분 2 · 그림 GGKK · 넣기 끔 GGKK'],
+      ['모두 보이기 ', all],
+      ['K1 분리', 'KK · 선분 1 · 그림 KK · 넣기 끔 KK'],
+      ['분리 풀기', all],
+      ['G태그 끔', noG],
+      ['G태그 켬', all],
+      ['장면 G 숨김', noG],
+      ['장면 모두', all],
+      ['단면 기호 끔', '없음 · 선분 0 · 그림 없음 · 넣기 끔 없음'],
+      ['단면 기호 켬', all],
+    ]);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('결정(앞뒤 같은 재질): 재질 탭 줄의 「면 n」 + 「뒷면 n」 = 그 재질을 고를 때 강조하는 면 수 — 앞뒤에 같은 C를 칠한 면은 「면 1」 하나(두 꼴)', async () => {
+    const bad: string[] = [];
+    for (const [form, write] of [['2021+', vffOf], ['2020 이하', mfcOf]] as const) {
+      const bytes = write(mat518());
+      await show(createDoc('mat519.skp', bytes.length, { scene: skpToScene(bytes, { name: 'mat519.skp', outline: true, extras: true }), ms: 1 }));
+      for (const name of ['A빨강', 'B파랑', 'C초록', 'D노랑']) {
+        tab('tags').click();
+        await settle();
+        const list = document.querySelector<HTMLElement>(`#pbody .prow.pick[data-sel="m:${name}"] .count`)?.textContent ?? '';
+        const counted = [...list.matchAll(/\d+/g)].reduce((n, m) => n + Number(m[0]), 0);
+        a.select({ kind: 'material', name });
+        await settle();
+        // 면마다 네모 하나(삼각형 둘)
+        const d = a.doc!;
+        const lit = [...selectionIds(d, d.selection!)].reduce((n, id) => n + (d.scene.meshes.find((m) => m.id === id)?.indices?.length ?? 0) / 6, 0);
+        if (counted !== lit) bad.push(`${form} ${name}: 목록 「${list}」 ≠ 강조한 면 ${lit}`);
+      }
+    }
+    expect(bad).toEqual([]);
     expect(uncaught).toEqual([]);
   });
 });

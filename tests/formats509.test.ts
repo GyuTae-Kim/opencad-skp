@@ -316,8 +316,11 @@ function randomModel(seed: number): Model {
 // ── 삼각형 재기 ──
 interface Mass { tris: number; area: number; vol: number; box: number[] }
 const IN = 25.4;
-/** 명세에서 바로 잰 보이는 면(mm — 해석기를 쓰지 않는다): 삼각형 수 = 꼭짓점 − 2 + 2 × 구멍, 넓이·앞면 방향 부피·범위 */
-function massOf(m: Model): Mass {
+/**
+ * 명세에서 바로 잰 보이는 면(mm — 해석기를 쓰지 않는다): 삼각형 수 = 꼭짓점 − 2 + 2 × 구멍, 넓이·앞면 방향 부피·범위.
+ * 519차: images가 거짓이면 그림(과 그 안쪽)을 뺀다 — STL·OBJ(SketchUp STL 내보내기처럼 그림을 담지 않는다)
+ */
+function massOf(m: Model, images = true): Mass {
   const out: Mass = { tris: 0, area: 0, vol: 0, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] };
   const off = new Set<number>();
   (m.layers ?? []).forEach((l, i) => l.hidden && off.add(i));
@@ -350,6 +353,7 @@ function massOf(m: Model): Mass {
     }
     for (const k of e.insts ?? []) {
       if (k.hidden || (k.layer !== undefined && off.has(k.layer))) continue;
+      if (!images && (k.kind === 'image' || m.defs![k.def]!.kind === 'image')) continue;
       const a = k.m.map((x) => x / k.m[12]!);
       const det = a[0]! * (a[4]! * a[8]! - a[5]! * a[7]!) - a[1]! * (a[3]! * a[8]! - a[5]! * a[6]!) + a[2]! * (a[3]! * a[7]! - a[4]! * a[6]!);
       place(m.defs![k.def]!.ents, (p) => at([0, 1, 2].map((r) => a[3 * r]! * p[0] + a[3 * r + 1]! * p[1] + a[3 * r + 2]! * p[2] + a[9 + r]!) as V), flip !== det < 0);
@@ -438,11 +442,12 @@ function check(name: string, m: Model, form: Form, bad: string[]): void {
   const [a, b] = files.map((f) => parse(f)) as [Scene3d, Scene3d];
   for (const d of diff(level(plainScene(a), form), level(plainScene(b), form))) bad.push(`${name} ${form} ${d}`);
   const want = massOf(spec);
+  const file = massOf(spec, false);
   for (const [k, sc] of [['2021+', a], [form, b]] as const) {
     const stl = sceneToMeshFile(sc, 't.skp', 'stl');
-    const list: [string, Mass][] = [['앱', massOfTris(appTris(sc))], ['STL', massOfTris(stlTris(stl.data))], ['OBJ', massOfTris(objTris(sceneToMeshFile(sc, 't.skp', 'obj').data))]];
-    if (stl.triangles !== want.tris) bad.push(`${name} ${k} 결과 줄의 삼각형 수 ${stl.triangles} ≠ ${want.tris}`);
-    for (const [n, x] of list) for (const d of sameMass(want, x)) bad.push(`${name} ${k} ${n}: ${d}`);
+    const list: [string, Mass, Mass][] = [['앱', want, massOfTris(appTris(sc))], ['STL', file, massOfTris(stlTris(stl.data))], ['OBJ', file, massOfTris(objTris(sceneToMeshFile(sc, 't.skp', 'obj').data))]];
+    if (stl.triangles !== file.tris) bad.push(`${name} ${k} 결과 줄의 삼각형 수 ${stl.triangles} ≠ ${file.tris}`);
+    for (const [n, w, x] of list) for (const d of sameMass(w, x)) bad.push(`${name} ${k} ${n}: ${d}`);
   }
 }
 

@@ -17,7 +17,7 @@ export interface ExportOptions {
   /** 기기 화소 비율(2배는 MAX_EXPORT_RATIO) */
   ratio: number;
   transparent: boolean;
-  /** 문자·치수·측정 덧그림을 넣는다 */
+  /** 문자·치수·측정 덧그림을 넣는다(단면 기호 글은 꺼도 넣는다 — 519차, 기호 선분이 3D 그림에 있다) */
   overlays: boolean;
 }
 
@@ -217,12 +217,17 @@ export async function renderExport(ctx: ExportContext, o: ExportOptions): Promis
     if (ctx.labels) drawLabels(g, labelOps(ctx.labels.placements, ctx.labels.itemList), scale);
     // 측정 결과 글은 덧그림 층 안, 툴팁은 그 층 바로 뒤 형제 칸(aria-hidden 밖 — 168차)이라 둘을 담은 3D 보기 칸에서 찾는다
     if (ctx.overlay) drawMeasureBoxes(g, ctx.overlay.el.parentElement ?? ctx.overlay.labels, canvas.getBoundingClientRect(), scale);
-  } else if (ctx.overlay) {
-    try {
-      await drawOverlaySvg(c.getContext('2d')!, ctx.overlay.svg, cssW, cssH, scale, '.anno-marks');
-    } catch {
-      /* SVG를 그림으로 못 바꾸는 브라우저 */
+  } else {
+    if (ctx.overlay) {
+      try {
+        await drawOverlaySvg(c.getContext('2d')!, ctx.overlay.svg, cssW, cssH, scale, '.anno-marks');
+      } catch {
+        /* SVG를 그림으로 못 바꾸는 브라우저 */
+      }
     }
+    // 519차: 단면 기호 글(「A」 — 라벨 종류 section)도 기호 선분이 3D 그림에 있으므로 넣는다(치수 끝 표시와 같은 까닭 — 전에는 선분만 남고 글이 빠졌다)
+    const L = ctx.labels;
+    if (L) drawLabels(c.getContext('2d')!, labelOps(L.placements.filter((p) => L.itemList[p.item]?.kind === 'section'), L.itemList), scale);
   }
   return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('그림을 만들지 못했습니다'))), 'image/png'));
 }
