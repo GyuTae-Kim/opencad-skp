@@ -187,7 +187,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'range.ts': [['`ZIP 항목이 잘렸습니다: ${item.name}`', 'dict']],
   'scene-meta.ts': [
     ['const triple = (v: readonly number[], k = 1): string => `(${num(', 'num'],
-    [".join(', ')}${v.length > 256", 'file'],
+    // 512차: 목록 글은 자르지 않아(256개 뒤 「, …」 없음) 줄 끝이 바뀜
+    [".join(', ')}]`", 'file'],
     ["`rgba(${v.rgba.join(', ')})`", 'num'],
   ],
   'scene.ts': [
