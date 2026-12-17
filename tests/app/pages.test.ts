@@ -133,6 +133,10 @@ describe('SketchUp 카메라 → 코어 카메라', () => {
     // 바꿀 것이 없으면 null
     expect(freshDocCamera(c, 0.7)).toBeNull();
     expect(freshDocCamera({ ...c, roll: 0 }, 0.7)).toBeNull();
+    // 523차: 시야각을 주지 않으면 코어 기본 시야각(처음 연 문서와 같은 바탕), 평행 투영은 원근으로(앞 문서의 평행 투영·장면 시야각을 물려받지 않게)
+    expect(freshDocCamera({ ...c, fovY: (35 * Math.PI) / 180 })).toEqual({ ...c, fovY: DEFAULT_FOV });
+    expect(freshDocCamera({ ...c, projection: 'orthographic' }, 0.7)).toEqual(c);
+    expect(freshDocCamera({ ...c, fovY: DEFAULT_FOV })).toBeNull();
   });
 
   it('2점 투시: 앙각 0·눈 자리 그대로, 원래 대상점이 화면 가운데에 남게 렌즈를 위아래로 옮긴다(세로선이 곧다)', () => {

@@ -334,13 +334,14 @@ export function twoPointCamera(c: CameraState): CameraState | null {
 }
 
 /**
- * 새 문서를 열 때의 카메라: 앞 문서의 굴림·렌즈 이동(2점 투시)은 없애고 시야각은 fovY로(세로 화면 맞춤을 뺀 원래 값).
- * 바꿀 것이 없으면 null(카메라를 다시 넣지 않는다)
+ * 새 문서를 열 때의 카메라: 앞 문서의 굴림·렌즈 이동(2점 투시)은 없애고 원근 투영·시야각 fovY(기본 = 코어 기본 시야각 — 앱이 처음 연 문서와 같은 바탕)로.
+ * 523차: 전에는 앞 문서의 평행 투영과 시야각(장면 카메라·시야각 칸 — 세로 화면 맞춤만 뺌)을 이어 써, 파일 카메라를 쓰지 않는 새 문서(카메라 없음·모형을 못 보임)의
+ * 전체 보기와 평행 파일 카메라(시야각은 뷰어 값)가 앞 문서에 따라 달랐다. 바꿀 것이 없으면 null(카메라를 다시 넣지 않는다)
  */
-export function freshDocCamera(c: CameraState, fovY: number): CameraState | null {
+export function freshDocCamera(c: CameraState, fovY: number = DEFAULT_FOV): CameraState | null {
   const { roll, shiftX, shiftY, ...base } = c;
-  if (!roll && !shiftX && !shiftY && fovY === c.fovY) return null;
-  return { ...base, target: [...c.target], fovY };
+  if (!roll && !shiftX && !shiftY && fovY === c.fovY && c.projection === 'perspective') return null;
+  return { ...base, target: [...c.target], projection: 'perspective', fovY };
 }
 
 /** 2점 투시 카메라인지(앙각 0, 렌즈를 위아래로만 옮김) */

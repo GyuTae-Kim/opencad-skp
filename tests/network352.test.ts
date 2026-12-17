@@ -103,6 +103,7 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // → 484차 20(sampleaddr484 — 다른 파일을 연 뒤 주소의 ?sample: 예제 바이트·503을 돌려주는 가짜 fetch · sourcelink484 — 받기 실패 알림의 새 창 예고: TypeError로 거절하는 가짜 fetch)
     // → 485차 21(urlopen485 — 주소로 연 파일의 최근 문서·바이트 진행: 머리·몸 조각을 정해 돌려주는 가짜 fetch)
     // → 503차 22(busyregion503 — 여는 동안 영역의 aria-busy: 끊을 때까지 받는 중이거나 TypeError로 거절하는 가짜 fetch)
-    expect(stubs).toHaveLength(22);
+    // → 523차 23(openpaths523 — 같은 파일을 여는 다섯 길: ?open= 주소로 열기에 파일 바이트를 돌려주는 가짜 fetch)
+    expect(stubs).toHaveLength(23);
   });
 });

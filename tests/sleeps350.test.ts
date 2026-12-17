@@ -76,6 +76,8 @@ const PARAM: Record<string, [sites: number, why: string]> = {
 const POLL = '조건 기다림(until·choose 꼴 — 마감 시간 안 조건)의 물음 간격';
 const POLLS: Record<string, [ms: number[], why: string]> = {
   'tests/app/backbutton290.test.ts': [[5], POLL],
+  // 523차: 여는 길 견주기 — 최근 문서 줄이 그려질 때까지(마감 5초) 5 ms마다 묻는다(backbutton290과 같은 꼴)
+  'tests/app/openpaths523.test.ts': [[5], POLL],
   // 369차: extreme267 장면 하나 재생의 20 ms 걸음은 가짜 시계로 넘긴다(진짜 시계 기다림 0 — 표에서 뺌)
   'tests/app/filenames.test.ts': [[10], POLL],
   'tests/app/inputerror245.test.ts': [[10], POLL],
