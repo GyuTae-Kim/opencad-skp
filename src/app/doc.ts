@@ -44,6 +44,7 @@ import {
   nodeRanges,
   nodeSegments,
   nodeTag,
+  normalizeRanges,
   readTree,
   type PickMode,
   type SegmentSet,
@@ -195,8 +196,11 @@ export interface SkpDoc {
   lineIndex: Map<string, number>;
   /** 면 경계·곡선 번호(meta.faceRuns·segmentCurves) */
   faceIndex: FaceIndex;
-  /** 모형에서 숨겼지만 장면이 다시 보이는 노드의 보통 색 항목(meta.revealItems): 항목 id → 노드 */
-  revealOf: Map<string, number>;
+  /**
+   * 모형에서 숨겼지만 장면이 다시 보이는 노드의 보통 색 항목(meta.revealItems): 항목 id → 그 항목에 구간이 든 노드.
+   * 516차부터 한 항목을 여러 노드가 함께 쓰고(노드 몫은 나무 구간), 전에는 노드마다 따로 항목(노드 200개 한도)
+   */
+  revealOf: Map<string, number[]>;
   /** 지금 장면이 다시 보이게 한 노드(처음엔 없음 — 숨긴 개체를 기억하는 장면을 고르면 바뀐다) */
   revealNodes: Set<number>;
   /** 여러 단계 나무(meta.tree, 없으면 null — 윗단계 목록만) */
@@ -507,17 +511,22 @@ export const KIND_LABEL: Record<OutlineRow['kind'], string> = { group: '그룹',
 
 let serial = 0;
 
-/** meta.revealItems → 항목 id → 노드(꼴이 다르거나 장면에 없는 id는 뺀다) */
-export function readReveal(scene: Scene3d): Map<string, number> {
+/** meta.revealItems → 항목 id → 그 항목에 구간이 든 노드(꼴이 다르거나 장면에 없는 id는 뺀다) */
+export function readReveal(scene: Scene3d): Map<string, number[]> {
   const list = meta(scene).revealItems;
-  const out = new Map<string, number>();
+  const out = new Map<string, number[]>();
   if (!Array.isArray(list)) return out;
   const known = new Set<string>([...scene.meshes.map((m) => m.id), ...scene.lines.map((l) => l.id)]);
   for (const r of list) {
     if (!r || typeof r !== 'object') continue;
     const o = r as Record<string, unknown>;
     if (!Number.isInteger(o.node) || (o.node as number) < 0 || !Array.isArray(o.ids)) continue;
-    for (const id of o.ids) if (typeof id === 'string' && known.has(id)) out.set(id, o.node as number);
+    for (const id of o.ids) {
+      if (typeof id !== 'string' || !known.has(id)) continue;
+      const nodes = out.get(id);
+      if (!nodes) out.set(id, [o.node as number]);
+      else if (!nodes.includes(o.node as number)) nodes.push(o.node as number);
+    }
   }
   return out;
 }
@@ -526,7 +535,7 @@ export function readReveal(scene: Scene3d): Map<string, number> {
 export function revealNodesFor(d: Pick<SkpDoc, 'revealOf'>, hiddenNodes: ReadonlySet<number> | null): Set<number> | null {
   if (!hiddenNodes) return null;
   const out = new Set<number>();
-  for (const n of d.revealOf.values()) if (!hiddenNodes.has(n)) out.add(n);
+  for (const nodes of d.revealOf.values()) for (const n of nodes) if (!hiddenNodes.has(n)) out.add(n);
   return out;
 }
 
@@ -1074,16 +1083,31 @@ export function selectionRanges(d: SkpDoc, sel: Selection | null): Map<string, I
   }
   if (sel?.kind === 'definition' && d.tree) {
     // 나누지 않은 인스턴스 노드: 면·모서리 구간 모두(모서리 구간은 코어가 굵게 강조한다)
-    const deep = selectedDefinitionNodes(d, sel).filter((n) => !isSplit(d.tree!, n));
+    const nodes = selectedDefinitionNodes(d, sel);
+    const deep = nodes.filter((n) => !isSplit(d.tree!, n));
     const out = new Map<string, IndexRange[]>();
     for (const [it, list] of mergeNodeRanges(d.tree, d.scene, deep)) {
       const id = it < d.scene.meshes.length ? d.scene.meshes[it]?.id : d.scene.lines[it - d.scene.meshes.length]?.id;
       if (id) out.set(id, list);
     }
+    // 516차: 따로 나눈 노드의 다시 보이기 그림(여러 노드가 함께 쓰는 항목 — 항목째 강조하면 다른 노드도 밝아진다). 나누지 않은 노드의 구간과 같은 항목이면 합친다
+    for (const [it, list] of revealRangesUnder(
+      d,
+      nodes.filter((n) => isSplit(d.tree!, n)),
+    )) {
+      const id = d.scene.meshes[it]!.id;
+      const cur = out.get(id);
+      out.set(id, cur ? normalizeRanges([...cur, ...list]) : list);
+    }
     return out.size ? out : null;
   }
-  if (!sel || sel.kind !== 'node' || !d.tree || isSplit(d.tree, sel.index)) return null;
+  if (!sel || sel.kind !== 'node' || !d.tree) return null;
   const out = new Map<string, IndexRange[]>();
+  // 516차: 따로 나눈 노드도 그 노드(와 안쪽)의 다시 보이기 그림은 구간으로(나누지 않은 노드는 아래 nodeRanges에 이미 든다)
+  if (isSplit(d.tree, sel.index)) {
+    for (const [it, list] of revealRangesUnder(d, [sel.index])) out.set(d.scene.meshes[it]!.id, list);
+    return out.size ? out : null;
+  }
   for (const [it, list] of nodeRanges(d.tree, d.scene, sel.index)) if (it < d.scene.meshes.length) out.set(d.scene.meshes[it]!.id, list);
   return out.size ? out : null;
 }
@@ -1139,6 +1163,56 @@ export function revealGhostRanges(d: SkpDoc): Map<number, IndexRange[]> {
   return out;
 }
 
+/** 장면이 다시 보이게 한 숨김 노드의 보통 색 그림이 지금 보여야 하는지: 그 장면을 고른 동안만, 그 노드·조상을 숨기지 않았을 때 */
+function revealShown(d: SkpDoc, node: number): boolean {
+  if (!d.revealNodes.has(node)) return false;
+  if (nodeOff(d, node)) return false;
+  if (d.tree && d.hiddenOutline.size) {
+    const o = d.nodeOutline.get(nodePath(d.tree, node)[0]!);
+    if (o !== undefined && d.hiddenOutline.has(o)) return false;
+  }
+  return true;
+}
+
+/**
+ * 516차: 다시 보이기 항목(여러 노드가 함께 씀) 안에서 지금 보이지 않을 노드(그 장면이 다시 보이지 않거나 숨긴 노드)의 구간 — 항목 차례 → 구간.
+ * 보이는 노드가 하나도 없는 항목은 항목째 숨으므로(itemVisible) 넣지 않는다. 구간을 버린 큰 나무는 노드 몫을 가를 수 없어 빈 목록(항목째만)
+ */
+export function revealHiddenRanges(d: SkpDoc): Map<number, IndexRange[]> {
+  const t = d.tree;
+  if (!t || !d.revealOf.size || t.runsDropped) return new Map();
+  const off = new Set<number>();
+  const shownItems = new Set<number>();
+  for (const [id, nodes] of d.revealOf) {
+    let any = false;
+    for (const n of nodes) {
+      if (revealShown(d, n)) any = true;
+      else off.add(n);
+    }
+    if (!any) continue;
+    const item = d.meshIndex.get(id) ?? (d.lineIndex.has(id) ? d.scene.meshes.length + d.lineIndex.get(id)! : -1);
+    if (item >= 0) shownItems.add(item);
+  }
+  const out = new Map<number, IndexRange[]>();
+  if (!off.size || !shownItems.size) return out;
+  for (const [item, list] of mergeNodeRanges(t, d.scene, off)) if (shownItems.has(item)) out.set(item, list);
+  return out;
+}
+
+/** 516차: 노드(와 안쪽)의 다시 보이기 항목 구간 — 따로 나눈 노드를 고르면 강조에 더한다(나누지 않은 노드는 nodeRanges에 이미 든다) */
+function revealRangesUnder(d: SkpDoc, nodes: readonly number[]): Map<number, IndexRange[]> {
+  const t = d.tree;
+  if (!t || !d.revealOf.size || t.runsDropped || !nodes.length) return new Map();
+  const items = new Set<number>();
+  for (const id of d.revealOf.keys()) {
+    const item = d.meshIndex.get(id);
+    if (item !== undefined) items.add(item);
+  }
+  const out = new Map<number, IndexRange[]>();
+  for (const [item, list] of mergeNodeRanges(t, d.scene, nodes)) if (items.has(item)) out.set(item, list);
+  return out;
+}
+
 /** 주석 종류가 지금 켜져 있는지 */
 export function annotationShown(d: Pick<SkpDoc, 'showTexts' | 'showDimensions' | 'showGuides' | 'showSectionPlanes'>, kind: AnnotationKind): boolean {
   return kind === 'dimensions' ? d.showDimensions : kind === 'leaders' ? d.showTexts : kind === 'guides' ? d.showGuides : d.showSectionPlanes;
@@ -1149,17 +1223,9 @@ export function itemVisible(d: SkpDoc, item: number): boolean {
   const s = d.scene;
   const id = item < s.meshes.length ? s.meshes[item]?.id : s.lines[item - s.meshes.length]?.id;
   if (id === undefined) return false;
-  // 장면이 다시 보이는 숨김 인스턴스: 그 장면을 고른 동안만, 그 노드·조상을 숨기지 않았을 때
+  // 장면이 다시 보이는 숨김 인스턴스: 그 항목에 구간이 든 노드 가운데 하나라도 보일 때(보이지 않는 노드 몫은 revealHiddenRanges가 구간으로 숨긴다)
   const rn = d.revealOf.get(id);
-  if (rn !== undefined) {
-    if (!d.revealNodes.has(rn)) return false;
-    if (nodeOff(d, rn)) return false;
-    if (d.tree && d.hiddenOutline.size) {
-      const o = d.nodeOutline.get(nodePath(d.tree, rn)[0]!);
-      if (o !== undefined && d.hiddenOutline.has(o)) return false;
-    }
-    return true;
-  }
+  if (rn !== undefined) return rn.some((n) => revealShown(d, n));
   const ak = d.annotationKind.get(id);
   if (ak) {
     if (!annotationShown(d, ak)) return false;

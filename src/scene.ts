@@ -116,10 +116,10 @@ export const MAX_SPLIT_ITEMS = 3000;
 export const SPLIT_PREP_BUDGET_BYTES = 64 * 1024 * 1024;
 /** 구간(runs) 수 한도 — 넘으면 구간을 버린다(나무와 나눈 항목은 남는다) */
 export const MAX_TREE_RUNS = 2_000_000;
-/** 무늬 좌표를 다는 정점 수 한도(넘으면 그 뒤 그물은 무늬 없이 평균색 — 정점마다 8~12바이트가 더 든다) */
-export const MAX_UV_VERTICES = 6_000_000;
-/** 장면이 다시 보이는 모형 숨김 인스턴스(revealItems): 노드 수·정점 수 한도(한 번 더 그리는 형상이라 작게) */
-export const MAX_REVEAL_NODES = 200;
+/**
+ * 장면이 다시 보이는 모형 숨김 인스턴스(revealItems): 정점 수 한도(한 번 더 그리는 형상이라 작게). 516차에 노드 수 한도(200)는 뺐다 —
+ * 노드마다 따로 두던 그물(그리기 호출이 노드 수만큼)을 (태그, 재질) 묶음에 모으고 노드는 나무 구간으로 가르므로
+ */
 export const MAX_REVEAL_VERTICES = 2_000_000;
 /** "항상 카메라 보기" 컴포넌트를 따로 돌릴 그물로 낼 배치 수 한도(넘는 배치는 저장된 방향 그대로 다른 형상과 함께) */
 export const MAX_BILLBOARDS = 500;
@@ -1356,7 +1356,11 @@ export interface BuildOptions {
   textures?: ReadonlyMap<number, SceneTexture>;
   /** PBR 재질(model.dat 재질 번호 → 그물 PBR 필드 — 55차). 앞면 재질에만(코어 PBR은 앞면 재질만 쓴다) */
   pbr?: ReadonlyMap<number, ScenePbr>;
-  /** 무늬 좌표를 다는 정점 수 한도 */
+  /**
+   * 무늬 좌표를 다는 정점 수 한도(넘으면 그 뒤 묶음은 무늬 없이 평균색). 516차부터 기본은 없음 — 전에는 600만(MAX_UV_VERTICES)이었는데,
+   * 무늬 좌표는 정점마다 8~12바이트로 그 형상(펼친 면 정점 MAX_OUTPUT_VERTICES 등 — 이미 한도가 있다)에 비례해 늘 뿐이라 따로 지키는 메모리가 없고
+   * 넘는 무늬 재질 면만 평균색이 됐다(잰 값 README 516차: 무늬 면 정점 640만 장면 배열 238 MB 가운데 무늬 좌표 51 MB)
+   */
   maxUvVertices?: number;
   /** 진행 알림(0~1) */
   onProgress?: (fraction: number) => void;
@@ -1421,7 +1425,7 @@ export interface SceneParts {
   /** 속성 사전 모음(meta.attributes)과 모형 속성 차례 */
   attributes?: SkpAttrDictsMeta[];
   modelAttrs?: number;
-  /** 모형에서 숨겼지만 장면이 다시 보이는 인스턴스 노드와 그 안쪽을 보통 색으로 그린 항목(meta.revealItems) */
+  /** 모형에서 숨겼지만 장면이 다시 보이는 인스턴스 노드와 그 안쪽을 보통 색으로 그린 항목(meta.revealItems — 516차부터 여러 노드가 한 항목을 함께 쓰고 노드 몫은 나무 구간) */
   revealItems?: { node: number; ids: string[] }[];
 }
 
@@ -1501,7 +1505,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     for (const d of model.definitions.values()) if (!inherits) scan(d.entities);
     prepTex = { tile: (m) => texMap.get(m), plane: inherits, flat: 0, singular: 0 };
   }
-  const maxUv = opts.maxUvVertices ?? MAX_UV_VERTICES;
+  const maxUv = opts.maxUvVertices ?? Infinity;
   let uvVerts = 0;
   let uvLimited = false;
 
@@ -1845,7 +1849,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   let lastRunSerial = -1;
   let lastRunNode = -2;
   const addRun = (serial: number, start: number, node: number): void => {
-    // REVEAL_NODE: 장면이 다시 보이는 숨김 인스턴스의 두 번째 그림 — 나무 구간에 넣지 않는다(고르기는 그 항목 그대로)
+    // 516차부터 장면이 다시 보이는 숨김 인스턴스의 두 번째 그림(reveal)도 그 노드 몫 구간을 남긴다(전에는 노드 −2로 넣지 않고 노드마다 따로 그물)
     if (!T || runsDropped || node < -1) return;
     if (serial === lastRunSerial && node === lastRunNode) return;
     if (runItem.n >= maxRuns) {
@@ -2680,14 +2684,21 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         for (const pid of hiddenPids) if (!shown.has(pid)) revealPids.add(pid);
       }
   }
-  const REVEAL_NODE = -2;
   const REVEAL_SLOT = Number.MAX_SAFE_INTEGER;
-  const revealFaces = new Map<string, Bucket & { node: number }>();
-  const revealLines = new Map<string, LineBucket & { node: number }>();
-  const revealNodes = new Set<number>();
+  // 516차: 노드마다 따로 두던 묶음(노드 200개 한도 — 그리기 호출이 노드 수만큼)을 (태그, 재질…) 묶음 하나에 모으고, 노드는 나무 구간(runs)으로 가른다
+  // (보통 형상의 나누지 않은 깊은 노드와 같은 길 — 앱은 그 장면이 다시 보이지 않는 노드·사용자가 숨긴 노드의 구간을 숨긴다)
+  const revealFaces = new Map<string, Bucket>();
+  const revealLines = new Map<string, LineBucket>();
+  /** 다시 보이는 노드 → 그 노드의 구간이 든 묶음(meta.revealItems의 ids) */
+  const revealOwners = new Map<number, Set<Bucket | LineBucket>>();
+  const revealOwn = (node: number, bk: Bucket | LineBucket): void => {
+    const set = revealOwners.get(node);
+    if (set) set.add(bk);
+    else revealOwners.set(node, new Set([bk]));
+  };
   let revealVerts = 0;
   let revealLimited = false;
-  /** 다시 보일 숨김 인스턴스 안쪽(그 안에서 또 숨긴 인스턴스는 빼고)을 노드 몫 묶음에 보통 색으로 덧붙인다 */
+  /** 다시 보일 숨김 인스턴스 안쪽(그 안에서 또 숨긴 인스턴스는 빼고)을 다시 보이기 묶음에 보통 색으로 덧붙인다(구간은 그 노드 몫) */
   let revealPlacement = -1;
   const reveal = (ents: SkpEntities, m: Float64Array, inhMat: number | undefined, inhLayer: number | undefined, depth: number, stack: Set<SkpEntities>, node: number): void => {
     if (revealLimited) return;
@@ -2698,6 +2709,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     const L = linearOf(m);
     for (const b of p.batches) {
       const nv = b.pos.length / 3;
+      // 빈 묶음은 구간을 남기지 않게 넣지 않는다(내보낼 때 빈 그물은 뺀다)
+      if (!b.idx.length) continue;
       if (revealVerts + nv > MAX_REVEAL_VERTICES) {
         revealLimited = true;
         return;
@@ -2707,13 +2720,13 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       const mat = matOf(b);
       const back = backOf(b);
       const far = farCell(b.pos, m);
-      const key = `${node}|${layer}|${mat ?? 'd'}${back !== null ? `|b${back ?? 'd'}` : ''}${far ? far.key : ''}`;
+      const key = `${layer}|${mat ?? 'd'}${back !== null ? `|b${back ?? 'd'}` : ''}${far ? far.key : ''}`;
       let bk = revealFaces.get(key);
       if (!bk)
         revealFaces.set(
           key,
           (bk = {
-            serial: -1,
+            serial: serials++,
             slot: REVEAL_SLOT,
             // 0이 아닌 갈래: 장면 범위(bounds)에 넣지 않는다(숨긴 형상처럼)
             cls: 2,
@@ -2731,22 +2744,24 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
             cap: 0,
             back: newBack(back),
             bb: null,
-            node,
           }),
         );
-      appendFaces(bk, b, m, REVEAL_NODE, L);
+      appendFaces(bk, b, m, node, L);
+      revealOwn(node, bk);
     }
     const placement = revealPlacement--;
     for (const l of p.lines) {
+      if (!l.pos.length) continue;
       const layer = l.layer >= 0 ? l.layer : layerHere;
       const far = farCell(l.pos, m);
-      const key = `${node}|${layer}${far ? far.key : ''}`;
+      const key = `${layer}${far ? far.key : ''}`;
       let lb = revealLines.get(key);
       if (!lb) {
-        revealLines.set(key, (lb = { serial: -1, slot: REVEAL_SLOT, cls: 2, layer, pos: new F32(), origin: far ? far.origin : null, curves: null, node }));
+        revealLines.set(key, (lb = { serial: serials++, slot: REVEAL_SLOT, cls: 2, layer, pos: new F32(), origin: far ? far.origin : null, curves: null }));
         if (edgeColoring) lb.colors = new F32();
       }
-      appendLines(lb, l, m, REVEAL_NODE, ents, placement, inhMat);
+      appendLines(lb, l, m, node, ents, placement, inhMat);
+      revealOwn(node, lb);
     }
     if (depth >= MAX_DEPTH) return;
     stack.add(ents);
@@ -3019,13 +3034,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       }
       if (fits) emit(def.entities, placed, inst.material ?? inhMat, layer, depth + 1, stack, childSlot, child, hiddenSub || hiddenInst, childBb);
       // 모형에서 숨겼지만 어떤 장면에서는 보이는 인스턴스: 그 노드 몫으로 보통 색 그림을 하나 더(숨긴 안쪽의 안쪽은 이미 숨김 그대로)
-      if (fits && hiddenInst && !hiddenSub && own && inst.pid !== undefined && revealPids.has(inst.pid) && !revealLimited) {
-        if (revealNodes.size >= MAX_REVEAL_NODES && !revealNodes.has(child)) revealLimited = true;
-        else {
-          revealNodes.add(child);
-          reveal(def.entities, placed, inst.material ?? inhMat, layer, depth + 1, new Set(stack), child);
-        }
-      }
+      if (fits && hiddenInst && !hiddenSub && own && inst.pid !== undefined && revealPids.has(inst.pid) && !revealLimited)
+        reveal(def.entities, placed, inst.material ?? inhMat, layer, depth + 1, new Set(stack), child);
       if (own) {
         runEnd![child] = runItem.n;
         if (childSlot !== slot) nodeSlotEnd![child] = slotNode.length;
@@ -3225,15 +3235,12 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     ss.faces += bk.faces;
     ss.area += bk.area;
   }
-  // 장면이 다시 보이는 숨김 인스턴스의 보통 색 그림(통계·나무 구간에는 넣지 않는다 — 노드 몫 항목 id만 meta.revealItems에)
-  const revealIds = new Map<number, string[]>();
-  const revealId = (node: number, id: string): void => {
-    const list = revealIds.get(node);
-    if (list) list.push(id);
-    else revealIds.set(node, [id]);
-  };
-  for (const bk of [...revealFaces.values()].sort((a, b) => a.node - b.node || a.layer - b.layer || (a.mat ?? -1) - (b.mat ?? -1))) {
-    if (!bk.idx.n) continue;
+  // 장면이 다시 보이는 숨김 인스턴스의 보통 색 그림(통계에는 넣지 않는다). 516차부터 노드마다 따로 그물을 두지 않고 (태그, 재질…) 묶음 하나에 모아
+  // 노드 몫은 나무 구간으로 가르고, meta.revealItems에는 노드마다 그 구간이 든 항목 id를 적는다(여러 노드가 한 항목을 함께 쓴다)
+  /** 다시 보이기 묶음 → 내보낸 차례(그물 다음 모서리)와 id */
+  const revealOut = new Map<Bucket | LineBucket, number>();
+  const revealOutIds: string[] = [];
+  for (const bk of [...revealFaces.values()].sort((a, b) => a.layer - b.layer || (a.mat ?? -1) - (b.mat ?? -1))) {
     const stored = bk.mat !== undefined ? model.materials.get(bk.mat) : undefined;
     const matName = bk.mat === undefined ? '기본 재질' : stored !== undefined ? (materials.get(stored)?.name ?? stored) : `재질 ${bk.mat}`;
     const tag = layerName(bk.layer);
@@ -3242,10 +3249,12 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     if (bk.nrm) mesh.normals = bk.nrm.done();
     if (bk.origin) mesh.origin = bk.origin;
     withTexture(mesh, bk);
+    serialItem[bk.serial] = meshes.length;
     meshes.push(mesh);
     meshSlots.push(REVEAL_SLOT);
     faceRuns.push(bk.fs.done());
-    revealId(bk.node, id);
+    revealOut.set(bk, revealOutIds.length);
+    revealOutIds.push(id);
   }
   const lines: LineSet3d[] = [];
   const lineSlots: number[] = [];
@@ -3289,20 +3298,21 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     slotStat(lb.slot).edges += n;
   }
 
-  for (const lb of [...revealLines.values()].sort((a, b) => a.node - b.node || a.layer - b.layer)) {
-    if (!lb.pos.n) continue;
+  for (const lb of [...revealLines.values()].sort((a, b) => a.layer - b.layer)) {
     const tag = layerName(lb.layer);
     const id = `skp-reveal-edges-${lines.length}`;
     const l: LineSet3d = { id, name: `장면에서 보이는 숨긴 개체 모서리 · ${tag}`, positions: lb.pos.done(), color: edgeColor, group: tag };
     if (lb.colors) l.colors = lb.colors.done();
     if (dashedTags.has(tag)) l.dashed = true;
     if (lb.origin) l.origin = lb.origin;
+    serialItem[lb.serial] = meshes.length + lines.length;
     lines.push(l);
     lineSlots.push(REVEAL_SLOT);
     segmentCurves.push(lb.curves ? lb.curves.done() : null);
-    revealId(lb.node, id);
+    revealOut.set(lb, revealOutIds.length);
+    revealOutIds.push(id);
   }
-  if (revealLimited) warnings.push(`장면에서 다시 보이는 숨긴 개체가 너무 많아(노드 ${MAX_REVEAL_NODES}개·정점 ${MAX_REVEAL_VERTICES.toLocaleString('en-US')}개 한도) 일부는 장면에서도 숨긴 채 둡니다`);
+  if (revealLimited) warnings.push(`장면에서 다시 보이는 숨긴 개체가 너무 커서(정점 ${MAX_REVEAL_VERTICES.toLocaleString('en-US')}개 한도) 일부는 장면에서도 숨긴 채 둡니다`);
 
   // ── 주석 선분·보조점(형상 모서리 뒤에 붙인다 — 나무 항목 차례는 그대로) ──
   const points: PointSet3d[] = [];
@@ -3707,6 +3717,9 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     if (i >= 0) ms.attrs = i;
   }
   if (pool.list.length) parts.attributes = pool.list;
-  if (revealIds.size) parts.revealItems = [...revealIds].map(([node, ids]) => ({ node, ids }));
+  if (revealOwners.size)
+    parts.revealItems = [...revealOwners.keys()]
+      .sort((a, b) => a - b)
+      .map((node) => ({ node, ids: [...revealOwners.get(node)!].map((bk) => revealOut.get(bk)!).sort((a, b) => a - b).map((k) => revealOutIds[k]!) }));
   return parts;
 }

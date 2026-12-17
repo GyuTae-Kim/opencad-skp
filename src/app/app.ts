@@ -71,6 +71,7 @@ import {
   nodeSelection,
   pickDeepest,
   revealGhostRanges,
+  revealHiddenRanges,
   revealNodesFor,
   selectedNode,
   selectionForPick,
@@ -2897,8 +2898,9 @@ export class SkpViewerApp implements PanelHost {
     this.hiddenRanges = hiddenNodeRanges(d);
     // 숨긴 그룹·컴포넌트 안·장면이 숨기는 맨 위 주석 선(치수선·지시선·보조선·단면 기호) 구간 — 라벨과 같이 숨긴다(annotations.ts — 뷰어가 있으면 받아 둠)
     for (const [item, list] of annotating?.annotationHiddenRanges(d) ?? []) this.hiddenRanges.set(item, list);
-    // 장면이 다시 보이게 한 숨김 개체: 반투명 숨긴 형상은 숨긴다(보통 색 그림과 겹치지 않게)
-    for (const [item, list] of revealGhostRanges(d)) {
+    // 장면이 다시 보이게 한 숨김 개체: 반투명 숨긴 형상은 숨긴다(보통 색 그림과 겹치지 않게). 516차: 여러 노드가 함께 쓰는 보통 색 그림 항목 안에서는
+    // 지금 보이지 않을 노드(그 장면이 다시 보이지 않거나 숨긴 노드)의 구간을 숨긴다
+    for (const [item, list] of [...revealGhostRanges(d), ...revealHiddenRanges(d)]) {
       const cur = this.hiddenRanges.get(item);
       this.hiddenRanges.set(item, cur ? normalizeRanges([...cur, ...list]) : list);
     }
