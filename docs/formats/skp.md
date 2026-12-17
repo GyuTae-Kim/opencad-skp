@@ -276,7 +276,7 @@ FF FE FF nn  "{주.부.빌드}"(UTF-16LE), 예: {8.0.1}, {17.2.2555}, {21.0.339}
 | `projection.ts` | 면 평면 틀·무늬 투영 행렬·원근 q |
 | `colorize.ts` | 색 바꾼 무늬의 화소 색 바꾸기(HLS) |
 | `scene.ts` | 인스턴스 펼치기(변환 곱), earcut 삼각화, (태그, 재질)별 Mesh3d·태그별 LineSet3d, 선택: 여러 단계 나무·부드러운/숨긴 형상 |
-| `images.ts` | 꾸러미 안 그림(모형·무늬·컴포넌트·장면 미리보기) 꺼내기, 2020 이하는 CDib 기록(날 DIB → BMP) |
+| `images.ts` | 꾸러미 안 그림(모형·무늬·컴포넌트·장면 미리보기) 꺼내기, 2020 이하는 CDib 기록(날 DIB → BMP), 무압축 8비트 TIFF → PNG(520차) |
 | `mfcstream.ts` | 2020 이하: MFC 객체 꼬리표·칸 표·CString·낱값 커서 |
 | `mfcstate.ts` | 2020 이하: 공용 상태, CEntity 앞머리·CDrawingElement·형 있는 값, 요소 묶음 |
 | `mfcmodel.ts` | 2020 이하: 머리·CVersionMap·판 거르기·모형 본문·재질·태그·폴더·정의·인스턴스·형상 읽기와 중간 모형 맞추기, 글 왕복 손상 고쳐 읽기(아래) |

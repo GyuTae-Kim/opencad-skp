@@ -16,6 +16,8 @@
  * 517차 (ㅇ) 숨긴 개체의 숨긴 형상(반투명 「숨긴 형상 보기」): 해석기가 숨긴 인스턴스도 노드마다 따로 나눠 숨긴 형상 그물·모서리가 개체마다 생겼다 —
  *     숨긴 판 1,200개면 항목 2,400개(큰 장면 기준 1,500을 넘어 나눠 올리고 스타일 외곽선을 처음에 끔), 판 200개만 되어도 숨긴 형상 보기의 그리기 호출 11 → 214.
  *     감싼 칸의 숨긴 묶음(모형 바로 아래면 따로 둔 숨긴 형상 칸)에 모으고 노드 몫은 나무 구간으로 가른다. 두 꼴 모두.
+ * 520차 (ㅈ) 모서리 선분: 해석기가 보통 300만·부드러운·숨긴 200만 선분에서 그 뒤 배치의 모서리를 건너뛰고 「모형이 너무 커서 일부만 그렸습니다」를 띄웠다 —
+ *     실제 파일 훑기의 15 MB 모형이 닿았다. 두 한도를 뺐다(파일 끝 describe — 해석기만 본다).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FOV } from 'opencad-viewer3d/camera';
@@ -28,6 +30,7 @@ import { labelOps } from '../../src/app/exportimage';
 import { frameFor } from '../../src/app/overlay';
 import { LIST_LIMIT } from '../../src/app/panel';
 import { skpToScene } from '../../src/index';
+import { damageNotice } from '../../src/worker/notice';
 import {
   IDENTITY13,
   dimPoint,
@@ -526,4 +529,35 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
       expect(shown()).toEqual([]);
     },
   );
+});
+
+/**
+ * 520차 (ㅈ) 모서리 선분 수: 해석기가 펼친 모서리를 보통 300만·부드러운·숨긴 200만 선분에서 멈춰 그 뒤 배치의 모서리를 건너뛰고(면은 그대로),
+ * 알림 상자 「모형이 너무 커서 일부만 그렸습니다」를 띄웠다. 실제 파일 훑기(1,493개)에서 SketchUp 2026이 쓴 15 MB 모형 하나가 닿았다
+ * (보통 약 519만·부드러운·숨긴 약 386만 선분 — 보통 모서리 42 %가 빠짐). 두 한도를 뺐다(잰 값은 README "개발"의 520차).
+ */
+describe('520차 (ㅈ) 모서리를 선분 수로 자르지 않음', () => {
+  it('보통 305만·부드러운 213.5만 선분(옛 한도 300만·200만을 넘음): 모두 담고 한도 경고·알림이 없다', () => {
+    // 정의 하나에 면 밖 모서리 1,700개(앞 1,000개 보통, 뒤 700개 부드러움)를 3,050번 놓음
+    const NORMAL = 1_000;
+    const SOFT = 700;
+    const PLACE = 3_050;
+    const pts = Array.from({ length: NORMAL + SOFT + 1 }, (_, i) => [i % 100, Math.floor(i / 100) * 2 + (i % 2), 0] as [number, number, number]);
+    const model: Model = {
+      defs: [
+        {
+          name: '선 묶음',
+          kind: 'component',
+          ents: { pts, loose: Array.from({ length: NORMAL + SOFT }, (_, i) => [i, i + 1] as [number, number]), edge: (a) => (a >= NORMAL ? { soft: true } : {}) },
+        },
+      ],
+      root: { insts: Array.from({ length: PLACE }, (_, k) => ({ kind: 'component' as const, def: 0, m: [...IDENTITY13.slice(0, 9), (k % 50) * 120, Math.floor(k / 50) * 60, 0, 1] })) },
+    };
+    const s = skpToScene(vffOf(model), { name: 'edges.skp', outline: true, extras: true });
+    const extra = (s.meta as { extraItems?: { soft: string[]; hidden: string[]; softSegments: number } }).extraItems!;
+    const ghost = new Set([...extra.soft, ...extra.hidden]);
+    const segs = (keep: (id: string) => boolean): number => s.lines.filter((l) => keep(l.id)).reduce((n, l) => n + l.positions.length / 6, 0);
+    expect([segs((id) => !ghost.has(id)), segs((id) => extra.soft.includes(id)), extra.softSegments]).toEqual([NORMAL * PLACE, SOFT * PLACE, SOFT * PLACE]);
+    expect([(s.warnings ?? []).filter((w) => w.includes('모서리')), s.meta?.limited, damageNotice(s, 'edges.skp')]).toEqual([[], undefined, null]);
+  });
 });

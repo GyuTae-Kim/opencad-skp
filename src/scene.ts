@@ -88,12 +88,8 @@ export const HIDDEN_EDGE_COLOR: Rgba = [0.45, 0.45, 0.52, 1];
 export const HIDDEN_FACE_ALPHA = 0.28;
 /** 펼친 뒤 면 정점 수 한도(브라우저 메모리 보호) */
 export const MAX_OUTPUT_VERTICES = 12_000_000;
-/** 펼친 뒤 모서리 선분 수 한도(넘으면 선만 그만 그리고 면은 계속) */
-export const MAX_OUTPUT_SEGMENTS = 3_000_000;
 /** extras(숨긴 면) 정점 수 한도 — 보통 형상 한도와 따로 센다 */
 export const MAX_EXTRA_VERTICES = 4_000_000;
-/** extras(부드러운·숨긴 모서리) 선분 수 한도 */
-export const MAX_EXTRA_SEGMENTS = 2_000_000;
 /** 인스턴스 배치 수 한도(서로를 여러 번 품는 정의가 기하급수로 불어나는 깨진 파일 보호) */
 export const MAX_PLACEMENTS = 2_000_000;
 /** 인스턴스 겹 깊이 한도(자기 자신을 품는 깨진 파일 보호) */
@@ -243,7 +239,7 @@ export class BoxSet {
 export const LARGE_COORD_INCH = 1e5 / 25.4;
 
 /**
- * 주석 한도: 주석 선분 전체(그리기 몫 — 모서리 MAX_OUTPUT_SEGMENTS와 같은 꼴, 넘으면 뒤 주석은 선 없이 글·목록만). 문자·치수·보조선·보조점·단면 평면은 수로 자르지 않는다
+ * 주석 한도: 주석 선분 전체(그리기 몫 — 넘으면 뒤 주석은 선 없이 글·목록만. 같은 꼴이던 모서리 선분 한도 300만·200만은 520차에 뺐다 — 실제 파일이 닿음). 문자·치수·보조선·보조점·단면 평면은 수로 자르지 않는다
  * (사용자 원칙 「크기로 자르지 말 것」). 513차: 단면 평면 1,000개 한도를 뺐다(그 뒤 단면은 목록·기호에 없고 끝의 활성 단면도 빠져 열 때 자르지 않았다).
  * 514차: 문자·치수·보조선(보조점 포함) 각 2만 개 한도를 뺐다 — 그 뒤 것은 라벨·장면 정보의 수·선 어디에도 없었고, 보조선이 2만 개를 채우면 보조점은 하나도
  * 담지 않았다. 셈(.runtime/r514 — 각 30만 개 합성): 해석은 수에 비례하고 라벨은 한 그림에 LABEL_LIMIT개만 놓으며, 선분은 선형 치수 1~3·보조선 1·지시선 1이라
@@ -1872,11 +1868,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   let outVerts = 0;
-  let outSegs = 0;
   let extraVerts = 0;
-  let extraSegs = 0;
   let truncated = false;
-  let linesTruncated = false;
   let extrasTruncated = false;
   let placementsStopped = false;
   let missingDefs = 0;
@@ -2953,24 +2946,15 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       extraVerts += nv;
       appendFaces(faceBucket(slot, 1, b.layer >= 0 ? b.layer : layerHere, matOf(b), farCell(b.pos, m), false, null), b, m, node, L);
     }
-    // 보통 모서리(예전 규칙 그대로: 한도에 걸리면 이 배치의 나머지 보통 모서리는 건너뛴다)
+    // 보통 모서리(520차부터 선분 수로 자르지 않는다 — 전에는 보통 300만·부드러운·숨긴 200만 선분 한도에 걸리면 그 뒤 배치의 모서리를 건너뛰었다.
+    // 선분 수는 배치 수(MAX_PLACEMENTS)와 정의 모서리 수에 비례할 뿐이고, 기기가 못 잡으면 메모리 부족으로 안내한다 — oom.ts·README "개발"의 520차)
     for (const l of p.lines) {
       const ns = l.pos.length / 6;
       const layer = l.layer >= 0 ? l.layer : layerHere;
       if (hiddenSub) {
-        if (extraSegs + ns > MAX_EXTRA_SEGMENTS) {
-          extrasTruncated = true;
-          continue;
-        }
-        extraSegs += ns;
         appendLines(lineBucket(slot, 2, layer, farCell(l.pos, m)), l, m, node, ents, placements);
         continue;
       }
-      if (outSegs + ns > MAX_OUTPUT_SEGMENTS) {
-        linesTruncated = true;
-        break;
-      }
-      outSegs += ns;
       if (node >= 0) ownEdges![node]! += ns;
       // 카메라를 보는 배치의 모서리는 그물 윤곽선으로 함께 돌린다(선분 묶음은 돌지 않는다)
       if (bb) {
@@ -2987,12 +2971,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     // 부드러운·숨긴 모서리(숨긴 인스턴스 안의 부드러운 모서리는 그리지 않는다. 카메라를 보는 배치는 돌릴 수 없어 뺀다)
     for (const l of p.extraLines) {
       if ((hiddenSub && l.cls === 1) || bb) continue;
-      const ns = l.pos.length / 6;
-      if (extraSegs + ns > MAX_EXTRA_SEGMENTS) {
-        extrasTruncated = true;
-        continue;
-      }
-      extraSegs += ns;
       appendLines(lineBucket(slot, l.cls, l.layer >= 0 ? l.layer : layerHere, farCell(l.pos, m)), l, m, node, ents, placements);
     }
     release(ents, p);
@@ -3495,8 +3473,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   if (cycles) warnings.push(`자기 자신을 품거나 너무 깊은 인스턴스 ${cycles.toLocaleString('en-US')}개를 건너뛰었습니다`);
   if (truncated)
     warnings.push(`형상이 너무 커서(펼친 면 정점 ${MAX_OUTPUT_VERTICES.toLocaleString('en-US')}개 한도) 일부만 그렸습니다`);
-  if (linesTruncated)
-    warnings.push(`모서리가 너무 많아(선분 ${MAX_OUTPUT_SEGMENTS.toLocaleString('en-US')}개 한도) 일부 모서리는 그리지 않았습니다`);
   if (placementsStopped)
     warnings.push(
       `인스턴스 배치가 너무 많아(${maxPlacements.toLocaleString('en-US')}번 한도) 일부만 그렸습니다 — 서로를 여러 번 품는 컴포넌트 정의가 있을 수 있습니다`,
@@ -3541,7 +3517,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const modelDicts = model.properties || model.root.attrs ? { ...(model.properties ?? {}), ...(model.root.attrs ?? {}) } : undefined;
   const modelAttrs = pool.add(modelDicts);
   if (modelAttrs >= 0) parts.modelAttrs = modelAttrs;
-  if (truncated || linesTruncated || placementsStopped) parts.limited = true;
+  if (truncated || placementsStopped) parts.limited = true;
   if (min[0] <= max[0]) parts.bounds = { min, max };
   if (extras) parts.extras = { soft: softIds, hidden: hiddenIds, softSegments, hiddenFaces, hiddenSegments };
 
