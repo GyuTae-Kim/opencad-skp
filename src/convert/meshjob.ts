@@ -9,15 +9,20 @@
  * - 들어가지 않는 것: 숨긴 형상·부드러운 모서리·꺼진 태그(폴더)·숨긴 개체(장면이 다시 보이는 것 포함 — 처음 열 때 꺼짐), 모서리·주석 선분(삼각형이 아니다),
  *   그림(SketchUp Image — 519차: SketchUp STL 내보내기(SketchUp/sketchup-stl exporter.rb find_faces)는 면·그룹·컴포넌트만 담고 그림은 건너뛴다. OBJ도 같은 삼각형).
  * - 알림은 앱 열기와 같은 것(worker/notice.ts): 옛 판(unsupported)·그릴 것 없음(empty)은 결과 없이, 일부만 읽은 파일(notice)은 결과와 함께.
+ *   525차: 해석기 경고 줄(정의를 찾지 못한 인스턴스·자기 자신을 품는 인스턴스·잘린 꾸러미 목록 등 — 앱 열기 정보 탭 경고 칸과 같은 글)도 결과(warnings)와 함께.
+ *   전에는 손상·한도 표시가 없는 경고는 넘기지 않아 컴포넌트가 빠진 STL도 결과 줄이 말없이 「완료」였고, 손상 알림은 까닭 한 줄만 보였다.
+ *   알림 글에 이미 든 줄은 뺀다. 그림·무늬 손질 경고(앱 열기만 더한다 — parse.worker.ts open)는 없다: STL·OBJ는 그림·무늬를 담지 않는다(519차).
  * - 머리 글(STL 80바이트 머리·OBJ 첫 줄 주석)은 「OpenCAD SketchUp viewer - 이름 - units mm」(OBJ는 모형 단위도).
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import { readUtf16String } from '../header';
 import { HEAD_BYTES } from '../range';
+import { plainText } from '../app/filetext';
 import { fmtCount } from '../app/format';
 import { openingMeshes } from '../app/tagnodes';
 import { sceneHasGeometry, type MeshFormat, type MeshResult } from '../app/protocol';
 import { mmPerSceneUnit } from '../app/units';
+import { warningParts } from '../app/warntext';
 import { damageNotice, emptySceneNotice, unsupportedNotice } from '../worker/notice';
 import { farShift, meshesToObj, meshesToStl, triCount } from './meshfile';
 
@@ -75,5 +80,8 @@ export function sceneToMeshFile(scene: Scene3d, name: string, format: MeshFormat
     const u = new TextEncoder().encode(meshesToObj(meshes, modelUnit ? `${head} - model units ${modelUnit}` : head, scale));
     data = u.byteLength === u.buffer.byteLength ? (u.buffer as ArrayBuffer) : u.slice().buffer;
   }
-  return { ...base, data, triangles, meshes: meshes.length, ...(notice ? { notice } : {}) };
+  // 525차: 해석기 경고 줄(정보 탭과 같은 warningParts 꼴) — 알림 글에 이미 든 줄(손상·한도 까닭)은 빼고
+  const told = new Set(notice ? plainText(notice.text).split('\n') : []);
+  const warnings = (scene.warnings ?? []).filter((w) => !told.has(w)).map(warningParts);
+  return { ...base, data, triangles, meshes: meshes.length, ...(notice ? { notice } : {}), ...(warnings.length ? { warnings } : {}) };
 }

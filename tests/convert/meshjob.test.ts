@@ -7,17 +7,20 @@
  * - 알림은 앱 열기와 같은 것(빈 모형·SketchUp 아님·0바이트), 선만 있는 모형은 삼각형 0, SketchUp이 아닌 큰 파일은 머리 덩이만 읽는다
  * - 519차: 그림(SketchUp Image)은 STL·OBJ에 넣지 않는다(SketchUp STL 내보내기 — SketchUp/sketchup-stl exporter.rb find_faces는 면·그룹·컴포넌트만 담고 그림은 건너뛴다).
  *   앱 화면(처음 보이는 그물)에는 그대로. 모형 바로 아래·그룹 안 그림(두 꼴 — tests/twowriters), 나누지 않은 깊은 그림(해석기 buildSceneParts — 나눔 한도 1)
+ * - 525차: 해석기 경고 줄(정의를 찾지 못한 인스턴스·자기 자신을 품는 인스턴스·잘린 파일의 경고 여럿)이 결과(warnings — 정보 탭과 같은 warningParts 꼴)에 — 앱 열기(ParseClient.open)의
+ *   정보 탭 경고 칸과 견주어 꼭 한 번씩(알림 글에 든 까닭 줄은 되풀이하지 않는다)
  * 모형은 시험용 쓰기 도구(tests/build — skpFile·modelDat, tests/twowriters)로 메모리에서 만든다(저장소에 실제 SketchUp 파일을 두지 않는다).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Scene3d } from 'opencad-viewer3d/types';
-import { edge, entities, face, modelDat, skpFile, vertex, type TagSpec } from '../build';
+import { edge, entities, face, IDENTITY13, instance, modelDat, skpFile, vertex, type TagSpec } from '../build';
 import { skpFileToScene } from '../../src/index';
 import { HEAD_BYTES } from '../../src/range';
 import { createDoc, itemVisible, tagHidden } from '../../src/app/doc';
 import { openingMeshes } from '../../src/app/tagnodes';
 import { ParseClient } from '../../src/app/client';
 import { plainText } from '../../src/app/filetext';
+import { warningParts } from '../../src/app/warntext';
 import type { MeshResult, ParseResponse } from '../../src/app/protocol';
 import { sampleSkpBytes } from '../../src/app/sample';
 import { MeshMaker } from '../../src/convert/make';
@@ -323,5 +326,70 @@ describe("해석 워커 'mesh' 요청과 변환기", () => {
     const w = live!;
     maker.release();
     expect(w.terminated).toBe(true);
+  });
+});
+
+// ───────────────────────── 525차: 해석기 경고 줄 ─────────────────────────
+
+describe('525차: 변환 결과에 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글)', () => {
+  /** 정의 번호 999,999(없는 정의)를 가리키는 컴포넌트 하나를 놓은 상자 — 해석기는 그 인스턴스를 건너뛰고 경고만 남긴다(손상 표시 없음) */
+  const missingDef = (): Uint8Array => skpFile(modelDat({ root: entities(undefined, { ...box(10), components: [instance(id(), 999_999, IDENTITY13)] }) }));
+  /** 자기 자신을 품는 정의(상자 + 자기 인스턴스)를 놓은 모형 — 해석기는 고리를 끊고 경고만 남긴다 */
+  function selfNested(): Uint8Array {
+    const def = id();
+    const inner = entities(def, { ...box(5), components: [instance(id(), def, [1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0, 1])] });
+    return skpFile(modelDat({ definitions: [{ name: '고리', entities: inner }], root: entities(undefined, { ...box(10, { at: 40 }), components: [instance(id(), def, IDENTITY13)] }) }));
+  }
+
+  it('실제 해석 워커: 앱 열기(ParseClient.open — 정보 탭 경고 칸 = 장면 warnings)와 변환기(MeshMaker)를 파일 넷으로 견준다 — 앱 경고 줄이 결과 줄 아래(알림 글 + 경고 줄)에 꼭 한 번씩', async () => {
+    const maker = new MeshMaker();
+    const sample = sampleSkpBytes();
+    // 예제 집의 model.dat는 파일 끝 가까이라 앞 90 %까지는 형상이 없다(그릴 것 없음 알림) — 앞 95 %는 형상 일부와 손상 경고 다섯
+    const cases: [string, Uint8Array][] = [
+      ['상자.skp', fileOf(root(box(10)))],
+      ['빠진 정의.skp', missingDef()],
+      ['고리.skp', selfNested()],
+      ['앞 95%.skp', sample.slice(0, Math.floor(sample.length * 0.95))],
+    ];
+    const seen: Record<string, { app: string[]; cv: string[]; triangles: number; damaged: boolean }> = {};
+    for (const [name, bytes] of cases) {
+      // 이 시험의 가짜 워커는 마지막에 만든 것 하나만 답을 받는다 — 열기는 지문(결과 뒤에 온다)까지 받고 놓은 뒤 변환기를 부른다
+      const client = new ParseClient();
+      const opened = await client.open(name, new Blob([bytes as BlobPart]));
+      await opened.print;
+      client.dispose();
+      const app = opened.scene.warnings ?? [];
+      const out = await maker.make(new File([bytes as BlobPart], name), { format: 'stl' }, () => {});
+      maker.release();
+      const cv = [...(out.notice ? plainText(out.notice.text).split('\n') : []), ...(out.warnings ?? []).map(plainText)];
+      seen[name] = { app, cv, triangles: out.triangles, damaged: !!out.notice };
+      // 결과 줄의 경고 줄은 정보 탭과 같은 조각(warningParts — 끝의 꾸러미 항목 이름은 파일 글)
+      for (const w of out.warnings ?? []) expect(app.map(warningParts)).toContainEqual(w);
+    }
+    // 앱 경고 줄마다 결과 줄 아래 몇 번 보이나(1이 아니면 어긋남 — 전에는 손상 표시 없는 경고는 0, 손상 알림은 까닭 한 줄만)
+    const missed = Object.entries(seen).flatMap(([name, r]) => r.app.filter((w) => r.cv.filter((c) => c === w).length !== 1).map((w) => `${name}: ${w}`));
+    expect(missed).toEqual([]);
+    expect(seen['상자.skp']).toEqual({ app: [], cv: [], triangles: 12, damaged: false });
+    expect([seen['빠진 정의.skp']!.app, seen['빠진 정의.skp']!.triangles, seen['빠진 정의.skp']!.damaged]).toEqual([['정의를 찾지 못한 인스턴스 1개를 건너뛰었습니다'], 12, false]);
+    expect(seen['고리.skp']!.app.some((w) => w.startsWith('자기 자신을 품거나 너무 깊은 인스턴스'))).toBe(true);
+    expect(seen['고리.skp']!.damaged).toBe(false);
+    // 잘린 파일: 손상 알림(까닭 한 줄) 말고도 경고가 더 있다 — 그 줄들도 결과 줄 아래에(알림의 까닭 줄은 되풀이하지 않는다)
+    const cut = seen['앞 95%.skp']!;
+    expect(cut.damaged).toBe(true);
+    expect(cut.app.length).toBeGreaterThan(1);
+    expect(cut.triangles).toBeGreaterThan(0);
+  });
+
+  it('워커 결과: 경고가 없으면 warnings 칸이 없고(옮길 것 없음), 알림 글에 든 까닭 줄은 경고 줄에서 뺀다 — STL·OBJ 같음', async () => {
+    const clean = sceneToMeshFile(await sceneOf(fileOf(root(box(10)))), 'a.skp', 'obj');
+    expect(Object.keys(clean).sort()).toEqual(['data', 'meshes', 'modelUnit', 'triangles']);
+    const sample = sampleSkpBytes();
+    const scene = await sceneOf(sample.slice(0, Math.floor(sample.length * 0.95)), 'c.skp');
+    for (const format of ['stl', 'obj'] as const) {
+      const r = sceneToMeshFile(scene, 'c.skp', format);
+      const told = plainText(r.notice!.text).split('\n');
+      expect((r.warnings ?? []).map(plainText)).toEqual(scene.warnings!.filter((w) => !told.includes(w)));
+      expect(scene.warnings!.filter((w) => told.includes(w))).toHaveLength(1);
+    }
   });
 });
