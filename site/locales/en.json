@@ -559,7 +559,6 @@
   "무늬 상자": "Textured box",
   "무늬 없음": "No textures",
   "무늬 위치 행렬을 뒤집을 수 없는 면 {0}개는 기본 투영으로 칠했습니다": "Faces painted with the default projection because their texture position matrix cannot be inverted: {0}",
-  "무늬 재질이 너무 많아({0}개 한도) {1}개는 평균색으로 그렸습니다": "Too many texture materials (limit {0}); drawn in their average color: {1}.",
   "무늬 핀": "Texture pins",
   "무늬(텍스처) 재질 — 3D에 무늬 그림을 입혔습니다": "Texture material — the texture image is applied in 3D",
   "무늬(텍스처) 재질 — 무늬 그림을 쓸 수 없어(없거나 한도를 넘음) 3D에서는 무늬의 평균색으로 보입니다": "Texture material — the texture image cannot be used (missing or over the limit), so it appears in 3D as the average color of the texture",

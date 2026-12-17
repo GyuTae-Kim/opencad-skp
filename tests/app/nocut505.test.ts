@@ -9,6 +9,8 @@
  *     태그 탭 목록은 처음 2,000줄 뒤 「… n개 더 보기」로 끝까지(누른 단면이 다시 그려도 그 자리에 그대로).
  * 514차 (ㅁ) 문자·치수·보조선: 해석기가 각 2만 개에서 멈춰(경고 글뿐) 그 뒤 것은 라벨·태그 탭의 수·선 어디에도 없었고, 보조선이 2만 개를 채우면 보조점은
  *     하나도 담지 않았다 — 모두 담고, 끝 글도 그 자리를 보면 라벨로 놓인다.
+ * 515차 (ㅂ) 긴 글: 라벨(annotations.ts)이 문자·치수 글을 2,000자에서 자르고 「…」를 붙여, 그 뒤는 화면 라벨·그림 저장 어디에도 없었다(문자는 고를 수 없어
+ *     다른 칸에도 없음) — 글 전체를 라벨로.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FOV } from 'opencad-viewer3d/camera';
@@ -17,6 +19,7 @@ import { SkpViewerApp } from '../../src/app/app';
 import { createDoc, type Selection, type SkpDoc } from '../../src/app/doc';
 import { isSplit } from '../../src/app/tree';
 import { ATTR_DICT_LIMIT, ATTR_KEY_LIMIT } from '../../src/app/entity';
+import { labelOps } from '../../src/app/exportimage';
 import { frameFor } from '../../src/app/overlay';
 import { LIST_LIMIT } from '../../src/app/panel';
 import { skpToScene } from '../../src/index';
@@ -50,6 +53,9 @@ const SECTIONS = 2_600;
 /** 514차: 모형 바로 아래 문자·선형 치수·보조선 수(옛 한도 2만을 넘음)와 그 뒤 보조점 수 */
 const ANN = 20_050;
 const GUIDE_POINTS = 50;
+/** 515차: 긴 문자의 줄 수(줄마다 27자 — 모두 2,000자를 훨씬 넘음)와 글을 바꾼 선형 치수 글의 자 수 */
+const LONG_LINES = 300;
+const DIM_CHARS = 3_000;
 
 interface Inner {
   doc: SkpDoc | null;
@@ -111,6 +117,18 @@ function annotationDoc(): SkpDoc {
   ];
   const bytes = skpFile(modelDat({ root: entities(undefined, { ...tri, extra }) }));
   return createDoc('annotations.skp', bytes.length, { scene: skpToScene(bytes, { name: 'annotations.skp', outline: true }), ms: 1 });
+}
+
+/** 515차: 삼각형 하나와 긴 문자 하나(원점)·글을 바꾼 선형 치수 하나(x 10,000인치 — 큰 글 상자와 겹쳐 숨지 않게 따로 본다) */
+const longText = Array.from({ length: LONG_LINES }, (_, i) => `줄 ${pad(i)} ${'x'.repeat(20)}`).join('\n');
+const dimText = `${'치'.repeat(DIM_CHARS - 1)}끝`;
+function longTextDoc(): SkpDoc {
+  const extra = [
+    texts([{ id: 40_000, text: longText, point: dimPoint(1, [0, 0, 0]), leaderType: 0 }]),
+    linearDims([{ id: 40_001, text: dimText, start: dimPoint(1, [FAR / 10, 0, 0]), end: dimPoint(1, [FAR / 10 + 1, 0, 0]), offset: 0.5 }]),
+  ];
+  const bytes = skpFile(modelDat({ root: entities(undefined, { ...tri, extra }) }));
+  return createDoc('long.skp', bytes.length, { scene: skpToScene(bytes, { name: 'long.skp', outline: true }), ms: 1 });
 }
 
 describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
@@ -282,5 +300,27 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
     const end = s.texts.at(-1)!.point!;
     l.paint(frameFor({ target: [end[0], end[1], end[2]], distance: 5 / Math.tan(DEFAULT_FOV / 2), yaw: 0, pitch: Math.PI / 2, projection: 'orthographic', fovY: DEFAULT_FOV }, 800, 600));
     expect(l.placements.map((p) => l.itemList[p.item]!.text)).toContain(`T${ANN - 1}`);
+  });
+
+  it(`515차 (ㅂ) 긴 글: 문자 ${LONG_LINES}줄(${longText.length.toLocaleString('en-US')}자)·치수 글 ${DIM_CHARS.toLocaleString('en-US')}자 — 화면 라벨과 그림 저장 명령은 글 전체`, async () => {
+    const s = longTextDoc();
+    await a.setDoc(s);
+    // 해석기는 전에도 글 전체를 넘겼다 — 라벨 자료가 2,000자 + 「…」였다
+    expect([s.texts[0]!.text, s.dimensions[0]!.text]).toEqual([longText, dimText]);
+    const l = a.labels!;
+    expect(l.itemList.map((it) => it.text.length)).toEqual([longText.length, DIM_CHARS]);
+    expect(l.itemList.map((it) => it.text)).toEqual([longText, dimText]);
+    // 그 자리를 내려다보면(평행 투영) 그 라벨이 놓이고, 화면 라벨 글과 그림 저장 명령의 줄도 글 전체
+    const look = (x: number): { lines: string[]; shown: string[] } => {
+      l.paint(frameFor({ target: [x, 0, 0], distance: 50 / Math.tan(DEFAULT_FOV / 2), yaw: 0, pitch: Math.PI / 2, projection: 'orthographic', fovY: DEFAULT_FOV }, 800, 600));
+      const shown = [...document.querySelectorAll<HTMLElement>('.anno-label')].filter((el) => el.style.display !== 'none').map((el) => el.textContent ?? '');
+      const ops = labelOps(l.placements, l.itemList);
+      expect(ops).toHaveLength(1);
+      return { lines: ops[0]!.lines, shown };
+    };
+    const t = look(0);
+    expect([t.shown, t.lines.length, t.lines.at(-1)]).toEqual([[longText], LONG_LINES, `줄 ${pad(LONG_LINES - 1)} ${'x'.repeat(20)}`]);
+    const m = look(FAR / 10);
+    expect([m.shown, m.lines]).toEqual([[dimText], [dimText]]);
   });
 });

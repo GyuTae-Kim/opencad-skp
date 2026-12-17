@@ -66,7 +66,6 @@ describe('405차 — 파일 크기 배열의 펼침 인자', () => {
       ['src/app/measure.ts', 'rects.push(...covers())', '화면 사각형 몇 개'],
       ['src/app/skpwrite.ts', 'parts.push(...o.extra)', '내장 표본(sample.ts)만 씀'],
       ['src/app/skpwrite.ts', 'parts.push(...o.sections)', '내장 표본(sample.ts)만 씀'],
-      ['src/app/exporter.ts', 'Math.max(...op.lines.map((l) => g.measureText(l).width))', '주석 글은 2000자로 자름(annotations.ts MAX_TEXT_CHARS)'],
     ];
     const SPREAD = /\b(?:push|unshift|max|min|fromCharCode)\(\.\.\./;
     const APPLY = /\.(?:push|unshift|max|min|fromCharCode)\.apply\(/;
@@ -87,6 +86,7 @@ describe('405차 — 파일 크기 배열의 펼침 인자', () => {
     const left = found.filter((l) => !ALLOWED.some(([f, s]) => l.startsWith(`${f} `) && l.includes(s)));
     expect(left, left.join('\n')).toEqual([]);
     expect(found).toHaveLength(ALLOWED.length);
-    for (const gone of ['keys.push(...hiddenKeys)', 'rows.push(...map.values())', 'refs.push(...mine)', 'Math.max(...fs.map(']) expect(found.filter((l) => l.includes(gone))).toEqual([]);
+    // 515차: 그림 저장의 라벨 줄 폭(exporter.ts drawLabels) — 라벨 글을 2,000자에서 자르지 않게 되어 줄 수가 파일 몫이라 고리로
+    for (const gone of ['keys.push(...hiddenKeys)', 'rows.push(...map.values())', 'refs.push(...mine)', 'Math.max(...fs.map(', 'Math.max(...op.lines']) expect(found.filter((l) => l.includes(gone))).toEqual([]);
   });
 });

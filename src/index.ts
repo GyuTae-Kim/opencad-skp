@@ -107,8 +107,6 @@ export interface SkpOptions {
    * 그 재질 그물(앞면 무늬 좌표를 단 것)에 normalTexture·roughnessTexture·metallicTexture·occlusionTexture를 단다. 그림 없이 값만 켠 칸(roughness·metallic)은 주지 않아도 단다
    */
   pbrTextures?: SkpImages['pbr'];
-  /** 무늬를 입힐 재질 수 한도(기본 MAX_SKP_TEXTURES — 넘는 재질은 평균색) */
-  maxTextures?: number;
   /** 무늬 좌표를 다는 정점 수 한도(기본 scene.ts MAX_UV_VERTICES) */
   maxUvVertices?: number;
   /**
@@ -140,9 +138,6 @@ function releaseFile(bytes: Uint8Array): void {
     /* 떼어 놓을 수 없는 버퍼는 그대로 둔다 */
   }
 }
-
-/** 무늬를 입힐 재질 수 기본 한도 */
-export const MAX_SKP_TEXTURES = 256;
 
 /** 무늬 그림 정보(meta.textures) — 화면(워커)이 그림을 풀어 알파를 재거나 색을 바꿀 때 쓴다 */
 export interface SkpTextureInfo {
@@ -210,7 +205,7 @@ function startScene(bytes: Uint8Array, opts: SkpOptions): Start | Scene3d {
 
 /** SketchUp 2020 이하: 객체 직렬화 하나(꾸러미·압축 없음). 무늬 그림을 먼저 꺼냈으면(readSkpImages) 그때 읽은 모형을 쓴다 */
 function readMfcPackage(bytes: Uint8Array, st: Start, opts: SkpOptions): Package | Scene3d {
-  const { name, header, meta, warnings, progress } = st;
+  const { name, header, meta, progress } = st;
   try {
     let res = takeMfcResult(bytes);
     if (!res) {
@@ -219,7 +214,7 @@ function readMfcPackage(bytes: Uint8Array, st: Start, opts: SkpOptions): Package
       rememberMfcImages(bytes, res.images);
     }
     if (opts.releaseBytes) releaseFile(bytes);
-    return { model: res.model, materials: res.materials, styles: res.styles, damaged: false, texImages: textureImages(res.materials, opts, warnings) };
+    return { model: res.model, materials: res.materials, styles: res.styles, damaged: false, texImages: textureImages(res.materials, opts) };
   } catch (e) {
     if (e instanceof MfcRefused) {
       // 화면이 "아직 못 읽는 판" 안내를 띄우는 표시
@@ -620,7 +615,7 @@ interface OpenPackage {
 }
 
 /** 2021+ 꾸러미(ZIP): 목록과 material.xml·style.xml·무늬 그림. 꾸러미나 model.dat를 찾지 못하면 경고와 빈 장면 */
-function openZipPackage(bytes: Uint8Array, st: Start, opts: Pick<SkpOptions, 'textures' | 'maxTextures'>): OpenPackage | Scene3d {
+function openZipPackage(bytes: Uint8Array, st: Start, opts: Pick<SkpOptions, 'textures'>): OpenPackage | Scene3d {
   let found: FoundZip;
   try {
     st.progress(0.05, '꾸러미(ZIP) 목록 읽는 중');
@@ -637,7 +632,7 @@ type FoundZip = ReturnType<typeof findSkpZipItems>;
  * 꾸러미 목록(found)에서 재질·스타일을 읽는다(openZipPackage의 목록 뒤 — 항목 내용은 내어 받는다: runZipReads·range.ts).
  * plan을 주면 내어 받을 항목 차례(목록 차례의 스타일·재질 XML — 아래 고리와 같은 거르기)를 먼저 알린다(48차 — range.ts가 읽기를 앞질러 보낸다)
  */
-function* packageReads(found: FoundZip, st: Start, opts: Pick<SkpOptions, 'textures' | 'maxTextures'>, plan?: (items: readonly ZipItem[]) => void): ZipReads<OpenPackage | Scene3d> {
+function* packageReads(found: FoundZip, st: Start, opts: Pick<SkpOptions, 'textures'>, plan?: (items: readonly ZipItem[]) => void): ZipReads<OpenPackage | Scene3d> {
   const { name, meta, warnings, progress } = st;
   const materials = new Map<string, SkpMaterialInfo>();
   /** 무늬를 입힐 재질 폴더 → 그림 */
@@ -696,7 +691,7 @@ function* packageReads(found: FoundZip, st: Start, opts: Pick<SkpOptions, 'textu
       const m = MATERIAL_XML.exec(item.name);
       if (m) folders.push(m[1]!);
     }
-    for (const [k, v] of textureImages(materials, opts, warnings, folders)) texImages.set(k, v);
+    for (const [k, v] of textureImages(materials, opts, folders)) texImages.set(k, v);
     return { modelItem, salvaged: found.salvaged, materials, styles, damaged, texImages };
   } catch (e) {
     if (isOutOfMemory(e)) throw e;
@@ -837,27 +832,19 @@ async function streamPackageModel(
 }
 
 /**
- * 무늬를 입힐 재질 폴더 → 그림. 무늬 정보(크기)가 있고 그림을 받은 재질만, 폴더 차례(2021+는 꾸러미 차례, 2020 이하는 재질 차례)대로
- * maxTextures개까지(넘는 재질은 평균색으로 그리고 경고). 2020 이하의 폴더는 재질 열쇠(readSkpImages가 같은 열쇠로 그림을 꺼낸다)
+ * 무늬를 입힐 재질 폴더 → 그림. 무늬 정보(크기)가 있고 그림을 받은 재질 모두(폴더 차례 — 2021+는 꾸러미 차례, 2020 이하는 재질 차례).
+ * 2020 이하의 폴더는 재질 열쇠(readSkpImages가 같은 열쇠로 그림을 꺼낸다).
+ * 515차: 수로 자르지 않는다 — 전에는 256개(MAX_SKP_TEXTURES) 뒤 재질은 평균색과 경고뿐이라 그 무늬는 볼 길이가 없었다. 그림 바이트는 그림 꺼내기(images.ts 한도 안)가
+ * 이미 들고 재질 목록 견본으로도 넘기는 같은 배열이고, GPU 몫은 코어 무늬 예산(textureSides — 모두를 같은 비로 줄임)이 맡는다(잰 값은 README 515차)
  */
-function textureImages(
-  materials: ReadonlyMap<string, SkpMaterialInfo>,
-  opts: Pick<SkpOptions, 'textures' | 'maxTextures'>,
-  warnings: string[],
-  folders: Iterable<string> = materials.keys(),
-): Map<string, TexImage> {
+function textureImages(materials: ReadonlyMap<string, SkpMaterialInfo>, opts: Pick<SkpOptions, 'textures'>, folders: Iterable<string> = materials.keys()): Map<string, TexImage> {
   const out = new Map<string, TexImage>();
   if (!opts.textures?.length) return out;
   const byFolder = new Map(opts.textures.map((t) => [t.folder, t] as const));
-  const max = opts.maxTextures ?? MAX_SKP_TEXTURES;
-  let skipped = 0;
   for (const folder of folders) {
     const img = byFolder.get(folder);
-    if (!materials.get(folder)?.texture || !img || out.has(folder)) continue;
-    if (out.size >= max) skipped++;
-    else out.set(folder, img);
+    if (materials.get(folder)?.texture && img && !out.has(folder)) out.set(folder, img);
   }
-  if (skipped) warnings.push(`무늬 재질이 너무 많아(${max}개 한도) ${skipped.toLocaleString('en-US')}개는 평균색으로 그렸습니다`);
   return out;
 }
 
