@@ -56,8 +56,9 @@ const CASES: [string, string, string, LaunchRequest][] = [
   // (가) 값 자체의 깨진 퍼센트(%E0%A4%A): URLSearchParams가 U+FFFD로 풀고, 주소 끝 이름은 풀 수 없어 그대로
   ['?open= 깨진 퍼센트', '?open=%E0%A4%A', BASE, { kind: 'url', url: `${BASE}%EF%BF%BD%A`, name: '%EF%BF%BD%A' }],
   ['?shared= 깨진 퍼센트', '?shared=%E0%A4%A', BASE, { kind: 'shared', key: `${REPLACEMENT}%A` }],
-  // (마) 주소 끝 이름의 경로 글자: 풀어 쓴 이름(문서 이름 — 글로만, 그림 저장 이름은 exportFileName이 거른다)
-  ['주소 끝 경로 글자', '?open=/a%252Fb%255Cc.skp', BASE, { kind: 'url', url: `${ROOT}a%2Fb%5Cc.skp`, name: 'a/b\\c.skp' }],
+  // (마) 주소 끝 이름의 경로 글자: 풀어 쓴 이름(문서 이름 — 글로만, 그림 저장 이름은 exportFileName이 거른다).
+  // 524차: 푼 뒤 마지막 마디(format.ts downloadName — 자동화 API·서버 이름과 한 규칙, openpaths523 524차 ①). 전에는 a/b\c.skp
+  ['주소 끝 경로 글자', '?open=/a%252Fb%255Cc.skp', BASE, { kind: 'url', url: `${ROOT}a%2Fb%5Cc.skp`, name: 'c.skp' }],
   // (나) 언어 쪽: 쪽의 기준 주소(언어 쪽 HTML은 <base href="../"> — document.baseURI = 앱 뿌리)로 풀면 한국어 쪽과 같은 파일,
   // 지금 주소(location.href — /en/)로 풀면 /en/ 아래 없는 파일(main.ts는 앞의 것을 넘겨야 한다 — 아래 소스 글)
   ['언어 쪽 — 쪽 기준 주소', '?open=samples/a.skp', BASE, { kind: 'url', url: `${BASE}samples/a.skp`, name: 'a.skp' }],

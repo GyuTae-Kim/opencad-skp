@@ -41,8 +41,8 @@ const SITES: Record<string, number> = {
   'app/format.ts': 1,
   // 처음 언어·처음 제목 원문·언어 바꾸기 주소·주소 바꾸기
   'app/i18n.ts': 4,
-  // 물음 풀기(URLSearchParams 둘)·주소 끝 이름 풀기
-  'app/launch.ts': 3,
+  // 물음 풀기(URLSearchParams 둘). 524차 −1: 주소 끝 이름 풀기는 format.ts downloadName으로(자동화 API·서버 이름과 한 규칙 — 그쪽 try 안 한 줄)
+  'app/launch.ts': 2,
   // 시작 물음 넘기기. 485차 +1: 처음 쪽 주소(startUrl — 설치 앱 첫 시작의 같은 targetURL을 한 번 건너뛸 기준, 견주기만)
   'app/main.ts': 2,
 };
