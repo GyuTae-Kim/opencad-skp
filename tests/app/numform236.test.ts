@@ -162,7 +162,6 @@ const BOUNDED: [file: string, expr: string, limit: number, why: string][] = [
   ['app/vcb.ts', 'l', MAX_GUIDE_LINES, '측정값 칸 안내선 지우기'],
   ['app/panel.ts', 'MAX_FILE_SECTIONS', MAX_SECTION_PLANES, '한 번에 쓰는 파일 단면'],
   ['scene.ts', 'MAX_BILLBOARDS', constOf('scene.ts', 'MAX_BILLBOARDS'), '카메라를 보는 컴포넌트 한도'],
-  ['scene.ts', 'MAX_REVEAL_NODES', constOf('scene.ts', 'MAX_REVEAL_NODES'), '장면에서 다시 보이는 숨긴 노드 한도'],
 ];
 
 describe('소스: 셈 낱말 앞에 날 수를 넣는 자리', () => {

@@ -15,6 +15,7 @@ import { dropTexture, needsDecode, prepareSceneTextures, usesAlpha } from '../sr
 import { textureLimitsFor } from '../src/app/texlimits';
 import { IDENTITY13, edge, entities, face, flagUtf8Names, instance, materialXml, modelDat, pngRgb, skpFile, type TextureMapOpts, vertex } from './build';
 import { faceAt } from '../src/entities';
+import { vffOf, type Model, type V } from './twowriters';
 
 const TILE_A = { w: 10, h: 20 };
 const TILE_B = 5;
@@ -417,6 +418,26 @@ describe('장면의 무늬 좌표', () => {
     expect(few.meshes.filter((m) => m.uvs).length).toBe(1);
     expect(few.textures!.length).toBe(1);
     expect(few.warnings!.some((w) => w.includes('정점'))).toBe(true);
+  });
+
+  it('516차: 무늬 면 정점이 600만(옛 기본 한도)을 넘어도 모두 무늬로 — 넘는 묶음이 평균색이던 것', () => {
+    // 무늬 재질 격자 100×100(1만 면, 장면 정점 4만)을 160번 놓음 = 무늬 면 정점 640만(고치기 전: 600만만 무늬, 40만은 평균색과 경고)
+    const G = 100;
+    const pts: V[] = [];
+    for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) pts.push([i, j, 0]);
+    const faces = Array.from({ length: G * G }, (_, k) => {
+      const a = Math.floor(k / G) * (G + 1) + (k % G);
+      return { loops: [[a, a + 1, a + G + 2, a + G + 1]], mat: 0 };
+    });
+    const model: Model = {
+      materials: [{ name: '나무', rgb: [140, 100, 60], texture: { file: 'wood.png', width: 12, height: 6, avg: [140, 100, 60] } }],
+      defs: [{ name: '격자', kind: 'component', ents: { pts, faces } }],
+      root: { insts: Array.from({ length: 160 }, (_, i) => ({ kind: 'component' as const, def: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1, (i % 20) * 110, Math.floor(i / 20) * 110, 0, 1] })) },
+    };
+    const b = vffOf(model);
+    const s = skpToScene(b, { name: 'big.skp', textures: readSkpImages(b).materials });
+    const verts = (list: Mesh3d[]): number => list.reduce((n, m) => n + m.positions.length / 3, 0);
+    expect([verts(s.meshes), verts(s.meshes.filter((m) => m.uvs && m.texture)), (s.warnings ?? []).filter((w) => w.includes('무늬를 입힐'))]).toEqual([6_400_000, 6_400_000, []]);
   });
 });
 

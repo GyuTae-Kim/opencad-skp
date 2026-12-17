@@ -46,9 +46,9 @@ describe('장면이 다시 보이는 숨긴 개체', () => {
     const a = pagePlan(d.pages[0]!);
     d.revealNodes = revealNodesFor(d, a.hiddenNodes)!;
     expect(itemVisible(d, item)).toBe(true);
-    // 보기에서 그 노드를 숨기면 숨는다
-    const node = d.revealOf.get(id!)!;
-    d.hiddenNodes.add(node);
+    // 보기에서 그 노드를 숨기면 숨는다(516차부터 항목 → 그 항목에 구간이 든 노드 목록)
+    const [node] = d.revealOf.get(id!)!;
+    d.hiddenNodes.add(node!);
     expect(itemVisible(d, item)).toBe(false);
     d.hiddenNodes.clear();
     const b = pagePlan(d.pages[1]!);
@@ -57,7 +57,7 @@ describe('장면이 다시 보이는 숨긴 개체', () => {
     // 숨긴 개체를 기억하지 않는 장면은 그대로
     expect(revealNodesFor(d, null)).toBeNull();
     // 숨긴 형상 보기를 켜면 다시 보인 노드의 반투명 그림은 구간으로 숨긴다
-    d.revealNodes = new Set([node]);
+    d.revealNodes = new Set([node!]);
     d.showHidden = true;
     expect(revealGhostRanges(d).size).toBeGreaterThan(0);
     d.showHidden = false;

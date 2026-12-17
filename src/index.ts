@@ -107,7 +107,7 @@ export interface SkpOptions {
    * 그 재질 그물(앞면 무늬 좌표를 단 것)에 normalTexture·roughnessTexture·metallicTexture·occlusionTexture를 단다. 그림 없이 값만 켠 칸(roughness·metallic)은 주지 않아도 단다
    */
   pbrTextures?: SkpImages['pbr'];
-  /** 무늬 좌표를 다는 정점 수 한도(기본 scene.ts MAX_UV_VERTICES) */
+  /** 무늬 좌표를 다는 정점 수 한도(기본 없음 — 516차 전에는 600만, scene.ts BuildOptions.maxUvVertices) */
   maxUvVertices?: number;
   /**
    * 미리 푼 꾸러미 항목(이름 → 풀린 바이트, 지금은 'model.dat'만 본다). 따로 푼 것을 넘기면 해석기가 다시 풀지 않는다

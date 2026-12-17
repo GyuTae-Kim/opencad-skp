@@ -11,12 +11,14 @@
  *     하나도 담지 않았다 — 모두 담고, 끝 글도 그 자리를 보면 라벨로 놓인다.
  * 515차 (ㅂ) 긴 글: 라벨(annotations.ts)이 문자·치수 글을 2,000자에서 자르고 「…」를 붙여, 그 뒤는 화면 라벨·그림 저장 어디에도 없었다(문자는 고를 수 없어
  *     다른 칸에도 없음) — 글 전체를 라벨로.
+ * 516차 (ㅅ) 장면이 다시 보이는 숨긴 개체: 해석기가 노드 200개까지만 노드마다 따로 그물을 두어, 그 뒤 개체는 그 장면을 골라도 숨은 채였다(경고 글뿐) —
+ *     (태그, 재질) 묶음 하나에 모으고 노드 몫은 나무 구간으로 가른다(그 장면이 다시 보이지 않거나 사용자가 숨긴 노드는 구간째 숨김). 두 꼴(2021+·2020 이하) 모두.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FOV } from 'opencad-viewer3d/camera';
 import type { AnnotationLabels } from '../../src/app/annotations';
 import { SkpViewerApp } from '../../src/app/app';
-import { createDoc, type Selection, type SkpDoc } from '../../src/app/doc';
+import { createDoc, pickDeepest, selectionRanges, type Selection, type SkpDoc } from '../../src/app/doc';
 import { isSplit } from '../../src/app/tree';
 import { ATTR_DICT_LIMIT, ATTR_KEY_LIMIT } from '../../src/app/entity';
 import { labelOps } from '../../src/app/exportimage';
@@ -42,6 +44,7 @@ import {
   type AttrDictsSpec,
 } from '../build';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
+import { mfcOf, vffOf, type Model } from '../twowriters';
 
 const KEYS = 2_500;
 const DICTS = 250;
@@ -59,7 +62,14 @@ const DIM_CHARS = 3_000;
 
 interface Inner {
   doc: SkpDoc | null;
-  viewer: { getCamera(): { target: number[] }; dispose(): void } | null;
+  viewer: {
+    getCamera(): { target: number[] };
+    dispose(): void;
+    isVisible(id: string): boolean;
+    hiddenRanges(id: string): { start: number; count: number }[];
+    renderNow(): void;
+    stats: { drawCalls: number };
+  } | null;
   measureTool: { dispose(): void } | null;
   panel: { el: HTMLElement };
   ensureViewer(): Promise<boolean>;
@@ -69,6 +79,7 @@ interface Inner {
   showEntityTab(): void;
   zoomToSelection(): void;
   labels: AnnotationLabels | null;
+  applyPage(index: number): number;
 }
 
 const tri = {
@@ -129,6 +140,26 @@ function longTextDoc(): SkpDoc {
   ];
   const bytes = skpFile(modelDat({ root: entities(undefined, { ...tri, extra }) }));
   return createDoc('long.skp', bytes.length, { scene: skpToScene(bytes, { name: 'long.skp', outline: true }), ms: 1 });
+}
+
+/** 516차: 장면이 다시 보이는 모형 숨김 판 수(옛 노드 한도 200을 넘음) */
+const REVEAL = 250;
+/**
+ * 516차: 판 정의 하나를 보이는 판 하나(원점)와 모형에서 숨긴 판 REVEAL개(x = 12(k+1)인치 — 모두 원점에서 100 m 안이라 먼 칸 묶음이 없다)로 놓는다. 장면 A는 아무것도 숨기지 않고(숨긴 판이 모두 다시 보임),
+ * B는 숨긴 판을 모두, C는 짝수 번째를 숨긴다
+ */
+function revealModel(): Model {
+  const all = Array.from({ length: REVEAL }, (_, k) => k);
+  const cam = { eye: [0, -50, 10] as [number, number, number], target: [0, 0, 0] as [number, number, number], up: [0, 0, 1] as [number, number, number], perspective: true, fov: 35 };
+  return {
+    defs: [{ name: '판', kind: 'component', ents: { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]] }] } }],
+    root: { insts: [{ kind: 'component', def: 0, m: IDENTITY13, name: '보이는 판' }, ...all.map((k) => ({ kind: 'component' as const, def: 0, m: [...IDENTITY13.slice(0, 9), 12 * (k + 1), 0, 0, 1], name: `숨긴 판 ${k}`, hidden: true }))] },
+    pages: [
+      { name: 'A', camera: cam, hidden: [] },
+      { name: 'B', camera: cam, hidden: all.map((k) => ({ kind: 'instance' as const, index: k + 1 })) },
+      { name: 'C', camera: cam, hidden: all.filter((k) => k % 2 === 0).map((k) => ({ kind: 'instance' as const, index: k + 1 })) },
+    ],
+  };
 }
 
 describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
@@ -323,4 +354,76 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
     const m = look(FAR / 10);
     expect([m.shown, m.lines]).toEqual([[dimText], [dimText]]);
   });
+
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)(
+    `516차 (ㅅ) %s 꼴: 장면이 다시 보이는 숨긴 판 ${REVEAL}개 — 그 장면에서 모두 보이고 그리기 호출은 판 수만큼 늘지 않으며, 숨기는 장면·사용자가 숨긴 판은 구간째 숨는다`,
+    async (_, write) => {
+      const bytes = write(revealModel());
+      const d = createDoc('reveal.skp', bytes.length, { scene: skpToScene(bytes, { name: 'reveal.skp', outline: true, extras: true }), ms: 1 });
+      await a.setDoc(d);
+      const s = d.scene;
+      const revealMeshes = s.meshes.filter((m) => m.id.startsWith('skp-reveal-'));
+      const revealIds = new Set([...revealMeshes, ...s.lines.filter((l) => l.id.startsWith('skp-reveal-'))].map((x) => x.id));
+      const items = (s.meta as { revealItems?: { node: number; ids: string[] }[] }).revealItems ?? [];
+      // 해석기: 숨긴 판마다 노드 하나(전에는 200개까지), 그림은 그물·모서리 묶음 하나씩을 함께 쓴다(전에는 노드마다 둘). 한도 경고 없음
+      expect([items.length, revealIds.size, items.every((r) => r.ids.length === 2 && r.ids.every((id) => revealIds.has(id))), (s.warnings ?? []).filter((w) => w.includes('다시 보이는'))]).toEqual([
+        REVEAL,
+        2,
+        true,
+        [],
+      ]);
+      const v = a.viewer!;
+      // 판 k의 왼쪽 끝 x = 12(k + 1)인치 — 장면 단위는 다시 보이기 그물의 가장 작은 x(판 0)로 잰다
+      let unit = Infinity;
+      for (const m of revealMeshes) for (let i = 0; i < m.positions.length; i += 3) unit = Math.min(unit, m.positions[i]! / 12);
+      /** 삼각형이 덮는 판 번호(삼각형의 가장 작은 x = 그 판의 왼쪽 끝 — 사각형을 나눈 두 삼각형 모두 왼쪽 꼭짓점을 하나는 든다) */
+      const squareOf = (m: (typeof revealMeshes)[number], t: number): number => {
+        let x = Infinity;
+        for (let k = 0; k < 3; k++) x = Math.min(x, m.positions[m.indices![3 * t + k]! * 3]!);
+        return Math.round(x / (12 * unit)) - 1;
+      };
+      /** 지금 보이는 다시 보이기 삼각형이 덮는 판 번호(숨긴 구간은 빼고) */
+      const shown = (): number[] => {
+        const out = new Set<number>();
+        for (const m of revealMeshes) {
+          if (!v.isVisible(m.id)) continue;
+          const hid = v.hiddenRanges(m.id);
+          for (let t = 0; t < m.indices!.length / 3; t++) if (!hid.some((r) => t >= r.start && t < r.start + r.count)) out.add(squareOf(m, t));
+        }
+        return [...out].sort((p, q) => p - q);
+      };
+      const draws = (): number => {
+        v.renderNow();
+        return v.stats.drawCalls;
+      };
+      const all = Array.from({ length: REVEAL }, (_, k) => k);
+      const odd = all.filter((k) => k % 2 === 1);
+      const base = draws();
+      expect(shown()).toEqual([]);
+      // A: 숨긴 판 모두(전에는 앞 200개) — 그리기 호출은 그물·모서리 묶음 몫만 는다(전에는 판 200개에 +216)
+      a.applyPage(0);
+      expect(shown()).toEqual(all);
+      expect(draws() - base).toBeLessThan(10);
+      // B: 모두 숨김, C: 홀수 번째만
+      a.applyPage(1);
+      expect(shown()).toEqual([]);
+      a.applyPage(2);
+      expect(shown()).toEqual(odd);
+      // 판 3의 삼각형을 누르면 그 판(노드)을 고르고, 강조는 다시 보이기 그물에서 그 판의 두 삼각형
+      const node = d.tree!.names.indexOf('숨긴 판 3');
+      const mesh = revealMeshes[0]!;
+      let tri = -1;
+      for (let t = 0; t < mesh.indices!.length / 3 && tri < 0; t++) if (squareOf(mesh, t) === 3) tri = t;
+      expect(pickDeepest(d, { id: mesh.id, kind: 'mesh', index: tri } as Parameters<typeof pickDeepest>[1])).toBe(node);
+      const hl = selectionRanges(d, { kind: 'node', index: node })?.get(mesh.id) ?? [];
+      expect(hl.reduce((n, r) => n + r.count, 0)).toBe(2);
+      // 보기에서 그 판을 숨기면 그 판만 숨는다(같은 그물의 다른 판은 그대로)
+      a.applySelection({ kind: 'node', index: node }, false);
+      a.hideSelection();
+      expect(shown()).toEqual(odd.filter((k) => k !== 3));
+    },
+  );
 });
