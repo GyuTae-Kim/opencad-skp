@@ -474,6 +474,26 @@ describe('509차: 같은 모형을 2021 이후 꼴과 2020 이하 꼴로 적으�
     expect(bad).toEqual([]);
   });
 
+  it('513차: 속성 값의 시각은 두 꼴 모두 부호 있는 32비트 초 — 1970년 앞·2038년 1월 끝까지 SketchUp C API가 되읽는 값 그대로', () => {
+    // SketchUp C API(SUTypedValueSetTime → 2021·2020·8판으로 저장 → 다시 열어 SUTypedValueGetTime)는 세 판 모두 −86,400을 −86,400, −2^31을 −2^31로 되읽는다.
+    // 전에는 2020 이하 읽기만 부호 없이 읽어(mfcstate.ts typedValue) 1969-12-31이 2106-02-06, 1901-12-13이 2038-01-19로 보였다
+    const TIMES: [number, string][] = [
+      [-(2 ** 31), '1901-12-13T20:45:52Z'],
+      [-86_400, '1969-12-31T00:00:00Z'],
+      [-1, '1969-12-31T23:59:59Z'],
+      [0, '1970-01-01T00:00:00Z'],
+      [1_760_000_000, '2025-10-09T08:53:20Z'],
+      [2 ** 31 - 1, '2038-01-19T03:14:07Z'],
+    ];
+    const model: Model = { root: { attrs: [['때', TIMES.map(([t], i): [string, Attr] => [`t${i}`, { time: t }])]] } };
+    const want = Object.fromEntries(TIMES.map(([, iso], i) => [`t${i}`, iso]));
+    const got = ([['2021+', vffOf(model)], ...FORMS.map((f) => [f, mfcOf(model, f)])] as [string, Uint8Array][]).map(([form, file]) => {
+      const m = parse(file).meta as Scene;
+      return [form, m.attributes?.[m.modelAttrs]?.['때']];
+    });
+    expect(got).toEqual([['2021+', want], ...FORMS.map((f) => [f, want])]);
+  });
+
   it.each([
     ['25 km', [1e6, -1e6, 0]],
     ['측량 좌표(동 200 km · 북 550 km)', [200e6 / IN, 550e6 / IN, 40e3 / IN]],

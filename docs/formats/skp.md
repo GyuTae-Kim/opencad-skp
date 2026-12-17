@@ -636,7 +636,7 @@ shift는 h' = h + (h_C − h_A), tint는 h' = h_C, l' = clamp(l + l_C − l_A), 
 | `CMaterial` | 앞머리(`CAttributeContainer` — 재질 속성 사전, 46차부터 남김. 판 4~8·2013~2020 표준 파일의 C API 값과 같음), 이름, u8 무늬, [`CTexture`: 앞머리, `CDib`, 너비, 높이(인치 — 2021+ xScale·yScale, 0 이하는 1), 경로, 평균 RGBA], u8, RGBA 색, 표시 이름, u32 꼴(0 색 · 1 무늬 · 2 색을 바꾼 무늬), u32 색 입히기(0 shift · 1 tint), f64 투명도, u8 알파 쓰기 |
 | `CLayer` | 이름, u8 숨김, 앞머리 + 색 재질 칸(줄 안), 4바이트, (`CLayer` 3+) `CCustomLineStyle` |
 | `CLayerGroup` | 이름, 하위 폴더, 든 `CLayer`들, u8 숨김 |
-| `CAttributeContainer` | `CAttributeNamed`·`CFaceTextureCoords` … 없음까지. 이름 붙은 사전 = u32, 이름, 열쇠 + 형 있는 값 … 빈 열쇠, u32. 값 꼴: 0 nil, 2 byte, 3 int16, 4 int32, 5 float, 6 double, 7 bool, 8 색, 9 시각, 10 글, 11 배열, 12 길이, 17 점, 18 벡터 |
+| `CAttributeContainer` | `CAttributeNamed`·`CFaceTextureCoords` … 없음까지. 이름 붙은 사전 = u32, 이름, 열쇠 + 형 있는 값 … 빈 열쇠, u32. 값 꼴: 0 nil, 2 byte, 3 int16, 4 int32, 5 float, 6 double, 7 bool, 8 색, 9 시각(i32 유닉스 초 — 2021+ `38AC`와 같음, 513차에 C API가 2020·8판으로 저장한 −86,400을 −86,400으로 되읽음을 보고 u32에서 고침), 10 글, 11 배열, 12 길이, 17 점, 18 벡터 |
 | `CFaceTextureCoords` | u32, f64×24(앞·뒤 3×4, 앞 아홉 = 열 우선 3×3), 쪽마다 핀 수 × 32바이트, u32 앞·뒤 깃발(비트 0 = 위치 정함). 그쪽 재질이 무늬 재질이고 비트 0이면 앞 아홉을 2021+ 무늬 위치 2715와 같은 행렬(종류 0)로 쓴다(2026-10-21, 엔진의 옛 판 무늬 위치 읽기와 같고, 표준 파일 301개의 C API 투영 124쪽과 같은 값) |
 | `CDib` | u32 꼴(0 날 DIB, 1 JPEG + 뒤 u32 품질, 4 부호화한 그림 파일), u32 길이, 바이트 |
 | `CCamera` | 눈, 목표, 위, 16바이트, u8 원근, 시야각, 평행 높이, 24바이트, 종횡비(0 = 창), 2바이트, 설명, 그림 너비, u8 2점 투시, 24바이트 |

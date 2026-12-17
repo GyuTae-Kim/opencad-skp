@@ -471,7 +471,6 @@
   "단면 위치(장면 범위 안 0~1)": "Section position (0 to 1 in scene range)",
   "단면 위치(장면 범위 안)": "Section position (within scene extent)",
   "단면 평면 {0}개": "Section planes: {0}",
-  "단면 평면이 너무 많아 {0}개까지만 담았습니다": "Too many section planes; only {0} were included.",
   "단면에": "On section",
   "단면은 한 번에 {0}개까지라 {1}개는 적용하지 않았습니다.": "Up to {0} sections can be used at once; not applied: {1}.",
   "단색": "Monochrome",

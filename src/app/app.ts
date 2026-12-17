@@ -54,6 +54,7 @@ import { cardName, cardRows, entityInfo } from './entity';
 import { h, icon, putLive, reopenMenu } from './dom';
 import {
   canHideNode,
+  canHideSelection,
   createDoc,
   faceOrEdgeSelection,
   sectionIndexOfId,
@@ -2735,7 +2736,8 @@ export class SkpViewerApp implements PanelHost {
   hideSelection(): void {
     const d = this.doc;
     const sel = d?.selection;
-    if (!d || !sel) return;
+    // 513차: 숨길 수 없는 것(나무 눈이 막힌 단계)은 고른 것도 그대로 둔다(전에는 숨기지 못한 채 고른 것만 지웠다)
+    if (!d || !sel || !canHideSelection(d, sel)) return;
     if (sel.kind === 'outline') this.setOutlineVisible(sel.index, false);
     else if (sel.kind === 'node') this.setNodeVisible(sel.index, false);
     else return;
