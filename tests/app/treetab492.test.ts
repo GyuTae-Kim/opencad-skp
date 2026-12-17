@@ -9,16 +9,19 @@
  * 같은 일을 하는 길(숨기기 단추 · 나무 체크 · 분리해서 보기 · 모두 보이기 · 장면, 단면 줄 · 도구 막대 · 장면)이 같은 결과인지, 좌표 글이 단위와 상관없이 같은 눈금인지
  *
  * 508차(끝의 네 묶음 — 합성 모형 tagDoc): 꺼진 태그를 단 그룹의 안쪽(다른 태그)이 숨는지, 숨긴 그룹을 분리하면 보이는지, 글·보조점만 든 태그를 켜고 끌 수 있는지,
- * 보기를 바꾸는 열여섯 길이 장면 재생을 멈추고 「보기를 움직였음」을 같은 뜻으로 적는지
+ * 보기를 바꾸는 열여섯 길이 장면 재생을 멈추고 「보기를 움직였음」을 같은 뜻으로 적는지(510차 — 그 묶음 끝: 뷰 큐브의 빈 자리를 누르면 코어처럼 아무것도 바꾸지 않는지)
  *
  * 509차(끝 묶음): 재생 중 그리기 방식·단면·태그·숨김·주석·그림자를 바꾸는 스물세 길이, 그것을 기억하는 장면이 재생에 있으면 멈추고 없으면 이어 가며 바꾼 것이 남는지
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CameraState, Pick3d, Scene3d } from 'opencad-viewer3d';
+import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
+import { cameraBasis } from 'opencad-viewer3d/camera';
+import { cubeHit, cubeLayout } from 'opencad-viewer3d/viewcube';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { createDoc, type Selection, type SkpDoc } from '../../src/app/doc';
 import { nodeDefinition, nodeName } from '../../src/app/tree';
 import { SkpViewerApp } from '../../src/app/app';
+import { cubePicks } from '../../src/app/scenecam';
 import { HISTORY_SETTLE_MS } from '../../src/app/history';
 import { CHILD_LIMIT } from '../../src/app/panel';
 import { edgesFrom, facesFrom } from '../../src/entities';
@@ -758,6 +761,63 @@ describe('508차: 보기를 바꾸는 길은 모두 장면 재생을 멈추고 �
     const walked = a.userMoved;
     a.setWalk(false);
     expect(walked, '걷는 중 W — 시트를 열면 전체 보기로 덮임').toBe(true);
+  });
+
+  it('510차: 뷰 큐브의 빈 자리(고를 면·모서리·꼭짓점이 없는 네 구석, 편 손가락 큐브의 윤곽 밖)를 누르면 코어처럼 보기도 깃발도 그대로', () => {
+    const v = a.viewer! as unknown as Viewer3d;
+    const app = a as unknown as { sceneFit: unknown };
+    const bad: string[] = [];
+    /** 휴대폰 세로 화면처럼 장면이 시야각을 넓혀 둔 상태(넓힌 1.2 — 장면 0.6)와 확대해 둔 보기 */
+    const widen = (): object => {
+      v.setCamera({ ...v.getCamera(), fovY: 1.2 });
+      const fit = { ref: 1.6, scale: 2, baseFovY: 0.6, projection: 'perspective' as const, fovY: 1.2 };
+      app.sceneFit = fit;
+      a.userMoved = true;
+      return fit;
+    };
+    const kept = (name: string, fit: object): void => {
+      if (!a.userMoved) bad.push(`${name}: 「보기를 움직였음」을 지움(시트 높이가 바뀌면 확대해 둔 보기를 전체 보기로 덮음)`);
+      if (v.getCamera().fovY !== 1.2) bad.push(`${name}: 시야각 ${v.getCamera().fovY.toFixed(2)} — 넓힌 1.2 그대로여야(보기가 좁아짐)`);
+      if (app.sceneFit !== fit) bad.push(`${name}: 장면 맞춤을 버림(휴대폰을 돌려도 다시 맞추지 않음)`);
+    };
+    const s = v.viewCubeSize;
+    for (const [name, at] of [['왼쪽 위', [1, 1]], ['오른쪽 위', [s - 2, 2]], ['왼쪽 아래', [3, s - 3]], ['오른쪽 아래', [s - 1, s - 1]]] as [string, [number, number]][]) {
+      const fit = widen();
+      if (cubeHit(cameraBasis(v.getCamera()), cubeLayout(s), ...at)) bad.push(`${name}: 빈 자리가 아님(시험 틀)`);
+      cube({}, at);
+      kept(`마우스 ${name}`, fit);
+    }
+    // 큐브 칸을 7화소 눈금으로 훑어: 앱이 표준 뷰로 본 누름(cubePicks — 「움직였음」을 지움) = 코어가 실제로 표준 뷰로 옮긴 누름(setViewDir)
+    const moveTo = vi.spyOn(v, 'setViewDir');
+    const cam0 = { ...v.getCamera(), yaw: 0.7, pitch: 0.4 };
+    app.sceneFit = null;
+    let hits = 0;
+    for (let x = 0; x < s; x += 7)
+      for (let y = 0; y < s; y += 7) {
+        v.setCamera(cam0);
+        a.userMoved = true;
+        moveTo.mockClear();
+        const want = cubePicks(v, x, y, false);
+        hits += Number(want);
+        cube({}, [x, y]);
+        if (moveTo.mock.calls.length !== Number(want) || a.userMoved === want) bad.push(`(${x}, ${y}): 코어 표준 뷰 ${moveTo.mock.calls.length}번 · 앱 판정 ${want} · 움직였음 ${a.userMoved}`);
+      }
+    moveTo.mockRestore();
+    if (!(hits > 50 && hits < Math.ceil(s / 7) ** 2 - 50)) bad.push(`눈금 ${hits}칸이 면 — 큐브 안팎을 모두 훑어야(시험 틀)`);
+    // 손가락: 접힌 큐브를 펴고(첫 누름) 편 큐브의 윤곽에서 붙는 거리보다 먼 구석을 누르면 코어는 고르지 않고 접는다
+    Object.assign(v, { cssW: 800, cssH: 600 });
+    const fit = widen();
+    cube({ pointerType: 'touch' }, [48, 48]);
+    const open = v.viewCubeExpanded;
+    cube({ pointerType: 'touch' }, [1, 1]);
+    if (!open || v.viewCubeExpanded) bad.push(`손가락: 큐브 ${open ? '' : '펴지지 않음 · '}${v.viewCubeExpanded ? '접히지 않음' : ''}(시험 틀)`);
+    kept('손가락 편 큐브의 구석', fit);
+    // 고를 것이 있는 자리는 508차 그대로: 넓힌 시야각을 먼저 되돌리고 「움직였음」을 지운다
+    widen();
+    cube({}, [s / 2, s / 2]);
+    if (a.userMoved || app.sceneFit !== null || !(v.getCamera().fovY < 1.2)) bad.push(`가운데 면: ${a.userMoved} · ${String(app.sceneFit)} · ${v.getCamera().fovY} — 508차 그대로여야`);
+    expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
   });
 });
 
