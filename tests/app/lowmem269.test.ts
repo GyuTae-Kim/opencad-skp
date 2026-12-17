@@ -5,7 +5,7 @@
  * Blob·createObjectURL 실패를 낸다. 이때 (가) 앱이 멈추거나 「여는 중」에 남지 않고, 「메모리가 모자랍니다」 뜻의 이미 있는 글
  * (해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다) — client.ts)로 알리며 영어 원문을 그대로 보이지 않고, (나) 앞에 열려 있던 문서가 그대로이며
  * 다시 열기·다른 파일 열기가 되고(죽은 워커는 버리고 새로), (다) 단계마다 알림이 맞고(파일을 「읽지 못했습니다」·파일 손상·「객체가 너무 깊게 겹쳤습니다」와
- * 메모리를 섞지 않는다), (라) 한도·모르는 꼴로 건너뛴 그림은 조용히 빠지지 않는다(장면 경고 — 상태 막대 경고 수).
+ * 메모리를 섞지 않는다), (라) 모르는 꼴·읽지 못해 건너뛴 그림은 조용히 빠지지 않는다(장면 경고 — 상태 막대 경고 수. 522차부터 까닭별 글).
  * 해석기는 던지는 가짜(글 풀기 TextDecoder.decode·파일 읽기 SkpSource.read를 정한 차례에 한 번 던지게)로 본다. 앱은 실제 앱(SkpViewerApp + 번역층 +
  * 실제 코어 뷰어 — 가짜 WebGL2)에서 가짜 Worker가 실제 해석 워커 모듈과 메시지를 주고받게 하고(workerfail256 꼴) Blob.arrayBuffer·워커의 결과 보내기·
  * createObjectURL·코어 setScene을 한 번 던지게 한다. 실제로 큰 메모리를 잡지 않는다.
@@ -30,8 +30,10 @@ const oom = (): RangeError => new RangeError('Array buffer allocation failed');
 const cloneOom = (): Error => Object.assign(new Error('Data cannot be cloned, out of memory.'), { name: 'DataCloneError' });
 /** 이미 있는 메모리 글(client.ts — 해석 워커가 응답 없이 죽었을 때) */
 const MEMORY = '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
-/** 한도·모르는 꼴로 건너뛴 그림의 경고(images.ts — 이미 있는 글) */
-const SKIPPED = /^그림 \d+개는 너무 크거나 많거나 모르는 꼴이라 건너뛰었습니다$/;
+/** 건너뛴 그림의 경고(images.ts — 522차부터 까닭별: 모르는 꼴·읽지 못함(잘림·깨짐·메모리)·선택 한도 — 앱은 한도를 주지 않는다) */
+const SKIPPED = /^그림 \d+개는 .+ 건너뛰었습니다/;
+const UNKNOWN = /^그림 \d+개는 모르는 꼴이라 건너뛰었습니다$/;
+const UNREAD = /^그림 \d+개는 읽지 못해 건너뛰었습니다\(파일이 잘렸거나 깨졌거나 메모리가 모자랄 수 있습니다\)$/;
 
 /** 「예제 열기」가 쓰는 예제 SKP(2021+ 꾸러미 — 저장 방식, 무늬·그림 든 것, 메모리에서) */
 const STORED = sampleSkpBytes();
@@ -103,7 +105,7 @@ describe('269차 해석기: 메모리가 모자라 난 오류는 파일이 깨�
       const skipped =
         !!r.images &&
         r.images.skipped > (normal.images?.skipped ?? 0) &&
-        r.images.warnings.some((w) => SKIPPED.test(w)) &&
+        r.images.warnings.some((w) => UNREAD.test(w)) &&
         JSON.stringify(r.scene.warnings ?? []) === JSON.stringify(normal.scene.warnings ?? []) &&
         sceneHasGeometry(r.scene);
       if (!skipped) bad.push(`${k} ${JSON.stringify(r.scene.warnings ?? []).slice(0, 200)} · 그림 ${r.images ? r.images.skipped : '없음'}`);
@@ -504,10 +506,10 @@ describe('269차 실제 앱: 큰 파일을 열다 메모리가 모자라면 멈�
     a.closeNotice();
   });
 
-  it('(라) 한도·모르는 꼴로 건너뛴 그림은 조용히 빠지지 않는다 — 장면 경고와 상태 막대 경고 수에 든다', async () => {
+  it('(라) 모르는 꼴로 건너뛴 그림은 조용히 빠지지 않는다 — 장면 경고(까닭이 맞는 글 — 522차)와 상태 막대 경고 수에 든다', async () => {
     const a = inner!;
     const errs = uncaught.length;
-    // 첫 PNG 그림의 표지를 깨 브라우저가 그릴 수 없는 꼴로(해석기가 그 그림을 건너뛴다 — 한도에 걸린 그림과 같은 길)
+    // 첫 PNG 그림의 표지를 깨 브라우저가 그릴 수 없는 꼴로(해석기가 그 그림을 건너뛴다)
     const bytes = STORED.slice();
     const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
     const at = bytes.findIndex((_, i) => sig.every((v, j) => bytes[i + j] === v));
@@ -517,7 +519,7 @@ describe('269차 실제 앱: 큰 파일을 열다 메모리가 모자라면 멈�
     const d = a.doc!;
     expect([d.name, noticeText(a)]).toEqual(['skipped.skp', '']);
     const warns = d.scene.warnings ?? [];
-    expect(warns.filter((w) => SKIPPED.test(w)), '(라) 건너뛴 그림 경고').toHaveLength(1);
+    expect(warns.filter((w) => SKIPPED.test(w)), '(라) 건너뛴 그림 경고 — 모르는 꼴만').toEqual([warns.find((w) => UNKNOWN.test(w))]);
     expect([a.els.stWarn.hidden, a.els.stWarn.textContent], '상태 막대 경고 수').toEqual([false, `경고 ${warns.length + d.coreIssues.length}`]);
     expect(uncaught.slice(errs)).toEqual([]);
   });

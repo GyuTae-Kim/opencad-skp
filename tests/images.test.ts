@@ -247,3 +247,56 @@ describe('521차 그림 기본 한도 없음(사용자 정책 — 파일 크기�
     expect(drain(many, tiny)).toEqual([0, 700, 0, [], 700, 700]);
   });
 });
+
+describe('522차 건너뛴 그림 경고는 실제 까닭만(521차가 기본 한도를 뺀 뒤 앱에서는 모르는 꼴·읽지 못함뿐 — 선택 한도는 따로)', () => {
+  /** 까닭별 경고(images.ts — 고치기 전에는 셋 모두 「너무 크거나 많거나 모르는 꼴이라」 한 글) */
+  const UNKNOWN = (n: number): string => `그림 ${n}개는 모르는 꼴이라 건너뛰었습니다`;
+  const UNREAD = (n: number): string => `그림 ${n}개는 읽지 못해 건너뛰었습니다(파일이 잘렸거나 깨졌거나 메모리가 모자랄 수 있습니다)`;
+  const LIMIT = (n: number): string => `그림 ${n}개는 개수·크기 한도를 넘어 건너뛰었습니다`;
+  const notPng = utf8('not a png');
+
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('%s 꼴: 모르는 꼴 무늬는 앱 워커 길(skpFileToScene)에서 「모르는 꼴」만, 선택 한도로 건너뛴 그림은 「한도」로 따로 센다', async (_, write) => {
+    const sq = (x: number): [number, number, number][] => [[x, 0, 0], [x + 10, 0, 0], [x + 10, 10, 0], [x, 10, 0]];
+    const model: Model = {
+      materials: [
+        { name: '잎', rgb: [90, 140, 60], texture: { file: 'leaf.png', width: 10, height: 10, avg: [90, 140, 60], image: tiny } },
+        { name: '돌', rgb: [120, 120, 120], texture: { file: 'stone.tga', width: 10, height: 10, avg: [120, 120, 120], image: notPng } },
+      ],
+      root: { pts: [...sq(0), ...sq(20)], faces: [{ loops: [[0, 1, 2, 3]], mat: 0 }, { loops: [[4, 5, 6, 7]], mat: 1 }] },
+    };
+    const b = write(model);
+    const { images } = await skpFileToScene(bytesSource(b), { name: 'unknown.skp' });
+    expect([images!.materials.map((m) => m.folder), images!.skipped, images!.warnings]).toEqual([['잎'], 1, [UNKNOWN(1)]]);
+    // 선택 한도(라이브러리): 한 장 한도보다 큰 PNG 무늬는 「한도」, 작은 모르는 꼴은 「모르는 꼴」
+    const limited = readSkpImages(b, { maxBytesEach: tiny.length - 1 });
+    expect([limited.materials.length, limited.skipped, limited.warnings]).toEqual([0, 2, [UNKNOWN(1), LIMIT(1)]]);
+  });
+
+  it('2021+ 꾸러미: 잘린 항목·읽다 던진 항목(메모리·깨진 압축)은 「읽지 못해」, 모르는 꼴은 「모르는 꼴」 — 한도를 주지 않으면 한도 글은 없다', () => {
+    const item = (name: string, extra: Partial<ZipItem> = {}): ZipItem => ({ name, method: 0, compressedSize: tiny.length, size: tiny.length, localOffset: 0, ...extra });
+    const dir = [
+      item('materials/사진/photo.jpg'),
+      item('thumbnails/ok.png'),
+      item('thumbnails/unknown.png'),
+      item('thumbnails/cut.png', { truncated: true }),
+      item('thumbnails/oom.png'),
+    ];
+    /** 항목 이름 → 받을 것(바이트, 또는 던질 오류) */
+    const run = (give: Record<string, Uint8Array | Error>, opts = {}): unknown[] => {
+      const gen = zipImageReads(dir, opts);
+      let r = gen.next();
+      while (!r.done) {
+        const got = give[r.value.name] ?? tiny;
+        r = got instanceof Error ? gen.throw(got) : gen.next(got);
+      }
+      return [r.value.materials.length, r.value.components.length, r.value.skipped, r.value.warnings];
+    };
+    const give = { 'materials/사진/photo.jpg': new Error('DEFLATE: 알 수 없는 블록 종류 3'), 'thumbnails/unknown.png': notPng, 'thumbnails/oom.png': new RangeError('Array buffer allocation failed') };
+    expect(run(give)).toEqual([0, 1, 4, [UNKNOWN(1), UNREAD(3)]]);
+    // 선택 개수 한도 1: 앞 무늬는 읽지 못하고(수에 들지 않음) ok만 들어간 뒤 — 잘린 항목은 한도와 상관없이 「읽지 못해」
+    expect(run(give, { maxCount: 1 })).toEqual([0, 1, 4, [UNREAD(2), LIMIT(2)]]);
+  });
+});

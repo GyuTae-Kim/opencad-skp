@@ -15,6 +15,8 @@
  * 사용자 정책(oom.ts 머리: 파일 크기로 거절하거나 자르지 않고 기기가 못 잡으면 메모리 부족으로 안내)과 부딪쳤고, 실제 164.6 MB 모형의 23 MB JPEG 무늬(3,543×4,700)를
  * 건너뛰어 그 재질 면이 평균색이었다. 한도는 압축 바이트라 푼 화소와도 맞지 않았다(4,096² JPEG 3 MB는 들어감). 그림 바이트는 파일에서 꺼낸 것이고,
  * 푼 크기는 화면이 기기 한도로 줄인다(코어 decodeTexture·textureSides — 풀지 못한 무늬는 평균색). 꾸러미 항목을 읽다 던지면(메모리 등) 그 그림만 건너뛰고 경고한다.
+ * 522차: 건너뛴 그림 경고는 까닭별 글(warnSkipped — 모르는 꼴 · 읽지 못함(잘린 항목·읽다 던짐) · 선택 한도). 전에는 한 글 「너무 크거나 많거나 모르는 꼴이라」라
+ * 521차 뒤 앱(한도를 주지 않음)에서는 닿지 않는 까닭(크거나 많음)을 말하고, 실제 까닭인 읽지 못함은 말하지 않았다.
  */
 
 import { readSkpHeader } from './header';
@@ -46,7 +48,7 @@ export interface SkpImages {
   components: SkpImage[];
   /** 장면 미리보기(name = 장면 이름으로 보임). 장면 카메라는 아직 읽지 못한다 */
   scenes: SkpImage[];
-  /** 한도·모르는 꼴로 건너뛴 그림 수 */
+  /** 건너뛴 그림 수(모르는 꼴·읽지 못함·선택 한도 — 경고는 까닭별 글, 522차) */
   skipped: number;
   warnings: string[];
   /**
@@ -187,18 +189,39 @@ export function tiffToPng(b: Uint8Array): Uint8Array | null {
   return pngImage(w, h, ((gray ? 0 : 2) + (spp > color ? 4 : 0)) as 0 | 2 | 4 | 6, raw);
 }
 
+/** 그림을 건너뛴 까닭(522차): 모르는 꼴 · 읽지 못함(파일 끝을 넘는 자리·잘린 꾸러미 항목·읽다 던짐 — 깨진 압축·메모리) · 선택 한도(개수·크기) */
+type SkipWhy = 'unknown' | 'unread' | 'limit';
+type SkipCounts = Record<SkipWhy, number>;
+const noSkips = (): SkipCounts => ({ unknown: 0, unread: 0, limit: 0 });
+
+/** 건너뛴 그림 경고 — 닿은 까닭만 그 글로(522차). 앱은 한도를 주지 않아 앞 둘만 닿는다 */
+function warnSkipped(out: SkpImages, why: SkipCounts): void {
+  if (why.unknown) out.warnings.push(`그림 ${why.unknown.toLocaleString('en-US')}개는 모르는 꼴이라 건너뛰었습니다`);
+  if (why.unread) out.warnings.push(`그림 ${why.unread.toLocaleString('en-US')}개는 읽지 못해 건너뛰었습니다(파일이 잘렸거나 깨졌거나 메모리가 모자랄 수 있습니다)`);
+  if (why.limit) out.warnings.push(`그림 ${why.limit.toLocaleString('en-US')}개는 개수·크기 한도를 넘어 건너뛰었습니다`);
+}
+
 /** 2020 이하: 모은 그림 자리 → 그림(한도·꼴 거르기는 꾸러미와 같다) */
 function mfcImages(bytes: Uint8Array, refs: readonly MfcImageRef[], out: SkpImages, maxCount: number, maxEach: number, maxTotal: number): SkpImages {
   const order: Record<MfcImageRef['kind'], number> = { model: 0, scene: 1, material: 2, component: 3 };
   const seenFolders = new Set<string>();
+  const why = noSkips();
+  const skip = (reason: SkipWhy): void => {
+    out.skipped++;
+    why[reason]++;
+  };
   let count = 0;
   let total = 0;
   for (const ref of [...refs].sort((a, b) => order[a.kind] - order[b.kind])) {
     if (ref.kind === 'model' && out.model) continue;
     if (ref.kind === 'material' && (ref.folder === undefined || seenFolders.has(ref.folder))) continue;
     const size = ref.end - ref.start;
-    if (count >= maxCount || size > maxEach || total + size > maxTotal || ref.end > bytes.length) {
-      out.skipped++;
+    if (ref.end > bytes.length) {
+      skip('unread');
+      continue;
+    }
+    if (count >= maxCount || size > maxEach || total + size > maxTotal) {
+      skip('limit');
       continue;
     }
     const raw = bytes.subarray(ref.start, ref.end);
@@ -207,7 +230,7 @@ function mfcImages(bytes: Uint8Array, refs: readonly MfcImageRef[], out: SkpImag
     if (!data) data = tiffToPng(raw);
     const mime = data && imageMime(data);
     if (!data || !mime) {
-      out.skipped++;
+      skip('unknown');
       continue;
     }
     count++;
@@ -221,7 +244,7 @@ function mfcImages(bytes: Uint8Array, refs: readonly MfcImageRef[], out: SkpImag
     } else if (ref.kind === 'component') out.components.push(img);
     else out.scenes.push(img);
   }
-  if (out.skipped) out.warnings.push(`그림 ${out.skipped.toLocaleString('en-US')}개는 너무 크거나 많거나 모르는 꼴이라 건너뛰었습니다`);
+  warnSkipped(out, why);
   return out;
 }
 
@@ -318,6 +341,7 @@ function* readWants(
   total: number,
   l: ImageLimits,
   out: SkpImages,
+  why: SkipCounts = noSkips(),
 ): Generator<ZipItem, { count: number; total: number }, Uint8Array> {
   /** 재질 그림으로 바란 항목 → 꺼낸 그림(건너뛰었으면 null) */
   const got = new Map<ZipItem, SkpImage | null>();
@@ -328,21 +352,25 @@ function* readWants(
       if (again) out.materials.push({ ...again, name: w.name, folder: w.folder! });
       continue;
     }
-    // PBR 그림은 건너뛰어도 경고·건너뜀 수에 넣지 않는다(예전 그림·경고가 그대로 — 따로 센다)
-    const miss = (): void => {
+    // PBR 그림은 건너뛰어도 경고·건너뜀 수에 넣지 않는다(예전 그림·경고가 그대로 — 따로 센다). 522차: 그 밖은 까닭별로 센다(경고 글)
+    const miss = (reason: SkipWhy): void => {
       if (w.kind === 'pbr') out.pbrSkipped = (out.pbrSkipped ?? 0) + 1;
-      else out.skipped++;
+      else {
+        out.skipped++;
+        why[reason]++;
+      }
       if (w.kind === 'material') got.set(w.item, null);
     };
     if (overLimit(w, count, total, l)) {
-      miss();
+      // 잘린 항목(파일 끝을 넘음)은 한도와 상관없이 읽을 수 없다
+      miss(w.item.truncated ? 'unread' : 'limit');
       continue;
     }
     let data: Uint8Array;
     try {
       data = yield w.item;
     } catch {
-      miss();
+      miss('unread');
       continue;
     }
     let mime = imageMime(data);
@@ -353,7 +381,7 @@ function* readWants(
       mime = 'image/png';
     }
     if (!mime || data.length > l.maxEach) {
-      miss();
+      miss(mime ? 'limit' : 'unknown');
       continue;
     }
     count++;
@@ -482,9 +510,10 @@ export function* zipImageReads(
   // 61차: PBR 그림을 미루면 그 앞 그림만 꺼낸다(PBR 그림은 맨 뒤 차례라 앞 그림의 차례·한도는 같다)
   const first = deferPbr ? want.filter((w) => w.kind !== 'pbr') : want;
   if (plan) plan(planWants(first, 0, 0, !!out.model, limits));
-  const at = yield* readWants(first, 0, 0, limits, out);
+  const why = noSkips();
+  const at = yield* readWants(first, 0, 0, limits, out, why);
   if (deferPbr) deferPbr({ want: want.filter((w) => w.kind === 'pbr'), count: at.count, total: at.total, limits });
-  if (out.skipped) out.warnings.push(`그림 ${out.skipped.toLocaleString('en-US')}개는 너무 크거나 많거나 모르는 꼴이라 건너뛰었습니다`);
+  warnSkipped(out, why);
   return out;
 }
 
