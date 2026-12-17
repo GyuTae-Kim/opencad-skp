@@ -241,11 +241,13 @@ export class BoxSet {
  */
 export const LARGE_COORD_INCH = 1e5 / 25.4;
 
-/** 주석 한도: 문자·치수·보조선(보조점 포함)은 각각, 단면 평면, 주석 선분 전체 */
+/**
+ * 주석 한도: 문자·치수·보조선(보조점 포함)은 각각, 주석 선분 전체. 513차: 단면 평면은 자르지 않는다(1,000개에서 멈춰 그 뒤 단면은 목록·기호에 없고
+ * 끝의 활성 단면도 빠져 열 때 자르지 않았다 — 사용자 원칙 「크기로 자르지 말 것」. 단면 하나는 메타 한 칸과 기호 선분 몇 개 — 선분은 주석 선분 한도 안)
+ */
 export const MAX_TEXTS = 20_000;
 export const MAX_DIMENSIONS = 20_000;
 export const MAX_GUIDES = 20_000;
-export const MAX_SECTION_PLANES = 1000;
 export const MAX_ANNOTATION_SEGMENTS = 1_000_000;
 /** 주석 선 색(재질·모형 기본값이 없을 때) */
 export const ANNOTATION_COLOR: Rgba = [0, 0, 0, 1];
@@ -2370,7 +2372,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const guidePoints: { p: Vec3; tag: string; hidden: boolean }[] = [];
   let guideCount = 0;
   let annSeen = false;
-  const annLimited = { texts: false, dimensions: false, guides: false, sections: false, segments: false };
+  const annLimited = { texts: false, dimensions: false, guides: false, segments: false };
   /** 392차: 거리 칸이 나올 수 없는 값이라 뺀 단면 평면 수(경고 「깨진 단면을 건너뛰었습니다」) */
   let brokenSections = 0;
   /**
@@ -2641,10 +2643,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       });
     }
     for (const sp of ents.sections ?? []) {
-      if (sections.length >= MAX_SECTION_PLANES) {
-        annLimited.sections = true;
-        break;
-      }
       const plane = Array.isArray(sp.plane) && sp.plane.length >= 4 ? A.xfPlane(m, sp.plane) : null;
       if (!plane) {
         // 393차: 평면 칸 자체가 그릴 수 없는 값(유한하지 않음 — 읽기가 그대로 넘김·0 길이 법선)이면 392차와 같은 깨진 단면(경고).
@@ -3464,7 +3462,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   if (annLimited.texts) warnings.push(`문자가 너무 많아 ${MAX_TEXTS.toLocaleString('en-US')}개까지만 담았습니다`);
   if (annLimited.dimensions) warnings.push(`치수가 너무 많아 ${MAX_DIMENSIONS.toLocaleString('en-US')}개까지만 담았습니다`);
   if (annLimited.guides) warnings.push(`보조선이 너무 많아 ${MAX_GUIDES.toLocaleString('en-US')}개까지만 담았습니다`);
-  if (annLimited.sections) warnings.push(`단면 평면이 너무 많아 ${MAX_SECTION_PLANES.toLocaleString('en-US')}개까지만 담았습니다`);
   if (brokenSections) warnings.push('깨진 단면을 건너뛰었습니다');
   if (brokenDims) warnings.push('깨진 치수를 건너뛰었습니다');
   if (brokenGuideLines) warnings.push('깨진 보조선을 건너뛰었습니다');

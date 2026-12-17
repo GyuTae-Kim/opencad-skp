@@ -5,13 +5,17 @@
  *     처음 1,000·200만 그리고 「… n개 더 보기」(구성 나무와 같은 글)로 끝까지, 요약의 수는 전체. 키보드로 누르면 초점은 새로 보인 첫 것으로.
  * (ㄴ) 같은 정의 모두 고르기 → 맞춰 보기: 앞 5,000 인스턴스의 범위만 세어 그 밖의 인스턴스가 화면 밖이었다 — 모두 센다.
  * 재질 목록(2,000 밖)은 biglist352가 본다. 기다림은 조건과 마감 시간(공용 규칙 13번), 파일 끝에 가짜를 되돌린다(18·19번).
+ * 513차 (ㄷ) 단면 평면: 해석기가 1,000개에서 멈춰(경고 글뿐) 그 뒤 단면은 목록·기호에 없고, 끝의 활성 단면도 빠져 파일을 열면 자르지 않았다 — 모두 담고,
+ *     태그 탭 목록은 처음 2,000줄 뒤 「… n개 더 보기」로 끝까지(누른 단면이 다시 그려도 그 자리에 그대로).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SkpViewerApp } from '../../src/app/app';
 import { createDoc, type Selection, type SkpDoc } from '../../src/app/doc';
+import { isSplit } from '../../src/app/tree';
 import { ATTR_DICT_LIMIT, ATTR_KEY_LIMIT } from '../../src/app/entity';
+import { LIST_LIMIT } from '../../src/app/panel';
 import { skpToScene } from '../../src/index';
-import { IDENTITY13, edge, entities, face, instance, modelDat, skpFile, val, vertex, type AttrDictsSpec } from '../build';
+import { IDENTITY13, edge, entities, face, instance, modelDat, sectionPlanes, skpFile, val, vertex, type AttrDictsSpec } from '../build';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 
 const KEYS = 2_500;
@@ -19,6 +23,8 @@ const DICTS = 250;
 /** 볼트 5,200개: 5,199개는 x 0~5,198인치에 하나씩, 끝 하나는 x 100,000인치 */
 const BOLTS = 5_200;
 const FAR = 100_000;
+/** 513차: 모형 바로 아래 단면 평면 수(끝 것이 파일에서 활성) */
+const SECTIONS = 2_600;
 
 interface Inner {
   doc: SkpDoc | null;
@@ -28,6 +34,7 @@ interface Inner {
   ensureViewer(): Promise<boolean>;
   setDoc(d: SkpDoc): Promise<void>;
   applySelection(sel: Selection | null, reveal: boolean): void;
+  hideSelection(): void;
   showEntityTab(): void;
   zoomToSelection(): void;
 }
@@ -57,6 +64,13 @@ function doc(): SkpDoc {
     }),
   );
   return createDoc('nocut.skp', bytes.length, { scene: skpToScene(bytes, { name: 'nocut.skp', outline: true }), ms: 1 });
+}
+
+/** 513차: 삼각형 하나와 모형 바로 아래 단면 평면 SECTIONS개(z = i/100인치 — 끝 것이 활성) */
+function sectionDoc(): SkpDoc {
+  const list = Array.from({ length: SECTIONS }, (_, i) => ({ id: 20_000 + i, plane: [0, 0, 1, -i / 100] as [number, number, number, number], name: `S${pad(i)}`, symbol: String(i) }));
+  const bytes = skpFile(modelDat({ root: entities(undefined, { ...tri, extra: [sectionPlanes(list)], activeSection: 20_000 + SECTIONS - 1 }) }));
+  return createDoc('sections.skp', bytes.length, { scene: skpToScene(bytes, { name: 'sections.skp', outline: true }), ms: 1 });
 }
 
 describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
@@ -154,5 +168,53 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
     const want = (b.min[0] + b.max[0]) / 2;
     const got = a.viewer!.getCamera().target[0]!;
     expect(Math.abs(got - want) / (b.max[0] - b.min[0]), `카메라 초점 x ${got} / 모두의 가운데 ${want}`).toBeLessThan(0.01);
+  });
+
+  it('513차 (ㄹ) 구간을 버린 큰 나무(구간 200만 넘음 — 여기서는 깃발만 세움)의 따로 숨길 수 없는 단계: 나무 눈이 막혔으면 아래 띠에도 「숨기기」가 없다', () => {
+    const t = d.tree!;
+    const row = t.names.indexOf('Row');
+    const bolt = [...Array(t.count).keys()].find((n) => t.parent[n] === row && !isSplit(t, n))!;
+    expect(bolt, '나누지 않은 볼트 노드').toBeGreaterThan(row);
+    const was = t.runsDropped;
+    (t as { runsDropped: boolean }).runsDropped = true;
+    try {
+      d.expanded.add(row);
+      a.applySelection({ kind: 'node', index: bolt }, true);
+      a.panel.el.querySelector<HTMLButtonElement>('#ptab-outline')!.click();
+      const eye = a.panel.el.querySelector<HTMLInputElement>(`[data-node="${bolt}"] input[type=checkbox]`);
+      const hide = [...a.panel.el.querySelectorAll<HTMLButtonElement>('.foot-acts button')].find((b) => b.dataset.key === 'hide') ?? null;
+      const isolate = [...a.panel.el.querySelectorAll<HTMLButtonElement>('.foot-acts button')].find((b) => b.dataset.key === 'isolate') ?? null;
+      // 첫 셈: 나무 눈은 막혔는데(「위 단계를 숨기세요」) 「숨기기」는 있고, 누르면 숨지 않은 채 고른 것만 지웠다
+      expect([eye?.disabled, hide, !!isolate]).toEqual([true, null, true]);
+      // 다른 길(호스트 hideSelection)로 불러도 숨기지 못하는 것은 고른 것을 그대로 둔다
+      a.hideSelection();
+      expect([d.selection, d.hiddenNodes.size]).toEqual([{ kind: 'node', index: bolt }, 0]);
+    } finally {
+      (t as { runsDropped: boolean }).runsDropped = was;
+      d.expanded.delete(row);
+      a.applySelection(null, false);
+    }
+  });
+
+  it(`513차 (ㄷ) 단면 평면 ${SECTIONS}개: 모두 담고 끝의 활성 단면으로 자르며, 태그 탭 목록은 처음 ${LIST_LIMIT}줄 뒤 「… n개 더 보기」로 끝까지 — 누른 단면은 다시 그려도 그 자리`, async () => {
+    const s = sectionDoc();
+    await a.setDoc(s);
+    // 첫 셈: 장면의 단면 수·「너무 많아」 경고·파일을 열 때 적용한 단면(끝 것이 활성)
+    expect([s.sectionPlanes.length, (s.scene.warnings ?? []).filter((w) => w.includes('단면')), s.fileSections]).toEqual([SECTIONS, [], [SECTIONS - 1]]);
+    a.panel.el.querySelector<HTMLButtonElement>('#ptab-tags')!.click();
+    // 단면 평면 절(제목 「단면 평면 2,600개」)의 줄과 「더 보기」 — 태그 탭의 다른 목록(태그·재질)은 빼고
+    const box = (): HTMLElement => [...a.panel.el.querySelectorAll<HTMLElement>('section.psec')].find((x) => x.querySelector('h3')?.textContent === `단면 평면 ${ko(SECTIONS)}개`)!;
+    const rows = (): HTMLButtonElement[] => [...box().querySelectorAll<HTMLButtonElement>('.plist button.prow')];
+    const moreOf = (): HTMLButtonElement | null => box().querySelector<HTMLButtonElement>('.more-btn');
+    expect([rows().length, moreOf()?.textContent]).toEqual([LIST_LIMIT, `… ${ko(SECTIONS - LIST_LIMIT)}개 더 보기`]);
+    moreOf()!.focus();
+    moreOf()!.click();
+    expect([rows().length, moreOf(), document.activeElement === rows()[LIST_LIMIT]]).toEqual([SECTIONS, null, true]);
+    const last = (): HTMLButtonElement => rows().at(-1)!;
+    expect([last().querySelector('.name')?.textContent, last().getAttribute('aria-pressed')]).toEqual([`S${pad(SECTIONS - 1)}`, 'true']);
+    // 끝 단면을 눌러 끈다 → 패널을 다시 그려도 줄은 모두 그대로, 초점은 그 줄
+    last().focus();
+    last().click();
+    expect([s.fileSections, rows().length, last().getAttribute('aria-pressed'), document.activeElement === last()]).toEqual([[], SECTIONS, 'false', true]);
   });
 });

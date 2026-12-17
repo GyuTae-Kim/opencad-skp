@@ -17,6 +17,7 @@ import { focusIfLost, focusSpot, listKeys, listRows, refocus, roveTree } from '.
 import type { MeasureToolResult } from './measure';
 import {
   MAX_SECTION_PLANES,
+  canHideSelection,
   folderHidden,
   measureAxes,
   measureLine,
@@ -38,6 +39,7 @@ import { coordDigits, mmPerSceneUnit } from './units';
 import { hiddenByNodes, type PickMode } from './tree';
 import { fileText as F, mix, nameText, type FileText, type Mixed } from './filetext';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
+import { moreBtn } from './more';
 
 /** 패널이 부르는 앱 기능 */
 export interface PanelHost {
@@ -82,8 +84,13 @@ export interface PanelHost {
   readonly view?: HTMLElement | null;
 }
 
-/** 목록이 아주 길 때 한 번에 그리는 줄 수(태그·재질 탭의 파일 단면과 구성 탭 한 단계 목록 — infotab.ts. 해석기가 단면 1,000·한 단계 목록 1,000에서 멈춰 지금은 닿지 않는다) */
+/**
+ * 목록이 아주 길 때 한 번에 그리는 줄 수(태그·재질 탭의 파일 단면과 구성 탭 한 단계 목록 — infotab.ts. 해석기가 한 단계 목록 1,000에서 멈춰 그쪽은 닿지 않는다).
+ * 513차: 해석기가 단면을 모두 담아(전에는 1,000개에서 멈춤) 파일 단면은 이만큼씩 「… n개 더 보기」로 끝까지(이은 수는 문서의 childLimit — 누르면 다시 그려도 그대로)
+ */
 export const LIST_LIMIT = 2000;
+/** 513차: 파일 단면 목록의 보이는 수 열쇠(문서의 childLimit — 나무 노드·infotab.ts의 −1~−6과 겹치지 않는 음수) */
+const SECTIONS_KEY = -7;
 /** 나무에서 한 노드의 자식을 처음에 그리는 수(더 보기로 늘린다 — 구성 탭 나무, infotab.ts) */
 export const CHILD_LIMIT = 200;
 
@@ -429,7 +436,8 @@ export class Panel {
     // 파일 단면: 누르면 켜고 끈다(여러 개 — 모형 단면은 모형 전체, 그룹·컴포넌트 안 단면은 그 그룹 안쪽만 자른다)
     if (d.sectionPlanes.length) {
       const list = h('div', { class: 'plist' });
-      d.sectionPlanes.slice(0, LIST_LIMIT).forEach((sp, i) => {
+      const add = (i: number): HTMLElement => {
+        const sp = d.sectionPlanes[i]!;
         const on = d.fileSections.includes(sp.index);
         const b = h(
           'button',
@@ -443,7 +451,16 @@ export class Panel {
           sp.tag ? h('span', { class: 'count', translate: 'no' }, sp.tag) : null,
         );
         b.addEventListener('click', () => this.host.setFileSection(sp.index));
-        list.append(b);
+        return list.appendChild(b);
+      };
+      const total = d.sectionPlanes.length;
+      const shown = Math.min(total, d.childLimit.get(SECTIONS_KEY) ?? LIST_LIMIT);
+      for (let i = 0; i < shown; i++) add(i);
+      const more = moreBtn(total, shown, LIST_LIMIT, (from, to) => {
+        d.childLimit.set(SECTIONS_KEY, to);
+        const first = add(from);
+        for (let i = from + 1; i < to; i++) add(i);
+        return first;
       });
       const sk = d.sectionSkipped;
       const notes: string[] = [];
@@ -453,6 +470,7 @@ export class Panel {
         groupSection(
           `단면 평면 ${fmtCount(d.sectionPlanes.length)}개`,
           list,
+          more,
           d.fileSections.length
             ? h(
                 'div',
@@ -606,10 +624,12 @@ export class Panel {
       if (d.tree && n !== null && n >= 0 && d.tree.childCount[n]! > 0 && !d.expanded.has(n) && d.pickMode === 'open')
         lines.push(h('div', { class: 'dim' }, '안쪽 항목을 고르려면 3D에서 두 번 누르거나 목록에서 › 버튼으로 펼치세요.'));
     }
-    // 고른 그룹·컴포넌트: 숨기기·분리해서 보기, 숨긴 것이 있으면 모두 보이기
-    const canHide = d.selection?.kind === 'outline' || d.selection?.kind === 'node';
+    // 고른 그룹·컴포넌트: 숨기기·분리해서 보기, 숨긴 것이 있으면 모두 보이기.
+    // 513차: 「숨기기」는 나무 눈과 같은 판정(canHideSelection — 구간을 버린 큰 나무의 나누지 않은 단계는 나무 눈처럼 없음). 분리는 숨길 수 있는 것만 숨겨 그대로 둔다
+    const picked = d.selection?.kind === 'outline' || d.selection?.kind === 'node';
+    const canHide = canHideSelection(d, d.selection);
     const anyHidden = d.hiddenNodes.size > 0 || d.hiddenOutline.size > 0;
-    if (canHide || anyHidden) {
+    if (picked || anyHidden) {
       const act = (label: string, ico: string, title: string, run: () => void, on = false): HTMLButtonElement => {
         // data-key: 분리 버튼은 누르면 이름이 바뀐다(다시 그려도 같은 버튼으로 — 151차).
         // 316차: 눌림 속성은 두지 않는다 — 이름(보이는 글)이 할 일을 따라가 켠 때 「분리 풀기, 눌림」으로 엇갈려 읽혔다(WCAG 4.1.2, APG 토글: 이름이 바뀌면 눌림 없이)
@@ -622,7 +642,7 @@ export class Panel {
           'div',
           { class: 'pbar foot-acts' },
           canHide ? act('숨기기', 'hide', '고른 것을 보기에서 숨깁니다(파일은 그대로)', () => this.host.hideSelection()) : null,
-          canHide || this.host.isolated
+          picked || this.host.isolated
             ? act(
                 this.host.isolated ? '분리 풀기' : '분리해서 보기',
                 'isolate',

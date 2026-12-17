@@ -250,7 +250,8 @@ export class MfcState {
         return { kind: 'color', rgba: [b[0]!, b[1]!, b[2]!, b[3]!] };
       }
       case 9:
-        return { kind: 'time', epoch: s.u32() };
+        // 513차: 부호 있는 32비트 초(2021+ vffcommon.ts와 같음) — SketchUp C API가 2020·8판으로 저장한 −86,400을 −86,400으로 되읽는다(전에는 1969-12-31이 2106년으로 보였다)
+        return { kind: 'time', epoch: s.i32() };
       case 10:
         return s.cstr();
       case 11: {

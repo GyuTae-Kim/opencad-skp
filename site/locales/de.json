@@ -471,7 +471,6 @@
   "단면 위치(장면 범위 안 0~1)": "Schnittposition (0 bis 1 im Szenenbereich)",
   "단면 위치(장면 범위 안)": "Schnittposition (innerhalb der Szenenausdehnung)",
   "단면 평면 {0}개": "Schnittebenen: {0}",
-  "단면 평면이 너무 많아 {0}개까지만 담았습니다": "Zu viele Schnittebenen, daher wurden nur {0} berücksichtigt.",
   "단면에": "Auf Schnitt",
   "단면은 한 번에 {0}개까지라 {1}개는 적용하지 않았습니다.": "Es sind höchstens {0} Schnitte gleichzeitig möglich; nicht angewendet: {1}.",
   "단색": "Monochrom",

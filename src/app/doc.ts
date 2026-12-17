@@ -1095,6 +1095,16 @@ export function canHideNode(d: SkpDoc, node: number): boolean {
   return isSplit(t, node) || !t.runsDropped;
 }
 
+/**
+ * 513차: 고른 것을 아래 띠 「숨기기」로 숨길 수 있는지 — 윗단계 항목·나무 노드이고, 나무 노드면 나무 눈(체크)과 같은 판정(canHideNode).
+ * 전에는 구간을 버린 큰 나무의 나누지 않은 단계도 「숨기기」가 있어, 나무 눈은 막혔는데 누르면 숨지 않고 고른 것만 지웠다
+ */
+export function canHideSelection(d: SkpDoc, sel: Selection | null): boolean {
+  if (sel?.kind !== 'outline' && sel?.kind !== 'node') return false;
+  const n = selectedNode(d, sel);
+  return n === null || n < 0 || !d.tree || canHideNode(d, n);
+}
+
 /** 노드나 조상이 숨었는지 — 사용자가 숨겼거나(hiddenNodes) 태그가 꺼졌거나(hiddenTagNodes) */
 const nodeOff = (d: Pick<SkpDoc, 'tree' | 'hiddenNodes' | 'hiddenTagNodes'>, node: number): boolean =>
   !!d.tree && (hiddenByNodes(d.tree, d.hiddenNodes, node) || hiddenByNodes(d.tree, d.hiddenTagNodes, node));
