@@ -187,6 +187,7 @@
   "tests/app/opacity400.test.ts": 291,
   "tests/app/openaddr483.test.ts": 1667,
   "tests/app/openlink304.test.ts": 2856,
+  "tests/app/openpaths523.test.ts": 12525,
   "tests/app/openpct453.test.ts": 425,
   "tests/app/openurl.test.ts": 738,
   "tests/app/openurllang474.test.ts": 614,

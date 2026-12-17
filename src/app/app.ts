@@ -1619,10 +1619,11 @@ export class SkpViewerApp implements PanelHost {
     this.twoPointOn = false;
     this.curveCenters.clear();
     this.measureLog = [];
-    // 앞 장면이 세로 화면에 맞춰 넓힌 시야각은 원래대로, 앞 문서의 굴림·렌즈 이동(2점 투시)은 없앤다
-    // (카메라가 없는 새 문서의 전체 보기가 넓은 시야각·기운 화면·옮긴 렌즈를 물려받지 않게)
-    const fresh = sceneCamera!.freshDocCamera(v.getCamera(), this.sceneBaseFov(v));
+    // 앞 문서의 굴림·렌즈 이동(2점 투시)은 없애고 원근·기본 시야각으로(카메라가 없는 새 문서의 전체 보기가 넓은 시야각·기운 화면·옮긴 렌즈를 물려받지 않게).
+    // 523차: 앞 문서의 평행 투영·장면 시야각·시야각 칸 값도 — 처음 연 문서와 같은 바탕(파일 카메라가 있으면 아래에서 그것으로)
+    const fresh = sceneCamera!.freshDocCamera(v.getCamera());
     if (fresh) v.setCamera(fresh);
+    this.projection = 'perspective';
     this.sceneFit = null;
     const old = this.doc;
     this.doc = d;
@@ -1681,11 +1682,10 @@ export class SkpViewerApp implements PanelHost {
     this.userMoved = false;
     this.history.reset(null);
     // 파일이 기억한 보기: 스타일의 그리기 방식, 활성 모형 단면, 처음 카메라(모형을 실제로 보여 줄 때만), 지금 장면
-    const mode = renderModeForStyle(d.style);
-    if (mode) {
-      this.renderMode = mode;
-      v.setRenderMode(mode);
-    }
+    // 523차: 스타일에 그리기 방식이 없으면(예제 모형·옛 판) 앞 문서의 방식을 이어 쓰지 않고 기본(처음 연 문서와 같게 — 460차 외곽선 굵기 꼴)
+    const mode = renderModeForStyle(d.style) ?? 'shadedEdges';
+    this.renderMode = mode;
+    v.setRenderMode(mode);
     // 스타일의 외곽선·태그 색(장면을 올리면 겉모습이 풀린다)
     this.applyStyleLooks(d.style, true);
     // 해 조명·그림자(파일의 그림자 보이기·해로 음영)와 안개(스타일)
