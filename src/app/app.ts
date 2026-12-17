@@ -1715,7 +1715,7 @@ export class SkpViewerApp implements PanelHost {
     this.styleEdge = d.style?.edgeColor ?? null;
     this.styleEdgeMode = d.style?.edgeColorMode ?? null;
     this.applyTheme();
-    this.labels?.setData(d.texts, d.dimensions, d.scene.units, d.units);
+    this.labels?.setData(d.texts, d.dimensions, d.scene.units, d.units, d.sectionPlanesRaw);
     this.marks?.setData(d.annotationMarks);
     this.refreshAnnotations();
     if (old && old !== d) revokeImages(old);
@@ -2941,6 +2941,8 @@ export class SkpViewerApp implements PanelHost {
     l.setFilter({
       texts: d.showTexts,
       dimensions: d.showDimensions,
+      // 518차: 단면 기호 글은 단면 기호와 함께 켜고 끈다
+      sectionPlanes: d.showSectionPlanes,
       hiddenTags,
       isNodeHidden: (n) => nodeHiddenForLabels(d, n),
       showHidden: d.showHidden,

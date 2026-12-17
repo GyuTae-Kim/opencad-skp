@@ -75,6 +75,8 @@ export interface EntityInput {
   /** 곡선의 선분 수 */
   segments?: number | null;
   faces?: number | null;
+  /** 518차: 이 재질을 뒷면에 칠한 면 수(재질만 — 재질 탭 줄의 「뒷면 n」과 같은 수) */
+  backFaces?: number | null;
   edges?: number | null;
   locked?: boolean | null;
   hidden?: boolean | null;
@@ -221,6 +223,7 @@ export function entityInfo(e: EntityInput, units: UnitsDisplay, mmPerUnit: numbe
   if (isNum(e.area) && e.area > 0) add(e.kind === 'face' ? '넓이' : '면 넓이 합', formatArea(e.area * k * k, units));
   if (isNum(e.volume) && e.volume >= 0) add('부피', formatVolume(e.volume * k * k * k, units));
   if (isNum(e.faces) && e.faces >= 0) add('면', Math.floor(e.faces).toLocaleString('ko-KR'));
+  if (isNum(e.backFaces) && e.backFaces > 0) add('뒷면', Math.floor(e.backFaces).toLocaleString('ko-KR'));
   if (isNum(e.edges) && e.edges >= 0) add('모서리', Math.floor(e.edges).toLocaleString('ko-KR'));
   const description = text(e.description);
   add('설명', description, description, true);

@@ -250,6 +250,12 @@ export interface SkpSectionPlaneMeta {
   node: number;
   /** 기호 사각형 반 크기(장면 단위) — 기호 선분은 annotationItems.sectionPlanes */
   size: number;
+  /** 518차: 기호 글(SketchUp 2018+ 단면 평면의 「기호」 — 2018 전 파일은 SketchUp처럼 번호). 기호 선분을 그리는 단면만, 비면 없음 */
+  symbol?: string;
+  /** 518차: 기호 글 자리 둘(세계 — 기호 화살 둘의 끝 너머, scene-annotations.ts sectionSymbolLabels) */
+  symbolAt?: [Vec3, Vec3];
+  /** 518차: 기호 글이 놓인 노드(기호 선분과 같다 — 장면이 숨기는 주석 묶음이면 −2 − k) */
+  symbolNode?: number;
 }
 
 /** 주석을 그린 장면 항목 id(코어의 setItemVisible로 한꺼번에 켜고 끄기용, 묶음의 group = 태그 이름) */
