@@ -9,7 +9,7 @@
  */
 import { resolveOpenUrl, type OpenUrlRefusal } from 'opencad-site-kit/open-url';
 import { fileText, mix, type Mixed } from './filetext';
-import { baseName } from './format';
+import { baseName, downloadName } from './format';
 
 export type LaunchRequest =
   | { kind: 'none' }
@@ -30,15 +30,14 @@ export function openRefusal(reason: OpenUrlRefusal, open: string): Mixed {
   return mix`열 파일 주소를 읽지 못했습니다: ${fileText(open)}`;
 }
 
-/** 받을 주소 끝의 파일 이름(%풀기 — 풀 수 없으면 그대로, 없으면 model.skp) */
+/**
+ * 받을 주소 끝의 파일 이름(%풀기 — 풀 수 없으면 그대로, 없으면 model.skp).
+ * 524차: 끝 마디를 푼 뒤 경로 나눔 앞은 떼고 제어 글자·앞뒤 빈칸을 걷는다(format.ts downloadName — 자동화 API openUrl·서버 이름과 한 규칙, RFC 6266 §4.3).
+ * 전에는 떼고 나서 풀어 %2F·%5C 든 끝 마디(Firebase·GCS 받기 주소 …/o/models%2Fhouse.skp)가 문서 이름 「models/house.skp」·그림 「models_house.png」였고
+ * 같은 주소를 자동화 API로 열면 「house.skp」였다
+ */
 export function urlName(url: string): string {
-  let name = baseName(new URL(url).pathname);
-  try {
-    name = decodeURIComponent(name);
-  } catch {
-    /* 그대로 쓴다 */
-  }
-  return name || 'model.skp';
+  return downloadName(null, baseName(new URL(url).pathname)) || 'model.skp';
 }
 
 export function parseLaunch(search: string, base: string): LaunchRequest {

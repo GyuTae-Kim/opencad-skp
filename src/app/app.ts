@@ -1334,13 +1334,13 @@ export class SkpViewerApp implements PanelHost {
   }
 
   /**
-   * 주소의 파일 열기(?open=·처음 화면 「주소로 열기」·자동화 API). 355차: 이름은 서버 이름(Content-Disposition) > 준 이름 > 주소 끝(%풀기 — downloadName).
+   * 주소의 파일 열기(?open=·처음 화면 「주소로 열기」·자동화 API). 355차: 이름은 서버 이름(Content-Disposition) > 준 이름 > 주소 끝(%풀기 — downloadName, 524차: launch.ts urlName — 시작 주소와 한 규칙).
    * 전에는 이름 없이 부른 API가 「%ED%95%9C….skp」를 문서 이름·창 제목에 그대로 썼고 서버가 준 이름을 읽지 않았다.
    * crossOrigin(유입 ④-1 — 공용 규칙 opencad-site-kit/open-url): 다른 사이트의 https 파일 — 확인 창으로 고른 시작 주소·사용자가 넣은 주소만.
    * 그 밖(자동화 API 포함)은 지금처럼 같은 출처만 받는다
    */
   async openUrl(url: string, given?: string, crossOrigin = false): Promise<void> {
-    let name = given || downloadName(null, new URL(url, location.href).pathname) || 'model.skp';
+    let name = given || urlName(new URL(url, location.href).href);
     const attempt = beginOpen('url', 'skp');
     const seq = this.stopParse(++this.openSeq);
     this.setBusy(name, -1, '파일 받는 중');
