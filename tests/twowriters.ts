@@ -362,7 +362,7 @@ export function vffOf(m: Model): Uint8Array {
   return skpFile(dat, {
     materials: [
       ...mats.map((x): [string, string] => {
-        let xml = materialXml(x.name, x.rgb, x.opacity ?? 1, x.opacity === undefined ? 0 : 1, !!x.texture, x.texture ? { file: x.texture.file, width: x.texture.width, height: x.texture.height, average: x.texture.avg, ...(x.texture.colorize !== undefined ? { colorizeType: x.texture.colorize } : {}) } : undefined);
+        let xml = materialXml(x.name, x.rgb, x.opacity === undefined ? 1 : 1 - x.opacity, x.opacity === undefined ? 0 : 1, !!x.texture, x.texture ? { file: x.texture.file, width: x.texture.width, height: x.texture.height, average: x.texture.avg, ...(x.texture.colorize !== undefined ? { colorizeType: x.texture.colorize } : {}) } : undefined);
         if (x.attrs) xml = xml.replace('</materialDocument>', `${attrXml(x.attrs)}</materialDocument>`);
         return [x.name, xml];
       }),

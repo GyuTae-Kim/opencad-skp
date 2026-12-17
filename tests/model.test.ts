@@ -194,8 +194,9 @@ describe('material.xml', () => {
     expect(a.color[0]).toBe(1);
     expect(a.color[1]).toBeCloseTo(128 / 255);
     expect(a.color[3]).toBe(1);
-    expect(parseMaterialXml(materialXml('g', [1, 2, 3], 0.4, 1))!.color[3]).toBeCloseTo(0.4);
-    // trans=0·useTrans=1은 불투명으로 둔다(표본 미리보기에서 불투명)
+    // trans는 투명도(511차 — 알파 = 1 − trans, SketchUp C API 표준 파일 alpha_material)
+    expect(parseMaterialXml(materialXml('g', [1, 2, 3], 0.4, 1))!.color[3]).toBeCloseTo(0.6);
+    // trans=0·useTrans=1은 투명도 0이라 불투명(표본 미리보기에서도 불투명)
     expect(parseMaterialXml(materialXml('h', [1, 2, 3], 0, 1))!.color[3]).toBe(1);
     expect(parseMaterialXml('<nothing/>')).toBeNull();
   });
