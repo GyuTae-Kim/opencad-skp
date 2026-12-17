@@ -13,12 +13,15 @@
  *     다른 칸에도 없음) — 글 전체를 라벨로.
  * 516차 (ㅅ) 장면이 다시 보이는 숨긴 개체: 해석기가 노드 200개까지만 노드마다 따로 그물을 두어, 그 뒤 개체는 그 장면을 골라도 숨은 채였다(경고 글뿐) —
  *     (태그, 재질) 묶음 하나에 모으고 노드 몫은 나무 구간으로 가른다(그 장면이 다시 보이지 않거나 사용자가 숨긴 노드는 구간째 숨김). 두 꼴(2021+·2020 이하) 모두.
+ * 517차 (ㅇ) 숨긴 개체의 숨긴 형상(반투명 「숨긴 형상 보기」): 해석기가 숨긴 인스턴스도 노드마다 따로 나눠 숨긴 형상 그물·모서리가 개체마다 생겼다 —
+ *     숨긴 판 1,200개면 항목 2,400개(큰 장면 기준 1,500을 넘어 나눠 올리고 스타일 외곽선을 처음에 끔), 판 200개만 되어도 숨긴 형상 보기의 그리기 호출 11 → 214.
+ *     감싼 칸의 숨긴 묶음(모형 바로 아래면 따로 둔 숨긴 형상 칸)에 모으고 노드 몫은 나무 구간으로 가른다. 두 꼴 모두.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FOV } from 'opencad-viewer3d/camera';
 import type { AnnotationLabels } from '../../src/app/annotations';
 import { SkpViewerApp } from '../../src/app/app';
-import { createDoc, pickDeepest, selectionRanges, type Selection, type SkpDoc } from '../../src/app/doc';
+import { createDoc, isBigScene, pickDeepest, selectionRanges, type Selection, type SkpDoc } from '../../src/app/doc';
 import { isSplit } from '../../src/app/tree';
 import { ATTR_DICT_LIMIT, ATTR_KEY_LIMIT } from '../../src/app/entity';
 import { labelOps } from '../../src/app/exportimage';
@@ -76,6 +79,7 @@ interface Inner {
   setDoc(d: SkpDoc): Promise<void>;
   applySelection(sel: Selection | null, reveal: boolean): void;
   hideSelection(): void;
+  setShowHidden(on: boolean): void;
   showEntityTab(): void;
   zoomToSelection(): void;
   labels: AnnotationLabels | null;
@@ -159,6 +163,34 @@ function revealModel(): Model {
       { name: 'B', camera: cam, hidden: all.map((k) => ({ kind: 'instance' as const, index: k + 1 })) },
       { name: 'C', camera: cam, hidden: all.filter((k) => k % 2 === 0).map((k) => ({ kind: 'instance' as const, index: k + 1 })) },
     ],
+  };
+}
+
+/** 517차: 숨긴 판 수 — 모형 바로 아래와 보이는 그룹 「묶음」 안에 같은 수(둘 다 나누는 단계 안이라 전에는 모두 노드마다 따로 나뉘었다) */
+const GHOSTS = 600;
+/** 517차: 「묶음」 그룹을 놓는 y(인치) — 판 y 0~10과 가른다 */
+const GHOST_ROW = 100;
+/** 517차: 숨긴 판 간격(인치) — 판 GHOSTS개가 모두 원점에서 100 m 안(먼 칸 묶음이 없다) */
+const GHOST_STEP = 6;
+/**
+ * 517차: 보이는 판 하나(원점)와 숨긴 판 GHOSTS개(x = GHOST_STEP·(k+1)인치 — 판은 10인치라 서로 겹친다)를 모형 바로 아래에, 보이는 그룹 「묶음」(y = GHOST_ROW) 안에 같은 꼴의 숨긴 판 GHOSTS개.
+ * 「묶음」 자기 형상은 판 하나(원점 — 그룹이 형상을 갖게)
+ */
+function ghostModel(): Model {
+  const row = (name: string) => Array.from({ length: GHOSTS }, (_, k) => ({ kind: 'component' as const, def: 0, m: [...IDENTITY13.slice(0, 9), GHOST_STEP * (k + 1), 0, 0, 1], name: `${name} ${k}`, hidden: true }));
+  const sq = { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]] as [number, number, number][], faces: [{ loops: [[0, 1, 2, 3]] }] };
+  return {
+    defs: [
+      { name: '판', kind: 'component', ents: sq },
+      { name: '묶음', kind: 'group', ents: { ...sq, insts: row('안 숨긴 판') } },
+    ],
+    root: {
+      insts: [
+        { kind: 'group', def: 1, m: [...IDENTITY13.slice(0, 9), 0, GHOST_ROW, 0, 1], name: '묶음' },
+        { kind: 'component', def: 0, m: IDENTITY13, name: '보이는 판' },
+        ...row('숨긴 판'),
+      ],
+    },
   };
 }
 
@@ -424,6 +456,74 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
       a.applySelection({ kind: 'node', index: node }, false);
       a.hideSelection();
       expect(shown()).toEqual(odd.filter((k) => k !== 3));
+    },
+  );
+
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)(
+    `517차 (ㅇ) %s 꼴: 숨긴 판 ${GHOSTS * 2}개(모형 바로 아래·보이는 그룹 안 반반) — 숨긴 형상 항목은 판 수만큼 늘지 않고, 숨긴 형상 보기에서 모두 보이며 판마다 숨기고 고른다`,
+    async (_, write) => {
+      const bytes = write(ghostModel());
+      const d = createDoc('ghost.skp', bytes.length, { scene: skpToScene(bytes, { name: 'ghost.skp', outline: true, extras: true }), ms: 1 });
+      const s = d.scene;
+      // 해석기: 숨긴 형상 묶음은 (칸, 태그, 재질)마다 — 모형 바로 아래 몫과 「묶음」 몫 그물·모서리 둘씩(전에는 판마다 둘). 큰 장면이 아니다
+      const ghostMeshes = s.meshes.filter((m) => d.extras!.hidden.has(m.id));
+      expect([d.extras!.hidden.size, ghostMeshes.length, isBigScene(d), s.meshes.length + s.lines.length]).toEqual([4, 2, false, 8]);
+      await a.setDoc(d);
+      const v = a.viewer!;
+      // 판 k의 왼쪽 끝 x = GHOST_STEP·(k + 1)인치 — 장면 단위는 숨긴 형상 그물의 가장 작은 x(판 0)로 잰다
+      let unit = Infinity;
+      for (const m of ghostMeshes) for (let i = 0; i < m.positions.length; i += 3) unit = Math.min(unit, m.positions[i]! / GHOST_STEP);
+      /** 삼각형이 덮는 판: 「묶음」 안이면 GHOSTS + 번호 */
+      const squareOf = (m: (typeof ghostMeshes)[number], t: number): number => {
+        let x = Infinity;
+        let y = Infinity;
+        for (let k = 0; k < 3; k++) {
+          const p = m.indices![3 * t + k]! * 3;
+          x = Math.min(x, m.positions[p]!);
+          y = Math.min(y, m.positions[p + 1]!);
+        }
+        return Math.round(x / (GHOST_STEP * unit)) - 1 + (y >= (GHOST_ROW / 2) * unit ? GHOSTS : 0);
+      };
+      /** 지금 보이는 숨긴 형상 삼각형이 덮는 판(숨긴 구간은 빼고) */
+      const shown = (): number[] => {
+        const out = new Set<number>();
+        for (const m of ghostMeshes) {
+          if (!v.isVisible(m.id)) continue;
+          const hid = v.hiddenRanges(m.id);
+          for (let t = 0; t < m.indices!.length / 3; t++) if (!hid.some((r) => t >= r.start && t < r.start + r.count)) out.add(squareOf(m, t));
+        }
+        return [...out].sort((p, q) => p - q);
+      };
+      const draws = (): number => {
+        v.renderNow();
+        return v.stats.drawCalls;
+      };
+      const all = Array.from({ length: GHOSTS * 2 }, (_, k) => k);
+      const base = draws();
+      expect(shown()).toEqual([]);
+      // 숨긴 형상 보기: 판 모두 — 그리기 호출은 숨긴 형상 묶음 몫만 는다
+      a.setShowHidden(true);
+      expect(shown()).toEqual(all);
+      expect(draws() - base).toBeLessThan(10);
+      // 모형 바로 아래 판 3의 삼각형을 누르면 그 판(노드)을 고르고, 강조는 그 판의 두 삼각형
+      const node = d.tree!.names.indexOf('숨긴 판 3');
+      const top = ghostMeshes.find((m) => squareOf(m, 0) < GHOSTS)!;
+      let tri = -1;
+      for (let t = 0; t < top.indices!.length / 3 && tri < 0; t++) if (squareOf(top, t) === 3) tri = t;
+      expect(pickDeepest(d, { id: top.id, kind: 'mesh', index: tri } as Parameters<typeof pickDeepest>[1])).toBe(node);
+      expect((selectionRanges(d, { kind: 'node', index: node })?.get(top.id) ?? []).reduce((n, r) => n + r.count, 0)).toBe(2);
+      // 그 판을 숨기면 그 판만, 「묶음」을 숨기면 그 안의 판 모두가 숨는다
+      a.applySelection({ kind: 'node', index: node }, false);
+      a.hideSelection();
+      expect(shown()).toEqual(all.filter((k) => k !== 3));
+      a.applySelection({ kind: 'node', index: d.tree!.names.indexOf('묶음') }, false);
+      a.hideSelection();
+      expect(shown()).toEqual(all.filter((k) => k !== 3 && k < GHOSTS));
+      a.setShowHidden(false);
+      expect(shown()).toEqual([]);
     },
   );
 });

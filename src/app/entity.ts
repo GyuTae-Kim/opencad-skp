@@ -53,6 +53,8 @@ export interface EntityInput {
   tag?: string | null;
   /** 재질 이름. 칸이 있고 null이면 "기본값" */
   material?: string | null;
+  /** 517차: 면의 앞과 다른 뒷면 재질 이름(없으면 줄을 두지 않는다) */
+  backMaterial?: string | null;
   /** 인스턴스(또는 그것 자신)의 GUID */
   guid?: string | null;
   /** 정의 GUID(컴포넌트) */
@@ -200,6 +202,7 @@ export function entityInfo(e: EntityInput, units: UnitsDisplay, mmPerUnit: numbe
     if (text(e.material)) fileRow('재질', text(e.material));
     else add('재질', '기본값');
   }
+  fileRow('뒷면 재질', text(e.backMaterial));
   if (Array.isArray(e.size) && e.size.length >= 3 && e.size.slice(0, 3).every(isNum)) {
     const parts = e.size.slice(0, 3).map((v) => length(Math.abs(v)));
     const value = parts.join(' × ');
