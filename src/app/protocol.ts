@@ -128,6 +128,10 @@ export interface MeshResult {
   empty?: EmptyNotice;
   /** 일부만 읽었거나 고쳐 읽은 파일·한도에 걸린 모형(앱이 열며 띄우는 경고와 같은 알림 — worker/notice.ts damageNotice). 결과는 그대로 만든다 */
   notice?: ParseNotice;
+  /**
+   * 525차: 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글·같은 warningParts 꼴 — 정의를 찾지 못해 건너뛴 인스턴스 등). 위 notice 글에 이미 든 줄은 뺀다. 없으면 없다
+   */
+  warnings?: Mixed[];
 }
 
 export type ParseResponse =

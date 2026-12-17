@@ -42,6 +42,8 @@ export interface MeshFile {
   modelUnit?: string;
   /** 일부만 읽은 파일의 알림(앱이 열며 띄우는 경고와 같은 것 — 결과 줄 아래에 둔다) */
   notice?: ParseNotice;
+  /** 525차: 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글 — 알림에 든 줄은 뺀 것, protocol.ts MeshResult.warnings). 결과 줄 아래 알림 뒤에 둔다 */
+  warnings?: Mixed[];
 }
 
 /** 단위 이름 → 결과 줄 글(인치는 in — 앱 정보 탭 unitSummary와 같은 꼴) */

@@ -3,11 +3,13 @@
  * SKP STL 변환 쪽 화면(src/convert/page.ts·tool.ts·queue.ts)을 쪽 HTML(skp-stl-converter/index.html)의 정적 틀에 붙여 가짜 변환기로 돌린다(STEP 변환 쪽 꼴):
  * 파일 넣기(고르기·끌어 놓기)·차례·결과 줄(삼각형 수·단위 mm·모형 단위·크기)·내려받기·「모두 ZIP으로 받기」·형식 바꿔 다시 변환·목록 비우기(돌던 해석 멈춤)·
  * 다 돌면 워커 놓기·넘기기 전 거르기(앱이 여는 크기 한도)·워커 알림(파일 글이 섞인 글 — 화면 언어를 바꾸면 다시 넣는다)·변환 조각을 받지 못함(다음 파일에서 다시 받음)·큰 파일 안내.
+ * 525차: 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글)은 결과 줄 아래 알림 뒤에 줄마다 하나.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fileText, mix } from '../../src/app/filetext';
+import { warningParts } from '../../src/app/warntext';
 import { formatBytes, MAX_FILE_BYTES } from '../../src/app/format';
 import { lazyWork, type MeshWork, mountStlConverter } from '../../src/convert/page';
 import { BIG_FILE_BYTES, LOAD_FAILED_HINT, MeshRefused, type MeshFile, type MeshTarget, NO_FACES, noFacesFailure, noticeFailure, outputName } from '../../src/convert/rules';
@@ -33,6 +35,8 @@ class FakeWork implements MeshWork {
     if (file.name.startsWith('hold')) return new Promise<MeshFile>(() => {});
     const out: MeshFile = { blob: blobOf(1234), name: outputName(file.name, t.format), triangles: 1234, meshes: 2, modelUnit: t.format === 'obj' ? 'inch' : 'cm' };
     if (file.name.startsWith('part')) out.notice = { title: mix`"${fileText(file.name)}" 파일의 일부만 보입니다`, text: ['파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다. '] };
+    // 525차: 해석기 경고 줄(워커가 정보 탭과 같은 warningParts 꼴로 보낸다 — 끝의 꾸러미 항목 이름은 파일 글)
+    if (file.name.includes('warn')) out.warnings = [warningParts('정의를 찾지 못한 인스턴스 1개를 건너뛰었습니다'), warningParts('재질 파일을 읽지 못했습니다: materials/목재/material.xml')];
     return out;
   }
   cancel(): void {
@@ -189,6 +193,36 @@ describe('SKP STL 변환 쪽 화면', () => {
     t.root.dispatchEvent(new CustomEvent('languagechange', { detail: 'ko' }));
     expect(warn.firstChild).not.toBe(node);
     expect(warn.textContent).toBe('"part.skp" 파일의 일부만 보입니다');
+    t.page.dispose();
+  });
+
+  it('525차: 해석기 경고 줄은 결과 줄 아래 알림 뒤에 줄마다 하나(자르지 않음, 꾸러미 항목 이름은 번역 밖 마디), 화면 언어를 바꾸면 다시 넣는다 — 경고 없는 줄은 그대로', async () => {
+    const work = new FakeWork();
+    const t = mount(work);
+    t.add(fileOf('partwarn.skp'), fileOf('warn.skp'), fileOf('a.skp'));
+    await until(() => work.releases === 1, '다 돎');
+    const extra = [...t.root.querySelectorAll('.cv-file-extra')].map((x) => [...x.children].map((p) => [p.className, p.textContent]));
+    expect(extra).toEqual([
+      [
+        ['cv-file-warn', '"partwarn.skp" 파일의 일부만 보입니다'],
+        ['cv-file-hint', '파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다. '],
+        ['cv-file-note', '정의를 찾지 못한 인스턴스 1개를 건너뛰었습니다'],
+        ['cv-file-note', '재질 파일을 읽지 못했습니다: materials/목재/material.xml'],
+      ],
+      [
+        ['cv-file-note', '정의를 찾지 못한 인스턴스 1개를 건너뛰었습니다'],
+        ['cv-file-note', '재질 파일을 읽지 못했습니다: materials/목재/material.xml'],
+      ],
+      [],
+    ]);
+    expect(t.rows().map((r) => r[2])).toEqual(['완료', '완료', '완료']);
+    const notes = [...t.root.querySelectorAll<HTMLElement>('.cv-file-note')];
+    expect(notes.every((p) => p.hasAttribute('data-i18n-skip'))).toBe(true);
+    expect([...notes[1]!.querySelectorAll('[translate="no"]')].map((x) => x.textContent)).toEqual(['materials/목재/material.xml']);
+    const node = notes[0]!.firstChild;
+    t.root.dispatchEvent(new CustomEvent('languagechange', { detail: 'ko' }));
+    expect(notes[0]!.firstChild).not.toBe(node);
+    expect(notes[0]!.textContent).toBe('정의를 찾지 못한 인스턴스 1개를 건너뛰었습니다');
     t.page.dispose();
   });
 

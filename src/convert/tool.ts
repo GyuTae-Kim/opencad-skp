@@ -5,6 +5,7 @@
  * - 설정 고르기: 목록이 있는 동안 다른 설정을 고르면 「다시 …」 단추(#cv-rerun)가 보인다(화살표 키로 고르기만 바꿔도 다시 처리하지 않게 — 누를 때만).
  * - 파일 넣기: 고르기 단추·끌어 놓기(쪽 어디든). 차례로 처리한다(queue.ts). 목록 하나는 설정 하나(queue.target) — 처음 넣을 때 고른 설정.
  * - 결과: 파일마다 진행·완료·실패(앱 열기 알림과 같은 글 — rules.ts), 내려받기. 「모두 ZIP으로 받기」는 다 끝난 뒤에(같은 이름은 「이름(2)」).
+ *   525차: 다 바꾼 파일은 일부만 읽은 알림 뒤에 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글)도 — 말없이 「완료」로 두지 않는다.
  * - 화면 글은 한국어 원문이고 번역층(app/i18n.ts)이 화면 언어로 옮긴다. 파일 이름·크기는 translate="no" 마디에 따로 둔다.
  *   실패·경고 글은 파일 글이 섞인 꼴(Mixed)이라 mixNodes로 옮겨 넣고(data-i18n-skip — 이름이 사전 열쇠와 같아도 바뀌지 않게) 화면 언어를 바꾸면 다시 넣는다(앱 알림 띠와 같은 길).
  * - 알림: 상태 칸(role=status, 처음부터 빈 채 붙어 있음)은 시작과 끝만 알린다(파일마다 알리지 않는다). 오류 칸(role=alert)은 ZIP 실패만.
@@ -18,11 +19,12 @@ import type { ParseNotice } from '../app/protocol';
 import type { FileAdmit, FileQueue, Job, QueueHooks } from './queue';
 import { BIG_FILE_BYTES, type Failure, ZIP_TOO_LARGE, zipEntryNames } from './rules';
 
-/** 결과: 내려받을 Blob과 저장 이름(일부만 읽은 파일이면 그 알림) */
+/** 결과: 내려받을 Blob과 저장 이름(일부만 읽은 파일이면 그 알림, 525차: 해석기 경고 줄) */
 export interface ToolResult {
   blob: Blob;
   name: string;
   notice?: ParseNotice;
+  warnings?: readonly Mixed[];
 }
 
 /** 쪽마다 다른 것 */
@@ -219,6 +221,8 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
       }
       // 일부만 읽은 파일: 결과는 만들었고 앱이 열며 띄우는 경고와 같은 글을 줄 아래에
       if (job.state === 'done' && r?.notice) extra.push(mixedLine(row, 'cv-file-warn', r.notice.title), mixedLine(row, 'cv-file-hint', r.notice.text));
+      // 525차: 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글 — 알림에 든 줄은 워커가 뺐다). 줄마다 하나, 자르지 않는다
+      if (job.state === 'done' && r?.warnings) for (const w of r.warnings) extra.push(mixedLine(row, 'cv-file-note', w));
       row.extra.replaceChildren(...extra);
     }
     if (row.note) setText(row.note, `큰 파일(${formatBytes(job.file.size)})이라 변환하는 데 시간이 걸리고 메모리를 많이 씁니다. 쓰지 않는 다른 앱을 닫아 두면 좋습니다.`);

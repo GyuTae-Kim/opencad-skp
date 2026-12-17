@@ -19,6 +19,7 @@ export class MeshMaker {
     const out: MeshFile = { blob: new Blob([r.data], { type: MESH_MIME[t.format] }), name: outputName(file.name, t.format), triangles: r.triangles, meshes: r.meshes };
     if (r.modelUnit) out.modelUnit = r.modelUnit;
     if (r.notice) out.notice = r.notice;
+    if (r.warnings) out.warnings = r.warnings;
     return out;
   }
 
