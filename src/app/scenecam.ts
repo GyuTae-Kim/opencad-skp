@@ -20,6 +20,8 @@
  */
 import type { Box3, Projection, RenderMode, SectionAxis, ViewName, Viewer3d } from 'opencad-viewer3d';
 import { DEFAULT_FOV, basisFromAngles, cameraBasis, cameraEye, dirToAngles, lerpCamera, type CameraState } from 'opencad-viewer3d/camera';
+import { TOUCH_PICK_TOLERANCE_PX } from 'opencad-viewer3d/pointer';
+import { cubeHit, cubeLayout } from 'opencad-viewer3d/viewcube';
 import { VIEW_LABELS, viewKeyOf } from 'opencad-viewer3d/viewkeys';
 import type { SkpAxesMeta, SkpCameraMeta, SkpPageMeta, SkpStyleMeta, Vec3 } from '../meta';
 import {
@@ -435,6 +437,18 @@ export function unwidenSceneCamera(c: CameraState, fit: SceneFit | null): Camera
   const base = validFov(fit.baseFovY);
   if (!(c.fovY > base + 1e-9)) return c;
   return { ...withFov(c, base), distance: (c.distance * Math.tan(c.fovY / 2)) / Math.tan(base / 2) };
+}
+
+/**
+ * 510차: 뷰 큐브의 (x, y)(큐브 요소 왼쪽 위 기준 CSS 화소)에서 끌지 않고 떼면 코어가 표준 뷰로 옮기는지 — 코어 큐브 떼기와 같은 판정(cubeHit):
+ * 지금 카메라, 큐브 한 변(손가락으로 편 동안은 편 크기 — viewCubeRect), 면 가장자리 띠(편 손가락 큐브는 그 띠), 손가락은 윤곽에서 붙는 거리
+ * (손가락 큐브를 켰을 때 — 앱은 touchPickTolerance를 바꾸지 않아 코어 기본 TOUCH_PICK_TOLERANCE_PX). 고를 것이 없는 자리(네 구석 등)는 코어가 보기를 바꾸지 않는다
+ */
+export function cubePicks(v: Viewer3d, x: number, y: number, touch: boolean): boolean {
+  const t = v.viewCubeTouch;
+  const size = v.viewCubeRect?.width ?? v.viewCubeSize;
+  const band = v.viewCubeExpanded && t ? t.band : undefined;
+  return !!cubeHit(cameraBasis(v.getCamera()), cubeLayout(size), x, y, band, touch && t !== false ? TOUCH_PICK_TOLERANCE_PX : 0);
 }
 
 /**

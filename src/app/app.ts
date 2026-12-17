@@ -1960,7 +1960,11 @@ export class SkpViewerApp implements PanelHost {
         if (!d || !cube?.contains(e.target as Node)) return;
         const touch = e.pointerType === 'touch';
         const drag = Math.hypot(e.clientX - d.x, e.clientY - d.y) >= (touch ? dragStartPx('touch') : 3);
-        if (drag || !touch || v.viewCubeExpanded) this.viewTouched(drag);
+        // 510차: 고를 것이 없는 자리(네 구석·편 손가락 큐브의 윤곽 밖)는 코어가 보기를 바꾸지 않으니 넓힌 시야각도 깃발도 그대로
+        // (전에는 그 누름이 넓힌 시야각을 되돌리고 「움직였음」을 지워, 보기가 좁아지고 시트 높이가 바뀌면 확대해 둔 보기를 전체 보기로 덮었다)
+        const r = cube.getBoundingClientRect();
+        if (drag) this.viewTouched(true);
+        else if ((!touch || v.viewCubeExpanded) && sceneCamera!.cubePicks(v, e.clientX - r.left, e.clientY - r.top, touch)) this.viewTouched(false);
       },
       true,
     );

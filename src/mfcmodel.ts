@@ -1670,7 +1670,8 @@ function assemble(
     const kind = d.kinds.has('image') ? 'image' : d.kinds.has('group') && !d.kinds.has('component') ? 'group' : 'component';
     // 이름이 빈 정의는 언어 없는 「#차례」(215차 — 이름이 정의 묶음 열쇠라 비우지 않는다)
     const def: SkpDefinition = { id: i, name: d.name || `#${i + 1}`, entities: built[d.coll.cid]!, kind };
-    if (d.guid && kind !== 'image') def.guid = d.guid;
+    // 그림 정의도 GUID를 둔다(510차 — C API 기대값이 3~2026판 image_entity 표준 파일 모두 같은 GUID, 2021+ 157d처럼. 그림 인스턴스 GUID는 C API도 없음)
+    if (d.guid) def.guid = d.guid;
     if (d.description) def.description = d.description;
     if (d.path) def.path = d.path;
     if (d.behavior && kind !== 'image') def.behavior = d.behavior;

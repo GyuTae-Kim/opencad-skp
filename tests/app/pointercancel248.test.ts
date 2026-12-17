@@ -209,7 +209,10 @@ describe('248차 감사 표 — 누름 사건 자리(소스 글)', () => {
     const host = body(app, `v.host.addEventListener(\n      'pointerdown',`);
     expect(host).toMatch(/cubeDown = e\.button === 0 \? \{ x: e\.clientX, y: e\.clientY \} : null;\s*if \(cubeDown\) this\.stopSlideshow\(\);\s*return;/);
     expect(host.match(/this\.viewTouched\(false\);/g)).toHaveLength(1);
-    expect(body(app, `v.host.addEventListener(\n      'pointerup',`)).toContain('if (drag || !touch || v.viewCubeExpanded) this.viewTouched(drag);');
+    // 510차: 끌지 않은 뗌은 코어가 표준 뷰로 옮기는 자리(cubePicks)일 때만 되돌림 — 빈 자리 누름은 보기도 깃발도 그대로
+    const cubeUp = body(app, `v.host.addEventListener(\n      'pointerup',`);
+    expect(cubeUp).toContain('if (drag) this.viewTouched(true);');
+    expect(cubeUp).toContain('else if ((!touch || v.viewCubeExpanded) && sceneCamera!.cubePicks(v, e.clientX - r.left, e.clientY - r.top, touch)) this.viewTouched(false);');
     expect(app).toContain('v.onCameraChange((c) => this.onCamera(c));');
     expect(body(app, '  private onCamera(c: CameraState): void {')).toContain('this.history.observe(c, performance.now(), this.sceneFit);');
     // 1·10 방향 잠금: 손가락·펜만 누름에서(마우스는 click), 다시 누르면 풂(③), 줄은 그 탭의 click까지 남김(141차 — 밑 칸 click 없음)

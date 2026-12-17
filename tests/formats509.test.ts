@@ -8,8 +8,8 @@
  *   판·그릇 이름, 무늬의 꾸러미 자리, 놓인 곡선의 번호(묶음은 견줌) | 꼴마다 다를 수밖에 없는 이름표
  *   장면이 숨긴 태그 폴더(hiddenFolders) | 2020 이하 장면 기록에서 자리를 모름
  *   태그 폴더 < 2020 · 선 종류 < 2019 · 단면 이름과 단면 채우기 < 2018 · 인스턴스 GUID < 2014 | 그 판의 파일에 칸이 없음(단면은 SketchUp처럼 번호 이름)
- *   그림 정의의 GUID | 2020 이하 읽기가 버림(남은 차이 — 선택 탭의 「정의 GUID」 줄만)
  *   면 무늬의 방향 투영(종류 2·3) · 다른 묶음의 정점에 붙은 치수 · 분류 체계 · 미리보기 그림 · 축·보조선·단면 보이기와 모서리 색 방식(스타일 항목) | 쓰기 도구가 2020 이하 꼴로 적지 못함
+ * 510차: 그림 정의의 GUID도 견준다(509차까지는 2020 이하 읽기가 버려 뺐다 — SketchUp C API 기대값은 3~2026판 image_entity 표준 파일 모두 같은 GUID).
  */
 import { describe, expect, it } from 'vitest';
 import type { Scene3d } from 'opencad-viewer3d/types';
@@ -80,7 +80,7 @@ const FULL: Model = {
     { name: '원통', kind: 'component', ents: { ...tube(2, 5), radials: [{ edge: [0, 1], angle: 0.3, leader: 1.5 }, { edge: [12, 13], angle: 2, leader: 2, diameter: true, arrow: 4 }] } },
     { name: '묶음', kind: 'group', ents: { ...box(2, 3, 4), insts: [{ kind: 'group', def: 3, m: MIRROR, layer: 4, name: '안 묶음' }, { def: 0, m: T3(0, 0, 4), hidden: true }] } },
     { name: '안 묶음', kind: 'group', ents: { ...box(1, 1, 1), insts: [{ def: 1, m: SKEWED, mat: 0 }] } },
-    { name: '그림', kind: 'image', ents: { pts: [[0, 0, 0], [8, 0, 0], [8, 4, 0], [0, 4, 0]], faces: [{ loops: [[0, 1, 2, 3]], mat: 1 }] } },
+    { name: '그림', kind: 'image', guid: GUID(4), ents: { pts: [[0, 0, 0], [8, 0, 0], [8, 4, 0], [0, 4, 0]], faces: [{ loops: [[0, 1, 2, 3]], mat: 1 }] } },
     { name: '사람', kind: 'component', behavior: { faceCamera: true, shadowsSun: true }, ents: { pts: [[0, 0, 0], [2, 0, 0], [2, 0, 6], [0, 0, 6]], faces: [{ loops: [[0, 1, 2, 3]], mat: 0 }] } },
   ],
   root: {
@@ -419,8 +419,7 @@ function fit(m: Model, form: Form): Model {
 }
 /** 그 판이 담지 않는 칸과 남은 차이(머리말 표)를 뺀다 */
 function level(x: Scene, form: Form): Scene {
-  const { tree, treeInfo, sectionPlanes, pages, style } = x.meta;
-  treeInfo?.definitionGuid.forEach((_: string, k: number) => tree.kind[tree.definition.indexOf(k)] === 2 && (treeInfo.definitionGuid[k] = ''));
+  const { treeInfo, sectionPlanes, pages, style } = x.meta;
   if (form === 'v8' && treeInfo) delete treeInfo.guid;
   if (form === 'v17' || form === 'v15' || form === 'v8') {
     for (const q of sectionPlanes ?? []) delete q.name;
