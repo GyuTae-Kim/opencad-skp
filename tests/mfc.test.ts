@@ -1252,7 +1252,7 @@ describe('무늬(2020 이하: CTexture·CFaceTextureCoords)', () => {
     expect(none.meshes.some((m) => m.uvs)).toBe(false);
   });
 
-  it('색 바꾼 무늬는 meta.textures에 색 바꾸기를 적고, maxTextures를 넘는 재질은 평균색으로 경고한다', () => {
+  it('색 바꾼 무늬는 meta.textures에 색 바꾸기를 적고, 무늬 재질은 수로 자르지 않는다(515차 — 전에는 maxTextures 256 뒤는 평균색과 경고)', () => {
     const bytes = mfcFile(
       spec(
         { front: 2 },
@@ -1262,9 +1262,9 @@ describe('무늬(2020 이하: CTexture·CFaceTextureCoords)', () => {
     const s = skpToScene(bytes, { textures: readSkpImages(bytes).materials });
     const t = (s.meta as Record<string, any>).textures.find((x: { folder: string }) => x.folder === '색 바꾼 돌');
     expect(t.colorize).toEqual({ type: 'shift', color: [30, 90, 200], average: [128, 128, 128] });
-    const limited = skpToScene(bytes, { textures: readSkpImages(bytes).materials, maxTextures: 1 });
-    expect(limited.textures?.length).toBe(1);
-    expect(limited.warnings?.some((w) => w.includes('1개 한도'))).toBe(true);
+    // 두 무늬 재질 모두 무늬(2020 이하도 2021+와 같은 textureImages — 수 한도 없음)
+    expect(s.textures?.length).toBe(2);
+    expect((s.warnings ?? []).filter((w) => w.includes('한도'))).toEqual([]);
   });
 
   it('그림을 먼저 꺼내면(워커 차례) 그때 읽은 모형을 skpToScene이 이어 써서 두 번 읽지 않는다', async () => {

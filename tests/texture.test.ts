@@ -394,14 +394,25 @@ describe('장면의 무늬 좌표', () => {
     expect(info.colorize).toEqual({ type: 'tint', color: [30, 60, 200], average: [100, 100, 100] });
   });
 
-  it('한도: 무늬 재질 수, 무늬 좌표 정점 수', () => {
+  it('515차: 무늬 재질은 수로 자르지 않는다 — 무늬 재질 300가지가 모두 무늬(전에는 256가지 뒤는 평균색과 「무늬 재질이 너무 많아」 경고)', () => {
+    const N = 300;
+    const mats = Array.from({ length: N }, (_, i) => [i + 1, `무늬${i}`] as [number, string]);
+    const xml = mats.map(([, name], i) => [name, materialXml(name, [i % 256, 100, 80], 1, 0, true, { file: `t${i}.png`, width: 10, height: 10 })] as [string, string]);
+    const imgs = mats.map(([, name], i) => ({ name: `materials/${name}/t${i}.png`, data: pngRgb(2, 2, (x, y) => [x * 200, y * 200, i % 256]) }));
+    const s = open(fileWith(Array.from({ length: N }, (_, i) => ({ def: { material: i + 1 }, at: i * 20 })), { xml, imgs, mats }));
+    expect(s.textures!.length).toBe(N);
+    // 끝 재질(300번째)의 그물도 무늬 id와 무늬 좌표가 있다
+    const last = meshOf(s, `무늬${N - 1}`);
+    expect([s.textures!.some((t) => t.id === last.texture), !!last.uvs]).toEqual([true, true]);
+    expect(new Set(s.meshes.map((m) => m.texture).filter(Boolean)).size).toBe(N);
+    expect((s.warnings ?? []).filter((w) => w.includes('무늬 재질'))).toEqual([]);
+  });
+
+  it('한도: 무늬 좌표 정점 수', () => {
     const bytes = fileWith([
       { def: { material: 1 }, at: 0 },
       { def: { material: 2 }, at: 100 },
     ]);
-    const one = open(bytes, { maxTextures: 1 });
-    expect(one.textures!.length).toBe(1);
-    expect(one.warnings!.some((w) => w.includes('무늬 재질이 너무 많아'))).toBe(true);
     const few = open(bytes, { maxUvVertices: 4 });
     expect(few.meshes.filter((m) => m.uvs).length).toBe(1);
     expect(few.textures!.length).toBe(1);

@@ -115,7 +115,10 @@ function drawLabels(g: CanvasRenderingContext2D, ops: readonly LabelOp[], scale:
     g.font = op.font;
     g.textBaseline = 'top';
     const lineH = op.px * 1.2;
-    const w = Math.max(...op.lines.map((l) => g.measureText(l).width)) + 4;
+    // 515차: 라벨 글을 자르지 않아 줄 수가 파일 몫이다 — 펼침 인자(엔진 인자 수 한도, 405차) 대신 고리로
+    let tw = 0;
+    for (const l of op.lines) tw = Math.max(tw, g.measureText(l).width);
+    const w = tw + 4;
     const hh = lineH * op.lines.length + 2;
     g.translate(op.x, op.y);
     if (op.angle) g.rotate((op.angle * Math.PI) / 180);

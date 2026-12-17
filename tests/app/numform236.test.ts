@@ -163,7 +163,6 @@ const BOUNDED: [file: string, expr: string, limit: number, why: string][] = [
   ['app/panel.ts', 'MAX_FILE_SECTIONS', MAX_SECTION_PLANES, '한 번에 쓰는 파일 단면'],
   ['scene.ts', 'MAX_BILLBOARDS', constOf('scene.ts', 'MAX_BILLBOARDS'), '카메라를 보는 컴포넌트 한도'],
   ['scene.ts', 'MAX_REVEAL_NODES', constOf('scene.ts', 'MAX_REVEAL_NODES'), '장면에서 다시 보이는 숨긴 노드 한도'],
-  ['index.ts', 'max', constOf('index.ts', 'MAX_SKP_TEXTURES'), '무늬 재질 한도(앱·워커는 maxTextures를 넘기지 않는다)'],
 ];
 
 describe('소스: 셈 낱말 앞에 날 수를 넣는 자리', () => {
@@ -179,7 +178,8 @@ describe('소스: 셈 낱말 앞에 날 수를 넣는 자리', () => {
       expect(raw.some((s) => s.file === f && s.expr === e), `${f}: ${e}`).toBe(true);
       expect(limit, `${f}: ${e} — ${why}`).toBeLessThan(1000);
     }
-    expect(files.filter((f) => /^(?:app|worker)\//.test(f) && read(f).includes('maxTextures'))).toEqual([]);
+    // 515차: 무늬 재질 수 한도(MAX_SKP_TEXTURES·maxTextures 선택)를 걷어내 그 경고 글(날 수 자리)도 없다
+    expect(files.filter((f) => read(f).includes('maxTextures'))).toEqual([]);
     // 셈이 비지 않는 대조: 236차 뒤 64자리(앞 41 + 고친 23)
     expect(grouped.length).toBeGreaterThanOrEqual(60);
     expect(grouped.some((s) => s.file.startsWith('app/'))).toBe(true);

@@ -559,7 +559,6 @@
   "무늬 상자": "Texturierte Box",
   "무늬 없음": "Ohne Texturen",
   "무늬 위치 행렬을 뒤집을 수 없는 면 {0}개는 기본 투영으로 칠했습니다": "Mit der Standardprojektion bemalte Flächen, deren Texturpositionsmatrix nicht invertiert werden kann: {0}",
-  "무늬 재질이 너무 많아({0}개 한도) {1}개는 평균색으로 그렸습니다": "Zu viele Texturmaterialien (maximal {0}); in ihrer Durchschnittsfarbe gezeichnet: {1}.",
   "무늬 핀": "Textur-Reißzwecken",
   "무늬(텍스처) 재질 — 3D에 무늬 그림을 입혔습니다": "Texturmaterial – das Texturbild ist in 3D aufgetragen",
   "무늬(텍스처) 재질 — 무늬 그림을 쓸 수 없어(없거나 한도를 넘음) 3D에서는 무늬의 평균색으로 보입니다": "Texturmaterial – das Texturbild kann nicht verwendet werden (fehlt oder überschreitet das Limit), daher erscheint es in 3D in der Durchschnittsfarbe der Textur",

@@ -5,7 +5,8 @@
  * - 자리: 지시선 글은 글 자리(textPoint) — 지시선 붙는 점의 반대쪽 옆에 3px 띄워 둔다(SketchUp처럼), 지시선이 없는 글은 그 점 가운데,
  *   화면 고정 글은 화면 비율 자리(왼쪽 위 기준), 치수 글은 글 자리 가운데. 치수 글이 선에 맞춰 놓이면(alignedText) 치수선 방향으로
  *   돌리되 아래·오른쪽에서 읽히게 한다(세로는 위로 읽는다).
- * - 글: 치수 글이 비었거나 '<>'가 들어 있으면 잰 값을 모형 단위 글로 채운다.
+ * - 글: 치수 글이 비었거나 '<>'가 들어 있으면 잰 값을 모형 단위 글로 채운다. 515차: 글 길이로 자르지 않는다(전에는 2,000자에서 「…」를 붙여 그 뒤는
+ *   라벨·그림 저장 어디에도 없었다 — 문자는 고를 수 없어 다른 칸에도 없음). 상자 어림(estimateEm)은 자료를 받을 때 한 번(글 길이에 비례), 한 그림 배치는 글 길이와 상관없다.
  * - 글꼴: 화면 크기 글은 pointSize pt × 96/72 px(Windows SketchUp 규칙 — 파일 글꼴이 Windows 글꼴이라 비공개 참조 뷰어도 이것을 따른다),
  *   세계 크기 글(worldHeight)은 그 깊이에서 화소로 바꾼다 — 2px보다 작으면 숨기고 512px에서 자른다. 굵게·기울임·색도 파일을 따른다.
  * - 숨김: 화면 밖·눈 뒤, 끈 종류(글·치수), 숨긴 태그, 숨긴 노드(조상 포함은 부른 쪽 판정), 숨긴 형상(hidden: true, 숨긴 형상 보기가 꺼졌을 때),
@@ -54,8 +55,6 @@ export const LEADER_GAP_PX = 3;
 export const EDGE_MARGIN_PX = 2;
 /** 이보다 밝은 글(상대 휘도)은 어두운 테두리(.is-light) */
 export const LIGHT_INK = 0.6;
-/** 라벨 글 길이 상한 */
-export const MAX_TEXT_CHARS = 2000;
 /** 카메라가 이만큼 멈춘 뒤 가림을 판정한다(ms) */
 export const OCCLUSION_SETTLE_MS = 160;
 /** 한 번에 가림을 판정할 라벨 수(화면 안 후보 차례대로) */
@@ -305,8 +304,6 @@ export function dimensionText(d: Partial<Pick<SkpDimensionMeta, 'kind' | 'text' 
   return raw;
 }
 
-const clip = (s: string): string => (s.length > MAX_TEXT_CHARS ? `${s.slice(0, MAX_TEXT_CHARS)}…` : s);
-
 function baseItem(o: Record<string, unknown>, kind: LabelKind, text: string): AnnotationItem {
   const font = readFont(o.font);
   return {
@@ -336,7 +333,7 @@ export function prepareTexts(texts: readonly unknown[] | null | undefined): Anno
   for (const raw of texts ?? []) {
     const o = obj(raw);
     if (!o || typeof o.text !== 'string' || !o.text.trim()) continue;
-    const text = clip(o.text.replace(/\r\n?/g, '\n'));
+    const text = o.text.replace(/\r\n?/g, '\n');
     const point = vec3(o.point);
     const textPoint = vec3(o.textPoint);
     if (!point && !textPoint) {
@@ -362,7 +359,7 @@ export function prepareDimensions(dims: readonly unknown[] | null | undefined, u
     const at = o ? vec3(o.textPoint) : null;
     if (!o || !at) continue;
     const kind = o.kind === 'radial' || o.kind === 'diameter' ? o.kind : 'linear';
-    const text = clip(dimensionText({ kind, text: typeof o.text === 'string' ? o.text : '', value: isNum(o.value) ? o.value : undefined }, units, mmPerUnit));
+    const text = dimensionText({ kind, text: typeof o.text === 'string' ? o.text : '', value: isNum(o.value) ? o.value : undefined }, units, mmPerUnit);
     if (!text.trim()) continue;
     const item = baseItem(o, 'dim', text);
     item.at = at;
