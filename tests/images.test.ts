@@ -1,7 +1,9 @@
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { readSkpImages, skpToScene } from '../src/index';
-import { imageMime, tiffToPng } from '../src/images';
+import { readSkpImages, skpFileToScene, skpToScene } from '../src/index';
+import { imageMime, tiffToPng, zipImageReads } from '../src/images';
+import { bytesSource } from '../src/range';
+import type { ZipItem } from '../src/zip';
 import { sampleSkpBytes } from '../src/app/sample';
 import { entities, modelDat, oldSkpHeader, pngRgb, skpFile, utf8 } from './build';
 import { mfcOf, vffOf, type Model } from './twowriters';
@@ -187,5 +189,61 @@ describe('520차 TIFF 무늬', () => {
     const s = skpToScene(b, { name: 'tif.skp', textures: img.materials });
     const mesh = s.meshes.find((m) => m.texture)!;
     expect([s.textures!.length, !!mesh?.uvs]).toEqual([1, true]);
+  });
+});
+
+describe('521차 그림 기본 한도 없음(사용자 정책 — 파일 크기로 거절하거나 자르지 않음, oom.ts 머리)', () => {
+  const MiB = 1024 * 1024;
+  /** 옛 한 장 한도(8 MiB)보다 1바이트 큰 JPEG 꼴 바이트(표지만 — 해석기는 풀지 않는다) */
+  const bigJpeg = (): Uint8Array => {
+    const b = new Uint8Array(8 * MiB + 1);
+    b.set(jpegLike);
+    return b;
+  };
+
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('%s 꼴: 한 장 8 MiB를 넘는 무늬 그림도 꺼내 그 재질을 칠한 뒷면에 입힌다(전에는 「그림 1개는 … 건너뛰었습니다」와 평균색 — 실제 164.6 MB 모형의 23 MB JPEG 무늬)', async (_, write) => {
+    const model: Model = {
+      materials: [
+        { name: '흰색', rgb: [250, 250, 250] },
+        { name: '사진', rgb: [208, 201, 183], texture: { file: 'photo.jpg', width: 100, height: 130, avg: [208, 201, 183], image: bigJpeg() } },
+      ],
+      root: { pts: [[0, 0, 0], [10, 0, 0], [10, 20, 0], [0, 20, 0]], faces: [{ loops: [[0, 1, 2, 3]], mat: 0, back: 1 }] },
+    };
+    const b = write(model);
+    // 앱 해석 워커의 길(skpFileToScene — 그림을 꺼내 그 무늬로 장면을 만든다)
+    const { images, scene } = await skpFileToScene(bytesSource(b), { name: 'big.skp' });
+    expect([images!.materials.map((m) => [m.folder, m.mime, m.bytes.length]), images!.skipped, images!.warnings]).toEqual([[['사진', 'image/jpeg', 8 * MiB + 1]], 0, []]);
+    const mesh = scene.meshes.find((m) => m.backTexture);
+    expect([scene.textures?.length, !!mesh?.backUvs]).toEqual([1, true]);
+    // 한도는 선택으로 줄 때만 건다
+    expect(readSkpImages(b, { maxBytesEach: 8 * MiB }).skipped).toBe(1);
+  });
+
+  it('2021+ 꾸러미: 개수 600·모두 64 MiB 기본 한도도 없다 — 목록 크기로 미리 거르지 않고 모두 꺼낸다(미리 읽기 차례도 모두)', () => {
+    const item = (name: string, size: number): ZipItem => ({ name, method: 0, compressedSize: size, size, localOffset: 0 });
+    /** 그림을 모두 꺼낸다(받는 바이트: jpg는 JPEG 표지, 그 밖은 png — 같은 배열을 되풀이해 준다) → [무늬, 미리보기, 건너뜀, 경고, 받은 수, 미리 읽기 차례 수] */
+    const drain = (dir: ZipItem[], png: Uint8Array): unknown[] => {
+      let planned = 0;
+      const gen = zipImageReads(dir, {}, undefined, (items) => (planned += items.length));
+      let reads = 0;
+      let r = gen.next();
+      while (!r.done) {
+        reads++;
+        r = gen.next(r.value.name.endsWith('.jpg') ? jpegLike : png);
+      }
+      const img = r.value;
+      return [img.materials.length, img.components.length, img.skipped, img.warnings, reads, planned];
+    };
+    // 목록 크기 23 MiB 무늬 한 장과 120 KiB 미리보기 601장(합 약 93 MiB) — 고치기 전: 무늬는 한 장 한도로, 미리보기는 546장 뒤 전체 한도로 건너뜀
+    const thumb = new Uint8Array(120 * 1024);
+    thumb.set(tiny);
+    const big = [item('materials/사진/photo.jpg', 23 * MiB), ...Array.from({ length: 601 }, (_, i) => item(`thumbnails/c${i}.png`, thumb.length))];
+    expect(drain(big, thumb)).toEqual([1, 601, 0, [], 602, 602]);
+    // 작은 미리보기 700장 — 고치기 전 600장 뒤 개수 한도로 건너뜀
+    const many = Array.from({ length: 700 }, (_, i) => item(`thumbnails/c${i}.png`, tiny.length));
+    expect(drain(many, tiny)).toEqual([0, 700, 0, [], 700, 700]);
   });
 });

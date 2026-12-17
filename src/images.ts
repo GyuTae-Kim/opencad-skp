@@ -11,7 +11,10 @@
  * 2020 장면 미리보기. 날 Windows DIB(아주 옛 파일)는 BMP 파일 머리를 붙여 브라우저가 그릴 수 있게 한다.
  *
  * 그림 꼴은 이름이 아니라 첫 바이트(PNG·JPEG·GIF·BMP·WebP 표지)로 가린다. 브라우저가 못 그리는 꼴은 건너뛴다(520차부터 무압축 TIFF는 PNG로 바꿔 넣는다 — tiffToPng).
- * 큰 파일·많은 파일에서 메모리가 터지지 않게 개수·한 장 크기·전체 크기 한도를 둔다(풀기 전에 중앙 목록의 크기로 거른다).
+ * 개수·한 장 크기·전체 크기 한도는 선택으로 줄 때만 건다(풀기 전에 중앙 목록의 크기로 거른다). 521차: 기본 한도(600장·한 장 8 MiB·모두 64 MiB)를 뺐다 —
+ * 사용자 정책(oom.ts 머리: 파일 크기로 거절하거나 자르지 않고 기기가 못 잡으면 메모리 부족으로 안내)과 부딪쳤고, 실제 164.6 MB 모형의 23 MB JPEG 무늬(3,543×4,700)를
+ * 건너뛰어 그 재질 면이 평균색이었다. 한도는 압축 바이트라 푼 화소와도 맞지 않았다(4,096² JPEG 3 MB는 들어감). 그림 바이트는 파일에서 꺼낸 것이고,
+ * 푼 크기는 화면이 기기 한도로 줄인다(코어 decodeTexture·textureSides — 풀지 못한 무늬는 평균색). 꾸러미 항목을 읽다 던지면(메모리 등) 그 그림만 건너뛰고 경고한다.
  */
 
 import { readSkpHeader } from './header';
@@ -57,11 +60,11 @@ export interface SkpImages {
 }
 
 export interface SkpImageOptions {
-  /** 그림 수 한도(모든 종류 합) */
+  /** 그림 수 한도(모든 종류 합 — 주지 않으면 없음, 521차) */
   maxCount?: number;
-  /** 한 장 크기 한도(풀었을 때 바이트) */
+  /** 한 장 크기 한도(풀었을 때 바이트 — 주지 않으면 없음, 521차) */
   maxBytesEach?: number;
-  /** 전체 크기 한도(풀었을 때 바이트) */
+  /** 전체 크기 한도(풀었을 때 바이트 — 주지 않으면 없음, 521차) */
   maxTotalBytes?: number;
   /**
    * 진행(0~1). 2020 이하는 그림 자리를 찾으려고 모형 전체를 읽으므로 오래 걸린다(그 모형은 바로 이어 부르는
@@ -69,10 +72,6 @@ export interface SkpImageOptions {
    */
   onProgress?: (fraction: number) => void;
 }
-
-export const MAX_IMAGE_COUNT = 600;
-export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-export const MAX_IMAGE_TOTAL = 64 * 1024 * 1024;
 
 /** 첫 바이트로 그림 꼴 가리기(모르면 null) */
 export function imageMime(b: Uint8Array): string | null {
@@ -236,9 +235,9 @@ export function readSkpImages(bytes: Uint8Array, opts: SkpImageOptions = {}): Sk
       bytes,
       mfcImageRefs(bytes, header, opts.onProgress),
       out,
-      opts.maxCount ?? MAX_IMAGE_COUNT,
-      opts.maxBytesEach ?? MAX_IMAGE_BYTES,
-      opts.maxTotalBytes ?? MAX_IMAGE_TOTAL,
+      opts.maxCount ?? Infinity,
+      opts.maxBytesEach ?? Infinity,
+      opts.maxTotalBytes ?? Infinity,
     );
   const found = findSkpZipItems(bytes, header.bodyOffset);
   const dir = found.items;
@@ -388,9 +387,9 @@ export function* zipImageReads(
   deferPbr?: (later: SkpPbrReads) => void,
 ): ZipReads<SkpImages> {
   const limits: ImageLimits = {
-    maxCount: opts.maxCount ?? MAX_IMAGE_COUNT,
-    maxEach: opts.maxBytesEach ?? MAX_IMAGE_BYTES,
-    maxTotal: opts.maxTotalBytes ?? MAX_IMAGE_TOTAL,
+    maxCount: opts.maxCount ?? Infinity,
+    maxEach: opts.maxBytesEach ?? Infinity,
+    maxTotal: opts.maxTotalBytes ?? Infinity,
   };
   const want: ImageWant[] = [];
   /** 재질 폴더 → 그림 후보(꾸러미 차례)·material.xml */
