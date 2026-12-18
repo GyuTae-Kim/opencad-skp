@@ -487,6 +487,8 @@ export class SkpViewerApp implements PanelHost {
   private isolatedOn = false;
   /** 508차: 파일에서 숨긴 것을 분리하느라 「숨긴 형상 보기」를 켰는지(분리를 끝내면 도로 끈다) */
   private ghostOn = false;
+  /** 최초 HTML의 시작 페이지 안내 절(mount가 뿌리를 비우기 전에 떼어 둔다 — 없으면 null) */
+  private staticGuide: HTMLElement | null = null;
   private openSeq = 0;
   /** 484차: 예제 열기(openSample)의 열기 차례 — setDoc이 지금 차례와 견줘 예제가 아닌 문서면 주소의 ?sample을 뺀다 */
   private sampleSeq = 0;
@@ -559,6 +561,9 @@ export class SkpViewerApp implements PanelHost {
           return this.menu;
         });
     });
+    // 시작 페이지 안내(site/start-guide.html): 빌드가 최초 HTML에 넣은 절을 뿌리를 비우기 전에 떼어 두고 시작 화면 카드로 옮긴다(buildStart)
+    this.staticGuide = document.getElementById('start-guide');
+    this.staticGuide?.remove();
     this.root.innerHTML = '';
     this.root.className = 'app';
     this.applyTheme();
@@ -1012,6 +1017,9 @@ export class SkpViewerApp implements PanelHost {
       ),
     );
     this.startCard = start.firstElementChild as HTMLElement;
+    // 시작 페이지 안내(site/start-guide.html — 예제로 따라 하기·결과 읽는 법·안 보일 때 점검): mount가 떼어 둔 최초 HTML의 절을 꼬리 줄 앞으로 옮긴다
+    // (앱이 뿌리를 갈아도 같은 글이 시작 화면에 남는다 — 언어 쪽은 이미 그 언어, 언어를 바꾸면 화면 번역층이 원문을 거꾸로 찾아 옮긴다). 없으면(시험·개발) 그대로
+    if (this.staticGuide) this.startCard.insertBefore(this.staticGuide, this.startCard.querySelector('.foot'));
     this.loadWeChat();
     return start;
   }
