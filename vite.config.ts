@@ -1,7 +1,9 @@
 import { siteLocalization } from 'opencad-site-kit/i18n/localization-plugin';
 import { siteInputs, siteMetadata } from 'opencad-site-kit/seo/site-plugin';
 import { serviceWorker } from 'opencad-site-kit/pwa/sw-plugin';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { readFileSync } from 'node:fs';
 import { WeightedSequencer } from './tests/weighted-sequencer';
 import { offline, site } from './tools/site.mjs';
 
@@ -10,9 +12,18 @@ import { offline, site } from './tools/site.mjs';
  * base './': GitHub Pages 프로젝트 사이트(https://gyutae-kim.github.io/opencad-skp/)처럼 하위 경로에서도 돌게 상대 경로로 낸다.
  * 언어 페이지·검색 정보·언어별 앱 정보와 빌드 끝의 오프라인 서비스 워커(dist/sw.js)는 공용 도구(opencad-site-kit)가 tools/site.mjs 설정으로 만든다.
  */
+/** 시작 페이지 안내(site/start-guide.html)를 index.html의 <!-- start-guide --> 자리에 넣는다 — 번역(post)보다 먼저라 언어 쪽도 사전으로 옮긴다 */
+const startGuide = (): Plugin => ({
+  name: 'opencad-skp-start-guide',
+  transformIndexHtml: {
+    order: 'pre',
+    handler: (html) => html.replace('<!-- start-guide -->', () => readFileSync(new URL('./site/start-guide.html', import.meta.url), 'utf8').trim()),
+  },
+});
+
 export default defineConfig({
   base: './',
-  plugins: [siteLocalization(site), siteMetadata(site), serviceWorker(offline)],
+  plugins: [startGuide(), siteLocalization(site), siteMetadata(site), serviceWorker(offline)],
   build: {
     target: 'es2022',
     sourcemap: true,
