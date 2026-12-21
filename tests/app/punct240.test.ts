@@ -187,7 +187,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'model.ts': [["`${m} (${k.toLocaleString('en-US')}개)`", 'dict']],
   'range.ts': [['`ZIP 항목이 잘렸습니다: ${item.name}`', 'dict']],
   'scene-meta.ts': [
-    ['const triple = (v: readonly number[], k = 1): string => `(${num(', 'num'],
+    // 531차: 점·벡터 성분은 속성 수 꼴 하나(attrNumberText — 전에는 1e-9 반올림 num)
+    ['const triple = (v: readonly number[], k = 1): string => `(${attrNumberText(', 'num'],
     // 512차: 목록 글은 자르지 않아(256개 뒤 「, …」 없음) 줄 끝이 바뀜
     [".join(', ')}]`", 'file'],
     ["`rgba(${v.rgba.join(', ')})`", 'num'],

@@ -131,6 +131,22 @@ export function decimalText(value: number, digits: number): string {
   return /^-0(\.0*)?$/.test(text) ? text.slice(1) : text;
 }
 
+/**
+ * 531차: 속성 값의 수 → 글. 선택 탭 속성 칸에서 홀로 있는 값(entity.ts attributeText)·목록 안·점과 벡터 성분(해석 워커 scene-meta.ts attrValueMeta)이
+ * 같은 값이면 같은 글이다(전에는 홀로 유효 숫자 12자리 — 1234567890123.4가 「1234567890120」, 목록은 날 String — 「[0.30000000000000004]」, 점은 1e-9 반올림).
+ * 정수 자리는 줄이지 않고(1e15 넘는 값은 자리 그대로) 끝 잡음(이진 소수가 남긴 끝자리)만 유효 숫자 15자리(double이 늘 되살리는 십진 자릿수 — C DBL_DIG)에서 걷는다.
+ * 지수 꼴 없이 편다(위 decimalText와 같게 — 1e21 이상, 1e-6 밑). 1e-6 밑은 소수 15자리까지라 0 둘레 계산 잡음(회전 행렬의 ±2.2e-16 등 — 1의 ulp 언저리)은 0이다.
+ * 수가 아닌 값(NaN·±Infinity)은 String
+ */
+export function attrNumberText(v: number): string {
+  if (!Number.isFinite(v)) return String(v);
+  if (Number.isInteger(v) || Math.abs(v) >= 1e15) return Math.abs(v) < 1e21 ? String(v) : v.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 0 });
+  const r = Number(v.toPrecision(15));
+  if (Math.abs(r) >= 1e-6) return String(r);
+  const s = r.toFixed(15).replace(/\.?0+$/, '');
+  return s === '-0' ? '0' : s;
+}
+
 /** 장면 값의 상대 정밀도(float32 유효 24비트 ≈ 6e-8, 점에서 계산한 길이·면적은 몇 ulp를 더 잃는다) */
 export const RELATIVE_TOLERANCE = 1e-6;
 

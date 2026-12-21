@@ -7,7 +7,7 @@
  * 규칙은 비공개 참조 뷰어의 엔티티 정보와 속성 표시 코드에서 옮겼다.
  */
 import type { SkpAttrDictsMeta, SkpAttrValueMeta, SkpTreeInfo } from '../meta';
-import { formatArea, formatLength, formatVolume, withLengthUnit, type UnitsDisplay } from './units';
+import { attrNumberText, formatArea, formatLength, formatVolume, withLengthUnit, type UnitsDisplay } from './units';
 import { nodeDefinition, nodeName, nodePath, nodeTag, type TreeData } from './tree';
 import { isAppName, namePath, plainText, type Mixed } from './filetext';
 
@@ -129,7 +129,8 @@ export function attributeText(value: unknown): string {
   let s: string;
   if (value === null || value === undefined) s = '';
   else if (typeof value === 'boolean') s = value ? 'true' : 'false';
-  else if (typeof value === 'number') s = Number.isInteger(value) || !Number.isFinite(value) ? String(value) : String(Number(value.toPrecision(12)));
+  // 531차: 수는 목록 안·점 성분과 같은 꼴(units.ts attrNumberText — 전에는 유효 숫자 12자리라 1234567890123.4가 「1234567890120」)
+  else if (typeof value === 'number') s = attrNumberText(value);
   else if (Array.isArray(value)) s = `[${value.map((x) => attributeText(x)).join(', ')}]`;
   else if (typeof value === 'object') {
     try {

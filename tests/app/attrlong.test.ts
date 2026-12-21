@@ -239,3 +239,43 @@ describe('512차: 목록 속성 값을 자르지 않음', () => {
     el.remove();
   });
 });
+
+// 531차: 같은 수가 선택 탭 속성 칸에서 자리마다 다른 글로 보였다 — 홀로 있는 값은 화면이 유효 숫자 12자리로(1234567890123.4 → 「1234567890120」 — 정수 자리가 바뀜),
+// 목록 안은 해석 워커가 날 String으로(「[0.30000000000000004]」), 점·벡터 성분은 1e-9 반올림으로 적었다. 이제 셋 모두 attrNumberText(format.ts) 한 꼴 —
+// 정수 자리는 그대로, 끝 잡음만 유효 숫자 15자리에서 걷고 지수 꼴 없이. 실제 앱(SkpViewerApp) 셈: 고치기 전 두 꼴 모두 열 묶음 가운데 여섯이 자리마다 다르고 둘은 정수 자리가 바뀜, 고친 뒤 0
+describe('531차: 속성 칸의 같은 수는 홀로·목록 안·점과 벡터 성분에서 같은 글', () => {
+  const NUMS: [string, number, string][] = [
+    ['큰 수', 1234567890123.4, '1234567890123.4'],
+    ['끝 잡음', 0.1 + 0.2, '0.3'],
+    ['긴 소수', 1734567890.1234567, '1734567890.12346'],
+    ['음수 잡음', -2.5400000000000005, '-2.54'],
+    ['정수', 1234567, '1234567'],
+    ['아주 큼', 1e21, '1000000000000000000000'],
+    ['아주 작음', 1e-7, '0.0000001'],
+    ['수 아님', NaN, 'NaN'],
+  ];
+  const kv: [string, Attr][] = [];
+  for (const [k, v] of NUMS) kv.push([`${k} 홀로`, { f64: v }], [`${k} 목록`, [{ f64: v }, { i32: 1 }]], [`${k} 벡터`, { vec: [v, 0, 0] }]);
+  // 길이·점은 같은 배율(장면 단위)
+  kv.push(['길이 홀로', { length: 1234567890123.4 }], ['길이 목록', [{ length: 1234567890123.4 }]], ['길이 점', { point: [1234567890123.4, 0, 0] }]);
+  const model: Model = {
+    layers: [{ name: 'Layer0' }],
+    root: { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]] }], attrs: [['수', kv]] },
+  };
+
+  it.each([
+    ['2021+ 꼴', vffOf],
+    ['2020 이하 꼴', mfcOf],
+  ] as const)('%s', (_name, write) => {
+    const attrs = (skpToScene(write(model), { name: 't' }).meta as { attributes?: SkpAttrDictsMeta[] }).attributes!;
+    const at = attrs.findIndex((a) => a['수']);
+    const doc = { scene: { meta: { attributes: attrs } } } as unknown as SkpDoc;
+    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[at]), moreDicts: [] });
+    document.body.append(el);
+    const shown = new Map([...el.querySelectorAll('.prop-row')].map((r) => [r.querySelector('.k')!.textContent!, r.querySelector('.v [translate="no"]')!.textContent!]));
+    el.remove();
+    const got = (k: string): string[] => [shown.get(`${k} 홀로`)!, shown.get(`${k} 목록`)!, shown.get(`${k} 벡터`) ?? shown.get(`${k} 점`)!];
+    for (const [k, , want] of NUMS) expect(got(k), k).toEqual([want, `[${want}, 1]`, `(${want}, 0, 0)`]);
+    expect(got('길이')).toEqual(['1234567890123.4', '[1234567890123.4]', '(1234567890123.4, 0, 0)']);
+  });
+});
