@@ -114,11 +114,6 @@ export const MAX_SPLIT_ITEMS = 3000;
 export const SPLIT_PREP_BUDGET_BYTES = 64 * 1024 * 1024;
 /** 구간(runs) 수 한도 — 넘으면 구간을 버린다(나무와 나눈 항목은 남는다) */
 export const MAX_TREE_RUNS = 2_000_000;
-/**
- * 장면이 다시 보이는 모형 숨김 인스턴스(revealItems): 정점 수 한도(한 번 더 그리는 형상이라 작게). 516차에 노드 수 한도(200)는 뺐다 —
- * 노드마다 따로 두던 그물(그리기 호출이 노드 수만큼)을 (태그, 재질) 묶음에 모으고 노드는 나무 구간으로 가르므로
- */
-export const MAX_REVEAL_VERTICES = 2_000_000;
 /** "항상 카메라 보기" 컴포넌트를 따로 돌릴 그물로 낼 배치 수 한도(넘는 배치는 저장된 방향 그대로 다른 형상과 함께) */
 export const MAX_BILLBOARDS = 500;
 /**
@@ -239,14 +234,13 @@ export class BoxSet {
  */
 export const LARGE_COORD_INCH = 1e5 / 25.4;
 
-/**
- * 주석 한도: 주석 선분 전체(그리기 몫 — 넘으면 뒤 주석은 선 없이 글·목록만. 같은 꼴이던 모서리 선분 한도 300만·200만은 520차에 뺐다 — 실제 파일이 닿음). 문자·치수·보조선·보조점·단면 평면은 수로 자르지 않는다
- * (사용자 원칙 「크기로 자르지 말 것」). 513차: 단면 평면 1,000개 한도를 뺐다(그 뒤 단면은 목록·기호에 없고 끝의 활성 단면도 빠져 열 때 자르지 않았다).
- * 514차: 문자·치수·보조선(보조점 포함) 각 2만 개 한도를 뺐다 — 그 뒤 것은 라벨·장면 정보의 수·선 어디에도 없었고, 보조선이 2만 개를 채우면 보조점은 하나도
- * 담지 않았다. 셈(.runtime/r514 — 각 30만 개 합성): 해석은 수에 비례하고 라벨은 한 그림에 LABEL_LIMIT개만 놓으며, 선분은 선형 치수 1~3·보조선 1·지시선 1이라
- * 이 한도에는 선형 치수 약 33만 개에서야 닿는다(예전 세 한도로는 닿을 수 없던 값)
+/*
+ * 주석은 수로 자르지 않는다(사용자 원칙 「크기로 자르지 말 것」 — 기기가 못 잡으면 메모리 꼴 오류(oom.ts)). 513차: 단면 평면 1,000개 한도를 뺐다(그 뒤 단면은 목록·기호에 없고
+ * 끝의 활성 단면도 빠져 열 때 자르지 않았다). 514차: 문자·치수·보조선(보조점 포함) 각 2만 개 한도를 뺐다 — 그 뒤 것은 라벨·장면 정보의 수·선 어디에도 없었고,
+ * 보조선이 2만 개를 채우면 보조점은 하나도 담지 않았다(셈 .runtime/r514 — 각 30만 개 합성: 해석은 수에 비례하고 라벨은 한 그림에 LABEL_LIMIT개만 놓는다).
+ * 529차: 주석 선분 전체 100만 한도를 뺐다(넘는 주석부터 뒤 주석은 선 없이 글·목록만 — 선분은 선형 치수 1~3·보조선 1·지시선 1이라 선형 치수 약 33만 개·보조선 100만 개에서 닿았다.
+ * 같은 꼴이던 모서리 선분 한도 300만·200만은 520차에 뺐다)
  */
-export const MAX_ANNOTATION_SEGMENTS = 1_000_000;
 /** 주석 선 색(재질·모형 기본값이 없을 때) */
 export const ANNOTATION_COLOR: Rgba = [0, 0, 0, 1];
 export const GUIDE_COLOR: Rgba = [0.25, 0.25, 0.32, 1];
@@ -2373,7 +2367,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const recs: AnnRec[] = [];
   const guidePoints: { p: Vec3; tag: string; hidden: boolean }[] = [];
   let annSeen = false;
-  const annLimited = { segments: false };
   /** 392차: 거리 칸이 나올 수 없는 값이라 뺀 단면 평면 수(경고 「깨진 단면을 건너뛰었습니다」) */
   let brokenSections = 0;
   /**
@@ -2701,26 +2694,21 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     if (set) set.add(bk);
     else revealOwners.set(node, new Set([bk]));
   };
-  let revealVerts = 0;
-  let revealLimited = false;
-  /** 다시 보일 숨김 인스턴스 안쪽(그 안에서 또 숨긴 인스턴스는 빼고)을 다시 보이기 묶음에 보통 색으로 덧붙인다(구간은 그 노드 몫) */
+  /**
+   * 다시 보일 숨김 인스턴스 안쪽(그 안에서 또 숨긴 인스턴스는 빼고)을 다시 보이기 묶음에 보통 색으로 덧붙인다(구간은 그 노드 몫).
+   * 529차: 정점 200만 한도를 뺐다(넘는 배치부터 뒤 개체는 그 장면에서도 숨은 채였다 — 면 배열은 형식 배열이라 기기가 못 잡으면 메모리 꼴 오류(oom.ts),
+   * 528차 숨긴 면 정점 400만과 같은 꼴. 516차에 노드 수 한도 200도 뺐다 — README "개발"의 516·529차)
+   */
   let revealPlacement = -1;
   const reveal = (ents: SkpEntities, m: Float64Array, inhMat: number | undefined, inhLayer: number | undefined, depth: number, stack: Set<SkpEntities>, node: number): void => {
-    if (revealLimited) return;
     const p = prep(ents);
     const layerHere = inhLayer ?? model.defaultLayer ?? -1;
     const matOf = (b: Batch): number | undefined => (b.mat >= 0 ? b.mat : inhMat);
     const backOf = (b: Batch): number | undefined | null => sideBack(b, inhMat);
     const L = linearOf(m);
     for (const b of p.batches) {
-      const nv = b.pos.length / 3;
       // 빈 묶음은 구간을 남기지 않게 넣지 않는다(내보낼 때 빈 그물은 뺀다)
       if (!b.idx.length) continue;
-      if (revealVerts + nv > MAX_REVEAL_VERTICES) {
-        revealLimited = true;
-        return;
-      }
-      revealVerts += nv;
       const layer = b.layer >= 0 ? b.layer : layerHere;
       const mat = matOf(b);
       const back = backOf(b);
@@ -2776,7 +2764,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       if (!def || stack.has(def.entities)) continue;
       const layer = inst.layer !== undefined && inst.layer !== model.defaultLayer ? inst.layer : inhLayer;
       reveal(def.entities, mul4(m, inst.matrix), inst.material ?? inhMat, layer, depth + 1, stack, node);
-      if (revealLimited) break;
     }
     stack.delete(ents);
   };
@@ -3015,7 +3002,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       }
       if (fits) emit(def.entities, placed, inst.material ?? inhMat, layer, depth + 1, stack, childSlot, child, hiddenSub || hiddenInst, childBb);
       // 모형에서 숨겼지만 어떤 장면에서는 보이는 인스턴스: 그 노드 몫으로 보통 색 그림을 하나 더(숨긴 안쪽의 안쪽은 이미 숨김 그대로)
-      if (fits && hiddenInst && !hiddenSub && own && inst.pid !== undefined && revealPids.has(inst.pid) && !revealLimited)
+      if (fits && hiddenInst && !hiddenSub && own && inst.pid !== undefined && revealPids.has(inst.pid))
         reveal(def.entities, placed, inst.material ?? inhMat, layer, depth + 1, new Set(stack), child);
       if (own) {
         runEnd![child] = runItem.n;
@@ -3294,7 +3281,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     revealOut.set(lb, revealOutIds.length);
     revealOutIds.push(id);
   }
-  if (revealLimited) warnings.push(`장면에서 다시 보이는 숨긴 개체가 너무 커서(정점 ${MAX_REVEAL_VERTICES.toLocaleString('en-US')}개 한도) 일부는 장면에서도 숨긴 채 둡니다`);
 
   // ── 주석 선분·보조점(형상 모서리 뒤에 붙인다 — 나무 항목 차례는 그대로) ──
   const points: PointSet3d[] = [];
@@ -3351,7 +3337,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       markNode: number[];
     }
     const sinks = new Map<string, Sink>();
-    let annSegs = 0;
     const tmp: number[] = [];
     const tmpMarks: number[] = [];
     const markSink: A.MarkSink = (p, dir, perp, kind, span) => tmpMarks.push(p[0], p[1], p[2], dir[0], dir[1], dir[2], perp[0], perp[1], perp[2], kind, span);
@@ -3361,11 +3346,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       r.draw(tmp, clip, markSink);
       const ns = tmp.length / 6;
       if (!ns || !tmp.every(Number.isFinite)) continue;
-      if (annSegs + ns > MAX_ANNOTATION_SEGMENTS) {
-        annLimited.segments = true;
-        break;
-      }
-      annSegs += ns;
       const far = farWorld(r.first);
       const key = `${r.kind}|${r.tag}|${r.hidden ? 1 : 0}|${r.color.join(',')}${far ? far.key : ''}`;
       let sk = sinks.get(key);
@@ -3442,7 +3422,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   if (brokenGuideLines) warnings.push('깨진 보조선을 건너뛰었습니다');
   if (brokenGuidePoints) warnings.push('깨진 보조점을 건너뛰었습니다');
   if (brokenTexts) warnings.push('깨진 문자를 건너뛰었습니다');
-  if (annLimited.segments) warnings.push(`주석 선분이 너무 많아(${MAX_ANNOTATION_SEGMENTS.toLocaleString('en-US')}개 한도) 일부 주석은 선을 그리지 않았습니다`);
 
   // 나눌 단계를 정할 때 열쇠만 셈하고 끝내 옮기지 않은 묶음(너무 깊은 배치 등): 예전처럼 처음 삼각화하는 몫의 경고 수(삼각화 실패·무늬 투영)를 센다
   for (const e of keysOnly) {

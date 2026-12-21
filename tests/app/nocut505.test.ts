@@ -20,6 +20,8 @@
  *     실제 파일 훑기의 15 MB 모형이 닿았다. 두 한도를 뺐다(파일 끝 describe — 해석기만 본다).
  * 528차 (ㅊ) 면 정점: 해석기가 펼친 면 정점 1,200만에서 그 배치와 뒤 배치를 모두(면·모서리째) 건너뛰고 알림 상자를 띄웠고, 숨긴 면 정점 400만에서 넘는 묶음을 건너뛰었다 —
  *     두 한도를 뺐다(파일 끝 describe — 해석기만 본다).
+ * 529차 (ㅋ) 해석기에 남은 한도 셋: 장면이 다시 보이는 숨긴 개체 정점 200만(넘는 개체는 그 장면에서도 숨은 채)·주석 선분 100만(넘는 주석은 선 없이)·
+ *     2020 이하 정의 100만(정의 목록이 넘으면 아무것도 그리지 않고 손상 알림) — 셋을 뺐다(파일 끝 describe — 해석기만 본다).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FOV } from 'opencad-viewer3d/camera';
@@ -53,6 +55,9 @@ import {
 } from '../build';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { mfcOf, vffOf, type Model } from '../twowriters';
+import { tlv } from '../build';
+import { MFC_MAX_RECORDS } from '../../src/mfcmodel';
+import { cidOf, indexOf, pack } from '../../src/mfcstate';
 
 const KEYS = 2_500;
 const DICTS = 250;
@@ -604,5 +609,97 @@ describe('528차 (ㅊ) 면을 정점 수로 자르지 않음', () => {
     const segs = s.lines.filter((l) => hidden.has(l.id)).reduce((n, l) => n + l.positions.length / 6, 0);
     expect([verts(s.meshes, (id) => hidden.has(id)), verts(s.meshes, (id) => !hidden.has(id)), segs]).toEqual([RING * PLACE + 3, 0, 3]);
     expect([(s.warnings ?? []).filter((w) => /한도|너무/.test(w)), s.meta?.limited, damageNotice(s, 'hidden.skp')]).toEqual([[], undefined, null]);
+  });
+});
+
+/**
+ * 529차 (ㅋ) 해석기에 남은 한도 셋(269차 표 (ㄷ)·514·516차가 그대로 둔 것): ① 장면이 다시 보이는 모형 숨김 인스턴스의 정점 200만 — 넘는 배치부터 뒤 개체는
+ * 그 장면을 골라도 숨은 채이고 경고 「장면에서 다시 보이는 숨긴 개체가 너무 커서(…) 일부는 장면에서도 숨긴 채 둡니다」만. ② 주석 선분 100만 — 넘는 주석부터 뒤 주석은
+ * 선 없이 라벨·목록만, 경고 「주석 선분이 너무 많아(…) 일부 주석은 선을 그리지 않았습니다」. ③ 2020 이하 정의 100만 — 모형 본문의 정의 목록이 넘으면 형상 앞에서
+ * 멈춰 아무것도 그리지 않고 손상 알림(「파일이 잘렸거나 깨진 곳이 있어…」 — 2021+는 한도 없음). 사용자 정책(크기로 자르지 않고 기기가 못 잡으면 메모리 부족 — oom.ts)대로
+ * 셋을 뺐다. ③은 정의 100만이 든 2020 이하 파일을 읽으면 heap을 수 GB 잡아(빈 정의 하나가 약 3.9 KB — README "개발"의 529차) 여기서는 묶은 수(묶음 번호·차례)가
+ * 칸 한도까지 맞는지만 본다 — 전에는 묶음 2^21(약 210만)부터 묶은 수가 안전한 정수를 넘어 차례가 틀렸다(정의 100만 한도가 그 앞에서 막았다).
+ */
+describe('529차 (ㅋ) 장면 다시 보이기·주석 선분·2020 이하 정의를 수로 자르지 않음', () => {
+  /** 정점 1,000개짜리 볼록 다각형 면 하나(모서리는 부드러움 — 다시 보이기 모서리에는 넣지 않는다) */
+  const RING = 1_000;
+  const ring = Array.from({ length: RING }, (_, i) => [50 * Math.cos((2 * Math.PI * i) / RING), 50 * Math.sin((2 * Math.PI * i) / RING), 0] as [number, number, number]);
+
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('%s: 장면이 다시 보이는 숨긴 개체 정점 200.1만(옛 한도 200만을 넘음)과 뒤 숨긴 표시 삼각형 — 그 장면에서 모두 다시 보이고 경고가 없다', (_, write) => {
+    const PLACE = 2_001;
+    const model: Model = {
+      defs: [
+        { name: '고리 판', kind: 'component', ents: { pts: ring, faces: [{ loops: [ring.map((_, i) => i)] }], edge: () => ({ soft: true }) } },
+        // 맨 뒤에 놓는 숨긴 표시 삼각형(보통 모서리) — 앞 배치가 한도에 걸리면 다시 보이지 않았다
+        { name: '표시', kind: 'component', ents: { pts: [[0, 0, 10], [1, 0, 10], [0, 1, 10]], faces: [{ loops: [[0, 1, 2]] }] } },
+      ],
+      root: {
+        pts: [[200, 0, 0], [201, 0, 0], [200, 1, 0]],
+        faces: [{ loops: [[0, 1, 2]] }],
+        insts: [
+          ...Array.from({ length: PLACE }, (_, k) => ({ kind: 'component' as const, def: 0, m: IDENTITY13, name: `숨긴 고리 ${k}`, hidden: true })),
+          { kind: 'component' as const, def: 1, m: IDENTITY13, name: '숨긴 표시', hidden: true },
+        ],
+      },
+      // 숨긴 개체를 기억하고 아무것도 숨기지 않는 장면 — 숨긴 개체가 모두 다시 보인다
+      pages: [{ name: 'A', hidden: [] }],
+    };
+    const s = skpToScene(write(model), { name: 'reveal.skp', outline: true, extras: true });
+    const sum = (list: { id: string; positions: ArrayLike<number> }[], per: number): number => list.filter((x) => x.id.startsWith('skp-reveal-')).reduce((n, x) => n + x.positions.length / per, 0);
+    const items = (s.meta as { revealItems?: unknown[] }).revealItems ?? [];
+    expect([sum(s.meshes, 3), sum(s.lines, 6), items.length]).toEqual([RING * PLACE + 3, 3, PLACE + 1]);
+    expect([(s.warnings ?? []).filter((w) => /한도|너무/.test(w)), s.meta?.limited, damageNotice(s, 'reveal.skp')]).toEqual([[], undefined, null]);
+  });
+
+  it('주석 선분 100.0001만(보조선 1,000,001개 — 옛 한도 100만을 넘음): 끝 보조선까지 선을 그리고 경고가 없다', () => {
+    const N = 1_000_001;
+    // 보조선 목록(1391)을 본 항목 하나로 빨리 짓는다(항목마다 guideLines로 지으면 10초 넘게 걸린다): 번호를 2^16 ~ 2^24로 두면 항목 길이가 같아,
+    // 본 항목에서 표지 값(번호 0xabcdef·x·y)의 자리를 찾아 차례마다 번호(3바이트)·x(i % 1000)·y(i / 1000 내림)만 바꿔 찍는다
+    const MARK = { id: 0xabcdef, x: 1234.5678, y: 8765.4321 };
+    const one = guideLines([{ id: MARK.id, point: [MARK.x, MARK.y, 0], direction: [1, 0, 0], range: [0, 0.5] }]).subarray(6);
+    const f64At = (v: number): number => {
+      const pat = new Uint8Array(new Float64Array([v]).buffer);
+      for (let i = 0; i + 8 <= one.length; i++) if (pat.every((b, k) => one[i + k] === b)) return i;
+      throw new Error(`표지 ${v} 없음`);
+    };
+    const idAt = one.findIndex((b, i) => b === 0xef && one[i + 1] === 0xcd && one[i + 2] === 0xab);
+    const [xAt, yAt] = [f64At(MARK.x), f64At(MARK.y)];
+    const body = new Uint8Array(one.length * N);
+    const dv = new DataView(body.buffer);
+    for (let i = 0; i < N; i++) {
+      const o = i * one.length;
+      const id = 0x10000 + i;
+      body.set(one, o);
+      body[o + idAt] = id & 0xff;
+      body[o + idAt + 1] = (id >> 8) & 0xff;
+      body[o + idAt + 2] = id >> 16;
+      dv.setFloat64(o + xAt, i % 1000, true);
+      dv.setFloat64(o + yAt, Math.floor(i / 1000), true);
+    }
+    const bytes = skpFile(modelDat({ root: entities(undefined, { ...tri, extra: [tlv(0x1391, body)] }) }));
+    const s = skpToScene(bytes, { name: 'guides.skp', outline: true });
+    const guides = s.lines.filter((l) => l.id.startsWith('skp-guides-'));
+    // 끝 보조선(차례 1,000,000)만 y 1,000인치에 있다(모두 원점에서 100 m 안이라 먼 칸 묶음이 없다)
+    let maxY = -Infinity;
+    for (const l of guides) for (let i = 1; i < l.positions.length; i += 3) maxY = Math.max(maxY, l.positions[i]!);
+    expect([guides.reduce((n, l) => n + l.positions.length / 6, 0), maxY, guides.some((l) => l.origin)]).toEqual([N, 1000, false]);
+    expect([(s.warnings ?? []).filter((w) => /한도|너무/.test(w)), s.meta?.limited, damageNotice(s, 'guides.skp')]).toEqual([[], undefined, null]);
+  });
+
+  it('2020 이하 묶은 수(묶음 번호 × 자리값 + 차례)는 칸 한도까지 안전한 정수 — 묶음이 2^21(약 210만)을 넘어도 묶음 번호·차례가 그대로 돌아온다', () => {
+    expect(MFC_MAX_RECORDS).toBeLessThan(2 ** 26);
+    const cases: [cid: number, index: number][] = [
+      [2 ** 21 + 1, 1],
+      [2 ** 21 + 3, 12_345],
+      [MFC_MAX_RECORDS, MFC_MAX_RECORDS - 1],
+    ];
+    const round = ([cid, i]: [number, number]): [boolean, number, number] => {
+      const p = pack(cid, i);
+      return [Number.isSafeInteger(p), cidOf(p), indexOf(p)];
+    };
+    expect(cases.map(round)).toEqual(cases.map(([cid, i]) => [true, cid, i]));
   });
 });
