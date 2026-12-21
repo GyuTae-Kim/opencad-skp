@@ -180,47 +180,66 @@ describe('순환·불어나는 컴포넌트', () => {
     expect((s.meta!.tree as { count: number }).count).toBe(2);
   });
 
-  it('두 개씩 품는 정의가 깊게 이어져 배치가 기하급수로 불어나면 한도에서 멈춘다', () => {
-    // D0 ⊃ 2×D1 ⊃ … ⊃ 2×D19(삼각형) → 배치 2^20 ≈ 100만
+  /**
+   * D0 ⊃ 2×D1 ⊃ … ⊃ 2×D(n−1) → 배치 2^n. 528차: 배치 한도(MAX_PLACEMENTS — 시험은 maxPlacements로 낮춤)는 형상 없이 이어진 배치 수만 센다 —
+   * 형상이 있는 배치는 메모리가 한도(못 잡으면 메모리 부족 알림 — oom.ts)라 수로 자르지 않고, 형상 없는 배치만 끝없이 불어날 수 있다(시간만 들고 메모리는 늘지 않음).
+   * leaf: 끝 정의에 삼각형을 둘지, tail: 뿌리에서 깊은 정의 뒤에 놓는 표시 삼각형
+   */
+  const deepDefs = (n: number, leaf: boolean, tail: boolean): ReturnType<typeof readModelDat> => {
     const defs: { name: string; entities: Uint8Array }[] = [];
-    const N = 20;
-    for (let d = 0; d < N; d++) {
-      const id = 100 + d;
-      if (d === N - 1)
-        defs.push({
-          name: `D${d}`,
-          entities: entities(id, {
-            vertices: [vertex(1, 0, 0, 0), vertex(2, 1, 0, 0), vertex(3, 0, 1, 0)],
-            edges: [edge(4, 1, 2), edge(5, 2, 3), edge(6, 3, 1)],
-            faces: [
-              face(
-                7,
-                [0, 0, 1, 0],
-                [
-                  [
-                    [4, false],
-                    [5, false],
-                    [6, false],
-                  ],
-                ],
-              ),
+    const triangle = (id: number): Uint8Array =>
+      entities(id, {
+        vertices: [vertex(1, 0, 0, 0), vertex(2, 1, 0, 0), vertex(3, 0, 1, 0)],
+        edges: [edge(4, 1, 2), edge(5, 2, 3), edge(6, 3, 1)],
+        faces: [
+          face(
+            7,
+            [0, 0, 1, 0],
+            [
+              [
+                [4, false],
+                [5, false],
+                [6, false],
+              ],
             ],
-          }),
-        });
+          ),
+        ],
+      });
+    for (let d = 0; d < n; d++) {
+      const id = 100 + d;
+      if (d === n - 1) defs.push({ name: `D${d}`, entities: leaf ? triangle(id) : entities(id, {}) });
       else defs.push({ name: `D${d}`, entities: entities(id, { components: [instance(8, id + 1, IDENTITY13), instance(9, id + 1, IDENTITY13)] }) });
     }
-    const model = readModelDat(modelDat({ definitions: defs, root: entities(undefined, { components: [instance(10, 100, IDENTITY13)] }) }));
+    if (tail) defs.push({ name: '표시', entities: triangle(99) });
+    const root = entities(undefined, { components: [instance(10, 100, IDENTITY13), ...(tail ? [instance(11, 99, IDENTITY13)] : [])] });
+    return readModelDat(modelDat({ definitions: defs, root }));
+  };
+
+  it('두 개씩 품는 정의가 깊게 이어져 배치가 기하급수로 불어나도 형상이 있는 배치는 배치 수로 멈추지 않는다(528차)', () => {
+    // D0 ⊃ 2×D1 ⊃ … ⊃ 2×D19(삼각형) → 배치 2^20 ≈ 100만(끝 정의의 삼각형 2^19개) — 낮춘 한도 5만의 스무 배
     const t0 = performance.now();
     const progress: number[] = [];
-    const parts = buildSceneParts(model, new Map(), 1, { maxPlacements: 50_000, outline: true, onProgress: (f) => progress.push(f) });
+    const parts = buildSceneParts(deepDefs(20, true, true), new Map(), 1, { maxPlacements: 50_000, outline: true, onProgress: (f) => progress.push(f) });
     expect(performance.now() - t0).toBeLessThan(10_000);
-    expect(parts.stats.placements).toBe(50_000);
-    expect(parts.limited).toBe(true);
-    expect(parts.warnings.some((w) => w.includes('인스턴스 배치가 너무 많아'))).toBe(true);
+    expect([parts.stats.placements, parts.stats.triangles, parts.limited, parts.warnings]).toEqual([2 ** 20 + 1, 2 ** 19 + 1, undefined, []]);
     // 나무는 노드 한도(504차부터 50만)에서 단계 단위로 잘린다
     expect(parts.tree!.count).toBeLessThanOrEqual(MAX_TREE_NODES);
     expect(parts.tree!.unlisted).toBe(true);
     expect(progress.length).toBeGreaterThan(3);
+    expect(progress.every((f) => f >= 0 && f <= 1)).toBe(true);
+  });
+
+  it('형상 없는 정의가 두 개씩 품으며 깊게 이어지면(배치 2^40) 형상 없는 배치가 한도만큼 이어진 데서 멈추고 알린다', () => {
+    // D0 ⊃ 2×D1 ⊃ … ⊃ 2×D39(빈 정의) → 배치 2^40 — 멈추지 않으면 끝나지 않는다. 그 뒤 표시 삼각형은 멈춘 뒤라 빠진다(예전과 같음)
+    const t0 = performance.now();
+    const progress: number[] = [];
+    const parts = buildSceneParts(deepDefs(40, false, true), new Map(), 1, { maxPlacements: 50_000, outline: true, onProgress: (f) => progress.push(f) });
+    expect(performance.now() - t0).toBeLessThan(10_000);
+    expect([parts.stats.placements, parts.stats.triangles, parts.limited]).toEqual([50_000, 0, true]);
+    expect(parts.warnings.filter((w) => w.includes('인스턴스 배치가 너무 많아'))).toEqual([
+      '인스턴스 배치가 너무 많아(50,000번 한도) 일부만 그렸습니다 — 서로를 여러 번 품는 컴포넌트 정의가 있을 수 있습니다',
+    ]);
+    expect(progress.every((f) => f >= 0 && f <= 1)).toBe(true);
   });
 });
 

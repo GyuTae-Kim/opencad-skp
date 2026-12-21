@@ -86,11 +86,12 @@ export const SOFT_EDGE_COLOR: Rgba = [0.52, 0.52, 0.52, 1];
 export const HIDDEN_EDGE_COLOR: Rgba = [0.45, 0.45, 0.52, 1];
 /** 숨긴 면의 불투명도(extras) */
 export const HIDDEN_FACE_ALPHA = 0.28;
-/** 펼친 뒤 면 정점 수 한도(브라우저 메모리 보호) */
-export const MAX_OUTPUT_VERTICES = 12_000_000;
-/** extras(숨긴 면) 정점 수 한도 — 보통 형상 한도와 따로 센다 */
-export const MAX_EXTRA_VERTICES = 4_000_000;
-/** 인스턴스 배치 수 한도(서로를 여러 번 품는 정의가 기하급수로 불어나는 깨진 파일 보호) */
+/**
+ * 형상 없이 이어지는 인스턴스 배치 수 한도(형상 없는 정의가 서로를 여러 번 품어 기하급수로 불어나는 파일 보호 — 넘으면 펼치기를 멈추고 알린다).
+ * 528차: 배치 전체 수(200만)에서 형상 없이 이어진 배치 수로 바꿨다 — 형상(면·모서리·주석)을 내는 배치는 메모리가 한도라(못 잡으면 메모리 부족 알림 — oom.ts)
+ * 수로 자르지 않고, 형상 없는 배치만 메모리를 늘리지 않고 시간만 들어 끝없이 불어날 수 있다. 같은 때 펼친 면 정점 1,200만·숨긴 면 정점 400만 한도도 뺐다
+ * (넘는 배치부터 뒤 배치를 모두 건너뛰던 것 — README "개발"의 528차)
+ */
 export const MAX_PLACEMENTS = 2_000_000;
 /** 인스턴스 겹 깊이 한도(자기 자신을 품는 깨진 파일 보호) */
 const MAX_DEPTH = 64;
@@ -1330,7 +1331,7 @@ export interface BuildOptions {
   maxCapTests?: number;
   /** 부드러운 모서리·숨긴 형상을 따로 묶어 낸다(기본 false) */
   extras?: boolean;
-  /** 인스턴스 배치 수 한도 */
+  /** 형상 없이 이어지는 인스턴스 배치 수 한도(기본 MAX_PLACEMENTS) */
   maxPlacements?: number;
   /** 매끈한 모서리로 이어진 면의 꼭짓점 법선을 평균해 Mesh3d.normals로 낸다(기본 false — 끄면 예전과 같다) */
   smooth?: boolean;
@@ -1360,7 +1361,7 @@ export interface BuildOptions {
   pbr?: ReadonlyMap<number, ScenePbr>;
   /**
    * 무늬 좌표를 다는 정점 수 한도(넘으면 그 뒤 묶음은 무늬 없이 평균색). 516차부터 기본은 없음 — 전에는 600만(MAX_UV_VERTICES)이었는데,
-   * 무늬 좌표는 정점마다 8~12바이트로 그 형상(펼친 면 정점 MAX_OUTPUT_VERTICES 등 — 이미 한도가 있다)에 비례해 늘 뿐이라 따로 지키는 메모리가 없고
+   * 무늬 좌표는 정점마다 8~12바이트로 그 형상(펼친 면 정점 — 그때는 1,200만 한도가 있었고 528차에 뺐다)에 비례해 늘 뿐이라 따로 지키는 메모리가 없고
    * 넘는 무늬 재질 면만 평균색이 됐다(잰 값 README 516차: 무늬 면 정점 640만 장면 배열 238 MB 가운데 무늬 좌표 51 MB)
    */
   maxUvVertices?: number;
@@ -1567,7 +1568,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     return out;
   };
 
-  // 진행 어림용 전체 배치 수(정의마다 한 번 세어 곱한다, 순환은 0으로)
+  // 진행 어림용 전체 배치 수(정의마다 한 번 세어 곱한다, 순환은 0으로). 528차: 배치 한도는 형상 없이 이어진 배치만 세므로 전체 수를 그 한도로 줄이지 않는다
+  // (기하급수로 불어나는 수는 안전한 정수에서 멈춤 — 그런 파일은 진행이 거의 0에 머물다 끝난다)
   if (opts.onProgress) {
     const memo = new Map<SkpEntities, number>();
     const visiting = new Set<SkpEntities>();
@@ -1580,14 +1582,13 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       for (const inst of e.instances) {
         if (inst.flags & FLAG_HIDDEN && !extras) continue;
         const def = model.definitions.get(inst.definition);
-        if (def && def.entities !== e) c += 1 + count(def.entities);
-        if (c > maxPlacements) break;
+        if (def && def.entities !== e) c = Math.min(Number.MAX_SAFE_INTEGER, c + 1 + count(def.entities));
       }
       visiting.delete(e);
       memo.set(e, c);
       return c;
     };
-    placementsTotal = Math.max(1, Math.min(maxPlacements, 1 + count(model.root)));
+    placementsTotal = Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, 1 + count(model.root)));
   }
 
   // ── 나무(넓이 우선, 단계 단위로 노드 한도까지) ──
@@ -1867,11 +1868,9 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
 
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  let outVerts = 0;
-  let extraVerts = 0;
-  let truncated = false;
-  let extrasTruncated = false;
   let placementsStopped = false;
+  /** 형상(면·모서리·주석)을 내지 않고 이어진 배치 수(528차 — maxPlacements에 닿으면 멈춘다) */
+  let bare = 0;
   let missingDefs = 0;
   let cycles = 0;
   /** 434차: 겹친 배치를 곱한 세계 자리가 넘쳐 그리지 않은 배치 수(경고는 386차 읽기와 같은 원문) */
@@ -2896,8 +2895,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     hiddenSub: boolean,
     bb: Billboard | null = null,
   ): void => {
-    if (truncated || placementsStopped) return;
-    if (placements >= maxPlacements) {
+    if (placementsStopped) return;
+    if (bare >= maxPlacements) {
       placementsStopped = true;
       return;
     }
@@ -2905,32 +2904,24 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     if (opts.onProgress && (placements & 511) === 0) report(placements);
     const p = prep(ents);
     const layerHere = inhLayer ?? model.defaultLayer ?? -1;
-    if (annotate && hasAnnotations(ents)) collectAnnotations(ents, m, layerHere, node, hiddenSub);
+    const notes = annotate && hasAnnotations(ents);
+    if (notes) collectAnnotations(ents, m, layerHere, node, hiddenSub);
+    bare = notes || p.batches.length || p.hiddenBatches.length || p.lines.length || p.extraLines.length ? 0 : bare + 1;
     const matOf = (b: Batch): number | undefined => (b.mat >= 0 ? b.mat : inhMat);
     const backOf = (b: Batch): number | undefined | null => sideBack(b, inhMat);
     const L = linearOf(m);
     // 닫힌 입체는 따로 모은다(단면 채우기). 반투명 재질이 든 배치는 코어가 채우기에서 빼므로 홀짝이 어긋나지 않게 보통 묶음으로
     const closedHere = !bb && p.closed && !hiddenSub && p.batches.every((b) => colorOf(matOf(b))[3] >= 0.999);
     const cap = closedHere ? capOf(slot, placedBox(p, m)) : 0;
-    // 보통 면(숨긴 인스턴스 안쪽이면 숨긴 면으로)
+    // 보통 면(숨긴 인스턴스 안쪽이면 숨긴 면으로). 528차부터 정점 수로 자르지 않는다 — 전에는 보통 1,200만에서 그 배치와 뒤 배치를 모두,
+    // 숨긴 면 400만에서 넘는 묶음을 건너뛰었다(기기가 못 잡으면 메모리 부족으로 안내한다 — oom.ts·README "개발"의 528차)
     for (const b of p.batches) {
-      const nv = b.pos.length / 3;
       const layer = b.layer >= 0 ? b.layer : layerHere;
       if (hiddenSub) {
-        if (extraVerts + nv > MAX_EXTRA_VERTICES) {
-          extrasTruncated = true;
-          continue;
-        }
-        extraVerts += nv;
         appendFaces(faceBucket(slot, 1, layer, matOf(b), farCell(b.pos, m), false, null), b, m, node, L);
         continue;
       }
-      if (outVerts + nv > MAX_OUTPUT_VERTICES) {
-        truncated = true;
-        return;
-      }
       const area = appendFaces(faceBucket(slot, 0, layer, matOf(b), farCell(b.pos, m), closedHere, backOf(b), bb, cap), b, m, node, L);
-      outVerts += nv;
       if (node >= 0) {
         ownFaces![node]! += b.faces;
         ownArea![node]! += area;
@@ -2938,16 +2929,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     }
     // 숨긴 면
     for (const b of p.hiddenBatches) {
-      const nv = b.pos.length / 3;
-      if (extraVerts + nv > MAX_EXTRA_VERTICES) {
-        extrasTruncated = true;
-        continue;
-      }
-      extraVerts += nv;
       appendFaces(faceBucket(slot, 1, b.layer >= 0 ? b.layer : layerHere, matOf(b), farCell(b.pos, m), false, null), b, m, node, L);
     }
     // 보통 모서리(520차부터 선분 수로 자르지 않는다 — 전에는 보통 300만·부드러운·숨긴 200만 선분 한도에 걸리면 그 뒤 배치의 모서리를 건너뛰었다.
-    // 선분 수는 배치 수(MAX_PLACEMENTS)와 정의 모서리 수에 비례할 뿐이고, 기기가 못 잡으면 메모리 부족으로 안내한다 — oom.ts·README "개발"의 520차)
+    // 기기가 못 잡으면 메모리 부족으로 안내한다 — oom.ts·README "개발"의 520차)
     for (const l of p.lines) {
       const ns = l.pos.length / 6;
       const layer = l.layer >= 0 ? l.layer : layerHere;
@@ -3036,7 +3021,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         runEnd![child] = runItem.n;
         if (childSlot !== slot) nodeSlotEnd![child] = slotNode.length;
       }
-      if (truncated || placementsStopped) break;
+      if (placementsStopped) break;
     }
     stack.delete(ents);
   };
@@ -3471,13 +3456,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   // 434차: 386차 읽기(나올 수 없는 배치는 변환이 없는 것과 같다)와 같은 원문 한 줄(수를 이어 붙이지 않는다 — 240차 문장부호 감사 표 밖 조립 0)
   if (overflowPlacements) warnings.push('정의·변환이 없는 인스턴스를 건너뛰었습니다');
   if (cycles) warnings.push(`자기 자신을 품거나 너무 깊은 인스턴스 ${cycles.toLocaleString('en-US')}개를 건너뛰었습니다`);
-  if (truncated)
-    warnings.push(`형상이 너무 커서(펼친 면 정점 ${MAX_OUTPUT_VERTICES.toLocaleString('en-US')}개 한도) 일부만 그렸습니다`);
   if (placementsStopped)
     warnings.push(
       `인스턴스 배치가 너무 많아(${maxPlacements.toLocaleString('en-US')}번 한도) 일부만 그렸습니다 — 서로를 여러 번 품는 컴포넌트 정의가 있을 수 있습니다`,
     );
-  if (extrasTruncated) warnings.push('부드러운 모서리·숨긴 형상이 너무 많아 일부만 담았습니다');
   if (uvLimited) warnings.push(`무늬를 입힐 면이 너무 많아(정점 ${maxUv.toLocaleString('en-US')}개 한도) 일부 면은 무늬 없이 평균색으로 그렸습니다`);
   if (prepTex?.singular) warnings.push(`무늬 위치 행렬을 뒤집을 수 없는 면 ${prepTex.singular.toLocaleString('en-US')}개는 기본 투영으로 칠했습니다`);
   if (prepTex?.flat) warnings.push(`원근으로 일그러뜨린 무늬 중 ${prepTex.flat.toLocaleString('en-US')}개 면은 원근 없이 칠했습니다(투영이 면 위에서 뒤집힘)`);
@@ -3517,7 +3499,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const modelDicts = model.properties || model.root.attrs ? { ...(model.properties ?? {}), ...(model.root.attrs ?? {}) } : undefined;
   const modelAttrs = pool.add(modelDicts);
   if (modelAttrs >= 0) parts.modelAttrs = modelAttrs;
-  if (truncated || placementsStopped) parts.limited = true;
+  if (placementsStopped) parts.limited = true;
   if (min[0] <= max[0]) parts.bounds = { min, max };
   if (extras) parts.extras = { soft: softIds, hidden: hiddenIds, softSegments, hiddenFaces, hiddenSegments };
 
