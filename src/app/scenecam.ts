@@ -67,6 +67,8 @@ export interface ViewMenuItem {
 /** 단면 메뉴를 여는 앱(SkpViewerApp — 꼴만, 값으로 가져오지 않는다) */
 export interface SectionMenuHost {
   readonly viewer: Viewer3d | null;
+  /** 지금 축 단면(X·Y·Z로 둔 것 — 파일 단면이 켜져 있으면 null, 532차: 코어 section.axis는 축 방향 파일 단면에도 축을 알린다) */
+  readonly sectionAxis: SectionAxis | null;
   /** 잘린 면 채우기 */
   readonly sectionFill: boolean;
   setSectionAxis(axis: SectionAxis | null): void;
@@ -84,7 +86,7 @@ export function sectionMenu(app: SectionMenuHost): ViewMenuItem[] {
     { label: '단면 보기 끄기', checked: !sec, run: () => app.setSectionAxis(null) },
     ...(['x', 'y', 'z'] as const).map((a) => ({
       label: `${a.toUpperCase()}축에 수직인 단면(+${a.toUpperCase()} 쪽을 잘라 냄)`,
-      checked: sec?.axis === a,
+      checked: app.sectionAxis === a,
       run: () => app.setSectionAxis(a),
     })),
     { label: '자르는 쪽 뒤집기', icon: 'flip', sep: true, disabled: !sec, run: () => app.flipSection() },
