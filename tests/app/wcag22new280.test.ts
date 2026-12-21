@@ -73,6 +73,7 @@ interface Inner {
   closeMenu(): void;
   applyFileSections(list: readonly unknown[]): void;
   applyPage(index: number): number;
+  snapshot(): { section: { axis: string | null; t: number; flip: boolean } | null; fileSections: number[] };
 }
 const SAMPLE = sampleSkpBytes(undefined, (s) => s);
 const sampleDoc = (): SkpDoc => createDoc(SAMPLE_NAME, SAMPLE.length, { scene: skpToScene(SAMPLE, { name: SAMPLE_NAME, outline: true }), ms: 12 });
@@ -379,6 +380,7 @@ describe('280차: WCAG 2.2 새 기준 셋 — 실제 앱', () => {
   // 532차: 코어는 축 방향 파일 단면(SketchUp 단면은 흔히 면에 붙여 축 방향 — 예제 「단면」 장면의 x = 4.2 m 평면)도 축 단면(axis)으로 알려,
   // 그 장면을 고르면 「X축 단면」 단추·단면 메뉴 항목·단면 메뉴 단추 글자 X가 눌린 채 보였고, 그 단추를 누르면 끄지 않고 파일 단면을 그 자리 축 단면으로 바꿨다.
   // 축 단면 기억(위 3.3.7)에도 파일 단면 자리가 들어가 다른 축을 갔다 X를 켜면 처음 켜는 X인데 파일 단면 자리·뒤집기였다
+  // 533차: 자동 확인 state().section.axis도 코어 값(파일 단면에도 「x」)이라 화면 단추와 어긋났다 — 같은 판단(파일 단면이 켜져 있으면 null, 위치·뒤집기는 그 평면)
   it('532차 축 방향 파일 단면(예제 「단면」 장면)은 축 단추·단면 메뉴 항목이 눌리지 않고, 축 단추는 축 단면을 켜며 축 기억에 파일 단면이 들지 않는다', async () => {
     await a.setDoc(sampleDoc());
     frame();
@@ -405,7 +407,10 @@ describe('280차: WCAG 2.2 새 기준 셋 — 실제 앱', () => {
     await fileScene();
     expect(shown(), '「단면」 장면').toBe('눌림 [] · 글자 없음 · 메뉴 []');
     expect(button('단면 보기').getAttribute('aria-pressed'), '단면 메뉴 단추는 눌림(단면이 켜짐)').toBe('true');
+    const core = a.viewer!.section!;
+    expect(a.snapshot().section, '자동 확인 state().section — 파일 단면은 축 없이').toEqual({ axis: null, t: core.t, flip: core.flip });
     await press('Y축 단면');
+    expect([a.snapshot().section?.axis, a.snapshot().fileSections], '자동 확인 state() — Y축 단면').toEqual(['y', []]);
     expect([sectionNow(), d.fileSections.length, shown()]).toEqual(['y 0.500 그대로', 0, '눌림 [Y축 단면] · 글자 Y · 메뉴 [Y축]']);
     await press('X축 단면');
     expect(sectionNow(), '파일 단면을 갔다 처음 켜는 X는 가운데').toBe('x 0.500 그대로');
