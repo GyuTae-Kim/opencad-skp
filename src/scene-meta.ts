@@ -15,6 +15,7 @@ import type { Scene3d } from 'opencad-viewer3d/types';
 import type { SkpAttrDictsMeta, SkpAttrValueMeta, SkpAxesMeta, SkpCameraMeta, SkpEdgeColorMode, SkpLocationMeta, SkpPageMeta, SkpShadowMeta, SkpStyleMeta, Vec3 } from './meta';
 import { pointOk, type SkpAttr, type SkpAttrDicts, type SkpAxes, type SkpCamera, type SkpModel, type SkpRenderingRaw, type SkpShadowInfo } from './model';
 import { resolveStyle } from './styles';
+import { attrNumberText } from './app/units';
 
 /** 장면 use 깃발 */
 export const PAGE_USE_CAMERA = 0x001;
@@ -263,8 +264,9 @@ export function pagesMeta(model: SkpModel, scale: number, ctx: PagesContext = {}
   return res;
 }
 
-const num = (v: number): string => (Number.isFinite(v) ? String(Math.round(v * 1e9) / 1e9) : String(v));
-const triple = (v: readonly number[], k = 1): string => `(${num(v[0]! * k)}, ${num(v[1]! * k)}, ${num(v[2]! * k)})`;
+// 531차: 점·벡터 성분과 목록 안의 수는 선택 탭이 홀로 있는 수에 쓰는 꼴과 같다(attrNumberText — 전에는 점은 1e-9 반올림, 목록은 날 String이라
+// 같은 값이 「0.3」·「[0.30000000000000004]」로 갈렸다)
+const triple = (v: readonly number[], k = 1): string => `(${attrNumberText(v[0]! * k)}, ${attrNumberText(v[1]! * k)}, ${attrNumberText(v[2]! * k)})`;
 
 /** 형 있는 값 하나 → 화면용 값. 길이·점은 장면 단위(× scale)로, 색은 rgba 글, 시각은 ISO 글(UTC) */
 export function attrValueMeta(v: SkpAttr, scale = 1, depth = 0): SkpAttrValueMeta {
@@ -277,7 +279,8 @@ export function attrValueMeta(v: SkpAttr, scale = 1, depth = 0): SkpAttrValueMet
     return `[${v
       .map((x) => {
         const s = attrValueMeta(x, scale, depth + 1);
-        return typeof s === 'string' && !(Array.isArray(x) || (x && typeof x === 'object')) ? JSON.stringify(s) : String(s);
+        // 531차: 따옴표는 글 값에만(전에는 수가 아닌 수 NaN·Infinity도 글로 바뀐 뒤 「"NaN"」 — 홀로는 「NaN」)
+        return typeof x === 'string' ? JSON.stringify(s) : typeof s === 'number' ? attrNumberText(s) : String(s);
       })
       .join(', ')}]`;
   }

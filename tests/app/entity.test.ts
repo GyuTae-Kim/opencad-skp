@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SkpAttrDictsMeta, SkpTreeInfo } from '../../src/meta';
 import { ATTR_VALUE_CHARS, attributeDicts, attributeText, cardName, cardRows, entityInfo, entityTitle, nodeEntity, type EntityInput } from '../../src/app/entity';
 import type { TreeData } from '../../src/app/tree';
-import { DEFAULT_UNITS, type UnitsDisplay } from '../../src/app/units';
+import { DEFAULT_UNITS, attrNumberText, type UnitsDisplay } from '../../src/app/units';
 
 const u = (o: Partial<UnitsDisplay>): UnitsDisplay => ({ ...DEFAULT_UNITS, ...o });
 const rowMap = (rows: { label: string; value: string }[]): Record<string, string> => Object.fromEntries(rows.map((r) => [r.label, r.value]));
@@ -94,6 +94,25 @@ describe('속성 사전', () => {
     const long = attributeText('가'.repeat(ATTR_VALUE_CHARS + 500));
     expect(long).toHaveLength(ATTR_VALUE_CHARS + 1);
     expect(long.endsWith('…')).toBe(true);
+  });
+
+  // 531차: 수는 해석 워커가 목록 안·점 성분에 쓰는 꼴과 같다(attrNumberText — 정수 자리는 그대로, 끝 잡음만 유효 숫자 15자리에서, 지수 꼴 없이 — 1e-6 밑은 소수 15자리까지).
+  // 고치기 전: 유효 숫자 12자리라 1234567890123.4가 「1234567890120」, 1734567890.1234567이 「1734567890.12」, 1e21·1e-7은 지수 꼴
+  it.each([
+    [1234567890123.4, '1234567890123.4'],
+    [1734567890.1234567, '1734567890.12346'],
+    [-2.5400000000000005, '-2.54'],
+    [1234567, '1234567'],
+    [1e21, '1000000000000000000000'],
+    [1e-7, '0.0000001'],
+    [1.2345e-10, '0.00000000012345'],
+    // 1e-6 밑은 소수 15자리까지 — 0 둘레 계산 잡음(회전 행렬의 -2.22e-16)은 0
+    [-2.2204460492503126e-16, '0'],
+    [-0, '0'],
+    [NaN, 'NaN'],
+  ])('531차 수 값 글: %s → %s', (v, want) => {
+    expect(attributeText(v)).toBe(want);
+    expect(attrNumberText(v)).toBe(want);
   });
 
   it('사전 이름·열쇠는 글 차례(숫자는 크기 차례), 사전이 아닌 것은 뺀다', () => {

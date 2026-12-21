@@ -165,6 +165,20 @@ describe('속성 사전', () => {
     expect(attrValueMeta({ kind: 'vector', xyz: [1, -2, 0.5] }, 10)).toBe('(1, -2, 0.5)');
   });
 
+  // 531차: 목록 안의 수와 점·벡터 성분은 선택 탭이 홀로 있는 수에 쓰는 꼴(attrNumberText)과 같다. 고치기 전: 목록은 날 String(「[0.30000000000000004]」·
+  // 길이 2.54인치 × 25.4 「[64.51599999999999]」·「[1e+21]」), 점은 1e-9 반올림(1e-10 → 0), 수가 아닌 수는 「["NaN"]」(홀로는 NaN)
+  it('531차: 목록 안의 수·점·벡터 성분이 홀로 있는 수와 같은 꼴', () => {
+    expect(attrValueMeta([0.1 + 0.2, 1234567890123.4, 1e21, 1e-7])).toBe('[0.3, 1234567890123.4, 1000000000000000000000, 0.0000001]');
+    expect(attrValueMeta([{ kind: 'length', inch: 2.54 }], 25.4)).toBe('[64.516]');
+    // 실제 파일의 행렬 속성 꼴(0 둘레 잡음 -2.22e-16 — 고치기 전 「-2.2204460492503126e-16」, 1e-6 밑은 소수 15자리까지라 0)
+    expect(attrValueMeta([1, -2.2204460492503126e-16, 30.866141732283463])).toBe('[1, 0, 30.8661417322835]');
+    expect(attrValueMeta({ kind: 'point', xyz: [0.1, 1e-11, -1234567890123.4] }, 25.4)).toBe('(2.54, 0.000000000254, -31358024409134.4)');
+    expect(attrValueMeta({ kind: 'vector', xyz: [0.1 + 0.2, NaN, -0] })).toBe('(0.3, NaN, 0)');
+    // 글 값만 따옴표 — 수가 아닌 수는 홀로 있을 때(「NaN」)와 같다
+    expect(attrValueMeta([NaN, 'NaN', Infinity])).toBe('[NaN, "NaN", Infinity]');
+    expect(attrValueMeta(NaN)).toBe('NaN');
+  });
+
   it('모음은 같은 내용을 한 번만 넣고, 빈 사전은 -1', () => {
     const pool = new AttrPool();
     const a = { d: { k: 1 } };
