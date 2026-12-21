@@ -23,6 +23,11 @@ const SAMPLE = sampleSkpBytes() as Uint8Array<ArrayBuffer>;
 // ───────────────────────── 해석 워커를 같은 스레드에서(openlink304 꼴) ─────────────────────────
 
 let current: FakeParseWorker | null = null;
+/**
+ * 527차: 크기만 크게 보이게 한 파일(size 칸만 바꿈 — 실제로 큰 메모리를 잡지 않음) → 같은 바이트의 제 크기 파일. 해석 워커에는 제 크기 파일을 넘긴다
+ * (워커는 크기로 읽을 자리를 정한다 — 이 묶음이 세는 것은 화면이 워커에 넘기기 전에 크기로 거절하는지)
+ */
+const realOf = new WeakMap<Blob, Blob>();
 const scope = {
   onmessage: null as ((ev: MessageEvent) => unknown) | null,
   postMessage(data: unknown): void {
@@ -40,7 +45,10 @@ class FakeParseWorker {
   }
   postMessage(data: unknown): void {
     if (this.dead) return;
-    setTimeout(() => void scope.onmessage?.({ data } as MessageEvent), 0);
+    const req = data as { file?: Blob } | null;
+    const real = req?.file && realOf.get(req.file);
+    const msg = real ? { ...req, file: real } : data;
+    setTimeout(() => void scope.onmessage?.({ data: msg } as MessageEvent), 0);
   }
   deliver(data: unknown): void {
     if (!this.dead) this.onmessage?.({ data } as MessageEvent);
@@ -730,6 +738,39 @@ describe('526차 파일 여럿을 한 번에 — 홈 화면 앱 공유 받기도
       await app.launch(parseLaunch(location.search, document.baseURI));
     });
     if (!notice().startsWith('"gone.skp" 파일을 찾지 못했습니다')) bad.push(`지워진 사본: 알림 ${JSON.stringify(notice())}`);
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+});
+
+describe('527차 크기로 거절하지 않음 — 1.5 GiB 넘게 보이는 파일도 고르기·끌어 놓기·설치 앱 파일 열기가 해석 워커에 넘겨 연다(주소·최근 문서·공유 받기처럼)', () => {
+  /** 크기만 1.5 GiB + 1바이트로 보이는 예제 파일(전 한도 `MAX_FILE_BYTES` 1536 MiB 바로 위 — 실제 바이트는 예제 그대로) */
+  const huge = (name: string): File => {
+    const f = new File([SAMPLE], name);
+    realOf.set(f, new File([SAMPLE], name));
+    Object.defineProperty(f, 'size', { value: 1536 * 1024 * 1024 + 1 });
+    return f;
+  };
+  it('세 길 모두 새 문서가 열리고 알림이 없다(전에는 「파일이 너무 큽니다 — 이 뷰어는 1.5 GB까지 엽니다.」로 워커에 넘기지 않음)', async () => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    const paths: [string, (f: File) => Promise<unknown>][] = [
+      ['파일 고르기', pick],
+      ['끌어 놓기', drop],
+      ['설치 앱 파일 열기(launchQueue)', (f) => launched(f)],
+    ];
+    for (const [path, go] of paths) {
+      await pick(new File([SAMPLE], 'between.skp'));
+      const before = app.doc;
+      const name = `큰 ${path}.skp`;
+      await go(huge(name));
+      if (app.doc === before) bad.push(`${path}: 새 문서가 열리지 않음 — ${notice()}`);
+      else if (app.doc?.name !== name || notice() !== '') bad.push(`${path}: 문서 ${String(app.doc?.name)} · 알림 ${JSON.stringify(notice())}`);
+      // 처음 연 예제와 같은 결과(재질·태그·장면·단위)
+      else
+        for (const k of ['pages', 'materials', 'tags', 'units'] as const)
+          if (JSON.stringify(look()[k]) !== JSON.stringify(first.look[k])) bad.push(`${path}: ${k} ${JSON.stringify(look()[k])} — ${JSON.stringify(first.look[k])}`);
+    }
+    bad.push(...uncaught.slice(errs));
     expect(bad, bad.join('\n')).toEqual([]);
   });
 });

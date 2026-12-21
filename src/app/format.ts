@@ -5,9 +5,6 @@
 /** 열기 상자 accept(대소문자 확장자 모두) */
 export const SKP_ACCEPT = '.skp,.SKP';
 
-/** 한 번에 여는 파일 크기 한도(브라우저 메모리 보호) */
-export const MAX_FILE_BYTES = 1536 * 1024 * 1024;
-
 /** 바이트 수 → "12.3 KB" */
 export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return '—';

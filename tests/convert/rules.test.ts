@@ -1,16 +1,15 @@
 /**
  * SKP STL 변환 쪽의 순수 규칙(src/convert/rules.ts)과 ZIP 쓰기(src/convert/zip.ts — STEP 변환 쪽과 같은 꼴):
- * 설정 고르기·저장 이름(앱 그림 저장과 같은 다듬기)·ZIP 안 이름·결과 줄 요약(단위 mm·모형 단위), 실패 안내(앱 열기와 같은 글 — 너무 큰 파일은 app.ts openFile,
- * 해석 오류는 openBlob의 「"이름" 파일을 열지 못했습니다」 + 까닭), 쓴 ZIP을 앱의 ZIP 읽개(src/zip.ts)로 다시 읽기.
+ * 설정 고르기·저장 이름(앱 그림 저장과 같은 다듬기)·ZIP 안 이름·결과 줄 요약(단위 mm·모형 단위), 실패 안내(앱 열기와 같은 글 — 해석 오류는 openBlob의
+ * 「"이름" 파일을 열지 못했습니다」 + 까닭, 527차부터 크기로 거르지 않음), 쓴 ZIP을 앱의 ZIP 읽개(src/zip.ts)로 다시 읽기.
  */
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatBytes, MAX_FILE_BYTES } from '../../src/app/format';
 import { plainText } from '../../src/app/filetext';
+import * as rules from '../../src/convert/rules';
 import {
-  admitFile,
   DEFAULT_TARGET,
   LOAD_FAILED_HINT,
   MakerGone,
@@ -31,6 +30,7 @@ import { readZipDirectory, readZipItem } from '../../src/zip';
 
 const ROOT = join(__dirname, '../..');
 const APP = readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8');
+const PAGE = readFileSync(join(ROOT, 'src/convert/page.ts'), 'utf8');
 
 describe('설정·이름·결과 줄', () => {
   it('설정 고르기: 모르는 값은 처음 값(STL) — 곡면 품질 고르기는 없다(SketchUp 면은 이미 평면 다각형)', () => {
@@ -66,18 +66,11 @@ describe('설정·이름·결과 줄', () => {
 });
 
 describe('실패 안내(앱 열기와 같은 글)', () => {
-  it('넣기 전 거르기: 앱이 여는 크기 한도를 넘으면 앱 openFile과 같은 제목·글(size_limit), 아니면 통과', () => {
-    expect(admitFile({ name: 'a.skp', size: MAX_FILE_BYTES })).toBeNull();
-    const big = admitFile({ name: 'big.skp', size: MAX_FILE_BYTES + 1 })!;
-    expect([plainText(big.title), plainText(big.text), big.kind, big.opened]).toEqual([
-      '"big.skp" 파일이 너무 큽니다',
-      `${formatBytes(MAX_FILE_BYTES + 1)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`,
-      'size_limit',
-      false,
-    ]);
-    // 파일 이름은 파일 글 자리(번역층이 건드리지 않는다)
-    expect(big.title).toContainEqual({ file: 'big.skp' });
-    expect(APP).toContain('파일이 너무 큽니다`, `${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`');
+  it('527차: 넣기 전에 크기로 거르지 않는다 — 앱 openFile처럼(전에는 1.5 GiB 넘으면 「파일이 너무 큽니다」로 변환기에 넘기지 않음. 사용자 정책 2026-11-02 — 크기로 거절하지 않고 기기가 못 잡으면 메모리 글)', () => {
+    expect('admitFile' in rules).toBe(false);
+    expect(PAGE).not.toMatch(/\badmit:/);
+    expect(APP).not.toMatch(/mix`[^`]*파일이 너무 큽니다`/);
+    expect(APP).not.toContain('MAX_FILE_BYTES');
   });
 
   it('해석 오류: 앱 openBlob과 같은 「"이름" 파일을 열지 못했습니다」 + 까닭(errorParts — 날 영어는 lang="en" 조각), 조각·워커 스크립트를 받지 못하면 다시 받으라는 안내', () => {

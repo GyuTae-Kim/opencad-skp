@@ -10,7 +10,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { MAX_FILE_BYTES } from '../../src/app/format';
 import { fastClosest } from './fast-closest';
 
 // 366차(시간만 — 시험·단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 하고 같은 DOM 판 동안 답을 기억한다(번역층이 언어를 바꿀 때마다
@@ -141,12 +140,25 @@ async function open(): Promise<void> {
   document.title = `${NAME} - ${mod.APP_TITLE}`;
   await tick();
 }
-/** 열기 실패(이 뷰어가 열지 않는 큰 파일 — 알림만, 열려 있던 문서는 그대로) */
+/**
+ * 열기 실패(해석 워커를 띄우지 못함 — 알림만, 열려 있던 문서는 그대로). 527차: 전에는 이 뷰어가 열지 않던 큰 파일(1.5 GiB 넘음)로 실패시켰다 —
+ * 이제 크기로 거절하지 않아 워커를 만들지 못하는 길(client.ts send — 「"이름" 파일을 열지 못했습니다」)로
+ */
 async function openFails(a: Inner): Promise<void> {
-  const big = new File(['x'], '큰 파일.skp');
-  Object.defineProperty(big, 'size', { value: MAX_FILE_BYTES + 1 });
-  await a.openFile(big);
-  await tick();
+  vi.stubGlobal(
+    'Worker',
+    class {
+      constructor() {
+        throw new Error('Worker unavailable');
+      }
+    },
+  );
+  try {
+    await a.openFile(new File(['x'], '못 여는 파일.skp'));
+    await tick();
+  } finally {
+    vi.unstubAllGlobals();
+  }
   expect(a.els.notice.hidden).toBe(false);
 }
 

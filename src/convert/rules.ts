@@ -5,14 +5,15 @@
  *   곡면 품질 고르기는 없다: SketchUp 면은 이미 평면 다각형이라 해석기가 그 다각형을 그대로 삼각형으로 나눈다(나눔 촘촘함을 고를 곡면이 없다).
  * - 저장 이름은 원래 이름에서 확장자를 떼고 .stl·.obj(앱 그림 저장과 같은 이름 다듬기 — app/exportimage.ts safeFileStem).
  *   ZIP 안에서는 같은 이름(대소문자 무시)을 「이름(2).확장자」로 나눈다.
- * - 실패 안내는 앱 열기와 같은 글(app.ts openFile·openBlob — 「"이름" 파일을 열지 못했습니다」 + 까닭, 너무 큰 파일, 옛 판·빈 모형 알림은 워커가 만든 그대로).
+ * - 실패 안내는 앱 열기와 같은 글(app.ts openBlob — 「"이름" 파일을 열지 못했습니다」 + 까닭, 옛 판·빈 모형 알림은 워커가 만든 그대로).
+ *   527차: 넣기 전에 크기로 거르지 않는다(앱 openFile과 같게 — 사용자 정책 2026-11-02, 기기가 못 잡으면 해석 워커의 메모리 글).
  *   글은 파일 글이 섞인 꼴(Mixed — 화면이 mixNodes로 옮긴다)이다.
  */
 import type { OpenError } from 'opencad-site-kit/analytics';
 import { isChunkLoadError } from '../app/core';
 import { safeFileStem } from '../app/exportimage';
 import { fileText, mix, type Mixed } from '../app/filetext';
-import { baseName, fmtCount, formatBytes, MAX_FILE_BYTES } from '../app/format';
+import { baseName, fmtCount } from '../app/format';
 import { errorParts } from '../app/i18n';
 import type { EmptyNotice, MeshFormat, ParseNotice } from '../app/protocol';
 
@@ -143,19 +144,8 @@ export function meshFailure(e: unknown, name: string): Failure {
   return { title: openFailed(name), text: errorParts(e), opened: false, kind: 'parse_error' };
 }
 
-/** 넣기 전 거르기: 앱이 여는 크기 한도(app.ts openFile과 같은 글·갈래). 통과면 null */
-export function admitFile(file: Pick<File, 'name' | 'size'>): Failure | null {
-  if (file.size <= MAX_FILE_BYTES) return null;
-  return {
-    title: mix`"${fileText(file.name)}" 파일이 너무 큽니다`,
-    text: [`${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`],
-    opened: false,
-    kind: 'size_limit',
-  };
-}
-
 /** ZIP이 4GB(32비트 크기·위치)나 항목 65,535개를 넘을 때(zip.ts가 던지고 화면 tool.ts가 이 글로 알린다 — ZIP 쓰기는 누를 때 받는 조각이라 글은 여기에) */
 export const ZIP_TOO_LARGE = 'ZIP 파일이 4GB를 넘어 만들 수 없습니다. 파일을 하나씩 내려받으세요.';
 
-/** 큰 파일 기준: 넘으면 미리 알린다(크기로 막지 않는다 — 한도는 admitFile) */
+/** 큰 파일 기준: 넘으면 미리 알린다(크기로 막지 않는다 — 527차부터 한도 없음) */
 export const BIG_FILE_BYTES = 100 * 1024 * 1024;

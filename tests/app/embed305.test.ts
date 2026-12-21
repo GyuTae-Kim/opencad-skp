@@ -5,7 +5,7 @@
  * allow 없음(클립보드·전체 화면 막힘)·제3자 저장소 막힘·아주 작은 틀(0×0 숨긴 틀)을 두고, 부모가 파일·이상한 글을 넘긴다.
  * (가) 막힌 틀에서 앱이 잡히지 않은 오류 없이 열리고 막힌 기능은 알아듣는 한 줄 글로 — 불투명 출처에서는 해석 워커를 만들 수 없다(모듈 워커는 같은 출처에서만):
  *     영어 원문 오류(「Failed to construct 'Worker'…」) 대신 사전 글, 알림은 한 칸(쌓이지 않음), 전체 화면·방문 통계 메뉴는 없음, 복사는 「못 했다」를 돌려줌,
- * (나) 부모가 넘긴 파일이 여럿이면 첫 파일을 열고 끌어 놓기(293차)와 같은 안내, 1 GiB 넘는 파일도 크기로 거절하지 않고(앱의 열기가 독립 앱과 같은 한도·글로),
+ * (나) 부모가 넘긴 파일이 여럿이면 첫 파일을 열고 끌어 놓기(293차)와 같은 안내, 1 GiB 넘는 파일도 크기로 거절하지 않고(앱의 열기가 독립 앱과 같은 길로 — 527차부터 앱도 크기 한도 없음),
  *     0바이트·SKP 아님은 독립 앱 열기와 같은 글, .skp가 아닌 이름은 site-kit이 부모에 unsupported(앱 화면 그대로), 같은 파일 두 번은 최근 문서 한 줄,
  * (다) 이상한 글(다른 창·객체 아님·다른 약속·파일 아닌 값·아주 많은 파일·이름에 `/`)은 site-kit이 버리거나 bad-request — 앱 상태·알림 그대로, 잡히지 않은 오류 0,
  * (라) 크기 0 틀에서 열고 200×150·세로 320×560으로 커져도 카메라·화면 글에 NaN 없음.
@@ -375,14 +375,14 @@ describe('305차: 다른 웹페이지 안(iframe)에 넣은 앱 — 막힌 틀·
       const more = menuLabels();
       if (!more.length || more.includes('전체 화면')) bad.push(`(가) 전체 화면이 막힌 틀의 보기 설정 메뉴: ${more.join(' · ')}`);
       app.closeMenu();
-      // 아주 큼(합 1.2 GiB — site-kit 기본 상한 1 GiB 위, 앱 한도 1.5 GiB 아래): 크기로 거절하지 않고 연다
+      // 아주 큼(합 1.2 GiB — site-kit 기본 상한 1 GiB 위): 크기로 거절하지 않고 연다(527차부터 앱도 크기 한도 없음)
       const big = new Blob([SAMPLE as BlobPart]);
       Object.defineProperty(big, 'size', { value: 1.2 * 1024 ** 3 });
       open('g', [{ name: 'big.skp', data: big }]);
       if (!(await until(() => replies('g').length > 0 && idle()))) bad.push(`아주 큼: 답 ${JSON.stringify(replies('g'))}`);
       await settle();
       if (app.doc?.name !== 'big.skp' || JSON.stringify(replies('g')) !== JSON.stringify(['opencad:done']))
-        bad.push(`(나) 1.2 GiB(앱 한도 1.5 GiB 안): 문서 ${app.doc?.name}·부모 답 ${JSON.stringify(replies('g'))} — 크기로 말없이 거절(독립 앱은 엶)`);
+        bad.push(`(나) 1.2 GiB: 문서 ${app.doc?.name}·부모 답 ${JSON.stringify(replies('g'))} — 크기로 말없이 거절(독립 앱은 엶)`);
       // 0바이트 .skp: 독립 앱 열기(openFile)와 같은 제목·글
       open('z', [{ name: 'zero.skp', data: new ArrayBuffer(0) }]);
       if (!(await until(() => replies('z').length > 0 && idle()))) bad.push(`0바이트: 답 ${JSON.stringify(replies('z'))}`);
