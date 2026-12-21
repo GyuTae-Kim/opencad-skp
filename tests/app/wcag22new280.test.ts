@@ -19,6 +19,7 @@ import { skpToScene } from '../../src/index';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { SkpViewerApp } from '../../src/app/app';
+import { sectionMenu, type SectionMenuHost } from '../../src/app/scenecam';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -71,6 +72,7 @@ interface Inner {
   setDoc(d: SkpDoc): Promise<void>;
   closeMenu(): void;
   applyFileSections(list: readonly unknown[]): void;
+  applyPage(index: number): number;
 }
 const SAMPLE = sampleSkpBytes(undefined, (s) => s);
 const sampleDoc = (): SkpDoc => createDoc(SAMPLE_NAME, SAMPLE.length, { scene: skpToScene(SAMPLE, { name: SAMPLE_NAME, outline: true }), ms: 12 });
@@ -372,6 +374,49 @@ describe('280차: WCAG 2.2 새 기준 셋 — 실제 앱', () => {
     await press('단면 보기 끄기');
     expect.soft(uncaught, '잡히지 않은 오류').toEqual([]);
     expect(bad, '어긴 것 목록').toEqual([]);
+  });
+
+  // 532차: 코어는 축 방향 파일 단면(SketchUp 단면은 흔히 면에 붙여 축 방향 — 예제 「단면」 장면의 x = 4.2 m 평면)도 축 단면(axis)으로 알려,
+  // 그 장면을 고르면 「X축 단면」 단추·단면 메뉴 항목·단면 메뉴 단추 글자 X가 눌린 채 보였고, 그 단추를 누르면 끄지 않고 파일 단면을 그 자리 축 단면으로 바꿨다.
+  // 축 단면 기억(위 3.3.7)에도 파일 단면 자리가 들어가 다른 축을 갔다 X를 켜면 처음 켜는 X인데 파일 단면 자리·뒤집기였다
+  it('532차 축 방향 파일 단면(예제 「단면」 장면)은 축 단추·단면 메뉴 항목이 눌리지 않고, 축 단추는 축 단면을 켜며 축 기억에 파일 단면이 들지 않는다', async () => {
+    await a.setDoc(sampleDoc());
+    frame();
+    await settle();
+    const d = a.doc!;
+    const page = d.pages.findIndex((p) => p.name === '단면');
+    expect(page, '예제 「단면」 장면').toBeGreaterThanOrEqual(0);
+    const AXES = ['단면 보기 끄기', 'X축 단면', 'Y축 단면', 'Z축 단면'];
+    const shown = (): string => {
+      const pressed = AXES.filter((l) => button(l).getAttribute('aria-pressed') === 'true');
+      const badge = document.querySelector<HTMLElement>('.sec-badge')!;
+      const checked = sectionMenu(a as unknown as SectionMenuHost)
+        .filter((i) => i.checked && !i.toggle)
+        .map((i) => i.label.slice(0, 2));
+      return `눌림 [${pressed.join(',')}] · 글자 ${badge.hidden ? '없음' : badge.textContent} · 메뉴 [${checked.join(',')}]`;
+    };
+    const fileScene = async (): Promise<void> => {
+      a.applyPage(page);
+      frame();
+      await settle();
+      // 시험 틀: 파일 단면이 켜졌고 코어는 그 평면을 X축 단면으로 알린다
+      expect([d.fileSections.length, a.viewer!.section?.axis]).toEqual([1, 'x']);
+    };
+    await fileScene();
+    expect(shown(), '「단면」 장면').toBe('눌림 [] · 글자 없음 · 메뉴 []');
+    expect(button('단면 보기').getAttribute('aria-pressed'), '단면 메뉴 단추는 눌림(단면이 켜짐)').toBe('true');
+    await press('Y축 단면');
+    expect([sectionNow(), d.fileSections.length, shown()]).toEqual(['y 0.500 그대로', 0, '눌림 [Y축 단면] · 글자 Y · 메뉴 [Y축]']);
+    await press('X축 단면');
+    expect(sectionNow(), '파일 단면을 갔다 처음 켜는 X는 가운데').toBe('x 0.500 그대로');
+    await sectionAt('200');
+    await fileScene();
+    expect(shown(), '축 단면에서 「단면」 장면으로').toBe('눌림 [] · 글자 없음 · 메뉴 []');
+    await press('X축 단면');
+    expect([sectionNow(), d.fileSections.length, shown()], '파일 단면일 때 X를 누르면 앞서 둔 X 축 단면').toEqual(['x 0.200 그대로', 0, '눌림 [X축 단면] · 글자 X · 메뉴 [X축]']);
+    await press('단면 보기 끄기');
+    expect(shown()).toBe('눌림 [단면 보기 끄기] · 글자 없음 · 메뉴 [단면]');
+    expect.soft(uncaught, '잡히지 않은 오류').toEqual([]);
   });
 
   it('3.2.6 휴대폰 화면(좁은 폭·손가락 기기)에서도 도움 길 차례·설정 메뉴 안 자리가 같다', async () => {

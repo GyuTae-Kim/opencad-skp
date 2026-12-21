@@ -142,10 +142,16 @@ export const NARROW_WIDTH = 760;
 const NARROW_MQ = `(max-width: ${NARROW_WIDTH - 0.02}px)`;
 /** 미디어 질의(matchMedia가 없는 환경이면 null) */
 const media = (q: string): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia(q) : null);
-/** 280차(WCAG 3.3.7 중복 입력): 지금 축 단면의 위치·뒤집기를 문서에 적는다 — 끄거나 다른 축·파일 단면으로 바꾸기 전에(그 축을 다시 켜면 그대로, 새 문서는 새로) */
+/**
+ * 532차: 사용자가 X·Y·Z로 둔 축 단면(없으면 null). 파일 단면이 켜져 있으면 null — 코어는 축 방향 평면(SketchUp 단면은 흔히 면에 붙여 축 방향)도
+ * 축 단면(axis)으로 알려, 파일 단면을 켜면 그 축 단추·단면 메뉴 항목이 눌린 채 보였고 그 단추를 누르면 끄지 않고 파일 단면을 축 단면으로 바꿨다
+ */
+const axisSectionOf = (d: SkpDoc | null, v: Viewer3d | null): SectionAxis | null => (d?.fileSections.length ? null : (v?.section?.axis ?? null));
+/** 280차(WCAG 3.3.7 중복 입력): 지금 축 단면의 위치·뒤집기를 문서에 적는다 — 끄거나 다른 축·파일 단면으로 바꾸기 전에(그 축을 다시 켜면 그대로, 새 문서는 새로). 532차: 파일 단면은 적지 않는다 */
 const keepAxisSection = (d: SkpDoc, v: Viewer3d): void => {
   const s = v.section;
-  if (s?.axis) (d.axisSections ??= {})[s.axis] = { t: s.t, flip: s.flip };
+  const axis = axisSectionOf(d, v);
+  if (s && axis) (d.axisSections ??= {})[axis] = { t: s.t, flip: s.flip };
 };
 /** 뷰 큐브 한 변(CSS 화소): 넓은 화면 · 좁은 화면 */
 export const VIEW_CUBE_WIDE = 112;
@@ -3482,6 +3488,11 @@ export class SkpViewerApp implements PanelHost {
   /** 잘린 면 채우기(닫힌 입체만): 처음엔 파일 스타일을 따르고, 사용자가 켜고 끈다(323차: 단면 메뉴 항목 — 장면 카메라 조각 sectionMenu — 이 읽는다, private이 아님 — 타입만) */
   sectionFill = true;
 
+  /** 지금 축 단면(X·Y·Z 단추로 둔 것 — 파일 단면이 켜져 있으면 null, 532차). 도구 막대와 단면 메뉴(sectionMenu)의 눌림·체크 */
+  get sectionAxis(): SectionAxis | null {
+    return axisSectionOf(this.doc, this.viewer);
+  }
+
   /** 코어 단면 채우기 선택 */
   private get caps(): 'closed' | 'none' {
     return this.sectionFill ? 'closed' : 'none';
@@ -4417,11 +4428,12 @@ export class SkpViewerApp implements PanelHost {
     leaveDisabled(e.backBtn, e.fwdBtn, cv);
     leaveDisabled(e.fwdBtn, e.backBtn, cv);
     const sec = this.viewer?.section ?? null;
-    for (const [k, b] of e.secBtns) press(b, k === 'off' ? !sec : sec?.axis === k);
+    const axis = this.sectionAxis;
+    for (const [k, b] of e.secBtns) press(b, k === 'off' ? !sec : axis === k);
     press(e.secMenuBtn, !!sec);
-    // 파일 단면(축이 아닌 평면)은 표시 글 없이 눌림만
-    e.secBadge.hidden = !sec?.axis;
-    e.secBadge.textContent = sec?.axis ? sec.axis.toUpperCase() : '';
+    // 파일 단면은 축 방향 평면이어도 표시 글 없이 눌림만(532차)
+    e.secBadge.hidden = !axis;
+    e.secBadge.textContent = axis ? axis.toUpperCase() : '';
     e.secRange.parentElement?.classList.toggle('sec-on', !!sec);
     e.secRange.disabled = !has || !sec;
     e.secFlip.disabled = !has || !sec;
