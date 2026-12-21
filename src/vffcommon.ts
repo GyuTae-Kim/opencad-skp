@@ -82,6 +82,21 @@ export function idOf(r: TlvReader, n: TlvNode): number | undefined {
 const UNKNOWN = Symbol('unknown');
 
 /**
+ * 534차: float 꼴(4바이트 — 2021+ 38A8, 2020 이하 값 꼴 5)로 저장한 형 있는 값 → 그 float로 되읽히는 가장 짧은 십진 수
+ * (Java SE 21 Float.toString의 고르기 — 「the shortest one that rounds to m」). 전에는 double로 넓힌 값 그대로라 선택 탭 속성 칸에
+ * 0.1이 「0.100000001490116」, 123456.789가 「123456.7890625」로 float 자리 너머까지 보였다. Math.fround(돌려준 값)은 저장한 float와 같다(잃는 것 없음).
+ * 정수·유한하지 않은 값은 그대로(정수 자리는 저장한 그대로 — 531차 attrNumberText 원칙)
+ */
+export function floatValue(v: number): number {
+  if (!Number.isFinite(v) || Number.isInteger(v)) return v;
+  for (let p = 1; p <= 9; p++) {
+    const x = Number(v.toPrecision(p));
+    if (Math.fround(x) === v) return x;
+  }
+  return v;
+}
+
+/**
  * 형 있는 값 0x38a4: 자식이 없으면 null(nil), 아니면 첫 자식의 꼬리표가 꼴이다.
  * 크기가 꼴과 맞지 않거나 모르는 꼬리표면 undefined(그 값은 버린다)와 경고.
  */
@@ -123,7 +138,7 @@ function typed(r: TlvReader, tag: number, s: number, e: number, warn: Warn, dept
     case TAG.VARIANT_INT:
       return len === 4 ? dv.getInt32(s, true) : bad();
     case TAG.VALUE_FLOAT:
-      return len === 4 ? dv.getFloat32(s, true) : bad();
+      return len === 4 ? floatValue(dv.getFloat32(s, true)) : bad();
     case TAG.VALUE_DOUBLE:
       return len === 8 ? dv.getFloat64(s, true) : bad();
     case TAG.VALUE_BOOL:
