@@ -11,6 +11,7 @@
 
 import type { SkpAttr, SkpAttrDicts, SkpDimension, SkpEdge, SkpFace, SkpFont, SkpGuide, SkpInstance, SkpSectionPlane, SkpText } from './model';
 import { BAD_REF, MfcError, type MfcStream } from './mfcstream';
+import { floatValue } from './vffcommon';
 
 /**
  * 묶음 번호와 차례를 묶는 자리값. 묶음(정의마다 하나)·차례(묶음 안 정점·모서리·면·인스턴스…)는 모두 칸이라 칸 한도(mfcmodel.ts MFC_MAX_RECORDS 6천만)보다 작고,
@@ -244,7 +245,8 @@ export class MfcState {
       case 4:
         return s.i32();
       case 5:
-        return s.f32();
+        // 534차: float는 그 float로 되읽히는 가장 짧은 십진 수(2021+ vffcommon.ts와 같음 — 전에는 0.1이 「0.100000001490116」)
+        return floatValue(s.f32());
       case 6:
         return s.f64();
       case 7:

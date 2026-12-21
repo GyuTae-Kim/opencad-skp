@@ -279,3 +279,48 @@ describe('531차: 속성 칸의 같은 수는 홀로·목록 안·점과 벡터 
     expect(got('길이')).toEqual(['1234567890123.4', '[1234567890123.4]', '(1234567890123.4, 0, 0)']);
   });
 });
+
+// 534차: float 꼴(4바이트 — 2021+ 38A8, 2020 이하 값 꼴 5)로 저장한 속성 값이 float 자리 너머까지 보였다 — 해석기가 float를 double로 넓힌 값 그대로 넘겨
+// 0.1이 「0.100000001490116」, 123456.789가 「123456.7890625」(531차 남은 일 (2)). 이제 해석기가 그 float로 되읽히는 가장 짧은 십진 수로 넘긴다
+// (vffcommon.ts floatValue — Java SE 21 Float.toString의 고르기). 정수는 저장한 그대로(16777217을 float로 적으면 16777216), 같은 값의 double 꼴은 그대로
+describe('534차: float 꼴 속성 값은 그 float의 가장 짧은 십진 수로', () => {
+  const F32: [string, number, string, string][] = [
+    // [열쇠, 적은 값, 고치기 전 글, 보일 글]
+    ['0.1', 0.1, '0.100000001490116', '0.1'],
+    ['1.1', 1.1, '1.10000002384186', '1.1'],
+    ['음수', -2.54, '-2.53999996185303', '-2.54'],
+    ['아주 작음', 1e-7, '0.000000100000001', '0.0000001'],
+    ['여덟 자리', 0.123456789, '0.123456791043282', '0.12345679'],
+    ['큰 소수', 123456.789, '123456.7890625', '123456.79'],
+    ['이진 소수', 0.5, '0.5', '0.5'],
+    ['정수', 16777217, '16777216', '16777216'],
+  ];
+  const kv: [string, Attr][] = [];
+  for (const [k, v] of F32) kv.push([`${k} 홀로`, { f32: v }], [`${k} 목록`, [{ f32: v }, { i32: 1 }]]);
+  // 같은 값을 double로 적은 것은 그대로(float 꼴만 바뀜)
+  kv.push(['double 0.1', { f64: Math.fround(0.1) }], ['double 목록', [{ f64: Math.fround(0.1) }]]);
+  const model: Model = {
+    layers: [{ name: 'Layer0' }],
+    root: { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]] }], attrs: [['float', kv]] },
+  };
+
+  it.each([
+    ['2021+ 꼴', vffOf],
+    ['2020 이하 꼴', mfcOf],
+  ] as const)('%s', (_name, write) => {
+    const attrs = (skpToScene(write(model), { name: 't' }).meta as { attributes?: SkpAttrDictsMeta[] }).attributes!;
+    const at = attrs.findIndex((a) => a['float']);
+    const raw = attrs[at]!['float']!;
+    const doc = { scene: { meta: { attributes: attrs } } } as unknown as SkpDoc;
+    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[at]), moreDicts: [] });
+    document.body.append(el);
+    const shown = new Map([...el.querySelectorAll('.prop-row')].map((r) => [r.querySelector('.k')!.textContent!, r.querySelector('.v [translate="no"]')!.textContent!]));
+    el.remove();
+    for (const [k, v, , want] of F32) {
+      expect([shown.get(`${k} 홀로`), shown.get(`${k} 목록`)], k).toEqual([want, `[${want}, 1]`]);
+      // 장면 정보의 수는 저장한 float와 같은 float로 되읽힌다(잃는 것 없음)
+      expect(Math.fround(raw[`${k} 홀로`] as number), k).toBe(Math.fround(v));
+    }
+    expect([shown.get('double 0.1'), shown.get('double 목록')]).toEqual(['0.100000001490116', '[0.100000001490116]']);
+  });
+});
