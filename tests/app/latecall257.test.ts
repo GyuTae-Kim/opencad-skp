@@ -166,8 +166,8 @@ describe('257차 감사 표 — 나중에 도는 부름(소스 글)', () => {
   it('열기 입구 다섯은 차례 번호를 첫 기다림 앞에서 잡고(NC 239차 꼴 없음), openBlob은 기다림 다섯 뒤마다 차례를 본다', () => {
     const lines = read('app/app.ts').split('\n');
     const HEAD = /^  (?:private |public )?(?:async )?([A-Za-z]+)\(/;
-    // 다른 입구로 넘기는 줄(그 입구도 이 셈에 든다)
-    const DELEGATE = /^\s*await this\.open(?:Recent|File|Url|Sample)\(/;
+    // 다른 입구로 넘기는 줄(그 입구도 이 셈에 든다). 526차: 연 결과를 보는 꼴(if (await this.openRecent(…)) — 공유 받은 파일 여럿 알림)도
+    const DELEGATE = /^\s*(?:if \()?await this\.open(?:Recent|File|Url|Sample)\(/;
     const entries: string[] = [];
     lines.forEach((l, i) => {
       if (!l.includes('++this.openSeq')) return;

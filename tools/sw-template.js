@@ -8,6 +8,7 @@
  * - 새 판: 새 워커는 설치만 하고 기다린다. 앱이 "새 버전" 알림에서 새로 고침을 고르면 SKIP_WAITING을 보내 바꾼다(처음 설치는 바로).
  * - 공유 받기(Android share_target): POST …/share-target의 파일을 이 브라우저의 최근 문서 IndexedDB(opencad-skp)에 넣고
  *   그 언어 쪽 ?shared=<id>로 보낸다(파일은 서버로 가지 않는다). 60 MB보다 크면 최근 목록에 넣지 않고 한 번 쓸 자리(shared:…)에 둔다.
+ *   526차: 한 번에 여럿을 공유하면 첫 파일만 넣고 받은 수를 &files=<n>으로 함께 보낸다(앱이 연 뒤 설치 앱 파일 열기·끌어 놓기와 같은 알림 — 전에는 말없이 첫 파일만).
  */
 const VERSION = '__VERSION__';
 const ASSETS = __PRECACHE__;
@@ -140,12 +141,15 @@ function done(t) {
 /** 공유 받은 파일 → 최근 문서(새것부터 8개까지) 또는 한 번 쓸 자리 → 그 언어 쪽으로 */
 async function receiveShare(req) {
   const back = new URL('./', req.url);
-  const go = (q) => Response.redirect(`${back.href}?shared=${encodeURIComponent(q)}`, 303);
+  let n = 0;
+  const go = (q) => Response.redirect(`${back.href}?shared=${encodeURIComponent(q)}${n > 1 ? `&files=${n}` : ''}`, 303);
   let db = null;
   try {
     const form = await req.formData();
-    const file = form.getAll('file').find((f) => f && typeof f === 'object' && typeof f.arrayBuffer === 'function');
+    const files = form.getAll('file').filter((f) => f && typeof f === 'object' && typeof f.arrayBuffer === 'function');
+    const file = files[0];
     if (!file) return go(':none');
+    n = files.length;
     const data = await file.arrayBuffer();
     const name = (file.name || 'shared.skp').replace(/^.*[\\/]/, '');
     db = await openDb();

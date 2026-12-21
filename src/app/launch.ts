@@ -5,7 +5,8 @@
  *                      http·https 밖 주소(스크립트·data·file·blob)·다른 사이트 http·사용자 이름·암호가 든 주소는 까닭 글(openRefusal)
  *   ?sample                 예제를 바로 연다
  *   ?shared=<열쇠>          홈 화면 앱이 공유 받은 파일(서비스 워커가 최근 문서 IndexedDB에 넣은 것)을 연다 —
- *                           최근 문서 id(이름:크기), 한 번 쓸 자리(shared:…), 실패(:none 파일 없음 · :error 저장 실패)
+ *                           최근 문서 id(이름:크기), 한 번 쓸 자리(shared:…), 실패(:none 파일 없음 · :error 저장 실패).
+ *                           &files=<n>: 한 번에 공유한 파일 수(526차 — 둘 이상일 때만 서비스 워커가 붙임, 첫 파일만 넣음)
  */
 import { resolveOpenUrl, type OpenUrlRefusal } from 'opencad-site-kit/open-url';
 import { fileText, mix, type Mixed } from './filetext';
@@ -17,7 +18,8 @@ export type LaunchRequest =
   | { kind: 'url'; url: string; name: string }
   /** 다른 사이트의 https 파일 — 받기 전에 확인 창(host)으로 고른 뒤에만 받는다 */
   | { kind: 'remote'; url: string; name: string; host: string }
-  | { kind: 'shared'; key: string }
+  /** files: 한 번에 공유한 파일 수(둘 이상일 때만 — 526차, 연 뒤 「놓은 파일 N개 가운데 …」) */
+  | { kind: 'shared'; key: string; files?: number }
   /** message: 알림 글(주소 인자 글은 파일 글 자리 — 53차) */
   | { kind: 'error'; message: Mixed };
 
@@ -57,7 +59,11 @@ export function parseLaunch(search: string, base: string): LaunchRequest {
     return t.crossOrigin ? { kind: 'remote', url: t.url, name, host: t.host } : { kind: 'url', url: t.url, name };
   }
   const shared = params.get('shared');
-  if (shared !== null) return shared ? { kind: 'shared', key: shared } : { kind: 'error', message: ['공유 받은 파일을 찾지 못했습니다.'] };
+  if (shared !== null) {
+    if (!shared) return { kind: 'error', message: ['공유 받은 파일을 찾지 못했습니다.'] };
+    const files = Number(params.get('files'));
+    return Number.isSafeInteger(files) && files > 1 ? { kind: 'shared', key: shared, files } : { kind: 'shared', key: shared };
+  }
   if (params.has('sample')) return { kind: 'sample' };
   return { kind: 'none' };
 }
