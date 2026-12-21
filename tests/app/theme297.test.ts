@@ -484,9 +484,9 @@ describe('297차 소스 글 — 색을 읽는 자리와 테마 바뀜 길', () =
   const text = (f: string): string => readFileSync(join(SRC, f), 'utf8');
   const count = (re: RegExp): Record<string, number> =>
     Object.fromEntries(files.map((f): [string, number] => [f, text(f).match(re)?.length ?? 0]).filter(([, n]) => n > 0));
-  it('getComputedStyle은 표에 든 다섯 자리뿐(그림 저장 셋 — 저장하는 때 읽음, 측정 둘 — 열 간격·덧그림 테두리), 측정 테두리 캐시는 그리기마다 비우고, 고대비·대비를 JS가 쥐지 않으며, 시스템 테마 듣개는 한 줄', () => {
+  it('getComputedStyle은 표에 든 여섯 자리뿐(그림 저장 넷 — 저장하는 때 읽음, 537차부터 라벨 대체 글꼴 --font도, 측정 둘 — 열 간격·덧그림 테두리), 측정 테두리 캐시는 그리기마다 비우고, 고대비·대비를 JS가 쥐지 않으며, 시스템 테마 듣개는 한 줄', () => {
     // 새 자리를 더하면 테마가 바뀐 뒤 그 값을 다시 읽는지 판정해 이 표와 progress 표(T1~T12)에 더한다
-    expect(count(/getComputedStyle\(/g)).toEqual({ 'exporter.ts': 3, 'measure.ts': 2 });
+    expect(count(/getComputedStyle\(/g)).toEqual({ 'exporter.ts': 4, 'measure.ts': 2 });
     const m = text('measure.ts');
     expect(m.match(/this\.haloNow \?\?=/g)?.length).toBe(1);
     expect(m).toMatch(/private paint\(f: ViewFrame\): void \{\n\s*this\.haloNow = null;/);

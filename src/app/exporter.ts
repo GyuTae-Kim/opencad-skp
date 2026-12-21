@@ -198,6 +198,15 @@ function drawMeasureBoxes(g: CanvasRenderingContext2D, layer: HTMLElement, host:
   }
 }
 
+/**
+ * 537차: 그림 저장 라벨 글꼴 뒤의 앱 글꼴 — 화면 라벨(.anno-label, 파일 글꼴 뒤 var(--font))과 같은 --font의 실제 값(화면 언어마다 다른 목록 —
+ * styles.css가 :root·html:lang에서만 정한다). 전에는 늘 system-ui, sans-serif라 이 기기에 없는 파일 글꼴의 라벨과 글꼴 없는 라벨의 글 모양·폭이
+ * 화면과 달랐다(측정 글 상자는 이미 계산한 글꼴 — drawMeasureBoxes). 값이 없으면(스타일이 없는 곳) labelOps 기본 목록
+ */
+function appFont(): string | undefined {
+  return getComputedStyle(document.documentElement).getPropertyValue('--font').trim() || undefined;
+}
+
 /** 내보낼 그림(PNG Blob) */
 export async function renderExport(ctx: ExportContext, o: ExportOptions): Promise<Blob> {
   const c = await viewerCanvas(ctx, o);
@@ -205,6 +214,7 @@ export async function renderExport(ctx: ExportContext, o: ExportOptions): Promis
   const cssW = canvas.clientWidth || c.width;
   const cssH = canvas.clientHeight || c.height;
   const scale = c.width / Math.max(1, cssW);
+  const family = appFont();
   if (o.overlays) {
     const g = c.getContext('2d')!;
     if (ctx.overlay) {
@@ -214,7 +224,7 @@ export async function renderExport(ctx: ExportContext, o: ExportOptions): Promis
         /* SVG를 그림으로 못 바꾸는 브라우저: 선은 빼고 글만 */
       }
     }
-    if (ctx.labels) drawLabels(g, labelOps(ctx.labels.placements, ctx.labels.itemList), scale);
+    if (ctx.labels) drawLabels(g, labelOps(ctx.labels.placements, ctx.labels.itemList, undefined, family), scale);
     // 측정 결과 글은 덧그림 층 안, 툴팁은 그 층 바로 뒤 형제 칸(aria-hidden 밖 — 168차)이라 둘을 담은 3D 보기 칸에서 찾는다
     if (ctx.overlay) drawMeasureBoxes(g, ctx.overlay.el.parentElement ?? ctx.overlay.labels, canvas.getBoundingClientRect(), scale);
   } else {
@@ -227,7 +237,7 @@ export async function renderExport(ctx: ExportContext, o: ExportOptions): Promis
     }
     // 519차: 단면 기호 글(「A」 — 라벨 종류 section)도 기호 선분이 3D 그림에 있으므로 넣는다(치수 끝 표시와 같은 까닭 — 전에는 선분만 남고 글이 빠졌다)
     const L = ctx.labels;
-    if (L) drawLabels(c.getContext('2d')!, labelOps(L.placements.filter((p) => L.itemList[p.item]?.kind === 'section'), L.itemList), scale);
+    if (L) drawLabels(c.getContext('2d')!, labelOps(L.placements.filter((p) => L.itemList[p.item]?.kind === 'section'), L.itemList, undefined, family), scale);
   }
   return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('그림을 만들지 못했습니다'))), 'image/png'));
 }

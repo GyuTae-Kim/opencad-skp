@@ -612,6 +612,68 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
     const dimLine = ops.find((o) => o.lines[0] !== '화면 글')?.lines.join('\n') ?? '(치수 글 없음)';
     expect(fonts).toEqual({ '화면 글': `700 32px "${face64}", system-ui, sans-serif`, [dimLine]: 'italic 16px "Tahoma", system-ui, sans-serif' });
   });
+
+  // 537차: 그림 저장의 라벨 대체 글꼴이 늘 system-ui, sans-serif라 화면 라벨(파일 글꼴 뒤 var(--font) — 앱 글꼴 목록)과 달랐다. 내장 브라우저(Chrome 156, macOS)에서
+  // 이 기기에 없는 파일 글꼴(실제 파일 라벨 636개 가운데 휴먼엑스포·AppleSDGothicNeoB00·한컴 고딕 130개)의 16px 「1,200 mm」가 화면 67.66px · 그림 71.13px(일본어 화면 81.01px)
+  it('537차 (ㅎ) 그림 저장(실제 renderExport)의 라벨 대체 글꼴은 화면 라벨과 같은 --font 실제 값(화면 언어마다) — 전에는 늘 system-ui, sans-serif', async () => {
+    type Any = Record<string, any>;
+    const app = a as unknown as Any;
+    const bytes = vffOf(fontModel());
+    await a.setDoc(createDoc('font537.skp', bytes.length, { scene: skpToScene(bytes, { name: 'font537.skp', outline: true }), ms: 1 }));
+    const l = a.labels!;
+    l.paint(frameFor({ target: [5, 5, 0], distance: 20 / Math.tan(DEFAULT_FOV / 2), yaw: 0, pitch: Math.PI / 2, projection: 'orthographic', fovY: DEFAULT_FOV }, 800, 600));
+    expect(l.placements).toHaveLength(2);
+    /** 실제 그림 저장이 2D 문맥에 글을 쓸 때의 font 목록(넣기 켬). 3D 그림·완성 그림은 대역(가짜 WebGL은 화소를 내지 않는다) */
+    const exported = async (): Promise<string[]> => {
+      const { renderExport } = await import('../../src/app/exporter');
+      const v = app.viewer as Any;
+      const shot = v.toBlob;
+      v.toBlob = async () => new Blob([new Uint8Array(8)], { type: 'image/png' });
+      const fonts: string[] = [];
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+        if (type !== '2d') return (getContext as (...x: unknown[]) => unknown).call(this, type, ...rest);
+        const g = fake2d() as unknown as Any;
+        return new Proxy(g, { get: (t, k) => (k === 'fillText' ? () => void fonts.push(String(t.font)) : t[k as string]), set: (t, k, val) => ((t[k as string] = val), true) });
+      } as typeof getContext;
+      const toBlob = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (cb: BlobCallback) {
+        cb(new Blob([new Uint8Array(8)], { type: 'image/png' }));
+      } as typeof toBlob;
+      // 이 시험 안에서 되돌린다(뒤 시험이 기대지 않게 — 354차 격리)
+      const bitmap = (globalThis as Any).createImageBitmap;
+      (globalThis as Any).createImageBitmap = async () => ({ width: 800, height: 600, close() {} });
+      try {
+        await renderExport(app.exportContext(), { ratio: 1, transparent: false, overlays: true });
+      } finally {
+        HTMLCanvasElement.prototype.getContext = getContext;
+        HTMLCanvasElement.prototype.toBlob = toBlob;
+        v.toBlob = shot;
+        if (bitmap) (globalThis as Any).createImageBitmap = bitmap;
+        else Reflect.deleteProperty(globalThis, 'createImageBitmap');
+      }
+      return [...new Set(fonts)].sort();
+    };
+    const face64 = LONG_FACE.slice(0, 64);
+    // styles.css의 :root(한국어 등)·html:lang(ja) 값
+    const KO = "'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif";
+    const JA = '-apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+    const root = document.documentElement;
+    const seen: string[][] = [];
+    try {
+      for (const list of [KO, JA]) {
+        root.style.setProperty('--font', list);
+        seen.push(await exported());
+      }
+      root.style.removeProperty('--font');
+      seen.push(await exported());
+    } finally {
+      root.style.removeProperty('--font');
+    }
+    const want = (list: string): string[] => [`700 32px "${face64}", ${list}`, `italic 16px "Tahoma", ${list}`];
+    // 스타일이 없는 곳(--font 없음)만 기본 목록
+    expect(seen).toEqual([want(KO), want(JA), want('system-ui, sans-serif')]);
+  });
 });
 
 /**

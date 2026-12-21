@@ -547,6 +547,28 @@ describe('다른 재질 폴더의 그림을 함께 쓰는 무늬(77차)', () => 
     expect(r.scene.textures!.map((t) => t.id)).toEqual(['skp-tex-1', 'skp-tex-4']);
     expect(meshOf(r.scene, '미리보기').texture).toBe('skp-tex-1');
   });
+
+  // 537차: 실제 2026 파일(164.6 MB)의 재질 둘은 Enscape가 속성 사전에 그림을 base64로 넣어 material.xml이 1.96·2.27 MB다(그 하나는 그림이 다른 폴더 —
+  // 자기 폴더에는 thumbnail.jpg뿐). 그림 꺼내기가 1 MiB 이상인 material.xml을 읽지 않아(장면 쪽 재질 읽기는 크기와 상관없이 읽음) 가리킨 그림을 몰랐다
+  it('537차: 1 MiB를 넘는 material.xml도 읽어 가리킨 그림으로 — 전에는 빈 폴더 재질은 무늬 없이, 미리보기 폴더 재질은 thumbnail.jpg를 무늬로 입혔다', async () => {
+    /** 속성 사전에 1 MiB 글(base64 꼴)을 더한 material.xml */
+    const big = (xml: string): string =>
+      xml.replace(
+        '  </mat:material>',
+        `    <n0:AttributeDictionaries>\n      <n0:AttributeDictionary name="Enscape.TextureData" count="1">\n        <n0:Attribute key="HeightTextureData" type="10"><![CDATA[${'QUFB'.repeat(1 << 18)}]]></n0:Attribute>\n      </n0:AttributeDictionary>\n    </n0:AttributeDictionaries>\n  </mat:material>`,
+      );
+    const xml = sharedXmls().map(([f, x]): [string, string] => [f, f === '무늬A' ? x : big(x)]);
+    expect(xml.map(([, x]) => x.length > 1 << 20)).toEqual([true, false, true, true, true]);
+    const bytes = fileWith(
+      [1, 2, 3, 4, 5].map((material, i) => ({ def: { material }, at: i * 100 })),
+      { xml, imgs: sharedImgs(), mats: SHARED },
+    );
+    const r = await skpFileToScene(bytesSource(bytes), {});
+    const a = 'materials/무늬A/a.png';
+    for (const imgs of [r.images!, readSkpImages(bytes)]) expect(Object.fromEntries(imgs.materials.map((m) => [m.folder, m.path]))).toEqual({ 함께: a, 무늬A: a, 미리보기: a, 함께바꾼색: a });
+    expect(r.scene.textures!.map((t) => t.id)).toEqual(['skp-tex-1', 'skp-tex-4']);
+    expect(['함께', '미리보기', '함께바꾼색'].map((m) => meshOf(r.scene, m).texture)).toEqual(['skp-tex-1', 'skp-tex-1', 'skp-tex-4']);
+  });
 });
 
 describe('다른 프로그램이 다시 묶으며 두 번 인코딩한 재질 폴더 이름(84차)', () => {
