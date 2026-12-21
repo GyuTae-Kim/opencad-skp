@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readSkpImages, skpToScene } from '../src/index';
+import { readSkpImages, skpFileToScene, skpToScene } from '../src/index';
+import { bytesSource } from '../src/range';
 import { readZipDirectory, zipSizeHint, type ZipItem } from '../src/zip';
 import { entities, i32, modelDat, nodeDeflate, pngRgb, skpFile, styleXml, utf8 } from './build';
 
@@ -97,5 +98,27 @@ describe('363차 꾸러미 목록의 깨진 원래 크기 칸', () => {
     const raw = /(?:[<>]=?|\+=?)\s*[\w.]*\bitem\.size\b|\bit(?:em)?\.size\s*(?:[<>]=?|\+)/g;
     for (const f of ['src/images.ts', 'src/index.ts']) expect(src(f).match(raw) ?? [], f).toEqual([]);
     expect(/\* 1032 \+ 1024/.test(src('src/zip.ts'))).toBe(true);
+  });
+});
+
+// 538차: 16 MiB를 넘는 style.xml은 「스타일 파일이 너무 커서 건너뛰었습니다」와 함께 통째로 버려 그 스타일(앞면 색·배경·모서리 등 style.xml 몫)이 빠졌다.
+// 깨진 크기 칸은 위 zipSizeHint와 풀기의 상한이 이미 막고, 같은 워커의 material.xml은 크기와 상관없이 읽는다(537차) — 지키는 것이 없는 크기 한도였다.
+// 실제 파일 훑기의 style.xml 2,509개는 가장 커도 5,966바이트다(워터마크 항목 5001을 쓴 표본은 없음 — 75차)
+describe('538차 스타일 파일(style.xml)을 크기로 건너뛰지 않음', () => {
+  it('16 MiB를 넘는 style.xml(저장 항목)도 읽어 앞면 색이 파일 값 — 라이브러리·앱 워커 길 모두, 「너무 커서」 경고 없음', async () => {
+    const small = styleXml([[2002, 4, '-1']]);
+    const big = small.replace('<styleDocument', `<!--${'QUFB'.repeat(1 << 22)}-->\n<styleDocument`);
+    expect(big.length).toBeGreaterThan(16 * 1024 * 1024);
+    const model = (): Uint8Array => modelDat({ root: entities(undefined, {}), styles: { list: [[1, 'Style']], active: 1 }, rendering: [[0x733d, i32(1)]] });
+    const fileOf = (xml: string): Uint8Array => skpFile(model(), { extra: [{ name: 'styles/Style/style.xml', data: utf8(xml) }] });
+    const honest = skpToScene(fileOf(small));
+    const file = fileOf(big);
+    const lib = skpToScene(file);
+    const app = (await skpFileToScene(bytesSource(file), {})).scene;
+    for (const s of [lib, app]) {
+      expect((s.meta as { style?: { front?: number[] } }).style?.front).toEqual([1, 1, 1]);
+      expect((s.meta as { style?: unknown }).style).toEqual((honest.meta as { style?: unknown }).style);
+      expect(s.warnings ?? []).toEqual(honest.warnings ?? []);
+    }
   });
 });

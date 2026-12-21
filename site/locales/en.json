@@ -673,7 +673,6 @@
   "스타일 목록": "Style list",
   "스타일 설정": "Style settings",
   "스타일 파일을 읽지 못했습니다: {0}": "Failed to read style file: {0}",
-  "스타일 파일이 너무 커서 건너뛰었습니다: {0}": "Style file skipped because it is too large: {0}",
   "시간대": "Time zone",
   "시스템 설정 따르기": "Follow System Settings",
   "시야각": "Field of view",

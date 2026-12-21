@@ -673,7 +673,6 @@
   "스타일 목록": "Stilliste",
   "스타일 설정": "Stileinstellungen",
   "스타일 파일을 읽지 못했습니다: {0}": "Fehler beim Lesen der Stildatei: {0}",
-  "스타일 파일이 너무 커서 건너뛰었습니다: {0}": "Stildatei übersprungen, weil sie zu groß ist: {0}",
   "시간대": "Zeitzone",
   "시스템 설정 따르기": "Systemeinstellungen übernehmen",
   "시야각": "Sichtfeld",
