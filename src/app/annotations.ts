@@ -212,7 +212,11 @@ export function readFont(v: unknown): SkpFontMeta | null {
   return f;
 }
 
-/** 글꼴 이름 → CSS font-family(이름을 깨끗이 해 따옴표로 감싸고 앱 글꼴 목록을 뒤에). 이름이 없으면 '' */
+/**
+ * 글꼴 이름 → CSS font-family(이름을 깨끗이 해 따옴표로 감싸고 앱 글꼴 목록을 뒤에). 이름이 없으면 ''.
+ * 64자는 깨진 파일 보호(536차 — 해석기는 이름을 자르지 않으므로 라벨마다 style에 넣는 글을 여기서 지킨다): 실제 글꼴 이름은 Windows LOGFONT
+ * lfFaceName 31자 안이고 실제 파일 훑기의 라벨 글꼴 이름은 가장 길어도 19자라 닿지 않는다. 그림 저장은 끝의 var(--font)를 바꿔 쓴다(exportimage.ts labelOps)
+ */
 export function fontFamilyCss(face: unknown): string {
   const name = String(face ?? '')
     .replace(/[\u0000-\u001f\u007f"'\\;{}<>]/g, '')

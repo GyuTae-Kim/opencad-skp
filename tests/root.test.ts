@@ -296,6 +296,14 @@ describe('장면', () => {
     expect(m.pages![1]!.thumbnail).toBe('scene_thumbnails/Top parallel.png');
   });
 
+  it('536차: 썸네일 경로는 길이로 버리지 않는다 — 긴 장면 이름(한글 1,501자, 경로 UTF-8 4,524바이트 — 전에는 4,096바이트 넘으면 없음)', () => {
+    const name = `${'장면'.repeat(750)}끝`;
+    const path = `scene_thumbnails/${name}.png`;
+    expect(new TextEncoder().encode(path).length).toBe(4_524);
+    const m = readModelDat(modelDat({ root: tri(), pages: { list: [{ id: 47, name, flags: 0x0ff1, thumbnail: path }], active: 47 } }));
+    expect([m.pages![0]!.name, m.pages![0]!.thumbnail]).toEqual([name, path]);
+  });
+
   it('전환·지연: 장면 값(0 이상), 음수(-1)면 모형 기본', () => {
     const m = readModelDat(scenesModel());
     expect(m.pages!.map((p) => [p.transition, p.delay])).toEqual([

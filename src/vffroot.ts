@@ -322,9 +322,6 @@ export function readRenderingValues(r: TlvReader, n: TlvNode): Map<number, Uint8
 
 // ── 장면 ────────────────────────────────────────────────────────
 
-/** 썸네일 경로 한도(바이트) */
-const THUMB_PATH_LIMIT = 4096;
-
 /** 장면 절 0x0207 → 6d60(목록 6d61, 활성 6d62) */
 export function readPages(
   r: TlvReader,
@@ -445,19 +442,21 @@ function readPage(r: TlvReader, n: TlvNode, layers: LayerSet, styles: StyleSet, 
   }
   const thumb = r.first(n, TAG.PAGE_THUMBNAIL);
   const path = thumb && r.first(thumb, TAG.TEXTURE_PATH);
-  if (path && path.end - path.start <= THUMB_PATH_LIMIT) {
-    const p = r.str(path);
-    if (p) page.thumbnail = p;
-  }
+  // 536차: 경로는 길이로 버리지 않는다(전에는 4,096바이트 — 긴 장면 이름의 scene_thumbnails/<이름>.png가 빠졌다. 꾸러미 항목 이름과 견주기만 한다)
+  const p = r.str(path);
+  if (p) page.thumbnail = p;
   return page;
 }
 
 // ── 글꼴·문자·치수 기본값 ────────────────────────────────────────
 
 const MAX_POINTS = 10_000;
-const FACE_LIMIT = 256;
 
-/** 글꼴 절 0x01fd → 4e20 → 4e21 → 5014* : 영구 번호 → 글꼴 */
+/**
+ * 글꼴 절 0x01fd → 4e20 → 4e21 → 5014* : 영구 번호 → 글꼴.
+ * 536차: 글꼴 이름은 길이로 자르지 않는다(전에는 256자 — 이름이 닿는 곳은 라벨 CSS 글꼴뿐이고 그 글은 annotations.ts fontFamilyCss가 따로 지킨다.
+ * 깨진 길이는 꼬리표 읽기가 묶음 끝에서 이미 막는다)
+ */
 export function readFonts(r: TlvReader, sec: TlvNode): Map<number, SkpFont> {
   const out = new Map<number, SkpFont>();
   const a = r.firstSafe(sec, TAG.FONTS);
@@ -467,7 +466,7 @@ export function readFonts(r: TlvReader, sec: TlvNode): Map<number, SkpFont> {
       const id = r.uint(r.path(n, TAG.ID_BOX, TAG.ID));
       if (id === undefined || out.has(id)) return;
       const f: SkpFont = {
-        face: (r.str(r.first(n, TAG.FONT_FACE)) ?? '').slice(0, FACE_LIMIT),
+        face: r.str(r.first(n, TAG.FONT_FACE)) ?? '',
         bold: r.flag(r.first(n, TAG.FONT_BOLD)) ?? false,
         italic: r.flag(r.first(n, TAG.FONT_ITALIC)) ?? false,
       };
