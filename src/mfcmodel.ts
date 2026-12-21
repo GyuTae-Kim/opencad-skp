@@ -86,7 +86,6 @@ const SU3_MODEL_SCHEMA = 10;
 const SU3_RENDERING_SCHEMA = 22;
 /** 칸(클래스·객체) 수 한도 — 브라우저 메모리 보호 */
 export const MFC_MAX_RECORDS = 60_000_000;
-const MAX_DEFINITIONS = 1_000_000;
 /** 정의 안에 정의를 바로 쓴 겹 한도(자기를 품는 깨진 파일·스택 보호) */
 const MAX_NESTING = 64;
 const DEFAULT_LAYER_NAMES = new Set(['Layer0', 'Untagged']);
@@ -456,7 +455,9 @@ class Decoder {
     this.modelLayerPhase = false;
     // SketchUp 2020 태그 폴더: 태그 관리자가 뿌리 폴더를 줄 안에 쓴다
     if (st.schema('CLayerManager') >= 7) this.folderBody(-1, isModel, true);
-    const defs = s.count(MAX_DEFINITIONS, '정의');
+    // 529차: 정의 수 한도 100만을 뺐다 — 모형 본문의 정의 목록이 100만을 넘으면 「정의 수 …이(가) 말이 되지 않습니다」로 형상 앞에서 멈춰 아무것도 그리지 않고
+    // 손상 알림을 띄웠다(2021+는 정의 수 한도가 없음). 깨진 수 보호는 남은 바이트 견줌(count)과 칸 한도(정의 하나는 칸 하나 이상)로 — README "개발"의 529차
+    const defs = s.count(MFC_MAX_RECORDS, '정의');
     if (this.mend) this.items(defs, () => s.readObject(C.DEFINITION));
     else for (let i = 0; i < defs; i++) s.readObject(C.DEFINITION);
     const entsAt = s.pos;
@@ -1041,7 +1042,6 @@ class Decoder {
     const s = this.s;
     const st = this.st;
     if (st.stack.length > MAX_NESTING) throw new MfcError('too_large', `정의가 ${MAX_NESTING}겹보다 깊게 겹쳤습니다`, s.pos);
-    if (this.defs.length >= MAX_DEFINITIONS) throw new MfcError('too_large', `정의가 ${MAX_DEFINITIONS.toLocaleString('en-US')}개를 넘습니다`, s.pos);
     const pre = st.preamble();
     const coll = newCollection(st.collections.length);
     st.collections.push(coll);

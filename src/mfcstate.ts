@@ -12,8 +12,12 @@
 import type { SkpAttr, SkpAttrDicts, SkpDimension, SkpEdge, SkpFace, SkpFont, SkpGuide, SkpInstance, SkpSectionPlane, SkpText } from './model';
 import { BAD_REF, MfcError, type MfcStream } from './mfcstream';
 
-/** 묶음 번호와 차례를 묶는 자리값(차례는 2^32 미만) */
-const SHIFT = 4294967296;
+/**
+ * 묶음 번호와 차례를 묶는 자리값. 묶음(정의마다 하나)·차례(묶음 안 정점·모서리·면·인스턴스…)는 모두 칸이라 칸 한도(mfcmodel.ts MFC_MAX_RECORDS 6천만)보다 작고,
+ * 6천만 × 2^26 + 2^26은 안전한 정수(2^53) 안이다. 529차: 2^32에서 줄였다 — 그때는 묶음 2^21(약 210만)부터 묶은 수가 2^53을 넘어 차례가 틀렸는데,
+ * 정의 100만 한도가 그 앞에서 막았다(한도를 뺐다 — README "개발"의 529차)
+ */
+const SHIFT = 2 ** 26;
 
 export const pack = (cid: number, index: number): number => cid * SHIFT + index;
 export const cidOf = (packed: number): number => Math.floor(packed / SHIFT);
