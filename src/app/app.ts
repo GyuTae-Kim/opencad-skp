@@ -222,7 +222,7 @@ export interface AppSnapshot {
   /** 패널 폭(px) · 시트 높이 비율 */
   panelWidth: number;
   sheet: number;
-  /** 단면(꺼져 있으면 null) */
+  /** 단면(꺼져 있으면 null). axis는 X·Y·Z로 둔 축 단면 — 파일 단면이 켜져 있으면 평면이 축 방향이어도 null(도구 막대 단추와 같음 — 533차) */
   section: { axis: SectionAxis | null; t: number; flip: boolean } | null;
   /** 지금 카메라(뷰어가 없으면 null) */
   camera: CameraState | null;
@@ -4670,9 +4670,10 @@ export class SkpViewerApp implements PanelHost {
       images: d?.images ? (d.images.model ? 1 : 0) + d.images.materials.size + d.images.components.size + d.images.scenes.length : 0,
       panelWidth: this.panel.el.getBoundingClientRect().width,
       sheet: this.layout.sheet ?? SHEET_DEFAULT,
+      // 533차: 축은 화면 단추와 같은 판단(파일 단면이 켜져 있으면 null — 전에는 코어 값이라 축 방향 파일 단면에도 그 축)
       section: (() => {
         const sec = this.viewer?.section;
-        return sec ? { axis: sec.axis, t: sec.t, flip: sec.flip } : null;
+        return sec ? { axis: this.sectionAxis, t: sec.t, flip: sec.flip } : null;
       })(),
       camera: this.viewer?.getCamera() ?? null,
       pages: d?.pages.length ?? 0,
