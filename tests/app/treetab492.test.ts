@@ -550,7 +550,8 @@ describe('507차: 같은 일을 하는 길은 같은 결과', () => {
  * 태그·숨김이 겹친 모형: 「바깥」(태그 가) 안에 「속 나」(태그 나) · 「속 다」(태그 없음), 모형 바로 아래 「딴것」(태그 나), 파일에서 숨긴 「숨은 것」(태그 없음).
  * 노드 차례 = 바깥 0 · 딴것 1 · 숨은 것 2 · 속 나 3 · 속 다 4. split이 거짓이면 안쪽 둘은 나누지 않은 깊은 노드(그물 안 구간)
  */
-function tagDoc(split: boolean, off: string[] = [], more: Record<string, unknown> = {}): SkpDoc {
+/** loose: 모형에 바로 놓인 형상(판 하나 — 나무 탭의 「모형에 바로 놓인 형상」 줄)도 둔다(528차) */
+function tagDoc(split: boolean, off: string[] = [], more: Record<string, unknown> = {}, loose = false): SkpDoc {
   const square = (layer?: number): SkpEntities => ({
     ...nothing(),
     points: Float64Array.from([0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1]),
@@ -567,7 +568,7 @@ function tagDoc(split: boolean, off: string[] = [], more: Record<string, unknown
     layers: new Map([[1, 'Layer0'], [2, '가'], [3, '나'], [4, '글만']]),
     defaultLayer: 1,
     definitions: defs,
-    root: { ...nothing(), instances: [inst(11, 0, '바깥', 2), inst(10, 10, '딴것', 3), inst(10, 20, '숨은 것', undefined, 1)] },
+    root: { ...(loose ? square() : nothing()), instances: [inst(11, 0, '바깥', 2), inst(10, 10, '딴것', 3), inst(10, 20, '숨은 것', undefined, 1)] },
     counts: { vertices: 0, edges: 0, faces: 4, instances: 5 },
     warnings: [],
   };
@@ -1643,6 +1644,56 @@ describe('522차: 분리를 푸는 길은 같은 상태 — 「분리 풀기」�
       const byChecks = state();
       if (byChecks !== byButton) bad.push(`${name}: 체크로 모두 켬 ${byChecks} — 「분리 풀기」 ${byButton}`);
     }
+    expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+
+  /**
+   * 528차(522차가 세지 않은 것 — 합성 모형에 바로 놓인 형상이 없었음): 분리는 모형에 바로 놓인 형상(나무 탭 맨 위 「모형에 바로 놓인 형상」 줄 — hiddenOutline)도 숨기고,
+   * 그 줄 체크를 나무 노드 체크와 함께 모두 다시 켜면(어느 차례든) 「분리 풀기」와 같은 상태 — 바로 놓인 형상도 다시 보이고 다음 누름이 다시 분리한다
+   */
+  it('분리가 숨긴 바로 놓인 형상(나무의 loose 줄)도 체크로 켜는 길 — 노드 먼저·loose 줄 먼저 모두 「분리 풀기」와 같은 상태', async () => {
+    const bad: string[] = [];
+    const looseSeen = (): boolean => {
+      const d = a.doc!;
+      const t = d.tree!;
+      let on = false;
+      t.runItem.forEach((item, r) => {
+        const id = d.scene.meshes[item]?.id;
+        const start = t.runStart[r]!;
+        if (t.runNode[r] === -1 && id && a.viewer!.isVisible(id) && !a.hiddenRanges.get(item)?.some((x) => x.start <= start && start < x.start + x.count)) on = true;
+      });
+      return on;
+    };
+    const state = (): string =>
+      JSON.stringify({ seen: seen(), loose: looseSeen(), isolated: (a as unknown as { isolated: boolean }).isolated, btn: footBtn('분리 풀기')?.textContent ?? footBtn('분리해서 보기')?.textContent ?? null });
+    for (const name of ['딴것', '속 다'])
+      for (const looseFirst of [false, true]) {
+        const at = `${name}(${looseFirst ? 'loose 줄 먼저' : '노드 먼저'})`;
+        await show(tagDoc(false, [], {}, true));
+        const start = state();
+        if (!start.includes('"loose":true')) bad.push(`${at}: 처음부터 바로 놓인 형상이 안 보임(시험 틀) ${start}`);
+        isolate(name);
+        await settle();
+        const loose = a.doc!.outline.findIndex((r) => r.kind === 'loose');
+        if (loose < 0 || !a.doc!.hiddenOutline.has(loose) || looseSeen()) bad.push(`${at}: 분리가 바로 놓인 형상을 숨기지 않음 ${state()}`);
+        footBtn('분리 풀기').click();
+        await settle();
+        const byButton = state();
+        await show(tagDoc(false, [], {}, true));
+        isolate(name);
+        await settle();
+        const hidden = [...a.doc!.hiddenNodes];
+        a.setExpanded(0, true);
+        const looseBox = (): HTMLInputElement | null => tree().querySelector<HTMLInputElement>(`input[data-outline="${loose}"]`);
+        if (!looseBox()) bad.push(`${at}: 나무 탭에 바로 놓인 형상 줄 체크 없음`);
+        if (looseFirst) looseBox()?.click();
+        for (const n of hidden) rowOf(n)!.querySelector('input')!.click();
+        if (!looseFirst) looseBox()?.click();
+        await settle();
+        const byChecks = state();
+        if (byChecks !== byButton) bad.push(`${at}: 체크로 모두 켬 ${byChecks} — 「분리 풀기」 ${byButton}`);
+      }
     expect(bad, bad.join('\n')).toEqual([]);
     expect(uncaught).toEqual([]);
   });

@@ -18,6 +18,8 @@
  *     감싼 칸의 숨긴 묶음(모형 바로 아래면 따로 둔 숨긴 형상 칸)에 모으고 노드 몫은 나무 구간으로 가른다. 두 꼴 모두.
  * 520차 (ㅈ) 모서리 선분: 해석기가 보통 300만·부드러운·숨긴 200만 선분에서 그 뒤 배치의 모서리를 건너뛰고 「모형이 너무 커서 일부만 그렸습니다」를 띄웠다 —
  *     실제 파일 훑기의 15 MB 모형이 닿았다. 두 한도를 뺐다(파일 끝 describe — 해석기만 본다).
+ * 528차 (ㅊ) 면 정점: 해석기가 펼친 면 정점 1,200만에서 그 배치와 뒤 배치를 모두(면·모서리째) 건너뛰고 알림 상자를 띄웠고, 숨긴 면 정점 400만에서 넘는 묶음을 건너뛰었다 —
+ *     두 한도를 뺐다(파일 끝 describe — 해석기만 본다).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FOV } from 'opencad-viewer3d/camera';
@@ -559,5 +561,48 @@ describe('520차 (ㅈ) 모서리를 선분 수로 자르지 않음', () => {
     const segs = (keep: (id: string) => boolean): number => s.lines.filter((l) => keep(l.id)).reduce((n, l) => n + l.positions.length / 6, 0);
     expect([segs((id) => !ghost.has(id)), segs((id) => extra.soft.includes(id)), extra.softSegments]).toEqual([NORMAL * PLACE, SOFT * PLACE, SOFT * PLACE]);
     expect([(s.warnings ?? []).filter((w) => w.includes('모서리')), s.meta?.limited, damageNotice(s, 'edges.skp')]).toEqual([[], undefined, null]);
+  });
+});
+
+/**
+ * 528차 (ㅊ) 면 정점 수: 해석기가 펼친 면 정점을 보통 1,200만·숨긴 면(숨긴 형상 보기) 400만에서 멈췄다 — 보통 면은 한도를 넘는 배치에서 그 배치와 뒤 배치를 모두
+ * (면·모서리째) 건너뛰고 알림 상자 「모형이 너무 커서 일부만 그렸습니다」, 숨긴 면은 넘는 묶음만 건너뛰고 경고 「부드러운 모서리·숨긴 형상이 너무 많아 일부만 담았습니다」.
+ * 269차 표 (ㄹ)(ㅁ)의 「그리기·메모리 몫 — 잰 값 없음」이었는데 사용자 정책(크기로 자르지 않고 기기가 못 잡으면 메모리 부족으로 안내 — oom.ts)과 부딪쳐 뺐다
+ * (면 배열은 형식 배열이라 못 잡으면 메모리 꼴 오류 → 269차 메모리 글). 실제 시험(옛 한도를 넘는 그물)이라 메모리를 수백 MB 잡는다 — 모서리는 부드러움으로 두어 줄인다.
+ */
+describe('528차 (ㅊ) 면을 정점 수로 자르지 않음', () => {
+  /** 정점 1,000개짜리 볼록 다각형 면 하나(모서리는 부드러움 — 숨긴 형상 보기를 끄거나 숨긴 인스턴스 안이면 그리지 않는다) */
+  const RING = 1_000;
+  const ring = Array.from({ length: RING }, (_, i) => [50 * Math.cos((2 * Math.PI * i) / RING), 50 * Math.sin((2 * Math.PI * i) / RING), 0] as [number, number, number]);
+  const model = (place: number, hidden: boolean): Model => ({
+    defs: [
+      { name: '고리 판', kind: 'component', ents: { pts: ring, faces: [{ loops: [ring.map((_, i) => i)] }], edge: () => ({ soft: true }) } },
+      // 맨 뒤에 놓는 표시 삼각형(보통 모서리) — 앞 배치가 한도에 걸리면 빠졌다
+      { name: '표시', kind: 'component', ents: { pts: [[0, 0, 10], [1, 0, 10], [0, 1, 10]], faces: [{ loops: [[0, 1, 2]] }] } },
+    ],
+    root: {
+      insts: [
+        ...Array.from({ length: place }, () => ({ kind: 'component' as const, def: 0, m: IDENTITY13, hidden })),
+        { kind: 'component' as const, def: 1, m: IDENTITY13, hidden },
+      ],
+    },
+  });
+  const verts = (meshes: { id: string; positions: ArrayLike<number> }[], keep: (id: string) => boolean): number => meshes.filter((g) => keep(g.id)).reduce((n, g) => n + g.positions.length / 3, 0);
+
+  it('보통 면 정점 1,200.1만(옛 한도 1,200만을 넘음)과 뒤 표시 삼각형: 모두 담고 한도 경고·알림이 없다', () => {
+    const PLACE = 12_001;
+    const s = skpToScene(vffOf(model(PLACE, false)), { name: 'faces.skp' });
+    const segs = s.lines.reduce((n, l) => n + l.positions.length / 6, 0);
+    expect([verts(s.meshes, () => true), segs]).toEqual([RING * PLACE + 3, 3]);
+    expect([(s.warnings ?? []).filter((w) => /한도|너무/.test(w)), s.meta?.limited, damageNotice(s, 'faces.skp')]).toEqual([[], undefined, null]);
+  });
+
+  it('숨긴 인스턴스의 숨긴 면 정점 400.1만(옛 한도 400만을 넘음)과 뒤 숨긴 표시 삼각형: 숨긴 형상 보기에 모두 담고 경고가 없다', () => {
+    const PLACE = 4_001;
+    const s = skpToScene(vffOf(model(PLACE, true)), { name: 'hidden.skp', extras: true });
+    const hidden = new Set((s.meta as { extraItems?: { hidden: string[] } }).extraItems!.hidden);
+    const segs = s.lines.filter((l) => hidden.has(l.id)).reduce((n, l) => n + l.positions.length / 6, 0);
+    expect([verts(s.meshes, (id) => hidden.has(id)), verts(s.meshes, (id) => !hidden.has(id)), segs]).toEqual([RING * PLACE + 3, 0, 3]);
+    expect([(s.warnings ?? []).filter((w) => /한도|너무/.test(w)), s.meta?.limited, damageNotice(s, 'hidden.skp')]).toEqual([[], undefined, null]);
   });
 });

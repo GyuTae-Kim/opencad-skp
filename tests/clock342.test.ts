@@ -131,7 +131,7 @@ const TIMED: Record<string, [lines: number, why: string]> = {
   'tests/app/storedvalues301.test.ts': [2, '성능 한도 — 앱 세우기 4초·수 MB 저장 값 읽기 2초·쓰기 3초 밑'],
   'tests/large.test.ts': [1, '성능 한도 — 큰 모형 해석 진척 알림 사이 가장 긴 틈 4초(큰 표본 8초) 밑'],
   'tests/mfc.test.ts': [1, '성능 한도 — 해석 5초 밑'],
-  'tests/robust.test.ts': [4, '성능 한도 — 깨진·악의 표본 해석 20·30·10·2초 밑(멈추지 않음)'],
+  'tests/robust.test.ts': [5, '성능 한도 — 깨진·악의 표본 해석 20·30·10·10·2초 밑(멈추지 않음 — 528차: 기하급수 배치를 형상 있는·없는 둘로)'],
   'tests/solid.test.ts': [1, '성능 한도 — 닫힌 몸체 부피 셈 2초 밑'],
 };
 /** ② 판정한 예외(파일 → [자리 수, 까닭]) — 늦게 오면 덜 볼 뿐 깨지지 않는 단언 */
