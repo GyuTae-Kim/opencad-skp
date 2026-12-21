@@ -73,7 +73,8 @@ const APP_FONT = 'var(--font)';
 /**
  * 화면 라벨 배치 → 그리기 명령(색이 없으면 기본 글 색).
  * 536차: 파일 글꼴 뒤의 앱 글꼴 var(--font)는 기본 글꼴 목록으로 바꾼다 — canvas font는 CSS 변수를 풀지 못해 그 값을 통째로 버려
- * (HTML 표준: CSS font 값으로 읽지 못하는 값은 무시) 글꼴이 있는 라벨(실제 파일의 라벨은 모두)이 10px sans-serif로 그려졌다
+ * (HTML 표준: CSS font 값으로 읽지 못하는 값은 무시) 글꼴이 있는 라벨(실제 파일의 라벨은 모두)이 10px sans-serif로 그려졌다.
+ * 537차: 앱(exporter.ts renderExport)은 화면 --font의 실제 값을 defaultFamily로 넘긴다(화면 라벨과 같은 대체 글꼴) — 기본값은 스타일이 없는 곳 몫
  */
 export function labelOps(placements: readonly Placement[], items: readonly AnnotationItem[], defaultColor = '#1d2530', defaultFamily = 'system-ui, sans-serif'): LabelOp[] {
   const out: LabelOp[] = [];

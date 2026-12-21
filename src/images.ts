@@ -453,15 +453,17 @@ export function* zipImageReads(
   // 57차: 그림이 하나뿐인 폴더도 material.xml을 읽는다 — 그 그림이 PBR 그림(색 무늬 없는 재질의 법선 그림, 색 무늬와 같은 파일을 쓰는 거칠기 그림 등)일 수 있다
   // 77차: 그림이 없는 폴더도 읽는다 — 2021+ 꾸러미는 여러 재질이 같은 그림을 쓰면 그림을 한 재질 폴더에만 두고, 다른 재질의 material.xml은
   // 꾸러미 뿌리 꼴 경로(materials/<폴더>/<그림>)로 그 그림을 가리킨다(그 재질 폴더는 비었거나 미리보기 thumbnail.jpg·PBR 그림만 있음)
+  // 537차: material.xml은 크기와 상관없이 읽는다(장면 쪽 재질 읽기 packageReads와 같게). 전에는 1 MiB 이상이면 읽지 않아 무늬 그림을 몰랐다 — 실제 파일의
+  // Enscape 재질(속성 사전에 그림을 base64로 넣어 1.96·2.27 MB)이 다른 폴더 그림을 가리키는데 자기 폴더의 미리보기 thumbnail.jpg를 무늬로 입었다.
+  // 지키는 것도 없었다: 같은 항목을 장면 쪽이 바로 뒤에 크기를 보지 않고 읽는다
   const text = new TextDecoder('utf-8');
-  const pickXml = (f: { images: ZipItem[]; xml?: ZipItem }): ZipItem | undefined => (f.xml && f.xml.size < 1 << 20 ? f.xml : undefined);
-  plan?.([...folders.values()].map(pickXml).filter((x): x is ZipItem => !!x));
+  plan?.([...folders.values()].flatMap((f) => (f.xml ? [f.xml] : [])));
   const fileOf = (it: ZipItem): string => it.name.slice(it.name.lastIndexOf('/') + 1);
   /** 재질 폴더의 그림 항목(꾸러미 경로 → 항목) — material.xml이 다른 폴더의 그림을 가리킬 때 */
   const imageAt = new Map<string, ZipItem>();
   for (const f of folders.values()) for (const it of [...f.images, ...(f.others ?? [])]) imageAt.set(it.name, it);
   for (const [folder, f] of folders) {
-    const xml = pickXml(f);
+    const xml = f.xml;
     if (!f.images.length && !xml) continue;
     let pick: ZipItem | undefined = f.images[0];
     let info: SkpMaterialInfo | null = null;
