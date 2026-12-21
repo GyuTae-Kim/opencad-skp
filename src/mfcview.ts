@@ -503,7 +503,8 @@ export class MfcView {
    * 줄 안에 쓴 CShadowInfo: 2021+ 6590과 같은 차례 — 앞머리, u32 시각, u8, 도시, 나라, f64 경도·위도·시간대, f64×3 북쪽, 4바이트 깃발,
    * i32 밝음·어둠, 2바이트(SketchUp 3의 모형 꼬리는 이 2바이트가 없다 — trail).
    * 509차: 깃발 넷 = 그림자 보이기·면에·바닥에·모서리 그림자(2021+ 6599·659b·659c·659d 차례, 실제 파일 72개의 기록 75개는 모두 기본값 0 1 1 0). 2021+에서 더 있는 둘(659a·65a0)은
-   * 끝 2바이트라 읽지 않는다 — 끝 2바이트가 없는 SketchUp 3에도 그림자 켜고 끄기는 있으므로 보이기는 앞 넷 안이고, 차례로 첫째다
+   * 끝 2바이트라 읽지 않는다 — 끝 2바이트가 없는 SketchUp 3에도 그림자 켜고 끄기는 있으므로 보이기는 앞 넷 안이고, 차례로 첫째다.
+   * 535차: 도시·나라 이름은 길이로 자르지 않는다(전에는 256자 — 2021+ vffroot.ts readShadowInfo와 같음. 깨진 길이는 cstr가 파일 끝에서 이미 막는다)
    */
   shadowInfo(trail = true): SkpShadowInfo {
     const st = this.st;
@@ -511,8 +512,8 @@ export class MfcView {
     st.preamble();
     const out: SkpShadowInfo = { time: s.u32() };
     s.u8();
-    const city = s.cstr().slice(0, 256);
-    const country = s.cstr().slice(0, 256);
+    const city = s.cstr();
+    const country = s.cstr();
     if (city) out.city = city;
     if (country) out.country = country;
     const v = s.doubles(6);
