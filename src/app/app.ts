@@ -93,7 +93,7 @@ import {
   type Selection,
   type SkpDoc,
 } from './doc';
-import { MAX_FILE_BYTES, SKP_ACCEPT, baseName, downloadName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
+import { SKP_ACCEPT, baseName, downloadName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
 import type { AnnotationMarks } from './dimmarks';
 import { HELD_CALM_MS, charKeyOutside, composing, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
 import { parseLaunch, urlName, type LaunchRequest } from './launch';
@@ -1314,14 +1314,13 @@ export class SkpViewerApp implements PanelHost {
     f.click();
   }
 
-  /** 293차: 열어 보였는지 돌려준다(여러 파일을 놓았으면 연 뒤 알린다 — 끌어 놓기) */
+  /**
+   * 293차: 열어 보였는지 돌려준다(여러 파일을 놓았으면 연 뒤 알린다 — 끌어 놓기).
+   * 527차: 크기로 거절하지 않는다(사용자 정책 2026-11-02 — 처리는 기기에서 하니 크기로 막지 않고, 기기가 못 잡으면 해석 워커의 메모리 글). 전에는 1.5 GiB를 넘으면
+   * 「파일이 너무 큽니다」로 워커에 넘기지 않았는데, 주소·최근 문서·공유 받기로 연 같은 크기 파일은 그대로 열었다(2021+ 꾸러미는 워커가 필요한 자리만 읽는다)
+   */
   async openFile(file: File): Promise<boolean> {
     const attempt = beginOpen('local', 'skp');
-    if (file.size > MAX_FILE_BYTES) {
-      attempt.error('size_limit');
-      this.showNotice('error', mix`"${fileText(file.name)}" 파일이 너무 큽니다`, `${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`);
-      return false;
-    }
     const seq = ++this.openSeq;
     // 파일은 읽지 않고 그대로 워커로 넘긴다(워커가 필요한 자리만 읽는다 — 큰 파일을 화면 쪽에 통째로 들지 않게)
     const name = baseName(file.name);

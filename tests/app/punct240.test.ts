@@ -55,7 +55,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 342차: 이름은 가둘 글이면 FSI…PDI로(isolateText — bidi342), 가름 글자는 그대로
     ['`최근 문서에서 지우기: ${isolateText(e.name)}`', 'dict'],
     // 497차: 지운 알림 글 — 파일 글 뒤 가름 「 — 」 + 되돌릴 시간 원문. 499차: 되돌리기 24시간으로 시간 글을 빼 파일 글만(497 전 꼴) — 이음 줄 0이라 표에서 뺌
-    ['`${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`', 'dict'],
+    // 527차: 너무 큰 파일 글(「{0} — 이 뷰어는 {1}까지 엽니다.」)은 크기로 거절하지 않게 되어 줄째 뺌(앱·변환 쪽 둘 다)
     // 485차: 느린 받기의 받은 바이트 / 전체(사전 틀 「파일 받는 중 · {0} / {1}」 — 넷 모두)
     ['`파일 받는 중 · ${formatBytes(got)} / ${formatBytes(total)}`', 'dict'],
     ["uiText(measureLine(m, d.units, mm))).join('\\n')", 'code'],
@@ -151,12 +151,11 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   'app/vcb.ts': [['this.delBtn.title = `${t} (Delete)`', 'dict']],
   // SKP STL 변환 쪽(src/convert): OBJ 글의 줄 바꿈 잇기(화면 글 아님), 결과 줄 요약(조각 「삼각형 {0}」·「단위 {0}」·「모형 단위 {0}」마다 사전 — 가름 「 · 」 그대로),
-  // 너무 큰 파일 글(앱 openFile과 같은 틀 열쇠), 쪽 HTML과 어긋난 개발 오류 글(화면 글 아님), 결과 줄 요약·크기 사이 가름
+  // 쪽 HTML과 어긋난 개발 오류 글(화면 글 아님), 결과 줄 요약·크기 사이 가름(527차: 너무 큰 파일 글은 줄째 뺌)
   'convert/meshfile.ts': [["return `${out.join('\\n')}\\n`;", 'code']],
   'convert/meshjob.ts': [['`STL은 좌표를 32비트 수로 적어', 'dict']],
   'convert/rules.ts': [
     ['`삼각형 ${fmtCount(r.triangles)} · 단위 mm', 'same'],
-    ['`${formatBytes(file.size)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`', 'dict'],
   ],
   'convert/tool.ts': [
     ['throw new Error(`${page}: missing ${selector}`)', 'code'],
@@ -239,7 +238,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15 — 417차 사전 +1(index.ts 카메라 알림 수 꼬리)
     // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체). 497차 같음 +1(지운 알림 「파일 — 되돌릴 시간」)
     // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들). 509차 사전 +1(먼 모형의 STL을 옮긴 거리). 518차 사전 +1(고른 재질의 수 글)
-    expect(counts).toEqual({ dict: 56, same: 29, num: 14, file: 18, code: 17 });
+    // 527차 사전 −2(너무 큰 파일 글 — 앱 openFile·변환 쪽 admitFile, 크기로 거절하지 않게 되어 줄째 뺌)
+    expect(counts).toEqual({ dict: 54, same: 29, num: 14, file: 18, code: 17 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

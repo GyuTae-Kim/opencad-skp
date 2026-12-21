@@ -2,7 +2,7 @@
 /**
  * SKP STL 변환 쪽 화면(src/convert/page.ts·tool.ts·queue.ts)을 쪽 HTML(skp-stl-converter/index.html)의 정적 틀에 붙여 가짜 변환기로 돌린다(STEP 변환 쪽 꼴):
  * 파일 넣기(고르기·끌어 놓기)·차례·결과 줄(삼각형 수·단위 mm·모형 단위·크기)·내려받기·「모두 ZIP으로 받기」·형식 바꿔 다시 변환·목록 비우기(돌던 해석 멈춤)·
- * 다 돌면 워커 놓기·넘기기 전 거르기(앱이 여는 크기 한도)·워커 알림(파일 글이 섞인 글 — 화면 언어를 바꾸면 다시 넣는다)·변환 조각을 받지 못함(다음 파일에서 다시 받음)·큰 파일 안내.
+ * 다 돌면 워커 놓기·크기로 거르지 않음(527차 — 아주 큰 파일도 변환기에 넘김)·워커 알림(파일 글이 섞인 글 — 화면 언어를 바꾸면 다시 넣는다)·변환 조각을 받지 못함(다음 파일에서 다시 받음)·큰 파일 안내.
  * 525차: 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글)은 결과 줄 아래 알림 뒤에 줄마다 하나.
  */
 import { readFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fileText, mix } from '../../src/app/filetext';
 import { warningParts } from '../../src/app/warntext';
-import { formatBytes, MAX_FILE_BYTES } from '../../src/app/format';
+import { formatBytes } from '../../src/app/format';
 import { lazyWork, type MeshWork, mountStlConverter } from '../../src/convert/page';
 import { BIG_FILE_BYTES, LOAD_FAILED_HINT, MeshRefused, type MeshFile, type MeshTarget, NO_FACES, noFacesFailure, noticeFailure, outputName } from '../../src/convert/rules';
 
@@ -161,14 +161,14 @@ describe('SKP STL 변환 쪽 화면', () => {
     t.page.dispose();
   });
 
-  it('실패: 앱이 여는 크기를 넘는 파일은 변환기를 부르지 않고, 옛 판은 워커 알림 그대로(파일 이름은 번역 밖 마디), 보이는 면이 없으면 「바꿀 면이 없습니다」 — 상태 글은 나눠 센다', async () => {
+  it('실패: 옛 판은 워커 알림 그대로(파일 이름은 번역 밖 마디), 보이는 면이 없으면 「바꿀 면이 없습니다」 — 상태 글은 나눠 센다. 527차: 1.5 GiB 넘는 파일도 크기로 거절하지 않고 변환기에 넘긴다(전에는 「파일이 너무 큽니다」)', async () => {
     const work = new FakeWork();
     const t = mount(work);
-    t.add(fileOf('huge.skp', MAX_FILE_BYTES + 1), fileOf('old.skp'), fileOf('empty.skp'), fileOf('ok.skp'));
+    t.add(fileOf('huge.skp', 1536 * 1024 * 1024 + 1), fileOf('old.skp'), fileOf('empty.skp'), fileOf('ok.skp'));
     await until(() => work.releases === 1, '다 돎');
-    expect(work.calls.map(([n]) => n)).toEqual(['old.skp', 'empty.skp', 'ok.skp']);
+    expect(work.calls.map(([n]) => n)).toEqual(['huge.skp', 'old.skp', 'empty.skp', 'ok.skp']);
     const [huge, old, empty, ok] = t.rows();
-    expect(huge!.slice(2)).toEqual(['변환하지 못함', '', `"huge.skp" 파일이 너무 큽니다${formatBytes(MAX_FILE_BYTES + 1)} — 이 뷰어는 ${formatBytes(MAX_FILE_BYTES)}까지 엽니다.`]);
+    expect(huge!.slice(2)).toEqual(['완료', '내려받기', '']);
     expect(old!.slice(2)).toEqual(['변환하지 못함', '', '아직 읽지 못하는 판입니다: SketchUp 2 (2.0.0)"old.skp" 파일은 SketchUp 3보다 옛 형식으로 저장되어 있습니다.']);
     // 섞은 글 칸은 번역층이 건너뛰고(data-i18n-skip) 파일 이름은 translate="no" 마디
     const lines = [...t.root.querySelectorAll('.cv-file')][1]!.querySelectorAll('.cv-file-extra p');
@@ -177,7 +177,7 @@ describe('SKP STL 변환 쪽 화면', () => {
     expect(empty![2]).toBe('변환하지 못함');
     expect(empty![4]!.startsWith(NO_FACES)).toBe(true);
     expect(ok![2]).toBe('완료');
-    expect(t.status()).toBe('파일 4개 가운데 1개를 변환했고 3개는 변환하지 못했습니다.');
+    expect(t.status()).toBe('파일 4개 가운데 2개를 변환했고 2개는 변환하지 못했습니다.');
     t.page.dispose();
   });
 

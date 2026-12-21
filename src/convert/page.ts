@@ -6,7 +6,7 @@ import { h } from '../app/dom';
 import { formatBytes } from '../app/format';
 import type { MeshMaker } from './make';
 import { FileQueue } from './queue';
-import { admitFile, DEFAULT_TARGET, FORMAT_TITLE, MakerGone, type MeshFile, meshFailure, meshSummary, type MeshTarget, meshTarget, zipFileName } from './rules';
+import { DEFAULT_TARGET, FORMAT_TITLE, MakerGone, type MeshFile, meshFailure, meshSummary, type MeshTarget, meshTarget, zipFileName } from './rules';
 import { type FileTool, mountFileTool } from './tool';
 
 export type StlPage = FileTool<MeshTarget, MeshFile>;
@@ -49,7 +49,6 @@ export function mountStlConverter(root: HTMLElement, maker: MeshWork): StlPage {
   return mountFileTool<MeshTarget, MeshFile>(root, {
     page: 'skp-stl-converter',
     queue: (hooks, admit) => new FileQueue<MeshTarget, MeshFile>((file, t, progress) => maker.make(file, t, progress), (e, file) => meshFailure(e, file.name), selected(), hooks, admit),
-    admit: admitFile,
     selected,
     same: (a, b) => a.format === b.format,
     inputs: formats,
