@@ -203,7 +203,6 @@ const SU5_STYLE_ITEMS: readonly (readonly [number, string])[] = [
 ];
 const SU5_STYLE_NAME = 'Style';
 const MAX_POINTS = 10_000;
-const FACE_LIMIT = 256;
 
 /** 보기 자료 읽기(장면·스타일은 모형 꼬리에서 읽고, 모형을 다 읽은 뒤 mfcmodel.ts가 마무리한다) */
 export class MfcView {
@@ -300,12 +299,15 @@ export class MfcView {
     return out;
   }
 
-  /** CSkFont: 글꼴 이름, u8 굵게, u8 기울임, i32 점 크기, u8 세계 크기 쓰기, f64 세계 크기(인치 — CSkFont 0(SketchUp 5)은 세계 크기 둘이 없다). 값은 글꼴 번호(= 칸) */
+  /**
+   * CSkFont: 글꼴 이름, u8 굵게, u8 기울임, i32 점 크기, u8 세계 크기 쓰기, f64 세계 크기(인치 — CSkFont 0(SketchUp 5)은 세계 크기 둘이 없다). 값은 글꼴 번호(= 칸).
+   * 536차: 글꼴 이름은 길이로 자르지 않는다(전에는 256자 — 2021+ vffroot.ts readFonts와 같음. 깨진 길이는 cstr가 파일 끝에서 이미 막는다)
+   */
   font(slot: number): number {
     const st = this.st;
     const s = st.s;
     st.preamble();
-    const face = s.cstr().slice(0, FACE_LIMIT);
+    const face = s.cstr();
     const bold = s.u8() !== 0;
     const italic = s.u8() !== 0;
     const points = s.i32();

@@ -24,6 +24,9 @@
  *     2020 이하 정의 100만(정의 목록이 넘으면 아무것도 그리지 않고 손상 알림) — 셋을 뺐다(파일 끝 describe — 해석기만 본다).
  * 535차 (ㅌ) 위치의 도시·나라 이름: 해석기가 256자에서 잘랐고(두 꼴), 2021+는 1,024바이트를 넘는 이름을 통째로 버려 정보 탭 「장소」 줄에 이름 끝이 없거나 나라가 빠졌다 —
  *     이름 전체를 넘긴다(깨진 길이는 읽기가 이미 파일 끝·꼬리표 끝에서 막는다). 두 꼴 모두.
+ * 536차 (ㅍ) 글꼴 이름: 해석기가 256자에서 잘랐다(두 꼴) — 이름은 화면 라벨의 CSS 글꼴에만 닿고 그 글은 따로 64자라 보이는 차이는 없었지만 지키는 것도 없어
+ *     이름 전체를 넘긴다. 같은 셈에서 그림 저장의 라벨 글꼴이 canvas가 버리는 꼴(뒤에 var(--font))이라 글꼴이 있는 라벨이 모두 10px sans-serif로
+ *     그려지던 것을 함께 본다. 두 꼴 모두.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FOV } from 'opencad-viewer3d/camera';
@@ -215,6 +218,22 @@ function placeModel(): Model {
     layers: [{ name: 'Layer0' }],
     root: { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]] }] },
     shadow: { time: 1_600_000_000, city: PLACE_CITY, country: PLACE_COUNTRY, lon: 127, lat: 37.5, tz: 9, north: [0, 1, 0], light: 80, dark: 20 },
+  };
+}
+
+/** 536차: 256자를 넘는 글꼴 이름(301자 — 끝 글자가 남는지 보게 「끝」으로 맺는다)과 실제 파일에 흔한 이름 */
+const LONG_FACE = `${'Noto Sans '.repeat(30)}끝`;
+/** 536차: 사각형 하나, 긴 이름 글꼴(굵게 24pt)의 화면 문자와 Tahoma(기울임 12pt)의 선형 치수 */
+function fontModel(): Model {
+  return {
+    layers: [{ name: 'Layer0' }],
+    root: {
+      pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+      faces: [{ loops: [[0, 1, 2, 3]] }],
+      texts: [{ text: '화면 글', type: 0, screen: [0.25, 0.25], font: 0 }],
+      dims: [{ start: { vertex: 0 }, end: { vertex: 1 }, normal: [0, 0, 1], xaxis: [1, 0, 0], alignment: 0, offset: -3, font: 1 }],
+    },
+    fonts: [{ face: LONG_FACE, points: 24, bold: true }, { face: 'Tahoma', points: 12, italic: true }],
   };
 }
 
@@ -570,6 +589,28 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
     );
     const want = `${PLACE_CITY}, ${PLACE_COUNTRY}`;
     expect([v.textContent?.length, v.textContent, v.title]).toEqual([want.length, want, want]);
+  });
+
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('536차 (ㅍ) %s 꼴: 글꼴 이름은 256자를 넘어도 문서에 끝까지, 그림 저장의 라벨 글꼴은 canvas가 읽는 꼴(var() 없음 — 크기·굵기·기울임 그대로)', async (_, write) => {
+    const bytes = write(fontModel());
+    const d = createDoc('font.skp', bytes.length, { scene: skpToScene(bytes, { name: 'font.skp', outline: true }), ms: 1 });
+    // 해석기: 글꼴 이름 전체(전에는 256자에서 자름 — 「끝」이 없었다)
+    expect([d.texts[0]!.font?.face, d.dimensions[0]!.font?.face]).toEqual([LONG_FACE, 'Tahoma']);
+    await a.setDoc(d);
+    const l = a.labels!;
+    // 화면 라벨의 CSS 글꼴: 다듬은 이름 64자(깨진 파일 보호 — 실제 이름은 Windows LOGFONT 31자 안) 뒤에 앱 글꼴
+    const face64 = LONG_FACE.slice(0, 64);
+    expect(l.itemList.map((it) => it.family)).toEqual([`"${face64}", var(--font)`, '"Tahoma", var(--font)']);
+    // 사각형을 내려다보면(평행 투영) 화면 문자와 치수 글이 놓이고, 그림 저장 명령의 글꼴은 CSS 변수 없이 기본 글꼴 목록을 뒤에 둔다
+    // (canvas font는 var()를 풀지 못해 그 값을 통째로 버리고 10px sans-serif로 그렸다 — 실제 파일의 라벨은 모두 글꼴이 있다)
+    l.paint(frameFor({ target: [5, 5, 0], distance: 20 / Math.tan(DEFAULT_FOV / 2), yaw: 0, pitch: Math.PI / 2, projection: 'orthographic', fovY: DEFAULT_FOV }, 800, 600));
+    const ops = labelOps(l.placements, l.itemList);
+    const fonts = Object.fromEntries(ops.map((o) => [o.lines.join('\n'), o.font]));
+    const dimLine = ops.find((o) => o.lines[0] !== '화면 글')?.lines.join('\n') ?? '(치수 글 없음)';
+    expect(fonts).toEqual({ '화면 글': `700 32px "${face64}", system-ui, sans-serif`, [dimLine]: 'italic 16px "Tahoma", system-ui, sans-serif' });
   });
 });
 

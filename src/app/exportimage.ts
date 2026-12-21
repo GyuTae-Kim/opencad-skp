@@ -67,13 +67,20 @@ export interface LabelOp {
   alpha: number;
 }
 
-/** 화면 라벨 배치 → 그리기 명령(색이 없으면 기본 글 색) */
+/** 화면 라벨 글꼴(annotations.ts fontFamilyCss) 끝의 앱 글꼴 */
+const APP_FONT = 'var(--font)';
+
+/**
+ * 화면 라벨 배치 → 그리기 명령(색이 없으면 기본 글 색).
+ * 536차: 파일 글꼴 뒤의 앱 글꼴 var(--font)는 기본 글꼴 목록으로 바꾼다 — canvas font는 CSS 변수를 풀지 못해 그 값을 통째로 버려
+ * (HTML 표준: CSS font 값으로 읽지 못하는 값은 무시) 글꼴이 있는 라벨(실제 파일의 라벨은 모두)이 10px sans-serif로 그려졌다
+ */
 export function labelOps(placements: readonly Placement[], items: readonly AnnotationItem[], defaultColor = '#1d2530', defaultFamily = 'system-ui, sans-serif'): LabelOp[] {
   const out: LabelOp[] = [];
   for (const p of placements) {
     const it = items[p.item];
     if (!it || !it.text) continue;
-    const family = it.family || defaultFamily;
+    const family = !it.family ? defaultFamily : it.family.endsWith(APP_FONT) ? it.family.slice(0, -APP_FONT.length) + defaultFamily : it.family;
     const font = `${it.italic ? 'italic ' : ''}${it.bold ? '700 ' : ''}${Math.max(1, Math.round(p.px * 10) / 10)}px ${family}`;
     out.push({
       lines: it.text.split('\n'),
