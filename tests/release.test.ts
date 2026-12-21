@@ -93,6 +93,27 @@ describe('장면을 만들며 다 놓은 정의를 놓기', () => {
     expect(pinned.definitions.get(70)!.entities.faces.vertex).toBe(p);
   });
 
+  it('530차: 면·모서리·정점이 없는 정의(60 — 인스턴스·단면만)의 표는 모형끼리도 함께 쓰는 빈 칸이고, 놓아도 그 칸(면 0개 표의 고리 시작 [0])을 떼지 않는다', () => {
+    const cols = (e: SkpModel['root']) => [e.points, e.faces.loopStart, e.faces.cornerStart, e.faces.vertex, e.faces.normal, e.faces.flags, e.faces.front, e.faces.back, e.faces.layer, e.faces.pid, e.edges.a, e.edges.b, e.edges.flags, e.edges.layer, e.edges.material, e.edges.pid, e.edges.curve];
+    const shape = (e: SkpModel['root']) => cols(e).map((a) => `${a.constructor.name}[${Array.from(a).join()}]`);
+    const keep = readModelDat(shared());
+    const freed = readModelDat(shared());
+    const k = cols(keep.definitions.get(60)!.entities);
+    // 빈 정의마다 형식 배열 열일곱 개를 새로 잡지 않는다(전에는 빈 정의 하나가 해석 뒤 heap 약 3.9 KB) — 값은 전과 같다(고리 시작 [0], 나머지 길이 0, 고리 모서리 null)
+    expect(cols(freed.definitions.get(60)!.entities).every((a, i) => a === k[i])).toBe(true);
+    const [F, I, U] = ['Float64Array[]', 'Int32Array[]', 'Uint8Array[]'];
+    expect(shape(keep.definitions.get(60)!.entities)).toEqual([F, 'Uint32Array[0]', 'Uint32Array[0]', I, F, U, F, F, F, F, I, I, U, F, F, F, I]);
+    expect(keep.definitions.get(60)!.entities.faces.edge).toBeNull();
+    // 면이 있는 정의는 제 배열을 쓴다
+    expect(cols(keep.definitions.get(50)!.entities).some((a, i) => a === k[i])).toBe(false);
+    // 놓기(releaseModel)가 정의 60을 다 놓아도 함께 쓰는 칸은 그대로 — 놓지 않은 모형·새로 읽은 모형의 빈 표도 고리 시작 [0]
+    expect(plain(build(freed, true))).toBe(plain(build(keep, false)));
+    expect(freed.definitions.get(50)!.entities.faces.length).toBe(0);
+    expect(shape(keep.definitions.get(60)!.entities)[1]).toBe('Uint32Array[0]');
+    expect(shape(readModelDat(shared()).definitions.get(60)!.entities)).toEqual(shape(freed.definitions.get(60)!.entities));
+    expect(k[1]!.byteLength).toBe(4);
+  });
+
   it('extras를 끄면 숨긴 인스턴스만 가리키는 정의는 펼치지 않아 놓지 않는다', () => {
     const m = readModelDat(shared());
     buildSceneParts(m, new Map(), 1, { releaseModel: true });

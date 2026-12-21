@@ -119,6 +119,37 @@ class MapTableBuilder {
 export const opt = (v: number): number | undefined => (v === v ? v : undefined);
 const num = (v: number | undefined): number => (v === undefined ? NaN : v);
 
+/*
+ * 530차: 빈 표(면·모서리 0개)와 빈 정점 좌표는 아래 배열을 함께 쓴다. 형식 배열은 길이 0이어도 하나에 heap 약 200 B(배열·버퍼 객체)를 잡아
+ * 빈 묶음(빈 정의, 인스턴스만 든 정의, 면 없는 선 그림의 면 표 등) 하나의 표 한 벌(면 표 아홉 칸·모서리 표 일곱 칸·정점)이 약 3.6 KB였다
+ * (빈 정의 하나가 해석 뒤 heap 약 3.9 KB — 2020 이하·2021+ 모두, 529차가 잰 2020 이하 정의 100만 파일은 heap 약 +4.8 GB).
+ * 길이 0 배열은 쓸 자리가 없고 freeTyped·collectTransfers는 길이 0 버퍼를 건너뛴다. 면 0개 표의 고리 시작 [0](START0)은 놓지 않는다
+ * (scene.ts freeTables가 빈 표를 건너뛴다)
+ */
+const NO_I32 = new Int32Array(0);
+const NO_F64 = new Float64Array(0);
+const NO_U8 = new Uint8Array(0);
+/** 면 0개 표의 loopStart·cornerStart(길이 = 면·고리 수 + 1 = 1) */
+const START0 = new Uint32Array(1);
+
+/** 빈 표(면·모서리가 없는 묶음 — 칸은 함께 쓰는 빈 배열, 530차) */
+export function emptyEdges(): SkpEdges {
+  return { length: 0, a: NO_I32, b: NO_I32, flags: NO_U8, layer: NO_F64, material: NO_F64, pid: NO_F64, curve: NO_I32 };
+}
+export function emptyFaces(): SkpFaces {
+  return { length: 0, loopStart: START0, cornerStart: START0, vertex: NO_I32, edge: null, normal: NO_F64, flags: NO_U8, front: NO_F64, back: NO_F64, layer: NO_F64, pid: NO_F64 };
+}
+
+/** 빈 정점 좌표(함께 쓰는 길이 0 배열 — 530차) */
+export function emptyPoints(): Float64Array {
+  return NO_F64;
+}
+
+/** 정점 좌표 xyz… → 배열(정점이 없으면 emptyPoints — 530차) */
+export function pointsFrom(list: readonly number[]): Float64Array {
+  return list.length ? Float64Array.from(list) : NO_F64;
+}
+
 /** 모서리 표 쌓기(길이를 모를 때). 끝내면(done) 칸마다 꼭 맞는 길이 */
 export class EdgeTableBuilder {
   private readonly a = new I32(16);
@@ -156,6 +187,7 @@ export class EdgeTableBuilder {
   }
 
   done(): SkpEdges {
+    if (!this.a.n) return emptyEdges();
     const out: SkpEdges = {
       length: this.a.n,
       a: this.a.done(),
@@ -258,6 +290,7 @@ export class FaceTableBuilder {
   }
 
   done(): SkpFaces {
+    if (!this.flags.n) return emptyFaces();
     const edge = this.edge.done();
     const out: SkpFaces = {
       length: this.flags.n,
@@ -281,6 +314,7 @@ export class FaceTableBuilder {
 
 /** 모서리 객체 목록 → 표 */
 export function edgesFrom(list: readonly Readonly<SkpEdge>[]): SkpEdges {
+  if (!list.length) return emptyEdges();
   const t = new EdgeTableBuilder();
   for (const e of list) t.push(e);
   return t.done();
@@ -288,14 +322,11 @@ export function edgesFrom(list: readonly Readonly<SkpEdge>[]): SkpEdges {
 
 /** 면 객체 목록 → 표 */
 export function facesFrom(list: readonly Readonly<SkpFace>[]): SkpFaces {
+  if (!list.length) return emptyFaces();
   const t = new FaceTableBuilder();
   for (const f of list) t.push(f);
   return t.done();
 }
-
-/** 빈 표 */
-export const emptyEdges = (): SkpEdges => edgesFrom([]);
-export const emptyFaces = (): SkpFaces => facesFrom([]);
 
 /** 모서리 i를 객체로(시험·진단용 — 표를 바꾸지 않는다) */
 export function edgeAt(t: SkpEdges, i: number): SkpEdge {

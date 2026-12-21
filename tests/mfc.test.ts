@@ -356,6 +356,31 @@ describe('정의·인스턴스·곡선', () => {
     expect(s.bounds!.min[2]).toBeCloseTo(10);
   });
 
+  it('530차: 면·모서리·정점이 없는 정의(빈 정의·인스턴스만 든 정의)는 표 칸을 함께 쓴다 — 정의마다 형식 배열 열일곱 개를 새로 잡지 않고 값은 전과 같다', () => {
+    const m = model({
+      schemas: 'v20',
+      definitions: [
+        { name: '빈 정의', entities: {} },
+        { name: '바깥', entities: { instances: [{ def: 2, xform: move13(0, 0, 10) }] } },
+        { name: '안', entities: squareEntities() },
+      ],
+      root: { instances: [{ def: 1, xform: ID13 }] },
+    });
+    const cols = (i: number) => {
+      const e = m.definitions.get(i)!.entities;
+      return [e.points, e.faces.loopStart, e.faces.cornerStart, e.faces.vertex, e.faces.normal, e.faces.flags, e.faces.front, e.faces.back, e.faces.layer, e.faces.pid, e.edges.a, e.edges.b, e.edges.flags, e.edges.layer, e.edges.material, e.edges.pid, e.edges.curve];
+    };
+    const [a, b, c] = [cols(0), cols(1), cols(2)];
+    expect(b.every((x, i) => x === a[i])).toBe(true);
+    expect(c.some((x, i) => x === a[i])).toBe(false);
+    // 전과 같은 값: 고리 시작 [0]·나머지 길이 0·고리 모서리 null(빈 정의 하나가 해석 뒤 heap 약 3.9 KB였다 — 529차)
+    expect(a.map((x) => `${x.constructor.name}[${Array.from(x).join()}]`).join(' ')).toBe(
+      'Float64Array[] Uint32Array[0] Uint32Array[0] Int32Array[] Float64Array[] Uint8Array[] Float64Array[] Float64Array[] Float64Array[] Float64Array[] Int32Array[] Int32Array[] Uint8Array[] Float64Array[] Float64Array[] Float64Array[] Int32Array[]',
+    );
+    expect([m.definitions.get(0)!.entities.faces.edge, m.definitions.get(0)!.entities.faces.length, m.definitions.get(1)!.entities.edges.length]).toEqual([null, 0, 0]);
+    expect(m.definitions.get(2)!.entities.faces.length).toBe(1);
+  });
+
   it('곡선: 닫힌 호는 시작각 정점에서 법선 둘레 반시계로, 다각형, 반지름 = x축 길이', () => {
     const N = 6;
     const vertices = Array.from({ length: N }, (_, i): [number, number, number] => [2 * Math.cos((i * 2 * Math.PI) / N), 2 * Math.sin((i * 2 * Math.PI) / N), 0]);
