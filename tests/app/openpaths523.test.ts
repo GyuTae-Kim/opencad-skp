@@ -399,7 +399,7 @@ class FakeIdb {
  * 만든 서비스 워커(tools/sw-template.js — 판·미리 담을 목록만 채움)를 가짜 self로 돌려 공유 받기(POST …/share-target)를 부른다 — 보낸 곳(?shared=…)을 돌려준다(twotabs288 꼴).
  * big이면 최근 목록 한도(60 MB)를 0으로 바꿔 넣어 작은 예제 바이트도 한 번 쓸 자리(shared:…) 길로 간다(그 밖의 워커 글은 그대로)
  */
-function serviceWorker(idb: FakeIdb, big: boolean): (file: File) => Promise<string> {
+function serviceWorker(idb: FakeIdb, big: boolean): (...files: File[]) => Promise<string> {
   const listeners = new Map<string, (e: unknown) => void>();
   const self = {
     location: { origin: 'https://x.test' },
@@ -413,26 +413,27 @@ function serviceWorker(idb: FakeIdb, big: boolean): (file: File) => Promise<stri
   expect(src.includes(LIMIT), '서비스 워커 최근 목록 한도 줄').toBe(true);
   if (big) src = src.replace(LIMIT, 'const RECENT_MAX_BYTES = 0;');
   new Function('self', 'caches', 'fetch', 'indexedDB', src)(self, {}, async () => new Response(''), idb);
-  return async (file) => {
+  // 526차: 한 번에 공유한 파일 여럿(같은 이름 file — 받는 쪽 formData.getAll)
+  return async (...files) => {
     let p: Promise<Response> | undefined;
     listeners.get('fetch')!({
-      request: { url: 'https://x.test/opencad-skp/share-target', method: 'POST', mode: 'navigate', headers: new Headers(), formData: async () => ({ getAll: () => [file] }) },
+      request: { url: 'https://x.test/opencad-skp/share-target', method: 'POST', mode: 'navigate', headers: new Headers(), formData: async () => ({ getAll: () => files }) },
       respondWith: (x: Promise<Response>) => (p = x),
     });
     return (await p!).headers.get('location') ?? '';
   };
 }
 /** ⑥ 홈 화면 앱 공유 받기: 서비스 워커가 최근 문서에 넣고 보낸 주소(?shared=<열쇠>)로 앱을 시작(main.ts처럼 parseLaunch → launch) */
-const homeShare = (sw: (file: File) => Promise<string>, f: File): Promise<void> =>
+const homeShare = (sw: (...files: File[]) => Promise<string>, ...f: File[]): Promise<void> =>
   opened(async () => {
-    const to = new URL(await sw(f));
+    const to = new URL(await sw(...f));
     history.replaceState(null, '', `/opencad-skp/${to.search}`);
     await app.launch(parseLaunch(location.search, document.baseURI));
   });
 /** ⑦ 설치 앱 파일 열기: 브라우저가 launchQueue 소비자에 파일 손잡이를 넘김(파일 읽기는 소비자 안에서 늦게 — 문서가 바뀔 때까지 기다린다) */
-const launched = (f: File): Promise<void> =>
+const launched = (...f: File[]): Promise<void> =>
   opened(
-    () => launchConsumer!({ files: [{ getFile: async () => f }], targetURL: 'https://x.test/opencad-skp/' }),
+    () => launchConsumer!({ files: f.map((x) => ({ getFile: async () => x })), targetURL: 'https://x.test/opencad-skp/' }),
     () => false,
   );
 
@@ -670,6 +671,68 @@ describe('524차 ② 홈 화면 앱 공유 받기(?shared=)·설치 앱 파일 �
   });
 });
 
+
+describe('526차 파일 여럿을 한 번에 — 홈 화면 앱 공유 받기도 설치 앱 파일 열기(launchQueue)·끌어 놓기처럼 첫 파일을 연 뒤 알림(전에는 말없이 첫 파일만)', () => {
+  const idb = new FakeIdb();
+  let mem: RecentStore;
+  beforeAll(() => {
+    mem = app.recent;
+    app.recent = new RecentStore(idbBackend(idb as unknown as IDBFactory));
+  });
+  afterAll(() => {
+    app.recent = mem;
+  });
+
+  it.each([
+    ['둘', ['첫 집.skp', '둘째.skp']],
+    ['셋(둘째가 SketchUp 파일이 아님)', ['a #1.skp', 'b.jpg', 'c.skp']],
+  ] as const)('%s', async (_what, names) => {
+    const bad: string[] = [];
+    const errs = uncaught.length;
+    const files = (): File[] => names.map((n) => new File([SAMPLE], n));
+    const first = names[0];
+    const want = `놓은 파일 ${names.length}개 가운데 "${first}"만 열었습니다 | `;
+    const paths: [string, () => Promise<unknown>][] = [
+      ['설치 앱 파일 열기(launchQueue — 312차 기준)', () => launched(...files())],
+      ['끌어 놓기(293차 기준)', () =>
+        opened(() => {
+          const ev = new Event('drop', { bubbles: true, cancelable: true });
+          Object.defineProperty(ev, 'dataTransfer', { value: { types: ['Files'], files: files(), dropEffect: 'none' } });
+          document.body.dispatchEvent(ev);
+        })],
+      ['홈 화면 앱 공유 받기(?shared=<최근 문서 id>)', () => homeShare(serviceWorker(idb, false), ...files())],
+      ['홈 화면 앱 공유 받기 — 60 MB 넘음(?shared=shared:…)', () => homeShare(serviceWorker(idb, true), ...files())],
+    ];
+    for (const [path, go] of paths) {
+      await pick(new File([SAMPLE], 'between.skp'));
+      const before = app.doc;
+      await go();
+      if (app.doc === before) bad.push(`${path}: 새 문서가 열리지 않음 — ${notice()}`);
+      else if (app.doc?.name !== first) bad.push(`${path}: 연 문서 ${String(app.doc?.name)} — 첫 파일 ${first}`);
+      if (notice() !== want) bad.push(`${path}: 알림 ${JSON.stringify(notice())} — ${JSON.stringify(want)}`);
+      if (/shared|files/i.test(location.search)) bad.push(`${path}: 주소에 공유 인자가 남음 — ${location.search}`);
+    }
+    bad.push(...uncaught.slice(errs));
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+
+  it('하나만 공유하면 알림 없음 · 공유 받은 첫 파일을 열지 못하면(지워진 사본) 「놓은 파일 …」 대신 그 오류 알림만', async () => {
+    const bad: string[] = [];
+    await pick(new File([SAMPLE], 'between.skp'));
+    await homeShare(serviceWorker(idb, false), new File([SAMPLE], 'one.skp'));
+    if (app.doc?.name !== 'one.skp' || notice() !== '') bad.push(`하나: ${String(app.doc?.name)} · 알림 ${JSON.stringify(notice())}`);
+    // 서비스 워커가 보낸 주소를 앱이 열기 전에 한 번 쓸 자리가 지워진 경우(다른 탭이 꺼냄 — 268차 꼴)
+    const big = serviceWorker(idb, true);
+    await opened(async () => {
+      const to = new URL(await big(new File([SAMPLE], 'gone.skp'), new File([SAMPLE], 'x.skp')));
+      idb.bytes.delete(new URLSearchParams(to.search).get('shared')!);
+      history.replaceState(null, '', `/opencad-skp/${to.search}`);
+      await app.launch(parseLaunch(location.search, document.baseURI));
+    });
+    if (!notice().startsWith('"gone.skp" 파일을 찾지 못했습니다')) bad.push(`지워진 사본: 알림 ${JSON.stringify(notice())}`);
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+});
 
 describe('524차 ① 주소 끝 이름 — 시작 주소 ?open= · 처음 화면 「주소로 열기」 · 자동화 API가 같은 문서 이름, 내보내기 이름도 그 이름으로', () => {
   /**

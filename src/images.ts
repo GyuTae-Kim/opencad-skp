@@ -17,6 +17,8 @@
  * 푼 크기는 화면이 기기 한도로 줄인다(코어 decodeTexture·textureSides — 풀지 못한 무늬는 평균색). 꾸러미 항목을 읽다 던지면(메모리 등) 그 그림만 건너뛰고 경고한다.
  * 522차: 건너뛴 그림 경고는 까닭별 글(warnSkipped — 모르는 꼴 · 읽지 못함(잘린 항목·읽다 던짐) · 선택 한도). 전에는 한 글 「너무 크거나 많거나 모르는 꼴이라」라
  * 521차 뒤 앱(한도를 주지 않음)에서는 닿지 않는 까닭(크거나 많음)을 말하고, 실제 까닭인 읽지 못함은 말하지 않았다.
+ * 526차: 2021+ 재질 폴더의 그림 후보는 이름 끝(IMAGE_EXT)으로 고르지만, material.xml이 무늬로 가리킨 파일은 이름 끝과 상관없이 읽는다(PSD 무늬 등 —
+ * 꼴은 위처럼 첫 바이트로, 모르면 「모르는 꼴」 경고). 전에는 2021+만 그 무늬를 말없이 빼(경고·건너뜀 수 없이 평균색) 2020 이하(모은 자리를 모두 꺼냄)와 달랐다.
  */
 
 import { readSkpHeader } from './header';
@@ -420,8 +422,8 @@ export function* zipImageReads(
     maxTotal: opts.maxTotalBytes ?? Infinity,
   };
   const want: ImageWant[] = [];
-  /** 재질 폴더 → 그림 후보(꾸러미 차례)·material.xml */
-  const folders = new Map<string, { images: ZipItem[]; xml?: ZipItem }>();
+  /** 재질 폴더 → 그림 후보(꾸러미 차례)·이름 끝이 그림 꼴 목록 밖인 파일(526차 — material.xml이 가리킬 때만)·material.xml */
+  const folders = new Map<string, { images: ZipItem[]; others?: ZipItem[]; xml?: ZipItem }>();
   for (const item of dir) {
     const n = item.name;
     if (n === 'meta/model_thumbnail.png') want.push({ item, kind: 'model', name: '모형 미리보기' });
@@ -435,6 +437,7 @@ export function* zipImageReads(
         if (!f) folders.set(folder, (f = { images: [] }));
         if (file === 'material.xml') f.xml = item;
         else if (IMAGE_EXT.test(file)) f.images.push(item);
+        else (f.others ??= []).push(item);
         continue;
       }
       m = /^thumbnails\/([^/]+)$/.exec(n);
@@ -456,7 +459,7 @@ export function* zipImageReads(
   const fileOf = (it: ZipItem): string => it.name.slice(it.name.lastIndexOf('/') + 1);
   /** 재질 폴더의 그림 항목(꾸러미 경로 → 항목) — material.xml이 다른 폴더의 그림을 가리킬 때 */
   const imageAt = new Map<string, ZipItem>();
-  for (const f of folders.values()) for (const it of f.images) imageAt.set(it.name, it);
+  for (const f of folders.values()) for (const it of [...f.images, ...(f.others ?? [])]) imageAt.set(it.name, it);
   for (const [folder, f] of folders) {
     const xml = pickXml(f);
     if (!f.images.length && !xml) continue;
@@ -468,10 +471,11 @@ export function* zipImageReads(
         // 그림이 하나뿐이면 PBR 그림 파일이 있거나 다른 폴더 그림을 가리킬 때만 재질 정보를 다 푼다(고를 그림이 하나라 무늬 그림 이름이 필요 없다 —
         // 2025+ 재질은 거의 모두 꺼진 PBR 꼬리표를 둔다). 그림이 없는 폴더는 다른 폴더 그림을 가리킬 때만
         const shared = SHARED_IMAGE.test(s);
-        if (f.images.length > 1 || shared || (f.images.length === 1 && pbrFiles(parseMaterialPbr(s)).length)) info = parseMaterialXml(s);
+        // 526차: 이름 끝이 목록 밖인 파일이 있으면 그 파일이 무늬인지 보려고 푼다
+        if (f.images.length > 1 || shared || f.others || (f.images.length === 1 && pbrFiles(parseMaterialPbr(s)).length)) info = parseMaterialXml(s);
         const file = info?.texture?.file;
         const at = info?.texture?.path ? imageAt.get(info.texture.path) : undefined;
-        const hit = at ?? (file ? f.images.find((it) => fileOf(it) === file) : undefined);
+        const hit = at ?? (file ? [...f.images, ...(f.others ?? [])].find((it) => fileOf(it) === file) : undefined);
         if (hit) pick = hit;
         else if (info?.pbr) {
           // 56차: 색 무늬 없는 PBR 재질의 견본은 PBR 그림(법선 그림 등)이 아닌 그림(재질 미리보기)으로.

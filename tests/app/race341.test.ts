@@ -70,7 +70,7 @@ const WAITS: Record<string, number> = {
 type Verdict = '막음' | '해 없음' | '고침' | '판단';
 /** 사이에 다른 일을 할 수 있는 자리: [무엇, 그 사이 할 수 있는 일, 막는 꼴 글([파일, 글]…), 판정] */
 const SITES: [what: string, between: string, guards: [string, string][], verdict: Verdict][] = [
-  ['파일 열기·여러 파일 놓기', '다른 파일 열기·「취소」·Esc', [['app.ts', 'if (ok) void this.keepRecent(file, name);'], ['app.ts', 'if (ok && more.length)']], '막음'],
+  ['파일 열기·여러 파일 놓기', '다른 파일 열기·「취소」·Esc', [['app.ts', 'if (ok) void this.keepRecent(file, name);'], ['app.ts', 'if (ok) this.onlyFirst(more.length + 1, f.name);']], '막음'],
   ['최근 문서 열기', '다른 파일 열기·「취소」', [['app.ts', 'const got = await this.recent.open(e.id);']], '막음'],
   ['주소 파일 받기', '다른 파일 열기·「취소」', [['app.ts', 'const ac = (this.urlAbort = new AbortController());'], ['app.ts', 'this.urlAbort?.abort();']], '막음'],
   ['예제 열기', '다른 파일 열기·「취소」', [['app.ts', "sample = await import('./sample');"]], '막음'],

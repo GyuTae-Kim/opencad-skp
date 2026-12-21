@@ -79,7 +79,8 @@ describe('260차: 주소 값에 닿는 자리(소스 글)', () => {
     // (304차: 이름은 대소문자를 가리지 않는다 — parseLaunch와 같은 기준, openlink304)
     const app = read('app/app.ts');
     const launch = app.slice(app.indexOf('  async launch(req: LaunchRequest)'), app.indexOf('  async openShared('));
-    expect(launch).toMatch(/const rest = all\.filter\(\(p\) => !\[\.\.\.new URLSearchParams\(p\)\.keys\(\)\]\.some\(\(k\) => k\.toLowerCase\(\) === 'shared'\)\);/);
+    // 526차: 함께 온 공유 파일 수(&files=)도 ?shared와 함께 지운다
+    expect(launch).toMatch(/const rest = all\.filter\(\(p\) => !\[\.\.\.new URLSearchParams\(p\)\.keys\(\)\]\.some\(\(k\) => k\.toLowerCase\(\) === 'shared' \|\| \(req\.kind === 'shared' && k\.toLowerCase\(\) === 'files'\)\)\);/);
     expect(app.slice(app.indexOf('  async openShared('))).not.toContain('searchParams.delete');
     expect(read('app/i18n.ts')).toMatch(/try \{ history\.replaceState\(history\.state,'',url\.pathname\+url\.search\+url\.hash\); \} catch \{/);
   });

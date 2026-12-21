@@ -157,7 +157,8 @@ describe('229차: 3D 보기·측정 도구 조각을 받지 못하면 다시 시
     expect(app).toContain('await this.openBlob(name, file, seq, attempt, () => this.openUrl(url, name, crossOrigin), new URL(url, location.href).href);');
     // 293차: 고른·놓은 파일 열기는 열었는지 돌려준다(여러 파일을 놓았으면 연 뒤 알림) — 다시 할 함수는 그대로 넘기지 않고, 최근 문서는 연 뒤에만
     expect(app).toContain('const ok = await this.openBlob(name, file, seq, attempt);\n    if (ok) void this.keepRecent(file, name);');
-    expect(app).toContain('await this.openBlob(name, data, seq, attempt);');
+    // 526차: 공유 받은 큰 파일은 연 결과를 보고 여러 파일 알림(다시 할 함수는 그대로 넘기지 않음)
+    expect(app).toContain('if (await this.openBlob(name, data, seq, attempt)) this.onlyFirst(files, name);');
     expect(app.match(/this\.openBlob\(/g)).toHaveLength(5);
     expect(app).toContain('if (!(await this.ensureViewer(again)) || seq !== this.openSeq) return false;');
     expect(app).toMatch(/this\.loadDone\('viewer'\);\n\s*return true;\n\s*\} catch \(e\) \{/);

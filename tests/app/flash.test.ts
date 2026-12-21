@@ -180,7 +180,8 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
     expect(app).toMatch(/\n {4}this\.showNotice\('error', loadFailText\(name, key === name \? undefined : key\), offlineText\(\)\);\n/);
     expect(app.match(/this\.showNotice\([^\n]*, (?:true|kind === 'info')\)/g)).toHaveLength(7);
     expect(app).toMatch(/this\.showNotice\(ok \? 'info' : 'error', ok \? '링크를 복사했습니다' : '링크를 복사하지 못했습니다', '', true\)/);
-    expect(app).toMatch(/this\.showNotice\('info', mix`놓은 파일 \$\{fmtCount\(more\.length \+ 1\)\}개 가운데 "\$\{fileText\(f\.name\)\}"만 열었습니다`, '', true\)/);
+    // 526차: 여러 파일 안내는 onlyFirst 한 자리(끌어 놓기·설치 앱·넣은 화면·홈 화면 앱 공유 받기 — light 셈 그대로)
+    expect(app).toMatch(/this\.showNotice\('info', mix`놓은 파일 \$\{fmtCount\(n\)\}개 가운데 "\$\{fileText\(name\)\}"만 열었습니다`, '', true\)/);
     expect(app).toMatch(/onSaveFail: \(t\) => this\.showNotice\('warn', t, '', true\),/);
     expect(app).toMatch(/else this\.showNotice\(ok \? 'info' : 'error', t, '', true\);/);
     expect(app).toMatch(/this\.showNotice\('info', '2점 투시로 바꿀 수 없습니다', '[^'\n]*', true\);/);

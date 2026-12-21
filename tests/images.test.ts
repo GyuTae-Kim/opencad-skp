@@ -300,3 +300,39 @@ describe('522차 건너뛴 그림 경고는 실제 까닭만(521차가 기본 �
     expect(run(give, { maxCount: 1 })).toEqual([0, 1, 4, [UNREAD(2), LIMIT(2)]]);
   });
 });
+
+describe('526차 이름 꼴이 그림 꼴 목록 밖인 무늬(PSD 등) — 2021+ 꾸러미도 2020 이하처럼 첫 바이트로 가려 모르면 「모르는 꼴」 경고(전에는 2021+만 말없이 빠짐)', () => {
+  const UNKNOWN = (n: number): string => `그림 ${n}개는 모르는 꼴이라 건너뛰었습니다`;
+  /** Photoshop 그림 머리(8BPS — 판 1·채널 3·2×2·8비트·RGB) */
+  const psd = new Uint8Array([0x38, 0x42, 0x50, 0x53, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 2, 0, 8, 0, 3]);
+  /** 32비트 TGA(머리 18바이트 — 꼴 2 무압축 2×2) */
+  const tga = new Uint8Array([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 32, 8, ...Array<number>(16).fill(200)]);
+  const sq = (x: number): [number, number, number][] => [[x, 0, 0], [x + 10, 0, 0], [x + 10, 10, 0], [x, 10, 0]];
+  /** 재질 넷: PNG 무늬 · PSD 무늬 · 이름 꼴이 목록 밖인 JPEG(.jfif — 그림 꼴은 첫 바이트) · TGA 무늬(대조 — 목록 안 모르는 꼴), 면마다 하나 */
+  const model: Model = {
+    materials: [
+      { name: '잎', rgb: [90, 140, 60], texture: { file: 'leaf.png', width: 10, height: 10, avg: [90, 140, 60], image: tiny } },
+      { name: '벽', rgb: [200, 120, 120], texture: { file: 'wall.psd', width: 10, height: 10, avg: [200, 120, 120], image: psd } },
+      { name: '사진', rgb: [208, 201, 183], texture: { file: 'photo.jfif', width: 10, height: 10, avg: [208, 201, 183], image: jpegLike } },
+      { name: '돌', rgb: [120, 120, 120], texture: { file: 'stone.tga', width: 10, height: 10, avg: [120, 120, 120], image: tga } },
+    ],
+    root: { pts: [...sq(0), ...sq(20), ...sq(40), ...sq(60)], faces: [0, 1, 2, 3].map((k) => ({ loops: [[4 * k, 4 * k + 1, 4 * k + 2, 4 * k + 3]], mat: k })) },
+  };
+
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('%s 꼴: 앱 워커 길(skpFileToScene)·라이브러리(readSkpImages)가 같은 그림·같은 건너뜀·같은 경고', async (_, write) => {
+    const b = write(model);
+    const { images, scene } = await skpFileToScene(bytesSource(b), { name: 'psd.skp' });
+    const lib = readSkpImages(b);
+    for (const img of [images!, lib])
+      expect([img.materials.map((m) => [m.folder, m.mime]).sort(), img.skipped, img.warnings]).toEqual([
+        [['사진', 'image/jpeg'], ['잎', 'image/png']],
+        2,
+        [UNKNOWN(2)],
+      ]);
+    // 두 무늬(PNG·.jfif JPEG)를 장면에 넣는다 — PSD·TGA 재질은 평균색(무늬 없음)
+    expect(scene.textures?.length).toBe(2);
+  });
+});

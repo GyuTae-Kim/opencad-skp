@@ -1152,22 +1152,23 @@ export class SkpViewerApp implements PanelHost {
     this.notice!.drop = () => (clearTimeout(t), b.remove());
   }
 
-  /** 최근 문서 다시 열기(저장한 바이트로) */
-  async openRecent(e: Pick<RecentEntry, 'id' | 'name'>): Promise<void> {
+  /** 최근 문서 다시 열기(저장한 바이트로). 526차: 열어 보였는지 돌려준다(공유 받은 파일 여럿 알림 — openShared) */
+  async openRecent(e: Pick<RecentEntry, 'id' | 'name'>): Promise<boolean> {
     const attempt = beginOpen('local', 'skp');
     const seq = this.stopParse(++this.openSeq);
     this.setBusy(e.name, -1, '파일 읽는 중');
     const got = await this.recent.open(e.id);
-    if (seq !== this.openSeq) return;
+    if (seq !== this.openSeq) return false;
     if (!got) {
       this.setBusy(null);
       attempt.error('read_error');
       this.showNotice('error', mix`"${fileText(e.name)}" 파일을 찾지 못했습니다`, '이 브라우저에 저장해 둔 사본이 지워졌습니다. 파일을 다시 골라 여세요.');
       void this.refreshRecent();
-      return;
+      return false;
     }
-    await this.openBlob(got.entry.name, got.data, seq, attempt, () => this.openRecent(e));
+    const ok = await this.openBlob(got.entry.name, got.data, seq, attempt, () => this.openRecent(e));
     void this.refreshRecent();
+    return ok;
   }
 
   /** 고르거나 끌어다 놓아 연 파일(485차: 주소로 받은 파일도)을 최근 문서에 저장(파일 그대로 — 브라우저가 IndexedDB로 옮겨 적는다) */
@@ -1337,8 +1338,13 @@ export class SkpViewerApp implements PanelHost {
     const [f, ...more] = files;
     if (!f) return false;
     const ok = await this.openFile(f);
-    if (ok && more.length) this.showNotice('info', mix`놓은 파일 ${fmtCount(more.length + 1)}개 가운데 "${fileText(f.name)}"만 열었습니다`, '', true);
+    if (ok) this.onlyFirst(more.length + 1, f.name);
     return ok;
+  }
+
+  /** 파일 n개를 한 번에 받아 첫 파일(name)만 열었으면 알린다(526차 — 끌어 놓기·설치 앱 파일 열기·넣은 화면·홈 화면 앱 공유 받기가 함께). 하나면 알리지 않는다 */
+  private onlyFirst(n: number, name: string): void {
+    if (n > 1) this.showNotice('info', mix`놓은 파일 ${fmtCount(n)}개 가운데 "${fileText(name)}"만 열었습니다`, '', true);
   }
 
   /**
@@ -4796,7 +4802,8 @@ export class SkpViewerApp implements PanelHost {
     // URLSearchParams로 다시 쓰면 ?sample이 ?sample=로, %20이 +로 바뀌어 물음 조각만 걸러 잇는다(사이트 키트 withoutLaunchQuery 꼴).
     // 304차: 이름은 parseLaunch처럼 대소문자를 가리지 않는다(?Shared=도 읽고 지운다)
     const all = location.search.slice(1).split('&');
-    const rest = all.filter((p) => ![...new URLSearchParams(p).keys()].some((k) => k.toLowerCase() === 'shared'));
+    // 526차: 함께 온 파일 수(&files= — 서비스 워커가 ?shared와 함께 붙임)도 같이 지운다
+    const rest = all.filter((p) => ![...new URLSearchParams(p).keys()].some((k) => k.toLowerCase() === 'shared' || (req.kind === 'shared' && k.toLowerCase() === 'files')));
     if (rest.length < all.length) {
       try {
         history.replaceState(history.state, '', location.pathname + (rest.join('&') ? `?${rest.join('&')}` : '') + location.hash);
@@ -4807,12 +4814,15 @@ export class SkpViewerApp implements PanelHost {
     if (req.kind === 'sample') await this.openSample();
     else if (req.kind === 'url') await this.openUrl(req.url, req.name);
     else if (req.kind === 'remote') await this.openRemote(req);
-    else if (req.kind === 'shared') await this.openShared(req.key);
+    else if (req.kind === 'shared') await this.openShared(req.key, req.files);
     else if (req.kind === 'error') this.showNotice('error', '주소의 파일을 열 수 없습니다', req.message);
   }
 
-  /** 홈 화면 앱이 공유 받은 파일(서비스 워커가 이 브라우저의 최근 문서에 넣었다)을 연다. 주소의 ?shared는 launch가 지운다(다시 읽어도 또 열지 않게) */
-  async openShared(key: string): Promise<void> {
+  /**
+   * 홈 화면 앱이 공유 받은 파일(서비스 워커가 이 브라우저의 최근 문서에 넣었다)을 연다. 주소의 ?shared는 launch가 지운다(다시 읽어도 또 열지 않게).
+   * 526차: 한 번에 공유한 파일이 여럿이면(files — 서비스 워커는 첫 파일만 넣음) 연 뒤 끌어 놓기·설치 앱 파일 열기와 같은 알림(onlyFirst)
+   */
+  async openShared(key: string, files = 1): Promise<void> {
     if (key === ':none' || key === ':error') {
       this.showNotice(
         'error',
@@ -4823,7 +4833,7 @@ export class SkpViewerApp implements PanelHost {
     }
     const name = nameOfRecentId(key);
     if (!key.startsWith('shared:')) {
-      await this.openRecent({ id: key, name });
+      if (await this.openRecent({ id: key, name })) this.onlyFirst(files, name);
       return;
     }
     // 60 MB보다 커서 최근 목록에 넣지 않은 파일: 한 번 꺼내 열고 지운다
@@ -4838,7 +4848,7 @@ export class SkpViewerApp implements PanelHost {
       this.showNotice('error', mix`"${fileText(name)}" 파일을 찾지 못했습니다`, '공유 받은 사본이 지워졌습니다. 다시 공유하거나 "열기"로 골라 주세요.');
       return;
     }
-    await this.openBlob(name, data, seq, attempt);
+    if (await this.openBlob(name, data, seq, attempt)) this.onlyFirst(files, name);
   }
 
   /** 새 판 알림(서비스 워커): 새로 고치면 새 판으로 다시 읽는다(열어 둔 파일은 최근 문서에서 다시 연다) */

@@ -83,7 +83,8 @@ const DE_KEEP: [key: string, why: Why][] = [
 /** 「늘 2 이상」 판정의 src 조건(이 글이 바뀌면 표를 다시 본다) */
 const TWO_PLUS: [file: string, guard: string][] = [
   ['src/app/doc.ts', 'return count >= 2 ? { name, count } : null;'],
-  ['src/app/app.ts', '놓은 파일 ${fmtCount(more.length + 1)}개 가운데'],
+  // 526차: 끌어 놓기·설치 앱·넣은 화면·공유 받기가 함께 부르는 onlyFirst(n — 받은 파일 수)의 조건
+  ['src/app/app.ts', 'if (n > 1) this.showNotice(\'info\', mix`놓은 파일 ${fmtCount(n)}개 가운데'],
   ['src/model.ts', "k > 1 ? `${m} (${k.toLocaleString('en-US')}개)` : m"],
   ['src/mfcmodel.ts', "k > 1 ? `${m} (${k.toLocaleString('en-US')}개)` : m"],
   ['src/app/measure.ts', 'if (points + lines > 1) return `고른 안내 ${points + lines}개 지우기`;'],
