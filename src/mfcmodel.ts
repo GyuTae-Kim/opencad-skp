@@ -17,7 +17,7 @@
  * 형상 뒤(장면·스타일)에서 멈추면 형상은 그대로 두고 경고한다.
  */
 
-import { edgesFrom, emptyEdges, emptyFaces, facesFrom } from './entities';
+import { edgesFrom, emptyEdges, emptyFaces, emptyPoints, facesFrom, pointsFrom } from './entities';
 import type { SkpHeader } from './header';
 import { tileSizeOk, type SkpMaterialInfo } from './materials';
 import {
@@ -1655,7 +1655,7 @@ function assemble(
     counts.faces += c.faces.length;
     counts.instances += c.instances.length;
     // 면·모서리 표는 맨 끝에 만든다(장면 마무리가 숨긴 면·모서리에 임시 영구 번호를 붙인다 — finishPages)
-    const ents: SkpEntities = { points: Float64Array.from(c.pos), faces: emptyFaces(), edges: emptyEdges(), instances: c.instances };
+    const ents: SkpEntities = { points: pointsFrom(c.pos), faces: emptyFaces(), edges: emptyEdges(), instances: c.instances };
     if (curves.length) ents.curves = curves;
     if (c.texts.length) ents.texts = c.texts;
     if (c.dimensions.length) ents.dimensions = c.dimensions;
@@ -1706,7 +1706,7 @@ function assemble(
     layers.set(i, l.name);
   });
 
-  const root = built[0] ?? { points: new Float64Array(0), faces: emptyFaces(), edges: emptyEdges(), instances: [] };
+  const root = built[0] ?? { points: emptyPoints(), faces: emptyFaces(), edges: emptyEdges(), instances: [] };
   const model: SkpModel = { materials: matNames, layers, defaultLayer: 0, definitions, root, counts, warnings: [], tags };
   if (dec.folders.length) model.tagFolders = dec.folders;
   const active = L(dec.activeLayer);

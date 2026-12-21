@@ -63,7 +63,7 @@ import type {
 import * as A from './scene-annotations';
 import { AttrPool, PAGE_USE_HIDDEN_GEOMETRY, PAGE_USE_HIDDEN_OBJECTS } from './scene-meta';
 import { cornerNormals, faceUnitNormal } from './scene-smooth';
-import { emptyEdges, emptyFaces, MAP_STRIDE, opt, type SkpFaces } from './entities';
+import { emptyEdges, emptyFaces, emptyPoints, MAP_STRIDE, opt, type SkpFaces } from './entities';
 import { F32, F64, I32, U32, freeTyped } from './grow';
 // 세 값의 길이 — Math.hypot과 비트까지 같은 셈을 인자 배열 없이(51차 앱 사본 → 54차 코어 0.51.0 hypot3)
 import { hypot3 } from 'opencad-viewer3d/math';
@@ -382,15 +382,17 @@ function freePrepared(p: Prepared): void {
 
 /**
  * 다 놓은 정의의 중간 모형 표(정점·면·모서리와 면 무늬 투영) 배열 버퍼를 곧바로 놓는다(freeTyped — GC를 기다리지 않는다).
- * 표의 배열은 모형을 읽을 때 표마다 꼭 맞게 낸 것이라(grow.ts done·Float64Array.from) 다른 표·삼각화·장면과 버퍼를 함께 쓰지 않는다.
+ * 표의 배열은 모형을 읽을 때 표마다 꼭 맞게 낸 것이라(grow.ts done·Float64Array.from) 다른 표·삼각화·장면과 버퍼를 함께 쓰지 않는다(빈 표·빈 정점 좌표만
+ * 함께 쓰는 빈 배열 — 530차, 아래에서 건너뛴다).
  * 놓은 뒤에는 그 표를 쓰지 않는다(releaseModel이 곧바로 빈 표로 바꾼다)
  */
 function freeTables(e: SkpEntities): void {
   freeTyped(e.points);
+  // 530차: 면·모서리가 없는 표는 함께 쓰는 빈 칸이다(entities.ts emptyFaces·emptyEdges) — 놓을 것이 없고, 면 0개 표의 고리 시작 [0]은 다른 표도 쓴다
   const f = e.faces;
-  for (const a of [f.loopStart, f.cornerStart, f.vertex, f.edge, f.normal, f.flags, f.front, f.back, f.layer, f.pid, f.frontMaps?.at, f.frontMaps?.data, f.backMaps?.at, f.backMaps?.data]) freeTyped(a);
+  if (f.length) for (const a of [f.loopStart, f.cornerStart, f.vertex, f.edge, f.normal, f.flags, f.front, f.back, f.layer, f.pid, f.frontMaps?.at, f.frontMaps?.data, f.backMaps?.at, f.backMaps?.data]) freeTyped(a);
   const g = e.edges;
-  for (const a of [g.a, g.b, g.flags, g.layer, g.material, g.pid, g.curve]) freeTyped(a);
+  if (g.length) for (const a of [g.a, g.b, g.flags, g.layer, g.material, g.pid, g.curve]) freeTyped(a);
 }
 
 /**
@@ -2860,7 +2862,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       emptied.add(e);
       // 22차: 비운 표의 배열도 GC를 기다리지 않고 곧바로 놓는다(큰 모형에서 펼치는 동안 놓은 표 180 MB 남짓이 쓰레기로 쌓였다)
       freeTables(e);
-      e.points = new Float64Array(0);
+      e.points = emptyPoints();
       e.faces = emptyFaces();
       e.edges = emptyEdges();
     }

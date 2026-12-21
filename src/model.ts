@@ -24,7 +24,7 @@
  *       2716 투영 방향(f64×3, 종류 2·3), 2717 핀(무늬 위치 도구의 점 — 읽지 않는다)
  */
 
-import { EdgeTableBuilder, emptyEdges, emptyFaces, FaceTableBuilder, type SkpEdges, type SkpFaces } from './entities';
+import { EdgeTableBuilder, emptyEdges, emptyFaces, emptyPoints, FaceTableBuilder, pointsFrom, type SkpEdges, type SkpFaces } from './entities';
 import { F64, I32 } from './grow';
 import type { SkpUnitsMeta } from './meta';
 import { firstFound, TlvReader, type TlvNode } from './tlv';
@@ -1016,7 +1016,7 @@ function readEntities(ctx: Ctx, r: TlvReader, n: TlvNode, tolerant: boolean): Sk
     });
   } finally {
     // 정점 목록 틀이 깨져 묶음을 건너뛰어도 정점 찾기 기록은 좌표를 지닌다
-    points = Float64Array.from(pts);
+    points = pointsFrom(pts);
     rec.points = points;
     rec.done();
   }
@@ -1545,7 +1545,7 @@ export class ModelParse {
     const definitions = this.definitions;
 
     this.phase('geometry');
-    const empty = (): SkpEntities => ({ points: new Float64Array(0), faces: emptyFaces(), edges: emptyEdges(), instances: [] });
+    const empty = (): SkpEntities => ({ points: emptyPoints(), faces: emptyFaces(), edges: emptyEdges(), instances: [] });
     const modelEnts = this.at(this.sections.get(TAG.MODEL_ENTITIES), TAG.ENTITIES);
     let rootEnts = empty();
     if (!modelEnts) note(ctx, '모형 요소(01f6)를 찾지 못했습니다');
