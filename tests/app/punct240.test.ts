@@ -170,7 +170,6 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['`SketchUp 파일을 읽지 못했습니다: ${e instanceof Error', 'dict', 5],
     ['`장면을 만들지 못했습니다: ${e', 'dict'],
     ['`SketchUp 꾸러미(ZIP)가 깨졌습니다: ${found.error}`', 'dict'],
-    ['`스타일 파일이 너무 커서 건너뛰었습니다: ${item.name}`', 'dict'],
     ['`스타일 파일을 읽지 못했습니다: ${item.name}`', 'dict'],
     ['`재질 파일을 읽지 못했습니다: ${item.name}`', 'dict'],
     // 417차: 그릴 수 없어 버린 카메라 수를 해석기 알림 줄에 더하는 꼬리(model.ts·mfcmodel.ts와 같은 틀 「{0} ({1}개)」)
@@ -239,8 +238,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15 — 417차 사전 +1(index.ts 카메라 알림 수 꼬리)
     // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체). 497차 같음 +1(지운 알림 「파일 — 되돌릴 시간」)
     // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들). 509차 사전 +1(먼 모형의 STL을 옮긴 거리). 518차 사전 +1(고른 재질의 수 글)
-    // 527차 사전 −2(너무 큰 파일 글 — 앱 openFile·변환 쪽 admitFile, 크기로 거절하지 않게 되어 줄째 뺌)
-    expect(counts).toEqual({ dict: 54, same: 29, num: 14, file: 18, code: 17 });
+    // 527차 사전 −2(너무 큰 파일 글 — 앱 openFile·변환 쪽 admitFile, 크기로 거절하지 않게 되어 줄째 뺌). 538차 사전 −1(너무 큰 스타일 파일 글 — 크기로 건너뛰지 않게 되어 줄째 뺌)
+    expect(counts).toEqual({ dict: 53, same: 29, num: 14, file: 18, code: 17 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

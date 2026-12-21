@@ -35,7 +35,7 @@ export function coreIssueText(i: Pick<SceneIssue, 'code' | 'count'>): string {
 }
 
 /** 해석기 경고·오류 글에서 꾸러미 항목 이름(재질·스타일 폴더 이름이 든 경로 — 파일 글)이 끝에 붙는 앞 글(src/index.ts·zip.ts·range.ts) */
-const ITEM_HEAD = /(?:스타일 파일이 너무 커서 건너뛰었습니다|스타일 파일을 읽지 못했습니다|재질 파일을 읽지 못했습니다|ZIP 항목이 잘렸습니다|ZIP 지역 머리가 깨졌습니다|지원하지 않는 ZIP 압축 방식 \d+): /;
+const ITEM_HEAD = /(?:스타일 파일을 읽지 못했습니다|재질 파일을 읽지 못했습니다|ZIP 항목이 잘렸습니다|ZIP 지역 머리가 깨졌습니다|지원하지 않는 ZIP 압축 방식 \d+): /;
 
 /**
  * 해석기 까닭 글(던진 오류의 글 — 그 자체가 사전 열쇠·틀 글)을 끝이나 괄호 안에 이어 붙이는 경고 머리(src/index.ts·mfcmodel.ts).

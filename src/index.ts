@@ -25,7 +25,7 @@ import { buildSceneParts, type ScenePbr, type SceneTexture } from './scene';
 import { axesMeta, cameraMeta, edgeColoringFor, locationMeta, pagesMeta, shadowMeta, styleFor, unitsFor } from './scene-meta';
 import { parseStyleXml } from './styles';
 import { blobSource, HEAD_BYTES, readSourceDirectory, SourceItems, type SkpSource } from './range';
-import { findSkpZipItems, readZipItem, readZipItemPartial, runZipReads, runZipReadsAsync, zipItemData, zipSizeHint, type ZipItem, type ZipReads } from './zip';
+import { findSkpZipItems, readZipItem, readZipItemPartial, runZipReads, runZipReadsAsync, zipItemData, type ZipItem, type ZipReads } from './zip';
 
 export { readSkpHeader, type SkpHeader } from './header';
 export { readModelDat, type SkpModel } from './model';
@@ -67,8 +67,6 @@ export const SKP_ZIP_MIN_MAJOR = 21;
  * style.xml 7019·7020)은 모두 빈 꼴·기본값이었다 — 뿌리 셋에 내용이 있으면 model.ts가 읽지 않았다고 경고한다(docs/formats/skp.md)
  */
 export const SKP_MAX_CHECKED_MAJOR = 27;
-/** 꾸러미 style.xml 한 파일 크기 한도 */
-const MAX_STYLE_XML_BYTES = 16 * 1024 * 1024;
 /** 꾸러미의 스타일(styles/<이름>/style.xml)·재질(materials/<폴더>/material.xml) 항목 */
 const STYLE_XML = /^styles\/(.+)\/style\.xml$/;
 const MATERIAL_XML = /^materials\/(.+)\/material\.xml$/;
@@ -656,16 +654,13 @@ function* packageReads(found: FoundZip, st: Start, opts: Pick<SkpOptions, 'textu
     }
     const text = new TextDecoder('utf-8');
     progress(0.1, '재질 읽는 중');
-    // 363차: 스타일 글 한도는 zipSizeHint로(형식상 나올 수 없는 깨진 크기 칸이면 압축 크기 — 전에는 그 값만 보고 멀쩡한 스타일을 건너뛰었다)
-    plan?.(dir.filter((it) => (STYLE_XML.test(it.name) && zipSizeHint(it) <= MAX_STYLE_XML_BYTES) || MATERIAL_XML.test(it.name)));
+    // 538차: 스타일 글은 크기와 상관없이 읽는다(재질 XML과 같게 — 537차). 전에는 16 MiB를 넘으면 「스타일 파일이 너무 커서 건너뛰었습니다」와 함께 버려
+    // 그 스타일의 style.xml 몫(앞면 색·배경·모서리 등)이 빠졌다. 지키는 것도 없었다: 깨진 크기 칸은 풀기가 압축 바이트로 정한 상한(inflate.ts — × 1032 + 1024)이 막고,
+    // 바로 아래 재질 XML은 같은 읽기로 크기를 보지 않는다. 실제 파일 훑기의 style.xml 2,509개는 가장 커도 5,966바이트
+    plan?.(dir.filter((it) => STYLE_XML.test(it.name) || MATERIAL_XML.test(it.name)));
     for (const item of dir) {
       const sm = STYLE_XML.exec(item.name);
       if (sm) {
-        // 한 파일 16 MiB까지(참조 해석기와 같은 한도 — 스타일 글은 보통 수십 KB)
-        if (zipSizeHint(item) > MAX_STYLE_XML_BYTES) {
-          warnings.push(`스타일 파일이 너무 커서 건너뛰었습니다: ${item.name}`);
-          continue;
-        }
         try {
           styles.set(sm[1]!, parseStyleXml(text.decode(yield item)));
         } catch {
