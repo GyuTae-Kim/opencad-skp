@@ -58,11 +58,10 @@ export function readCamera(r: TlvReader, cam: TlvNode, warn: Warn): SkpCamera | 
 
 // ── 위치·그림자·그리기 축 ─────────────────────────────────────────
 
-/** 위치·그림자 글 길이 한도 */
-const PLACE_CHARS = 256;
-
 /**
- * 위치·그림자 6590(참조 해석기와 같은 칸): 크기가 다르거나 수가 아닌 칸은 빠진다(보기 설정이라 모형을 거절하지 않는다)
+ * 위치·그림자 6590(참조 해석기와 같은 칸): 크기가 다르거나 수가 아닌 칸은 빠진다(보기 설정이라 모형을 거절하지 않는다).
+ * 535차: 도시·나라 이름은 길이로 자르지 않는다(전에는 256자에서 자르고 1,024바이트를 넘는 이름은 통째로 버려 정보 탭 「장소」에 끝이나 나라가 없었다 —
+ * 이름·설명 같은 다른 파일 글처럼 꼬리표 바이트 전체. 깨진 길이는 꼬리표 읽기가 묶음 끝에서 이미 막는다)
  */
 export function readShadowInfo(r: TlvReader, rec: TlvNode): SkpShadowInfo {
   const out: SkpShadowInfo = {};
@@ -70,9 +69,8 @@ export function readShadowInfo(r: TlvReader, rec: TlvNode): SkpShadowInfo {
   const t = at(TAG.SHADOW_TIME);
   if (t && t.end - t.start === 4) out.time = r.uint(t)!;
   const text = (tag: number): string | undefined => {
-    const n = at(tag);
-    const v = n && n.end - n.start <= PLACE_CHARS * 4 ? r.str(n) : undefined;
-    return v ? v.slice(0, PLACE_CHARS) : undefined;
+    const v = r.str(at(tag));
+    return v || undefined;
   };
   const city = text(TAG.SHADOW_CITY);
   if (city) out.city = city;

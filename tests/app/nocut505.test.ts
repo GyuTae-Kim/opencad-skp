@@ -22,6 +22,8 @@
  *     두 한도를 뺐다(파일 끝 describe — 해석기만 본다).
  * 529차 (ㅋ) 해석기에 남은 한도 셋: 장면이 다시 보이는 숨긴 개체 정점 200만(넘는 개체는 그 장면에서도 숨은 채)·주석 선분 100만(넘는 주석은 선 없이)·
  *     2020 이하 정의 100만(정의 목록이 넘으면 아무것도 그리지 않고 손상 알림) — 셋을 뺐다(파일 끝 describe — 해석기만 본다).
+ * 535차 (ㅌ) 위치의 도시·나라 이름: 해석기가 256자에서 잘랐고(두 꼴), 2021+는 1,024바이트를 넘는 이름을 통째로 버려 정보 탭 「장소」 줄에 이름 끝이 없거나 나라가 빠졌다 —
+ *     이름 전체를 넘긴다(깨진 길이는 읽기가 이미 파일 끝·꼬리표 끝에서 막는다). 두 꼴 모두.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FOV } from 'opencad-viewer3d/camera';
@@ -201,6 +203,18 @@ function ghostModel(): Model {
         ...row('숨긴 판'),
       ],
     },
+  };
+}
+
+/** 535차: 256자를 넘는 도시(ASCII 322자)와 나라(한글 601자 — UTF-8 1,803바이트, 2021+의 옛 1,024바이트 문턱도 넘음) — 끝 글자가 남는지 보게 「끝」으로 맺는다 */
+const PLACE_CITY = `${'Llanfair'.repeat(40)}-끝`;
+const PLACE_COUNTRY = `${'나라'.repeat(300)}끝`;
+/** 535차: 사각형 하나와 위치·그림자 설정(긴 도시·나라 이름) */
+function placeModel(): Model {
+  return {
+    layers: [{ name: 'Layer0' }],
+    root: { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]] }] },
+    shadow: { time: 1_600_000_000, city: PLACE_CITY, country: PLACE_COUNTRY, lon: 127, lat: 37.5, tz: 9, north: [0, 1, 0], light: 80, dark: 20 },
   };
 }
 
@@ -536,6 +550,27 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
       expect(shown()).toEqual([]);
     },
   );
+
+  it.each([
+    ['2021+', vffOf],
+    ['2020 이하', mfcOf],
+  ] as const)('535차 (ㅌ) %s 꼴: 위치의 도시·나라 이름이 256자를 넘어도 정보 탭 「장소」 줄에 끝까지(2021+ 1,024바이트 넘는 이름도 버리지 않음)', async (_, write) => {
+    const bytes = write(placeModel());
+    const d = createDoc('place.skp', bytes.length, { scene: skpToScene(bytes, { name: 'place.skp', outline: true }), ms: 1 });
+    expect([d.location?.city, d.location?.country]).toEqual([PLACE_CITY, PLACE_COUNTRY]);
+    await a.setDoc(d);
+    a.panel.el.querySelector<HTMLButtonElement>('#ptab-info')!.click();
+    const v = await vi.waitFor(
+      () => {
+        const r = [...a.panel.el.querySelectorAll<HTMLElement>('.prop-row')].find((x) => x.querySelector('.k')?.textContent === '장소');
+        if (!r) throw new Error('정보 탭 「장소」 줄');
+        return r.querySelector<HTMLElement>('.v')!;
+      },
+      { timeout: 5_000, interval: 5 },
+    );
+    const want = `${PLACE_CITY}, ${PLACE_COUNTRY}`;
+    expect([v.textContent?.length, v.textContent, v.title]).toEqual([want.length, want, want]);
+  });
 });
 
 /**
