@@ -4,10 +4,11 @@
  * (ㄴ) 평면이 면 위를 정확히 지날 때(남는 쪽·버리는 쪽·계단), 아무것도 자르지 않을 때, 모두 자를 때
  * (ㄷ) 그룹 안 단면은 그 안쪽만, 여러 단면은 차례로, 열린 형상은 막지 않고 센다
  * (ㄹ) 재질·무늬 좌표·이어 칠한 법선·모서리 선(GLB)
+ * (ㅁ) 쌓은 정육면체(부피를 칸 수로 앎)를 모서리·꼭짓점·면 대각선을 정확히 지나는 평면으로: 한 점에서만 닿는 자리·구멍과 한 줄에 놓인 점·두 단면이 한 모서리에서 만나는 자리
  * 모형은 두 파일 꼴(2021 이후·2020 이하 — tests/twowriters)로 메모리에서 만든다.
  */
 import { describe, expect, it } from 'vitest';
-import type { Scene3d } from 'opencad-viewer3d/types';
+import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { exportScope } from '../../src/app/exportparts';
 import type { MeshCut, MeshScope } from '../../src/app/protocol';
@@ -320,5 +321,117 @@ describe('재질·무늬·법선·모서리 선', () => {
     // 준 장면은 바꾸지 않는다
     expect(scene.meshes.map((m) => m.edges)).toEqual(before);
     expect(scene.meshes.every((m, i) => m.edges === before[i])).toBe(true);
+  });
+});
+
+describe('쌓은 정육면체를 격자를 지나는 평면으로 자르기', () => {
+  const N = 4;
+  type Cells = boolean[];
+  const has = (c: Cells, x: number, y: number, z: number): boolean => x >= 0 && y >= 0 && z >= 0 && x < N && y < N && z < N && c[x + N * (y + N * z)]!;
+  /** 씨앗 하나 → 칸들. 한 모서리·한 꼭짓점에서만 닿는 자리는 채운다(SketchUp 입체는 모서리마다 면이 꼭 둘) */
+  function cellsOf(seed: number): Cells {
+    let s = seed;
+    const c = Array.from({ length: N ** 3 }, () => ((s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) >>> 8) % 100 < 62);
+    const pieces = (v: boolean[], want: boolean): number => {
+      const seen = new Set<number>();
+      let n = 0;
+      for (let i = 0; i < 8; i++) {
+        if (v[i] !== want || seen.has(i)) continue;
+        n++;
+        for (const st = [i]; st.length; ) {
+          const j = st.pop()!;
+          if (seen.has(j)) continue;
+          seen.add(j);
+          for (const b of [1, 2, 4]) if (v[j ^ b] === want) st.push(j ^ b);
+        }
+      }
+      return n;
+    };
+    for (let again = true; again; ) {
+      again = false;
+      for (let k = 0; k < (N + 1) ** 3; k++) {
+        const at8 = Array.from({ length: 8 }, (_, i) => [(k % (N + 1)) - (i & 1), (Math.floor(k / (N + 1)) % (N + 1)) - ((i >> 1) & 1), Math.floor(k / (N + 1) ** 2) - (i >> 2)] as V);
+        const v = at8.map((q) => has(c, ...q));
+        if (pieces(v, true) < 2 && pieces(v, false) < 2) continue;
+        const q = at8.find((p, i) => !v[i] && p.every((x) => x >= 0 && x < N));
+        if (q) again = c[q[0] + N * (q[1] + N * q[2])] = true;
+      }
+    }
+    return c;
+  }
+  /** 겉면 그물(칸 하나 = 10인치) */
+  function sceneOfCells(c: Cells): Scene3d {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (let k = 0; k < N ** 3; k++) {
+      const cell = [k % N, Math.floor(k / N) % N, Math.floor(k / N / N)] as V;
+      if (!c[k]) continue;
+      for (let f = 0; f < 6; f++) {
+        const [ax, up] = [f >> 1, f & 1];
+        const next = [...cell] as V;
+        next[ax]! += up ? 1 : -1;
+        if (has(c, ...next)) continue;
+        const o = positions.length / 3;
+        for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+          const p = [...cell] as V;
+          p[ax]! += up;
+          p[(ax + 1) % 3]! += i!;
+          p[(ax + 2) % 3]! += j!;
+          positions.push(...p.map((x) => 10 * x));
+        }
+        // 대각선은 칸마다 번갈아
+        const t = (k + f) % 2 ? [0, 1, 2, 0, 2, 3] : [1, 2, 3, 1, 3, 0];
+        for (const i of up ? t : [...t].reverse()) indices.push(o + i);
+      }
+    }
+    const mesh: Mesh3d = { id: 'm', name: '것', positions: Float32Array.from(positions), indices: Uint32Array.from(indices), color: [1, 1, 1, 1], capGroup: 'g' };
+    return { name: 'm', units: 'inch', meshes: [mesh], lines: [] } as unknown as Scene3d;
+  }
+  /** n·p ≤ d인 부피(칸³): 정육면체마다 모서리로 잘린 삼각뿔을 넣고 뺀다 */
+  const below = (c: Cells, n: V, d: number): number => {
+    const w = n.filter((x) => x).map(Math.abs);
+    const top = [1, 1, 2, 6][w.length]! * w.reduce((a, b) => a * b, 1);
+    let sum = 0;
+    c.forEach((on, k) => {
+      if (!on) return;
+      const cell = [k % N, Math.floor(k / N) % N, Math.floor(k / N / N)];
+      const h = d - n.reduce((s, x, i) => s + x * cell[i]! + Math.min(0, x), 0);
+      for (let m = 0; m < 1 << w.length; m++) {
+        const x = w.reduce((s, v, i) => (m & (1 << i) ? s - v : s), h);
+        const odd = w.reduce((s, _, i) => (m & (1 << i) ? -s : s), 1);
+        sum += (odd * Math.max(0, x) ** w.length) / top;
+      }
+    });
+    return sum;
+  };
+  const cutCells = (scene: Scene3d, planes: readonly (readonly [V, number])[]): Solid =>
+    measure(scene, { parts: [[0, null]], hidden: 0, meshes: 1, triangles: scene.meshes[0]!.indices!.length / 3, cuts: planes.map(([n, d]) => ({ normal: n, offset: 10 * d, node: -1 })) });
+  const flip = ([n, d]: readonly [V, number]): [V, number] => [n.map((x) => -x) as V, -d];
+  const PLANES: readonly (readonly [V, number])[] = [[[1, 1, 1], 6], [[1, 1, 0], 4], [[0, 0, 1], 2], [[1, 0, -1], 0], [[1, -1, 2], 5], [[0, 2, 1], 6.5]];
+
+  it('한 단면: 부피가 셈과 같고 어디도 새지 않는다', () => {
+    const bad: string[] = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const c = cellsOf(seed * 7919);
+      const scene = sceneOfCells(c);
+      for (const p of PLANES) {
+        const s = cutCells(scene, [p]);
+        if (Math.abs(s.volume - 1000 * below(c, ...p)) > 0.5 || s.gaps || s.open) bad.push(`${seed} ${p} ${s.volume} ${1000 * below(c, ...p)} ${s.gaps}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('두 단면이 모서리에서 만나도 네 조각의 부피 합이 온전한 모양과 같다', () => {
+    const bad: string[] = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const c = cellsOf(seed * 7919);
+      const scene = sceneOfCells(c);
+      for (const [a, b] of [[PLANES[3]!, PLANES[2]!], [PLANES[4]!, PLANES[3]!], [PLANES[1]!, [UP, 1]]] as const) {
+        const sum = [[a, b], [flip(a), b], [a, flip(b)], [flip(a), flip(b)]].reduce((v, l) => v + cutCells(scene, l as [V, number][]).volume, 0);
+        if (Math.abs(sum - 1000 * c.filter((x) => x).length) > 0.5) bad.push(`${seed} ${a} | ${b}: ${sum}`);
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });

@@ -6,6 +6,7 @@
  * - 닫힌 입체(해석기가 닫힌 껍질로 가린 것 — Mesh3d.capGroup)는 잘린 자리를 막아 다시 닫힌 입체로 둔다(3D 프린팅·부피). 막는 단위는 그룹·컴포넌트 하나(그 안에 바로 든 면)다.
  *   그 면들이 모두 범위에 들 때만 막고, 열린 형상은 잘린 채 두고 수를 센다(open).
  * - 막는 면의 꼭짓점은 잘린 옆면의 꼭짓점과 같은 점을 모두 쓴다(가운데 점을 건너뛰면 이어지는 곳에 틈이 생긴다).
+ *   두 단면이 같은 모서리를 정확히 지날 때만 그 변이 한쪽에서 나뉘어 폭 0의 이음매가 남는다(부피는 맞다).
  * - 평면에 딱 놓인 면: 입체가 남는 쪽에 있으면 그 면을 그대로 두고, 버리는 쪽에 있으면 버린다. 화면에는 버린 입체의 바닥이 얇은 판으로 남아 보일 수 있지만 파일에는 두께 없는 판을 남기지 않는다.
  * - 모서리 선을 넣을 때는 선도 자르고, 잘린 자리의 테두리를 더한다(화면의 단면 테두리).
  */
@@ -26,7 +27,7 @@ class Weld {
   readonly p: P2[] = [];
   readonly world: V3[] = [];
   private readonly cells = new Map<string, number[]>();
-  constructor(private readonly tol: number) {}
+  constructor(readonly tol: number) {}
   id(q: P2, world: V3): number {
     const c = 2 * this.tol;
     const x = Math.floor(q[0] / c), y = Math.floor(q[1] / c);
@@ -63,6 +64,12 @@ const toggle = (r: Rim, a: number, b: number): void => {
 };
 
 const area2 = (a: P2, b: P2): number => a[0] * b[1] - b[0] * a[1];
+/** 고리 넓이의 두 배 */
+const twice = (ids: readonly number[], p: readonly P2[]): number => {
+  const o = p[ids[0]!]!;
+  const at = (k: number): P2 => [p[ids[k % ids.length]!]![0] - o[0], p[ids[k % ids.length]!]![1] - o[1]];
+  return Math.abs(ids.reduce((s, _, k) => s + area2(at(k), at(k + 1)), 0));
+};
 /** 선분 묶음 안쪽인가(홀짝) */
 function inside(q: P2, segs: Iterable<readonly [P2, P2]>): boolean {
   let on = false;
@@ -70,30 +77,78 @@ function inside(q: P2, segs: Iterable<readonly [P2, P2]>): boolean {
   return on;
 }
 
-/** 모서리들을 점이 겹치지 않는 고리로 잇는다. 끝이 열린 곳이 있으면 null */
-function trace(edges: readonly [number, number][]): number[][] | null {
+/** a → b 변 위에(tol 안) 놓인 점을 a에서 가까운 차례로 찾는 함수. ids: 볼 점들 */
+function onEdge(ids: readonly number[], p: readonly P2[], tol: number): (a: number, b: number) => number[] {
+  const sorted = [...new Set(ids)].sort((i, j) => p[i]![0] - p[j]![0]);
+  return (a, b) => {
+    const [x, y] = p[a]!;
+    const d: P2 = [p[b]![0] - x, p[b]![1] - y];
+    const l = Math.hypot(...d);
+    const far = (i: number): number => ((p[i]![0] - x) * d[0] + (p[i]![1] - y) * d[1]) / l;
+    const [from, to] = [Math.min(x, x + d[0]) - tol, Math.max(x, x + d[0]) + tol];
+    let k = 0;
+    for (let hi = sorted.length; k < hi; ) {
+      const m = (k + hi) >> 1;
+      if (p[sorted[m]!]![0] < from) k = m + 1;
+      else hi = m;
+    }
+    const out: number[] = [];
+    for (; k < sorted.length && p[sorted[k]!]![0] <= to; k++) {
+      const i = sorted[k]!;
+      if (i !== a && i !== b && Math.abs(area2(d, [p[i]![0] - x, p[i]![1] - y])) <= tol * l && far(i) > 0 && far(i) < l) out.push(i);
+    }
+    return out.sort((i, j) => far(i) - far(j));
+  };
+}
+
+/** 앞 단면이 지난 모서리를 다시 지나면 테두리의 모서리가 서로 걸쳐 놓인다 — 점마다 나눠 겹친 자리를 지운다 */
+function settle(r: Rim): void {
+  const list = [...r.edges.values()];
+  const on = onEdge(list.flat(), r.weld.p, r.weld.tol);
+  for (const [a, b] of list) {
+    const chain = on(a, b);
+    if (!chain.length) continue;
+    toggle(r, a, b);
+    [a, ...chain].forEach((i, k) => toggle(r, i, chain[k] ?? b));
+  }
+}
+
+/**
+ * 모서리들을 고리로 잇는다. 끝이 열린 곳이 있으면 null.
+ * 모서리가 넷 이상 모이는 점(두 자리가 그 점에서만 닿는다)에서는 안쪽을 함께 끼고 있는 두 모서리를 잇는다 — 아무렇게나 이으면 고리끼리 엇갈려 안팎을 가릴 수 없다.
+ * 그래서 테두리에 한 점으로 닿은 구멍은 테두리와 한 고리가 된다(그 점을 두 번 지난다). 떼어 구멍으로 주면 earcut이 잇지 못하고 메우는 때가 있다
+ */
+function trace(edges: readonly [number, number][], p: readonly P2[]): number[][] | null {
   const at = new Map<number, number[]>();
   edges.forEach((e, k) => e.forEach((v) => at.set(v, [...(at.get(v) ?? []), k])));
   for (const l of at.values()) if (l.length % 2) return null;
+  const segs = edges.map(([a, b]) => [p[a]!, p[b]!] as const);
+  for (const [v, l] of at) {
+    if (l.length < 4) continue;
+    const way = (k: number): P2 => {
+      const o = p[edges[k]![0] === v ? edges[k]![1] : edges[k]![0]]!;
+      return [o[0] - p[v]![0], o[1] - p[v]![1]];
+    };
+    l.sort((a, b) => Math.atan2(way(a)[1], way(a)[0]) - Math.atan2(way(b)[1], way(b)[0]));
+    // 첫 모서리의 왼쪽이 안쪽인가: inside는 +x 쪽(가로 모서리면 위쪽)을 본다
+    const [a, b] = segs[l[0]!]!;
+    const [dx, dy] = way(l[0]!);
+    const on = inside([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], segs.filter((_, k) => k !== l[0]));
+    if (on !== (dy < 0 || (dy === 0 && dx > 0))) l.push(l.shift()!);
+  }
   const used = new Uint8Array(edges.length);
   const out: number[][] = [];
   edges.forEach(([first, second], k0) => {
     if (used[k0]) return;
     used[k0] = 1;
     const path = [first];
-    const where = new Map([[first, 0]]);
-    for (let v = second; ; ) {
-      const was = where.get(v);
-      if (was !== undefined) {
-        // 지나온 점으로 돌아왔다: 그 사이를 고리로 떼고 그 점에서 이어 간다
-        const loop = path.splice(was);
-        for (const x of loop) where.delete(x);
-        out.push(loop);
-        if (!path.length) return;
-      }
-      where.set(v, path.length);
+    out.push(path);
+    for (let v = second, k = k0; ; ) {
+      const l = at.get(v)!;
+      k = l[l.indexOf(k) ^ 1]!;
+      // 처음 모서리로 돌아왔다
+      if (used[k]) return;
       path.push(v);
-      const k = at.get(v)!.find((x) => !used[x])!;
       used[k] = 1;
       v = edges[k]![0] === v ? edges[k]![1] : edges[k]![0];
     }
@@ -101,14 +156,14 @@ function trace(edges: readonly [number, number][]): number[][] | null {
   return out;
 }
 
-/** 고리들(홀짝으로 안팎을 가림) → 삼각형. 고리의 점을 모두 쓴다 */
-function fill(loops: readonly number[][], p: readonly P2[]): number[] {
+/** 고리들(홀짝으로 안팎을 가림) → 삼각형. 고리의 점을 모두 쓴다. 넓이가 고리와 맞지 않으면 null */
+function fill(loops: readonly number[][], p: readonly P2[], tol: number): number[] | null {
   const rings = loops
     .map((ids) => {
       const xs = ids.map((i) => p[i]![0]), ys = ids.map((i) => p[i]![1]);
       const lo = (v: number[]): number => v.reduce((a, b) => Math.min(a, b));
       const hi = (v: number[]): number => v.reduce((a, b) => Math.max(a, b));
-      return { ids, size: Math.abs(ids.reduce((s, i, k) => s + area2(p[i]!, p[ids[(k + 1) % ids.length]!]!), 0)), box: [lo(xs), lo(ys), hi(xs), hi(ys)] as const, holes: [] as number[][], depth: 0, up: -1 };
+      return { ids, size: twice(ids, p), box: [lo(xs), lo(ys), hi(xs), hi(ys)] as const, holes: [] as number[][], depth: 0, up: -1 };
     })
     .sort((a, b) => b.size - a.size);
   const segs = rings.map((r) => r.ids.map((i, k) => [p[i]!, p[r.ids[(k + 1) % r.ids.length]!]!] as const));
@@ -129,46 +184,34 @@ function fill(loops: readonly number[][], p: readonly P2[]): number[] {
     if (r.depth % 2) continue;
     const list = [r.ids, ...r.holes];
     const ids = list.flat();
-    const next = new Int32Array(ids.length);
-    const prev = new Int32Array(ids.length);
     const starts: number[] = [];
     let at = 0;
     for (const l of list) {
       starts.push(at);
-      l.forEach((_, k) => {
-        next[at + k] = at + ((k + 1) % l.length);
-        prev[at + ((k + 1) % l.length)] = at + k;
-      });
       at += l.length;
     }
-    const tri = earcut(ids.flatMap((i) => p[i]!), starts.slice(1), 2);
-    for (const i of whole(tri, next, prev)) out.push(ids[i]!);
+    const tri = earcut(ids.flatMap((i) => p[i]!), starts.slice(1), 2).map((i) => ids[i]!);
+    const want = list.reduce((s, l) => s + (l === r.ids ? 1 : -1) * twice(l, p), 0);
+    let got = 0;
+    for (let k = 0; k < tri.length; k += 3) got += twice(tri.slice(k, k + 3), p);
+    // 점들은 tol까지 어림이라 둘레만큼은 어긋날 수 있다
+    const around = list.reduce((s, l) => l.reduce((n, i, k) => n + Math.hypot(p[i]![0] - p[l[(k + 1) % l.length]!]![0], p[i]![1] - p[l[(k + 1) % l.length]!]![1]), s), 0);
+    if (Math.abs(got - want) > 1e-6 * r.size + 2 * tol * around) return null;
+    for (const i of whole(tri, list, p, tol)) out.push(i);
   }
   return out;
 }
 
 /**
- * earcut은 구멍을 잇는 곳에서 한 줄에 놓인 점을 뺀다. 빠진 점이 있는 변을 가진 삼각형을 그 점들로 나눈다
+ * earcut은 한 줄에 놓인 점을 뺀다(고리의 변 위든, 구멍을 잇는 변 위든). 맞은편이 없는 변 가운데 고리의 변이 아닌 것을 그 위에 놓인 점들로 나눈다
  * (옆면은 그 점에서 나뉘어 있어, 빼면 맞닿은 변이 서로 달라 닫힌 입체가 되지 않는다)
  */
-function whole(tri: readonly number[], next: Int32Array, prev: Int32Array): number[] {
-  const n = next.length;
-  const used = new Uint8Array(n);
-  for (const i of tri) used[i] = 1;
-  if (used.every((u) => u)) return [...tri];
+function whole(tri: readonly number[], loops: readonly number[][], p: readonly P2[], tol: number): number[] {
+  const way = (a: number, b: number): number => a * 0x4000000 + b;
+  const rim = new Set(loops.flatMap((l) => l.map((i, k) => edgeKey(i, l[(k + 1) % l.length]!))));
   const has = new Set<number>();
-  for (let k = 0; k < tri.length; k += 3) for (let j = 0; j < 3; j++) has.add(tri[k + j]! * n + tri[k + ((j + 1) % 3)]!);
-  /** a → b 변이 건너뛴 점들(고리를 따라) */
-  const skipped = (a: number, b: number): number[] | null => {
-    if (has.has(b * n + a)) return null;
-    for (const step of [next, prev]) {
-      const chain: number[] = [];
-      let i = step[a]!;
-      for (; i !== b && !used[i]; i = step[i]!) chain.push(i);
-      if (i === b && chain.length) return chain;
-    }
-    return null;
-  };
+  for (let k = 0; k < tri.length; k += 3) for (let j = 0; j < 3; j++) has.add(way(tri[k + j]!, tri[k + ((j + 1) % 3)]!));
+  const on = onEdge(loops.flat(), p, tol);
   const out: number[] = [];
   const todo: V3[] = [];
   for (let k = 0; k < tri.length; k += 3) todo.push([tri[k]!, tri[k + 1]!, tri[k + 2]!]);
@@ -176,11 +219,14 @@ function whole(tri: readonly number[], next: Int32Array, prev: Int32Array): numb
     let split = false;
     for (let j = 0; j < 3 && !split; j++) {
       const [a, b, c] = [t[j]!, t[(j + 1) % 3]!, t[(j + 2) % 3]!];
-      const chain = skipped(a, b);
-      if (!chain) continue;
+      const chain = rim.has(edgeKey(a, b)) || has.has(way(b, a)) ? [] : on(a, b);
+      if (!chain.length) continue;
       split = true;
-      for (const i of chain) used[i] = 1;
-      [a, ...chain].forEach((i, k) => todo.push([i, chain[k] ?? b, c]));
+      [a, ...chain].forEach((i, k) => {
+        const to = chain[k] ?? b;
+        todo.push([i, to, c]);
+        for (const e of [way(i, to), way(to, c), way(c, i)]) has.add(e);
+      });
     }
     if (!split) out.push(...t);
   }
@@ -243,7 +289,7 @@ export function cutScene(scene: Scene3d, scope: MeshScope, name = '잘린 면'):
   const rimWires = new Map<string, Wire>();
   const open = new Set<string>();
   const all = readTree(scene);
-  for (const cut of scope.cuts ?? []) {
+  for (const [nth, cut] of (scope.cuts ?? []).entries()) {
     const size = Math.hypot(...cut.normal);
     const n = cut.normal.map((v) => v / size) as V3;
     const off = cut.offset / size;
@@ -359,14 +405,16 @@ export function cutScene(scene: Scene3d, scope: MeshScope, name = '잘린 면'):
       }
       const p = r.weld.p;
       keepFlats(r);
+      if (nth) settle(r);
       const edges = [...r.edges.values()];
-      const loops = trace(edges);
+      const loops = trace(edges, p);
       if (!loops) {
         open.add(String(r.node));
         continue;
       }
-      const tri = fill(loops, p);
-      if (!tri.length) continue;
+      const tri = fill(loops, p, eps);
+      if (!tri) open.add(String(r.node));
+      if (!tri?.length) continue;
       // 남은 면이 도는 방향의 반대로 감아야 이어진다(바깥을 보는 입체면 막은 면은 버린 쪽을 본다)
       const turn = edges.reduce((s, [a, b]) => s + area2(p[a]!, p[b]!), 0);
       const mine = tri.reduce((s, _, k) => (k % 3 ? s : s + area2(p[tri[k]!]!, p[tri[k + 1]!]!) + area2(p[tri[k + 1]!]!, p[tri[k + 2]!]!) + area2(p[tri[k + 2]!]!, p[tri[k]!]!)), 0);
@@ -497,7 +545,7 @@ function keepFlats(r: Rim): void {
     }
   });
   const p = r.weld.p;
-  const size = (ids: readonly number[]): number => Math.abs(area2(p[ids[0]!]!, p[ids[1]!]!) + area2(p[ids[1]!]!, p[ids[2]!]!) + area2(p[ids[2]!]!, p[ids[0]!]!));
+  const size = (ids: readonly number[]): number => twice(ids, p);
   const best = new Map<number, number>();
   r.flats.forEach(({ ids }, i) => {
     const k = root(i);
@@ -507,8 +555,11 @@ function keepFlats(r: Rim): void {
   const segs = [...r.edges.values()].map(([a, b]) => [p[a]!, p[b]!] as const);
   const keep = new Set<number>();
   for (const [k, i] of best) {
-    const c = r.flats[i]!.ids.map((x) => p[x]!);
-    if (inside([(c[0]![0] + c[1]![0] + c[2]![0]) / 3, (c[0]![1] + c[1]![1] + c[2]![1]) / 3], segs)) keep.add(k);
+    const c = r.flats[i]!.ids.map((x) => p[x]!) as [P2, P2, P2];
+    // 넓이가 없는 것(한 줄에 놓인 세 점)은 안팎을 가릴 수 없고, 남기면 막을 수 없는 틈이 된다
+    const long = c.reduce((l, a, j) => Math.max(l, Math.hypot(a[0] - c[(j + 1) % 3]![0], a[1] - c[(j + 1) % 3]![1])), 0);
+    if (size(r.flats[i]!.ids) <= 2 * r.weld.tol * long) continue;
+    if (inside([(c[0][0] + c[1][0] + c[2][0]) / 3, (c[0][1] + c[1][1] + c[2][1]) / 3], segs)) keep.add(k);
   }
   r.flats.forEach(({ slice, tri, ids }, i) => {
     if (!keep.has(root(i))) return;
