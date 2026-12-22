@@ -187,7 +187,7 @@ interface Inner {
   root: HTMLElement;
   vcb: { el: HTMLElement; shown: boolean };
   stick: { el: HTMLElement };
-  els: { themeBtn: HTMLButtonElement; resizer: HTMLElement; workspace: HTMLElement; camBar: HTMLElement; viewHost: HTMLElement };
+  els: { themeBtn: HTMLButtonElement; resizer: HTMLElement; workspace: HTMLElement; camBar: HTMLElement; sceneTabs: HTMLElement; viewHost: HTMLElement };
   panelOpen: boolean;
   flying: boolean;
   walkGravity: boolean;
@@ -423,6 +423,57 @@ describe('263차: 실제 앱 — 작업하는 도중 화면 크기가 바뀌어�
       a.setWalk(false);
       a.closeCamBar();
       Reflect.deleteProperty(bar, 'offsetHeight');
+      setScreen(WIDE);
+    }
+    expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+
+  it('544차 조이스틱: 장면 탭을 덮지 않는다 — 가로는 띠 왼쪽 옆, 좁은 화면은 안내 글을 접고 줄이며, 자리가 없으면 숨었다가 시트를 내리면 다시 보인다', () => {
+    const { camBar: bar, sceneTabs: tabs } = a.els;
+    const stage = a.stick.el.parentElement!;
+    // 3D 보기 칸 [폭, 높이], 장면 탭은 위 8~52px, 띠는 164px(안내 글을 접으면 122px, 조이스틱 옆이면 120px)
+    let box = [844, 269];
+    const fake: [HTMLElement, string, () => number][] = [
+      [stage, 'clientWidth', () => box[0]!],
+      [stage, 'clientHeight', () => box[1]!],
+      [tabs, 'offsetTop', () => 8],
+      [tabs, 'offsetHeight', () => 44],
+      [bar, 'offsetHeight', () => (bar.classList.contains('tight') ? 122 : bar.classList.contains('beside') ? 120 : 164)],
+    ];
+    for (const [el, k, get] of fake) Object.defineProperty(el, k, { configurable: true, get });
+    const wasHidden = tabs.hidden;
+    tabs.hidden = false;
+    /** 꼴: 띠 표시 · 아래에서 · 지름(숨으면 「숨음」) — 보이면 조이스틱 위 끝이 탭 아래 8px보다 낮아야 한다 */
+    const look = (): string => {
+      const el = a.stick.el;
+      if (el.hidden) return `${[...bar.classList].filter((c) => c === 'beside' || c === 'tight').join('')} 숨음`;
+      const [bottom, size] = [parseFloat(el.style.bottom), parseFloat(el.style.height)];
+      expect.soft(box[1]! - bottom - size, '조이스틱 위 끝 ≥ 장면 탭 아래 + 8px').toBeGreaterThanOrEqual(60);
+      expect.soft(el.style.width).toBe(el.style.height);
+      return `${[...bar.classList].filter((c) => c === 'beside' || c === 'tight').join('') || '띠 위'} ${bottom} ${size}`;
+    };
+    const sheet = (h: number): string => {
+      box = [390, h];
+      a.applyLayout();
+      return look();
+    };
+    try {
+      setScreen(LANDSCAPE);
+      a.setWalk(true);
+      expect(look(), '휴대폰 가로').toBe('beside 10 112');
+      setScreen(PORTRAIT);
+      expect([725, 392, 330, 280, 150].map(sheet), '시트를 올림').toEqual(['띠 위 186 112', '띠 위 186 112', 'tight 144 112', 'tight 144 76', 'tight 숨음']);
+      expect([280, 725].map(sheet), '시트를 내림').toEqual(['tight 144 76', '띠 위 186 112']);
+      // 숨은 동안 걷기를 끄면 시트를 내려도 다시 나오지 않는다
+      sheet(150);
+      a.setWalk(false);
+      sheet(725);
+      expect([a.stick.el.hidden, bar.className]).toEqual([true, 'measure-bar cam-bar']);
+    } finally {
+      a.setWalk(false);
+      a.closeCamBar();
+      tabs.hidden = wasHidden;
+      for (const [el, k] of fake) Reflect.deleteProperty(el, k);
       setScreen(WIDE);
     }
     expect([frameErrors, uncaught]).toEqual([[], []]);

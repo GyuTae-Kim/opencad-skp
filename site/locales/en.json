@@ -129,6 +129,7 @@
   "OBJ에는 재질·태그마다 이름 묶음(o 줄)이 들어가 3D 프로그램에서 나눠 고를 수 있습니다. 그룹·컴포넌트 이름은 들어가지 않고, 색·재질 파일(MTL)은 만들지 않습니다.": "OBJ holds a named group (an o line) for each material and tag, so they can be selected separately in 3D programs. Group and component names are not included, and no color or material file (MTL) is created.",
   "SketchUp에서 숨긴 형상·숨긴 개체와 숨긴 태그의 형상은 SKP 뷰어에서 처음 열었을 때처럼 넣지 않습니다.": "Hidden geometry, hidden objects and geometry on hidden tags in SketchUp are left out, just as when the file is first opened in the SKP Viewer.",
   "모형에 놓은 그림(이미지)도 넣지 않습니다. SketchUp의 STL 내보내기처럼 면과 그룹·컴포넌트만 담습니다.": "Images placed in the model are left out too. Like SketchUp's own STL export, only faces, groups and components are written.",
+  "단면으로 잘라 둔 채 저장한 모형도 자르지 않고 통째로 넣습니다. 뷰어에서 단면에 잘려 보이지 않는 쪽도 들어갑니다.": "A model saved with an active section is written whole, without the cut. The side that the section hides in the viewer is included too.",
   "스케치업 파일을 STL로 바꾸려면 어떻게 하나요?": "How do you convert a SketchUp file to STL?",
   "「파일 고르기」로 .skp 파일을 고르거나 이 화면에 끌어다 놓으면 파일마다 STL을 만듭니다. 다 되면 「내려받기」를 누르세요. SketchUp이나 확장 프로그램이 없어도 됩니다.": "Pick .skp files with “Choose files”, or drag them onto this page, and an STL is created for each file. When it is done, press “Download file”. You do not need SketchUp or any extension.",
   "어느 SketchUp 판에서 저장한 파일을 넣을 수 있나요?": "Files from which SketchUp versions can be added?",

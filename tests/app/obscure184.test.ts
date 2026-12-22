@@ -95,6 +95,7 @@ describe('카메라 띠와 측정값 칸(184차 — WCAG 2.4.11)', () => {
     expect(place.indexOf('liftAbove')).toBeGreaterThan(place.indexOf('this.vcb.show(show)'));
     const cam = body('refreshCamBar');
     expect(cam).toMatch(/this\.vcb\.liftAbove\(e\.camBar\)/);
-    expect(cam).toMatch(/this\.stick\.el\.style\.bottom/);
+    // 544차: 조이스틱 자리는 joystick.ts place가 정한다(resize263 시험)
+    expect(cam).toMatch(/this\.stick\?\.place\(e\.camBar, e\.sceneTabs\)/);
   });
 });

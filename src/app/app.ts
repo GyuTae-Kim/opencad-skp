@@ -3251,8 +3251,8 @@ export class SkpViewerApp implements PanelHost {
         ),
       );
     }
-    // 조이스틱은 카메라 띠 위에(띠 높이는 화면 폭·글 줄 수에 따라 다르다 — 글을 바꾼 뒤에 잰다). 넓은 화면 측정값 칸도(184차 — vcb.ts liftAbove)
-    if (this.stick && !this.stick.el.hidden) this.stick.el.style.bottom = `${(e.camBar.hidden ? 0 : e.camBar.offsetHeight) + 22}px`;
+    // 조이스틱은 카메라 띠 위에(joystick.ts place). 넓은 화면 측정값 칸도(184차 — vcb.ts liftAbove)
+    this.stick?.place(e.camBar, e.sceneTabs);
     this.vcb.liftAbove(e.camBar);
   }
 
@@ -3560,6 +3560,7 @@ export class SkpViewerApp implements PanelHost {
     const h0 = this.els.viewHost.clientHeight;
     this.panelOpen = on;
     this.refreshChrome();
+    this.stick?.place(this.els.camBar, this.els.sceneTabs);
     // 닫으면 패널(또는 가르개) 안 초점은 패널 단추로(44차 — 패널 닫기 단추와 함께 사라졌다)
     if (!on) focusIfLost(this.els.panelBtn);
     // 507차: 패널을 닫은 채 3D에서 고른 줄도 열 때 보이게(숨은 동안은 굴리지 못한다)
@@ -3631,6 +3632,8 @@ export class SkpViewerApp implements PanelHost {
     // 가르개 값(접근성 — 초점 받는 separator는 값이 있어야 한다): 넓은 화면은 패널 폭(px, 세로 가르개), 좁은 화면은 시트 높이(%, 가로)
     const r = this.els?.resizer;
     if (!r) return;
+    // 544차: 시트·패널 크기가 바뀌면 걷기 조이스틱도 새 자리에
+    this.stick?.place(this.els.camBar, this.els.sceneTabs);
     const vw = window.innerWidth;
     const [now, min, max, unit] = this.narrow
       ? [clampSheetFraction(f ?? SHEET_DEFAULT, wsH) * 100, clampSheetFraction(0, wsH) * 100, clampSheetFraction(1, wsH) * 100, '%']

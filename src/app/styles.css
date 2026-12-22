@@ -1722,6 +1722,18 @@ button.scene-card.sel {
   gap: 6px;
 }
 
+/* 544차: 최소 글꼴 20px·독일어면 배지 둘과 수가 줄보다 넓어 구성 탭이 가로로 굴려졌다 — 이름이 먼저 다 줄고, 그래도 넘치면 배지가 준다 */
+.trow .name {
+  flex-shrink: 1000;
+}
+
+.trow .chip {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 .twisty,
 .twisty-space {
   display: flex;
@@ -2152,7 +2164,22 @@ button.scene-card.sel {
   color: var(--accent-fg);
 }
 
-/* 휴대폰 걷기 조이스틱: 왼쪽 아래(카메라 띠 위) */
+/* 544차: 걷기 조이스틱 자리가 모자랄 때(joystick.ts place) — 휴대폰 가로는 띠를 조이스틱 오른쪽으로, 좁은 화면은 안내 글을 접는다 */
+.cam-bar.beside {
+  left: 136px;
+  max-width: calc(100% - 144px);
+  transform: none;
+}
+
+.cam-bar.tight .mb-sub {
+  display: none;
+}
+
+.cam-bar .fov-label {
+  flex: none;
+}
+
+/* 휴대폰 걷기 조이스틱: 왼쪽 아래(카메라 띠 위 — 자리와 크기는 joystick.ts place) */
 .walk-stick {
   position: absolute;
   left: 16px;
@@ -2753,6 +2780,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
   .print-sheet {
     display: block;
+  }
+
+  /* 544차: 배경까지 찍는 인쇄(「배경 그래픽」·PDF로 저장)에서 그림 아래 빈자리가 앱 바탕색(회색)으로 찍혔다 — 인쇄 쪽은 흰 종이 */
+  html:has(> body > .print-sheet),
+  body:has(> .print-sheet) {
+    background: #fff;
   }
 
   .print-sheet img {
