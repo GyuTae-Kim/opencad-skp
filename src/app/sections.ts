@@ -6,6 +6,7 @@ import type { Scene3d, SectionItem, SectionPlane, Viewer3d } from 'opencad-viewe
 import type { SkpSectionPlaneMeta } from '../meta';
 import { MAX_SECTION_PLANES, sectionIndexOfId, type SkpDoc } from './doc';
 import { triangleCount } from './faces';
+import type { MeshCut } from './protocol';
 import { isAncestor, isSplit, nodeItemIds, nodeRanges, type TreeView } from './tree';
 
 /**
@@ -76,6 +77,10 @@ export function sectionScopes(
     return { normal: s.normal, offset: s.offset, scope: node >= 0 && t ? (n: number): boolean => n === node || (n >= 0 && isAncestor(t, node, n)) : null };
   });
 }
+
+/** 560차: 켜진 단면을 「3D 파일 저장」의 자르기로(convert/cut.ts). 뒤집기는 코어의 normal·offset에 들어 있다 */
+export const meshCuts = (v: Pick<Viewer3d, 'sections'>, d: Pick<SkpDoc, 'sectionPlanes'>): MeshCut[] =>
+  v.sections.map((s) => ({ normal: [s.normal[0], s.normal[1], s.normal[2]], offset: s.offset, node: d.sectionPlanes.find((p) => p.index === sectionIndexOfId(s.id))?.node ?? -1 }));
 
 /** 「단면 기호 보기」를 켜고 끄거나 장면이 바꾸면 켜져 있는 파일 단면의 반투명 평면을 맞춘다(축 단면은 그대로) */
 export function syncSectionPlanes(v: Pick<Viewer3d, 'sections' | 'setSectionOptions'>, d: Pick<SkpDoc, 'sectionPlanes' | 'showSectionPlanes'>): void {

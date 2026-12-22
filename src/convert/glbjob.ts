@@ -16,8 +16,10 @@ import type { SkpTextureInfo } from '../index';
 import { isOutOfMemory } from '../oom';
 import type { SkpMaterialStat } from '../scene';
 import { dropPbrMaps, dropTexture, prepareSceneTextures } from '../worker/textures';
+import { flattenPerspective } from './bend';
 import { type GlbImage, mapKeys, sceneToGlb } from './glb';
-import { checkScope, meshNotes, meshRefusal, modelUnitOf, WRITE_SHARE } from './meshjob';
+import { triCount } from './meshfile';
+import { checkScope, hiddenTriangles, meshNotes, meshRefusal, modelUnitOf, WRITE_SHARE } from './meshjob';
 
 /** 푼 그림 → PNG 바이트(보통 방향) */
 async function toPng(bmp: ImageBitmap): Promise<Uint8Array> {
@@ -136,17 +138,26 @@ async function glbImages(scene: Scene3d, parts: SceneParts): Promise<Map<string,
   return out;
 }
 
-/** 장면 → GLB(meshjob.ts sceneToMeshFile과 같은 결과 꼴). 준 장면은 그대로 둔다(무늬 손질은 사본에). scope: 앱 화면에서 고른 범위(559차) */
-export async function sceneToGlbFile(from: Scene3d, name: string, progress: (fraction: number, stage: string) => void = () => {}, names?: ObjNames, scope?: MeshScope): Promise<MeshResult> {
+/** 560차: 파일을 막 열었을 때 보이는 것에 모서리 선까지(변환 쪽) — 앱에서 막 연 파일을 그대로 저장할 때와 같은 범위 */
+const openingScope = (s: Scene3d): MeshScope => ({ parts: openingParts(s, true, true), edges: true, hidden: hiddenTriangles(s), meshes: s.meshes.length, triangles: s.meshes.reduce((n, m) => n + triCount(m), 0) });
+
+/** 장면 → GLB(meshjob.ts sceneToMeshFile과 같은 결과 꼴). 준 장면은 그대로 둔다(무늬 손질은 사본에). scope: 앱 화면에서 고른 범위(559차), edges: 범위 없이 모서리 선도(560차 변환 쪽) */
+export async function sceneToGlbFile(from: Scene3d, name: string, progress: (fraction: number, stage: string) => void = () => {}, names?: ObjNames, chosen?: MeshScope, edges = false): Promise<MeshResult> {
   const refused = meshRefusal(from, name);
   if (refused) return refused;
+  const scope = chosen ?? (edges ? openingScope(from) : undefined);
   checkScope(from, scope);
   progress(1 - WRITE_SHARE, 'glb');
   const stats = from.meta?.materialStats as SkpMaterialStat[] | undefined;
   const scene: Scene3d = { ...from, meshes: from.meshes.map((m) => ({ ...m })), meta: { ...from.meta, ...(stats ? { materialStats: stats.map((s) => ({ ...s })) } : {}) } };
-  const { data, triangles, segments, meshes, bent } = sceneToGlb(scene, await glbImages(scene, scope?.parts ?? openingParts(scene)), names, scope);
+  const parts = scope?.parts ?? openingParts(scene);
+  const images = await glbImages(scene, parts);
+  // 560차: 원근 무늬는 삼각형을 나눠 편다. 그림을 넣는 면만
+  const has = (id: string | undefined): boolean => id !== undefined && images.has(id);
+  const flat = flattenPerspective(scene, parts, (m) => [has(m.texture) || Object.values(mapKeys(m)).some(has), has(m.backTexture)]);
+  const { data, triangles, segments, meshes } = sceneToGlb(flat.scene, images, names, flat.scene === scene ? scope : { hidden: 0, meshes: 0, triangles: 0, ...scope, parts: flat.parts });
   const modelUnit = modelUnitOf(from);
   const base = modelUnit ? { modelUnit } : {};
   if (!triangles && !segments) return { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0 };
-  return { ...base, data, triangles, meshes, ...meshNotes(scene, name, scope), ...(bent ? { bent } : {}), ...(segments ? { segments } : {}) };
+  return { ...base, data, triangles, meshes, ...meshNotes(scene, name, scope), ...(flat.bent ? { bent: true } : {}), ...(segments ? { segments } : {}) };
 }

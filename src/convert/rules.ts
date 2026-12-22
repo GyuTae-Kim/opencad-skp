@@ -20,14 +20,16 @@ import type { EmptyNotice, MeshFormat, ParseNotice } from '../app/protocol';
 
 export interface MeshTarget {
   format: MeshFormat;
+  /** 560차: GLB에 모서리 선도 */
+  edges?: boolean;
 }
 
 /** 처음 고른 설정: STL(이진) */
 export const DEFAULT_TARGET: MeshTarget = { format: 'stl' };
 
 /** 고르기 단추 값 → 설정(모르는 값은 처음 값) */
-export function meshTarget(format: string | undefined): MeshTarget {
-  return { format: format === 'obj' || format === 'glb' ? format : 'stl' };
+export function meshTarget(format: string | undefined, edges = false): MeshTarget {
+  return { format: format === 'obj' || format === 'glb' ? format : 'stl', ...(edges && format === 'glb' ? { edges } : {}) };
 }
 
 /** 결과 칸 제목(사전에 있는 원문) */
@@ -52,6 +54,8 @@ export interface MeshFile {
   note?: string;
   /** 558차: 원근 무늬가 휘어 보일 수 있다(BENT_NOTE — GLB만). note 앞에 둔다 */
   bent?: string;
+  /** 560차: 단면으로 자른 모양에서 막지 못한 자리(openCutNote — 앱의 「3D 파일 저장」만) */
+  open?: string;
 }
 
 /** 558차: 원근 무늬(사진 맞춤) — glTF 무늬 좌표는 꼭짓점마다 두 값이라 삼각형 안의 원근을 담지 못한다 */
@@ -59,6 +63,9 @@ export const BENT_NOTE = '사진 맞춤처럼 원근이 든 무늬가 있습니�
 
 /** 547차: 숨긴 것이 빠졌다는 결과 줄 글(수는 삼각형 — 줄의 「삼각형 n」과 같은 단위) */
 export const hiddenNote = (triangles: number): string => `숨긴 태그·숨긴 개체·숨긴 형상의 삼각형 ${fmtCount(triangles)}개는 넣지 않았습니다.`;
+
+/** 560차: 단면으로 잘랐지만 닫힌 입체가 아니라 자른 자리를 막지 않은 것 */
+export const openCutNote = (n: number): string => `닫힌 입체가 아닌 그룹·컴포넌트 ${fmtCount(n)}개는 자른 자리를 막지 않았습니다.`;
 
 /** 단위 이름 → 결과 줄 글(인치는 in — 앱 정보 탭 unitSummary와 같은 꼴) */
 const unitName = (u: string): string => (u === 'inch' ? 'in' : u);
@@ -147,6 +154,12 @@ export function noticeFailure(n: ParseNotice | EmptyNotice, kind: OpenError): Fa
 /** 해석은 됐지만 보이는 삼각형이 없다 — 앱은 그 파일을 연다(방문 통계 열기 성공) */
 export function noFacesFailure(): Failure {
   return { title: [NO_FACES], text: [NO_FACES_HINT], opened: true, kind: 'empty' };
+}
+
+/** 560차: 단면이 범위를 모두 잘라 냈다 */
+export function allCutFailure(): Failure {
+  const text = '단면으로 자르고 남은 것이 없습니다.';
+  return { title: [text], text: [text], opened: true, kind: 'empty' };
 }
 
 /** 차례가 던진 것 → 안내(워커 알림·조각 받기 실패·그 밖의 해석 오류). name은 화면이 보이는 파일 이름 */

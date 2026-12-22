@@ -15,7 +15,7 @@
  *   (칠하지 않은 뒷면의 스타일 색은 재질이 아니고, 겹친 삼각형을 늘리면 뒷면을 거르지 않는 렌더러에서 얼룩진다).
  * - 모서리 선(559차, 고른 때만): 노드마다 LINES(mode 1) 묶음. 법선이 없는 선은 명세대로 빛을 받지 않아 바탕색 그대로 보인다. 굵기는 규격에 없다(한 화소).
  *   색은 화면의 모서리 색(스타일의 모서리 색·재질별 색·축별 색)이고 색마다 재질 하나다. 부드러운·숨긴 모서리는 화면에서 켜 둔 때만 온다(범위가 정한다).
- * - 넣지 않는 것: 주석, 원근 무늬의 휨(꼭짓점마다 나눈 값만 — bent로 알린다).
+ * - 넣지 않는 것: 주석, 원근 무늬의 삼각형 안 휨(꼭짓점마다 나눈 값만 — 560차: glbjob.ts가 bend.ts로 먼저 삼각형을 나눠 편다).
  */
 import type { IndexRange } from 'opencad-viewer3d';
 import type { Mesh3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
@@ -67,7 +67,6 @@ export interface GlbOutput {
   /** 적은 그물(glTF mesh) 수 */
   meshes: number;
   /** 삼각형 안에서 원근이 바뀌는 무늬가 있다(꼭짓점 자리만 맞음) */
-  bent: boolean;
 }
 
 type V3 = [number, number, number];
@@ -217,7 +216,6 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
   };
   let triangles = 0;
   let segments = 0;
-  let bent = false;
   const lineAt = scene.meshes.length;
   const primitives = (item: number): number => (item < lineAt ? Math.floor((scene.meshes[item]!.indices?.length ?? 0) / 3) : scene.lines[item - lineAt]!.positions.length / 6);
 
@@ -411,7 +409,7 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
     let far = 0;
     const L = f.m;
     /** 무늬 좌표를 옮긴다(원근 무늬 3값은 q로 나눔, v는 위아래를 뒤집음) */
-    const flat = (src: Mesh3d['uvs'], dst: Float32Array | null, nm: number, I: Uint32Array, lo: number, map: Int32Array): void => {
+    const flat = (src: Mesh3d['uvs'], dst: Float32Array | null, nm: number, lo: number, map: Int32Array): void => {
       if (!src || !dst) return;
       const st = src.length === 3 * nm ? 3 : 2;
       for (let i = 0; i < map.length; i++) {
@@ -422,17 +420,12 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
         dst[2 * to] = src[at]! / q;
         dst[2 * to + 1] = 1 - src[at + 1]! / q;
       }
-      if (st === 3)
-        for (let i = 0; i < I.length && !bent; i += 3) {
-          const a = src[3 * I[i]! + 2]!, b = src[3 * I[i + 1]! + 2]!, c = src[3 * I[i + 2]! + 2]!;
-          bent = Math.max(a, b, c) - Math.min(a, b, c) > 1e-5 * Math.max(Math.abs(a), Math.abs(b), Math.abs(c));
-        }
     };
     for (const { m, I, lo, map } of maps) {
       const { positions: P, normals: N } = m;
       const o = m.origin ?? ZERO;
-      flat(m.uvs, uv, P.length / 3, I, lo, map);
-      flat(m.backUvs ?? m.uvs, buv, P.length / 3, I, lo, map);
+      flat(m.uvs, uv, P.length / 3, lo, map);
+      flat(m.backUvs ?? m.uvs, buv, P.length / 3, lo, map);
       for (let i = 0; i < map.length; i++) {
         const to = 3 * map[i]!;
         if (to < 0) continue;
@@ -636,5 +629,5 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
   dv.setUint32(20 + jsonLength, buf.length, true);
   dv.setUint32(24 + jsonLength, 0x004e4942, true);
   buf.parts.forEach((p, i) => out.set(p, 28 + jsonLength + buf.views[i]!.byteOffset!));
-  return { data, triangles, segments, meshes: gltf.meshes.length, bent };
+  return { data, triangles, segments, meshes: gltf.meshes.length };
 }

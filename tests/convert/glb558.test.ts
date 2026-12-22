@@ -382,23 +382,64 @@ describe('558차: 재질과 무늬', () => {
     expect(tris.map((t) => [ny(t) > 0, t.mat.name, !!t.uv]).sort()).toEqual([[false, '벽돌', true], [false, '벽돌', true], [true, 'Default material', false], [true, 'Default material', false]]);
   });
 
-  it('원근 무늬: 꼭짓점의 무늬 좌표는 나눈 값(u/q, 1 − v/q)이고 휘어 보일 수 있다고 알린다(보통 무늬는 알리지 않음)', async () => {
+  it('원근 무늬(560차): 삼각형을 나눠 편다 — 어디서나 참 무늬 자리와 1/500장 안, 나눈 자리에 틈이 없고, 휜다고 알리지 않는다(보통 무늬는 나누지 않음)', async () => {
     const model = (map?: number[]): Model => ({
       materials: [{ name: '사진', rgb: [120, 100, 80], texture: { file: 'photo.png', width: 20, height: 10, avg: [120, 100, 80] } }],
       root: quad(20, 10, { mat: 0, ...(map ? { map } : {}) }),
     });
     const flat = await glbOf(vffOf(model()));
-    expect(flat.r.bent).toBeUndefined();
+    expect([flat.r.bent, flat.tris.length]).toEqual([undefined, 2]);
     const { scene, r, tris } = await glbOf(vffOf(model([1, 0, 0.02, 0, 1, 0, 0, 0, 1])));
     const m = scene.meshes[0]!;
-    expect(m.uvs!.length).toBe(m.positions.length);
-    expect(r.bent).toBe(true);
+    expect([m.uvs!.length, m.indices!.length]).toEqual([m.positions.length, 6]);
+    // 면 위 한 점의 참 무늬 자리: (u·q, v·q, q)는 면 위에서 곧게 변한다(꼭짓점 셋의 무게로)
+    const P = Array.from({ length: 4 }, (_, i) => g(m.positions[3 * i]!, m.positions[3 * i + 1]!, m.positions[3 * i + 2]!));
+    const H = Array.from({ length: 4 }, (_, i) => [0, 1, 2].map((c) => m.uvs![3 * i + c]!) as V);
+    const [o, x, y] = [0, P.findIndex((p, i) => i > 0 && Math.abs(p[2] - P[0]![2]) < 1e-9), P.findIndex((p, i) => i > 0 && Math.abs(p[0] - P[0]![0]) < 1e-9)];
+    const truth = (p: V): [number, number] => {
+      const s = (p[0] - P[o]![0]) / (P[x]![0] - P[o]![0]), t = (p[2] - P[o]![2]) / (P[y]![2] - P[o]![2]);
+      const [u, v, q] = [0, 1, 2].map((c) => H[o]![c]! + s * (H[x]![c]! - H[o]![c]!) + t * (H[y]![c]! - H[o]![c]!));
+      return [u! / q!, 1 - v! / q!];
+    };
+    /** 삼각형들의 가장 큰 어긋남(꼭짓점·변 가운데·무게 중심) */
+    const worst = (list: readonly Pick<Tri, 'p' | 'uv'>[]): number => {
+      let off = 0;
+      for (const { p, uv } of list)
+        for (const w of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3]]) {
+          const at = [0, 1, 2].map((c) => w[0]! * p[0]![c]! + w[1]! * p[1]![c]! + w[2]! * p[2]![c]!) as V;
+          const t = truth(at);
+          for (let c = 0; c < 2; c++) off = Math.max(off, Math.abs(w[0]! * uv![0]![c]! + w[1]! * uv![1]![c]! + w[2]! * uv![2]![c]! - t[c]!));
+        }
+      return off;
+    };
+    // 나누지 않으면(전의 GLB — 삼각형 둘) 무늬 폭의 3%가 어긋난다
+    const old = [[0, 1, 2], [0, 2, 3]].map((t) => ({ p: t.map((i) => P[i]!), uv: t.map((i) => truth(P[i]!)) }));
+    expect(worst(old)).toBeGreaterThan(0.03);
+    expect(worst(tris)).toBeLessThan(1 / 400);
+    expect([r.bent, r.triangles]).toEqual([undefined, tris.length]);
+    expect(tris.length).toBeLessThan(400);
+    // 넓이가 같고, 한 번만 나온 변은 모두 면의 테두리 위(안쪽에 틈이 없다)
+    expect(tris.reduce((n, t) => n + Math.hypot(...cross(sub(t.p[1]!, t.p[0]!), sub(t.p[2]!, t.p[0]!))) / 2, 0)).toBeCloseTo(200 * INCH * INCH, 6);
+    const edges = new Map<string, [V, V]>();
     for (const t of tris)
-      t.p.forEach((p, k) => {
-        const i = [0, 1, 2, 3].find((v) => near(p, g(m.positions[3 * v]!, m.positions[3 * v + 1]!, m.positions[3 * v + 2]!), 1e-6))!;
-        const q = m.uvs![3 * i + 2]!;
-        expect(near(t.uv![k]!, [m.uvs![3 * i]! / q, 1 - m.uvs![3 * i + 1]! / q], 1e-5)).toBe(true);
-      });
+      for (let k = 0; k < 3; k++) {
+        const [a, b] = [t.p[k]!, t.p[(k + 1) % 3]!];
+        const key = [String(a), String(b)].sort().join('|');
+        if (!edges.delete(key)) edges.set(key, [a, b]);
+      }
+    const rim = (p: V): boolean => [0, 20 * INCH].some((v) => Math.abs(p[0] - v) < 1e-6) || [0, -10 * INCH].some((v) => Math.abs(p[2] - v) < 1e-6);
+    expect([...edges.values()].every(([a, b]) => rim(a) && rim(b) && (Math.abs(a[0] - b[0]) < 1e-6 || Math.abs(a[2] - b[2]) < 1e-6))).toBe(true);
+  });
+
+  it('소실점 바로 앞까지 간 원근 무늬는 되는 데까지만(원래 변의 1/32) 나누고 휘어 보일 수 있다고 알린다', async () => {
+    const { r } = await glbOf(vffOf({
+      materials: [{ name: '사진', rgb: [120, 100, 80], texture: { file: 'photo.png', width: 20, height: 10, avg: [120, 100, 80] } }],
+      // 파일의 행렬은 무늬 → 면이라 거꾸로 q = 1 − 0.0497·x: x = 20에서 0.006(무늬가 끝에서 160번 넘게 되풀이된다)
+      root: quad(20, 10, { mat: 0, map: [1, 0, 0.0497, 0, 1, 0, 0, 0, 1] }),
+    }));
+    expect(r.bent).toBe(true);
+    expect(r.triangles).toBeGreaterThan(1000);
+    expect(r.triangles).toBeLessThan(10000);
   });
 
   it('이어 칠한 면(부드러운 모서리): 놓인 자리의 법선이 화면 장면과 같다(거울·배율 자리도), 평평한 것에는 법선을 적지 않는다', async () => {
@@ -554,6 +595,20 @@ describe('559차: 모서리 선(LINES)', () => {
     const item = d.scene.lines.findIndex((l) => l.id.startsWith('skp-edges-'));
     const one = await glbScoped(bytes, exportScope(d, { sel: { kind: 'edge', item, seg: 0 }, pictures: true, edges: true }));
     expect([one.r.triangles, one.r.segments, one.segs.length, one.tris.length]).toEqual([0, 1, 1, 0]);
+  });
+
+  it.each(FORMATS)('%s: 560차 변환 쪽의 모서리 선 — 앱에서 막 연 파일을 모서리와 함께 저장한 GLB와 바이트까지 같다(끈 태그·숨긴 개체·부드러운 모서리는 빠진다)', async (_, of) => {
+    const bytes = of({
+      ...model,
+      layers: [{ name: 'Layer0' }, { name: '꺼짐', hidden: true }],
+      root: { ...model.root, insts: [...model.root.insts!, { kind: 'component', def: 0, m: T(0, 0, 90), name: '끈 태그', layer: 1 }, { kind: 'component', def: 0, m: T(0, 0, 200), name: '숨김', hidden: true }] },
+    });
+    const app = await glbScoped(bytes, exportScope(await docOf(bytes), { pictures: true, edges: true }));
+    const page = await sceneToGlbFile(await sceneOf(bytes), 'm.skp', undefined, ['기본 재질', '재질 {0}', 'Edge'], undefined, true);
+    expect([page.segments, page.triangles, page.hidden]).toEqual([12, 10, app.r.hidden]);
+    expect(Buffer.from(page.data).equals(Buffer.from(app.r.data))).toBe(true);
+    // 고르지 않으면 전과 같다
+    expect((await sceneToGlbFile(await sceneOf(bytes), 'm.skp')).segments).toBeUndefined();
   });
 
   it('재질별·축별 모서리 색(스타일)은 색마다 재질 하나로 나뉜다', async () => {

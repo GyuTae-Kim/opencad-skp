@@ -115,9 +115,11 @@ export interface MeshRequest {
   names?: ObjNames;
   /** 559차: 앱 화면에서 고른 범위(없으면 파일을 막 열었을 때 보이는 것 — STL 변환 쪽) */
   scope?: MeshScope;
+  /** 560차: 범위 없이 GLB에 모서리 선도(STL 변환 쪽) */
+  edges?: boolean;
 }
-/** 해석기가 붙인 이름의 화면 언어 글. edges(559차): GLB 모서리 선 재질의 이름 */
-export type ObjNames = readonly [none: string, numbered: string, edges?: string | undefined];
+/** 해석기가 붙인 이름의 화면 언어 글. edges(559차): GLB 모서리 선 재질의 이름, cut(560차): 단면이 막은 면의 이름 */
+export type ObjNames = readonly [none: string, numbered: string, edges?: string | undefined, cut?: string | undefined];
 
 /** 넣을 항목(그물 차례, 모서리 묶음은 그물 수 + 차례)과 그 안의 삼각형·선분 구간(null = 전부) */
 export type SceneParts = [item: number, shown: IndexRange[] | null][];
@@ -132,6 +134,14 @@ export interface MeshScope {
   /** 화면 장면의 그물 수와 삼각형 수 — 다시 해석한 장면과 다르면 구간을 쓸 수 없다 */
   meshes: number;
   triangles: number;
+  /** 560차: 단면으로 자른 모양 그대로 적는다(고른 때만 — convert/cut.ts). 화면에 켜진 단면 차례 */
+  cuts?: MeshCut[];
+}
+/** 560차: 켜진 단면 하나(장면 좌표). normal·p > offset 쪽을 버린다. node: 그룹 안 단면이면 그 나무 노드(그 안쪽만 자름), 모형·축 단면이면 -1 */
+export interface MeshCut {
+  normal: [number, number, number];
+  offset: number;
+  node: number;
 }
 
 /** 삼각형 파일 결과. STL·OBJ 좌표는 늘 mm, GLB는 m(장면 단위에서 바꾼다 — SketchUp 내부 단위는 인치) */
@@ -156,10 +166,12 @@ export interface MeshResult {
   warnings?: Mixed[];
   /** 547차: 파일에서 숨겨 두어(태그·개체·형상) 넣지 않은 삼각형 수(보이는 그림은 세지 않는다). 없으면 없다 */
   hidden?: number;
-  /** 558차: 원근 무늬(사진 맞춤)가 있어 GLB의 무늬가 꼭짓점 사이에서 휜다. 없으면 없다 */
+  /** 558차: GLB의 원근 무늬(사진 맞춤)가 꼭짓점 사이에서 휜다. 560차: 삼각형을 나눠도 다 펴지 못한 때만(convert/bend.ts). 없으면 없다 */
   bent?: boolean;
   /** 559차: GLB에 넣은 모서리 선분 수(범위에 모서리가 있을 때만) */
   segments?: number;
+  /** 560차: 단면으로 잘랐지만 닫힌 입체가 아니라 자른 자리를 막지 않은 그룹·컴포넌트 수. 없으면 없다 */
+  open?: number;
 }
 
 export type ParseResponse =

@@ -69,7 +69,16 @@ const base = (sel: string): Map<string, string> => new Map(RULES.filter((r) => !
 /** 차례를 바꾸는 선언(position은 sensory253·obscure243 표가 본다 — 여기서는 order·-reverse·grid 자리) */
 const REORDERS = (n: string, v: string): boolean => n === 'order' || /-reverse/.test(v) || /^grid-(area|row|column)(-start|-end)?$/.test(n) || n === 'grid-template-areas';
 /** styles.css 차례 규칙 표 — [규칙, 판정과 까닭] */
-const ORDER_RULES: [rule: string, why: string][] = [['@media (max-width: 400px) .recent-meta { grid-column: 2 }', '지킴 — 최근 문서 줄: 아이콘 → 이름 → 크기·시간(좁으면 이름 아래 줄 둘째 칸, 같은 차례)']];
+const ORDER_RULES: [rule: string, why: string][] = [['@media (max-width: 400px) .recent-meta { grid-column: 2 }', '지킴 — 최근 문서 줄: 아이콘 → 이름 → 크기·시간(좁으면 이름 아래 줄 둘째 칸, 같은 차례)'],
+  // 560차: 낮은 화면(휴대폰 가로)의 3D 파일 저장 창 두 칸 — 형식·모서리 선(왼쪽) → 담을 것·자르기(오른쪽) → 저장·공유(오른쪽 아래)로 DOM 차례 그대로
+  ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > * { grid-column: 1 / -1 }', '지킴 — 제목·안내·진행 막대·상태 줄은 두 칸을 다 씀 — 위아래 차례 = DOM(안내 글만 단추 아래)'],
+  ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-side { grid-column: 1 }', '지킴 — 형식·모서리 선이 왼쪽 — DOM에서도 먼저'],
+  ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-side { grid-row: 2 / span 2 }', '지킴 — 같은 자리'],
+  ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-side + .ex-side { grid-column: 2 }', '지킴 — 담을 것·자르기가 오른쪽 — DOM에서도 형식 다음'],
+  ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-side + .ex-side { grid-row: 2 }', '지킴 — 같은 자리'],
+  ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-acts { grid-column: 2 }', '지킴 — 저장·공유는 담을 것 아래 — Tab 차례도 그 다음'],
+  ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-acts { grid-row: 3 }', '지킴 — 같은 자리'],
+];
 
 type Band = '위' | '3D 보기' | '아래' | '덮개';
 /** 3D 보기 칸(stage) 자식 — 보이는 띠와 근거(바탕 규칙의 top·bottom·inset) */

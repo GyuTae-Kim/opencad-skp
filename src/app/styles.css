@@ -2730,6 +2730,47 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   }
 }
 
+/* 560차: 낮은 화면(휴대폰 가로)의 「3D 파일 저장」 — 한 줄로 쌓으면 형식과 저장 단추 가운데 한쪽이 가려져 두 칸으로 나눈다(왼쪽 형식·모서리 선, 오른쪽 담을 것·저장) */
+@media (max-height: 499.98px) and (min-width: 520px) {
+  .ex-mesh {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto 1fr;
+    /* 창이 높이 끝에 닿아도 두 줄 글이 다음 줄에 겹치지 않게(.ex-status의 min-height가 줄을 1em까지 줄인다) */
+    grid-auto-rows: max-content;
+    column-gap: 16px;
+    top: 8px;
+    bottom: auto;
+    width: min(560px, calc(100% - 24px));
+    max-height: calc(100% - 16px);
+  }
+
+  .ex-mesh .ex-opt {
+    min-height: 36px;
+  }
+
+  .ex-mesh > * {
+    grid-column: 1 / -1;
+  }
+
+  .ex-mesh > .ex-side {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+  }
+
+  .ex-mesh > .ex-side + .ex-side {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .ex-mesh > .ex-acts {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: start;
+    margin-top: 4px;
+  }
+}
+
 @media (pointer: coarse) {
   .ex-opt {
     min-height: 40px;

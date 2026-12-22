@@ -1,13 +1,13 @@
 /**
  * SKP STL 변환 쪽 화면: skp-stl-converter/index.html의 정적 틀에 몸(tool.ts — 파일 넣기·차례·결과 목록·ZIP·알림)을 붙인다.
- * 이 쪽 것: 저장 형식(name=format — STL(이진)·OBJ·GLB) 고르기, 결과 줄의 「삼각형 n · 단위 mm(GLB는 m) · 모형 단위 · 크기」.
+ * 이 쪽 것: 저장 형식(name=format — STL(이진)·OBJ·GLB) 고르기, GLB의 「모서리 선 넣기」(name=edges), 결과 줄의 「삼각형 n · 단위 mm(GLB는 m) · 모형 단위 · 크기」.
  */
 import { h } from '../app/dom';
 import { formatBytes } from '../app/format';
 import type { MeshMaker } from './make';
 import { FileQueue } from './queue';
 import { DEFAULT_TARGET, FORMAT_TITLE, MakerGone, type MeshFile, meshFailure, meshSummary, type MeshTarget, meshTarget, zipFileName } from './rules';
-import { type FileTool, mountFileTool } from './tool';
+import { type FileTool, mountFileTool, need } from './tool';
 
 export type StlPage = FileTool<MeshTarget, MeshFile>;
 
@@ -44,14 +44,20 @@ export function lazyWork(load: () => Promise<MeshWork>): MeshWork {
 
 export function mountStlConverter(root: HTMLElement, maker: MeshWork): StlPage {
   const formats = [...root.querySelectorAll<HTMLInputElement>('input[name="format"]')];
-  const selected = (): MeshTarget => meshTarget(formats.find((r) => r.checked)?.value ?? DEFAULT_TARGET.format);
+  // 560차: GLB를 고른 때만 보이는 칸
+  const edges = need<HTMLInputElement>(root, 'input[name="edges"]', 'skp-stl-converter');
+  const edgeBox = need<HTMLElement>(root, '#cv-edges', 'skp-stl-converter');
+  const selected = (): MeshTarget => meshTarget(formats.find((r) => r.checked)?.value ?? DEFAULT_TARGET.format, edges.checked);
+  const paint = (): void => void (edgeBox.hidden = selected().format !== 'glb');
+  for (const r of formats) r.addEventListener('change', paint);
+  paint();
 
   return mountFileTool<MeshTarget, MeshFile>(root, {
     page: 'skp-stl-converter',
     queue: (hooks, admit) => new FileQueue<MeshTarget, MeshFile>((file, t, progress) => maker.make(file, t, progress), (e, file) => meshFailure(e, file.name), selected(), hooks, admit),
     selected,
-    same: (a, b) => a.format === b.format,
-    inputs: formats,
+    same: (a, b) => a.format === b.format && !a.edges === !b.edges,
+    inputs: [...formats, edges],
     // 옮길 글(형식 글)은 마디 하나 — 번역층이 사전 원문으로 옮긴다
     title: (t) => [h('span', {}, FORMAT_TITLE[t.format])],
     summary: meshSummary,

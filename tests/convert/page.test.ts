@@ -179,6 +179,35 @@ describe('SKP STL 변환 쪽 화면', () => {
     t.page.dispose();
   });
 
+  it('560차: 「모서리 선 넣기」는 GLB를 고른 때만 보이고, 켜면 변환기에 넘어간다. 목록이 있을 때 켜고 끄면 「다시 변환」이 보인다', async () => {
+    const work = new FakeWork();
+    const t = mount(work);
+    const pick = (v: string): void => t.$<HTMLInputElement>(`input[name="format"][value="${v}"]`).click();
+    const box = t.$<HTMLElement>('#cv-edges');
+    const edges = t.$<HTMLInputElement>('input[name="edges"]');
+    const again = t.$<HTMLElement>('#cv-rerun-box');
+    expect([box.hidden, edges.checked]).toEqual([true, false]);
+    pick('glb');
+    expect(box.hidden).toBe(false);
+    edges.click();
+    t.add(fileOf('a.skp'));
+    await until(() => work.releases === 1, '다 돎');
+    expect([work.calls, again.hidden]).toEqual([[['a.skp', { format: 'glb', edges: true }]], true]);
+    edges.click();
+    expect(again.hidden).toBe(false);
+    t.$<HTMLButtonElement>('#cv-rerun').click();
+    await until(() => work.releases === 2, '다시 다 돎');
+    expect(work.calls[1]).toEqual(['a.skp', { format: 'glb' }]);
+    // STL로 바꾸면 칸이 숨고, 켜 둔 것도 넘기지 않는다
+    edges.click();
+    pick('stl');
+    expect(box.hidden).toBe(true);
+    t.$<HTMLButtonElement>('#cv-rerun').click();
+    await until(() => work.releases === 3, 'STL로 다 돎');
+    expect(work.calls[2]).toEqual(['a.skp', { format: 'stl' }]);
+    t.page.dispose();
+  });
+
   it('실패: 옛 판은 워커 알림 그대로(파일 이름은 번역 밖 마디), 보이는 면이 없으면 「바꿀 면이 없습니다」 — 상태 글은 나눠 센다. 527차: 1.5 GiB 넘는 파일도 크기로 거절하지 않고 변환기에 넘긴다(전에는 「파일이 너무 큽니다」)', async () => {
     const work = new FakeWork();
     const t = mount(work);
