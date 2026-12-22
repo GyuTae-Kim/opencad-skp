@@ -57,6 +57,7 @@ import { skpToScene } from '../../src/index';
 import { IDENTITY13, dimPoint, edge, entities, face, guideLines, guidePoints, instance, linearDims, modelDat, skpFile, texts, vertex } from '../build';
 import { rowDoc } from './rowdoc';
 import { mfcOf, vffOf, type Model, type Shadow } from '../twowriters';
+import { hiddenOnlyNotice } from '../../src/worker/notice';
 
 interface Inner {
   doc: SkpDoc | null;
@@ -74,7 +75,7 @@ interface Inner {
   setTagVisible(name: string, on: boolean): void;
   setPanelOpen(on: boolean): void;
   applyPage(i: number): number;
-  setShowHidden(on: boolean): void;
+  setShowHidden(on: boolean, objects?: boolean): void;
   // 508차
   sliding: boolean;
   userMoved: boolean;
@@ -663,7 +664,7 @@ describe('508차: 숨긴 그룹을 「분리해서 보기」하면 그 그룹이
     expect(seen()).toEqual(want);
     expect(noticeText()).toBe('');
     footBtn('분리 풀기').click();
-    expect([seen(), a.doc!.showHidden]).toEqual([['딴것', '속 나', '속 다'], false]);
+    expect([seen(), a.doc!.showHidden, a.doc!.showHiddenObjects]).toEqual([['딴것', '속 나', '속 다'], false, false]);
     expect(uncaught).toEqual([]);
   });
 
@@ -1653,7 +1654,7 @@ describe('522차: 분리를 푸는 길은 같은 상태 — 「분리 풀기」�
       const label = footBtn('분리 풀기')?.textContent ?? null;
       footBtn('분리 풀기')?.click();
       await settle();
-      const got = JSON.stringify({ seen: seen(), isolated: (a as unknown as { isolated: boolean }).isolated, ghost: a.doc!.showHidden, iso: footBtn('분리 풀기')?.textContent ?? null });
+      const got = JSON.stringify({ seen: seen(), isolated: (a as unknown as { isolated: boolean }).isolated, ghost: a.doc!.showHidden || a.doc!.showHiddenObjects, iso: footBtn('분리 풀기')?.textContent ?? null });
       const want = JSON.stringify({ seen: ['딴것', '속 나', '속 다'], isolated: false, ghost: false, iso: null });
       if (label !== '분리 풀기') bad.push(`${name}: 고른 것을 지운 뒤 「분리 풀기」 단추 없음(시험 틀)`);
       if (got !== want) bad.push(`${name}(고른 것 ${sel ? sel.kind : '없음'}): 「분리 풀기」 뒤 ${got}`);
@@ -2067,5 +2068,162 @@ describe('551차: 장면의 단면·넓이와 부피·색을 바꾼 무늬', () 
       got[name] = [cell('색'), cell('무늬 색')];
     }
     expect(got).toEqual({ 벽돌: ['RGB 160, 80, 60', undefined], '파란 벽돌': ['RGB 40, 80, 200', '재질 색으로 바꿈'] });
+  });
+});
+
+/**
+ * 552차: 「숨긴 형상 보기」(면·모서리·주석)와 「숨긴 개체 보기」(그룹·컴포넌트)는 SketchUp에서 따로 켜는 보기 둘이고(도움말 "Softening, Smoothing, and Hiding Geometry" —
+ * View > Hidden Geometry · View > Hidden Objects) 스타일의 값이라 장면이 기억한다. 전에는 한 칸이었고 파일의 값도 따르지 않았다
+ */
+describe('552차: 숨긴 형상 보기·숨긴 개체 보기를 따로, 파일과 장면이 기억한 대로', () => {
+  const size: [string, PropertyDescriptor | undefined][] = [];
+  beforeAll(() => {
+    // 라벨은 화면 크기가 있어야 놓인다(jsdom은 0)
+    for (const [k, v] of [['clientWidth', 800], ['clientHeight', 600]] as const) {
+      size.push([k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+    }
+  });
+  afterAll(() => {
+    for (const [k, d] of size) if (d) Object.defineProperty(HTMLElement.prototype, k, d);
+    else Reflect.deleteProperty(HTMLElement.prototype, k);
+  });
+  type Look = [geometry: boolean, objects: boolean];
+  const LOOKS: Look[] = [[false, false], [true, false], [false, true], [true, true]];
+  const quad = (x: number): [number, number, number][] => [[x, 0, 0], [x + 10, 0, 0], [x + 10, 10, 0], [x, 10, 0]];
+  /** 네모 둘: 0..10은 보통, 20..30은 면·모서리·글 모두 숨김 */
+  const two = (name: string): Model['root'] => ({
+    pts: [...quad(0), ...quad(20)],
+    faces: [{ loops: [[0, 1, 2, 3]] }, { loops: [[4, 5, 6, 7]], hidden: true }],
+    edge: (p) => (p >= 4 ? { hidden: true } : {}),
+    texts: [{ text: `${name} 글`, at: [5, 5, 0], leader: [0, 0, 4], type: 2 }, { text: `${name} 숨긴 글`, at: [25, 5, 0], leader: [0, 0, 4], type: 2, hidden: true }],
+  });
+  const render = ([hiddenGeometry, hiddenObjects]: readonly [boolean, boolean?]): NonNullable<Model['render']> => ({ mode: 2, background: [255, 255, 255], foreground: [0, 0, 0], front: [255, 255, 255], back: [150, 160, 170], hiddenGeometry, ...(hiddenObjects === undefined ? {} : { hiddenObjects }) });
+  const model = (open: readonly [boolean, boolean?], pages: NonNullable<Model['pages']> = []): Model => ({
+    layers: [{ name: 'Layer0' }],
+    defs: [{ name: '정의', kind: 'group', ents: two('그룹') }],
+    root: { ...two('바로'), insts: [{ kind: 'group', def: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0, 0, 1], name: '숨긴 그룹', hidden: true }] },
+    camera: { eye: [35, 5, 200], target: [35, 5, 0], up: [0, 1, 0], perspective: false, height: 120 },
+    render: render(open),
+    pages,
+  });
+  const sceneOf = (m: Model, format: 'vff' | 'mfc'): Scene3d => skpToScene(format === 'vff' ? vffOf(m) : mfcOf(m), { name: 'm552.skp', outline: true, extras: true });
+  const open = async (m: Model, format: 'vff' | 'mfc'): Promise<void> => {
+    await show(createDoc(`m552-${format}.skp`, 1, { scene: sceneOf(m, format), ms: 1 }));
+    a.setPanelOpen(true);
+    tab('tags').click();
+    await settle();
+  };
+  /** 보이는 것: 면 네모의 왼쪽 x(인치), 모서리 네모의 왼쪽 x, 화면에 놓인 글 */
+  const look = async (): Promise<unknown[]> => {
+    const d = a.doc!;
+    const per = 1 / (d.scene.bounds!.max[0] / 10 || 1);
+    const xs = (pos: Float32Array, origin: readonly number[] | null | undefined): number[] => Array.from(pos.filter((_, k) => k % 3 === 0), (x) => x + (origin?.[0] ?? 0));
+    const left = (at: number[]): number[] => [...new Set(at.map((x) => Math.floor((x * per + 1e-3) / 20) * 20))].sort((p, q) => p - q);
+    const faces = d.scene.meshes.flatMap((m) => (a.viewer!.isVisible(m.id) ? xs(m.positions, m.origin) : []));
+    const edges = d.scene.lines.flatMap((l) => (a.viewer!.isVisible(l.id) && /edges/.test(l.id) ? xs(l.positions, l.origin) : []));
+    let n = 0;
+    await pump(() => ++n > 3, 5_000);
+    return [left(faces), left(edges), a.labels!.placements.map((p) => a.labels!.itemList[p.item]!.text).sort()];
+  };
+  /** 손으로 적은 답: 숨긴 그룹 안의 숨긴 형상은 둘 다 켜야 보인다 */
+  const want = ([g, o]: Look): unknown[] => {
+    const at = [0, ...(g ? [20] : []), ...(o ? [40] : []), ...(g && o ? [60] : [])];
+    return [at, at, ['바로 글', ...(g ? ['바로 숨긴 글'] : []), ...(o ? ['그룹 글'] : []), ...(g && o ? ['그룹 숨긴 글'] : [])].sort()];
+  };
+  const box = (name: string): HTMLInputElement => document.querySelector<HTMLInputElement>(`#pbody input[aria-label="${name}"]`)!;
+  const row = (name: string): unknown[] => [box(name).checked, box(name).disabled, box(name).closest('label')!.querySelector('.count')!.textContent];
+
+  it.each(['vff', 'mfc'] as const)('%s: 연 스타일의 값대로 열리고(전에는 늘 끈 채), 칸 둘이 제 것만 켜고 끈다', async (format) => {
+    for (const l of LOOKS) {
+      await open(model(l), format);
+      expect(await look(), `연 값 ${l}`).toEqual(want(l));
+      expect([row('숨긴 형상 보기'), row('숨긴 개체 보기')], `칸 ${l}`).toEqual([[l[0], false, '면 2 · 선분 8'], [l[1], false, '면 1 · 선분 4']]);
+      const now: Look = [...l];
+      for (const [name, i] of [['숨긴 형상 보기', 0], ['숨긴 개체 보기', 1], ['숨긴 형상 보기', 0]] as const) {
+        box(name).click();
+        now[i] = !now[i];
+        await settle();
+        expect(await look(), `${l}에서 ${name} → ${now}`).toEqual(want(now));
+      }
+    }
+    expect(uncaught).toEqual([]);
+  });
+
+  it.each(['vff', 'mfc'] as const)('%s: 장면을 어떤 차례로 오가도 스타일을 기억한 장면의 값, 기억하지 않은 장면은 그대로 — 사람이 바꾼 것도 다음 장면이 되돌린다', async (format) => {
+    const pages: NonNullable<Model['pages']> = [...LOOKS.map((l, i) => ({ name: `장면 ${i}`, transition: 0, render: render(l) })), { name: '스타일 없음', transition: 0 }];
+    await open(model([false, true], pages), format);
+    let now: Look = [false, true];
+    expect(await look()).toEqual(want(now));
+    for (let i = 0; i < pages.length; i++)
+      for (let j = 0; j < pages.length; j++)
+        for (const k of [i, j]) {
+          a.applyPage(k);
+          now = LOOKS[k] ?? now;
+          if ([a.doc!.showHidden, a.doc!.showHiddenObjects].join() !== now.join()) expect.fail(`${i} → ${j}(${k}): ${a.doc!.showHidden}·${a.doc!.showHiddenObjects} ≠ ${now}`);
+        }
+    for (const [i, l] of LOOKS.entries()) {
+      a.setShowHidden(!l[0]);
+      a.setShowHidden(!l[1], true);
+      expect(await look(), `사람 ${i}`).toEqual(want([!l[0], !l[1]]));
+      a.applyPage(i);
+      expect(await look(), `장면 ${i}`).toEqual(want(l));
+    }
+    expect(uncaught).toEqual([]);
+  });
+
+  it('숨긴 개체 값이 없는 파일(2020 전 — 보기가 하나)은 숨긴 형상 값을 함께 따른다', async () => {
+    for (const on of [false, true]) {
+      await open(model([on]), 'mfc');
+      expect(await look()).toEqual(want([on, on]));
+    }
+  });
+
+  it('장면이 다시 보이게 한 그룹: 숨긴 개체 보기의 흐린 그림과 겹치지 않고, 그 안의 숨긴 면은 숨긴 형상 보기로 흐리게 보인다', async () => {
+    await open(model([false, false], [{ name: '모두 보임', transition: 0, hidden: [] }]), 'vff');
+    a.applyPage(0);
+    for (const l of LOOKS) {
+      a.setShowHidden(l[0]);
+      a.setShowHidden(l[1], true);
+      const d = a.doc!;
+      const faces = d.scene.meshes.filter((m) => a.viewer!.isVisible(m.id));
+      // 흐린(숨긴 형상) 면 가운데 구간으로 가려지지 않은 것
+      const ghosts = faces.filter((m) => d.extras!.hidden.has(m.id) && !a.hiddenRanges.has(d.scene.meshes.indexOf(m))).map((m) => d.extras!.hidden.get(m.id));
+      expect([faces.some((m) => m.id.startsWith('skp-reveal-')), ghosts.sort()], String(l)).toEqual([true, l[0] ? (l[1] ? [1, 3] : [1]) : []]);
+    }
+  });
+
+  it('분리해서 보기: 숨긴 그룹은 숨긴 개체 보기만, 숨긴 면만 든 숨긴 그룹은 둘 다 켰다가 풀면 도로 — 그 사이 사람이 바꾼 칸은 남는다', async () => {
+    const m = model([false, false]);
+    m.defs!.push({ name: '숨긴 면만', kind: 'group', ents: { pts: quad(0), faces: [{ loops: [[0, 1, 2, 3]], hidden: true }], edge: () => ({ hidden: true }) } });
+    m.root.insts!.push({ kind: 'group', def: 1, m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 80, 0, 0, 1], name: '숨긴 면만 든 숨긴 그룹', hidden: true });
+    const shown = (): boolean[] => [a.doc!.showHidden, a.doc!.showHiddenObjects];
+    for (const [name, on] of [['숨긴 그룹', [false, true]], ['숨긴 면만 든 숨긴 그룹', [true, true]]] as const) {
+      await open(m, 'vff');
+      a.select({ kind: 'node', index: node(name) });
+      footBtn('분리해서 보기').click();
+      expect(shown(), name).toEqual(on);
+      footBtn('분리 풀기').click();
+      expect(shown(), `${name} 풀기`).toEqual([false, false]);
+      footBtn('분리해서 보기').click();
+      a.setShowHidden(true);
+      footBtn('분리 풀기').click();
+      expect(shown(), `${name} 사람이 켠 칸`).toEqual([true, false]);
+    }
+    expect(uncaught).toEqual([]);
+  });
+
+  it('「모두 숨겨져 있습니다」 안내는 켤 칸의 이름을 적고, 스타일이 이미 보이면 뜨지 않는다', () => {
+    const hiddenFace: Model['root'] = { pts: quad(0), faces: [{ loops: [[0, 1, 2, 3]], hidden: true }], edge: () => ({ hidden: true }) };
+    const plain: Model['root'] = { pts: quad(0), faces: [{ loops: [[0, 1, 2, 3]] }] };
+    const group = (ents: Model['root'], l: Look): Model => ({ layers: [{ name: 'Layer0' }], defs: [{ name: '정의', kind: 'group', ents }], root: { insts: [{ kind: 'group', def: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], name: '숨긴 그룹', hidden: true }] }, render: render(l) });
+    const ask = (m: Model): string[] => {
+      const n = hiddenOnlyNotice(sceneOf(m, 'vff'), 'm.skp');
+      return n ? [...JSON.stringify(n.text).matchAll(/숨긴 (형상|개체) 보기/g)].map((x) => x[1]!) : ['없음'];
+    };
+    const got = (make: (l: Look) => Model): string[] => LOOKS.map((l) => ask(make(l)).join());
+    expect(got((l) => ({ layers: [{ name: 'Layer0' }], root: hiddenFace, render: render(l) }))).toEqual(['형상', '없음', '형상', '없음']);
+    expect(got((l) => group(plain, l))).toEqual(['개체', '개체', '없음', '없음']);
+    expect(got((l) => group(hiddenFace, l))).toEqual(['형상,개체', '개체', '형상', '없음']);
   });
 });

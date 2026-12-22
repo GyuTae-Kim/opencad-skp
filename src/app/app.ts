@@ -73,6 +73,7 @@ import {
   revealGhostRanges,
   revealHiddenRanges,
   revealNodesFor,
+  styleHidden,
   selectedNode,
   selectionForPick,
   selectionIds,
@@ -217,6 +218,7 @@ export interface AppSnapshot {
   pickMode: PickMode;
   showSoft: boolean;
   showHidden: boolean;
+  showHiddenObjects: boolean;
   /** 꾸러미 안 그림 수(모형·무늬·컴포넌트·장면) */
   images: number;
   /** 패널 폭(px) · 시트 높이 비율 */
@@ -491,8 +493,8 @@ export class SkpViewerApp implements PanelHost {
   private historyTimer = 0;
   /** 분리해서 보기 중인지(다시 누르면 모두 보이기) */
   private isolatedOn = false;
-  /** 508차: 파일에서 숨긴 것을 분리하느라 「숨긴 형상 보기」를 켰는지(분리를 끝내면 도로 끈다) */
-  private ghostOn = false;
+  /** 508차: 파일에서 숨긴 것을 분리하느라 켠 보기(분리를 끝내면 도로 끈다): 1 숨긴 형상 + 2 숨긴 개체(552차) */
+  private ghostOn = 0;
   /** 최초 HTML의 시작 페이지 안내 절(mount가 뿌리를 비우기 전에 떼어 둔다 — 없으면 null) */
   private staticGuide: HTMLElement | null = null;
   private openSeq = 0;
@@ -1702,7 +1704,8 @@ export class SkpViewerApp implements PanelHost {
     this.applyTagVisibility(false);
     // 부드러운 모서리·숨긴 형상은 처음에 숨긴다(장면 범위에는 들어 있지 않다)
     this.refreshItemVisibility();
-    this.isolatedOn = this.ghostOn = false;
+    this.isolatedOn = false;
+    this.ghostOn = 0;
     this.userMoved = false;
     this.history.reset(null);
     // 파일이 기억한 보기: 스타일의 그리기 방식, 활성 모형 단면, 처음 카메라(모형을 실제로 보여 줄 때만), 지금 장면
@@ -2543,6 +2546,8 @@ export class SkpViewerApp implements PanelHost {
       if (st.dimensions !== undefined) d.showDimensions = st.dimensions;
       if (st.guides !== undefined) d.showGuides = st.guides;
       if (st.sectionPlanes !== undefined) d.showSectionPlanes = st.sectionPlanes;
+      if (st.hiddenGeometry !== undefined) this.ghostOn = 0;
+      styleHidden(d, st);
     }
     if (plan.renderMode) this.setRenderMode(plan.renderMode);
     if (plan.style) this.applyStyleLooks(plan.style, false);
@@ -2849,17 +2854,32 @@ export class SkpViewerApp implements PanelHost {
       else if (empty()) {
         for (const n of d.hiddenNodes) if (isAncestor(t, node, n)) d.hiddenNodes.delete(n);
         this.refreshItemVisibility();
-        if (!d.showHidden && empty()) this.setShowHidden((this.ghostOn = true));
+        // 552차: 두 보기를 따로 — 숨긴 개체, 숨긴 형상, 둘 다(숨긴 개체 안의 숨긴 형상) 차례로 켜 보이면 멈춘다
+        const [geometry, objects] = [d.showHidden, d.showHiddenObjects];
+        for (const why of [2, 1, 3]) {
+          if (!empty()) break;
+          d.showHidden = geometry || (why & 1) > 0;
+          d.showHiddenObjects = objects || (why & 2) > 0;
+          this.refreshItemVisibility();
+        }
+        this.ghostOn = Number(d.showHidden !== geometry) + 2 * Number(d.showHiddenObjects !== objects);
+        if (this.ghostOn) this.panel.rerender();
       }
     }
     this.panel.refreshVisibility();
     this.refreshToolbar();
   }
 
-  /** 분리를 끝낸다 — 분리하며 켠 「숨긴 형상 보기」도 도로 끈다 */
+  /** 분리를 끝낸다 — 분리하며 켠 「숨긴 형상 보기」·「숨긴 개체 보기」도 도로 끈다 */
   private endIsolate(): void {
     this.isolatedOn = false;
-    if (this.ghostOn) this.setShowHidden((this.ghostOn = false));
+    const d = this.doc;
+    if (!this.ghostOn || !d) return;
+    if (this.ghostOn & 1) d.showHidden = false;
+    if (this.ghostOn & 2) d.showHiddenObjects = false;
+    this.ghostOn = 0;
+    this.refreshItemVisibility();
+    this.panel.rerender();
   }
 
   /** 숨긴 그룹·컴포넌트를 모두 보인다(태그는 그대로) */
@@ -2946,10 +2966,15 @@ export class SkpViewerApp implements PanelHost {
     this.panel.rerender();
   }
 
-  setShowHidden(on: boolean): void {
+  /** 숨긴 형상(면·모서리·주석) 보기, objects면 숨긴 개체(그룹·컴포넌트) 보기(552차 — SketchUp처럼 따로 켠다. 스타일의 값이라 장면이 바꾼다) */
+  setShowHidden(on: boolean, objects = false): void {
     const d = this.doc;
     if (!d) return;
-    d.showHidden = on;
+    this.lookTouched('style');
+    // 분리하며 켠 보기를 사람이 바꾸면 그 값을 남긴다(분리를 풀어도 되돌리지 않음)
+    this.ghostOn &= objects ? 1 : 2;
+    if (objects) d.showHiddenObjects = on;
+    else d.showHidden = on;
     this.refreshItemVisibility();
     this.panel.rerender();
   }
@@ -3018,6 +3043,7 @@ export class SkpViewerApp implements PanelHost {
       hiddenTags,
       isNodeHidden: (n) => nodeHiddenForLabels(d, n),
       showHidden: d.showHidden,
+      showHiddenObjects: d.showHiddenObjects,
       section: sec ? { normal: sec.normal, offset: sec.offset } : null,
       sections,
     });
@@ -4743,6 +4769,7 @@ export class SkpViewerApp implements PanelHost {
       pickMode: d?.pickMode ?? 'open',
       showSoft: d?.showSoft ?? false,
       showHidden: d?.showHidden ?? false,
+      showHiddenObjects: d?.showHiddenObjects ?? false,
       images: d?.images ? (d.images.model ? 1 : 0) + d.images.materials.size + d.images.components.size + d.images.scenes.length : 0,
       panelWidth: this.panel.el.getBoundingClientRect().width,
       sheet: this.layout.sheet ?? SHEET_DEFAULT,

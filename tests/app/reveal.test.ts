@@ -56,11 +56,11 @@ describe('장면이 다시 보이는 숨긴 개체', () => {
     expect(itemVisible(d, item)).toBe(false);
     // 숨긴 개체를 기억하지 않는 장면은 그대로
     expect(revealNodesFor(d, null)).toBeNull();
-    // 숨긴 형상 보기를 켜면 다시 보인 노드의 반투명 그림은 구간으로 숨긴다
+    // 숨긴 개체 보기를 켜면 다시 보인 노드의 반투명 그림은 구간으로 숨긴다(552차 — 전에는 숨긴 형상 보기 하나)
     d.revealNodes = new Set([node!]);
-    d.showHidden = true;
+    d.showHiddenObjects = true;
     expect(revealGhostRanges(d).size).toBeGreaterThan(0);
-    d.showHidden = false;
+    d.showHiddenObjects = false;
     expect(revealGhostRanges(d).size).toBe(0);
   });
 });

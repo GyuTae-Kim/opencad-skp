@@ -337,7 +337,9 @@ async function rejectCase(label: string, act: () => unknown, want: { title?: Reg
   if (!a.els.busy.hidden || a.busy) bad.push(`${label}: (나) 여는 중 덮개가 남음`);
   const busyEls = document.querySelectorAll('[aria-busy="true"]').length;
   if (busyEls) bad.push(`${label}: (나) aria-busy 남음 ${busyEls}`);
-  const stuck = disabledNow().filter((b) => !blocked.has(b));
+  // 552차: 새 문서의 패널은 칸을 새로 그린다 — 앞 문서에서도 같은 이름으로 막혀 있던 체크 칸(그 모형에 없는 것)은 새로 막힌 것이 아니다
+  const off = new Set([...blocked].flatMap((b) => (b instanceof HTMLInputElement ? [b.getAttribute('aria-label')] : [])));
+  const stuck = disabledNow().filter((b) => !blocked.has(b) && !(b instanceof HTMLInputElement && off.has(b.getAttribute('aria-label'))));
   if (stuck.length) bad.push(`${label}: (나) 새로 막힌 버튼 ${stuck.map((b) => b.textContent?.trim() || b.getAttribute('aria-label')).join('·')}`);
   if (want.same) {
     const after = look();

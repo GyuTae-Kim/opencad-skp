@@ -94,7 +94,7 @@ interface Inner {
   setDoc(d: SkpDoc): Promise<void>;
   applySelection(sel: Selection | null, reveal: boolean): void;
   hideSelection(): void;
-  setShowHidden(on: boolean): void;
+  setShowHidden(on: boolean, objects?: boolean): void;
   showEntityTab(): void;
   zoomToSelection(): void;
   labels: AnnotationLabels | null;
@@ -547,8 +547,11 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
       const all = Array.from({ length: GHOSTS * 2 }, (_, k) => k);
       const base = draws();
       expect(shown()).toEqual([]);
-      // 숨긴 형상 보기: 판 모두 — 그리기 호출은 숨긴 형상 묶음 몫만 는다
+      // 552차: 판은 숨긴 그룹이라 숨긴 형상 보기로는 보이지 않는다. 숨긴 개체 보기: 판 모두 — 그리기 호출은 숨긴 형상 묶음 몫만 는다
       a.setShowHidden(true);
+      expect(shown()).toEqual([]);
+      a.setShowHidden(false);
+      a.setShowHidden(true, true);
       expect(shown()).toEqual(all);
       expect(draws() - base).toBeLessThan(10);
       // 모형 바로 아래 판 3의 삼각형을 누르면 그 판(노드)을 고르고, 강조는 그 판의 두 삼각형
@@ -565,7 +568,7 @@ describe('505차 실제 앱 — 크기로 자르던 나머지 한도', () => {
       a.applySelection({ kind: 'node', index: d.tree!.names.indexOf('묶음') }, false);
       a.hideSelection();
       expect(shown()).toEqual(all.filter((k) => k !== 3 && k < GHOSTS));
-      a.setShowHidden(false);
+      a.setShowHidden(false, true);
       expect(shown()).toEqual([]);
     },
   );

@@ -23,7 +23,11 @@ import {
   type AnnotationFilter,
 } from '../../src/app/annotations';
 import { frameFor } from '../../src/app/overlay';
-import { DEFAULT_UNITS, type UnitsDisplay } from '../../src/app/units';
+import { DEFAULT_UNITS, mmPerSceneUnit, readUnits, type UnitsDisplay } from '../../src/app/units';
+import { skpToScene } from '../../src/index';
+import type { SkpDimensionMeta, SkpTextMeta } from '../../src/meta';
+import type { Scene3d } from 'opencad-viewer3d/types';
+import { mfcOf, vffOf, type Ents, type Model, type V } from '../twowriters';
 
 const u = (o: Partial<UnitsDisplay>): UnitsDisplay => ({ ...DEFAULT_UNITS, ...o });
 const filter = (o: Partial<AnnotationFilter> = {}): AnnotationFilter => ({ ...DEFAULT_FILTER, ...o });
@@ -186,6 +190,24 @@ describe('배치', () => {
     expect(list[1]!.angle).toBe(0);
   });
 
+  it('552차: 「위」로 둔 치수 글은 상자 아랫변이 치수선에 닿는다 — 가로·세로·비스듬한 선, 거꾸로 적은 방향도 글의 위쪽(전에는 늘 선 가운데)', () => {
+    for (const direction of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [1, 1, 0], [-1, 2, 0]]) {
+      const items = prepareDimensions([dim({ alignedText: true, direction }), dim({ alignedText: true, direction, textAbove: true })]);
+      const [mid, up] = layoutAnnotations(items, annotationCandidates(items, filter()), top, { crowd: 'off' });
+      const r = (mid!.angle * Math.PI) / 180;
+      const [dx, dy] = [up!.x - mid!.x, up!.y - mid!.y];
+      const high = items[0]!.em[1] * mid!.px + 2;
+      expect(up!.angle).toBe(mid!.angle);
+      // 선을 따라서는 그대로, 글의 위쪽(화면 위 또는 — 세로 글이면 — 왼쪽)으로 글 상자 높이의 반
+      expect(dx * Math.cos(r) + dy * Math.sin(r)).toBeCloseTo(0, 6);
+      expect(dx * Math.sin(r) - dy * Math.cos(r)).toBeCloseTo(high / 2, 6);
+      expect(dy < -1e-6 || dx < -1e-6).toBe(true);
+    }
+    // 화면에 맞춘 글(정렬 안 함)은 「위」여도 그대로
+    const flat = prepareDimensions([dim({ textAbove: true, direction: [1, 0, 0] })]);
+    expect(flat[0]!.above).toBeUndefined();
+  });
+
   it('겹치면 먼저 놓인 것을 남긴다(숨김·흐림·끔), 한도에서 멈춘다', () => {
     const raw = [text({ text: '첫째', point: [0, 0, 0] }), text({ text: '둘째', point: [2, 1, 0] }), text({ text: '멀리', point: [200, 200, 0] })];
     expect(place(raw).list.map((p) => p.item)).toEqual([0, 2]);
@@ -322,5 +344,65 @@ describe('가림 셈', () => {
     expect(occludedBy(top, [0, 0, -10], [0, 0, -5], 6)).toBe(false);
     expect(frameKey(top)).toBe(frameKey(frameFor(TOP, 800, 600)));
     expect(frameKey(top)).not.toBe(frameKey(frameFor({ ...TOP, yaw: 0.1 }, 800, 600)));
+  });
+});
+
+/** 552차: 치수·문자·보조선 값을 손셈과 — 같은 명세를 두 꼴로 적은 그룹을 그대로, 축마다 다른 배율 + 거울(−2, 3, 0.5) + 옮김(100)으로 놓는다 */
+describe.each([['2021+', vffOf], ['2020 이하', mfcOf]] as const)('552차 %s: 치수·문자·보조선의 값', (_form, write) => {
+  const Z: V = [0, 0, 1];
+  const X: V = [1, 0, 0];
+  const N = 24;
+  const ring: V[] = Array.from({ length: N }, (_, i) => [10 * Math.cos((2 * Math.PI * i) / N), 10 * Math.sin((2 * Math.PI * i) / N), 0]);
+  const ents: Ents = {
+    pts: ring,
+    faces: [{ loops: [ring.map((_, i) => i)] }],
+    edge: () => ({ arc: 0 }),
+    arcs: [{ center: [0, 0, 0], normal: Z, xaxis: [10, 0, 0], start: 0, end: 2 * Math.PI }],
+    dims: [
+      { start: [0, 0, 0], end: [30, 40, 0], normal: Z, xaxis: X, alignment: 0, offset: 10, aligned: true, textPos: 0 },
+      { start: [0, 0, 0], end: [30, 40, 0], normal: Z, xaxis: X, alignment: 1, offset: 60, text: '폭 <> (안쪽)', aligned: true, textPos: 1 },
+      { start: [0, 0, 0], end: [30, 40, 0], normal: Z, xaxis: X, alignment: 2, offset: -5, text: '<>/<>', aligned: false, textPos: 0 },
+      { start: [5, 5, 5], end: [5, 5, 12.5], normal: X, xaxis: Z, alignment: 0, offset: 0, text: '직접 적음', aligned: true, textPos: 3 },
+    ],
+    radials: [{ edge: [0, 1], angle: Math.PI / 2, leader: 1.5 }, { edge: [0, 1], angle: 0, leader: 0.4, diameter: true }],
+    texts: [{ text: '글', at: [1, 2, 3], leader: [4, 5, 6], type: 1 }],
+    guides: [{ point: [3, 0, 0], dir: [0, 1, 0], range: [2, 6] }],
+    guidePoints: [{ point: [8, 9, 1] }],
+  };
+  const units = (unit: number, format: number, precision: number): NonNullable<Model['options']> => [['UnitsOptions', [['LengthUnit', { i32: unit }], ['LengthFormat', { i32: format }], ['LengthPrecision', { i32: precision }], ['SuppressUnitsDisplay', false]]]];
+  const read = (m: number[], options: NonNullable<Model['options']>): Scene3d => skpToScene(write({ layers: [{ name: 'Layer0' }], defs: [{ name: '정의', kind: 'group', ents }], root: { insts: [{ kind: 'group', def: 0, m, name: 'G' }] }, options }), { outline: true, extras: true });
+  const SAME = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const BENT = [-2, 0, 0, 0, 3, 0, 0, 0, 0.5, 100, 0, 0, 1];
+
+  it.each([
+    ['그대로', SAME, (p: V): V => p, [50, 30, 40, 7.5, 10, 20]],
+    ['늘리고 거울', BENT, ([x, y, z]: V): V => [100 - 2 * x, 3 * y, z / 2], [Math.hypot(60, 120), 60, 120, 3.75, 30, 40]],
+  ] as const)('%s: 잰 값과 글 자리·지시선·보조선·보조점', (_name, m, at, values) => {
+    const s = read([...m], units(0, 0, 2));
+    const k = mmPerSceneUnit(s.units) / 25.4;
+    const near = (got: readonly number[], want: readonly number[]): void => got.forEach((x, i) => expect(x * k).toBeCloseTo(want[i]!, 4));
+    const meta = s.meta as { dimensions: SkpDimensionMeta[]; texts: SkpTextMeta[] };
+    near(meta.dimensions.map((d) => d.value), values);
+    // 글 자리: 치수선 가운데(잰 두 점 가운데 + 띄움) · 반지름·지름은 지시선 끝(반지름 배)
+    const text: V[] = [[7, 26, 0], [15, 60, 0], [5, 20, 0], [5, 5, 8.75], [0, 15, 0], [4, 0, 0]];
+    meta.dimensions.forEach((d, i) => near(d.textPoint, at(text[i]!)));
+    near(meta.texts[0]!.point!, at([1, 2, 3]));
+    near(meta.texts[0]!.textPoint!, at([5, 7, 9]));
+    // 「위」는 치수선에 맞춘 글만(셋째는 화면에 맞춘 글, 넷째는 「바깥」 — 근거가 없어 가운데 그대로)
+    expect(meta.dimensions.map((d) => d.textAbove === true)).toEqual([true, false, false, false, false, false]);
+    const world = (l: { positions: Float32Array; origin?: readonly number[] | null }): number[] => Array.from(l.positions, (x, i) => x + (l.origin?.[i % 3] ?? 0));
+    near(world(s.lines.find((l) => l.id.startsWith('skp-guides-'))!), [...at([3, 2, 0]), ...at([3, 6, 0])]);
+    near(world(s.points!.find((p) => p.id.startsWith('skp-guide-points-'))! as never), at([8, 9, 1]));
+  });
+
+  it.each([
+    ['mm 0자리', units(2, 0, 0), ['1270 mm', '폭 762 mm (안쪽)', '1016 mm/1016 mm', '직접 적음', 'R254 mm', 'DIA 508 mm']],
+    ['cm 2자리', units(3, 0, 2), ['127.00 cm', '폭 76.20 cm (안쪽)', '101.60 cm/101.60 cm', '직접 적음', 'R25.40 cm', 'DIA 50.80 cm']],
+    ['건축 1/16', units(0, 1, 4), [`4' 2"`, `폭 2' 6" (안쪽)`, `3' 4"/3' 4"`, '직접 적음', 'R10"', `DIA 1' 8"`]],
+    ['분수 1/8', units(0, 3, 3), ['50"', '폭 30" (안쪽)', '40"/40"', '직접 적음', 'R10"', 'DIA 20"']],
+  ] as const)('치수 글 — %s', (_name, options, want) => {
+    const s = read(SAME, options);
+    const meta = s.meta as { dimensions: SkpDimensionMeta[]; units?: unknown; lengthUnit?: string };
+    expect(prepareDimensions(meta.dimensions, readUnits(meta.units, meta.lengthUnit), mmPerSceneUnit(s.units)).map((i) => i.text)).toEqual(want);
   });
 });

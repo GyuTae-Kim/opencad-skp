@@ -9,7 +9,7 @@
  *   라벨·그림 저장 어디에도 없었다 — 문자는 고를 수 없어 다른 칸에도 없음). 상자 어림(estimateEm)은 자료를 받을 때 한 번(글 길이에 비례), 한 그림 배치는 글 길이와 상관없다.
  * - 글꼴: 화면 크기 글은 pointSize pt × 96/72 px(Windows SketchUp 규칙 — 파일 글꼴이 Windows 글꼴이라 비공개 참조 뷰어도 이것을 따른다),
  *   세계 크기 글(worldHeight)은 그 깊이에서 화소로 바꾼다 — 2px보다 작으면 숨기고 512px에서 자른다. 굵게·기울임·색도 파일을 따른다.
- * - 숨김: 화면 밖·눈 뒤, 끈 종류(글·치수), 숨긴 태그, 숨긴 노드(조상 포함은 부른 쪽 판정), 숨긴 형상(hidden: true, 숨긴 형상 보기가 꺼졌을 때),
+ * - 숨김: 화면 밖·눈 뒤, 끈 종류(글·치수), 숨긴 태그, 숨긴 노드(조상 포함은 부른 쪽 판정), 숨긴 것(hidden: true — 숨긴 형상·숨긴 개체 보기가 꺼졌을 때),
  *   단면에 잘린 쪽(글 자리 기준).
  * - 겹침: 우선순위(화면 고정 글 → 치수 → 문자, 같은 종류는 파일 차례)대로 놓으며, 앞서 놓인 라벨과 상자가 겹치는 라벨은
  *   숨기거나('hide', 기본) 흐리게('fade' — 흐린 라벨은 자리를 차지하지 않는다) 한다. 상자 크기는 글자 수로 어림한다(DOM을 재지 않는다).
@@ -28,7 +28,7 @@
 import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
 import { projectToScreen, worldPerPixel, type ViewFrame } from 'opencad-viewer3d/camera';
 import type { SkpAxesMeta, SkpDimensionMeta, SkpFontMeta, SkpPageMeta, Vec3 } from '../meta';
-import { nodeHiddenByUser, type SkpDoc } from './doc';
+import { nodeHiddenByUser, whyShown, type SkpDoc } from './doc';
 import type { Overlay } from './overlay';
 import { DEFAULT_UNITS, formatLength, mmPerSceneUnit, type UnitsDisplay } from './units';
 
@@ -112,8 +112,11 @@ export interface AnnotationItem {
   screen: [number, number] | null;
   /** 글을 맞출 치수선 방향(세계 단위, alignedText 치수만) */
   dir: Vec3 | null;
+  /** 552차: 치수선 위에 놓는 글(meta.dimensions[].textAbove) */
+  above?: boolean;
   tag: string;
-  hidden: boolean;
+  /** 숨은 까닭(552차 — doc.ts whyShown, 0 = 보임) */
+  why: number;
   node: number;
   /** 화면 크기 글(px). null = 기본 크기 */
   px: number | null;
@@ -143,6 +146,8 @@ export interface AnnotationFilter {
   isNodeHidden: ((node: number) => boolean) | null;
   /** 숨긴 형상 보기(hidden: true인 것도 그린다) */
   showHidden: boolean;
+  /** 552차: 숨긴 개체 보기(숨긴 그룹·컴포넌트 안의 것) */
+  showHiddenObjects?: boolean;
   /** 단면(코어 setSection 꼴: normal·p > offset 쪽이 잘린다). null = 없음 */
   section: { normal: readonly number[]; offset: number } | null;
   /**
@@ -321,7 +326,7 @@ function baseItem(o: Record<string, unknown>, kind: LabelKind, text: string): An
     screen: null,
     dir: null,
     tag: typeof o.tag === 'string' ? o.tag : '',
-    hidden: o.hidden === true,
+    why: o.hidden === true ? (isNum(o.hiddenWhy) ? o.hiddenWhy : 1) : 0,
     node: Number.isInteger(o.node) ? (o.node as number) : -1,
     px: screenFontPx(font),
     worldHeight: kind !== 'screen' && font?.worldHeight ? font.worldHeight : null,
@@ -372,7 +377,10 @@ export function prepareDimensions(dims: readonly unknown[] | null | undefined, u
     item.at = at;
     const d = o.alignedText === true ? vec3(o.direction) : null;
     const l = d ? Math.hypot(d[0], d[1], d[2]) : 0;
-    if (d && l > 0) item.dir = [d[0] / l, d[1] / l, d[2] / l];
+    if (d && l > 0) {
+      item.dir = [d[0] / l, d[1] / l, d[2] / l];
+      if (o.textAbove === true) item.above = true;
+    }
     out.push(item);
   }
   return out;
@@ -390,7 +398,7 @@ export function prepareSections(planes: readonly unknown[] | null | undefined): 
     for (const p of o.symbolAt) {
       const at = vec3(p);
       if (!at) continue;
-      const item = baseItem({ tag: o.tag, hidden: o.hidden, node: Number.isInteger(o.symbolNode) ? o.symbolNode : o.node }, 'section', o.symbol.trim());
+      const item = baseItem({ tag: o.tag, hidden: o.hidden, hiddenWhy: o.hiddenWhy, node: Number.isInteger(o.symbolNode) ? o.symbolNode : o.node }, 'section', o.symbol.trim());
       item.at = at;
       out.push(item);
     }
@@ -415,7 +423,7 @@ export function annotationCandidates(items: readonly AnnotationItem[], f: Annota
   const out: number[] = [];
   items.forEach((it, i) => {
     if (it.kind === 'section' ? f.sectionPlanes === false : it.kind === 'dim' ? !f.dimensions : !f.texts) return;
-    if (it.hidden && !f.showHidden) return;
+    if (!whyShown(it.why, f.showHidden, !!f.showHiddenObjects)) return;
     if (f.hiddenTags.has(it.tag)) return;
     if (nodeHidden(it.node)) return;
     if (it.at)
@@ -546,6 +554,11 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
     const w0 = it.em[0] * px + PAD_X;
     const h0 = it.em[1] * px + PAD_Y;
     const r = (angle * Math.PI) / 180;
+    if (it.above) {
+      // 552차: 글 상자의 아랫변이 치수선에 닿게 글의 위쪽으로(전에는 「위」로 둔 글도 선 가운데 — 치수선이 글자를 가로질렀다)
+      x += (Math.sin(r) * h0) / 2;
+      y -= (Math.cos(r) * h0) / 2;
+    }
     const w = angle ? Math.abs(w0 * Math.cos(r)) + Math.abs(h0 * Math.sin(r)) : w0;
     const h = angle ? Math.abs(w0 * Math.sin(r)) + Math.abs(h0 * Math.cos(r)) : h0;
     // 돌린 라벨은 가운데 기준(둘레 상자도 가운데)

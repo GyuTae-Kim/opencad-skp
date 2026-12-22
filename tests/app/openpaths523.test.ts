@@ -168,7 +168,7 @@ interface Inner {
   isolateSelection(): void;
   setTagVisible(name: string, on: boolean): void;
   applyPage(index: number): number;
-  setShowHidden(on: boolean): void;
+  setShowHidden(on: boolean, objects?: boolean): void;
   setShowSoft(on: boolean): void;
   setColorByTag(on: boolean): void;
   setRenderMode(m: string): void;
@@ -226,6 +226,7 @@ function state(): Record<string, unknown> {
     hiddenOutline: d.hiddenOutline.size,
     hiddenNodes: d.hiddenNodes.size,
     showHidden: d.showHidden,
+    showHiddenObjects: d.showHiddenObjects,
     showSoft: d.showSoft,
     page: d.page,
     tab: tab?.textContent ?? '',
@@ -247,6 +248,7 @@ function dirty(): void {
   app.isolateSelection();
   app.setTagVisible('지붕', false);
   app.setShowHidden(true);
+  app.setShowHidden(true, true);
   app.setShowSoft(true);
   app.setColorByTag(true);
   app.setRenderMode('wireframe');

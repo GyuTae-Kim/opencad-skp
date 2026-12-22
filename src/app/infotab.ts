@@ -816,7 +816,7 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, si
     cb,
     h('span', { class: `kind k-${kind}` }, KIND_LABEL[kind]),
     h('span', { class: 'name', translate: 'no' }, uiName(name), sub ? h('small', {}, ` ${sub}`) : null),
-    hiddenInModel ? chip('숨김', '모형에서 숨긴 항목 — "숨긴 형상 보기"를 켜면 보입니다') : null,
+    hiddenInModel ? chip('숨김', '모형에서 숨긴 항목 — "숨긴 개체 보기"를 켜면 보입니다') : null,
     countEl(`면 ${fmtCount(t.faces[n]!)}`),
   );
   bindPick(p, item, d, sel, (e) => {

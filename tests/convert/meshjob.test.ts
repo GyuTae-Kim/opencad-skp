@@ -25,7 +25,7 @@ import { warningParts } from '../../src/app/warntext';
 import type { MeshResult, ParseResponse } from '../../src/app/protocol';
 import { sampleSkpBytes } from '../../src/app/sample';
 import { MeshMaker } from '../../src/convert/make';
-import { meshesToStl, triCount } from '../../src/convert/meshfile';
+import { meshesToObj, meshesToStl, triCount } from '../../src/convert/meshfile';
 import { sceneToMeshFile, skpSource, WRITE_SHARE } from '../../src/convert/meshjob';
 import { MeshRefused } from '../../src/convert/rules';
 import { edgesFrom, facesFrom } from '../../src/entities';
@@ -349,6 +349,39 @@ describe("해석 워커 'mesh' 요청과 변환기", () => {
     };
     expect(['en', 'de', 'ja', 'zh-CN'].map((l) => nameOf('재질 7 · 벽', l))).toEqual(['o Material_7_·_벽', 'o Material_7_·_벽', 'o マテリアル_7_·_벽', 'o 材质_7_·_벽']);
     expect(['기본 재질 2 · 벽', '참나무 · 기본 재질', '재질 $& · 재질 3'].map((n) => nameOf(n, 'en'))).toEqual(['o 기본_재질_2_·_벽', 'o 참나무_·_기본_재질', 'o 재질_$&_·_재질_3']);
+  });
+
+  it.each([['2021+', vffOf], ['2020 이하', mfcOf]] as const)('552차 %s: OBJ의 o 이름은 물체마다 하나(같은 이름은 둘째부터 _2·_3), 숨긴 것은 스타일이 보이게 해도 빼고, 켜진 단면은 자르지 않는다', async (_form, write) => {
+    const cube = (hidden = false): Ents => ({
+      pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]],
+      faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]].map((l) => ({ loops: [l], ...(hidden ? { hidden } : {}) })),
+    });
+    const at = (x: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0, 1];
+    const model: Model = {
+      layers: [{ name: 'Layer0' }],
+      defs: [{ name: '상자', kind: 'group', ents: cube() }, { name: '숨긴 면', kind: 'group', ents: cube(true) }],
+      root: {
+        insts: [...[0, 20, 40].map((x) => ({ kind: 'group' as const, def: 0, m: at(x), name: `상자 ${x}` })), { kind: 'group', def: 0, m: at(60), name: '숨긴 상자', hidden: true }, { kind: 'group', def: 1, m: at(80), name: '숨긴 면' }],
+        sections: [{ plane: [0, 0, -1, 5], name: 'A', symbol: 'A', active: true }],
+      },
+      render: { mode: 2, background: [255, 255, 255], foreground: [0, 0, 0], front: [255, 255, 255], back: [150, 160, 170], hiddenGeometry: true, hiddenObjects: true, sections: { planes: true, cuts: true } },
+    };
+    const scene = await sceneOf(write(model));
+    const r = sceneToMeshFile(scene, 'm.skp', 'obj');
+    const rows = text(r.data).split('\n');
+    const heads = rows.filter((l) => l.startsWith('o ')).map((l) => l.slice(2));
+    expect([r.triangles, r.hidden, heads.length]).toEqual([36, 24, 3]);
+    expect(heads).toEqual([heads[0], `${heads[0]}_2`, `${heads[0]}_3`]);
+    // 손셈(인치 → mm): x 0..50, y·z 0..10 — 높이 5에서 자른 단면은 파일을 줄이지 않는다
+    const v = rows.filter((l) => l.startsWith('v ')).map((l) => l.split(' ').slice(1).map(Number));
+    expect([0, 1, 2].map((k) => [Math.min(...v.map((p) => p[k]!)), Math.max(...v.map((p) => p[k]!))])).toEqual([[0, 1270], [0, 254], [0, 254]]);
+  });
+
+  it('552차: 새로 붙인 번호가 파일에 이미 있는 이름과 겹치지 않고, 하나뿐인 이름은 그대로', async () => {
+    const [mesh] = (await sceneOf(fileOf(root(box(10))))).meshes;
+    const heads = (...names: string[]): string[] => meshesToObj(names.map((name) => ({ ...mesh!, name }))).split('\n').filter((l) => l.startsWith('o ')).map((l) => l.slice(2));
+    expect(heads('판', '판', '판_2', '판', '문', '판 2')).toEqual(['판', '판_3', '판_2', '판_4', '문', '판_2_2']);
+    expect(heads('A', 'B', 'a')).toEqual(['A', 'B', 'a']);
   });
 
   it('MeshMaker: 결과는 Blob(MIME)·저장 이름·삼각형 수·모형 단위, 빈 모형은 그 알림으로 MeshRefused, 다 돌면 release가 워커를 놓는다', async () => {

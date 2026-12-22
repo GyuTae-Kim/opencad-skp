@@ -66,18 +66,35 @@ export function emptySceneNotice(s: Pick<Scene3d, 'warnings' | 'meta'>, name: st
   };
 }
 
+/** 무엇을 켜면 보이는지 — 차례 = 숨은 까닭(1 숨긴 형상 · 2 숨긴 개체 · 3 둘 다) */
+const HIDDEN_HOW = [
+  '',
+  '패널 "태그·재질" 탭의 "숨긴 형상 보기"를 켜면 보입니다.',
+  '패널 "태그·재질" 탭의 "숨긴 개체 보기"를 켜면 보입니다.',
+  '패널 "태그·재질" 탭의 "숨긴 형상 보기"와 "숨긴 개체 보기"를 켜면 보입니다.',
+];
+
 /**
  * 311차(빈 상태 견딤): 그릴 것은 있지만 모두 숨긴 형상(meta.extraItems.hidden — 부드러운 모서리 soft와 함께 화면이 처음에 숨긴다, app/doc.ts itemVisible)인
  * 장면의 안내, 아니면 null. 화면은 문서를 열지만 3D 보기가 빈 채다 — 전에는 알림 없이 빈 화면이었다(「숨긴 형상 보기」 칸은 패널을 열어야 보이고 휴대폰은 닫힌 시트).
- * 무엇이 없는지(보이는 형상)와 어떻게 보는지(「숨긴 형상 보기」)를 빈 모형 안내와 같은 꼴(info)로 알린다. 파일 이름은 파일 글 자리
+ * 무엇이 없는지(보이는 형상)와 어떻게 보는지(「숨긴 형상 보기」)를 빈 모형 안내와 같은 꼴(info)로 알린다. 파일 이름은 파일 글 자리.
+ * 552차: 모형 스타일이 숨긴 형상·숨긴 개체를 보이면 처음부터 보이므로 그것은 빼고 보고, 글은 켤 칸의 이름(숨긴 까닭 — SkpExtraItems.hiddenWhy)을 적는다
  */
 export function hiddenOnlyNotice(s: Scene3d, name: string): EmptyNotice | null {
-  const x = (s.meta as { extraItems?: { hidden?: unknown; soft?: unknown } } | undefined)?.extraItems;
+  const m = s.meta as { extraItems?: { hidden?: unknown; hiddenWhy?: unknown; soft?: unknown }; style?: { hiddenGeometry?: unknown; hiddenObjects?: unknown } } | undefined;
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-  const hidden = list(x?.hidden);
-  if (!hidden.length) return null;
-  const off = new Set([...hidden, ...list(x?.soft)]);
+  const why = list(m?.extraItems?.hiddenWhy);
+  // 스타일이 켜 둔 보기의 까닭은 뺀다(화면 app/doc.ts whyShown과 같은 판정)
+  const shown = (m?.style?.hiddenGeometry === true ? 1 : 0) | (m?.style?.hiddenObjects === true ? 2 : 0);
+  const off = new Set(list(m?.extraItems?.soft));
+  let need = 0;
+  list(m?.extraItems?.hidden).forEach((id, i) => {
+    const left = Number(why[i] ?? 1) & ~shown;
+    if (left) off.add(id);
+    need |= left;
+  });
+  if (!need) return null;
   const on = (item: { id: string }): boolean => !off.has(item.id);
   if (sceneHasGeometry({ ...s, meshes: s.meshes.filter(on), lines: s.lines.filter(on), points: s.points?.filter(on) })) return null;
-  return { kind: 'info', title: mix`"${fileText(name)}" 모형의 형상이 모두 숨겨져 있습니다`, text: ['패널 "태그·재질" 탭의 "숨긴 형상 보기"를 켜면 보입니다.'] };
+  return { kind: 'info', title: mix`"${fileText(name)}" 모형의 형상이 모두 숨겨져 있습니다`, text: [HIDDEN_HOW[need]!] };
 }

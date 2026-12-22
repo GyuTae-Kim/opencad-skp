@@ -320,8 +320,9 @@ const IN = 25.4;
 /**
  * 명세에서 바로 잰 보이는 면(mm — 해석기를 쓰지 않는다): 삼각형 수 = 꼭짓점 − 2 + 2 × 구멍, 넓이·앞면 방향 부피·범위.
  * 519차: images가 거짓이면 그림(과 그 안쪽)을 뺀다 — STL·OBJ(SketchUp STL 내보내기처럼 그림을 담지 않는다)
+ * 552차: ghosts가 참이면 숨긴 면과 숨긴 개체도 센다 — 스타일이 둘을 보이게 한 모형을 앱이 연 모습
  */
-function massOf(m: Model, images = true): Mass {
+function massOf(m: Model, images = true, ghosts = false): Mass {
   const out: Mass = { tris: 0, area: 0, vol: 0, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] };
   const off = new Set<number>();
   (m.layers ?? []).forEach((l, i) => l.hidden && off.add(i));
@@ -336,7 +337,7 @@ function massOf(m: Model, images = true): Mass {
   type Put = (p: V) => V;
   const place = (e: Ents, at: Put, flip: boolean): void => {
     for (const f of e.faces ?? []) {
-      if (f.hidden || (f.layer !== undefined && off.has(f.layer))) continue;
+      if ((f.hidden && !ghosts) || (f.layer !== undefined && off.has(f.layer))) continue;
       const loops = f.loops.map((l) => l.map((v) => at(e.pts![v]!)));
       out.tris += loops.reduce((n, l) => n + l.length, 0) - 2 + 2 * (loops.length - 1);
       const N: V = [0, 0, 0];
@@ -353,7 +354,7 @@ function massOf(m: Model, images = true): Mass {
       out.vol += flip ? -vol : vol;
     }
     for (const k of e.insts ?? []) {
-      if (k.hidden || (k.layer !== undefined && off.has(k.layer))) continue;
+      if ((k.hidden && !ghosts) || (k.layer !== undefined && off.has(k.layer))) continue;
       if (!images && (k.kind === 'image' || m.defs![k.def]!.kind === 'image')) continue;
       const a = k.m.map((x) => x / k.m[12]!);
       const det = a[0]! * (a[4]! * a[8]! - a[5]! * a[7]!) - a[1]! * (a[3]! * a[8]! - a[5]! * a[6]!) + a[2]! * (a[3]! * a[7]! - a[4]! * a[6]!);
@@ -442,7 +443,8 @@ function check(name: string, m: Model, form: Form, bad: string[]): void {
   const files = [vffOf(spec), mfcOf(spec, form)] as const;
   const [a, b] = files.map((f) => parse(f)) as [Scene3d, Scene3d];
   for (const d of diff(level(plainScene(a), form), level(plainScene(b), form))) bad.push(`${name} ${form} ${d}`);
-  const want = massOf(spec);
+  // 552차: 앱은 스타일의 숨긴 형상 보기를 따른다(숨긴 개체 값은 적지 않아 같은 값) — STL·OBJ는 늘 뺀다
+  const want = massOf(spec, true, spec.render?.hiddenGeometry === true);
   const file = massOf(spec, false);
   for (const [k, sc] of [['2021+', a], [form, b]] as const) {
     const stl = sceneToMeshFile(sc, 't.skp', 'stl');

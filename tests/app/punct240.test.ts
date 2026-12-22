@@ -136,7 +136,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['const at = `X ${xyz[0]}, Y ${xyz[1]}, Z ${xyz[2]}`', 'num'],
   ],
   'app/panel.ts': [
-    ['`면 ${fmtCount(x.hiddenFaces)} · 선분 ${fmtCount(x.hiddenSegments)}`', 'dict'],
+    ['`면 ${fmtCount(faces)} · 선분 ${fmtCount(segments)}`', 'dict'],
     ['mix`${name}: 그릴 것이 없는 태그`', 'dict'],
     ['mix`선 종류: ${F(t.lineStyle)} — 이 태그의', 'dict'],
     ['mix`태그 폴더 ${name} — 숨기면', 'dict'],
