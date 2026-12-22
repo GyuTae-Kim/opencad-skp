@@ -390,7 +390,7 @@ FF FE FF nn  "{주.부.빌드}"(UTF-16LE), 예: {8.0.1}, {17.2.2555}, {21.0.339}
 
 아래는 엔진 문서·코드에서 옮긴 형식 지식이다. ✔ = 엔진이 C API 표준 파일·기대값과 견주어 맞춘 것, ◐ = 엔진도 추정이라고 적은 것.
 
-**카메라 34BC**(모형 01FA, 장면 714A) ✔: 34BD 눈·34BE 목표·34BF 위 f64×3(인치, 위는 시선과 직교), 34C2 원근 u8(없거나 빈 내용이면 원근), 34C4 시야각(도, 원근일 때만 쓴다 — 세로로 다룬다. 34C5 종횡비가 0이 아니면 가로로 다룬다 ◐ 554차: 공개 시험 저장소의 검색 요지), 34C3 평행 투영 화면 전체 높이(인치, 평행일 때만), 34C5 종횡비(0 = 창을 따름), 34CA 2점 투시. 저장 차례는 34C4가 34C3보다 먼저다. 34C0·34C1·34C6~34C9·34CB~34CE는 뜻 모름(옛 형식 배치와 겹쳐 보면 배율·2D 이동 등으로 보인다 ◐).
+**카메라 34BC**(모형 01FA, 장면 714A) ✔: 34BD 눈·34BE 목표·34BF 위 f64×3(인치, 위는 시선과 직교), 34C2 원근 u8(없거나 빈 내용이면 원근), 34C4 시야각(도, 원근일 때만 쓴다 — 세로로 다룬다. 34C5 종횡비가 0이 아니면 가로로 다룬다 ◐ 554차: SketchUp이 공개한 Ruby API 시험 testup-2의 카메라 시험), 34C3 평행 투영 화면 전체 높이(인치, 평행일 때만), 34C5 종횡비(0 = 창을 따름), 34CA 2점 투시. 저장 차례는 34C4가 34C3보다 먼저다. 34C0·34C1·34C6~34C9·34CB~34CE는 뜻 모름(옛 형식 배치와 겹쳐 보면 배율·2D 이동 등으로 보인다 ◐).
 
 **단위 설정**(0200의 `UnitsOptions`) ✔: `LengthUnit` 0 inch·1 feet·2 mm·3 cm·4 m·5 yard, `LengthFormat` 0 decimal·1 architectural·2 engineering·3 fractional, `LengthPrecision`·`AnglePrecision`, `AreaUnit` 0~5 square_inch·feet·mm·cm·m·yard, `VolumeUnit` 0~7 cubic_inch·feet·mm·cm·m·yard·liter·us_gallon, `AreaPrecision`·`VolumePrecision`, `SuppressUnitsDisplay`·`ForceInchDisplay` bool. 넓이·부피 열쇠가 없으면 없음(길이 단위를 따르게). 모형 기본 장면 전환·지연: `PageOptions`의 `ShowTransition`·`TransitionTime`, `SlideshowOptions`의 `SlideTime`·`LoopSlideshow` ◐.
 

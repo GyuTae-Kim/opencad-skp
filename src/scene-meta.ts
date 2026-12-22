@@ -138,7 +138,7 @@ export function cameraMeta(c: SkpCamera | undefined, scale: number, onLostUp?: (
   if (c.aspect !== undefined && sizeOk(c.aspect)) {
     out.aspect = c.aspect;
     // 554차: 종횡비를 고정한 카메라의 시야각은 가로로 잰 것이다. 공개 Ruby API Camera#fov_is_height?는 시야각을 세로로 재는지 가로로 재는지 알려 준다고 적고,
-    // 종횡비 0이면 참·고정하면 거짓이라는 것은 공개 시험 저장소의 검색 요지로만 보았다(README "개발"의 554차). 전에는 그대로 세로로 써
+    // SketchUp이 공개한 Ruby API 시험(testup-2 TC_Sketchup_Camera.rb)은 종횡비 0이면 참·3이면 거짓이다(README "개발"의 554차). 전에는 그대로 세로로 써
     // 2.35:1로 고정한 60° 장면이 가로 94°로 열려 모형이 훨씬 작고 멀어 보였다
     if (out.fovY !== undefined) {
       const v = (360 / Math.PI) * Math.atan(Math.tan((out.fovY * Math.PI) / 360) / c.aspect);
