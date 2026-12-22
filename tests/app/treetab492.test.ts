@@ -29,6 +29,9 @@
  *
  * 522차(맨 끝 묶음 — 508차 합성 모형 tagDoc): 분리를 푸는 길이 같은 상태를 남기는지 — 아래 띠 「분리 풀기」를 고른 채 누름 · 3D 빈 곳 누름/Esc/고른 줄 다시 누름으로
  * 고른 것을 지운 뒤 누름(전에는 아무 일도 없었다) · 나무 체크로 숨긴 것을 모두 다시 켬(전에는 단추가 「분리 풀기」로 남아 다음 누름이 분리만 풀었다)
+ *
+ * 549차(맨 끝 묶음 — 두 꼴로 쓴 합성 SKP): 그림자를 기억하는 장면을 고르거나 그림자를 켜고 끄면 정보 탭 「위치·그림자」가 3D와 같은 설정을 적는지(전에는 파일의 설정 그대로),
+ * 한 번 센 수(정보·선택 탭)와 놓인 것마다 센 수(태그 탭)가 손셈과 맞고 그 뜻을 적는지
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
@@ -47,7 +50,7 @@ import { buildSceneParts } from '../../src/scene';
 import { skpToScene } from '../../src/index';
 import { IDENTITY13, dimPoint, edge, entities, face, guideLines, guidePoints, instance, linearDims, modelDat, skpFile, texts, vertex } from '../build';
 import { rowDoc } from './rowdoc';
-import { mfcOf, vffOf, type Model } from '../twowriters';
+import { mfcOf, vffOf, type Model, type Shadow } from '../twowriters';
 
 interface Inner {
   doc: SkpDoc | null;
@@ -1726,5 +1729,81 @@ describe('522차: 분리를 푸는 길은 같은 상태 — 「분리 풀기」�
       }
     expect(bad, bad.join('\n')).toEqual([]);
     expect(uncaught).toEqual([]);
+  });
+});
+
+describe('549차: 정보 탭 — 장면의 그림자 설정과 셈의 뜻', () => {
+  const at = (month: number, day: number, hour: number): number => Date.UTC(2026, month - 1, day, hour) / 1000;
+  const seoul: Shadow = { time: at(12, 22, 12), city: 'Seoul', country: 'Korea', lon: 126.978, lat: 37.5665, tz: 9, north: [0, 1, 0], light: 80, dark: 45, display: true };
+  /** 네모 하나짜리 정의를 셋 놓고 뿌리에 네모 하나 — 한 번 센 면 2, 놓인 것마다 센 면 4 */
+  const quad = { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]] as [number, number, number][], faces: [{ loops: [[0, 1, 2, 3]] }] };
+  const put = (x: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0, 1];
+  const model: Model = {
+    layers: [{ name: 'Layer0' }],
+    defs: [{ name: '판', kind: 'component', ents: quad }],
+    root: { ...quad, insts: [20, 40, 60].map((x) => ({ kind: 'component' as const, def: 0, m: put(x), name: `판 ${x}` })) },
+    shadow: seoul,
+    pages: [
+      { name: '여름', shadow: { ...seoul, time: at(6, 21, 8) }, transition: 0 },
+      { name: '끔', shadow: { ...seoul, display: false }, transition: 0 },
+      { name: '시드니', shadow: { ...seoul, time: at(6, 21, 12), city: 'Sydney', country: 'Australia', lon: 151.2093, lat: -33.8688, tz: 10, north: [0.5, Math.sqrt(0.75), 0] }, transition: 0 },
+      { name: '카메라만', camera: { eye: [0, -100, 50], target: [0, 0, 0], up: [0, 0, 1] }, transition: 0 },
+    ],
+  };
+  type Lit = { shadowsOn: boolean; setShadows(on: boolean): void };
+  const cell = (name: string): string | undefined => [...document.querySelectorAll('#pbody .prop-row')].find((r) => r.querySelector('dt')?.textContent === name)?.querySelector('dd')?.textContent ?? undefined;
+  const cells = (): (string | undefined)[] => ['그림자 날짜·시각', '그림자 보이기', '장소', '시간대', '북쪽 각', '해 고도·방위', '그림자를 정한 장면'].map(cell);
+  const open = async (format: 'vff' | 'mfc'): Promise<void> => {
+    const bytes = format === 'vff' ? vffOf(model) : mfcOf(model);
+    await show(createDoc(`sun549-${format}.skp`, bytes.length, { scene: skpToScene(bytes, { name: 'sun549.skp', outline: true }), ms: 1 }));
+    a.setPanelOpen(true);
+    tab('info').click();
+    await settle();
+  };
+
+  it.each(['vff', 'mfc'] as const)('%s: 장면을 고르면 그 장면의 날짜·시각·장소·켜짐·해, 그림자를 기억하지 않는 장면은 그대로', async (format) => {
+    await open(format);
+    expect(cells()).toEqual(['2026-12-22 12:00', '켬', 'Seoul, Korea', 'UTC+9', undefined, '28.6° · 172°', undefined]);
+    a.applyPage(0);
+    await settle();
+    expect(cells()).toEqual(['2026-06-21 08:00', '켬', 'Seoul, Korea', 'UTC+9', undefined, '30.6° · 82.7°', '여름']);
+    a.applyPage(1);
+    await settle();
+    expect(cells()).toEqual(['2026-12-22 12:00', '끔', 'Seoul, Korea', 'UTC+9', undefined, '28.6° · 172°', '끔']);
+    a.applyPage(2);
+    await settle();
+    const sydney = ['2026-06-21 12:00', '켬', 'Sydney, Australia', 'UTC+10', '30°', '32.7° · 359.2°', '시드니'];
+    expect(cells()).toEqual(sydney);
+    a.applyPage(3);
+    await settle();
+    expect(cells()).toEqual(sydney);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('정보 탭을 연 채 그림자를 끄고 켜면 「그림자 보이기」가 따른다', async () => {
+    await open('vff');
+    const lit = a as unknown as Lit;
+    lit.setShadows(false);
+    await settle();
+    expect([lit.shadowsOn, cell('그림자 보이기')]).toEqual([false, '끔']);
+    lit.setShadows(true);
+    await settle();
+    expect([lit.shadowsOn, cell('그림자 보이기')]).toEqual([true, '켬']);
+  });
+
+  it.each(['vff', 'mfc'] as const)('%s: 정보·선택 탭의 면 2(한 번 센 수)와 태그 탭의 면 4(놓인 것마다)를 뜻과 함께', async (format) => {
+    await open(format);
+    const note = '면·모서리·인스턴스는 같은 정의를 여러 번 놓아도 한 번만 센 수입니다.';
+    const text = (): string => document.getElementById('pbody')!.textContent!;
+    expect([cell('면'), cell('인스턴스'), cell('컴포넌트 정의')]).toEqual(['2', '3', '1']);
+    expect(text()).toContain(note);
+    tab('entity').click();
+    await settle();
+    expect(cell('면')).toBe('2');
+    expect(text()).toContain(note);
+    tab('tags').click();
+    await settle();
+    expect(text()).toContain('면 4');
+    expect(text()).not.toContain(note);
   });
 });

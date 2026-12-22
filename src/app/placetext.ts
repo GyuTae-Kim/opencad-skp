@@ -2,8 +2,24 @@
  * 정보 탭 "위치·그림자" 칸의 글(73차에 첫 화면 조각 doc.ts에서 옮김 — 정보 탭 조각만 쓴다): 위도·경도, 시간대, 그림자 시각.
  */
 
+import type { SkpLocationMeta, SkpShadowMeta } from '../meta';
 import { fmtNum } from './format';
 import { decimalText } from './units';
+
+/**
+ * 549차: 장면이 기억하는 그림자 설정의 위치 칸(있는 것만) — 그 장면의 해는 이 값으로 구하므로 정보 탭의 위치 줄도 파일의 위치 대신 이것을 보인다.
+ * 북쪽 각은 scene-meta.ts northAngleOf와 같은 방향(+Y에서 +X 쪽으로)
+ */
+export function shadowLocation(s: SkpShadowMeta): Partial<SkpLocationMeta> {
+  const out: Partial<SkpLocationMeta> = {};
+  if (s.city) out.city = s.city;
+  if (s.country) out.country = s.country;
+  if (s.latitude !== undefined) out.latitude = s.latitude;
+  if (s.longitude !== undefined) out.longitude = s.longitude;
+  if (s.tz !== undefined) out.tz = s.tz;
+  if (s.north && Math.hypot(s.north[0], s.north[1]) > 1e-12) out.northAngle = ((Math.atan2(s.north[0], s.north[1]) * 180) / Math.PI + 360) % 360;
+  return out;
+}
 
 /**
  * 북쪽 각 글(도 — 소수 2자리, 끝 0 없이). 그리지 않을 각(0°·360°와 같은 글)이면 null.

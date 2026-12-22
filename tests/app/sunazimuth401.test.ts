@@ -80,3 +80,44 @@ describe('401차: 정보 탭 해 방위 — 360° 가까운 방위의 반올림'
     for (const p of PLACES) for (const s of scan(p).wrap) expect(fmtNum(s.azimuth, 1), `${p.name} ${s.azimuth}`).toBe('360');
   });
 });
+
+/** 정보 탭을 그려 「위치·그림자」 절의 [줄 이름, 값]과 안내 글(549차) */
+function shadowSection(s: SkpShadowMeta | null, on?: boolean): { rows: Record<string, string>; hints: string[] } {
+  doc.shadow = s;
+  const sec = infoSections(doc, () => undefined, undefined, undefined, on).find((x) => x.querySelector('h3')?.textContent === '위치·그림자');
+  const rows: Record<string, string> = {};
+  for (const r of sec?.querySelectorAll('.prop-row') ?? []) rows[r.querySelector('dt')!.textContent!] = r.querySelector('dd')!.textContent!;
+  return { rows, hints: [...(sec?.querySelectorAll('.hint') ?? [])].map((x) => x.textContent!) };
+}
+
+describe('549차: 정보 탭 「위치·그림자」는 지금 켠 그림자를 적는다', () => {
+  const DEFAULTS = '파일에 그림자 날짜·시각이 없어 SketchUp 기본값으로 그립니다. 위치도 없으면 미국 볼더로 봅니다.';
+  const NIGHT = '이 시각에는 해가 지평선 아래에 있어 그림자를 그리지 않습니다.';
+  const seoul: SkpShadowMeta = { time: Date.UTC(2026, 5, 21, 12, 34) / 1000, tz: 9, latitude: 37.5665, longitude: 126.978, display: true };
+
+  it('그림자 날짜·시각이 없는 파일에서 켜면 3D가 쓰는 기본 시각과 까닭을 적고, 끄면 다시 없다', () => {
+    expect(shadowSection(null, false).rows['그림자 날짜·시각']).toBeUndefined();
+    const on = shadowSection(null, true);
+    expect(on.rows['그림자 날짜·시각']).toMatch(/-11-08 13:30$/);
+    expect(on.rows['그림자 보이기']).toBe('켬');
+    expect(on.rows['해 고도·방위']).toMatch(/^28\.\d° · 20\d/);
+    expect(on.hints).toContain(DEFAULTS);
+    expect(on.hints).not.toContain(NIGHT);
+    // 시각을 담은 파일에는 이 안내가 없다
+    expect(shadowSection(seoul, true).hints).not.toContain(DEFAULTS);
+  });
+
+  it('「그림자 보이기」는 파일 설정이 아니라 지금 상태', () => {
+    expect(shadowSection(seoul, true).rows['그림자 보이기']).toBe('켬');
+    expect(shadowSection(seoul, false).rows['그림자 보이기']).toBe('끔');
+    // 지금 상태를 넘기지 않으면(시험·다른 쓰임) 파일의 설정
+    expect(shadowSection(seoul).rows['그림자 보이기']).toBe('켬');
+  });
+
+  it('해가 지평선 아래인 시각에 켜면 그림자가 없는 까닭을 적는다(낮이거나 끄면 없음)', () => {
+    const night = { ...seoul, time: Date.UTC(2026, 5, 21, 23) / 1000 };
+    expect(shadowSection(night, true).hints).toContain(NIGHT);
+    expect(shadowSection(night, false).hints).not.toContain(NIGHT);
+    expect(shadowSection(seoul, true).hints).not.toContain(NIGHT);
+  });
+});

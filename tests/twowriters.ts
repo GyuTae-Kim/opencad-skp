@@ -83,6 +83,20 @@ export interface Hidden {
   index: number;
   def?: number;
 }
+export interface Shadow {
+  time: number;
+  city: string;
+  country: string;
+  lon: number;
+  lat: number;
+  tz: number;
+  north: V;
+  light: number;
+  dark: number;
+  display?: boolean;
+  onFaces?: boolean;
+  onGround?: boolean;
+}
 export interface Page {
   name: string;
   description?: string;
@@ -92,6 +106,7 @@ export interface Page {
   hidden?: Hidden[];
   layers?: number[];
   sections?: { index: number; def?: number }[];
+  shadow?: Shadow;
   include?: boolean;
   transition?: number;
   delay?: number;
@@ -120,7 +135,7 @@ export interface Model {
   render?: Render;
   pages?: Page[];
   activePage?: number;
-  shadow?: { time: number; city: string; country: string; lon: number; lat: number; tz: number; north: V; light: number; dark: number; display?: boolean; onFaces?: boolean; onGround?: boolean };
+  shadow?: Shadow;
   axes?: number[];
 }
 
@@ -300,9 +315,13 @@ const hiddenPid = (h: Hidden, m: Model): number => {
   return pid(h.def ?? -1, h.kind, h.index);
 };
 const pageFlags = (p: Page): { vff: number; mfc: number } => {
-  const common = (p.camera ? 1 : 0) | (p.render ? 2 : 0) | (p.axes ? 8 : 0) | (p.layers ? 0x20 : 0) | (p.sections ? 0x40 : 0);
+  const common = (p.camera ? 1 : 0) | (p.render ? 2 : 0) | (p.shadow ? 4 : 0) | (p.axes ? 8 : 0) | (p.layers ? 0x20 : 0) | (p.sections ? 0x40 : 0);
   return { vff: common | (p.hidden ? 0x180 : 0), mfc: common | (p.hidden ? 0x10 : 0) };
 };
+
+/** 그림자 설정 6590(모형 0204·장면 714e) */
+const vShadow = (s: Shadow): Uint8Array =>
+  tlv(0x6590, tlv(0x6591, u32(s.time)), tlv(0x6593, utf8(s.city)), tlv(0x6594, utf8(s.country)), tlv(0x6595, f64(s.lon)), tlv(0x6596, f64(s.lat)), tlv(0x6597, f64(s.tz)), tlv(0x6598, f64(...s.north)), tlv(0x6599, u8(s.display ? 1 : 0)), tlv(0x659b, u8(s.onFaces === false ? 0 : 1)), tlv(0x659c, u8(s.onGround === false ? 0 : 1)), tlv(0x659e, i32(s.light)), tlv(0x659f, i32(s.dark)));
 
 /** 2021 이후 꼴 */
 export function vffOf(m: Model): Uint8Array {
@@ -319,6 +338,7 @@ export function vffOf(m: Model): Uint8Array {
     ...(p.camera ? { camera: p.camera } : {}),
     ...(p.render ? { render: tlv(0x733c, ...vRender(p.render).map(([t, v]) => tlv(t, v))), style: 700 } : {}),
     ...(p.axes ? { axes: p.axes } : {}),
+    ...(p.shadow ? { shadow: vShadow(p.shadow) } : {}),
     hidden: (p.hidden ?? []).map((h) => hiddenPid(h, m)),
     tags: (p.layers ?? []).map((l) => LAYER + l),
     sections: (p.sections ?? []).map((s) => pid(s.def ?? -1, 'section', s.index)),
@@ -356,7 +376,7 @@ export function vffOf(m: Model): Uint8Array {
     ...(d ? { dimDefaults: { ...(d.font !== undefined ? { font: FONT + d.font } : {}), aligned: d.aligned, arrow: d.arrow, color: [...d.color, 255], textPos: d.textPos } } : {}),
     ...(props.length ? { properties: vDicts(props) } : {}),
     sections: [
-      ...(s ? [tlv(0x0204, tlv(0x6590, tlv(0x6591, u32(s.time)), tlv(0x6593, utf8(s.city)), tlv(0x6594, utf8(s.country)), tlv(0x6595, f64(s.lon)), tlv(0x6596, f64(s.lat)), tlv(0x6597, f64(s.tz)), tlv(0x6598, f64(...s.north)), tlv(0x6599, u8(s.display ? 1 : 0)), tlv(0x659b, u8(s.onFaces === false ? 0 : 1)), tlv(0x659c, u8(s.onGround === false ? 0 : 1)), tlv(0x659e, i32(s.light)), tlv(0x659f, i32(s.dark))))] : []),
+      ...(s ? [tlv(0x0204, vShadow(s))] : []),
       ...(m.axes ? [tlv(0x01fc, axesRecord(m.axes))] : []),
     ],
   });
@@ -487,6 +507,7 @@ export function mfcOf(m: Model, schemas: 'v8' | 'v15' | 'v17' | 'v18' | 'v19' | 
       ...(p.camera ? { camera: p.camera } : {}),
       ...(p.render ? { rendering: render(p.render)!, style: 0 } : {}),
       ...(p.axes ? { axes: p.axes } : {}),
+      ...(p.shadow ? { shadow: p.shadow } : {}),
       hidden: p.hidden ?? [],
       layers: p.layers ?? [],
       sections: p.sections ?? [],

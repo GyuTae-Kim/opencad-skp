@@ -2548,6 +2548,7 @@ export class SkpViewerApp implements PanelHost {
     // 장면이 기억하는 그림자 설정(날짜·시각·켜짐)과 장면 스타일의 안개
     if (page.shadow) {
       this.activeShadow = { ...(d.shadow ?? {}), ...page.shadow };
+      d.shadowPage = index;
       if (typeof page.shadow.display === 'boolean') this.shadowsOn = page.shadow.display;
     }
     if (typeof plan.style?.fog === 'boolean') {
@@ -3273,6 +3274,8 @@ export class SkpViewerApp implements PanelHost {
     this.shadowsOn = on;
     this.applyLighting();
     this.refreshToolbar();
+    // 549차: 정보 탭의 「그림자 보이기」와 해 줄이 지금 상태를 따르게
+    if (this.doc?.panelTab === 'info') this.panel.rerender();
   }
 
   setFogOn(on: boolean): void {

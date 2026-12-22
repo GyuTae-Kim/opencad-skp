@@ -62,6 +62,8 @@ export interface PanelHost {
   isolateSelection(): void;
   unhideAll(): void;
   readonly isolated: boolean;
+  /** 지금 그림자를 켰는지(549차 — 정보 탭 「그림자 보이기」. 없으면 파일·장면의 설정) */
+  readonly shadowsOn?: boolean;
   /** 측정 도구 안내 글(없으면 null) */
   readonly measureHint: string | null;
   /** 최근 측정(새것이 앞) */
@@ -384,7 +386,7 @@ export class Panel {
     else if (!tabs) this.needTabs();
     else if (d.panelTab === 'outline') tabs.renderOutline(this.tabView, d);
     else if (d.panelTab === 'entity') tabs.renderEntity(this.tabView, d);
-    else this.body.append(...tabs.infoSections(d, (i) => this.host.applyPage(i), () => this.host.copyLink?.(), this.host.saveShareHtml ? () => this.host.saveShareHtml?.() : undefined));
+    else this.body.append(...tabs.infoSections(d, (i) => this.host.applyPage(i), () => this.host.copyLink?.(), this.host.saveShareHtml ? () => this.host.saveShareHtml?.() : undefined, this.host.shadowsOn));
   }
 
   // ───────────────────────── 태그·재질 ─────────────────────────

@@ -593,6 +593,8 @@ export interface MfcPageSpec {
   pid?: number;
   /** 깃발 0x8의 CSketchCS: 원점·x·y·z(f64 12개, 없으면 모형 꼬리 축 MfcSpec.axes와 같게) */
   axes?: number[];
+  /** 깃발 0x4의 CShadowInfo(없으면 모형 꼬리 MfcSpec.shadow와 같게) */
+  shadow?: MfcSpec['shadow'];
 }
 
 export interface MfcFontSpec {
@@ -971,8 +973,8 @@ export function mfcFile(spec: MfcSpec): Uint8Array {
     if (known !== undefined) w.ref(known);
     else styleSlots[i] = styleObj(spec.styles![i]!);
   };
-  const shadow = (trail = true): void => {
-    const o = spec.shadow ?? {};
+  const shadow = (trail = true, own = spec.shadow): void => {
+    const o = own ?? {};
     pre();
     w.u32(o.time ?? 0);
     w.u8(0);
@@ -1365,7 +1367,7 @@ export function mfcFile(spec: MfcSpec): Uint8Array {
           } else if (p.style !== undefined) styleRef(p.style);
           else styleObj({ name: `${p.name} 스타일` });
         }
-        if (p.flags & 0x4) shadow();
+        if (p.flags & 0x4) shadow(true, p.shadow ?? spec.shadow);
         if (p.flags & 0x8) axes(p.axes);
         if (p.flags & 0x10) {
           const hidden = p.hidden ?? [];
