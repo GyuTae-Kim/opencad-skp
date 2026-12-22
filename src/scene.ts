@@ -324,8 +324,8 @@ interface PrepTex {
   singular: number;
 }
 
-/** 모서리 갈래: 0 보통 · 1 부드러운·매끈한 · 2 숨긴 */
-type LineCls = 0 | 1 | 2;
+/** 모서리 갈래: 0 보통 · 1 부드러운·매끈한 · 2 숨긴 · 3 숨긴 인스턴스 안 · 4 숨긴 인스턴스 안의 숨긴(552차 — 2부터는 숨은 까닭 + 1) */
+type LineCls = 0 | 1 | 2 | 3 | 4;
 
 interface LineBatch {
   layer: number;
@@ -1315,9 +1315,14 @@ export interface SkpTree {
 export interface SkpExtraItems {
   soft: string[];
   hidden: string[];
+  /** 552차: hidden 차례마다 숨은 까닭 — 1 숨긴 형상(면·모서리·주석) · 2 숨긴 인스턴스 안 · 3 둘 다(「숨긴 형상」·「숨긴 개체」 보기를 따로 켠다) */
+  hiddenWhy: number[];
   softSegments: number;
   hiddenFaces: number;
   hiddenSegments: number;
+  /** 552차: 그 가운데 까닭 2(숨긴 인스턴스 안의 보통 면·모서리) */
+  objectFaces: number;
+  objectSegments: number;
 }
 
 export interface BuildOptions {
@@ -1763,7 +1768,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   interface Bucket extends UvSink {
     serial: number;
     slot: number;
-    /** 0 보통 · 1 숨긴 면 */
+    /** 0 보통, 그 밖은 숨은 까닭(SkpExtraItems.hiddenWhy — 1 숨긴 면 · 2 숨긴 인스턴스 안 · 3 둘 다) */
     cls: number;
     layer: number;
     mat: number | undefined;
@@ -2032,7 +2037,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     // 보통(가까운) 형상의 열쇠는 예전과 같다(기본 호출 출력이 바뀌지 않게). 닫힌 입체는 따로(|c), 앞과 다른 뒷면은 그 재질(|b),
     // 카메라를 보는 배치는 배치마다(|bb), 먼 형상은 칸 열쇠를 붙인다
     const key =
-      (cls ? `${slot}|h|${layer}|${mat ?? 'd'}` : `${slot}|${layer}|${mat ?? 'd'}`) +
+      (cls ? `${slot}|h${cls}|${layer}|${mat ?? 'd'}` : `${slot}|${layer}|${mat ?? 'd'}`) +
       (closed ? (cap ? `|c${cap}` : '|c') : '') +
       (back !== null ? `|b${back ?? 'd'}` : '') +
       (ghostBack !== undefined ? `|g${ghostBack}` : '') +
@@ -2066,7 +2071,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     return bk;
   };
   const lineBucket = (slot: number, cls: LineCls, layer: number, far: ReturnType<typeof farCell>): LineBucket => {
-    const key = (cls === 0 ? `${slot}|${layer}` : `${slot}|${cls === 1 ? 's' : 'x'}|${layer}`) + (far ? far.key : '');
+    const key = (cls === 0 ? `${slot}|${layer}` : `${slot}|${cls === 1 ? 's' : `x${cls}`}|${layer}`) + (far ? far.key : '');
     let lb = lineBuckets.get(key);
     if (!lb) {
       lineBuckets.set(key, (lb = { serial: serials++, slot, cls, layer, pos: new F32(), origin: far ? far.origin : null, curves: null }));
@@ -2401,7 +2406,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   interface AnnRec {
     kind: AnnKind;
     tag: string;
-    hidden: boolean;
+    /** 숨은 까닭(SkpExtraItems.hiddenWhy, 0 = 보임) */
+    why: number;
     color: Rgba;
     /** 묶음 원점을 정할 첫 점 */
     first: Vec3;
@@ -2416,7 +2422,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const sections: SkpSectionPlaneMeta[] = [];
   const sectionPids: (number | undefined)[] = [];
   const recs: AnnRec[] = [];
-  const guidePoints: { p: Vec3; tag: string; hidden: boolean }[] = [];
+  const guidePoints: { p: Vec3; tag: string; why: number }[] = [];
   let annSeen = false;
   /** 392차: 거리 칸이 나올 수 없는 값이라 뺀 단면 평면 수(경고 「깨진 단면을 건너뛰었습니다」) */
   let brokenSections = 0;
@@ -2442,6 +2448,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   };
   /** 숨긴 주석의 선분은 extras일 때만 그린다 */
   const keepLines = (hidden: boolean): boolean => !hidden || extras;
+  /** 552차: 숨은 까닭(SkpExtraItems.hiddenWhy) — 자신이 숨김 1 + 숨긴 인스턴스 안 2 */
+  const whyOf = (flags: number, hiddenSub: boolean): number => (flags & FLAG_HIDDEN ? 1 : 0) + (hiddenSub ? 2 : 0);
   const elemTag = (layer: number | undefined, here: number): string => layerName(layer !== undefined && layer !== model.defaultLayer ? layer : here);
   /** 0~255로 적힌 색이면 0~1로 */
   const rgb01 = (c: readonly number[]): Rgb => (c.some((v) => v > 1) ? [c[0]! / 255, c[1]! / 255, c[2]! / 255] : [c[0]!, c[1]!, c[2]!]);
@@ -2512,10 +2520,12 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         brokenTexts++;
         continue;
       }
-      const hidden = hiddenSub || (t.flags & FLAG_HIDDEN) !== 0;
+      const why = whyOf(t.flags, hiddenSub);
+      const hidden = why > 0;
       const tag = elemTag(t.layer, here);
       const tn = sceneNode(ents, t.pid, hidden, node);
       const tm: SkpTextMeta = { text: typeof t.text === 'string' ? t.text : '', leaderType, tag, hidden, node: tn };
+      if (why > 1) tm.hiddenWhy = why;
       if (at) tm.point = at;
       const withLeader = leaderType !== 'none' && !!tm.point;
       if (withLeader) tm.textPoint = textAt ?? tm.point;
@@ -2534,7 +2544,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         recs.push({
           kind: 'leaders',
           tag,
-          hidden,
+          why,
           node: tn,
           color: lineColor(color, ANNOTATION_COLOR),
           first: a,
@@ -2546,7 +2556,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         });
     }
     for (const d of ents.dimensions ?? []) {
-      const hidden = hiddenSub || (d.flags & FLAG_HIDDEN) !== 0;
+      const why = whyOf(d.flags, hiddenSub);
+      const hidden = why > 0;
       const tag = elemTag(d.layer, here);
       const dn = sceneNode(ents, d.pid, hidden, node);
       const color = matRgb(d.material) ?? (defaults.dimColor ? rgb01(defaults.dimColor) : undefined);
@@ -2615,11 +2626,13 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       }
       const aligned = d.alignedText ?? defaults.dimAlignedText;
       if (aligned !== undefined) dm.alignedText = aligned;
+      if (aligned && (d.textAlignment ?? defaults.dimTextAlignment) === 'above') dm.textAbove = true;
       const font = fontMeta(d.font ?? defaults.dimFont);
       if (font) dm.font = font;
       if (color) dm.color = color;
+      if (why > 1) dm.hiddenWhy = why;
       dims.push(dm);
-      if (keepLines(hidden)) recs.push({ kind: 'dimensions', tag, hidden, node: dn, color: lineColor(color, ANNOTATION_COLOR), first, draw });
+      if (keepLines(hidden)) recs.push({ kind: 'dimensions', tag, why, node: dn, color: lineColor(color, ANNOTATION_COLOR), first, draw });
     }
     for (const g of ents.guides ?? []) {
       // 432차: 날 칸은 유한한데 놓는 변환(배치 배율)으로 넘친 점도 깨진 보조점·보조선 — 무한 좌표로 점 묶음에 들거나
@@ -2630,15 +2643,16 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         else brokenGuideLines++;
         continue;
       }
-      const hidden = hiddenSub || (g.flags & FLAG_HIDDEN) !== 0;
+      const why = whyOf(g.flags, hiddenSub);
+      const hidden = why > 0;
       if (!keepLines(hidden)) continue;
       const tag = elemTag(g.layer, here);
       if (g.kind === 'point') {
-        guidePoints.push({ p: P, tag, hidden });
+        guidePoints.push({ p: P, tag, why });
         extendAnn(P);
         if (A.isVec(g.start)) {
           const S = A.xfPoint(m, g.start);
-          recs.push({ kind: 'guides', tag, hidden, node, color: GUIDE_COLOR, first: S, draw: (out) => A.seg(out, S, P) });
+          recs.push({ kind: 'guides', tag, why, node, color: GUIDE_COLOR, first: S, draw: (out) => A.seg(out, S, P) });
           extendAnn(S);
         }
         continue;
@@ -2650,7 +2664,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
           brokenGuideLines++;
           continue;
         }
-        recs.push({ kind: 'guides', tag, hidden, node, color: GUIDE_COLOR, first: S, draw: (out) => A.seg(out, S, E) });
+        recs.push({ kind: 'guides', tag, why, node, color: GUIDE_COLOR, first: S, draw: (out) => A.seg(out, S, E) });
         extendAnn(S);
         extendAnn(E);
         continue;
@@ -2664,7 +2678,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       recs.push({
         kind: 'guides',
         tag,
-        hidden,
+        why,
         node,
         color: GUIDE_COLOR,
         first: P,
@@ -2688,7 +2702,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         brokenSections++;
         continue;
       }
-      const hidden = hiddenSub || (sp.flags & FLAG_HIDDEN) !== 0;
+      const why = whyOf(sp.flags, hiddenSub);
+      const hidden = why > 0;
       const tag = elemTag(sp.layer, here);
       const n: Vec3 = [plane[0], plane[1], plane[2]];
       const wb = worldBox(ents, m);
@@ -2709,6 +2724,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         half = undefined;
       }
       const sm: SkpSectionPlaneMeta = { name: sp.name || sp.symbol || '', plane, active: !!sp.active, tag, hidden, node, size };
+      if (why > 1) sm.hiddenWhy = why;
       // 518차: 기호 글(「A」 등)과 그 자리 — 기호 선분을 그리는 단면만, 노드는 기호 선분과 같은 것(장면이 숨기는 주석 묶음이면 −2 − k). 전에는 읽기만 하고 화면 어디에도 없었다
       const symbol = typeof sp.symbol === 'string' ? sp.symbol.trim() : '';
       const symbolAt = symbol && keepLines(hidden) ? A.sectionSymbolLabels(center, n, size, half) : null;
@@ -2718,7 +2734,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       extendAnn(center);
       // 기호만 장면 묶음 노드로(자르기는 장면이 숨겨도 그대로 — 숨긴 단면 평면과 같게)
       if (keepLines(hidden))
-        recs.push({ kind: 'sectionPlanes', tag, hidden, node: sceneNode(ents, sp.pid, hidden, node), color: SECTION_COLOR, first: center, draw: (out) => A.sectionSymbol(out, center, n, size, half) });
+        recs.push({ kind: 'sectionPlanes', tag, why, node: sceneNode(ents, sp.pid, hidden, node), color: SECTION_COLOR, first: center, draw: (out) => A.sectionSymbol(out, center, n, size, half) });
     }
   };
 
@@ -2964,7 +2980,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     for (const b of p.batches) {
       const layer = b.layer >= 0 ? b.layer : layerHere;
       if (hiddenSub) {
-        const area = appendFaces(faceBucket(slot, 1, layer, matOf(b), farCell(b.pos, m), false, null, null, 0, backOf(b) ?? undefined), b, m, node, L);
+        const area = appendFaces(faceBucket(slot, 2, layer, matOf(b), farCell(b.pos, m), false, null, null, 0, backOf(b) ?? undefined), b, m, node, L);
         // 545차: 숨긴 노드도 제 면·모서리·넓이를 센다(보이는 부모의 합에는 넣지 않는다 — 아래 나무 합)
         if (node >= 0 && T!.hidden[node]) {
           ownFaces![node]! += b.faces;
@@ -2980,7 +2996,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     }
     // 숨긴 면
     for (const b of p.hiddenBatches) {
-      appendFaces(faceBucket(slot, 1, b.layer >= 0 ? b.layer : layerHere, matOf(b), farCell(b.pos, m), false, null, null, 0, backOf(b) ?? undefined), b, m, node, L);
+      appendFaces(faceBucket(slot, hiddenSub ? 3 : 1, b.layer >= 0 ? b.layer : layerHere, matOf(b), farCell(b.pos, m), false, null, null, 0, backOf(b) ?? undefined), b, m, node, L);
     }
     // 보통 모서리(520차부터 선분 수로 자르지 않는다 — 전에는 보통 300만·부드러운·숨긴 200만 선분 한도에 걸리면 그 뒤 배치의 모서리를 건너뛰었다.
     // 기기가 못 잡으면 메모리 부족으로 안내한다 — oom.ts·README "개발"의 520차)
@@ -2988,7 +3004,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       const ns = l.pos.length / 6;
       const layer = l.layer >= 0 ? l.layer : layerHere;
       if (hiddenSub) {
-        appendLines(lineBucket(slot, 2, layer, farCell(l.pos, m)), l, m, node, ents, placements);
+        appendLines(lineBucket(slot, 3, layer, farCell(l.pos, m)), l, m, node, ents, placements);
         if (node >= 0 && T!.hidden[node]) ownEdges![node]! += ns;
         continue;
       }
@@ -3008,7 +3024,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     // 부드러운·숨긴 모서리(숨긴 인스턴스 안의 부드러운 모서리는 그리지 않는다. 카메라를 보는 배치는 돌릴 수 없어 뺀다)
     for (const l of p.extraLines) {
       if ((hiddenSub && l.cls === 1) || bb) continue;
-      appendLines(lineBucket(slot, l.cls, l.layer >= 0 ? l.layer : layerHere, farCell(l.pos, m)), l, m, node, ents, placements);
+      appendLines(lineBucket(slot, hiddenSub ? 4 : l.cls, l.layer >= 0 ? l.layer : layerHere, farCell(l.pos, m)), l, m, node, ents, placements);
     }
     release(ents, p);
     if (depth >= MAX_DEPTH) {
@@ -3152,7 +3168,9 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const faceRuns: Uint32Array[] = [];
   const softIds: string[] = [];
   const hiddenIds: string[] = [];
+  const hiddenWhy: number[] = [];
   let hiddenFaces = 0;
+  let objectFaces = 0;
   let triangles = 0;
   /** 무늬 재질 묶음이면 무늬 좌표·무늬 id를 단다. 앞과 다른 뒷면이면 뒷면 색(재질 색 또는 스타일 뒷면 색)과 뒷면 무늬도 */
   const withTexture = (mesh: Mesh3d, bk: Bucket): void => {
@@ -3232,8 +3250,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       meshes.push(hm);
       faceRuns.push(bk.fs.done());
       hiddenIds.push(id);
+      hiddenWhy.push(bk.cls);
       if (bk.ghostBack !== undefined) revealBacks[id] = matLabel(bk.ghostBack);
       hiddenFaces += bk.faces;
+      if (bk.cls === 2) objectFaces += bk.faces;
       continue;
     }
     // 닫힌 입체 배치만 모은 묶음은 칸마다 같은 채우기 묶음(capGroup): 재질·태그로 나뉜 그물이 함께 하나의 입체를 이룬다.
@@ -3317,6 +3337,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   let segments = 0;
   let softSegments = 0;
   let hiddenSegments = 0;
+  let objectSegments = 0;
   for (const lb of [...lineBuckets.values()].sort((a, b) => a.slot - b.slot || a.cls - b.cls || a.layer - b.layer)) {
     const tag = layerName(lb.layer);
     const positions = lb.pos.done();
@@ -3335,11 +3356,13 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       softSegments += n;
       continue;
     }
-    if (lb.cls === 2) {
+    if (lb.cls) {
       const id = `skp-hidden-edges-${lines.length}`;
       lines.push(withOrigin({ id, name: `숨긴 모서리 · ${tag}`, positions, color: HIDDEN_EDGE_COLOR, dashed: true, group: tag }));
       hiddenIds.push(id);
+      hiddenWhy.push(lb.cls - 1);
       hiddenSegments += n;
+      if (lb.cls === 3) objectSegments += n;
       continue;
     }
     segments += n;
@@ -3408,7 +3431,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     interface Sink {
       kind: AnnKind;
       tag: string;
-      hidden: boolean;
+      why: number;
       color: Rgba;
       pos: number[];
       origin: [number, number, number] | null;
@@ -3432,12 +3455,12 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       const ns = tmp.length / 6;
       if (!ns || !tmp.every(Number.isFinite)) continue;
       const far = farWorld(r.first);
-      const key = `${r.kind}|${r.tag}|${r.hidden ? 1 : 0}|${r.color.join(',')}${far ? far.key : ''}`;
+      const key = `${r.kind}|${r.tag}|${r.why}|${r.color.join(',')}${far ? far.key : ''}`;
       let sk = sinks.get(key);
       if (!sk)
         sinks.set(
           key,
-          (sk = { kind: r.kind, tag: r.tag, hidden: r.hidden, color: r.color, pos: [], origin: far ? far.origin : null, runStart: [], runNode: [], markGeom: [], markKind: [], markSpan: [], markNode: [] }),
+          (sk = { kind: r.kind, tag: r.tag, why: r.why, color: r.color, pos: [], origin: far ? far.origin : null, runStart: [], runNode: [], markGeom: [], markKind: [], markSpan: [], markNode: [] }),
         );
       if (sk.runNode[sk.runNode.length - 1] !== r.node) {
         sk.runStart.push(sk.pos.length / 6);
@@ -3457,8 +3480,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     for (const sk of sinks.values()) {
       const id = `skp-${ANNOTATION_ID[sk.kind]}-${lines.length}`;
       segmentCurves.push(null);
-      const l: LineSet3d = { id, name: `${sk.hidden ? '숨긴 ' : ''}${ANNOTATION_LABEL[sk.kind]} · ${sk.tag}`, positions: toF32(sk.pos, sk.origin), color: sk.color, group: sk.tag };
-      if (sk.kind === 'guides' || sk.hidden) l.dashed = true;
+      const l: LineSet3d = { id, name: `${sk.why ? '숨긴 ' : ''}${ANNOTATION_LABEL[sk.kind]} · ${sk.tag}`, positions: toF32(sk.pos, sk.origin), color: sk.color, group: sk.tag };
+      if (sk.kind === 'guides' || sk.why) l.dashed = true;
       // 76차: 보조선은 화면 맞춤 범위에서 뺀다(코어 0.65.0 fit: false — 끝없는 보조선은 위 clip의 여유만큼 그린 길이가 맞춤을 넓혔다. README 「화면 맞춤 범위」).
       // 그리기·고르기·측정과 가까운·먼 면은 그대로이고, 맞출 다른 묶음이 보이지 않으면 코어가 보이는 범위(보조선 포함)로 맞춘다.
       // 543차: 단면 기호도 뺀다 — 단면 평면은 끝없는 면이고 사각형은 편의로 그린 것뿐인데(SketchUp Ruby API 개발자의 글, README 「화면 맞춤 범위」), 모형보다 큰 그 사각형에 맞춰
@@ -3467,7 +3490,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       if (sk.origin) l.origin = sk.origin;
       lines.push(l);
       annItems[sk.kind].push(id);
-      if (sk.hidden) hiddenIds.push(id);
+      if (sk.why) {
+        hiddenIds.push(id);
+        hiddenWhy.push(sk.why);
+      }
       // 화면 크기 표시(끝 표시·연장선 넘침): 이 선분 묶음과 같이 보이고 숨는다
       if (sk.markKind.length) {
         annotationMarks ??= {};
@@ -3485,23 +3511,26 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       }
     }
     if (annNodes) annotationRuns = annRuns;
-    const ptSinks = new Map<string, { tag: string; hidden: boolean; pos: number[]; origin: [number, number, number] | null }>();
+    const ptSinks = new Map<string, { tag: string; why: number; pos: number[]; origin: [number, number, number] | null }>();
     for (const g of guidePoints) {
       const far = farWorld(g.p);
-      const key = `${g.tag}|${g.hidden ? 1 : 0}${far ? far.key : ''}`;
+      const key = `${g.tag}|${g.why}${far ? far.key : ''}`;
       let sk = ptSinks.get(key);
-      if (!sk) ptSinks.set(key, (sk = { tag: g.tag, hidden: g.hidden, pos: [], origin: far ? far.origin : null }));
+      if (!sk) ptSinks.set(key, (sk = { tag: g.tag, why: g.why, pos: [], origin: far ? far.origin : null }));
       sk.pos.push(g.p[0], g.p[1], g.p[2]);
     }
     for (const sk of ptSinks.values()) {
       const id = `skp-guide-points-${points.length}`;
-      const ps: PointSet3d = { id, name: `${sk.hidden ? '숨긴 ' : ''}보조점 · ${sk.tag}`, positions: toF32(sk.pos, sk.origin), color: GUIDE_COLOR, size: 5, group: sk.tag };
+      const ps: PointSet3d = { id, name: `${sk.why ? '숨긴 ' : ''}보조점 · ${sk.tag}`, positions: toF32(sk.pos, sk.origin), color: GUIDE_COLOR, size: 5, group: sk.tag };
       // 76차: 보조점도 보조선처럼 화면 맞춤 범위에서 뺀다(fit: false)
       ps.fit = false;
       if (sk.origin) ps.origin = sk.origin;
       points.push(ps);
       annItems.guides.push(id);
-      if (sk.hidden) hiddenIds.push(id);
+      if (sk.why) {
+        hiddenIds.push(id);
+        hiddenWhy.push(sk.why);
+      }
     }
   }
   if (brokenSections) warnings.push('깨진 단면을 건너뛰었습니다');
@@ -3571,7 +3600,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   if (modelAttrs >= 0) parts.modelAttrs = modelAttrs;
   if (placementsStopped) parts.limited = true;
   if (min[0] <= max[0]) parts.bounds = { min, max };
-  if (extras) parts.extras = { soft: softIds, hidden: hiddenIds, softSegments, hiddenFaces, hiddenSegments };
+  if (extras) parts.extras = { soft: softIds, hidden: hiddenIds, hiddenWhy, softSegments, hiddenFaces, hiddenSegments, objectFaces, objectSegments };
 
   // ── 나무·outline ──
   const nMesh = meshes.length;

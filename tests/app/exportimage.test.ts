@@ -86,7 +86,7 @@ describe('그림 내보내기 셈', () => {
       screen: null,
       dir: null,
       tag: '',
-      hidden: false,
+      why: 0,
       node: -1,
       px: null,
       worldHeight: null,

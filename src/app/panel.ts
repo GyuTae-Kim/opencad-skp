@@ -52,7 +52,8 @@ export interface PanelHost {
   collapseAll(): void;
   setPickMode(mode: PickMode): void;
   setShowSoft(on: boolean): void;
-  setShowHidden(on: boolean): void;
+  /** 숨긴 형상 보기, objects면 숨긴 개체 보기(552차) */
+  setShowHidden(on: boolean, objects?: boolean): void;
   setFolderVisible(folder: number, on: boolean): void;
   setAnnotationVisible(kind: 'texts' | 'dimensions' | 'guides' | 'sectionPlanes', on: boolean): void;
   /** 파일 단면(meta.sectionPlanes 차례) 적용, null = 끔 */
@@ -396,6 +397,9 @@ export class Panel {
 
   private renderTags(d: SkpDoc): void {
     const x = d.extras;
+    /** 552차: 까닭에 bit가 든 숨긴 것이 있는지 */
+    const hiddenBy = (bit: number): boolean => !!x && [...x.hidden.values()].some((why) => why & bit);
+    const amount = (faces: number, segments: number): string => (faces || segments ? `면 ${fmtCount(faces)} · 선분 ${fmtCount(segments)}` : '없음');
     const toggle = (label: string, count: string, on: boolean, disabled: boolean, set: (v: boolean) => void, title: string): HTMLElement => {
       const cb = h('input', { type: 'checkbox', 'aria-label': label });
       cb.checked = on;
@@ -417,11 +421,19 @@ export class Panel {
         ),
         toggle(
           '숨긴 형상 보기',
-          x.hiddenFaces || x.hiddenSegments ? `면 ${fmtCount(x.hiddenFaces)} · 선분 ${fmtCount(x.hiddenSegments)}` : '없음',
+          amount(x.hiddenFaces - x.objectFaces, x.hiddenSegments - x.objectSegments),
           d.showHidden,
-          !x.hidden.size,
+          !hiddenBy(1),
           (v) => this.host.setShowHidden(v),
-          '모형에서 숨긴 면·모서리·그룹·컴포넌트를 반투명 면과 점선으로 보입니다',
+          '모형에서 숨긴 면·모서리를 반투명 면과 점선으로 보입니다(숨긴 그룹·컴포넌트 안의 것은 "숨긴 개체 보기"도 켜야 보임)',
+        ),
+        toggle(
+          '숨긴 개체 보기',
+          amount(x.objectFaces, x.objectSegments),
+          d.showHiddenObjects,
+          !hiddenBy(2),
+          (v) => this.host.setShowHidden(v, true),
+          '모형에서 숨긴 그룹·컴포넌트를 반투명 면과 점선으로 보입니다',
         ),
       );
     // 주석: 파일에 있는 것만 켜고 끄기를 보인다

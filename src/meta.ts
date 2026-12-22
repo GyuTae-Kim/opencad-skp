@@ -70,6 +70,7 @@ export interface SkpStyleMeta {
    */
   edgeColorMode?: SkpEdgeColorMode;
   hiddenGeometry?: boolean;
+  /** 552차: 숨긴 개체 보기가 따로 없던 판(2020 전)은 hiddenGeometry와 같다 */
   hiddenObjects?: boolean;
   axes?: boolean;
   texts?: boolean;
@@ -202,6 +203,8 @@ export interface SkpTextMeta {
   tag: string;
   /** 요소 자신이나 감싼 인스턴스가 숨김 */
   hidden: boolean;
+  /** 552차: 숨은 까닭(SkpExtraItems.hiddenWhy) — 감싼 인스턴스가 숨김이면 2, 자신까지면 3. 없으면 자신만 */
+  hiddenWhy?: number;
   /** 이 글이 든 배치의 나무 노드(-1 = 모형 바로 아래, −2 − k = 모형 바로 아래이고 장면이 숨기는 주석 묶음 k — SkpPageMeta.hiddenAnnotations) */
   node: number;
 }
@@ -218,10 +221,13 @@ export interface SkpDimensionMeta {
   /** 치수선 방향(세계 단위 벡터) — 글을 선에 맞춰 돌릴 때 */
   direction?: Vec3;
   alignedText?: boolean;
+  /** 552차: 치수선에 맞춘 글을 선 위에 놓는다(글 자리 「위」). 없으면 선 가운데 */
+  textAbove?: boolean;
   font?: SkpFontMeta;
   color?: Rgb;
   tag: string;
   hidden: boolean;
+  hiddenWhy?: number;
   /** SkpTextMeta.node와 같다 */
   node: number;
 }
@@ -246,6 +252,7 @@ export interface SkpSectionPlaneMeta {
   active: boolean;
   tag: string;
   hidden: boolean;
+  hiddenWhy?: number;
   /** 이 단면이 든 배치의 노드(-1 = 모형 단면 = 모형 전체를 자른다). 노드 단면은 그 노드 안쪽만 자른다 */
   node: number;
   /** 단면이 든 묶음 상자의 반 대각선(장면 단위 — 기호 화살 길이의 기준, 544차부터 기호 사각형은 그 상자를 평면에 옮긴 크기). 기호 선분은 annotationItems.sectionPlanes */

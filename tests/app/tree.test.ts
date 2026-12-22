@@ -135,11 +135,14 @@ describe('구성 나무(화면)', () => {
       return m >= 0 ? m : d.scene.meshes.length + d.scene.lines.findIndex((l) => l.id === id);
     };
     const soft = idx([...x.soft][0]!);
-    const hid = idx([...x.hidden][0]!);
+    const hid = idx([...x.hidden.keys()][0]!);
     expect(itemVisible(d, soft)).toBe(false);
     expect(itemVisible(d, hid)).toBe(false);
     d.showSoft = true;
     d.showHidden = true;
+    // 552차: 옛 담장은 숨긴 그룹이라 「숨긴 형상」이 아니라 「숨긴 개체」 보기로 보인다
+    expect([x.objectFaces, itemVisible(d, hid)]).toEqual([5, false]);
+    d.showHiddenObjects = true;
     expect(itemVisible(d, soft)).toBe(true);
     expect(itemVisible(d, hid)).toBe(true);
     // 숨긴 그룹은 나무에 숨김 노드로

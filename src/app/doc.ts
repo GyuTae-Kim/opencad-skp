@@ -157,10 +157,14 @@ export type Selection =
 /** 부드러운·숨긴 형상(해석기 extras) */
 export interface DocExtras {
   soft: Set<string>;
-  hidden: Set<string>;
+  /** 552차: 항목 id → 숨은 까닭(1 숨긴 형상 · 2 숨긴 개체 안 · 3 둘 다 — 해석기 SkpExtraItems.hiddenWhy) */
+  hidden: Map<string, number>;
   softSegments: number;
   hiddenFaces: number;
   hiddenSegments: number;
+  /** 그 가운데 숨긴 개체 안의 보통 면·모서리(까닭 2) */
+  objectFaces: number;
+  objectSegments: number;
 }
 
 /** 꾸러미 안 그림의 Blob 주소 */
@@ -248,7 +252,10 @@ export interface SkpDoc {
   /** 구성 탭 찾기 글(빈 글이면 나무 그대로) */
   outlineQuery: string;
   showSoft: boolean;
+  /** 숨긴 형상(면·모서리·주석) 보기 */
   showHidden: boolean;
+  /** 552차: 숨긴 개체(그룹·컴포넌트) 보기 — SketchUp처럼 따로 켠다 */
+  showHiddenObjects: boolean;
   selection: Selection | null;
   pick: Pick3d | null;
   /** 줄자·각도기 결과 */
@@ -571,14 +578,22 @@ export function readExtras(scene: Scene3d): DocExtras | null {
   if (!x || typeof x !== 'object') return null;
   const ids = new Set<string>([...scene.meshes.map((m) => m.id), ...scene.lines.map((l) => l.id)]);
   const list = (v: unknown): Set<string> => new Set(Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string' && ids.has(id)) : []);
+  const why = Array.isArray(x.hiddenWhy) ? x.hiddenWhy : [];
+  const hidden = new Map<string, number>();
+  if (Array.isArray(x.hidden)) x.hidden.forEach((id, i) => typeof id === 'string' && ids.has(id) && hidden.set(id, num(why[i]) ?? 1));
   return {
     soft: list(x.soft),
-    hidden: list(x.hidden),
+    hidden,
     softSegments: num(x.softSegments) ?? 0,
     hiddenFaces: num(x.hiddenFaces) ?? 0,
     hiddenSegments: num(x.hiddenSegments) ?? 0,
+    objectFaces: num(x.objectFaces) ?? 0,
+    objectSegments: num(x.objectSegments) ?? 0,
   };
 }
+
+/** 552차: 숨은 까닭(DocExtras.hidden)마다의 보기가 모두 켜졌는지 — 숨긴 개체 안의 숨긴 형상(3)은 둘 다 켜야 보인다 */
+export const whyShown = (why: number, geometry: boolean, objects: boolean): boolean => (geometry || !(why & 1)) && (objects || !(why & 2));
 
 /** 그림 바이트 → 주소 만들기(앱은 Blob 주소, 시험은 가짜) */
 export type UrlMaker = (bytes: Uint8Array, mime: string) => string;
@@ -693,6 +708,7 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
     outlineQuery: '',
     showSoft: false,
     showHidden: false,
+    showHiddenObjects: false,
     selection: null,
     pick: null,
     measure: null,
@@ -702,7 +718,14 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
   };
   // 파일에서 숨긴 태그·폴더는 처음부터 숨긴다(SketchUp에서 연 것과 같게)
   Object.assign(doc, fileHiddenTags(doc.tags, doc.tagFolders));
+  styleHidden(doc, doc.style);
   return doc;
+}
+
+/** 552차: 스타일의 숨긴 형상·숨긴 개체 보기를 따른다(적히지 않은 값은 그대로 — 전에는 읽기만 하고 늘 끈 채였다) */
+export function styleHidden(d: Pick<SkpDoc, 'showHidden' | 'showHiddenObjects'>, style: SkpStyleMeta | null | undefined): void {
+  d.showHidden = style?.hiddenGeometry ?? d.showHidden;
+  d.showHiddenObjects = style?.hiddenObjects ?? d.showHiddenObjects;
 }
 
 /** 파일에서 숨긴 태그·태그 폴더(처음부터 숨긴다 — SketchUp에서 연 것과 같게. createDoc·openingTags가 함께 쓴다) */
@@ -1190,15 +1213,15 @@ export function hiddenNodeRanges(d: SkpDoc): Map<number, IndexRange[]> {
 
 /**
  * 장면이 다시 보이게 한 노드의 반투명 숨긴 형상 구간(숨긴 형상 보기를 켰을 때 보통 색 그림과 겹치지 않게 숨긴다).
- * 항목 차례 → 구간, 숨긴 형상 항목(extras.hidden)만
+ * 항목 차례 → 구간, 숨긴 개체 안의 보통 형상 항목(까닭 2)만 — 그 안의 숨긴 형상은 보통 색 그림에 없어 흐린 그대로 둔다(552차)
  */
 export function revealGhostRanges(d: SkpDoc): Map<number, IndexRange[]> {
   const t = d.tree;
-  if (!t || !d.revealNodes.size || !d.showHidden || !d.extras || t.runsDropped) return new Map();
+  if (!t || !d.revealNodes.size || !d.showHiddenObjects || !d.extras || t.runsDropped) return new Map();
   const out = new Map<number, IndexRange[]>();
   for (const [item, list] of mergeNodeRanges(t, d.scene, d.revealNodes)) {
     const id = item < d.scene.meshes.length ? d.scene.meshes[item]?.id : d.scene.lines[item - d.scene.meshes.length]?.id;
-    if (id && d.extras.hidden.has(id)) out.set(item, list);
+    if (id && d.extras.hidden.get(id) === 2) out.set(item, list);
   }
   return out;
 }
@@ -1284,7 +1307,7 @@ export function itemVisible(d: SkpDoc, item: number): boolean {
   }
   if (d.extras) {
     if (d.extras.soft.has(id) && !d.showSoft) return false;
-    if (d.extras.hidden.has(id) && !d.showHidden) return false;
+    if (!whyShown(d.extras.hidden.get(id) ?? 0, d.showHidden, d.showHiddenObjects)) return false;
   }
   if (d.hiddenOutline.size) {
     const o = d.itemOutline.get(id);

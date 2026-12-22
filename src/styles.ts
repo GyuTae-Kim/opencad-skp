@@ -185,7 +185,8 @@ export function resolveStyle(raw: SkpRenderingRaw | undefined, items: Map<number
   if (ecm === 0) out.edgeColorMode = 'material';
   else if (ecm === 2) out.edgeColorMode = 'axis';
   set('hiddenGeometry', bool('DrawHiddenGeometry'));
-  set('hiddenObjects', bool('DrawHiddenObjects'));
+  // 552차: 두 보기는 2020에 나뉘었다(그 전 판은 하나 — 숨긴 개체 값이 없으면 숨긴 형상 값을 따른다)
+  set('hiddenObjects', bool('DrawHiddenObjects') ?? bool('DrawHiddenGeometry'));
   set('axes', bool('DisplaySketchAxes'));
   set('texts', bool('DisplayText'));
   set('dimensions', bool('DisplayDims'));

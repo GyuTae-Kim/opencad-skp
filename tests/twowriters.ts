@@ -73,6 +73,8 @@ export interface Render {
   ground?: V;
   profiles?: boolean;
   hiddenGeometry?: boolean;
+  /** 552차: 숨긴 개체 보기(2020 이하는 스타일 항목 7018 — 없으면 두 꼴 모두 적지 않음) */
+  hiddenObjects?: boolean;
   sectionFill?: boolean;
   /** 단면 평면 보이기·단면으로 자르기(2020 이하는 스타일 항목 7013에 적는다 — 없으면 적지 않음) */
   sections?: { planes: boolean; cuts: boolean };
@@ -284,6 +286,11 @@ function edgeIndex(at: Map<string, number>, [a, b]: [number, number]): number {
   return i;
 }
 const sectionBits = (r: Render | undefined): number | undefined => r?.sections && Number(r.sections.planes) | (Number(r.sections.cuts) << 1);
+/** 2020 이하에서 스타일 항목으로 적는 값: 단면 보이기·숨긴 개체 보기 */
+const styleItems = (r: Render | undefined): [number, 4, number][] => {
+  const bits = sectionBits(r);
+  return [...(bits === undefined ? [] : [[7013, 4, bits] as [number, 4, number]]), ...(r?.hiddenObjects === undefined ? [] : [[7018, 4, Number(r.hiddenObjects)] as [number, 4, number]])];
+};
 const vRender = (r: Render): [number, Uint8Array][] => {
   const c = (v: V | undefined): Uint8Array => new Uint8Array(v ? [...v, 255] : [0, 0, 0, 0]);
   return [
@@ -301,6 +308,7 @@ const vRender = (r: Render): [number, Uint8Array][] => {
     [0x7369, u8(r.ground ? 1 : 0)],
     [0x7376, u8(r.sectionFill ? 1 : 0)],
     [0x7380, u8(r.hiddenGeometry ? 1 : 0)],
+    ...(r.hiddenObjects === undefined ? [] : [[0x7381, u8(r.hiddenObjects ? 1 : 0)] as [number, Uint8Array]]),
     [0x7344, u8(r.texts === false ? 0 : 1)],
     [0x7345, u8(r.dims === false ? 0 : 1)],
     [0x735f, u8(r.fog ? 1 : 0)],
@@ -471,10 +479,10 @@ export function mfcOf(m: Model, schemas: 'v8' | 'v15' | 'v17' | 'v18' | 'v19' | 
   const s = m.shadow;
   const t = m.textDefaults;
   const d = m.dimDefaults;
-  // 단면 보이기는 렌더링 덩어리가 아니라 스타일 항목이라 값마다 스타일을 하나씩 둔다(0번은 항목 없는 「스타일」)
-  const cuts = [...new Set([m.render, ...(m.pages ?? []).map((p) => p.render)].flatMap((r) => sectionBits(r) ?? []))];
-  const styleSpec = (bits: number): { name: string; items: [number, 4, number][] } => ({ name: `스타일 ${bits}`, items: [[7013, 4, bits]] });
-  const styleOf = (r: Render | undefined): number => cuts.indexOf(sectionBits(r) ?? -1) + 1;
+  // 단면·숨긴 개체 보이기는 렌더링 덩어리가 아니라 스타일 항목이라 값마다 스타일을 하나씩 둔다(0번은 항목 없는 「스타일」)
+  const looks = new Map([m.render, ...(m.pages ?? []).map((p) => p.render)].map((r) => styleItems(r)).filter((x) => x.length).map((x) => [JSON.stringify(x), x]));
+  const styleSpec = (items: [number, 4, number][]): { name: string; items: [number, 4, number][] } => ({ name: `스타일 ${items.map((x) => x[2]).join('·')}`, items });
+  const styleOf = (r: Render | undefined): number => [...looks.keys()].indexOf(JSON.stringify(styleItems(r))) + 1;
   return mfcFile({
     schemas,
     ...(m.materials
@@ -505,9 +513,9 @@ export function mfcOf(m: Model, schemas: 'v8' | 'v15' | 'v17' | 'v18' | 'v19' | 
     ...(m.name !== undefined ? { name: m.name } : {}),
     ...(m.camera ? { camera: m.camera } : {}),
     ...(m.render ? { rendering: render(m.render)! } : {}),
-    styles: [{ name: '스타일' }, ...cuts.map(styleSpec)],
+    styles: [{ name: '스타일' }, ...[...looks.values()].map(styleSpec)],
     activeStyle: styleOf(m.render),
-    ...(styleOf(m.render) ? { currentStyle: styleSpec(sectionBits(m.render)!) } : {}),
+    ...(styleOf(m.render) ? { currentStyle: styleSpec(styleItems(m.render)) } : {}),
     pages: (m.pages ?? []).map((p, i) => ({
       name: p.name,
       pid: PAGE + i,

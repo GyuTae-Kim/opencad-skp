@@ -99,14 +99,29 @@ export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD SketchU
 /** 줄을 끊는 글자(머리 주석이 여러 줄이 되지 않게 — STEP 262차) */
 const LINE_BREAK = /[\n\v\f\r\x1c-\x1e\x85\p{Zl}\p{Zp}]+/gu;
 
+/** 552차(STEP 548차와 같은 꼴): 같은 이름은 둘째부터 _2·_3, 파일에 이미 있는 이름은 건너뛴다 — 읽는 쪽이 같은 이름의 물체를 하나로 합치거나 덮어쓴다 */
+function uniqueNames(names: readonly string[]): string[] {
+  const taken = new Set(names);
+  const used = new Map<string, number>();
+  return names.map((name) => {
+    let k = (used.get(name) ?? 0) + 1;
+    let own = name;
+    while (k > 1 && taken.has((own = `${name}_${k}`))) k++;
+    used.set(name, k);
+    taken.add(own);
+    return own;
+  });
+}
+
 /** OBJ 글(그물마다 o 이름, 정점·면 — 1부터 세는 번호) */
 export function meshesToObj(meshes: readonly Mesh3d[], comment = 'OpenCAD SketchUp viewer', scale = 1): string {
   // 머리 주석의 줄바꿈은 빈칸으로(문서 이름의 줄바꿈이 주석 줄을 끊어 뒤 글이 v·f 문장으로 읽히지 않게)
   const out: string[] = [`# ${comment.replace(LINE_BREAK, ' ')}`];
   let base = 1;
-  for (const m of meshes) {
-    // 이름의 빈칸·줄바꿈 꼴은 _로, 끝 역빗금도 _로(OBJ 줄 이음이라 다음 v 줄이 이름에 붙어 첫 정점이 빠졌다 — STEP 262차)
-    out.push(`o ${(m.name || m.id).replace(/[\s\x1c-\x1e\x85]+/g, '_').replace(/\\$/, '_')}`);
+  // 이름의 빈칸·줄바꿈 꼴은 _로, 끝 역빗금도 _로(OBJ 줄 이음이라 다음 v 줄이 이름에 붙어 첫 정점이 빠졌다 — STEP 262차)
+  const names = uniqueNames(meshes.map((m) => (m.name || m.id).replace(/[\s\x1c-\x1e\x85]+/g, '_').replace(/\\$/, '_')));
+  for (const [mi, m] of meshes.entries()) {
+    out.push(`o ${names[mi]!}`);
     const nv = m.positions.length / 3;
     for (let i = 0; i < nv; i++) {
       const p = worldPoint(m, i, scale);

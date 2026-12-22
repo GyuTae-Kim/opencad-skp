@@ -199,7 +199,6 @@ const SU5_STYLE_ITEMS: readonly (readonly [number, string])[] = [
   [7013, '3'], // 단면 평면·자른 면 보이기
   [7015, '0'], // 단면 채우기
   [7017, '0'], // 숨긴 형상 보이기(SketchUp 4 덩어리는 이 칸 자리를 모른다 — 5는 덩어리 값이 이긴다)
-  [7018, '0'], // 숨긴 개체 보이기
 ];
 const SU5_STYLE_NAME = 'Style';
 const MAX_POINTS = 10_000;
