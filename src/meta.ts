@@ -341,7 +341,10 @@ export interface SkpMetaExtras {
    * 해석기가 면마다 삼각형을 이어 붙이므로 고른 삼각형(Pick3d.raw)이 든 SketchUp 면 하나를 구간으로 찾는다
    */
   faceRuns?: Uint32Array[];
-  /** 모서리 묶음마다(scene.lines 차례) 선분의 놓인 곡선 번호(-1 = 곡선 아님, 같은 수 = 같은 곡선의 한 배치). 곡선이 없는 묶음·주석은 null */
+  /**
+   * 모서리 묶음마다(scene.lines 차례) 선분의 놓인 곡선 번호(-1 = 곡선 아님, 같은 수 = 같은 곡선의 한 배치). 곡선이 없는 묶음·주석은 null.
+   * 546차: 홀수면 원·호(호 자료가 있고 다각형 도구가 아닌 것), 짝수면 다각형·자유 곡선
+   */
   segmentCurves?: (Int32Array | null)[];
   /**
    * 모형 모서리 묶음(skp-edges-*·skp-reveal-edges-*)이 정점 색(LineSet3d.colors)으로 띤 모서리 색 방식(SketchUp "모서리 색: 재질별·축별").
@@ -362,6 +365,8 @@ export interface SkpMetaExtras {
    * 516차부터 항목은 노드마다 따로가 아니라 (태그, 재질) 묶음이라 여러 노드가 같은 id를 함께 쓰고, 항목 안 노드 몫은 나무 구간(tree.runItem·runStart·runNode)이다
    */
   revealItems?: { node: number; ids: string[] }[];
+  /** 546차: revealItems의 그물 가운데 앞과 다른 재질을 뒷면에 칠한 것: 그물 id → 뒷면 재질 이름(선택 탭 「뒷면 재질」 — 앞면은 그물 이름에) */
+  revealBacks?: Record<string, string>;
   /** 속성 사전 모음(같은 것은 한 번만): 모형 속성은 modelAttrs 차례, 재질 속성은 materialStats[].attrs 차례(모형·나무·정의 뒤에 더한다) */
   attributes?: SkpAttrDictsMeta[];
   modelAttrs?: number;

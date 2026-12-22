@@ -998,6 +998,7 @@ function extrasMeta(
     warnings.push('위치·그림자·그리기 축을 풀지 못했습니다');
   }
   if (parts.revealItems?.length) out.revealItems = parts.revealItems;
+  if (parts.revealBacks) out.revealBacks = parts.revealBacks;
   if (model.tagFolders?.length) out.tagFolders = model.tagFolders.map((f) => ({ name: f.name, visible: f.visible !== false, parent: f.parent }));
   if (model.name) out.modelName = model.name;
   if (model.description) out.modelDescription = model.description;

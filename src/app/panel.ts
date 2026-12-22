@@ -331,13 +331,15 @@ export class Panel {
     this.renderFoot();
     for (const cb of this.body.querySelectorAll<HTMLInputElement>('input[data-outline]')) cb.checked = !d.hiddenOutline.has(Number(cb.dataset.outline));
     const t = d.tree;
+    // 546차: 태그가 꺼진 줄도 흐리게(구성 탭 줄은 탭 몸통 조각을 받은 뒤에만 있다)
+    const off = tabs?.rowTagOff(d);
     if (t)
       for (const el of this.body.querySelectorAll<HTMLElement>('[data-node]')) {
         const n = Number(el.dataset.node);
         const cb = el.querySelector<HTMLInputElement>('input[type=checkbox]');
         if (cb) cb.checked = !d.hiddenNodes.has(n);
         // 조상이 숨으면 흐리게
-        el.classList.toggle('dimmed', t.parent[n]! >= 0 && hiddenByNodes(t, d.hiddenNodes, t.parent[n]!));
+        el.classList.toggle('dimmed', (t.parent[n]! >= 0 && hiddenByNodes(t, d.hiddenNodes, t.parent[n]!)) || !!off?.(n));
       }
   }
 

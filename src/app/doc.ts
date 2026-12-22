@@ -630,6 +630,8 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
   }
   // 545차: 숨긴 형상·장면이 다시 보이는 숨긴 개체의 그물은 재질 줄(강조·면 수)에 없다 — 해석기가 붙인 이름 「갈래 · 재질 · 태그」의 가운데가 재질(전에는 칠한 면을 눌러도 「기본값」)
   for (const m of scene.meshes) if (m.name && m.group && /^skp-(hidden|reveal)-/.test(m.id)) meshMaterial.set(m.id, m.name.slice(m.name.indexOf(' · ') + 3, -m.group.length - 3));
+  // 546차: 그 그물의 앞과 다른 뒷면 재질
+  for (const [id, back] of Object.entries(meta(scene).revealBacks ?? {})) if (typeof back === 'string') meshBackMaterial.set(id, back);
   const skipped = num(meta(scene).outlineSkipped) ?? 0;
   const tree = readTree(scene);
   const nodeOutline = new Map<number, number>();

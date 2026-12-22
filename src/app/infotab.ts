@@ -13,6 +13,7 @@ import {
   componentImage,
   definitionCounts,
   docLabel,
+  folderHidden,
   modelHidden,
   nodeSelection,
   partOfPick,
@@ -432,6 +433,18 @@ function outlineRow(p: TabPanel, d: SkpDoc, r: OutlineRow, pos: number, size: nu
   );
   bindPick(p, item, d, sel);
   return item;
+}
+
+/**
+ * 546차: 구성 탭 줄이 꺼진 태그 때문에 3D에 없는지(노드 → 참) — 그 그룹이나 감싼 그룹의 태그(또는 그 태그가 든 폴더)가 꺼짐. 전에는 태그를 꺼 3D에서 사라진
+ * 그룹이 나무에서는 체크된 보통 줄이라, 눌러도 아무것도 강조되지 않는 까닭을 알 수 없었다. SketchUp은 2020부터 꺼진 태그의 것을 아웃라이너에 흐리게 남긴다.
+ * 안쪽의 기본 태그는 바깥 태그를 따르므로 보지 않는다(tagnodes.ts topOff와 같은 규칙)
+ */
+export function rowTagOff(d: SkpDoc): (n: number) => boolean {
+  const t = d.tree;
+  const off = new Set(d.tags.filter((x) => d.hiddenTags.has(x.name) || folderHidden(d, x.folder)).map((x) => x.name));
+  const base = d.tags.find((x) => x.default)?.name;
+  return (n) => !!t && off.size > 0 && nodePath(t, n).some((k) => off.has(nodeTag(t, k)) && (nodeTag(t, k) !== base || t.parent[k]! < 0));
 }
 
 /** 누르기(강조)·두 번 누르기(확대)·Enter */

@@ -111,13 +111,20 @@ describe('면·모서리 셈(순수 함수)', () => {
     }
     pos.push(0, 0, 0, 3, 4, 0);
     const l: LineSet3d = { id: 'l', positions: new Float32Array(pos) };
-    const curves = Int32Array.from([...Array(N).fill(7), -1]);
+    // 짝수 번호 = 다각형·자유 곡선(선분의 합), 홀수 = 원·호(546차 — 참 호 길이)
+    const curves = Int32Array.from([...Array(N).fill(6), -1]);
     const circle = edgeGeometry(l, curves, 3)!;
     expect(circle.segments).toBe(N);
     expect(circle.closed).toBe(true);
     expect(circle.radius).toBeCloseTo(5, 4);
     expect(circle.length).toBeCloseTo(N * 2 * 5 * Math.sin(Math.PI / N), 4);
     expect(circle.ranges).toEqual([{ start: 0, count: N }]);
+    const arcs = Int32Array.from([...Array(N).fill(7), -1]);
+    expect(edgeGeometry(l, arcs, 3)).toMatchObject({ segments: N, closed: true, length: expect.closeTo(10 * Math.PI, 4) });
+    expect(edgeGeometry(l, arcs, N)!.length).toBe(5);
+    // 원·호라도 점들이 한 원 위가 아니면(늘린 타원) 선분의 합
+    const wide = { ...l, positions: l.positions.map((v, i) => (i % 3 ? v : 2 * v)) };
+    expect(edgeGeometry(wide, arcs, 3)).toEqual(edgeGeometry(wide, curves, 3));
     const line = edgeGeometry(l, curves, N)!;
     expect(circle.center!.map((v) => Math.round(v * 1e6) / 1e6)).toEqual([0, 0, 0]);
     expect(line).toMatchObject({ segments: 1, length: 5, curve: false, closed: false, radius: null, center: null, ranges: [{ start: N, count: 1 }] });

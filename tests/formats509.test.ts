@@ -157,9 +157,9 @@ const parse = (b: Uint8Array): Scene3d => skpToScene(b, { name: 't', outline: tr
 /** 견줄 장면: 꼴마다 다를 수밖에 없는 이름표를 뺀다 */
 const plainScene = (sc: Scene3d): Scene => {
   const out = plain(sc, new Map((sc.textures ?? []).map((t, i) => [t.id, i]))) as Scene;
-  // 놓인 곡선의 번호는 파일의 곡선 목록 차례라 꼴마다 다르다 — 처음 나온 차례로 매긴다(묶음은 그대로)
+  // 놓인 곡선의 번호는 파일의 곡선 목록 차례라 꼴마다 다르다 — 처음 나온 차례로 매긴다(묶음과 원·호를 가르는 홀짝은 그대로)
   const curve = new Map<number, number>();
-  out.meta.segmentCurves = out.meta.segmentCurves?.map((l: number[] | null) => l?.map((c) => (c < 0 ? c : (curve.get(c) ?? (curve.set(c, curve.size), curve.size - 1)))) ?? null);
+  out.meta.segmentCurves = out.meta.segmentCurves?.map((l: number[] | null) => l?.map((c) => (c < 0 ? c : 2 * (curve.get(c) ?? (curve.set(c, curve.size), curve.size - 1)) + (c & 1))) ?? null);
   delete out.meta.version;
   delete out.meta.container;
   for (const t of out.meta.textures ?? []) delete t.path;
@@ -524,6 +524,56 @@ describe('509차: 같은 모형을 2021 이후 꼴과 2020 이하 꼴로 적으�
       expect.soft(Object.fromEntries(d.materials.map((m) => [m.name, [m.faces, m.backFaces, r(m.area!, 2)]])), `${form} 재질`).toEqual({ 빨강: [6, 0, 23200], 파랑: [0, 2, 900], '기본 재질': [1, 0, 100] });
       const mats = (id: string): (string | undefined)[] => [...new Set(d.scene.meshes.filter((m) => m.id.startsWith(id)).map((m) => d.meshMaterial.get(m.id)))];
       expect.soft([mats('skp-hidden-'), mats('skp-reveal-')], `${form} 누른 면의 재질`).toEqual([['빨강'], ['빨강']]);
+    }
+  });
+
+  it('546차 선택 탭의 모서리 「길이」: 원·호는 참 호 길이(늘린 그룹 안까지), 다각형 도구·타원이 된 원은 선분의 합 · 다시 보이는 숨긴 면의 「뒷면 재질」(두 꼴)', () => {
+    const S = (x: number, y: number, z: number, to: number): number[] => [x, 0, 0, 0, y, 0, 0, 0, z, to, 0, 0, 1];
+    const ring = (r: number, n: number, polygon: boolean): Ents => ({ pts: [...Array(n).keys()].map((i): V => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), 0]), faces: [{ loops: [[...Array(n).keys()]] }], edge: () => ({ arc: 0 }), arcs: [{ center: [0, 0, 0], normal: [0, 0, 1], xaxis: [r, 0, 0], start: 0, end: 2 * Math.PI, polygon }] });
+    const cube = box(1, 1, 1);
+    const model: Model = {
+      materials: [{ name: '빨강', rgb: [200, 40, 40] }, { name: '파랑', rgb: [40, 60, 200] }],
+      layers: ['Layer0', '원', '두 배', '타원', '육각형', '사분호'].map((name) => ({ name })),
+      defs: [
+        { name: '원', kind: 'component', ents: ring(10, 24, false) },
+        { name: '육각형', kind: 'component', ents: ring(10, 6, true) },
+        { name: '사분호', kind: 'component', ents: { pts: [0, 1, 2].map((i): V => [50 * Math.cos((Math.PI * i) / 4), 50 * Math.sin((Math.PI * i) / 4), 0]), loose: [[0, 1], [1, 2]], edge: () => ({ arc: 0 }), arcs: [{ center: [0, 0, 0], normal: [0, 0, 1], xaxis: [50, 0, 0], start: 0, end: Math.PI / 2 }] } },
+        { name: '칠한 상자', kind: 'component', ents: { pts: cube.pts!, faces: cube.faces!.map((f, i) => ({ ...f, mat: 0, ...(i ? {} : { back: 1 }) })) } },
+      ],
+      root: {
+        insts: [
+          { def: 0, m: S(1, 1, 1, 0), layer: 1 }, { def: 0, m: S(2, 2, 2, 100), layer: 2 }, { def: 0, m: S(2, 1, 1, 200), layer: 3 },
+          { def: 1, m: S(1, 1, 1, 300), layer: 4 }, { def: 2, m: S(1, 1, 1, 400), layer: 5 }, { def: 3, m: S(1, 1, 1, 500), hidden: true },
+        ],
+      },
+      pages: [{ name: '보임', hidden: [] }],
+      options: [['UnitsOptions', [['LengthUnit', { i32: 0 }]]]],
+    };
+    // 2:1로 늘린 정이십사각형의 둘레(손셈)
+    const at = (i: number): V => [20 * Math.cos((Math.PI * i) / 12), 10 * Math.sin((Math.PI * i) / 12), 0];
+    const ellipse = [...Array(24).keys()].reduce((s, i) => s + Math.hypot(at(i + 1)[0] - at(i)[0], at(i + 1)[1] - at(i)[1]), 0);
+    for (const [form, file] of [['2021+', vffOf(model)], ['2020', mfcOf(model)]] as const) {
+      const d = createDoc('t.skp', 1, { scene: parse(file), ms: 0 });
+      const k = mmPerSceneUnit(d.scene.units) / IN;
+      const edge = (tag: string): unknown[] => {
+        d.selection = { kind: 'edge', item: d.scene.lines.findIndex((l) => l.group === tag && l.id.startsWith('skp-edges-')), seg: 1 };
+        const e = selectionEntity(d);
+        return [Math.round(e.length! * k * 1e3) / 1e3, e.radius ? Math.round(e.radius * k * 1e3) / 1e3 : null, e.segments];
+      };
+      expect.soft(['원', '두 배', '타원', '육각형', '사분호'].map(edge), form).toEqual([
+        [62.832, 10, 24], // 2π × 10 — 전에는 선분의 합 62.653
+        [125.664, 20, 24],
+        [Math.round(ellipse * 1e3) / 1e3, null, 24],
+        [60, 10, 6],
+        [78.54, 50, 2], // 선분 둘뿐이어도 π/2 × 50 — 전에는 76.537
+      ]);
+      const back = d.scene.meshes.flatMap((m, item) => {
+        if (!m.id.startsWith('skp-reveal-')) return [];
+        d.selection = { kind: 'face', item, start: 0, count: 2 };
+        const e = selectionEntity(d);
+        return [`${e.material} / ${e.backMaterial}`];
+      });
+      expect.soft(back.sort(), `${form} 다시 보이는 면`).toEqual(['빨강 / null', '빨강 / 파랑']);
     }
   });
 
