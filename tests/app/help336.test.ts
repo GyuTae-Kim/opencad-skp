@@ -44,6 +44,10 @@ const FIELDS: [key: string, field: string, file: string, snippet: string, unit: 
   ['export-size', '그림 저장 · 크기', 'src/app/exporter.ts', "h('small', { 'data-i18n-skip': '' }, `${s.width} × ${s.height}`)", '이름에 화소 크기', '고르기 둘', '이름표 · 무리 이름 크기', '지킴'],
   ['export-transparent', '그림 저장 · 배경 투명(PNG)', 'src/app/exporter.ts', "check(this.opts.transparent, '배경 투명(PNG)'", '—', '켬/끔', '이름표', '지킴'],
   ['export-overlays', '그림 저장 · 글·치수·측정 넣기', 'src/app/exporter.ts', "check(this.opts.overlays, '글·치수·측정 넣기'", '—', '켬/끔', '이름표', '지킴'],
+  // 561차: 축척 인쇄
+  ['print-scale', '그림 저장 창 · 축척', 'src/app/printscale.ts', "h('select', { 'aria-label': '축척' })", '고르는 글 1:N', '종이에 맞춤 · 목록 · 직접', '이름표 · 아래 안내 줄', '지킴'],
+  ['print-own', '그림 저장 창 · 축척 직접 넣기', 'src/app/printscale.ts', "'aria-label': '축척 직접 넣기'", '1:25 꼴', '수나 비(아니면 알림)', '이름표 · 「축척을 1:25처럼 적으세요」', '지킴'],
+  ['print-paper', '그림 저장 창 · 종이', 'src/app/printscale.ts', "h('select', { 'aria-label': '종이' })", '종이 이름', '목록', '이름표 · 아래 안내 줄', '지킴'],
   ['opt', '태그 탭 보기 체크 여섯', 'src/app/panel.ts', "return h('label', { class: `prow opt${disabled ? ' off' : ''}`, title }, cb, h('span', { class: 'name' }, label), countEl(count));", '수 칩', '켬/끔', '이름표 · 줄 title 풀이', '지킴'],
   ['tag', '태그 보이기 체크', 'src/app/panel.ts', "'aria-label': mixText(mix`태그 ${name} 보이기`)", '면 수 칩', '켬/끔', '이름 · 줄 title(면·모서리 수)', '지킴'],
   ['folder', '태그 폴더 보이기 체크', 'src/app/panel.ts', "title: mixText(mix`태그 폴더 ${name} — 숨기면 안의 태그가 모두 숨습니다`)", '—', '켬/끔', '이름 · 줄 title', '지킴'],
@@ -92,7 +96,7 @@ describe('336차 소스 글 — (가) 칸 표·판단 거리 사실이 소스에
     const counts = (v: Verdict): number => FIELDS.filter((r) => r[7] === v).length;
     c.see(
       `표 셈: 칸 ${FIELDS.length}·지킴 ${counts('지킴')}·판단 거리 ${counts('판단 거리')}·고침 ${counts('고침')}·결정 거리 ${counts('결정 거리')}·셈 밖 ${counts('셈 밖')}`,
-      FIELDS.length === 17 && counts('지킴') === 11 && counts('판단 거리') === 3 && counts('고침') === 0 && counts('결정 거리') === 0 && counts('셈 밖') === 3,
+      FIELDS.length === 20 && counts('지킴') === 14 && counts('판단 거리') === 3 && counts('고침') === 0 && counts('결정 거리') === 0 && counts('셈 밖') === 3,
     );
     // (다) 앱 소스에 placeholder를 두는 칸이 없다(번역층이 옮기는 속성 목록의 이름 하나만)
     const placeholders = ['src/app/app.ts', 'src/app/panel.ts', 'src/app/infotab.ts', 'src/app/vcb.ts', 'src/app/exporter.ts', 'src/app/attrview.ts'].filter((f) => read(f).includes('placeholder'));
@@ -174,6 +178,9 @@ const KEYS: [key: string, sel: string][] = [
   ['fov-range', 'input.fov-range'],
   ['export-size', '.export-dialog input[type=radio][name=export-size]'],
   ['export-check', '.export-dialog input[type=checkbox]'],
+  ['print-scale', '.export-dialog select[aria-label="축척"]'],
+  ['print-own', '.export-dialog input[aria-label="축척 직접 넣기"]'],
+  ['print-paper', '.export-dialog select[aria-label="종이"]'],
   ['opt', 'label.prow.opt > input[type=checkbox]'],
   ['tag', 'input[type=checkbox][data-tag]'],
   ['folder', 'input[type=checkbox][data-folder]'],
