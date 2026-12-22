@@ -7,8 +7,16 @@
 import type { LineSet3d, Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import type { SceneParts } from '../app/protocol';
 import { readTree, runStops, type TreeView } from '../app/tree';
+import { mmPerSceneUnit } from '../app/units';
 
 export type V3 = [number, number, number];
+
+/** 같은 점으로 볼 거리: 0.0001인치와 32비트 좌표의 어림 가운데 큰 것 */
+export function snapOf(scene: Scene3d, meshes: Iterable<Mesh3d>): number {
+  let far = 0;
+  for (const m of meshes) for (const v of m.positions) far = Math.max(far, Math.abs(v));
+  return Math.max((1e-4 * 25.4) / mmPerSceneUnit(scene.units), far * 2 ** -21);
+}
 
 /** 한 그룹(나무 노드, -1 = 모형에 바로 놓인 형상·모름)의 삼각형 — 꼭짓점 번호 셋씩 */
 export interface Slice {
@@ -53,10 +61,10 @@ export class Sheet {
     return i < this.base ? src[st * i + c]! : (back ? this.buv : this.uv)[st * (i - this.base) + c]!;
   }
 
-  /** 두 꼭짓점 사이(t)의 새 꼭짓점: 자리·법선·무늬 좌표를 함께 나눈다(원근 무늬는 나누기 전 세 값이라 곧게 나눠도 맞다) */
-  mix(i: number, j: number, t: number): number {
+  /** 두 꼭짓점 사이(t)의 새 꼭짓점: 자리·법선·무늬 좌표를 함께 나눈다(원근 무늬는 나누기 전 세 값이라 곧게 나눠도 맞다). at: 맞닿은 그물의 점과 똑같이 둘 자리 */
+  mix(i: number, j: number, t: number, at?: V3): number {
     const a = this.at(i), b = this.at(j);
-    const out = this.put([0, 1, 2].map((c) => a[c]! + (b[c]! - a[c]!) * t) as V3);
+    const out = this.put(at ?? [0, 1, 2].map((c) => a[c]! + (b[c]! - a[c]!) * t) as V3);
     const { normals: N } = this.mesh;
     if (N) {
       const n = (k: number, c: number): number => (k < this.base ? N[3 * k + c]! : this.nrm[3 * (k - this.base) + c]!);

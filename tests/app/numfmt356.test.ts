@@ -48,6 +48,13 @@ const RAW: Record<string, string> = {
   'compareview.ts n(r.moved)': '수 도우미 — fmtNum을 감싼 길이(rowDetails n)',
   'compareview.ts box(r.size[0])': '수 도우미 — fmtNum을 감싼 크기 셋(rowDetails box)',
   'compareview.ts r.color[0]': '글 — 색(#rrggbb)',
+  // 562차: 주석·장면의 이름과 세부, 저장한 윤곽의 크기
+  'compareview.ts name': FILE_TEXT,
+  "compareview.ts r.value.map((v) => `${n(v)} ${unit}`).join(' → ')": '수 도우미 — fmtNum을 감싼 길이 둘(rowDetails n)',
+  "compareview.ts orNone(r.text[0], '없음')": FILE_TEXT,
+  'compareview.ts tagList(r.seen)': FILE_TEXT,
+  'compareview.ts tagList(r.unseen)': FILE_TEXT,
+  'exportmesh.ts size[0]': '수 도우미 — fmtNum으로 적은 크기(outlineLines)',
   'compareview.ts F(r.rename![0])': FILE_TEXT,
   'compareview.ts F(r.rename![1])': FILE_TEXT,
   'compareview.ts nameText(r.rename?.[1] ?? r.name)': FILE_TEXT,

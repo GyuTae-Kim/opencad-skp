@@ -431,6 +431,48 @@ describe('558차: 재질과 무늬', () => {
     expect([...edges.values()].every(([a, b]) => rim(a) && rim(b) && (Math.abs(a[0] - b[0]) < 1e-6 || Math.abs(a[2] - b[2]) < 1e-6))).toBe(true);
   });
 
+  it('원근 무늬를 나눈 변(562차): 맞닿은 다른 면(무늬 없는 벽·보통 무늬 벽·다른 원근 무늬)도 같은 점에서 나뉜다. 맞닿지 않은 것과 넓이는 그대로다', async () => {
+    const photo = (name: string): NonNullable<Model['materials']>[number] => ({ name, rgb: [120, 100, 80], texture: { file: `${name}.png`, width: 20, height: 10, avg: [120, 100, 80] } });
+    // 두 방향 모두 원근
+    const map = [1, 0, 0.012, 0, 1, 0.012, 0, 0, 1];
+    // 바닥(원근) 20×10에 무늬 없는 벽·보통 무늬 벽·다른 원근 바닥을 붙이고, 저 멀리 벽 하나
+    const model = (persp: boolean): Model => ({
+      materials: [photo('사진'), photo('벽돌'), { name: '흰색', rgb: [250, 250, 250] }],
+      root: {
+        pts: [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0], [0, 0, 8], [20, 0, 8], [20, 10, 8], [0, 20, 0], [20, 20, 0], [100, 0, 0], [120, 0, 0], [120, 0, 8], [100, 0, 8]],
+        faces: [
+          { loops: [[0, 1, 2, 3]], mat: 0, ...(persp ? { map } : {}) },
+          { loops: [[0, 1, 5, 4]], mat: 2 },
+          { loops: [[1, 2, 6, 5]], mat: 1 },
+          { loops: [[3, 2, 8, 7]], mat: 1, ...(persp ? { map: [1, 0, 0, 0, 1, 0.02, 0, 0, 1] } : {}) },
+          { loops: [[9, 10, 11, 12]], mat: 2 },
+        ],
+      },
+    });
+    const flat = await glbOf(vffOf(model(false)));
+    const { tris, r } = await glbOf(vffOf(model(true)));
+    expect([flat.tris.length, r.bent]).toEqual([10, undefined]);
+    const area = (l: readonly Tri[]): number => l.reduce((n, t) => n + Math.hypot(...cross(sub(t.p[1]!, t.p[0]!), sub(t.p[2]!, t.p[0]!))) / 2, 0);
+    expect(area(tris)).toBeCloseTo(area(flat.tris), 6);
+    // 두 면이 함께 쓰는 변(y = 0, x = 20, y = 10) 위의 토막은 모두 두 번씩 나온다
+    const shared = (p: V, q: V): boolean => [[2, 0], [0, 20], [2, -10]].some(([c, v]) => [p, q].every((x) => Math.abs(x[c!]! - v! * INCH) < 1e-6 && Math.abs(x[1]) < 1e-6 && x[0] < 21 * INCH && x[2] > -10.01 * INCH));
+    const count = new Map<string, number>();
+    for (const t of tris) for (let k = 0; k < 3; k++) {
+      const [a, b] = [t.p[k]!, t.p[(k + 1) % 3]!];
+      const key = [String(a), String(b)].sort().join('|');
+      if (shared(a, b)) count.set(key, (count.get(key) ?? 0) + 1);
+    }
+    expect(count.size).toBeGreaterThan(12);
+    expect([...count.values()].filter((n) => n !== 2)).toEqual([]);
+    expect(tris.filter((t) => t.p.every((p) => p[0] > 50 * INCH)).length).toBe(2);
+    // 보통 무늬 벽의 무늬 자리는 나눈 점에서도 곧게 이어진 값이다
+    const wall = (l: readonly Tri[]): Tri[] => l.filter((t) => t.mat.name === '벽돌' && t.p.every((p) => Math.abs(p[0] - 20 * INCH) < 1e-6) && t.p.some((p) => p[1] > 0.01));
+    const [w0, w1] = [wall(flat.tris), wall(tris)];
+    expect(w1.length).toBeGreaterThan(w0.length);
+    const [o, y, z] = [[20 * INCH, 0, 0], [20 * INCH, 0, -10 * INCH], [20 * INCH, 8 * INCH, 0]].map((p) => w0.flatMap((t) => t.p.map((q, k) => [q, t.uv![k]!] as const)).find(([q]) => near(q, p, 1e-6))![1]);
+    for (const t of w1) t.p.forEach((p, k) => [0, 1].forEach((c) => expect(t.uv![k]![c]).toBeCloseTo(o![c]! + (p[2] / (-10 * INCH)) * (y![c]! - o![c]!) + (p[1] / (8 * INCH)) * (z![c]! - o![c]!), 4)));
+  });
+
   it('소실점 바로 앞까지 간 원근 무늬는 되는 데까지만(원래 변의 1/32) 나누고 휘어 보일 수 있다고 알린다', async () => {
     const { r } = await glbOf(vffOf({
       materials: [{ name: '사진', rgb: [120, 100, 80], texture: { file: 'photo.png', width: 20, height: 10, avg: [120, 100, 80] } }],

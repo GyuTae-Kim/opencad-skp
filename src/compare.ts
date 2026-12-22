@@ -11,9 +11,13 @@
  * 그 밖은 옮긴 것으로 우기지 않고 빠짐과 더해짐으로 적는다.
  * 같은 정의: 컴포넌트는 이름(모형 안에서 하나뿐) → GUID → 모양, 그룹은 GUID → 모양.
  *
+ * 562차: 그 짝 안의 글·치수·단면 평면·안내선과 모형의 장면도 견준다(comparenotes.ts) — 줄은 형상 줄 뒤에 따로 둔다.
+ *
  * 자리·치수는 TOL(0.1 mm) 안쪽이면 같은 것이다 — 좌표를 반올림해 적은 파일에서도 답이 갈리지 않게, 격자에 맞춰 자르지 않고 가장 가까운 점을 찾는다.
  */
+import { noteLines, noteRow, notesOf, pairNotes, pairScenes, sceneRow, type Note } from './comparenotes';
 import { CMP, LAYERS, type CmpLayer, type CmpMesh, type CmpResult, type CmpRow } from './comparetypes';
+import { Grid, MM, point, TOL, type M4 } from './grid';
 import { F64, U32 } from './grow';
 import type { SkpMaterialInfo } from './materials';
 import { FLAG_HIDDEN, FLAG_SOFT_SMOOTH, type SkpDefinition, type SkpEntities, type SkpInstance, type SkpModel } from './model';
@@ -22,10 +26,8 @@ import { unitsFor } from './scene-meta';
 import { solidInfo } from './solid';
 
 export * from './comparetypes';
+export { TOL } from './grid';
 
-const MM = 25.4;
-/** 같은 자리로 보는 거리(인치) = 0.1 mm */
-export const TOL = 0.1 / MM;
 /** 한 파일 안에서 같은 점으로 보는 거리(인치) */
 const SAME = 1e-4;
 
@@ -34,7 +36,6 @@ export interface CmpSide {
   materials: Map<string, SkpMaterialInfo>;
 }
 
-type M4 = Float64Array;
 interface Box {
   lo: [number, number, number];
   hi: [number, number, number];
@@ -90,6 +91,8 @@ interface Pair {
   row: number;
   /** 자기나 안쪽에 줄이 있다 */
   dirty: boolean;
+  /** 달라진 주석과 그 줄 */
+  notes: { a: Note | null; b: Note | null; row: number }[];
 }
 
 const IDENT: M4 = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -98,9 +101,6 @@ const IDENT: M4 = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1
 function unit(m: M4): M4 {
   const w = m[15]!;
   return w === 1 || !w ? m : m.map((v) => v / w);
-}
-function point(m: M4, x: number, y: number, z: number): [number, number, number] {
-  return [m[0]! * x + m[4]! * y + m[8]! * z + m[12]!, m[1]! * x + m[5]! * y + m[9]! * z + m[13]!, m[2]! * x + m[6]! * y + m[10]! * z + m[14]!];
 }
 const det3 = (m: M4): number =>
   m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!);
@@ -162,58 +162,6 @@ function overlap(a: Box | null, b: Box | null): number {
     vb *= b.hi[k]! - b.lo[k]! + 2 * TOL;
   }
   return both / (va + vb - both);
-}
-
-/** 점 찾기: 칸(허용 거리보다 넓다)마다 묶어 두고 이웃 칸까지 본다 — 칸 경계에 걸친 점도 놓치지 않는다 */
-class Grid {
-  private readonly head = new Map<number, number>();
-  private readonly next: number[] = [];
-  readonly at: number[] = [];
-  private static readonly CELL = 4 * TOL;
-  private static key(i: number, j: number, k: number): number {
-    return Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(k, 83492791);
-  }
-  get size(): number {
-    return this.next.length;
-  }
-  add(x: number, y: number, z: number): number {
-    const c = Grid.CELL;
-    const key = Grid.key(Math.floor(x / c), Math.floor(y / c), Math.floor(z / c));
-    const n = this.next.length;
-    this.next.push(this.head.get(key) ?? -1);
-    this.head.set(key, n);
-    this.at.push(x, y, z);
-    return n;
-  }
-  /** r 안의 점을 모두 알린다 */
-  each(x: number, y: number, z: number, r: number, fn: (n: number, d: number) => void): void {
-    const c = Grid.CELL;
-    const seen: number[] = [];
-    for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++)
-      for (let j = Math.floor((y - r) / c); j <= Math.floor((y + r) / c); j++)
-        for (let k = Math.floor((z - r) / c); k <= Math.floor((z + r) / c); k++) {
-          const key = Grid.key(i, j, k);
-          // 다른 칸이 같은 열쇠를 낼 수 있다 — 한 번만 본다
-          if (seen.includes(key)) continue;
-          seen.push(key);
-          for (let n = this.head.get(key) ?? -1; n >= 0; n = this.next[n]!) {
-            const d = Math.hypot(this.at[3 * n]! - x, this.at[3 * n + 1]! - y, this.at[3 * n + 2]! - z);
-            if (d <= r) fn(n, d);
-          }
-        }
-  }
-  /** r 안에서 가장 가까운 점(없으면 -1) */
-  near(x: number, y: number, z: number, r: number): number {
-    let best = -1;
-    let at = Infinity;
-    this.each(x, y, z, r, (n, d) => {
-      if (d < at || (d === at && n < best)) {
-        best = n;
-        at = d;
-      }
-    });
-    return best;
-  }
 }
 
 /** 면의 고리(정점 번호) → 방향·시작 자리와 상관없는 열쇠 */
@@ -696,7 +644,7 @@ class Comparer {
     const key = `${da?.id ?? 'r'}|${db?.id ?? 'r'}`;
     const had = this.byKey.get(key);
     if (had) return had;
-    const P: Pair = { A, B, da, db, f: null, own: null!, kids: [], gone: [], come: [], goneRow: [], comeRow: [], uses: 0, placed: 0, path, row: -1, dirty: false };
+    const P: Pair = { A, B, da, db, f: null, own: null!, kids: [], gone: [], come: [], goneRow: [], comeRow: [], uses: 0, placed: 0, path, row: -1, dirty: false, notes: [] };
     this.byKey.set(key, P);
     this.pairs.push(P);
     const tryAt = (f: M4 | null): { own: Own; hit: ReturnType<Comparer['match']>; bad: number } => {
@@ -1071,6 +1019,16 @@ export function compareModels(a: CmpSide, b: CmpSide): CmpResult {
       else if (!changed(k.pair)) same += p.placed;
     }
   }
+  // 562차: 짝지은 묶음마다 그 안의 주석, 끝으로 장면
+  for (const p of c.pairs)
+    for (const [x, y] of pairNotes(notesOf(p.A, null), notesOf(p.B, p.f), c.ids)) {
+      const t = noteRow(x, y, (l) => A.tag(l), (l) => B.tag(l), nowTag);
+      if (t) p.notes.push({ a: x, b: y, row: add({ ...t, path: p.path, placed: p.placed }) });
+    }
+  for (const [x, y] of pairScenes(A.model.pages ?? [], B.model.pages ?? [], c.ids)) {
+    const t = sceneRow(x, y, A.model, B.model, nowTag, root.f);
+    if (t) add(t);
+  }
   const used = c.usedMats();
   for (const [name, y] of B.info) {
     const was = [...matTo].find(([, [n]]) => n === name)?.[0] ?? name;
@@ -1088,7 +1046,8 @@ export function compareModels(a: CmpSide, b: CmpSide): CmpResult {
 
   const drawn = draw(c, root, rows);
   const order = rows.map((_, i) => i);
-  const rank = (r: CmpRow): number => ['whole', 'tags', 'mats', 'mat'].indexOf(r.kind) + 1 || 5 + [CMP.ADDED, CMP.REMOVED, CMP.SHAPE, CMP.SIZE, CMP.MOVED, CMP.MATERIAL, CMP.TAG, CMP.NAME, CMP.HIDDEN].findIndex((b) => r.what & b);
+  const late = ['text', 'dim', 'section', 'guide', 'scene'];
+  const rank = (r: CmpRow): number => ['whole', 'tags', 'mats', 'mat'].indexOf(r.kind) + 1 || 20 * (late.indexOf(r.kind) + 1) + 5 + [CMP.ADDED, CMP.REMOVED, CMP.SHAPE, CMP.SIZE, CMP.MOVED, CMP.MATERIAL, CMP.TAG, CMP.NAME, CMP.HIDDEN, CMP.TEXT, CMP.VIEW, CMP.SHOW].findIndex((b) => r.what & b);
   order.sort((i, j) => rank(rows[i]!) - rank(rows[j]!) || i - j);
   const to = new Int32Array(rows.length).fill(-1);
   order.forEach((i, n) => (to[i] = n));
@@ -1135,7 +1094,7 @@ function draw(c: Comparer, root: Pair, rows: CmpRow[]): Pick<CmpResult, 'origin'
     let d = dirty.get(p);
     if (d === undefined) {
       dirty.set(p, false);
-      d = p.row >= 0 || p.goneRow.length > 0 || p.comeRow.length > 0 || p.kids.some((k) => k.row >= 0) || p.kids.some((k) => isDirty(k.pair));
+      d = p.row >= 0 || p.notes.length > 0 || p.goneRow.length > 0 || p.comeRow.length > 0 || p.kids.some((k) => k.row >= 0) || p.kids.some((k) => isDirty(k.pair));
       dirty.set(p, d);
     }
     return d;
@@ -1166,31 +1125,33 @@ function draw(c: Comparer, root: Pair, rows: CmpRow[]): Pick<CmpResult, 'origin'
         }
     }
   };
-  /** dash: 점선 한 토막 길이(0 = 실선) */
+  /** 선분 하나. dash: 점선 한 토막 길이(0 = 실선), run: 앞 모서리들이 쓴 길이 → 다음 모서리에 넘길 길이 */
+  const stroke = (L: Layer, p: readonly number[], q: readonly number[], dash: number, run = 0): number => {
+    if (!dash) {
+      put6(L.seg, p[0]!, p[1]!, p[2]!, q[0]!, q[1]!, q[2]!);
+      return 0;
+    }
+    const d = [0, 1, 2].map((c) => q[c]! - p[c]!);
+    const len = Math.hypot(...d);
+    // 긴 모서리는 토막에서 시작해 토막으로 끝나게(홀수 칸), 짧은 모서리(곡선)는 앞 모서리에 이어 센다
+    const long = len > 3 * dash;
+    const step = long ? len / (2 * Math.round(len / dash / 2) + 1) : dash;
+    const from = long ? 0 : run;
+    for (let n = Math.floor(from / step); n * step < from + len - 1e-9 * step; n++) {
+      if (n % 2) continue;
+      const s = Math.max(0, n * step - from) / (len || 1);
+      const t = Math.min(len, (n + 1) * step - from) / (len || 1);
+      put6(L.seg, p[0]! + d[0]! * s, p[1]! + d[1]! * s, p[2]! + d[2]! * s, p[0]! + d[0]! * t, p[1]! + d[1]! * t, p[2]! + d[2]! * t);
+    }
+    return long ? 0 : run + len;
+  };
   const lines = (e: SkpEntities, m: M4, L: Layer, list: Iterable<number>, dash: number): void => {
     let run = 0;
     for (const k of list) {
       if (e.edges.flags[k]! & (FLAG_HIDDEN | FLAG_SOFT_SMOOTH)) continue;
       const i = 3 * e.edges.a[k]!;
       const j = 3 * e.edges.b[k]!;
-      const p = point(m, e.points[i]!, e.points[i + 1]!, e.points[i + 2]!);
-      const q = point(m, e.points[j]!, e.points[j + 1]!, e.points[j + 2]!);
-      if (!dash) {
-        put6(L.seg, p[0], p[1], p[2], q[0], q[1], q[2]);
-        continue;
-      }
-      const len = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
-      // 긴 모서리는 토막에서 시작해 토막으로 끝나게(홀수 칸), 짧은 모서리(곡선)는 앞 모서리에 이어 센다
-      const long = len > 3 * dash;
-      const step = long ? len / (2 * Math.round(len / dash / 2) + 1) : dash;
-      const from = long ? 0 : run;
-      for (let n = Math.floor(from / step); n * step < from + len - 1e-9 * step; n++) {
-        if (n % 2) continue;
-        const s = Math.max(0, n * step - from) / (len || 1);
-        const t = Math.min(len, (n + 1) * step - from) / (len || 1);
-        put6(L.seg, p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s, p[2] + (q[2] - p[2]) * s, p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t);
-      }
-      run = long ? 0 : run + len;
+      run = stroke(L, point(m, e.points[i]!, e.points[i + 1]!, e.points[i + 2]!), point(m, e.points[j]!, e.points[j + 1]!, e.points[j + 2]!), dash, run);
     }
   };
   const span = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
@@ -1251,6 +1212,25 @@ function draw(c: Comparer, root: Pair, rows: CmpRow[]): Pick<CmpResult, 'origin'
       if (on) faces(p.B, wb, L, span(p.B.faces.length).filter((k) => !fresh.has(k)), 0);
       const freshE = new Set(o.eb);
       lines(p.B, wb, L, span(p.B.edges.length).filter((k) => !freshE.has(k)), 0);
+    }
+    for (const { a: x, b: y, row: k } of p.notes) {
+      if (node >= 0) rows[k]!.nodes.push(node);
+      for (const [n, side, m, e] of [[x, A, wa, p.A], [y, B, wb, p.B]] as const) {
+        if (!n) continue;
+        const see = on && !(n.flags & FLAG_HIDDEN) && !side.off.has(side.tag(n.layer));
+        if (n === y || !y) rows[k]!.off = !see;
+        const name = !y ? 'rem' : !x ? 'add' : n === y ? 'chg' : 'old';
+        const L = layers[see ? name : 'off'];
+        L.mark(k);
+        const b = side.box(e) ?? POINT;
+        // 자기 좌표(짝짓느라 옮기지 않은 것)로 그린다
+        for (const [u, v] of noteLines(n, b)) {
+          const [p1, p2] = [point(m, ...u), point(m, ...v)];
+          // 빠진 것과 앞 자리는 형상처럼 점선
+          stroke(L, p1, p2, name === 'rem' || name === 'old' ? dashOf(b, m) : 0);
+          boxes.set(k, grow(grow(boxes.get(k) ?? null, ...p1), ...p2));
+        }
+      }
     }
     p.gone.forEach((i, n) => {
       const m = mul4(wa, i.m);

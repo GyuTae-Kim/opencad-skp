@@ -1,14 +1,14 @@
 /** 561차: 앞 판과 견주기 결과의 형과 상수(셈은 compare.ts — 화면 조각이 해석기를 함께 받지 않게 따로 둔다) */
 
 /** 달라진 것(비트) */
-export const CMP = { ADDED: 1, REMOVED: 2, SHAPE: 4, SIZE: 8, MOVED: 16, MATERIAL: 32, TAG: 64, NAME: 128, HIDDEN: 256 } as const;
+export const CMP = { ADDED: 1, REMOVED: 2, SHAPE: 4, SIZE: 8, MOVED: 16, MATERIAL: 32, TAG: 64, NAME: 128, HIDDEN: 256, TEXT: 512, VIEW: 1024, SHOW: 2048 } as const;
 
 export interface CmpRow {
   /** 달라진 것(CMP 비트). whole은 0일 수 있다 */
   what: number;
-  /** loose 그룹 밖 형상 · whole 모형 전체 · mat 재질 자체 · tags·mats 이름만 바뀐 태그·재질 */
-  kind: 'group' | 'component' | 'image' | 'loose' | 'whole' | 'mat' | 'tags' | 'mats';
-  /** 인스턴스 이름(없으면 '')과 정의 이름 */
+  /** loose 그룹 밖 형상 · whole 모형 전체 · mat 재질 자체 · tags·mats 이름만 바뀐 태그·재질 · 562차: text 글 · dim 치수 · section 단면 평면 · guide 안내선 · scene 장면 */
+  kind: 'group' | 'component' | 'image' | 'loose' | 'whole' | 'mat' | 'tags' | 'mats' | 'text' | 'dim' | 'section' | 'guide' | 'scene';
+  /** 인스턴스 이름(없으면 '')과 정의 이름. 글·치수는 적힌 글(치수가 잰 값을 보이면 ''), 단면·장면은 이름 */
   name: string;
   def: string;
   /** 감싼 그룹·컴포넌트(바깥 것부터, 인스턴스 이름 → 정의 이름) */
@@ -37,6 +37,13 @@ export interface CmpRow {
   color?: [string, string];
   alpha?: [number, number];
   tex?: [string, string];
+  /** 562차: 글(글·치수에 적은 글) 앞뒤 */
+  text?: [string, string];
+  /** 치수가 잰 값(mm) 앞·뒤(더해지거나 빠졌으면 하나) */
+  value?: number[];
+  /** 장면에서 새로 보이는 태그와 새로 숨는 태그 */
+  seen?: string[];
+  unseen?: string[];
   /** 지금 문서의 나무 노드(없으면 빈 목록) */
   nodes: number[];
   /** 차지하는 상자(지금 문서의 장면 좌표) */
@@ -44,6 +51,10 @@ export interface CmpRow {
   /** 숨겨 두어(개체·태그) 그리지 않았다 */
   off?: boolean;
 }
+
+/** 562차: 줄의 갈래 — 형상(그룹·컴포넌트·재질·태그)·주석(글·치수·단면·안내선)·장면. 따로 끌 수 있다 */
+export type CmpPart = 'shape' | 'note' | 'scene';
+export const partOf = (r: Pick<CmpRow, 'kind'>): CmpPart => (r.kind === 'scene' ? 'scene' : ['text', 'dim', 'section', 'guide'].includes(r.kind) ? 'note' : 'shape');
 
 /** 덧그림 갈래: 더해짐 · 빠짐 · 바뀜(지금 자리) · 바뀜(앞 자리 — 선만) · 숨겨 둔 것(선만, 고를 때만 쓴다) */
 export const LAYERS = ['add', 'rem', 'chg', 'old', 'off'] as const;

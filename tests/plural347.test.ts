@@ -51,6 +51,7 @@ const EN_KEEP: [key: string, why: Why][] = [
   ['태그 폴더가 {0}겹보다 깊어 안쪽을 읽지 않았습니다', '한도 값'],
   ['고른 안내 {0}개 지우기', '늘 2 이상'],
   ['고른 안내 {0}개 지우기 (Delete)', '늘 2 이상'],
+  ['단면 {0}개의 윤곽을 나란히 두었습니다.', '늘 2 이상'],
 ];
 /** 고친 뒤에도 DE_COUNT에 걸리는 수 자리 열쇠(같은 사전에서 뽑음) */
 const DE_KEEP: [key: string, why: Why][] = [
@@ -75,6 +76,7 @@ const DE_KEEP: [key: string, why: Why][] = [
   ['태그 폴더가 {0}겹보다 깊어 안쪽을 읽지 않았습니다', '한도 값'],
   ['고른 안내 {0}개 지우기', '늘 2 이상'],
   ['고른 안내 {0}개 지우기 (Delete)', '늘 2 이상'],
+  ['단면 {0}개의 윤곽을 나란히 두었습니다.', '늘 2 이상'],
 ];
 /** 「늘 2 이상」 판정의 src 조건(이 글이 바뀌면 표를 다시 본다) */
 const TWO_PLUS: [file: string, guard: string][] = [
@@ -85,6 +87,7 @@ const TWO_PLUS: [file: string, guard: string][] = [
   ['src/mfcmodel.ts', "k > 1 ? `${m} (${k.toLocaleString('en-US')}개)` : m"],
   ['src/app/measure.ts', 'if (points + lines > 1) return `고른 안내 ${points + lines}개 지우기`;'],
   ['src/app/infotab.ts', 'return total > shown ? `찾은 항목 ${fmtCount(total)}개 중 처음 ${fmtCount(shown)}개`'],
+  ['src/app/exportmesh.ts', 'o.cuts > 1 ? [`단면 ${fmtCount(o.cuts)}개의 윤곽을 나란히 두었습니다.`]'],
   ['src/app/entity.ts', "return n > 1 ? `${label} ${n.toLocaleString('ko-KR')}개` : label;"],
 ];
 

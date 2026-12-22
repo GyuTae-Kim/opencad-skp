@@ -22,6 +22,7 @@ import type { MeshCut, MeshScope } from '../../src/app/protocol';
 import { meshCuts } from '../../src/app/sections';
 import { sceneToGlb } from '../../src/convert/glb';
 import { sceneToMeshFile } from '../../src/convert/meshjob';
+import { sceneToOutline } from '../../src/convert/outlinejob';
 import { allCutFailure, MeshRefused, noFacesFailure } from '../../src/convert/rules';
 import { plainText, type Mixed } from '../../src/app/filetext';
 import { skpToScene } from '../../src/index';
@@ -381,12 +382,30 @@ describe('3D 파일 저장 창', () => {
   it('560차: 낮은 화면(휴대폰 가로)은 형식 묶음과 담을 것 묶음을 두 칸으로 나란히 두고 저장 단추를 오른쪽 묶음 아래에 둔다', () => {
     const el = open();
     const sides = [...el.children].filter((c) => c.classList.contains('ex-side'));
-    expect(sides.map((s) => [...s.querySelectorAll('label > span')].map((l) => l.textContent))).toEqual([['STL', 'OBJ', 'GLB', '모서리 선 넣기'], ['화면에 보이는 것만', '고른 것만', '단면으로 자른 모양으로']]);
+    expect(sides.map((s) => [...s.querySelectorAll('label > span')].map((l) => l.textContent))).toEqual([['STL', 'OBJ', 'GLB', 'DXF', '모서리 선 넣기'], ['화면에 보이는 것만', '고른 것만', '단면으로 자른 모양으로']]);
     expect([el.classList.contains('ex-mesh'), sides[0]!.nextElementSibling === sides[1], btn(el, '저장').parentElement!.className]).toEqual([true, true, 'ex-acts']);
     const css = readFileSync('src/app/styles.css', 'utf8');
     const low = css.slice(css.indexOf('@media (max-height: 499.98px) and (min-width: 520px) {\n  .ex-mesh {'));
     const block = low.slice(0, low.indexOf('\n}\n'));
     for (const rule of ['grid-template-columns: repeat(2, minmax(0, 1fr))', '.ex-mesh > .ex-side + .ex-side {\n    grid-column: 2;', '.ex-mesh > .ex-acts {\n    grid-column: 2;']) expect(block).toContain(rule);
+    // 562차: 형식이 넷이면 창이 높이 끝에 닿는다 — 남는 몫(fr)에 걸친 칸은 제 높이를 잃어 DXF 줄이 안내 글에 겹쳤다
+    expect(block.match(/grid-template-rows: ([^;]+);/)![1]).toBe('max-content minmax(max-content, 0) auto');
+  });
+
+  it('562차: 알림 줄은 번역층이 글을 옮긴 뒤에 굴려 보인다(옮긴 글의 줄 수가 달라도 마지막 줄까지)', async () => {
+    const el = open();
+    const order: string[] = [];
+    const watch = new MutationObserver(() => order.push('옮김'));
+    watch.observe(el, { childList: true, subtree: true });
+    const status = [...el.querySelectorAll<HTMLElement>('.ex-status')].at(-1)!;
+    status.scrollIntoView = () => void order.push('굴림');
+    opt(el, '고른 것만').click();
+    btn(el, '저장').click();
+    await vi.waitFor(() => expect(order).toContain('굴림'), { interval: 5 });
+    watch.disconnect();
+    expect(status.textContent).not.toBe('');
+    expect(order.indexOf('옮김')).toBeLessThan(order.indexOf('굴림'));
+    expect(order.indexOf('옮김')).toBeGreaterThanOrEqual(0);
   });
 
   it('고른 것이 없거나 보이지 않으면 워커를 띄우지 않고 창에서 알린다', () => {
@@ -407,6 +426,59 @@ describe('3D 파일 저장 창', () => {
     host.d!.selection = { kind: 'definition', name: '문짝' };
     btn(el, '저장').click();
     expect(jobs[0]!.scope).toEqual(exportScope(host.d!, { sel: host.d!.selection, pictures: false, edges: false }));
+  });
+
+  it('562차: DXF — 보는 쪽(원근은 눈의 자리, 평행은 방향)과 고른 면을 넘기고, 셈·알아 둘 것을 창에 적는다', async () => {
+    const el = open();
+    const about = (): string => el.querySelector('p.ex-status')!.textContent!;
+    opt(el, 'DXF').click();
+    expect([about(), opt(el, '모서리 선 넣기').closest('label')!.hidden]).toEqual(['고른 면이나 가장 넓은 평평한 쪽의 윤곽을 실제 크기로 저장합니다. 지금 화면에서 보는 쪽의 모양이고, 구멍은 다른 도면층에 둡니다.', true]);
+    const all = exportScope(host.d!, { pictures: false, edges: false });
+    btn(el, '저장').click();
+    // 카메라를 모르면 위에서
+    expect([jobs[0]!.format, jobs[0]!.scope]).toEqual(['dxf', { ...all, outline: { from: [0, 0, 1, 0] } }]);
+    const info = { outer: 1, holes: 4, open: 0, circles: 4, arcs: 0, rough: 0, size: [400, 300.125], unit: 'mm', cuts: 0 };
+    jobs[0]!.done({ ...file('m.dxf'), triangles: 0, outline: info });
+    await vi.waitFor(() => expect(saved).toEqual(['m.dxf']), { interval: 5 });
+    const rows = (): (string | null)[] => [...el.querySelectorAll('[aria-live] > div')].map((x) => x.textContent);
+    expect([rows(), host.tracked]).toEqual([['m.dxf', '바깥 윤곽 1개 · 구멍 4개 · 원 4개', '실제 크기 400 × 300.13 mm · 4 B'], ['dxf']]);
+
+    // 앞(-Y)에서 원근으로: 눈의 자리. 고른 면이면 범위는 보이는 것 전부이고 그 면을 함께 넘긴다
+    const cam = { target: [10, 20, 30], distance: 100, yaw: 0, pitch: 0, projection: 'perspective', fovY: 0.6 } as const;
+    host.view = () => ({ ...cam, target: [...cam.target] });
+    const runs = (host.d!.scene.meta!.faceRuns as Uint32Array[])[1]!;
+    host.d!.selection = { kind: 'face', item: 1, start: runs[1]!, count: runs[2]! - runs[1]! };
+    opt(el, '고른 것만').click();
+    btn(el, '저장').click();
+    const back = [0, 1, 2].map((k) => (jobs[1]!.scope!.outline!.from[k]! - cam.target[k]!) / 100);
+    expect(Math.hypot(...back)).toBeCloseTo(1, 9);
+    expect(jobs[1]!.scope).toEqual({ ...all, outline: { from: [...jobs[1]!.scope!.outline!.from.slice(0, 3), 1], face: [1, runs[1]!] } });
+    // 그 범위로 정말 만들면 그 면 하나의 윤곽이다
+    expect(sceneToOutline(host.d!.scene, 'm.skp', jobs[1]!.scope!).outline).toMatchObject({ outer: 1, holes: 0, unit: 'in' });
+    jobs[1]!.done({ ...file('m.dxf'), triangles: 0, outline: { ...info, circles: 0, arcs: 3, open: 2, rough: 5, inner: true, cuts: 2, unit: 'in', size: [10.12345, 5] } });
+    await vi.waitFor(() => expect(saved).toHaveLength(2), { interval: 5 });
+    expect(rows().slice(1)).toEqual([
+      '바깥 윤곽 1개 · 구멍 4개 · 호 3개',
+      '실제 크기 10.1235 × 5 in · 4 B',
+      '단면 2개의 윤곽을 나란히 두었습니다.',
+      '닫힌 고리가 아닌 선이 2개 있습니다(도면층 OPEN).',
+      '원이 아닌 휜 곳 5개는 꺾은선으로 저장했습니다.',
+      '면 안을 나눈 선은 넣지 않았습니다.',
+    ]);
+    // 평행 투영은 방향만
+    host.view = () => ({ ...cam, target: [...cam.target], projection: 'orthographic' });
+    btn(el, '저장').click();
+    expect(jobs[2]!.scope!.outline!.from).toEqual([...back.map((v) => expect.closeTo(v, 9)), 0]);
+    // 단면을 켠 채 고르면 자른 자리의 윤곽
+    jobs[2]!.done({ ...file('m.dxf'), triangles: 0, outline: 'bent' });
+    await vi.waitFor(() => expect(status(el)).toBe('휜 면은 윤곽으로 저장할 수 없습니다. 평평한 면을 고른 뒤 다시 저장하세요.'), { interval: 5 });
+    expect([saved.length, host.errors, btn(el, '저장').hidden]).toEqual([2, [], false]);
+    host.cutList = [{ normal: [0, 0, 1], offset: 100, node: -1 }];
+    dialog.refresh();
+    opt(el, '단면으로 자른 모양으로').click();
+    expect(about()).toBe('켜진 단면이 자른 자리의 윤곽을 실제 크기로 저장합니다. 잘라 낸 쪽에서 본 모양이고, 구멍은 다른 도면층에 둡니다.');
+    btn(el, '저장').click();
+    expect([jobs[3]!.scope!.cuts, jobs[3]!.scope!.outline!.face]).toEqual([host.cutList, undefined]);
   });
 
   it('메모리 부족 등 실패와 만들 수 없는 파일은 알림으로, 창은 다시 누를 수 있다', async () => {

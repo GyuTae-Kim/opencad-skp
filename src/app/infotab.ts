@@ -116,7 +116,7 @@ function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void, save
   }
   let mesh: HTMLElement | null = null;
   if (saveMesh) {
-    mesh = h('button', { class: 'mini-btn', title: 'STL·OBJ·GLB 파일로 저장합니다. 화면에 보이는 것만, 또는 고른 것만 담을 수 있습니다.' }, '3D 파일 저장…');
+    mesh = h('button', { class: 'mini-btn', title: 'STL·OBJ·GLB 파일이나 2D 윤곽(DXF)으로 저장합니다. 화면에 보이는 것만, 또는 고른 것만 담을 수 있습니다.' }, '3D 파일 저장…');
     mesh.addEventListener('click', saveMesh);
   }
   let cmp: HTMLElement | null = null;

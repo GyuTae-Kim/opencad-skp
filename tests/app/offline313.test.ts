@@ -76,6 +76,8 @@ const LATE: Record<string, string> = {
   // 558차: GLB 쓰기(변환 쪽에서 GLB를 고른 때만 해석 워커가 받음)
   // 560차: 켜진 단면으로 자르기(자른 모양을 고른 때만 받음)
   'src/worker/parse.worker.ts ../convert/cut': '단면으로 자르기 — 3D 파일 저장 창의 알림에 「변환 기능을 받지 못했습니다」(GLB 쓰기와 같은 길 — 다시 저장하면 다시 받음)',
+  // 562차: 2D 윤곽(DXF를 고른 때만 받음)
+  'src/worker/parse.worker.ts ../convert/outlinejob': '2D 윤곽(DXF) — 3D 파일 저장 창의 알림에 「변환 기능을 받지 못했습니다」(GLB 쓰기와 같은 길 — 다시 저장하면 다시 받음)',
   'src/worker/parse.worker.ts ../convert/glbjob': 'GLB 쓰기 — 그 파일 줄에 「변환 기능을 받지 못했습니다」(rules.ts meshFailure isChunkLoadError — 다시 변환하면 다시 받음)',
   // 유입 ⑤: 위챗 안 브라우저 알림 띠(위챗일 때만 받음) — 받지 못하면 띠 없이(꾸밈 — 보기·열기는 그대로)
   'src/app/app.ts opencad-site-kit/wechat': '위챗 알림 띠 — 안내 없이 띠 없음',

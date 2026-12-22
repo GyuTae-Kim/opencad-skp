@@ -2775,7 +2775,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .ex-mesh {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto auto 1fr;
+    /* 562차: 형식이 넷이 되자 창이 높이 끝에 닿으면 마지막 줄이 안내 글에 겹쳐 누를 수 없었다 — 남는 몫(1fr)에 걸친 칸은 제 높이를 지키지 않는다.
+       왼쪽 칸이 더 길면 모자란 만큼은 셋째 줄(저장)이 는다(둘째 줄은 최대가 고정이라 제 글 높이에 머문다) */
+    grid-template-rows: max-content minmax(max-content, 0) auto;
     /* 창이 높이 끝에 닿아도 두 줄 글이 다음 줄에 겹치지 않게(.ex-status의 min-height가 줄을 1em까지 줄인다) */
     grid-auto-rows: max-content;
     column-gap: 16px;

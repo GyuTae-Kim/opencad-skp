@@ -16,7 +16,7 @@ import { safeFileStem } from '../app/exportimage';
 import { fileText, mix, type Mixed } from '../app/filetext';
 import { baseName, fmtCount } from '../app/format';
 import { errorParts } from '../app/i18n';
-import type { EmptyNotice, MeshFormat, ParseNotice } from '../app/protocol';
+import type { EmptyNotice, MeshFormat, OutlineFail, OutlineInfo, ParseNotice, SaveFormat } from '../app/protocol';
 
 export interface MeshTarget {
   format: MeshFormat;
@@ -56,6 +56,8 @@ export interface MeshFile {
   bent?: string;
   /** 560차: 단면으로 자른 모양에서 막지 못한 자리(openCutNote — 앱의 「3D 파일 저장」만) */
   open?: string;
+  /** 562차: 2D 윤곽(DXF)의 셈이나 만들지 못한 까닭(앱의 「3D 파일 저장」만 — 글은 그 창이 짓는다) */
+  outline?: OutlineInfo | OutlineFail;
 }
 
 /** 558차: 원근 무늬(사진 맞춤) — glTF 무늬 좌표는 꼭짓점마다 두 값이라 삼각형 안의 원근을 담지 못한다 */
@@ -77,10 +79,10 @@ export function meshSummary(r: Pick<MeshFile, 'triangles' | 'modelUnit' | 'segme
 }
 
 /** 내려받을 파일의 MIME */
-export const MESH_MIME: Readonly<Record<MeshFormat, string>> = { stl: 'model/stl', obj: 'model/obj', glb: 'model/gltf-binary' };
+export const MESH_MIME: Readonly<Record<SaveFormat, string>> = { stl: 'model/stl', obj: 'model/obj', glb: 'model/gltf-binary', dxf: 'image/vnd.dxf' };
 
 /** 저장 이름: 원래 이름(경로 뺌)에서 끝 확장자를 떼고 고른 형식의 확장자(앱 그림 저장 exportFileName과 같은 다듬기 — 바꿀 글자는 _, 비면 model) */
-export function outputName(name: string, format: MeshFormat): string {
+export function outputName(name: string, format: SaveFormat): string {
   const tail = `.${format}`;
   return safeFileStem(baseName(name).replace(/\.[^./\\]+$/, ''), tail) + tail;
 }

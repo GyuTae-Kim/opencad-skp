@@ -422,16 +422,21 @@ describe('쌓은 정육면체를 격자를 지나는 평면으로 자르기', ()
     expect(bad).toEqual([]);
   });
 
-  it('두 단면이 모서리에서 만나도 네 조각의 부피 합이 온전한 모양과 같다', () => {
+  it('두 단면이 모서리에서 만나도 네 조각의 부피 합이 온전한 모양과 같고, 조각마다 짝 없는 변이 없다(562차 — 전에는 폭 0의 이음매)', () => {
     const bad: string[] = [];
+    let seams = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const c = cellsOf(seed * 7919);
       const scene = sceneOfCells(c);
       for (const [a, b] of [[PLANES[3]!, PLANES[2]!], [PLANES[4]!, PLANES[3]!], [PLANES[1]!, [UP, 1]]] as const) {
-        const sum = [[a, b], [flip(a), b], [a, flip(b)], [flip(a), flip(b)]].reduce((v, l) => v + cutCells(scene, l as [V, number][]).volume, 0);
+        const four = [[a, b], [flip(a), b], [a, flip(b)], [flip(a), flip(b)]].map((l) => cutCells(scene, l as [V, number][]));
+        const sum = four.reduce((v, x) => v + x.volume, 0);
+        seams += four.filter((x) => x.gaps && !x.open).length;
+        if (four.some((x) => x.open)) bad.push(`${seed} ${a} | ${b}: 막지 못함`);
         if (Math.abs(sum - 1000 * c.filter((x) => x).length) > 0.5) bad.push(`${seed} ${a} | ${b}: ${sum}`);
       }
     }
     expect(bad).toEqual([]);
+    expect(seams).toBe(0);
   });
 });

@@ -4,10 +4,11 @@
  * - 두 파일은 새 해석 워커에서 읽어 견주고(src/compare.ts), 끝나면 그 워커를 끝낸다. 지금 문서의 장면·카메라·숨긴 것·고른 것·측정 기록은 건드리지 않는다
  * - 3D: 문서는 옅게 두고 더해진 것은 파란 실선, 빠진 것은 주황 점선, 바뀐 것은 보라 실선(앞 자리는 보라 점선)으로 겹쳐 그린다 — 색을 못 갈라도 선 꼴로 갈린다.
  *   덧그림이 대신 그리는 그룹은 문서 쪽을 가린다(같은 자리에 두 번 그리면 깜박인다). 끄면 그물을 빼고 옅게 한 것·가린 것·그리기 방식을 되돌린다
+ * - 562차: 주석(문자·치수·단면·보조선)과 장면의 줄은 형상 줄 뒤에 두고 갈래째 끌 수 있다. 장면 줄을 누르면 지금 문서의 그 장면 카메라로 본다(태그·스타일은 바꾸지 않는다)
  * - 「끄면 켜기 전과 같다」: 차이로 오가며 옮긴 카메라도 그 뒤 사용자가 돌리지 않았으면 되돌린다
  */
 import type { Box3, CameraState, IndexRange, Mesh3d, RenderMode, Rgba, Viewer3d } from 'opencad-viewer3d';
-import { CMP, LAYERS, type CmpLayer, type CmpMesh, type CmpResult, type CmpRow } from '../comparetypes';
+import { CMP, LAYERS, partOf, type CmpLayer, type CmpMesh, type CmpPart, type CmpResult, type CmpRow } from '../comparetypes';
 import { ParseClient } from './client';
 import { chunkFailText, isChunkLoadError } from './core';
 import { nodeOff, nodeSelection, type Selection, type SkpDoc } from './doc';
@@ -34,6 +35,8 @@ export interface CompareHost {
   show(open?: boolean): void;
   fly(to: CameraState): void;
   camera(box: Box3): CameraState | null;
+  /** 지금 문서의 장면이 기억하는 카메라 */
+  scene(name: string): CameraState | null;
   mode(m?: RenderMode): RenderMode;
   notify(kind: 'info' | 'error', title: Mixed, text: Mixed): void;
   /** 다른 파일과 견준다 */
@@ -48,6 +51,12 @@ const KINDS: readonly (readonly [Kind, string, Rgba, boolean])[] = [
   ['chg', '바뀜', [0.56, 0.22, 0.82, 1], false],
 ];
 const kindOf = (r: CmpRow): Kind => (r.what & CMP.ADDED ? 'add' : r.what & CMP.REMOVED ? 'rem' : 'chg');
+/** 562차: 줄의 갈래(둘 이상 있을 때만 고르게 한다) */
+const PARTS: readonly (readonly [CmpPart, string])[] = [
+  ['shape', '그룹·형상·재질'],
+  ['note', '문자·치수·단면·보조선'],
+  ['scene', '장면'],
+];
 const colorOf = (l: CmpLayer): Rgba => KINDS.find(([k]) => k === (l === 'old' ? 'chg' : l))?.[2] ?? KINDS[2]![2];
 const DRAWN: readonly CmpLayer[] = LAYERS.filter((l) => l !== 'off');
 const idOf = (l: CmpLayer): string => `cmp-${l}`;
@@ -126,12 +135,15 @@ const WHAT: readonly (readonly [number, string])[] = [
   [CMP.MATERIAL, '재질 바뀜'],
   [CMP.TAG, '태그 바뀜'],
   [CMP.NAME, '이름 바뀜'],
+  [CMP.TEXT, '글 바뀜'],
+  [CMP.VIEW, '카메라 바뀜'],
+  [CMP.SHOW, '보이는 태그 바뀜'],
 ];
 /** 달라진 것(앱 글들) */
 export function whatTexts(r: CmpRow): string[] {
   if (r.kind === 'tags' || r.kind === 'mats') return ['이름 바뀜'];
   if (r.what & (CMP.ADDED | CMP.REMOVED)) return [KINDS.find(([k]) => k === kindOf(r))![1]];
-  const out = WHAT.filter(([b]) => r.what & b).map(([, t]) => t);
+  const out = WHAT.filter(([b]) => r.what & b).map(([b, t]) => (r.kind === 'dim' && b === CMP.SIZE ? '잰 값 바뀜' : t));
   if (r.hidden) out.push(r.hidden[1] ? '숨김' : '다시 보임');
   return out;
 }
@@ -144,7 +156,25 @@ export function rowTitle(r: CmpRow): Mixed {
   if (r.kind === 'loose') return ['모형에 바로 놓인 형상'];
   if (r.kind === 'tags') return mix`태그 ${F(r.rename![1])}`;
   if (r.kind === 'mats' || r.kind === 'mat') return mix`재질 ${nameText(r.rename?.[1] ?? r.name)}`;
+  if (r.kind === 'guide') return ['보조선'];
+  if (r.kind === 'dim' && !r.name) return ['치수'];
+  const name = orNone(r.name, '(이름 없음)');
+  if (r.kind === 'text') return mix`문자 ${name}`;
+  if (r.kind === 'dim') return mix`치수 ${name}`;
+  if (r.kind === 'section') return mix`단면 ${name}`;
+  if (r.kind === 'scene') return mix`장면 ${name}`;
   return [nameText(r.name || r.def || '(이름 없음)')];
+}
+/** 태그 이름들(기본 태그는 '') */
+const tagList = (l: readonly string[]): FileText => F(l.map((t) => t || uiText('태그 없음')).join(', '));
+/** 562차: 주석·장면의 세부 */
+function noteDetails(r: CmpRow, n: (mm: number) => string, unit: string): Mixed[] {
+  const out: Mixed[] = [];
+  if (r.value) out.push([`잰 값 ${r.value.map((v) => `${n(v)} ${unit}`).join(' → ')}`]);
+  if (r.text) out.push(mix`글 ${orNone(r.text[0], '없음')} → ${orNone(r.text[1], '없음')}`);
+  if (r.seen) out.push(mix`새로 보이는 태그 ${tagList(r.seen)}`);
+  if (r.unseen) out.push(mix`새로 숨긴 태그 ${tagList(r.unseen)}`);
+  return out;
 }
 
 /** 줄의 세부(앞의 것일수록 중요하다 — 목록에는 앞의 둘) */
@@ -154,6 +184,7 @@ export function rowDetails(r: CmpRow, u: UnitsDisplay): Mixed[] {
   const n = (mm: number): string => fmtNum(mm / per, digits);
   const out: Mixed[] = [];
   if (r.kind === 'tags' || r.kind === 'mats') out.push(mix`이름 ${F(r.rename![0])} → ${F(r.rename![1])}`);
+  out.push(...noteDetails(r, n, unit));
   if (r.moved) out.push([`옮긴 거리 ${n(r.moved)} ${unit}${r.shift ? ` (X ${n(r.shift[0])}, Y ${n(r.shift[1])}, Z ${n(r.shift[2])})` : ''}`]);
   if (r.turn) out.push([`돌린 각 ${fmtNum(r.turn, 2)}°${r.axis ? ` (${r.axis})` : ''}`]);
   if (r.mirror) out.push(['뒤집힘(거울상)']);
@@ -198,6 +229,7 @@ export function compareCsv(r: Pick<CmpResult, 'rows'>, u: UnitsDisplay, lang: st
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const digits = Math.ceil(3 + Math.log10(per));
+  const plain = 1 + Math.ceil(Math.log10(per));
   const len = (mm: number | undefined): string => (mm === undefined ? '' : num(mm / per, digits, comma));
   const power = (v: number | undefined, p: number): string => (v === undefined ? '' : num(v / per ** p, digits, comma));
   const two = (v: readonly [string, string] | undefined, none: string): string[] => (v ? v.map((s) => text(s || uiText(none))) : ['', '']);
@@ -223,6 +255,7 @@ export function compareCsv(r: Pick<CmpResult, 'rows'>, u: UnitsDisplay, lang: st
         [x.mirror ? '뒤집힘(거울상)' : '', x.faces ? `재질이 바뀐 면 ${fmtCount(x.faces)}` : '', x.color ? `색 ${x.color[0]} → ${x.color[1]}` : '', x.alpha ? `불투명도 ${opacityText(x.alpha[0])} → ${opacityText(x.alpha[1])}` : '', x.off ? '숨겨 두어 3D에 보이지 않음' : '']
           .filter(Boolean)
           .map(uiText)
+          .concat(noteDetails(x, (mm) => fmtNum(mm / per, plain), unit).map(mixText))
           .concat(x.tex ? mixText(mix`무늬 ${orNone(x.tex[0], '없음')} → ${orNone(x.tex[1], '없음')}`) : [])
           .join(' · '),
       ),
@@ -248,7 +281,7 @@ export class CompareView {
   private failed: Mixed | null = null;
   private result: CmpResult | null = null;
   /** 끈 갈래 */
-  private readonly off = new Set<Kind>();
+  private readonly off = new Set<Kind | CmpPart>();
   /** 지금 차이(줄 차례, -1 = 아직) */
   private at = -1;
   /** 지금 차이가 고른 것 · 고르는 중 */
@@ -328,13 +361,18 @@ export class CompareView {
     host.show();
   }
 
+  private isOff(r: CmpRow): boolean {
+    return this.off.has(kindOf(r)) || this.off.has(partOf(r));
+  }
+
   // ───────────────────────── 3D 보기 ─────────────────────────
 
   private apply(): void {
     const { d, host } = this;
     const v = host.viewer();
     const r = this.result!;
-    if (!v || !r.rows.length) return;
+    // 그릴 것이 없으면(장면만 바뀐 것 등) 문서를 옅게 하지 않는다
+    if (!v || !DRAWN.some((l) => r.layers[l].indices.length || r.layers[l].edges.length)) return;
     // 색과 모서리가 함께 보이는 방식이어야 갈래가 갈린다
     const mode = host.mode();
     if (mode !== 'shadedEdges' && mode !== 'xray' && mode !== 'noTexture') {
@@ -356,7 +394,7 @@ export class CompareView {
   private filter(r: CmpResult): void {
     const v = this.host.viewer();
     if (!v) return;
-    const gone = r.rows.map((x) => this.off.has(kindOf(x)) || (!!x.nodes.length && x.nodes.every((n) => nodeOff(this.d, n))));
+    const gone = r.rows.map((x) => this.isOff(x) || (!!x.nodes.length && x.nodes.every((n) => nodeOff(this.d, n))));
     for (const l of DRAWN) {
       const m = r.layers[l];
       const prims = rowRanges(m.tris, m.indices.length / 3, (k) => gone[k]!);
@@ -374,7 +412,7 @@ export class CompareView {
     if (!r) return;
     this.filter(r);
     if (!d.tree || !r.hide.length) return;
-    const back = new Set(this.off.size ? r.rows.flatMap((x) => (this.off.has(kindOf(x)) ? x.nodes : [])) : []);
+    const back = new Set(this.off.size ? r.rows.flatMap((x) => (partOf(x) === 'shape' && this.isOff(x) ? x.nodes : [])) : []);
     for (const [item, list] of mergeNodeRanges(d.tree, d.scene, r.hide.filter((n) => !back.has(n)))) {
       const cur = out.get(item);
       out.set(item, cur ? normalizeRanges([...cur, ...list]) : list);
@@ -418,7 +456,8 @@ export class CompareView {
     const r = this.result?.rows[k];
     if (!r) return;
     this.at = k;
-    const n = d.tree ? r.nodes : [];
+    // 주석 줄의 노드는 든 그룹이다 — 그 그룹을 고르지 않는다
+    const n = d.tree && partOf(r) === 'shape' ? r.nodes : [];
     this.sel =
       r.kind === 'mat' && d.materials.some((m) => m.name === r.name)
         ? { kind: 'material', name: r.name }
@@ -431,17 +470,18 @@ export class CompareView {
     host.select(this.sel);
     this.going = false;
     const v = host.viewer();
+    let to = v && fly && r.kind === 'scene' && !(r.what & CMP.REMOVED) ? host.scene(r.name) : null;
     if (v && fly && r.box) {
       // 아주 작은 차이도 둘레가 보이게(전체의 1/8 밑으로 당기지 않는다)
       const all = v.fitBounds;
       const pad = Math.max(...all.max.map((m, i) => m - all.min[i]!)) / 16;
       const mid = r.box.min.map((x, i) => (x + r.box!.max[i]!) / 2);
-      const to = host.camera({ min: r.box.min.map((x, i) => Math.min(x, mid[i]! - pad)), max: r.box.max.map((x, i) => Math.max(x, mid[i]! + pad)) } as Box3);
-      if (to) {
-        this.before ??= v.getCamera();
-        this.gone = to;
-        host.fly(to);
-      }
+      to = host.camera({ min: r.box.min.map((x, i) => Math.min(x, mid[i]! - pad)), max: r.box.max.map((x, i) => Math.max(x, mid[i]! + pad)) } as Box3);
+    }
+    if (v && to) {
+      this.before ??= v.getCamera();
+      this.gone = to;
+      host.fly(to);
     }
     this.mark();
   }
@@ -449,7 +489,7 @@ export class CompareView {
   // ───────────────────────── 탭 ─────────────────────────
 
   private rows(): number[] {
-    return this.result!.rows.flatMap((r, i) => (this.off.has(kindOf(r)) ? [] : [i]));
+    return this.result!.rows.flatMap((r, i) => (this.isOff(r) ? [] : [i]));
   }
 
   private summary(): Mixed {
@@ -493,27 +533,32 @@ export class CompareView {
           '견주는 방법',
           hint('그룹과 컴포넌트를 파일에 남은 번호, 이름, 모양, 자리로 짝지어 견줍니다. 짝이 확실하지 않으면 옮긴 것으로 보지 않고 빠짐과 더해짐으로 적습니다.'),
           hint('바깥 그룹만 옮겼으면 안쪽은 적지 않습니다. 0.1 mm보다 작은 차이는 같은 것으로 봅니다.'),
-          hint('주석, 장면, 스타일, 태그 보임, 모서리 부드러움, 무늬 그림의 내용은 견주지 않습니다.'),
+          hint('문자·치수·단면·보조선은 글과 자리를, 장면은 이름과 카메라, 보이는 태그를 견줍니다.'),
+          hint('글꼴과 색, 스타일, 지금의 태그 보임, 모서리 부드러움, 무늬 그림의 내용은 견주지 않습니다.'),
         ),
       );
   }
 
   private renderRows(body: HTMLElement, r: CmpResult): void {
-    const legend = KINDS.flatMap(([k, label, color, dash]) => {
-      const n = r.rows.filter((x) => kindOf(x) === k).length;
-      if (!n) return [];
+    const toggle = (k: Kind | CmpPart, label: string, n: number, key: HTMLElement | null): HTMLElement => {
       const cb = h('input', { type: 'checkbox', 'aria-label': label });
       cb.checked = !this.off.has(k);
       cb.addEventListener('change', () => {
         if (cb.checked) this.off.delete(k);
         else this.off.add(k);
-        if (this.at >= 0 && this.off.has(kindOf(r.rows[this.at]!))) this.host.select(null);
+        if (this.at >= 0 && this.isOff(r.rows[this.at]!)) this.host.select(null);
         this.host.refresh();
         list();
         this.mark();
       });
-      return [h('label', { class: 'prow opt' }, cb, h('span', { class: 'cmp-key', 'aria-hidden': 'true', style: `border-top: 4px ${dash ? 'dashed' : 'solid'} ${css(color)}` }), h('span', { class: 'name' }, label), h('span', { class: 'count' }, fmtCount(n)))];
+      return h('label', { class: 'prow opt' }, cb, key, h('span', { class: 'name' }, label), h('span', { class: 'count' }, fmtCount(n)));
+    };
+    const legend = KINDS.flatMap(([k, label, color, dash]) => {
+      const n = r.rows.filter((x) => kindOf(x) === k).length;
+      return n ? [toggle(k, label, n, h('span', { class: 'cmp-key', 'aria-hidden': 'true', style: `border-top: 4px ${dash ? 'dashed' : 'solid'} ${css(color)}` }))] : [];
     });
+    const parts = PARTS.map(([k, label]) => [k, label, r.rows.filter((x) => partOf(x) === k).length] as const).filter(([, , n]) => n);
+    if (parts.length > 1) legend.push(...parts.map(([k, label, n]) => toggle(k, label, n, null)));
     const step = (label: string, by: number): HTMLButtonElement => {
       const b = h('button', { class: `mini-btn ${by < 0 ? 'cmp-prev' : 'cmp-next'}`, title: label, 'aria-label': label, html: icon('chevron', 16) });
       b.addEventListener('click', () => {
