@@ -15,6 +15,8 @@ import { SkpViewerApp } from '../../src/app/app';
 import { edgesFrom, facesFrom } from '../../src/entities';
 import type { SkpDefinition, SkpEdge, SkpEntities, SkpFace, SkpInstance, SkpModel } from '../../src/model';
 import { buildSceneParts } from '../../src/scene';
+import { skpToScene } from '../../src/index';
+import { mfcOf, vffOf, type Ents, type Model } from '../twowriters';
 
 const nfd = (s: string): string => s.normalize('NFD');
 
@@ -268,6 +270,59 @@ describe('495차 NFD 이름 찾기 — 구성 탭 찾기 칸(실제 앱)', () =>
     expect(why(), '이름으로 맞은 줄에는 까닭 없음').toEqual([null]);
     typeSearch('');
     await openOutline(nfdDoc());
+    expect(uncaught).toEqual([]);
+  });
+
+  it('557차: 찾은 줄도 나무 줄처럼 모형에서 숨긴 것과 태그가 꺼진 것을 가르고, 그룹 밖 형상은 재질로 찾아 끝줄에 둔다(두 꼴)', async () => {
+    const at13 = (x: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0, 1];
+    const quad: Ents = { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]], mat: 0 }] };
+    const m: Model = {
+      layers: [{ name: 'Layer0' }, { name: '꺼진 태그', hidden: true }],
+      materials: [{ name: '오크', rgb: [200, 150, 90] }],
+      defs: [
+        { name: '의자', kind: 'component', ents: quad },
+        { name: 'Group#1', kind: 'group', ents: { insts: [{ kind: 'component', def: 0, name: '안 의자', m: at13(0) }] } },
+      ],
+      root: {
+        ...quad,
+        insts: [
+          { kind: 'group', def: 1, name: '숨긴 방', m: at13(60), hidden: true },
+          { kind: 'component', def: 0, name: '보임', m: at13(20) },
+          { kind: 'component', def: 0, name: '숨은 것', m: at13(40), hidden: true },
+          { kind: 'component', def: 0, name: '태그 끔', m: at13(80), layer: 1 },
+        ],
+      },
+    };
+    const rows = (): string[] =>
+      [...document.querySelectorAll<HTMLElement>('.panel [role=treeitem]')].map((e) => {
+        const cls = ['model-hidden', 'dimmed', 'empty'].filter((c) => e.classList.contains(c));
+        const chips = [...e.querySelectorAll('.chip')].map((c) => c.textContent);
+        return [e.querySelector('.name')!.firstChild!.textContent, ...cls, ...chips].join(' ');
+      });
+    const HIDDEN = 'model-hidden 숨김';
+    for (const bytes of [vffOf(m), mfcOf(m)]) {
+      await show(createDoc('숨김.skp', 1, { scene: skpToScene(bytes, { name: '숨김', outline: true, extras: true }), ms: 1 }));
+      document.getElementById('ptab-outline')!.click();
+      await settle();
+      const loose = '모형에 바로 놓인 형상';
+      // 나무 줄(견줄 것): 숨긴 방은 접힌 채
+      expect(rows().sort()).toEqual([loose, `숨긴 방 ${HIDDEN}`, '보임', `숨은 것 ${HIDDEN}`, '태그 끔 dimmed'].sort());
+      typeSearch('오크');
+      const got = rows();
+      // 숨긴 그룹 안의 것도 숨긴 것이다. 그룹 밖 형상은 끝줄
+      expect([...got].sort()).toEqual([loose, `안 의자 ${HIDDEN}`, '보임', `숨은 것 ${HIDDEN}`, '태그 끔 dimmed'].sort());
+      expect(got.at(-1)).toBe(loose);
+      expect(foundNote()).toBe('찾은 항목 5개');
+      const all = [...document.querySelectorAll<HTMLElement>('.panel [role=treeitem]')];
+      expect(all.map((e) => [e.getAttribute('aria-posinset'), e.getAttribute('aria-setsize')].join('/'))).toEqual(['1/5', '2/5', '3/5', '4/5', '5/5']);
+      expect(new Set(all.map((e) => e.querySelector('.why')?.textContent))).toEqual(new Set(['재질 · 오크']));
+      typeSearch('보임');
+      expect(rows()).toEqual(['보임']);
+      typeSearch('');
+    }
+    await show(nfdDoc());
+    document.getElementById('ptab-outline')!.click();
+    await settle();
     expect(uncaught).toEqual([]);
   });
 

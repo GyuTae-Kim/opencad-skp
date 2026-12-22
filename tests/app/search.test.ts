@@ -151,6 +151,50 @@ describe('구성 찾기', () => {
     expect(searchOutline(d.outline, '').total).toBe(0);
   });
 
+  it('557차: 그룹 밖에 바로 놓인 형상도 보이는 재질 이름으로 찾는다 — 나무가 없는 모형도, 나무 노드와 같은 규칙으로(쓰지 않은 재질·「기본 재질」은 빼고, 두 꼴)', () => {
+    const quad = (x: number, o: { mat?: number; back?: number; hidden?: boolean }): Ents => ({ pts: [[x, 0, 0], [x + 10, 0, 0], [x + 10, 10, 0], [x, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]], ...o }] });
+    const join = (...qs: Ents[]): Ents => ({ pts: qs.flatMap((q) => q.pts!), faces: qs.flatMap((q, k) => q.faces!.map((f) => ({ ...f, loops: f.loops.map((l) => l.map((i) => i + 4 * k)) }))) });
+    const own = join(quad(0, { mat: 1 }), quad(20, { back: 2 }), quad(40, {}), quad(60, { mat: 3, hidden: true }));
+    const m: Model = {
+      layers: [{ name: 'Layer0' }],
+      materials: ['회색', '오크 무늬목', '뒤판 자작', '숨긴 단풍', '안 쓴 벚'].map((name, i) => ({ name, rgb: [10 * i, 20, 30] })),
+      defs: [{ name: '상자', kind: 'component', ents: join(quad(0, { mat: 0 }), quad(20, { mat: 3, hidden: true })) }],
+      root: own,
+    };
+    const placed: Model = { ...m, root: { ...own, insts: [{ kind: 'component', def: 0, name: '오크 상자', m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 50, 0, 1] }] } };
+    for (const [form, bytes, tree] of [['2021+', vffOf(m), false], ['2020', mfcOf(m), false], ['2021+ 나무', vffOf(placed), true], ['2020 나무', mfcOf(placed), true]] as const) {
+      const d = createDoc('찾기.skp', 1, { scene: skpToScene(bytes, { name: '찾기', outline: true, extras: true }), ms: 1 });
+      expect.soft(!!d.tree, form).toBe(tree);
+      const found = (q: string): (string | null)[] => {
+        const r = searchOutline(d.outline, q, undefined, d);
+        expect.soft(r.total, `${form} ${q}`).toBe(r.rows.length);
+        return r.rows.map((x) => (r.why(x) ? `${x.kind} ← ${r.why(x)!.by}: ${r.why(x)!.text}` : x.name));
+      };
+      // 이름으로 맞은 줄이 먼저, 재질로 맞은 줄이 뒤에(전각으로 쳐도)
+      expect.soft(found('오크'), form).toEqual([...(tree ? ['오크 상자'] : []), 'loose ← 재질: 오크 무늬목']);
+      expect.soft(found('자작'), form).toEqual(['loose ← 재질: 뒤판 자작']);
+      expect.soft(found('회색'), form).toEqual(tree ? ['component ← 재질: 회색'] : []);
+      // 숨긴 면에만 쓴 재질도 나무 노드와 바로 놓인 형상이 같게 찾아진다(「숨긴 형상 보기」로 볼 수 있는 면)
+      expect.soft(found('단풍'), form).toEqual(['loose ← 재질: 숨긴 단풍', ...(tree ? ['component ← 재질: 숨긴 단풍'] : [])]);
+      if (d.tree) expect.soft(searchTree(d.tree, '단풍', undefined, d).total, form).toBe(1);
+      for (const q of ['벚', '기본 재질', 'layer0']) expect.soft(found(q).filter((x) => x?.startsWith('loose')), `${form} ${q}`).toEqual([]);
+      // 이름(앱이 붙인 자리 이름)으로는 전처럼 찾고 까닭이 없다. 문서 없이 부르면 재질을 보지 않는다
+      expect.soft(found('바로 놓인'), form).toEqual(['모형에 바로 놓인 형상']);
+      expect.soft(searchOutline(d.outline, '자작').total, form).toBe(0);
+      // 글자를 칠 때마다 줄·재질 이름을 다시 다듬지 않는다(찾는 글만 — 나무와 목록을 잇달아 찾아도 한 번)
+      const spy = vi.spyOn(String.prototype, 'normalize');
+      try {
+        if (d.tree) searchTree(d.tree, '자작나', undefined, d);
+        searchOutline(d.outline, '자작나', undefined, d);
+        expect.soft(spy.mock.calls.length, form).toBeLessThanOrEqual(3);
+      } finally {
+        spy.mockRestore();
+      }
+      // 한도: 보일 줄은 앞에서부터, 수는 모두
+      expect.soft([searchOutline(d.outline, '오크', 1, d).rows.length, searchOutline(d.outline, '오크', 1, d).total], form).toEqual([1, tree ? 2 : 1]);
+    }
+  });
+
   it('경로 글은 부모들(맨 위부터)', () => {
     const d = doc();
     const t = d.tree!;

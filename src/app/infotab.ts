@@ -402,10 +402,10 @@ export function renderOutline(p: TabPanel, d: SkpDoc): void {
     list.innerHTML = '';
     const q = normalizeQuery(d.outlineQuery);
     // 352차: 찾은 줄은 모두 쥐고 보이는 줄만 나눠 그린다(foundShown·foundMore), 줄마다 전체 수 안 자리(inSet)
-    const res = q ? searchOutline(d.outline, d.outlineQuery, Infinity) : null;
+    const res = q ? searchOutline(d.outline, d.outlineQuery, Infinity, d) : null;
     const total = res ? res.total : d.outline.length;
     const shown = res ? foundShown(d, total, typed) : Math.min(total, LIST_LIMIT);
-    (res ? res.rows : d.outline).slice(0, shown).forEach((r, i) => list.append(outlineRow(p, d, r, i + 1, total)));
+    (res ? res.rows : d.outline).slice(0, shown).forEach((r, i) => list.append(outlineRow(p, d, r, i + 1, total, res?.why(r))));
     if (res) foundMore(list, d, shown, total, fill);
     putFound(found, res ? foundText(total, shown) : null, typed);
     cut.hidden = !!res || d.outline.length <= LIST_LIMIT;
@@ -430,8 +430,12 @@ export function renderOutline(p: TabPanel, d: SkpDoc): void {
   renderDefinitions(p, d, definitionCounts(d.outline).filter((x) => x.kind === 'component'), '컴포넌트 정의별 개수');
 }
 
-/** 윗단계 목록 한 줄(나무가 없을 때, 나무에서는 바로 놓인 형상 줄). pos·size: 그 목록 전체 수 안 자리(352차 — inSet) */
-function outlineRow(p: TabPanel, d: SkpDoc, r: OutlineRow, pos: number, size: number): HTMLElement {
+/** 찾은 줄의 까닭 글: 이름·정의·태그가 아니라 재질·설명·속성으로 맞았을 때(556차, 557차부터 바로 놓인 형상 줄도) */
+const whyEl = (d: SkpDoc, why: FoundBy | null | undefined): HTMLElement | null =>
+  why ? h('small', { class: 'path why' }, [uiText(why.by), ...[why.key, foundExcerpt(why.text, d.outlineQuery)].filter(Boolean).map((x) => isolateText(x!))].join(' · ')) : null;
+
+/** 윗단계 목록 한 줄(나무가 없을 때, 나무에서는 바로 놓인 형상 줄). pos·size: 그 목록 전체 수 안 자리(352차 — inSet). why: 찾은 까닭(whyEl) */
+function outlineRow(p: TabPanel, d: SkpDoc, r: OutlineRow, pos: number, size: number, why?: FoundBy | null): HTMLElement {
   const sel: Selection = { kind: 'outline', index: r.index };
   const cb = keep(h('input', { type: 'checkbox', 'data-outline': String(r.index), 'aria-label': mixText(mix`${nameText(r.name)} 보이기`) }), 'aria-label');
   cb.checked = !d.hiddenOutline.has(r.index);
@@ -441,11 +445,12 @@ function outlineRow(p: TabPanel, d: SkpDoc, r: OutlineRow, pos: number, size: nu
   const sub = [r.definition && r.definition !== r.name ? r.definition : null, r.kind !== 'loose' ? r.tag : null].filter(Boolean).map((x) => isolateText(x!)).join(' · ');
   const item = h(
     'div',
-    { class: 'prow pick', role: 'treeitem', 'aria-level': '1', ...inSet(pos, size), tabindex: '0', 'data-sel': selKey(sel), title: `${uiName(r.name)}${sub ? ` (${sub})` : ''} — ${uiText('누르면 강조, 두 번 누르면 확대')}`, 'data-i18n-keep': 'title' },
-    d.tree ? h('span', { class: 'twisty-space' }) : null,
+    { class: `prow pick${why ? ' search-row' : ''}`, role: 'treeitem', 'aria-level': '1', ...inSet(pos, size), tabindex: '0', 'data-sel': selKey(sel), title: `${uiName(r.name)}${sub ? ` (${sub})` : ''} — ${uiText('누르면 강조, 두 번 누르면 확대')}`, 'data-i18n-keep': 'title' },
+    // 557차: 찾은 줄은 펼침 자리가 없는 다른 찾은 줄과 첫머리를 맞춘다
+    d.tree && !normalizeQuery(d.outlineQuery) ? h('span', { class: 'twisty-space' }) : null,
     cb,
     h('span', { class: `kind k-${r.kind}` }, KIND_LABEL[r.kind]),
-    h('span', { class: 'name', translate: 'no' }, uiName(r.name), sub ? h('small', {}, ` ${sub}`) : null),
+    h('span', { class: 'name', translate: 'no' }, uiName(r.name), sub ? h('small', {}, ` ${sub}`) : null, whyEl(d, why)),
     countEl(`면 ${fmtCount(r.faces)}`),
   );
   bindPick(p, item, d, sel);
@@ -612,10 +617,14 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
     if (normalizeQuery(d.outlineQuery)) {
       // 352차: 찾은 노드는 모두 쥐고(한도 없이) 보이는 줄만 나눠 그린다(foundShown·foundMore), 줄마다 찾은 수 안 자리
       const res = searchTree(t, d.outlineQuery, Infinity, d);
-      const shown = foundShown(d, res.total, typed);
-      res.nodes.slice(0, shown).forEach((n, i) => list.append(searchRow(p, d, t, n, i + 1, res.total, res.why?.(n) ?? null, () => (picked = true))));
-      foundMore(list, d, shown, res.total, fill);
-      putFound(found, foundText(res.total, shown), typed);
+      // 557차: 모형에 바로 놓인 형상도 그 재질로 찾는다(끝줄 — 전에는 그 재질이 그룹 밖에만 쓰였으면 「찾은 항목이 없습니다」)
+      const own = searchOutline(loose ? [loose] : [], d.outlineQuery, 1, d);
+      const total = res.total + own.total;
+      const shown = foundShown(d, total, typed);
+      res.nodes.slice(0, shown).forEach((n, i) => list.append(searchRow(p, d, t, n, i + 1, total, res.why?.(n) ?? null, () => (picked = true))));
+      if (shown > res.total) for (const r of own.rows) list.append(outlineRow(p, d, r, total, total, own.why(r)));
+      foundMore(list, d, shown, total, fill);
+      putFound(found, foundText(total, shown), typed);
     } else {
       putFound(found, null, typed);
       if (loose) list.append(outlineRow(p, d, loose, 1, t.rootCount + 1));
@@ -712,6 +721,18 @@ function searchBox(d: SkpDoc, refill: (typed?: boolean) => void): HTMLElement {
   return h('div', { class: 'search-box', role: 'search', 'aria-label': '그룹·컴포넌트 찾기(이름·정의·태그·재질·속성)' }, h('label', { class: 'search-label', for: id }, find), input);
 }
 
+/**
+ * 557차: 나무 줄과 찾은 줄이 함께 쓰는 상태 — 모형에서 숨긴 항목(기울인 이름과 「숨김」 칩)과 그릴 것이 없는 항목(흐린 글). 전에는 나무 줄에만 있어,
+ * 찾은 줄에서는 숨긴 것이 보이는 것과 같은 꼴이라 눌러도 3D에 나오지 않는 까닭을 알 수 없었다. 태그가 꺼진 것·보기에서 숨긴 것은 두 줄 모두 refreshVisibility가 맞춘다
+ */
+function rowState(d: SkpDoc, t: TreeView, n: number): [cls: string, badge: HTMLElement | null] {
+  const hiddenInModel = modelHidden(d, n);
+  return [
+    `${hiddenInModel ? ' model-hidden' : ''}${t.faces[n] || t.edges[n] ? '' : ' empty'}`,
+    hiddenInModel ? chip('숨김', '모형에서 숨긴 항목 — "숨긴 개체 보기"를 켜면 보입니다') : null,
+  ];
+}
+
 /** 찾은 노드 한 줄: 종류·이름(정의·태그)·위치 경로·면 수 — 누르면 고르고 조상을 펼친다, 두 번 누르면 확대. why: 이름·정의·태그가 아니라 재질·설명·속성으로 맞은 까닭(556차) */
 function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, size: number, why: FoundBy | null, onPick: () => void): HTMLElement {
   const sel = nodeSelection(d, n);
@@ -719,6 +740,7 @@ function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, 
   const def = nodeDefinition(t, n);
   const tag = nodeTag(t, n);
   const path = parentPath(t, n, uiName);
+  const [state, badge] = rowState(d, t, n);
   const kind = t.kind[n] === 0 ? 'group' : t.kind[n] === 2 ? 'image' : 'component';
   const sub = [def && def !== name ? def : null, tag].filter(Boolean).map((x) => isolateText(x!)).join(' · ');
   const cb = keep(h('input', { type: 'checkbox', 'aria-label': mixText(mix`${nameText(name)} 보이기`), title: '보이기·숨기기' }), 'aria-label');
@@ -729,7 +751,7 @@ function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, 
   const item = h(
     'div',
     {
-      class: 'prow pick trow search-row',
+      class: `prow pick trow search-row${state}`,
       role: 'treeitem',
       'aria-level': '1',
       // 352차: 찾은 수 안 자리(나눠 그려도 「찾은 N개 중 M번째」 — inSet)
@@ -749,9 +771,10 @@ function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, 
       { class: 'name', translate: 'no' },
       uiName(name),
       sub ? h('small', {}, ` ${sub}`) : null,
-      why ? h('small', { class: 'path why' }, [uiText(why.by), ...[why.key, foundExcerpt(why.text, d.outlineQuery)].filter(Boolean).map((x) => isolateText(x!))].join(' · ')) : null,
+      whyEl(d, why),
       path ? h('small', { class: 'path' }, path) : null,
     ),
+    badge,
     countEl(`면 ${fmtCount(t.faces[n]!)}`),
   );
   // 찾은 항목을 고르면 나무에서도 보이게(찾기를 지웠을 때) 조상을 펼친다 — 누르기와 고르기 키 모두(239차: Enter·Space로 고르면 펼치지 않아
@@ -777,7 +800,7 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, si
   const def = nodeDefinition(t, n);
   const tag = nodeTag(t, n);
   const split = isSplit(t, n);
-  const hiddenInModel = modelHidden(d, n);
+  const [state, badge] = rowState(d, t, n);
   const more = (t.flags[n]! & NODE_MORE) !== 0;
   const label = nameText(name);
   const twisty = hasKids
@@ -804,7 +827,7 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, si
   const item = h(
     'div',
     {
-      class: `prow pick trow${hiddenInModel ? ' model-hidden' : ''}${t.faces[n] || t.edges[n] ? '' : ' empty'}`,
+      class: `prow pick trow${state}`,
       role: 'treeitem',
       tabindex: '0',
       'aria-level': String(depth),
@@ -823,7 +846,7 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, si
     cb,
     h('span', { class: `kind k-${kind}` }, KIND_LABEL[kind]),
     h('span', { class: 'name', translate: 'no' }, uiName(name), sub ? h('small', {}, ` ${sub}`) : null),
-    hiddenInModel ? chip('숨김', '모형에서 숨긴 항목 — "숨긴 개체 보기"를 켜면 보입니다') : null,
+    badge,
     countEl(`면 ${fmtCount(t.faces[n]!)}`),
   );
   bindPick(p, item, d, sel, (e) => {
