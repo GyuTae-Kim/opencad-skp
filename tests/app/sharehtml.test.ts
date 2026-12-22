@@ -24,6 +24,8 @@ const SRC = resolve(__dirname, '../../src');
 const read = (f: string): string => readFileSync(resolve(SRC, f), 'utf8');
 const TIP = '받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 파일 하나로 저장합니다. 보기 화면은 인터넷에서 OpenCAD 앱을 불러옵니다.';
 const NOTE = '공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.';
+/** 547차: 여기서 바꾼 보기는 담기지 않는다 */
+const NOTE2 = '받는 사람에게는 파일을 처음 연 모습으로 보입니다. 여기서 바꾼 태그·숨김·단면·보기는 담기지 않습니다.';
 const BYTES = sampleSkpBytes();
 
 /** 가로챈 내려받기: [이름, Blob] */
@@ -96,7 +98,7 @@ describe('유입 ④-2 (ㄱ) 정보 탭 「파일」 절의 공유용 HTML로 �
     const file = (fn?: () => void): HTMLElement => infoSections(d, () => undefined, undefined, fn)[0]!;
     const b = [...file(share).querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === '공유용 HTML로 저장');
     expect(b?.title).toBe(TIP);
-    expect(file(share).querySelector('.file-share .hint')?.textContent).toBe(NOTE);
+    expect([...file(share).querySelectorAll('.file-share .hint')].map((p) => p.textContent)).toEqual([NOTE, NOTE2]);
     b!.click();
     expect(share).toHaveBeenCalledTimes(1);
     expect([file().querySelector('.file-share'), file().textContent?.includes('공유용 HTML')]).toEqual([null, false]);

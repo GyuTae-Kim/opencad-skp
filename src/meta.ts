@@ -283,6 +283,12 @@ export interface SkpTreeInfo {
   attrs: Int32Array;
   /** 노드마다 정의 로컬 범위 크기 × 배치 변환의 축 배율(가로·세로·높이, 장면 단위 — 545차부터 바깥 그룹의 배율까지) — count×3 */
   size: Float32Array;
+  /**
+   * 547차: size가 어림인 노드들 — 안쪽에 비스듬히 돌려 놓은 것이 있어 그 상자의 여덟 꼭짓점으로 셌다(둥근 것은 실제보다 큼). 없으면 두 칸 모두 없다.
+   * looseAxes는 노드마다 9칸: 세 벡터와 세계 점의 내적이 그 노드의 가로·세로·높이 자리(장면 단위) — 화면이 고를 때 정점으로 다시 센다(app/tree.ts nodeSize). 셀 수 없으면 0
+   */
+  looseNodes?: Uint32Array;
+  looseAxes?: Float32Array;
   /** 노드마다 그 안쪽 전부의 보통 면 넓이 합(세계, 장면 단위² — 숨긴 노드도 tree.faces처럼 제 것을 센다) */
   area: Float64Array;
   /** 노드마다 잠김(인스턴스 깃발 0x20) */
@@ -365,7 +371,7 @@ export interface SkpMetaExtras {
    * 516차부터 항목은 노드마다 따로가 아니라 (태그, 재질) 묶음이라 여러 노드가 같은 id를 함께 쓰고, 항목 안 노드 몫은 나무 구간(tree.runItem·runStart·runNode)이다
    */
   revealItems?: { node: number; ids: string[] }[];
-  /** 546차: revealItems의 그물 가운데 앞과 다른 재질을 뒷면에 칠한 것: 그물 id → 뒷면 재질 이름(선택 탭 「뒷면 재질」 — 앞면은 그물 이름에) */
+  /** 546차: revealItems의 그물 가운데 앞과 다른 재질을 뒷면에 칠한 것: 그물 id → 뒷면 재질 이름(선택 탭 「뒷면 재질」 — 앞면은 그물 이름에). 547차: 숨긴 형상(skp-hidden-*)의 그물도 */
   revealBacks?: Record<string, string>;
   /** 속성 사전 모음(같은 것은 한 번만): 모형 속성은 modelAttrs 차례, 재질 속성은 materialStats[].attrs 차례(모형·나무·정의 뒤에 더한다) */
   attributes?: SkpAttrDictsMeta[];

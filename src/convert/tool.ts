@@ -19,12 +19,13 @@ import type { ParseNotice } from '../app/protocol';
 import type { FileAdmit, FileQueue, Job, QueueHooks } from './queue';
 import { BIG_FILE_BYTES, type Failure, ZIP_TOO_LARGE, zipEntryNames } from './rules';
 
-/** 결과: 내려받을 Blob과 저장 이름(일부만 읽은 파일이면 그 알림, 525차: 해석기 경고 줄) */
+/** 결과: 내려받을 Blob과 저장 이름(일부만 읽은 파일이면 그 알림, 525차: 해석기 경고 줄, 547차: 넣지 않은 것) */
 export interface ToolResult {
   blob: Blob;
   name: string;
   notice?: ParseNotice;
   warnings?: readonly Mixed[];
+  note?: string;
 }
 
 /** 쪽마다 다른 것 */
@@ -223,6 +224,8 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
       if (job.state === 'done' && r?.notice) extra.push(mixedLine(row, 'cv-file-warn', r.notice.title), mixedLine(row, 'cv-file-hint', r.notice.text));
       // 525차: 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글 — 알림에 든 줄은 워커가 뺐다). 줄마다 하나, 자르지 않는다
       if (job.state === 'done' && r?.warnings) for (const w of r.warnings) extra.push(mixedLine(row, 'cv-file-note', w));
+      // 547차: 숨겨 두어 넣지 않은 것(앱 글만 — 번역층이 옮긴다)
+      if (job.state === 'done' && r?.note) extra.push(h('p', { class: 'cv-file-note' }, r.note));
       row.extra.replaceChildren(...extra);
     }
     if (row.note) setText(row.note, `큰 파일(${formatBytes(job.file.size)})이라 변환하는 데 시간이 걸리고 메모리를 많이 씁니다. 쓰지 않는 다른 앱을 닫아 두면 좋습니다.`);

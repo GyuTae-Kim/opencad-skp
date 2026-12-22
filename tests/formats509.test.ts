@@ -577,6 +577,54 @@ describe('509차: 같은 모형을 2021 이후 꼴과 2020 이하 꼴로 적으�
     }
   });
 
+  it('547차 돌려 놓은 둥근 것이 든 그룹의 크기는 고를 때 정점으로 센다(늘림·거울·돌린 그룹·깊은 단계) · 숨긴 형상 면의 「뒷면 재질」 · STL·OBJ가 빠뜨린 숨긴 삼각형 수(두 꼴)', () => {
+    const P = (sx: number, to: number): number[] => [sx, 0, 0, 0, 1, 0, 0, 0, 1, to, 0, 0, 1];
+    const R = (deg: number, to: number): number[] => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180), 0, -Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180), 0, 0, 0, 1, to, 0, 0, 1];
+    // 12각기둥이라 30°의 배수로 돌리면 가로·세로가 그대로 지름 20이다
+    const model: Model = {
+      materials: [{ name: '나무', rgb: [140, 100, 60] }, { name: '빨강', rgb: [200, 40, 40] }, { name: '파랑', rgb: [40, 60, 200] }],
+      layers: [{ name: 'Layer0' }, { name: '꺼진 태그', hidden: true }],
+      defs: [
+        { name: '원기둥', kind: 'component', ents: tube(10, 30) },
+        { name: '상자', kind: 'component', ents: box(10, 20, 30) },
+        { name: '원기둥 그룹', kind: 'group', ents: { insts: [{ def: 0, m: R(30, 0), name: '돌린 것' }] } },
+        { name: '상자 그룹', kind: 'group', ents: { insts: [{ def: 1, m: R(45, 0) }] } },
+      ],
+      root: {
+        pts: [[0, -40, 0], [10, -40, 0], [10, -30, 0], [0, -30, 0]],
+        faces: [{ loops: [[0, 1, 2, 3]], mat: 1, back: 2, hidden: true }],
+        insts: [
+          { kind: 'group', def: 2, m: P(1, 0), name: '그대로' }, { kind: 'group', def: 2, m: P(-2, 100), name: '거울 두 배' }, { kind: 'group', def: 2, m: R(60, 200), name: '돌린 그룹' },
+          { kind: 'group', def: 3, m: P(1, 300), name: '네모' }, { def: 1, m: P(1, 400), layer: 1 }, { def: 1, m: P(1, 500), hidden: true },
+        ],
+      },
+      options: [['UnitsOptions', [['LengthUnit', { i32: 0 }]]]],
+    };
+    for (const [form, file] of [['2021+', vffOf(model)], ['2020', mfcOf(model)]] as const) {
+      const scene = parse(file);
+      const d = createDoc('t.skp', 1, { scene, ms: 0 });
+      const k = mmPerSceneUnit(d.scene.units) / IN;
+      const t = d.tree!;
+      const size = (name: string): unknown[] => {
+        d.selection = nodeSelection(d, [...Array(t.count).keys()].find((i) => nodeName(t, i) === name)!);
+        const e = selectionEntity(d);
+        return [...e.size!.map((v) => Math.round(v * k * 100) / 100), !!e.sizeLoose];
+      };
+      const side = Math.round(30 * Math.SQRT1_2 * 100) / 100;
+      // 전에는 상자의 여덟 꼭짓점 어림이라 20 × (cos 30° + sin 30°) = 27.32
+      expect.soft(['그대로', '거울 두 배', '돌린 그룹', '네모', '돌린 것'].map(size), form).toEqual([[20, 20, 30, false], [40, 20, 30, false], [20, 20, 30, false], [side, side, 30, false], [20, 20, 30, false]]);
+      const ghosts = d.scene.meshes.flatMap((m, item) => {
+        if (!m.id.startsWith('skp-hidden-')) return [];
+        d.selection = { kind: 'face', item, start: 0, count: 2 };
+        const e = selectionEntity(d);
+        return [`${e.material} / ${e.backMaterial}`];
+      });
+      expect.soft(ghosts.sort(), `${form} 숨긴 형상`).toEqual(['기본 재질 / null', '빨강 / 파랑']);
+      // 숨긴 면 하나(2)·숨긴 상자(12)·꺼진 태그의 상자(12)
+      for (const f of ['stl', 'obj'] as const) expect.soft([sceneToMeshFile(scene, 't.skp', f).triangles, sceneToMeshFile(scene, 't.skp', f).hidden], `${form} ${f}`).toEqual([3 * 44 + 12, 26]);
+    }
+  });
+
   it('513차: 속성 값의 시각은 두 꼴 모두 부호 있는 32비트 초 — 1970년 앞·2038년 1월 끝까지 SketchUp C API가 되읽는 값 그대로', () => {
     // SketchUp C API(SUTypedValueSetTime → 2021·2020·8판으로 저장 → 다시 열어 SUTypedValueGetTime)는 세 판 모두 −86,400을 −86,400, −2^31을 −2^31로 되읽는다.
     // 전에는 2020 이하 읽기만 부호 없이 읽어(mfcstate.ts typedValue) 1969-12-31이 2106-02-06, 1901-12-13이 2038-01-19로 보였다

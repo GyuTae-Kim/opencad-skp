@@ -12,7 +12,7 @@ import { fileText, mix } from '../../src/app/filetext';
 import { warningParts } from '../../src/app/warntext';
 import { formatBytes } from '../../src/app/format';
 import { lazyWork, type MeshWork, mountStlConverter } from '../../src/convert/page';
-import { BIG_FILE_BYTES, LOAD_FAILED_HINT, MeshRefused, type MeshFile, type MeshTarget, NO_FACES, noFacesFailure, noticeFailure, outputName } from '../../src/convert/rules';
+import { BIG_FILE_BYTES, hiddenNote, LOAD_FAILED_HINT, MeshRefused, type MeshFile, type MeshTarget, NO_FACES, noFacesFailure, noticeFailure, outputName } from '../../src/convert/rules';
 
 const ROOT = join(__dirname, '../..');
 const BODY = /<body>([\s\S]*)<\/body>/.exec(readFileSync(join(ROOT, 'skp-stl-converter/index.html'), 'utf8'))![1]!.replace(/<script\b[\s\S]*?<\/script>/g, '');
@@ -37,6 +37,8 @@ class FakeWork implements MeshWork {
     if (file.name.startsWith('part')) out.notice = { title: mix`"${fileText(file.name)}" 파일의 일부만 보입니다`, text: ['파일이 잘렸거나 깨진 곳이 있어 읽을 수 있는 부분만 그렸습니다. '] };
     // 525차: 해석기 경고 줄(워커가 정보 탭과 같은 warningParts 꼴로 보낸다 — 끝의 꾸러미 항목 이름은 파일 글)
     if (file.name.includes('warn')) out.warnings = [warningParts('정의를 찾지 못한 인스턴스 1개를 건너뛰었습니다'), warningParts('재질 파일을 읽지 못했습니다: materials/목재/material.xml')];
+    // 547차: 숨겨 두어 넣지 않은 것
+    if (file.name.startsWith('hid')) out.note = hiddenNote(1234);
     return out;
   }
   cancel(): void {
@@ -193,6 +195,17 @@ describe('SKP STL 변환 쪽 화면', () => {
     t.root.dispatchEvent(new CustomEvent('languagechange', { detail: 'ko' }));
     expect(warn.firstChild).not.toBe(node);
     expect(warn.textContent).toBe('"part.skp" 파일의 일부만 보입니다');
+    t.page.dispose();
+  });
+
+  it('547차: 숨겨 두어 넣지 않은 삼각형 수는 결과 줄 아래 맨 끝에(경고 뒤) — 번역층이 옮기는 글이고, 빠진 것이 없으면 줄이 없다', async () => {
+    const work = new FakeWork();
+    const t = mount(work);
+    t.add(fileOf('hidwarn.skp'), fileOf('hid.skp'), fileOf('a.skp'));
+    await until(() => work.releases === 1, '다 돎');
+    const extra = [...t.root.querySelectorAll('.cv-file-extra')].map((x) => [...x.children].map((p) => [p.className, p.textContent, p.hasAttribute('data-i18n-skip')]));
+    const note = ['cv-file-note', '숨긴 태그·숨긴 개체·숨긴 형상의 삼각형 1,234개는 넣지 않았습니다.', false];
+    expect([extra[0]!.length, extra[0]!.at(-1), extra[1], extra[2]]).toEqual([3, note, [note], []]);
     t.page.dispose();
   });
 

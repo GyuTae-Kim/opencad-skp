@@ -45,7 +45,12 @@ export interface MeshFile {
   notice?: ParseNotice;
   /** 525차: 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글 — 알림에 든 줄은 뺀 것, protocol.ts MeshResult.warnings). 결과 줄 아래 알림 뒤에 둔다 */
   warnings?: Mixed[];
+  /** 547차: 파일에서 숨겨 두어 넣지 않은 것(hiddenNote). 결과 줄 아래 맨 끝에 둔다 */
+  note?: string;
 }
+
+/** 547차: 숨긴 것이 빠졌다는 결과 줄 글(수는 삼각형 — 줄의 「삼각형 n」과 같은 단위) */
+export const hiddenNote = (triangles: number): string => `숨긴 태그·숨긴 개체·숨긴 형상의 삼각형 ${fmtCount(triangles)}개는 넣지 않았습니다.`;
 
 /** 단위 이름 → 결과 줄 글(인치는 in — 앱 정보 탭 unitSummary와 같은 꼴) */
 const unitName = (u: string): string => (u === 'inch' ? 'in' : u);

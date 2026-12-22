@@ -87,7 +87,7 @@ function linkButton(copyLink: () => void): HTMLElement {
 
 /**
  * 정보 탭 파일 절의 공유 줄(유입 ④-1·④-2): 주소로 연 파일의 「링크 복사」와 「공유용 HTML로 저장」(받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 한 파일 —
- * 파일이 그대로 들어가 원본도 꺼낼 수 있음을 안내 줄로). 둘 다 없으면 null
+ * 파일이 그대로 들어가 원본도 꺼낼 수 있음과, 547차: 여기서 바꾼 보기는 담기지 않음을 안내 줄로). 둘 다 없으면 null
  */
 function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void): HTMLElement | null {
   const link = d.url && copyLink ? linkButton(copyLink) : null;
@@ -97,7 +97,7 @@ function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void): HTM
     save.addEventListener('click', shareHtml);
   }
   if (!link && !save) return null;
-  return h('div', { class: 'file-share' }, h('div', { class: 'file-acts' }, link, save), save ? hint('공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.') : null);
+  return h('div', { class: 'file-share' }, h('div', { class: 'file-acts' }, link, save), save ? hint('공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.') : null, save ? hint('받는 사람에게는 파일을 처음 연 모습으로 보입니다. 여기서 바꾼 태그·숨김·단면·보기는 담기지 않습니다.') : null);
 }
 
 /**

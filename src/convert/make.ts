@@ -6,7 +6,7 @@
 import { ParseClient } from '../app/client';
 import { baseName } from '../app/format';
 import { uiText } from '../app/i18n';
-import { MESH_MIME, MeshRefused, type MeshFile, type MeshTarget, noFacesFailure, noticeFailure, outputName } from './rules';
+import { hiddenNote, MESH_MIME, MeshRefused, type MeshFile, type MeshTarget, noFacesFailure, noticeFailure, outputName } from './rules';
 
 export class MeshMaker {
   private readonly client = new ParseClient();
@@ -21,6 +21,7 @@ export class MeshMaker {
     if (r.modelUnit) out.modelUnit = r.modelUnit;
     if (r.notice) out.notice = r.notice;
     if (r.warnings) out.warnings = r.warnings;
+    if (r.hidden) out.note = hiddenNote(r.hidden);
     return out;
   }
 

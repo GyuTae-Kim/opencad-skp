@@ -49,6 +49,12 @@ describe('엔티티 정보 행', () => {
     expect(m['길이']).toBe('25.4 cm');
   });
 
+  it('547차: 상자로 어림한 크기는 「≈」와 풀이(정확한 크기는 전과 같다)', () => {
+    const row = (sizeLoose: boolean) => entityInfo({ kind: 'group', size: [10, 20, 30], sizeLoose }, u({ lengthUnit: 'mm', lengthPrecision: 0 }), 1).rows.find((r) => r.label === '크기')!;
+    expect([row(true).value, row(true).title]).toEqual(['≈ 10 mm × 20 mm × 30 mm', '안쪽에 비스듬히 놓인 것을 상자로 어림한 크기입니다. 실제보다 클 수 있습니다.']);
+    expect([row(false).value, row(false).title]).toEqual(['10 mm × 20 mm × 30 mm', undefined]);
+  });
+
   it('면 하나는 "넓이", 곡선 모서리는 길이·반지름·선분 수', () => {
     const face = rowMap(entityInfo({ kind: 'face', area: 1e6, tag: '벽', material: '벽돌' }, DEFAULT_UNITS, 1).rows);
     expect(face['넓이']).toBe('1.00 m²');

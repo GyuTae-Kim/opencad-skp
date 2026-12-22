@@ -43,6 +43,7 @@ import {
   nodeName,
   nodePath,
   nodeRanges,
+  nodeSize,
   nodeSegments,
   nodeTag,
   normalizeRanges,
@@ -1396,6 +1397,20 @@ function pickPath(d: SkpDoc): string | Mixed | null {
   return n !== null && n >= 0 ? pathValue(nodePathNames(d, n)) : null;
 }
 
+/** 547차: 고른 노드의 어림 크기를 정점으로 센 것(같은 노드를 다시 그릴 때마다 세지 않게 — null = 셀 수 없음) */
+const sizes = new WeakMap<SkpTreeInfo, Map<number, [number, number, number] | null>>();
+
+function countedSize(d: SkpDoc, info: SkpTreeInfo, node: number, estimate: readonly number[]): [number, number, number] | null {
+  let had = sizes.get(info);
+  if (!had) sizes.set(info, (had = new Map()));
+  let s = had.get(node);
+  if (s === undefined) {
+    const k = 9 * (info.looseNodes?.indexOf(node) ?? -1);
+    had.set(node, (s = k >= 0 && info.looseAxes ? nodeSize(d.tree!, d.scene, node, info.looseAxes.subarray(k, k + 9), estimate) : null));
+  }
+  return s;
+}
+
 /** 지금 고른 것(없으면 모형) → 엔티티 정보 입력 */
 export function selectionEntity(d: SkpDoc): EntityInput {
   const sel = d.selection;
@@ -1464,6 +1479,9 @@ export function selectionEntity(d: SkpDoc): EntityInput {
     });
     if (e) {
       if (d.tree.kind[node] === 2) e.kind = 'image';
+      // 547차: 안쪽에 비스듬히 돌려 놓은 것이 든 묶음의 크기는 열 때 상자로 어림한 값이라 고른 지금 정점으로 센다(셀 수 없으면 「≈」)
+      const size = e.sizeLoose && e.size ? countedSize(d, d.treeInfo!, node, e.size) : null;
+      if (size) Object.assign(e, { size, sizeLoose: false });
       const mat = d.pick && d.pick.kind === 'mesh' ? d.meshMaterial.get(d.pick.id) : undefined;
       if (mat) e.material = mat;
       return e;

@@ -135,6 +135,8 @@ export interface MeshResult {
    * 525차: 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글·같은 warningParts 꼴 — 정의를 찾지 못해 건너뛴 인스턴스 등). 위 notice 글에 이미 든 줄은 뺀다. 없으면 없다
    */
   warnings?: Mixed[];
+  /** 547차: 파일에서 숨겨 두어(태그·개체·형상) 넣지 않은 삼각형 수(보이는 그림은 세지 않는다). 없으면 없다 */
+  hidden?: number;
 }
 
 export type ParseResponse =
