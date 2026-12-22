@@ -165,11 +165,11 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     expect(ex).toMatch(/h\(\s*'fieldset',\s*\{ class: 'ex-group' \},\s*h\('legend', \{\}, '크기'\),/);
     // 11·13·14 줄 보이기 체크: 같은 줄에서 체크 바로 뒤 종류 칩·이름 글
     expect(body(info, 'function outlineRow(')).toMatch(/\bcb,\s*h\('span', \{ class: `kind k-\$\{r\.kind\}` \}, KIND_LABEL\[r\.kind\]\),\s*h\('span', \{ class: 'name', translate: 'no' \}, uiName\(r\.name\)/);
-    expect(body(info, 'function searchRow(')).toMatch(/\bcb,\s*h\('span', \{ class: `kind k-\$\{kind\}` \}, KIND_LABEL\[kind\]\),\s*h\('span', \{ class: 'name', translate: 'no' \}, uiName\(name\)/);
-    expect(body(info, 'function nodeRow(')).toMatch(/twisty,\s*cb,\s*h\('span', \{ class: `kind k-\$\{kind\}` \}, KIND_LABEL\[kind\]\),\s*h\('span', \{ class: 'name', translate: 'no' \}, uiName\(name\)/);
+    expect(body(info, 'function searchRow(')).toMatch(/\bcb,\s*h\('span', \{ class: `kind k-\$\{kind\}` \}, KIND_LABEL\[kind\]\),\s*h\(\s*'span',\s*\{ class: 'name', translate: 'no' \},\s*uiName\(name\)/);
+    expect(body(info, 'function nodeRow(')).toMatch(/twisty,\s*cb,\s*h\('span', \{ class: `kind k-\$\{kind\}` \}, KIND_LABEL\[kind\]\),\s*h\(\s*'span',\s*\{ class: 'name', translate: 'no' \},\s*uiName\(name\)/);
     // 12 구성 찾기 칸(고침): 칸 앞 보이는 이름표(for) — 글은 자리 글이던 같은 열쇠, 칸에는 자리 글·따로 단 이름이 없다
     const search = body(info, 'function searchBox(');
-    expect(search).toContain(`const find = '이름·정의·태그로 찾기';`);
+    expect(search).toContain(`const find = '이름·정의·태그·재질·속성으로 찾기';`);
     expect(search).toContain(`h('label', { class: 'search-label', for: id }, find), input);`);
     expect(body(search, `const input = h('input', {`)).not.toMatch(/placeholder|aria-label/);
     // 15·16·17 패널 체크: label이 칸과 이름 글을 감쌈
@@ -218,7 +218,7 @@ describe('250차 고친 것: 구성 찾기 칸의 이름은 보이는 이름표�
       const input = all[0]!;
       expect(input.value).toBe(value);
       const labels = [...(input.labels ?? [])];
-      expect(labels.map((l) => [l.className, l.textContent, l.htmlFor])).toEqual([['search-label', '이름·정의·태그로 찾기', input.id]]);
+      expect(labels.map((l) => [l.className, l.textContent, l.htmlFor])).toEqual([['search-label', '이름·정의·태그·재질·속성으로 찾기', input.id]]);
       expect(input.id).toBe('outline-search');
       expect(document.querySelectorAll(`[id="${input.id}"]`)).toHaveLength(1);
       // 이름표는 같은 찾기 영역 안 칸 바로 앞이고, 이름표에서 문서까지 hidden인 조상이 없다
@@ -227,7 +227,7 @@ describe('250차 고친 것: 구성 찾기 칸의 이름은 보이는 이름표�
       for (let el: HTMLElement | null = label; el && el !== document.body; el = el.parentElement) expect(el.hidden, el.className).toBe(false);
       // 이름은 이름표에서: 자리 글·따로 단 이름이 없다(찾기 영역 이름은 그대로)
       expect(['placeholder', 'aria-label', 'aria-labelledby'].map((a) => input.getAttribute(a))).toEqual([null, null, null]);
-      expect([input.parentElement!.getAttribute('role'), input.parentElement!.getAttribute('aria-label')]).toEqual(['search', '그룹·컴포넌트 찾기(이름·정의·태그)']);
+      expect([input.parentElement!.getAttribute('role'), input.parentElement!.getAttribute('aria-label')]).toEqual(['search', '그룹·컴포넌트 찾기(이름·정의·태그·재질·속성)']);
     };
     check('');
     d.outlineQuery = 'Near';
@@ -241,7 +241,7 @@ describe('250차 고친 것: 구성 찾기 칸의 이름은 보이는 이름표�
     // 이름표 글은 사전에 있던 열쇠(새 원문 0 — 네 언어 값이 있다)
     for (const lang of ['en', 'ja', 'zh-CN', 'de']) {
       const cat = JSON.parse(readFileSync(resolve(__dirname, `../../site/locales/${lang}.json`), 'utf8')) as Record<string, string>;
-      expect(cat['이름·정의·태그로 찾기'], lang).toMatch(/\S/);
+      expect(cat['이름·정의·태그·재질·속성으로 찾기'], lang).toMatch(/\S/);
     }
   });
 });

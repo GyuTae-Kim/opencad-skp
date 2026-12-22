@@ -315,7 +315,7 @@ const SAMPLE = sampleSkpBytes(undefined, (s) => s);
 
 /** (가) 랜드마크 이름 원문(사전 넷에 있어야 — (마)) */
 const PANEL_NAME = '모형 패널';
-const SEARCH_NAME = '그룹·컴포넌트 찾기(이름·정의·태그)';
+const SEARCH_NAME = '그룹·컴포넌트 찾기(이름·정의·태그·재질·속성)';
 const NAMES = [PANEL_NAME, SEARCH_NAME, '최근 문서', '키보드 바로 가기', '그림 저장', '보기 도구'];
 const BASE = ['banner', 'main', 'contentinfo'];
 /** 498차: 패널은 main 안 이름 있는 region(전에는 complementary — APG 「top level」과 어긋남, 위 audit 규칙) */

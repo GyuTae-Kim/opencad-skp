@@ -247,6 +247,30 @@ describe('495차 NFD 이름 찾기 — 구성 탭 찾기 칸(실제 앱)', () =>
     expect(uncaught).toEqual([]);
   });
 
+  it('556차: 재질·설명으로 찾은 줄은 까닭을 앱 글(옮김) + 파일 글(그대로)로 보인다', async () => {
+    const d = nfdDoc();
+    d.treeInfo = { ...d.treeInfo!, attrs: new Int32Array(4).fill(-1), definitionAttrs: new Int32Array(4).fill(-1), definitionDescription: d.tree!.definitionNames.map((n) => (n === 'D3' ? '정의 이음새' : '')) };
+    d.meshMaterial.set(d.scene.meshes[0]!.id, nfd('오크'));
+    const openOutline = async (doc: SkpDoc): Promise<void> => {
+      await show(doc);
+      document.getElementById('ptab-outline')!.click();
+      await settle();
+    };
+    await openOutline(d);
+    const why = (): (string | null)[] => [...document.querySelectorAll('.search-row .name')].map((e) => e.querySelector('.why')?.textContent ?? null);
+    typeSearch('오크');
+    const first = why();
+    expect(first.length).toBeGreaterThan(0);
+    expect(new Set(first)).toEqual(new Set([`재질 · ${nfd('오크')}`]));
+    typeSearch('이음새');
+    expect(why()).toEqual(['설명 · 정의 이음새']);
+    typeSearch('chair');
+    expect(why(), '이름으로 맞은 줄에는 까닭 없음').toEqual([null]);
+    typeSearch('');
+    await openOutline(nfdDoc());
+    expect(uncaught).toEqual([]);
+  });
+
   it('보이는 이름 글자는 받은 그대로(NFD) — 찾기는 견줄 때만 접는다', async () => {
     typeSearch('서랍');
     await settle();

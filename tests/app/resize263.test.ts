@@ -922,6 +922,54 @@ describe('263차: 실제 앱 — 작업하는 도중 화면 크기가 바뀌어�
       expect([frameErrors, uncaught]).toEqual([[], []]);
     });
 
+    it('556차: 그림 저장 창의 「장면 틀 안만」 — 틀이 보일 때만 보이고, 고르면 크기 글이 자른 크기, 휴대폰을 돌리면 새 크기로, 보기를 돌리면 사라지고 초점은 저장 버튼으로', async () => {
+      const d = sampleDoc();
+      const pages = (d.scene.meta as unknown as { pages: { camera: { aspect?: number } }[] }).pages;
+      pages[0]!.camera.aspect = 1.5;
+      const box = (): HTMLElement => document.querySelector<HTMLElement>('.export-dialog .ex-frame')!;
+      const input = (): HTMLInputElement => box().querySelector('input')!;
+      const frames2 = (): void => (frame(), frame());
+      const text = (): string | null => document.querySelector('.export-dialog .ex-opt small')!.textContent;
+      const whole = (): string => exportSizes(viewW(), viewH(), window.devicePixelRatio || 1).map((s) => `${s.width} × ${s.height}`)[0]!;
+      const k = Math.min(2, window.devicePixelRatio || 1);
+      try {
+        await open();
+        await a.setDoc(createDoc(SAMPLE_NAME, SAMPLE.length, { scene: d.scene, ms: 12 }));
+        frames2();
+        a.savePng();
+        await until(() => !!a.exportDialog?.isOpen, '그림 저장 창이 열리기를');
+        expect.soft([box().hidden, input().checked, text()], '종횡비를 고정하지 않은 보기').toEqual([true, false, whole()]);
+        a.applyPage(0);
+        await landed();
+        frames2();
+        expect.soft([box().hidden, input().checked, text()], '고정한 장면 — 처음에는 화면 그대로').toEqual([false, false, whole()]);
+        input().focus();
+        input().click();
+        expect.soft(text()).toBe(`${390 * k} × ${260 * k}`);
+        setScreen(LANDSCAPE);
+        frames2();
+        // 435×290: 양쪽을 같은 화소 수로 자르므로 짝수 화면에서는 짝수로(한 화소 넓거나 좁다)
+        expect.soft(text()).toMatch(k === 1 ? /^43[46] × 290$/ : /^870 × 580$/);
+        setScreen(PORTRAIT);
+        frames2();
+        expect.soft([text(), document.activeElement === input()]).toEqual([`${390 * k} × ${260 * k}`, true]);
+        a.viewer!.setCamera({ ...cam(), yaw: cam().yaw + 0.01 });
+        frames2();
+        expect.soft([box().hidden, text(), document.activeElement?.classList.contains('primary')], '돌리면 온 화면').toEqual([true, whole(), true]);
+        a.applyPage(0);
+        await landed();
+        frames2();
+        expect.soft([box().hidden, input().checked, text()], '그 장면으로 돌아오면 고른 대로').toEqual([false, true, `${390 * k} × ${260 * k}`]);
+        a.savePng();
+        expect(a.exportDialog!.isOpen).toBe(false);
+        frames2();
+      } finally {
+        if (a.exportDialog?.isOpen) a.savePng();
+        done();
+      }
+      expect([frameErrors, uncaught]).toEqual([[], []]);
+    });
+
     it('장면에서 걷기를 켜면 눈 자리가 그대로다(전에는 넓힌 시야각을 되돌리느라 뒤로 물러나 집 안 장면이면 벽 밖에 섰다) — 걷는 동안 시트를 열어도', async () => {
       try {
         await open();

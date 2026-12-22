@@ -498,6 +498,13 @@ export function hiddenByNodes(t: TreeData, hidden: ReadonlySet<number>, node: nu
   return false;
 }
 
+/** 정의 이름이 같은 컴포넌트 노드(모든 단계) — SketchUp 컴포넌트 창의 "인스턴스 고르기"처럼. 556차: search.ts에서 옮김(첫 화면이 찾기 모듈을 함께 받지 않게) */
+export function definitionNodes(t: TreeData, name: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < t.count; i++) if (t.kind[i] === 1 && nodeDefinition(t, i) === name) out.push(i);
+  return out;
+}
+
 /** 나무 전체(목록에 든 모든 단계)에서 컴포넌트 정의별 개수(많은 차례) */
 export function treeDefinitionCounts(t: TreeData): { name: string; count: number }[] {
   const map = new Map<string, number>();

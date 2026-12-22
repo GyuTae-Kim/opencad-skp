@@ -325,7 +325,7 @@ describe('321차 (A) 중복 입력(WCAG 3.3.7) — 실제 앱: 패널 탭·패�
     await until(() => !!a.exportDialog?.isOpen, '그림 저장 상자');
     const box = document.querySelector<HTMLElement>('.export-dialog')!;
     box.querySelectorAll<HTMLInputElement>('input[name="export-size"]')[1]!.click();
-    box.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    box.querySelector<HTMLInputElement>('.ex-opt:not([hidden]) > input[type="checkbox"]')!.click();
     a.exportDialog!.close();
     await settle();
     // 줄자: 결과 하나(측정 기록 1)

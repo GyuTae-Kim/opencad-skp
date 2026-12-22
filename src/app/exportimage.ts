@@ -28,6 +28,17 @@ export function exportSizes(cssW: number, cssH: number, deviceRatio: number): Ex
 }
 
 /**
+ * 556차: 종횡비를 고정한 장면의 틀 안만 담을 때 그림(width × height 화소)에서 오려 낼 네모 — 틀은 그림 한가운데에 있고 높이가 그림의 share배, 가로는 높이의 aspect배다
+ * (555차 띠 — scenecam.ts paintSceneFrame). 양쪽을 같은 화소 수만큼 자르고, 틀이 화면보다 넓어 밖으로 나간 몫은 없는 그림이라 화면 끝까지만
+ */
+export function frameCrop(width: number, height: number, [share, aspect]: readonly [number, number]): { x: number; y: number; width: number; height: number } {
+  const edge = (size: number, inner: number): number => Math.min((size - 1) >> 1, Math.max(0, Math.round((size - inner) / 2)));
+  const x = edge(width, height * share * aspect);
+  const y = edge(height, height * share);
+  return { x, y, width: width - 2 * x, height: height - 2 * y };
+}
+
+/**
  * 차이 매트: 같은 장면을 검정(black)·흰(white) 배경으로 그린 RGBA 화소 → 투명 배경 RGBA(out, 같은 길이).
  * α는 채널 차이의 가장 큰 값으로 잰다(색 번짐으로 채널마다 조금 다를 때 배경을 남기지 않게)
  */

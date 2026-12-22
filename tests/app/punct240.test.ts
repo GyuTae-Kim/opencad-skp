@@ -123,6 +123,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["hint(notes.join('\\n'))", 'code'],
     ["const sub = [def && def !== name ? def : null, tag].filter(Boolean).map((x) => isolateText(x!)).join(' · ')", 'file', 2],
     ['${path ? ` — ${path}`', 'same'],
+    // 556차: 찾은 까닭 줄(재질·설명·속성 이름표 + 파일 글)
+    ["foundExcerpt(why.text, d.outlineQuery)].filter(Boolean).map((x) => isolateText(x!))].join(' · ')", 'same'],
     // 542차: 나무가 없는 파일의 줄(outlineRow)도 나무 줄(nodeRow)과 같은 풀이 — 둘
     ["${sub ? ` (${sub})` : ''} — ${uiText(", 'same', 2],
   ],
@@ -150,7 +152,11 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/picklist.ts': [["c.textContent ?? '').join(' · ')", 'code']],
   // 308차: 위도·경도 글을 한 조각 함수로(반올림해 0이면 북·동) — 이어 붙이는 「, 」는 그대로
   'app/placetext.ts': [["`${part(lat, 'N', 'S')}, ${part(lon, 'E', 'W')}`", 'num']],
-  'app/search.ts': [["names.reverse().join(' › ')", 'file']],
+  'app/search.ts': [
+    ["names.reverse().join(' › ')", 'file'],
+    // 556차: 속성 사전 묶음을 견줄 글 하나로(화면 글이 아님)
+    ["attrPairs(x)].flat().join('\\n')", 'code'],
+  ],
   'app/snap.ts': [['} · ${', 'same', 8]],
   'app/units.ts': [
     ['`${name} · ${fmt} · 소수', 'dict'],
@@ -248,7 +254,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들). 509차 사전 +1(먼 모형의 STL을 옮긴 거리). 518차 사전 +1(고른 재질의 수 글)
     // 527차 사전 −2(너무 큰 파일 글 — 앱 openFile·변환 쪽 admitFile, 크기로 거절하지 않게 되어 줄째 뺌). 538차 사전 −1(너무 큰 스타일 파일 글 — 크기로 건너뛰지 않게 되어 줄째 뺌). 550차 수 +1(무늬 크기 「가로 × 세로」)
     // 553차 화면 글 아님 +1(치수선 토막의 CSS 변수)
-    expect(counts).toEqual({ dict: 53, same: 30, num: 14, file: 18, code: 20 });
+    // 556차 같음 +1(찾은 까닭 줄) · 화면 글 아님 +1(속성 사전을 견줄 글)
+    expect(counts).toEqual({ dict: 53, same: 31, num: 14, file: 18, code: 21 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

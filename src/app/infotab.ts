@@ -34,7 +34,7 @@ import { fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
 import { moreBtn } from './more';
 import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, groupSection, hint, keep, loadFail, row, section, selKey, type TabPanel } from './panel';
-import { SEARCH_LIMIT, normalizeQuery, parentPath, searchOutline, searchTree } from './search';
+import { SEARCH_LIMIT, foundExcerpt, normalizeQuery, parentPath, searchOutline, searchTree, type FoundBy } from './search';
 import { shadowOrDefault, sunForShadow } from './sun';
 import { NODE_MORE, childrenOf, isSplit, nodeDefinition, nodeName, nodePath, nodeTag, treeDefinitionCounts, type PickMode, type TreeView } from './tree';
 import { coordDigits, mmPerSceneUnit, unitsLabel } from './units';
@@ -611,9 +611,9 @@ function renderTree(p: TabPanel, d: SkpDoc, t: TreeView): void {
     // 찾은 노드도 한 단계 나무 줄(같은 키로 오르내린다)
     if (normalizeQuery(d.outlineQuery)) {
       // 352차: 찾은 노드는 모두 쥐고(한도 없이) 보이는 줄만 나눠 그린다(foundShown·foundMore), 줄마다 찾은 수 안 자리
-      const res = searchTree(t, d.outlineQuery, Infinity);
+      const res = searchTree(t, d.outlineQuery, Infinity, d);
       const shown = foundShown(d, res.total, typed);
-      res.nodes.slice(0, shown).forEach((n, i) => list.append(searchRow(p, d, t, n, i + 1, res.total, () => (picked = true))));
+      res.nodes.slice(0, shown).forEach((n, i) => list.append(searchRow(p, d, t, n, i + 1, res.total, res.why?.(n) ?? null, () => (picked = true))));
       foundMore(list, d, shown, res.total, fill);
       putFound(found, foundText(res.total, shown), typed);
     } else {
@@ -671,11 +671,11 @@ function putFound(el: HTMLElement, text: string | null, typed: boolean): void {
     );
 }
 
-/** 구성 찾기 칸: 이름·정의·태그로 거른다(글자를 칠 때마다 목록만 다시 그린다 — 찾은 수는 멈춘 뒤 알림, Esc로 지운다) */
+/** 구성 찾기 칸: 이름·정의·태그·재질·속성으로 거른다(글자를 칠 때마다 목록만 다시 그린다 — 찾은 수는 멈춘 뒤 알림, Esc로 지운다) */
 function searchBox(d: SkpDoc, refill: (typed?: boolean) => void): HTMLElement {
   // 칸 앞 보이는 이름표(for)가 이름(250차 — WCAG 3.3.2: 전에는 자리 글만 보여 치면 사라졌고 이름은 따로 달았다). 글은 그때 자리 글·이름이던 같은 글이라
   // 이름 = 보이는 글(172차 — 2.5.3), 무엇을 찾는지는 찾기 영역 이름으로. id는 하나(패널은 하나, 찾기 칸은 구성 탭에 하나 — 다시 그려도 같은 그림)
-  const find = '이름·정의·태그로 찾기';
+  const find = '이름·정의·태그·재질·속성으로 찾기';
   const id = 'outline-search';
   const input = h('input', {
     id,
@@ -709,11 +709,11 @@ function searchBox(d: SkpDoc, refill: (typed?: boolean) => void): HTMLElement {
     d.outlineQuery = '';
     refill();
   });
-  return h('div', { class: 'search-box', role: 'search', 'aria-label': '그룹·컴포넌트 찾기(이름·정의·태그)' }, h('label', { class: 'search-label', for: id }, find), input);
+  return h('div', { class: 'search-box', role: 'search', 'aria-label': '그룹·컴포넌트 찾기(이름·정의·태그·재질·속성)' }, h('label', { class: 'search-label', for: id }, find), input);
 }
 
-/** 찾은 노드 한 줄: 종류·이름(정의·태그)·위치 경로·면 수 — 누르면 고르고 조상을 펼친다, 두 번 누르면 확대 */
-function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, size: number, onPick: () => void): HTMLElement {
+/** 찾은 노드 한 줄: 종류·이름(정의·태그)·위치 경로·면 수 — 누르면 고르고 조상을 펼친다, 두 번 누르면 확대. why: 이름·정의·태그가 아니라 재질·설명·속성으로 맞은 까닭(556차) */
+function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, size: number, why: FoundBy | null, onPick: () => void): HTMLElement {
   const sel = nodeSelection(d, n);
   const name = nodeName(t, n);
   const def = nodeDefinition(t, n);
@@ -744,7 +744,14 @@ function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, 
     // 279차: 이름·정의·경로(파일 글)는 브라우저 쪽 번역도 옮기지 않게(번역층은 .tree .name을 건너뜀 — outlineRow와 같게)
     cb,
     h('span', { class: `kind k-${kind}` }, KIND_LABEL[kind]),
-    h('span', { class: 'name', translate: 'no' }, uiName(name), sub ? h('small', {}, ` ${sub}`) : null, path ? h('small', { class: 'path' }, path) : null),
+    h(
+      'span',
+      { class: 'name', translate: 'no' },
+      uiName(name),
+      sub ? h('small', {}, ` ${sub}`) : null,
+      why ? h('small', { class: 'path why' }, [uiText(why.by), ...[why.key, foundExcerpt(why.text, d.outlineQuery)].filter(Boolean).map((x) => isolateText(x!))].join(' · ')) : null,
+      path ? h('small', { class: 'path' }, path) : null,
+    ),
     countEl(`면 ${fmtCount(t.faces[n]!)}`),
   );
   // 찾은 항목을 고르면 나무에서도 보이게(찾기를 지웠을 때) 조상을 펼친다 — 누르기와 고르기 키 모두(239차: Enter·Space로 고르면 펼치지 않아

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SkpMaterialInfo } from '../src/materials';
-import type { SkpDefinition, SkpEdge, SkpEntities, SkpFace, SkpInstance, SkpModel } from '../src/model';
+import { FLAG_HIDDEN, type SkpDefinition, type SkpEdge, type SkpEntities, type SkpFace, type SkpInstance, type SkpModel } from '../src/model';
 import { buildSceneParts } from '../src/scene';
 import { edgesFrom, facesFrom } from '../src/entities';
+import { checkMesh, type SceneIssue } from 'opencad-viewer3d/sceneissues';
 
 /** XZ 평면(y = 0)에 선 2×3 판 하나(앞 = −Y)와 모서리 넷 — 2D 사람처럼 */
 function cutout(): SkpEntities {
@@ -86,7 +87,7 @@ describe('"항상 카메라 보기" 컴포넌트(코어 billboard)', () => {
     expect(t.meshEnd[yard]).toBeGreaterThanOrEqual(t.meshEnd[deep]!);
   });
 
-  it('모서리는 같은 태그의 그물에 실어 태그를 숨기면 함께 숨는다(그 태그의 그물이 없으면 첫 그물)', () => {
+  it('모서리는 같은 태그의 그물에 실어 태그를 숨기면 함께 숨는다(556차: 그 태그의 면이 없으면 삼각형 없는 제 그물 — 전에는 다른 태그의 첫 그물을 따라 숨었다)', () => {
     // 판 둘: 왼쪽 판·모서리는 Layer0, 오른쪽 판·모서리는 Glass, 모서리 하나는 면 없는 Lines 태그
     const pts = Float64Array.from([0, 0, 0, 2, 0, 0, 2, 0, 3, 0, 0, 3, 3, 0, 0, 5, 0, 0, 5, 0, 3, 3, 0, 3, 0, 0, 4, 5, 0, 4]);
     const quad = (o: number, layer: number): SkpFace => ({ loops: [[o, o + 1, o + 2, o + 3]], normal: [0, -1, 0], flags: 0, layer });
@@ -107,12 +108,50 @@ describe('"항상 카메라 보기" 컴포넌트(코어 billboard)', () => {
     };
     const p = buildSceneParts(m, NO_MATS, 1, { outline: true });
     const bbs = p.meshes.filter((x) => x.billboard);
-    expect(bbs.map((x) => x.group).sort()).toEqual(['Glass', 'Layer0']);
+    expect(bbs.map((x) => x.group).sort()).toEqual(['Glass', 'Layer0', 'Lines']);
     const of = (tag: string) => bbs.find((x) => x.group === tag)!;
-    // Glass 판의 모서리 넷은 Glass 그물에, Layer0 넷과 면 없는 Lines 하나는 첫 그물(Layer0)에
+    // Glass 판의 모서리 넷은 Glass 그물에, Layer0 넷은 Layer0 그물에, 면 없는 Lines 하나는 제 그물에
     expect(of('Glass').edges!.length / 6).toBe(4);
-    expect(of('Layer0').edges!.length / 6).toBe(5);
+    expect(of('Layer0').edges!.length / 6).toBe(4);
+    expect([...of('Lines').edges!]).toEqual([0, 0, 4, 5, 0, 4]);
+    expect(of('Lines').indices).toHaveLength(0);
+    // 재질 목록은 면이 있는 그물만 센다
+    expect(p.materials.flatMap((x) => x.meshIds)).not.toContain(of('Lines').id);
     expect(Math.min(...Array.from(of('Glass').edges!).filter((_, i) => i % 3 === 0))).toBe(3);
     expect(p.tags.find((t) => t.name === 'Glass')!.edges).toBe(4);
+  });
+
+  it('556차: 선으로만 그린(면이 없거나 면을 숨긴) 카메라 보기 컴포넌트도 빠지지 않고 배치마다 윤곽선으로 돌린다', () => {
+    const line = (o: Partial<SkpFace> | null): SkpEntities => ({ points: Float64Array.from([-1, 0, 0, 1, 0, 3, 1, 0, 0, -1, 0, 3]), faces: facesFrom(o ? [{ loops: [[0, 2, 1, 3]], normal: [0, -1, 0], flags: 0, ...o }] : []), edges: edgesFrom([{ a: 0, b: 1, flags: 0 }, { a: 2, b: 3, flags: 0 }]), instances: [] });
+    const of = (ents: SkpEntities, at = [7, 5, 0]): ReturnType<typeof buildSceneParts> => {
+      const m = model();
+      const far = placeAt(at[0]!, at[1]!, at[2]!, 90);
+      m.definitions.set(1, { id: 1, name: 'Tree', entities: ents, behavior: { alwaysFaceCamera: true, cutsOpening: false, shadowsFaceSun: true } });
+      m.root.instances = [{ definition: 1, matrix: far, flags: 0, kind: 'component' }, { definition: 1, matrix: placeAt(0, 0, 0), flags: 0, kind: 'component' }];
+      return buildSceneParts(m, NO_MATS, 1, { outline: true });
+    };
+    for (const p of [of(line(null)), of(line({ flags: FLAG_HIDDEN }))]) {
+      const bbs = p.meshes.filter((x) => x.billboard);
+      expect(bbs.map((x) => [...x.edges!].map(Math.round))).toEqual([
+        [7, 4, 0, 7, 6, 3, 7, 6, 0, 7, 4, 3],
+        [-1, 0, 0, 1, 0, 3, 1, 0, 0, -1, 0, 3],
+      ]);
+      expect(bbs.map((x) => x.billboard!.origin)).toEqual([[7, 5, 0], [0, 0, 0]]);
+      expect(bbs[0]!.billboard!.front![0]).toBeCloseTo(1, 12);
+      // 삼각형 없이 점만(범위·맞춰 보기), 선 묶음에는 겹쳐 담지 않음, 노드마다 제 그물(숨기기·강조)
+      expect(bbs.map((x) => [x.indices!.length, x.positions.length])).toEqual([[0, 12], [0, 12]]);
+      expect(p.lines.filter((l) => !/hidden|soft/.test(l.id))).toEqual([]);
+      const t = p.tree!;
+      expect([0, 1].map((n) => t.meshEnd[n]! - t.meshFirst[n]!)).toEqual([1, 1]);
+      expect(p.materials.filter((x) => x.faces > 0 || x.meshIds.length)).toEqual([]);
+      // 코어가 받아들인다(고칠 것·건너뛸 것 없음)
+      const issues: SceneIssue[] = [];
+      expect(bbs.map((x) => checkMesh(x, issues))).toEqual(bbs);
+      expect(issues).toEqual([]);
+    }
+    // 원점에서 먼 배치: 점·윤곽선은 그물 원점에서 잰 값(32비트 수로 뭉개지지 않게)
+    const [farOne] = of(line(null), [3e6 + 0.25, 0, 0]).meshes.filter((x) => x.billboard);
+    expect(farOne!.origin).toEqual([3e6, 0, 0]);
+    expect([...farOne!.positions].slice(0, 3)).toEqual([0.25, -1, 0]);
   });
 });

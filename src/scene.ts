@@ -1808,9 +1808,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   /** 카메라를 보는 컴포넌트 배치: 묶음 열쇠 꼬리, 세계 원점(Z축 둘레로 돈다)과 저장된 앞 방향(컴포넌트 −Y) */
   interface Billboard {
     key: string;
+    slot: number;
     origin: [number, number, number];
     front: [number, number, number];
-    /** 그 배치의 보통 모서리(세계 좌표, 태그마다 — 같은 태그의 첫 그물, 없으면 첫 그물의 윤곽선으로 함께 돌린다) */
+    /** 그 배치의 보통 모서리(세계 좌표, 태그마다 — 같은 태그의 첫 그물의 윤곽선으로 함께 돌린다) */
     edges: Map<number, number[]>;
   }
   interface LineBucket {
@@ -3107,7 +3108,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       // "항상 카메라 보기" 컴포넌트: 그 배치(안쪽 포함)를 따로 모아 코어가 Z축 둘레로 돌리게(안쪽의 같은 깃발은 바깥 배치를 따른다)
       let childBb = bb;
       if (fits && !bb && !hiddenSub && !hiddenInst && def.behavior?.alwaysFaceCamera) {
-        if (billboards < MAX_BILLBOARDS) childBb = { key: `|bb${billboards++}`, origin: A.xfPoint(placed, [0, 0, 0]), front: frontOf(placed), edges: new Map() };
+        if (billboards < MAX_BILLBOARDS) childBb = { key: `|bb${billboards++}`, slot: childSlot, origin: A.xfPoint(placed, [0, 0, 0]), front: frontOf(placed), edges: new Map() };
         else billboardsSkipped++;
         if (childBb) billboardList.push(childBb);
       }
@@ -3223,30 +3224,33 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       mesh.backTexture = bt.id;
     }
   };
+  // 556차: 카메라를 보는 배치의 모서리는 제 태그의 그물에 싣는다. 그 태그의 보이는 면이 없으면 삼각형 없는 그물(점은 모서리 끝)을 둔다 — 전에는 다른 태그의 그물에 실려
+  // 그 태그를 따라 숨었고, 보이는 면이 하나도 없는 배치(선으로만 그린 나무·사람)는 실을 그물이 없어 통째로 빠졌다
+  const still = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+  const bbLayers = new Map<Billboard, Set<number>>(billboardList.map((bb) => [bb, new Set()]));
+  for (const bk of buckets.values()) if (bk.bb && !bk.cls) bbLayers.get(bk.bb)!.add(bk.layer);
+  for (const [bb, has] of bbLayers)
+    for (const [layer, e] of bb.edges) {
+      if (has.has(layer)) continue;
+      const bk = faceBucket(bb.slot, 0, layer, undefined, farCell(Float64Array.from(bb.origin), still), false, null, bb);
+      put(bk.pos, Float64Array.from(e), still, false, bk.origin);
+    }
   /** 같은 칸·재질 묶음의 차례: 뒷면 없음 → 스타일 뒷면 색 → 뒷면 재질 번호 */
   const backRank = (bk: Bucket): number => (!bk.back ? -2 : (bk.back.mat ?? -1));
   const sorted = [...buckets.values()].sort(
     (a, b) => a.slot - b.slot || a.cls - b.cls || a.layer - b.layer || (a.mat ?? -1) - (b.mat ?? -1) || Number(a.closed) - Number(b.closed) || a.cap - b.cap || backRank(a) - backRank(b),
   );
-  // 카메라를 보는 배치의 모서리를 실을 그물: 태그마다 그 태그의 첫 그물(태그를 숨기면 모서리도 함께 숨게), 그 태그의 그물이 없으면 첫 그물
+  // 카메라를 보는 배치의 모서리를 실을 그물: 태그마다 그 태그의 첫 그물(태그를 숨기면 모서리도 함께 숨게)
   const bbEdgeHost = new Map<Bucket, number[]>();
   {
-    const first = new Map<Billboard, Bucket>();
     const byTag = new Map<Billboard, Map<number, Bucket>>();
     for (const bk of sorted) {
       if (!bk.bb || bk.cls) continue;
-      if (!first.has(bk.bb)) first.set(bk.bb, bk);
       let m = byTag.get(bk.bb);
       if (!m) byTag.set(bk.bb, (m = new Map()));
       if (!m.has(bk.layer)) m.set(bk.layer, bk);
     }
-    for (const [bb, host] of first)
-      for (const [layer, e] of bb.edges) {
-        const to = byTag.get(bb)?.get(layer) ?? host;
-        const list = bbEdgeHost.get(to);
-        if (list) for (const v of e) list.push(v);
-        else bbEdgeHost.set(to, [...e]);
-      }
+    for (const [bb, tags] of byTag) for (const [layer, bk] of tags) bbEdgeHost.set(bk, bb.edges.get(layer) ?? []);
   }
   /** 재질 번호 → 표시 이름. material.xml의 원래 이름(model.dat에는 '<Black>'이 '_Black_'처럼 바뀌어 있다) */
   const matLabel = (mat: number | undefined): string => {
@@ -3315,6 +3319,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     triangles += mesh.indices!.length / 3;
     meshes.push(mesh);
     faceRuns.push(bk.fs.done());
+    if (!bk.faces) continue;
     tagStat(tag).faces += bk.faces;
     const ms = matStatOf(matName, stored, color);
     if (mesh.texture) ms.texture = mesh.texture;

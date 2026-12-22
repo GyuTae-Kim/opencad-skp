@@ -1268,12 +1268,12 @@ describe('찾기 칸의 이름을 보이는 글로(172차 — WCAG 2.5.3 말로 
     const check = (): void => {
       const input = field();
       // 보이는 이름표: 칸 앞 label(for) 하나(250차 — 전에는 자리 글뿐이라 치면 사라졌다, 위 절 제목은 「그룹·컴포넌트 N개」)
-      expect([input.className, [...input.labels!].map((l) => [l.className, l.textContent]), input.placeholder]).toEqual(['search-input', [['search-label', '이름·정의·태그로 찾기']], '']);
+      expect([input.className, [...input.labels!].map((l) => [l.className, l.textContent]), input.placeholder]).toEqual(['search-input', [['search-label', '이름·정의·태그·재질·속성으로 찾기']], '']);
       // 이름은 그 이름표 글(따로 단 이름 없음 — 172차에 자리 글과 같게 했던 글 그대로, 그 전: 「그룹·컴포넌트 찾기(이름·정의·태그)」 — 보이는 글을 품지 않았다)
       expect([input.hasAttribute('aria-label'), input.hasAttribute('aria-labelledby')]).toEqual([false, false]);
       // 무엇을 찾는지(그룹·컴포넌트를 이름·정의·태그로)는 감싼 찾기 영역(role=search)의 이름으로 — 칸 이름이던 같은 글
       const box = input.parentElement!;
-      expect([box.className, box.getAttribute('role'), box.getAttribute('aria-label')]).toEqual(['search-box', 'search', '그룹·컴포넌트 찾기(이름·정의·태그)']);
+      expect([box.className, box.getAttribute('role'), box.getAttribute('aria-label')]).toEqual(['search-box', 'search', '그룹·컴포넌트 찾기(이름·정의·태그·재질·속성)']);
     };
     check();
     // 찾는 글을 친 뒤 다시 그려도 이름표·이름 그대로
@@ -1288,7 +1288,7 @@ describe('찾기 칸의 이름을 보이는 글로(172차 — WCAG 2.5.3 말로 
     expect(pan.match(/type: 'search'/g)).toHaveLength(1);
     expect(pan.match(/[^.\w]searchBox\(d, fill\)/g)).toHaveLength(2);
     const en = JSON.parse(readFileSync(resolve(__dirname, '../../site/locales/en.json'), 'utf8')) as Record<string, string>;
-    expect([en['이름·정의·태그로 찾기'], en['그룹·컴포넌트 찾기(이름·정의·태그)']]).toEqual(['Find by name·definition·tag', 'Find groups·components (name·definition·tag)']);
+    expect([en['이름·정의·태그·재질·속성으로 찾기'], en['그룹·컴포넌트 찾기(이름·정의·태그·재질·속성)']]).toEqual(['Find by name·definition·tag·material·attribute', 'Find groups·components (name·definition·tag·material·attribute)']);
   });
 });
 

@@ -9,7 +9,7 @@ import type { Viewer3d } from 'opencad-viewer3d';
 import { gapStrip, pictureTints, type AnnotationLabels, type Placement } from './annotations';
 import { h, icon } from './dom';
 import { closeWatch, focusIfLost } from './kbd';
-import { GAP_LINE_PX, exportFileName, exportSizes, labelBoxOrigin, labelOps, unmatte, type ExportSize, type LabelOp } from './exportimage';
+import { GAP_LINE_PX, exportFileName, exportSizes, frameCrop, labelBoxOrigin, labelOps, unmatte, type ExportSize, type LabelOp } from './exportimage';
 import { bidiEdges, bidiText } from './filetext';
 import type { Overlay } from './overlay';
 
@@ -19,6 +19,15 @@ export interface ExportOptions {
   transparent: boolean;
   /** 문자·치수·측정 덧그림을 넣는다(단면 기호 글은 꺼도 넣는다 — 519차, 기호 선분이 3D 그림에 있다) */
   overlays: boolean;
+  /** 556차: 종횡비를 고정한 장면의 틀 안만(틀이 보일 때만 — 없으면 화면 그대로) */
+  frame?: boolean;
+}
+
+/** 556차: 지금 보이는 장면 틀(555차 띠의 안쪽 — scenecam.ts paintSceneFrame이 카메라가 그 장면 그대로인 동안만 둔다)의 [높이 ÷ 화면 높이, 종횡비]. 없으면 null */
+function sceneFrame(canvas: HTMLCanvasElement): [number, number] | null {
+  const s = canvas.parentElement?.querySelector<HTMLElement>('.scene-frame')?.style;
+  const f = s && ([Number.parseFloat(s.height) / 100, Number.parseFloat(s.aspectRatio)] as [number, number]);
+  return f && f[0] > 0 && f[1] > 0 ? f : null;
 }
 
 export interface ExportContext {
@@ -243,7 +252,8 @@ function tinted(list: readonly Placement[], c: HTMLCanvasElement, w: number, h: 
 
 /** 내보낼 그림(PNG Blob) */
 export async function renderExport(ctx: ExportContext, o: ExportOptions): Promise<Blob> {
-  const c = await viewerCanvas(ctx, o);
+  const frame = o.frame ? sceneFrame(ctx.viewer.canvas) : null;
+  let c = await viewerCanvas(ctx, o);
   const canvas = ctx.viewer.canvas;
   const cssW = canvas.clientWidth || c.width;
   const cssH = canvas.clientHeight || c.height;
@@ -273,6 +283,14 @@ export async function renderExport(ctx: ExportContext, o: ExportOptions): Promis
     // 519차: 단면 기호 글(「A」 — 라벨 종류 section)도 기호 선분이 3D 그림에 있으므로 넣는다(치수 끝 표시와 같은 까닭 — 전에는 선분만 남고 글이 빠졌다)
     const L = ctx.labels;
     if (L) drawLabels(c.getContext('2d')!, labelOps(L.placements.filter((p) => L.itemList[p.item]?.kind === 'section'), L.itemList, undefined, family), scale);
+  }
+  if (frame) {
+    const r = frameCrop(c.width, c.height, frame);
+    const cut = document.createElement('canvas');
+    cut.width = r.width;
+    cut.height = r.height;
+    cut.getContext('2d')!.drawImage(c, -r.x, -r.y);
+    c = cut;
   }
   return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('그림을 만들지 못했습니다'))), 'image/png'));
 }
@@ -347,7 +365,7 @@ export interface ExportDialogHost {
 /** 그림 저장 창(크기·투명 배경·덧그림, 저장·공유·인쇄) */
 export class ExportDialog {
   private el: HTMLElement | null = null;
-  private opts = { double: false, transparent: false, overlays: true };
+  private opts = { double: false, transparent: false, overlays: true, frame: false };
   /** 261차: 그림을 만드는 중(상자를 닫고 다시 열어도 하나 — 한 뷰어를 겹쳐 찍으면 투명 배경 두 장의 바탕·화소 비율이 섞인다) */
   private busy = false;
 
@@ -370,6 +388,7 @@ export class ExportDialog {
     if (!el) return;
     this.back?.();
     this.back = null;
+    this.host.context()?.overlay?.set('export', null);
     // 초점이 상자 안(또는 아무 데도 없음)이었을 때만 연 곳으로 돌려준다(사용자가 이미 다른 곳을 눌렀으면 그대로)
     const active = document.activeElement;
     const restore = !active || active === document.body || el.contains(active);
@@ -381,14 +400,19 @@ export class ExportDialog {
     if (restore) for (const t of [o, this.host.context()?.viewer.canvas]) focusIfLost(t);
   }
 
-  /** 263차: 연 동안 3D 보기 크기가 바뀌면(휴대폰을 돌림·창 크기) 크기 글을 지금 크기로 — 전에는 연 때 크기였다(그림은 누를 때의 크기로 만든다) */
+  /** 263차: 연 동안 3D 보기 크기가 바뀌면(휴대폰을 돌림·창 크기) 크기 글을 지금 크기로 — 전에는 연 때 크기였다(그림은 누를 때의 크기로 만든다). 556차: 「장면 틀 안만」 선택은 틀이 보일 때만, 고르면 자른 크기로 */
   refit(): void {
     const el = this.el;
     const cv = el && this.host.context()?.viewer.canvas;
     if (!el || !cv) return;
+    const f = sceneFrame(cv);
+    const box = el.querySelector<HTMLElement>('.ex-frame')!;
+    // 초점이 숨는 칸에 있었으면 저장 단추로(body로 빠지면 Esc가 듣지 않는다)
+    if (!f && box.contains(document.activeElement)) el.querySelector<HTMLElement>('button.primary')!.focus({ preventScroll: true });
+    box.hidden = !f;
     const now = exportSizes(cv.clientWidth, cv.clientHeight, window.devicePixelRatio || 1);
     el.querySelectorAll('.ex-opt small').forEach((s, i) => {
-      const z = now[i];
+      const z = now[i] && f && this.opts.frame ? frameCrop(now[i]!.width, now[i]!.height, f) : now[i];
       if (z) s.textContent = `${z.width} × ${z.height}`;
     });
   }
@@ -415,6 +439,11 @@ export class ExportDialog {
       input.addEventListener('change', () => set(input.checked));
       return h('label', { class: 'ex-opt' }, input, h('span', {}, label));
     };
+    const inFrame = check(this.opts.frame, '장면 틀 안만', (v) => {
+      this.opts.frame = v;
+      this.refit();
+    });
+    inFrame.classList.add('ex-frame');
     const status = h('p', { class: 'ex-status', 'aria-live': 'polite' });
     // 508차: 공유가 거절된(NotAllowedError) 그림 — MDN navigator.share: 누름 직후에만 열 수 있어, 큰 그림을 만드는 사이 그 시간이 지나면 거절된다.
     // 같은 보기·선택으로 한 번 더 누르면 만들어 둔 것으로 곧바로 연다(전에는 「그림을 저장하지 못했습니다」와 날 영어 글이 떴고, 다시 눌러도 또 만드느라 되풀이였다)
@@ -432,7 +461,7 @@ export class ExportDialog {
       btn.disabled = true;
       status.textContent = '그림 만드는 중…';
       try {
-        const blob = made ?? (await renderExport(c, { ratio: size.ratio, transparent: this.opts.transparent, overlays: this.opts.overlays }));
+        const blob = made ?? (await renderExport(c, { ratio: size.ratio, transparent: this.opts.transparent, overlays: this.opts.overlays, frame: this.opts.frame }));
         // 261차: 그리는 사이 상자를 닫았으면(✕·Esc·그림 저장 버튼·새 문서) 내보내지 않는다 — 전에는 닫은 뒤에도 내려받고(새 문서 이름으로) 다시 연 상자를 닫았다
         if (this.el !== own) return;
         const name = exportFileName(this.host.docName(), double(), this.opts.transparent);
@@ -492,6 +521,7 @@ export class ExportDialog {
         radio(!double(), sizes[0]!, '화면 크기', () => (this.opts.double = false)),
         sizes[1] ? radio(double(), sizes[1], '2배 크기', () => (this.opts.double = true)) : null,
       ),
+      inFrame,
       check(this.opts.transparent, '배경 투명(PNG)', (v) => (this.opts.transparent = v)),
       check(this.opts.overlays, '글·치수·측정 넣기', (v) => (this.opts.overlays = v)),
       h('div', { class: 'ex-acts' }, btn('PNG 저장', 'image', 'png', true), canShareFiles() ? btn('공유', 'share', 'share') : null, btn('인쇄', 'print', 'print')),
@@ -508,5 +538,8 @@ export class ExportDialog {
     this.parent.append(el);
     this.el = el;
     el.querySelector<HTMLElement>('button.primary')?.focus();
+    this.refit();
+    // 카메라가 움직이면 틀이 사라지거나 돌아온다 — 띠를 그린 바로 뒤에(app.ts 'frame')
+    ctx.overlay?.set('export', () => this.refit());
   }
 }
