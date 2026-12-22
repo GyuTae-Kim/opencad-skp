@@ -4,6 +4,7 @@
  * 해석기가 meta.faceRuns(그물마다 면 경계 — 면 k의 삼각형은 [runs[k], runs[k + 1]))와 meta.segmentCurves(모서리 묶음마다
  * 선분의 놓인 곡선 번호)를 적는다. 고른 삼각형(Pick3d.raw)이 든 면을 이분 찾기로 찾고, 넓이·법선·가운데는 그 삼각형들을
  * 세계 좌표(묶음 원점·변환 포함)로 옮겨 잰다. 곡선은 같은 번호의 선분을 모아 길이를 더하고, 점들이 한 원 위에 있으면 반지름도 잰다.
+ * 원·호(홀수 번호)는 SketchUp 엔티티 정보처럼 선분이 아니라 둥근 호의 길이다(546차).
  */
 import type { IndexRange, LineSet3d, Mesh3d, Scene3d } from 'opencad-viewer3d';
 
@@ -144,7 +145,7 @@ export interface EdgeGeometry {
   ranges: IndexRange[];
   /** 선분 수 */
   segments: number;
-  /** 길이 합(장면 단위) */
+  /** 길이 합(장면 단위) — 한 원 위의 원·호면 참 호 길이(546차) */
   length: number;
   /** 곡선(호·원·곡선)의 선분인지 */
   curve: boolean;
@@ -194,7 +195,8 @@ const MAX_CLOSED_CHECK = 1024;
 
 /**
  * 고른 선분 → 모서리(곡선이면 같은 곡선 번호의 선분 전체)의 길이·구간. 곡선 점들이 한 원 위에(반지름의 0.1 % 안) 있으면 반지름.
- * curves가 없거나 그 선분이 곡선이 아니면 그 선분 하나
+ * curves가 없거나 그 선분이 곡선이 아니면 그 선분 하나.
+ * 546차: 원·호(홀수 번호)가 한 원 위에 있으면 선분(현)마다 그 둥근 호의 길이 2r·asin(현 / 2r)을 더한다. 늘려서 타원이 된 원, 다각형 도구, 자유 곡선은 선분의 합 그대로
  */
 export function edgeGeometry(l: LineSet3d, curves: Int32Array | null, seg: number): EdgeGeometry | null {
   const n = l.positions.length / 6;
@@ -228,6 +230,10 @@ export function edgeGeometry(l: LineSet3d, curves: Int32Array | null, seg: numbe
     if (circ && pts.every((p) => Math.abs(Math.hypot(...sub(p, circ.center)) - circ.radius) <= 1e-3 * circ.radius)) {
       radius = circ.radius;
       center = circ.center;
+      if (id & 1) {
+        length = 0;
+        for (let i = 0; i < pts.length; i += 2) length += 2 * radius * Math.asin(Math.min(1, Math.hypot(...sub(pts[i + 1]!, pts[i]!)) / (2 * radius)));
+      }
     }
   }
   return { ranges: toRanges(list), segments: list.length, length, curve, closed, radius, center };

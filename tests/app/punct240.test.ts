@@ -198,7 +198,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'scene.ts': [
     ['`숨긴 형상 · ${matName} · ${tag}`', 'dict'],
     ['name: `${matName} · ${tag}`', 'file'],
-    ['`장면에서 보이는 숨긴 개체 · ${matName} · ${tag}`', 'same'],
+    ['`장면에서 보이는 숨긴 개체 · ${matLabel(bk.mat)} · ${tag}`', 'same'],
     ['`부드러운 모서리 · ${tag}`', 'dict'],
     ['`숨긴 모서리 · ${tag}`', 'dict'],
     ['name: `모서리 · ${tag}`', 'dict'],

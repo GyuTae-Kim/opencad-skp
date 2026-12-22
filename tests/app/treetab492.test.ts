@@ -62,6 +62,7 @@ interface Inner {
   select(sel: Selection | null): void;
   setExpanded(n: number, on: boolean): void;
   collapseAll(): void;
+  setTagVisible(name: string, on: boolean): void;
   setPanelOpen(on: boolean): void;
   applyPage(i: number): number;
   setShowHidden(on: boolean): void;
@@ -665,6 +666,31 @@ describe('508차: 숨긴 그룹을 「분리해서 보기」하면 그 그룹이
     tab('tags').click();
     document.querySelector<HTMLInputElement>('#pbody input[data-tag="가"]')!.click();
     expect(seen()).toEqual(['속 다']);
+  });
+
+  it('546차: 태그가 꺼져 3D에 없는 그룹은 구성 탭 줄도 흐리다 — 안쪽 줄 · 찾은 줄까지, 체크는 그대로(전에는 보이는 줄과 같았다)', async () => {
+    await show(tagDoc(false));
+    a.setExpanded(0, true);
+    tab('outline').click();
+    const dim = (): string[] => NODES.filter((_, n) => rowOf(n)?.classList.contains('dimmed'));
+    expect(dim()).toEqual([]);
+    a.setTagVisible('가', false);
+    // 「바깥」의 태그가 「가」이고 안쪽은 「나」와 기본 태그
+    const inside = ['바깥', '속 나', '속 다'];
+    expect(seen()).toEqual(['딴것']);
+    expect(dim()).toEqual(inside);
+    expect(inside.map((n) => rowOf(node5(n))!.querySelector('input')!.checked)).toEqual(inside.map(() => true));
+    const find = (q: string): void => ((a.doc!.outlineQuery = q), a.panel.rerender());
+    find('속');
+    const found = [...document.querySelectorAll<HTMLElement>('#pbody .search-row')];
+    expect(found.map((r) => [NODES[Number(r.dataset.node)], r.classList.contains('dimmed')])).toEqual([['속 나', true], ['속 다', true]]);
+    find('');
+    a.setTagVisible('가', true);
+    expect(dim()).toEqual([]);
+    // 기본 태그를 꺼도 안쪽은 바깥 태그를 따른다(「속 다」는 3D에 남는다)
+    a.setTagVisible('Layer0', false);
+    expect([dim(), seen()]).toEqual([['숨은 것'], ['딴것', '속 나', '속 다']]);
+    expect(uncaught).toEqual([]);
   });
 });
 

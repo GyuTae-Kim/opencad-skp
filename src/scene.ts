@@ -330,7 +330,7 @@ interface LineBatch {
   layer: number;
   pos: Float64Array;
   cls: LineCls;
-  /** 선분마다 정의 안 곡선 차례(-1 = 곡선 아님). 곡선 모서리가 없으면 없다 */
+  /** 선분마다 정의 안 곡선 차례 × 2, 원·호면 + 1(-1 = 곡선 아님 — 546차). 곡선 모서리가 없으면 없다 */
   curve?: Int32Array;
   /** 선분마다 모서리 재질 번호(NaN = 없음) — 모서리 색 "재질별"일 때 보통 모서리만 */
   mat?: Float64Array;
@@ -947,7 +947,10 @@ export function prepare(
       lastGroup = g;
     }
     g.mat?.push(E.material[ei]!);
-    const k = E.curve[ei]! >= 0 ? E.curve[ei]! : -1;
+    // 546차: 원·호인지를 번호의 홀짝에 싣는다(다각형 도구·자유 곡선은 짝수) — 화면이 원·호만 참 길이로 잰다
+    const ci = E.curve[ei]!;
+    const kind = ents.curves?.[ci]?.kind;
+    const k = ci >= 0 ? 2 * ci + (kind === 'arc' || kind === 'circle' ? 1 : 0) : -1;
     if (k >= 0 && !g.curve) {
       // 앞서 든 곡선 아닌 선분은 -1
       const n = g.pos.n / 6;
@@ -1397,7 +1400,7 @@ export interface SceneParts {
    * 고른 삼각형이 든 SketchUp 면 하나를 구간으로 찾는다(화면의 면 넓이·강조)
    */
   faceRuns: Uint32Array[];
-  /** 모서리 묶음마다(lines 차례) 선분의 놓인 곡선 번호(-1 = 곡선 아님, 같은 수 = 같은 곡선의 한 배치). 곡선이 없는 묶음은 null, 곡선이 하나도 없으면 없다 */
+  /** 모서리 묶음마다(lines 차례) 선분의 놓인 곡선 번호(meta.segmentCurves 꼴). 곡선이 없는 묶음은 null, 곡선이 하나도 없으면 없다 */
   segmentCurves?: (Int32Array | null)[];
   /** 보통 모서리 묶음에 정점 색으로 칠한 모서리 색 방식(edgeColoring을 주었고 칠한 모서리가 있을 때만) */
   edgeColoring?: SkpEdgeColorMode;
@@ -1426,6 +1429,8 @@ export interface SceneParts {
   modelAttrs?: number;
   /** 모형에서 숨겼지만 장면이 다시 보이는 인스턴스 노드와 그 안쪽을 보통 색으로 그린 항목(meta.revealItems — 516차부터 여러 노드가 한 항목을 함께 쓰고 노드 몫은 나무 구간) */
   revealItems?: { node: number; ids: string[] }[];
+  /** meta.revealBacks */
+  revealBacks?: Record<string, string>;
 }
 
 /** 넓이 우선으로 모은 나무(펼치기 전) */
@@ -2208,7 +2213,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     bk.area += area;
     return area;
   };
-  /** 놓인 곡선 번호: 배치마다 그 정의의 곡선 수만큼 새 번호를 쓴다(같은 정의를 여러 번 놓아도 곡선마다 따로) */
+  /** 놓인 곡선 번호: 배치마다 그 정의의 곡선 수 × 2만큼 새 번호를 쓴다(같은 정의를 여러 번 놓아도 곡선마다 따로 — 홀짝은 LineBatch.curve 그대로) */
   let curveSerial = 0;
   const curveBase = new Map<SkpEntities, number>();
   const curvePlacement = new Map<SkpEntities, number>();
@@ -2280,7 +2285,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     let base = curveBase.get(ents);
     if (base === undefined || curvePlacement.get(ents) !== placement) {
       base = curveSerial;
-      curveSerial += Math.max(1, ents.curves?.length ?? 0);
+      curveSerial += 2 * Math.max(1, ents.curves?.length ?? 0);
       curveBase.set(ents, base);
       curvePlacement.set(ents, placement);
     }
@@ -3144,11 +3149,14 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         else bbEdgeHost.set(to, [...e]);
       }
   }
+  /** 재질 번호 → 표시 이름. material.xml의 원래 이름(model.dat에는 '<Black>'이 '_Black_'처럼 바뀌어 있다) */
+  const matLabel = (mat: number | undefined): string => {
+    const stored = mat !== undefined ? model.materials.get(mat) : undefined;
+    return mat === undefined ? '기본 재질' : stored !== undefined ? (materials.get(stored)?.name ?? stored) : `재질 ${mat}`;
+  };
   for (const bk of sorted) {
     const stored = bk.mat !== undefined ? model.materials.get(bk.mat) : undefined;
-    // 표시 이름은 material.xml의 원래 이름(model.dat에는 '<Black>'이 '_Black_'처럼 바뀌어 있다)
-    const matName =
-      bk.mat === undefined ? '기본 재질' : stored !== undefined ? (materials.get(stored)?.name ?? stored) : `재질 ${bk.mat}`;
+    const matName = matLabel(bk.mat);
     const tag = layerName(bk.layer);
     const color = colorOf(bk.mat);
     serialItem[bk.serial] = meshes.length;
@@ -3213,7 +3221,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     const bm = bk.back?.mat;
     if (bm !== undefined) {
       const bStored = model.materials.get(bm);
-      const bs = matStatOf(bStored !== undefined ? (materials.get(bStored)?.name ?? bStored) : `재질 ${bm}`, bStored, colorOf(bm));
+      const bs = matStatOf(matLabel(bm), bStored, colorOf(bm));
       bs.backFaces = (bs.backFaces ?? 0) + bk.faces;
       if (mesh.backTexture) bs.texture = mesh.backTexture;
       if (!bs.meshIds.includes(mesh.id)) bs.meshIds.push(mesh.id);
@@ -3232,12 +3240,13 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   /** 다시 보이기 묶음 → 내보낸 차례(그물 다음 모서리)와 id */
   const revealOut = new Map<Bucket | LineBucket, number>();
   const revealOutIds: string[] = [];
+  /** 546차: 앞과 다른 재질을 뒷면에 칠한 다시 보이기 그물 id → 그 뒷면 재질 이름(meta.revealBacks) */
+  const revealBacks: Record<string, string> = {};
   for (const bk of [...revealFaces.values()].sort((a, b) => a.layer - b.layer || (a.mat ?? -1) - (b.mat ?? -1))) {
-    const stored = bk.mat !== undefined ? model.materials.get(bk.mat) : undefined;
-    const matName = bk.mat === undefined ? '기본 재질' : stored !== undefined ? (materials.get(stored)?.name ?? stored) : `재질 ${bk.mat}`;
     const tag = layerName(bk.layer);
     const id = `skp-reveal-${meshes.length}`;
-    const mesh: Mesh3d = { id, name: `장면에서 보이는 숨긴 개체 · ${matName} · ${tag}`, positions: bk.pos.done(), indices: bk.idx.done(), color: colorOf(bk.mat), group: tag, doubleSided: true };
+    if (bk.back?.mat !== undefined) revealBacks[id] = matLabel(bk.back.mat);
+    const mesh: Mesh3d = { id, name: `장면에서 보이는 숨긴 개체 · ${matLabel(bk.mat)} · ${tag}`, positions: bk.pos.done(), indices: bk.idx.done(), color: colorOf(bk.mat), group: tag, doubleSided: true };
     if (bk.nrm) mesh.normals = bk.nrm.done();
     if (bk.origin) mesh.origin = bk.origin;
     withTexture(mesh, bk);
@@ -3697,6 +3706,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     if (i >= 0) ms.attrs = i;
   }
   if (pool.list.length) parts.attributes = pool.list;
+  if (Object.keys(revealBacks).length) parts.revealBacks = revealBacks;
   if (revealOwners.size)
     parts.revealItems = [...revealOwners.keys()]
       .sort((a, b) => a - b)

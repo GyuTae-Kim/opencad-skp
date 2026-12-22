@@ -72,7 +72,8 @@ describe('예제 모형', () => {
     expect(m.pages.map((p: { name: string }) => p.name)).toEqual(['앞마당', '식탁', '단면', '위에서']);
     expect(m.activePage).toBe(0);
     expect(m.pages[1].hiddenTags).toEqual(['지붕']);
-    expect(m.pages[2].sectionPlanes).toEqual([0]);
+    // 546차: 다른 장면은 「단면 없음」을 기억한다(전에는 기억하지 않아 「단면」 장면 뒤로 집이 계속 잘려 있었다)
+    expect(m.pages.map((p: { sectionPlanes?: number[] }) => p.sectionPlanes)).toEqual([[], [], [0], []]);
     expect(m.pages[3].camera).toMatchObject({ perspective: false });
     expect(m.pages[3].camera.height).toBeCloseTo(15000, 3);
     expect(m.pages[0].thumbnail).toBe('scene_thumbnails/앞마당.png');

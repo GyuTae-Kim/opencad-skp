@@ -639,12 +639,13 @@ export function sampleModelDat(): Uint8Array {
     properties: [['ModelProperties', [['Name', val.str(T('예제 집'))], ['Description', val.str(T('브라우저에서 만든 작은 집 모형(장면·치수·단면 시험용)'))]]]],
     camera: front,
     pages: {
-      // use 깃발: 0x01 카메라, 0x20 숨긴 태그, 0x40 단면(장면 미리보기 그림 자리는 파일 안 경로라 그대로)
+      // use 깃발: 0x01 카메라, 0x20 숨긴 태그, 0x40 단면(장면 미리보기 그림 자리는 파일 안 경로라 그대로). 546차: 네 장면 모두 단면을 기억한다 —
+      // 전에는 「단면」만 기억해, 그 장면을 본 뒤 다른 장면으로 가도 집이 잘린 채였다(단면을 기억하지 않는 장면은 지금 단면을 그대로 둔다)
       list: [
-        { id: pageIds[0]!, name: T('앞마당'), description: T('집 앞에서 본 모습'), flags: 0x21, camera: front, thumbnail: 'scene_thumbnails/앞마당.png' },
-        { id: pageIds[1]!, name: T('식탁'), description: T('지붕을 숨기고 위에서 본 식탁'), flags: 0x21, camera: cam([3000, -2600, 7600], [3000, 2300, 500]), tags: [TAG.roof], thumbnail: 'scene_thumbnails/식탁.png' },
+        { id: pageIds[0]!, name: T('앞마당'), description: T('집 앞에서 본 모습'), flags: 0x61, camera: front, thumbnail: 'scene_thumbnails/앞마당.png' },
+        { id: pageIds[1]!, name: T('식탁'), description: T('지붕을 숨기고 위에서 본 식탁'), flags: 0x61, camera: cam([3000, -2600, 7600], [3000, 2300, 500]), tags: [TAG.roof], thumbnail: 'scene_thumbnails/식탁.png' },
         { id: pageIds[2]!, name: T('단면'), description: T('x = 4.2 m에서 자른 집'), flags: 0x61, camera: cam([9000, -8000, 4600], [3000, 2000, 1200]), sections: [sectionId] },
-        { id: pageIds[3]!, name: T('위에서'), description: T('평행 투영 평면도'), flags: 0x21, camera: { eye: pt(3750, 2000, 30000), target: pt(3750, 2000, 0), up: [0, 1, 0], perspective: false, height: 15000 * MM } },
+        { id: pageIds[3]!, name: T('위에서'), description: T('평행 투영 평면도'), flags: 0x61, camera: { eye: pt(3750, 2000, 30000), target: pt(3750, 2000, 0), up: [0, 1, 0], perspective: false, height: 15000 * MM } },
       ],
       // 활성 장면은 장면의 영구 번호로 가리킨다
       active: pageIds[0]!,
