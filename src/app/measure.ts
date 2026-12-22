@@ -3174,9 +3174,14 @@ export class MeasureTool {
       if (now() - t0 > budget) break;
       probes.push(at(x + dx, y + dy));
     }
-    // 단면에 잘린 쪽 후보는 버린다: 장면 전체를 자르는 평면들(그룹 안 단면은 그 그룹 항목만 자르므로 후보 점으로는 가리지 않는다)
-    const cuts = (v.sections ?? (v.section ? [v.section] : [])).filter((s) => !('items' in s && s.items));
-    const kept = cuts.length ? (p: V3): boolean => cuts.every((sec) => dot(sec.normal, p) <= sec.offset + 1e-9 * (Math.abs(sec.offset) + 1)) : null;
+    // 단면에 잘린 쪽 후보는 버린다. 553차: 그룹 안 단면은 그 그룹이 낸 점(묶음 id, 나누지 않은 그룹이면 그 구간의 선분·삼각형 번호)만 — 전에는 거르지 않아
+    // 잘려 보이지 않는 끝점·중간점·중심에 붙었다
+    const secs = v.sections ?? (v.section ? [v.section] : []);
+    const cutBy = (s: (typeof secs)[number], id?: string, prim?: number): boolean =>
+      !s.items || (!!id && (s.items.includes(id) || (prim !== undefined && !!s.ranges?.some((r) => r.id === id && !r.edges && prim >= r.start && prim < r.start + r.count))));
+    const kept = secs.length
+      ? (p: V3, id?: string, prim?: number): boolean => !secs.some((s) => !(dot(s.normal, p) <= s.offset + 1e-9 * (Math.abs(s.offset) + 1)) && cutBy(s, id, prim))
+      : null;
     // 음영 계열 모드에서만 가림을 본다: 후보 점의 화면 자리에서 다시 골라 그보다 앞의 면이 맞으면 가린 것(고르기 한도는 입력마다)
     const occl = occludes(v.getRenderMode());
     const visibility = (): ((p: V3) => boolean) | null => {
@@ -3215,7 +3220,12 @@ export class MeasureTool {
       kept,
       visible: null,
       curveCenter,
-      centers: this.centers,
+      centers: kept
+        ? this.centers.filter((c) => {
+            const src = this.centerSrc.get(c);
+            return kept(c, src?.id, src?.prim);
+          })
+        : this.centers,
       axisDirs: this.opts.getAxes?.() ?? null,
       // 안내 보이기를 끈 동안과 숨긴 안내(25차 Edit › Hide)에는 붙지 않는다 — 안내 번호는 보이는 안내 배열의 차례(guideAt)
       guides: this.shownValue ? this.visible().vp : [],

@@ -151,6 +151,6 @@ describe('정적 가드 — src의 `.flag(` 자리', () => {
   });
 
   it('치수 정렬은 참일 때만 — 모형 기본 정렬 칸의 0바이트 false가 칸 없음과 같은 그림', () => {
-    expect(src.get(join('app', 'annotations.ts'))!.join('\n')).toContain('o.alignedText === true ? vec3(o.direction) : null');
+    expect(src.get(join('app', 'annotations.ts'))!.join('\n')).toContain('if (o.alignedText === true) {\n        item.dir = dir;');
   });
 });

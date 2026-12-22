@@ -287,6 +287,8 @@ const SPACING: Readonly<Record<string, Cell>> = {
   },
   // 544차: 구성 나무 줄의 「숨김」 배지 — 이름이 다 줄어든 뒤에만 준다(최소 글꼴 20px·긴 언어). 온 뜻은 배지 풀이(title)
   '.trow .chip': { row: 102, way: 'alt', alt: [['infotab.ts', /hiddenInModel \? chip\('숨김', '모형에서 숨긴 항목/]], text: '나무 줄 「숨김」 배지' },
+  // 553차: 치수선을 끊는 토막 — 글은 라벨 요소에 있고 이 칸은 비어 있다
+  '.anno-label.is-cut::before': { row: 103, way: 'none', text: '치수 글 뒤 선 토막' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -306,7 +308,7 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 102 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 103 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 

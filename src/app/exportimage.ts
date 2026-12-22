@@ -6,7 +6,7 @@
  *   (차이 매트). 불투명 형상은 두 장이 같아 α = 1, 배경은 α = 0, 반투명·가장자리는 그 사이.
  * - 라벨: 화면의 DOM 라벨(annotations.ts Placement)을 같은 자리·정렬·돌림·글꼴로 캔버스에 그리는 명령으로 바꾼다(CSS 화소 기준).
  */
-import type { AnnotationItem, LabelAlign, Placement } from './annotations';
+import type { AnnotationItem, LabelAlign, LineGap, Placement } from './annotations';
 
 /** 코어 화소 비율 상한(Viewer3dOptions.maxPixelRatio 기본) */
 export const MAX_EXPORT_RATIO = 2;
@@ -48,6 +48,9 @@ export function unmatte(black: ArrayLike<number>, white: ArrayLike<number>, out:
   }
 }
 
+/** 553차: 치수선을 끊는 토막의 굵기(CSS 화소 — 1화소 선과 그 부드러운 가장자리를 덮는다. styles.css .anno-label.is-cut::before의 높이와 같은 값) */
+export const GAP_LINE_PX = 4;
+
 /** 캔버스에 라벨 하나를 그릴 명령(CSS 화소, 내보낼 때 배율을 곱한다) */
 export interface LabelOp {
   lines: string[];
@@ -65,6 +68,8 @@ export interface LabelOp {
   halo: string;
   /** 흐린 라벨(겹친 것) */
   alpha: number;
+  /** 553차: 글 자리에서 치수선을 끊는 토막(라벨 가운데 기준 — annotations.ts LineGap)과 그 색 */
+  gap?: LineGap & { color: string };
 }
 
 /** 화면 라벨 글꼴(annotations.ts fontFamilyCss) 끝의 앱 글꼴 */
@@ -76,14 +81,15 @@ const APP_FONT = 'var(--font)';
  * (HTML 표준: CSS font 값으로 읽지 못하는 값은 무시) 글꼴이 있는 라벨(실제 파일의 라벨은 모두)이 10px sans-serif로 그려졌다.
  * 537차: 앱(exporter.ts renderExport)은 화면 --font의 실제 값을 defaultFamily로 넘긴다(화면 라벨과 같은 대체 글꼴) — 기본값은 스타일이 없는 곳 몫
  */
-export function labelOps(placements: readonly Placement[], items: readonly AnnotationItem[], defaultColor = '#1d2530', defaultFamily = 'system-ui, sans-serif'): LabelOp[] {
+export function labelOps(placements: readonly Placement[], items: readonly AnnotationItem[], defaultColor = '#1d2530', defaultFamily = 'system-ui, sans-serif', ground = ''): LabelOp[] {
   const out: LabelOp[] = [];
   for (const p of placements) {
     const it = items[p.item];
     if (!it || !it.text) continue;
     const family = !it.family ? defaultFamily : it.family.endsWith(APP_FONT) ? it.family.slice(0, -APP_FONT.length) + defaultFamily : it.family;
     const font = `${it.italic ? 'italic ' : ''}${it.bold ? '700 ' : ''}${Math.max(1, Math.round(p.px * 10) / 10)}px ${family}`;
-    out.push({
+    const halo = it.light ? 'rgba(0,0,0,0.85)' : '#ffffff';
+    const op: LabelOp = {
       lines: it.text.split('\n'),
       x: p.x,
       y: p.y,
@@ -92,9 +98,11 @@ export function labelOps(placements: readonly Placement[], items: readonly Annot
       px: p.px,
       font,
       color: it.color || defaultColor,
-      halo: it.light ? 'rgba(0,0,0,0.85)' : '#ffffff',
+      halo,
       alpha: p.crowded ? 0.35 : 1,
-    });
+    };
+    if (p.gap) op.gap = { ...p.gap, color: ground || (it.light ? '#262626' : halo) };
+    out.push(op);
   }
   return out;
 }

@@ -3835,6 +3835,23 @@ describe('측정 도구: 장면 길 뒤 커서 자리 추정은 다음 그림에
     expect(r.tip()).not.toBe(SNAP_LABELS.endpoint);
   });
 
+  it('553차: 그룹 안 단면은 그 그룹이 낸 점만 버린다 — 통째로 자르는 묶음 또는 나누지 않은 그룹의 구간(전에는 거르지 않아 잘려 보이지 않는 끝점에 붙었다)', () => {
+    const r = make();
+    const end = (): { id?: string; prim?: number } | undefined => r.tool.snapCandidatesAt(10.4, 40.3).find((s) => s.kind === 'endpoint');
+    const { id } = end()!;
+    const cut = (o: { items: string[]; ranges?: { id: string; start: number; count: number; edges?: boolean }[] }): boolean => {
+      Object.assign(r.viewer, { sections: [{ normal: [-1, 0, 0], offset: 0, ...o }] });
+      return !end();
+    };
+    expect(cut({ items: [id!] })).toBe(true);
+    expect(cut({ items: [], ranges: [{ id: id!, start: 0, count: 1000 }] })).toBe(true);
+    // 다른 묶음·다른 구간·그물 윤곽선 구간을 자르는 단면, 남는 쪽이면 그대로 붙는다
+    expect(cut({ items: ['다른 묶음'] })).toBe(false);
+    expect(cut({ items: [], ranges: [{ id: id!, start: 1000, count: 5 }, { id: '다른 묶음', start: 0, count: 1000 }, { id: id!, start: 0, count: 1000, edges: true }] })).toBe(false);
+    Object.assign(r.viewer, { sections: [{ normal: [1, 0, 0], offset: 0, items: [id!] }] });
+    expect(end()).toBeDefined();
+  });
+
   it('마지막으로 본 방향 추론(잠금 단추가 커서 없이 씀)은 그 기준 모서리를 낸 묶음·구간이 숨거나 단면이 바뀌면 버린다 — 다른 묶음만 숨기면 그대로', () => {
     const along45: [number, number] = [150 + 40 * Math.SQRT1_2, 100 - 40 * Math.SQRT1_2];
     const lockAfter = (change: (r: Rig) => void): string | null => {

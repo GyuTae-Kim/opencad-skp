@@ -17,7 +17,7 @@ import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { screenPoint } from '../../src/app/overlay';
 import type { Snap } from '../../src/app/snap';
 import { SkpViewerApp } from '../../src/app/app';
-import { vffOf, type Ents, type Model, type V } from '../twowriters';
+import { mfcOf, vffOf, type Ents, type Model, type V } from '../twowriters';
 
 type V3 = [number, number, number];
 type Field = 'point' | 'textPoint' | 'start' | 'end';
@@ -305,6 +305,68 @@ describe('466차: 실제 앱 — 글·치수 자리는 줄자의 붙잡기 후�
     const center = candidates(...screenPoint(a.measureTool!.overlay.frame()!, [0, 0, 0], 0)!)[0];
     expect.soft(center?.label).toBe('중심');
     expect(got).toEqual(read(await show(doc(ents))));
+    expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+
+  /**
+   * 553차: 그룹 안 단면은 그 그룹만 자르지만, 줄자는 잘려 보이지 않는 끝점에 붙고 잘린 쪽의 치수선·지시선·끝 표시는 글만 빠진 채 허공에 남았다.
+   * 상자(40×40×60인치)를 z 57에서 자르는 단면이 든 그룹 하나와, 같은 상자를 단면 없이 놓은 그룹 하나(이쪽은 그대로여야 한다)
+   */
+  it.each([['2021+', vffOf], ['2020 이하', mfcOf]] as const)('553차 %s 그룹 안 단면: 잘린 끝점에 붙지 않고 잘린 쪽 치수선도 자른다 — 남는 쪽·다른 그룹·단면을 끈 뒤는 그대로', async (_form, write) => {
+    const Z: V = [0, 0, 1];
+    const pts: V[] = [[0, 0, 0], [40, 0, 0], [40, 40, 0], [0, 40, 0], [0, 0, 60], [40, 0, 60], [40, 40, 60], [0, 40, 60]];
+    const line = (z: number): NonNullable<Ents['dims']>[number] => ({ start: [0, 0, z], end: [40, 0, z], normal: Z, xaxis: [1, 0, 0], alignment: 0, offset: -8, aligned: true, textPos: 1, text: `z${z}` });
+    const box: Ents = { pts, faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].map((l) => ({ loops: [l] })), dims: [line(59), line(20)] };
+    const at = (x: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0, 1];
+    const bytes = write({
+      layers: [{ name: 'Layer0' }],
+      defs: [{ name: '자름', kind: 'group', ents: { ...box, sections: [{ plane: [0, 0, -1, 57], name: '안', symbol: '1', active: true }] } }, { name: '그대로', kind: 'group', ents: box }],
+      root: { insts: [{ kind: 'group', def: 0, m: at(0), name: 'A' }, { kind: 'group', def: 1, m: at(100), name: 'B' }] },
+    } as Model);
+    const d = createDoc('g.skp', bytes.length, { scene: skpToScene(bytes, { name: 'g.skp', outline: true, extras: true, smooth: true }), ms: 1 });
+    const k = d.scene.units === 'inch' ? 1 : 25.4;
+    await open(d);
+    const app = a as unknown as { viewer: { sections: { id?: string; plane: boolean; items?: string[]; ranges?: { id: string; start: number; count: number }[] }[] }; marks: { drawnCount: number }; labels: { placements: { item: number }[]; itemList: { text: string }[] }; setFileSection(i: number): void; setAnnotationVisible(kind: 'sectionPlanes', on: boolean): void };
+    const front: CameraState = { ...cam, target: [70 * k, 0, 30 * k], distance: 400 * k, yaw: 0, pitch: 0, projection: 'orthographic' };
+    const look = async (): Promise<void> => {
+      a.viewer!.setCamera(front);
+      frame();
+      await settle();
+      frame();
+    };
+    /** 세로 모서리 위 z에서 붙는 끝점의 z(인치, 없으면 null) */
+    const end = (x: number, z: number): number | null => {
+      const s = screenPoint(a.measureTool!.overlay.frame()!, [x * k, 0, z * k], 0)!;
+      const hit = candidates(s[0], s[1]).find((c) => c.kind === 'endpoint' && Math.abs(c.point[0] - x * k) < 1e-3);
+      return hit ? Math.round(hit.point[2]! / k) : null;
+    };
+    const texts = (): string[] => app.labels.placements.map((p) => app.labels.itemList[p.item]!.text).filter((t) => t.startsWith('z')).sort();
+    await look();
+    expect(app.viewer.sections).toHaveLength(1);
+    expect(end(0, 56.8), '잘린 끝점(z 60)').toBeNull();
+    expect(end(0, 1), '남는 쪽 끝점').toBe(0);
+    expect(end(100, 59), '단면이 없는 그룹').toBe(60);
+    // 치수선: A의 구간(묶음의 앞쪽 몫)만 자르고 B의 것은 그대로, 단면 기호는 자르지 않는다. 글과 끝 표시도 잘린 쪽 하나만 빠진다
+    const lines = d.scene.lines.filter((l) => d.annotationKind.get(l.id) === 'dimensions');
+    const total = lines.reduce((n, l) => n + l.positions.length / 6, 0);
+    const cut = app.viewer.sections[0]!.ranges!;
+    expect(cut.every((r) => lines.some((l) => l.id === r.id))).toBe(true);
+    expect(cut.reduce((n, r) => n + r.count, 0)).toBe(total / 2);
+    expect(texts()).toEqual(['z20', 'z20', 'z59']);
+    const marks = app.marks.drawnCount;
+    // 반투명 평면은 그룹 안 단면에 없다 — 단면 기호를 켜고 꺼도
+    for (const on of [true, false]) {
+      app.setAnnotationVisible('sectionPlanes', on);
+      expect(app.viewer.sections.map((s) => s.plane)).toEqual([false]);
+    }
+    // 단면을 끄면 모두 돌아온다
+    app.setFileSection(d.sectionPlanes[0]!.index);
+    await look();
+    expect(app.viewer.sections).toHaveLength(0);
+    expect(end(0, 59)).toBe(60);
+    expect(texts()).toEqual(['z20', 'z20', 'z59', 'z59']);
+    expect(app.marks.drawnCount).toBeGreaterThan(marks);
+    expect(app.marks.drawnCount / 4).toBe(marks / 3);
     expect([frameErrors, uncaught]).toEqual([[], []]);
   });
 });

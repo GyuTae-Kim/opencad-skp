@@ -27,7 +27,7 @@ import {
   unsupportedVersion,
 } from '../../src/app/doc';
 import { SKP_MIN_SUPPORTED_MAJOR, readSkpImages, skpToScene } from '../../src/index';
-import { sectionPlanesFor } from '../../src/app/sections';
+import { sectionPlanesFor, sectionScopes, syncSectionPlanes } from '../../src/app/sections';
 import { oldSkpHeader } from '../build';
 import { PRE3_SCHEMAS, mfcFile, squareEntities } from '../mfcwrite';
 import { sampleSkpBytes } from '../../src/app/sample';
@@ -260,7 +260,11 @@ describe('파일 단면 → 코어 여러 단면', () => {
     const item = (index: number, node: number) => ({ index, plane: { node }, normal: [0, 0, 1], offset: index });
     const r = sectionPlanesFor(d, [item(0, -1), item(1, split)], 'closed');
     expect(r.applied).toEqual([0, 1]);
-    expect(r.planes[0]).toEqual({ normal: [0, 0, 1], offset: 0, caps: 'closed', id: 'skp-section-0' });
+    expect(r.planes[0]).toEqual({ normal: [0, 0, 1], offset: 0, caps: 'closed', plane: true, id: 'skp-section-0' });
+    // 553차: 반투명 평면은 단면 기호를 켰을 때 모형 단면에만(전에는 늘 모형 전체 크기로 겹쳤다). 자르는 것은 그대로
+    expect(r.planes[1]!.plane).toBe(false);
+    const quiet = sectionPlanesFor({ ...d, showSectionPlanes: false }, [item(0, -1), item(1, split)], 'closed');
+    expect(quiet.planes.map((p) => [p.plane, p.offset, p.items?.length])).toEqual([[false, 0, undefined], [false, 1, r.planes[1]!.items!.length]]);
     expect(r.planes[1]!.items!.length).toBeGreaterThan(0);
     // 코어 0.44.0부터 items는 id 글이나 구간({ id, start, count })이다 — 따로 나눈 노드는 id 글만 준다
     expect(r.planes[1]!.items!.every((id) => typeof id === 'string' && (d.meshIndex.has(id) || d.lineIndex.has(id)))).toBe(true);
@@ -291,6 +295,25 @@ describe('파일 단면 → 코어 여러 단면', () => {
     expect(sectionIndexOfId('skp-section-12')).toBe(12);
     expect(sectionIndexOfId('axis')).toBeNull();
     expect(sectionIndexOfId(undefined)).toBeNull();
+  });
+
+  it('553차: 켜진 단면마다 자르는 노드 — 그룹 안 단면은 그 노드와 안쪽만, 모형·축 단면은 모두. 기호를 켜고 끄면 모형 단면의 평면만 바뀐다(축 단면 그대로)', () => {
+    const d = createDoc('예제.skp', 1, { scene: sampleScene(), ms: 1 });
+    const t = d.tree!;
+    const child = [...Array(t.count).keys()].find((i) => t.parent[i]! >= 0)!;
+    const node = t.parent[child]!;
+    const other = [...Array(t.count).keys()].find((i) => i !== node && t.parent[i]! < 0)!;
+    const own = { tree: t, showSectionPlanes: true, sectionPlanes: [{ index: 0, node: -1 }, { index: 1, node }] as never };
+    const sections = [{ id: 'skp-section-0', plane: true }, { id: 'skp-section-1', plane: false }, { id: 'x', plane: true }].map((s) => ({ ...s, normal: [0, 0, 1], offset: 3 }));
+    const set: [boolean | undefined, number | undefined][] = [];
+    const v = { sections, setSectionOptions: (o: { plane?: boolean }, i?: number) => void set.push([o.plane, i]) } as never;
+    const scopes = sectionScopes(v, own);
+    expect(scopes.map((s) => [s.normal, s.offset, s.scope === null])).toEqual([[[0, 0, 1], 3, true], [[0, 0, 1], 3, false], [[0, 0, 1], 3, true]]);
+    expect([node, child, other, -1].map((n) => scopes[1]!.scope!(n))).toEqual([true, true, false, false]);
+    syncSectionPlanes(v, own);
+    expect(set).toEqual([]);
+    syncSectionPlanes(v, { ...own, showSectionPlanes: false });
+    expect(set).toEqual([[false, 0]]);
   });
 });
 

@@ -223,6 +223,10 @@ export interface SkpDimensionMeta {
   alignedText?: boolean;
   /** 552차: 치수선에 맞춘 글을 선 위에 놓는다(글 자리 「위」). 없으면 선 가운데 */
   textAbove?: boolean;
+  /** 553차: 치수선에 맞춘 글을 잰 것에서 먼 쪽에 놓는다(글 자리 「바깥」, 선형만 — 치수선에 수직인 세계 단위 벡터) */
+  textOut?: Vec3;
+  /** 553차: 반지름·지름 — 글 자리에서 치수선이 direction 반대쪽·direction 쪽으로 뻗는 길이(장면 단위). 글이 선 위에 없으면 없다. 선형은 value의 반씩 */
+  lineSpan?: [number, number];
   font?: SkpFontMeta;
   color?: Rgb;
   tag: string;

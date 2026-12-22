@@ -44,6 +44,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/annotations.ts': [
     ['`rgb(${b[0]}, ${b[1]}, ${b[2]})`', 'code'],
     ['const transform = `translate(', 'code'],
+    // 553차: 치수선을 끊는 토막의 CSS 변수(자리·각도|길이)
+    ['const cut = g ? `translate(', 'code'],
   ],
   'app/app.ts': [
     ['const NARROW_MQ = `(max-width: ${', 'code'],
@@ -243,7 +245,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체). 497차 같음 +1(지운 알림 「파일 — 되돌릴 시간」)
     // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들). 509차 사전 +1(먼 모형의 STL을 옮긴 거리). 518차 사전 +1(고른 재질의 수 글)
     // 527차 사전 −2(너무 큰 파일 글 — 앱 openFile·변환 쪽 admitFile, 크기로 거절하지 않게 되어 줄째 뺌). 538차 사전 −1(너무 큰 스타일 파일 글 — 크기로 건너뛰지 않게 되어 줄째 뺌). 550차 수 +1(무늬 크기 「가로 × 세로」)
-    expect(counts).toEqual({ dict: 53, same: 30, num: 14, file: 18, code: 18 });
+    // 553차 화면 글 아님 +1(치수선 토막의 CSS 변수)
+    expect(counts).toEqual({ dict: 53, same: 30, num: 14, file: 18, code: 19 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

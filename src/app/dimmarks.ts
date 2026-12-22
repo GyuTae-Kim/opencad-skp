@@ -48,8 +48,8 @@ export interface MarkVisibility {
   color: (id: string) => string;
   /** 점선 묶음(숨긴 주석)인지 — 흐리게 */
   faint?: (id: string) => boolean;
-  /** 켜진 단면들(코어 꼴: normal·p > offset 쪽이 잘린다, items가 있으면 그 묶음만 자른다) */
-  sections: readonly { normal: readonly number[]; offset: number; items?: readonly string[] | null }[];
+  /** 켜진 단면들(코어 꼴: normal·p > offset 쪽이 잘린다, scope가 있으면 그 노드의 표시만 자른다 — 553차: 묶음 id로는 그룹 안 주석이 걸리지 않았다) */
+  sections: readonly { normal: readonly number[]; offset: number; scope?: ((node: number) => boolean) | null }[];
 }
 
 /** 화면 표시 하나(그리기 준비) */
@@ -224,7 +224,6 @@ export class AnnotationMarks {
     for (let e = 0; e < this.entries.length; e++) {
       const { id, m } = this.entries[e]!;
       if (!v.lineVisible(id)) continue;
-      const cuts = v.sections.filter((s) => !s.items || s.items.includes(id));
       for (let i = 0; i < m.kind.length; i++) {
         const node = m.node[i]!;
         let hid = nodeMemo.get(node);
@@ -232,7 +231,7 @@ export class AnnotationMarks {
         if (hid) continue;
         const g = m.geom;
         const p: [number, number, number] = [g[i * 9]!, g[i * 9 + 1]!, g[i * 9 + 2]!];
-        if (cuts.some((c) => c.normal[0]! * p[0] + c.normal[1]! * p[1] + c.normal[2]! * p[2] > c.offset + 1e-9 * (Math.abs(c.offset) + 1))) continue;
+        if (v.sections.some((c) => (!c.scope || c.scope(node)) && c.normal[0]! * p[0] + c.normal[1]! * p[1] + c.normal[2]! * p[2] > c.offset + 1e-9 * (Math.abs(c.offset) + 1))) continue;
         const s = screenMark(f, m.kind[i]!, p, [g[i * 9 + 3]!, g[i * 9 + 4]!, g[i * 9 + 5]!], [g[i * 9 + 6]!, g[i * 9 + 7]!, g[i * 9 + 8]!], m.span[i]!);
         if (!s) continue;
         if (++n > MARK_LIMIT) return;

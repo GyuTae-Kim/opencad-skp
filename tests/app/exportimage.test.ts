@@ -104,6 +104,12 @@ describe('그림 내보내기 셈', () => {
     expect(ops).toHaveLength(2);
     expect(ops[0]).toMatchObject({ lines: ['첫 줄', '둘째 줄'], x: 10, y: 20, angle: 30, font: 'italic 700 12px Tahoma', color: '#ff0000', halo: '#ffffff', alpha: 1 });
     expect(ops[1]).toMatchObject({ color: '#1d2530', halo: 'rgba(0,0,0,0.85)', alpha: 0.35 });
+    // 553차: 치수선을 끊는 토막은 바탕 색, 바탕이 한 색이 아니거나 투명이면(색 없음) 글 테 색으로
+    const gap = { x: 1, y: 2, w: 30, angle: 45 };
+    expect(ops[0]!.gap).toBeUndefined();
+    const cut = (ground?: string): unknown[] => labelOps([p(0, { gap }), p(1, { gap })], items, undefined, undefined, ground).map((o) => o.gap);
+    expect(cut('#212830')).toEqual([{ ...gap, color: '#212830' }, { ...gap, color: '#212830' }]);
+    expect(cut()).toEqual([{ ...gap, color: '#ffffff' }, { ...gap, color: '#262626' }]);
     expect(labelBoxOrigin('center', 10, 4)).toEqual([-5, -2]);
     expect(labelBoxOrigin('right', 10, 4)).toEqual([0, -2]);
     expect(labelBoxOrigin('left', 10, 4)).toEqual([-10, -2]);

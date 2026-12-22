@@ -573,8 +573,8 @@ export interface SnapInput {
   from?: readonly number[] | null;
   /** 시작점이 없을 때 빈 점 평면이 지나는 점(보통 카메라 대상점) */
   anchor?: readonly number[] | null;
-  /** 단면에서 남는 쪽인지(없으면 모두 남음) */
-  kept?: ((p: V3) => boolean) | null;
+  /** 단면에서 남는 쪽인지(없으면 모두 남음). id·prim = 그 점을 낸 묶음과 선분·삼각형 번호(553차 — 그룹 안 단면은 그 그룹이 낸 점만 자른다) */
+  kept?: ((p: V3, id?: string, prim?: number) => boolean) | null;
   /** 점이 가리지 않고 보이는지(없으면 모두 보임). 고를 후보마다 부르므로 부른 쪽이 비용 한도를 둔다 */
   visible?: ((p: V3) => boolean) | null;
   /** 축 고정을 볼지(기본 true) */
@@ -714,9 +714,9 @@ export function chooseSnap(o: SnapInput): Snap {
   // 124차: snapCandidates가 앞서 낸 후보 자리(없으면 늘 false — 예전과 같다)
   const skip = o.skip?.length ? o.skip : null;
   const skipped = (p: readonly number[]): boolean => !!skip && skip.some((q) => sameSpot(p, q));
-  const push = (c: Omit<Cand, 'dist'>): void => {
+  const push = (c: Omit<Cand, 'dist'>, prim = c.prim): void => {
     if (skipped(c.point)) return;
-    if (o.kept && !c.trusted && !o.kept(c.point)) return;
+    if (o.kept && !c.trusted && !o.kept(c.point, c.id, prim)) return;
     const s = projectToScreen(f, c.point);
     if (!s) return;
     const dist = Math.hypot(s[0] - o.x, s[1] - o.y);
@@ -747,7 +747,7 @@ export function chooseSnap(o: SnapInput): Snap {
     }
     // 이 선분이 호·원이면 그 중심
     const c = o.curveCenter?.(p) ?? null;
-    if (c) push({ kind: 'center', point: c, rank: 0, id: p.id, trusted: false });
+    if (c) push({ kind: 'center', point: c, rank: 0, id: p.id, trusted: false }, prim);
     const center = p === pick;
     const on = center ? ([...p.point] as V3) : rayClosestOnSegment(ray, a, b);
     push({ kind: 'onEdge', point: on, rank: 2, edge: seg, id: p.id, prim, trusted: center });
@@ -770,7 +770,8 @@ export function chooseSnap(o: SnapInput): Snap {
     for (let j = i + 1; j < near.length; j++) {
       const s = near[i]!, t = near[j]!;
       const x = segmentIntersection(s.seg[0], s.seg[1], t.seg[0], t.seg[1], Math.max(s.tol, t.tol));
-      if (x) push({ kind: 'intersection', point: x, rank: 1.25, edge: s.seg, other: t.seg, id: s.id || t.id, trusted: !!(s.guide && t.guide) });
+      if (x && (s.guide || t.guide || !o.kept || o.kept(x, t.id, t.prim)))
+        push({ kind: 'intersection', point: x, rank: 1.25, edge: s.seg, other: t.seg, id: s.id || t.id, trusted: !!(s.guide && t.guide) }, s.guide ? t.prim : s.prim);
     }
   // 앞서 지나간 곡선의 중심
   for (const c of o.centers ?? []) push({ kind: 'center', point: [c[0], c[1], c[2]], rank: 0, id: '', trusted: false });
@@ -783,7 +784,7 @@ export function chooseSnap(o: SnapInput): Snap {
   // 커서 밑 면의 삼각형 꼭짓점(삼각형 변은 SketchUp 모서리가 아니라 중간점·모서리 위로 쓰지 않는다)
   if (pick && pick.kind === 'mesh' && scene) {
     const tri = triangleOfPick(scene, pick);
-    if (tri) for (const c of tri) push({ kind: 'endpoint', point: c, rank: 3, id: pick.id, trusted: false });
+    if (tri) for (const c of tri) push({ kind: 'endpoint', point: c, rank: 3, id: pick.id, trusted: false }, pick.raw ?? pick.index);
   }
   cands.sort((p, q) => p.rank - q.rank || p.dist - q.dist);
 
@@ -916,7 +917,7 @@ function meetSegments(o: SnapInput, near: readonly NearSeg[]): { segs: MeetSeg[]
   const visible = o.visible;
   const segs = near.map((n): MeetSeg => {
     const s: MeetSeg = { a: n.seg[0], b: n.seg[1], wpp: 2 * n.tol, near: n };
-    if (kept && !n.guide) s.keep = (p) => kept([p[0]!, p[1]!, p[2]!]);
+    if (kept && !n.guide) s.keep = (p) => kept([p[0]!, p[1]!, p[2]!], n.id, n.prim);
     return s;
   });
   return { segs, vis: visible ? (p, s) => !!s.near.guide || visible(p) : null };

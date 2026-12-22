@@ -57,7 +57,6 @@ import {
   canHideSelection,
   createDoc,
   faceOrEdgeSelection,
-  sectionIndexOfId,
   hiddenSelection,
   tagColors,
   partBox,
@@ -121,7 +120,7 @@ import { THEME_CHOICES, applyThemeChoice, readStoredTheme, resolveTheme, storeTh
 import { childrenOf, isAncestor, isSplit, nodeBox, nodePath, normalizeRanges, type PickMode } from './tree';
 import { cssHex, isLightBackground, loadFileBackground, safeStorage, skyBackground, storeFileBackground, styleBackground, viewerTheme } from './backdrop';
 import type { BackgroundOptions, Rgba } from 'opencad-viewer3d';
-import { DEFAULT_EDGE_COLOR, LineContrast, edgeLooks, lineColorOverrides } from './linecontrast';
+import { DEFAULT_EDGE_COLOR, LineContrast, edgeLooks, lineColorOverrides, viewBackground } from './linecontrast';
 import { closeOutside, closeWatch, disclose, focusIfLost, focusSpot, keepBarFocus, keepRowFocus, leaveDisabled, listKeys, listRows, menuTab, refocus, setRange, toolbarKeys } from './kbd';
 import type { Rgb, SkpEdgeColorMode, SkpShadowMeta, SkpStyleMeta } from '../meta';
 import { WalkStick } from './joystick';
@@ -3027,14 +3026,9 @@ export class SkpViewerApp implements PanelHost {
     if (!d || !l) return;
     // 507차: 숨기기마다 부르므로 태그마다 한 번만 본다(tagHidden은 이름으로 태그를 찾아 태그 수의 제곱)
     const hiddenTags = new Set(d.tags.filter((t) => d.hiddenTags.has(t.name) || folderHidden(d, t.folder)).map((t) => t.name));
-    const sec = this.viewer?.section ?? null;
-    // 여러 단면: 그룹 안 단면은 그 노드(와 안쪽) 라벨만 자른다
-    const t = d.tree;
-    const sections = (this.viewer?.sections ?? []).map((s) => {
-      const k = sectionIndexOfId(s.id);
-      const node = k === null ? -1 : (d.sectionPlanes.find((p) => p.index === k)?.node ?? -1);
-      return { normal: s.normal, offset: s.offset, scope: node >= 0 && t ? (n: number): boolean => n === node || (n >= 0 && isAncestor(t, node, n)) : null };
-    });
+    const v = this.viewer;
+    if (v) fileSections?.syncSectionPlanes(v, d);
+    const sec = v?.section ?? null;
     l.setFilter({
       texts: d.showTexts,
       dimensions: d.showDimensions,
@@ -3045,7 +3039,8 @@ export class SkpViewerApp implements PanelHost {
       showHidden: d.showHidden,
       showHiddenObjects: d.showHiddenObjects,
       section: sec ? { normal: sec.normal, offset: sec.offset } : null,
-      sections,
+      // 여러 단면: 그룹 안 단면은 그 노드(와 안쪽) 라벨만 자른다
+      sections: v ? fileSections?.sectionScopes(v, d) : undefined,
     });
     this.refreshMarks();
   }
@@ -3077,7 +3072,7 @@ export class SkpViewerApp implements PanelHost {
       nodeHidden: (n) => nodeHiddenByUser(d, n),
       color: (id) => rgbCss(want.get(id) ?? lineOf(id)?.color ?? DEFAULT_EDGE_COLOR),
       faint: (id) => !!lineOf(id)?.dashed,
-      sections: v.sections.map((s) => ({ normal: s.normal, offset: s.offset, items: s.items ?? null })),
+      sections: fileSections?.sectionScopes(v, d) ?? [],
     });
   }
 
@@ -4311,6 +4306,7 @@ export class SkpViewerApp implements PanelHost {
         )
       : new Map();
     this.lineContrast.apply(v, want);
+    this.labels?.setGround(this.fileBg && this.styleSky ? '' : cssHex(viewBackground(this.theme, this.backdrop)));
     this.lineColorWant = want;
     this.refreshMarks();
     this.applyEdgeLooks();

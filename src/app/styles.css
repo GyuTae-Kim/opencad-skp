@@ -2436,6 +2436,23 @@ button.scene-card.sel {
   opacity: 0.35;
 }
 
+/* 553차: 치수선 위에 놓인 글은 글 자리에서 선을 끊는다 — 글 뒤에 바탕 색 토막(자리·길이는 annotations.ts gapOf, 바탕이 한 색이 아니면 글 테 색) */
+.anno-label.is-cut::before {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+  width: var(--cut);
+  height: 4px;
+  background: var(--anno-bg, #fff);
+  content: '';
+  transform: translate(-50%, -50%) var(--cut-at);
+}
+
+.anno-label.is-light.is-cut::before {
+  background: var(--anno-bg, #262626);
+}
+
 /* 줄자·각도기(measure.ts — 위치는 코드, 색은 SVG 속성) */
 .measure-tip {
   z-index: 2;
