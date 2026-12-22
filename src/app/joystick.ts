@@ -7,6 +7,9 @@ import { h } from './dom';
 /** 가운데 둘레 이 비율 안은 멈춤(손가락 떨림) */
 export const STICK_DEADZONE = 0.12;
 
+/** 원판 지름(px — styles.css .walk-stick) */
+const STICK_PX = 112;
+
 /**
  * 손잡이 자리(가운데에서 dx·dy 화소, 아래가 +) → 걷기 입력(−1~1). 반지름 밖은 원 위로 자르고, 데드존 안은 0,
  * 데드존 밖은 0부터 다시 늘려 살짝 밀어도 천천히 움직이게
@@ -27,6 +30,8 @@ export class WalkStick {
   readonly el: HTMLElement;
   private readonly knob: HTMLElement;
   private active: number | null = null;
+  /** 걷는 중(손가락 기기) — 자리가 모자라 숨은 동안에도 참(place) */
+  private on = false;
 
   /**
    * onHidden(295차): 탭이 숨을 때(아래 숨김 듣기 — 앱이 미룬 저장을 곧바로 쓴다, 새 듣개 없이).
@@ -106,6 +111,33 @@ export class WalkStick {
 
   setVisible(on: boolean): void {
     if (!on && this.active !== null) this.release();
+    this.on = on;
     this.el.hidden = !on;
+  }
+
+  /**
+   * 카메라 띠 위에 둔다(띠 높이는 화면 폭·글 줄 수에 따라 다르다 — 글을 바꾼 뒤에 잰다). 544차: 장면 탭 아래로 자리가 모자라면
+   * 넓고 낮은 화면(휴대폰 가로)은 띠를 오른쪽으로 비켜 그 왼쪽에(beside), 좁은 화면(시트를 올림)은 띠의 안내 글을 접고(tight) 남은 높이만큼 줄인다.
+   * 그래도 64px이 안 되면 숨긴다(시트를 내리면 다시 보임). 전에는 휴대폰 가로와 360×640의 시트에서 조이스틱이 장면 탭을 덮어 탭을 누를 수 없었다
+   */
+  place(bar: HTMLElement, tabs: HTMLElement): void {
+    bar.classList.remove('beside', 'tight');
+    const stage = this.el.parentElement;
+    if (!this.on || !stage) return;
+    const above = (): number => (bar.hidden ? 0 : bar.offsetHeight) + 22;
+    const room = stage.clientHeight - (tabs.hidden ? 0 : tabs.offsetTop + tabs.offsetHeight) - 8;
+    let bottom = above();
+    let size = STICK_PX;
+    if (stage.clientHeight) {
+      if (!bar.hidden && room - bottom < size) {
+        const beside = stage.clientWidth >= 500;
+        bar.classList.add(beside ? 'beside' : 'tight');
+        bottom = beside ? 10 : above();
+      }
+      size = Math.min(size, room - bottom);
+    }
+    if (size < 64 && this.active !== null) this.release();
+    this.el.hidden = size < 64;
+    Object.assign(this.el.style, { bottom: `${bottom}px`, width: `${size}px`, height: `${size}px` });
   }
 }

@@ -337,6 +337,9 @@ describe('278차: 브라우저 인쇄 견딤 — 실제 앱', () => {
     // 인쇄 쪽 머리는 제 색(#333) 그대로
     const cap = RULES.find((r) => r.media.some((q) => q.trim() === 'print') && r.sels.includes('.print-cap'));
     expect.soft(cap?.body, '인쇄 쪽 머리 색').toMatch(/color:\s*#333;/);
+    // 544차: 배경까지 찍을 때 인쇄 쪽의 빈자리는 앱 바탕색이 아니라 흰 종이(인쇄 쪽이 있을 때만 — 브라우저 인쇄는 화면 그대로)
+    const paper = RULES.find((r) => r.media.some((q) => q.trim() === 'print') && r.sels.includes('body:has(> .print-sheet)'));
+    expect.soft([paper?.sels, paper?.body.trim()], '인쇄 쪽 바탕').toEqual([['html:has(> body > .print-sheet)', 'body:has(> .print-sheet)'], 'background: #fff;']);
     expect(differ, '(다) 인쇄에서 밝은 테마와 다른 토큰').toEqual([]);
   });
 

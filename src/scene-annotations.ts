@@ -249,27 +249,39 @@ export function xfPlane(m: ArrayLike<number>, plane: readonly number[]): [number
  * SketchUp은 단면 평면의 기호(세 글자까지)를 모형 창의 단면 표시에 보인다(검색 요지 — SketchUp 블로그 「Five things you need to know about Section Planes in
  * SketchUp Pro」, C API SUSectionPlaneRef·Ruby API SectionPlane 설명). 정확한 자리는 근거가 없어 이 기호 그림의 화살 끝으로 정했다(결정 2026-12-17 — 원칙: 읽은 글은 보인다)
  */
-export function sectionSymbolLabels(center: Vec3, n: Vec3, size: number): [Vec3, Vec3] | null {
+export function sectionSymbolLabels(center: Vec3, n: Vec3, size: number, half?: readonly Vec3[]): [Vec3, Vec3] | null {
   if (!(size > 0)) return null;
-  const u = perpendicular(n);
+  const u = sectionSides(n, size, half)[0];
   // sectionSymbol의 화살 길이(size × 0.35)의 1.5배 — 화살촉 너머
   const out = mulS(n, size * 0.35 * 1.5);
-  return [add(add(center, mulS(u, -size)), out), add(add(center, mulS(u, size)), out)];
+  return [add(sub(center, u), out), add(add(center, u), out)];
 }
 
-/** 단면 기호: 평면 위 center를 가운데로 한 반 크기 size의 사각형과 남는 쪽(+법선)을 가리키는 화살 둘 */
-export function sectionSymbol(out: number[], center: Vec3, n: Vec3, size: number): void {
-  if (!(size > 0)) return;
+/**
+ * 544차: 단면 기호 사각형의 두 변(가운데에서 변 가운데까지의 벡터 — 화살과 기호 글을 서로 떨어지게 두려고 긴 변부터). 묶음 상자(half = 상자 축마다 반 길이 벡터)를 평면에 옮긴 폭에 여유(반 대각선 size의 1/10)를 더한다.
+ * SketchUp은 단면 평면을 그 묶음의 형상을 모두 감싸는 크기로 그린다(공식 포럼 "Section Plane size" 2020-12-10 — README 「화면 맞춤 범위」). 전에는 한 변이 상자 대각선인
+ * 정사각형이라 긴 모형의 앞·위 보기에서 모형 높이의 몇 배로 화면 밖까지 나갔다. 상자를 모르면(half 없음) 전처럼 정사각형
+ */
+function sectionSides(n: Vec3, size: number, half?: readonly Vec3[]): [Vec3, Vec3] {
+  const side = (a: Vec3): Vec3 => mulS(a, half ? half.reduce((s, h) => s + Math.abs(dot(h, a)), size * 0.1) : size);
   const u = perpendicular(n);
-  const v = cross(n, u);
-  const corner = (a: number, b: number): Vec3 => add(center, add(mulS(u, a * size), mulS(v, b * size)));
+  const a = side(u);
+  const b = side(cross(n, u));
+  return dot(b, b) > dot(a, a) ? [b, a] : [a, b];
+}
+
+/** 단면 기호: 평면 위 center를 가운데로 한 사각형(sectionSides)과 남는 쪽(+법선)을 가리키는 화살 둘(길이는 묶음 상자의 반 대각선 size의 0.35배) */
+export function sectionSymbol(out: number[], center: Vec3, n: Vec3, size: number, half?: readonly Vec3[]): void {
+  if (!(size > 0)) return;
+  const [u, v] = sectionSides(n, size, half);
+  const corner = (a: number, b: number): Vec3 => add(center, add(mulS(u, a), mulS(v, b)));
   const q = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
   for (let i = 0; i < 4; i++) seg(out, q[i]!, q[(i + 1) % 4]!);
   const shaft = size * 0.35;
   for (const side of [-1, 1]) {
-    const base = add(center, mulS(u, side * size));
+    const base = add(center, mulS(u, side));
     const tip = add(base, mulS(n, shaft));
     seg(out, base, tip);
-    endMark(out, tip, n, u, 'open', shaft * 0.35);
+    endMark(out, tip, n, unit(u)!, 'open', shaft * 0.35);
   }
 }

@@ -284,6 +284,8 @@ const SPACING: Readonly<Record<string, Cell>> = {
     ],
     text: '건너뛰기 링크 1화소 자름(초점이 없을 때)',
   },
+  // 544차: 구성 나무 줄의 「숨김」 배지 — 이름이 다 줄어든 뒤에만 준다(최소 글꼴 20px·긴 언어). 온 뜻은 배지 풀이(title)
+  '.trow .chip': { row: 102, way: 'alt', alt: [['infotab.ts', /hiddenInModel \? chip\('숨김', '모형에서 숨긴 항목/]], text: '나무 줄 「숨김」 배지' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -300,10 +302,10 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     expect(keys.filter((k) => !(k in SPACING)).sort()).toEqual([]);
     expect(Object.keys(SPACING).filter((k) => !keys.includes(k)).sort()).toEqual([]);
     // 줄 번호는 progress.md 표 1~98에서 고친 두 줄(19·26)을 뺀 것과 276차 99(장면 카드 이름 칸), 셈이 비지 않음(판정 여섯 꼴이 모두 있음).
-    // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크)
+    // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 101 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 102 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
@@ -346,6 +348,16 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     const lost: string[] = [];
     for (const [k, c] of cellsOf('alt')) for (const [file, code] of c.alt) if (!code.test(src(file))) lost.push(`${c.row} ${k} — ${file} ${code.source.slice(0, 60)}`);
     expect(lost).toEqual([]);
+  });
+
+  it('544차 나무 줄: 이름이 먼저 다 줄고(0까지) 그래도 넘칠 때만 「숨김」 배지가 준다 — 전에는 배지가 줄지 않아 구성 탭이 가로로 굴려졌다(최소 글꼴 20px·독일어)', () => {
+    for (const m of FORMS) {
+      const name = decls(m, '.prow .name', '.trow .name');
+      const chip = decls(m, '.chip', '.trow .chip');
+      expect([name.get('min-width'), chip.get('min-width'), chip.get('white-space')], m.name).toEqual(['0', '0', 'nowrap']);
+      expect(Number(chip.get('flex-shrink')), m.name).toBeGreaterThan(0);
+      expect(Number(name.get('flex-shrink')), m.name).toBeGreaterThanOrEqual(100 * Number(chip.get('flex-shrink')));
+    }
   });
 
   it('패널 줄 이름 칸(.prow .name)은 앱 코드 8곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {

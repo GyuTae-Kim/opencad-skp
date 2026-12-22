@@ -1519,8 +1519,8 @@ describe('519차: 그룹 안 단면의 기호 글 — 그룹을 숨기는 길마
     await show(createDoc('grpsec519.skp', bytes.length, { scene: skpToScene(bytes, { name: 'grpsec519.skp', outline: true }), ms: 1 }));
     tab('outline').click();
     await settle();
-    // 해석기: 기호 자리는 놓인 자리(세계 좌표 — G는 (200, 0) 옆, K는 인스턴스마다)
-    expect((a.doc!.sectionPlanesRaw as { symbol: string; symbolAt: number[][] }[]).map((p) => `${p.symbol}@${Math.round(p.symbolAt[0]![0]!)},${Math.round(p.symbolAt[0]![1]!)}`)).toEqual(['G@209,5', 'K@5,209', 'K@55,209']);
+    // 해석기: 기호 자리는 놓인 자리(세계 좌표 — G는 (200, 0) 옆, K는 인스턴스마다). 544차부터 기호 사각형의 긴 변 끝(판 한 변 10 + 여유 0.7씩)
+    expect((a.doc!.sectionPlanesRaw as { symbol: string; symbolAt: number[][] }[]).map((p) => `${p.symbol}@${Math.round(p.symbolAt[0]![0]!)},${Math.round(p.symbolAt[0]![1]!)}`)).toEqual(['G@209,11', 'K@-1,209', 'K@49,209']);
     const all = 'GGKKKK · 선분 2 · 그림 GGKKKK · 넣기 끔 GGKKKK';
     const noG = 'KKKK · 선분 1 · 그림 KKKK · 넣기 끔 KKKK';
     const seen: [string, string][] = [['처음', await look()]];

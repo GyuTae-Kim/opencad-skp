@@ -102,11 +102,12 @@ describe('주석 펼치기', () => {
     expect(d1!.textPoint).toEqual([101, 0, 0]);
     // 단면: 세계 평면, 기호 크기 = 묶음 범위 대각선의 반
     // 518차: 기호 글(symbol)·그 자리 둘(기호 화살 끝 너머 — 남는 쪽 +x로 화살 길이 size × 0.35의 1.5배)·기호 선분과 같은 노드
+    // 544차: 자리는 상자를 평면에 옮긴 변 위 — 긴 변(y 0~10 + 여유 = 반 대각선의 1/10)의 두 끝
     const S = Math.hypot(10, 10) / 2;
     const [{ symbolAt, ...sp0 }] = p.sectionPlanes!;
     expect(sp0).toEqual({ name: 'Cut A', plane: [1, 0, 0, -5], active: true, tag: 'Layer0', hidden: false, node: -1, size: S, symbol: 'A', symbolNode: -1 });
-    close(symbolAt![0], [5 + S * 0.525, 5, -S]);
-    close(symbolAt![1], [5 + S * 0.525, 5, S]);
+    close(symbolAt![0], [5 + S * 0.525, 10 + S * 0.1, 0]);
+    close(symbolAt![1], [5 + S * 0.525, -S * 0.1, 0]);
     expect(p.sectionPids).toEqual([500]);
 
     const items = p.annotationItems!;

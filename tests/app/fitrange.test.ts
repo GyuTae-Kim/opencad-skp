@@ -275,15 +275,16 @@ describe('단면 기호는 화면 맞춤에서 뺀다(543차)', () => {
     expect(sec.length).toBe(1);
     const symbol = s.lines.find((l) => l.id === sec[0])!;
     expect(symbol.fit).toBe(false);
-    // 기호는 모형 범위 대각선 크기의 사각형 — 납작한 판(z 0)보다 위아래로 훨씬 크다
-    const z = [...symbol.positions].filter((_, i) => i % 3 === 2);
-    expect(Math.max(...z)).toBeGreaterThan(40);
+    // 기호는 묶음 상자(100 × 10 × 0 — x는 단면 법선)를 평면에 옮긴 사각형 + 여유(반 대각선의 1/10, 544차) — 납작한 판(z 0)보다 위아래로 크다
+    const pad = Math.hypot(90, 10) / 20;
+    const z = [...symbol.positions].slice(0, 24).filter((_, i) => i % 3 === 2);
+    expect(Math.max(...z)).toBeCloseTo(pad, 4);
     const v = view(s);
     const ref = view({ ...s, lines: s.lines.filter((l) => l.id !== sec[0]) });
     sameBox(v.fitBounds, ref.fitBounds);
     close(fitCam(v), fitCam(ref));
     expect(Math.max(Math.abs(v.fitBounds.min[2]), Math.abs(v.fitBounds.max[2]))).toBeLessThan(1);
-    expect(at(v).visibleBox().max[2]).toBeGreaterThan(40);
+    expect(at(v).visibleBox().max[2]).toBeGreaterThanOrEqual(pad - 1e-4);
     // 고른 기호(사각형과 화살)는 제 가운데로 맞춘다
     void v.fitItems([sec[0]!], false);
     const x = [...symbol.positions].filter((_, i) => i % 3 === 0);
@@ -299,5 +300,50 @@ describe('단면 기호는 화면 맞춤에서 뺀다(543차)', () => {
     const shown = fitCam(v).distance;
     for (const id of sec) v.setItemVisible(id, false);
     expect(shown).toBeCloseTo(fitCam(v).distance, 6);
+  });
+});
+
+describe('단면 기호 사각형은 묶음 상자를 평면에 옮긴 크기(544차)', () => {
+  /** 기호 선분 첫 넷(사각형) — 가운데와 두 변의 반 길이 */
+  function rect(p: ArrayLike<number>, at = 0): { c: number[]; half: number[]; corners: number[][] } {
+    const corners = [0, 1, 2, 3].map((i) => [0, 1, 2].map((k) => p[at + i * 6 + k]!));
+    const len = (a: number[], b: number[]): number => Math.hypot(...a.map((x, k) => x - b[k]!));
+    return { corners, c: [0, 1, 2].map((k) => (corners[0]![k]! + corners[2]![k]!) / 2), half: [len(corners[0]!, corners[1]!) / 2, len(corners[1]!, corners[2]!) / 2].sort((a, b) => a - b) };
+  }
+
+  it('예제 집: 사각형은 모든 형상을 평면에 옮긴 폭에 여유를 더한 직사각형(전에는 한 변이 상자 대각선인 정사각형 — 집 높이의 몇 배)', () => {
+    const s = skpToScene(sampleSkpBytes(undefined, (x) => x), { outline: true });
+    const plane = (s.meta as { sectionPlanes: { plane: number[]; size: number }[] }).sectionPlanes[0]!;
+    expect(plane.plane.slice(0, 3).map((x) => Math.abs(x)), '집 단면은 x축에 곧은 면').toEqual([1, 0, 0]);
+    const r = rect(s.lines.find((l) => l.id === sectionIdsOf(s)[0])!.positions);
+    const { min, max } = s.bounds!;
+    const pad = plane.size * 0.1;
+    const want = [(max[1] - min[1]) / 2 + pad, (max[2] - min[2]) / 2 + pad].sort((a, b) => a - b);
+    // 묶음 상자는 숨긴 형상도 세어(SketchUp 포럼 글과 같음) 장면 범위보다 작지 않고, 전 크기(한 변의 반 = size)보다는 뚜렷이 작다
+    r.half.forEach((h, i) => expect(h).toBeGreaterThanOrEqual(want[i]! - 1e-3));
+    expect(r.half[0]!).toBeLessThan(plane.size * 0.6);
+    expect(r.half[1]!).toBeLessThan(plane.size);
+  });
+
+  it('돌려 놓은 그룹 안 단면은 그 그룹의 축으로 잰다(세계 축 상자를 옮기면 45° 돌린 그룹에서 두 배로 부푼다)', () => {
+    const c = Math.SQRT1_2;
+    // 한 변 10인치 판(z 0)을 x = 5에서 자르는 단면 — 평면에 옮기면 10 × 0
+    const of = (xform: number[]): ReturnType<typeof rect> => {
+      const spec: MfcSpec = {
+        schemas: 'v15',
+        definitions: [{ name: '판', entities: squareEntities({ sections: [{ plane: [1, 0, 0, -5] }] }) }],
+        root: { instances: [{ def: 0, xform, name: '판' }] },
+      };
+      const s = skpToScene(mfcFile(spec), { outline: true });
+      return rect(s.lines.find((l) => l.id === sectionIdsOf(s)[0])!.positions);
+    };
+    const near = (got: number[], want: number[]): void => want.forEach((w, i) => expect(got[i]).toBeCloseTo(w, 4));
+    const flat = of(move13(0, 0, 0));
+    near(flat.c, [5, 5, 0]);
+    near(flat.half, [Math.hypot(10, 10) / 20, 5 + Math.hypot(10, 10) / 20]);
+    // z축으로 45° 돌림(행 우선 13칸) — 여유의 기준(세계 상자 반 대각선)만 10으로 커지고 판 폭은 그대로 5
+    const turned = of([c, -c, 0, c, c, 0, 0, 0, 1, 0, 0, 0, 1]);
+    near(turned.c, [0, 10 * c, 0]);
+    near(turned.half, [1, 6]);
   });
 });

@@ -248,7 +248,7 @@ export interface SkpSectionPlaneMeta {
   hidden: boolean;
   /** 이 단면이 든 배치의 노드(-1 = 모형 단면 = 모형 전체를 자른다). 노드 단면은 그 노드 안쪽만 자른다 */
   node: number;
-  /** 기호 사각형 반 크기(장면 단위) — 기호 선분은 annotationItems.sectionPlanes */
+  /** 단면이 든 묶음 상자의 반 대각선(장면 단위 — 기호 화살 길이의 기준, 544차부터 기호 사각형은 그 상자를 평면에 옮긴 크기). 기호 선분은 annotationItems.sectionPlanes */
   size: number;
   /** 518차: 기호 글(SketchUp 2018+ 단면 평면의 「기호」 — 2018 전 파일은 SketchUp처럼 번호). 기호 선분을 그리는 단면만, 비면 없음 */
   symbol?: string;
