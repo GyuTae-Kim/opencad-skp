@@ -61,6 +61,8 @@ describe('405차 — 파일 크기 배열의 펼침 인자', () => {
       ['src/index.ts', 'warnings.push(...model.warnings)', '해석 경고는 Map<글, 수>로 거른 글 가짓수(model.ts·mfcmodel.ts)'],
       ['src/index.ts', 'warnings.push(...parts.warnings)', '장면 짓기 경고는 가짓수마다 한 줄'],
       ['src/app/infotab.ts', 'Math.max(...size)', '크기 3'],
+      ['src/convert/glbjob.ts', 'Math.max(...bmps.map((b) => b?.width ?? 0))', '거칠기·금속 그림 둘(559차)'],
+      ['src/convert/glbjob.ts', 'Math.max(...bmps.map((b) => b?.height ?? 0))', '거칠기·금속 그림 둘(559차)'],
       ['src/app/measure.ts', 'Math.min(...rs.map((r) => r.bottom))', '화면 사각형 몇 개'],
       ['src/app/measure.ts', 'out.push(...coverRects(box, [menu.getBoundingClientRect()]))', '화면 사각형 몇 개'],
       ['src/app/measure.ts', 'rects.push(...covers())', '화면 사각형 몇 개'],

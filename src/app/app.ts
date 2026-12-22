@@ -23,6 +23,7 @@ import { ParseClient } from './client';
 // 글·치수 라벨은 코어 입구와 함께 받는다(core.ts annotating — 57차) — 여기서는 형만
 import type { AnnotationLabels } from './annotations';
 import type { ExportDialog, ExportContext } from './exporter';
+import type { MeshDialog } from './exportmesh';
 import { edgeGeometry } from './faces';
 import { copyText } from './clipboard';
 import { HISTORY_LIMIT, HISTORY_SETTLE_MS, ViewHistory } from './history';
@@ -133,11 +134,6 @@ import { bidiEdges, fileText, isAppName, isolateText, mix, plainText, type FileT
 export const APP_TITLE = 'OpenCAD SketchUp 뷰어';
 const TOOLS_URL = 'https://gyutae-kim.github.io/opencad';
 const REPO_URL = 'https://github.com/GyuTae-Kim/opencad-skp';
-/**
- * 유입 ④-2: 공유용 HTML로 저장에 쓰려고 연 원본 파일(Blob)을 문서에 쥐는 크기 한도 — 공용 모듈의 원본 한도(share-html SHARE_HTML_MAX_BYTES, 200 MiB)와 같다
- * (그보다 큰 파일은 공유용 HTML로 만들 수 없어 쥐지 않는다 — 주소로 받은 큰 파일의 메모리를 문서가 사는 동안 붙잡지 않게. 시험이 두 값이 같은지 본다)
- */
-const SHARE_KEEP_BYTES = 200 * 1024 * 1024;
 /** 이보다 좁으면 패널이 아래 시트가 된다(styles.css와 같은 값) */
 export const NARROW_WIDTH = 760;
 const NARROW_MQ = `(max-width: ${NARROW_WIDTH - 0.02}px)`;
@@ -416,6 +412,8 @@ export class SkpViewerApp implements PanelHost {
   /** 그림 저장 창(처음 열 때 조각을 받아 만든다 — 44차, 첫 화면 JS에서 뺐다)·받는 중인지·창을 붙일 3D 보기 자리 */
   private exportDialog: ExportDialog | null = null;
   private exportLoading = false;
+  /** 559차: 3D 파일 저장 창(처음 열 때 조각을 받아 만든다) */
+  private meshDialog: MeshDialog | null = null;
   /** 유입 ④-2: 공유용 HTML을 만드는 중(조각 받기·압축 — 거듭 누름은 버린다) */
   private shareSaving = false;
   /** 유입 ⑤: 처음 화면 카드(위챗 알림 띠 자리)·위챗 안에서만 받은 공용 위챗 모듈·놓은 띠(닫으면 떼어짐) */
@@ -1562,8 +1560,9 @@ export class SkpViewerApp implements PanelHost {
       const doc = createDoc(name, size, res, { makeUrl: (b, mime) => URL.createObjectURL(new Blob([b as BlobPart], { type: mime })) });
       // 유입 ④-1: 주소로 받은 파일은 그 주소를 둔다(정보 탭 「링크 복사」 — 끌어 놓기·고르기·최근 문서로 연 파일은 주소가 없다)
       if (url) doc.url = url;
-      // 유입 ④-2: 연 원본 파일 그대로(고른·놓은 파일·최근 문서·주소로 받은 파일·예제 — 정보 탭 「공유용 HTML로 저장」). 공유 한도보다 크면 쥐지 않는다
-      if (size <= SHARE_KEEP_BYTES) doc.source = file;
+      // 유입 ④-2: 연 원본 파일 그대로(고른·놓은 파일·최근 문서·주소로 받은 파일·예제 — 정보 탭 「공유용 HTML로 저장」, 559차 「3D 파일 저장」).
+      // 559차: 크기를 가리지 않는다 — 전에는 공유 한도(200 MiB)보다 크면 쥐지 않았다(그 한도는 공유 조각이 크기로 알린다)
+      doc.source = file;
       // 파일 내용 지문(SHA-256 — 안내를 파일별로 기억하는 열쇠): 워커가 결과를 보낸 뒤 파일을 덩이씩 읽으며 구해 보낸다(못 구하면 null)
       this.docPrint = res.print ?? null;
       this.uploadSeq = seq;
@@ -1631,6 +1630,7 @@ export class SkpViewerApp implements PanelHost {
     this.closeNotice();
     this.stopSlideshow();
     this.exportDialog?.close();
+    this.meshDialog?.close();
     // 483차: 주소의 ?open= 링크 파일이 아닌 문서로 바꾸면 주소에서 ?open을 뺀다(MDN replaceState — 지금 기록 항목의 주소를 지금 상태로; 전에는 새로 고침이 링크 파일을 다시 열었다)
     // 484차: 예제 열기로 연 문서가 아니면 ?sample도 함께 뺀다(같은 꼴 — 전에는 새로 고침이 예제를 다시 만들어 열었다; 예제를 다시 열면·열기가 실패하면 그대로)
     const link = parseLaunch(location.search, document.baseURI);
@@ -3881,6 +3881,7 @@ export class SkpViewerApp implements PanelHost {
     if (x?.isOpen) x.close();
     else if (x) {
       this.closeMenu();
+      this.meshDialog?.close();
       x.open();
     } else if (!this.exportLoading && this.stageEl) {
       // 처음: 그림 저장 조각을 받아 창을 만든다(오프라인 앱은 서비스 워커가 미리 담아 둔다)
@@ -3899,6 +3900,33 @@ export class SkpViewerApp implements PanelHost {
           (e: unknown) => this.loadFailed('그림 저장', () => this.savePng(), e),
         )
         .finally(() => (this.exportLoading = false));
+    }
+  }
+
+  /** 559차: 3D 파일 저장 창(STL·OBJ·GLB — 화면에 보이는 것만·고른 것만). 그림 저장 창과 한 자리라 하나만 띄운다 */
+  saveMesh(): void {
+    const x = this.meshDialog;
+    if (!this.doc || !this.stageEl) return;
+    if (x?.isOpen) x.close();
+    else if (x) {
+      this.closeMenu();
+      this.exportDialog?.close();
+      x.open();
+    } else {
+      const stage = this.stageEl;
+      void import('./exportmesh').then(
+        (m) => {
+          this.loadDone('3D 파일 저장');
+          // 받는 사이 또 눌렀으면 창은 하나, 이미 열려 있다
+          if (this.meshDialog) return;
+          this.meshDialog = new m.MeshDialog(
+            { doc: () => this.doc, home: () => this.viewer?.canvas, notify: (e) => this.showNotice('error', '3D 파일을 저장하지 못했습니다', e), track: (f) => f !== 'glb' && trackExport(f) },
+            stage,
+          );
+          this.saveMesh();
+        },
+        (e: unknown) => this.loadFailed('3D 파일 저장', () => this.saveMesh(), e),
+      );
     }
   }
 
@@ -4968,14 +4996,15 @@ export class SkpViewerApp implements PanelHost {
   }
 
   /** 558차: 구성 탭 정의 표의 「CSV 받기」 — 컴포넌트 목록(정의·개수·크기·태그·재질)을 CSV로 내려받는다(partscsv.ts는 누를 때 받는다). 저장이 끝나면 방문 통계 내보내기(csv) */
-  saveParts(rows: () => PartRow[]): void {
+  saveParts(rows: (() => PartRow[]) | null): void {
     const d = this.doc;
     if (!d) return;
     void import('./partscsv').then(
       (m) => {
         this.loadDone('CSV');
         try {
-          m.savePartsCsv(d, rows());
+          if (rows) m.savePartsCsv(d, rows());
+          else m.saveMaterialsCsv(d);
           trackExport('csv');
         } catch (e) {
           this.showNotice('error', 'CSV를 저장하지 못했습니다', errorParts(e));

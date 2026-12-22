@@ -68,6 +68,8 @@ const LATE: Record<string, string> = {
   'src/app/app.ts ./sharehtml': '공유용 HTML — loadFailed',
   // 558차: 컴포넌트 목록 CSV(구성 탭 「CSV 받기」 — 누를 때 받음)
   'src/app/app.ts ./partscsv': 'CSV — loadFailed',
+  // 559차: 3D 파일 저장 창(정보 탭·보기 설정 메뉴에서 처음 열 때 받음)
+  'src/app/app.ts ./exportmesh': '3D 파일 저장 — loadFailed',
   // 558차: GLB 쓰기(변환 쪽에서 GLB를 고른 때만 해석 워커가 받음)
   'src/worker/parse.worker.ts ../convert/glbjob': 'GLB 쓰기 — 그 파일 줄에 「변환 기능을 받지 못했습니다」(rules.ts meshFailure isChunkLoadError — 다시 변환하면 다시 받음)',
   // 유입 ⑤: 위챗 안 브라우저 알림 띠(위챗일 때만 받음) — 받지 못하면 띠 없이(꾸밈 — 보기·열기는 그대로)

@@ -177,7 +177,8 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
     // (508차 +1: 태그가 꺼진 것을 분리해서 보기 — 어느 태그를 켜면 보이는지, 2점 투시 거절과 같은 가벼운 안내)
     // (527차 −1: 「파일이 너무 큽니다」 — 크기로 거절하지 않게 되어 뺌, light 셈 그대로)
     // (558차 +1: 컴포넌트 목록 CSV를 저장하지 못함 — 사용자가 누른 일의 결과라 무거운 글, light 셈 그대로)
-    expect(app.match(/this\.showNotice\(/g)).toHaveLength(26);
+    // (559차 +1: 3D 파일을 저장하지 못함 — 사용자가 누른 일의 결과라 무거운 글, light 셈 그대로)
+    expect(app.match(/this\.showNotice\(/g)).toHaveLength(27);
     // (252차: 언어 사전이면 이름 조각의 언어 — 넷째 인자가 언어 코드, WCAG 3.1.2. 313차: 글 칸은 연결이 끊겼으면 그 까닭 — offlineText, 연결됐으면 전처럼 빈 글)
     expect(app).toMatch(/\n {4}this\.showNotice\('error', loadFailText\(name, key === name \? undefined : key\), offlineText\(\)\);\n/);
     expect(app.match(/this\.showNotice\([^\n]*, (?:true|kind === 'info')\)/g)).toHaveLength(7);

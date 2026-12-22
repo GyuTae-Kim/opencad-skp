@@ -15,7 +15,11 @@ import { plainText } from '../../src/app/filetext';
 import { sceneToGlbFile } from '../../src/convert/glbjob';
 import { sceneToMeshFile } from '../../src/convert/meshjob';
 import { skpFileToScene } from '../../src/index';
+import { createDoc, type Selection, type SkpDoc } from '../../src/app/doc';
+import { exportScope } from '../../src/app/exportparts';
+import type { MeshScope } from '../../src/app/protocol';
 import type { SkpMaterialStat } from '../../src/scene';
+import { pngRgb } from '../build';
 import { IMAGE, mfcOf, vffOf, type Ents, type Model, type V } from '../twowriters';
 
 const INCH = 0.0254;
@@ -24,7 +28,9 @@ const INCH = 0.0254;
 
 interface Material {
   name?: string;
-  pbrMetallicRoughness: { baseColorFactor?: number[]; baseColorTexture?: { index: number }; metallicFactor?: number; roughnessFactor?: number };
+  pbrMetallicRoughness: { baseColorFactor?: number[]; baseColorTexture?: { index: number }; metallicRoughnessTexture?: { index: number }; metallicFactor?: number; roughnessFactor?: number };
+  normalTexture?: { index: number; scale?: number };
+  occlusionTexture?: { index: number; strength?: number };
   alphaMode?: string;
   doubleSided?: boolean;
 }
@@ -33,7 +39,7 @@ interface Json {
   scene: number;
   scenes: { nodes?: number[] }[];
   nodes: { name?: string; mesh?: number; children?: number[]; matrix?: number[]; translation?: number[] }[];
-  meshes: { name?: string; primitives: { attributes: Record<string, number>; indices: number; material: number }[] }[];
+  meshes: { name?: string; primitives: { attributes: Record<string, number>; indices: number; material: number; mode?: number }[] }[];
   materials: Material[];
   accessors: { bufferView: number; componentType: number; count: number; type: string; min?: number[]; max?: number[] }[];
   bufferViews: { byteOffset: number; byteLength: number; target?: number }[];
@@ -49,10 +55,17 @@ interface Tri {
   mat: Material;
   node: string;
 }
+/** 모서리 선분(세계 좌표 m, Y가 위) */
+interface Seg {
+  p: [V, V];
+  mat: Material;
+  node: string;
+}
 interface Glb {
   json: Json;
   tris: Tri[];
-  image(material: Material): { mime: string; data: Uint8Array };
+  segs: Seg[];
+  image(material: Material, texture?: { index: number }): { mime: string; data: Uint8Array };
 }
 
 const mul = (a: readonly number[], b: readonly number[]): number[] => Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((s, k) => s + a[4 * k + (i % 4)]! * b[4 * (i >> 2) + k]!, 0));
@@ -89,6 +102,7 @@ function readGlb(data: ArrayBuffer): Glb {
     return { a, n, v: Array.from({ length: a.count * n }, (_, k) => dv[get](base + view.byteOffset + k * size, true)) };
   };
   const tris: Tri[] = [];
+  const segs: Seg[] = [];
   const seen = new Set<number>();
   const walk = (i: number, up: readonly number[]): void => {
     // 나무: 노드는 한 번만 쓰인다
@@ -112,13 +126,20 @@ function readGlb(data: ArrayBuffer): Glb {
         const col = pos.v.filter((_, j) => j % 3 === k);
         expect([pos.a.min![k], pos.a.max![k]]).toEqual([Math.min(...col) + 0, Math.max(...col) + 0]);
       }
+      const mat = json.materials[p.material]!;
+      if (p.mode === 1) {
+        // LINES: 꼭짓점 수는 둘의 배수, 법선·색인·무늬 좌표 없음(빛을 받지 않음)
+        expect([pos.a.count % 2, Object.keys(p.attributes), p.indices]).toEqual([0, ['POSITION'], undefined]);
+        for (let k = 0; k < pos.a.count; k += 2) segs.push({ p: [at(pos.v, k), at(pos.v, k + 1)], mat, node: node.name ?? '' });
+        continue;
+      }
+      expect(p.mode).toBeUndefined();
       const nrm = p.attributes.NORMAL === undefined ? null : accessor(p.attributes.NORMAL);
       const uv = p.attributes.TEXCOORD_0 === undefined ? null : accessor(p.attributes.TEXCOORD_0);
       for (const o of [nrm, uv]) if (o) expect(o.a.count).toBe(pos.a.count);
       const idx = accessor(p.indices);
       expect([idx.a.count % 3, Math.max(...idx.v) < pos.a.count, idx.v.includes(idx.a.componentType === 5123 ? 0xffff : 0xffffffff)]).toEqual([0, true, false]);
-      const mat = json.materials[p.material]!;
-      expect(!!uv).toBe(!!mat.pbrMetallicRoughness.baseColorTexture);
+      expect(!!uv).toBe(!!(mat.pbrMetallicRoughness.baseColorTexture ?? mat.pbrMetallicRoughness.metallicRoughnessTexture ?? mat.normalTexture ?? mat.occlusionTexture));
       for (let t = 0; t < idx.v.length; t += 3) {
         // 행렬식이 음수면 시계 방향이 앞이다 — 뒤집어 늘 반시계로 적는다
         const c = d < 0 ? [idx.v[t]!, idx.v[t + 2]!, idx.v[t + 1]!] : idx.v.slice(t, t + 3);
@@ -144,8 +165,9 @@ function readGlb(data: ArrayBuffer): Glb {
   return {
     json,
     tris,
-    image(material) {
-      const im = json.images![json.textures![material.pbrMetallicRoughness.baseColorTexture!.index]!.source]!;
+    segs,
+    image(material, texture = material.pbrMetallicRoughness.baseColorTexture) {
+      const im = json.images![json.textures![texture!.index]!.source]!;
       const v = json.bufferViews[im.bufferView]!;
       return { mime: im.mimeType, data: new Uint8Array(data, base + v.byteOffset, v.byteLength) };
     },
@@ -468,5 +490,213 @@ describe('558차: STL·OBJ는 그대로', () => {
     expect(json.materials.every((m) => names.has(m.name!))).toBe(true);
     // 앞뒤 재질이 다른 면은 뒷면 삼각형이 더 있다
     expect(sameAsStl(tris, stl)).toBe(tris.length - stl.length);
+  });
+});
+
+// ───────────────────────── 559차: 고른 범위·모서리 선·재질 그림 ─────────────────────────
+
+/** 앱이 연 문서와, 그 화면에서 고른 범위로 만든 GLB */
+const docOf = async (bytes: Uint8Array): Promise<SkpDoc> => createDoc('m.skp', bytes.length, { scene: (await skpFileToScene(new Blob([bytes as BlobPart]), { name: 'm.skp', outline: true, extras: true, smooth: true })).scene, ms: 1 });
+async function glbScoped(bytes: Uint8Array, scope: MeshScope) {
+  const r = await sceneToGlbFile(await sceneOf(bytes), 'm.skp', undefined, ['기본 재질', '재질 {0}', 'Edge'], scope);
+  return { r, ...readGlb(r.data) };
+}
+
+describe('559차: 모서리 선(LINES)', () => {
+  /** sRGB 성분 → 선형(손셈) */
+  const lin = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const model: Model = {
+    defs: [{ name: '쐐기', kind: 'component', ents: wedge(undefined, { edge: (a, b) => (a === 1 && b === 2 ? { soft: true } : a === 0 && b === 3 ? { hidden: true } : {}) }) }],
+    root: {
+      ...quad(10, 10, {}, -5),
+      insts: [
+        { kind: 'component', def: 0, m: T(100, 0, 0), name: '하나' },
+        { kind: 'component', def: 0, m: T(0, 200, 0, [-2, 0, 0, 0, 1, 0, 0, 0, 1]), name: '거울' },
+      ],
+    },
+  };
+  const length = (list: Seg[]): number => list.reduce((n, { p: [a, b] }) => n + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), 0) / INCH;
+
+  it.each(FORMATS)('%s: 고르면 노드마다 보통 모서리만 선으로 — 자리·길이가 손셈과 같고, 한 정의의 선은 한 번만 적고, 삼각형은 넣지 않은 때와 같다', async (_, of) => {
+    const bytes = of(model);
+    const d = await docOf(bytes);
+    const plain = await glbScoped(bytes, exportScope(d, { pictures: true, edges: false }));
+    expect([plain.segs.length, plain.r.segments, plain.r.triangles]).toEqual([0, undefined, 10]);
+    const { r, json, segs, tris } = await glbScoped(bytes, exportScope(d, { pictures: true, edges: true }));
+    // 쐐기의 모서리 여섯에서 부드러운 것(1-2)·숨긴 것(0-3)을 뺀 넷 × 둘, 바로 놓인 사각형 넷
+    expect([r.segments, segs.length, r.triangles, r.hidden]).toEqual([12, 12, 10, undefined]);
+    expect(tris).toEqual(plain.tris);
+    // 하나: 10 + 20 + √(10²+30²) + √(20²+30²) = 97.679, 거울(x로 2배): 20 + 20 + √(20²+30²) + √(20²+30²)
+    expect(length(segs.filter((s) => s.node === '하나'))).toBeCloseTo(30 + Math.sqrt(1000) + Math.sqrt(1300), 3);
+    expect(length(segs.filter((s) => s.node === '거울'))).toBeCloseTo(40 + 2 * Math.sqrt(1300), 3);
+    // (110, 0, 0)–(100, 0, 0)인치 모서리의 자리
+    const has = (a: V, b: V): boolean => segs.some(({ p }) => (near(p[0], a, 1e-5) && near(p[1], b, 1e-5)) || (near(p[0], b, 1e-5) && near(p[1], a, 1e-5)));
+    expect([has(g(100, 0, 0), g(110, 0, 0)), has(g(0, 200, 0), g(-20, 200, 0)), has(g(0, 0, -5), g(10, 0, -5)), has(g(110, 0, 0), g(100, 20, 0))]).toEqual([true, true, true, false]);
+    // 색: 모서리 색 하나(선형), 무늬·금속 없음
+    const mats = new Set(segs.map((s) => s.mat));
+    expect(mats.size).toBe(1);
+    const [m] = mats;
+    expect([m!.name, m!.pbrMetallicRoughness.metallicFactor, m!.alphaMode]).toEqual(['Edge', 0, undefined]);
+    // 화면이 그리는 모서리 색: 2021 이후 꼴은 스타일이 없어 기본색 0.12, 2020 이하 꼴은 파일의 렌더링 설정이 품은 색
+    const [cr, cg, cb] = d.scene.lines.find((l) => l.id.startsWith('skp-edges-'))!.color!;
+    if (of === vffOf) expect([cr, cg, cb]).toEqual([0.12, 0.12, 0.12]);
+    expect(near(m!.pbrMetallicRoughness.baseColorFactor!, [lin(cr), lin(cg), lin(cb), 1], 1e-6)).toBe(true);
+    // 두 자리가 같은 그물(면과 선 모두)을 함께 쓴다
+    expect(json.meshes.map((x) => x.primitives.map((p) => p.mode ?? 4)).sort()).toEqual([[4, 1], [4, 1]]);
+  });
+
+  it.each(FORMATS)('%s: 부드러운 모서리와 숨긴 형상을 켜 두면 그 선도 들어가고, 모서리 하나만 고르면 그 선만 든 파일이 된다', async (_, of) => {
+    const bytes = of(model);
+    const d = await docOf(bytes);
+    d.showSoft = d.showHidden = true;
+    const all = await glbScoped(bytes, exportScope(d, { pictures: true, edges: true }));
+    expect([all.segs.length, new Set(all.segs.map((s) => s.mat)).size]).toEqual([16, 3]);
+    const item = d.scene.lines.findIndex((l) => l.id.startsWith('skp-edges-'));
+    const one = await glbScoped(bytes, exportScope(d, { sel: { kind: 'edge', item, seg: 0 }, pictures: true, edges: true }));
+    expect([one.r.triangles, one.r.segments, one.segs.length, one.tris.length]).toEqual([0, 1, 1, 0]);
+  });
+
+  it('재질별·축별 모서리 색(스타일)은 색마다 재질 하나로 나뉜다', async () => {
+    const scene = await sceneOf(vffOf(model));
+    // 해석기가 색을 단 묶음과 같은 꼴: 정점마다 rgba(두 끝이 같은 색)
+    const item = scene.lines.findIndex((l) => l.id.startsWith('skp-edges-'));
+    const l = scene.lines[item]!;
+    const n = l.positions.length / 6;
+    l.colors = Float32Array.from({ length: 8 * n }, (_, i) => (i % 4 === 3 ? 1 : (i >> 3) % 2 === i % 4 ? 1 : 0));
+    const triangles = scene.meshes.reduce((k, m) => k + m.indices!.length / 3, 0);
+    const r = await sceneToGlbFile(scene, 'm.skp', undefined, undefined, { parts: [[scene.meshes.length + item, null]], edges: true, hidden: 0, meshes: scene.meshes.length, triangles });
+    const { segs } = readGlb(r.data);
+    expect(segs.length).toBe(n);
+    expect([...new Set(segs.map((s) => s.mat.pbrMetallicRoughness.baseColorFactor!.join()))].sort()).toEqual(['0,1,0,1', '1,0,0,1']);
+  });
+
+  it('늘 카메라를 보는 것의 모서리(그물에 실림)도 그 노드에 들어간다 — 선으로만 그린 것도', async () => {
+    const bytes = vffOf({
+      defs: [
+        { name: '나무', kind: 'component', behavior: { faceCamera: true }, ents: { ...quad(10, 20), pts: [[0, 0, 0], [10, 0, 0], [10, 0, 20], [0, 0, 20]] } },
+        { name: '사람', kind: 'component', behavior: { faceCamera: true }, ents: { pts: [[0, 0, 0], [0, 0, 30]], loose: [[0, 1]] } },
+      ],
+      root: { insts: [{ kind: 'component', def: 0, m: T(0, 0, 0), name: '나무' }, { kind: 'component', def: 1, m: T(50, 0, 0), name: '사람' }] },
+    });
+    const d = await docOf(bytes);
+    const { segs, r } = await glbScoped(bytes, exportScope(d, { pictures: true, edges: true }));
+    expect([segs.filter((s) => s.node === '나무').length, segs.filter((s) => s.node === '사람').length, r.segments]).toEqual([4, 1, 5]);
+    expect(length(segs.filter((s) => s.node === '사람'))).toBeCloseTo(30, 4);
+    // 선으로만 그린 것을 골라도
+    const sel: Selection = { kind: 'definition', name: '사람' };
+    const only = await glbScoped(bytes, exportScope(d, { sel, pictures: true, edges: true }));
+    expect([only.segs.length, only.tris.length]).toEqual([1, 0]);
+  });
+});
+
+describe('559차: 숨긴 형상·다시 보인 개체의 재질', () => {
+  it.each(FORMATS)('%s: 「숨긴 형상 보기」·「숨긴 개체 보기」를 켜면 흐린 색이 아니라 파일의 재질 색·불투명도로 들어가고, 뺀 수는 그만큼 준다', async (_, of) => {
+    const bytes = of({
+      materials: [{ name: '파랑', rgb: [51, 102, 204] }, { name: '유리', rgb: [51, 102, 153], opacity: 0.4 }],
+      defs: [{ name: '쐐기', kind: 'component', ents: wedge(1) }],
+      root: { ...quad(10, 10, { hidden: true, mat: 0 }), insts: [{ kind: 'component', def: 0, m: T(50, 0, 0), name: '보임' }, { kind: 'component', def: 0, m: T(90, 0, 0), name: '숨김', hidden: true }] },
+    });
+    const d = await docOf(bytes);
+    const before = exportScope(d, { pictures: true, edges: false });
+    expect(before.hidden).toBe(6);
+    d.showHidden = true;
+    const faces = exportScope(d, { pictures: true, edges: false });
+    expect(faces.hidden).toBe(4);
+    d.showHiddenObjects = true;
+    const all = exportScope(d, { pictures: true, edges: false });
+    const { tris, r } = await glbScoped(bytes, all);
+    expect([tris.length, r.hidden]).toEqual([10, undefined]);
+    const loose = tris.filter((t) => t.node !== '보임' && t.node !== '숨김');
+    expect(loose.map((t) => [t.mat.name, t.mat.alphaMode, t.mat.pbrMetallicRoughness.baseColorFactor![3]])).toEqual([['파랑', undefined, 1], ['파랑', undefined, 1]]);
+    const glass = new Set(tris.filter((t) => t.node === '숨김' || t.node === '보임').map((t) => t.mat));
+    expect(glass.size).toBe(1);
+    expect(([...glass][0]!.pbrMetallicRoughness.baseColorFactor![3])).toBeCloseTo(0.4, 2);
+  });
+});
+
+describe('559차: 재질의 법선·거칠기·금속·가림 그림', () => {
+  const shade = (seed: number): Uint8Array => pngRgb(2, 2, (x, y) => [x * 50 + seed, y * 60 + seed, seed]);
+  const block = (inner: string): string => `    <mat:pbrMR xScale="10" yScale="10">\n${inner}    </mat:pbrMR>\n`;
+  const on = (o: { rough?: string; metal?: string; normal?: string; occ?: string; invert?: 0 | 1; style?: 0 | 1; rf?: number; mf?: number; ns?: number; os?: number }): string =>
+    block(
+      [
+        `<mat:enable_metalness>${o.metal || o.mf !== undefined ? 1 : 0}</mat:enable_metalness>`,
+        `<mat:enable_roughness>${o.rough || o.rf !== undefined ? 1 : 0}</mat:enable_roughness>`,
+        `<mat:roughness_texture_invert>${o.invert ?? 0}</mat:roughness_texture_invert>`,
+        `<mat:enable_normal>${o.normal ? 1 : 0}</mat:enable_normal>`,
+        `<mat:enable_occlusion>${o.occ ? 1 : 0}</mat:enable_occlusion>`,
+        ...([['metallic', o.metal], ['roughness', o.rough], ['normal', o.normal], ['occlusion', o.occ]] as const).flatMap(([k, f], i) => (f ? [`<mat:${k}_texture id="${i + 2}" path="./${f}" file_name="${f}"/>`] : [])),
+        `<mat:metallicFactor>${o.mf ?? 1}</mat:metallicFactor>`,
+        `<mat:roughnessFactor>${o.rf ?? 1}</mat:roughnessFactor>`,
+        `<mat:normalMapStyle>${o.style ?? 0}</mat:normalMapStyle>`,
+        `<mat:normalScale>${o.ns ?? 1}</mat:normalScale>`,
+        `<mat:occlusionStrength>${o.os ?? 1}</mat:occlusionStrength>`,
+      ].map((x) => `      ${x}\n`).join(''),
+    );
+  const model = (o: Parameters<typeof on>[0], images: [string, Uint8Array][]): Uint8Array =>
+    vffOf({ materials: [{ name: '금속판', rgb: [120, 120, 120], texture: { file: 'a.png', width: 10, height: 10, avg: [120, 120, 120] }, pbr: { xml: on(o), images } }], root: quad(10, 10, { mat: 0 }) });
+  /** 가짜 그림 풀기: 화소는 준 표(그림 크기 → 화소), 굳힌 것은 화소를 그대로 든 바이트 */
+  function fakeCanvas(pixels: (bytes: Uint8Array) => [number, number, number]): void {
+    vi.stubGlobal('createImageBitmap', async (b: Blob) => ({ width: 1, height: 1, rgb: pixels(new Uint8Array(await b.arrayBuffer())), close: () => undefined }));
+    vi.stubGlobal('OffscreenCanvas', class {
+      px = new Uint8ClampedArray(4);
+      constructor(public width: number, public height: number) {}
+      getContext() {
+        return {
+          clearRect: () => this.px.fill(0),
+          drawImage: (b: { rgb: number[] }) => this.px.set([...b.rgb, 255]),
+          getImageData: () => ({ data: this.px.slice() }),
+          putImageData: (d: { data: Uint8ClampedArray }) => this.px.set(d.data),
+        };
+      }
+      async convertToBlob() {
+        return new Blob([this.px as BlobPart]);
+      }
+    });
+  }
+
+  it('그대로 쓸 수 있는 그림은 파일의 바이트 그대로(OpenGL 꼴 법선·거칠기만 있는 재질·가림), 배율은 scale·strength·factor', async () => {
+    const [n, r, o] = [shade(2), shade(3), shade(4)];
+    const { tris, image, json } = await glbOf(model({ normal: 'n.png', rough: 'r.png', occ: 'o.png', rf: 0.6, ns: 0.5, os: 0.25 }, [['n.png', n], ['r.png', r], ['o.png', o]]));
+    const m = tris[0]!.mat;
+    expect([m.normalTexture!.scale, m.occlusionTexture!.strength, m.pbrMetallicRoughness.roughnessFactor, m.pbrMetallicRoughness.metallicFactor]).toEqual([0.5, 0.25, 0.6, 0]);
+    for (const [tex, want] of [[m.normalTexture, n], [m.pbrMetallicRoughness.metallicRoughnessTexture, r], [m.occlusionTexture, o]] as const) expect(Buffer.from(image(m, tex).data).equals(Buffer.from(want))).toBe(true);
+    expect([json.images!.length, !!m.pbrMetallicRoughness.baseColorTexture]).toEqual([4, true]);
+  });
+
+  it('거칠기와 금속이 한 그림이면(ORM) 한 번만 넣고, 금속 배율의 기본은 1', async () => {
+    const orm = shade(8);
+    const { tris, image, json } = await glbOf(model({ rough: 'rm.png', metal: 'rm.png' }, [['rm.png', orm]]));
+    const { metallicRoughnessTexture, metallicFactor, roughnessFactor } = tris[0]!.mat.pbrMetallicRoughness;
+    expect([metallicFactor, roughnessFactor, json.images!.length]).toEqual([1, undefined, 2]);
+    expect(Buffer.from(image(tris[0]!.mat, metallicRoughnessTexture).data).equals(Buffer.from(orm))).toBe(true);
+  });
+
+  it('따로인 거칠기(매끈함으로 적은 것)·금속은 초록·파랑 채널 한 장으로, DirectX 꼴 법선은 초록을 뒤집어', async () => {
+    const files = new Map<string, [number, number, number]>();
+    const [r, m, n] = [shade(3), shade(4), shade(5)];
+    files.set(Buffer.from(r).toString('hex'), [11, 40, 12]);
+    files.set(Buffer.from(m).toString('hex'), [13, 14, 90]);
+    files.set(Buffer.from(n).toString('hex'), [100, 30, 200]);
+    fakeCanvas((b) => files.get(Buffer.from(b).toString('hex'))!);
+    const { tris, image, r: out } = await glbOf(model({ rough: 'r.png', metal: 'm.png', normal: 'n.png', invert: 1, style: 1, mf: 0.7 }, [['r.png', r], ['m.png', m], ['n.png', n]]));
+    const mat = tris[0]!.mat;
+    // 거칠기 = 255 − 40, 금속 = 90 · 법선 초록 = 255 − 30
+    expect([...image(mat, mat.pbrMetallicRoughness.metallicRoughnessTexture).data]).toEqual([255, 215, 90, 255]);
+    expect([...image(mat, mat.normalTexture).data]).toEqual([100, 225, 200, 255]);
+    expect([mat.pbrMetallicRoughness.metallicFactor, out.warnings]).toEqual([0.7, undefined]);
+  });
+
+  it('금속 그림만 있으면 거칠기 채널은 1, 풀지 못하면 색 무늬만 남기고 알린다', async () => {
+    const m = shade(4);
+    fakeCanvas(() => [13, 14, 90]);
+    const ok = await glbOf(model({ metal: 'm.png' }, [['m.png', m]]));
+    expect([...ok.image(ok.tris[0]!.mat, ok.tris[0]!.mat.pbrMetallicRoughness.metallicRoughnessTexture).data]).toEqual([255, 255, 90, 255]);
+    vi.unstubAllGlobals();
+    vi.stubGlobal('createImageBitmap', async () => Promise.reject(new Error('풀지 못함')));
+    const bad = await glbOf(model({ metal: 'm.png', mf: 0.7 }, [['m.png', m]]));
+    const mat = bad.tris[0]!.mat.pbrMetallicRoughness;
+    expect([!!mat.baseColorTexture, mat.metallicRoughnessTexture, mat.metallicFactor]).toEqual([true, undefined, 0]);
+    expect(bad.r.warnings!.map(plainText)).toEqual(['재질의 법선·거칠기·금속 그림 1개는 풀지 못해 넣지 않았습니다']);
   });
 });

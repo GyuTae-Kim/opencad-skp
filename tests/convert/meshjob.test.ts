@@ -18,6 +18,7 @@ import { edge, entities, face, IDENTITY13, instance, modelDat, skpFile, vertex, 
 import { skpFileToScene } from '../../src/index';
 import { HEAD_BYTES } from '../../src/range';
 import { createDoc, itemVisible, tagHidden } from '../../src/app/doc';
+import { exportScope } from '../../src/app/exportparts';
 import { openingMeshes } from '../../src/app/tagnodes';
 import { ParseClient } from '../../src/app/client';
 import { plainText } from '../../src/app/filetext';
@@ -27,7 +28,7 @@ import { sampleSkpBytes } from '../../src/app/sample';
 import { MeshMaker } from '../../src/convert/make';
 import { meshesToObj, meshesToStl, triCount } from '../../src/convert/meshfile';
 import { sceneToMeshFile, skpSource, WRITE_SHARE } from '../../src/convert/meshjob';
-import { MeshRefused } from '../../src/convert/rules';
+import { MeshRefused, meshSummary } from '../../src/convert/rules';
 import { edgesFrom, facesFrom } from '../../src/entities';
 import type { SkpDefinition, SkpEntities, SkpInstance, SkpModel } from '../../src/model';
 import { buildSceneParts } from '../../src/scene';
@@ -365,6 +366,38 @@ describe("해석 워커 'mesh' 요청과 변환기", () => {
       expect([json.nodes.map((n) => n.name), json.materials.map((m) => m.name)]).toEqual([['집.skp', '하나'], ['Default material', '참나무']]);
     } finally {
       ui.lang = 'ko';
+      maker.release();
+    }
+  });
+
+  it('559차: 앱이 연 문서에서 고른 범위로 — 모두 보이면 세 형식 모두 변환 쪽과 같은 바이트, 끈 태그의 몫은 빠지고, 모서리만 고르면 선만 든 GLB, 연 뒤 바뀐 파일은 오류', async () => {
+    const quad: Ents = { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]] }] };
+    const at = (x: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0, 1];
+    const model: Model = { layers: [{ name: 'Layer0' }, { name: '벽' }], defs: [{ name: '판', kind: 'component', ents: quad }], root: { ...quad, insts: [{ kind: 'component', def: 0, m: at(50) }, { kind: 'component', def: 0, m: at(90), layer: 1 }] } };
+    const bytes = vffOf(model);
+    const file = new File([bytes as BlobPart], '집.skp');
+    const client = new ParseClient();
+    const opened = await client.open('집.skp', file);
+    await opened.print;
+    client.dispose();
+    const d = createDoc('집.skp', bytes.length, opened);
+    const maker = new MeshMaker();
+    try {
+      for (const format of ['stl', 'obj', 'glb'] as const) {
+        const scope = exportScope(d, { pictures: format === 'glb', edges: false });
+        const [a, b] = [await maker.make(file, { format }, () => {}, scope), await maker.make(file, { format }, () => {})];
+        expect(a.triangles).toBe(6);
+        expect({ ...a, blob: 0 }).toEqual({ ...b, blob: 0 });
+        expect(Buffer.from(await a.blob.arrayBuffer()).equals(Buffer.from(await b.blob.arrayBuffer())), format).toBe(true);
+      }
+      d.hiddenTags.add('벽');
+      const part = await maker.make(file, { format: 'stl' }, () => {}, exportScope(d, { pictures: false, edges: false }));
+      expect([part.triangles, part.note]).toEqual([4, '숨긴 태그·숨긴 개체·숨긴 형상의 삼각형 2개는 넣지 않았습니다.']);
+      const edge = await maker.make(file, { format: 'glb' }, () => {}, exportScope(d, { sel: { kind: 'edge', item: d.scene.lines.findIndex((l) => l.id.startsWith('skp-edges-')), seg: 0 }, pictures: true, edges: true }));
+      expect([edge.triangles, edge.segments, meshSummary(edge)]).toEqual([0, 1, '삼각형 0 · 모서리 1 · 단위 m · 모형 단위 in']);
+      const changed = new File([vffOf({ ...model, root: quad }) as BlobPart], '집.skp');
+      await expect(maker.make(changed, { format: 'stl' }, () => {}, exportScope(d, { pictures: false, edges: false }))).rejects.toThrow('파일이 연 뒤에 바뀌었습니다. 파일을 다시 연 다음 저장하세요.');
+    } finally {
       maker.release();
     }
   });

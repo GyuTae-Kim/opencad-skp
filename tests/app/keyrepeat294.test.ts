@@ -707,6 +707,7 @@ describe('294차: 실제 앱 — 키를 누르고 있을 때(무거운 일·떼�
     }
     // app 6(도구 막대·창 keydown·창 keyup·장면 탭·가르개·메뉴), exporter 1, infotab 3(나무·나무 줄·찾기 칸), measure 1(창 캡처 — Shift+Tab 되돌리기 버림), panel 1, picklist 2, shortcuts 1, vcb 1,
     // openurl 1(유입 ④-1 파일 주소 창 상자 — Esc만 「취소」, 되풀이 Esc도 한 번 닫으면 끝: close는 한 번만)
-    expect(seen).toEqual({ 'app.ts': 6, 'exporter.ts': 1, 'infotab.ts': 3, 'measure.ts': 1, 'openurl.ts': 1, 'panel.ts': 1, 'picklist.ts': 2, 'shortcuts.ts': 1, 'vcb.ts': 1 });
+    // exportmesh 1(559차 3D 파일 저장 창 상자 — Esc만 「닫기」, 되풀이 Esc도 한 번 닫으면 끝. Enter 되풀이는 앱 창 키가 막는다)
+    expect(seen).toEqual({ 'app.ts': 6, 'exporter.ts': 1, 'exportmesh.ts': 1, 'infotab.ts': 3, 'measure.ts': 1, 'openurl.ts': 1, 'panel.ts': 1, 'picklist.ts': 2, 'shortcuts.ts': 1, 'vcb.ts': 1 });
   });
 });

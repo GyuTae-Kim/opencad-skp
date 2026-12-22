@@ -122,7 +122,7 @@ async function open(req: ParseRequest): Promise<ParseResult> {
 
 /**
  * 삼각형 파일(SKP STL 변환 쪽): 앱 열기와 같은 해석(readScene — 머리 표지가 SketchUp이 아니면 머리 덩이만, convert/meshjob.ts skpSource) →
- * 파일을 막 열었을 때 보이는 그물 → STL·OBJ 바이트(좌표 mm) 또는 GLB(m — 재질·무늬까지). 알림은 앱 열기와 같은 것(옛 판·그릴 것 없음·일부만 읽음)
+ * 파일을 막 열었을 때 보이는 그물(559차: 앱의 「3D 파일 저장」이면 화면에서 고른 범위 req.scope) → STL·OBJ 바이트(좌표 mm) 또는 GLB(m — 재질·무늬까지). 알림은 앱 열기와 같은 것(옛 판·그릴 것 없음·일부만 읽음)
  */
 async function mesh(req: MeshRequest): Promise<MeshResult> {
   const progress = progressFor((fraction, stage) => post({ id: req.id, type: 'progress', fraction, stage }));
@@ -130,7 +130,7 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
   const format = req.format;
   const glb = format === 'glb' ? await import('../convert/glbjob') : null;
   const read = await readScene(await skpSource(req.file), req.name, (f, stage) => progress(f * (1 - WRITE_SHARE), stage), !!glb);
-  return format === 'glb' ? glb!.sceneToGlbFile(read.scene, req.name, progress, req.names) : sceneToMeshFile(read.scene, req.name, format, progress, req.names);
+  return format === 'glb' ? glb!.sceneToGlbFile(read.scene, req.name, progress, req.names, req.scope) : sceneToMeshFile(read.scene, req.name, format, progress, req.names, req.scope);
 }
 
 /** 62차: 화면이 놓기 조각을 받았다고 알렸는지(DeferNotice — 받은 조각은 그 페이지에 남으므로 이 워커가 끝날 때까지 참) */

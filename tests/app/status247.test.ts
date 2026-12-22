@@ -163,6 +163,15 @@ const LIVE: Record<number, Live> = {
     verdict: '지킴',
     code: /const error = h\('p', \{ class: 'ou-error', id: 'ou-error', role: 'alert', 'data-i18n-skip': '', hidden: true \}\);/,
   },
+  // 559차: 3D 파일 저장 창 — 만드는 중·취소·넣지 않은 것·고른 것이 없음
+  17: {
+    what: '3D 파일 저장 창의 상태(만드는 중·저장한 파일과 넣지 않은 것·담을 것이 없음)',
+    kinds: ['진행', '결과'],
+    region: 'aria-live polite',
+    again: '누름마다 글을 다시 채움(사용자 거듭만) — 진행 비율은 막대에만, 실패는 알림 상자',
+    verdict: '지킴',
+    code: /const status = h\('div', \{ class: 'ex-status', 'aria-live': 'polite' \}\);/,
+  },
 };
 
 /** src의 알림 칸 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
@@ -170,6 +179,7 @@ const FILES: Record<string, number[]> = {
   'app/app.ts': [1, 2, 3, 4, 5, 6],
   'app/attrview.ts': [7],
   'app/exporter.ts': [8],
+  'app/exportmesh.ts': [17],
   'app/infotab.ts': [9, 10],
   'app/keypick.ts': [11],
   'app/measure.ts': [12],
@@ -179,7 +189,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 16 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 17 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -219,10 +229,11 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 셈: 고침 5(여는 중 덮개 — 247차, 측정 띠 결과 글·고른 것 카드 글·패널 아래 띠 — 251차 putLive, 툴팁 — 291차)·지킴 10·둠 0, 갈래 결과 8·진행 2·오류 4·수 2(알림 상자는 결과·오류 둘)
     const by = (v: Verdict): number => Object.values(LIVE).filter((r) => r.verdict === v).length;
     // 유입 ④-1: 16(「주소로 열기」 창 까닭 글) 지킴·오류 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 11, 0]);
+    // 559차: 17(3D 파일 저장 창 상태) 지킴·결과 +1·진행 +1
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 12, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([8, 2, 5, 2]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([9, 3, 5, 2]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);

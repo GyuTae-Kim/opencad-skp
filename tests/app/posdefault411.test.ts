@@ -21,7 +21,6 @@ const ALLOW: [file: string, piece: string, why: string][] = [
   ['mfcmodel.ts', 'outerNormal(c.pos, f.loops[0]!) ?? [0, 0, 0]', '다시 셈한 면 법선 — 넓이 없는 고리의 법선 대체값(위치 아님)'],
   ['scene-annotations.ts', 'unit(cross(cross(d, axis), d)) ?? [0, 0, 1]', '계산한 방향을 단위 벡터로 만들 수 없을 때의 대체값(위치 아님)'],
   ['app/faces.ts', 'l.origin ?? [0, 0, 0]', '선 묶음의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값)'],
-  ['convert/glb.ts', 'm.origin ?? [0, 0, 0]', '그물의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값, 558차)'],
   ['app/skpwrite.ts', 'o.dir ?? [0, 0, 0]', 'SKP 쓰기: 앱이 만든 값의 빠진 선택 칸을 기본값으로 씀(읽기 아님)'],
   ['app/skpwrite.ts', 't.leader ?? [0, 0, 0]', 'SKP 쓰기: 끌어선 칸 기본값(읽기 아님)'],
   ['app/skpwrite.ts', 'd.normal ?? [0, 0, 1]', 'SKP 쓰기: 치수 법선 기본값(읽기 아님)'],

@@ -9,18 +9,23 @@
  *   행렬식이 음수인 자리(거울)는 읽는 쪽이 시계 방향을 앞으로 보므로, 장면이 바로잡아 둔 감는 방향을 되돌려 적는다.
  * - 재질: 색은 sRGB → 선형(baseColorFactor), 무늬는 baseColorTexture(sRGB 그림 그대로), 불투명도는 알파와 BLEND, 금속성 0.
  *   무늬 좌표는 그림 왼쪽 위가 (0, 0)이라 v를 1에서 뺀다. 되풀이(REPEAT)가 기본이다.
+ *   559차: 거칠기·금속은 한 그림의 초록·파랑 채널(metallicRoughnessTexture), 법선은 접공간 XYZ(초록이 위 — DirectX 꼴은 뒤집은 그림), 가림은 빨강 채널이고
+ *   재질에 적힌 배율은 factor·scale·strength로 적는다. 셋 다 선형 값이다. 그림은 glbjob.ts가 mapKeys의 열쇠로 갖춘다. 앞면에만 단다(앱 화면과 같다).
  * - 앞뒤: 뒷면에 다른 재질을 칠한 면은 앞·뒤를 따로(뒤는 거꾸로 감은 삼각형, 둘 다 doubleSided 거짓). 뒷면을 칠하지 않았으면 양면이 앞면 재질이다
  *   (칠하지 않은 뒷면의 스타일 색은 재질이 아니고, 겹친 삼각형을 늘리면 뒷면을 거르지 않는 렌더러에서 얼룩진다).
- * - 넣지 않는 것: 모서리 선·주석, 거칠기·금속·법선 그림(값만 준 거칠기·금속은 넣는다), 원근 무늬의 휨(꼭짓점마다 나눈 값만 — bent로 알린다).
+ * - 모서리 선(559차, 고른 때만): 노드마다 LINES(mode 1) 묶음. 법선이 없는 선은 명세대로 빛을 받지 않아 바탕색 그대로 보인다. 굵기는 규격에 없다(한 화소).
+ *   색은 화면의 모서리 색(스타일의 모서리 색·재질별 색·축별 색)이고 색마다 재질 하나다. 부드러운·숨긴 모서리는 화면에서 켜 둔 때만 온다(범위가 정한다).
+ * - 넣지 않는 것: 주석, 원근 무늬의 휨(꼭짓점마다 나눈 값만 — bent로 알린다).
  */
 import type { IndexRange } from 'opencad-viewer3d';
 import type { Mesh3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
 import { openingParts } from '../app/tagnodes';
 import { readTree, runStops } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
-import type { ObjNames } from '../app/protocol';
+import type { MeshScope, ObjNames } from '../app/protocol';
 import type { SkpTreeInfo } from '../meta';
-import type { SkpMaterialStat } from '../scene';
+import { EDGE_COLOR, type SkpMaterialStat } from '../scene';
+import { plainMeshName } from './meshjob';
 
 const INCH = 0.0254;
 /** 이보다(m) 먼 정의 좌표는 32비트 수로 뭉개지므로 가까운 자리만큼 노드로 옮긴다(해석기가 묶음 원점을 두는 거리와 같다) */
@@ -39,10 +44,26 @@ export interface GlbImage {
   alpha: boolean;
 }
 
+/**
+ * 559차: 그물의 재질 그림 열쇠(images에서 찾는다). 파일의 그림을 그대로 쓸 수 있으면 그 무늬 id라 같은 그림을 두 번 넣지 않는다.
+ * 거칠기만 있고 금속성이 0이면 금속 채널(파랑)은 곱해 사라지므로 회색조 그림 그대로, 금속 그림이 따로거나 매끈함(뒤집기) 그림이면 한 장으로 다시 만든다
+ */
+export function mapKeys(m: Mesh3d): { normal?: string; rough?: string; occlusion?: string } {
+  const [r, b] = [m.roughnessTexture, m.metallicTexture];
+  const plain = !m.roughnessInvert && r !== undefined && (b === undefined ? !m.metallic : b === r);
+  return {
+    ...(m.normalTexture !== undefined ? { normal: m.normalFlipY ? `flip|${m.normalTexture}` : m.normalTexture } : {}),
+    ...(plain ? { rough: r } : r !== undefined || b !== undefined ? { rough: `mix|${m.roughnessInvert ? 1 : 0}|${r ?? ''}|${b ?? ''}` } : {}),
+    ...(m.occlusionTexture !== undefined ? { occlusion: m.occlusionTexture } : {}),
+  };
+}
+
 export interface GlbOutput {
   data: ArrayBuffer;
   /** 놓인 면의 삼각형 수(앞·뒤로 나눠 적은 것도 한 번) */
   triangles: number;
+  /** 적은 모서리 선분 수 */
+  segments: number;
   /** 적은 그물(glTF mesh) 수 */
   meshes: number;
   /** 삼각형 안에서 원근이 바뀌는 무늬가 있다(꼭짓점 자리만 맞음) */
@@ -80,6 +101,13 @@ interface Look {
   /** 앞·뒤에 무늬 좌표를 적나 */
   uv: boolean;
   buv: boolean;
+}
+/** 노드 좌표의 모서리 묶음(색 하나) */
+interface Wire {
+  off: V3;
+  pos: Float32Array;
+  tol: number;
+  acc: number;
 }
 
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
@@ -154,6 +182,18 @@ class Buffers {
   }
 }
 
+const ZERO: V3 = [0, 0, 0];
+/** 점들의 상자 가운데(1 m 단위로) */
+function middle(pos: ArrayLike<number>): V3 {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < pos.length; i++) {
+    lo[i % 3] = Math.min(lo[i % 3]!, pos[i]!);
+    hi[i % 3] = Math.max(hi[i % 3]!, pos[i]!);
+  }
+  return lo.map((v, i) => Math.round((v + hi[i]!) / 2)) as V3;
+}
+
 const same = (a: Float32Array, b: Float32Array): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
 const reversed = <T extends Uint16Array | Uint32Array>(idx: T): T => {
   const out = idx.slice() as T;
@@ -161,8 +201,11 @@ const reversed = <T extends Uint16Array | Uint32Array>(idx: T): T => {
   return out;
 };
 
-/** 장면(파일을 막 열었을 때 보이는 면 — 그림 포함) → GLB. images: 무늬 id → 그림(없는 무늬는 평균색). names: 해석기가 붙인 재질 이름의 화면 언어 글 */
-export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>, names?: ObjNames): GlbOutput {
+/**
+ * 장면(파일을 막 열었을 때 보이는 면 — 그림 포함. 559차: scope가 있으면 그 범위) → GLB. images: 무늬 id·mapKeys 열쇠 → 그림(없는 무늬는 평균색).
+ * names: 해석기가 붙인 재질 이름의 화면 언어 글
+ */
+export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>, names?: ObjNames, scope?: MeshScope): GlbOutput {
   const buf = new Buffers();
   const unit = mmPerSceneUnit(scene.units) / 1000;
   const gltf = {
@@ -173,10 +216,13 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
     images: [] as Record<string, unknown>[],
   };
   let triangles = 0;
+  let segments = 0;
   let bent = false;
+  const lineAt = scene.meshes.length;
+  const primitives = (item: number): number => (item < lineAt ? Math.floor((scene.meshes[item]!.indices?.length ?? 0) / 3) : scene.lines[item - lineAt]!.positions.length / 6);
 
   // ── 삼각형을 노드마다 나눈다 ──
-  const shown = new Map(openingParts(scene));
+  const shown = new Map(scope?.parts ?? openingParts(scene));
   const t = readTree(scene);
   const matrix = (scene.meta?.treeInfo as SkpTreeInfo | undefined)?.matrix;
   const own = new Map<number, Piece[]>();
@@ -185,9 +231,12 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
     const list = own.get(node);
     if (list) list.push({ item, start, count: end - start });
     else own.set(node, [{ item, start, count: end - start }]);
-    triangles += end - start;
+    if (item < lineAt) triangles += end - start;
+    else segments += end - start;
   };
-  if (t && matrix?.length === 16 * t.count && !t.runsDropped) {
+  const split = t && matrix?.length === 16 * t.count && !t.runsDropped ? t : null;
+  if (split) {
+    const t = split;
     const stop = runStops(t, scene);
     const at = new Map<number, number>();
     for (let r = 0; r < t.runItem.length; r++) {
@@ -205,8 +254,20 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
     }
   } else {
     // 나무나 구간이 없는 장면(그룹이 없음·구간 한도를 넘음): 놓인 자리 그대로 한 노드에
-    for (const [item, ranges] of shown) for (const r of ranges ?? [{ start: 0, count: Math.floor((scene.meshes[item]!.indices?.length ?? 0) / 3) } satisfies IndexRange]) put(-1, item, r.start, r.start + r.count);
+    for (const [item, ranges] of shown) for (const r of ranges ?? [{ start: 0, count: primitives(item) } satisfies IndexRange]) put(-1, item, r.start, r.start + r.count);
   }
+
+  // 카메라를 보는 그물의 모서리는 그물에 실려 있다(배치마다 그물이 따로라 노드 하나의 것 — 삼각형 없는 그물도 있어 구간이 아니라 항목의 임자로 찾는다)
+  const boards = new Map<number, number[]>();
+  if (scope?.edges)
+    for (const [item] of scope.parts) {
+      const n = Math.floor((scene.meshes[item]?.edges?.length ?? 0) / 6);
+      if (!n) continue;
+      const node = split ? split.itemOwner[item]! : -1;
+      boards.set(node, [...(boards.get(node) ?? []), item]);
+      if (!own.has(node)) own.set(node, []);
+      segments += n;
+    }
 
   // ── 재질 ──
   const front = new Map<string, SkpMaterialStat>();
@@ -214,6 +275,18 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
   for (const s of (scene.meta?.materialStats ?? []) as SkpMaterialStat[]) {
     const behind = new Set(s.backMeshIds);
     for (const id of s.meshIds) (behind.has(id) ? back : front).set(id, s);
+  }
+  // 559차: 숨긴 형상·장면이 다시 보인 숨긴 개체의 그물은 재질 줄에 없다 — 그물 이름의 재질로 찾아 흐린 색이 아니라 재질의 색으로 적는다(doc.ts createDoc과 같은 길)
+  const byName = new Map(((scene.meta?.materialStats ?? []) as SkpMaterialStat[]).map((s) => [s.name, s] as const));
+  const ghosts = new Set<string>();
+  const statOf = (name: string, c: Rgba): SkpMaterialStat => byName.get(name) ?? { name, color: [c[0], c[1], c[2], 1], textured: false, faces: 0, area: 0, meshIds: [] };
+  const backs = (scene.meta?.revealBacks ?? {}) as Record<string, string>;
+  for (const [item] of shown) {
+    const m = scene.meshes[item];
+    if (!m || !/^skp-(hidden|reveal)-/.test(m.id)) continue;
+    ghosts.add(m.id);
+    front.set(m.id, statOf(plainMeshName(m).slice(0, -(m.group ?? '').length - 3), m.color));
+    if (backs[m.id] !== undefined && m.backColor) back.set(m.id, statOf(backs[m.id]!, m.backColor));
   }
   const textureAt = new Map<string, number>();
   const texture = (id: string, img: GlbImage): number => {
@@ -225,20 +298,27 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
     return i;
   };
   const materialAt = new Map<string, number>();
-  const material = (stat: SkpMaterialStat | undefined, color: Rgba, tex: string | undefined, both: boolean, m?: Mesh3d): number => {
-    let name = stat?.name;
-    if (names && stat && stat.folder === undefined) name = stat.name.replace(/^(?:기본 재질|재질 (\d+))$/, (_, n?: string) => (n === undefined ? names[0] : names[1].replace('{0}', () => n)));
+  const named = (stat: SkpMaterialStat | undefined): string | undefined =>
+    names && stat && stat.folder === undefined ? stat.name.replace(/^(?:기본 재질|재질 (\d+))$/, (_, n?: string) => (n === undefined ? names[0] : names[1].replace('{0}', () => n))) : stat?.name;
+  const material = (stat: SkpMaterialStat | undefined, color: Rgba, tex: string | undefined, both: boolean, m?: Mesh3d, uv = false): number => {
+    const name = named(stat);
+    const maps = m && uv ? mapKeys(m) : {};
+    const [normal, rough, occlusion] = [maps.normal, maps.rough, maps.occlusion].map((id) => (id !== undefined && images.has(id) ? id : undefined));
     const img = tex === undefined ? undefined : images.get(tex);
     const alpha = Math.min(1, Math.max(0, stat?.opacity ?? color[3]));
     const factor = img ? [1, 1, 1, alpha] : [linear(color[0]), linear(color[1]), linear(color[2]), alpha];
-    const key = JSON.stringify([name, factor, img && tex, both, m?.metallic, m?.roughness]);
+    const key = JSON.stringify([name, factor, img && tex, both, m?.metallic, m?.roughness, normal, normal && m!.normalScale, rough, occlusion, occlusion && m!.occlusionStrength]);
     let i = materialAt.get(key);
     if (i === undefined) {
-      const pbr: Record<string, unknown> = { metallicFactor: m?.metallic ?? 0 };
+      // 금속 그림이 있으면 배율의 기본은 1, 없으면 금속이 아니다(거칠기 배율의 기본은 규격도 1)
+      const pbr: Record<string, unknown> = { metallicFactor: m?.metallic ?? (rough && m!.metallicTexture !== undefined ? 1 : 0) };
       if (factor.some((v) => v !== 1)) pbr.baseColorFactor = factor;
       if (img) pbr.baseColorTexture = { index: texture(tex!, img) };
       if (m?.roughness !== undefined) pbr.roughnessFactor = m.roughness;
+      if (rough) pbr.metallicRoughnessTexture = { index: texture(rough, images.get(rough)!) };
       const out: Record<string, unknown> = { ...(name ? { name } : {}), pbrMetallicRoughness: pbr };
+      if (normal) out.normalTexture = { index: texture(normal, images.get(normal)!), ...(m!.normalScale !== undefined ? { scale: m!.normalScale } : {}) };
+      if (occlusion) out.occlusionTexture = { index: texture(occlusion, images.get(occlusion)!), ...(m!.occlusionStrength !== undefined ? { strength: m!.occlusionStrength } : {}) };
       if (alpha < 1 || img?.alpha) out.alphaMode = 'BLEND';
       if (both) out.doubleSided = true;
       materialAt.set(key, (i = gltf.materials.push(out) - 1));
@@ -252,13 +332,28 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
       const m = scene.meshes[item]!;
       const behind = back.get(m.id);
       const two = !!m.backColor && (!!behind || !!m.backTexture);
-      const uv = m.texture !== undefined && !!m.uvs && images.has(m.texture);
+      const tex = m.texture !== undefined && !!m.uvs && images.has(m.texture);
+      const uv = tex || (!!m.uvs && Object.values(mapKeys(m)).some((id) => images.has(id)));
       const buv = two && m.backTexture !== undefined && !!(m.backUvs ?? m.uvs) && images.has(m.backTexture);
       const stat = front.get(m.id);
-      l = { front: material(stat, m.color, uv ? m.texture : undefined, !two, m), back: two ? material(behind ?? stat, m.backColor!, buv ? m.backTexture : undefined, false) : -1, uv, buv };
+      const [color, backColor] = ghosts.has(m.id) ? [stat!.color, behind?.color ?? m.backColor] : [m.color, m.backColor];
+      l = { front: material(stat, color, tex ? m.texture : undefined, !two, m, uv), back: two ? material(behind ?? stat, backColor!, buv ? m.backTexture : undefined, false) : -1, uv, buv };
       looks.set(item, l);
     }
     return l;
+  };
+
+  const k = unit / INCH;
+  /** 장면의 점(묶음 원점 o 기준) → 노드 좌표(m, Y가 위)를 out[to]부터 적고, 가장 큰 좌표를 돌려준다 */
+  const local = ({ inv: V }: Frame, P: Float32Array, at: number, o: readonly number[], out: Float64Array | number[], to: number): number => {
+    const x = k * (P[at]! + o[0]!), y = k * (P[at + 1]! + o[1]!), z = k * (P[at + 2]! + o[2]!);
+    const X = (V[0]! * x + V[3]! * y + V[6]! * z + V[9]!) * INCH;
+    const Y = (V[1]! * x + V[4]! * y + V[7]! * z + V[10]!) * INCH;
+    const Z = (V[2]! * x + V[5]! * y + V[8]! * z + V[11]!) * INCH;
+    out[to] = X;
+    out[to + 1] = Z;
+    out[to + 2] = 0 - Y;
+    return Math.max(Math.abs(X), Math.abs(Y), Math.abs(Z));
   };
 
   // ── 그물 ──
@@ -311,11 +406,9 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
     const nrm = curved ? new Float32Array(3 * nv) : null;
     const uv = l.uv ? new Float32Array(2 * nv) : null;
     const buv = l.buv ? new Float32Array(2 * nv) : null;
-    const k = unit / INCH;
     let stored = 0;
     let n = 0;
     let far = 0;
-    const V = f.inv;
     const L = f.m;
     /** 무늬 좌표를 옮긴다(원근 무늬 3값은 q로 나눔, v는 위아래를 뒤집음) */
     const flat = (src: Mesh3d['uvs'], dst: Float32Array | null, nm: number, I: Uint32Array, lo: number, map: Int32Array): void => {
@@ -337,23 +430,15 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
     };
     for (const { m, I, lo, map } of maps) {
       const { positions: P, normals: N } = m;
-      const o = m.origin ?? [0, 0, 0];
+      const o = m.origin ?? ZERO;
       flat(m.uvs, uv, P.length / 3, I, lo, map);
       flat(m.backUvs ?? m.uvs, buv, P.length / 3, I, lo, map);
       for (let i = 0; i < map.length; i++) {
         const to = 3 * map[i]!;
         if (to < 0) continue;
         const at = 3 * (lo + i);
-        const px = P[at]!, py = P[at + 1]!, pz = P[at + 2]!;
-        stored = Math.max(stored, Math.abs(px), Math.abs(py), Math.abs(pz));
-        const x = k * (px + o[0]!), y = k * (py + o[1]!), z = k * (pz + o[2]!);
-        const X = (V[0]! * x + V[3]! * y + V[6]! * z + V[9]!) * INCH;
-        const Y = (V[1]! * x + V[4]! * y + V[7]! * z + V[10]!) * INCH;
-        const Z = (V[2]! * x + V[5]! * y + V[8]! * z + V[11]!) * INCH;
-        pos[to] = X;
-        pos[to + 1] = Z;
-        pos[to + 2] = 0 - Y;
-        far = Math.max(far, Math.abs(X), Math.abs(Y), Math.abs(Z));
+        stored = Math.max(stored, Math.abs(P[at]!), Math.abs(P[at + 1]!), Math.abs(P[at + 2]!));
+        far = Math.max(far, local(f, P, at, o, pos, to));
         if (!nrm || !N) continue;
         // 법선은 역전치로 옮기므로 거꾸로는 전치를 곱한다
         const a = N[at]!, b = N[at + 1]!, c = N[at + 2]!;
@@ -378,16 +463,7 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
     const before = def < 0 ? [] : (geos.get(key) ?? []);
     let g = before.find((a) => a.tol * f.grow <= Math.max(SNUG, 8 * err) && idx.every((v, i) => v === a.idx[i]) && pos.every((v, i) => Math.abs(a.pos[i]! + a.off[i % 3]! - v) <= a.tol + tol));
     if (!g) {
-      let off: V3 = [0, 0, 0];
-      if (far > FAR) {
-        const lo = [Infinity, Infinity, Infinity];
-        const hi = [-Infinity, -Infinity, -Infinity];
-        pos.forEach((v, i) => {
-          lo[i % 3] = Math.min(lo[i % 3]!, v);
-          hi[i % 3] = Math.max(hi[i % 3]!, v);
-        });
-        off = lo.map((v, i) => Math.round((v + hi[i]!) / 2)) as V3;
-      }
+      const off: V3 = far > FAR ? middle(pos) : [0, 0, 0];
       const small = Float32Array.from(pos, (v, i) => v - off[i % 3]!);
       g = { off, pos: small, idx, nrm, tol, acc: { pos: buf.vectors(small, 3, true), idx: buf.indices(idx), ...(nrm ? { nrm: buf.vectors(nrm, 3) } : {}) }, uvs: [] };
       if (def >= 0) geos.set(key, [...before.slice(1 - LOOK_BACK), g]);
@@ -395,10 +471,66 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
     return { g, ...(uv ? { uv: uvAcc(g, uv) } : {}), ...(buv ? { buv: uvAcc(g, buv) } : {}) };
   };
 
+  // ── 모서리 선 ──
+  const edgeMaterials = new Map<string, number>();
+  const edgeMaterial = (c: Rgba): number => {
+    const key = c.join();
+    let i = edgeMaterials.get(key);
+    if (i === undefined) {
+      const name = names?.[2] ?? '모서리';
+      i = gltf.materials.push({ name, pbrMetallicRoughness: { baseColorFactor: [linear(c[0]), linear(c[1]), linear(c[2]), c[3]], metallicFactor: 0 }, ...(c[3] < 1 ? { alphaMode: 'BLEND' } : {}) }) - 1;
+      edgeMaterials.set(key, i);
+    }
+    return i;
+  };
+  const boardColor = scene.lines.find((l) => /^skp-(?:reveal-)?edges-/.test(l.id))?.color ?? EDGE_COLOR;
+  const wires = new Map<string, Wire[]>();
+  /** 노드에 바로 든 모서리: 색 → 노드 좌표의 선분(같은 정의의 앞 묶음과 맞으면 그것을 함께 쓴다) */
+  const wire = (def: number, pieces: readonly Piece[], cards: readonly number[], f: Frame): { off: V3; prim: Record<string, unknown> }[] => {
+    const byColor = new Map<string, { color: Rgba; pos: number[]; far: number; stored: number }>();
+    const add = (P: Float32Array, o: readonly number[], start: number, count: number, color: Rgba): void => {
+      let g = byColor.get(color.join());
+      if (!g) byColor.set(color.join(), (g = { color, pos: [], far: 0, stored: 0 }));
+      for (let at = 6 * start; at < 6 * (start + count); at += 3) {
+        g.stored = Math.max(g.stored, Math.abs(P[at]!), Math.abs(P[at + 1]!), Math.abs(P[at + 2]!));
+        g.far = Math.max(g.far, local(f, P, at, o, g.pos, g.pos.length));
+      }
+    };
+    for (const p of pieces) {
+      const { positions, colors: C, color = EDGE_COLOR, origin = ZERO } = scene.lines[p.item - lineAt]!;
+      if (!C) add(positions, origin, p.start, p.count, color);
+      else
+        for (let s = p.start, e = s + 1; s < p.start + p.count; s = e++) {
+          // 이어진 같은 색 선분은 한 번에(두 끝의 색은 같다 — scene.ts paintEdges)
+          while (e < p.start + p.count && [0, 1, 2, 3].every((c) => C[8 * e + c] === C[8 * s + c])) e++;
+          add(positions, origin, s, e - s, [C[8 * s]!, C[8 * s + 1]!, C[8 * s + 2]!, C[8 * s + 3]!]);
+        }
+    }
+    for (const item of cards) {
+      const m = scene.meshes[item]!;
+      add(m.edges!, m.origin ?? ZERO, 0, Math.floor(m.edges!.length / 6), boardColor);
+    }
+    return [...byColor.values()].map(({ color, pos, far, stored }) => {
+      const err = unit * 6e-8 * stored * 1.8;
+      const tol = 2 * (err * f.shrink + 1.2e-7 * far);
+      const key = `${def}|${pos.length}`;
+      const before = def < 0 ? [] : (wires.get(key) ?? []);
+      let w = before.find((a) => a.tol * f.grow <= Math.max(SNUG, 8 * err) && pos.every((v, i) => Math.abs(a.pos[i]! + a.off[i % 3]! - v) <= a.tol + tol));
+      if (!w) {
+        const off = far > FAR ? middle(pos) : ([0, 0, 0] as V3);
+        const small = Float32Array.from(pos, (v, i) => v - off[i % 3]!);
+        w = { off, pos: small, tol, acc: buf.vectors(small, 3, true) };
+        if (def >= 0) wires.set(key, [...before.slice(1 - LOOK_BACK), w]);
+      }
+      return { off: w.off, prim: { attributes: { POSITION: w.acc }, mode: 1, material: edgeMaterial(color) } };
+    });
+  };
+
   const meshAt = new Map<string, number>();
-  /** 노드에 바로 든 삼각형을 적는다 */
-  const fill = (node: (typeof gltf.nodes)[number], def: number, pieces: Piece[], f: Frame, name: string): void => {
+  /** 노드에 바로 든 삼각형과 모서리를 적는다 */
+  const fill = (node: (typeof gltf.nodes)[number], def: number, all: Piece[], f: Frame, name: string, cards: readonly number[] = []): void => {
     const groups = new Map<string, { list: Piece[]; curved: boolean; l: Look }>();
+    const pieces = all.filter((p) => p.item < lineAt);
     for (const p of pieces) {
       const l = look(p.item);
       const curved = smooth(p);
@@ -420,6 +552,12 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
       if (g.nrm) a.backNrm ??= buf.vectors(g.nrm.map((v) => 0 - v), 3);
       set.prims.push({ attributes: { POSITION: a.pos, ...(a.backNrm !== undefined ? { NORMAL: a.backNrm } : {}), ...(buv !== undefined ? { TEXCOORD_0: buv } : {}) }, indices: a.back, material: l.back });
     }
+    if (cards.length || pieces.length < all.length)
+      for (const { off, prim } of wire(def, all.filter((p) => p.item >= lineAt), cards, f)) {
+        const set = sets.get(String(off)) ?? { off, prims: [] };
+        sets.set(String(off), set);
+        set.prims.push(prim);
+      }
     for (const { off, prims } of sets.values()) {
       const key = JSON.stringify(prims);
       let mesh = meshAt.get(key);
@@ -435,7 +573,7 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
   if (loose) {
     const node: (typeof gltf.nodes)[number] = scene.name ? { name: scene.name } : {};
     tops.push(gltf.nodes.push(node) - 1);
-    fill(node, -1, loose, frameOf(IDENTITY), scene.name);
+    fill(node, -1, loose, frameOf(IDENTITY), scene.name, boards.get(-1));
   }
   if (t && matrix) {
     const keep = new Uint8Array(t.count);
@@ -468,7 +606,7 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
       if (up < 0) tops.push(k);
       else (gltf.nodes[at.get(up)!]!.children ??= []).push(k);
       const mine = own.get(i);
-      if (mine) fill(node, t.definition[i]!, mine, f, def);
+      if (mine) fill(node, t.definition[i]!, mine, f, def, boards.get(i));
     }
   }
 
@@ -498,5 +636,5 @@ export function sceneToGlb(scene: Scene3d, images: ReadonlyMap<string, GlbImage>
   dv.setUint32(20 + jsonLength, buf.length, true);
   dv.setUint32(24 + jsonLength, 0x004e4942, true);
   buf.parts.forEach((p, i) => out.set(p, 28 + jsonLength + buf.views[i]!.byteOffset!));
-  return { data, triangles, meshes: gltf.meshes.length, bent };
+  return { data, triangles, segments, meshes: gltf.meshes.length, bent };
 }

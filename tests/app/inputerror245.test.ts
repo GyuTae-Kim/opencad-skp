@@ -41,6 +41,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
     handling: '오류 글(칸 아래 role=alert — 빈 값·읽지 못하는 주소·http·https 밖·다른 사이트 http·사용자 이름·암호가 든 주소)',
     verdict: '(가)(나)(다) 지킴 — 까닭 글이 고칠 길(https 주소만 등)을 말하고 aria-invalid·aria-describedby로 칸에 잇고, 고쳐 치면 거둠',
   },
+  // 559차: 3D 파일 저장 창 — 형식·담을 것(radio), 모서리 선(체크)
+  12: { what: '3D 파일 저장 형식·담을 것(radio)', handling: '받을 수 없는 값 없음(고르기 — 고른 것이 없으면 상태 줄 글)', verdict: '셈 밖' },
+  13: { what: '3D 파일 저장 모서리 선(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
 const FIELDS: Record<string, [kind: string, row: number][]> = {
@@ -48,6 +51,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/attrview.ts': [['textarea', 9]],
   'app/clipboard.ts': [['textarea', 10]],
   'app/exporter.ts': [['radio', 6], ['checkbox', 7]],
+  'app/exportmesh.ts': [['radio', 12], ['checkbox', 13]],
   'app/infotab.ts': [['checkbox', 8], ['search', 2], ['checkbox', 8], ['checkbox', 8]],
   'app/openurl.ts': [['url', 11]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],

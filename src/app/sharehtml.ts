@@ -24,7 +24,7 @@ export function shareName(name: string): string {
 
 /**
  * 원본 파일을 공유용 HTML(이름 = 품은 이름 + .html — shareName)로 내려받는다. 언어는 지금 화면 언어(번역층이 둔 html lang).
- * source가 없으면(200 MiB보다 커 쥐지 않은 문서 — app.ts SHARE_KEEP_BYTES) 크기로 한도 넘음. 던지는 것은 ShareHtmlError(빈 파일·한도 넘음)와 읽기·만들기 오류
+ * 200 MiB보다 큰 파일은 공용 모듈이 한도 넘음으로 거절한다(559차부터 앱은 크기와 상관없이 원본을 쥔다. source가 없으면 크기로 가른다). 던지는 것은 ShareHtmlError(빈 파일·한도 넘음)와 읽기·만들기 오류
  */
 export async function saveShareHtml(name: string, source: Blob | undefined, size: number): Promise<void> {
   if (!source) throw new ShareHtmlError(size > SHARE_HTML_MAX_BYTES ? 'too-large' : 'empty');

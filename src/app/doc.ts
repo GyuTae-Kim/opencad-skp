@@ -753,7 +753,7 @@ export function openingTags(scene: Scene3d): Pick<SkpDoc, 'tags' | 'tagFolders' 
 }
 
 /** 모형 모서리 선분 묶음 id 머리(보통·부드러운·숨긴·장면에서 다시 보이는 개체 모서리 — 주석의 치수·지시선·보조선·단면 기호는 아님) */
-const MODEL_EDGE_ID = /^skp-(edges|soft|hidden-edges|reveal-edges)-/;
+export const MODEL_EDGE_ID = /^skp-(edges|soft|hidden-edges|reveal-edges)-/;
 
 /**
  * 모서리 그리기(코어 0.7.1, 장면을 뷰어에 올리기 전에): SketchUp 모서리는 따로 선분 묶음이라, 그물은 와이어프레임·숨은 선에서

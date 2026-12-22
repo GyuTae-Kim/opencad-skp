@@ -362,7 +362,8 @@ describe('345차 (가) 값 위젯 표', () => {
     }
     // SKP STL 변환 쪽(앱 밖 도구 쪽 skp-stl-converter/): 파일 줄마다 진행 막대 하나(<progress max=1> — 이름은 그 줄 파일 이름 aria-labelledby, 값 글 없이 value 0~1·
     // 화면 읽기는 퍼센트, 옆에 보이는 글 「변환하는 중…」, 알림 칸 밖 — 상태 칸은 시작과 끝만). 앱 화면의 위 셋과 따로(tests/convert/page)
-    expect(got).toEqual({ 'src/app/app.ts': 3, 'src/convert/tool.ts': 1 });
+    // 559차 3D 파일 저장 창의 진행 막대 하나(<progress max=1>, 이름 「3D 파일 만드는 중…」 — 변환 쪽과 같은 꼴, 알림 칸 밖)
+    expect(got).toEqual({ 'src/app/app.ts': 3, 'src/app/exportmesh.ts': 1, 'src/convert/tool.ts': 1 });
   });
 });
 

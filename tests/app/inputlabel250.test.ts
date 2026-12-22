@@ -81,6 +81,9 @@ const FIELD: Record<number, Row> = {
     format: '칸 아래 늘 보이는 안내 「GitHub 파일 주소도 됩니다」(aria-describedby) — https 주소·같은 사이트 상대 주소',
     code: /^\s*const input = h\('input', \{$/,
   },
+  // 559차: 3D 파일 저장 창 — 그림 저장 창과 같은 감싼 label
+  20: { what: '3D 파일 저장 형식·담을 것', kind: 'radio', shown: 'label 감쌈', a: '통과', code: /^\s*const input = h\('input', \{ type: 'radio', name \}\);$/ },
+  21: { what: '3D 파일 저장 모서리 선', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const edgeBox = h\('input', \{ type: 'checkbox' \}\);$/ },
 };
 
 /** src의 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
@@ -89,6 +92,7 @@ const FILES: Record<string, number[]> = {
   'app/attrview.ts': [4],
   'app/clipboard.ts': [5],
   'app/exporter.ts': [6, 7],
+  'app/exportmesh.ts': [20, 21],
   'app/i18n.ts': [8, 9, 10],
   'app/infotab.ts': [11, 12, 13, 14],
   'app/openurl.ts': [19],
@@ -97,7 +101,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 19 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 21 }, (_, i) => i + 1);
 /** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
 const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
@@ -139,8 +143,9 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     const pick = (ok: (r: Row) => boolean): number[] => rows.filter(([, r]) => ok(r)).map(([n]) => Number(n));
     expect(pick((r) => !!r.out)).toEqual([3, 4, 5, 8, 9, 10]);
     // 유입 ④-1: 19(파일 주소 칸) — 통과·감싼 label·받는 꼴 안내 각 +1
-    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19], [1], [12]]);
-    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19], [12, 18], [11, 13, 14], [1]]);
+    // 559차: 20·21(3D 파일 저장 창) — 통과·감싼 label 각 +2
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21], [12, 18], [11, 13, 14], [1]]);
     expect(pick((r) => !!r.format)).toEqual([18, 19]);
     // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
     for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);

@@ -138,6 +138,7 @@ export interface MoreMenuHost {
   openCamBar(): void;
   toggleFullscreen(): void;
   savePng(): void;
+  saveMesh(): void;
 }
 
 /**
@@ -163,6 +164,8 @@ export function moreMenu(app: MoreMenuHost, phone: boolean, touch: boolean, mode
           { label: '그림 저장…', icon: 'image', sep: true, run: () => app.savePng() },
         ]
       : []),
+    // 559차: 화면에 보이는 것·고른 것을 STL·OBJ·GLB로(넓은 화면은 도구 막대에 자리가 없어 이 메뉴와 정보 탭에)
+    { label: '3D 파일 저장…', icon: 'drop', run: () => app.saveMesh() },
     { label: '외곽선(윤곽 굵게)', checked: app.profilesOn, toggle: true, sep: true, run: () => app.setProfiles(!app.profilesOn) },
     { label: '뒤 모서리(숨은 선에서 점선)', checked: app.backEdgesOn, toggle: true, run: () => app.setBackEdges(!app.backEdgesOn) },
     { label: '태그 색으로 칠하기', checked: app.colorByTag, toggle: true, run: () => app.setColorByTag(!app.colorByTag) },

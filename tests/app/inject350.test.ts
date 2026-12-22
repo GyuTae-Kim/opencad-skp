@@ -48,6 +48,8 @@ const HTML_LINES: Record<string, number> = {
   'src/app/app.ts': 33,
   'src/app/dom.ts': 2,
   'src/app/exporter.ts': 2,
+  // 559차: 3D 파일 저장 창 — 단추(아이콘 + 고정 이름)·닫기 아이콘
+  'src/app/exportmesh.ts': 2,
   'src/app/infotab.ts': 4,
   'src/app/measure.ts': 5,
   'src/app/panel.ts': 7,
@@ -63,6 +65,7 @@ const LABEL_CALLS: [file: string, call: RegExp, ok: RegExp][] = [
   ['src/app/app.ts', /\bmenuBtn\(\s*([^,]+),/g, /^'[^']*'$/],
   ['src/app/panel.ts', /\bact\(\s*([^,]+),/g, /^'[^']*'$|^this\.host\.isolated \? '[^']*' : '[^']*'$/],
   ['src/app/exporter.ts', /\bbtn\(\s*([^,]+),/g, /^'[^']*'$/],
+  ['src/app/exportmesh.ts', /\bbtn\(\s*([^,]+),/g, /^'[^']*'$/],
 ];
 /** new RegExp 자리: 파일 · 만드는 글(코드 상수·코드가 준 꼬리표 이름뿐) */
 const REGEXPS: [string, RegExp][] = [
@@ -73,7 +76,7 @@ const REGEXPS: [string, RegExp][] = [
 ];
 
 describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규식', () => {
-  it('HTML 자리 57줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
+  it('HTML 자리 59줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
     const bad: string[] = [];
     const lines: Record<string, number> = {};
     const slots = new Set<string>();
@@ -88,7 +91,7 @@ describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규
         });
     }
     expect(lines, '파일별 HTML 자리 줄(새 자리는 값 출처를 표에 판정한 뒤)').toEqual(HTML_LINES);
-    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(57);
+    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(59);
     expect([...slots].sort(), '끼움 식 이름(파일 글이 HTML 자리에 들 수 있는 새 이름이면 textContent·글 마디로)').toEqual(SLOTS);
     for (const [f, call, ok] of LABEL_CALLS) {
       const args = [...read(f).matchAll(call)].map((m) => m[1]!.trim());
