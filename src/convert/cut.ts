@@ -6,7 +6,7 @@
  * - 닫힌 입체(해석기가 닫힌 껍질로 가린 것 — Mesh3d.capGroup)는 잘린 자리를 막아 다시 닫힌 입체로 둔다(3D 프린팅·부피). 막는 단위는 그룹·컴포넌트 하나(그 안에 바로 든 면)다.
  *   그 면들이 모두 범위에 들 때만 막고, 열린 형상은 잘린 채 두고 수를 센다(open).
  * - 막는 면의 꼭짓점은 잘린 옆면의 꼭짓점과 같은 점을 모두 쓴다(가운데 점을 건너뛰면 이어지는 곳에 틈이 생긴다).
- *   두 단면이 같은 모서리를 정확히 지날 때만 그 변이 한쪽에서 나뉘어 폭 0의 이음매가 남는다(부피는 맞다).
+ *   두 단면이 같은 모서리를 정확히 지나면 그 변이 한쪽에서만 나뉜다 — 다 자른 뒤 짝 없는 변을 맞은편의 점에서 마저 나눈다(562차 mend — 전에는 폭 0의 이음매가 남았다).
  * - 평면에 딱 놓인 면: 입체가 남는 쪽에 있으면 그 면을 그대로 두고, 버리는 쪽에 있으면 버린다. 화면에는 버린 입체의 바닥이 얇은 판으로 남아 보일 수 있지만 파일에는 두께 없는 판을 남기지 않는다.
  * - 모서리 선을 넣을 때는 선도 자르고, 잘린 자리의 테두리를 더한다(화면의 단면 테두리).
  */
@@ -14,11 +14,11 @@ import earcut from 'earcut';
 import type { LineSet3d, Mesh3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
 import type { MeshScope } from '../app/protocol';
 import { isSplit, nodeItemIds, readTree } from '../app/tree';
-import { mmPerSceneUnit } from '../app/units';
+import { Grid } from '../grid';
 import type { SkpMaterialStat } from '../scene';
 import { EDGE_COLOR } from '../scene';
 import { checkScope } from './meshjob';
-import { madeOf, type Made, pieces, rebuild, runTree, Sheet, sheetOf, type Slice, type V3 } from './remesh';
+import { madeOf, type Made, pieces, rebuild, runTree, Sheet, sheetOf, type Slice, snapOf, type V3 } from './remesh';
 
 type P2 = [number, number];
 
@@ -280,14 +280,14 @@ export function cutScene(scene: Scene3d, scope: MeshScope, name = '잘린 면'):
     return k !== null && missing.get(k) === 0 ? k : null;
   };
 
-  // 평면에 놓였다고 볼 거리: 0.0001인치와 32비트 좌표의 어림 가운데 큰 것
-  let far = 0;
-  for (const s of sheets.values()) for (const v of s.mesh.positions) far = Math.max(far, Math.abs(v));
-  const eps = Math.max((1e-4 * 25.4) / mmPerSceneUnit(scene.units), far * 2 ** -21);
+  // 평면에 놓였다고 볼 거리
+  const eps = snapOf(scene, [...sheets.values()].map((s) => s.mesh));
 
   const caps = new Map<string, Sheet>();
   const rimWires = new Map<string, Wire>();
   const open = new Set<string>();
+  /** 뒤 단면이 다시 자른 입체 */
+  const again = new Set<string>();
   const all = readTree(scene);
   for (const [nth, cut] of (scope.cuts ?? []).entries()) {
     const size = Math.hypot(...cut.normal);
@@ -405,7 +405,10 @@ export function cutScene(scene: Scene3d, scope: MeshScope, name = '잘린 면'):
       }
       const p = r.weld.p;
       keepFlats(r);
-      if (nth) settle(r);
+      if (nth) {
+        settle(r);
+        again.add(key);
+      }
       const edges = [...r.edges.values()];
       const loops = trace(edges, p);
       if (!loops) {
@@ -490,6 +493,19 @@ export function cutScene(scene: Scene3d, scope: MeshScope, name = '잘린 면'):
     }
   }
 
+  if (again.size) {
+    const bodies = new Map<string, [Sheet, Slice][]>();
+    const add = (sheet: Sheet, slice: Slice, k: string | null): void => {
+      if (k === null || !again.has(k)) return;
+      const l = bodies.get(k);
+      if (l) l.push([sheet, slice]);
+      else bodies.set(k, [[sheet, slice]]);
+    };
+    for (const sheet of sheets.values()) for (const slice of sheet.slices) add(sheet, slice, solidKey(sheet.mesh, slice.node));
+    for (const sheet of caps.values()) for (const slice of sheet.slices) add(sheet, slice, (slice as CapSlice).solid);
+    for (const l of bodies.values()) mend(l, eps);
+  }
+
   const madeLine = (w: Wire): Made<LineSet3d> => {
     const colors = w.slices.flatMap((s) => s.colors);
     return { item: { ...w.src, positions: Float32Array.from(w.slices.flatMap((s) => s.pos)), ...(colors.length ? { colors: Float32Array.from(colors) } : {}) }, runs: w.slices.map((s) => ({ node: s.node, count: s.pos.length / 6 })) };
@@ -505,6 +521,113 @@ export function cutScene(scene: Scene3d, scope: MeshScope, name = '잘린 면'):
   made.scene.meta = { ...made.scene.meta, materialStats: stats };
   const { meshes } = made.scene;
   return { scene: made.scene, scope: { ...scope, parts: made.parts, meshes: meshes.length, triangles: meshes.reduce((s, m) => s + Math.floor((m.indices?.length ?? m.positions.length / 3) / 3), 0) }, open: open.size };
+}
+
+/**
+ * 562차: 한 입체의 삼각형 가운데 맞은편이 없는 변을, 그 위에 놓인 다른 짝 없는 변의 끝점에서 나눈다. 새 점은 맞은편의 점과 똑같은 자리다(모양은 그대로).
+ * 두 번 잘려 끝자리만 다른 점(tol 안)도 한 값으로 맞추고, 그래서 두 꼭짓점이 같아진 삼각형은 뺀다 — STL은 점을 값으로만 잇는다.
+ * 짝 없는 변은 두 단면이 만난 줄 위에만 있어 볼 점이 적다. 점은 세 축으로 늘어놓고 변마다 가장 긴 축에서 그 변의 구간만 본다
+ */
+function mend(body: readonly [Sheet, Slice][], tol: number): void {
+  const grid = new Grid(4 * tol);
+  const spot: V3[] = [];
+  const ids = body.map(([sheet]) => ({ sheet, at: new Map<number, number>() }));
+  const id = (n: number, i: number): number => {
+    const { sheet, at } = ids[n]!;
+    let k = at.get(i);
+    if (k === undefined) {
+      const p = sheet.at(i);
+      k = grid.near(...p, tol);
+      if (k < 0) {
+        k = grid.add(...p);
+        spot.push(p);
+      }
+      at.set(i, k);
+    }
+    return k;
+  };
+  /** 홀수 번 나온 변(면의 앞뒤가 섞인 입체에서도 짝 없는 변만 남는다) */
+  const net = new Set<number>();
+  body.forEach(([, { tri }], n) => {
+    for (let k = 0; k < tri.length; k++) {
+      const [a, b] = [id(n, tri[k]!), id(n, tri[k % 3 === 2 ? k - 2 : k + 1]!)];
+      if (a !== b && !net.delete(edgeKey(a, b))) net.add(edgeKey(a, b));
+    }
+  });
+  /** 끝자리까지 맞춘 꼭짓점 */
+  const same = body.map(() => new Map<number, number>());
+  const exact = (n: number, i: number): number => {
+    let v = same[n]!.get(i);
+    if (v === undefined) {
+      const { sheet, at } = ids[n]!;
+      const p = sheet.at(i);
+      const k = at.get(i)!;
+      v = spot[k]!.every((x, c) => x === p[c]) ? i : sheet.mix(i, i, 0, spot[k]);
+      at.set(v, k);
+      same[n]!.set(i, v).set(v, v);
+    }
+    return v;
+  };
+  const ends = [...new Set([...net].flatMap((e) => [Math.floor(e / 0x4000000), e % 0x4000000]))];
+  const sorted = [0, 1, 2].map((c) => [...ends].sort((i, j) => spot[i]![c]! - spot[j]![c]!));
+  /** a → b 위에 놓인 점들(a에서 가까운 차례) */
+  const on = (a: number, b: number): [number, number][] => {
+    const [p, q] = [spot[a]!, spot[b]!];
+    const d = q.map((v, c) => v - p[c]!) as V3;
+    const l = Math.hypot(...d);
+    const c = d.reduce((m, v, i) => (Math.abs(v) > Math.abs(d[m]!) ? i : m), 0);
+    const [from, to] = [Math.min(p[c]!, q[c]!), Math.max(p[c]!, q[c]!)];
+    const list = sorted[c]!;
+    let k = 0;
+    for (let hi = list.length; k < hi; ) {
+      const m = (k + hi) >> 1;
+      if (spot[list[m]!]![c]! < from) k = m + 1;
+      else hi = m;
+    }
+    const out: [number, number][] = [];
+    for (; k < list.length && spot[list[k]!]![c]! <= to; k++) {
+      const i = list[k]!;
+      const w = spot[i]!.map((v, x) => v - p[x]!) as V3;
+      const t = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / (l * l);
+      if (i !== a && i !== b && t > 0 && t < 1 && Math.hypot(...w.map((v, x) => v - t * d[x]!)) <= 2 * tol) out.push([i, t]);
+    }
+    return out.sort((x, y) => x[1] - y[1]);
+  };
+  body.forEach(([sheet, slice], n) => {
+    const { tri } = slice;
+    const out: number[] = [];
+    let changed = false;
+    for (let k = 0; k < tri.length; k += 3) {
+      const was: V3 = [tri[k]!, tri[k + 1]!, tri[k + 2]!];
+      const [p, q, r] = was.map((i) => id(n, i));
+      if (p === q || q === r || r === p) {
+        changed = true;
+        continue;
+      }
+      const todo: V3[] = [was.map((i) => exact(n, i)) as V3];
+      changed ||= todo[0]!.some((v, i) => v !== was[i]);
+      for (let t = todo.pop(); t; t = todo.pop()) {
+        let split = false;
+        for (let j = 0; j < 3 && !split; j++) {
+          const [a, b, c] = [t[j]!, t[(j + 1) % 3]!, t[(j + 2) % 3]!];
+          const [x, y] = [id(n, a), id(n, b)];
+          const chain = x !== y && net.has(edgeKey(x, y)) ? on(x, y) : [];
+          if (!chain.length) continue;
+          split = changed = true;
+          const made = chain.map(([i, s]) => {
+            const v = sheet.mix(a, b, s, spot[i]!);
+            ids[n]!.at.set(v, i);
+            return v;
+          });
+          [a, ...made].forEach((i, m) => todo.push([i, made[m] ?? b, c]));
+        }
+        if (!split) out.push(...t);
+      }
+    }
+    if (!changed) return;
+    slice.tri = out;
+    sheet.changed = true;
+  });
 }
 
 interface CapSlice extends Slice {

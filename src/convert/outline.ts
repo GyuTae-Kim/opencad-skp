@@ -1,0 +1,905 @@
+/**
+ * 562차: 평평한 면과 단면의 2D 윤곽 — 장면의 삼각형에서 바깥 윤곽과 구멍을 고리로 뽑고, 원·호로 그린 곳은 원·호로 되돌린다(순수 셈, DOM 없음).
+ * 「3D 파일 저장」에서 DXF를 고른 때만 받는 조각이고 글은 dxf.ts가 적는다.
+ *
+ * - 어느 면: 고른 면(face)이면 그 면과, 보이는 모서리 없이 이어진 같은 평면의 면. 아니면 범위에서 가장 넓은 평평한 쪽(같은 평면에 놓인 것을 더한 넓이).
+ *   부드러운 모서리로 제 넓이의 절반 이상인 다른 평면의 면과 이어진 면은 휜 면의 조각이라 쓰지 않는다(둥글린 판의 평평한 윗면은 이웃이 작아 남는다).
+ * - 보는 쪽: 화면에서 보는 쪽(from). SketchUp은 바닥에 그린 면의 앞을 아래로 두므로(Ruby API Entities#add_face) 면의 앞뒤로 정하면 거울 모양이 된다. 단면은 늘 잘라 낸 쪽에서 본다.
+ * - 고리: 삼각형의 변 가운데 맞은편이 없는 것만 남겨 잇는다. 그래서 모서리를 부드럽게 하거나 숨겨 나눈 면은 한 윤곽이 된다. 고리로 잇지 못하거나 넓이가 면과 맞지 않으면 만들지 않는다.
+ * - 원·호: 해석기가 적은 놓인 곡선 번호(meta.segmentCurves — 홀수가 원·호)를 쓰고, 점이 모두 한 원 위에 있을 때만 원·호로 적는다. 단면에는 곡선 번호가 없으므로
+ *   부드러운 모서리를 자른 점이 같은 길이로 셋 이상 이어진 한 원 위일 때만 호로 본다.
+ */
+import type { Scene3d } from 'opencad-viewer3d/types';
+import { readFaceIndex, triangleCount } from '../app/faces';
+import type { MeshScope, OutlineAsk, OutlineFail, OutlineInfo } from '../app/protocol';
+import { mmPerSceneUnit } from '../app/units';
+import type { DxfLoop, P2, Seg } from './dxf';
+import { pieces, runTree, type V3 } from './remesh';
+
+/** 한 점으로 볼 거리(mm): SketchUp이 한 점으로 보는 0.001인치보다 작게 */
+const WELD_MM = 0.01;
+/** 한 평면으로 볼 거리(mm) */
+const FLAT_MM = 0.05;
+/** 한 원 위로 볼 거리(mm): 인치 소수 셋째 자리로 반올림한 좌표의 어긋남(0.018 mm)보다 크게 */
+const ROUND_MM = 0.03;
+/** 단면에서 호로 볼 한 토막의 가장 큰 각(12각형까지) */
+const MAX_STEP = (31 * Math.PI) / 180;
+
+const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: V3): V3 => {
+  const l = Math.hypot(...a) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const gap = (a: P2, b: P2): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const turn = (a: P2, b: P2, c: P2): number => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+/** 점 p에서 a–b를 잇는 곧은 줄까지 */
+const off = (p: P2, a: P2, b: P2): number => Math.abs(turn(a, b, p)) / (gap(a, b) || 1);
+const edgeKey = (a: number, b: number): number => (a < b ? a * 0x4000000 + b : b * 0x4000000 + a);
+const push = <K>(m: Map<K, number[]>, k: K, v: number): void => {
+  const l = m.get(k);
+  if (l) l.push(v);
+  else m.set(k, [v]);
+};
+
+/** 가까운 점을 하나로 보는 번호표. 칸이 허용치보다 넉넉해 대개 한 칸만 본다 */
+class Weld {
+  readonly p: V3[] = [];
+  private readonly cells = new Map<number, number[]>();
+  constructor(readonly tol: number) {}
+  /** 가까운 점의 번호. 없으면 make일 때 새로 만들고 아니면 -1 */
+  id(q: V3, make = true): number {
+    const c = 16 * this.tol;
+    const lo = q.map((v) => Math.floor((v - this.tol) / c)), hi = q.map((v) => Math.floor((v + this.tol) / c));
+    const key = (x: number, y: number, z: number): number => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0;
+    for (let x = lo[0]!; x <= hi[0]!; x++)
+      for (let y = lo[1]!; y <= hi[1]!; y++)
+        for (let z = lo[2]!; z <= hi[2]!; z++)
+          for (const k of this.cells.get(key(x, y, z)) ?? []) {
+            const p = this.p[k]!;
+            if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= this.tol) return k;
+          }
+    if (!make) return -1;
+    const id = this.p.push(q) - 1;
+    push(this.cells, key(Math.floor(q[0] / c), Math.floor(q[1] / c), Math.floor(q[2] / c)), id);
+    return id;
+  }
+}
+
+/** 평면과 그 위의 두 축(u × v = n — n 쪽에서 본 그림) */
+interface Frame {
+  n: V3;
+  o: V3;
+  flat: (p: V3) => P2;
+}
+/** 바로 선 면은 위(+Z)가 위로, 누운 면은 빨간 축(+X)이 오른쪽으로 온다 */
+function frameOf(n: V3, o: V3): Frame {
+  const lying = Math.abs(n[2]) > 0.999;
+  const v = lying ? unit(cross(n, [1, 0, 0])) : unit([-n[2] * n[0], -n[2] * n[1], 1 - n[2] * n[2]]);
+  const u = cross(v, n);
+  return {
+    n,
+    o,
+    flat: (p) => {
+      const d: V3 = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+      return [dot(u, d), dot(v, d)];
+    },
+  };
+}
+
+interface Circle {
+  c: P2;
+  r: number;
+}
+/** 윤곽을 이루는 조각(평면 좌표). sweep: 도는 각(+가 반시계) */
+type Part = { a: P2; b: P2; round?: Circle & { sweep: number } };
+interface Ring {
+  parts: Part[];
+  layer: DxfLoop['layer'];
+}
+
+/** 점들에 가장 가까운 원(넓이꼴 최소제곱 → 거리 최소제곱) */
+function circleFit(pts: readonly P2[]): Circle | null {
+  const n = pts.length;
+  if (n < 3) return null;
+  const mx = pts.reduce((s, p) => s + p[0], 0) / n, my = pts.reduce((s, p) => s + p[1], 0) / n;
+  let [xx, xy, yy, xz, yz, zz] = [0, 0, 0, 0, 0, 0];
+  for (const p of pts) {
+    const x = p[0] - mx, y = p[1] - my, z = x * x + y * y;
+    xx += x * x;
+    xy += x * y;
+    yy += y * y;
+    xz += x * z;
+    yz += y * z;
+    zz += z;
+  }
+  const det = xx * yy - xy * xy;
+  if (!(det > 1e-14 * zz * zz)) return null;
+  let cx = (xz * yy - yz * xy) / (2 * det), cy = (yz * xx - xz * xy) / (2 * det), r = Math.sqrt(cx * cx + cy * cy + zz / n);
+  for (let k = 0; k < 4; k++) {
+    // 가우스–뉴턴: d = |p − c| − r, 기울기 (−ux, −uy, −1)
+    let [a, b, c, d, e, f, g, h] = [0, 0, 0, 0, 0, 0, 0, 0];
+    for (const p of pts) {
+      const x = p[0] - mx - cx, y = p[1] - my - cy, l = Math.hypot(x, y) || 1;
+      const [ux, uy, m] = [x / l, y / l, l - r];
+      a += ux * ux;
+      b += ux * uy;
+      c += ux;
+      d += uy * uy;
+      e += uy;
+      f += ux * m;
+      g += uy * m;
+      h += m;
+    }
+    const A = d * n - e * e, B = c * e - b * n, C = b * e - c * d;
+    const D = a * A + b * B + c * C;
+    if (!(Math.abs(D) > 1e-12 * n * n * n)) break;
+    cx += (A * f + B * g + C * h) / D;
+    cy += (B * f + (a * n - c * c) * g + (b * c - a * e) * h) / D;
+    r += (C * f + (b * c - a * e) * g + (a * d - b * b) * h) / D;
+  }
+  return [cx, cy, r].every(Number.isFinite) && r > 0 ? { c: [cx + mx, cy + my], r } : null;
+}
+const onCircle = (k: Circle, p: P2, tol: number): boolean => Math.abs(gap(k.c, p) - k.r) <= tol;
+
+/** 고리의 부호 있는 넓이(+가 반시계) */
+function areaOf(pts: readonly P2[]): number {
+  const o = pts[0]!;
+  let s = 0;
+  for (let k = 1; k + 1 < pts.length; k++) s += (pts[k]![0] - o[0]) * (pts[k + 1]![1] - o[1]) - (pts[k + 1]![0] - o[0]) * (pts[k]![1] - o[1]);
+  return s / 2;
+}
+const roundOf = (pts: readonly P2[]): number => pts.reduce((s, p, k) => s + gap(p, pts[(k + 1) % pts.length]!), 0);
+
+/** 남은 변 가운데 다른 변 위에 놓인 점을 찾는 함수(격자 — 칸은 변의 평균 길이라 변마다 보는 칸 수가 평균 몇 개다) */
+function onEdges(edges: readonly [number, number][], q: (i: number) => P2, tol: number): (a: number, b: number) => number[] {
+  const size = Math.max(edges.reduce((s, [a, b]) => s + gap(q(a), q(b)), 0) / edges.length, 4 * tol);
+  const key = (x: number, y: number): number => (x + 0x2000000) * 0x4000000 + y;
+  const cells = new Map<number, number[]>();
+  for (const v of new Set(edges.flat())) push(cells, key(Math.floor(q(v)[0] / size), Math.floor(q(v)[1] / size)), v);
+  return (a, b) => {
+    const [A, B] = [q(a), q(b)];
+    const l = gap(A, B);
+    const steps = Math.ceil(l / size);
+    const seen = new Map<number, number>();
+    const done = new Set<number>();
+    for (let k = 0; k <= steps; k++) {
+      const x = Math.floor((A[0] + ((B[0] - A[0]) * k) / steps) / size), y = Math.floor((A[1] + ((B[1] - A[1]) * k) / steps) / size);
+      for (let i = x - 1; i <= x + 1; i++)
+        for (let j = y - 1; j <= y + 1; j++) {
+          if (done.has(key(i, j))) continue;
+          done.add(key(i, j));
+          for (const v of cells.get(key(i, j)) ?? []) {
+            const p = q(v);
+            const t = ((p[0] - A[0]) * (B[0] - A[0]) + (p[1] - A[1]) * (B[1] - A[1])) / l;
+            if (v !== a && v !== b && t > 0 && t < l && off(p, A, B) <= tol) seen.set(v, t);
+          }
+        }
+    }
+    return [...seen].sort((x, y) => x[1] - y[1]).map(([v]) => v);
+  };
+}
+
+/** 삼각형들(점 번호 셋씩, 평면 좌표 q) → 안쪽을 왼쪽에 두고 도는 고리. 잇지 못하거나 넓이가 맞지 않으면 null */
+function rings(tri: readonly number[], q: (i: number) => P2, tol: number): number[][] | null {
+  let area = 0;
+  const net = new Map<number, number>();
+  const seen = new Set<string>();
+  const add = (a: number, b: number, w = 1): void => {
+    const k = edgeKey(a, b);
+    const v = (net.get(k) ?? 0) + (a < b ? w : -w);
+    if (v) net.set(k, v);
+    else net.delete(k);
+  };
+  for (let k = 0; k < tri.length; k += 3) {
+    let [a, b, c] = [tri[k]!, tri[k + 1]!, tri[k + 2]!];
+    if (a === b || b === c || c === a) continue;
+    const s = areaOf([q(a), q(b), q(c)]);
+    if (s < 0) [b, c] = [c, b];
+    // 같은 삼각형이 겹쳐 있으면 하나만
+    const same = [a, b, c].sort((x, y) => x - y).join();
+    if (seen.has(same)) continue;
+    seen.add(same);
+    area += Math.abs(s);
+    add(a, b);
+    add(b, c);
+    add(c, a);
+  }
+  const list = (): [number, number][] => [...net].map(([k, v]): [number, number] => (v > 0 ? [Math.floor(k / 0x4000000), k % 0x4000000] : [k % 0x4000000, Math.floor(k / 0x4000000)]));
+  let edges = list();
+  if (!edges.length) return null;
+  const on = onEdges(edges, q, tol);
+  for (const [a, b] of edges) {
+    const chain = on(a, b);
+    if (!chain.length) continue;
+    const w = Math.abs(net.get(edgeKey(a, b)) ?? 0);
+    add(b, a, w);
+    [a, ...chain].forEach((i, k) => add(i, chain[k] ?? b, w));
+  }
+  // 겹쳐 놓인 면은 변이 여러 번 남는다 — 한 번만 쓰고 넓이는 견주지 않는다
+  const doubled = [...net.values()].some((v) => Math.abs(v) > 1);
+  edges = list();
+  const from = new Map<number, number[]>();
+  edges.forEach(([a], k) => push(from, a, k));
+  const used = new Uint8Array(edges.length);
+  const out: number[][] = [];
+  for (let k0 = 0; k0 < edges.length; k0++) {
+    if (used[k0]) continue;
+    const loop: number[] = [];
+    for (let k = k0; ; ) {
+      used[k] = 1;
+      const [a, b] = edges[k]!;
+      loop.push(a);
+      const l = from.get(b);
+      if (!l) return null;
+      k = next(l, a, b);
+      if (k === k0) break;
+      if (used[k]) return null;
+    }
+    out.push(loop);
+  }
+  /** b에서 온 쪽(a)부터 시계 방향으로 처음 만나는 나가는 변 — 같은 안쪽을 끼고 돈다 */
+  function next(l: readonly number[], a: number, b: number): number {
+    if (l.length === 1) return l[0]!;
+    const p = q(b);
+    const way = (i: number): number => Math.atan2(q(i)[1] - p[1], q(i)[0] - p[0]);
+    const back = way(a);
+    let best = l[0]!, least = Infinity;
+    for (const k of l) {
+      const d = (((back - way(edges[k]![1])) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) || 2 * Math.PI;
+      if (d < least) [best, least] = [k, d];
+    }
+    return best;
+  }
+  const pts = out.map((l) => l.map(q));
+  const around = pts.reduce((s, l) => s + roundOf(l), 0);
+  if (!doubled && Math.abs(pts.reduce((s, l) => s + areaOf(l), 0) - area) > 1e-6 * area + 2 * tol * around) return null;
+  // 폭이 없는 고리(두 단면이 만난 이음매 등)는 윤곽이 아니다
+  return out.filter((_, k) => Math.abs(areaOf(pts[k]!)) > tol * roundOf(pts[k]!));
+}
+
+/** 곧은 줄 위에 놓인 점을 뺀다(keep이 참인 점은 둔다). 휜 줄을 조금씩 펴지 않게 처음 방향에서 벗어난 거리도 본다 */
+function straighten(ids: readonly number[], q: (i: number) => P2, tol: number, closed: boolean, keep: (i: number) => boolean): number[] {
+  const n = ids.length;
+  if (n < 3) return [...ids];
+  // 고리는 분명한 모퉁이에서 시작한다
+  let s = 0;
+  if (closed) {
+    let most = -1;
+    for (let k = 0; k < n; k++) {
+      const d = off(q(ids[k]!), q(ids[(k + n - 1) % n]!), q(ids[(k + 1) % n]!));
+      if (d > most) [s, most] = [k, d];
+    }
+  }
+  const out = [ids[s]!];
+  let first = 1;
+  const end = closed ? n : n - 1;
+  for (let k = 1; k < end; k++) {
+    const [a, b, c] = [q(out[out.length - 1]!), q(ids[(s + k) % n]!), q(ids[(s + k + 1) % n]!)];
+    const ahead = (c[0] - b[0]) * (b[0] - a[0]) + (c[1] - b[1]) * (b[1] - a[1]) > 0;
+    if (ahead && !keep(ids[(s + k) % n]!) && off(b, a, c) <= tol && off(c, a, q(ids[(s + first) % n]!)) <= 4 * tol) continue;
+    out.push(ids[(s + k) % n]!);
+    first = k + 1;
+  }
+  if (!closed) out.push(ids[n - 1]!);
+  return out;
+}
+
+/** 변마다의 원(없으면 null) → 곧은 조각과 호. 이웃한 같은 원의 변은 한 호로 잇고, 고리 전체면 원 하나 */
+function partsOf(pts: readonly P2[], tag: readonly (Circle | null)[], closed: boolean, tol: number): Part[] {
+  const n = closed ? pts.length : pts.length - 1;
+  const same = (x: Circle | null, y: Circle | null): boolean => x === y || (!!x && !!y && gap(x.c, y.c) <= 2 * tol && Math.abs(x.r - y.r) <= 2 * tol);
+  let s = 0;
+  if (closed) while (s < n && tag[s] && same(tag[s]!, tag[(s + n - 1) % n]!)) s++;
+  const whole = closed && s === n;
+  if (whole) s = 0;
+  const out: Part[] = [];
+  for (let k = 0; k < n; ) {
+    const i = (s + k) % n;
+    const t = tag[i]!;
+    const at = (x: number): P2 => pts[(s + x) % pts.length]!;
+    if (!t) {
+      out.push({ a: at(k), b: at(k + 1) });
+      k++;
+      continue;
+    }
+    let sweep = 0;
+    const k0 = k;
+    for (; k < n && (whole || same(t, tag[(s + k) % n]!)); k++) {
+      const [a, b] = [at(k), at(k + 1)].map((p) => Math.atan2(p[1] - t.c[1], p[0] - t.c[0])) as [number, number];
+      sweep += Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    }
+    out.push({ a: at(k0), b: at(k), round: { ...t, sweep } });
+  }
+  return out;
+}
+
+/** 조각이 닿는 자리(호는 네 끝까지) */
+function reachOf(list: readonly Ring[]): [number, number, number, number] {
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  const see = (x: number, y: number): void => {
+    box[0] = Math.min(box[0], x);
+    box[1] = Math.min(box[1], y);
+    box[2] = Math.max(box[2], x);
+    box[3] = Math.max(box[3], y);
+  };
+  for (const { parts } of list)
+    for (const { a, b, round } of parts) {
+      see(...a);
+      see(...b);
+      if (!round) continue;
+      const { c, r, sweep } = round;
+      const start = Math.atan2(a[1] - c[1], a[0] - c[0]);
+      for (let k = 0; k < 4; k++) {
+        const t = (k * Math.PI) / 2;
+        const go = (((sweep > 0 ? t - start : start - t) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        if (go <= Math.abs(sweep)) see(c[0] + [r, 0, -r, 0][k]!, c[1] + [0, r, 0, -r][k]!);
+      }
+    }
+  return box;
+}
+
+/** 가장 긴 곧은 방향(90° 나머지)을 축에 맞추는 각 — 비기면 덜 돌리고, 이미 맞으면 0 */
+function squareAngle(list: readonly Ring[]): number {
+  const q = Math.PI / 2;
+  const lines = list.flatMap(({ parts }) => parts.flatMap(({ a, b, round }) => (round ? [] : [{ l: gap(a, b), t: (((Math.atan2(b[1] - a[1], b[0] - a[0]) % q) + q) % q) }])));
+  const apart = (x: number, y: number): number => Math.min(Math.abs(x - y), q - Math.abs(x - y));
+  let best = 0, most = lines.reduce((s, x) => s + (apart(x.t, 0) < 1e-3 ? x.l : 0), 0);
+  for (const { t } of [...lines].sort((a, b) => b.l - a.l).slice(0, 24)) {
+    const sum = lines.reduce((s, x) => s + (apart(x.t, t) < 1e-3 ? x.l : 0), 0);
+    const go = t > q / 2 ? q - t : -t;
+    if (sum > most * 1.001 || (sum > most * 0.999 && Math.abs(go) < Math.abs(best) - 1e-9)) [best, most] = [go, sum];
+  }
+  return Math.abs(best) < 1e-5 ? 0 : best;
+}
+function rotate(list: readonly Ring[], t: number): Ring[] {
+  const [c, s] = [Math.cos(t), Math.sin(t)];
+  const go = (p: P2): P2 => [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+  return list.map((r) => ({ ...r, parts: r.parts.map((p) => ({ a: go(p.a), b: go(p.b), ...(p.round ? { round: { ...p.round, c: go(p.round.c) } } : {}) })) }));
+}
+
+/** 면(그물 차례·첫 삼각형·삼각형 수·그룹)의 넓이·법선·가운데 */
+class Faces {
+  readonly item: number[] = [];
+  readonly start: number[] = [];
+  readonly count: number[] = [];
+  readonly node: number[] = [];
+  readonly area: number[] = [];
+  readonly n: V3[] = [];
+  readonly c: V3[] = [];
+  readonly byNode = new Map<number, number[]>();
+  constructor(readonly scene: Scene3d) {}
+  /** 삼각형 하나의 세 점(장면 좌표) */
+  tri(item: number, t: number): [V3, V3, V3] {
+    const { positions: P, indices: I, origin: o } = this.scene.meshes[item]!;
+    const at = (k: number): V3 => {
+      const i = 3 * (I ? I[k]! : k);
+      return [P[i]! + (o?.[0] ?? 0), P[i + 1]! + (o?.[1] ?? 0), P[i + 2]! + (o?.[2] ?? 0)];
+    };
+    return [at(3 * t), at(3 * t + 1), at(3 * t + 2)];
+  }
+  add(item: number, start: number, count: number, node: number): void {
+    const n: V3 = [0, 0, 0], c: V3 = [0, 0, 0];
+    let area = 0;
+    for (let t = start; t < start + count; t++) {
+      const [p, q, r] = this.tri(item, t);
+      const x = cross([q[0] - p[0], q[1] - p[1], q[2] - p[2]], [r[0] - p[0], r[1] - p[1], r[2] - p[2]]);
+      const s = Math.hypot(...x) / 2;
+      area += s;
+      for (let k = 0; k < 3; k++) {
+        n[k]! += x[k]!;
+        c[k]! += (s * (p[k]! + q[k]! + r[k]!)) / 3;
+      }
+    }
+    if (!(area > 0)) return;
+    const f = this.item.push(item) - 1;
+    this.start.push(start);
+    this.count.push(count);
+    this.node.push(node);
+    this.area.push(area);
+    this.n.push(unit(n));
+    this.c.push([c[0] / area, c[1] / area, c[2] / area]);
+    push(this.byNode, node, f);
+  }
+  /** 면의 점이 모두 그 평면 위에 있나 */
+  lies(f: number, n: V3, o: V3, tol: number): boolean {
+    const out = (p: V3): boolean => Math.abs(dot(n, p) - dot(n, o)) > tol;
+    if (Math.abs(dot(this.n[f]!, n)) < 0.9 || out(this.c[f]!)) return false;
+    for (let t = this.start[f]!; t < this.start[f]! + this.count[f]!; t++) if (this.tri(this.item[f]!, t).some(out)) return false;
+    return true;
+  }
+}
+
+/** 한 그룹의 변: 어느 면에 붙었고 어떤 모서리인지 */
+interface Net {
+  weld: Weld;
+  /** 면(전체 차례)마다 바깥 변(점 번호 둘씩) */
+  rim: Map<number, number[]>;
+  /** 변 → 붙은 면 */
+  at: Map<number, number[]>;
+  hard: Set<number>;
+  soft: Set<number>;
+  /** 변 → 원·호 번호와, 그 원·호의 선분들(점 번호 둘씩) */
+  curve: Map<number, number>;
+  curves: number[][];
+}
+
+/** 범위(scope)의 윤곽. 단면(cuts)이 있으면 cutScene을 거친 장면과 원래 장면(source)을 준다 */
+export function sceneOutline(scene: Scene3d, scope: MeshScope, source: Scene3d = scene): { loops: DxfLoop[]; info: OutlineInfo } | OutlineFail {
+  const mm = mmPerSceneUnit(scene.units);
+  const cuts = scope.cuts ?? [];
+  const faces = new Faces(scene);
+  const own = [...pieces(scene, runTree(scene), scope.parts)].filter(([item]) => item < scene.meshes.length);
+  // 허용치: 정한 거리와 32비트 좌표의 어림 가운데 큰 것
+  let far = 0;
+  for (const [item] of own) for (const [i, v] of scene.meshes[item]!.positions.entries()) far = Math.max(far, Math.abs(v + (scene.meshes[item]!.origin?.[i % 3] ?? 0)));
+  const noise = far * 2 ** -20;
+  const tol = Math.max(WELD_MM / mm, noise);
+  const flatTol = Math.max(FLAT_MM / mm, noise);
+  const roundTol = Math.max(ROUND_MM / mm, noise);
+  const planes = cuts.map((c) => ({ n: unit(c.normal as V3), d: c.offset / Math.hypot(...c.normal) }));
+  const index = readFaceIndex(scene);
+  for (const [item, list] of own) {
+    const m = scene.meshes[item]!;
+    // 자른 장면에서는 막은 면과, 자른 자리에 딱 맞게 끝난 닫힌 입체의 면만
+    if (cuts.length && !m.id.startsWith('skp-cut-') && m.capGroup === undefined) continue;
+    const runs = index.faceRuns[item];
+    let k = 0;
+    for (const { node, start, count } of list) {
+      const end = Math.min(start + count, triangleCount(m));
+      if (!runs || cuts.length) {
+        for (let t = start; t < end; t++) if (!cuts.length || planes.some((x) => faces.tri(item, t).every((p) => Math.abs(dot(x.n, p) - x.d) <= 2 * tol))) faces.add(item, t, 1, node);
+        continue;
+      }
+      while (k + 1 < runs.length && runs[k + 1]! <= start) k++;
+      for (let t = start; t < end; k++) {
+        const to = Math.min(runs[k + 1] ?? end, end);
+        faces.add(item, t, to - t, node);
+        t = to;
+        if (t >= end) break;
+      }
+    }
+  }
+  const rims = linesOfCut(scene);
+  const lines = linesOf(source, new Set([...faces.byNode.keys(), ...rims.keys()]));
+  const sheets = cuts.length ? cutSheets(faces, lines, rims, planes, { tol, flatTol, roundTol }) : faceSheet(faces, lines, scope.outline!, { tol, flatTol, roundTol });
+  if (typeof sheets === 'string') return sheets;
+  return layout(sheets, mm, cuts.length > 0);
+}
+
+interface Tols {
+  tol: number;
+  flatTol: number;
+  roundTol: number;
+}
+interface Sheet2 {
+  rings: Ring[];
+  rough: number;
+  inner: boolean;
+}
+
+/** 그룹마다 모서리 선분(장면 좌표 두 점)과 갈래(1 = 부드러운, 2 = 숨긴, 0 = 보이는)·원호 열쇠 */
+type Lines = Map<number, { a: V3; b: V3; cls: number; curve: string }[]>;
+function linesOf(scene: Scene3d, nodes: ReadonlySet<number>): Lines {
+  const out: Lines = new Map();
+  const nm = scene.meshes.length;
+  const curves = readFaceIndex(scene).segmentCurves;
+  const own = scene.lines.flatMap((l, i): MeshScope['parts'] => (/^skp-(?:soft|(?:hidden-|reveal-)?edges)-\d+$/.test(l.id) ? [[nm + i, null]] : []));
+  for (const [item, list] of pieces(scene, runTree(scene), own)) {
+    const { id, positions: P, origin: o } = scene.lines[item - nm]!;
+    const cls = id.startsWith('skp-soft-') ? 1 : id.startsWith('skp-hidden-') ? 2 : 0;
+    const c = curves[item - nm];
+    const at = (k: number): V3 => [P[k]! + (o?.[0] ?? 0), P[k + 1]! + (o?.[1] ?? 0), P[k + 2]! + (o?.[2] ?? 0)];
+    for (const { node, start, count } of list) {
+      if (!nodes.has(node)) continue;
+      let l = out.get(node);
+      if (!l) out.set(node, (l = []));
+      // 홀수가 원·호(짝수는 다각형·손으로 그린 곡선)
+      for (let k = start; k < start + count; k++) l.push({ a: at(6 * k), b: at(6 * k + 3), cls, curve: c && c[k]! > 0 && c[k]! % 2 ? `${item}:${c[k]}` : '' });
+    }
+  }
+  return out;
+}
+
+function netOf(faces: Faces, lines: Lines, node: number, tol: number): Net {
+  const net: Net = { weld: new Weld(tol), rim: new Map(), at: new Map(), hard: new Set(), soft: new Set(), curve: new Map(), curves: [] };
+  for (const f of faces.byNode.get(node) ?? []) {
+    const own = new Map<number, [number, number]>();
+    for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) {
+      const ids = faces.tri(faces.item[f]!, t).map((p) => net.weld.id(p));
+      for (let j = 0; j < 3; j++) {
+        const [a, b] = [ids[j]!, ids[(j + 1) % 3]!];
+        const k = edgeKey(a, b);
+        if (a !== b && !own.delete(k)) own.set(k, [a, b]);
+      }
+    }
+    net.rim.set(f, [...own.values()].flat());
+    for (const k of own.keys()) push(net.at, k, f);
+  }
+  const ids = new Map<string, number>();
+  for (const { a, b, cls, curve } of lines.get(node) ?? []) {
+    const [i, j] = [net.weld.id(a, false), net.weld.id(b, false)];
+    if (i < 0 || j < 0 || i === j) continue;
+    const k = edgeKey(i, j);
+    if (cls !== 0) net.soft.add(k);
+    else net.hard.add(k);
+    if (!curve) continue;
+    let c = ids.get(curve);
+    if (c === undefined) ids.set(curve, (c = net.curves.push([]) - 1));
+    net.curves[c]!.push(i, j);
+    net.curve.set(k, c);
+  }
+  return net;
+}
+
+/** 고른 면이나 가장 넓은 평평한 쪽 */
+function faceSheet(faces: Faces, lines: Lines, ask: OutlineAsk, tols: Tols): Sheet2[] | OutlineFail {
+  const { tol, flatTol, roundTol } = tols;
+  const nets = new Map<number, Net>();
+  const net = (node: number): Net => {
+    let n = nets.get(node);
+    if (!n) nets.set(node, (n = netOf(faces, lines, node, tol)));
+    return n;
+  };
+  const pairs = (f: number): [number, number, number][] => {
+    const l = net(faces.node[f]!).rim.get(f)!;
+    return Array.from({ length: l.length / 2 }, (_, k) => [l[2 * k]!, l[2 * k + 1]!, edgeKey(l[2 * k]!, l[2 * k + 1]!)]);
+  };
+  /** 휜 면의 조각인가 */
+  const bent = (f: number): boolean => {
+    const w = net(faces.node[f]!);
+    return pairs(f).some(([, , k]) => w.soft.has(k) && !w.hard.has(k) && w.at.get(k)!.some((g) => g !== f && faces.area[g]! >= faces.area[f]! / 2 && !faces.lies(g, faces.n[f]!, faces.c[f]!, flatTol)));
+  };
+  let seed = -1;
+  let picked: number[] = [];
+  const [ex, ey, ez, w] = ask.from;
+  if (ask.face) {
+    const [item, start] = ask.face;
+    seed = faces.item.findIndex((x, f) => x === item && faces.start[f]! <= start && start < faces.start[f]! + faces.count[f]!);
+    if (seed < 0) return 'none';
+    if (bent(seed)) return 'bent';
+    // 보이는 모서리가 없이 이어진 같은 평면의 면까지
+    const own = net(faces.node[seed]!);
+    const got = new Set([seed]);
+    for (const f of got) for (const [, , k] of pairs(f)) if (!own.hard.has(k)) for (const g of own.at.get(k)!) if (!got.has(g) && faces.lies(g, faces.n[seed]!, faces.c[seed]!, flatTol)) got.add(g);
+    picked = [...got];
+  } else {
+    const order = faces.area.map((_, f) => f).sort((a, b) => faces.area[b]! - faces.area[a]!);
+    const near = (f: number): number => {
+      const c = faces.c[f]!;
+      return w ? Math.hypot(ex - c[0], ey - c[1], ez - c[2]) : -dot([ex, ey, ez], c);
+    };
+    let most = 0;
+    let tried = 0;
+    const seeds: number[] = [];
+    for (const f of order) {
+      if (tried >= 32) break;
+      if (seeds.some((s) => faces.lies(f, faces.n[s]!, faces.c[s]!, flatTol)) || bent(f)) continue;
+      tried++;
+      seeds.push(f);
+      // 그룹마다 그 평면에 놓인 면의 넓이와 도는 쪽(뒤집힌 면이 섞여도 넓은 쪽을 따른다)
+      const by = new Map<number, { area: number; way: number; f: number[] }>();
+      faces.node.forEach((node, g) => {
+        if (!faces.lies(g, faces.n[f]!, faces.c[f]!, flatTol)) return;
+        const x = by.get(node) ?? { area: 0, way: 0, f: [] };
+        x.area += faces.area[g]!;
+        x.way += faces.area[g]! * Math.sign(dot(faces.n[g]!, faces.n[f]!));
+        x.f.push(g);
+        by.set(node, x);
+      });
+      for (const up of [true, false]) {
+        const l = [...by.values()].filter((x) => x.way >= 0 === up);
+        const area = l.reduce((s, x) => s + x.area, 0);
+        if (area > most * 1.001 || (area > most * 0.999 && near(f) < near(seed))) [most, seed, picked] = [area, f, l.flatMap((x) => x.f)];
+      }
+    }
+    if (seed < 0) return faces.item.length ? 'bent' : 'none';
+  }
+
+  // 화면에서 보는 쪽. 옆에서 보고 있으면 위·앞·오른쪽 차례
+  const n = faces.n[seed]!, o = faces.c[seed]!;
+  const eye = unit(w ? [ex - o[0], ey - o[1], ez - o[2]] : [ex, ey, ez]);
+  const see = dot(n, eye);
+  const side = Math.abs(see) > 1e-3 ? see : [n[2], -n[1], n[0]].find((v) => Math.abs(v) > 1e-3)!;
+  const frame = frameOf(side < 0 ? [-n[0], -n[1], -n[2]] : n, o);
+
+  const out: Sheet2 = { rings: [], rough: 0, inner: false };
+  const by = new Map<number, number[]>();
+  for (const f of picked) push(by, faces.node[f]!, f);
+  const twin = new Weld(roundTol);
+  const kept: { size: number; box: number[] }[][] = [];
+  for (const [node, list] of by) {
+    const own = net(node);
+    const q = cached((i) => frame.flat(own.weld.p[i]!));
+    const mine = new Set(list);
+    out.inner ||= list.some((f) => pairs(f).some(([, , k]) => own.hard.has(k) && own.at.get(k)!.filter((g) => mine.has(g)).length > 1));
+    const tri = list.flatMap((f) => Array.from({ length: faces.count[f]! }, (_, t) => faces.tri(faces.item[f]!, faces.start[f]! + t).map((p) => own.weld.id(p, false))).flat());
+    const loops = rings(tri, q, tol);
+    if (!loops) return 'broken';
+    const fits = new Map<number, ReturnType<typeof fitCurve>>();
+    const fit = (c: number | undefined): ReturnType<typeof fitCurve> | undefined => {
+      if (c === undefined) return undefined;
+      let x = fits.get(c);
+      if (!x) fits.set(c, (x = fitCurve(own.curves[c]!, (i) => Math.abs(dot(frame.n, own.weld.p[i]!) - dot(frame.n, o)) <= flatTol, q, roundTol)));
+      return x;
+    };
+    const made = loops.map((loop): Ring & { size: number } => {
+      const curveOf = (a: number, b: number): number | undefined => own.curve.get(edgeKey(a, b));
+      const size = areaOf(loop.map(q));
+      const curve = loop.map((v, k) => curveOf(v, loop[(k + 1) % loop.length]!));
+      // 호의 한 토막을 나눈 점(원에서 벗어나 곧게 놓인 것)은 뺀다 — 앞 토막의 곡선이 이어진 토막의 곡선이다
+      const at = loop.map((_, k) => k).filter((k) => {
+        const c = curve[k];
+        return c === undefined || c !== curve[(k + loop.length - 1) % loop.length] || !fit(c)!.drop.has(loop[k]!);
+      });
+      const inArc = new Set<number>();
+      const tagOf = new Map<string, Circle | null>();
+      const ids = at.map((k) => loop[k]!);
+      at.forEach((k, i) => {
+        const [a, b] = [ids[i]!, ids[(i + 1) % ids.length]!];
+        const f = fit(curve[k]);
+        if (f?.circle || f?.rough) inArc.add(a).add(b);
+        if (f?.circle && [a, b].every((x) => onCircle(f.circle!, q(x), roundTol))) tagOf.set(`${a},${b}`, f.circle);
+      });
+      const l = straighten(ids, q, tol / 5, true, (i) => inArc.has(i));
+      return { size, layer: size > 0 ? 'OUTLINE' : 'HOLES', parts: partsOf(l.map(q), l.map((v, k) => tagOf.get(`${v},${l[(k + 1) % l.length]!}`) ?? null), true, roundTol) };
+    });
+    for (const f of fits.values()) if (f.rough) out.rough++;
+    // 다른 그룹이 같은 자리에 같은 윤곽을 두면 하나만
+    const box = reachOf(made);
+    const id = twin.id([box[0], box[1], box[2] + 3 * box[3]]);
+    const sum = made.map((r) => ({ size: r.size, box: reachOf([r]) }));
+    const old = kept[id];
+    if (old && old.length === sum.length && sum.every((r) => old.some((x) => Math.abs(x.size - r.size) <= 1e-6 * Math.abs(r.size) + roundTol * (r.box[2] - r.box[0] + r.box[3] - r.box[1]) && x.box.every((v, k) => Math.abs(v - r.box[k]!) <= 2 * roundTol)))) continue;
+    kept[id] = sum;
+    // 구멍이 아주 많은 판도 있다 — 펼침 인자로 넣으면 호출 스택을 넘긴다
+    for (const r of made) out.rings.push(r);
+  }
+  if (!out.rings.length) return 'none';
+  out.rings = rotate(out.rings, squareAngle(out.rings));
+  return [out];
+}
+
+/** 셈한 평면 좌표를 다시 셈하지 않는다 */
+function cached(f: (i: number) => P2): (i: number) => P2 {
+  const m: P2[] = [];
+  return (i) => (m[i] ??= f(i));
+}
+
+/** 원·호로 적힌 곡선이 정말 한 원 위에 있나. rough: 이 평면에 있지만 원이 아님(배율로 눌림), drop: 토막을 나눈 점 */
+function fitCurve(segs: readonly number[], flat: (i: number) => boolean, q: (i: number) => P2, tol: number): { circle?: Circle; rough?: boolean; drop: Set<number> } {
+  const drop = new Set<number>();
+  const ids = [...new Set(segs)];
+  // 다른 평면의 호에서 변 하나만 닿은 것은 곧은 변이다
+  if (ids.length < 3 || !ids.every(flat)) return { drop };
+  const near = new Map<number, number[]>();
+  for (let k = 0; k < segs.length; k += 2) {
+    push(near, segs[k]!, segs[k + 1]!);
+    push(near, segs[k + 1]!, segs[k]!);
+  }
+  const fits = (list: number[], chords: number[]): Circle | null => {
+    const c = circleFit(list.map(q));
+    if (!c || !list.every((i) => onCircle(c, q(i), tol))) return null;
+    // 토막이 셋 이하면 눌린 호도 한 원에 놓일 수 있다 — 길이까지 같아야 한다
+    return chords.length > 3 || Math.max(...chords) - Math.min(...chords) <= 2 * tol ? c : null;
+  };
+  const all = Array.from({ length: segs.length / 2 }, (_, k) => gap(q(segs[2 * k]!), q(segs[2 * k + 1]!)));
+  const whole = fits(ids, all);
+  if (whole) return { circle: whole, drop };
+  for (const [i, l] of near) if (l.length === 2 && !drop.has(l[0]!) && !drop.has(l[1]!) && off(q(i), q(l[0]!), q(l[1]!)) <= (2 * tol) / 3) drop.add(i);
+  const rest = ids.filter((i) => !drop.has(i));
+  const circle = drop.size && rest.length > 3 ? fits(rest, [1, 1, 1, 1]) : null;
+  return circle ? { circle, drop } : { rough: true, drop: new Set() };
+}
+
+/** 자른 자리: 단면마다 한 장 */
+function cutSheets(faces: Faces, lines: Lines, rims: ReadonlyMap<number, [V3, V3][]>, planes: readonly { n: V3; d: number }[], tols: Tols): Sheet2[] | OutlineFail {
+  const { tol, roundTol } = tols;
+  const out: Sheet2[] = [];
+  for (const { n, d } of planes) {
+    const frame = frameOf(n, [n[0] * d, n[1] * d, n[2] * d]);
+    const dist = (p: V3): number => dot(n, p) - d;
+    const on = (p: V3): boolean => Math.abs(dist(p)) <= 2 * tol;
+    const sheet: Sheet2 = { rings: [], rough: 0, inner: false };
+    const done = new Set<number>();
+    for (const [node, list] of faces.byNode) {
+      const weld = new Weld(tol);
+      const tri = list.flatMap((f) => {
+        const t = faces.tri(faces.item[f]!, faces.start[f]!);
+        return t.every(on) ? t.map((p) => weld.id(p)) : [];
+      });
+      if (!tri.length) continue;
+      done.add(node);
+      const loops = rings(tri, cached((i) => frame.flat(weld.p[i]!)), tol);
+      if (!loops) return 'broken';
+      const soft = softPoints(lines, node, weld, dist, tol);
+      for (const loop of loops) sheet.rings.push(cutRing(loop, weld, frame, soft, tols, sheet));
+    }
+    // 막지 않은 열린 형상: 자른 선을 잇는다
+    for (const [node, list] of rims) {
+      if (done.has(node)) continue;
+      const weld = new Weld(tol);
+      const segs = new Map<number, [number, number]>();
+      for (const [a, b] of list) {
+        if (!on(a) || !on(b)) continue;
+        const [i, j] = [weld.id(a), weld.id(b)];
+        if (i !== j) segs.set(edgeKey(i, j), [i, j]);
+      }
+      if (!segs.size) continue;
+      const soft = softPoints(lines, node, weld, dist, tol);
+      const closed: (Ring & { pts: P2[] })[] = [];
+      for (const { ids, loop } of chains([...segs.values()])) {
+        const pts = ids.map((i) => frame.flat(weld.p[i]!));
+        if (loop && Math.abs(areaOf(pts)) > tol * roundOf(pts)) closed.push({ ...cutRing(ids, weld, frame, soft, tols, sheet), pts });
+        else sheet.rings.push({ layer: 'OPEN', parts: partsOf(straighten(loop ? [...ids, ids[0]!] : ids, cached((i) => frame.flat(weld.p[i]!)), 2 * tol, false, (i) => soft.has(i)).map((i) => frame.flat(weld.p[i]!)), [], false, roundTol) });
+      }
+      // 겹쳐 든 수로 바깥과 구멍을 가른다
+      const boxes = closed.map((r) => reachOf([r]));
+      closed.forEach((r, i) => {
+        const [x, y] = [(r.pts[0]![0] + r.pts[1]![0]) / 2, (r.pts[0]![1] + r.pts[1]![1]) / 2];
+        let depth = 0;
+        boxes.forEach((b, j) => {
+          if (i !== j && x > b[0] && x < b[2] && y > b[1] && y < b[3] && within([x, y], closed[j]!.pts)) depth++;
+        });
+        sheet.rings.push({ parts: r.parts, layer: depth % 2 ? 'HOLES' : 'OUTLINE' });
+      });
+    }
+    if (sheet.rings.length) out.push(sheet);
+  }
+  return out.length ? out : 'uncut';
+}
+
+function within([x, y]: P2, pts: readonly P2[]): boolean {
+  let on = false;
+  pts.forEach((a, k) => {
+    const b = pts[(k + 1) % pts.length]!;
+    if (a[1] > y !== b[1] > y && x < a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1])) on = !on;
+  });
+  return on;
+}
+
+/** 자른 선(cut.ts가 더한 테두리)을 그룹별로 */
+function linesOfCut(scene: Scene3d): Map<number, [V3, V3][]> {
+  const nm = scene.meshes.length;
+  const out = new Map<number, [V3, V3][]>();
+  const own = scene.lines.flatMap((l, i): MeshScope['parts'] => (l.id.startsWith('skp-edges-cut-') ? [[nm + i, null]] : []));
+  for (const [item, list] of pieces(scene, runTree(scene), own)) {
+    const { positions: P, origin: o } = scene.lines[item - nm]!;
+    const at = (k: number): V3 => [P[k]! + (o?.[0] ?? 0), P[k + 1]! + (o?.[1] ?? 0), P[k + 2]! + (o?.[2] ?? 0)];
+    for (const { node, start, count } of list) {
+      let l = out.get(node);
+      if (!l) out.set(node, (l = []));
+      for (let k = start; k < start + count; k++) l.push([at(6 * k), at(6 * k + 3)]);
+    }
+  }
+  return out;
+}
+
+/** 부드러운 모서리를 자른 점(그 점에서 휜 면이 이어진다) */
+function softPoints(lines: Lines, node: number, weld: Weld, dist: (p: V3) => number, tol: number): Set<number> {
+  const out = new Set<number>();
+  for (const { a, b, cls } of lines.get(node) ?? []) {
+    if (cls !== 1) continue;
+    const [da, db] = [dist(a), dist(b)];
+    if (Math.abs(da) <= 2 * tol && Math.abs(db) <= 2 * tol) continue;
+    if (da * db > 0 && Math.min(Math.abs(da), Math.abs(db)) > 2 * tol) continue;
+    const t = Math.min(1, Math.max(0, da / (da - db)));
+    const i = weld.id([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], false);
+    if (i >= 0) out.add(i);
+  }
+  return out;
+}
+
+/** 선분들을 끝까지 잇는다. 셋 이상 모이는 점에서는 끊는다 */
+function chains(edges: readonly [number, number][]): { ids: number[]; loop: boolean }[] {
+  const at = new Map<number, number[]>();
+  edges.forEach((e, k) => e.forEach((v) => push(at, v, k)));
+  const used = new Uint8Array(edges.length);
+  const out: { ids: number[]; loop: boolean }[] = [];
+  const walk = (v0: number, k0: number): void => {
+    const ids = [v0];
+    for (let v = v0, k = k0; ; ) {
+      used[k] = 1;
+      v = edges[k]![0] === v ? edges[k]![1] : edges[k]![0];
+      if (v === v0) {
+        out.push({ ids, loop: true });
+        return;
+      }
+      ids.push(v);
+      const l = at.get(v)!;
+      const to = l.length === 2 ? l.find((x) => !used[x]) : undefined;
+      if (to === undefined) break;
+      k = to;
+    }
+    out.push({ ids, loop: false });
+  };
+  for (const [v, l] of at) if (l.length !== 2) for (const k of l) if (!used[k]) walk(v, k);
+  edges.forEach(([a], k) => !used[k] && walk(a, k));
+  return out;
+}
+
+/** 자른 고리 하나: 부드러운 모서리를 자른 점이 고르게 한 원 위에 이어진 곳만 호로 */
+function cutRing(loop: readonly number[], weld: Weld, frame: Frame, soft: ReadonlySet<number>, { tol, roundTol }: Tols, sheet: Sheet2): Ring {
+  const q = cached((i) => frame.flat(weld.p[i]!));
+  const ids = straighten(loop, q, 2 * tol, true, (i) => soft.has(i));
+  const n = ids.length;
+  const p = (k: number): P2 => q(ids[((k % n) + n) % n]!);
+  const isSoft = (k: number): boolean => soft.has(ids[((k % n) + n) % n]!);
+  const len = Array.from({ length: n }, (_, k) => gap(p(k), p(k + 1)));
+  const bend = Array.from({ length: n }, (_, k) => Math.asin(Math.max(-1, Math.min(1, turn(p(k - 1), p(k), p(k + 1)) / (len[(k + n - 1) % n]! * len[k]! || 1)))));
+  const L = (k: number): number => len[k % n]!;
+  const T = (k: number): number => bend[k % n]!;
+  /** k 꼭짓점에서 앞뒤 토막이 고르게 이어지나 */
+  const even = (k: number, from: number): boolean => isSoft(k) && Math.abs(T(k)) <= MAX_STEP && Math.abs(L(k) - L(from)) <= 2 * roundTol && (k === from + 1 || Math.abs(T(k) - T(from + 1)) <= (4 * roundTol) / L(from));
+  const curved = (k: number): boolean => isSoft(k) && Math.abs(T(k)) <= MAX_STEP && Math.abs(T(k)) > 1e-4;
+  // 고르지 않은 꼭짓점에서 시작한다. 모두 고르면 고리 전체가 한 원일 수 있다
+  let s = 0;
+  while (s < n && even(s + n, s + n - 1)) s++;
+  const all = s === n;
+  if (all) s = 0;
+  const tag: (Circle | null)[] = new Array<Circle | null>(n).fill(null);
+  for (let k = 0; k < n; ) {
+    let j = k + 1;
+    while (j < n && even(s + j, s + k)) j++;
+    if (j - k >= 3) {
+      const pts = Array.from({ length: all && j - k === n ? n : j - k + 1 }, (_, i) => p(s + k + i));
+      const c = circleFit(pts);
+      if (c && Math.abs(T(s + k + 1)) > 1e-4 && pts.every((x) => onCircle(c, x, roundTol))) for (let i = k; i < j; i++) tag[(s + i) % n] = c;
+      k = j;
+    } else k++;
+  }
+  // 휜 면이 이어진 곳인데 호로 보지 못한 것(비스듬히 잘린 원기둥 등)은 꺾은선으로 두고 수만 센다
+  let run = 0;
+  let first = 0;
+  while (first < n && curved(first) && !tag[first]) first++;
+  for (let k = 1; k <= n; k++) {
+    const v = first + k;
+    if (curved(v) && !tag[v % n] && !tag[(v + n - 1) % n]) run++;
+    else run = 0;
+    if (run === 3) sheet.rough++;
+  }
+  const pts = ids.map(q);
+  return { layer: areaOf(pts) > 0 ? 'OUTLINE' : 'HOLES', parts: partsOf(pts, tag, true, roundTol) };
+}
+
+const RANK = { OUTLINE: 0, HOLES: 1, OPEN: 2 };
+/** 파일의 좌표로: 단위와 자리, 끝점이 꼭 맞는 호. 단면이 여럿이면 옆으로 나란히 */
+function layout(sheets: readonly Sheet2[], mm: number, cut: boolean): { loops: DxfLoop[]; info: OutlineInfo } | OutlineFail {
+  const inch = mm === 25.4;
+  const scale = inch ? 1 : mm;
+  const fine = inch ? 1e5 : 1e4;
+  const round = (v: number): number => Math.round(v * fine) / fine;
+  const info: OutlineInfo = { outer: 0, holes: 0, open: 0, circles: 0, arcs: 0, rough: 0, size: [0, 0], unit: inch ? 'in' : 'mm', cuts: cut ? sheets.length : 0 };
+  const loops: DxfLoop[] = [];
+  let left = 0;
+  for (const s of sheets) {
+    const [x0, y0, x1, y1] = reachOf(s.rings);
+    const go = (p: P2): P2 => [round((p[0] - x0) * scale + left), round((p[1] - y0) * scale)];
+    for (const { parts, layer } of [...s.rings].sort((a, b) => RANK[a.layer] - RANK[b.layer])) {
+      const segs = parts.flatMap(({ a, b, round: k }): Seg[] => {
+        const [p, q] = [go(a), go(b)];
+        if (!k) return gap(p, q) ? [{ kind: 'line', a: p, b: q }] : [];
+        if (Math.abs(k.sweep) > 2 * Math.PI - 1e-6) return [{ kind: 'circle', c: go(k.c), r: round(k.r * scale) }];
+        const l = gap(p, q);
+        if (!l) return [];
+        // 가운데를 두 끝에서 같은 거리로 옮긴다 — 반올림한 끝점에 호의 끝이 꼭 닿는다
+        const c: P2 = [(k.c[0] - x0) * scale + left, (k.c[1] - y0) * scale];
+        const d: P2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+        const slip = (c[0] - (p[0] + q[0]) / 2) * d[0] + (c[1] - (p[1] + q[1]) / 2) * d[1];
+        const m: P2 = [c[0] - slip * d[0], c[1] - slip * d[1]];
+        const at = (x: P2): number => Math.atan2(x[1] - m[1], x[0] - m[0]);
+        return [{ kind: 'arc', c: m, r: gap(m, p), from: at(k.sweep > 0 ? p : q), to: at(k.sweep > 0 ? q : p) }];
+      });
+      if (!segs.length) continue;
+      loops.push({ segs, layer });
+      info[layer === 'OUTLINE' ? 'outer' : layer === 'HOLES' ? 'holes' : 'open']++;
+      for (const x of segs) if (x.kind !== 'line') info[x.kind === 'arc' ? 'arcs' : 'circles']++;
+    }
+    info.rough += s.rough;
+    info.inner ||= s.inner;
+    const w = (x1 - x0) * scale;
+    info.size = [round(left + w), round(Math.max(info.size[1], (y1 - y0) * scale))];
+    left += w + Math.max(w / 10, inch ? 0.5 : 10);
+  }
+  return loops.length ? { loops, info } : 'none';
+}

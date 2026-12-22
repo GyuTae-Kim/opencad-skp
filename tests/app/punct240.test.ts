@@ -102,7 +102,12 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 264차: 인쇄 머리의 이름은 파일 글 묶음(span translate="no" — 방향 가둠) 뒤에 「 · 날짜」를 잇는다(가름 글자 그대로)
   'app/exporter.ts': [['` · ${new Date().toLocaleDateString(', 'same']],
   // 559차: 저장한 3D 파일의 요약과 크기(수·단위 — 요약 글은 rules.ts meshSummary가 사전으로)
-  'app/exportmesh.ts': [['`${meshSummary(file)} · ${formatBytes(f.size)}`', 'num']],
+  'app/exportmesh.ts': [
+    ['`${meshSummary(file)} · ${formatBytes(f.size)}`', 'num'],
+    // 562차: 저장한 윤곽의 셈(조각마다 사전)
+    ['`호 ${fmtCount(o.arcs)}개`] : [])].join(', 'dict'],
+    ['`실제 크기 ${size[0]} × ${size[1]} ${', 'dict'],
+  ],
   'app/filetext.ts': [["sep = ' · '", 'same']],
   'app/format.ts': [
     ['`${fmtNum(p[0], digits)}, ${fmtNum(p[1], digits)}, ${fmtNum(p[2], digits)}`', 'num'],
@@ -157,6 +162,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/compareview.ts': [
     ['out.push([`옮긴 거리 ${', 'dict'],
     ['out.push([`돌린 각 ${', 'dict'],
+    // 562차: 장면에서 새로 보이거나 숨긴 태그 이름들(파일 글)
+    ["const tagList = (l: readonly string[]): FileText => F(l.map((t) => t || uiText('태그 없음')).join(', '));", 'same'],
     ["`${s.map(n).join(' × ')} ${unit}`", 'num'],
     ["text(whatTexts(x).map(uiText).join(' · ')),", 'dict'],
     [".join(' · '),", 'dict'],
@@ -280,7 +287,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 558차 파일 글 +1(정의를 골랐을 때 재질 이름들) · 사전 +1(컴포넌트 목록 CSV의 비고 칸)
     // 559차 수 +1(저장한 3D 파일의 요약과 크기)
     // 561차 앞 판과 견주기·축척이 있는 인쇄: 사전 +6 · 같음 +2 · 수 +1 · 화면 글 아님 +1
-    expect(counts).toEqual({ dict: 60, same: 33, num: 16, file: 19, code: 22 });
+    // 562차 2D 윤곽의 셈·장면의 태그 이름: 사전 +2 · 같음 +1
+    expect(counts).toEqual({ dict: 62, same: 34, num: 16, file: 19, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

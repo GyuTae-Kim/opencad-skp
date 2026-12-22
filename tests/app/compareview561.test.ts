@@ -48,6 +48,24 @@ const cabinet = (now: boolean): Model => ({
     ],
   },
 });
+/** 562차: 주석과 장면이 든 장. 선반을 올리고, 치수 하나가 길어지고, 글을 고치고, 장면을 더하고 카메라를 바꿨다 */
+const noted = (now: boolean): Model => {
+  const m = cabinet(false);
+  if (now) m.root.insts![2]!.m = T(18, 10, 420);
+  const cam = (x: number) => ({ eye: [inch(x), inch(-3000), inch(1200)] as [number, number, number], target: [inch(300), inch(280), inch(360)] as [number, number, number], up: [0, 0, 1] as [number, number, number], fov: 35 });
+  return {
+    ...m,
+    layers: [{ name: 'Layer0' }, { name: '설명' }],
+    root: {
+      ...m.root,
+      texts: [{ text: now ? '상부장 A-2' : '상부장 A-1', type: 1, at: [inch(300), 0, inch(720)], leader: [4, -4, 6] }, { text: '도면 제목', type: 0, screen: [0.1, 0.1] }],
+      dims: [{ start: [0, 0, 0], end: [inch(now ? 650 : 600), 0, 0], normal: [0, 0, 1], xaxis: [1, 0, 0], alignment: 0, offset: -8 }],
+      guides: [{ point: [0, 0, inch(850)], dir: [1, 0, 0] }],
+      sections: [{ plane: [0, 1, 0, -inch(280)], name: '정면도', symbol: '1' }],
+    },
+    pages: [{ name: '정면', camera: cam(300), layers: [] }, { name: '비스듬', camera: cam(now ? 2500 : 1800), layers: now ? [1] : [] }, ...(now ? [{ name: '새 장면', camera: cam(-900) }] : [])],
+  };
+};
 const NOW = vffOf(cabinet(true));
 const WAS = vffOf(cabinet(false));
 const WAS_OLD = mfcOf(cabinet(false));
@@ -373,6 +391,83 @@ describe('561차 앞 판과 견주기 — 실제 앱', () => {
   });
 });
 
+describe('562차 주석과 장면 — 실제 앱', () => {
+  const ALL = ['옮김 가운데 선반', '글 바뀜 문자 상부장 A-2', '잰 값 바뀜 · 옮김 치수', '더해짐 장면 새 장면', '카메라 바뀜 · 보이는 태그 바뀜 장면 비스듬'];
+  const box = (label: string): HTMLInputElement | null => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+
+  it('같은 모형은 2020 이하로 적은 것과도 줄이 없고, 달라진 주석과 장면은 형상 줄 뒤에 온다', async () => {
+    await open(vffOf(noted(true)), 'noted.skp');
+    await start(vffOf(noted(true)), 'same.skp');
+    expect($('.cmp-status')!.textContent).toBe('달라진 것이 없습니다.');
+    await start(mfcOf(noted(true)), 'same-old.skp');
+    expect(rows()).toEqual([]);
+    await start(vffOf(noted(false)));
+    expect(rows()).toEqual(ALL);
+    await start(mfcOf(noted(false)));
+    expect(rows()).toEqual(ALL);
+  });
+
+  it('갈래째 끄면 그 줄과 덧그림만 빠지고, 문서의 그룹은 그대로다', async () => {
+    await start(vffOf(noted(false)));
+    const covered = JSON.stringify([...a.hiddenRanges]);
+    const hide = vi.spyOn(a.viewer, 'setHiddenRanges');
+    try {
+      box('문자·치수·단면·보조선')!.click();
+      expect(rows()).toEqual([ALL[0], ALL[3], ALL[4]]);
+      expect((hide.mock.calls.filter(([x]) => x === 'cmp-chg').at(-1)?.[1] as { edges: unknown[] }).edges).toHaveLength(1);
+      expect(JSON.stringify([...a.hiddenRanges])).toBe(covered);
+      box('장면')!.click();
+      expect(rows()).toEqual([ALL[0]]);
+      box('그룹·형상·재질')!.click();
+      expect(rows()).toEqual([]);
+      // 형상을 끄면 문서의 선반이 다시 보인다
+      expect(JSON.stringify([...a.hiddenRanges]).length).toBeLessThan(covered.length);
+      for (const l of ['문자·치수·단면·보조선', '장면', '그룹·형상·재질']) box(l)!.click();
+      expect(rows()).toEqual(ALL);
+      expect(JSON.stringify([...a.hiddenRanges])).toBe(covered);
+    } finally {
+      hide.mockRestore();
+    }
+  });
+
+  it('문자 줄은 세부와 강조만(그룹을 고르지 않는다), 장면 줄은 그 장면의 카메라로 가고 끄면 돌아온다', async () => {
+    const before = state();
+    await start(vffOf(noted(false)));
+    const seg = vi.spyOn(a.viewer, 'setHighlightSegments');
+    try {
+      row('문자 상부장 A-2').click();
+      expect($('.cmp-here')!.textContent).toContain('글 상부장 A-1 → 상부장 A-2');
+      expect(a.doc!.selection).toBeNull();
+      expect((seg.mock.calls.at(-1)![0] as Float32Array).length).toBeGreaterThan(0);
+      row('치수').click();
+      expect($('.cmp-here')!.textContent).toContain('잰 값 600 mm → 650 mm');
+      row('장면 비스듬').click();
+      expect($('.cmp-here')!.textContent).toContain('새로 숨긴 태그 설명');
+      const tags = [...a.doc!.hiddenTags];
+      const b = a.viewer.getCamera();
+      row('장면 새 장면').click();
+      const c = a.viewer.getCamera();
+      expect(c.yaw).not.toBeCloseTo(b.yaw, 2);
+      // 장면을 켜는 것이 아니라 카메라만 본다
+      expect([...a.doc!.hiddenTags]).toEqual(tags);
+    } finally {
+      seg.mockRestore();
+    }
+    view()!.stop();
+    expect(state()).toBe(before);
+  });
+
+  it('장면만 바뀌었으면 문서를 옅게 하지 않는다. 갈래가 하나면 고르는 칸도 없다', async () => {
+    const was = noted(true);
+    was.pages!.pop();
+    await start(vffOf(was));
+    expect(rows()).toEqual(['더해짐 장면 새 장면']);
+    expect([box('장면'), box('더해짐')?.checked]).toEqual([null, true]);
+    expect(a.viewer.itemLook(a.doc!.scene.meshes[0]!.id)?.opacity ?? null).toBeNull();
+    expect(a.viewer.scene!.meshes.some((m) => m.id.startsWith('cmp-'))).toBe(false);
+  });
+});
+
 // ───────────────────────── 글과 그물 ─────────────────────────
 
 const ROW: CmpRow = { what: 0, kind: 'component', name: '', def: '문', path: [], placed: 1, nodes: [] };
@@ -392,6 +487,18 @@ describe('561차 견준 줄의 글', () => {
     expect(said({ name: '문 1', placed: 3, path: ['장', '문'] })).toEqual(['정의 문', '놓인 것 3', '감싼 그룹 장 › 문']);
     expect(whatTexts({ ...ROW, what: CMP.MOVED | CMP.TAG | CMP.HIDDEN, hidden: [false, true] })).toEqual(['옮김', '태그 바뀜', '숨김']);
     expect(plainText(rowTitle({ ...ROW, kind: 'tags', rename: ['가', '나'] }))).toBe('태그 나');
+  });
+  it('562차: 주석과 장면의 이름과 세부', () => {
+    const title = (r: Partial<CmpRow>): string => plainText(rowTitle({ ...ROW, def: '', ...r }));
+    expect([title({ kind: 'text', name: '싱크대' }), title({ kind: 'text' }), title({ kind: 'dim' }), title({ kind: 'dim', name: '약 1 m' }), title({ kind: 'section', name: 'A' }), title({ kind: 'guide' }), title({ kind: 'scene', name: '정면' })]).toEqual(['문자 싱크대', '문자 (이름 없음)', '치수', '치수 약 1 m', '단면 A', '보조선', '장면 정면']);
+    expect(said({ kind: 'dim', def: '', value: [600, 650.25] })).toEqual(['잰 값 600 mm → 650.3 mm']);
+    expect(said({ kind: 'dim', def: '', value: [600] })).toEqual(['잰 값 600 mm']);
+    expect(said({ kind: 'dim', def: '', text: ['', '약 1 m'] })).toEqual(['글 없음 → 약 1 m']);
+    expect(said({ kind: 'scene', def: '', seen: ['벽', ''], unseen: ['가구'] })).toEqual(['새로 보이는 태그 벽, 태그 없음', '새로 숨긴 태그 가구']);
+    expect(whatTexts({ ...ROW, kind: 'dim', what: CMP.SIZE | CMP.TEXT })).toEqual(['잰 값 바뀜', '글 바뀜']);
+    const line = compareCsv({ rows: [{ ...ROW, def: '', kind: 'text', what: CMP.TEXT, name: '=뒤', text: ['앞', '=뒤'] }] }, DEFAULT_UNITS, 'ko').split('\r\n')[1]!;
+    expect(line).toContain('"글 바뀜","문자 =뒤"');
+    expect(line).toContain('"글 앞 → =뒤"');
   });
   it('CSV: 수식으로 읽힐 이름을 막고, 독일어는 소수 쉼표와 쌍반점', () => {
     const r: CmpRow = { ...ROW, name: '=1+1', what: CMP.MOVED, moved: 1.5, shift: [1.5, 0, 0] };

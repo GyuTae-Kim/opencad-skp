@@ -99,6 +99,8 @@ export interface PrintRequest {
 
 /** 삼각형 파일 형식(SKP STL 변환 쪽 — src/convert/meshfile.ts meshesToStl·meshesToObj, 558차 glb.ts sceneToGlb) */
 export type MeshFormat = 'stl' | 'obj' | 'glb';
+/** 562차: 앱의 「3D 파일 저장」은 2D 윤곽(DXF — src/convert/outline.ts)도 저장한다(STL 변환 쪽에는 없다) */
+export type SaveFormat = MeshFormat | 'dxf';
 
 /**
  * 삼각형 파일 요청(SKP STL 변환 쪽 — src/convert): 파일을 앱 열기와 같은 길로 해석해 워커 안에서 STL(이진)·OBJ·GLB 바이트로 바꿔 그 바이트만 돌려받는다.
@@ -111,7 +113,7 @@ export interface MeshRequest {
   name: string;
   /** 파일(Blob·File — 복사 없이 넘어가고 워커가 필요한 자리만 읽는다) */
   file: Blob;
-  format: MeshFormat;
+  format: SaveFormat;
   /** 541차: OBJ 그물 이름 머리·GLB 재질 이름(해석기가 붙인 「기본 재질」·「재질 N」)를 화면 언어로 — [기본 재질, 재질 {0} 틀]. 워커에는 사전이 없어 화면이 옮겨 보낸다(없으면 한국어 그대로) */
   names?: ObjNames;
   /** 559차: 앱 화면에서 고른 범위(없으면 파일을 막 열었을 때 보이는 것 — STL 변환 쪽) */
@@ -137,7 +139,36 @@ export interface MeshScope {
   triangles: number;
   /** 560차: 단면으로 자른 모양 그대로 적는다(고른 때만 — convert/cut.ts). 화면에 켜진 단면 차례 */
   cuts?: MeshCut[];
+  /** 562차: 2D 윤곽(DXF)으로 — cuts가 있으면 자른 자리의 윤곽, 없으면 평평한 면의 윤곽 */
+  outline?: OutlineAsk;
 }
+/** 562차: 윤곽을 낼 면과 보는 쪽 */
+export interface OutlineAsk {
+  /** 고른 면 하나(그물 차례, 첫 삼각형). 없으면 범위에서 가장 넓은 평평한 쪽 */
+  face?: [item: number, start: number];
+  /** 보는 쪽: 원근이면 눈의 자리와 1, 평행이면 눈을 향한 방향과 0(장면 좌표) */
+  from: [x: number, y: number, z: number, w: number];
+}
+/** 562차: 저장한 윤곽의 셈 */
+export interface OutlineInfo {
+  outer: number;
+  holes: number;
+  /** 고리로 이어지지 않는 선(열린 형상을 자른 자리) */
+  open: number;
+  circles: number;
+  arcs: number;
+  /** 원·호로 적힌 곡선이지만 점이 한 원 위에 있지 않아(배율로 눌림) 꺾은선으로 둔 것 */
+  rough: number;
+  /** 가로·세로와 그 단위(파일의 단위와 같다) */
+  size: [number, number];
+  unit: 'mm' | 'in';
+  /** 윤곽을 낸 단면 수(면이면 0) */
+  cuts: number;
+  /** 면을 나누는 선이 있어 뺐다 */
+  inner?: boolean;
+}
+/** 562차: 윤곽을 만들지 못한 까닭: 휜 면, 평평한 면 없음, 단면이 자른 것 없음, 고리로 잇지 못함 */
+export type OutlineFail = 'bent' | 'none' | 'uncut' | 'broken';
 /** 560차: 켜진 단면 하나(장면 좌표). normal·p > offset 쪽을 버린다. node: 그룹 안 단면이면 그 나무 노드(그 안쪽만 자름), 모형·축 단면이면 -1 */
 export interface MeshCut {
   normal: [number, number, number];
@@ -173,6 +204,8 @@ export interface MeshResult {
   segments?: number;
   /** 560차: 단면으로 잘랐지만 닫힌 입체가 아니라 자른 자리를 막지 않은 그룹·컴포넌트 수. 없으면 없다 */
   open?: number;
+  /** 562차: 윤곽(DXF)의 셈, 만들지 못했으면 그 까닭(data는 빈 버퍼) */
+  outline?: OutlineInfo | OutlineFail;
 }
 
 /**

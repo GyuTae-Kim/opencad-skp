@@ -23,6 +23,11 @@ const ALLOW: [file: string, piece: string, why: string][] = [
   ['app/faces.ts', 'l.origin ?? [0, 0, 0]', '선 묶음의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값)'],
   // 561차
   ['app/printscale.ts', 'm.origin ?? [0, 0, 0]', '그물·선 묶음의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값)'],
+  // 562차
+  ['comparenotes.ts', 'd.offset ?? [0, 0, 0]', '치수선이 잰 점에서 떨어진 만큼 — 없으면 떨어지지 않음(두 판을 같은 셈으로 읽어 견줌, 위치 아님)'],
+  ['comparenotes.ts', 'g.direction ?? [1, 0, 0]', '끝없는 보조선의 방향이 없을 때의 대체값(위치 아님 — 두 판이 같은 셈)'],
+  ['convert/bend.ts', 'm.origin ?? [0, 0, 0]', '그물의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값)'],
+  ['convert/remesh.ts', 'at ?? [0, 1, 2].map(', '변을 나눈 점 — 정해 준 자리가 없으면 두 끝 사이를 셈(원점 아님)'],
   // 560차
   ['convert/cut.ts', 'w.src.origin ?? [0, 0, 0]', '선 묶음의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값)'],
   ['convert/remesh.ts', 'mesh.origin ?? [0, 0, 0]', '그물의 원점 옮김 — 〃'],

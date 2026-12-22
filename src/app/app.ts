@@ -3927,7 +3927,7 @@ export class SkpViewerApp implements PanelHost {
           // 받는 사이 또 눌렀으면 창은 하나, 이미 열려 있다
           if (this.meshDialog) return;
           this.meshDialog = new m.MeshDialog(
-            { doc: () => this.doc, cuts: () => (this.viewer && this.doc && fileSections?.meshCuts(this.viewer, this.doc)) || [], home: () => this.viewer?.canvas, notify: (e) => this.showNotice('error', '3D 파일을 저장하지 못했습니다', e), track: (f) => f !== 'glb' && trackExport(f) },
+            { doc: () => this.doc, cuts: () => (this.viewer && this.doc && fileSections?.meshCuts(this.viewer, this.doc)) || [], view: () => this.viewer?.getCamera(), home: () => this.viewer?.canvas, notify: (e) => this.showNotice('error', '3D 파일을 저장하지 못했습니다', e), track: (f) => f !== 'glb' && trackExport(f) },
             stage,
           );
           this.saveMesh();
@@ -3960,6 +3960,11 @@ export class SkpViewerApp implements PanelHost {
             },
             fly: (c) => (this.viewTouched(true), this.animateCamera(c)),
             camera: (box) => this.viewer && sceneCamera!.cameraForBox(this.viewer.getCamera(), box, this.viewAspect(this.viewer)),
+            scene: (name) => {
+              const v = this.viewer;
+              const p = d.pages.find((x) => x.name === name);
+              return (v && p?.camera && sceneCamera!.pagePlan(p, { sectionPlanes: d.sectionPlanesRaw, cuts: d.cuts, viewerFovY: this.sceneBaseFov(v), viewAspect: this.viewAspect(v) }).camera) || null;
+            },
             mode: (r) => (r && this.setRenderMode(r), this.renderMode),
             notify: (kind, title, text) => this.showNotice(kind, title, text, kind === 'info'),
             other: (f) => this.compare(f),
