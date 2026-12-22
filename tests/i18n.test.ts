@@ -117,7 +117,7 @@ describe('language URLs and UI presentation', () => {
     expect(translate('면 · 넓이 12.5 m² · 재질 Wood · 태그 Walls', 'en')).toBe('Face · Area 12.5 m² · Material Wood · Tag Walls');
     expect(translate('면 12 · 뒷면 4', 'en')).toBe('Face 12 · Back 4');
     expect(translate('그룹 Wall · 면 12', 'en')).toBe('Group Wall · Face 12');
-    expect(translate('그룹 3 · 컴포넌트 5 · 그림 3(모든 단계, 4단계까지).', 'en')).toBe('Group 3 · Component 5 · Picture 3 (all levels, up to level 4).');
+    expect(translate('그룹 3 · 컴포넌트 5 · 그림 3(모든 단계, 4단계까지).', 'en')).toBe('Group 3 · Component 5 · Image 3 (all levels, up to level 4).');
     // 잡은 값(파일의 이름)은 그대로: 이름에 " · "가 들거나 이름이 앱 낱말과 같아도 바꾸지 않는다
     expect(translate('재질 나무 · 참나무', 'en')).toBe('Material 나무 · 참나무');
     expect(translate('재질 나무 · 면 88', 'en')).toBe('Material 나무 · Face 88');
@@ -473,6 +473,76 @@ describe('language URLs and UI presentation', () => {
     expect(translate('1.25초', 'zh-CN')).toBe('1.25 秒');
     expect(translate('허용', 'zh-CN')).toBe('允许');
     expect(translate('누르기: 고르기(펼친 단계) · Alt+누르기: 가장 안쪽 · 두 번 누르기: 한 단계 들어가기', 'zh-CN')).toBe('单击：选择（展开的层级）· Alt+单击：最内层 · 双击：进入下一级');
+  });
+  /**
+   * 541차: 핵심 낱말 표 — 같은 원문 낱말은 한 언어 안에서 한 낱말(WCAG 3.2.4). 전에는 중국어 「그룹」이 组·群组, 「모서리」가 边线·边·边缘, 일본어 「형상」이 形状·ジオメトリ,
+   * 「안내선(보조선)」이 補助線·ガイドライン·ガイド線, 영어 「보조선」이 Auxiliary line, 「그림」이 Picture·Image, 독일어 「숨긴」이 versteckt·verborgen·ausgeblendet으로 갈렸다.
+   * 줄마다 [원문 낱말, en, de, ja, zh-CN — 그 낱말이 든 열쇠의 값에 있어야 할 말, 없어야 할 말, 뺄 열쇠(뜻이 다른 자리)]
+   */
+  it('541차: 핵심 낱말(그룹·모서리·형상·안내선·숨긴 …)은 네 언어마다 한 낱말이고, 뜻이 다른 자리만 뺀다', () => {
+    const codes = ['en', 'de', 'ja', 'zh-CN'];
+    const TERMS: [term: RegExp, need: [en: RegExp, de: RegExp, ja: RegExp, zh: RegExp], ban?: (RegExp | null)[], skip?: RegExp][] = [
+      // 중국어 한 글자 组는 묶음 뜻(命名组·元素组·几何体组·数组)으로 남긴다 — 그룹은 두 글자 群组
+      [/그룹/, [/group/i, /gruppe/i, /グループ/, /群组/], [null, null, null, /(?<![群名])组(?!件|成|合)/]],
+      [/컴포넌트/, [/component/i, /komponente/i, /コンポーネント/, /组件/]],
+      [/태그/, [/\btag/i, /tag/i, /タグ/, /标签/]],
+      [/재질/, [/material/i, /material/i, /マテリアル/, /材质/]],
+      [/장면/, [/scene/i, /szene/i, /シーン/, /场景/]],
+      [/스타일/, [/style/i, /stil/i, /スタイル/, /样式/]],
+      // 뷰 큐브의 모서리(입방체의 변)는 边 — 모형의 선(모서리)은 边线
+      [/모서리/, [/edge/i, /kante/i, /エッジ/, /边线/], [null, null, null, /边缘|边(?!线|界|框)/], /^뷰 큐브: /],
+      [/부드러운 모서리/, [/soft/i, /weich/i, /ソフト/, /柔化/], [/smooth/i, null, /滑らか/, /平滑/]],
+      // STL 설명 둘은 물건의 모양(shapes·Formen·形状), 놓인 것이 없다는 줄은 영어·독일어가 형상을 말하지 않는다
+      [/형상/, [/geometr/i, /geometrie/i, /ジオメトリ/, /几何体/], [null, null, null, /几何(?!体)/], /^STL과 OBJ는 형상을|선만으로 된 형상은|닫히지 않은 형상|모형에 놓인 형상이 없습니다/],
+      [/치수/, [/dimension/i, /bemaßung/i, /寸法/, /尺寸/], [null, null, null, /文本/]],
+      [/안내선|보조선/, [/guide/i, /hilfslinie/i, /ガイド線/, /参考线/], [/auxiliary/i, /Führungs/, /補助|ガイドライン/, /辅助/]],
+      [/안내점|보조점/, [/guide/i, /hilfspunkt/i, /ガイド点/, /参考点/], [/auxiliary/i, null, /補助/, /辅助/]],
+      [/문자(?!열)/, [/text/i, /text/i, /テキスト/, /文字/], [/character/i, /Zeichen/, /文字/, /文本/]],
+      [/지시선/, [/leader/i, /Führungslinie/, /引出線/, /引线/]],
+      [/단면/, [/section/i, /schnitt/i, /断面/, /剖/]],
+      [/그림자/, [/shadow/i, /schatten/i, /影/, /阴影/]],
+      [/무늬/, [/textur/i, /textur/i, /テクスチャ/, /纹理/]],
+      [/인스턴스/, [/instance/i, /instanz/i, /インスタンス/, /实例/], [null, /Exemplar/, null, null]],
+      [/정점/, [/vert(ex|ices)/i, /eckpunkt/i, /頂点/, /顶点/], [null, /Scheitel|Vertexposition/, null, null]],
+      [/폴더/, [/folder/i, /ordner/i, /フォルダ/, /文件夹/], [null, null, /フォルダー/, null]],
+      [/숨긴/, [/hid(e|den)/i, /ausgeblendet/i, /非表示/, /隐藏/], [null, /versteckt|verborgen/i, null, null]],
+      [/예제/, [/sample/i, /beispiel/i, /サンプル/, /示例/], [/example/i, null, null, null]],
+      [/줄자/, [/tape measure/i, /maßband/i, /メジャー/, /卷尺/]],
+      [/각도기/, [/protractor/i, /winkelmesser/i, /分度器/, /量角器/]],
+      [/강조/, [/highlight/i, /hervor/i, /強調/, /高亮/], [null, null, null, /突出/]],
+      [/점선/, [/dashed/i, /gestrichelt/i, /点線/, /虚线/], [/dotted/i, /punktiert|gepunktet/i, null, null]],
+      // 놓은 그림(SketchUp Image)·저장하는 그림(이미지) — 무늬 그림·미리보기 그림도 image(뺀 것: 처음 그리는 때·덧그리기의 그림, 「장면 미리보기」로 줄여 적은 줄)
+      [/그림(?!자)/, [/image/i, /bild/i, /画像|イメージ/, /图/], [/picture/i, null, null, null], /^\/\/ 첫 그림 전에|^덧그림 오류$|장면 미리보기 그림입니다/],
+    ];
+    const wrong: string[] = [];
+    for (const [term, need, ban, skip] of TERMS) {
+      const keys = Object.keys(catalogs.en).filter((k) => term.test(k) && !skip?.test(k));
+      expect(keys.length, String(term)).toBeGreaterThan(0);
+      codes.forEach((code, i) => {
+        for (const k of keys) {
+          const v = catalogs[code][k];
+          if (!need[i]!.test(v)) wrong.push(`${code} ${term} 없음: ${k} → ${v}`);
+          if (ban?.[i]?.test(v)) wrong.push(`${code} ${term} 다른 낱말: ${k} → ${v}`);
+        }
+      });
+    }
+    expect(wrong).toEqual([]);
+    // 홀로 쓰는 라벨
+    const LABELS: Record<string, string[]> = {
+      그룹: ['Group', 'Gruppe', 'グループ', '群组'],
+      모서리: ['Edge', 'Kante', 'エッジ', '边线'],
+      형상: ['Geometry', 'Geometrie', 'ジオメトリ', '几何体'],
+      그림: ['Image', 'Bild', '画像', '图片'],
+      보조선: ['Guide line', 'Hilfslinie', 'ガイド線', '参考线'],
+      안내선: ['Guide line', 'Hilfslinie', 'ガイド線', '参考线'],
+      보조점: ['Guide point', 'Hilfspunkt', 'ガイド点', '参考点'],
+      안내점: ['Guide point', 'Hilfspunkt', 'ガイド点', '参考点'],
+    };
+    for (const [word, values] of Object.entries(LABELS)) expect(codes.map((code) => translate(word, code)), word).toEqual(values);
+    // 따옴표로 가리키는 단추 글은 그 단추에 보이는 글 그대로(전에는 중국어가 “显示隐藏几何体”라고 해 단추 「显示隐藏的几何体」와 달랐다)
+    for (const key of Object.keys(catalogs.en))
+      for (const [, name] of key.matchAll(/["「]([^"」]+)["」]/g))
+        if (name! in catalogs.en) for (const code of codes) expect(catalogs[code][key].toLowerCase(), `${code}: ${key}`).toContain(catalogs[code][name!].toLowerCase());
   });
   it('lets the localization layer translate the recent-measurement rows (no data-i18n-skip around measureLine — 31st round) and copies them in the UI language', () => {
     for (const file of ['src/app/app.ts', 'src/app/panel.ts']) {
@@ -851,7 +921,7 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
       ['그룹 {0} · 컴포넌트 {1}. 누르면 강조하고, 두 번 누르면 그쪽으로 확대합니다.', {
         en: 'Group {0} · Component {1}. Press to highlight it, double-press to zoom in on it.',
         ja: 'グループ {0} · コンポーネント {1}。押すと強調表示され、2回押すとその箇所にズームします。',
-        'zh-CN': '组 {0} · 组件 {1}。按一下高亮显示，按两次放大。',
+        'zh-CN': '群组 {0} · 组件 {1}。按一下高亮显示，按两次放大。',
         de: 'Gruppe {0} · Komponente {1}. Drücken Sie, um es hervorzuheben, und drücken Sie zweimal, um es zu vergrößern.',
       }],
       // 3D에서 자리를 가리키는 한 번 누름은 고르기 낱말(아래 「자리 가리키기」 it), 두 번 누름은 그대로 double-press·2回押す·按两次·zweimal drücken
@@ -872,7 +942,7 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
         // 232차: 일본어도 패널 묶음의 글이 든 괄호는 전각(묶음 25 : 2 — 50차 규칙 표 232차 줄)
         ja: '押すとこの断面で切断します（同じグループの他の断面はオフ）',
         // 231차: 한자가 든 풀이 괄호는 전각(같은 사전 136 : 17 — 50차 규칙 표 231차 줄)
-        'zh-CN': '按下用此剖面剖切（同一组中的其他剖面将关闭）',
+        'zh-CN': '按下用此剖面剖切（同一群组中的其他剖面将关闭）',
         de: 'Drücken, um mit diesem Schnitt zu schneiden (andere Schnitte derselben Gruppe werden ausgeschaltet)',
       }],
       ['누르면 이 단면을 끕니다', { en: 'Press to turn this section off', ja: '押すとこの断面をオフにします', 'zh-CN': '按下关闭此剖面', de: 'Drücken, um diesen Schnitt auszuschalten' }],
@@ -956,7 +1026,7 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
       [LEFT[0]!, {
         en: 'There are too many groups/components to select deep levels in 3D (you can select them from a list)',
         ja: 'グループ・コンポーネントが多すぎるため、深い階層の要素は3Dビュー上で選択できません（リストからは選択可能です）',
-        'zh-CN': '组/组件过多，无法在 3D 中选择深层级（可在列表中选择）。',
+        'zh-CN': '群组/组件过多，无法在 3D 中选择深层级（可在列表中选择）。',
         de: 'Es gibt zu viele Gruppen/Komponenten, um tiefe Ebenen in 3D auszuwählen (Sie können sie aus einer Liste auswählen)',
       }],
       [LEFT[1]!, {

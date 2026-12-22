@@ -110,7 +110,10 @@ export interface MeshRequest {
   /** 파일(Blob·File — 복사 없이 넘어가고 워커가 필요한 자리만 읽는다) */
   file: Blob;
   format: MeshFormat;
+  /** 541차: OBJ 그물 이름 머리(해석기가 붙인 「기본 재질」·「재질 N」)를 화면 언어로 — [기본 재질, 재질 {0} 틀]. 워커에는 사전이 없어 화면이 옮겨 보낸다(없으면 한국어 그대로) */
+  names?: ObjNames;
 }
+export type ObjNames = readonly [none: string, numbered: string];
 
 /** 삼각형 파일 결과. 좌표는 늘 mm(장면 단위에서 바꾼다 — SketchUp 내부 단위는 인치) */
 export interface MeshResult {

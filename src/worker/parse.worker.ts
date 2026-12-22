@@ -127,7 +127,7 @@ async function open(req: ParseRequest): Promise<ParseResult> {
 async function mesh(req: MeshRequest): Promise<MeshResult> {
   const progress = progressFor((fraction, stage) => post({ id: req.id, type: 'progress', fraction, stage }));
   const read = await readScene(await skpSource(req.file), req.name, (f, stage) => progress(f * (1 - WRITE_SHARE), stage));
-  return sceneToMeshFile(read.scene, req.name, req.format, progress);
+  return sceneToMeshFile(read.scene, req.name, req.format, progress, req.names);
 }
 
 /** 62차: 화면이 놓기 조각을 받았다고 알렸는지(DeferNotice — 받은 조각은 그 페이지에 남으므로 이 워커가 끝날 때까지 참) */

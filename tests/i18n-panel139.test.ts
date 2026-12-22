@@ -178,7 +178,7 @@ describe('「모두 보이기」 풀이는 누르기 전 할 일 꼴(212차 — 
     const want: Record<Lang, string> = {
       en: 'Show all hidden groups and components again (tags remain the same)',
       ja: '非表示のグループ・コンポーネントをすべて再表示します（タグの状態は維持されます）',
-      'zh-CN': '再次显示所有隐藏的组和组件（标签保留）',
+      'zh-CN': '再次显示所有隐藏的群组和组件（标签保留）',
       de: 'Alle ausgeblendeten Gruppen und Komponenten wieder einblenden (Tags bleiben gleich)',
     };
     const all = LANGS.flatMap((lang) => Object.values(catalogs[lang]!));

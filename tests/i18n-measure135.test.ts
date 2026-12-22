@@ -43,7 +43,7 @@ describe('줄자·각도기·안내 화면 글의 네 언어 번역(135차)', ()
       ['찍은 점과 결과 지우기', 'zh-CN', '清除已放置的点和结果'],
       ['중심을 찍었습니다. {0}', 'zh-CN', '已放置中心点。{0}'],
       ['묶음 {0}', 'zh-CN', '{0} 组'],
-      ['보조선(안내선)·보조점을 점선으로 보입니다', 'de', 'Hilfslinien und Hilfspunkte werden als gepunktete Linien dargestellt.'],
+      ['보조선(안내선)·보조점을 점선으로 보입니다', 'de', 'Hilfslinien und Hilfspunkte werden als gestrichelte Linien dargestellt.'],
     ];
     for (const [key, lang, value] of fixed) expect(catalogs[lang]![key], `${lang}: ${key}`).toBe(value);
     // 근거 줄: 같은 사전이 찍은 점·각도기 중심점·선 묶음을 이 낱말로 옮긴다(스냅 「중심」은 호·원의 중심이라 圆心 그대로)
@@ -243,8 +243,8 @@ describe('바로 가기 잠금 줄은 그때 받는 키만 — 화살표 줄은 
     }
     // 새 값: 옛 값(조건 · 콜론 · 할 일)의 조건 뒤에 괄호 하나 — 할 일 글은 옛 값 그대로
     const fixed: [key: string, lang: Lang, value: string][] = [
-      [ARROWS_OFF, 'en', 'While aiming the tape end point or a protractor direction (virtual cursor off): lock to the red, green or blue axis (press again to unlock); before the protractor center: lock the protractor to that axis'],
-      [DOWN_OFF, 'en', 'While aiming the tape end point or a protractor direction (virtual cursor off): lock parallel or perpendicular to an edge (press again to unlock)'],
+      [ARROWS_OFF, 'en', 'While aiming the Tape Measure end point or a Protractor direction (virtual cursor off): lock to the red, green or blue axis (press again to unlock); before the protractor center: lock the protractor to that axis'],
+      [DOWN_OFF, 'en', 'While aiming the Tape Measure end point or a Protractor direction (virtual cursor off): lock parallel or perpendicular to an edge (press again to unlock)'],
       // 231차: 바로 가기 창의 일본어 쌍점은 「: 」(창 안 17 : 8 — 위 근거 「…（メジャー・分度器がオフの間）: 」 꼴, i18n.test 50차 규칙 표 231차 줄)
       [ARROWS_OFF, 'ja', 'メジャーの終点・分度器の方向を指定中（仮想カーソルがオフの間）: 赤・緑・青の軸にロック（もう一度押すと解除）。分度器の中心を置く前はその軸の平面に固定'],
       [DOWN_OFF, 'ja', 'メジャーの終点・分度器の方向を指定中（仮想カーソルがオフの間）: エッジに平行・垂直でロック（もう一度押すと解除）'],

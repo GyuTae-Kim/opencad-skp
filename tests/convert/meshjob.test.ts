@@ -9,9 +9,10 @@
  *   앱 화면(처음 보이는 그물)에는 그대로. 모형 바로 아래·그룹 안 그림(두 꼴 — tests/twowriters), 나누지 않은 깊은 그림(해석기 buildSceneParts — 나눔 한도 1)
  * - 525차: 해석기 경고 줄(정의를 찾지 못한 인스턴스·자기 자신을 품는 인스턴스·잘린 파일의 경고 여럿)이 결과(warnings — 정보 탭과 같은 warningParts 꼴)에 — 앱 열기(ParseClient.open)의
  *   정보 탭 경고 칸과 견주어 꼭 한 번씩(알림 글에 든 까닭 줄은 되풀이하지 않는다)
+ * - 541차: OBJ의 o 이름에서 해석기가 붙인 재질 이름(「기본 재질」·「재질 N」)은 화면 언어로(전에는 어느 언어에서나 한국어), 파일이 적은 재질·태그 이름은 그대로, 한국어 화면·STL은 바이트 그대로
  * 모형은 시험용 쓰기 도구(tests/build — skpFile·modelDat, tests/twowriters)로 메모리에서 만든다(저장소에 실제 SketchUp 파일을 두지 않는다).
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { edge, entities, face, IDENTITY13, instance, modelDat, skpFile, vertex, type TagSpec } from '../build';
 import { skpFileToScene } from '../../src/index';
@@ -31,6 +32,11 @@ import { edgesFrom, facesFrom } from '../../src/entities';
 import type { SkpDefinition, SkpEntities, SkpInstance, SkpModel } from '../../src/model';
 import { buildSceneParts } from '../../src/scene';
 import { mfcOf, vffOf, type Ents, type Model } from '../twowriters';
+import { translate } from '../../site/i18n.mjs';
+
+/** 화면 언어(변환기가 OBJ 이름을 옮길 때 — 번역층 installLocalization 대신, 541차) */
+const ui = vi.hoisted(() => ({ lang: 'ko' }));
+vi.mock('../../src/app/i18n', async (original) => ({ ...(await original<typeof import('../../src/app/i18n')>()), uiText: (text: string) => translate(text, ui.lang) }));
 
 // ───────────────────────── 모형(메모리에서) ─────────────────────────
 
@@ -308,6 +314,41 @@ describe("해석 워커 'mesh' 요청과 변환기", () => {
     expect(progress.every((f) => f >= 0 && f <= 1)).toBe(true);
     expect(progress.at(-1)).toBeCloseTo(1 - WRITE_SHARE, 6);
     client.dispose();
+  });
+
+  it('541차: 다섯 언어 화면에서 받은 OBJ의 o 이름에 해석기가 붙인 한국어가 남지 않고, 정점·면 줄은 같으며, STL 요청에는 이름을 싣지 않는다', async () => {
+    const maker = new MeshMaker();
+    const file = new File([fileOf(root(box(40)), { lengthUnit: 4 }) as BlobPart], 'Box.skp');
+    const heads: Record<string, string[]> = {};
+    const bodies = new Set<string>();
+    try {
+      for (const lang of ['ko', 'en', 'de', 'ja', 'zh-CN']) {
+        ui.lang = lang;
+        const rows = (await (await maker.make(file, { format: 'obj' }, () => {})).blob.text()).split('\n');
+        heads[lang] = rows.filter((l) => l.startsWith('o '));
+        bodies.add(rows.filter((l) => !l.startsWith('o ')).join('\n'));
+      }
+    } finally {
+      ui.lang = 'ko';
+    }
+    expect(heads).toEqual({
+      ko: ['o 기본_재질_·_Layer0'],
+      en: ['o Default_material_·_Layer0'],
+      de: ['o Standardmaterial_·_Layer0'],
+      ja: ['o 既定のマテリアル_·_Layer0'],
+      'zh-CN': ['o 默认材质_·_Layer0'],
+    });
+    expect(bodies.size).toBe(1);
+    maker.release();
+    // 이름을 찾지 못한 재질 「재질 N」은 틀로, 파일이 적은 이름(머리가 비슷한 재질·태그 이름)은 그대로
+    const scene = await sceneOf(fileOf(root(box(10))));
+    const nameOf = (name: string, lang: string): string => {
+      const s = { ...scene, meshes: scene.meshes.map((m) => ({ ...m, name })) };
+      const names = [translate('기본 재질', lang), translate('재질 {0}', lang)] as const;
+      return text(sceneToMeshFile(s, 'a.skp', 'obj', undefined, names).data).split('\n').find((l) => l.startsWith('o '))!;
+    };
+    expect(['en', 'de', 'ja', 'zh-CN'].map((l) => nameOf('재질 7 · 벽', l))).toEqual(['o Material_7_·_벽', 'o Material_7_·_벽', 'o マテリアル_7_·_벽', 'o 材质_7_·_벽']);
+    expect(['기본 재질 2 · 벽', '참나무 · 기본 재질', '재질 $& · 재질 3'].map((n) => nameOf(n, 'en'))).toEqual(['o 기본_재질_2_·_벽', 'o 참나무_·_기본_재질', 'o 재질_$&_·_재질_3']);
   });
 
   it('MeshMaker: 결과는 Blob(MIME)·저장 이름·삼각형 수·모형 단위, 빈 모형은 그 알림으로 MeshRefused, 다 돌면 release가 워커를 놓는다', async () => {

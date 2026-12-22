@@ -111,7 +111,7 @@ export interface MoreMenuHost {
   readonly aoOn: boolean;
   readonly aoMovingOff: boolean;
   readonly walking: boolean;
-  readonly twoPointOn: boolean;
+  readonly twoPointShown: boolean;
   readonly fullscreenOn: boolean;
   /** 측정 도구 조각(안내 보이기·지우기 항목 — 문서를 열 때 받는다) */
   readonly measureTool: { guideMenuItems(touch?: boolean): ViewMenuItem[] } | null;
@@ -171,7 +171,7 @@ export function moreMenu(app: MoreMenuHost, phone: boolean, touch: boolean, mode
     { label: '주변 가림(구석·틈 어둡게)', checked: app.aoOn, toggle: true, run: () => app.setAmbientOcclusion(!app.aoOn) },
     { label: '움직이는 동안 주변 가림 끄기', checked: app.aoMovingOff, toggle: true, disabled: !app.aoOn, run: () => app.setAoMovingOff(!app.aoMovingOff) },
     { label: '걷기(1인칭)', icon: 'walk', checked: app.walking, toggle: true, sep: true, run: () => app.setWalk(!app.walking) },
-    { label: '2점 투시', checked: app.twoPointOn, toggle: true, run: () => app.setTwoPoint(!app.twoPointOn) },
+    { label: '2점 투시', checked: app.twoPointShown, toggle: true, run: () => app.setTwoPoint(!app.twoPointShown) },
     {
       label: '시야각·카메라 띠…',
       icon: 'camera',
@@ -316,7 +316,7 @@ export const TWO_POINT_MAX_PITCH_DEG = 80;
 
 /**
  * 2점 투시(SketchUp 카메라 › 2점 투시): 눈 자리·방향(yaw)·시야각은 그대로 두고 앙각을 0으로(세로선이 곧다), 원래 대상점이 화면의 같은 높이에
- * 오게 렌즈를 위아래로 옮긴다(코어 shiftY = −그 점의 정규 장치 y). 굴림은 없앤다. 원근만 — 평행이거나 곧장 위·아래(80° 넘게)를 보면 null
+ * 오게 렌즈를 위아래로 옮긴다(코어 shiftY = −그 점의 정규 장치 y — 이미 옮겨 둔 렌즈는 그만큼 더한다: 541차, 장면을 옮기다 멈춘 카메라). 굴림은 없앤다. 원근만 — 평행이거나 곧장 위·아래(80° 넘게)를 보면 null
  */
 export function twoPointCamera(c: CameraState): CameraState | null {
   if (c.projection !== 'perspective' || !(Math.abs(c.pitch) <= (TWO_POINT_MAX_PITCH_DEG * Math.PI) / 180)) return null;
@@ -329,10 +329,11 @@ export function twoPointCamera(c: CameraState): CameraState | null {
   const z = -dot(v, b.back);
   const tan = Math.tan(validFov(c.fovY) / 2);
   const y = z > 1e-12 ? dot(v, b.up) / (z * tan) : 0;
-  const { roll: _r, shiftX: _x, shiftY: _y, ...base } = c;
-  void _r, _x, _y;
+  const { roll: _r, shiftX: _x, shiftY = 0, ...base } = c;
+  void _r, _x;
   const out: CameraState = { ...base, target, distance: d, pitch: 0 };
-  return Math.abs(y) > 1e-12 ? { ...out, shiftY: -y } : out;
+  const s = shiftY - y;
+  return Math.abs(s) > 1e-12 ? { ...out, shiftY: s } : out;
 }
 
 /**
