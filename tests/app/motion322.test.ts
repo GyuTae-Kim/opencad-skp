@@ -8,7 +8,8 @@
  *     재생 동안 그 칸의 알림을 끄고 멈추면 켬). 패널을 닫은 고른 것 카드는 같은 글이라 0, 멈춘 뒤 바뀐 글은 그대로 읽힘,
  * (다) 깜박임 0 — styles.css @keyframes·animation은 여는 중 모름 꼴 막대 하나(504차 — 불러오는 동안만, WCAG 2.2.2 Note 4 essential), 전환은 상태가 바뀔 때만 0.2초 밑, src/app setInterval 0,
  * (라) 번쩍임 — 전환·지연 0인 장면(모형 「장면 전환 사용」 끔 + 지연 0)은 0 ms마다 장면(배경·그림 꼴·카메라)을 바꿔 1초에 셋을 훨씬 넘을 수 있었다(고침: 장면 하나 보이는 시간 하한) —
- *     실제 앱에서 그런 모형을 3초 재생해 1초 창마다 장면 바꿈 ≤ 3, 재생은 이어짐.
+ *     실제 앱에서 그런 모형을 3초 재생해 1초 창마다 장면 바꿈 ≤ 3, 재생은 이어짐,
+ * (마) 긴 전환(539차 — 전에는 카메라를 4초에서 잘라 옮김): 파일의 전환 시간 동안 옮기고, 재생을 멈추면(■·휠) 카메라도 그 자리에서 멈추며, 스스로 끝난 재생은 마지막 장면 자리까지 간다.
  * 셈 꼴(알림): liveregion291 꼴 — 칸이 앞 걸음에 트리에 있었고 지금 켜져 있으며(aria-live off 아님) 그 안 마디가 바뀌면 알림, 글과 함께 새로 든 칸은 alert만.
  * 판정 표: .runtime/r322/progress.md. 실제 앱(가짜 WebGL2·가짜 그림 틀 — motion309·hiddentab286 꼴). 파일 끝에 시계·가짜를 되돌린다(공용 규칙 18·19번).
  */
@@ -61,7 +62,7 @@ describe('322차 소스 글 — 깜박임 0, 장면 바꿈 간격 하한 (다)(�
     expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
   });
 
-  it('(라) 장면 하나 보이는 시간: 전환·지연 0이어도 1초에 셋 넘게 바꾸지 않는다(하한) — 보통 값은 그대로(전환 + 지연, 전환 4초에서 자름)', () => {
+  it('(라) 장면 하나 보이는 시간: 전환·지연 0이어도 1초에 셋 넘게 바꾸지 않는다(하한) — 보통 값은 그대로(전환 + 지연 — 539차부터 긴 전환도)', () => {
     const c = checker();
     for (const [delay, t] of [
       [0, 0],
@@ -73,7 +74,7 @@ describe('322차 소스 글 — 깜박임 0, 장면 바꿈 간격 하한 (다)(�
       c.see(`지연 ${delay}초·전환 ${t}초 → ${ms} ms(1초에 ${(1000 / Math.max(ms, 1)).toFixed(1)}번 — 셋 밑이어야)`, ms > 1000 / 3);
     }
     c.see('지연 3·전환 2 → 5000', slideDurationMs({ delay: 3 }, 2) === 5000);
-    c.see('지연 없음(1초)·전환 10(4초에서 자름) → 5000', slideDurationMs({}, 10) === 5000);
+    c.see('지연 없음(1초)·전환 10 → 11000(539차 — 전에는 4초에서 잘라 5000)', slideDurationMs({}, 10) === 11_000);
     c.see('지연 1·전환 1 → 2000(예제 모형)', slideDurationMs({ delay: 1 }, 1) === 2000);
     expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
   });
@@ -181,6 +182,7 @@ interface Inner {
   measureTool: { dispose(): void } | null;
   panel: { el: HTMLElement };
   sliding: boolean;
+  flying: boolean;
   els: { sceneTabs: HTMLElement };
   ensureViewer(): Promise<boolean>;
   setDoc(d: SkpDoc): Promise<void>;
@@ -192,13 +194,12 @@ interface Inner {
 }
 
 const SAMPLE = sampleSkpBytes(undefined, (s) => s);
-/** 예제 모형(장면 넷 — 전환 1초·지연 1초). fast면 장면마다 전환·지연 0(모형 「장면 전환 사용」 끔 + 지연 0과 같은 꼴) */
-function sampleDoc(fast = false): SkpDoc {
+/** 예제 모형(장면 넷 — 전환 1초·지연 1초). times를 주면 장면마다 그 전환·지연(0·0은 모형 「장면 전환 사용」 끔 + 지연 0과 같은 꼴), loop가 거짓이면 한 바퀴 재생 */
+function sampleDoc(times?: { transition: number; delay: number }, loop = true): SkpDoc {
   const scene = skpToScene(SAMPLE, { name: SAMPLE_NAME, outline: true });
-  if (fast) {
-    const m = scene.meta as unknown as { pages: Record<string, unknown>[] };
-    m.pages = m.pages.map((p) => ({ ...p, transition: 0, delay: 0 }));
-  }
+  const m = scene.meta as unknown as { pages: Record<string, unknown>[]; animation?: Record<string, unknown> };
+  if (times) m.pages = m.pages.map((p) => ({ ...p, ...times }));
+  if (!loop) m.animation = { ...m.animation, loop: false };
   return createDoc(SAMPLE_NAME, SAMPLE.length, { scene, ms: 12 });
 }
 const camKey = (c: Cam): string => JSON.stringify([...c.target, c.yaw, c.pitch, c.distance].map((n) => Number(n.toFixed(6))));
@@ -408,7 +409,7 @@ describe('322차 실제 앱 — 저절로 움직이거나 바뀌는 것', () => 
   it('(라) 전환·지연 0인 장면 넷을 3초 재생: 1초 창마다 장면 바꿈 셋 밑, 재생은 이어짐', async () => {
     const c = checker();
     const errs = uncaught.length;
-    await a.setDoc(sampleDoc(true));
+    await a.setDoc(sampleDoc({ transition: 0, delay: 0 }));
     drain();
     await settle();
     const d = a.doc!;
@@ -439,6 +440,72 @@ describe('322차 실제 앱 — 저절로 움직이거나 바뀌는 것', () => 
     } finally {
       a.stopSlideshow();
       spy.mockRestore();
+      vi.useRealTimers();
+    }
+    drain();
+    await settle();
+    expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
+    expect([frameErrors, uncaught.slice(errs)], '잡히지 않은 예외 없음').toEqual([[], []]);
+  });
+
+  it('(마) 전환 10초·지연 0인 장면(539차): 카메라를 10초 동안 옮기고, ■·휠로 멈추면 카메라도 그 자리에서 멈추며, 한 바퀴 재생은 10초마다 넘겨 마지막 장면 자리에서 끝난다', async () => {
+    const c = checker();
+    const errs = uncaught.length;
+    await a.setDoc(sampleDoc({ transition: 10, delay: 0 }, false));
+    drain();
+    await settle();
+    const v = a.viewer!;
+    const d = a.doc!;
+    const n = d.pages.length;
+    c.see(`시험 틀: 장면 ${n}·전환 ${d.pages.map((p) => p.transition).join(',')}`, n > 1 && d.pages.every((p) => p.transition === 10 && p.delay === 0));
+    const fly = vi.spyOn(v, 'flyTo');
+    const goal = (): Cam => fly.mock.calls.at(-1)![0] as Cam;
+    const times: number[] = [];
+    const apply = a.applyPage.bind(a);
+    fake();
+    const spy = vi.spyOn(a, 'applyPage').mockImplementation((i: number, from?: boolean) => {
+      if (from) times.push(performance.now());
+      return apply(i, from);
+    });
+    /** 0.1초씩 흘리며 그림 틀을 돌린다(그 사이 약속 알림도) */
+    const run = async (seconds: number): Promise<void> => {
+      for (let k = 0; k < seconds * 10; k++) {
+        vi.advanceTimersByTime(100);
+        frame();
+        await Promise.resolve();
+      }
+    };
+    try {
+      // 멈춤 둘: 옮기는 중(5초)에 ■·휠
+      for (const [what, stop] of [
+        ['■', () => playBtn()?.click()],
+        ['휠', () => v.canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 10, bubbles: true, cancelable: true }))],
+      ] as const) {
+        playBtn()?.click();
+        c.see(`${what} 앞: 옮기는 길이 ${JSON.stringify(fly.mock.calls.at(-1)?.[2])} — 10초`, (fly.mock.calls.at(-1)?.[2] as { duration?: number } | undefined)?.duration === 10_000);
+        await run(5);
+        const mid = v.getCamera();
+        c.see(`${what} 앞 5초: 아직 옮기는 중(${a.flying}) — 끝 자리 아님`, a.flying && Math.abs(mid.yaw - goal().yaw) > 1e-3);
+        stop();
+        c.see(`${what}: 재생·옮김 멈춤(재생 ${a.sliding}·옮김 ${a.flying})`, !a.sliding && !a.flying);
+        await run(6);
+        c.see(`${what} 뒤 6초: 카메라 방향이 멈춘 자리 그대로(${mid.yaw} → ${v.getCamera().yaw}, 끝 ${goal().yaw})`, Math.abs(v.getCamera().yaw - mid.yaw) < 1e-9);
+        if (what === '■') c.see('■ 뒤 6초: 카메라 그대로', camKey(v.getCamera()) === camKey(mid));
+      }
+      // 한 바퀴: 처음 장면부터 10초마다, 끝 장면 자리에서 스스로 끝난다(마지막 그림 틀 앞에 시계가 울려도 끝 자리까지)
+      a.applyPage(n - 1);
+      await run(11);
+      times.length = 0;
+      playBtn()?.click();
+      await run(10 * n + 1);
+      const gaps = times.slice(1).map((t, i) => Math.round(t - times[i]!));
+      c.see(`한 바퀴: 넘김 ${times.length}(장면 ${n})·간격 ${gaps.join(',')} ms — 10000씩`, times.length === n && gaps.every((g) => g === 10_000));
+      c.see(`한 바퀴 뒤: 재생 ${a.sliding}·옮김 ${a.flying}·장면 ${String(d.page)}`, !a.sliding && !a.flying && d.page === n - 1);
+      c.see(`한 바퀴 뒤: 카메라 ${camKey(v.getCamera())} — 끝 자리 ${camKey(goal())}`, camKey(v.getCamera()) === camKey(goal()));
+    } finally {
+      a.stopSlideshow();
+      spy.mockRestore();
+      fly.mockRestore();
       vi.useRealTimers();
     }
     drain();

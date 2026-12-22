@@ -17,11 +17,10 @@ import type { Rgb, SkpAxesMeta, SkpCameraMeta, SkpFaceStyle, SkpPageMeta, SkpSec
 export const SKP_DEFAULT_FOV_DEG = 35;
 /** 장면 전환 기본 시간(SketchUp 모형 정보 › 애니메이션 기본값) */
 export const DEFAULT_TRANSITION_S = 2;
-/** 이보다 긴 전환 시간(깨졌거나 이상한 값)은 여기서 자른다 */
-export const MAX_TRANSITION_S = 60;
-/** 장면 지연(슬라이드 쇼) 기본·최대 */
+/** 장면 지연(슬라이드 쇼) 기본 */
 export const DEFAULT_DELAY_S = 1;
-export const MAX_DELAY_S = 3600;
+/** 브라우저 시계(setTimeout)가 받는 가장 긴 시간(ms, 약 24.8일) — 넘으면 곧바로 울린다(HTML 표준 타이머는 부호 있는 32비트) */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 /** 태그 폴더 조상을 따라 올라갈 최대 단계 */
 const FOLDER_DEPTH = 64;
 
@@ -441,19 +440,19 @@ export interface TransitionOptions {
   showTransition?: boolean;
 }
 
-/** 장면 전환 시간(초, 0 = 바로). 장면 값 → 모형 기본 → 2초, 60초에서 자른다 */
+/** 장면 전환 시간(초, 0 = 바로). 장면 값 → 모형 기본 → 2초(539차부터 길이로 자르지 않는다 — 전에는 60초) */
 export function transitionSeconds(page: Pick<SkpPageMeta, 'transition'> | null | undefined, o: TransitionOptions = {}): number {
   const mode = o.mode ?? 'file';
   if (mode === 'off') return 0;
-  const valid = (v: unknown): number | null => (isNum(v) && v >= 0 ? Math.min(v, MAX_TRANSITION_S) : null);
+  const valid = (v: unknown): number | null => (isNum(v) && v >= 0 ? v : null);
   const s = valid(page?.transition) ?? valid(o.fallback) ?? DEFAULT_TRANSITION_S;
   if (mode === 'on') return s > 0 ? s : DEFAULT_TRANSITION_S;
   return o.showTransition === false ? 0 : s;
 }
 
-/** 장면 지연 시간(초, 슬라이드 쇼). 장면 값 → fallback → 1초, 3600초에서 자른다 */
+/** 장면 지연 시간(초, 슬라이드 쇼). 장면 값 → fallback → 1초(539차부터 길이로 자르지 않는다 — 전에는 3,600초) */
 export function delaySeconds(page: Pick<SkpPageMeta, 'delay'> | null | undefined, fallback: number = DEFAULT_DELAY_S): number {
-  const valid = (v: unknown): number | null => (isNum(v) && v >= 0 ? Math.min(v, MAX_DELAY_S) : null);
+  const valid = (v: unknown): number | null => (isNum(v) && v >= 0 ? v : null);
   return valid(page?.delay) ?? valid(fallback) ?? DEFAULT_DELAY_S;
 }
 
@@ -493,13 +492,13 @@ export function nextSlide(order: readonly number[], current: number | null, loop
 }
 
 /**
- * 장면 하나를 보이는 시간(ms): 전환 시간(카메라 옮기기, 앱은 4초에서 자른다) + 지연 시간(없으면 1초).
+ * 장면 하나를 보이는 시간(ms): 전환 시간(카메라 옮기기) + 지연 시간(없으면 1초). 539차부터 파일의 전환 시간 그대로다(전에는 4초에서 잘라 느린 장면 이동이 빨라졌다).
  * 322차(WCAG 2.3.1 세 번 번쩍임): 0.5초 밑으로 내리지 않는다(1초에 두 번까지) — 모형 「장면 전환 사용」을 끄고 지연을 0으로 두면 0 ms마다 장면(배경·그림 꼴·
  * 그림자·카메라)을 바꿔 1초에 셋을 훨씬 넘게 화면 밝기가 바뀔 수 있었다. 0.5초 넘는 장면 시간은 그대로다
  */
 export function slideDurationMs(page: Pick<SkpPageMeta, 'delay'>, transitionS: number): number {
-  const t = Number.isFinite(transitionS) && transitionS > 0 ? Math.min(transitionS, 4) : 0;
-  return Math.max(500, Math.round((t + delaySeconds(page)) * 1000));
+  const t = Number.isFinite(transitionS) && transitionS > 0 ? transitionS : 0;
+  return Math.min(MAX_TIMER_MS, Math.max(500, Math.round((t + delaySeconds(page)) * 1000)));
 }
 
 // 227차: 장면 전환 진행·카메라(easeInOut·transitionProgress·transitionCamera — 코어 lerpCamera)는 장면 카메라 조각(scenecam.ts)에

@@ -82,9 +82,13 @@ describe('장면 재생', () => {
     expect(nextSlide([], 0, true)).toBeNull();
   });
 
-  it('한 장면 시간 = 전환(4초에서 자름) + 지연(없으면 1초)', () => {
+  it('한 장면 시간 = 전환 + 지연(없으면 1초) — 파일 값 그대로(539차, 전에는 전환을 4초에서 자름)', () => {
     expect(slideDurationMs({ delay: 3 }, 2)).toBe(5000);
-    expect(slideDurationMs({}, 10)).toBe(5000);
+    expect(slideDurationMs({}, 10)).toBe(11_000);
+    expect(slideDurationMs({ delay: 7200 }, 100)).toBe(7_300_000);
+    // 브라우저 시계는 부호 있는 32비트 ms를 넘으면 곧바로 울린다 — 깨진 아주 큰 값도 장면을 쏟아 내지 않는다
+    expect(slideDurationMs({ delay: 1e9 }, 0)).toBe(2 ** 31 - 1);
+    expect(slideDurationMs({ delay: 1e300 }, 1e300)).toBe(2 ** 31 - 1);
     // 322차(WCAG 2.3.1): 0.5초 밑으로 내리지 않는다(전에는 0 — 0 ms마다 장면을 바꿈, motion322)
     expect(slideDurationMs({ delay: 0 }, 0)).toBe(500);
     expect(slideDurationMs({ delay: 0.2 }, 0.2)).toBe(500);
