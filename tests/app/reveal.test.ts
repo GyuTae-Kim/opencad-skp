@@ -79,6 +79,9 @@ describe('장면 재생', () => {
     expect(nextSlide(order, 2, false, 3)).toBeNull();
     // 마지막 장면에서 시작하면 처음부터
     expect(nextSlide(order, 2, false, 0)).toBe(1);
+    // 540차: 카메라가 지금 장면에 닿기 전이면 재생은 그 장면부터(시작할 때만 — 넘기는 중에는 다음, 재생 목록 밖 장면이면 처음)
+    expect([nextSlide(order, 1, true, 0, true), nextSlide(order, 2, false, 0, true)]).toEqual([1, 2]);
+    expect([nextSlide(order, 1, true, 1, true), nextSlide(order, 2, false, 1, true), nextSlide(order, 0, true, 0, true)]).toEqual([2, null, 1]);
     expect(nextSlide([], 0, true)).toBeNull();
   });
 

@@ -82,7 +82,8 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
     c.see('listKeys가 초점만 옮김(items[j]!.focus())', list.includes('items[j]!.focus();'));
     c.see('listKeys가 누르거나 사건을 냄(화살표 = 고름 + 엶이 됨)', !/\.click\(|dispatchEvent\(/.test(list));
     const app = read('src/app/app.ts');
-    c.see('장면 탭 목록 키 = listKeys ←→ 하나', app.includes("list.addEventListener('keydown', (e) => listKeys(e, [...list.children] as HTMLElement[], 'ArrowLeft', 'ArrowRight'));"));
+    // 540차: 초점을 옮긴 뒤 재생만 멈춘다(장면은 그대로 — 고르기는 아래 click)
+    c.see('장면 탭 목록 키 = listKeys ←→ 하나(옮겼으면 재생 멈춤)', /list\.addEventListener\('keydown', \(e\) => \{\s*(?:\/\/.*\s*)?if \(listKeys\(e, \[\.\.\.list\.children\] as HTMLElement\[\], 'ArrowLeft', 'ArrowRight'\)\) this\.stopSlideshow\(\);\s*\}\);/.test(app));
     c.see('장면 탭 고르기 = click(Enter·Space는 브라우저가 단추 click으로)', app.includes("b.addEventListener('click', () => this.applyPage(i));"));
     const panel = read('src/app/panel.ts');
     c.see('패널 탭 목록 키 = listKeys ←→ 하나', panel.includes("this.tabsEl.addEventListener('keydown', (e) => listKeys(e, [...this.tabsEl.querySelectorAll<HTMLElement>('[role=tab]')], 'ArrowLeft', 'ArrowRight'));"));

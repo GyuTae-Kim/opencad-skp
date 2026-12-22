@@ -10,6 +10,7 @@
  * (라) 번쩍임 — 전환·지연 0인 장면(모형 「장면 전환 사용」 끔 + 지연 0)은 0 ms마다 장면(배경·그림 꼴·카메라)을 바꿔 1초에 셋을 훨씬 넘을 수 있었다(고침: 장면 하나 보이는 시간 하한) —
  *     실제 앱에서 그런 모형을 3초 재생해 1초 창마다 장면 바꿈 ≤ 3, 재생은 이어짐,
  * (마) 긴 전환(539차 — 전에는 카메라를 4초에서 잘라 옮김): 파일의 전환 시간 동안 옮기고, 재생을 멈추면(■·휠) 카메라도 그 자리에서 멈추며, 스스로 끝난 재생은 마지막 장면 자리까지 간다.
+ * (바) 이어 재생(540차 — 전에는 다음 장면으로 건너뜀): 장면으로 옮기는 중에 멈췄거나 장면을 고르고 곧바로 ▶를 누르면 그 장면부터, 다 옮긴 뒤 멈췄으면 전처럼 다음 장면부터 재생한다.
  * 셈 꼴(알림): liveregion291 꼴 — 칸이 앞 걸음에 트리에 있었고 지금 켜져 있으며(aria-live off 아님) 그 안 마디가 바뀌면 알림, 글과 함께 새로 든 칸은 alert만.
  * 판정 표: .runtime/r322/progress.md. 실제 앱(가짜 WebGL2·가짜 그림 틀 — motion309·hiddentab286 꼴). 파일 끝에 시계·가짜를 되돌린다(공용 규칙 18·19번).
  */
@@ -508,6 +509,96 @@ describe('322차 실제 앱 — 저절로 움직이거나 바뀌는 것', () => 
       fly.mockRestore();
       vi.useRealTimers();
     }
+    drain();
+    await settle();
+    expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
+    expect([frameErrors, uncaught.slice(errs)], '잡히지 않은 예외 없음').toEqual([[], []]);
+  });
+
+  it('(바) 옮기는 중에 멈춘 뒤 ▶(540차): 그 장면부터 이어 재생하고(한 바퀴 재생의 마지막 장면도 보임), 다 옮긴 뒤 멈췄으면 다음 장면, 장면을 고르고 곧바로 ▶는 고른 장면부터, 새 문서는 처음부터', async () => {
+    const c = checker();
+    const errs = uncaught.length;
+    await a.setDoc(sampleDoc({ transition: 2, delay: 1 }, false));
+    drain();
+    await settle();
+    const v = a.viewer!;
+    const n = a.doc!.pages.length;
+    c.see(`시험 틀: 장면 ${n}`, n > 3);
+    /** 재생이 건 장면 차례 */
+    const slides: number[] = [];
+    const apply = a.applyPage.bind(a);
+    const fly = vi.spyOn(v, 'flyTo');
+    const goal = (): Cam => fly.mock.calls.at(-1)![0] as Cam;
+    fake();
+    const spy = vi.spyOn(a, 'applyPage').mockImplementation((i: number, from?: boolean) => {
+      if (from) slides.push(i);
+      return apply(i, from);
+    });
+    const run = async (seconds: number): Promise<void> => {
+      for (let k = 0; k < seconds * 10; k++) {
+        vi.advanceTimersByTime(100);
+        frame();
+        await Promise.resolve();
+      }
+    };
+    const play = (): void => (playBtn()?.click(), void 0);
+    try {
+      // 둘째 장면으로 옮기는 중(1초)에 멈춤 → ▶는 둘째 장면부터, 닿은 뒤 셋째
+      a.applyPage(0);
+      await run(3);
+      play();
+      await run(1);
+      c.see(`옮기는 중 멈추기 앞: 장면 ${a.doc!.page}·옮김 ${a.flying}`, a.doc!.page === 1 && a.flying);
+      play();
+      await run(5);
+      slides.length = 0;
+      play();
+      await run(2.5);
+      c.see(`옮기는 중 멈춘 뒤 ▶: 건 장면 ${slides.join(',')} — 1(둘째)부터`, slides.join() === '1');
+      c.see('옮기는 중 멈춘 뒤 ▶ 2.5초: 둘째 장면 자리', camKey(v.getCamera()) === camKey(goal()));
+      await run(1);
+      c.see(`이어서: 건 장면 ${slides.join(',')} — 1,2`, slides.join() === '1,2');
+      // 셋째 장면에 닿은 뒤(지연 중) 멈춤 → ▶는 넷째
+      await run(2);
+      play();
+      c.see(`지연 중 멈춤: 장면 ${a.doc!.page}·재생 ${a.sliding}·옮김 ${a.flying}`, a.doc!.page === 2 && !a.sliding && !a.flying);
+      slides.length = 0;
+      play();
+      c.see(`지연 중 멈춘 뒤 ▶: 건 장면 ${slides.join(',')} — 3(넷째)`, slides.join() === '3');
+      a.stopSlideshow();
+      // 한 바퀴 재생(되풀이 끔): 마지막 장면으로 옮기는 중에 멈춤 → ▶는 마지막 장면을 보이고 끝남(전에는 처음부터 다시)
+      a.applyPage(n - 2);
+      await run(3);
+      play();
+      await run(1);
+      play();
+      slides.length = 0;
+      play();
+      await run(4);
+      c.see(`마지막 장면으로 옮기다 멈춘 뒤 ▶: 건 장면 ${slides.join(',')}·재생 ${a.sliding} — ${n - 1} 하나로 끝`, slides.join() === String(n - 1) && !a.sliding);
+      // 장면을 고르고 곧바로 ▶ → 고른 장면부터
+      a.applyPage(0);
+      await run(0.5);
+      slides.length = 0;
+      play();
+      await run(3.5);
+      c.see(`첫 장면을 고르고 곧바로 ▶: 건 장면 ${slides.join(',')} — 0,1`, slides.join() === '0,1');
+      a.stopSlideshow();
+    } finally {
+      a.stopSlideshow();
+      spy.mockRestore();
+      fly.mockRestore();
+      vi.useRealTimers();
+    }
+    // 옮기다 멈춘 채 새 문서를 열면 그 문서의 지금 장면 다음부터(멈춘 표시를 넘기지 않음)
+    a.applyPage(0);
+    await a.setDoc(sampleDoc(undefined, false));
+    drain();
+    await settle();
+    const open = a.doc!.page;
+    a.startSlideshow();
+    c.see(`새 문서 ▶: 열 때 장면 ${String(open)} → ${String(a.doc!.page)}`, a.doc!.page === (open === null ? 0 : (open + 1) % n));
+    a.stopSlideshow();
     drain();
     await settle();
     expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
