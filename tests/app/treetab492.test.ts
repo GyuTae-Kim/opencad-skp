@@ -1408,6 +1408,10 @@ describe('518차: 단면 기호 글(「A」 등) — 기호 화살 끝에 보이
     const metaPlanes = d.sectionPlanesRaw as { symbol?: string; symbolAt?: number[][]; plane: number[] }[];
     expect(metaPlanes.map((p) => p.symbol)).toEqual(['A', 'B']);
     for (const p of metaPlanes) for (const q of p.symbolAt!) expect(p.plane[0]! * q[0]! + p.plane[1]! * q[1]! + p.plane[2]! * q[2]! + p.plane[3]!).toBeGreaterThan(0);
+    // 543차부터 전체 보기는 단면 기호를 빼고 맞춰 기호 끝이 화면 밖일 수 있다 — 글 넷이 다 화면에 들게 두 배로 물러난 자리에서 본다
+    await look();
+    const cam = a.viewer!.getCamera();
+    a.viewer!.setCamera({ ...cam, distance: cam.distance * 2 });
     const seen: string[] = [await look()];
     app().setAnnotationVisible('sectionPlanes', false);
     seen.push(await look());

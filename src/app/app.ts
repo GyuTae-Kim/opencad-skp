@@ -1277,7 +1277,7 @@ export class SkpViewerApp implements PanelHost {
       // 263차: 카메라 띠 높이는 폭(글 줄 수)에 따라 다르다 — 조이스틱·넓은 화면 측정값 칸을 다시 띠 위로, 열린 그림 저장 창의 크기 글은 지금 크기로
       if (!this.els.camBar.hidden) this.refreshCamBar();
       this.exportDialog?.refit();
-      // 폭이 바뀌면(휴대폰을 돌림) 장면 맞춤을 새 종횡비로 — 높이만 바뀌는 주소 막대·시트는 건드리지 않는다
+      // 폭이 바뀌면(휴대폰을 돌림) 장면 맞춤을 새 종횡비로 — 높이만 바뀌는 주소 막대는 건드리지 않는다(시트는 keepView)
       if (turned) requestAnimationFrame(() => this.refitScene());
       // 296차: 폭이 바뀌면(휴대폰을 돌림) 잡은 걷기 조이스틱은 뗀 것으로 — 조이스틱이 새 화면 구석으로 옮아 그대로인 손가락 자리로 센 걸음이 끝까지 튀었다
       if (turned) this.stick.stop();
@@ -2305,7 +2305,7 @@ export class SkpViewerApp implements PanelHost {
     if (u !== c) v.setCamera(u);
   }
 
-  /** 휴대폰을 돌린 뒤: 장면 맞춤을 새 종횡비로(보기를 돌리거나 옮긴 것은 그대로, 사용자가 투영을 바꿨으면 그만 따라간다) */
+  /** 휴대폰을 돌리거나 아래 시트가 높이를 바꾼 뒤(543차 — keepView): 장면 맞춤을 새 종횡비로(보기를 돌리거나 옮긴 것은 그대로, 사용자가 투영을 바꿨으면 그만 따라간다) */
   private refitScene(): void {
     const v = this.viewer;
     const f = this.sceneFit;
@@ -3140,7 +3140,9 @@ export class SkpViewerApp implements PanelHost {
     if (on) {
       if (this.measureTool?.active || this.measureFirstUse.wanted) this.setMeasureMode(null);
       this.stopSlideshow();
-      this.unwidenScene();
+      // 543차: 장면으로 옮기는 중이면 그 자리에서 멈추고, 세로 화면에서 넓힌 시야각은 그대로 걷는다 — 전에는 여기서 되돌리느라(unwidenScene) 눈이 뒤로 물러나
+      // (시야각 35° 장면이면 대상점까지의 약 3배) 집 안 장면에서 걷기를 켜면 벽 밖에 섰다
+      if (this.sceneFit) this.stopCameraAnim();
       if (this.twoPointOn) this.setTwoPoint(false);
       if (this.projection !== 'perspective') this.setProjection('perspective');
       v.setNavigation('walk', walkOptionsFor(d.scene.units, this.walkGravity, this.walkCollide));
@@ -3567,7 +3569,7 @@ export class SkpViewerApp implements PanelHost {
 
   /**
    * 좁은 화면에서 아래 시트가 3D 보기 높이를 바꾼 뒤: 사용자가 보기를 움직이지 않았으면 다시 전체 보기,
-   * 확대·이동해 두었으면 위쪽에 보이던 것이 같은 자리·같은 크기로 남게 카메라를 옮긴다.
+   * 확대·이동해 두었으면 위쪽에 보이던 것이 같은 자리·같은 크기로 남게 카메라를 옮긴다(장면 보기는 시야각만 — keepView).
    */
   private afterViewHeightChange(h0: number): void {
     const v = this.viewer;
@@ -3586,7 +3588,16 @@ export class SkpViewerApp implements PanelHost {
       );
       return;
     }
-    if (h0 > 0 && h1 > 0 && h0 !== h1) v.setCamera(sceneCamera!.keepViewOnHeightChange(v.getCamera(), h0, h1));
+    this.keepView(v, h0, h1);
+  }
+
+  /**
+   * 543차: 시트가 3D 보기 높이를 h0 → h1로 바꿀 때 움직여 둔 보기 지키기. 장면 보기(파일이 기억한 처음 카메라도)는 휴대폰을 돌릴 때처럼 눈 자리를 두고 시야각만 새 크기에 맞춘다 —
+   * 전에는 대상점과 거리를 옮겨, 세로 화면에 맞춰 넓힌 시야각에서는 눈이 몇 m 떠올랐다(「앞마당」이 지붕을 내려다보는 그림이 되고 집은 시트 밑으로). 걷는 동안도 눈을 옮기지 않는다(벽을 지나감)
+   */
+  private keepView(v: Viewer3d, h0: number, h1: number): void {
+    if (this.sceneFit) this.refitScene();
+    if (!this.sceneFit && !this.walking && h0 > 0 && h1 > 0 && h0 !== h1) v.setCamera(sceneCamera!.keepViewOnHeightChange(v.getCamera(), h0, h1));
   }
 
   // ───────────────────────── 패널 크기 ─────────────────────────
@@ -3676,10 +3687,7 @@ export class SkpViewerApp implements PanelHost {
         const h0 = this.els.viewHost.clientHeight;
         this.layout.sheet = clampSheetFraction((ws.bottom - clientY) / ws.height, ws.height);
         this.applyLayout();
-        if (this.viewer && this.doc && this.userMoved) {
-          const h1 = this.els.viewHost.clientHeight;
-          if (h0 > 0 && h1 > 0 && h0 !== h1) this.viewer.setCamera(sceneCamera!.keepViewOnHeightChange(this.viewer.getCamera(), h0, h1));
-        }
+        if (this.viewer && this.doc && this.userMoved) this.keepView(this.viewer, h0, this.els.viewHost.clientHeight);
       } else {
         this.layout.panelWidth = clampPanelWidth(ws.right - clientX, window.innerWidth);
         this.applyLayout();

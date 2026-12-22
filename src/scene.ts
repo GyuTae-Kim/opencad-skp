@@ -3377,8 +3377,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       const l: LineSet3d = { id, name: `${sk.hidden ? '숨긴 ' : ''}${ANNOTATION_LABEL[sk.kind]} · ${sk.tag}`, positions: toF32(sk.pos, sk.origin), color: sk.color, group: sk.tag };
       if (sk.kind === 'guides' || sk.hidden) l.dashed = true;
       // 76차: 보조선은 화면 맞춤 범위에서 뺀다(코어 0.65.0 fit: false — 끝없는 보조선은 위 clip의 여유만큼 그린 길이가 맞춤을 넓혔다. README 「화면 맞춤 범위」).
-      // 그리기·고르기·측정과 가까운·먼 면은 그대로이고, 맞출 다른 묶음이 보이지 않으면 코어가 보이는 범위(보조선 포함)로 맞춘다
-      if (sk.kind === 'guides') l.fit = false;
+      // 그리기·고르기·측정과 가까운·먼 면은 그대로이고, 맞출 다른 묶음이 보이지 않으면 코어가 보이는 범위(보조선 포함)로 맞춘다.
+      // 543차: 단면 기호도 뺀다 — 단면 평면은 끝없는 면이고 사각형은 편의로 그린 것뿐인데(SketchUp Ruby API 개발자의 글, README 「화면 맞춤 범위」), 모형보다 큰 그 사각형에 맞춰
+      // 전체 보기·표준 뷰에서 모형이 화면 폭의 3분의 1 아래로 작았다
+      if (sk.kind === 'guides' || sk.kind === 'sectionPlanes') l.fit = false;
       if (sk.origin) l.origin = sk.origin;
       lines.push(l);
       annItems[sk.kind].push(id);

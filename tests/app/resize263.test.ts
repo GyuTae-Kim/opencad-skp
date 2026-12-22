@@ -20,6 +20,8 @@ import { exportSizes } from '../../src/app/exportimage';
 import { LAYOUT_KEY, clampPanelWidth, clampSheetFraction } from '../../src/app/layout';
 import { NARROW_WIDTH, SkpViewerApp } from '../../src/app/app';
 import type { MeasureToolResult } from '../../src/app/measure';
+import { keepViewOnHeightChange } from '../../src/app/view';
+import { cameraEye, type CameraState } from 'opencad-viewer3d/camera';
 
 // ───────────────────────── 화면 흉내 ─────────────────────────
 
@@ -33,9 +35,10 @@ const WIDE: Screen = { w: 1280, h: 800, coarse: false };
 const PORTRAIT: Screen = { w: 390, h: 844, coarse: true };
 const LANDSCAPE: Screen = { w: 844, h: 390, coarse: true };
 let scr: Screen = WIDE;
-/** 3D 보기(캔버스) CSS 크기: 창 폭 그대로, 높이는 도구 막대·상태 줄을 뺀 만큼 */
+/** 3D 보기(캔버스) CSS 크기: 창 폭 그대로, 높이는 도구 막대·상태 줄(543차 시험은 아래 시트도)을 뺀 만큼 */
+let sheetPx = (): number => 0;
 const viewW = (): number => scr.w;
-const viewH = (): number => scr.h - 100;
+const viewH = (): number => scr.h - 100 - sheetPx();
 
 /** 미디어 질의 한 조각: max-width·max-height·pointer: coarse(움직임 줄이기는 늘 맞음 — 코어가 카메라를 바로 옮김), 나머지는 맞지 않음 */
 function feature(f: string, s: Screen): boolean {
@@ -184,7 +187,13 @@ interface Inner {
   root: HTMLElement;
   vcb: { el: HTMLElement; shown: boolean };
   stick: { el: HTMLElement };
-  els: { themeBtn: HTMLButtonElement; resizer: HTMLElement; workspace: HTMLElement; camBar: HTMLElement };
+  els: { themeBtn: HTMLButtonElement; resizer: HTMLElement; workspace: HTMLElement; camBar: HTMLElement; viewHost: HTMLElement };
+  panelOpen: boolean;
+  flying: boolean;
+  walkGravity: boolean;
+  setPanelOpen(on: boolean): void;
+  applyPage(index: number): number;
+  setFov(deg: number): void;
   ensureViewer(): Promise<boolean>;
   setDoc(d: SkpDoc): Promise<void>;
   applyLayout(): void;
@@ -453,5 +462,98 @@ describe('263차: 실제 앱 — 작업하는 도중 화면 크기가 바뀌어�
     notifyRO();
     frame();
     expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+
+  describe('543차: 휴대폰 아래 시트·걷기와 장면 보기', () => {
+    const cam = (): CameraState => a.viewer!.getCamera() as CameraState;
+    const landed = (): Promise<void> => until(() => !a.flying, '장면으로 옮기는 중');
+    const near = (x: readonly number[], y: readonly number[], what: string): void => x.forEach((n, i) => expect.soft(n, what).toBeCloseTo(y[i]!, 4));
+    /** 휴대폰 세로에서 예제를 새로 연다(시트 닫힘) — 시트는 작업 영역 높이의 기억한 몫(기본 46%) */
+    async function open(): Promise<void> {
+      setScreen(PORTRAIT);
+      a.setPanelOpen(false);
+      const room = PORTRAIT.h - 100;
+      a.els.workspace.getBoundingClientRect = () => rect(0, 50, PORTRAIT.w, room);
+      Object.defineProperty(a.els.workspace, 'clientHeight', { configurable: true, get: () => room });
+      Object.defineProperty(a.els.viewHost, 'clientHeight', { configurable: true, get: viewH });
+      sheetPx = () => (a.panelOpen ? Math.round(room * (a.layout.sheet ?? 0.46)) : 0);
+      await a.setDoc(sampleDoc());
+      frame();
+    }
+    function done(): void {
+      a.setWalk(false);
+      a.closeCamBar();
+      delete a.layout.sheet;
+      sheetPx = () => 0;
+      for (const [el, k] of [[a.els.workspace, 'getBoundingClientRect'], [a.els.workspace, 'clientHeight'], [a.els.viewHost, 'clientHeight']] as const) Reflect.deleteProperty(el, k);
+      setScreen(WIDE);
+      a.setPanelOpen(true);
+      localStorage.removeItem(LAYOUT_KEY);
+    }
+
+    it('장면을 보는 동안 시트를 열고 끌고 닫으면 눈 자리·방향은 그대로, 시야각만 새 크기에 맞는다(전에는 눈이 떠올라 지붕을 내려다봤다) — 연 채 고른 장면도 닫으면 닫은 채 고른 것과 같다', async () => {
+      try {
+        await open();
+        const c0 = cam();
+        const eye = cameraEye(c0);
+        a.setPanelOpen(true);
+        const c1 = cam();
+        near(cameraEye(c1), eye, '시트를 연 뒤 눈 자리');
+        expect.soft([c1.yaw, c1.pitch]).toEqual([c0.yaw, c0.pitch]);
+        // 세로로 길던 보기(390×744)가 거의 정사각(390×402)이 되어 넓힌 시야각이 줄어든다
+        expect.soft(c1.fovY).toBeLessThan(c0.fovY - 0.3);
+        // 가르개로 시트를 더 올려도
+        a.els.resizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true, cancelable: true }));
+        expect(a.layout.sheet!).toBeGreaterThan(0.5);
+        near(cameraEye(cam()), eye, '시트를 끈 뒤 눈 자리');
+        a.setPanelOpen(false);
+        expect.soft(cam().fovY).toBeCloseTo(c0.fovY, 9);
+        near(cam().target, c0.target, '닫은 뒤 대상점');
+        // 장면을 고르는 때가 시트를 연 채든 닫은 채든 닫힌 보기는 같다(옮기는 중에 닫으면 다 옮긴 뒤 맞춘다)
+        a.applyPage(1);
+        await landed();
+        const p1 = cam();
+        a.applyPage(0);
+        await landed();
+        a.setPanelOpen(true);
+        a.applyPage(1);
+        expect(a.flying, '아직 옮기는 중').toBe(true);
+        a.setPanelOpen(false);
+        await landed();
+        expect.soft(cam().fovY).toBeCloseTo(p1.fovY, 9);
+        near(cameraEye(cam()), cameraEye(p1), '연 채 고른 장면의 눈 자리');
+        // 장면을 따르지 않는 보기(시야각을 바꿈)는 전처럼 위쪽에 보이던 것을 지킨다
+        a.setFov(40);
+        const free = cam();
+        const h0 = viewH();
+        a.setPanelOpen(true);
+        expect.soft(cam()).toEqual(keepViewOnHeightChange(free, h0, viewH()));
+      } finally {
+        done();
+      }
+      expect([frameErrors, uncaught]).toEqual([[], []]);
+    });
+
+    it('장면에서 걷기를 켜면 눈 자리가 그대로다(전에는 넓힌 시야각을 되돌리느라 뒤로 물러나 집 안 장면이면 벽 밖에 섰다) — 걷는 동안 시트를 열어도', async () => {
+      try {
+        await open();
+        a.walkGravity = false;
+        const c0 = cam();
+        a.setWalk(true);
+        near(cameraEye(cam()), cameraEye(c0), '걷기를 켠 뒤 눈 자리');
+        expect.soft(cam().fovY, '넓힌 시야각 그대로').toBeCloseTo(c0.fovY, 9);
+        a.setPanelOpen(true);
+        near(cameraEye(cam()), cameraEye(c0), '걷는 동안 시트를 연 뒤 눈 자리');
+        a.setPanelOpen(false);
+        // 시야각을 바꿔 장면을 따르지 않아도 걷는 동안은 눈을 옮기지 않는다
+        a.setFov(60);
+        a.setPanelOpen(true);
+        near(cameraEye(cam()), cameraEye(c0), '시야각을 바꾼 뒤 눈 자리');
+      } finally {
+        a.walkGravity = true;
+        done();
+      }
+      expect([frameErrors, uncaught]).toEqual([[], []]);
+    });
   });
 });
