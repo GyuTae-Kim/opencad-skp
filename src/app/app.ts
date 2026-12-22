@@ -3663,7 +3663,7 @@ export class SkpViewerApp implements PanelHost {
           if (this.doc !== d) return;
           // 뷰 큐브를 끌어 돌린 뒤 등(움직였다고 적지 않은 경우)에도 넓힌 시야각으로 전체 보기를 하지 않게
           this.unwidenScene();
-          this.refitView(v, () => void v.fit(false));
+          this.refitView(v, () => v.fit(false));
         }),
       );
       return;
@@ -3685,7 +3685,7 @@ export class SkpViewerApp implements PanelHost {
    * 555차: 시트 높이가 바뀌어 보기를 다시 맞춘다. 옮기던 카메라는 끝 자리로 마친 뒤 맞추고(0만큼 돌리면 코어가 마친다 — 카메라는 그대로) 기록의 지금 칸을 고친다. 전에는 이전·다음 보기,
    * 맞춰 보기, 표준 뷰로 옮기는 사이에 시트를 열면 중간 카메라를 맞춰, 반쯤 돌다 만 보기로 남았다
    */
-  private refitView(v: Viewer3d, fit: () => void): void {
+  private refitView(v: Viewer3d, fit: () => unknown): void {
     v.orbitBy(0, 0);
     fit();
     this.history.amend(v.getCamera(), performance.now());

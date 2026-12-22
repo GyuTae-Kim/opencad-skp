@@ -31,10 +31,9 @@ const fold = (text: string): string => {
   const w = wide(text);
   return w === plain ? plain : `${plain}\n${w}`;
 };
-/** 찾는 글의 두 꼴 가운데 하나라도 든 이름인지 */
-const matcher = (query: string): ((folded: string | undefined) => boolean) => {
-  const q = normalizeQuery(query);
-  const w = wide(query);
+/** 찾는 글(다듬은 것 — normalizeQuery)의 두 꼴 가운데 하나라도 든 이름인지 */
+const matcher = (q: string): ((folded: string | undefined) => boolean) => {
+  const w = wide(q);
   return (s) => !!s && (s.includes(q) || (!!w && s.includes(w)));
 };
 /**
@@ -52,7 +51,7 @@ export function searchTree(t: TreeData, query: string, limit = SEARCH_LIMIT): { 
   let f = folded.get(t);
   if (!f) folded.set(t, (f = [Array.from({ length: t.count }, (_, i) => fold(nodeName(t, i))), t.definitionNames.map(fold), t.tagNames.map(fold)]));
   const [names, defs, tags] = f;
-  const has = matcher(query);
+  const has = matcher(q);
   for (let i = 0; i < t.count; i++) {
     if (!(has(names[i]) || has(defs[t.definition[i]!]) || has(tags[t.tag[i]!]))) continue;
     total++;
@@ -67,7 +66,7 @@ export function searchOutline(rows: readonly OutlineRow[], query: string, limit 
   const out: OutlineRow[] = [];
   let total = 0;
   if (!q) return { rows: out, total };
-  const has = matcher(query);
+  const has = matcher(q);
   for (const r of rows) {
     if (!(has(fold(r.name)) || has(fold(r.definition ?? '')) || (r.kind !== 'loose' && has(fold(r.tag))))) continue;
     total++;
