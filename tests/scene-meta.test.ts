@@ -102,13 +102,13 @@ describe('장면(페이지)', () => {
     expect(pagesMeta(model(), 1).pages).toEqual([]);
   });
 
-  it('전환·지연 시간: 장면 값 → 없으면 모형 기본, 상한에서 자르고 전환을 끈 모형은 0초', () => {
+  it('전환·지연 시간: 장면 값 → 없으면 모형 기본, 길이로 자르지 않고(539차 — 전에는 60초·3,600초) 전환을 끈 모형은 0초', () => {
     const m = model({
-      pages: [page({ transition: 2, delay: 5000 }), page({}), page({ transition: -1 })],
+      pages: [page({ transition: 100, delay: 5000 }), page({}), page({ transition: -1 })],
       animation: { transitionTime: 1.5, sceneDelay: 1 },
     });
     const p = pagesMeta(m, 1).pages;
-    expect([p[0]!.transition, p[0]!.delay]).toEqual([2, 3600]);
+    expect([p[0]!.transition, p[0]!.delay]).toEqual([100, 5000]);
     expect([p[1]!.transition, p[1]!.delay]).toEqual([1.5, 1]);
     expect(p[2]!.transition).toBe(1.5);
     const off = pagesMeta(model({ pages: [page({ transition: 2 })], animation: { showTransition: false } }), 1).pages;

@@ -1945,7 +1945,8 @@ export class SkpViewerApp implements PanelHost {
       if (down && e.buttons && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= dragStartPx(e.pointerType)) this.userMoved = true;
     });
     cv.addEventListener('pointerup', () => (down = null));
-    cv.addEventListener('wheel', () => this.viewTouched(true), { passive: true });
+    // 539차: 코어보다 먼저(캡처) — 재생을 멈춘 자리에서 굴린다(코어 휠은 옮기던 카메라를 끝 자리로 마친 뒤 굴려, 전환이 길면 보던 곳에서 장면 끝으로 튀었다)
+    cv.addEventListener('wheel', () => this.viewTouched(true), { passive: true, capture: true });
     const cube = v.host.querySelector<HTMLElement>('.v3d-cube');
     // 뷰 큐브 누르기·가운데 단추 두 번 누르기(코어의 표준 뷰·전체 보기)도 넓힌 시야각을 먼저 되돌린다.
     // 코어보다 먼저 받도록 보기 바탕의 캡처 단계에서 본다(코어와 같은 문턱: 큐브 끌기 3화소·손가락 10화소, 가운데 두 번 420 ms·8화소)
@@ -2564,7 +2565,8 @@ export class SkpViewerApp implements PanelHost {
       // 장면 카메라가 2점 투시면(앙각 0 + 렌즈 이동) 다 옮긴 뒤 2점 투시로 둔다
       if (this.walking) this.setWalk(false);
       this.twoPointOn = false;
-      this.animateCamera(to, Math.min(plan.seconds, 4) * 1000, () => {
+      // 539차: 파일의 전환 시간 그대로(전에는 4초에서 잘라 10초짜리 느린 장면 이동이 4초에 끝났다 — 코어 flyTo가 60초에서 자르는 것만 남는다)
+      this.animateCamera(to, plan.seconds * 1000, () => {
         this.twoPointOn = !!to.shiftY && sceneCamera!.isTwoPoint(to);
         this.refreshToolbar();
         this.refreshCamBar();
@@ -2616,11 +2618,15 @@ export class SkpViewerApp implements PanelHost {
     if (!this.sliding) return;
     this.sliding = false;
     clearTimeout(this.slideTimer);
+    // 539차: 장면으로 옮기던 카메라도 그 자리에서 멈춘다(전에는 멈춘 뒤에도 끝 자리까지 갔다 — 전환이 길면 ■ 뒤에도 그만큼 계속 움직인다).
+    // 마지막 장면을 다 보여 스스로 끝날 때(slideNext가 시계를 비움)는 끝 자리까지 둔다
+    if (this.slideTimer && this.flying) this.stopCameraAnim();
     this.slideTimer = 0;
     this.renderSceneTabs();
   }
 
   private slideNext(): void {
+    this.slideTimer = 0;
     const d = this.doc;
     if (!this.sliding || !d) return;
     // 286차: 탭이 숨은 동안은 넘기지 않고 다시 보일 때 그 자리에서 이어 넘긴다(한 번 듣기). 전에는 숨은 탭에서도 장면 시간마다 보이지 않는 장면을 적용하고

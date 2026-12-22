@@ -3,7 +3,6 @@ import { DEFAULT_FOV, cameraBasis, cameraEye, computeFrame, projectToScreen, typ
 import type { SkpCameraMeta, SkpPageMeta } from '../../src/meta';
 import {
   DEFAULT_TRANSITION_S,
-  MAX_TRANSITION_S,
   delaySeconds,
   eyeHeightFor,
   walkOptionsFor,
@@ -427,13 +426,14 @@ describe('장면 차례·전환', () => {
     expect(transitionSeconds({ transition: 0.5 })).toBe(0.5);
     expect(transitionSeconds({})).toBe(DEFAULT_TRANSITION_S);
     expect(transitionSeconds({}, { fallback: 1.5 })).toBe(1.5);
-    expect(transitionSeconds({ transition: 1000 })).toBe(MAX_TRANSITION_S);
+    // 539차: 파일 값 그대로(전에는 전환 60초·지연 3,600초에서 자름)
+    expect(transitionSeconds({ transition: 100 })).toBe(100);
     expect(transitionSeconds({ transition: 1 }, { mode: 'off' })).toBe(0);
     expect(transitionSeconds({ transition: 1 }, { showTransition: false })).toBe(0);
     expect(transitionSeconds({ transition: 0 }, { mode: 'on' })).toBe(DEFAULT_TRANSITION_S);
     expect(delaySeconds({ delay: 3 })).toBe(3);
     expect(delaySeconds({})).toBe(1);
-    expect(delaySeconds({ delay: 1e9 })).toBe(3600);
+    expect(delaySeconds({ delay: 7200 })).toBe(7200);
   });
 
   it('이전·다음 장면', () => {

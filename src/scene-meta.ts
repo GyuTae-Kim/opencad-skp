@@ -72,9 +72,6 @@ export function axesMeta(a: SkpAxes | undefined, scale: number): SkpAxesMeta | u
   if (!a) return undefined;
   return { origin: [a.origin[0] * scale, a.origin[1] * scale, a.origin[2] * scale], x: [...a.x], y: [...a.y], z: [...a.z] };
 }
-/** 장면 전환·지연 시간 상한(초) — 참조 뷰어와 같게 */
-export const MAX_TRANSITION_S = 60;
-export const MAX_DELAY_S = 3600;
 
 /** UnitsOptions/LengthUnit(0 인치, 1 피트, 2 mm, 3 cm, 4 m, 5 야드) → 장면 단위와 인치에서의 배율, 옛 meta.lengthUnit 글 */
 export function unitsFor(lengthUnit: number | undefined): { units: Scene3d['units']; scale: number; label: string } {
@@ -185,7 +182,8 @@ export interface PagesContext {
   onLostUp?: () => void;
 }
 
-const clampTime = (v: number | undefined, max: number): number | undefined => (v !== undefined && Number.isFinite(v) && v >= 0 ? Math.min(v, max) : undefined);
+/** 전환·지연 시간(초)으로 쓸 수 있는 값(0 이상)만 그대로 — 539차부터 길이로 자르지 않는다(전에는 전환 60초·지연 3,600초) */
+const timeOf = (v: number | undefined): number | undefined => (v !== undefined && Number.isFinite(v) && v >= 0 ? v : undefined);
 
 /** 번호 → 그 번호를 가진 차례들 */
 function indexByPid(pids: readonly (number | undefined)[] | undefined): Map<number, number[]> | null {
@@ -246,9 +244,9 @@ export function pagesMeta(model: SkpModel, scale: number, ctx: PagesContext = {}
     if (annotations) out.hiddenAnnotations = [...annotations];
     // 장면 값이 없으면 모형 기본(Model Info > Animation). 장면 전환을 끈 모형은 0초
     const anim = model.animation;
-    const tr = anim?.showTransition === false ? 0 : clampTime(clampTime(p.transition, Infinity) ?? anim?.transitionTime, MAX_TRANSITION_S);
+    const tr = anim?.showTransition === false ? 0 : (timeOf(p.transition) ?? timeOf(anim?.transitionTime));
     if (tr !== undefined) out.transition = tr;
-    const dl = clampTime(clampTime(p.delay, Infinity) ?? anim?.sceneDelay, MAX_DELAY_S);
+    const dl = timeOf(p.delay) ?? timeOf(anim?.sceneDelay);
     if (dl !== undefined) out.delay = dl;
     if (p.thumbnail) out.thumbnail = p.thumbnail;
     // 장면 재생(슬라이드 쇼)에서 뺀 장면만 적는다
