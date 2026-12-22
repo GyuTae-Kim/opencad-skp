@@ -64,6 +64,8 @@ export interface EntityInput {
   description?: string | null;
   /** 가로·세로·높이(장면 단위) */
   size?: readonly number[] | null;
+  /** 547차: 크기가 상자 어림이다(실제보다 클 수 있음 — 「≈」를 앞에) */
+  sizeLoose?: boolean;
   /** 넓이(장면 단위²). 면 하나면 "넓이", 그룹·컴포넌트·재질·모형처럼 여러 면이면 "면 넓이 합" */
   area?: number | null;
   /** SketchUp 입체(닫힌 그룹·컴포넌트)의 부피(장면 단위³) — 있으면 제목이 "입체 그룹·입체 컴포넌트" */
@@ -208,8 +210,8 @@ export function entityInfo(e: EntityInput, units: UnitsDisplay, mmPerUnit: numbe
   fileRow('뒷면 재질', text(e.backMaterial));
   if (Array.isArray(e.size) && e.size.length >= 3 && e.size.slice(0, 3).every(isNum)) {
     const parts = e.size.slice(0, 3).map((v) => length(Math.abs(v)));
-    const value = parts.join(' × ');
-    add('크기', value, units.suppressUnits ? parts.map((p) => withLengthUnit(p, units)).join(' × ') : undefined);
+    const join = (list: string[]): string => (e.sizeLoose ? '≈ ' : '') + list.join(' × ');
+    add('크기', join(parts), e.sizeLoose ? '안쪽에 비스듬히 놓인 것을 상자로 어림한 크기입니다. 실제보다 클 수 있습니다.' : units.suppressUnits ? join(parts.map((p) => withLengthUnit(p, units))) : undefined);
   }
   if (isNum(e.length) && e.length >= 0) {
     const value = length(e.length);
@@ -298,6 +300,8 @@ export function nodeEntity(
   };
   if (!info) return e;
   if (info.size && info.size.length >= (node + 1) * 3) e.size = [info.size[node * 3]!, info.size[node * 3 + 1]!, info.size[node * 3 + 2]!];
+  // 547차: 안쪽에 비스듬히 돌려 놓은 것이 있으면 어림(고를 때 정점으로 다시 센다 — doc.ts selectionEntity)
+  if (info.looseNodes?.includes(node)) e.sizeLoose = true;
   if (info.area && node < info.area.length) e.area = info.area[node]!;
   if (info.volume && node < info.volume.length && Number.isFinite(info.volume[node])) e.volume = info.volume[node]!;
   if (info.locked && node < info.locked.length) e.locked = info.locked[node] !== 0;

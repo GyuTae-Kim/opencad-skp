@@ -387,23 +387,15 @@ export function nodeSegments(
   return done(out);
 }
 
-/** 노드 안쪽 형상의 범위(세계 좌표 — 묶음 원점을 더한다, 보이는 항목만). 없으면 null */
-export function nodeBox(
+/** 노드 안쪽 형상의 꼭짓점마다 add(좌표 배열, 꼭짓점 차례, 묶음 원점) — 보이는 항목만, 숨긴 구간은 뺀다 */
+function eachCorner(
   t: TreeView,
   scene: Scene3d,
   i: number,
+  add: (P: Float32Array, v: number, o: Origin) => void,
   visible: (item: number) => boolean = () => true,
   hidden?: ReadonlyMap<number, readonly IndexRange[]>,
-): Box3 | null {
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  const add = (P: Float32Array, v: number, o: Origin): void => {
-    for (let a = 0; a < 3; a++) {
-      const x = P[3 * v + a]! + (o?.[a] ?? 0);
-      if (x < min[a]!) min[a] = x;
-      if (x > max[a]!) max[a] = x;
-    }
-  };
+): void {
   if (isSplit(t, i)) {
     for (let k = t.meshFirst[i]!; k < t.meshEnd[i]!; k++) {
       if (!visible(k)) continue;
@@ -429,7 +421,69 @@ export function nodeBox(
       }
     }
   }
+}
+
+/** 노드 안쪽 형상의 범위(세계 좌표 — 묶음 원점을 더한다, 보이는 항목만). 없으면 null */
+export function nodeBox(t: TreeView, scene: Scene3d, i: number, visible?: (item: number) => boolean, hidden?: ReadonlyMap<number, readonly IndexRange[]>): Box3 | null {
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  eachCorner(
+    t,
+    scene,
+    i,
+    (P, v, o) => {
+      for (let a = 0; a < 3; a++) {
+        const x = P[3 * v + a]! + (o?.[a] ?? 0);
+        if (x < min[a]!) min[a] = x;
+        if (x > max[a]!) max[a] = x;
+      }
+    },
+    visible,
+    hidden,
+  );
   return min[0] <= max[0] ? { min, max } : null;
+}
+
+/** 고른 노드의 크기를 셀 꼭짓점 한도(547차) — 넘으면 세지 않고 어림값을 보인다. 꼭짓점마다 곱셈 아홉이라 고르는 동안 화면이 멈추지 않을 만큼 */
+export const SIZE_CORNERS = 1_000_000;
+
+/** 노드 안쪽 형상의 꼭짓점 수(eachCorner가 부르는 수) — 한도를 넘으면 그만 센다. 구간을 버린 나무의 나누지 않은 노드는 모르므로 Infinity */
+function cornerCount(t: TreeView, scene: Scene3d, i: number, cap: number): number {
+  let n = 0;
+  if (isSplit(t, i)) {
+    for (let k = t.meshFirst[i]!; k < t.meshEnd[i]! && n <= cap; k++) n += scene.meshes[k]!.positions.length / 3;
+    for (let k = t.lineFirst[i]!; k < t.lineEnd[i]! && n <= cap; k++) n += scene.lines[k]!.positions.length / 3;
+    return n;
+  }
+  if (t.runsDropped) return Infinity;
+  ensureRuns(t, scene);
+  for (let r = t.runFirst[i]!; r < t.runEnd[i]! && n <= cap; r++) n += (t.runStop![r]! - t.runStart[r]!) * (t.runItem[r]! < t.meshCount ? 3 : 2);
+  return n;
+}
+
+/**
+ * 547차: 노드의 크기(가로·세로·높이, 장면 단위)를 정점으로 — 숨긴 형상까지 모두(해석기의 상자 어림 estimate와 같은 범위). axes는 그 노드의 축 셋(meta.treeInfo.looseAxes의 9칸).
+ * 그릴 것이 없거나 꼭짓점이 한도를 넘거나 축을 모르면(0) null. 32비트 좌표의 반올림 안이면 어림값 그대로(네모난 것을 돌려 놓은 그룹은 어림이 정확하다)
+ */
+export function nodeSize(t: TreeView, scene: Scene3d, i: number, axes: ArrayLike<number>, estimate: readonly number[], cap = SIZE_CORNERS): [number, number, number] | null {
+  const n = cornerCount(t, scene, i, cap);
+  if (!n || n > cap || !axes[0] && !axes[1] && !axes[2]) return null;
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  let far = 0;
+  eachCorner(t, scene, i, (P, v, o) => {
+    const x = P[3 * v]!;
+    const y = P[3 * v + 1]!;
+    const z = P[3 * v + 2]!;
+    far = Math.max(far, Math.abs(x), Math.abs(y), Math.abs(z));
+    for (let a = 0; a < 3; a++) {
+      const s = axes[3 * a]! * (x + (o?.[0] ?? 0)) + axes[3 * a + 1]! * (y + (o?.[1] ?? 0)) + axes[3 * a + 2]! * (z + (o?.[2] ?? 0));
+      if (s < min[a]!) min[a] = s;
+      if (s > max[a]!) max[a] = s;
+    }
+  });
+  const one = (a: number): number => (estimate[a]! - (max[a]! - min[a]!) > 5e-7 * far ? max[a]! - min[a]! : estimate[a]!);
+  return [one(0), one(1), one(2)];
 }
 
 /** 노드가 (자기 또는 조상이) 숨겨졌는지 */

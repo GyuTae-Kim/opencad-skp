@@ -31,6 +31,7 @@ import {
   nodeName,
   nodePath,
   nodeRanges,
+  nodeSize,
   normalizeRanges,
   readTree,
   subtractRanges,
@@ -282,6 +283,27 @@ describe('그물 안 구간(나누지 않은 깊은 노드)', () => {
     ]);
     expect(subtractRanges([{ start: 0, count: 4 }, { start: 6, count: 2 }], [{ start: 0, count: 10 }])).toEqual([]);
     expect(subtractRanges([{ start: 3, count: 2 }], undefined)).toEqual([{ start: 3, count: 2 }]);
+  });
+
+  it('547차 정점으로 센 크기: 나눈 노드와 구간으로 묶인 깊은 노드가 같고, 꼭짓점이 한도를 넘거나 축을 모르거나 구간을 버렸으면 null(「≈」 어림값)', () => {
+    const axes = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const est = [1000, 1000, 1000];
+    for (const d of [sampleDoc(), mergedDoc()]) {
+      const t = d.tree!;
+      const leg = childrenOf(t, 5)[0]!;
+      const b = nodeBox(t, d.scene, leg)!;
+      const mm = d.scene.units === 'inch' ? 25.4 : 1;
+      const got = nodeSize(t, d.scene, leg, axes, est)!;
+      expect(got).toEqual([0, 1, 2].map((a) => b.max[a]! - b.min[a]!));
+      expect(got[2] * mm).toBeCloseTo(430, 2);
+      // 면 삼각형 10개(꼭짓점 30 — 나눈 노드는 정점 배열 그대로)와 모서리 12개(24)보다 작은 한도
+      expect(nodeSize(t, d.scene, leg, axes, est, 20)).toBeNull();
+      expect(nodeSize(t, d.scene, leg, new Float32Array(9), est)).toBeNull();
+      // 32비트 반올림 안의 차이면 어림값 그대로
+      expect(nodeSize(t, d.scene, leg, axes, got.map((v) => v + 1e-6))).toEqual(got.map((v) => v + 1e-6));
+    }
+    const d = mergedDoc();
+    expect(nodeSize({ ...d.tree!, runsDropped: true }, d.scene, childrenOf(d.tree!, 5)[0]!, axes, est)).toBeNull();
   });
 
   it('노드 구간: 의자 다리 하나 = 그물 삼각형 10 + 모서리 선분 12, 다리 넷을 합치면 항목마다 한 목록', () => {

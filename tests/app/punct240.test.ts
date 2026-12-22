@@ -90,8 +90,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/entity.ts': [
     ["names.join(' › ')", 'file'],
     ["attributeText(x)).join(', ')}]`", 'file'],
-    ["const value = parts.join(' × ')", 'num'],
-    ["withLengthUnit(p, units)).join(' × ')", 'num'],
+    // 547차: 크기 줄의 값과 풀이가 같은 이음 하나를 쓴다(어림이면 앞에 「≈ 」)
+    ["(e.sizeLoose ? '≈ ' : '') + list.join(' × ')", 'num'],
     ["e.locked === true ? '잠김' : ''].filter(Boolean).join(' · ')", 'same'],
   ],
   // 264차: 인쇄 머리의 이름은 파일 글 묶음(span translate="no" — 방향 가둠) 뒤에 「 · 날짜」를 잇는다(가름 글자 그대로)
@@ -242,7 +242,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체). 497차 같음 +1(지운 알림 「파일 — 되돌릴 시간」)
     // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들). 509차 사전 +1(먼 모형의 STL을 옮긴 거리). 518차 사전 +1(고른 재질의 수 글)
     // 527차 사전 −2(너무 큰 파일 글 — 앱 openFile·변환 쪽 admitFile, 크기로 거절하지 않게 되어 줄째 뺌). 538차 사전 −1(너무 큰 스타일 파일 글 — 크기로 건너뛰지 않게 되어 줄째 뺌)
-    expect(counts).toEqual({ dict: 53, same: 30, num: 14, file: 18, code: 18 });
+    expect(counts).toEqual({ dict: 53, same: 30, num: 13, file: 18, code: 18 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

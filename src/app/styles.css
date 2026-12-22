@@ -800,6 +800,12 @@ input[type='checkbox'] {
   cursor: pointer;
 }
 
+/* 547차: 닫기 단추(30px, 손가락 기기 44px)가 글 한 줄보다 높아 제목만 있는 알림은 글이 위로 붙고 아래가 비었다 — 단추가 한 줄 높이만 차지하고 제목 줄 가운데에 선다 */
+.notice > .icon-btn {
+  margin-block: -5px;
+  margin-block: calc((1lh - 30px) / 2);
+}
+
 .icon-btn:hover {
   background: var(--bg-hover);
   color: var(--text);
@@ -3321,6 +3327,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
   .icon-btn {
     height: 44px;
+  }
+
+  .notice > .icon-btn {
+    margin-block: -12px;
+    margin-block: calc((1lh - 44px) / 2);
   }
 
   .measure-history > summary {

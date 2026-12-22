@@ -1779,6 +1779,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     back: BackSide | null;
     /** "항상 카메라 보기" 배치(그 배치만 모은 묶음 — 코어 billboard) */
     bb: Billboard | null;
+    /** 547차: 숨긴 면의 앞과 다른 뒷면 재질(이름만 — 흐린 그림은 앞면 색 그대로) */
+    ghostBack?: number;
   }
   /** 카메라를 보는 컴포넌트 배치: 묶음 열쇠 꼬리, 세계 원점(Z축 둘레로 돈다)과 저장된 앞 방향(컴포넌트 −Y) */
   interface Billboard {
@@ -1847,6 +1849,9 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const nodeVolume = T ? new Float64Array(T.n).fill(NaN) : null;
   /** 545차: 노드마다 배치 변환(바깥 그룹까지 곱한 것)의 축 배율 셋 — 크기 줄용. 넓이·부피와 같은 배율(전에는 제 인스턴스 배율만이라 2배로 늘린 그룹 안은 크기만 절반) */
   const nodeAxis = T ? new Float64Array(3 * T.n) : null;
+  /** 547차: 크기가 어림인 노드와 그 축 셋(meta.treeInfo.looseNodes·looseAxes) */
+  const looseNodes = new U32(16);
+  const looseAxes = new F32();
   const runItem = new U32(T ? 4096 : 1);
   const runStart = new U32(T ? 4096 : 1);
   const runNode1 = new U32(T ? 4096 : 1);
@@ -2015,6 +2020,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     back: number | undefined | null,
     bb: Billboard | null = null,
     cap = 0,
+    ghostBack?: number,
   ): Bucket => {
     // 보통(가까운) 형상의 열쇠는 예전과 같다(기본 호출 출력이 바뀌지 않게). 닫힌 입체는 따로(|c), 앞과 다른 뒷면은 그 재질(|b),
     // 카메라를 보는 배치는 배치마다(|bb), 먼 형상은 칸 열쇠를 붙인다
@@ -2022,6 +2028,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       (cls ? `${slot}|h|${layer}|${mat ?? 'd'}` : `${slot}|${layer}|${mat ?? 'd'}`) +
       (closed ? (cap ? `|c${cap}` : '|c') : '') +
       (back !== null ? `|b${back ?? 'd'}` : '') +
+      (ghostBack !== undefined ? `|g${ghostBack}` : '') +
       (bb ? bb.key : '') +
       (far ? far.key : '');
     let bk = buckets.get(key);
@@ -2046,6 +2053,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
           cap: closed ? cap : 0,
           back: newBack(back),
           bb,
+          ghostBack,
         }),
       );
     return bk;
@@ -2324,6 +2332,33 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     }
     const out = b[0]! <= b[3]! ? b : null;
     boundsMemo.set(e, out);
+    return out;
+  };
+  /**
+   * 547차: 위 범위가 어림인지 — 안쪽(몇 단계든)에 축에서 비스듬히 돌려 놓은 것이 있으면 그 상자의 여덟 꼭짓점을 옮긴 상자라 둥근 것이 실제보다 크다(1).
+   * "항상 카메라 보기" 컴포넌트까지 있으면(그 모서리는 선분 묶음에 없다) 화면이 정점으로 셀 수도 없다(2). 0 = 정확함
+   */
+  const axisAligned = (m: ArrayLike<number>): boolean =>
+    [0, 4, 8].every((c) => {
+      const [x, y, z] = [Math.abs(m[c]!), Math.abs(m[c + 1]!), Math.abs(m[c + 2]!)];
+      return x + y + z <= (1 + 1e-6) * Math.max(x, y, z);
+    });
+  const looseMemo = new Map<SkpEntities, 0 | 1 | 2>();
+  const looseBounds = (e: SkpEntities): 0 | 1 | 2 => {
+    const had = looseMemo.get(e);
+    if (had !== undefined) return had;
+    looseMemo.set(e, 0); // 자기 자신을 품는 정의 보호
+    let turned = false;
+    let facing = false;
+    for (const inst of e.instances) {
+      const def = model.definitions.get(inst.definition);
+      if (!def || !localBounds(def.entities)) continue;
+      const inner = looseBounds(def.entities);
+      if (inner || !axisAligned(inst.matrix)) turned = true;
+      if (inner === 2 || def.behavior?.alwaysFaceCamera) facing = true;
+    }
+    const out = !turned ? 0 : facing ? 2 : 1;
+    looseMemo.set(e, out);
     return out;
   };
   /** 배치의 세계 범위(정의 로컬 범위의 여덟 꼭짓점을 옮긴 상자) */
@@ -2922,7 +2957,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     for (const b of p.batches) {
       const layer = b.layer >= 0 ? b.layer : layerHere;
       if (hiddenSub) {
-        const area = appendFaces(faceBucket(slot, 1, layer, matOf(b), farCell(b.pos, m), false, null), b, m, node, L);
+        const area = appendFaces(faceBucket(slot, 1, layer, matOf(b), farCell(b.pos, m), false, null, null, 0, backOf(b) ?? undefined), b, m, node, L);
         // 545차: 숨긴 노드도 제 면·모서리·넓이를 센다(보이는 부모의 합에는 넣지 않는다 — 아래 나무 합)
         if (node >= 0 && T!.hidden[node]) {
           ownFaces![node]! += b.faces;
@@ -2938,7 +2973,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     }
     // 숨긴 면
     for (const b of p.hiddenBatches) {
-      appendFaces(faceBucket(slot, 1, b.layer >= 0 ? b.layer : layerHere, matOf(b), farCell(b.pos, m), false, null), b, m, node, L);
+      appendFaces(faceBucket(slot, 1, b.layer >= 0 ? b.layer : layerHere, matOf(b), farCell(b.pos, m), false, null, null, 0, backOf(b) ?? undefined), b, m, node, L);
     }
     // 보통 모서리(520차부터 선분 수로 자르지 않는다 — 전에는 보통 300만·부드러운·숨긴 200만 선분 한도에 걸리면 그 뒤 배치의 모서리를 건너뛰었다.
     // 기기가 못 잡으면 메모리 부족으로 안내한다 — oom.ts·README "개발"의 520차)
@@ -3023,6 +3058,13 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         if (billboards < MAX_BILLBOARDS) childBb = { key: `|bb${billboards++}`, origin: A.xfPoint(placed, [0, 0, 0]), front: frontOf(placed), edges: new Map() };
         else billboardsSkipped++;
         if (childBb) billboardList.push(childBb);
+      }
+      // 547차: 상자로 어림한 크기는 화면이 고를 때 정점으로 센다 — 세계 점과의 내적이 이 노드의 축 길이가 되는 세 벡터(역행렬의 행 × 축 배율). 셀 수 없으면 0
+      const loose = own && fits ? looseBounds(def.entities) : 0;
+      if (loose) {
+        const { k, det } = linearOf(placed);
+        looseNodes.push(child);
+        for (let c = 0; c < 9; c++) looseAxes.push(loose === 2 || childBb || !det ? 0 : (k[c]! / det) * nodeAxis![3 * child + ((c / 3) | 0)]!);
       }
       if (fits) emit(def.entities, placed, inst.material ?? inhMat, layer, depth + 1, stack, childSlot, child, hiddenSub || hiddenInst, childBb);
       // 모형에서 숨겼지만 어떤 장면에서는 보이는 인스턴스: 그 노드 몫으로 보통 색 그림을 하나 더(숨긴 안쪽의 안쪽은 이미 숨김 그대로)
@@ -3154,6 +3196,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     const stored = mat !== undefined ? model.materials.get(mat) : undefined;
     return mat === undefined ? '기본 재질' : stored !== undefined ? (materials.get(stored)?.name ?? stored) : `재질 ${mat}`;
   };
+  /** 546차: 앞과 다른 재질을 뒷면에 칠한 다시 보이기 그물(547차: 숨긴 형상 그물도) id → 그 뒷면 재질 이름(meta.revealBacks) */
+  const revealBacks: Record<string, string> = {};
   for (const bk of sorted) {
     const stored = bk.mat !== undefined ? model.materials.get(bk.mat) : undefined;
     const matName = matLabel(bk.mat);
@@ -3178,6 +3222,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       meshes.push(hm);
       faceRuns.push(bk.fs.done());
       hiddenIds.push(id);
+      if (bk.ghostBack !== undefined) revealBacks[id] = matLabel(bk.ghostBack);
       hiddenFaces += bk.faces;
       continue;
     }
@@ -3240,8 +3285,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   /** 다시 보이기 묶음 → 내보낸 차례(그물 다음 모서리)와 id */
   const revealOut = new Map<Bucket | LineBucket, number>();
   const revealOutIds: string[] = [];
-  /** 546차: 앞과 다른 재질을 뒷면에 칠한 다시 보이기 그물 id → 그 뒷면 재질 이름(meta.revealBacks) */
-  const revealBacks: Record<string, string> = {};
   for (const bk of [...revealFaces.values()].sort((a, b) => a.layer - b.layer || (a.mat ?? -1) - (b.mat ?? -1))) {
     const tag = layerName(bk.layer);
     const id = `skp-reveal-${meshes.length}`;
@@ -3662,6 +3705,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       definitionFaceCamera: Uint8Array.from(definitionNames, (_, k) => (defOfIndex[k]?.behavior?.alwaysFaceCamera ? 1 : 0)),
     };
     if (nodeVolume!.some(Number.isFinite)) info.volume = nodeVolume!;
+    if (looseNodes.n) {
+      info.looseNodes = looseNodes.done();
+      info.looseAxes = looseAxes.done();
+    }
     // 불러온 파일·미리보기 그림 경로는 가진 정의가 있을 때만(없는 파일의 장면은 예전과 같다)
     const definitionPath = definitionNames.map((_, k) => defOfIndex[k]?.path ?? '');
     if (definitionPath.some(Boolean)) info.definitionPath = definitionPath;

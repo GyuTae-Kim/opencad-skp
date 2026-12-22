@@ -19,6 +19,7 @@ import { readUtf16String } from '../header';
 import { HEAD_BYTES } from '../range';
 import { plainText } from '../app/filetext';
 import { fmtCount } from '../app/format';
+import { readReveal } from '../app/doc';
 import { openingMeshes } from '../app/tagnodes';
 import { sceneHasGeometry, type MeshFormat, type MeshResult, type ObjNames } from '../app/protocol';
 import { mmPerSceneUnit } from '../app/units';
@@ -54,6 +55,15 @@ export function modelUnitOf(scene: Pick<Scene3d, 'meta'>): string | undefined {
  */
 const objName = (name: string, [none, numbered]: ObjNames): string =>
   name.replace(/^(?:기본 재질|재질 (\d+))(?= · )/, (_, n?: string) => (n === undefined ? none : numbered.replace('{0}', () => n)));
+
+/** 547차: 파일을 막 열었을 때 숨어 있어 넣지 않는 삼각형 수(태그·개체·형상 — 장면이 다시 보이는 사본은 같은 개체라 세지 않고, 보이는 그림은 숨긴 것이 아니다) */
+function hiddenTriangles(scene: Scene3d): number {
+  const copies = readReveal(scene);
+  let n = 0;
+  for (const m of scene.meshes) if (!copies.has(m.id)) n += triCount(m);
+  for (const m of openingMeshes(scene)) n -= triCount(m);
+  return n;
+}
 
 /**
  * 장면 → STL·OBJ. 옛 판·그릴 것이 없는 장면은 앱 열기와 같은 알림만(빈 바이트), 보이는 삼각형이 없으면 빈 결과(triangles 0 — 화면이 「바꿀 면이 없습니다」).
@@ -91,5 +101,7 @@ export function sceneToMeshFile(scene: Scene3d, name: string, format: MeshFormat
   // 525차: 해석기 경고 줄(정보 탭과 같은 warningParts 꼴) — 알림 글에 이미 든 줄(손상·한도 까닭)은 빼고
   const told = new Set(notice ? plainText(notice.text).split('\n') : []);
   const warnings = (scene.warnings ?? []).filter((w) => !told.has(w)).map(warningParts);
-  return { ...base, data, triangles, meshes: meshes.length, ...(notice ? { notice } : {}), ...(warnings.length ? { warnings } : {}) };
+  // 547차: 숨겨 두어 빠진 것도 수로 알린다(전에는 숨긴 태그의 형상이 빠진 STL도 말없이 「완료」)
+  const hidden = hiddenTriangles(scene);
+  return { ...base, data, triangles, meshes: meshes.length, ...(notice ? { notice } : {}), ...(warnings.length ? { warnings } : {}), ...(hidden > 0 ? { hidden } : {}) };
 }
