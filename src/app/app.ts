@@ -95,7 +95,7 @@ import {
 } from './doc';
 import { SKP_ACCEPT, baseName, downloadName, fmtCount, formatBytes, formatMs, rgbCss } from './format';
 import type { AnnotationMarks } from './dimmarks';
-import { HELD_CALM_MS, charKeyOutside, composing, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, storeCharKeysAnywhere } from './keys';
+import { HELD_CALM_MS, charKeyOutside, composing, inList, inModal, isEditableTarget, isViewKey, keyAction, latinKeyEvent, loadCharKeysAnywhere, menuKey, onceKey, sceneRowKey, storeCharKeysAnywhere } from './keys';
 import { parseLaunch, urlName, type LaunchRequest } from './launch';
 import { askOpenAddress, confirmRemoteOpen, remoteFailText } from './openurl';
 import { openUrlFinalAllowed, openUrlInit, openUrlLink } from 'opencad-site-kit/open-url';
@@ -445,8 +445,8 @@ export class SkpViewerApp implements PanelHost {
   /** 앱이 시작한 카메라 움직임(코어 flyTo — 54차)의 차례 번호(끊긴 앞 움직임의 끝 알림을 거른다)와 옮기는 중인지 */
   private flight = 0;
   private flying = false;
-  /** 옮기는 중인 카메라 움직임이 끝나면 부를 것(그만둘 때도 부른다 — 보기 기록이 '옮기는 중'에 머물지 않게) */
-  private camAnimDone: (() => void) | null = null;
+  /** 옮기는 중인 카메라 움직임이 끝나면 부를 것(그만둘 때도 부른다 — 보기 기록이 '옮기는 중'에 머물지 않게). 끝 자리에 닿았는지를 준다(540차) */
+  private camAnimDone: ((reached: boolean) => void) | null = null;
   /** 장면 카메라를 지금 3D 보기 종횡비에 맞춘 상태(세로 화면이면 장면의 가로 범위를 지키게 넓힘 — 휴대폰을 돌리면 다시 맞춘다) */
   private sceneFit: SceneFit | null = null;
   /** 장면 전환 중에 화면을 돌렸으면 전환이 끝난 뒤 다시 맞춘다 */
@@ -1728,6 +1728,7 @@ export class SkpViewerApp implements PanelHost {
       this.userMoved = true;
     } else v.fit(false); // 76차: 장면을 올릴 때 코어가 맞춘 것은 숨기기 전(부드러운 모서리·숨긴 형상·숨긴 태그까지 든) 범위였다 — 숨긴 뒤 다시(해석기 장면 fitRange 'visible')
     d.page = openingPage(d.scene.meta);
+    this.pageShort = false;
     // 배경: 모형 스타일의 배경 색(장면을 고르면 그 장면 스타일의 색으로 바뀐다)
     this.styleBg = styleBackground(d.style);
     this.styleSky = skyBackground(d.style);
@@ -2333,28 +2334,28 @@ export class SkpViewerApp implements PanelHost {
     }
     const done = this.camAnimDone;
     this.camAnimDone = null;
-    done?.();
+    done?.(false);
   }
 
   /**
    * 카메라를 부드럽게 옮긴다(장면 전환·이전·다음 보기·고른 것 맞춰 보기). 54차: 앱의 requestAnimationFrame 고리 대신 코어 flyTo(0.49.0 길이·끝 알림)로 —
    * 움직임 줄이기 선호(뷰어 animate 'auto' — 바로 옮기고 곧바로 끝), 숨은 탭·문맥 잃음(0.50.0 — 끝 자리로 마침), 옮기는 중 끌기·휠(끝 자리로 마친 뒤 그 조작)을
    * 코어가 맡는다. 곡선은 코어 곡선(표준 뷰와 같은 가속·감속)이다. 앞의 움직임은 그만두고 그 done을 먼저 부른다.
-   * done은 끝 자리에 닿았을 때, 다른 카메라 길(setCamera·새 장면 맞춤 등)이 가져갔을 때 모두 부른다(지금처럼 — 보기 기록·2점 투시를 마무리)
+   * done은 끝 자리에 닿았을 때(true), 그만두거나 다른 카메라 길(setCamera·새 장면 맞춤 등)이 가져갔을 때(false) 모두 부른다(보기 기록·2점 투시를 마무리)
    */
-  private animateCamera(to: CameraState, ms = 320, done?: () => void): void {
+  private animateCamera(to: CameraState, ms = 320, done?: (reached: boolean) => void): void {
     const v = this.viewer;
     if (!v) return;
     this.stopCameraAnim();
     const id = ++this.flight;
     this.flying = true;
     this.camAnimDone = done ?? null;
-    void v.flyTo(to, undefined, { duration: ms }).then(() => {
+    void v.flyTo(to, undefined, { duration: ms }).then((reached) => {
       // 그 사이 새 움직임이 시작했거나 그만뒀다 — 앞의 done은 stopCameraAnim이 이미 불렀다
       if (id !== this.flight) return;
       this.flying = false;
       this.camAnimDone = null;
-      done?.();
+      done?.(reached);
       // 옮기는 동안 휴대폰을 돌렸으면 다 옮긴 뒤 다시 맞춘다
       if (this.refitLater) {
         this.refitLater = false;
@@ -2554,6 +2555,7 @@ export class SkpViewerApp implements PanelHost {
       this.applyTheme();
     } else if (edgeChanged) this.applyLineContrast();
     d.page = index;
+    this.pageShort = !!plan.camera;
     this.applyTagVisibility(false);
     this.refreshItemVisibility();
     if (plan.camera) {
@@ -2566,7 +2568,8 @@ export class SkpViewerApp implements PanelHost {
       if (this.walking) this.setWalk(false);
       this.twoPointOn = false;
       // 539차: 파일의 전환 시간 그대로(전에는 4초에서 잘라 10초짜리 느린 장면 이동이 4초에 끝났다 — 코어 flyTo가 60초에서 자르는 것만 남는다)
-      this.animateCamera(to, plan.seconds * 1000, () => {
+      this.animateCamera(to, plan.seconds * 1000, (reached) => {
+        if (reached) this.pageShort = false;
         this.twoPointOn = !!to.shiftY && sceneCamera!.isTwoPoint(to);
         this.refreshToolbar();
         this.refreshCamBar();
@@ -2584,6 +2587,11 @@ export class SkpViewerApp implements PanelHost {
   private slideTimer = 0;
   private sliding = false;
   private slides = 0;
+  /**
+   * 540차: 지금 장면(doc.page)의 카메라 자리에 아직 닿지 못했는지(옮기는 중이거나, 옮기다 멈춤). 그때 ▶는 다음 장면이 아니라 그 장면부터 재생한다 —
+   * 전에는 옮기는 중에 멈춘 뒤 ▶를 다시 누르거나 장면을 고르고 곧바로 ▶를 누르면 그 장면을 다 보지도 못하고 건너뛰었다(한 바퀴 재생의 마지막 장면이면 처음부터 다시)
+   */
+  private pageShort = false;
 
   /** 재생이 장면을 거는 중(그 안의 그리기 방식·외곽선 …은 사람이 바꾼 것이 아니다) */
   private paging = false;
@@ -2605,7 +2613,7 @@ export class SkpViewerApp implements PanelHost {
     else this.startSlideshow();
   }
 
-  /** 지금 장면 다음부터 "장면 재생에 넣기" 장면을 전환 + 지연 시간마다 넘긴다(모형 설정이 되풀이를 끄면 한 바퀴) */
+  /** 지금 장면 다음부터(카메라가 지금 장면에 아직 닿지 못했으면 그 장면부터 — pageShort) "장면 재생에 넣기" 장면을 전환 + 지연 시간마다 넘긴다(모형 설정이 되풀이를 끄면 한 바퀴) */
   startSlideshow(): void {
     const d = this.doc;
     if (!d || !d.pages.length || !this.viewer) return;
@@ -2637,7 +2645,7 @@ export class SkpViewerApp implements PanelHost {
     }
     const loop = (d.scene.meta as { animation?: { loop?: boolean } } | undefined)?.animation?.loop !== false;
     const order = slideshowOrder(d.pages);
-    const next = nextSlide(order, d.page, loop, this.slides);
+    const next = nextSlide(order, d.page, loop, this.slides, this.pageShort);
     // 267차: 재생할 장면이 하나뿐이면 한 번 보인 뒤 멈춘다(되풀이 재생이 같은 장면을 장면 시간마다 다시 적용했다 — 전환·지연 0이면 0 ms마다 장면 탭을 새로 그렸다)
     if (next === null || (this.slides > 0 && order.length === 1)) {
       this.stopSlideshow();
@@ -2712,7 +2720,10 @@ export class SkpViewerApp implements PanelHost {
       b.addEventListener('click', () => this.applyPage(i));
       list.append(b);
     });
-    list.addEventListener('keydown', (e) => listKeys(e, [...list.children] as HTMLElement[], 'ArrowLeft', 'ArrowRight'));
+    list.addEventListener('keydown', (e) => {
+      // 540차: 초점을 옮긴 뒤 재생을 멈춘다(줄을 새로 지어도 초점은 옮긴 탭으로 — focusSpot)
+      if (listKeys(e, [...list.children] as HTMLElement[], 'ArrowLeft', 'ArrowRight')) this.stopSlideshow();
+    });
     el.append(play, list);
     el.querySelector<HTMLElement>('.scene-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     refocus(el, spot);
@@ -4001,7 +4012,8 @@ export class SkpViewerApp implements PanelHost {
     ev = latinKeyEvent(ev);
     // 272차: 누른 채 되풀이는 재생을 멈추지 않는다(Enter로 ▶를 누른 채면 첫 되풀이가 곧 멈췄다 — 새 누름은 그대로 멈춤)
     // 490차: AltGr(AltGraph)도 수정 키(UI Events key 값 §3.2) — 그것만 눌러도 재생이 멈췄다
-    if (this.sliding && !ev.repeat && !['Shift', 'Control', 'Alt', 'AltGraph', 'Meta'].includes(ev.key)) this.stopSlideshow();
+    // 540차: 장면 탭 줄이 스스로 쓰는 키(keys.ts sceneRowKey)는 그 누름이 멈춘다 — 여기서 먼저 멈추면 누르는 사이 줄을 새로 지어, ■의 Enter가 새 ▶를 눌러 곧 다시 재생했다
+    if (this.sliding && !ev.repeat && !sceneRowKey(ev) && !['Shift', 'Control', 'Alt', 'AltGraph', 'Meta'].includes(ev.key)) this.stopSlideshow();
     if (this.menu && ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();

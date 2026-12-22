@@ -481,12 +481,14 @@ export function slideshowOrder(pages: readonly Pick<SkpPageMeta, 'includeInAnima
 
 /**
  * 다음 재생 장면: 지금 장면 다음(지금 장면이 재생 목록에 없으면 처음). 끝에서 loop면 처음으로, 아니면 null(멈춤).
- * started: 이번 재생에서 이미 넘긴 장면 수(처음 부를 때 0) — 되풀이하지 않는 재생은 목록을 한 바퀴 돌면 멈춘다
+ * started: 이번 재생에서 이미 넘긴 장면 수(처음 부를 때 0) — 되풀이하지 않는 재생은 목록을 한 바퀴 돌면 멈춘다.
+ * short: 카메라가 지금 장면에 아직 닿지 못했는지(540차 — 옮기다 멈췄거나 장면을 막 고름) — 그러면 재생은 지금 장면부터 시작한다
  */
-export function nextSlide(order: readonly number[], current: number | null, loop: boolean, started = 0): number | null {
+export function nextSlide(order: readonly number[], current: number | null, loop: boolean, started = 0, short = false): number | null {
   if (!order.length) return null;
   const at = current === null ? -1 : order.indexOf(current);
   if (at < 0) return order[0]!;
+  if (short && started === 0) return order[at]!;
   if (at + 1 < order.length) return order[at + 1]!;
   return loop || started === 0 ? order[0]! : null;
 }

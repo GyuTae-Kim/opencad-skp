@@ -110,6 +110,15 @@ export function onceKey(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | '
 }
 
 /**
+ * 540차: 장면 탭 줄(.scene-tabs)이 스스로 쓰는 키인지 — ▶/■·탭의 Enter·Space(누름), 탭의 ←·→·Home·End(초점). 재생 중 이 키는 창 키(app.ts onKey)가 먼저 멈추지 않고
+ * 그 누름이 멈춘다. 전에는 누르는 사이 줄을 새로 지어 ■의 Enter가 새 ▶를 눌러 곧 다시 재생했고(Enter로 멈출 수 없음), 탭의 Space·화살표는 떼어진 탭에 가 버려졌다
+ */
+export function sceneRowKey(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'target'>): boolean {
+  const on = e.key === 'Enter' || e.key === ' ' ? '.scene-play, .scene-tab' : ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) ? '.scene-tab' : '';
+  return !!on && !e.ctrlKey && !e.metaKey && !e.altKey && !!(e.target as Element | null)?.closest?.(on);
+}
+
+/**
  * 294차(키를 누르고 있을 때 — 무거운 일): 누른 채 되풀이(repeat)가 멈췄다고 보는 때(ms). 운영 체제 되풀이는 30 ms 안팎마다라 이만큼 다음 되풀이가 없으면
  * 손을 뗀 것이다(떼지 못한 채 창이 초점을 잃어 keyup이 오지 않아도 시계는 돈다). 되풀이마다 하던 저장소 쓰기(가르개 크기·파일별 안내)와 알림 칸 글(가상 커서 자리)은 이때 한 번
  */

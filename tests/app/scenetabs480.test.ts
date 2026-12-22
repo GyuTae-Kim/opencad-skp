@@ -123,6 +123,23 @@ function playThree(bad: string[]): void {
   if (moved) bad.push(`재생 중 세 장면에 초점이 새 마디로 옮김 ${moved}번(같은 자리 새 단추 — 낭독기가 장면마다 다시 읽음)`);
 }
 
+/**
+ * 540차: 초점 마디에 키 하나를 누른다 — 브라우저 누름까지(크롬에서 본 차례): Enter는 keydown 뒤 그때 초점 마디에 keypress가 가 그 단추를 누르고,
+ * Space는 keydown을 받은 마디가 keyup 때도 초점이면 누른다(그 사이 줄을 새로 지으면 누름이 없어진다)
+ */
+function pressKey(key: string): void {
+  const at = document.activeElement as HTMLElement;
+  if (!at.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))) return;
+  if (key === 'Enter') (document.activeElement as HTMLElement).click();
+  if (key === ' ' && document.activeElement === at) at.click();
+}
+/** ▶로 재생을 켜고 한 장면을 넘긴다 */
+function play(bad: string[]): void {
+  playBtn().focus();
+  playBtn().click();
+  if (!nextScene() || !a.sliding) bad.push('시험 틀: 재생 중이 아님');
+}
+
 interface Case {
   name: string;
   run(bad: string[]): void;
@@ -175,6 +192,65 @@ const CASES: Case[] = [
       if (focused() !== '▶') bad.push(`멈춘 뒤 초점 ${focused()}`);
       const sb = selectionBad();
       if (sb) bad.push(sb);
+    },
+  },
+  // 540차: 재생 중 이 줄의 키 — 창 키가 먼저 멈추며 줄을 새로 지어 누름이 새 단추로 가거나 없어졌다
+  ...['Enter', ' '].map((key) => ({
+    name: `540차: 재생 중 ■에 초점을 두고 ${key === ' ' ? 'Space' : key} — 멈춘 채(다시 재생하지 않음)·눌림 false·초점 ▶, 한 번 더 누르면 재생`,
+    run(bad: string[]) {
+      play(bad);
+      pressKey(key);
+      if (a.sliding || playBtn().getAttribute('aria-pressed') !== 'false') bad.push(`누른 뒤 재생 ${a.sliding}·눌림 ${playBtn().getAttribute('aria-pressed')}`);
+      if (focused() !== '▶') bad.push(`누른 뒤 초점 ${focused()}`);
+      if (nextScene()) bad.push('멈춘 뒤 장면이 넘어감');
+      pressKey(key);
+      if (!a.sliding) bad.push('한 번 더 눌러도 재생하지 않음');
+    },
+  })),
+  ...['Enter', ' '].map((key) => ({
+    name: `540차: 재생 중 넷째 탭에 초점을 두고 ${key === ' ' ? 'Space' : key} — 재생을 멈추고 그 장면을 고름·초점 그 탭`,
+    run(bad: string[]) {
+      play(bad);
+      tabs()[3]!.focus();
+      pressKey(key);
+      if (a.sliding || a.doc!.page !== 3) bad.push(`누른 뒤 재생 ${a.sliding}·장면 ${a.doc!.page}`);
+      if (focused() !== '탭 3') bad.push(`누른 뒤 초점 ${focused()}`);
+      const sb = selectionBad();
+      if (sb) bad.push(sb);
+    },
+  })),
+  {
+    name: '540차: 재생 중 탭에서 →·←·End·Home — 재생을 멈추고 초점은 그 탭으로(장면은 그대로)',
+    run(bad) {
+      for (const [from, key, to] of [
+        [1, 'ArrowRight', 2],
+        [2, 'ArrowLeft', 1],
+        [1, 'End', a.doc!.pages.length - 1],
+        [2, 'Home', 0],
+      ] as const) {
+        play(bad);
+        const page = a.doc!.page;
+        tabs()[from]!.focus();
+        pressKey(key);
+        if (a.sliding || a.doc!.page !== page) bad.push(`${key}: 재생 ${a.sliding}·장면 ${page} → ${a.doc!.page}`);
+        if (focused() !== `탭 ${to}`) bad.push(`${key}: 초점 탭 ${from} → ${focused()}(탭 ${to}이어야)`);
+      }
+    },
+  },
+  {
+    name: '540차 대조: 이 줄이 쓰지 않는 키(▶의 →·탭의 Esc·Ctrl+→)는 전처럼 재생만 멈춤',
+    run(bad) {
+      for (const [what, at, init] of [
+        ['▶의 →', () => playBtn(), { key: 'ArrowRight' }],
+        ['탭의 Esc', () => tabs()[1]!, { key: 'Escape' }],
+        ['탭의 Ctrl+→', () => tabs()[1]!, { key: 'ArrowRight', ctrlKey: true }],
+      ] as [string, () => HTMLElement, KeyboardEventInit][]) {
+        play(bad);
+        at().focus();
+        const was = focused();
+        at().dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true }));
+        if (a.sliding || focused() !== was) bad.push(`${what}: 재생 ${a.sliding}·초점 ${was} → ${focused()}`);
+      }
     },
   },
 ];
