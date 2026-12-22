@@ -66,6 +66,10 @@ const LATE: Record<string, string> = {
   'src/app/app.ts ./shortcuts': '키보드 바로 가기 — loadFailed',
   // 유입 ④-2: 공유용 HTML(요소 원문을 품음 — 누를 때 받음)
   'src/app/app.ts ./sharehtml': '공유용 HTML — loadFailed',
+  // 558차: 컴포넌트 목록 CSV(구성 탭 「CSV 받기」 — 누를 때 받음)
+  'src/app/app.ts ./partscsv': 'CSV — loadFailed',
+  // 558차: GLB 쓰기(변환 쪽에서 GLB를 고른 때만 해석 워커가 받음)
+  'src/worker/parse.worker.ts ../convert/glbjob': 'GLB 쓰기 — 그 파일 줄에 「변환 기능을 받지 못했습니다」(rules.ts meshFailure isChunkLoadError — 다시 변환하면 다시 받음)',
   // 유입 ⑤: 위챗 안 브라우저 알림 띠(위챗일 때만 받음) — 받지 못하면 띠 없이(꾸밈 — 보기·열기는 그대로)
   'src/app/app.ts opencad-site-kit/wechat': '위챗 알림 띠 — 안내 없이 띠 없음',
   // 앱 안 도구 쪽(SKP STL 변환 — skp-stl-converter/): 첫 파일에서 받는 변환기, 누를 때 받는 ZIP 쓰기

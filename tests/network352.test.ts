@@ -72,7 +72,8 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // 485차 launchurl485 +1 → 33 — 열린 설치 앱에 링크로 온 다른 사이트 ?open= 주소의 예약 이름(files.example — 받지 않고 갈래만 셈)
     // 486차 swlife486 +1 → 34 — 서비스 워커 범위의 예약 이름(x.test — swupdate303 꼴, 워커의 fetch는 가짜 망이라 부르지 않음)
     // 524차 openpaths523 +1 → 35 — 공유 받기 서비스 워커 범위·설치 앱 시작 주소의 예약 이름(x.test — twotabs288 꼴, 워커의 fetch는 가짜 망이라 부르지 않음)
-    expect(withUrl).toBe(35);
+    // 558차 partscsv558 +1 → 36 — 정의 이름이 수식(HYPERLINK) 꼴인 글의 예약 이름(a.test), 부르지 않음
+    expect(withUrl).toBe(36);
   });
 
   it('③ Node 망 모듈·jsdom 자원 받기 0, vite.config 시험 절 environmentOptions 0 · ④ fetch·주소로 열기를 부르는 시험은 fetch 대역', () => {

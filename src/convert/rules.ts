@@ -1,9 +1,10 @@
 /**
  * SKP STL 변환 쪽(skp-stl-converter/)의 저장 형식·이름·단위 글·실패 안내 — 화면 없이 시험하는 순수 함수(쪽 첫 화면이 받는 가벼운 몫).
  *
- * - 저장 형식: STL(이진 — 기본) 또는 OBJ. 바이트는 해석 워커 안에서 만든다(meshjob.ts — 좌표는 늘 mm, 축은 SketchUp 그대로 Z가 위).
+ * - 저장 형식: STL(이진 — 기본)·OBJ·GLB(558차 — 재질과 무늬까지). 바이트는 해석 워커 안에서 만든다(meshjob.ts — STL·OBJ 좌표는 늘 mm, 축은 SketchUp 그대로 Z가 위.
+ *   glbjob.ts — GLB는 glTF 2.0대로 m, Y가 위).
  *   곡면 품질 고르기는 없다: SketchUp 면은 이미 평면 다각형이라 해석기가 그 다각형을 그대로 삼각형으로 나눈다(나눔 촘촘함을 고를 곡면이 없다).
- * - 저장 이름은 원래 이름에서 확장자를 떼고 .stl·.obj(앱 그림 저장과 같은 이름 다듬기 — app/exportimage.ts safeFileStem).
+ * - 저장 이름은 원래 이름에서 확장자를 떼고 .stl·.obj·.glb(앱 그림 저장과 같은 이름 다듬기 — app/exportimage.ts safeFileStem).
  *   ZIP 안에서는 같은 이름(대소문자 무시)을 「이름(2).확장자」로 나눈다.
  * - 실패 안내는 앱 열기와 같은 글(app.ts openBlob — 「"이름" 파일을 열지 못했습니다」 + 까닭, 옛 판·빈 모형 알림은 워커가 만든 그대로).
  *   527차: 넣기 전에 크기로 거르지 않는다(앱 openFile과 같게 — 사용자 정책 2026-11-02, 기기가 못 잡으면 해석 워커의 메모리 글).
@@ -26,11 +27,11 @@ export const DEFAULT_TARGET: MeshTarget = { format: 'stl' };
 
 /** 고르기 단추 값 → 설정(모르는 값은 처음 값) */
 export function meshTarget(format: string | undefined): MeshTarget {
-  return { format: format === 'obj' ? 'obj' : 'stl' };
+  return { format: format === 'obj' || format === 'glb' ? format : 'stl' };
 }
 
 /** 결과 칸 제목(사전에 있는 원문) */
-export const FORMAT_TITLE: Readonly<Record<MeshFormat, string>> = { stl: 'STL로 변환', obj: 'OBJ로 변환' };
+export const FORMAT_TITLE: Readonly<Record<MeshFormat, string>> = { stl: 'STL로 변환', obj: 'OBJ로 변환', glb: 'GLB로 변환' };
 
 /** 변환한 파일 하나(차례가 쥐는 결과) */
 export interface MeshFile {
@@ -47,7 +48,12 @@ export interface MeshFile {
   warnings?: Mixed[];
   /** 547차: 파일에서 숨겨 두어 넣지 않은 것(hiddenNote). 결과 줄 아래 맨 끝에 둔다 */
   note?: string;
+  /** 558차: 원근 무늬가 휘어 보일 수 있다(BENT_NOTE — GLB만). note 앞에 둔다 */
+  bent?: string;
 }
+
+/** 558차: 원근 무늬(사진 맞춤) — glTF 무늬 좌표는 꼭짓점마다 두 값이라 삼각형 안의 원근을 담지 못한다 */
+export const BENT_NOTE = '사진 맞춤처럼 원근이 든 무늬가 있습니다. GLB에서는 그 무늬가 조금 휘어 보일 수 있습니다.';
 
 /** 547차: 숨긴 것이 빠졌다는 결과 줄 글(수는 삼각형 — 줄의 「삼각형 n」과 같은 단위) */
 export const hiddenNote = (triangles: number): string => `숨긴 태그·숨긴 개체·숨긴 형상의 삼각형 ${fmtCount(triangles)}개는 넣지 않았습니다.`;
@@ -55,13 +61,13 @@ export const hiddenNote = (triangles: number): string => `숨긴 태그·숨긴 
 /** 단위 이름 → 결과 줄 글(인치는 in — 앱 정보 탭 unitSummary와 같은 꼴) */
 const unitName = (u: string): string => (u === 'inch' ? 'in' : u);
 
-/** 결과 줄의 요약: 「삼각형 1,234 · 단위 mm · 모형 단위 cm」(모형 단위를 모르면 그 조각은 없다) */
-export function meshSummary(r: Pick<MeshFile, 'triangles' | 'modelUnit'>): string {
-  return `삼각형 ${fmtCount(r.triangles)} · 단위 mm${r.modelUnit ? ` · 모형 단위 ${unitName(r.modelUnit)}` : ''}`;
+/** 결과 줄의 요약: 「삼각형 1,234 · 단위 mm · 모형 단위 cm」(모형 단위를 모르면 그 조각은 없다. GLB는 m — glTF 2.0) */
+export function meshSummary(r: Pick<MeshFile, 'triangles' | 'modelUnit'> & Partial<Pick<MeshFile, 'name'>>): string {
+  return `삼각형 ${fmtCount(r.triangles)} · 단위 ${r.name?.endsWith('.glb') ? 'm' : 'mm'}${r.modelUnit ? ` · 모형 단위 ${unitName(r.modelUnit)}` : ''}`;
 }
 
 /** 내려받을 파일의 MIME */
-export const MESH_MIME: Readonly<Record<MeshFormat, string>> = { stl: 'model/stl', obj: 'model/obj' };
+export const MESH_MIME: Readonly<Record<MeshFormat, string>> = { stl: 'model/stl', obj: 'model/obj', glb: 'model/gltf-binary' };
 
 /** 저장 이름: 원래 이름(경로 뺌)에서 끝 확장자를 떼고 고른 형식의 확장자(앱 그림 저장 exportFileName과 같은 다듬기 — 바꿀 글자는 _, 비면 model) */
 export function outputName(name: string, format: MeshFormat): string {
@@ -88,7 +94,7 @@ export function zipEntryNames(names: readonly string[]): string[] {
   });
 }
 
-/** 「모두 ZIP으로 받기」 파일 이름(SKP-STL.zip·SKP-OBJ.zip) */
+/** 「모두 ZIP으로 받기」 파일 이름(SKP-STL.zip·SKP-OBJ.zip·SKP-GLB.zip) */
 export function zipFileName(t: MeshTarget): string {
   return `SKP-${t.format.toUpperCase()}.zip`;
 }
@@ -123,7 +129,7 @@ export class MakerGone extends Error {
 /** 보이는 면이 없을 때(STL·OBJ는 삼각형만 담는다) */
 export const NO_FACES = '바꿀 면이 없습니다.';
 export const NO_FACES_HINT =
-  '이 모형에는 선이나 그림(이미지)만 있거나, 면이 숨긴 형상·숨긴 태그·숨긴 개체에만 있습니다. STL·OBJ에는 숨기지 않은 면(삼각형)만 들어갑니다. SKP 뷰어로 열어 확인하세요.';
+  '이 모형에는 선이나 그림(이미지)만 있거나, 면이 숨긴 형상·숨긴 태그·숨긴 개체에만 있습니다. 파일에는 숨기지 않은 면(삼각형)만 들어갑니다. SKP 뷰어로 열어 확인하세요.';
 /** 변환 조각(첫 파일에서 받는 몫)·해석 워커 스크립트를 받지 못했을 때 */
 export const LOAD_FAILED_HINT = '변환 기능을 받지 못했습니다. 인터넷 연결을 확인하고 페이지를 새로 고친 뒤 파일을 다시 넣으세요.';
 

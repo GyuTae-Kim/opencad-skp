@@ -12,7 +12,7 @@ import { fileText, mix } from '../../src/app/filetext';
 import { warningParts } from '../../src/app/warntext';
 import { formatBytes } from '../../src/app/format';
 import { lazyWork, type MeshWork, mountStlConverter } from '../../src/convert/page';
-import { BIG_FILE_BYTES, hiddenNote, LOAD_FAILED_HINT, MeshRefused, type MeshFile, type MeshTarget, NO_FACES, noFacesFailure, noticeFailure, outputName } from '../../src/convert/rules';
+import { BENT_NOTE, BIG_FILE_BYTES, hiddenNote, LOAD_FAILED_HINT, MeshRefused, type MeshFile, type MeshTarget, NO_FACES, noFacesFailure, noticeFailure, outputName } from '../../src/convert/rules';
 
 const ROOT = join(__dirname, '../..');
 const BODY = /<body>([\s\S]*)<\/body>/.exec(readFileSync(join(ROOT, 'skp-stl-converter/index.html'), 'utf8'))![1]!.replace(/<script\b[\s\S]*?<\/script>/g, '');
@@ -39,6 +39,8 @@ class FakeWork implements MeshWork {
     if (file.name.includes('warn')) out.warnings = [warningParts('정의를 찾지 못한 인스턴스 1개를 건너뛰었습니다'), warningParts('재질 파일을 읽지 못했습니다: materials/목재/material.xml')];
     // 547차: 숨겨 두어 넣지 않은 것
     if (file.name.startsWith('hid')) out.note = hiddenNote(1234);
+    // 558차: GLB의 원근 무늬
+    if (file.name.startsWith('hid') && t.format === 'glb') out.bent = BENT_NOTE;
     return out;
   }
   cancel(): void {
@@ -160,6 +162,20 @@ describe('SKP STL 변환 쪽 화면', () => {
     // 「설정 바꾸기」는 고른 형식 단추로 초점
     t.$<HTMLButtonElement>('#cv-change').click();
     expect(document.activeElement).toBe(obj);
+    t.page.dispose();
+  });
+
+  it('558차: GLB를 고르면 제목·단위 m·원근 무늬 알림(숨긴 것 알림 앞)', async () => {
+    const work = new FakeWork();
+    const t = mount(work);
+    const glb = t.$<HTMLInputElement>('input[name="format"][value="glb"]');
+    glb.checked = true;
+    glb.dispatchEvent(new Event('change'));
+    t.add(fileOf('hid.skp'));
+    await until(() => work.releases === 1, '다 돎');
+    expect([work.calls, t.$('#cv-results-title').textContent]).toEqual([[['hid.skp', { format: 'glb' }]], 'GLB로 변환']);
+    expect(t.rows()[0]![1]).toBe(`삼각형 1,234 · 단위 m · 모형 단위 cm · ${formatBytes(1234)}`);
+    expect([...document.querySelectorAll('.cv-file-note')].map((p) => p.textContent)).toEqual([BENT_NOTE, hiddenNote(1234)]);
     t.page.dispose();
   });
 

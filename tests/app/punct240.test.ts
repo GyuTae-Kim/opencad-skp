@@ -125,6 +125,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['${path ? ` — ${path}`', 'same'],
     // 556차: 찾은 까닭 줄(재질·설명·속성 이름표 + 파일 글)
     ["foundExcerpt(why.text, d.outlineQuery)].filter(Boolean).map((x) => isolateText(x!))].join(' · ')", 'same'],
+    // 558차: 정의를 골랐을 때 재질 이름들(이름마다 가둠 — uiName)
+    ["r.materials!.map((x) => uiName(x)).join(' · ')", 'file'],
     // 542차: 나무가 없는 파일의 줄(outlineRow)도 나무 줄(nodeRow)과 같은 풀이 — 둘
     ["${sub ? ` (${sub})` : ''} — ${uiText(", 'same', 2],
   ],
@@ -149,6 +151,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`무늬 그림: ${F(', 'dict'],
     ['mix`${nameText(m.name)} — 누르면 이 재질의 면을 강조합니다`', 'dict'],
   ],
+  // 558차: 컴포넌트 목록 CSV의 비고 칸(조각마다 사전)
+  'app/partscsv.ts': [[".filter(Boolean).map(uiText).join(' · ')", 'dict']],
   'app/picklist.ts': [["c.textContent ?? '').join(' · ')", 'code']],
   // 308차: 위도·경도 글을 한 조각 함수로(반올림해 0이면 북·동) — 이어 붙이는 「, 」는 그대로
   'app/placetext.ts': [["`${part(lat, 'N', 'S')}, ${part(lon, 'E', 'W')}`", 'num']],
@@ -169,7 +173,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'convert/meshfile.ts': [["return `${out.join('\\n')}\\n`;", 'code']],
   'convert/meshjob.ts': [['`STL은 좌표를 32비트 수로 적어', 'dict']],
   'convert/rules.ts': [
-    ['`삼각형 ${fmtCount(r.triangles)} · 단위 mm', 'same'],
+    ['`삼각형 ${fmtCount(r.triangles)} · 단위 ${', 'same'],
   ],
   'convert/tool.ts': [
     ['throw new Error(`${page}: missing ${selector}`)', 'code'],
@@ -255,7 +259,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 527차 사전 −2(너무 큰 파일 글 — 앱 openFile·변환 쪽 admitFile, 크기로 거절하지 않게 되어 줄째 뺌). 538차 사전 −1(너무 큰 스타일 파일 글 — 크기로 건너뛰지 않게 되어 줄째 뺌). 550차 수 +1(무늬 크기 「가로 × 세로」)
     // 553차 화면 글 아님 +1(치수선 토막의 CSS 변수)
     // 556차 같음 +1(찾은 까닭 줄) · 화면 글 아님 +1(속성 사전을 견줄 글)
-    expect(counts).toEqual({ dict: 53, same: 31, num: 14, file: 18, code: 21 });
+    // 558차 파일 글 +1(정의를 골랐을 때 재질 이름들) · 사전 +1(컴포넌트 목록 CSV의 비고 칸)
+    expect(counts).toEqual({ dict: 54, same: 31, num: 14, file: 19, code: 21 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

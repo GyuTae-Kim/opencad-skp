@@ -495,6 +495,9 @@ export function materialRows(scene: Scene3d): MaterialRow[] {
 /** 550차: 파일의 재질 수(면에 재질이 없는 「기본 재질」 줄은 뺌 — 정보 탭 「재질」과 같은 수) */
 export const fileMaterials = (rows: readonly MaterialRow[]): number => rows.filter((m) => m.folder !== null || !isAppName(m.name)).length;
 
+/** 558차: 태그·구성 줄의 수: 면 수, 면 없이 모서리만 있으면 모서리 수(전에는 「면 0」이라 빈 것과 같아 보였다 — 재질 줄이 뒷면만 칠한 재질을 「면 0」 대신 「뒷면 n」으로 적는 것과 같게) */
+export const shapeCount = (faces: number, edges: number | null): string => (!faces && edges ? `모서리 ${fmtCount(edges)}` : `면 ${fmtCount(faces)}`);
+
 /** 재질 목록 줄의 수: 면 수, 뒷면에 칠한 면이 있으면 "뒷면 n"(뒷면만이면 그것만) */
 export function materialCount(m: Pick<MaterialRow, 'faces' | 'backFaces'>): string {
   const back = m.backFaces > 0 ? `뒷면 ${fmtCount(m.backFaces)}` : '';
@@ -1342,7 +1345,7 @@ export function selectionParts(d: SkpDoc, sel: Selection | null, pick: Pick3d | 
     const parts = [r.kind === 'loose' ? [nameText(r.name)] : mix`${KIND_LABEL[r.kind]} ${nameText(r.name)}${of(r.definition, r.name)}`];
     if (r.kind !== 'loose' && r.tag) parts.push(mix`태그 ${fileText(r.tag)}`);
     if (pickedMat) parts.push(materialPart(pickedMat));
-    parts.push([`면 ${r.faces.toLocaleString('ko-KR')}`]);
+    parts.push([shapeCount(r.faces, r.edges)]);
     return joinMixed(parts);
   }
   if (sel.kind === 'node') {
@@ -1355,7 +1358,7 @@ export function selectionParts(d: SkpDoc, sel: Selection | null, pick: Pick3d | 
     const tag = nodeTag(t, i);
     if (tag) parts.push(mix`태그 ${fileText(tag)}`);
     if (pickedMat) parts.push(materialPart(pickedMat));
-    parts.push([`면 ${t.faces[i]!.toLocaleString('ko-KR')}`]);
+    parts.push([shapeCount(t.faces[i]!, t.edges[i]!)]);
     return joinMixed(parts);
   }
   if (sel.kind === 'material') {
@@ -1450,7 +1453,7 @@ function pickPath(d: SkpDoc): string | Mixed | null {
 /** 547차: 고른 노드의 어림 크기를 정점으로 센 것(같은 노드를 다시 그릴 때마다 세지 않게 — null = 셀 수 없음) */
 const sizes = new WeakMap<SkpTreeInfo, Map<number, [number, number, number, number] | null>>();
 
-function countedSize(d: SkpDoc, info: SkpTreeInfo, node: number, estimate: readonly number[]): [number, number, number, number] | null {
+export function countedSize(d: SkpDoc, info: SkpTreeInfo, node: number, estimate: readonly number[]): [number, number, number, number] | null {
   let had = sizes.get(info);
   if (!had) sizes.set(info, (had = new Map()));
   let s = had.get(node);

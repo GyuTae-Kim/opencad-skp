@@ -92,6 +92,8 @@ export interface SkpOptions {
    * (144차 — 그 전에는 이 선택이 buildSceneParts에만 있어 넘겨도 듣지 않았다)
    */
   annotations?: boolean;
+  /** 558차: 나무 노드마다 배치 행렬(meta.treeInfo.matrix)을 낸다 — GLB 내보내기(같은 정의를 한 번만 적고 자리만 여러 번 두기)용. 기본 false */
+  placements?: boolean;
   /** 진행 알림(0~1, 단계 글). 해석은 동기라 단계 안에서도 몇천 항목마다 부른다 */
   onProgress?: (fraction: number, stage: string) => void;
   /**
@@ -489,6 +491,7 @@ function sceneFrom(read: Package | Scene3d, st: Start, opts: SkpOptions): Scene3
       outline: !!opts.outline,
       extras: !!opts.extras,
       smooth: !!opts.smooth,
+      placements: !!opts.placements,
       annotations: opts.annotations !== false,
       ...(front && front.every(Number.isFinite) ? { defaultFaceColor: [front[0], front[1], front[2], 1] as const } : {}),
       // 앞·뒤 재질이 다른 면은 뒷면 색·무늬를 따로(재질 없는 뒷면은 스타일 뒷면 색)

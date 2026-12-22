@@ -1986,6 +1986,35 @@ describe('550차: 재질 탭·선택 탭의 재질 값과 그림자가 없는 �
     expect(uncaught).toEqual([]);
   });
 
+  it.each(['vff', 'mfc'] as const)('558차 %s: 모서리만 있는 태그·그룹의 줄은 「모서리 n」(전에는 「면 0」이라 빈 것과 같아 보였다), 면이 있으면 전처럼 면 수, 빈 태그는 「비어 있음」', async (format) => {
+    const at = (x: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0, 1];
+    await open({
+      layers: ['Layer0', '선만', '면과 선', '빈 태그'].map((name) => ({ name })),
+      defs: [
+        { name: '축선', kind: 'group', ents: { pts: sq(0), loose: [[0, 1], [1, 2], [2, 3]], edge: () => ({ layer: 1 }) } },
+        { name: '판', kind: 'group', ents: { pts: sq(0), faces: [{ loops: [[0, 1, 2, 3]], layer: 2 }], edge: () => ({ layer: 2 }) } },
+      ],
+      root: { insts: [{ kind: 'group', def: 0, name: '축선', m: at(0) }, { kind: 'group', def: 1, name: '판', m: at(20) }] },
+    }, format);
+    tab('tags').click();
+    await settle();
+    const tags = [...document.querySelectorAll<HTMLElement>('#pbody [data-tagrow]')].map((r) => [r.dataset.tagrow, r.querySelector('.count')!.textContent, r.title]);
+    expect(tags.slice(1)).toEqual([
+      ['선만', '모서리 3', '선만: 면 0 · 모서리 3'],
+      ['면과 선', '면 1', '면과 선: 면 1 · 모서리 4'],
+      ['빈 태그', '비어 있음', '빈 태그: 그릴 것이 없는 태그'],
+    ]);
+    tab('outline').click();
+    await settle();
+    const rows = (): (string | null)[][] => [...document.querySelectorAll<HTMLElement>('#pbody [data-node]')].map((r) => [r.querySelector('.name')!.firstChild!.textContent, r.querySelector('.count')!.textContent]);
+    expect(rows()).toEqual([['축선', '모서리 3'], ['판', '면 1']]);
+    // 고른 것 설명도 같은 수
+    document.querySelector<HTMLElement>('#pbody [data-node="0"]')!.click();
+    await settle();
+    expect(selectionText(a.doc!, a.doc!.selection)).toMatch(/축선.* · 모서리 3$/);
+    expect(uncaught).toEqual([]);
+  });
+
   it('재질 줄에 초점을 두고 고르면, 아래 띠(고른 것)를 그린 뒤에 그 줄을 보이게 굴린다(전에는 띠가 생기며 초점 줄이 가려졌다)', async () => {
     await open(model, 'vff');
     tab('tags').click();

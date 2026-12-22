@@ -21,13 +21,14 @@ import {
   selectedNode,
   selectionDefinition,
   selectionEntity,
+  shapeCount,
   unitLabel,
   unitSummary,
   type OutlineRow,
   type Selection,
   type SkpDoc,
 } from './doc';
-import { entityInfo } from './entity';
+import { entityInfo, type EntityInput, type InfoRow } from './entity';
 import { latLonText, northAngleText, shadowLocation, shadowTimeText, sunAzimuthText, tzText } from './placetext';
 import { fileText as F, isolateText, mix, nameText } from './filetext';
 import { fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
@@ -35,6 +36,7 @@ import { mixNodes, mixText, uiName, uiText } from './i18n';
 import { moreBtn } from './more';
 import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, groupSection, hint, keep, loadFail, row, section, selKey, type TabPanel } from './panel';
 import { SEARCH_LIMIT, foundExcerpt, normalizeQuery, parentPath, searchOutline, searchTree, type FoundBy } from './search';
+import { partRows, type PartRow } from './parts';
 import { shadowOrDefault, sunForShadow } from './sun';
 import { NODE_MORE, childrenOf, isSplit, nodeDefinition, nodeName, nodePath, nodeTag, treeDefinitionCounts, type PickMode, type TreeView } from './tree';
 import { coordDigits, mmPerSceneUnit, unitsLabel } from './units';
@@ -451,7 +453,7 @@ function outlineRow(p: TabPanel, d: SkpDoc, r: OutlineRow, pos: number, size: nu
     cb,
     h('span', { class: `kind k-${r.kind}` }, KIND_LABEL[r.kind]),
     h('span', { class: 'name', translate: 'no' }, uiName(r.name), sub ? h('small', {}, ` ${sub}`) : null, whyEl(d, why)),
-    countEl(`면 ${fmtCount(r.faces)}`),
+    countEl(shapeCount(r.faces, r.edges)),
   );
   bindPick(p, item, d, sel);
   return item;
@@ -775,7 +777,7 @@ function searchRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, 
       path ? h('small', { class: 'path' }, path) : null,
     ),
     badge,
-    countEl(`면 ${fmtCount(t.faces[n]!)}`),
+    countEl(shapeCount(t.faces[n]!, t.edges[n]!)),
   );
   // 찾은 항목을 고르면 나무에서도 보이게(찾기를 지웠을 때) 조상을 펼친다 — 누르기와 고르기 키 모두(239차: Enter·Space로 고르면 펼치지 않아
   // 찾기를 지운 나무에서 고른 줄이 접힌 채 숨었다, WCAG 2.1.1). 키는 bindPick의 고르기와 같은 조건(줄 자신이 받은 Enter·Space)이고 고르기보다 먼저(누르기 차례와 같게)
@@ -847,7 +849,7 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, si
     h('span', { class: `kind k-${kind}` }, KIND_LABEL[kind]),
     h('span', { class: 'name', translate: 'no' }, uiName(name), sub ? h('small', {}, ` ${sub}`) : null),
     badge,
-    countEl(`면 ${fmtCount(t.faces[n]!)}`),
+    countEl(shapeCount(t.faces[n]!, t.edges[n]!)),
   );
   bindPick(p, item, d, sel, (e) => {
     // 351차: Alt·⌘·Ctrl과 함께인 ←·→는 펼치기·접기가 아니다(브라우저 뒤로·앞으로 — 나무 이동 treeKeys와 같게)
@@ -901,9 +903,17 @@ function renderDefinitions(p: TabPanel, d: SkpDoc, defs: { name: string; count: 
   const more = drawList(d, DEFS_KEY, DEF_ROWS, defs.length, add, () => p.refreshSelection());
   // 320차: 표 이름은 절 제목(WCAG 1.3.1 — 머리 칸은 있어도 이름이 없어 표 목록·표에 들어갈 때 무슨 표인지 들리지 않았다). id는 그릴 때마다 차례로(문서에 하나)
   const id = `defs-${++defsSeq}`;
+  // 558차: 크기·태그·재질까지 적은 목록(배율이나 태그·재질이 다르면 줄을 나눔)은 CSV로 받는다
+  let csv: HTMLElement | null = null;
+  if (d.tree && p.host.saveParts) {
+    csv = h('button', { class: 'mini-btn', title: '정의마다 개수·크기·태그·재질을 적은 표 파일입니다. 크기나 태그·재질이 다르면 줄을 나눕니다.' }, 'CSV 받기');
+    csv.addEventListener('click', () => p.host.saveParts!(() => partRows(d)));
+  }
   const sec = section(
     title,
     hint('줄을 누르면 그 정의의 인스턴스를 모두 고르고, 두 번 누르면 그것들에 맞춰 봅니다.'),
+    d.tree?.unlisted ? hint('목록에 넣지 않은 깊은 단계의 것은 이 개수와 CSV에 들어 있지 않습니다.') : null,
+    csv ? h('div', { class: 'file-acts' }, csv) : null,
     h(
       'table',
       { class: 'ptable', 'aria-labelledby': id, 'aria-rowcount': cut ? defs.length + 1 : null },
@@ -963,9 +973,36 @@ const ABBR_NOTES = {
   RGB: 'RGB: 빨강·초록·파랑 세 값(0~255)',
 } as const;
 
+/**
+ * 558차: 정의를 골랐으면(정의 표의 줄·「같은 정의 모두 고르기」) 그 인스턴스들의 크기·태그·재질을 함께. 모두 같으면 그 값, 다르면 몇 가지인지
+ * (자세한 것은 CSV에). 전에는 놓인 수와 면 넓이 합뿐이라 크기를 보려면 하나를 따로 골라야 했다
+ */
+function withParts(d: SkpDoc, e: EntityInput): EntityInput {
+  if (d.selection?.kind !== 'definition' || !d.tree) return e;
+  const rows = partRows(d, d.selection.name);
+  const extra: InfoRow[] = [];
+  /** 값이 서로 다른 줄 수(같으면 그 줄로 채운다). 값을 모르는 줄(null)은 세지 않는다 */
+  const put = (label: string, of: (r: PartRow) => string | null, one: (r: PartRow) => void): void => {
+    const by = new Map<string, PartRow>();
+    for (const r of rows) {
+      const v = of(r);
+      if (v !== null && !by.has(v)) by.set(v, r);
+    }
+    if (by.size === 1) one(by.values().next().value!);
+    else if (by.size > 1) extra.push({ label, value: `${fmtCount(by.size)}가지(구성 탭 「CSV 받기」에 모두 적습니다)` });
+  };
+  put('크기', (r) => r.mm && r.mm.join(), (r) => Object.assign(e, { size: r.size, sizeLoose: r.loose, noise: { size: r.noise } }));
+  put('태그', (r) => r.tag, (r) => (e.tag = r.tag));
+  put('재질', (r) => r.materials && JSON.stringify(r.materials), (r) => {
+    if (r.materials!.length) extra.push({ label: '재질', value: r.materials!.map((x) => uiName(x)).join(' · '), file: true });
+  });
+  e.extra = extra;
+  return e;
+}
+
 /** 고른 것의 정보(SketchUp의 엔티티 정보처럼): 이름·정의·태그·재질·크기·넓이·GUID·설명·속성 사전. 고른 것이 없으면 모형 */
 export function renderEntity(p: TabPanel, d: SkpDoc): void {
-  const e = entityInfo(selectionEntity(d), d.units, mmPerSceneUnit(d.scene.units));
+  const e = entityInfo(withParts(d, selectionEntity(d)), d.units, mmPerSceneUnit(d.scene.units));
   const rows = e.rows.map((r) => {
     // 앱 자리 이름이 낀 값(경로의 「(이름 없음)」 — 215차)은 그 조각만 지금 언어로 옮겨 넣는다(파일 글 줄이라 번역층은 건너뛴다 — 언어를 바꾸면 다시 그린다)
     const el = row(r.label, r.parts ? mixText(r.parts) : r.value, r.file);

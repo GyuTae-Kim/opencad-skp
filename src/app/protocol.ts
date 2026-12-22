@@ -95,11 +95,11 @@ export interface PrintRequest {
   file: Blob;
 }
 
-/** 삼각형 파일 형식(SKP STL 변환 쪽 — src/convert/meshfile.ts meshesToStl·meshesToObj) */
-export type MeshFormat = 'stl' | 'obj';
+/** 삼각형 파일 형식(SKP STL 변환 쪽 — src/convert/meshfile.ts meshesToStl·meshesToObj, 558차 glb.ts sceneToGlb) */
+export type MeshFormat = 'stl' | 'obj' | 'glb';
 
 /**
- * 삼각형 파일 요청(SKP STL 변환 쪽 — src/convert): 파일을 앱 열기와 같은 길로 해석해 워커 안에서 STL(이진)·OBJ 바이트로 바꿔 그 바이트만 돌려받는다.
+ * 삼각형 파일 요청(SKP STL 변환 쪽 — src/convert): 파일을 앱 열기와 같은 길로 해석해 워커 안에서 STL(이진)·OBJ·GLB 바이트로 바꿔 그 바이트만 돌려받는다.
  * 장면·그림은 화면으로 넘기지 않고 지문도 구하지 않는다(워커에 남는 문서가 없다 — 파일마다 한 벌만)
  */
 export interface MeshRequest {
@@ -110,14 +110,14 @@ export interface MeshRequest {
   /** 파일(Blob·File — 복사 없이 넘어가고 워커가 필요한 자리만 읽는다) */
   file: Blob;
   format: MeshFormat;
-  /** 541차: OBJ 그물 이름 머리(해석기가 붙인 「기본 재질」·「재질 N」)를 화면 언어로 — [기본 재질, 재질 {0} 틀]. 워커에는 사전이 없어 화면이 옮겨 보낸다(없으면 한국어 그대로) */
+  /** 541차: OBJ 그물 이름 머리·GLB 재질 이름(해석기가 붙인 「기본 재질」·「재질 N」)를 화면 언어로 — [기본 재질, 재질 {0} 틀]. 워커에는 사전이 없어 화면이 옮겨 보낸다(없으면 한국어 그대로) */
   names?: ObjNames;
 }
 export type ObjNames = readonly [none: string, numbered: string];
 
-/** 삼각형 파일 결과. 좌표는 늘 mm(장면 단위에서 바꾼다 — SketchUp 내부 단위는 인치) */
+/** 삼각형 파일 결과. STL·OBJ 좌표는 늘 mm, GLB는 m(장면 단위에서 바꾼다 — SketchUp 내부 단위는 인치) */
 export interface MeshResult {
-  /** STL·OBJ 바이트(이전된다). 넣을 삼각형이 없으면 빈 버퍼 */
+  /** STL·OBJ·GLB 바이트(이전된다). 넣을 삼각형이 없으면 빈 버퍼 */
   data: ArrayBuffer;
   /** 넣은 삼각형 수(0이면 바꿀 면이 없다 — 아래 unsupported·empty가 없으면 보이는 면이 없는 것) */
   triangles: number;
@@ -137,6 +137,8 @@ export interface MeshResult {
   warnings?: Mixed[];
   /** 547차: 파일에서 숨겨 두어(태그·개체·형상) 넣지 않은 삼각형 수(보이는 그림은 세지 않는다). 없으면 없다 */
   hidden?: number;
+  /** 558차: 원근 무늬(사진 맞춤)가 있어 GLB의 무늬가 꼭짓점 사이에서 휜다. 없으면 없다 */
+  bent?: boolean;
 }
 
 export type ParseResponse =

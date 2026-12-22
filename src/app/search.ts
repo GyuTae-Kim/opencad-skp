@@ -1,11 +1,13 @@
 /**
  * 구성(아웃라이너) 찾기(순수 함수, DOM 없음) — SketchUp 아웃라이너의 거르기 칸처럼. 이름·정의·태그에 찾는 글이 들어 있으면(대소문자·한글 조합·전각과 반각 무시) 맞는다.
  * 556차부터 재질 이름·정의 설명·속성 사전(열쇠와 값)도 본다 — 이름으로 맞은 줄이 앞(차례 그대로), 그 밖으로만 맞은 줄은 그 뒤에 까닭과 함께.
+ * 558차부터 앱이 붙인 이름(「모형에 바로 놓인 형상」·「(이름 없음)」)은 화면에 보이는 언어의 글로도 맞는다(전에는 다른 언어 화면에서도 한국어로 쳐야 했다). 파일이 적은 이름은 옮기지 않는다.
  */
 import type { SkpAttrDictsMeta } from '../meta';
 import type { OutlineRow, SkpDoc } from './doc';
 import { attributeText } from './entity';
 import { isAppName } from './filetext';
+import { uiText } from './i18n';
 import { nodeName, type TreeData } from './tree';
 
 /** 한 번에 보이는 찾은 항목 수 */
@@ -48,11 +50,25 @@ function ask(query: string): { q: string; has: (folded: string | undefined) => b
   }
   return asked;
 }
+/** 558차: 앱이 붙인 이름을 지금 화면 언어의 글로 견줌(이름마다 한 번 — 앱이 붙인 이름은 몇 가지뿐이다). 언어를 바꾸면 다시 찾을 때 새 언어로 */
+function shownHas(has: (folded: string | undefined) => boolean): (name: string | undefined) => boolean {
+  const seen = new Map<string, boolean>();
+  return (name) => {
+    if (name === undefined) return false;
+    let hit = seen.get(name);
+    if (hit === undefined) {
+      // 한국어 화면이면 이미 견준 글이다
+      const text = uiText(name);
+      seen.set(name, (hit = text !== name && has(fold(text))));
+    }
+    return hit;
+  };
+}
 /**
  * 302차: 나무마다 다듬은(NFC·소문자) 노드 이름·정의 이름·태그 이름 — 처음 찾을 때 한 번 만들어 쥔다(전에는 글자를 칠 때마다 노드마다 셋을 다시 다듬었다 —
- * 노드 5만이면 한 글자에 15만 번). 나무 자료는 문서마다 새로 읽고 바꾸지 않는다
+ * 노드 5만이면 한 글자에 15만 번). 나무 자료는 문서마다 새로 읽고 바꾸지 않는다. 558차: 끝 칸은 앱이 붙인 이름을 보이는 노드와 그 이름
  */
-const folded = new WeakMap<TreeData, [string[], string[], string[]]>();
+const folded = new WeakMap<TreeData, [string[], string[], string[], Map<number, string>]>();
 /** 557차: 윗단계 목록 줄의 다듬은 이름·정의·태그(바로 놓인 형상은 태그로 찾지 않는다). 위와 같이 처음 찾을 때 한 번 */
 const foldedRow = new WeakMap<OutlineRow, string[]>();
 
@@ -161,10 +177,19 @@ export function searchTree(t: TreeData, query: string, limit = SEARCH_LIMIT, d?:
   let total = 0;
   if (!q) return { nodes, total };
   let f = folded.get(t);
-  if (!f) folded.set(t, (f = [Array.from({ length: t.count }, (_, i) => fold(nodeName(t, i))), t.definitionNames.map(fold), t.tagNames.map(fold)]));
-  const [names, defs, tags] = f;
+  if (!f) {
+    const own = new Map<number, string>();
+    const names = Array.from({ length: t.count }, (_, i) => {
+      const name = nodeName(t, i);
+      if (isAppName(name)) own.set(i, name);
+      return fold(name);
+    });
+    folded.set(t, (f = [names, t.definitionNames.map(fold), t.tagNames.map(fold), own]));
+  }
+  const [names, defs, tags, own] = f;
   const more = d && findMore(t, d, has);
-  const named = (i: number): boolean => has(names[i]) || has(defs[t.definition[i]!]) || has(tags[t.tag[i]!]);
+  const shown = shownHas(has);
+  const named = (i: number): boolean => has(names[i]) || has(defs[t.definition[i]!]) || has(tags[t.tag[i]!]) || shown(own.get(i));
   const rest: number[] = [];
   for (let i = 0; i < t.count; i++) {
     const list = named(i) ? nodes : more?.hit(i) ? rest : null;
@@ -188,11 +213,12 @@ export function searchOutline(rows: readonly OutlineRow[], query: string, limit 
   let total = 0;
   if (!q || !rows.length) return { rows: out, total, why };
   const mats = d ? moreOf(d).materials.filter((x) => has(x.text)) : [];
+  const shown = shownHas(has);
   const rest: OutlineRow[] = [];
   for (const r of rows) {
     let texts = foldedRow.get(r);
     if (!texts) foldedRow.set(r, (texts = [r.name, r.definition ?? '', r.kind === 'loose' ? '' : r.tag].map(fold)));
-    if (!texts.some(has)) {
+    if (!texts.some(has) && !(isAppName(r.name) && shown(r.name))) {
       const ids = new Set(mats.length ? r.ids : []);
       const mat = mats.find((x) => x.items.some((i) => ids.has(d!.scene.meshes[i]!.id)));
       if (!mat) continue;

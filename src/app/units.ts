@@ -78,6 +78,12 @@ export const DEFAULT_UNITS: UnitsDisplay = Object.freeze({
   suppressUnits: false,
 }) as UnitsDisplay;
 
+/** 558차: 화면 글과 같은 단위를 기호 없이 수로 적을 때(컴포넌트 목록 CSV) — 그 단위가 몇 mm인지와 단위 이름(12' 3 1/2" 꼴 문서는 인치) */
+export function plainUnit(d: UnitsDisplay): { per: number; name: string } {
+  const unit: LengthUnitName = d.lengthFormat === 'decimal' ? d.lengthUnit : d.lengthFormat === 'engineering' ? 'feet' : 'inch';
+  return { per: MM_PER[unit], name: unit === 'inch' ? 'in' : unit === 'feet' ? 'ft' : LENGTH_SYMBOL[unit] };
+}
+
 /** 장면 좌표 한 단위가 몇 mm인지(Scene3d.units) */
 export function mmPerSceneUnit(units: string | undefined): number {
   return units === 'inch' ? 25.4 : units === 'm' ? 1000 : 1;

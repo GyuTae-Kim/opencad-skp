@@ -96,14 +96,14 @@ describe('SKP STL 변환 쪽 번역', () => {
 
   it('정적 글 마디·속성과 도구 쪽 사이트 정보의 글은 빈칸을 모은 글 그대로 네 사전의 열쇠다(틀·조각 나누기에 기대지 않는다)', () => {
     expect(messages.length).toBeGreaterThan(50);
-    for (const m of ['스케치업 STL 변환', '저장 형식', 'SKP와 STL·OBJ의 차이', '3D 프린팅에 쓰기', '단위와 축', 'STL·OBJ에 들어가지 않는 것', '자주 묻는 질문', '이동 경로', '사이트 이동', 'SKP 뷰어 열기'])
+    for (const m of ['스케치업 STL 변환', '저장 형식', 'SKP와 STL·OBJ의 차이', '3D 프린팅에 쓰기', '단위와 축', 'GLB에 들어가는 것', 'STL·OBJ에 들어가지 않는 것', '자주 묻는 질문', '이동 경로', '사이트 이동', 'SKP 뷰어 열기'])
       expect(messages).toContain(m);
     // 자주 묻는 질문 여덟, 곡면 품질 고르기는 없다(저장 형식 하나)
     const doc = new JSDOM(HTML).window.document;
     expect(doc.querySelectorAll('.cv-guide details').length).toBe(8);
     expect(doc.querySelectorAll('fieldset').length).toBe(1);
     // 검색어가 제목에, 쪽이 바꾼 열쇠는 제목·설명·구조화 자료(공유 그림·작성자는 앱 것), 이동 경로 끝 이름은 「SKP STL 변환」
-    expect(PAGE.metadata.title).toMatch(/스케치업 STL 변환.*SKP 파일을 STL·OBJ로/);
+    expect(PAGE.metadata.title).toMatch(/스케치업 STL 변환.*SKP 파일을 STL·OBJ·GLB로/);
     expect(Object.keys(own).sort()).toEqual(['application', 'description', 'title']);
     expect([PAGE.url, PAGE.name, PAGE.metadata.breadcrumbs.at(-1)]).toEqual([`${APP}${PATH}`, 'SKP STL 변환', { '@type': 'ListItem', position: 4, name: 'SKP STL 변환', item: `${APP}${PATH}` }]);
     expect(metaTexts.length).toBeGreaterThan(8);
@@ -144,7 +144,7 @@ describe('SKP STL 변환 쪽 번역', () => {
   });
 
   it('화면 코드(src/convert)의 한국어 글은 값을 끼워 옮겨도 한국어가 남지 않는다', () => {
-    const files = ['page.ts', 'rules.ts', 'queue.ts', 'main.ts', 'tool.ts', 'zip.ts', 'make.ts', 'meshjob.ts', 'meshfile.ts'].map((f) => `src/convert/${f}`);
+    const files = ['page.ts', 'rules.ts', 'queue.ts', 'main.ts', 'tool.ts', 'zip.ts', 'make.ts', 'meshjob.ts', 'meshfile.ts', 'glb.ts', 'glbjob.ts'].map((f) => `src/convert/${f}`);
     const literals = files.flatMap((f) => stringsOf(read(f))).filter((t) => HANGUL.test(t));
     expect(literals.length).toBeGreaterThan(20);
     const left = LANGS.flatMap((l) => literals.filter((s) => HANGUL.test(translate(s, l))).map((s) => `${l}: ${s}`));

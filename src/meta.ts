@@ -319,6 +319,8 @@ export interface SkpTreeInfo {
    * 입체 노드가 하나도 없으면 칸이 없다
    */
   volume?: Float64Array;
+  /** 558차: 노드마다 인스턴스 배치 행렬 16칸(윗단계 기준, 열 우선, 인치 — 파일 그대로). SkpOptions.placements를 켰을 때만 */
+  matrix?: Float64Array;
 }
 
 /**

@@ -3257,6 +3257,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin: 6px 0 0;
 }
 
+/* 558차: 정의 표 위 「CSV 받기」 — 표 머리와 붙지 않게(손가락 화면은 단추가 44px라 초점 테두리가 머리 글을 덮었다) */
+.file-acts + .ptable {
+  margin-top: 8px;
+}
+
 /* 다른 사이트 받기 실패 알림의 「원래 주소 열기」(새 창 링크를 작은 단추 꼴로): 좁은 화면에서도 한 줄 폭을 지킨다(알림 글 칸이 대신 줄어듦) */
 .notice-link {
   display: inline-flex;

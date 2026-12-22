@@ -125,6 +125,7 @@ import { closeOutside, closeWatch, disclose, focusIfLost, focusSpot, keepBarFocu
 import type { Rgb, SkpEdgeColorMode, SkpShadowMeta, SkpStyleMeta } from '../meta';
 import { WalkStick } from './joystick';
 import { Vcb, vcbStartKey, type VcbKind } from './vcb';
+import type { PartRow } from './parts';
 import { FlashNote, barShown, noticeFree, sayShown } from './flash';
 import { errorParts, frameNodes, mixNodes, statusTitle, uiName, uiReady, uiText } from './i18n';
 import { bidiEdges, fileText, isAppName, isolateText, mix, plainText, type FileText, type Mixed } from './filetext';
@@ -4964,6 +4965,24 @@ export class SkpViewerApp implements PanelHost {
         (e: unknown) => this.loadFailed('공유용 HTML', () => this.saveShareHtml(), e),
       )
       .finally(() => (this.shareSaving = false));
+  }
+
+  /** 558차: 구성 탭 정의 표의 「CSV 받기」 — 컴포넌트 목록(정의·개수·크기·태그·재질)을 CSV로 내려받는다(partscsv.ts는 누를 때 받는다). 저장이 끝나면 방문 통계 내보내기(csv) */
+  saveParts(rows: () => PartRow[]): void {
+    const d = this.doc;
+    if (!d) return;
+    void import('./partscsv').then(
+      (m) => {
+        this.loadDone('CSV');
+        try {
+          m.savePartsCsv(d, rows());
+          trackExport('csv');
+        } catch (e) {
+          this.showNotice('error', 'CSV를 저장하지 못했습니다', errorParts(e));
+        }
+      },
+      (e: unknown) => this.loadFailed('CSV', () => this.saveParts(rows), e),
+    );
   }
 
   /** 처음 주소 인자 처리 */

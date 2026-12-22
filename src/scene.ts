@@ -1389,6 +1389,8 @@ export interface BuildOptions {
   maxUvVertices?: number;
   /** 진행 알림(0~1) */
   onProgress?: (fraction: number) => void;
+  /** 558차: 나무 노드마다 그 인스턴스의 배치 행렬(윗단계 기준)을 나무 정보에 낸다(기본 false — GLB 내보내기만 쓴다) */
+  placements?: boolean;
   /**
    * 펼치기에서 마지막 배치까지 놓은 정의의 정점·면·모서리 표(면 무늬 투영 포함)를 비운다 — 부르는 쪽이 모형을 다시 쓰지 않을 때
    * (skpToScene). 큰 모형에서 장면 배열이 쌓이는 동안 중간 모형 몫(수백 MB)을 놓는다. 기본 false(모형을 그대로 둔다)
@@ -3792,6 +3794,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       definitionFaceCamera: Uint8Array.from(definitionNames, (_, k) => (defOfIndex[k]?.behavior?.alwaysFaceCamera ? 1 : 0)),
     };
     if (nodeVolume!.some(Number.isFinite)) info.volume = nodeVolume!;
+    if (opts.placements) {
+      info.matrix = new Float64Array(16 * n);
+      T.inst.forEach((i, k) => info.matrix!.set(i.matrix, 16 * k));
+    }
     if (looseNodes.n) {
       info.looseNodes = looseNodes.done();
       info.looseAxes = looseAxes.done();

@@ -32,8 +32,9 @@ const read = (f: string): string => readFileSync(resolve(SRC, f), 'utf8');
 const SITE = /toBlob\(|convertToBlob\(|clipboard\.|execCommand\(|navigator\.share|requestFullscreen|createObjectURL|revokeObjectURL|trackExport\(|\.download =/;
 /** progress.md 표의 자리: 파일마다 닿는 코드 줄 수(주석 줄 빼고) */
 const SITES: Record<string, number> = {
-  // 문서 그림 주소 만들기(makeUrl)·그림 저장 상자 통계·전체 화면·문서 그림 주소 풀기, 유입 ④-2 공유용 HTML 통계(trackExport('html') — 내려받기는 exporter.ts downloadBlob)
-  'app/app.ts': 5,
+  // 문서 그림 주소 만들기(makeUrl)·그림 저장 상자 통계·전체 화면·문서 그림 주소 풀기, 유입 ④-2 공유용 HTML 통계(trackExport('html') — 내려받기는 exporter.ts downloadBlob),
+  // 558차 컴포넌트 목록 CSV 통계(trackExport('csv') — 내려받기는 같은 downloadBlob)
+  'app/app.ts': 6,
   // 클립보드 API 쓰기·숨긴 글 칸 execCommand
   'app/clipboard.ts': 2,
   // 문서 그림 주소를 만들다 던지면 만든 주소 풀기(259차)
@@ -42,8 +43,10 @@ const SITES: Record<string, number> = {
   'app/exporter.ts': 11,
   // 견본 주소 만들기 되는지·만들기·앞 주소 풀기
   'app/release.ts': 3,
-  // SKP STL 변환 쪽(convert/tool.ts): 내려받기 주소 만들기·4초 뒤 풀기(saveBlob — 앱 exporter.ts downloadBlob과 같은 길), 통계 둘(파일 하나·ZIP)
-  'convert/tool.ts': 4,
+  // SKP STL 변환 쪽(convert/tool.ts): 내려받기 주소 만들기·4초 뒤 풀기(saveBlob — 앱 exporter.ts downloadBlob과 같은 길), 통계 하나(track — 파일 하나·ZIP이 함께, 558차)
+  'convert/tool.ts': 3,
+  // 558차 GLB 무늬를 PNG로(convertToBlob — 실패는 그 재질만 평균색 + 알림 줄, 메모리 부족은 그 파일 실패)
+  'convert/glbjob.ts': 1,
   // 워커 견본 PNG(convertToBlob — 실패는 견본 없음)
   'worker/textures.ts': 1,
 };
