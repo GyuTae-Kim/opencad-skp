@@ -79,8 +79,10 @@ export interface PanelHost {
   copyLink?(): void;
   /** 유입 ④-2: 연 파일을 품은 공유용 HTML로 저장(정보 탭 — 없으면 단추 없음) */
   saveShareHtml?(): void;
-  /** 558차: 컴포넌트 목록을 CSV로 저장(구성 탭 정의 표 — 없으면 단추 없음). 줄은 저장할 때 센다 */
-  saveParts?(rows: () => PartRow[]): void;
+  /** 559차: 3D 파일 저장 창(정보 탭 — 없으면 단추 없음) */
+  saveMesh?(): void;
+  /** 558차: 컴포넌트 목록을 CSV로 저장(구성 탭 정의 표 — 없으면 단추 없음). 줄은 저장할 때 센다. 559차: null이면 재질 목록(재질 탭) */
+  saveParts?(rows: (() => PartRow[]) | null): void;
   clearMeasureLog(): void;
   select(sel: Selection | null): void;
   /** 마지막으로 3D에서 누른 자리의 면·모서리 하나를 고른다(그룹을 고른 뒤 누른 면의 넓이를 볼 때) */
@@ -394,7 +396,7 @@ export class Panel {
     else if (!tabs) this.needTabs();
     else if (d.panelTab === 'outline') tabs.renderOutline(this.tabView, d);
     else if (d.panelTab === 'entity') tabs.renderEntity(this.tabView, d);
-    else this.body.append(...tabs.infoSections(d, (i) => this.host.applyPage(i), () => this.host.copyLink?.(), this.host.saveShareHtml ? () => this.host.saveShareHtml?.() : undefined, this.host.shadowsOn));
+    else this.body.append(...tabs.infoSections(d, (i) => this.host.applyPage(i), () => this.host.copyLink?.(), this.host.saveShareHtml ? () => this.host.saveShareHtml?.() : undefined, this.host.shadowsOn, this.host.saveMesh && (() => this.host.saveMesh?.())));
   }
 
   // ───────────────────────── 태그·재질 ─────────────────────────
@@ -615,9 +617,16 @@ export class Panel {
       b.addEventListener('click', () => this.host.select(selKey(d.selection) === selKey(sel) ? null : sel));
       mlist.append(b);
     }
+    let csv: HTMLElement | null = null;
+    if (mats.length && this.host.saveParts) {
+      csv = h('button', { class: 'mini-btn', title: '재질마다 앞면과 뒷면의 면 수와 넓이를 적은 표 파일입니다. 앞뒤에 같은 재질을 칠한 면은 양쪽에 모두 셉니다.' }, 'CSV 받기');
+      csv.addEventListener('click', () => this.host.saveParts!(null));
+      csv = h('div', { class: 'pbar' }, csv);
+    }
     this.body.append(
       groupSection(
         `재질 ${fmtCount(fileMaterials(mats))}개`,
+        csv,
         mats.length ? mlist : hint('재질이 없습니다.'),
       ),
     );

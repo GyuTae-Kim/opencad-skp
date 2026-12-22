@@ -101,6 +101,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 264차: 인쇄 머리의 이름은 파일 글 묶음(span translate="no" — 방향 가둠) 뒤에 「 · 날짜」를 잇는다(가름 글자 그대로)
   'app/exporter.ts': [['` · ${new Date().toLocaleDateString(', 'same']],
+  // 559차: 저장한 3D 파일의 요약과 크기(수·단위 — 요약 글은 rules.ts meshSummary가 사전으로)
+  'app/exportmesh.ts': [['`${meshSummary(file)} · ${formatBytes(f.size)}`', 'num']],
   'app/filetext.ts': [["sep = ' · '", 'same']],
   'app/format.ts': [
     ['`${fmtNum(p[0], digits)}, ${fmtNum(p[1], digits)}, ${fmtNum(p[2], digits)}`', 'num'],
@@ -173,7 +175,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'convert/meshfile.ts': [["return `${out.join('\\n')}\\n`;", 'code']],
   'convert/meshjob.ts': [['`STL은 좌표를 32비트 수로 적어', 'dict']],
   'convert/rules.ts': [
-    ['`삼각형 ${fmtCount(r.triangles)} · 단위 ${', 'same'],
+    // 559차: 모서리 선을 넣은 GLB는 삼각형 뒤에 「모서리 n」 조각
+    ['`삼각형 ${fmtCount(r.triangles)}${edges} · 단위 ${', 'same'],
   ],
   'convert/tool.ts': [
     ['throw new Error(`${page}: missing ${selector}`)', 'code'],
@@ -260,7 +263,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 553차 화면 글 아님 +1(치수선 토막의 CSS 변수)
     // 556차 같음 +1(찾은 까닭 줄) · 화면 글 아님 +1(속성 사전을 견줄 글)
     // 558차 파일 글 +1(정의를 골랐을 때 재질 이름들) · 사전 +1(컴포넌트 목록 CSV의 비고 칸)
-    expect(counts).toEqual({ dict: 54, same: 31, num: 14, file: 19, code: 21 });
+    // 559차 수 +1(저장한 3D 파일의 요약과 크기)
+    expect(counts).toEqual({ dict: 54, same: 31, num: 15, file: 19, code: 21 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -40,6 +40,8 @@ export interface MeshFile {
   name: string;
   triangles: number;
   meshes: number;
+  /** 559차: GLB에 넣은 모서리 선분 수(모서리 선을 넣은 때만) */
+  segments?: number;
   /** 모형 단위 설정(mm·cm·m·inch·ft·yd — 모르면 없음). 좌표는 늘 mm */
   modelUnit?: string;
   /** 일부만 읽은 파일의 알림(앱이 열며 띄우는 경고와 같은 것 — 결과 줄 아래에 둔다) */
@@ -61,9 +63,10 @@ export const hiddenNote = (triangles: number): string => `숨긴 태그·숨긴 
 /** 단위 이름 → 결과 줄 글(인치는 in — 앱 정보 탭 unitSummary와 같은 꼴) */
 const unitName = (u: string): string => (u === 'inch' ? 'in' : u);
 
-/** 결과 줄의 요약: 「삼각형 1,234 · 단위 mm · 모형 단위 cm」(모형 단위를 모르면 그 조각은 없다. GLB는 m — glTF 2.0) */
-export function meshSummary(r: Pick<MeshFile, 'triangles' | 'modelUnit'> & Partial<Pick<MeshFile, 'name'>>): string {
-  return `삼각형 ${fmtCount(r.triangles)} · 단위 ${r.name?.endsWith('.glb') ? 'm' : 'mm'}${r.modelUnit ? ` · 모형 단위 ${unitName(r.modelUnit)}` : ''}`;
+/** 결과 줄의 요약: 「삼각형 1,234 · 단위 mm · 모형 단위 cm」(모형 단위를 모르면 그 조각은 없다. GLB는 m — glTF 2.0. 모서리 선을 넣었으면 「모서리 n」도) */
+export function meshSummary(r: Pick<MeshFile, 'triangles' | 'modelUnit' | 'segments'> & Partial<Pick<MeshFile, 'name'>>): string {
+  const edges = r.segments ? ` · 모서리 ${fmtCount(r.segments)}` : '';
+  return `삼각형 ${fmtCount(r.triangles)}${edges} · 단위 ${r.name?.endsWith('.glb') ? 'm' : 'mm'}${r.modelUnit ? ` · 모형 단위 ${unitName(r.modelUnit)}` : ''}`;
 }
 
 /** 내려받을 파일의 MIME */

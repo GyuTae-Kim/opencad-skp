@@ -10,6 +10,7 @@
  * 다시 손질한 그림을 받는다(recolor — 29차, release.ts. 27·28차는 같은 파일을 해석 워커로 다시 풀었다).
  * SKP STL 변환 쪽(src/convert)은 같은 해석 워커에 삼각형 파일을 묻는다(MeshRequest — 장면 대신 STL·OBJ 바이트만 돌려받는다).
  */
+import type { IndexRange } from 'opencad-viewer3d';
 import type { Scene3d, Texture3d } from 'opencad-viewer3d/types';
 import type { SkpImages } from '../images';
 import type { SkpTextureInfo } from '../index';
@@ -112,8 +113,26 @@ export interface MeshRequest {
   format: MeshFormat;
   /** 541차: OBJ 그물 이름 머리·GLB 재질 이름(해석기가 붙인 「기본 재질」·「재질 N」)를 화면 언어로 — [기본 재질, 재질 {0} 틀]. 워커에는 사전이 없어 화면이 옮겨 보낸다(없으면 한국어 그대로) */
   names?: ObjNames;
+  /** 559차: 앱 화면에서 고른 범위(없으면 파일을 막 열었을 때 보이는 것 — STL 변환 쪽) */
+  scope?: MeshScope;
 }
-export type ObjNames = readonly [none: string, numbered: string];
+/** 해석기가 붙인 이름의 화면 언어 글. edges(559차): GLB 모서리 선 재질의 이름 */
+export type ObjNames = readonly [none: string, numbered: string, edges?: string | undefined];
+
+/** 넣을 항목(그물 차례, 모서리 묶음은 그물 수 + 차례)과 그 안의 삼각형·선분 구간(null = 전부) */
+export type SceneParts = [item: number, shown: IndexRange[] | null][];
+
+/** 559차: 앱 화면에서 고른 저장 범위(app/exportparts.ts). 워커는 같은 파일을 다시 해석해 그 장면의 이 구간만 적는다 */
+export interface MeshScope {
+  parts: SceneParts;
+  /** 카메라를 보는 그물에 실린 모서리(Mesh3d.edges)도 적는다 — GLB에 모서리 선을 넣을 때(다른 모서리는 parts의 묶음) */
+  edges?: boolean;
+  /** 범위 안에서 지금 보이지 않아 뺀 삼각형 수(MeshResult.hidden) */
+  hidden: number;
+  /** 화면 장면의 그물 수와 삼각형 수 — 다시 해석한 장면과 다르면 구간을 쓸 수 없다 */
+  meshes: number;
+  triangles: number;
+}
 
 /** 삼각형 파일 결과. STL·OBJ 좌표는 늘 mm, GLB는 m(장면 단위에서 바꾼다 — SketchUp 내부 단위는 인치) */
 export interface MeshResult {
@@ -139,6 +158,8 @@ export interface MeshResult {
   hidden?: number;
   /** 558차: 원근 무늬(사진 맞춤)가 있어 GLB의 무늬가 꼭짓점 사이에서 휜다. 없으면 없다 */
   bent?: boolean;
+  /** 559차: GLB에 넣은 모서리 선분 수(범위에 모서리가 있을 때만) */
+  segments?: number;
 }
 
 export type ParseResponse =

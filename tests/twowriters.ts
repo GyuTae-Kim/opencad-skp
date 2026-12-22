@@ -122,8 +122,8 @@ export interface Folder {
   children?: Folder[];
 }
 export interface Model {
-  /** texture.image: 무늬 그림 바이트(없으면 IMAGE — 520차 TIFF 무늬 시험) */
-  materials?: { name: string; rgb: V; opacity?: number; texture?: { file: string; width: number; height: number; avg: V; colorize?: 0 | 1; image?: Uint8Array }; attrs?: Dicts }[];
+  /** texture.image: 무늬 그림 바이트(없으면 IMAGE — 520차 TIFF 무늬 시험). pbr(559차): material.xml에 넣을 <mat:pbrMR> 글과 그 그림(2021 이후 꼴만 적는다) */
+  materials?: { name: string; rgb: V; opacity?: number; texture?: { file: string; width: number; height: number; avg: V; colorize?: 0 | 1; image?: Uint8Array }; attrs?: Dicts; pbr?: { xml: string; images: [string, Uint8Array][] } }[];
   layers?: { name: string; hidden?: boolean; color?: V; lineStyle?: string; attrs?: Dicts }[];
   activeLayer?: number;
   folders?: Folder[];
@@ -396,6 +396,7 @@ export function vffOf(m: Model): Uint8Array {
     materials: [
       ...mats.map((x): [string, string] => {
         let xml = materialXml(x.name, x.rgb, x.opacity === undefined ? 1 : 1 - x.opacity, x.opacity === undefined ? 0 : 1, !!x.texture, x.texture ? { file: x.texture.file, width: x.texture.width, height: x.texture.height, average: x.texture.avg, ...(x.texture.colorize !== undefined ? { colorizeType: x.texture.colorize } : {}) } : undefined);
+        if (x.pbr) xml = xml.replace('  </mat:material>', `${x.pbr.xml}  </mat:material>`);
         if (x.attrs) xml = xml.replace('</materialDocument>', `${attrXml(x.attrs)}</materialDocument>`);
         return [x.name, xml];
       }),
@@ -404,6 +405,7 @@ export function vffOf(m: Model): Uint8Array {
     extra: [
       ...(m.render ? [{ name: 'styles/스타일/style.xml', data: utf8(styleXml([])) }] : []),
       ...mats.flatMap((x) => (x.texture ? [{ name: `materials/${x.name}/${x.texture.file}`, data: x.texture.image ?? IMAGE }] : [])),
+      ...mats.flatMap((x) => (x.pbr?.images ?? []).map(([file, data]) => ({ name: `materials/${x.name}/${file}`, data }))),
     ],
   });
 }

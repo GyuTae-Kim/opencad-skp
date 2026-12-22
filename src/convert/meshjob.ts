@@ -21,8 +21,8 @@ import { HEAD_BYTES } from '../range';
 import { plainText } from '../app/filetext';
 import { fmtCount } from '../app/format';
 import { readReveal } from '../app/doc';
-import { openingMeshes } from '../app/tagnodes';
-import { sceneHasGeometry, type MeshFormat, type MeshResult, type ObjNames } from '../app/protocol';
+import { cutMeshes, openingMeshes, openingParts } from '../app/tagnodes';
+import { sceneHasGeometry, type MeshFormat, type MeshResult, type MeshScope, type ObjNames } from '../app/protocol';
 import { mmPerSceneUnit } from '../app/units';
 import { warningParts } from '../app/warntext';
 import { damageNotice, emptySceneNotice, unsupportedNotice } from '../worker/notice';
@@ -66,6 +66,16 @@ function hiddenTriangles(scene: Scene3d): number {
   return n;
 }
 
+/**
+ * 559차: 앱 화면에서 고른 범위는 화면에 있는 장면의 항목 차례로 적혀 있다. 같은 파일은 늘 같은 장면으로 해석되지만, 그 사이 파일이 바뀌었으면 다른 형상을 자르게 되므로 멈춘다
+ */
+export function checkScope(scene: Scene3d, scope: MeshScope | undefined): void {
+  if (scope && (scene.meshes.length !== scope.meshes || scene.meshes.reduce((n, m) => n + triCount(m), 0) !== scope.triangles)) throw new Error('파일이 연 뒤에 바뀌었습니다. 파일을 다시 연 다음 저장하세요.');
+}
+
+/** 해석기가 숨긴 형상·장면이 다시 보인 숨긴 개체의 그물에 붙인 이름 「갈래 · 재질 · 태그」 → 「재질 · 태그」(다른 그물은 그대로) */
+export const plainMeshName = (m: Mesh3d): string => (/^skp-(hidden|reveal)-/.test(m.id) ? (m.name ?? '').replace(/^.*? · /, '') : (m.name ?? ''));
+
 /** 결과 없이 끝나는 장면(옛 판·그릴 것 없음)의 답. 바꿀 수 있으면 null — GLB(glbjob.ts)와 함께 쓴다 */
 export function meshRefusal(scene: Scene3d, name: string): MeshResult | null {
   const modelUnit = modelUnitOf(scene);
@@ -76,26 +86,27 @@ export function meshRefusal(scene: Scene3d, name: string): MeshResult | null {
   return null;
 }
 
-/** 결과와 함께 넘길 알림: 일부만 읽은 파일의 알림, 해석기 경고 줄, 숨겨서 넣지 않은 수(GLB도 같다) */
-export function meshNotes(scene: Scene3d, name: string, notice = damageNotice(scene, name)): Pick<MeshResult, 'notice' | 'warnings' | 'hidden'> {
+/** 결과와 함께 넘길 알림: 일부만 읽은 파일의 알림, 해석기 경고 줄, 숨겨서 넣지 않은 수(GLB도 같다. scope가 있으면 화면이 센 수) */
+export function meshNotes(scene: Scene3d, name: string, scope?: MeshScope, notice = damageNotice(scene, name)): Pick<MeshResult, 'notice' | 'warnings' | 'hidden'> {
   // 525차: 해석기 경고 줄(정보 탭과 같은 warningParts 꼴) — 알림 글에 이미 든 줄(손상·한도 까닭)은 빼고
   const told = new Set(notice ? plainText(notice.text).split('\n') : []);
   const warnings = (scene.warnings ?? []).filter((w) => !told.has(w)).map(warningParts);
   // 547차: 숨겨 두어 빠진 것도 수로 알린다(전에는 숨긴 태그의 형상이 빠진 STL도 말없이 「완료」)
-  const hidden = hiddenTriangles(scene);
+  const hidden = scope ? scope.hidden : hiddenTriangles(scene);
   return { ...(notice ? { notice } : {}), ...(warnings.length ? { warnings } : {}), ...(hidden > 0 ? { hidden } : {}) };
 }
 
 /**
  * 장면 → STL·OBJ. 옛 판·그릴 것이 없는 장면은 앱 열기와 같은 알림만(빈 바이트), 보이는 삼각형이 없으면 빈 결과(triangles 0 — 화면이 「바꿀 면이 없습니다」).
- * progress(쓰기 단계)는 해석 몫(1 − WRITE_SHARE) 뒤에서 한 번. names: 화면 언어의 OBJ 이름 머리(objName)
+ * progress(쓰기 단계)는 해석 몫(1 − WRITE_SHARE) 뒤에서 한 번. names: 화면 언어의 OBJ 이름 머리(objName). scope: 앱 화면에서 고른 범위(559차 — 없으면 막 열었을 때 보이는 것)
  */
-export function sceneToMeshFile(scene: Scene3d, name: string, format: Exclude<MeshFormat, 'glb'>, progress: (fraction: number, stage: string) => void = () => {}, names?: ObjNames): MeshResult {
+export function sceneToMeshFile(scene: Scene3d, name: string, format: Exclude<MeshFormat, 'glb'>, progress: (fraction: number, stage: string) => void = () => {}, names?: ObjNames, scope?: MeshScope): MeshResult {
   const refused = meshRefusal(scene, name);
   if (refused) return refused;
   const modelUnit = modelUnitOf(scene);
   const base: Pick<MeshResult, 'modelUnit'> = modelUnit ? { modelUnit } : {};
-  const meshes: Mesh3d[] = openingMeshes(scene, false).filter((m) => triCount(m) > 0);
+  checkScope(scene, scope);
+  const meshes: Mesh3d[] = cutMeshes(scene, scope?.parts ?? openingParts(scene, false)).filter((m) => triCount(m) > 0);
   let triangles = 0;
   for (const m of meshes) triangles += triCount(m);
   if (!triangles) return { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0 };
@@ -113,9 +124,9 @@ export function sceneToMeshFile(scene: Scene3d, name: string, format: Exclude<Me
     }
   } else {
     // OBJ 글 → UTF-8(이름·재질·태그에 한글이 있을 수 있다). 옮길 버퍼가 바이트 길이와 꼭 맞게(남는 몫이 있으면 잘라 복사)
-    const named = names ? meshes.map((m) => ({ ...m, name: objName(m.name ?? '', names) })) : meshes;
+    const named = meshes.map((m) => ({ ...m, name: names ? objName(plainMeshName(m), names) : plainMeshName(m) }));
     const u = new TextEncoder().encode(meshesToObj(named, modelUnit ? `${head} - model units ${modelUnit}` : head, scale));
     data = u.byteLength === u.buffer.byteLength ? (u.buffer as ArrayBuffer) : u.slice().buffer;
   }
-  return { ...base, data, triangles, meshes: meshes.length, ...meshNotes(scene, name, notice) };
+  return { ...base, data, triangles, meshes: meshes.length, ...meshNotes(scene, name, scope, notice) };
 }

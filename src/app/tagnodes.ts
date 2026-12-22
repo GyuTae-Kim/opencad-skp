@@ -8,12 +8,13 @@ import type { IndexRange } from 'opencad-viewer3d';
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import { folderHidden, openingTags, readExtras, readReveal, tagHidden, type SkpDoc } from './doc';
 import { triangleCount } from './faces';
+import type { SceneParts } from './protocol';
 import { isSplit, mergeNodeRanges, nodePath, nodeRanges, nodeTag, readTree, subtractRanges } from './tree';
 
 type TagState = Pick<SkpDoc, 'scene' | 'tree' | 'tags' | 'tagFolders' | 'hiddenFolders' | 'hiddenTags' | 'annotationRuns' | 'lineIndex'>;
 
 /** 실제로 꺼진 태그 이름(태그 자신 또는 든 폴더) */
-const offTags = (d: TagState): Set<string> => new Set(d.tags.filter((t) => d.hiddenTags.has(t.name) || folderHidden(d, t.folder)).map((t) => t.name));
+export const offTags = (d: TagState): Set<string> => new Set(d.tags.filter((t) => d.hiddenTags.has(t.name) || folderHidden(d, t.folder)).map((t) => t.name));
 
 /** 항목(그물 차례, 모서리는 그물 수 + 차례)의 묶음 태그 */
 const groupOf = (d: TagState, item: number): string | undefined => (d.scene.meshes[item] ?? d.scene.lines[item - d.scene.meshes.length])?.group;
@@ -82,7 +83,12 @@ export function nodeEmpty(d: Pick<SkpDoc, 'scene' | 'tree'>, node: number, visib
  * 나누지 않은 깊은 그림은 그 삼각형만 빼므로, 구간을 버린 큰 나무(구간 200만 넘음)나 나무에 들지 못한 단계(노드 50만 넘음)의 그림은 남는다(508차 태그와 같은 한계)
  */
 export function openingMeshes(scene: Scene3d, images = true): Mesh3d[] {
-  return openingParts(scene, images).map(([item, shown]) => {
+  return cutMeshes(scene, openingParts(scene, images));
+}
+
+/** 그물의 그 구간만(559차 — 앱 화면에서 고른 범위도 이것으로 자른다). null = 그물 그대로 */
+export function cutMeshes(scene: Scene3d, parts: SceneParts): Mesh3d[] {
+  return parts.map(([item, shown]) => {
     const m = scene.meshes[item]!;
     if (!shown) return m;
     const indices: number[] = [];
@@ -92,7 +98,7 @@ export function openingMeshes(scene: Scene3d, images = true): Mesh3d[] {
 }
 
 /** 558차: openingMeshes의 판정만 — 보이는 그물의 차례(scene.meshes)와 보이는 삼각형 구간(null = 전부). GLB는 이것으로 나무 구간을 노드마다 나눈다 */
-export function openingParts(scene: Scene3d, images = true): [item: number, shown: IndexRange[] | null][] {
+export function openingParts(scene: Scene3d, images = true): SceneParts {
   const extras = readExtras(scene);
   const reveal = readReveal(scene);
   const t = readTree(scene);
@@ -113,7 +119,7 @@ export function openingParts(scene: Scene3d, images = true): [item: number, show
   if (!t || !nodes.size) return shown.map(([item]) => [item, null]);
   const top = topOff(d, offTags(d));
   const ranges = mergeNodeRanges(t, scene, [...nodes].filter((n) => !isSplit(t, n)));
-  return shown.flatMap(([item, m]): [number, IndexRange[] | null][] => {
+  return shown.flatMap(([item, m]): SceneParts => {
     const owner = t.itemOwner[item]!;
     if (owner >= 0 && (top[owner]! >= 0 || pic?.[owner])) return [];
     const hidden = ranges.get(item);

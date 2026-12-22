@@ -34,19 +34,23 @@ const SITE = /toBlob\(|convertToBlob\(|clipboard\.|execCommand\(|navigator\.shar
 const SITES: Record<string, number> = {
   // 문서 그림 주소 만들기(makeUrl)·그림 저장 상자 통계·전체 화면·문서 그림 주소 풀기, 유입 ④-2 공유용 HTML 통계(trackExport('html') — 내려받기는 exporter.ts downloadBlob),
   // 558차 컴포넌트 목록 CSV 통계(trackExport('csv') — 내려받기는 같은 downloadBlob)
-  'app/app.ts': 6,
+  // 559차 3D 파일 저장 통계(trackExport('stl'·'obj') — 내려받기는 같은 downloadBlob)
+  'app/app.ts': 7,
   // 클립보드 API 쓰기·숨긴 글 칸 execCommand
   'app/clipboard.ts': 2,
   // 문서 그림 주소를 만들다 던지면 만든 주소 풀기(259차)
   'app/doc.ts': 1,
   // 코어 toBlob·덧그림 SVG 주소 만들기·풀기·캔버스 toBlob·공유 되는지·내려받기 주소·이름·풀기·인쇄 주소·풀기·공유
   'app/exporter.ts': 11,
+  // 559차 3D 파일 저장 창: 공유 되는지·공유(거부 AbortError는 조용히, 그 밖은 알림 — 닫은 창이면 알리지 않음)
+  'app/exportmesh.ts': 2,
   // 견본 주소 만들기 되는지·만들기·앞 주소 풀기
   'app/release.ts': 3,
   // SKP STL 변환 쪽(convert/tool.ts): 내려받기 주소 만들기·4초 뒤 풀기(saveBlob — 앱 exporter.ts downloadBlob과 같은 길), 통계 하나(track — 파일 하나·ZIP이 함께, 558차)
   'convert/tool.ts': 3,
   // 558차 GLB 무늬를 PNG로(convertToBlob — 실패는 그 재질만 평균색 + 알림 줄, 메모리 부족은 그 파일 실패)
-  'convert/glbjob.ts': 1,
+  // 559차 거칠기·금속 그림을 한 장으로 묶기(convertToBlob — 실패는 그 그림만 빼고 알림 줄)
+  'convert/glbjob.ts': 2,
   // 워커 견본 PNG(convertToBlob — 실패는 견본 없음)
   'worker/textures.ts': 1,
 };

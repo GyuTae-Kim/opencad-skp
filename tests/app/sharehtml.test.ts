@@ -6,7 +6,7 @@
  * (ㄴ) 공유 조각(sharehtml.ts): 이름 = 원본 이름 + .html, 품은 바이트 = 원본 그대로(압축 없는 꼴로 풀어 견줌), 머리 줄 언어 = 화면 언어,
  *     빈 파일·200 MB 넘음(원본을 쥐지 않은 문서)은 사전 까닭 글, 그 밖은 null(앱의 저장 실패 글)
  * (ㄷ) 실제 앱(SkpViewerApp.mount — 해석 워커·뷰어 없이 문서를 앱 자리에 넣음): saveShareHtml이 조각을 받아 원본 그대로를 내려받고, 한도 넘음은 알림,
- *     연 원본을 쥐는 한도는 공용 한도와 같고(app.ts SHARE_KEEP_BYTES) 열기가 문서에 원본을 둔다(소스 글), 저장을 마치면 방문 통계 html(소스 글).
+ *     열기가 크기와 상관없이 문서에 원본을 둔다(소스 글 — 559차), 저장을 마치면 방문 통계 html(소스 글)
  * 내려받기는 a.click·URL.createObjectURL을 가로채 Blob을 읽는다(실제 내려받기 없음). 파일 끝에 가로챈 것·전역 가짜를 되돌린다(공용 규칙 18·19번).
  */
 import { readFileSync } from 'node:fs';
@@ -178,11 +178,25 @@ describe('유입 ④-2 (ㄷ) 실제 앱 — 저장·한도 넘음 알림·소스
     a.doc = null;
   });
 
-  it('소스 글: 연 원본을 쥐는 한도는 공용 한도와 같고 열기가 문서에 원본을 두며, 공유 조각은 누를 때 받고 저장을 마치면 방문 통계 html', () => {
+  it('559차: 원본을 쥔 200 MB 넘는 문서도 공유용 HTML은 한도 넘음 알림(원본은 「3D 파일 저장」이 쓰므로 크기와 상관없이 쥔다)', async () => {
+    saved.length = 0;
+    const big = sampleDoc();
+    const source = new Blob([BYTES as BlobPart]);
+    // 실제로 200 MB를 만들지 않는다: 크기만 큰 Blob 흉내
+    Object.defineProperty(source, 'size', { value: SHARE_HTML_MAX_BYTES + 1 });
+    big.source = source;
+    big.size = source.size;
+    a.doc = big;
+    a.saveShareHtml();
+    await vi.waitFor(() => expect(notice()[0]).toBe(true), { timeout: 5_000, interval: 5 });
+    expect([notice(), saved]).toEqual([[true, '공유용 HTML을 저장하지 못했습니다', '200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다.'], []]);
+    a.closeNotice();
+    a.doc = null;
+  });
+
+  it('소스 글: 열기가 크기를 가리지 않고 문서에 원본을 두며(559차), 공유 조각은 누를 때 받고 저장을 마치면 방문 통계 html', () => {
     const app = read('app/app.ts');
-    const keep = /const SHARE_KEEP_BYTES = (\d+) \* (\d+) \* (\d+);/.exec(app);
-    expect(keep && Number(keep[1]) * Number(keep[2]) * Number(keep[3])).toBe(SHARE_HTML_MAX_BYTES);
-    expect(app).toContain('if (size <= SHARE_KEEP_BYTES) doc.source = file;');
+    expect(app).toMatch(/\n {6}doc\.source = file;\n/);
     expect(app).toContain("void import('./sharehtml')");
     expect(app).toMatch(/await m\.saveShareHtml\(d\.name, d\.source, d\.size\);\n\s*trackExport\('html'\);/);
     // 첫 화면 JS에 공유 모듈을 넣지 않는다(정적 가져오기 0 — 요소 원문 약 30 KB)

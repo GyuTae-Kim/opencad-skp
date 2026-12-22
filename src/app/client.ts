@@ -9,7 +9,7 @@
  * 삼각형 파일(mesh — SKP STL 변환 쪽): 파일을 넘기면 워커가 앱 열기와 같은 길로 해석해 STL·OBJ·GLB 바이트만 돌려준다(장면·지문은 오지 않는다).
  * 취소·워커 멈춤·오류는 열기와 같은 길이다(보내기도 open과 한 길 — send).
  */
-import type { DeferNotice, MeshFormat, MeshRequest, MeshResult, ObjNames, ParseRequest, ParseResponse, ParseResult, PrintRequest } from './protocol';
+import type { DeferNotice, MeshFormat, MeshRequest, MeshResult, MeshScope, ObjNames, ParseRequest, ParseResponse, ParseResult, PrintRequest } from './protocol';
 
 interface Pending {
   /** 열기(open)는 ParseResult, 삼각형 파일(mesh)은 MeshResult */
@@ -48,10 +48,10 @@ export class ParseClient {
 
   /**
    * 파일 하나를 해석해 워커 안에서 STL(이진)·OBJ·GLB 바이트로(SKP STL 변환 쪽 — Blob은 복사 없이 넘어간다). 장면·지문은 넘어오지 않고 워커에도 남지 않는다.
-   * 오류·취소·워커 멈춤은 open과 같은 길(cancel·dispose가 이 요청도 실패로 끝낸다)
+   * 오류·취소·워커 멈춤은 open과 같은 길(cancel·dispose가 이 요청도 실패로 끝낸다). scope: 앱 화면에서 고른 범위(559차)
    */
-  mesh(name: string, file: Blob, format: MeshFormat, progress?: (fraction: number, stage: string) => void, names?: ObjNames): Promise<MeshResult> {
-    return this.send<MeshResult>({ type: 'mesh', name, file, format, ...(names ? { names } : {}) }, progress);
+  mesh(name: string, file: Blob, format: MeshFormat, progress?: (fraction: number, stage: string) => void, names?: ObjNames, scope?: MeshScope): Promise<MeshResult> {
+    return this.send<MeshResult>({ type: 'mesh', name, file, format, ...(names ? { names } : {}), ...(scope ? { scope } : {}) }, progress);
   }
 
   /** 파일을 넘기는 요청 하나(열기·삼각형 파일). after: 보낸 뒤 그 워커에 할 일(열기의 놓기 조각 알림) */

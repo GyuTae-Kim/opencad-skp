@@ -516,9 +516,12 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
       { from: '  open(): void {', to: null, row: 'C2', parts: { C: 5 } },
     ],
   },
+  // 559차: 3D 파일 저장 창(열 때마다 새 상자 — 라디오·체크 change·단추·닫기 click·상자 keydown, 닫으면 상자째 떼어짐)
+  'app/exportmesh.ts': { slices: [], rest: { row: 'C2', parts: { C: 5 } } },
   'app/flash.ts': { slices: [{ from: '  constructor(el: HTMLElement) {', to: '  show(text: string', row: 'B4·A10·A18', parts: { B: 2, A: 2 } }] },
   // 유입 ④-1: 정보 탭 파일 절 「링크 복사」 click(탭을 다시 그리면 단추째 바뀜) 22 → 23. 유입 ④-2: 「공유용 HTML로 저장」 click 23 → 24
-  'app/infotab.ts': { slices: [], rest: { row: 'C3', parts: { C: 25 } } },
+  // 559차: 「3D 파일 저장…」 click 25 → 26
+  'app/infotab.ts': { slices: [], rest: { row: 'C3', parts: { C: 26 } } },
   'app/joystick.ts': { slices: [], rest: { row: 'B5·A19', parts: { B: 5, A: 1 } } },
   'app/kbd.ts': { slices: [{ from: 'export function closeOutside(', to: 'export function setRange(', row: 'A11·A12', parts: { A: 2 } }] },
   'app/measure.ts': {
@@ -532,7 +535,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
       { from: 'function capture<', to: null, row: 'B8', parts: { B: 1 } },
     ],
   },
-  'app/panel.ts': { slices: [{ from: '  constructor(private readonly host: PanelHost) {', to: '  show(d: SkpDoc | null): void {', row: 'B7', parts: { B: 2 } }], rest: { row: 'C4', parts: { C: 15 } } },
+  // 559차: 재질 탭 「CSV 받기」 click 15 → 16
+  'app/panel.ts': { slices: [{ from: '  constructor(private readonly host: PanelHost) {', to: '  show(d: SkpDoc | null): void {', row: 'B7', parts: { B: 2 } }], rest: { row: 'C4', parts: { C: 16 } } },
   'app/picklist.ts': {
     slices: [
       { from: '  constructor(', to: '  get enabled(): boolean {', row: 'B10', parts: { B: 7 } },
@@ -611,7 +615,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 유입 ④-2 공유용 HTML: 셈 밖 +1(C3 정보 탭 단추) — 184
     // 508차 뷰 큐브 누름 듣기를 보기 바탕 것에 합침: 오래 사는 칸 −1(B2)
     // 558차 컴포넌트 목록 CSV: 셈 밖 +1(C3 구성 탭 단추)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 83, 80, 185]);
+    // 559차 3D 파일 저장: 셈 밖 +7(C2 창 5·C3 정보 탭 단추 1·C4 재질 탭 단추 1)
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 83, 87, 192]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

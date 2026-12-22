@@ -4,13 +4,14 @@
  * (ㄱ) 정의마다 놓인 수(겹친 그룹·컴포넌트 안에 든 것까지)·크기·태그·재질을 손셈과 견준다 — 거울은 같은 크기, 배율을 달리 놓은 것·숨긴 것은 줄을 나누고, 줄을 모두 더하면 표의 개수
  * (ㄴ) CSV를 작은 읽개(RFC 4180)로 다시 풀어 견준다 — BOM, 따옴표·쉼표·줄 바꿈이 든 이름, 수식으로 읽힐 이름, 단위, 독일어 화면의 `;`와 소수점 쉼표
  * (ㄷ) 화면: 단추를 누르면 내려받기 하나, 정의를 고르면 선택 탭에 크기·태그·재질
+ * (ㄹ) 559차: 재질 목록 CSV — 재질마다 앞면·뒷면의 면 수와 넓이를 손셈과
  * 모형은 두 파일 꼴(2021 이후·2020 이하 — tests/twowriters)로 메모리에서 만든다.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { renderEntity } from '../../src/app/infotab';
 import { partRows } from '../../src/app/parts';
-import { partsCsv, partsName } from '../../src/app/partscsv';
+import { materialsCsv, materialsName, partsCsv, partsName } from '../../src/app/partscsv';
 import { Panel, loadPanelTabs, type PanelHost, type TabPanel } from '../../src/app/panel';
 import { treeDefinitionCounts } from '../../src/app/tree';
 import { DEFAULT_UNITS } from '../../src/app/units';
@@ -194,9 +195,93 @@ describe('558차: 화면', () => {
       return [...document.querySelectorAll('button')].find((b) => b.textContent === 'CSV 받기');
     };
     expect(button({})).toBeUndefined();
-    const b = button({ saveParts: (rows) => void saved.push(rows().length) })!;
+    const b = button({ saveParts: (rows) => void saved.push(rows!().length) })!;
     expect(saved).toEqual([]);
     b.click();
     expect(saved).toEqual([8]);
+  });
+});
+
+describe('559차: 재질 목록 CSV', () => {
+  /** 가로 w · 세로 h 판(인치)과 앞·뒷면 재질, 자리 x */
+  const plate = (x: number, w: number, h: number, mat?: number, back?: number, hidden = false): Ents => ({ pts: [[x, 0, 0], [x + w, 0, 0], [x + w, h, 0], [x, h, 0]], faces: [{ loops: [[0, 1, 2, 3]], mat, back, hidden }] });
+  const join = (...list: Ents[]): Ents => {
+    const pts: V[] = [];
+    const faces = list.flatMap((e) => {
+      const n = pts.length;
+      pts.push(...e.pts!);
+      return e.faces!.map((f) => ({ ...f, loops: f.loops.map((l) => l.map((i) => i + n)) }));
+    });
+    return { pts, faces };
+  };
+  /** 0 나무 · 1 =빨강 · 2 유리 · 3 안 쓴 재질 */
+  const PAINT: Model = {
+    materials: [{ name: '나무', rgb: [150, 100, 50] }, { name: '=빨강', rgb: [200, 0, 0] }, { name: '유리', rgb: [0, 0, 200], opacity: 0.5 }, { name: '안 씀', rgb: [9, 9, 9] }],
+    layers: [{ name: 'Layer0' }, { name: '끔', hidden: true }],
+    defs: [
+      { name: '판', kind: 'component', ents: plate(0, 6, 1) },
+      { name: '앞만', kind: 'component', ents: plate(0, 5, 2, 0) },
+    ],
+    root: {
+      ...join(plate(0, 10, 10, 0, 1), plate(20, 4, 5, 0, 0), plate(40, 3, 3, undefined, 1), plate(60, 7, 7, 0, 0, true), plate(80, 2, 2)),
+      insts: [
+        // 물려받은 재질 + 가로 2배·세로 3배: 앞뒤 모두 유리 36
+        { kind: 'component', def: 0, m: [2, 0, 0, 0, 3, 0, 0, 0, 1, 0, 50, 0, 1], mat: 2 },
+        // 거울로 놓은 것: 앞뒤 모두 빨강 6
+        { kind: 'component', def: 0, m: [-1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 60, 0, 1], mat: 1 },
+        // 꺼 둔 태그: 칠하지 않은 6
+        { kind: 'component', def: 0, m: at(0, 70), layer: 1 },
+        // 앞은 제 재질(나무), 뒤만 물려받은 빨강 — 가로 2배 20
+        { kind: 'component', def: 1, m: [2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 80, 0, 1], mat: 1 },
+      ],
+    },
+  };
+  const units = (lengthUnit: 'inch' | 'm') => ({ ...DEFAULT_UNITS, lengthUnit, lengthFormat: 'decimal' as const });
+
+  it.each(FORMATS)('%s: 앞면·뒷면의 면 수와 넓이가 손셈과 같다 — 물려받은 재질·앞뒤에 같은 재질·늘린 배율·거울·꺼 둔 태그는 세고 숨긴 면은 빼며, 쓰지 않은 재질은 0', (format) => {
+    const d = docOf(PAINT, format);
+    const [head, ...rows] = readCsv(materialsCsv({ ...d, units: units('inch') }, 'ko'));
+    expect(head).toEqual(['재질', '앞면 수', '앞면 넓이', '뒷면 수', '뒷면 넓이', '단위']);
+    const unused = d.materials.filter((m) => m.name === '안 씀').map(() => ['안 씀', '0', '0', '0', '0', 'in²']);
+    expect([...rows].sort((a, b) => (a[0]! < b[0]! ? -1 : 1))).toEqual(
+      [
+        ["'=빨강", '1', '6', '4', '135', 'in²'],
+        ['기본 재질', '3', '19', '', '', 'in²'],
+        ['나무', '3', '140', '1', '20', 'in²'],
+        ...unused,
+        ['유리', '1', '36', '1', '36', 'in²'],
+      ].sort((a, b) => (a[0]! < b[0]! ? -1 : 1)),
+    );
+    // 줄 차례는 재질 탭과 같다
+    expect(rows.map((r) => r[0]!.replace(/^'/, ''))).toEqual(d.materials.map((m) => m.name));
+    // 재질 탭·선택 탭의 넓이(뒷면에만 칠한 면까지 한 번씩)는 전과 같다: 나무 140, 빨강 = 앞 6 + 뒷면에만 100 + 9 + 20
+    const area = (name: string): number => d.materials.find((m) => m.name === name)!.area!;
+    expect(area('나무')).toBeCloseTo(140, 6);
+    expect(area('=빨강')).toBeCloseTo(135, 6);
+  });
+
+  it('미터 문서는 m²로(작은 면도 0이 되지 않는 자리까지), 소수점이 쉼표인 언어는 ;로 나눈다', () => {
+    const d = docOf(PAINT, 'vff');
+    const row = (lang: string, sep?: string): string[] => readCsv(materialsCsv({ ...d, units: units('m') }, lang), sep).find((r) => r[0] === '유리')!;
+    // 36 in² = 36 × 0.0254² m²
+    expect(row('en')).toEqual(['유리', '1', '0.02322576', '1', '0.02322576', 'm²']);
+    expect(row('de', ';')).toEqual(['유리', '1', '0,02322576', '1', '0,02322576', 'm²']);
+    expect(materialsName('부엌.장.skp')).toBe('부엌.장-materials.csv');
+  });
+
+  it('재질 탭의 「CSV 받기」는 재질 목록을 부르고, 부를 곳이 없으면 단추도 없다', async () => {
+    await loadPanelTabs();
+    const d = docOf(PAINT, 'vff');
+    const calls: unknown[] = [];
+    const button = (host: Partial<PanelHost>): HTMLButtonElement | undefined => {
+      const p = new Panel({ select() {}, setPickMode() {}, measureLogList: [], measureHint: null, measuring: false, isolated: false, ...host } as unknown as PanelHost);
+      document.body.replaceChildren(p.el);
+      p.show(d);
+      document.getElementById('ptab-tags')!.click();
+      return [...document.querySelectorAll('button')].find((b) => b.textContent === 'CSV 받기');
+    };
+    expect(button({})).toBeUndefined();
+    button({ saveParts: (rows) => void calls.push(rows) })!.click();
+    expect(calls).toEqual([null]);
   });
 });

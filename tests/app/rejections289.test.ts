@@ -77,7 +77,8 @@ const VOID_SITES: Record<string, How> = {
   'app.ts loadRelease': { n: 1, near: /\(\) => undefined,/ },
   // P9·P13·P14 치수 끝 표시·그림 저장·바로 가기 조각. 유입 ④-2 +1: 공유용 HTML 조각(받지 못하면 loadFailed — 만들기·저장 실패는 그 안 try의 알림).
   // 유입 ⑤ +1: 위챗 알림 띠 조각(위챗 안에서만 — 받지 못하면 띠 없이). 558차 +1: 컴포넌트 목록 CSV 조각(받지 못하면 loadFailed)
-  'app.ts import': { n: 6, near: /\(\) => undefined,|\(e: unknown\) => this\.loadFailed\(/ },
+  // 559차 +1: 3D 파일 저장 창 조각(받지 못하면 loadFailed)
+  'app.ts import': { n: 7, near: /\(\) => undefined,|\(e: unknown\) => this\.loadFailed\(/ },
   // P10 파일 지문(풀기만)
   'app.ts res.print?.then': { n: 1, near: /then\(letGo, letGo\)/ },
   // P11 복사(클립보드 API·숨긴 글 칸 둘 다 try — 실패 false). 유입 ④-1: 정보 탭 「링크 복사」(copyLink) +1
@@ -91,6 +92,8 @@ const VOID_SITES: Record<string, How> = {
   'app.ts document.documentElement.requestFullscreen?.': { n: 1, near: CATCH_NONE },
   // P16 그림 저장·공유·인쇄 버튼(run의 try·catch·finally)
   'exporter.ts run': { n: 1, inner: [['src/app/exporter.ts', 'run', /\} catch \(e\) \{[\s\S]*\} finally \{/]] },
+  // 559차 3D 파일 저장·공유 버튼(만들기·공유의 try·catch — 실패는 알림, 닫은 창이면 버림)
+  'exportmesh.ts run': { n: 2, inner: [['src/app/exportmesh.ts', 'run', /maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*navigator\.share\([\s\S]*\} catch \(e\) \{/]] },
   // P17 속성 사전 칸 조각
   'infotab.ts loadAttrView': { n: 1, near: /\.then\(put, fail\)/ },
   // P28 주소 인자 열기·P2 설치 앱 파일·P30 서비스 워커·P27 번역층. 485차 +1: 열린 설치 앱에 링크로 온 주소(launchTargets — 같은 launch의 거절 받는 꼴)

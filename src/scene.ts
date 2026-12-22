@@ -1236,6 +1236,8 @@ export interface SkpMaterialStat {
   backFaces?: number;
   /** 그린 면 넓이 합(세계, 장면 단위²) — 545차부터 backFaces의 면까지(면마다 한 번) */
   area: number;
+  /** 559차: 뒷면이 이 재질인 면의 수와 넓이(앞면도 같은 재질인 면까지)와, 앞면이 이 재질인 면의 넓이 — 뒷면에 쓴 재질만(없으면 앞면 넓이 = area) */
+  sides?: { back: number; backArea: number; frontArea: number };
   meshIds: string[];
   /**
    * meshIds 가운데 이 재질이 뒷면에만 칠해진 그물(앞면은 다른 재질 — 있을 때만). 517차: 화면은 면 고르기의 「재질」(앞면)·「뒷면 재질」을 이것으로 가른다
@@ -2253,6 +2255,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     bk.area += area;
     return area;
   };
+  /** 559차: 재질 번호 → 뒷면이 그 재질인 보통 면의 수·넓이 */
+  const backUse = new Map<number, [number, number]>();
   /** 놓인 곡선 번호: 배치마다 그 정의의 곡선 수 × 2만큼 새 번호를 쓴다(같은 정의를 여러 번 놓아도 곡선마다 따로 — 홀짝은 LineBatch.curve 그대로) */
   let curveSerial = 0;
   const curveBase = new Map<SkpEntities, number>();
@@ -3021,6 +3025,13 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         continue;
       }
       const area = appendFaces(faceBucket(slot, 0, layer, matOf(b), farCell(b.pos, m), closedHere, backOf(b), bb, cap), b, m, node, L);
+      // 559차: 뒷면에 칠한(또는 물려받은) 재질 — 묶음의 뒷면(bk.back)은 앞과 같으면 비므로 여기서 센다
+      const under = b.back >= 0 ? b.back : inhMat;
+      if (under !== undefined) {
+        const u = backUse.get(under);
+        if (u) (u[0] += b.faces), (u[1] += area);
+        else backUse.set(under, [b.faces, area]);
+      }
       if (node >= 0) {
         ownFaces![node]! += b.faces;
         ownArea![node]! += area;
@@ -3172,6 +3183,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   for (const name of model.layers.values()) tagStat(name);
   for (const [tag, n] of bbEdgeCount) tagStat(tag).edges += n;
   const matStats = new Map<string, SkpMaterialStat>();
+  /** 뒷면에만 칠한 면의 넓이(area에 든 몫) */
+  const backOnly = new Map<SkpMaterialStat, number>();
   const matStatOf = (name: string, stored: string | undefined, color: Rgba): SkpMaterialStat => {
     let ms = matStats.get(name);
     if (!ms) {
@@ -3340,11 +3353,17 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         (bs.backMeshIds ??= []).push(mesh.id);
         // 545차: 넓이도 뒷면에 칠한 면까지(「면」 + 「뒷면」 = 강조하는 면과 같은 면들의 넓이 — 전에는 앞면만이라 뒷면에만 쓴 재질은 넓이 줄이 없었다)
         bs.area += bk.area;
+        backOnly.set(bs, (backOnly.get(bs) ?? 0) + bk.area);
       }
     }
     const ss = slotStat(bk.slot);
     ss.faces += bk.faces;
     ss.area += bk.area;
+  }
+  // 뒷면에 쓴 재질: 앞면 넓이 = 넓이 합 − 뒷면에만 칠한 넓이
+  for (const [id, [back, backArea]] of backUse) {
+    const ms = matStats.get(matLabel(id));
+    if (ms) ms.sides = { back, backArea, frontArea: ms.area - (backOnly.get(ms) ?? 0) };
   }
   // 장면이 다시 보이는 숨김 인스턴스의 보통 색 그림(통계에는 넣지 않는다). 516차부터 노드마다 따로 그물을 두지 않고 (태그, 재질…) 묶음 하나에 모아
   // 노드 몫은 나무 구간으로 가르고, meta.revealItems에는 노드마다 그 구간이 든 항목 id를 적는다(여러 노드가 한 항목을 함께 쓴다)

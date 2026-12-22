@@ -195,17 +195,25 @@ const TRAP: Record<number, Row> = {
     exit: '가두기(Esc·닫기)',
     code: /^\s*for \(const el of back\) el\.removeAttribute\('inert'\);$/,
   },
+  // 559차: 3D 파일 저장 창 — 그림 저장 창(13)과 같은 비모달
+  24: {
+    group: 'modal',
+    what: '3D 파일 저장 창(aria-modal=false — 비모달)',
+    key: 'Esc — 창 안에서 닫고 연 곳으로(Tab은 가두지 않음)',
+    exit: '보통 키',
+    code: /'aria-modal': 'false' \},$/,
+  },
 };
 
 /** src의 자리 — 무리 → 파일(src 기준) → 표 줄(파일 안 차례) */
 const FILES: Record<Group, Record<string, number[]>> = {
   tab: { 'app/kbd.ts': [1], 'app/keypick.ts': [2], 'app/measure.ts': [3, 4], 'app/picklist.ts': [5], 'app/shortcuts.ts': [6] },
   focus: { 'app/flash.ts': [7], 'app/infotab.ts': [8], 'app/kbd.ts': [9, 10], 'app/measure.ts': [11, 19], 'app/vcb.ts': [12] },
-  modal: { 'app/exporter.ts': [13], 'app/keys.ts': [14], 'app/openurl.ts': [20, 21, 22, 23], 'app/shortcuts.ts': [15, 16, 17, 18] },
+  modal: { 'app/exporter.ts': [13], 'app/exportmesh.ts': [24], 'app/keys.ts': [14], 'app/openurl.ts': [20, 21, 22, 23], 'app/shortcuts.ts': [15, 16, 17, 18] },
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 23 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 24 }, (_, i) => i + 1);
 /** (ㄱ) Tab 키와 견주는 글(따옴표·백틱 안 Tab — 견줌·case·괄호 인수). 바로 가기 안내 자료의 `['Tab', …]`(키를 받지 않음)는 잡지 않는다 */
 const TAB = /(?:[!=]==?\s*|case\s+|\()(['"`])Tab\1|(['"`])Tab\2\s*(?:\)|[!=]==?)/;
 /** (ㄴ) 초점 사건 글 */
@@ -258,14 +266,15 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     // 셈: 자리 19(Tab 6·초점 사건 7·모달·inert 6 — 285차 측정값 칸 focusin 하나) = 통과 18·셈 밖 1·실패 0 — 보통 키 4·다른 키(안내 있음) 3·가두기 5·초점 그대로 6
     const rows = Object.values(TRAP);
     // 유입 ④-1: 파일 주소 창 모달 넷(20~23) — 자리 23 = 통과 22·셈 밖 1, 가두기 9
-    expect((['tab', 'focus', 'modal'] as const).map((g) => rows.filter((r) => r.group === g).length)).toEqual([6, 7, 10]);
-    expect([rows.filter((r) => r.exit).length, rows.filter((r) => r.out).length]).toEqual([22, 1]);
+    // 559차: 3D 파일 저장 창(24) — 자리 24 = 통과 23·셈 밖 1, 보통 키 5
+    expect((['tab', 'focus', 'modal'] as const).map((g) => rows.filter((r) => r.group === g).length)).toEqual([6, 7, 11]);
+    expect([rows.filter((r) => r.exit).length, rows.filter((r) => r.out).length]).toEqual([23, 1]);
     const by = (x: Exit): number[] =>
       Object.entries(TRAP)
         .filter(([, r]) => r.exit === x)
         .map(([n]) => Number(n));
     expect([by('보통 키'), by('다른 키(안내 있음)'), by('가두기(Esc·닫기)'), by('초점 그대로')]).toEqual([
-      [1, 5, 13, 14],
+      [1, 5, 13, 14, 24],
       [2, 3, 4],
       [6, 15, 16, 17, 18, 20, 21, 22, 23],
       [7, 8, 9, 11, 12, 19],
