@@ -110,6 +110,9 @@ describe('그림 내보내기 셈', () => {
     const cut = (ground?: string): unknown[] => labelOps([p(0, { gap }), p(1, { gap })], items, undefined, undefined, ground).map((o) => o.gap);
     expect(cut('#212830')).toEqual([{ ...gap, color: '#212830' }, { ...gap, color: '#212830' }]);
     expect(cut()).toEqual([{ ...gap, color: '#ffffff' }, { ...gap, color: '#262626' }]);
+    // 554차: 그림에서 고른 색(선 방향 차례)은 토막과 함께 넘어간다
+    const tint = ['rgb(1, 2, 3)', 'rgb(4, 5, 6)'];
+    expect(labelOps([p(0, { gap: { ...gap, tint } })], items)[0]!.gap).toEqual({ ...gap, tint, color: '#ffffff' });
     expect(labelBoxOrigin('center', 10, 4)).toEqual([-5, -2]);
     expect(labelBoxOrigin('right', 10, 4)).toEqual([0, -2]);
     expect(labelBoxOrigin('left', 10, 4)).toEqual([-10, -2]);

@@ -6,7 +6,7 @@
  * 저장(내려받기)·공유(Web Share, 파일을 받는 브라우저만)·인쇄(인쇄 전용 쪽에 그림 한 장)를 고르는 작은 창도 여기에 있다.
  */
 import type { Viewer3d } from 'opencad-viewer3d';
-import type { AnnotationLabels } from './annotations';
+import { gapStrip, pictureTints, type AnnotationLabels, type Placement } from './annotations';
 import { h, icon } from './dom';
 import { closeWatch, focusIfLost } from './kbd';
 import { GAP_LINE_PX, exportFileName, exportSizes, labelBoxOrigin, labelOps, unmatte, type ExportSize, type LabelOp } from './exportimage';
@@ -128,8 +128,19 @@ function drawLabels(g: CanvasRenderingContext2D, ops: readonly LabelOp[], scale:
       g.save();
       g.translate(ox + w / 2 + op.gap.x, oy + hh / 2 + op.gap.y);
       g.rotate((op.gap.angle * Math.PI) / 180);
-      g.fillStyle = op.gap.color;
-      g.fillRect(-op.gap.w / 2, -GAP_LINE_PX / 2, op.gap.w, GAP_LINE_PX);
+      const { w: len, color, tint } = op.gap;
+      if (tint) {
+        // 554차: 선 옆 그림의 색으로. 비치는 자리가 있으면(투명 배경) 먼저 비운다 — 모두 불투명하면 덮기만 한다(비우면 기운 토막의 가장자리가 옅게 비친다)
+        if (tint.some((t) => t.startsWith('rgba'))) {
+          g.globalCompositeOperation = 'destination-out';
+          g.fillRect(-len / 2, -GAP_LINE_PX / 2, len, GAP_LINE_PX);
+          g.globalCompositeOperation = 'source-over';
+        }
+        const grad = g.createLinearGradient(-len / 2, 0, len / 2, 0);
+        tint.forEach((t, i) => grad.addColorStop(i / (tint.length - 1), t));
+        g.fillStyle = grad;
+      } else g.fillStyle = color;
+      g.fillRect(-len / 2, -GAP_LINE_PX / 2, len, GAP_LINE_PX);
       g.restore();
     }
     g.lineJoin = 'round';
@@ -216,6 +227,20 @@ function appFont(): string | undefined {
   return getComputedStyle(document.documentElement).getPropertyValue('--font').trim() || undefined;
 }
 
+/** 554차: 저장할 그림(덧그림을 얹기 전)에서 치수선을 끊는 토막의 색을 다시 고른 배치 — 카메라가 움직이는 동안이나 투명 배경에서도 그 그림의 색으로 */
+function tinted(list: readonly Placement[], c: HTMLCanvasElement, w: number, h: number, clear: boolean): Placement[] {
+  const cut = list.flatMap((p) => (p.gap ? [gapStrip(p, p.gap)] : []));
+  if (!cut.length) return [...list];
+  const tints = pictureTints(c, cut, w, h, clear);
+  let k = 0;
+  return list.map((p) => {
+    if (!p.gap) return p;
+    const { tint: _, ...gap } = p.gap;
+    const tint = tints[k++];
+    return { ...p, gap: tint ? { ...gap, tint } : gap };
+  });
+}
+
 /** 내보낼 그림(PNG Blob) */
 export async function renderExport(ctx: ExportContext, o: ExportOptions): Promise<Blob> {
   const c = await viewerCanvas(ctx, o);
@@ -226,6 +251,7 @@ export async function renderExport(ctx: ExportContext, o: ExportOptions): Promis
   const family = appFont();
   if (o.overlays) {
     const g = c.getContext('2d')!;
+    const placed = ctx.labels && tinted(ctx.labels.placements, c, cssW, cssH, o.transparent);
     if (ctx.overlay) {
       try {
         await drawOverlaySvg(g, ctx.overlay.svg, cssW, cssH, scale);
@@ -233,7 +259,7 @@ export async function renderExport(ctx: ExportContext, o: ExportOptions): Promis
         /* SVG를 그림으로 못 바꾸는 브라우저: 선은 빼고 글만 */
       }
     }
-    if (ctx.labels) drawLabels(g, labelOps(ctx.labels.placements, ctx.labels.itemList, undefined, family, o.transparent ? '' : ctx.labels.ground), scale);
+    if (ctx.labels) drawLabels(g, labelOps(placed!, ctx.labels.itemList, undefined, family, o.transparent ? '' : ctx.labels.ground), scale);
     // 측정 결과 글은 덧그림 층 안, 툴팁은 그 층 바로 뒤 형제 칸(aria-hidden 밖 — 168차)이라 둘을 담은 3D 보기 칸에서 찾는다
     if (ctx.overlay) drawMeasureBoxes(g, ctx.overlay.el.parentElement ?? ctx.overlay.labels, canvas.getBoundingClientRect(), scale);
   } else {

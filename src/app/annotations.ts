@@ -199,11 +199,15 @@ export interface LineGap {
   y: number;
   w: number;
   angle: number;
+  /** 554차: 선 바로 옆 3D 그림의 색(선 방향 차례 — stripTints). 아직 고르지 않았으면 없다(바탕 색·글 테 색으로 그린다) */
+  tint?: string[];
 }
 
 /** 글 상자 밖으로 더 끊는 길이·선 끝에 남기는 길이(끝 표시 자리 — dimmarks.ts MARK_PX) */
 const GAP_PAD_PX = 2;
 const GAP_END_PX = 10;
+/** 554차: 치수선 아래에 놓는 글을 더 내리는 길이(글 크기의 배수) — 글 상자의 윗변은 글자에 바짝 붙어, 전에는 선 위의 글과 달리 글자 머리가 선에 닿았다 */
+const BELOW_EM = 0.2;
 
 export const DEFAULT_FILTER: Readonly<AnnotationFilter> = Object.freeze({
   texts: true,
@@ -570,6 +574,110 @@ function gapOf(run: { ux: number; uy: number; back: number; ahead: number }, x: 
   return { x: px + ux * m, y: py + uy * m, w: t1 - t0, angle: a };
 }
 
+/** 토막 색을 고르는 자리: 치수선에서 떨어진 거리(CSS 화소 — 1화소 선과 그 부드러운 가장자리를 지나지 않게)·줄 수와 선 방향으로 고르는 색 수 */
+const TINT_OFF_PX = 4;
+const TINT_ROWS = 3;
+const TINT_STOPS = 5;
+/** 무늬 그림이 풀리기를 기다려 다시 고르는 번 수 */
+const TINT_TRIES = 20;
+
+/** 토막 색을 고를 3D 그림(뷰어가 그대로 들어맞는다) */
+export interface PictureSource {
+  readonly canvas: HTMLCanvasElement;
+  renderNow(): void;
+  readonly stats: { readonly textures: { readonly count: number; readonly ready: number; readonly failed: number; readonly missing: number } };
+}
+
+/** 치수선을 끊는 토막의 화면 자리: 가운데(CSS 화소)·길이·각도(도, 시계 방향) */
+export interface GapStrip {
+  x: number;
+  y: number;
+  w: number;
+  angle: number;
+}
+
+/** 라벨 배치의 끊는 토막 → 화면 자리(치수 글은 가운데 기준으로 놓이고 토막은 라벨과 함께 돈다) */
+export function gapStrip(p: Placement, g: LineGap): GapStrip {
+  const r = (p.angle * Math.PI) / 180;
+  return { x: p.x + g.x * Math.cos(r) - g.y * Math.sin(r), y: p.y + g.x * Math.sin(r) + g.y * Math.cos(r), w: g.w, angle: p.angle + g.angle };
+}
+
+/** 한 번에 읽은 그림 조각(CSS 화소, RGBA) — x0·y0은 그 왼쪽 위의 화면 자리 */
+export interface TintPixels {
+  data: ArrayLike<number>;
+  x0: number;
+  y0: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * 554차: 그림에서 토막마다 치수선 바로 옆의 색을 선 방향으로 TINT_STOPS개 고른다(순수). 토막은 그 색으로 칠해 선만 끊긴 것처럼 보인다 —
+ * 전에는 면이나 하늘 위 글 뒤에 바탕 색(흰) 띠가 그대로 보였다. 자리마다 가운데값을 써서 옆을 지나는 가는 선(모서리·격자·다른 치수선)은 섞이지 않는다.
+ * 그림 밖이면 null, 비쳐 보이는 자리는 clear(투명 배경 그림 저장)일 때만 그 투명도로(아니면 null)
+ */
+export function stripTints(px: TintPixels, strips: readonly GapStrip[], clear = false): (string[] | null)[] {
+  return strips.map((s) => {
+    const r = (s.angle * Math.PI) / 180;
+    const c = Math.cos(r);
+    const n = Math.sin(r);
+    const out: string[] = [];
+    const step = s.w / (TINT_STOPS - 1);
+    for (let k = 0; k < TINT_STOPS; k++) {
+      const ch: number[][] = [[], [], [], []];
+      const from = Math.max(-s.w / 2, -s.w / 2 + (k - 0.5) * step);
+      const to = Math.min(s.w / 2, -s.w / 2 + (k + 0.5) * step);
+      for (let u = from; u <= to; u++) {
+        for (let q = 0; q < TINT_ROWS; q++) {
+          const v = TINT_OFF_PX + q;
+          const x = Math.floor(s.x + u * c - v * n) - px.x0;
+          const y = Math.floor(s.y + u * n + v * c) - px.y0;
+          if (!(x >= 0 && y >= 0 && x < px.width && y < px.height)) continue;
+          for (let i = 0; i < 4; i++) ch[i]!.push(px.data[4 * (y * px.width + x) + i]!);
+        }
+      }
+      if (!ch[0]!.length) return null;
+      const [R, G, B, a] = ch.map((l) => l.sort((p, q) => p - q)[l.length >> 1]!);
+      if (a! < 255 && !clear) return null;
+      out.push(a! < 255 ? `rgba(${R}, ${G}, ${B}, ${Math.round((a! / 255) * 1000) / 1000})` : `rgb(${R}, ${G}, ${B})`);
+    }
+    return out;
+  });
+}
+
+/** 방금 그린 그림 src(width × height CSS 화소로 펴서 본다)를 토막들을 담는 상자만큼 한 번 읽어 토막 색을 고른다. 읽지 못하면 모두 null */
+export function pictureTints(src: HTMLCanvasElement, strips: readonly GapStrip[], width: number, height: number, clear = false): (string[] | null)[] {
+  const none = strips.map(() => null);
+  let x0 = width;
+  let y0 = height;
+  let x1 = 0;
+  let y1 = 0;
+  for (const s of strips) {
+    const d = s.w / 2 + TINT_OFF_PX + TINT_ROWS;
+    x0 = Math.min(x0, s.x - d);
+    y0 = Math.min(y0, s.y - d);
+    x1 = Math.max(x1, s.x + d);
+    y1 = Math.max(y1, s.y + d);
+  }
+  x0 = Math.max(0, Math.floor(x0));
+  y0 = Math.max(0, Math.floor(y0));
+  const w = Math.min(Math.ceil(width), Math.ceil(x1)) - x0;
+  const h = Math.min(Math.ceil(height), Math.ceil(y1)) - y0;
+  if (!(w > 0 && h > 0)) return none;
+  try {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return none;
+    g.drawImage(src, -x0, -y0, width, height);
+    return stripTints({ data: g.getImageData(0, 0, w, h).data, x0, y0, width: w, height: h }, strips, clear);
+  } catch {
+    // 그림을 읽지 못하면 바탕 색 그대로
+    return none;
+  }
+}
+
 /**
  * 라벨 배치: 후보 차례대로 화면 자리·글 크기·돌림·어림 상자를 정하고, 앞서 놓인 라벨과 겹치면 숨기거나 흐리게 한다.
  * 화면 밖·눈 뒤·너무 작은 세계 크기 글은 놓지 않는다. 놓은 수가 limit에 닿으면 멈춘다.
@@ -650,14 +758,14 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
     } else if (it.above || it.out) {
       // 552차: 글 상자의 아랫변이 치수선에 닿게 글의 위쪽으로(전에는 「위」로 둔 글도 선 가운데 — 치수선이 글자를 가로질렀다)
       // 553차: 「바깥」은 잰 것에서 먼 쪽이 화면에서 글의 아래쪽이면 아래로(윗변이 선에 닿게)
-      let up = 1;
+      let up = h0;
       if (it.out && s) {
         const k = worldPerPixel(f, s[2]!) * 40;
         const b = projectToScreen(f, [it.at![0] + it.out[0] * k, it.at![1] + it.out[1] * k, it.at![2] + it.out[2] * k]);
-        if (b && (b[0] - s[0]!) * Math.sin(r) - (b[1] - s[1]!) * Math.cos(r) < -1e-6) up = -1;
+        if (b && (b[0] - s[0]!) * Math.sin(r) - (b[1] - s[1]!) * Math.cos(r) < -1e-6) up = -h0 - 2 * BELOW_EM * px;
       }
-      x += (up * Math.sin(r) * h0) / 2;
-      y -= (up * Math.cos(r) * h0) / 2;
+      x += (up * Math.sin(r)) / 2;
+      y -= (up * Math.cos(r)) / 2;
     }
     const w = angle ? Math.abs(w0 * Math.cos(r)) + Math.abs(h0 * Math.sin(r)) : w0;
     const h = angle ? Math.abs(w0 * Math.sin(r)) + Math.abs(h0 * Math.cos(r)) : h0;
@@ -877,8 +985,13 @@ export class AnnotationLabels {
   private states: ElState[] = [];
   private last: Placement[] = [];
   private disposed = false;
-  /** 치수선을 끊는 토막의 색(setGround) */
+  /** 치수선을 끊는 토막의 색(setGround) — 자리마다 고른 색(tints)이 있으면 그것 */
   ground = '';
+  /** 554차: 3D 그림을 그리는 뷰어(setPicture), 라벨(items 차례)마다 고른 토막 색, 고른 카메라 열쇠, 무늬를 기다려 다시 고른 번 수 */
+  private picture: PictureSource | null = null;
+  private tintTries = 0;
+  private tints = new Map<number, string[]>();
+  private tintKey = '';
   /** 가림 판정(없으면 가리지 않는다)·형상에 가린 라벨(items 차례)·판정한 카메라 열쇠·기다리는 판정 */
   private occlusion: OcclusionTest | null = null;
   private occluded = new Set<number>();
@@ -911,6 +1024,8 @@ export class AnnotationLabels {
   ): void {
     this.items = [...prepareTexts(texts), ...prepareDimensions(dims, units, mmPerSceneUnit(sceneUnits)), ...prepareSections(sections)];
     this.cand = null;
+    this.tints.clear();
+    this.tintTries = 0;
     this.resetOcclusion();
   }
 
@@ -923,11 +1038,37 @@ export class AnnotationLabels {
 
   /**
    * 553차: 치수선을 끊는 토막의 색(3D 보기 바탕이 한 색일 때 그 CSS 색). ''면 글 테 색(하늘·지면을 그리는 바탕 — 자리마다 색이 다르다).
-   * 그림 저장도 이 색을 쓴다(투명 배경이면 글 테 색)
+   * 그림 저장도 이 색을 쓴다(투명 배경이면 글 테 색 — 554차부터는 둘 다 저장하는 그림에서 고른 색이 먼저). 554차: 카메라가 멈추면 자리마다 고른 색이 이긴다(그때까지의 색) — 바탕·테마·그리기 방식이 바뀌면 다시 고른다
    */
   setGround(css: string): void {
     this.ground = css;
     this.el.style.setProperty('--anno-bg', css);
+    this.tints.clear();
+    this.retint();
+  }
+
+  /** 554차: 토막 색을 고를 그림을 그리는 뷰어. 카메라가 멈춰 가림을 판정한 뒤 끊는 글이 있을 때만 한 번 다시 그려 읽는다(그린 직후에만 캔버스에 그림이 남아 있다) */
+  setPicture(picture: PictureSource): void {
+    this.picture = picture;
+  }
+
+  /** 그림의 색이 바뀌었으면(빛·그림자·고른 것의 강조) 다음 그림에서 토막 색을 다시 고른다 */
+  retint(): void {
+    this.tintKey = '';
+    this.host.invalidate();
+  }
+
+  /** 치수선을 끊는 글마다 선 옆의 색을 고른다 */
+  private pickTints(list: readonly Placement[], f: ViewFrame): void {
+    const cut = list.filter((p) => p.gap);
+    if (!cut.length) return;
+    this.tints.clear();
+    const v = this.picture!;
+    v.renderNow();
+    pictureTints(v.canvas, cut.map((p) => gapStrip(p, p.gap!)), f.width, f.height).forEach((t, i) => t && this.tints.set(cut[i]!.item, t));
+    // 파일을 막 열어 무늬 그림을 아직 푸는 중이면 다 풀릴 때까지 몇 번 더 고른다
+    const t = v.stats.textures;
+    if (t.ready + t.failed + t.missing < t.count && this.tintTries++ < TINT_TRIES) setTimeout(() => !this.disposed && this.retint(), OCCLUSION_SETTLE_MS);
   }
 
   setOptions(o: LayoutOptions): void {
@@ -959,7 +1100,7 @@ export class AnnotationLabels {
   /** 다음 그림에서 가림을 다시 판정한다(보이는 형상이 바뀌었을 때) */
   resetOcclusion(): void {
     this.occluded.clear();
-    this.occKey = '';
+    this.occKey = this.tintKey = '';
     if (this.occTimer) clearTimeout(this.occTimer);
     this.occTimer = 0;
     this.host.invalidate();
@@ -1023,6 +1164,11 @@ export class AnnotationLabels {
     }
     const list = cand.length ? layoutAnnotations(this.items, cand, f, this.options) : [];
     this.last = list;
+    if (this.picture && this.occKey && this.occKey === this.lastKey && this.tintKey !== this.occKey) {
+      this.tintKey = this.occKey;
+      this.pickTints(list, f);
+    }
+    if (this.tints.size) for (const p of list) if (p.gap && this.tints.has(p.item)) p.gap.tint = this.tints.get(p.item)!;
     list.forEach((p, k) => this.write(k, p, this.items[p.item]!));
     for (let k = list.length; k < this.pool.length; k++) {
       const st = this.states[k]!;
@@ -1070,11 +1216,12 @@ export class AnnotationLabels {
     const transform = `translate(${r1(p.x)}px, ${r1(p.y)}px)${p.angle ? ` rotate(${r1(p.angle)}deg)` : ''}${ALIGN_SHIFT[p.align]}`;
     if (st.transform !== transform) s.transform = st.transform = transform;
     const g = p.gap;
-    const cut = g ? `translate(${r1(g.x)}px, ${r1(g.y)}px)${g.angle ? ` rotate(${r1(g.angle)}deg)` : ''}|${r1(g.w)}px` : '';
+    const cut = g ? `translate(${r1(g.x)}px, ${r1(g.y)}px)${g.angle ? ` rotate(${r1(g.angle)}deg)` : ''}|${r1(g.w)}px|${g.tint ? `linear-gradient(90deg, ${g.tint.join(', ')})` : ''}` : '';
     if (g && st.cut !== cut) {
-      const [at, w] = (st.cut = cut).split('|');
+      const [at, w, bg] = (st.cut = cut).split('|');
       s.setProperty('--cut-at', at!);
       s.setProperty('--cut', w!);
+      s.setProperty('--cut-bg', bg!);
     }
     if (!st.shown) {
       s.display = '';

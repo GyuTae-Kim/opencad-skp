@@ -30,11 +30,11 @@ export interface SkpCameraMeta {
   target: Vec3;
   up: Vec3;
   perspective: boolean;
-  /** 세로 시야각(도), 원근만 */
+  /** 세로 시야각(도), 원근만 — 종횡비를 고정한 카메라는 파일의 가로 시야각에서 바꾼 값(554차) */
   fovY?: number;
   /** 평행 투영 화면 전체 높이(장면 단위), 평행만 */
   height?: number;
-  /** 고정 종횡비(없으면 창을 따름) */
+  /** 고정 종횡비(가로/세로, 없으면 창을 따름) */
   aspect?: number;
   twoPoint?: boolean;
 }

@@ -15,7 +15,7 @@ import { dropTexture, needsDecode, prepareSceneTextures, usesAlpha } from '../sr
 import { textureLimitsFor } from '../src/app/texlimits';
 import { IDENTITY13, edge, entities, face, flagUtf8Names, instance, materialXml, modelDat, pngRgb, skpFile, type TextureMapOpts, vertex } from './build';
 import { faceAt } from '../src/entities';
-import { vffOf, type Model, type V } from './twowriters';
+import { mfcOf, vffOf, type Model, type V } from './twowriters';
 
 const TILE_A = { w: 10, h: 20 };
 const TILE_B = 5;
@@ -351,6 +351,39 @@ describe('장면의 무늬 좌표', () => {
     expect(uvAt(corners(am, true), 110, 10)[0] - uvAt(corners(am, true), 100, 0)[0]).toBeCloseTo(1, 6);
     // 쓰인 무늬(뒷면만 쓰는 무늬B도)를 장면에 넣는다
     expect(s.textures!.map((t) => t.id).sort()).toEqual(['skp-tex-1', 'skp-tex-2']);
+  });
+
+  it('554차: 앞뒤가 같은 무늬 재질이어도 무늬 자리가 다르면 뒷면은 자기 자리로 — 자리가 같으면 전처럼 그물 하나에 뒷면 칸이 없다', () => {
+    const twice: TextureMapOpts = { kind: 1, matrix: [2, 0, 0, 0, 2, 0, 0, 0, 1] };
+    const one = (def: FaceSpec, material?: number): Mesh3d => meshOf(open(fileWith([material === undefined ? { def, at: 0 } : { def, at: 0, material }])), '무늬B');
+    const wide = (m: Mesh3d, back: boolean): number => uvAt(corners(m, back), 10, 10)[0] - uvAt(corners(m, back), 0, 0)[0];
+    // 뒤만 두 배 크기(10인치 = 한 장), 앞은 기본(두 장) — 전에는 뒤도 두 장
+    const back = one({ material: 2, back: 2, backMap: twice });
+    expect(back.backTexture).toBe('skp-tex-2');
+    expect([wide(back, false), wide(back, true)].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([2, 1]);
+    const front = one({ material: 2, back: 2, frontMap: twice });
+    expect([wide(front, false), wide(front, true)].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([1, 2]);
+    // 한쪽만 자기 재질이고 다른 쪽은 같은 재질을 물려받은 면도(물려받은 쪽은 기본 자리)
+    const own = one({ material: 2, frontMap: twice }, 2);
+    expect([wide(own, false), wide(own, true)].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([1, 2]);
+    // 두 쪽 자리가 같거나(저장된 같은 자리·둘 다 기본) 물려받기만 하면 뒷면 칸을 따로 두지 않는다
+    for (const m of [one({ material: 2, back: 2 }), one({ material: 2, back: 2, frontMap: twice, backMap: twice }), one({}, 2), one({ material: 2 }, 2)]) {
+      expect([m.backTexture, m.backUvs, m.backColor]).toEqual([undefined, undefined, undefined]);
+    }
+  });
+
+  it('554차: 앞뒤 무늬 자리가 다른 면은 두 꼴(2021 이후·2020 이하) 모두, 늘리고 거울로 놓인 배치에서도 뒷면이 자기 자리', () => {
+    const model: Model = {
+      materials: [{ name: '무늬', rgb: [100, 100, 120], texture: { file: 'a.png', width: 5, height: 5, avg: [100, 100, 120] } }],
+      defs: [{ name: '판', kind: 'component', ents: { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]], mat: 0, back: 0, backMap: [2, 0, 0, 0, 2, 0, 0, 0, 1] }] } }],
+      root: { insts: [{ kind: 'component', def: 0, m: [-3, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 1] }] },
+    };
+    for (const bytes of [vffOf(model), mfcOf(model)]) {
+      const m = open(bytes).meshes.find((x) => x.backTexture !== undefined)!;
+      expect(m?.backTexture).toBe(m?.texture);
+      const across = (back: boolean): number => Math.abs(uvAt(corners(m, back), -30, 30)[0] - uvAt(corners(m, back), 0, 0)[0]);
+      expect([across(false), across(true)].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([2, 1]);
+    }
   });
 
   it('원근 무늬가 섞인 그물은 3값(u·q, v·q, q), 나머지 면은 q = 1', () => {

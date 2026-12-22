@@ -83,11 +83,13 @@ const TIMED: Record<number, Row> = {
   25: { what: 'SKP STL 변환 쪽 내려받기 주소 풀기', verdict: '셈 밖', why: '화면 글 없음(표 8과 같은 길)' },
   // 480차(WebGL 규격 — 문맥 되돌림에 기한 없음): 잃은 뒤 10초에 한 번 잃음 안내 글을 할 일(새로 고침)로 바꿈
   26: { what: '문맥을 못 되찾은 채 10초 — 잃음 안내를 할 일 글로', verdict: '셈 밖', why: '같은 안내 글만 바꿈(되찾으면 거둠) — 닫지 않음' },
+  // 554차: 무늬 그림이 풀리는 동안 치수선을 끊는 토막 색을 다시 고름
+  27: { what: '치수선 토막 색 다시 고르기(무늬 그림을 푸는 중)', verdict: '셈 밖', why: '글 뒤 토막의 색만 — 닫지 않음' },
 };
 
 /** src의 시간 함수 부름 — 파일(src 기준) → [수, 표 줄(파일 안 차례)] */
 const CALLS: Record<string, [count: number, rows: number[]]> = {
-  'app/annotations.ts': [1, [6]],
+  'app/annotations.ts': [2, [27, 6]],
   'app/app.ts': [6, [24, 23, 2, 3, 4, 20]],
   'app/dimmarks.ts': [1, [7]],
   'app/exporter.ts': [2, [8, 9]],
@@ -104,7 +106,7 @@ const CALLS: Record<string, [count: number, rows: number[]]> = {
 
 const SRC = resolve(__dirname, '../../src');
 const TIMER = /\b(?:setTimeout|setInterval|requestIdleCallback)\(/g;
-const ROWS = Array.from({ length: 26 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 27 }, (_, i) => i + 1);
 
 describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
   it('src의 시간 함수 부름이 모두 표(CALLS)에 들고 그 줄이 판정을 가진다 — 새 자리는 표에 더해야 통과, 애니메이션·전환 끝으로 닫는 길은 없고 CSS 키프레임은 모름 꼴 막대 하나', () => {
@@ -134,7 +136,8 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
     // 382차: 셈 밖 22(+1 — 최근 문서 줄 시각 글 고쳐 쓰기). SKP STL 변환 쪽: 셈 밖 23(+1 — 내려받기 주소 풀기). 480차: 셈 밖 24(+1 — 못 되찾은 잃음 안내를 할 일 글로, 닫지 않음)
     // 499차: 표 23 지킴 → 고침(되돌리기 24시간 — 20 Hour Exception)
     const by = (v: Verdict): number => Object.values(TIMED).filter((r) => r.verdict === v).length;
-    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([2, 0, 24]);
+    // 554차: 셈 밖 25(+1 — 치수선 토막 색 다시 고르기)
+    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([2, 0, 25]);
   });
 
   it('앱: 잠깐 알림 칸에는 버튼이 없고(읽기만) 부르는 곳 둘은 기본 1.6초, 동작 버튼이 든 알림 상자(✕·다시 시도)·새 판 띠(새로 고침)에는 시간 닫힘이 없다 — app.ts 타이머 셋은 표 2·3·4', () => {

@@ -68,7 +68,7 @@ export interface LabelOp {
   halo: string;
   /** 흐린 라벨(겹친 것) */
   alpha: number;
-  /** 553차: 글 자리에서 치수선을 끊는 토막(라벨 가운데 기준 — annotations.ts LineGap)과 그 색 */
+  /** 553차: 글 자리에서 치수선을 끊는 토막(라벨 가운데 기준 — annotations.ts LineGap)과 그 색(554차: 자리마다 고른 tint가 있으면 그것) */
   gap?: LineGap & { color: string };
 }
 

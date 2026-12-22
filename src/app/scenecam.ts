@@ -8,7 +8,8 @@
  *   - 처음 카메라: 파일을 열면 SketchUp처럼 모형 카메라(저장 당시 보기)로 보되, 그 카메라가 모형을 실제로 보여 줄 때만 쓴다
  *     (도구가 쓴 파일은 틀의 기본 카메라가 남아 모형이 화면 밖일 수 있다 — 그때는 앱이 전체 보기).
  *   - 세로 화면: 장면 카메라는 세로 시야각을 지키므로 휴대폰 세로 화면에서는 가로가 잘린다. 처음 카메라와 장면 전환은
- *     장면이 만든 가로 범위(파일의 고정 종횡비, 없으면 16:10)를 지키게 시야각(평행은 화면 높이)을 넓힌다(fitSceneCamera). 가로 화면은 그대로.
+ *     장면이 만든 가로 범위(파일의 고정 종횡비, 없으면 16:10)를 지키게 시야각(평행은 화면 높이)을 넓힌다(fitSceneCamera). 가로 화면은 그대로
+ *     (554차: 파일이 고정한 종횡비보다 좁으면 가로 화면도 — SketchUp은 그 틀 밖을 회색 띠로 가리고 틀은 모두 보인다).
  *   - 장면 적용 계획(pagePlan)과 장면 전환 카메라. 읽기(readCamera)·활성 단면·스타일의 그리기 방식·전환 시간은 pages.ts의 것을 쓴다.
  * - 맞춰 보기(view.ts)와 3D 보기 덧그림 층(overlay.ts)도 같은 값으로 다시 내보낸다(둘 다 코어 camera를 값으로 쓰고 뷰어가 있을 때만 쓴다).
  * 226차까지는 이 셋이 첫 화면 그래프에 있어 코어 camera(코어 뷰어가 쓰는 궤도·이동·확대 함수까지 모듈 글 통째로)와 그것이 끌어오는 math·bounds가 첫 화면 조각에 실렸다.
@@ -397,12 +398,15 @@ const validAspect = (a: number | undefined): a is number => isNum(a) && a > 0;
  * - 가로·정사각 화면(종횡비 ≥ 1)은 1 — 데스크톱·휴대폰 가로는 지금과 똑같다.
  * - 종횡비 ≤ 0.8은 장면 종횡비(ref)의 가로 범위를 모두 보이게 ref/종횡비.
  * - 그 사이는 기준 종횡비를 1 → ref로 점점 옮겨, 정사각을 지날 때 보기가 튀지 않게 한다.
+ * 554차: 파일이 종횡비를 고정했으면(refAspect — 공개 Ruby API Camera#aspect_ratio=: 그 틀 밖을 회색 띠로 가린다) 그 틀의 가로를 어떤 화면에서도 모두 보인다.
+ * 전에는 정사각보다 넓은 화면이면 그대로 두어, 2.35:1로 만든 장면의 양옆이 태블릿·노트북 화면에서 잘렸다
  */
 export function sceneCoverageScale(viewAspect: number, refAspect?: number): number {
-  if (!validAspect(viewAspect) || viewAspect >= 1) return 1;
-  const ref = validAspect(refAspect) ? refAspect : SCENE_REF_ASPECT;
+  if (!validAspect(viewAspect)) return 1;
+  if (validAspect(refAspect)) return Math.max(1, refAspect / viewAspect);
+  if (viewAspect >= 1) return 1;
   const w = Math.min(1, (1 - viewAspect) / (1 - PORTRAIT_FULL_ASPECT));
-  return Math.max(1, (1 + (ref - 1) * w) / viewAspect);
+  return Math.max(1, (1 + (SCENE_REF_ASPECT - 1) * w) / viewAspect);
 }
 
 /** 세로 시야각을 배율만큼 넓힌다(tan 기준, 90°에서 멈춤 — 원래 더 넓으면 그대로) */
@@ -415,18 +419,29 @@ export function widenFov(fovY: number, scale: number): number {
 }
 
 /**
- * 장면 카메라를 화면 종횡비에 맞춘다: 세로 화면이면
+ * 장면 카메라를 화면 종횡비에 맞춘다: 세로 화면(파일이 고정한 종횡비보다 좁은 화면)이면
  * - 원근은 눈 자리·방향을 그대로 두고 시야각만 넓힌다(장면 그림이 가운데에 그대로 있고 위·아래가 더 보인다 —
  *   눈을 뒤로 빼면 실내 장면에서 벽을 지나가므로 쓰지 않는다)
  * - 평행은 화면 높이를 배율만큼 키운다.
  * 가로 화면이면 그대로(scale 1).
  */
 export function fitSceneCamera(c: CameraState, viewAspect: number, refAspect?: number): { camera: CameraState; fit: SceneFit } {
-  const ref = validAspect(refAspect) ? refAspect : SCENE_REF_ASPECT;
-  const scale = sceneCoverageScale(viewAspect, ref);
+  const fixed = validAspect(refAspect);
+  const scale = sceneCoverageScale(viewAspect, refAspect);
   const camera: CameraState =
     c.projection === 'perspective' ? withFov(c, widenFov(c.fovY, scale)) : { ...c, target: [...c.target], distance: c.distance * scale };
-  return { camera, fit: { ref, scale, baseFovY: c.fovY, projection: c.projection, fovY: camera.fovY } };
+  return { camera, fit: { ref: fixed ? refAspect : SCENE_REF_ASPECT, ...(fixed ? { fixed } : {}), scale, baseFovY: c.fovY, projection: c.projection, fovY: camera.fovY } };
+}
+
+/**
+ * 554차: 장면으로 옮기다 멈춘 카메라 c의 맞춤. fit은 갈 장면의 맞춤, from은 떠난 카메라의 시야각과 맞춤을 뺀 시야각(baseFovOf).
+ * 멈춘 시야각은 둘 사이라 갈 장면의 맞춤과 어긋나, 전에는 휴대폰을 돌리거나 시트를 열면 「사용자가 시야각을 바꿨다」고 보고 넓힌 몫을 거리로 되돌려
+ * 눈이 세 배 넘게 물러났다(집 안 장면이면 벽 밖). 옮긴 몫만큼 사이의 맞춤으로 바꿔, 눈은 그 자리에 두고 시야각만 따라가게 한다
+ */
+export function pausedFit(c: CameraState, fit: SceneFit, from: { fovY: number; base: number }): SceneFit {
+  const d = fit.fovY - from.fovY;
+  const t = Math.abs(d) > 1e-9 ? Math.min(1, Math.max(0, (c.fovY - from.fovY) / d)) : 1;
+  return { ...fit, baseFovY: from.base + (fit.baseFovY - from.base) * t, fovY: c.fovY };
 }
 
 /**
@@ -435,7 +450,7 @@ export function fitSceneCamera(c: CameraState, viewAspect: number, refAspect?: n
  */
 export function refitSceneCamera(c: CameraState, fit: SceneFit, viewAspect: number): { camera: CameraState; fit: SceneFit } | null {
   if (c.projection !== fit.projection || Math.abs(c.fovY - fit.fovY) > 1e-9) return null;
-  const scale = sceneCoverageScale(viewAspect, fit.ref);
+  const scale = sceneCoverageScale(viewAspect, fit.fixed ? fit.ref : undefined);
   if (Math.abs(scale - fit.scale) < 1e-9) return { camera: c, fit };
   if (c.projection === 'perspective') {
     const fovY = widenFov(fit.baseFovY, scale);
@@ -575,7 +590,7 @@ export interface PageContext {
   cuts?: SectionCuts;
   /** 뷰어 시야각(평행 카메라 변환용, 라디안) */
   viewerFovY?: number;
-  /** 3D 보기 종횡비(가로/세로) — 세로 화면이면 장면이 만든 가로 범위를 지키게 맞춘다(fitSceneCamera). 없으면 맞추지 않음 */
+  /** 3D 보기 종횡비(가로/세로) — 세로 화면이나 파일이 고정한 종횡비보다 좁은 화면이면 장면이 만든 가로 범위를 지키게 맞춘다(fitSceneCamera). 없으면 맞추지 않음 */
   viewAspect?: number;
   transition?: TransitionOptions;
 }

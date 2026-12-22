@@ -3,6 +3,8 @@ import type { SkpCamera, SkpEntities, SkpModel, SkpPage } from '../src/model';
 import { AttrPool, attrValueMeta, cameraMeta, pagesMeta, styleFor, unitsFor } from '../src/scene-meta';
 import { DEFAULT_UNITS } from '../src/app/units';
 import { edgesFrom, facesFrom } from '../src/entities';
+import { skpToScene } from '../src/index';
+import { mfcOf, vffOf, type Cam, type Model } from './twowriters';
 
 /** 소수 한 자리 mm 모형 */
 const MM1 = { ...DEFAULT_UNITS, lengthPrecision: 1 };
@@ -56,6 +58,29 @@ describe('카메라', () => {
     expect(c.height).toBeCloseTo(80 * 0.0254, 12);
     expect(c.aspect).toBe(1.5);
     expect(c.twoPoint).toBe(true);
+  });
+  it('554차: 종횡비를 고정한 원근 카메라의 시야각은 가로 — 세로로 바꿔 적는다(고정하지 않았거나 평행이면 그대로)', () => {
+    const c = cameraMeta({ ...persp, fov: 60, aspect: 2.35 }, 1)!;
+    expect(c.aspect).toBe(2.35);
+    expect(Math.tan((c.fovY! * Math.PI) / 360) * 2.35).toBeCloseTo(Math.tan(Math.PI / 6), 12);
+    expect(c.fovY).toBeCloseTo(27.606, 3);
+    // 정사각은 가로 = 세로, 세로로 긴 틀은 세로가 더 넓다
+    expect(cameraMeta({ ...persp, aspect: 1 }, 1)!.fovY).toBeCloseTo(40, 12);
+    expect(cameraMeta({ ...persp, aspect: 0.5 }, 1)!.fovY).toBeGreaterThan(70);
+    // 0·못 쓰는 종횡비는 고정하지 않은 것
+    for (const aspect of [0, NaN, -1]) expect(cameraMeta({ ...persp, aspect }, 1)!.fovY).toBe(40);
+  });
+  it('554차: 두 꼴(2021 이후·2020 이하) 모두 — 고정 종횡비 장면은 가로 60°가 세로 27.6°로, 고정하지 않은 장면은 세로 그대로', () => {
+    const c = (o: Partial<Cam>): Cam => ({ eye: [0, -200, 40], target: [0, 0, 40], up: [0, 0, 1], perspective: true, fov: 60, ...o });
+    const m: Model = {
+      root: { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0]], faces: [{ loops: [[0, 1, 2]] }] },
+      camera: c({}),
+      pages: [{ name: '보통', camera: c({}) }, { name: '넓은 화면', camera: c({ aspect: 2.35 }) }],
+    };
+    for (const bytes of [vffOf(m), mfcOf(m)]) {
+      const pages = (skpToScene(bytes).meta as { pages: { camera: { fovY: number; aspect?: number } }[] }).pages;
+      expect(pages.map((p) => [Math.round(p.camera.fovY * 1000) / 1000, p.camera.aspect])).toEqual([[60, undefined], [27.606, 2.35]]);
+    }
   });
   it('눈 = 목표이거나 비유한이면 없다', () => {
     expect(cameraMeta({ ...persp, eye: [1, 2, 3], target: [1, 2, 3] }, 1)).toBeUndefined();

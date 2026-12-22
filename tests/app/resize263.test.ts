@@ -40,14 +40,20 @@ let sheetPx = (): number => 0;
 const viewW = (): number => scr.w;
 const viewH = (): number => scr.h - 100 - sheetPx();
 
-/** 미디어 질의 한 조각: max-width·max-height·pointer: coarse(움직임 줄이기는 늘 맞음 — 코어가 카메라를 바로 옮김), 나머지는 맞지 않음 */
+/** 움직임 줄이기 선호: 554차 옮기다 멈추는 시험만 끈다 */
+let calm = true;
+function setCalm(on: boolean): void {
+  calm = on;
+  for (const m of [...mqls]) m.update();
+}
+/** 미디어 질의 한 조각: max-width·max-height·pointer: coarse(움직임 줄이기는 calm — 켜져 있으면 코어가 카메라를 바로 옮김), 나머지는 맞지 않음 */
 function feature(f: string, s: Screen): boolean {
   const w = /^\(max-width:\s*([\d.]+)px\)$/.exec(f);
   if (w) return s.w <= Number(w[1]);
   const h = /^\(max-height:\s*([\d.]+)px\)$/.exec(f);
   if (h) return s.h <= Number(h[1]);
   if (f === '(pointer: coarse)') return s.coarse;
-  return f === '(prefers-reduced-motion: reduce)';
+  return calm && f === '(prefers-reduced-motion: reduce)';
 }
 const evalQuery = (q: string, s: Screen): boolean => q.split(',').some((alt) => alt.trim().split(/\s+and\s+/).every((f) => feature(f.trim(), s)));
 
@@ -200,6 +206,8 @@ interface Inner {
   savePng(): void;
   toggleMeasure(on?: boolean): void;
   setWalk(on: boolean): void;
+  startSlideshow(): void;
+  stopSlideshow(): void;
   closeCamBar(): void;
   refitScene(): void;
   onPick(p: unknown): void;
@@ -582,6 +590,50 @@ describe('263차: 실제 앱 — 작업하는 도중 화면 크기가 바뀌어�
         a.setPanelOpen(true);
         expect.soft(cam()).toEqual(keepViewOnHeightChange(free, h0, viewH()));
       } finally {
+        done();
+      }
+      expect([frameErrors, uncaught]).toEqual([[], []]);
+    });
+
+    it('554차: 시야각이 다른 장면으로 옮기다 재생을 멈춘 뒤 시트를 열거나 휴대폰을 돌려도(멈추기 전에 돌렸어도) 눈은 그 자리다(전에는 세 배 뒤로 물러났다)', async () => {
+      const wide = sampleDoc();
+      const pages = (wide.scene.meta as unknown as { pages: { camera: { fovY?: number }; transition?: number }[] }).pages;
+      pages[1]!.camera.fovY = 70;
+      pages[1]!.transition = 4;
+      /** 첫 장면에 닿은 뒤 ▶, 둘째 장면으로 가는 도중 시야각이 바뀌기 시작할 때까지 */
+      const half = async (): Promise<void> => {
+        setCalm(true);
+        a.applyPage(0);
+        await until(() => (frame(), !a.flying), '첫 장면으로 옮기는 중');
+        const c0 = cam();
+        setCalm(false);
+        a.startSlideshow();
+        await until(() => (frame(), Math.abs(cam().fovY - c0.fovY) > 1e-3), '옮기기 시작');
+        expect(a.flying, '아직 옮기는 중').toBe(true);
+      };
+      try {
+        await open();
+        await a.setDoc(createDoc(SAMPLE_NAME, SAMPLE.length, { scene: wide.scene, ms: 12 }));
+        frame();
+        await half();
+        a.stopSlideshow();
+        const mid = cam();
+        expect(a.flying).toBe(false);
+        a.setPanelOpen(true);
+        near(cameraEye(cam()), cameraEye(mid), '시트를 연 뒤 눈 자리');
+        expect.soft(cam().fovY, '시야각은 새 크기로').toBeLessThan(mid.fovY - 0.05);
+        a.setPanelOpen(false);
+        near(cameraEye(cam()), cameraEye(mid), '시트를 닫은 뒤 눈 자리');
+        // 옮기는 동안 시트를 열고 멈춤 → 멈춘 자리에서 새 크기로
+        await half();
+        a.setPanelOpen(true);
+        const tall = cam();
+        a.stopSlideshow();
+        near(cameraEye(cam()), cameraEye(tall), '옮기는 중 연 시트 — 멈춘 뒤 눈 자리');
+        expect.soft(cam().fovY, '멈춘 뒤 새 크기로 맞춤').toBeLessThan(tall.fovY - 0.05);
+      } finally {
+        a.stopSlideshow();
+        setCalm(true);
         done();
       }
       expect([frameErrors, uncaught]).toEqual([[], []]);
