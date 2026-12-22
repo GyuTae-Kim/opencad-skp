@@ -95,7 +95,7 @@ describe('다른 일을 하는 원문 둘이 한 언어에서 같은 값이 되�
  * same — 묶음의 열쇠들이 네 언어 모두 같은 값(다른 언어로 바꿔도 보이는 글 그대로 — 한국어로 돌아올 때만 같은 뜻의 다른 원문)
  * unused — 거꾸로 찾기에서 지는 열쇠를 앱이 쓰지 않는다(src에 따옴표 글로 없음 — 쓰는 열쇠가 이긴다)
  * file — 예제 모형 안 이름(파일 글 — 번역층이 건너뛰는 칸에만 들어간다)
- * same-thing — 원문이 같은 것으로 적은 두 이름(「보조선(안내선)·보조점…」 — SketchUp 독일어 Hilfslinie·Hilfspunkt 하나라 같은 사전에 가를 다른 낱말이 없음)
+ * same-thing — 원문이 같은 것으로 적은 두 이름(「보조선(안내선)·보조점…」 — SketchUp 독일어 Hilfslinie·Hilfspunkt 하나라 같은 사전에 가를 다른 낱말이 없음. 541차부터 네 언어 모두 한 낱말)
  * template — 틀 열쇠끼리(그린 글에는 수가 들어가 값과 같아지지 않아 거꾸로 찾기가 닿지 않는다)
  * untranslated — 거꾸로 찾지 않는 이름(site-kit OPENCAD_SITE untranslated — 사람 이름 「Sean Kim」은 그 글 그대로. 218차에 「김규태 Sean Kim」을 지워 지금은 없다)
  * (「숨긴」은 해석기 이름의 틀 자리 값 `'숨긴 '`(scene.ts)로, 「와이어」는 코어 개발 쪽 글로 쓰일 수 있어 218차에 지우지 않았다 — 앱 원문 따옴표 글로는 없다)
@@ -103,6 +103,9 @@ describe('다른 일을 하는 원문 둘이 한 언어에서 같은 값이 되�
 type Why = 'same' | 'unused' | 'file' | 'same-thing' | 'template' | 'untranslated';
 const LEFT: Record<Lang, [value: string, keys: string[], why: Why][]> = {
   en: [
+    // 541차: 보조선(보기 이름·깨진 기록 줄)도 안내선과 같은 Guide line — 「보조선(안내선)·보조점…」 원문이 한 것이라고 적는다
+    ['Guide line', ['보조선', '안내선'], 'same-thing'],
+    ['Guide point', ['보조점', '안내점'], 'same-thing'],
     ['Hidden', ['숨긴', '숨김'], 'unused'],
     ['Locked', ['잠김', '잠금'], 'same'],
     ['Unknown', ['모름', '알 수 없음'], 'same'],
@@ -110,11 +113,15 @@ const LEFT: Record<Lang, [value: string, keys: string[], why: Why][]> = {
     ['Recent measurements: {0}', ['최근 측정 {0}개', '최근 측정 기록 {0}개'], 'template'],
   ],
   ja: [
+    ['ガイド線', ['보조선', '안내선'], 'same-thing'],
+    ['ガイド点', ['보조점', '안내점'], 'same-thing'],
     ['テーブル', ['식탁', '탁자'], 'file'],
     ['ロック', ['잠김', '잠금'], 'same'],
     ['不明', ['모름', '알 수 없음'], 'same'],
   ],
   'zh-CN': [
+    ['参考线', ['보조선', '안내선'], 'same-thing'],
+    ['参考点', ['보조점', '안내점'], 'same-thing'],
     ['已锁定', ['잠김', '잠금'], 'same'],
     ['已隐藏', ['숨긴', '숨김'], 'unused'],
     ['未知', ['모름', '알 수 없음'], 'same'],
@@ -126,21 +133,20 @@ const LEFT: Record<Lang, [value: string, keys: string[], why: Why][]> = {
     ['Hilfslinie', ['보조선', '안내선'], 'same-thing'],
     ['Hilfspunkt', ['보조점', '안내점'], 'same-thing'],
     ['Unbekannt', ['모름', '알 수 없음'], 'same'],
-    ['Versteckt', ['숨긴', '숨김'], 'unused'],
+    ['Ausgeblendet', ['숨긴', '숨김'], 'unused'],
     ['Letzte Messungen: {0}', ['최근 측정 {0}개', '최근 측정 기록 {0}개'], 'template'],
   ],
 };
 /**
  * 거꾸로 찾기 길(기록 없는 번역 글)에서 틀린 번역이 나는 「언어 열쇠 → 바꾼 언어」(한국어로 바꾸면 늘 이긴 원문 — 빼고 센다). 모두 위 목록의 unused·file·same-thing 묶음의 진 열쇠.
- * 218차: 「밝게」·「소스 코드」(zh-CN·de 각 둘)를 지워 23줄 → 15줄
+ * 218차: 「밝게」·「소스 코드」(zh-CN·de 각 둘)를 지워 23줄 → 15줄. 541차: 보조선·안내선이 네 언어 모두 한 낱말이 되어 여섯 줄이 빠짐(틀린 번역 없음)
  */
 const REVERSE_WRONG = [
   'en 숨긴 → ja',
   'ja 식탁 → en', 'ja 식탁 → zh-CN', 'ja 식탁 → de',
   'zh-CN 숨긴 → ja',
   'zh-CN 와이어 → en', 'zh-CN 와이어 → ja', 'zh-CN 와이어 → de',
-  'de 보조선 → en', 'de 보조선 → ja', 'de 보조선 → zh-CN',
-  'de 보조점 → en', 'de 보조점 → ja', 'de 보조점 → zh-CN', 'de 숨긴 → ja',
+  'de 숨긴 → ja',
 ];
 
 /** 한 언어 사전의 겹친 값 묶음(거꾸로 찾기와 같은 normalize 꼴): 값 → 열쇠들 */

@@ -166,7 +166,7 @@ describe('알림 틀(네 언어 사전 열쇠)', () => {
     expect(picked(lang('en'), 'Group Row')).toBe('Selected Face of Group Row');
     expect(picked(lang('de'), 'Gruppe Row')).toBe('Fläche von Gruppe Row ausgewählt');
     expect(picked(lang('ja'), 'グループ Row')).toBe('選択しました: グループ Rowの面');
-    expect(picked(lang('zh-CN'), '组 Row')).toBe('已选择：组 Row的面');
+    expect(picked(lang('zh-CN'), '群组 Row')).toBe('已选择：群组 Row的面');
     expect(body(lang('en'), 'Group Row', 'line')).toBe('Edge of Group Row 2/4: X 1 mm, Y 2 mm, Z 3 mm');
   });
 

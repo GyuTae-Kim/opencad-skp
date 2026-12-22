@@ -791,7 +791,7 @@ export class SkpViewerApp implements PanelHost {
     const walkBtn = h('button', { class: 'mb-btn', title: '걷기(1인칭): 눈 자리에서 둘러보고 걷기', 'aria-pressed': 'false', html: `${icon('walk', 16)}<span>걷기</span>` });
     walkBtn.addEventListener('click', () => this.setWalk(!this.walking));
     const twoPointBtn = h('button', { class: 'mb-btn', title: '2점 투시: 세로선을 곧게(수평으로 보고 렌즈를 위아래로 옮김)', 'aria-pressed': 'false' }, '2점 투시');
-    twoPointBtn.addEventListener('click', () => this.setTwoPoint(!this.twoPointOn));
+    twoPointBtn.addEventListener('click', () => this.setTwoPoint(!this.twoPointShown));
     // 걷는 동안만: 바닥 따라가기(중력)·벽 앞 멈춤(부딪힘) — SketchUp 걷기처럼 처음엔 둘 다 켬
     const gravityBtn = h('button', { class: 'mb-btn', title: '중력: 바닥·계단을 따라 걷기(끄면 E/Q로 위아래)', 'aria-pressed': 'true', hidden: true }, '중력');
     gravityBtn.addEventListener('click', () => this.setWalkGravity(!this.walkGravity));
@@ -1723,6 +1723,7 @@ export class SkpViewerApp implements PanelHost {
     const first = sceneCamera!.initialView(d.scene.meta, d.scene.bounds, v.canvas.clientWidth, v.canvas.clientHeight, v.getCamera().fovY);
     if (first) {
       v.setCamera(first.camera);
+      this.syncTwoPoint(); // 541차: 2점 투시로 저장한 파일도 눌림으로 열리고, 돌리면 렌즈 이동을 되돌린다
       this.sceneFit = first.fit;
       this.projection = first.camera.projection;
       this.userMoved = true;
@@ -2331,6 +2332,7 @@ export class SkpViewerApp implements PanelHost {
       this.flying = false;
       const v = this.viewer;
       if (v) v.setCamera(v.getCamera());
+      this.syncTwoPoint();
     }
     const done = this.camAnimDone;
     this.camAnimDone = null;
@@ -2354,6 +2356,7 @@ export class SkpViewerApp implements PanelHost {
       // 그 사이 새 움직임이 시작했거나 그만뒀다 — 앞의 done은 stopCameraAnim이 이미 불렀다
       if (id !== this.flight) return;
       this.flying = false;
+      this.syncTwoPoint();
       this.camAnimDone = null;
       done?.(reached);
       // 옮기는 동안 휴대폰을 돌렸으면 다 옮긴 뒤 다시 맞춘다
@@ -2362,6 +2365,17 @@ export class SkpViewerApp implements PanelHost {
         this.refitScene();
       }
     });
+  }
+
+  /**
+   * 541차: 카메라를 옮기고 나면(끝까지든 중간에 멈췄든) 렌즈 이동 정리 표시(twoPointOn)를 지금 카메라에 맞춘다 — 렌즈가 옮겨져 있으면 켜 두어 onCamera가 돌릴 때 되돌린다.
+   * 전에는 장면을 옮기고 난 뒤 갈 자리만 보고 정해, 2점 투시 장면으로 옮기다 멈추면 아직 기운 카메라인데 「2점 투시」가 눌려 보였고,
+   * 2점 투시 장면을 떠나다 멈추거나 이전 보기로 2점 투시에 돌아오면 돌려도 렌즈 이동이 남았다
+   */
+  private syncTwoPoint(): void {
+    const c = this.viewer?.getCamera();
+    this.twoPointOn = !!c && (!!c.shiftX || !!c.shiftY || (this.twoPointOn && sceneCamera!.isTwoPoint(c)));
+    this.refreshCamBar();
   }
 
   /** 카메라가 바뀔 때: 보기 기록(멈추면 한 칸, 그때의 장면 맞춤과 함께) */
@@ -2566,13 +2580,13 @@ export class SkpViewerApp implements PanelHost {
       this.projection = to.projection;
       // 장면 카메라가 2점 투시면(앙각 0 + 렌즈 이동) 다 옮긴 뒤 2점 투시로 둔다
       if (this.walking) this.setWalk(false);
+      // 앞 움직임의 끝 알림(syncTwoPoint)을 먼저 끝내고 끈다
+      this.stopCameraAnim();
       this.twoPointOn = false;
       // 539차: 파일의 전환 시간 그대로(전에는 4초에서 잘라 10초짜리 느린 장면 이동이 4초에 끝났다 — 코어 flyTo가 60초에서 자르는 것만 남는다)
       this.animateCamera(to, plan.seconds * 1000, (reached) => {
         if (reached) this.pageShort = false;
-        this.twoPointOn = !!to.shiftY && sceneCamera!.isTwoPoint(to);
         this.refreshToolbar();
-        this.refreshCamBar();
       });
     }
     this.renderSceneTabs();
@@ -3102,7 +3116,12 @@ export class SkpViewerApp implements PanelHost {
     if (this.walking) this.viewer?.setNavigation('walk', { collide: on });
     this.refreshCamBar();
   }
+  /** 2점 투시로 둔 렌즈 이동을 앱이 쥐고 있는지(돌리면 onCamera가 되돌린다) — 화면에 보이는 켜짐은 아래 twoPointShown */
   twoPointOn = false;
+  /** 「2점 투시」 눌림(카메라 띠·보기 설정 메뉴): 지금 카메라가 정말 2점 투시일 때만(541차 — 옮기다 멈춘 기운 카메라는 아니다) */
+  get twoPointShown(): boolean {
+    return this.twoPointOn && !!this.viewer && sceneCamera!.isTwoPoint(this.viewer.getCamera());
+  }
   private stick!: WalkStick;
 
   /**
@@ -3200,7 +3219,7 @@ export class SkpViewerApp implements PanelHost {
       const persp = v.getProjection() === 'perspective';
       e.fovRange.disabled = !persp;
       press(e.walkBtn, this.walking);
-      press(e.twoPointBtn, this.twoPointOn);
+      press(e.twoPointBtn, this.twoPointShown);
       for (const [b, on] of [
         [e.gravityBtn, this.walkGravity],
         [e.collideBtn, this.walkCollide],
@@ -4728,7 +4747,7 @@ export class SkpViewerApp implements PanelHost {
       walking: this.walking,
       navigation: this.viewer?.navigation ?? 'orbit',
       fov: this.viewer ? Math.round(this.viewer.fov * 10) / 10 : null,
-      twoPoint: this.twoPointOn,
+      twoPoint: this.twoPointShown,
       camBar: !this.els.camBar.hidden,
       joystick: !this.stick.el.hidden,
       sun: (() => {

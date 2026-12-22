@@ -20,7 +20,7 @@ import { HEAD_BYTES } from '../range';
 import { plainText } from '../app/filetext';
 import { fmtCount } from '../app/format';
 import { openingMeshes } from '../app/tagnodes';
-import { sceneHasGeometry, type MeshFormat, type MeshResult } from '../app/protocol';
+import { sceneHasGeometry, type MeshFormat, type MeshResult, type ObjNames } from '../app/protocol';
 import { mmPerSceneUnit } from '../app/units';
 import { warningParts } from '../app/warntext';
 import { damageNotice, emptySceneNotice, unsupportedNotice } from '../worker/notice';
@@ -49,10 +49,17 @@ export function modelUnitOf(scene: Pick<Scene3d, 'meta'>): string | undefined {
 }
 
 /**
- * 장면 → STL·OBJ. 옛 판·그릴 것이 없는 장면은 앱 열기와 같은 알림만(빈 바이트), 보이는 삼각형이 없으면 빈 결과(triangles 0 — 화면이 「바꿀 면이 없습니다」).
- * progress(쓰기 단계)는 해석 몫(1 − WRITE_SHARE) 뒤에서 한 번
+ * 541차: OBJ 그물 이름 「<재질> · <태그>」의 머리가 해석기가 붙인 글(재질 없음 「기본 재질」·이름 못 찾음 「재질 N」 — scene.ts matName)이면 화면 언어 글로.
+ * 전에는 영어·일본어 화면에서 받은 OBJ에도 「o 기본_재질_·_Layer0」이 남았다. 파일이 적은 재질·태그 이름은 그대로(뒤쪽 태그 이름은 보지 않는다)
  */
-export function sceneToMeshFile(scene: Scene3d, name: string, format: MeshFormat, progress: (fraction: number, stage: string) => void = () => {}): MeshResult {
+const objName = (name: string, [none, numbered]: ObjNames): string =>
+  name.replace(/^(?:기본 재질|재질 (\d+))(?= · )/, (_, n?: string) => (n === undefined ? none : numbered.replace('{0}', () => n)));
+
+/**
+ * 장면 → STL·OBJ. 옛 판·그릴 것이 없는 장면은 앱 열기와 같은 알림만(빈 바이트), 보이는 삼각형이 없으면 빈 결과(triangles 0 — 화면이 「바꿀 면이 없습니다」).
+ * progress(쓰기 단계)는 해석 몫(1 − WRITE_SHARE) 뒤에서 한 번. names: 화면 언어의 OBJ 이름 머리(objName)
+ */
+export function sceneToMeshFile(scene: Scene3d, name: string, format: MeshFormat, progress: (fraction: number, stage: string) => void = () => {}, names?: ObjNames): MeshResult {
   const modelUnit = modelUnitOf(scene);
   const base: Pick<MeshResult, 'modelUnit'> = modelUnit ? { modelUnit } : {};
   const nothing = { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0 };
@@ -77,7 +84,8 @@ export function sceneToMeshFile(scene: Scene3d, name: string, format: MeshFormat
     }
   } else {
     // OBJ 글 → UTF-8(이름·재질·태그에 한글이 있을 수 있다). 옮길 버퍼가 바이트 길이와 꼭 맞게(남는 몫이 있으면 잘라 복사)
-    const u = new TextEncoder().encode(meshesToObj(meshes, modelUnit ? `${head} - model units ${modelUnit}` : head, scale));
+    const named = names ? meshes.map((m) => ({ ...m, name: objName(m.name ?? '', names) })) : meshes;
+    const u = new TextEncoder().encode(meshesToObj(named, modelUnit ? `${head} - model units ${modelUnit}` : head, scale));
     data = u.byteLength === u.buffer.byteLength ? (u.buffer as ArrayBuffer) : u.slice().buffer;
   }
   // 525차: 해석기 경고 줄(정보 탭과 같은 warningParts 꼴) — 알림 글에 이미 든 줄(손상·한도 까닭)은 빼고

@@ -5,6 +5,7 @@
  */
 import { ParseClient } from '../app/client';
 import { baseName } from '../app/format';
+import { uiText } from '../app/i18n';
 import { MESH_MIME, MeshRefused, type MeshFile, type MeshTarget, noFacesFailure, noticeFailure, outputName } from './rules';
 
 export class MeshMaker {
@@ -12,7 +13,7 @@ export class MeshMaker {
 
   /** 파일 하나 → STL·OBJ. 옛 판·그릴 것 없음은 그 알림, 보이는 면이 없으면 「바꿀 면이 없습니다」로 MeshRefused */
   async make(file: File, t: MeshTarget, progress: (fraction: number) => void): Promise<MeshFile> {
-    const r = await this.client.mesh(baseName(file.name), file, t.format, (f) => progress(f));
+    const r = await this.client.mesh(baseName(file.name), file, t.format, (f) => progress(f), t.format === 'obj' ? [uiText('기본 재질'), uiText('재질 {0}')] : undefined);
     if (r.unsupported) throw new MeshRefused(noticeFailure(r.unsupported, 'unsupported'));
     if (r.empty) throw new MeshRefused(noticeFailure(r.empty, 'empty'));
     if (!r.triangles) throw new MeshRefused(noFacesFailure());

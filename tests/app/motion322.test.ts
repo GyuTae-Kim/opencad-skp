@@ -11,6 +11,8 @@
  *     실제 앱에서 그런 모형을 3초 재생해 1초 창마다 장면 바꿈 ≤ 3, 재생은 이어짐,
  * (마) 긴 전환(539차 — 전에는 카메라를 4초에서 잘라 옮김): 파일의 전환 시간 동안 옮기고, 재생을 멈추면(■·휠) 카메라도 그 자리에서 멈추며, 스스로 끝난 재생은 마지막 장면 자리까지 간다.
  * (바) 이어 재생(540차 — 전에는 다음 장면으로 건너뜀): 장면으로 옮기는 중에 멈췄거나 장면을 고르고 곧바로 ▶를 누르면 그 장면부터, 다 옮긴 뒤 멈췄으면 전처럼 다음 장면부터 재생한다.
+ * (사) 2점 투시(541차): 2점 투시 장면으로 옮기다 멈추면 아직 기운 카메라라 「2점 투시」 눌림이 아니고(전에는 눌림), 그때 누르면 보던 높이 그대로 2점 투시가 되며,
+ *     떠나다 멈추거나 이전 보기로 돌아오거나 2점 투시로 저장한 파일을 열어도 돌리면 렌즈 이동이 남지 않는다,
  * 셈 꼴(알림): liveregion291 꼴 — 칸이 앞 걸음에 트리에 있었고 지금 켜져 있으며(aria-live off 아님) 그 안 마디가 바뀌면 알림, 글과 함께 새로 든 칸은 alert만.
  * 판정 표: .runtime/r322/progress.md. 실제 앱(가짜 WebGL2·가짜 그림 틀 — motion309·hiddentab286 꼴). 파일 끝에 시계·가짜를 되돌린다(공용 규칙 18·19번).
  */
@@ -176,10 +178,11 @@ interface Cam {
   yaw: number;
   pitch: number;
   distance: number;
+  shiftY?: number;
 }
 interface Inner {
   doc: SkpDoc | null;
-  viewer: { canvas: HTMLCanvasElement; getCamera(): Cam; flyTo(...a: unknown[]): Promise<boolean>; dispose(): void } | null;
+  viewer: { canvas: HTMLCanvasElement; getCamera(): Cam; setCamera(c: Cam): void; flyTo(...a: unknown[]): Promise<boolean>; dispose(): void } | null;
   measureTool: { dispose(): void } | null;
   panel: { el: HTMLElement };
   sliding: boolean;
@@ -192,6 +195,9 @@ interface Inner {
   applyPage(index: number, fromSlideshow?: boolean): number;
   startSlideshow(): void;
   stopSlideshow(): void;
+  openCamBar(): void;
+  viewBack(): void;
+  snapshot(): { twoPoint: boolean };
 }
 
 const SAMPLE = sampleSkpBytes(undefined, (s) => s);
@@ -599,6 +605,106 @@ describe('322차 실제 앱 — 저절로 움직이거나 바뀌는 것', () => 
     a.startSlideshow();
     c.see(`새 문서 ▶: 열 때 장면 ${String(open)} → ${String(a.doc!.page)}`, a.doc!.page === (open === null ? 0 : (open + 1) % n));
     a.stopSlideshow();
+    drain();
+    await settle();
+    expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
+    expect([frameErrors, uncaught.slice(errs)], '잡히지 않은 예외 없음').toEqual([[], []]);
+  });
+
+  it('(사) 2점 투시(541차): 장면으로 옮기다 멈춘 기운 카메라는 눌림이 아니고 그때 누르면 보던 높이 그대로 2점 투시, 닿으면 눌림, 떠나다 멈춤·이전 보기·2점 투시로 저장한 파일도 돌리면 렌즈 이동이 남지 않는다', async () => {
+    const c = checker();
+    const errs = uncaught.length;
+    /** 둘째 장면만 2점 투시로 저장한 예제 모형(첫 장면을 좌우로 뒤집은 자리 — 내려다보는 카메라라 렌즈 이동이 든다). first면 모형 카메라도 그것 */
+    const doc = (first = false): SkpDoc => {
+      const d = sampleDoc({ transition: 2, delay: 1 }, false);
+      const m = d.scene.meta as unknown as { camera: unknown; pages: { camera: Record<string, unknown> }[] };
+      const { eye, target } = m.pages[0]!.camera as { eye: number[]; target: number[] };
+      const cam = { ...m.pages[0]!.camera, eye: [2 * target[0]! - eye[0]!, eye[1]!, eye[2]!], up: [0, 0, 1], twoPoint: true };
+      m.pages[1]!.camera = cam;
+      if (first) m.camera = cam;
+      return createDoc(SAMPLE_NAME, SAMPLE.length, { scene: d.scene, ms: 12 });
+    };
+    await a.setDoc(doc());
+    drain();
+    await settle();
+    const v = a.viewer!;
+    a.openCamBar();
+    const btn = [...root.querySelectorAll<HTMLButtonElement>('.mb-btn')].find((b) => b.textContent === '2점 투시')!;
+    const shown = (): string => `눌림 ${btn.getAttribute('aria-pressed')}·상태 ${a.snapshot().twoPoint}`;
+    const shift = (): number => v.getCamera().shiftY ?? 0;
+    const turn = (): void => {
+      v.setCamera({ ...v.getCamera(), pitch: 0.3, yaw: v.getCamera().yaw + 0.2 });
+      frame();
+    };
+    fake();
+    const run = async (seconds: number): Promise<void> => {
+      for (let k = 0; k < seconds * 10; k++) {
+        vi.advanceTimersByTime(100);
+        frame();
+        await Promise.resolve();
+      }
+    };
+    /** 첫 장면(보통 원근)에 닿은 뒤 ▶ 1초: 둘째 장면(2점 투시)으로 옮기는 중에 ■ */
+    const half = async (): Promise<void> => {
+      a.applyPage(0);
+      await run(3);
+      playBtn()?.click();
+      await run(1);
+      playBtn()?.click();
+    };
+    try {
+      await half();
+      const mid = v.getCamera();
+      c.see(`시험 틀: 옮기다 멈춤(옮김 ${a.flying}) — 앙각 ${mid.pitch}·렌즈 이동 ${shift()}(둘 다 0 아님)`, !a.flying && Math.abs(mid.pitch) > 1e-3 && Math.abs(shift()) > 1e-3);
+      c.see(`옮기다 멈춘 기운 카메라: ${shown()} — 꺼짐이어야`, shown() === '눌림 false·상태 false');
+      // 누르면 켜진다: 앙각 0, 보던 대상점이 화면에서 같은 높이(눈은 그대로 — 화면 높이 = tan(눈에서 대상점을 본 각)/tan(시야/2) + 렌즈 이동)
+      btn.click();
+      const on = v.getCamera() as Cam & { fovY: number };
+      const height = Math.tan(-mid.pitch) / Math.tan(on.fovY / 2) + shift();
+      c.see(`멈춘 뒤 「2점 투시」 누름: ${shown()}·앙각 ${on.pitch}`, shown() === '눌림 true·상태 true' && on.pitch === 0);
+      c.see(`누른 뒤 대상점 높이 ${height.toFixed(6)} — 멈춘 때 ${(mid.shiftY ?? 0).toFixed(6)} 그대로`, Math.abs(height - (mid.shiftY ?? 0)) < 1e-6);
+      await half();
+      turn();
+      c.see(`옮기다 멈춘 뒤 돌림: 렌즈 이동 ${shift()}(0)·${shown()}`, shift() === 0 && shown() === '눌림 false·상태 false');
+      // 끝까지 가면 켜짐, 돌리면 꺼지고 렌즈도 되돌아옴
+      a.applyPage(1);
+      await run(3);
+      c.see(`닿음: ${shown()}·앙각 ${v.getCamera().pitch}·렌즈 이동 ${shift()}`, shown() === '눌림 true·상태 true' && v.getCamera().pitch === 0 && Math.abs(shift()) > 1e-3);
+      turn();
+      c.see(`닿은 뒤 돌림: 렌즈 이동 ${shift()}·${shown()}`, shift() === 0 && shown() === '눌림 false·상태 false');
+      // 이전 보기로 2점 투시에 돌아옴 → 켜짐, 다시 돌리면 되돌아옴
+      await run(2);
+      a.viewBack();
+      await run(1);
+      c.see(`이전 보기로 돌아옴: ${shown()}·렌즈 이동 ${shift()}`, shown() === '눌림 true·상태 true' && Math.abs(shift()) > 1e-3);
+      turn();
+      c.see(`이전 보기 뒤 돌림: 렌즈 이동 ${shift()}(0)`, shift() === 0);
+      // 2점 투시 장면을 떠나다 멈춤
+      a.applyPage(1);
+      await run(3);
+      playBtn()?.click();
+      await run(1);
+      playBtn()?.click();
+      c.see(`시험 틀: 떠나다 멈춤 — 렌즈 이동 ${shift()}(0 아님)·앙각 ${v.getCamera().pitch}`, Math.abs(shift()) > 1e-3 && Math.abs(v.getCamera().pitch) > 1e-3);
+      c.see(`떠나다 멈춤: ${shown()} — 꺼짐`, shown() === '눌림 false·상태 false');
+      turn();
+      c.see(`떠나다 멈춘 뒤 돌림: 렌즈 이동 ${shift()}(0)`, shift() === 0);
+    } finally {
+      a.stopSlideshow();
+      vi.useRealTimers();
+    }
+    // 파일 카메라는 모형을 보여 줄 때만 쓴다(initialView) — jsdom은 캔버스 크기가 0이라 이 자리만 800 × 600으로
+    for (const [k, value] of [['clientWidth', 800], ['clientHeight', 600]] as const) Object.defineProperty(v.canvas, k, { configurable: true, value });
+    try {
+      await a.setDoc(doc(true));
+      drain();
+      await settle();
+    } finally {
+      for (const k of ['clientWidth', 'clientHeight']) Reflect.deleteProperty(v.canvas, k);
+    }
+    c.see(`2점 투시로 저장한 파일을 엶: ${shown()}·렌즈 이동 ${shift()}`, shown() === '눌림 true·상태 true' && Math.abs(shift()) > 1e-3);
+    turn();
+    c.see(`2점 투시 파일을 돌림: 렌즈 이동 ${shift()}(0)·${shown()}`, shift() === 0 && shown() === '눌림 false·상태 false');
     drain();
     await settle();
     expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);
