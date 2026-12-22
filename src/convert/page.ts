@@ -1,6 +1,6 @@
 /**
  * SKP STL 변환 쪽 화면: skp-stl-converter/index.html의 정적 틀에 몸(tool.ts — 파일 넣기·차례·결과 목록·ZIP·알림)을 붙인다.
- * 이 쪽 것: 저장 형식(name=format — STL(이진)·OBJ) 고르기, 결과 줄의 「삼각형 n · 단위 mm · 모형 단위 · 크기」.
+ * 이 쪽 것: 저장 형식(name=format — STL(이진)·OBJ·GLB) 고르기, 결과 줄의 「삼각형 n · 단위 mm(GLB는 m) · 모형 단위 · 크기」.
  */
 import { h } from '../app/dom';
 import { formatBytes } from '../app/format';
@@ -57,7 +57,8 @@ export function mountStlConverter(root: HTMLElement, maker: MeshWork): StlPage {
     summary: meshSummary,
     meta: (r) => formatBytes(r.blob.size),
     zipName: zipFileName,
-    format: (t) => t.format,
+    // 558차: 공용 통계(opencad-site-kit ExportFormat)에 아직 GLB가 없다
+    format: (t) => (t.format === 'glb' ? undefined : t.format),
     abort: () => maker.cancel(),
     idle: () => maker.release(),
   });

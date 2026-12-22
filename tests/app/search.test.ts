@@ -5,6 +5,11 @@ import { definitionNodes, nodeDefinition, nodeName } from '../../src/app/tree';
 import { sampleSkpBytes } from '../../src/app/sample';
 import { skpToScene } from '../../src/index';
 import { mfcOf, vffOf, type Ents, type Model } from '../twowriters';
+import { translate } from '../../site/i18n.mjs';
+
+/** 화면 언어(558차 — 번역층 installLocalization 대신) */
+const ui = vi.hoisted(() => ({ lang: 'ko' }));
+vi.mock('../../src/app/i18n', async (original) => ({ ...(await original<typeof import('../../src/app/i18n')>()), uiText: (text: string) => translate(text, ui.lang) }));
 
 const doc = () => createDoc('예제.skp', 1, { scene: skpToScene(sampleSkpBytes(), { name: '예제', outline: true }), ms: 1 });
 
@@ -192,6 +197,48 @@ describe('구성 찾기', () => {
       }
       // 한도: 보일 줄은 앞에서부터, 수는 모두
       expect.soft([searchOutline(d.outline, '오크', 1, d).rows.length, searchOutline(d.outline, '오크', 1, d).total], form).toEqual([1, tree ? 2 : 1]);
+    }
+  });
+
+  it('558차: 앱이 붙인 이름(「모형에 바로 놓인 형상」·「(이름 없음)」)은 화면에 보이는 언어의 글로도 찾는다 — 한국어로 치던 것은 그대로, 파일이 적은 이름은 옮기지 않는다(두 꼴)', () => {
+    const quad: Ents = { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]] }] };
+    const at = (x: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0, 1];
+    const m: Model = {
+      layers: [{ name: 'Layer0' }],
+      defs: [{ name: '', kind: 'group', ents: quad }, { name: '의자', kind: 'component', ents: quad }],
+      root: { ...quad, insts: [{ kind: 'group', def: 0, m: at(20) }, { kind: 'component', def: 1, m: at(40) }, { kind: 'component', def: 1, name: 'No name plate', m: at(60) }] },
+    };
+    try {
+      for (const [form, bytes] of [['2021+', vffOf(m)], ['2020', mfcOf(m)]] as const) {
+        const d = createDoc('찾기.skp', 1, { scene: skpToScene(bytes, { name: '찾기', outline: true, extras: true }), ms: 1 });
+        const t = d.tree!;
+        /** 나무에서 찾은 이름들과 목록에서 찾은 이름들(까닭이 붙으면 이름이 아니라 다른 것으로 맞은 것) */
+        const found = (q: string): [string[], string[]] => {
+          const a = searchTree(t, q, undefined, d);
+          const b = searchOutline(d.outline, q, undefined, d);
+          expect.soft([a.nodes.map((n) => a.why!(n)), b.rows.map((r) => b.why(r))].flat().every((w) => w === null), `${form} ${q}`).toBe(true);
+          return [a.nodes.map((n) => nodeName(t, n)), b.rows.map((r) => r.name).filter((x) => x === '모형에 바로 놓인 형상')];
+        };
+        const none: [string[], string[]] = [[], []];
+        // 이름 없는 정의를 2020 이하 꼴은 「#번호」로 적으므로 「(이름 없음)」은 2021 이후 꼴에만 있다
+        const blank = form === '2021+' ? ['(이름 없음)'] : [];
+        expect.soft(Array.from({ length: t.count }, (_, n) => nodeName(t, n)).filter((x) => x === '(이름 없음)'), form).toEqual(blank);
+        for (const lang of ['ko', 'en', 'de', 'ja', 'zh-CN']) {
+          ui.lang = lang;
+          const [loose, unnamed] = [translate('모형에 바로 놓인 형상', lang), translate('(이름 없음)', lang)];
+          // 화면에 보이는 글 통째로도, 앞부분만으로도(괄호 없이)
+          for (const q of [loose, loose.slice(0, 6), loose.toUpperCase()]) expect.soft(found(q)[1], `${form} ${lang} ${q}`).toEqual(['모형에 바로 놓인 형상']);
+          for (const q of [unnamed, unnamed.slice(1, 4)]) expect.soft(found(q)[0].filter((x) => x !== 'No name plate'), `${form} ${lang} ${q}`).toEqual(blank);
+          // 전에 찾던 글(한국어)도 그대로, 파일 이름은 원래 글로만
+          expect.soft([found('바로 놓인')[1], found('이름 없음')[0], found('의자')[0]], `${form} ${lang}`).toEqual([['모형에 바로 놓인 형상'], blank, ['의자', 'No name plate']]);
+          expect.soft([found('chair'), found('stuhl'), found('椅子')], `${form} ${lang}`).toEqual([none, none, none]);
+          // 파일 이름이 같은 글이면 함께(차례는 나무 차례)
+          expect.soft(found('no name')[0], `${form} ${lang}`).toEqual([...(lang === 'en' ? blank : []), 'No name plate']);
+          expect.soft(found('directly')[1], `${form} ${lang}`).toEqual(lang === 'en' ? ['모형에 바로 놓인 형상'] : []);
+        }
+      }
+    } finally {
+      ui.lang = 'ko';
     }
   });
 

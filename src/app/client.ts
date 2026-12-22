@@ -6,7 +6,7 @@
  * 남던 배열 — 165 MB 표본에서 화면이 장면을 올리는 동안 렌더러 프로세스 메모리 최고치의 2할)를 한꺼번에 놓고, 지문은 해석기를 싣지 않은
  * 작은 지문 워커(worker/print.worker.ts)가 구한다. 다음 열기는 새 해석 워커로 한다.
  *
- * 삼각형 파일(mesh — SKP STL 변환 쪽): 파일을 넘기면 워커가 앱 열기와 같은 길로 해석해 STL·OBJ 바이트만 돌려준다(장면·지문은 오지 않는다).
+ * 삼각형 파일(mesh — SKP STL 변환 쪽): 파일을 넘기면 워커가 앱 열기와 같은 길로 해석해 STL·OBJ·GLB 바이트만 돌려준다(장면·지문은 오지 않는다).
  * 취소·워커 멈춤·오류는 열기와 같은 길이다(보내기도 open과 한 길 — send).
  */
 import type { DeferNotice, MeshFormat, MeshRequest, MeshResult, ObjNames, ParseRequest, ParseResponse, ParseResult, PrintRequest } from './protocol';
@@ -47,7 +47,7 @@ export class ParseClient {
   }
 
   /**
-   * 파일 하나를 해석해 워커 안에서 STL(이진)·OBJ 바이트로(SKP STL 변환 쪽 — Blob은 복사 없이 넘어간다). 장면·지문은 넘어오지 않고 워커에도 남지 않는다.
+   * 파일 하나를 해석해 워커 안에서 STL(이진)·OBJ·GLB 바이트로(SKP STL 변환 쪽 — Blob은 복사 없이 넘어간다). 장면·지문은 넘어오지 않고 워커에도 남지 않는다.
    * 오류·취소·워커 멈춤은 open과 같은 길(cancel·dispose가 이 요청도 실패로 끝낸다)
    */
   mesh(name: string, file: Blob, format: MeshFormat, progress?: (fraction: number, stage: string) => void, names?: ObjNames): Promise<MeshResult> {

@@ -82,11 +82,22 @@ export function nodeEmpty(d: Pick<SkpDoc, 'scene' | 'tree'>, node: number, visib
  * 나누지 않은 깊은 그림은 그 삼각형만 빼므로, 구간을 버린 큰 나무(구간 200만 넘음)나 나무에 들지 못한 단계(노드 50만 넘음)의 그림은 남는다(508차 태그와 같은 한계)
  */
 export function openingMeshes(scene: Scene3d, images = true): Mesh3d[] {
+  return openingParts(scene, images).map(([item, shown]) => {
+    const m = scene.meshes[item]!;
+    if (!shown) return m;
+    const indices: number[] = [];
+    for (const r of shown) for (let k = 3 * r.start; k < 3 * (r.start + r.count); k++) indices.push(m.indices?.[k] ?? k);
+    return { ...m, indices: Uint32Array.from(indices) };
+  });
+}
+
+/** 558차: openingMeshes의 판정만 — 보이는 그물의 차례(scene.meshes)와 보이는 삼각형 구간(null = 전부). GLB는 이것으로 나무 구간을 노드마다 나눈다 */
+export function openingParts(scene: Scene3d, images = true): [item: number, shown: IndexRange[] | null][] {
   const extras = readExtras(scene);
   const reveal = readReveal(scene);
   const t = readTree(scene);
   const d: TagState = { scene, tree: t, ...openingTags(scene), annotationRuns: new Map(), lineIndex: new Map() };
-  const shown = scene.meshes.filter((m) => !reveal.has(m.id) && !extras?.soft.has(m.id) && !extras?.hidden.has(m.id) && !(m.group !== undefined && tagHidden(d, m.group)));
+  const shown = [...scene.meshes.entries()].filter(([, m]) => !reveal.has(m.id) && !extras?.soft.has(m.id) && !extras?.hidden.has(m.id) && !(m.group !== undefined && tagHidden(d, m.group)));
   const nodes = tagHiddenNodes(d);
   // 그림이거나 그림 안인 노드(부모가 늘 먼저 온다) — 맨 바깥 그림만 구간을 모은다
   const pic = !images && t?.kind.includes(2) ? new Uint8Array(t.count) : null;
@@ -99,17 +110,13 @@ export function openingMeshes(scene: Scene3d, images = true): Mesh3d[] {
         nodes.add(i);
       }
     }
-  if (!t || !nodes.size) return shown;
+  if (!t || !nodes.size) return shown.map(([item]) => [item, null]);
   const top = topOff(d, offTags(d));
   const ranges = mergeNodeRanges(t, scene, [...nodes].filter((n) => !isSplit(t, n)));
-  return shown.flatMap((m) => {
-    const item = t.itemIndex.get(m.id)!;
+  return shown.flatMap(([item, m]): [number, IndexRange[] | null][] => {
     const owner = t.itemOwner[item]!;
     if (owner >= 0 && (top[owner]! >= 0 || pic?.[owner])) return [];
     const hidden = ranges.get(item);
-    if (!hidden) return [m];
-    const indices: number[] = [];
-    for (const r of subtractRanges([{ start: 0, count: triangleCount(m) }], hidden)) for (let k = 3 * r.start; k < 3 * (r.start + r.count); k++) indices.push(m.indices?.[k] ?? k);
-    return [{ ...m, indices: Uint32Array.from(indices) }];
+    return [[item, hidden ? subtractRanges([{ start: 0, count: triangleCount(m) }], hidden) : null]];
   });
 }

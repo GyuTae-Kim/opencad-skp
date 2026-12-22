@@ -96,8 +96,9 @@ describe('356차 (1) 소스: 한글 낱말 뒤 템플릿 자리의 수 꼴', () 
     for (const [limit, what] of LIMITS) expect(limit, what).toBeLessThan(1000);
     expect(slots.filter((s) => s.key === 'app.ts fmtCount(w)').map((s) => s.at), '상태 막대 경고 수').toHaveLength(1);
     // 셈이 비지 않는 대조(356차: 자리 98 — 수 도우미 61, 505차 58: 잘림 글 셋 — 줄인 열쇠·사전 수, 재질 「처음 2,000개만」 — 을 없앰, 506차 56: 「처음 N개만」(정의 표·장면)·「처음 4,000줄만」을 없앰,
-    // 518차 55: 재질 고르기 한 줄 설명의 「면 n」을 재질 탭 줄과 같은 materialCount(fmtCount 자리 — 이미 셈)로, 527차 54: 너무 큰 파일 글 「이 뷰어는 {크기}까지 엽니다」를 뺌 — 크기로 거절하지 않음)
-    expect(slots.length - raw.length).toBeGreaterThanOrEqual(54);
+    // 518차 55: 재질 고르기 한 줄 설명의 「면 n」을 재질 탭 줄과 같은 materialCount(fmtCount 자리 — 이미 셈)로, 527차 54: 너무 큰 파일 글 「이 뷰어는 {크기}까지 엽니다」를 뺌 — 크기로 거절하지 않음),
+    // 558차 50: 태그·구성 줄의 「면 n」 넷을 shapeCount(doc.ts — 면이 없으면 「모서리 n」, 같은 fmtCount)로 모음
+    expect(slots.length - raw.length).toBeGreaterThanOrEqual(50);
   });
 });
 

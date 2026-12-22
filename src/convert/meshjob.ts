@@ -12,6 +12,7 @@
  *   525차: 해석기 경고 줄(정의를 찾지 못한 인스턴스·자기 자신을 품는 인스턴스·잘린 꾸러미 목록 등 — 앱 열기 정보 탭 경고 칸과 같은 글)도 결과(warnings)와 함께.
  *   전에는 손상·한도 표시가 없는 경고는 넘기지 않아 컴포넌트가 빠진 STL도 결과 줄이 말없이 「완료」였고, 손상 알림은 까닭 한 줄만 보였다.
  *   알림 글에 이미 든 줄은 뺀다. 그림·무늬 손질 경고(앱 열기만 더한다 — parse.worker.ts open)는 없다: STL·OBJ는 그림·무늬를 담지 않는다(519차).
+ * - 558차: GLB(재질·무늬까지)는 glbjob.ts — 이 모듈의 거르기·알림(meshRefusal·meshNotes)을 함께 쓴다.
  * - 머리 글(STL 80바이트 머리·OBJ 첫 줄 주석)은 「OpenCAD SketchUp viewer - 이름 - units mm」(OBJ는 모형 단위도).
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
@@ -65,21 +66,39 @@ function hiddenTriangles(scene: Scene3d): number {
   return n;
 }
 
+/** 결과 없이 끝나는 장면(옛 판·그릴 것 없음)의 답. 바꿀 수 있으면 null — GLB(glbjob.ts)와 함께 쓴다 */
+export function meshRefusal(scene: Scene3d, name: string): MeshResult | null {
+  const modelUnit = modelUnitOf(scene);
+  const nothing: MeshResult = { ...(modelUnit ? { modelUnit } : {}), data: new ArrayBuffer(0), triangles: 0, meshes: 0 };
+  const unsupported = unsupportedNotice(scene, name);
+  if (unsupported) return { ...nothing, unsupported };
+  if (!sceneHasGeometry(scene)) return { ...nothing, empty: emptySceneNotice(scene, name) };
+  return null;
+}
+
+/** 결과와 함께 넘길 알림: 일부만 읽은 파일의 알림, 해석기 경고 줄, 숨겨서 넣지 않은 수(GLB도 같다) */
+export function meshNotes(scene: Scene3d, name: string, notice = damageNotice(scene, name)): Pick<MeshResult, 'notice' | 'warnings' | 'hidden'> {
+  // 525차: 해석기 경고 줄(정보 탭과 같은 warningParts 꼴) — 알림 글에 이미 든 줄(손상·한도 까닭)은 빼고
+  const told = new Set(notice ? plainText(notice.text).split('\n') : []);
+  const warnings = (scene.warnings ?? []).filter((w) => !told.has(w)).map(warningParts);
+  // 547차: 숨겨 두어 빠진 것도 수로 알린다(전에는 숨긴 태그의 형상이 빠진 STL도 말없이 「완료」)
+  const hidden = hiddenTriangles(scene);
+  return { ...(notice ? { notice } : {}), ...(warnings.length ? { warnings } : {}), ...(hidden > 0 ? { hidden } : {}) };
+}
+
 /**
  * 장면 → STL·OBJ. 옛 판·그릴 것이 없는 장면은 앱 열기와 같은 알림만(빈 바이트), 보이는 삼각형이 없으면 빈 결과(triangles 0 — 화면이 「바꿀 면이 없습니다」).
  * progress(쓰기 단계)는 해석 몫(1 − WRITE_SHARE) 뒤에서 한 번. names: 화면 언어의 OBJ 이름 머리(objName)
  */
-export function sceneToMeshFile(scene: Scene3d, name: string, format: MeshFormat, progress: (fraction: number, stage: string) => void = () => {}, names?: ObjNames): MeshResult {
+export function sceneToMeshFile(scene: Scene3d, name: string, format: Exclude<MeshFormat, 'glb'>, progress: (fraction: number, stage: string) => void = () => {}, names?: ObjNames): MeshResult {
+  const refused = meshRefusal(scene, name);
+  if (refused) return refused;
   const modelUnit = modelUnitOf(scene);
   const base: Pick<MeshResult, 'modelUnit'> = modelUnit ? { modelUnit } : {};
-  const nothing = { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0 };
-  const unsupported = unsupportedNotice(scene, name);
-  if (unsupported) return { ...nothing, unsupported };
-  if (!sceneHasGeometry(scene)) return { ...nothing, empty: emptySceneNotice(scene, name) };
   const meshes: Mesh3d[] = openingMeshes(scene, false).filter((m) => triCount(m) > 0);
   let triangles = 0;
   for (const m of meshes) triangles += triCount(m);
-  if (!triangles) return nothing;
+  if (!triangles) return { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0 };
   let notice = damageNotice(scene, name);
   progress(1 - WRITE_SHARE, format);
   const scale = mmPerSceneUnit(scene.units);
@@ -98,10 +117,5 @@ export function sceneToMeshFile(scene: Scene3d, name: string, format: MeshFormat
     const u = new TextEncoder().encode(meshesToObj(named, modelUnit ? `${head} - model units ${modelUnit}` : head, scale));
     data = u.byteLength === u.buffer.byteLength ? (u.buffer as ArrayBuffer) : u.slice().buffer;
   }
-  // 525차: 해석기 경고 줄(정보 탭과 같은 warningParts 꼴) — 알림 글에 이미 든 줄(손상·한도 까닭)은 빼고
-  const told = new Set(notice ? plainText(notice.text).split('\n') : []);
-  const warnings = (scene.warnings ?? []).filter((w) => !told.has(w)).map(warningParts);
-  // 547차: 숨겨 두어 빠진 것도 수로 알린다(전에는 숨긴 태그의 형상이 빠진 STL도 말없이 「완료」)
-  const hidden = hiddenTriangles(scene);
-  return { ...base, data, triangles, meshes: meshes.length, ...(notice ? { notice } : {}), ...(warnings.length ? { warnings } : {}), ...(hidden > 0 ? { hidden } : {}) };
+  return { ...base, data, triangles, meshes: meshes.length, ...meshNotes(scene, name, notice) };
 }

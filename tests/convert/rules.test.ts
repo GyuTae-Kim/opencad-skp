@@ -37,6 +37,7 @@ describe('설정·이름·결과 줄', () => {
     expect(DEFAULT_TARGET).toEqual({ format: 'stl' });
     expect(meshTarget(undefined)).toEqual(DEFAULT_TARGET);
     expect(meshTarget('obj')).toEqual({ format: 'obj' });
+    expect(meshTarget('glb')).toEqual({ format: 'glb' });
     expect(meshTarget('ply')).toEqual(DEFAULT_TARGET);
   });
 
@@ -49,12 +50,14 @@ describe('설정·이름·결과 줄', () => {
     expect(outputName('con.skp', 'stl')).toBe('con_.stl');
     expect(outputName('.skp', 'stl')).toBe('model.stl');
     expect(outputName('model', 'obj')).toBe('model.obj');
+    expect(outputName('집 1.skp', 'glb')).toBe('집 1.glb');
   });
 
   it('ZIP 안 이름: 같은 이름(대소문자 무시)은 「이름(2)」, 경로 나눔·제어 글자는 _, 묶음 이름은 형식', () => {
     expect(zipEntryNames(['a.stl', 'A.stl', 'a.stl', 'b/c.stl', 'd\u0001.stl'])).toEqual(['a.stl', 'A(2).stl', 'a(3).stl', 'b_c.stl', 'd_.stl']);
     expect(zipFileName({ format: 'stl' })).toBe('SKP-STL.zip');
     expect(zipFileName({ format: 'obj' })).toBe('SKP-OBJ.zip');
+    expect(zipFileName({ format: 'glb' })).toBe('SKP-GLB.zip');
   });
 
   it('결과 줄 요약: 좌표는 늘 mm, 모형 단위 설정이 있으면 덧붙인다(인치는 in — 앱 정보 탭과 같은 꼴)', () => {
@@ -62,6 +65,9 @@ describe('설정·이름·결과 줄', () => {
     expect(meshSummary({ triangles: 12, modelUnit: 'cm' })).toBe('삼각형 12 · 단위 mm · 모형 단위 cm');
     expect(meshSummary({ triangles: 12, modelUnit: 'inch' })).toBe('삼각형 12 · 단위 mm · 모형 단위 in');
     expect(meshSummary({ triangles: 12, modelUnit: 'ft' })).toBe('삼각형 12 · 단위 mm · 모형 단위 ft');
+    // 558차: GLB는 규격대로 m
+    expect(meshSummary({ triangles: 12, modelUnit: 'cm', name: 'a.glb' })).toBe('삼각형 12 · 단위 m · 모형 단위 cm');
+    expect(meshSummary({ triangles: 12, name: 'a.glb.obj' })).toBe('삼각형 12 · 단위 mm');
   });
 });
 

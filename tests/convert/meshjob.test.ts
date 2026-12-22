@@ -351,6 +351,24 @@ describe("해석 워커 'mesh' 요청과 변환기", () => {
     expect(['기본 재질 2 · 벽', '참나무 · 기본 재질', '재질 $& · 재질 3'].map((n) => nameOf(n, 'en'))).toEqual(['o 기본_재질_2_·_벽', 'o 참나무_·_기본_재질', 'o 재질_$&_·_재질_3']);
   });
 
+  it('558차: GLB 요청 — 워커가 GLB 바이트만 보내고, 변환기는 .glb·model/gltf-binary로 묶으며, 해석기가 붙인 재질 이름은 화면 언어로(파일의 이름은 그대로)', async () => {
+    sent = [];
+    const maker = new MeshMaker();
+    const file = new File([vffOf({ materials: [{ name: '참나무', rgb: [180, 140, 90] }], defs: [{ name: '판', kind: 'component', ents: { pts: [[0, 0, 0], [10, 0, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2]], mat: 0 }] } }], root: { pts: [[0, 0, 5], [10, 0, 5], [0, 10, 5]], faces: [{ loops: [[0, 1, 2]] }], insts: [{ kind: 'component', def: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], name: '하나' }] } }) as BlobPart], '집.skp');
+    try {
+      ui.lang = 'en';
+      const out = await maker.make(file, { format: 'glb' }, () => {});
+      expect([out.name, out.blob.type, out.triangles, out.bent, out.note]).toEqual(['집.glb', 'model/gltf-binary', 2, undefined, undefined]);
+      expect(sent.some((m) => m.type === 'done' || m.type === 'print')).toBe(false);
+      const buf = await out.blob.arrayBuffer();
+      const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, new DataView(buf).getUint32(12, true)))) as { nodes: { name?: string }[]; materials: { name?: string }[] };
+      expect([json.nodes.map((n) => n.name), json.materials.map((m) => m.name)]).toEqual([['집.skp', '하나'], ['Default material', '참나무']]);
+    } finally {
+      ui.lang = 'ko';
+      maker.release();
+    }
+  });
+
   it.each([['2021+', vffOf], ['2020 이하', mfcOf]] as const)('552차 %s: OBJ의 o 이름은 물체마다 하나(같은 이름은 둘째부터 _2·_3), 숨긴 것은 스타일이 보이게 해도 빼고, 켜진 단면은 자르지 않는다', async (_form, write) => {
     const cube = (hidden = false): Ents => ({
       pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]],

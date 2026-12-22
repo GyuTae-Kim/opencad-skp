@@ -168,6 +168,12 @@ function ensureRuns(t: TreeView, scene: Scene3d): void {
   t.runStop = stop;
 }
 
+/** 558차: 구간마다 끝(runStop — GLB 내보내기가 삼각형을 노드마다 나눌 때) */
+export function runStops(t: TreeView, scene: Scene3d): Uint32Array {
+  ensureRuns(t, scene);
+  return t.runStop!;
+}
+
 /**
  * 고른 항목(id)과 그 안의 삼각형·선분 차례 → 그것을 낸 가장 안쪽 노드.
  * -1 = 모형에 바로 놓인 형상, null = 모름(구간이 없거나 모르는 항목)

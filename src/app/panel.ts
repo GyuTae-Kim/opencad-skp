@@ -15,6 +15,7 @@ import { onceImport } from './core';
 import { h, icon, putLive } from './dom';
 import { focusIfLost, focusSpot, listKeys, listRows, refocus, roveTree } from './kbd';
 import type { MeasureToolResult } from './measure';
+import type { PartRow } from './parts';
 import {
   MAX_SECTION_PLANES,
   canHideSelection,
@@ -29,6 +30,7 @@ import {
   panelTabs,
   selectionParts,
   selectedNode,
+  shapeCount,
   unitLabel,
   type PanelTab,
   type Selection,
@@ -77,6 +79,8 @@ export interface PanelHost {
   copyLink?(): void;
   /** 유입 ④-2: 연 파일을 품은 공유용 HTML로 저장(정보 탭 — 없으면 단추 없음) */
   saveShareHtml?(): void;
+  /** 558차: 컴포넌트 목록을 CSV로 저장(구성 탭 정의 표 — 없으면 단추 없음). 줄은 저장할 때 센다 */
+  saveParts?(rows: () => PartRow[]): void;
   clearMeasureLog(): void;
   select(sel: Selection | null): void;
   /** 마지막으로 3D에서 누른 자리의 면·모서리 하나를 고른다(그룹을 고른 뒤 누른 면의 넓이를 볼 때) */
@@ -519,7 +523,7 @@ export class Panel {
       cb.checked = !d.hiddenTags.has(t.name);
       cb.disabled = !t.hasGeometry;
       cb.addEventListener('change', () => this.host.setTagVisible(t.name, cb.checked));
-      const count = t.faces !== null ? `면 ${fmtCount(t.faces)}` : '';
+      const count = t.faces !== null ? shapeCount(t.faces, t.edges) : '';
       return h(
         'label',
         {

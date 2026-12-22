@@ -25,6 +25,7 @@ export interface ToolResult {
   name: string;
   notice?: ParseNotice;
   warnings?: readonly Mixed[];
+  bent?: string;
   note?: string;
 }
 
@@ -50,8 +51,8 @@ export interface ToolSpec<T, R extends ToolResult> {
   meta(result: R): string;
   /** 「모두 ZIP으로 받기」 파일 이름 */
   zipName(target: T): string;
-  /** 방문 통계의 내보낸 형식 */
-  format(target: T): ExportFormat;
+  /** 방문 통계의 내보낸 형식(통계 목록에 없는 형식이면 undefined — 보내지 않는다) */
+  format(target: T): ExportFormat | undefined;
   /** 다시 처리·목록 비우기로 돌던 일을 버릴 때(워커의 해석을 멈춘다 — 결과는 차례가 이미 버린다) */
   abort?(): void;
   /** 기다리는 파일을 다 돌았을 때(워커를 놓는다) */
@@ -224,8 +225,8 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
       if (job.state === 'done' && r?.notice) extra.push(mixedLine(row, 'cv-file-warn', r.notice.title), mixedLine(row, 'cv-file-hint', r.notice.text));
       // 525차: 해석기 경고 줄(앱 열기 정보 탭 경고 칸과 같은 글 — 알림에 든 줄은 워커가 뺐다). 줄마다 하나, 자르지 않는다
       if (job.state === 'done' && r?.warnings) for (const w of r.warnings) extra.push(mixedLine(row, 'cv-file-note', w));
-      // 547차: 숨겨 두어 넣지 않은 것(앱 글만 — 번역층이 옮긴다)
-      if (job.state === 'done' && r?.note) extra.push(h('p', { class: 'cv-file-note' }, r.note));
+      // 547차: 숨겨 두어 넣지 않은 것, 558차: 휘어 보일 무늬(앱 글만 — 번역층이 옮긴다)
+      if (job.state === 'done') for (const note of [r?.bent, r?.note]) if (note) extra.push(h('p', { class: 'cv-file-note' }, note));
       row.extra.replaceChildren(...extra);
     }
     if (row.note) setText(row.note, `큰 파일(${formatBytes(job.file.size)})이라 변환하는 데 시간이 걸리고 메모리를 많이 씁니다. 쓰지 않는 다른 앱을 닫아 두면 좋습니다.`);
@@ -251,10 +252,15 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
     zip.disabled = zipping || queue.active || !queue.jobs.some((j) => j.state === 'done');
   }
 
+  function track(target: T): void {
+    const format = spec.format(target);
+    if (format) trackExport(format);
+  }
+
   function download(job: Job<R>): void {
     if (!job.result) return;
     saveBlob(job.result.blob, job.result.name);
-    trackExport(spec.format(queue.target));
+    track(queue.target);
   }
 
   async function zipAll(): Promise<void> {
@@ -273,7 +279,7 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
       // 하나씩 읽는다(Blob을 한꺼번에 풀지 않는다)
       for (const [i, j] of done.entries()) entries.push({ name: names[i]!, data: new Uint8Array(await j.result.blob.arrayBuffer()) });
       saveBlob(await buildZip(entries), spec.zipName(target));
-      trackExport(spec.format(target));
+      track(target);
       announce('ZIP 파일을 만들었습니다.');
     } catch (e) {
       announce('');

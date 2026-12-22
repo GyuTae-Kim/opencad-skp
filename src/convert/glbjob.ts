@@ -1,0 +1,80 @@
+/**
+ * 558차: 해석 워커의 GLB 요청(parse.worker.ts가 GLB를 고른 때만 받는 조각). 무늬 그림을 glTF가 받는 꼴(PNG·JPEG)로 갖춰 glb.ts에 넘긴다.
+ *
+ * - PNG·JPEG는 파일의 바이트 그대로 넣는다(다시 누르지 않고 크기도 줄이지 않는다). 색을 바꾼 무늬는 앱이 여는 것과 같은 손질(worker/textures.ts)로 PNG를 만들고,
+ *   GIF·BMP·WebP는 풀어 PNG로 바꾼다. 못 하면 그 재질은 평균색이고 앱 열기와 같은 경고 줄을 남긴다.
+ * - 크기로 막지 않는다. 모으다 메모리가 모자라면 그대로 던져 워커가 메모리 글로 답한다(oom.ts).
+ * - 보이는 면·알림·숨겨서 뺀 수는 STL·OBJ와 같다(meshjob.ts). 다만 모형에 놓은 그림(SketchUp Image)은 무늬를 입힌 면이라 넣는다.
+ */
+import type { Scene3d, Texture3d } from 'opencad-viewer3d/types';
+import { imageInfo } from 'opencad-viewer3d/texture';
+import { openingParts } from '../app/tagnodes';
+import type { MeshResult, ObjNames } from '../app/protocol';
+import type { SkpTextureInfo } from '../index';
+import { isOutOfMemory } from '../oom';
+import type { SkpMaterialStat } from '../scene';
+import { dropPbrMaps, dropTexture, prepareSceneTextures } from '../worker/textures';
+import { type GlbImage, sceneToGlb } from './glb';
+import { meshNotes, meshRefusal, modelUnitOf, WRITE_SHARE } from './meshjob';
+
+/** 푼 그림 → PNG 바이트(보통 방향) */
+async function toPng(bmp: ImageBitmap): Promise<Uint8Array> {
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('2D 그리기 문맥이 없습니다');
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close();
+  return new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+}
+
+/** 무늬 하나 → GLB에 넣을 그림. 앱이 여는 것과 같은 손질(색 바꾸기·투명 화소 재기 — 줄이지 않는다)이 안 되면 null */
+async function glbImage(t: Texture3d, info: SkpTextureInfo | undefined): Promise<GlbImage | null> {
+  // 무늬 하나만 든 장면으로 손질한다(그물이 없어 못 하면 그 장면에서 무늬만 빠진다)
+  const one = { name: '', units: 'unknown', meshes: [], lines: [], textures: [t], meta: { textures: info ? [info] : [] } } satisfies Scene3d;
+  if ((await prepareSceneTextures(one, Infinity, undefined, { swatches: false })).dropped) return null;
+  const mime = imageInfo(t.data!)?.mime;
+  if (!info?.colorize && (mime === 'image/png' || mime === 'image/jpeg')) {
+    t.bitmap?.close();
+    return { data: t.data!, mime, alpha: !!t.alpha };
+  }
+  const bmp = t.bitmap ?? (await createImageBitmap(new Blob([t.data as Uint8Array<ArrayBuffer>], { type: t.mime ?? 'application/octet-stream' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+  return { data: await toPng(bmp), mime: 'image/png', alpha: !!t.alpha };
+}
+
+/** 보이는 면이 쓰는 색 무늬 → 그림. 못 만든 무늬는 장면에서 떼고(평균색) 경고 줄을 남긴다. 푼 그림을 여럿 함께 들지 않게 하나씩 한다 */
+async function glbImages(scene: Scene3d): Promise<Map<string, GlbImage>> {
+  const out = new Map<string, GlbImage>();
+  // 거칠기·금속·법선 그림은 넣지 않는다
+  dropPbrMaps(scene);
+  const infos = new Map(((scene.meta?.textures ?? []) as SkpTextureInfo[]).map((t) => [t.id, t] as const));
+  const used = new Set(openingParts(scene).flatMap(([i]) => [scene.meshes[i]!.texture, scene.meshes[i]!.backTexture]));
+  let dropped = 0;
+  for (const t of scene.textures ?? []) {
+    if (!used.has(t.id) || !t.data) continue;
+    const img = await glbImage({ ...t }, infos.get(t.id)).catch((e: unknown) => {
+      if (isOutOfMemory(e)) throw e;
+      return null;
+    });
+    if (img) out.set(t.id, img);
+    else {
+      dropTexture(scene, t.id);
+      dropped++;
+    }
+  }
+  if (dropped) scene.warnings = [...(scene.warnings ?? []), `무늬 그림 ${dropped.toLocaleString('en-US')}개는 풀거나 색을 바꾸지 못해 평균색으로 그렸습니다`];
+  return out;
+}
+
+/** 장면 → GLB(meshjob.ts sceneToMeshFile과 같은 결과 꼴). 준 장면은 그대로 둔다(무늬 손질은 사본에) */
+export async function sceneToGlbFile(from: Scene3d, name: string, progress: (fraction: number, stage: string) => void = () => {}, names?: ObjNames): Promise<MeshResult> {
+  const refused = meshRefusal(from, name);
+  if (refused) return refused;
+  progress(1 - WRITE_SHARE, 'glb');
+  const stats = from.meta?.materialStats as SkpMaterialStat[] | undefined;
+  const scene: Scene3d = { ...from, meshes: from.meshes.map((m) => ({ ...m })), meta: { ...from.meta, ...(stats ? { materialStats: stats.map((s) => ({ ...s })) } : {}) } };
+  const { data, triangles, meshes, bent } = sceneToGlb(scene, await glbImages(scene), names);
+  const modelUnit = modelUnitOf(from);
+  const base = modelUnit ? { modelUnit } : {};
+  if (!triangles) return { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0 };
+  return { ...base, data, triangles, meshes, ...meshNotes(scene, name), ...(bent ? { bent } : {}) };
+}
