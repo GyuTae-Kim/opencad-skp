@@ -23,12 +23,13 @@ import { openingMeshes } from '../../src/app/tagnodes';
 import { ParseClient } from '../../src/app/client';
 import { plainText } from '../../src/app/filetext';
 import { warningParts } from '../../src/app/warntext';
-import type { MeshResult, ParseResponse } from '../../src/app/protocol';
+import type { MeshResult, MeshScope, ParseResponse } from '../../src/app/protocol';
 import { sampleSkpBytes } from '../../src/app/sample';
 import { MeshMaker } from '../../src/convert/make';
 import { meshesToObj, meshesToStl, triCount } from '../../src/convert/meshfile';
 import { sceneToMeshFile, skpSource, WRITE_SHARE } from '../../src/convert/meshjob';
-import { MeshRefused, meshSummary } from '../../src/convert/rules';
+import { type MeshFile, MeshRefused, meshSummary } from '../../src/convert/rules';
+import { mmPerSceneUnit } from '../../src/app/units';
 import { edgesFrom, facesFrom } from '../../src/entities';
 import type { SkpDefinition, SkpEntities, SkpInstance, SkpModel } from '../../src/model';
 import { buildSceneParts } from '../../src/scene';
@@ -395,11 +396,34 @@ describe("해석 워커 'mesh' 요청과 변환기", () => {
       expect([part.triangles, part.note]).toEqual([4, '숨긴 태그·숨긴 개체·숨긴 형상의 삼각형 2개는 넣지 않았습니다.']);
       const edge = await maker.make(file, { format: 'glb' }, () => {}, exportScope(d, { sel: { kind: 'edge', item: d.scene.lines.findIndex((l) => l.id.startsWith('skp-edges-')), seg: 0 }, pictures: true, edges: true }));
       expect([edge.triangles, edge.segments, meshSummary(edge)]).toEqual([0, 1, '삼각형 0 · 모서리 1 · 단위 m · 모형 단위 in']);
+      // 560차: 워커까지 — 변환 쪽의 모서리 선은 앱과 같은 바이트, 켜진 단면으로 자른 모양, 다 잘리면 그 까닭
+      d.hiddenTags.clear();
+      const [wires, page] = [await maker.make(file, { format: 'glb' }, () => {}, exportScope(d, { pictures: true, edges: true })), await maker.make(file, { format: 'glb', edges: true }, () => {})];
+      expect([page.segments, Buffer.from(await wires.blob.arrayBuffer()).equals(Buffer.from(await page.blob.arrayBuffer()))]).toEqual([12, true]);
+      const cut = (x: number): Promise<MeshFile> => maker.make(file, { format: 'obj' }, () => {}, { ...exportScope(d, { pictures: false, edges: false }), cuts: [{ normal: [1, 0, 0], offset: (x * 25.4) / mmPerSceneUnit(d.scene.units), node: -1 }] });
+      const half = await cut(55);
+      const xs = (await half.blob.text()).split('\n').filter((l) => l.startsWith('v ')).map((l) => +l.split(' ')[1]! / 25.4);
+      expect([half.open, Math.max(...xs)]).toEqual(['닫힌 입체가 아닌 그룹·컴포넌트 1개는 자른 자리를 막지 않았습니다.', expect.closeTo(55, 4)]);
+      expect((await cut(500)).open).toBeUndefined();
+      const none = await cut(-5).catch((e: unknown) => e);
+      expect(none instanceof MeshRefused && none.failure.text).toEqual(['단면으로 자르고 남은 것이 없습니다.']);
       const changed = new File([vffOf({ ...model, root: quad }) as BlobPart], '집.skp');
       await expect(maker.make(changed, { format: 'stl' }, () => {}, exportScope(d, { pictures: false, edges: false }))).rejects.toThrow('파일이 연 뒤에 바뀌었습니다. 파일을 다시 연 다음 저장하세요.');
     } finally {
       maker.release();
     }
+  });
+
+  it('560차: 숨기거나 고르지 않은 것의 꼭짓점은 OBJ에 남지 않는다 — 여러 노드가 한 그물에 든 모형(항목 3,000개 넘음)에서도 모든 v 줄을 면이 쓴다(전에는 면 없는 점으로 남았다)', () => {
+    // 큰 모형을 만들지 않고 해석기가 그때 내는 꼴(판 셋이 한 그물, 노드마다 삼각형 구간)을 그대로 적는다
+    const positions = Float32Array.from([0, 50, 90].flatMap((x) => [x, 0, 0, x + 10, 0, 0, x + 10, 10, 0, x, 10, 0]));
+    const indices = Uint32Array.from([0, 4, 8].flatMap((v) => [v, v + 1, v + 2, v, v + 2, v + 3]));
+    const scene: Scene3d = { units: 'mm', upAxis: 'z', meshes: [{ id: 'skp-0', name: '판', positions, indices }], lines: [] } as unknown as Scene3d;
+    const scope: MeshScope = { meshes: 1, triangles: 6, parts: [[0, [{ start: 2, count: 2 }]]], hidden: 0 };
+    const rows = text(sceneToMeshFile(scene, 'm.skp', 'obj', undefined, undefined, scope).data).split('\n');
+    const xs = rows.filter((l) => l.startsWith('v ')).map((l) => +l.split(' ')[1]!);
+    const used = new Set(rows.filter((l) => l.startsWith('f ')).flatMap((l) => l.split(' ').slice(1)));
+    expect([xs, [...used].sort()]).toEqual([[50, 60, 60, 50], ['1', '2', '3', '4']]);
   });
 
   it.each([['2021+', vffOf], ['2020 이하', mfcOf]] as const)('552차 %s: OBJ의 o 이름은 물체마다 하나(같은 이름은 둘째부터 _2·_3), 숨긴 것은 스타일이 보이게 해도 빼고, 켜진 단면은 자르지 않는다', async (_form, write) => {

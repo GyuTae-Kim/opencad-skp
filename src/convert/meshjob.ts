@@ -58,7 +58,7 @@ const objName = (name: string, [none, numbered]: ObjNames): string =>
   name.replace(/^(?:기본 재질|재질 (\d+))(?= · )/, (_, n?: string) => (n === undefined ? none : numbered.replace('{0}', () => n)));
 
 /** 547차: 파일을 막 열었을 때 숨어 있어 넣지 않는 삼각형 수(태그·개체·형상 — 장면이 다시 보이는 사본은 같은 개체라 세지 않고, 보이는 그림은 숨긴 것이 아니다) */
-function hiddenTriangles(scene: Scene3d): number {
+export function hiddenTriangles(scene: Scene3d): number {
   const copies = readReveal(scene);
   let n = 0;
   for (const m of scene.meshes) if (!copies.has(m.id)) n += triCount(m);

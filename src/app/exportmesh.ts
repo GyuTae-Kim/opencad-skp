@@ -17,10 +17,12 @@ import { fileText, type Mixed } from './filetext';
 import { formatBytes } from './format';
 import { errorParts, mixNodes } from './i18n';
 import { closeWatch, focusIfLost } from './kbd';
-import type { MeshFormat } from './protocol';
+import type { MeshCut, MeshFormat } from './protocol';
 
 export interface MeshDialogHost {
   doc(): SkpDoc | null;
+  /** 560차: 지금 켜진 단면(없으면 빈 목록 — 「단면으로 자른 모양으로」 칸을 보이지 않는다) */
+  cuts(): MeshCut[];
   /** 연 곳이 사라졌을 때 초점을 둘 곳(3D 보기) */
   home(): HTMLElement | null | undefined;
   notify(error: Mixed): void;
@@ -45,7 +47,7 @@ const FORMATS: readonly (readonly [MeshFormat, string, string])[] = [
 
 export class MeshDialog {
   private el: HTMLElement | null = null;
-  private readonly opts = { format: 'stl' as MeshFormat, picked: false, edges: false };
+  private readonly opts = { format: 'stl' as MeshFormat, picked: false, edges: false, cut: false };
   private opener: HTMLElement | null = null;
   private back: (() => void) | null = null;
   /** 만드는 중인 일(닫거나 취소하면 끝낸다) */
@@ -57,6 +59,9 @@ export class MeshDialog {
     private readonly host: MeshDialogHost,
     private readonly parent: HTMLElement,
   ) {}
+
+  /** 560차: 단면을 켜고 끄면 열린 창의 칸도 맞춘다 */
+  refresh: () => void = () => {};
 
   get isOpen(): boolean {
     return !!this.el;
@@ -108,6 +113,14 @@ export class MeshDialog {
     edgeBox.checked = o.edges;
     edgeBox.addEventListener('change', () => (o.edges = edgeBox.checked));
     const edges = h('label', { class: 'ex-opt' }, edgeBox, h('span', {}, '모서리 선 넣기'));
+    const cutBox = h('input', { type: 'checkbox' });
+    cutBox.checked = o.cut;
+    cutBox.addEventListener('change', () => {
+      o.cut = cutBox.checked;
+      sync();
+    });
+    const cut = h('label', { class: 'ex-opt' }, cutBox, h('span', {}, '단면으로 자른 모양으로'));
+    const about = h('p', { class: 'ex-status' });
     const btn = (label: string, ico: string, cls: string, run: () => void): HTMLButtonElement => {
       const b = h('button', { class: `btn${cls}`, html: `${icon(ico, 16)}<span>${label}</span>` });
       b.addEventListener('click', run);
@@ -120,20 +133,27 @@ export class MeshDialog {
       busy(false);
       lines(['저장을 취소했습니다.']);
     });
+    // 낮은 화면은 두 묶음을 나란히 둔다(styles.css .ex-side)
     const form = [
-      h('fieldset', { class: 'ex-group' }, h('legend', {}, '형식'), ...FORMATS.map(([f, label, small]) => radio('mesh-format', o.format === f, label, small, () => (o.format = f)))),
-      edges,
+      h('div', { class: 'ex-side' }, h('fieldset', { class: 'ex-group' }, h('legend', {}, '형식'), ...FORMATS.map(([f, label, small]) => radio('mesh-format', o.format === f, label, small, () => (o.format = f)))), edges),
       h(
-        'fieldset',
-        { class: 'ex-group' },
-        h('legend', {}, '담을 것'),
-        radio('mesh-scope', !o.picked, '화면에 보이는 것만', null, () => (o.picked = false)),
-        radio('mesh-scope', o.picked, '고른 것만', null, () => (o.picked = true)),
+        'div',
+        { class: 'ex-side' },
+        h(
+          'fieldset',
+          { class: 'ex-group' },
+          h('legend', {}, '담을 것'),
+          radio('mesh-scope', !o.picked, '화면에 보이는 것만', null, () => (o.picked = false)),
+          radio('mesh-scope', o.picked, '고른 것만', null, () => (o.picked = true)),
+        ),
+        cut,
       ),
     ];
-    /** 형식에 맞춰 모서리 선 칸과 공유 단추를 보인다 */
+    /** 형식에 맞춰 모서리 선 칸과 공유 단추를, 켜진 단면이 있으면 자르기 칸을 보인다 */
     const sync = (): void => {
       edges.hidden = o.format !== 'glb';
+      cut.hidden = !this.host.cuts().length;
+      about.textContent = o.cut && !cut.hidden ? '켜진 단면이 자른 모양으로 저장합니다. 닫힌 입체는 자른 자리를 막습니다. 그리기 방식은 담지 않습니다.' : '단면으로 자른 자리와 그리기 방식은 담지 않습니다. 잘린 것도 온전한 모양으로 저장합니다.';
       share.hidden = !canShare(new File([new Uint8Array(1)], `x.${o.format}`, { type: TYPES[o.format] }));
     };
     const busy = (on: boolean): void => {
@@ -171,6 +191,8 @@ export class MeshDialog {
         lines([picture ? '모형에 놓은 그림은 GLB로만 저장할 수 있습니다.' : o.picked ? '고른 것에 저장할 수 있는 보이는 면이 없습니다.' : '화면에 저장할 수 있는 면이 없습니다.']);
         return;
       }
+      const cuts = o.cut ? this.host.cuts() : [];
+      if (cuts.length) scope.cuts = cuts;
       const key = JSON.stringify([format, scope]);
       let file = made?.key === key ? made.file : null;
       const again = !!file;
@@ -216,7 +238,7 @@ export class MeshDialog {
         [`${meshSummary(file)} · ${formatBytes(f.size)}`],
         ...(file.notice ? [file.notice.title, file.notice.text] : []),
         ...(file.warnings ?? []),
-        ...[file.bent, file.note].flatMap((x): Mixed[] => (x ? [[x]] : [])),
+        ...[file.open, file.bent, file.note].flatMap((x): Mixed[] => (x ? [[x]] : [])),
       );
     };
 
@@ -225,10 +247,10 @@ export class MeshDialog {
     cancel.hidden = true;
     const el = h(
       'div',
-      { class: 'export-dialog', role: 'dialog', 'aria-label': '3D 파일 저장', 'aria-modal': 'false' },
+      { class: 'export-dialog ex-mesh', role: 'dialog', 'aria-label': '3D 파일 저장', 'aria-modal': 'false' },
       h('div', { class: 'ex-head' }, h('b', { role: 'heading', 'aria-level': '2' }, '3D 파일 저장'), closeBtn),
       ...form,
-      h('p', { class: 'ex-status' }, '단면으로 자른 자리와 그리기 방식은 담지 않습니다. 잘린 것도 온전한 모양으로 저장합니다.'),
+      about,
       h('div', { class: 'ex-acts' }, save, share, cancel),
       bar,
       status,
@@ -240,6 +262,10 @@ export class MeshDialog {
       }
     });
     this.back = closeWatch(() => this.close());
+    this.refresh = () => {
+      // 만드는 중이면 끝난 뒤 busy가 맞춘다
+      if (this.el === el && !this.maker) sync();
+    };
     sync();
     this.parent.append(el);
     this.el = el;

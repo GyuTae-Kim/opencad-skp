@@ -5,8 +5,8 @@
  * SketchUp은 요소 자신과 감싼 그룹·컴포넌트의 태그가 모두 켜져 있어야 보인다 — 그 노드를 사용자가 숨긴 노드처럼 다룬다(doc.ts itemVisible·hiddenNodeRanges·nodeHiddenByUser).
  */
 import type { IndexRange } from 'opencad-viewer3d';
-import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
-import { folderHidden, openingTags, readExtras, readReveal, tagHidden, type SkpDoc } from './doc';
+import type { LineSet3d, Mesh3d, Scene3d } from 'opencad-viewer3d/types';
+import { folderHidden, MODEL_EDGE_ID, openingTags, readExtras, readReveal, tagHidden, type SkpDoc } from './doc';
 import { triangleCount } from './faces';
 import type { SceneParts } from './protocol';
 import { isSplit, mergeNodeRanges, nodePath, nodeRanges, nodeTag, readTree, subtractRanges } from './tree';
@@ -86,24 +86,42 @@ export function openingMeshes(scene: Scene3d, images = true): Mesh3d[] {
   return cutMeshes(scene, openingParts(scene, images));
 }
 
-/** 그물의 그 구간만(559차 — 앱 화면에서 고른 범위도 이것으로 자른다). null = 그물 그대로 */
+/**
+ * 그물의 그 구간만(559차 — 앱 화면에서 고른 범위도 이것으로 자른다). null = 그물 그대로.
+ * 560차: 구간이 쓰는 꼭짓점만 남긴다 — OBJ는 꼭짓점을 모두 적어, 숨기거나 고르지 않은 것의 꼭짓점이 면 없는 점으로 남았다
+ */
 export function cutMeshes(scene: Scene3d, parts: SceneParts): Mesh3d[] {
   return parts.map(([item, shown]) => {
     const m = scene.meshes[item]!;
     if (!shown) return m;
+    const at = new Map<number, number>();
     const indices: number[] = [];
-    for (const r of shown) for (let k = 3 * r.start; k < 3 * (r.start + r.count); k++) indices.push(m.indices?.[k] ?? k);
-    return { ...m, indices: Uint32Array.from(indices) };
+    const positions: number[] = [];
+    for (const r of shown)
+      for (let k = 3 * r.start; k < 3 * (r.start + r.count); k++) {
+        const i = m.indices?.[k] ?? k;
+        let to = at.get(i);
+        if (to === undefined) {
+          at.set(i, (to = at.size));
+          positions.push(m.positions[3 * i]!, m.positions[3 * i + 1]!, m.positions[3 * i + 2]!);
+        }
+        indices.push(to);
+      }
+    return { ...m, positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
   });
 }
 
-/** 558차: openingMeshes의 판정만 — 보이는 그물의 차례(scene.meshes)와 보이는 삼각형 구간(null = 전부). GLB는 이것으로 나무 구간을 노드마다 나눈다 */
-export function openingParts(scene: Scene3d, images = true): SceneParts {
+/**
+ * 558차: openingMeshes의 판정만 — 보이는 그물의 차례(scene.meshes)와 보이는 삼각형 구간(null = 전부). GLB는 이것으로 나무 구간을 노드마다 나눈다.
+ * 560차: edges면 보이는 모형 모서리 묶음(그물 수 + 차례)도 — GLB에 모서리 선을 넣을 때(앱의 exportparts.ts visibleParts와 같은 구간)
+ */
+export function openingParts(scene: Scene3d, images = true, edges = false): SceneParts {
   const extras = readExtras(scene);
   const reveal = readReveal(scene);
   const t = readTree(scene);
   const d: TagState = { scene, tree: t, ...openingTags(scene), annotationRuns: new Map(), lineIndex: new Map() };
-  const shown = [...scene.meshes.entries()].filter(([, m]) => !reveal.has(m.id) && !extras?.soft.has(m.id) && !extras?.hidden.has(m.id) && !(m.group !== undefined && tagHidden(d, m.group)));
+  const items: (Mesh3d | LineSet3d)[] = edges ? [...scene.meshes, ...scene.lines] : scene.meshes;
+  const shown = [...items.entries()].filter(([item, m]) => (item < scene.meshes.length || MODEL_EDGE_ID.test(m.id)) && !reveal.has(m.id) && !extras?.soft.has(m.id) && !extras?.hidden.has(m.id) && !(m.group !== undefined && tagHidden(d, m.group)));
   const nodes = tagHiddenNodes(d);
   // 그림이거나 그림 안인 노드(부모가 늘 먼저 온다) — 맨 바깥 그림만 구간을 모은다
   const pic = !images && t?.kind.includes(2) ? new Uint8Array(t.count) : null;
@@ -123,6 +141,6 @@ export function openingParts(scene: Scene3d, images = true): SceneParts {
     const owner = t.itemOwner[item]!;
     if (owner >= 0 && (top[owner]! >= 0 || pic?.[owner])) return [];
     const hidden = ranges.get(item);
-    return [[item, hidden ? subtractRanges([{ start: 0, count: triangleCount(m) }], hidden) : null]];
+    return [[item, hidden ? subtractRanges([{ start: 0, count: item < scene.meshes.length ? triangleCount(m as Mesh3d) : m.positions.length / 6 }], hidden) : null]];
   });
 }

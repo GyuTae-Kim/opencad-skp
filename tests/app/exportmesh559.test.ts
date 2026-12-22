@@ -7,6 +7,7 @@
  * (ㄷ) 창: 고르기·저장·취소·공유·초점·Esc·빈 범위·오류, 연 파일이 바뀐 때
  * 모형은 두 파일 꼴(2021 이후·2020 이하 — tests/twowriters)로 메모리에서 만든다.
  */
+import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { createDoc, revealNodesFor, type Selection, type SkpDoc } from '../../src/app/doc';
@@ -17,10 +18,11 @@ import { infoSections } from '../../src/app/infotab';
 import { moreMenu, type MoreMenuHost } from '../../src/app/scenecam';
 import { openingParts } from '../../src/app/tagnodes';
 import { sampleSkpBytes } from '../../src/app/sample';
-import type { MeshScope } from '../../src/app/protocol';
+import type { MeshCut, MeshScope } from '../../src/app/protocol';
+import { meshCuts } from '../../src/app/sections';
 import { sceneToGlb } from '../../src/convert/glb';
 import { sceneToMeshFile } from '../../src/convert/meshjob';
-import { MeshRefused, noFacesFailure } from '../../src/convert/rules';
+import { allCutFailure, MeshRefused, noFacesFailure } from '../../src/convert/rules';
 import { plainText, type Mixed } from '../../src/app/filetext';
 import { skpToScene } from '../../src/index';
 import { mfcOf, vffOf, type Ents, type Model, type V } from '../twowriters';
@@ -254,7 +256,7 @@ describe('3D 파일 저장 창', () => {
   const nav = navigator as unknown as Record<string, unknown>;
   const saved: string[] = [];
   const undo: (() => void)[] = [];
-  let host: MeshDialogHost & { errors: string[]; tracked: string[]; d: SkpDoc | null };
+  let host: MeshDialogHost & { errors: string[]; tracked: string[]; d: SkpDoc | null; cutList: MeshCut[] };
   let dialog: MeshDialog;
   let opener: HTMLButtonElement;
 
@@ -286,7 +288,7 @@ describe('3D 파일 저장 창', () => {
     const tracked: string[] = [];
     opener = document.body.appendChild(document.createElement('button'));
     const home = document.body.appendChild(document.createElement('button'));
-    host = { errors, tracked, d, doc: () => host.d, home: () => home, notify: (e: Mixed) => void errors.push(plainText(e)), track: (f) => void tracked.push(f) };
+    host = { errors, tracked, d, cutList: [], cuts: () => host.cutList, doc: () => host.d, home: () => home, notify: (e: Mixed) => void errors.push(plainText(e)), track: (f) => void tracked.push(f) };
     dialog = new MeshDialog(host, document.body);
     opener.focus();
     dialog.open();
@@ -336,6 +338,55 @@ describe('3D 파일 저장 창', () => {
     for (const j of jobs) j.done(file());
     await new Promise((r) => setTimeout(r));
     expect([saved, host.errors, host.tracked]).toEqual([[], [], []]);
+  });
+
+  it('560차: 「단면으로 자른 모양으로」는 켜진 단면이 있을 때만 보이고 기본은 온전한 모양이다. 고르면 그 단면을 함께 넘기고, 단면을 옮기면 다시 만든다', async () => {
+    const el = open();
+    const box = opt(el, '단면으로 자른 모양으로');
+    const about = (): string => el.querySelector('p.ex-status')!.textContent!;
+    const whole = '단면으로 자른 자리와 그리기 방식은 담지 않습니다. 잘린 것도 온전한 모양으로 저장합니다.';
+    expect([box.closest('label')!.hidden, box.checked, about()]).toEqual([true, false, whole]);
+    // 창을 연 채 단면을 켠다
+    host.cutList = [{ normal: [0, 0, 1], offset: 100, node: -1 }];
+    dialog.refresh();
+    expect(box.closest('label')!.hidden).toBe(false);
+    btn(el, '저장').click();
+    expect(jobs[0]!.scope!.cuts).toBeUndefined();
+    jobs[0]!.done(file());
+    await vi.waitFor(() => expect(saved).toHaveLength(1), { interval: 5 });
+    box.click();
+    expect(about()).toBe('켜진 단면이 자른 모양으로 저장합니다. 닫힌 입체는 자른 자리를 막습니다. 그리기 방식은 담지 않습니다.');
+    btn(el, '저장').click();
+    expect(jobs[1]!.scope).toEqual({ ...exportScope(host.d!, { pictures: false, edges: false }), cuts: host.cutList });
+    jobs[1]!.done({ ...file(), open: '막지 않았습니다' });
+    await vi.waitFor(() => expect(saved).toHaveLength(2), { interval: 5 });
+    expect(status(el)).toContain('막지 않았습니다');
+    // 그대로면 만든 파일을 다시 쓰고, 단면을 옮기면 다시 만든다
+    btn(el, '저장').click();
+    await vi.waitFor(() => expect(saved).toHaveLength(3), { interval: 5 });
+    expect(jobs).toHaveLength(2);
+    host.cutList = [{ normal: [0, 0, 1], offset: 50, node: -1 }];
+    btn(el, '저장').click();
+    expect(jobs[2]!.scope!.cuts![0]!.offset).toBe(50);
+    jobs[2]!.fail(new MeshRefused(allCutFailure()));
+    await vi.waitFor(() => expect(host.errors).toEqual(['단면으로 자르고 남은 것이 없습니다.']), { interval: 5 });
+    // 고른 채로 단면을 모두 끄면 칸이 사라지고 온전한 모양으로 돌아간다
+    host.cutList = [];
+    dialog.refresh();
+    expect([box.closest('label')!.hidden, about()]).toEqual([true, whole]);
+    btn(el, '저장').click();
+    expect(jobs[3]!.scope!.cuts).toBeUndefined();
+  });
+
+  it('560차: 낮은 화면(휴대폰 가로)은 형식 묶음과 담을 것 묶음을 두 칸으로 나란히 두고 저장 단추를 오른쪽 묶음 아래에 둔다', () => {
+    const el = open();
+    const sides = [...el.children].filter((c) => c.classList.contains('ex-side'));
+    expect(sides.map((s) => [...s.querySelectorAll('label > span')].map((l) => l.textContent))).toEqual([['STL', 'OBJ', 'GLB', '모서리 선 넣기'], ['화면에 보이는 것만', '고른 것만', '단면으로 자른 모양으로']]);
+    expect([el.classList.contains('ex-mesh'), sides[0]!.nextElementSibling === sides[1], btn(el, '저장').parentElement!.className]).toEqual([true, true, 'ex-acts']);
+    const css = readFileSync('src/app/styles.css', 'utf8');
+    const low = css.slice(css.indexOf('@media (max-height: 499.98px) and (min-width: 520px) {\n  .ex-mesh {'));
+    const block = low.slice(0, low.indexOf('\n}\n'));
+    for (const rule of ['grid-template-columns: repeat(2, minmax(0, 1fr))', '.ex-mesh > .ex-side + .ex-side {\n    grid-column: 2;', '.ex-mesh > .ex-acts {\n    grid-column: 2;']) expect(block).toContain(rule);
   });
 
   it('고른 것이 없거나 보이지 않으면 워커를 띄우지 않고 창에서 알린다', () => {
@@ -465,5 +516,19 @@ describe('입구', () => {
     document.body.replaceChildren();
     history.replaceState(null, '', '/');
     jobs.length = 0;
+  });
+});
+
+describe('560차: 켜진 단면 → 자르기(sections.ts meshCuts)', () => {
+  it('뒤집기는 코어의 법선·자리에 든 대로, 그룹 안 단면은 그 노드로, 모형 단면·축 단면은 -1로', () => {
+    const s = (id: string | undefined, normal: V, offset: number) => ({ id, normal, offset });
+    const v = { sections: [s(undefined, [0, 0, -1], -40), s('skp-section-1', [1, 0, 0], 7), s('skp-section-0', [0, 1, 0], 3), s('skp-section-9', [0, 1, 0], 2)] } as unknown as Parameters<typeof meshCuts>[0];
+    const d = { sectionPlanes: [{ index: 0, node: -1 }, { index: 1, node: 5 }] } as unknown as Parameters<typeof meshCuts>[1];
+    expect(meshCuts(v, d)).toEqual([
+      { normal: [0, 0, -1], offset: -40, node: -1 },
+      { normal: [1, 0, 0], offset: 7, node: 5 },
+      { normal: [0, 1, 0], offset: 3, node: -1 },
+      { normal: [0, 1, 0], offset: 2, node: -1 },
+    ]);
   });
 });

@@ -517,7 +517,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
     ],
   },
   // 559차: 3D 파일 저장 창(열 때마다 새 상자 — 라디오·체크 change·단추·닫기 click·상자 keydown, 닫으면 상자째 떼어짐)
-  'app/exportmesh.ts': { slices: [], rest: { row: 'C2', parts: { C: 5 } } },
+  // 560차: 단면으로 자른 모양 체크 change 5 → 6
+  'app/exportmesh.ts': { slices: [], rest: { row: 'C2', parts: { C: 6 } } },
   'app/flash.ts': { slices: [{ from: '  constructor(el: HTMLElement) {', to: '  show(text: string', row: 'B4·A10·A18', parts: { B: 2, A: 2 } }] },
   // 유입 ④-1: 정보 탭 파일 절 「링크 복사」 click(탭을 다시 그리면 단추째 바뀜) 22 → 23. 유입 ④-2: 「공유용 HTML로 저장」 click 23 → 24
   // 559차: 「3D 파일 저장…」 click 25 → 26
@@ -548,6 +549,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/shortcuts.ts': { slices: [], rest: { row: 'C6', parts: { C: 4 } } },
   'app/vcb.ts': { slices: [], rest: { row: 'B6', parts: { B: 7 } } },
   'inflatepipe.ts': { slices: [], rest: { row: 'C8', parts: { C: 5 } } },
+  // 560차: 변환 쪽 형식 칸들의 change 한 줄 — 「모서리 선 넣기」를 GLB에서만 보임(쪽이 사는 동안, 쪽 틀의 칸)
+  'convert/page.ts': { slices: [], rest: { row: 'B10', parts: { B: 1 } } },
   // SKP STL 변환 쪽(앱 밖 도구 쪽 skp-stl-converter/): 쪽 틀의 칸·문서 끌어 놓기 듣기를 다는 도우미 한 줄(쪽이 사는 동안 — dispose가 떼는 함수 목록으로 모두 뗌, B10),
   // 결과 줄마다 새로 만드는 내려받기 단추 click(줄을 다시 그리면 단추째 바뀜, C9)
   'convert/tool.ts': {
@@ -616,7 +619,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 508차 뷰 큐브 누름 듣기를 보기 바탕 것에 합침: 오래 사는 칸 −1(B2)
     // 558차 컴포넌트 목록 CSV: 셈 밖 +1(C3 구성 탭 단추)
     // 559차 3D 파일 저장: 셈 밖 +7(C2 창 5·C3 정보 탭 단추 1·C4 재질 탭 단추 1)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 83, 87, 192]);
+    // 560차 단면으로 자른 모양·변환 쪽의 모서리 선: 셈 밖 +1(C2 창의 체크)·오래 사는 칸 +1(B10 변환 쪽 형식 칸)
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 88, 194]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

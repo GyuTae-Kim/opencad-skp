@@ -79,6 +79,7 @@ button, input { font: inherit; color: inherit; }
 .cv-hint { margin: 2px 0 10px; color: var(--text-dim); font-size: 13.5px; }
 .cv-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-top: 8px; }
 .cv-option { display: flex; align-items: flex-start; gap: 10px; min-height: 52px; padding: 9px 12px; border: 1px solid var(--border-input); border-radius: 8px; background: var(--bg-input); cursor: pointer; }
+.cv-option[hidden] { display: none; }
 .cv-option:hover { border-color: var(--accent); }
 .cv-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .cv-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
