@@ -24,7 +24,6 @@ import type {
 import { majorOf, releaseName } from './edition';
 import { nodeEntity, pathValue, type EntityInput } from './entity';
 import { fileText, isAppName, joinMixed, mix, namePath, nameText, plainText, type Mixed } from './filetext';
-import { definitionNodes } from './search';
 import { edgeGeometry, faceBox, faceGeometry, faceOfTriangle, readFaceIndex, segmentsBox, triangleCount, type FaceIndex, type PartBox } from './faces';
 import type { MeasureToolResult } from './measure';
 import { readActivePage, readAxes, readPages, readSectionPlane, readShadow, type ScenePage, type SectionCuts } from './pages';
@@ -34,6 +33,7 @@ import type { AttrLong, ParseResult } from './protocol';
 import {
   NODE_HIDDEN,
   deepestNodeAt,
+  definitionNodes,
   hiddenByNodes,
   isSplit,
   levelNode,

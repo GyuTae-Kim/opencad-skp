@@ -481,7 +481,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 유입 ④-1 파일 주소 창(openurl.ts) +3 — 인수 없는 2(표) · preventScroll 1
     // 505차 속성 사전 「… n개 더 보기」(attrview.ts — 새로 보인 첫 칸으로) +1 — preventScroll
     // 548차 장면 탭에서 누른 PageUp·PageDown 뒤 고른 탭으로(app.ts) +1 — preventScroll
-    expect(calls).toBe(34);
+    // 556차 그림 저장 창에서 초점이 있던 「장면 틀 안만」 칸이 숨을 때 저장 버튼으로(exporter.ts refit) +1 — preventScroll
+    expect(calls).toBe(35);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

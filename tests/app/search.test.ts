@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDoc, selectionDefinition, selectedDefinitionNodes, selectionEntity, selectionIds, selectionRanges, selectionText } from '../../src/app/doc';
-import { definitionNodes, normalizeQuery, parentPath, searchOutline, searchTree } from '../../src/app/search';
-import { nodeDefinition, nodeName } from '../../src/app/tree';
+import { foundExcerpt, normalizeQuery, parentPath, searchOutline, searchTree, type FindSource } from '../../src/app/search';
+import { definitionNodes, nodeDefinition, nodeName } from '../../src/app/tree';
 import { sampleSkpBytes } from '../../src/app/sample';
 import { skpToScene } from '../../src/index';
+import { mfcOf, vffOf, type Ents, type Model } from '../twowriters';
 
 const doc = () => createDoc('예제.skp', 1, { scene: skpToScene(sampleSkpBytes(), { name: '예제', outline: true }), ms: 1 });
 
@@ -57,6 +58,89 @@ describe('구성 찾기', () => {
     // 윗단계 목록도 같은 규칙
     const rows = names.map((name) => ({ ...d.outline.find((r) => r.kind !== 'loose')!, name, definition: null, tag: '' }));
     for (const [q, want] of EACH) expect.soft(searchOutline(rows, q).rows.map((r) => r.name), `목록 ${q}`).toEqual(want);
+  });
+
+  it('556차: 재질 이름·정의 설명·속성(열쇠와 값)으로도 찾는다 — 이름으로 찾던 것이 앞(차례 그대로), 까닭과 함께, 빈 속성·쓰지 않은 재질·「기본 재질」은 빼고(두 꼴)', () => {
+    const box = (mat?: number, back?: number): Ents => ({
+      pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+      faces: [{ loops: [[0, 1, 2, 3]], ...(mat !== undefined ? { mat } : {}), ...(back !== undefined ? { back } : {}) }],
+    });
+    const at = (x: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0, 1];
+    const long = `${'이 문은 '.repeat(40)}방화 인증 KFI-77 제품 ${'끝 글 '.repeat(40)}`;
+    const m: Model = {
+      layers: [{ name: 'Layer0' }, { name: '오크 가구' }],
+      materials: [{ name: '회색', rgb: [200, 200, 200] }, { name: '오크 무늬목', rgb: [200, 150, 90] }, { name: 'Ｓｔｅｅｌ', rgb: [120, 130, 140] }, { name: '안 쓴 오크', rgb: [1, 2, 3] }],
+      defs: [
+        { name: '상판', kind: 'component', ents: box(1), description: '식탁 윗판' },
+        { name: '다리', kind: 'component', ents: box(0, 1) },
+        { name: '상자', kind: 'component', ents: box() },
+        { name: 'Group#1', kind: 'group', ents: { ...box(0), insts: [{ kind: 'component', def: 0, name: '', m: at(0) }, { kind: 'component', def: 1, name: '', m: at(20), attrs: [['부품', [['번호', 'A-102'], ['수량', { i32: 4 }]]]] }] } },
+        { name: '문', kind: 'component', ents: box(0), description: long },
+      ],
+      root: {
+        insts: [
+          { kind: 'group', def: 3, name: '식탁', m: at(0) },
+          { kind: 'component', def: 2, name: '칠한 상자', m: at(60), mat: 2 },
+          { kind: 'component', def: 2, name: '오크 상자', m: at(80), attrs: [['부품', [['번호', 'B-7'], ['재질', '오크']]]] },
+          { kind: 'component', def: 4, name: '현관', m: at(100), layer: 1 },
+          { kind: 'component', def: 2, name: '자료', m: at(140), attrs: [['SU_InstanceSet', [['Owner', ''], ['Status', '']]], ['치수', [['폭', { f64: 12.5 }], ['잠금', true]]]] },
+        ],
+      },
+    };
+    for (const [form, bytes] of [['2021+', vffOf(m)], ['2020', mfcOf(m)]] as const) {
+      const d = createDoc('찾기.skp', 1, { scene: skpToScene(bytes, { name: '찾기', outline: true }), ms: 1 });
+      const t = d.tree!;
+      const found = (q: string, limit?: number): string[] => {
+        const r = searchTree(t, q, limit, d);
+        return r.nodes.map((n) => {
+          const w = r.why!(n);
+          return nodeName(t, n) + (w ? ` ← ${w.by}${w.key ? ` ${w.key}` : ''}: ${foundExcerpt(w.text, q)}` : '');
+        });
+      };
+      const EACH: [string, string[]][] = [
+        // 이름(오크 상자)·태그(현관)로 맞은 것이 노드 차례로 먼저, 바로 든 면의 재질(뒷면도)로 맞은 것이 뒤에. 식탁 그룹은 안쪽만 오크
+        ['오크', ['오크 상자', '현관', '상판 ← 재질: 오크 무늬목', '다리 ← 재질: 오크 무늬목']],
+        // 인스턴스에 칠한 재질, 전각
+        ['steel', ['칠한 상자 ← 재질: Ｓｔｅｅｌ']],
+        ['식탁', ['식탁', '상판 ← 설명: 식탁 윗판']],
+        ['a-102', ['다리 ← 속성 번호: A-102']],
+        ['번호', ['오크 상자 ← 속성 번호: B-7', '다리 ← 속성 번호: A-102']],
+        ['12.5', ['자료 ← 속성 폭: 12.5']],
+        ['kfi', ['현관 ← 설명: …이 문은 방화 인증 KFI-77 제품 끝 글 끝 글 끝 글 끝 글 끝 글 끝 글 끝…']],
+        // SketchUp이 모든 컴포넌트에 두는 빈 칸, 쓰지 않은 재질, 앱이 붙인 이름
+        ['owner', []],
+        ['안 쓴', []],
+        ['기본 재질', []],
+        ['없는 글', []],
+      ];
+      for (const [q, want] of EACH) expect.soft(found(q), `${form} ${q}`).toEqual(want);
+      // 한도: 보일 줄은 앞에서부터, 수는 모두
+      expect.soft([found('오크', 3), searchTree(t, '오크', 3, d).total], form).toEqual([['오크 상자', '현관', '상판 ← 재질: 오크 무늬목'], 4]);
+      // 문서 없이 부르면(이름·정의·태그만) 전과 같다
+      expect.soft(searchTree(t, '오크').nodes.map((n) => nodeName(t, n)), form).toEqual(['오크 상자', '현관']);
+    }
+  });
+
+  it('556차: 정의에 적힌 속성도 찾고(인스턴스 것이 먼저), 재질·속성이 많아도 글자마다 다시 다듬지 않는다', () => {
+    const d = doc();
+    const t = d.tree!;
+    const n = searchTree(t, '탁자').nodes[0]!;
+    const def = t.definition[n]!;
+    const info = { ...d.treeInfo!, attrs: new Int32Array(t.count).fill(-1), definitionAttrs: new Int32Array(t.definitionNames.length).fill(-1), definitionDescription: t.definitionNames.map(() => '') };
+    info.definitionAttrs[def] = 0;
+    info.attrs[n] = 1;
+    const x: FindSource = { ...d, treeInfo: info, attributes: [{ 제품: { 제조사: 'ACME 목공', 재고: 3 } }, { 제품: { 제조사: 'ACME 지점' } }] };
+    const r = searchTree(t, 'acme', Infinity, x);
+    expect(r.nodes.map((i) => r.why!(i))).toEqual([{ by: '속성', key: '제조사', text: 'ACME 지점' }]);
+    expect(searchTree(t, '목공', Infinity, x).nodes).toEqual([n]);
+    const calls = vi.spyOn(String.prototype, 'normalize');
+    try {
+      searchTree(t, 'ac', Infinity, x);
+      // 찾는 글만(두 꼴) — 이름·재질·속성은 처음 찾을 때 다듬어 둔 것
+      expect(calls.mock.calls.length).toBeLessThanOrEqual(4);
+    } finally {
+      calls.mockRestore();
+    }
   });
 
   it('나무가 없는 윗단계 목록도 거른다(바로 놓인 형상은 태그로 찾지 않는다)', () => {

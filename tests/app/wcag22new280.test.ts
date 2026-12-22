@@ -232,10 +232,10 @@ async function closeExport(): Promise<void> {
   exportBox()?.querySelector<HTMLButtonElement>('.ex-head .icon-btn')?.click();
   await settle();
 }
-/** 상자의 고른 것: 크기(화면·2배)·배경 투명·글 넣기 */
+/** 상자의 고른 것: 크기(화면·2배)·배경 투명·글 넣기(556차 「장면 틀 안만」은 틀이 보일 때만 — 여기서는 숨어 있다) */
 function exportChoice(el: HTMLElement): string {
   const sizes = [...el.querySelectorAll<HTMLInputElement>('input[name="export-size"]')].map((i) => (i.checked ? '●' : '○'));
-  const [clear, marks] = [...el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map((i) => i.checked);
+  const [clear, marks] = [...el.querySelectorAll<HTMLInputElement>('.ex-opt:not([hidden]) > input[type="checkbox"]')].map((i) => i.checked);
   return `크기 ${sizes.join('')} · 투명 ${clear ? '켬' : '끔'} · 글 ${marks ? '켬' : '끔'}`;
 }
 const setDpr = (v: number): void => void Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => v });
@@ -294,7 +294,7 @@ describe('280차: WCAG 2.2 새 기준 셋 — 실제 앱', () => {
     const radios = box.querySelectorAll<HTMLInputElement>('input[name="export-size"]');
     expect(radios.length, '비율 1 — 화면 크기·2배 크기').toBe(2);
     radios[1]!.click();
-    for (const c of box.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) c.click();
+    for (const c of box.querySelectorAll<HTMLInputElement>('.ex-opt:not([hidden]) > input[type="checkbox"]')) c.click();
     const chosen = exportChoice(box);
     expect.soft(chosen, '고름(2배·투명 켬·글 끔)').toBe('크기 ○● · 투명 켬 · 글 끔');
     expect.soft(first, '처음 값').toBe('크기 ●○ · 투명 끔 · 글 켬');
@@ -313,7 +313,7 @@ describe('280차: WCAG 2.2 새 기준 셋 — 실제 앱', () => {
     if (exportChoice(box) !== chosen) bad.push(`2배가 없는 동안 연 뒤 다시 염: ${exportChoice(box)} (고른 것 ${chosen})`);
     // 처음 값으로 되돌려 둔다(다음 시험이 같은 상자를 쓴다)
     box.querySelectorAll<HTMLInputElement>('input[name="export-size"]')[0]!.click();
-    for (const c of box.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) c.click();
+    for (const c of box.querySelectorAll<HTMLInputElement>('.ex-opt:not([hidden]) > input[type="checkbox"]')) c.click();
     await closeExport();
     expect.soft(uncaught, '잡히지 않은 오류').toEqual([]);
     expect(bad, '어긴 것 목록').toEqual([]);

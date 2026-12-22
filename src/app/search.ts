@@ -1,9 +1,12 @@
 /**
- * 구성(아웃라이너) 찾기와 정의별 인스턴스 모으기(순수 함수, DOM 없음) — SketchUp 아웃라이너의 거르기 칸과
- * 컴포넌트 창의 "인스턴스 고르기"처럼. 이름·정의·태그에 찾는 글이 들어 있으면(대소문자·한글 조합·전각과 반각 무시) 맞는다.
+ * 구성(아웃라이너) 찾기(순수 함수, DOM 없음) — SketchUp 아웃라이너의 거르기 칸처럼. 이름·정의·태그에 찾는 글이 들어 있으면(대소문자·한글 조합·전각과 반각 무시) 맞는다.
+ * 556차부터 재질 이름·정의 설명·속성 사전(열쇠와 값)도 본다 — 이름으로 맞은 줄이 앞(차례 그대로), 그 밖으로만 맞은 줄은 그 뒤에 까닭과 함께.
  */
-import type { OutlineRow } from './doc';
-import { nodeDefinition, nodeName, type TreeData } from './tree';
+import type { SkpAttrDictsMeta } from '../meta';
+import type { OutlineRow, SkpDoc } from './doc';
+import { attributeText } from './entity';
+import { isAppName } from './filetext';
+import { nodeName, type TreeData } from './tree';
 
 /** 한 번에 보이는 찾은 항목 수 */
 export const SEARCH_LIMIT = 500;
@@ -42,8 +45,106 @@ const matcher = (q: string): ((folded: string | undefined) => boolean) => {
  */
 const folded = new WeakMap<TreeData, [string[], string[], string[]]>();
 
-/** 나무 노드 찾기: 이름·정의·태그. 노드 차례(얕은 단계부터)로 limit개까지, total은 맞은 전체 수 */
-export function searchTree(t: TreeData, query: string, limit = SEARCH_LIMIT): { nodes: number[]; total: number } {
+/** 556차: 이름·정의·태그 밖에서 찾을 곳을 쥔 문서 */
+export type FindSource = Pick<SkpDoc, 'scene' | 'meshMaterial' | 'meshBackMaterial' | 'treeInfo' | 'attributes'>;
+
+/** 556차: 이름·정의·태그가 아니라 이것이 맞아 찾은 까닭 — key는 속성 열쇠, text는 재질 이름·설명·속성 값 */
+export interface FoundBy {
+  by: '재질' | '설명' | '속성';
+  key?: string;
+  text: string;
+}
+
+const valueText = (v: unknown): string => (typeof v === 'string' ? v : attributeText(v));
+
+/** 속성 사전 묶음의 열쇠·값 짝(값이 빈 열쇠는 뺀다 — SketchUp이 모든 컴포넌트에 두는 빈 칸(Owner·Status 등)의 열쇠로 온 모형이 걸리지 않게) */
+function* attrPairs(dicts: SkpAttrDictsMeta | undefined): Generator<[string, string]> {
+  for (const d of Object.values(dicts ?? {}))
+    for (const [k, v] of Object.entries(d ?? {})) {
+      const s = valueText(v);
+      if (s) yield [k, s];
+    }
+}
+
+/** 556차: 나무마다 다듬은 재질 이름(그 재질의 그물 차례와)·정의 설명·속성 사전 묶음(열쇠·값을 줄로 이은 글 하나 — 묶음마다 한 번만 다듬는다). 위 folded처럼 처음 찾을 때 한 번 */
+interface MoreText {
+  materials: { name: string; text: string; items: number[] }[];
+  descriptions: string[];
+  dicts: string[];
+}
+const moreText = new WeakMap<TreeData, MoreText>();
+
+function moreOf(t: TreeData, d: FindSource): MoreText {
+  let m = moreText.get(t);
+  if (m) return m;
+  const items = new Map<string, number[]>();
+  d.scene.meshes.forEach((mesh, i) => {
+    for (const name of new Set([d.meshMaterial.get(mesh.id), d.meshBackMaterial.get(mesh.id)])) {
+      // 재질이 없는 면(앱이 붙인 「기본 재질」)은 파일의 재질 이름이 아니다
+      if (!name || isAppName(name)) continue;
+      const list = items.get(name);
+      if (list) list.push(i);
+      else items.set(name, [i]);
+    }
+  });
+  m = {
+    materials: [...items].map(([name, list]) => ({ name, text: fold(name), items: list })),
+    descriptions: (d.treeInfo?.definitionDescription ?? []).map((s) => (s ? fold(s) : '')),
+    dicts: d.attributes.map((x) => fold([...attrPairs(x)].flat().join('\n'))),
+  };
+  moreText.set(t, m);
+  return m;
+}
+
+/**
+ * 556차: 재질 이름·정의 설명·속성 사전에 찾는 글이 든 노드인지(노드 → 까닭, 아니면 null). 재질은 그 그룹·컴포넌트에 바로 든 면의 것(앞·뒷면)이고 안쪽 그룹의 것은 안쪽이 맞는다.
+ * 견주는 일은 재질·정의·사전 묶음마다 한 번이고(노드마다 아님), 까닭 글은 부를 때(보일 줄만) 고른다
+ */
+function findMore(t: TreeData, d: FindSource, has: (folded: string | undefined) => boolean): { hit: (n: number) => boolean; why: (n: number) => FoundBy | null } {
+  const m = moreOf(t, d);
+  const info = d.treeInfo;
+  /** 그물 → 맞은 재질(1부터), 노드 → 바로 든 면의 맞은 재질 */
+  const ofItem = new Int32Array(d.scene.meshes.length);
+  const mats = new Int32Array(t.count);
+  m.materials.forEach((x, k) => {
+    if (has(x.text)) for (const i of x.items) ofItem[i] ||= k + 1;
+  });
+  if (ofItem.some((k) => k > 0))
+    for (let r = 0; r < t.runNode.length; r++) {
+      const n = t.runNode[r]!;
+      if (n >= 0) mats[n] ||= ofItem[t.runItem[r]!] ?? 0;
+    }
+  const descriptions = m.descriptions.map(has);
+  const dicts = m.dicts.map(has);
+  /** 맞은 속성 사전 묶음(그 항목의 것이 먼저, 다음은 정의의 것) */
+  const dictOf = (n: number): number | undefined => [info?.attrs?.[n], info?.definitionAttrs?.[t.definition[n]!]].find((k) => k !== undefined && dicts[k]);
+  return {
+    hit: (n) => mats[n]! > 0 || !!descriptions[t.definition[n]!] || dictOf(n) !== undefined,
+    why: (n) => {
+      if (mats[n]) return { by: '재질', text: m.materials[mats[n]! - 1]!.name };
+      const def = t.definition[n]!;
+      if (descriptions[def]) return { by: '설명', text: info!.definitionDescription[def]! };
+      const k = dictOf(n);
+      for (const [key, text] of attrPairs(k === undefined ? undefined : d.attributes[k])) if (has(fold(key)) || has(fold(text))) return { by: '속성', key, text };
+      return null;
+    },
+  };
+}
+
+/** 까닭 글이 길면 맞은 곳 둘레만(긴 설명·속성 값 — 줄 하나에 통째로 넣지 않는다) */
+export function foundExcerpt(text: string, query: string, around = 24): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  if (line.length <= 2 * around) return line;
+  const at = Math.max(0, line.toLocaleLowerCase().indexOf(normalizeQuery(query)) - around / 2);
+  const part = line.slice(at, at + 2 * around).replace(/^[\udc00-\udfff]|[\ud800-\udbff]$/g, '').trim();
+  return `${at ? '…' : ''}${part}${at + 2 * around < line.length ? '…' : ''}`;
+}
+
+/**
+ * 나무 노드 찾기: 이름·정의·태그. 노드 차례(얕은 단계부터)로 limit개까지, total은 맞은 전체 수.
+ * 556차: 문서 d를 주면 재질 이름·설명·속성으로만 맞은 노드를 그 뒤에 잇고, why가 그 까닭을 준다(이름으로 맞은 노드는 null)
+ */
+export function searchTree(t: TreeData, query: string, limit = SEARCH_LIMIT, d?: FindSource): { nodes: number[]; total: number; why?: (n: number) => FoundBy | null } {
   const q = normalizeQuery(query);
   const nodes: number[] = [];
   let total = 0;
@@ -52,12 +153,17 @@ export function searchTree(t: TreeData, query: string, limit = SEARCH_LIMIT): { 
   if (!f) folded.set(t, (f = [Array.from({ length: t.count }, (_, i) => fold(nodeName(t, i))), t.definitionNames.map(fold), t.tagNames.map(fold)]));
   const [names, defs, tags] = f;
   const has = matcher(q);
+  const more = d && findMore(t, d, has);
+  const named = (i: number): boolean => has(names[i]) || has(defs[t.definition[i]!]) || has(tags[t.tag[i]!]);
+  const rest: number[] = [];
   for (let i = 0; i < t.count; i++) {
-    if (!(has(names[i]) || has(defs[t.definition[i]!]) || has(tags[t.tag[i]!]))) continue;
+    const list = named(i) ? nodes : more?.hit(i) ? rest : null;
+    if (!list) continue;
     total++;
-    if (nodes.length < limit) nodes.push(i);
+    if (list.length < limit) list.push(i);
   }
-  return { nodes, total };
+  for (const i of rest) if (nodes.length < limit) nodes.push(i);
+  return more ? { nodes, total, why: (n) => (named(n) ? null : more.why(n)) } : { nodes, total };
 }
 
 /** 윗단계 목록(나무가 없을 때) 찾기: 이름·정의·태그 */
@@ -73,13 +179,6 @@ export function searchOutline(rows: readonly OutlineRow[], query: string, limit 
     if (out.length < limit) out.push(r);
   }
   return { rows: out, total };
-}
-
-/** 정의 이름이 같은 컴포넌트 노드(모든 단계) */
-export function definitionNodes(t: TreeData, name: string): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < t.count; i++) if (t.kind[i] === 1 && nodeDefinition(t, i) === name) out.push(i);
-  return out;
 }
 
 /** 나무 노드의 경로 글(부모들, "집 › 1층"). name: 이름마다 바꾸기(215차 — 찾기 줄은 앱 자리 이름 「(이름 없음)」만 화면 언어로, 앱의 uiName) */

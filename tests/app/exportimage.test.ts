@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { MAX_EXPORT_RATIO, exportFileName, exportSizes, labelBoxOrigin, labelOps, unmatte } from '../../src/app/exportimage';
-import { ExportDialog, matteShots, type ExportContext } from '../../src/app/exporter';
+import { MAX_EXPORT_RATIO, exportFileName, exportSizes, frameCrop, labelBoxOrigin, labelOps, unmatte } from '../../src/app/exportimage';
+import { ExportDialog, matteShots, renderExport, type ExportContext } from '../../src/app/exporter';
 import type { AnnotationItem, Placement } from '../../src/app/annotations';
 
 describe('그림 내보내기 셈', () => {
@@ -13,6 +13,68 @@ describe('그림 내보내기 셈', () => {
     expect(exportSizes(400, 700, 3)).toEqual([{ ratio: MAX_EXPORT_RATIO, width: 800, height: 1400 }]);
     expect(exportSizes(801.4, 600.6, 1.5)[0]).toEqual({ ratio: 1.5, width: 1202, height: 902 });
     expect(exportSizes(10, 10, NaN)[0]!.ratio).toBe(1);
+  });
+
+  it('556차: 장면 틀 안만 — 그림 한가운데 틀만큼, 양쪽을 같은 화소 수로, 틀이 화면보다 넓으면 화면 끝까지만', () => {
+    // [그림 크기, [틀 높이 ÷ 화면 높이, 종횡비], 오려 낼 네모]: 손으로 센 값
+    const EACH: [number, number, [number, number], number[]][] = [
+      // 950×685에 2.35:1 — 가로를 다 채우고 높이 950/2.35 = 404.3 → 위아래 140
+      [950, 685, [950 / 2.35 / 685, 2.35], [0, 140, 950, 405]],
+      // 2배
+      [1900, 1370, [950 / 2.35 / 685, 2.35], [0, 281, 1900, 808]],
+      // 844×269(화소 비율 2)에 0.6:1 — 높이를 다 채우고 가로 322.8 → 양옆 683
+      [1688, 538, [1, 0.6], [683, 0, 322, 538]],
+      // 세로 화면에서 시야각 한도(90°)에 걸려 틀(1728)이 화면(780)보다 넓다 — 가로는 화면 끝까지
+      [780, 1450, [576 / 725, 1.5], [0, 149, 780, 1152]],
+      // 틀이 화면과 같거나 화면보다 크면 그대로, 아무리 작아도 한 화소는 남는다
+      [800, 600, [1, 4 / 3], [0, 0, 800, 600]],
+      [800, 600, [1.2, 4 / 3], [0, 0, 800, 600]],
+      [11, 10, [1e-6, 1], [5, 4, 1, 2]],
+    ];
+    for (const [w, h, frame, want] of EACH) {
+      const r = frameCrop(w, h, frame);
+      expect.soft([r.x, r.y, r.width, r.height], `${w}×${h} ${frame}`).toEqual(want);
+    }
+  });
+
+  it('556차: 틀 안만 고르면 틀 자리만 오려 담고, 틀이 보이지 않으면 화면 그대로 — 투명 배경도', async () => {
+    const wrap = document.createElement('div');
+    const canvas = wrap.appendChild(document.createElement('canvas'));
+    Object.defineProperty(canvas, 'clientWidth', { value: 300 });
+    Object.defineProperty(canvas, 'clientHeight', { value: 200 });
+    const band = document.createElement('div');
+    band.className = 'scene-frame';
+    band.style.height = '50%';
+    (band.style as unknown as Record<string, string>).aspectRatio = '2 / 1';
+    const drawn: unknown[][] = [];
+    const g = { drawImage: (...x: unknown[]) => void drawn.push(x), getImageData: (_x: number, _y: number, w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(4 * w * h) }), createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(4 * w * h) }), putImageData: () => {} };
+    const proto = HTMLCanvasElement.prototype;
+    const old = { getContext: proto.getContext, toBlob: proto.toBlob };
+    const sizes: string[] = [];
+    proto.getContext = (() => g) as unknown as typeof proto.getContext;
+    proto.toBlob = function (this: HTMLCanvasElement, cb: BlobCallback) {
+      sizes.push(`${this.width}×${this.height}`);
+      cb(new Blob(['x']));
+    };
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 300, height: 200, close: () => {} }));
+    const viewer = { canvas, toBlob: async () => new Blob(['x']), renderNow: () => {}, background: null, setBackground: () => {}, setTheme: () => {} };
+    const ctx = { viewer, overlay: null, labels: null, base: 'light', restoreTheme: () => {} } as unknown as ExportContext;
+    try {
+      const save = (o: object): Promise<Blob> => renderExport(ctx, { ratio: 1, transparent: false, overlays: false, ...o });
+      await save({ frame: true });
+      expect(sizes.splice(0), '틀이 없으면 화면 그대로').toEqual(['300×200']);
+      wrap.append(band);
+      await save({});
+      expect(sizes.splice(0), '고르지 않으면 화면 그대로').toEqual(['300×200']);
+      drawn.length = 0;
+      await save({ frame: true });
+      expect([sizes.splice(0), drawn.at(-1)!.slice(1)]).toEqual([['200×100'], [-50, -50]]);
+      await save({ frame: true, transparent: true });
+      expect([sizes.splice(0), drawn.at(-1)!.slice(1)]).toEqual([['200×100'], [-50, -50]]);
+    } finally {
+      Object.assign(proto, old);
+      vi.unstubAllGlobals();
+    }
   });
 
   it('차이 매트: 두 장이 같으면 불투명, 검정·흰이면 투명, 반투명은 색을 되돌린다', () => {
@@ -143,7 +205,8 @@ describe('그림 저장 창', () => {
     expect(el.getAttribute('role')).toBe('dialog');
     const sizes = [...el.querySelectorAll('.ex-opt small')].map((s) => s.textContent);
     expect(sizes[0]).toMatch(/× /);
-    expect(el.querySelectorAll('input[type=checkbox]')).toHaveLength(2);
+    // 「장면 틀 안만」(556차)은 틀이 보일 때만
+    expect([...el.querySelectorAll('input[type=checkbox]')].map((x) => !!x.closest('[hidden]'))).toEqual([true, false, false]);
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(x.isOpen).toBe(false);
     x.open();

@@ -603,7 +603,7 @@ describe('패널의 파일 글(52차)', () => {
       const lang = document.documentElement.lang;
       const find = panel.el.querySelector<HTMLInputElement>('.search-input')!;
       expect([[...find.labels!].map((l) => l.textContent), find.getAttribute('aria-label'), find.parentElement!.getAttribute('aria-label')], lang).toEqual(
-        [[translate('이름·정의·태그로 찾기', lang)], null, translate('그룹·컴포넌트 찾기(이름·정의·태그)', lang)],
+        [[translate('이름·정의·태그·재질·속성으로 찾기', lang)], null, translate('그룹·컴포넌트 찾기(이름·정의·태그·재질·속성)', lang)],
       );
       d.outlineQuery = '';
       d.fileSections = [d.sectionPlanes[0]!.index];

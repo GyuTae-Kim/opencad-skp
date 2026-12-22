@@ -38,7 +38,7 @@ type Verdict = '지킴' | '판단 거리' | '고침' | '결정 거리' | '셈 �
 const FIELDS: [key: string, field: string, file: string, snippet: string, unit: string, range: string, help: string, verdict: Verdict][] = [
   ['vcb-length', '측정값 칸 · 길이', 'src/app/vcb.ts', "length: { label: '길이', title: '길이를 치고 Enter: 시작점에서 그 길이에 안내점을 찍습니다'", '지금 값 글에 모형 단위', '없음(0은 알림 · 앞 −는 반대쪽)', '이름표 · title(마우스) · 단축키 창 · 키보드 측정 띠 안내 · 예시는 틀린 뒤 알림', '판단 거리'],
   ['vcb-angle', '측정값 칸 · 각도', 'src/app/vcb.ts', "angle: { label: '각도', title: '각도(도, 경사 1:6)를 치고 Enter: 중심을 지나 그 각도로 돈 안내선을 둡니다'", '지금 값 글 ° · title 도·경사', '없음(0°는 알림 · 앞 −는 반대쪽)', '이름표 · title(마우스) · 단축키 창 · 예시는 틀린 뒤 알림', '판단 거리'],
-  ['search', '구성 찾기 칸', 'src/app/infotab.ts', "const find = '이름·정의·태그로 찾기';", '—', '글', '이름표(무엇으로 찾는지) · 찾은 수 알림', '지킴'],
+  ['search', '구성 찾기 칸', 'src/app/infotab.ts', "const find = '이름·정의·태그·재질·속성으로 찾기';", '—', '글', '이름표(무엇으로 찾는지) · 찾은 수 알림', '지킴'],
   ['sec-range', '단면 위치 막대', 'src/app/app.ts', "type: 'range', min: '0', max: '1000', step: '1', value: '500', 'aria-label': '단면 위치', title: '단면 위치(장면 범위 안)'", '화면 읽기 값 %(보이는 값 글 없음)', '0~1000 막대(끝 = 범위)', 'aria-label · title(마우스) · 끌면 곧 움직임', '판단 거리'],
   ['fov-range', '시야각 막대', 'src/app/app.ts', "type: 'range', min: '10', max: '120', step: '1', value: '35', 'aria-label': '시야각(도)', title: '세로 시야각(도)'", '이름 (도) · 보이는 값 글 °', '10~120 막대(끝 = 범위)', '보이는 이름 · 값 글 · 카메라 띠 안내', '지킴'],
   ['export-size', '그림 저장 · 크기', 'src/app/exporter.ts', "h('small', { 'data-i18n-skip': '' }, `${s.width} × ${s.height}`)", '이름에 화소 크기', '고르기 둘', '이름표 · 무리 이름 크기', '지킴'],
@@ -70,7 +70,7 @@ const HELP_TEXTS = [
   '각도(도, 경사 1:6)를 치고 Enter: 중심을 지나 그 각도로 돈 안내선을 둡니다',
   `길이를 읽지 못했습니다 — 수로 치세요(예: 1200 · 1.2 m · 5'6")`,
   '각도를 읽지 못했습니다 — 도나 경사로 치세요(예: 30 · 22.5° · 1:6)',
-  '이름·정의·태그로 찾기',
+  '이름·정의·태그·재질·속성으로 찾기',
   '단면 위치',
   '단면 위치(장면 범위 안)',
   '시야각',
@@ -204,7 +204,7 @@ function helpOf(el: HTMLInputElement | HTMLTextAreaElement): { name: string; des
 /** 열쇠마다 도움이 닿는지(어긴 까닭, 닿으면 null) */
 const NEED: Record<string, (el: HTMLInputElement, h: { name: string; desc: string; around: string }) => string | null> = {
   vcb: (_, h) => (!/^(길이|각도)$/.test(h.name) ? `이름 「${h.name}」` : !/Enter/.test(h.desc) ? `설명 「${h.desc}」에 넣는 법 없음` : null),
-  search: (_, h) => (h.name !== '이름·정의·태그로 찾기' ? `이름 「${h.name}」` : null),
+  search: (_, h) => (h.name !== '이름·정의·태그·재질·속성으로 찾기' ? `이름 「${h.name}」` : null),
   'sec-range': (el, h) => (h.name !== '단면 위치' || !/장면 범위/.test(h.desc) ? `이름 「${h.name}」·설명 「${h.desc}」` : el.min !== '0' || el.max !== '1000' ? `범위 ${el.min}~${el.max}` : null),
   'fov-range': (el, h) => (h.name !== '시야각(도)' || !/시야각/.test(h.around) ? `이름 「${h.name}」·둘레 「${h.around}」` : el.min !== '10' || el.max !== '120' ? `범위 ${el.min}~${el.max}` : null),
   'export-size': (_, h) => (!/^(화면 크기|2배 크기) \d+ × \d+$/.test(h.name) ? `이름 「${h.name}」에 화소 크기 없음` : null),
