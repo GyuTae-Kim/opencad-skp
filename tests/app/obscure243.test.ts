@@ -138,7 +138,7 @@ const FLOAT: Readonly<Record<string, Float>> = {
   '.measure-log': { row: 23, verdict: 'whole-fixed', what: '최근 측정 목록 — 낮은 3D 보기의 장면 탭', why: '닫기는 기록 버튼(초점을 옮겨야)' },
   '.mb-lockmenu': { row: 24, verdict: 'whole-fixed', what: '잠글 방향 줄 — 아주 낮은 3D 보기의 장면 탭', why: '닫기는 고르기·버튼' },
   '.measure-flash': { row: 25, verdict: 'partial', what: '잠깐 알림(24px) — 최근 측정 줄·잠글 방향 버튼', why: '24 < 38, 1.6초(키보드로 띄우면 그 버튼에 초점이 남은 동안 더 — 246차, 그래도 일부)' },
-  '.update-bar': { row: 26, verdict: 'whole-fixed', what: '새 판 띠 — 장면 탭·알림 버튼·그림 저장 창·진행 취소·좁고 낮은 창의 띠(처음 화면 줄은 고르지 않음)', why: '앱이 띄운 칸, 「나중에」는 초점을 옮겨야' },
+  '.update-bar': { row: 26, verdict: 'whole-fixed', what: '새 판 띠 — 장면 탭(542차부터 낮은 창·알림과 함께일 때만)·알림 버튼·그림 저장 창·진행 취소·좁고 낮은 창의 띠(처음 화면 줄은 고르지 않음)', why: '앱이 띄운 칸, 「나중에」는 초점을 옮겨야' },
   '.sc-backdrop': { row: 27, verdict: 'exempt', what: '바로 가기 안내', why: '모달 — 뒤 문서 inert' },
   '(pointer: coarse) | .trow .twisty::after': { row: 28, verdict: 'none', what: '펼치기 투명 누름 자리(손가락)', why: '칠하지 않음' },
   '(pointer: coarse) | .titlebar .tbtn::after, .language-trigger::after, .toolbar .tbtn::after, .vcb-btn::after, .scene-play::after, .mb-btn::after': {
@@ -343,7 +343,14 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
       const [ut, ub] = upd(m);
       expect([tt, tb, ut, ub].map((v) => Math.round(v * 1000) / 1000), m.name).toEqual([...t, ...u]);
       expect(ut <= tt && ub >= tb, `${m.name}: 새 판 띠 ⊃ 장면 탭(높이)`).toBe(true);
+      // 542차: 장면 탭이 보이고 알림이 없으면 띠는 탭 아래(위 셈은 탭이 없거나 알림이 그 자리에 있을 때의 자리)
+      const under = decls(m, '.scene-tabs:not([hidden]) ~ .notice[hidden] ~ .update-bar');
+      expect(px(under.get('top')), `${m.name}: 새 판 띠 위 끝 ≥ 장면 탭 아래 끝`).toBeGreaterThanOrEqual(tb);
+      // 내려간 만큼 높이 한도도 함께(3D 보기 아래로 넘치지 않게 — 207차 꼴)
+      expect(under.get('max-height'), m.name).toBe(`calc(100% - ${px(under.get('top')) + 8}px)`);
     }
+    // 낮은 창(300px 아래)은 알림처럼 위 8px 그대로(띠가 접혀 버튼이 가리지 않게)
+    for (const m of [LOW, LOW_TOUCH]) expect(decls(m, '.scene-tabs:not([hidden]) ~ .notice[hidden] ~ .update-bar').get('top'), m.name).toBe('8px');
     // 높이 300px 아래 창(47차): 알림은 장면 탭이 있어도 위 8px, 높이 ≥ 테두리 1 + 안쪽 12 + ✕ + 12 + 1(✕ 마우스 30·손가락 44)
     for (const [m, low] of [
       [LOW, 64],

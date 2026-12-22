@@ -337,6 +337,19 @@ export function twoPointCamera(c: CameraState): CameraState | null {
 }
 
 /**
+ * 2점 투시를 끝낸 보통 원근 카메라(542차): 눈 자리·방향은 그대로 두고 화면 가운데를 보던 쪽으로 앙각을 기울이며 렌즈를 되돌린다(twoPointCamera의 거꾸로 — 켰다 끄면 처음 카메라).
+ * 전에는 렌즈만 되돌려 옮겨 둔 만큼 그림이 뛰었다 — 내려다보는 2점 투시 장면을 조금 돌리면 모형이 화면 아래로 나갔다(Chrome으로 봄 — 렌즈 이동 1.1, 화면 높이의 절반 넘게)
+ */
+export function threePointCamera(c: CameraState): CameraState {
+  const { shiftX: _x, shiftY = 0, ...base } = c;
+  void _x;
+  const eye = cameraEye(c);
+  const pitch = c.pitch + Math.atan(shiftY * Math.tan(validFov(c.fovY) / 2));
+  const { back } = basisFromAngles(c.yaw, pitch);
+  return { ...base, pitch, target: [eye[0] - back[0] * c.distance, eye[1] - back[1] * c.distance, eye[2] - back[2] * c.distance] };
+}
+
+/**
  * 새 문서를 열 때의 카메라: 앞 문서의 굴림·렌즈 이동(2점 투시)은 없애고 원근 투영·시야각 fovY(기본 = 코어 기본 시야각 — 앱이 처음 연 문서와 같은 바탕)로.
  * 523차: 전에는 앞 문서의 평행 투영과 시야각(장면 카메라·시야각 칸 — 세로 화면 맞춤만 뺌)을 이어 써, 파일 카메라를 쓰지 않는 새 문서(카메라 없음·모형을 못 보임)의
  * 전체 보기와 평행 파일 카메라(시야각은 뷰어 값)가 앞 문서에 따라 달랐다. 바꿀 것이 없으면 null(카메라를 다시 넣지 않는다)

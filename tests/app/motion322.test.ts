@@ -632,9 +632,13 @@ describe('322차 실제 앱 — 저절로 움직이거나 바뀌는 것', () => 
     const btn = [...root.querySelectorAll<HTMLButtonElement>('.mb-btn')].find((b) => b.textContent === '2점 투시')!;
     const shown = (): string => `눌림 ${btn.getAttribute('aria-pressed')}·상태 ${a.snapshot().twoPoint}`;
     const shift = (): number => v.getCamera().shiftY ?? 0;
+    /** 조금 돌리기(앙각이 생겨 2점 투시가 끝남) — 542차: 렌즈가 옮겨 둔 만큼 앙각을 기울여, 화면 가운데에 보이던 방향이 그대로(전에는 그림이 그만큼 뛰었다) */
     const turn = (): void => {
-      v.setCamera({ ...v.getCamera(), pitch: 0.3, yaw: v.getCamera().yaw + 0.2 });
+      const from = { ...v.getCamera(), pitch: 0.3, yaw: v.getCamera().yaw + 0.2 } as Cam & { fovY: number };
+      v.setCamera(from);
       frame();
+      const want = 0.3 + Math.atan((from.shiftY ?? 0) * Math.tan(from.fovY / 2));
+      c.see(`돌린 뒤 앙각 ${v.getCamera().pitch.toFixed(6)} — 렌즈 이동 ${(from.shiftY ?? 0).toFixed(3)}을 앙각으로(${want.toFixed(6)})`, Math.abs(v.getCamera().pitch - want) < 1e-9);
     };
     fake();
     const run = async (seconds: number): Promise<void> => {
@@ -663,6 +667,10 @@ describe('322차 실제 앱 — 저절로 움직이거나 바뀌는 것', () => 
       const height = Math.tan(-mid.pitch) / Math.tan(on.fovY / 2) + shift();
       c.see(`멈춘 뒤 「2점 투시」 누름: ${shown()}·앙각 ${on.pitch}`, shown() === '눌림 true·상태 true' && on.pitch === 0);
       c.see(`누른 뒤 대상점 높이 ${height.toFixed(6)} — 멈춘 때 ${(mid.shiftY ?? 0).toFixed(6)} 그대로`, Math.abs(height - (mid.shiftY ?? 0)) < 1e-6);
+      // 다시 눌러 끄면 렌즈 이동 없이 보던 가운데 그대로(542차 — 전에는 앙각 0으로 남아 그림이 뛰었다)
+      const lens = Math.atan(shift() * Math.tan(on.fovY / 2));
+      btn.click();
+      c.see(`다시 눌러 끔: ${shown()}·렌즈 이동 ${shift()}·앙각 ${v.getCamera().pitch.toFixed(6)}(${lens.toFixed(6)})`, shown() === '눌림 false·상태 false' && shift() === 0 && Math.abs(v.getCamera().pitch - lens) < 1e-9 && lens > 0.1);
       await half();
       turn();
       c.see(`옮기다 멈춘 뒤 돌림: 렌즈 이동 ${shift()}(0)·${shown()}`, shift() === 0 && shown() === '눌림 false·상태 false');

@@ -21,6 +21,7 @@ import { skpToScene } from '../../src/index';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { SkpViewerApp } from '../../src/app/app';
+import { installLocalization } from '../../src/app/i18n';
 import type { Panel } from '../../src/app/panel';
 import { AnnotationLabels, annotationCandidates, layoutAnnotations, prepareTexts, type AnnotationFilter, type AnnotationHost, type LayoutOptions } from '../../src/app/annotations';
 
@@ -347,6 +348,153 @@ describe('298차 (가): 실제 앱 틀에서 고친 칸은 늘이지 않는 부�
     const flow = [...root.children].filter((el) => !el.matches('.dropcover, input[type=file]'));
     expect(flow.map((el) => el.className.split(' ')[0])).toEqual(['titlebar', 'toolbar', 'workspace', 'statusbar']);
     expect(bad, `어긴 것 ${bad.length}줄`).toEqual([]);
+  });
+});
+
+// ───────────────────────── 542차: 언어·폭마다 다른 글 폭에 맞는 막대·띠·풀이 ─────────────────────────
+
+/**
+ * 542차: 빌드한 앱을 Chrome으로 열어 센 것 — 보기 도구 막대가 1000~1900px 창에서 다섯 언어 모두 넘쳐 끝 단추(보기 설정·패널)가 화면 밖,
+ * 휴대폰 걷기 조이스틱이 영어·독일어 카메라 띠와 겹침(한국어 줄 수로 잰 자리), 말줄임된 나무 줄 이름·첫 화면 상태 막대에 풀이 없음.
+ * jsdom은 배치를 하지 않으므로 막대 폭(scrollWidth·clientWidth)·띠 높이는 흉내 낸다(한 줄 폭은 대략의 수 — 단계를 고르는 길만 본다)
+ */
+describe('542차: 보기 도구 막대 단계·카메라 띠 위 조이스틱·말줄임 풀이는 지금 화면의 글로 정한다', () => {
+  type App = {
+    doc: SkpDoc | null;
+    panel: Panel;
+    viewer: unknown;
+    walking: boolean;
+    stick: { el: HTMLElement };
+    els: { toolbar: HTMLElement; camBar: HTMLElement; camText: HTMLElement; stMain: HTMLElement };
+    refreshCamBar(): void;
+  };
+  const STEPS = ['fit1', 'fit2', 'fit3', 'fit4'];
+  const undo: (() => void)[] = [];
+  let width = 1920;
+  let dispose: (() => void) | undefined;
+
+  const mount = (path: string, m: Form): { root: HTMLElement; a: App } => {
+    stubMedia(m);
+    const own = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, get: () => width });
+    undo.push(() => (own ? Object.defineProperty(window, 'innerWidth', own) : Reflect.deleteProperty(window, 'innerWidth')));
+    history.replaceState(null, '', path);
+    const root = document.body.appendChild(document.createElement('div'));
+    roots.push(root);
+    root.id = 'app';
+    const app = new SkpViewerApp(root);
+    app.mount();
+    return { root, a: app as unknown as App };
+  };
+
+  beforeAll(async () => {
+    await import('../../src/app/infotab');
+  });
+  afterEach(() => {
+    dispose?.();
+    dispose = undefined;
+    for (const f of undo.splice(0).reverse()) f();
+    for (const r of roots.splice(0)) r.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    history.replaceState(null, '', '/');
+  });
+
+  it('도구 막대: 한 줄에 들 때까지만 한 단계씩, 창 폭·언어가 바뀌면 처음부터 다시 재고 높이만 바뀌면 재지 않는다', () => {
+    /** 단계마다 한 줄에 필요한 폭(넷째는 줄을 바꿔 넘치지 않음)과 다른 언어의 늘어난 폭 */
+    const need = [1600, 1500, 1350, 1177];
+    let longer = 0;
+    let reads = 0;
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+      if (!this.matches('.toolbar')) return 0;
+      reads++;
+      const on = STEPS.filter((s) => this.classList.contains(s)).length;
+      return on < 4 ? Math.max(width, need[on]! + longer) : width;
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return this.matches('.toolbar') ? width : 0;
+    });
+    width = 1440;
+    const { root, a } = mount('/opencad-skp/', WIDE);
+    const steps = (): number => STEPS.filter((s) => a.els.toolbar.classList.contains(s)).length;
+    const got: [string, number][] = [['처음 1440', steps()]];
+    for (const w of [1920, 1600, 1599, 1400, 1200, 1100, 1920]) {
+      width = w;
+      window.dispatchEvent(new Event('resize'));
+      got.push([`폭 ${w}`, steps()]);
+    }
+    width = 1440;
+    window.dispatchEvent(new Event('resize'));
+    longer = 200;
+    root.dispatchEvent(new CustomEvent('languagechange', { detail: 'de' }));
+    got.push(['1440에서 긴 언어', steps()]);
+    longer = 0;
+    root.dispatchEvent(new CustomEvent('languagechange', { detail: 'ko' }));
+    got.push(['1440에서 한국어로', steps()]);
+    expect(got).toEqual([
+      ['처음 1440', 2],
+      ['폭 1920', 0],
+      ['폭 1600', 0],
+      ['폭 1599', 1],
+      ['폭 1400', 2],
+      ['폭 1200', 3],
+      ['폭 1100', 4],
+      ['폭 1920', 0],
+      ['1440에서 긴 언어', 3],
+      ['1440에서 한국어로', 2],
+    ]);
+    // 휴대폰 주소 막대처럼 높이만 바뀐 창은 다시 재지 않는다
+    reads = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(reads).toBe(0);
+  });
+
+  it('도구 막대 규칙: 단계마다 숨기는 글이 있고, 글 숨김을 창 크기로 정한 규칙은 휴대폰(폭 760px 미만·가로) 하나뿐', () => {
+    for (const s of ['.toolbar.fit1 .compact .lbl', '.toolbar.fit2 .seg .lbl', '.toolbar.fit3 .lbl', '.toolbar.fit4 .tsep']) expect(decls(WIDE, s).get('display'), s).toBe('none');
+    expect([decls(WIDE, '.toolbar.fit4').get('flex-wrap'), decls(WIDE, '.toolbar.fit4').get('overflow-x')]).toEqual(['wrap', 'visible']);
+    const byWidth = RULES.filter((r) => r.media.some((q) => /max-width/.test(q)) && r.sels.some((s) => /\.toolbar\b.*\.lbl/.test(s)) && declsOf(r.body).get('display') === 'none');
+    expect(byWidth.map((r) => r.media.join(' and '))).toEqual(['(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)']);
+  });
+
+  it('영어 화면: 카메라 띠 안내는 넣을 때 이미 영어라 조이스틱을 그 줄 수로 띠 위에 두고, 첫 화면 상태 막대·나무 줄은 말줄임돼도 풀이로 다 읽는다', async () => {
+    width = 390;
+    const { root, a } = mount('/opencad-skp/en/', PHONE);
+    dispose = await installLocalization(root);
+    const HANGUL = /[가-힣]/;
+    // 첫 화면 상태 막대(문서 없음): 풀이 = 보이는 글
+    await vi.waitFor(() => expect(a.els.stMain.textContent).toMatch(/^Once a file is opened/), { timeout: 5000, interval: 10 });
+    expect(a.els.stMain.title).toBe(a.els.stMain.textContent);
+
+    // 나무 탭: 모형에 바로 놓인 형상 줄(말줄임)
+    const bytes = sampleSkpBytes(undefined, (s) => s);
+    const d = createDoc(SAMPLE_NAME, bytes.length, { scene: skpToScene(bytes, { name: SAMPLE_NAME, outline: true }), ms: 12 });
+    a.doc = d;
+    d.panelTab = 'outline';
+    a.panel.show(d);
+    const rows = await vi.waitFor(
+      () => {
+        const found = [...root.querySelectorAll<HTMLElement>('.prow.pick[role=treeitem]')].filter((r) => r.querySelector('.name'));
+        if (!found.length) throw new Error('나무 탭 줄이 아직 없음');
+        return found;
+      },
+      { timeout: 5000, interval: 10 },
+    );
+    // 이름은 화면에 보이는 그대로(파일이 적은 이름은 옮기지 않음), 누르는 법은 영어로
+    for (const r of rows) {
+      const name = r.querySelector('.name')!.firstChild!.textContent!;
+      expect(r.title.startsWith(name), `풀이 「${r.title}」에 이름 「${name}」`).toBe(true);
+      expect(r.title).toMatch(/ — Press to highlight, double-press to zoom in(?:, › to expand)?$/);
+    }
+    expect(rows.map((r) => r.title)).toContain('Geometry placed directly on the model — Press to highlight, double-press to zoom in');
+
+    // 걷기 안내: 띠 높이는 지금 든 글로(한국어 100px, 영어는 한 줄 더 — 116px)
+    a.viewer = { fov: 35, getProjection: () => 'perspective', setViewCubeSize: () => undefined, viewCubeSize: 0 };
+    a.walking = true;
+    a.els.camBar.hidden = false;
+    Object.defineProperty(a.els.camBar, 'offsetHeight', { configurable: true, get: () => (HANGUL.test(a.els.camText.querySelector('.mb-sub')?.textContent ?? '') ? 100 : 116) });
+    a.refreshCamBar();
+    expect([a.els.camText.querySelector('.mb-sub')!.textContent!.match(HANGUL), a.stick.el.hidden, a.stick.el.style.bottom]).toEqual([null, false, '138px']);
+    a.viewer = null;
   });
 });
 

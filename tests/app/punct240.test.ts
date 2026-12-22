@@ -116,7 +116,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["hint(notes.join('\\n'))", 'code'],
     ["const sub = [def && def !== name ? def : null, tag].filter(Boolean).map((x) => isolateText(x!)).join(' · ')", 'file', 2],
     ['${path ? ` — ${path}`', 'same'],
-    ["${sub ? ` (${sub})` : ''} — ${uiText(", 'same'],
+    // 542차: 나무가 없는 파일의 줄(outlineRow)도 나무 줄(nodeRow)과 같은 풀이 — 둘
+    ["${sub ? ` (${sub})` : ''} — ${uiText(", 'same', 2],
   ],
   'app/joystick.ts': [['`translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`', 'code']],
   'app/keypick.ts': [["parts.indexOf(' · ')", 'code']],
@@ -239,7 +240,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체). 497차 같음 +1(지운 알림 「파일 — 되돌릴 시간」)
     // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들). 509차 사전 +1(먼 모형의 STL을 옮긴 거리). 518차 사전 +1(고른 재질의 수 글)
     // 527차 사전 −2(너무 큰 파일 글 — 앱 openFile·변환 쪽 admitFile, 크기로 거절하지 않게 되어 줄째 뺌). 538차 사전 −1(너무 큰 스타일 파일 글 — 크기로 건너뛰지 않게 되어 줄째 뺌)
-    expect(counts).toEqual({ dict: 53, same: 29, num: 14, file: 18, code: 17 });
+    expect(counts).toEqual({ dict: 53, same: 30, num: 14, file: 18, code: 17 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");
