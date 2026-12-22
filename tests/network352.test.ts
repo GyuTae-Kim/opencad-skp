@@ -39,7 +39,7 @@ const PUBLIC_TEXT: Record<string, string[]> = {
   // 유입 ④-1: GitHub 파일 쪽 주소를 원본 파일 주소로 바꾸는 규칙 견주기(글로만 — 받기는 가짜 fetch)
   'raw.githubusercontent.com': ['tests/app/openurl.test.ts'],
   'sketchup.google.com': ['tests/matattrs.test.ts'],
-  'www.w3.org': ['tests/app/dimmarks.test.ts'],
+  'www.w3.org': ['tests/app/dimmarks.test.ts', 'tests/app/printscale561.test.ts'],
 };
 const CALL = /(^|[^\w.])fetch\(|new Request\(|XMLHttpRequest|sendBeacon\(|\bhttps?\.(get|request)\(|new WebSocket\(|new EventSource\(|\bimport\(/;
 const STUB = /stubGlobal\(\s*['"]fetch['"]|(globalThis|window)\.fetch\s*=|spyOn\(\s*(globalThis|window),\s*['"]fetch['"]|defineProperty\(\s*globalThis,\s*['"]fetch['"]/;
@@ -73,7 +73,8 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // 486차 swlife486 +1 → 34 — 서비스 워커 범위의 예약 이름(x.test — swupdate303 꼴, 워커의 fetch는 가짜 망이라 부르지 않음)
     // 524차 openpaths523 +1 → 35 — 공유 받기 서비스 워커 범위·설치 앱 시작 주소의 예약 이름(x.test — twotabs288 꼴, 워커의 fetch는 가짜 망이라 부르지 않음)
     // 558차 partscsv558 +1 → 36 — 정의 이름이 수식(HYPERLINK) 꼴인 글의 예약 이름(a.test), 부르지 않음
-    expect(withUrl).toBe(36);
+    // 561차 printscale561 +1 → 37 — 덧그림 SVG 요소를 만드는 이름공간 글(www.w3.org), 부르지 않음
+    expect(withUrl).toBe(37);
   });
 
   it('③ Node 망 모듈·jsdom 자원 받기 0, vite.config 시험 절 environmentOptions 0 · ④ fetch·주소로 열기를 부르는 시험은 fetch 대역', () => {

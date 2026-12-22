@@ -536,9 +536,9 @@ describe('295차: 정적 글 — 숫자 칸 목록·떠날 때 듣개', () => {
     .filter((f) => f.endsWith('.ts'))
     .map((f) => src(f))
     .join('\n');
-  it('숫자를 받는 칸은 표 F1~F5 그대로다(새 칸이 생기면 이 감사의 값 꼴로 다시 본다): number 0 · range 2 · 측정값 칸 text 1 · 찾기 search 1', () => {
+  it('숫자를 받는 칸은 표 F1~F5 그대로다(새 칸이 생기면 이 감사의 값 꼴로 다시 본다): number 0 · range 2 · text 2(측정값 칸, 561차 축척 직접 넣기 — 값 꼴은 printscale561이 봄) · 찾기 search 1', () => {
     const count = (re: RegExp): number => all.match(re)?.length ?? 0;
-    expect([count(/type: 'number'/g), count(/type: 'range'/g), count(/type: 'text'/g), count(/type: 'search'/g)]).toEqual([0, 2, 1, 1]);
+    expect([count(/type: 'number'/g), count(/type: 'range'/g), count(/type: 'text'/g), count(/type: 'search'/g)]).toEqual([0, 2, 2, 1]);
   });
   it('(A2) 새 듣개 없이: 앱의 pagehide 듣개 0 · 숨김 듣기는 조이스틱·알림 칸·장면 재생 한 자리씩 그대로(hiddentab286·listeners254 표)', () => {
     const n = (p: string, ev: string): number => src(p).split(`addEventListener('${ev}'`).length - 1;

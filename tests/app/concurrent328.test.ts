@@ -453,8 +453,8 @@ describe('328차 감사 표 — 한 입력 길만 듣거나 입력 판정으로 
       blocks++;
       for (let j = i + 1; j < css.length && css[j] !== '}'; j++) see(`styles.css:${j + 1} 손가락 덩이 안 초점 테두리 지움 — ${css[j]!.trim()}`, !/outline:\s*(none|0)\b/.test(css[j]!));
     }
-    // 덩이 수는 inputswitch281의 CSS coarse 열일곱 줄 가운데 @media 머리(325차 가로 덩이 포함)
-    see(`손가락 덩이 ${blocks}`, blocks === 17);
+    // 덩이 수는 inputswitch281의 CSS coarse 열일곱 줄 가운데 @media 머리(325차 가로 덩이 포함), 561차 그림 저장 창의 「인쇄 크기」 칸(44px·16px)까지 18
+    see(`손가락 덩이 ${blocks}`, blocks === 18);
     expect(bad, '어긴 것').toEqual([]);
   });
 });

@@ -12,6 +12,8 @@ import { closeWatch, focusIfLost } from './kbd';
 import { GAP_LINE_PX, exportFileName, exportSizes, frameCrop, labelBoxOrigin, labelOps, unmatte, type ExportSize, type LabelOp } from './exportimage';
 import { bidiEdges, bidiText } from './filetext';
 import type { Overlay } from './overlay';
+import type { SkpDoc } from './doc';
+import { pageStyle, paperSheet, scaleChoice, ScalePicker, shotScale, type PaperPlan } from './printscale';
 
 export interface ExportOptions {
   /** 기기 화소 비율(2배는 MAX_EXPORT_RATIO) */
@@ -38,6 +40,9 @@ export interface ExportContext {
   base: 'dark' | 'light';
   /** 투명 배경을 그린 뒤 테마를 되돌린다 */
   restoreTheme: () => void;
+  /** 561차(축척 인쇄): 지금 문서와, 미룬 라벨 가림 판정을 지금 카메라로 곧 하기 */
+  doc?: SkpDoc | null;
+  settle?: () => void;
 }
 
 /** 코어가 그릴 때 읽는 window.devicePixelRatio를 잠깐 바꾼다(끝나면 되돌린다) */
@@ -170,8 +175,13 @@ function drawLabels(g: CanvasRenderingContext2D, ops: readonly LabelOp[], scale:
  * (글·치수 넣기를 끈 그림에도 치수선의 끝 표시는 넣는다 — 치수선은 3D 그림에 있으므로)
  */
 async function drawOverlaySvg(g: CanvasRenderingContext2D, svg: SVGSVGElement, w: number, h: number, scale: number, only?: string): Promise<void> {
-  if (!svg.childElementCount) return;
-  if (only && !svg.querySelector(`:scope > ${only}`)) return;
+  await drawSvgText(g, overlayText(svg, w, h, only), w, h, scale);
+}
+
+/** 덧그림의 지금 모습(SVG 글). 그릴 것이 없으면 null */
+function overlayText(svg: SVGSVGElement, w: number, h: number, only?: string): string | null {
+  if (!svg.childElementCount) return null;
+  if (only && !svg.querySelector(`:scope > ${only}`)) return null;
   const clone = svg.cloneNode(true) as SVGSVGElement;
   const src = [svg, ...svg.querySelectorAll('*')];
   const dst = [clone, ...clone.querySelectorAll('*')];
@@ -186,7 +196,11 @@ async function drawOverlaySvg(g: CanvasRenderingContext2D, svg: SVGSVGElement, w
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   clone.setAttribute('width', String(w));
   clone.setAttribute('height', String(h));
-  const text = new XMLSerializer().serializeToString(clone);
+  return new XMLSerializer().serializeToString(clone);
+}
+
+async function drawSvgText(g: CanvasRenderingContext2D, text: string | null, w: number, h: number, scale: number): Promise<void> {
+  if (!text) return;
   const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
   try {
     const img = new Image();
@@ -201,6 +215,12 @@ async function drawOverlaySvg(g: CanvasRenderingContext2D, svg: SVGSVGElement, w
 
 /** 측정 글(DOM 상자: 바탕·테두리·글)을 화면 자리 그대로 */
 function drawMeasureBoxes(g: CanvasRenderingContext2D, layer: HTMLElement, host: DOMRect, scale: number): void {
+  for (const draw of measureBoxes(layer, host)) draw(g, scale);
+}
+
+/** 측정 글 상자마다 지금 자리·모양을 읽어 둔 그리기 */
+function measureBoxes(layer: HTMLElement, host: DOMRect): ((g: CanvasRenderingContext2D, scale: number) => void)[] {
+  const out: ((g: CanvasRenderingContext2D, scale: number) => void)[] = [];
   for (const el of layer.querySelectorAll<HTMLElement>('.measure-label, .measure-tip')) {
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || !el.textContent) continue;
@@ -208,23 +228,28 @@ function drawMeasureBoxes(g: CanvasRenderingContext2D, layer: HTMLElement, host:
     if (!r.width || !r.height) continue;
     const x = r.left - host.left;
     const y = r.top - host.top;
-    g.save();
-    g.scale(scale, scale);
-    g.fillStyle = cs.backgroundColor;
-    g.strokeStyle = cs.borderTopColor;
-    g.lineWidth = 1;
-    g.beginPath();
-    // 306차: roundRect가 없는 브라우저(iOS Safari 15.4~15.x — Safari 16 전)는 모서리 없는 상자로(전에는 길이 비어 바탕·테두리가 그림에서 빠지고 글만 남았다)
-    if (typeof g.roundRect === 'function') g.roundRect(x + 0.5, y + 0.5, r.width - 1, r.height - 1, parseFloat(cs.borderTopLeftRadius) || 0);
-    else g.rect(x + 0.5, y + 0.5, r.width - 1, r.height - 1);
-    g.fill();
-    g.stroke();
-    g.fillStyle = cs.color;
-    g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    g.textBaseline = 'middle';
-    g.fillText(el.textContent, x + (parseFloat(cs.paddingLeft) || 0), y + r.height / 2);
-    g.restore();
+    const [fill, stroke, color, font, text] = [cs.backgroundColor, cs.borderTopColor, cs.color, `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, el.textContent];
+    const [round, pad] = [parseFloat(cs.borderTopLeftRadius) || 0, parseFloat(cs.paddingLeft) || 0];
+    out.push((g, scale) => {
+      g.save();
+      g.scale(scale, scale);
+      g.fillStyle = fill;
+      g.strokeStyle = stroke;
+      g.lineWidth = 1;
+      g.beginPath();
+      // 306차: roundRect가 없는 브라우저(iOS Safari 15.4~15.x — Safari 16 전)는 모서리 없는 상자로(전에는 길이 비어 바탕·테두리가 그림에서 빠지고 글만 남았다)
+      if (typeof g.roundRect === 'function') g.roundRect(x + 0.5, y + 0.5, r.width - 1, r.height - 1, round);
+      else g.rect(x + 0.5, y + 0.5, r.width - 1, r.height - 1);
+      g.fill();
+      g.stroke();
+      g.fillStyle = color;
+      g.font = font;
+      g.textBaseline = 'middle';
+      g.fillText(text, x + pad, y + r.height / 2);
+      g.restore();
+    });
   }
+  return out;
 }
 
 /**
@@ -295,6 +320,55 @@ export async function renderExport(ctx: ExportContext, o: ExportOptions): Promis
   return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('그림을 만들지 못했습니다'))), 'image/png'));
 }
 
+/**
+ * 561차: 축척 인쇄의 한 쪽(PNG Blob — printscale.ts). 카메라를 종이 자리로 옮겨 3D 그림·라벨·측정을 한 번에 읽고 곧 되돌린다 — 기다리는 일이 없어
+ * 화면은 깜박이지 않고 보기 기록에도 남지 않는다(코어는 다음 그림에서야 카메라가 바뀐 것을 알린다)
+ */
+export async function renderPaper(ctx: ExportContext, p: PaperPlan, o: Pick<ExportOptions, 'transparent' | 'overlays'>, title: string): Promise<Blob> {
+  const v = ctx.viewer;
+  const { overlay, labels: L } = ctx;
+  const [w, h] = [v.canvas.clientWidth, v.canvas.clientHeight];
+  const view = w / h;
+  const shown = v.getCamera();
+  let shot: Promise<Blob>;
+  let marks: string | null = null;
+  let boxes: ReturnType<typeof measureBoxes> = [];
+  let placed: Placement[] = [];
+  try {
+    v.setCamera(p.camera);
+    overlay?.paintNow();
+    ctx.settle?.();
+    overlay?.paintNow();
+    shot = v.toBlob({ scale: shotScale(p, h, view, v.snapshotSize().width / w), transparent: o.transparent });
+    if (overlay) {
+      marks = overlayText(overlay.svg, w, h, o.overlays ? undefined : '.anno-marks');
+      if (o.overlays) boxes = measureBoxes(overlay.el.parentElement ?? overlay.labels, v.canvas.getBoundingClientRect());
+    }
+    if (L) placed = L.placements.filter((x) => o.overlays || L.itemList[x.item]?.kind === 'section').map((x) => ({ ...x }));
+  } finally {
+    v.setCamera(shown);
+    overlay?.paintNow();
+  }
+  const bmp = await createImageBitmap(await shot);
+  const c = document.createElement('canvas');
+  c.width = bmp.width;
+  c.height = bmp.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(bmp, 0, 0);
+  bmp.close();
+  const scale = c.width / w;
+  const list = tinted(placed, c, w, h, o.transparent);
+  try {
+    await drawSvgText(g, marks, w, h, scale);
+  } catch {
+    /* SVG를 그림으로 못 바꾸는 브라우저: 선은 빼고 글만 */
+  }
+  if (L) drawLabels(g, labelOps(list, L.itemList, undefined, appFont(), o.transparent ? '' : L.ground), scale);
+  for (const draw of boxes) draw(g, scale);
+  const sheet = paperSheet(c, p, view, title, ctx.doc!.units);
+  return await new Promise<Blob>((res, rej) => sheet.toBlob((b) => (b ? res(b) : rej(new Error('그림을 만들지 못했습니다'))), 'image/png'));
+}
+
 /** 파일 공유(Web Share Level 2)를 쓸 수 있는지 */
 export function canShareFiles(): boolean {
   try {
@@ -319,15 +393,17 @@ export function downloadBlob(b: Blob, name: string): void {
 /** 278차: 아직 걷지 않은 앞 인쇄 쪽의 걷기(afterprint가 오지 않는 휴대폰은 60초 남는다 — 그 사이 다시 인쇄하면 쪽 둘의 그림이 함께 찍혔다) */
 let lastPrint: (() => void) | null = null;
 
-/** 인쇄: 인쇄 전용 쪽(그림 한 장과 이름·날짜)을 붙이고 인쇄 창을 연 뒤 지운다 */
-export function printImage(b: Blob, title: string): void {
+/** 인쇄: 인쇄 전용 쪽(그림 한 장과 이름·날짜)을 붙이고 인쇄 창을 연 뒤 지운다. 561차: paper를 주면 그 종이에 그림을 딱 그 mm로 놓는다(이름·날짜는 그림 안에 있다) */
+export function printImage(b: Blob, title: string, paper?: string): void {
   lastPrint?.();
   const url = URL.createObjectURL(b);
+  const size = paper ? pageStyle(paper) : null;
   const sheet = h(
     'div',
-    { class: 'print-sheet', 'aria-hidden': 'true' },
+    { class: size ? 'print-sheet print-scaled' : 'print-sheet', 'aria-hidden': 'true' },
+    size && h('style', {}, size.page),
     // 문서 이름(파일 글)은 번역하지 않는다
-    h('img', { src: url, alt: title, translate: 'no' }),
+    h('img', { src: url, alt: title, translate: 'no', style: size && `width:${size.width};height:${size.height}` }),
     // 날짜는 화면 언어 꼴로(237차 — 번역층이 html lang에 둔 언어, 전에는 브라우저 지역이라 화면 언어와 갈렸다)
     // 264차: 이름은 파일 글 묶음(translate="no" — 방향을 가둔다)으로 — 이름의 방향 바꿈 글자(U+202E)가 뒤 날짜까지 거꾸로 찍던 것
     // 342차: 가둠 글자 짝을 맞추고 가둘 이름은 dir=auto(i18n.ts mixNodes 꼴) — 짝 없는 PDI 뒤 덮어쓰기가 칸 가둠을 새어 날짜까지 뒤집었다
@@ -366,6 +442,9 @@ export interface ExportDialogHost {
 export class ExportDialog {
   private el: HTMLElement | null = null;
   private opts = { double: false, transparent: false, overlays: true, frame: false };
+  /** 561차: 축척 인쇄의 고르기 */
+  private readonly printAs = scaleChoice();
+  private scale: ScalePicker | null = null;
   /** 261차: 그림을 만드는 중(상자를 닫고 다시 열어도 하나 — 한 뷰어를 겹쳐 찍으면 투명 배경 두 장의 바탕·화소 비율이 섞인다) */
   private busy = false;
 
@@ -389,6 +468,8 @@ export class ExportDialog {
     this.back?.();
     this.back = null;
     this.host.context()?.overlay?.set('export', null);
+    this.scale?.dispose();
+    this.scale = null;
     // 초점이 상자 안(또는 아무 데도 없음)이었을 때만 연 곳으로 돌려준다(사용자가 이미 다른 곳을 눌렀으면 그대로)
     const active = document.activeElement;
     const restore = !active || active === document.body || el.contains(active);
@@ -415,6 +496,7 @@ export class ExportDialog {
       const z = now[i] && f && this.opts.frame ? frameCrop(now[i]!.width, now[i]!.height, f) : now[i];
       if (z) s.textContent = `${z.width} × ${z.height}`;
     });
+    this.scale?.moved();
   }
 
   open(): void {
@@ -453,6 +535,8 @@ export class ExportDialog {
       // 261차: 그리는 동안 누른 다른 버튼·닫고 다시 연 상자의 버튼은 거절한다(바쁨 깃발 — 전에는 두 그림을 한 뷰어에 겹쳐 찍었다)
       if (!c || this.busy) return;
       const own = this.el;
+      const paper = kind === 'print' ? this.scale!.plan() : null;
+      if (paper === 'bad') return;
       const size = double() ? sizes[1]! : sizes[0]!;
       const key = JSON.stringify([size, this.opts, c.viewer.getCamera()]);
       const made = kind === 'share' && ready?.key === key ? ready.file : null;
@@ -461,7 +545,7 @@ export class ExportDialog {
       btn.disabled = true;
       status.textContent = '그림 만드는 중…';
       try {
-        const blob = made ?? (await renderExport(c, { ratio: size.ratio, transparent: this.opts.transparent, overlays: this.opts.overlays, frame: this.opts.frame }));
+        const blob = paper ? await renderPaper(c, paper, this.opts, this.host.docName()) : made ?? (await renderExport(c, { ratio: size.ratio, transparent: this.opts.transparent, overlays: this.opts.overlays, frame: this.opts.frame }));
         // 261차: 그리는 사이 상자를 닫았으면(✕·Esc·그림 저장 버튼·새 문서) 내보내지 않는다 — 전에는 닫은 뒤에도 내려받고(새 문서 이름으로) 다시 연 상자를 닫았다
         if (this.el !== own) return;
         const name = exportFileName(this.host.docName(), double(), this.opts.transparent);
@@ -487,7 +571,7 @@ export class ExportDialog {
             status.textContent = '';
             return;
           }
-        } else printImage(blob, this.host.docName());
+        } else printImage(blob, this.host.docName(), paper?.paper);
         this.host.track(kind);
         status.textContent = '';
         if (kind !== 'share') this.close();
@@ -501,6 +585,11 @@ export class ExportDialog {
         btn.disabled = false;
       }
     };
+    const scale = (this.scale = new ScalePicker(
+      () => this.host.context(),
+      this.printAs,
+      () => this.el?.querySelector<HTMLElement>('button.primary')?.focus({ preventScroll: true }),
+    ));
     const btn = (label: string, ico: string, kind: 'png' | 'share' | 'print', primary = false): HTMLButtonElement => {
       const b = h('button', { class: `btn${primary ? ' primary' : ''}`, type: 'button', html: `${icon(ico, 16)}<span>${label}</span>` });
       b.addEventListener('click', () => void run(kind, b));
@@ -524,6 +613,7 @@ export class ExportDialog {
       inFrame,
       check(this.opts.transparent, '배경 투명(PNG)', (v) => (this.opts.transparent = v)),
       check(this.opts.overlays, '글·치수·측정 넣기', (v) => (this.opts.overlays = v)),
+      scale.el,
       h('div', { class: 'ex-acts' }, btn('PNG 저장', 'image', 'png', true), canShareFiles() ? btn('공유', 'share', 'share') : null, btn('인쇄', 'print', 'print')),
       status,
     );
@@ -538,6 +628,7 @@ export class ExportDialog {
     this.parent.append(el);
     this.el = el;
     el.querySelector<HTMLElement>('button.primary')?.focus();
+    scale.refresh();
     this.refit();
     // 카메라가 움직이면 틀이 사라지거나 돌아온다 — 띠를 그린 바로 뒤에(app.ts 'frame')
     ctx.overlay?.set('export', () => this.refit());

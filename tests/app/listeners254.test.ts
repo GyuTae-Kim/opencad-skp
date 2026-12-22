@@ -465,7 +465,8 @@ const LINES: Record<'global' | 'obs' | 'media', Record<string, RowA[]>> = {
       ['M7', /^\s*this\.coarseQuery\?\.addEventListener\('change', \(\) => \{$/],
     ],
     // 285차: 구성 찾기 칸의 Enter(화면 자판 찾기)마다 손가락 기기인지 그때 읽는다(손가락이면 자판만 내림 — 듣기가 아니라 떼지 않음)
-    'app/infotab.ts': [['M8', /^\s*if \(!composing\(e\) && typeof matchMedia === 'function' && matchMedia\('\(pointer: coarse\)'\)\.matches\) input\.blur\(\);$/]],
+    // 561차: 견줄 SKP를 고르는 순간의 손가락 판정(M9 — app.ts chooseFile과 같은 까닭, 듣기가 아님)
+    'app/infotab.ts': [['M9', /^\s*const input = h\('input', \{ type: 'file', hidden: true, .*matchMedia\('\(pointer: coarse\)'\)\.matches \? null : SKP_ACCEPT \}\);$/], ['M8', /^\s*if \(!composing\(e\) && typeof matchMedia === 'function' && matchMedia\('\(pointer: coarse\)'\)\.matches\) input\.blur\(\);$/]],
     'app/texlimits.ts': [
       ['M5', /^\s*out\.coarse = matchMedia\('\(pointer: coarse\)'\)\.matches;$/],
       ['M5', /^\s*out\.narrow = matchMedia\('\(max-width: 760px\)'\)\.matches;$/],
@@ -510,6 +511,10 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/attrview.ts': { slices: [], rest: { row: 'C7', parts: { C: 1 } } },
   // 505차 속성 사전 「… n개 더 보기」 click — 506차에 정의 표·장면·경고와 함께 쓰는 more.ts로(칸을 다시 그리면 단추째 바뀜 — 전체 값 보기와 같음)
   'app/more.ts': { slices: [], rest: { row: 'C7', parts: { C: 1 } } },
+  // 561차 견주기 탭: 다른 파일·CSV·끄기 단추 하나(도우미)·보일 것 체크 change·이전/다음·목록 줄 click(탭을 다시 그리면 칸째 바뀜)
+  'app/compareview.ts': { slices: [], rest: { row: 'C11', parts: { C: 4 } } },
+  // 561차 그림 저장 창의 「인쇄 크기」: 축척·종이 change, 직접 넣기 input, 「들어가는 축척으로」 click(창을 닫으면 상자째 떼어짐)
+  'app/printscale.ts': { slices: [], rest: { row: 'C2', parts: { C: 4 } } },
   'app/exporter.ts': {
     slices: [
       { from: 'export function printImage(', to: 'export class ExportDialog {', row: 'A14·C2', parts: { A: 1, C: 1 } },
@@ -522,7 +527,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/flash.ts': { slices: [{ from: '  constructor(el: HTMLElement) {', to: '  show(text: string', row: 'B4·A10·A18', parts: { B: 2, A: 2 } }] },
   // 유입 ④-1: 정보 탭 파일 절 「링크 복사」 click(탭을 다시 그리면 단추째 바뀜) 22 → 23. 유입 ④-2: 「공유용 HTML로 저장」 click 23 → 24
   // 559차: 「3D 파일 저장…」 click 25 → 26
-  'app/infotab.ts': { slices: [], rest: { row: 'C3', parts: { C: 26 } } },
+  // 561차: 「앞 판과 견주기…」 click, 고르는 칸의 change·cancel(고르면 뗌) 26 → 29
+  'app/infotab.ts': { slices: [], rest: { row: 'C3', parts: { C: 29 } } },
   'app/joystick.ts': { slices: [], rest: { row: 'B5·A19', parts: { B: 5, A: 1 } } },
   'app/kbd.ts': { slices: [{ from: 'export function closeOutside(', to: 'export function setRange(', row: 'A11·A12', parts: { A: 2 } }] },
   'app/measure.ts': {
@@ -609,7 +615,7 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     const rowsOf = (g: 'global' | 'obs' | 'media'): string[] => Object.values(LINES[g]).flatMap((r) => r.map(([row]) => row));
     expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16', 'A17', 'A18', 'A19', 'A2', 'A20', 'A21', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
     expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌', 'A17 뗌']);
-    expect(rowsOf('media')).toHaveLength(9);
+    expect(rowsOf('media')).toHaveLength(10);
     expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
     const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
     const by = (k: keyof Parts): number => parts.reduce((a, p) => a + (p[k] ?? 0), 0);
@@ -620,7 +626,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 558차 컴포넌트 목록 CSV: 셈 밖 +1(C3 구성 탭 단추)
     // 559차 3D 파일 저장: 셈 밖 +7(C2 창 5·C3 정보 탭 단추 1·C4 재질 탭 단추 1)
     // 560차 단면으로 자른 모양·변환 쪽의 모서리 선: 셈 밖 +1(C2 창의 체크)·오래 사는 칸 +1(B10 변환 쪽 형식 칸)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 88, 194]);
+    // 561차 앞 판과 견주기·축척이 있는 인쇄: 셈 밖 +11(C11 견주기 탭 4·C2 인쇄 크기 4·C3 정보 탭 3)
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 99, 205]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

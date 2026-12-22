@@ -46,6 +46,10 @@ const SITES: [key: string, field: string, file: string, snippet: string, value: 
   ['mesh-edges', '3D 파일 저장 · 모서리 선', 'src/app/exportmesh.ts', "const edgeBox = h('input', { type: 'checkbox' });", '켬/끔', '자판 없음'],
   // 560차
   ['mesh-cut', '3D 파일 저장 · 단면으로 자른 모양', 'src/app/exportmesh.ts', "const cutBox = h('input', { type: 'checkbox' });", '켬/끔', '자판 없음'],
+  // 561차
+  ['compare-file', '견줄 SKP 고르기(보이지 않음)', 'src/app/infotab.ts', "const input = h('input', { type: 'file', hidden: true,", '파일', '자판 없음'],
+  ['compare-show', '견주기 탭 · 보일 것', 'src/app/compareview.ts', "const cb = h('input', { type: 'checkbox', 'aria-label': label });", '켬/끔', '자판 없음'],
+  ['paper-scale', '그림 저장 · 축척 직접 넣기', 'src/app/printscale.ts', "h('input', { type: 'text', 'aria-label': '축척 직접 넣기', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',", '축척(「1:25」 — 쌍점이 있어 글 자판)', '지킴'],
   ['outline', '윗단계 목록 줄 보이기', 'src/app/infotab.ts', "h('input', { type: 'checkbox', 'data-outline': String(r.index)", '켬/끔', '자판 없음'],
   ['found', '찾은 줄 보이기', 'src/app/infotab.ts', "title: '보이기·숨기기' }), 'aria-label');", '켬/끔', '자판 없음'],
   ['tree', '구성 나무 줄 보이기', 'src/app/infotab.ts', "const cb = h('input', {\n    type: 'checkbox',\n    'aria-label': mixText(mix`${label} 보이기`),", '켬/끔', '자판 없음'],
@@ -59,11 +63,11 @@ const SRC = join(ROOT, 'src/app');
 const APP_FILES = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
 
 describe('337차 소스 글 — (가) 칸 표가 소스에 있고 앱이 만드는 칸 자리가 표와 같다, number·inputmode·contenteditable 0', () => {
-  it('칸 자리 19 = 표, 판정 셈(고침 2·지킴 3·자판 없음 14 — 유입 ④-1 파일 주소 칸 +1 지킴·559차 3D 파일 저장 창 +2 자판 없음·560차 자르기 칸 +1)', () => {
+  it('칸 자리 22 = 표, 판정 셈(고침 2·지킴 4·자판 없음 16 — 유입 ④-1 파일 주소 칸 +1 지킴·559차 3D 파일 저장 창 +2 자판 없음·560차 자르기 칸 +1·561차 견주기 둘 +2, 축척 칸 +1 지킴)', () => {
     const c = checker();
     for (const [key, , file, snippet, , verdict] of SITES) c.see(`표 ${key}(${verdict}) — ${file}에 ${JSON.stringify(snippet)}`, read(file).includes(snippet));
     const counts = (v: Verdict): number => SITES.filter((r) => r[5] === v).length;
-    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 19 && counts('고침') === 2 && counts('지킴') === 3 && counts('자판 없음') === 14);
+    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 22 && counts('고침') === 2 && counts('지킴') === 4 && counts('자판 없음') === 16);
     // 앱이 칸을 만드는 자리(h('input'·'textarea')·createElement) — 새 칸이 생기면 표에 더하고 꼴을 판정한다
     const made: string[] = [];
     for (const f of APP_FILES) for (const m of read(`src/app/${f}`).matchAll(/\bh\('(input|textarea)'|createElement\('(input|textarea)'\)/g)) made.push(`${f} ${m[1] ?? m[2]}`);
@@ -156,6 +160,7 @@ const KEYS: [key: string, sel: string][] = [
   ['tree', '.trow > input[type=checkbox]'],
   ['attr', 'textarea.attr-full'],
   ['url', 'input.ou-input'],
+  ['scale', '.ex-print input[type=text]'],
 ];
 const keyOf = (el: Element): string | null => KEYS.find(([, s]) => el.matches(s))?.[0] ?? null;
 const ATTRS = ['type', 'inputmode', 'autocomplete', 'autocapitalize', 'autocorrect', 'spellcheck', 'enterkeyhint', 'readonly', 'name'] as const;
@@ -168,6 +173,8 @@ const TEXT_FIELDS: Record<string, Record<string, string | null>> = {
   search: { type: 'search', inputmode: null, autocomplete: 'off', autocapitalize: null, autocorrect: 'off', spellcheck: 'false', enterkeyhint: null, readonly: null, name: null },
   // 파일 주소(유입 ④-1): 주소 자판(type=url), 자동 대문자·자동 고침·맞춤법·자동 완성 끔, Enter = 이동(열기)
   url: { type: 'url', inputmode: null, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', readonly: null, name: null },
+  // 축척(561차): 글 자판(「1:25」의 쌍점), 자동 대문자·자동 고침·맞춤법·자동 완성 끔
+  scale: { type: 'text', inputmode: null, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: null, readonly: null, name: null },
 };
 const READ_ONLY = new Set(['attr', 'copy']);
 const NO_KEYS = new Set(['range', 'checkbox', 'radio', 'file']);

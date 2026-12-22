@@ -46,15 +46,22 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   13: { what: '3D 파일 저장 모서리 선(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   // 560차: 켜진 단면이 있을 때만 보이는 칸
   14: { what: '3D 파일 저장 단면으로 자른 모양(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
+  // 561차: 견줄 SKP 고르기, 견주기 탭의 보일 것, 그림 저장 창의 축척·종이
+  15: { what: '견줄 SKP 칸(숨김 — 「앞 판과 견주기…」 단추가 엶)', handling: '오류 글(견주기 탭의 상태 줄 role=alert — SKP 아님·옛 판·빈 파일)', verdict: '(가)(다) 지킴, (나) 이을 칸 없음 — 둠' },
+  16: { what: '견주기 탭 보일 것(더해진 것·빠진 것·바뀐 것 체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
+  17: { what: '그림 저장 축척·종이(select)', handling: '받을 수 없는 값 없음(고르기 — 고를 수 없는 보기면 막고 까닭 글)', verdict: '셈 밖' },
+  18: { what: '그림 저장 축척 직접 넣기', handling: '오류 글(칸 바로 아래 aria-live — 읽지 못한 글·0)', verdict: '(가)(나)(다) 지킴 — 꼴 예시(1:25)를 말하고 aria-invalid를 달며, 인쇄를 누르면 그 칸으로 초점, 고쳐 치면 거둠' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
 const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/app.ts': [['range', 3], ['range', 4], ['file', 5]],
   'app/attrview.ts': [['textarea', 9]],
   'app/clipboard.ts': [['textarea', 10]],
+  'app/compareview.ts': [['checkbox', 16]],
   'app/exporter.ts': [['radio', 6], ['checkbox', 7]],
   'app/exportmesh.ts': [['radio', 12], ['checkbox', 13], ['checkbox', 14]],
-  'app/infotab.ts': [['checkbox', 8], ['search', 2], ['checkbox', 8], ['checkbox', 8]],
+  'app/printscale.ts': [['select', 17], ['text', 18], ['select', 17]],
+  'app/infotab.ts': [['file', 15], ['checkbox', 8], ['search', 2], ['checkbox', 8], ['checkbox', 8]],
   'app/openurl.ts': [['url', 11]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],
   'app/vcb.ts': [['text', 1]],
@@ -163,7 +170,9 @@ describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
     // 표의 줄은 모두 쓰이고(같은 꼴은 같은 줄), 칸에 잘못된 값을 다는 곳은 오류 글을 내는 측정값 칸뿐, 글을 고치는 칸(contenteditable)은 없음
     expect([...new Set(Object.values(FIELDS).flatMap((list) => list.map(([, row]) => row)))].sort((a, b) => a - b)).toEqual(Object.keys(ROWS).map(Number));
     // 유입 ④-1: 「주소로 열기」 창의 파일 주소 칸도 오류 글을 칸에 잇는다
-    expect(invalidAt).toEqual(['app/openurl.ts', 'app/vcb.ts']);
+    // 561차: 축척 직접 넣기 칸(까닭 글은 칸 바로 아래 알림 줄)
+    expect(invalidAt).toEqual(['app/openurl.ts', 'app/printscale.ts', 'app/vcb.ts']);
+    expect(ROWS[FIELDS['app/printscale.ts']![1]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/vcb.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/openurl.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(editable).toEqual([]);

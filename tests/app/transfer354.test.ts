@@ -155,8 +155,10 @@ const TABLE: Site[] = [
   { file: 'src/worker/recolor.worker.ts', at: "post({ id: req.id, type: 'error'", kind: '없음', why: '오류 글' },
   { file: 'src/worker/parse.worker.ts', at: 'ctx.postMessage(msg, transfer);', kind: '옮김', why: 'post 감싸개' },
   // SKP STL 변환 쪽 'mesh' 요청: 진행·오류는 열기와 같은 꼴(둘째 자리), 결과는 STL·OBJ 바이트 하나를 옮긴다(장면·그림은 보내지 않는다)
-  { file: 'src/worker/parse.worker.ts', at: "post({ id: req.id, type: 'progress'", kind: '없음', n: 2, why: '진행(작음 — 같은 단계 글은 40 ms마다)' },
-  { file: 'src/worker/parse.worker.ts', at: "post({ id: req.id, type: 'error', message: failText(e) });", kind: '없음', n: 3, why: '오류 글' },
+  { file: 'src/worker/parse.worker.ts', at: "post({ id: req.id, type: 'progress'", kind: '없음', n: 3, why: '진행(작음 — 같은 단계 글은 40 ms마다)' },
+  { file: 'src/worker/parse.worker.ts', at: "post({ id: req.id, type: 'error', message: failText(e) });", kind: '없음', n: 4, why: '오류 글' },
+  // 561차 앞 판과 견주기: 결과는 달라진 줄과 덧그림의 좌표 배열 — 배열은 옮긴다(두 파일의 장면·그림은 보내지 않는다)
+  { file: 'src/worker/parse.worker.ts', at: "post({ id: req.id, type: 'compare', result }, collectTransfers(result));", kind: '옮김', why: '덧그림 그물·선의 좌표와 자리 번호 버퍼' },
   { file: 'src/worker/parse.worker.ts', at: "post({ id: req.id, type: 'mesh', result }", kind: '옮김', why: '삼각형 파일 — STL·OBJ 바이트 버퍼를 옮긴다(넣을 삼각형이 없으면 빈 버퍼라 목록도 빈다)' },
   { file: 'src/worker/parse.worker.ts', at: 'post(done, collectTransfers(result));', kind: '옮김', why: '해석 결과 — 장면 배열·그림 모두(보내기 전에 isBigScene을 가름)' },
   { file: 'src/worker/parse.worker.ts', at: 'post(done);', kind: '없음', why: '옮김이 막힐 때만 복제로(드묾 — 그때는 두 벌, 결과를 잃지 않으려고 둠)' },

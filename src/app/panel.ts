@@ -81,6 +81,8 @@ export interface PanelHost {
   saveShareHtml?(): void;
   /** 559차: 3D 파일 저장 창(정보 탭 — 없으면 단추 없음) */
   saveMesh?(): void;
+  /** 561차: 고른 SKP(앞 판)와 지금 문서를 견준다(정보 탭 — 없으면 단추 없음) */
+  compare?(file: File): void;
   /** 558차: 컴포넌트 목록을 CSV로 저장(구성 탭 정의 표 — 없으면 단추 없음). 줄은 저장할 때 센다. 559차: null이면 재질 목록(재질 탭) */
   saveParts?(rows: (() => PartRow[]) | null): void;
   clearMeasureLog(): void;
@@ -392,11 +394,12 @@ export class Panel {
    */
   private renderBody(d: SkpDoc): void {
     if (d.panelTab === 'tags') this.renderTags(d);
+    else if (d.panelTab === 'cmp') d.compare?.render(this.body);
     else if (!tabs && this.tabsFail > 0) this.body.append(...loadFail(this.body, this.tabsFail > 1 ? null : () => ((this.tabsFail = -1), this.render(true))));
     else if (!tabs) this.needTabs();
     else if (d.panelTab === 'outline') tabs.renderOutline(this.tabView, d);
     else if (d.panelTab === 'entity') tabs.renderEntity(this.tabView, d);
-    else this.body.append(...tabs.infoSections(d, (i) => this.host.applyPage(i), () => this.host.copyLink?.(), this.host.saveShareHtml ? () => this.host.saveShareHtml?.() : undefined, this.host.shadowsOn, this.host.saveMesh && (() => this.host.saveMesh?.())));
+    else this.body.append(...tabs.infoSections(d, (i) => this.host.applyPage(i), () => this.host.copyLink?.(), this.host.saveShareHtml ? () => this.host.saveShareHtml?.() : undefined, this.host.shadowsOn, this.host.saveMesh && (() => this.host.saveMesh?.()), this.host.compare && ((f) => this.host.compare?.(f))));
   }
 
   // ───────────────────────── 태그·재질 ─────────────────────────

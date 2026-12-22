@@ -386,7 +386,7 @@ export class ContextWatch {
    */
   fill(): void {
     const src = this.src;
-    if (!src || this.v.scene !== src.scene || this.job || this.raw || this.state !== 'ok') return;
+    if (!src || !this.shows(src) || this.job || this.raw || this.state !== 'ok') return;
     const want = new Set(this.v.restoreNeed?.textures ?? []);
     const list = src.textures.filter((t) => !t.raw && want.has(t.id));
     if (!list.length) return;
@@ -401,7 +401,7 @@ export class ContextWatch {
 
   /** 지금 문서가 놓아 올린 것인지 */
   get released(): boolean {
-    return !!this.src && this.v.scene === this.src.scene;
+    return !!this.src && this.shows(this.src);
   }
 
   /** 새 파일을 여는 동안 다시 손질·다시 주기를 멈춘다(해석과 겹치지 않게) */
@@ -412,6 +412,15 @@ export class ContextWatch {
     this.stopRaw();
     this.paused = this.filling ? 'fill' : 'restore';
     this.filling = false;
+  }
+
+  /**
+   * 뷰어가 지금 그 문서를 보이는지. 561차: 앞 판과 견주기가 그물을 더하고 빼면 코어의 장면은 새 객체가 되고 무늬 목록만 그대로다 — 장면 객체만 견주면
+   * 견주는 동안이나 끝난 뒤 그래픽 문맥을 되찾았을 때 무늬를 돌려주지 않아 평균색으로 남았다
+   */
+  private shows(src: ReleaseSource): boolean {
+    const s = this.v.scene;
+    return s === src.scene || (!!s?.textures && s.textures === src.scene.textures);
   }
 
   private stopRaw(): void {
@@ -506,7 +515,7 @@ export class ContextWatch {
   private start(need: ContextRestoreNeed): void {
     const src = this.src;
     const want = new Set(need.textures);
-    const held = src && this.v.scene === src.scene ? src.textures.filter((t) => want.has(t.id)) : [];
+    const held = src && this.shows(src) ? src.textures.filter((t) => want.has(t.id)) : [];
     const st = this.stash;
     this.stash = null;
     this.stopRaw();
@@ -516,7 +525,7 @@ export class ContextWatch {
     this.given = 0;
     const raw = held.filter((t) => t.raw);
     const recolor = held.filter((t) => !t.raw);
-    const stashed = st && src && st.src === src && this.v.scene === src.scene && recolor.length ? st : null;
+    const stashed = st && src && st.src === src && this.shows(src) && recolor.length ? st : null;
     if (st && st !== stashed) dropResult(st.res);
     if (!src || !held.length) {
       this.finish(src, 0);
@@ -550,7 +559,7 @@ export class ContextWatch {
     this.job = job;
     job.done.then(
       (res) => {
-        if (this.job !== job || this.src !== src || this.v.scene !== src.scene) return dropResult(res);
+        if (this.job !== job || this.src !== src || !this.shows(src)) return dropResult(res);
         this.job = null;
         // 다시 손질하는 동안 또 잃었다 — 되찾으면 준다
         if (this.state === 'lost') this.stash = { src, res };
@@ -560,7 +569,7 @@ export class ContextWatch {
         if (this.job !== job) return;
         this.job = null;
         if (this.state === 'lost') return;
-        if (onMain || this.src !== src || this.v.scene !== src.scene) this.partDone(src, 0);
+        if (onMain || this.src !== src || !this.shows(src)) this.partDone(src, 0);
         else this.recolor(src, list, swatches, true);
       },
     );
@@ -575,7 +584,7 @@ export class ContextWatch {
   private async apply(src: ReleaseSource, res: RecolorResult): Promise<void> {
     const gen = this.gen;
     const round = this.round;
-    const live = (): boolean => this.gen === gen && this.src === src && this.v.scene === src.scene;
+    const live = (): boolean => this.gen === gen && this.src === src && this.shows(src);
     // 61차: 처음 열 때 미룬 손질의 재질 목록 견본(해석 워커가 하던 견본 바꾸기)
     if (res.swatches && live()) {
       swapSwatches(sceneImages.get(src.scene), res.swatches);
@@ -619,7 +628,7 @@ export class ContextWatch {
   private giveRaw(src: ReleaseSource, list: readonly HeldTexture[]): void {
     const run = { cancelled: false };
     this.raw = run;
-    const live = (): boolean => !run.cancelled && this.state !== 'lost' && this.src === src && this.v.scene === src.scene;
+    const live = (): boolean => !run.cancelled && this.state !== 'lost' && this.src === src && this.shows(src);
     let next = 0;
     let given = 0;
     const lane = async (): Promise<void> => {

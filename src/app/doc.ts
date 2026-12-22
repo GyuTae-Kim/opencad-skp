@@ -25,6 +25,7 @@ import { majorOf, releaseName } from './edition';
 import { nodeEntity, pathValue, type EntityInput } from './entity';
 import { fileText, isAppName, joinMixed, mix, namePath, nameText, plainText, type Mixed } from './filetext';
 import { edgeGeometry, faceBox, faceGeometry, faceOfTriangle, readFaceIndex, segmentsBox, triangleCount, type FaceIndex, type PartBox } from './faces';
+import type { CompareView } from './compareview';
 import type { MeasureToolResult } from './measure';
 import { readActivePage, readAxes, readPages, readSectionPlane, readShadow, type ScenePage, type SectionCuts } from './pages';
 import { angleNoise, coordNoise, formatAngle, formatArea, formatLength, mmPerSceneUnit, readUnits, type UnitsDisplay } from './units';
@@ -54,7 +55,7 @@ import {
   type TreeView,
 } from './tree';
 
-export type PanelTab = 'tags' | 'outline' | 'entity' | 'info';
+export type PanelTab = 'tags' | 'outline' | 'entity' | 'info' | 'cmp';
 
 /**
  * 코어가 한 번에 자르는 단면 수(코어 section.ts MAX_SECTION_PLANES와 같은 값 — 시험이 견준다).
@@ -263,6 +264,8 @@ export interface SkpDoc {
   /** 줄자·각도기 결과 */
   measure: MeasureToolResult | null;
   panelTab: PanelTab;
+  /** 561차: 켜 둔 앞 판과 견주기(「견주기」 탭 — 끄면 없앤다) */
+  compare?: CompareView;
   /**
    * 3D 뷰어 코어가 장면을 받으며 빼거나 고쳐 그린 깨진 입력(코어 0.50.0 sceneIssues — NaN·무한대·한도 밖 좌표, 정점 수 밖 색인 등, 54차).
    * 장면을 올린 뒤 채운다(멀쩡하면 빈 배열). 정보 탭 경고 칸에 해석기 경고 뒤로 잇고 상태 줄 경고 수에 더한다
@@ -982,6 +985,7 @@ export function panelTabs(d: SkpDoc): [PanelTab, string][] {
   const tabs: [PanelTab, string][] = [['tags', '태그·재질']];
   if (d.outline.length || d.outlineSkipped || d.tree) tabs.push(['outline', '구성']);
   tabs.push(['entity', '선택'], ['info', '정보']);
+  if (d.compare) tabs.push(['cmp', '견주기']);
   return tabs;
 }
 
@@ -1199,7 +1203,7 @@ export function canHideSelection(d: SkpDoc, sel: Selection | null): boolean {
 }
 
 /** 노드나 조상이 숨었는지 — 사용자가 숨겼거나(hiddenNodes) 태그가 꺼졌거나(hiddenTagNodes) */
-const nodeOff = (d: Pick<SkpDoc, 'tree' | 'hiddenNodes' | 'hiddenTagNodes'>, node: number): boolean =>
+export const nodeOff = (d: Pick<SkpDoc, 'tree' | 'hiddenNodes' | 'hiddenTagNodes'>, node: number): boolean =>
   !!d.tree && (hiddenByNodes(d.tree, d.hiddenNodes, node) || hiddenByNodes(d.tree, d.hiddenTagNodes, node));
 
 /**

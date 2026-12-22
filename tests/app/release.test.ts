@@ -562,6 +562,21 @@ describe('그래픽 문맥 잃음·되찾음', () => {
     expect(FakeWorker.all).toHaveLength(2);
   });
 
+  it('561차: 견주기가 그물을 더하고 빼 장면이 새 객체가 되어도(무늬 목록은 그대로) 되찾으면 무늬를 돌려준다', async () => {
+    const { v, ui, w } = setup();
+    v.scene!.textures = [];
+    v.scene = { ...v.scene!, meshes: [...v.scene!.meshes] };
+    expect(w.released).toBe(true);
+    v.lose();
+    v.restore(['t1', 't2']);
+    expect(FakeWorker.all).toHaveLength(1);
+    FakeWorker.all[0]!.emit({ id: 1, type: 'recolored', result: result('t1', 't2') });
+    await flush();
+    expect(v.gotTex).toHaveLength(2);
+    expect(w.state).toBe('ok');
+    expect(ui.open).toBeNull();
+  });
+
   it('바라는 것이 남았는데 지금 장면이 놓아 올린 문서가 아니면 바로 알린다', () => {
     const { v, ui, w } = setup();
     v.scene = sceneOf();

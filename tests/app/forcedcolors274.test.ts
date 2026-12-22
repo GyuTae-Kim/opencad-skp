@@ -149,6 +149,8 @@ describe('고대비(274차 — forced-colors 다시 감사)', () => {
   it('(다) 잠글 방향 축 색 점은 색이 곧 뜻이라 태그·재질 견본처럼 그대로(forced-color-adjust: none — 글 「빨강 축으로 잠그기」와 3D 축 색에 맞게)', () => {
     expect(forcedBody('.swatch').get('forced-color-adjust')).toBe('none');
     expect(forcedBody('.mb-lockswatch').get('forced-color-adjust')).toBe('none');
+    // 561차: 견주기 갈래의 선 견본(3D 덧그림과 같은 색)
+    expect(forcedBody('.cmp-key').get('forced-color-adjust')).toBe('none');
   });
 
   it('(라) 3D 보기 위 HTML 글: 문자·치수 라벨은 파일 색·테(text-shadow)를 그대로(바뀌지 않는 캔버스 위), 툴팁·결과 글·잠깐 알림·말풍선은 제 바탕 위', () => {

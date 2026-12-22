@@ -31,7 +31,7 @@ import {
 import { entityInfo, type EntityInput, type InfoRow } from './entity';
 import { latLonText, northAngleText, shadowLocation, shadowTimeText, sunAzimuthText, tzText } from './placetext';
 import { fileText as F, isolateText, mix, nameText } from './filetext';
-import { fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
+import { SKP_ACCEPT, fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
 import { moreBtn } from './more';
 import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, groupSection, hint, keep, loadFail, row, section, selKey, type TabPanel } from './panel';
@@ -90,11 +90,24 @@ function linkButton(copyLink: () => void): HTMLElement {
   return b;
 }
 
+/** 561차: 견줄 SKP 하나를 고르게 한다(손가락 기기는 거르지 않는다 — app.ts chooseFile). iOS는 문서에 붙지 않은 칸의 결과를 놓칠 수 있어 near 뒤에 붙였다가 뺀다 */
+export function pickSkp(near: HTMLElement, run: (file: File) => void): void {
+  const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: '-1', accept: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? null : SKP_ACCEPT });
+  input.addEventListener('change', () => {
+    const f = input.files?.[0];
+    input.remove();
+    if (f) run(f);
+  });
+  input.addEventListener('cancel', () => input.remove());
+  near.after(input);
+  input.click();
+}
+
 /**
  * 정보 탭 파일 절의 공유 줄(유입 ④-1·④-2): 주소로 연 파일의 「링크 복사」와 「공유용 HTML로 저장」(받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 한 파일 —
  * 파일이 그대로 들어가 원본도 꺼낼 수 있음과, 547차: 여기서 바꾼 보기는 담기지 않음을 안내 줄로). 둘 다 없으면 null
  */
-function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void, saveMesh?: () => void): HTMLElement | null {
+function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void, saveMesh?: () => void, compare?: (file: File) => void): HTMLElement | null {
   const link = d.url && copyLink ? linkButton(copyLink) : null;
   let save: HTMLElement | null = null;
   if (shareHtml) {
@@ -106,16 +119,22 @@ function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void, save
     mesh = h('button', { class: 'mini-btn', title: 'STL·OBJ·GLB 파일로 저장합니다. 화면에 보이는 것만, 또는 고른 것만 담을 수 있습니다.' }, '3D 파일 저장…');
     mesh.addEventListener('click', saveMesh);
   }
-  if (!link && !save && !mesh) return null;
-  return h('div', { class: 'file-share' }, h('div', { class: 'file-acts' }, link, mesh, save), save ? hint('공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.') : null, save ? hint('받는 사람에게는 파일을 처음 연 모습으로 보입니다. 여기서 바꾼 태그·숨김·단면·보기는 담기지 않습니다.') : null);
+  let cmp: HTMLElement | null = null;
+  if (compare && d.source) {
+    cmp = h('button', { class: 'mini-btn', title: '다른 SKP 파일 하나를 골라 더해진 것, 빠진 것, 바뀐 것을 3D 보기와 목록에 보입니다' }, '앞 판과 견주기…');
+    const box = cmp;
+    cmp.addEventListener('click', () => pickSkp(box, compare));
+  }
+  if (!link && !save && !mesh && !cmp) return null;
+  return h('div', { class: 'file-share' }, h('div', { class: 'file-acts' }, link, mesh, cmp, save), save ? hint('공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.') : null, save ? hint('받는 사람에게는 파일을 처음 연 모습으로 보입니다. 여기서 바꾼 태그·숨김·단면·보기는 담기지 않습니다.') : null);
 }
 
 /**
  * 정보 탭의 칸들. applyPage: 장면 카드를 누르면 그 장면으로, copyLink: 주소로 연 파일의 「링크 복사」(유입 ④-1),
  * shareHtml: 연 파일을 품은 「공유용 HTML로 저장」(유입 ④-2), shadowsOn: 지금 그림자를 켰는지(549차 — 없으면 파일·장면의 설정),
- * saveMesh: 「3D 파일 저장」 창(559차)
+ * saveMesh: 「3D 파일 저장」 창(559차), compare: 앞 판과 견주기(561차)
  */
-export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copyLink?: () => void, shareHtml?: () => void, shadowsOn?: boolean, saveMesh?: () => void): HTMLElement[] {
+export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copyLink?: () => void, shareHtml?: () => void, shadowsOn?: boolean, saveMesh?: () => void, compare?: (file: File) => void): HTMLElement[] {
   const out: HTMLElement[] = [];
   const s = d.scene;
   const info = d.info;
@@ -142,7 +161,7 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
       ),
       // 유입 ④-1: 주소로 연 파일은 이 앱으로 그 파일을 여는 링크를 복사한다(포럼·메신저에 붙이는 「이 파일 보기」 — 끌어 놓기·고르기로 연 파일은 주소가 없어 없음).
       // 유입 ④-2: 연 파일은 공유용 HTML로 저장한다(메일·메신저로 보내면 받는 사람이 아무 브라우저에서 바로 본다)
-      shareRow(d, copyLink, shareHtml, saveMesh),
+      shareRow(d, copyLink, shareHtml, saveMesh, compare),
     ),
   );
   const rows: HTMLElement[] = [];

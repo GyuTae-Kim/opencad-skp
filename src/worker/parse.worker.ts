@@ -12,13 +12,14 @@
  * 큰 모형(화면이 나눠 올리는 기준 isBigScene)은 넘기기 전에 법선·무늬 좌표를 작은 정수 배열로 줄인다(pack.ts — 28차, 코어 0.26.0).
  * 그래픽 문맥 복구 때 이 워커로 파일을 다시 풀지 않는다(29차 — 화면이 쥔 것을 코어가 다시 올리고, 색 바꾼 무늬만 작은 recolor.worker.ts가 다시 손질한다).
  *
+ * 'compare'(561차 앞 판과 견주기): 두 파일을 중간 모형까지만 읽어 견준 결과만 보낸다(src/compare.ts — 누른 때만 받는 조각).
  * 'mesh'(SKP STL 변환 쪽 — src/convert): 같은 해석(readScene)으로 읽어 이 워커 안에서 STL·OBJ 바이트로 바꿔 그것만 보낸다(convert/meshjob.ts).
  * 장면·그림은 보내지 않고 지문도 구하지 않는다 — 끝나면 워커에 남는 문서가 없다(여러 파일을 차례로 넣어도 한 벌만).
  */
 /// <reference lib="webworker" />
 import { TEXTURE_LIMIT } from 'opencad-viewer3d/texture';
 import { skpFileToScene, STREAM_MIN_BYTES, type SkpFileResult, type SkpImages } from '../index';
-import { collectTransfers, errorText, isBigScene, sceneHasGeometry, type DeferNotice, type MeshRequest, type MeshResult, type ParseRequest, type ParseResponse, type ParseResult } from '../app/protocol';
+import { type CompareAnswer, type CompareRequest, collectTransfers, errorText, isBigScene, sceneHasGeometry, type DeferNotice, type MeshRequest, type MeshResult, type ParseRequest, type ParseNotice, type ParseResponse, type ParseResult } from '../app/protocol';
 import { sceneToMeshFile, skpSource, WRITE_SHARE } from '../convert/meshjob';
 import { deferAllowed, dropPbrMaps, markDeferredTrim, PBR_MIN_TEXTURE_LIMIT, prepareSceneTextures } from './textures';
 import { damageNotice, emptySceneNotice, hiddenOnlyNotice, unsupportedNotice } from './notice';
@@ -28,6 +29,7 @@ import { splitLongAttrs } from './attrlong';
 import { progressFor } from './progress';
 import { pipeInflate } from '../inflatepipe';
 import { pumpInflate } from '../modelstream';
+import type { CmpSide } from '../compare';
 import type { SkpAttrDictsMeta } from '../meta';
 import { isOutOfMemory } from '../oom';
 
@@ -137,10 +139,41 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
   return open ? { ...r, open } : r;
 }
 
+/**
+ * 561차: 앞 판과 견주기 — 두 파일을 차례로 중간 모형까지만 읽고(그림은 풀지 않고 장면은 만들지 않는다 — SkpOptions.takeModel) 견주는 조각에 넘긴다.
+ * 모형을 얻지 못한 파일(SketchUp 파일이 아님·옛 판·빈 파일)은 앱 열기와 같은 알림으로
+ */
+async function compare(req: CompareRequest): Promise<CompareAnswer> {
+  const progress = progressFor((fraction, stage) => post({ id: req.id, type: 'progress', fraction, stage }));
+  const { compareModels } = await import('../compare');
+  let damaged = false;
+  const read = async (file: Blob, rawName: string, from: number): Promise<CmpSide | ParseNotice> => {
+    const name = rawName.replace(/^.*[\\/]/, '');
+    let side: CmpSide | undefined;
+    const { scene } = await skpFileToScene(await skpSource(file), {
+      name,
+      streamMin: STREAM_MIN_BYTES,
+      inflate: pipeInflate(inflateWorker, pumpInflate),
+      onProgress: (f, stage) => progress(from + 0.45 * f, stage),
+      takeModel: (model, materials) => (side = { model, materials }),
+    });
+    damaged ||= scene.meta?.damaged === true;
+    return side ?? unsupportedNotice(scene, name) ?? emptySceneNotice(scene, name);
+  };
+  const was = await read(req.file, req.name, 0);
+  if ('title' in was) return { refused: was };
+  const now = await read(req.now, req.nowName, 0.45);
+  if ('title' in now) return { refused: now };
+  progress(0.92, '달라진 것을 찾는 중');
+  const r = compareModels(was, now);
+  if (damaged) r.damaged = true;
+  return r;
+}
+
 /** 62차: 화면이 놓기 조각을 받았다고 알렸는지(DeferNotice — 받은 조각은 그 페이지에 남으므로 이 워커가 끝날 때까지 참) */
 let deferOk = false;
 
-ctx.onmessage = async (ev: MessageEvent<ParseRequest | MeshRequest | DeferNotice>) => {
+ctx.onmessage = async (ev: MessageEvent<ParseRequest | MeshRequest | CompareRequest | DeferNotice>) => {
   const req = ev.data;
   if (req?.type === 'defer') {
     deferOk = true;
@@ -151,6 +184,15 @@ ctx.onmessage = async (ev: MessageEvent<ParseRequest | MeshRequest | DeferNotice
     try {
       const result = await mesh(req);
       post({ id: req.id, type: 'mesh', result }, result.data.byteLength ? [result.data] : []);
+    } catch (e) {
+      post({ id: req.id, type: 'error', message: failText(e) });
+    }
+    return;
+  }
+  if (req?.type === 'compare') {
+    try {
+      const result = await compare(req);
+      post({ id: req.id, type: 'compare', result }, collectTransfers(result));
     } catch (e) {
       post({ id: req.id, type: 'error', message: failText(e) });
     }

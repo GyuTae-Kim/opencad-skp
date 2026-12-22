@@ -48,6 +48,7 @@ const SITES: Site[] = [
   { file: 'src/app/app.ts', has: 'this.history.back(', clock: 'mono', why: '① 이전 보기 — 가라앉지 않은 칸 판정' },
   { file: 'src/app/app.ts', has: 'this.history.amend(', clock: 'mono', why: '① 시트 높이에 맞춘 카메라로 지금 칸 고치기 — 가라앉지 않은 칸은 먼저 적음(555차)' },
   { file: 'src/app/exporter.ts', has: 'print-cap', clock: 'wall', why: '② 인쇄 머리 날짜 보이기' },
+  { file: 'src/app/printscale.ts', has: 'const date = ', clock: 'wall', why: '② 축척이 있는 인쇄의 아래 띠 날짜 보이기(561차)' },
   { file: 'src/app/measure.ts', has: 'saveGuides(', clock: 'wall', why: '② 파일별 안내 기억 나이 저장(다시 열 때 견줌 — 미래 시각은 266차가 고정)' },
   { file: 'src/app/measure.ts', has: 'return typeof performance', clock: 'fallback', why: '① 측정 도구 now() — 두 번 누르기·잠금 메뉴 click 거르기·둘레 고르기 예산' },
   { file: 'src/app/recent.ts', has: 'async add(', clock: 'wall', why: '② 최근 문서 연 시각 저장(다른 탭·서비스 워커와 견줌)' },
@@ -151,7 +152,7 @@ describe('358차 (A) 시간 재기 — 차이·제한은 단조 시계, 시각 �
     const n = (c: Clock): number => found.filter((s) => s.clock === c).length;
     // 382차: 벽 9 → 10(최근 문서 줄 시각 글 고쳐 쓰기 — tickRecent). SKP STL 변환 쪽: 벽 10 → 11(ZIP 항목 시각)
     // 555차: 단조 13 → 14(시트 높이에 맞춘 카메라로 보기 기록의 지금 칸 고치기 — refitView)
-    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([29, 11, 14, 4]);
+    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([30, 12, 14, 4]);
   });
 
   it('(1) 판정: 벽시계 자리는 모두 ② 보이기·저장, 단조·대체 꼴은 ① 차이·제한 — 대체 꼴은 한 줄 한 꼴(두 시계를 섞어 빼지 않음 ③④)', () => {

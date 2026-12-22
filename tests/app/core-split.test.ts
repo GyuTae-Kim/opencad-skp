@@ -214,8 +214,8 @@ describe('패널 탭 몸통 나눠 받기(226차 — 첫 화면 조각 줄이기
     const panel = stripComments(readFileSync(join(ROOT, 'src/app/panel.ts'), 'utf8'));
     const BODIES = ['renderOutline', 'outlineRow', 'bindPick', 'pickBar', 'renderTree', 'searchBox', 'searchRow', 'nodeRow', 'renderDefinitions', 'renderEntity', 'renderInfo', 'treeBox', 'roveTree', 'foundText', 'countKind'];
     expect(BODIES.filter((n) => new RegExp(`^\\s*(?:private\\s+|export\\s+)?(?:function\\s+|const\\s+)?${n}\\s*[(<=]`, 'm').test(panel))).toEqual([]);
-    // 탭 몸통 조각이 내보내는 것: 구성·선택·정보 탭 몸통(패널이 부르는 셋)과 구성 탭 줄의 태그 꺼짐(546차 — 줄이 이 조각에만 있어 첫 화면에 싣지 않는다)
-    expect(Object.keys(await import('../../src/app/infotab')).sort()).toEqual(['infoSections', 'renderEntity', 'renderOutline', 'rowTagOff']);
+    // 탭 몸통 조각이 내보내는 것: 구성·선택·정보 탭 몸통(패널이 부르는 셋)과 구성 탭 줄의 태그 꺼짐(546차 — 줄이 이 조각에만 있어 첫 화면에 싣지 않는다), 561차 견줄 SKP 고르기(견주기 탭의 「다른 파일…」도 씀)
+    expect(Object.keys(await import('../../src/app/infotab')).sort()).toEqual(['infoSections', 'pickSkp', 'renderEntity', 'renderOutline', 'rowTagOff']);
   });
 });
 

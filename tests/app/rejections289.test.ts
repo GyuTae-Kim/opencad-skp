@@ -78,7 +78,10 @@ const VOID_SITES: Record<string, How> = {
   // P9·P13·P14 치수 끝 표시·그림 저장·바로 가기 조각. 유입 ④-2 +1: 공유용 HTML 조각(받지 못하면 loadFailed — 만들기·저장 실패는 그 안 try의 알림).
   // 유입 ⑤ +1: 위챗 알림 띠 조각(위챗 안에서만 — 받지 못하면 띠 없이). 558차 +1: 컴포넌트 목록 CSV 조각(받지 못하면 loadFailed)
   // 559차 +1: 3D 파일 저장 창 조각(받지 못하면 loadFailed)
-  'app.ts import': { n: 7, near: /\(\) => undefined,|\(e: unknown\) => this\.loadFailed\(/ },
+  // 561차 +1: 앞 판과 견주기 조각(받지 못하면 loadFailed)
+  'app.ts import': { n: 8, near: /\(\) => undefined,|\(e: unknown\) => this\.loadFailed\(/ },
+  // 561차: 다른 SKP 견주기(읽기·셈의 try·catch — 실패는 견주기 탭의 상태 줄과 알림)
+  'app.ts d.compare.start': { n: 1, inner: [['src/app/compareview.ts', 'start', /await client\.compare\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // P10 파일 지문(풀기만)
   'app.ts res.print?.then': { n: 1, near: /then\(letGo, letGo\)/ },
   // P11 복사(클립보드 API·숨긴 글 칸 둘 다 try — 실패 false). 유입 ④-1: 정보 탭 「링크 복사」(copyLink) +1
