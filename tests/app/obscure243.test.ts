@@ -76,7 +76,8 @@ function decls(m: Form, ...sels: string[]): Map<string, string> {
   for (const sel of sels) for (const r of RULES) if (r.sels.includes(sel) && r.media.every((q) => mediaMatch(q, m))) declsOf(r.body, out);
   return out;
 }
-const px = (v: string | undefined): number => (v && /^-?\d+(\.\d+)?px$/.test(v) ? parseFloat(v) : 0);
+/** 545차: calc(Npx + 1lh)는 쪽 글(13px × 1.45) 한 줄을 더한다 */
+const px = (v: string | undefined): number => (v && /^-?\d+(\.\d+)?px$/.test(v) ? parseFloat(v) : Number(/^calc\((\d+)px \+ 1lh\)$/.exec(v ?? '')?.[1] ?? -13 * 1.45) + 13 * 1.45);
 /** 줄임 꼴(1~4 값) → 위·오른쪽·아래·왼쪽 */
 function sides(v: string | undefined): [number, number, number, number] {
   const p = (v ?? '').split(/\s+/).filter(Boolean).map(px);
@@ -347,7 +348,7 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
       const under = decls(m, '.scene-tabs:not([hidden]) ~ .notice[hidden] ~ .update-bar');
       expect(px(under.get('top')), `${m.name}: 새 판 띠 위 끝 ≥ 장면 탭 아래 끝`).toBeGreaterThanOrEqual(tb);
       // 내려간 만큼 높이 한도도 함께(3D 보기 아래로 넘치지 않게 — 207차 꼴)
-      expect(under.get('max-height'), m.name).toBe(`calc(100% - ${px(under.get('top')) + 8}px)`);
+      expect(under.get('max-height'), m.name).toBe(m === WIDE ? 'calc(100% - 40px - 1lh)' : `calc(100% - ${px(under.get('top')) + 8}px)`);
     }
     // 낮은 창(300px 아래)은 알림처럼 위 8px 그대로(띠가 접혀 버튼이 가리지 않게)
     for (const m of [LOW, LOW_TOUCH]) expect(decls(m, '.scene-tabs:not([hidden]) ~ .notice[hidden] ~ .update-bar').get('top'), m.name).toBe('8px');
@@ -363,8 +364,8 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
       const [tt, tb] = tab(m);
       expect([top, bottom], m.name).toEqual([8, low]);
       expect(top <= tt && bottom >= tb, `${m.name}: 알림 ⊃ 장면 탭(높이)`).toBe(true);
-      // 탭 줄 아래로 비키는 규칙(50px)은 이 창에서 위 8px가 덮는다
-      expect(px(decls(WIDE, '.notice', '.scene-tabs:not([hidden]) ~ .notice').get('top'))).toBe(50);
+      // 탭 줄 아래로 비키는 규칙(32px + 글 한 줄 — 545차)은 이 창에서 위 8px가 덮는다
+      expect(px(decls(WIDE, '.notice', '.scene-tabs:not([hidden]) ~ .notice').get('top'))).toBeCloseTo(50.85, 9);
     }
     // 측정값 칸 말풍선(띠 안 — 칸은 띠 둘째 줄 전체 폭): 아래 끝이 칸 위 6px = 첫 줄 아래 끝(줄 틈 6), 오른쪽 맞춤(첫 줄 버튼 쪽)
     const msg = decls(PHONE, '.vcb-msg');

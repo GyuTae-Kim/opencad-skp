@@ -118,10 +118,11 @@ export class WalkStick {
   /**
    * 카메라 띠 위에 둔다(띠 높이는 화면 폭·글 줄 수에 따라 다르다 — 글을 바꾼 뒤에 잰다). 544차: 장면 탭 아래로 자리가 모자라면
    * 넓고 낮은 화면(휴대폰 가로)은 띠를 오른쪽으로 비켜 그 왼쪽에(beside), 좁은 화면(시트를 올림)은 띠의 안내 글을 접고(tight) 남은 높이만큼 줄인다.
-   * 그래도 64px이 안 되면 숨긴다(시트를 내리면 다시 보임). 전에는 휴대폰 가로와 360×640의 시트에서 조이스틱이 장면 탭을 덮어 탭을 누를 수 없었다
+   * 그래도 64px이 안 되면 숨긴다(시트를 내리면 다시 보임). 545차: 글을 접은 띠도 장면 탭까지 올라오면(시트를 끝까지 올려 3D 보기가 80~110px) 같이 숨긴다(away).
+   * 전에는 휴대폰 가로와 360×640의 시트에서 조이스틱이 장면 탭을 덮어 탭을 누를 수 없었다
    */
   place(bar: HTMLElement, tabs: HTMLElement): void {
-    bar.classList.remove('beside', 'tight');
+    bar.classList.remove('beside', 'tight', 'away');
     const stage = this.el.parentElement;
     if (!this.on || !stage) return;
     const above = (): number => (bar.hidden ? 0 : bar.offsetHeight) + 22;
@@ -135,6 +136,8 @@ export class WalkStick {
         bottom = beside ? 10 : above();
       }
       size = Math.min(size, room - bottom);
+      // 띠의 아래 여백 10px·장면 탭과의 틈 0까지 — room·above의 여유(8·22px)를 뺀다
+      bar.classList.toggle('away', !bar.hidden && room < above() - 20);
     }
     if (size < 64 && this.active !== null) this.release();
     this.el.hidden = size < 64;

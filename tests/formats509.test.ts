@@ -13,10 +13,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Scene3d } from 'opencad-viewer3d/types';
-import { createDoc, hiddenNodeRanges, itemVisible, tagHidden } from '../src/app/doc';
+import { createDoc, hiddenNodeRanges, itemVisible, nodeSelection, revealNodesFor, selectionEntity, tagHidden } from '../src/app/doc';
 import { triangleCount } from '../src/app/faces';
 import { tagHiddenNodes } from '../src/app/tagnodes';
-import { subtractRanges } from '../src/app/tree';
+import { nodeName, subtractRanges } from '../src/app/tree';
 import { mmPerSceneUnit } from '../src/app/units';
 import { STL_FAR } from '../src/convert/meshfile';
 import { FAR_TITLE, sceneToMeshFile } from '../src/convert/meshjob';
@@ -481,6 +481,50 @@ describe('509차: 같은 모형을 2021 이후 꼴과 2020 이하 꼴로 적으�
           }
         }
     expect(bad).toEqual([]);
+  });
+
+  it('545차 선택·재질 탭의 값 = 손으로 센 값(두 꼴): 늘린 그룹 안 항목의 크기, 숨겼지만 장면이 보이는 개체의 면·모서리·상태·재질, 뒷면에 칠한 넓이', () => {
+    const S = (x: number, y: number, z: number, to = 0): number[] => [x, 0, 0, 0, y, 0, 0, 0, z, to, 0, 0, 1];
+    const cube = box(10, 20, 30);
+    const model: Model = {
+      materials: [{ name: '빨강', rgb: [200, 40, 40] }, { name: '파랑', rgb: [40, 60, 200] }],
+      layers: [{ name: 'Layer0' }, { name: '벽 · 안' }],
+      defs: [
+        { name: '상자', kind: 'component', ents: { pts: cube.pts!, faces: cube.faces!.map((f, i) => ({ ...f, mat: 0, ...(i ? {} : { back: 1 }) })) } },
+        { name: '묶음', kind: 'group', ents: { insts: [{ def: 0, m: S(1, 1, 1), name: '안' }] } },
+        { name: '바깥 묶음', kind: 'group', ents: { insts: [{ kind: 'group', def: 1, m: S(2, 2, 2), name: '가운데' }] } },
+      ],
+      root: {
+        pts: [[0, -40, 0], [10, -40, 0], [10, -30, 0], [0, -30, 0]],
+        faces: [{ loops: [[0, 1, 2, 3]], back: 1 }],
+        insts: [{ kind: 'group', def: 2, m: S(1, 1, 3), name: '바깥' }, { def: 0, m: S(1, 1, 1, 200), name: '숨긴 개체', hidden: true, layer: 1 }],
+      },
+      pages: [{ name: '보임', hidden: [] }],
+      options: [['UnitsOptions', [['LengthUnit', { i32: 0 }]]]],
+    };
+    for (const [form, file] of [['2021+', vffOf(model)], ['2020', mfcOf(model)]] as const) {
+      const d = createDoc('t.skp', 1, { scene: parse(file), ms: 0 });
+      const k = mmPerSceneUnit(d.scene.units) / IN;
+      const r = (v: number, p = 1): number => Math.round(v * k ** p * 1e3) / 1e3;
+      const t = d.tree!;
+      const row = (name: string): unknown[] => {
+        const n = [...Array(t.count).keys()].find((i) => nodeName(t, i) === name)!;
+        d.selection = nodeSelection(d, n);
+        const e = selectionEntity(d);
+        return [e.size!.map((v) => r(v)), r(e.area!, 2), e.faces, e.edges, !!e.hidden];
+      };
+      // 바깥(높이 3배) > 가운데(2배) > 안: 10×20×30 상자가 20×40×180으로 놓였다 — 넓이 2 × (800 + 3600 + 7200)
+      const placed = [[20, 40, 180], 23200, 6, 12, false];
+      expect.soft([row('바깥'), row('가운데'), row('안')], `${form} 늘린 그룹 안`).toEqual([placed, placed, placed]);
+      expect.soft(row('숨긴 개체'), `${form} 숨긴 개체`).toEqual([[10, 20, 30], 2200, 6, 12, true]);
+      d.revealNodes = revealNodesFor(d, new Set())!;
+      expect.soft(row('숨긴 개체'), `${form} 장면이 보이는 숨긴 개체`).toEqual([[10, 20, 30], 2200, 6, 12, false]);
+      // 숨긴 것은 모형의 수·재질·태그 줄에는 들지 않는다(그린 것만 — 전과 같다)
+      expect.soft([d.info.faces, d.info.edges], `${form} 모형`).toEqual([7, 16]);
+      expect.soft(Object.fromEntries(d.materials.map((m) => [m.name, [m.faces, m.backFaces, r(m.area!, 2)]])), `${form} 재질`).toEqual({ 빨강: [6, 0, 23200], 파랑: [0, 2, 900], '기본 재질': [1, 0, 100] });
+      const mats = (id: string): (string | undefined)[] => [...new Set(d.scene.meshes.filter((m) => m.id.startsWith(id)).map((m) => d.meshMaterial.get(m.id)))];
+      expect.soft([mats('skp-hidden-'), mats('skp-reveal-')], `${form} 누른 면의 재질`).toEqual([['빨강'], ['빨강']]);
+    }
   });
 
   it('513차: 속성 값의 시각은 두 꼴 모두 부호 있는 32비트 초 — 1970년 앞·2038년 1월 끝까지 SketchUp C API가 되읽는 값 그대로', () => {
