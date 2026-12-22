@@ -23,7 +23,7 @@ const box = (w: number, d: number, h: number, mat?: number): Ents => {
   const pts: V[] = [[0, 0, 0], [w, 0, 0], [w, d, 0], [0, d, 0], [0, 0, h], [w, 0, h], [w, d, h], [0, d, h]];
   return { pts, faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].map((l) => ({ loops: [l], mat })) };
 };
-const EVIL = '=HYPERLINK("http://a","b"),\n끝';
+const EVIL = '=HYPERLINK("http://a.test","b"),\n끝';
 /**
  * 문짝(10×1×20, 나무) 안에 손잡이(2×1×1, 칠 없음) 둘. 묶음 그룹에 문짝 둘(하나는 거울)과 이름이 수식 꼴인 판, 그 그룹을 두 번 놓음.
  * 모형 바로 아래에 가로를 두 배로 늘린 문짝 · 숨긴 문짝 · 태그와 재질을 준 손잡이
