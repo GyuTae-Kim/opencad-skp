@@ -15,7 +15,7 @@ import type { Scene3d } from 'opencad-viewer3d/types';
 import type { SkpAttrDictsMeta, SkpAttrValueMeta, SkpAxesMeta, SkpCameraMeta, SkpEdgeColorMode, SkpLocationMeta, SkpPageMeta, SkpShadowMeta, SkpStyleMeta, Vec3 } from './meta';
 import { pointOk, type SkpAttr, type SkpAttrDicts, type SkpAxes, type SkpCamera, type SkpModel, type SkpRenderingRaw, type SkpShadowInfo } from './model';
 import { resolveStyle } from './styles';
-import { attrNumberText } from './app/units';
+import { attrLengthText, attrNumberText, DEFAULT_UNITS, type UnitsDisplay } from './app/units';
 
 /** 장면 use 깃발 */
 export const PAGE_USE_CAMERA = 0x001;
@@ -264,10 +264,16 @@ export function pagesMeta(model: SkpModel, scale: number, ctx: PagesContext = {}
 
 // 531차: 점·벡터 성분과 목록 안의 수는 선택 탭이 홀로 있는 수에 쓰는 꼴과 같다(attrNumberText — 전에는 점은 1e-9 반올림, 목록은 날 String이라
 // 같은 값이 「0.3」·「[0.30000000000000004]」로 갈렸다)
-const triple = (v: readonly number[], k = 1): string => `(${attrNumberText(v[0]! * k)}, ${attrNumberText(v[1]! * k)}, ${attrNumberText(v[2]! * k)})`;
+const triple = (v: readonly number[], text: (n: number) => string): string => `(${text(v[0]!)}, ${text(v[1]!)}, ${text(v[2]!)})`;
 
-/** 형 있는 값 하나 → 화면용 값. 길이·점은 장면 단위(× scale)로, 색은 rgba 글, 시각은 ISO 글(UTC) */
-export function attrValueMeta(v: SkpAttr, scale = 1, depth = 0): SkpAttrValueMeta {
+/** 550차: 길이(인치) → 모형 단위 글. 수가 아닌 점 성분은 그 글(NaN) */
+const lengthText = (inch: number, units: UnitsDisplay): string => (Number.isFinite(inch) ? attrLengthText(inch * 25.4, units) : String(inch));
+
+/**
+ * 형 있는 값 하나 → 화면용 값. 길이·점은 모형 단위 글로(550차 — 전에는 장면 단위로 바꾼 수만이라 단위를 알 수 없었다. 점 성분도 길이: Ruby API Point3d#x),
+ * 색은 rgba 글, 시각은 ISO 글(UTC)
+ */
+export function attrValueMeta(v: SkpAttr, units: UnitsDisplay = DEFAULT_UNITS, depth = 0): SkpAttrValueMeta {
   if (v === null || typeof v === 'boolean' || typeof v === 'string') return v;
   if (typeof v === 'number') return Number.isFinite(v) ? v : String(v);
   if (Array.isArray(v)) {
@@ -276,7 +282,7 @@ export function attrValueMeta(v: SkpAttr, scale = 1, depth = 0): SkpAttrValueMet
     if (depth > 32) return '[…]';
     return `[${v
       .map((x) => {
-        const s = attrValueMeta(x, scale, depth + 1);
+        const s = attrValueMeta(x, units, depth + 1);
         // 531차: 따옴표는 글 값에만(전에는 수가 아닌 수 NaN·Infinity도 글로 바뀐 뒤 「"NaN"」 — 홀로는 「NaN」)
         return typeof x === 'string' ? JSON.stringify(s) : typeof s === 'number' ? attrNumberText(s) : String(s);
       })
@@ -291,11 +297,11 @@ export function attrValueMeta(v: SkpAttr, scale = 1, depth = 0): SkpAttrValueMet
       return Number.isFinite(d.getTime()) ? d.toISOString().replace(/\.000Z$/, 'Z') : String(v.epoch);
     }
     case 'length':
-      return Number.isFinite(v.inch) ? v.inch * scale : null;
+      return Number.isFinite(v.inch) ? lengthText(v.inch, units) : null;
     case 'point':
-      return triple(v.xyz, scale);
+      return triple(v.xyz, (n) => lengthText(n, units));
     case 'vector':
-      return triple(v.xyz);
+      return triple(v.xyz, attrNumberText);
     default:
       return null;
   }
@@ -307,12 +313,12 @@ function put<T>(o: Record<string, T>, k: string, v: T): void {
 }
 
 /** 속성 사전들 → 화면용(사전 이름 → 열쇠 → 값) */
-export function attrDictsMeta(d: SkpAttrDicts, scale = 1): SkpAttrDictsMeta {
+export function attrDictsMeta(d: SkpAttrDicts, units?: UnitsDisplay): SkpAttrDictsMeta {
   const out: SkpAttrDictsMeta = {};
   for (const [name, dict] of Object.entries(d)) {
     if (!dict || typeof dict !== 'object') continue;
     const o: Record<string, SkpAttrValueMeta> = {};
-    for (const [k, v] of Object.entries(dict)) put(o, k, attrValueMeta(v, scale));
+    for (const [k, v] of Object.entries(dict)) put(o, k, attrValueMeta(v, units));
     put(out, name, o);
   }
   return out;
@@ -323,13 +329,13 @@ export class AttrPool {
   readonly list: SkpAttrDictsMeta[] = [];
   private readonly byKey = new Map<string, number>();
   private readonly byRef = new WeakMap<object, number>();
-  constructor(private readonly scale = 1) {}
+  constructor(private readonly units?: UnitsDisplay) {}
   /** 사전들의 차례(없거나 비었으면 -1) */
   add(d: SkpAttrDicts | undefined): number {
     if (!d || typeof d !== 'object') return -1;
     const known = this.byRef.get(d);
     if (known !== undefined) return known;
-    const m = attrDictsMeta(d, this.scale);
+    const m = attrDictsMeta(d, this.units);
     if (!Object.keys(m).length) {
       this.byRef.set(d, -1);
       return -1;

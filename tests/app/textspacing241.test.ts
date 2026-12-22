@@ -128,7 +128,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ],
   ['태그(줄 풀이 「이름: 면 · 모서리」)', [['panel.ts', /title: mixText\(!t\.hasGeometry \? mix`\$\{name\}: 그릴 것이 없는 태그`/]]],
   ['태그 폴더(줄 풀이)', [['panel.ts', /title: mixText\(mix`태그 폴더 \$\{name\} — 숨기면 안의 태그가 모두 숨습니다`\)/]]],
-  ['재질(줄 풀이)', [['panel.ts', /title: mixText\(mix`\$\{nameText\(m\.name\)\} — 누르면 이 재질의 면을 강조합니다`\)/]]],
+  ['재질(줄 풀이)', [['panel.ts', /title: mixText\(m\.meshIds\.length \? mix`\$\{nameText\(m\.name\)\} — 누르면 이 재질의 면을 강조합니다` : mix`\$\{nameText\(m\.name\)\}: 보이는 면에 쓰지 않은 재질`\)/]]],
   ['윗단계(누르면 고름 → 상태 막대 고른 것 칸 풀이·고른 것 탭)', [['infotab.ts', /function outlineRow\([\s\S]*?bindPick\(p, item, d, sel\);/], SEL_TITLE]],
   ['찾은 줄(줄 풀이 「이름 — 경로」)', [SEARCH_TITLE]],
   ['나무(줄 풀이 「이름 (정의) — 풀이」)', [['infotab.ts', /title: `\$\{uiName\(name\)\}\$\{sub \? ` \(\$\{sub\}\)` : ''\} — \$\{uiText\(hasKids/]]],

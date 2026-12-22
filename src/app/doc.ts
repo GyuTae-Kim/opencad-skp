@@ -23,7 +23,7 @@ import type {
 } from '../meta';
 import { majorOf, releaseName } from './edition';
 import { nodeEntity, pathValue, type EntityInput } from './entity';
-import { fileText, joinMixed, mix, namePath, nameText, plainText, type Mixed } from './filetext';
+import { fileText, isAppName, joinMixed, mix, namePath, nameText, plainText, type Mixed } from './filetext';
 import { definitionNodes } from './search';
 import { edgeGeometry, faceBox, faceGeometry, faceOfTriangle, readFaceIndex, segmentsBox, triangleCount, type FaceIndex, type PartBox } from './faces';
 import type { MeasureToolResult } from './measure';
@@ -105,7 +105,11 @@ export interface MaterialRow {
   /** model.dat의 재질 이름(= 꾸러미의 materials/<폴더>) — 무늬 그림 찾기용 */
   folder: string | null;
   color: [number, number, number, number];
+  /** 550차: 파일의 불투명도(3D는 바닥 0.15로 그림 — 그보다 옅은 재질만) */
+  opacity?: number | null;
   textured: boolean;
+  /** 550차: 무늬 그림 한 장의 가로·세로(인치) */
+  tile?: number[] | null;
   /** 3D에 입힌 무늬 그림 id(Scene3d.textures에 있을 때만, 없으면 평균색) */
   texture: string | null;
   faces: number | null;
@@ -444,7 +448,9 @@ export function materialRows(scene: Scene3d): MaterialRow[] {
         name,
         folder: str(o.folder),
         color,
+        opacity: num(o.opacity),
         textured: o.textured === true,
+        tile: Array.isArray(o.tile) ? o.tile : null,
         texture: tex !== null && texIds.has(tex) ? tex : null,
         faces: num(o.faces),
         backFaces: num(o.backFaces) ?? 0,
@@ -468,6 +474,9 @@ export function materialRows(scene: Scene3d): MaterialRow[] {
   // 348차: 같은 면 수끼리는 화면 언어의 자연 순서(전에는 옵션 없는 'ko' — 「Part10 < Part9」)
   return rows.sort((a, b) => (b.faces ?? 0) - (a.faces ?? 0) || b.backFaces - a.backFaces || nameOrder(a.name, b.name));
 }
+
+/** 550차: 파일의 재질 수(면에 재질이 없는 「기본 재질」 줄은 뺌 — 정보 탭 「재질」과 같은 수) */
+export const fileMaterials = (rows: readonly MaterialRow[]): number => rows.filter((m) => m.folder !== null || !isAppName(m.name)).length;
 
 /** 재질 목록 줄의 수: 면 수, 뒷면에 칠한 면이 있으면 "뒷면 n"(뒷면만이면 그것만) */
 export function materialCount(m: Pick<MaterialRow, 'faces' | 'backFaces'>): string {
@@ -1511,9 +1520,12 @@ export function selectionEntity(d: SkpDoc): EntityInput {
         extra: [
           { label: '색', value: `RGB ${m.color.slice(0, 3).map((c) => Math.round(c * 255)).join(', ')}` },
           // 400차: 100 %·0 % 가까운 반투명 값은 자리를 늘린다(전에는 α 0.995~0.999가 「100 %」 — format.ts opacityText)
-          ...(m.color[3] < 0.999 ? [{ label: '불투명도', value: opacityText(m.color[3]) }] : []),
+          // 550차: 3D 바닥(0.15)보다 옅은 재질은 파일 값을 적고 3D 값을 덧붙인다(전에는 5 %도 「15 %」)
+          ...(m.color[3] < 0.999 ? [{ label: '불투명도', value: m.opacity != null ? `${opacityText(m.opacity)}(3D는 ${opacityText(m.color[3])})` : opacityText(m.color[3]) }] : []),
           // 무늬를 3D에 입혔는지는 목록 칩(무늬 · 무늬 · 평균색)과 같은 기준(입힌 무늬 id가 장면에 있는지)으로 적는다
-          ...(m.textured ? [{ label: '무늬', value: m.texture ? '그림 재질(3D에 무늬를 입힘)' : '그림 재질(3D는 평균색)' }] : []),
+          ...(m.textured && m.meshIds.length ? [{ label: '무늬', value: m.texture ? '그림 재질(3D에 무늬를 입힘)' : '그림 재질(3D는 평균색)' }] : []),
+          // 550차: 무늬 그림 한 장의 크기(SketchUp 재질 편집 칸의 가로 × 세로 — 모형 단위)
+          ...(m.tile ? [{ label: '무늬 크기', value: m.tile.map((v) => formatLength(v * 25.4, d.units)).join(' × ') }] : []),
         ],
         // 재질 속성 사전(모형·정의·인스턴스와 같은 속성 사전 칸 — "이 항목"). 차례가 없으면 -1 → 없음
         attrs: d.attributes[m.attrs ?? -1],

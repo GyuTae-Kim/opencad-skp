@@ -183,6 +183,32 @@ describe('휴대폰 점검(43차 — 스타일 규칙)', () => {
     expect(bodies('.ptab')).toMatch(/height:\s*auto/);
   });
 
+  it('550차: 넓은 화면의 오른쪽 패널(처음 폭 330)에서도 탭 넷이 어느 언어든 한 줄에 든다(전에는 영어·독일어의 넷째 탭이 둘째 줄로)', () => {
+    // 13px 탭 글의 폭(Chrome에서 잰 값 — 굵은 글(고른 탭)은 1~3px 넓어 넉넉히 3을 더함). 이름을 바꾸면 다시 잰다
+    const WIDTH: Record<string, number> = {
+      '태그·재질': 49, 구성: 23, 선택: 23, 정보: 23,
+      'Tags & Materials': 91, Structure: 51, Selection: 50, Info: 24,
+      'タグ・マテリアル': 103, 構成: 26, 選択: 26, 情報: 26,
+      'Tag · Material': 75, Struktur: 45, Auswahl: 45,
+      '标签·材质': 59, 结构: 26, 选择: 26, 信息: 26,
+    };
+    const tab = /\n\.ptab \{([^}]*)\}/.exec(css)![1]!;
+    const pad = Number(/padding:\s*0 (\d+)px/.exec(tab)![1]);
+    const min = Number(/min-width:\s*(\d+)px/.exec(tab)?.[1] ?? 0);
+    const dict = (lang: string): Record<string, string> => (lang === 'ko' ? {} : JSON.parse(readFileSync(resolve(`site/locales/${lang}.json`), 'utf8')) as Record<string, string>);
+    const got = ['ko', 'en', 'ja', 'de', 'zh-CN'].map((lang) => {
+      const d = dict(lang);
+      const names = ['태그·재질', '구성', '선택', '정보'].map((k) => d[k] ?? k);
+      expect(names.filter((n) => WIDTH[n] === undefined), `${lang}: 재지 않은 탭 이름`).toEqual([]);
+      return [lang, names.reduce((sum, n) => sum + Math.max(min, WIDTH[n]! + 2 * pad), 3) <= 281];
+    });
+    expect(got).toEqual([['ko', true], ['en', true], ['ja', true], ['de', true], ['zh-CN', true]]);
+  });
+
+  it('550차: 이름·값 줄의 값은 파일 글의 줄 바꿈을 그대로 둔다(전에는 여러 줄 속성 글·설명이 한 줄로 붙었다)', () => {
+    expect(css).toMatch(/\n\.prop-row \.v \{[^}]*\n {2}white-space: pre-wrap;/);
+  });
+
   it('손가락 기기: 메뉴·언어 목록·패널 줄·탭·시트 단추는 높이 44px(WCAG 2.5.5), 메뉴 항목은 높이를 못 박지 않는다', () => {
     for (const sel of ['.menu-item', '.language-list button', '.prow', '.ptab', '.btn', '.mini-btn', '.seg-btn', '.ml-copy-btn']) expect(bodies(sel), sel).toMatch(/min-height:\s*44px/);
     for (const sel of ['.menu-item', '.mini-btn', '.seg-btn', '.ml-copy-btn']) expect(bodies(sel), sel).toMatch(/(^|[;\s])height:\s*auto/);

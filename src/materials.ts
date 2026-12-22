@@ -48,6 +48,8 @@ export interface SkpMaterialTexture {
 export interface SkpMaterialInfo {
   name: string;
   color: Rgba;
+  /** 550차: 파일의 불투명도(0~1) — 색의 알파가 바닥 0.15로 올린 값일 때만 */
+  opacity?: number;
   textured: boolean;
   /** 무늬 정보(hasTexture가 0이 아니고 texture 꼬리표가 있을 때) */
   texture?: SkpMaterialTexture;
@@ -238,6 +240,7 @@ export function parseMaterialXml(xml: string): SkpMaterialInfo | null {
     color: [ch('colorRed'), ch('colorGreen'), ch('colorBlue'), alpha],
     textured: attrs.get('hasTexture') === '1' || (!attrs.has('hasTexture') && !!tex),
   };
+  if (alpha < 1 && alpha > 1 - trans) info.opacity = 1 - trans;
   if (tex) {
     const size = (k: string): number => {
       const v = Number(tex.get(k));

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SkpCamera, SkpEntities, SkpModel, SkpPage } from '../src/model';
 import { AttrPool, attrValueMeta, cameraMeta, pagesMeta, styleFor, unitsFor } from '../src/scene-meta';
+import { DEFAULT_UNITS } from '../src/app/units';
 import { edgesFrom, facesFrom } from '../src/entities';
+
+/** 소수 한 자리 mm 모형 */
+const MM1 = { ...DEFAULT_UNITS, lengthPrecision: 1 };
 
 const ents = (): SkpEntities => ({ points: new Float64Array(), faces: facesFrom([]), edges: edgesFrom([]), instances: [] });
 
@@ -152,7 +156,7 @@ describe('장면(페이지)', () => {
 });
 
 describe('속성 사전', () => {
-  it('형 있는 값을 화면용 글·수로 푼다(길이·점은 장면 단위)', () => {
+  it('형 있는 값을 화면용 글·수로 푼다(길이·점은 모형 단위 글)', () => {
     expect(attrValueMeta(null)).toBeNull();
     expect(attrValueMeta(true)).toBe(true);
     expect(attrValueMeta(42)).toBe(42);
@@ -160,19 +164,20 @@ describe('속성 사전', () => {
     expect(attrValueMeta([1, 2.5, 'three', [true, false]])).toBe('[1, 2.5, "three", [true, false]]');
     expect(attrValueMeta({ kind: 'color', rgba: [10, 20, 30, 255] })).toBe('rgba(10, 20, 30, 255)');
     expect(attrValueMeta({ kind: 'time', epoch: 1760000000 })).toBe('2025-10-09T08:53:20Z');
-    expect(attrValueMeta({ kind: 'length', inch: 2 }, 25.4)).toBeCloseTo(50.8, 12);
-    expect(attrValueMeta({ kind: 'point', xyz: [1, 2, 3] }, 10)).toBe('(10, 20, 30)');
-    expect(attrValueMeta({ kind: 'vector', xyz: [1, -2, 0.5] }, 10)).toBe('(1, -2, 0.5)');
+    // 550차: 길이·점은 모형 단위 글(전에는 장면 단위로 바꾼 수 50.8·「(10, 20, 30)」)
+    expect(attrValueMeta({ kind: 'length', inch: 2 }, MM1)).toBe('50.8 mm');
+    expect(attrValueMeta({ kind: 'point', xyz: [1, 2, 3] }, MM1)).toBe('(25.4 mm, 50.8 mm, 76.2 mm)');
+    expect(attrValueMeta({ kind: 'vector', xyz: [1, -2, 0.5] }, MM1)).toBe('(1, -2, 0.5)');
   });
 
   // 531차: 목록 안의 수와 점·벡터 성분은 선택 탭이 홀로 있는 수에 쓰는 꼴(attrNumberText)과 같다. 고치기 전: 목록은 날 String(「[0.30000000000000004]」·
   // 길이 2.54인치 × 25.4 「[64.51599999999999]」·「[1e+21]」), 점은 1e-9 반올림(1e-10 → 0), 수가 아닌 수는 「["NaN"]」(홀로는 NaN)
   it('531차: 목록 안의 수·점·벡터 성분이 홀로 있는 수와 같은 꼴', () => {
     expect(attrValueMeta([0.1 + 0.2, 1234567890123.4, 1e21, 1e-7])).toBe('[0.3, 1234567890123.4, 1000000000000000000000, 0.0000001]');
-    expect(attrValueMeta([{ kind: 'length', inch: 2.54 }], 25.4)).toBe('[64.516]');
+    expect(attrValueMeta([{ kind: 'length', inch: 2.54 }], MM1)).toBe('[64.516 mm]');
     // 실제 파일의 행렬 속성 꼴(0 둘레 잡음 -2.22e-16 — 고치기 전 「-2.2204460492503126e-16」, 1e-6 밑은 소수 15자리까지라 0)
     expect(attrValueMeta([1, -2.2204460492503126e-16, 30.866141732283463])).toBe('[1, 0, 30.8661417322835]');
-    expect(attrValueMeta({ kind: 'point', xyz: [0.1, 1e-11, -1234567890123.4] }, 25.4)).toBe('(2.54, 0.000000000254, -31358024409134.4)');
+    expect(attrValueMeta({ kind: 'point', xyz: [0.1, 1e-7, -1234567890123.4] }, MM1)).toBe('(2.54 mm, 0.00000254 mm, -31358024409134.4 mm)');
     expect(attrValueMeta({ kind: 'vector', xyz: [0.1 + 0.2, NaN, -0] })).toBe('(0.3, NaN, 0)');
     // 글 값만 따옴표 — 수가 아닌 수는 홀로 있을 때(「NaN」)와 같다
     expect(attrValueMeta([NaN, 'NaN', Infinity])).toBe('[NaN, "NaN", Infinity]');

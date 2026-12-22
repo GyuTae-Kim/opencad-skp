@@ -45,6 +45,7 @@ const RAW: Record<string, string> = {
   'app.ts unitSummary(info, d.scene.units)': '글 — 단위 이름',
   'app.ts this.measureLog.length': '한도 아래 셈 수 — 최근 측정 기록 칸 수(MEASURE_LOG_LIMIT)',
   'doc.ts coord': '글 — 좌표 단위 이름',
+  'doc.ts opacityText(m.color[3])': '작은 수 — 불투명도 %(0~100)',
   'doc.ts nameText(name)': FILE_TEXT,
   'doc.ts fileText(r.tag)': FILE_TEXT,
   'doc.ts namePath(nodePathNames(d, t.parent[i]!))': FILE_TEXT,

@@ -23,6 +23,7 @@ import {
   measureLine,
   measureText,
   folderTags,
+  fileMaterials,
   materialCount,
   materialImage,
   panelTabs,
@@ -308,8 +309,10 @@ export class Panel {
     // 초점이 그 나무 안이면 옮긴 줄 그대로(로빙)
     for (const tree of this.body.querySelectorAll('[role=tree]')) if (!tree.contains(document.activeElement)) roveTree(tree);
     // 507차: 고른 줄만(켠 파일 단면 줄도 .sel — 태그·재질 탭에서 3D로 고를 때마다 그 단면 줄로 굴렀다)
-    if (reveal) this.body.querySelector('[data-sel].sel')?.scrollIntoView({ block: 'nearest' });
+    // 550차: 아래 띠를 먼저 그린다 — 띠가 생기며 몸통이 짧아져, 줄 끝 쪽에서 Enter로 고른 줄이 띠 밑으로 들어갔다(WCAG 2.4.11). 초점이 고른 줄이면 그 줄도 굴린다
     this.renderFoot();
+    const row = this.body.querySelector('[data-sel].sel');
+    if (row && (reveal || row.contains(document.activeElement))) row.scrollIntoView?.({ block: 'nearest' });
   }
 
   /** 보이기 상태(태그·항목·노드)가 바뀌었을 때 */
@@ -581,12 +584,12 @@ export class Panel {
         : h('span', { class: 'swatch', style: `background:${rgbCss(m.color)};opacity:${Math.max(0.3, m.color[3])}` });
       const b = h(
         'button',
-        { class: 'prow pick', 'data-sel': selKey(sel), title: mixText(mix`${nameText(m.name)} — 누르면 이 재질의 면을 강조합니다`), 'data-i18n-keep': 'title' },
+        { class: 'prow pick', 'data-sel': selKey(sel), title: mixText(m.meshIds.length ? mix`${nameText(m.name)} — 누르면 이 재질의 면을 강조합니다` : mix`${nameText(m.name)}: 보이는 면에 쓰지 않은 재질`), 'data-i18n-keep': 'title' },
         swatch,
         h('span', { class: 'name', translate: 'no' }, uiName(m.name)),
         m.textured
-          ? m.texture
-            ? chip('무늬', '무늬(텍스처) 재질 — 3D에 무늬 그림을 입혔습니다')
+          ? m.texture || !m.meshIds.length
+            ? chip('무늬', m.texture ? '무늬(텍스처) 재질 — 3D에 무늬 그림을 입혔습니다' : undefined)
             : chip('무늬 · 평균색', '무늬(텍스처) 재질 — 무늬 그림을 쓸 수 없어(없거나 한도를 넘음) 3D에서는 무늬의 평균색으로 보입니다')
           : null,
         m.color[3] < 0.999 ? chip('투명', '반투명 재질') : null,
@@ -598,7 +601,7 @@ export class Panel {
     }
     this.body.append(
       groupSection(
-        `재질 ${fmtCount(mats.length)}개`,
+        `재질 ${fmtCount(fileMaterials(mats))}개`,
         mats.length ? mlist : hint('재질이 없습니다.'),
       ),
     );

@@ -61,7 +61,8 @@ import type {
   Vec3,
 } from './meta';
 import * as A from './scene-annotations';
-import { AttrPool, PAGE_USE_HIDDEN_GEOMETRY, PAGE_USE_HIDDEN_OBJECTS } from './scene-meta';
+import { AttrPool, PAGE_USE_HIDDEN_GEOMETRY, PAGE_USE_HIDDEN_OBJECTS, unitsFor } from './scene-meta';
+import { readUnits } from './app/units';
 import { cornerNormals, faceUnitNormal } from './scene-smooth';
 import { emptyEdges, emptyFaces, emptyPoints, MAP_STRIDE, opt, type SkpFaces } from './entities';
 import { F32, F64, I32, U32, freeTyped } from './grow';
@@ -1202,15 +1203,19 @@ export interface SkpTagStat {
   dashed?: boolean;
 }
 
-/** 재질마다 펼친 뒤 그린 면 수와 그 재질의 그물 id(화면 재질 목록용) */
+/** 재질마다 펼친 뒤 그린 면 수와 그 재질의 그물 id(화면 재질 목록용). 550차부터 그린 면이 없는 재질도 면 0으로 끝에 둔다 */
 export interface SkpMaterialStat {
   /** 표시 이름(material.xml의 원래 이름), 재질이 없으면 '기본 재질' */
   name: string;
   /** model.dat의 재질 이름(= 꾸러미의 materials/<폴더> 이름). 재질이 없으면 없다 */
   folder?: string;
   color: [number, number, number, number];
+  /** 550차: 파일의 불투명도(0~1) — 색의 알파가 바닥 0.15로 올린 값일 때만 */
+  opacity?: number;
   /** 무늬(텍스처) 재질이면 true — 색은 무늬 평균색 */
   textured: boolean;
+  /** 550차: 무늬 그림 한 장의 가로·세로(인치 — 무늬 재질만) */
+  tile?: [number, number];
   /** 3D에 무늬 그림을 입힌 그물이 있으면 그 무늬 id(Scene3d.textures) */
   texture?: string;
   faces: number;
@@ -3120,8 +3125,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   const matStatOf = (name: string, stored: string | undefined, color: Rgba): SkpMaterialStat => {
     let ms = matStats.get(name);
     if (!ms) {
-      const textured = stored !== undefined && !!materials.get(stored)?.textured;
-      ms = { name, color: [color[0], color[1], color[2], color[3]], textured, faces: 0, area: 0, meshIds: [] };
+      const info = stored !== undefined ? materials.get(stored) : undefined;
+      ms = { name, color: [color[0], color[1], color[2], color[3]], textured: !!info?.textured, faces: 0, area: 0, meshIds: [] };
+      if (info?.opacity !== undefined) ms.opacity = info.opacity;
+      if (info?.textured && info.texture) ms.tile = [info.texture.width, info.texture.height];
       if (stored !== undefined) ms.folder = stored;
       matStats.set(name, ms);
     }
@@ -3520,6 +3527,10 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   if (prepTex?.singular) warnings.push(`무늬 위치 행렬을 뒤집을 수 없는 면 ${prepTex.singular.toLocaleString('en-US')}개는 기본 투영으로 칠했습니다`);
   if (prepTex?.flat) warnings.push(`원근으로 일그러뜨린 무늬 중 ${prepTex.flat.toLocaleString('en-US')}개 면은 원근 없이 칠했습니다(투영이 면 위에서 뒤집힘)`);
 
+  // 550차: 그린 면이 없는 재질(쓰지 않음, 숨긴 면·놓지 않은 정의에만 씀)도 면 0으로 넣는다 — 태그는 그릴 것이 없어도 목록에 있는데 재질은 빠져
+  // 정보 탭의 재질 수와 목록이 어긋나고, 그 재질의 색·속성을 볼 길이 없었다
+  for (const [id, stored] of model.materials) matStatOf(matLabel(id), stored, colorOf(id));
+
   const parts: SceneParts = {
     meshes,
     lines,
@@ -3551,7 +3562,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     if (annotationMarks) parts.annotationMarks = annotationMarks;
   }
   // 속성 사전: 모형 속성(0x0209 모형 속성 + 뿌리 묶음 머리 사전)을 먼저, 나무 노드·정의는 아래에서
-  const pool = new AttrPool(scale);
+  const pool = new AttrPool(readUnits(model.units, unitsFor(model.lengthUnit).label));
   const modelDicts = model.properties || model.root.attrs ? { ...(model.properties ?? {}), ...(model.root.attrs ?? {}) } : undefined;
   const modelAttrs = pool.add(modelDicts);
   if (modelAttrs >= 0) parts.modelAttrs = modelAttrs;

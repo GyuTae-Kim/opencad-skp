@@ -125,7 +125,7 @@ describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규
     const metaDicts = body(read('src/scene-meta.ts'), 'export function attrDictsMeta(');
     if (!metaDicts) bad.push('scene-meta.ts attrDictsMeta 없음');
     if (/o\[k\] =|out\[name\] =/.test(metaDicts)) bad.push('scene-meta.ts attrDictsMeta — 파일 글 열쇠를 대괄호 넣기로');
-    if (!metaDicts.includes('put(o, k, attrValueMeta(v, scale));') || !metaDicts.includes('put(out, name, o);')) bad.push('scene-meta.ts attrDictsMeta — put 넣기 없음');
+    if (!metaDicts.includes('put(o, k, attrValueMeta(v, units));') || !metaDicts.includes('put(out, name, o);')) bad.push('scene-meta.ts attrDictsMeta — put 넣기 없음');
     for (const f of ['src/vffcommon.ts', 'src/scene-meta.ts', 'src/mfcmodel.ts', 'src/materials.ts'])
       if (!/function put<T>\(o: Record<string, T>, k: string, v: T\): void \{\n {2}Object\.defineProperty\(o, k, \{ value: v, enumerable: true, writable: true, configurable: true \}\);\n\}/.test(read(f))) bad.push(`${f} — put(defineProperty) 도우미 꼴이 다름`);
     // new RegExp·eval·new Function

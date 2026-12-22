@@ -219,6 +219,8 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
         sun ? hint('보기 설정의 "그림자"로 이 날짜·시각·위치의 해 그림자를 켜고 끕니다.') : null,
         usual ? hint('파일에 그림자 날짜·시각이 없어 SketchUp 기본값으로 그립니다. 위치도 없으면 미국 볼더로 봅니다.') : null,
         sun && lit && sun.elevation <= 0 ? hint('이 시각에는 해가 지평선 아래에 있어 그림자를 그리지 않습니다.') : null,
+        // 550차: 앱은 면에 드리우는 그림자만 그린다(sun.ts lightingForShadow) — 파일이 그것을 껐으면 켜도 달라지는 것이 없는 까닭
+        sun && lit && sun.elevation > 0 && sh?.onFaces === false ? hint('파일에서 면에 드리우는 그림자를 꺼 두어 그림자를 그리지 않습니다. 땅에 드리우는 그림자는 이 앱이 그리지 않습니다.') : null,
         d.drawAxes ? hint('줄자·각도기의 축 고정·기본 평면과 줄자 결과의 dx·dy·dz는 옮긴 그리기 축을 따릅니다.') : null,
         sceneAxes ? hint('그리기 축을 기억하는 장면을 고르면 그 장면의 축으로 바뀌고, 기억하지 않는 장면은 지금 축을 그대로 둡니다(파일을 다시 열면 파일의 축).') : null,
       ),

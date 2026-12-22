@@ -960,6 +960,7 @@ class Decoder {
     // 2021+ material.xml 읽기와 같게: 알파를 쓰고 0 ≤ 불투명도 < 1이면 그 값(너무 옅으면 0.15 — 512차: 불투명도 0도. 전에는 0만 불투명으로 그렸다)
     const alpha = m.alpha < 1 ? Math.max(0.15, m.alpha) : 1;
     const info: SkpMaterialInfo = { name: m.display || m.name || key, color: [m.rgb[0] / 255, m.rgb[1] / 255, m.rgb[2] / 255, alpha], textured: m.textured };
+    if (alpha > m.alpha) info.opacity = m.alpha;
     // 무늬: 크기·평균색(그림 바이트는 readSkpImages가 이 재질 열쇠를 폴더로 꺼낸다 — 무늬 좌표는 skpToScene의 textures로 입힌다)
     if (m.tile) {
       info.texture = { width: m.tile.width, height: m.tile.height, average: m.tile.average };
