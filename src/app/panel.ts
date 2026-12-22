@@ -648,7 +648,8 @@ export class Panel {
     const picked = d.selection?.kind === 'outline' || d.selection?.kind === 'node';
     const canHide = canHideSelection(d, d.selection);
     const anyHidden = d.hiddenNodes.size > 0 || d.hiddenOutline.size > 0;
-    if (picked || anyHidden) {
+    // 555차: 바깥 그룹에 바로 든 형상만 숨긴 분리(형제가 없는 안쪽 그룹)는 숨긴 노드가 없다 — 고른 것을 지워도 「분리 풀기」가 남게
+    if (picked || anyHidden || this.host.isolated) {
       const act = (label: string, ico: string, title: string, run: () => void, on = false): HTMLButtonElement => {
         // data-key: 분리 버튼은 누르면 이름이 바뀐다(다시 그려도 같은 버튼으로 — 151차).
         // 316차: 눌림 속성은 두지 않는다 — 이름(보이는 글)이 할 일을 따라가 켠 때 「분리 풀기, 눌림」으로 엇갈려 읽혔다(WCAG 4.1.2, APG 토글: 이름이 바뀌면 눌림 없이)

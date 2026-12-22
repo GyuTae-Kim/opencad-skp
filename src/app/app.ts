@@ -2950,6 +2950,8 @@ export class SkpViewerApp implements PanelHost {
    */
   private isolateShown(d: SkpDoc): void {
     const [nodes, rows] = this.isolateHid;
+    // 분리하며 숨긴 노드가 처음부터 없으면(바깥 그룹에 바로 든 형상만 숨김) 그 바깥 그룹을 다시 켤 때까지 분리 중이다
+    if (!nodes.length && !rows.length && d.hiddenOwn.size) return;
     if (this.isolatedOn && !nodes.some((n) => d.hiddenNodes.has(n)) && !rows.some((i) => d.hiddenOutline.has(i))) this.endIsolate();
   }
 

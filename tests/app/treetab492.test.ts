@@ -1715,6 +1715,42 @@ describe('522차: 분리를 푸는 길은 같은 상태 — 「분리 풀기」�
     expect(uncaught).toEqual([]);
   });
 
+  it('555차: 벽이 바로 든 「방」 안에 「의자」 하나뿐인 모형 — 의자를 분리하고 고른 것을 지워도 「분리 풀기」가 남고, 의자를 껐다 켜도 벽은 숨은 채다', async () => {
+    const plate: SkpEntities = { ...nothing(), points: Float64Array.from([0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1]), faces: facesFrom([{ loops: [[0, 1, 2, 3]], normal: [1, 0, 0], flags: 0, loopEdges: [[0, 1, 2, 3]] }]), edges: edgesFrom([0, 1, 2, 3].map((j) => ({ a: j, b: (j + 1) % 4, flags: 0 }))) };
+    const inst = (definition: number, x: number, name: string): SkpInstance => ({ definition, matrix: at(x), flags: 0, kind: 'group', name });
+    const definitions = new Map<number, SkpDefinition>([
+      [10, { id: 10, name: '의자', kind: 'group', entities: plate }],
+      [11, { id: 11, name: '방', kind: 'group', entities: { ...plate, instances: [inst(10, 2, '의자')] } }],
+    ]);
+    const model: SkpModel = { materials: new Map(), layers: new Map([[1, 'Layer0']]), defaultLayer: 1, definitions, root: { ...nothing(), instances: [inst(11, 0, '방')] }, counts: { vertices: 0, edges: 0, faces: 2, instances: 2 }, warnings: [] };
+    for (const split of [true, false]) {
+      const p = buildSceneParts(model, new Map(), 1, { outline: true, extras: true, ...(split ? {} : { maxSplitItems: 1 }) });
+      const scene: Scene3d = { name: 't', units: 'inch', meshes: p.meshes, lines: p.lines, meta: { tree: p.tree, outline: p.outline, faceRuns: p.faceRuns, tagStats: p.tags, extraItems: p.extras }, ...(p.bounds ? { bounds: p.bounds } : {}) };
+      await show(createDoc('room.skp', 1, { scene, ms: 1 }));
+      const t = a.doc!.tree!;
+      const shown = (): string[] =>
+        [0, 1].filter((n) => [...t.runItem].some((item, r) => {
+          const id = a.doc!.scene.meshes[item]?.id;
+          const start = t.runStart[r]!;
+          return t.runNode[r] === n && !!id && a.viewer!.isVisible(id) && !a.hiddenRanges.get(item)?.some((x) => x.start <= start && start < x.start + x.count);
+        })).map((n) => nodeName(t, n));
+      expect(shown()).toEqual(['방', '의자']);
+      a.setExpanded(0, true);
+      tab('outline').click();
+      rowOf(1)!.click();
+      footBtn('분리해서 보기').click();
+      expect(shown()).toEqual(['의자']);
+      a.select(null);
+      const chair = (): HTMLInputElement => rowOf(1)!.querySelector('input')!;
+      chair().click();
+      chair().click();
+      expect(shown()).toEqual(['의자']);
+      footBtn('분리 풀기').click();
+      expect([shown(), footBtn('분리 풀기')]).toEqual([['방', '의자'], undefined]);
+    }
+    expect(uncaught).toEqual([]);
+  });
+
   it('555차: 안쪽 그룹을 분리하면 바깥 그룹에 바로 든 형상도 숨는다(전에는 남아 「고른 것만 보입니다」가 아니었다) — 바깥 그룹을 껐다 켜거나 풀면 다시 보인다', async () => {
     const bad: string[] = [];
     for (const split of [true, false]) {
