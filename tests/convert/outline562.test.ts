@@ -273,6 +273,18 @@ describe.each([['2021 이후', vffOf], ['2020 이하', mfcOf]] as const)('면의
     near(turned.info.size[1], 400, 0.03);
   });
 
+  it('짧은 변이 반올림으로 조금 기울어도 가장 긴 변이 축에 맞는다', () => {
+    // 한 변 8 mm 네모 구멍: 넷째 자리로 반올림하면 변의 각이 0.0003 rad까지 어긋난다. 500 mm 변에서는 0.1 mm가 넘는다
+    const small = Array.from({ length: 12 }, (_, i): Path => {
+      const [x, y, a] = [40.37 + 37.13 * i, 30.71 + 19.57 * i, 0.0002 * (i % 2 ? 1 : -1)];
+      return back(to(start(), ...([[0, 0], [8, 0], [8, 8], [0, 8]] as P2[]).map(([u, v]): P2 => [x + u - a * v, y + v + a * u])));
+    });
+    const r = ok(save(doc(model(board([rect(0, 0, 500, 300), ...small], 18), 2, T([Math.cos(1), Math.sin(1), 0, -Math.sin(1), Math.cos(1), 0, 0, 0, 1], 812, -455)))));
+    expect(r.info).toMatchObject({ outer: 1, holes: 12, rough: 0 });
+    near(Math.max(...r.info.size), 500, 0.004);
+    near(Math.min(...r.info.size), 300, 0.004);
+  });
+
   it('안쪽으로 파인 호, 시작점이 어긋난 원, 짧게 남은 호', () => {
     const l = start();
     to(l, [0, 0], [100, 0], [100, 20]);

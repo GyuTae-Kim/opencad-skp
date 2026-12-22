@@ -339,18 +339,20 @@ function reachOf(list: readonly Ring[]): [number, number, number, number] {
   return box;
 }
 
-/** 가장 긴 곧은 방향(90° 나머지)을 축에 맞추는 각 — 비기면 덜 돌리고, 이미 맞으면 0 */
+/** 가장 긴 곧은 방향(90° 나머지)을 축에 맞추는 각 — 비기면 덜 돌린다. 나란한 변 가운데는 가장 긴 변의 각을 쓴다(짧은 변은 좌표 반올림만큼 기울어 있다) */
 function squareAngle(list: readonly Ring[]): number {
   const q = Math.PI / 2;
   const lines = list.flatMap(({ parts }) => parts.flatMap(({ a, b, round }) => (round ? [] : [{ l: gap(a, b), t: (((Math.atan2(b[1] - a[1], b[0] - a[0]) % q) + q) % q) }])));
   const apart = (x: number, y: number): number => Math.min(Math.abs(x - y), q - Math.abs(x - y));
-  let best = 0, most = lines.reduce((s, x) => s + (apart(x.t, 0) < 1e-3 ? x.l : 0), 0);
-  for (const { t } of [...lines].sort((a, b) => b.l - a.l).slice(0, 24)) {
+  const long = lines.sort((a, b) => b.l - a.l);
+  const go = (t: number): number => (t > q / 2 ? q - t : -t);
+  let best = 0, most = 0;
+  for (const { t } of long.slice(0, 24)) {
     const sum = lines.reduce((s, x) => s + (apart(x.t, t) < 1e-3 ? x.l : 0), 0);
-    const go = t > q / 2 ? q - t : -t;
-    if (sum > most * 1.001 || (sum > most * 0.999 && Math.abs(go) < Math.abs(best) - 1e-9)) [best, most] = [go, sum];
+    if (sum > most * 1.001 || (sum > most * 0.999 && Math.abs(go(t)) < Math.abs(go(best)) - 3e-3)) [best, most] = [t, sum];
   }
-  return Math.abs(best) < 1e-5 ? 0 : best;
+  const turned = go(long.find((x) => apart(x.t, best) < 2e-3)?.t ?? 0);
+  return Math.abs(turned) < 1e-5 ? 0 : turned;
 }
 function rotate(list: readonly Ring[], t: number): Ring[] {
   const [c, s] = [Math.cos(t), Math.sin(t)];
