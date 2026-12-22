@@ -40,6 +40,7 @@ import {
   initialCamera,
   initialView,
   pagePlan,
+  pausedFit,
   refitSceneCamera,
   restoreSceneCamera,
   sceneCoverageScale,
@@ -530,7 +531,9 @@ describe('세로 화면에서 장면이 만든 가로 범위 지키기', () => {
   it('가로·정사각 화면은 그대로(배율 1), 세로 화면은 장면 종횡비의 가로 범위까지', () => {
     expect(sceneCoverageScale(844 / 269)).toBe(1);
     expect(sceneCoverageScale(1)).toBe(1);
-    expect(sceneCoverageScale(1.2, 1.6)).toBe(1);
+    // 554차: 파일이 고정한 종횡비보다 좁으면 가로 화면도(전에는 정사각보다 넓으면 그대로 — 양옆이 잘렸다)
+    expect(sceneCoverageScale(1.2, 1.6)).toBeCloseTo(1.6 / 1.2, 12);
+    expect(sceneCoverageScale(2, 1.6)).toBe(1);
     expect(sceneCoverageScale(390 / 725)).toBeCloseTo(SCENE_REF_ASPECT / (390 / 725), 12);
     expect(sceneCoverageScale(0.8)).toBeCloseTo(SCENE_REF_ASPECT / 0.8, 12);
     // 파일에 고정 종횡비가 있으면 그것을 기준으로
@@ -612,6 +615,51 @@ describe('세로 화면에서 장면이 만든 가로 범위 지키기', () => {
     const o = fitSceneCamera({ ...persp, projection: 'orthographic' }, 0.5);
     const oLand = refitSceneCamera(o.camera, o.fit, 2)!;
     expect(oLand.camera.distance).toBeCloseTo(persp.distance, 9);
+  });
+
+  it('554차: 파일이 고정한 종횡비의 틀은 어떤 화면에서도 가로로 다 보인다 — 원근은 가로 시야각, 평행은 가로 폭이 파일 값 그대로(전에는 가로 화면에서 양옆이 잘렸다)', () => {
+    const across = (c: CameraState, a: number): number => (c.projection === 'perspective' ? deg(2 * Math.atan(Math.tan(c.fovY / 2) * a)) : 2 * c.distance * Math.tan(c.fovY / 2) * a);
+    // 가로 60°를 2.35:1로 고정(세로 27.6°), 높이 80을 2.5:1로 고정(가로 200)
+    const wide = cam({ fovY: deg(2 * Math.atan(Math.tan(rad(30)) / 2.35)), aspect: 2.35 });
+    const flat = cam({ perspective: false, height: 80, aspect: 2.5 });
+    for (const a of [1280 / 685, 1000 / 749, 1]) {
+      const p = pagePlan({ name: '넓은 화면', camera: wide }, { viewAspect: a });
+      expect(across(p.camera!, a)).toBeCloseTo(60, 9);
+      close(cameraEye(p.camera!), wide.eye);
+      expect(across(pagePlan({ name: '평행', camera: flat }, { viewAspect: a }).camera!, a)).toBeCloseTo(200, 6);
+      // 창 크기를 바꿔도 같은 틀에 다시 맞춘다
+      const r = refitSceneCamera(p.camera!, p.fit!, 1.5)!;
+      expect(across(r.camera, 1.5)).toBeCloseTo(60, 9);
+      expect(r.fit.fixed).toBe(true);
+    }
+    // 틀보다 넓은 화면은 파일 높이 그대로(양옆이 더 보인다). 고정하지 않은 장면은 전처럼 가로 화면에서 그대로
+    expect(deg(pagePlan({ name: '넓은 화면', camera: wide }, { viewAspect: 844 / 269 }).camera!.fovY)).toBeCloseTo(wide.fovY!, 9);
+    expect(deg(pagePlan({ name: '보통', camera: cam({ fovY: 35 }) }, { viewAspect: 1000 / 749 }).camera!.fovY)).toBeCloseTo(35, 9);
+    // 고정한 16:10과 기본 16:10은 다른 맞춤이다(보기 기록이 같은 칸으로 보지 않게)
+    const f = fitSceneCamera(persp, 1.8).fit;
+    expect(sameSceneFit(f, fitSceneCamera(persp, 1.8, SCENE_REF_ASPECT).fit)).toBe(false);
+    expect(sameSceneFit(f, { ...f })).toBe(true);
+  });
+
+  it('554차: 장면으로 옮기다 멈춘 자리에서 화면을 돌려도 눈은 그대로, 시야각만 따라간다(전에는 눈이 뒤로 물러났다)', () => {
+    const port = 390 / 725;
+    const a = pagePlan({ name: '넓은 각', camera: cam({ fovY: 70 }) }, { viewAspect: port });
+    const b = pagePlan({ name: '보통', camera: cam({ eye: [0, -200, 0], fovY: 35 }) }, { viewAspect: port });
+    const from = { fovY: a.camera!.fovY, base: baseFovOf(a.camera!, a.fit) };
+    expect(deg(from.base)).toBeCloseTo(70, 9);
+    const mid: CameraState = { ...b.camera!, distance: 150, fovY: (a.camera!.fovY + b.camera!.fovY) / 2 };
+    const fit = pausedFit(mid, b.fit!, from);
+    // 반쯤 옮겼으니 맞춤을 뺀 시야각도 가운데
+    expect(deg(fit.baseFovY)).toBeCloseTo((70 + 35) / 2, 9);
+    const land = refitSceneCamera(mid, fit, 844 / 269)!;
+    expect(land.camera.distance).toBe(150);
+    expect(deg(land.camera.fovY)).toBeCloseTo(52.5, 9);
+    const back = refitSceneCamera(land.camera, land.fit, port)!;
+    expect(back.camera.distance).toBe(150);
+    // 갈 장면의 맞춤을 그대로 쓰면(고치기 전) 사용자가 시야각을 바꾼 것으로 본다
+    expect(refitSceneCamera(mid, b.fit!, 844 / 269)).toBeNull();
+    // 시야각이 같은 두 장면 사이는 갈 장면의 맞춤 그대로
+    expect(pausedFit(b.camera!, b.fit!, { fovY: b.camera!.fovY, base: b.fit!.baseFovY })).toEqual(b.fit);
   });
 
   it('처음 카메라와 장면 계획에 같은 맞춤을 쓴다(장면 종횡비가 파일에 있으면 그것)', () => {

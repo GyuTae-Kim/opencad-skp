@@ -283,6 +283,8 @@ interface Batch {
   /** 자기 뒷면 재질이 무늬 재질일 때 뒷면 무늬 좌표 */
   buv?: Float32Array;
   buvStride?: 2 | 3;
+  /** 554차: 앞·뒤가 같은 무늬 재질로 칠해질 때 두 쪽의 무늬 자리가 다른 면이 있는지(한쪽만 위치를 옮김·돌림 — 그때는 뒷면 무늬 좌표를 따로 단다) */
+  apart?: boolean;
   /** 물려받은 무늬 재질용 기본 투영 평면 좌표(인치, 정점마다 2값 — 무늬 크기로 나눠 쓴다) */
   plane?: Float32Array;
   /** 면마다 삼각형 수(면 차례 — 한 면의 삼각형은 idx 안에서 이어진다) */
@@ -464,6 +466,8 @@ interface FaceGroup {
   buv: F64 | null;
   /** 기본 투영 평면 좌표(정점마다 x, y 인치) */
   plane: F32 | null;
+  /** 554차: Batch.apart */
+  apart: boolean;
   /** 면마다 삼각형 수 */
   ft: U32;
   area: number;
@@ -727,6 +731,7 @@ export function prepare(
       uv: own ? new F64(3 * c) : null,
       buv: buv ? new F64(3 * c) : null,
       plane: tex?.plane && (mat < 0 || back < 0) ? new F32(2 * c) : null,
+      apart: false,
       ft: new U32(f),
     };
     (s.hidden ? hidden : groups).set(s.key, g);
@@ -796,10 +801,12 @@ export function prepare(
     // 투영 행렬·평면 틀은 면마다 다시 쓰는 자리에(faceUvqInto·planeAxesInto — faceUvq·planeAxes와 같은 값, 면마다 배열을 잡지 않는다).
     // 53차: 면 평면 틀은 면마다 한 번만 구해 앞·뒤 무늬의 기본 틀과 물려받기 평면 좌표가 함께 쓴다(같은 법선 → 같은 값 — 예전에는 셋이 따로 구했다)
     if (g.uv || g.buv || g.plane) planeAxesInto(normal, 0, planeAt);
+    const uv0 = g.uv ? g.uv.n : 0;
     if (g.uv) {
       const t = tex!.tile(mat)!;
       const fm = F.frontMaps;
       const mi = fm ? fm.at[fi]! : -1;
+      if (back < 0 && mi >= 0) g.apart = true;
       if (faceUvqInto(normal, fm?.data, mi >= 0 ? mi * MAP_STRIDE : -1, t.w, t.h, uvMatrix, planeAt)) tex!.singular++;
       if (applyUv(uvMatrix, g.pos.a, v0, nv, g.uv)) tex!.flat++;
     }
@@ -807,8 +814,11 @@ export function prepare(
       const t = tex!.tile(back)!;
       const bm = F.backMaps;
       const mi = bm ? bm.at[fi]! : -1;
+      const buv0 = g.buv.n;
       if (faceUvqInto(normal, bm?.data, mi >= 0 ? mi * MAP_STRIDE : -1, t.w, t.h, uvMatrix, planeAt)) tex!.singular++;
       if (applyUv(uvMatrix, g.pos.a, v0, nv, g.buv)) tex!.flat++;
+      if (mat < 0) g.apart ||= mi >= 0;
+      else if (mat === back && !g.apart) for (let i = 0; i < 3 * nv && !g.apart; i++) g.apart = Math.abs(g.uv!.a[uv0 + i]! - g.buv.a[buv0 + i]!) > 1e-6;
     }
     if (g.plane) {
       const x0 = planeAt[0]!, x1 = planeAt[1]!, x2 = planeAt[2]!;
@@ -863,6 +873,7 @@ export function prepare(
         b.buvStride = c.stride;
       }
       if (g.plane) b.plane = g.plane.done();
+      if (g.apart) b.apart = true;
       out.push(b);
     }
     return out;
@@ -2009,14 +2020,20 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
 
   /**
    * 묶음의 뒷면: 앞면 재질(자기 → 물려받기)과 뒷면 재질(자기 → 물려받기)이 같으면 null(양면이 앞면 재질 — 뒷면 재질이 없는데 스타일 뒷면 색을 모를 때도),
-   * 다르면 뒷면 재질(undefined = 스타일 뒷면 색)
+   * 다르면 뒷면 재질(undefined = 스타일 뒷면 색).
+   * 554차: 같은 무늬 재질이어도 두 쪽의 무늬 자리가 다르면 뒷면 재질 — 전에는 뒷면이 앞면 무늬 자리로 그려져, 앞만 옮기거나 돌린 간판·그림의 뒤가 다르게 보였다
    */
   const sideBack = (b: Batch, inhMat: number | undefined): number | undefined | null => {
     const front = b.mat >= 0 ? b.mat : inhMat;
     const back = b.back >= 0 ? b.back : inhMat;
     // 재질 없는 뒷면인데 스타일 뒷면 색을 모르면 앞면과 같게
     if (back === undefined && !defaultBack) return null;
-    return front === back && front !== undefined ? null : back;
+    return front === back && front !== undefined && !(b.apart && texMap?.has(front) && !texMap.get(front)!.uvOnly) ? null : back;
+  };
+  /** 숨긴 형상의 뒷면 재질 이름용(앞과 다른 재질일 때만) */
+  const ghostBackOf = (b: Batch, inhMat: number | undefined): number | undefined => {
+    const back = sideBack(b, inhMat) ?? undefined;
+    return back === (b.mat >= 0 ? b.mat : inhMat) ? undefined : back;
   };
   /** back: 앞과 다른 뒷면 재질(undefined = 스타일 뒷면 색), null = 뒷면도 앞면 재질 */
   const newBack = (back: number | undefined | null): BackSide | null =>
@@ -2992,7 +3009,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     for (const b of p.batches) {
       const layer = b.layer >= 0 ? b.layer : layerHere;
       if (hiddenSub) {
-        const area = appendFaces(faceBucket(slot, 2, layer, matOf(b), farCell(b.pos, m), false, null, null, 0, backOf(b) ?? undefined), b, m, node, L);
+        const area = appendFaces(faceBucket(slot, 2, layer, matOf(b), farCell(b.pos, m), false, null, null, 0, ghostBackOf(b, inhMat)), b, m, node, L);
         // 545차: 숨긴 노드도 제 면·모서리·넓이를 센다(보이는 부모의 합에는 넣지 않는다 — 아래 나무 합)
         if (node >= 0 && T!.hidden[node]) {
           ownFaces![node]! += b.faces;
@@ -3008,7 +3025,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     }
     // 숨긴 면
     for (const b of p.hiddenBatches) {
-      appendFaces(faceBucket(slot, hiddenSub ? 3 : 1, b.layer >= 0 ? b.layer : layerHere, matOf(b), farCell(b.pos, m), false, null, null, 0, backOf(b) ?? undefined), b, m, node, L);
+      appendFaces(faceBucket(slot, hiddenSub ? 3 : 1, b.layer >= 0 ? b.layer : layerHere, matOf(b), farCell(b.pos, m), false, null, null, 0, ghostBackOf(b, inhMat)), b, m, node, L);
     }
     // 보통 모서리(520차부터 선분 수로 자르지 않는다 — 전에는 보통 300만·부드러운·숨긴 200만 선분 한도에 걸리면 그 뒤 배치의 모서리를 건너뛰었다.
     // 기기가 못 잡으면 메모리 부족으로 안내한다 — oom.ts·README "개발"의 520차)
@@ -3306,7 +3323,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     ms.meshIds.push(mesh.id);
     // 뒷면 재질도 목록에(뒷면 수로 세고, 고르면 이 그물도 강조)
     const bm = bk.back?.mat;
-    if (bm !== undefined) {
+    if (bm !== undefined && bm !== bk.mat) {
       const bStored = model.materials.get(bm);
       const bs = matStatOf(matLabel(bm), bStored, colorOf(bm));
       bs.backFaces = (bs.backFaces ?? 0) + bk.faces;
@@ -3330,7 +3347,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   for (const bk of [...revealFaces.values()].sort((a, b) => a.layer - b.layer || (a.mat ?? -1) - (b.mat ?? -1))) {
     const tag = layerName(bk.layer);
     const id = `skp-reveal-${meshes.length}`;
-    if (bk.back?.mat !== undefined) revealBacks[id] = matLabel(bk.back.mat);
+    if (bk.back?.mat !== undefined && bk.back.mat !== bk.mat) revealBacks[id] = matLabel(bk.back.mat);
     const mesh: Mesh3d = { id, name: `장면에서 보이는 숨긴 개체 · ${matLabel(bk.mat)} · ${tag}`, positions: bk.pos.done(), indices: bk.idx.done(), color: colorOf(bk.mat), group: tag, doubleSided: true };
     if (bk.nrm) mesh.normals = bk.nrm.done();
     if (bk.origin) mesh.origin = bk.origin;

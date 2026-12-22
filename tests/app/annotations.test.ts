@@ -14,12 +14,14 @@ import {
   annotationColor,
   dimensionText,
   estimateEm,
+  gapStrip,
   fontFamilyCss,
   isLightInk,
   layoutAnnotations,
   prepareDimensions,
   prepareTexts,
   readableAngle,
+  stripTints,
   type AnnotationFilter,
 } from '../../src/app/annotations';
 import { frameFor } from '../../src/app/overlay';
@@ -221,9 +223,13 @@ describe('배치', () => {
         const to = projectToScreen(f, textOut!)!;
         const l = Math.hypot(to[0] - at[0], to[1] - at[1]);
         const high = items[0]!.em[1] * mid!.px + 2;
-        // 띄움 쪽 화면 방향으로 글 상자 높이의 반(선을 따라서는 그대로), 글은 선을 끊지 않는다
-        expect(out!.x - mid!.x).toBeCloseTo((((to[0] - at[0]) / l) * high) / 2, 4);
-        expect(out!.y - mid!.y).toBeCloseTo((((to[1] - at[1]) / l) * high) / 2, 4);
+        // 띄움 쪽 화면 방향으로 글 상자 높이의 반(선을 따라서는 그대로), 글은 선을 끊지 않는다.
+        // 554차: 글의 아래쪽(글 머리가 선을 봄)으로 놓이면 글 크기의 0.2배 더 — 전에는 글자 머리가 선에 닿았다
+        const r = (mid!.angle * Math.PI) / 180;
+        const below = ((to[0] - at[0]) * Math.sin(r) - (to[1] - at[1]) * Math.cos(r)) / l < -1e-6;
+        const far = high / 2 + (below ? 0.2 * mid!.px : 0);
+        expect(out!.x - mid!.x).toBeCloseTo(((to[0] - at[0]) / l) * far, 4);
+        expect(out!.y - mid!.y).toBeCloseTo(((to[1] - at[1]) / l) * far, 4);
         expect([mid!.gap === undefined, out!.gap]).toEqual([false, undefined]);
       }
   });
@@ -291,6 +297,91 @@ describe('배치', () => {
     expect(el.classList.contains('is-cut')).toBe(false);
     expect(l.el.style.getPropertyValue('--anno-bg')).toBe('');
     l.dispose();
+  });
+
+  /** 화면 그림 조각(칠하기 함수가 화소마다 색을 준다) */
+  const pixels = (x0: number, y0: number, width: number, height: number, at: (x: number, y: number) => number[]) => {
+    const data = new Uint8ClampedArray(4 * width * height);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.set(at(x + x0, y + y0), 4 * (y * width + x));
+    return { data, x0, y0, width, height };
+  };
+
+  it('554차: 끊는 토막은 선 바로 옆 그림의 색 — 선 자체와 옆을 지나는 가는 선은 섞이지 않고, 색이 바뀌는 자리는 선 방향 차례로', () => {
+    // 왼쪽 절반 벽(빨강), 오른쪽 절반 하늘(파랑). y = 50에 검은 치수선, x = 30에 검은 모서리
+    const px = pixels(0, 0, 100, 100, (x, y) => (Math.abs(y - 50) <= 1 || x === 30 ? [0, 0, 0, 255] : x < 50 ? [150, 70, 60, 255] : [170, 200, 240, 255]));
+    const [t] = stripTints(px, [{ x: 50, y: 50, w: 60, angle: 0 }]);
+    expect(t).toHaveLength(5);
+    expect([t![0], t![1], t![3], t![4]]).toEqual(['rgb(150, 70, 60)', 'rgb(150, 70, 60)', 'rgb(170, 200, 240)', 'rgb(170, 200, 240)']);
+    // 세로 선(90°): 같은 그림을 돌려 읽어도 선 옆의 색
+    const tall = pixels(20, 10, 60, 90, (x) => (Math.abs(x - 50) <= 1 ? [0, 0, 0, 255] : [90, 130, 80, 255]));
+    expect(stripTints(tall, [{ x: 50, y: 50, w: 40, angle: 90 }, { x: 50, y: 50, w: 40, angle: -90 }])).toEqual([Array(5).fill('rgb(90, 130, 80)'), Array(5).fill('rgb(90, 130, 80)')]);
+    // 그림 밖·읽지 못한(빈) 그림은 고르지 않는다. 투명 배경 저장은 비치는 만큼 그대로
+    expect(stripTints(tall, [{ x: 500, y: 50, w: 40, angle: 0 }])).toEqual([null]);
+    const blank = pixels(0, 0, 60, 60, () => [0, 0, 0, 0]);
+    expect(stripTints(blank, [{ x: 30, y: 30, w: 20, angle: 0 }])).toEqual([null]);
+    expect(stripTints(blank, [{ x: 30, y: 30, w: 20, angle: 0 }], true)).toEqual([Array(5).fill('rgba(0, 0, 0, 0)')]);
+  });
+
+  it('554차: 토막의 화면 자리 — 라벨과 함께 돈다', () => {
+    const p = { item: 0, x: 100, y: 200, align: 'center' as const, angle: 90, px: 12, box: { x: 0, y: 0, w: 1, h: 1 }, crowded: false };
+    const s = gapStrip(p, { x: 10, y: 0, w: 30, angle: -30 });
+    expect([s.x, s.y, s.w, s.angle].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([100, 210, 30, 60]);
+  });
+
+  it('554차: 카메라가 멈추면 3D 그림을 한 번 다시 그려 토막 색을 고르고, 카메라·바탕·강조가 바뀔 때만 다시 고른다', () => {
+    vi.useFakeTimers();
+    const wall = [150, 70, 60, 255];
+    const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ({
+      drawImage: () => undefined,
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: pixels(0, 0, w, h, () => wall).data }),
+    })) as never);
+    try {
+      const labels = document.createElement('div');
+      const l = new AnnotationLabels({ labels, set: () => undefined, invalidate: () => undefined } as never);
+      const textures = { count: 0, ready: 0, failed: 0, missing: 0 };
+      const view = { canvas: document.createElement('canvas'), renderNow: vi.fn(), stats: { textures } };
+      l.setOcclusion(() => false);
+      l.setPicture(view);
+      l.setData([], [dim({ direction: [1, 0, 0], value: 400 })], 'mm');
+      l.setGround('#ffffff');
+      const band = (): string => labels.querySelector<HTMLElement>('.anno-label')!.style.getPropertyValue('--cut-bg');
+      const settle = (f = top): void => {
+        l.paint(f);
+        vi.advanceTimersByTime(OCCLUSION_SETTLE_MS + 1);
+        l.paint(f);
+      };
+      l.paint(top);
+      expect([band(), view.renderNow.mock.calls.length], '움직이는 동안은 바탕 색').toEqual(['', 0]);
+      settle();
+      expect(band()).toContain('rgb(150, 70, 60)');
+      expect(l.placements[0]!.gap!.tint).toHaveLength(5);
+      l.paint(top);
+      l.paint(top);
+      expect(view.renderNow, '멈춘 채 다시 그려도 한 번').toHaveBeenCalledTimes(1);
+      // 고른 것 강조·빛이 바뀌면(retint) 다시, 옮긴 카메라는 멈춘 뒤 다시
+      wall[0] = 40;
+      l.retint();
+      l.paint(top);
+      expect(band()).toContain('rgb(40, 70, 60)');
+      settle(frameFor({ ...TOP, target: [5, 0, 0] }, 800, 600));
+      expect(view.renderNow).toHaveBeenCalledTimes(3);
+      // 무늬를 푸는 중이면 다 풀릴 때까지 다시 고르고, 끝없이 되풀이하지 않는다
+      Object.assign(textures, { count: 2, ready: 1 });
+      l.retint();
+      const n = view.renderNow.mock.calls.length;
+      for (let i = 0; i < 40; i++) settle(frameFor({ ...TOP, target: [5, 0, 0] }, 800, 600));
+      expect(view.renderNow.mock.calls.length - n).toBeGreaterThan(1);
+      expect(view.renderNow.mock.calls.length - n).toBeLessThan(30);
+      // 끊는 글이 없으면 다시 그리지 않는다
+      l.setData([], [dim({ direction: [1, 0, 0], value: 5 })], 'mm');
+      const m = view.renderNow.mock.calls.length;
+      settle();
+      expect(view.renderNow).toHaveBeenCalledTimes(m);
+      l.dispose();
+    } finally {
+      get.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('겹치면 먼저 놓인 것을 남긴다(숨김·흐림·끔), 한도에서 멈춘다', () => {

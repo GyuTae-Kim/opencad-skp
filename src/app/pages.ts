@@ -99,6 +99,8 @@ export function sameSkpCamera(a: SkpCameraMeta | null | undefined, b: SkpCameraM
 export interface SceneFit {
   /** 장면이 만들어진 종횡비 */
   ref: number;
+  /** 파일이 고정한 종횡비인지(554차 — 어떤 화면에서도 그 틀의 가로를 모두 보인다. 아니면 세로 화면에서만) */
+  fixed?: true;
   /** 넓힌 배율(1 = 그대로) */
   scale: number;
   /** 장면의 원래 세로 시야각(라디안, 원근) */
@@ -111,7 +113,7 @@ export interface SceneFit {
 /** 같은 장면 맞춤인지(배율·시야각만 다르면 같은 것 — 휴대폰을 돌려 다시 맞춘 것) */
 export function sameSceneFit(a: SceneFit | null, b: SceneFit | null): boolean {
   if (!a || !b) return a === b;
-  return a.projection === b.projection && Math.abs(a.baseFovY - b.baseFovY) < 1e-12 && Math.abs(a.ref - b.ref) < 1e-12;
+  return a.projection === b.projection && Math.abs(a.baseFovY - b.baseFovY) < 1e-12 && Math.abs(a.ref - b.ref) < 1e-12 && !a.fixed === !b.fixed;
 }
 
 /**

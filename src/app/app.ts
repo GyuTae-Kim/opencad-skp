@@ -446,6 +446,8 @@ export class SkpViewerApp implements PanelHost {
   /** 앱이 시작한 카메라 움직임(코어 flyTo — 54차)의 차례 번호(끊긴 앞 움직임의 끝 알림을 거른다)와 옮기는 중인지 */
   private flight = 0;
   private flying = false;
+  /** 장면으로 옮기는 중이면 떠난 카메라의 시야각과 맞춤을 뺀 시야각(554차 — 멈추면 pausedFit으로 사이의 맞춤을 만든다) */
+  private flightFrom: { fovY: number; base: number } | null = null;
   /** 옮기는 중인 카메라 움직임이 끝나면 부를 것(그만둘 때도 부른다 — 보기 기록이 '옮기는 중'에 머물지 않게). 끝 자리에 닿았는지를 준다(540차) */
   private camAnimDone: ((reached: boolean) => void) | null = null;
   /** 장면 카메라를 지금 3D 보기 종횡비에 맞춘 상태(세로 화면이면 장면의 가로 범위를 지키게 넓힘 — 휴대폰을 돌리면 다시 맞춘다) */
@@ -1801,6 +1803,7 @@ export class SkpViewerApp implements PanelHost {
       if (annotating) {
         this.labels = new annotating.AnnotationLabels(this.overlay);
         this.labels.setOcclusion((p, x, y, f) => this.labelOccluded(p, x, y, f));
+        this.labels.setPicture(v);
       }
       // 치수·지시선 끝 표시는 조각을 받는 대로(45차 — 첫 화면 조각에서 뺐다. 받은 뒤 지금 문서의 표시를 넣고 다시 그린다)
       const ov = this.overlay;
@@ -2200,6 +2203,7 @@ export class SkpViewerApp implements PanelHost {
     v.highlightRanges(selectionRanges(d, sel));
     const seg = selectionSegments(d, sel, (item) => v.isVisible(this.itemId(item)), this.hiddenRanges);
     v.setHighlightSegments(seg?.positions ?? null, seg?.origin ? { width: 3, hidden: 0.25, origin: seg.origin } : { width: 3, hidden: 0.25 });
+    this.labels?.retint();
   }
 
   private itemId(item: number): string {
@@ -2341,6 +2345,9 @@ export class SkpViewerApp implements PanelHost {
       const v = this.viewer;
       if (v) v.setCamera(v.getCamera());
       this.syncTwoPoint();
+      if (v && this.sceneFit && this.flightFrom) this.sceneFit = sceneCamera!.pausedFit(v.getCamera(), this.sceneFit, this.flightFrom);
+      this.flightFrom = null;
+      this.refitNow();
     }
     const done = this.camAnimDone;
     this.camAnimDone = null;
@@ -2367,12 +2374,16 @@ export class SkpViewerApp implements PanelHost {
       this.syncTwoPoint();
       this.camAnimDone = null;
       done?.(reached);
-      // 옮기는 동안 휴대폰을 돌렸으면 다 옮긴 뒤 다시 맞춘다
-      if (this.refitLater) {
-        this.refitLater = false;
-        this.refitScene();
-      }
+      this.flightFrom = null;
+      this.refitNow();
     });
+  }
+
+  /** 옮기는 동안 휴대폰을 돌렸으면 다 옮긴 뒤(554차: 옮기다 멈춘 뒤에도) 다시 맞춘다 */
+  private refitNow(): void {
+    if (!this.refitLater) return;
+    this.refitLater = false;
+    this.refitScene();
   }
 
   /**
@@ -2515,6 +2526,8 @@ export class SkpViewerApp implements PanelHost {
     if (!d || !v || !page) return 0;
     // 사용자가 장면을 고르면 재생을 멈춘다
     if (!fromSlideshow) this.stopSlideshow();
+    // 앞 움직임의 끝 알림(syncTwoPoint)과 멈춘 자리의 맞춤(554차)을 먼저 끝낸다 — 아래에서 읽는 지금 시야각이 그 맞춤의 것이다
+    if (page.camera) this.stopCameraAnim();
     const plan = sceneCamera!.pagePlan(page, { sectionPlanes: d.sectionPlanesRaw, cuts: d.cuts, viewerFovY: this.sceneBaseFov(v), viewAspect: this.viewAspect(v) });
     if (plan.hiddenTags) d.hiddenTags = new Set([...plan.hiddenTags].filter((t) => d.tags.some((x) => x.name === t)));
     // 장면이 숨긴 태그 폴더(안쪽 태그는 tagHidden이 폴더로 숨긴다 — 목록에 없는 폴더는 보인다)
@@ -2586,20 +2599,20 @@ export class SkpViewerApp implements PanelHost {
     this.refreshItemVisibility();
     if (plan.camera) {
       const to = plan.camera;
+      const from = { fovY: v.getCamera().fovY, base: this.sceneBaseFov(v) };
       this.sceneFit = plan.fit;
       this.userMoved = true;
       // 평행·원근도 장면을 따른다(도구 막대도 맞춘다)
       this.projection = to.projection;
       // 장면 카메라가 2점 투시면(앙각 0 + 렌즈 이동) 다 옮긴 뒤 2점 투시로 둔다
       if (this.walking) this.setWalk(false);
-      // 앞 움직임의 끝 알림(syncTwoPoint)을 먼저 끝내고 끈다
-      this.stopCameraAnim();
       this.twoPointOn = false;
       // 539차: 파일의 전환 시간 그대로(전에는 4초에서 잘라 10초짜리 느린 장면 이동이 4초에 끝났다 — 코어 flyTo가 60초에서 자르는 것만 남는다)
       this.animateCamera(to, plan.seconds * 1000, (reached) => {
         if (reached) this.pageShort = false;
         this.refreshToolbar();
       });
+      this.flightFrom = from;
     }
     this.renderSceneTabs();
     this.panel.rerender();
@@ -3349,6 +3362,7 @@ export class SkpViewerApp implements PanelHost {
     const s = this.activeShadow;
     v.setLighting(d && (this.shadowsOn || L.usesSun(s)) ? L.lightingForShadow(L.shadowOrDefault(s), this.shadowsOn) : null);
     v.setFog(d && this.fogOn ? L.fogFor(this.fogStyle, d.scene.bounds) : null);
+    this.labels?.retint();
   }
 
   /** 외곽선(스타일 "윤곽선" — 코어 화면 공간 외곽선). 굵기는 스타일 굵기, 스타일에 없으면 기본 굵기 */
