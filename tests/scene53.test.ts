@@ -134,6 +134,9 @@ describe('정의 준비 모서리 묶음 — 갈래·태그 구간마다 한 번
         E.material[i] = r() < 0.5 ? Math.floor(r() * 5) : NaN;
         E.curve[i] = r() < 0.2 ? Math.floor(r() * 4) : -1;
       }
+      // 546차: 곡선 번호는 차례 × 2, 원·호면 + 1(LineBatch.curve)
+      ents.curves = (['arc', 'polygon', 'circle', 'curve'] as const).map((kind) => ({ kind, edges: [] }));
+      const curveOf = (c: number): number => (c < 0 ? -1 : 2 * c + (c % 2 ? 0 : 1));
       for (const extras of [false, true]) {
         const p = prepare(ents, 2, { failed: 0 }, extras, false, undefined, null, true);
         // 기대값: 모서리 차례대로 (갈래, 태그 열쇠) 묶음을 처음 나온 차례로 모은다(기본 태그 2와 없음은 -1)
@@ -149,7 +152,7 @@ describe('정의 준비 모서리 묶음 — 갈래·태그 구간마다 한 번
           const a = 3 * E.a[i]!;
           const b = 3 * E.b[i]!;
           g.pos.push(...ents.points.subarray(a, a + 3), ...ents.points.subarray(b, b + 3));
-          g.curve.push(E.curve[i]!);
+          g.curve.push(curveOf(E.curve[i]!));
           if (E.curve[i]! >= 0) g.anyCurve = true;
           g.mat.push(E.material[i]!);
         }
