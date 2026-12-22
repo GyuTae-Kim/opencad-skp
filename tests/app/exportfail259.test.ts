@@ -40,8 +40,9 @@ const SITES: Record<string, number> = {
   'app/clipboard.ts': 2,
   // 문서 그림 주소를 만들다 던지면 만든 주소 풀기(259차)
   'app/doc.ts': 1,
+  // 561차 +2: 축척이 있는 인쇄의 코어 toBlob(renderPaper — 던지거나 거절하면 같은 catch)과 한 쪽 캔버스 toBlob(null이면 Error)
   // 코어 toBlob·덧그림 SVG 주소 만들기·풀기·캔버스 toBlob·공유 되는지·내려받기 주소·이름·풀기·인쇄 주소·풀기·공유
-  'app/exporter.ts': 11,
+  'app/exporter.ts': 13,
   // 559차 3D 파일 저장 창: 공유 되는지·공유(거부 AbortError는 조용히, 그 밖은 알림 — 닫은 창이면 알리지 않음)
   'app/exportmesh.ts': 2,
   // 견본 주소 만들기 되는지·만들기·앞 주소 풀기

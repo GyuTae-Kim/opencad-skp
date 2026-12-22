@@ -174,6 +174,8 @@ const ORDER: [string, Order, string][] = [
   ['.measure-flash { position: absolute }', '알림 영역 관례', 'role=status 잠깐 알림(글만)'],
   ['.update-bar { position: absolute }', '알림 영역 관례', 'role=status 새 판 알림'],
   ['.sc-backdrop { position: fixed }', '통과', '모달 — 뒤 칸 inert, 열면 초점이 닫기 버튼'],
+  // 561차
+  ['.cmp-row small { grid-column: 2 / -1 }', '통과', '견주기 목록 줄 — 견본 → 무엇이 → 이름 → 바뀐 값(아래 줄 둘째 칸부터), 같은 차례'],
   ['@media (pointer: coarse) .trow .twisty::after { position: absolute }', '꾸밈', '누르는 표적 넓힘'],
   [
     '@media (pointer: coarse) .titlebar .tbtn::after, .language-trigger::after, .toolbar .tbtn::after, .vcb-btn::after, .scene-play::after, .mb-btn::after { position: absolute }',
@@ -259,12 +261,12 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
     const ts = grep(TS_CSS);
     expect(counts(ts)).toEqual(counts(TS_AT));
     for (const [f, rows] of Object.entries(TS_AT)) rows.forEach(([re], i) => expect(ts[f]?.[i], `${f} ${i + 1}`).toMatch(re));
-    // 셈: styles.css 38 = 통과 25(323차 건너뛰기 링크 38번, 560차 낮은 화면의 저장 창 24~30번) · 실패 0 · 셈 밖 13(알림 영역 관례 3·꾸밈 4·3D 덧그림 6 — 553차 치수선 토막 20번, 555차 장면 틀 띠 13번), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
+    // 셈: styles.css 39 = 통과 26(561차 견주기 줄 36번, 323차 건너뛰기 링크 39번, 560차 낮은 화면의 저장 창 24~30번) · 실패 0 · 셈 밖 13(알림 영역 관례 3·꾸밈 4·3D 덧그림 6 — 553차 치수선 토막 20번, 555차 장면 틀 띠 13번), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
     const n = (o: Order): number[] => ORDER.flatMap(([, v], i) => (v === o ? [i + 1] : []));
     expect([n('통과'), n('알림 영역 관례'), n('꾸밈'), n('3D 덧그림'), n('보이지 않음')]).toEqual([
-      [1, 2, 3, 5, 6, 7, 9, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 35, 38],
+      [1, 2, 3, 5, 6, 7, 9, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 35, 36, 39],
       [4, 33, 34],
-      [8, 14, 36, 37],
+      [8, 14, 37, 38],
       [10, 11, 12, 13, 19, 20],
       [],
     ]);

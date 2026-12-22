@@ -156,6 +156,8 @@ const FLOAT: Readonly<Record<string, Float>> = {
   '.anno-label.is-cut::before': { row: 33, verdict: 'partial', what: '치수 글 뒤 선 토막(4px) — 캔버스', why: '누르기 통과(글 층 안)' },
   // 555차: 종횡비를 고정한 장면의 틀 밖 띠 — 3D 보기 칸 안, 큐브 바로 아래 층
   '.scene-frame': { row: 34, verdict: 'partial', what: '고정 종횡비 장면의 틀 밖 띠(반투명) — 캔버스', why: '35% 띠라 초점 테두리가 비침, 누르기 통과' },
+  // 561차: 견주기 탭의 오가는 줄 — 넓은 창에서만 붙고, 목록 줄은 그 높이만큼 내려와 멈춘다(아래 단언). 세부가 창의 1/3보다 크면 붙이지 않음
+  '(min-width: 760px) and (min-height: 600px) | .cmp-nav': { row: 35, verdict: 'partial', what: '견주기 탭의 차이 오가는 줄 — 그 아래 목록 줄', why: '줄의 scroll-margin-top = 붙은 높이라 초점 든 줄이 그 밑에 멈추지 않음' },
 };
 
 // ───────────────────────── 3D 보기 칸(app.ts 차례) ─────────────────────────
@@ -265,13 +267,16 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
     expect(keys.filter((k) => !(k in FLOAT)).sort()).toEqual([]);
     expect(Object.keys(FLOAT).filter((k) => !keys.includes(k)).sort()).toEqual([]);
     // sticky 머리·띠는 없다(굴리는 칸 안에서 초점 칸을 덮는 칸이 없음 — 184차)
-    expect(RULES.filter((r) => /position:\s*sticky/.test(r.body)).map(key)).toEqual([]);
-    // 줄 번호 1~31(progress.md 표)과 323차 32(건너뛰기 링크)·553차 33(치수선 토막)·555차 34(장면 틀 띠), 판정 여섯 꼴의 셈
-    expect(Object.values(FLOAT).map((f) => f.row)).toEqual(Array.from({ length: 34 }, (_, i) => i + 1));
+    // 561차: 하나 — 견주기 탭의 오가는 줄. 붙은 높이(--cmp-nav — compareview.ts가 잼)만큼 목록 줄이 내려와 멈추고, 높으면 붙지 않는다
+    expect(RULES.filter((r) => /position:\s*sticky/.test(r.body)).map(key)).toEqual(['(min-width: 760px) and (min-height: 600px) | .cmp-nav']);
+    expect(RULES.filter((r) => /scroll-margin-top:\s*var\(--cmp-nav/.test(r.body)).map(key)).toEqual(['(min-width: 760px) and (min-height: 600px) | .cmp-row']);
+    expect(RULES.filter((r) => /position:\s*static/.test(r.body)).map(key)).toContain('(min-width: 760px) and (min-height: 600px) | .cmp-nav.is-tall');
+    // 줄 번호 1~31(progress.md 표)과 323차 32(건너뛰기 링크)·553차 33(치수선 토막)·555차 34(장면 틀 띠)·561차 35(견주기 탭의 오가는 줄), 판정 여섯 꼴의 셈
+    expect(Object.values(FLOAT).map((f) => f.row)).toEqual(Array.from({ length: 35 }, (_, i) => i + 1));
     const by = (v: Verdict): number[] => Object.values(FLOAT).filter((f) => f.verdict === v).map((f) => f.row);
     expect([by('none'), by('partial'), by('exempt'), by('whole-fixed'), by('whole-left'), by('fix')]).toEqual([
       [1, 5, 13, 20, 28, 29, 32],
-      [7, 8, 9, 10, 11, 12, 15, 17, 18, 19, 25, 33, 34],
+      [7, 8, 9, 10, 11, 12, 15, 17, 18, 19, 25, 33, 34, 35],
       [4, 6, 21, 27],
       [3, 14, 16, 22, 23, 24, 26],
       [2],

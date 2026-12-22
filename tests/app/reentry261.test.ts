@@ -56,7 +56,7 @@ describe('261차: 연타·재진입 자리(소스 글)', () => {
     // 그림 저장 상자: 그리는 동안 다른 버튼·다시 연 상자의 버튼은 거절, 그리는 사이 닫은 상자의 그림은 내보내지 않음, 깃발은 finally에서 풂
     const ex = read('app/exporter.ts');
     expect(ex).toMatch(/if \(!c \|\| this\.busy\) return;\n\s*const own = this\.el;\n/);
-    expect(ex).toMatch(/const blob = made \?\? \(await renderExport\([^\n]*\n(?:\s*\/\/.*\n)*\s*if \(this\.el !== own\) return;\n/);
+    expect(ex).toMatch(/const blob = paper \? await renderPaper\([^\n]*\) : made \?\? \(await renderExport\([^\n]*\n(?:\s*\/\/.*\n)*\s*if \(this\.el !== own\) return;\n/);
     expect(ex).toMatch(/\} finally \{\n\s*this\.busy = false;\n\s*btn\.disabled = false;\n/);
     // 다시 주기 차례: fill·start마다 오르고, apply는 제 차례일 때만 몫을 끝낸다
     const rel = read('app/release.ts');

@@ -152,7 +152,7 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
     expect(noticeFree(box, 'error', false)).toBe(false);
   });
 
-  it('앱: 규칙은 showNotice 한 자리 — 가벼운 글은 일곱(복사 결과·2점 투시 거절·문맥 안내 info·292차 안내 기억 못 함 warn·293차 여러 파일 놓기 info·유입 ④-1 링크 복사 결과·508차 꺼진 태그의 분리 info)만 light로 부르고, 문맥 안내는 띄웠을 때만 쥔다(남의 경고를 쥐면 거둘 때 그것을 닫음)', () => {
+  it('앱: 규칙은 showNotice 한 자리 — 가벼운 글은 여덟(561차 다른 탭에서 끝난 견주기 결과 info·복사 결과·2점 투시 거절·문맥 안내 info·292차 안내 기억 못 함 warn·293차 여러 파일 놓기 info·유입 ④-1 링크 복사 결과·508차 꺼진 태그의 분리 info)만 light로 부르고, 문맥 안내는 띄웠을 때만 쥔다(남의 경고를 쥐면 거둘 때 그것을 닫음)', () => {
     const app = readFileSync(resolve(__dirname, '../../src/app/app.ts'), 'utf8');
     const show = app.slice(app.indexOf('  private showNotice('), app.indexOf('  /** 알림 제목·글을 지금 언어로'));
     // light면 154차 판정(비었거나 info거나 앞 가벼운 글)일 때만 띄우고 띄웠는지 돌려준다. 무거운 글은 지금처럼 늘 띄운다.
@@ -178,10 +178,11 @@ describe('159차: 한 칸 알림 상자의 가벼운 글(복사 결과·2점 투
     // (527차 −1: 「파일이 너무 큽니다」 — 크기로 거절하지 않게 되어 뺌, light 셈 그대로)
     // (558차 +1: 컴포넌트 목록 CSV를 저장하지 못함 — 사용자가 누른 일의 결과라 무거운 글, light 셈 그대로)
     // (559차 +1: 3D 파일을 저장하지 못함 — 사용자가 누른 일의 결과라 무거운 글, light 셈 그대로)
-    expect(app.match(/this\.showNotice\(/g)).toHaveLength(27);
+    // (561차 +1: 앞 판과 견주기가 다른 탭이나 닫은 패널에서 끝남 — 끝났다는 안내는 가벼운 글, 견주지 못함은 무거운 글)
+    expect(app.match(/this\.showNotice\(/g)).toHaveLength(28);
     // (252차: 언어 사전이면 이름 조각의 언어 — 넷째 인자가 언어 코드, WCAG 3.1.2. 313차: 글 칸은 연결이 끊겼으면 그 까닭 — offlineText, 연결됐으면 전처럼 빈 글)
     expect(app).toMatch(/\n {4}this\.showNotice\('error', loadFailText\(name, key === name \? undefined : key\), offlineText\(\)\);\n/);
-    expect(app.match(/this\.showNotice\([^\n]*, (?:true|kind === 'info')\)/g)).toHaveLength(7);
+    expect(app.match(/this\.showNotice\([^\n]*, (?:true|kind === 'info')\)/g)).toHaveLength(8);
     expect(app).toMatch(/this\.showNotice\(ok \? 'info' : 'error', ok \? '링크를 복사했습니다' : '링크를 복사하지 못했습니다', '', true\)/);
     // 526차: 여러 파일 안내는 onlyFirst 한 자리(끌어 놓기·설치 앱·넣은 화면·홈 화면 앱 공유 받기 — light 셈 그대로)
     expect(app).toMatch(/this\.showNotice\('info', mix`놓은 파일 \$\{fmtCount\(n\)\}개 가운데 "\$\{fileText\(name\)\}"만 열었습니다`, '', true\)/);

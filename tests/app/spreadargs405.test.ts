@@ -61,6 +61,7 @@ describe('405차 — 파일 크기 배열의 펼침 인자', () => {
       ['src/index.ts', 'warnings.push(...model.warnings)', '해석 경고는 Map<글, 수>로 거른 글 가짓수(model.ts·mfcmodel.ts)'],
       ['src/index.ts', 'warnings.push(...parts.warnings)', '장면 짓기 경고는 가짓수마다 한 줄'],
       ['src/app/infotab.ts', 'Math.max(...size)', '크기 3'],
+      ['src/app/compareview.ts', 'Math.max(...all.max.map((m, i) => m - all.min[i]!))', '모형 상자의 세 변(561차)'],
       ['src/convert/glbjob.ts', 'Math.max(...bmps.map((b) => b?.width ?? 0))', '거칠기·금속 그림 둘(559차)'],
       ['src/convert/glbjob.ts', 'Math.max(...bmps.map((b) => b?.height ?? 0))', '거칠기·금속 그림 둘(559차)'],
       ['src/convert/cut.ts', 'if (!split) out.push(...t)', '삼각형 하나의 꼭짓점 번호 셋(560차)'],

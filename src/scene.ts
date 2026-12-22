@@ -1460,8 +1460,8 @@ export interface SceneParts {
   revealBacks?: Record<string, string>;
 }
 
-/** 넓이 우선으로 모은 나무(펼치기 전) */
-interface TreeBuild {
+/** 넓이 우선으로 모은 나무(펼치기 전). 561차: 앞 판과 견주기(compare.ts)가 같은 노드 차례를 쓰려고 내보낸다 */
+export interface TreeBuild {
   n: number;
   parent: number[];
   depth: number[];
@@ -1474,6 +1474,79 @@ interface TreeBuild {
   rootCount: number;
   listedDepth: number;
   unlisted: boolean;
+}
+
+/** 펼칠 자식 인스턴스(emit과 같은 거르기·차례). anc: 조상(자기 포함) 요소 묶음 */
+function childrenOf(model: SkpModel, ents: SkpEntities, anc: Set<SkpEntities>, depth: number, extras: boolean): { inst: SkpInstance; ents: SkpEntities }[] {
+  const out: { inst: SkpInstance; ents: SkpEntities }[] = [];
+  if (depth >= MAX_DEPTH) return out;
+  for (const inst of ents.instances) {
+    if (inst.flags & FLAG_HIDDEN && !extras) continue;
+    const def = model.definitions.get(inst.definition);
+    if (!def || anc.has(def.entities)) continue;
+    out.push({ inst, ents: def.entities });
+  }
+  return out;
+}
+
+/** 모형 → 나무(노드가 없으면 n = 0). meta.tree의 노드 차례가 이것이다 */
+export function modelTree(model: SkpModel, extras: boolean, maxNodes = MAX_TREE_NODES): TreeBuild {
+  const t: TreeBuild = {
+    n: 0,
+    parent: [],
+    depth: [],
+    inst: [],
+    ents: [],
+    hidden: [],
+    firstChild: [],
+    childCount: [],
+    more: [],
+    rootCount: 0,
+    listedDepth: 0,
+    unlisted: false,
+  };
+  const ancOf = (i: number): Set<SkpEntities> => {
+    const s = new Set<SkpEntities>([model.root]);
+    for (let k = i; k >= 0; k = t.parent[k]!) s.add(t.ents[k]!);
+    return s;
+  };
+  let level: number[] = [-1];
+  for (let d = 0; level.length; d++) {
+    const next: { p: number; inst: SkpInstance; ents: SkpEntities }[] = [];
+    const kids = new Map<number, number>();
+    for (const p of level) {
+      const ents = p < 0 ? model.root : t.ents[p]!;
+      const ch = childrenOf(model, ents, ancOf(p), d, extras);
+      kids.set(p, ch.length);
+      for (const c of ch) next.push({ p, inst: c.inst, ents: c.ents });
+    }
+    if (!next.length) break;
+    if (t.n + next.length > maxNodes) {
+      t.unlisted = true;
+      for (const p of level) if (p >= 0 && (kids.get(p) ?? 0) > 0) t.more[p] = true;
+      break;
+    }
+    const added: number[] = [];
+    for (const c of next) {
+      const i = t.n++;
+      t.parent.push(c.p);
+      t.depth.push(d + 1);
+      t.inst.push(c.inst);
+      t.ents.push(c.ents);
+      t.hidden.push((c.p >= 0 && t.hidden[c.p]!) || (c.inst.flags & FLAG_HIDDEN) !== 0);
+      t.firstChild.push(-1);
+      t.childCount.push(0);
+      t.more.push(false);
+      if (c.p >= 0) {
+        if (t.firstChild[c.p]! < 0) t.firstChild[c.p] = i;
+        t.childCount[c.p]!++;
+      } else t.rootCount++;
+      added.push(i);
+    }
+    t.listedDepth = d + 1;
+    level = added;
+  }
+  return t;
 }
 
 /**
@@ -1583,19 +1656,6 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     model.layers.get(id) ?? (model.defaultLayer !== undefined ? model.layers.get(model.defaultLayer) : undefined) ?? 'Layer0';
   const defaultTagName = (model.defaultLayer !== undefined ? model.layers.get(model.defaultLayer) : undefined) ?? 'Layer0';
 
-  /** 펼칠 자식 인스턴스(emit과 같은 거르기·차례). anc: 조상(자기 포함) 요소 묶음 */
-  const validChildren = (ents: SkpEntities, anc: Set<SkpEntities>, depth: number): { inst: SkpInstance; ents: SkpEntities }[] => {
-    const out: { inst: SkpInstance; ents: SkpEntities }[] = [];
-    if (depth >= MAX_DEPTH) return out;
-    for (const inst of ents.instances) {
-      if (inst.flags & FLAG_HIDDEN && !extras) continue;
-      const def = model.definitions.get(inst.definition);
-      if (!def || anc.has(def.entities)) continue;
-      out.push({ inst, ents: def.entities });
-    }
-    return out;
-  };
-
   // 진행 어림용 전체 배치 수(정의마다 한 번 세어 곱한다, 순환은 0으로). 528차: 배치 한도는 형상 없이 이어진 배치만 세므로 전체 수를 그 한도로 줄이지 않는다
   // (기하급수로 불어나는 수는 안전한 정수에서 멈춤 — 그런 파일은 진행이 거의 0에 머물다 끝난다)
   if (opts.onProgress) {
@@ -1623,63 +1683,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   let tb: TreeBuild | null = null;
   let visibleTop = 0;
   if (opts.outline) {
-    for (const c of validChildren(model.root, new Set([model.root]), 0)) if (!(c.inst.flags & FLAG_HIDDEN)) visibleTop++;
-    const maxNodes = opts.maxTreeNodes ?? MAX_TREE_NODES;
-    const t: TreeBuild = {
-      n: 0,
-      parent: [],
-      depth: [],
-      inst: [],
-      ents: [],
-      hidden: [],
-      firstChild: [],
-      childCount: [],
-      more: [],
-      rootCount: 0,
-      listedDepth: 0,
-      unlisted: false,
-    };
-    const ancOf = (i: number): Set<SkpEntities> => {
-      const s = new Set<SkpEntities>([model.root]);
-      for (let k = i; k >= 0; k = t.parent[k]!) s.add(t.ents[k]!);
-      return s;
-    };
-    let level: number[] = [-1];
-    for (let d = 0; level.length; d++) {
-      const next: { p: number; inst: SkpInstance; ents: SkpEntities }[] = [];
-      const kids = new Map<number, number>();
-      for (const p of level) {
-        const ents = p < 0 ? model.root : t.ents[p]!;
-        const ch = validChildren(ents, ancOf(p), d);
-        kids.set(p, ch.length);
-        for (const c of ch) next.push({ p, inst: c.inst, ents: c.ents });
-      }
-      if (!next.length) break;
-      if (t.n + next.length > maxNodes) {
-        t.unlisted = true;
-        for (const p of level) if (p >= 0 && (kids.get(p) ?? 0) > 0) t.more[p] = true;
-        break;
-      }
-      const added: number[] = [];
-      for (const c of next) {
-        const i = t.n++;
-        t.parent.push(c.p);
-        t.depth.push(d + 1);
-        t.inst.push(c.inst);
-        t.ents.push(c.ents);
-        t.hidden.push((c.p >= 0 && t.hidden[c.p]!) || (c.inst.flags & FLAG_HIDDEN) !== 0);
-        t.firstChild.push(-1);
-        t.childCount.push(0);
-        t.more.push(false);
-        if (c.p >= 0) {
-          if (t.firstChild[c.p]! < 0) t.firstChild[c.p] = i;
-          t.childCount[c.p]!++;
-        } else t.rootCount++;
-        added.push(i);
-      }
-      t.listedDepth = d + 1;
-      level = added;
-    }
+    for (const c of childrenOf(model, model.root, new Set([model.root]), 0, extras)) if (!(c.inst.flags & FLAG_HIDDEN)) visibleTop++;
+    const t = modelTree(model, extras, opts.maxTreeNodes ?? MAX_TREE_NODES);
     if (t.n > 0) tb = t;
   }
 

@@ -86,6 +86,12 @@ const FIELD: Record<number, Row> = {
   21: { what: '3D 파일 저장 모서리 선', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const edgeBox = h\('input', \{ type: 'checkbox' \}\);$/ },
   // 560차: 켜진 단면이 있을 때만 보이는 칸
   22: { what: '3D 파일 저장 단면으로 자른 모양', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const cutBox = h\('input', \{ type: 'checkbox' \}\);$/ },
+  // 561차: 견줄 SKP 고르기, 견주기 탭의 보일 것, 그림 저장 창의 축척·직접 넣기·종이(묶음 이름표 「인쇄 크기」 + 칸마다 이름, 칸 안에 지금 값이 보임)
+  23: { what: '견줄 SKP 고르기(보이지 않음 — 단추가 부름)', kind: 'file', shown: null, a: null, out: '숨은 파일 고르기 — 「앞 판과 견주기…」 단추가 이름(고르면 뗌)', code: /^\s*const input = h\('input', \{ type: 'file', hidden: true, / },
+  24: { what: '견주기 탭 보일 것 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const cb = h\('input', \{ type: 'checkbox', 'aria-label': label \}\);$/ },
+  25: { what: '그림 저장 축척', kind: 'select', shown: '칸 곁 글', a: '통과', code: /^\s*private readonly scale = h\('select', / },
+  26: { what: '그림 저장 축척 직접 넣기', kind: 'text', shown: '칸 곁 글', a: '통과', format: '칸 안 처음 값(1:25)과 아래 알림 글의 꼴 예시', code: /^\s*private readonly own = h\('input', / },
+  27: { what: '그림 저장 종이', kind: 'select', shown: '칸 곁 글', a: '통과', code: /^\s*private readonly paper = h\('select', / },
 };
 
 /** src의 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
@@ -93,17 +99,19 @@ const FILES: Record<string, number[]> = {
   'app/app.ts': [1, 2, 3],
   'app/attrview.ts': [4],
   'app/clipboard.ts': [5],
+  'app/compareview.ts': [24],
   'app/exporter.ts': [6, 7],
   'app/exportmesh.ts': [20, 21, 22],
   'app/i18n.ts': [8, 9, 10],
-  'app/infotab.ts': [11, 12, 13, 14],
+  'app/infotab.ts': [23, 11, 12, 13, 14],
   'app/openurl.ts': [19],
   'app/panel.ts': [15, 16, 17],
+  'app/printscale.ts': [25, 26, 27],
   'app/vcb.ts': [18],
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 22 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 27 }, (_, i) => i + 1);
 /** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
 const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
@@ -143,12 +151,13 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     // 셈: 자리 18 = 셈 밖 6 + 판정 12 — (가) 통과 10(감싼 label 6·label for 1·칸 곁 글 3)·실패 1(둠)·고침 1, (나) 받는 꼴이 정해진 칸 1
     const rows = Object.entries(FIELD);
     const pick = (ok: (r: Row) => boolean): number[] => rows.filter(([, r]) => ok(r)).map(([n]) => Number(n));
-    expect(pick((r) => !!r.out)).toEqual([3, 4, 5, 8, 9, 10]);
+    expect(pick((r) => !!r.out)).toEqual([3, 4, 5, 8, 9, 10, 23]);
     // 유입 ④-1: 19(파일 주소 칸) — 통과·감싼 label·받는 꼴 안내 각 +1
     // 559차: 20·21(3D 파일 저장 창) — 통과·감싼 label 각 +2. 560차: 22(단면으로 자른 모양) +1
-    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], [1], [12]]);
-    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22], [12, 18], [11, 13, 14], [1]]);
-    expect(pick((r) => !!r.format)).toEqual([18, 19]);
+    // 561차: 23(견줄 SKP 고르기) — 셈 밖 +1. 24(견주기 탭 체크) — 통과·감싼 label +1. 25~27(인쇄 크기) — 통과·칸 곁 글 +3, 받는 꼴 안내 +1
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24], [12, 18], [11, 13, 14, 25, 26, 27], [1]]);
+    expect(pick((r) => !!r.format)).toEqual([18, 19, 26]);
     // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
     for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);
     expect(SITE.test(`h('label', { class: 'search-label', for: id }, find)`)).toBe(false);

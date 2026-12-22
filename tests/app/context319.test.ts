@@ -70,12 +70,19 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
     expect(c.bad, c.bad.join('\n')).toEqual([]);
   });
 
-  it('(마)·(라) 닫힌 select 0, 목록 이동(listKeys)은 초점만 옮기고 누르지 않는다, 장면 탭·패널 탭은 손으로 고르기(APG)', () => {
+  /**
+   * 561차: 그림 저장 창의 「축척」·「종이」(printscale.ts) — change는 그 창의 칸과 알림 글만 다시 셈하고 초점·카메라·문서를 바꾸지 않는다
+   * (거듭 와도 마지막 것만 남음, 인쇄는 단추로). 아래가 듣는 몸이 그것뿐인지 본다
+   */
+  const SELECTS = ['printscale.ts'];
+  it('(마)·(라) 닫힌 select 0(3.2.2로 판정한 둘 밖), 목록 이동(listKeys)은 초점만 옮기고 누르지 않는다, 장면 탭·패널 탭은 손으로 고르기(APG)', () => {
     const c = checker();
     for (const f of APP_FILES) {
       const s = read(`src/app/${f}`);
-      c.see(`src/app/${f}: select 칸(닫힌 select ↑↓가 change를 거듭 낼 수 있음 — 3.2.2 판정 뒤 표에)`, !/h\((['"`])select\1|HTMLSelectElement|createElement\((['"`])select\2/.test(s));
+      c.see(`src/app/${f}: select 칸(닫힌 select ↑↓가 change를 거듭 낼 수 있음 — 3.2.2 판정 뒤 표에)`, SELECTS.includes(f) || !/h\((['"`])select\1|HTMLSelectElement|createElement\((['"`])select\2/.test(s));
     }
+    const paper = read('src/app/printscale.ts');
+    for (const k of ['scale', 'paper']) c.see(`printscale.ts: ${k}의 change가 고른 값 적기·refresh 밖의 일을 함`, new RegExp(`\\b${k}\\.addEventListener\\('change', \\(\\) => \\{\\n\\s*choice\\.${k} = ${k}\\.value;\\n\\s*this\\.refresh\\(\\);\\n\\s*\\}\\);`).test(paper));
     c.see('index.html: select 칸', !/<select[\s>]/i.test(read('index.html')));
     const kbd = read('src/app/kbd.ts');
     const list = kbd.slice(kbd.indexOf('export function listKeys('), kbd.indexOf('export function toolbarKeys('));

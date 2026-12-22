@@ -71,6 +71,7 @@ const REORDERS = (n: string, v: string): boolean => n === 'order' || /-reverse/.
 /** styles.css 차례 규칙 표 — [규칙, 판정과 까닭] */
 const ORDER_RULES: [rule: string, why: string][] = [['@media (max-width: 400px) .recent-meta { grid-column: 2 }', '지킴 — 최근 문서 줄: 아이콘 → 이름 → 크기·시간(좁으면 이름 아래 줄 둘째 칸, 같은 차례)'],
   // 560차: 낮은 화면(휴대폰 가로)의 3D 파일 저장 창 두 칸 — 형식·모서리 선(왼쪽) → 담을 것·자르기(오른쪽) → 저장·공유(오른쪽 아래)로 DOM 차례 그대로
+  // 561차 줄은 표 끝
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > * { grid-column: 1 / -1 }', '지킴 — 제목·안내·진행 막대·상태 줄은 두 칸을 다 씀 — 위아래 차례 = DOM(안내 글만 단추 아래)'],
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-side { grid-column: 1 }', '지킴 — 형식·모서리 선이 왼쪽 — DOM에서도 먼저'],
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-side { grid-row: 2 / span 2 }', '지킴 — 같은 자리'],
@@ -78,6 +79,7 @@ const ORDER_RULES: [rule: string, why: string][] = [['@media (max-width: 400px) 
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-side + .ex-side { grid-row: 2 }', '지킴 — 같은 자리'],
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-acts { grid-column: 2 }', '지킴 — 저장·공유는 담을 것 아래 — Tab 차례도 그 다음'],
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-acts { grid-row: 3 }', '지킴 — 같은 자리'],
+  ['.cmp-row small { grid-column: 2 / -1 }', '지킴 — 견주기 목록 줄: 견본 → 무엇이 → 이름 → 바뀐 값(아래 줄 둘째 칸부터, 같은 차례 — 561차)'],
 ];
 
 type Band = '위' | '3D 보기' | '아래' | '덮개';

@@ -158,6 +158,7 @@ export class AnnotationMarks {
   private occKey = '';
   private lastKey = '';
   private occTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private judge: (() => void) | null = null;
   private drawn = 0;
   private disposed = false;
   readonly painter = (f: ViewFrame): void => this.paint(f);
@@ -242,7 +243,8 @@ export class AnnotationMarks {
 
   private scheduleOcclusion(f: ViewFrame, key: string): void {
     if (this.occTimer) clearTimeout(this.occTimer);
-    this.occTimer = setTimeout(() => {
+    this.judge = () => {
+      this.judge = null;
       this.occTimer = 0;
       if (this.disposed || !this.occlusion || this.lastKey !== key) return;
       const out = new Set<string>();
@@ -259,7 +261,15 @@ export class AnnotationMarks {
       this.occluded = out;
       this.occKey = key;
       this.host.invalidate();
-    }, OCCLUSION_SETTLE_MS);
+    };
+    this.occTimer = setTimeout(this.judge, OCCLUSION_SETTLE_MS);
+  }
+
+  /** 561차: 미룬 가림 판정을 지금 한다(annotations.ts settle과 같다) */
+  settle(): void {
+    if (!this.occTimer) return;
+    clearTimeout(this.occTimer);
+    this.judge?.();
   }
 
   paint(f: ViewFrame): void {

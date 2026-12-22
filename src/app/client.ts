@@ -9,11 +9,11 @@
  * 삼각형 파일(mesh — SKP STL 변환 쪽): 파일을 넘기면 워커가 앱 열기와 같은 길로 해석해 STL·OBJ·GLB 바이트만 돌려준다(장면·지문은 오지 않는다).
  * 취소·워커 멈춤·오류는 열기와 같은 길이다(보내기도 open과 한 길 — send).
  */
-import type { DeferNotice, MeshFormat, MeshRequest, MeshResult, MeshScope, ObjNames, ParseRequest, ParseResponse, ParseResult, PrintRequest } from './protocol';
+import type { CompareAnswer, CompareRequest, DeferNotice, MeshFormat, MeshRequest, MeshResult, MeshScope, ObjNames, ParseRequest, ParseResponse, ParseResult, PrintRequest } from './protocol';
 
 interface Pending {
-  /** 열기(open)는 ParseResult, 삼각형 파일(mesh)은 MeshResult */
-  resolve: (r: ParseResult & MeshResult) => void;
+  /** 열기(open)는 ParseResult, 삼각형 파일(mesh)은 MeshResult, 앞 판과 견주기(compare)는 CompareAnswer */
+  resolve: (r: ParseResult & MeshResult & CompareAnswer) => void;
   reject: (e: Error) => void;
   progress?: ((fraction: number, stage: string) => void) | undefined;
   /** 결과를 받은 뒤 지문을 기다린다(이때도 pending에 남는다) */
@@ -54,8 +54,13 @@ export class ParseClient {
     return this.send<MeshResult>({ type: 'mesh', name, file, format, ...(names ? { names } : {}), ...(scope ? { scope } : {}), ...(edges ? { edges } : {}) }, progress);
   }
 
-  /** 파일을 넘기는 요청 하나(열기·삼각형 파일). after: 보낸 뒤 그 워커에 할 일(열기의 놓기 조각 알림) */
-  private send<R>(body: Omit<ParseRequest, 'id'> | Omit<MeshRequest, 'id'>, progress?: (fraction: number, stage: string) => void, after?: (w: Worker) => unknown): Promise<R> {
+  /** 561차: 앞 판(file)과 지금 문서의 파일(now)을 워커 안에서 견준다(src/compare.ts). 두 모형은 워커에 남지 않는다 */
+  compare(name: string, file: Blob, now: Blob, nowName: string, progress?: (fraction: number, stage: string) => void): Promise<CompareAnswer> {
+    return this.send<CompareAnswer>({ type: 'compare', name, file, now, nowName }, progress);
+  }
+
+  /** 파일을 넘기는 요청 하나(열기·삼각형 파일·견주기). after: 보낸 뒤 그 워커에 할 일(열기의 놓기 조각 알림) */
+  private send<R>(body: Omit<ParseRequest, 'id'> | Omit<MeshRequest, 'id'> | Omit<CompareRequest, 'id'>, progress?: (fraction: number, stage: string) => void, after?: (w: Worker) => unknown): Promise<R> {
     let w: Worker;
     try {
       w = this.ensure();
@@ -65,7 +70,7 @@ export class ParseClient {
     const id = ++this.seq;
     return new Promise<R>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, progress, file: body.file });
-      const req = { id, ...body } as ParseRequest | MeshRequest;
+      const req = { id, ...body } as ParseRequest | MeshRequest | CompareRequest;
       try {
         w.postMessage(req);
       } catch (e) {
@@ -116,14 +121,14 @@ export class ParseClient {
       // 결과에는 뒤따라 올 지문의 약속을 붙이고 지문까지 기다린다. 273차: 화면이 보이지 않고 버린 결과(「취소」·밀림·옛 판·빈 장면)는 dropPrint로
       // 지문을 버린다(지문 워커를 끝냄 — 전에는 그만둔 큰 파일의 지문을 끝까지 구했다: 결과를 받은 요청은 cancel 밖)
       if (m.type === 'done') {
-        p.resolve({ ...m.result, print: new Promise((r) => (p.print = r)), dropPrint: () => this.end(m.id, p, null) } as ParseResult & MeshResult);
+        p.resolve({ ...m.result, print: new Promise((r) => (p.print = r)), dropPrint: () => this.end(m.id, p, null) } as Parameters<Pending['resolve']>[0]);
         if (m.separatePrint) this.printApart(m.id, p, w);
         return;
       }
       this.pending.delete(m.id);
       if (m.type === 'print') p.print?.(m.digest);
-      // 삼각형 파일은 결과가 끝(지문이 뒤따르지 않는다)
-      else if (m.type === 'mesh') p.resolve(m.result as ParseResult & MeshResult);
+      // 삼각형 파일·견주기는 결과가 끝(지문이 뒤따르지 않는다)
+      else if (m.type === 'mesh' || m.type === 'compare') p.resolve(m.result as Parameters<Pending['resolve']>[0]);
       else if (m.type === 'error') p.reject(new Error(m.message));
     };
     // 256차: 워커가 보낸 메시지를 풀지 못해도(messageerror — 그 응답은 오지 않는다) 죽었을 때와 같은 길로(기다리던 요청을 오류로 — 여는 중 덮개가 남지 않게)

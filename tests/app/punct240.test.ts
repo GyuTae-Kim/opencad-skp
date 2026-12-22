@@ -153,6 +153,21 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`무늬 그림: ${F(', 'dict'],
     ['mix`${nameText(m.name)} — 누르면 이 재질의 면을 강조합니다`', 'dict'],
   ],
+  // 561차: 앞 판과 견주기 — 바뀐 값 글(통째·틀 열쇠), 좌표·축척(수), 「무엇이」 조각 잇기
+  'app/compareview.ts': [
+    ['out.push([`옮긴 거리 ${', 'dict'],
+    ['out.push([`돌린 각 ${', 'dict'],
+    ["`${s.map(n).join(' × ')} ${unit}`", 'num'],
+    ["text(whatTexts(x).map(uiText).join(' · ')),", 'dict'],
+    [".join(' · '),", 'dict'],
+    ['`단위 설정이 다릅니다(앞 판 ${', 'dict'],
+    ["{ class: 'cmp-what' }, whatTexts(x).join(' · ')", 'same'],
+    ["h('b', {}, whatTexts(x).map(uiText).join(' · '))", 'dict'],
+  ],
+  'app/printscale.ts': [
+    ["Number(x.replace(',', '.'))", 'code'],
+    ['` · ${new Date().toLocaleDateString(', 'same'],
+  ],
   // 558차: 컴포넌트 목록 CSV의 비고 칸(조각마다 사전)
   'app/partscsv.ts': [[".filter(Boolean).map(uiText).join(' · ')", 'dict']],
   'app/picklist.ts': [["c.textContent ?? '').join(' · ')", 'code']],
@@ -264,7 +279,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 556차 같음 +1(찾은 까닭 줄) · 화면 글 아님 +1(속성 사전을 견줄 글)
     // 558차 파일 글 +1(정의를 골랐을 때 재질 이름들) · 사전 +1(컴포넌트 목록 CSV의 비고 칸)
     // 559차 수 +1(저장한 3D 파일의 요약과 크기)
-    expect(counts).toEqual({ dict: 54, same: 31, num: 15, file: 19, code: 21 });
+    // 561차 앞 판과 견주기·축척이 있는 인쇄: 사전 +6 · 같음 +2 · 수 +1 · 화면 글 아님 +1
+    expect(counts).toEqual({ dict: 60, same: 33, num: 16, file: 19, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

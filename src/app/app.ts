@@ -1656,6 +1656,7 @@ export class SkpViewerApp implements PanelHost {
     this.projection = 'perspective';
     this.sceneFit = null;
     const old = this.doc;
+    old?.compare?.drop();
     this.doc = d;
     // 앞 문서의 나눠 올리기를 기다리던 것은 끝낸다
     this.uploadDone?.();
@@ -2029,6 +2030,8 @@ export class SkpViewerApp implements PanelHost {
     }
     // 단면에서 잘린 면(채운 면)은 형상이 아니므로 고르기에서 무시한다
     if (p?.section) return;
+    // 561차: 견주기가 겹쳐 그린 것이면 그 차이로
+    if (p && d.compare?.pick(p.id, p.index)) return;
     if (e?.clicks === 2 && this.enterLevel(p)) return;
     const sel = selectionForPick(d, p, !!e?.altKey, !!e?.cycle);
     this.selectPicked(d, p, sel);
@@ -2210,6 +2213,7 @@ export class SkpViewerApp implements PanelHost {
     v.highlightRanges(selectionRanges(d, sel));
     const seg = selectionSegments(d, sel, (item) => v.isVisible(this.itemId(item)), this.hiddenRanges);
     v.setHighlightSegments(seg?.positions ?? null, seg?.origin ? { width: 3, hidden: 0.25, origin: seg.origin } : { width: 3, hidden: 0.25 });
+    d.compare?.paint(sel);
     this.labels?.retint();
   }
 
@@ -3040,6 +3044,8 @@ export class SkpViewerApp implements PanelHost {
       const cur = this.hiddenRanges.get(item);
       this.hiddenRanges.set(item, cur ? normalizeRanges([...cur, ...list]) : list);
     }
+    // 561차: 앞 판과 견주는 동안 겹쳐 그린 것이 대신하는 그룹
+    d.compare?.cover(this.hiddenRanges);
     // 카메라를 보는 그물은 삼각형을 모두 숨기면 그 배치의 모서리(윤곽선)도(hiddenSelection)
     const next = new Set<string>();
     for (const [item, list] of this.hiddenRanges) {
@@ -3931,6 +3937,42 @@ export class SkpViewerApp implements PanelHost {
     }
   }
 
+  /** 561차: 고른 SKP(앞 판)와 지금 문서를 견준다(compareview.ts — 파일을 고른 뒤 받는다) */
+  compare(file: File): void {
+    const d = this.doc;
+    void import('./compareview').then(
+      (m) => {
+        this.loadDone('앞 판과 견주기');
+        // 받는 사이 다른 문서를 열었으면 그만둔다
+        if (!d || this.doc !== d) return;
+        d.compare?.stop();
+        d.compare = new m.CompareView(
+          {
+            viewer: () => this.viewer,
+            doc: () => this.doc,
+            select: (sel) => this.applySelection(sel, false),
+            refresh: () => this.refreshItemVisibility(),
+            show: (open) => {
+              if (this.doc !== d) return;
+              if (open) d.panelTab = 'cmp';
+              this.panel.show(d);
+              if (open) this.setPanelOpen(true);
+            },
+            fly: (c) => (this.viewTouched(true), this.animateCamera(c)),
+            camera: (box) => this.viewer && sceneCamera!.cameraForBox(this.viewer.getCamera(), box, this.viewAspect(this.viewer)),
+            mode: (r) => (r && this.setRenderMode(r), this.renderMode),
+            notify: (kind, title, text) => this.showNotice(kind, title, text, kind === 'info'),
+            other: (f) => this.compare(f),
+          },
+          d,
+          file,
+        );
+        void d.compare.start();
+      },
+      (e: unknown) => this.loadFailed('앞 판과 견주기', () => this.compare(file), e),
+    );
+  }
+
   /** 그림 내보내기 맥락: 뷰어·덧그림·라벨과 3D 테마 밝기(투명 배경 두 장은 배경만 바꾼다) */
   private exportContext(): ExportContext | null {
     const v = this.viewer;
@@ -3942,6 +3984,8 @@ export class SkpViewerApp implements PanelHost {
       labels: this.labels,
       base: bg ? (isLightBackground(bg) ? 'light' : 'dark') : this.theme,
       restoreTheme: () => this.applyTheme(),
+      doc: this.doc,
+      settle: () => (this.labels?.settle(), this.marks?.settle()),
     };
   }
 

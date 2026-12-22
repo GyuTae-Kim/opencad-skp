@@ -94,6 +94,10 @@ export interface SkpOptions {
   annotations?: boolean;
   /** 558차: 나무 노드마다 배치 행렬(meta.treeInfo.matrix)을 낸다 — GLB 내보내기(같은 정의를 한 번만 적고 자리만 여러 번 두기)용. 기본 false */
   placements?: boolean;
+  /**
+   * 561차: 중간 모형을 받아 가는 곳(앞 판과 견주기 — src/compare.ts). 주면 모형까지만 읽고 장면은 만들지 않는다(그물·모서리가 빈 장면)
+   */
+  takeModel?: (model: SkpModel, materials: Map<string, SkpMaterialInfo>) => void;
   /** 진행 알림(0~1, 단계 글). 해석은 동기라 단계 안에서도 몇천 항목마다 부른다 */
   onProgress?: (fraction: number, stage: string) => void;
   /**
@@ -431,6 +435,11 @@ function sceneFrom(read: Package | Scene3d, st: Start, opts: SkpOptions): Scene3
   warnings.push(...model.warnings);
 
   const u = unitsFor(model.lengthUnit);
+  if (opts.takeModel) {
+    if (damaged || model.damaged) meta.damaged = true;
+    opts.takeModel(model, materials);
+    return { name, units: u.units, meshes: [], lines: [], warnings, meta };
+  }
   // 무늬 재질: model.dat 재질 번호 → 무늬 id·한 장 크기
   const sceneTex = new Map<number, SceneTexture>();
   const texByMat = new Map<number, { folder: string; info: SkpMaterialInfo; img: TexImage }>();

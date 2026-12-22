@@ -998,6 +998,7 @@ export class AnnotationLabels {
   private occKey = '';
   private lastKey = '';
   private occTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private judge: (() => void) | null = null;
   /** 브라우저 최소 글꼴을 잼(첫 그림 때 한 번 — 298차) */
   private minMeasured = false;
   /** 덧그림 층이 부르는 그리기 함수 */
@@ -1114,13 +1115,22 @@ export class AnnotationLabels {
   /** 카메라가 멈췄으면 그 프레임으로 가림을 판정해 두고 다시 그린다 */
   private scheduleOcclusion(f: ViewFrame, key: string): void {
     if (this.occTimer) clearTimeout(this.occTimer);
-    this.occTimer = setTimeout(() => {
+    this.judge = () => {
+      this.judge = null;
       this.occTimer = 0;
       if (this.disposed || !this.occlusion || this.lastKey !== key) return;
       this.occluded = this.computeOcclusion(f);
       this.occKey = key;
       this.host.invalidate();
-    }, OCCLUSION_SETTLE_MS);
+    };
+    this.occTimer = setTimeout(this.judge, OCCLUSION_SETTLE_MS);
+  }
+
+  /** 561차: 미룬 가림 판정이 있으면 기다리지 않고 지금 한다(축척 인쇄 — 카메라를 잠깐 옮긴 그 자리에서) */
+  settle(): void {
+    if (!this.occTimer) return;
+    clearTimeout(this.occTimer);
+    this.judge?.();
   }
 
   /** 후보 라벨의 기준점마다 가림 판정(화면 안·눈 앞만, OCCLUSION_LIMIT개까지) */

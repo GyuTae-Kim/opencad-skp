@@ -10,6 +10,7 @@
  * 다시 손질한 그림을 받는다(recolor — 29차, release.ts. 27·28차는 같은 파일을 해석 워커로 다시 풀었다).
  * SKP STL 변환 쪽(src/convert)은 같은 해석 워커에 삼각형 파일을 묻는다(MeshRequest — 장면 대신 STL·OBJ 바이트만 돌려받는다).
  */
+import type { CmpResult } from '../comparetypes';
 import type { IndexRange } from 'opencad-viewer3d';
 import type { Scene3d, Texture3d } from 'opencad-viewer3d/types';
 import type { SkpImages } from '../images';
@@ -174,6 +175,21 @@ export interface MeshResult {
   open?: number;
 }
 
+/**
+ * 561차: 앞 판과 견주기 요청 — file(앞 판)과 now(지금 문서의 파일)를 차례로 중간 모형까지만 읽어 워커 안에서 견준다(src/compare.ts).
+ * 지금 문서의 장면·카메라·고른 것은 건드리지 않는다
+ */
+export interface CompareRequest {
+  id: number;
+  type: 'compare';
+  name: string;
+  file: Blob;
+  now: Blob;
+  nowName: string;
+}
+/** 견준 결과. 한쪽을 견줄 수 없으면(SketchUp 파일이 아님·옛 판·빈 모형) 앱 열기와 같은 알림만 */
+export type CompareAnswer = { refused: ParseNotice } | CmpResult;
+
 export type ParseResponse =
   | { id: number; type: 'progress'; fraction: number; stage: string }
   /** separatePrint: 이 결과의 지문은 해석 워커가 보내지 않는다(큰 모형 — 화면이 해석 워커를 끝내고 지문 워커에 묻는다, 34차) */
@@ -182,7 +198,9 @@ export type ParseResponse =
   /** 결과(done) 뒤: 파일 내용 SHA-256 32바이트(못 구하면 null) */
   | { id: number; type: 'print'; digest: ArrayBuffer | null }
   /** 삼각형 파일(MeshRequest의 대답 — 지문은 뒤따르지 않는다) */
-  | { id: number; type: 'mesh'; result: MeshResult };
+  | { id: number; type: 'mesh'; result: MeshResult }
+  /** 561차: 앞 판과 견주기(CompareRequest의 대답 — 지문은 뒤따르지 않는다) */
+  | { id: number; type: 'compare'; result: CompareAnswer };
 
 export interface ParseResult {
   scene: Scene3d;

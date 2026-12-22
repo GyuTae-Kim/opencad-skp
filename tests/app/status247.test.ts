@@ -172,12 +172,38 @@ const LIVE: Record<number, Live> = {
     verdict: '지킴',
     code: /const status = h\('div', \{ class: 'ex-status', 'aria-live': 'polite' \}\);/,
   },
+  // 561차: 앞 판과 견주기 탭, 그림 저장 창의 「인쇄 크기」
+  18: {
+    what: '견주기 탭의 상태(읽는 단계·찾은 차이의 수·견줄 수 없는 까닭)',
+    kinds: ['진행', '결과', '오류'],
+    region: 'role=status, 견주지 못했으면 role=alert(탭을 다시 그릴 때마다 새 칸)',
+    again: '단계 글이 바뀔 때만 갈아 넣음 — 비율은 막대에만. 다른 탭에서 끝나면 알림 상자',
+    verdict: '지킴',
+    code: /const status = h\('p', \{ class: 'cmp-status', role: failed \? 'alert' : 'status' \}\);/,
+  },
+  19: {
+    what: '견주기 탭의 지금 차이 차례(「3 / 4」)',
+    kinds: ['수'],
+    region: 'role=status',
+    again: '차이를 오갈 때마다 다른 수(사용자가 누른 것만)',
+    verdict: '지킴',
+    code: /h\('span', \{ class: 'cmp-at', role: 'status' \}\)/,
+  },
+  20: {
+    what: '그림 저장 창의 축척 알림(고를 수 없는 까닭·읽지 못한 축척·종이를 넘음)',
+    kinds: ['결과', '오류'],
+    region: 'aria-live polite',
+    again: '같은 글이면 다시 넣지 않음(카메라가 움직이는 동안 되풀이 0)',
+    verdict: '지킴',
+    code: /note = h\('p', \{ class: 'ex-note', 'aria-live': 'polite' \}\);/,
+  },
 };
 
 /** src의 알림 칸 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
 const FILES: Record<string, number[]> = {
   'app/app.ts': [1, 2, 3, 4, 5, 6],
   'app/attrview.ts': [7],
+  'app/compareview.ts': [18, 19],
   'app/exporter.ts': [8],
   'app/exportmesh.ts': [17],
   'app/infotab.ts': [9, 10],
@@ -185,11 +211,12 @@ const FILES: Record<string, number[]> = {
   'app/measure.ts': [12],
   'app/openurl.ts': [16],
   'app/panel.ts': [13, 14],
+  'app/printscale.ts': [20],
   'app/vcb.ts': [15],
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 17 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 20 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -230,10 +257,11 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     const by = (v: Verdict): number => Object.values(LIVE).filter((r) => r.verdict === v).length;
     // 유입 ④-1: 16(「주소로 열기」 창 까닭 글) 지킴·오류 +1
     // 559차: 17(3D 파일 저장 창 상태) 지킴·결과 +1·진행 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 12, 0]);
+    // 561차: 18(견주기 탭 상태)·19(지금 차례)·20(축척 알림) 지킴 +3, 결과 +2·진행 +1·오류 +2·수 +1
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 15, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([9, 3, 5, 2]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([11, 4, 7, 3]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);

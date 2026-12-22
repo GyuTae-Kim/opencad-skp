@@ -545,6 +545,7 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     // 483차: app.ts 32 → 34(처음 화면 끝 새 창 링크 둘의 이름 = 보이는 글을 품는 「…(새 창)」 — WCAG G201, newwindow483; 이름 꼴 표 28번 줄)
     // 484차: app.ts 34 → 35(받기 실패 알림 「원래 주소 열기」의 이름 = 「원래 주소 열기(새 창)」 — G201, sourcelink484; 그리지 않는 칸 짝 표 PAIRS 끝 줄)
     // 559차: exportmesh.ts 3(3D 파일 저장 창 이름 = 보이는 제목·닫기 = 풀이와 같은 글·진행 막대 — 앞 둘은 그림 저장 창과 같은 꼴, 막대는 보이는 글 없음)
-    expect(got).toEqual({ 'app.ts': 35, 'attrview.ts': 2, 'exporter.ts': 2, 'exportmesh.ts': 3, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'shortcuts.ts': 3, 'vcb.ts': 4 });
+    // 561차: compareview.ts 4(진행 막대 = 보이는 단추 글·보일 것 체크 = 감싼 글·이전/다음 차이 = 풀이와 같은 글·오가는 줄 묶음), printscale.ts 3(축척·직접 넣기·종이 — 보이는 이름표는 묶음 「인쇄 크기」, 칸 안은 고른 값)
+    expect(got).toEqual({ 'app.ts': 35, 'attrview.ts': 2, 'compareview.ts': 4, 'exporter.ts': 2, 'exportmesh.ts': 3, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'printscale.ts': 3, 'shortcuts.ts': 3, 'vcb.ts': 4 });
   });
 });

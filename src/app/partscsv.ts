@@ -16,29 +16,29 @@ import { mmPerSceneUnit, plainUnit, usesDecimalComma } from './units';
 
 /** 수식으로 읽힐 글머리(빈칸 뒤 포함) */
 const FORMULA = /^(?:\s*[=+\-@＝＋－＠]|[\t\r\n])/;
-const text = (s: string): string => `"${FORMULA.test(s) ? "'" : ''}${s.replace(/"/g, '""')}"`;
+export const text = (s: string): string => `"${FORMULA.test(s) ? "'" : ''}${s.replace(/"/g, '""')}"`;
 /** 앱이 붙인 이름(「재질 3」 등)만 화면 언어로 */
 const named = (s: string): string => (isAppName(s) ? uiText(s) : s);
 
 /** 수 → 글: 소수 digits자리까지, 끝 0 없이, 화면 언어의 소수점 */
-const plain = (v: number, digits: number, comma: boolean): string => {
+export const num = (v: number, digits: number, comma: boolean): string => {
   const s = String(Number(v.toFixed(digits)));
   return comma ? s.replace('.', ',') : s;
 };
 /** 머리 줄과 줄들 → 파일 글 */
-const table = (head: readonly string[], lines: readonly string[][], comma: boolean): string =>
+export const table = (head: readonly string[], lines: readonly string[][], comma: boolean): string =>
   '\ufeff' + [head.map((s) => text(uiText(s))), ...lines].map((c) => c.join(comma ? ';' : ',') + '\r\n').join('');
 
 export function partsCsv(d: Pick<SkpDoc, 'units'>, rows: readonly PartRow[], lang: string): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(d.units);
   const digits = Math.ceil(3 + Math.log10(per));
-  const num = (mm: number): string => plain(mm / per, digits, comma);
+  const len = (mm: number): string => num(mm / per, digits, comma);
   const lines = rows.map((r) => [
     text(r.name),
     String(r.count),
     String(r.total),
-    ...(r.mm ? r.mm.map(num) : ['', '', '']),
+    ...(r.mm ? r.mm.map(len) : ['', '', '']),
     r.mm ? text(unit) : '',
     text(named(r.tag)),
     text((r.materials ?? []).map(named).join(' / ')),
@@ -57,7 +57,7 @@ export function materialsCsv(d: Pick<SkpDoc, 'units' | 'materials' | 'scene'>, l
   const { per, name: unit } = plainUnit(d.units);
   const k = (mmPerSceneUnit(d.scene.units) / per) ** 2;
   const digits = Math.ceil(2 + 2 * Math.log10(per));
-  const area = (v: number | null): string => (v === null ? '' : plain(v * k, digits, comma));
+  const area = (v: number | null): string => (v === null ? '' : num(v * k, digits, comma));
   const stats = new Map(((d.scene.meta?.materialStats ?? []) as SkpMaterialStat[]).map((s) => [s.name, s]));
   const lines = d.materials.map((m) => {
     const sides = stats.get(m.name)?.sides;
@@ -67,10 +67,10 @@ export function materialsCsv(d: Pick<SkpDoc, 'units' | 'materials' | 'scene'>, l
   return table(['재질', '앞면 수', '앞면 넓이', '뒷면 수', '뒷면 넓이', '단위'], lines, comma);
 }
 
-const nameOf = (docName: string, tail: string): string => safeFileStem(docName.replace(/\.[^./\\]+$/, ''), tail) + tail;
+export const nameOf = (docName: string, tail: string): string => safeFileStem(docName.replace(/\.[^./\\]+$/, ''), tail) + tail;
 export const partsName = (docName: string): string => nameOf(docName, '-components.csv');
 export const materialsName = (docName: string): string => nameOf(docName, '-materials.csv');
 
-const save = (csv: string, name: string): void => downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), name);
+export const save = (csv: string, name: string): void => downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), name);
 export const savePartsCsv = (d: SkpDoc, rows: readonly PartRow[]): void => save(partsCsv(d, rows, document.documentElement.lang), partsName(d.name));
 export const saveMaterialsCsv = (d: SkpDoc): void => save(materialsCsv(d, document.documentElement.lang), materialsName(d.name));

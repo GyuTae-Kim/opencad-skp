@@ -440,6 +440,8 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
   'app/exporter.ts': [[/el\.querySelector<HTMLElement>\('button\.primary'\)\?\.focus\(\);/, '여는 자리 — 그림 저장 창의 PNG 저장']],
   // 559차: 3D 파일 저장 창 — 만들기·취소 뒤 옮기는 초점은 preventScroll
   'app/exportmesh.ts': [[/^\s*save\.focus\(\);$/, '여는 자리 — 3D 파일 저장 창의 「저장」']],
+  // 561차: 축척 글을 읽지 못한 채 「인쇄」를 누르면 고칠 칸으로(3.3.1 — 칸이 보이게 굴린다)
+  'app/printscale.ts': [[/^\s*this\.own\.focus\(\);$/, '고칠 칸으로 — 읽지 못한 축척 칸(인쇄를 누른 때)']],
   'app/kbd.ts': [
     [/^\s*items\[j\]!\.focus\(\);$/, '화살표 이동(listKeys — 목록 안 다음 칸을 보이게)'],
     [/^\s*items\[j\]!\.focus\(\);$/, '화살표 이동(treeKeys — 나무 안 다음 줄을 보이게)'],
@@ -485,7 +487,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 548차 장면 탭에서 누른 PageUp·PageDown 뒤 고른 탭으로(app.ts) +1 — preventScroll
     // 556차 그림 저장 창에서 초점이 있던 「장면 틀 안만」 칸이 숨을 때 저장 버튼으로(exporter.ts refit) +1 — preventScroll
     // 559차 3D 파일 저장 창(exportmesh.ts) +2 — 여는 자리(표) 1 · 만드는 동안 숨는 단추 대신 「취소」·「저장」으로 1(preventScroll)
-    expect(calls).toBe(37);
+    // 561차 축척이 있는 인쇄(printscale.ts·exporter.ts) +3 — 읽지 못한 축척 칸으로(표) 1 · 「들어가는 축척으로」 단추가 사라질 때 축척 칸으로, 축척을 고를 수 없게 막힐 때 저장 버튼으로 2(preventScroll)
+    expect(calls).toBe(40);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });
