@@ -1685,8 +1685,10 @@ button.scene-card.sel {
   flex: 1 1 auto;
 }
 
+/* 543차: 최소 글꼴 20px·독일어면 세 단추가 패널보다 넓어 구성 탭이 통째로 가로로 굴려졌다 — 넘치면 줄을 바꾼다 */
 .seg-mini {
   display: inline-flex;
+  flex-wrap: wrap;
   padding: 1px;
   border: 1px solid var(--border-soft);
   border-radius: 7px;
@@ -1840,6 +1842,11 @@ button.scene-card.sel {
 
 .mb-hint {
   font-size: 13.5px;
+}
+
+/* 543차: 휴대폰 안내 글이 낱말 가운데에서 줄을 바꾸지 않게(「누르세|요」) — 띄어쓰기로 끊는 한국어만 */
+.mb-hint:lang(ko) {
+  word-break: keep-all;
 }
 
 /* 고른 것 카드: 제목(종류 이름)과 크기·태그 같은 사실 */

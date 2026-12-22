@@ -5,12 +5,14 @@
  * 장면 범위(Scene3d.bounds — 형상만)·격자·단면 범위는 그대로다(장면 범위에 주석을 넣으면 격자가 단면 기호 아래 끝으로 내려가고 단면 평면 크기·위치 범위가 바뀌었다).
  * 76차: 보조선·보조점 묶음은 맞춤에서 뺀다(fit: false — 73~75차는 넣었다). 끝없는 보조선은 해석기가 형상 범위의 10% 여유까지 잘라 그려 그 여유가 맞춤을 넓혔다.
  * 그리기·가까운·먼 면(보이는 범위)에는 그대로 들고, 맞출 다른 묶음이 보이지 않으면 코어가 보이는 범위(보조 포함)로 맞춘다.
+ * 543차: 단면 기호도 맞춤에서 뺀다 — 단면 평면은 끝없는 면이고 사각형은 편의로 그린 것뿐인데 모형보다 큰 그 사각형에 맞춰 전체 보기의 모형이 작았다(예제 집).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Viewer3d } from 'opencad-viewer3d';
 import type { CameraState } from 'opencad-viewer3d/camera';
 import type { Box3, Scene3d } from 'opencad-viewer3d/types';
 import { skpToScene } from '../../src/index';
+import { sampleSkpBytes } from '../../src/app/sample';
 import { installDom } from '../fakegl/fakedom';
 import { mfcFile, move13, squareEntities, type MfcLinearDimSpec, type MfcSpec } from '../mfcwrite';
 
@@ -30,8 +32,9 @@ function spec(): MfcSpec {
   };
 }
 
-type Meta = { extraItems?: { hidden?: string[] }; outline?: { name: string; ids: string[] }[] };
+type Meta = { extraItems?: { hidden?: string[] }; outline?: { name: string; ids: string[] }[]; annotationItems?: { guides: string[]; sectionPlanes: string[] } };
 const metaOf = (s: Scene3d): Meta => s.meta as Meta;
+const sectionIdsOf = (s: Scene3d): string[] => metaOf(s).annotationItems?.sectionPlanes ?? [];
 /** 뷰어 안쪽(시험이 견주는 값만) */
 type Inner = { visVer: number; hiddenGroups: Set<string>; grid: unknown; visibleBox(): Box3 };
 const at = (v: Viewer3d): Inner => v as unknown as Inner;
@@ -56,9 +59,10 @@ function view(s: Scene3d): Viewer3d {
   v.setView('seIso', false);
   return v;
 }
-/** 맞춤 규칙·맞춤 빼기 표시가 없는 장면(73~75차 해석기와 같은 꼴) */
+/** 맞춤 규칙·맞춤 빼기 표시가 없는 장면(73~75차 해석기와 같은 꼴 — 543차가 뺀 단면 기호의 표시만 둔다) */
 function scene73(s: Scene3d): Scene3d {
-  const old: Scene3d = { ...s, lines: s.lines.map(({ fit: _f, ...l }) => l) };
+  const sec = new Set(sectionIdsOf(s));
+  const old: Scene3d = { ...s, lines: s.lines.map(({ fit: _f, ...l }) => (sec.has(l.id) ? { ...l, fit: false } : l)) };
   if (s.points) old.points = s.points.map(({ fit: _f, ...p }) => p);
   delete old.fitRange;
   return old;
@@ -95,7 +99,8 @@ describe('화면 맞춤 범위와 주석', () => {
     const oldAll = fitCam(old);
     for (const id of inner) old.setItemVisible(id, false);
     const oldSome = fitCam(old);
-    expect(oldSome.distance).toBeGreaterThan(oldAll.distance * 1.2);
+    // 치수선이 들고 나는 만큼(543차 전에는 단면 기호도 들고 나 1.2배 넘게 달라졌다)
+    expect(oldSome.distance).toBeGreaterThan(oldAll.distance * 1.1);
     // 73~75차 길
     const v73 = view73(s);
     const want = fitCam(v73);
@@ -109,7 +114,7 @@ describe('화면 맞춤 범위와 주석', () => {
     for (const id of inner) v.setItemVisible(id, false);
     const some = fitCam(v);
     close(some, all);
-    // 숨김이 있던 72차 맞춤(보이는 묶음 합)과도 같다 — 치수선·단면 기호가 든다
+    // 숨김이 있던 72차 맞춤(보이는 묶음 합)과도 같다 — 치수선이 든다(단면 기호는 543차부터 뺌)
     close(all, oldSome);
     // 격자(장면 범위)는 그대로이고 73~75차 길과 같다
     expect(JSON.stringify(at(v).grid)).toBe(grid0);
@@ -170,7 +175,7 @@ describe('화면 맞춤 범위와 주석', () => {
     expect(hidden.length).toBeGreaterThan(0);
     const v = view(s);
     const c = fitCam(v);
-    // 보이는 묶음(형상 y 0~10, 치수선 y −30쪽, 단면 기호)의 가운데 — 숨긴 보조선까지 들면 y 가운데가 200을 넘는다
+    // 보이는 묶음(형상 y 0~10, 치수선 y −30쪽)의 가운데 — 숨긴 보조선까지 들면 y 가운데가 200을 넘는다
     expect(c.target[1]).toBeLessThan(100);
     expect(v.fitBounds.max[1]).toBeLessThan(100);
   });
@@ -188,7 +193,7 @@ function guideSpec(withFaces = true): MfcSpec {
   return { schemas: 'v15', root: withFaces ? squareEntities({ linearDims: [dim(-30)], ...guides }) : guides };
 }
 type Item = { id: string; fit?: boolean; positions: ArrayLike<number> };
-const guideIdsOf = (s: Scene3d): string[] => (s.meta as { annotationItems?: { guides: string[] } }).annotationItems?.guides ?? [];
+const guideIdsOf = (s: Scene3d): string[] => metaOf(s).annotationItems?.guides ?? [];
 
 describe('보조선·보조점은 화면 맞춤에서 뺀다(76차)', () => {
   it('해석기: 보조선·보조점 묶음만 fit: false(형상·치수선은 표시 없음)', () => {
@@ -260,5 +265,39 @@ describe('보조선·보조점은 화면 맞춤에서 뺀다(76차)', () => {
     for (const it of [...s.meshes, ...s.lines]) if (!guides.has(it.id)) v.setItemVisible(it.id, false);
     sameBox(v.fitBounds, at(v).visibleBox());
     expect(v.fitBounds.min[1]).toBeLessThanOrEqual(-400);
+  });
+});
+
+describe('단면 기호는 화면 맞춤에서 뺀다(543차)', () => {
+  it('맞춤 범위는 기호가 없는 장면과 같고(형상·치수선), 보이는 범위에는 들고, 고른 기호는 fitItems로 맞춰 본다', () => {
+    const s = skpToScene(mfcFile(spec()), { outline: true });
+    const sec = sectionIdsOf(s);
+    expect(sec.length).toBe(1);
+    const symbol = s.lines.find((l) => l.id === sec[0])!;
+    expect(symbol.fit).toBe(false);
+    // 기호는 모형 범위 대각선 크기의 사각형 — 납작한 판(z 0)보다 위아래로 훨씬 크다
+    const z = [...symbol.positions].filter((_, i) => i % 3 === 2);
+    expect(Math.max(...z)).toBeGreaterThan(40);
+    const v = view(s);
+    const ref = view({ ...s, lines: s.lines.filter((l) => l.id !== sec[0]) });
+    sameBox(v.fitBounds, ref.fitBounds);
+    close(fitCam(v), fitCam(ref));
+    expect(Math.max(Math.abs(v.fitBounds.min[2]), Math.abs(v.fitBounds.max[2]))).toBeLessThan(1);
+    expect(at(v).visibleBox().max[2]).toBeGreaterThan(40);
+    // 고른 기호(사각형과 화살)는 제 가운데로 맞춘다
+    void v.fitItems([sec[0]!], false);
+    const x = [...symbol.positions].filter((_, i) => i % 3 === 0);
+    expect(Math.min(...x)).toBeCloseTo(50, 4);
+    expect(v.getCamera().target[0]).toBeCloseTo((Math.min(...x) + Math.max(...x)) / 2, 4);
+  });
+
+  it('예제 집: 전체 보기 거리는 단면 기호를 보이든 숨기든 같다(전에는 보이면 1.6배 넘게 멀어 집이 작았다)', () => {
+    const s = skpToScene(sampleSkpBytes(undefined, (x) => x), { outline: true });
+    const sec = sectionIdsOf(s);
+    expect(sec.length).toBeGreaterThan(0);
+    const v = view(s);
+    const shown = fitCam(v).distance;
+    for (const id of sec) v.setItemVisible(id, false);
+    expect(shown).toBeCloseTo(fitCam(v).distance, 6);
   });
 });
