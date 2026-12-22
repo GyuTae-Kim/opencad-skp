@@ -114,6 +114,10 @@ export interface AnnotationItem {
   dir: Vec3 | null;
   /** 552차: 치수선 위에 놓는 글(meta.dimensions[].textAbove) */
   above?: boolean;
+  /** 553차: 잰 것에서 먼 쪽(세계 단위, meta.dimensions[].textOut) — 화면에서 그쪽인 글의 위나 아래로 놓는다 */
+  out?: Vec3;
+  /** 553차: 글 자리를 지나는 치수선(세계 단위 방향과 그 반대쪽·그쪽으로 남은 길이, 장면 단위) — 글 자리에서 선을 끊는다. ahead가 0이면 선 끝(글을 끝 너머에) */
+  run?: { dir: Vec3; back: number; ahead: number };
   tag: string;
   /** 숨은 까닭(552차 — doc.ts whyShown, 0 = 보임) */
   why: number;
@@ -185,7 +189,21 @@ export interface Placement {
   box: { x: number; y: number; w: number; h: number };
   /** 겹쳐 흐리게 그리는지('fade') */
   crowded: boolean;
+  /** 553차: 글 자리에서 치수선을 끊는 토막(라벨 가운데 기준, 라벨과 함께 돈다 — 가운데 자리·길이·각도). 선 위에 놓인 글만 */
+  gap?: LineGap;
 }
+
+/** 치수선을 끊는 토막: 라벨 가운데에서 잰 자리(CSS 화소)·길이·라벨에 대한 각도(도) */
+export interface LineGap {
+  x: number;
+  y: number;
+  w: number;
+  angle: number;
+}
+
+/** 글 상자 밖으로 더 끊는 길이·선 끝에 남기는 길이(끝 표시 자리 — dimmarks.ts MARK_PX) */
+const GAP_PAD_PX = 2;
+const GAP_END_PX = 10;
 
 export const DEFAULT_FILTER: Readonly<AnnotationFilter> = Object.freeze({
   texts: true,
@@ -306,12 +324,13 @@ const DIM_PREFIX: Record<SkpDimensionMeta['kind'], string> = { linear: '', radia
 
 /**
  * 치수 글: 파일 글이 비었으면 잰 값(모형 단위), '<>'가 있으면 그 자리를 잰 값으로 채운다. 그 밖에는 파일 글 그대로.
+ * 553차: 빈칸만 적은 글도 파일 글 그대로다(글만 감추고 선은 남기는 데 쓰는 꼴 — 전에는 잰 값으로 채워 감춘 글이 보였다).
  * value는 장면 단위, mmPerUnit은 장면 한 단위의 mm.
  */
 export function dimensionText(d: Partial<Pick<SkpDimensionMeta, 'kind' | 'text' | 'value'>>, units: UnitsDisplay = DEFAULT_UNITS, mmPerUnit = 1): string {
   const raw = typeof d.text === 'string' ? d.text : '';
   const value = isNum(d.value) ? formatLength(Math.abs(d.value) * mmPerUnit, units) : '';
-  if (!raw.trim()) return value ? `${DIM_PREFIX[d.kind ?? 'linear'] ?? ''}${value}` : '';
+  if (!raw) return value ? `${DIM_PREFIX[d.kind ?? 'linear'] ?? ''}${value}` : '';
   if (raw.includes('<>')) return raw.split('<>').join(value);
   return raw;
 }
@@ -375,11 +394,18 @@ export function prepareDimensions(dims: readonly unknown[] | null | undefined, u
     if (!text.trim()) continue;
     const item = baseItem(o, 'dim', text);
     item.at = at;
-    const d = o.alignedText === true ? vec3(o.direction) : null;
+    const d = vec3(o.direction);
     const l = d ? Math.hypot(d[0], d[1], d[2]) : 0;
     if (d && l > 0) {
-      item.dir = [d[0] / l, d[1] / l, d[2] / l];
-      if (o.textAbove === true) item.above = true;
+      const dir: Vec3 = [d[0] / l, d[1] / l, d[2] / l];
+      if (o.alignedText === true) {
+        item.dir = dir;
+        const away = vec3(o.textOut);
+        if (o.textAbove === true) item.above = true;
+        else if (away) item.out = away;
+      }
+      const span = Array.isArray(o.lineSpan) ? o.lineSpan : kind === 'linear' && isNum(o.value) ? [Math.abs(o.value) / 2, Math.abs(o.value) / 2] : null;
+      if (span && isNum(span[0]) && isNum(span[1]) && span[0] >= 0 && span[1] >= 0 && span[0] + span[1] > 0) item.run = { dir, back: span[0], ahead: span[1] };
     }
     out.push(item);
   }
@@ -488,6 +514,62 @@ class BoxGrid {
   }
 }
 
+/** 글 자리를 지나는 치수선의 화면 꼴: 방향(단위)과 뒤·앞으로 남은 화소. 화면에서 점으로 보이면(눈 쪽을 향한 선) null */
+function screenRun(f: ViewFrame, at: Vec3, run: NonNullable<AnnotationItem['run']>, s: readonly number[]): { ux: number; uy: number; back: number; ahead: number } | null {
+  const step = worldPerPixel(f, s[2]!) * 40;
+  const go = (k: number): readonly number[] | null => projectToScreen(f, [at[0] + run.dir[0] * k, at[1] + run.dir[1] * k, at[2] + run.dir[2] * k]);
+  // 글 자리에서 40화소 몫만큼 간 점으로 방향을 잡는다(앞쪽이 눈 뒤면 반대쪽)
+  const p = go(step);
+  const q = p ?? go(-step);
+  if (!q) return null;
+  const dx = (q[0]! - s[0]!) * (p ? 1 : -1);
+  const dy = (q[1]! - s[1]!) * (p ? 1 : -1);
+  const l = Math.hypot(dx, dy);
+  if (!(l > 0.5) || !Number.isFinite(l)) return null;
+  const px = (len: number): number => {
+    if (!len) return 0;
+    const e = go(len);
+    return e ? Math.hypot(e[0]! - s[0]!, e[1]! - s[1]!) : Infinity;
+  };
+  return { ux: dx / l, uy: dy / l, back: px(-run.back), ahead: px(run.ahead) };
+}
+
+/** 글 상자(가로 w·세로 h, r만큼 돈, 가운데 cx·cy)를 지나는 치수선 토막. 선이 상자를 지나지 않거나 끊을 만큼 길지 않으면 null */
+function gapOf(run: { ux: number; uy: number; back: number; ahead: number }, x: number, y: number, cx: number, cy: number, r: number, w: number, h: number): LineGap | null {
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  // 라벨 안 좌표로(가운데 원점, 글 방향이 +x)
+  const px = (x - cx) * c + (y - cy) * s;
+  const py = -(x - cx) * s + (y - cy) * c;
+  const ux = run.ux * c + run.uy * s;
+  const uy = -run.ux * s + run.uy * c;
+  let t0 = -Infinity;
+  let t1 = Infinity;
+  for (const [p, u, half] of [
+    [px, ux, w / 2],
+    [py, uy, h / 2],
+  ] as const) {
+    if (Math.abs(u) < 1e-6) {
+      if (Math.abs(p) > half) return null;
+      continue;
+    }
+    const a = (-half - p) / u;
+    const b = (half - p) / u;
+    t0 = Math.max(t0, Math.min(a, b));
+    t1 = Math.min(t1, Math.max(a, b));
+  }
+  if (!(t1 > t0)) return null;
+  t0 = Math.max(t0 - GAP_PAD_PX, GAP_END_PX - run.back);
+  t1 = Math.min(t1 + GAP_PAD_PX, run.ahead - GAP_END_PX);
+  if (!(t1 - t0 >= 2)) return null;
+  const m = (t0 + t1) / 2;
+  // 각도는 −90° < a ≤ 90°(토막은 앞뒤가 없다)
+  let a = (Math.atan2(uy, ux) * 180) / Math.PI;
+  if (a > 90) a -= 180;
+  else if (a <= -90) a += 180;
+  return { x: px + ux * m, y: py + uy * m, w: t1 - t0, angle: a };
+}
+
 /**
  * 라벨 배치: 후보 차례대로 화면 자리·글 크기·돌림·어림 상자를 정하고, 앞서 놓인 라벨과 겹치면 숨기거나 흐리게 한다.
  * 화면 밖·눈 뒤·너무 작은 세계 크기 글은 놓지 않는다. 놓은 수가 limit에 닿으면 멈춘다.
@@ -511,6 +593,9 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
     let px = Math.min(it.px ?? defaultPx, maxScreen);
     let align: LabelAlign = 'center';
     let angle = 0;
+    /** 글 자리의 화면 점과 그 자리를 지나는 치수선(553차) */
+    let s: readonly number[] | null = null;
+    let run: ReturnType<typeof screenRun> = null;
     if (it.kind === 'screen' || !it.at) {
       if (!it.screen) continue;
       x = it.screen[0] * W;
@@ -518,22 +603,25 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
       if (!(x >= -1 && y >= -1 && x <= W + 1 && y <= H + 1)) continue;
       align = 'topLeft';
     } else {
-      const s = projectToScreen(f, it.at);
-      if (!s || !Number.isFinite(s[0]) || !Number.isFinite(s[1])) continue;
-      if (s[0] < -1 || s[1] < -1 || s[0] > W + 1 || s[1] > H + 1) continue;
-      x = s[0];
-      y = s[1];
+      s = projectToScreen(f, it.at);
+      if (!s || !Number.isFinite(s[0]!) || !Number.isFinite(s[1]!)) continue;
+      if (s[0]! < -1 || s[1]! < -1 || s[0]! > W + 1 || s[1]! > H + 1) continue;
+      x = s[0]!;
+      y = s[1]!;
       if (it.worldHeight) {
-        const wpp = worldPerPixel(f, s[2]);
+        const wpp = worldPerPixel(f, s[2]!);
         const size = wpp > 0 ? it.worldHeight / wpp : 0;
         if (!(size >= WORLD_TEXT_MIN_PX)) continue;
         px = Math.min(size, MAX_LABEL_PX);
       }
-      if (it.anchor) {
-        const a = projectToScreen(f, it.anchor);
-        if (a && Number.isFinite(a[0]) && Number.isFinite(a[1])) {
-          const dx = x - a[0];
-          const dy = y - a[1];
+      if (it.run) run = screenRun(f, it.at, it.run, s);
+      // 553차: 선 끝에 놓인 화면 맞춤 글(호 위·밖의 반지름·지름)은 지시선 글처럼 선의 반대쪽 옆에 둔다
+      const tail = run && !it.run!.ahead && !it.dir ? [x - run.ux * Math.min(run.back, 1e4), y - run.uy * Math.min(run.back, 1e4)] : null;
+      if (it.anchor || tail) {
+        const a = tail ?? projectToScreen(f, it.anchor!);
+        if (a && Number.isFinite(a[0]!) && Number.isFinite(a[1]!)) {
+          const dx = x - a[0]!;
+          const dy = y - a[1]!;
           if (Math.abs(dx) >= 2) {
             align = dx > 0 ? 'right' : 'left';
             x += dx > 0 ? LEADER_GAP_PX : -LEADER_GAP_PX;
@@ -544,7 +632,7 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
         }
       }
       if (it.dir) {
-        const k = worldPerPixel(f, s[2]) * 40;
+        const k = worldPerPixel(f, s[2]!) * 40;
         const b = k > 0 ? projectToScreen(f, [it.at[0] + it.dir[0] * k, it.at[1] + it.dir[1] * k, it.at[2] + it.dir[2] * k]) : null;
         if (b && Math.hypot(b[0] - x, b[1] - y) > 1e-6) angle = readableAngle(x, y, b[0], b[1]);
       }
@@ -554,10 +642,22 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
     const w0 = it.em[0] * px + PAD_X;
     const h0 = it.em[1] * px + PAD_Y;
     const r = (angle * Math.PI) / 180;
-    if (it.above) {
+    const end = !!run && !it.run!.ahead;
+    if (end && it.dir) {
+      // 553차: 치수선에 맞춘 글이 선 끝(호 위·밖)이면 끝 너머로 — 글 상자가 끝점에서 시작한다
+      x += run!.ux * (w0 / 2 + LEADER_GAP_PX);
+      y += run!.uy * (w0 / 2 + LEADER_GAP_PX);
+    } else if (it.above || it.out) {
       // 552차: 글 상자의 아랫변이 치수선에 닿게 글의 위쪽으로(전에는 「위」로 둔 글도 선 가운데 — 치수선이 글자를 가로질렀다)
-      x += (Math.sin(r) * h0) / 2;
-      y -= (Math.cos(r) * h0) / 2;
+      // 553차: 「바깥」은 잰 것에서 먼 쪽이 화면에서 글의 아래쪽이면 아래로(윗변이 선에 닿게)
+      let up = 1;
+      if (it.out && s) {
+        const k = worldPerPixel(f, s[2]!) * 40;
+        const b = projectToScreen(f, [it.at![0] + it.out[0] * k, it.at![1] + it.out[1] * k, it.at![2] + it.out[2] * k]);
+        if (b && (b[0] - s[0]!) * Math.sin(r) - (b[1] - s[1]!) * Math.cos(r) < -1e-6) up = -1;
+      }
+      x += (up * Math.sin(r) * h0) / 2;
+      y -= (up * Math.cos(r) * h0) / 2;
     }
     const w = angle ? Math.abs(w0 * Math.cos(r)) + Math.abs(h0 * Math.sin(r)) : w0;
     const h = angle ? Math.abs(w0 * Math.sin(r)) + Math.abs(h0 * Math.cos(r)) : h0;
@@ -572,7 +672,11 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
       if (crowd === 'hide') continue;
       crowded = true;
     } else kept.add(box);
-    out.push({ item: i, x: left - ox, y: top - oy, align: angle ? 'center' : align, angle, px, box, crowded });
+    const placed: Placement = { item: i, x: left - ox, y: top - oy, align: angle ? 'center' : align, angle, px, box, crowded };
+    // 553차: 치수선 위에 놓인 글은 글 자리에서 선을 끊는다(전에는 치수선이 글자를 가로질렀다)
+    const gap = run && s && !end && !it.above && !it.out ? gapOf(run, s[0]!, s[1]!, left + w / 2, top + h / 2, r, w0, h0) : null;
+    if (gap) placed.gap = gap;
+    out.push(placed);
   }
   return out;
 }
@@ -735,6 +839,8 @@ interface ElState {
   style: string;
   color: string;
   transform: string;
+  /** 치수선을 끊는 토막(없으면 '') */
+  cut: string;
   shown: boolean;
 }
 
@@ -771,6 +877,8 @@ export class AnnotationLabels {
   private states: ElState[] = [];
   private last: Placement[] = [];
   private disposed = false;
+  /** 치수선을 끊는 토막의 색(setGround) */
+  ground = '';
   /** 가림 판정(없으면 가리지 않는다)·형상에 가린 라벨(items 차례)·판정한 카메라 열쇠·기다리는 판정 */
   private occlusion: OcclusionTest | null = null;
   private occluded = new Set<number>();
@@ -811,6 +919,15 @@ export class AnnotationLabels {
     this.filter = { ...this.filter, ...f };
     this.cand = null;
     this.resetOcclusion();
+  }
+
+  /**
+   * 553차: 치수선을 끊는 토막의 색(3D 보기 바탕이 한 색일 때 그 CSS 색). ''면 글 테 색(하늘·지면을 그리는 바탕 — 자리마다 색이 다르다).
+   * 그림 저장도 이 색을 쓴다(투명 배경이면 글 테 색)
+   */
+  setGround(css: string): void {
+    this.ground = css;
+    this.el.style.setProperty('--anno-bg', css);
   }
 
   setOptions(o: LayoutOptions): void {
@@ -931,7 +1048,7 @@ export class AnnotationLabels {
       s.display = 'none';
       this.el.append(el);
       this.pool[k] = el;
-      this.states[k] = { cls: '', text: '', font: '', family: '', weight: '', style: '', color: '', transform: '', shown: false };
+      this.states[k] = { cls: '', text: '', font: '', family: '', weight: '', style: '', color: '', transform: '', cut: '', shown: false };
     }
     return [el, this.states[k]!];
   }
@@ -939,7 +1056,7 @@ export class AnnotationLabels {
   private write(k: number, p: Placement, it: AnnotationItem): void {
     const [el, st] = this.element(k);
     const s = el.style;
-    const cls = `anno-label anno-${it.kind}${it.light ? ' is-light' : ''}${p.crowded ? ' is-crowded' : ''}`;
+    const cls = `anno-label anno-${it.kind}${it.light ? ' is-light' : ''}${p.crowded ? ' is-crowded' : ''}${p.gap ? ' is-cut' : ''}`;
     if (st.cls !== cls) el.className = st.cls = cls;
     if (st.text !== it.text) el.textContent = st.text = it.text;
     const font = `${r1(p.px)}px`;
@@ -952,6 +1069,13 @@ export class AnnotationLabels {
     if (st.color !== it.color) s.color = st.color = it.color;
     const transform = `translate(${r1(p.x)}px, ${r1(p.y)}px)${p.angle ? ` rotate(${r1(p.angle)}deg)` : ''}${ALIGN_SHIFT[p.align]}`;
     if (st.transform !== transform) s.transform = st.transform = transform;
+    const g = p.gap;
+    const cut = g ? `translate(${r1(g.x)}px, ${r1(g.y)}px)${g.angle ? ` rotate(${r1(g.angle)}deg)` : ''}|${r1(g.w)}px` : '';
+    if (g && st.cut !== cut) {
+      const [at, w] = (st.cut = cut).split('|');
+      s.setProperty('--cut-at', at!);
+      s.setProperty('--cut', w!);
+    }
     if (!st.shown) {
       s.display = '';
       st.shown = true;

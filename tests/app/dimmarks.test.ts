@@ -104,7 +104,7 @@ describe('끝 표시 덧그림(AnnotationMarks)', () => {
     a.marks.setVisibility({ lineVisible: () => true, nodeHidden: () => false, color: () => '#000', sections: [{ normal: [1, 0, 0], offset: 0 }] });
     a.marks.paint(top());
     expect(a.marks.drawnCount).toBe(4);
-    a.marks.setVisibility({ lineVisible: () => true, nodeHidden: () => false, color: () => '#000', sections: [{ normal: [1, 0, 0], offset: 0, items: ['skp-dims-1'] }] });
+    a.marks.setVisibility({ lineVisible: () => true, nodeHidden: () => false, color: () => '#000', sections: [{ normal: [1, 0, 0], offset: 0, scope: (n) => n === 3 }] });
     a.marks.paint(top());
     expect(a.marks.drawnCount).toBe(6);
   });

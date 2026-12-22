@@ -9,7 +9,7 @@ import type { Viewer3d } from 'opencad-viewer3d';
 import type { AnnotationLabels } from './annotations';
 import { h, icon } from './dom';
 import { closeWatch, focusIfLost } from './kbd';
-import { exportFileName, exportSizes, labelBoxOrigin, labelOps, unmatte, type ExportSize, type LabelOp } from './exportimage';
+import { GAP_LINE_PX, exportFileName, exportSizes, labelBoxOrigin, labelOps, unmatte, type ExportSize, type LabelOp } from './exportimage';
 import { bidiEdges, bidiText } from './filetext';
 import type { Overlay } from './overlay';
 
@@ -123,6 +123,15 @@ function drawLabels(g: CanvasRenderingContext2D, ops: readonly LabelOp[], scale:
     g.translate(op.x, op.y);
     if (op.angle) g.rotate((op.angle * Math.PI) / 180);
     const [ox, oy] = labelBoxOrigin(op.angle ? 'center' : op.align, w, hh);
+    if (op.gap) {
+      // 553차: 화면처럼 글 자리에서 치수선을 끊는다(.anno-label.is-cut::before)
+      g.save();
+      g.translate(ox + w / 2 + op.gap.x, oy + hh / 2 + op.gap.y);
+      g.rotate((op.gap.angle * Math.PI) / 180);
+      g.fillStyle = op.gap.color;
+      g.fillRect(-op.gap.w / 2, -GAP_LINE_PX / 2, op.gap.w, GAP_LINE_PX);
+      g.restore();
+    }
     g.lineJoin = 'round';
     g.lineWidth = 3;
     g.strokeStyle = op.halo;
@@ -224,7 +233,7 @@ export async function renderExport(ctx: ExportContext, o: ExportOptions): Promis
         /* SVG를 그림으로 못 바꾸는 브라우저: 선은 빼고 글만 */
       }
     }
-    if (ctx.labels) drawLabels(g, labelOps(ctx.labels.placements, ctx.labels.itemList, undefined, family), scale);
+    if (ctx.labels) drawLabels(g, labelOps(ctx.labels.placements, ctx.labels.itemList, undefined, family, o.transparent ? '' : ctx.labels.ground), scale);
     // 측정 결과 글은 덧그림 층 안, 툴팁은 그 층 바로 뒤 형제 칸(aria-hidden 밖 — 168차)이라 둘을 담은 3D 보기 칸에서 찾는다
     if (ctx.overlay) drawMeasureBoxes(g, ctx.overlay.el.parentElement ?? ctx.overlay.labels, canvas.getBoundingClientRect(), scale);
   } else {

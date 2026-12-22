@@ -156,6 +156,7 @@ const ORDER: [string, Order, string][] = [
   ['.vcb-msg { position: absolute }', '통과', '칸에 친 값의 알림 — 칸 뒤가 뜻 차례(aria-describedby)'],
   ['.walk-stick { position: absolute }', '통과', 'Tab 칸이 아닌 따로 선 조작 칸'],
   ['.anno-layer { position: absolute }', '3D 덧그림', '문자·치수 라벨 층'],
+  ['.anno-label.is-cut::before { position: absolute }', '3D 덧그림', '치수 글 뒤에서 치수선을 끊는 토막 — 글 없음(553차)'],
   ['.language-control-floating { position: fixed }', '통과', '앱 화면은 제목 막대 끝으로 옮기고 이 class를 뗌(header가 없을 때만)'],
   ['.language-list { position: fixed }', '통과', 'site-kit 메뉴 — 열면 초점이 항목으로, 닫으면 버튼으로'],
   ['.export-dialog { position: absolute }', '통과', '열면 초점이 창 안 PNG 저장 버튼, Esc·닫기로 연 곳으로'],
@@ -249,13 +250,13 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
     const ts = grep(TS_CSS);
     expect(counts(ts)).toEqual(counts(TS_AT));
     for (const [f, rows] of Object.entries(TS_AT)) rows.forEach(([re], i) => expect(ts[f]?.[i], `${f} ${i + 1}`).toMatch(re));
-    // 셈: styles.css 29 = 통과 18(323차 건너뛰기 링크 29번) · 실패 0 · 셈 밖 11(알림 영역 관례 3·꾸밈 4·3D 덧그림 4), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
+    // 셈: styles.css 30 = 통과 18(323차 건너뛰기 링크 30번) · 실패 0 · 셈 밖 12(알림 영역 관례 3·꾸밈 4·3D 덧그림 5 — 553차 치수선 토막 19번), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
     const n = (o: Order): number[] => ORDER.flatMap(([, v], i) => (v === o ? [i + 1] : []));
     expect([n('통과'), n('알림 영역 관례'), n('꾸밈'), n('3D 덧그림'), n('보이지 않음')]).toEqual([
-      [1, 2, 3, 5, 6, 7, 9, 14, 15, 16, 17, 19, 20, 21, 22, 23, 26, 29],
-      [4, 24, 25],
-      [8, 13, 27, 28],
-      [10, 11, 12, 18],
+      [1, 2, 3, 5, 6, 7, 9, 14, 15, 16, 17, 20, 21, 22, 23, 24, 27, 30],
+      [4, 25, 26],
+      [8, 13, 28, 29],
+      [10, 11, 12, 18, 19],
       [],
     ]);
     for (const [r, , why] of ORDER) expect(why.length, r).toBeGreaterThan(0);

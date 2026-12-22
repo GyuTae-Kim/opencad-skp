@@ -155,6 +155,11 @@ describe('추정: 선분', () => {
     expect(cut.kind).toBe('onEdge');
     const hidden = chooseSnap({ ...base, visible: (p) => p[0] < 99 });
     expect(hidden.kind).toBe('onEdge');
+    // 553차: 그룹 안 단면은 그 점을 낸 묶음·선분 번호로 가른다 — 다른 묶음·다른 선분을 자르면 끝점 그대로
+    const from = base.pick!;
+    const other = (id: string | undefined, prim: number | undefined): boolean => id !== from.id || prim !== (from.raw ?? from.index);
+    expect(chooseSnap({ ...base, kept: (p, id, prim) => p[0] <= 99 || other(id, prim) }).kind).toBe('onEdge');
+    expect(chooseSnap({ ...base, kept: (p, id, prim) => p[0] <= 99 || !other(id, prim) }).kind).toBe('endpoint');
   });
 });
 

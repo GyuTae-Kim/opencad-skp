@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_FOV, type CameraState } from 'opencad-viewer3d/camera';
+import { DEFAULT_FOV, projectToScreen, type CameraState } from 'opencad-viewer3d/camera';
 import {
   ANNOTATIONS_KEY,
   AnnotationLabels,
@@ -45,6 +45,9 @@ describe('치수 글', () => {
     expect(dimensionText({ text: '', value: 1200 }, mm)).toBe('1200 mm');
     expect(dimensionText({ text: '<> (마감)', value: 1200 }, mm)).toBe('1200 mm (마감)');
     expect(dimensionText({ text: '고정 글', value: 1200 }, mm)).toBe('고정 글');
+    // 553차: 빈칸만 적은 글은 글만 감춘 치수 — 잰 값으로 채우지 않고 라벨도 만들지 않는다(전에는 감춘 값이 보였다). 빈 글은 그대로 잰 값
+    expect(dimensionText({ text: ' ', value: 1200 }, mm)).toBe(' ');
+    expect(prepareDimensions([dim({ text: '  ' }), dim({ text: '' })], mm)).toHaveLength(1);
     expect(dimensionText({ kind: 'radial', text: '', value: 50 }, mm)).toBe('R50 mm');
     // 장면 단위가 인치면 mm로 바꿔 쓴다
     expect(dimensionText({ text: '<>', value: 10 }, u({ lengthUnit: 'cm', lengthPrecision: 1 }), 25.4)).toBe('25.4 cm');
@@ -206,6 +209,88 @@ describe('배치', () => {
     // 화면에 맞춘 글(정렬 안 함)은 「위」여도 그대로
     const flat = prepareDimensions([dim({ textAbove: true, direction: [1, 0, 0] })]);
     expect(flat[0]!.above).toBeUndefined();
+  });
+
+  it('553차: 「바깥」 글은 잰 것에서 먼 쪽 — 화면에서 그쪽이 글의 위면 위, 아래면 아래, 세로면 왼쪽·오른쪽(거꾸로 적은 방향도, 뒤에서 봐도)', () => {
+    const under = frameFor({ ...TOP, pitch: -Math.PI / 2 }, 800, 600);
+    for (const f of [top, under])
+      for (const [direction, textOut] of [[[1, 0, 0], [0, 1, 0]], [[-1, 0, 0], [0, 1, 0]], [[1, 0, 0], [0, -1, 0]], [[0, 1, 0], [1, 0, 0]], [[0, 1, 0], [-1, 0, 0]], [[1, 1, 0], [1, -1, 0]]] as V[][]) {
+        const items = prepareDimensions([dim({ alignedText: true, direction }), dim({ alignedText: true, direction, textOut })]);
+        const [mid, out] = layoutAnnotations(items, annotationCandidates(items, filter()), f, { crowd: 'off' });
+        const at = projectToScreen(f, [0, 0, 0])!;
+        const to = projectToScreen(f, textOut!)!;
+        const l = Math.hypot(to[0] - at[0], to[1] - at[1]);
+        const high = items[0]!.em[1] * mid!.px + 2;
+        // 띄움 쪽 화면 방향으로 글 상자 높이의 반(선을 따라서는 그대로), 글은 선을 끊지 않는다
+        expect(out!.x - mid!.x).toBeCloseTo((((to[0] - at[0]) / l) * high) / 2, 4);
+        expect(out!.y - mid!.y).toBeCloseTo((((to[1] - at[1]) / l) * high) / 2, 4);
+        expect([mid!.gap === undefined, out!.gap]).toEqual([false, undefined]);
+      }
+  });
+
+  it('553차: 치수선 위에 놓인 글은 글 자리에서 선을 끊는다 — 맞춘 글은 글 길이만큼, 화면에 맞춘 글은 선이 글 상자를 지나는 만큼, 끝 표시는 남긴다', () => {
+    const one = (o: Record<string, unknown>, f = top) => {
+      const items = prepareDimensions([dim(o)]);
+      return { it: items[0]!, p: layoutAnnotations(items, annotationCandidates(items, filter()), f)[0]! };
+    };
+    const size = ({ it, p }: ReturnType<typeof one>): [number, number] => [it.em[0] * p.px + 4, it.em[1] * p.px + 2];
+    // 맞춘 글: 글 폭 + 앞뒤 2화소, 라벨과 함께 도니 각도 0
+    const flat = one({ alignedText: true, direction: [0, 1, 0], value: 400 });
+    expect(flat.p.gap!.w).toBeCloseTo(size(flat)[0] + 4, 6);
+    expect(flat.p.gap!.angle).toBeCloseTo(0, 6);
+    // 화면에 맞춘 글: 가로 선은 글 폭, 세로 선은 글 높이, 45° 선은 높이 × √2
+    expect(one({ direction: [1, 0, 0], value: 400 }).p.gap!.w).toBeCloseTo(size(flat)[0] + 4, 6);
+    const tall = one({ direction: [0, 1, 0], value: 400 });
+    expect(tall.p.gap).toMatchObject({ x: 0, y: 0 });
+    expect(tall.p.gap!.w).toBeCloseTo(size(tall)[1] + 4, 6);
+    expect(Math.abs(tall.p.gap!.angle)).toBeCloseTo(90, 6);
+    const bent = one({ direction: [1, 1, 0], value: 400 });
+    expect(bent.p.gap!.w).toBeCloseTo(size(bent)[1] * Math.SQRT2 + 4, 6);
+    expect(bent.p.gap!.angle).toBeCloseTo(-45, 6);
+    // 짧은 선: 양 끝 10화소(끝 표시 자리)는 남긴다. 그보다 짧으면 끊지 않는다. 눈 쪽을 향한 선·방향 없는 치수도
+    expect(one({ direction: [1, 0, 0], value: 30 }).p.gap!.w).toBeCloseTo(10, 6);
+    for (const o of [{ direction: [1, 0, 0], value: 20 }, { direction: [0, 0, 1], value: 400 }, { value: 400 }, { alignedText: true, direction: [1, 0, 0], textAbove: true, value: 400 }]) expect(one(o).p.gap).toBeUndefined();
+  });
+
+  it('553차: 반지름·지름 — 글이 선 위면 끊고(남은 길이까지만), 선 끝이면 끝 너머에 둔다(맞춘 글은 선 방향, 화면에 맞춘 글은 옆)', () => {
+    const items = prepareDimensions([
+      dim({ kind: 'diameter', direction: [1, 0, 0], value: 200, lineSpan: [150, 14] }),
+      dim({ kind: 'radial', direction: [1, 0, 0], value: 100, lineSpan: [100, 0], textPoint: [0, 100, 0] }),
+      dim({ kind: 'radial', direction: [-1, 0, 0], value: 100, lineSpan: [100, 0], textPoint: [0, -100, 0] }),
+      dim({ kind: 'radial', direction: [0, 1, 0], value: 100, lineSpan: [100, 0], textPoint: [200, 0, 0], alignedText: true, textAbove: true }),
+      dim({ kind: 'radial', direction: [1, 0, 0], value: 100, textPoint: [-200, 0, 0] }),
+    ]);
+    const list = layoutAnnotations(items, annotationCandidates(items, filter()), top);
+    const w = items[0]!.em[0] * list[0]!.px + 4;
+    // 앞으로 14화소 남은 선: 4화소까지만(끝 표시 10화소를 남김), 뒤는 글 끝 + 2화소
+    expect(list[0]!.gap!.w).toBeCloseTo(4 + w / 2 + 2, 6);
+    expect(list[0]!.gap!.x).toBeCloseTo((4 - w / 2 - 2) / 2, 6);
+    expect(list.map((p) => [p.align, !!p.gap])).toEqual([['center', true], ['right', false], ['left', false], ['center', false], ['center', false]]);
+    expect(list[1]!.x).toBeCloseTo(400 + LEADER_GAP_PX, 6);
+    expect(list[2]!.x).toBeCloseTo(400 - LEADER_GAP_PX, 6);
+    // 맞춘 글: 위(+y)로 뻗은 선 끝에서 글 폭의 반 + 띄움만큼 더 위, 옆으로는 그대로(「위」 자리는 선 끝에 쓰지 않는다)
+    const w3 = items[3]!.em[0] * list[3]!.px + 4;
+    expect(list[3]!.x).toBeCloseTo(600, 6);
+    expect(list[3]!.y).toBeCloseTo(300 - w3 / 2 - LEADER_GAP_PX, 6);
+  });
+
+  it('553차: 라벨 요소 — 끊는 토막은 is-cut과 CSS 변수로, 다시 배치해 없어지면 is-cut을 뗀다. 바탕 색은 층의 --anno-bg', () => {
+    const labels = document.createElement('div');
+    const l = new AnnotationLabels({ labels, set: () => undefined, invalidate: () => undefined } as never);
+    l.setData([], [dim({ direction: [1, 0, 0], value: 400 })], 'mm');
+    l.setGround('#212830');
+    l.paint(top);
+    const el = labels.querySelector<HTMLElement>('.anno-label')!;
+    expect(el.classList.contains('is-cut')).toBe(true);
+    expect(parseFloat(el.style.getPropertyValue('--cut'))).toBeCloseTo(l.placements[0]!.gap!.w, 0);
+    expect(el.style.getPropertyValue('--cut-at')).toBe('translate(0px, 0px)');
+    expect(l.el.style.getPropertyValue('--anno-bg')).toBe('#212830');
+    l.setData([], [dim({ direction: [1, 0, 0], value: 5 })], 'mm');
+    l.setGround('');
+    l.paint(top);
+    expect(el.classList.contains('is-cut')).toBe(false);
+    expect(l.el.style.getPropertyValue('--anno-bg')).toBe('');
+    l.dispose();
   });
 
   it('겹치면 먼저 놓인 것을 남긴다(숨김·흐림·끔), 한도에서 멈춘다', () => {
@@ -388,11 +473,26 @@ describe.each([['2021+', vffOf], ['2020 이하', mfcOf]] as const)('552차 %s: �
     meta.dimensions.forEach((d, i) => near(d.textPoint, at(text[i]!)));
     near(meta.texts[0]!.point!, at([1, 2, 3]));
     near(meta.texts[0]!.textPoint!, at([5, 7, 9]));
-    // 「위」는 치수선에 맞춘 글만(셋째는 화면에 맞춘 글, 넷째는 「바깥」 — 근거가 없어 가운데 그대로)
-    expect(meta.dimensions.map((d) => d.textAbove === true)).toEqual([true, false, false, false, false, false]);
+    // 「위」는 치수선에 맞춘 글만(셋째는 화면에 맞춘 글). 넷째는 「바깥」인데 띄움이 0이라 바깥쪽이 없어 「위」와 같게(553차)
+    expect(meta.dimensions.map((d) => d.textAbove === true)).toEqual([true, false, false, true, false, false]);
+    // 553차: 글 자리에서 치수선이 뒤·앞으로 뻗는 길이 — 글이 호 밖(1.5배)이면 앞이 0, 지름 안(0.4배)이면 앞뒤
+    const [R, D] = [values[4], values[5] / 2];
+    near(meta.dimensions[4]!.lineSpan!, [1.5 * R, 0]);
+    near(meta.dimensions[5]!.lineSpan!, [1.4 * D, 0.6 * D]);
     const world = (l: { positions: Float32Array; origin?: readonly number[] | null }): number[] => Array.from(l.positions, (x, i) => x + (l.origin?.[i % 3] ?? 0));
     near(world(s.lines.find((l) => l.id.startsWith('skp-guides-'))!), [...at([3, 2, 0]), ...at([3, 6, 0])]);
     near(world(s.points!.find((p) => p.id.startsWith('skp-guide-points-'))! as never), at([8, 9, 1]));
+  });
+
+  it('553차: 「바깥」의 방향은 잰 두 점에서 치수선 쪽(띄움의 부호·거울을 따른다). 화면에 맞춘 글과 「위」에는 없다', () => {
+    const line = (offset: number, o: object = {}): NonNullable<Ents['dims']>[number] => ({ start: [0, 0, 0], end: [30, 0, 0], normal: Z, xaxis: X, alignment: 0, offset, aligned: true, textPos: 3, ...o });
+    const dims = [line(10), line(-10), line(10, { aligned: false }), line(10, { textPos: 0 })];
+    const out = (m: number[]): unknown[] => {
+      const s = skpToScene(write({ layers: [{ name: 'Layer0' }], defs: [{ name: '정의', kind: 'group', ents: { ...ents, dims, radials: [] } }], root: { insts: [{ kind: 'group', def: 0, m, name: 'G' }] } }), { outline: true });
+      return (s.meta as { dimensions: SkpDimensionMeta[] }).dimensions.map((d) => [d.textOut?.map((x) => Math.round(x * 1e6) / 1e6 + 0) ?? null, d.textAbove === true]);
+    };
+    expect(out(SAME)).toEqual([[[0, 1, 0], false], [[0, -1, 0], false], [null, false], [null, true]]);
+    expect(out([1, 0, 0, 0, -2, 0, 0, 0, 1, 0, 0, 0, 1])).toEqual([[[0, -1, 0], false], [[0, 1, 0], false], [null, false], [null, true]]);
   });
 
   it.each([

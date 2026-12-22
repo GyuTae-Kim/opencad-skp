@@ -2566,6 +2566,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       let dm: SkpDimensionMeta;
       let first: Vec3;
       let draw: AnnRec['draw'];
+      // 553차: 글 자리 「바깥」 — 잰 것에서 치수선 쪽(띄움 방향). 띄움이 없으면 「위」와 같게 둔다
+      let outward: Vec3 | null = null;
       if (d.kind === 'linear') {
         if (!A.isVec(d.start) || !A.isVec(d.end)) {
           brokenDims++;
@@ -2585,6 +2587,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         dm = { kind: 'linear', text: typeof d.text === 'string' ? d.text : '', value: lay.value, textPoint: midpoint(lay.a, lay.b), tag, hidden, node: dn };
         if (dir) dm.direction = dir;
         const perp: Vec3 = !dir ? [0, 0, 1] : off ? A.perpendicular(dir, A.unit(off)) : nrm ? (A.unit(A.cross(nrm, dir)) ?? A.perpendicular(dir)) : A.perpendicular(dir);
+        if (dir && off) outward = perp;
         first = lay.a;
         draw = (out, _clip, marks) => A.linearLines(out, lay, perp, arrow, marks);
         extendAnn(S);
@@ -2610,10 +2613,17 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
         if (dir) dm.direction = dir;
         const perp: Vec3 = !dir ? [0, 0, 1] : nrm ? (A.unit(A.cross(nrm, dir)) ?? A.perpendicular(dir)) : A.perpendicular(dir);
         first = ap;
+        // 반지름: 중심 → 호 위 점, 지름: 맞은편 점 → 호 위 점. 글이 호 밖이면 글 자리까지 잇는다
+        const op = diameter ? A.sub(A.mulS(c, 2), ap) : c;
+        if (dir) {
+          // 553차: 글 자리가 그 선 위면 앞뒤로 남은 길이(앱이 글 자리에서 선을 끊거나, 선 끝이면 끝 너머에 글을 둔다)
+          const line = A.len(A.sub(ap, op));
+          const back = A.dot(A.sub(at, op), dir);
+          const tol = 1e-6 * Math.max(line, back);
+          if (back >= -tol && A.len(A.sub(A.sub(at, op), A.mulS(dir, back))) <= tol) dm.lineSpan = [Math.max(0, back), line - back > tol ? line - back : 0];
+        }
         draw = (out, _clip, marks) => {
           if (!dir) return;
-          // 반지름: 중심 → 호 위 점, 지름: 맞은편 점 → 호 위 점. 글이 호 밖이면 글 자리까지 잇는다
-          const op = diameter ? A.sub(A.mulS(c, 2), ap) : c;
           A.seg(out, op, ap);
           if (A.len(A.sub(at, c)) > r * (1 + 1e-9) && A.dot(A.sub(at, c), dir) > 0) A.seg(out, ap, at);
           const span = diameter ? 2 * r : r;
@@ -2626,7 +2636,9 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       }
       const aligned = d.alignedText ?? defaults.dimAlignedText;
       if (aligned !== undefined) dm.alignedText = aligned;
-      if (aligned && (d.textAlignment ?? defaults.dimTextAlignment) === 'above') dm.textAbove = true;
+      const place = aligned ? (d.textAlignment ?? defaults.dimTextAlignment) : undefined;
+      if (place === 'outside' && outward) dm.textOut = outward;
+      else if (place === 'above' || (place === 'outside' && d.kind === 'linear')) dm.textAbove = true;
       const font = fontMeta(d.font ?? defaults.dimFont);
       if (font) dm.font = font;
       if (color) dm.color = color;
