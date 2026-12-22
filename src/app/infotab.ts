@@ -28,14 +28,14 @@ import {
   type SkpDoc,
 } from './doc';
 import { entityInfo } from './entity';
-import { latLonText, northAngleText, shadowTimeText, sunAzimuthText, tzText } from './placetext';
+import { latLonText, northAngleText, shadowLocation, shadowTimeText, sunAzimuthText, tzText } from './placetext';
 import { fileText as F, isolateText, mix, nameText } from './filetext';
 import { fmtCount, fmtNum, fmtPt, formatBytes, formatMs } from './format';
 import { mixNodes, mixText, uiName, uiText } from './i18n';
 import { moreBtn } from './more';
 import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, groupSection, hint, keep, loadFail, row, section, selKey, type TabPanel } from './panel';
 import { SEARCH_LIMIT, normalizeQuery, parentPath, searchOutline, searchTree } from './search';
-import { sunForShadow } from './sun';
+import { shadowOrDefault, sunForShadow } from './sun';
 import { NODE_MORE, childrenOf, isSplit, nodeDefinition, nodeName, nodePath, nodeTag, treeDefinitionCounts, type PickMode, type TreeView } from './tree';
 import { coordDigits, mmPerSceneUnit, unitsLabel } from './units';
 import { coreIssueText, warningParts } from './warntext';
@@ -78,6 +78,9 @@ function drawList(d: SkpDoc, key: number, first: number, total: number, add: (i:
  */
 const inSet = (pos: number, size: number): Record<string, number> => ({ 'aria-posinset': pos, 'aria-setsize': size });
 
+/** 549차: 모형 전체의 면·모서리 수(정보 탭 통계, 선택 탭에서 고른 것이 없을 때)의 뜻 */
+const COUNT_NOTE = '면·모서리·인스턴스는 같은 정의를 여러 번 놓아도 한 번만 센 수입니다. 태그·재질·구성 탭의 면 수는 놓인 것마다 셉니다.';
+
 /** 정보 탭 파일 절의 「링크 복사」 단추 */
 function linkButton(copyLink: () => void): HTMLElement {
   const b = h('button', { class: 'mini-btn', title: '이 파일을 이 앱으로 여는 링크를 복사합니다' }, '링크 복사');
@@ -102,9 +105,9 @@ function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void): HTM
 
 /**
  * 정보 탭의 칸들. applyPage: 장면 카드를 누르면 그 장면으로, copyLink: 주소로 연 파일의 「링크 복사」(유입 ④-1),
- * shareHtml: 연 파일을 품은 「공유용 HTML로 저장」(유입 ④-2)
+ * shareHtml: 연 파일을 품은 「공유용 HTML로 저장」(유입 ④-2), shadowsOn: 지금 그림자를 켰는지(549차 — 없으면 파일·장면의 설정)
  */
-export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copyLink?: () => void, shareHtml?: () => void): HTMLElement[] {
+export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copyLink?: () => void, shareHtml?: () => void, shadowsOn?: boolean): HTMLElement[] {
   const out: HTMLElement[] = [];
   const s = d.scene;
   const info = d.info;
@@ -156,10 +159,18 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
     rows.push(row('범위 크기', `${fmtNum(size[0], n)} × ${fmtNum(size[1], n)} × ${fmtNum(size[2], n)} ${u}`));
     rows.push(row('최소', fmtPt(b.min, n)), row('최대', fmtPt(b.max, n)));
   }
-  out.push(section('모형 통계', rows.length ? h('dl', {}, ...rows) : null));
-  // 위치(Model Info > 위치)·그림자 설정·옮긴 그리기 축
-  const loc = d.location;
-  const sh = d.shadow;
+  // 549차: 묶음이 있는 모형은 세는 뜻을 적는다(면 23인 모형의 태그 탭 면이 모두 59, 정의 표는 셋인데 정의 5처럼 탭끼리 어긋나 보였다)
+  const nested = !!info.instances;
+  out.push(section('모형 통계', rows.length ? h('dl', {}, ...rows) : null, nested ? hint(COUNT_NOTE) : null, nested ? hint('컴포넌트 정의·재질 수에는 그룹의 정의와 쓰지 않는 것도 들어 있습니다.') : null));
+  // 위치(Model Info > 위치)·그림자 설정·옮긴 그리기 축.
+  // 549차: 그림자를 기억하는 장면을 고르면 그 장면의 날짜·시각·위치·켜짐(app.ts applyPage와 같은 합치기 — 전에는 3D의 해는 장면 것인데 이 줄들은 파일 것 그대로였다)
+  const shPage = d.pages[d.shadowPage ?? -1];
+  const own = shPage?.shadow;
+  const loc = own ? { georeferenced: false, ...d.location, ...shadowLocation(own) } : d.location;
+  const set = own ? { ...d.shadow, ...own } : d.shadow;
+  // 날짜·시각이 없는 파일에서 그림자를 켜면 3D는 SketchUp 기본 시각을 쓴다(sun.ts shadowOrDefault) — 그 값과 까닭을 보인다
+  const usual = !!shadowsOn && set?.time === undefined;
+  const sh = usual ? shadowOrDefault(set) : set;
   const place: HTMLElement[] = [];
   if (loc) {
     const name = [loc.city, loc.country].filter((x) => x && x !== 'N/A').join(', ');
@@ -176,10 +187,12 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
     if (t) place.push(row('그림자 날짜·시각', t));
   }
   if (sh && (sh.light !== undefined || sh.dark !== undefined)) place.push(row('밝음·어둠', `${sh.light ?? '?'} · ${sh.dark ?? '?'}`));
-  if (sh?.display !== undefined) place.push(row('그림자 보이기', sh.display ? '켬' : '끔'));
+  const lit = shadowsOn ?? sh?.display;
+  if (usual || sh?.display !== undefined) place.push(row('그림자 보이기', lit ? '켬' : '끔'));
   const sun = sunForShadow(sh);
   // 401차: 방위가 반올림해 360이면 0°(전에는 359.95° 넘는 방위가 「360°」 — 0°와 같은 방향)
   if (sun) place.push(row('해 고도·방위', `${fmtNum(sun.elevation, 1)}° · ${sunAzimuthText(sun.azimuth)}`));
+  if (own) place.push(row('그림자를 정한 장면', shPage!.name, !shPage!.unnamed));
   // 지금 그리기 축(73차 — 그리기 축을 기억하는 장면을 고르면 그 장면의 축. 장면이 기본 축으로 되돌렸으면 기본 축도 적는다)
   const axPage = d.axesPage !== null ? d.pages[d.axesPage] : undefined;
   const ax = d.drawAxes ?? (axPage ? WORLD_AXES : null);
@@ -204,6 +217,8 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
         '위치·그림자',
         place.length ? h('dl', {}, ...place) : null,
         sun ? hint('보기 설정의 "그림자"로 이 날짜·시각·위치의 해 그림자를 켜고 끕니다.') : null,
+        usual ? hint('파일에 그림자 날짜·시각이 없어 SketchUp 기본값으로 그립니다. 위치도 없으면 미국 볼더로 봅니다.') : null,
+        sun && lit && sun.elevation <= 0 ? hint('이 시각에는 해가 지평선 아래에 있어 그림자를 그리지 않습니다.') : null,
         d.drawAxes ? hint('줄자·각도기의 축 고정·기본 평면과 줄자 결과의 dx·dy·dz는 옮긴 그리기 축을 따릅니다.') : null,
         sceneAxes ? hint('그리기 축을 기억하는 장면을 고르면 그 장면의 축으로 바뀌고, 기억하지 않는 장면은 지금 축을 그대로 둡니다(파일을 다시 열면 파일의 축).') : null,
       ),
@@ -950,6 +965,7 @@ export function renderEntity(p: TabPanel, d: SkpDoc): void {
       pickBar(p, d),
       rows.length ? h('dl', {}, ...rows) : null,
       pickPart || allOfDef ? h('div', { class: 'pbar' }, pickPart, allOfDef) : null,
+      !d.selection && d.info.instances ? hint(COUNT_NOTE) : null,
       !d.selection ? hint('3D나 구성 목록에서 그룹·컴포넌트·재질을 고르면 그 정보를 보입니다. "면·모서리"로 누르면 면 하나의 넓이·모서리 하나의 길이를 봅니다.') : null,
     ),
   );

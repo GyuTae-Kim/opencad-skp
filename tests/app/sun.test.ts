@@ -35,6 +35,59 @@ describe('해 위치(NOAA)', () => {
   });
 });
 
+/**
+ * 549차: 다른 근거의 식으로 견준다 — 미국 해군 천문대(USNO) 「Approximate Solar Coordinates」의 해 황경·황도 기울기로 적경·적위를 구하고
+ * 그리니치 평균 항성시로 시간각을 낸다(앱의 NOAA 식은 균시차를 쓴다). 돌려주는 값은 [동, 북, 위] 단위 벡터
+ */
+function usno(utcSeconds: number, latitude: number, longitude: number): [number, number, number] {
+  const R = Math.PI / 180;
+  const D = utcSeconds / 86400 + 2440587.5 - 2451545;
+  const g = (357.529 + 0.98560028 * D) * R;
+  const L = (280.459 + 0.98564736 * D + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * R;
+  const e = (23.439 - 0.00000036 * D) * R;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+  const dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const H = ((280.46061837 + 360.98564736629 * D) % 360) * R + longitude * R - ra;
+  const f = latitude * R;
+  return [
+    -Math.cos(dec) * Math.sin(H),
+    Math.cos(f) * Math.sin(dec) - Math.sin(f) * Math.cos(dec) * Math.cos(H),
+    Math.sin(f) * Math.sin(dec) + Math.cos(f) * Math.cos(dec) * Math.cos(H),
+  ];
+}
+
+describe('549차: 해 방향을 USNO 식과 견준다', () => {
+  // [이름, 위도, 경도, 시간대, 그곳 시각]
+  const PLACES: [string, number, number, number, number][] = [
+    ['서울 하지 낮', 37.5665, 126.978, 9, utc(2026, 6, 21, 12, 34)],
+    ['서울 동지 저녁', 37.5665, 126.978, 9, utc(2026, 12, 22, 16)],
+    ['시드니 동지(여름) 오후', -33.8688, 151.2093, 10, utc(2026, 12, 22, 15)],
+    ['적도 춘분 오전', 0, 0, 0, utc(2026, 3, 20, 9)],
+    ['트롬쇠 하지 자정(지지 않는 해)', 69.6492, 18.9553, 1, utc(2026, 6, 21, 0)],
+    ['카트만두 +5:45', 27.7172, 85.324, 5.75, utc(2026, 10, 1, 17)],
+    ['뉴펀들랜드 −3:30(그리니치는 다른 날)', 47.5615, -52.7126, -3.5, utc(2026, 9, 1, 0, 10)],
+    ['키리바시 +14', 1.8721, -157.4278, 14, utc(2026, 1, 1, 0, 30)],
+    ['서울 1904년', 37.5665, 126.978, 9, utc(1904, 2, 29, 12)],
+    ['북극점 하지 아침', 90, 0, 0, utc(2026, 6, 21, 6)],
+    ['남극점 동지 저녁', -90, 0, 0, utc(2026, 12, 21, 18)],
+  ];
+  it.each(PLACES)('%s: 0.02° 안', (_, latitude, longitude, tz, time) => {
+    const a = sunForShadow({ time, tz, latitude, longitude })!.direction;
+    const b = usno(time - tz * 3600, latitude, longitude);
+    expect((Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180) / Math.PI).toBeLessThan(0.02);
+  });
+
+  it('극점에서도 방위가 한 시간에 15°씩 돈다(전에는 하루 내내 180°·0°로 멈춤)', () => {
+    for (const [latitude, turn] of [
+      [90, 15],
+      [-90, -15],
+    ] as const) {
+      const az = [0, 6, 12, 18].map((h) => sunPosition(utc(2026, latitude > 0 ? 6 : 12, 21, h), latitude, 0).azimuth);
+      for (let i = 1; i < az.length; i++) expect((az[i]! - az[i - 1]! - turn * 6 + 720 + 180) % 360).toBeCloseTo(180, 0);
+    }
+  });
+});
+
 describe('그림자 설정 → 코어 조명', () => {
   const seoul = { time: utc(2026, 6, 21, 12, 34), tz: 9, latitude: 37.5665, longitude: 126.978, light: 80, dark: 45, display: true, onFaces: true };
 

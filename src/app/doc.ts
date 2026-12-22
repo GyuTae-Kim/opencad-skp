@@ -301,6 +301,8 @@ export interface SkpDoc {
   drawAxes: SkpAxesMeta | null;
   /** drawAxes를 정한 장면(파일의 축이면 null) */
   axesPage: number | null;
+  /** 지금 그림자 설정(날짜·시각·위치·켜짐)을 정한 장면(549차 — 파일의 설정이면 null) */
+  shadowPage: number | null;
   showTexts: boolean;
   showDimensions: boolean;
   showGuides: boolean;
@@ -844,6 +846,7 @@ export function readMetaExtras(scene: Scene3d): Pick<
   | 'page'
   | 'drawAxes'
   | 'axesPage'
+  | 'shadowPage'
   | 'showTexts'
   | 'showDimensions'
   | 'showGuides'
@@ -903,6 +906,7 @@ export function readMetaExtras(scene: Scene3d): Pick<
     page: null,
     drawAxes: axes,
     axesPage: null,
+    shadowPage: null,
     showTexts: style?.texts !== false,
     showDimensions: style?.dimensions !== false,
     showGuides: style?.guides !== false,

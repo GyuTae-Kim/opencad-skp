@@ -54,14 +54,10 @@ export function sunPosition(utcSeconds: number, latitude: number, longitude: num
   const cosZ = Math.min(1, Math.max(-1, Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha * RAD)));
   const zen = Math.acos(cosZ);
   const elevation = 90 - zen * DEG;
-  const den = Math.cos(lat) * Math.sin(zen);
-  let azimuth: number;
-  if (Math.abs(den) < 1e-12) azimuth = latitude > 0 ? 180 : 0;
-  else {
-    const a = Math.acos(Math.min(1, Math.max(-1, (Math.sin(lat) * Math.cos(zen) - Math.sin(decl)) / den))) * DEG;
-    azimuth = ha > 0 ? (a + 180) % 360 : (540 - a) % 360;
-  }
-  return { elevation, azimuth };
+  // 549차: 방위는 해의 동·북 성분에서(전에는 위도의 cos로 나눠, 0이 되는 극점(±90°)에서 방위가 하루 내내 180°·0°로 멈춰 그림자가 돌지 않았다)
+  const east = -Math.cos(decl) * Math.sin(ha * RAD);
+  const north = Math.cos(lat) * Math.sin(decl) - Math.sin(lat) * Math.cos(decl) * Math.cos(ha * RAD);
+  return { elevation, azimuth: (Math.atan2(east, north) * DEG + 360) % 360 };
 }
 
 /** 고도·방위각(도)과 모형 북쪽 → 해 쪽 세계 방향(단위 벡터) */
