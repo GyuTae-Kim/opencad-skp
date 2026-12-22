@@ -212,7 +212,8 @@ const SPACING: Readonly<Record<string, Cell>> = {
     alt: [['infotab.ts', /class: `scene-card pick\$\{on \? ' sel' : ''\}`, 'aria-pressed': on \? 'true' : 'false', title: \[name, pg\.description\]/]],
     text: '장면 카드 이름',
   },
-  '.scene-tabs': { row: 45, way: 'scroll', text: '장면 탭 줄(가로 굴림, 높이는 늘어남)' },
+  // 548차: 굴리는 칸은 띠 안 탭 줄(.scene-list) — 재생·멈춤 단추는 굴리지 않는다
+  '.scene-tabs': { row: 45, way: 'scroll', inner: '.scene-list', text: '장면 탭 줄(가로 굴림, 높이는 늘어남)' },
   '.scene-tab': { row: 46, way: 'alt', alt: [['app.ts', /'aria-selected': on \? 'true' : 'false',\s*title: \[name, pg\.description\]\.filter\(Boolean\)\.join\('\\n'\)/]], text: '장면 탭 이름' },
   '.swatch.tag': { row: 47, way: 'none', text: '태그 색' },
   '.overlay': { row: 48, way: 'view', text: '3D 위 덧그림 층' },

@@ -53,6 +53,9 @@ describe('엔티티 정보 행', () => {
     const row = (sizeLoose: boolean) => entityInfo({ kind: 'group', size: [10, 20, 30], sizeLoose }, u({ lengthUnit: 'mm', lengthPrecision: 0 }), 1).rows.find((r) => r.label === '크기')!;
     expect([row(true).value, row(true).title]).toEqual(['≈ 10 mm × 20 mm × 30 mm', '안쪽에 비스듬히 놓인 것을 상자로 어림한 크기입니다. 실제보다 클 수 있습니다.']);
     expect([row(false).value, row(false).title]).toEqual(['10 mm × 20 mm × 30 mm', undefined]);
+    // 548차: 어림에는 「~」를 겹쳐 붙이지 않는다(전에는 「≈ ~ 11 mm × …」)
+    const half = entityInfo({ kind: 'group', size: [10.6, 20, 30], sizeLoose: true }, u({ lengthUnit: 'mm', lengthPrecision: 0 }), 1);
+    expect(half.rows.find((r) => r.label === '크기')!.value).toBe('≈ 11 mm × 20 mm × 30 mm');
   });
 
   it('면 하나는 "넓이", 곡선 모서리는 길이·반지름·선분 수', () => {

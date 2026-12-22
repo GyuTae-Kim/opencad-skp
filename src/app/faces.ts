@@ -80,6 +80,14 @@ export interface FaceGeometry {
   normal: V3;
   /** 넓이 가중 가운데(세계) */
   center: V3;
+  /** 548차: 점마다 원점에서 가장 먼 축 거리와 삼각형 두 변 길이 합의 가장 큰 것 — 넓이의 float32 잡음(좌표 잡음 × span)을 잡는다 */
+  reach: readonly number[];
+  span: number;
+}
+
+/** 축마다 원점에서 가장 먼 거리를 넓힌다 */
+function widen(reach: number[], p: V3): void {
+  for (let i = 0; i < 3; i++) reach[i] = Math.max(reach[i]!, Math.abs(p[i]!));
 }
 
 /** 그물의 삼각형 구간 → 넓이·법선·가운데(세계 좌표) */
@@ -92,6 +100,8 @@ export function faceGeometry(m: Mesh3d, start: number, count: number): FaceGeome
   let cx = 0;
   let cy = 0;
   let cz = 0;
+  const reach = [0, 0, 0];
+  let span = 0;
   const n = triangleCount(m);
   for (let t = Math.max(0, start); t < Math.min(n, start + count); t++) {
     const a = worldPoint(m, idx ? idx[3 * t]! : 3 * t);
@@ -108,6 +118,8 @@ export function faceGeometry(m: Mesh3d, start: number, count: number): FaceGeome
     let z = ux * vy - uy * vx;
     const s = Math.hypot(x, y, z) / 2;
     if (!Number.isFinite(s)) continue;
+    for (const p of [a, b, c]) widen(reach, p);
+    span = Math.max(span, Math.hypot(ux, uy, uz) + Math.hypot(vx, vy, vz));
     // 한 면이라 모두 한 평면이다 — 삼각형 방향이 섞여도 법선이 지워지지 않게 앞에 모은 쪽으로 맞춘다
     if (nx * x + ny * y + nz * z < 0) {
       x = -x;
@@ -127,6 +139,8 @@ export function faceGeometry(m: Mesh3d, start: number, count: number): FaceGeome
     area,
     normal: l > 0 ? [nx / l + 0, ny / l + 0, nz / l + 0] : [0, 0, 0],
     center: area > 0 ? [cx / area, cy / area, cz / area] : [0, 0, 0],
+    reach,
+    span,
   };
 }
 
@@ -155,6 +169,9 @@ export interface EdgeGeometry {
   radius: number | null;
   /** 그 원의 가운데(세계, 반지름이 있을 때만) — 측정 도구의 "중심" 추정 */
   center: V3 | null;
+  /** 548차: 축마다 원점에서 가장 먼 거리(길이의 float32 잡음을 잡는다)와, 얕은 호에서 점의 잡음이 반지름으로 불어나는 배수(반지름 ÷ 활꼴 높이, 1 이상) */
+  reach: readonly number[];
+  flat: number;
 }
 
 /** 선분 번호 목록 → 이어진 구간 */
@@ -208,8 +225,12 @@ export function edgeGeometry(l: LineSet3d, curves: Int32Array | null, seg: numbe
   } else list.push(seg);
   let length = 0;
   const pts: V3[] = [];
+  const reach = [0, 0, 0];
+  let flat = 1;
   for (const i of list) {
     const [a, b] = segmentPoints(l, i);
+    widen(reach, a);
+    widen(reach, b);
     length += Math.hypot(...sub(b, a));
     pts.push(a, b);
   }
@@ -230,13 +251,14 @@ export function edgeGeometry(l: LineSet3d, curves: Int32Array | null, seg: numbe
     if (circ && pts.every((p) => Math.abs(Math.hypot(...sub(p, circ.center)) - circ.radius) <= 1e-3 * circ.radius)) {
       radius = circ.radius;
       center = circ.center;
+      flat = Math.max(1, radius / Math.hypot(...sub(b, [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2])));
       if (id & 1) {
         length = 0;
         for (let i = 0; i < pts.length; i += 2) length += 2 * radius * Math.asin(Math.min(1, Math.hypot(...sub(pts[i + 1]!, pts[i]!)) / (2 * radius)));
       }
     }
   }
-  return { ranges: toRanges(list), segments: list.length, length, curve, closed, radius, center };
+  return { ranges: toRanges(list), segments: list.length, length, curve, closed, radius, center, reach, flat };
 }
 
 /** 범위 상자(세계) */

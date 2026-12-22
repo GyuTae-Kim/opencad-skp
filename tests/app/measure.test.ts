@@ -98,7 +98,7 @@ import {
 import type { V3 } from 'opencad-viewer3d/math';
 import { Overlay, frameFor } from '../../src/app/overlay';
 import { DRAG_START_PX, TOUCH_DRAG_START_PX } from 'opencad-viewer3d';
-import { DEFAULT_UNITS, type UnitsDisplay } from '../../src/app/units';
+import { DEFAULT_UNITS, formatLength, type UnitsDisplay } from '../../src/app/units';
 import { keepBarFocus, leaveDisabled } from '../../src/app/kbd';
 
 /** 줄자를 켠 키보드 기기의 처음 안내 */
@@ -437,6 +437,20 @@ function rig(scene: Pick<Scene3d, 'meshes' | 'lines' | 'units'>, cam: CameraStat
 const EDGES = (): Pick<Scene3d, 'meshes' | 'lines' | 'units'> => ({ units: 'mm', meshes: [], lines: [lines('e', [[0, 0, 0, 100, 0, 0], [0, 0, 0, 0, 50, 0]])] });
 
 describe('측정 도구: 줄자', () => {
+  it('548차: 원점에서 떨어진 0.1 m 두께가 툴팁·결과 글·측정값 칸 값에 「~」 없이(좌표의 float32 잡음은 반올림이 아니다)', () => {
+    const units = { ...DEFAULT_UNITS, lengthUnit: 'm' as const, lengthPrecision: 2 };
+    const vcb: string[] = [];
+    const cam = { ...TOP, target: [12.35, 4, 0] as V3, distance: TOP.distance / 100 };
+    const r = rig({ units: 'm', meshes: [], lines: [lines('w', [[12.3, 4, 0, 12.4, 4, 0]])] }, cam, units, { onLive: (v, _, tolerance) => void vcb.push(v === null ? '' : formatLength(v * 1000, units, { tolerance })) });
+    r.tool.setMode('tape');
+    r.click(95, 100);
+    r.move(105, 100);
+    expect.soft(r.tip()).toBe('끝점 · 0.10 m');
+    r.click(105, 100);
+    expect.soft(r.q('.measure-label-length')?.textContent).toBe('0.10 m');
+    expect.soft(vcb.at(-1)).toBe('0.10 m');
+  });
+
   it('끝점 표식·툴팁, 두 번 누르면 결과(모형 단위 라벨은 카메라가 움직여도 남는다)', () => {
     const r = rig(EDGES());
     expect(r.tool.active).toBe(false);

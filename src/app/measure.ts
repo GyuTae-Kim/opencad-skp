@@ -113,7 +113,7 @@ import { digestHex, loadGuides, saveGuides, type GuideStorage } from './guidesto
 import { measureLine } from './doc';
 import { HELD_CALM_MS, isEditableTarget } from './keys';
 import { screenPoint, screenSegment, svgEl, type Overlay } from './overlay';
-import { KEY_AT_TEXT, formatAngle, formatLength, mmPerSceneUnit, type UnitsDisplay } from './units';
+import { KEY_AT_TEXT, angleNoise, coordNoise, formatAngle, formatLength, mmPerSceneUnit, type UnitsDisplay } from './units';
 import {
   AIM_SNAP_RADIUS_PX,
   AXIS_COLORS,
@@ -266,6 +266,8 @@ export type MeasureToolResult = TapeResult | ProtractorResult;
 
 export interface MeasureToolOptions {
   getScene: () => Pick<Scene3d, 'meshes' | 'lines' | 'units'> | null;
+  /** 548차: 붙잡기에서 뺄 묶음인지(치수선·지시선 — 모형 형상이 아니다). 그 밑에 겹친 형상에 붙는다 */
+  skipPick?: (id: string) => boolean;
   getUnits: () => UnitsDisplay;
   /** 측정을 마치면 결과, 결과를 지우면 null */
   onResult: (r: MeasureToolResult | null) => void;
@@ -279,9 +281,10 @@ export interface MeasureToolOptions {
   getAxes?: () => AxisDirs | null;
   /**
    * 측정값 칸 표시: 줄자는 진행 중이면 시작점 → 커서 길이, 아니면 줄자 결과 거리(장면 단위). 각도기는 기준 방향을 찍은 뒤 커서 각도,
-   * 아니면 각도기 결과 각도(도). 없으면 null. 값이나 종류가 바뀔 때만 부른다
+   * 아니면 각도기 결과 각도(도). 없으면 null. 값이나 종류가 바뀔 때만 부른다.
+   * tolerance(548차)는 float32 장면 점에서 센 잡음(mm·도 — units.ts coordNoise·angleNoise)
    */
-  onLive?: (value: number | null, kind: LiveKind) => void;
+  onLive?: (value: number | null, kind: LiveKind, tolerance?: number) => void;
   /** 추론 잠금이나 화살표로 고정한 각도기 평면, 끌어온 점 수가 바뀌면(측정 띠 잠금 단추·잠금 안내를 맞춘다) */
   onLock?: () => void;
   /** 안내 두기를 켜고 끄는 키(눌렀다 떼기 — 기본 Control, Mac은 'Alt' = Option) */
@@ -702,7 +705,7 @@ export interface GuideMenuItem {
 
 /** 이 도구가 쓰는 뷰어 기능(시험에서 가짜로 바꿀 수 있게) */
 export type MeasureViewer = Pick<Viewer3d, 'canvas' | 'pick' | 'getCamera' | 'onCameraChange' | 'getRenderMode' | 'section'> &
-  Partial<Pick<Viewer3d, 'sections' | 'viewCubeRect' | 'navigation' | 'keyboardCursor' | 'isVisible' | 'hiddenRanges' | 'onSectionChange' | 'visibilityVersion'>>;
+  Partial<Pick<Viewer3d, 'sections' | 'viewCubeRect' | 'navigation' | 'keyboardCursor' | 'isVisible' | 'hiddenRanges' | 'onSectionChange' | 'visibilityVersion' | 'pickCandidates'>>;
 /** 이 도구가 쓰는 덧그림 기능(el — 툴팁 칸을 그 바로 뒤에 둔다, 168차) */
 export type MeasureOverlay = Pick<Overlay, 'el' | 'svg' | 'labels' | 'set' | 'frame' | 'invalidate'>;
 
@@ -2798,12 +2801,13 @@ export class MeasureTool {
     if (!snap || (snap.kind === 'free' && (this.modeValue === 'tape' || !this.pts.length))) return tr(KEY_MEASURE_TEXT.noSnap);
     const k = mmPerSceneUnit(this.opts.getScene()?.units);
     const units = this.opts.getUnits();
-    const len = (d: number): string => formatLength(d * k, units);
     const [a, base] = this.pts;
     const p = (a && this.modeValue === 'protractor' ? this.hoverPoint : null) ?? snap.point;
+    const tolerance = coordNoise(k, p, a ?? p);
+    const len = (d: number): string => formatLength(d * k, units, { tolerance });
     let value: string | null = null;
     if (this.modeValue === 'tape' && a) value = len(Math.hypot(...sub((this.guideOn && this.startEdge ? edgeFoot(a, this.startEdge, p) : null) ?? p, a)));
-    else if (a && base && this.normal) value = formatAngle(planeAngle(sub(base, a), sub(p, a), this.normal), units);
+    else if (a && base && this.normal) value = formatAngle(planeAngle(sub(base, a), sub(p, a), this.normal), units, { tolerance: angleNoise(k, a, base, p) });
     const tip = joinTip(cycled ? this.tipLabel(snap) : snapTipLabel(snap), value);
     return keyAtText(tip, [len(p[0]), len(p[1]), len(p[2])], tr);
   }
@@ -3156,12 +3160,19 @@ export class MeasureTool {
     const scene = this.opts.getScene();
     const radius = snapRadius(pointerType);
     const t0 = now();
-    const pick = v.pick(x, y);
+    // 548차: 치수선·지시선은 건너뛰고 그 밑의 것을 고른다(전에는 원의 중심이 반지름 치수선 끝에 붙어 「끝점」이었고, 허공에 뜬 치수선 끝도 「끝점」으로 붙었다)
+    const skip = this.opts.skipPick;
+    const at = (px: number, py: number): ReturnType<MeasureViewer['pick']> => {
+      const p = v.pick(px, py);
+      if (!p || !skip?.(p.id)) return p;
+      return v.pickCandidates?.(px, py, { max: 2, group: (q) => (skip(q.id) ? 'skip' : null) }).find((q) => !skip(q.id)) ?? null;
+    };
+    const pick = at(x, y);
     const budget = pointerType === 'touch' ? TOUCH_PROBE_BUDGET_MS : PROBE_BUDGET_MS;
     const probes: (ReturnType<MeasureViewer['pick']>)[] = [];
     for (const [dx, dy] of probeOffsets(radius, CORE_PICK_TOLERANCE_PX)) {
       if (now() - t0 > budget) break;
-      probes.push(v.pick(x + dx, y + dy));
+      probes.push(at(x + dx, y + dy));
     }
     // 단면에 잘린 쪽 후보는 버린다: 장면 전체를 자르는 평면들(그룹 안 단면은 그 그룹 항목만 자르므로 후보 점으로는 가리지 않는다)
     const cuts = (v.sections ?? (v.section ? [v.section] : [])).filter((s) => !('items' in s && s.items));
@@ -4021,11 +4032,11 @@ export class MeasureTool {
     const scene = this.opts.getScene();
     const units = this.opts.getUnits();
     const k = mmPerSceneUnit(scene?.units);
-    const len = (d: number): string => formatLength(d * k, units);
-    const ang = (deg: number): string => formatAngle(deg, units);
+    const len = (d: number, a: V3, b: V3): string => formatLength(d * k, units, { tolerance: coordNoise(k, a, b) });
+    const ang = (deg: number, c: V3, a: V3, b: V3): string => formatAngle(deg, units, { tolerance: angleNoise(k, c, a, b) });
     const r = this.resultValue;
-    if (r?.kind === 'tape') this.drawTape(f, r, len(r.distance));
-    else if (r?.kind === 'protractor') this.drawAngle(f, r.center, r.a, r.b, r.normal, ang(r.angle), true);
+    if (r?.kind === 'tape') this.drawTape(f, r, len(r.distance, r.a, r.b));
+    else if (r?.kind === 'protractor') this.drawAngle(f, r.center, r.a, r.b, r.normal, ang(r.angle, r.center, r.a, r.b), true);
 
     const snap = this.dragging ? null : this.hover;
     let tip: string | null = snap ? this.tipLabel(snap) : null;
@@ -4049,7 +4060,7 @@ export class MeasureTool {
             this.guideLineMark(f, { point: foot, dir: unit(sub(edge[1], edge[0])) }, this.halo(), 'is-preview');
             this.rubber(f, a, foot, live);
           } else this.rubber(f, a, live.point, live);
-          tip = joinTip(this.tipLabel(live), len(Math.hypot(...sub(foot ?? live.point, a))));
+          tip = joinTip(this.tipLabel(live), len(Math.hypot(...sub(foot ?? live.point, a)), a, foot ?? live.point));
         }
       }
     } else {
@@ -4073,7 +4084,7 @@ export class MeasureTool {
               this.guideLineMark(f, { point: c, dir: unit(sub(cur, c)) }, this.halo(), 'is-preview');
             this.drawAngle(f, c, base, cur, n, null, false);
             this.rubber(f, c, cur, snap);
-            tip = joinTip(snap ? this.tipLabel(snap) : '', ang(deg));
+            tip = joinTip(snap ? this.tipLabel(snap) : '', ang(deg, c, base, cur));
           }
         }
       }
@@ -4151,22 +4162,37 @@ export class MeasureTool {
    */
   private notifyLive(snap: Snap | null): void {
     let live: number | null = null;
+    let noise = 0;
+    const k = mmPerSceneUnit(this.opts.getScene()?.units);
     const kind: LiveKind = this.modeValue === 'protractor' ? 'angle' : 'length';
     const cursor = !!snap && this.cursor?.type !== 'touch';
     if (this.modeValue === 'tape') {
       const a = this.pts[0];
       // 안내 두기로 모서리 위에서 시작했으면 둘 안내선까지 모서리에 수직인 길이
-      if (a && cursor) live = Math.hypot(...sub((this.guideOn && this.startEdge ? edgeFoot(a, this.startEdge, snap!.point) : null) ?? snap!.point, a));
-      else if (this.resultValue?.kind === 'tape') live = this.resultValue.distance;
+      const r = this.resultValue;
+      if (a && cursor) {
+        const p = (this.guideOn && this.startEdge ? edgeFoot(a, this.startEdge, snap!.point) : null) ?? snap!.point;
+        live = Math.hypot(...sub(p, a));
+        noise = coordNoise(k, p, a);
+      } else if (r?.kind === 'tape') {
+        live = r.distance;
+        noise = coordNoise(k, r.a, r.b);
+      }
     } else if (this.modeValue === 'protractor') {
       const [c, base] = this.pts;
-      if (c && base && this.normal && cursor && this.hoverPoint) live = planeAngle(sub(base, c), sub(this.hoverPoint, c), this.normal);
-      else if (this.resultValue?.kind === 'protractor') live = this.resultValue.angle;
+      const r = this.resultValue;
+      if (c && base && this.normal && cursor && this.hoverPoint) {
+        live = planeAngle(sub(base, c), sub(this.hoverPoint, c), this.normal);
+        noise = angleNoise(k, c, base, this.hoverPoint);
+      } else if (r?.kind === 'protractor') {
+        live = r.angle;
+        noise = angleNoise(k, r.center, r.a, r.b);
+      }
     }
     if (live === this.lastLive && kind === this.lastLiveKind) return;
     this.lastLive = live;
     this.lastLiveKind = kind;
-    this.opts.onLive?.(live, kind);
+    this.opts.onLive?.(live, kind, noise);
   }
 
   /**

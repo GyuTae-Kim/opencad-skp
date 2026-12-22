@@ -13,7 +13,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Scene3d } from 'opencad-viewer3d/types';
-import { createDoc, hiddenNodeRanges, itemVisible, nodeSelection, revealNodesFor, selectionEntity, tagHidden } from '../src/app/doc';
+import { createDoc, hiddenNodeRanges, itemVisible, nodeSelection, revealNodesFor, selectionEntity, selectionText, tagHidden } from '../src/app/doc';
+import { entityInfo } from '../src/app/entity';
 import { triangleCount } from '../src/app/faces';
 import { tagHiddenNodes } from '../src/app/tagnodes';
 import { nodeName, subtractRanges } from '../src/app/tree';
@@ -622,6 +623,58 @@ describe('509차: 같은 모형을 2021 이후 꼴과 2020 이하 꼴로 적으�
       expect.soft(ghosts.sort(), `${form} 숨긴 형상`).toEqual(['기본 재질 / null', '빨강 / 파랑']);
       // 숨긴 면 하나(2)·숨긴 상자(12)·꺼진 태그의 상자(12)
       for (const f of ['stl', 'obj'] as const) expect.soft([sceneToMeshFile(scene, 't.skp', f).triangles, sceneToMeshFile(scene, 't.skp', f).hidden], `${form} ${f}`).toEqual([3 * 44 + 12, 26]);
+    }
+  });
+
+  it('548차 모서리 길이·반지름·면 넓이의 「~」는 반올림일 때만 — 원점에서 12 m·돌린 그룹에서도(좌표의 float32 잡음은 반올림이 아니다)', () => {
+    const M = 1 / 0.0254;
+    const wall = (t: number): Pick<Ents, 'pts' | 'faces'> => {
+      const b = box(t * M, 3 * M, 2.4 * M);
+      return { ...b, pts: b.pts!.map(([x, y, z]): V => [x + 12.3 * M, y + 4 * M, z]) };
+    };
+    const n = 24;
+    const pipe: Ents = { pts: [...Array(n).keys()].map((i): V => [(12.7 + 0.05 * Math.cos((2 * Math.PI * i) / n)) * M, (9.1 + 0.05 * Math.sin((2 * Math.PI * i) / n)) * M, 0]), faces: [{ loops: [[...Array(n).keys()]] }], edge: () => ({ arc: 0 }), arcs: [{ center: [12.7 * M, 9.1 * M, 0], normal: [0, 0, 1], xaxis: [0.05 * M, 0, 0], start: 0, end: 2 * Math.PI }] };
+    const id = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const h = Math.SQRT1_2;
+    const model: Model = {
+      layers: ['Layer0', '벽', '돌린 벽', '관', '10.4 cm 벽'].map((name) => ({ name })),
+      defs: [{ name: '벽', kind: 'group', ents: wall(0.1) }, { name: '관', kind: 'group', ents: pipe }, { name: '두꺼운 벽', kind: 'group', ents: wall(0.104) }, { name: '돌린 관', kind: 'group', ents: { insts: [{ kind: 'group', def: 1, m: [h, -h, 0, h, h, 0, 0, 0, 1, 0, 0, 0, 1] }] } }],
+      root: { insts: [{ kind: 'group', def: 0, m: id, layer: 1 }, { kind: 'group', def: 0, m: [...TURN.slice(0, 9), 0, 0, 0, 1], layer: 2 }, { kind: 'group', def: 1, m: id, layer: 3 }, { kind: 'group', def: 2, m: id, layer: 4 }, { kind: 'group', def: 3, m: id, name: '돌린 관 묶음' }] },
+      // 십진 미터, 소수 둘째 자리
+      options: [['UnitsOptions', [['LengthUnit', { i32: 4 }], ['LengthFormat', { i32: 0 }], ['LengthPrecision', { i32: 2 }]]]],
+    };
+    for (const [form, file] of [['2021+', vffOf(model)], ['2020', mfcOf(model)]] as const) {
+      const d = createDoc('t.skp', 1, { scene: parse(file), ms: 0 });
+      const texts = (tag: string): string[] => {
+        const got = new Set<string>();
+        const add = (): void => void got.add(selectionText(d, d.selection).replace(/ · (기본 재질|태그 ).*/, ''));
+        d.scene.lines.forEach((l, item) => {
+          if (l.group !== tag || !l.id.startsWith('skp-edges-')) return;
+          for (let seg = 0; seg < l.positions.length / 6; seg++) {
+            d.selection = { kind: 'edge', item, seg };
+            add();
+          }
+        });
+        d.scene.meshes.forEach((m, item) => {
+          const runs = d.faceIndex.faceRuns[item];
+          if (m.group === tag && runs) runs.forEach((start, i) => {
+            d.selection = { kind: 'face', item, start, count: (runs[i + 1] ?? triangleCount(m)) - start };
+            add();
+          });
+        });
+        return [...got].sort();
+      };
+      // 547차에 정점으로 세기 시작한 크기(안쪽에 비스듬히 돌린 관)도 같다
+      const turned = d.tree!.names.indexOf('돌린 관 묶음');
+      d.selection = { kind: 'node', index: turned };
+      const row = entityInfo(selectionEntity(d), d.units, mmPerSceneUnit(d.scene.units)).rows.find((r) => r.label === '크기')!.value;
+      expect.soft(row, `${form} 돌린 관 묶음`).toBe('0.10 m × 0.10 m × 0.00 m');
+      const wallText = ['면 · 넓이 0.24 m²', '면 · 넓이 0.30 m²', '면 · 넓이 7.20 m²', '모서리 · 길이 0.10 m', '모서리 · 길이 2.40 m', '모서리 · 길이 3.00 m'];
+      expect.soft(texts('벽'), form).toEqual(wallText);
+      expect.soft(texts('돌린 벽'), `${form} 돌린 그룹`).toEqual(wallText);
+      expect.soft(texts('관'), `${form} 관`).toEqual(['곡선 · 길이 ~ 0.31 m · 반지름 0.05 m', '면 · 넓이 ~ 0.01 m²']);
+      // 참 반올림은 그대로 「~」
+      expect.soft(texts('10.4 cm 벽'), `${form} 참 반올림`).toEqual(['면 · 넓이 7.20 m²', '면 · 넓이 ~ 0.25 m²', '면 · 넓이 ~ 0.31 m²', '모서리 · 길이 2.40 m', '모서리 · 길이 3.00 m', '모서리 · 길이 ~ 0.10 m']);
     }
   });
 

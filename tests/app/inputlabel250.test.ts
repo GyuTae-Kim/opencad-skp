@@ -180,7 +180,7 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     expect(vcb).toContain(`this.label = h('label', { class: 'vcb-label', for: id }, KIND_TEXT.length.label);`);
     expect(vcb).toContain(`title: '각도(도, 경사 1:6)를 치고 Enter: 중심을 지나 그 각도로 돈 안내선을 둡니다'`);
     expect(body(vcb, '  setLive(text: string): void {')).toContain('if (!this.editingValue) this.input.value = text;');
-    expect(app).toContain('this.vcb.setLive(value === null || !d ? \'\' : kind === \'angle\' ? formatAngle(value, d.units) : formatLength(value * mmPerSceneUnit(d.scene.units), d.units));');
+    expect(app).toContain('this.vcb.setLive(value === null || !d ? \'\' : kind === \'angle\' ? formatAngle(value, d.units, { tolerance }) : formatLength(value * mmPerSceneUnit(d.scene.units), d.units, { tolerance }));');
     // 19 파일 주소 칸: label이 보이는 글 「파일 주소」와 칸을 감싸고, 칸 아래 늘 보이는 안내 글을 칸에 잇는다(자리 글·따로 단 이름 없음)
     const ou = read('app/openurl.ts');
     expect(ou).toContain(`h('label', { class: 'ou-label' }, h('span', {}, '파일 주소'), input), h('p', { class: 'ou-hint', id: 'ou-hint' }, 'GitHub 파일 주소도 됩니다')`);

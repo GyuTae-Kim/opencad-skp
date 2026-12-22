@@ -3689,9 +3689,19 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     for (let i = 0; i < n; i++) {
       const lb = localBounds(T.ents[i]!);
       if (!lb) continue;
-      // 놓지 않은 노드(배치 한도에서 멈춤·넘친 자리)는 배율을 모른다 — 제 인스턴스 배율만
-      const own = nodeAxis![3 * i] || nodeAxis![3 * i + 1] || nodeAxis![3 * i + 2] ? null : A.linearColumns(T.inst[i]!.matrix);
-      for (let c = 0; c < 3; c++) size[3 * i + c] = (lb[3 + c]! - lb[c]!) * (own ? A.len(own[c]!) * Math.abs(scale) : nodeAxis![3 * i + c]!);
+      // 놓지 않은 노드(배치 한도에서 멈춤·넘친 자리)는 놓을 때 적은 배율이 없어 윗단계 배치를 곱해 구한다(548차 — 전에는 제 배율만 써서 두 배 늘린 그룹 안의
+      // 상자가 절반으로 나왔다). 안쪽에 비스듬히 놓인 것이 있으면 이것도 어림이고, 그리지 않아 정점으로 셀 수 없다(축 0)
+      let axis: number[] | null = null;
+      if (!(nodeAxis![3 * i] || nodeAxis![3 * i + 1] || nodeAxis![3 * i + 2])) {
+        let m = T.inst[i]!.matrix;
+        for (let up = T.parent[i]!; up >= 0; up = T.parent[up]!) m = mul4(T.inst[up]!.matrix, m);
+        axis = A.linearColumns(m).map((v) => A.len(v) * Math.abs(scale));
+        if (looseBounds(T.ents[i]!)) {
+          looseNodes.push(i);
+          for (let c = 0; c < 9; c++) looseAxes.push(0);
+        }
+      }
+      for (let c = 0; c < 3; c++) size[3 * i + c] = (lb[3 + c]! - lb[c]!) * (axis ? axis[c]! : nodeAxis![3 * i + c]!);
     }
     const info: SkpTreeInfo = {
       guid: T.inst.map((i) => (i.kind === 'image' || typeof i.guid !== 'string' ? '' : i.guid)),
@@ -3708,6 +3718,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     if (looseNodes.n) {
       info.looseNodes = looseNodes.done();
       info.looseAxes = looseAxes.done();
+      // 548차: 배치를 멈춘 장면은 빠진 것이 있어 정점으로 세면 작다 — 어림값(「≈」)으로 둔다
+      if (placementsStopped) info.looseAxes.fill(0);
     }
     // 불러온 파일·미리보기 그림 경로는 가진 정의가 있을 때만(없는 파일의 장면은 예전과 같다)
     const definitionPath = definitionNames.map((_, k) => defOfIndex[k]?.path ?? '');
