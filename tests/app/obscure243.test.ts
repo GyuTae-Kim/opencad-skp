@@ -154,6 +154,8 @@ const FLOAT: Readonly<Record<string, Float>> = {
   '.skip-link': { row: 32, verdict: 'none', what: '건너뛰기 링크(초점이 든 동안만 — 제목 막대 왼쪽 위, 로고 링크 위)', why: '덮는 동안 초점은 이 링크, 떠나면 자름이라 다른 초점 칸을 덮지 않음 — z 5는 알림·창·메뉴·덮개 밑' },
   // 553차: 치수 글이 치수선을 끊는 토막 — 글 층(18번) 안, 글 뒤
   '.anno-label.is-cut::before': { row: 33, verdict: 'partial', what: '치수 글 뒤 선 토막(4px) — 캔버스', why: '누르기 통과(글 층 안)' },
+  // 555차: 종횡비를 고정한 장면의 틀 밖 띠 — 3D 보기 칸 안, 큐브 바로 아래 층
+  '.scene-frame': { row: 34, verdict: 'partial', what: '고정 종횡비 장면의 틀 밖 띠(반투명) — 캔버스', why: '35% 띠라 초점 테두리가 비침, 누르기 통과' },
 };
 
 // ───────────────────────── 3D 보기 칸(app.ts 차례) ─────────────────────────
@@ -264,12 +266,12 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
     expect(Object.keys(FLOAT).filter((k) => !keys.includes(k)).sort()).toEqual([]);
     // sticky 머리·띠는 없다(굴리는 칸 안에서 초점 칸을 덮는 칸이 없음 — 184차)
     expect(RULES.filter((r) => /position:\s*sticky/.test(r.body)).map(key)).toEqual([]);
-    // 줄 번호 1~31(progress.md 표)과 323차 32(건너뛰기 링크)·553차 33(치수선 토막), 판정 여섯 꼴의 셈
-    expect(Object.values(FLOAT).map((f) => f.row)).toEqual(Array.from({ length: 33 }, (_, i) => i + 1));
+    // 줄 번호 1~31(progress.md 표)과 323차 32(건너뛰기 링크)·553차 33(치수선 토막)·555차 34(장면 틀 띠), 판정 여섯 꼴의 셈
+    expect(Object.values(FLOAT).map((f) => f.row)).toEqual(Array.from({ length: 34 }, (_, i) => i + 1));
     const by = (v: Verdict): number[] => Object.values(FLOAT).filter((f) => f.verdict === v).map((f) => f.row);
     expect([by('none'), by('partial'), by('exempt'), by('whole-fixed'), by('whole-left'), by('fix')]).toEqual([
       [1, 5, 13, 20, 28, 29, 32],
-      [7, 8, 9, 10, 11, 12, 15, 17, 18, 19, 25, 33],
+      [7, 8, 9, 10, 11, 12, 15, 17, 18, 19, 25, 33, 34],
       [4, 6, 21, 27],
       [3, 14, 16, 22, 23, 24, 26],
       [2],

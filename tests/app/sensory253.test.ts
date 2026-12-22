@@ -136,7 +136,7 @@ const found = (rules: Rule[]): string[] =>
   );
 
 type Order = '통과' | '알림 영역 관례' | '꾸밈' | '3D 덧그림' | '보이지 않음';
-/** progress.md (나) 표 1~28(styles.css 차례) — [규칙, 판정, 근거] */
+/** progress.md (나) 표 1~28(styles.css 차례 — 그 뒤 더한 것 포함) — [규칙, 판정, 근거] */
 const ORDER: [string, Order, string][] = [
   ['.view-host { position: absolute }', '통과', '장면 탭 뒤 둘째 — 화면도 장면 탭 밑'],
   ['.start { position: absolute }', '통과', '문서가 없을 때 stage를 덮는 한 칸 — 띠·장면 탭은 숨음, 안 차례 = DOM'],
@@ -150,6 +150,7 @@ const ORDER: [string, Order, string][] = [
   ['.overlay { position: absolute }', '3D 덧그림', '문자·치수·측정 표시 층'],
   ['.overlay-svg { position: absolute }', '3D 덧그림', '〃'],
   ['.overlay-labels { position: absolute }', '3D 덧그림', '〃'],
+  ['.scene-frame { position: absolute }', '3D 덧그림', '종횡비를 고정한 장면의 틀 밖 띠 — 글 없음(aria-hidden), 누르기 통과(555차)'],
   ['.trow .twisty::after { position: absolute }', '꾸밈', '누르는 표적 넓힘'],
   ['.measure-bar { position: absolute }', '통과', '3D 보기 뒤 — 화면도 3D 보기 아래 가운데'],
   ['.vcb { position: absolute }', '통과', '띠와 따로 선 이름 붙은 묶음, 띠를 쓰는 화면은 DOM째 띠 안(placeVcb)'],
@@ -250,13 +251,13 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
     const ts = grep(TS_CSS);
     expect(counts(ts)).toEqual(counts(TS_AT));
     for (const [f, rows] of Object.entries(TS_AT)) rows.forEach(([re], i) => expect(ts[f]?.[i], `${f} ${i + 1}`).toMatch(re));
-    // 셈: styles.css 30 = 통과 18(323차 건너뛰기 링크 30번) · 실패 0 · 셈 밖 12(알림 영역 관례 3·꾸밈 4·3D 덧그림 5 — 553차 치수선 토막 19번), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
+    // 셈: styles.css 31 = 통과 18(323차 건너뛰기 링크 31번) · 실패 0 · 셈 밖 13(알림 영역 관례 3·꾸밈 4·3D 덧그림 6 — 553차 치수선 토막 20번, 555차 장면 틀 띠 13번), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
     const n = (o: Order): number[] => ORDER.flatMap(([, v], i) => (v === o ? [i + 1] : []));
     expect([n('통과'), n('알림 영역 관례'), n('꾸밈'), n('3D 덧그림'), n('보이지 않음')]).toEqual([
-      [1, 2, 3, 5, 6, 7, 9, 14, 15, 16, 17, 20, 21, 22, 23, 24, 27, 30],
-      [4, 25, 26],
-      [8, 13, 28, 29],
-      [10, 11, 12, 18, 19],
+      [1, 2, 3, 5, 6, 7, 9, 15, 16, 17, 18, 21, 22, 23, 24, 25, 28, 31],
+      [4, 26, 27],
+      [8, 14, 29, 30],
+      [10, 11, 12, 13, 19, 20],
       [],
     ]);
     for (const [r, , why] of ORDER) expect(why.length, r).toBeGreaterThan(0);

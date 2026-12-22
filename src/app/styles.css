@@ -1675,6 +1675,16 @@ button.scene-card.sel {
   inset: 0;
 }
 
+/* 555차: 종횡비를 고정한 장면의 틀 — 틀 밖을 옅은 띠로(그림자로 그려 틀 하나면 된다. 자리·크기는 scenecam.ts paintSceneFrame, 넘친 그림자는 3D 보기가 자른다) */
+.scene-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  box-shadow: 0 0 0 100vmax rgb(120 125 130 / 35%);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
 /* 구성 나무 */
 .tree-bar {
   flex-wrap: wrap;

@@ -430,7 +430,7 @@ export function fitSceneCamera(c: CameraState, viewAspect: number, refAspect?: n
   const scale = sceneCoverageScale(viewAspect, refAspect);
   const camera: CameraState =
     c.projection === 'perspective' ? withFov(c, widenFov(c.fovY, scale)) : { ...c, target: [...c.target], distance: c.distance * scale };
-  return { camera, fit: { ref: fixed ? refAspect : SCENE_REF_ASPECT, ...(fixed ? { fixed } : {}), scale, baseFovY: c.fovY, projection: c.projection, fovY: camera.fovY } };
+  return { camera, fit: { ref: fixed ? refAspect : SCENE_REF_ASPECT, ...(fixed ? { fixed, at: c } : {}), scale, baseFovY: c.fovY, projection: c.projection, fovY: camera.fovY } };
 }
 
 /**
@@ -441,7 +441,40 @@ export function fitSceneCamera(c: CameraState, viewAspect: number, refAspect?: n
 export function pausedFit(c: CameraState, fit: SceneFit, from: { fovY: number; base: number }): SceneFit {
   const d = fit.fovY - from.fovY;
   const t = Math.abs(d) > 1e-9 ? Math.min(1, Math.max(0, (c.fovY - from.fovY) / d)) : 1;
-  return { ...fit, baseFovY: from.base + (fit.baseFovY - from.base) * t, fovY: c.fovY };
+  return { ...fit, at: undefined, baseFovY: from.base + (fit.baseFovY - from.base) * t, fovY: c.fovY };
+}
+
+/**
+ * 555차: 종횡비를 고정한 장면의 틀 높이 ÷ 화면 높이. 카메라가 그 장면 보기 그대로일 때만이고(화면에 맞추느라 바꾼 시야각·거리는 그대로로 본다),
+ * 돌리거나 옮기거나 확대했으면·옮기는 중이면·투영이나 시야각을 바꿨으면 null
+ */
+export function sceneFrameShare(c: CameraState, fit: SceneFit | null): number | null {
+  const at = fit?.at;
+  if (!at || c.projection !== at.projection) return null;
+  const persp = at.projection === 'perspective';
+  const want: CameraState = persp ? withFov(at, fit.fovY) : { ...at, distance: at.distance * fit.scale };
+  const far = [c.distance - want.distance, ...want.target.map((v, i) => v - c.target[i]!)].some((d) => Math.abs(d) > 1e-6 * want.distance);
+  if (far || (['yaw', 'pitch', 'fovY', 'roll', 'shiftX', 'shiftY'] as const).some((k) => Math.abs((c[k] ?? 0) - (want[k] ?? 0)) > 1e-6)) return null;
+  return persp ? Math.tan(validFov(at.fovY) / 2) / Math.tan(fit.fovY / 2) : 1 / fit.scale;
+}
+
+/**
+ * 555차: 그 틀 밖을 옅은 띠로 가린다 — SketchUp은 카메라의 종횡비를 고정하면 틀 밖을 회색 띠로 가린다(공개 Ruby API Camera#aspect_ratio=). 화면을 채우느라 틀 밖까지 보이는데
+ * 전에는 만든 사람이 정한 틀이 어디까지인지 알 수 없었다. 뷰 큐브 바로 아래 층이라 큐브·라벨·단추를 덮지 않고, 누르기는 지나가며(styles.css), 캔버스가 아니라 그림 저장에 들지 않는다
+ */
+export function paintSceneFrame(v: Viewer3d, fit: SceneFit | null): void {
+  const share = sceneFrameShare(v.getCamera(), fit);
+  const wrap = v.canvas.parentElement;
+  let el = wrap?.querySelector<HTMLElement>('.scene-frame');
+  if (!share || !wrap) return el?.remove();
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'scene-frame';
+    el.setAttribute('aria-hidden', 'true');
+    wrap.insertBefore(el, wrap.querySelector('.v3d-cube'));
+  }
+  el.style.height = `${+(100 * share).toFixed(3)}%`;
+  el.style.aspectRatio = String(fit!.ref);
 }
 
 /**

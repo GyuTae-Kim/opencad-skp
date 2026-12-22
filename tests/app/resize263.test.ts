@@ -20,6 +20,7 @@ import { exportSizes } from '../../src/app/exportimage';
 import { LAYOUT_KEY, clampPanelWidth, clampSheetFraction } from '../../src/app/layout';
 import { NARROW_WIDTH, SkpViewerApp } from '../../src/app/app';
 import type { MeasureToolResult } from '../../src/app/measure';
+import { paintSceneFrame } from '../../src/app/scenecam';
 import { keepViewOnHeightChange } from '../../src/app/view';
 import { cameraEye, type CameraState } from 'opencad-viewer3d/camera';
 
@@ -35,9 +36,10 @@ const WIDE: Screen = { w: 1280, h: 800, coarse: false };
 const PORTRAIT: Screen = { w: 390, h: 844, coarse: true };
 const LANDSCAPE: Screen = { w: 844, h: 390, coarse: true };
 let scr: Screen = WIDE;
-/** 3D 보기(캔버스) CSS 크기: 창 폭 그대로, 높이는 도구 막대·상태 줄(543차 시험은 아래 시트도)을 뺀 만큼 */
+/** 3D 보기(캔버스) CSS 크기: 창 폭 그대로(555차 시험은 옆 패널을 뺌), 높이는 도구 막대·상태 줄(543차 시험은 아래 시트도)을 뺀 만큼 */
 let sheetPx = (): number => 0;
-const viewW = (): number => scr.w;
+let sidePx = (): number => 0;
+const viewW = (): number => scr.w - sidePx();
 const viewH = (): number => scr.h - 100 - sheetPx();
 
 /** 움직임 줄이기 선호: 554차 옮기다 멈추는 시험만 끈다 */
@@ -210,6 +212,12 @@ interface Inner {
   stopSlideshow(): void;
   closeCamBar(): void;
   refitScene(): void;
+  viewBack(): void;
+  viewForward(): void;
+  viewTouched(moved: boolean): void;
+  setView(v: string): void;
+  history: { size: number; index: number; canForward(): boolean; canBack(): boolean };
+  readonly sceneFit: Parameters<typeof paintSceneFrame>[1];
   onPick(p: unknown): void;
   onMeasure(m: MeasureToolResult | null): void;
 }
@@ -634,6 +642,281 @@ describe('263차: 실제 앱 — 작업하는 도중 화면 크기가 바뀌어�
       } finally {
         a.stopSlideshow();
         setCalm(true);
+        done();
+      }
+      expect([frameErrors, uncaught]).toEqual([[], []]);
+    });
+
+    describe('555차: 이전·다음 보기로 옮기는 사이', () => {
+      /** 기록이 지금 카메라까지 적힐 때까지 */
+      const kept = async (n: number): Promise<void> => until(() => (frame(), a.history.size === n && a.history.index === n - 1), `보기 기록 ${n}칸`);
+      const at = async (yaw: number, n: number): Promise<CameraState> => {
+        a.viewer!.setCamera({ ...cam(), yaw, pitch: 0.3 });
+        a.viewTouched(true);
+        await kept(n);
+        return cam();
+      };
+      /** 이전 보기를 부르고 카메라가 떠난 뒤(도중)에 멈춘다 */
+      const leave = async (go: () => void): Promise<void> => {
+        const c0 = cam();
+        setCalm(false);
+        go();
+        await until(() => (frame(), Math.abs(cam().yaw - c0.yaw) + Math.abs(cam().fovY - c0.fovY) > 1e-3), '옮기기 시작');
+        expect(a.flying, '아직 옮기는 중').toBe(true);
+      };
+      const arrive = (): Promise<void> => until(() => (frame(), !a.flying), '이전 보기로 옮기는 중');
+
+      it('기록 끝 칸으로 옮기는 중에 한 번 더 눌러도 끝까지 간다(전에는 두 보기 사이에 멈춰 남았다)', async () => {
+        try {
+          await open();
+          await kept(1);
+          a.setFov(40);
+          await kept(2);
+          const first = await at(0.5, 3);
+          const second = await at(1.5, 4);
+          await leave(() => a.viewBack());
+          a.viewBack();
+          a.viewBack();
+          a.viewBack();
+          a.viewBack();
+          await arrive();
+          expect(a.history.index, '처음 칸').toBe(0);
+          expect(a.history.canBack()).toBe(false);
+          await leave(() => a.viewForward());
+          a.viewForward();
+          a.viewForward();
+          await leave(() => a.viewForward());
+          a.viewForward();
+          await arrive();
+          expect.soft(cam()).toEqual(second);
+          a.viewBack();
+          await arrive();
+          expect.soft(cam()).toEqual(first);
+        } finally {
+          setCalm(true);
+          done();
+        }
+        expect([frameErrors, uncaught]).toEqual([[], []]);
+      });
+
+      it('옮기는 중에 시트를 열어도 다 옮긴 뒤 연 것과 같고, 시트를 여닫아도 「다음 보기」가 남는다(전에는 반쯤 돌다 만 보기로 남고 다음 보기가 사라졌다)', async () => {
+        try {
+          await open();
+          await kept(1);
+          a.setFov(40);
+          await kept(2);
+          const first = await at(0.5, 3);
+          await at(1.5, 4);
+          const h0 = viewH();
+          await leave(() => a.viewBack());
+          a.setPanelOpen(true);
+          await arrive();
+          expect.soft(cam()).toEqual(keepViewOnHeightChange(first, h0, viewH()));
+          await settle();
+          frame();
+          a.setPanelOpen(false);
+          frame();
+          await settle();
+          expect.soft([a.history.size, a.history.index, a.history.canForward()], '시트를 여닫은 것은 새 칸이 아니다').toEqual([4, 2, true]);
+          // 표준 뷰로 도는 중에 열어도(움직이지 않은 보기 — 시트 뒤 전체 보기) 그 방향이다
+          setCalm(true);
+          a.setView('front');
+          frame();
+          const front = [cam().yaw, cam().pitch];
+          await kept(4);
+          await at(1.5, 5);
+          setCalm(false);
+          a.setView('front');
+          await until(() => (frame(), Math.abs(cam().yaw - 1.5) > 1e-3), '돌기 시작');
+          a.setPanelOpen(true);
+          // 시트 뒤 전체 보기는 두 그림 뒤
+          frame();
+          frame();
+          expect.soft([cam().yaw, cam().pitch]).toEqual(front);
+        } finally {
+          setCalm(true);
+          done();
+        }
+        expect([frameErrors, uncaught]).toEqual([[], []]);
+      });
+
+      it('평행 장면을 이전 보기로 돌아와 휴대폰을 돌려도 「다음 보기」가 남고, 옮기다 걷기를 켜 멈춘 뒤 시트를 열어도 눈은 그 자리다', async () => {
+        const flat = sampleDoc();
+        const pages = (flat.scene.meta as unknown as { pages: { camera: Record<string, unknown> }[] }).pages;
+        pages[0]!.camera = { ...pages[0]!.camera, perspective: false, height: 300 };
+        pages[1]!.camera.fovY = 70;
+        try {
+          await open();
+          await a.setDoc(createDoc(SAMPLE_NAME, SAMPLE.length, { scene: flat.scene, ms: 12 }));
+          await kept(1);
+          a.applyPage(0);
+          await kept(2);
+          a.applyPage(1);
+          await kept(3);
+          a.viewBack();
+          await arrive();
+          expect(cam().projection).toBe('orthographic');
+          const tall = cam().distance;
+          setScreen(LANDSCAPE);
+          frame();
+          frame();
+          expect(cam().distance, '가로에서는 화면 높이가 줄어든다').toBeLessThan(tall / 2);
+          expect.soft([a.history.size, a.history.canForward()]).toEqual([3, true]);
+          setScreen(PORTRAIT);
+          frame();
+          frame();
+          expect.soft(cam().distance).toBeCloseTo(tall, 6);
+          expect.soft([a.history.size, a.history.canForward()]).toEqual([3, true]);
+          // 원근 장면 둘 사이: 시야각이 바뀌는 도중 걷기를 켜 멈춘다
+          await a.setDoc(createDoc(SAMPLE_NAME, SAMPLE.length, { scene: flat.scene, ms: 12 }));
+          await kept(1);
+          a.applyPage(1);
+          await kept(2);
+          await leave(() => a.viewBack());
+          a.walkGravity = false;
+          a.setWalk(true);
+          const eye = cameraEye(cam());
+          a.setPanelOpen(true);
+          near(cameraEye(cam()), eye, '걷기로 멈춘 뒤 시트를 연 눈 자리');
+        } finally {
+          a.walkGravity = true;
+          setCalm(true);
+          done();
+        }
+        expect([frameErrors, uncaught]).toEqual([[], []]);
+      });
+    });
+
+    it('555차: 넓은 화면에서 옆 패널이 3D 보기 폭을 바꿔도 종횡비를 고정한 장면의 틀 가로가 모두 보인다 — 파일을 열며 패널이 나타날 때, 여닫을 때, 가르개로 끌 때(전에는 양옆이 잘렸다)', async () => {
+      const d = sampleDoc();
+      const camera = (d.scene.meta as unknown as { camera: { aspect?: number } }).camera;
+      camera.aspect = 2.35;
+      const side = document.getElementById('side-panel')!;
+      const r = a.els.resizer;
+      const key = (k: string, shiftKey = false): void => void r.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true }));
+      /** 틀의 가로 ÷ 3D 보기 폭(띠를 그리지 않으면 null) */
+      const wide = (): number | null => {
+        frame();
+        frame();
+        const el = document.querySelector<HTMLElement>('.scene-frame');
+        return el && +(((Number.parseFloat(el.style.height) / 100) * viewH() * Number(el.style.aspectRatio)) / viewW()).toFixed(3);
+      };
+      try {
+        setScreen(WIDE);
+        a.setPanelOpen(true);
+        sidePx = () => (side.hidden ? 0 : clampPanelWidth(a.layout.panelWidth ?? 330, scr.w));
+        a.els.workspace.getBoundingClientRect = () => rect(0, 50, scr.w, viewH());
+        side.hidden = true; // 처음 화면에는 패널이 없다 — 문서를 열면 나타난다
+        await a.setDoc(createDoc(SAMPLE_NAME, SAMPLE.length, { scene: d.scene, ms: 12 }));
+        const eye = cameraEye(cam());
+        expect(viewW()).toBe(950);
+        expect.soft(wide(), '파일을 연 때').toBe(1);
+        a.setPanelOpen(false);
+        expect.soft(wide(), '패널을 닫은 때').toBe(1);
+        a.setPanelOpen(true);
+        expect.soft(wide(), '패널을 연 때').toBe(1);
+        for (const [k, shift] of [['ArrowLeft', true], ['ArrowLeft', false], ['End', false], ['Home', false], ['Enter', false]] as const) {
+          const w0 = viewW();
+          key(k, shift);
+          expect(viewW(), `${k} — 폭이 바뀜`).not.toBe(w0);
+          expect.soft(wide(), `가르개 ${k}`).toBe(1);
+        }
+        near(cameraEye(cam()), eye, '눈 자리는 그대로');
+        expect.soft([a.history.size, a.history.index], '폭에 맞춘 것은 새 칸이 아니다').toEqual([1, 0]);
+        // 고정하지 않은 장면은 보기가 가로로 긴 동안 전과 같이 그대로고, 패널이 넓어 세로로 길어지면 그 폭에서 고른 것과 같다
+        a.applyPage(1);
+        await landed();
+        const free = cam();
+        key('ArrowLeft');
+        a.setPanelOpen(false);
+        a.setPanelOpen(true);
+        expect.soft(wide()).toBeNull();
+        expect.soft(cam()).toEqual(free);
+        key('End');
+        expect(viewW()).toBeLessThan(viewH());
+        const tall = cam().fovY;
+        a.applyPage(0);
+        await landed();
+        a.applyPage(1);
+        await landed();
+        expect.soft(tall).toBeCloseTo(cam().fovY, 9);
+        expect.soft(tall).toBeGreaterThan(free.fovY);
+      } finally {
+        sidePx = () => 0;
+        Reflect.deleteProperty(a.els.workspace, 'getBoundingClientRect');
+        delete a.layout.panelWidth;
+        a.applyLayout();
+        localStorage.removeItem(LAYOUT_KEY);
+      }
+      expect([frameErrors, uncaught]).toEqual([[], []]);
+    });
+
+    it('555차: 종횡비를 고정한 장면은 틀 밖을 옅은 띠로 가린다 — 그 장면 보기 그대로인 동안만, 휴대폰을 돌리면 새 크기로, 돌리거나 확대하면 사라지고 이전 보기로 돌아오면 다시', async () => {
+      const d = sampleDoc();
+      const pages = (d.scene.meta as unknown as { pages: { camera: { aspect?: number; fovY?: number } }[] }).pages;
+      pages[0]!.camera.aspect = 1.5;
+      const band = (): HTMLElement | null => document.querySelector<HTMLElement>('.scene-frame');
+      const frames2 = (): void => (frame(), frame());
+      /** 띠 안 틀의 화면 크기(CSS 화소) */
+      const size = (): number[] | null => {
+        const el = band();
+        if (!el) return null;
+        const h = (Number.parseFloat(el.style.height) / 100) * viewH();
+        return [Math.round(h * Number(el.style.aspectRatio)), Math.round(h)];
+      };
+      try {
+        await open();
+        await a.setDoc(createDoc(SAMPLE_NAME, SAMPLE.length, { scene: d.scene, ms: 12 }));
+        frames2();
+        expect(size(), '처음 카메라는 고정하지 않았다').toBeNull();
+        a.applyPage(0);
+        await landed();
+        frames2();
+        // 세로 390×744: 시야각이 90° 한도 안이면 틀의 가로가 화면 폭과 같다
+        const [w, h] = size()!;
+        expect.soft([w, h]).toEqual([390, 260]);
+        expect.soft(band()!.nextElementSibling?.className, '뷰 큐브 바로 아래 층').toBe('v3d-cube');
+        expect.soft(band()!.getAttribute('aria-hidden')).toBe('true');
+        const v = a.viewer as unknown as Parameters<typeof paintSceneFrame>[0];
+        const el = band();
+        paintSceneFrame(v, a.sceneFit);
+        expect.soft([band() === el, document.querySelectorAll('.scene-frame').length], '다시 그려도 그 요소 하나').toEqual([true, 1]);
+        paintSceneFrame(v, null);
+        expect.soft(band(), '맞춤이 없으면 지움').toBeNull();
+        paintSceneFrame(v, a.sceneFit);
+        expect.soft(size()).toEqual([390, 260]);
+        setScreen(LANDSCAPE);
+        frames2();
+        // 가로 844×290은 틀(1.5:1)보다 넓다 — 높이를 다 채우고 양옆이 띠
+        expect.soft(size()).toEqual([435, 290]);
+        setScreen(PORTRAIT);
+        frames2();
+        a.setPanelOpen(true);
+        frames2();
+        expect.soft(size()![0], '시트를 연 뒤에도 틀의 가로가 화면 폭').toBe(390);
+        a.setPanelOpen(false);
+        frames2();
+        await until(() => (frame(), a.history.size === 2), '장면이 기록에');
+        a.viewer!.setCamera({ ...cam(), yaw: cam().yaw + 0.01 });
+        frames2();
+        expect.soft(size(), '돌리면 사라짐').toBeNull();
+        await until(() => (frame(), a.history.size === 3), '돌린 보기가 기록에');
+        a.viewBack();
+        await landed();
+        frames2();
+        expect.soft(size(), '이전 보기로 돌아오면 다시').toEqual([390, 260]);
+        a.setFov(50);
+        frames2();
+        expect.soft(size(), '시야각을 바꾸면 사라짐').toBeNull();
+        a.applyPage(0);
+        await landed();
+        frames2();
+        expect.soft(size()).toEqual([390, 260]);
+        a.applyPage(1);
+        await landed();
+        frames2();
+        expect.soft(size(), '종횡비를 고정하지 않은 장면').toBeNull();
+      } finally {
         done();
       }
       expect([frameErrors, uncaught]).toEqual([[], []]);

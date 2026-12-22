@@ -648,7 +648,8 @@ export class Panel {
     const picked = d.selection?.kind === 'outline' || d.selection?.kind === 'node';
     const canHide = canHideSelection(d, d.selection);
     const anyHidden = d.hiddenNodes.size > 0 || d.hiddenOutline.size > 0;
-    if (picked || anyHidden) {
+    // 555차: 바깥 그룹에 바로 든 형상만 숨긴 분리(형제가 없는 안쪽 그룹)는 숨긴 노드가 없다 — 고른 것을 지워도 「분리 풀기」가 남게
+    if (picked || anyHidden || this.host.isolated) {
       const act = (label: string, ico: string, title: string, run: () => void, on = false): HTMLButtonElement => {
         // data-key: 분리 버튼은 누르면 이름이 바뀐다(다시 그려도 같은 버튼으로 — 151차).
         // 316차: 눌림 속성은 두지 않는다 — 이름(보이는 글)이 할 일을 따라가 켠 때 「분리 풀기, 눌림」으로 엇갈려 읽혔다(WCAG 4.1.2, APG 토글: 이름이 바뀌면 눌림 없이)
@@ -667,7 +668,7 @@ export class Panel {
                 'isolate',
                 // 풀이 원문은 누르기 전(할 일)과 눌린 뒤(지금 상태)로 나눈다(211차 — 한 원문이면 원문이 열쇠인 번역층이 지금 상태 꼴로만 옮겨
                 // 누르기 전 풀이가 영어·일본어·독일어에서 「이미 고른 것만 보고 있음」으로 읽혔다, WCAG 2.4.6·3.3.2 — 210차 잠글 방향 줄 꼴)
-                this.host.isolated ? '고른 것만 보입니다 — 다시 누르면 모두 보입니다' : '고른 것만 보기 — 다시 누르면 모두 보입니다',
+                this.host.isolated ? '고른 것만 보입니다 — 다시 누르면 나머지도 전처럼 보입니다' : '고른 것만 보기 — 다시 누르면 나머지도 전처럼 보입니다',
                 () => this.host.isolateSelection(),
                 this.host.isolated,
               )

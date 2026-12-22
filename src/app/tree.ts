@@ -265,14 +265,15 @@ export function subtractRanges(a: readonly IndexRange[], b: readonly IndexRange[
 
 /**
  * 노드 안쪽 전부의 구간(항목 차례 → 삼각형·선분 번호 구간). 나누지 않은 깊은 노드 숨기기·강조(코어 setHiddenRanges·highlightRanges)용.
- * 구간이 없으면(버렸으면) 빈 Map
+ * 구간이 없으면(버렸으면) 빈 Map. own(555차)이면 그 노드에 바로 든 형상만(안쪽 그룹·컴포넌트는 빼고)
  */
-export function nodeRanges(t: TreeView, scene: Scene3d, i: number): Map<number, IndexRange[]> {
+export function nodeRanges(t: TreeView, scene: Scene3d, i: number, own = false): Map<number, IndexRange[]> {
   const out = new Map<number, IndexRange[]>();
   if (t.runsDropped) return out;
   ensureRuns(t, scene);
   const stop = t.runStop!;
   for (let r = t.runFirst[i]!; r < t.runEnd[i]!; r++) {
+    if (own && t.runNode[r] !== i) continue;
     const it = t.runItem[r]!;
     let list = out.get(it);
     if (!list) out.set(it, (list = []));
@@ -283,19 +284,23 @@ export function nodeRanges(t: TreeView, scene: Scene3d, i: number): Map<number, 
 
 /**
  * 여러 노드의 구간을 항목마다 합친다. 302차: 항목마다 모두 모은 뒤 한 번 정렬·합친다(전에는 노드마다 쌓인 목록 전체를 다시 정렬해
- * 같은 그물에 든 노드 k개면 k²에 비례 — 볼트 4000개 「같은 정의 모두 고르기」·너트 4000개를 숨긴 장면에서 누를 때마다 수백 ms). 합친 구간은 같다
+ * 같은 그물에 든 노드 k개면 k²에 비례 — 볼트 4000개 「같은 정의 모두 고르기」·너트 4000개를 숨긴 장면에서 누를 때마다 수백 ms). 합친 구간은 같다.
+ * own(555차): 바로 든 형상만 더할 노드들
  */
-export function mergeNodeRanges(t: TreeView, scene: Scene3d, nodes: Iterable<number>): Map<number, IndexRange[]> {
+export function mergeNodeRanges(t: TreeView, scene: Scene3d, nodes: Iterable<number>, own: Iterable<number> = []): Map<number, IndexRange[]> {
   const out = new Map<number, IndexRange[]>();
   const grown = new Set<IndexRange[]>();
-  for (const n of nodes)
-    for (const [it, list] of nodeRanges(t, scene, n)) {
+  const add = (n: number, only: boolean): void => {
+    for (const [it, list] of nodeRanges(t, scene, n, only)) {
       const cur = out.get(it);
       if (cur) {
         for (const r of list) cur.push(r);
         grown.add(cur);
       } else out.set(it, list);
     }
+  };
+  for (const n of nodes) add(n, false);
+  for (const n of own) add(n, true);
   for (const cur of grown) normalizeRanges(cur);
   return out;
 }

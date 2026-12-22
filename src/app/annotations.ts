@@ -797,7 +797,7 @@ export function layoutAnnotations(items: readonly AnnotationItem[], cand: readon
  */
 export function annotationHiddenRanges(d: SkpDoc): Map<number, IndexRange[]> {
   const out = new Map<number, IndexRange[]>();
-  if (!d.annotationRuns.size || (!d.hiddenNodes.size && !d.hiddenTagNodes.size && !d.hiddenOutline.size)) return out;
+  if (!d.annotationRuns.size || (!d.hiddenNodes.size && !d.hiddenTagNodes.size && !d.hiddenOwn.size && !d.hiddenOutline.size)) return out;
   const memo = new Map<number, boolean>();
   const hidden = (n: number): boolean => {
     let v = memo.get(n);

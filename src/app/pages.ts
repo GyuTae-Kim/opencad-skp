@@ -10,7 +10,7 @@
  * 규칙은 비공개 참조 뷰어의 카메라·장면 코드와 그쪽 형식 명세에서 옮겼다.
  */
 import type { RenderMode } from 'opencad-viewer3d';
-import type { Projection } from 'opencad-viewer3d/camera';
+import type { CameraState, Projection } from 'opencad-viewer3d/camera';
 import type { Rgb, SkpAxesMeta, SkpCameraMeta, SkpFaceStyle, SkpPageMeta, SkpSectionPlaneMeta, SkpShadowMeta, SkpStyleMeta, Vec3 } from '../meta';
 
 /** SketchUp 기본 틀의 세로 시야각(도) — 원근 카메라에 시야각이 없을 때 */
@@ -101,6 +101,8 @@ export interface SceneFit {
   ref: number;
   /** 파일이 고정한 종횡비인지(554차 — 어떤 화면에서도 그 틀의 가로를 모두 보인다. 아니면 세로 화면에서만) */
   fixed?: true;
+  /** 555차: 종횡비를 고정한 장면의 맞추기 전 카메라 — 카메라가 이 보기 그대로인 동안 틀 밖을 옅게 가린다(scenecam.ts paintSceneFrame) */
+  at?: CameraState;
   /** 넓힌 배율(1 = 그대로) */
   scale: number;
   /** 장면의 원래 세로 시야각(라디안, 원근) */

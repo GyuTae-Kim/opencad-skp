@@ -243,6 +243,8 @@ export interface SkpDoc {
   hiddenNodes: Set<number>;
   /** 508차: 태그가 꺼져 안쪽(다른 태그까지)이 모두 숨는 나무 노드(tagnodes.ts tagHiddenNodes — 앱이 태그 보임을 바꿀 때마다 다시 구한다) */
   hiddenTagNodes: ReadonlySet<number>;
+  /** 555차: 「분리해서 보기」로 고른 것을 품은 바깥 그룹들 — 그 그룹에 바로 든 형상·주석만 숨는다(안쪽 그룹은 hiddenNodes가 정한다) */
+  hiddenOwn: Set<number>;
   /** 펼친 나무 노드(3D 고르기 단계도 이것을 따른다) */
   expanded: Set<number>;
   /** 노드마다 보일 자식 수(아주 많을 때 "더 보기") */
@@ -702,6 +704,7 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
     hiddenOutline: new Set(),
     hiddenNodes: new Set(),
     hiddenTagNodes: new Set(),
+    hiddenOwn: new Set(),
     expanded: new Set(),
     childLimit: new Map(),
     pickMode: 'open',
@@ -1198,17 +1201,17 @@ const nodeOff = (d: Pick<SkpDoc, 'tree' | 'hiddenNodes' | 'hiddenTagNodes'>, nod
 
 /**
  * 숨긴 나누지 않은 노드들의 구간을 항목마다 합친다(코어 setHiddenRanges용, 항목 차례 → 구간).
- * 조상이 이미 숨은 노드는 건너뛴다(조상 구간·항목 숨김에 들어 있다)
+ * 조상이 이미 숨은 노드는 건너뛴다(조상 구간·항목 숨김에 들어 있다). 555차: 분리한 것의 바깥 그룹은 바로 든 형상만(hiddenOwn)
  */
 export function hiddenNodeRanges(d: SkpDoc): Map<number, IndexRange[]> {
   const t = d.tree;
-  if (!t || (!d.hiddenNodes.size && !d.hiddenTagNodes.size) || t.runsDropped) return new Map();
+  if (!t || (!d.hiddenNodes.size && !d.hiddenTagNodes.size && !d.hiddenOwn.size) || t.runsDropped) return new Map();
   const nodes: number[] = [];
   for (const n of [...d.hiddenNodes, ...d.hiddenTagNodes]) {
     if (n < 0 || n >= t.count || isSplit(t, n) || nodeOff(d, t.parent[n]!)) continue;
     nodes.push(n);
   }
-  return mergeNodeRanges(t, d.scene, nodes);
+  return mergeNodeRanges(t, d.scene, nodes, d.hiddenOwn);
 }
 
 /**
@@ -1398,14 +1401,15 @@ export function treeKindLabel(kind: number): string {
 /**
  * 노드를 사용자가 보기에서 숨겼는지(나무 체크·숨기기·분리해서 보기 — 노드나 조상, 그 노드의 윗단계 목록 항목). 노드 -1(모형에 바로 놓인 것)은
  * "바로 놓인 형상" 목록 항목을 숨겼을 때. 노드 −2 − k(모형에 바로 놓였고 장면이 숨기는 주석 묶음 k)는 그 장면을 고른 동안(hiddenNodes에 든다)도.
- * 주석 선분 자신의 태그는 보지 않는다(태그 묶음이라 뷰어가 따로 가린다). 508차: 꺼진 태그를 단 그룹 안(hiddenTagNodes)이면 참
+ * 주석 선분 자신의 태그는 보지 않는다(태그 묶음이라 뷰어가 따로 가린다). 508차: 꺼진 태그를 단 그룹 안(hiddenTagNodes)이면 참.
+ * 555차: 분리한 것의 바깥 그룹(hiddenOwn)에 바로 든 주석도(안쪽 그룹의 것은 아니다)
  */
-export function nodeHiddenByUser(d: Pick<SkpDoc, 'tree' | 'outline' | 'hiddenOutline' | 'hiddenNodes' | 'hiddenTagNodes' | 'nodeOutline'>, node: number): boolean {
+export function nodeHiddenByUser(d: Pick<SkpDoc, 'tree' | 'outline' | 'hiddenOutline' | 'hiddenNodes' | 'hiddenTagNodes' | 'hiddenOwn' | 'nodeOutline'>, node: number): boolean {
   const t = d.tree;
   if (node < 0 || !t || node >= t.count) {
     return d.hiddenNodes.has(node) || d.hiddenOutline.has(d.outline.findIndex((r) => r.kind === 'loose'));
   }
-  if (nodeOff(d, node)) return true;
+  if (d.hiddenOwn.has(node) || nodeOff(d, node)) return true;
   const o = d.nodeOutline.get(nodePath(t, node)[0]!);
   return o !== undefined && d.hiddenOutline.has(o);
 }
