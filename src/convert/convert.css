@@ -148,6 +148,9 @@ button, input { font: inherit; color: inherit; }
 @media (max-width: 600px) {
   .cv-top { padding: 6px 10px; gap: 6px; }
   .cv-viewer-link { padding: 4px 10px; font-size: 13.5px; }
+  /* 542차: 이동 경로는 줄을 바꾼다 — 일본어·중국어·독일어는 앱 이름이 「뷰어 열기」 버튼에 닿거나 밑으로 들어갔고, 영어는 지금 쪽 이름이 「S…」만 남았다 */
+  .cv-crumbs { flex-wrap: wrap; gap: 0 6px; line-height: 1.35; }
+  .cv-brand { white-space: normal; }
   .cv-main { padding-top: 18px; }
   .cv-main h1 { font-size: 22px; }
   /* 휴대폰: 카드 두 줄씩 작게(끌어 놓기 칸이 첫 화면에 들게) */

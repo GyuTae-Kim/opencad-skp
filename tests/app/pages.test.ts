@@ -32,6 +32,7 @@ import {
   cameraShowsBox,
   isTwoPoint,
   rollFromUp,
+  threePointCamera,
   twoPointCamera,
   freshDocCamera,
   withFov,
@@ -160,6 +161,27 @@ describe('SketchUp 카메라 → 코어 카메라', () => {
     expect(fromFile.pitch).toBe(0);
     // 눈보다 아래의 대상점을 가운데에 두려고 렌즈를 올린다(+)
     expect(fromFile.shiftY).toBeGreaterThan(0);
+  });
+
+  it('2점 투시를 끝내면(542차) 눈 자리·방향은 그대로, 화면 가운데에 보이던 점이 가운데에 남는다 — 켰다 끄면 처음 카메라', () => {
+    const c: CameraState = { target: [10, 20, 0], distance: 100, yaw: 0.3, pitch: 0.4, projection: 'perspective', fovY: 0.7 };
+    const back = threePointCamera(twoPointCamera(c)!);
+    close(back.target, c.target, 1e-9);
+    expect(back.pitch).toBeCloseTo(c.pitch, 12);
+    expect([back.yaw, back.distance, back.fovY, back.shiftX, back.shiftY]).toEqual([c.yaw, c.distance, c.fovY, undefined, undefined]);
+    // 파일의 2점 투시 카메라(눈 60 위에서 내려다봄 — 렌즈 이동 큼)를 조금 돌려 앙각이 생긴 때: 가운데에 보이던 점이 가운데 그대로
+    const file = cameraFromSkp(cam({ eye: [0, -100, 60], target: [0, 0, 0], up: [0, 0.5, 0.86], twoPoint: true }))!;
+    const turned = { ...file, pitch: 0.03, yaw: file.yaw + 0.05 };
+    const box = { center: [0, 0, 0] as [number, number, number], radius: 500 };
+    const { eye, basis } = computeFrame(threePointCamera(turned), 800, 600, box);
+    const middle = [0, 1, 2].map((i) => eye[i]! - basis.back[i]! * 80);
+    close(eye, cameraEye(turned), 1e-9);
+    const seen = projectToScreen(computeFrame(turned, 800, 600, box), middle as [number, number, number])!;
+    expect([seen[0], seen[1]].map((x) => Math.round(x * 1e6) / 1e6)).toEqual([400, 300]);
+    // 전에는 렌즈만 되돌렸다: 같은 점이 화면(세로 600) 밖
+    const { shiftY: _y, ...jumped } = turned;
+    expect(_y).toBeGreaterThan(0.5);
+    expect(projectToScreen(computeFrame(jumped, 800, 600, box), middle as [number, number, number])![1]).toBeGreaterThan(450);
   });
 
   it('시야각만 바꾸면 렌즈 이동도 tan 비로 맞추고, 걷기 눈높이는 5′6″', () => {

@@ -422,7 +422,7 @@ function outlineRow(p: TabPanel, d: SkpDoc, r: OutlineRow, pos: number, size: nu
   const sub = [r.definition && r.definition !== r.name ? r.definition : null, r.kind !== 'loose' ? r.tag : null].filter(Boolean).map((x) => isolateText(x!)).join(' · ');
   const item = h(
     'div',
-    { class: 'prow pick', role: 'treeitem', 'aria-level': '1', ...inSet(pos, size), tabindex: '0', 'data-sel': selKey(sel), title: '누르면 강조, 두 번 누르면 확대' },
+    { class: 'prow pick', role: 'treeitem', 'aria-level': '1', ...inSet(pos, size), tabindex: '0', 'data-sel': selKey(sel), title: `${uiName(r.name)}${sub ? ` (${sub})` : ''} — ${uiText('누르면 강조, 두 번 누르면 확대')}`, 'data-i18n-keep': 'title' },
     d.tree ? h('span', { class: 'twisty-space' }) : null,
     cb,
     h('span', { class: `kind k-${r.kind}` }, KIND_LABEL[r.kind]),

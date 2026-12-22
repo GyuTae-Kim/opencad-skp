@@ -133,6 +133,16 @@ describe('SKP STL 변환 쪽 번역', () => {
     }
   });
 
+  it('휴대폰 머리(542차): 이동 경로는 줄을 바꿔 긴 앱 이름이 「SKP 뷰어 열기」 버튼 밑으로 들어가지 않는다(Chrome으로 셈 — 일본어·중국어가 겹쳤음)', () => {
+    const css = read('src/convert/convert.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const phone = css.slice(css.indexOf('@media (max-width: 600px)'), css.indexOf('@media (max-width: 340px)'));
+    expect(phone).toMatch(/\.cv-crumbs \{[^}]*flex-wrap: wrap/);
+    expect(phone).toMatch(/\.cv-brand \{[^}]*white-space: normal/);
+    // 버튼은 줄지 않고(글이 잘리지 않게) 이동 경로가 남은 폭을 쓴다
+    expect(css).toMatch(/\.cv-viewer-link \{ flex: none/);
+    expect(css).toMatch(/\.cv-crumbs \{[^}]*flex: 1; min-width: 0/);
+  });
+
   it('화면 코드(src/convert)의 한국어 글은 값을 끼워 옮겨도 한국어가 남지 않는다', () => {
     const files = ['page.ts', 'rules.ts', 'queue.ts', 'main.ts', 'tool.ts', 'zip.ts', 'make.ts', 'meshjob.ts', 'meshfile.ts'].map((f) => `src/convert/${f}`);
     const literals = files.flatMap((f) => stringsOf(read(f))).filter((t) => HANGUL.test(t));

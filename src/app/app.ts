@@ -542,6 +542,8 @@ export class SkpViewerApp implements PanelHost {
     this.root.addEventListener('languagechange', (ev) => {
       // 229차: 그 언어 사전을 받았다(다시 시도·언어 메뉴 — 자세히는 언어 코드): 다시 시도 셈을 지우고 떠 있는 그 사전의 실패 알림을 닫는다
       this.loadDone((ev as CustomEvent<string>).detail);
+      this.fitToolbar();
+      this.refreshCamBar();
       if (this.viewer) this.viewer.setViewCubeSize(this.viewer.viewCubeSize);
       this.keyPick?.relocalize();
       // 열린 겹친 것 목록은 앞 언어로 옮겨 넣은 글이라 닫는다(다시 열면 새 언어)
@@ -953,6 +955,7 @@ export class SkpViewerApp implements PanelHost {
 
     this.bindWindow();
     this.bindResizer();
+    this.fitToolbar();
     this.applyLayout();
     this.applyTheme();
     this.refreshChrome();
@@ -1269,6 +1272,7 @@ export class SkpViewerApp implements PanelHost {
       else this.placeMenu();
       if (b) for (const t of [b, this.viewer?.canvas]) focusIfLost(t);
       lastWidth = window.innerWidth;
+      if (turned) this.fitToolbar();
       this.applyLayout();
       // 263차: 카메라 띠 높이는 폭(글 줄 수)에 따라 다르다 — 조이스틱·넓은 화면 측정값 칸을 다시 띠 위로, 열린 그림 저장 창의 크기 글은 지금 크기로
       if (!this.els.camBar.hidden) this.refreshCamBar();
@@ -2380,10 +2384,10 @@ export class SkpViewerApp implements PanelHost {
 
   /** 카메라가 바뀔 때: 보기 기록(멈추면 한 칸, 그때의 장면 맞춤과 함께) */
   private onCamera(c: CameraState): void {
-    // 2점 투시에서 돌려 앙각이 생기면(옮기는 중이 아닐 때) 2점 투시를 끝내고 렌즈 이동을 없앤다
+    // 2점 투시에서 돌려 앙각이 생기면(옮기는 중이 아닐 때) 2점 투시를 끝내고 렌즈 이동을 없앤다(보던 가운데는 그대로 — 542차)
     if (this.twoPointOn && !this.flying && !sceneCamera!.isTwoPoint(c)) {
       this.twoPointOn = false;
-      if (c.shiftX || c.shiftY) this.viewer?.setLensShift(0, 0);
+      if (c.shiftX || c.shiftY) this.viewer?.setCamera(sceneCamera!.threePointCamera(c));
       this.refreshCamBar();
     }
     if (!this.els.camBar.hidden) this.refreshCamBar();
@@ -3178,7 +3182,7 @@ export class SkpViewerApp implements PanelHost {
       v.setCamera(c);
     } else {
       this.twoPointOn = false;
-      v.setLensShift(0, 0);
+      v.setCamera(sceneCamera!.threePointCamera(v.getCamera()));
     }
     this.viewTouched(true);
     this.refreshCamBar();
@@ -3231,8 +3235,9 @@ export class SkpViewerApp implements PanelHost {
         h('b', { class: 'mb-value' }, this.walking ? '걷기' : '카메라'),
         h(
           'span',
-          { class: 'mb-sub' },
-          this.walking
+          { class: 'mb-sub', 'data-i18n-skip': '' },
+          // 542차: 넣기 전에 지금 언어로 — 번역층은 다음 박자에 바꿔, 아래에서 한국어 줄 수로 잰 자리가 영어·독일어의 늘어난 줄에 덮였다
+          uiText(this.walking
             ? touch
               ? '한 손가락 끌기: 둘러보기 · 조이스틱: 걷기 · 두 손가락: 벌려 앞으로·끌어 옆/위아래 · 두 번 누르기: 그 자리에 서기'
               : this.walkGravity
@@ -3240,7 +3245,7 @@ export class SkpViewerApp implements PanelHost {
                 : '끌기: 둘러보기 · W/S·↑/↓: 앞뒤 · A/D: 옆 · ←/→: 돌기 · E/Q: 위아래 · Shift: 빠르게 · 두 번 누르기: 그 자리에 서기 · Esc: 끝내기'
             : persp
               ? '시야각을 바꾸거나 걷기·2점 투시를 켭니다'
-              : '평행 투영에서는 시야각을 쓰지 않습니다',
+              : '평행 투영에서는 시야각을 쓰지 않습니다'),
         ),
       );
     }
@@ -3588,6 +3593,18 @@ export class SkpViewerApp implements PanelHost {
 
   private get narrow(): boolean {
     return !!this.narrowQuery?.matches;
+  }
+
+  /**
+   * 542차: 보기 도구 막대가 한 줄에 다 들 때까지 단추 글을 한 단계씩 숨긴다(fit1~fit3), 그래도 넘치면 줄을 바꾼다(fit4 — 규칙은 styles.css).
+   * 전에는 창 폭(1680·1460·1180)으로만 정해, 단추가 늘어난 뒤 1000~1900px 창에서 다섯 언어 모두 막대 끝 단추(보기 설정·패널)가 화면 밖에 있었다(Chrome으로 잼 — 한국어 1440px에서 160px).
+   * 글 폭은 언어·최소 글꼴에 따라 달라 규칙으로 못 박지 않고 잰다 — 창 폭·언어가 바뀔 때만
+   */
+  private fitToolbar(): void {
+    const bar = this.els.toolbar;
+    const steps = ['fit1', 'fit2', 'fit3', 'fit4'];
+    bar.classList.remove(...steps);
+    for (const s of steps) if (bar.scrollWidth > bar.clientWidth) bar.classList.add(s);
   }
 
   /** 기억한 패널 폭·시트 높이를 CSS 변수로 */
@@ -4487,7 +4504,7 @@ export class SkpViewerApp implements PanelHost {
     if (!e) return;
     const d = this.doc;
     if (!d) {
-      e.stMain.textContent = '파일을 열면 여기에 모형 정보가 보입니다 · SketchUp 3~2027(.skp)';
+      e.stMain.title = e.stMain.textContent = '파일을 열면 여기에 모형 정보가 보입니다 · SketchUp 3~2027(.skp)';
       e.stWarn.hidden = true;
       e.stSel.textContent = e.stSel.title = '';
       return;

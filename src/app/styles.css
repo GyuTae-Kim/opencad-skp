@@ -1374,41 +1374,38 @@ kbd {
   opacity: 0.4;
 }
 
-/* 넓지 않은 화면: 아이콘으로 알 수 있는 단추부터 글을 숨긴다(제목 풍선은 남는다) */
-@media (max-width: 1679.98px) {
-  .toolbar .tgroup.compact .lbl,
-  .toolbar .tbtn.compact .lbl {
-    display: none;
-  }
-
-  .sec-range {
-    width: 84px;
-  }
+/*
+ * 한 줄에 다 들지 않으면 아이콘으로 알 수 있는 단추부터 글을 숨긴다(제목 풍선은 남는다). 단계는 app.ts fitToolbar가 재어 단다
+ * (542차 — 전에는 창 폭 1680·1460·1180으로 정해 그 사이 창에서 막대 끝 단추가 화면 밖에 있었다)
+ */
+.toolbar.fit1 .compact .lbl,
+.toolbar.fit2 .seg .lbl,
+.toolbar.fit3 .lbl,
+.toolbar.fit4 .tsep {
+  display: none;
 }
 
-@media (max-width: 1459.98px) {
-  .toolbar .tgroup.seg .lbl {
-    display: none;
-  }
+.toolbar.fit1 .sec-range {
+  width: 84px;
 }
 
-@media (max-width: 1179.98px) {
-  .toolbar .lbl {
-    display: none;
-  }
+.toolbar.fit2 {
+  gap: 2px;
+}
+
+.toolbar.fit2 .tbtn {
+  padding: 0 7px;
+}
+
+.toolbar.fit2 .tsep {
+  margin: 0;
 }
 
 /* 그래도 모자라면(태블릿 폭) 가로로 밀지 않고 줄을 바꾼다 */
-@media (max-width: 999.98px) {
-  .toolbar {
-    flex-wrap: wrap;
-    row-gap: 4px;
-    overflow-x: visible;
-  }
-
-  .tsep {
-    display: none;
-  }
+.toolbar.fit4 {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  overflow-x: visible;
 }
 
 /* 패널 크기 손잡이(넓은 화면: 왼쪽 가장자리, 좁은 화면: 시트 위 가장자리) */
@@ -2934,6 +2931,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   display: none;
 }
 
+/* 542차: 장면 탭이 보이면 알림처럼 그 아래에(넓은 화면 마지막 탭·휴대폰 탭 오른쪽 절반을 덮어 「나중에」를 누를 때까지 고르지 못했다). 알림이 떠 있으면 그 자리는 알림 것이라 위 그대로 */
+.scene-tabs:not([hidden]) ~ .notice[hidden] ~ .update-bar {
+  top: 50px;
+  max-height: calc(100% - 58px);
+}
+
 .mini-btn.primary {
   color: var(--on-accent);
   background: var(--accent);
@@ -2943,6 +2946,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 @media (pointer: coarse) {
   .update-bar .mini-btn {
     height: 36px;
+  }
+
+  .scene-tabs:not([hidden]) ~ .notice[hidden] ~ .update-bar {
+    top: 60px;
+    max-height: calc(100% - 68px);
   }
 }
 
@@ -3465,7 +3473,8 @@ button.def-cell {
  * 좁은 측정 띠는 안내 글이 단추 다섯 옆 90px 칸에서 아홉 줄이 되어 위가 잘렸다 — 알림은 위에 붙여 그 안에서 굴리고, 띠는 단추를 다음 줄로 */
 @media (max-height: 300px) {
   .notice,
-  .scene-tabs:not([hidden]) ~ .notice {
+  .scene-tabs:not([hidden]) ~ .notice,
+  .scene-tabs:not([hidden]) ~ .notice[hidden] ~ .update-bar {
     top: 8px;
     max-height: calc(100% - 16px);
     overflow-y: auto;
