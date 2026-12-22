@@ -120,21 +120,22 @@ describe('패널·그림 저장·보기 설정·시작 화면 글의 네 언어 
 // 211차(210차 꼴): 패널 아래 띠 「분리해서 보기」 풀이 — 누르기 전(할 일) 원문을 눌린 뒤(지금 상태) 원문과 나눴다(state186.test 211차가 쓰는 곳을 본다)
 describe('「분리해서 보기」 풀이는 누르기 전 할 일, 눌린 뒤 지금 상태(211차 — WCAG 2.4.6·3.3.2)', () => {
   it('새 할 일 원문은 네 사전에서 할 일 꼴·하나뿐(거꾸로 찾기 제 원문), 지금 상태 원문은 그대로, 근거 줄은 같은 사전의 「…만 보기」', () => {
-    const TODO = '고른 것만 보기 — 다시 누르면 모두 보입니다';
-    const NOW = '고른 것만 보입니다 — 다시 누르면 모두 보입니다';
+    const TODO = '고른 것만 보기 — 다시 누르면 나머지도 전처럼 보입니다';
+    const NOW = '고른 것만 보입니다 — 다시 누르면 나머지도 전처럼 보입니다';
+    // 555차: 분리를 풀면 먼저 숨긴 것은 숨은 채라 「모두 보입니다」를 「나머지도 전처럼 보입니다」로
     // 213차: 「다시 누르면」의 기기 낱말(click again·もう一度クリック·再次点击·erneut klicken)은 기기를 가리지 않는 낱말로(i18n.test 213차) — 꼴은 그대로
     const todo: Record<Lang, string> = {
-      en: 'Show only what you selected — press again to see them all',
-      ja: '選んだものだけを表示 — もう一度押すとすべて表示します',
-      'zh-CN': '只显示所选项 — 再按一次显示全部',
-      de: 'Nur die Auswahl zeigen – erneut drücken, um alle anzuzeigen',
+      en: 'Show only what you selected — press again to bring the rest back as it was',
+      ja: '選んだものだけを表示 — もう一度押すと、残りも元どおり表示します',
+      'zh-CN': '只显示所选项 — 再按一次，其余部分恢复原样',
+      de: 'Nur die Auswahl zeigen – erneut drücken, um den Rest wie zuvor anzuzeigen',
     };
     // 눌린 뒤(지금 상태) — 211차 옛 값 꼴 그대로(동사만 213차)
     const now: Record<Lang, string> = {
-      en: 'You only see what you selected — press again to see them all',
-      ja: '選んだものだけを表示しています — もう一度押すとすべて表示します',
-      'zh-CN': '仅显示所选项 — 再按一次显示全部',
-      de: 'Sie sehen nur das, was Sie ausgewählt haben – drücken Sie erneut, um alle anzuzeigen',
+      en: 'You only see what you selected — press again to bring the rest back as it was',
+      ja: '選んだものだけを表示しています — もう一度押すと、残りも元どおり表示します',
+      'zh-CN': '仅显示所选项 — 再按一次，其余部分恢复原样',
+      de: 'Sie sehen nur das, was Sie ausgewählt haben – drücken Sie erneut, um den Rest wie zuvor anzuzeigen',
     };
     const all = LANGS.flatMap((lang) => Object.values(catalogs[lang]!));
     for (const lang of LANGS) {
@@ -201,8 +202,8 @@ describe('「모두 보이기」 풀이는 누르기 전 할 일 꼴(212차 — 
     const basis: [key: string, lang: Lang, re: RegExp][] = [
       ['최근 문서 목록을 모두 지웁니다(원래 파일은 그대로)', 'en', /^Clear the whole /],
       ['최근 문서 목록을 모두 지웁니다(원래 파일은 그대로)', 'de', / leeren \(/],
-      ['고른 것만 보기 — 다시 누르면 모두 보입니다', 'en', /^Show only /],
-      ['고른 것만 보기 — 다시 누르면 모두 보입니다', 'de', /^Nur die Auswahl zeigen – /],
+      ['고른 것만 보기 — 다시 누르면 나머지도 전처럼 보입니다', 'en', /^Show only /],
+      ['고른 것만 보기 — 다시 누르면 나머지도 전처럼 보입니다', 'de', /^Nur die Auswahl zeigen – /],
       ['보이기·숨기기', 'de', /^Einblenden\//],
     ];
     for (const [key, lang, re] of basis) expect(catalogs[lang]![key], `${lang}: ${key}`).toMatch(re);

@@ -561,8 +561,8 @@ describe('507차: 같은 일을 하는 길은 같은 결과', () => {
  * 태그·숨김이 겹친 모형: 「바깥」(태그 가) 안에 「속 나」(태그 나) · 「속 다」(태그 없음), 모형 바로 아래 「딴것」(태그 나), 파일에서 숨긴 「숨은 것」(태그 없음).
  * 노드 차례 = 바깥 0 · 딴것 1 · 숨은 것 2 · 속 나 3 · 속 다 4. split이 거짓이면 안쪽 둘은 나누지 않은 깊은 노드(그물 안 구간)
  */
-/** loose: 모형에 바로 놓인 형상(판 하나 — 나무 탭의 「모형에 바로 놓인 형상」 줄)도 둔다(528차) */
-function tagDoc(split: boolean, off: string[] = [], more: Record<string, unknown> = {}, loose = false): SkpDoc {
+/** loose: 모형에 바로 놓인 형상(판 하나 — 나무 탭의 「모형에 바로 놓인 형상」 줄)도 둔다(528차). own: 「바깥」에 바로 든 판도 둔다(555차) */
+function tagDoc(split: boolean, off: string[] = [], more: Record<string, unknown> = {}, loose = false, own = false): SkpDoc {
   const square = (layer?: number): SkpEntities => ({
     ...nothing(),
     points: Float64Array.from([0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1]),
@@ -572,7 +572,7 @@ function tagDoc(split: boolean, off: string[] = [], more: Record<string, unknown
   const inst = (definition: number, x: number, name: string, layer?: number, flags = 0): SkpInstance => ({ definition, matrix: at(x), flags, kind: 'group', name, ...(layer ? { layer } : {}) });
   const defs = new Map<number, SkpDefinition>([
     [10, { id: 10, name: '판', kind: 'group', entities: square() }],
-    [11, { id: 11, name: '조립', kind: 'group', entities: { ...nothing(), instances: [inst(10, 2, '속 나', 3), inst(10, 4, '속 다')] } }],
+    [11, { id: 11, name: '조립', kind: 'group', entities: { ...(own ? square() : nothing()), instances: [inst(10, 2, '속 나', 3), inst(10, 4, '속 다')] } }],
   ]);
   const model: SkpModel = {
     materials: new Map(),
@@ -649,22 +649,23 @@ describe('508차: 숨긴 그룹을 「분리해서 보기」하면 그 그룹이
     rowOf(node5(name))!.click();
     footBtn('분리해서 보기').click();
   };
-  const ROUTES: [string, string, () => void, string[]][] = [
+  /** 넷째 = 분리한 동안 보이는 것, 다섯째 = 푼 뒤(없으면 모두) — 555차: 분리하기 전에 숨긴 것은 풀어도 숨은 채 */
+  const ROUTES: [string, string, () => void, string[], string[]?][] = [
     ['그 줄의 체크를 끈 그룹', '딴것', () => off('딴것'), ['딴것']],
     ['바깥 그룹의 체크를 끈 안쪽 그룹', '속 다', () => off('바깥'), ['속 다']],
     ['장면이 숨긴 그룹', '딴것', () => void a.applyPage(0), ['딴것']],
     ['안쪽을 하나씩 모두 숨긴 그룹', '바깥', () => (off('속 나'), off('속 다')), ['속 나', '속 다']],
-    ['안쪽 하나만 숨긴 그룹(숨긴 안쪽은 그대로)', '바깥', () => off('속 나'), ['속 다']],
+    ['안쪽 하나만 숨긴 그룹(숨긴 안쪽은 그대로)', '바깥', () => off('속 나'), ['속 다'], ['딴것', '속 다']],
     ['파일에서 숨긴 그룹(숨긴 형상으로 — 푸는 순간 도로 꺼짐)', '숨은 것', () => {}, ['숨은 것']],
   ];
-  it.each(ROUTES)('%s', async (_name, name, before, want) => {
+  it.each(ROUTES)('%s', async (_name, name, before, want, after = ['딴것', '속 나', '속 다']) => {
     await show(tagDoc(false, [], { pages: [{ name: '딴것 숨김', hiddenNodes: [1] }] }));
     before();
     isolate(name);
     expect(seen()).toEqual(want);
     expect(noticeText()).toBe('');
     footBtn('분리 풀기').click();
-    expect([seen(), a.doc!.showHidden, a.doc!.showHiddenObjects]).toEqual([['딴것', '속 나', '속 다'], false, false]);
+    expect([seen(), a.doc!.showHidden, a.doc!.showHiddenObjects]).toEqual([after, false, false]);
     expect(uncaught).toEqual([]);
   });
 
@@ -1658,6 +1659,84 @@ describe('522차: 분리를 푸는 길은 같은 상태 — 「분리 풀기」�
       const want = JSON.stringify({ seen: ['딴것', '속 나', '속 다'], isolated: false, ghost: false, iso: null });
       if (label !== '분리 풀기') bad.push(`${name}: 고른 것을 지운 뒤 「분리 풀기」 단추 없음(시험 틀)`);
       if (got !== want) bad.push(`${name}(고른 것 ${sel ? sel.kind : '없음'}): 「분리 풀기」 뒤 ${got}`);
+    }
+    expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('555차: 풀면 분리하기 전 그대로 — 먼저 숨긴 것 · 장면이 숨긴 것 · 분리한 동안 숨긴 것은 숨은 채이고 「모두 보이기」가 모두 보인다(전에는 분리를 풀기만 해도 모두 나타났다)', async () => {
+    const press = async (label: string): Promise<void> => (footBtn(label).click(), settle());
+    const check = (name: string): void => (a.setExpanded(0, true), tab('outline').click(), rowOf(node5(name))!.querySelector('input')!.click());
+    const bad: string[] = [];
+    const see = (what: string, want: string[], on: boolean): void => {
+      const got = [seen(), (a as unknown as { isolated: boolean }).isolated];
+      if (JSON.stringify(got) !== JSON.stringify([want, on])) bad.push(`${what}: ${JSON.stringify(got)} — ${JSON.stringify([want, on])}이어야`);
+    };
+    for (const split of [true, false]) {
+      const doc = async (): Promise<unknown> => show(tagDoc(split, [], { pages: [{ name: '딴것 숨김', hiddenNodes: [1] }] }, true, true));
+      const rest = ['바깥', '딴것', '속 나', '속 다'];
+      await doc();
+      check('딴것');
+      isolate('속 다');
+      see('딴것을 숨기고 속 다 분리', ['속 다'], true);
+      await press('분리 풀기');
+      see('풀기', rest.filter((n) => n !== '딴것'), false);
+      await press('모두 보이기');
+      see('모두 보이기', rest, false);
+      // 세 번 되풀이해도 같다
+      a.select(null);
+      for (let i = 0; i < 3; i++) {
+        isolate('속 나');
+        await press('분리 풀기');
+        a.select(null);
+      }
+      see('세 번 분리했다 풀기', rest, false);
+      await doc();
+      a.applyPage(0);
+      isolate('속 다');
+      await press('분리 풀기');
+      see('장면이 숨긴 딴것', rest.filter((n) => n !== '딴것'), false);
+      await doc();
+      isolate('바깥');
+      check('속 나');
+      see('분리한 동안 속 나를 숨김', ['바깥', '속 다'], true);
+      await press('분리 풀기');
+      see('풀면 속 나만 숨은 채', ['바깥', '딴것', '속 다'], false);
+      // 먼저 숨긴 것이 남아도, 분리가 숨긴 것을 체크로 모두 켜면 분리는 끝난다
+      await doc();
+      check('딴것');
+      isolate('바깥');
+      document.querySelector<HTMLInputElement>('#pbody input[data-outline="0"]')!.click();
+      if (split) check('숨은 것');
+      else for (const n of [...a.doc!.hiddenNodes].filter((x) => x !== 1)) rowOf(n)!.querySelector('input')!.click();
+      see('체크로 모두 켬', rest.filter((n) => n !== '딴것'), false);
+    }
+    expect(bad, bad.join('\n')).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('555차: 안쪽 그룹을 분리하면 바깥 그룹에 바로 든 형상도 숨는다(전에는 남아 「고른 것만 보입니다」가 아니었다) — 바깥 그룹을 껐다 켜거나 풀면 다시 보인다', async () => {
+    const bad: string[] = [];
+    for (const split of [true, false]) {
+      await show(tagDoc(split, [], {}, true, true));
+      const all = seen();
+      if (!all.includes('바깥')) bad.push('바깥에 바로 든 판이 없음(시험 틀)');
+      for (const name of ['속 나', '속 다']) {
+        isolate(name);
+        if (JSON.stringify(seen()) !== JSON.stringify([name])) bad.push(`${name} 분리(나눔 ${split}): ${JSON.stringify(seen())}`);
+        // 맞춰 볼 범위도 고른 것만
+        const b = (a.viewer as unknown as { fitBounds: { min: number[]; max: number[] } }).fitBounds;
+        const x = name === '속 나' ? 2 : 4;
+        if (Math.abs(b.min[0]! - x) > 1e-6 || Math.abs(b.max[0]! - x) > 1e-6) bad.push(`${name} 분리: 맞춤 범위 ${b.min[0]}~${b.max[0]}`);
+        footBtn('분리 풀기').click();
+        if (JSON.stringify(seen()) !== JSON.stringify(all)) bad.push(`${name} 풀기: ${JSON.stringify(seen())}`);
+      }
+      isolate('속 나');
+      const row = (): HTMLInputElement => rowOf(0)!.querySelector('input')!;
+      row().click();
+      if (seen().length) bad.push(`바깥을 끔: ${JSON.stringify(seen())}`);
+      row().click();
+      if (JSON.stringify(seen()) !== JSON.stringify(['바깥', '속 나'])) bad.push(`바깥을 다시 켬: ${JSON.stringify(seen())}`);
     }
     expect(bad, bad.join('\n')).toEqual([]);
     expect(uncaught).toEqual([]);

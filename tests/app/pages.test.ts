@@ -44,6 +44,7 @@ import {
   refitSceneCamera,
   restoreSceneCamera,
   sceneCoverageScale,
+  sceneFrameShare,
   transitionCamera,
   transitionProgress,
   unwidenSceneCamera,
@@ -639,6 +640,34 @@ describe('세로 화면에서 장면이 만든 가로 범위 지키기', () => {
     const f = fitSceneCamera(persp, 1.8).fit;
     expect(sameSceneFit(f, fitSceneCamera(persp, 1.8, SCENE_REF_ASPECT).fit)).toBe(false);
     expect(sameSceneFit(f, { ...f })).toBe(true);
+  });
+
+  it('555차: 고정한 종횡비의 틀이 화면에서 차지하는 높이 — 파일의 시야각·높이가 그 틀 안에 들고, 돌리거나 확대하거나 옮기는 중이면 없다', () => {
+    const wide = cam({ fovY: deg(2 * Math.atan(Math.tan(rad(30)) / 2.35)), aspect: 2.35 });
+    const flat = cam({ perspective: false, height: 80, aspect: 2.5 });
+    const shift = cam({ eye: [0, -100, 0], target: [0, 0, 0], fovY: 20, aspect: 2, twoPoint: true, center2d: [0, 0.2] } as Partial<SkpCameraMeta>);
+    for (const camera of [wide, flat, shift])
+      for (const a of [390 / 744, 1, 1280 / 685, 844 / 269]) {
+        const p = pagePlan({ name: '틀', camera }, { viewAspect: a });
+        const c = p.camera!;
+        const share = sceneFrameShare(c, p.fit)!;
+        // 틀 안 세로 범위(대상점 깊이) = 파일의 것
+        const file = camera.perspective ? 2 * 100 * Math.tan(rad(camera.fovY!) / 2) : camera.height!;
+        expect(2 * c.distance * Math.tan(c.fovY / 2) * share).toBeCloseTo(file, 6);
+        // 틀은 화면 밖으로 나가지 않는다(시야각이 90° 한도에 걸리면 양옆만)
+        expect(share).toBeLessThanOrEqual(1 + 1e-12);
+        if (c.fovY < rad(PORTRAIT_MAX_FOV_DEG) - 1e-9) expect((share * camera.aspect!) / a).toBeLessThanOrEqual(1 + 1e-9);
+        // 화면을 돌려 다시 맞춘 뒤에도
+        const r = refitSceneCamera(c, p.fit!, 1.3)!;
+        expect(2 * r.camera.distance * Math.tan(r.camera.fovY / 2) * sceneFrameShare(r.camera, r.fit)!).toBeCloseTo(file, 6);
+        for (const o of [{ yaw: c.yaw + 0.001 }, { pitch: c.pitch + 0.001 }, { distance: c.distance * 1.001 }, { target: [0, 0, 0.1] as [number, number, number] }, { fovY: c.fovY * 1.001 }, { roll: 0.1 }])
+          expect(sceneFrameShare({ ...c, ...o }, p.fit), JSON.stringify(o)).toBeNull();
+        expect(sceneFrameShare({ ...c, projection: camera.perspective ? 'orthographic' : 'perspective' }, p.fit)).toBeNull();
+        expect(sceneFrameShare(c, null)).toBeNull();
+        expect(sceneFrameShare(c, pausedFit(c, p.fit!, { fovY: 1, base: 1 })), '옮기다 멈춘 자리').toBeNull();
+      }
+    const free = fitSceneCamera(persp, 1.8);
+    expect(sceneFrameShare(free.camera, free.fit), '고정하지 않은 장면').toBeNull();
   });
 
   it('554차: 장면으로 옮기다 멈춘 자리에서 화면을 돌려도 눈은 그대로, 시야각만 따라간다(전에는 눈이 뒤로 물러났다)', () => {

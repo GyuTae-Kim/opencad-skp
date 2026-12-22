@@ -25,6 +25,40 @@ describe('구성 찾기', () => {
     expect(one).toEqual({ nodes: [chairs.nodes[0]], total: chairs.total });
   });
 
+  it('555차: 전각·반각, 한 글자로 쓴 단위, 소문자로 바꿔도 다른 대소문자를 어느 쪽으로 쳐도 찾는다 — 전에 찾던 것은 그대로', () => {
+    const d = doc();
+    const t = d.tree!;
+    const names = ['ＴＡＢＬＥ　１', 'table 1', 'ﾃｰﾌﾞﾙ', 'テーブル', 'STRASSE', 'straße', '500㎜ 장', '500mm 장', 'ㄱㅏ', '가', 'ｶﾞﾗｽ', '①번'];
+    // 이름만 바꾼 나무(정의·태그는 하나로)
+    const tree = (list: string[]): typeof t => ({ ...t, count: list.length, names: list, definition: new Int32Array(list.length), definitionNames: ['—'], tag: new Int32Array(list.length), tagNames: ['—'] });
+    const view = tree(names);
+    const found = (q: string): string[] => searchTree(view, q).nodes.map((n) => names[n]!);
+    const EACH: [string, string[]][] = [
+      ['table 1', ['ＴＡＢＬＥ　１', 'table 1']],
+      ['ｔａｂｌｅ', ['ＴＡＢＬＥ　１', 'table 1']],
+      ['テーブル', ['ﾃｰﾌﾞﾙ', 'テーブル']],
+      ['ﾃｰﾌﾞﾙ', ['ﾃｰﾌﾞﾙ', 'テーブル']],
+      ['Straße', ['STRASSE', 'straße']],
+      ['strasse', ['STRASSE', 'straße']],
+      ['500MM', ['500㎜ 장', '500mm 장']],
+      ['㎜', ['500㎜ 장', '500mm 장']],
+      ['1번', ['①번']],
+      // 전에 찾던 것(호환 분해하면 합쳐지는 글자)도 그대로
+      ['ㄱ', ['ㄱㅏ']],
+      ['ｶ', ['ｶﾞﾗｽ']],
+      ['가', ['ㄱㅏ', '가']],
+      ['없는 이름', []],
+    ];
+    for (const [q, want] of EACH) expect.soft(found(q), q).toEqual(want);
+    // 고치기 전 규칙(NFC·소문자)이 찾던 것은 모두 찾는다 — 이름마다 그 이름과 앞 글자로
+    const before = (s: string): string => s.normalize('NFC').toLocaleLowerCase();
+    for (const q of names.flatMap((n) => [n, n.slice(0, 1), n.toUpperCase()]).filter((s) => s.trim()))
+      for (const n of names.filter((x) => before(x).includes(before(q).trim()))) expect.soft(found(q), `${q} → ${n}`).toContain(n);
+    // 윗단계 목록도 같은 규칙
+    const rows = names.map((name) => ({ ...d.outline.find((r) => r.kind !== 'loose')!, name, definition: null, tag: '' }));
+    for (const [q, want] of EACH) expect.soft(searchOutline(rows, q).rows.map((r) => r.name), `목록 ${q}`).toEqual(want);
+  });
+
   it('나무가 없는 윗단계 목록도 거른다(바로 놓인 형상은 태그로 찾지 않는다)', () => {
     const d = doc();
     const res = searchOutline(d.outline, '나무');

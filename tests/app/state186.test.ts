@@ -142,8 +142,8 @@ describe('패널 아래 띠 「분리해서 보기」 풀이는 누르기 전 �
     panel.el.hidden = false;
     panel.show(d);
     const iso = (): HTMLButtonElement => panel.el.querySelector<HTMLButtonElement>('.pfoot .foot-acts button[data-key="isolate"]')!;
-    const TODO = '고른 것만 보기 — 다시 누르면 모두 보입니다';
-    const NOW = '고른 것만 보입니다 — 다시 누르면 모두 보입니다';
+    const TODO = '고른 것만 보기 — 다시 누르면 나머지도 전처럼 보입니다';
+    const NOW = '고른 것만 보입니다 — 다시 누르면 나머지도 전처럼 보입니다';
     // 누르기 전: 할 일 풀이(이름은 보이는 글 「분리해서 보기」, 눌림 속성 없음 — 지금과 같음)
     expect(iso().textContent).toBe('분리해서 보기');
     expect(iso().hasAttribute('aria-pressed')).toBe(false);

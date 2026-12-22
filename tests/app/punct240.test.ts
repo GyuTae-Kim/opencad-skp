@@ -334,7 +334,7 @@ describe('240차: 고친 자리 — 다섯 언어에서 묶음 다수 꼴, 한�
     expect(KEY_SNAP_MESSAGES.point).toBe('X {0}, Y {1}, Z {2}');
     const samples = ['A', '벽', '그룹 1'];
     const keys = Object.keys(catalogs.en!).filter((k) => !added.includes(k));
-    const corpus = new Set<string>(['끝점 · 100 mm', '거리 100 mm (dx 100 mm · dy 0 mm · dz 0 mm)', '면 · 넓이 12.5 m² · 재질 Wood · 태그 Walls', '고른 것', '고른 것만 보기 — 다시 누르면 모두 보입니다']);
+    const corpus = new Set<string>(['끝점 · 100 mm', '거리 100 mm (dx 100 mm · dy 0 mm · dz 0 mm)', '면 · 넓이 12.5 m² · 재질 Wood · 태그 Walls', '고른 것', '고른 것만 보기 — 다시 누르면 나머지도 전처럼 보입니다']);
     for (const k of keys) {
       corpus.add(k);
       if (/\{\d+\}/.test(k)) for (const s of samples) corpus.add(k.replace(/\{\d+\}/g, s));

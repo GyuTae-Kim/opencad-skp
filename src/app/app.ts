@@ -490,10 +490,12 @@ export class SkpViewerApp implements PanelHost {
   /** 측정 도구 안내 글(상태 막대·패널 아래 띠) */
   measureHint: string | null = null;
   /** 이전·다음 보기 기록(칸마다 그때의 장면 맞춤 — 되돌릴 때 지금 화면 방향에 다시 맞춘다) */
-  readonly history = new ViewHistory<SceneFit>(HISTORY_LIMIT, sameSceneFit);
+  readonly history = new ViewHistory<SceneFit>(HISTORY_LIMIT, sameSceneFit, (f) => f?.scale ?? 1);
   private historyTimer = 0;
   /** 분리해서 보기 중인지(다시 누르면 모두 보이기) */
   private isolatedOn = false;
+  /** 555차: 분리하며 새로 숨긴 나무 노드·윗단계 줄(「분리 풀기」는 이것만 다시 보인다) */
+  private isolateHid: [number[], number[]] = [[], []];
   /** 508차: 파일에서 숨긴 것을 분리하느라 켠 보기(분리를 끝내면 도로 끈다): 1 숨긴 형상 + 2 숨긴 개체(552차) */
   private ghostOn = 0;
   /** 최초 HTML의 시작 페이지 안내 절(mount가 뿌리를 비우기 전에 떼어 둔다 — 없으면 null) */
@@ -1708,7 +1710,6 @@ export class SkpViewerApp implements PanelHost {
     this.isolatedOn = false;
     this.ghostOn = 0;
     this.userMoved = false;
-    this.history.reset(null);
     // 파일이 기억한 보기: 스타일의 그리기 방식, 활성 모형 단면, 처음 카메라(모형을 실제로 보여 줄 때만), 지금 장면
     // 523차: 스타일에 그리기 방식이 없으면(예제 모형·옛 판) 앞 문서의 방식을 이어 쓰지 않고 기본(처음 연 문서와 같게 — 460차 외곽선 굵기 꼴)
     const mode = renderModeForStyle(d.style) ?? 'shadedEdges';
@@ -1737,6 +1738,8 @@ export class SkpViewerApp implements PanelHost {
       this.projection = first.camera.projection;
       this.userMoved = true;
     } else v.fit(false); // 76차: 장면을 올릴 때 코어가 맞춘 것은 숨기기 전(부드러운 모서리·숨긴 형상·숨긴 태그까지 든) 범위였다 — 숨긴 뒤 다시(해석기 장면 fitRange 'visible')
+    // 555차: 처음 보기를 곧바로 첫 칸으로 — 전에는 코어의 카메라 알림을 기다려, 카메라가 앞 문서와 같으면(같은 파일을 다시 엶) 첫 칸이 없어 돌린 뒤 「이전 보기」로 돌아올 수 없었다
+    this.history.reset(v.getCamera(), this.sceneFit);
     d.page = openingPage(d.scene.meta);
     this.pageShort = false;
     // 배경: 모형 스타일의 배경 색(장면을 고르면 그 장면 스타일의 색으로 바뀐다)
@@ -1754,6 +1757,7 @@ export class SkpViewerApp implements PanelHost {
     // 342차(WCAG 1.3.2·2.4.2): 문서 제목은 CSS로 못 가둔다 — 가둘 이름은 FSI…PDI로(U+202E 이름이 「 - 앱 이름」까지 뒤집었다)
     document.title = `${isolateText(d.name)} - ${APP_TITLE}`;
     this.refreshChrome();
+    this.refitScene(); // 555차: 처음 보기는 패널이 나타나기 전의 폭에 맞췄다
     return done;
   }
 
@@ -1799,6 +1803,7 @@ export class SkpViewerApp implements PanelHost {
       this.viewer = v;
       this.overlay = new sceneCamera!.Overlay(this.els.viewHost);
       this.overlay.attach(v);
+      this.overlay.set('frame', () => sceneCamera!.paintSceneFrame(v, this.sceneFit));
       // 글·치수 라벨(코어 입구와 함께 받은 조각 — 코어를 받았으면 있다). 형상 뒤의 글·치수는 숨긴다(카메라가 멈추면 라벨 기준점에서 코어 고르기로 판정)
       if (annotating) {
         this.labels = new annotating.AnnotationLabels(this.overlay);
@@ -2332,6 +2337,7 @@ export class SkpViewerApp implements PanelHost {
       // 시야각만 바뀌면 코어가 카메라 변화를 알리지 않는다 — 기록의 마지막 카메라·맞춤을 직접 새로 한다
       this.onCamera(v.getCamera());
     }
+    this.overlay?.invalidate();
   }
 
   /**
@@ -2376,6 +2382,7 @@ export class SkpViewerApp implements PanelHost {
       done?.(reached);
       this.flightFrom = null;
       this.refitNow();
+      this.overlay?.invalidate();
     });
   }
 
@@ -2414,21 +2421,23 @@ export class SkpViewerApp implements PanelHost {
   }
 
   viewBack(): void {
-    // 앞의 이전·다음 보기 움직임을 먼저 끝낸다(그 done이 기록의 '옮기는 중'을 풀므로 새로 옮기기 전에)
-    this.stopCameraAnim();
-    const c = this.history.back(performance.now());
-    if (!c) return;
-    this.viewTouched(true);
-    this.projection = c.projection;
-    this.animateCamera(this.restoreView(c), 280, () => {
-      this.history.done();
-      this.refreshToolbar();
-    });
+    if (this.history.canBack()) this.stepView(() => this.history.back(performance.now()));
   }
 
   viewForward(): void {
+    if (this.history.canForward()) this.stepView(() => this.history.forward());
+  }
+
+  /**
+   * 이전·다음 보기로 옮긴다. 555차: 갈 칸이 있을 때만 앞의 움직임을 멈춘다 — 전에는 기록 끝 칸으로 옮기는 사이 한 번 더 누르면(단추는 다 옮긴 뒤에 꺼진다)
+   * 갈 곳이 없는데도 멈추기부터 해 카메라가 두 보기 사이에 남았다. 떠난 시야각도 장면을 고를 때처럼 적는다(옮기다 걷기를 켜 멈춘 뒤 휴대폰을 돌려도 눈은 그 자리 — pausedFit)
+   */
+  private stepView(step: () => CameraState | null): void {
+    // 앞의 이전·다음 보기 움직임을 먼저 끝낸다(그 done이 기록의 '옮기는 중'을 풀므로 새로 옮기기 전에)
     this.stopCameraAnim();
-    const c = this.history.forward();
+    const v = this.viewer;
+    const from = v && { fovY: v.getCamera().fovY, base: this.sceneBaseFov(v) };
+    const c = step();
     if (!c) return;
     this.viewTouched(true);
     this.projection = c.projection;
@@ -2436,6 +2445,7 @@ export class SkpViewerApp implements PanelHost {
       this.history.done();
       this.refreshToolbar();
     });
+    this.flightFrom = from;
   }
 
   get measuring(): boolean {
@@ -2822,7 +2832,8 @@ export class SkpViewerApp implements PanelHost {
   }
 
   /**
-   * 고른 그룹·컴포넌트만 보이게 한다(같은 경로의 다른 항목을 모두 숨긴다). 다시 부르면 모두 보이기.
+   * 고른 그룹·컴포넌트만 보이게 한다(같은 경로의 다른 항목을 모두 숨긴다). 다시 부르면 분리하며 숨긴 것만 다시 보인다 — 555차: 전에는 모두 보이기라,
+   * 분리하기 전에 숨긴 것과 장면이 숨긴 것까지 나타났다. 555차: 고른 것을 품은 바깥 그룹에 바로 든 면·모서리·주석도 숨긴다 — 전에는 안쪽 의자만 분리해도 거실 벽이 남았다.
    * 508차: 숨긴 것을 나무에서 골라 분리하면 빈 화면이었다 — 자신과 바깥 그룹의 숨김을 풀고, 그래도 보이는 것이 없으면 안쪽 숨김, 파일에서 숨긴 형상(푸는 순간 도로 끔) 차례로 푼다.
    * 꺼진 태그는 그대로 두고 어느 태그인지 알린다(STEP 앱 512차 이것만 보기 — 레이어와 같은 꼴)
    */
@@ -2832,16 +2843,18 @@ export class SkpViewerApp implements PanelHost {
     // 522차: 분리 중이면 고른 것과 상관없이 푼다 — 아래 띠는 고른 것이 없어도 「분리 풀기」를 보이는데, 전에는 3D 빈 곳 누름·Esc·고른 줄 다시 누름으로
     // 고른 것을 지운 뒤 누르면 아무 일도 없었다(고른 채 누른 길과 다름)
     if (this.isolatedOn) {
-      this.unhideAll();
+      this.unhide(this.isolateHid);
       return;
     }
     const sel = d.selection;
     if (!sel) return;
+    const had = [new Set(d.hiddenNodes), new Set(d.hiddenOutline)] as const;
     const node = selectedNode(d, sel);
     const t = d.tree;
     if (t && node !== null && node >= 0) {
       const path = nodePath(t, node);
       for (const n of path) d.hiddenNodes.delete(n);
+      d.hiddenOwn = new Set(path.slice(0, -1));
       d.hiddenOutline.delete(d.nodeOutline.get(path[0]!)!);
       // 뿌리 단계: 다른 윗단계 노드와 바로 놓인 형상
       for (let i = 0; i < t.rootCount; i++) if (i !== path[0] && canHideNode(d, i)) d.hiddenNodes.add(i);
@@ -2856,6 +2869,7 @@ export class SkpViewerApp implements PanelHost {
       d.hiddenOutline.delete(sel.index);
     } else return;
     this.isolatedOn = true;
+    this.isolateHid = [[...d.hiddenNodes].filter((n) => !had[0].has(n)), [...d.hiddenOutline].filter((i) => !had[1].has(i))];
     this.lookTouched('hiddenNodes');
     this.refreshItemVisibility();
     if (t && node !== null && node >= 0 && annotating) {
@@ -2886,6 +2900,7 @@ export class SkpViewerApp implements PanelHost {
   private endIsolate(): void {
     this.isolatedOn = false;
     const d = this.doc;
+    d?.hiddenOwn.clear();
     if (!this.ghostOn || !d) return;
     if (this.ghostOn & 1) d.showHidden = false;
     if (this.ghostOn & 2) d.showHiddenObjects = false;
@@ -2896,11 +2911,16 @@ export class SkpViewerApp implements PanelHost {
 
   /** 숨긴 그룹·컴포넌트를 모두 보인다(태그는 그대로) */
   unhideAll(): void {
+    this.unhide(null);
+  }
+
+  /** only가 있으면 그 노드·윗단계 줄만(분리 풀기) */
+  private unhide(only: readonly [number[], number[]] | null): void {
     const d = this.doc;
     if (!d) return;
     this.lookTouched('hiddenNodes');
-    d.hiddenNodes.clear();
-    d.hiddenOutline.clear();
+    for (const n of only?.[0] ?? d.hiddenNodes) d.hiddenNodes.delete(n);
+    for (const i of only?.[1] ?? d.hiddenOutline) d.hiddenOutline.delete(i);
     this.endIsolate();
     this.refreshItemVisibility();
     this.panel.refreshVisibility();
@@ -2926,10 +2946,11 @@ export class SkpViewerApp implements PanelHost {
 
   /**
    * 522차: 분리한 뒤 나무 체크로 숨긴 것을 모두 다시 켜면 분리도 끝낸다(「분리 풀기」와 같은 상태 — 분리하며 켠 「숨긴 형상 보기」도 끈다).
-   * 전에는 단추가 「분리 풀기」로 남아, 모두 보이는데도 다음 누름이 다시 분리하지 않고 분리만 풀었다
+   * 전에는 단추가 「분리 풀기」로 남아, 모두 보이는데도 다음 누름이 다시 분리하지 않고 분리만 풀었다. 555차: 분리하기 전에 숨긴 것이 남아 있어도 분리는 끝난다
    */
   private isolateShown(d: SkpDoc): void {
-    if (this.isolatedOn && !d.hiddenNodes.size && !d.hiddenOutline.size) this.endIsolate();
+    const [nodes, rows] = this.isolateHid;
+    if (this.isolatedOn && !nodes.some((n) => d.hiddenNodes.has(n)) && !rows.some((i) => d.hiddenOutline.has(i))) this.endIsolate();
   }
 
   /** 노드 보이기·숨기기: 따로 나눈 노드는 항목째, 나누지 않은 깊은 노드는 그물 안 구간째(코어 setHiddenRanges) */
@@ -2939,6 +2960,8 @@ export class SkpViewerApp implements PanelHost {
     this.lookTouched('hiddenNodes');
     if (on) d.hiddenNodes.delete(node);
     else d.hiddenNodes.add(node);
+    // 555차: 분리한 것의 바깥 그룹을 껐다 켜면 바로 든 형상도 보인다
+    if (on) d.hiddenOwn.delete(node);
     if (on) this.isolateShown(d);
     this.refreshItemVisibility();
     this.panel.refreshVisibility();
@@ -3609,7 +3632,17 @@ export class SkpViewerApp implements PanelHost {
     if (!on) focusIfLost(this.els.panelBtn);
     // 507차: 패널을 닫은 채 3D에서 고른 줄도 열 때 보이게(숨은 동안은 굴리지 못한다)
     else this.panel.refreshSelection(true);
-    if (this.viewer && this.doc && this.narrowQuery?.matches) this.afterViewHeightChange(h0);
+    this.afterPanelSize(h0);
+  }
+
+  /**
+   * 패널을 여닫거나 크기를 바꾼 뒤. 555차: 넓은 화면에서 옆 패널이 3D 보기 폭을 바꿔도 장면을 새 폭에 맞춘다 — 전에는 창 폭이 바뀔 때만 맞춰,
+   * 종횡비를 고정한 장면은 파일을 열며 패널이 나타나는 만큼 틀의 양옆이 잘렸다
+   */
+  private afterPanelSize(h0: number): void {
+    if (!this.viewer || !this.doc) return;
+    if (this.narrow) this.afterViewHeightChange(h0);
+    else this.refitScene();
   }
 
   /**
@@ -3628,7 +3661,7 @@ export class SkpViewerApp implements PanelHost {
           if (this.doc !== d) return;
           // 뷰 큐브를 끌어 돌린 뒤 등(움직였다고 적지 않은 경우)에도 넓힌 시야각으로 전체 보기를 하지 않게
           this.unwidenScene();
-          this.viewer?.fit(false);
+          this.refitView(v, () => void v.fit(false));
         }),
       );
       return;
@@ -3642,7 +3675,18 @@ export class SkpViewerApp implements PanelHost {
    */
   private keepView(v: Viewer3d, h0: number, h1: number): void {
     if (this.sceneFit) this.refitScene();
-    if (!this.sceneFit && !this.walking && h0 > 0 && h1 > 0 && h0 !== h1) v.setCamera(sceneCamera!.keepViewOnHeightChange(v.getCamera(), h0, h1));
+    if (this.sceneFit || this.walking || !(h0 > 0 && h1 > 0) || h0 === h1) return;
+    this.refitView(v, () => v.setCamera(sceneCamera!.keepViewOnHeightChange(v.getCamera(), h0, h1)));
+  }
+
+  /**
+   * 555차: 시트 높이가 바뀌어 보기를 다시 맞춘다. 옮기던 카메라는 끝 자리로 마친 뒤 맞추고(0만큼 돌리면 코어가 마친다 — 카메라는 그대로) 기록의 지금 칸을 고친다. 전에는 이전·다음 보기,
+   * 맞춰 보기, 표준 뷰로 옮기는 사이에 시트를 열면 중간 카메라를 맞춰, 반쯤 돌다 만 보기로 남았다
+   */
+  private refitView(v: Viewer3d, fit: () => void): void {
+    v.orbitBy(0, 0);
+    fit();
+    this.history.amend(v.getCamera(), performance.now());
   }
 
   // ───────────────────────── 패널 크기 ─────────────────────────
@@ -3721,7 +3765,7 @@ export class SkpViewerApp implements PanelHost {
     }
     this.applyLayout();
     this.saveLayout();
-    if (this.narrow && this.doc) this.afterViewHeightChange(h0);
+    this.afterPanelSize(h0);
   }
 
   private bindResizer(): void {
@@ -3738,6 +3782,7 @@ export class SkpViewerApp implements PanelHost {
       } else {
         this.layout.panelWidth = clampPanelWidth(ws.right - clientX, window.innerWidth);
         this.applyLayout();
+        this.afterPanelSize(0);
       }
     };
     // 4px 넘게 움직여야 끌기(그보다 적으면 누르기 — 크기 단계)
@@ -3784,7 +3829,7 @@ export class SkpViewerApp implements PanelHost {
       else delete this.layout.panelWidth;
       this.applyLayout();
       this.saveLayout();
-      if (this.narrow && this.doc) this.afterViewHeightChange(h0);
+      this.afterPanelSize(h0);
     });
     // 294차(키를 누르고 있을 때): 화살표 크기 저장 — 한 번 누름은 곧바로, 누른 채 되풀이는 크기만 옮기고 저장소에는 되풀이가 멈춘 뒤(HELD_CALM_MS) 한 번.
     // 전에는 되풀이마다 저장소의 크기 묶음을 읽고 다시 써 1초에 약 30번이었다(떼지 못한 채 창이 초점을 잃어도 시계는 돈다)
