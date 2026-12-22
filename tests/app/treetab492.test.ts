@@ -32,6 +32,9 @@
  *
  * 549차(맨 끝 묶음 — 두 꼴로 쓴 합성 SKP): 그림자를 기억하는 장면을 고르거나 그림자를 켜고 끄면 정보 탭 「위치·그림자」가 3D와 같은 설정을 적는지(전에는 파일의 설정 그대로),
  * 한 번 센 수(정보·선택 탭)와 놓인 것마다 센 수(태그 탭)가 손셈과 맞고 그 뜻을 적는지
+ *
+ * 550차(맨 끝 묶음 — 두 꼴로 쓴 합성 SKP): 재질 탭에 그린 면이 없는 재질도 나와 정보 탭 재질 수와 맞는지, 선택 탭이 파일의 불투명도·무늬 크기를 적는지,
+ * 파일이 면에 드리우는 그림자를 껐을 때 까닭을 적는지
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
@@ -1805,5 +1808,124 @@ describe('549차: 정보 탭 — 장면의 그림자 설정과 셈의 뜻', () =
     await settle();
     expect(text()).toContain('면 4');
     expect(text()).not.toContain(note);
+  });
+});
+
+describe('550차: 재질 탭·선택 탭의 재질 값과 그림자가 없는 까닭', () => {
+  type V3 = [number, number, number];
+  const sq = (x: number): V3[] => [[x, 0, 0], [x + 10, 0, 0], [x + 10, 10, 0], [x, 10, 0]];
+  const tex = (width: number, height: number): { file: string; width: number; height: number; avg: V3 } => ({ file: 'a.png', width, height, avg: [160, 80, 60] });
+  /** 뿌리 네모 넷(재질 없음·빨강·옅은 유리·벽돌) + 놓지 않은 정의에만 쓴 재질·쓰지 않는 재질 둘 — 파일의 재질은 여섯 */
+  const model: Model = {
+    layers: [{ name: 'Layer0' }],
+    materials: [
+      { name: '빨강', rgb: [200, 30, 30] },
+      { name: '옅은 유리', rgb: [30, 30, 200], opacity: 0.05 },
+      { name: '벽돌', rgb: [160, 80, 60], texture: tex(10, 5) },
+      { name: '놓지 않은 것에만', rgb: [250, 250, 10] },
+      { name: '안 쓰는 색', rgb: [10, 200, 10], opacity: 0.35 },
+      { name: '안 쓰는 무늬', rgb: [90, 90, 90], texture: tex(3, 3) },
+    ],
+    defs: [{ name: '놓지 않음', kind: 'component', ents: { pts: sq(0), faces: [{ loops: [[0, 1, 2, 3]], mat: 3 }] } }],
+    root: {
+      pts: [...sq(0), ...sq(20), ...sq(40), ...sq(60)],
+      faces: [undefined, 0, 1, 2].map((mat, i) => ({ loops: [[0, 1, 2, 3].map((v) => v + 4 * i)], ...(mat === undefined ? {} : { mat }) })),
+    },
+    options: [['UnitsOptions', [['LengthUnit', { i32: 3 }], ['LengthFormat', { i32: 0 }], ['LengthPrecision', { i32: 1 }]]]],
+  };
+  const open = async (m: Model, format: 'vff' | 'mfc'): Promise<void> => {
+    const bytes = format === 'vff' ? vffOf(m) : mfcOf(m);
+    await show(createDoc(`mat550-${format}.skp`, bytes.length, { scene: skpToScene(bytes, { name: 'mat550.skp', outline: true, extras: true }), ms: 1 }));
+    a.setPanelOpen(true);
+  };
+  const cell = (name: string): string | undefined => [...document.querySelectorAll('#pbody .prop-row')].find((r) => r.querySelector('dt')?.textContent === name)?.querySelector('dd')?.textContent ?? undefined;
+
+  it.each(['vff', 'mfc'] as const)('%s: 그린 면이 없는 재질도 「면 0」으로 나오고, 제목의 수가 정보 탭 「재질」과 같다', async (format) => {
+    await open(model, format);
+    tab('info').click();
+    await settle();
+    expect(cell('재질')).toBe('6');
+    tab('tags').click();
+    await settle();
+    const rows = [...document.querySelectorAll<HTMLElement>('#pbody .prow.pick[data-sel^="m:"]')];
+    expect(rows.map((r) => [r.querySelector('.name')!.textContent, r.querySelector('.count')!.textContent])).toEqual([
+      ['기본 재질', '면 1'],
+      ['벽돌', '면 1'],
+      ['빨강', '면 1'],
+      ['옅은 유리', '면 1'],
+      ['놓지 않은 것에만', '면 0'],
+      ['안 쓰는 무늬', '면 0'],
+      ['안 쓰는 색', '면 0'],
+    ]);
+    expect([...document.querySelectorAll('#pbody h3, #pbody h4')].map((h) => h.textContent)).toContain('재질 6개');
+    const row = (name: string): HTMLElement => rows.find((r) => r.querySelector('.name')!.textContent === name)!;
+    expect(row('안 쓰는 색').title).toBe('안 쓰는 색: 보이는 면에 쓰지 않은 재질');
+    expect(row('빨강').title).toBe('빨강 — 누르면 이 재질의 면을 강조합니다');
+    // 입힌 면이 없으니 「평균색으로 그렸다」고 말하지 않는다
+    expect([...row('안 쓰는 무늬').querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['무늬']);
+    expect([...row('벽돌').querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['무늬 · 평균색']);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('재질 줄에 초점을 두고 고르면, 아래 띠(고른 것)를 그린 뒤에 그 줄을 보이게 굴린다(전에는 띠가 생기며 초점 줄이 가려졌다)', async () => {
+    await open(model, 'vff');
+    tab('tags').click();
+    await settle();
+    const base = Element.prototype.scrollIntoView;
+    const seen: [string | undefined, boolean][] = [];
+    Element.prototype.scrollIntoView = function (this: HTMLElement) {
+      seen.push([this.dataset.sel, !document.querySelector<HTMLElement>('.pfoot')!.hidden]);
+    };
+    try {
+      const row = document.querySelector<HTMLElement>('#pbody [data-sel="m:안 쓰는 색"]')!;
+      row.focus();
+      row.click();
+      expect([seen, document.activeElement === row]).toEqual([[['m:안 쓰는 색', true]], true]);
+      // 초점이 다른 데 있으면(3D에서 고름) 목록을 굴리지 않는다
+      seen.length = 0;
+      document.getElementById('ptab-tags')!.focus();
+      a.select({ kind: 'material', name: '빨강' });
+      expect(seen).toEqual([]);
+    } finally {
+      Element.prototype.scrollIntoView = base;
+    }
+  });
+
+  it.each(['vff', 'mfc'] as const)('%s: 선택 탭은 파일의 불투명도와 무늬 한 장의 크기를 적는다', async (format) => {
+    await open(model, format);
+    const got: Record<string, (string | undefined)[]> = {};
+    for (const m of model.materials!) {
+      a.select({ kind: 'material', name: m.name });
+      a.showEntityTab();
+      await settle();
+      got[m.name] = ['면', '색', '불투명도', '무늬', '무늬 크기'].map(cell);
+    }
+    expect(got).toEqual({
+      빨강: ['1', 'RGB 200, 30, 30', undefined, undefined, undefined],
+      '옅은 유리': ['1', 'RGB 30, 30, 200', '5 %(3D는 15 %)', undefined, undefined],
+      벽돌: ['1', 'RGB 160, 80, 60', undefined, '그림 재질(3D는 평균색)', '25.4 cm × 12.7 cm'],
+      '놓지 않은 것에만': ['0', 'RGB 250, 250, 10', undefined, undefined, undefined],
+      '안 쓰는 색': ['0', 'RGB 10, 200, 10', '35 %', undefined, undefined],
+      '안 쓰는 무늬': ['0', 'RGB 90, 90, 90', undefined, undefined, '~ 7.6 cm × ~ 7.6 cm'],
+    });
+    expect(uncaught).toEqual([]);
+  });
+
+  it.each(['vff', 'mfc'] as const)('%s: 해가 떠 있는데 파일이 면에 드리우는 그림자를 껐으면 그 까닭을 적는다', async (format) => {
+    const seoul: Shadow = { time: Date.UTC(2026, 11, 22, 12) / 1000, city: 'Seoul', country: 'Korea', lon: 126.978, lat: 37.5665, tz: 9, north: [0, 1, 0], light: 80, dark: 45, display: true };
+    const why = '파일에서 면에 드리우는 그림자를 꺼 두어 그림자를 그리지 않습니다.';
+    const night = '이 시각에는 해가 지평선 아래에 있어 그림자를 그리지 않습니다.';
+    const text = async (shadow: Shadow): Promise<[boolean, boolean]> => {
+      await open({ ...model, shadow }, format);
+      tab('info').click();
+      await settle();
+      const t = document.getElementById('pbody')!.textContent!;
+      return [t.includes(why), t.includes(night)];
+    };
+    expect(await text({ ...seoul, onFaces: false })).toEqual([true, false]);
+    // 땅에만 껐으면 면 그림자는 그대로 보인다, 끈 그림자·밤에는 다른 까닭
+    expect(await text({ ...seoul, onFaces: true, onGround: false })).toEqual([false, false]);
+    expect(await text({ ...seoul, onFaces: false, display: false })).toEqual([false, false]);
+    expect(await text({ ...seoul, onFaces: false, time: Date.UTC(2026, 11, 22, 1) / 1000 })).toEqual([false, true]);
   });
 });

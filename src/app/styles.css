@@ -1035,10 +1035,12 @@ kbd {
   overflow-x: auto;
 }
 
+/* 550차: 여백 12 → 7px(영어·독일어도 폭 281~295px 한 줄에), 짧은 이름은 44px 폭을 지킨다 */
 .ptab {
   flex: none;
+  min-width: 44px;
   height: 38px;
-  padding: 0 12px;
+  padding: 0 7px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -1225,6 +1227,8 @@ kbd {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+  /* 550차: 설명·속성 값(파일 글)의 줄 바꿈을 그대로(전에는 여러 줄 글이 한 줄로 붙었다) */
+  white-space: pre-wrap;
 }
 
 .hint {
@@ -3279,6 +3283,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
   .ptab {
     flex: 1 1 0;
+    min-width: auto;
     height: auto;
     min-height: 38px;
     padding: 4px 8px;

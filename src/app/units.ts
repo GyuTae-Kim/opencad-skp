@@ -147,6 +147,19 @@ export function attrNumberText(v: number): string {
   return s === '-0' ? '0' : s;
 }
 
+/**
+ * 550차: 속성 사전의 길이 값(파일은 인치)·점 성분 → 모형 단위 글(SketchUp Length#to_s도 모형 단위로 적는다). 꼴·자릿수는 같은 탭의 크기 줄과 같고(formatLength),
+ * 그 자릿수면 반올림되는 값은 줄이지 않고 저장한 값을 그 단위로 적는다(531차 원칙 — attrNumberText 꼴. 건축·분수 꼴은 인치, 공학 꼴은 피트).
+ * 단위를 숨긴 모형에서도 단위를 붙인다(열쇠 이름은 파일 글이라 단위가 없으면 길이인지 수인지 가를 길이 없다).
+ * 전에는 장면 단위로 바꾼 수만이라 cm 모형의 10인치가 「254」였다
+ */
+export function attrLengthText(mm: number, d: UnitsDisplay): string {
+  const text = formatLength(mm, { ...d, suppressUnits: false });
+  if (!text.startsWith('~')) return text;
+  const unit: LengthUnitName = d.lengthFormat === 'decimal' ? d.lengthUnit : d.lengthFormat === 'engineering' ? 'feet' : 'inch';
+  return `${attrNumberText(mm / MM_PER[unit])}${ATTACHED.has(unit) ? '' : ' '}${LENGTH_SYMBOL[unit]}`;
+}
+
 /** 장면 값의 상대 정밀도(float32 유효 24비트 ≈ 6e-8, 점에서 계산한 길이·면적은 몇 ulp를 더 잃는다) */
 export const RELATIVE_TOLERANCE = 1e-6;
 

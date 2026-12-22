@@ -256,7 +256,7 @@ describe('531차: 속성 칸의 같은 수는 홀로·목록 안·점과 벡터 
   ];
   const kv: [string, Attr][] = [];
   for (const [k, v] of NUMS) kv.push([`${k} 홀로`, { f64: v }], [`${k} 목록`, [{ f64: v }, { i32: 1 }]], [`${k} 벡터`, { vec: [v, 0, 0] }]);
-  // 길이·점은 같은 배율(장면 단위)
+  // 길이·점은 모형 단위 글(550차 — 단위 설정이 없는 모형은 인치)
   kv.push(['길이 홀로', { length: 1234567890123.4 }], ['길이 목록', [{ length: 1234567890123.4 }]], ['길이 점', { point: [1234567890123.4, 0, 0] }]);
   const model: Model = {
     layers: [{ name: 'Layer0' }],
@@ -276,7 +276,7 @@ describe('531차: 속성 칸의 같은 수는 홀로·목록 안·점과 벡터 
     el.remove();
     const got = (k: string): string[] => [shown.get(`${k} 홀로`)!, shown.get(`${k} 목록`)!, shown.get(`${k} 벡터`) ?? shown.get(`${k} 점`)!];
     for (const [k, , want] of NUMS) expect(got(k), k).toEqual([want, `[${want}, 1]`, `(${want}, 0, 0)`]);
-    expect(got('길이')).toEqual(['1234567890123.4', '[1234567890123.4]', '(1234567890123.4, 0, 0)']);
+    expect(got('길이')).toEqual(['1234567890123.40"', '[1234567890123.40"]', '(1234567890123.40", 0.00", 0.00")']);
   });
 });
 
@@ -322,5 +322,47 @@ describe('534차: float 꼴 속성 값은 그 float의 가장 짧은 십진 수�
       expect(Math.fround(raw[`${k} 홀로`] as number), k).toBe(Math.fround(v));
     }
     expect([shown.get('double 0.1'), shown.get('double 목록')]).toEqual(['0.100000001490116', '[0.100000001490116]']);
+  });
+});
+
+// 550차: 길이 형 값과 점 성분이 단위 없는 수였다 — cm 모형의 10인치가 「254」(장면 mm로 바꾼 수), m 모형이면 「0.254」. Ruby API Length#to_s는 모형 단위로 적고,
+// Point3d#x·y·z는 Length다. 이제 크기 줄과 같은 꼴·자릿수에 단위를 붙이고, 그 자릿수로 반올림되는 값은 저장한 값을 그대로 적는다. 벡터는 길이가 아니라 수 그대로
+describe('550차: 길이·점 속성 값은 모형 단위 글로', () => {
+  const kv: [string, Attr][] = [
+    ['길이', { length: 10 }],
+    ['반올림될 길이', { length: 10.33 }],
+    ['음수', { length: -2.5 }],
+    ['영', { length: 0 }],
+    ['문 높이', { length: 96 }],
+    ['점', { point: [10, 0, -2.5] }],
+    ['목록', ['가', { length: 10 }, true, { point: [1, 0, 0] }]],
+    ['벡터', { vec: [0, 0, 1] }],
+    ['수', { f64: 10 }],
+  ];
+  const model = (unit: number, format: number, precision: number, hide: boolean): Model => ({
+    layers: [{ name: 'Layer0' }],
+    root: { pts: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], faces: [{ loops: [[0, 1, 2, 3]] }], attrs: [['값', kv]] },
+    options: [['UnitsOptions', [['LengthUnit', { i32: unit }], ['LengthFormat', { i32: format }], ['LengthPrecision', { i32: precision }], ['SuppressUnitsDisplay', hide]]]],
+  });
+  const CM = ['25.4 cm', '26.2382 cm', '-6.35 cm', '0.0 cm', '243.84 cm', '(25.4 cm, 0.0 cm, -6.35 cm)', '["가", 25.4 cm, true, (2.54 cm, 0.0 cm, 0.0 cm)]', '(0, 0, 1)', '10'];
+  const CASES: [string, [number, number, number, boolean], string[]][] = [
+    ['cm · 소수 한 자리', [3, 0, 1, false], CM],
+    // 단위를 숨긴 모형도 단위를 붙인다: 열쇠가 파일 글이라 단위가 없으면 「수」 줄의 10과 가를 길이 없다
+    ['cm · 단위 숨김', [3, 0, 1, true], CM],
+    ['m · 소수 두 자리', [4, 0, 2, false], ['0.254 m', '0.262382 m', '-0.0635 m', '0.00 m', '2.4384 m', '(0.254 m, 0.00 m, -0.0635 m)', '["가", 0.254 m, true, (0.0254 m, 0.00 m, 0.00 m)]', '(0, 0, 1)', '10']],
+    ['건축 · 1/8인치', [0, 1, 3, false], ['10"', '10.33"', '-2 1/2"', '0"', "8'", '(10", 0", -2 1/2")', '["가", 10", true, (1", 0", 0")]', '(0, 0, 1)', '10']],
+  ];
+  const shown = (bytes: Uint8Array): (string | undefined)[] => {
+    const attrs = (skpToScene(bytes, { name: 't' }).meta as { attributes?: SkpAttrDictsMeta[] }).attributes!;
+    const at = attrs.findIndex((x) => x['값']);
+    const doc = { scene: { meta: { attributes: attrs } } } as unknown as SkpDoc;
+    const el = attrSection(doc, { title: '', rows: [], dicts: attributeDicts(attrs[at]), moreDicts: [] });
+    const rows = new Map([...el.querySelectorAll('.prop-row')].map((r) => [r.querySelector('.k')!.textContent!, r.querySelector('.v [translate="no"]')?.textContent ?? '']));
+    return kv.map(([k]) => rows.get(k));
+  };
+
+  it.each(CASES)('%s: 2021+ 꼴과 2020 이하 꼴이 같은 글', (_name, units, want) => {
+    expect(shown(vffOf(model(...units)))).toEqual(want);
+    expect(shown(mfcOf(model(...units)))).toEqual(want);
   });
 });

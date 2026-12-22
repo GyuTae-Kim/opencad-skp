@@ -83,6 +83,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 518차: 고른 재질의 한 줄 설명 — 재질 이름(파일 글) 뒤에 재질 탭 줄과 같은 수 글(materialCount — 사전 글)
     ["${count ? ` · ${count}` : ''}", 'dict'],
     ["'모서리'} · 길이 ${formatLength(", 'dict'],
+    ["formatLength(v * 25.4, d.units)).join(' × ')", 'num'],
     ['`RGB ${m.color.slice(0, 3)', 'num'],
     ['`${measureText(m, units, mmPerUnit)} (${axes})`', 'num'],
     ['`dx ${f(m.dx)} · dy ${f(m.dy)} · dz ${f(m.dz)}`', 'num'],
@@ -190,7 +191,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'range.ts': [['`ZIP 항목이 잘렸습니다: ${item.name}`', 'dict']],
   'scene-meta.ts': [
     // 531차: 점·벡터 성분은 속성 수 꼴 하나(attrNumberText — 전에는 1e-9 반올림 num)
-    ['const triple = (v: readonly number[], k = 1): string => `(${attrNumberText(', 'num'],
+    ['const triple = (v: readonly number[], text: (n: number) => string): string => `(${text(', 'num'],
     // 512차: 목록 글은 자르지 않아(256개 뒤 「, …」 없음) 줄 끝이 바뀜
     [".join(', ')}]`", 'file'],
     ["`rgba(${v.rgba.join(', ')})`", 'num'],
@@ -241,8 +242,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 셈이 비지 않는 대조(240차 뒤 124줄): 사전 51 · 같음 27 · 수 14 · 파일 글 17 · 화면 글 아님 15 — 417차 사전 +1(index.ts 카메라 알림 수 꼬리)
     // SKP STL 변환 쪽(src/convert): 사전 +1·같음 +2·화면 글 아님 +2. 485차 사전 +1(느린 받기의 받은 바이트 / 전체). 497차 같음 +1(지운 알림 「파일 — 되돌릴 시간」)
     // 499차 같음 −1(지운 알림 시간 글을 빼 파일 글만 — 이음 0). 508차 파일 글 +1(꺼진 태그 이름들). 509차 사전 +1(먼 모형의 STL을 옮긴 거리). 518차 사전 +1(고른 재질의 수 글)
-    // 527차 사전 −2(너무 큰 파일 글 — 앱 openFile·변환 쪽 admitFile, 크기로 거절하지 않게 되어 줄째 뺌). 538차 사전 −1(너무 큰 스타일 파일 글 — 크기로 건너뛰지 않게 되어 줄째 뺌)
-    expect(counts).toEqual({ dict: 53, same: 30, num: 13, file: 18, code: 18 });
+    // 527차 사전 −2(너무 큰 파일 글 — 앱 openFile·변환 쪽 admitFile, 크기로 거절하지 않게 되어 줄째 뺌). 538차 사전 −1(너무 큰 스타일 파일 글 — 크기로 건너뛰지 않게 되어 줄째 뺌). 550차 수 +1(무늬 크기 「가로 × 세로」)
+    expect(counts).toEqual({ dict: 53, same: 30, num: 14, file: 18, code: 18 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");
