@@ -35,6 +35,7 @@ import {
   transitionSeconds,
   type PageSection,
   type SceneFit,
+  type SectionCuts,
   type TransitionOptions,
 } from './pages';
 
@@ -570,6 +571,8 @@ export function initialCamera(meta: unknown, box: Box3 | null | undefined, width
 export interface PageContext {
   /** meta.sectionPlanes(차례 그대로 — 장면의 활성 단면 차례가 가리킨다) */
   sectionPlanes?: readonly unknown[];
+  /** 지금 활성 단면·자르기 켬(없으면 활성 없음·켬) */
+  cuts?: SectionCuts;
   /** 뷰어 시야각(평행 카메라 변환용, 라디안) */
   viewerFovY?: number;
   /** 3D 보기 종횡비(가로/세로) — 세로 화면이면 장면이 만든 가로 범위를 지키게 맞춘다(fitSceneCamera). 없으면 맞추지 않음 */
@@ -595,8 +598,10 @@ export interface PagePlan {
   hiddenFolders: Set<number> | null;
   /** 숨길 나무 노드 전체(목록에 없는 노드는 보인다). null = 그대로 */
   hiddenNodes: Set<number> | null;
-  /** 단면을 바꾸는지(장면이 단면을 기억하거나, 기억한 스타일이 단면 자르기를 껐으면 참) */
+  /** 단면을 바꾸는지(장면이 단면을 기억하거나, 기억한 스타일이 단면 자르기를 끄거나 켜면 참 — 자르기가 그대로면 직접 둔 축 단면을 건드리지 않는다) */
   setsSection: boolean;
+  /** 이 장면 뒤의 활성 단면·자르기 켬 */
+  cuts: SectionCuts;
   /** setsSection일 때 쓸 모형 단면(null = 없음) — sections의 모형 단면 */
   section: PageSection | null;
   /** setsSection일 때 쓸 단면 모두(모형 단면 먼저, 그룹 안 단면은 그 노드만 자른다 — activeSections). 비면 끈다 */
@@ -614,7 +619,8 @@ export interface PagePlan {
  * - 카메라 → 코어 카메라 + 전환 시간
  * - 숨긴 태그 → 모든 태그를 그 값으로, 장면이 폴더 목록을 가지면 모든 태그 폴더도 그 값으로(공개 C API SUSceneAddLayerFolder — 넣은 폴더는 숨김, 뺀 폴더는 보임)
  * - 숨긴 개체 → 숨긴 노드를 그 목록으로(목록은 저장 당시 전체 상태다)
- * - 활성 단면 → 모형 단면 하나(pickSection) 또는 끄기. 장면 스타일이 단면 자르기를 껐으면 끈다.
+ * - 활성 단면 → 활성 단면 목록, 장면 스타일의 단면 자르기 → 켬·끔. 켬일 때만 자른다(551차: 전에는 자르기를 끈 장면이 활성 단면을 지워, 다음에 자르기를 켠
+ *   스타일만 기억하는 장면으로 가도 단면이 돌아오지 않고, 끈 채 단면만 기억하는 장면으로 가면 잘랐다 — 같은 장면이 지나온 차례에 따라 달랐다)
  * - 스타일 → 그리기 방식
  * - 그리기 축(73차, 장면 속성 "Axes Location" — 공개 Ruby API Page#axes·use_axes?) → 그 장면의 축. 기억하지 않는 장면은 지금 축을 그대로 둔다
  *   (다른 속성과 같은 규칙 — 장면은 저장한 속성만 되돌린다)
@@ -624,9 +630,9 @@ export function pagePlan(page: SkpPageMeta, ctx: PageContext = {}): PagePlan {
   const fitted = raw && ctx.viewAspect !== undefined ? fitSceneCamera(raw, ctx.viewAspect, page.camera?.aspect) : null;
   const camera = fitted?.camera ?? raw;
   const style = page.style ?? null;
-  const cutsOff = style?.sectionCuts === false;
-  const setsSection = !!page.sectionPlanes || cutsOff;
-  const sections = page.sectionPlanes && !cutsOff ? activeSections(page.sectionPlanes, ctx.sectionPlanes ?? []) : [];
+  const was = ctx.cuts ?? { active: [], on: true };
+  const cuts: SectionCuts = { active: page.sectionPlanes ?? was.active, on: style?.sectionCuts ?? was.on };
+  const sections = cuts.on ? activeSections(cuts.active, ctx.sectionPlanes ?? []) : [];
   const section = sections.find((s) => s.plane.node === -1) ?? null;
   return {
     name: page.name,
@@ -636,7 +642,8 @@ export function pagePlan(page: SkpPageMeta, ctx: PageContext = {}): PagePlan {
     hiddenTags: page.hiddenTags ? new Set(page.hiddenTags) : null,
     hiddenFolders: page.hiddenTags && page.hiddenFolders ? new Set(page.hiddenFolders) : null,
     hiddenNodes: page.hiddenNodes ? new Set(page.hiddenNodes) : null,
-    setsSection,
+    setsSection: !!page.sectionPlanes || cuts.on !== was.on,
+    cuts,
     section,
     sections,
     style,

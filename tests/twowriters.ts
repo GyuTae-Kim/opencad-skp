@@ -74,6 +74,8 @@ export interface Render {
   profiles?: boolean;
   hiddenGeometry?: boolean;
   sectionFill?: boolean;
+  /** 단면 평면 보이기·단면으로 자르기(2020 이하는 스타일 항목 7013에 적는다 — 없으면 적지 않음) */
+  sections?: { planes: boolean; cuts: boolean };
   texts?: boolean;
   dims?: boolean;
   fog?: { color?: V; useBackground: boolean; start: number; end: number };
@@ -281,6 +283,7 @@ function edgeIndex(at: Map<string, number>, [a, b]: [number, number]): number {
   if (i === undefined) throw new Error('없는 모서리');
   return i;
 }
+const sectionBits = (r: Render | undefined): number | undefined => r?.sections && Number(r.sections.planes) | (Number(r.sections.cuts) << 1);
 const vRender = (r: Render): [number, Uint8Array][] => {
   const c = (v: V | undefined): Uint8Array => new Uint8Array(v ? [...v, 255] : [0, 0, 0, 0]);
   return [
@@ -305,6 +308,7 @@ const vRender = (r: Render): [number, Uint8Array][] => {
     [0x7361, u8((r.fog?.useBackground ?? true) ? 1 : 0)],
     [0x7362, f64(r.fog?.start ?? -1)],
     [0x7363, f64(r.fog?.end ?? -1)],
+    ...(r.sections ? [[0x7375, u8(sectionBits(r)!)] as [number, Uint8Array]] : []),
   ];
 };
 const axesRecord = (a: number[]): Uint8Array => tlv(0x4650, ...[0, 1, 2, 3].map((k) => tlv(0x4651 + k, f64(...a.slice(3 * k, 3 * k + 3)))));
@@ -467,6 +471,10 @@ export function mfcOf(m: Model, schemas: 'v8' | 'v15' | 'v17' | 'v18' | 'v19' | 
   const s = m.shadow;
   const t = m.textDefaults;
   const d = m.dimDefaults;
+  // 단면 보이기는 렌더링 덩어리가 아니라 스타일 항목이라 값마다 스타일을 하나씩 둔다(0번은 항목 없는 「스타일」)
+  const cuts = [...new Set([m.render, ...(m.pages ?? []).map((p) => p.render)].flatMap((r) => sectionBits(r) ?? []))];
+  const styleSpec = (bits: number): { name: string; items: [number, 4, number][] } => ({ name: `스타일 ${bits}`, items: [[7013, 4, bits]] });
+  const styleOf = (r: Render | undefined): number => cuts.indexOf(sectionBits(r) ?? -1) + 1;
   return mfcFile({
     schemas,
     ...(m.materials
@@ -497,15 +505,16 @@ export function mfcOf(m: Model, schemas: 'v8' | 'v15' | 'v17' | 'v18' | 'v19' | 
     ...(m.name !== undefined ? { name: m.name } : {}),
     ...(m.camera ? { camera: m.camera } : {}),
     ...(m.render ? { rendering: render(m.render)! } : {}),
-    styles: [{ name: '스타일' }],
-    activeStyle: 0,
+    styles: [{ name: '스타일' }, ...cuts.map(styleSpec)],
+    activeStyle: styleOf(m.render),
+    ...(styleOf(m.render) ? { currentStyle: styleSpec(sectionBits(m.render)!) } : {}),
     pages: (m.pages ?? []).map((p, i) => ({
       name: p.name,
       pid: PAGE + i,
       ...(p.description !== undefined ? { description: p.description } : {}),
       flags: pageFlags(p).mfc,
       ...(p.camera ? { camera: p.camera } : {}),
-      ...(p.render ? { rendering: render(p.render)!, style: 0 } : {}),
+      ...(p.render ? { rendering: render(p.render)!, style: styleOf(p.render) } : {}),
       ...(p.axes ? { axes: p.axes } : {}),
       ...(p.shadow ? { shadow: p.shadow } : {}),
       hidden: p.hidden ?? [],

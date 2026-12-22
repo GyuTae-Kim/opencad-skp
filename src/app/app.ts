@@ -2513,7 +2513,7 @@ export class SkpViewerApp implements PanelHost {
     if (!d || !v || !page) return 0;
     // 사용자가 장면을 고르면 재생을 멈춘다
     if (!fromSlideshow) this.stopSlideshow();
-    const plan = sceneCamera!.pagePlan(page, { sectionPlanes: d.sectionPlanesRaw, viewerFovY: this.sceneBaseFov(v), viewAspect: this.viewAspect(v) });
+    const plan = sceneCamera!.pagePlan(page, { sectionPlanes: d.sectionPlanesRaw, cuts: d.cuts, viewerFovY: this.sceneBaseFov(v), viewAspect: this.viewAspect(v) });
     if (plan.hiddenTags) d.hiddenTags = new Set([...plan.hiddenTags].filter((t) => d.tags.some((x) => x.name === t)));
     // 장면이 숨긴 태그 폴더(안쪽 태그는 tagHidden이 폴더로 숨긴다 — 목록에 없는 폴더는 보인다)
     if (plan.hiddenFolders) d.hiddenFolders = plan.hiddenFolders;
@@ -2535,6 +2535,7 @@ export class SkpViewerApp implements PanelHost {
       this.sectionFill = plan.style.sectionFill;
       if (!plan.setsSection) this.applySectionFill();
     }
+    d.cuts = plan.cuts;
     if (plan.setsSection) this.applyFileSections(plan.sections);
     if (plan.style) {
       const st = plan.style;
@@ -2772,6 +2773,7 @@ export class SkpViewerApp implements PanelHost {
       if (!sp) return;
       next = d.fileSections.includes(index) ? d.fileSections.filter((i) => i !== index) : [...d.fileSections.filter((i) => d.sectionPlanes.find((p) => p.index === i)?.node !== sp.node), index];
     }
+    d.cuts = { active: next, on: true };
     this.applyFileSections(activeSections(next, d.sectionPlanesRaw));
     this.panel.rerender();
   }
@@ -3516,6 +3518,8 @@ export class SkpViewerApp implements PanelHost {
     // 축 단면은 파일 단면을 대신한다
     const had = d.fileSections.length;
     d.fileSections = [];
+    // 551차: 장면이 자르기를 꺼 보이지 않는 활성 단면은 「끔」으로 지우지 않는다
+    if (axis || d.cuts.on) d.cuts = { active: [], on: true };
     d.sectionSkipped = { scope: 0, limit: 0 };
     if (!axis) v.setSection(null);
     else {

@@ -316,6 +316,12 @@ export function activeSections(indices: readonly number[], planes: readonly unkn
   return out.sort((a, b) => Number(a.plane.node !== -1) - Number(b.plane.node !== -1));
 }
 
+/** 551차: 활성 단면(차례 목록)과 단면으로 자르기 켬 — 켬일 때만 활성 단면이 자른다 */
+export interface SectionCuts {
+  active: readonly number[];
+  on: boolean;
+}
+
 /**
  * 파일을 열 때의 단면: 활성(active)인 단면 모두(activeSections). 모형 스타일이 단면 자르기를 끈 경우(sectionCuts false)는 없음.
  */
