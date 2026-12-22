@@ -387,11 +387,16 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
       const [pt, , pb] = sides(bar.get('padding'));
       const [tt, , tb] = sides(tab.get('padding'));
       const border = px(bar.get('border')?.split(/\s+/)[0]);
-      const tabH = Math.max(px(tab.get('font-size')) * 1.5 + tt + tb, px(tab.get('min-height')));
-      const bottom = px(bar.get('top')) + border * 2 + pt + pb + tabH;
-      const top = px(decls(m, '.notice', '.scene-tabs:not([hidden]) ~ .notice').get('top'));
-      expect(bottom, m.name).toBeGreaterThan(30);
-      expect(bottom, m.name).toBeLessThan(top);
+      // 545차: 브라우저 최소 글꼴(설정 — 0은 없음)에서도. 알림 자리의 1lh는 쪽 글(13px) 한 줄
+      for (const min of [0, 16, 20, 24]) {
+        const tabH = Math.max(Math.max(px(tab.get('font-size')), min) * 1.5 + tt + tb, px(tab.get('min-height')));
+        const bottom = px(bar.get('top')) + border * 2 + pt + pb + tabH;
+        const at = decls(m, '.notice', '.scene-tabs:not([hidden]) ~ .notice').get('top');
+        const lh = /^calc\((\d+)px \+ 1lh\)$/.exec(at ?? '');
+        const top = lh ? Number(lh[1]) + Math.max(13, min) * 1.5 : px(at);
+        expect(bottom, `${m.name} 최소 ${min}`).toBeGreaterThan(30);
+        expect(bottom, `${m.name} 최소 ${min}`).toBeLessThan(top);
+      }
     }
   });
 });

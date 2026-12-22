@@ -13,6 +13,7 @@ import {
   componentImage,
   definitionCounts,
   docLabel,
+  modelHidden,
   nodeSelection,
   partOfPick,
   releaseName,
@@ -34,7 +35,7 @@ import { moreBtn } from './more';
 import { CHILD_LIMIT, LIST_LIMIT, chip, countEl, groupSection, hint, keep, loadFail, row, section, selKey, type TabPanel } from './panel';
 import { SEARCH_LIMIT, normalizeQuery, parentPath, searchOutline, searchTree } from './search';
 import { sunForShadow } from './sun';
-import { NODE_HIDDEN, NODE_MORE, childrenOf, isSplit, nodeDefinition, nodeName, nodePath, nodeTag, treeDefinitionCounts, type PickMode, type TreeView } from './tree';
+import { NODE_MORE, childrenOf, isSplit, nodeDefinition, nodeName, nodePath, nodeTag, treeDefinitionCounts, type PickMode, type TreeView } from './tree';
 import { coordDigits, mmPerSceneUnit, unitsLabel } from './units';
 import { coreIssueText, warningParts } from './warntext';
 
@@ -739,7 +740,7 @@ function nodeRow(p: TabPanel, d: SkpDoc, t: TreeView, n: number, pos: number, si
   const def = nodeDefinition(t, n);
   const tag = nodeTag(t, n);
   const split = isSplit(t, n);
-  const hiddenInModel = (t.flags[n]! & NODE_HIDDEN) !== 0;
+  const hiddenInModel = modelHidden(d, n);
   const more = (t.flags[n]! & NODE_MORE) !== 0;
   const label = nameText(name);
   const twisty = hasKids

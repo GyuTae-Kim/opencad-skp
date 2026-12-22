@@ -32,6 +32,7 @@ import { formatAngle, formatArea, formatLength, mmPerSceneUnit, readUnits, type 
 import { fmtCount, nameOrder, opacityText } from './format';
 import type { AttrLong, ParseResult } from './protocol';
 import {
+  NODE_HIDDEN,
   deepestNodeAt,
   hiddenByNodes,
   isSplit,
@@ -627,6 +628,8 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
     const back = new Set(m.backMeshIds);
     for (const id of m.meshIds) (back.has(id) ? meshBackMaterial : meshMaterial).set(id, m.name);
   }
+  // 545차: 숨긴 형상·장면이 다시 보이는 숨긴 개체의 그물은 재질 줄(강조·면 수)에 없다 — 해석기가 붙인 이름 「갈래 · 재질 · 태그」의 가운데가 재질(전에는 칠한 면을 눌러도 「기본값」)
+  for (const m of scene.meshes) if (m.name && m.group && /^skp-(hidden|reveal)-/.test(m.id)) meshMaterial.set(m.id, m.name.slice(m.name.indexOf(' · ') + 3, -m.group.length - 3));
   const skipped = num(meta(scene).outlineSkipped) ?? 0;
   const tree = readTree(scene);
   const nodeOutline = new Map<number, number>();
@@ -1174,6 +1177,9 @@ export function revealGhostRanges(d: SkpDoc): Map<number, IndexRange[]> {
   return out;
 }
 
+/** 545차: 모형에서 숨긴 노드(조상이 숨긴 것까지 — NODE_HIDDEN)가 지금도 숨었는지: 지금 장면이 그 노드나 조상을 다시 보이면 거짓 */
+export const modelHidden = (d: SkpDoc, node: number): boolean => !!d.tree && (d.tree.flags[node]! & NODE_HIDDEN) !== 0 && !nodePath(d.tree, node).some((n) => d.revealNodes.has(n));
+
 /** 장면이 다시 보이게 한 숨김 노드의 보통 색 그림이 지금 보여야 하는지: 그 장면을 고른 동안만, 그 노드·조상을 숨기지 않았을 때 */
 function revealShown(d: SkpDoc, node: number): boolean {
   if (!d.revealNodes.has(node)) return false;
@@ -1452,7 +1458,7 @@ export function selectionEntity(d: SkpDoc): EntityInput {
   if (node !== null && node >= 0 && d.tree) {
     const e = nodeEntity(d.tree, node, d.treeInfo, d.attributes, {
       instances: definitionPlacements(d),
-      hidden: d.hiddenNodes.has(node) || (d.tree.flags[node]! & 1) !== 0,
+      hidden: d.hiddenNodes.has(node) || modelHidden(d, node),
     });
     if (e) {
       if (d.tree.kind[node] === 2) e.kind = 'image';

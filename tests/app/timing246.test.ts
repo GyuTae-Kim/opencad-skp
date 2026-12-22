@@ -151,7 +151,7 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
     // 499차(표 23 고침): 1초 셈·멈춤 → 24시간 한 번(RECENT_UNDO_MS), 닫히거나 덮이면 drop이 떼고 거둠
     expect(app).toMatch(/const t = setTimeout\(\(\) => b\.remove\(\), RECENT_UNDO_MS\);\n\s*this\.notice!\.drop = \(\) => \(clearTimeout\(t\), b\.remove\(\)\);/);
     expect(app).not.toContain("box.matches(':hover,:focus-within')");
-    expect(app).toContain('await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));');
+    expect(app).toContain('await new Promise<void>((r) => (document.hidden ? r() : requestAnimationFrame(() => setTimeout(r, 0))));');
     expect(app).toMatch(/this\.historyTimer = window\.setTimeout\(\(\) => \{\n\s*if \(this\.history\.settle\(performance\.now\(\)\)\) this\.refreshToolbar\(\);\n\s*\}, HISTORY_SETTLE_MS \+ 30\);/);
     expect(app).toContain('this.slideTimer = window.setTimeout(() => this.slideNext(), slideDurationMs(d.pages[next]!, seconds));');
   });

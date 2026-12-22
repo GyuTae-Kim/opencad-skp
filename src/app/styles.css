@@ -724,9 +724,10 @@ input[type='checkbox'] {
   transform: translateX(-50%);
 }
 
-/* 장면 탭이 보이면 그 아래에(탭을 가리지 않게 — 손가락 기기는 탭이 높다) */
+/* 장면 탭이 보이면 그 아래에(탭을 가리지 않게 — 손가락 기기는 탭이 높다). 545차: 탭 줄의 높이를 따른다(32px + 글 한 줄 — 최소 글꼴 20px이면 탭이 53px까지라 50px은 3px 덮었다. lh를 모르는 옛 브라우저는 50px) */
 .scene-tabs:not([hidden]) ~ .notice {
   top: 50px;
+  top: calc(32px + 1lh);
 }
 
 @media (pointer: coarse) {
@@ -2175,6 +2176,11 @@ button.scene-card.sel {
   display: none;
 }
 
+/* 545차: 시트를 끝까지 올려 접은 띠도 장면 탭을 덮을 만큼 3D 보기가 낮으면 숨긴다(시트를 내리면 다시 보임) */
+.cam-bar.away {
+  display: none;
+}
+
 .cam-bar .fov-label {
   flex: none;
 }
@@ -2974,7 +2980,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 /* 542차: 장면 탭이 보이면 알림처럼 그 아래에(넓은 화면 마지막 탭·휴대폰 탭 오른쪽 절반을 덮어 「나중에」를 누를 때까지 고르지 못했다). 알림이 떠 있으면 그 자리는 알림 것이라 위 그대로 */
 .scene-tabs:not([hidden]) ~ .notice[hidden] ~ .update-bar {
   top: 50px;
+  top: calc(32px + 1lh);
   max-height: calc(100% - 58px);
+  max-height: calc(100% - 40px - 1lh);
 }
 
 .mini-btn.primary {

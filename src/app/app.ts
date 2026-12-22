@@ -1545,7 +1545,8 @@ export class SkpViewerApp implements PanelHost {
       // 504차: 첫 문서가 3D 보기 코어를 아직 받는 중이면(sceneCamera — 코어와 함께 받는다) 얼마나 걸릴지 모르므로 모름 꼴. 전에는 받는 동안 99%에 멈춰 있었다
       // (Apple HIG Progress indicators: 앞 90%를 금방, 나머지를 오래 보이면 멈춘 것처럼 보인다). 받은 뒤 큰 모형은 아래에서 from부터 잇는다
       this.setBusy(name, !sceneCamera ? -1 : isBigScene(res) ? from : 0.99, '화면에 올리는 중');
-      await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+      // 545차: 숨은 탭(뒤쪽 탭으로 연 공유용 HTML·링크)은 그림 틀이 돌지 않아 여기서 탭을 볼 때까지 멈췄다 — 그릴 글도 없으니 기다리지 않는다
+      await new Promise<void>((r) => (document.hidden ? r() : requestAnimationFrame(() => setTimeout(r, 0))));
       if (seq !== this.openSeq) return false;
       // 코어를 아직 못 받았으면 기다린다(받지 못하면 '3D 보기를 열 수 없습니다' 알림, 열려 있던 문서는 그대로)
       if (!(await this.ensureViewer(again)) || seq !== this.openSeq) return false;

@@ -463,6 +463,8 @@ describe('263차: 실제 앱 — 작업하는 도중 화면 크기가 바뀌어�
       expect(look(), '휴대폰 가로').toBe('beside 10 112');
       setScreen(PORTRAIT);
       expect([725, 392, 330, 280, 150].map(sheet), '시트를 올림').toEqual(['띠 위 186 112', '띠 위 186 112', 'tight 144 112', 'tight 144 76', 'tight 숨음']);
+      // 545차: 접은 띠(122px)까지 장면 탭(52px까지)을 덮는 높이면 띠도 숨는다 — 122 + 아래 10 + 52 = 184부터 보인다
+      expect([184, 183, 109].map((h) => (sheet(h), bar.classList.contains('away'))), '시트를 끝까지').toEqual([false, true, true]);
       expect([280, 725].map(sheet), '시트를 내림').toEqual(['tight 144 76', '띠 위 186 112']);
       // 숨은 동안 걷기를 끄면 시트를 내려도 다시 나오지 않는다
       sheet(150);

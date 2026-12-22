@@ -446,7 +446,7 @@ describe('286차: 실제 앱 — 탭이 숨었다 돌아옴', () => {
     expect([frameErrors, uncaught.slice(errs)], '잡히지 않은 예외 없음').toEqual([[], []]);
   });
 
-  it('(라) 숨은 동안 연 파일: 진행 덮개는 숨은 동안에도 받은 값, 돌아오면 이어 올려 새 문서 — 숨은 동안 난 열기 오류 알림은 15분 뒤에도 남는다', async () => {
+  it('(라) 숨은 동안 연 파일: 진행 덮개는 숨은 동안에도 받은 값, 숨은 동안 새 문서까지(545차) — 숨은 동안 난 열기 오류 알림은 15분 뒤에도 남는다', async () => {
     const c = checker();
     const errs = uncaught.length;
     const name = 'hidden286.skp';
@@ -461,16 +461,10 @@ describe('286차: 실제 앱 — 탭이 숨었다 돌아옴', () => {
       opens[0]!.progress(0.6, '모형 요소 읽는 중');
       c.see(`숨은 동안 해석 진행 — 덮개에 바로(${a.els.busyStage.textContent})`, !a.els.busy.hidden && a.els.busyStage.textContent === '모형 요소 읽는 중 · 60%');
       opens[0]!.resolve({ scene: skpToScene(SAMPLE, { name, outline: true }), ms: 12 });
-      await vi.waitFor(
-        () => {
-          if (!/화면에 올리는 중/.test(a.els.busyStage.textContent ?? '')) throw new Error('숨은 동안 — 화면에 올리는 중');
-        },
-        { timeout: 5_000, interval: 5 },
-      );
-      c.see(`숨은 동안 해석 끝 — 덮개·단계 글(${a.els.busyStage.textContent})`, !a.els.busy.hidden);
-      setVisible(true);
-      await until(() => a.doc?.name === name && a.els.busy.hidden === true, '돌아온 뒤 — 새 문서·덮개 닫힘');
+      // 545차: 숨은 동안에도 문서까지 연다(전에는 그림 틀을 기다리며 돌아올 때까지 「화면에 올리는 중」 — 뒤쪽 탭으로 연 공유용 HTML이 30초를 넘겨도 끝나지 않았다)
+      await until(() => a.doc?.name === name && a.els.busy.hidden === true, '숨은 동안 — 새 문서·덮개 닫힘');
       await opening;
+      setVisible(true);
       c.see(`돌아온 뒤 — 새 문서 ${a.doc?.name}·덮개 ${a.els.busy.hidden ? '닫힘' : '열림'}·알림 ${a.els.notice.hidden ? '없음' : '있음'}`, a.doc?.name === name && a.els.busy.hidden === true && a.els.notice.hidden === true);
       // 숨은 동안 열지 못한 파일의 오류 알림: 시계가 없어 15분 뒤에도, 돌아와도 남는다
       setVisible(false);

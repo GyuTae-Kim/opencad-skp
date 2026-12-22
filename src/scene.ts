@@ -1213,7 +1213,7 @@ export interface SkpMaterialStat {
   faces: number;
   /** 이 재질을 뒷면에 칠한 면 수(앞면 재질이 다른 면 — 있을 때만) */
   backFaces?: number;
-  /** 그린 면 넓이 합(세계, 장면 단위²) */
+  /** 그린 면 넓이 합(세계, 장면 단위²) — 545차부터 backFaces의 면까지(면마다 한 번) */
   area: number;
   meshIds: string[];
   /**
@@ -1269,7 +1269,7 @@ export interface SkpTree {
   /** 인스턴스 자기 태그(없거나 기본이면 기본 태그) — tagNames 차례 */
   tag: Int32Array;
   tagNames: string[];
-  /** 안쪽까지 펼친 뒤 그린(보통) 면·모서리 수 */
+  /** 안쪽까지 펼친 뒤 그린(보통) 면·모서리 수. 545차: 숨긴 노드는 제 수를 세고(전에는 0), 그 부모의 합에는 넣지 않는다 */
   faces: Uint32Array;
   edges: Uint32Array;
   /** 첫 자식 노드(-1 = 없음)와 자식 수 */
@@ -1840,6 +1840,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
   };
   /** 노드마다 SketchUp 입체면 부피(장면 단위³ — 정의 부피 × 배치 변환 행렬식), 아니면 NaN */
   const nodeVolume = T ? new Float64Array(T.n).fill(NaN) : null;
+  /** 545차: 노드마다 배치 변환(바깥 그룹까지 곱한 것)의 축 배율 셋 — 크기 줄용. 넓이·부피와 같은 배율(전에는 제 인스턴스 배율만이라 2배로 늘린 그룹 안은 크기만 절반) */
+  const nodeAxis = T ? new Float64Array(3 * T.n) : null;
   const runItem = new U32(T ? 4096 : 1);
   const runStart = new U32(T ? 4096 : 1);
   const runNode1 = new U32(T ? 4096 : 1);
@@ -2915,7 +2917,12 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     for (const b of p.batches) {
       const layer = b.layer >= 0 ? b.layer : layerHere;
       if (hiddenSub) {
-        appendFaces(faceBucket(slot, 1, layer, matOf(b), farCell(b.pos, m), false, null), b, m, node, L);
+        const area = appendFaces(faceBucket(slot, 1, layer, matOf(b), farCell(b.pos, m), false, null), b, m, node, L);
+        // 545차: 숨긴 노드도 제 면·모서리·넓이를 센다(보이는 부모의 합에는 넣지 않는다 — 아래 나무 합)
+        if (node >= 0 && T!.hidden[node]) {
+          ownFaces![node]! += b.faces;
+          ownArea![node]! += area;
+        }
         continue;
       }
       const area = appendFaces(faceBucket(slot, 0, layer, matOf(b), farCell(b.pos, m), closedHere, backOf(b), bb, cap), b, m, node, L);
@@ -2935,6 +2942,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       const layer = l.layer >= 0 ? l.layer : layerHere;
       if (hiddenSub) {
         appendLines(lineBucket(slot, 2, layer, farCell(l.pos, m)), l, m, node, ents, placements);
+        if (node >= 0 && T!.hidden[node]) ownEdges![node]! += ns;
         continue;
       }
       if (node >= 0) ownEdges![node]! += ns;
@@ -3002,6 +3010,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       if (own && fits) {
         const vol = volumeOf(def.entities);
         if (vol !== undefined) nodeVolume![child] = vol * Math.abs(linearOf(placed).det);
+        for (let c = 0; c < 3; c++) nodeAxis![3 * child + c] = hypot3(placed[4 * c]!, placed[4 * c + 1]!, placed[4 * c + 2]!) / Math.abs(placed[15]! || 1);
       }
       // "항상 카메라 보기" 컴포넌트: 그 배치(안쪽 포함)를 따로 모아 코어가 Z축 둘레로 돌리게(안쪽의 같은 깃발은 바깥 배치를 따른다)
       let childBb = bb;
@@ -3208,7 +3217,11 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       bs.backFaces = (bs.backFaces ?? 0) + bk.faces;
       if (mesh.backTexture) bs.texture = mesh.backTexture;
       if (!bs.meshIds.includes(mesh.id)) bs.meshIds.push(mesh.id);
-      if (bs !== ms) (bs.backMeshIds ??= []).push(mesh.id);
+      if (bs !== ms) {
+        (bs.backMeshIds ??= []).push(mesh.id);
+        // 545차: 넓이도 뒷면에 칠한 면까지(「면」 + 「뒷면」 = 강조하는 면과 같은 면들의 넓이 — 전에는 앞면만이라 뒷면에만 쓴 재질은 넓이 줄이 없었다)
+        bs.area += bk.area;
+      }
     }
     const ss = slotStat(bk.slot);
     ss.faces += bk.faces;
@@ -3535,7 +3548,8 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       edges[i]! += ownEdges![i]!;
       area[i]! += ownArea![i]!;
       const p = T.parent[i]!;
-      if (p >= 0) {
+      // 545차: 숨긴 인스턴스의 몫은 부모에 더하지 않는다(부모의 합 = 그린 면 — 전과 같다)
+      if (p >= 0 && !(T.inst[i]!.flags & FLAG_HIDDEN)) {
         faces[p]! += faces[i]!;
         edges[p]! += edges[i]!;
         area[p]! += area[i]!;
@@ -3618,16 +3632,14 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     parts.tree = tree;
     parts.nodePids = T.inst.map((i) => i.pid);
 
-    // 나무 정보: 노드마다 GUID·속성·크기(정의 로컬 범위 × 인스턴스 축 배율)·넓이·잠김, 정의마다 설명·GUID·속성
+    // 나무 정보: 노드마다 GUID·속성·크기(정의 로컬 범위 × 배치 변환의 축 배율)·넓이·잠김, 정의마다 설명·GUID·속성
     const size = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const lb = localBounds(T.ents[i]!);
       if (!lb) continue;
-      const [c0, c1, c2] = A.linearColumns(T.inst[i]!.matrix);
-      const s = Math.abs(scale);
-      size[3 * i] = (lb[3]! - lb[0]!) * A.len(c0) * s;
-      size[3 * i + 1] = (lb[4]! - lb[1]!) * A.len(c1) * s;
-      size[3 * i + 2] = (lb[5]! - lb[2]!) * A.len(c2) * s;
+      // 놓지 않은 노드(배치 한도에서 멈춤·넘친 자리)는 배율을 모른다 — 제 인스턴스 배율만
+      const own = nodeAxis![3 * i] || nodeAxis![3 * i + 1] || nodeAxis![3 * i + 2] ? null : A.linearColumns(T.inst[i]!.matrix);
+      for (let c = 0; c < 3; c++) size[3 * i + c] = (lb[3 + c]! - lb[c]!) * (own ? A.len(own[c]!) * Math.abs(scale) : nodeAxis![3 * i + c]!);
     }
     const info: SkpTreeInfo = {
       guid: T.inst.map((i) => (i.kind === 'image' || typeof i.guid !== 'string' ? '' : i.guid)),

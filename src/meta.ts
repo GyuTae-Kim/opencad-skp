@@ -281,9 +281,9 @@ export interface SkpTreeInfo {
   guid: string[];
   /** 노드마다 meta.attributes 차례(-1 = 없음) */
   attrs: Int32Array;
-  /** 노드마다 정의 로컬 범위 크기 × 인스턴스 축 배율(가로·세로·높이, 장면 단위) — count×3 */
+  /** 노드마다 정의 로컬 범위 크기 × 배치 변환의 축 배율(가로·세로·높이, 장면 단위 — 545차부터 바깥 그룹의 배율까지) — count×3 */
   size: Float32Array;
-  /** 노드마다 그 안쪽 전부의 보통 면 넓이 합(세계, 장면 단위²) */
+  /** 노드마다 그 안쪽 전부의 보통 면 넓이 합(세계, 장면 단위² — 숨긴 노드도 tree.faces처럼 제 것을 센다) */
   area: Float64Array;
   /** 노드마다 잠김(인스턴스 깃발 0x20) */
   locked: Uint8Array;
