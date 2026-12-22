@@ -7,7 +7,7 @@
  *   1. 영구 번호(2017부터 파일에 남는다)나 인스턴스 GUID가 같고, 정의·자리·이름·겹친 부피 가운데 하나가 받쳐 줄 때
  *   2. 같은 정의가 같은 자리에 있거나 같은 상자를 차지할 때
  *   3. 그룹이 같은 자리에 있거나 서로 절반 넘게 겹칠 때(고친 그룹)
- *   4. 같은 정의가 양쪽에 하나씩만 남았거나, 이름이 하나씩만 같거나, 남은 것이 모두 같은 거리만큼 옮겨졌을 때(번호가 없는 파일만)
+ *   4. 같은 정의가 양쪽에 하나씩만 남았거나, 이름이 하나씩만 같거나, 남은 것이 모두 같은 거리만큼 옮겨졌을 때(번호도 GUID도 이어지지 않는 파일만)
  * 그 밖은 옮긴 것으로 우기지 않고 빠짐과 더해짐으로 적는다.
  * 같은 정의: 컴포넌트는 이름(모형 안에서 하나뿐) → GUID → 모양, 그룹은 GUID → 모양.
  *
@@ -344,15 +344,17 @@ class Comparer {
   private readonly shapes = new Map<SkpDefinition, number>();
   private readonly reps = new Map<string, { grid: Grid; list: [SkpDefinition, Side][] }>();
   private classes = 0;
-  /** 두 파일이 영구 번호를 함께 쓴다 */
+  /** 두 파일이 영구 번호·인스턴스 GUID를 함께 쓴다 */
   ids = false;
+  private guids = false;
 
   constructor(a: CmpSide, b: CmpSide) {
     this.a = new Side(a.model, a.materials);
     this.b = new Side(b.model, b.materials);
     for (const s of [a, b]) for (const e of [s.model.root, ...[...s.model.definitions.values()].map((d) => d.entities)]) repairFaceNormals(e.points, e.faces);
     this.pairComponents();
-    this.ids = this.shareIds();
+    this.ids = this.share((i) => (i.pid! > 0 ? i.pid : undefined));
+    this.guids = this.share((i) => i.guid || undefined);
   }
 
   private sideOf(d: SkpDefinition): Side {
@@ -440,11 +442,15 @@ class Comparer {
     return (d.kind ?? 'component') === 'component' ? `c${this.comp.get(d)}` : `${d.kind![0]}${this.shape(d)}`;
   }
 
-  /** 앞 판의 영구 번호가 지금 파일에도 (같은 갈래로) 절반 넘게 남아 있는지 */
-  private shareIds(): boolean {
-    const all = (s: Side): Map<number, SkpInstance> => {
-      const m = new Map<number, SkpInstance>();
-      for (const e of [s.model.root, ...[...s.model.definitions.values()].map((d) => d.entities)]) for (const i of e.instances) if (i.pid! > 0) m.set(i.pid!, i);
+  /** 앞 판의 번호(영구 번호·GUID)가 지금 파일에도 (같은 갈래로) 절반 넘게 남아 있는지 */
+  private share(id: (i: SkpInstance) => number | string | undefined): boolean {
+    const all = (s: Side): Map<number | string, SkpInstance> => {
+      const m = new Map<number | string, SkpInstance>();
+      for (const e of [s.model.root, ...[...s.model.definitions.values()].map((d) => d.entities)])
+        for (const i of e.instances) {
+          const k = id(i);
+          if (k !== undefined) m.set(k, i);
+        }
       return m;
     };
     const A = all(this.a);
@@ -608,7 +614,7 @@ class Comparer {
     });
     const left = (l: Item[], u: Uint8Array): number[] => l.map((_, i) => i).filter((i) => !u[i]);
     // 두 파일이 번호를 함께 쓰면, 번호가 있는데 짝을 못 찾은 것은 지운 것·새로 놓은 것이다
-    const known = (x: Item): boolean => this.ids && x.inst.pid! > 0;
+    const known = (x: Item): boolean => (this.ids && x.inst.pid! > 0) || (this.guids && !!x.inst.guid);
     // 3. 절반 넘게 겹치는 그룹(서로에게 가장 많이 겹치는 것)
     {
       const G = left(A, ua).filter((i) => kind(A[i]!) === 'group' && A[i]!.box && !known(A[i]!));
@@ -652,22 +658,24 @@ class Comparer {
       const x = p.filter((i) => !ua[i]);
       const y = q.filter((j) => !ub[j]);
       if (x.length === 1 && y.length === 1) join(x[0]!, y[0]!);
-      else if (x.length === y.length && x.length > 1)
+      else if (x.length === y.length && x.length > 1) {
+        const t = invert(A[x[0]!]!.m);
+        const [from, to] = [x.map((i) => A[i]!), y.map((k) => B[k]!)];
+        const spots = new Grid();
+        for (const k of to) spots.add(k.m[12]!, k.m[13]!, k.m[14]!);
         for (const j of y) {
-          const t = invert(A[x[0]!]!.m);
-          const all = t && this.carry(x.map((i) => A[i]!), y.map((k) => B[k]!), mul4(B[j]!.m, t));
+          const all = t && this.carry(from, to, spots, mul4(B[j]!.m, t));
           if (!all) continue;
           all.forEach((k, i) => join(x[i]!, y[k]!));
           break;
         }
+      }
     }
     return { pairs, gone: left(A, ua).map((i) => A[i]!), come: left(B, ub).map((j) => B[j]!) };
   }
 
-  /** 변환 t로 A의 것이 모두 B의 것(같은 정의)에 하나씩 맞으면 그 차례, 아니면 null */
-  private carry(A: Item[], B: Item[], t: M4): number[] | null {
-    const g = new Grid();
-    for (const y of B) g.add(y.m[12]!, y.m[13]!, y.m[14]!);
+  /** 변환 t로 A의 것이 모두 B의 것(같은 정의)에 하나씩 맞으면 그 차례, 아니면 null. g: B의 원점들 */
+  private carry(A: Item[], B: Item[], g: Grid, t: M4): number[] | null {
     const used = new Uint8Array(B.length);
     const out: number[] = [];
     for (const x of A) {
@@ -769,9 +777,19 @@ class Comparer {
     const ra = this.a.model.root;
     const rb = this.b.model.root;
     const loose = ra.faces.length + ra.edges.length > 0;
+    // 그룹 밖 형상이 맞는지는 점부터 본다: 아닌 후보는 첫 점 몇 개에서 끝난다(면·모서리까지 견주기는 점이 모두 있을 때만)
+    let spots: Grid | null = null;
+    const ends = new Uint8Array(ra.points.length / 3);
     const fits = (t: M4 | null): boolean => {
       const inv = t && invert(t);
       if (t && !inv) return false;
+      if (!spots) {
+        spots = new Grid();
+        for (let i = 0; i < rb.points.length; i += 3) spots.add(rb.points[i]!, rb.points[i + 1]!, rb.points[i + 2]!);
+        for (const l of [ra.edges.a, ra.edges.b, ra.faces.vertex]) for (let i = 0; i < l.length; i++) ends[l[i]!] = 1;
+      }
+      for (let i = 0; i < ends.length; i++)
+        if (ends[i] && spots.near(...point(t ?? IDENT, ra.points[3 * i]!, ra.points[3 * i + 1]!, ra.points[3 * i + 2]!), 2 * TOL) < 0) return false;
       const o = this.own(ra, this.a, rb, this.b, inv);
       return !(o.fa.length || o.ea.length);
     };
@@ -809,16 +827,37 @@ class Comparer {
       if (p && q) cand.push(Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, q.lo[0] - p.lo[0], q.lo[1] - p.lo[1], q.lo[2] - p.lo[2], 1));
     }
     const box = this.a.box(ra);
+    // 정의마다 놓인 자리(상자 가운데가 가는 곳)를 묶어 두고 이웃만 본다 — 같은 부품이 수천 개여도 후보마다 한 바퀴다
+    const middle = (e: SkpEntities): [number, number, number] => {
+      const b = this.a.box(e) ?? POINT;
+      return [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2];
+    };
+    const placed = new Map<string, { c: [number, number, number]; g: Grid; list: Item[] }>();
+    A.forEach((x, i) => {
+      const list = byKey.get(keysA[i]!);
+      if (!list || placed.has(keysA[i]!)) return;
+      const c = middle(x.def.entities);
+      const g = new Grid();
+      for (const y of list) g.add(...point(y.m, ...c));
+      placed.set(keysA[i]!, { c, g, list });
+    });
     const count = (t: M4): number => {
       if (pairs.length) return pairs.filter(([x, y]) => near(mul4(t, x.m), y.m, this.a.box(x.def.entities))).length;
       let n = 0;
       A.forEach((x, i) => {
+        const p = placed.get(keysA[i]!);
+        if (!p) return;
         const m = mul4(t, x.m);
-        if (byKey.get(keysA[i]!)?.some((y) => near(m, y.m, this.a.box(x.def.entities)))) n++;
+        let hit = false;
+        p.g.each(...point(m, ...p.c), 3 * TOL, (j) => {
+          hit ||= near(m, p.list[j]!.m, this.a.box(x.def.entities));
+        });
+        if (hit) n++;
       });
       return n;
     };
     const stay = count(IDENT);
+    if (stay && (pairs.length || A.length !== B.length)) return null;
     const total = pairs.length || A.length;
     let best: M4 | null = null;
     let most = 0;
@@ -834,7 +873,7 @@ class Comparer {
     if (!best) return null;
     const parts = total + (loose ? 1 : 0);
     if (parts > 1 ? most < 2 || 2 * most < parts : !loose || most < 1) return null;
-    if (stay && (pairs.length || most < parts || A.length !== B.length)) return null;
+    if (stay && most < parts) return null;
     return best;
   }
 }

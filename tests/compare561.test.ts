@@ -194,6 +194,14 @@ describe('앞 판과 견주기(561차)', () => {
     expect(loose.rows.map((x) => x.what).sort((p, q) => p - q)).toEqual([1, 1, 1, 2, 2, 2]);
   });
 
+  it('GUID만 이어지는 옛 파일도 지운 것과 새로 놓은 것을 옮긴 것으로 읽지 않는다', () => {
+    const id = (...n: string[]): Opt[] => n.map((guid) => ({ guid }));
+    const r = cmp(three(HOME, id('가', '나', '다')), three([HOME[0]!, HOME[2]!, at(200, 0, 0)], id('가', '다', '라')));
+    expect(r.rows.map((x) => [x.what, x.def])).toEqual([[CMP.ADDED, '문짝'], [CMP.REMOVED, '문짝']]);
+    // 저장할 때마다 GUID가 새로 매겨진 파일은 하나씩 남은 것을 옮긴 것으로 본다
+    expect(one(cmp(three(HOME, id('가', '나', '다')), three([HOME[0]!, HOME[2]!, at(200, 0, 0)], id('라', '마', '바')))).what).toBe(CMP.MOVED);
+  });
+
   it('번호가 우연히 같은 다른 정의끼리는 짝짓지 않는다', () => {
     const r = cmp({ defs: [['의자', box10()]], root: with_(none(), [put(1, at(0, 0, 0), { pid: 7 })]) }, { defs: [['책상', box([90, 40, 30])]], root: with_(none(), [put(1, at(0, 0, 0), { pid: 7 })]) });
     expect(r.rows.map((x) => [x.what, x.def])).toEqual([[CMP.ADDED, '책상'], [CMP.REMOVED, '의자']]);
