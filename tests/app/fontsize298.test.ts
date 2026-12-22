@@ -582,7 +582,7 @@ describe('298차 (다)(라): 기본 글꼴 크기 설정·좁은 폭 가로 넘�
       expect(decls(m, '.ptabs').get('flex-wrap'), m.name).toBe('wrap');
       expect(decls(m, '.cam-bar .mb-acts').get('flex-wrap'), m.name).toBe('wrap');
       expect(decls(m, '.vcb', '.measure-bar .vcb').get('flex-wrap'), m.name).toBe('wrap');
-      expect(decls(m, '.scene-tabs').get('overflow-x'), m.name).toBe('auto');
+      expect(decls(m, '.scene-list').get('overflow-x'), m.name).toBe('auto');
       expect(decls(m, '.statusbar').get('overflow'), m.name).toBe('hidden');
       expect(decls(m, '.menu').get('max-width'), m.name).toBe('calc(100vw - 16px)');
       expect(decls(m, '.measure-bar').get('max-width'), m.name).toBe('calc(100% - 16px)');

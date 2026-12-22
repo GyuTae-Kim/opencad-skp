@@ -463,9 +463,9 @@ function cornerCount(t: TreeView, scene: Scene3d, i: number, cap: number): numbe
 
 /**
  * 547차: 노드의 크기(가로·세로·높이, 장면 단위)를 정점으로 — 숨긴 형상까지 모두(해석기의 상자 어림 estimate와 같은 범위). axes는 그 노드의 축 셋(meta.treeInfo.looseAxes의 9칸).
- * 그릴 것이 없거나 꼭짓점이 한도를 넘거나 축을 모르면(0) null. 32비트 좌표의 반올림 안이면 어림값 그대로(네모난 것을 돌려 놓은 그룹은 어림이 정확하다)
+ * 그릴 것이 없거나 꼭짓점이 한도를 넘거나 축을 모르면(0) null. 끝 칸은 센 정점의 가장 큰 좌표(548차 — 값의 float32 잡음을 잡는다). 32비트 좌표의 반올림 안이면 어림값 그대로(네모난 것을 돌려 놓은 그룹은 어림이 정확하다)
  */
-export function nodeSize(t: TreeView, scene: Scene3d, i: number, axes: ArrayLike<number>, estimate: readonly number[], cap = SIZE_CORNERS): [number, number, number] | null {
+export function nodeSize(t: TreeView, scene: Scene3d, i: number, axes: ArrayLike<number>, estimate: readonly number[], cap = SIZE_CORNERS): [number, number, number, number] | null {
   const n = cornerCount(t, scene, i, cap);
   if (!n || n > cap || !axes[0] && !axes[1] && !axes[2]) return null;
   const min = [Infinity, Infinity, Infinity];
@@ -483,7 +483,7 @@ export function nodeSize(t: TreeView, scene: Scene3d, i: number, axes: ArrayLike
     }
   });
   const one = (a: number): number => (estimate[a]! - (max[a]! - min[a]!) > 5e-7 * far ? max[a]! - min[a]! : estimate[a]!);
-  return [one(0), one(1), one(2)];
+  return [one(0), one(1), one(2), far];
 }
 
 /** 노드가 (자기 또는 조상이) 숨겨졌는지 */

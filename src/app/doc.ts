@@ -28,7 +28,7 @@ import { definitionNodes } from './search';
 import { edgeGeometry, faceBox, faceGeometry, faceOfTriangle, readFaceIndex, segmentsBox, triangleCount, type FaceIndex, type PartBox } from './faces';
 import type { MeasureToolResult } from './measure';
 import { readActivePage, readAxes, readPages, readSectionPlane, readShadow, type ScenePage } from './pages';
-import { formatAngle, formatArea, formatLength, mmPerSceneUnit, readUnits, type UnitsDisplay } from './units';
+import { angleNoise, coordNoise, formatAngle, formatArea, formatLength, mmPerSceneUnit, readUnits, type UnitsDisplay } from './units';
 import { fmtCount, nameOrder, opacityText } from './format';
 import type { AttrLong, ParseResult } from './protocol';
 import {
@@ -1323,10 +1323,10 @@ export function selectionParts(d: SkpDoc, sel: Selection | null, pick: Pick3d | 
     const e = selectionEntity(d);
     const k = mmPerSceneUnit(d.scene.units);
     const parts: Mixed[] = [];
-    if (e.kind === 'face') parts.push([`면 · 넓이 ${formatArea((e.area ?? 0) * k * k, d.units)}`]);
+    if (e.kind === 'face') parts.push([`면 · 넓이 ${formatArea((e.area ?? 0) * k * k, d.units, { tolerance: e.noise?.area })}`]);
     else {
-      parts.push([`${e.segments && e.segments > 1 ? '곡선' : '모서리'} · 길이 ${formatLength((e.length ?? 0) * k, d.units)}`]);
-      if (e.radius) parts.push([`반지름 ${formatLength(e.radius * k, d.units)}`]);
+      parts.push([`${e.segments && e.segments > 1 ? '곡선' : '모서리'} · 길이 ${formatLength((e.length ?? 0) * k, d.units, { tolerance: e.noise?.length })}`]);
+      if (e.radius) parts.push([`반지름 ${formatLength(e.radius * k, d.units, { tolerance: e.noise?.radius })}`]);
     }
     if (e.material) parts.push(materialPart(e.material));
     if (e.tag) parts.push(mix`태그 ${fileText(e.tag)}`);
@@ -1398,9 +1398,9 @@ function pickPath(d: SkpDoc): string | Mixed | null {
 }
 
 /** 547차: 고른 노드의 어림 크기를 정점으로 센 것(같은 노드를 다시 그릴 때마다 세지 않게 — null = 셀 수 없음) */
-const sizes = new WeakMap<SkpTreeInfo, Map<number, [number, number, number] | null>>();
+const sizes = new WeakMap<SkpTreeInfo, Map<number, [number, number, number, number] | null>>();
 
-function countedSize(d: SkpDoc, info: SkpTreeInfo, node: number, estimate: readonly number[]): [number, number, number] | null {
+function countedSize(d: SkpDoc, info: SkpTreeInfo, node: number, estimate: readonly number[]): [number, number, number, number] | null {
   let had = sizes.get(info);
   if (!had) sizes.set(info, (had = new Map()));
   let s = had.get(node);
@@ -1414,6 +1414,7 @@ function countedSize(d: SkpDoc, info: SkpTreeInfo, node: number, estimate: reado
 /** 지금 고른 것(없으면 모형) → 엔티티 정보 입력 */
 export function selectionEntity(d: SkpDoc): EntityInput {
   const sel = d.selection;
+  const k = mmPerSceneUnit(d.scene.units);
   if (sel?.kind === 'face') {
     const mesh = d.scene.meshes[sel.item];
     if (mesh) {
@@ -1421,6 +1422,7 @@ export function selectionEntity(d: SkpDoc): EntityInput {
       return {
         kind: 'face',
         area: g.area,
+        noise: { area: coordNoise(k, g.reach) * g.span * k },
         material: d.meshMaterial.get(mesh.id) ?? null,
         // 517차: 앞과 다른 뒷면 재질(SketchUp 엔티티 정보도 면의 앞·뒷면 재질을 따로 보인다)
         backMaterial: d.meshBackMaterial.get(mesh.id) ?? null,
@@ -1465,6 +1467,7 @@ export function selectionEntity(d: SkpDoc): EntityInput {
         kind: 'edge',
         length: e.length,
         radius: e.radius,
+        noise: { length: coordNoise(k, e.reach), radius: coordNoise(k, e.reach) * e.flat },
         segments: e.segments,
         tag: line.group ?? null,
         path: pickPath(d),
@@ -1481,7 +1484,7 @@ export function selectionEntity(d: SkpDoc): EntityInput {
       if (d.tree.kind[node] === 2) e.kind = 'image';
       // 547차: 안쪽에 비스듬히 돌려 놓은 것이 든 묶음의 크기는 열 때 상자로 어림한 값이라 고른 지금 정점으로 센다(셀 수 없으면 「≈」)
       const size = e.sizeLoose && e.size ? countedSize(d, d.treeInfo!, node, e.size) : null;
-      if (size) Object.assign(e, { size, sizeLoose: false });
+      if (size) Object.assign(e, { size: size.slice(0, 3), sizeLoose: false, noise: { size: coordNoise(k, [size[3]]) } });
       const mat = d.pick && d.pick.kind === 'mesh' ? d.meshMaterial.get(d.pick.id) : undefined;
       if (mat) e.material = mat;
       return e;
@@ -1518,7 +1521,9 @@ export function selectionEntity(d: SkpDoc): EntityInput {
 
 /** 측정 결과 한 줄(모형 단위) */
 export function measureText(m: MeasureToolResult, units: UnitsDisplay, mmPerUnit: number): string {
-  return m.kind === 'tape' ? `거리 ${formatLength(m.distance * mmPerUnit, units)}` : `각도 ${formatAngle(m.angle, units)}`;
+  return m.kind === 'tape'
+    ? `거리 ${formatLength(m.distance * mmPerUnit, units, { tolerance: coordNoise(mmPerUnit, m.a, m.b) })}`
+    : `각도 ${formatAngle(m.angle, units, { tolerance: angleNoise(mmPerUnit, m.center, m.a, m.b) })}`;
 }
 
 /** 측정 기록 한 줄(복사용): "거리 1234 mm (dx … · dy … · dz …)" 또는 "각도 45.0°" */
@@ -1546,6 +1551,7 @@ export function pushMeasure(log: readonly MeasureToolResult[], m: MeasureToolRes
 /** 줄자 결과의 축 성분(모형 단위, 각도기는 null) */
 export function measureAxes(m: MeasureToolResult, units: UnitsDisplay, mmPerUnit: number): string | null {
   if (m.kind !== 'tape') return null;
-  const f = (v: number): string => formatLength(v * mmPerUnit, units);
+  const tolerance = coordNoise(mmPerUnit, m.a, m.b);
+  const f = (v: number): string => formatLength(v * mmPerUnit, units, { tolerance });
   return `dx ${f(m.dx)} · dy ${f(m.dy)} · dz ${f(m.dz)}`;
 }

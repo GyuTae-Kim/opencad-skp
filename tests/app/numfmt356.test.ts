@@ -31,8 +31,8 @@ const APP = resolve(__dirname, '../../src/app');
 /** 주석 줄과 줄 끝 주석을 뺀 줄(numform236 codeLines 꼴 — 줄 차례는 그대로) */
 const codeLines = (text: string): string[] =>
   text.split('\n').map((l) => (/^\s*(?:\/\/|\/\*|\*)/.test(l) ? '' : l.replace(/(^|[\s;,){])\/\/(?!\/).*$/, '$1')));
-/** 한글 낱말 + 빈칸 바로 뒤에 끼운 템플릿 자리 */
-const SLOT = /(?<=[가-힣] )\$\{([^{}]*)\}/g;
+/** 한글 낱말 + 빈칸 바로 뒤에 끼운 템플릿 자리(548차: 자리 안의 한 겹 { } — 수 도우미의 옵션 — 까지) */
+const SLOT = /(?<=[가-힣] )\$\{((?:[^{}]|\{[^{}]*\})*)\}/g;
 /** 수 도우미 */
 const GROUPED = /^(?:fmtCount|fmtNum|fmtPt|formatBytes|formatMs|formatLength|formatArea|formatVolume|formatAngle|decimalText)\(|\.toLocaleString\('ko-KR'\)$/;
 const FILE_TEXT = '파일 글(이름·태그·경로) — 수가 아님';

@@ -117,11 +117,11 @@ describe('402차: 측정 각도 글 — formatAngle에 드는 각은 0~180(360°
       }
     }
     expect(calls.sort()).toEqual(['app/app.ts: value', 'app/doc.ts: m.angle', 'app/measure.ts: deg', 'app/measure.ts: planeAngle(sub(base'].sort());
-    // measure.ts의 ang(deg)는 formatAngle(deg) — 결과 각(r.angle)과 각도기 진행 각(const deg = planeAngle(…))
-    expect(angCalls.sort()).toEqual(['deg', 'r.angle']);
+    // measure.ts의 ang(deg, 세 점)은 formatAngle(deg) — 점은 좌표 잡음 셈에만 씀(548차) — 결과 각(r.angle)과 각도기 진행 각(const deg = planeAngle(…))
+    expect(angCalls.sort()).toEqual(['deg, c, base, cur', 'r.angle, r.center, r.a, r.b']);
     expect(degFromPlane).toBe(1);
     // app.ts 측정값 칸 value(kind 'angle')는 notifyLive의 각도기 갈래: planeAngle 또는 결과 각
-    expect(liveAngles.sort()).toEqual(['planeAngle(sub(base, c), sub(this.hoverPoint, c), this.normal)', 'this.resultValue.angle']);
+    expect(liveAngles.sort()).toEqual(['planeAngle(sub(base, c), sub(this.hoverPoint, c), this.normal)', 'r.angle']);
     // 각도기 결과는 protractorResult 하나만 만든다(doc.ts 측정 기록의 m.angle도 이것)
     expect(protractorMade).toBe(1);
   });

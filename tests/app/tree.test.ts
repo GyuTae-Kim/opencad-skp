@@ -293,14 +293,17 @@ describe('그물 안 구간(나누지 않은 깊은 노드)', () => {
       const leg = childrenOf(t, 5)[0]!;
       const b = nodeBox(t, d.scene, leg)!;
       const mm = d.scene.units === 'inch' ? 25.4 : 1;
-      const got = nodeSize(t, d.scene, leg, axes, est)!;
+      const all = nodeSize(t, d.scene, leg, axes, est)!;
+      const got = all.slice(0, 3);
       expect(got).toEqual([0, 1, 2].map((a) => b.max[a]! - b.min[a]!));
-      expect(got[2] * mm).toBeCloseTo(430, 2);
+      expect(got[2]! * mm).toBeCloseTo(430, 2);
+      // 548차: 끝 칸 = 센 정점의 가장 큰 좌표(세계 축이면 상자 끝)
+      expect(all[3]).toBeCloseTo(Math.max(...[...b.min, ...b.max].map(Math.abs)), 4);
       // 면 삼각형 10개(꼭짓점 30 — 나눈 노드는 정점 배열 그대로)와 모서리 12개(24)보다 작은 한도
       expect(nodeSize(t, d.scene, leg, axes, est, 20)).toBeNull();
       expect(nodeSize(t, d.scene, leg, new Float32Array(9), est)).toBeNull();
       // 32비트 반올림 안의 차이면 어림값 그대로
-      expect(nodeSize(t, d.scene, leg, axes, got.map((v) => v + 1e-6))).toEqual(got.map((v) => v + 1e-6));
+      expect(nodeSize(t, d.scene, leg, axes, got.map((v) => v + 1e-6))!.slice(0, 3)).toEqual(got.map((v) => v + 1e-6));
     }
     const d = mergedDoc();
     expect(nodeSize({ ...d.tree!, runsDropped: true }, d.scene, childrenOf(d.tree!, 5)[0]!, axes, est)).toBeNull();

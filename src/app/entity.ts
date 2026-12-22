@@ -74,6 +74,8 @@ export interface EntityInput {
   length?: number | null;
   /** 곡선이 한 원 위에 있으면 반지름(장면 단위) */
   radius?: number | null;
+  /** 548차: float32 장면 점에서 센 값의 잡음(mm·mm² — units.ts coordNoise). 이 안의 차이는 반올림(「~」)으로 보지 않는다. 없으면 double에서 센 값 */
+  noise?: { size?: number; length?: number; radius?: number; area?: number };
   /** 곡선의 선분 수 */
   segments?: number | null;
   faces?: number | null;
@@ -191,7 +193,7 @@ export function entityInfo(e: EntityInput, units: UnitsDisplay, mmPerUnit: numbe
   };
   /** 파일 글 행(이름 칸의 앱 자리 글 — "모형에 바로 놓인 형상" 등 — 은 앱 글로) */
   const fileRow = (label: string, value: string, title?: string): void => add(label, value, title, !isAppName(value));
-  const length = (v: number): string => formatLength(v * k, units);
+  const length = (v: number, tolerance?: number): string => formatLength(v * k, units, { tolerance });
   const instance = INSTANCE_KINDS.has(e.kind);
   const name = text(e.name);
   const definition = text(e.definition);
@@ -209,21 +211,21 @@ export function entityInfo(e: EntityInput, units: UnitsDisplay, mmPerUnit: numbe
   }
   fileRow('뒷면 재질', text(e.backMaterial));
   if (Array.isArray(e.size) && e.size.length >= 3 && e.size.slice(0, 3).every(isNum)) {
-    const parts = e.size.slice(0, 3).map((v) => length(Math.abs(v)));
+    const parts = e.size.slice(0, 3).map((v) => formatLength(Math.abs(v) * k, units, { tolerance: e.noise?.size, approx: !e.sizeLoose }));
     const join = (list: string[]): string => (e.sizeLoose ? '≈ ' : '') + list.join(' × ');
     add('크기', join(parts), e.sizeLoose ? '안쪽에 비스듬히 놓인 것을 상자로 어림한 크기입니다. 실제보다 클 수 있습니다.' : units.suppressUnits ? join(parts.map((p) => withLengthUnit(p, units))) : undefined);
   }
   if (isNum(e.length) && e.length >= 0) {
-    const value = length(e.length);
+    const value = length(e.length, e.noise?.length);
     add('길이', value, units.suppressUnits ? withLengthUnit(value, units) : undefined);
   }
   if (isNum(e.radius) && e.radius > 0) {
-    const value = length(e.radius);
+    const value = length(e.radius, e.noise?.radius);
     add('반지름', value, units.suppressUnits ? withLengthUnit(value, units) : undefined);
   }
   if (isNum(e.segments) && e.segments > 1) add('선분', Math.floor(e.segments).toLocaleString('ko-KR'));
   // 면 하나의 넓이와 여러 면의 합을 다른 이름으로(그룹을 눌렀을 때 그룹 전체 합을 누른 면의 넓이로 읽지 않게)
-  if (isNum(e.area) && e.area > 0) add(e.kind === 'face' ? '넓이' : '면 넓이 합', formatArea(e.area * k * k, units));
+  if (isNum(e.area) && e.area > 0) add(e.kind === 'face' ? '넓이' : '면 넓이 합', formatArea(e.area * k * k, units, { tolerance: e.noise?.area }));
   if (isNum(e.volume) && e.volume >= 0) add('부피', formatVolume(e.volume * k * k * k, units));
   if (isNum(e.faces) && e.faces >= 0) add('면', Math.floor(e.faces).toLocaleString('ko-KR'));
   if (isNum(e.backFaces) && e.backFaces > 0) add('뒷면', Math.floor(e.backFaces).toLocaleString('ko-KR'));

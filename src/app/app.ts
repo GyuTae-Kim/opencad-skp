@@ -1870,6 +1870,7 @@ export class SkpViewerApp implements PanelHost {
     if (this.measureTool || !v || !o) return this.measureTool;
     const tool = new MeasureTool(v, o, {
       getScene: () => this.doc?.scene ?? null,
+      skipPick: (id) => ['dimensions', 'texts'].includes(this.doc?.annotationKind.get(id) ?? ''),
       getUnits: () => this.doc?.units ?? DEFAULT_UNITS,
       onResult: (r) => this.onMeasure(r),
       onHint: (t) => {
@@ -1904,10 +1905,10 @@ export class SkpViewerApp implements PanelHost {
         return a ? { x: a.x, y: a.y, z: a.z } : null;
       },
       // 측정값 칸: 줄자 진행 중이면 시작점 → 커서 길이, 다 재면 그 거리(모형 단위 글). 각도기는 커서 각도·결과 각도
-      onLive: (value, kind) => {
+      onLive: (value, kind, tolerance) => {
         const d = this.doc;
         this.vcb.setKind(kind);
-        this.vcb.setLive(value === null || !d ? '' : kind === 'angle' ? formatAngle(value, d.units) : formatLength(value * mmPerSceneUnit(d.scene.units), d.units));
+        this.vcb.setLive(value === null || !d ? '' : kind === 'angle' ? formatAngle(value, d.units, { tolerance }) : formatLength(value * mmPerSceneUnit(d.scene.units), d.units, { tolerance }));
       },
       // 툴팁은 지금 화면 언어의 글로 재어 놓는다(번역층이 나중에 바꾸면 한국어 크기로 놓여 휴대폰 폭에서 잘렸다)
       localize: uiText,
@@ -4138,7 +4139,7 @@ export class SkpViewerApp implements PanelHost {
       busy: this.busy,
       hasPages: !!this.doc?.pages.length,
       walking: this.walking,
-      inList: inList(ev.target),
+      inList: inList(ev.target, ev.key),
       keyCursor: !!v?.keyboardCursor,
     });
     if (!act) return;
@@ -4183,6 +4184,8 @@ export class SkpViewerApp implements PanelHost {
       ev.preventDefault();
       ev.stopPropagation();
       this.stepPage(act.delta);
+      // 548차: 장면 탭에 있던 초점은 고른 탭을 따라간다(다음 누름·←→가 지금 장면에서 이어지게)
+      if (document.activeElement?.matches('.scene-tab')) this.els.sceneTabs.querySelector<HTMLElement>('.scene-tab.on')?.focus({ preventScroll: true });
       return;
     }
     if (act.kind === 'tape') {

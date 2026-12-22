@@ -150,6 +150,24 @@ export function attrNumberText(v: number): string {
 /** 장면 값의 상대 정밀도(float32 유효 24비트 ≈ 6e-8, 점에서 계산한 길이·면적은 몇 ulp를 더 잃는다) */
 export const RELATIVE_TOLERANCE = 1e-6;
 
+/**
+ * 548차: 장면 점에서 센 길이의 잡음(mm — FormatOptions.tolerance로 넘긴다). 장면 좌표는 float32라 두 점 거리의 잡음은 거리가 아니라 좌표 크기를 따른다
+ * (축마다 끝점 하나에 |좌표| × 2^-24, 두 점·세 축이면 2√3배 ≈ 2^-22) — 전에는 값의 상대 1e-6만 보아 원점에서 12 m 떨어진 0.1 m 벽 두께가 줄자·모서리 길이에서
+ * 「~ 0.10 m」(같은 화면의 파일 치수는 「0.10 m」), 돌려 놓은 그룹의 0이어야 할 성분이 「~ 0.00 m」였다. 100 m부터는 묶음이 원점을 따로 두므로(scene.ts
+ * LARGE_COORD_INCH) 더 키우지 않는다(많아야 0.024 mm — 참 반올림의 「~」는 남는다)
+ */
+export function coordNoise(mmPerUnit: number, ...points: readonly (readonly number[])[]): number {
+  let far = 0;
+  for (const p of points) for (const v of p) far = Math.max(far, Math.abs(v));
+  return Math.min(1e5, far * mmPerUnit) * 2 ** -22;
+}
+
+/** 548차: 각도 c-a·c-b의 잡음(도): 점 잡음 ÷ 짧은 팔(두 팔이라 2배) */
+export function angleNoise(mmPerUnit: number, c: readonly number[], a: readonly number[], b: readonly number[]): number {
+  const arm = (p: readonly number[]): number => Math.hypot(p[0]! - c[0]!, p[1]! - c[1]!, p[2]! - c[2]!) * mmPerUnit;
+  return ((coordNoise(mmPerUnit, c, a, b) * 2) / Math.min(arm(a), arm(b))) * (180 / Math.PI);
+}
+
 /** 보인 값이 반올림된 것이면 "~ " (tolerance는 보인 단위) */
 function approxMark(value: number, shown: number, tolerance = 0): string {
   const limit = Math.max(1e-9, Math.abs(value) * RELATIVE_TOLERANCE, Number.isFinite(tolerance) ? tolerance : 0);

@@ -10,6 +10,8 @@
  * 진짜 앱(SkpViewerApp + 코어 뷰어 — 캔버스 문맥만 가짜, motion322 틀)·가짜 시계로 장면을 넘기며 초점 마디가 바뀐 수와
  * 장면마다 고른 탭(aria-selected·tabindex)이 지금 장면과 맞는지 센다. 대조: 재생 아닐 때 탭 고르기·멈춘 뒤 ▶.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { skpToScene } from '../../src/index';
@@ -145,6 +147,32 @@ interface Case {
   run(bad: string[]): void;
 }
 const CASES: Case[] = [
+  {
+    name: '548차: 탭을 누른 뒤(초점이 탭) PageDown·PageUp은 다음·이전 장면이고 초점은 고른 탭을 따라감 · ▶에서는 ▶에 그대로 · Ctrl과 함께면 브라우저 것',
+    run(bad) {
+      tabs()[1]!.focus();
+      tabs()[1]!.click();
+      const see = (key: string, want: number, at: string): void => {
+        pressKey(key);
+        if (a.doc!.page !== want || focused() !== at) bad.push(`${key}: 장면 ${a.doc!.page}·초점 ${focused()} (바랄 값 ${want}·${at})`);
+        const sb = selectionBad();
+        if (sb) bad.push(sb);
+      };
+      see('PageDown', 2, '탭 2');
+      see('PageUp', 1, '탭 1');
+      see('PageUp', 0, '탭 0');
+      playBtn().focus();
+      see('PageDown', 1, '▶');
+      const ctrl = new KeyboardEvent('keydown', { key: 'PageDown', ctrlKey: true, bubbles: true, cancelable: true });
+      playBtn().dispatchEvent(ctrl);
+      if (ctrl.defaultPrevented || a.doc!.page !== 1) bad.push('Ctrl+PageDown을 가져감');
+      // 재생 중이면 그 누름이 재생을 멈추고 한 장면만 넘긴다
+      play(bad);
+      const was = a.doc!.page!;
+      pressKey('PageDown');
+      if (a.sliding || a.doc!.page !== was + 1) bad.push(`재생 중 PageDown: 재생 ${a.sliding}·장면 ${was} → ${a.doc!.page}`);
+    },
+  },
   {
     name: '▶에 초점 — ▶로 재생을 켠 뒤 세 장면: 초점은 그 ▶ 마디에 그대로·고른 탭은 장면마다 맞음',
     run(bad) {
@@ -348,6 +376,13 @@ afterAll(() => {
 });
 
 describe('480차 실제 앱 — 장면 재생 중 장면 탭 줄 초점(APG Tabs·Carousel)', () => {
+  it('548차: 가로로 굴리는 것은 탭 줄(.scene-list)이고 멈춤(■) 단추를 담은 띠가 아니다 — 좁은 화면 재생 중 고른 탭을 따라 ■까지 밀려 나갔다', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/app/styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const scrolls = (sel: string): boolean => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(([, s, body]) => s!.split(',').some((x) => x.trim() === sel) && /overflow(-x)?:\s*(auto|scroll)/.test(body!));
+    expect([scrolls('.scene-tabs'), scrolls('.scene-list')]).toEqual([false, true]);
+    expect([playBtn().parentElement, tabs()[0]!.parentElement!.className]).toEqual([a.els.sceneTabs, 'scene-list']);
+  });
+
   it('시험 틀: 예제 모형 장면 넷(셋 넘게)·재생 아님', () => {
     expect(a.doc!.pages.length).toBeGreaterThan(3);
     expect(a.sliding).toBe(false);

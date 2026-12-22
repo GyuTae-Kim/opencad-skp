@@ -157,9 +157,12 @@ export function composing(e: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>): bo
 }
 
 /** 키 대상이 화살표·PageUp·PageDown을 스스로 쓰는 곳(패널 목록·메뉴·장면 탭·패널 크기 손잡이·슬라이더 등 입력)인지(app.ts 창 키 — keypick.ts LIST_TARGETS와 같은 고르개) */
-export function inList(t: EventTarget | null): boolean {
+export function inList(t: EventTarget | null, key = ''): boolean {
   const el = t as Element | null;
-  return !!el && typeof el.closest === 'function' && !!el.closest('.panel, .menu, .scene-tabs, .resizer, .measure-log, input, select, [role="tree"], [role="listbox"]');
+  if (!el || typeof el.closest !== 'function') return false;
+  // 548차: 장면 탭 줄은 PageUp·PageDown을 스스로 쓰지 않는다 — 전에는 탭·▶를 누르고 나면 두 키가 아무 일도 하지 않았다(README는 이전·다음 장면)
+  if (key.startsWith('Page') && el.closest('.scene-tabs')) return false;
+  return !!el.closest('.panel, .menu, .scene-tabs, .resizer, .measure-log, input, select, [role="tree"], [role="listbox"]');
 }
 
 /**

@@ -17,6 +17,7 @@ import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { screenPoint } from '../../src/app/overlay';
 import type { Snap } from '../../src/app/snap';
 import { SkpViewerApp } from '../../src/app/app';
+import { vffOf, type Ents, type Model, type V } from '../twowriters';
 
 type V3 = [number, number, number];
 type Field = 'point' | 'textPoint' | 'start' | 'end';
@@ -211,7 +212,11 @@ describe('466차: 실제 앱 — 글·치수 자리는 줄자의 붙잡기 후�
     const app = new SkpViewerApp(root);
     app.mount();
     a = app as unknown as Inner;
+    // 548차: 코어는 뷰어를 만들 때 담는 칸의 getBoundingClientRect로 보기 크기를 정한다 — 빠져 있어 1×1 보기에서 고르느라 후보가 모두 빈 곳(free)이었다
+    // (466차 가드가 헛돌아 아래 치수선 붙기를 놓쳤다)
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: W, bottom: H, width: W, height: H, toJSON: () => ({}) });
     expect(await a.ensureViewer()).toBe(true);
+    box.mockRestore();
     await until(() => !!a.measureTool, '측정 도구를 만드는 중');
 
     // A: 주석 없는 예제 모형 — 카메라·주석 자리의 화면 점·후보를 적어 둔다
@@ -243,7 +248,7 @@ describe('466차: 실제 앱 — 글·치수 자리는 줄자의 붙잡기 후�
   });
 
   it('시험 틀: A의 격자에 붙잡기 후보가 있고, B는 주석 셋을 들고 라벨로 그리며 카메라가 A와 같다', () => {
-    expect([...before.values()].some((s) => s !== '[]'), 'A 격자의 후보').toBe(true);
+    expect([...before.values()].filter((s) => /"(endpoint|midpoint|onEdge|onFace)"/.test(s)).length, 'A 격자의 형상 후보').toBeGreaterThan(10);
     const meta = (a.doc!.scene as { meta?: Record<string, unknown[]> }).meta!;
     expect([meta.texts?.length, meta.dimensions?.length]).toEqual([2, 1]);
     expect(document.body.textContent ?? '').toContain(LABEL);
@@ -264,6 +269,42 @@ describe('466차: 실제 앱 — 글·치수 자리는 줄자의 붙잡기 후�
     const differ = GRID.filter(([x, y]) => sig(candidates(x, y)) !== before.get(keyOf(x, y)));
     expect(GRID).toHaveLength(35);
     expect(differ).toEqual([]);
+    expect([frameErrors, uncaught]).toEqual([[], []]);
+  });
+
+  /**
+   * 548차: 위 셈은 라벨만 더한 장면이라 파일의 치수선·지시선(해석기가 선분 묶음으로 낸다)을 보지 못했다 — 실제 파일에서는 그 선이 고르기에 걸려
+   * 원의 중심이 반지름 치수선 끝의 「끝점」, 허공에 띄운 치수선 끝도 「끝점」이었다
+   */
+  it('548차 파일의 치수선·지시선에는 붙지 않는다: 치수를 뺀 같은 모형과 후보가 같고, 반지름 치수가 있는 원의 중심은 「중심」', async () => {
+    const N = 24;
+    const ring = [...Array(N).keys()].map((i): V => [100 * Math.cos((2 * Math.PI * i) / N), 100 * Math.sin((2 * Math.PI * i) / N), 0]);
+    const ents: Ents = { pts: [...ring, [150, -60, 0], [250, -60, 0], [250, 60, 0], [150, 60, 0]], faces: [{ loops: [ring.map((_, i) => i)] }, { loops: [[N, N + 1, N + 2, N + 3]] }], edge: (p) => (p < N ? { arc: 0 } : {}), arcs: [{ center: [0, 0, 0], normal: [0, 0, 1], xaxis: [100, 0, 0], start: 0, end: 2 * Math.PI }] };
+    const notes: Partial<Ents> = {
+      dims: [{ start: { vertex: N }, end: { vertex: N + 1 }, normal: [0, 0, 1], xaxis: [1, 0, 0], alignment: 0, offset: -40 }],
+      radials: [{ edge: [3, 4], angle: 0.3, leader: 1.4 }],
+    };
+    const doc = (root: Ents): SkpDoc => createDoc('d.skp', 1, { scene: skpToScene(vffOf({ root } as Model), { name: 'd.skp', outline: true, extras: true, smooth: true }), ms: 1 });
+    const top: CameraState = { ...cam, target: [75, 0, 0], distance: 700, yaw: 0, pitch: Math.PI / 2 - 0.01 };
+    const show = async (d: SkpDoc): Promise<(p: V3) => Snap[]> => {
+      await open(d);
+      a.viewer!.setCamera(top);
+      frame();
+      await settle();
+      return (p) => {
+        const s = screenPoint(a.measureTool!.overlay.frame()!, p, 0)!;
+        return candidates(s[0], s[1]);
+      };
+    };
+    const withDims = doc({ ...ents, ...notes });
+    const lines = withDims.scene.lines.filter((l) => withDims.annotationKind.get(l.id) === 'dimensions');
+    const ends = lines.flatMap((l) => [...Array(l.positions.length / 3).keys()].map((i): V3 => [l.positions[3 * i]!, l.positions[3 * i + 1]!, l.positions[3 * i + 2]!]));
+    expect(ends.length).toBeGreaterThanOrEqual(8);
+    const read = (at: (p: V3) => Snap[]): string[] => [...ends, [100, 0, 0] as V3, [0, 0, 0] as V3].map((p) => sig(at(p)));
+    const got = read(await show(withDims));
+    const center = candidates(...screenPoint(a.measureTool!.overlay.frame()!, [0, 0, 0], 0)!)[0];
+    expect.soft(center?.label).toBe('중심');
+    expect(got).toEqual(read(await show(doc(ents))));
     expect([frameErrors, uncaught]).toEqual([[], []]);
   });
 });

@@ -229,6 +229,41 @@ describe('순환·불어나는 컴포넌트', () => {
     expect(progress.every((f) => f >= 0 && f <= 1)).toBe(true);
   });
 
+  it('548차: 배치 한도에서 멈춰 놓지 못한 노드의 크기도 윗단계 배율을 따르고(전에는 제 배율만 — 두 배 늘린 그룹 안 상자가 절반), 비스듬한 것이 든 어림은 어림으로 적는다', () => {
+    const sheet = (id: number): Uint8Array =>
+      entities(id, {
+        vertices: [vertex(1, 0, 0, 0), vertex(2, 10, 0, 0), vertex(3, 0, 20, 0)],
+        edges: [edge(4, 1, 2), edge(5, 2, 3), edge(6, 3, 1)],
+        faces: [face(7, [0, 0, 1, 0], [[[4, true], [5, true], [6, true]]])],
+      });
+    const c = Math.SQRT1_2;
+    const at = (x: number): number[] => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, 0, 0, 1];
+    const model = readModelDat(modelDat({
+      definitions: [
+        { name: '빈 것', entities: entities(50, {}) },
+        { name: '세모', entities: sheet(51) },
+        { name: '돌린 것', entities: entities(52, { components: [instance(8, 51, [c, -c, 0, c, c, 0, 0, 0, 1, 0, 0, 0, 1])] }) },
+        { name: '묶음', entities: entities(53, { components: [instance(20, 51, at(0)), ...[1, 2, 3, 4].map((i) => instance(20 + i, 50, at(i))), instance(30, 51, at(50)), instance(31, 52, at(90))] }) },
+      ],
+      root: entities(undefined, { components: [instance(40, 53, [2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1])] }),
+    }));
+    const read = (maxPlacements?: number): { limited?: boolean; rows: [string, number[], boolean][] } => {
+      const p = buildSceneParts(model, new Map(), 1, { outline: true, maxPlacements });
+      const loose = [...(p.treeInfo!.looseNodes ?? [])];
+      const rows = [...p.tree!.parent].map((_, i): [string, number[], boolean] => [p.tree!.definitionNames[p.tree!.definition[i]!]!, [...p.treeInfo!.size.subarray(3 * i, 3 * i + 2)].map((v) => Math.round(v * 100) / 100), loose.includes(i)]);
+      return { limited: p.limited, rows: rows.filter(([name]) => name !== '빈 것') };
+    };
+    const all = read();
+    expect(all.limited).toBeUndefined();
+    expect(all.rows.filter(([name]) => name !== '돌린 것' && name !== '묶음')).toEqual([['세모', [20, 20], false], ['세모', [20, 20], false], expect.anything()]);
+    const cut = read(3);
+    expect(cut.limited).toBe(true);
+    expect(cut.rows).toEqual(all.rows);
+    // 멈춘 장면은 빠진 것이 있어 정점으로 세지 않는다(축 0 → 「≈」 어림값)
+    const p = buildSceneParts(model, new Map(), 1, { outline: true, maxPlacements: 3 });
+    expect([p.treeInfo!.looseNodes!.length, [...p.treeInfo!.looseAxes!].every((v) => v === 0)]).toEqual([2, true]);
+  });
+
   it('형상 없는 정의가 두 개씩 품으며 깊게 이어지면(배치 2^40) 형상 없는 배치가 한도만큼 이어진 데서 멈추고 알린다', () => {
     // D0 ⊃ 2×D1 ⊃ … ⊃ 2×D39(빈 정의) → 배치 2^40 — 멈추지 않으면 끝나지 않는다. 그 뒤 표시 삼각형은 멈춘 뒤라 빠진다(예전과 같음)
     const t0 = performance.now();
