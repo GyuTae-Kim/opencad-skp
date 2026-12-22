@@ -1299,6 +1299,8 @@
   "{0} %(3D는 {1} %)": "{0} % (3D: {1} %)",
   "{0}: 보이는 면에 쓰지 않은 재질": "{0}: Material not used on any visible face",
   "무늬 크기": "Texture size",
+  "무늬 색": "Texture color",
+  "재질 색으로 바꿈": "Changed to the material color",
   "파일에서 면에 드리우는 그림자를 꺼 두어 그림자를 그리지 않습니다. 땅에 드리우는 그림자는 이 앱이 그리지 않습니다.": "No shadows are drawn because the file turns off shadows on faces. This app does not draw shadows on the ground.",
   "빈 파일은 공유용 HTML로 만들 수 없습니다.": "An empty file cannot be saved as share HTML.",
   "200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다.": "Files larger than 200 MB cannot be saved as share HTML.",

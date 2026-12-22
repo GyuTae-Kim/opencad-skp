@@ -176,33 +176,39 @@ describe('휴대폰 점검(43차 — 스타일 규칙)', () => {
     expect(bodies('.measure-bar .vcb-input')).toMatch(/min-width:\s*6em/);
   });
 
+  /** 13px 탭 글의 폭(Chrome에서 잰 값 — 굵은 글(고른 탭)은 1~3px 넓어 넉넉히 3을 더함). 이름을 바꾸면 다시 잰다 */
+  const TAB_WIDTH: Record<string, number> = {
+    '태그·재질': 49, 구성: 23, 선택: 23, 정보: 23,
+    'Tags & Materials': 91, Structure: 51, Selection: 50, Info: 24,
+    'タグ・マテリアル': 103, 構成: 26, 選択: 26, 情報: 26,
+    'Tag · Material': 75, Struktur: 45, Auswahl: 45,
+    '标签·材质': 59, 结构: 26, 选择: 26, 信息: 26,
+  };
+  /** 언어마다 탭 넷이 한 줄(room px)에 드는지(pad = 한쪽 안쪽 여백, min = 최소 폭) */
+  const tabsFit = (room: number, pad: number, min: number): [string, boolean][] =>
+    ['ko', 'en', 'ja', 'de', 'zh-CN'].map((lang) => {
+      const d = lang === 'ko' ? {} : (JSON.parse(readFileSync(resolve(`site/locales/${lang}.json`), 'utf8')) as Record<string, string>);
+      const names = ['태그·재질', '구성', '선택', '정보'].map((k) => d[k] ?? k);
+      expect(names.filter((n) => TAB_WIDTH[n] === undefined), `${lang}: 재지 않은 탭 이름`).toEqual([]);
+      return [lang, names.reduce((sum, n) => sum + Math.max(min, TAB_WIDTH[n]! + 2 * pad), 3) <= room];
+    });
+  const FIT = ['ko', 'en', 'ja', 'de', 'zh-CN'].map((lang) => [lang, true]);
+
   it('좁은 화면의 패널 탭은 폭을 나눠 갖고 모자라면 두 줄로(영어 "Information" 같은 고른 탭이 가로 스크롤 밖으로 숨지 않게)', () => {
     expect(bodies('.ptabs')).toMatch(/flex-wrap:\s*wrap/);
     expect(bodies('.ptabs')).toMatch(/overflow-x:\s*visible/);
-    expect(bodies('.ptab')).toMatch(/flex:\s*1 1 0/);
+    // 551차: 이름 폭부터 준다 — 똑같이 나누면(flex 1 1 0) 390px에서도 첫 탭 이름이 탭 안에서 두 줄이었다. 320px 화면의 탭 줄은 272px(닫기 단추를 뺀 폭)
+    const narrow = /\n {2}\.ptab \{\n([^}]*)\n {2}\}/.exec(css)![1]!;
+    expect(narrow).toMatch(/flex:\s*1 1 auto;/);
+    expect(tabsFit(272, Number(/padding:\s*(\d+)px;/.exec(narrow)![1]), 0)).toEqual(FIT);
     expect(bodies('.ptab')).toMatch(/height:\s*auto/);
   });
 
   it('550차: 넓은 화면의 오른쪽 패널(처음 폭 330)에서도 탭 넷이 어느 언어든 한 줄에 든다(전에는 영어·독일어의 넷째 탭이 둘째 줄로)', () => {
-    // 13px 탭 글의 폭(Chrome에서 잰 값 — 굵은 글(고른 탭)은 1~3px 넓어 넉넉히 3을 더함). 이름을 바꾸면 다시 잰다
-    const WIDTH: Record<string, number> = {
-      '태그·재질': 49, 구성: 23, 선택: 23, 정보: 23,
-      'Tags & Materials': 91, Structure: 51, Selection: 50, Info: 24,
-      'タグ・マテリアル': 103, 構成: 26, 選択: 26, 情報: 26,
-      'Tag · Material': 75, Struktur: 45, Auswahl: 45,
-      '标签·材质': 59, 结构: 26, 选择: 26, 信息: 26,
-    };
     const tab = /\n\.ptab \{([^}]*)\}/.exec(css)![1]!;
     const pad = Number(/padding:\s*0 (\d+)px/.exec(tab)![1]);
     const min = Number(/min-width:\s*(\d+)px/.exec(tab)?.[1] ?? 0);
-    const dict = (lang: string): Record<string, string> => (lang === 'ko' ? {} : JSON.parse(readFileSync(resolve(`site/locales/${lang}.json`), 'utf8')) as Record<string, string>);
-    const got = ['ko', 'en', 'ja', 'de', 'zh-CN'].map((lang) => {
-      const d = dict(lang);
-      const names = ['태그·재질', '구성', '선택', '정보'].map((k) => d[k] ?? k);
-      expect(names.filter((n) => WIDTH[n] === undefined), `${lang}: 재지 않은 탭 이름`).toEqual([]);
-      return [lang, names.reduce((sum, n) => sum + Math.max(min, WIDTH[n]! + 2 * pad), 3) <= 281];
-    });
-    expect(got).toEqual([['ko', true], ['en', true], ['ja', true], ['de', true], ['zh-CN', true]]);
+    expect(tabsFit(281, pad, min)).toEqual(FIT);
   });
 
   it('550차: 이름·값 줄의 값은 파일 글의 줄 바꿈을 그대로 둔다(전에는 여러 줄 속성 글·설명이 한 줄로 붙었다)', () => {

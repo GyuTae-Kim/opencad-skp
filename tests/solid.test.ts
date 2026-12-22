@@ -71,9 +71,39 @@ describe('닫힌 입체·부피(solidInfo)', () => {
     expect(solidInfo(shell([0, 0, 0, 1, 0, 0, 0, 1, 0], [[0, 1, 2], [0, 2, 1]])).closed).toBe(false);
   });
 
-  it('뒤집힌 면이 섞이면 채우기용으로는 닫혔지만 SketchUp 입체가 아니라 부피가 없다', () => {
+  it.each([true, false])('551차: 어느 면을 뒤집어도 입체이고 부피는 그대로다(전에는 섞이면 입체가 아니고 부피가 없었다 — 고리의 모서리 번호 %s)', (withLoopEdges) => {
+    // 정육면체의 면 여섯을 뒤집는 64가지 모두
+    for (let bits = 0; bits < 64; bits++) {
+      const loops = CUBE_LOOPS.map((l, i) => ((bits >> i) & 1 ? [...l].reverse() : l));
+      expect(solidInfo(shell(cubePoints(2), loops, { withLoopEdges })), `뒤집은 면 ${bits}`).toEqual({ closed: true, volume: 8 });
+    }
+  });
+
+  it('551차: 속이 빈 입체는 바깥이든 안쪽이든 면이 뒤집혀도 안쪽을 뺀다', () => {
+    const inner = cubePoints(1).map((v) => v + 1);
+    const hole = CUBE_LOOPS.map((l) => [...l].reverse().map((v) => v + 8));
+    for (let f = -1; f < 12; f++) {
+      const loops = [...CUBE_LOOPS, ...hole].map((l, i) => (i === f ? [...l].reverse() : l));
+      expect(solidInfo(shell([...cubePoints(3), ...inner], loops)), `뒤집은 면 ${f}`).toEqual({ closed: true, volume: 26 });
+    }
+  });
+
+  it('551차: 뒤집힌 면이 섞여도 열린 것·세 면이 쓰는 모서리·떠 있는 모서리·안쪽 인스턴스는 여전히 부피가 없다', () => {
     const loops = CUBE_LOOPS.map((l, i) => (i === 2 ? [...l].reverse() : l));
-    expect(solidInfo(shell(cubePoints(1), loops))).toEqual({ closed: true });
+    expect(solidInfo(shell(cubePoints(1), loops.slice(1)))).toEqual({ closed: false });
+    expect(solidInfo(shell(cubePoints(1), [...loops, [0, 1, 2, 3]]))).toEqual({ closed: false });
+    const stray = shell(cubePoints(1), loops);
+    stray.edges = edgesFrom([...edgeList(stray.edges), { a: 0, b: 6, flags: 0 }]);
+    expect(solidInfo(stray)).toEqual({ closed: true });
+    const nested = shell(cubePoints(1), loops);
+    nested.instances.push({ definition: 9, matrix: at(0), flags: 0 });
+    expect(solidInfo(nested)).toEqual({ closed: true });
+  });
+
+  it('551차: 앞뒤를 정할 수 없는 껍질(뫼비우스 꼴 — 사영평면의 삼각형 열)은 닫혔어도 부피가 없다', () => {
+    const p = Array.from({ length: 6 }, (_, i) => [i, i * i, i * i * i]).flat();
+    const loops = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5], [0, 5, 1], [1, 2, 4], [2, 3, 5], [3, 4, 1], [4, 5, 2], [5, 1, 3]];
+    expect(solidInfo(shell(p, loops))).toEqual({ closed: true });
   });
 
   it('숨긴 면이 있으면 채우기에서 빼고(그물에 없다) 부피는 둔다', () => {

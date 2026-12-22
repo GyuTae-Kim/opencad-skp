@@ -321,6 +321,26 @@ describe('단면', () => {
     expect(plan.section).toBeNull();
     expect(pagePlan({ name: 'q', sectionPlanes: [0], style: { sectionCuts: false } }, { sectionPlanes: planes }).sections).toEqual([]);
   });
+
+  it('551차: 활성 단면과 자르기 켬은 따로다 — 끈 스타일이 활성 단면을 지우지 않고, 끈 동안 고른 단면은 켜면 자른다', () => {
+    const planes = [{ name: 'A', plane: [0, 0, -1, 30], active: true, tag: '', hidden: false, node: -1, size: 10 }, { name: 'B', plane: [0, -1, 0, 12], active: false, tag: '', hidden: false, node: -1, size: 10 }];
+    const walk = (cuts: { active: number[]; on: boolean }, ...pages: Parameters<typeof pagePlan>[0][]): unknown[] => {
+      let now: ReturnType<typeof pagePlan>['cuts'] = cuts;
+      return pages.map((page) => {
+        const plan = pagePlan(page, { sectionPlanes: planes, cuts: now });
+        now = plan.cuts;
+        return [plan.setsSection, plan.sections.map((s) => s.index)];
+      });
+    };
+    const off = { name: '끔', style: { sectionCuts: false } };
+    const on = { name: '켬', style: { sectionCuts: true } };
+    const b = { name: 'B', sectionPlanes: [1] };
+    expect(walk({ active: [0], on: true }, off, on, off, b, on)).toEqual([[true, []], [true, [0]], [true, []], [true, []], [true, [1]]]);
+    // 자르기를 끈 채 저장한 파일에서 연 뒤
+    expect(walk({ active: [0], on: false }, b, on)).toEqual([[true, []], [true, [1]]]);
+    // 자르기가 그대로면 단면을 건드리지 않는다(직접 둔 축 단면이 남는다), 자르기를 모르는 스타일도
+    expect(walk({ active: [], on: true }, on, { name: '모름', style: {} }, { name: '빈 장면' })).toEqual([[false, []], [false, []], [false, []]]);
+  });
 });
 
 describe('단면 채우기(스타일)', () => {

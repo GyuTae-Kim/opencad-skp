@@ -27,7 +27,7 @@ import { fileText, isAppName, joinMixed, mix, namePath, nameText, plainText, typ
 import { definitionNodes } from './search';
 import { edgeGeometry, faceBox, faceGeometry, faceOfTriangle, readFaceIndex, segmentsBox, triangleCount, type FaceIndex, type PartBox } from './faces';
 import type { MeasureToolResult } from './measure';
-import { readActivePage, readAxes, readPages, readSectionPlane, readShadow, type ScenePage } from './pages';
+import { readActivePage, readAxes, readPages, readSectionPlane, readShadow, type ScenePage, type SectionCuts } from './pages';
 import { angleNoise, coordNoise, formatAngle, formatArea, formatLength, mmPerSceneUnit, readUnits, type UnitsDisplay } from './units';
 import { fmtCount, nameOrder, opacityText } from './format';
 import type { AttrLong, ParseResult } from './protocol';
@@ -110,6 +110,8 @@ export interface MaterialRow {
   textured: boolean;
   /** 550차: 무늬 그림 한 장의 가로·세로(인치) */
   tile?: number[] | null;
+  /** 551차: 무늬 그림의 색을 재질 색으로 바꾼 재질 */
+  colorized?: boolean;
   /** 3D에 입힌 무늬 그림 id(Scene3d.textures에 있을 때만, 없으면 평균색) */
   texture: string | null;
   faces: number | null;
@@ -313,6 +315,11 @@ export interface SkpDoc {
   showSectionPlanes: boolean;
   /** 적용한 파일 단면(meta.sectionPlanes 차례, 모형 단면 먼저 — 없으면 빈 목록) */
   fileSections: number[];
+  /**
+   * 551차: 모형의 활성 단면(meta.sectionPlanes 차례)과 단면으로 자르기(스타일의 "Section Cuts") — 둘은 따로다: 스타일이 자르기를 꺼도 활성 단면은 남아,
+   * 자르기를 켠 스타일의 장면에서 다시 자른다. 장면은 기억하는 쪽만 바꾸고(scenecam.ts pagePlan), 직접 켜고 끄면 그 목록·켬이 된다
+   */
+  cuts: SectionCuts;
   /** 마지막으로 적용하려던 파일 단면 가운데 적용하지 못한 수: 그 그룹만 자를 수 없는 그룹 안 단면 · 코어 평면 수 한도를 넘은 것 */
   sectionSkipped: { scope: number; limit: number };
   /** 280차(WCAG 3.3.7 중복 입력): 축 단면마다 마지막 위치(장면 범위 안 0~1)·뒤집기 — 끄거나 다른 축·파일 단면으로 갔다 그 축을 다시 켜면 그대로(이 문서 동안만) */
@@ -451,6 +458,7 @@ export function materialRows(scene: Scene3d): MaterialRow[] {
         opacity: num(o.opacity),
         textured: o.textured === true,
         tile: Array.isArray(o.tile) ? o.tile : null,
+        colorized: o.colorized === true,
         texture: tex !== null && texIds.has(tex) ? tex : null,
         faces: num(o.faces),
         backFaces: num(o.backFaces) ?? 0,
@@ -861,6 +869,7 @@ export function readMetaExtras(scene: Scene3d): Pick<
   | 'showGuides'
   | 'showSectionPlanes'
   | 'fileSections'
+  | 'cuts'
   | 'sectionSkipped'
 > {
   const m = meta(scene);
@@ -921,6 +930,7 @@ export function readMetaExtras(scene: Scene3d): Pick<
     showGuides: style?.guides !== false,
     showSectionPlanes: style?.sectionPlanes !== false,
     fileSections: [],
+    cuts: { active: sectionPlanes.filter((s) => s.active).map((s) => s.index), on: style?.sectionCuts !== false },
     sectionSkipped: { scope: 0, limit: 0 },
   };
 }
@@ -1524,6 +1534,8 @@ export function selectionEntity(d: SkpDoc): EntityInput {
           ...(m.color[3] < 0.999 ? [{ label: '불투명도', value: m.opacity != null ? `${opacityText(m.opacity)}(3D는 ${opacityText(m.color[3])})` : opacityText(m.color[3]) }] : []),
           // 무늬를 3D에 입혔는지는 목록 칩(무늬 · 무늬 · 평균색)과 같은 기준(입힌 무늬 id가 장면에 있는지)으로 적는다
           ...(m.textured && m.meshIds.length ? [{ label: '무늬', value: m.texture ? '그림 재질(3D에 무늬를 입힘)' : '그림 재질(3D는 평균색)' }] : []),
+          // 551차: 그림의 색을 바꾼 무늬(「색」 줄은 바꾼 색) — 표시가 없어 원래 그림의 색으로 읽혔다
+          ...(m.colorized ? [{ label: '무늬 색', value: '재질 색으로 바꿈' }] : []),
           // 550차: 무늬 그림 한 장의 크기(SketchUp 재질 편집 칸의 가로 × 세로 — 모형 단위)
           ...(m.tile ? [{ label: '무늬 크기', value: m.tile.map((v) => formatLength(v * 25.4, d.units)).join(' × ') }] : []),
         ],

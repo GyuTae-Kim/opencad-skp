@@ -1299,6 +1299,8 @@
   "{0} %(3D는 {1} %)": "{0} % (3D: {1} %)",
   "{0}: 보이는 면에 쓰지 않은 재질": "{0}: Material auf keiner sichtbaren Fläche verwendet",
   "무늬 크기": "Texturgröße",
+  "무늬 색": "Texturfarbe",
+  "재질 색으로 바꿈": "In die Materialfarbe geändert",
   "파일에서 면에 드리우는 그림자를 꺼 두어 그림자를 그리지 않습니다. 땅에 드리우는 그림자는 이 앱이 그리지 않습니다.": "Es werden keine Schatten gezeichnet, weil Schatten auf Flächen in der Datei ausgeschaltet sind. Schatten auf dem Boden zeichnet diese App nicht.",
   "빈 파일은 공유용 HTML로 만들 수 없습니다.": "Eine leere Datei kann nicht als Freigabe-HTML gespeichert werden.",
   "200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다.": "Dateien über 200 MB können nicht als Freigabe-HTML gespeichert werden.",

@@ -13,7 +13,7 @@ import type { SkpUnitsMeta } from '../meta';
 
 /**
  * 모형 표시 단위(해석기 meta.units와 같은 꼴). lengthPrecision은 decimal·engineering이면 소수 자리,
- * architectural·fractional이면 분모 2^n. 면적·부피 단위가 없으면 미터계는 m²·m³, 아니면 ft²·ft³.
+ * architectural·fractional이면 분모 2^n. 면적·부피 단위가 없으면 길이 단위의 제곱·세제곱(551차 — 2020 이하 파일을 읽을 때(mfcmodel.ts)와 같게).
  */
 export type UnitsDisplay = SkpUnitsMeta;
 export type LengthUnitName = SkpUnitsMeta['lengthUnit'];
@@ -264,7 +264,8 @@ function powerUnit(name: string | null, power: 2 | 3, lengthUnit: LengthUnitName
   const raw = typeof name === 'string' ? name.trim().toLowerCase() : '';
   if (power === 3 && VOLUME_EXTRA[raw]) return VOLUME_EXTRA[raw]!;
   const stem = raw.replace(/^(square|sq|cubic|cu)[_\s-]*/, '').replace(/[23²³]$/, '');
-  const base: LengthUnitName = ALIASES[stem] ?? (METRIC.has(lengthUnit) ? 'm' : 'feet');
+  // 551차: 전에는 적히지 않은 단위를 m·ft로 봐서 cm 모형의 작은 부피가 「~ 0.00 m³」였고, 같은 모형의 2020 이하 파일(cm³)과도 달랐다
+  const base: LengthUnitName = ALIASES[stem] ?? lengthUnit;
   const symbols: Record<LengthUnitName, string> = { inch: 'in', feet: 'ft', yard: 'yd', mm: 'mm', cm: 'cm', m: 'm' };
   return { per: MM_PER[base] ** power, symbol: `${symbols[base]}${power === 2 ? '²' : '³'}` };
 }

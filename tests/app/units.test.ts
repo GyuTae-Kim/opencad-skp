@@ -32,9 +32,16 @@ describe('모형 단위 길이 글', () => {
 });
 
 describe('면적·부피·각도', () => {
-  it('단위가 없으면 미터계는 m², 아니면 ft²', () => {
-    expect(formatArea(2e6, u({ lengthUnit: 'mm' }))).toBe('2.00 m²');
-    expect(formatArea(304.8 ** 2 * 3, u({ lengthUnit: 'inch' }))).toBe('3.00 ft²');
+  it('551차: 단위가 적히지 않았으면 길이 단위의 제곱·세제곱(전에는 m·ft — cm 모형의 작은 부피가 「~ 0.00 m³」), 적힌 단위는 그대로', () => {
+    expect((['mm', 'cm', 'm', 'inch', 'feet', 'yard'] as const).map((lengthUnit) => formatArea(914400 ** 2, u({ lengthUnit })))).toEqual([
+      '836127360000.00 mm²',
+      '8361273600.00 cm²',
+      '836127.36 m²',
+      '1296000000.00 in²',
+      '9000000.00 ft²',
+      '1000000.00 yd²',
+    ]);
+    expect([formatVolume(4000, u({ lengthUnit: 'cm' })), formatVolume(4000, u({ lengthUnit: 'cm', volumeUnit: 'cubic_meter' }))]).toEqual(['4.00 cm³', '~ 0.00 m³']);
     expect(formatArea(2e6, u({ areaUnit: 'square_millimeter', areaPrecision: 0 }))).toBe('2000000 mm²');
     expect(formatVolume(2e6, u({ volumeUnit: 'liter', volumePrecision: 1 }))).toBe('2.0 L');
     expect(formatAngle(45.04, u({ anglePrecision: 1 }))).toBe('~ 45.0°');

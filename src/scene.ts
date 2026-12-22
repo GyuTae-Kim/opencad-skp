@@ -1216,6 +1216,8 @@ export interface SkpMaterialStat {
   textured: boolean;
   /** 550차: 무늬 그림 한 장의 가로·세로(인치 — 무늬 재질만) */
   tile?: [number, number];
+  /** 551차: 무늬 그림의 색을 재질 색으로 바꾼 재질(SketchUp 재질 편집 칸의 "Colorize") */
+  colorized?: true;
   /** 3D에 무늬 그림을 입힌 그물이 있으면 그 무늬 id(Scene3d.textures) */
   texture?: string;
   faces: number;
@@ -3129,6 +3131,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       ms = { name, color: [color[0], color[1], color[2], color[3]], textured: !!info?.textured, faces: 0, area: 0, meshIds: [] };
       if (info?.opacity !== undefined) ms.opacity = info.opacity;
       if (info?.textured && info.texture) ms.tile = [info.texture.width, info.texture.height];
+      if (info?.textured && info.colorize) ms.colorized = true;
       if (stored !== undefined) ms.folder = stored;
       matStats.set(name, ms);
     }

@@ -36,7 +36,8 @@ describe('엔티티 정보 행', () => {
     expect(m['놓인 수']).toBe('12개');
     expect(m['재질']).toBe('기본값');
     expect(m['크기']).toBe('1000 mm × 500 mm × 2000 mm');
-    expect(m['면 넓이 합']).toBe('2.00 m²');
+    // 551차: 넓이 단위가 적히지 않았으면 길이 단위의 제곱
+    expect(m['면 넓이 합']).toBe('2000000.00 mm²');
     expect(m['면']).toBe('1,234');
     expect(m['상태']).toBe('잠김');
     expect(info.rows.find((r) => r.label === '설명')!.title).toBeUndefined();
@@ -60,7 +61,7 @@ describe('엔티티 정보 행', () => {
 
   it('면 하나는 "넓이", 곡선 모서리는 길이·반지름·선분 수', () => {
     const face = rowMap(entityInfo({ kind: 'face', area: 1e6, tag: '벽', material: '벽돌' }, DEFAULT_UNITS, 1).rows);
-    expect(face['넓이']).toBe('1.00 m²');
+    expect(face['넓이']).toBe('1000000.00 mm²');
     expect(face['면 넓이 합']).toBeUndefined();
     const arc = entityInfo({ kind: 'edge', length: 157.0796, radius: 100, segments: 12 }, u({ lengthUnit: 'mm', lengthPrecision: 1 }), 1);
     expect(rowMap(arc.rows)).toMatchObject({ 길이: '~ 157.1 mm', 반지름: '100.0 mm', 선분: '12' });

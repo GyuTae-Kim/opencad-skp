@@ -35,6 +35,9 @@
  *
  * 550차(맨 끝 묶음 — 두 꼴로 쓴 합성 SKP): 재질 탭에 그린 면이 없는 재질도 나와 정보 탭 재질 수와 맞는지, 선택 탭이 파일의 불투명도·무늬 크기를 적는지,
  * 파일이 면에 드리우는 그림자를 껐을 때 까닭을 적는지
+ *
+ * 551차(맨 끝 묶음 — 두 꼴로 쓴 합성 SKP): 장면을 어떤 차례로 오가도 단면이 같은지(활성 단면과 「단면으로 자르기」는 따로), 선택 탭의 넓이·부피가 손셈과 두 꼴에서
+ * 같은지(단위가 적히지 않은 모형, 면 하나가 뒤집힌 상자, 축마다 늘리고 거울로 놓은 것), 색을 바꾼 무늬를 적는지
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CameraState, Pick3d, Scene3d, Viewer3d } from 'opencad-viewer3d';
@@ -1927,5 +1930,142 @@ describe('550차: 재질 탭·선택 탭의 재질 값과 그림자가 없는 �
     expect(await text({ ...seoul, onFaces: true, onGround: false })).toEqual([false, false]);
     expect(await text({ ...seoul, onFaces: false, display: false })).toEqual([false, false]);
     expect(await text({ ...seoul, onFaces: false, time: Date.UTC(2026, 11, 22, 1) / 1000 })).toEqual([false, true]);
+  });
+});
+
+describe('551차: 장면의 단면·넓이와 부피·색을 바꾼 무늬', () => {
+  type Pt = [number, number, number];
+  const RING = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]];
+  /** 10 × 20 × 30인치 상자(넓이 2200, 부피 6000) — flip번째 면은 뒤집고, 열린 상자는 바닥이 없다 */
+  const box = (flip = -1, open = false): NonNullable<Model['defs']>[number]['ents'] => ({
+    pts: [[0, 0, 0], [10, 0, 0], [10, 20, 0], [0, 20, 0], [0, 0, 30], [10, 0, 30], [10, 20, 30], [0, 20, 30]] as Pt[],
+    faces: RING.map((l, i) => ({ loops: [i === flip ? [...l].reverse() : l] })).slice(open ? 1 : 0),
+  });
+  const put = (x: number, [sx, sy, sz] = [1, 1, 1]): number[] => [sx!, 0, 0, 0, sy!, 0, 0, 0, sz!, x, 0, 0, 1];
+  const open = async (m: Model, format: 'vff' | 'mfc'): Promise<void> => {
+    const bytes = format === 'vff' ? vffOf(m) : mfcOf(m);
+    await show(createDoc(`m551-${format}.skp`, bytes.length, { scene: skpToScene(bytes, { name: 'm551.skp', outline: true, extras: true }), ms: 1 }));
+    a.setPanelOpen(true);
+  };
+  const cell = (name: string): string | undefined => [...document.querySelectorAll('#pbody .prop-row')].find((r) => r.querySelector('dt')?.textContent === name)?.querySelector('dd')?.textContent ?? undefined;
+
+  const look = (planes: boolean, cuts: boolean): NonNullable<Model['render']> => ({ mode: 2, background: [255, 255, 255], foreground: [0, 0, 0], front: [255, 255, 255], back: [150, 160, 170], sections: { planes, cuts } });
+  const pages: NonNullable<Model['pages']> = [
+    { name: '단면 A', sections: [{ index: 0 }] },
+    { name: '단면 B', sections: [{ index: 1 }] },
+    { name: '단면 없음', sections: [] },
+    { name: '자르기 끔', render: look(true, false) },
+    { name: '자르기 켬', render: look(true, true) },
+    { name: '끔과 B', render: look(true, false), sections: [{ index: 1 }] },
+    { name: '켬과 A', render: look(true, true), sections: [{ index: 0 }] },
+    { name: '빈 장면' },
+  ].map((p) => ({ ...p, transition: 0 }));
+  const cutModel = (cuts: boolean): Model => ({
+    layers: [{ name: 'Layer0' }],
+    root: { ...box(), sections: [{ plane: [0, 0, -1, 15], name: 'A', symbol: 'A', active: true }, { plane: [0, -1, 0, 12], name: 'B', symbol: 'B' }] },
+    render: look(true, cuts),
+    pages,
+  });
+  const names = (): string => a.doc!.fileSections.map((i) => a.doc!.sectionPlanes.find((s) => s.index === i)!.name).join();
+
+  it.each([['vff', true], ['mfc', true], ['vff', false], ['mfc', false]] as const)('%s(연 때 자르기 %s): 장면을 어떤 차례로 오가도 단면은 기억하는 것만 따른다', async (format, cuts) => {
+    await open(cutModel(cuts), format);
+    let on: boolean = cuts;
+    let active = 'A';
+    expect(names()).toBe(on ? active : '');
+    const wrong: string[] = [];
+    let was = '연 뒤';
+    const go = (i: number): void => {
+      const p = pages[i]!;
+      a.applyPage(i);
+      if (p.sections) active = p.sections.map((s) => 'AB'[s.index]).join();
+      if (p.render) on = p.render.sections!.cuts;
+      const want = on ? active : '';
+      if (names() !== want || a.viewer!.sections.length !== (want ? 1 : 0)) wrong.push(`${was} → ${p.name}: ${names() || '없음'} ≠ ${want || '없음'}`);
+      was = p.name;
+    };
+    // 모든 순서쌍(갔다가 돌아오기까지)
+    for (let i = 0; i < pages.length; i++) for (let j = 0; j < pages.length; j++) (go(i), go(j));
+    expect(wrong).toEqual([]);
+    expect(uncaught).toEqual([]);
+  });
+
+  it('직접 켜고 끈 단면·축 단면은 자르기를 끈 장면 뒤에도 바로 자르고, 자르기를 켠 장면이 지우지 않는다', async () => {
+    await open(cutModel(true), 'vff');
+    const c = a as unknown as { setFileSection(index: number | null): void; setSectionAxis(axis: 'x' | null): void; viewer: { section: { axis?: string } | null } };
+    const page = (name: string): number => a.applyPage(pages.findIndex((p) => p.name === name));
+    page('자르기 끔');
+    c.setFileSection(1);
+    expect(names()).toBe('B');
+    page('자르기 켬');
+    expect(names()).toBe('B');
+    c.setFileSection(null);
+    page('자르기 켬');
+    expect(names()).toBe('');
+    // 자르기를 끈 장면에서 누른 「끔」은 보이지 않는 활성 단면을 지우지 않는다
+    page('켬과 A');
+    page('자르기 끔');
+    c.setSectionAxis(null);
+    page('자르기 켬');
+    expect(names()).toBe('A');
+    // 축 단면은 파일 단면을 대신하고, 자르기가 켜진 그대로인 장면에서 남는다
+    c.setSectionAxis('x');
+    page('자르기 켬');
+    page('빈 장면');
+    expect([names(), c.viewer.section?.axis]).toEqual(['', 'x']);
+    page('자르기 끔');
+    expect([names(), a.viewer!.sections.length]).toEqual(['', 0]);
+  });
+
+  const units = (length: number, more: [string, { i32: number }][] = []): NonNullable<Model['options']> => [['UnitsOptions', [['LengthUnit', { i32: length }], ['LengthFormat', { i32: 0 }], ['LengthPrecision', { i32: 1 }], ...more]]];
+  const solids = (options: NonNullable<Model['options']>): Model => ({
+    layers: [{ name: 'Layer0' }],
+    materials: [
+      { name: '벽돌', rgb: [160, 80, 60], texture: { file: 'a.png', width: 10, height: 5, avg: [160, 80, 60] } },
+      { name: '파란 벽돌', rgb: [40, 80, 200], texture: { file: 'a.png', width: 10, height: 5, avg: [160, 80, 60], colorize: 0 } },
+    ],
+    defs: [{ name: '상자', kind: 'group', ents: { ...box(), faces: box().faces!.map((f, i) => ({ ...f, mat: i % 2 })) } }, { name: '뒤집힘', kind: 'group', ents: box(2) }, { name: '열림', kind: 'group', ents: box(-1, true) }],
+    root: {
+      insts: [
+        { kind: 'group', def: 0, m: put(0), name: '그대로' },
+        { kind: 'group', def: 0, m: put(40, [-2, 3, 0.5]), name: '늘리고 거울' },
+        { kind: 'group', def: 1, m: put(60), name: '한 면 뒤집힘' },
+        { kind: 'group', def: 2, m: put(80), name: '열림' },
+      ],
+    },
+    options,
+  });
+  /** 놓인 것마다 [넓이, 부피](손셈: 인치² · 인치³) — 늘린 상자는 20 × 60 × 15 */
+  const HAND: Record<string, [number, number | null]> = { 그대로: [2200, 6000], '늘리고 거울': [4800, 18000], '한 면 뒤집힘': [2200, 6000], 열림: [2000, null] };
+
+  it.each([
+    ['cm(넓이·부피 단위 없음)', units(3), 2.54, 'cm'],
+    ['인치(넓이·부피 단위 없음)', units(0), 1, 'in'],
+    ['cm(넓이 cm² · 부피 cm³)', units(3, [['AreaUnit', { i32: 3 }], ['AreaPrecision', { i32: 2 }], ['VolumeUnit', { i32: 3 }], ['VolumePrecision', { i32: 2 }]]), 2.54, 'cm'],
+  ] as const)('선택 탭의 넓이·부피는 손셈과 같고 2021+와 2020 이하가 같다 — %s', async (_, options, per, symbol) => {
+    const want = Object.fromEntries(Object.entries(HAND).map(([k, [s, v]]) => [k, [`${(s * per ** 2).toFixed(2)} ${symbol}²`, v === null ? undefined : `${(v * per ** 3).toFixed(2)} ${symbol}³`]]));
+    for (const format of ['vff', 'mfc'] as const) {
+      await open(solids(options as NonNullable<Model['options']>), format);
+      const got: Record<string, (string | undefined)[]> = {};
+      for (const k of Object.keys(HAND)) {
+        a.select({ kind: 'node', index: node(k) });
+        a.showEntityTab();
+        await settle();
+        got[k] = [cell('면 넓이 합'), cell('부피')].map((t) => t?.replace('~ ', ''));
+      }
+      expect(got, format).toEqual(want);
+    }
+  });
+
+  it.each(['vff', 'mfc'] as const)('%s: 색을 바꾼 무늬 재질은 그 표시를 적는다(그대로인 무늬에는 없다)', async (format) => {
+    await open(solids(units(3)), format);
+    const got: Record<string, (string | undefined)[]> = {};
+    for (const name of ['벽돌', '파란 벽돌']) {
+      a.select({ kind: 'material', name });
+      a.showEntityTab();
+      await settle();
+      got[name] = [cell('색'), cell('무늬 색')];
+    }
+    expect(got).toEqual({ 벽돌: ['RGB 160, 80, 60', undefined], '파란 벽돌': ['RGB 40, 80, 200', '재질 색으로 바꿈'] });
   });
 });
