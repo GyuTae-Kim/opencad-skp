@@ -188,6 +188,14 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['앞면에서 ${n(z)}, 왼쪽 끝에서 ${at} ${unit}`', 'dict'],
     ["boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
   ],
+  // 565차: 재단 배치 — 이름과 번호 잇기, CSV 칸, DXF 원판 글의 재질(파일 글)
+  'app/nestview.ts': [
+    ["text(r.names.map(plain).join(' / ')), String(count)", 'dict'],
+    ["const what = (g: NestPlan['groups'][number]): Mixed =>", 'dict'],
+    ["...mixNodes(joinMixed(parts, ', '))),", 'file'],
+    ["`뒤집어 놓은 부품: ${over.join(', ')}`", 'num'],
+    ["...g.mats.map(plain)].join(' · '));", 'file'],
+  ],
   'app/printscale.ts': [
     ["Number(x.replace(',', '.'))", 'code'],
     ['` · ${new Date().toLocaleDateString(', 'same'],
@@ -307,7 +315,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 562차 2D 윤곽의 셈·장면의 태그 이름: 사전 +2 · 같음 +1
     // 563차 판 부품 목록: 사전 +3 · 파일 글 +2 · 수 +1
     // 564차 옆면 구멍의 글·견주기의 단면 이름과 축 원점: 사전 +3 · 파일 글 +1 · 수 +2
-    expect(counts).toEqual({ dict: 68, same: 34, num: 19, file: 22, code: 22 });
+    // 565차 재단 배치의 CSV 칸·묶음 이름, 부품과 재질 잇기, 뒤집은 번호: 사전 +2 · 파일 글 +2 · 수 +1
+    expect(counts).toEqual({ dict: 70, same: 34, num: 20, file: 24, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

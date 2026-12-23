@@ -86,6 +86,9 @@ const VOID_SITES: Record<string, How> = {
   // 563차: 판 부품 찾기(만들기의 try·catch — 실패는 판 부품 탭의 상태 줄과 알림)
   'app.ts d.plates.start': { n: 1, inner: [['src/app/platesview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'platesview.ts this.start': { n: 3, inner: [['src/app/platesview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  // 565차: 재단 배치와 그 DXF(셈·쓰기의 try·catch — 실패는 묶음의 상태 줄과 저장한 것 줄)
+  'nestview.ts this.start': { n: 1, inner: [['src/app/nestview.ts', 'start', /await this\.run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'nestview.ts this.saveDxf': { n: 1, inner: [['src/app/nestview.ts', 'saveDxf', /await this\.run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.done\(/]] },
   // P10 파일 지문(풀기만)
   'app.ts res.print?.then': { n: 1, near: /then\(letGo, letGo\)/ },
   // P11 복사(클립보드 API·숨긴 글 칸 둘 다 try — 실패 false). 유입 ④-1: 정보 탭 「링크 복사」(copyLink) +1

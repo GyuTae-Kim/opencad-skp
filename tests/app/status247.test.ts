@@ -214,6 +214,31 @@ const LIVE: Record<number, Live> = {
     verdict: '지킴',
     code: /h\('div', \{ class: 'plate-said', role: 'status', 'data-i18n-skip': '' \}\)/,
   },
+  // 565차: 재단 배치
+  23: {
+    what: '재단 배치의 쓸 수 없는 값 까닭',
+    kinds: ['오류'],
+    region: 'role=alert(숨겨 두었다가 까닭이 있을 때 보임)',
+    again: '배치하기를 누를 때마다 다시 채움(사용자가 누른 것만), 고쳐 치면 숨김',
+    verdict: '지킴',
+    code: /const error = h\('p', \{ class: 'nest-error', id: 'nest-error', role: 'alert', hidden: true \}\);/,
+  },
+  24: {
+    what: '재단 배치의 상태(앉히는 중·원판 장수와 쓴 넓이·앉힐 것이 없음)',
+    kinds: ['진행', '결과'],
+    region: 'role=status(탭을 다시 그릴 때마다 새 칸)',
+    again: '셈이 길 때 한 번과 끝날 때만',
+    verdict: '지킴',
+    code: /const status = h\('p', \{ class: 'cmp-status', role: 'status' \}\);/,
+  },
+  25: {
+    what: '재단 배치의 저장한 파일(이름·크기)',
+    kinds: ['결과'],
+    region: 'role=status',
+    again: '저장할 때마다(사용자가 누른 것만)',
+    verdict: '지킴',
+    code: /h\('div', \{ class: 'nest-said', role: 'status', \.\.\.skip \}\)/,
+  },
 };
 
 /** src의 알림 칸 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
@@ -226,6 +251,7 @@ const FILES: Record<string, number[]> = {
   'app/infotab.ts': [9, 10],
   'app/keypick.ts': [11],
   'app/measure.ts': [12],
+  'app/nestview.ts': [23, 24, 25],
   'app/openurl.ts': [16],
   'app/panel.ts': [13, 14],
   'app/platesview.ts': [21, 22],
@@ -234,7 +260,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 22 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 25 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -277,10 +303,11 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 559차: 17(3D 파일 저장 창 상태) 지킴·결과 +1·진행 +1
     // 561차: 18(견주기 탭 상태)·19(지금 차례)·20(축척 알림) 지킴 +3, 결과 +2·진행 +1·오류 +2·수 +1
     // 563차: 21(판 부품 탭 상태)·22(저장한 파일) 지킴 +2, 결과 +2·진행 +1·오류 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 17, 0]);
+    // 565차: 23(재단 배치의 까닭)·24(상태)·25(저장한 파일) 지킴 +3, 결과 +2·진행 +1·오류 +1
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 20, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([13, 5, 8, 3]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([15, 6, 9, 3]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);

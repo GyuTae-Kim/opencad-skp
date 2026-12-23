@@ -446,6 +446,9 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
     [/^\s*items\[j\]!\.focus\(\);$/, '화살표 이동(listKeys — 목록 안 다음 칸을 보이게)'],
     [/^\s*items\[j\]!\.focus\(\);$/, '화살표 이동(treeKeys — 나무 안 다음 줄을 보이게)'],
   ],
+  // 565차: 재단 배치 — 잘못 친 칸으로(3.3.1), 묶음을 펴면 첫 칸으로
+  'app/nestview.ts': [[/^\s*input\.focus\(\);$/, '고칠 칸으로 — 쓸 수 없는 원판 크기·톱날 폭·여유(배치하기를 누른 때)']],
+  'app/platesview.ts': [[/if \(this\.nesting\) this\.body\?\.querySelector<HTMLElement>\('\.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「원판에 앉히기」를 펴면 첫 칸으로']],
   // 유입 ④-1: 파일 주소 창(openurl.ts) — 닫을 때 연 곳으로 돌려주는 초점은 preventScroll
   'app/openurl.ts': [
     [/^\s*first\.focus\(\);$/, '여는 자리 — 파일 주소 창의 첫 칸(다른 사이트 확인 창 「취소」·「주소로 열기」 창 주소 칸)'],
@@ -488,7 +491,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 556차 그림 저장 창에서 초점이 있던 「장면 틀 안만」 칸이 숨을 때 저장 버튼으로(exporter.ts refit) +1 — preventScroll
     // 559차 3D 파일 저장 창(exportmesh.ts) +2 — 여는 자리(표) 1 · 만드는 동안 숨는 단추 대신 「취소」·「저장」으로 1(preventScroll)
     // 561차 축척이 있는 인쇄(printscale.ts·exporter.ts) +3 — 읽지 못한 축척 칸으로(표) 1 · 「들어가는 축척으로」 단추가 사라질 때 축척 칸으로, 축척을 고를 수 없게 막힐 때 저장 버튼으로 2(preventScroll)
-    expect(calls).toBe(40);
+    // 565차 재단 배치(nestview.ts·platesview.ts) +2 — 고칠 칸으로·펴면 첫 칸으로(표)
+    expect(calls).toBe(42);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

@@ -94,12 +94,16 @@ const SENSE: Record<number, Sense> = {
     what: '변의 이름을 정한 놓임과 DXF에 그린 꼴(도면층 이름과 함께)',
     out: '부품의 변',
   },
+  // 565차 재단 배치: CSV 칸 이름(원판의 왼쪽 끝에서 잰 거리)과 앉히는 법의 풀이 — 화면 칸을 가리키지 않는다
+  27: { key: '왼쪽에서', what: '배치 CSV의 자리 칸(원판 왼쪽 끝에서)', out: '부품의 변' },
+  28: { key: '톱으로 한쪽 끝에서 다른 쪽 끝까지 곧게 자르는 배치입니다. 부품을 감싸는 네모로 앉히고, 두께와 재질이 같은 부품끼리 한 원판에 놓습니다.', what: '부품을 앉히는 꼴(감싸는 네모)', out: '부품의 변' },
 };
 /** src 코드 줄 → 표 줄(파일 안 차례 — sample.ts 끝 둘은 「파란 천」을 다시 부르는 줄). 15·16은 코어 글이라 src에 따로 선 글이 없다 */
 const SENSE_AT: Record<string, number[]> = {
   'app/app.ts': [1, 2],
   'app/infotab.ts': [3, 4, 5, 18],
   'app/measure.ts': [17],
+  'app/nestview.ts': [27, 28],
   'app/platesview.ts': [21, 25, 26],
   'app/sample.ts': [6, 7, 8, 9, 10, 6, 6],
   'app/scenecam.ts': [19, 20],
@@ -239,7 +243,7 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
       return (line ?? '').replace(/\$\{[^}]*\}/g, () => `{${i++}}`).replaceAll('`', "'");
     };
     for (const [f, rows] of Object.entries(SENSE_AT)) rows.forEach((n, i) => expect(quoted(lines[f]?.[i]), `표 ${n}번 줄 — ${f}`).toContain(`'${SENSE[n]!.key}'`));
-    // 사전 원문 열쇠: 걸린 열쇠 = 표의 원문(253차 16 + 330차 약어 풀이 둘 + 497차 둘 + 564차 여섯, 코어 글 둘은 src에 따로 선 글이 없다 — 뷰 큐브 면·표준 뷰 메뉴는 core-split·i18n-name176이 본다)
+    // 사전 원문 열쇠: 걸린 열쇠 = 표의 원문(253차 16 + 330차 약어 풀이 둘 + 497차 둘 + 564차 여섯 + 565차 둘, 코어 글 둘은 src에 따로 선 글이 없다 — 뷰 큐브 면·표준 뷰 메뉴는 core-split·i18n-name176이 본다)
     expect(KEYS.filter((k) => WORDS.test(k)).sort()).toEqual(Object.values(SENSE).map((r) => r.key).sort());
     const all = FILES.map(read).join('\n');
     for (const n of CORE) expect(all.includes(`'${SENSE[n]!.key}'`), SENSE[n]!.key).toBe(false);
@@ -251,13 +255,13 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
       if (r.pass) expect(n.startsWith(r.pass) || n.includes(r.pass), n).toBe(true);
     }
     // 셈: 원문 26 = 통과 0 · 실패 0 · 셈 밖 26(3D 방향 이름 5·마우스 버튼 4·모형 안 이름 5·축 이름 2·조작 방향 3·색 값 이름 1·부품의 변 6 — 17·18은 330차 약어 풀이,
-    // 19·20은 497차 화면 옮기기 메뉴 항목, 21~26은 564차 옆면 구멍), 보충 꼴 통과 1
+    // 19·20은 497차 화면 옮기기 메뉴 항목, 21~26은 564차 옆면 구멍, 27·28은 565차 재단 배치), 보충 꼴 통과 1
     const by = (o: Out): number[] =>
       Object.entries(SENSE)
         .filter(([, r]) => r.out === o)
         .map(([n]) => Number(n));
-    expect(Object.keys(SENSE).map(Number)).toEqual(Array.from({ length: 26 }, (_, i) => i + 1));
-    expect([by('3D 방향 이름'), by('마우스 버튼'), by('모형 안 이름'), by('축 이름'), by('조작 방향'), by('색 값 이름'), by('부품의 변')]).toEqual([[1, 5, 11, 15, 16], [2, 4, 13, 14], [6, 7, 8, 9, 10], [3, 17], [12, 19, 20], [18], [21, 22, 23, 24, 25, 26]]);
+    expect(Object.keys(SENSE).map(Number)).toEqual(Array.from({ length: 28 }, (_, i) => i + 1));
+    expect([by('3D 방향 이름'), by('마우스 버튼'), by('모형 안 이름'), by('축 이름'), by('조작 방향'), by('색 값 이름'), by('부품의 변')]).toEqual([[1, 5, 11, 15, 16], [2, 4, 13, 14], [6, 7, 8, 9, 10], [3, 17], [12, 19, 20], [18], [21, 22, 23, 24, 25, 26, 27, 28]]);
     expect(Object.values(NEAR).filter((r) => r.pass).length).toBe(1);
     // 판정 근거: 창 가르개는 보이는 「패널」과 접근 이름 「패널 크기 바꾸기」를 가진다, 마우스 버튼 줄은 마우스 기기에서만 보인다(처음 화면 키 줄·바로 가기 안내 끝 줄)
     const app = read('app/app.ts');

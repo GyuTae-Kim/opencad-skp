@@ -33,6 +33,8 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/exporter.ts': { heading: 1 },
   // 559차: 3D 파일 저장 창(그림 저장 창과 같은 비모달 제목)
   'src/app/exportmesh.ts': { heading: 1 },
+  // 565차: 재단 배치 — 앉히지 못한 부품·원판마다(묶음 제목 h3 아래)
+  'src/app/nestview.ts': { h4: 2 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)
   'src/app/openurl.ts': { h2: 1 },
   'src/app/panel.ts': { h3: 2 },
@@ -50,6 +52,7 @@ const HEAD_CLASSES: Record<string, string> = {
   'ml-head': '품음 role=heading',
   'ex-head': '품음 role=heading',
   'sc-head': '품음 h2',
+  'nest-head': '품음 h4',
 };
 
 // ───────────────────────── (나) 셈 ─────────────────────────
