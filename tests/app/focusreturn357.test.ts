@@ -447,7 +447,12 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
     [/^\s*items\[j\]!\.focus\(\);$/, '화살표 이동(treeKeys — 나무 안 다음 줄을 보이게)'],
   ],
   // 565차: 재단 배치 — 잘못 친 칸으로(3.3.1), 묶음을 펴면 첫 칸으로
-  'app/nestview.ts': [[/^\s*input\.focus\(\);$/, '고칠 칸으로 — 쓸 수 없는 원판 크기·톱날 폭·여유(배치하기를 누른 때)']],
+  // 569차: 토막 줄을 더하면 그 첫 칸으로, 지우면 다음 줄의 단추로(누른 단추가 없어진다)
+  'app/nestview.ts': [
+    [/^\s*input\.focus\(\);$/, '고칠 칸으로 — 쓸 수 없는 원판 크기·톱날 폭·여유·토막(배치하기를 누른 때)'],
+    [/^\s*\(rows\.children\[i\]\?\.querySelector<HTMLElement>\('\.nest-del'\) \?\? plus\)\.focus\(\);$/, '지운 자리 — 다음 토막의 「지우기」, 없으면 「토막 더하기」(바로 곁)'],
+    [/^\s*rows\.lastElementChild!\.querySelector\('input'\)!\.focus\(\);$/, '여는 자리 — 「토막 더하기」로 생긴 줄의 첫 칸'],
+  ],
   'app/platesview.ts': [[/if \(this\.nesting\) this\.body\?\.querySelector<HTMLElement>\('\.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「원판에 앉히기」를 펴면 첫 칸으로']],
   // 유입 ④-1: 파일 주소 창(openurl.ts) — 닫을 때 연 곳으로 돌려주는 초점은 preventScroll
   'app/openurl.ts': [
@@ -492,7 +497,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 559차 3D 파일 저장 창(exportmesh.ts) +2 — 여는 자리(표) 1 · 만드는 동안 숨는 단추 대신 「취소」·「저장」으로 1(preventScroll)
     // 561차 축척이 있는 인쇄(printscale.ts·exporter.ts) +3 — 읽지 못한 축척 칸으로(표) 1 · 「들어가는 축척으로」 단추가 사라질 때 축척 칸으로, 축척을 고를 수 없게 막힐 때 저장 버튼으로 2(preventScroll)
     // 565차 재단 배치(nestview.ts·platesview.ts) +2 — 고칠 칸으로·펴면 첫 칸으로(표)
-    expect(calls).toBe(42);
+    // 569차 남은 토막(nestview.ts) +2 — 더한 줄의 첫 칸으로·지운 자리의 다음 단추로(표)
+    expect(calls).toBe(44);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

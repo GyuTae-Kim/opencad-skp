@@ -93,10 +93,13 @@ let frameId = 0;
 const undo: (() => void)[] = [];
 const uncaught: unknown[] = [];
 const onError = (e: Event): void => void uncaught.push((e as ErrorEvent).error ?? (e as PromiseRejectionEvent).reason ?? e);
-const spies: { mock: { results: { type: string; value: unknown }[] }; mockRestore(): void }[] = [];
+const spies: { mock: { calls: unknown[][]; results: { type: string; value: unknown }[] }; mockRestore(): void }[] = [];
 let a: Inner;
 
-/** 다시 그리기를 기다린다: DOM이 매크로 작업 네 차례 잇달아 조용할 때까지, 마감 5초(공용 규칙 13번) */
+/**
+ * 다시 그리기를 기다린다: DOM이 매크로 작업 네 차례 잇달아 조용할 때까지, 마감 5초(공용 규칙 13번).
+ * 569차(시간만): 한 번 걸러 setImmediate로 — setTimeout(0)은 1 ms 넘게 쉰다. 앱이 0 ms 시계 안에서 또 거는 0 ms 시계까지는 기다린다
+ */
 async function settle(): Promise<void> {
   let changed = false;
   const watch = new MutationObserver(() => {
@@ -106,7 +109,7 @@ async function settle(): Promise<void> {
   try {
     for (let quiet = 0, end = Date.now() + 5_000; quiet < 4 && Date.now() < end; ) {
       changed = false;
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise<void>((r) => void (quiet % 2 ? setImmediate(r) : setTimeout(r, 0)));
       quiet = changed ? 0 : quiet + 1;
     }
   } finally {
@@ -147,7 +150,56 @@ function typeSearch(value: string): void {
 
 const tab = (k: string): HTMLElement => document.getElementById(`ptab-${k}`)!;
 const tree = (): HTMLElement => document.querySelector<HTMLElement>('#pbody [role=tree]')!;
-const items = (): HTMLElement[] => [...tree().querySelectorAll<HTMLElement>('[role=treeitem]')];
+/** 569차(시간만): 줄은 모두 나무 상자의 바로 아래 아이다(첫 시험이 선택자로 찾은 것과 같은지 본다) — jsdom의 선택자 찾기는 줄 수천에서 한 번에 수백 ms */
+const items = (): HTMLElement[] => {
+  const out: HTMLElement[] = [];
+  for (let x = tree().firstElementChild; x; x = x.nextElementSibling) if (x.getAttribute('role') === 'treeitem') out.push(x as HTMLElement);
+  return out;
+};
+/**
+ * 569차(시간만): 0 ~ n−1의 장면을 오가는 짧은 걸음 — 모든 순서쌍(같은 것 거듭도)과, start에서 갈 수 있는 모든 상태에서 모든 장면을 한 번은 지난다.
+ * 아직 지나지 않은 것까지의 가장 짧은 길을 잇는다. 전에는 쌍마다 앞 것부터 다시 가서 2n²걸음이었고 상태 몇은 지나지 않았다. next: 상태에서 장면 k로 간 뒤의 상태
+ */
+function coverWalk(n: number, start: string, next: (state: string, k: number) => string): number[] {
+  const steps = Array.from({ length: n }, (_, k) => k);
+  const states = new Set([start]);
+  for (const s of states) for (const k of steps) states.add(next(s, k));
+  const left = new Set([...steps.flatMap((i) => steps.map((k) => `${i}→${k}`)), ...[...states].flatMap((s) => steps.map((k) => `${s} ${k}`))]);
+  const out: number[] = [];
+  for (let state = start; left.size; ) {
+    const queue: { state: string; path: number[] }[] = [{ state, path: [] }];
+    const seen = new Set<string>();
+    for (const at of queue) {
+      const last = at.path.at(-1) ?? out.at(-1);
+      const k = steps.find((x) => left.has(`${last}→${x}`) || left.has(`${at.state} ${x}`));
+      if (k === undefined) {
+        for (const x of steps) if (seen.size < seen.add(`${next(at.state, x)} ${x}`).size) queue.push({ state: next(at.state, x), path: [...at.path, x] });
+        continue;
+      }
+      for (const x of [...at.path, k]) {
+        left.delete(`${out.at(-1)}→${x}`);
+        left.delete(`${state} ${x}`);
+        state = next(state, x);
+        out.push(x);
+      }
+      break;
+    }
+  }
+  return out;
+}
+/** 569차(시간만): 앱이 건 보기 기록 시계(HISTORY_SETTLE_MS + 30)를 그만큼 흐른 때로 곧바로 울린다(전에는 여덟 번 410 ms씩 실제로 기다렸다) */
+function settleHistory(): void {
+  const wait = HISTORY_SETTLE_MS + 30;
+  const call = spies.flatMap((x) => x.mock.calls).findLast((c) => c[1] === wait);
+  expect(call, '보기 기록 시계').toBeDefined();
+  const now = performance.now() + wait;
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(now);
+  try {
+    (call![0] as () => void)();
+  } finally {
+    clock.mockRestore();
+  }
+}
 
 /** 앱 문서를 바꾼다 */
 async function show(d: SkpDoc): Promise<void> {
@@ -270,6 +322,7 @@ describe('구성 나무에 Tab으로 들어오면 고른 줄(492차 — WAI-ARIA
     await settle();
     act();
     await settle();
+    expect(items()).toEqual([...tree().querySelectorAll('[role=treeitem]')]);
     expect(tabStop()).toBe(want ? `노드 ${node(want)}` : `첫 줄(${items()[0]!.dataset.node})`);
     expect(uncaught).toEqual([]);
   });
@@ -793,7 +846,7 @@ describe('508차: 보기를 바꾸는 길은 모두 장면 재생을 멈추고 �
         a.viewer!.setCamera({ ...a.viewer!.getCamera(), shiftX: 0, shiftY: 0, yaw: 0.4 * dx });
         let k = 0;
         await pump(() => ++k > 2, 1_000);
-        await new Promise((r) => setTimeout(r, HISTORY_SETTLE_MS + 60));
+        settleHistory();
       }
       if (name === '「다음 보기」') btn('이전 보기(카메라 기록)').click();
       a.toggleSlideshow();
@@ -2129,8 +2182,13 @@ describe('551차: 장면의 단면·넓이와 부피·색을 바꾼 무늬', () 
       if (names() !== want || a.viewer!.sections.length !== (want ? 1 : 0)) wrong.push(`${was} → ${p.name}: ${names() || '없음'} ≠ ${want || '없음'}`);
       was = p.name;
     };
-    // 모든 순서쌍(갔다가 돌아오기까지)
-    for (let i = 0; i < pages.length; i++) for (let j = 0; j < pages.length; j++) (go(i), go(j));
+    // 모든 순서쌍 · 모든 상태(자르기 | 활성 단면)에서 모든 장면
+    const after = (state: string, k: number): string => {
+      const [o, s] = state.split('|');
+      const p = pages[k]!;
+      return `${p.render ? p.render.sections!.cuts : o}|${p.sections ? p.sections.map((x) => 'AB'[x.index]).join() : s}`;
+    };
+    coverWalk(pages.length, `${on}|${active}`, after).forEach(go);
     expect(wrong).toEqual([]);
     expect(uncaught).toEqual([]);
   });
@@ -2299,13 +2357,13 @@ describe('552차: 숨긴 형상 보기·숨긴 개체 보기를 따로, 파일�
     await open(model([false, true], pages), format);
     let now: Look = [false, true];
     expect(await look()).toEqual(want(now));
-    for (let i = 0; i < pages.length; i++)
-      for (let j = 0; j < pages.length; j++)
-        for (const k of [i, j]) {
-          a.applyPage(k);
-          now = LOOKS[k] ?? now;
-          if ([a.doc!.showHidden, a.doc!.showHiddenObjects].join() !== now.join()) expect.fail(`${i} → ${j}(${k}): ${a.doc!.showHidden}·${a.doc!.showHiddenObjects} ≠ ${now}`);
-        }
+    let was = -1;
+    for (const k of coverWalk(pages.length, 'false,true', (s, i) => LOOKS[i]?.join() ?? s)) {
+      a.applyPage(k);
+      now = LOOKS[k] ?? now;
+      if ([a.doc!.showHidden, a.doc!.showHiddenObjects].join() !== now.join()) expect.fail(`${was} → ${k}: ${a.doc!.showHidden}·${a.doc!.showHiddenObjects} ≠ ${now}`);
+      was = k;
+    }
     for (const [i, l] of LOOKS.entries()) {
       a.setShowHidden(!l[0]);
       a.setShowHidden(!l[1], true);

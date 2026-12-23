@@ -1,19 +1,19 @@
 /**
  * 565차: 재단 배치(nest.ts) → DXF 한 장(순수). 원판을 실제 크기로 줄지어 놓고 그 위에 부품의 윤곽을 둔다.
  *
- * - 원판의 테두리는 자르는 선이 아니므로 SHEET 도면층에 따로 둔다. 부품은 판 부품 DXF와 같은 도면층(OUTLINE·HOLES·POCKET·BACK·SIDE·SLOT)이다.
+ * - 원판의 테두리는 자르는 선이 아니므로 SHEET 도면층에 따로 둔다. 남은 토막(569차)은 SCRAP 도면층이고 제 크기로 그린다. 부품은 판 부품 DXF와 같은 도면층(OUTLINE·HOLES·POCKET·BACK·SIDE·SLOT)이다.
  * - 90° 돌린 부품은 반시계로 돌리고, 뒤집은 부품은 좌우를 바꾸면서 앞면과 뒷면의 홈(POCKET과 BACK)을 맞바꾼다.
  * - 글(TEXT)은 부품 안의 왼쪽 아래에 번호와 이름, 원판 아래에 몇째 장인지와 두께·재질. 부품보다 긴 이름은 번호만 적는다.
  */
 import type { PlateLoop } from '../app/protocol';
 import { depthName, type DxfLoop, type DxfText, dxfSteps, type P2, type Seg, slotLayer, wide } from './dxf';
-import type { NestPlan } from './nest';
+import type { NestPlan, NestSheet } from './nest';
 
 export interface NestWords {
   /** 줄마다의 이름(화면 언어로 옮긴 것) */
   names: readonly string[];
-  /** 원판 아래에 적는 글 */
-  sheet: (no: number, group: number) => string;
+  /** 원판 아래에 적는 글. scrap: 남은 토막이면 그 크기(569차) */
+  sheet: (no: number, group: number, scrap?: NestSheet['scrap']) => string;
 }
 
 const TURN = Math.PI / 2;
@@ -41,8 +41,8 @@ function under(l: PlateLoop, thick: number, unit: 'mm' | 'in'): string {
 export function* nestDxfSteps(plan: NestPlan, shapes: readonly (readonly PlateLoop[])[], sizes: readonly (readonly [number, number, number])[], unit: 'mm' | 'in', words: NestWords): Generator<void, string> {
   const [k, fine] = unit === 'in' ? [1 / 25.4, 1e5] : [1, 1e4];
   const put = (mm: number): number => Math.round(mm * k * fine) / fine;
-  // 묶음마다 원판이 다르면(566차) 칸은 가장 긴 것과 가장 넓은 것에 맞춘다
-  const [most, broad] = plan.groups.reduce(([l, w], { board: b }) => [Math.max(l, b.length), Math.max(w, b.width)], [0, 0]);
+  // 묶음마다 원판이 다르면(566차) 칸은 가장 긴 것과 가장 넓은 것에 맞춘다(토막도 — 569차)
+  const [most, broad] = plan.groups.flatMap((g) => g.sheets.map((s) => s.scrap ?? g.board)).reduce(([l, w], b) => [Math.max(l, b.length), Math.max(w, b.width)], [0, 0]);
   const least = unit === 'in' ? 0.125 * 25.4 : 3;
   // 원판 아래의 글 높이: 원판 긴 쪽의 1/60(3~40 mm)
   const h = Math.min(40, Math.max(least, Math.max(most, broad) / 60));
@@ -53,14 +53,15 @@ export function* nestDxfSteps(plan: NestPlan, shapes: readonly (readonly PlateLo
   const texts: DxfText[] = [];
   let no = 0;
   let seen = 0;
-  for (const [g, { sheets, over, board: { length: L, width: W } }] of plan.groups.entries())
-    for (const { pieces } of sheets) {
+  for (const [g, { sheets, over, board }] of plan.groups.entries())
+    for (const { pieces, scrap } of sheets) {
+      const { length: L, width: W } = scrap ?? board;
       // 첫 줄이 맨 위, 글은 원판 아래
       const [left, base] = [(no % across) * cell[0], (down - 1 - Math.floor(no / across)) * cell[1] + 3 * h];
       const corner: P2[] = [[left, base], [left + L, base], [left + L, base + W], [left, base + W]];
       const edge = corner.map(([x, y]): P2 => [put(x), put(y)]);
-      loops.push({ layer: 'SHEET', segs: edge.map((a, i) => ({ kind: 'line', a, b: edge[(i + 1) % 4]! })) });
-      const said = words.sheet(++no, g);
+      loops.push({ layer: scrap ? 'SCRAP' : 'SHEET', segs: edge.map((a, i) => ({ kind: 'line', a, b: edge[(i + 1) % 4]! })) });
+      const said = words.sheet(++no, g, scrap);
       texts.push({ at: [put(left), put(base - 1.8 * h)], h: put(Math.min(h, Math.max(least, L / wide(said)))), text: said });
       for (const { row, x, y, dx, dy, turned } of pieces) {
         const at: P2 = [put(left + x), put(base + y)];

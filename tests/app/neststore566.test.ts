@@ -14,7 +14,7 @@ const store = (raw?: unknown): Storage & { m: Map<string, string> } => {
   return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } as unknown as Storage & { m: Map<string, string> };
 };
 const typed = (length: string, width: string, kerf: string, trim: string): NestValues['typed'] => ({ length, width, kerf, trim });
-const own = (length: string, width = '', turn: OwnBoard['turn'] = ''): OwnBoard => ({ length, width, turn });
+const own = (length: string, width = '', turn: OwnBoard['turn'] = '', kerf = '', trim = ''): OwnBoard => ({ length, width, turn, kerf, trim });
 const FIRST = { typed: NEST_FIRST.mm, turn: false, lots: new Map() };
 
 describe('566차: 배치 값 기억하기', () => {
@@ -33,6 +33,18 @@ describe('566차: 배치 값 기억하기', () => {
     expect([...loadNest(s, 'mm', false).lots]).toEqual([[c, own('', '', '1')]]);
     expect(loadNest(s, 'in', false).typed).toEqual(typed('8\'', '48', '5/32', '1/4'));
     expect(JSON.parse(s.m.get(NEST_KEY)!)).toMatchObject({ v: 1, later: { a: 1 }, mm: { future: 7 } });
+  });
+  it('569차 묶음의 톱날 폭과 가장자리 여유: 비워 둔 것은 전과 같은 꼴로 적고, 앞 판이 적은 것도 읽는다', () => {
+    const s = store();
+    const [a, b, c] = ['a', 'b', 'c'].map(lotMark) as [string, string, string];
+    const lots = new Map([[a, own('2500', '', '0')], [b, own('', '', '', '3.2')], [c, own('', '1250', '', '0', '1/2 in')]]);
+    saveNest(s, 'mm', false, { ...FIRST, lots });
+    expect([...loadNest(s, 'mm', false).lots]).toEqual([...lots]);
+    // 568차까지의 판은 앞의 네 칸만 읽는다
+    expect((JSON.parse(s.m.get(NEST_KEY)!) as { mm: { l: unknown[][] } }).mm.l).toEqual([[a, '2500', '', '0'], [b, '', '', '', '3.2', ''], [c, '', '1250', '', '0', '1/2 in']]);
+    // 그 칸이 깨졌으면 그 묶음을 버린다(톱날 폭과 여유는 0이어도 되고, 길이와 폭은 안 된다)
+    const at = (...x: unknown[]): unknown => loadNest(store({ v: 1, mm: { l: [[a, ...x]] } }), 'mm', false).lots.get(a);
+    expect([at('2500', '', '', 'x', ''), at('2500', '', '', '', '-1'), at('2500', '', '', 3, ''), at('0', '', '', '3', ''), at('2500', '', ''), at('', '', '', '', '')]).toEqual([undefined, undefined, undefined, undefined, own('2500'), undefined]);
   });
   it('묶음은 새로 쓴 것부터 100개까지만 둔다', () => {
     const s = store();

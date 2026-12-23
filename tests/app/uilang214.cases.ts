@@ -256,9 +256,16 @@ function fakeViewer(a: Inner): FakeView {
 /** 요소 꼴 이름(태그 + 클래스) */
 const tag = (el: Element): string => el.localName + [...el.classList].map((c) => `.${c}`).join('');
 
-/** 한글이 든 자리: 「요소: 글」·「요소@속성: 값」(파일 글 칸 안이면 앞에 「[파일 칸] 」). 언어 메뉴(원어 이름)는 뺀다 */
+/**
+ * 한글이 든 자리: 「요소: 글」·「요소@속성: 값」(파일 글 칸 안이면 앞에 「[파일 칸] 」). 언어 메뉴(원어 이름)는 뺀다.
+ * 569차(시간만 — 결과 그대로): 언어 메뉴를 뺀 HTML 글에 한글이 하나도 없으면 요소를 훑지 않는다(글 마디와 속성이 모두 그 글에 든다). 전에는 화면 150여 개마다
+ * 모든 요소에 closest 둘과 getAttribute 여섯을 불러 이 두 파일 시간의 3할이었다
+ */
 function hangulSpots(root: Element): string[] {
   const out: string[] = [];
+  let html = root.outerHTML;
+  for (const el of root.querySelectorAll('.language-control, .language-list')) html = html.replace(el.outerHTML, '');
+  if (!HANGUL.test(html)) return out;
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (el.closest('.language-control, .language-list, script, style')) continue;
     const mark = el.closest(FILE_CELLS) ? '[파일 칸] ' : '';
@@ -273,7 +280,8 @@ function hangulSpots(root: Element): string[] {
 
 /**
  * 번역층·다시 그리기를 기다린다(CI 14차 마무리, 225차 — 공용 규칙 13번·223차 i18n-collide174 tick 꼴: setTimeout(0) k번 → 조건과 마감 시간):
- * DOM이 매크로 작업 k 차례 잇달아 조용할 때까지(MutationObserver — 앞 k번보다 짧지 않다), 마감 5초
+ * DOM이 매크로 작업 k 차례 잇달아 조용할 때까지(MutationObserver — 앞 k번보다 짧지 않다), 마감 5초.
+ * 569차(시간만): 한 번 걸러 setImmediate로 — setTimeout(0)은 1 ms 넘게 쉬고 이 기다림이 언어마다 200번쯤이다. 앱이 0 ms 시계 안에서 또 거는 0 ms 시계까지는 기다린다
  */
 const tick = async (k = 4): Promise<void> => {
   let changed = false;
@@ -284,7 +292,7 @@ const tick = async (k = 4): Promise<void> => {
   try {
     for (let quiet = 0, end = Date.now() + 5_000; quiet < k && Date.now() < end; ) {
       changed = false;
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise<void>((r) => void (quiet % 2 ? setImmediate(r) : setTimeout(r, 0)));
       quiet = changed ? 0 : quiet + 1;
     }
   } finally {
@@ -294,7 +302,7 @@ const tick = async (k = 4): Promise<void> => {
 /** 처음 그릴 때 받는 조각(정보 탭·속성 사전 칸)을 시간으로 기다린다 */
 const until = async (ok: () => boolean, ms = 5000): Promise<void> => {
   const t0 = Date.now();
-  while (!ok() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 10));
+  while (!ok() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 0));
   await tick();
 };
 

@@ -272,6 +272,36 @@ export function domino(size: V, at: number, z: number, len: number, tall: number
   return { ...e, edge: (x, y) => { const arc = id.get([x, y].sort((p, q) => p - q).join()); return arc === undefined ? {} : { arc }; }, arcs: Array.from({ length: 4 }, () => ({ center: [0, 0, 0] as V, normal: [0, 1, 0] as V, xaxis: [1, 0, 0] as V, start: 0, end: 1 })) };
 }
 
+/**
+ * 569차: 네모 판의 아래쪽 변(y = 0)에 왼쪽 끝에서 들어와 멈춘 홈을 판다. len: 왼쪽 끝에서 홈의 끝까지, z·tall: 두께 방향의 자리와 폭, n: 반원의 토막 수.
+ * end: 반원 대신 홈의 끝을 이루는 점들(끝에서 물러난 거리, 홈의 아래에서 잰 높이 — 아래 벽에서 위 벽으로), lean: 바닥 쪽 끝을 더 물린다, blind: 왼쪽 끝을 이만큼 막는다
+ */
+export function halfslot([w, d, h]: V, len: number, z: number, tall: number, depth: number, o: { n?: number; arcs?: boolean; end?: P2[]; lean?: number; digits?: number; blind?: number } = {}): Ents {
+  const { n = 12, blind = 0 } = o;
+  const r = tall / 2;
+  const pts: V[] = [];
+  const at = (x: number, y: number, v: number): number => pts.push([x, y, v].map((c) => (o.digits === undefined ? c / 25.4 : +(c / 25.4).toFixed(o.digits))) as V) - 1;
+  const tip = o.end ?? Array.from({ length: n + 1 }, (_, k): P2 => [r - r * Math.sin((Math.PI * k) / n), r - r * Math.cos((Math.PI * k) / n)]);
+  /** 홈의 윤곽: 왼쪽 아래 → 둥근 끝 → 왼쪽 위 */
+  const ring = (y: number, lean: number): number[] => [at(blind, y, z), ...tip.map(([x, v]) => at(len - x - lean, y, z + v)), at(blind, y, z + tall)];
+  const [a, b] = [ring(0, 0), ring(depth, o.lean ?? 0)];
+  const m = a.length;
+  const box = [0, h].map((v) => ([[0, 0], [w, 0], [w, d], [0, d]] as P2[]).map(([x, y]) => at(x, y, v)));
+  const [lo, hi] = box as [number[], number[]];
+  const faces: number[][][] = [
+    [[...lo].reverse()], [hi], [[lo[1]!, lo[2]!, hi[2]!, hi[1]!]], [[lo[2]!, lo[3]!, hi[3]!, hi[2]!]],
+    blind ? [[lo[0]!, lo[1]!, hi[1]!, hi[0]!], [...a].reverse()] : [[lo[0]!, lo[1]!, hi[1]!, hi[0]!, ...[...a].reverse()]],
+    blind ? [[lo[0]!, hi[0]!, hi[3]!, lo[3]!]] : [[lo[0]!, a[0]!, b[0]!, b[m - 1]!, a[m - 1]!, hi[0]!, hi[3]!, lo[3]!]],
+    [b],
+    ...a.slice(blind ? 0 : 1).map((_, k) => { const [i, j] = blind ? [k, (k + 1) % m] : [k, k + 1]; return [[a[i]!, a[j]!, b[j]!, b[i]!]]; }),
+  ];
+  const e: Ents = { pts, faces: faces.map((loops): FaceSpec => ({ loops })), edge: () => ({}) };
+  if (!o.arcs) return e;
+  const id = new Map<string, number>();
+  [a, b].forEach((l, j) => l.slice(1, -2).forEach((v, k) => id.set([v, l[k + 2]!].sort((x, y) => x - y).join(), j)));
+  return { ...e, edge: (x, y) => { const arc = id.get([x, y].sort((p, q) => p - q).join()); return arc === undefined ? {} : { arc }; }, arcs: Array.from({ length: 2 }, () => ({ center: [0, 0, 0] as V, normal: [0, 1, 0] as V, xaxis: [1, 0, 0] as V, start: 0, end: 1 })) };
+}
+
 /** 567차: 앞쪽 변(y = 0)에서 뒤쪽으로 난 둥근 구멍(s = 0)이나 끝이 둥근 홈(두 반원의 가운데까지의 반 길이 s). 벽은 y0에서 y1까지, 원은 토막 n개의 다각형 */
 export interface Tube {
   cx: number;
@@ -298,7 +328,7 @@ export function span(t: Tube, x: number): P2 {
 }
 /**
  * 567차: 네모 판에서 상자와 구멍을 함께 파낸 닫힌 입체(리드의 견줌 시험에서 옮김 — 앱의 셈을 쓰지 않는다). 칸은 x 띠 × y 띠 × 높이 차례이고, 띠 안에서는 구멍의 벽이 평면이다.
- * 채운 칸과 빈 칸 사이의 면 가운데 같은 평면으로 이어진 것을 한 면으로 모은다. lines: 그 자리(축 0·1과 좌표)의 선에서는 면을 나눠 둔다
+ * 구멍이 판의 왼쪽이나 오른쪽 끝을 넘어가면 판 안의 몫만 판다(569차: 한쪽 끝만 둥근 홈). 채운 칸과 빈 칸 사이의 면 가운데 같은 평면으로 이어진 것을 한 면으로 모은다. lines: 그 자리(축 0·1과 좌표)의 선에서는 면을 나눠 둔다
  */
 export function bored([w, d, h]: V, tubes: readonly Tube[], boxes: readonly Bite[], o: { lines?: readonly [0 | 1, number][]; digits?: number } = {}): Ents {
   const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -309,6 +339,7 @@ export function bored([w, d, h]: V, tubes: readonly Tube[], boxes: readonly Bite
   const uniq = (l: number[]): number[] => l.sort((a, b) => a - b).filter((v, k, m) => !k || v - m[k - 1]! > 1e-7);
   const floors = uniq([0, h, ...boxes.flatMap((b) => [b[2], b[5]])]);
   let xs = uniq([0, w, ...boxes.flatMap((b) => [b[0], b[3]]), ...tubes.flatMap((t) => Array.from({ length: (t.n ?? 24) / 4 + 1 }, (_, k) => [-1, 1].map((g) => t.cx + g * (t.s + t.r * Math.sin((2 * Math.PI * k) / (t.n ?? 24))))).flat())]);
+  xs = xs.filter((x) => x >= 0 && x <= w);
   // 벽이 바닥의 높이를 지나는 데에서도 띠를 나눈다
   const extra: number[] = [];
   for (let i = 1; i < xs.length; i++)
@@ -408,4 +439,104 @@ export function closest(e: Ents): number {
   let least = Infinity;
   for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length && p[j]![0] - p[i]![0] < least; j++) least = Math.min(least, Math.hypot(p[j]![0] - p[i]![0], p[j]![1] - p[i]![1], p[j]![2] - p[i]![2]));
   return least;
+}
+
+/** 569차: 아래쪽 변에 네 갈래(네모 홈·한쪽 끝만 둥근 홈·두 끝이 둥근 홈·둥근 구멍)를 섞어 판 판과 손셈한 답 */
+export interface Mixed {
+  size: V;
+  ents: Ents;
+  /** 돌리고 뒤집은 놓임(거울이면 반대 넷)마다의 답. 어느 쪽을 앞면으로 볼지는 앱의 몫이라 그 가운데 하나와 같으면 된다. hurt: 넓은 면의 홈이 뚫고 지나 모양이 온전하지 않은 것 — 뚫리기 전의 값과, 넓은 면의 홈까지의 깊이인 값(홈이 끊어 놓았으면 그 너머는 있다고만 적는다) */
+  want: (mirror: boolean) => { whole: string[]; hurt: string[][] }[];
+  kinds: string[];
+  hurt: number;
+}
+/** 적은 것(got)이 답과 같은가. 뚫린 것은 적지 않아도 되지만 적었으면 뚫리기 전이나 홈에서 끝난 값이어야 한다 */
+export const mixedAgrees = (got: readonly string[], want: ReturnType<Mixed['want']>): boolean =>
+  want.some(({ whole, hurt }) => {
+    const rest = [...got];
+    const take = (s: string): boolean => { const k = rest.indexOf(s); if (k >= 0) rest.splice(k, 1); return k >= 0; };
+    return whole.every(take) && rest.length <= hurt.length && rest.every((s) => hurt.some((l) => l.includes(s)));
+  });
+interface Cut { kind: '네모' | '한끝' | '두끝' | '구멍'; box: Bite }
+/** 적는 꼴: 갈래 · 변 · 끝에서 · 앞면에서 · 길이 × 폭 × 깊이 · 트인 끝(둥근 구멍은 가운데와 지름) */
+export const cutText = (kind: string, side: number, at: number, z: number, dims: readonly number[], open = 0): string => {
+  const f = (v: number): string => String(+v.toFixed(1) || 0);
+  return `${kind} ${'왼오위아'[side]} ${f(at)} ${f(z)} ${dims.map(f).join('×')}${open || ''}`;
+};
+/** r: 0~1 난수. 겹치거나 가까운 것은 넣지 않는다 */
+export function mixedBoard(r: () => number): Mixed {
+  const int = (a: number, b: number): number => a + Math.floor(r() * (b - a + 1));
+  const size: V = [int(200, 600), int(150, 420), [18, 25, 38, 60][int(0, 3)]!];
+  const [w, d, h] = size;
+  const cuts: Cut[] = [];
+  const tubes: Tube[] = [];
+  const boxes: Bite[] = [];
+  const near = (a: Bite, b: Bite): boolean => [0, 1, 2].every((k) => a[k]! < b[k + 3]! + 1.5 && b[k]! < a[k + 3]! + 1.5);
+  for (let k = int(3, 9); k > 0; k--) {
+    const kind = (['한끝', '한끝', '한끝', '네모', '두끝', '구멍'] as const)[int(0, 5)]!;
+    const rad = int(4, Math.min(16, h - 4)) / 2;
+    const cz = int(2 * (rad + 1), 2 * (h - rad - 1)) / 2;
+    const deep = int(4, 70);
+    const n = 4 * int(6, 24);
+    const right = r() < 0.5;
+    const x = int(3, w - 60);
+    let [x0, x1] = [x, x + 2 * rad];
+    if (kind === '한끝') [x0, x1] = [0, 2 * rad + int(1, 80)];
+    else if (kind === '두끝') x1 = x + 2 * rad + int(1, 40);
+    else if (kind === '네모') [x0, x1] = r() < 0.5 ? [0, int(6, 90)] : [x, x + int(4, 50)];
+    if (x0 === 0 && right) [x0, x1] = [w - x1, w];
+    const box: Bite = [x0, 0, cz - rad, x1, deep, cz + rad];
+    // 모퉁이의 네모 홈은 긴 쪽이 홈이 난 변이라 길이와 깊이가 같으면 답이 둘이다
+    if (x1 > w - 2 && x1 < w || cuts.some((c) => near(c.box, box)) || (kind === '네모' && Math.abs(x1 - x0 - deep) < 1)) continue;
+    cuts.push({ kind, box });
+    if (kind === '네모') boxes.push(box);
+    else {
+      const [a, b] = kind === '한끝' ? (x0 === 0 ? [-20, x1 - rad] : [x0 + rad, w + 20]) : [x0 + rad, x1 - rad];
+      tubes.push({ cx: (a + b) / 2, s: (b - a) / 2, cz, r: rad, y0: 0, y1: deep, n });
+    }
+  }
+  const hurt: Cut[][] = [];
+  // 넓은 면에서 판 홈이 옆면의 것을 뚫거나 그 위를 지난다
+  if (cuts.length && r() < 0.4) {
+    const by = cuts[int(0, cuts.length - 1)]!.box;
+    const x = Math.max(3, Math.min(w - 45, by[0] + int(-8, 40))) + 0.25;
+    const y = int(3, 40) + 0.25;
+    const over: Bite = [x, y, h - int(2, h - 4), x + int(6, 40), y + int(10, 60), h];
+    const hit = (b: Bite, by: number): boolean => [0, 1, 2].every((k) => over[k]! < b[k + 3]! + by && b[k]! < over[k + 3]! + by);
+    if (cuts.every((c) => hit(c.box, 0) === hit(c.box, 1.5))) {
+      boxes.push(over);
+      for (let k = cuts.length - 1; k >= 0; k--) if (hit(cuts[k]!.box, 0)) {
+        const [cut] = cuts.splice(k, 1) as [Cut];
+        hurt.push([cut, { ...cut, box: [...cut.box.slice(0, 4), over[1], cut.box[5]] as Bite }]);
+      }
+    }
+  }
+  const digits = r() < 0.4 && tubes.every((t) => t.n! < 80 && t.r > 2.5) ? { digits: 4 } : {};
+  const lines = r() < 0.4 ? Array.from({ length: int(1, 3) }, (): [0 | 1, number] => (r() < 0.6 ? [0, int(1, w - 1)] : [1, int(1, 60)])) : [];
+  const ents = bored(size, tubes, boxes, { lines, ...digits });
+  const place = (p: V, turn: number): V => [(turn & 1 ? w - p[0] : p[0]), (turn & 2 ? d - p[1] : p[1]), (turn & 4 ? h - p[2] : p[2])];
+  const tell = ({ kind, box }: Cut, turn: number): string => {
+    let [a, b] = [place([box[0], box[1], box[2]], turn), place([box[3], box[4], box[5]], turn)];
+    [a, b] = [a.map((v, k) => Math.min(v, b[k]!)) as V, a.map((v, k) => Math.max(v, b[k]!)) as V];
+    // 긴 쪽을 가로로: 폭이 더 길면 반시계로 90° 돌린다
+    const [L, W] = w >= d ? [w, d] : [d, w];
+    let from = turn & 2 ? 2 : 3;
+    if (w < d) {
+      [a, b] = [[d - b[1], a[0], a[2]], [d - a[1], b[0], b[2]]];
+      from = from === 3 ? 1 : 0;
+    }
+    // 모퉁이의 네모 홈
+    const ends = [a[0] < 1e-6, b[0] > L - 1e-6, b[1] > W - 1e-6, a[1] < 1e-6];
+    if (kind === '네모') {
+      const mine = [0, 1, 2, 3].filter((k) => ends[k]);
+      const long = (k: number): number => (k < 2 ? b[1] - a[1] : b[0] - a[0]);
+      from = mine.sort((x, y) => long(y) - long(x))[0]!;
+    }
+    const u = from < 2 ? 1 : 0;
+    const [lo, hi] = from < 2 ? [ends[3], ends[2]] : [ends[0], ends[1]];
+    const deep = b[1 - u]! - a[1 - u]!;
+    if (kind === '구멍') return cutText(kind, from, (a[u]! + b[u]!) / 2, h - (a[2] + b[2]) / 2, [b[2] - a[2], deep]);
+    return cutText(kind, from, lo ? 0 : a[u]!, h - b[2], [b[u]! - a[u]!, b[2] - a[2], deep], (lo ? 1 : 0) + (hi ? 2 : 0));
+  };
+  return { size, ents, kinds: cuts.map((c) => c.kind), hurt: hurt.length, want: (mirror) => [0, 1, 2, 3, 4, 5, 6, 7].filter((t) => ([1, 2, 4].filter((b) => t & b).length % 2 === 1) === mirror).map((t) => ({ whole: cuts.map((c) => tell(c, t)), hurt: hurt.map((l) => l.map((c) => tell(c, t))) })) };
 }

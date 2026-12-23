@@ -96,8 +96,8 @@ const FIELD: Record<number, Row> = {
   28: { what: '3D 파일 저장 원처럼 그려진 다각형', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const guessBox = h\('input', \{ type: 'checkbox' \}\);$/ },
   29: { what: '판 부품 탭 담을 것', kind: 'radio', shown: 'label 감쌈', a: '통과', code: /^\s*const radio = \(\): HTMLInputElement => h\('input', \{ type: 'radio', name: 'plates-scope' \}\);$/ },
   30: { what: '판 부품 탭 원처럼 그려진 다각형', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const check = \(\): HTMLInputElement => h\('input', \{ type: 'checkbox' \}\);$/ },
-  // 565차: 재단 배치
-  31: { what: '재단 배치 원판 길이·폭·톱날 폭·가장자리 여유', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름 끝의 단위(mm·in)와 칸 안 처음 값', code: /^\s*const input = h\('input', \{ type: 'text', class: 'nest-input', / },
+  // 565차: 재단 배치(569차: 묶음마다의 톱날 폭·여유와 남은 토막의 길이·폭·장수도 같은 자리가 만든다 — 토막 줄은 이름이 있는 묶음)
+  31: { what: '재단 배치 원판 길이·폭·톱날 폭·가장자리 여유, 남은 토막 길이·폭·장수', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름 끝의 단위(mm·in)와 칸 안 처음 값', code: /^\s*const input = h\('input', \{ type: 'text', class: 'nest-input', / },
   32: { what: '재단 배치 90° 돌려도 됨', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const turn = h\('input', \{ type: 'checkbox' \}\);$/ },
   // 566차: 묶음마다의 원판 — 길이·폭은 31번 자리가 함께 만든다(묶음 이름은 legend)
   33: { what: '재단 배치 묶음의 90° 돌리기', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const turn = h\('select', \{ class: 'nest-input', / },
@@ -219,10 +219,10 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     expect(body(ou, `const input = h('input', {`)).not.toMatch(/placeholder|aria-label/);
     // 자리 글: 칸에 다는 곳 0 — src에 남은 글은 번역층이 옮기는 속성 목록 둘뿐(스타일 ::placeholder 규칙은 566차 재단 배치 칸 하나)
     const ph = Object.fromEntries(files.map((f) => [f, read(f).match(/placeholder/g)?.length ?? 0] as const).filter(([, n]) => n > 0));
-    // 566차: 재단 배치 묶음의 칸(31번) — 이름은 감싼 label이 보이고, 자리 글은 비워 두면 따를 위 칸의 값(뜻은 위의 안내 글이 말함). 위 칸을 고치면 함께 바뀐다
-    expect(ph).toEqual({ 'app/i18n.ts': 2, 'app/nestview.ts': 2, 'app/styles.css': 1 });
+    // 566차: 재단 배치 묶음의 칸(31번) — 이름은 감싼 label이 보이고, 자리 글은 비워 두면 따를 위 칸의 값(뜻은 위의 안내 글이 말함). 위 칸을 고치면 함께 바뀐다. 569차: 남은 토막의 칸에는 자리 글이 없다(null)
+    expect(ph).toEqual({ 'app/i18n.ts': 2, 'app/nestview.ts': 4, 'app/styles.css': 1 });
     const nest = read('app/nestview.ts');
-    expect([nest.includes('placeholder: lot === undefined ? null : this.typed[f],'), nest.includes("return h('label', { class: 'nest-field' }, h('span', {}, label(f, this.unit)), input);"), nest.includes('x.placeholder = v;')]).toEqual([true, true, true]);
+    expect([nest.includes('label(f, this.unit), lot === undefined ? null : this.typed[f], value, set);'), nest.includes("return h('label', { class: 'nest-field' }, h('span', {}, name), input);"), nest.includes('x.placeholder = v;')]).toEqual([true, true, true]);
     // (다) 꼭 넣어야 하는 칸: 없음
     expect(files.filter((f) => /\brequired\b|aria-required/.test(read(f)))).toEqual([]);
   });

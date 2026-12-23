@@ -191,8 +191,8 @@ export interface PlateSlot {
   open?: 1 | 2 | 3;
   /** 맞은편 옆면까지 뚫렸다 */
   through?: true;
-  /** 567차: 두 끝이 반원이다(도미노·긴 구멍). 길이는 둥근 끝에서 끝까지 */
-  round?: true;
+  /** 567차: 두 끝이 반원이다(도미노·긴 구멍). 길이는 둥근 끝에서 끝까지. end(569차): 한쪽은 트이고(open) 다른 끝만 반원이다. 길이는 트인 끝에서 둥근 끝까지 */
+  round?: true | 'end';
 }
 /** 563차: 같은 판 부품 한 줄. 치수는 길이·폭·두께(mm) */
 export interface PlateRow {
@@ -236,11 +236,11 @@ export interface PlateList {
   size: [number, number];
   unit: 'mm' | 'in';
 }
-/** 565차: 판 부품 한 줄의 윤곽 하나(파일 단위, 두른 네모의 왼쪽 아래가 0, 0). deep: 옆면 구멍이면 앞면에서 가운데까지, 옆면 홈(566차)이면 앞면에서 홈까지이고 tall은 홈의 폭, round(567차)는 두 끝이 둥근 홈 */
+/** 565차: 판 부품 한 줄의 윤곽 하나(파일 단위, 두른 네모의 왼쪽 아래가 0, 0). deep: 옆면 구멍이면 앞면에서 가운데까지, 옆면 홈(566차)이면 앞면에서 홈까지이고 tall은 홈의 폭, round(567차)는 끝이 둥근 홈(end: 569차 한쪽 끝만) */
 export interface PlateLoop extends DxfLoop {
   deep?: number;
   tall?: number;
-  round?: true;
+  round?: true | 'end';
 }
 /** 562차: 윤곽을 낼 면과 보는 쪽 */
 export interface OutlineAsk {
