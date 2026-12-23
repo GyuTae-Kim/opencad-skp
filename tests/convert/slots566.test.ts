@@ -141,7 +141,7 @@ describe('566차: 옆면 홈으로 적지 않는 것', () => {
     ] as [string, Bite[]][])
       expect([what, one(carved([500, 300, 18], bites))]).toEqual([what, [[], true]]);
   });
-  it('비스듬한 끝으로 트인 홈, 벽이 기운 홈, 끝이 둥근 홈도 있다고만 적는다', () => {
+  it('비스듬한 끝으로 트인 홈과 벽이 기운 홈도 있다고만 적고, 끝이 둥근 홈은 길이·폭·깊이를 적는다(567차)', () => {
     // 옆으로 기울인 판(평행사변형): 아래쪽 변의 홈은 두 끝이 비스듬하다
     expect(one(carved([500, 300, 18], [base], { turn: ([x, y, z]) => [x + 0.3 * y, y, z] }))).toEqual([[], true]);
     // 바닥 쪽으로 좁아지는 홈: 아래 벽만 안쪽 끝을 1.5 mm 올린다
@@ -157,7 +157,7 @@ describe('566차: 옆면 홈으로 적지 않는 것', () => {
     e.faces!.find((f) => f.loops[0]!.every((v) => Math.abs(e.pts![v]![1]) < 1e-9))!.loops.push([...a].reverse());
     a.forEach((v, k) => e.faces!.push({ loops: [[v, a[(k + 1) % 26]!, b[(k + 1) % 26]!, b[k]!]] }));
     e.faces!.push({ loops: [b] });
-    expect(one(e)).toEqual([[], true]);
+    expect(one(e)).toEqual([['아500 236 5 28×8×20'], undefined]);
   });
   it('모르는 홈과 함께 있으면 아는 것은 적고 나머지가 있다고 알린다', () => {
     expect(one(carved([500, 300, 18], [base, [100, 292, 4, 200, 300, 9], [120, 280, 5, 130, 292, 8]]))).toEqual([['아500 0 8 500×4×8 끝까지'], true]);

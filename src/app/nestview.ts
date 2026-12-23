@@ -5,6 +5,7 @@
  * - 원판 크기·톱날 폭·가장자리 여유의 처음 값은 흔한 크기로 정해 둔 것이다(미터 모형 2440 × 1220 · 4 · 10 mm, 피트·인치 모형 96 × 48 · 1/8 · 1/4 in). 단위를 붙여 칠 수 있다
  * - 566차: 묶음(두께·재질)이 둘 이상이면 「묶음마다 다른 원판」을 펴서 그 묶음의 원판 길이·폭과 돌려도 되는지를 따로 정한다. 비워 둔 칸은 위의 값을 따른다.
  *   따로 정한 것이 있을 때만 원판 크기를 묶음·원판의 글, CSV의 끝 칸, DXF의 원판 글에 적는다. 배치에 쓴 값은 이 브라우저에 기억한다(neststore.ts)
+ * - 567차: 「처음 값으로」는 칸과 이 파일의 묶음에 준 원판을 비우고 앞 배치를 거둔다. 기억한 값은 배치할 때 바뀐다(배치에 쓴 값만 기억하는 규칙 그대로)
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
 import { nestLots, nestSteps, usable, type NestBoard, type NestLot, type NestPlan, type NestSetup, type NestSheet } from '../convert/nest';
@@ -18,7 +19,7 @@ import { fileText as F, isAppName, joinMixed, mix, nameText, type Mixed } from '
 import { fmtCount, fmtNum, formatBytes } from './format';
 import { mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
-import { loadNest, lotMark, NEST_FIELDS as FIELDS, nestLength, saveNest, type NestField as Field, type OwnBoard } from './neststore';
+import { loadNest, lotMark, NEST_FIELDS as FIELDS, NEST_FIRST, nestLength, saveNest, type NestField as Field, type OwnBoard } from './neststore';
 import { groupSection, hint } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import type { PlateList, PlateLoop, PlateRow } from './protocol';
@@ -115,6 +116,8 @@ export class NestView {
   /** 도는 일(멈추면 바뀐다) */
   private job: object | null = null;
   private failed = false;
+  /** 567차: 처음 값으로 되돌린 뒤 아직 배치하지 않았다 */
+  private cleared = false;
   private shown = SHEETS;
   private leftShown = LEFT;
   private said: Mixed[] = [];
@@ -143,8 +146,20 @@ export class NestView {
     for (const { key } of this.lots) if (!this.own.has(key)) this.own.set(key, { ...(this.saved.lots.get(lotMark(key)) ?? { length: '', width: '', turn: '' }) });
     this.lotsShown = LOTS;
     this.plan = null;
-    this.failed = false;
+    this.failed = this.cleared = false;
     this.said = [];
+  }
+
+  /** 567차: 모두의 칸과 이 파일의 묶음을 처음 값으로. 기억한 값은 배치할 때 바뀐다 */
+  private reset(): void {
+    Object.assign(this.typed, NEST_FIRST[this.unit]);
+    this.turn = false;
+    for (const { key } of this.lots) this.own.set(key, { length: '', width: '', turn: '' });
+    this.plan = null;
+    this.failed = false;
+    this.cleared = true;
+    this.said = [];
+    this.host.show();
   }
 
   /** 도는 셈을 멈춘다 */
@@ -209,7 +224,7 @@ export class NestView {
     if ('why' in v) return this.refuse(form, v);
     saveNest(safeStorage(), this.unit, this.comma(), { typed: this.typed, turn: this.turn, lots: new Map(this.lots.map(({ key }) => [lotMark(key), this.own.get(key)!])) });
     this.plan = null;
-    this.failed = false;
+    this.failed = this.cleared = false;
     this.said = [];
     this.shown = SHEETS;
     this.leftShown = LEFT;
@@ -286,7 +301,9 @@ export class NestView {
         this.stop();
         this.host.show();
       });
-    form.append(h('div', { class: 'nest-fields' }, ...all), h('label', { class: 'prow opt' }, turn, h('span', { class: 'name' }, '부품을 90° 돌려도 됨(결이 없는 판)')), ...(this.split() ? [this.lotForm(box, busy)] : []), error, h('div', { class: 'file-acts' }, go));
+    const first = busy ? null : h('button', { class: 'mini-btn nest-first', type: 'button' }, '처음 값으로');
+    first?.addEventListener('click', () => this.reset());
+    form.append(h('div', { class: 'nest-fields' }, ...all), h('label', { class: 'prow opt' }, turn, h('span', { class: 'name' }, '부품을 90° 돌려도 됨(결이 없는 판)')), ...(this.split() ? [this.lotForm(box, busy)] : []), error, h('div', { class: 'file-acts' }, go, first));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!busy) void this.start(form);
@@ -294,6 +311,7 @@ export class NestView {
     const { plan } = this;
     const status = h('p', { class: 'cmp-status', role: 'status' });
     if (busy) status.textContent = plan ? '배치 DXF를 만드는 중…' : '원판에 앉히는 중…';
+    else if (this.cleared) status.textContent = '처음 값으로 되돌렸습니다. 배치하면 이 값을 기억합니다.';
     else if (this.failed) status.textContent = '배치하지 못했습니다. 값을 바꿔 다시 해 보세요.';
     else if (plan) status.textContent = plan.sheets ? `원판 ${fmtCount(plan.sheets)}장에 부품 ${fmtCount(plan.count)}개 · 쓴 넓이 ${fmtNum(100 * plan.share, 0)} %` : '원판에 앉힐 수 있는 부품이 없습니다.';
     this.body = h(

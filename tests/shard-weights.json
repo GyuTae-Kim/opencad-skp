@@ -333,6 +333,7 @@
   "tests/conditions353.test.ts": 9,
   "tests/container.test.ts": 23,
   "tests/convert/clearadd477.test.ts": 486,
+  "tests/convert/cover567.test.ts": 14500,
   "tests/convert/cut560.test.ts": 325,
   "tests/convert/glb558.test.ts": 420,
   "tests/convert/i18n.test.ts": 1071,

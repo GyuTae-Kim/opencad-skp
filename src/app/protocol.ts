@@ -191,6 +191,8 @@ export interface PlateSlot {
   open?: 1 | 2 | 3;
   /** 맞은편 옆면까지 뚫렸다 */
   through?: true;
+  /** 567차: 두 끝이 반원이다(도미노·긴 구멍). 길이는 둥근 끝에서 끝까지 */
+  round?: true;
 }
 /** 563차: 같은 판 부품 한 줄. 치수는 길이·폭·두께(mm) */
 export interface PlateRow {
@@ -212,10 +214,13 @@ export interface PlateRow {
   bores?: PlateBore[];
   /** 566차: 곧은 옆면에서 안으로 난 네모난 홈·구멍 */
   slots?: PlateSlot[];
-  /** 그 밖에 옆면에 난 구멍·홈이 있다(윤곽에 없다) */
+  /** 그 밖에 옆면에 난 구멍·홈이 있다(윤곽에 없다). hidden(567차): 그것이 모두 바깥 옆면에 닿지 않고 속에만 있다 */
   side?: boolean;
+  hidden?: boolean;
   /** 옆면이 비스듬하다(윤곽은 가장 바깥) */
   slope?: boolean;
+  /** 567차: 넓은 면에 비스듬히 깎인 데가 있다(V홈, 관통 구멍의 접시 자리 — 윤곽에 없다) */
+  tilt?: boolean;
   /** 거울로만 맞는 줄(0부터) */
   twin?: number;
 }
@@ -229,10 +234,11 @@ export interface PlateList {
   size: [number, number];
   unit: 'mm' | 'in';
 }
-/** 565차: 판 부품 한 줄의 윤곽 하나(파일 단위, 두른 네모의 왼쪽 아래가 0, 0). deep: 옆면 구멍이면 앞면에서 가운데까지, 옆면 홈(566차)이면 앞면에서 홈까지이고 tall은 홈의 폭 */
+/** 565차: 판 부품 한 줄의 윤곽 하나(파일 단위, 두른 네모의 왼쪽 아래가 0, 0). deep: 옆면 구멍이면 앞면에서 가운데까지, 옆면 홈(566차)이면 앞면에서 홈까지이고 tall은 홈의 폭, round(567차)는 두 끝이 둥근 홈 */
 export interface PlateLoop extends DxfLoop {
   deep?: number;
   tall?: number;
+  round?: true;
 }
 /** 562차: 윤곽을 낼 면과 보는 쪽 */
 export interface OutlineAsk {
