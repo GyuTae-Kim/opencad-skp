@@ -82,6 +82,15 @@ const RAW: Record<string, string> = {
   // 574차 옆면 재질의 변
   'edgeview.ts n(all)': '수 도우미 — fmtNum을 감싼 길이의 합(EdgeView.render n)',
   'edgeview.ts n(inner)': '수 도우미 — fmtNum을 감싼 구멍 둘레의 합(EdgeView.render n)',
+  // 575차 재단 크기
+  'edgeview.ts area(said.size)': '파일 글 — DXF의 부품 글(다른 DXF 글과 같은 num, 자릿수 묶음 없음)',
+  'edgeview.ts area(r.size)': '파일 글 — DXF의 부품 글(다른 DXF 글과 같은 num, 자릿수 묶음 없음)',
+  'labelview.ts size': '수 도우미 — fmtNum으로 적은 길이 × 폭 × 두께(labelTexts area)',
+  'labelview.ts area([...c.size, r.size[2]], 2)': '수 도우미 — fmtNum으로 적은 재단 길이 × 폭 × 두께(labelTexts area)',
+  'joinview.ts nameText(mat)': FILE_TEXT,
+  'nestview.ts said': '수 도우미 — fmtNum으로 적은 길이 × 폭(NestView.area n)',
+  "platesview.ts r.size.map(n).join(' × ')": '수 도우미 — fmtNum을 감싼 길이 × 폭 × 두께(plateDetails n)',
+  "platesview.ts [...cut.size, r.size[2]].map(fine).join(' × ')": '수 도우미 — fmtNum을 감싼 재단 길이 × 폭 × 두께(plateDetails fine)',
   'platetext.ts n(s.len)': '수 도우미 — 받은 n으로 적은 구간의 길이(rimSaid)',
   'platetext.ts n(inner)': '수 도우미 — 받은 n으로 적은 구멍 둘레(rimSaid)',
   'platetext.ts k': '수 도우미 — fmtCount로 적은 변의 수(rimSaid)',

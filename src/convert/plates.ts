@@ -37,7 +37,7 @@ import { areaOf, cached, dot, edgeKey, Faces, fileUnit, type Fit, fitCurve, type
 import { LOOSE, layPlates, plateNames } from './platelay';
 import { pieces, runTree, type V3 } from './remesh';
 import { convex, type Flap, uncovered } from './seen';
-import { ends, type Rim, rimRows, rimsOf, type Strip } from './rims';
+import { ends, type HoleRims, type Rim, rimRows, rimsOf, type Strip } from './rims';
 import { cavities } from './shells';
 import { shapeOf, type Slot, slotsOf } from './slots';
 
@@ -80,6 +80,8 @@ export interface Plate {
   /** 574차: 바깥 윤곽의 토막마다 옆면에 칠한 재질과, 둥글지 않은 관통 구멍의 둘레에 칠한 재질마다의 길이 */
   rims: Rim[];
   inner: [mat: number, len: number][];
+  /** 575차: inner의 구간들 */
+  holed?: HoleRims[];
   holes: number;
   depths: number[];
   rough: number;
@@ -812,9 +814,9 @@ class Board {
   }
 
   /** 574차: 옆면에 칠한 재질이 바깥 둘레의 어디에 있나와, 둥글지 않은 관통 구멍의 둘레에 칠한 길이 */
-  private trimmed(net: Net, all: Flat, turned: readonly Ring[], { wall, bevel, level, outside, z, flat3, place, frame, sign }: { wall: readonly number[]; bevel: readonly number[]; level: number; outside: (f: number) => number; z: (i: number) => number; flat3: (i: number) => P2; place: (p: P2) => P2; frame: Frame; sign: ReadonlyMap<number, number> }): Pick<Plate, 'rims' | 'inner'> {
+  private trimmed(net: Net, all: Flat, turned: readonly Ring[], { wall, bevel, level, outside, z, flat3, place, frame, sign }: { wall: readonly number[]; bevel: readonly number[]; level: number; outside: (f: number) => number; z: (i: number) => number; flat3: (i: number) => P2; place: (p: P2) => P2; frame: Frame; sign: ReadonlyMap<number, number> }): Pick<Plate, 'rims' | 'inner' | 'holed'> {
     const { faces } = this;
-    const out: Pick<Plate, 'rims' | 'inner'> = { rims: [], inner: [] };
+    const out: Pick<Plate, 'rims' | 'inner' | 'holed'> = { rims: [], inner: [] };
     if (![...wall, ...bevel].some(outside)) return out;
     const at = cached((i) => place(flat3(i)));
     const flat = (p: V3): P2 => place(frame.flat(p));
@@ -837,8 +839,12 @@ class Board {
       const ring = turned[i]!;
       if (ring.layer !== 'OUTLINE' && roundish(ring, level)) continue;
       const got = rimsOf(ring, loop.map((v) => place(all.q(v))), strips, level);
-      if (ring.layer === 'OUTLINE') out.rims = got;
-      else for (const { mat, from, to } of got) {
+      if (ring.layer === 'OUTLINE') {
+        out.rims = got;
+        continue;
+      }
+      if (got.length) (out.holed ??= []).push({ ring: i, rims: got });
+      for (const { mat, from, to } of got) {
         const x = out.inner.find(([m]) => m === mat);
         if (x) x[1] += to - from;
         else out.inner.push([mat, to - from]);

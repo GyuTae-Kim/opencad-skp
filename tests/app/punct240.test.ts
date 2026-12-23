@@ -177,7 +177,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 563차: 판 부품 목록 — 이름·재질·태그 잇기(파일 글), 크기(수), 세부(틀 열쇠), CSV 비고(조각마다 사전)
   'app/platesview.ts': [
     ["joinMixed(l.map((x) => [nameText(x)]), ', ');", 'file'],
-    ["[`${r.size.map(n).join(' × ')} ${unit}`],", 'num'],
+    // 575차: 두께를 넣었으면 마감 크기와 재단 크기(저마다 틀 열쇠)
+    ['...(cut ? [[`마감 ${r.size.map(n)', 'dict'],
     ['`홈 깊이 ${r.depths', 'dict'],
     [".filter(Boolean).map(uiText).join(' · ')", 'dict'],
     ['`실제 크기 ${w} × ${t} ${', 'dict'],
@@ -215,7 +216,12 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`옆면 재질 ${nameText(mat)}: ${p} → ${q}`', 'dict'],
   ],
   // 574차: 도면층과 재질(파일 글) 잇기
-  'app/edgeview.ts': [["layers.map(([mat, layer]): Mixed => [`${layer} = `, nameText(mat)]), ', ')}`", 'file']],
+  'app/edgeview.ts': [
+    ["layers.map(([mat, layer]): Mixed => [`${layer} = `, nameText(mat)]), ', ')}`", 'file'],
+    // 575차: DXF의 맨 위 글(재질은 파일 글, 두께는 수), DXF의 부품 글에 적는 길이 × 폭
+    ['return [...this.layers().map(([mat, layer]) => `${layer} = ', 'file'],
+    ['const area = (s: readonly number[]): string =>', 'num'],
+  ],
   // 572차: 두 판의 부품 견주기 — 구멍·홈의 크기와 달라진 것(틀 열쇠), 이름·재질 잇기(파일 글), 자리와 크기(수), CSV 칸(마디마다 사전)
   'app/versusview.ts': [
     ['깊이 ${deeper} ${unit} 옆면 구멍`', 'dict'],
@@ -246,6 +252,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 571차: 붙는 자리의 구멍 크기와 짝(틀 열쇠), CSV의 세부 칸(마디마다 사전), 이름표의 재질(파일 글)
   'app/joinview.ts': [
+    // 575차: 붙는 변의 엣지(재질은 파일 글, 틀 열쇠)
+    ['mix`붙는 변에 엣지 ${nameText(mat)}: ${put(', 'dict'],
     ['[`폭 ${n(m.d)}, 길이 ${n(m.len)} ${unit}`]', 'dict'],
     ["${fine(g[0]!.by![0])}, ${side('짧은 쪽', axes[1])}", 'dict'],
     ['${put(pieceName(l, g[0]!.a ? a : b))}에만 있음`', 'dict'],
@@ -255,10 +263,17 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['`두께 ${t}, 깊이 ${d}`', 'dict'],
     ['곳(${n(wide)} × ${n(thick)} ${unit}): 겹침', 'dict'],
   ],
-  'app/labelview.ts': [["r.mats.map(plain).join(' / ')", 'file']],
+  'app/labelview.ts': [
+    ["r.mats.map(plain).join(' / ')", 'file'],
+    // 575차: 이름표의 크기와 재단 크기
+    ['const area = (mm: readonly number[], digits: number): string =>', 'num'],
+  ],
   // 565차: 재단 배치 — 이름과 번호 잇기, CSV 칸, DXF 원판 글의 재질(파일 글)
   'app/nestview.ts': [
     ["text(r.names.map(plain).join(' / ')), String(count)", 'dict'],
+    // 575차: 배치 CSV의 엣지 칸(마디마다 사전), 배치 DXF에서 셈하지 못한 부품의 이름 뒤 「마감 크기」
+    ['const taped = rows.map((r) => (r.rims ? rimTexts(', 'dict'],
+    ['const words = { names: rows.map((r, i) => `${mixText(title(r))}', 'dict'],
     // 566차: 묶음의 이름(두께·재질), 접는 머리의 고친 수, DXF 원판 글의 크기
     ['return joinMixed([[`두께 ${this.len(g.thick)} ', 'dict'],
     ['head.textContent = n ? `묶음마다 다른 원판 · ${', 'dict'],
@@ -401,7 +416,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 572차 두 판의 부품 견주기: 사전 +17 · 수 +3 · 파일 글 +2
     // 573차 뾰족한 끝·접시 자리·V홈 등과 장부의 여유: 사전 +13
     // 574차 옆면 재질의 변과 CSV 칸, 엣지의 도면층: 사전 +4 · 파일 글 +1
-    expect(counts).toEqual({ dict: 124, same: 34, num: 24, file: 28, code: 22 });
+    // 575차 마감 크기와 재단 크기, 배치 CSV의 엣지 칸과 배치 DXF의 이름, 붙는 변의 엣지: 사전 +4 · 수 +1 · 파일 글 +1
+    expect(counts).toEqual({ dict: 128, same: 34, num: 25, file: 29, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -3827,6 +3827,14 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   vector-effect: non-scaling-stroke;
 }
 
+/* 575차: 엣지로 고른 변 */
+.nest-edge {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+}
+
 .nest-cut {
   fill: none;
   stroke: var(--text-dim);
@@ -4165,6 +4173,19 @@ button.def-cell {
 /* 옆면 재질의 줄(574차): 길이의 합은 이름 아래 줄에 */
 .edge-row small {
   display: block;
+}
+
+/* 575차: 다시 그리는 묶음의 자리(모양에는 없는 것과 같다)와, 고른 재질 아래의 테이프 두께 칸 */
+.plate-piece {
+  display: contents;
+}
+
+.edge-thick {
+  margin: 2px 2px 8px 26px;
+}
+
+.edge-thick > .nest-field {
+  max-width: 180px;
 }
 
 /* 단면 줄 이름(파일 글)도 말줄임 대신 줄을 바꾼다 — 줄 풀이(title)는 누를 때 할 일이라 잘린 이름을 다시 볼 곳이 없었다(241차 — WCAG 1.4.12, 다른 이름 줄은 풀이에 이름) */

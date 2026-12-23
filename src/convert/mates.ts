@@ -612,8 +612,30 @@ function boxed({ pads, pts }: Seat): { e: [V3, V3]; lo: P2; size: P2 } {
   return best!;
 }
 
+/** 575차: 자리(네 모퉁이)가 놓인 곧은 변에 칠한 재질. 변을 따라 겹친 데가 있는 것만. near: 자리가 그 변에서 떨어질 수 있는 거리 */
+function painted(x: Body, corners: readonly V3[], near: number, names: readonly string[]): string[] {
+  const { p, level } = x;
+  const at = corners.map((q) => x.local(q));
+  const { parts } = p.rings.find((r) => r.layer === 'OUTLINE')!;
+  const out = new Set<string>();
+  for (const { mat, part, from, to } of p.rims) {
+    const { a, b, round } = parts[part]!;
+    if (round) continue;
+    const l = gap(a, b);
+    const [dx, dy] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    if (at.some(([x, y]) => Math.abs((x - a[0]) * dy - (y - a[1]) * dx) > near + 2 * level)) continue;
+    let [low, high] = [Infinity, -Infinity];
+    for (const [x, y] of at) {
+      const s = (x - a[0]) * dx + (y - a[1]) * dy;
+      [low, high] = [Math.min(low, s), Math.max(high, s)];
+    }
+    if (Math.min(to, high) - Math.max(from, low) > 2 * level) out.add(names[mat] ?? '');
+  }
+  return [...out].filter(Boolean);
+}
+
 /** 두 판의 자리들 → 붙은 꼴과 구멍의 짝. 붙은 것이 아니면 null */
-function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: readonly PlateTenon[] = []): PlateJoin | null {
+function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: readonly PlateTenon[], names: readonly string[]): PlateJoin | null {
   const tol = Math.max(MATE_MM / mm, 4 * A.p.tol, 4 * B.p.tol);
   const wide = (0.98 * PAD_MM) / mm;
   const seats = all.map((s) => ({ s, ...boxed(s) })).filter(({ s, size }) => size[1] >= wide && s.area / size[0] >= wide);
@@ -690,6 +712,10 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: reado
   const { e, lo, size, s } = main;
   const rise = dot(s.n, s.pts[0]!);
   const corner = (x: number, y: number): V3 => scaled([0, 0, 0], [lo[0] + x * size[0], e[0]], [lo[1] + y * size[1], e[1]], [rise, s.n]);
+  const four = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+  const reach = Math.max(Math.abs(s.lo), Math.abs(s.hi));
+  const [first, second] = swap ? [B, A] : [A, B];
+  const mats = [kind === 'edge' || kind === 'ends' ? painted(first, four, reach, names) : [], kind === 'ends' ? painted(second, four, reach, names) : []] as const;
   const axis = (v: V3): string => ['X', 'Y', 'Z'].find((_, k) => Math.abs(v[k]!) > 0.99999) ?? '';
   return {
     kind,
@@ -697,17 +723,18 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: reado
     b: (swap ? A : B).at,
     size: [fine(size[0] * mm), fine(size[1] * mm)],
     axes: [axis(e[0]), axis(e[1])],
-    at: [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)].flat(),
+    at: four.flat(),
     ...(!touch.length && !bites.length ? { gap: fine(main.s.hi * mm) } : {}),
     ...(bites.length ? { bite: fine(-bites[0]!.s.lo * mm) } : {}),
     pairs,
     ...(plugs.length ? { tenons: plugs.map((x): PlateTenon => (swap ? { ...x, of: x.of === 'a' ? 'b' : 'a' } : x)) } : {}),
     ...(dim ? { dim: true } : {}),
+    ...(mats.some((l) => l.length) ? { rims: { ...(mats[0].length ? { a: mats[0] } : {}), ...(mats[1].length ? { b: mats[1] } : {}) } } : {}),
   };
 }
 
 /** 붙은 판의 짝과, 입구에 붙은 판이 없는 옆면 구멍 */
-export function matesOf({ pieces }: Pick<PlateSheet, 'pieces'>, mm: number): { joins: PlateJoin[]; lone: PlateLone[] } {
+export function matesOf({ pieces, paints }: Pick<PlateSheet, 'pieces' | 'paints'>, mm: number): { joins: PlateJoin[]; lone: PlateLone[] } {
   const bodies = pieces.flatMap((l, row) => l.map((p, nth) => new Body(p, [row, nth], mm)));
   const pads: { body: number; pad: Pad }[] = [];
   bodies.forEach(({ p }, body) => {
@@ -812,7 +839,7 @@ export function matesOf({ pieces }: Pick<PlateSheet, 'pieces'>, mm: number): { j
   }
   const joins: PlateJoin[] = [];
   for (const [key, seats] of [...found].sort((a, b) => a[0] - b[0])) {
-    const j = joined(bodies[Math.floor(key / bodies.length)]!, bodies[key % bodies.length]!, seats, mm, plugs.get(key));
+    const j = joined(bodies[Math.floor(key / bodies.length)]!, bodies[key % bodies.length]!, seats, mm, plugs.get(key) ?? [], paints);
     if (j) joins.push(j);
   }
   const lone = bodies.flatMap((b): PlateLone[] => {

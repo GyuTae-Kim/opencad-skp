@@ -13,10 +13,12 @@
  *   토막을 쓰지 않은 배치의 화면·CSV·DXF는 전과 같다
  * - 570차: 자르고 남는 토막(다시 쓸 만한 것만 — nest.ts OFFCUT)의 크기를 장마다 적고, 그림에는 빈 네모에 크기를, CSV에는 번호와 개수를 비운 줄을, DXF에는 도면층 LEFTOVER에 둔다.
  *   「남는 토막을 옮겨 적기」는 이 배치대로 자른 뒤의 토막(쓴 것은 빼고 새로 남는 것을 더한다)으로 「남은 토막부터 쓰기」의 칸을 고친다. 저절로 넣지는 않는다 — 같은 부품을 다시 배치하면 아직 없는 토막에 앉히게 된다
+ * - 575차: 엣지 테이프의 두께를 넣었으면(edgeview.ts) 재단 크기로 앉히고, 크기를 적는 곳마다 「재단」을 붙인다. 셈하지 못한 부품은 마감 크기로 앉히고 그렇다고 적으며, 배치 DXF에는 자르는 윤곽 없이 마감 윤곽(FINISH)만 둔다.
+ *   엣지로 고른 변은 배치도에 굵게, 배치 CSV의 끝 칸에 적는다. 두께가 바뀌면 앞 배치는 버린다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
 import { freshOf, nestLots, nestSteps, OFFCUT, offcutsOf, usable, type NestBoard, type NestLot, type NestPlan, type NestScrap, type NestSetup, type NestSheet } from '../convert/nest';
-import { nestDxfSteps } from '../convert/nestdxf';
+import { moved, nestDxfSteps } from '../convert/nestdxf';
 import { MESH_MIME } from '../convert/rules';
 import { safeStorage } from './backdrop';
 import type { SkpDoc } from './doc';
@@ -27,9 +29,11 @@ import { fmtCount, fmtNum, formatBytes } from './format';
 import { mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
 import { loadNest, lotMark, NEST_FIELDS as FIELDS, NEST_FIRST, nestLength, NO_BOARD, saveNest, type NestField as Field, type OwnBoard } from './neststore';
-import type { EdgeView } from './edgeview';
+import type { EdgeView, PlateCut } from './edgeview';
+import { outlinePath } from './labelview';
 import { groupSection, hint } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
+import { rimTexts } from './platetext';
 import type { PlateList, PlateLoop, PlateRow } from './protocol';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
@@ -57,8 +61,8 @@ const title = (r: PlateRow): Mixed => (r.names.length > 1 ? mix`${nameText(r.nam
 /** 이름 하나의 글(CSV·DXF) */
 const plain = (s: string): string => (isAppName(s) ? uiText(s) : s);
 
-/** 원판 한 장의 그림: 부품을 감싸는 네모와 번호, 끝까지 자르는 줄. rest(570차): 자르고 남는 토막과 그 크기의 글 */
-export function sheetSvg({ pieces, cuts, scrap }: NestSheet, length: number, width: number, rest: readonly { x: number; y: number; length: number; width: number; text: string }[] = []): string {
+/** 원판 한 장의 그림: 부품을 감싸는 네모와 번호, 끝까지 자르는 줄. rest(570차): 자르고 남는 토막과 그 크기의 글. bold(575차): 엣지로 고른 변의 길(outlinePath)과 그 단위(mm) */
+export function sheetSvg({ pieces, cuts, scrap }: NestSheet, length: number, width: number, rest: readonly { x: number; y: number; length: number; width: number; text: string }[] = [], bold: { d: string; per: number } | null = null): string {
   const n = (v: number): string => String(+v.toFixed(2));
   // 폭 300 px쯤으로 보인다: 번호는 11 px쯤, 작은 부품에서는 줄이고 5 px이 안 되면 적지 않는다(아래 글에 모두 있다)
   const most = Math.max(length, width) / 27;
@@ -79,8 +83,9 @@ export function sheetSvg({ pieces, cuts, scrap }: NestSheet, length: number, wid
     if (size > 0.4 * most) out.push(`<text class="nest-rest-size" x="${n(x)}" y="${n(y + 0.36 * size)}" font-size="${n(size)}"${tall ? ` transform="rotate(-90 ${n(x)} ${n(y)})"` : ''}>${r.text}</text>`);
   }
   const free = rest.map((r) => `M${n(r.x)} ${n(width - r.y - r.width)}h${n(r.length)}v${n(r.width)}h${n(-r.length)}z`).join('');
+  const taped = bold?.d ? `<path class="nest-edge" transform="translate(0 ${n(width)}) scale(${bold.per})" d="${bold.d}"/>` : '';
   const lines = cuts.map(([x0, y0, x1, y1]) => `M${n(x0)} ${n(width - y0)}L${n(x1)} ${n(width - y1)}`).join('');
-  return `<svg viewBox="0 0 ${n(length)} ${n(width)}" aria-hidden="true"><rect class="nest-board${scrap ? ' nest-scrap' : ''}" width="${n(length)}" height="${n(width)}"/>${free && `<path class="nest-rest" d="${free}"/>`}<path class="nest-part" d="${parts.join('')}"/>${out.join('')}<path class="nest-cut" d="${lines}"/></svg>`;
+  return `<svg viewBox="0 0 ${n(length)} ${n(width)}" aria-hidden="true"><rect class="nest-board${scrap ? ' nest-scrap' : ''}" width="${n(length)}" height="${n(width)}"/>${free && `<path class="nest-rest" d="${free}"/>`}<path class="nest-part" d="${parts.join('')}"/>${taped}${out.join('')}<path class="nest-cut" d="${lines}"/></svg>`;
 }
 
 const SIDES = ['length', 'width'] as const;
@@ -105,16 +110,21 @@ const blank = (b: ScrapBox): boolean => !b.length.trim() && !b.width.trim();
 /** 앉히지 못한 까닭 */
 const WHYS = { big: '원판에 들어가지 않음', grain: '돌리면 들어가지만 결 방향을 지켜야 함' } as const;
 
-/** 배치 CSV: 앉힌 부품마다 한 줄(장 번호와 자리), 앉히지 못한 것은 끝에 장 번호 없이. 원판을 따로 준 묶음이 있거나(566차) 남은 토막을 썼으면(569차) 끝 칸에 원판 크기. 570차: 자르고 남는 토막은 맨 끝에, 부품으로 세지 않게 번호와 개수를 비워 적는다 */
-export function nestCsv(plan: NestPlan, rows: readonly PlateRow[], u: UnitsDisplay, lang: string, unitOf: 'mm' | 'in' = 'mm'): string {
+/** 배치 CSV: 앉힌 부품마다 한 줄(장 번호와 자리), 앉히지 못한 것은 끝에 장 번호 없이. 원판을 따로 준 묶음이 있거나(566차) 남은 토막을 썼으면(569차) 끝 칸에 원판 크기. 570차: 자르고 남는 토막은 맨 끝에, 부품으로 세지 않게 번호와 개수를 비워 적는다. 575차: 엣지로 고른 재질이 있으면 끝 칸에 그 변, 두께까지 넣었으면 가로와 세로는 재단 크기 */
+export function nestCsv(plan: NestPlan, rows: readonly PlateRow[], u: UnitsDisplay, lang: string, unitOf: 'mm' | 'in' = 'mm', { edging = new Set(), cut = () => null }: { edging?: ReadonlySet<string>; cut?: (row: number) => PlateCut | null } = {}): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const digits = Math.ceil(2 + Math.log10(per));
   const len = (mm: number): string => num(mm / per, digits, comma);
   const sized = plan.own || !!plan.scraps;
+  const taped = rows.map((r) => (r.rims ? rimTexts({ mats: r.mats, rims: r.rims.filter((x) => edging.has(x.mat)) }, edging, len, unit).map(mixText).join(' · ') : ''));
+  const edged = taped.some(Boolean);
+  const [cuts, whole] = [rows.map((_, i) => cut(i)), '재단 크기를 셈하지 못해 마감 크기로 앉힘'];
   const line = (no: string, row: number, count: number, at: string[], notes: string[], board: Pick<NestBoard, 'length' | 'width'>): string[] => {
     const r = rows[row]!;
-    return [no, String(row + 1), text(r.names.map(plain).join(' / ')), String(count), ...at, len(r.size[2]), text(unit), text(r.mats.map(plain).join(' / ')), text(notes.map(uiText).join(' · ')), ...(sized ? [text(`${len(board.length)} × ${len(board.width)}`)] : [])];
+    const c = cuts[row];
+    if (c && 'why' in c) notes = [...notes, whole];
+    return [no, String(row + 1), text(r.names.map(plain).join(' / ')), String(count), ...at, len(r.size[2]), text(unit), text(r.mats.map(plain).join(' / ')), text(notes.map(uiText).join(' · ')), ...(sized ? [text(`${len(board.length)} × ${len(board.width)}`)] : []), ...(edged ? [text(taped[row]!)] : [])];
   };
   let no = 0;
   const lines: string[][] = [];
@@ -130,10 +140,10 @@ export function nestCsv(plan: NestPlan, rows: readonly PlateRow[], u: UnitsDispl
       no++;
       for (const { x, y, length, width } of offcutsOf(sheet, unitOf)) {
         const { length: l, width: w } = sheet.scrap ?? board;
-        lines.push([String(no), '', text(uiText('자르고 남는 토막')), '', ...[x, y, length, width, thick].map(len), text(unit), text(mats.map(plain).join(' / ')), text(uiText('부품이 아님')), ...(sized ? [text(`${len(l)} × ${len(w)}`)] : [])]);
+        lines.push([String(no), '', text(uiText('자르고 남는 토막')), '', ...[x, y, length, width, thick].map(len), text(unit), text(mats.map(plain).join(' / ')), text(uiText('부품이 아님')), ...(sized ? [text(`${len(l)} × ${len(w)}`)] : []), ...(edged ? [text('')] : [])]);
       }
     }
-  return table(['원판', '번호', '이름', '개수', '왼쪽에서', '아래에서', '가로', '세로', '두께', '단위', '재질', '비고', ...(sized ? ['원판 크기'] : [])], lines, comma);
+  return table(['원판', '번호', '이름', '개수', '왼쪽에서', '아래에서', ...(cuts.some(Boolean) ? ['재단 가로', '재단 세로'] : ['가로', '세로']), '두께', '단위', '재질', '비고', ...(sized ? ['원판 크기'] : []), ...(edged ? ['엣지'] : [])], lines, comma);
 }
 
 export class NestView {
@@ -165,6 +175,8 @@ export class NestView {
   private list: PlateList | null = null;
   private shapes: readonly (readonly PlateLoop[])[] = [];
   private plan: NestPlan | null = null;
+  /** 575차: 배치에 쓴 줄(테이프의 두께를 넣었으면 재단 크기) */
+  private rows: PlateRow[] = [];
   /** 568차: 이 목록의 바로 앞 배치(부품을 풀어 주었다고 장수가 늘지 않게 후보로 넣는다) */
   private last: NestPlan | null = null;
   /** 도는 일(멈추면 바뀐다) */
@@ -320,7 +332,8 @@ export class NestView {
     this.shown = SHEETS;
     this.leftShown = LEFT;
     try {
-      this.plan = await this.run(nestSteps(this.list!.rows, v.setup, v.own, v.turns, this.last, v.scraps));
+      this.rows = this.edges.rows(this.list!.rows);
+      this.plan = await this.run(nestSteps(this.rows, v.setup, v.own, v.turns, this.last, v.scraps));
       if (!this.plan) return;
       this.last = this.plan;
     } catch (e) {
@@ -393,6 +406,12 @@ export class NestView {
   // ───────────────────────── 화면 ─────────────────────────
 
   render(body: HTMLElement): void {
+    // 575차: 재단 크기가 바뀌었으면 앞 배치는 맞지 않는다
+    if ((this.plan || this.job) && this.rows !== this.edges.rows(this.list!.rows)) {
+      this.stop();
+      this.plan = this.last = null;
+      this.said = [];
+    }
     const busy = !!this.job;
     const form = h('form', { class: 'nest-form', novalidate: true });
     const error = h('p', { class: 'nest-error', id: 'nest-error', role: 'alert', hidden: true });
@@ -507,7 +526,7 @@ export class NestView {
   /** 568차: 부품마다 90° 돌리기 */
   private turnForm(busy: boolean): HTMLElement {
     const { keys, turns } = this;
-    const { rows } = this.list!;
+    const rows = this.edges.rows(this.list!.rows);
     const head = h('summary');
     const count = (): void => {
       const n = keys.reduce((s, k) => s + (turns.has(k) ? 1 : 0), 0);
@@ -516,9 +535,7 @@ export class NestView {
     count();
     const el = h('details', { class: 'nest-turns', open: this.turnsOpen }, head, hint('결이 상관없는 부품만 돌려도 되게 하거나, 돌리면 안 되는 부품만 결을 지키게 합니다. 여기서 고른 것은 기억하지 않고 이 파일을 열어 둔 동안만 씁니다.'));
     el.addEventListener('toggle', () => (this.turnsOpen = el.open));
-    const { name: unit } = plainUnit(this.d.units);
     const add = (k: number): HTMLElement => {
-      const { size } = rows[k]!;
       const pick = h('select', { class: 'nest-input', 'data-nest': `part-${k}` }, ...([['', '위와 같음'], ['1', '돌려도 됨'], ['0', '결을 지킴']] as const).map(([value, name]) => h('option', { value }, name)));
       pick.value = turns.get(keys[k]!) ?? '';
       pick.disabled = busy;
@@ -527,7 +544,7 @@ export class NestView {
         else turns.delete(keys[k]!);
         count();
       });
-      const row = h('label', { class: 'nest-turn' }, h('span', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed([mix`${k + 1}. ${title(rows[k]!)}`, [`${this.len(size[0])} × ${this.len(size[1])} ${unit}`]]))), pick);
+      const row = h('label', { class: 'nest-turn' }, h('span', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed([mix`${k + 1}. ${title(rows[k]!)}`, this.area(rows, k)]))), pick);
       el.insertBefore(row, el.querySelector(':scope > .more-btn'));
       return row;
     };
@@ -609,13 +626,23 @@ export class NestView {
     const { per } = plainUnit(this.d.units);
     return fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
   }
+  /** 부품의 크기. 575차: 테이프의 두께를 넣었으면 재단 크기인지 마감 크기인지 */
+  private area(rows: readonly PlateRow[], row: number): Mixed {
+    const [l, w] = rows[row]!.size;
+    const { per, name } = plainUnit(this.d.units);
+    const cut = this.edges.cut(row);
+    // 재단 크기는 테이프의 두께가 0.45 같을 수 있어 한 자리 더
+    const n = (mm: number): string => fmtNum(mm / per, (cut && !('why' in cut) ? 2 : 1) + Math.ceil(Math.log10(per)));
+    const said = `${n(l)} × ${n(w)} ${name}`;
+    return [!cut ? said : 'why' in cut ? `마감 ${said}` : `재단 ${said}`];
+  }
   /** 묶음의 두께와 재질 */
   private what(g: Pick<NestLot, 'thick' | 'mats'>): Mixed {
     return joinMixed([[`두께 ${this.len(g.thick)} ${plainUnit(this.d.units).name}`], ...(g.mats.length ? [mix`재질 ${joinMixed(g.mats.map((x) => [nameText(x)]), ', ')}`] : [])]);
   }
 
   private result(plan: NestPlan): HTMLElement {
-    const { rows } = this.list!;
+    const { rows, edges } = this;
     const { name: unit } = plainUnit(this.d.units);
     const n = (mm: number): string => this.len(mm);
     const skip = { 'data-i18n-skip': '' };
@@ -635,6 +662,8 @@ export class NestView {
       out.append(
         h('ul', { class: 'nest-lots', ...skip }, ...plan.groups.map((g) => h('li', {}, ...mixNodes(joinMixed([what(g), ...sheetsOf(g)]))))),
         hint('어림한 배치입니다. 다르게 앉히면 원판이 더 적게 들 수도 있습니다.'),
+        ...(edges.cutting ? [hint('엣지 테이프의 두께를 뺀 재단 크기로 앉혔습니다.')] : []),
+        ...(edges.lost ? [hint('재단 크기를 셈하지 못한 부품은 마감 크기로 앉혔습니다. 배치 DXF에는 자르는 윤곽 없이 마감 윤곽만 도면층 FINISH에 둡니다.')] : []),
         hint(offcuts ? `자르고 남는 토막이 ${fmtCount(offcuts)}장 있습니다. 크기는 톱날 폭과 가장자리 여유를 뺀 것이고 앞의 수가 결 방향입니다. 짧은 쪽이 ${short}보다 작거나 긴 쪽이 ${long}보다 작은 것은 적지 않습니다.` : `자르고 남는 토막 가운데 다시 쓸 만한 것은 없습니다. 짧은 쪽이 ${short}보다 작거나 긴 쪽이 ${long}보다 작은 것은 적지 않습니다.`),
         ...(this.asked && !plan.scraps ? [hint('적은 토막은 쓰지 않았습니다. 토막에 드는 부품이 없거나, 토막을 쓰면 새 원판이 더 듭니다.')] : []),
         ...(plan.groups.some(({ board: b, sheets }) => b.width > b.length && freshOf(sheets)) ? [hint('폭이 길이보다 긴 원판이 있습니다. 결은 짧은 쪽인 길이 방향이고, 배치도에서는 가로입니다.')] : []),
@@ -656,9 +685,8 @@ export class NestView {
       const one = plan.left.every(({ board: b }) => room(b).join() === `${l0},${w0}`);
       const add = (k: number): HTMLElement => {
         const { row, count, why, board } = plan.left[k]!;
-        const { size } = rows[row]!;
         const [l, w] = room(board);
-        const li = h('li', {}, ...mixNodes(joinMixed([mix`${row + 1}. ${title(rows[row]!)}`, [`${fmtCount(count)}개`], [`${n(size[0])} × ${n(size[1])} ${unit}`], [WHYS[why]], ...(one ? [] : [[`쓸 자리 ${l} × ${w} ${unit}`]])])));
+        const li = h('li', {}, ...mixNodes(joinMixed([mix`${row + 1}. ${title(rows[row]!)}`, [`${fmtCount(count)}개`], this.area(rows, row), [WHYS[why]], ...(one ? [] : [[`쓸 자리 ${l} × ${w} ${unit}`]])])));
         ul.append(li);
         return li;
       };
@@ -677,6 +705,13 @@ export class NestView {
     // 원판마다: 몇째·묶음, 그림, 든 부품의 수
     const all = plan.groups.flatMap((g) => g.sheets.map((sheet) => ({ g, sheet })));
     const ul = h('ul', { class: 'nest-sheets' });
+    const per = this.list!.unit === 'in' ? 25.4 : 1;
+    const bold = new Map<number, PlateLoop[]>();
+    const edgesOf = (row: number): PlateLoop[] => {
+      let l = bold.get(row);
+      if (!l) bold.set(row, (l = edges.bold(row)));
+      return l;
+    };
     const add = (k: number): HTMLElement => {
       const { g, sheet } = all[k]!;
       const { length, width } = sheet.scrap ?? g.board;
@@ -688,11 +723,14 @@ export class NestView {
       const sizes = new Map<string, number>();
       for (const { text } of rest) sizes.set(text, (sizes.get(text) ?? 0) + 1);
       const over = has.filter(([row]) => g.over.has(row)).map(([row]) => row + 1);
+      const taped = edges.chosen.size
+        ? sheet.pieces.flatMap(({ row, x, y, turned }) => edgesOf(row).map((l): PlateLoop => ({ ...l, segs: l.segs.map((s) => moved(s, g.over.has(row), turned, [rows[row]!.size[0] / per, rows[row]!.size[1] / per], [x / per, y / per])) })))
+        : [];
       const li = h(
         'li',
         {},
         h('h4', { class: 'nest-head', ...skip }, ...mixNodes(joinMixed([[sheet.scrap ? `${k + 1}번 남은 토막` : `${k + 1}번 원판`], what(g), ...boardOf(sheet.scrap ?? g.board)]))),
-        h('div', { role: 'img', 'aria-label': sheet.scrap ? `${k + 1}번 남은 토막의 배치도` : `${k + 1}번 원판의 배치도`, html: sheetSvg(sheet, length, width, rest) }),
+        h('div', { role: 'img', 'aria-label': sheet.scrap ? `${k + 1}번 남은 토막의 배치도` : `${k + 1}번 원판의 배치도`, html: sheetSvg(sheet, length, width, rest, { d: outlinePath(taped), per }) }),
         h('p', { class: 'hint' }, `부품 ${fmtCount(sheet.pieces.length)}개 · 쓴 넓이 ${fmtNum((100 * sheet.area) / (length * width), 0)} %`),
         h('p', { class: 'nest-parts', ...skip }, ...mixNodes(joinMixed(parts, ', '))),
         rest.length ? h('p', { class: 'nest-rests', ...skip }, ...mixNodes(mix`자르고 남는 토막: ${joinMixed([...sizes].map(([t, c]): Mixed => [c > 1 ? F(mixText([`${t}(${fmtCount(c)}장)`])) : t]), ', ')} ${unit}`)) : null,
@@ -713,6 +751,7 @@ export class NestView {
     if (more) out.append(more);
     out.append(
       hint('배치도의 번호는 「부품」 목록의 번호이고, 점선은 끝까지 자르는 자리입니다.'),
+      ...(edges.chosen.size ? [hint('굵은 선은 엣지로 고른 재질의 변입니다.')] : []),
       ...(plan.scraps ? [hint('남은 토막은 배치도의 테두리가 굵고, 배치 DXF에서는 테두리를 도면층 SCRAP에 둡니다.')] : []),
       ...(offcuts ? [hint('자르고 남는 토막은 배치도에서 칠하지 않은 네모에 크기를 기울여 적고, 배치 DXF에서는 도면층 LEFTOVER에 둡니다. 배치 CSV에서는 끝에 번호와 개수를 비워 적습니다.')] : []),
       hint('배치 DXF에는 원판의 테두리를 도면층 SHEET에 따로 둡니다. 앞뒤 재질이 다른 부품은 같은 재질이 위로 오게 뒤집어 놓습니다.'),
@@ -727,13 +766,14 @@ export class NestView {
 
   private async saveDxf(plan: NestPlan): Promise<void> {
     if (this.job) return;
-    const { rows, unit } = this.list!;
+    const { unit } = this.list!;
+    const { rows, edges } = this;
     const [word, offcut, left] = [uiText('원판 {0}/{1} · 두께 {2}'), uiText('남은 토막 {0}/{1} · 두께 {2}'), uiText('자르고 남는 토막 {0}')] as [string, string, string];
     const mm = (v: number): string => num(v / (unit === 'in' ? 25.4 : 1), unit === 'in' ? 4 : 2, false);
     const thick = (g: NestPlan['groups'][number], b: Pick<NestBoard, 'length' | 'width'>): string => [`${mm(g.thick)} ${unit}`, ...g.mats.map(plain), ...(plan.own || plan.scraps ? [`${mm(b.length)} × ${mm(b.width)} ${unit}`] : [])].join(' · ');
-    const words = { names: rows.map((r) => mixText(title(r))), sheet: (no: number, g: number, scrap?: NestSheet['scrap']): string => (scrap ? offcut : word).replace('{0}', () => String(no)).replace('{1}', () => String(plan.sheets)).replace('{2}', () => thick(plan.groups[g]!, scrap ?? plan.groups[g]!.board)), rest: (l: number, w: number): string => left.replace('{0}', () => `${mm(l)} × ${mm(w)} ${unit}`), legend: this.edges.legend() };
+    const words = { names: rows.map((r, i) => `${mixText(title(r))}${'why' in (edges.cut(i) ?? {}) ? ` · ${uiText('마감 크기')}` : ''}`), sheet: (no: number, g: number, scrap?: NestSheet['scrap']): string => (scrap ? offcut : word).replace('{0}', () => String(no)).replace('{1}', () => String(plan.sheets)).replace('{2}', () => thick(plan.groups[g]!, scrap ?? plan.groups[g]!.board)), rest: (l: number, w: number): string => left.replace('{0}', () => `${mm(l)} × ${mm(w)} ${unit}`), legend: edges.legend(edges.lost) };
     // 574차: 엣지로 고른 변도 부품과 함께 옮긴다
-    const shapes = words.legend.length ? this.shapes.map((l, i) => [...l, ...this.edges.loops(i)]) : this.shapes;
+    const shapes = words.legend.length ? edges.pieces() : this.shapes;
     try {
       const dxf = await this.run(nestDxfSteps(plan, shapes, rows.map((r) => r.size), unit, words));
       if (dxf === null) return;
@@ -751,7 +791,7 @@ export class NestView {
 
   private saveCsv(plan: NestPlan): void {
     const name = nameOf(this.d.name, '-sheets.csv');
-    save(nestCsv(plan, this.list!.rows, this.d.units, document.documentElement.lang, this.unit), name);
+    save(nestCsv(plan, this.rows, this.d.units, document.documentElement.lang, this.unit, { edging: this.edges.chosen, cut: (row) => this.edges.cut(row) }), name);
     this.host.track('csv');
     this.done([F(name)]);
   }

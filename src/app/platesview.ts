@@ -12,6 +12,7 @@
  * - 571차: 「이름표 인쇄」(labelview.ts)는 부품마다의 이름표를 용지에 맞춰 인쇄한다
  * - 572차: 「앞 판의 부품과 견주기…」(versusview.ts)는 고른 앞 판의 목록과 이 목록을 견준다. 다시 찾으면 견준 것은 놓는다
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
+ * - 575차: 고른 재질에 테이프의 두께를 넣으면 마감 크기와 재단 크기를 나란히 적고, DXF의 자르는 윤곽과 재단 배치·이름표도 그 재단 크기를 쓴다. 넣지 않으면 전과 같다
  * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 574차: 다른 부품 뒤에 가린 것도 모서리가 비쳐 보인다(plateglow.ts). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
 import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
@@ -29,12 +30,12 @@ import { JoinsView } from './joinview';
 import { LabelView } from './labelview';
 import { moreBtn } from './more';
 import { NestView } from './nestview';
-import { EdgeView } from './edgeview';
+import { EdgeView, type PlateCut } from './edgeview';
 import type { Overlay } from './overlay';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import { creases } from './plateglow';
-import { boreTexts, carveTexts, names, rimSaid, rimsShown, rimTexts, slotTexts } from './platetext';
+import { boreTexts, carveTexts, names, put, rimSaid, rimsShown, rimTexts, slotTexts } from './platetext';
 import type { MeshScope, PlateList, PlateLoop, PlateRow, PlateWhy } from './protocol';
 import { normalizeRanges, subtractRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
@@ -78,10 +79,12 @@ const tieNote = (r: Pick<PlateRow, 'bores' | 'slots'>): string | null => (r.bore
 /** 넓은 면의 읽지 못한 비스듬한 데. 읽은 것이 있으면(573차) 그 밖에 더 있다는 말로 */
 const tiltNote = (r: PlateRow): string => (r.carves ? '그 밖에 넓은 면에 비스듬히 깎인 데가 더 있음(윤곽에 없음)' : '넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)');
 const NONE: ReadonlySet<string> = new Set();
-/** 줄의 세부. edging: 엣지로 고른 재질 */
-export function plateDetails(r: PlateRow, u: UnitsDisplay, edging = NONE): Mixed[] {
+/** 줄의 세부. edging: 엣지로 고른 재질, cut(575차): 테이프의 두께를 뺀 재단 크기(두께를 넣지 않았으면 null) */
+export function plateDetails(r: PlateRow, u: UnitsDisplay, edging = NONE, cut: PlateCut | null = null): Mixed[] {
   const { per, name: unit } = plainUnit(u);
   const n = (mm: number): string => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
+  /** 재단 크기: 테이프의 두께가 0.45 같을 수 있어 CSV처럼 한 자리 더 */
+  const fine = (mm: number): string => fmtNum(mm / per, 2 + Math.ceil(Math.log10(per)));
   const list = (l: readonly string[]): Mixed => joinMixed(l.map((x) => [nameText(x)]), ', ');
   const bores = boreTexts(r, r.bores ?? [], n, unit);
   const slots = slotTexts(r, r.slots ?? [], n, unit);
@@ -91,7 +94,7 @@ export function plateDetails(r: PlateRow, u: UnitsDisplay, edging = NONE): Mixed
   const told = new Set(r.rims?.map((x) => x.mat));
   const edges = r.edges.filter((s) => !told.has(s));
   return [
-    [`${r.size.map(n).join(' × ')} ${unit}`],
+    ...(cut ? [[`마감 ${r.size.map(n).join(' × ')} ${unit}`], 'why' in cut ? mix`재단 크기를 셈하지 못함(${put([cut.why])})` : [`재단 ${[...cut.size, r.size[2]].map(fine).join(' × ')} ${unit}`]] : [[`${r.size.map(n).join(' × ')} ${unit}`]]),
     ...(r.mats.length ? [mix`재질 ${list(r.mats)}`] : []),
     ...rimTexts(r, edging, n, unit),
     ...(edges.length ? [mix`옆면 재질 ${list(edges)}`] : []),
@@ -115,8 +118,9 @@ export function plateDetails(r: PlateRow, u: UnitsDisplay, edging = NONE): Mixed
 }
 
 /** 판 부품 CSV(partscsv.ts와 같은 꼴 — BOM·CRLF·수식 막기·독일어는 `;`). 번호는 DXF의 글과 같다. 564차: 옆면 구멍 칸과 옆면 홈 칸(566차), 넓은 면 가공 칸(573차)은 그런 부품이 있을 때만 끝에 더한다.
- * 574차: 옆면 재질의 변도 그렇다. 엣지로 고른 재질(edging)이 있으면 부품 하나의 길이와 개수를 곱한 길이의 칸, 끝에 재질마다의 합. 안쪽 구멍의 둘레는 길이에 넣지 않으므로 그 줄의 변 칸에 따로 적는다 */
-export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: string, edging = NONE): string {
+ * 574차: 옆면 재질의 변도 그렇다. 엣지로 고른 재질(edging)이 있으면 부품 하나의 길이와 개수를 곱한 길이의 칸, 끝에 재질마다의 합. 안쪽 구멍의 둘레는 길이에 넣지 않으므로 그 줄의 변 칸에 따로 적는다.
+ * 575차: 테이프의 두께를 넣었으면 길이와 폭은 「마감 길이」·「마감 폭」이고 그 옆에 「재단 길이」·「재단 폭」. 셈하지 못한 부품은 비워 두고 비고에 까닭을 적는다. 합의 줄에는 테이프의 두께 */
+export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: string, edging = NONE, cuts: Pick<EdgeView, 'cutting' | 'cut' | 'tape'> | null = null): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const digits = Math.ceil(2 + Math.log10(per));
@@ -135,27 +139,34 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
       const had = sums.get(mat);
       if (edging.has(mat)) sums.set(mat, { all: (had?.all ?? 0) + all, inner: (had?.inner ?? 0) + inner * r.count });
     }
+  const cutting = !!cuts?.cutting;
   const head = [...(bored ? ['옆면 구멍'] : []), ...(slotted ? ['옆면 홈'] : []), ...(carved ? ['넓은 면 가공'] : []), ...(rimmed ? ['옆면 재질의 변'] : [])];
   return table(
-    ['번호', '이름', '개수', '길이', '폭', '두께', '단위', '재질', '옆면 재질', '태그', '관통 구멍', '홈 깊이', '비고', ...head, ...(sums.size ? ['엣지 길이(1개)', '엣지 길이(모두)'] : [])],
-    [...l.rows.map((r, i) => [
+    ['번호', '이름', '개수', ...(cutting ? ['마감 길이', '마감 폭', '재단 길이', '재단 폭'] : ['길이', '폭']), '두께', '단위', '재질', '옆면 재질', '태그', '관통 구멍', '홈 깊이', '비고', ...head, ...(sums.size ? ['엣지 길이(1개)', '엣지 길이(모두)'] : [])],
+    [...l.rows.map((r, i) => {
+      const cut = cuts?.cut(i) ?? null;
+      return [
       String(i + 1),
       list(r.names),
       String(r.count),
-      ...r.size.map(len),
+      len(r.size[0]),
+      len(r.size[1]),
+      ...(cut ? ('why' in cut ? ['', ''] : cut.size.map(len)) : []),
+      len(r.size[2]),
       text(unit),
       list(r.mats),
       list(r.edges),
       list(r.tags),
       String(r.holes),
       text(r.depths.map(len).join(' / ')),
-      text([r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, tieNote(r) ?? '', r.side ? sideNote(r) : '', r.slope ? '옆면이 비스듬함(가장 바깥이 윤곽)' : '', r.tilt ? tiltNote(r) : '', r.cavity ? '속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)' : ''].filter(Boolean).map(uiText).join(' · ')),
+      text([cut && 'why' in cut ? mixText(mix`재단 크기를 셈하지 못함(${put([cut.why])})`) : '', r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, tieNote(r) ?? '', r.side ? sideNote(r) : '', r.slope ? '옆면이 비스듬함(가장 바깥이 윤곽)' : '', r.tilt ? tiltNote(r) : '', r.cavity ? '속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)' : ''].filter(Boolean).map(uiText).join(' · ')),
       ...(bored ? [text(boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
       ...(slotted ? [text(slotTexts(r, r.slots ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
       ...(carved ? [text(carveTexts(r.carves ?? [], len, unit).map(mixText).join(' · '))] : []),
       ...(rimmed ? [text(rimTexts(r, edging, len, unit).map(mixText).join(' · '))] : []),
       ...(sums.size ? [len(taped(r, false)), len(taped(r, true))] : []),
-    ]), ...[...sums].map(([mat, { all, inner }]) => ['', text(uiText('엣지 길이의 합')), '', '', '', '', text(unit), '', list([mat]), '', '', '', text(uiText('부품이 아님')), ...head.slice(1).map(() => ''), inner ? text(mixText([...rimSaid({ len: 0, spans: [], inner }, len), ` ${unit}`])) : '', '', len(all)])],
+      ];
+    }), ...[...sums].map(([mat, { all, inner }]) => ['', text(uiText('엣지 길이의 합')), '', '', '', ...(cutting ? ['', ''] : []), cuts?.tape(mat) ? len(cuts.tape(mat)) : '', text(unit), '', list([mat]), '', '', '', text(uiText('부품이 아님')), ...head.slice(1).map(() => ''), inner ? text(mixText([...rimSaid({ len: 0, spans: [], inner }, len), ` ${unit}`])) : '', '', len(all)])],
     comma,
   );
 }
@@ -195,9 +206,9 @@ export class PlatesView {
   ) {
     this.edges = new EdgeView(d);
     this.nest = new NestView(host, d, this.edges);
-    this.joins = new JoinsView(host, d);
+    this.joins = new JoinsView(host, d, () => this.edges.chosen);
     this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges);
-    this.versus = new VersusView(host, d, (rows) => this.edges.edging(rows));
+    this.versus = new VersusView(host, d, (rows) => this.edges.edging(rows), () => this.edges.cutting);
   }
 
   /** 찾는다. again: 범위는 그대로 */
@@ -246,7 +257,7 @@ export class PlatesView {
         this.list = file.plates;
         this.file = file;
         this.shapes = file.shapes ?? [];
-        this.edges.set(this.list);
+        this.edges.set(this.list, this.shapes);
         this.nest.set(this.list, file.shapes);
         this.joins.set(this.list);
         this.labels.set(this.list, file.shapes);
@@ -460,15 +471,30 @@ export class PlatesView {
       ),
     );
     this.say();
-    if (nest && this.nesting) this.nest.render(body);
-    if (tags && this.labeling) this.labels.render(body);
-    this.versus.render(body, (k) => this.goVersus(k));
-    if (list) {
-      this.edges.render(body, (i) => {
-        this.host.show();
-        this.body?.querySelector<HTMLElement>(`[data-edge="${i}"]`)?.focus({ preventScroll: true });
+    // 575차: 테이프의 두께에 따라 바뀌는 묶음은 저마다 다시 그린다(두께를 치는 칸의 초점을 잃지 않게)
+    const again: (() => void)[] = [];
+    const piece = (draw: (el: HTMLElement) => void): void => {
+      const el = h('div', { class: 'plate-piece' });
+      body.append(el);
+      draw(el);
+      again.push(() => {
+        el.replaceChildren();
+        draw(el);
       });
-      this.renderRows(body, list);
+    };
+    if (nest && this.nesting) piece((el) => this.nest.render(el));
+    if (tags && this.labeling) piece((el) => this.labels.render(el));
+    piece((el) => this.versus.render(el, (k) => this.goVersus(k)));
+    if (list) {
+      this.edges.render(
+        body,
+        (i) => {
+          this.host.show();
+          this.body?.querySelector<HTMLElement>(`[data-edge="${i}"]`)?.focus({ preventScroll: true });
+        },
+        () => again.forEach((f) => f()),
+      );
+      piece((el) => this.renderRows(el, list));
     }
     this.joins.render(body, (k) => this.goJoin(k));
     if (!busy)
@@ -519,7 +545,7 @@ export class PlatesView {
         h('span', { class: 'cmp-what' }, `${k + 1}`),
         h('span', { class: 'cmp-name', 'data-i18n-skip': '' }, ...mixNodes(names(r))),
         h('span', { class: 'count' }, `${fmtCount(r.count)}개`),
-        h('small', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed(plateDetails(r, this.d.units, this.edges.chosen)))),
+        h('small', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed(plateDetails(r, this.d.units, this.edges.chosen, this.edges.cut(k))))),
       );
       ul.append(h('li', {}, b));
       return b;
@@ -592,7 +618,7 @@ export class PlatesView {
 
   private saveCsv(): void {
     const name = nameOf(this.d.name, '-panels.csv');
-    save(platesCsv(this.list!, this.d.units, document.documentElement.lang, this.edges.chosen), name);
+    save(platesCsv(this.list!, this.d.units, document.documentElement.lang, this.edges.chosen, this.edges), name);
     this.said = [[F(name)]];
     this.say();
     this.host.track('csv');

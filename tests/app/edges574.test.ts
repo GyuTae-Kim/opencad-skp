@@ -201,7 +201,11 @@ describe('574차 DXF와 이름표', () => {
     // 고른 변은 첫 부품(1200 × 400)의 세 변이고 윤곽 위에 있다
     const [x0, y0] = [0, 1].map((k) => Math.min(...was.rings[0]!.pts!.map((p) => p[k]!))) as [number, number];
     const seg = (l: P2[]): string => l.map(([x, y]) => `${+(x - x0).toFixed(2)},${+(y - y0).toFixed(2)}`).sort().join(' ');
-    expect(now.open.map(seg).sort()).toEqual(['0,0 1200,0', '0,400 1200,400', '1200,0 1200,400']);
+    const all = now.open.map(seg).sort();
+    expect(all.filter((s) => /^(0|1200),/.test(s))).toEqual(['0,0 1200,0', '0,400 1200,400', '1200,0 1200,400']);
+    // 575차: 둘째 부품의 네모난 관통 구멍의 둘레도(윤곽의 구멍과 같은 자리)
+    const hole = was.rings.find((r) => r.layer === 'HOLES')!.pts!;
+    expect(all.filter((s) => !/^(0|1200),/.test(s))).toEqual(hole.map((p, i) => seg([p, hole[(i + 1) % 4]!])).sort());
   });
   it('인치 모형도 같다', () => {
     const m = made(PARTS(0));
@@ -224,10 +228,10 @@ describe('574차 DXF와 이름표', () => {
     const shapes = at.shapes.map((l, i) => [...l, ...v.loops(i)]);
     const [was, now] = [{ ...words, legend: undefined }, words].map((w, k) => readDxf(drain(nestDxfSteps(plan, k ? shapes : at.shapes, rows.map((r) => r.size), unit, w)))) as [ReturnType<typeof readDxf>, ReturnType<typeof readDxf>];
     expect([closed(now), now.texts.at(-1)!.text]).toEqual([closed(was), 'EDGE_1 = White']);
-    // 부품 셋의 긴 변 둘씩. 모두 어느 윤곽의 긴 변과 같은 자리다
+    // 부품 셋의 긴 변 둘씩과, 575차: 구멍의 네 변. 모두 어느 윤곽이나 구멍의 변과 같은 자리다
     const key = (a: P2, b: P2): string => [a, b].map((p) => p.map((c) => Math.round(c * 10)).join()).sort().join(' ');
-    const sides = new Set(now.rings.filter((r) => r.layer === 'OUTLINE').flatMap((r) => r.pts!.map((p, i) => key(p, r.pts![(i + 1) % r.pts!.length]!))));
-    expect([now.open.length, now.open.every(([a, b]) => sides.has(key(a!, b!)) && Math.abs(Math.hypot(a![0] - b![0], a![1] - b![1]) - 1200) < 0.01)]).toEqual([6, true]);
+    const sides = new Set(now.rings.filter((r) => r.closed).flatMap((r) => r.pts!.map((p, i) => key(p, r.pts![(i + 1) % r.pts!.length]!))));
+    expect([now.open.map(([a, b]) => Math.round(Math.hypot(a![0] - b![0], a![1] - b![1]))).sort((a, b) => a - b), now.open.every(([a, b]) => sides.has(key(a!, b!)))]).toEqual([[100, 100, 200, 200, ...Array<number>(6).fill(1200)], true]);
   });
   it('이름표: 재질 칸에 「엣지 …」, 그림에 굵은 선. 고르지 않으면 전과 같다', () => {
     const P = { paper: 'a4p', cols: 3, rows: 8, width: 62, height: 32, gapX: 2, gapY: 2, skip: 0 };

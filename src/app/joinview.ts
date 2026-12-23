@@ -53,7 +53,7 @@ const app = (s: string): Mixed => [{ file: s, ui: true }];
 // 틀 안의 틀은 옮겨지지 않는다 — 먼저 옮겨서 끼운다
 const put = (m: Mixed): ReturnType<typeof F> => F(mixText(m));
 /** 줄의 세부. n: 크기, fine: 떨어짐·어긋남(한 자리 더) */
-export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: number) => string, fine: (mm: number) => string, unit: string): Mixed[] {
+export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: number) => string, fine: (mm: number) => string, unit: string, edging: ReadonlySet<string> = new Set()): Mixed[] {
   const mouth = (m: PlateMouth): ReturnType<typeof F> => put(m.len ? [`폭 ${n(m.d)}, 길이 ${n(m.len)} ${unit}`] : mix`지름 ${boreWide(m.d, m.sink, n)} ${unit}`);
   /** 같은 글끼리 세어 한 마디로 */
   const alike = <T,>(list: readonly T[], key: (v: T) => unknown[]): T[][] => {
@@ -92,9 +92,12 @@ export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: numb
     if (what === 'up') return mix`덜 들어간 자리 ${fmtCount(g.length)}곳(${n(wide)} × ${n(thick)} ${unit}): 어깨까지 ${fine(up!)} ${unit} 남음, 여유 ${sides(room, () => true)} ${unit}`;
     return mix`끼운 자리 ${fmtCount(g.length)}곳(${n(wide)} × ${n(thick)} ${unit}): 여유 ${sides(room, () => true)} ${unit}`;
   };
+  // 575차: 붙는 변에 엣지로 고른 재질이 있나. 옆면끼리 댄 자리는 어느 판의 변인지도
+  const taped = (['a', 'b'] as const).flatMap((k) => (x.join.rims?.[k] ?? []).filter((mat) => edging.has(mat)).map((mat) => (kind === 'ends' ? mix`붙는 변에 엣지 ${nameText(mat)}: ${put(pieceName(l, x.join[k]))}` : mix`붙는 변에 엣지 ${nameText(mat)}`)));
   return [
     [KINDS[kind]],
     [`${n(at[0])} × ${n(at[1])} ${unit}`],
+    ...taped,
     ...(gap ? [[`${fine(gap)} ${unit} 떨어짐`]] : []),
     ...(bite ? [[`${fine(bite)} ${unit} 파고듦`]] : []),
     ...(['big', 'over', 'up', 'fits'] as const).flatMap((what) => alike(tenons.filter((t) => tight(t) === what), ({ size, room, over = [], up = 0 }) => [...size.map(n), ...[...room, up, ...over].map((v) => (v === null ? '' : fine(v)))]).map(tenon)),
@@ -105,7 +108,7 @@ export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: numb
 const digitsOf = (per: number): number => 1 + Math.ceil(Math.log10(per));
 
 /** 붙는 자리 CSV(partscsv.ts와 같은 꼴). 번호는 화면의 차례, 판의 번호는 부품 목록과 같다 */
-export function joinsCsv(l: Pick<PlateList, 'rows' | 'joins' | 'lone'>, u: UnitsDisplay, lang: string): string {
+export function joinsCsv(l: Pick<PlateList, 'rows' | 'joins' | 'lone'>, u: UnitsDisplay, lang: string, edging: ReadonlySet<string> = new Set()): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const len = (mm: number | undefined): string => (mm === undefined ? '' : num(mm / per, digitsOf(per) + 1, comma));
@@ -130,7 +133,7 @@ export function joinsCsv(l: Pick<PlateList, 'rows' | 'joins' | 'lone'>, u: Units
         text(unit),
         ...(['fit', 'screw', 'size', 'off'] as const).map(count),
         j ? count('only') : String((x as { lone: PlateLone }).lone.holes.length),
-        text(joinDetails(l, x, len, len, unit).slice(j ? 2 : 0).map(mixText).join(' · ')),
+        text(joinDetails(l, x, len, len, unit, edging).slice(j ? 2 : 0).map(mixText).join(' · ')),
       ];
     }),
     comma,
@@ -150,6 +153,8 @@ export class JoinsView {
   constructor(
     private readonly host: { overlay(): Overlay | null; track(format: 'csv'): void },
     private readonly d: SkpDoc,
+    /** 575차: 엣지로 고른 재질 */
+    private readonly edging: () => ReadonlySet<string> = () => new Set(),
   ) {}
 
   /** 새 목록으로(null이면 놓는다) */
@@ -234,7 +239,7 @@ export class JoinsView {
         h('span', { class: 'cmp-what' }, `${k + 1}`),
         h('span', { class: 'cmp-name', 'data-i18n-skip': '' }, ...mixNodes(joinName(list, x))),
         x.look ? h('span', { class: 'join-look' }, '살필 것') : null,
-        h('small', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed(joinDetails(list, x, (mm) => fmtNum(mm / per, digits), (mm) => fmtNum(mm / per, digits + 1), unit)))),
+        h('small', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed(joinDetails(list, x, (mm) => fmtNum(mm / per, digits), (mm) => fmtNum(mm / per, digits + 1), unit, this.edging())))),
       );
       b.addEventListener('click', () => go(k));
       ul.append(h('li', {}, b));
@@ -283,7 +288,7 @@ export class JoinsView {
 
   private saveCsv(): void {
     const name = nameOf(this.d.name, '-joints.csv');
-    save(joinsCsv(this.list!, this.d.units, document.documentElement.lang), name);
+    save(joinsCsv(this.list!, this.d.units, document.documentElement.lang, this.edging()), name);
     this.said = [F(name)];
     this.say();
     this.host.track('csv');

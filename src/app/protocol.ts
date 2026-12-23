@@ -236,6 +236,7 @@ export interface PlateSlot {
 /**
  * 574차: 옆면에 칠한 재질 하나가 둘레의 어디에 있나(mm — convert/rims.ts). 재질이 없는 옆면은 적지 않는다. 엣지 테이프인지는 파일에 없다(화면에서 고른다 — edgeview.ts)
  * len: 부품 하나의 길이 합, all: 그 줄의 부품 모두의 합, around: 둘레 모두, vary: 비스듬한 옆면의 재질이 낱개마다 달라 길이가 다르다, inner: 둥글지 않은 관통 구멍의 둘레에 칠한 길이(둘레에는 넣지 않는다)
+ * 575차 — holes: inner의 구간들, mixed: 칠한 변이 낱개마다 다르다(길이의 합이 같아도 — 재단 크기를 셈하지 않는다)
  */
 export interface PlateRim {
   mat: string;
@@ -245,15 +246,24 @@ export interface PlateRim {
   around?: true;
   vary?: true;
   inner?: number;
+  holes?: PlateRimHole[];
+  mixed?: true;
 }
-/** 한 변의 구간: side는 PlateBore와 같고 5는 휜 변, edge는 그 변의 길이, thin이면 그 자리의 두께에 다른 재질도 있다. segs: PlateLoop와 같은 자리의 선(파일 단위) */
+/**
+ * 한 변의 구간: side는 PlateBore와 같고 5는 휜 변, edge는 그 변의 길이, thin이면 그 자리의 두께에 다른 재질도 있다. segs: PlateLoop와 같은 자리의 선(파일 단위)
+ * 575차 — on: 윤곽(PlateLoop.segs)의 몇째 토막의 어디부터 어디까지(토막의 길이를 1로), slant: 곧은 옆면이 없는 비스듬한 면의 재질
+ */
 export interface PlateRimSpan {
   side: 0 | 1 | 2 | 3 | 4 | 5;
   edge: number;
   len: number;
   thin?: true;
+  slant?: true;
+  on?: [seg: number, from: number, to: number];
   segs: Seg[];
 }
+/** 575차: 관통 구멍 둘레의 구간. loop: 그 줄의 shapes의 몇째 고리인가 */
+export type PlateRimHole = Omit<PlateRimSpan, 'side' | 'edge'> & { loop: number };
 /** 563차: 같은 판 부품 한 줄. 치수는 길이·폭·두께(mm) */
 export interface PlateRow {
   /** 부품들의 이름(많은 차례로 한 번씩) */
@@ -344,6 +354,8 @@ export interface PlateJoin {
   tenons?: PlateTenon[];
   /** 읽지 못한 구멍이나 홈이 붙는 자리에 있다 */
   dim?: true;
+  /** 575차: 옆면을 댄 자리의 곧은 변에 칠한 재질(판마다). 옆면을 대지 않았거나 칠하지 않았으면 없다 */
+  rims?: { a?: string[]; b?: string[] };
 }
 /** 571차: 입구에 붙은 판이 없는 옆면 구멍들(판 하나마다) */
 export interface PlateLone {

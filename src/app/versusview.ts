@@ -277,6 +277,8 @@ export class VersusView {
     private readonly d: SkpDoc,
     /** 574차: 이 목록의 부품에서 엣지로 고른 재질 */
     private readonly edging: (rows: readonly PlateRow[]) => ReadonlySet<string>,
+    /** 575차: 테이프의 두께를 넣었나 */
+    private readonly cutting: () => boolean,
   ) {}
 
   /** 지금 판의 목록이 바뀌었다(null이면 놓는다). 앞의 것과 견준 것은 놓는다 */
@@ -402,6 +404,7 @@ export class VersusView {
         status,
         busy ? h('progress', { class: 'ver-bar', max: 1, 'aria-label': '앞 판의 부품과 견주는 중…', style: 'width:100%' }) : null,
         ...(done ? versusNotes(done) : []).map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
+        done && this.cutting() ? hint('여기의 크기는 마감 크기입니다. 크기가 그대로여도 엣지를 붙인 변이 달라졌으면 재단 크기가 달라져 다시 잘라야 할 수 있습니다.') : null,
         h(
           'div',
           { class: 'file-acts' },
@@ -473,7 +476,8 @@ export class VersusView {
     this.close();
     if (lit) this.host.select(null);
     this.host.show();
-    this.body?.querySelector<HTMLElement>('.plate-versus')?.focus({ preventScroll: true });
+    // 575차: 넘겨받은 자리는 이 묶음만의 것이라 단추는 그 밖에 있다
+    this.body?.parentElement?.querySelector<HTMLElement>('.plate-versus')?.focus({ preventScroll: true });
   }
 
   private say(): void {
