@@ -141,6 +141,50 @@ export interface MeshScope {
   cuts?: MeshCut[];
   /** 562차: 2D 윤곽(DXF)으로 — cuts가 있으면 자른 자리의 윤곽, 없으면 평평한 면의 윤곽 */
   outline?: OutlineAsk;
+  /** 563차: 판 부품 목록과 부품마다의 윤곽을 한 장에(DXF — convert/plates.ts) */
+  plates?: PlateAsk;
+}
+/** 563차: label은 DXF의 부품 글 한 줄(「{0}개 · 두께 {1}」)을 화면 언어로 */
+export interface PlateAsk {
+  label: string;
+  /** 원처럼 그려진 다각형을 원·호로 */
+  guess: boolean;
+}
+/** 563차: 판이 아닌 까닭: 휜 면, 비스듬한 면(두께가 고르지 않음), 막대·덩어리, 속이 비었거나 꺾인 모양, 닫힌 입체가 아님, 떨어진 형상 여럿 */
+export type PlateWhy = 'curved' | 'sloped' | 'block' | 'hollow' | 'open' | 'many';
+/** 563차: 같은 판 부품 한 줄. 치수는 길이·폭·두께(mm) */
+export interface PlateRow {
+  /** 부품들의 이름(많은 차례로 한 번씩) */
+  names: string[];
+  count: number;
+  size: [length: number, width: number, thick: number];
+  /** 넓은 두 면의 재질과, 거기에 없는 옆면 재질(재질 없음은 빼고) */
+  mats: string[];
+  edges: string[];
+  tags: string[];
+  /** 나무 노드(모두) */
+  nodes: number[];
+  /** 관통 구멍 수와 홈·막힌 구멍의 깊이들(mm) */
+  holes: number;
+  depths: number[];
+  /** 옆면에 난 구멍·홈이 있다(윤곽에 없다) */
+  side?: boolean;
+  /** 옆면이 비스듬하다(윤곽은 가장 바깥) */
+  slope?: boolean;
+  /** 거울로만 맞는 줄(0부터) */
+  twin?: number;
+}
+export interface PlateList {
+  rows: PlateRow[];
+  other: { why: PlateWhy; nodes: number[] }[];
+  /** 그룹에 넣지 않아 부품으로 나눌 수 없는 면의 수 */
+  loose: number;
+  rough: number;
+  /** 원·호로 바꾼(고르지 않았으면 바꿀 수 있는) 다각형의 수 */
+  guessed: number;
+  /** DXF 한 장의 가로·세로와 단위 */
+  size: [number, number];
+  unit: 'mm' | 'in';
 }
 /** 562차: 윤곽을 낼 면과 보는 쪽 */
 export interface OutlineAsk {
@@ -148,6 +192,8 @@ export interface OutlineAsk {
   face?: [item: number, start: number];
   /** 보는 쪽: 원근이면 눈의 자리와 1, 평행이면 눈을 향한 방향과 0(장면 좌표) */
   from: [x: number, y: number, z: number, w: number];
+  /** 563차: 원처럼 그려진 다각형을 원·호로 */
+  guess?: boolean;
 }
 /** 562차: 저장한 윤곽의 셈 */
 export interface OutlineInfo {
@@ -166,6 +212,8 @@ export interface OutlineInfo {
   cuts: number;
   /** 면을 나누는 선이 있어 뺐다 */
   inner?: boolean;
+  /** 563차: 원·호로 바꾼(고르지 않았으면 바꿀 수 있는) 다각형의 수 */
+  guessed?: number;
 }
 /** 562차: 윤곽을 만들지 못한 까닭: 휜 면, 평평한 면 없음, 단면이 자른 것 없음, 고리로 잇지 못함 */
 export type OutlineFail = 'bent' | 'none' | 'uncut' | 'broken';
@@ -206,6 +254,8 @@ export interface MeshResult {
   open?: number;
   /** 562차: 윤곽(DXF)의 셈, 만들지 못했으면 그 까닭(data는 빈 버퍼) */
   outline?: OutlineInfo | OutlineFail;
+  /** 563차: 판 부품 목록(그룹 나무가 없는 아주 큰 모형이면 'none') */
+  plates?: PlateList | 'none';
 }
 
 /**

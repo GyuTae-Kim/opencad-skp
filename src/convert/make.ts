@@ -17,7 +17,7 @@ export class MeshMaker {
     const r = await this.client.mesh(baseName(file.name), file, t.format, (f) => progress(f), t.format !== 'stl' ? [uiText('기본 재질'), uiText('재질 {0}'), t.edges || scope?.edges ? uiText('모서리') : undefined, scope?.cuts ? uiText('잘린 면') : undefined] : undefined, scope, t.edges);
     if (r.unsupported) throw new MeshRefused(noticeFailure(r.unsupported, 'unsupported'));
     if (r.empty) throw new MeshRefused(noticeFailure(r.empty, 'empty'));
-    if (!r.triangles && !r.segments && !r.outline) throw new MeshRefused(scope?.cuts ? allCutFailure() : noFacesFailure());
+    if (!r.triangles && !r.segments && !r.outline && !r.plates) throw new MeshRefused(scope?.cuts ? allCutFailure() : noFacesFailure());
     const out: MeshFile = { blob: new Blob([r.data], { type: MESH_MIME[t.format] }), name: outputName(file.name, t.format), triangles: r.triangles, meshes: r.meshes };
     if (r.modelUnit) out.modelUnit = r.modelUnit;
     if (r.segments) out.segments = r.segments;
@@ -27,6 +27,7 @@ export class MeshMaker {
     if (r.bent) out.bent = BENT_NOTE;
     if (r.open) out.open = openCutNote(r.open);
     if (r.outline) out.outline = r.outline;
+    if (r.plates) out.plates = r.plates;
     return out;
   }
 

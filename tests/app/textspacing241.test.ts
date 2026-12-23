@@ -119,7 +119,7 @@ const DOC_TITLE: Src = ['app.ts', /e\.docName\.title = d \? `\$\{isolateText\(d\
 const INFO_NAME: Src = ['infotab.ts', /row\('이름', d\.name, true\)/];
 const SEL_TITLE: Src = ['app.ts', /e\.stSel\.title = statusTitle\(/];
 const SEARCH_TITLE: Src = ['infotab.ts', /title: `\$\{uiName\(name\)\}\$\{path \? ` — \$\{path\}` : ''\}`/];
-/** 이름 칸(.prow .name) 9곳 — 줄마다 온 이름을 얻는 길 */
+/** 이름 칸(.prow .name) 10곳 — 줄마다 온 이름을 얻는 길 */
 const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['보기 켜기(앱 글 — 47차 줄 바꿈)', [['panel.ts', /class: `prow opt\$\{disabled \? ' off' : ''\}`, title \}, cb, h\('span', \{ class: 'name' \}, label\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   [
@@ -130,6 +130,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['태그 폴더(줄 풀이)', [['panel.ts', /title: mixText\(mix`태그 폴더 \$\{name\} — 숨기면 안의 태그가 모두 숨습니다`\)/]]],
   ['재질(줄 풀이)', [['panel.ts', /title: mixText\(m\.meshIds\.length \? mix`\$\{nameText\(m\.name\)\} — 누르면 이 재질의 면을 강조합니다` : mix`\$\{nameText\(m\.name\)\}: 보이는 면에 쓰지 않은 재질`\)/]]],
   ['견주기 탭 보일 것(앱 글 — 561차, 보기 켜기와 같은 줄 바꿈)', [['compareview.ts', /h\('label', \{ class: 'prow opt' \}, cb, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['판 부품 탭 담을 것(앱 글 — 563차, 보기 켜기와 같은 줄 바꿈)', [['platesview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, label\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['윗단계(누르면 고름 → 상태 막대 고른 것 칸 풀이·고른 것 탭)', [['infotab.ts', /function outlineRow\([\s\S]*?bindPick\(p, item, d, sel\);/], SEL_TITLE]],
   ['찾은 줄(줄 풀이 「이름 — 경로」)', [SEARCH_TITLE]],
   ['나무(줄 풀이 「이름 (정의) — 풀이」)', [['infotab.ts', /title: `\$\{uiName\(name\)\}\$\{sub \? ` \(\$\{sub\}\)` : ''\} — \$\{uiText\(hasKids/]]],
@@ -155,7 +156,7 @@ type Cell = Way & { row: number; text: string };
 /** 규칙(미디어 | 선택자) → 판정. 19·26번은 241차에 고쳐 위험 선언이 없어져 표 밖(아래 「고친 것」 시험) */
 const SPACING: Readonly<Record<string, Cell>> = {
   'html, body': { row: 1, way: 'none', text: '쪽 틀' },
-  "input[type='checkbox']": { row: 2, way: 'none', text: '확인 칸' },
+  "input[type='checkbox'], .prow.opt > input[type='radio']": { row: 2, way: 'none', text: '확인 칸·고르기 칸(563차)' },
   '.app': { row: 3, way: 'none', text: '앱 틀' },
   '.titlebar': { row: 4, way: 'fits', font: 15, edge: 8, text: '제목 막대(로고 글 15px + 링크 안쪽 4+4, content-box)' },
   '.brand': { row: 5, way: 'grows', text: '처음 화면 링크 — 넓어지면 앱 이름 칸이 줄어듦' },
@@ -235,7 +236,7 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.walk-stick': { row: 65, way: 'none', text: '걷기 조이스틱' },
   '.stick-knob': { row: 66, way: 'none', text: '조이스틱 손잡이' },
   '(pointer: coarse) | .menu-item': { row: 67, way: 'grows', text: '메뉴 항목(손가락 40 — 뒤 규칙 height auto가 덮음)' },
-  "(pointer: coarse) | input[type='checkbox']": { row: 70, way: 'none', text: '확인 칸(손가락)' },
+  "(pointer: coarse) | input[type='checkbox'], .prow.opt > input[type='radio']": { row: 70, way: 'none', text: '확인 칸·고르기 칸(손가락)' },
   '(max-width: 759.98px) | .titlebar': { row: 71, way: 'fits', font: 14, edge: 8, text: '제목 막대(좁은 화면 로고 글 14px)' },
   '(max-width: 759.98px) | .resizer::after': { row: 72, way: 'none', text: '시트 손잡이 막대' },
   '.anno-layer': { row: 73, way: 'view', text: '문자·치수 라벨 층(파일 글 — 크기 어림, 남은 일)' },
@@ -366,11 +367,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 9곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 10곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(9);
+    expect(NAME_ROWS.length).toBe(10);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

@@ -16,7 +16,7 @@ import { safeFileStem } from '../app/exportimage';
 import { fileText, mix, type Mixed } from '../app/filetext';
 import { baseName, fmtCount } from '../app/format';
 import { errorParts } from '../app/i18n';
-import type { EmptyNotice, MeshFormat, OutlineFail, OutlineInfo, ParseNotice, SaveFormat } from '../app/protocol';
+import type { EmptyNotice, MeshFormat, OutlineFail, OutlineInfo, ParseNotice, PlateList, SaveFormat } from '../app/protocol';
 
 export interface MeshTarget {
   format: MeshFormat;
@@ -58,6 +58,8 @@ export interface MeshFile {
   open?: string;
   /** 562차: 2D 윤곽(DXF)의 셈이나 만들지 못한 까닭(앱의 「3D 파일 저장」만 — 글은 그 창이 짓는다) */
   outline?: OutlineInfo | OutlineFail;
+  /** 563차: 판 부품 목록 */
+  plates?: PlateList | 'none';
 }
 
 /** 558차: 원근 무늬(사진 맞춤) — glTF 무늬 좌표는 꼭짓점마다 두 값이라 삼각형 안의 원근을 담지 못한다 */

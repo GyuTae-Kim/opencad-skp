@@ -24,13 +24,15 @@ export interface DxfFile {
   sections: string[];
   /** 열린 LWPOLYLINE·LINE의 점 */
   open: P2[][];
+  /** 563차: TEXT — raw는 적힌 그대로, text는 \U+nnnn을 푼 것 */
+  texts: { layer: string; at: P2; h: number; raw: string; text: string }[];
 }
 
 export function readDxf(text: string): DxfFile {
   const rows = text.split('\r\n');
   if (rows.pop() !== '' || rows.length % 2) throw new Error('칸과 값이 짝이 맞지 않음');
   const tags = Array.from({ length: rows.length / 2 }, (_, i): [number, string] => [Number(rows[2 * i]), rows[2 * i + 1]!]);
-  const out: DxfFile = { header: new Map(), layers: [], rings: [], circles: [], arcs: [], gap: 0, box: [Infinity, Infinity, -Infinity, -Infinity], handles: [], owners: [], sections: [], open: [] };
+  const out: DxfFile = { header: new Map(), layers: [], rings: [], circles: [], arcs: [], gap: 0, box: [Infinity, Infinity, -Infinity, -Infinity], handles: [], owners: [], sections: [], open: [], texts: [] };
   const things: { section: string; type: string; tags: [number, string][] }[] = [];
   let section = '';
   let name = '';
@@ -67,6 +69,11 @@ export function readDxf(text: string): DxfFile {
       continue;
     }
     const [c, r]: [P2, number] = [[at(10), at(20)], at(40)];
+    if (type === 'TEXT') {
+      const raw = t.find(([k]) => k === 1)![1];
+      out.texts.push({ layer, at: c, h: r, raw, text: raw.replace(/\\U\+([0-9A-F]{4})/g, (_, x: string) => String.fromCharCode(parseInt(x, 16))) });
+      continue;
+    }
     if (type === 'CIRCLE') {
       out.circles.push({ layer, c, r });
       see([c[0] - r, c[1] - r]);

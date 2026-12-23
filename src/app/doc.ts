@@ -26,6 +26,7 @@ import { nodeEntity, pathValue, type EntityInput } from './entity';
 import { fileText, isAppName, joinMixed, mix, namePath, nameText, plainText, type Mixed } from './filetext';
 import { edgeGeometry, faceBox, faceGeometry, faceOfTriangle, readFaceIndex, segmentsBox, triangleCount, type FaceIndex, type PartBox } from './faces';
 import type { CompareView } from './compareview';
+import type { PlatesView } from './platesview';
 import type { MeasureToolResult } from './measure';
 import { readActivePage, readAxes, readPages, readSectionPlane, readShadow, type ScenePage, type SectionCuts } from './pages';
 import { angleNoise, coordNoise, formatAngle, formatArea, formatLength, mmPerSceneUnit, readUnits, type UnitsDisplay } from './units';
@@ -55,7 +56,7 @@ import {
   type TreeView,
 } from './tree';
 
-export type PanelTab = 'tags' | 'outline' | 'entity' | 'info' | 'cmp';
+export type PanelTab = 'tags' | 'outline' | 'entity' | 'info' | 'cmp' | 'plates';
 
 /**
  * 코어가 한 번에 자르는 단면 수(코어 section.ts MAX_SECTION_PLANES와 같은 값 — 시험이 견준다).
@@ -266,6 +267,8 @@ export interface SkpDoc {
   panelTab: PanelTab;
   /** 561차: 켜 둔 앞 판과 견주기(「견주기」 탭 — 끄면 없앤다) */
   compare?: CompareView;
+  /** 563차: 열어 둔 판 부품 목록(「판 부품」 탭 — 닫으면 없앤다) */
+  plates?: PlatesView;
   /**
    * 3D 뷰어 코어가 장면을 받으며 빼거나 고쳐 그린 깨진 입력(코어 0.50.0 sceneIssues — NaN·무한대·한도 밖 좌표, 정점 수 밖 색인 등, 54차).
    * 장면을 올린 뒤 채운다(멀쩡하면 빈 배열). 정보 탭 경고 칸에 해석기 경고 뒤로 잇고 상태 줄 경고 수에 더한다
@@ -986,6 +989,7 @@ export function panelTabs(d: SkpDoc): [PanelTab, string][] {
   if (d.outline.length || d.outlineSkipped || d.tree) tabs.push(['outline', '구성']);
   tabs.push(['entity', '선택'], ['info', '정보']);
   if (d.compare) tabs.push(['cmp', '견주기']);
+  if (d.plates) tabs.push(['plates', '판 부품']);
   return tabs;
 }
 
@@ -1079,9 +1083,7 @@ export function selectionIds(d: SkpDoc, sel: Selection | null): string[] {
   if (sel.kind === 'definition') {
     // 정의의 인스턴스 모두: 나무가 있으면 따로 나눈 노드의 항목(나누지 않은 노드는 구간 강조), 없으면 윗단계 항목
     if (!d.tree) return d.outline.filter((r) => r.definition === sel.name && r.kind === 'component').flatMap((r) => r.ids);
-    const ids = new Set<string>();
-    for (const n of definitionNodes(d.tree, sel.name)) if (isSplit(d.tree, n)) for (const id of nodeItemIds(d.tree, d.scene, n)) ids.add(id);
-    return [...ids];
+    return litIds(d, definitionNodes(d.tree, sel.name));
   }
   return [sel.id];
 }
@@ -1140,6 +1142,32 @@ export function selectionSegments(
   return nodeSegments(d.tree, d.scene, sel.index, visible, undefined, hidden);
 }
 
+/** 노드 여럿의 강조(정의의 인스턴스 모두 · 563차 같은 판 부품 모두): 따로 나눈 노드는 항목, 나누지 않은 노드는 면·모서리 구간(모서리 구간은 코어가 굵게 강조한다) */
+export function litIds(d: SkpDoc, nodes: readonly number[]): string[] {
+  const ids = new Set<string>();
+  if (d.tree) for (const n of nodes) if (isSplit(d.tree, n)) for (const id of nodeItemIds(d.tree, d.scene, n)) ids.add(id);
+  return [...ids];
+}
+export function litRanges(d: SkpDoc, nodes: readonly number[]): Map<string, IndexRange[]> | null {
+  if (!d.tree) return null;
+  const deep = nodes.filter((n) => !isSplit(d.tree!, n));
+  const out = new Map<string, IndexRange[]>();
+  for (const [it, list] of mergeNodeRanges(d.tree, d.scene, deep)) {
+    const id = it < d.scene.meshes.length ? d.scene.meshes[it]?.id : d.scene.lines[it - d.scene.meshes.length]?.id;
+    if (id) out.set(id, list);
+  }
+  // 516차: 따로 나눈 노드의 다시 보이기 그림(여러 노드가 함께 쓰는 항목 — 항목째 강조하면 다른 노드도 밝아진다). 나누지 않은 노드의 구간과 같은 항목이면 합친다
+  for (const [it, list] of revealRangesUnder(
+    d,
+    nodes.filter((n) => isSplit(d.tree!, n)),
+  )) {
+    const id = d.scene.meshes[it]!.id;
+    const cur = out.get(id);
+    out.set(id, cur ? normalizeRanges([...cur, ...list]) : list);
+  }
+  return out.size ? out : null;
+}
+
 /**
  * 구간 강조(코어 highlightRanges, 항목 id → 구간): 면 하나는 그 삼각형 구간, 모서리 하나는 그 선분(곡선이면 곡선 전체),
  * 나누지 않은 깊은 노드는 면 구간(그물 항목만). 그 밖에는 null
@@ -1154,26 +1182,7 @@ export function selectionRanges(d: SkpDoc, sel: Selection | null): Map<string, I
     const e = selectedEdge(d, sel);
     return line && e ? new Map([[line.id, e.ranges]]) : null;
   }
-  if (sel?.kind === 'definition' && d.tree) {
-    // 나누지 않은 인스턴스 노드: 면·모서리 구간 모두(모서리 구간은 코어가 굵게 강조한다)
-    const nodes = selectedDefinitionNodes(d, sel);
-    const deep = nodes.filter((n) => !isSplit(d.tree!, n));
-    const out = new Map<string, IndexRange[]>();
-    for (const [it, list] of mergeNodeRanges(d.tree, d.scene, deep)) {
-      const id = it < d.scene.meshes.length ? d.scene.meshes[it]?.id : d.scene.lines[it - d.scene.meshes.length]?.id;
-      if (id) out.set(id, list);
-    }
-    // 516차: 따로 나눈 노드의 다시 보이기 그림(여러 노드가 함께 쓰는 항목 — 항목째 강조하면 다른 노드도 밝아진다). 나누지 않은 노드의 구간과 같은 항목이면 합친다
-    for (const [it, list] of revealRangesUnder(
-      d,
-      nodes.filter((n) => isSplit(d.tree!, n)),
-    )) {
-      const id = d.scene.meshes[it]!.id;
-      const cur = out.get(id);
-      out.set(id, cur ? normalizeRanges([...cur, ...list]) : list);
-    }
-    return out.size ? out : null;
-  }
+  if (sel?.kind === 'definition' && d.tree) return litRanges(d, selectedDefinitionNodes(d, sel));
   if (!sel || sel.kind !== 'node' || !d.tree) return null;
   const out = new Map<string, IndexRange[]>();
   // 516차: 따로 나눈 노드도 그 노드(와 안쪽)의 다시 보이기 그림은 구간으로(나누지 않은 노드는 아래 nodeRanges에 이미 든다)

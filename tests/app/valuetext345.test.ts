@@ -364,7 +364,8 @@ describe('345차 (가) 값 위젯 표', () => {
     // 화면 읽기는 퍼센트, 옆에 보이는 글 「변환하는 중…」, 알림 칸 밖 — 상태 칸은 시작과 끝만). 앱 화면의 위 셋과 따로(tests/convert/page)
     // 559차 3D 파일 저장 창의 진행 막대 하나(<progress max=1>, 이름 「3D 파일 만드는 중…」 — 변환 쪽과 같은 꼴, 알림 칸 밖)
     // 561차 견주기 탭의 진행 막대 하나(<progress max=1>, 이름 「앞 판과 견주기」 — 곁의 상태 줄이 단계를 말함)
-    expect(got).toEqual({ 'src/app/app.ts': 3, 'src/app/compareview.ts': 1, 'src/app/exportmesh.ts': 1, 'src/convert/tool.ts': 1 });
+    // 563차 판 부품 탭의 진행 막대 하나(<progress max=1>, 이름 「판 부품 찾는 중…」 — 곁의 상태 줄과 같은 글)
+    expect(got).toEqual({ 'src/app/app.ts': 3, 'src/app/compareview.ts': 1, 'src/app/exportmesh.ts': 1, 'src/app/platesview.ts': 1, 'src/convert/tool.ts': 1 });
   });
 });
 

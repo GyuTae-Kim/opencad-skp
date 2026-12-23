@@ -57,7 +57,7 @@ const NO_OUTLINE: Readonly<Record<OutlineFail, string>> = {
   broken: '면의 테두리가 닫힌 고리로 이어지지 않아 저장하지 않았습니다.',
 };
 /** 562차: 저장한 윤곽의 셈과 알아 둘 것 */
-function outlineLines(o: OutlineInfo, bytes: number): string[] {
+function outlineLines(o: OutlineInfo, bytes: number, guess: boolean): string[] {
   const size = o.size.map((v) => fmtNum(v, o.unit === 'mm' ? 2 : 4));
   return [
     [`바깥 윤곽 ${fmtCount(o.outer)}개`, `구멍 ${fmtCount(o.holes)}개`, ...(o.circles ? [`원 ${fmtCount(o.circles)}개`] : []), ...(o.arcs ? [`호 ${fmtCount(o.arcs)}개`] : [])].join(' · '),
@@ -65,19 +65,20 @@ function outlineLines(o: OutlineInfo, bytes: number): string[] {
     ...(o.cuts > 1 ? [`단면 ${fmtCount(o.cuts)}개의 윤곽을 나란히 두었습니다.`] : []),
     ...(o.open ? [`닫힌 고리가 아닌 선이 ${fmtCount(o.open)}개 있습니다(도면층 OPEN).`] : []),
     ...(o.rough ? [`원이 아닌 휜 곳 ${fmtCount(o.rough)}개는 꺾은선으로 저장했습니다.`] : []),
+    ...(o.guessed ? [guess ? `다각형 ${fmtCount(o.guessed)}개를 원·호로 저장했습니다.` : `원처럼 그려진 다각형이 ${fmtCount(o.guessed)}개 있습니다. 파일에 원으로 적혀 있지 않아 꺾은선으로 저장했습니다.`] : []),
     ...(o.inner ? ['면 안을 나눈 선은 넣지 않았습니다.'] : []),
   ];
 }
 const ABOUT = {
   whole: '단면으로 자른 자리와 그리기 방식은 담지 않습니다. 잘린 것도 온전한 모양으로 저장합니다.',
   cut: '켜진 단면이 자른 모양으로 저장합니다. 닫힌 입체는 자른 자리를 막습니다. 그리기 방식은 담지 않습니다.',
-  face: '고른 면이나 가장 넓은 평평한 쪽의 윤곽을 실제 크기로 저장합니다. 지금 화면에서 보는 쪽의 모양이고, 구멍은 다른 도면층에 둡니다.',
+  face: '고른 면이나 가장 넓은 평평한 쪽의 윤곽을 실제 크기로 저장합니다. 지금 화면에서 보는 쪽의 모양이고, 구멍은 다른 도면층에 둡니다. 판 부품을 모두 늘어놓은 DXF는 정보 탭의 「판 부품 목록」에서 저장합니다.',
   section: '켜진 단면이 자른 자리의 윤곽을 실제 크기로 저장합니다. 잘라 낸 쪽에서 본 모양이고, 구멍은 다른 도면층에 둡니다.',
 };
 
 export class MeshDialog {
   private el: HTMLElement | null = null;
-  private readonly opts = { format: 'stl' as SaveFormat, picked: false, edges: false, cut: false };
+  private readonly opts = { format: 'stl' as SaveFormat, picked: false, edges: false, cut: false, guess: false };
   private opener: HTMLElement | null = null;
   private back: (() => void) | null = null;
   /** 만드는 중인 일(닫거나 취소하면 끝낸다) */
@@ -143,6 +144,10 @@ export class MeshDialog {
     edgeBox.checked = o.edges;
     edgeBox.addEventListener('change', () => (o.edges = edgeBox.checked));
     const edges = h('label', { class: 'ex-opt' }, edgeBox, h('span', {}, '모서리 선 넣기'));
+    const guessBox = h('input', { type: 'checkbox' });
+    guessBox.checked = o.guess;
+    guessBox.addEventListener('change', () => (o.guess = guessBox.checked));
+    const guess = h('label', { class: 'ex-opt' }, guessBox, h('span', {}, '원처럼 그려진 다각형을 원·호로'));
     const cutBox = h('input', { type: 'checkbox' });
     cutBox.checked = o.cut;
     cutBox.addEventListener('change', () => {
@@ -177,11 +182,13 @@ export class MeshDialog {
           radio('mesh-scope', o.picked, '고른 것만', null, () => (o.picked = true)),
         ),
         cut,
+        guess,
       ),
     ];
     /** 형식에 맞춰 모서리 선 칸과 공유 단추를, 켜진 단면이 있으면 자르기 칸을 보인다 */
     const sync = (): void => {
       edges.hidden = o.format !== 'glb';
+      guess.hidden = o.format !== 'dxf';
       cut.hidden = !this.host.cuts().length;
       const on = o.cut && !cut.hidden;
       about.textContent = ABOUT[o.format === 'dxf' ? (on ? 'section' : 'face') : on ? 'cut' : 'whole'];
@@ -228,7 +235,7 @@ export class MeshDialog {
         const sel = o.picked && !cuts.length && d.selection?.kind === 'face' ? d.selection : null;
         // 고른 면 하나는 부드럽게 이어진 이웃 면까지 보아야 하므로 범위를 보이는 것 전부로 넓힌다
         if (sel) scope = exportScope(d, { sel: null, pictures: false, edges: false });
-        scope.outline = { from: viewFrom(this.host.view?.()), ...(sel ? { face: [sel.item, sel.start] as [number, number] } : {}) };
+        scope.outline = { from: viewFrom(this.host.view?.()), guess: o.guess, ...(sel ? { face: [sel.item, sel.start] as [number, number] } : {}) };
       }
       if (cuts.length) scope.cuts = cuts;
       const key = JSON.stringify([format, scope]);
@@ -277,7 +284,7 @@ export class MeshDialog {
       this.host.track(format);
       lines(
         [fileText(f.name)],
-        ...(typeof file.outline === 'object' ? outlineLines(file.outline, f.size) : [`${meshSummary(file)} · ${formatBytes(f.size)}`]).map((x): Mixed => [x]),
+        ...(typeof file.outline === 'object' ? outlineLines(file.outline, f.size, o.guess) : [`${meshSummary(file)} · ${formatBytes(f.size)}`]).map((x): Mixed => [x]),
         ...(file.notice ? [file.notice.title, file.notice.text] : []),
         ...(file.warnings ?? []),
         ...[file.open, file.bent, file.note].flatMap((x): Mixed[] => (x ? [[x]] : [])),

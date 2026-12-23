@@ -10,7 +10,14 @@ export type P2 = [number, number];
 export type Seg = { kind: 'line'; a: P2; b: P2 } | { kind: 'arc'; c: P2; r: number; from: number; to: number } | { kind: 'circle'; c: P2; r: number };
 export interface DxfLoop {
   segs: Seg[];
-  layer: 'OUTLINE' | 'HOLES' | 'OPEN';
+  /** OUTLINE(바깥)·HOLES(관통)·OPEN(이어지지 않은 선). 563차: 판 부품은 POCKET_깊이·BACK_깊이도 */
+  layer: string;
+}
+/** 563차: 글 한 줄(왼쪽 아래 자리·글자 높이) — 자르는 선과 섞이지 않게 TEXT 도면층에만 둔다 */
+export interface DxfText {
+  at: P2;
+  h: number;
+  text: string;
 }
 
 const LAYERS = [['0', 7], ['HOLES', 1], ['OPEN', 3], ['OUTLINE', 7]] as const;
@@ -22,8 +29,34 @@ function real(v: number, dec: number): string {
   return s.replace(/0+$/, '').replace(/\.$/, '.0');
 }
 
+/**
+ * 563차: 글 값. AC1015는 $DWGCODEPAGE의 글자만 그대로 적고 그 밖은 \U+nnnn으로 적는다(ezdxf 문서 「DXF File Encoding」 — R2004까지). 한글·일본어가 읽는 쪽의 코드 페이지에 따라
+ * 깨지지 않게 아스키 밖은 모두 그렇게 적는다(BMP 밖은 UTF-16 두 자리). 제어 글자는 빈칸으로, `^`(제어 글자 적기)도 \U+로, `%%`(글 제어 부호)는 떼어 적는다.
+ * 한 값은 2,049자까지라 아주 긴 이름은 그 앞에서 줄인다
+ */
+export function dxfString(s: string): string {
+  let out = '';
+  for (const c of s.replace(/%(?=%)/g, '% ')) {
+    let x = '';
+    for (let i = 0; i < c.length; i++) {
+      const n = c.charCodeAt(i);
+      x += n < 32 || n === 127 ? ' ' : n > 126 || n === 94 ? `\\U+${n.toString(16).toUpperCase().padStart(4, '0')}` : c[i];
+    }
+    if (out.length + x.length > 2030) return `${out}...`;
+    out += x;
+  }
+  return out;
+}
+
+/** 도면층 이름 끝의 깊이(POCKET_8, BACK_12.7) */
+const deepOf = (name: string): number => Number(name.slice(name.lastIndexOf('_') + 1)) || 0;
+
 /** 윤곽(왼쪽 아래가 0, 0) → DXF 글. 호의 각은 라디안이고 늘 반시계 방향이다 */
-export function outlineDxf(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in'): string {
+export function outlineDxf(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in', texts: readonly DxfText[] = []): string {
+  // 563차: 판 부품의 홈 도면층(깊이마다 하나)은 쓰인 것만 더한다. 앞면은 파랑, 뒷면은 자홍
+  const known = new Set<string>(LAYERS.map(([n]) => n));
+  const more = [...new Set(loops.map((l) => l.layer))].filter((n) => !known.has(n)).sort((a, b) => deepOf(a) - deepOf(b));
+  const layers: (readonly [string, number])[] = [...LAYERS, ...more.map((n) => [n, n.startsWith('BACK') ? 6 : 5] as const), ...(texts.length ? [['TEXT', 8] as const] : [])];
   const out: string[] = [];
   const put = (code: number, value: string | number): void => void out.push(String(code).padStart(3), String(value));
   const num = (code: number, v: number, dec = 10): void => put(code, real(v, dec));
@@ -96,8 +129,8 @@ export function outlineDxf(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in
         num(40, 0);
       }
     });
-    table('LAYER', LAYERS.length, (t) => {
-      for (const [name, color] of LAYERS) {
+    table('LAYER', layers.length, (t) => {
+      for (const [name, color] of layers) {
         record('LAYER', t, 'AcDbLayerTableRecord', name);
         put(62, color);
         put(6, 'Continuous');
@@ -105,12 +138,16 @@ export function outlineDxf(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in
         put(390, normal);
       }
     });
-    table('STYLE', 1, (t) => {
-      record('STYLE', t, 'AcDbTextStyleTableRecord', 'Standard');
-      for (const [code, v] of [[40, 0], [41, 1], [50, 0]] as const) num(code, v);
-      put(71, 0);
-      num(42, 2.5);
-      put(3, 'txt');
+    // 563차: 글이 있으면 트루타입 글꼴 모양을 하나 더 둔다(txt 선 글꼴에는 한글·한자 모양이 없다)
+    const fonts = [['Standard', 'txt'], ...(texts.length ? [['LABEL', 'arial.ttf']] : [])] as [string, string][];
+    table('STYLE', fonts.length, (t) => {
+      for (const [name, font] of fonts) {
+        record('STYLE', t, 'AcDbTextStyleTableRecord', name);
+        for (const [code, v] of [[40, 0], [41, 1], [50, 0]] as const) num(code, v);
+        put(71, 0);
+        num(42, 2.5);
+        put(3, font);
+      }
     });
     table('VIEW', 0);
     table('UCS', 0);
@@ -144,15 +181,16 @@ export function outlineDxf(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in
     }
   });
   section('ENTITIES', () => {
+    const on = (layer: string) => (type: string, marker: string): void => {
+      put(0, type);
+      put(5, handle());
+      put(330, model);
+      put(100, 'AcDbEntity');
+      put(8, layer);
+      put(100, marker);
+    };
     for (const { segs, layer } of loops) {
-      const entity = (type: string, marker: string): void => {
-        put(0, type);
-        put(5, handle());
-        put(330, model);
-        put(100, 'AcDbEntity');
-        put(8, layer);
-        put(100, marker);
-      };
+      const entity = on(layer);
       const lines = segs.flatMap((s) => (s.kind === 'line' ? [s] : []));
       if (lines.length === segs.length) {
         // 직선만: 고리는 닫힌 한 도형으로, 이어지지 않은 선은 열린 채
@@ -180,6 +218,14 @@ export function outlineDxf(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in
         put(100, 'AcDbArc');
         for (const [code, t] of [[50, s.from], [51, s.to]] as const) num(code, (((t * 180) / Math.PI % 360) + 360) % 360, 12);
       }
+    }
+    for (const { at, h, text } of texts) {
+      on('TEXT')('TEXT', 'AcDbText');
+      xyz(10, ...at);
+      num(40, h);
+      put(1, dxfString(text));
+      put(7, 'LABEL');
+      put(100, 'AcDbText');
     }
   });
   section('OBJECTS', () => {

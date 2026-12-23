@@ -1657,6 +1657,7 @@ export class SkpViewerApp implements PanelHost {
     this.sceneFit = null;
     const old = this.doc;
     old?.compare?.drop();
+    old?.plates?.drop();
     this.doc = d;
     // 앞 문서의 나눠 올리기를 기다리던 것은 끝낸다
     this.uploadDone?.();
@@ -2214,6 +2215,7 @@ export class SkpViewerApp implements PanelHost {
     const seg = selectionSegments(d, sel, (item) => v.isVisible(this.itemId(item)), this.hiddenRanges);
     v.setHighlightSegments(seg?.positions ?? null, seg?.origin ? { width: 3, hidden: 0.25, origin: seg.origin } : { width: 3, hidden: 0.25 });
     d.compare?.paint(sel);
+    d.plates?.paint(sel);
     this.labels?.retint();
   }
 
@@ -3975,6 +3977,28 @@ export class SkpViewerApp implements PanelHost {
         void d.compare.start();
       },
       (e: unknown) => this.loadFailed('앞 판과 견주기', () => this.compare(file), e),
+    );
+  }
+
+  /** 563차: 판 부품 목록(platesview.ts — 누를 때 받는다). 이미 열었으면 그 탭으로 */
+  plates(): void {
+    const d = this.doc;
+    if (!d) return;
+    const show = (open?: boolean): void => {
+      if (this.doc !== d) return;
+      if (open) d.panelTab = 'plates';
+      this.panel.show(d);
+      if (open) this.setPanelOpen(true);
+    };
+    if (d.plates) return show(true);
+    void import('./platesview').then(
+      (m) => {
+        this.loadDone('판 부품 목록');
+        if (this.doc !== d || d.plates) return;
+        d.plates = new m.PlatesView({ viewer: () => this.viewer, doc: () => this.doc, select: (sel) => this.applySelection(sel, false), show, notify: (kind, title, text) => this.showNotice(kind, title, text, kind === 'info'), track: trackExport }, d);
+        void d.plates.start();
+      },
+      (e: unknown) => this.loadFailed('판 부품 목록', () => this.plates(), e),
     );
   }
 
