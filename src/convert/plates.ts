@@ -16,12 +16,12 @@
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { readFaceIndex, triangleCount } from '../app/faces';
-import type { MeshScope, PlateBit, PlateBore, PlateList, PlateRow, PlateWhy } from '../app/protocol';
+import type { MeshScope, PlateBit, PlateBore, PlateList, PlateLoop, PlateRow, PlateWhy } from '../app/protocol';
 import { nodeName, nodeTag, readTree, type TreeView } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
 import type { SkpMaterialStat } from '../scene';
 import { type Bore, boresOf } from './bores';
-import type { DxfLoop, DxfText, P2 } from './dxf';
+import { depthName, type DxfLoop, type DxfText, type P2, wide } from './dxf';
 import { areaOf, cached, dot, edgeKey, Faces, fileUnit, type Fit, fitCurve, type Frame, frameOf, gap, guessRounds, linesOf, type Lines, type Net, netOf, off, type Part, push, reachOf, type Ring, rings, rotate, roundOf, segsOf, type Tols, traced, Weld } from './outline';
 import { pieces, runTree, type V3 } from './remesh';
 
@@ -200,9 +200,6 @@ function materialsOf(scene: Scene3d): { of: (item: number, back: boolean) => num
   }
   return { names, of: (item, b) => (b ? back : front).get(scene.meshes[item]!.id) ?? 0 };
 }
-
-/** 도면층 이름에 붙이는 깊이(파일 단위) */
-const depthName = (d: number, unit: 'mm' | 'in'): string => String(Number((d + 1e-6).toFixed(unit === 'in' ? 3 : 1)));
 
 /** 그 높이의 면들 → 고리(점은 평면에서 다시 하나로 본다) */
 type Flat = { weld: Weld; q: (i: number) => P2; loops: number[][] };
@@ -845,13 +842,36 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
   };
 }
 
-/** 글 한 줄의 폭(글자 높이의 배 — 한글·한자·가나는 넓다). 넉넉하게 어림한다 */
-const wide = (s: string): number => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! >= 0x1100 ? 1.6 : 0.9), 0);
+/** 부품 하나의 윤곽과 옆면 구멍: 두른 네모의 왼쪽 아래를 (left, base)에 둔다(파일 단위) */
+function drawn({ list, rings, bores }: PlateSheet, i: number, [x0, y0]: readonly number[], [left, base]: P2, mm: number): PlateLoop[] {
+  const { unit, scale, fine } = fileUnit(mm);
+  const to = (p: P2): P2 => [(p[0] - x0!) * scale + left, (p[1] - y0!) * scale + base];
+  const out: PlateLoop[] = [];
+  for (const { parts, layer } of rings[i]!) {
+    const segs = segsOf(parts, to, scale, fine);
+    if (segs.length) out.push({ segs, layer });
+  }
+  // 옆면 구멍: 위에서 본 네모(폭이 지름, 길이가 깊이). 자르는 선이 아니라 따로 두고, 도면층 이름에 앞면에서 가운데까지를 붙인다
+  for (const { a, b, r, z, again } of bores[i]!) {
+    const l = gap(a, b);
+    if (again || !l) continue;
+    const [x, y] = [((a[1] - b[1]) / l) * r, ((b[0] - a[0]) / l) * r];
+    const box: P2[] = [[a[0] - x, a[1] - y], [b[0] - x, b[1] - y], [b[0] + x, b[1] + y], [a[0] + x, a[1] + y]];
+    const deep = (list.rows[i]!.size[2] / mm - z) * scale;
+    out.push({ segs: segsOf(box.map((p, k) => ({ a: p, b: box[(k + 1) % 4]! })), to, scale, fine), layer: `SIDE_${depthName(deep, unit)}`, deep });
+  }
+  return out;
+}
+/** 565차: 줄마다의 윤곽을 저마다 (0, 0)에서(파일 단위) — 재단 배치가 화면 쪽에서 원판에 옮겨 놓는다 */
+export function plateShapes(sheet: PlateSheet, mm: number): PlateLoop[][] {
+  return sheet.rings.map((r, i) => drawn(sheet, i, reachOf(r), [0, 0], mm));
+}
 
 /**
  * 부품마다 하나씩 줄지어 놓는다(재료를 아끼는 배치가 아니다). 글은 부품 아래에 번호·이름과 개수·두께. label: 「{0}개 · 두께 {1}」을, loose: 그룹에 넣지 않은 것의 이름을 화면 언어로
  */
-export function plateSheet({ list, rings: all, bores }: PlateSheet, mm: number, label: string, loose = LOOSE): { loops: DxfLoop[]; texts: DxfText[]; size: P2 } {
+export function plateSheet(sheet: PlateSheet, mm: number, label: string, loose = LOOSE): { loops: DxfLoop[]; texts: DxfText[]; size: P2 } {
+  const { list, rings: all } = sheet;
   const { unit, scale, fine } = fileUnit(mm);
   const boxes = all.map((r) => reachOf(r));
   const cells = boxes.map(([x0, y0, x1, y1]): P2 => [(x1 - x0) * scale, (y1 - y0) * scale]);
@@ -878,26 +898,12 @@ export function plateSheet({ list, rings: all, bores }: PlateSheet, mm: number, 
     right = Math.max(right, x - space);
   });
   const bottom = y - tall;
-  const thick = list.rows.map((r) => r.size[2] / mm);
   const loops: DxfLoop[] = [];
   const texts: DxfText[] = [];
   const put = (v: number): number => Math.round(v * fine) / fine;
-  all.forEach((list, i) => {
-    const [x0, y0] = boxes[i]!;
+  all.forEach((_, i) => {
     const [left, base] = [at[i]![0], at[i]![1] - bottom];
-    for (const { parts, layer } of list) {
-      const segs = segsOf(parts, (p) => [(p[0] - x0) * scale + left, (p[1] - y0) * scale + base], scale, fine);
-      if (segs.length) loops.push({ segs, layer });
-    }
-    // 옆면 구멍: 위에서 본 네모(폭이 지름, 길이가 깊이). 자르는 선이 아니라 따로 두고, 도면층 이름에 앞면에서 가운데까지를 붙인다
-    for (const { a, b, r, z, again } of bores[i]!) {
-      const l = gap(a, b);
-      if (again || !l) continue;
-      const [x, y] = [((a[1] - b[1]) / l) * r, ((b[0] - a[0]) / l) * r];
-      const box: P2[] = [[a[0] - x, a[1] - y], [b[0] - x, b[1] - y], [b[0] + x, b[1] + y], [a[0] + x, a[1] + y]];
-      const segs = segsOf(box.map((p, k) => ({ a: p, b: box[(k + 1) % 4]! })), (p) => [(p[0] - x0) * scale + left, (p[1] - y0) * scale + base], scale, fine);
-      loops.push({ segs, layer: `SIDE_${depthName((thick[i]! - z) * scale, unit)}` });
-    }
+    for (const l of drawn(sheet, i, boxes[i]!, [left, base], mm)) loops.push(l);
     name(i).forEach((text, k) => texts.push({ at: [put(left), put(base - (1.6 + 1.7 * k) * h)], h: put(h), text }));
   });
   return { loops, texts, size: [put(right), put(-bottom)] };

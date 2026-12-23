@@ -54,6 +54,8 @@ const HTML_LINES: Record<string, number> = {
   'src/app/exportmesh.ts': 2,
   'src/app/infotab.ts': 4,
   'src/app/measure.ts': 5,
+  // 565차: 원판 배치 그림 SVG(sheetSvg — 좌표와 줄 번호뿐, 파일 글 없음)
+  'src/app/nestview.ts': 1,
   'src/app/panel.ts': 7,
   'src/app/shortcuts.ts': 1,
   'src/app/vcb.ts': 3,
@@ -78,7 +80,7 @@ const REGEXPS: [string, RegExp][] = [
 ];
 
 describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규식', () => {
-  it('HTML 자리 60줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
+  it('HTML 자리 61줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
     const bad: string[] = [];
     const lines: Record<string, number> = {};
     const slots = new Set<string>();
@@ -93,7 +95,7 @@ describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규
         });
     }
     expect(lines, '파일별 HTML 자리 줄(새 자리는 값 출처를 표에 판정한 뒤)').toEqual(HTML_LINES);
-    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(60);
+    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(61);
     expect([...slots].sort(), '끼움 식 이름(파일 글이 HTML 자리에 들 수 있는 새 이름이면 textContent·글 마디로)').toEqual(SLOTS);
     for (const [f, call, ok] of LABEL_CALLS) {
       const args = [...read(f).matchAll(call)].map((m) => m[1]!.trim());

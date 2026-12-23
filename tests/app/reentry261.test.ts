@@ -41,6 +41,8 @@ const VOIDS: Record<string, number> = {
   'app/measure.ts': 1,
   // 563차 판 부품 다시 찾기 셋(원 바꾸기·다시 찾기 단추·범위 — start가 앞 워커를 먼저 끝내고, 늦은 결과는 그 워커의 것인지 보고 버림)
   'app/platesview.ts': 3,
+  // 565차 재단 배치 둘(배치하기·배치 DXF 저장 — 도는 동안은 단추가 취소로 바뀌고 저장은 버린다)
+  'app/nestview.ts': 2,
   // 손질 결과 주기 둘(쥐어 둔 결과·손질이 끝난 결과)
   'app/release.ts': 2,
   // SKP STL 변환 쪽 차례 돌리기 둘(파일 넣기·다시 처리 — pump는 running 깃발로 겹치지 않고, 늦은 차례의 결과는 round로 버린다. 연타는 tests/convert/page)

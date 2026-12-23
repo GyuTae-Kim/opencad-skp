@@ -1,0 +1,75 @@
+/**
+ * 565차: 재단 배치(nest.ts) → DXF 한 장(순수). 원판을 실제 크기로 줄지어 놓고 그 위에 부품의 윤곽을 둔다.
+ *
+ * - 원판의 테두리는 자르는 선이 아니므로 SHEET 도면층에 따로 둔다. 부품은 판 부품 DXF와 같은 도면층(OUTLINE·HOLES·POCKET·BACK·SIDE)이다.
+ * - 90° 돌린 부품은 반시계로 돌리고, 뒤집은 부품은 좌우를 바꾸면서 앞면과 뒷면의 홈(POCKET과 BACK)을 맞바꾼다.
+ * - 글(TEXT)은 부품 안의 왼쪽 아래에 번호와 이름, 원판 아래에 몇째 장인지와 두께·재질. 부품보다 긴 이름은 번호만 적는다.
+ */
+import type { PlateLoop } from '../app/protocol';
+import { depthName, type DxfLoop, type DxfText, dxfSteps, type P2, type Seg, wide } from './dxf';
+import type { NestPlan } from './nest';
+
+export interface NestWords {
+  /** 줄마다의 이름(화면 언어로 옮긴 것) */
+  names: readonly string[];
+  /** 원판 아래에 적는 글 */
+  sheet: (no: number, group: number) => string;
+}
+
+const TURN = Math.PI / 2;
+/** 조각을 뒤집고(좌우를 바꾸고) 90° 돌려 (left, base)로. size: 부품의 길이와 폭 */
+function moved(s: Seg, over: boolean, turned: boolean, [l, w]: P2, [left, base]: P2): Seg {
+  const at = ([x, y]: P2): P2 => {
+    const u = over ? l - x : x;
+    return turned ? [left + w - y, base + u] : [left + u, base + y];
+  };
+  if (s.kind === 'line') return { kind: 'line', a: at(s.a), b: at(s.b) };
+  if (s.kind === 'circle') return { kind: 'circle', c: at(s.c), r: s.r };
+  const [from, to] = over ? [Math.PI - s.to, Math.PI - s.from] : [s.from, s.to];
+  const by = turned ? TURN : 0;
+  return { kind: 'arc', c: at(s.c), r: s.r, from: from + by, to: to + by };
+}
+/** 뒤집은 부품의 도면층 */
+function under(l: PlateLoop, thick: number, unit: 'mm' | 'in'): string {
+  if (l.deep !== undefined) return `SIDE_${depthName(thick - l.deep, unit)}`;
+  return l.layer.startsWith('POCKET_') ? l.layer.replace('POCKET', 'BACK') : l.layer.startsWith('BACK_') ? l.layer.replace('BACK', 'POCKET') : l.layer;
+}
+
+/** shapes: 줄마다의 윤곽(파일 단위), sizes: 줄마다의 길이·폭·두께(mm). 글을 조금씩 나눠 적는다 */
+export function* nestDxfSteps(plan: NestPlan, shapes: readonly (readonly PlateLoop[])[], sizes: readonly (readonly [number, number, number])[], unit: 'mm' | 'in', words: NestWords): Generator<void, string> {
+  const [k, fine] = unit === 'in' ? [1 / 25.4, 1e5] : [1, 1e4];
+  const put = (mm: number): number => Math.round(mm * k * fine) / fine;
+  const [L, W] = [plan.setup.length, plan.setup.width];
+  const least = unit === 'in' ? 0.125 * 25.4 : 3;
+  // 원판 아래의 글 높이: 원판 긴 쪽의 1/60(3~40 mm)
+  const h = Math.min(40, Math.max(least, Math.max(L, W) / 60));
+  const cell: P2 = [L + 6 * h, W + 6 * h];
+  const across = Math.min(plan.sheets, Math.max(1, Math.round(Math.sqrt((1.5 * plan.sheets * cell[1]) / cell[0]))));
+  const down = Math.ceil(plan.sheets / across);
+  const loops: DxfLoop[] = [];
+  const texts: DxfText[] = [];
+  let no = 0;
+  let seen = 0;
+  for (const [g, { sheets, over }] of plan.groups.entries())
+    for (const { pieces } of sheets) {
+      // 첫 줄이 맨 위, 글은 원판 아래
+      const [left, base] = [(no % across) * cell[0], (down - 1 - Math.floor(no / across)) * cell[1] + 3 * h];
+      const corner: P2[] = [[left, base], [left + L, base], [left + L, base + W], [left, base + W]];
+      const edge = corner.map(([x, y]): P2 => [put(x), put(y)]);
+      loops.push({ layer: 'SHEET', segs: edge.map((a, i) => ({ kind: 'line', a, b: edge[(i + 1) % 4]! })) });
+      const said = words.sheet(++no, g);
+      texts.push({ at: [put(left), put(base - 1.8 * h)], h: put(Math.min(h, Math.max(least, L / wide(said)))), text: said });
+      for (const { row, x, y, dx, dy, turned } of pieces) {
+        const at: P2 = [put(left + x), put(base + y)];
+        const flat: P2 = [put(sizes[row]![0]), put(sizes[row]![1])];
+        for (const l of shapes[row]!) loops.push({ layer: over.has(row) ? under(l, sizes[row]![2] * k, unit) : l.layer, segs: l.segs.map((s) => moved(s, over.has(row), turned, flat, at)) });
+        const name = `${row + 1}. ${words.names[row]!}`;
+        const tall = (s: string): number => Math.min(h, dy / 3, (0.9 * dx) / wide(s));
+        const text = tall(name) >= least ? name : String(row + 1);
+        const size = Math.max(tall(text), Math.min(least, dy / 3));
+        texts.push({ at: [put(left + x + Math.min(size, 0.05 * dx)), put(base + y + size)], h: put(size), text });
+        if (++seen % 64 === 0) yield;
+      }
+    }
+  return yield* dxfSteps(loops, [put(across * cell[0] - 6 * h), put(down * cell[1])], unit, texts);
+}

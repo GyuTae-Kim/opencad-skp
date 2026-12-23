@@ -527,6 +527,8 @@ describe('314차 소스 글 — 고리·시계 자리 표(자리마다 멈춤 �
     'src/app/release.ts': [0, 1, 0],
     // 561차 +1 setTimeout: 그림 저장 창을 연 채 카메라를 돌리면 멈춘 뒤 한 번 고를 수 있는 보기인지 살핌(움직이면 다시, 창을 닫으면 clearTimeout — 고리 아님)
     'src/app/printscale.ts': [0, 1, 0],
+    // 565차 +1 setTimeout: 재단 배치를 12 ms씩 나눠 셈하며 화면에 돌려줌 — 셈이 끝나거나 취소·다시 찾기·다른 문서면 끝(고리지만 일이 있는 동안만)
+    'src/app/nestview.ts': [0, 1, 0],
     // SKP STL 변환 쪽 +1 setTimeout: 내려받기 주소를 4초 뒤 한 번 풀고 끝(앱 exporter.ts와 같은 길 — 고리 아님)
     'src/convert/tool.ts': [0, 1, 0],
     'src/worker/textures.ts': [0, 1, 0],

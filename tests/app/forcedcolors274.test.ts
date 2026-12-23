@@ -75,6 +75,7 @@ const SYSTEM = /^(Highlight|HighlightText|ButtonText|ButtonFace|ButtonBorder|Can
 /** 바탕·그림자·색만이지만 같은 뜻이 글로 있는 상태(판정 근거 — 274차 표) */
 const BY_TEXT: Record<string, string> = {
   '.vcb-input[aria-invalid]': '읽지 못한 값 — 말풍선 글(.vcb-msg)이 있을 때만 aria-invalid(vcb.ts)',
+  '.nest-input[aria-invalid]': '쓸 수 없는 원판 값 — 까닭 글(.nest-error)이 있을 때만 aria-invalid(565차 nestview.ts)',
   '.language-trigger[aria-expanded="true"]': '언어 메뉴 펼침 — 펼친 목록이 보임(site-kit 몫)',
 };
 

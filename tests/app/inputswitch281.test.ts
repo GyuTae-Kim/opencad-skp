@@ -456,7 +456,8 @@ describe('281차 감사 표 — 손가락 기기 질의를 읽는 자리(소스 
     const coarseCss = css.split('\n').filter((l) => l.includes('pointer: coarse'));
     // 325차: 휴대폰 가로 덩이(패널째 굴림·몸통 최소 96px — orientation325) 한 줄을 더해 열일곱
     // 561차: 그림 저장 창의 「인쇄 크기」 칸 한 덩이를 더해 열여덟
-    see(`CSS coarse 질의 열여덟 줄(${coarseCss.length})`, coarseCss.length === 18);
+    // 565차: 재단 배치 칸 한 덩이를 더해 열아홉
+    see(`CSS coarse 질의 열아홉 줄(${coarseCss.length})`, coarseCss.length === 19);
     for (const l of coarseCss) see(`CSS coarse는 @media 질의 — ${l.trim()}`, l.startsWith('@media '));
     // matchMedia(…).matches를 바로 읽는 자리는 무늬 한도(시작 한 번 — 기기 메모리 어림, 263차 판정)와 테마 처음 값뿐
     const direct: string[] = [];

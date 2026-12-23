@@ -4,7 +4,7 @@ import type { MeshResult, MeshScope } from '../app/protocol';
 import { mmPerSceneUnit } from '../app/units';
 import { outlineDxf } from './dxf';
 import { checkScope, meshNotes, meshRefusal } from './meshjob';
-import { plateSheet, scenePlates } from './plates';
+import { plateShapes, plateSheet, scenePlates } from './plates';
 
 export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): MeshResult {
   const refused = meshRefusal(scene, name);
@@ -18,5 +18,5 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
   if (!r.list.rows.length) return said;
   const { loops, texts, size } = plateSheet(r, mmPerSceneUnit(scene.units), scope.plates!.label, scope.plates!.loose);
   r.list.size = size;
-  return { ...said, data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
+  return { ...said, shapes: plateShapes(r, mmPerSceneUnit(scene.units)), data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
 }

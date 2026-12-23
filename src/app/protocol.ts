@@ -11,6 +11,7 @@
  * SKP STL 변환 쪽(src/convert)은 같은 해석 워커에 삼각형 파일을 묻는다(MeshRequest — 장면 대신 STL·OBJ 바이트만 돌려받는다).
  */
 import type { CmpResult } from '../comparetypes';
+import type { DxfLoop } from '../convert/dxf';
 import type { IndexRange } from 'opencad-viewer3d';
 import type { Scene3d, Texture3d } from 'opencad-viewer3d/types';
 import type { SkpImages } from '../images';
@@ -209,6 +210,10 @@ export interface PlateList {
   size: [number, number];
   unit: 'mm' | 'in';
 }
+/** 565차: 판 부품 한 줄의 윤곽 하나(파일 단위, 두른 네모의 왼쪽 아래가 0, 0). deep: 옆면 구멍이면 앞면에서 가운데까지 */
+export interface PlateLoop extends DxfLoop {
+  deep?: number;
+}
 /** 562차: 윤곽을 낼 면과 보는 쪽 */
 export interface OutlineAsk {
   /** 고른 면 하나(그물 차례, 첫 삼각형). 없으면 범위에서 가장 넓은 평평한 쪽 */
@@ -279,6 +284,8 @@ export interface MeshResult {
   outline?: OutlineInfo | OutlineFail;
   /** 563차: 판 부품 목록(그룹 나무가 없는 아주 큰 모형이면 'none') */
   plates?: PlateList | 'none';
+  /** 565차: 목록의 줄마다의 윤곽(재단 배치 DXF) */
+  shapes?: PlateLoop[][];
 }
 
 /**

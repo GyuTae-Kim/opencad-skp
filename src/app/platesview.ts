@@ -4,6 +4,7 @@
  *
  * - 목록은 찾은 때의 것이다: 그 뒤 숨기거나 켠 것은 「다시 찾기」를 눌러야 바뀐다
  * - 564차: 옆면 구멍(다보·연결 철물 자리)은 어느 변의 어디에 지름·깊이가 얼마인지 줄의 세부와 CSV의 끝 칸에 적는다. 없으면 세부도 CSV도 전과 같다
+ * - 565차: 「원판에 앉히기」는 찾은 부품을 원판에 앉힌 재단 배치를 보인다(nestview.ts). 쓰지 않으면 목록·DXF·CSV가 전과 같다
  * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
 import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
@@ -17,6 +18,7 @@ import { fileText as F, isAppName, joinMixed, mix, nameText, type Mixed } from '
 import { fmtCount, fmtNum, formatBytes } from './format';
 import { errorParts, mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
+import { NestView } from './nestview';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import type { MeshScope, PlateBit, PlateBore, PlateList, PlateRow, PlateWhy } from './protocol';
@@ -145,11 +147,15 @@ export class PlatesView {
   private body: HTMLElement | null = null;
   /** 노드 → 줄(여러 줄에 걸친 노드는 -1) */
   private rowOf = new Map<number, number>();
+  private readonly nest: NestView;
+  private nesting = false;
 
   constructor(
     private readonly host: PlatesHost,
     private readonly d: SkpDoc,
-  ) {}
+  ) {
+    this.nest = new NestView(host, d);
+  }
 
   /** 찾는다. again: 범위는 그대로 */
   async start(again = false): Promise<void> {
@@ -158,6 +164,7 @@ export class PlatesView {
     if (this.at >= 0) host.select(null);
     this.at = -1;
     this.file = this.list = this.failed = null;
+    this.nest.set(null);
     this.said = [];
     this.shown = ROWS;
     this.rowOf.clear();
@@ -191,6 +198,7 @@ export class PlatesView {
       if (typeof file.plates === 'object') {
         this.list = file.plates;
         this.file = file;
+        this.nest.set(this.list, file.shapes);
         this.lines().forEach(({ nodes, bits = [] }, i) => {
           for (const n of nodes) this.rowOf.set(n, i);
           for (const { node } of bits) this.rowOf.set(node, (this.rowOf.get(node) ?? i) === i ? i : -1);
@@ -212,6 +220,7 @@ export class PlatesView {
   /** 도는 일을 멈추고 놓는다(다른 문서를 열 때) */
   drop(): void {
     this.halt();
+    this.nest.set(null);
     this.at = -1;
     this.list = this.file = null;
   }
@@ -322,6 +331,8 @@ export class PlatesView {
     if (list?.rough) notes.push(`원이 아닌 휜 곳 ${fmtCount(list.rough)}개는 꺾은선으로 저장합니다.`);
     if (list?.guessed) notes.push(this.guess ? `다각형 ${fmtCount(list.guessed)}개를 원·호로 저장합니다.` : `원처럼 그려진 다각형이 ${fmtCount(list.guessed)}개 있습니다. 파일에 원으로 적혀 있지 않아 꺾은선으로 저장합니다.`);
     const { notice, warnings = [] } = this.file ?? {};
+    const nest = list?.rows.length ? btn('원판에 앉히기', () => this.toggleNest(), 'plate-nest') : null;
+    nest?.setAttribute('aria-expanded', String(this.nesting));
     body.append(
       section(
         '판 부품',
@@ -344,6 +355,7 @@ export class PlatesView {
           { class: 'file-acts' },
           list?.rows.length ? btn('DXF 저장', () => this.saveDxf(), 'plate-dxf') : null,
           list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null,
+          nest,
           busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'),
           btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off'),
         ),
@@ -351,6 +363,7 @@ export class PlatesView {
       ),
     );
     this.say();
+    if (nest && this.nesting) this.nest.render(body);
     if (list) this.renderRows(body, list);
     if (!busy)
       body.append(
@@ -360,10 +373,18 @@ export class PlatesView {
           hint('한 그룹 안에 그린 것과 그룹에 넣지 않은 것은 서로 떨어진 덩이마다 따로 봅니다. 맞닿아 변을 함께 쓰는 판은 나눌 수 없어 한 덩이로 봅니다.'),
           hint('돌리거나 뒤집어 포개지고 재질까지 같은 것을 한 줄로 묶습니다. 0.1 mm보다 작은 차이는 같은 것으로 봅니다. 거울로만 맞는 것은 다른 부품입니다.'),
           hint('긴 쪽을 길이로 적습니다. 나뭇결 방향은 파일에 없으므로 재단하기 전에 확인하세요.'),
-          hint('DXF에는 부품마다 하나씩 실제 크기로 줄지어 놓습니다. 재료를 아끼는 배치가 아닙니다.'),
+          hint('DXF에는 부품마다 하나씩 실제 크기로 줄지어 놓습니다. 재료를 아끼는 배치는 「원판에 앉히기」에서 합니다.'),
           hint('구멍은 도면층 HOLES에, 홈과 막힌 구멍은 깊이를 붙인 도면층(POCKET, 뒷면은 BACK)에 둡니다. 번호와 이름, 개수, 두께는 도면층 TEXT에 적습니다.'),
         ),
       );
+  }
+
+  /** 재단 배치 묶음을 펴고 접는다. 펴면 첫 칸으로 */
+  private toggleNest(): void {
+    this.nesting = !this.nesting;
+    if (!this.nesting) this.nest.stop();
+    this.host.show();
+    if (this.nesting) this.body?.querySelector<HTMLElement>('.nest-input')?.focus();
   }
 
   private pick(on: boolean): void {

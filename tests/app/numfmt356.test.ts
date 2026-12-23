@@ -60,6 +60,10 @@ const RAW: Record<string, string> = {
   'platesview.ts deep': '수 도우미 — 받은 n으로 적은 깊이(boreTexts)',
   'platesview.ts n(z)': '수 도우미 — 받은 n으로 적은 앞면에서의 거리(boreTexts)',
   'platesview.ts at': '수 도우미 — 받은 n으로 적은 자리들(boreTexts)',
+  // 565차 재단 배치: 길이는 n()이 fmtNum으로
+  'nestview.ts n(g.thick)': '수 도우미 — fmtNum을 감싼 길이(result n)',
+  "nestview.ts joinMixed(g.mats.map((x) => [nameText(x)]), ', ')": FILE_TEXT,
+  'nestview.ts n(plan.setup.length - 2 * plan.setup.trim)': '수 도우미 — fmtNum을 감싼 길이(result n)',
   // 562차: 주석·장면의 이름과 세부, 저장한 윤곽의 크기
   'compareview.ts name': FILE_TEXT,
   "compareview.ts r.value.map((v) => `${n(v)} ${unit}`).join(' → ')": '수 도우미 — fmtNum을 감싼 길이 둘(rowDetails n)',

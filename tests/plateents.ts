@@ -123,7 +123,7 @@ export function board(outer: P2[], h: number, holes: Hole[], o: Opt = {}): Ents 
     const z = h - pocket.depth;
     const loop = (l: number): number[] => ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[]).map((p) => at(...p, l));
     const [a, b] = [loop(h), loop(z)];
-    faces.push({ loops: [top, flip(a)] }, { loops: [b] });
+    faces.push({ loops: [top, flip(a)], ...paint(mt) }, { loops: [b], ...paint(mt) });
     a.forEach((v, k) => {
       const holes = k === 3 ? exits.filter((x) => Math.abs(x.x - x0) < 1e-6).map((x) => x.loop) : [];
       faces.push({ loops: [[v, a[(k + 1) % 4]!, b[(k + 1) % 4]!, b[k]!], ...holes] });
