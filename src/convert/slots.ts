@@ -6,12 +6,15 @@
  * - 트인 쪽의 수로 가른다: 하나면 사방이 막힌 홈·장부 구멍, 이웃한 둘이면 한쪽 끝이 트인 홈(긴 쪽이 홈이 난 변), 마주 보는 둘이면 맞은편까지 뚫린 구멍, 셋이면 끝에서 끝까지 뚫린 홈(막힌 쪽이 바닥).
  * - 넓은 면으로도 트인 ㄴ자 턱은 여기 오지 않는다: 넓은 면에서 바닥이 보이므로 겉면에 덮인 면이 없고, 563차부터 그 면의 홈(POCKET·BACK)이다.
  * - 569차: 한쪽 끝만 둥근 홈(한쪽은 옆 변으로 트이고 다른 끝은 반원): 상자의 한 쪽이 평면이 아니라 반원 기둥인 것. 어느 쪽인지는 바닥의 테두리로 정한다 — 넓은 면에 나란한 곧은 줄 둘, 트인 끝의 줄 하나, 반원 하나.
- *   원으로 볼지는 둥근 구멍·두 끝이 둥근 홈(bores.ts)과 같은 규칙(traced·guessRounds)이고, 길이는 트인 끝에서 반원의 끝까지다. 두 쪽이 트인 것만 본다(맞은편까지 뚫린 것은 바닥이 둥근 홈이고, 한쪽만 트인 채 한쪽만 둥근 것은 트인 끝이 없다).
- * - 넣지 않은 것(V자·주먹장, 단이 지거나 바닥에 구멍이 더 난 홈, 모퉁이를 돌아 이어진 홈, 비스듬한 끝으로 트인 홈, 휜 변의 홈)은 부르는 쪽이 「있다」고만 적는다: used에 그 면이 없다.
+ *   원으로 볼지는 둥근 구멍·두 끝이 둥근 홈(bores.ts)과 같은 규칙(traced·guessRounds)이고, 길이는 트인 끝에서 반원의 끝까지다. 두 쪽이 트인 것만 본다(맞은편까지 뚫렸거나 두 끝이 막힌 것은 joins.ts가 본다).
+ * - 570차: 바닥이 둥근 홈(둥근 날로 판 것): 반원 기둥이 홈이 난 변의 맞은편인 것. 끝에서 끝까지 가면 바닥의 테두리가 없으므로 트인 끝의 모양으로 본다. 깊이는 반원의 가장 깊은 데까지다.
+ *   상자 하나가 아닌 것(단이 진 홈, 모퉁이를 돌아 이어진 홈, 바닥에 구멍이 더 난 홈, 한쪽만 둥글고 두 끝이 막힌 홈)은 joins.ts가 저마다 옆면에서 판 것으로 나눈다.
+ * - 넣지 않은 것(V자·주먹장·T홈, 비스듬한 끝으로 트인 홈, 휜 변의 홈, 나누는 법이 여럿인 것)은 부르는 쪽이 「있다」고만 적는다: used에 그 면이 없다.
  */
-import { type BoreAsk, eachEdge, partAt } from './bores';
+import { type Bore, eachEdge, partAt } from './bores';
 import type { P2 } from './dxf';
-import { cached, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, rings, type Tols, traced } from './outline';
+import { along, axesOf, cornersOf, facing, halfOf, joinedOf, type Mouth, type SlotAsk } from './joins';
+import { areaOf, cached, edgeKey, type Faces, type Fit, fitCurve, guessRounds, type Net, push, rings, type Tols, traced } from './outline';
 
 /** 옆면의 홈 하나(장면 단위, 돌려 맞춘 평면 좌표) */
 export interface Slot {
@@ -29,25 +32,28 @@ export interface Slot {
   open: [boolean, boolean];
   /** 맞은편 옆면까지 뚫렸다 */
   through: boolean;
-  /** 567차: 두 끝이 반원이다(도미노·긴 구멍 — bores.ts가 찾는다). end(569차): 트이지 않은 끝만 반원이다 */
-  round?: true | 'end';
+  /** 567차: 두 끝이 반원이다(도미노·긴 구멍 — bores.ts가 찾는다). end(569차): 한쪽 끝만 반원이다. floor(570차): 바닥이 반원이다(둥근 날로 판 홈) */
+  round?: true | 'end' | 'floor';
+  /** 570차: end인데 두 끝이 모두 막혔으면 둥근 끝(0 = a쪽, 1 = b쪽). 한쪽이 트였으면 트이지 않은 끝이 둥글다 */
+  tip?: 0 | 1;
+  /** 570차: 다른 홈·구멍과 이어진 것(joins.ts) — 깊이는 옆면에서 잰다 */
+  joined?: true;
 }
 
 /** 상자의 여섯 쪽: 윤곽의 도는 차례로 옆 넷(입구의 변 · 다음 끝 · 안쪽 · 앞 끝), 아래, 위 */
 const LOW = 4;
 const HIGH = 5;
 
-type SlotAsk = Pick<BoreAsk, 'wall' | 'inner' | 'outline' | 'flat' | 'high' | 'level' | 'mm'>;
-
 /** used: 둥근 구멍이 쓴 면. hidden: 모르는 것이 있는데 모두 바깥 옆면에 닿지 않는다(넓은 면의 홈 안에서 옆으로 파고든 자리 등) */
-export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<number>, tols: Tols): { slots: Slot[]; used: Set<number>; hidden: boolean } {
-  const { outline, flat, level } = ask;
+export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<number>, tols: Tols): { slots: Slot[]; bores: Bore[]; used: Set<number>; hidden: boolean } {
+  const { outline, flat, level, sign } = ask;
   const pt = net.weld.p;
   const side = new Set(ask.wall);
   const covered = new Set(ask.inner);
   const on = partAt(outline, level);
   const xy = cached((i) => flat(pt[i]!));
   const slots: Slot[] = [];
+  const bores: Bore[] = [];
   const out = new Set<number>();
   const seen = new Set<number>(used);
   let [within, reaching] = [false, false];
@@ -55,8 +61,7 @@ export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<
     if (seen.has(seed)) continue;
     seen.add(seed);
     const body = new Set([seed]);
-    /** 윤곽에 닿은 변: 두 끝과 토막 */
-    const mouth: [number, number, number][] = [];
+    const mouth: Mouth[] = [];
     let ok = true;
     // 이어진 면을 끝까지 모은다(중간에 틀린 것을 알아도 — 다른 면에서 다시 모으지 않게)
     for (const f of body)
@@ -64,22 +69,24 @@ export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<
         if (body.has(g)) return;
         const [p, q] = [xy(i), xy(j)];
         const part = side.has(g) ? on([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) : -1;
-        if (part >= 0) mouth.push([i, j, part]);
+        if (part >= 0) mouth.push(sign.get(f)! > 0 ? [i, j, part] : [j, i, part]);
         else if (!seen.has(g) && (side.has(g) || covered.has(g))) {
           seen.add(g);
           body.add(g);
         } else ok = false;
       });
     const slot = ok && mouth.length ? boxOf(faces, net, [...body], mouth, ask, xy, tols) : null;
-    if (!slot) {
+    const got = slot ? { slots: [slot], bores: [] } : ok && mouth.length ? joinedOf(faces, net, [...body], mouth, ask, xy, tols) : null;
+    if (!got) {
       if (mouth.length) reaching = true;
       else within = true;
       continue;
     }
-    slots.push(slot);
+    for (const x of got.slots) slots.push(x);
+    for (const x of got.bores) bores.push(x);
     for (const f of body) out.add(f);
   }
-  return { slots, used: out, hidden: within && !reaching };
+  return { slots, bores, used: out, hidden: within && !reaching };
 }
 
 /** 569차: 상자의 둥근 쪽. 바닥(floor)에서 본 반원의 가운데(along: 그 쪽으로 간 자리, z: 높이)와 반지름, 그 쪽이 자리가 커지는 쪽인가(dir) */
@@ -92,12 +99,8 @@ interface End {
   dir: 1 | -1;
 }
 
-/** 바닥의 테두리가 한쪽 끝만 둥근 홈의 것인가: 나란한 곧은 줄 둘, 트인 끝의 줄, 바깥으로 볼록한 반원. q: 바닥에서 본 자리(길이 방향, 높이) */
-function endOf(faces: Faces, net: Net, floor: readonly number[], q: (i: number) => P2, on: (i: number) => boolean, { level, mm }: SlotAsk, { tol, roundTol }: Tols): Omit<End, 'k' | 'floor'> | null {
-  const tri: number[] = [];
-  for (const f of floor) for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) for (const p of faces.tri(faces.item[f]!, t)) tri.push(net.weld.id(p, false));
-  const loops = rings(tri, q, tol);
-  if (loops?.length !== 1) return null;
+/** 고리(점 번호)가 한쪽 끝만 둥근 홈의 것인가. q: 옆에서 본 자리(길이 방향, 높이), on: 그 평면의 점인가 */
+function endOf(net: Net, loop: readonly number[], q: (i: number) => P2, on: (i: number) => boolean, { level, mm }: SlotAsk, { tol, roundTol }: Tols): Omit<End, 'k' | 'floor'> | null {
   const fits = new Map<number, Fit>();
   const fit = (c: number | undefined): Fit | undefined => {
     if (c === undefined) return undefined;
@@ -105,32 +108,42 @@ function endOf(faces: Faces, net: Net, floor: readonly number[], q: (i: number) 
     if (!x) fits.set(c, (x = fitCurve(net.curves[c]!, on, q, roundTol)));
     return x;
   };
-  const ring = traced(loops[0]!, q, (i, j) => net.curve.get(edgeKey(i, j)), fit, { tol, roundTol });
+  const ring = traced(loop, q, (i, j) => net.curve.get(edgeKey(i, j)), fit, { tol, roundTol });
   guessRounds([ring], mm, roundTol);
-  const { parts } = ring;
-  const k = parts.findIndex((p) => p.round);
-  if (parts.length !== 4 || k < 0 || parts.some((p, i) => i !== k && p.round)) return null;
-  const { a, b, round } = parts[k]!;
-  const { c, r, sweep } = round!;
-  const [x, y, z] = [1, 2, 3].map((n) => parts[(k + n) % 4]!) as [(typeof parts)[0], (typeof parts)[0], (typeof parts)[0]];
-  const near = (u: number, v: number): boolean => Math.abs(u - v) <= level;
-  // 반원이면 두 끝이 가운데의 바로 위아래에 있다. 도는 쪽이 고리와 다르면 안으로 파인 것이다
-  if (!near(Math.abs(a[1] - b[1]), 2 * r) || !near(a[0], c[0]) || !near(b[0], c[0]) || sweep * ring.size <= 0) return null;
-  if (!near(x.a[1], x.b[1]) || !near(z.a[1], z.b[1]) || !near(y.a[0], y.b[0])) return null;
-  return { along: c[0], z: c[1], r, dir: c[0] > y.a[0] ? 1 : -1 };
+  return halfOf(ring, level);
+}
+/** 바닥의 테두리(하나가 아니면 null) */
+function rimOf(faces: Faces, net: Net, floor: readonly number[], q: (i: number) => P2, tol: number): readonly number[] | null {
+  const tri: number[] = [];
+  for (const f of floor) for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) for (const p of faces.tri(faces.item[f]!, t)) tri.push(net.weld.id(p, false));
+  const loops = rings(tri, q, tol);
+  return loops?.length === 1 ? loops[0]! : null;
+}
+/** 570차: 트인 쪽의 변들을 이은 줄(모퉁이로 트인 데는 곧게 닫는다). 한 줄이 아니면 null */
+function lineOf(edges: readonly Mouth[], q: (i: number) => P2): readonly number[] | null {
+  const next = new Map<number, number[]>();
+  for (const [i, j] of edges) {
+    push(next, i, j);
+    push(next, j, i);
+  }
+  const tips = [...next].filter(([, l]) => l.length === 1).map(([v]) => v);
+  if (tips.length !== 2 || [...next.values()].some((l) => l.length > 2)) return null;
+  const line = [tips[0]!];
+  for (let v: number | undefined = tips[0]; v !== undefined; ) {
+    const from: number | undefined = line[line.length - 2];
+    v = next.get(v)!.find((x) => x !== from);
+    if (v !== undefined) line.push(v);
+  }
+  if (line.length !== next.size) return null;
+  return areaOf(line.map(q)) < 0 ? line.reverse() : line;
 }
 
 /** 모은 면이 상자 하나(569차: 또는 한 끝이 반원 기둥인 상자)를 이루나 */
-function boxOf(faces: Faces, net: Net, body: readonly number[], mouth: readonly (readonly [number, number, number])[], ask: SlotAsk, xy: (i: number) => P2, tols: Tols): Slot | null {
+function boxOf(faces: Faces, net: Net, body: readonly number[], mouth: readonly Mouth[], ask: SlotAsk, xy: (i: number) => P2, tols: Tols): Slot | null {
   const { outline, high, level } = ask;
-  const { a: o, b: e } = outline[mouth[0]![2]]!;
-  const l = gap(o, e);
-  const [tx, ty] = [(e[0] - o[0]) / l, (e[1] - o[1]) / l];
+  const axes = axesOf(outline[mouth[0]![2]]!);
   /** 변을 따라간 자리 · 안으로 들어간 거리 · 높이 */
-  const at = (i: number): [number, number, number] => {
-    const [x, y] = [xy(i)[0] - o[0], xy(i)[1] - o[1]];
-    return [x * tx + y * ty, y * tx - x * ty, high(net.weld.p[i]!)];
-  };
+  const at = (i: number): [number, number, number] => [...along(axes, xy(i)), high(net.weld.p[i]!)];
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const f of body)
     for (const v of net.rim.get(f)!)
@@ -155,10 +168,14 @@ function boxOf(faces: Faces, net: Net, body: readonly number[], mouth: readonly 
   const flats = body.map((f) => net.rim.get(f)!.reduce((x, v) => x & sides(v), all));
   if (flats.includes(0)) {
     // 여섯 평면에 들지 않는 면이 있다: 바닥이 한쪽 끝만 둥근 것인지 본다
-    for (let k = 0; k < 4 && !end; k++) {
-      const floor = body.filter((_, i) => flats[i]! >> k & 1);
-      if (!floor.length) continue;
-      const got = endOf(faces, net, floor, cached((i): P2 => [at(i)[k % 2], at(i)[2]]), (i) => (sides(i) >> k & 1) === 1, ask, tols);
+    // 그런 벽이 없으면(570차 — 끝에서 끝까지 간, 바닥이 둥근 홈) 트인 쪽의 모양으로 본다
+    for (let j = 0; j < 8 && !end; j++) {
+      const k = j % 4;
+      const q = cached((i): P2 => [at(i)[k % 2], at(i)[2]]);
+      const on = (i: number): boolean => (sides(i) >> k & 1) === 1;
+      const floor = j < 4 ? body.filter((_, i) => flats[i]! >> k & 1) : [];
+      const loop = j < 4 ? (floor.length ? rimOf(faces, net, floor, q, tols.tol) : null) : lineOf(mouth.filter(([a, b]) => on(a) && on(b)), q);
+      const got = loop && endOf(net, loop, q, on, ask, tols);
       if (got) end = { ...got, floor: k, k: k % 2 ? (got.dir > 0 ? 2 : 0) : got.dir > 0 ? 1 : 3 };
     }
     if (!end || !near(end.z - end.r, z0) || !near(end.z + end.r, z1)) return null;
@@ -203,16 +220,11 @@ function boxOf(faces: Faces, net: Net, body: readonly number[], mouth: readonly 
   for (let k = 0; k < 4; k++) if ((open[k] === undefined) !== have.has(1 << k)) ok = false;
   const free = [0, 1, 2, 3].filter((k) => open[k] !== undefined);
   if (!ok || !free.length || free.length === 4) return null;
-  const long = (k: number): number => (k % 2 ? d1 - d0 : s1 - s0);
-  const edge = (k: number): number => {
-    const { a, b } = outline[open[k]!]!;
-    return gap(a, b);
-  };
   const through = free.length === 2 && free[1]! - free[0]! === 2;
-  if (end && (free.length !== 2 || through)) return null;
-  // 홈이 난 변: 한쪽 끝이 둥글면 그 둥근 모양이 보이는 변, 셋이 트였으면 막힌 쪽의 맞은편, 아니면 긴 쪽(같으면 긴 변, 그것도 같으면 앞 토막)
-  const k = end ? (end.floor + 2) % 4 : free.length === 3 ? ([0, 1, 2, 3].find((x) => open[x] === undefined)! + 2) % 4 : [...free].sort((x, y) => (Math.abs(long(x) - long(y)) > level ? long(y) - long(x) : Math.abs(edge(x) - edge(y)) > level ? edge(y) - edge(x) : open[x]! - open[y]!))[0]!;
-  const corner = ([[s0, d0], [s1, d0], [s1, d1], [s0, d1]] as const).map(([s, d]): P2 => [o[0] + tx * s - ty * d, o[1] + ty * s + tx * d]);
-  const c = (n: number): P2 => corner[(k + n) % 4]!;
-  return { a: c(0), b: c(1), b1: c(2), a1: c(3), lo: z0, hi: z1, part: open[k]!, open: [open[(k + 3) % 4] !== undefined, open[(k + 1) % 4] !== undefined], through, ...(end ? { round: 'end' as const } : {}) };
+  // 바닥이 둥근 홈(570차): 둥근 쪽이 홈이 난 변의 맞은편이다. 한쪽 끝만 둥근 것(569차)은 이웃한 두 쪽이 트인 것이고, 그 밖의 것은 겹마다 보는 쪽(joins.ts)이 본다
+  const under = !!end && (free.length === 3 || (free.length === 1 && (end.k + 2) % 4 === free[0]));
+  if (end && !under && (free.length !== 2 || through)) return null;
+  // 한쪽 끝이 둥글면 그 둥근 모양이 보이는 변의 홈이다
+  const k = end && !under ? (end.floor + 2) % 4 : facing(outline, open, [s1 - s0, d1 - d0], level);
+  return { ...cornersOf(axes, [s0, d0, s1, d1], k), lo: z0, hi: z1, part: open[k]!, open: [open[(k + 3) % 4] !== undefined, open[(k + 1) % 4] !== undefined], through, ...(end ? { round: under ? ('floor' as const) : ('end' as const) } : {}) };
 }

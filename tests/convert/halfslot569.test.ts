@@ -33,7 +33,7 @@ function make(m: Model, of: (m: Model) => Uint8Array = vffOf): Made {
   return { ...r, list: r.plates, dxf };
 }
 const f1 = (v: number): number => +v.toFixed(1) || 0;
-const KIND = { undefined: '네모', true: '두끝', end: '한끝' } as const;
+const KIND = { undefined: '네모', true: '두끝', end: '한끝', floor: '바닥' } as const;
 /** 갈래 · 변 · 끝에서 · 앞면에서 · 길이 × 폭 × 깊이 · 트인 끝 */
 const brief = (l: readonly PlateSlot[] | undefined): string[] =>
   (l ?? []).map((x) => `${KIND[String(x.round) as keyof typeof KIND]} ${'왼오위아빗'[x.side]} ${f1(x.at)} ${f1(x.z)} ${[x.len, x.wide, x.depth].map(f1).join('×')}${['', ' 끝에서', ' 맞은 끝에서', ' 끝까지'][x.open ?? 0]}${x.through ? ' 관통' : ''}`);
@@ -112,7 +112,7 @@ describe('569차: 한쪽 끝만 둥근 옆면 홈', () => {
     const { rows: two } = make(model([['가', q], ['나', swap, [T(I, 0, 2000)]]])).list;
     expect(two.map((x) => [x.count, x.twin])).toEqual([[1, 1], [1, 0]]);
   });
-  it('반원이 아닌 끝, 기울거나 막히거나 끝까지 뚫린 것은 있다고만 적는다', () => {
+  it('반원이 아닌 끝이나 기운 것은 있다고만 적는다(막히거나 뚫리거나 단이 지거나 모퉁이로 꺾인 것은 570차부터 적는다)', () => {
     const cases: [string, Ents][] = [
       ['모따기한 끝', halfslot(SIZE, 60, 5, 8, 20, { end: [[4, 0], [0, 4], [4, 8]] })],
       ['눌린 반원', halfslot(SIZE, 60, 5, 8, 20, { end: Array.from({ length: 25 }, (_, k): P2 => [2 - 2 * Math.sin((Math.PI * k) / 24), 4 - 4 * Math.cos((Math.PI * k) / 24)]) })],
@@ -121,12 +121,13 @@ describe('569차: 한쪽 끝만 둥근 옆면 홈', () => {
       ['얕은 활', halfslot(SIZE, 60, 5, 8, 20, { end: Array.from({ length: 13 }, (_, k): P2 => { const t = -Math.PI / 4 + (Math.PI / 2) * (k / 12); return [Math.SQRT2 * 4 * (1 - Math.cos(t)), 4 + Math.SQRT2 * 4 * Math.sin(t)]; }) })],
       ['안쪽이 기운 것', halfslot(SIZE, 60, 5, 8, 20, { lean: 2 })],
       ['토막이 성긴 것(곡선 번호 없음)', halfslot(SIZE, 60, 5, 8, 20, { n: 6 })],
-      ['왼쪽 끝이 막힌 것', halfslot(SIZE, 60, 5, 8, 20, { blind: 20 })],
-      ['맞은편까지 뚫린 것', bored(SIZE, [half(60, 9, 4, 300)], [])],
-      ['단이 진 것', bored(SIZE, [half(60, 9, 4, 20)], [[0, 0, 7, 40, 30, 11]])],
-      ['뒤쪽으로 꺾인 것', bored(SIZE, [half(60, 9, 4, 20)], [[0, 0, 5, 12, 60, 13]])],
     ];
     expect(cases.map(([what, e]) => [what, one(e)])).toEqual(cases.map(([what]) => [what, [[], '옆']]));
+    expect(one(halfslot(SIZE, 60, 5, 8, 20, { blind: 20 }))).toEqual([['한끝 아 20 5 40×8×20'], '']);
+    // 왼쪽 끝에서 맞은편까지 뚫렸으면 왼쪽 변을 따라 끝에서 끝까지 판, 바닥이 둥근 홈이다(트이지 않은 쪽의 맞은편이 홈이 난 변 — 566차의 규칙)
+    expect(one(bored(SIZE, [half(60, 9, 4, 300)], []))).toEqual([['바닥 왼 0 5 300×8×60 끝까지'], '']);
+    expect(one(bored(SIZE, [half(60, 9, 4, 20)], [[0, 0, 7, 40, 30, 11]]))).toEqual([['한끝 아 0 5 60×8×20 끝에서', '네모 아 0 7 40×4×30 끝에서'], '']);
+    expect(one(bored(SIZE, [half(60, 9, 4, 20)], [[0, 0, 5, 12, 60, 13]]))).toEqual([['네모 왼 0 5 60×8×12 끝에서', '한끝 아 0 5 60×8×20 끝에서'], '']);
   });
   it('무작위로 섞은 판에서 손셈과 같고, 넓은 면의 홈이 뚫은 것은 틀린 값을 적지 않는다', () => {
     let seed = 20;

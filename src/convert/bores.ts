@@ -27,6 +27,8 @@ export interface Bore {
   through: boolean;
   /** 이미 넣은 관통 구멍을 맞은편에서 본 것 */
   again: boolean;
+  /** 570차: 다른 홈·구멍과 이어진 것(joins.ts) — 깊이는 옆면에서 잰다 */
+  joined?: true;
 }
 
 /** 면의 변마다: 두 끝과 맞은편 면(하나가 아니면 -1) */
@@ -108,7 +110,7 @@ export interface BoreAsk {
 }
 
 /** 입구의 고리가 둥근 것이면 그 반지름과 가운데 토막의 두 끝(원이면 같은 점, 끝이 둥근 홈이면 두 반원의 가운데 — 변을 따라간 차례) */
-function mouthOf(parts: readonly Part[], tol: number): { r: number; c: P2; e: P2 } | null {
+export function mouthOf(parts: readonly Part[], tol: number): { r: number; c: P2; e: P2 } | null {
   const arcs = parts.flatMap((p) => (p.round ? [p.round] : []));
   if (parts.length === 1 && arcs.length) return { r: arcs[0]!.r, c: arcs[0]!.c, e: arcs[0]!.c };
   if (parts.length !== 4 || arcs.length !== 2 || !!parts[0]!.round !== !!parts[2]!.round) return null;

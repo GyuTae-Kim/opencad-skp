@@ -12,6 +12,7 @@
  * - 옆면 구멍(564차 — bores.ts): 곧은 옆면에서 안으로 난 둥근 구멍은 어느 변의 어디에 지름·깊이가 얼마인지 적고, DXF에는 위에서 본 네모로 따로 둔다(SIDE_앞면에서 가운데까지).
  * - 옆면 홈(566차 — slots.ts): 곧은 옆면에서 안으로 난 네모난 홈과 구멍도 어느 변의 어디에 길이·폭·깊이가 얼마인지 적고, DXF에는 위에서 본 네모로 둔다(SLOT_앞면에서 홈까지_W폭). 넓은 면으로도 트인 ㄴ자 턱은 그 면의 홈이다.
  *   그 밖의 것(기울어진 구멍, V자·주먹장 홈 등)은 윤곽에 넣을 수 없어 있다는 것만 적는다.
+ *   570차: 서로 이어진 것(단이 진 홈, 모퉁이를 돌아 이어진 홈, 홈과 만난 장부 구멍 — joins.ts)은 저마다 옆면에서 판 것으로 나눠 적는다. 나누는 법이 하나로 정해지지 않으면 있다고만 적는다.
  * - 구멍이 넓은 면의 홈과 이어진 데(567차): 그 자리에는 홈의 바닥이 없다. 「윤곽 − 겉면 − 비스듬한 면 − 남은 바닥」의 나머지가 구멍이 먹은 자리이므로 구멍과 이어진 바닥에 되돌려, 홈의 고리는 구멍이 없던 것처럼 온전하다.
  *   고리의 변은 늘 원래 모형의 변에서 온다(셈으로 만든 점은 단이 진 두 바닥의 경계를 곧게 늘인 끝뿐이다). 자리와 크기를 모르는 구멍도 같게 메우고, 있다는 것은 옆면·속 안내로 적는다.
  * - 비스듬한 면(567차): 넓은 면에 나란한 변이 바깥 윤곽에 놓인 것(과 거기서 이어진 것)만 비스듬한 옆면이고, 그 밖의 것은 넓은 면에서 깎은 데(V홈·접시 자리)로 갈라 적는다.
@@ -493,9 +494,10 @@ class Board {
     const sheet = sheetsOf(faces, net, sign, this.tols.flatTol);
     const ask = { wall, inner, veil, sign, outline, up: frame.n, flat: (p: V3): P2 => place(frame.flat(p)), high: height, level, mm, sheet };
     const { bores, slots, used } = inner.length || veil.size ? boresOf(faces, net, ask, this.tols) : { bores: [], slots: [], used: new Set<number>() };
-    const cut = inner.some((f) => !used.has(f)) ? slotsOf(faces, net, ask, used, this.tols) : { slots: [], used: [], hidden: false };
+    const cut = inner.some((f) => !used.has(f)) ? slotsOf(faces, net, ask, used, this.tols) : { slots: [], bores: [], used: [], hidden: false };
     for (const f of cut.used) used.add(f);
     for (const x of cut.slots) slots.push(x);
+    for (const x of cut.bores) bores.push(x);
     // 비스듬한 면을 가른다. 둥글게 휜 면은 토막이 잘면 거의 평평한 것과 거의 곧은 것이 바닥과 옆면으로 갈려 있으므로, 완만하게 꺾여 이어진 것을 한 면으로 본다
     const tilt = (f: number): number => Math.abs(dot(faces.n[f]!, frame.n));
     const lost = new Set(inner.filter((f) => !used.has(f)));
@@ -606,10 +608,12 @@ class Board {
     const odd = inner.filter((f) => !used.has(f));
     for (const f of odd) point(f, 'side', 0);
     for (const { a: p, b: end, r, z } of bores) marks.push({ p, z, kind: 'bore', size: r, up: 0, weak: false }, { p: end, z, kind: 'bore end', size: r, up: 0, weak: false });
-    for (const { a: p, b: q, b1, a1, lo: under, hi: over, round, open } of slots)
-      for (const z of [under, over])
-        // 한쪽 끝만 둥근 것(569차)은 어느 쪽이 둥근지까지 견준다 — 모퉁이에서는 두른 네모와 트인 두 쪽이 같아도 둥근 쪽이 다를 수 있다
-        for (const [k, c] of [p, q, b1, a1].entries()) marks.push({ p: c, z, kind: round === 'end' ? (open[0] === (k === 1 || k === 2) ? 'half end' : 'half') : round ? 'oblong' : 'slot', size: 0, up: 0, weak: false });
+    for (const { a: p, b: q, b1, a1, lo: under, hi: over, round, open, tip } of slots) {
+      // 한쪽만 둥근 것(569차 끝, 570차 바닥)은 어느 쪽이 둥근지까지 견준다 — 모퉁이에서는 두른 네모와 트인 두 쪽이 같아도 둥근 쪽이 다를 수 있다
+      const curved = round === 'floor' ? [2, 3] : (tip === undefined ? open[0] : tip === 1) ? [1, 2] : [0, 3];
+      const kind = (k: number): string => (!round ? 'slot' : round === true ? 'oblong' : curved.includes(k) ? 'half end' : 'half');
+      for (const z of [under, over]) for (const [k, c] of [p, q, b1, a1].entries()) marks.push({ p: c, z, kind: kind(k), size: 0, up: 0, weak: false });
+    }
     for (const w of rind) if (matsOf([w]) !== common) point(w, `mat${matsOf([w])}`, 0);
     // 568차: 빈 데는 벽마다(선으로 나눠 그린 벽은 하나로) 가운데와 크기로 견준다
     const deepest: P2[] = [];
@@ -1109,23 +1113,25 @@ function boreRows(p: Plate, mm: number): PlateBore[] {
     .filter((x) => !x.again)
     .map((x): PlateBore => {
       const { side, len, ahead } = sideOf(parts[x.part]!);
-      return { side, edge: n(len), at: n(gap(x.a, parts[x.part]![ahead ? 'a' : 'b'])), z: n(p.size[2] - x.z), d: n(2 * x.r), depth: n(gap(x.a, x.b)), ...(x.through ? { through: true } : {}) };
+      return { side, edge: n(len), at: n(gap(x.a, parts[x.part]![ahead ? 'a' : 'b'])), z: n(p.size[2] - x.z), d: n(2 * x.r), depth: n(gap(x.a, x.b)), ...(x.through ? { through: true } : {}), ...(x.joined ? { joined: true } : {}) };
     })
-    .sort((a, b) => a.side - b.side || a.edge - b.edge || a.d - b.d || a.depth - b.depth || a.z - b.z || a.at - b.at);
+    .sort((a, b) => a.side - b.side || a.edge - b.edge || tied(a, b) || a.d - b.d || a.depth - b.depth || a.z - b.z || a.at - b.at);
 }
+/** 570차: 이어진 것은 뒤에, 그 가운데서는 얕은 것(바깥 겹)부터 */
+const tied = (a: PlateBore | PlateSlot, b: PlateBore | PlateSlot): number => (a.joined ? 1 : 0) - (b.joined ? 1 : 0) || (a.joined ? a.depth - b.depth : 0);
 /** 566차: 옆면 홈을 글로 적을 값(mm)으로. 자리는 재는 끝에서 홈까지, 높이는 앞면에서 홈까지다 */
 function slotRows(p: Plate, mm: number): PlateSlot[] {
   const parts = edgesOf(p);
   const n = (v: number): number => Number((v * mm).toFixed(3));
   return p.slots
-    .map(({ a, b, b1, lo, hi, part, open, through, round }): PlateSlot => {
+    .map(({ a, b, b1, lo, hi, part, open, through, round, tip, joined }): PlateSlot => {
       const { side, len, ahead } = sideOf(parts[part]!);
       const [near, far] = ahead ? open : [open[1], open[0]];
       const free = ((near ? 1 : 0) + (far ? 2 : 0)) as 0 | 1 | 2 | 3;
       const at = near ? 0 : ahead ? gap(a, parts[part]!.a) : gap(b, parts[part]!.b);
-      return { side, edge: n(len), at: n(at), len: n(gap(a, b)), wide: n(hi - lo), depth: n(gap(b, b1)), z: n(p.size[2] - hi), ...(free ? { open: free } : {}), ...(through ? { through: true } : {}), ...(round ? { round } : {}) };
+      return { side, edge: n(len), at: n(at), len: n(gap(a, b)), wide: n(hi - lo), depth: n(gap(b, b1)), z: n(p.size[2] - hi), ...(free ? { open: free } : {}), ...(through ? { through: true } : {}), ...(round ? { round } : {}), ...(tip === undefined ? {} : { tip: (tip === 0) === ahead ? 1 : 2 }), ...(joined ? { joined } : {}) };
     })
-    .sort((a, b) => a.side - b.side || a.edge - b.edge || a.len - b.len || a.wide - b.wide || a.depth - b.depth || a.z - b.z || a.at - b.at);
+    .sort((a, b) => a.side - b.side || a.edge - b.edge || tied(a, b) || a.len - b.len || a.wide - b.wide || a.depth - b.depth || a.z - b.z || a.at - b.at);
 }
 
 /** 부품의 이름: 제 이름이 없으면 그것 하나만 감싼 바깥 그룹의 이름. 그룹에 넣지 않은 것은 나무의 그 줄 이름(앱 글) */

@@ -135,6 +135,8 @@ const LEFT: Record<Lang, [value: string, keys: string[], why: Why][]> = {
     ['Unbekannt', ['모름', '알 수 없음'], 'same'],
     ['Ausgeblendet', ['숨긴', '숨김'], 'unused'],
     ['Letzte Messungen: {0}', ['최근 측정 {0}개', '최근 측정 기록 {0}개'], 'template'],
+    // 570차: 경고의 수 꼬리와 남는 토막의 장 수
+    ['{0} ({1} Stück)', ['{0} ({1}개)', '{0}({1}장)'], 'template'],
   ],
 };
 /**

@@ -44,7 +44,14 @@ export function guillotine(list: readonly Box[], kerf: number): boolean {
 
 /** 적힌 차례대로 잘라 본다: 자를 때마다 지금 있는 조각 하나를 끝에서 끝까지 가로질러야 하고, 다 자르면 부품마다 꼭 그 크기의 조각이 있어야 한다. 어긋난 것을 돌려준다 */
 export function sawn(list: readonly Box[], cuts: readonly (readonly [number, number, number, number])[], b: Board): string[] {
-  const near = (u: number, v: number): boolean => Math.abs(u - v) <= EPS;
+  return cutting(list, cuts, b).out;
+}
+/** 적힌 차례대로 자르면 부품 말고 남는 네모(왼쪽·아래·가로·세로) — 570차 */
+export function remains(list: readonly Box[], cuts: readonly (readonly [number, number, number, number])[], b: Board): number[][] {
+  return cutting(list, cuts, b).bits.filter(([l, d, r, u]) => r - l > EPS && u - d > EPS).map(([l, d, r, u]) => [l, d, r - l, u - d]);
+}
+const near = (u: number, v: number): boolean => Math.abs(u - v) <= EPS;
+function cutting(list: readonly Box[], cuts: readonly (readonly [number, number, number, number])[], b: Board): { out: string[]; bits: [number, number, number, number][] } {
   const out: string[] = [];
   const bits: [number, number, number, number][] = [[b.trim, b.trim, b.length - b.trim, b.width - b.trim]];
   cuts.forEach(([x0, y0, x1, y1], i) => {
@@ -56,7 +63,9 @@ export function sawn(list: readonly Box[], cuts: readonly (readonly [number, num
     else bits.push([l, d, x0, u], [x0 + b.kerf, d, r, u]);
   });
   list.forEach((p, i) => {
-    if (!bits.some(([l, d, r, u]) => near(l, p.x) && near(d, p.y) && near(r, p.x + p.dx) && near(u, p.y + p.dy))) out.push(`조각 ${i}`);
+    const k = bits.findIndex(([l, d, r, u]) => near(l, p.x) && near(d, p.y) && near(r, p.x + p.dx) && near(u, p.y + p.dy));
+    if (k < 0) out.push(`조각 ${i}`);
+    else bits.splice(k, 1);
   });
-  return out;
+  return { out, bits };
 }

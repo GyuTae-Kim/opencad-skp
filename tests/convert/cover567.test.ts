@@ -17,6 +17,7 @@ import { sceneToPlates } from '../../src/convert/platesjob';
 import { type Flap, uncovered } from '../../src/convert/seen';
 import { skpToScene } from '../../src/index';
 import { readDxf, type DxfFile } from '../dxfread';
+import { cutsOf } from '../joinents';
 import { board, bored, carved, closest, domino, I, MIRROR, rect, span, spin, T, type Bite, type Hole, type P2, type Tube } from '../plateents';
 import { mfcOf, vffOf, type Ents, type Model, type V } from '../twowriters';
 
@@ -262,8 +263,8 @@ function told([x0, y0, z0, x1, y1, z1]: Bite, [l, w, t]: V): string {
   return low || top ? lying(low ? '아' : '위') : standing(left ? '왼' : '오');
 }
 
-/** 칸으로 셈한 답(앱의 셈을 쓰지 않는다): 넓은 두 면에서 보이는 깊이들, 온전한 상자 모양의 옆 홈, 모르는 것이 있나, 떨어진 덩이의 수, 칸마다 앞뒤에서 보이는 깊이 */
-function answer(size: V, bites: Bite[]): { bad: boolean; parts: number; depths: number[]; slots: Bite[]; side: boolean; holes: boolean; cells: { p: P2; top: number; low: number }[]; fill: number; skin: number; same: boolean; notch: boolean } {
+/** 칸으로 셈한 답(앱의 셈을 쓰지 않는다): 넓은 두 면에서 보이는 깊이들, 온전한 상자 모양의 옆 홈, 여러 상자로 나뉘는 이어진 홈(570차 — 저마다 옆면에서 판 것), 모르는 것이 있나, 떨어진 덩이의 수, 칸마다 앞뒤에서 보이는 깊이 */
+function answer(size: V, bites: Bite[]): { bad: boolean; parts: number; depths: number[]; slots: Bite[]; ties: Bite[][]; side: boolean; holes: boolean; cells: { p: P2; top: number; low: number }[]; fill: number; skin: number; same: boolean; notch: boolean } {
   const ticks = [0, 1, 2].map((k) => [...new Set([0, size[k]!, ...bites.flatMap((b) => [b[k]!, b[k + 3]!])])].sort((a, b) => a - b));
   const [nx, ny, nz] = ticks.map((t) => t.length - 1) as V;
   const full = (x: number, y: number, z: number): boolean => x >= 0 && y >= 0 && z >= 0 && x < nx && y < ny && z < nz && !bites.some((b) => ticks[0]![x]! >= b[0] && ticks[0]![x + 1]! <= b[3] && ticks[1]![y]! >= b[1] && ticks[1]![y + 1]! <= b[4] && ticks[2]![z]! >= b[2] && ticks[2]![z + 1]! <= b[5]);
@@ -307,6 +308,7 @@ function answer(size: V, bites: Bite[]): { bad: boolean; parts: number; depths: 
     for (let z = 0; z < nz; z++) if (!full(x, y, z)) kind.set(`${x},${y},${z}`, zs.length && z > zs[0]! && z < zs.at(-1)! ? 'cover' : 'open');
   }
   const slots: Bite[] = [];
+  const ties: Bite[][] = [];
   let side = false;
   for (const c of lumps(new Set([...kind].flatMap(([k, v]) => (v === 'cover' ? [k] : []))))) {
     const [lo, hi] = [Math.min, Math.max].map((f) => [0, 1, 2].map((k) => f(...c.map((p) => p[k]!)))) as [V, V];
@@ -314,12 +316,16 @@ function answer(size: V, bites: Bite[]): { bad: boolean; parts: number; depths: 
     // 넓은 면에서 보이는 빈 데나 관통 구멍과 이어졌거나, 바깥 옆면에 닿지 않으면 모르는 것
     const alone = c.every(([x, y, z]) => around.every(([i, j, k]) => kind.get(`${x + i},${y + j},${z + k}`) !== 'open'));
     if (whole && alone && (!lo[0] || !lo[1] || hi[0] === nx - 1 || hi[1] === ny - 1)) slots.push([...lo.map((v, k) => ticks[k]![v]!), ...hi.map((v, k) => ticks[k]![v + 1]!)] as Bite);
-    else side = true;
+    else {
+      const [part] = alone ? cutsOf(size, c.map((p) => [...p.map((v, k) => ticks[k]![v]!), ...p.map((v, k) => ticks[k]![v + 1]!)] as unknown as Bite)) : [];
+      if (part?.only && part.boxes.length > 1) ties.push(part.boxes);
+      else side = true;
+    }
   }
   // 바깥 크기가 그대로인가(끝에서 끝까지 깎여 줄어든 것은 다른 판이다)
   const left = [...solid].map((k) => k.split(',').map(Number) as V);
   const same = [nx, ny, nz].every((n, k) => left.some((c) => !c[k]) && left.some((c) => c[k] === n - 1));
-  return { bad, parts: lumps(solid).length, same, notch, skin: Math.min(...skin) / plan, depths: [...depths].sort((a, b) => a - b), slots, side, holes, cells, fill: fill / (plan * size[2]) };
+  return { bad, parts: lumps(solid).length, same, notch, skin: Math.min(...skin) / plan, depths: [...depths].sort((a, b) => a - b), slots, ties, side, holes, cells, fill: fill / (plan * size[2]) };
 }
 /** 겹치고 맞닿기도 하는 옆면 홈과 넓은 면의 홈·턱·관통 구멍. big: 더 많고 크고 깊게 */
 function random(r: () => number, big: boolean): { size: V; bites: Bite[] } {
@@ -368,11 +374,11 @@ describe('567차: 겹치고 맞닿은 무작위 판', () => {
     expect(rows.map((x) => [x.count, x.slots!.map((s) => f1(s.edge)).sort()])).toEqual([[24, [228, 413, 413]]]);
   }, 30_000);
   it.each([
-    ['상자 다섯까지', 5670, 60, false, { used: 59, over: 34, joined: 14, slots: 71, cells: 1743, hollow: 0, edges: 0, notch: 0, smaller: 0, split: 1 }],
-    ['상자 여덟까지, 더 크고 깊게', 73, 40, true, { used: 32, over: 11, joined: 15, slots: 24, cells: 1300, hollow: 3, edges: 0, notch: 2, smaller: 0, split: 3 }],
+    ['상자 다섯까지', 5670, 60, false, { used: 59, over: 34, joined: 10, tied: 7, untied: 0, slots: 71, cells: 1743, hollow: 0, edges: 0, notch: 0, smaller: 0, split: 1 }],
+    ['상자 여덟까지, 더 크고 깊게', 73, 40, true, { used: 32, over: 11, joined: 15, tied: 3, untied: 1, slots: 24, cells: 1300, hollow: 3, edges: 0, notch: 2, smaller: 0, split: 3 }],
   ])('적은 값과 DXF의 자리마다의 깊이가 칸으로 셈한 답과 같다: %s', (_, seed, many, big, counts) => {
     const r = dice(seed);
-    const tally = { used: 0, over: 0, joined: 0, slots: 0, cells: 0, hollow: 0, edges: 0, notch: 0, smaller: 0, split: 0 };
+    const tally = { used: 0, over: 0, joined: 0, tied: 0, untied: 0, slots: 0, cells: 0, hollow: 0, edges: 0, notch: 0, smaller: 0, split: 0 };
     const out: string[] = [];
     for (let n = 0; n < many; n++) {
       const { size, bites } = random(r, big);
@@ -404,18 +410,27 @@ describe('567차: 겹치고 맞닿은 무작위 판', () => {
       const cut = dxf.rings.filter((x) => x.pts);
       const xs = cut.find((x) => x.layer === 'OUTLINE')!.pts!;
       const [x0, y0] = [Math.min(...xs.map((p) => p[0])), Math.min(...xs.map((p) => p[1]))];
-      const got = JSON.stringify([brief(row!.slots).map((s) => (s.includes('관통') ? s.replace(/^[위아]/, '위아').replace(/^[왼오]/, '왼오') : s)).sort(), !!row!.side, row!.depths.map(f1), row!.holes > 0]);
+      const got = [brief(row!.slots).map((s) => (s.includes('관통') ? s.replace(/^[위아]/, '위아').replace(/^[왼오]/, '왼오') : s)).sort(), !!row!.side, row!.depths.map(f1), row!.holes > 0];
       // 앞면이 어느 쪽인지와 180° 돌림은 놓인 모양이 정한다: 네 가지(거울로 놓았으면 거울 넷) 가운데 하나와 모두 맞아야 한다
       const views = [false, true].flatMap((turned) => [false, true].map((over) => {
         const flipX = turned !== (over !== mirror);
-        const said = want.slots.map(([a, b, c, d, e, f]) => told([...(flipX ? [l - d] : [a]), turned ? w - e : b, over ? t - f : c, flipX ? l - a : d, turned ? w - b : e, over ? t - c : f] as Bite, size)).sort();
+        const say = (l2: readonly Bite[]): string[] => l2.map(([a, b, c, d, e, f]) => told([...(flipX ? [l - d] : [a]), turned ? w - e : b, over ? t - f : c, flipX ? l - a : d, turned ? w - b : e, over ? t - c : f] as Bite, size));
         const deep = want.cells.every(({ p, top, low }) => {
           const q: P2 = [x0 + (flipX ? l - p[0] : p[0]), y0 + (turned ? w - p[1] : p[1])];
           return Math.abs(deepAt(cut, q, 'POCKET') - (over ? low : top)) < 0.06 && Math.abs(deepAt(cut, q, 'BACK') - (over ? top : low)) < 0.06 || (top === Infinity && deepAt(cut, q, 'BACK') === Infinity);
         });
-        return { said: JSON.stringify([said, want.side, want.depths, want.holes]), deep };
+        // 이어진 홈은 통째로 나눠 적거나(570차) 있다고만 적는다. 많이 적은 것부터 맞춰 본다
+        let words = '', kept = -1;
+        for (let k = (1 << want.ties.length) - 1; k >= 0 && kept < 0; k--) {
+          words = JSON.stringify([say([...want.slots, ...want.ties.filter((_, i) => (k >> i) & 1).flat()]).sort(), want.side || k !== (1 << want.ties.length) - 1, want.depths, want.holes]);
+          if (words === JSON.stringify(got)) kept = [...k.toString(2)].filter((c) => c === '1').length;
+        }
+        return { said: words, kept, deep };
       }));
-      if (!views.some((v) => v.said === got && v.deep)) out.push(`${at}\n   손 ${views[0]!.said}\n   앱 ${got} ${views.map((v) => `${v.said === got}/${v.deep}`).join(' ')}`);
+      const fine = views.filter((v) => v.kept >= 0 && v.deep);
+      if (!fine.length) out.push(`${at}\n   손 ${views[0]!.said}\n   앱 ${JSON.stringify(got)} ${views.map((v) => `${v.kept}/${v.deep}`).join(' ')}`);
+      tally.tied += fine[0]?.kept ?? 0;
+      tally.untied += want.ties.length - (fine[0]?.kept ?? 0);
       tally.used++;
       tally.slots += want.slots.length;
       tally.cells += want.cells.length;
@@ -423,7 +438,7 @@ describe('567차: 겹치고 맞닿은 무작위 판', () => {
       if (want.side && want.depths.length) tally.joined++;
     }
     expect(out).toEqual([]);
-    // 견준 수(over: 넓은 면의 홈과 옆 홈이 함께, joined: 속에서 이어진 것)와 까닭마다 뺀 수
+    // 견준 수(over: 넓은 면의 홈과 옆 홈이 함께, joined: 속에서 이어진 것, tied·untied: 이어진 옆 홈 가운데 나눠 적은 것과 있다고만 적은 것)와 까닭마다 뺀 수
     expect(tally).toEqual(counts);
   }, 30_000);
 });

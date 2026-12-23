@@ -187,10 +187,13 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['앞면에서 ${n(z)}, 아래 끝에서 ${at} ${unit}`', 'dict'],
     ['앞면에서 ${n(z)}, 왼쪽 끝에서 ${at} ${unit}`', 'dict'],
     ["boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
-    // 566차: 옆면 홈 — 세부 한 마디(틀 열쇠, 567차 끝이 둥근 홈·569차 한쪽 끝만 둥근 홈도), CSV 칸(마디마다 사전)
-    ['개: ${put(from)}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)} ${unit}`', 'dict', 2],
-    ['앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}`', 'dict', 2],
-    ['앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}`', 'dict', 2],
+    // 566차: 옆면 홈 — 세부 한 마디(틀 열쇠, 567차 끝이 둥근 홈·569차 한쪽 끝만 둥근 홈·570차 바닥이 둥근 홈도), CSV 칸(마디마다 사전)
+    ['개: ${put(from)}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)} ${unit}`', 'dict', 3],
+    ['앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}`', 'dict', 3],
+    ['앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}`', 'dict', 3],
+    // 570차: 두 끝이 막힌 채 한쪽만 둥근 홈의 둥근 쪽
+    ['아래 끝에서 홈까지 ${at} ${unit}, 둥근 쪽은 ${end}`', 'dict'],
+    ['왼쪽 끝에서 홈까지 ${at} ${unit}, 둥근 쪽은 ${end}`', 'dict'],
     ["slotTexts(r, r.slots ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
   ],
   // 565차: 재단 배치 — 이름과 번호 잇기, CSV 칸, DXF 원판 글의 재질(파일 글)
@@ -205,6 +208,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['head.textContent = n ? `남은 토막부터 쓰기 · ${', 'dict'],
     ["...mixNodes(joinMixed(parts, ', '))),", 'file'],
     ["`뒤집어 놓은 부품: ${over.join(', ')}`", 'num'],
+    // 570차: 자르고 남는 토막의 크기들
+    ['...mixNodes(mix`자르고 남는 토막: ${joinMixed(', 'dict'],
     ['...g.mats.map(plain), ...(plan.own || plan.scraps ? [`${mm(b.length)}', 'file'],
   ],
   'app/printscale.ts': [
@@ -331,7 +336,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 567차 끝이 둥근 홈의 글: 사전 +2
     // 568차 부품마다 90° 돌리기의 고친 수: 사전 +1
     // 569차 한쪽 끝만 둥근 홈의 글, 적은 토막의 갈래 수: 사전 +2
-    expect(counts).toEqual({ dict: 80, same: 34, num: 21, file: 24, code: 22 });
+    // 570차 바닥이 둥근 홈·둥근 쪽의 글, 자르고 남는 토막의 크기들: 사전 +6
+    expect(counts).toEqual({ dict: 86, same: 34, num: 21, file: 24, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");
