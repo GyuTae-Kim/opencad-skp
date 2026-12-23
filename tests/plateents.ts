@@ -162,3 +162,87 @@ export function join(...list: [Ents, V][]): Ents {
     ...(arcs.length ? { arcs } : {}),
   };
 }
+/** 566차: 네모 판 [0, w] × [0, d] × [0, h](mm)에서 상자들을 파낸 입체. 좌표를 칸으로 나눠 채운 칸과 빈 칸 사이의 면을 평면마다 잇는다(앱의 셈을 쓰지 않는다). lines: 칸마다 면을 나눠 둔다(면 위에 선을 그은 것과 같다) */
+export type Bite = [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number];
+export function carved(size: V, bites: Bite[], o: { digits?: number; lines?: boolean; mat?: number; inside?: number; turn?: (p: V) => V } = {}): Ents {
+  const ticks = [0, 1, 2].map((k) => [...new Set([0, size[k]!, ...bites.flatMap((b) => [b[k]!, b[k + 3]!])])].filter((v) => v >= 0 && v <= size[k]!).sort((a, b) => a - b));
+  const n = ticks.map((t) => t.length - 1);
+  const full = (c: number[]): boolean => {
+    if (c.some((v, k) => v < 0 || v >= n[k]!)) return false;
+    const mid = c.map((v, k) => (ticks[k]![v]! + ticks[k]![v + 1]!) / 2);
+    return !bites.some((b) => mid.every((v, k) => v > b[k]! && v < b[k + 3]!));
+  };
+  const key = (p: number[]): string => p.join();
+  /** 평면(축·자리·보는 쪽)마다 칸 네모들(바깥에서 보아 반시계) */
+  const planes = new Map<string, number[][][]>();
+  for (let x = 0; x < n[0]!; x++)
+    for (let y = 0; y < n[1]!; y++)
+      for (let z = 0; z < n[2]!; z++) {
+        const c = [x, y, z];
+        if (!full(c)) continue;
+        for (let a = 0; a < 3; a++)
+          for (const up of [0, 1]) {
+            if (full(c.map((v, k) => (k === a ? v + (up ? 1 : -1) : v)))) continue;
+            const [u, v] = [(a + 1) % 3, (a + 2) % 3];
+            const quad = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => c.map((w, k) => (k === a ? w + up : k === u ? w + i! : k === v ? w + j! : w)));
+            const id = `${a},${c[a]! + up},${up}`;
+            planes.set(id, [...(planes.get(id) ?? []), up ? quad : quad.reverse()]);
+          }
+      }
+  // 평면마다 맞은편이 없는 변만 이어 고리로 — 한 점에서 갈리면 왼쪽으로 붙어 돈다
+  const faces: { loops: number[][][]; walls: boolean }[] = [];
+  for (const [id, quads] of planes) {
+    const [a, , up] = id.split(',').map(Number) as [number, number, number];
+    const walls = quads.some((q) => bites.some((b) => q.every((p) => p.every((v, k) => ticks[k]![v]! >= b[k]! && ticks[k]![v]! <= b[k + 3]!))));
+    if (o.lines) {
+      for (const q of quads) faces.push({ loops: [q], walls });
+      continue;
+    }
+    const next = new Map<string, number[][]>();
+    const has = new Set(quads.flatMap((q) => q.map((p, k) => `${key(p)}>${key(q[(k + 1) % 4]!)}`)));
+    for (const q of quads) q.forEach((p, k) => { const t = q[(k + 1) % 4]!; if (!has.has(`${key(t)}>${key(p)}`)) next.set(key(p), [...(next.get(key(p)) ?? []), t]); });
+    const [u, v] = up ? [(a + 1) % 3, (a + 2) % 3] : [(a + 2) % 3, (a + 1) % 3];
+    const loops: number[][][] = [];
+    while (next.size) {
+      const from = [...next.keys()][0]!.split(',').map(Number);
+      const loop = [from];
+      for (let p = from, back: number[] | null = null; ; ) {
+        const l = next.get(key(p))!;
+        const way = (q: number[]): number => (back ? (back[u]! * (q[v]! - p[v]!) - back[v]! * (q[u]! - p[u]!)) : 0);
+        const q = [...l].sort((x, y) => way(y) - way(x))[0]!;
+        l.splice(l.indexOf(q), 1);
+        if (!l.length) next.delete(key(p));
+        if (key(q) === key(from)) break;
+        back = [0, 1, 2].map((k) => q[k]! - p[k]!);
+        loop.push(q);
+        p = q;
+      }
+      loops.push(loop);
+    }
+    const area = (l: number[][]): number => l.reduce((s, p, k) => { const q = l[(k + 1) % l.length]!; return s + ticks[u]![p[u]!]! * ticks[v]![q[v]!]! - ticks[u]![q[u]!]! * ticks[v]![p[v]!]!; }, 0);
+    const outer = loops.filter((l) => area(l) > 0);
+    const holds = (l: number[][], p: number[]): boolean => {
+      let on = false;
+      const [x, y] = [ticks[u]![p[u]!]! + 1e-4, ticks[v]![p[v]!]! + 1e-4];
+      l.forEach((s, k) => { const t = l[(k + 1) % l.length]!; const [a0, b0, a1, b1] = [ticks[u]![s[u]!]!, ticks[v]![s[v]!]!, ticks[u]![t[u]!]!, ticks[v]![t[v]!]!]; if (b0 > y !== b1 > y && x < a0 + ((a1 - a0) * (y - b0)) / (b1 - b0)) on = !on; });
+      return on;
+    };
+    for (const l of outer) faces.push({ loops: [l, ...loops.filter((h) => area(h) < 0 && holds(l, h[0]!) && !outer.some((m) => m !== l && area(m) < area(l) && holds(m, h[0]!)))], walls });
+  }
+  // 곧은 변 가운데에 남은 점: 어느 면에서도 꺾이지 않으면 뺀다
+  const bent = new Set<string>();
+  for (const f of faces) for (const l of f.loops) l.forEach((p, k) => { const [a, b] = [l[(k + l.length - 1) % l.length]!, l[(k + 1) % l.length]!]; if ([0, 1, 2].filter((i) => a[i] !== b[i]).length > 1) bent.add(key(p)); });
+  const pts: V[] = [];
+  const ids = new Map<string, number>();
+  const no = (p: number[]): number => {
+    let i = ids.get(key(p));
+    if (i === undefined) {
+      const q = (o.turn ?? ((x: V): V => x))(p.map((v, k) => ticks[k]![v]!) as V).map((v) => (o.digits === undefined ? v / 25.4 : +(v / 25.4).toFixed(o.digits))) as V;
+      ids.set(key(p), (i = pts.push(q) - 1));
+    }
+    return i;
+  };
+  const paint = (walls: boolean): Partial<FaceSpec> => { const m = walls ? (o.inside ?? o.mat) : o.mat; return m === undefined ? {} : { mat: m }; };
+  const specs = faces.map((f): FaceSpec => ({ loops: f.loops.map((l) => l.filter((p) => o.lines || bent.has(key(p))).map(no)), ...paint(f.walls) }));
+  return { pts, faces: specs, edge: () => ({}) };
+}

@@ -92,7 +92,7 @@ describe('565차 재단 배치 — 손으로 답을 아는 꼴', () => {
     expect(each(plan)).toEqual([[4]]);
     check(strips, plan);
     expect(plan.share).toBeCloseTo((4 * 500 * 247) / (520 * 1020), 9);
-    expect(nest(strips, board(519, 1020, 4, 10)).left).toEqual([{ row: 0, count: 4, why: 'grain' }]);
+    expect(nest(strips, board(519, 1020, 4, 10)).left).toMatchObject([{ row: 0, count: 4, why: 'grain' }]);
   });
   it('돌려도 되게 했다고 장수가 늘지 않는다', () => {
     // 고르는 법이 어림이라, 돌리는 배치만 해 보면 47장이 50장이 되던 꼴(리드 검토)
@@ -113,10 +113,10 @@ describe('565차 재단 배치 — 손으로 답을 아는 꼴', () => {
   it('결을 지키면 돌리지 않고, 돌려도 되면 돌려 앉힌다. 어느 쪽으로도 들지 않는 것은 까닭과 함께 남긴다', () => {
     const rows = [row(1200, 300, 2), row(900, 600), row(1400, 100, 3)];
     const keep = nest(rows, board(1000, 1300, 4));
-    expect(keep.left).toEqual([{ row: 0, count: 2, why: 'grain' }, { row: 2, count: 3, why: 'big' }]);
+    expect(keep.left).toMatchObject([{ row: 0, count: 2, why: 'grain' }, { row: 2, count: 3, why: 'big' }]);
     check(rows, keep);
     const turn = nest(rows, board(1000, 1300, 4, 0, true));
-    expect(turn.left).toEqual([{ row: 2, count: 3, why: 'big' }]);
+    expect(turn.left).toMatchObject([{ row: 2, count: 3, why: 'big' }]);
     expect(turn.groups[0]!.sheets.flatMap((s) => s.pieces).filter((p) => p.row === 0).map((p) => p.turned)).toEqual([true, true]);
     check(rows, turn);
     // 돌려야만 한 장에 드는 것: 600 × 400 넷과 1200 × 400 하나
@@ -293,7 +293,7 @@ describe('565차 배치 DXF', () => {
     // 100 × 60, 오른쪽 위 모퉁이만 반지름 20
     const loop = { layer: 'OUTLINE', segs: [{ kind: 'line', a: [0, 0], b: [100, 0] }, { kind: 'line', a: [100, 0], b: [100, 40] }, { kind: 'arc', c: [80, 40], r: 20, from: 0, to: Math.PI / 2 }, { kind: 'line', a: [80, 60], b: [0, 60] }, { kind: 'line', a: [0, 60], b: [0, 0] }] } satisfies PlateLoop;
     const corner = (over: boolean, turned: boolean): (number | string)[] => {
-      const plan: NestPlan = { setup: board(400, 300), left: [], sheets: 1, count: 1, share: 0, groups: [{ thick: 18, mats: [], over: new Set(over ? [0] : []), sheets: [{ cuts: [], area: 0, pieces: [{ row: 0, x: 0, y: 0, dx: turned ? 60 : 100, dy: turned ? 100 : 60, turned }] }] }] };
+      const plan: NestPlan = { setup: board(400, 300), own: false, left: [], sheets: 1, count: 1, share: 0, groups: [{ board: board(400, 300), thick: 18, mats: [], over: new Set(over ? [0] : []), sheets: [{ cuts: [], area: 0, pieces: [{ row: 0, x: 0, y: 0, dx: turned ? 60 : 100, dy: turned ? 100 : 60, turned }] }] }] };
       const steps = nestDxfSteps(plan, [[loop]], [[100, 60, 18]], 'mm', { names: ['가'], sheet: String });
       let x = steps.next();
       while (!x.done) x = steps.next();

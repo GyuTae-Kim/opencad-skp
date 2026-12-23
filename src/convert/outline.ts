@@ -570,6 +570,122 @@ export function linesOf(scene: Scene3d, nodes: ReadonlySet<number>): Lines {
   return out;
 }
 
+/**
+ * 566차: 맞은편이 없는 변 가운데 한 줄에 겹쳐 놓인 것을 나눠 짝을 짓는다. 면을 삼각형으로 나눌 때 곧은 줄 위의 점을 건너뛰면(같은 높이에 나란한 네모 구멍 둘은 모서리가 한 줄이다)
+ * 구멍의 모서리 둘과 그 사이가 한 변이 되어 옆 면의 짧은 변과 맞지 않는다. 닫힌 입체라면 겹친 줄의 끝 점에서는 늘 두 변이 같은 쪽으로 함께 떠나므로, 긴 것을 짧은 것의 끝에서
+ * 나누기를 되풀이하면 모두 짝이 맞는다. 변마다 그 끝 점의 다른 변만 보고, 한 점에 아주 많이 모이면(풀잎처럼 뻗은 면) 방향이 가까운 것만 본다
+ */
+function matchRims({ weld, rim, at }: Net): void {
+  const { p, tol } = weld;
+  /** 짝이 없는 변: 점 → 맞은편 점들 */
+  const live = new Map<number, Set<number>>();
+  /** 짝이 없는 변이 많이 모인 점: 방향의 칸 → 맞은편 점들. 짧은 변은 방향이 거칠어 한 칸(-1)에 모은다 */
+  const fans = new Map<number, Map<number, Set<number>>>();
+  /** 방향의 칸(한 칸 1/32). 칸에 든 변은 tol의 64배보다 길어 한 줄이면 방향이 1/64 안에서 같다 → 이웃 칸까지 보면 빠짐이 없다 */
+  const dirOf = (a: number, b: number): V3 | null => {
+    const [A, B] = [p[a]!, p[b]!];
+    const l = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
+    return l < 64 * tol ? null : [Math.floor(((B[0] - A[0]) / l + 2) * 32), Math.floor(((B[1] - A[1]) / l + 2) * 32), Math.floor(((B[2] - A[2]) / l + 2) * 32)];
+  };
+  const cell = (d: V3 | null, i = 0, j = 0, k = 0): number => (d ? ((d[0] + i) * 128 + d[1] + j) * 128 + d[2] + k : -1);
+  const into = <K>(m: Map<K, Set<number>>, k: K, o: number): void => {
+    const l = m.get(k);
+    if (l) l.add(o);
+    else m.set(k, new Set([o]));
+  };
+  const drop = (a: number, b: number): void => {
+    for (const [x, y] of [[a, b], [b, a]] as const) {
+      live.get(x)!.delete(y);
+      const fan = fans.get(x);
+      if (fan) fan.get(cell(dirOf(x, y)))!.delete(y);
+    }
+  };
+  const add = (a: number, b: number): void => {
+    into(live, a, b);
+    const fan = fans.get(a);
+    if (fan) into(fan, cell(dirOf(a, b)), b);
+  };
+  /** 점 a의 짝 없는 변 가운데 b 쪽일 수 있는 것 */
+  const near = function* (a: number, b: number): Generator<number> {
+    const all = live.get(a);
+    const d = all && all.size > 64 ? dirOf(a, b) : null;
+    if (!all || !d) {
+      if (all) yield* all;
+      return;
+    }
+    let fan = fans.get(a);
+    if (!fan) {
+      fans.set(a, (fan = new Map()));
+      for (const o of all) into(fan, cell(dirOf(a, o)), o);
+    }
+    yield* fan.get(-1) ?? [];
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) yield* fan.get(cell(d, i, j, k)) ?? [];
+  };
+  /** 나눈 변 → 나눈 점 */
+  const splits = new Map<number, number>();
+  /** 점 a에서 b와 같은 쪽으로 가는 짝 없는 변의 끝. longer: 그것이 b보다 멀다 */
+  const along = (a: number, b: number): { o: number; longer: boolean } | null => {
+    const A = p[a]!;
+    const d: V3 = [p[b]![0] - A[0], p[b]![1] - A[1], p[b]![2] - A[2]];
+    const l = Math.hypot(d[0], d[1], d[2]);
+    for (const o of near(a, b)) {
+      const e: V3 = [p[o]![0] - A[0], p[o]![1] - A[1], p[o]![2] - A[2]];
+      const m = Math.hypot(e[0], e[1], e[2]);
+      // 짧은 것의 끝에서 긴 것까지의 거리
+      if (Math.abs(l - m) > tol && dot(d, e) > 0 && Math.hypot(...cross(d, e)) <= tol * Math.max(l, m)) return { o, longer: m > l };
+    }
+    return null;
+  };
+  const todo: [number, number][] = [];
+  for (const [k, l] of at) {
+    if (l.length % 2) todo.push([Math.floor(k / 0x4000000), k % 0x4000000]);
+    while (todo.length) {
+      const [a, b] = todo.pop()!;
+      const v = splits.get(edgeKey(a, b));
+      if (v !== undefined) {
+        todo.push([a, v], [v, b]);
+        continue;
+      }
+      if (live.get(a)?.has(b)) {
+        drop(a, b);
+        continue;
+      }
+      let clash = along(a, b);
+      const [from, to] = clash ? [a, b] : [b, a];
+      clash ??= along(b, a);
+      if (!clash) {
+        add(a, b);
+        add(b, a);
+        continue;
+      }
+      // 긴 것을 짧은 것의 끝에서 나눈다: 앞 토막은 짧은 것과 짝이 되어 사라지고 나머지가 남는다
+      const { o, longer } = clash;
+      splits.set(edgeKey(from, longer ? o : to), longer ? to : o);
+      drop(from, o);
+      todo.push([o, to]);
+    }
+  }
+  if (!splits.size) return;
+  for (const f of new Set([...splits.keys()].flatMap((k) => at.get(k) ?? []))) {
+    const list = rim.get(f)!;
+    // 나눈 토막이 같은 면의 다른 변과 겹치면 면 안의 변이라 둘 다 없어진다
+    const own = new Map<number, [number, number]>();
+    for (let k = 0; k < list.length; k += 2) {
+      const run: [number, number][] = [[list[k]!, list[k + 1]!]];
+      while (run.length) {
+        const [a, b] = run.pop()!;
+        const key = edgeKey(a, b);
+        const v = splits.get(key);
+        if (v !== undefined) run.push([v, b], [a, v]);
+        else if (!own.delete(key)) own.set(key, [a, b]);
+      }
+    }
+    rim.set(f, [...own.values()].flat());
+  }
+  at.clear();
+  for (const [f, list] of rim) for (let k = 0; k < list.length; k += 2) push(at, edgeKey(list[k]!, list[k + 1]!), f);
+}
+
 export function netOf(faces: Faces, lines: Lines, node: number, tol: number): Net {
   const net: Net = { weld: new Weld(tol), rim: new Map(), at: new Map(), hard: new Set(), soft: new Set(), curve: new Map(), curves: [] };
   for (const f of faces.byNode.get(node) ?? []) {
@@ -585,6 +701,7 @@ export function netOf(faces: Faces, lines: Lines, node: number, tol: number): Ne
     net.rim.set(f, [...own.values()].flat());
     for (const k of own.keys()) push(net.at, k, f);
   }
+  matchRims(net);
   const ids = new Map<string, number>();
   for (const { a, b, cls, curve } of lines.get(node) ?? []) {
     const [i, j] = [net.weld.id(a, false), net.weld.id(b, false)];

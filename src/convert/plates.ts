@@ -8,7 +8,8 @@
  *   깎아 낸 몫이 절반을 넘거나(서랍 통·앵글), 폭이 두께에 가까운 막대·덩어리는 판이 아니다. 판이 아닌 것은 까닭마다 돌려준다(말없이 빼지 않는다).
  * - 홈과 막힌 구멍: 한쪽에서 보이는 바닥이 판의 겉면보다 낮은 곳. 깊이를 함께 낸다.
  * - 옆면 구멍(564차 — bores.ts): 곧은 옆면에서 안으로 난 둥근 구멍은 어느 변의 어디에 지름·깊이가 얼마인지 적고, DXF에는 위에서 본 네모로 따로 둔다(SIDE_앞면에서 가운데까지).
- *   네모·기울어진 구멍과 옆면의 홈은 윤곽에 넣을 수 없어 있다는 것만 적는다.
+ * - 옆면 홈(566차 — slots.ts): 곧은 옆면에서 안으로 난 네모난 홈과 구멍도 어느 변의 어디에 길이·폭·깊이가 얼마인지 적고, DXF에는 위에서 본 네모로 둔다(SLOT_앞면에서 홈까지_W폭). 넓은 면으로도 트인 ㄴ자 턱은 그 면의 홈이다.
+ *   그 밖의 것(기울어진 구멍, 끝이 둥근 홈 등)은 윤곽에 넣을 수 없어 있다는 것만 적는다.
  * - 같은 부품: 돌리고 뒤집어 포갰을 때 윤곽·구멍·홈(깊이와 어느 면인지)·옆면·재질이 모두 맞는 것. 거울로만 맞는 것은 다르다(어느 줄과 거울인지 적는다).
  *   관통 구멍뿐이고 앞뒤 재질이 같은 판은 뒤집으면 거울 모양이 되므로 거울로 놓아도 같은 부품이다. 막힌 구멍이나 앞뒤 재질이 다르면 갈린다.
  * - 셈의 양: 판정은 부품의 삼각형 수에 비례하고, 같은 것 찾기는 돌려도 그대로인 일곱 값(길이·폭·두께·부피/넓이·도는 반지름, 구멍과 홈이 가운데에서 떨어진 거리의 평균과 최댓값)의 칸으로 찾아
@@ -16,14 +17,15 @@
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { readFaceIndex, triangleCount } from '../app/faces';
-import type { MeshScope, PlateBit, PlateBore, PlateList, PlateLoop, PlateRow, PlateWhy } from '../app/protocol';
+import type { MeshScope, PlateBit, PlateBore, PlateList, PlateLoop, PlateRow, PlateSlot, PlateWhy } from '../app/protocol';
 import { nodeName, nodeTag, readTree, type TreeView } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
 import type { SkpMaterialStat } from '../scene';
 import { type Bore, boresOf } from './bores';
-import { depthName, type DxfLoop, type DxfText, type P2, wide } from './dxf';
+import { depthName, type DxfLoop, type DxfText, type P2, slotLayer, wide } from './dxf';
 import { areaOf, cached, dot, edgeKey, Faces, fileUnit, type Fit, fitCurve, type Frame, frameOf, gap, guessRounds, linesOf, type Lines, type Net, netOf, off, type Part, push, reachOf, type Ring, rings, rotate, roundOf, segsOf, type Tols, traced, Weld } from './outline';
 import { pieces, runTree, type V3 } from './remesh';
+import { type Slot, slotsOf } from './slots';
 
 /** 한 높이로 볼 거리(mm): 좌표를 인치 소수 셋째 자리로 반올림하고 배율을 준 것까지 */
 const LEVEL_MM = 0.1;
@@ -65,6 +67,8 @@ interface Plate {
   guessed: number;
   /** 자리와 지름·깊이를 아는 옆면 구멍(564차) */
   bores: Bore[];
+  /** 자리와 길이·폭·깊이를 아는 옆면의 네모난 홈·구멍(566차) */
+  slots: Slot[];
   /** 그 밖에 옆면에 난 구멍·홈, 비스듬한 옆면 */
   side: boolean;
   slope: boolean;
@@ -414,8 +418,12 @@ class Board {
     const place = turnOf(every, turned);
     const outline = turned.find((r) => r.layer === 'OUTLINE')!.parts;
     const height = (p: V3): number => high(p) - lo;
-    const { bores, used } = inner.length ? boresOf(faces, net, { wall, inner, sign, outline, up: frame.n, flat: (p) => place(frame.flat(p)), high: height, level, mm }, this.tols) : { bores: [], used: new Set<number>() };
-    // 옆면 구멍의 벽과 바닥은 판의 옆면이 아니다(재질도, 견줄 자리도 — 원의 토막이 놓인 각은 같은 판마다 다르다)
+    const ask = { wall, inner, sign, outline, up: frame.n, flat: (p: V3): P2 => place(frame.flat(p)), high: height, level, mm };
+    const { bores, used } = inner.length ? boresOf(faces, net, ask, this.tols) : { bores: [], used: new Set<number>() };
+    const cut = inner.some((f) => !used.has(f)) ? slotsOf(net, ask, used) : { slots: [], used: [] };
+    for (const f of cut.used) used.add(f);
+    const { slots } = cut;
+    // 옆면 구멍과 홈의 벽과 바닥은 판의 옆면이 아니다(재질도, 견줄 자리도 — 원의 토막이 놓인 각은 같은 판마다 다르다)
     const rind = used.size ? wall.filter((w) => !used.has(w)) : wall;
     const main = new Map<string, number>();
     for (const w of rind) main.set(matsOf([w]), (main.get(matsOf([w])) ?? 0) + faces.area[w]!);
@@ -429,11 +437,13 @@ class Board {
     const odd = inner.filter((f) => !used.has(f));
     for (const f of odd) point(f, 'side', 0);
     for (const { a: p, b: end, r, z } of bores) marks.push({ p, z, kind: 'bore', size: r, up: 0, weak: false }, { p: end, z, kind: 'bore end', size: r, up: 0, weak: false });
+    for (const { a: p, b: q, b1, a1, lo: under, hi: over } of slots) for (const z of [under, over]) for (const c of [p, q, b1, a1]) marks.push({ p: c, z, kind: 'slot', size: 0, up: 0, weak: false });
     for (const w of rind) if (matsOf([w]) !== common) point(w, `mat${matsOf([w])}`, 0);
     const { c, spin } = weigh(turned.slice(0, outer.length));
     for (const m of marks) m.p = [m.p[0] - c[0], m.p[1] - c[1]];
     const away = turned.filter((r) => r.layer !== 'OUTLINE').map((r) => gap(middle(r), c));
     for (const x of bores) away.push(gap(x.a, c));
+    for (const x of slots) away.push(gap([(x.a[0] + x.b1[0]) / 2, (x.a[1] + x.b1[1]) / 2], c));
     return {
       up: a.floor.reduce((s, f) => s + cast(f), 0),
       down: b.floor.reduce((s, f) => s + cast(f), 0),
@@ -451,6 +461,7 @@ class Board {
         rough,
         guessed,
         bores,
+        slots,
         side: odd.length > 0,
         slope: a.bevel.length + b.bevel.length > 0,
       },
@@ -646,22 +657,40 @@ function samePlate(a: Plate, b: Plate, sa: Spots, sb: Spots, tol: number): boole
 /** 돌리거나 뒤집어도 그대로인 값 */
 const still = (p: Plate): number[] => [...p.size, p.deep, p.spin, ...p.far];
 
-/** 옆면 구멍을 글로 적을 값(mm)으로: 어느 변인지는 긴 쪽을 가로로 놓은 윤곽(DXF)에서 본 쪽이고, 세로 변은 아래 끝에서, 그 밖은 왼쪽 끝에서 잰다 */
+/** 윤곽의 토막이 어느 변인가: 긴 쪽을 가로로 놓은 윤곽(DXF)에서 본 쪽. 세로 변은 아래 끝에서, 그 밖은 왼쪽 끝에서 잰다(ahead: 그 끝이 토막의 시작) */
+function sideOf({ a, b }: Part): { side: PlateBore['side']; len: number; ahead: boolean } {
+  const len = gap(a, b);
+  const [dx, dy] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+  // 윤곽은 반시계 방향이라 오른쪽 변은 위로, 위쪽 변은 왼쪽으로 간다
+  const side = Math.abs(dx) < 2e-3 ? (dy < 0 ? 0 : 1) : Math.abs(dy) < 2e-3 ? (dx < 0 ? 2 : 3) : 4;
+  return { side, len, ahead: side < 2 ? dy > 0 : dx > 0 };
+}
+const edgesOf = (p: Plate): Part[] => p.rings.find((r) => r.layer === 'OUTLINE')!.parts;
+/** 옆면 구멍을 글로 적을 값(mm)으로 */
 function boreRows(p: Plate, mm: number): PlateBore[] {
-  const parts = p.rings.find((r) => r.layer === 'OUTLINE')!.parts;
+  const parts = edgesOf(p);
   const n = (v: number): number => Number((v * mm).toFixed(3));
   return p.bores
     .filter((x) => !x.again)
     .map((x): PlateBore => {
-      const { a, b } = parts[x.part]!;
-      const len = gap(a, b);
-      const [dx, dy] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-      // 윤곽은 반시계 방향이라 오른쪽 변은 위로, 위쪽 변은 왼쪽으로 간다
-      const side = Math.abs(dx) < 2e-3 ? (dy < 0 ? 0 : 1) : Math.abs(dy) < 2e-3 ? (dx < 0 ? 2 : 3) : 4;
-      const from = (side < 2 ? dy > 0 : dx > 0) ? a : b;
-      return { side, edge: n(len), at: n(gap(x.a, from)), z: n(p.size[2] - x.z), d: n(2 * x.r), depth: n(gap(x.a, x.b)), ...(x.through ? { through: true } : {}) };
+      const { side, len, ahead } = sideOf(parts[x.part]!);
+      return { side, edge: n(len), at: n(gap(x.a, parts[x.part]![ahead ? 'a' : 'b'])), z: n(p.size[2] - x.z), d: n(2 * x.r), depth: n(gap(x.a, x.b)), ...(x.through ? { through: true } : {}) };
     })
     .sort((a, b) => a.side - b.side || a.edge - b.edge || a.d - b.d || a.depth - b.depth || a.z - b.z || a.at - b.at);
+}
+/** 566차: 옆면 홈을 글로 적을 값(mm)으로. 자리는 재는 끝에서 홈까지, 높이는 앞면에서 홈까지다 */
+function slotRows(p: Plate, mm: number): PlateSlot[] {
+  const parts = edgesOf(p);
+  const n = (v: number): number => Number((v * mm).toFixed(3));
+  return p.slots
+    .map(({ a, b, b1, lo, hi, part, open, through }): PlateSlot => {
+      const { side, len, ahead } = sideOf(parts[part]!);
+      const [near, far] = ahead ? open : [open[1], open[0]];
+      const free = ((near ? 1 : 0) + (far ? 2 : 0)) as 0 | 1 | 2 | 3;
+      const at = near ? 0 : ahead ? gap(a, parts[part]!.a) : gap(b, parts[part]!.b);
+      return { side, edge: n(len), at: n(at), len: n(gap(a, b)), wide: n(hi - lo), depth: n(gap(b, b1)), z: n(p.size[2] - hi), ...(free ? { open: free } : {}), ...(through ? { through: true } : {}) };
+    })
+    .sort((a, b) => a.side - b.side || a.edge - b.edge || a.len - b.len || a.wide - b.wide || a.depth - b.depth || a.z - b.z || a.at - b.at);
 }
 
 /** 부품의 이름: 제 이름이 없으면 그것 하나만 감싼 바깥 그룹의 이름. 그룹에 넣지 않은 것은 나무의 그 줄 이름(앱 글) */
@@ -694,9 +723,10 @@ const tally = (l: readonly string[]): string[] => {
 
 export interface PlateSheet {
   list: PlateList;
-  /** 줄과 같은 차례의 윤곽과 옆면 구멍(장면 단위) */
+  /** 줄과 같은 차례의 윤곽과 옆면 구멍·홈(장면 단위) */
   rings: Ring[][];
   bores: Bore[][];
+  slots: Slot[][];
 }
 
 /** 범위(scope)의 판 부품. 그룹이 너무 많아 나무가 없거나 구간을 버렸으면 null. 그룹이 하나도 없어 나무가 없는 것은 모두 그룹에 넣지 않은 면이다 */
@@ -819,6 +849,7 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
         holes: rep.holes,
         depths: rep.depths,
         ...(rep.bores.length ? { bores: boreRows(rep, mm) } : {}),
+        ...(rep.slots.length ? { slots: slotRows(rep, mm) } : {}),
         ...(rep.side ? { side: true } : {}),
         ...(rep.slope ? { slope: true } : {}),
       },
@@ -831,6 +862,7 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
   return {
     rings: rows.map((r) => r.rep.rings),
     bores: rows.map((r) => r.rep.bores),
+    slots: rows.map((r) => r.rep.slots),
     list: {
       rows: rows.map((r) => r.row),
       other: [...other].sort((a, b) => b[1].length - a[1].length).map(([why, l]) => ({ why, count: l.length, ...places(l) })),
@@ -842,8 +874,8 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
   };
 }
 
-/** 부품 하나의 윤곽과 옆면 구멍: 두른 네모의 왼쪽 아래를 (left, base)에 둔다(파일 단위) */
-function drawn({ list, rings, bores }: PlateSheet, i: number, [x0, y0]: readonly number[], [left, base]: P2, mm: number): PlateLoop[] {
+/** 부품 하나의 윤곽과 옆면 구멍·홈: 두른 네모의 왼쪽 아래를 (left, base)에 둔다(파일 단위) */
+function drawn({ list, rings, bores, slots }: PlateSheet, i: number, [x0, y0]: readonly number[], [left, base]: P2, mm: number): PlateLoop[] {
   const { unit, scale, fine } = fileUnit(mm);
   const to = (p: P2): P2 => [(p[0] - x0!) * scale + left, (p[1] - y0!) * scale + base];
   const out: PlateLoop[] = [];
@@ -859,6 +891,12 @@ function drawn({ list, rings, bores }: PlateSheet, i: number, [x0, y0]: readonly
     const box: P2[] = [[a[0] - x, a[1] - y], [b[0] - x, b[1] - y], [b[0] + x, b[1] + y], [a[0] + x, a[1] + y]];
     const deep = (list.rows[i]!.size[2] / mm - z) * scale;
     out.push({ segs: segsOf(box.map((p, k) => ({ a: p, b: box[(k + 1) % 4]! })), to, scale, fine), layer: `SIDE_${depthName(deep, unit)}`, deep });
+  }
+  // 옆면 홈: 위에서 본 네모(변을 따라간 길이와 깊이). 폭은 두께 방향이라 보이지 않으므로 도면층 이름에 앞면에서 홈까지와 함께 붙인다
+  for (const { a, b, b1, a1, lo, hi } of slots[i]!) {
+    const box = [a, b, b1, a1];
+    const [deep, tall] = [(list.rows[i]!.size[2] / mm - hi) * scale, (hi - lo) * scale];
+    out.push({ segs: segsOf(box.map((p, k) => ({ a: p, b: box[(k + 1) % 4]! })), to, scale, fine), layer: slotLayer(deep, tall, unit), deep, tall });
   }
   return out;
 }

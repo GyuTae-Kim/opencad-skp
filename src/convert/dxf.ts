@@ -10,7 +10,7 @@ export type P2 = [number, number];
 export type Seg = { kind: 'line'; a: P2; b: P2 } | { kind: 'arc'; c: P2; r: number; from: number; to: number } | { kind: 'circle'; c: P2; r: number };
 export interface DxfLoop {
   segs: Seg[];
-  /** OUTLINE(바깥)·HOLES(관통)·OPEN(이어지지 않은 선). 563차: 판 부품은 POCKET_깊이·BACK_깊이도. 564차: 옆면 구멍은 SIDE_앞면에서 가운데까지. 565차: 원판의 테두리는 SHEET */
+  /** OUTLINE(바깥)·HOLES(관통)·OPEN(이어지지 않은 선). 563차: 판 부품은 POCKET_깊이·BACK_깊이도. 564차: 옆면 구멍은 SIDE_앞면에서 가운데까지. 566차: 옆면 홈은 SLOT_앞면에서 홈까지_W폭. 565차: 원판의 테두리는 SHEET */
   layer: string;
 }
 /** 563차: 글 한 줄(왼쪽 아래 자리·글자 높이) — 자르는 선과 섞이지 않게 TEXT 도면층에만 둔다 */
@@ -53,8 +53,11 @@ export const depthName = (d: number, unit: 'mm' | 'in'): string => String(Number
 /** 글 한 줄의 폭(글자 높이의 배 — 한글·한자·가나는 넓다). 넉넉하게 어림한다 */
 export const wide = (s: string): number => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! >= 0x1100 ? 1.6 : 0.9), 0);
 
-/** 도면층 이름 끝의 깊이(POCKET_8, BACK_12.7) */
-const deepOf = (name: string): number => Number(name.slice(name.lastIndexOf('_') + 1)) || 0;
+/** 566차: 옆면 홈의 도면층: 앞면에서 홈까지와 홈의 폭(파일 단위) */
+export const slotLayer = (deep: number, tall: number, unit: 'mm' | 'in'): string => `SLOT_${depthName(deep, unit)}_W${depthName(tall, unit)}`;
+
+/** 도면층 이름의 깊이(POCKET_8, BACK_12.7, SLOT_6_W4의 6) */
+const deepOf = (name: string): number => Number(name.split('_')[1]) || 0;
 
 /** 윤곽(왼쪽 아래가 0, 0) → DXF 글. 호의 각은 라디안이고 늘 반시계 방향이다 */
 export function outlineDxf(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in', texts: readonly DxfText[] = []): string {
@@ -66,10 +69,10 @@ export function outlineDxf(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in
 }
 /** 565차: 같은 글을 조금씩 나눠 적는다(재단 배치는 화면 쪽에서 적으므로 도형이 많아도 화면이 멈추지 않게) */
 export function* dxfSteps(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in', texts: readonly DxfText[]): Generator<void, string> {
-  // 563차: 판 부품의 홈 도면층(깊이마다 하나)은 쓰인 것만 더한다. 앞면은 파랑, 뒷면은 자홍, 옆면 구멍(564차)은 하늘색, 원판 테두리(565차)는 회색
+  // 563차: 판 부품의 홈 도면층(깊이마다 하나)은 쓰인 것만 더한다. 앞면은 파랑, 뒷면은 자홍, 옆면 구멍(564차)은 하늘색, 옆면 홈(566차)은 주황, 원판 테두리(565차)는 회색
   const known = new Set<string>(LAYERS.map(([n]) => n));
   const more = [...new Set(loops.map((l) => l.layer))].filter((n) => !known.has(n)).sort((a, b) => deepOf(a) - deepOf(b));
-  const layers: (readonly [string, number])[] = [...LAYERS, ...more.map((n) => [n, n.startsWith('BACK') ? 6 : n.startsWith('SIDE') ? 4 : n === 'SHEET' ? 8 : 5] as const), ...(texts.length ? [['TEXT', 8] as const] : [])];
+  const layers: (readonly [string, number])[] = [...LAYERS, ...more.map((n) => [n, n.startsWith('BACK') ? 6 : n.startsWith('SIDE') ? 4 : n.startsWith('SLOT') ? 30 : n === 'SHEET' ? 8 : 5] as const), ...(texts.length ? [['TEXT', 8] as const] : [])];
   const out: string[] = [];
   const put = (code: number, value: string | number): void => void out.push(String(code).padStart(3), String(value));
   const num = (code: number, v: number, dec = 10): void => put(code, real(v, dec));

@@ -4,7 +4,7 @@
  * - 입구: 바깥 윤곽의 곧은 토막 위에 선 옆면의 안쪽 고리 가운데 원인 것. 원·호로 그린 것이거나, 곡선 번호가 없어도 원으로 그렸던 것이 분명한 다각형(guessRounds와 같은 규칙)이다.
  * - 벽: 입구에서 이어지고 꼭짓점이 모두 그 원통 위에 있는 면. 깊이는 벽이 닿은 가장 깊은 곳이다.
  * - 끝: 평평한 바닥이거나, 다른 구멍·홈·맞은편 옆면으로 트인 곳(연결 철물의 옆 구멍은 윗면의 큰 구멍에서 끝난다). 뾰족하거나 안에서 좁아지는 구멍은 넣지 않는다.
- * - 넣지 않은 것(네모·기울어진·뾰족한 구멍, 옆면의 홈, 휜 옆면이나 안쪽 구멍의 벽에 난 것)은 부르는 쪽이 지금처럼 「있다」고만 적는다: used에 그 면이 없다.
+ * - 넣지 않은 것(기울어진·뾰족한 구멍, 휜 옆면이나 안쪽 구멍의 벽에 난 것)은 부르는 쪽이 지금처럼 「있다」고만 적는다: used에 그 면이 없다. 네모난 홈과 구멍은 slots.ts(566차)가 본다.
  */
 import { areaOf, cached, cross, dot, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, off, type Part, rings, type Tols, traced, unit } from './outline';
 import type { P2 } from './dxf';
@@ -26,8 +26,18 @@ export interface Bore {
   again: boolean;
 }
 
+/** 면의 변마다: 두 끝과 맞은편 면(하나가 아니면 -1) */
+export function eachEdge(net: Net, f: number, see: (i: number, j: number, key: number, other: number) => void): void {
+  const rim = net.rim.get(f)!;
+  for (let k = 0; k < rim.length; k += 2) {
+    const key = edgeKey(rim[k]!, rim[k + 1]!);
+    const at = net.at.get(key)!;
+    see(rim[k]!, rim[k + 1]!, key, at.length !== 2 ? -1 : at[0] === f ? at[1]! : at[0]!);
+  }
+}
+
 /** 점이 놓인 곧은 토막의 번호(없으면 -1). 칸이 토막의 평균 길이라 토막마다 담는 칸은 평균 몇 개다 */
-function partAt(parts: readonly Part[], tol: number): (p: P2) => number {
+export function partAt(parts: readonly Part[], tol: number): (p: P2) => number {
   const straight = parts.flatMap((p, i) => (p.round ? [] : [i]));
   const size = Math.max(straight.reduce((s, i) => s + gap(parts[i]!.a, parts[i]!.b), 0) / (straight.length || 1), 4 * tol);
   const cells = new Map<string, Set<number>>();
@@ -81,19 +91,10 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
   const side = new Set(ask.wall);
   const on = partAt(ask.outline, level);
   const partOf = (i: number, j: number): number => on(flat([(pt[i]![0] + pt[j]![0]) / 2, (pt[i]![1] + pt[j]![1]) / 2, (pt[i]![2] + pt[j]![2]) / 2]));
-  /** 면의 변마다: 두 끝과 맞은편 면(하나가 아니면 -1) */
-  const eachEdge = (f: number, see: (i: number, j: number, key: number, other: number) => void): void => {
-    const rim = net.rim.get(f)!;
-    for (let k = 0; k < rim.length; k += 2) {
-      const key = edgeKey(rim[k]!, rim[k + 1]!);
-      const at = net.at.get(key)!;
-      see(rim[k]!, rim[k + 1]!, key, at.length !== 2 ? -1 : at[0] === f ? at[1]! : at[0]!);
-    }
-  };
   // 덮인 면과 변을 함께 쓰는, 바깥 윤곽 위의 옆면을 윤곽의 토막마다 모은다(옆면을 선으로 나눠 그렸어도 한 구멍으로)
   const groups = new Map<number, Set<number>>();
   for (const g of ask.inner)
-    eachEdge(g, (i, j, _, f) => {
+    eachEdge(net, g, (i, j, _, f) => {
       if (!side.has(f)) return;
       const part = partOf(i, j);
       if (part < 0) return;
@@ -162,7 +163,7 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
       let through = true;
       const ends = new Set<number>();
       for (const g of body)
-        eachEdge(g, (i, j, key, h) => {
+        eachEdge(net, g, (i, j, key, h) => {
           deep = Math.max(deep, -out(i), -out(j));
           if (mouth.has(key)) return;
           if (h < 0) ok = false;
@@ -179,7 +180,7 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
         if (Math.abs(dot(faces.n[h]!, n)) < 0.999 || net.rim.get(h)!.some((v) => Math.abs(out(v) + deep) > level)) ok = false;
         if (!ok) break;
         floor.add(h);
-        eachEdge(h, (_i, _j, _key, x) => {
+        eachEdge(net, h, (_i, _j, _key, x) => {
           if (x < 0) ok = false;
           else if (!body.has(x)) ends.add(x);
         });
