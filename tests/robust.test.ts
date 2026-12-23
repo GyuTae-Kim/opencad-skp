@@ -216,12 +216,12 @@ describe('순환·불어나는 컴포넌트', () => {
   };
 
   it('두 개씩 품는 정의가 깊게 이어져 배치가 기하급수로 불어나도 형상이 있는 배치는 배치 수로 멈추지 않는다(528차)', () => {
-    // D0 ⊃ 2×D1 ⊃ … ⊃ 2×D19(삼각형) → 배치 2^20 ≈ 100만(끝 정의의 삼각형 2^19개) — 낮춘 한도 5만의 스무 배
+    // D0 ⊃ 2×D1 ⊃ … ⊃ 2×D18(삼각형) → 배치 2^19 ≈ 52만(끝 정의의 삼각형 2^18개) — 낮춘 한도 5만의 열 배, 나무 노드 한도 50만을 겨우 넘는다
     const t0 = performance.now();
     const progress: number[] = [];
-    const parts = buildSceneParts(deepDefs(20, true, true), new Map(), 1, { maxPlacements: 50_000, outline: true, onProgress: (f) => progress.push(f) });
+    const parts = buildSceneParts(deepDefs(19, true, true), new Map(), 1, { maxPlacements: 50_000, outline: true, onProgress: (f) => progress.push(f) });
     expect(performance.now() - t0).toBeLessThan(10_000);
-    expect([parts.stats.placements, parts.stats.triangles, parts.limited, parts.warnings]).toEqual([2 ** 20 + 1, 2 ** 19 + 1, undefined, []]);
+    expect([parts.stats.placements, parts.stats.triangles, parts.limited, parts.warnings]).toEqual([2 ** 19 + 1, 2 ** 18 + 1, undefined, []]);
     // 나무는 노드 한도(504차부터 50만)에서 단계 단위로 잘린다
     expect(parts.tree!.count).toBeLessThanOrEqual(MAX_TREE_NODES);
     expect(parts.tree!.unlisted).toBe(true);

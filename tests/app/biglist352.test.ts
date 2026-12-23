@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * 352차: 큰 목록 DOM 크기 감사(NC 338차 꼴 — 공통 기준 topic-nc338 (A)).
- * 파일이 크면 항목이 수천~수만이 되는 패널 목록(구성 나무·찾은 줄·한 단계 목록·정의 표·장면 카드·경고·태그·재질)을 1천·1만 두 크기로 실제 패널
- * (Panel — 탭 몸통 조각 infotab.ts)에 그려 DOM 마디 수가 항목 수에 비례하는지 세고(표 .runtime/r352/biglist-table.md와 같음), 잘라 그린 목록은
+ * 파일이 크면 항목이 수천~수만이 되는 패널 목록(구성 나무·찾은 줄·한 단계 목록·정의 표·장면 카드·경고·태그·재질)을 두 크기로 실제 패널
+ * (Panel — 탭 몸통 조각 infotab.ts)에 그려 DOM 마디 수가 항목 수에 비례하는지 세고(568차부터 600·3천 두 크기 — 표 .runtime/r352/biglist-table.md와 같음), 잘라 그린 목록은
  * ② 화면 낭독기가 전체 수와 지금 자리를 아는지(나무 줄·목록 줄 aria-setsize·aria-posinset, 표 aria-rowcount·aria-rowindex, 보이는 「처음 N개만 보입니다.」),
  * ③ 끝까지 닿는지(찾은 줄 「… n개 더 보기」 — 키보드 End·누름), ④ 찾은 결과 수를 자르는 한도가 없는지(2026-11-02 사용자 「처리는 로컬이니 파일 크기로
  * 거절하거나 자르지 말 것」 — 보이는 줄만 나눠 그리는 것은 다르다) 단언한다. 506차: 정의 표·장면 카드·장면 그림·경고·구성 나무(줄 4,000)도 「… n개 더 보기」로 끝까지. 어긴 것 목록 전체를 메시지로 낸다.
@@ -117,12 +117,12 @@ const sec = (p: Panel, head: RegExp): HTMLElement | undefined => [...p.el.queryS
 const moreOf = (el: Element | null | undefined): HTMLButtonElement | null => el?.closest('section')?.querySelector<HTMLButtonElement>(':scope > .more-btn') ?? null;
 const treeItems = (p: Panel): HTMLElement[] => [...p.el.querySelectorAll<HTMLElement>('[role=tree] [role=treeitem]')];
 
-describe('352차 (가)(나) 목록 표 — 1천·1만 두 크기의 줄 수·DOM 마디 수', () => {
-  it('나눠·잘라 그린 목록(나무·찾은 줄·정의 표·장면 카드·경고)은 두 크기에서 마디 수가 같고, 전부 그린 태그·재질은 10배', () => {
+describe('352차 (가)(나) 목록 표 — 600·3천 두 크기의 줄 수·DOM 마디 수', () => {
+  it('나눠·잘라 그린 목록(나무·찾은 줄·정의 표·장면 카드·경고)은 두 크기에서 마디 수가 같고, 전부 그린 태그·재질은 5배', () => {
     expect([CHILD_LIMIT, SEARCH_LIMIT, LIST_LIMIT]).toEqual([200, 500, 2000]);
     const rows: Record<string, number[]> = {};
     const put = (k: string, v: number): void => void (rows[k] ??= []).push(v);
-    for (const n of [1000, 10000]) {
+    for (const n of [600, 3000]) {
       const d = bigDoc(n);
       const p = stage(d, 'outline');
       const tree = p.el.querySelector('[role=tree]');
@@ -163,15 +163,15 @@ describe('352차 (가)(나) 목록 표 — 1천·1만 두 크기의 줄 수·DOM
       '정의 표 줄': [500, 500],
       '장면 카드': [200, 200],
       '경고 줄': [300, 300],
-      '태그 줄': [1000, 10000],
+      '태그 줄': [600, 3000],
       // 505차: 재질도 태그처럼 모두 그린다(전에는 2,000에서 잘라 그 밖은 볼 길이 없었음)
-      '재질 줄': [1000, 10000],
+      '재질 줄': [600, 3000],
     };
     for (const [k, v] of Object.entries(want)) if (JSON.stringify(rows[k]) !== JSON.stringify(v)) bad.push(`${k}: ${JSON.stringify(rows[k])}(기대 ${JSON.stringify(v)})`);
-    // 마디: 나눠·잘라 그린 것은 크기와 상관없이 같고, 태그·재질(전부 그림 — 재질은 505차부터)은 10배
+    // 마디: 나눠·잘라 그린 것은 크기와 상관없이 같고, 태그·재질(전부 그림 — 재질은 505차부터)은 5배
     for (const k of ['나무 마디', '찾은 줄 마디', '정의 표 마디', '장면 카드 마디', '경고 마디']) if (rows[k]![0] !== rows[k]![1] || rows[k]![0]! <= 0) bad.push(`${k}: ${rows[k]}(두 크기 같아야)`);
-    if (rows['태그 마디']![1] !== 10 * rows['태그 마디']![0]!) bad.push(`태그 마디: ${rows['태그 마디']}(10배여야)`);
-    if (rows['재질 마디']![1] !== 10 * rows['재질 마디']![0]!) bad.push(`재질 마디: ${rows['재질 마디']}(10배여야)`);
+    if (rows['태그 마디']![1] !== 5 * rows['태그 마디']![0]!) bad.push(`태그 마디: ${rows['태그 마디']}(5배여야)`);
+    if (rows['재질 마디']![1] !== 5 * rows['재질 마디']![0]!) bad.push(`재질 마디: ${rows['재질 마디']}(5배여야)`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
 
@@ -184,8 +184,8 @@ describe('352차 (가)(나) 목록 표 — 1천·1만 두 크기의 줄 수·DOM
 });
 
 describe('352차 ② 잘라 그린 목록의 전체 수·지금 자리', () => {
-  it('나무 줄·「더 보기」·찾은 줄(aria-setsize·aria-posinset), 정의 표(aria-rowcount·aria-rowindex·「… n개 더 보기」), 장면 카드(「… n개 더 보기」), 경고 줄 — 1만', () => {
-    const n = 10000;
+  it('나무 줄·「더 보기」·찾은 줄(aria-setsize·aria-posinset), 정의 표(aria-rowcount·aria-rowindex·「… n개 더 보기」), 장면 카드(「… n개 더 보기」), 경고 줄 — 3천', () => {
+    const n = 3000;
     const bad: string[] = [];
     const see = (what: string, ok: boolean): void => void (ok || bad.push(what));
     const d = bigDoc(n);

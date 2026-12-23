@@ -24,6 +24,7 @@
  *     2020 이하 정의 100만(정의 목록이 넘으면 아무것도 그리지 않고 손상 알림) — 셋을 뺐다(파일 끝 describe — 해석기만 본다).
  * 535차 (ㅌ) 위치의 도시·나라 이름: 해석기가 256자에서 잘랐고(두 꼴), 2021+는 1,024바이트를 넘는 이름을 통째로 버려 정보 탭 「장소」 줄에 이름 끝이 없거나 나라가 빠졌다 —
  *     이름 전체를 넘긴다(깨진 길이는 읽기가 이미 파일 끝·꼬리표 끝에서 막는다). 두 꼴 모두.
+ * 568차: 옛 한도를 넘는 큰 입력(주석 2만씩·선분 305만·정점 1,200만·400만·200만·보조선 100만)은 CI에서만 그 크기이고, 개발 컴퓨터에서는 작게 돌린다(bigsize.ts).
  * 536차 (ㅍ) 글꼴 이름: 해석기가 256자에서 잘랐다(두 꼴) — 이름은 화면 라벨의 CSS 글꼴에만 닿고 그 글은 따로 64자라 보이는 차이는 없었지만 지키는 것도 없어
  *     이름 전체를 넘긴다. 같은 셈에서 그림 저장의 라벨 글꼴이 canvas가 버리는 꼴(뒤에 var(--font))이라 글꼴이 있는 라벨이 모두 10px sans-serif로
  *     그려지던 것을 함께 본다. 두 꼴 모두.
@@ -58,6 +59,7 @@ import {
   vertex,
   type AttrDictsSpec,
 } from '../build';
+import { bigIn } from '../bigsize';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { mfcOf, vffOf, type Model } from '../twowriters';
 import { tlv } from '../build';
@@ -72,7 +74,7 @@ const FAR = 100_000;
 /** 513차: 모형 바로 아래 단면 평면 수(끝 것이 파일에서 활성) */
 const SECTIONS = 2_600;
 /** 514차: 모형 바로 아래 문자·선형 치수·보조선 수(옛 한도 2만을 넘음)와 그 뒤 보조점 수 */
-const ANN = 20_050;
+const ANN = bigIn(20_050, 1_050);
 const GUIDE_POINTS = 50;
 /** 515차: 긴 문자의 줄 수(줄마다 27자 — 모두 2,000자를 훨씬 넘음)와 글을 바꾼 선형 치수 글의 자 수 */
 const LONG_LINES = 300;
@@ -689,7 +691,7 @@ describe('520차 (ㅈ) 모서리를 선분 수로 자르지 않음', () => {
     // 정의 하나에 면 밖 모서리 1,700개(앞 1,000개 보통, 뒤 700개 부드러움)를 3,050번 놓음
     const NORMAL = 1_000;
     const SOFT = 700;
-    const PLACE = 3_050;
+    const PLACE = bigIn(3_050, 60);
     const pts = Array.from({ length: NORMAL + SOFT + 1 }, (_, i) => [i % 100, Math.floor(i / 100) * 2 + (i % 2), 0] as [number, number, number]);
     const model: Model = {
       defs: [
@@ -736,7 +738,7 @@ describe('528차 (ㅊ) 면을 정점 수로 자르지 않음', () => {
   const verts = (meshes: { id: string; positions: ArrayLike<number> }[], keep: (id: string) => boolean): number => meshes.filter((g) => keep(g.id)).reduce((n, g) => n + g.positions.length / 3, 0);
 
   it('보통 면 정점 1,200.1만(옛 한도 1,200만을 넘음)과 뒤 표시 삼각형: 모두 담고 한도 경고·알림이 없다', () => {
-    const PLACE = 12_001;
+    const PLACE = bigIn(12_001, 61);
     const s = skpToScene(vffOf(model(PLACE, false)), { name: 'faces.skp' });
     const segs = s.lines.reduce((n, l) => n + l.positions.length / 6, 0);
     expect([verts(s.meshes, () => true), segs]).toEqual([RING * PLACE + 3, 3]);
@@ -744,7 +746,7 @@ describe('528차 (ㅊ) 면을 정점 수로 자르지 않음', () => {
   });
 
   it('숨긴 인스턴스의 숨긴 면 정점 400.1만(옛 한도 400만을 넘음)과 뒤 숨긴 표시 삼각형: 숨긴 형상 보기에 모두 담고 경고가 없다', () => {
-    const PLACE = 4_001;
+    const PLACE = bigIn(4_001, 61);
     const s = skpToScene(vffOf(model(PLACE, true)), { name: 'hidden.skp', extras: true });
     const hidden = new Set((s.meta as { extraItems?: { hidden: string[] } }).extraItems!.hidden);
     const segs = s.lines.filter((l) => hidden.has(l.id)).reduce((n, l) => n + l.positions.length / 6, 0);
@@ -770,7 +772,7 @@ describe('529차 (ㅋ) 장면 다시 보이기·주석 선분·2020 이하 정�
     ['2021+', vffOf],
     ['2020 이하', mfcOf],
   ] as const)('%s: 장면이 다시 보이는 숨긴 개체 정점 200.1만(옛 한도 200만을 넘음)과 뒤 숨긴 표시 삼각형 — 그 장면에서 모두 다시 보이고 경고가 없다', (_, write) => {
-    const PLACE = 2_001;
+    const PLACE = bigIn(2_001, 61);
     const model: Model = {
       defs: [
         { name: '고리 판', kind: 'component', ents: { pts: ring, faces: [{ loops: [ring.map((_, i) => i)] }], edge: () => ({ soft: true }) } },
@@ -796,7 +798,7 @@ describe('529차 (ㅋ) 장면 다시 보이기·주석 선분·2020 이하 정�
   });
 
   it('주석 선분 100.0001만(보조선 1,000,001개 — 옛 한도 100만을 넘음): 끝 보조선까지 선을 그리고 경고가 없다', () => {
-    const N = 1_000_001;
+    const N = bigIn(1_000_001, 20_001);
     // 보조선 목록(1391)을 본 항목 하나로 빨리 짓는다(항목마다 guideLines로 지으면 10초 넘게 걸린다): 번호를 2^16 ~ 2^24로 두면 항목 길이가 같아,
     // 본 항목에서 표지 값(번호 0xabcdef·x·y)의 자리를 찾아 차례마다 번호(3바이트)·x(i % 1000)·y(i / 1000 내림)만 바꿔 찍는다
     const MARK = { id: 0xabcdef, x: 1234.5678, y: 8765.4321 };
@@ -823,10 +825,10 @@ describe('529차 (ㅋ) 장면 다시 보이기·주석 선분·2020 이하 정�
     const bytes = skpFile(modelDat({ root: entities(undefined, { ...tri, extra: [tlv(0x1391, body)] }) }));
     const s = skpToScene(bytes, { name: 'guides.skp', outline: true });
     const guides = s.lines.filter((l) => l.id.startsWith('skp-guides-'));
-    // 끝 보조선(차례 1,000,000)만 y 1,000인치에 있다(모두 원점에서 100 m 안이라 먼 칸 묶음이 없다)
+    // 끝 보조선(CI에서 차례 1,000,000)만 가장 먼 줄(CI에서 y 1,000인치)에 있다(모두 원점에서 100 m 안이라 먼 칸 묶음이 없다)
     let maxY = -Infinity;
     for (const l of guides) for (let i = 1; i < l.positions.length; i += 3) maxY = Math.max(maxY, l.positions[i]!);
-    expect([guides.reduce((n, l) => n + l.positions.length / 6, 0), maxY, guides.some((l) => l.origin)]).toEqual([N, 1000, false]);
+    expect([guides.reduce((n, l) => n + l.positions.length / 6, 0), maxY, guides.some((l) => l.origin)]).toEqual([N, (N - 1) / 1000, false]);
     expect([(s.warnings ?? []).filter((w) => /한도|너무/.test(w)), s.meta?.limited, damageNotice(s, 'guides.skp')]).toEqual([[], undefined, null]);
   });
 

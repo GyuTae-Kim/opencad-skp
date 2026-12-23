@@ -143,15 +143,18 @@ const READS: readonly { name: string; read: (t: string, c: boolean) => number | 
 
 /** (가): 읽은 값은 거절(null)이거나, 뜻(같은 값의 ASCII 글)을 같은 언어·같은 읽기로 읽은 값 */
 function rowsOk(rows: readonly Row[]): void {
+  // 568차: 어긋난 것만 모아 한 번 단언한다(맞는 것까지 expect.soft를 부르면 수천 번이라 5초)
+  const bad: string[] = [];
   for (const l of LANGS)
     for (const [g, t, m, de] of rows) {
       const meaning = l === 'de' && de !== undefined ? de : m;
       for (const r of READS) {
         const got = r.read(t, comma(l));
         const want = meaning === null ? null : r.read(meaning, comma(l));
-        expect.soft(got === null || got === want, `${g} ${esc(t)} · ${l} · ${r.name} → ${got} (뜻 ${want})`).toBe(true);
+        if (got !== null && got !== want) bad.push(`${g} ${esc(t)} · ${l} · ${r.name} → ${got} (뜻 ${want})`);
       }
     }
+  expect(bad).toEqual([]);
 }
 
 /** 정보 탭 범위 크기·좌표 글(fmtNum·fmtPt — 소수 3자리, ko-KR 천 단위 쉼표)과 그 글이 보이는 값 */

@@ -1355,45 +1355,37 @@ describe('나무 「더 보기」를 끝까지 펼쳐 그 버튼이 사라지면
     b.click();
   };
 
-  it('「더 보기」에 초점이 있을 때 누르면 새로 나온 첫 줄로(로빙 tabindex 0) — 버튼이 사라지든(193차) 남든(506차 — 나무 줄 수 한도 4,000줄에 걸려도 남음)', () => {
+  it('「더 보기」에 초점이 있을 때 누르면 새로 나온 첫 줄로(로빙 tabindex 0) — 버튼이 사라지든(193차) 남든', () => {
     expect(CHILD_LIMIT).toBe(200);
-    // 부모 P0(노드 0 — 아이 2~2201, 한 번 누른 꼴로 1,200개까지 보임)·P1(노드 1 — 아이 2202~5201)
-    const s = stage(2200, 3000);
-    s.d.childLimit.set(0, 1200);
+    // 부모 P0(노드 0 — 아이 2~401)·P1(노드 1 — 아이 402~1701). 568차: 줄 5,200개를 그리던 것을 1,700개로 줄였다(시험 하나가 8초) — 줄 수 한도는 아래 506차 시험이 작은 값으로 본다
+    const s = stage(400, 1300);
     s.panel.show(s.d);
-    // 처음: 줄 2 + 1,200 + 200과 「더 보기」 둘(P0 1,000개·P1 2,800개)
-    expect(s.items()).toHaveLength(2 + 1200 + 200 + 2);
+    // 처음: 줄 2 + 200 + 200과 「더 보기」 둘(P0 200개·P1 1,100개)
+    expect(s.items()).toHaveLength(2 + 200 + 200 + 2);
     expect(s.more()).toHaveLength(2);
-    // ① P0 「더 보기」: 끝(2,200 ≥ 2,200) → 버튼 사라짐 → 새로 나온 첫 줄 = P0의 1,201번째 아이(노드 2 + 1,200).
+    // ① P0 「더 보기」: 끝(1,200 ≥ 400) → 버튼 사라짐 → 새로 나온 첫 줄 = P0의 201번째 아이(노드 2 + 200).
     //    고치기 전: 패널 다시 그리기의 refocus가 버튼 차례 열쇠(button.mini-btn 1번)로 아래 P1 「더 보기」에 두었다(새 줄을 건너뜀)
     press(s.more()[0]!);
     expect(s.more()).toHaveLength(1);
-    expect(document.activeElement).toBe(s.row(1202));
-    s.roving(s.row(1202));
-    // ② P1 「더 보기」: 끝이 아님(1,200 < 3,000, 줄 3,402 < 4,000) → 「더 보기」(1,800개)가 이은 줄 아래 남고 초점은 새로 나온 첫 줄(노드 2202 + 200).
+    expect(document.activeElement).toBe(s.row(202));
+    s.roving(s.row(202));
+    // ② P1 「더 보기」: 끝이 아님(1,200 < 1,300) → 「더 보기」(100개)가 이은 줄 아래 남고 초점은 새로 나온 첫 줄(노드 402 + 200).
     //    506차 전에는 그 버튼 그대로 — 1,000줄 아래 화면 밖
     press(s.more()[0]!);
     expect(s.more()).toHaveLength(1);
-    expect(document.activeElement).toBe(s.row(2402));
-    expect(s.more()[0]!.textContent).toContain(`${(1800).toLocaleString('ko-KR')}개`);
-    s.roving(s.row(2402));
-    // ③ 다시 누름: 끝은 아님(2,200 < 3,000) — 누를 때 줄 수 한도가 함께 늘어(줄 3,402 + 1,000) 「더 보기」(800개)가 남고 초점은 새로 나온 첫 줄(노드 2202 + 1,200).
-    //    506차 전: 1,798번째 아이에서 줄 수 한도(4,000줄)에 걸려 「더 보기」 없이 「처음 4,000줄만」 글뿐 — 나머지 아이를 볼 길이 없었다
-    press(s.more()[0]!);
-    expect(s.more()).toHaveLength(1);
-    expect(s.items()).toHaveLength(4402 + 1);
-    expect(s.more()[0]!.textContent).toContain('800개');
-    expect(document.activeElement).toBe(s.row(3402));
-    // ④ 끝까지: 버튼이 사라지고 새로 나온 첫 줄(노드 2202 + 2,200)
+    expect(document.activeElement).toBe(s.row(602));
+    expect(s.more()[0]!.textContent).toContain('100개');
+    s.roving(s.row(602));
+    // ③ 끝까지: 버튼이 사라지고 새로 나온 첫 줄(노드 402 + 1,200)
     press(s.more()[0]!);
     expect(s.more()).toHaveLength(0);
-    expect(s.items()).toHaveLength(2 + 2200 + 3000);
-    expect(document.activeElement).toBe(s.row(4402));
-    s.roving(s.row(4402));
+    expect(s.items()).toHaveLength(2 + 400 + 1300);
+    expect(document.activeElement).toBe(s.row(1602));
+    s.roving(s.row(1602));
   });
 
   it('506차: 줄 수 한도에 걸리면 열린 부모마다 「더 보기」가 남고, 누른 부모의 새 줄이 보이며 다른 부모는 그 자리에 멈춘다 — 끝까지 볼 길', () => {
-    // 부모 P0(노드 0 — 아이 60)·P1(노드 1 — 아이 60). 한도는 작은 값으로(문서 childLimit의 -3 — infotab.ts ROWS_KEY, 처음 값 4,000은 위 시험)
+    // 부모 P0(노드 0 — 아이 60)·P1(노드 1 — 아이 60). 한도는 작은 값으로(문서 childLimit의 -3 — infotab.ts ROWS_KEY, 처음 값은 TREE_ROW_LIMIT 4,000)
     const s = stage(60, 60);
     s.d.childLimit.set(-3, 50);
     s.panel.show(s.d);

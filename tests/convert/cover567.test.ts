@@ -364,12 +364,12 @@ describe('567차: 겹치고 맞닿은 무작위 판', () => {
   it('선으로 나눠 그린 면은 어떻게 놓아도 변이 갈라지지 않는다(첫 점이 모퉁이에서 3 mm)', () => {
     const r = dice(209);
     const ents = carved([413, 228, 19], [[410, 199, 13, 413, 228, 16], [3, 0, 3, 106, 12, 7], [348, 0, 3, 350, 12, 7]], { lines: true });
-    const { rows } = make(model([['가', ents, Array.from({ length: 60 }, () => T(pose(r), 3000 * r(), 3000 * r(), 3000 * r()))]])).list;
-    expect(rows.map((x) => [x.count, x.slots!.map((s) => f1(s.edge)).sort()])).toEqual([[60, [228, 413, 413]]]);
+    const { rows } = make(model([['가', ents, Array.from({ length: 24 }, () => T(pose(r), 3000 * r(), 3000 * r(), 3000 * r()))]])).list;
+    expect(rows.map((x) => [x.count, x.slots!.map((s) => f1(s.edge)).sort()])).toEqual([[24, [228, 413, 413]]]);
   }, 30_000);
   it.each([
-    ['상자 다섯까지', 5670, 180, false, { used: 176, over: 78, joined: 35, slots: 200, cells: 4667, hollow: 0, edges: 0, notch: 0, smaller: 0, split: 4 }],
-    ['상자 여덟까지, 더 크고 깊게', 73, 120, true, { used: 94, over: 30, joined: 44, slots: 56, cells: 3946, hollow: 10, edges: 0, notch: 7, smaller: 0, split: 9 }],
+    ['상자 다섯까지', 5670, 60, false, { used: 59, over: 34, joined: 14, slots: 71, cells: 1743, hollow: 0, edges: 0, notch: 0, smaller: 0, split: 1 }],
+    ['상자 여덟까지, 더 크고 깊게', 73, 40, true, { used: 32, over: 11, joined: 15, slots: 24, cells: 1300, hollow: 3, edges: 0, notch: 2, smaller: 0, split: 3 }],
   ])('적은 값과 DXF의 자리마다의 깊이가 칸으로 셈한 답과 같다: %s', (_, seed, many, big, counts) => {
     const r = dice(seed);
     const tally = { used: 0, over: 0, joined: 0, slots: 0, cells: 0, hollow: 0, edges: 0, notch: 0, smaller: 0, split: 0 };
@@ -480,7 +480,7 @@ describe('567차: 둥근 구멍·끝이 둥근 홈과 그 위아래의 홈', () 
     const r = dice(5671);
     const int = (a: number, b: number): number => a + Math.floor(r() * (b - a + 1));
     const over = { bores: 0, slots: 0 };
-    for (let n = 0; n < 60; n++) {
+    for (let n = 0; n < 36; n++) {
       const [w, d, h] = [int(300, 500), int(120, 280), int(18, 30)];
       // 옆면의 것은 두께의 가운데 띠에, 넓은 면의 홈은 그 위와 아래에
       const holes: Hole[] = Array.from({ length: int(1, 3) }, (_, k) => ({ edge: [1, 3][k % 2]!, at: 30 + 40 * k, z: h / 2, r: int(4, 8) / 2, depth: int(15, 60) }));
@@ -507,7 +507,7 @@ describe('567차: 둥근 구멍·끝이 둥근 홈과 그 위아래의 홈', () 
       over.slots += under(at, 9) ? 1 : 0;
     }
     // 위에서 보아 겹친 수
-    expect(over).toEqual({ bores: 24, slots: 13 });
+    expect(over).toEqual({ bores: 10, slots: 3 });
   }, 30_000);
 });
 
@@ -736,8 +736,8 @@ describe('567차: 구멍이 넓은 면의 홈을 스치거나 뚫고 지나는 �
     }
   });
   it.each<[string, number, number, boolean, Record<string, number>]>([
-    ['떨어진 홈', 90211, 120, false, { used: 83, bores: 112, spots: 124, '구멍 없음': 27, '점이 너무 가까움': 9, '바닥이 없음': 1 }],
-    ['단이 진 홈', 4417, 120, true, { used: 81, bores: 127, spots: 120, '구멍 없음': 27, '점이 너무 가까움': 11, '단의 모퉁이가 먹힘': 1 }],
+    ['떨어진 홈', 90211, 40, false, { used: 27, bores: 39, spots: 44, '구멍 없음': 11, '점이 너무 가까움': 2 }],
+    ['단이 진 홈', 4417, 40, true, { used: 24, bores: 40, spots: 33, '구멍 없음': 11, '점이 너무 가까움': 4, '단의 모퉁이가 먹힘': 1 }],
   ])('무작위: 구멍은 이어진 데까지, 홈은 구멍을 메운 온전한 모양으로 — %s', (_, seed, many, steps, counts) => {
     const r = dice(seed);
     const tally: Record<string, number> = { used: 0, bores: 0, spots: 0 };

@@ -4,6 +4,7 @@ import { serviceWorker } from 'opencad-site-kit/pwa/sw-plugin';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { readFileSync } from 'node:fs';
+import { localWorkers } from './tests/local-workers';
 import { WeightedSequencer } from './tests/weighted-sequencer';
 import { offline, site } from './tools/site.mjs';
 
@@ -47,6 +48,8 @@ export default defineConfig({
     // `document is not defined`가 「Unhandled Errors」로 실행을 실패시키지 않게 — 파일 끝 차례가 다른 main 배포에서만 드러나던 꼴). 18번 시계 장부·가짜 시계는 그 위에 얹힌다
     setupFiles: ['./tests/file-end-timers.ts'],
     testTimeout: 120_000,
+    // 568차: CI가 아니면 일꾼 하나만(tests/local-workers.ts)
+    ...localWorkers,
     // CI 8차: --shard 조각을 파일 무게(tests/shard-weights.json)로 고르게 나눈다(tests/weighted-sequencer.ts)
     sequence: { sequencer: WeightedSequencer },
   },

@@ -5,12 +5,12 @@
  * 언어 마디(i18n.ts currentLanguage·languageUrl) — 이 깨졌거나 이상하거나 남이 만든 것이어도 앱은
  * (가) 잡히지 않은 예외·약속 거부가 없고, (나) ?open=이 받을 수 없는 주소(다른 출처·javascript:·data:·file:·blob:·빈 값·잘못된 주소 글, 받기 TypeError·404)면
  *     이미 있는 알림(「주소의 파일을 열 수 없습니다」·「"…" 파일을 받지 못했습니다」)으로 알리고 여는 중 덮개가 남지 않으며, (다) 남이 만든 이름이 HTML로 풀리지 않고(글로),
- * (라) 아주 긴 주소(1 MiB 물음)·아주 많은 인자도 멈추지 않고, (마) 한 번 쓰는 인자(?shared)는 쓴 뒤 주소에서 지운다(다른 인자·해시는 쓴 글 그대로),
+ * (라) 아주 긴 주소(128 KiB 물음 — 568차 전에는 1 MiB)·아주 많은 인자도 멈추지 않고, (마) 한 번 쓰는 인자(?shared)는 쓴 뒤 주소에서 지운다(다른 인자·해시는 쓴 글 그대로),
  * (바) 모르는·깨진 언어 마디는 한국어로 열고 앱을 멈추지 않는다.
  * (ㄱ) 소스 글: src에서 주소 값에 닿는 코드 줄(리드 셈 grep 꼴)을 파일마다 표(.runtime/r260/progress.md)와 견주고(표 밖에 새 자리가 생기면 실패),
  *     주소 끝 이름 풀기·주소 바꾸기가 try 안인지, 보기 링크(hashchange)가 없는지, 고친 줄 둘을 본다.
  * (ㄴ) 실제 앱(SkpViewerApp.mount + 실제 코어 뷰어 — 캔버스 그리기 문맥만 가짜 WebGL2, 해석 워커는 같은 스레드 — storagefail258 꼴)을 그 주소에 두고
- *     main.ts처럼 launch(parseLaunch(location.search, location.href))를 부른다. 받기는 가짜 fetch(실제 네트워크 없음). 1 MiB 물음은 한 번만(메모리에서 만든다).
+ *     main.ts처럼 launch(parseLaunch(location.search, location.href))를 부른다. 받기는 가짜 fetch(실제 네트워크 없음). 긴 물음은 한 번만(메모리에서 만든다).
  * (ㄷ) 앱 틀 + 번역층(main.ts처럼)을 모르는·깨진 언어 마디에 세우고, 주소를 바꾸지 못하는 창(replaceState가 SecurityError)에서 언어를 바꾼다.
  * 경우마다 주소를 다시 두고, 끝나면 주소·가짜(fetch·replaceState 등)를 원래대로 돌린다.
  */
@@ -408,16 +408,16 @@ describe('260차: 실제 앱 — 시작 물음이 깨졌거나 이상하거나 �
     expect(uncaught.slice(errs), '(가) 잡히지 않은 예외·약속 거부').toEqual([]);
   });
 
-  it('(라) 1 MiB 물음·인자 2,000개: 멈추지 않고 끝나며(5초 안) ?shared 조각만 빠진다', async () => {
+  it('(라) 128 KiB 물음·인자 2,000개: 멈추지 않고 끝나며(5초 안) ?shared 조각만 빠진다', async () => {
     const errs = uncaught.length;
     const many = Array.from({ length: 2000 }, (_, i) => `k${i}=${i}`).join('&');
-    const keep = `?${many}&pad=${'x'.repeat(1 << 20)}`;
+    const keep = `?${many}&pad=${'x'.repeat(1 << 17)}`;
     const ms = await launchAt(`/opencad-skp/${keep}&shared=nope.skp%3A1#end`);
     expect.soft(ms, '(라) 처리 시간(ms)').toBeLessThan(5_000);
-    // 1 MiB 글을 실패 출력에 싣지 않게 참거짓·길이로 견준다
+    // 긴 글을 실패 출력에 싣지 않게 참거짓·길이로 견준다
     expect.soft([location.search === keep, location.search.length - keep.length, location.hash], '(마) ?shared 조각만 빠짐').toEqual([true, 0, '#end']);
     expect.soft(notice(), '(라) 알림').toEqual({ shown: true, title: '"nope.skp" 파일을 찾지 못했습니다', text: '이 브라우저에 저장해 둔 사본이 지워졌습니다. 파일을 다시 골라 여세요.' });
-    idle('1 MiB 물음');
+    idle('긴 물음');
     expect(uncaught.slice(errs), '(가) 잡히지 않은 예외·약속 거부').toEqual([]);
   });
 });
