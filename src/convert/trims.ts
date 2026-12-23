@@ -223,14 +223,14 @@ function cellsOn(a: P2, b: P2, size: number, wide = 0): Set<string> {
   }
   return out;
 }
-/** 고리들이 스스로나 서로 엇갈리나. 호는 fine만큼 벗어나지 않는 꺾은선으로 */
+/** 고리들이 스스로나 서로 엇갈리거나 닿나. 호는 fine만큼 벗어나지 않는 꺾은선으로. 닿은 것도 본다: 좁은 목의 두 변이 서로를 지나쳐도 어깨가 한 줄에 있으면 끝이 닿을 뿐 엇갈리지는 않고, 폭이 0이 된 판과 혀는 이웃한 두 변이 겹친다 */
 export function crossing(rings: readonly (readonly Part[])[], fine: number): boolean {
   const lines: { a: P2; b: P2; ring: number; k: number; last: number }[] = [];
   rings.forEach((parts, ring) => {
     const pts = parts.flatMap(({ a, b, round }): P2[] => {
       if (!round) return gap(a, b) ? [a] : [];
       const { c, r, sweep } = round;
-      const n = Math.max(1, Math.ceil(Math.abs(sweep) / (2 * Math.acos(Math.max(0, 1 - fine / r)))));
+      const n = Math.max(Math.abs(sweep) > Math.PI ? 3 : 1, Math.ceil(Math.abs(sweep) / (2 * Math.acos(Math.max(0, 1 - fine / r)))));
       const t = Math.atan2(a[1] - c[1], a[0] - c[0]);
       return Array.from({ length: n }, (_, k): P2 => (k ? [c[0] + r * Math.cos(t + (sweep * k) / n), c[1] + r * Math.sin(t + (sweep * k) / n)] : a));
     });
@@ -242,6 +242,12 @@ export function crossing(rings: readonly (readonly Part[])[], fine: number): boo
     const s = cross([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]) / gap(a, b);
     return Math.abs(s) <= fine / 10 ? 0 : Math.sign(s);
   };
+  /** 점이 줄 위에 있나 */
+  const lies = (p: P2, { a, b }: { a: P2; b: P2 }): boolean => {
+    const d: P2 = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.min(1, Math.max(0, dot([p[0] - a[0], p[1] - a[1]], d) / dot(d, d)));
+    return gap(p, [a[0] + d[0] * t, a[1] + d[1] * t]) <= fine / 20;
+  };
   for (const [i, x] of lines.entries()) {
     const seen = new Set<number>();
     for (const key of cellsOn(x.a, x.b, size, 1))
@@ -249,8 +255,14 @@ export function crossing(rings: readonly (readonly Part[])[], fine: number): boo
         if (seen.has(j)) continue;
         seen.add(j);
         const y = lines[j]!;
-        const step = Math.abs(x.k - y.k);
-        if (x.ring === y.ring && (step <= 1 || step === x.last)) continue;
+        const step = x.ring === y.ring ? (x.k - y.k + x.last + 1) % (x.last + 1) : 0;
+        // 이웃한 두 줄은 함께 쓰는 점이 있다: 저쪽 끝이 서로의 위로 되돌아왔을 때만 닿은 것
+        const [after, before] = [step === 1, step > 0 && step === x.last];
+        if (after || before) {
+          if ((after && (lies(x.b, y) || lies(y.a, x))) || (before && (lies(y.b, x) || lies(x.a, y)))) return true;
+          continue;
+        }
+        if (lies(x.a, y) || lies(x.b, y) || lies(y.a, x) || lies(y.b, x)) return true;
         if (side(x.a, x.b, y.a) * side(x.a, x.b, y.b) < 0 && side(y.a, y.b, x.a) * side(y.a, y.b, x.b) < 0) return true;
       }
     for (const key of cellsOn(x.a, x.b, size)) {

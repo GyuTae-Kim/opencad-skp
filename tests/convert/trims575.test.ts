@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlateList, PlateLoop, PlateRow } from '../../src/app/protocol';
 import type { Seg } from '../../src/convert/dxf';
 import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
-import { type Trimmed, trimRow, within } from '../../src/convert/trims';
+import { type Trimmed, trimLoops, trimRow, within } from '../../src/convert/trims';
 import { skpToScene } from '../../src/index';
 import { bigIn } from '../bigsize';
 import { I, type P2, rect, spin, T } from '../plateents';
@@ -141,6 +141,22 @@ describe('575차 재단 윤곽 — 넓이와 크기를 식으로 아는 판', ()
     // 안팎의 재질만 다른 두 낱개가 한 줄로 묶였다: 어느 변에 붙는지 낱개마다 다르다
     const at = read(scene([['가', panel(rect(800, 300), [A, none, none, none]), T(I)], ['나', panel(rect(800, 300), [A, none, none, none]), T(I, 0, 900)]], MATS));
     expect(trimRow(at.rows[0]!.rims!.map((r) => ({ ...r, mixed: true as const })), at.shapes[0]!, THICK, 1e4)).toBe('mixed');
+  });
+  it('좁은 목과 혀: 두 테이프가 만나거나 서로를 지나치면 셈하지 않는다(어깨가 한 줄에 있어 끝만 닿아도)', () => {
+    /** 폭 w인 목이 두 몸통을 잇는 판, 폭 w인 혀가 나온 판, 폭이 w인 판. 긴 두 변에만 붙인다 */
+    const neck = (w: number): P2[] => [[0, 0], [300, 0], [300, 100], [500, 100], [500, 0], [800, 0], [800, 300], [500, 300], [500, 100 + w], [300, 100 + w], [300, 300], [0, 300]];
+    const tongue = (w: number): P2[] => [[0, 0], [300, 0], [300, 100], [800, 100], [800, 100 + w], [300, 100 + w], [300, 300], [0, 300]];
+    const trimmed = (pts: P2[], taped: readonly number[], thick: number): unknown => {
+      const got = trimLoops([{ layer: 'OUTLINE', segs: pts.map((a, k) => ({ kind: 'line', a, b: pts[(k + 1) % pts.length]! })) }], taped.map((k) => ({ loop: 0, on: [k, 0, 1], thick })), 1e4);
+      return typeof got === 'string' ? got : +area(got.loops[0]!.segs).toFixed(1);
+    };
+    const all = (w: number, thick: number): unknown[] => [trimmed(neck(w), [2, 8], thick), trimmed(tongue(w), [2, 4], thick), trimmed(rect(800, w), [0, 2], thick)];
+    // 두 겹보다 넓으면 남는 폭만큼, 꼭 같거나 좁으면 까닭
+    expect([all(30, 14), all(30, 15), all(30, 16)]).toEqual([
+      [2 * 300 * 300 + 200 * 2, 300 * 300 + 500 * 2, 800 * 2],
+      ['cross', 'cross', 'cross'],
+      ['cross', 'short', 'short'],
+    ]);
   });
   it('두께를 넣지 않은 변의 일부에만 칠한 재질은, 옆 변을 들여 짧아진 토막 안으로 잘라 그린다', () => {
     const line = (a: P2, b: P2): Seg => ({ kind: 'line', a, b });
