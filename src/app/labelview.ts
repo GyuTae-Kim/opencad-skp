@@ -4,6 +4,7 @@
  * - 이름표: 번호(부품 목록·DXF·CSV·재단 배치와 같다), 몇째/모두(「맞닿는 판과 구멍 맞춤」의 [몇째/모두]와 같다), 이름, 길이 × 폭 × 두께, 재질, 작은 윤곽 그림(DXF와 같은 쪽에서 본 모양), 결의 방향.
  *   결은 재단 배치와 같은 규칙(부품의 긴 쪽)이고, 배치에서 돌려도 되게 한 부품에는 적지 않는다
  * - 574차: 엣지로 고른 재질(edgeview.ts)의 변은 그림에 굵게, 재질 칸에 「엣지 …」로 적는다
+ * - 575차: 테이프의 두께를 넣었으면 크기를 마감 크기와 재단 크기 두 줄로 적는다. 그림은 마감 모양이다
  * - 용지: 종이, 가로·세로 칸 수, 이름표의 너비·높이, 칸 사이를 넣는다. 종이의 가운데에 놓으므로 왼쪽과 오른쪽, 위와 아래의 여백이 같은 용지에 맞는다. 처음 값은 정해 둔 것이다. 574차: 인쇄에 쓴 값은 이 브라우저에 기억한다(labelstore.ts)
  * - 긴 이름은 자르지 않는다: 칸에 들어갈 때까지 줄을 바꾸고 글자를 줄인다(fitText — 글자 폭은 여러 글꼴에서 잰 위끝으로 셈한다)
  */
@@ -11,7 +12,7 @@ import { safeStorage } from './backdrop';
 import { h } from './dom';
 import type { SkpDoc } from './doc';
 import { printPages } from './exporter';
-import type { EdgeView } from './edgeview';
+import type { EdgeView, PlateCut } from './edgeview';
 import { isAppName, isolateText } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import { uiText } from './i18n';
@@ -57,7 +58,7 @@ export function fitText(s: string, width: number, height: number, most: number, 
 }
 const mmText = (v: number): string => `${+v.toFixed(3)}mm`;
 /** 앞에서 보이는 윤곽·구멍·홈(573차: 접시 자리와 V홈 등의 입구도)의 길(파일 단위, 왼쪽 아래가 0, 0 — y는 위로) */
-function outlinePath(loops: readonly PlateLoop[]): string {
+export function outlinePath(loops: readonly PlateLoop[]): string {
   const n = (v: number): string => String(+v.toFixed(3));
   const at = ([x, y]: readonly [number, number]): string => `${n(x)} ${n(-y)}`;
   return loops
@@ -82,18 +83,22 @@ export interface LabelText {
   nth: string;
   name: string;
   size: string;
+  /** 575차: 재단 크기(테이프의 두께를 넣었을 때만) */
+  cut?: string;
   mats: string;
   grain: boolean;
   /** 그림이 될 줄 */
   row: number;
 }
-export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set()): LabelText[] {
+export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null): LabelText[] {
   const { per, name: unit } = plainUnit(u);
-  const n = (mm: number): string => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
+  const area = (mm: readonly number[], digits: number): string => `${mm.map((v) => fmtNum(v / per, digits + Math.ceil(Math.log10(per)))).join(' × ')} ${unit}`;
   const plain = (s: string): string => (isAppName(s) ? uiText(s) : isolateText(s));
   const edge = uiText('엣지 {0}');
   return rows.flatMap((r, row) => {
-    const same = { no: String(row + 1), size: `${r.size.map(n).join(' × ')} ${unit}`, mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !free(row), row };
+    const c = cut(row);
+    const size = area(r.size, 1);
+    const same = { no: String(row + 1), size: c ? uiText(`마감 ${size}`) : size, ...(c ? { cut: uiText('why' in c ? '재단 크기를 셈하지 못함' : `재단 ${area([...c.size, r.size[2]], 2)}`) } : {}), mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !free(row), row };
     return Array.from({ length: r.count }, (_, k) => ({ ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!) }));
   });
 }
@@ -106,6 +111,10 @@ function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
   const box = (cls: string, x: number, y: number, bw: number, bh: number, size: number, ...kids: (Node | string)[]): HTMLElement =>
     h('div', { class: cls, style: `left:${mmText(pad + x)};top:${mmText(pad + y)};width:${mmText(bw)};height:${mmText(bh)};font-size:${mmText(size)}` }, ...kids);
   const text = (cls: string, y: number, share: number, most: number, s: string, one = false): HTMLElement | null => (s ? box(cls, 0, y * th, tw, share * th, fitText(s, tw, share * th, most * th, one), s) : null);
+  // 575차: 재단 크기와 마감 크기는 같은 글자 크기로(짧은 쪽만 커 보이지 않게)
+  const sizes = t.cut ? [t.cut, t.size] : [t.size];
+  const [y, share, most] = t.cut ? [0.55, 0.13, 0.11] : [0.66, 0.16, 0.13];
+  const fit = sizes.reduce((m, x) => Math.min(m, fitText(x, tw, share * th, most * th, true)), Infinity);
   const no = fitText(`${t.no} ${t.nth}`, tw, 0.28 * th, 0.24 * th, true);
   const [fx, fy, fw, fh] = flat ? [tw + 0.03 * W, 0, 0.34 * W, H] : [0, th + 0.03 * H, W, 0.39 * H];
   const grain = t.grain ? Math.min(0.17 * fh, 3.2) : 0;
@@ -116,8 +125,8 @@ function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
     'div',
     { class: 'label', style: `width:${mmText(w)};height:${mmText(ht)}` },
     box('label-no', 0, 0, tw, 0.28 * th, no, h('b', {}, t.no), ` ${t.nth}`),
-    text('label-name', 0.3, 0.34, 0.16, t.name),
-    text('label-size', 0.66, 0.16, 0.13, t.size, true),
+    text('label-name', 0.3, t.cut ? 0.24 : 0.34, t.cut ? 0.14 : 0.16, t.name),
+    ...sizes.map((x, k) => box('label-size', 0, (y + 0.14 * k) * th, tw, share * th, fit, x)),
     text('label-mats', 0.83, 0.17, 0.1, t.mats),
     pic,
     grain ? box('label-grain', fx, fy + fh - grain, fw, grain, 0.8 * grain, `← ${uiText('결')} →`) : null,
@@ -188,7 +197,7 @@ export class LabelView {
     const list = this.list;
     if (!list) return;
     const v = this.typed();
-    const texts = labelTexts(list, this.d.units, this.free, this.edges.chosen);
+    const texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row));
     const bold = (row: number): PlateLoop[] => this.edges.loops(row);
     const form = h('form', { class: 'nest-form label-form', novalidate: true });
     const error = h('p', { class: 'nest-error', id: 'label-error', role: 'alert', hidden: true });
@@ -268,6 +277,7 @@ export class LabelView {
           hint('부품 하나마다 이름표를 한 장씩 만듭니다. 번호는 「부품」 목록·DXF·CSV·재단 배치와 같고, 그 옆은 같은 부품 가운데 몇째인지입니다. 윤곽은 DXF와 같은 쪽에서 본 모양입니다.'),
           hint('결은 부품의 긴 쪽으로 적습니다. 「원판에 앉히기」에서 돌려도 되게 한 부품에는 적지 않습니다.'),
           ...(this.edges.chosen.size ? [hint('굵은 선은 엣지로 고른 재질의 변입니다.')] : []),
+          ...(this.edges.cutting ? [hint('크기는 재단 크기와 마감 크기를 두 줄로 적습니다. 윤곽은 마감 모양입니다.')] : []),
           form,
           hint('종이의 가운데에 놓으므로 마주 보는 여백이 서로 같은 이름표 용지에 맞습니다. 처음 값은 정해 둔 것이니 쓰는 용지에 맞게 고치고, 인쇄 창에서 배율은 100%, 여백은 없음으로 두세요.'),
           hint('인쇄에 쓴 값은 「첫 장에서 비울 칸」을 빼고 이 브라우저에 기억해 두고 다음에도 씁니다.'),

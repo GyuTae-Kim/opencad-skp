@@ -390,7 +390,7 @@ describe('572차 앞 판의 부품과 견주기 — 실제 앱', () => {
     await listed();
     choose(vffOf(CABINET), '같은.skp');
     await until(() => !!$('.ver-row'), '견주는 중');
-    expect([$('.ver-sum'), [...document.querySelectorAll('.cmp-status')].at(-1)!.textContent]).toEqual([null, '다른 부품이 없습니다. 4종 모두 그대로입니다.']);
+    expect([$('.ver-sum'), [...document.querySelectorAll('.cmp-status:not([hidden])')].at(-1)!.textContent]).toEqual([null, '다른 부품이 없습니다. 4종 모두 그대로입니다.']);
     const doc = a.doc!.name.replace('.skp', '');
     saved.length = 0;
     btn('견준 표 CSV 받기').click();
@@ -739,6 +739,31 @@ describe('574차 옆면 재질과 엣지, 비치는 강조 — 실제 앱', () =
     await found();
     expect(small()[0]).toContain('엣지 White');
     expect([tick(0).checked, small()[0]!.includes('엣지')]).toEqual([false, false]);
+  });
+  it('575차: 테이프의 두께를 치면 그 칸은 그대로 두고 목록·이름표·배치만 다시 그린다. 앞 배치는 버리고, DXF와 CSV는 재단 크기를 말한다', async () => {
+    await start(TAPED(), '선반3.skp');
+    tick(0);
+    btn('이름표 인쇄').click();
+    btn('원판에 앉히기').click();
+    $('.nest-go')!.click();
+    await until(() => !!btn('배치 DXF 저장'), '앉히는 중');
+    const field = $('[data-thick="0"]') as HTMLInputElement;
+    const rows = $('.plate-row')!;
+    field.focus();
+    field.value = '1.5';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    expect([field.isConnected, document.activeElement === field, rows.isConnected, small()[0]]).toEqual([true, true, false, '마감 900 × 400 × 18 mm · 재단 900 × 397 × 18 mm · 재질 Oak · 엣지 White: 위쪽 변 900, 아래쪽 변 900 mm · 옆면 재질 Black: 오른쪽 변 400 mm']);
+    expect([$('.nest-sheets'), $('.label-size')!.textContent, $('.edge-cuts')!.textContent]).toEqual([null, '재단 900 × 397 × 18 mm', '재단 크기를 셈한 부품 2종']);
+    // 다시 그린 줄도 눌린다
+    ($('.plate-row') as HTMLElement).click();
+    expect($('.plate-row')!.getAttribute('aria-current')).toBe('true');
+    saved.length = 0;
+    btn('DXF 저장').click();
+    await until(() => saved.length > 0, 'DXF를 만드는 중');
+    const cut = readDxf(await read(0)).rings.find((r) => r.layer === 'OUTLINE')!.pts!;
+    expect([0, 1].map((k) => Math.max(...cut.map((p) => p[k]!)) - Math.min(...cut.map((p) => p[k]!)))).toEqual([900, 397]);
+    btn('CSV 받기').click();
+    expect(await read(-1)).toMatch(/"마감 길이","마감 폭","재단 길이","재단 폭","두께"[^\r]*\r\n1,"선반",2,900,400,900,397,18,"mm"/);
   });
   it('줄을 누르면 그 부품들의 모서리를 비치는 선으로 덧그린다. 숨긴 것은 그리지 않고, 놓으면 걷는다', async () => {
     await start(TAPED(), '선반2.skp');

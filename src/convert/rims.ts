@@ -18,6 +18,13 @@ export interface Rim {
   from: number;
   to: number;
   thin?: true;
+  /** 575차: 곧은 옆면이 없어 비스듬한 옆면의 재질로 본 데가 있다 */
+  slant?: true;
+}
+/** 575차: 관통 구멍의 둘레에 칠한 구간. ring: 판의 rings의 몇째인가 */
+export interface HoleRims {
+  ring: number;
+  rims: Rim[];
 }
 /** 눌러 본 옆면 하나: 두 끝, 바깥을 보는 쪽, 바깥쪽 재질. edge: 비스듬한 옆면의 윤곽에 놓인 변 */
 export interface Strip {
@@ -140,10 +147,12 @@ export function rimsOf({ parts }: Pick<Ring, 'parts'>, points: readonly P2[], st
       const mats = now[0].size ? now[0] : now[1];
       for (const mat of mats.keys()) {
         if (!mat) continue;
-        const [o, thin] = [last.get(mat), mats.size > 1];
-        if (o && !!o.thin === thin && s - o.to <= near) o.to = to;
-        else {
-          const r: Rim = { mat, part, from: s, to, ...(thin ? { thin } : {}) };
+        const [o, thin, slant] = [last.get(mat), mats.size > 1, mats === now[1]];
+        if (o && !!o.thin === thin && s - o.to <= near) {
+          o.to = to;
+          if (slant) o.slant = slant;
+        } else {
+          const r: Rim = { mat, part, from: s, to, ...(thin ? { thin } : {}), ...(slant ? { slant } : {}) };
           last.set(mat, r);
           got.push(r);
         }
@@ -182,24 +191,40 @@ function sideOf(p: Part): PlateRimSpan['side'] {
   return Math.abs(dx) < 2e-3 ? (dy < 0 ? 0 : 1) : Math.abs(dy) < 2e-3 ? (dx < 0 ? 2 : 3) : 4;
 }
 
+/** 575차: 한 재질의 구간이 두 판에서 같은가(차례 없이, slack까지는 같은 길이) */
+function alike(a: readonly Rim[], b: readonly Rim[], slack: number): boolean {
+  if (a.length !== b.length) return false;
+  const [x, y] = [a, b].map((l) => l.map((r) => (r.to - r.from) * (r.thin ? -1 : 1)).sort((p, q) => p - q)) as [number[], number[]];
+  return x.every((v, i) => Math.abs(v - y[i]!) <= slack);
+}
 /** 줄 하나로: 재질마다 변과 길이(mm). all: 그 줄의 판마다의 것(길이의 합을 낸다 — 비스듬한 옆면이 칠하지 않은 것과 넓은 면의 재질인 것은 한 줄로 묶이므로 낱개마다 다를 수 있다) */
-export function rimRows(rep: { rings: readonly Ring[]; rims: readonly Rim[]; inner: readonly (readonly [mat: number, len: number])[] }, all: readonly { rims: readonly Rim[] }[], names: readonly string[], mm: number): PlateRim[] {
+export function rimRows(rep: { rings: readonly Ring[]; rims: readonly Rim[]; inner: readonly (readonly [mat: number, len: number])[]; holed?: readonly HoleRims[] }, all: readonly { rims: readonly Rim[]; holed?: readonly HoleRims[] }[], names: readonly string[], mm: number): PlateRim[] {
   const parts = rep.rings.find((r) => r.layer === 'OUTLINE')!.parts;
   const n = (v: number): number => Number((v * mm).toFixed(3));
   const [x0, y0] = reachOf(rep.rings);
   const { scale, fine } = fileUnit(mm);
   const long = parts.reduce((s, p) => s + lengthOf(p), 0);
+  const cut = (p: Part, { from, to, thin, slant, part }: Rim): Omit<PlateRimSpan, 'side' | 'edge'> => ({
+    len: n(to - from),
+    ...(thin ? { thin } : {}),
+    ...(slant ? { slant } : {}),
+    on: [part, from / lengthOf(p), to / lengthOf(p)],
+    segs: segsOf([slice(p, from, to)], (q) => [(q[0] - x0!) * scale, (q[1] - y0!) * scale], scale, fine),
+  });
   const sum = (l: readonly Rim[], mat: number): number => l.reduce((s, r) => s + (r.mat === mat ? r.to - r.from : 0), 0);
   const mats = [...new Set([...rep.rims.map((r) => r.mat), ...rep.inner.map(([m]) => m), ...all.flatMap((p) => p.rims.map((r) => r.mat))])];
   return mats
     .map((mat): PlateRim => {
       const mine = rep.rims.filter((r) => r.mat === mat);
       const spans = mine
-        .map(({ part, from, to, thin }): PlateRimSpan => ({ side: sideOf(parts[part]!), edge: n(lengthOf(parts[part]!)), len: n(to - from), ...(thin ? { thin } : {}), segs: segsOf([slice(parts[part]!, from, to)], (p) => [(p[0] - x0!) * scale, (p[1] - y0!) * scale], scale, fine) }))
+        .map((r): PlateRimSpan => ({ side: sideOf(parts[r.part]!), edge: n(lengthOf(parts[r.part]!)), ...cut(parts[r.part]!, r) }))
         .sort((a, b) => a.side - b.side || b.edge - a.edge || b.len - a.len || (a.thin ? 1 : 0) - (b.thin ? 1 : 0));
       const one = sum(rep.rims, mat);
       const each = all.map((p) => sum(p.rims, mat));
       const inner = rep.inner.find(([m]) => m === mat)?.[1];
+      const holes = (rep.holed ?? []).flatMap(({ ring, rims }) => rims.flatMap((r) => (r.mat === mat ? [{ loop: ring, ...cut(rep.rings[ring]!.parts[r.part]!, r) }] : [])));
+      const bored = (p: { holed?: readonly HoleRims[] }): Rim[] => (p.holed ?? []).flatMap((x) => x.rims.filter((r) => r.mat === mat));
+      const mixed = all.some((p) => !alike(mine, p.rims.filter((r) => r.mat === mat), 1 / mm) || !alike(bored(rep), bored(p), 1 / mm));
       return {
         mat: names[mat]!,
         len: n(one),
@@ -208,6 +233,8 @@ export function rimRows(rep: { rings: readonly Ring[]; rims: readonly Rim[]; inn
         ...(spans.length && !mine.some((r) => r.thin) && Math.abs(one - long) <= 1e-6 * long ? { around: true } : {}),
         ...(each.some((v) => Math.abs(v - one) * mm > 1) ? { vary: true } : {}),
         ...(inner ? { inner: n(inner) } : {}),
+        ...(holes.length ? { holes } : {}),
+        ...(mixed ? { mixed } : {}),
       };
     })
     .sort((a, b) => b.len - a.len || (b.inner ?? 0) - (a.inner ?? 0) || (a.mat < b.mat ? -1 : 1));

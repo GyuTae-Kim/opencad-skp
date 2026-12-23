@@ -18,7 +18,8 @@ export function layPlates(cells: readonly P2[], names: readonly (readonly string
   const least = unit === 'in' ? 0.125 : 3;
   const h = Math.min(10 * least, Math.max(least, mid / 25));
   const widest = (l: readonly string[], from: number): number => l.reduce((w, s) => Math.max(w, wide(s) * h), from);
-  const room = cells.map((c, i): P2 => [widest(names[i]!, c[0]), c[1] + 4 * h]);
+  // 글 두 줄에 4 h, 줄이 더 있으면(575차 재단 크기) 그만큼 더
+  const room = cells.map((c, i): P2 => [widest(names[i]!, c[0]), c[1] + 4 * h + 1.7 * h * Math.max(0, names[i]!.length - 2)]);
   const space = 2 * h;
   const row = Math.max(room.reduce((w, c) => Math.max(w, c[0]), 0), Math.sqrt(room.reduce((s, c) => s + (c[0] + space) * (c[1] + space), 0) * 1.5));
   // 위에서 아래로 놓는다: 첫 줄이 맨 위
