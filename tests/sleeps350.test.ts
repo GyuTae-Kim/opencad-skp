@@ -107,6 +107,8 @@ function bareWaits(): { bare: string[]; all: number } {
   const bare: string[] = [];
   let all = 0;
   for (const file of FILES) {
+    // 570차: 간격을 적지 않았을 때의 값(5 ms — tests/idle-wait.ts)을 지키는 시험
+    if (file === 'tests/idlewait.test.ts') continue;
     const text = readFileSync(join(ROOT, file), 'utf8');
     const lines = text.split('\n');
     for (const m of text.matchAll(/\bvi\s*\.\s*wait(?:For|Until)\s*\(/g)) {

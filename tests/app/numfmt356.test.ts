@@ -68,6 +68,10 @@ const RAW: Record<string, string> = {
   'nestview.ts l0': '수 도우미 — n으로 적은 쓸 자리의 길이(result room)',
   'platesview.ts long': '수 도우미 — 받은 n으로 적은 홈의 길이(slotTexts)',
   'platesview.ts n(wide)': '수 도우미 — 받은 n으로 적은 홈의 폭(slotTexts)',
+  // 570차: 홈의 둥근 쪽, 다시 쓸 만한 토막의 기준
+  'platesview.ts end': '글 — 둥근 쪽의 끝 이름(slotTexts)',
+  'nestview.ts short': '상수 — 토막의 짧은 쪽 기준(OFFCUT 100 mm · 4 in, 1,000 아래)과 단위',
+  'nestview.ts long': '상수 — 토막의 긴 쪽 기준(OFFCUT 300 mm · 12 in, 1,000 아래)과 단위',
   // 562차: 주석·장면의 이름과 세부, 저장한 윤곽의 크기
   'compareview.ts name': FILE_TEXT,
   "compareview.ts r.value.map((v) => `${n(v)} ${unit}`).join(' → ')": '수 도우미 — fmtNum을 감싼 길이 둘(rowDetails n)',

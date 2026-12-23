@@ -508,6 +508,8 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
   };
   const said = (): string => $('.nest .cmp-status')!.textContent!;
   const texts = (q: string): string[] => [...document.querySelectorAll(q)].map((x) => x.textContent!);
+  /** 570차: 자르고 남는 토막을 적은 줄을 뺀 CSV의 줄들 */
+  const noRest = (lines: string[]): string[] => lines.filter((l) => !l.includes('"부품이 아님"'));
   const read = async ([, b]: [string, Blob]): Promise<string> => new TextDecoder('utf-8', { ignoreBOM: true }).decode(await b.arrayBuffer());
   async function openNest(m: Model, name: string): Promise<void> {
     await open(vffOf(m), name);
@@ -540,7 +542,9 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     expect(texts('.nest-lots li')).toEqual(['두께 18 mm · 재질 참나무 · 원판 1장', '두께 9 mm · 원판 1장']);
     expect(texts('.nest-sheets h4')).toEqual(['1번 원판 · 두께 18 mm · 재질 참나무', '2번 원판 · 두께 9 mm']);
     expect(texts('.nest-parts')).toEqual(['1. 옆판 × 2, 2. 선반 × 1, 3. 앞판 × 1', '4. 밑판 × 1']);
-    expect([...document.querySelectorAll('.nest-sheets [role=img]')].map((x) => [x.getAttribute('aria-label'), x.querySelector('.nest-part')!.getAttribute('d')!.split('z').length - 1, [...x.querySelectorAll('text')].map((t) => t.textContent).sort().join('')])).toEqual([['1번 원판의 배치도', 4, '1123'], ['2번 원판의 배치도', 1, '4']]);
+    // 570차: 자르고 남는 토막
+    expect(texts('.nest-rests')).toEqual(['자르고 남는 토막: 1696 × 560, 1128 × 396, 584 × 140 mm', '자르고 남는 토막: 2420 × 796, 1896 × 400 mm']);
+    expect([...document.querySelectorAll('.nest-sheets [role=img]')].map((x) => [x.getAttribute('aria-label'), x.querySelector('.nest-part')!.getAttribute('d')!.split('z').length - 1, [...x.querySelectorAll('text:not(.nest-rest-size)')].map((t) => t.textContent).sort().join('')])).toEqual([['1번 원판의 배치도', 4, '1123'], ['2번 원판의 배치도', 1, '4']]);
     expect($('.nest-left')).toBeNull();
     btn('배치 CSV 받기').click();
     btn('배치 DXF 저장').click();
@@ -553,8 +557,8 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     for (const x of saved) all.push(await read(x));
     expect([all[4], all[5]]).toEqual([all[0], all[1]]);
     const lines = all[2]!.trimEnd().split('\r\n');
-    expect([lines[0], lines.length]).toEqual(['\ufeff"원판","번호","이름","개수","왼쪽에서","아래에서","가로","세로","두께","단위","재질","비고"', 6]);
-    expect(lines.at(-1)).toBe('2,4,"밑판",1,10,10,520,400,9,"mm","",""');
+    expect([lines[0], lines.length]).toEqual(['\ufeff"원판","번호","이름","개수","왼쪽에서","아래에서","가로","세로","두께","단위","재질","비고"', 11]);
+    expect(lines[5]).toBe('2,4,"밑판",1,10,10,520,400,9,"mm","",""');
     // CSV에 적은 자리에 DXF의 부품이 있다(원판의 왼쪽 아래에서)
     const dxf = readDxf(all[3]!);
     const corner = (l: { pts?: [number, number][] }): number[] => [0, 1].map((k) => Math.min(...l.pts!.map((q) => q[k as 0])));
@@ -565,7 +569,7 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
       const [u, v] = far(s) as [number, number];
       return of('OUTLINE').filter((o) => corner(o)[0]! >= x && corner(o)[1]! >= y && far(o)[0]! <= u && far(o)[1]! <= v).map((o) => [i + 1, Math.round(corner(o)[0]! - x), Math.round(corner(o)[1]! - y)].join());
     });
-    expect(at.sort()).toEqual(lines.slice(1).map((l) => l.split(',')).map((c) => [c[0], c[4], c[5]].join()).sort());
+    expect(at.sort()).toEqual(noRest(lines).slice(1).map((l) => l.split(',')).map((c) => [c[0], c[4], c[5]].join()).sort());
     // 다시 찾으면 배치는 버리고 친 값은 남는다. 접으면 없어진다
     type('trim', '12');
     btn('다시 찾기').click();
@@ -633,7 +637,7 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     expect(texts('.nest-left li')).toEqual(['1. 옆판 · 2개 · 720 × 560 mm · 돌리면 들어가지만 결 방향을 지켜야 함']);
     saved.length = 0;
     btn('배치 CSV 받기').click();
-    expect((await read(saved[0]!)).trimEnd().split('\r\n').at(-1)).toBe(',1,"옆판",2,,,720,560,18,"mm","참나무","앉히지 못함 · 돌리면 들어가지만 결 방향을 지켜야 함"');
+    expect(noRest((await read(saved[0]!)).trimEnd().split('\r\n')).at(-1)).toBe(',1,"옆판",2,,,720,560,18,"mm","참나무","앉히지 못함 · 돌리면 들어가지만 결 방향을 지켜야 함"');
     const turn = [...document.querySelectorAll('.nest label')].find((l) => l.textContent === '부품을 90° 돌려도 됨(결이 없는 판)')!.querySelector('input')!;
     turn.click();
     await lay();
@@ -693,7 +697,8 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     expect(texts('.nest-parts')).toEqual(['1. 모형에 바로 놓인 형상 × 1']);
     saved.length = 0;
     btn('배치 CSV 받기').click();
-    expect((await read(saved[0]!)).trimEnd().split('\r\n').at(-1)).toBe('1,1,"모형에 바로 놓인 형상",1,0.25,0.25,20,10,1,"in","",""');
+    expect((await read(saved[0]!)).trimEnd().split('\r\n').slice(1)).toEqual(['1,1,"모형에 바로 놓인 형상",1,0.25,0.25,20,10,1,"in","",""', '1,,"자르고 남는 토막",,0.25,10.375,95.5,37.375,1,"in","","부품이 아님"', '1,,"자르고 남는 토막",,20.375,0.25,75.375,10,1,"in","","부품이 아님"']);
+    expect(texts('.nest-out .hint').filter((x) => /12 in/.test(x))).toEqual(['자르고 남는 토막이 2장 있습니다. 크기는 톱날 폭과 가장자리 여유를 뺀 것이고 앞의 수가 결 방향입니다. 짧은 쪽이 4 in보다 작거나 긴 쪽이 12 in보다 작은 것은 적지 않습니다.']);
   });
 
   it('장이 많으면 열 장씩 끝까지 보이고, 다시 그려도 편 만큼 남는다', async () => {
@@ -702,7 +707,7 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     type('width', '580');
     await lay();
     const sheets = (): number => document.querySelectorAll('.nest-sheets > li').length;
-    const more = (): HTMLButtonElement | undefined => [...document.querySelectorAll<HTMLButtonElement>('.nest-out button')].find((b) => !/배치/.test(b.textContent!));
+    const more = (): HTMLButtonElement | undefined => document.querySelector<HTMLButtonElement>('.nest-out .more-btn') ?? undefined;
     expect([said().startsWith('원판 5장'), sheets(), more()]).toEqual([true, 5, undefined]);
     await openNest(many(23), '많음.skp');
     type('length', '740');
@@ -753,7 +758,7 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     btn('배치 DXF 저장').click();
     await until(() => saved.length === 2, '저장하는 중');
     const [csv, dxf] = [await read(saved[0]!), readDxf(await read(saved[1]!))];
-    const lines = csv.trimEnd().split('\r\n');
+    const lines = noRest(csv.trimEnd().split('\r\n'));
     expect([lines[0]!.split(',').at(-1), lines[1]!.split(',').at(-1), lines.at(-1)]).toEqual(['"원판 크기"', '"2440 × 1220"', '2,4,"밑판",1,10,10,520,400,9,"mm","","","540 × 420"']);
     expect(dxf.rings.filter((x) => x.layer === 'SHEET').map((x) => Math.round(x.area)).sort((x, y) => x - y)).toEqual([540 * 420, 2440 * 1220]);
     expect(dxf.texts.map((t) => t.text).filter((t) => /원판/.test(t))).toEqual(['원판 1/2 · 두께 18 mm · 참나무 · 2440 × 1220 mm', '원판 2/2 · 두께 9 mm · 540 × 420 mm']);
@@ -932,7 +937,7 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     saved.length = 0;
     btn('배치 CSV 받기').click();
     // 여유 0은 원판의 모서리부터. 18 mm 묶음은 위의 여유 10 그대로
-    const lines = (await read(saved[0]!)).trimEnd().split('\r\n').slice(1).map((l) => l.split(','));
+    const lines = noRest((await read(saved[0]!)).trimEnd().split('\r\n')).slice(1).map((l) => l.split(','));
     expect([texts('.nest-left li'), lines.at(-1)!.slice(4, 6), lines[0]!.slice(4, 6)]).toEqual([[], ['0', '0'], ['10', '10']]);
     await openNest(CABINET, '다시.skp');
     expect(['length-1', 'width-1', 'kerf-1', 'trim-1', 'kerf-0'].map((f) => field(f).value)).toEqual(['540', '420', '', '0', '3,2']);
@@ -967,7 +972,7 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
       saved.length = 0;
       btn('배치 CSV 받기').click();
       const before = await read(saved[0]!);
-      expect(plain).not.toMatch(/토막|nest-scrap/);
+      expect(plain).not.toMatch(/남은 토막|nest-scrap/);
       // 더한 줄의 첫 칸으로 간다. 장수는 1로 시작한다
       plus(1).click();
       expect([document.activeElement === field('scrap-length-1-0'), [...rowsOf(1)[0]!.querySelectorAll('label')].map((x) => [x.textContent, x.querySelector('input')!.value]), rowsOf(1)[0]!.getAttribute('aria-label'), head()]).toEqual([true, [['길이(mm)', ''], ['폭(mm)', ''], ['장수', '1']], '토막 1', '남은 토막부터 쓰기']);
@@ -990,11 +995,11 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
       btn('배치 DXF 저장').click();
       await until(() => saved.length === 2, '저장하는 중');
       const [csv, dxf] = [await read(saved[0]!), readDxf(await read(saved[1]!))];
-      const lines = csv.trimEnd().split('\r\n').map((l) => l.split(','));
+      const lines = noRest(csv.trimEnd().split('\r\n')).map((l) => l.split(','));
       expect(lines.map((c) => [c[0], c[2], ...c.slice(-2)])).toEqual([['\ufeff"원판"', '"이름"', '"비고"', '"원판 크기"'], ['1', '"선반"', '"남은 토막"', '"600 × 760"'], ['1', '"앞판"', '"남은 토막"', '"600 × 760"'], ['2', '"옆판"', '"남은 토막"', '"740 × 580"'], ['3', '"옆판"', '""', '"2440 × 1220"'], ['4', '"밑판"', '"남은 토막"', '"540 × 420"']]);
       const sizes = (layer: string): number[] => dxf.rings.filter((x) => x.layer === layer).map((x) => Math.round(x.area)).sort((x, y) => x - y);
       expect([sizes('SCRAP'), sizes('SHEET')]).toEqual([[540 * 420, 740 * 580, 600 * 760], [2440 * 1220]]);
-      expect(dxf.texts.map((t) => t.text).filter((t) => /토막|원판/.test(t))).toEqual(['남은 토막 1/4 · 두께 18 mm · 참나무 · 600 × 760 mm', '남은 토막 2/4 · 두께 18 mm · 참나무 · 740 × 580 mm', '원판 3/4 · 두께 18 mm · 참나무 · 2440 × 1220 mm', '남은 토막 4/4 · 두께 9 mm · 540 × 420 mm']);
+      expect(dxf.texts.map((t) => t.text).filter((t) => /남은 토막|원판/.test(t))).toEqual(['남은 토막 1/4 · 두께 18 mm · 참나무 · 600 × 760 mm', '남은 토막 2/4 · 두께 18 mm · 참나무 · 740 × 580 mm', '원판 3/4 · 두께 18 mm · 참나무 · 2440 × 1220 mm', '남은 토막 4/4 · 두께 9 mm · 540 × 420 mm']);
       // 줄을 지우면 다음 줄의 단추로, 없으면 더하는 단추로. 모두 지우면 적지 않은 때와 같다
       const del = (lot: number, k: number): HTMLElement => rowsOf(lot)[k]!.querySelector<HTMLElement>('.nest-del')!;
       expect(del(0, 1).getAttribute('aria-label')).toBe('토막 2 지우기');
@@ -1051,6 +1056,37 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
       expect(said()).toMatch(/^남은 토막 1장과 새 원판 1장에 부품 5개/);
     });
 
+    it('570차 남는 토막을 옮겨 적기: 쓴 토막은 빼고 새로 남는 것을 더한다. 저절로 넣지 않고, 한 배치에서 한 번만', async () => {
+      await openNest(CABINET, '장.skp');
+      const cells = (lot: number): string[] => rowsOf(lot).map((row) => [...row.querySelectorAll('input')].map((x) => x.value).join(' '));
+      // 여유 없이: 밑판 520 × 400은 540 × 420 토막 셋 가운데 하나에 들고, 남는 띠는 작아서 적지 않는다
+      type('trim', '0');
+      put(1, '540', '420', '3');
+      put(1, '900.5', '', '1');
+      type('scrap-width-1-1', '100');
+      await lay();
+      expect([cells(0), cells(1)]).toEqual([[], ['540 420 3', '900.5 100 1']]);
+      // 톱날 4: 1716 = 2440 − 720 − 4, 1148 = 1716 − 564 − 4, 396 = 540 − 140 − 4, 604 = 1148 − 540 − 4
+      expect(texts('.nest-rests')).toEqual(['자르고 남는 토막: 1716 × 560, 1148 × 396, 604 × 140 mm']);
+      const keep = (): HTMLElement | null => $('.nest-keep');
+      keep()!.click();
+      expect([cells(0), cells(1)]).toEqual([['1716 560 1', '1148 396 1', '604 140 1'], ['540 420 2', '900.5 100 1']]);
+      expect([keep(), boxes().open, document.activeElement === boxes().querySelector('summary'), $('.nest-said')!.textContent, said().startsWith('남은 토막 1장과')]).toEqual([null, true, true, '토막 3장을 「남은 토막부터 쓰기」에 적었습니다. 이 배치대로 자른 다음, 다른 부품을 앉힐 때 쓰세요.', true]);
+      // 옮겨 적은 것으로 다시 앉힐 수 있다: 같은 크기는 한 줄에 장수를 더한다
+      type('scrap-count-1-0', '하나');
+      $('.nest-go')!.click();
+      expect($('.nest-error:not([hidden])')?.textContent).toBe('1 이상의 정수를 넣으세요.');
+      type('scrap-count-1-0', '2');
+      await lay();
+      expect(said()).toMatch(/^남은 토막 \d장/);
+      const was = cells(0);
+      // 배치한 뒤에 장수를 잘못 고쳐 두어도 옮겨 적기가 깨지지 않는다
+      type('scrap-count-1-0', 'x');
+      keep()?.click();
+      expect([cells(0).join().includes('NaN'), cells(1)]).toEqual([false, ['900.5 100 1']]);
+      expect(cells(0)).not.toEqual(was);
+    });
+
     it('묶음이 많으면 나눠 보이고, 편 만큼 남는다', async () => {
       await openNest({ options: CABINET.options, defs: Array.from({ length: 15 }, (_, k) => ({ name: `판${k}`, kind: 'component' as const, ents: box(400, 300, 5 + k) })), root: { insts: Array.from({ length: 15 }, (_, k) => ({ kind: 'component' as const, def: k, m: T(500 * k, 0, 0) })) } }, '많음.skp');
       const lots = (): number => boxes().querySelectorAll('fieldset').length;
@@ -1081,13 +1117,18 @@ describe('565차 배치의 글 — 다섯 언어', () => {
   const plan = {
     setup: { length: 2440, width: 1220, kerf: 4, trim: 10, turn: true },
     own: false,
-    groups: [{ board, thick: 18, mats: [], over: new Set([0]), sheets: [{ pieces: [{ row: 0, x: 10, y: 10, dx: 300, dy: 500.5, turned: true }], cuts: [[10, 510.5, 2430, 510.5] as [number, number, number, number]], area: 150150 }] }],
+    groups: [{ board, thick: 18, mats: [], over: new Set([0]), sheets: [{ pieces: [{ row: 0, x: 10, y: 10, dx: 300, dy: 500.5, turned: true }], cuts: [[10, 510.5, 2430, 510.5] as [number, number, number, number]], area: 150150, rest: [[10, 514.5, 2420, 695.5] as [number, number, number, number], [314, 10, 90, 500.5] as [number, number, number, number]] }] }],
     left: [{ row: 1, count: 2, why: 'big' as const, board }, { row: 1, count: 1, why: 'grain' as const, board }],
     sheets: 1,
     count: 1,
     share: 0.05,
   };
-  it.each([['en', 'Rotated 90° · Flipped over'], ['de', 'Um 90° gedreht · Gewendet'], ['ja', '90°回転 · 裏返して配置'], ['zh-CN', '已旋转 90° · 已翻面']])('%s', async (code, note) => {
+  it.each([
+    ['en', 'Rotated 90° · Flipped over', 'Remaining offcut', 'Not a part'],
+    ['de', 'Um 90° gedreht · Gewendet', 'Verbleibendes Reststück', 'Kein Teil'],
+    ['ja', '90°回転 · 裏返して配置', '切った後に残る端材', '部品ではない'],
+    ['zh-CN', '已旋转 90° · 已翻面', '裁切后剩下的余料', '不是部件'],
+  ])('%s', async (code, note, rest, not) => {
     const was = location.pathname + location.search;
     const root = document.body.appendChild(document.createElement('div'));
     let dispose: (() => void) | undefined;
@@ -1097,11 +1138,13 @@ describe('565차 배치의 글 — 다섯 언어', () => {
       const csv = nestCsv(plan, [row(), row({ names: ['=B'] })], DEFAULT_UNITS, code);
       expect(csv).not.toMatch(/[가-힣]/);
       const lines = csv.trimEnd().split('\r\n');
-      expect(lines).toHaveLength(4);
+      expect(lines).toHaveLength(5);
+      // 570차: 자르고 남는 토막은 끝에, 번호와 개수 없이. 폭 90 mm인 것은 적지 않는다
+      expect(lines[4]).toBe(code === 'de' ? `1;;"${rest}";;10;514,5;2420;695,5;18;"mm";"";"${not}"` : `1,,"${rest}",,10,514.5,2420,695.5,18,"mm","","${not}"`);
       expect(lines[1]).toBe(code === 'de' ? `1;1;"A";1;10;10;300;500,5;18;"mm";"";"${note}"` : `1,1,"A",1,10,10,300,500.5,18,"mm","","${note}"`);
       expect(lines[2]).toContain(`"'=B"`);
       const v = new NestView({ show: () => undefined, track: () => undefined }, { units: DEFAULT_UNITS, name: 'a.skp' } as SkpDoc);
-      const list = { rows: [row({ mats: ['Oak', 'White'], count: 3 }), row({ size: [3000, 1300, 18] }), row({ size: [1000, 100, 18] }), row({ mats: ['White', 'Oak'] })], other: [], unit: 'mm' } as unknown as Parameters<NestView['set']>[0];
+      const list = { rows: [row({ mats: ['Oak', 'White'], count: 3 }), row({ size: [3000, 1300, 18] }), row({ size: [1000, 100, 18] }), row({ mats: ['White', 'Oak'] }), row({ size: [700, 598, 9], count: 2 })], other: [], unit: 'mm' } as unknown as Parameters<NestView['set']>[0];
       v.set(list);
       const box = root.appendChild(document.createElement('div'));
       v.render(box);
@@ -1122,7 +1165,9 @@ describe('565차 배치의 글 — 다섯 언어', () => {
       box.replaceChildren();
       v.render(box);
       await until(() => !/[가-힣]/.test(box.innerHTML), '옮기는 중');
-      expect([box.querySelectorAll('.nest-sheets > li').length, box.querySelectorAll('.nest-sheets .nest-scrap').length]).toEqual([3, 1]);
+      expect([box.querySelectorAll('.nest-sheets > li').length, box.querySelectorAll('.nest-sheets .nest-scrap').length]).toEqual([4, 1]);
+      // 570차 리드 검토: 크기가 같은 토막이 둘이면 장수를 붙인다. 틀 안의 글이라 따로 옮기지 않으면 「2장」이 한국어로 남는다
+      expect([...box.querySelectorAll('.nest-rests')].map((x) => x.textContent!).filter((x) => /598/.test(x))).toEqual([expect.stringMatching(/598 ?[(（](2.+|Qty 2)[)）] mm$/)]);
       expect([...box.querySelectorAll('.nest-over')].map((x) => x.textContent)).toEqual([expect.stringMatching(/ ?4$/)]);
     } finally {
       dispose?.();
@@ -1131,11 +1176,15 @@ describe('565차 배치의 글 — 다섯 언어', () => {
     }
   });
   it('그림: 위아래를 뒤집어 그리고, 작은 부품에는 번호를 적지 않는다', () => {
-    const svg = sheetSvg({ pieces: [{ row: 0, x: 0, y: 0, dx: 1000, dy: 500, turned: false }, { row: 11, x: 1000, y: 0, dx: 30, dy: 30, turned: false }], cuts: [[1000, 0, 1000, 1220]], area: 0 }, 2440, 1220);
+    const svg = sheetSvg({ pieces: [{ row: 0, x: 0, y: 0, dx: 1000, dy: 500, turned: false }, { row: 11, x: 1000, y: 0, dx: 30, dy: 30, turned: false }], cuts: [[1000, 0, 1000, 1220]], area: 0, rest: [] }, 2440, 1220);
     const box = document.createElement('div');
     box.innerHTML = svg;
     expect(box.querySelector('.nest-part')!.getAttribute('d')).toBe('M0 720h1000v500h-1000zM1000 1190h30v30h-30z');
     expect([[...box.querySelectorAll('text')].map((x) => x.textContent), box.querySelector('.nest-cut')!.getAttribute('d')]).toEqual([['1'], 'M1000 1220L1000 0']);
+    // 570차: 남는 토막은 부품과 다른 길로 그리고 크기를 적는다. 글이 들지 않는 토막은 네모만
+    box.innerHTML = sheetSvg({ pieces: [{ row: 0, x: 0, y: 0, dx: 1000, dy: 500, turned: false }], cuts: [], area: 0, rest: [] }, 2440, 1220, [{ x: 1004, y: 0, length: 1436, width: 1220, text: '1436 × 1220' }, { x: 0, y: 504, length: 1000, width: 30, text: '좁음' }]);
+    expect([box.querySelectorAll('.nest-part').length, box.querySelector('.nest-part')!.getAttribute('d'), box.querySelector('.nest-rest')!.getAttribute('d')]).toEqual([1, 'M0 720h1000v500h-1000z', 'M1004 0h1436v1220h-1436zM0 686h1000v30h-1000z']);
+    expect([...box.querySelectorAll('text')].map((x) => [x.getAttribute('class'), x.textContent])).toEqual([[null, '1'], ['nest-rest-size', '1436 × 1220']]);
   });
 });
 
@@ -1196,6 +1245,32 @@ describe('566차 옆면 홈의 글', () => {
       '왼쪽 변 한쪽 끝만 둥근 홈 1개: 아래 끝부터 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4 mm',
     ]);
   });
+  const MORE: PlateSlot[] = [
+    at({ side: 3, edge: 500, round: 'end', tip: 1 }), at({ side: 3, edge: 500, round: 'end', tip: 2 }), at({ round: 'end', tip: 1 }), at({ round: 'end', tip: 2 }),
+    at({ round: 'floor' }), at({ side: 2, edge: 500, round: 'floor' }), at({ side: 2, edge: 500, at: 0, len: 500, open: 3, round: 'floor' }),
+    at({ joined: true }), at({ at: 200, joined: true }), at({ side: 3, edge: 500, at: 0, len: 500, open: 3, joined: true }),
+  ];
+  it('570차 두 끝이 막힌 채 한쪽만 둥근 것은 둥근 쪽을, 바닥이 둥근 것은 다른 마디로, 이어진 것은 끝에 「(이어짐)」을 적는다', () => {
+    expect(slotTexts({ size: [500, 300, 18] }, [...MORE, at({})], n, 'mm').map(plainText)).toEqual([
+      '아래쪽 변 한쪽 끝만 둥근 홈 1개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 왼쪽 끝에서 홈까지 40 mm, 둥근 쪽은 왼쪽 끝',
+      '아래쪽 변 한쪽 끝만 둥근 홈 1개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 왼쪽 끝에서 홈까지 40 mm, 둥근 쪽은 오른쪽 끝',
+      '왼쪽 변 한쪽 끝만 둥근 홈 1개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 아래 끝에서 홈까지 40 mm, 둥근 쪽은 아래쪽 끝',
+      '왼쪽 변 한쪽 끝만 둥근 홈 1개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 아래 끝에서 홈까지 40 mm, 둥근 쪽은 위쪽 끝',
+      '왼쪽 변 바닥이 둥근 홈 1개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 아래 끝에서 홈까지 40 mm',
+      '위쪽 변 바닥이 둥근 홈 1개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 왼쪽 끝에서 홈까지 40 mm',
+      '위쪽 변 바닥이 둥근 홈 1개: 끝에서 끝까지, 폭 10, 깊이 30, 앞면에서 홈까지 4 mm',
+      '왼쪽 변 홈 2개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 아래 끝에서 홈까지 40, 200 mm(이어짐)',
+      '아래쪽 변 홈 1개: 끝에서 끝까지, 폭 10, 깊이 30, 앞면에서 홈까지 4 mm(이어짐)',
+      '왼쪽 변 홈 1개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 아래 끝에서 홈까지 40 mm',
+    ]);
+    // 이어진 것이 있을 때만 재는 법을 세부와 CSV의 비고에 적는다
+    const note = '이어진 옆면 홈·구멍은 저마다 옆면에서 잰 깊이로 나눠 적음';
+    const r: PlateRow = { names: ['가'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [] };
+    const bore: PlateBore = { side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30 };
+    const cases: [Partial<PlateRow>, boolean][] = [[{ slots: [at({})] }, false], [{ slots: [at({ joined: true })] }, true], [{ bores: [bore] }, false], [{ bores: [{ ...bore, joined: true }] }, true]];
+    for (const [x, on] of cases) expect([plateDetails({ ...r, ...x }, DEFAULT_UNITS).map(plainText).includes(note), platesCsv({ rows: [{ ...r, ...x }] }, DEFAULT_UNITS, 'ko').includes(note)]).toEqual([on, on]);
+    expect(boreTexts({ size: [500, 300, 18] }, [bore, { ...bore, joined: true }], n, 'mm').map(plainText)).toEqual([0, 1].map((k) => `왼쪽 변 구멍 1개: 지름 8, 깊이 30, 앞면에서 9, 아래 끝에서 50 mm${k ? '(이어짐)' : ''}`));
+  });
   it('567차 끝이 둥근 것은 네모난 것과 다른 마디로 적는다', () => {
     expect(slotTexts({ size: [500, 300, 18] }, ROUND, n, 'mm').map(plainText)).toEqual([
       '왼쪽 변 끝이 둥근 홈 2개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 아래 끝에서 홈까지 40, 200 mm',
@@ -1233,6 +1308,9 @@ describe('566차 옆면 홈의 글', () => {
       expect([round.length, round.filter((x) => /[가-힣]/.test(x)), new Set(round).size, said.includes(round[0]!)]).toEqual([3, [], 3, false]);
       const half = slotTexts({ size: [500, 300, 18] }, HALF, n, 'mm').map(mixText);
       expect([half.length, half.filter((x) => /[가-힣]/.test(x)), new Set([...half, ...round]).size]).toEqual([4, [], 7]);
+      // 570차: 둥근 쪽·바닥이 둥근 것·이어진 것
+      const more = slotTexts({ size: [500, 300, 18] }, MORE, n, 'mm').map(mixText);
+      expect([more.length, more.filter((x) => /[가-힣]/.test(x)), new Set([...more, ...half, ...round, ...said]).size]).toEqual([9, [], 25]);
       const hid = [{}, { slots: ALL }].map((x) => mixText(plateDetails({ names: ['a'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [], side: true, hidden: true, ...x }, DEFAULT_UNITS).at(-1)!));
       expect([hid.filter((x) => /[가-힣]/.test(x)), new Set(hid).size]).toEqual([[], 2]);
       const cut = [{ slope: true }, { tilt: true }].map((x) => mixText(plateDetails({ names: ['a'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [], ...x }, DEFAULT_UNITS).at(-1)!));

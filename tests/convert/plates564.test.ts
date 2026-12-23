@@ -147,8 +147,9 @@ describe('564차: 옆면 구멍과 같은 부품', () => {
 
 describe('564차: 옆면 구멍으로 적지 않는 것', () => {
   const base: Hole = { edge: 3, at: 100, z: 9, r: 4, depth: 30 };
-  it('네모·기울어진·뾰족한·좁아지는 구멍은 있다고만 적는다', () => {
-    for (const x of [{ n: 4, plain: true }, { lean: 3 }, { end: 'cone' }, { end: 'step' }] as Partial<Hole>[]) expect([x, one(board(rect(500, 300), 18, [{ ...base, ...x }]))]).toEqual([x, [[], true]]);
+  it('네모·기울어진·뾰족한 구멍은 있다고만 적는다. 단이 져 좁아지는 구멍은 두 겹이다(570차)', () => {
+    expect(one(board(rect(500, 300), 18, [{ ...base, end: 'step' }]))).toEqual([['왼300 200 9 8×30', '왼300 200 9 4×35'], undefined]);
+    for (const x of [{ n: 4, plain: true }, { lean: 3 }, { end: 'cone' }] as Partial<Hole>[]) expect([x, one(board(rect(500, 300), 18, [{ ...base, ...x }]))]).toEqual([x, [[], true]]);
   });
   it('둥근 구멍과 함께 있으면 둥근 것은 적고, 나머지가 있다고 알린다', () => {
     expect(one(board(rect(500, 300), 18, [base, { ...base, at: 200, n: 4, plain: true }]))).toEqual([['왼300 200 9 8×30'], true]);

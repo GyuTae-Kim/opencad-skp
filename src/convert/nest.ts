@@ -16,6 +16,8 @@
  *   그래도 새 원판을 더 줄일 수 있어 보이면(넓이로 셈한 하한) 장마다 법을 바꿔 가며 정해진 수만큼 더 해 본다(MIX). 토막마다 어울리는 부품이 다른 꼴에서 새 원판이 준다(작은 무작위 300개의 새 원판 655 → 646장쯤).
  *   토막을 하나 더 주었을 때 새 원판이 늘지 않게 바로 앞의 배치도 견준다(568차와 같은 규칙).
  *   원판에는 들지 않아도 토막에 드는 부품은 토막에 앉힌다. 토막을 주지 않은 묶음은 이 셈을 하지 않는다 — 배치가 전과 한 글자도 다르지 않다.
+ * - 570차: 자르고 남는 토막: 아무 부품도 들지 않은 채 끝난 빈 네모를 장마다 남긴다(rest). 그림의 자르는 줄대로 자르면 그대로 떨어져 나오는 네모라 톱날 폭과 가장자리 여유가 이미 빠져 있고, 가로가 결 방향이다.
+ *   배치를 고르는 데는 쓰지 않는다(전과 같은 배치다). 다시 쓸 만한 것(OFFCUT)만 추리는 것은 offcutsOf다.
  * - 셈의 양: 빈 네모마다 한 번만 찾고(부품은 줄기만 하므로 한 번 비면 끝까지 빈다) 찾기는 종류 수의 로그라, 부품 수의 제곱으로 늘지 않는다. 부르는 쪽이 멈출 수 있게 조금씩 셈한다.
  */
 import type { PlateRow } from '../app/protocol';
@@ -65,6 +67,8 @@ export interface NestSheet {
   cuts: [x0: number, y0: number, x1: number, y1: number][];
   /** 부품을 감싸는 네모들의 넓이 */
   area: number;
+  /** 570차: 자르고 남는 네모(원판의 왼쪽 아래에서의 자리와 가로·세로). 가로가 결 방향이다 */
+  rest: Room[];
 }
 export interface NestGroup {
   thick: number;
@@ -166,6 +170,16 @@ interface Kind {
 type Room = [x: number, y: number, w: number, h: number];
 /** 돌려도 되고 그 자리에 들면 돌려 놓은 것 */
 const swapped = (k: Kind, [long, wide]: readonly [number, number]): Kind => (k.free && fits(k.w, long) && fits(k.l, wide) ? { ...k, l: k.w, w: k.l, over: !k.over } : k);
+/** 570차: 다시 쓸 만한 토막으로 치는 짧은 쪽과 긴 쪽(mm 모형은 100 · 300 mm, 인치 모형은 4 · 12 in — 스스로 정한 값이라 화면에 적는다) */
+export const OFFCUT = { mm: [100, 300], in: [4, 12] } as const;
+/** 자르고 남는 네모 가운데 다시 쓸 만한 것(mm), 넓은 것부터 */
+export function offcutsOf({ rest }: Pick<NestSheet, 'rest'>, unit: 'mm' | 'in'): { x: number; y: number; length: number; width: number }[] {
+  const [short, long] = OFFCUT[unit].map((v) => v * (unit === 'in' ? 25.4 : 1)) as [number, number];
+  return rest
+    .filter(([, , w, h]) => fits(short, Math.min(w, h)) && fits(long, Math.max(w, h)))
+    .map(([x, y, length, width]) => ({ x, y, length, width }))
+    .sort((a, b) => b.length * b.width - a.length * a.width || a.x - b.x || a.y - b.y);
+}
 /** 가장자리 여유를 뺀 자리의 길이와 폭 */
 export const usable = (b: Pick<NestBoard, 'length' | 'width'>, { trim }: Pick<NestSetup, 'trim'>): [number, number] => [b.length - 2 * trim, b.width - 2 * trim];
 /** 고르는 법(값이 큰 것): 넓은 것 · 한쪽이 꼭 맞는 것 · 긴 것. 값이 같으면 넓은 것 */
@@ -185,6 +199,8 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
     ...(length - l > SLACK ? [[s.trim + l, s.trim, s.trim + l, s.trim + width] as [number, number, number, number]] : []),
     ...(width - w > SLACK ? [[s.trim, s.trim + w, s.trim + l, s.trim + w] as [number, number, number, number]] : []),
   ];
+  // 먼저 잘라 낸 몫도 톱날 폭을 빼면 남는 네모다
+  const spare: Room[] = ([[s.trim + l + s.kerf, s.trim, length - l - s.kerf, width], [s.trim, s.trim + w + s.kerf, l, width - w - s.kerf]] as Room[]).filter((r) => r[2] > SLACK && r[3] > SLACK);
   const n = kinds.map((k) => k.n);
   let rest = n.reduce((a, b) => a + b, 0);
   const [L, W] = [kinds.map((k) => k.l), kinds.map((k) => k.w)];
@@ -214,7 +230,10 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
         see(long2.last(h, w), true);
         see(wide2.last(w, h), true);
       }
-      if (best < 0) continue;
+      if (best < 0) {
+        sheet.rest.push(room);
+        continue;
+      }
       const [dx, dy] = turned ? [W[best]!, L[best]!] : [L[best]!, W[best]!];
       sheet.pieces.push({ row: kinds[best]!.row, x, y, dx, dy, turned: turned !== kinds[best]!.over });
       sheet.area += dx * dy;
@@ -243,7 +262,7 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
   }
   for (const { count, ...scrap } of stock)
     for (let i = 0; i < count && rest; i++) {
-      const sheet: NestSheet = { scrap, pieces: [], cuts: [], area: 0 };
+      const sheet: NestSheet = { scrap, pieces: [], cuts: [], area: 0, rest: [] };
       yield* one(...usable(scrap, s), sheet);
       // 빈 토막에 드는 것이 없으면 같은 토막에는 끝까지 없다
       if (!sheet.pieces.length) break;
@@ -256,7 +275,7 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
         for (const t of few ? [long, wide, long2, wide2] : [long, wide]) t.drop(i);
       }
   while (rest) {
-    const sheet: NestSheet = { pieces: [], cuts: [...first], area: 0 };
+    const sheet: NestSheet = { pieces: [], cuts: [...first], area: 0, rest: [...spare] };
     yield* one(l, w, sheet);
     if (!sheet.pieces.length) throw new Error('빈 원판에도 들지 않는 부품이 있습니다');
     sheets.push(sheet);

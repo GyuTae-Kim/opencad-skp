@@ -46,7 +46,8 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     // 284차(공용 규칙 19번 — NC 266차 꼴): jsdom 시험 파일이 건 시계를 파일 끝에 비우고 그 뒤 울림은 부르지 않는다(환경을 닫은 뒤 울린 앱 시계의
     // `document is not defined`가 「Unhandled Errors」로 실행을 실패시키지 않게 — 파일 끝 차례가 다른 main 배포에서만 드러나던 꼴). 18번 시계 장부·가짜 시계는 그 위에 얹힌다
-    setupFiles: ['./tests/file-end-timers.ts'],
+    // 570차: 아무 일 없이 오래 기다리는 시험을 알리고 막는다(tests/idle-wait.ts)
+    setupFiles: ['./tests/file-end-timers.ts', './tests/idle-wait.ts'],
     testTimeout: 120_000,
     // 568차: CI가 아니면 일꾼 하나만(tests/local-workers.ts)
     ...localWorkers,

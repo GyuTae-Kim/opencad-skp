@@ -293,7 +293,7 @@ describe('565차 배치 DXF', () => {
     // 100 × 60, 오른쪽 위 모퉁이만 반지름 20
     const loop = { layer: 'OUTLINE', segs: [{ kind: 'line', a: [0, 0], b: [100, 0] }, { kind: 'line', a: [100, 0], b: [100, 40] }, { kind: 'arc', c: [80, 40], r: 20, from: 0, to: Math.PI / 2 }, { kind: 'line', a: [80, 60], b: [0, 60] }, { kind: 'line', a: [0, 60], b: [0, 0] }] } satisfies PlateLoop;
     const corner = (over: boolean, turned: boolean): (number | string)[] => {
-      const plan: NestPlan = { setup: board(400, 300), own: false, left: [], sheets: 1, count: 1, share: 0, groups: [{ board: board(400, 300), thick: 18, mats: [], over: new Set(over ? [0] : []), sheets: [{ cuts: [], area: 0, pieces: [{ row: 0, x: 0, y: 0, dx: turned ? 60 : 100, dy: turned ? 100 : 60, turned }] }] }] };
+      const plan: NestPlan = { setup: board(400, 300), own: false, left: [], sheets: 1, count: 1, share: 0, groups: [{ board: board(400, 300), thick: 18, mats: [], over: new Set(over ? [0] : []), sheets: [{ cuts: [], area: 0, rest: [], pieces: [{ row: 0, x: 0, y: 0, dx: turned ? 60 : 100, dy: turned ? 100 : 60, turned }] }] }] };
       const steps = nestDxfSteps(plan, [[loop]], [[100, 60, 18]], 'mm', { names: ['가'], sheet: String });
       let x = steps.next();
       while (!x.done) x = steps.next();
