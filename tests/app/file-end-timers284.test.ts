@@ -7,6 +7,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { performance as real } from 'node:perf_hooks';
 import { describe, expect, it, vi } from 'vitest';
 import { fileTimers } from '../file-end-timers';
 
@@ -15,7 +16,7 @@ const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 
 describe('jsdom 시험 파일 끝 시계 비우기(284차 — 공용 규칙 19번)', () => {
   it('설정이 모든 시험 파일 앞에서 읽고, 파일 끝 고리로 비운다', () => {
-    expect(read('vite.config.ts')).toMatch(/^\s*setupFiles: \['\.\/tests\/file-end-timers\.ts', '\.\/tests\/idle-wait\.ts'\],$/m);
+    expect(read('vite.config.ts')).toMatch(/^\s*setupFiles: \['\.\/tests\/file-end-timers\.ts', '\.\/tests\/fast-frames\.ts', '\.\/tests\/idle-wait\.ts'\],$/m);
     const src = read('tests/file-end-timers.ts');
     expect(src).toMatch(/^ {2}afterAll\(\(\) => \{$/m);
     expect(src.match(/^ {2}g\.(?:setTimeout|setInterval|clearTimeout|clearInterval) = /gm)?.length).toBe(4);
@@ -69,5 +70,39 @@ describe('jsdom 시험 파일 끝 시계 비우기(284차 — 공용 규칙 19�
     const back = setTimeout(() => {}, 60_000);
     expect(s.pending.has(back)).toBe(true);
     clearTimeout(back);
+  });
+
+  it('573차 그림 틀(tests/fast-frames.ts)은 1/60초를 기다리지 않는다: 한 틀에 모아 부르고, 안에서 건 것은 다음 틀로, 취소한 것은 부르지 않는다', async () => {
+    const said: string[] = [];
+    const say = (name: string) => () => void said.push(name);
+    const from = performance.now();
+    requestAnimationFrame(() => {
+      said.push('가');
+      cancelAnimationFrame(gone);
+      requestAnimationFrame(say('다음 틀'));
+      setTimeout(() => said.push('틀 사이'), 0);
+    });
+    const gone = requestAnimationFrame(say('취소'));
+    requestAnimationFrame(say('나'));
+    expect(said).toEqual([]);
+    await vi.waitFor(() => expect(said).toHaveLength(4), { timeout: 2000, interval: 5 });
+    expect(said).toEqual(['가', '나', '다음 틀', '틀 사이']);
+    // 틀 스물이면 jsdom의 것은 0.3초를 논다(논 시간은 기계가 바빠도 늘지 않는다)
+    let left = 20;
+    const start = real.eventLoopUtilization();
+    await new Promise<void>((done) => {
+      const next = (now: number): void => {
+        expect(now).toBeGreaterThanOrEqual(from);
+        if (--left) requestAnimationFrame(next);
+        else done();
+      };
+      requestAnimationFrame(next);
+    });
+    expect(real.eventLoopUtilization(start).idle).toBeLessThan(200);
+    // 남은 틀은 파일 끝에 다른 시계와 함께 비워진다
+    const n = fileTimers()!.pending.size;
+    const id = requestAnimationFrame(() => {});
+    expect(fileTimers()!.pending.size).toBe(n + 1);
+    cancelAnimationFrame(id);
   });
 });

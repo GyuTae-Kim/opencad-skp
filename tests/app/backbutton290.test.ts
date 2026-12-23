@@ -446,7 +446,7 @@ describe('290차: 휴대폰 뒤로 가기 — 열린 칸은 뒤로 버튼에 Esc
         // 다시 연 창의 PNG: 바쁨(261차 깃발)이 풀렸으면 코어 toBlob까지 다시 닿는다
         a.closeNotice();
         a.savePng();
-        await until(() => !!a.exportDialog?.isOpen);
+        expect(await until(() => !!a.exportDialog?.isOpen)).toBe(true);
         png()?.click();
         after.다시누름 = (await until(() => shot.mock.calls.length === 2)) ? '그림을 다시 만듦' : '바쁨이 남아 거절';
         fail(new Error('3D 보기 문맥이 없어 그림을 만들 수 없습니다'));
@@ -465,7 +465,7 @@ describe('290차: 휴대폰 뒤로 가기 — 열린 칸은 뒤로 버튼에 Esc
     // 겹친 칸: 그림 저장 창 위에 앱 설정 메뉴 — 뒤로는 맨 위(메뉴)부터, 다음 뒤로가 창, 그다음은 앱을 떠남(칸 없음)
     await start();
     a.savePng();
-    await until(() => !!a.exportDialog?.isOpen);
+    expect(await until(() => !!a.exportDialog?.isOpen)).toBe(true);
     a.els.themeBtn.click();
     const two = W.live.length;
     const first = back();
@@ -523,7 +523,7 @@ describe('290차: 휴대폰 뒤로 가기 — 열린 칸은 뒤로 버튼에 Esc
         if (!k.isOpen()) bad.push(`CloseWatcher 없음 — ${k.name}: 칸이 닫힘(아무 일 없어야)`);
         key('Escape');
         await settle();
-        if (k.settled) await until(k.settled);
+        if (k.settled) expect(await until(k.settled)).toBe(true);
         if (k.isOpen()) bad.push(`CloseWatcher 없음 — ${k.name}: Esc로 닫히지 않음`);
       }
       await opening;
