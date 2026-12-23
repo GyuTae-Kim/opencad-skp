@@ -219,6 +219,8 @@ export interface PlateRow {
   hidden?: boolean;
   /** 옆면이 비스듬하다(윤곽은 가장 바깥) */
   slope?: boolean;
+  /** 567차: 넓은 면에 비스듬히 깎인 데가 있다(V홈, 관통 구멍의 접시 자리 — 윤곽에 없다) */
+  tilt?: boolean;
   /** 거울로만 맞는 줄(0부터) */
   twin?: number;
 }

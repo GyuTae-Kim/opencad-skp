@@ -965,6 +965,8 @@ describe('566차 옆면 홈의 글', () => {
       expect([round.length, round.filter((x) => /[가-힣]/.test(x)), new Set(round).size, said.includes(round[0]!)]).toEqual([3, [], 3, false]);
       const hid = [{}, { slots: ALL }].map((x) => mixText(plateDetails({ names: ['a'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [], side: true, hidden: true, ...x }, DEFAULT_UNITS).at(-1)!));
       expect([hid.filter((x) => /[가-힣]/.test(x)), new Set(hid).size]).toEqual([[], 2]);
+      const cut = [{ slope: true }, { tilt: true }].map((x) => mixText(plateDetails({ names: ['a'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [], ...x }, DEFAULT_UNITS).at(-1)!));
+      expect([cut.filter((x) => /[가-힣]/.test(x)), new Set(cut).size]).toEqual([[], 2]);
     } finally {
       dispose?.();
       root.remove();
@@ -977,6 +979,14 @@ describe('563차 판 부품의 글', () => {
   const r: PlateRow = { names: ['가', '=나', '다', '라', '마'], count: 5, size: [720.25, 560, 18.1], mats: ['참나무'], edges: ['기본 재질'], tags: ['Layer0'], nodes: [1, 2, 3, 4, 5], holes: 2, depths: [8, 12.7], side: true, slope: true, twin: 3 };
   it('줄의 세부', () => {
     expect(plateDetails(r, DEFAULT_UNITS).map(plainText)).toEqual(['720.3 × 560 × 18.1 mm', '재질 참나무', '옆면 재질 기본 재질', '구멍 2개', '홈 깊이 8, 12.7 mm', '4번과 거울 모양', '옆면에 구멍이나 홈이 있음(윤곽에 없음)', '옆면이 비스듬함(가장 바깥이 윤곽)']);
+  });
+  it('567차: 넓은 면에서 비스듬히 깎은 데는 옆면과 갈라 적는다(세부 · CSV의 비고)', () => {
+    const { slope: _, ...cut } = { ...r, tilt: true };
+    expect(plateDetails(cut, DEFAULT_UNITS).map(plainText).slice(-2)).toEqual(['옆면에 구멍이나 홈이 있음(윤곽에 없음)', '넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)']);
+    const line = (x: PlateRow): string => platesCsv({ rows: [x] }, DEFAULT_UNITS, 'ko').split('\r\n')[1]!;
+    expect(line(cut)).toContain('옆면에 구멍이나 홈이 있음(윤곽에 없음) · 넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)');
+    expect(line({ ...r, tilt: true })).toContain('옆면이 비스듬함(가장 바깥이 윤곽) · 넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)');
+    expect(line(r)).not.toContain('비스듬히 깎인');
   });
   it('CSV: 독일어는 소수점 쉼표와 `;`, 수식으로 읽힐 이름은 막는다', () => {
     const line = (lang: string, names = r.names): string => platesCsv({ rows: [{ ...r, names }] }, { ...DEFAULT_UNITS, lengthUnit: 'cm' }, lang).split('\r\n')[1]!;

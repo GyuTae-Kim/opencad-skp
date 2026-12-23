@@ -181,17 +181,22 @@ function onEdges(edges: readonly [number, number][], q: (i: number) => P2, tol: 
   };
 }
 
+/** 부호를 붙여 모은 변: 맞은편으로 한 번 더 지나가면 지워진다 */
+class Edges {
+  readonly net = new Map<number, number>();
+  add(a: number, b: number, w = 1): void {
+    const k = edgeKey(a, b);
+    const v = (this.net.get(k) ?? 0) + (a < b ? w : -w);
+    if (v) this.net.set(k, v);
+    else this.net.delete(k);
+  }
+}
+
 /** 삼각형들(점 번호 셋씩, 평면 좌표 q) → 안쪽을 왼쪽에 두고 도는 고리. 잇지 못하거나 넓이가 맞지 않으면 null */
 export function rings(tri: readonly number[], q: (i: number) => P2, tol: number): number[][] | null {
   let area = 0;
-  const net = new Map<number, number>();
+  const all = new Edges();
   const seen = new Set<string>();
-  const add = (a: number, b: number, w = 1): void => {
-    const k = edgeKey(a, b);
-    const v = (net.get(k) ?? 0) + (a < b ? w : -w);
-    if (v) net.set(k, v);
-    else net.delete(k);
-  };
   for (let k = 0; k < tri.length; k += 3) {
     let [a, b, c] = [tri[k]!, tri[k + 1]!, tri[k + 2]!];
     if (a === b || b === c || c === a) continue;
@@ -202,10 +207,29 @@ export function rings(tri: readonly number[], q: (i: number) => P2, tol: number)
     if (seen.has(same)) continue;
     seen.add(same);
     area += Math.abs(s);
-    add(a, b);
-    add(b, c);
-    add(c, a);
+    all.add(a, b);
+    all.add(b, c);
+    all.add(c, a);
   }
+  return close(all, area, q, tol);
+}
+/** 567차: 고리들이 두른 자리를 더하고 뺀 나머지의 고리(고리는 안쪽을 왼쪽에 두고 돈다). 뺄 것은 더한 자리 안에 있어야 한다 */
+export function without(plus: readonly (readonly number[])[], less: readonly (readonly number[])[], q: (i: number) => P2, tol: number): number[][] | null {
+  let area = 0;
+  const all = new Edges();
+  for (const [w, loops] of [[1, plus], [-1, less]] as const)
+    for (const l of loops) {
+      area += w * areaOf(l.map(q));
+      l.forEach((a, k) => {
+        const b = l[(k + 1) % l.length]!;
+        if (a !== b) all.add(a, b, w);
+      });
+    }
+  return all.net.size ? close(all, area, q, tol, plus.reduce((n, l) => n + roundOf(l.map(q)), 0) * tol) : [];
+}
+/** 남은 변을 고리로 잇는다. area: 두른 넓이여야 하는 값, spare: 그 값에서 더 봐줄 것 */
+function close(all: Edges, area: number, q: (i: number) => P2, tol: number, spare = 0): number[][] | null {
+  const { net } = all;
   const list = (): [number, number][] => [...net].map(([k, v]): [number, number] => (v > 0 ? [Math.floor(k / 0x4000000), k % 0x4000000] : [k % 0x4000000, Math.floor(k / 0x4000000)]));
   let edges = list();
   if (!edges.length) return null;
@@ -214,8 +238,8 @@ export function rings(tri: readonly number[], q: (i: number) => P2, tol: number)
     const chain = on(a, b);
     if (!chain.length) continue;
     const w = Math.abs(net.get(edgeKey(a, b)) ?? 0);
-    add(b, a, w);
-    [a, ...chain].forEach((i, k) => add(i, chain[k] ?? b, w));
+    all.add(b, a, w);
+    [a, ...chain].forEach((i, k) => all.add(i, chain[k] ?? b, w));
   }
   // 겹쳐 놓인 면은 변이 여러 번 남는다 — 한 번만 쓰고 넓이는 견주지 않는다
   const doubled = [...net.values()].some((v) => Math.abs(v) > 1);
@@ -254,7 +278,7 @@ export function rings(tri: readonly number[], q: (i: number) => P2, tol: number)
   }
   const pts = out.map((l) => l.map(q));
   const around = pts.reduce((s, l) => s + roundOf(l), 0);
-  if (!doubled && Math.abs(pts.reduce((s, l) => s + areaOf(l), 0) - area) > 1e-6 * area + 2 * tol * around) return null;
+  if (!doubled && Math.abs(pts.reduce((s, l) => s + areaOf(l), 0) - area) > 1e-6 * area + 2 * tol * around + spare) return null;
   // 폭이 없는 고리(두 단면이 만난 이음매 등)는 윤곽이 아니다
   return out.filter((_, k) => Math.abs(areaOf(pts[k]!)) > tol * roundOf(pts[k]!));
 }

@@ -136,6 +136,7 @@ export function plateDetails(r: PlateRow, u: UnitsDisplay): Mixed[] {
     ...(r.twin === undefined ? [] : [[`${r.twin + 1}번과 거울 모양`]]),
     ...(r.side ? [[sideNote(r)]] : []),
     ...(r.slope ? [['옆면이 비스듬함(가장 바깥이 윤곽)']] : []),
+    ...(r.tilt ? [['넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)']] : []),
   ];
 }
 
@@ -161,7 +162,7 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
       list(r.tags),
       String(r.holes),
       text(r.depths.map(len).join(' / ')),
-      text([r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, r.side ? sideNote(r) : '', r.slope ? '옆면이 비스듬함(가장 바깥이 윤곽)' : ''].filter(Boolean).map(uiText).join(' · ')),
+      text([r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, r.side ? sideNote(r) : '', r.slope ? '옆면이 비스듬함(가장 바깥이 윤곽)' : '', r.tilt ? '넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)' : ''].filter(Boolean).map(uiText).join(' · ')),
       ...(bored ? [text(boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
       ...(slotted ? [text(slotTexts(r, r.slots ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
     ]),

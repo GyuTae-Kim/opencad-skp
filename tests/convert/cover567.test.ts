@@ -17,7 +17,7 @@ import { sceneToPlates } from '../../src/convert/platesjob';
 import { type Flap, uncovered } from '../../src/convert/seen';
 import { skpToScene } from '../../src/index';
 import { readDxf, type DxfFile } from '../dxfread';
-import { board, carved, domino, I, MIRROR, rect, spin, T, type Bite, type Hole, type P2 } from '../plateents';
+import { board, bored, carved, closest, domino, I, MIRROR, rect, span, spin, T, type Bite, type Hole, type P2, type Tube } from '../plateents';
 import { mfcOf, vffOf, type Ents, type Model, type V } from '../twowriters';
 
 const model = (defs: [string, Ents, number[][]?][]): Model => ({
@@ -509,6 +509,302 @@ describe('567차: 둥근 구멍·끝이 둥근 홈과 그 위아래의 홈', () 
     // 위에서 보아 겹친 수
     expect(over).toEqual({ bores: 24, slots: 13 });
   }, 30_000);
+});
+
+/** 둥근 구멍·끝이 둥근 홈(tubes)이 넓은 면의 네모 홈(boxes)을 스치거나 뚫고 지나는 판의 손셈. 견줄 수 없는 꼴이면 까닭 */
+interface Pierced {
+  /** 구멍마다 입구에서 이어진 벽이 닿은 깊이 */
+  depth: number[];
+  /** 입구에서 이어지지 않은 벽이 남았다 */
+  more: boolean;
+  /** 네모 칸마다 앞뒤에서 본 깊이(구멍은 메운 것으로) */
+  cells: { p: P2; top: number; low: number }[];
+  /** 앞뒤의 깊이마다 떨어진 자리의 수와 넓이(다른 깊이를 두른 것이 있으면 NaN — 더 깊은 것의 고리는 따로 두므로 빼지 않고 적는다) */
+  spots: [Map<number, P2>, Map<number, P2>];
+  ticks: [number[], number[]];
+}
+function pierced([w, d, h]: V, tubes: readonly Tube[], boxes: readonly Bite[]): Pierced | string {
+  const ticks = [0, 1].map((k) => [...new Set([0, [w, d][k]!, ...boxes.flatMap((b) => [b[k]!, b[k + 3]!])])].sort((a, b) => a - b)) as [number[], number[]];
+  const inBox = (x: number, y: number, z: number): boolean => boxes.some((b) => x > b[0] && x < b[3] && y > b[1] && y < b[4] && z > b[2] && z < b[5]);
+  const depth: number[] = [];
+  let more = false;
+  for (const t of tubes) {
+    const low = t.y0 === 0;
+    const ys = [...new Set([t.y0, t.y1, ...ticks[1].filter((y) => y > t.y0 && y < t.y1)])].sort((a, b) => (low ? a - b : b - a));
+    // 둘레를 잘게 따라가는 자리(위쪽 벽을 가로지르고 아래쪽 벽으로 돌아온다)
+    const wide = t.s + t.r;
+    const xs = Array.from({ length: 400 }, (_, k) => t.cx - wide * Math.cos((Math.PI * (k + 0.5)) / 400));
+    const ring: P2[] = [...xs.map((x): P2 => [x, span(t, x)[1]]), ...xs.reverse().map((x): P2 => [x, span(t, x)[0]])];
+    const n = ys.length - 1;
+    const there = ring.map(([x, z]) => Array.from({ length: n }, (_, j) => !inBox(x, (ys[j]! + ys[j + 1]!) / 2, z)));
+    const walk = (from: [number, number][]): [number, number][] => {
+      const out = from.filter(([i, j]) => there[i]![j]);
+      for (const [i, j] of out) there[i]![j] = false;
+      for (const [i, j] of out)
+        for (const [a, b] of [[(i + 1) % ring.length, j], [(i + ring.length - 1) % ring.length, j], [i, j + 1], [i, j - 1]] as const)
+          if (there[a]![b]) {
+            there[a]![b] = false;
+            out.push([a, b]);
+          }
+      return out;
+    };
+    depth.push(walk(ring.map((_, i) => [i, 0])).reduce((m, [, j]) => Math.max(m, Math.abs(ys[j + 1]! - ys[0]!)), 0));
+    for (let i = 0; i < ring.length; i++)
+      for (let j = 0; j < n; j++) {
+        if (!there[i]![j]) continue;
+        more = true;
+        // 이어지지 않은 벽이 넓은 면에서 다 보이면 바닥에 난 둥근 골이다(여기서는 견주지 않는다). 아래쪽 벽은 앞에서, 위쪽 벽은 뒤에서 본다
+        if (walk([[i, j]]).every(([a, b]) => { const [x, y, up] = [ring[a]![0], (ys[b]! + ys[b + 1]!) / 2, a < xs.length]; return boxes.some((c) => x > c[0] && x < c[3] && y > c[1] && y < c[4] && (up ? c[2] === 0 && c[5] > span(t, x)[0] : c[5] === h && c[2] < span(t, x)[1])); })) return '바닥의 골';
+      }
+  }
+  const [nx, ny] = ticks.map((t) => t.length - 1) as P2;
+  const at = (x: number, y: number): P2 => [(ticks[0][x]! + ticks[0][x + 1]!) / 2, (ticks[1][y]! + ticks[1][y + 1]!) / 2];
+  const over = ([x, y]: P2, side: 0 | 1): number => {
+    const mine = boxes.filter((b) => x > b[0] && x < b[3] && y > b[1] && y < b[4]);
+    if (mine.some((b) => !b[2] && b[5] === h)) return Infinity;
+    return mine.reduce((m, b) => Math.max(m, side ? (b[2] ? 0 : b[5]) : b[5] === h ? h - b[2] : 0), 0);
+  };
+  const cells: Pierced['cells'] = [];
+  for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) cells.push({ p: at(x, y), top: over(at(x, y), 0), low: over(at(x, y), 1) });
+  const spots: Pierced['spots'] = [new Map(), new Map()];
+  for (const side of [0, 1] as const) {
+    const deep = cells.map((c) => (side ? c.low : c.top));
+    // 깊이가 다른 두 홈의 경계가 꺾이는 모퉁이를 구멍이 통째로 먹으면 어디서 꺾이는지 모형에 남지 않는다
+    for (let x = 1; x < nx; x++) for (let y = 1; y < ny; y++) {
+      const near = [[1, 1], [0, 1], [1, 0], [0, 0]].map(([i, j]) => deep[(x - i!) * ny + y - j!]!);
+      const both = [...new Set(near)].filter((z) => z && z < Infinity);
+      const [u, v] = [ticks[0][x]!, ticks[1][y]!];
+      if (both.length > 1 && !(near[0] === near[1] && near[2] === near[3]) && !(near[0] === near[2] && near[1] === near[3]) && tubes.some((t) => Math.abs(u - t.cx) < t.s + t.r && v > t.y0 - 0.01 && v < t.y1 + 0.01 && both.every((z) => { const [lo, hi] = span(t, u); return (side ? z : h - z) > lo && (side ? z : h - z) < hi; }))) return '단의 모퉁이가 먹힘';
+    }
+    // 모서리끼리만 닿은 자리는 고리가 어떻게 갈리는지 정하지 않았다
+    for (let x = 1; x < nx; x++) for (let y = 1; y < ny; y++) { const [a, b, c, e] = [[1, 1], [0, 1], [1, 0], [0, 0]].map(([i, j]) => deep[(x - i!) * ny + y - j!]!); if ((a === e && b !== a && c !== a && a) || (b === c && a !== b && e !== b && b)) return '모서리만 닿음'; }
+    const seen = new Set<number>();
+    deep.forEach((z, from) => {
+      if (!z || z === Infinity || seen.has(from)) return;
+      const l = [from];
+      seen.add(from);
+      for (const k of l)
+        for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const [x, y] = [Math.floor(k / ny) + i, (k % ny) + j];
+          const to = x * ny + y;
+          if (x >= 0 && y >= 0 && x < nx && y < ny && !seen.has(to) && deep[to] === z) seen.add(to), l.push(to);
+        }
+      // 그 자리의 평평한 바닥이 구멍에 모두 먹혔으면 깊이를 알 수 없다
+      const floor = side ? z : h - z;
+      const flat = l.some((k) => {
+        const [x0, x1, y0, y1] = [ticks[0][Math.floor(k / ny)]!, ticks[0][Math.floor(k / ny) + 1]!, ticks[1][k % ny]!, ticks[1][(k % ny) + 1]!];
+        const ys = [y0, y1, ...tubes.flatMap((t) => [t.y0, t.y1])].filter((y) => y >= y0 && y <= y1).sort((a, b) => a - b);
+        for (let j = 1; j < ys.length; j++) {
+          let run = 0;
+          if (ys[j]! - ys[j - 1]! > 0.5) for (let x = x0 + 0.1; x < x1; x += 0.2) if ((run = tubes.some((t) => { const [lo, hi] = span(t, x); return t.y0 < ys[j]! && t.y1 > ys[j - 1]! && floor > lo && floor < hi; }) ? 0 : run + 1) > 2) return true;
+        }
+        return false;
+      });
+      const [count, area] = spots[side].get(z) ?? [0, 0];
+      // 바깥에서 닿지 않는 칸이 있으면 두른 것이다
+      const all = new Set(l);
+      const out = deep.flatMap((_, k) => (!all.has(k) && (k < ny || k >= deep.length - ny || k % ny === 0 || k % ny === ny - 1) ? [k] : []));
+      const far = new Set(out);
+      for (const k of out) for (const to of [k - ny, k + ny, k - 1, k + 1]) if (to >= 0 && to < deep.length && !all.has(to) && !far.has(to)) far.add(to), out.push(to);
+      const size = (k: number): number => (ticks[0][Math.floor(k / ny) + 1]! - ticks[0][Math.floor(k / ny)]!) * (ticks[1][(k % ny) + 1]! - ticks[1][k % ny]!);
+      spots[side].set(z, [count + (flat ? 1 : NaN), area + l.reduce((n, k) => n + size(k), l.length + far.size < deep.length ? NaN : 0)]);
+    });
+    if ([...spots[side].values()].some(([n]) => Number.isNaN(n))) return '바닥이 없음';
+  }
+  return { depth, more, cells, spots, ticks };
+}
+/** 0.25 mm 눈금으로(만든 치수가 모두 그 배수다) */
+const q4 = (v: number): number => Math.round(4 * v) / 4;
+/** steps: 같은 쪽의 홈을 겹치고 맞대어 단이 지게 한다 */
+function piercing(r: () => number, steps: boolean): { size: V; tubes: Tube[]; boxes: Bite[]; lines: [0 | 1, number][] } {
+  const int = (a: number, b: number): number => a + Math.floor(r() * (b - a + 1));
+  const d = int(100, 220);
+  const [w, h] = [d + int(40, 200), int(18, 34)];
+  const boxes: Bite[] = [];
+  const tubes: Tube[] = [];
+  const clash = (a: Bite, b: Bite, m: number): boolean => [0, 1].every((k) => a[k]! < b[k + 3]! + m && b[k]! < a[k + 3]! + m);
+  for (let k = int(1, 3); k; k--) {
+    const last = boxes.at(-1);
+    const next = steps && last && r() < 0.8;
+    const [x0, y0] = next ? [r() < 0.3 ? last[r() < 0.5 ? 0 : 3] : int(last[0], last[3]), r() < 0.3 ? last[r() < 0.5 ? 1 : 4] : int(last[1], last[4])] : [int(8, w - 40), int(8, d - 30)];
+    const kind = next ? (last[2] ? 0 : last[5] === h ? 1 : 0.5) : r();
+    const deep = int(3, h - 5);
+    const b: Bite = [x0, y0, kind < 0.45 ? h - deep : 0, Math.min(w - 8, x0 + int(6, 90)), Math.min(d - 8, y0 + int(8, 70)), kind < 0.45 ? h : kind < 0.9 ? deep : h];
+    if (b[3] - b[0] < 5 || b[4] - b[1] < 5 || boxes.some((c) => c !== (next ? last : null) && clash(b, c, 4))) continue;
+    boxes.push(b);
+  }
+  // 좌표가 거의 같은 것(1 mm 안쪽)은 만들지 않는다
+  const near = (a: number, b: number): boolean => a !== b && Math.abs(a - b) < 0.9;
+  for (let k = int(1, 3); k; k--) {
+    const rad = int(6, 16) / 4;
+    const s = r() < 0.35 ? int(4, 24) / 2 : 0;
+    const b = boxes[int(0, boxes.length - 1)]!;
+    const cx = r() < 0.85 ? int(b[0] - 3, b[3] + 3) : int(20, w - 20);
+    const cz = int(Math.ceil(rad) + 2, h - Math.ceil(rad) - 2) + (r() < 0.5 ? 0.5 : 0);
+    const low = r() < 0.5;
+    const end = r() < 0.4 ? b[r() < 0.5 ? 1 : 4] : int(10, d - 10);
+    const t: Tube = { cx, cz, r: rad, s, y0: low ? 0 : end, y1: low ? end : d, n: [s ? 24 : 12, 24, 24, 48, 96][int(0, 4)]! };
+    if (cx - s - rad < 6 || cx + s + rad > w - 6 || t.y1 - t.y0 < 6 || t.y1 - t.y0 > d - 5 || cz + rad > h - 1.5 || cz - rad < 1.5) continue;
+    if (tubes.some((u) => Math.abs(u.cx - cx) < u.s + s + u.r + rad + 2)) continue;
+    if (boxes.some((c) => [c[0], c[3]].some((x) => [cx - s - rad, cx + s + rad].some((v) => Math.abs(x - v) < 0.9)) || [c[2], c[5]].some((z) => z > 0 && z < h && [cz - rad, cz + rad].some((v) => Math.abs(z - v) < 0.9)) || [c[1], c[4]].some((y) => near(t.y0, y) || near(t.y1, y)))) continue;
+    tubes.push(t);
+  }
+  const lines = r() < 0.4 ? boxes.flatMap((b): [0 | 1, number][] => [[0, b[0]], [0, b[3]], [1, b[1]], [1, b[4]]]).filter(() => r() < 0.6) : [];
+  return { size: [w, d, h], tubes, boxes, lines };
+}
+
+/** 그 판(ents)을 읽고 손셈과 견준다. bad: 네 가지 놓임(뒤집기 · 반 바퀴) 어느 것과도 다르면 그 까닭 */
+function drilled(ents: Ents, [w, d, h]: V, tubes: readonly Tube[], want: Pierced, m: number[], of: (m: Model) => Uint8Array): { made: Made; bad: string | null } {
+  const mirror = m[0]! * (m[4]! * m[8]! - m[5]! * m[7]!) - m[1]! * (m[3]! * m[8]! - m[5]! * m[6]!) + m[2]! * (m[3]! * m[7]! - m[4]! * m[6]!) < 0;
+  const made = make(model([['가', ents, [m]]]), of);
+  const { list, dxf } = made;
+  if (list.rows.length !== 1) return { made, bad: `판이 아님 ${list.other.map((x) => x.why).join()}` };
+  const [row] = list.rows;
+  const cut = dxf.rings.filter((x) => x.pts);
+  const edge = cut.find((x) => x.layer === 'OUTLINE')!.pts!;
+  const [x0, y0] = [Math.min(...edge.map((p) => p[0])), Math.min(...edge.map((p) => p[1]))];
+  const got = JSON.stringify([
+    [...(row!.bores ?? []).map((x) => `${'왼오위아'[x.side]} ${q4(x.at)} ${q4(x.z)} ⌀${q4(x.d)}×${q4(x.depth)}`), ...(row!.slots ?? []).map((x) => `${'왼오위아'[x.side]} ${q4(x.at)} ${q4(x.z)} ${q4(x.len)}×${q4(x.wide)}×${q4(x.depth)}${x.round ? ' 둥근' : ''}`)].sort(),
+    [!!row!.side, !!row!.slope, !!row!.tilt],
+  ]);
+  const views = [false, true].flatMap((turned) =>
+    [false, true].map((over) => {
+      const flip = turned !== (over !== mirror);
+      const [X, Y] = [(x: number): number => (flip ? w - x : x), (y: number): number => (turned ? d - y : y)];
+      const said = tubes
+        .map((t, k) => {
+          const side = (t.y0 === 0) !== turned ? '아' : '위';
+          const z = over ? t.cz : h - t.cz;
+          return t.s ? `${side} ${q4(X(t.cx) - t.s - t.r)} ${q4(z - t.r)} ${q4(2 * (t.s + t.r))}×${q4(2 * t.r)}×${q4(want.depth[k]!)} 둥근` : `${side} ${q4(X(t.cx))} ${q4(z)} ⌀${q4(2 * t.r)}×${q4(want.depth[k]!)}`;
+        })
+        .sort();
+      const bad: string[] = [];
+      for (const { p, top, low } of want.cells) {
+        const q: P2 = [x0 + X(p[0]), y0 + Y(p[1])];
+        const seen = [deepAt(cut, q, 'POCKET'), deepAt(cut, q, 'BACK')];
+        if (top === Infinity ? seen[0] !== Infinity : [over ? low : top, over ? top : low].some((v, k) => Math.abs(seen[k]! - v) > 0.06)) bad.push(`자리 ${p.join()}: ${seen.join()}`);
+      }
+      // 고리의 꼭짓점은 모두 네모 홈의 모퉁이 자리에만 있다: 뿔도, 구멍 자리의 토막도 없다
+      for (const x of cut.filter((x) => /POCKET|BACK|HOLES|OUTLINE/.test(x.layer)))
+        for (const p of x.pts!) if (!want.ticks[0].some((v) => Math.abs(x0 + X(v) - p[0]) < 0.06) || !want.ticks[1].some((v) => Math.abs(y0 + Y(v) - p[1]) < 0.06)) bad.push(`${x.layer}의 꼭짓점 ${p.map((v, i) => q4(v - [x0, y0][i]!)).join()}`);
+      for (const [k, name] of (['POCKET', 'BACK'] as const).entries())
+        for (const [z, [count, area]] of want.spots[over ? 1 - k : k]!) {
+          const same = cut.filter((x) => x.layer.startsWith(name) && Math.abs(Number(x.layer.split('_')[1]) - z) < 0.06);
+          const outer = same.filter((x) => !same.some((o) => o !== x && o.area > x.area && deepAt([o], [(x.pts![0]![0] + x.pts![1]![0]) / 2, (x.pts![0]![1] + x.pts![1]![1]) / 2], name)));
+          const sum = same.reduce((n, x) => n + (outer.includes(x) ? x.area : -x.area), 0);
+          if (outer.length !== count || (area && Math.abs(sum - area) > 0.02 * (w + d))) bad.push(`${name} ${z}: 고리 ${outer.length}/${count}, 넓이 ${f1(sum)}/${area}`);
+        }
+      return { said: JSON.stringify([said, [want.more, false, false]]), bad };
+    }),
+  );
+  return { made, bad: views.some((v) => v.said === got && !v.bad.length) ? null : [`앱 ${got}`, ...views.map((v) => `손 ${v.said === got ? '같음' : v.said} ${v.bad.slice(0, 4).join(' / ')}`)].join('\n   ') };
+}
+
+describe('567차: 구멍이 넓은 면의 홈을 스치거나 뚫고 지나는 판', () => {
+  const tube = (cx: number, cz: number, r: number, y0: number, y1: number, s = 0, n = 24): Tube => ({ cx, cz, r, s, y0, y1, n });
+  /** 홈마다 깊이 가로×세로 = 넓이 */
+  const spots = (d: DxfFile): string[] => boxes(d, /POCKET|BACK|HOLES/).map(([l, a, b, c, e, n]) => `${l.split('_')[1] ?? '관통'} ${f1(c! - a!)}×${f1(e! - b!)}=${n}`).sort();
+  const CASES: [string, V, Tube[], Bite[], [0 | 1, number][], string[]][] = [
+    // 리드가 검토에서 찾은 꼴
+    ['윤곽 밖으로 뿔이 뻗던 것', [317, 118, 32], [tube(55, 13, 3.5, 39, 118)], [[45, 51, 0, 116, 83, 14]], [], ['14 71×32=2272']],
+    ['홈이 셋으로 갈라지고 가운데가 다른 깊이이던 것', [209, 136, 22], [tube(85, 14, 2.5, 0, 128)], [[66, 68, 0, 155, 128, 14]], [], ['14 89×60=5340']],
+    ['그 구멍이 홈의 끝을 지나 더 간 것', [209, 136, 22], [tube(85, 14, 2.5, 0, 132)], [[66, 68, 0, 155, 128, 14]], [], ['14 89×60=5340']],
+    ['끝이 둥근 홈: 같은 깊이의 고리가 둘이던 것', [225, 168, 30], [tube(162, 10.5, 2.75, 77, 168, 5.5)], [[156, 91, 0, 176, 126, 11]], [], ['11 20×35=700']],
+    ['같은 깊이의 고리가 셋이던 것', [386, 209, 18], [tube(225, 13.5, 3, 0, 141)], [[197, 48, 0, 269, 76, 13]], [], ['13 72×28=2016']],
+    ['그 면을 y = 48과 76에서 선으로 나눠 판이 빠지던 것', [386, 209, 18], [tube(225, 13.5, 3, 0, 141)], [[197, 48, 0, 269, 76, 13]], [[1, 48], [1, 76]], ['13 72×28=2016']],
+    ['구멍의 가운데 줄에서 나눠 구멍을 못 찾던 것', [333, 162, 27], [tube(144, 5, 2.25, 0, 142)], [[144, 108, 0, 163, 154, 5]], [[0, 144]], ['5 19×46=874']],
+    ['옆면이 비스듬하다던 것(앞뒤의 홈 둘)', [292, 110, 26], [tube(170, 9.5, 3.75, 0, 31)], [[118, 22, 11, 171, 73, 26], [155, 8, 0, 181, 16, 16]], [], ['15 53×51=2703', '16 26×8=208']],
+    // 씨앗을 바꿔 가며 더 찾은 꼴
+    ['끊긴 끝이 둥근 홈의 평평한 바닥이 너머의 홈에 드러난 것', [266, 111, 24], [tube(31, 14.5, 2.25, 22, 111), tube(93, 11.5, 3.5, 0, 82, 7.5)], [[93, 64, 11, 136, 102, 24], [64, 9, 0, 109, 31, 18]], [], ['13 43×38=1634', '18 45×22=990']],
+    ['구멍이 0.08 mm만 비어져 나온 것', [318, 197, 31], [tube(37, 23.5, 4, 20, 197)], [[40, 140, 0, 93, 160, 26]], [], ['26 53×20=1060']],
+    ['길고 가는 자리에 넓은 데가 달린 토막', [284, 210, 25], [tube(160, 9.5, 1.5, 98, 210, 8)], [[131, 156, 10, 155, 202, 25], [96, 66, 0, 160, 127, 20]], [[1, 156]], ['15 24×46=1104', '20 64×61=3904']],
+    ['관통 구멍 같은 틈이 남던 것', [311, 127, 31], [tube(86, 7, 2.5, 19, 127, 6.5)], [[61, 91, 0, 104, 100, 14], [65, 10, 8, 106, 27, 31]], [], ['14 43×9=387', '23 41×17=697']],
+    ['토막 96개로 그린 구멍', [314, 187, 20], [tube(215, 7.5, 2.5, 62, 187, 0, 96)], [[169, 62, 0, 222, 116, 7]], [], ['7 53×54=2862']],
+    ['가려진 데가 거의 곧은 토막뿐인 구멍', [248, 205, 29], [tube(77, 6, 3, 64, 205, 0, 96)], [[29, 27, 0, 75, 35, 11]], [[0, 75]], ['11 46×8=368']],
+    // 단이 진 홈: 나머지를 단의 줄에서 나눈다
+    ['단을 가로지르는 구멍', [300, 150, 24], [tube(100, 14, 3, 0, 130)], [[80, 40, 14, 140, 70, 24], [80, 70, 12, 140, 100, 24]], [], ['10 60×30=1800', '12 60×30=1800']],
+    ['단의 벽을 따라가는 구멍', [300, 150, 24], [tube(100, 15.5, 3, 0, 130)], [[80, 40, 14, 100, 100, 24], [100, 40, 12, 140, 100, 24]], [], ['10 20×60=1200', '12 40×60=2400']],
+    ['홈 속의 더 깊은 홈', [300, 150, 24], [tube(100, 13, 3, 0, 130)], [[70, 30, 14, 150, 110, 24], [90, 50, 12, 120, 80, 24]], [], ['10 80×80=6400', '12 30×30=900']],
+  ];
+  it.each(CASES)('%s', (_, size, tubes, bites, lines, rings) => {
+    const want = pierced(size, tubes, bites);
+    if (typeof want === 'string') throw new Error(want);
+    for (const [of, m] of [[vffOf, T(I)], [mfcOf, T(spin(37), 900, 400)], [vffOf, T([1, 0, 0, 0, 0, 1, 0, -1, 0], 40, 0, 300)]] as const) {
+      const { made, bad } = drilled(bored(size, tubes, bites, { lines }), size, tubes, want, m, of);
+      expect(bad).toBeNull();
+      expect(spots(made.dxf)).toEqual(rings);
+    }
+  });
+  it.each<[string, number, number, boolean, Record<string, number>]>([
+    ['떨어진 홈', 90211, 120, false, { used: 83, bores: 112, spots: 124, '구멍 없음': 27, '점이 너무 가까움': 9, '바닥이 없음': 1 }],
+    ['단이 진 홈', 4417, 120, true, { used: 81, bores: 127, spots: 120, '구멍 없음': 27, '점이 너무 가까움': 11, '단의 모퉁이가 먹힘': 1 }],
+  ])('무작위: 구멍은 이어진 데까지, 홈은 구멍을 메운 온전한 모양으로 — %s', (_, seed, many, steps, counts) => {
+    const r = dice(seed);
+    const tally: Record<string, number> = { used: 0, bores: 0, spots: 0 };
+    const out: string[] = [];
+    for (let n = 0; n < many; n++) {
+      const { size, tubes, boxes, lines } = piercing(r, steps);
+      const turn = pose(r);
+      if (n % 4 === 0) for (const c of [0, 1, 2]) turn[c] = -turn[c]!;
+      const m = T(turn, 900 * r(), 900 * r(), 900 * r());
+      const want = tubes.length ? pierced(size, tubes, boxes) : '구멍 없음';
+      if (typeof want === 'string') {
+        tally[want] = (tally[want] ?? 0) + 1;
+        continue;
+      }
+      // 토막 96개짜리는 넷째 자리로 반올림하면 토막마다 방향이 흔들려 원으로 보지 않는 것이 있다
+      const ents = bored(size, tubes, boxes, { lines, ...(n % 5 === 3 && tubes.every((t) => t.n! < 96) ? { digits: 4 } : {}) });
+      // 앱은 0.01 mm 안쪽의 점을 한 점으로 본다. 구멍과 바닥이 만난 점이 토막의 점에 그만큼 붙은 꼴은 뺀다
+      if (closest(ents) < 0.01) {
+        tally['점이 너무 가까움'] = (tally['점이 너무 가까움'] ?? 0) + 1;
+        continue;
+      }
+      const { bad } = drilled(ents, size, tubes, want, m, n % 2 ? mfcOf : vffOf);
+      if (bad) out.push(`${n} ${JSON.stringify([size, tubes.map((t) => [t.cx, t.cz, t.r, t.s, t.y0, t.y1, t.n]), boxes, lines])}\n   ${bad}`);
+      tally.used!++;
+      tally.bores! += tubes.length;
+      for (const l of want.spots) for (const [k] of l.values()) tally.spots! += k;
+    }
+    expect(out).toEqual([]);
+    expect(tally).toEqual(counts);
+  }, 30_000);
+});
+
+describe('567차: 비스듬히 깎은 데', () => {
+  /** 넓은 면(z = 18)에서 원뿔로 판 자리. 바닥의 반지름 r1, through: 그 아래로 같은 반지름의 구멍이 끝까지 */
+  const cone = (c: P2, r0: number, r1: number, depth: number, through: boolean, n = 24): Ents => {
+    const e = board(rect(500, 300), 18, []);
+    const ring = (z: number, r: number): number[] => Array.from({ length: n }, (_, k) => e.pts!.push([(c[0] + r * Math.cos((2 * Math.PI * k) / n)) / 25.4, (c[1] + r * Math.sin((2 * Math.PI * k) / n)) / 25.4, z / 25.4]) - 1);
+    const flat = (z: number): number[][] => e.faces!.find((f) => f.loops[0]!.every((v) => Math.abs(e.pts![v]![2] * 25.4 - z) < 1e-6))!.loops;
+    const [a, b] = [ring(18, r0), ring(18 - depth, r1)];
+    const skirt = (x: number[], y: number[]): void => x.forEach((v, k) => e.faces!.push({ loops: [[v, x[(k + 1) % n]!, y[(k + 1) % n]!, y[k]!]] }));
+    flat(18).push([...a].reverse());
+    skirt(a, b);
+    if (through) {
+      const o = ring(0, r1);
+      skirt(b, o);
+      flat(0).push(o);
+    } else e.faces!.push({ loops: [b] });
+    return e;
+  };
+  const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
+  /** 앞면의 홈(y 140 ~ 160)의 바닥을 좁혀 벽을 기울인다 */
+  const lean = ([x, y, z]: V): V => [x, near(z, 12) && near(y, 140) ? 145 : near(z, 12) && near(y, 160) ? 155 : y, z];
+  /** 앞면의 아래쪽 변을 6 mm 깎는다 */
+  const bevel = ([x, y, z]: V): V => [x, near(z, 18) && near(y, 0) ? 6 : y, z];
+  const CASES: [string, Ents, boolean, boolean][] = [
+    ['바깥 옆면을 깎은 판', carved(SIZE, [], { turn: bevel }), true, false],
+    ['벽이 비스듬한 홈', carved(SIZE, [[100, 140, 12, 400, 160, 18]], { turn: lean }), false, true],
+    ['끝에서 끝까지 난 벽이 비스듬한 홈', carved(SIZE, [[0, 140, 12, 500, 160, 18]], { turn: lean }), false, true],
+    ['둘 다', carved(SIZE, [[100, 140, 12, 400, 160, 18]], { turn: (p) => bevel(lean(p)) }), true, true],
+    ['관통 구멍의 접시 자리', cone([250, 150], 6, 3, 3, true), false, true],
+    ['원뿔로 판 홈', cone([250, 150], 20, 12, 6, false), false, true],
+    ['곧은 홈', carved(SIZE, [[100, 140, 12, 400, 160, 18]]), false, false],
+  ];
+  it.each(CASES)('%s: 바깥 옆면의 것과 넓은 면에서 깎은 것을 갈라 적는다', (_, e, slope, tilt) => {
+    const { list } = make(model([['가', e, [T(I), T(spin(30), 900), T([1, 0, 0, 0, -1, 0, 0, 0, -1], 0, 900, 90)]]]));
+    expect(list.rows.map((x) => [x.count, !!x.slope, !!x.tilt, !!x.side])).toEqual([[3, slope, tilt, false]]);
+  });
 });
 
 describe('567차: 보이는 몫(seen.ts)', () => {
