@@ -3516,14 +3516,16 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   opacity: 1;
 }
 
-/* 566차 묶음마다 다른 원판, 568차 부품마다 90° 돌리기 */
+/* 566차 묶음마다 다른 원판, 568차 부품마다 90° 돌리기, 569차 남은 토막부터 쓰기 */
 .nest-own,
-.nest-turns {
+.nest-turns,
+.nest-scraps {
   margin: 4px 2px;
 }
 
 .nest-own > summary,
-.nest-turns > summary {
+.nest-turns > summary,
+.nest-scraps > summary {
   padding-block: 4px;
   cursor: pointer;
 }
@@ -3561,6 +3563,31 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   padding: 0 4px;
   font-size: 12.5px;
   overflow-wrap: anywhere;
+}
+
+/* 569차 토막 한 줄: 길이·폭·장수와 지우기 단추를 나란히, 글이 커서 자리가 모자라면 아랫줄로 */
+.nest-scrap-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 8px 2px 4px;
+}
+
+.nest-scrap-row > .nest-field {
+  flex: 1 1 64px;
+}
+
+.nest-scrap-row > .nest-field:nth-of-type(3) {
+  flex: 0.6 1 48px;
+}
+
+.nest-scrap-row > .nest-del {
+  min-height: 30px;
+}
+
+.nest-lot > .nest-more {
+  margin: 4px 2px;
 }
 
 .nest-error {
@@ -3614,6 +3641,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   vector-effect: non-scaling-stroke;
 }
 
+/* 569차 남은 토막: 새 원판과 색이 아니라 굵기로 가른다 */
+.nest-scrap {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+
 .nest-part {
   fill: var(--accent-soft);
   stroke: var(--text);
@@ -3640,8 +3673,13 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   }
 
   .nest-own > summary,
-  .nest-turns > summary {
+  .nest-turns > summary,
+  .nest-scraps > summary {
     padding-block: 13px;
+  }
+
+  .nest-scrap-row > .nest-del {
+    min-height: 44px;
   }
 }
 

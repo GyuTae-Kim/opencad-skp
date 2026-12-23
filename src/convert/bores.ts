@@ -152,6 +152,8 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
     /** 옆면에서 바깥으로 나온 거리(안쪽은 −) */
     const out = (i: number): number => dot(n, from(pt[i]!));
     const group = new Set([...found].filter((f) => faces.lies(f, n, o, level)));
+    // 옆면에 그은 선이 구멍에 꼭 닿으면 그 너머의 면은 벽과 변을 함께 쓰지 않는다 — 같은 평면으로 이어진 면을 다 모아야 입구가 안쪽 고리로 남는다(569차)
+    for (const f of [...group]) for (const g of ask.sheet(f)) if (side.has(g)) group.add(g);
     const tri: number[] = [];
     for (const f of group) for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) for (const p of faces.tri(faces.item[f]!, t)) tri.push(net.weld.id(p, false));
     const fits = new Map<number, Fit>();

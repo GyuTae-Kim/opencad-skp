@@ -1,5 +1,5 @@
 /**
- * 566차: 재단 배치(nestview.ts)에 쓴 값을 이 브라우저 localStorage의 한 열쇠에 기억한다 — 원판 길이·폭, 톱날 폭, 가장자리 여유, 돌려도 되는지, 묶음마다 따로 준 원판.
+ * 566차: 재단 배치(nestview.ts)에 쓴 값을 이 브라우저 localStorage의 한 열쇠에 기억한다 — 원판 길이·폭, 톱날 폭, 가장자리 여유, 돌려도 되는지, 묶음마다 따로 준 원판(569차: 톱날 폭과 가장자리 여유도).
  *
  * - 배치에 쓴 값만 둔다(잘못 친 값은 남지 않는다). 미터 모형과 피트·인치 모형은 따로 기억한다.
  * - 친 글 그대로 둔다(「5/32」·「2.44 m」). 소수점을 쓰는 법이 다른 언어로 바꿨으면 점이나 쉼표가 든 글만 그 언어의 수로 고쳐 준다.
@@ -18,7 +18,10 @@ export interface OwnBoard {
   length: string;
   width: string;
   turn: '' | '1' | '0';
+  kerf: string;
+  trim: string;
 }
+export const NO_BOARD: Readonly<OwnBoard> = { length: '', width: '', turn: '', kerf: '', trim: '' };
 export interface NestValues {
   typed: Record<NestField, string>;
   turn: boolean;
@@ -79,9 +82,9 @@ export function loadNest(storage: Pick<Storage, 'getItem'> | null, unit: 'mm' | 
   const lots = new Map<string, OwnBoard>();
   for (const x of Array.isArray(mine.l) ? (mine.l as unknown[]) : []) {
     if (!Array.isArray(x) || typeof x[0] !== 'string' || !/^[0-9a-f]{8}$/.test(x[0])) continue;
-    const [l, w] = (['length', 'width'] as const).map((field, i) => (x[i + 1] === '' ? '' : text(field, x[i + 1])));
+    const [l, w, kerf, trim] = ([['length', 1], ['width', 2], ['kerf', 4], ['trim', 5]] as const).map(([field, i]) => ((x[i] ?? '') === '' ? '' : text(field, x[i])));
     const turn = (['', '1', '0'] as const).find((t) => t === x[3]);
-    if (l != null && w != null && turn !== undefined && (l || w || turn)) lots.set(x[0], { length: l, width: w, turn });
+    if (l != null && w != null && kerf != null && trim != null && turn !== undefined && (l || w || turn || kerf || trim)) lots.set(x[0], { length: l, width: w, turn, kerf, trim });
   }
   return { typed, turn: mine.t === true, lots };
 }
@@ -93,9 +96,9 @@ export function saveNest(storage: Storage | null, unit: 'mm' | 'in', comma: bool
   const keep = loadNest(storage, unit, comma).lots;
   for (const [mark, own] of lots) {
     keep.delete(mark);
-    if (own.length || own.width || own.turn) keep.set(mark, own);
+    if (own.length || own.width || own.turn || own.kerf || own.trim) keep.set(mark, own);
   }
-  const l = [...keep].slice(-LOTS).map(([mark, own]) => [mark, own.length, own.width, own.turn]);
+  const l = [...keep].slice(-LOTS).map(([mark, own]) => [mark, own.length, own.width, own.turn, ...(own.kerf || own.trim ? [own.kerf, own.trim] : [])]);
   try {
     storage?.setItem(NEST_KEY, JSON.stringify({ ...all, v: 1, [unit]: { ...obj(all[unit]), f: NEST_FIELDS.map((x) => typed[x]), t: turn, c: comma, l } }));
   } catch {

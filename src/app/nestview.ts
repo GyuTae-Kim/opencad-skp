@@ -3,14 +3,17 @@
  * 셈은 convert/nest.ts(파일을 다시 읽지 않는다), DXF는 convert/nestdxf.ts. 목록·DXF·CSV의 앞 단추는 이 묶음과 상관없이 전과 같다.
  *
  * - 원판 크기·톱날 폭·가장자리 여유의 처음 값은 흔한 크기로 정해 둔 것이다(미터 모형 2440 × 1220 · 4 · 10 mm, 피트·인치 모형 96 × 48 · 1/8 · 1/4 in). 단위를 붙여 칠 수 있다
- * - 566차: 묶음(두께·재질)이 둘 이상이면 「묶음마다 다른 원판」을 펴서 그 묶음의 원판 길이·폭과 돌려도 되는지를 따로 정한다. 비워 둔 칸은 위의 값을 따른다.
+ * - 566차: 묶음(두께·재질)이 둘 이상이면 「묶음마다 다른 원판」을 펴서 그 묶음의 원판 길이·폭과 돌려도 되는지를(569차: 톱날 폭과 가장자리 여유도) 따로 정한다. 비워 둔 칸은 위의 값을 따른다.
  *   따로 정한 것이 있을 때만 원판 크기를 묶음·원판의 글, CSV의 끝 칸, DXF의 원판 글에 적는다. 배치에 쓴 값은 이 브라우저에 기억한다(neststore.ts)
  * - 567차: 「처음 값으로」는 칸과 이 파일의 묶음에 준 원판을 비우고 앞 배치를 거둔다. 기억한 값은 배치할 때 바뀐다(배치에 쓴 값만 기억하는 규칙 그대로)
  * - 568차: 부품이 둘 이상이면 「부품마다 90° 돌리기」를 펴서 줄마다 따로 정한다(고르지 않은 줄은 묶음이나 위의 것). 고른 것은 기억하지 않는다 — 부품은 이름과 크기로만 알아볼 수 있어,
  *   다른 파일의 같은 이름 부품을 묻지 않고 돌리면 결이 어긋난 채 자르게 된다. 같은 파일에서 다시 찾으면 남는다
+ * - 569차: 「남은 토막부터 쓰기」를 펴서 묶음마다 가진 토막의 길이·폭과 장수를 적으면 그 토막부터 앉히고 모자라는 만큼만 새 원판을 쓴다. 토막은 자르고 나면 없어지므로 기억하지 않는다 —
+ *   다음에 열었을 때 이미 써 버린 토막에 앉히면 재료가 모자란다. 같은 파일에서 다시 찾으면 남는다. 토막은 그림(굵은 테두리)·머리글·CSV의 비고와 크기 칸·DXF의 도면층 SCRAP으로 새 원판과 가른다.
+ *   토막을 쓰지 않은 배치의 화면·CSV·DXF는 전과 같다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
-import { nestLots, nestSteps, usable, type NestBoard, type NestLot, type NestPlan, type NestSetup, type NestSheet } from '../convert/nest';
+import { freshOf, nestLots, nestSteps, usable, type NestBoard, type NestLot, type NestPlan, type NestScrap, type NestSetup, type NestSheet } from '../convert/nest';
 import { nestDxfSteps } from '../convert/nestdxf';
 import { MESH_MIME } from '../convert/rules';
 import { safeStorage } from './backdrop';
@@ -21,7 +24,7 @@ import { fileText as F, isAppName, joinMixed, mix, nameText, type Mixed } from '
 import { fmtCount, fmtNum, formatBytes } from './format';
 import { mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
-import { loadNest, lotMark, NEST_FIELDS as FIELDS, NEST_FIRST, nestLength, saveNest, type NestField as Field, type OwnBoard } from './neststore';
+import { loadNest, lotMark, NEST_FIELDS as FIELDS, NEST_FIRST, nestLength, NO_BOARD, saveNest, type NestField as Field, type OwnBoard } from './neststore';
 import { groupSection, hint } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import type { PlateList, PlateLoop, PlateRow } from './protocol';
@@ -52,7 +55,7 @@ const title = (r: PlateRow): Mixed => (r.names.length > 1 ? mix`${nameText(r.nam
 const plain = (s: string): string => (isAppName(s) ? uiText(s) : s);
 
 /** 원판 한 장의 그림: 부품을 감싸는 네모와 번호, 끝까지 자르는 줄 */
-export function sheetSvg({ pieces, cuts }: NestSheet, length: number, width: number): string {
+export function sheetSvg({ pieces, cuts, scrap }: NestSheet, length: number, width: number): string {
   const n = (v: number): string => String(+v.toFixed(2));
   // 폭 300 px쯤으로 보인다: 번호는 11 px쯤, 작은 부품에서는 줄이고 5 px이 안 되면 적지 않는다(아래 글에 모두 있다)
   const most = Math.max(length, width) / 27;
@@ -66,41 +69,51 @@ export function sheetSvg({ pieces, cuts }: NestSheet, length: number, width: num
     if (size > 0.45 * most) out.push(`<text x="${n(x + dx / 2)}" y="${n(width - y - dy / 2 + 0.36 * size)}" font-size="${n(size)}">${no}</text>`);
   }
   const lines = cuts.map(([x0, y0, x1, y1]) => `M${n(x0)} ${n(width - y0)}L${n(x1)} ${n(width - y1)}`).join('');
-  return `<svg viewBox="0 0 ${n(length)} ${n(width)}" aria-hidden="true"><rect class="nest-board" width="${n(length)}" height="${n(width)}"/><path class="nest-part" d="${parts.join('')}"/>${out.join('')}<path class="nest-cut" d="${lines}"/></svg>`;
+  return `<svg viewBox="0 0 ${n(length)} ${n(width)}" aria-hidden="true"><rect class="nest-board${scrap ? ' nest-scrap' : ''}" width="${n(length)}" height="${n(width)}"/><path class="nest-part" d="${parts.join('')}"/>${out.join('')}<path class="nest-cut" d="${lines}"/></svg>`;
 }
 
 const SIDES = ['length', 'width'] as const;
-const filled = (o: OwnBoard): boolean => !!(o.length.trim() || o.width.trim() || o.turn);
-/** 칸이 잘못된 곳: 묶음의 칸이면 몇째 묶음인지 */
+const filled = (o: OwnBoard): boolean => !!(o.turn || FIELDS.some((f) => o[f].trim()));
+/** 569차: 남은 토막 한 갈래의 칸 */
+interface ScrapBox {
+  length: string;
+  width: string;
+  count: string;
+}
+/** 칸이 잘못된 곳: 묶음의 칸이면 몇째 묶음인지, 토막의 칸이면 몇째 토막인지 */
 interface Wrong {
-  field: Field;
+  field: Field | 'count';
   lot?: number;
+  scrap?: number;
   why: string;
 }
 const NO_ROOM = '가장자리 여유를 빼면 원판에 남는 자리가 없습니다.';
+/** 크기를 치지 않은 줄은 없는 것으로 본다 */
+const blank = (b: ScrapBox): boolean => !b.length.trim() && !b.width.trim();
 
 /** 앉히지 못한 까닭 */
 const WHYS = { big: '원판에 들어가지 않음', grain: '돌리면 들어가지만 결 방향을 지켜야 함' } as const;
 
-/** 배치 CSV: 앉힌 부품마다 한 줄(장 번호와 자리), 앉히지 못한 것은 끝에 장 번호 없이. 원판을 따로 준 묶음이 있으면 끝 칸에 원판 크기(566차) */
+/** 배치 CSV: 앉힌 부품마다 한 줄(장 번호와 자리), 앉히지 못한 것은 끝에 장 번호 없이. 원판을 따로 준 묶음이 있거나(566차) 남은 토막을 썼으면(569차) 끝 칸에 원판 크기 */
 export function nestCsv(plan: NestPlan, rows: readonly PlateRow[], u: UnitsDisplay, lang: string): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const digits = Math.ceil(2 + Math.log10(per));
   const len = (mm: number): string => num(mm / per, digits, comma);
-  const line = (no: string, row: number, count: number, at: string[], notes: string[], board: NestBoard): string[] => {
+  const sized = plan.own || !!plan.scraps;
+  const line = (no: string, row: number, count: number, at: string[], notes: string[], board: Pick<NestBoard, 'length' | 'width'>): string[] => {
     const r = rows[row]!;
-    return [no, String(row + 1), text(r.names.map(plain).join(' / ')), String(count), ...at, len(r.size[2]), text(unit), text(r.mats.map(plain).join(' / ')), text(notes.map(uiText).join(' · ')), ...(plan.own ? [text(`${len(board.length)} × ${len(board.width)}`)] : [])];
+    return [no, String(row + 1), text(r.names.map(plain).join(' / ')), String(count), ...at, len(r.size[2]), text(unit), text(r.mats.map(plain).join(' / ')), text(notes.map(uiText).join(' · ')), ...(sized ? [text(`${len(board.length)} × ${len(board.width)}`)] : [])];
   };
   let no = 0;
   const lines: string[][] = [];
   for (const { sheets, over, board } of plan.groups)
-    for (const { pieces } of sheets) {
+    for (const { pieces, scrap } of sheets) {
       no++;
-      for (const { row, x, y, dx, dy, turned } of pieces) lines.push(line(String(no), row, 1, [x, y, dx, dy].map(len), [...(turned ? ['90° 돌림'] : []), ...(over.has(row) ? ['뒤집어 놓음'] : [])], board));
+      for (const { row, x, y, dx, dy, turned } of pieces) lines.push(line(String(no), row, 1, [x, y, dx, dy].map(len), [...(scrap ? ['남은 토막'] : []), ...(turned ? ['90° 돌림'] : []), ...(over.has(row) ? ['뒤집어 놓음'] : [])], scrap ?? board));
     }
   for (const { row, count, why, board } of plan.left) lines.push(line('', row, count, ['', '', len(rows[row]!.size[0]), len(rows[row]!.size[1])], ['앉히지 못함', WHYS[why]], board));
-  return table(['원판', '번호', '이름', '개수', '왼쪽에서', '아래에서', '가로', '세로', '두께', '단위', '재질', '비고', ...(plan.own ? ['원판 크기'] : [])], lines, comma);
+  return table(['원판', '번호', '이름', '개수', '왼쪽에서', '아래에서', '가로', '세로', '두께', '단위', '재질', '비고', ...(sized ? ['원판 크기'] : [])], lines, comma);
 }
 
 export class NestView {
@@ -119,6 +132,12 @@ export class NestView {
   private readonly turns = new Map<string, '1' | '0'>();
   private turnsOpen = false;
   private turnsShown = TURNS;
+  /** 569차: 묶음의 열쇠 → 남은 토막들(다시 찾아도 남는다) */
+  private readonly scraps = new Map<string, ScrapBox[]>();
+  private scrapsOpen = false;
+  private scrapsShown = LOTS;
+  /** 토막을 적고 한 배치인가 */
+  private asked = false;
   private list: PlateList | null = null;
   private shapes: readonly (readonly PlateLoop[])[] = [];
   private plan: NestPlan | null = null;
@@ -154,8 +173,8 @@ export class NestView {
     this.list = list;
     this.shapes = shapes;
     this.lots = list ? nestLots(list.rows) : [];
-    for (const { key } of this.lots) if (!this.own.has(key)) this.own.set(key, { ...(this.saved.lots.get(lotMark(key)) ?? { length: '', width: '', turn: '' }) });
-    this.lotsShown = LOTS;
+    for (const { key } of this.lots) if (!this.own.has(key)) this.own.set(key, { ...(this.saved.lots.get(lotMark(key)) ?? NO_BOARD) });
+    this.lotsShown = this.scrapsShown = LOTS;
     // 같은 글의 줄(왼쪽·오른쪽 옆판)은 몇째인지로 가른다
     const seen = new Map<string, number>();
     this.keys = (list?.rows ?? []).map((r) => {
@@ -173,8 +192,9 @@ export class NestView {
   private reset(): void {
     Object.assign(this.typed, NEST_FIRST[this.unit]);
     this.turn = false;
-    for (const { key } of this.lots) this.own.set(key, { length: '', width: '', turn: '' });
+    for (const { key } of this.lots) this.own.set(key, { ...NO_BOARD });
     this.turns.clear();
+    this.scraps.clear();
     this.plan = this.last = null;
     this.failed = false;
     this.cleared = true;
@@ -211,32 +231,49 @@ export class NestView {
   }
 
   /** 칸의 값(mm). 읽지 못했거나 쓸 수 없으면 그 칸과 까닭 */
-  private read(): { setup: NestSetup; own: Map<string, Partial<NestBoard>>; turns: Map<number, boolean> } | Wrong {
+  private read(): { setup: NestSetup; own: Map<string, Partial<NestBoard>>; turns: Map<number, boolean>; scraps: Map<string, NestScrap[]> } | Wrong {
     const comma = this.comma();
     const setup: NestSetup = { length: 0, width: 0, kerf: 0, trim: 0, turn: this.turn };
     const above = '0보다 큰 길이를 넣으세요.';
+    const what = (field: Field): string => (field === 'length' || field === 'width' ? above : '0이거나 0보다 큰 길이를 넣으세요.');
     for (const field of FIELDS) {
       const mm = nestLength(field, this.typed[field], this.unit, comma);
-      if (mm === null) return { field, why: field === 'length' || field === 'width' ? above : '0이거나 0보다 큰 길이를 넣으세요.' };
+      if (mm === null) return { field, why: what(field) };
       setup[field] = mm;
     }
-    const room = (b: NestBoard): boolean => usable(b, setup).every((v) => v > 0);
+    const room = (b: Pick<NestBoard, 'length' | 'width'>, trim = setup.trim): boolean => usable(b, { trim }).every((v) => v > 0);
     if (!room(setup)) return { field: 'trim', why: NO_ROOM };
     const own = new Map<string, Partial<NestBoard>>();
     for (const [lot, { key }] of this.lots.entries()) {
       const o = this.own.get(key)!;
       if (!filled(o)) continue;
       const b: Partial<NestBoard> = o.turn ? { turn: o.turn === '1' } : {};
-      for (const field of SIDES) {
+      for (const field of FIELDS) {
         if (!o[field].trim()) continue;
         const mm = nestLength(field, o[field], this.unit, comma);
-        if (mm === null) return { field, lot, why: above };
+        if (mm === null) return { field, lot, why: what(field) };
         b[field] = mm;
       }
-      if (!room({ ...setup, ...b })) return { field: b.length === undefined ? 'width' : 'length', lot, why: NO_ROOM };
+      if (!room({ ...setup, ...b }, b.trim)) return { field: b.trim !== undefined ? 'trim' : b.length === undefined ? 'width' : 'length', lot, why: NO_ROOM };
       own.set(key, b);
     }
-    return { setup, own, turns: new Map(this.keys.flatMap((k, i): [number, boolean][] => (this.turns.has(k) ? [[i, this.turns.get(k) === '1']] : []))) };
+    const scraps = new Map<string, NestScrap[]>();
+    for (const [lot, { key }] of this.lots.entries()) {
+      const list: NestScrap[] = [];
+      const trim = own.get(key)?.trim ?? setup.trim;
+      for (const [scrap, b] of (this.scraps.get(key) ?? []).entries()) {
+        if (blank(b)) continue;
+        const [length, width] = SIDES.map((field) => nestLength(field, b[field], this.unit, comma));
+        if (length == null || width == null) return { field: length == null ? 'length' : 'width', lot, scrap, why: above };
+        // 길이 칸처럼 전각 숫자도 읽는다
+        const count = b.count.normalize('NFKC').trim();
+        if (!/^\d+$/.test(count) || !Number(count)) return { field: 'count', lot, scrap, why: '1 이상의 정수를 넣으세요.' };
+        if (!room({ length, width }, trim)) return { field: length <= 2 * trim ? 'length' : 'width', lot, scrap, why: '가장자리 여유를 빼면 토막에 남는 자리가 없습니다.' };
+        list.push({ length, width, count: Number(count) });
+      }
+      if (list.length) scraps.set(key, list);
+    }
+    return { setup, own, scraps, turns: new Map(this.keys.flatMap((k, i): [number, boolean][] => (this.turns.has(k) ? [[i, this.turns.get(k) === '1']] : []))) };
   }
 
   private async start(form: HTMLElement): Promise<void> {
@@ -246,10 +283,11 @@ export class NestView {
     this.plan = null;
     this.failed = this.cleared = false;
     this.said = [];
+    this.asked = v.scraps.size > 0;
     this.shown = SHEETS;
     this.leftShown = LEFT;
     try {
-      this.plan = await this.run(nestSteps(this.list!.rows, v.setup, v.own, v.turns, this.last));
+      this.plan = await this.run(nestSteps(this.list!.rows, v.setup, v.own, v.turns, this.last, v.scraps));
       if (!this.plan) return;
       this.last = this.plan;
     } catch (e) {
@@ -261,18 +299,19 @@ export class NestView {
   }
 
   /** 잘못 친 칸을 알리고 그 칸으로 */
-  private refuse(form: HTMLElement, { field, lot, why }: Wrong): void {
+  private refuse(form: HTMLElement, { field, lot, scrap, why }: Wrong): void {
     if (lot !== undefined) {
       // 접혀 있거나 아직 펴지 않은 묶음이면 편다
-      this.open = true;
-      if (lot >= this.lotsShown) {
-        this.lotsShown = lot + 1;
+      const own = scrap === undefined;
+      this[own ? 'open' : 'scrapsOpen'] = true;
+      if (lot >= this[own ? 'lotsShown' : 'scrapsShown']) {
+        this[own ? 'lotsShown' : 'scrapsShown'] = lot + 1;
         this.host.show();
         form = this.body!.querySelector('form')!;
       }
-      form.querySelector<HTMLDetailsElement>('.nest-own')!.open = true;
+      form.querySelector<HTMLDetailsElement>(own ? '.nest-own' : '.nest-scraps')!.open = true;
     }
-    const input = form.querySelector<HTMLInputElement>(`[data-nest="${lot === undefined ? field : `${field}-${lot}`}"]`)!;
+    const input = form.querySelector<HTMLInputElement>(`[data-nest="${lot === undefined ? field : scrap === undefined ? `${field}-${lot}` : `scrap-${field}-${lot}-${scrap}`}"]`)!;
     const error = form.querySelector<HTMLElement>('.nest-error')!;
     error.replaceChildren(why);
     error.hidden = false;
@@ -288,8 +327,8 @@ export class NestView {
     const busy = !!this.job;
     const form = h('form', { class: 'nest-form', novalidate: true });
     const error = h('p', { class: 'nest-error', id: 'nest-error', role: 'alert', hidden: true });
-    const box = (f: Field, value: string, set: (v: string) => void, lot?: number): HTMLElement => {
-      const input = h('input', { type: 'text', class: 'nest-input', 'data-nest': lot === undefined ? f : `${f}-${lot}`, placeholder: lot === undefined ? null : this.typed[f], autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+    const cell = (id: string, name: string, placeholder: string | null, value: string, set: (v: string) => void): HTMLElement => {
+      const input = h('input', { type: 'text', class: 'nest-input', 'data-nest': id, placeholder, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go' });
       input.value = value;
       // 셈하는 동안에도 초점은 그대로 둔다
       input.readOnly = busy;
@@ -303,8 +342,9 @@ export class NestView {
           x.removeAttribute('aria-describedby');
         }
       });
-      return h('label', { class: 'nest-field' }, h('span', {}, label(f, this.unit)), input);
+      return h('label', { class: 'nest-field' }, h('span', {}, name), input);
     };
+    const box = (f: Field, value: string, set: (v: string) => void, lot?: number): HTMLElement => cell(lot === undefined ? f : `${f}-${lot}`, label(f, this.unit), lot === undefined ? null : this.typed[f], value, set);
     const all = FIELDS.map((f) =>
       box(f, this.typed[f], (v) => {
         this.typed[f] = v;
@@ -324,7 +364,7 @@ export class NestView {
       });
     const first = busy ? null : h('button', { class: 'mini-btn nest-first', type: 'button' }, '처음 값으로');
     first?.addEventListener('click', () => this.reset());
-    form.append(h('div', { class: 'nest-fields' }, ...all), h('label', { class: 'prow opt' }, turn, h('span', { class: 'name' }, '부품을 90° 돌려도 됨(결이 없는 판)')), ...(this.split() ? [this.lotForm(box, busy)] : []), ...(this.keys.length > 1 ? [this.turnForm(busy)] : []), error, h('div', { class: 'file-acts' }, go, first));
+    form.append(h('div', { class: 'nest-fields' }, ...all), h('label', { class: 'prow opt' }, turn, h('span', { class: 'name' }, '부품을 90° 돌려도 됨(결이 없는 판)')), ...(this.split() ? [this.lotForm(box, busy)] : []), ...(this.keys.length > 1 ? [this.turnForm(busy)] : []), ...(this.lots.length ? [this.scrapForm(cell, busy)] : []), error, h('div', { class: 'file-acts' }, go, first));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!busy) void this.start(form);
@@ -334,7 +374,7 @@ export class NestView {
     if (busy) status.textContent = plan ? '배치 DXF를 만드는 중…' : '원판에 앉히는 중…';
     else if (this.cleared) status.textContent = '처음 값으로 되돌렸습니다. 배치하면 이 값을 기억합니다.';
     else if (this.failed) status.textContent = '배치하지 못했습니다. 값을 바꿔 다시 해 보세요.';
-    else if (plan) status.textContent = plan.sheets ? `원판 ${fmtCount(plan.sheets)}장에 부품 ${fmtCount(plan.count)}개 · 쓴 넓이 ${fmtNum(100 * plan.share, 0)} %` : '원판에 앉힐 수 있는 부품이 없습니다.';
+    else if (plan) status.textContent = plan.sheets ? `${plan.scraps ? `남은 토막 ${fmtCount(plan.scraps)}장과 새 원판 ${fmtCount(plan.sheets - plan.scraps)}장에 부품 ${fmtCount(plan.count)}개` : `원판 ${fmtCount(plan.sheets)}장에 부품 ${fmtCount(plan.count)}개`} · 쓴 넓이 ${fmtNum(100 * plan.share, 0)} %` : '원판에 앉힐 수 있는 부품이 없습니다.';
     this.body = h(
       'div',
       { class: 'nest' },
@@ -358,12 +398,12 @@ export class NestView {
       head.textContent = n ? `묶음마다 다른 원판 · ${fmtCount(n)}개 고침` : '묶음마다 다른 원판';
     };
     count();
-    const el = h('details', { class: 'nest-own', open: this.open }, head, hint('두께와 재질이 다른 묶음에 다른 원판을 쓸 때 고칩니다. 비워 둔 칸은 위의 「원판 길이」·「원판 폭」 값을 따르고, 톱날 폭과 가장자리 여유는 모두 같습니다.'));
+    const el = h('details', { class: 'nest-own', open: this.open }, head, hint('두께와 재질이 다른 묶음에 다른 원판이나 톱날을 쓸 때 고칩니다. 비워 둔 칸은 위의 「원판 길이」·「원판 폭」·「톱날 폭」·「가장자리 여유」 값을 따릅니다.'));
     el.addEventListener('toggle', () => (this.open = el.open));
     const add = (k: number): HTMLElement => {
       const { key } = lots[k]!;
       const o = this.own.get(key)!;
-      const set = (f: 'length' | 'width') => (v: string): void => {
+      const set = (f: Field) => (v: string): void => {
         o[f] = v;
         count();
       };
@@ -378,7 +418,7 @@ export class NestView {
         'fieldset',
         { class: 'nest-lot' },
         h('legend', { 'data-i18n-skip': '' }, ...mixNodes(this.what(lots[k]!))),
-        h('div', { class: 'nest-fields' }, ...SIDES.map((f) => box(f, o[f], set(f), k)), h('label', { class: 'nest-field' }, h('span', {}, '90° 돌리기'), turn)),
+        h('div', { class: 'nest-fields' }, ...FIELDS.map((f) => box(f, o[f], set(f), k)), h('label', { class: 'nest-field' }, h('span', {}, '90° 돌리기'), turn)),
       );
       el.insertBefore(row, el.querySelector(':scope > .more-btn'));
       return row;
@@ -434,6 +474,67 @@ export class NestView {
     return el;
   }
 
+  /** 569차: 남은 토막부터 쓰기 */
+  private scrapForm(cell: (id: string, name: string, placeholder: string | null, value: string, set: (v: string) => void) => HTMLElement, busy: boolean): HTMLElement {
+    const { lots } = this;
+    const head = h('summary');
+    const count = (): void => {
+      const n = lots.reduce((s, { key }) => s + (this.scraps.get(key) ?? []).filter((b) => !blank(b)).length, 0);
+      head.textContent = n ? `남은 토막부터 쓰기 · ${fmtCount(n)}갈래` : '남은 토막부터 쓰기';
+    };
+    count();
+    const el = h('details', { class: 'nest-scraps', open: this.scrapsOpen }, head, hint('가진 토막의 크기와 장수를 적으면 그 토막부터 앉히고 모자라는 만큼만 새 원판을 씁니다. 토막의 길이는 결 방향이고, 톱날 폭과 가장자리 여유는 원판과 같습니다. 토막은 자르면 없어지므로 기억하지 않고 이 파일을 열어 둔 동안만 씁니다.'));
+    el.addEventListener('toggle', () => (this.scrapsOpen = el.open));
+    const add = (k: number): HTMLElement => {
+      const { key } = lots[k]!;
+      const list = this.scraps.get(key) ?? [];
+      this.scraps.set(key, list);
+      const rows = h('div');
+      const plus = h('button', { class: 'mini-btn nest-more', type: 'button' }, '토막 더하기');
+      plus.disabled = busy;
+      const draw = (): void => {
+        rows.replaceChildren(
+          ...list.map((b, i) => {
+            const set = (f: keyof ScrapBox) => (v: string): void => {
+              b[f] = v;
+              count();
+            };
+            const id = (f: keyof ScrapBox): string => `scrap-${f}-${k}-${i}`;
+            const del = h('button', { class: 'mini-btn nest-del', type: 'button', 'aria-label': `토막 ${fmtCount(i + 1)} 지우기` }, '지우기');
+            del.disabled = busy;
+            del.addEventListener('click', () => {
+              list.splice(i, 1);
+              count();
+              draw();
+              // 지운 자리의 다음 줄로, 없으면 더하는 단추로
+              (rows.children[i]?.querySelector<HTMLElement>('.nest-del') ?? plus).focus();
+            });
+            return h('div', { class: 'nest-scrap-row', role: 'group', 'aria-label': `토막 ${fmtCount(i + 1)}` }, cell(id('length'), `길이(${this.unit})`, null, b.length, set('length')), cell(id('width'), `폭(${this.unit})`, null, b.width, set('width')), cell(id('count'), '장수', null, b.count, set('count')), del);
+          }),
+        );
+      };
+      plus.addEventListener('click', () => {
+        list.push({ length: '', width: '', count: '1' });
+        draw();
+        rows.lastElementChild!.querySelector('input')!.focus();
+      });
+      draw();
+      const row = h('fieldset', { class: 'nest-lot' }, h('legend', { 'data-i18n-skip': '' }, ...mixNodes(this.what(lots[k]!))), rows, plus);
+      el.insertBefore(row, el.querySelector(':scope > .more-btn'));
+      return row;
+    };
+    const to = Math.min(this.scrapsShown, lots.length);
+    for (let k = 0; k < to; k++) add(k);
+    const more = moreBtn(lots.length, to, LOTS, (from, end) => {
+      this.scrapsShown = end;
+      const first = add(from);
+      for (let k = from + 1; k < end; k++) add(k);
+      return first;
+    });
+    if (more) el.append(more);
+    return el;
+  }
+
   /** 파일 단위로 적은 길이 */
   private len(mm: number): string {
     const { per } = plainUnit(this.d.units);
@@ -450,14 +551,22 @@ export class NestView {
     const n = (mm: number): string => this.len(mm);
     const skip = { 'data-i18n-skip': '' };
     const what = (g: NestPlan['groups'][number]): Mixed => this.what(g);
-    /** 원판을 따로 준 묶음이 있으면 묶음마다의 원판 크기 */
-    const boardOf = (b: NestBoard): Mixed[] => (plan.own ? [[`${n(b.length)} × ${n(b.width)} ${unit}`]] : []);
+    /** 원판을 따로 준 묶음이 있거나 토막을 썼으면 저마다의 크기 */
+    const boardOf = (b: Pick<NestBoard, 'length' | 'width'>): Mixed[] => (plan.own || plan.scraps ? [[`${n(b.length)} × ${n(b.width)} ${unit}`]] : []);
+    /** 묶음의 장수: 토막을 썼으면 토막과 새 원판을 따로 */
+    const sheetsOf = ({ sheets, board }: NestPlan['groups'][number]): Mixed[] => {
+      const fresh = freshOf(sheets);
+      const scraps = sheets.length - fresh;
+      return [...(scraps ? [[`남은 토막 ${fmtCount(scraps)}장`]] : []), ...(fresh ? [[plan.scraps ? `새 원판 ${fmtCount(fresh)}장` : `원판 ${fmtCount(fresh)}장`], ...boardOf(board)] : [])];
+    };
     const out = h('div', { class: 'nest-out' });
     if (plan.sheets) {
       out.append(
-        h('ul', { class: 'nest-lots', ...skip }, ...plan.groups.map((g) => h('li', {}, ...mixNodes(joinMixed([what(g), [`원판 ${fmtCount(g.sheets.length)}장`], ...boardOf(g.board)]))))),
+        h('ul', { class: 'nest-lots', ...skip }, ...plan.groups.map((g) => h('li', {}, ...mixNodes(joinMixed([what(g), ...sheetsOf(g)]))))),
         hint('어림한 배치입니다. 다르게 앉히면 원판이 더 적게 들 수도 있습니다.'),
-        ...(plan.groups.some(({ board: b }) => b.width > b.length) ? [hint('폭이 길이보다 긴 원판이 있습니다. 결은 짧은 쪽인 길이 방향이고, 배치도에서는 가로입니다.')] : []),
+        ...(this.asked && !plan.scraps ? [hint('적은 토막은 쓰지 않았습니다. 토막에 드는 부품이 없거나, 토막을 쓰면 새 원판이 더 듭니다.')] : []),
+        ...(plan.groups.some(({ board: b, sheets }) => b.width > b.length && freshOf(sheets)) ? [hint('폭이 길이보다 긴 원판이 있습니다. 결은 짧은 쪽인 길이 방향이고, 배치도에서는 가로입니다.')] : []),
+        ...(plan.groups.some((g) => g.sheets.some(({ scrap: b }) => b && b.width > b.length)) ? [hint('폭이 길이보다 긴 토막이 있습니다. 결은 짧은 쪽인 길이 방향이고, 배치도에서는 가로입니다.')] : []),
       );
       const acts = h('div', { class: 'file-acts' });
       for (const [text, run, cls] of [['배치 DXF 저장', () => void this.saveDxf(plan), 'nest-dxf'], ['배치 CSV 받기', () => this.saveCsv(plan), 'nest-csv']] as const) {
@@ -469,7 +578,7 @@ export class NestView {
     }
     if (plan.left.length) {
       const ul = h('ul', { class: 'nest-left', ...skip });
-      const room = (b: NestBoard): string[] => usable(b, plan.setup).map(n);
+      const room = (b: NestBoard): string[] => usable(b, { ...plan.setup, ...b }).map(n);
       // 자리가 모두 같으면 한 번만 적는다
       const [l0, w0] = room(plan.left[0]!.board);
       const one = plan.left.every(({ board: b }) => room(b).join() === `${l0},${w0}`);
@@ -498,7 +607,7 @@ export class NestView {
     const ul = h('ul', { class: 'nest-sheets' });
     const add = (k: number): HTMLElement => {
       const { g, sheet } = all[k]!;
-      const { length, width } = g.board;
+      const { length, width } = sheet.scrap ?? g.board;
       const counts = new Map<number, number>();
       for (const { row } of sheet.pieces) counts.set(row, (counts.get(row) ?? 0) + 1);
       const has = [...counts].sort((a, b) => a[0] - b[0]);
@@ -507,8 +616,8 @@ export class NestView {
       const li = h(
         'li',
         {},
-        h('h4', { class: 'nest-head', ...skip }, ...mixNodes(joinMixed([[`${k + 1}번 원판`], what(g), ...boardOf(g.board)]))),
-        h('div', { role: 'img', 'aria-label': `${k + 1}번 원판의 배치도`, html: sheetSvg(sheet, length, width) }),
+        h('h4', { class: 'nest-head', ...skip }, ...mixNodes(joinMixed([[sheet.scrap ? `${k + 1}번 남은 토막` : `${k + 1}번 원판`], what(g), ...boardOf(sheet.scrap ?? g.board)]))),
+        h('div', { role: 'img', 'aria-label': sheet.scrap ? `${k + 1}번 남은 토막의 배치도` : `${k + 1}번 원판의 배치도`, html: sheetSvg(sheet, length, width) }),
         h('p', { class: 'hint' }, `부품 ${fmtCount(sheet.pieces.length)}개 · 쓴 넓이 ${fmtNum((100 * sheet.area) / (length * width), 0)} %`),
         h('p', { class: 'nest-parts', ...skip }, ...mixNodes(joinMixed(parts, ', '))),
         over.length ? h('p', { class: 'hint nest-over' }, `뒤집어 놓은 부품: ${over.join(', ')}`) : null,
@@ -528,6 +637,7 @@ export class NestView {
     if (more) out.append(more);
     out.append(
       hint('배치도의 번호는 「부품」 목록의 번호이고, 점선은 끝까지 자르는 자리입니다.'),
+      ...(plan.scraps ? [hint('남은 토막은 배치도의 테두리가 굵고, 배치 DXF에서는 테두리를 도면층 SCRAP에 둡니다.')] : []),
       hint('배치 DXF에는 원판의 테두리를 도면층 SHEET에 따로 둡니다. 앞뒤 재질이 다른 부품은 같은 재질이 위로 오게 뒤집어 놓습니다.'),
     );
     return out;
@@ -541,10 +651,10 @@ export class NestView {
   private async saveDxf(plan: NestPlan): Promise<void> {
     if (this.job) return;
     const { rows, unit } = this.list!;
-    const word = uiText('원판 {0}/{1} · 두께 {2}');
+    const [word, offcut] = [uiText('원판 {0}/{1} · 두께 {2}'), uiText('남은 토막 {0}/{1} · 두께 {2}')];
     const mm = (v: number): string => num(v / (unit === 'in' ? 25.4 : 1), unit === 'in' ? 4 : 2, false);
-    const thick = plan.groups.map((g) => [`${mm(g.thick)} ${unit}`, ...g.mats.map(plain), ...(plan.own ? [`${mm(g.board.length)} × ${mm(g.board.width)} ${unit}`] : [])].join(' · '));
-    const words = { names: rows.map((r) => mixText(title(r))), sheet: (no: number, g: number): string => word.replace('{0}', () => String(no)).replace('{1}', () => String(plan.sheets)).replace('{2}', () => thick[g]!) };
+    const thick = (g: NestPlan['groups'][number], b: Pick<NestBoard, 'length' | 'width'>): string => [`${mm(g.thick)} ${unit}`, ...g.mats.map(plain), ...(plan.own || plan.scraps ? [`${mm(b.length)} × ${mm(b.width)} ${unit}`] : [])].join(' · ');
+    const words = { names: rows.map((r) => mixText(title(r))), sheet: (no: number, g: number, scrap?: NestSheet['scrap']): string => (scrap ? offcut : word).replace('{0}', () => String(no)).replace('{1}', () => String(plan.sheets)).replace('{2}', () => thick(plan.groups[g]!, scrap ?? plan.groups[g]!.board)) };
     try {
       const dxf = await this.run(nestDxfSteps(plan, this.shapes, rows.map((r) => r.size), unit, words));
       if (dxf === null) return;

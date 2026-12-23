@@ -493,7 +493,7 @@ class Board {
     const sheet = sheetsOf(faces, net, sign, this.tols.flatTol);
     const ask = { wall, inner, veil, sign, outline, up: frame.n, flat: (p: V3): P2 => place(frame.flat(p)), high: height, level, mm, sheet };
     const { bores, slots, used } = inner.length || veil.size ? boresOf(faces, net, ask, this.tols) : { bores: [], slots: [], used: new Set<number>() };
-    const cut = inner.some((f) => !used.has(f)) ? slotsOf(net, ask, used) : { slots: [], used: [], hidden: false };
+    const cut = inner.some((f) => !used.has(f)) ? slotsOf(faces, net, ask, used, this.tols) : { slots: [], used: [], hidden: false };
     for (const f of cut.used) used.add(f);
     for (const x of cut.slots) slots.push(x);
     // 비스듬한 면을 가른다. 둥글게 휜 면은 토막이 잘면 거의 평평한 것과 거의 곧은 것이 바닥과 옆면으로 갈려 있으므로, 완만하게 꺾여 이어진 것을 한 면으로 본다
@@ -606,7 +606,10 @@ class Board {
     const odd = inner.filter((f) => !used.has(f));
     for (const f of odd) point(f, 'side', 0);
     for (const { a: p, b: end, r, z } of bores) marks.push({ p, z, kind: 'bore', size: r, up: 0, weak: false }, { p: end, z, kind: 'bore end', size: r, up: 0, weak: false });
-    for (const { a: p, b: q, b1, a1, lo: under, hi: over, round } of slots) for (const z of [under, over]) for (const c of [p, q, b1, a1]) marks.push({ p: c, z, kind: round ? 'oblong' : 'slot', size: 0, up: 0, weak: false });
+    for (const { a: p, b: q, b1, a1, lo: under, hi: over, round, open } of slots)
+      for (const z of [under, over])
+        // 한쪽 끝만 둥근 것(569차)은 어느 쪽이 둥근지까지 견준다 — 모퉁이에서는 두른 네모와 트인 두 쪽이 같아도 둥근 쪽이 다를 수 있다
+        for (const [k, c] of [p, q, b1, a1].entries()) marks.push({ p: c, z, kind: round === 'end' ? (open[0] === (k === 1 || k === 2) ? 'half end' : 'half') : round ? 'oblong' : 'slot', size: 0, up: 0, weak: false });
     for (const w of rind) if (matsOf([w]) !== common) point(w, `mat${matsOf([w])}`, 0);
     // 568차: 빈 데는 벽마다(선으로 나눠 그린 벽은 하나로) 가운데와 크기로 견준다
     const deepest: P2[] = [];
