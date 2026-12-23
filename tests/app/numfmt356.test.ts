@@ -50,7 +50,7 @@ const RAW: Record<string, string> = {
   'compareview.ts r.color[0]': '글 — 색(#rrggbb)',
   // 563차 판 부품 목록: 길이는 n()이 fmtNum으로, 나머지는 파일 글. 저장한 크기 둘은 fmtNum(saveDxf)
   'platesview.ts list(r.mats)': FILE_TEXT,
-  'platesview.ts list(r.edges)': FILE_TEXT,
+  'platesview.ts list(edges)': FILE_TEXT,
   'platesview.ts list(r.tags)': FILE_TEXT,
   "platesview.ts r.depths.map(n).join(', ')": '수 도우미 — fmtNum을 감싼 길이(plateDetails n)',
   'platesview.ts w': '수 도우미 — fmtNum으로 적은 크기(saveDxf)',
@@ -79,6 +79,15 @@ const RAW: Record<string, string> = {
   // 566차: 묶음마다 다른 원판의 쓸 자리(room이 n으로 적은 글), 옆면 홈의 크기(받은 n으로)
   'nestview.ts l': '수 도우미 — n으로 적은 쓸 자리의 길이(result room)',
   'nestview.ts l0': '수 도우미 — n으로 적은 쓸 자리의 길이(result room)',
+  // 574차 옆면 재질의 변
+  'edgeview.ts n(all)': '수 도우미 — fmtNum을 감싼 길이의 합(EdgeView.render n)',
+  'edgeview.ts n(inner)': '수 도우미 — fmtNum을 감싼 구멍 둘레의 합(EdgeView.render n)',
+  'platetext.ts n(s.len)': '수 도우미 — 받은 n으로 적은 구간의 길이(rimSaid)',
+  'platetext.ts n(inner)': '수 도우미 — 받은 n으로 적은 구멍 둘레(rimSaid)',
+  'platetext.ts k': '수 도우미 — fmtCount로 적은 변의 수(rimSaid)',
+  'platetext.ts sum': '수 도우미 — 받은 n으로 적은 길이의 합(rimSaid)',
+  'platetext.ts nameText(x.mat)': FILE_TEXT,
+  'platetext.ts nameText(mat)': FILE_TEXT,
   'platetext.ts long': '수 도우미 — 받은 n으로 적은 홈의 길이(slotTexts)',
   // 570차: 홈의 둥근 쪽, 다시 쓸 만한 토막의 기준
   'platetext.ts end': '글 — 둥근 쪽의 끝 이름(slotTexts)',

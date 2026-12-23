@@ -5,6 +5,7 @@
  * - 앞 판은 파일을 열었을 때 보이는 것에서, 지금 판은 이미 찾은 목록의 범위에서 찾는다. 「고른 것만」 찾은 목록은 나머지가 모두 없어진 것으로 나오므로 견주지 않는다
  * - 줄을 누르면 지금 부품을 강조하고(platesview.ts), 달라지거나 없어진 앞 판의 부품을 주황 점선으로 겹쳐 그린다
  * - 구멍·홈의 자리는 크기와 윤곽이 같은 짝에서만 견준다. 크기가 바뀐 판에서는 어느 끝에서 잰 자리가 그대로인지 알 수 없다
+ * - 574차: 옆면 재질이 달라졌으면 재질마다 앞 판의 변과 지금 변을 적는다. 엣지로 고른 재질(edgeview.ts)은 「엣지」로
  * - CSV와 인쇄는 화면의 줄과 같은 차례이고, 화면에서 줄인 구멍·홈까지 모두 적는다
  */
 import type { Rgba, Viewer3d } from 'opencad-viewer3d';
@@ -19,7 +20,7 @@ import { errorParts, mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
-import { alike, app, boreDeep, boreTexts, boreWide, names, put, sinkDeep, slotTexts, slotWide } from './platetext';
+import { alike, app, boreDeep, boreTexts, boreWide, names, put, rimChanges, rimsMoved, sinkDeep, slotTexts, slotWide } from './platetext';
 import type { MeshScope, PlateBit, PlateList, PlateRow, PlateVersus, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from './protocol';
 import { mmPerSceneUnit, plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
@@ -76,9 +77,9 @@ export interface VersusSay {
   works: Mixed[];
   notes: Mixed[];
 }
-export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'rows'>, x: VersusItem, u: UnitsDisplay, o: { n?: Num; sep?: string } = {}): VersusSay {
+export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'rows'>, x: VersusItem, u: UnitsDisplay, o: { n?: Num; sep?: string; edging?: ReadonlySet<string> } = {}): VersusSay {
   const { per, name: unit } = plainUnit(u);
-  const { n = (mm) => fmtNum(mm / per, digitsOf(per)), sep = ', ' } = o;
+  const { n = (mm) => fmtNum(mm / per, digitsOf(per)), sep = ', ', edging = new Set<string>() } = o;
   const [a, b] = [x.was[0] && v.rows[x.was[0].row]!, x.now[0] && list.rows[x.now[0].row]!];
   const size = (r: PlateRow): string => r.size.map(n).join(' × ');
   const count = fromTo(fmtCount(total(x.was)), fmtCount(total(x.now)));
@@ -106,6 +107,8 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
   const [e0, e1] = (x.edges ?? [[], []]).map(paint) as [ReturnType<typeof F>, ReturnType<typeof F>];
   const [old, now] = [names(a), names(b)];
   const changed = x.what === 'cut' || x.what === 'drill' || x.what === 'edge';
+  // 574차: 크기만 다른 짝은 칠한 변이 다를 때만(길이는 크기를 따라 달라진다)
+  const rims = (a.rims || b.rims) && (diff.edges || (x.what === 'cut' && !diff.form && !x.spots && rimsMoved(a, b))) ? rimChanges(a, b, x.rims, edging, n, unit) : [];
   /** 자리까지 아는 것은 자리를, 모르는 것은 개수만 */
   const spots = (l: readonly PlateWork[], less: boolean): Mixed[] => {
     const bores = l.flatMap((w) => w.bore ?? []);
@@ -138,7 +141,7 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
       ...(diff.mirror ? [['앞 판의 것과 거울 모양']] : []),
       ...(diff.mats ? [m0.file === m1.file ? ['넓은 면의 재질이 다름'] : mix`재질 ${m0} → ${m1}`] : []),
       ...(diff.swap ? [['앞뒤 재질이 서로 바뀜']] : []),
-      ...(diff.edges ? [e0.file === e1.file ? ['옆면 재질의 자리가 다름'] : mix`옆면 재질 ${e0} → ${e1}`] : []),
+      ...(rims.length ? rims : diff.edges ? [e0.file === e1.file ? ['옆면 재질의 자리가 다름'] : mix`옆면 재질 ${e0} → ${e1}`] : []),
     ],
     works: [
       ...(x.spots
@@ -175,7 +178,7 @@ export const versusNotes = (v: PlateVersus): Mixed[] => [
 ];
 
 /** 견준 표 CSV(partscsv.ts와 같은 꼴). 짝을 정하지 못한 묶음은 부품마다 한 줄씩이고 비고에 묶음의 번호를 적는다 */
-export function versusCsv(v: PlateVersus, list: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: string): string {
+export function versusCsv(v: PlateVersus, list: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: string, edging?: ReadonlySet<string>): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const len: Num = (mm) => num(mm / per, Math.ceil(2 + Math.log10(per)), comma);
@@ -191,7 +194,7 @@ export function versusCsv(v: PlateVersus, list: Pick<PlateList, 'rows'>, u: Unit
   return table(
     ['갈래', '앞 판 번호', '지금 번호', '앞 판 이름', '지금 이름', '앞 판 개수', '지금 개수', '앞 판 길이', '앞 판 폭', '앞 판 두께', '지금 길이', '지금 폭', '지금 두께', '단위', '다른 점', '구멍·홈', '비고'],
     v.items.flatMap((x) => {
-      const s = versusSay(v, list, x, u, { n: len, sep: ' · ' });
+      const s = versusSay(v, list, x, u, { n: len, sep: ' · ', edging });
       if (x.what !== 'unsure') return [line(x, x.was[0], x.now[0], [said(s.diffs), said(s.works), said(s.notes)])];
       const more = [text(''), text(''), said([[`부품 묶음 ${fmtCount(++pack)}`], s.name, ...s.notes])];
       return [...x.was.map((p) => line(x, p, undefined, more)), ...x.now.map((q) => line(x, undefined, q, more))];
@@ -201,14 +204,14 @@ export function versusCsv(v: PlateVersus, list: Pick<PlateList, 'rows'>, u: Unit
 }
 
 /** 인쇄 쪽: 두 파일의 이름과 날짜, 갈래마다의 수, 견준 표 */
-export function versusSheet(v: PlateVersus, list: Pick<PlateList, 'rows'>, u: UnitsDisplay, files: readonly [was: string, now: string]): HTMLElement {
+export function versusSheet(v: PlateVersus, list: Pick<PlateList, 'rows'>, u: UnitsDisplay, files: readonly [was: string, now: string], edging?: ReadonlySet<string>): HTMLElement {
   const cell = (m: Mixed, cls?: string): HTMLElement => h('td', { class: cls }, ...mixNodes(m));
   const rows = GROUPS.flatMap(([what, title]) => {
     const l = v.items.filter((x) => x.what === what);
     return l.length
       ? [
           h('tbody', {}, h('tr', {}, h('th', { colspan: '5', scope: 'rowgroup' }, uiText(title))), ...l.map((x) => {
-            const s = versusSay(v, list, x, u);
+            const s = versusSay(v, list, x, u, { edging });
             return h('tr', {}, cell([s.no]), cell(s.name), cell([s.count]), cell(s.size ?? []), h('td', {}, ...[...s.diffs, ...s.works, ...s.notes].map((m) => h('div', {}, ...mixNodes(m)))));
           })),
         ]
@@ -272,6 +275,8 @@ export class VersusView {
   constructor(
     private readonly host: VersusHost,
     private readonly d: SkpDoc,
+    /** 574차: 이 목록의 부품에서 엣지로 고른 재질 */
+    private readonly edging: (rows: readonly PlateRow[]) => ReadonlySet<string>,
   ) {}
 
   /** 지금 판의 목록이 바뀌었다(null이면 놓는다). 앞의 것과 견준 것은 놓는다 */
@@ -357,14 +362,15 @@ export class VersusView {
     this.at = -1;
     this.mark();
   }
-  /** 고른 것을 칠한 뒤: 지금 줄의 앞 판 부품을 점선으로(app.ts paintSelection이 앞의 것을 걷어 둔다) */
-  draw(v: Viewer3d): void {
+  /** 고른 것을 칠한 뒤: 지금 줄의 앞 판 부품을 점선으로(app.ts paintSelection이 앞의 것을 걷어 둔다). 그렸으면 true */
+  draw(v: Viewer3d): boolean {
     const x = this.at < 0 ? null : this.result!.items[this.at]!;
-    if (!x?.lines?.length) return;
+    if (!x?.lines?.length) return false;
     // 토막은 부품의 긴 쪽에 여덟 개쯤(더 촘촘하면 작은 부품이 전화 화면에서 실선처럼 보인다)
     const long = x.was.reduce((n, p) => Math.max(n, this.result!.rows[p.row]!.size[0]), 1) / mmPerSceneUnit(this.d.scene.units);
     const { positions, origin } = dashed(x.lines, long / 16);
     v.setHighlightSegments(positions, { color: OLD, width: 3, hidden: 0.5, origin });
+    return true;
   }
   private mark(): void {
     for (const b of this.body?.querySelectorAll<HTMLElement>('.ver-row') ?? [])
@@ -400,7 +406,7 @@ export class VersusView {
           'div',
           { class: 'file-acts' },
           done?.items.length ? btn('견준 표 CSV 받기', 'ver-csv', () => this.saveCsv()) : null,
-          done?.items.length ? btn('견준 표 인쇄', 'ver-print', () => printPages(versusSheet(done, list!, this.d.units, [this.name, this.d.name]))) : null,
+          done?.items.length ? btn('견준 표 인쇄', 'ver-print', () => printPages(versusSheet(done, list!, this.d.units, [this.name, this.d.name], this.edging(done.rows)))) : null,
           btn(busy ? '견주기 취소' : '견준 것 닫기', 'ver-off', () => this.off()),
         ),
         h('div', { class: 'ver-said', role: 'status', 'data-i18n-skip': '' }),
@@ -432,9 +438,10 @@ export class VersusView {
   /** 갈래 하나의 줄들. at: 첫 줄의 차례 */
   private rows(v: PlateVersus, what: VersusItem['what'], at: number, n: number, go: (k: number) => void): HTMLElement {
     const ul = h('ul', {});
+    const edging = this.edging(v.rows);
     const add = (i: number): HTMLElement => {
       const k = at + i;
-      const s = versusSay(v, this.list!, v.items[k]!, this.d.units);
+      const s = versusSay(v, this.list!, v.items[k]!, this.d.units, { edging });
       const rest = s.works.length - WORKS;
       const b = h(
         'button',
@@ -474,7 +481,7 @@ export class VersusView {
   }
   private saveCsv(): void {
     const name = nameOf(this.d.name, '-changes.csv');
-    save(versusCsv(this.result!, this.list!, this.d.units, document.documentElement.lang), name);
+    save(versusCsv(this.result!, this.list!, this.d.units, document.documentElement.lang, this.edging(this.result!.rows)), name);
     this.said = [F(name)];
     this.say();
     this.host.track('csv');

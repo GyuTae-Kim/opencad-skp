@@ -171,7 +171,9 @@ describe('564차: 옆면 구멍으로 적지 않는 것', () => {
     // 563차 코드로 잰 값
     const sum = (s: string): string => createHash('sha256').update(s).digest('hex').slice(0, 16);
     expect(list.rows.map((r) => [r.names[0], r.count, 'bores' in r, r.side])).toEqual([['선반', 1, false, undefined], ['네모', 1, false, true], ['옆판', 2, false, undefined], ['옆판', 1, false, undefined], ['꺾임', 1, false, undefined]]);
-    expect([sum(JSON.stringify([list.rows, list.other.map((o) => [o.why, o.nodes]), list.rough, list.guessed, list.size, list.unit])), sum(text)]).toEqual(['8b2b405c8309234e', '43e1265148f18896']);
+    // 574차: 옆면에 칠한 재질의 변(rims)은 새로 더한 칸이다
+    const rows = list.rows.map(({ rims: _, ...r }) => r);
+    expect([sum(JSON.stringify([rows, list.other.map((o) => [o.why, o.nodes]), list.rough, list.guessed, list.size, list.unit])), sum(text)]).toEqual(['8b2b405c8309234e', '43e1265148f18896']);
   });
 });
 

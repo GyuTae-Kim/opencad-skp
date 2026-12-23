@@ -17,11 +17,13 @@ export interface NestWords {
   sheet: (no: number, group: number, scrap?: NestSheet['scrap']) => string;
   /** 570차: 자르고 남는 토막 안에 적는 글(크기는 mm). 없으면 토막을 그리지 않는다 */
   rest?: (length: number, width: number) => string;
+  /** 574차: 맨 위에 적을 줄(어느 EDGE 도면층이 어느 재질인지) */
+  legend?: readonly string[];
 }
 
 const TURN = Math.PI / 2;
 /** 조각을 뒤집고(좌우를 바꾸고) 90° 돌려 (left, base)로. size: 부품의 길이와 폭 */
-function moved(s: Seg, over: boolean, turned: boolean, [l, w]: P2, [left, base]: P2): Seg {
+export function moved(s: Seg, over: boolean, turned: boolean, [l, w]: P2, [left, base]: P2): Seg {
   const at = ([x, y]: P2): P2 => {
     const u = over ? l - x : x;
     return turned ? [left + w - y, base + u] : [left + u, base + y];
@@ -88,5 +90,7 @@ export function* nestDxfSteps(plan: NestPlan, shapes: readonly (readonly PlateLo
         if (++seen % 64 === 0) yield;
       }
     }
-  return yield* dxfSteps(loops, [put(across * cell[0] - 6 * h), put(down * cell[1])], unit, texts);
+  const { legend = [] } = words;
+  legend.forEach((text, k) => texts.push({ at: [0, put(down * cell[1] + (1 + 1.7 * (legend.length - 1 - k)) * h)], h: put(h), text }));
+  return yield* dxfSteps(loops, [put(across * cell[0] - 6 * h), put(down * cell[1] + (legend.length ? (1 + 1.7 * legend.length) * h : 0))], unit, texts);
 }

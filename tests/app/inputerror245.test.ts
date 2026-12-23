@@ -62,6 +62,8 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   // 571차: 이름표 인쇄
   23: { what: '이름표 인쇄 비울 칸·칸 수·너비·높이·사이', handling: '오류 글(칸 묶음 바로 아래 role=alert — 읽지 못한 글·0·종이를 넘는 크기·정수가 아닌 칸 수)', verdict: '(가)(나)(다) 지킴 — 받는 값이나 줄일 것을 말하고 aria-invalid·aria-describedby로 칸에 잇고 그 칸으로 초점, 고쳐 치면 거둠' },
   24: { what: '이름표 인쇄 종이(select)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
+  // 574차
+  25: { what: '옆면 재질과 엣지 — 엣지로 셀 재질(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
 const FIELDS: Record<string, [kind: string, row: number][]> = {
@@ -69,6 +71,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/attrview.ts': [['textarea', 9]],
   'app/clipboard.ts': [['textarea', 10]],
   'app/compareview.ts': [['checkbox', 16]],
+  'app/edgeview.ts': [['checkbox', 25]],
   'app/exporter.ts': [['radio', 6], ['checkbox', 7]],
   'app/exportmesh.ts': [['radio', 12], ['checkbox', 13], ['checkbox', 19], ['checkbox', 14]],
   'app/platesview.ts': [['radio', 19], ['checkbox', 19]],

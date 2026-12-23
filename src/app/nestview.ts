@@ -27,6 +27,7 @@ import { fmtCount, fmtNum, formatBytes } from './format';
 import { mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
 import { loadNest, lotMark, NEST_FIELDS as FIELDS, NEST_FIRST, nestLength, NO_BOARD, saveNest, type NestField as Field, type OwnBoard } from './neststore';
+import type { EdgeView } from './edgeview';
 import { groupSection, hint } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import type { PlateList, PlateLoop, PlateRow } from './protocol';
@@ -179,6 +180,7 @@ export class NestView {
   constructor(
     private readonly host: NestHost,
     private readonly d: SkpDoc,
+    private readonly edges: EdgeView,
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
     this.saved = loadNest(safeStorage(), this.unit, this.comma());
@@ -729,9 +731,11 @@ export class NestView {
     const [word, offcut, left] = [uiText('원판 {0}/{1} · 두께 {2}'), uiText('남은 토막 {0}/{1} · 두께 {2}'), uiText('자르고 남는 토막 {0}')] as [string, string, string];
     const mm = (v: number): string => num(v / (unit === 'in' ? 25.4 : 1), unit === 'in' ? 4 : 2, false);
     const thick = (g: NestPlan['groups'][number], b: Pick<NestBoard, 'length' | 'width'>): string => [`${mm(g.thick)} ${unit}`, ...g.mats.map(plain), ...(plan.own || plan.scraps ? [`${mm(b.length)} × ${mm(b.width)} ${unit}`] : [])].join(' · ');
-    const words = { names: rows.map((r) => mixText(title(r))), sheet: (no: number, g: number, scrap?: NestSheet['scrap']): string => (scrap ? offcut : word).replace('{0}', () => String(no)).replace('{1}', () => String(plan.sheets)).replace('{2}', () => thick(plan.groups[g]!, scrap ?? plan.groups[g]!.board)), rest: (l: number, w: number): string => left.replace('{0}', () => `${mm(l)} × ${mm(w)} ${unit}`) };
+    const words = { names: rows.map((r) => mixText(title(r))), sheet: (no: number, g: number, scrap?: NestSheet['scrap']): string => (scrap ? offcut : word).replace('{0}', () => String(no)).replace('{1}', () => String(plan.sheets)).replace('{2}', () => thick(plan.groups[g]!, scrap ?? plan.groups[g]!.board)), rest: (l: number, w: number): string => left.replace('{0}', () => `${mm(l)} × ${mm(w)} ${unit}`), legend: this.edges.legend() };
+    // 574차: 엣지로 고른 변도 부품과 함께 옮긴다
+    const shapes = words.legend.length ? this.shapes.map((l, i) => [...l, ...this.edges.loops(i)]) : this.shapes;
     try {
-      const dxf = await this.run(nestDxfSteps(plan, this.shapes, rows.map((r) => r.size), unit, words));
+      const dxf = await this.run(nestDxfSteps(plan, shapes, rows.map((r) => r.size), unit, words));
       if (dxf === null) return;
       const blob = new Blob([dxf], { type: MESH_MIME.dxf });
       const name = nameOf(this.d.name, '-sheets.dxf');

@@ -23,6 +23,9 @@ export const PAPERS: Record<string, readonly [width: number, height: number, lab
   a4l: [297, 210, 'A4 가로'],
   a3p: [297, 420, 'A3 세로'],
   a3l: [420, 297, 'A3 가로'],
+  // 574차: 북미의 종이(8 1/2 × 11 in)
+  letterp: [215.9, 279.4, 'Letter 세로'],
+  letterl: [279.4, 215.9, 'Letter 가로'],
 };
 /** 쪽 여백(styles.css @page와 같은 값)과 아래 띠(축척 막대·이름)의 높이, 반올림 때문에 빈 쪽이 하나 더 나오지 않게 남기는 높이(mm) */
 export const MARGIN = 12;

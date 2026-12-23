@@ -341,7 +341,7 @@ const KNOWN: readonly Known[] = [
   { file: 'app/compareview.ts', template: '{0} {1} → {2}', slot: 1, source: 'table PLACES', path: 'prev', why: '치수 글을 놓는 법(572차) — app() 조각이라 따로 옮겨 끼움', cover: ['tests/app/compareview561.test.ts', "describe('564차 바뀐 겉모습의 글 — 네 언어'"] },
   { file: 'app/compareview.ts', template: '{0} {1} → {2}', slot: 2, source: 'table PLACES', path: 'prev', why: '치수 글을 놓는 법(572차) — app() 조각이라 따로 옮겨 끼움', cover: ['tests/app/compareview561.test.ts', "describe('564차 바뀐 겉모습의 글 — 네 언어'"] },
   { file: 'app/platetext.ts', template: '{0}(길이 {1})', slot: 0, source: 'table SIDES', path: 'prev', why: '옆면 구멍의 변 이름(564차) — app() 조각', cover: ['tests/app/platesview563.test.ts', "describe('564차 옆면 구멍의 글 — 네 언어'"] },
-  { file: 'convert/plates.ts', template: '{0}. {1}{2}', slot: 1, source: 'const LOOSE', path: 'prev', why: 'DXF 부품 글(564차) — LOOSE는 견주는 데만 쓰고 넣는 글은 앱이 화면 언어로 넘긴 이름(loose)', cover: ['tests/convert/plates564.test.ts', "expect.stringContaining('1. Loose')"] },
+  { file: 'convert/platelay.ts', template: '{0}. {1}{2}', slot: 1, source: 'const LOOSE', path: 'prev', why: 'DXF 부품 글(564차) — LOOSE는 견주는 데만 쓰고 넣는 글은 앱이 화면 언어로 넘긴 이름(loose)', cover: ['tests/convert/plates564.test.ts', "expect.stringContaining('1. Loose')"] },
   { file: 'app/doc.ts', template: '{0} {1}{2}', slot: 0, source: 'table KIND_LABEL', path: 'mix', why: '고른 것 설명 첫 조각(outline — loose 「형상」은 이름만 갈래)' },
   { file: 'app/doc.ts', template: '{0} {1}{2}', slot: 0, source: 'fn treeKindLabel', path: 'mix', why: '고른 것 설명 첫 조각(나무 노드 — 함수 반환, 리드 grep 밖)' },
   { file: 'app/entity.ts', template: '{0} {1}개', slot: 0, source: 'table ENTITY_KIND_LABEL', path: 'prev', why: '고른 것 제목 — 수 2 이상은 정의 고르기 「컴포넌트 N개」뿐(373차 셈 거짓)', cover: ['tests/app/dyntext373.test.ts', "['src/app/entity.ts',"] },

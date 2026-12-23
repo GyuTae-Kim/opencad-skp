@@ -4,6 +4,7 @@
  * 앱에 이은 것(줄을 누르면 강조 · 다른 것을 고르면 걷힘 · 단추)은 platesview563 시험의 571차 묶음이 본다
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EdgeView } from '../../src/app/edgeview';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { exportScope } from '../../src/app/exportparts';
 import { installLocalization, mixText } from '../../src/app/i18n';
@@ -193,7 +194,7 @@ describe('571차 이름표', () => {
     vi.stubGlobal('print', print);
     vi.useFakeTimers();
     try {
-      const view = new LabelView(m.d, () => false);
+      const view = new LabelView(m.d, () => false, new EdgeView(m.d));
       view.set(m.list, m.shapes);
       const body = document.body.appendChild(document.createElement('div'));
       view.render(body);

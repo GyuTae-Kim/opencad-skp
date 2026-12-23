@@ -11,11 +11,12 @@
  * - 571차: 맞닿는 판과 구멍 맞춤(joinview.ts)은 부품 목록 뒤에. 붙은 판도 옆면 구멍도 없으면 전과 같다
  * - 571차: 「이름표 인쇄」(labelview.ts)는 부품마다의 이름표를 용지에 맞춰 인쇄한다
  * - 572차: 「앞 판의 부품과 견주기…」(versusview.ts)는 고른 앞 판의 목록과 이 목록을 견준다. 다시 찾으면 견준 것은 놓는다
- * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
+ * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
+ * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 574차: 다른 부품 뒤에 가린 것도 모서리가 비쳐 보인다(plateglow.ts). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
 import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
 import { MeshMaker } from '../convert/make';
-import { MeshRefused, type MeshFile } from '../convert/rules';
+import { MESH_MIME, MeshRefused, type MeshFile } from '../convert/rules';
 import { litIds, litRanges, nodeSelection, selectedNode, type Selection, type SkpDoc } from './doc';
 import { h } from './dom';
 import { downloadBlob } from './exporter';
@@ -28,12 +29,14 @@ import { JoinsView } from './joinview';
 import { LabelView } from './labelview';
 import { moreBtn } from './more';
 import { NestView } from './nestview';
+import { EdgeView } from './edgeview';
 import type { Overlay } from './overlay';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
-import { boreTexts, carveTexts, names, slotTexts } from './platetext';
-import type { MeshScope, PlateList, PlateRow, PlateWhy } from './protocol';
-import { normalizeRanges } from './tree';
+import { creases } from './plateglow';
+import { boreTexts, carveTexts, names, rimsShown, rimTexts, slotTexts } from './platetext';
+import type { MeshScope, PlateList, PlateLoop, PlateRow, PlateWhy } from './protocol';
+import { normalizeRanges, subtractRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 import { VersusView } from './versusview';
 
@@ -61,6 +64,8 @@ const WHYS: Readonly<Record<PlateWhy, string>> = {
   void: '막힌 빈 데의 안쪽 벽',
 };
 const ROWS = 100;
+/** 한 번에 DXF를 적는 시간(ms). 그 사이마다 화면을 그린다 */
+const SLICE = 12;
 
 /** 줄 하나의 세부에 적는 옆면 구멍과 옆면 홈의 갈래 수(저마다) */
 const BORES = 6;
@@ -72,8 +77,9 @@ const sideNote = (r: PlateRow): string =>
 const tieNote = (r: Pick<PlateRow, 'bores' | 'slots'>): string | null => (r.bores?.some((x) => x.joined) || r.slots?.some((x) => x.joined) ? '이어진 옆면 홈·구멍은 저마다 옆면에서 잰 깊이로 나눠 적음' : null);
 /** 넓은 면의 읽지 못한 비스듬한 데. 읽은 것이 있으면(573차) 그 밖에 더 있다는 말로 */
 const tiltNote = (r: PlateRow): string => (r.carves ? '그 밖에 넓은 면에 비스듬히 깎인 데가 더 있음(윤곽에 없음)' : '넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)');
-/** 줄의 세부 */
-export function plateDetails(r: PlateRow, u: UnitsDisplay): Mixed[] {
+const NONE: ReadonlySet<string> = new Set();
+/** 줄의 세부. edging: 엣지로 고른 재질 */
+export function plateDetails(r: PlateRow, u: UnitsDisplay, edging = NONE): Mixed[] {
   const { per, name: unit } = plainUnit(u);
   const n = (mm: number): string => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
   const list = (l: readonly string[]): Mixed => joinMixed(l.map((x) => [nameText(x)]), ', ');
@@ -81,10 +87,14 @@ export function plateDetails(r: PlateRow, u: UnitsDisplay): Mixed[] {
   const slots = slotTexts(r, r.slots ?? [], n, unit);
   const carves = carveTexts(r.carves ?? [], n, unit);
   const tie = tieNote(r);
+  // 변을 적지 못한 옆면 재질(홈의 벽만 칠한 것 등)은 이름만
+  const told = new Set(r.rims?.map((x) => x.mat));
+  const edges = r.edges.filter((s) => !told.has(s));
   return [
     [`${r.size.map(n).join(' × ')} ${unit}`],
     ...(r.mats.length ? [mix`재질 ${list(r.mats)}`] : []),
-    ...(r.edges.length ? [mix`옆면 재질 ${list(r.edges)}`] : []),
+    ...rimTexts(r, edging, n, unit),
+    ...(edges.length ? [mix`옆면 재질 ${list(edges)}`] : []),
     // 모두 기본 태그(파일에는 늘 Layer0)면 적지 않는다
     ...(r.tags.some((t) => t !== 'Layer0') ? [mix`태그 ${list(r.tags)}`] : []),
     ...(r.holes ? [[`구멍 ${fmtCount(r.holes)}개`]] : []),
@@ -104,8 +114,9 @@ export function plateDetails(r: PlateRow, u: UnitsDisplay): Mixed[] {
   ];
 }
 
-/** 판 부품 CSV(partscsv.ts와 같은 꼴 — BOM·CRLF·수식 막기·독일어는 `;`). 번호는 DXF의 글과 같다. 564차: 옆면 구멍 칸과 옆면 홈 칸(566차), 넓은 면 가공 칸(573차)은 그런 부품이 있을 때만 끝에 더한다 */
-export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: string): string {
+/** 판 부품 CSV(partscsv.ts와 같은 꼴 — BOM·CRLF·수식 막기·독일어는 `;`). 번호는 DXF의 글과 같다. 564차: 옆면 구멍 칸과 옆면 홈 칸(566차), 넓은 면 가공 칸(573차)은 그런 부품이 있을 때만 끝에 더한다.
+ * 574차: 옆면 재질의 변도 그렇다. 엣지로 고른 재질(edging)이 있으면 부품 하나의 길이와 개수를 곱한 길이의 칸, 끝에 재질마다의 합 */
+export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: string, edging = NONE): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const digits = Math.ceil(2 + Math.log10(per));
@@ -114,9 +125,15 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
   const bored = l.rows.some((r) => r.bores);
   const slotted = l.rows.some((r) => r.slots);
   const carved = l.rows.some((r) => r.carves);
+  const rimmed = l.rows.some((r) => rimsShown(r, edging).length);
+  /** 엣지로 고른 것의 길이 */
+  const taped = (r: PlateRow, all: boolean): number => (r.rims ?? []).reduce((v, x) => v + (edging.has(x.mat) ? (all ? x.all : x.len) : 0), 0);
+  const sums = new Map<string, number>();
+  for (const r of l.rows) for (const { mat, all } of r.rims ?? []) if (edging.has(mat)) sums.set(mat, (sums.get(mat) ?? 0) + all);
+  const head = [...(bored ? ['옆면 구멍'] : []), ...(slotted ? ['옆면 홈'] : []), ...(carved ? ['넓은 면 가공'] : []), ...(rimmed ? ['옆면 재질의 변'] : [])];
   return table(
-    ['번호', '이름', '개수', '길이', '폭', '두께', '단위', '재질', '옆면 재질', '태그', '관통 구멍', '홈 깊이', '비고', ...(bored ? ['옆면 구멍'] : []), ...(slotted ? ['옆면 홈'] : []), ...(carved ? ['넓은 면 가공'] : [])],
-    l.rows.map((r, i) => [
+    ['번호', '이름', '개수', '길이', '폭', '두께', '단위', '재질', '옆면 재질', '태그', '관통 구멍', '홈 깊이', '비고', ...head, ...(sums.size ? ['엣지 길이(1개)', '엣지 길이(모두)'] : [])],
+    [...l.rows.map((r, i) => [
       String(i + 1),
       list(r.names),
       String(r.count),
@@ -131,7 +148,9 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
       ...(bored ? [text(boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
       ...(slotted ? [text(slotTexts(r, r.slots ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
       ...(carved ? [text(carveTexts(r.carves ?? [], len, unit).map(mixText).join(' · '))] : []),
-    ]),
+      ...(rimmed ? [text(rimTexts(r, edging, len, unit).map(mixText).join(' · '))] : []),
+      ...(sums.size ? [len(taped(r, false)), len(taped(r, true))] : []),
+    ]), ...[...sums].map(([mat, all]) => ['', text(uiText('엣지 길이의 합')), '', '', '', '', text(unit), '', list([mat]), '', '', '', text(uiText('부품이 아님')), ...head.map(() => ''), '', len(all)])],
     comma,
   );
 }
@@ -154,6 +173,10 @@ export class PlatesView {
   private body: HTMLElement | null = null;
   /** 노드 → 줄(여러 줄에 걸친 노드는 -1) */
   private rowOf = new Map<number, number>();
+  /** 부품마다의 윤곽(파일 단위) */
+  private shapes: readonly (readonly PlateLoop[])[] = [];
+  private saving = false;
+  private readonly edges: EdgeView;
   private readonly nest: NestView;
   private readonly joins: JoinsView;
   private nesting = false;
@@ -165,10 +188,11 @@ export class PlatesView {
     private readonly host: PlatesHost,
     private readonly d: SkpDoc,
   ) {
-    this.nest = new NestView(host, d);
+    this.edges = new EdgeView(d);
+    this.nest = new NestView(host, d, this.edges);
     this.joins = new JoinsView(host, d);
-    this.labels = new LabelView(d, (row) => this.nest.free(row));
-    this.versus = new VersusView(host, d);
+    this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges);
+    this.versus = new VersusView(host, d, (rows) => this.edges.edging(rows));
   }
 
   /** 찾는다. again: 범위는 그대로 */
@@ -178,6 +202,7 @@ export class PlatesView {
     if (this.at >= 0 || this.joins.at >= 0 || this.versus.at >= 0) host.select(null);
     this.at = -1;
     this.file = this.list = this.failed = null;
+    this.edges.set(null);
     this.nest.set(null);
     this.joins.set(null);
     this.labels.set(null);
@@ -215,6 +240,8 @@ export class PlatesView {
       if (typeof file.plates === 'object') {
         this.list = file.plates;
         this.file = file;
+        this.shapes = file.shapes ?? [];
+        this.edges.set(this.list);
         this.nest.set(this.list, file.shapes);
         this.joins.set(this.list);
         this.labels.set(this.list, file.shapes);
@@ -243,6 +270,7 @@ export class PlatesView {
   /** 도는 일을 멈추고 놓는다(다른 문서를 열 때) */
   drop(): void {
     this.halt();
+    this.edges.set(null);
     this.nest.set(null);
     this.joins.set(null);
     this.labels.set(null);
@@ -291,10 +319,8 @@ export class PlatesView {
     }
     const v = this.host.viewer();
     const { nodes = [], bits } = this.versus.at >= 0 ? this.versus.parts(this.versus.at) : this.joins.at < 0 ? (this.lines()[this.at] ?? {}) : this.joins.parts(this.joins.at);
-    if (v) this.versus.draw(v);
-    if (!v || (nodes.length < 2 && !bits)) return;
+    if (!v) return;
     const ids = litIds(d, nodes);
-    v.highlight(ids.length ? ids : null);
     const lit = litRanges(d, nodes) ?? new Map<string, IndexRange[]>();
     const more = new Map<string, IndexRange[]>();
     for (const { tris } of bits ?? [])
@@ -306,7 +332,21 @@ export class PlatesView {
         else more.set(id, [run]);
       }
     for (const [id, l] of more) lit.set(id, normalizeRanges([...(lit.get(id) ?? []), ...l]));
-    v.highlightRanges(lit.size ? lit : null);
+    if (nodes.length > 1 || bits) {
+      v.highlight(ids.length ? ids : null);
+      v.highlightRanges(lit.size ? lit : null);
+    }
+    // 앞 판을 점선으로 그리는 줄은 점선만(코어의 선 강조는 한 번에 한 색이다)
+    if (this.versus.draw(v)) return;
+    // 574차: 다른 부품 뒤에 가려도 보이게 부품의 모서리를 비치는 선으로
+    const whole = new Set(ids);
+    const parts = d.scene.meshes.flatMap((m): [typeof m, IndexRange[]][] => {
+      const all = whole.has(m.id) ? [{ start: 0, count: (m.indices?.length ?? m.positions.length / 3) / 3 }] : lit.get(m.id);
+      const seen = all && v.isVisible(m.id) ? subtractRanges(all, v.hiddenRanges(m.id)) : [];
+      return seen.length ? [[m, seen]] : [];
+    });
+    const edges = creases(parts);
+    if (edges) v.setHighlightSegments(edges.positions, { width: 2, hidden: 0.5, ...(edges.origin ? { origin: edges.origin } : {}) });
   }
 
   private go(k: number): void {
@@ -403,7 +443,7 @@ export class PlatesView {
         h(
           'div',
           { class: 'file-acts' },
-          list?.rows.length ? btn('DXF 저장', () => this.saveDxf(), 'plate-dxf') : null,
+          list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null,
           list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null,
           nest,
           tags,
@@ -418,7 +458,13 @@ export class PlatesView {
     if (nest && this.nesting) this.nest.render(body);
     if (tags && this.labeling) this.labels.render(body);
     this.versus.render(body, (k) => this.goVersus(k));
-    if (list) this.renderRows(body, list);
+    if (list) {
+      this.edges.render(body, (i) => {
+        this.host.show();
+        this.body?.querySelector<HTMLElement>(`[data-edge="${i}"]`)?.focus({ preventScroll: true });
+      });
+      this.renderRows(body, list);
+    }
     this.joins.render(body, (k) => this.goJoin(k));
     if (!busy)
       body.append(
@@ -468,7 +514,7 @@ export class PlatesView {
         h('span', { class: 'cmp-what' }, `${k + 1}`),
         h('span', { class: 'cmp-name', 'data-i18n-skip': '' }, ...mixNodes(names(r))),
         h('span', { class: 'count' }, `${fmtCount(r.count)}개`),
-        h('small', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed(plateDetails(r, this.d.units)))),
+        h('small', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed(plateDetails(r, this.d.units, this.edges.chosen)))),
       );
       ul.append(h('li', {}, b));
       return b;
@@ -498,9 +544,18 @@ export class PlatesView {
     this.body?.querySelector('.plate-said')?.replaceChildren(...this.said.map((m) => h('p', { class: 'hint' }, ...mixNodes(m))));
   }
 
-  private saveDxf(): void {
-    const { size, unit } = this.list!;
-    const { blob } = this.file!;
+  private async saveDxf(): Promise<void> {
+    const list = this.list!;
+    const { unit } = list;
+    let [{ blob }, size]: [Pick<MeshFile, 'blob'>, readonly number[]] = [this.file!, list.size];
+    if (this.edges.layers().length) {
+      if (this.saving) return;
+      this.saving = true;
+      const made = await this.tapedDxf(list);
+      this.saving = false;
+      if (!made) return;
+      ({ blob, size } = made);
+    }
     const name = nameOf(this.d.name, '-panels.dxf');
     downloadBlob(blob, name);
     const [w, t] = size.map((v) => fmtNum(v, unit === 'mm' ? 2 : 4));
@@ -509,9 +564,30 @@ export class PlatesView {
     this.host.track('dxf');
   }
 
+  /** 574차: 엣지로 고른 변을 더한 DXF. 조금씩 나눠 적고, 그사이 목록이 바뀌었으면 null */
+  private async tapedDxf(list: PlateList): Promise<{ blob: Blob; size: readonly number[] } | null> {
+    try {
+      const steps = this.edges.dxf(this.shapes);
+      while (this.list === list) {
+        const end = performance.now() + SLICE;
+        do {
+          const r = steps.next();
+          if (r.done) return { blob: new Blob([r.value.text], { type: MESH_MIME.dxf }), size: r.value.size };
+        } while (performance.now() < end);
+        await new Promise<void>((r) => setTimeout(r, 0));
+      }
+      return null;
+    } catch (e) {
+      console.error(e);
+      this.said = [['DXF를 만들지 못했습니다.']];
+      this.say();
+      return null;
+    }
+  }
+
   private saveCsv(): void {
     const name = nameOf(this.d.name, '-panels.csv');
-    save(platesCsv(this.list!, this.d.units, document.documentElement.lang), name);
+    save(platesCsv(this.list!, this.d.units, document.documentElement.lang, this.edges.chosen), name);
     this.said = [[F(name)]];
     this.say();
     this.host.track('csv');
