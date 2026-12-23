@@ -167,13 +167,25 @@ describe('571차 이름표', () => {
     expect(['fill', 'stroke', 'vector-effect'].map((k) => path.getAttribute(k))).toEqual(['none', '#000', 'non-scaling-stroke']);
     for (const [, x, y] of path.getAttribute('d')!.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)) expect([Number(x) >= 0 && Number(x) <= 700, Number(y) <= 0 && Number(y) >= -300]).toEqual([true, true]);
   });
-  it('긴 이름은 자르지 않고 줄인다: 셈한 글자 크기로 줄마다 채워도 칸을 넘지 않는다', () => {
-    for (const [s, w, h, most] of [['선반', 36, 9, 5], ['아주 긴 이름의 선반 '.repeat(6), 36, 9, 5], ['W'.repeat(80), 20, 6, 5], ['1', 3, 1, 5]] as const) {
-      const size = fitText(s, w, h, most);
-      const em = [...s].reduce((n, c) => n + (/[가-힣]/.test(c) ? 1 : c === 'W' ? 0.8 : 0.62), 0);
-      const per = Math.max(1, Math.floor(w / size - 1));
-      expect([s.slice(0, 5), size <= most, (em * size <= w ? 1 : Math.ceil(em / per)) * size * 1.2 <= h + 1e-6]).toEqual([s.slice(0, 5), true, true]);
+  it('긴 이름은 자르지 않고 줄인다: 브라우저에서 잰 글자 폭으로 줄을 채워도 칸을 넘지 않는다(낱말째 넘어가는 줄, 한 줄뿐인 칸)', () => {
+    // 굵은 글씨에서 잰 폭(글자 높이의 배): 일본어 화면의 W·M·숫자·키릴, 다른 화면의 한글, 작은 그림글자
+    const EM: Record<string, number> = { W: 1.06, M: 0.99, O: 0.84, Щ: 1, 선: 0.86, 반: 0.86, '🚪': 1.3, 1: 0.71, 2: 0.71, 8: 0.71, '/': 0.4, ',': 0.27, ' ': 0.3 };
+    const wide = (s: string): number => [...s].reduce((n, c) => n + EM[c]!, 0);
+    const bad: unknown[] = [];
+    for (const [s, w, h, one] of [
+      ['선반', 36, 9], ['선반 '.repeat(24), 36, 9], ['W'.repeat(80), 20, 6], ['1', 3, 1], ['WWWWWWWW MMMMMMMM WWWWWWW MMMMM', 36, 9], ['WWWW MMMM WWWW', 12, 9],
+      ['Щ'.repeat(40), 36, 9], ['🚪'.repeat(18), 20, 6], ['OOOOOOO OOOOOOO OOOOOOO', 16, 5], ['128 1,128/1,128', 11.4, 5.4, true], ['128 1,128/1,128', 36, 8, true],
+    ] as [string, number, number, boolean?][]) {
+      const size = fitText(s, w, h, 5, one);
+      let [lines, at] = [1, 0];
+      for (const word of one ? [s] : s.trim().split(' ')) {
+        if (at && at + EM[' ']! + wide(word) > w / size) [lines, at] = [lines + 1, 0];
+        // 한 줄보다 긴 낱말은 글자에서 넘긴다. 한 줄뿐인 칸에서는 넘기면 잘린 것이다
+        for (const c of (at ? ' ' : '') + word) if (at + EM[c]! > w / size) [lines, at] = [lines + 1, EM[c]!]; else at += EM[c]!;
+      }
+      if (size > 5 || lines * size * 1.2 > h + 1e-6 || (one && lines > 1)) bad.push([s.slice(0, 12), w, h, +size.toFixed(2), lines]);
     }
+    expect(bad).toEqual([]);
   });
   it('인쇄: 쪽을 만들어 인쇄 창을 열고 끝나면 걷는다. 잘못 친 칸은 까닭과 함께 초점을 받는다', () => {
     const print = vi.fn(() => expect(document.querySelectorAll('body > .print-labels .label')).toHaveLength(3));

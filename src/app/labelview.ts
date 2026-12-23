@@ -4,7 +4,7 @@
  * - 이름표: 번호(부품 목록·DXF·CSV·재단 배치와 같다), 몇째/모두(「맞닿는 판과 구멍 맞춤」의 [몇째/모두]와 같다), 이름, 길이 × 폭 × 두께, 재질, 작은 윤곽 그림(DXF와 같은 쪽에서 본 모양), 결의 방향.
  *   결은 재단 배치와 같은 규칙(부품의 긴 쪽)이고, 배치에서 돌려도 되게 한 부품에는 적지 않는다
  * - 용지: 종이, 가로·세로 칸 수, 이름표의 너비·높이, 칸 사이를 넣는다. 종이의 가운데에 놓으므로 왼쪽과 오른쪽, 위와 아래의 여백이 같은 용지에 맞는다. 처음 값은 정해 둔 것이다. 넣은 값은 이 창을 닫을 때까지 남는다
- * - 긴 이름은 자르지 않는다: 칸에 들어갈 때까지 줄을 바꾸고 글자를 줄인다(fitText — 글자 폭을 어림해 셈하므로 넉넉히 잡는다)
+ * - 긴 이름은 자르지 않는다: 칸에 들어갈 때까지 줄을 바꾸고 글자를 줄인다(fitText — 글자 폭은 여러 글꼴에서 잰 위끝으로 셈한다)
  */
 import { h } from './dom';
 import type { SkpDoc } from './doc';
@@ -41,15 +41,32 @@ const typed: Record<'mm' | 'in', Record<Field, string> & { paper: string }> = { 
 /** 처음 값으로(시험) */
 export const resetLabels = (): void => (['mm', 'in'] as const).forEach((u) => Object.assign(typed[u], FIRST[u], { paper: 'a4p' }));
 
-/** 글자의 어림 폭(글자 높이의 배): 한글·한자·전각은 1, 넓은 로마자는 0.8, 나머지는 0.62 */
-const wide = (c: string): number => (/[ᄀ-ᇿ⺀-鿿ꥠ-꥿가-퟿豈-﫿︰-﹏＀-｠￠-￦]|[\u{1f000}-\u{3ffff}]/u.test(c) ? 1 : /[A-ZÄÖÜmwMW@%—…]/.test(c) ? 0.8 : 0.62);
-/** 칸(mm)에 다 들어가는 글자 높이(mm): most에서 줄여 간다. 낱말 가운데서도 줄을 바꾼다 */
-export function fitText(s: string, width: number, height: number, most: number): number {
-  const w = [...s].reduce((n, c) => n + wide(c), 0);
+/** 글자 폭의 위끝(글자 높이의 배): 다섯 언어의 글꼴에서 보통·굵은 글씨로 잰 값보다 작지 않게. 일본어 글꼴은 그리스·키릴 글자도 1이고, 그림글자는 작을수록 넓다 */
+const wide = (c: string): number =>
+  /[\p{Mn}\p{Cf}]/u.test(c) ? 0 : /[\u{1f000}-\u{1ffff}]/u.test(c) ? 1.4 : /[ !()[\]{}|.,:;'Iijlft]/.test(c) ? 0.45 : /[WmŴÆŒæœ™‰]/.test(c) ? 1.15 : /[A-LN-ZÀ-ÅÇ-ÖØ-Þ]/.test(c) ? 0.85 : /[a-z0-9"#$*+\-/<=>?\\^_`~ß-åç-ÿ°·×]/.test(c) ? 0.72 : 1;
+/**
+ * 너비가 room(글자 높이의 배)인 칸에서 몇 줄이 되는지: 낱말은 빈칸에서만 넘기고, 한 줄보다 긴 낱말만 가운데서 나눈다(overflow-wrap: anywhere).
+ * 한글·한자는 글자마다 나뉘니 이보다 줄이 적다. 줄의 끝이나 처음에 못 오는 부호가 있어 나눈 줄에는 한 글자쯤 남는다
+ */
+function linesOf(words: readonly (readonly number[])[], room: number): number {
+  let [lines, at] = [1, 0];
+  for (const w of words) {
+    const all = w.reduce((n, c) => n + c, 0);
+    if (at && at + 0.45 + all <= room) at += 0.45 + all;
+    else {
+      if (at) [lines, at] = [lines + 1, 0];
+      if (all <= room) at = all;
+      else for (const c of w) if (at && at + c > room - 1) [lines, at] = [lines + 1, c]; else at += c;
+    }
+  }
+  return lines;
+}
+/** 칸(mm)에 다 들어가는 글자 높이(mm): most에서 줄여 간다. one이면 줄을 바꾸지 않는 칸(CSS nowrap) */
+export function fitText(s: string, width: number, height: number, most: number, one = false): number {
+  const words = (one ? [s] : s.trim().split(/[ \t\r\n]+/)).map((w) => [...w].map(wide));
   for (let size = Math.min(most, height / 1.2); ; size *= 0.94) {
-    const line = Math.floor(height / (1.2 * size));
-    // 줄마다 끝에 한 글자쯤 남는다
-    if (line === 1 ? w * size <= width : w * size <= line * (width - size)) return size;
+    const room = width / size;
+    if (one ? words[0]!.reduce((n, c) => n + c, 0) <= room : linesOf(words, room) * 1.2 * size <= height + 1e-9) return size;
   }
 }
 const mmText = (v: number): string => `${+v.toFixed(3)}mm`;
@@ -101,8 +118,8 @@ function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
   const [tw, th] = flat ? [0.63 * W, H] : [W, 0.58 * H];
   const box = (cls: string, x: number, y: number, bw: number, bh: number, size: number, ...kids: (Node | string)[]): HTMLElement =>
     h('div', { class: cls, style: `left:${mmText(pad + x)};top:${mmText(pad + y)};width:${mmText(bw)};height:${mmText(bh)};font-size:${mmText(size)}` }, ...kids);
-  const text = (cls: string, y: number, share: number, most: number, s: string): HTMLElement | null => (s ? box(cls, 0, y * th, tw, share * th, fitText(s, tw, share * th, most * th), s) : null);
-  const no = fitText(`${t.no} ${t.nth}`, tw, 0.28 * th, 0.24 * th);
+  const text = (cls: string, y: number, share: number, most: number, s: string, one = false): HTMLElement | null => (s ? box(cls, 0, y * th, tw, share * th, fitText(s, tw, share * th, most * th, one), s) : null);
+  const no = fitText(`${t.no} ${t.nth}`, tw, 0.28 * th, 0.24 * th, true);
   const [fx, fy, fw, fh] = flat ? [tw + 0.03 * W, 0, 0.34 * W, H] : [0, th + 0.03 * H, W, 0.39 * H];
   const grain = t.grain ? Math.min(0.17 * fh, 3.2) : 0;
   const pic = box('label-pic', fx, fy, fw, fh - grain, 1);
@@ -113,7 +130,7 @@ function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
     { class: 'label', style: `width:${mmText(w)};height:${mmText(ht)}` },
     box('label-no', 0, 0, tw, 0.28 * th, no, h('b', {}, t.no), ` ${t.nth}`),
     text('label-name', 0.3, 0.34, 0.16, t.name),
-    text('label-size', 0.66, 0.16, 0.13, t.size),
+    text('label-size', 0.66, 0.16, 0.13, t.size, true),
     text('label-mats', 0.83, 0.17, 0.1, t.mats),
     pic,
     grain ? box('label-grain', fx, fy + fh - grain, fw, grain, 0.8 * grain, `← ${uiText('결')} →`) : null,

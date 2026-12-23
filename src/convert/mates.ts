@@ -124,16 +124,20 @@ export function common(a: Soup, b: Soup, eps: number): { area: number; pts: P2[]
   const [x0, x1] = [Math.max(a.lo[0], b.lo[0]), Math.min(a.hi[0], b.hi[0])];
   const [y0, y1] = [Math.max(a.lo[1], b.lo[1]), Math.min(a.hi[1], b.hi[1])];
   if (x1 - x0 <= eps || y1 - y0 <= eps) return null;
-  // 아래에서 위로 가는 변으로, 아래 끝의 차례로
+  const cuts = [y0, y1];
+  const cut = (y: number): void => void (y > y0 && y < y1 && cuts.push(y));
+  // 아래에서 위로 가는 변으로, 아래 끝의 차례로. 누운 변은 높이만 마디로 남긴다: 턱의 두 끝이 모두 자리 밖이면(좁은 판이 턱을 가로지름) 다른 변은 그 높이를 말하지 않는다
   const segs = [a, b].map((l): Edge[] =>
     l
       .span(y0, y1)
       .map((i): Edge => (l.s[4 * i + 1]! < l.s[4 * i + 3]! ? [l.s[4 * i]!, l.s[4 * i + 1]!, l.s[4 * i + 2]!, l.s[4 * i + 3]!] : [l.s[4 * i + 2]!, l.s[4 * i + 3]!, l.s[4 * i]!, l.s[4 * i + 1]!]))
-      .filter((e) => Math.min(e[0], e[2]) <= x1 && e[1] !== e[3])
+      .filter((e) => {
+        if (Math.min(e[0], e[2]) > x1) return false;
+        if (e[1] === e[3] && Math.max(e[0], e[2]) >= x0) cut(e[1]);
+        return e[1] !== e[3];
+      })
       .sort((p, q) => p[1] - q[1]),
   ) as [Edge[], Edge[]];
-  const cuts = [y0, y1];
-  const cut = (y: number): void => void (y > y0 && y < y1 && cuts.push(y));
   // 서로 만나는 높이: 아래에서 위로 훑으며 함께 살아 있는 변끼리만
   const live: [Edge[], Edge[]] = [[], []];
   for (let i = 0, j = 0; i < segs[0].length || j < segs[1].length; ) {
@@ -525,7 +529,9 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number): PlateJoin |
     lo < -tol && [mid, ...pts.slice(0, 8).map((q): V3 => [(q[0] + mid[0]) / 2, (q[1] + mid[1]) / 2, (q[2] + mid[2]) / 2])].some((q) => [0.25, 0.75].every((t) => [A, B].every((x) => x.solid(scaled(q, [t * lo, n])))));
   const touch = seats.filter(({ s }) => s.lo >= -tol && s.hi <= tol).sort((x, y) => y.s.area - x.s.area);
   const bites = seats.filter(bitten).sort((x, y) => y.s.area - x.s.area);
-  const apart = seats.filter(({ s }) => s.hi > tol).sort((x, y) => x.s.hi - y.s.hi || y.s.area - x.s.area);
+  // 떨어진 거리가 0.01 mm 안에서 같으면 넓은 쪽(놓은 자세의 자릿수 오차로 뒤바뀌지 않게)
+  const far = (v: number): number => Math.round(100 * mm * v);
+  const apart = seats.filter(({ s }) => s.hi > tol).sort((x, y) => far(x.s.hi) - far(y.s.hi) || y.s.area - x.s.area);
   const main = touch[0] ?? bites[0] ?? apart[0];
   if (!main) return null;
   const use = touch.length || bites.length ? [...touch, ...bites] : apart;

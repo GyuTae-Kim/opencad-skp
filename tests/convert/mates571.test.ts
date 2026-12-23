@@ -242,6 +242,15 @@ describe('571차: 셈의 조각', () => {
     }
     expect(met).toBeGreaterThan(2);
   });
+  it('턱이 진 면을 좁은 띠가 가로지르면 턱까지만 덮는다(턱의 두 끝이 모두 띠 밖)', () => {
+    const soup = (l: P2[], turn: boolean): Soup => new Soup(Float64Array.from(l.flatMap((p, k) => [p, l[(k + 1) % l.length]!].flatMap(([x, y]) => (turn ? [y, x] : [x, y])))));
+    const strip = (x: number, y: number, w: number, h: number): P2[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+    // 걸레받이 자리를 따낸 옆판: 오른쪽 위(500..560 × 100..720)가 빈다. 빗은 이가 셋
+    const step: P2[] = [[0, 0], [560, 0], [560, 100], [500, 100], [500, 720], [0, 720]];
+    const comb: P2[] = [[0, 0], [90, 0], [90, 50], [20, 50], [20, 80], [90, 80], [90, 130], [20, 130], [20, 160], [90, 160], [90, 200], [0, 200]];
+    for (const turn of [false, true])
+      expect([[step, strip(510, 20, 18, 300)], [step, strip(510, 90, 18, 300)], [comb, strip(40, -10, 12, 220)]].map(([a, b]) => common(soup(a!, turn), soup(b!, turn), 1e-6)?.area ?? 0)).toEqual([18 * 80, 18 * 10, 12 * 140]);
+  });
   it('겹치는 상자의 짝을 하나도 빠뜨리지 않는다', () => {
     const boxes = Float64Array.from(Array.from({ length: 60 }, () => { const p = [0, 1, 2].map(() => Math.floor(30 * roll())); return [...p, ...p.map((v) => v + Math.floor(9 * roll()))]; }).flat());
     const want: string[] = [], got: string[] = [];
