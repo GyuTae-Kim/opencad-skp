@@ -262,6 +262,14 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['`폭 ${w}, 두께 ${t}, 깊이 ${d}`', 'dict'],
     ['`두께 ${t}, 깊이 ${d}`', 'dict'],
     ['곳(${n(wide)} × ${n(thick)} ${unit}): 겹침', 'dict'],
+    // 576차: 서로 파여 물린 자리의 폭과 깊이, 여유(틀 열쇠)
+    ['`폭 ${w}~${w1}, 깊이 ${d}~${d1}`', 'dict'],
+    ['한쪽이 겹친 손가락 ${fmtCount(g.length)}개(${wideDeep(g)} ${unit}): 겹침 ${past!} ${unit}, 여유', 'dict'],
+    ['${left} ${unit} 남음, 여유 ${spare}', 'dict'],
+    ['${left} ${unit} 남음`;', 'dict'],
+    ['어깨까지 ${left}, 벽까지 ${wall}, 바닥까지', 'dict'],
+    ['${unit}): 벽까지 ${wall}, 바닥까지', 'dict'],
+    ['한쪽이 겹친 자리 ${fmtCount(g.length)}곳(${wideDeep(g)} ${unit}): 겹침 ${past!} ${unit}, 여유', 'dict'],
   ],
   'app/labelview.ts': [
     ["r.mats.map(plain).join(' / ')", 'file'],
@@ -417,7 +425,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 573차 뾰족한 끝·접시 자리·V홈 등과 장부의 여유: 사전 +13
     // 574차 옆면 재질의 변과 CSV 칸, 엣지의 도면층: 사전 +4 · 파일 글 +1
     // 575차 마감 크기와 재단 크기, 배치 CSV의 엣지 칸과 배치 DXF의 이름, 붙는 변의 엣지: 사전 +4 · 수 +1 · 파일 글 +1
-    expect(counts).toEqual({ dict: 128, same: 34, num: 25, file: 29, code: 22 });
+    // 576차 서로 파여 물린 자리의 폭·깊이·여유: 사전 +7
+    expect(counts).toEqual({ dict: 135, same: 34, num: 25, file: 29, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");
