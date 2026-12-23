@@ -9,9 +9,11 @@
  *   원으로 볼지는 둥근 구멍·두 끝이 둥근 홈(bores.ts)과 같은 규칙(traced·guessRounds)이고, 길이는 트인 끝에서 반원의 끝까지다. 두 쪽이 트인 것만 본다(맞은편까지 뚫렸거나 두 끝이 막힌 것은 joins.ts가 본다).
  * - 570차: 바닥이 둥근 홈(둥근 날로 판 것): 반원 기둥이 홈이 난 변의 맞은편인 것. 끝에서 끝까지 가면 바닥의 테두리가 없으므로 트인 끝의 모양으로 본다. 깊이는 반원의 가장 깊은 데까지다.
  *   상자 하나가 아닌 것(단이 진 홈, 모퉁이를 돌아 이어진 홈, 바닥에 구멍이 더 난 홈, 한쪽만 둥글고 두 끝이 막힌 홈)은 joins.ts가 저마다 옆면에서 판 것으로 나눈다.
- * - 넣지 않은 것(V자·주먹장·T홈, 비스듬한 끝으로 트인 홈, 휜 변의 홈, 나누는 법이 여럿인 것)은 부르는 쪽이 「있다」고만 적는다: used에 그 면이 없다.
+ * - 573차: V홈·주먹장 홈·T홈은 단면이 끝에서 끝까지 고른 것만(sectionOf — carves.ts). 폭은 입구의 폭이고 바닥이나 속의 폭을 함께 둔다.
+ * - 넣지 않은 것(한쪽으로 기운 V자 홈, 비스듬한 끝으로 트인 홈, 휜 변의 홈, 나누는 법이 여럿인 것)은 부르는 쪽이 「있다」고만 적는다: used에 그 면이 없다.
  */
 import { type Bore, eachEdge, partAt } from './bores';
+import { type Form, sectionOf, type Shape } from './carves';
 import type { P2 } from './dxf';
 import { along, axesOf, cornersOf, facing, halfOf, joinedOf, type Mouth, type SlotAsk } from './joins';
 import { areaOf, cached, edgeKey, type Faces, type Fit, fitCurve, guessRounds, type Net, push, rings, type Tols, traced } from './outline';
@@ -38,7 +40,13 @@ export interface Slot {
   tip?: 0 | 1;
   /** 570차: 다른 홈·구멍과 이어진 것(joins.ts) — 깊이는 옆면에서 잰다 */
   joined?: true;
+  /** 573차: V홈·주먹장 홈·T홈이면 그 단면. lo·hi는 입구의 것이고, foot은 바닥(T홈은 속)의 폭, neck은 T홈의 목의 깊이다 */
+  form?: Form;
+  foot?: number;
+  neck?: number;
 }
+/** 573차: 홈의 단면(네모난 홈이면 null) */
+export const shapeOf = ({ form, foot = 0, neck }: Pick<Slot, 'form' | 'foot' | 'neck'>): Shape | null => (form ? { form, foot, ...(neck === undefined ? {} : { neck }) } : null);
 
 /** 상자의 여섯 쪽: 윤곽의 도는 차례로 옆 넷(입구의 변 · 다음 끝 · 안쪽 · 앞 끝), 아래, 위 */
 const LOW = 4;
@@ -76,7 +84,9 @@ export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<
         } else ok = false;
       });
     const slot = ok && mouth.length ? boxOf(faces, net, [...body], mouth, ask, xy, tols) : null;
-    const got = slot ? { slots: [slot], bores: [] } : ok && mouth.length ? joinedOf(faces, net, [...body], mouth, ask, xy, tols) : null;
+    const tied = slot || !ok || !mouth.length ? null : joinedOf(faces, net, [...body], mouth, ask, xy, tols);
+    const shaped = slot ?? (tied || !ok ? null : carvedOf(faces, net, body, mouth, ask, xy));
+    const got = shaped ? { slots: [shaped], bores: [] } : tied;
     if (!got) {
       if (mouth.length) reaching = true;
       else within = true;
@@ -87,6 +97,18 @@ export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<
     for (const f of body) out.add(f);
   }
   return { slots, bores, used: out, hidden: within && !reaching };
+}
+
+/** 573차: 모은 면이 옆면의 한 토막에서 깎은, 단면이 고른 홈 하나를 이루나 */
+function carvedOf(faces: Faces, net: Net, body: ReadonlySet<number>, mouth: readonly Mouth[], { outline, high, level }: SlotAsk, xy: (i: number) => P2): Slot | null {
+  for (const part of new Set(mouth.map((m) => m[2]))) {
+    const axes = axesOf(outline[part]!);
+    const got = sectionOf(faces, net, body, (v) => [...along(axes, xy(v)), high(net.weld.p[v]!)], level);
+    if (!got) continue;
+    const { s, open, mid, wide, deep, form, foot, neck } = got;
+    return { ...cornersOf(axes, [s[0], 0, s[1], deep], 0), lo: mid - wide / 2, hi: mid + wide / 2, part, open, through: false, form, foot, ...(neck === undefined ? {} : { neck }) };
+  }
+  return null;
 }
 
 /** 569차: 상자의 둥근 쪽. 바닥(floor)에서 본 반원의 가운데(along: 그 쪽으로 간 자리, z: 높이)와 반지름, 그 쪽이 자리가 커지는 쪽인가(dir) */
@@ -224,7 +246,8 @@ function boxOf(faces: Faces, net: Net, body: readonly number[], mouth: readonly 
   // 바닥이 둥근 홈(570차): 둥근 쪽이 홈이 난 변의 맞은편이다. 한쪽 끝만 둥근 것(569차)은 이웃한 두 쪽이 트인 것이고, 그 밖의 것은 겹마다 보는 쪽(joins.ts)이 본다
   const under = !!end && (free.length === 3 || (free.length === 1 && (end.k + 2) % 4 === free[0]));
   if (end && !under && (free.length !== 2 || through)) return null;
-  // 한쪽 끝이 둥글면 그 둥근 모양이 보이는 변의 홈이다
-  const k = end && !under ? (end.floor + 2) % 4 : facing(outline, open, [s1 - s0, d1 - d0], level);
+  // 한쪽 끝이 둥글면 그 둥근 모양이 보이는 변의 홈이다. 573차: 바닥의 테두리를 잇지 못해 트인 쪽의 줄에서 둥근 모양을 찾았으면 그 쪽이 홈이 난 변이다(전에는 맞은편을 봐서 셈이 멈췄다)
+  const front = end && (open[(end.floor + 2) % 4] === undefined ? end.floor : (end.floor + 2) % 4);
+  const k = front !== null && !under ? front : facing(outline, open, [s1 - s0, d1 - d0], level);
   return { ...cornersOf(axes, [s0, d0, s1, d1], k), lo: z0, hi: z1, part: open[k]!, open: [open[(k + 3) % 4] !== undefined, open[(k + 1) % 4] !== undefined], through, ...(end ? { round: under ? ('floor' as const) : ('end' as const) } : {}) };
 }

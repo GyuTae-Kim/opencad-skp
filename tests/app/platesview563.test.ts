@@ -18,12 +18,13 @@ import { plainText } from '../../src/app/filetext';
 import { installLocalization, mixText } from '../../src/app/i18n';
 import { nestCsv, NestView, sheetSvg } from '../../src/app/nestview';
 import { NEST_KEY } from '../../src/app/neststore';
-import { boreTexts, plateDetails, platesCsv, slotTexts, type PlatesView } from '../../src/app/platesview';
-import type { PlateBore, PlateRow, PlateSlot } from '../../src/app/protocol';
+import { boreTexts, carveTexts, plateDetails, platesCsv, slotTexts, type PlatesView } from '../../src/app/platesview';
+import type { PlateBore, PlateCarve, PlateRow, PlateSlot } from '../../src/app/protocol';
 import { nodeDefinition } from '../../src/app/tree';
 import { DEFAULT_UNITS } from '../../src/app/units';
 import { readDxf } from '../dxfread';
 import { drilled, scene } from '../mateents';
+import { carving, drill, sunk, vee } from '../carveents';
 import { board, carved, domino, halfslot, join, rect } from '../plateents';
 import { vffOf, type Ents, type Model } from '../twowriters';
 
@@ -533,14 +534,14 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     expect(texts[1]!.replace(/\r/g, '')).toMatch(/\n  2\nHALFROUND_5_W8\n 70\n0\n 62\n94\n/);
   });
   it('567차 끝이 둥근 홈과 판 속에 가려진 홈: 목록의 세부와 안내, CSV의 끝 칸, DXF의 도면층', async () => {
-    const defs = [['도미노 판', domino([500, 300, 18], 250, 9, 28, 8, 20)], ['막힌 T홈 판', carved([400, 300, 18], [[100, 100, 10, 300, 110, 18], [100, 95, 6, 300, 115, 10]])]] as const;
+    const defs = [['도미노 판', domino([500, 300, 18], 250, 9, 28, 8, 20)], ['막힌 ㄱ자 홈 판', carved([400, 300, 18], [[100, 100, 10, 300, 110, 18], [100, 95, 6, 300, 110, 10]])]] as const;
     await open(vffOf({ options: CABINET.options, defs: defs.map(([name, ents]) => ({ name, kind: 'component', ents })), root: { insts: defs.map((_, def) => ({ kind: 'component', def, m: T(0, 0, 100 * def) })) } }), '도미노.skp');
     a.plates();
     await until(() => !!view(), '조각을 받는 중');
     await found();
     expect(rows().sort()).toEqual([
       '1 | 도미노 판 | 1개 | 500 × 300 × 18 mm · 아래쪽 변 끝이 둥근 홈 1개: 길이 28, 폭 8, 깊이 20, 앞면에서 홈까지 5, 왼쪽 끝에서 홈까지 236 mm',
-      '2 | 막힌 T홈 판 | 1개 | 400 × 300 × 18 mm · 홈 깊이 12 mm · 판 속에 가려진 홈이 있음(윤곽에 없음)',
+      '2 | 막힌 ㄱ자 홈 판 | 1개 | 400 × 300 × 18 mm · 홈 깊이 12 mm · 판 속에 가려진 홈이 있음(윤곽에 없음)',
     ]);
     // 네모난 홈이 없으니 SLOT의 안내는 없다(뒤의 묶음은 571차의 붙는 자리 — 두 판이 떨어져 있어 끝 구멍만 나온다)
     expect([...$('.cmp-list')!.querySelectorAll(':scope > .hint')].map((x) => x.textContent!.match(/^.{9}|도면층 [A-Z]+/g))).toEqual([['줄을 누르면 3D'], ['끝이 둥근 홈(도', '도면층 OBLONG']]);
@@ -551,6 +552,25 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     expect(texts[0]).toContain(',"","아래쪽 변 끝이 둥근 홈 1개: 길이 28, 폭 8, 깊이 20, 앞면에서 홈까지 5, 왼쪽 끝에서 홈까지 236 mm"\r\n');
     expect(texts[0]).toContain(',"판 속에 가려진 홈이 있음(윤곽에 없음)",""\r\n');
     expect(readDxf(texts[1]!).layers.filter((l) => /_/.test(l)).sort()).toEqual(['OBLONG_5_W8', 'POCKET_12']);
+  });
+  it('573차 끝이 뾰족한 구멍·접시 자리·V홈: 목록의 세부와 안내, CSV의 끝 칸, DXF의 도면층', async () => {
+    const both = carving([500, 300, 18], [{ on: 'top', at: [100, 120], prof: drill(5, 6, 118) }, { on: 'top', at: [200, 120], prof: sunk(8, 4, 90, 18), through: true }, { on: 'y-', at: [100, 9], prof: drill(4, 30, 118) }], [{ on: 'y+', along: 'u', s: [0, 500], prof: vee(9, 8, 0, 4) }]);
+    await open(vffOf(scene([['깎은 판', both, [0, 0, 0]], ['민판', box(400, 200, 18), [0, 0, 100]]])), '깎은판.skp');
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    const said = ['끝이 뾰족한 구멍 1개: 지름 10, 깊이 6(곧은 데까지, 뾰족한 끝까지는 9, 끝의 각 118°) mm · 접시 자리 1개: 입구 지름 16, 구멍 지름 8, 깊이 4 mm, 각 90°', '아래쪽 변 구멍 1개: 지름 8, 깊이 30(곧은 데까지, 뾰족한 끝까지는 32.4, 끝의 각 118°), 앞면에서 9, 왼쪽 끝에서 100 mm', '위쪽 변 홈 1개: 끝에서 끝까지, 폭 8(V홈, 각 90°), 깊이 4, 앞면에서 홈까지 5 mm'];
+    expect(rows()).toEqual([`1 | 깎은 판 | 1개 | 500 × 300 × 18 mm · 구멍 1개 · ${said.join(' · ')}`, '2 | 민판 | 1개 | 400 × 200 × 18 mm']);
+    const hints = [...$('.cmp-list')!.querySelectorAll(':scope > .hint')].map((x) => x.textContent!);
+    expect(['끝이 뾰족한 구멍은 드릴의 곧은 데까지의', '접시 자리는 입구의 원을 DXF 도면층 SINK에', 'V홈·주먹장 홈·T홈의 폭은 입구의 폭입니다.'].map((s) => hints.filter((x) => x.startsWith(s)).length)).toEqual([1, 1, 1]);
+    saved.length = 0;
+    btn('CSV 받기').click();
+    btn('DXF 저장').click();
+    const texts = await Promise.all(saved.map(async ([, b]) => new TextDecoder().decode(await b.arrayBuffer())));
+    const lines = texts[0]!.split('\r\n');
+    expect(lines[0]!.split(',').slice(-4)).toEqual(['"비고"', '"옆면 구멍"', '"옆면 홈"', '"넓은 면 가공"']);
+    expect([lines[1]!.endsWith(`,"${said[1]}","${said[2]}","${said[0]}"`), lines[2]!.endsWith(',"","","",""')]).toEqual([true, true]);
+    expect(readDxf(texts[1]!).layers.filter((l) => /_/.test(l)).sort()).toEqual(['DRILL_6_TIP_9', 'SIDE_9', 'SINK_4_A90', 'SLOTVEE_5_W8']);
   });
   it('568차 속이 막힌 빈 데: 세부와 CSV의 비고, 판이 아닌 것의 줄과 안내, DXF에는 바깥만', async () => {
     const turned = (w: number, d: number, h: number): Ents => {
@@ -1362,6 +1382,59 @@ describe('564차 옆면 구멍의 글 — 네 언어', () => {
       expect(said).toHaveLength(30);
       expect(said.filter((x) => /[가-힣]/.test(x))).toEqual([]);
       expect(said[6]).toBe(first);
+    } finally {
+      dispose?.();
+      root.remove();
+      history.replaceState(null, '', was);
+    }
+  });
+});
+
+describe('573차 넓은 면 가공의 글', () => {
+  const ALL: PlateCarve[] = [
+    { kind: 'tip', d: 10, depth: 6, tip: 9.004, angle: 118 }, { kind: 'tip', d: 10, depth: 6, tip: 9.01, angle: 118 }, { kind: 'tip', back: true, d: 10, depth: 6, tip: 9, angle: 118 }, { kind: 'tip', d: 6, depth: 0, tip: 3, angle: 90 },
+    { kind: 'sink', d: 16, hole: 8, depth: 4, angle: 90 }, { kind: 'sink', d: 16, hole: 8, from: 3, depth: 7, angle: 90 },
+    { kind: 'groove', len: 300, wide: 10, depth: 5, shape: { form: 'vee', foot: 0, angle: 90 } }, { kind: 'groove', len: 300, wide: 10, depth: 5, shape: { form: 'vee', foot: 4, angle: 62 } },
+    { kind: 'groove', len: 300, wide: 12, depth: 8, shape: { form: 'dove', foot: 20 } }, { kind: 'groove', len: 300, wide: 10, depth: 10, shape: { form: 'tee', foot: 20, neck: 5 } },
+  ];
+  const n = (v: number): string => String(+v.toFixed(1));
+  it('크기와 난 면이 같은 것끼리 한 마디로, 곧은 데까지와 뾰족한 끝까지를 갈라 적는다', () => {
+    expect(carveTexts(ALL, n, 'mm').map(plainText)).toEqual([
+      '끝이 뾰족한 구멍 2개: 지름 10, 깊이 6(곧은 데까지, 뾰족한 끝까지는 9, 끝의 각 118°) mm',
+      '끝이 뾰족한 구멍 1개: 지름 10, 깊이 6(곧은 데까지, 뾰족한 끝까지는 9, 끝의 각 118°) mm(뒷면)',
+      '끝이 뾰족한 구멍 1개: 지름 6, 깊이 3(곧은 데 없이 뾰족한 끝까지, 끝의 각 90°) mm',
+      '접시 자리 1개: 입구 지름 16, 구멍 지름 8, 깊이 4 mm, 각 90°',
+      '접시 자리 1개: 입구 지름 16, 구멍 지름 8, 깊이 7(3부터) mm, 각 90°',
+      '넓은 면 홈 1개: 길이 300, 폭 10(V홈, 각 90°), 깊이 5 mm',
+      '넓은 면 홈 1개: 길이 300, 폭 10(V홈, 바닥의 폭 4, 각 62°), 깊이 5 mm',
+      '넓은 면 홈 1개: 길이 300, 폭 12(주먹장 홈, 바닥의 폭 20), 깊이 8 mm',
+      '넓은 면 홈 1개: 길이 300, 폭 10(T홈, 속의 폭 20, 속은 깊이 5부터), 깊이 10 mm',
+    ]);
+    const r: PlateRow = { names: ['가'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [], tilt: true };
+    // 읽지 못한 것이 함께 있으면 그 밖에 더 있다는 말로, 여섯 갈래가 넘으면 줄인다
+    expect(plateDetails(r, DEFAULT_UNITS).map(plainText).slice(-1)).toEqual(['넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)']);
+    expect(plateDetails({ ...r, carves: ALL }, DEFAULT_UNITS).map(plainText).slice(-2)).toEqual(['넓은 면 가공 3갈래 더', '그 밖에 넓은 면에 비스듬히 깎인 데가 더 있음(윤곽에 없음)']);
+    // CSV는 줄이지 않고, 자릿수가 더 촘촘해 9.004와 9.01도 갈린다
+    expect(platesCsv({ rows: [{ ...r, carves: ALL }] }, DEFAULT_UNITS, 'ko').split('\r\n')[1]!.split(' · ')).toHaveLength(10);
+  });
+  it.each([
+    ['en', 'Holes with a pointed end: 2 – diameter 10, depth 6 (to the shoulder; 9 to the point, point angle 118°) mm'],
+    ['de', 'Bohrungen mit spitzem Ende: 2 – Durchmesser 10, Tiefe 6 (bis zur Schulter; bis zur Spitze 9, Spitzenwinkel 118°) mm'],
+    ['ja', '先のとがった穴 2個: 直径 10、深さ 6（まっすぐな部分まで、先端まで 9、先端角 118°） mm'],
+    ['zh-CN', '尖底孔 2 个：直径 10，深 6（至直壁末端，至尖端 9，尖角 118°） mm'],
+  ])('네 언어 %s: 한국어가 남지 않는다', async (code, first) => {
+    const was = location.pathname + location.search;
+    const root = document.body.appendChild(document.createElement('div'));
+    let dispose: (() => void) | undefined;
+    try {
+      history.replaceState(null, '', `/opencad-skp/${code}/`);
+      dispose = await installLocalization(root);
+      const said = carveTexts(ALL, n, 'mm').map(mixText);
+      expect([said[0], said.filter((x) => /[가-힣]/.test(x))]).toEqual([first, []]);
+      const bore: PlateBore = { side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30, tip: { depth: 32.4, angle: 118 }, sink: { d: 16, angle: 90 } };
+      const slot: PlateSlot = { side: 0, edge: 300, at: 40, len: 60, wide: 10, depth: 30, z: 4 };
+      const more = [...boreTexts({ size: [500, 300, 18] }, [bore, { ...bore, joined: true }], n, 'mm'), ...slotTexts({ size: [500, 300, 18] }, ALL.slice(6).map((x) => ({ ...slot, shape: x.shape! })), n, 'mm')].map(mixText);
+      expect([more.length, more.filter((x) => /[가-힣]/.test(x))]).toEqual([6, []]);
     } finally {
       dispose?.();
       root.remove();

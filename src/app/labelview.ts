@@ -70,12 +70,12 @@ export function fitText(s: string, width: number, height: number, most: number, 
   }
 }
 const mmText = (v: number): string => `${+v.toFixed(3)}mm`;
-/** 앞에서 보이는 윤곽·구멍·홈의 길(파일 단위, 왼쪽 아래가 0, 0 — y는 위로) */
+/** 앞에서 보이는 윤곽·구멍·홈(573차: 접시 자리와 V홈 등의 입구도)의 길(파일 단위, 왼쪽 아래가 0, 0 — y는 위로) */
 function outlinePath(loops: readonly PlateLoop[]): string {
   const n = (v: number): string => String(+v.toFixed(3));
   const at = ([x, y]: readonly [number, number]): string => `${n(x)} ${n(-y)}`;
   return loops
-    .filter((l) => /^(OUTLINE$|HOLES$|POCKET)/.test(l.layer))
+    .filter((l) => /^(OUTLINE$|HOLES$|POCKET|DRILL|SINK|VEE|DOVETAIL|TSLOT)/.test(l.layer))
     .flatMap((l) =>
       l.segs.map((s) => {
         if (s.kind === 'line') return `M${at(s.a)}L${at(s.b)}`;
