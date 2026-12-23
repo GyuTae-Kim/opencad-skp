@@ -94,6 +94,22 @@ describe('565차 재단 배치 — 손으로 답을 아는 꼴', () => {
     expect(plan.share).toBeCloseTo((4 * 500 * 247) / (520 * 1020), 9);
     expect(nest(strips, board(519, 1020, 4, 10)).left).toEqual([{ row: 0, count: 4, why: 'grain' }]);
   });
+  it('돌려도 되게 했다고 장수가 늘지 않는다', () => {
+    // 고르는 법이 어림이라, 돌리는 배치만 해 보면 47장이 50장이 되던 꼴(리드 검토)
+    const sizes: [number, number, number][] = [[1320, 800, 12], [1610, 780, 12], [740, 290, 7], [1510, 720, 11], [2170, 970, 12], [2130, 320, 9], [1090, 980, 10]];
+    const rows = sizes.map(([l, w, n]) => row(l, w, n));
+    const [kept, free] = [false, true].map((turn) => nest(rows, board(2440, 1220, 4, 10, turn)));
+    check(rows, kept!);
+    check(rows, free!);
+    expect(kept!.left).toEqual([]);
+    expect(free!.sheets).toBeLessThanOrEqual(kept!.sheets);
+    // 돌려야만 드는 것(폭이 원판보다 좁은 쪽으로만 드는 것)이 섞여도 모두 앉히고 돌렸다고 적는다
+    const tall = [row(1100, 300, 3), row(600, 400, 5)];
+    const p = nest(tall, board(1000, 1220, 4, 10, true));
+    check(tall, p);
+    expect(p.left).toEqual([]);
+    expect(p.groups[0]!.sheets.flatMap((x) => x.pieces.filter((y) => y.row === 0).map((y) => [y.turned, y.dx, y.dy]))).toEqual([[true, 300, 1100], [true, 300, 1100], [true, 300, 1100]]);
+  });
   it('결을 지키면 돌리지 않고, 돌려도 되면 돌려 앉힌다. 어느 쪽으로도 들지 않는 것은 까닭과 함께 남긴다', () => {
     const rows = [row(1200, 300, 2), row(900, 600), row(1400, 100, 3)];
     const keep = nest(rows, board(1000, 1300, 4));
