@@ -3516,14 +3516,37 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   opacity: 1;
 }
 
-/* 566차 묶음마다 다른 원판 */
-.nest-own {
+/* 566차 묶음마다 다른 원판, 568차 부품마다 90° 돌리기 */
+.nest-own,
+.nest-turns {
   margin: 4px 2px;
 }
 
-.nest-own > summary {
+.nest-own > summary,
+.nest-turns > summary {
   padding-block: 4px;
   cursor: pointer;
+}
+
+/* 고르기는 글이 잘리지 않는 폭으로, 자리가 모자라면(독일어) 아랫줄로 */
+.nest-turn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 6px 2px 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.nest-turn > span {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.nest-turn > .nest-input {
+  width: auto;
+  max-width: 100%;
 }
 
 .nest-lot {
@@ -3616,7 +3639,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
     font-size: 16px;
   }
 
-  .nest-own > summary {
+  .nest-own > summary,
+  .nest-turns > summary {
     padding-block: 13px;
   }
 }

@@ -73,7 +73,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
   /**
    * 561차: 그림 저장 창의 「축척」·「종이」(printscale.ts) — change는 그 창의 칸과 알림 글만 다시 셈하고 초점·카메라·문서를 바꾸지 않는다
    * (거듭 와도 마지막 것만 남음, 인쇄는 단추로). 아래가 듣는 몸이 그것뿐인지 본다
-   * 566차: 재단 배치 묶음의 「90° 돌리기」(nestview.ts) — change는 고른 값을 적고 접는 머리의 고친 수만 다시 적는다(배치는 단추로)
+   * 566차: 재단 배치 묶음의 「90° 돌리기」(nestview.ts) — change는 고른 값을 적고 접는 머리의 고친 수만 다시 적는다(배치는 단추로). 568차: 부품마다의 「90° 돌리기」도 같다
    */
   const SELECTS = ['printscale.ts', 'nestview.ts'];
   it('(마)·(라) 닫힌 select 0(3.2.2로 판정한 둘 밖), 목록 이동(listKeys)은 초점만 옮기고 누르지 않는다, 장면 탭·패널 탭은 손으로 고르기(APG)', () => {
@@ -85,6 +85,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
     const paper = read('src/app/printscale.ts');
     for (const k of ['scale', 'paper']) c.see(`printscale.ts: ${k}의 change가 고른 값 적기·refresh 밖의 일을 함`, new RegExp(`\\b${k}\\.addEventListener\\('change', \\(\\) => \\{\\n\\s*choice\\.${k} = ${k}\\.value;\\n\\s*this\\.refresh\\(\\);\\n\\s*\\}\\);`).test(paper));
     c.see('nestview.ts: turn의 change가 고른 값 적기·고친 수 밖의 일을 함', /turn\.addEventListener\('change', \(\) => \{\n\s*o\.turn = turn\.value as OwnBoard\['turn'\];\n\s*count\(\);\n\s*\}\);/.test(read('src/app/nestview.ts')));
+    c.see('nestview.ts: 부품마다의 pick의 change가 고른 값 적기·고친 수 밖의 일을 함', /pick\.addEventListener\('change', \(\) => \{\n\s*if \(pick\.value\) turns\.set\(keys\[k\]!, pick\.value as '1' \| '0'\);\n\s*else turns\.delete\(keys\[k\]!\);\n\s*count\(\);\n\s*\}\);/.test(read('src/app/nestview.ts')));
     c.see('index.html: select 칸', !/<select[\s>]/i.test(read('index.html')));
     const kbd = read('src/app/kbd.ts');
     const list = kbd.slice(kbd.indexOf('export function listKeys('), kbd.indexOf('export function toolbarKeys('));

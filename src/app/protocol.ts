@@ -152,8 +152,8 @@ export interface PlateAsk {
   /** 원처럼 그려진 다각형을 원·호로 */
   guess: boolean;
 }
-/** 563차: 판이 아닌 까닭: 휜 면, 비스듬한 면(두께가 고르지 않음), 막대·덩어리, 속이 비었거나 꺾인 모양, 닫힌 입체가 아님 */
-export type PlateWhy = 'curved' | 'sloped' | 'block' | 'hollow' | 'open';
+/** 563차: 판이 아닌 까닭: 휜 면, 비스듬한 면(두께가 고르지 않음), 막대·덩어리, 속이 비었거나 꺾인 모양, 닫힌 입체가 아님, 속이 막힌 빈 데의 벽(568차 — 부품이 아니라 바깥 덩이의 일부) */
+export type PlateWhy = 'curved' | 'sloped' | 'block' | 'hollow' | 'open' | 'void';
 /** 564차: 나무 노드의 일부인 부품(한 그룹 안의 떨어진 덩이, 그룹에 넣지 않은 것은 노드 -1). tris: 그물 차례·첫 삼각형·삼각형 수를 이어 적은 것 */
 export interface PlateBit {
   node: number;
@@ -221,6 +221,8 @@ export interface PlateRow {
   slope?: boolean;
   /** 567차: 넓은 면에 비스듬히 깎인 데가 있다(V홈, 관통 구멍의 접시 자리 — 윤곽에 없다) */
   tilt?: boolean;
+  /** 568차: 속이 막힌 빈 데가 있다(크기는 바깥, 윤곽에 없다) */
+  cavity?: boolean;
   /** 거울로만 맞는 줄(0부터) */
   twin?: number;
 }

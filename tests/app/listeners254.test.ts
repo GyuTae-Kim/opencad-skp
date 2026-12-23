@@ -516,7 +516,7 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   // 563차 판 부품 탭: 단추 하나(도우미)·라디오와 체크 change·목록 줄 click(탭을 다시 그리면 칸째 바뀜)
   'app/platesview.ts': { slices: [], rest: { row: 'C11', parts: { C: 3 } } },
   // 565차 재단 배치: 칸 input·체크 change·취소 click·저장 단추 click·폼 submit(탭을 다시 그리면 칸째 바뀜), 567차 「처음 값으로」 click
-  'app/nestview.ts': { slices: [], rest: { row: 'C11', parts: { C: 8 } } },
+  'app/nestview.ts': { slices: [], rest: { row: 'C11', parts: { C: 10 } } },
   // 561차 그림 저장 창의 「인쇄 크기」: 축척·종이 change, 직접 넣기 input, 「들어가는 축척으로」 click(창을 닫으면 상자째 떼어짐)
   'app/printscale.ts': { slices: [], rest: { row: 'C2', parts: { C: 4 } } },
   'app/exporter.ts': {
@@ -636,7 +636,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 565차 재단 배치: 셈 밖 +5(C11)
     // 566차 묶음마다 다른 원판: 셈 밖 +2(C11 — 접는 머리·돌리기 고르기)
     // 567차 재단 배치의 「처음 값으로」: 셈 밖 +1(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 112, 218]);
+    // 568차 부품마다 90° 돌리기: 셈 밖 +2(C11 — 접는 머리·고르기)
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 114, 220]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

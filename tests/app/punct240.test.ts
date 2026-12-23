@@ -199,6 +199,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 566차: 묶음의 이름(두께·재질), 접는 머리의 고친 수, DXF 원판 글의 크기
     ['return joinMixed([[`두께 ${this.len(g.thick)} ', 'dict'],
     ['head.textContent = n ? `묶음마다 다른 원판 · ${', 'dict'],
+    // 568차: 부품마다 90° 돌리기의 고친 수
+    ['head.textContent = n ? `부품마다 90° 돌리기 · ${', 'dict'],
     ["...mixNodes(joinMixed(parts, ', '))),", 'file'],
     ["`뒤집어 놓은 부품: ${over.join(', ')}`", 'num'],
     ['...g.mats.map(plain), ...(plan.own ? [`${mm(g.board.length)}', 'file'],
@@ -325,7 +327,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 565차 재단 배치의 CSV 칸·묶음 이름, 부품과 재질 잇기, 뒤집은 번호: 사전 +2 · 파일 글 +2 · 수 +1
     // 566차 옆면 홈의 글과 CSV 칸, 재단 묶음의 이름과 고친 수: 사전 +5 · 수 +1
     // 567차 끝이 둥근 홈의 글: 사전 +2
-    expect(counts).toEqual({ dict: 77, same: 34, num: 21, file: 24, code: 22 });
+    // 568차 부품마다 90° 돌리기의 고친 수: 사전 +1
+    expect(counts).toEqual({ dict: 78, same: 34, num: 21, file: 24, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");
