@@ -5,6 +5,7 @@
  * - 목록은 찾은 때의 것이다: 그 뒤 숨기거나 켠 것은 「다시 찾기」를 눌러야 바뀐다
  * - 564차: 옆면 구멍(다보·연결 철물 자리)은 어느 변의 어디에 지름·깊이가 얼마인지 줄의 세부와 CSV의 끝 칸에 적는다. 없으면 세부도 CSV도 전과 같다
  * - 566차: 옆면의 네모난 홈과 구멍도 변·자리·길이·폭·깊이를 같은 꼴로 적는다(CSV는 끝 칸 「옆면 홈」)
+ * - 568차: 속이 막힌 빈 데의 벽은 부품으로 세지 않고 「판이 아니어서 넣지 않은 것」에 따로 센다. 그런 판은 바깥 치수의 판 하나이고 세부와 CSV의 비고에 빈 데가 있다고 적는다
  * - 565차: 「원판에 앉히기」는 찾은 부품을 원판에 앉힌 재단 배치를 보인다(nestview.ts). 쓰지 않으면 목록·DXF·CSV가 전과 같다
  * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
@@ -22,7 +23,7 @@ import { moreBtn } from './more';
 import { NestView } from './nestview';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
-import type { MeshScope, PlateBit, PlateBore, PlateList, PlateRow, PlateSlot, PlateWhy } from './protocol';
+import type { MeshScope, PlateBore, PlateList, PlateRow, PlateSlot, PlateWhy } from './protocol';
 import { normalizeRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
@@ -44,6 +45,7 @@ const WHYS: Readonly<Record<PlateWhy, string>> = {
   sloped: '비스듬해서 두께가 고르지 않음',
   hollow: '깊이 파였거나 꺾인 모양',
   open: '닫힌 입체가 아님',
+  void: '막힌 빈 데의 안쪽 벽',
 };
 const ROWS = 100;
 
@@ -137,6 +139,7 @@ export function plateDetails(r: PlateRow, u: UnitsDisplay): Mixed[] {
     ...(r.side ? [[sideNote(r)]] : []),
     ...(r.slope ? [['옆면이 비스듬함(가장 바깥이 윤곽)']] : []),
     ...(r.tilt ? [['넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)']] : []),
+    ...(r.cavity ? [['속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)']] : []),
   ];
 }
 
@@ -162,7 +165,7 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
       list(r.tags),
       String(r.holes),
       text(r.depths.map(len).join(' / ')),
-      text([r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, r.side ? sideNote(r) : '', r.slope ? '옆면이 비스듬함(가장 바깥이 윤곽)' : '', r.tilt ? '넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)' : ''].filter(Boolean).map(uiText).join(' · ')),
+      text([r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, r.side ? sideNote(r) : '', r.slope ? '옆면이 비스듬함(가장 바깥이 윤곽)' : '', r.tilt ? '넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)' : '', r.cavity ? '속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)' : ''].filter(Boolean).map(uiText).join(' · ')),
       ...(bored ? [text(boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
       ...(slotted ? [text(slotTexts(r, r.slots ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
     ]),
@@ -240,7 +243,10 @@ export class PlatesView {
         this.list = file.plates;
         this.file = file;
         this.nest.set(this.list, file.shapes);
-        this.lines().forEach(({ nodes, bits = [] }, i) => {
+        this.lines().forEach((l, i) => {
+          // 568차: 빈 데의 벽은 그 판의 일부라, 그 그룹을 고르면 판의 줄을 표시한다
+          if ('why' in l && l.why === 'void') return;
+          const { nodes, bits = [] } = l;
           for (const n of nodes) this.rowOf.set(n, i);
           for (const { node } of bits) this.rowOf.set(node, (this.rowOf.get(node) ?? i) === i ? i : -1);
         });
@@ -277,7 +283,7 @@ export class PlatesView {
   }
 
   /** 줄마다의 노드(부품 줄 → 판이 아닌 것의 줄) */
-  private lines(): { nodes: number[]; bits?: PlateBit[] }[] {
+  private lines(): (PlateList['rows'] | PlateList['other'])[number][] {
     return this.list ? [...this.list.rows, ...this.list.other] : [];
   }
   /** 고른 것이 든 줄(없거나 여럿이면 -1). 면을 골랐으면 그 면이 든 덩이로 찾는다 */
@@ -466,7 +472,7 @@ export class PlatesView {
       body.append(
         groupSection(
           '판이 아니어서 넣지 않은 것',
-          h('div', { class: 'cmp-list' }, h('ul', {}, ...l.other.map((o, i) => h('li', {}, line(l.rows.length + i, h('span', { class: 'cmp-name' }, WHYS[o.why]), h('span', { class: 'count' }, `${fmtCount(o.count)}개`)))))),
+          h('div', { class: 'cmp-list' }, l.other.some((o) => o.why === 'void') ? hint('막힌 빈 데의 안쪽 벽은 다른 덩이의 속에 통째로 들었고 면이 그 덩이와 반대쪽을 보는 것입니다. 따로 넣은 판이면 SketchUp에서 그룹으로 묶어 저장하면 부품으로 셉니다.') : null, h('ul', {}, ...l.other.map((o, i) => h('li', {}, line(l.rows.length + i, h('span', { class: 'cmp-name' }, WHYS[o.why]), h('span', { class: 'count' }, `${fmtCount(o.count)}개`)))))),
         ),
       );
     this.mark();

@@ -57,7 +57,8 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   20: { what: '재단 배치 원판 길이·폭·톱날 폭·가장자리 여유', handling: '오류 글(칸 묶음 바로 아래 role=alert — 읽지 못한 글·0·음수·남는 자리가 없는 여유)', verdict: '(가)(나)(다) 지킴 — 받는 값을 말하고 aria-invalid·aria-describedby로 칸에 잇고 그 칸으로 초점, 고쳐 치면 거둠' },
   21: { what: '재단 배치 90° 돌려도 됨(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   // 566차: 묶음마다의 원판 — 길이·폭은 20번과 같은 칸(접혀 있으면 펴고 그 칸으로), 돌리기는 고르기
-  22: { what: '재단 배치 묶음의 90° 돌리기(select)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
+  // 568차: 부품마다의 돌리기도 같은 고르기
+  22: { what: '재단 배치 묶음의 90° 돌리기·부품의 90° 돌리기(select)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
 const FIELDS: Record<string, [kind: string, row: number][]> = {
@@ -70,7 +71,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/platesview.ts': [['radio', 19], ['checkbox', 19]],
   'app/printscale.ts': [['select', 17], ['text', 18], ['select', 17]],
   'app/infotab.ts': [['file', 15], ['checkbox', 8], ['search', 2], ['checkbox', 8], ['checkbox', 8]],
-  'app/nestview.ts': [['text', 20], ['checkbox', 21], ['select', 22]],
+  'app/nestview.ts': [['text', 20], ['checkbox', 21], ['select', 22], ['select', 22]],
   'app/openurl.ts': [['url', 11]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],
   'app/vcb.ts': [['text', 1]],

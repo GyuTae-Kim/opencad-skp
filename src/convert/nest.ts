@@ -5,9 +5,10 @@
  *   566차: 묶음마다 원판의 길이·폭과 돌려도 되는지를 따로 줄 수 있다(주지 않은 것은 모두의 값). 톱날 폭과 가장자리 여유는 하나다.
  * - 끝까지 자르는 재단(톱): 부품을 감싸는 네모를 빈 네모의 왼쪽 아래 모퉁이에 두고, 남은 자리를 한쪽 끝에서 다른 쪽 끝까지 가는 두 번의 자르기로 나눈다. 나눈 자리마다 되풀이하므로
  *   늘 끝까지 자를 수 있는 배치가 된다. 자를 때마다 톱날 폭만큼 없어진다. 가장자리 여유는 원판 네 변에서 먼저 뺀다.
- * - 결: 원판의 길이 방향이 결이고 부품의 긴 쪽을 거기에 맞춘다. turn이면 90° 돌려도 된다.
+ * - 결: 원판의 길이 방향이 결이고 부품의 긴 쪽을 거기에 맞춘다. turn이면 90° 돌려도 된다. 568차: 줄마다 따로 정할 수 있다(정하지 않은 줄은 묶음의 것).
  * - 고르기: 빈 네모에 드는 것 가운데 가장 긴 것과 가장 넓은 것만 견준다. 고르는 법 셋 × 나누는 법 셋으로 앉혀 장수가 가장 적은 것을, 같으면 마지막 장을 덜 쓴 것을 남긴다.
  *   돌려도 되면 돌리지 않는 배치와 모두 돌린 배치(566차 — 폭이 길이보다 긴 원판에서 똑같은 부품이 바둑판보다 많이 들던 것)도 함께 해 본다(어림이라 돌린 배치가 더 들 때가 있다 — 돌려도 되게 했다고 장수가 늘지 않는다). 어림이라 더 적은 장수가 있을 수 있다.
+ *   돌려도 되는 줄이 일부뿐이면 그 줄만 돌린다. 그때도 아무것도 돌리지 않는 배치를 늘 해 보고, 바로 앞의 배치가 지금 조건에도 맞고 장수가 더 적으면 그것을 쓰므로, 부품을 하나씩 풀어 주었다고 장수가 늘지 않는다.
  *   묶음의 원판이 모두의 원판보다 크면 모두의 원판만큼 먼저 잘라 낸 배치도 해 본다(566차 — 큰 원판을 주었다고 장수가 늘지 않는다). 모두의 원판 자체를 바꿔 다시 앉힐 때는
  *   큰 원판이 한 장 더 드는 일이 드물게 있다(작은 무작위 600개 가운데 길이를 60 mm 늘려 아홉 개).
  * - 셈의 양: 빈 네모마다 한 번만 찾고(부품은 줄기만 하므로 한 번 비면 끝까지 빈다) 찾기는 종류 수의 로그라, 부품 수의 제곱으로 늘지 않는다. 부르는 쪽이 멈출 수 있게 조금씩 셈한다.
@@ -91,9 +92,11 @@ class Fits {
   private readonly low: Float64Array;
   private readonly leaves: number;
   private readonly at: number[] = [];
+  /** on: 찾을 것(없으면 모두) */
   constructor(
     private readonly key: readonly number[],
     other: readonly number[],
+    on: (id: number) => boolean = () => true,
   ) {
     this.ids = key.map((_, i) => i).sort((a, b) => key[a]! - key[b]! || other[a]! - other[b]! || b - a);
     // 끝 잎 하나는 비워 둔다(오른쪽 끝을 가리킬 자리)
@@ -101,7 +104,7 @@ class Fits {
     this.low = new Float64Array(2 * this.leaves).fill(Infinity);
     this.ids.forEach((id, k) => {
       this.at[id] = this.leaves + k;
-      this.low[this.leaves + k] = other[id]!;
+      this.low[this.leaves + k] = on(id) ? other[id]! : Infinity;
     });
     for (let i = this.leaves - 1; i > 0; i--) this.low[i] = Math.min(this.low[2 * i]!, this.low[2 * i + 1]!);
   }
@@ -136,10 +139,12 @@ interface Kind {
   n: number;
   /** 돌려야만 원판에 드는 줄이나 모두 돌려 보는 배치의 줄: l과 w를 바꿔 담았다 */
   over: boolean;
+  /** 돌려도 된다(568차 — 줄마다) */
+  free: boolean;
 }
 type Room = [x: number, y: number, w: number, h: number];
-/** 돌려도 그 자리에 들면 돌려 놓은 것 */
-const swapped = (k: Kind, [long, wide]: readonly [number, number]): Kind => (fits(k.w, long) && fits(k.l, wide) ? { ...k, l: k.w, w: k.l, over: !k.over } : k);
+/** 돌려도 되고 그 자리에 들면 돌려 놓은 것 */
+const swapped = (k: Kind, [long, wide]: readonly [number, number]): Kind => (k.free && fits(k.w, long) && fits(k.l, wide) ? { ...k, l: k.w, w: k.l, over: !k.over } : k);
 /** 가장자리 여유를 뺀 자리의 길이와 폭 */
 export const usable = (b: Pick<NestBoard, 'length' | 'width'>, { trim }: Pick<NestSetup, 'trim'>): [number, number] => [b.length - 2 * trim, b.width - 2 * trim];
 /** 고르는 법(값이 큰 것): 넓은 것 · 한쪽이 꼭 맞는 것 · 긴 것. 값이 같으면 넓은 것 */
@@ -147,7 +152,7 @@ const PICKS: readonly ((dx: number, dy: number, w: number, h: number) => number)
 /** 나누는 법: 가로로 먼저 · 세로로 먼저 · 더 넓은 자리가 남는 쪽으로 */
 const RULES = [0, 1, 2] as const;
 
-/** 한 묶음을 한 가지 법으로 앉힌다. 모든 것이 빈 원판에 든다는 것은 미리 봤다. part: 원판에서 먼저 잘라 내어 앉힐 자리의 길이와 폭(가장자리 여유를 뺀 것) */
+/** 한 묶음을 한 가지 법으로 앉힌다. turn: 돌려도 되는 줄은 놓을 때마다 돌린 것도 견준다. 모든 것이 빈 원판에 든다는 것은 미리 봤다. part: 원판에서 먼저 잘라 내어 앉힐 자리의 길이와 폭(가장자리 여유를 뺀 것) */
 function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, pick: (typeof PICKS)[number], rule: (typeof RULES)[number], part?: readonly [number, number]): Generator<void, NestSheet[]> {
   const [length, width] = usable(s, s);
   const [l, w] = part ?? [length, width];
@@ -159,6 +164,9 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, pick: (typeo
   let rest = n.reduce((a, b) => a + b, 0);
   const [L, W] = [kinds.map((k) => k.l), kinds.map((k) => k.w)];
   const [long, wide] = [new Fits(L, W), new Fits(W, L)];
+  // 돌린 것으로 찾을 나무: 모두 돌려도 되면 같은 나무로 찾는다
+  const few = turn && kinds.some((k) => !k.free);
+  const [long2, wide2] = few ? [new Fits(L, W, (i) => kinds[i]!.free), new Fits(W, L, (i) => kinds[i]!.free)] : [long, wide];
   const sheets: NestSheet[] = [];
   let seen = 0;
   while (rest) {
@@ -177,8 +185,8 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, pick: (typeo
       see(long.last(w, h), false);
       see(wide.last(h, w), false);
       if (turn) {
-        see(long.last(h, w), true);
-        see(wide.last(w, h), true);
+        see(long2.last(h, w), true);
+        see(wide2.last(w, h), true);
       }
       if (best < 0) continue;
       const [dx, dy] = turned ? [W[best]!, L[best]!] : [L[best]!, W[best]!];
@@ -186,8 +194,7 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, pick: (typeo
       sheet.area += dx * dy;
       rest--;
       if (!--n[best]!) {
-        long.drop(best);
-        wide.drop(best);
+        for (const t of few ? [long, wide, long2, wide2] : [long, wide]) t.drop(best);
       }
       // 남은 자리: 먼저 자르는 쪽이 끝에서 끝까지 간다
       const [right, up] = [w - dx - s.kerf, h - dy - s.kerf];
@@ -242,8 +249,21 @@ export function nestLots(rows: readonly Pick<PlateRow, 'size' | 'mats'>[]): Nest
   return lots.sort((a, b) => a.rows[0]! - b.rows[0]!);
 }
 
-/** 목록의 줄들 → 배치. own: 묶음의 열쇠마다 따로 준 원판(없는 값은 setup의 것). 셈을 나눠 하도록 조금씩 돌려준다 */
-export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: ReadonlyMap<string, Partial<NestBoard>> = new Map()): Generator<void, NestPlan> {
+/** 568차: 바로 앞의 배치가 지금 조건에도 맞나 — 원판이 같고, 같은 부품이 같은 수로 들었고, 돌린 것은 지금도 돌려도 된다 */
+function still(g: NestGroup, was: NestSetup, now: NestSetup, kinds: readonly Kind[]): boolean {
+  if (g.board.length !== now.length || g.board.width !== now.width || was.kerf !== now.kerf || was.trim !== now.trim) return false;
+  const rest = new Map(kinds.map((k) => [k.row, k.n]));
+  const free = new Set(kinds.filter((k) => k.free).map((k) => k.row));
+  for (const { pieces } of g.sheets)
+    for (const p of pieces) {
+      if (p.turned && !free.has(p.row)) return false;
+      rest.set(p.row, (rest.get(p.row) ?? 0) - 1);
+    }
+  return [...rest.values()].every((n) => !n);
+}
+
+/** 목록의 줄들 → 배치. own: 묶음의 열쇠마다 따로 준 원판(없는 값은 setup의 것), turns: 줄마다 따로 정한 돌리기(568차 — 없는 줄은 묶음의 것), last: 같은 목록의 바로 앞 배치. 셈을 나눠 하도록 조금씩 돌려준다 */
+export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: ReadonlyMap<string, Partial<NestBoard>> = new Map(), turns: ReadonlyMap<number, boolean> = new Map(), last: NestPlan | null = null): Generator<void, NestPlan> {
   const left: NestLeft[] = [];
   const groups: NestGroup[] = [];
   let mine = false;
@@ -256,9 +276,10 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
     const kindsIn = (long: number, wide: number, out: (row: number, why: NestLeft['why']) => void): Kind[] =>
       lot.flatMap((row): Kind[] => {
         const { size: [l, w], count: n } = rows[row]!;
-        if (fits(l, long) && fits(w, wide)) return [{ row, l, w, n, over: false }];
+        const free = turns.get(row) ?? board.turn;
+        if (fits(l, long) && fits(w, wide)) return [{ row, l, w, n, over: false, free }];
         const grain = fits(w, long) && fits(l, wide);
-        if (grain && board.turn) return [{ row, l: w, w: l, n, over: true }];
+        if (grain && free) return [{ row, l: w, w: l, n, over: true, free }];
         out(row, grain ? 'grain' : 'big');
         return [];
       });
@@ -273,12 +294,15 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
     }
     let best: NestSheet[] | null = null;
     for (const [list, from] of ways)
-      for (const turn of board.turn ? ['no', 'all', 'mix'] : ['no'])
+      for (const turn of kinds.some((k) => k.free) ? ['no', 'all', 'mix'] : ['no'])
         for (const pick of PICKS)
           for (const rule of RULES) {
             const made: NestSheet[] = yield* fill(turn === 'all' ? list.map((k) => swapped(k, from ?? [length, width])) : list, { ...setup, ...board }, turn === 'mix', pick, rule, from);
             if (!best || made.length < best.length || (!from && made.length === best.length && made[made.length - 1]!.area < best[best.length - 1]!.area - 1)) best = made;
           }
+    // 한 줄은 한 묶음에만 든다
+    const before = last?.groups.find((g) => kinds.some((k) => k.row === g.sheets[0]!.pieces[0]!.row));
+    if (before && before.sheets.length < best!.length && still(before, last!.setup, { ...setup, ...board }, kinds)) best = before.sheets;
     // 앞뒤 재질이 다른 판: 위로 올 재질은 깎을 홈이 있는 부품이 많은 쪽, 없으면 첫 줄의 것
     const faces = (i: number): string => JSON.stringify(rows[i]!.mats);
     const votes = new Map<string, number>();

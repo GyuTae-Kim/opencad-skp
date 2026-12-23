@@ -5,6 +5,7 @@
  * (ㄴ) 줄의 글과 CSV
  * (ㄷ) 564차: 옆면 구멍의 글·CSV 칸·안내, 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판을 구간으로 강조하고 고른 면으로 그 줄을 찾는 것(셈은 plates564.test.ts)
  * (ㄹ) 565차: 「원판에 앉히기」(src/app/nestview.ts) — 배치의 셈과 DXF는 tests/convert/nest565.test.ts
+ * (ㅂ) 568차: 속이 막힌 빈 데의 벽은 부품으로 세지 않고 따로 알린다(셈은 shells568.test.ts), 부품마다 90° 돌리기(셈은 nest568.test.ts)
  * (ㅁ) 566차: 옆면 홈의 글·CSV 칸·안내(셈은 slots566.test.ts), 묶음마다 다른 원판(셈은 nest566.test.ts)과 쓴 값 기억하기(neststore566.test.ts)
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -438,6 +439,34 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     expect(texts[0]).toContain(',"판 속에 가려진 홈이 있음(윤곽에 없음)",""\r\n');
     expect(readDxf(texts[1]!).layers.filter((l) => /_/.test(l)).sort()).toEqual(['OBLONG_5_W8', 'POCKET_12']);
   });
+  it('568차 속이 막힌 빈 데: 세부와 CSV의 비고, 판이 아닌 것의 줄과 안내, DXF에는 바깥만', async () => {
+    const turned = (w: number, d: number, h: number): Ents => {
+      const e = box(w, d, h);
+      return { ...e, edge: () => ({}), faces: e.faces!.map((f) => ({ loops: f.loops.map((l) => [...l].reverse()) })) };
+    };
+    const solid = (w: number, d: number, h: number): Ents => ({ ...box(w, d, h), edge: () => ({}) });
+    const door = join([solid(600, 400, 36), [0, 0, 0]], [turned(520, 320, 28), [40, 40, 4]]);
+    const crate = join([solid(600, 500, 120), [0, 0, 0]], [turned(576, 476, 96), [12, 12, 12]]);
+    await open(vffOf({ options: CABINET.options, defs: [{ name: '빈 문짝', kind: 'component', ents: door }, { name: '빈 상자', kind: 'component', ents: crate }], root: { insts: [{ kind: 'component', def: 0, m: T(0, 0, 0) }, { kind: 'component', def: 1, m: T(0, 0, 200) }] } }), '빈 데.skp');
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    expect(rows()).toEqual(['1 | 빈 문짝 | 1개 | 600 × 400 × 36 mm · 속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)', '막힌 빈 데의 안쪽 벽 | 2개', '막대나 덩어리 | 1개']);
+    expect([...document.querySelectorAll('.cmp-list > .hint')].map((x) => x.textContent!.slice(0, 12))).toEqual(['줄을 누르면 3D 보기', '막힌 빈 데의 안쪽 벽']);
+    // 문짝을 고르면 빈 데의 줄이 아니라 문짝의 줄이다
+    const { tree } = a.doc!;
+    a.applySelection({ kind: 'node', index: tree!.names.findIndex((_, k) => nodeDefinition(tree!, k) === '빈 문짝') }, false);
+    expect([...document.querySelectorAll('.plate-row')].findIndex((b) => b.hasAttribute('aria-current'))).toBe(0);
+    a.applySelection(null, false);
+    saved.length = 0;
+    btn('CSV 받기').click();
+    btn('DXF 저장').click();
+    const texts = await Promise.all(saved.map(async ([, b]) => new TextDecoder().decode(await b.arrayBuffer())));
+    const lines = texts[0]!.trimEnd().split('\r\n');
+    expect([lines.length, lines[1]!.includes('"속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)"')]).toEqual([2, true]);
+    expect(readDxf(texts[1]!).rings.map((x) => [x.layer, Math.round(x.area)])).toEqual([['OUTLINE', 240_000]]);
+  });
+
   it('옆면 구멍의 글: 변과 크기가 같은 것끼리, 짧은 변은 길이와 함께, 많으면 줄인다', () => {
     const at = (o: Partial<PlateBore>): PlateBore => ({ side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30, ...o });
     const n = (v: number): string => String(+v.toFixed(1));
@@ -812,6 +841,67 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     expect([field('trim').value, field('trim').getAttribute('aria-invalid'), document.querySelector<HTMLElement>('.nest-error')!.hidden]).toEqual(['10', null, true]);
   });
 
+  it('568차 부품마다 90° 돌리기: 고른 줄만 돌리고, 까닭·CSV·DXF가 따르고, 기억하지 않는다', async () => {
+    const free = (k: number, v?: string): string => {
+      const s = document.querySelector<HTMLSelectElement>(`[data-nest=part-${k}]`)!;
+      if (v !== undefined) {
+        s.value = v;
+        s.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return s.value;
+    };
+    const head = (): string => $('.nest-turns > summary')!.textContent!;
+    await openNest(CABINET, '장.skp');
+    expect([head(), $('.nest-turns')!.hasAttribute('open')]).toEqual(['부품마다 90° 돌리기', false]);
+    expect(texts('.nest-turn > span')).toEqual(['1. 옆판 · 720 × 560 mm', '2. 선반 · 564 × 540 mm', '3. 앞판 · 540 × 140 mm', '4. 밑판 · 520 × 400 mm']);
+    expect([...$('.nest-turn select')!.children].map((o) => o.textContent)).toEqual(['위와 같음', '돌려도 됨', '결을 지킴']);
+    // 옆판(720 × 560)과 선반(564 × 540)은 돌려야만 든다: 옆판만 풀어 준다
+    type('length', '580');
+    type('width', '780');
+    $('.nest-turns')!.setAttribute('open', '');
+    $('.nest-turns')!.dispatchEvent(new Event('toggle'));
+    free(0, '1');
+    expect(head()).toBe('부품마다 90° 돌리기 · 1개 고침');
+    await lay();
+    expect([texts('.nest-left li'), head(), free(0), free(1), $('.nest-turns')!.hasAttribute('open')]).toEqual([['2. 선반 · 1개 · 564 × 540 mm · 돌리면 들어가지만 결 방향을 지켜야 함'], '부품마다 90° 돌리기 · 1개 고침', '1', '', true]);
+    saved.length = 0;
+    btn('배치 CSV 받기').click();
+    btn('배치 DXF 저장').click();
+    await until(() => saved.length === 2, '저장하는 중');
+    const [csv, dxf] = [await read(saved[0]!), readDxf(await read(saved[1]!))];
+    expect(csv.split('\r\n').filter((l) => l.includes('90° 돌림')).map((l) => l.split(',')[2])).toEqual(['"옆판"', '"옆판"']);
+    const span = (pts: readonly (readonly [number, number])[], c: 0 | 1): number => Math.round(Math.max(...pts.map((p) => p[c])) - Math.min(...pts.map((p) => p[c])));
+    expect(dxf.rings.filter((x) => x.layer === 'OUTLINE').map(({ pts }) => [span(pts!, 0), span(pts!, 1)]).filter(([x]) => x === 560)).toEqual([[560, 720], [560, 720]]);
+    // 모두 돌려도 되는데 선반만 결을 지킴
+    [...document.querySelectorAll('.nest label')].find((l) => l.textContent === '부품을 90° 돌려도 됨(결이 없는 판)')!.querySelector('input')!.click();
+    free(0, '');
+    free(1, '0');
+    await lay();
+    expect(texts('.nest-left li')).toEqual(['2. 선반 · 1개 · 564 × 540 mm · 돌리면 들어가지만 결 방향을 지켜야 함']);
+    // 같은 파일에서 다시 찾으면 남고, 이 브라우저에는 남기지 않는다
+    btn('다시 찾기').click();
+    await found();
+    expect([free(1), head(), localStorage.getItem(NEST_KEY)!.includes('선반')]).toEqual(['0', '부품마다 90° 돌리기 · 1개 고침', false]);
+    btn('처음 값으로').click();
+    expect([free(1), head()]).toEqual(['', '부품마다 90° 돌리기']);
+    free(1, '0');
+    await openNest(CABINET, '다시.skp');
+    expect([free(1), head()]).toEqual(['', '부품마다 90° 돌리기']);
+  });
+
+  it('568차 부품이 많으면 돌리기를 나눠 보이고, 부품이 하나면 칸이 없다', async () => {
+    const wide = (n: number): Model => ({ options: CABINET.options, defs: Array.from({ length: n }, (_, k) => ({ name: '판', kind: 'component' as const, ents: box(400 + k, 300, 18) })), root: { insts: Array.from({ length: n }, (_, k) => ({ kind: 'component' as const, def: k, m: T(500 * k, 0, 0) })) } });
+    await openNest(wide(1), '하나.skp');
+    expect($('.nest-turns')).toBeNull();
+    await openNest(wide(35), '많음.skp');
+    const [count, more] = [(): number => document.querySelectorAll('.nest-turn').length, (): HTMLElement | null => $('.nest-turns > .more-btn')];
+    expect(count()).toBe(30);
+    more()!.click();
+    expect([count(), more(), texts('.nest-turn > span').at(-1)]).toEqual([35, null, '35. 판 · 400 × 300 mm']);
+    await lay();
+    expect(count()).toBe(35);
+  });
+
   it('566차 폭이 길이보다 긴 원판이면 결이 어느 쪽인지 알린다', async () => {
     await openNest(CABINET, '장.skp');
     const note = (): boolean => texts('.nest-out .hint').some((x) => x.startsWith('폭이 길이보다 긴 원판이'));
@@ -987,6 +1077,13 @@ describe('563차 판 부품의 글', () => {
     expect(line(cut)).toContain('옆면에 구멍이나 홈이 있음(윤곽에 없음) · 넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)');
     expect(line({ ...r, tilt: true })).toContain('옆면이 비스듬함(가장 바깥이 윤곽) · 넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)');
     expect(line(r)).not.toContain('비스듬히 깎인');
+  });
+  it('568차: 속이 막힌 빈 데(세부 · CSV의 비고)', () => {
+    const { slope: _, side: __, ...door } = { ...r, cavity: true };
+    expect(plateDetails(door, DEFAULT_UNITS).map(plainText).slice(-2)).toEqual(['4번과 거울 모양', '속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)']);
+    const line = (x: PlateRow): string => platesCsv({ rows: [x] }, DEFAULT_UNITS, 'ko').split('\r\n')[1]!;
+    expect(line(door)).toContain('"4번과 거울 모양 · 속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)"');
+    expect(line(r)).not.toContain('빈 데');
   });
   it('CSV: 독일어는 소수점 쉼표와 `;`, 수식으로 읽힐 이름은 막는다', () => {
     const line = (lang: string, names = r.names): string => platesCsv({ rows: [{ ...r, names }] }, { ...DEFAULT_UNITS, lengthUnit: 'cm' }, lang).split('\r\n')[1]!;

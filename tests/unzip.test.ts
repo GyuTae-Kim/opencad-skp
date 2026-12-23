@@ -49,7 +49,9 @@ describe('내장 풀기와 미리 푼 model.dat', () => {
     const bytes = gridModel(40);
     const item = modelItem(bytes);
     expect(item.method).toBe(8);
-    expect(await inflateNative(zipItemData(bytes, item), item.size)).toEqual(readZipItem(bytes, item));
+    const got = await inflateNative(zipItemData(bytes, item), item.size);
+    // 바이트가 수십만 개라 한꺼번에 견준다(원소마다 견주면 2초)
+    expect([got?.length, got && Buffer.from(got).equals(readZipItem(bytes, item))]).toEqual([item.size, true]);
   });
 
   it('skpToScene: 미리 푼 model.dat를 쓰든 직접 풀든 같은 장면, 길이가 다르면 직접 푼다', async () => {

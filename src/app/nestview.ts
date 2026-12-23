@@ -6,6 +6,8 @@
  * - 566차: 묶음(두께·재질)이 둘 이상이면 「묶음마다 다른 원판」을 펴서 그 묶음의 원판 길이·폭과 돌려도 되는지를 따로 정한다. 비워 둔 칸은 위의 값을 따른다.
  *   따로 정한 것이 있을 때만 원판 크기를 묶음·원판의 글, CSV의 끝 칸, DXF의 원판 글에 적는다. 배치에 쓴 값은 이 브라우저에 기억한다(neststore.ts)
  * - 567차: 「처음 값으로」는 칸과 이 파일의 묶음에 준 원판을 비우고 앞 배치를 거둔다. 기억한 값은 배치할 때 바뀐다(배치에 쓴 값만 기억하는 규칙 그대로)
+ * - 568차: 부품이 둘 이상이면 「부품마다 90° 돌리기」를 펴서 줄마다 따로 정한다(고르지 않은 줄은 묶음이나 위의 것). 고른 것은 기억하지 않는다 — 부품은 이름과 크기로만 알아볼 수 있어,
+ *   다른 파일의 같은 이름 부품을 묻지 않고 돌리면 결이 어긋난 채 자르게 된다. 같은 파일에서 다시 찾으면 남는다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
 import { nestLots, nestSteps, usable, type NestBoard, type NestLot, type NestPlan, type NestSetup, type NestSheet } from '../convert/nest';
@@ -39,6 +41,8 @@ const SHEETS = 10;
 const LEFT = 50;
 /** 한 번에 보이는 묶음의 칸 */
 const LOTS = 12;
+/** 한 번에 보이는 부품의 돌리기 */
+const TURNS = 30;
 /** 화면에 돌려주기까지 한 번에 셈하는 시간(ms) */
 const SLICE = 12;
 
@@ -110,9 +114,16 @@ export class NestView {
   private readonly own = new Map<string, OwnBoard>();
   private open = false;
   private lotsShown = LOTS;
+  /** 568차: 줄마다의 열쇠와, 열쇠 → 따로 정한 돌리기 */
+  private keys: string[] = [];
+  private readonly turns = new Map<string, '1' | '0'>();
+  private turnsOpen = false;
+  private turnsShown = TURNS;
   private list: PlateList | null = null;
   private shapes: readonly (readonly PlateLoop[])[] = [];
   private plan: NestPlan | null = null;
+  /** 568차: 이 목록의 바로 앞 배치(부품을 풀어 주었다고 장수가 늘지 않게 후보로 넣는다) */
+  private last: NestPlan | null = null;
   /** 도는 일(멈추면 바뀐다) */
   private job: object | null = null;
   private failed = false;
@@ -145,7 +156,15 @@ export class NestView {
     this.lots = list ? nestLots(list.rows) : [];
     for (const { key } of this.lots) if (!this.own.has(key)) this.own.set(key, { ...(this.saved.lots.get(lotMark(key)) ?? { length: '', width: '', turn: '' }) });
     this.lotsShown = LOTS;
-    this.plan = null;
+    // 같은 글의 줄(왼쪽·오른쪽 옆판)은 몇째인지로 가른다
+    const seen = new Map<string, number>();
+    this.keys = (list?.rows ?? []).map((r) => {
+      const k = JSON.stringify([r.names[0], r.size, r.mats, r.holes, r.depths]);
+      seen.set(k, (seen.get(k) ?? 0) + 1);
+      return `${seen.get(k)} ${k}`;
+    });
+    this.turnsShown = TURNS;
+    this.plan = this.last = null;
     this.failed = this.cleared = false;
     this.said = [];
   }
@@ -155,7 +174,8 @@ export class NestView {
     Object.assign(this.typed, NEST_FIRST[this.unit]);
     this.turn = false;
     for (const { key } of this.lots) this.own.set(key, { length: '', width: '', turn: '' });
-    this.plan = null;
+    this.turns.clear();
+    this.plan = this.last = null;
     this.failed = false;
     this.cleared = true;
     this.said = [];
@@ -191,7 +211,7 @@ export class NestView {
   }
 
   /** 칸의 값(mm). 읽지 못했거나 쓸 수 없으면 그 칸과 까닭 */
-  private read(): { setup: NestSetup; own: Map<string, Partial<NestBoard>> } | Wrong {
+  private read(): { setup: NestSetup; own: Map<string, Partial<NestBoard>>; turns: Map<number, boolean> } | Wrong {
     const comma = this.comma();
     const setup: NestSetup = { length: 0, width: 0, kerf: 0, trim: 0, turn: this.turn };
     const above = '0보다 큰 길이를 넣으세요.';
@@ -216,7 +236,7 @@ export class NestView {
       if (!room({ ...setup, ...b })) return { field: b.length === undefined ? 'width' : 'length', lot, why: NO_ROOM };
       own.set(key, b);
     }
-    return { setup, own };
+    return { setup, own, turns: new Map(this.keys.flatMap((k, i): [number, boolean][] => (this.turns.has(k) ? [[i, this.turns.get(k) === '1']] : []))) };
   }
 
   private async start(form: HTMLElement): Promise<void> {
@@ -229,8 +249,9 @@ export class NestView {
     this.shown = SHEETS;
     this.leftShown = LEFT;
     try {
-      this.plan = await this.run(nestSteps(this.list!.rows, v.setup, v.own));
+      this.plan = await this.run(nestSteps(this.list!.rows, v.setup, v.own, v.turns, this.last));
       if (!this.plan) return;
+      this.last = this.plan;
     } catch (e) {
       console.error(e);
       this.failed = true;
@@ -249,7 +270,7 @@ export class NestView {
         this.host.show();
         form = this.body!.querySelector('form')!;
       }
-      form.querySelector('details')!.open = true;
+      form.querySelector<HTMLDetailsElement>('.nest-own')!.open = true;
     }
     const input = form.querySelector<HTMLInputElement>(`[data-nest="${lot === undefined ? field : `${field}-${lot}`}"]`)!;
     const error = form.querySelector<HTMLElement>('.nest-error')!;
@@ -303,7 +324,7 @@ export class NestView {
       });
     const first = busy ? null : h('button', { class: 'mini-btn nest-first', type: 'button' }, '처음 값으로');
     first?.addEventListener('click', () => this.reset());
-    form.append(h('div', { class: 'nest-fields' }, ...all), h('label', { class: 'prow opt' }, turn, h('span', { class: 'name' }, '부품을 90° 돌려도 됨(결이 없는 판)')), ...(this.split() ? [this.lotForm(box, busy)] : []), error, h('div', { class: 'file-acts' }, go, first));
+    form.append(h('div', { class: 'nest-fields' }, ...all), h('label', { class: 'prow opt' }, turn, h('span', { class: 'name' }, '부품을 90° 돌려도 됨(결이 없는 판)')), ...(this.split() ? [this.lotForm(box, busy)] : []), ...(this.keys.length > 1 ? [this.turnForm(busy)] : []), error, h('div', { class: 'file-acts' }, go, first));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!busy) void this.start(form);
@@ -366,6 +387,45 @@ export class NestView {
     for (let k = 0; k < to; k++) add(k);
     const more = moreBtn(lots.length, to, LOTS, (from, end) => {
       this.lotsShown = end;
+      const first = add(from);
+      for (let k = from + 1; k < end; k++) add(k);
+      return first;
+    });
+    if (more) el.append(more);
+    return el;
+  }
+
+  /** 568차: 부품마다 90° 돌리기 */
+  private turnForm(busy: boolean): HTMLElement {
+    const { keys, turns } = this;
+    const { rows } = this.list!;
+    const head = h('summary');
+    const count = (): void => {
+      const n = keys.reduce((s, k) => s + (turns.has(k) ? 1 : 0), 0);
+      head.textContent = n ? `부품마다 90° 돌리기 · ${fmtCount(n)}개 고침` : '부품마다 90° 돌리기';
+    };
+    count();
+    const el = h('details', { class: 'nest-turns', open: this.turnsOpen }, head, hint('결이 상관없는 부품만 돌려도 되게 하거나, 돌리면 안 되는 부품만 결을 지키게 합니다. 여기서 고른 것은 기억하지 않고 이 파일을 열어 둔 동안만 씁니다.'));
+    el.addEventListener('toggle', () => (this.turnsOpen = el.open));
+    const { name: unit } = plainUnit(this.d.units);
+    const add = (k: number): HTMLElement => {
+      const { size } = rows[k]!;
+      const pick = h('select', { class: 'nest-input', 'data-nest': `part-${k}` }, ...([['', '위와 같음'], ['1', '돌려도 됨'], ['0', '결을 지킴']] as const).map(([value, name]) => h('option', { value }, name)));
+      pick.value = turns.get(keys[k]!) ?? '';
+      pick.disabled = busy;
+      pick.addEventListener('change', () => {
+        if (pick.value) turns.set(keys[k]!, pick.value as '1' | '0');
+        else turns.delete(keys[k]!);
+        count();
+      });
+      const row = h('label', { class: 'nest-turn' }, h('span', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed([mix`${k + 1}. ${title(rows[k]!)}`, [`${this.len(size[0])} × ${this.len(size[1])} ${unit}`]]))), pick);
+      el.insertBefore(row, el.querySelector(':scope > .more-btn'));
+      return row;
+    };
+    const to = Math.min(this.turnsShown, keys.length);
+    for (let k = 0; k < to; k++) add(k);
+    const more = moreBtn(keys.length, to, TURNS, (from, end) => {
+      this.turnsShown = end;
       const first = add(from);
       for (let k = from + 1; k < end; k++) add(k);
       return first;
