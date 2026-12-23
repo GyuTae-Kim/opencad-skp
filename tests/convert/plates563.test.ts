@@ -2,7 +2,7 @@
  * 563차: 판 부품 목록과 한 장의 DXF(src/convert/plates.ts · platesjob.ts · dxf.ts). 합성한 가구를 손셈과 견주고, DXF는 따로 쓴 읽개(tests/dxfread)로 다시 읽는다.
  * (ㄱ) 장 하나: 옆판·선반·뒤판·문·홈 난 판·둥근 모서리·안에 든 그룹 — 이름·수·치수·재질·태그·구멍·홈 깊이·윤곽 넓이
  * (ㄴ) 같은 부품: 돌린 것·뒤집은 것·거울로 놓은 것·배율 준 것·재질이 다른 것·조금 다른 것, 소수 셋째 자리로 반올림한 좌표
- * (ㄷ) 판이 아닌 것과 그 까닭, 그룹에 넣지 않은 면, 숨긴 것
+ * (ㄷ) 판이 아닌 것과 그 까닭, 숨긴 것(한 그룹 안의 떨어진 덩이와 그룹에 넣지 않은 면은 564차부터 덩이마다 — plates564.test.ts)
  * (ㄹ) DXF: 겹치지 않는 자리, 도면층, 한글·일본어·제어 글자 이름, 인치
  * (ㅁ) 다각형으로 남은 원·호
  */
@@ -151,7 +151,7 @@ function make(d: SkpDoc, o: { guess?: boolean; picked?: boolean } = {}): Made {
 const made = (m: Model, o?: { guess?: boolean }): Made => make(docOf(m), o);
 /** 이름 · 수 · 길이×폭×두께 */
 const brief = (l: PlateList): string[] => l.rows.map((r) => `${r.names.join('+')} ${r.count} ${r.size.map((v) => +v.toFixed(1)).join('×')}`);
-const whys = (l: PlateList): Record<string, number> => Object.fromEntries(l.other.map((o) => [o.why, o.nodes.length]));
+const whys = (l: PlateList): Record<string, number> => Object.fromEntries(l.other.map((o) => [o.why, o.count]));
 const row = (l: PlateList, name: string): PlateRow => l.rows.find((r) => r.names.includes(name))!;
 const areas = (d: DxfFile, layer: string): number[] => d.rings.filter((r) => r.layer === layer).map((r) => r.area).sort((a, b) => a - b);
 
@@ -222,7 +222,6 @@ describe('563차: 판 부품 목록 — 장 하나', () => {
       // 두꺼운 판부터
       expect(list.rows.map((r) => Math.round(r.size[2]))).toEqual([30, 18, 18, 18, 18, 18, 9, 3]);
       expect(whys(list)).toEqual({ block: 4, sloped: 1, curved: 1 });
-      expect(list.loose).toBe(0);
       expect([row(list, '옆판').holes, row(list, '옆판').depths]).toEqual([2, [8]]);
       expect([row(list, '왼문').holes, row(list, '왼문').depths]).toEqual([0, [13]]);
       expect([row(list, '옆판').mats, row(list, '옆판').tags, row(list, '뒤판').mats, row(list, '상판').mats]).toEqual([['오크'], ['측판'], ['흰색'], []]);
@@ -388,9 +387,6 @@ describe('563차: 판이 아닌 것', () => {
     expect(only(panel(poly([0, 0], [100, 0], [100, 5], [5, 5], [5, 100], [0, 100]), 300))).toEqual({ hollow: 1 });
     // 정육면체
     expect(only(panel(rect(0, 0, 90, 90), 90))).toEqual({ block: 1 });
-    // 두 덩이
-    const [a, b] = [panel(rect(0, 0, 500, 300), 18), panel(rect(600, 0, 900, 300), 18)];
-    expect(only({ pts: [...a.pts!, ...b.pts!], faces: [...a.faces!, ...b.faces!.map((f) => ({ ...f, loops: f.loops.map((l) => l.map((v) => v + a.pts!.length)) }))] })).toEqual({ many: 1 });
   });
   it('속을 절반 넘게 파낸 것은 판이 아니고, 얕게 파낸 것은 판이다', () => {
     expect(only(panel(rect(0, 0, 500, 300), 100, { digs: [{ loop: rect(10, 10, 490, 290), depth: 90 }] }))).toEqual({ hollow: 1 });
@@ -415,14 +411,6 @@ describe('563차: 판이 아닌 것', () => {
     expect(brief(list)).toEqual(['가 1 500×300×18']);
     expect(list.rows[0]!.slope).toBe(true);
     expect(areas(dxf!, 'OUTLINE')).toEqual([expect.closeTo(150000, 1)]);
-  });
-  it('그룹에 넣지 않은 면은 수만 센다', () => {
-    const m = model([comp('가', panel(rect(0, 0, 500, 300), 18))], [put(0, T(I, 0, 900))]);
-    const e = panel(rect(0, 0, 200, 100), 18);
-    m.root = { ...m.root, pts: e.pts!, faces: e.faces!, edge: e.edge! };
-    const { list } = made(m);
-    expect(brief(list)).toEqual(['가 1 500×300×18']);
-    expect(list.loose).toBe(6);
   });
   it('숨긴 부품은 넣지 않는다', () => {
     expect(brief(made(model([comp('가', panel(rect(0, 0, 500, 300), 18))], [put(0), put(0, T(I, 900), { hidden: true })])).list)).toEqual(['가 1 500×300×18']);

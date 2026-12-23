@@ -5,21 +5,23 @@
  * - 3D: 문서는 옅게 두고 더해진 것은 파란 실선, 빠진 것은 주황 점선, 바뀐 것은 보라 실선(앞 자리는 보라 점선)으로 겹쳐 그린다 — 색을 못 갈라도 선 꼴로 갈린다.
  *   덧그림이 대신 그리는 그룹은 문서 쪽을 가린다(같은 자리에 두 번 그리면 깜박인다). 끄면 그물을 빼고 옅게 한 것·가린 것·그리기 방식을 되돌린다
  * - 562차: 주석(문자·치수·단면·보조선)과 장면의 줄은 형상 줄 뒤에 두고 갈래째 끌 수 있다. 장면 줄을 누르면 지금 문서의 그 장면 카메라로 본다(태그·스타일은 바꾸지 않는다)
+ * - 564차: 장면의 그림자·그리기 축·켜진 단면·스타일과 모형의 스타일, 글·치수의 글꼴·색도 적는다. 한쪽 파일에 값이 없어 견주지 못한 것은 줄이 아니라 안내로 알린다
  * - 「끄면 켜기 전과 같다」: 차이로 오가며 옮긴 카메라도 그 뒤 사용자가 돌리지 않았으면 되돌린다
  */
 import type { Box3, CameraState, IndexRange, Mesh3d, RenderMode, Rgba, Viewer3d } from 'opencad-viewer3d';
-import { CMP, LAYERS, partOf, type CmpLayer, type CmpMesh, type CmpPart, type CmpResult, type CmpRow } from '../comparetypes';
+import { BLIND, CMP, LAYERS, partOf, type CmpFont, type CmpLayer, type CmpLook, type CmpLookValue, type CmpMesh, type CmpPart, type CmpResult, type CmpRow } from '../comparetypes';
 import { ParseClient } from './client';
 import { chunkFailText, isChunkLoadError } from './core';
 import { nodeOff, nodeSelection, type Selection, type SkpDoc } from './doc';
 import { h, icon } from './dom';
 import { fileText as F, joinMixed, mix, namePath, nameText, type FileText, type Mixed } from './filetext';
 import { fmtCount, fmtNum, opacityText } from './format';
-import { errorParts, mixNodes, mixText, uiText } from './i18n';
+import { errorParts, frameNodes, mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
 import { moreBtn } from './more';
 import { groupSection, hint, row, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
+import { latLonText, northAngleText, shadowTimeText, tzText } from './placetext';
 import { mergeNodeRanges, normalizeRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
@@ -51,11 +53,13 @@ const KINDS: readonly (readonly [Kind, string, Rgba, boolean])[] = [
   ['chg', '바뀜', [0.56, 0.22, 0.82, 1], false],
 ];
 const kindOf = (r: CmpRow): Kind => (r.what & CMP.ADDED ? 'add' : r.what & CMP.REMOVED ? 'rem' : 'chg');
+/** 564차: 견주지 못한 것 */
+const BLINDS: Record<(typeof BLIND)[number], string> = { font: '글꼴', color: '색', shadow: '그림자 설정', axes: '그리기 축', cut: '켜진 단면', style: '스타일' };
 /** 562차: 줄의 갈래(둘 이상 있을 때만 고르게 한다) */
 const PARTS: readonly (readonly [CmpPart, string])[] = [
   ['shape', '그룹·형상·재질'],
   ['note', '문자·치수·단면·보조선'],
-  ['scene', '장면'],
+  ['scene', '장면·스타일'],
 ];
 const colorOf = (l: CmpLayer): Rgba => KINDS.find(([k]) => k === (l === 'old' ? 'chg' : l))?.[2] ?? KINDS[2]![2];
 const DRAWN: readonly CmpLayer[] = LAYERS.filter((l) => l !== 'off');
@@ -138,6 +142,12 @@ const WHAT: readonly (readonly [number, string])[] = [
   [CMP.TEXT, '글 바뀜'],
   [CMP.VIEW, '카메라 바뀜'],
   [CMP.SHOW, '보이는 태그 바뀜'],
+  [CMP.FONT, '글꼴 바뀜'],
+  [CMP.COLOR, '색 바뀜'],
+  [CMP.SHADOW, '그림자 바뀜'],
+  [CMP.AXES, '그리기 축 바뀜'],
+  [CMP.CUT, '켜진 단면 바뀜'],
+  [CMP.STYLE, '스타일 바뀜'],
 ];
 /** 달라진 것(앱 글들) */
 export function whatTexts(r: CmpRow): string[] {
@@ -157,6 +167,8 @@ export function rowTitle(r: CmpRow): Mixed {
   if (r.kind === 'tags') return mix`태그 ${F(r.rename![1])}`;
   if (r.kind === 'mats' || r.kind === 'mat') return mix`재질 ${nameText(r.rename?.[1] ?? r.name)}`;
   if (r.kind === 'guide') return ['보조선'];
+  if (r.kind === 'style') return ['모형 스타일'];
+  if (r.count) return [r.kind === 'dim' ? `치수 ${fmtCount(r.count)}개` : `문자 ${fmtCount(r.count)}개`];
   if (r.kind === 'dim' && !r.name) return ['치수'];
   const name = orNone(r.name, '(이름 없음)');
   if (r.kind === 'text') return mix`문자 ${name}`;
@@ -167,6 +179,39 @@ export function rowTitle(r: CmpRow): Mixed {
 }
 /** 태그 이름들(기본 태그는 '') */
 const tagList = (l: readonly string[]): FileText => F(l.map((t) => t || uiText('태그 없음')).join(', '));
+/** 564차: 바뀐 값의 이름(사전에 있는 앱 글). 면 스타일·모서리 색 방식은 값도 앱 글이다 */
+const LOOKS: Record<CmpLook[0], string> = {
+  keepShadow: '그림자 설정', shadow: '그림자 보이기', sun: '해로 음영 칠하기', time: '그림자 날짜·시각', light: '밝음·어둠', onFaces: '면에 드리우는 그림자', onGround: '땅에 드리우는 그림자', place: '위도·경도', tz: '시간대', north: '북쪽 각',
+  keepAxes: '그리기 축', origin: '그리기 축 원점', turn: '그리기 축을 돌린 각',
+  keepCut: '켜진 단면', cut: '켜진 단면',
+  keepStyle: '스타일', style: '스타일', faceStyle: '면 스타일', xray: 'X-ray', edges: '모서리', profiles: '외곽선', profileWidth: '외곽선 굵기', backEdges: '가려진 모서리', edgeColor: '모서리 색', edgeColorMode: '모서리 색 방식', background: '배경', sky: '하늘', ground: '땅', front: '앞면 색', back: '뒷면 색',
+  hiddenGeometry: '숨긴 형상 보기', hiddenObjects: '숨긴 개체 보기', axes: '좌표축 보이기', texts: '글 보기', dimensions: '치수 보기', guides: '보조선 보기', sectionPlanes: '단면 기호 보기', sectionCuts: '단면으로 자르기', sectionFill: '잘린 면 채우기', colorByTag: '태그 색으로 칠하기', fog: '안개', fogColor: '안개 색', fogRange: '안개 거리',
+};
+const WORDS: Record<string, string> = { wireframe: '와이어프레임', hiddenLine: '숨은 선', monochrome: '단색', shaded: '무늬 없음', textured: '음영', same: '모두 같게', material: '재질별', axis: '축별' };
+/** 바뀐 값 하나 → 글 */
+function lookText([key, was, now]: CmpLook, n: (mm: number) => string, unit: string): Mixed {
+  const show = (v: CmpLookValue): FileText => {
+    if (typeof v === 'boolean') return app(key.startsWith('keep') ? (v ? '기억함' : '기억 안 함') : v ? '켬' : '끔');
+    if (key === 'cut') return F((v as string[]).map((x) => x || uiText('(이름 없음)')).join(', ') || uiText('없음'));
+    if (v === null) return app(key === 'fogColor' ? '배경' : '끔');
+    if (typeof v === 'string') return key === 'style' ? nameText(v) : app(WORDS[v] ?? v);
+    if (key === 'time') return F(shadowTimeText(v as number));
+    if (key === 'tz') return F(tzText(v as number));
+    if (key === 'north') return F(northAngleText(v as number) ?? '0°');
+    if (typeof v === 'number') return F(fmtNum(v, 2));
+    if (key === 'place') return F(latLonText(v[0] as number, v[1] as number));
+    if (key === 'origin') return F(`(${(v as number[]).map(n).join(', ')}) ${unit}`);
+    if (key === 'fogRange') return F(`${(v as number[]).map((x) => (x < 0 ? uiText('자동') : n(x))).join(' ~ ')} ${unit}`);
+    return F((v as number[]).map((x) => fmtNum(x, 0)).join('·'));
+  };
+  if (key === 'turn') return mix`${app(LOOKS.turn)} ${F(`${fmtNum(now as number, 2)}°`)}`;
+  return mix`${app(LOOKS[key])} ${show(was)} → ${show(now)}`;
+}
+/** 글꼴 앞뒤 */
+function fontText(f: CmpFont, n: (mm: number) => string, unit: string): FileText {
+  const size = f.height !== undefined ? `${n(f.height)} ${unit}` : f.size !== undefined ? `${fmtNum(f.size, 1)} pt` : '';
+  return F([f.face, size, f.bold ? uiText('굵게') : '', f.italic ? uiText('기울임') : ''].filter(Boolean).join(' '));
+}
 /** 562차: 주석·장면의 세부 */
 function noteDetails(r: CmpRow, n: (mm: number) => string, unit: string): Mixed[] {
   const out: Mixed[] = [];
@@ -174,6 +219,8 @@ function noteDetails(r: CmpRow, n: (mm: number) => string, unit: string): Mixed[
   if (r.text) out.push(mix`글 ${orNone(r.text[0], '없음')} → ${orNone(r.text[1], '없음')}`);
   if (r.seen) out.push(mix`새로 보이는 태그 ${tagList(r.seen)}`);
   if (r.unseen) out.push(mix`새로 숨긴 태그 ${tagList(r.unseen)}`);
+  if (r.font) out.push(mix`${app('글꼴')} ${fontText(r.font[0], n, unit)} → ${fontText(r.font[1], n, unit)}`);
+  for (const l of r.looks ?? []) out.push(lookText(l, n, unit));
   return out;
 }
 
@@ -515,6 +562,12 @@ export class CompareView {
     const notes: (HTMLElement | null)[] = [];
     if (r?.damaged) notes.push(hint('한쪽 파일은 일부만 읽어, 읽지 못한 부분이 빠진 것이나 더해진 것으로 나올 수 있습니다.'));
     if (r && r.units[0] !== r.units[1]) notes.push(hint(`단위 설정이 다릅니다(앞 판 ${r.units[0]}, 지금 문서 ${r.units[1]}). 길이는 같은 단위로 바꿔 견줬습니다.`));
+    if (r?.blind) {
+      const p = hint('');
+      p.setAttribute('data-i18n-skip', '');
+      p.append(...frameNodes('한쪽 파일에 값이 없어 견주지 못한 것: {0}', joinMixed(BLIND.filter((k) => r.blind![k]).map((k) => mix`${app(BLINDS[k])} ${fmtCount(r.blind![k]!)}`))));
+      notes.push(p);
+    }
     if (r?.rows.length && !d.tree) notes.push(hint('모형이 커서 구성 나무가 없어, 차이를 눌러도 그룹을 고르지 않습니다.'));
     body.append(
       section(
@@ -533,8 +586,9 @@ export class CompareView {
           '견주는 방법',
           hint('그룹과 컴포넌트를 파일에 남은 번호, 이름, 모양, 자리로 짝지어 견줍니다. 짝이 확실하지 않으면 옮긴 것으로 보지 않고 빠짐과 더해짐으로 적습니다.'),
           hint('바깥 그룹만 옮겼으면 안쪽은 적지 않습니다. 0.1 mm보다 작은 차이는 같은 것으로 봅니다.'),
-          hint('문자·치수·단면·보조선은 글과 자리를, 장면은 이름과 카메라, 보이는 태그를 견줍니다.'),
-          hint('글꼴과 색, 스타일, 지금의 태그 보임, 모서리 부드러움, 무늬 그림의 내용은 견주지 않습니다.'),
+          hint('문자·치수·단면·보조선은 글과 자리, 글꼴과 색을 견줍니다. 글꼴이나 색만 똑같이 바뀐 것은 한 줄로 묶습니다.'),
+          hint('장면은 카메라와 보이는 태그, 그림자, 그리기 축, 켜진 단면, 스타일을 견줍니다. 해를 쓰지 않는 장면의 날짜처럼 화면에 똑같이 보이는 것은 적지 않습니다.'),
+          hint('모형의 지금 그림자·그리기 축·켜진 단면·태그 보임과 화살표, 워터마크, 모서리 부드러움, 무늬 그림의 내용은 견주지 않습니다.'),
         ),
       );
   }

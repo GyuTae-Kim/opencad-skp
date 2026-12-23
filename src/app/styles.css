@@ -3435,7 +3435,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .cmp-row {
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  /* 달라진 것이 여럿인 줄(장면)의 긴 글이 이름을 밀어내지 않게 접는다 */
+  grid-template-columns: auto fit-content(58%) 1fr;
   align-items: center;
   gap: 0 8px;
   width: 100%;

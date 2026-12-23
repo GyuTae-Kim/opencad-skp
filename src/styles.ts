@@ -127,6 +127,28 @@ function faceStyle(mode: Value | undefined, texture: Value | undefined): SkpFace
   return texture === false || texture === 0 ? 'shaded' : 'textured';
 }
 
+/** 값 하나: 렌더링 레코드 → 없으면 그 스타일의 항목. 어디에도 없으면 undefined */
+function valueOf(raw: SkpRenderingRaw | undefined, items: ReadonlyMap<number, string> | undefined, key: Key): Value | undefined {
+  const [kind, tag, item] = KEYS[key];
+  let v: Value | undefined;
+  const rec = tag !== undefined ? raw?.values.get(tag) : undefined;
+  if (rec) v = fromRecord(kind, rec);
+  if (v === undefined && item !== undefined) {
+    const t = items?.get(item);
+    if (t !== undefined) v = fromStyle(kind, t);
+  }
+  return v;
+}
+/** 564차: 풀어 놓은 스타일(resolveStyle)만으로는 「적히지 않음」을 알 수 없는 두 값(견주기 — comparelooks.ts): 모서리 색 방식 0·1·2, 숨긴 개체 보기 */
+export const edgeModeOf = (raw: SkpRenderingRaw | undefined, items: ReadonlyMap<number, string> | undefined): number | undefined => {
+  const v = valueOf(raw, items, 'EdgeColorMode');
+  return typeof v === 'number' ? v : undefined;
+};
+export const ownHiddenObjects = (raw: SkpRenderingRaw | undefined, items: ReadonlyMap<number, string> | undefined): boolean | undefined => {
+  const v = valueOf(raw, items, 'DrawHiddenObjects');
+  return typeof v === 'boolean' ? v : undefined;
+};
+
 /**
  * 렌더링 레코드 + 그 스타일의 style.xml 항목 → 화면용 스타일. 레코드·항목 어디에도 없는 값은 빠진다.
  * scale은 인치 → 장면 단위(안개 거리)
@@ -136,17 +158,7 @@ export function resolveStyle(raw: SkpRenderingRaw | undefined, items: Map<number
   const name = raw?.activeName ?? raw?.styleName;
   if (name !== undefined) out.name = name;
   if (!raw && !items) return out;
-  const get = (key: Key): Value | undefined => {
-    const [kind, tag, item] = KEYS[key];
-    let v: Value | undefined;
-    const rec = tag !== undefined ? raw?.values.get(tag) : undefined;
-    if (rec) v = fromRecord(kind, rec);
-    if (v === undefined && item !== undefined) {
-      const t = items?.get(item);
-      if (t !== undefined) v = fromStyle(kind, t);
-    }
-    return v;
-  };
+  const get = (key: Key): Value | undefined => valueOf(raw, items, key);
   const bool = (key: Key): boolean | undefined => {
     const v = get(key);
     return typeof v === 'boolean' ? v : undefined;

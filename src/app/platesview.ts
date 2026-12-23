@@ -3,9 +3,10 @@
  * 줄지어 놓은 DXF 한 장으로 저장한다. 셈은 연 파일을 새 해석 워커에서 다시 읽어 한다(3D 파일 저장과 같은 길 — convert/make.ts, 규칙은 convert/plates.ts).
  *
  * - 목록은 찾은 때의 것이다: 그 뒤 숨기거나 켠 것은 「다시 찾기」를 눌러야 바뀐다
- * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 3D 보기에서 부품을 고르면 그 줄을 표시한다
+ * - 564차: 옆면 구멍(다보·연결 철물 자리)은 어느 변의 어디에 지름·깊이가 얼마인지 줄의 세부와 CSV의 끝 칸에 적는다. 없으면 세부도 CSV도 전과 같다
+ * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
-import type { Viewer3d } from 'opencad-viewer3d';
+import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
 import { MeshMaker } from '../convert/make';
 import { MeshRefused, type MeshFile } from '../convert/rules';
 import { litIds, litRanges, nodeSelection, selectedNode, type Selection, type SkpDoc } from './doc';
@@ -14,11 +15,12 @@ import { downloadBlob } from './exporter';
 import { exportScope, scopeEmpty } from './exportparts';
 import { fileText as F, isAppName, joinMixed, mix, nameText, type Mixed } from './filetext';
 import { fmtCount, fmtNum, formatBytes } from './format';
-import { errorParts, mixNodes, uiText } from './i18n';
+import { errorParts, mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
-import type { MeshScope, PlateList, PlateRow, PlateWhy } from './protocol';
+import type { MeshScope, PlateBit, PlateBore, PlateList, PlateRow, PlateWhy } from './protocol';
+import { normalizeRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
 /** 앱이 넘기는 몫 */
@@ -39,7 +41,6 @@ const WHYS: Readonly<Record<PlateWhy, string>> = {
   sloped: '비스듬해서 두께가 고르지 않음',
   hollow: '깊이 파였거나 꺾인 모양',
   open: '닫힌 입체가 아님',
-  many: '떨어진 입체가 여럿',
 };
 const ROWS = 100;
 
@@ -48,11 +49,40 @@ function names(r: PlateRow): Mixed {
   const first = joinMixed(r.names.slice(0, 3).map((n) => [nameText(n)]), ', ');
   return r.names.length > 3 ? mix`${first} 외 ${fmtCount(r.names.length - 3)}개` : first;
 }
+const app = (s: string): Mixed => [{ file: s, ui: true }];
+/** 변의 이름(PlateBore.side 차례) */
+const SIDES = ['왼쪽 변', '오른쪽 변', '위쪽 변', '아래쪽 변', '비스듬한 변'] as const;
+/** 줄 하나의 세부에 적는 옆면 구멍의 갈래 수 */
+const BORES = 6;
+/** 옆면 구멍: 변과 크기, 앞면에서의 거리가 같은 것끼리 한 마디. 변이 판의 길이·폭보다 짧으면(꺾인 판) 어느 변인지 길이로 알린다 */
+export function boreTexts(r: Pick<PlateRow, 'size'>, bores: readonly PlateBore[], n: (mm: number) => string, unit: string, sep = ', '): Mixed[] {
+  const by = new Map<string, PlateBore[]>();
+  for (const x of bores) {
+    const k = [x.side, n(x.edge), n(x.d), n(x.depth), n(x.z), !!x.through].join('|');
+    const l = by.get(k);
+    if (l) l.push(x);
+    else by.set(k, [x]);
+  }
+  return [...by.values()].map((l) => {
+    const { side, edge, d, depth, z, through } = l[0]!;
+    const full = side < 4 && Math.abs(edge - r.size[side < 2 ? 1 : 0]) < 0.15;
+    // 틀 안의 틀은 옮겨지지 않는다 — 먼저 옮겨서 끼운다
+    const name = full ? app(SIDES[side]) : F(mixText(mix`${app(SIDES[side])}(길이 ${n(edge)})`));
+    const deep = through ? F(mixText(mix`${n(depth)}(관통)`)) : n(depth);
+    const at = l.map((x) => n(x.at)).join(sep);
+    return side < 2
+      ? mix`${name} 구멍 ${fmtCount(l.length)}개: 지름 ${n(d)}, 깊이 ${deep}, 앞면에서 ${n(z)}, 아래 끝에서 ${at} ${unit}`
+      : mix`${name} 구멍 ${fmtCount(l.length)}개: 지름 ${n(d)}, 깊이 ${deep}, 앞면에서 ${n(z)}, 왼쪽 끝에서 ${at} ${unit}`;
+  });
+}
+/** 자리와 크기를 적지 못한 옆면의 구멍·홈 */
+const sideNote = (r: PlateRow): string => (r.bores ? '그 밖에 옆면에 구멍이나 홈이 더 있음(윤곽에 없음)' : '옆면에 구멍이나 홈이 있음(윤곽에 없음)');
 /** 줄의 세부 */
 export function plateDetails(r: PlateRow, u: UnitsDisplay): Mixed[] {
   const { per, name: unit } = plainUnit(u);
   const n = (mm: number): string => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
   const list = (l: readonly string[]): Mixed => joinMixed(l.map((x) => [nameText(x)]), ', ');
+  const bores = boreTexts(r, r.bores ?? [], n, unit);
   return [
     [`${r.size.map(n).join(' × ')} ${unit}`],
     ...(r.mats.length ? [mix`재질 ${list(r.mats)}`] : []),
@@ -61,21 +91,24 @@ export function plateDetails(r: PlateRow, u: UnitsDisplay): Mixed[] {
     ...(r.tags.some((t) => t !== 'Layer0') ? [mix`태그 ${list(r.tags)}`] : []),
     ...(r.holes ? [[`구멍 ${fmtCount(r.holes)}개`]] : []),
     ...(r.depths.length ? [[`홈 깊이 ${r.depths.map(n).join(', ')} ${unit}`]] : []),
+    ...bores.slice(0, BORES),
+    ...(bores.length > BORES ? [[`옆면 구멍 ${fmtCount(bores.length - BORES)}갈래 더`]] : []),
     ...(r.twin === undefined ? [] : [[`${r.twin + 1}번과 거울 모양`]]),
-    ...(r.side ? [['옆면에 구멍이나 홈이 있음(윤곽에 없음)']] : []),
+    ...(r.side ? [[sideNote(r)]] : []),
     ...(r.slope ? [['옆면이 비스듬함(가장 바깥이 윤곽)']] : []),
   ];
 }
 
-/** 판 부품 CSV(partscsv.ts와 같은 꼴 — BOM·CRLF·수식 막기·독일어는 `;`). 번호는 DXF의 글과 같다 */
+/** 판 부품 CSV(partscsv.ts와 같은 꼴 — BOM·CRLF·수식 막기·독일어는 `;`). 번호는 DXF의 글과 같다. 564차: 옆면 구멍 칸은 그런 부품이 있을 때만 끝에 더한다 */
 export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: string): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const digits = Math.ceil(2 + Math.log10(per));
   const len = (mm: number): string => num(mm / per, digits, comma);
   const list = (x: readonly string[]): string => text(x.map((s) => (isAppName(s) ? uiText(s) : s)).join(' / '));
+  const bored = l.rows.some((r) => r.bores);
   return table(
-    ['번호', '이름', '개수', '길이', '폭', '두께', '단위', '재질', '옆면 재질', '태그', '관통 구멍', '홈 깊이', '비고'],
+    ['번호', '이름', '개수', '길이', '폭', '두께', '단위', '재질', '옆면 재질', '태그', '관통 구멍', '홈 깊이', '비고', ...(bored ? ['옆면 구멍'] : [])],
     l.rows.map((r, i) => [
       String(i + 1),
       list(r.names),
@@ -87,7 +120,8 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
       list(r.tags),
       String(r.holes),
       text(r.depths.map(len).join(' / ')),
-      text([r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, r.side ? '옆면에 구멍이나 홈이 있음(윤곽에 없음)' : '', r.slope ? '옆면이 비스듬함(가장 바깥이 윤곽)' : ''].filter(Boolean).map(uiText).join(' · ')),
+      text([r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, r.side ? sideNote(r) : '', r.slope ? '옆면이 비스듬함(가장 바깥이 윤곽)' : ''].filter(Boolean).map(uiText).join(' · ')),
+      ...(bored ? [text(boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
     ]),
     comma,
   );
@@ -109,7 +143,7 @@ export class PlatesView {
   private shown = ROWS;
   private said: Mixed[] = [];
   private body: HTMLElement | null = null;
-  /** 노드 → 줄 */
+  /** 노드 → 줄(여러 줄에 걸친 노드는 -1) */
   private rowOf = new Map<number, number>();
 
   constructor(
@@ -145,7 +179,7 @@ export class PlatesView {
           const bar = this.body?.querySelector('progress');
           if (bar && this.maker === maker) bar.value = f;
         },
-        { ...this.scope, plates: { label: uiText('{0}개 · 두께 {1}'), guess: this.guess } },
+        { ...this.scope, plates: { label: uiText('{0}개 · 두께 {1}'), loose: uiText('모형에 바로 놓인 형상'), guess: this.guess } },
       );
     } catch (e) {
       if (this.maker !== maker) return;
@@ -157,7 +191,10 @@ export class PlatesView {
       if (typeof file.plates === 'object') {
         this.list = file.plates;
         this.file = file;
-        this.lines().forEach((nodes, i) => nodes.forEach((n) => this.rowOf.set(n, i)));
+        this.lines().forEach(({ nodes, bits = [] }, i) => {
+          for (const n of nodes) this.rowOf.set(n, i);
+          for (const { node } of bits) this.rowOf.set(node, (this.rowOf.get(node) ?? i) === i ? i : -1);
+        });
       } else this.failed = ['모형이 커서 구성 나무가 없어 부품을 나눌 수 없습니다.'];
     }
     const open = !!this.body?.isConnected && host.doc()?.panelTab === 'plates';
@@ -190,8 +227,18 @@ export class PlatesView {
   }
 
   /** 줄마다의 노드(부품 줄 → 판이 아닌 것의 줄) */
-  private lines(): number[][] {
-    return this.list ? [...this.list.rows, ...this.list.other].map((r) => r.nodes) : [];
+  private lines(): { nodes: number[]; bits?: PlateBit[] }[] {
+    return this.list ? [...this.list.rows, ...this.list.other] : [];
+  }
+  /** 고른 것이 든 줄(없거나 여럿이면 -1). 면을 골랐으면 그 면이 든 덩이로 찾는다 */
+  private find(sel: Selection | null): number {
+    if (sel?.kind === 'face')
+      return this.lines().findIndex(({ bits = [] }) => bits.some(({ tris }) => {
+        for (let k = 0; k < tris.length; k += 3) if (tris[k] === sel.item && sel.start >= tris[k + 1]! && sel.start < tris[k + 1]! + tris[k + 2]!) return true;
+        return false;
+      }));
+    const n = selectedNode(this.d, sel);
+    return (n === null ? undefined : this.rowOf.get(n)) ?? -1;
   }
 
   /** 고른 것을 칠한 뒤(app.ts paintSelection): 줄을 눌렀으면 그 부품들을 모두, 다른 것을 골랐으면 그것이 든 줄을 표시한다 */
@@ -200,24 +247,34 @@ export class PlatesView {
     if (!this.list) return;
     if (!this.going && (!sel || sel !== this.sel)) {
       if (sel !== d.selection) return;
-      const n = selectedNode(d, sel);
-      this.at = (n === null ? undefined : this.rowOf.get(n)) ?? -1;
+      this.at = this.find(sel);
       this.sel = sel;
       this.mark();
       return;
     }
     const v = this.host.viewer();
-    const nodes = this.lines()[this.at];
-    if (!v || !nodes || nodes.length < 2) return;
+    const { nodes = [], bits } = this.lines()[this.at] ?? {};
+    if (!v || (nodes.length < 2 && !bits)) return;
     const ids = litIds(d, nodes);
     v.highlight(ids.length ? ids : null);
-    v.highlightRanges(litRanges(d, nodes));
+    const lit = litRanges(d, nodes) ?? new Map<string, IndexRange[]>();
+    const more = new Map<string, IndexRange[]>();
+    for (const { tris } of bits ?? [])
+      for (let k = 0; k < tris.length; k += 3) {
+        const id = d.scene.meshes[tris[k]!]!.id;
+        const l = more.get(id);
+        const run = { start: tris[k + 1]!, count: tris[k + 2]! };
+        if (l) l.push(run);
+        else more.set(id, [run]);
+      }
+    for (const [id, l] of more) lit.set(id, normalizeRanges([...(lit.get(id) ?? []), ...l]));
+    v.highlightRanges(lit.size ? lit : null);
   }
 
   private go(k: number): void {
-    const nodes = this.lines()[k]!;
+    const { nodes, bits } = this.lines()[k]!;
     this.at = k;
-    this.sel = nodes.length === 1 ? nodeSelection(this.d, nodes[0]!) : null;
+    this.sel = nodes.length === 1 && !bits ? nodeSelection(this.d, nodes[0]!) : null;
     this.going = true;
     this.host.select(this.sel);
     this.going = false;
@@ -262,7 +319,6 @@ export class PlatesView {
       status.append(...mixNodes(failed ?? this.summary()));
     } else if (busy) status.textContent = '판 부품 찾는 중…';
     const notes: string[] = [];
-    if (list?.loose) notes.push(`그룹에 넣지 않은 면 ${fmtCount(list.loose)}개는 부품으로 나눌 수 없어 넣지 않았습니다.`);
     if (list?.rough) notes.push(`원이 아닌 휜 곳 ${fmtCount(list.rough)}개는 꺾은선으로 저장합니다.`);
     if (list?.guessed) notes.push(this.guess ? `다각형 ${fmtCount(list.guessed)}개를 원·호로 저장합니다.` : `원처럼 그려진 다각형이 ${fmtCount(list.guessed)}개 있습니다. 파일에 원으로 적혀 있지 않아 꺾은선으로 저장합니다.`);
     const { notice, warnings = [] } = this.file ?? {};
@@ -301,6 +357,7 @@ export class PlatesView {
         section(
           '찾는 방법',
           hint('나란한 넓은 두 면과 그 사이 옆면으로 닫힌 그룹·컴포넌트를 판으로 봅니다. 안에 다른 그룹이 들었으면 안쪽 것마다 따로 봅니다.'),
+          hint('한 그룹 안에 그린 것과 그룹에 넣지 않은 것은 서로 떨어진 덩이마다 따로 봅니다. 맞닿아 변을 함께 쓰는 판은 나눌 수 없어 한 덩이로 봅니다.'),
           hint('돌리거나 뒤집어 포개지고 재질까지 같은 것을 한 줄로 묶습니다. 0.1 mm보다 작은 차이는 같은 것으로 봅니다. 거울로만 맞는 것은 다른 부품입니다.'),
           hint('긴 쪽을 길이로 적습니다. 나뭇결 방향은 파일에 없으므로 재단하기 전에 확인하세요.'),
           hint('DXF에는 부품마다 하나씩 실제 크기로 줄지어 놓습니다. 재료를 아끼는 배치가 아닙니다.'),
@@ -342,12 +399,12 @@ export class PlatesView {
       this.mark();
       return first;
     });
-    if (n) body.append(groupSection('부품', h('div', { class: 'cmp-list' }, hint('줄을 누르면 3D 보기에서 그 부품을 모두 강조합니다.'), ul, more)));
+    if (n) body.append(groupSection('부품', h('div', { class: 'cmp-list' }, hint('줄을 누르면 3D 보기에서 그 부품을 모두 강조합니다.'), l.rows.some((r) => r.bores) ? hint('옆면 구멍의 변과 끝은 긴 쪽을 가로로, 앞면이 보이게 놓은 모양(DXF)에서 본 쪽입니다. DXF에는 위에서 본 네모로 도면층 SIDE에 두고, 도면층 이름 끝에 앞면에서 구멍 가운데까지의 거리를 붙입니다.') : null, ul, more)));
     if (l.other.length)
       body.append(
         groupSection(
           '판이 아니어서 넣지 않은 것',
-          h('div', { class: 'cmp-list' }, h('ul', {}, ...l.other.map((o, i) => h('li', {}, line(l.rows.length + i, h('span', { class: 'cmp-name' }, WHYS[o.why]), h('span', { class: 'count' }, `${fmtCount(o.nodes.length)}개`)))))),
+          h('div', { class: 'cmp-list' }, h('ul', {}, ...l.other.map((o, i) => h('li', {}, line(l.rows.length + i, h('span', { class: 'cmp-name' }, WHYS[o.why]), h('span', { class: 'count' }, `${fmtCount(o.count)}개`)))))),
         ),
       );
     this.mark();

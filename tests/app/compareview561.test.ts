@@ -8,11 +8,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Viewer3d } from 'opencad-viewer3d';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
-import { CMP, type CmpRow } from '../../src/comparetypes';
+import { CMP, type CmpLook, type CmpRow } from '../../src/comparetypes';
 import { compareCsv, overlayMesh, rowDetails, rowRanges, rowSegments, rowTitle, whatTexts, type CompareView } from '../../src/app/compareview';
 import { SkpViewerApp } from '../../src/app/app';
 import type { SkpDoc } from '../../src/app/doc';
 import { plainText } from '../../src/app/filetext';
+import { installLocalization, mixText } from '../../src/app/i18n';
 import { DEFAULT_UNITS } from '../../src/app/units';
 import { mfcOf, vffOf, type Ents, type Model } from '../twowriters';
 
@@ -416,13 +417,13 @@ describe('562차 주석과 장면 — 실제 앱', () => {
       expect(rows()).toEqual([ALL[0], ALL[3], ALL[4]]);
       expect((hide.mock.calls.filter(([x]) => x === 'cmp-chg').at(-1)?.[1] as { edges: unknown[] }).edges).toHaveLength(1);
       expect(JSON.stringify([...a.hiddenRanges])).toBe(covered);
-      box('장면')!.click();
+      box('장면·스타일')!.click();
       expect(rows()).toEqual([ALL[0]]);
       box('그룹·형상·재질')!.click();
       expect(rows()).toEqual([]);
       // 형상을 끄면 문서의 선반이 다시 보인다
       expect(JSON.stringify([...a.hiddenRanges]).length).toBeLessThan(covered.length);
-      for (const l of ['문자·치수·단면·보조선', '장면', '그룹·형상·재질']) box(l)!.click();
+      for (const l of ['문자·치수·단면·보조선', '장면·스타일', '그룹·형상·재질']) box(l)!.click();
       expect(rows()).toEqual(ALL);
       expect(JSON.stringify([...a.hiddenRanges])).toBe(covered);
     } finally {
@@ -462,9 +463,51 @@ describe('562차 주석과 장면 — 실제 앱', () => {
     was.pages!.pop();
     await start(vffOf(was));
     expect(rows()).toEqual(['더해짐 장면 새 장면']);
-    expect([box('장면'), box('더해짐')?.checked]).toEqual([null, true]);
+    expect([box('장면·스타일'), box('더해짐')?.checked]).toEqual([null, true]);
     expect(a.viewer.itemLook(a.doc!.scene.meshes[0]!.id)?.opacity ?? null).toBeNull();
     expect(a.viewer.scene!.meshes.some((m) => m.id.startsWith('cmp-'))).toBe(false);
+  });
+});
+
+/** 564차: 그림자·축·켜진 단면·스타일·글꼴이 든 모형. now면 넷을 다 바꾸고 글꼴을 한꺼번에 바꾼다 */
+const styled = (now: boolean): Model => {
+  const m = noted(true);
+  const render = { background: (now ? [40, 44, 52] : [255, 255, 255]) as [number, number, number], foreground: [0, 0, 0] as [number, number, number], front: [255, 255, 255] as [number, number, number], back: [160, 170, 180] as [number, number, number] };
+  const shadow = { time: Date.UTC(2026, 5, 21, now ? 17 : 13, 30) / 1000, city: '', country: '', lon: 126.978, lat: 37.5665, tz: 9, north: [0, 1, 0] as [number, number, number], light: 80, dark: 45, display: true };
+  return {
+    ...m,
+    fonts: [{ face: 'Arial', points: 12 }, { face: 'Malgun Gothic', points: 14, bold: true }],
+    textDefaults: { font: now ? 1 : 0, color: [0, 0, 0], leaderColor: [0, 0, 0], leaderType: 2, arrow: 2 },
+    // 2020 이하 꼴의 쓰개는 치수 색을 늘 적으므로 두 꼴이 같은 것을 적게 한다
+    dimDefaults: { color: [0, 0, 0], arrow: 3, aligned: false, textPos: 1 },
+    root: { ...m.root, sections: [...m.root.sections!, { plane: [0, 0, 1, -inch(400)], name: '평면도', symbol: '2' }] },
+    render: { ...render, background: [255, 255, 255] },
+    pages: [{ name: '정면', camera: m.pages![0]!.camera!, render, shadow, axes: [now ? inch(600) : 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], sections: [{ index: now ? 1 : 0 }] }],
+  };
+};
+describe('564차 그림자·축·켜진 단면·스타일·글꼴 — 실제 앱', () => {
+  it('장면 한 줄에 달라진 것을 모두 적고, 글꼴이 똑같이 바뀐 글은 한 줄로 묶는다. 두 꼴의 앞 판에서 같은 답이다', async () => {
+    await open(vffOf(styled(true)), 'styled.skp');
+    for (const was of [vffOf(styled(false)), mfcOf(styled(false))]) {
+      await start(was);
+      expect(rows()).toEqual(['글꼴 바뀜 문자 2개', '그림자 바뀜 · 그리기 축 바뀜 · 켜진 단면 바뀜 · 스타일 바뀜 장면 정면']);
+      row('장면 정면').click();
+      expect([...document.querySelectorAll('.cmp-here li')].map((x) => x.textContent)).toEqual(['그림자 날짜·시각 2026-06-21 13:30 → 2026-06-21 17:30', '그리기 축 원점 (0, 0, 0) mm → (600, 0, 0) mm', '켜진 단면 정면도 → 평면도', '배경 #ffffff → #282c34']);
+      row('문자 2개').click();
+      expect($('.cmp-here')!.textContent).toContain('글꼴 Arial 12 pt → Malgun Gothic 14 pt 굵게');
+      expect($('.psec')!.textContent).not.toContain('견주지 못한 것');
+    }
+  });
+
+  it('한쪽 파일에 값이 없어 견주지 못한 것은 줄이 아니라 안내로 알린다', async () => {
+    const bare = styled(true);
+    delete bare.textDefaults;
+    delete bare.fonts;
+    delete bare.render;
+    await start(vffOf(bare), 'bare.skp');
+    expect(rows()).toEqual([]);
+    expect($('.cmp-status')!.textContent).toBe('달라진 것이 없습니다.');
+    expect([...document.querySelectorAll('.psec .hint')].map((x) => x.textContent)).toContain('한쪽 파일에 값이 없어 견주지 못한 것: 글꼴 2 · 색 2 · 스타일 1');
   });
 });
 
@@ -500,11 +543,51 @@ describe('561차 견준 줄의 글', () => {
     expect(line).toContain('"글 바뀜","문자 =뒤"');
     expect(line).toContain('"글 앞 → =뒤"');
   });
+  it('564차: 바뀐 겉모습의 글', () => {
+    const see = (looks: CmpRow['looks'], u = DEFAULT_UNITS): string[] => said({ kind: 'scene', def: '', looks }, u);
+    expect(see([['shadow', false, true], ['sun', true, false], ['light', [80, 45], [60, 45]], ['place', [37.5665, 126.978], [-35, -70]], ['tz', 9, -3.5], ['north', 0, 30.25]])).toEqual(['그림자 보이기 끔 → 켬', '해로 음영 칠하기 켬 → 끔', '밝음·어둠 80·45 → 60·45', '위도·경도 37.5665° N, 126.9780° E → 35.0000° S, 70.0000° W', '시간대 UTC+9 → UTC−3:30', '북쪽 각 0° → 30.25°']);
+    expect(see([['keepShadow', false, true], ['keepAxes', true, false], ['turn', null, 45], ['cut', [], ['', 'A']]])).toEqual(['그림자 설정 기억 안 함 → 기억함', '그리기 축 기억함 → 기억 안 함', '그리기 축을 돌린 각 45°', '켜진 단면 없음 → (이름 없음), A']);
+    expect(see([['origin', [0, 0, 0], [25.4, 0, 12.7]]], { ...DEFAULT_UNITS, lengthUnit: 'inch' })).toEqual(['그리기 축 원점 (0, 0, 0) in → (1, 0, 0.5) in']);
+    expect(see([['style', '가', '나'], ['faceStyle', 'textured', 'hiddenLine'], ['edgeColorMode', 'same', 'material'], ['sky', null, '#6496ff'], ['profileWidth', 3, 5], ['fogColor', null, '#c8c8d2'], ['fogRange', [-1, -1], [1000, 5000]]])).toEqual(['스타일 가 → 나', '면 스타일 음영 → 숨은 선', '모서리 색 방식 모두 같게 → 재질별', '하늘 끔 → #6496ff', '외곽선 굵기 3 → 5', '안개 색 배경 → #c8c8d2', '안개 거리 자동 ~ 자동 mm → 1000 ~ 5000 mm']);
+    expect([plainText(rowTitle({ ...ROW, kind: 'style', def: '', name: '밤' })), plainText(rowTitle({ ...ROW, kind: 'dim', def: '', count: 1200 }))]).toEqual(['모형 스타일', '치수 1,200개']);
+    const font = { face: 'Arial', bold: false, italic: true, height: 50.8 };
+    const line = compareCsv({ rows: [{ ...ROW, def: '', kind: 'text', what: CMP.FONT | CMP.COLOR, name: '문', font: [font, { ...font, italic: false }], color: ['#000000', '#ff0000'] }] }, DEFAULT_UNITS, 'ko').split('\r\n')[1]!;
+    expect(line).toContain('"글꼴 바뀜 · 색 바뀜","문자 문"');
+    expect(line).toContain('"색 #000000 → #ff0000 · 글꼴 Arial 50.8 mm 기울임 → Arial 50.8 mm"');
+  });
   it('CSV: 수식으로 읽힐 이름을 막고, 독일어는 소수 쉼표와 쌍반점', () => {
     const r: CmpRow = { ...ROW, name: '=1+1', what: CMP.MOVED, moved: 1.5, shift: [1.5, 0, 0] };
     const line = (lang: string): string => compareCsv({ rows: [r] }, DEFAULT_UNITS, lang).split('\r\n')[1]!;
     expect(line('ko')).toContain('"\'=1+1","문","",1,1.5,1.5,0,0');
     expect(line('de')).toContain('"\'=1+1";"문";"";1;1,5;1,5;0;0');
+  });
+});
+
+describe('564차 바뀐 겉모습의 글 — 네 언어', () => {
+  it.each(['en', 'de', 'ja', 'zh-CN'])('%s: 값의 이름과 값에 한국어가 남지 않는다', async (code) => {
+    const was = location.pathname + location.search;
+    const root = document.body.appendChild(document.createElement('div'));
+    let dispose: (() => void) | undefined;
+    try {
+      history.replaceState(null, '', `/opencad-skp/${code}/`);
+      dispose = await installLocalization(root);
+      const onOff = (['keepShadow', 'shadow', 'sun', 'onFaces', 'onGround', 'keepAxes', 'keepCut', 'keepStyle', 'xray', 'edges', 'profiles', 'backEdges', 'hiddenGeometry', 'hiddenObjects', 'axes', 'texts', 'dimensions', 'guides', 'sectionPlanes', 'sectionCuts', 'sectionFill', 'colorByTag', 'fog'] as const).map((k): CmpLook => [k, false, true]);
+      const looks: CmpLook[] = [
+        ...onOff, ['time', 1782048600, 1798761600], ['light', [80, 45], [60, 45]], ['place', [37.5665, 126.978], [-35, -70]], ['tz', 9, -3.5], ['north', 0, 30.25], ['origin', [0, 0, 0], [600, 0, 0]], ['turn', null, 45],
+        ['cut', [], ['', 'A']], ['style', 'A', 'B'], ['profileWidth', 3, 5], ['edgeColor', '#000000', '#ff0000'], ['background', '#ffffff', '#000000'], ['sky', null, '#6496ff'], ['ground', null, '#6496ff'], ['front', '#ffffff', '#000000'], ['back', '#ffffff', '#000000'],
+        ['fogColor', null, '#c8c8d2'], ['fogRange', [-1, -1], [1000, 5000]],
+        ...['wireframe', 'hiddenLine', 'monochrome', 'shaded', 'textured'].map((v): CmpLook => ['faceStyle', v, 'textured']), ...['material', 'axis'].map((v): CmpLook => ['edgeColorMode', v, 'same']),
+      ];
+      const font = { face: 'Arial', bold: true, italic: true, size: 12 };
+      const rows: CmpRow[] = [{ ...ROW, kind: 'scene', name: '', def: '', what: -1 & ~(CMP.ADDED | CMP.REMOVED), looks }, { ...ROW, kind: 'text', name: 'A', def: '', what: CMP.FONT | CMP.COLOR, font: [font, { ...font, bold: false }], color: ['#000000', '#ff0000'] }, { ...ROW, kind: 'style', name: 'A', def: '' }, { ...ROW, kind: 'dim', name: '', def: '', count: 3 }];
+      const said = rows.flatMap((r) => [mixText(rowTitle(r)), ...whatTexts(r).map((x) => mixText([x])), ...rowDetails(r, DEFAULT_UNITS).map(mixText)]);
+      expect(said.length).toBeGreaterThan(looks.length);
+      expect(said.filter((x) => /[가-힣]/.test(x))).toEqual([]);
+    } finally {
+      dispose?.();
+      root.remove();
+      history.replaceState(null, '', was);
+    }
   });
 });
 

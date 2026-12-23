@@ -10,7 +10,7 @@ export type P2 = [number, number];
 export type Seg = { kind: 'line'; a: P2; b: P2 } | { kind: 'arc'; c: P2; r: number; from: number; to: number } | { kind: 'circle'; c: P2; r: number };
 export interface DxfLoop {
   segs: Seg[];
-  /** OUTLINE(바깥)·HOLES(관통)·OPEN(이어지지 않은 선). 563차: 판 부품은 POCKET_깊이·BACK_깊이도 */
+  /** OUTLINE(바깥)·HOLES(관통)·OPEN(이어지지 않은 선). 563차: 판 부품은 POCKET_깊이·BACK_깊이도. 564차: 옆면 구멍은 SIDE_앞면에서 가운데까지 */
   layer: string;
 }
 /** 563차: 글 한 줄(왼쪽 아래 자리·글자 높이) — 자르는 선과 섞이지 않게 TEXT 도면층에만 둔다 */
@@ -53,10 +53,10 @@ const deepOf = (name: string): number => Number(name.slice(name.lastIndexOf('_')
 
 /** 윤곽(왼쪽 아래가 0, 0) → DXF 글. 호의 각은 라디안이고 늘 반시계 방향이다 */
 export function outlineDxf(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in', texts: readonly DxfText[] = []): string {
-  // 563차: 판 부품의 홈 도면층(깊이마다 하나)은 쓰인 것만 더한다. 앞면은 파랑, 뒷면은 자홍
+  // 563차: 판 부품의 홈 도면층(깊이마다 하나)은 쓰인 것만 더한다. 앞면은 파랑, 뒷면은 자홍, 옆면 구멍(564차)은 하늘색
   const known = new Set<string>(LAYERS.map(([n]) => n));
   const more = [...new Set(loops.map((l) => l.layer))].filter((n) => !known.has(n)).sort((a, b) => deepOf(a) - deepOf(b));
-  const layers: (readonly [string, number])[] = [...LAYERS, ...more.map((n) => [n, n.startsWith('BACK') ? 6 : 5] as const), ...(texts.length ? [['TEXT', 8] as const] : [])];
+  const layers: (readonly [string, number])[] = [...LAYERS, ...more.map((n) => [n, n.startsWith('BACK') ? 6 : n.startsWith('SIDE') ? 4 : 5] as const), ...(texts.length ? [['TEXT', 8] as const] : [])];
   const out: string[] = [];
   const put = (code: number, value: string | number): void => void out.push(String(code).padStart(3), String(value));
   const num = (code: number, v: number, dec = 10): void => put(code, real(v, dec));

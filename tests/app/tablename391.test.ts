@@ -333,6 +333,13 @@ const SNAP_PAIR = '{0} · {1}';
 const KNOWN: readonly Known[] = [
   { file: 'app/app.ts', template: '{0} 처음 화면', slot: 0, source: 'const APP_TITLE', path: 'whole', why: '처음 화면 제목 — 틀 「{0} 처음 화면」은 앱 이름을 그대로 잡지만 앱 이름(OpenCAD SketchUp 뷰어) 통째 값이 한글 없음' },
   { file: 'app/app.ts', template: '{0} - {1}', slot: 1, source: 'const APP_TITLE', path: 'title', why: '문서 제목 「이름 - 앱 이름」 — 번역층 titleObserver가 끝의 사이트 이름을 화면 언어로(파일 이름은 그대로)' },
+  { file: 'app/compareview.ts', template: '{0} {1}', slot: 0, source: 'table LOOKS', path: 'prev', why: '견주기 바뀐 값 이름(564차) — app() 조각이라 따로 옮겨 끼움', cover: ['tests/app/compareview561.test.ts', "describe('564차 바뀐 겉모습의 글 — 네 언어'"] },
+  { file: 'app/compareview.ts', template: '{0} {1} → {2}', slot: 0, source: 'table LOOKS', path: 'prev', why: '견주기 바뀐 값 이름(564차) — app() 조각이라 따로 옮겨 끼움', cover: ['tests/app/compareview561.test.ts', "describe('564차 바뀐 겉모습의 글 — 네 언어'"] },
+  { file: 'app/compareview.ts', template: '{0} {1}', slot: 0, source: 'table BLINDS', path: 'prev', why: '견주지 못한 것의 이름(564차) — app() 조각이라 따로 옮겨 끼움', cover: ['tests/app/compareview561.test.ts', "describe('564차 바뀐 겉모습의 글 — 네 언어'"] },
+  { file: 'app/platesview.ts', template: '{0}(길이 {1})', slot: 0, source: 'table SIDES', path: 'prev', why: '옆면 구멍의 변 이름(564차) — app() 조각', cover: ['tests/app/platesview563.test.ts', "describe('564차 옆면 구멍의 글 — 네 언어'"] },
+  { file: 'app/platesview.ts', template: '{0} 구멍 {1}개: 지름 {2}, 깊이 {3}, 앞면에서 {4}, 아래 끝에서 {5} {6}', slot: 0, source: 'table SIDES', path: 'prev', why: '옆면 구멍의 변 이름(564차) — app() 조각', cover: ['tests/app/platesview563.test.ts', "describe('564차 옆면 구멍의 글 — 네 언어'"] },
+  { file: 'app/platesview.ts', template: '{0} 구멍 {1}개: 지름 {2}, 깊이 {3}, 앞면에서 {4}, 왼쪽 끝에서 {5} {6}', slot: 0, source: 'table SIDES', path: 'prev', why: '옆면 구멍의 변 이름(564차) — app() 조각', cover: ['tests/app/platesview563.test.ts', "describe('564차 옆면 구멍의 글 — 네 언어'"] },
+  { file: 'convert/plates.ts', template: '{0}. {1}{2}', slot: 1, source: 'const LOOSE', path: 'prev', why: 'DXF 부품 글(564차) — LOOSE는 견주는 데만 쓰고 넣는 글은 앱이 화면 언어로 넘긴 이름(loose)', cover: ['tests/convert/plates564.test.ts', "expect.stringContaining('1. Loose')"] },
   { file: 'app/doc.ts', template: '{0} {1}{2}', slot: 0, source: 'table KIND_LABEL', path: 'mix', why: '고른 것 설명 첫 조각(outline — loose 「형상」은 이름만 갈래)' },
   { file: 'app/doc.ts', template: '{0} {1}{2}', slot: 0, source: 'fn treeKindLabel', path: 'mix', why: '고른 것 설명 첫 조각(나무 노드 — 함수 반환, 리드 grep 밖)' },
   { file: 'app/entity.ts', template: '{0} {1}개', slot: 0, source: 'table ENTITY_KIND_LABEL', path: 'prev', why: '고른 것 제목 — 수 2 이상은 정의 고르기 「컴포넌트 N개」뿐(373차 셈 거짓)', cover: ['tests/app/dyntext373.test.ts', "['src/app/entity.ts',"] },
@@ -391,8 +398,8 @@ describe('391차 이름 표 값을 끼운 템플릿 자리 — 실제 표시 길
     const stale = [...want].filter(([k, n]) => (got.get(k)?.length ?? 0) !== n).map(([k, n]) => `${k} — 자리 ${got.get(k)?.length ?? 0}(표 ${n})`);
     expect(bad, `표 밖 자리 ${bad.length}\n${bad.join('\n')}`).toEqual([]);
     expect(stale, `수가 다른 KNOWN 자리 ${stale.length}\n${stale.join('\n')}`).toEqual([]);
-    // 391차 셈: 자리 37(리드 grep 줄 8의 자리 13 포함)
-    expect(all.length).toBe(37);
+    // 391차 셈: 자리 37(리드 grep 줄 8의 자리 13 포함) + 564차 일곱(견주기 셋·옆면 구멍 셋·DXF 부품 글)
+    expect(all.length).toBe(44);
     expect(FILES['app/measure.ts']?.includes('export function snapTipLabel')).toBe(true);
   });
 

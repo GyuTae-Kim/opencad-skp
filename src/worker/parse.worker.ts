@@ -160,7 +160,7 @@ async function compare(req: CompareRequest): Promise<CompareAnswer> {
       streamMin: STREAM_MIN_BYTES,
       inflate: pipeInflate(inflateWorker, pumpInflate),
       onProgress: (f, stage) => progress(from + 0.45 * f, stage),
-      takeModel: (model, materials) => (side = { model, materials }),
+      takeModel: (model, materials, styles) => (side = { model, materials, ...(styles ? { styles } : {}) }),
     });
     damaged ||= scene.meta?.damaged === true;
     return side ?? unsupportedNotice(scene, name) ?? emptySceneNotice(scene, name);

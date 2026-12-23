@@ -2,10 +2,11 @@
  * 562차: 앞 판과 견주기의 주석(글·치수·단면 평면·안내선)과 장면. 짝지은 묶음(compare.ts) 안에서 견주므로 그룹만 옮긴 것은 안쪽 주석의 줄이 되지 않는다. 길이는 인치.
  *
  * 짝을 짓는 차례: 같은 글이 같은 자리에 → 영구 번호 → 같은 자리(글만 고친 것) → 같은 글이 양쪽에 하나씩만 남음(옮긴 것). 그 밖은 빠짐과 더해짐이다.
- * 자리는 형상과 같이 TOL(0.1 mm) 안이면 같다. 글꼴·색·화살표·글의 정렬은 보지 않는다.
- * 장면은 이름과 카메라, 숨긴 태그만 본다. 카메라는 화면에 같은 그림이 나오면 같은 것이다(눈과 보는 방향 — 원근에서 대상점의 거리는 그림을 바꾸지 않는다).
+ * 자리는 형상과 같이 TOL(0.1 mm) 안이면 같다. 글꼴과 색은 화면이 쓰는 것끼리 견준다(564차 — comparelooks.ts). 화살표와 글의 정렬은 보지 않는다.
+ * 장면은 이름과 카메라, 숨긴 태그와 564차부터 그림자·그리기 축·켜진 단면·스타일(comparelooks.ts)을 본다. 카메라는 화면에 같은 그림이 나오면 같은 것이다(눈과 보는 방향 — 원근에서 대상점의 거리는 그림을 바꾸지 않는다).
  */
-import { CMP, type CmpRow } from './comparetypes';
+import { sameFont, type NoteLook, type PageLooks } from './comparelooks';
+import { CMP, type CmpBlind, type CmpRow } from './comparetypes';
 import { Grid, MM, point, TOL, type M4 } from './grid';
 import { FLAG_HIDDEN, type SkpCamera, type SkpEntities, type SkpModel, type SkpPage, type SkpSectionPlane } from './model';
 
@@ -42,10 +43,13 @@ export interface Note {
   way?: V3;
   /** 치수가 잰 값(인치) */
   value?: number;
+  /** 564차: 화면이 쓰는 글꼴·색(글·치수) · 파일의 단면 평면 */
+  look?: NoteLook;
+  plane?: SkpSectionPlane;
 }
 
-/** 묶음의 주석. f: 이 묶음의 좌표 → 앞 판의 좌표(그대로면 null) */
-export function notesOf(e: SkpEntities, f: M4 | null): Note[] {
+/** 묶음의 주석. f: 이 묶음의 좌표 → 앞 판의 좌표(그대로면 null). look: 글·치수의 글꼴·색 */
+export function notesOf(e: SkpEntities, f: M4 | null, look?: (kind: 'text' | 'dim', n: { font?: number; material?: number }) => NoteLook): Note[] {
   const out: Note[] = [];
   const add = (n: Omit<Note, 'pid' | 'at' | 'way'> & { way?: V3 }, pid: number | undefined): void => {
     const way = n.way && f ? unit([0, 1, 2].map((r) => f[r]! * n.way![0] + f[4 + r]! * n.way![1] + f[8 + r]! * n.way![2]) as V3) : n.way;
@@ -53,22 +57,24 @@ export function notesOf(e: SkpEntities, f: M4 | null): Note[] {
   };
   for (const t of e.texts ?? []) {
     const { layer, flags, point: p } = t;
+    const own = look ? { look: look('text', t) } : {};
     // 화면 글은 화면 비율(0~1)의 자리 — 0.001이 TOL이 되게 늘려 같은 격자에서 찾는다
-    if (p) add({ kind: 'text', sort: 'at', name: t.text, layer, flags, pts: t.leader ? [[...p] as V3, plus(p, t.leader)] : [[...p] as V3] }, t.pid);
-    else add({ kind: 'text', sort: 'screen', name: t.text, layer, flags, pts: [[(t.screen?.[0] ?? 0) * 1000 * TOL, (t.screen?.[1] ?? 0) * 1000 * TOL, 0]] }, t.pid);
+    if (p) add({ kind: 'text', sort: 'at', name: t.text, layer, flags, ...own, pts: t.leader ? [[...p] as V3, plus(p, t.leader)] : [[...p] as V3] }, t.pid);
+    else add({ kind: 'text', sort: 'screen', name: t.text, layer, flags, ...own, pts: [[(t.screen?.[0] ?? 0) * 1000 * TOL, (t.screen?.[1] ?? 0) * 1000 * TOL, 0]] }, t.pid);
   }
   for (const d of e.dimensions ?? []) {
     const { layer, flags, kind } = d;
+    const own = look ? { look: look('dim', d) } : {};
     const name = /^\s*(?:<>)?\s*$/.test(d.text) ? '' : d.text;
-    if (d.start && d.end) add({ kind: 'dim', sort: kind, name, layer, flags, pts: [[...d.start] as V3, [...d.end] as V3, plus(d.start, d.offset ?? [0, 0, 0]), plus(d.end, d.offset ?? [0, 0, 0])], value: d.measureAxis ? Math.abs(dot(sub(d.end, d.start), d.measureAxis)) : len(sub(d.end, d.start)) }, d.pid);
-    else if (d.center && d.arcPoint) add({ kind: 'dim', sort: kind, name, layer, flags, pts: [[...d.arcPoint] as V3, [...d.center] as V3, [...(d.attach ?? d.arcPoint)] as V3], value: len(sub(d.arcPoint, d.center)) * (kind === 'diameter' ? 2 : 1) }, d.pid);
+    if (d.start && d.end) add({ kind: 'dim', sort: kind, name, layer, flags, ...own, pts: [[...d.start] as V3, [...d.end] as V3, plus(d.start, d.offset ?? [0, 0, 0]), plus(d.end, d.offset ?? [0, 0, 0])], value: d.measureAxis ? Math.abs(dot(sub(d.end, d.start), d.measureAxis)) : len(sub(d.end, d.start)) }, d.pid);
+    else if (d.center && d.arcPoint) add({ kind: 'dim', sort: kind, name, layer, flags, ...own, pts: [[...d.arcPoint] as V3, [...d.center] as V3, [...(d.attach ?? d.arcPoint)] as V3], value: len(sub(d.arcPoint, d.center)) * (kind === 'diameter' ? 2 : 1) }, d.pid);
   }
   for (const s of e.sections ?? []) {
     const n = unit(s.plane);
     // 법선은 단위 벡터로 적혀 있다 — 반올림으로 길이가 조금 다르면 거리는 적힌 그대로 읽는다
     const l = len(s.plane);
     const d = Math.abs(l - 1) < 2e-3 ? s.plane[3] : s.plane[3] / (l || 1);
-    add({ kind: 'section', sort: '', name: titleOf(s), layer: s.layer, flags: s.flags, pts: [n.map((v) => -v * d) as V3], way: n }, s.pid);
+    add({ kind: 'section', sort: '', name: titleOf(s), layer: s.layer, flags: s.flags, plane: s, pts: [n.map((v) => -v * d) as V3], way: n }, s.pid);
   }
   for (const g of e.guides ?? []) {
     const { layer, flags } = g;
@@ -77,7 +83,7 @@ export function notesOf(e: SkpEntities, f: M4 | null): Note[] {
   }
   return out;
 }
-const titleOf = (s: SkpSectionPlane): string => s.name || s.symbol;
+export const titleOf = (s: SkpSectionPlane): string => s.name || s.symbol;
 
 /** 평면이 원점에서 떨어진 거리(법선 쪽) */
 const depth = (n: Note): number => dot(n.at[0]!, n.way!);
@@ -177,8 +183,16 @@ export function pairNotes(A: readonly Note[], B: readonly Note[], ids: boolean):
   return out;
 }
 
-/** 짝 하나 → 줄(같으면 null) */
-export function noteRow(a: Note | null, b: Note | null, tagA: (l: number | undefined) => string, tagB: (l: number | undefined) => string, now: (tag: string) => string): Omit<Row, 'path' | 'placed'> | null {
+/** 짝 하나 → 줄(같으면 null). sameMat: 두 재질이 같은 것인가(그 재질의 색이 바뀌었으면 재질의 줄이 말한다) */
+export function noteRow(
+  a: Note | null,
+  b: Note | null,
+  tagA: (l: number | undefined) => string,
+  tagB: (l: number | undefined) => string,
+  now: (tag: string) => string,
+  sameMat?: (a: number, b: number) => boolean,
+  blind: CmpBlind = {},
+): Omit<Row, 'path' | 'placed'> | null {
   const n = (b ?? a)!;
   const r: Omit<Row, 'path' | 'placed'> = { what: a && b ? 0 : b ? CMP.ADDED : CMP.REMOVED, kind: n.kind, name: n.name, def: '' };
   if (!a || !b) {
@@ -217,6 +231,20 @@ export function noteRow(a: Note | null, b: Note | null, tagA: (l: number | undef
     r.what |= CMP.HIDDEN;
     r.hidden = hid;
   }
+  const [p, q] = [a.look ?? {}, b.look ?? {}];
+  const same = p.font && q.font ? sameFont(p.font, q.font) : !p.font === !q.font || null;
+  if (same === null) blind.font = (blind.font ?? 0) + 1;
+  else if (!same) {
+    r.what |= CMP.FONT;
+    r.font = [p.font!, q.font!];
+  }
+  if (p.mat !== undefined && q.mat !== undefined && sameMat?.(p.mat, q.mat)) return r.what ? r : null;
+  if (p.color && q.color) {
+    if (p.color !== q.color) {
+      r.what |= CMP.COLOR;
+      r.color = [p.color, q.color];
+    }
+  } else if (p.color || q.color) blind.color = (blind.color ?? 0) + 1;
   return r.what ? r : null;
 }
 
@@ -310,8 +338,8 @@ function hiddenTags(p: SkpPage, m: SkpModel): Set<string> | null {
   return out;
 }
 
-/** 장면 짝 하나 → 줄(같으면 null). f: 통째로 옮긴 모형이면 지금 → 앞 판 좌표 */
-export function sceneRow(a: SkpPage | null, b: SkpPage | null, ma: SkpModel, mb: SkpModel, now: (tag: string) => string, f: M4 | null): Row | null {
+/** 장면 짝 하나 → 줄(같으면 null). f: 통째로 옮긴 모형이면 지금 → 앞 판 좌표. looks: 그림자·축·켜진 단면·스타일(comparelooks.ts pageLooks) */
+export function sceneRow(a: SkpPage | null, b: SkpPage | null, ma: SkpModel, mb: SkpModel, now: (tag: string) => string, f: M4 | null, looks?: PageLooks | null): Row | null {
   const r: Row = { what: a && b ? 0 : b ? CMP.ADDED : CMP.REMOVED, kind: 'scene', name: (b ?? a)!.name, def: '', path: [], placed: 1 };
   if (!a || !b) return r;
   if (a.name !== b.name) {
@@ -334,6 +362,12 @@ export function sceneRow(a: SkpPage | null, b: SkpPage | null, ma: SkpModel, mb:
       if (seen.length) r.seen = seen;
       if (unseen.length) r.unseen = unseen;
     }
+  }
+  for (const [k, bit] of [['shadow', CMP.SHADOW], ['axes', CMP.AXES], ['cut', CMP.CUT], ['style', CMP.STYLE]] as const) {
+    const l = looks?.[k].looks;
+    if (!l?.length) continue;
+    r.what |= bit;
+    r.looks = (r.looks ?? []).concat(l);
   }
   return r.what ? r : null;
 }
