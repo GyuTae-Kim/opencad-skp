@@ -8,6 +8,7 @@
  * - 턱: 넓은 면에서 판 자리의 바닥과 벽 하나에 상대 판의 본디 면이 놓인 것. 따낸 자리: 윤곽의 두 벽 사이에 파이지 않은 판이 든 것.
  * - 여유·겹침·어깨의 뜻과 문턱값(SNUG_MM, RISE_MM)은 tenons.ts와 같다. 벽이 양쪽에 있는 쪽만 여유를 말하고, 어깨가 없으면 바닥까지의 거리가 깊이의 여유다.
  * - 한 줄에서만 재지 않고 물린 자리의 네 귀 쪽에서도 재어, 살은 가장 넓은 데와 빈 자리는 가장 좁은 데로 적는다(안쪽 모서리를 둥글게 더 판 것은 여유를 늘리지 않는다).
+ * - 넓은 면에서 판 홈이 물린 자리를 지나도(서랍의 밑판 홈) 살이 끝난 것이 아니다: 재는 줄은 홈을 건너가고, 이 하나를 세 높이에서 재어 홈이 없는 데의 값을 쓴다.
  * - 비스듬히 엇갈린 반턱은 상대의 벽을 따라 가며 재고, 폭과 여유는 벽에 직각으로 적는다. 나란한 두 판이 여러 군데에서 물렸으면 모두 같은 꼴일 때만 함께 적는다.
  * - 나란하거나 직각인 두 판만 본다. 한 평면에서 이은 것, 비스듬히 켠 면으로 물린 것(주먹장)처럼 뜻이 하나로 정해지지 않으면 null이고, 붙는 자리는 전처럼 적는다.
  * - 셈의 양: 줄 하나가 그 방향의 면을 차례로 한 번 훑고(면의 차례는 판과 방향마다 한 번만 만든다 — mates.ts의 layers), 손가락 하나마다 짧은 줄이 몇 개 더해진다.
@@ -21,7 +22,6 @@ import { RISE_MM, SNUG_MM } from './tenons';
 export interface Slab {
   readonly n: V3;
   readonly level: number;
-  solid(q: V3): boolean;
   /** way와 나란한 면들을 way 쪽 높이의 차례로. out: way 쪽을 보면 1 */
   layers(way: V3): readonly Layer[];
 }
@@ -94,6 +94,8 @@ function cast(x: Slab, q: V3, way: V3, out: 1 | -1, by = way): number {
   for (; lo < l.length; lo++) if (l[lo]!.out === out && l[lo]!.on(by === way ? q : add(q, [l[lo]!.h - from, by]))) return l[lo]!.h - from;
   return Infinity;
 }
+/** q가 살 속인가: way로 가며 처음 만나는 것이 나가는 면이다 */
+const inside = (x: Slab, q: V3, way: V3, by = way): boolean => cast(x, q, way, 1, by) < cast(x, q, way, -1, by);
 /** 줄(점 c를 지나 m 쪽) 위에서 살이 있는 구간들. 들고 나는 차례가 맞지 않으면 null */
 function runs(x: Slab, of: 0 | 1, c: V3, m: V3): Run[] | null {
   const out: Run[] = [];
@@ -108,6 +110,31 @@ function runs(x: Slab, of: 0 | 1, c: V3, m: V3): Run[] | null {
     }
   }
   return lo === null ? out : null;
+}
+/** 살 밖의 q가 넓은 면에서 판 자리의 속인가(두께 방향으로 제 살이 있다). 두께를 다 뚫은 자리에는 없다. m: 재는 줄. q가 꼭 홈의 바닥이나 끝일 수도 있어 조금 옮긴 데서도 본다 */
+const scooped = (x: Slab, q: V3, m: V3): boolean => {
+  const side = cross(x.n, m);
+  return [0, 3, -3].some((t) => [x.n, flip(x.n)].some((w) => cast(x, add(q, [t * x.level, side], [-2 * x.level, w]), w, -1) < Infinity));
+};
+/** 넓은 면에서 판 홈이 가른 살은 한 구간이다. 그 사이에 상대의 살이 있으면 파인 자리다 */
+const spliced = (x: Slab, own: readonly Run[], other: readonly Run[], c: V3, m: V3): Run[] =>
+  own.reduce((l: Run[], r) => {
+    const last = l.at(-1);
+    const on = last ? (last.hi + r.lo) / 2 : 0;
+    if (last && Math.abs(dot(x.n, m)) < 0.01 && !other.some((o) => o.lo < r.lo && o.hi > last.hi) && scooped(x, add(c, [on - dot(m, c), m]), m)) last.hi = r.hi;
+    else l.push({ ...r });
+    return l;
+  }, []);
+/** 살 속의 q에서 way로 가며 살이 끝나는 데까지. 넓은 면에서 판 홈은 건너간다 */
+function ending(x: Slab, q: V3, way: V3): number {
+  let d = cast(x, q, way, 1);
+  while (d < Infinity && Math.abs(dot(x.n, way)) < 0.01) {
+    const past = d + x.level;
+    const again = past + cast(x, add(q, [past, way]), way, -1);
+    if (!(again < Infinity) || !scooped(x, add(q, [(d + again) / 2, way]), way)) break;
+    d = again + x.level + cast(x, add(q, [again + x.level, way]), way, 1);
+  }
+  return d;
 }
 /** 이 q가 든 판 x의 두 겉면과, 상대 y의 파인 자리의 두 벽: k 쪽과 그 반대쪽. 벽이 없으면 Infinity */
 interface Sides {
@@ -188,21 +215,46 @@ export function lapOf(a: Slab, b: Slab, near: readonly Contact[], fuzz: number, 
     // 비스듬히 엇갈렸으면 상대의 벽을 따라 가며 잰다(판의 끝이 비스듬해도 자리를 벗어나지 않는다)
     const t = dot(ways[0], ways[1]);
     const along = Math.abs(t) < 1e-6 ? ways : ([0, 1].map((k) => add([0, 0, 0], [1 / (1 - t * t), ways[k as 0]], [-t / (1 - t * t), ways[1 - k as 0]])) as [V3, V3]);
-    const c = add(mid, [away / 2, m]);
-    const lines = two.map((x, k) => runs(x, k as 0 | 1, c, m));
+    // 줄이 꼭 홈의 바닥을 지나면(두께의 반까지 판 홈) 들고 나는 차례가 맞지 않는다: 조금 옮긴다
+    const step = 3 * Math.max(a.level, b.level);
+    const spots = [0, step, -step].map((d) => add(mid, [away / 2, m], [d, ways[0]], [d, ways[1]]));
+    const c = spots.find((q) => two.every((x, k) => runs(x, k as 0 | 1, q, m))) ?? spots[0]!;
+    /** 줄 위에 있는 그대로의 살과, 홈을 건너 이은 살 */
+    const bits = two.map((x, k) => runs(x, k as 0 | 1, c, m));
+    const lines = two.map((x, k) => bits[k] && spliced(x, bits[k], bits[1 - k] ?? [], c, m));
     const base = dot(m, c);
     const at = (h: number): V3 => add(c, [h - base, m]);
+    /** 이 하나에서 잴 높이들: 가운데와 두 끝 쪽(홈의 끝과 겹치지 않게 어중간한 데로). 홈이 지나는 데는 빼되 모두 그러면 가운데 */
+    const levels = ({ of, lo, hi }: Run): number[] => {
+      const l = [0.51, 0.13, 0.88].map((t) => lo + t * (hi - lo));
+      // 줄이 꼭 홈의 바닥에 놓였으면 살인 것 같아도 겉면이 보이지 않는다
+      const [k, by] = [ways[1 - of as 0], along[1 - of as 0]];
+      const seen = (h: number): boolean => cast(two[of], at(h), k, 1, by) < Infinity && cast(two[of], at(h), flip(k), 1, by === k ? undefined : flip(by)) < Infinity;
+      const on = l.filter((h) => bits[of]!.some((r) => r.lo < h && r.hi > h) && seen(h));
+      return on.length ? on : l.slice(0, 1);
+    };
     /** 높이 h에서 본, 상대의 파인 자리의 두 벽. 벽이 없으면 null. off: 벽을 따라 옮긴 거리 */
-    const look = ({ of, lo, hi }: Run, h = (lo + hi) / 2, off = 0): Sides | null => {
-      const s = sidesAt(two[of], two[1 - of as 0], off ? add(at(h), [off, along[of]]) : at(h), ways[1 - of as 0], along[1 - of as 0]);
-      return s.own.every((v) => v < Infinity) && s.wall.some((v) => v < Infinity) ? s : null;
+    const look = ({ of }: Run, h: number, off = 0): Sides | null => {
+      const q = off ? add(at(h), [off, along[of]]) : at(h);
+      const s = sidesAt(two[of], two[1 - of as 0], q, ways[1 - of as 0], along[1 - of as 0]);
+      return inside(two[of], q, ways[1 - of as 0], along[1 - of as 0]) && s.own[1] < Infinity && s.wall.some((v) => v < Infinity) ? s : null;
+    };
+    /** 이의 가운데에서 본 두 벽. 있으면 두 끝 쪽에서도 재어 살은 넓은 데, 벽은 가까운 데로. 가운데의 벽이 상대의 홈에 가려졌으면 있는 것이다 */
+    const face = (r: Run): Sides | null => {
+      const l = levels(r).map((h) => ({ h, s: look(r, h) }));
+      const some = l.find((x) => x.s)?.s;
+      if (!some) return null;
+      const [other, e] = [two[1 - r.of as 0], some.wall[0] < Infinity ? 0 : 1];
+      const by = e ? flip(along[1 - r.of as 0]) : along[1 - r.of as 0];
+      if (!l[0]!.s && (Math.abs(dot(other.n, m)) > 0.01 || !scooped(other, add(at(l[0]!.h), [some.wall[e] + 2 * other.level, by]), m))) return null;
+      return tightest(l.map((x) => x.s));
     };
     const start = [0, 1].map((k) => lines[k]?.find((r) => Math.abs((k ? r.lo : r.hi) - dot(m, mid) - (k ? away : 0)) <= 2 * two[k as 0].level));
     if (!start[0] || !start[1]) return null;
     // 이 자리의 것: 상대의 어깨나 벽이 RISE_MM 안에 있는 구간과 그 곁의 상대 구간(한 판의 어깨만 멀 수 있다), 상대의 어깨가 그것과 같은 거리에 있는 구간, 그 곁에서 상대보다 넓은 판의 나머지
     const all = lines.flatMap((l) => l!).sort((x, y) => x.lo + x.hi - y.lo - y.hi);
     const rises = all.map((r) => {
-      const s = look(r);
+      const s = face(r);
       return s ? Math.min(s.wall[0] - s.own[0], s.wall[1] - s.own[1]) : Infinity;
     });
     const beside = (i: number, on: (j: number) => boolean): boolean => [i - 1, i + 1].some((j) => j in all && on(j) && all[j]!.of !== all[i]!.of && Math.max(all[j]!.lo - all[i]!.hi, all[i]!.lo - all[j]!.hi) <= rise);
@@ -216,27 +268,42 @@ export function lapOf(a: Slab, b: Slab, near: readonly Contact[], fuzz: number, 
     function halved(): Lap | null {
       const [x, y] = [start[0]!, start[1]!];
       const depth = flat(y.lo - x.hi);
-      // 첫째 판의 이는 둘째 판의 파인 자리에, 둘째 판의 이는 첫째 판의 파인 자리에. 끝의 바로 안쪽(겹쳤으면 상대의 바닥 바로 앞)에서 본다
+      // 첫째 판의 이는 둘째 판의 파인 자리에, 둘째 판의 이는 첫째 판의 파인 자리에. 끝의 바로 안쪽(겹쳤으면 상대의 바닥 바로 앞)에서 보고, 거기에 홈이 지나 살이나 상대의 벽이 없으면 더 안쪽에서 본다
       const short = Math.max(0, -depth) + 2 * Math.max(a.level, b.level);
-      const [p, q] = [look(x, x.hi - short), look(y, y.lo + short)];
+      const inner = (r: Run): { h: number; s: Sides } | null => {
+        const l = [0, 0.13, 0.31, 0.51, 0.69, 0.87].flatMap((t) => {
+          const back = Math.max(short, t * (r.hi - r.lo));
+          const h = r === x ? r.hi - back : r.lo + back;
+          const s = look(r, h);
+          return s ? [{ h, s, wall: Math.min(s.wall[0], s.wall[1]) }] : [];
+        });
+        const wall = l.reduce((m, q) => Math.min(m, q.wall), Infinity);
+        return l.find((q) => q.wall <= wall + rise) ?? null;
+      };
+      const [p, q] = [inner(x), inner(y)];
       if (!p || !q) return null;
-      const got = [p, q].map((first, of) => {
-        // 상대의 입: 벽 바로 안쪽의 살이 끝나는 데까지
+      const got = [p, q].map(({ h, s: first }, of) => {
         const other = two[1 - of as 0];
         const tip = of ? y.lo : x.hi;
+        const cross = (of ? p : q).s.own;
+        // 상대의 입: 벽 바로 안쪽의 살이 끝나는 데까지. 끝의 한쪽을 턱으로 깎은 판이 있어 두께의 세 군데에서 보고 가장 먼 데로
         const mouth = (k: 0 | 1): number => {
           if (first.wall[k] === Infinity) return Infinity;
           const by = k ? flip(along[1 - of as 0]) : along[1 - of as 0];
-          return cast(other, add(at(tip + (of ? 1 : -1) * 2 * other.level), [first.wall[k] + 2 * other.level, by]), of ? m : flip(m), 1);
+          const way = of ? m : flip(m);
+          const l = [1.5 * other.level, -0.8 * cross[1], 0.8 * cross[0]].flatMap((v) => {
+            const q = add(at(h), [first.wall[k] + 2 * other.level, by], [v, along[of as 0]]);
+            return inside(other, q, way) ? [ending(other, q, way)] : [];
+          });
+          return l.length ? l.reduce((m, v) => Math.max(m, v)) + Math.abs(tip - h) : Infinity;
         };
-        const long = Math.min(mouth(0), mouth(1)) + 2 * other.level;
-        const cross = (of ? p : q).own;
+        const long = Math.min(mouth(0), mouth(1));
         const s = tightest([first, ...[0.5, 0.9].flatMap((t) => [-0.8 * cross[1], 0, 0.8 * cross[0]].map((v) => look(of ? y : x, tip + (of ? 1 : -1) * Math.max(short, t * long), v)))]);
         const { room, over } = across(s);
         const wide = s.own[0] + s.own[1];
         const walls = s.wall.filter((v) => v < Infinity).length;
         const k = s.wall[0] < Infinity ? 0 : 1;
-        return { room, over, wide, long, walls, away: s.wall[k] - s.own[k] };
+        return { sides: s, room, over, wide, long, walls, away: s.wall[k] - s.own[k] };
       }) as [Half, Half];
       const [mine, yours] = got;
       if (got.some((s) => crushed(s.room, s.wide, s.over) || !(s.long < Infinity)) || crushed(depth, Math.min(mine.long, yours.long))) return null;
@@ -247,7 +314,7 @@ export function lapOf(a: Slab, b: Slab, near: readonly Contact[], fuzz: number, 
         const [s, own] = [got[of], got[1 - of as 0]];
         return tooth(of, [s.wide, s.long], [s.room, depth], own.walls === 1 ? rest(own.away) : 0, s.over);
       };
-      const box = laid ? spread(x.hi + depth / 2, p, q) : column(x.hi - mine.long, y.lo + yours.long, p, q);
+      const box = laid ? spread(x.hi + depth / 2, mine.sides, yours.sides) : column(x.hi - mine.long, y.lo + yours.long, mine.sides, yours.sides);
       // 양쪽 벽 사이에 든 이가 끼운 쪽이다
       if (both === 1) {
         const first = mine.walls === 2 ? 0 : 1;
@@ -260,9 +327,14 @@ export function lapOf(a: Slab, b: Slab, near: readonly Contact[], fuzz: number, 
       // 두 판의 어깨가 모두 멀면 물린 것이 아니다
       if (!all.some((_, i) => rises[i]! <= rise)) return null;
       // 상대의 어깨가 없는 구간은 손가락이 아니라 상대보다 넓은 판의 나머지다. 곁의 손가락의 여유에만 쓴다
-      const seen = line.map((r) => look(r));
+      const seen = line.map(face);
+      /** 이 하나가 way로 뻗은 끝까지 */
+      const tipOf = (r: Run, way: V3): number => {
+        const l = levels(r).map((h) => cast(two[r.of], at(h), way, 1)).filter((v) => v < Infinity);
+        return l.length ? l.reduce((m, v) => Math.max(m, v)) : Infinity;
+      };
       /** 두 판의 살이 함께 있는 자리의 귀 쪽: 가운데 줄에서 ways[k]를 따라 옮길 거리 */
-      const reach = ([0, 1] as const).map((k) => ([1, -1] as const).map((e) => 0.8 * e * line.reduce((m, r, i) => (seen[i] ? Math.min(m, cast(two[r.of], at((r.lo + r.hi) / 2), e > 0 ? ways[k] : flip(ways[k]), 1)) : m), Infinity)));
+      const reach = ([0, 1] as const).map((k) => ([1, -1] as const).map((e) => 0.8 * e * line.reduce((m, r, i) => (seen[i] ? Math.min(m, tipOf(r, e > 0 ? ways[k] : flip(ways[k]))) : m), Infinity)));
       const corners = reach[0]!.flatMap((u) => reach[1]!.flatMap((v) => (Math.abs(u) + Math.abs(v) < Infinity ? [add(c, [u, ways[0]], [v, ways[1]])] : [])));
       const more = corners.map((q) => two.map((x, k) => runs(x, k as 0 | 1, q, m) ?? []));
       const seq = line.map((r): Run => {
@@ -299,7 +371,7 @@ export function lapOf(a: Slab, b: Slab, near: readonly Contact[], fuzz: number, 
           while (seq[j] && (seq[j]!.of === r.of || !seen[j])) j += d;
           return seq[j] ? [seen[j]!] : [];
         });
-        const long = cast(two[r.of], at((r.lo + r.hi) / 2), flip(way), 1) + by.reduce((m, s) => Math.max(m, s.own[e]), -Infinity);
+        const long = tipOf(r, flip(way)) + by.reduce((m, s) => Math.max(m, s.own[e]), -Infinity);
         if (!(long < Infinity)) return null;
         const up = by.reduce((m, s) => Math.min(m, s.wall[e] - s.own[e]), Infinity);
         teeth.push(tooth(r.of, [wide, long], [room, null], rest(up), over));
@@ -379,6 +451,7 @@ export function lapOf(a: Slab, b: Slab, near: readonly Contact[], fuzz: number, 
 }
 /** 반턱의 이 하나: 든 자리의 옆 여유와 겹침, 폭, 들어간 깊이, 그 자리의 벽의 수, 벽이 하나일 때 거기까지의 거리 */
 interface Half {
+  sides: Sides;
   room: number | null;
   over: number;
   wide: number;

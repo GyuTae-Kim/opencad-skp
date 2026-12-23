@@ -3,7 +3,8 @@
  * (ㄱ) 꼴마다: 손가락 장부 · 십자 · T자 · ㄱ자 반턱 · 턱에 놓은 판 · 따낸 자리에 끼운 판
  * (ㄴ) 어긋남: 여유 · 들어가지 않음 · 한쪽이 겹침 · 덜 들어감 · 빠진 손가락 · 넓은 판의 나머지
  * (ㄷ) 물린 것으로 적지 않는 것은 전과 같은 꼴로 적는다
- * (ㄹ) 무작위: 임의의 자세 · 거울 · 늘임 · 나뉜 면 · 뒤집힌 면 · 그룹 속 · 인치 (큰 수는 따로 한 번 견주었다)
+ * (ㄹ) 밑판 홈 · 뒤판 턱이 물린 자리를 지나는 서랍 모서리: 홈이 없을 때와 같다
+ * (ㅁ) 무작위: 임의의 자세 · 거울 · 늘임 · 나뉜 면 · 뒤집힌 면 · 그룹 속 · 인치 (큰 수는 따로 한 번 견주었다)
  */
 import { describe, expect, it } from 'vitest';
 import type { PlateList } from '../../src/app/protocol';
@@ -72,6 +73,33 @@ describe('576차: 서로 파여 물린 두 판', () => {
     expect(none([['가', carved([200, 90, 18], [[170, -1, 9, 201, 91, 19]]), [0, 0, 0]], ['나', carved([200, 90, 18], [[-1, -1, -1, 30, 91, 9]]), [170, 0, 0]]])).toBe('groove · 90×30');
     expect(say(made(lapScene(fingerCase({ cuts: [0, 40, 80, 120], gaps: [0, 0], thick: [40, 40], long: [40, 40], rise: [14, 14] }))))).toMatch(/^ends · [\d.×]+$/);
     expect(none([['가', drilled([300, 200, 18]), [0, 0, 0]], ['나', drilled([18, 200, 100]), [0, 0, 18]]])).toBe('edge · 200×18');
+  });
+  it('밑판 홈이나 뒤판 턱이 물린 자리를 지나도 홈이 없을 때와 같다', () => {
+    // 서랍 모서리: 두 판의 안쪽 넓은 면에서 손가락을 가로질러 판 홈. at: 높이, deep: 깊이(18의 반보다 얕음 · 꼭 반 · 깊음), through: 끝까지 난 홈
+    const five = (): LapCase => fingerCase({ cuts: FIVE, gaps: [0.2, 0.4, 0, 0.6], thick: T, long: T, rise: [0, 0.5] });
+    const pair = (): LapCase => fingerCase({ cuts: [0, 30, 51], gaps: [0.4], thick: T, long: T, rise: [2, 0.5] });
+    const bad: string[] = [];
+    const cut = (of: () => LapCase, at: [number, number], deep: number, through: boolean): void => {
+      const c = of();
+      const [end, foot] = through ? [999, -1] : [300 + deep, 18 - deep];
+      c.blocks[0].bites.push([-1, at[0], 18 - deep, end, at[1], 19]);
+      c.blocks[1].bites.push([299, at[0], foot, 300 + deep, at[1], 301]);
+      const l = made(lapScene(c));
+      const diff = lapDiff(l.joins ?? [], l.rows, c.want, 0.002);
+      if (diff) bad.push(`${c.tag} ${at.join('~')} 깊이 ${deep} ${through ? '지남' : '멈춤'}: ${say(l)}`);
+    };
+    for (const deep of [6, 9, 12])
+      for (const through of [true, false]) {
+        // 손가락의 한쪽 · 한가운데를 걸친 데 · 손가락의 거의 모두 · 두 손가락에 걸친 데 · 끝의 턱
+        for (const at of [[44, 50], [56, 66], [42, 74], [76, 85], [194, 201]] as [number, number][]) cut(five, at, deep, through);
+        for (const at of [[4, 10], [12, 29], [27, 36], [45, 52]] as [number, number][]) cut(pair, at, deep, through);
+      }
+    expect(bad).toEqual([]);
+    // 칸막이: 세운 판의 넓은 면에 난 홈이 십자 자리를 지난다(꼭 반)
+    const c = crossCase({ ...tall, room: [0.4, 0.4] });
+    c.blocks[0].bites.push([-1, 9, 20, 999, 19, 24], [-1, 9, 70, 999, 19, 74]);
+    const l = made(lapScene(c));
+    expect(lapDiff(l.joins ?? [], l.rows, c.want, 0.002)).toBe('');
   });
   it('무작위로 물린 두 판에서 꼴과 크기, 여유가 답과 같다', () => {
     let seed = 57611;
