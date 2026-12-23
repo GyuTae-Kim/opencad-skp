@@ -79,6 +79,7 @@ const ORDER_RULES: [rule: string, why: string][] = [['@media (max-width: 400px) 
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-side + .ex-side { grid-row: 2 }', '지킴 — 같은 자리'],
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-acts { grid-column: 2 }', '지킴 — 저장·공유는 담을 것 아래 — Tab 차례도 그 다음'],
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-acts { grid-row: 3 }', '지킴 — 같은 자리'],
+  ['.plate-row > .cmp-name:first-child { grid-column: 1 / 3 }', '지킴 — 판이 아닌 것의 줄: 번호 없이 까닭이 첫 두 칸 → 개수(같은 차례 — 563차)'],
   ['.cmp-row small { grid-column: 2 / -1 }', '지킴 — 견주기 목록 줄: 견본 → 무엇이 → 이름 → 바뀐 값(아래 줄 둘째 칸부터, 같은 차례 — 561차)'],
 ];
 

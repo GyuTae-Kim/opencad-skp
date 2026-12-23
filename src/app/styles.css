@@ -117,7 +117,8 @@ a {
   outline-offset: 1px;
 }
 
-input[type='checkbox'] {
+input[type='checkbox'],
+.prow.opt > input[type='radio'] {
   accent-color: var(--accent);
   width: 15px;
   height: 15px;
@@ -2273,7 +2274,8 @@ button.scene-card.sel {
     min-height: 38px;
   }
 
-  input[type='checkbox'] {
+  input[type='checkbox'],
+  .prow.opt > input[type='radio'] {
     width: 18px;
     height: 18px;
   }
@@ -3463,6 +3465,14 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 .cmp-name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.plate-row {
+  grid-template-columns: auto 1fr auto;
+}
+
+.plate-row > .cmp-name:first-child {
+  grid-column: 1 / 3;
 }
 
 .cmp-row small {

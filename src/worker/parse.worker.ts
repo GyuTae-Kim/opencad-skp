@@ -133,8 +133,11 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
   const format = req.format;
   const glb = format === 'glb' ? await import('../convert/glbjob') : null;
   const cut = req.scope?.cuts?.length ? await import('../convert/cut') : null;
-  const outline = format === 'dxf' ? await import('../convert/outlinejob') : null;
+  // 563차: 판 부품 목록도 DXF 한 장을 함께 만든다
+  const plates = req.scope?.plates ? await import('../convert/platesjob') : null;
+  const outline = format === 'dxf' && !plates ? await import('../convert/outlinejob') : null;
   const read = await readScene(await skpSource(req.file), req.name, (f, stage) => progress(f * (1 - WRITE_SHARE), stage), !!glb);
+  if (plates) return plates.sceneToPlates(read.scene, req.name, req.scope!);
   if (outline) return outline.sceneToOutline(read.scene, req.name, req.scope!, cut?.cutScene);
   const { scene, scope, open } = cut ? cut.cutScene(read.scene, req.scope!, req.names?.[3]) : { scene: read.scene, scope: req.scope, open: 0 };
   const r = format === 'glb' ? await glb!.sceneToGlbFile(scene, req.name, progress, req.names, scope, req.edges) : sceneToMeshFile(scene, req.name, format as 'stl' | 'obj', progress, req.names, scope);

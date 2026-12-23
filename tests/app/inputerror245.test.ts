@@ -51,6 +51,8 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   16: { what: '견주기 탭 보일 것(더해진 것·빠진 것·바뀐 것 체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   17: { what: '그림 저장 축척·종이(select)', handling: '받을 수 없는 값 없음(고르기 — 고를 수 없는 보기면 막고 까닭 글)', verdict: '셈 밖' },
   18: { what: '그림 저장 축척 직접 넣기', handling: '오류 글(칸 바로 아래 aria-live — 읽지 못한 글·0)', verdict: '(가)(나)(다) 지킴 — 꼴 예시(1:25)를 말하고 aria-invalid를 달며, 인쇄를 누르면 그 칸으로 초점, 고쳐 치면 거둠' },
+  // 563차: 판 부품 탭의 범위·원 바꾸기, 저장 창의 원 바꾸기
+  19: { what: '판 부품 탭 담을 것(라디오)·원처럼 그려진 다각형(체크), 3D 파일 저장 창의 같은 체크', handling: '받을 수 없는 값 없음(고르기 — 고른 것이 없으면 상태 줄 role=alert에 까닭)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
 const FIELDS: Record<string, [kind: string, row: number][]> = {
@@ -59,7 +61,8 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/clipboard.ts': [['textarea', 10]],
   'app/compareview.ts': [['checkbox', 16]],
   'app/exporter.ts': [['radio', 6], ['checkbox', 7]],
-  'app/exportmesh.ts': [['radio', 12], ['checkbox', 13], ['checkbox', 14]],
+  'app/exportmesh.ts': [['radio', 12], ['checkbox', 13], ['checkbox', 19], ['checkbox', 14]],
+  'app/platesview.ts': [['radio', 19], ['checkbox', 19]],
   'app/printscale.ts': [['select', 17], ['text', 18], ['select', 17]],
   'app/infotab.ts': [['file', 15], ['checkbox', 8], ['search', 2], ['checkbox', 8], ['checkbox', 8]],
   'app/openurl.ts': [['url', 11]],

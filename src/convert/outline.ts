@@ -8,6 +8,7 @@
  * - 고리: 삼각형의 변 가운데 맞은편이 없는 것만 남겨 잇는다. 그래서 모서리를 부드럽게 하거나 숨겨 나눈 면은 한 윤곽이 된다. 고리로 잇지 못하거나 넓이가 면과 맞지 않으면 만들지 않는다.
  * - 원·호: 해석기가 적은 놓인 곡선 번호(meta.segmentCurves — 홀수가 원·호)를 쓰고, 점이 모두 한 원 위에 있을 때만 원·호로 적는다. 단면에는 곡선 번호가 없으므로
  *   부드러운 모서리를 자른 점이 같은 길이로 셋 이상 이어진 한 원 위일 때만 호로 본다.
+ * - 563차: 곡선 번호가 없는 다각형(다른 프로그램에서 들여온 모형)도 좁은 규칙(guessRounds)에 들면 원·호로 본다. 판 부품 목록(plates.ts)이 이 파일의 고리·원 셈을 함께 쓴다.
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { readFaceIndex, triangleCount } from '../app/faces';
@@ -25,25 +26,25 @@ const ROUND_MM = 0.03;
 /** 단면에서 호로 볼 한 토막의 가장 큰 각(12각형까지) */
 const MAX_STEP = (31 * Math.PI) / 180;
 
-const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: V3): V3 => {
+export const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const unit = (a: V3): V3 => {
   const l = Math.hypot(...a) || 1;
   return [a[0] / l, a[1] / l, a[2] / l];
 };
-const gap = (a: P2, b: P2): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const turn = (a: P2, b: P2, c: P2): number => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+export const gap = (a: P2, b: P2): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const turn = (a: P2, b: P2, c: P2): number => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
 /** 점 p에서 a–b를 잇는 곧은 줄까지 */
-const off = (p: P2, a: P2, b: P2): number => Math.abs(turn(a, b, p)) / (gap(a, b) || 1);
-const edgeKey = (a: number, b: number): number => (a < b ? a * 0x4000000 + b : b * 0x4000000 + a);
-const push = <K>(m: Map<K, number[]>, k: K, v: number): void => {
+export const off = (p: P2, a: P2, b: P2): number => Math.abs(turn(a, b, p)) / (gap(a, b) || 1);
+export const edgeKey = (a: number, b: number): number => (a < b ? a * 0x4000000 + b : b * 0x4000000 + a);
+export const push = <K>(m: Map<K, number[]>, k: K, v: number): void => {
   const l = m.get(k);
   if (l) l.push(v);
   else m.set(k, [v]);
 };
 
 /** 가까운 점을 하나로 보는 번호표. 칸이 허용치보다 넉넉해 대개 한 칸만 본다 */
-class Weld {
+export class Weld {
   readonly p: V3[] = [];
   private readonly cells = new Map<number, number[]>();
   constructor(readonly tol: number) {}
@@ -67,13 +68,13 @@ class Weld {
 }
 
 /** 평면과 그 위의 두 축(u × v = n — n 쪽에서 본 그림) */
-interface Frame {
+export interface Frame {
   n: V3;
   o: V3;
   flat: (p: V3) => P2;
 }
 /** 바로 선 면은 위(+Z)가 위로, 누운 면은 빨간 축(+X)이 오른쪽으로 온다 */
-function frameOf(n: V3, o: V3): Frame {
+export function frameOf(n: V3, o: V3): Frame {
   const lying = Math.abs(n[2]) > 0.999;
   const v = lying ? unit(cross(n, [1, 0, 0])) : unit([-n[2] * n[0], -n[2] * n[1], 1 - n[2] * n[2]]);
   const u = cross(v, n);
@@ -87,15 +88,15 @@ function frameOf(n: V3, o: V3): Frame {
   };
 }
 
-interface Circle {
+export interface Circle {
   c: P2;
   r: number;
 }
 /** 윤곽을 이루는 조각(평면 좌표). sweep: 도는 각(+가 반시계) */
-type Part = { a: P2; b: P2; round?: Circle & { sweep: number } };
-interface Ring {
+export type Part = { a: P2; b: P2; round?: Circle & { sweep: number } };
+export interface Ring {
   parts: Part[];
-  layer: DxfLoop['layer'];
+  layer: string;
 }
 
 /** 점들에 가장 가까운 원(넓이꼴 최소제곱 → 거리 최소제곱) */
@@ -143,13 +144,13 @@ function circleFit(pts: readonly P2[]): Circle | null {
 const onCircle = (k: Circle, p: P2, tol: number): boolean => Math.abs(gap(k.c, p) - k.r) <= tol;
 
 /** 고리의 부호 있는 넓이(+가 반시계) */
-function areaOf(pts: readonly P2[]): number {
+export function areaOf(pts: readonly P2[]): number {
   const o = pts[0]!;
   let s = 0;
   for (let k = 1; k + 1 < pts.length; k++) s += (pts[k]![0] - o[0]) * (pts[k + 1]![1] - o[1]) - (pts[k + 1]![0] - o[0]) * (pts[k]![1] - o[1]);
   return s / 2;
 }
-const roundOf = (pts: readonly P2[]): number => pts.reduce((s, p, k) => s + gap(p, pts[(k + 1) % pts.length]!), 0);
+export const roundOf = (pts: readonly P2[]): number => pts.reduce((s, p, k) => s + gap(p, pts[(k + 1) % pts.length]!), 0);
 
 /** 남은 변 가운데 다른 변 위에 놓인 점을 찾는 함수(격자 — 칸은 변의 평균 길이라 변마다 보는 칸 수가 평균 몇 개다) */
 function onEdges(edges: readonly [number, number][], q: (i: number) => P2, tol: number): (a: number, b: number) => number[] {
@@ -181,7 +182,7 @@ function onEdges(edges: readonly [number, number][], q: (i: number) => P2, tol: 
 }
 
 /** 삼각형들(점 번호 셋씩, 평면 좌표 q) → 안쪽을 왼쪽에 두고 도는 고리. 잇지 못하거나 넓이가 맞지 않으면 null */
-function rings(tri: readonly number[], q: (i: number) => P2, tol: number): number[][] | null {
+export function rings(tri: readonly number[], q: (i: number) => P2, tol: number): number[][] | null {
   let area = 0;
   const net = new Map<number, number>();
   const seen = new Set<string>();
@@ -315,7 +316,7 @@ function partsOf(pts: readonly P2[], tag: readonly (Circle | null)[], closed: bo
 }
 
 /** 조각이 닿는 자리(호는 네 끝까지) */
-function reachOf(list: readonly Ring[]): [number, number, number, number] {
+export function reachOf(list: readonly Ring[]): [number, number, number, number] {
   const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   const see = (x: number, y: number): void => {
     box[0] = Math.min(box[0], x);
@@ -354,14 +355,14 @@ function squareAngle(list: readonly Ring[]): number {
   const turned = go(long.find((x) => apart(x.t, best) < 2e-3)?.t ?? 0);
   return Math.abs(turned) < 1e-5 ? 0 : turned;
 }
-function rotate(list: readonly Ring[], t: number): Ring[] {
+export function rotate(list: readonly Ring[], t: number): Ring[] {
   const [c, s] = [Math.cos(t), Math.sin(t)];
   const go = (p: P2): P2 => [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
   return list.map((r) => ({ ...r, parts: r.parts.map((p) => ({ a: go(p.a), b: go(p.b), ...(p.round ? { round: { ...p.round, c: go(p.round.c) } } : {}) })) }));
 }
 
 /** 면(그물 차례·첫 삼각형·삼각형 수·그룹)의 넓이·법선·가운데 */
-class Faces {
+export class Faces {
   readonly item: number[] = [];
   readonly start: number[] = [];
   readonly count: number[] = [];
@@ -413,7 +414,7 @@ class Faces {
 }
 
 /** 한 그룹의 변: 어느 면에 붙었고 어떤 모서리인지 */
-interface Net {
+export interface Net {
   weld: Weld;
   /** 면(전체 차례)마다 바깥 변(점 번호 둘씩) */
   rim: Map<number, number[]>;
@@ -466,10 +467,76 @@ export function sceneOutline(scene: Scene3d, scope: MeshScope, source: Scene3d =
   const lines = linesOf(source, new Set([...faces.byNode.keys(), ...rims.keys()]));
   const sheets = cuts.length ? cutSheets(faces, lines, rims, planes, { tol, flatTol, roundTol }) : faceSheet(faces, lines, scope.outline!, { tol, flatTol, roundTol });
   if (typeof sheets === 'string') return sheets;
-  return layout(sheets, mm, cuts.length > 0);
+  // 고르지 않았으면 세기만 한다(guessRounds는 고리의 조각을 새 목록으로 바꿔 넣는다)
+  const guessed = sheets.reduce((n, x) => n + guessRounds(scope.outline!.guess ? x.rings : x.rings.map((r) => ({ ...r })), mm, roundTol), 0);
+  return layout(sheets, mm, cuts.length > 0, guessed);
 }
 
-interface Tols {
+/** 원으로 볼 다각형: 이 변의 수부터이고, 변의 배(원에서 가장 벗어난 거리)가 이만큼(mm) 안이거나 SketchUp이 원을 그리는 처음 값(24)보다 잘다 */
+const GUESS_SIDES = 12;
+const GUESS_BULGE_MM = 0.5;
+const GUESS_FINE = 24;
+/** 호로 볼 토막 수(한 토막은 24각형의 한 변보다 덜 돈다) */
+const GUESS_RUN = 6;
+/**
+ * 563차: 곡선 번호가 없는 다각형 가운데 원·호로 그렸던 것이 분명한 것만 원·호로 바꾸고 그 수를 돌려준다.
+ * 변의 길이가 모두 같고 꼭짓점이 모두 한 원 위에 있어야 한다. 육각·팔각·십각 구멍은 변의 수로, 큰 십이각 상판은 변의 배로 걸러 그대로 둔다
+ */
+export function guessRounds(list: readonly Ring[], mm: number, tol: number): number {
+  let n = 0;
+  for (const ring of list) {
+    const { parts } = ring;
+    const m = parts.length;
+    if (ring.layer === 'OPEN' || m < GUESS_RUN) continue;
+    const len = parts.map((p) => (p.round ? 0 : gap(p.a, p.b)));
+    const same = (i: number, j: number): boolean => !!len[i % m] && Math.abs(len[i % m]! - len[j % m]!) <= 2 * tol;
+    /** k번째 조각의 시작점에서 도는 각 */
+    const bend = parts.map((p, k) => {
+      const o = parts[(k + m - 1) % m]!;
+      return p.round || o.round ? NaN : Math.atan2(turn(o.a, p.a, p.b), (p.a[0] - o.a[0]) * (p.b[0] - p.a[0]) + (p.a[1] - o.a[1]) * (p.b[1] - p.a[1]));
+    });
+    const circleOf = (pts: P2[]): Circle | null => {
+      const c = circleFit(pts);
+      return c && pts.every((p) => onCircle(c, p, tol)) ? c : null;
+    };
+    if (len.every((_, k) => same(k, 0))) {
+      const c = m >= GUESS_SIDES ? circleOf(parts.map((p) => p.a)) : null;
+      if (c && bend.every((t) => t * bend[0]! > 0) && (m >= GUESS_FINE || c.r * (1 - Math.cos(Math.PI / m)) * mm <= GUESS_BULGE_MM)) {
+        ring.parts = [{ a: parts[0]!.a, b: parts[0]!.a, round: { ...c, sweep: 2 * Math.PI * Math.sign(bend[0]!) } }];
+        n++;
+      }
+      // 고리 전체가 고른 다각형이면 호로 나누지 않는다
+      continue;
+    }
+    const joins = (k: number): boolean => {
+      const t = bend[k % m]!;
+      return same(k, k + m - 1) && Math.abs(t) > 1e-4 && Math.abs(t) <= (2 * Math.PI) / GUESS_FINE + (4 * tol) / len[k % m]!;
+    };
+    let s = 0;
+    while (s < m && joins(s + m)) s++;
+    if (s === m) continue;
+    const out: Part[] = [];
+    for (let k = 0; k < m; ) {
+      let j = k + 1;
+      while (j < m && joins(s + j) && Math.abs(bend[(s + j) % m]! - bend[(s + k + 1) % m]!) <= (4 * tol) / len[(s + k) % m]!) j++;
+      const run = Array.from({ length: j - k }, (_, i) => parts[(s + k + i) % m]!);
+      const c = run.length >= GUESS_RUN ? circleOf([...run.map((p) => p.a), run[run.length - 1]!.b]) : null;
+      if (c) {
+        const [a, b] = [run[0]!.a, run[run.length - 1]!.b];
+        out.push({ a, b, round: { ...c, sweep: Math.sign(bend[(s + k + 1) % m]!) * run.reduce((t, p) => t + 2 * Math.asin(Math.min(1, gap(p.a, p.b) / (2 * c.r))), 0) } });
+        n++;
+        k = j;
+      } else {
+        out.push(run[0]!);
+        k++;
+      }
+    }
+    ring.parts = out;
+  }
+  return n;
+}
+
+export interface Tols {
   tol: number;
   flatTol: number;
   roundTol: number;
@@ -481,8 +548,8 @@ interface Sheet2 {
 }
 
 /** 그룹마다 모서리 선분(장면 좌표 두 점)과 갈래(1 = 부드러운, 2 = 숨긴, 0 = 보이는)·원호 열쇠 */
-type Lines = Map<number, { a: V3; b: V3; cls: number; curve: string }[]>;
-function linesOf(scene: Scene3d, nodes: ReadonlySet<number>): Lines {
+export type Lines = Map<number, { a: V3; b: V3; cls: number; curve: string }[]>;
+export function linesOf(scene: Scene3d, nodes: ReadonlySet<number>): Lines {
   const out: Lines = new Map();
   const nm = scene.meshes.length;
   const curves = readFaceIndex(scene).segmentCurves;
@@ -503,7 +570,7 @@ function linesOf(scene: Scene3d, nodes: ReadonlySet<number>): Lines {
   return out;
 }
 
-function netOf(faces: Faces, lines: Lines, node: number, tol: number): Net {
+export function netOf(faces: Faces, lines: Lines, node: number, tol: number): Net {
   const net: Net = { weld: new Weld(tol), rim: new Map(), at: new Map(), hard: new Set(), soft: new Set(), curve: new Map(), curves: [] };
   for (const f of faces.byNode.get(node) ?? []) {
     const own = new Map<number, [number, number]>();
@@ -625,27 +692,8 @@ function faceSheet(faces: Faces, lines: Lines, ask: OutlineAsk, tols: Tols): She
       if (!x) fits.set(c, (x = fitCurve(own.curves[c]!, (i) => Math.abs(dot(frame.n, own.weld.p[i]!) - dot(frame.n, o)) <= flatTol, q, roundTol)));
       return x;
     };
-    const made = loops.map((loop): Ring & { size: number } => {
-      const curveOf = (a: number, b: number): number | undefined => own.curve.get(edgeKey(a, b));
-      const size = areaOf(loop.map(q));
-      const curve = loop.map((v, k) => curveOf(v, loop[(k + 1) % loop.length]!));
-      // 호의 한 토막을 나눈 점(원에서 벗어나 곧게 놓인 것)은 뺀다 — 앞 토막의 곡선이 이어진 토막의 곡선이다
-      const at = loop.map((_, k) => k).filter((k) => {
-        const c = curve[k];
-        return c === undefined || c !== curve[(k + loop.length - 1) % loop.length] || !fit(c)!.drop.has(loop[k]!);
-      });
-      const inArc = new Set<number>();
-      const tagOf = new Map<string, Circle | null>();
-      const ids = at.map((k) => loop[k]!);
-      at.forEach((k, i) => {
-        const [a, b] = [ids[i]!, ids[(i + 1) % ids.length]!];
-        const f = fit(curve[k]);
-        if (f?.circle || f?.rough) inArc.add(a).add(b);
-        if (f?.circle && [a, b].every((x) => onCircle(f.circle!, q(x), roundTol))) tagOf.set(`${a},${b}`, f.circle);
-      });
-      const l = straighten(ids, q, tol / 5, true, (i) => inArc.has(i));
-      return { size, layer: size > 0 ? 'OUTLINE' : 'HOLES', parts: partsOf(l.map(q), l.map((v, k) => tagOf.get(`${v},${l[(k + 1) % l.length]!}`) ?? null), true, roundTol) };
-    });
+    const curveOf = (a: number, b: number): number | undefined => own.curve.get(edgeKey(a, b));
+    const made = loops.map((loop) => traced(loop, q, curveOf, fit, tols));
     for (const f of fits.values()) if (f.rough) out.rough++;
     // 다른 그룹이 같은 자리에 같은 윤곽을 두면 하나만
     const box = reachOf(made);
@@ -662,14 +710,37 @@ function faceSheet(faces: Faces, lines: Lines, ask: OutlineAsk, tols: Tols): She
   return [out];
 }
 
+export type Fit = ReturnType<typeof fitCurve>;
+/** 닫힌 고리(점 번호) → 곧은 조각과 호. curveOf: 변이 든 원·호의 번호, fit: 그 원·호가 정말 한 원 위에 있나 */
+export function traced(loop: readonly number[], q: (i: number) => P2, curveOf: (a: number, b: number) => number | undefined, fit: (c: number | undefined) => Fit | undefined, { tol, roundTol }: Pick<Tols, 'tol' | 'roundTol'>): Ring & { size: number } {
+  const size = areaOf(loop.map(q));
+  const curve = loop.map((v, k) => curveOf(v, loop[(k + 1) % loop.length]!));
+  // 호의 한 토막을 나눈 점(원에서 벗어나 곧게 놓인 것)은 뺀다 — 앞 토막의 곡선이 이어진 토막의 곡선이다
+  const at = loop.map((_, k) => k).filter((k) => {
+    const c = curve[k];
+    return c === undefined || c !== curve[(k + loop.length - 1) % loop.length] || !fit(c)!.drop.has(loop[k]!);
+  });
+  const inArc = new Set<number>();
+  const tagOf = new Map<string, Circle | null>();
+  const ids = at.map((k) => loop[k]!);
+  at.forEach((k, i) => {
+    const [a, b] = [ids[i]!, ids[(i + 1) % ids.length]!];
+    const f = fit(curve[k]);
+    if (f?.circle || f?.rough) inArc.add(a).add(b);
+    if (f?.circle && [a, b].every((x) => onCircle(f.circle!, q(x), roundTol))) tagOf.set(`${a},${b}`, f.circle);
+  });
+  const l = straighten(ids, q, tol / 5, true, (i) => inArc.has(i));
+  return { size, layer: size > 0 ? 'OUTLINE' : 'HOLES', parts: partsOf(l.map(q), l.map((v, k) => tagOf.get(`${v},${l[(k + 1) % l.length]!}`) ?? null), true, roundTol) };
+}
+
 /** 셈한 평면 좌표를 다시 셈하지 않는다 */
-function cached(f: (i: number) => P2): (i: number) => P2 {
+export function cached(f: (i: number) => P2): (i: number) => P2 {
   const m: P2[] = [];
   return (i) => (m[i] ??= f(i));
 }
 
 /** 원·호로 적힌 곡선이 정말 한 원 위에 있나. rough: 이 평면에 있지만 원이 아님(배율로 눌림), drop: 토막을 나눈 점 */
-function fitCurve(segs: readonly number[], flat: (i: number) => boolean, q: (i: number) => P2, tol: number): { circle?: Circle; rough?: boolean; drop: Set<number> } {
+export function fitCurve(segs: readonly number[], flat: (i: number) => boolean, q: (i: number) => P2, tol: number): { circle?: Circle; rough?: boolean; drop: Set<number> } {
   const drop = new Set<number>();
   const ids = [...new Set(segs)];
   // 다른 평면의 호에서 변 하나만 닿은 것은 곧은 변이다
@@ -864,34 +935,41 @@ function cutRing(loop: readonly number[], weld: Weld, frame: Frame, soft: Readon
   return { layer: areaOf(pts) > 0 ? 'OUTLINE' : 'HOLES', parts: partsOf(pts, tag, true, roundTol) };
 }
 
-const RANK = { OUTLINE: 0, HOLES: 1, OPEN: 2 };
-/** 파일의 좌표로: 단위와 자리, 끝점이 꼭 맞는 호. 단면이 여럿이면 옆으로 나란히 */
-function layout(sheets: readonly Sheet2[], mm: number, cut: boolean): { loops: DxfLoop[]; info: OutlineInfo } | OutlineFail {
-  const inch = mm === 25.4;
-  const scale = inch ? 1 : mm;
-  const fine = inch ? 1e5 : 1e4;
+/** 조각들 → 파일 좌표의 도형. exact: 파일 좌표로(반올림 전), fine: 1을 나누는 눈금 */
+export function segsOf(parts: readonly Part[], exact: (p: P2) => P2, scale: number, fine: number): Seg[] {
   const round = (v: number): number => Math.round(v * fine) / fine;
-  const info: OutlineInfo = { outer: 0, holes: 0, open: 0, circles: 0, arcs: 0, rough: 0, size: [0, 0], unit: inch ? 'in' : 'mm', cuts: cut ? sheets.length : 0 };
+  const go = (p: P2): P2 => exact(p).map(round) as P2;
+  return parts.flatMap(({ a, b, round: k }): Seg[] => {
+    const [p, q] = [go(a), go(b)];
+    if (!k) return gap(p, q) ? [{ kind: 'line', a: p, b: q }] : [];
+    if (Math.abs(k.sweep) > 2 * Math.PI - 1e-6) return [{ kind: 'circle', c: go(k.c), r: round(k.r * scale) }];
+    const l = gap(p, q);
+    if (!l) return [];
+    // 가운데를 두 끝에서 같은 거리로 옮긴다 — 반올림한 끝점에 호의 끝이 꼭 닿는다
+    const c = exact(k.c);
+    const d: P2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+    const slip = (c[0] - (p[0] + q[0]) / 2) * d[0] + (c[1] - (p[1] + q[1]) / 2) * d[1];
+    const m: P2 = [c[0] - slip * d[0], c[1] - slip * d[1]];
+    const at = (x: P2): number => Math.atan2(x[1] - m[1], x[0] - m[0]);
+    return [{ kind: 'arc', c: m, r: gap(m, p), from: at(k.sweep > 0 ? p : q), to: at(k.sweep > 0 ? q : p) }];
+  });
+}
+/** 파일의 단위: 인치 모형은 인치, 그 밖은 mm. fine: 좌표를 적는 눈금 */
+export const fileUnit = (mm: number): { unit: 'mm' | 'in'; scale: number; fine: number } => (mm === 25.4 ? { unit: 'in', scale: 1, fine: 1e5 } : { unit: 'mm', scale: mm, fine: 1e4 });
+
+const RANK: Readonly<Record<string, number>> = { OUTLINE: 0, HOLES: 1, OPEN: 2 };
+/** 파일의 좌표로: 단위와 자리, 끝점이 꼭 맞는 호. 단면이 여럿이면 옆으로 나란히 */
+function layout(sheets: readonly Sheet2[], mm: number, cut: boolean, guessed: number): { loops: DxfLoop[]; info: OutlineInfo } | OutlineFail {
+  const { unit, scale, fine } = fileUnit(mm);
+  const round = (v: number): number => Math.round(v * fine) / fine;
+  const info: OutlineInfo = { outer: 0, holes: 0, open: 0, circles: 0, arcs: 0, rough: 0, size: [0, 0], unit, cuts: cut ? sheets.length : 0, ...(guessed ? { guessed } : {}) };
   const loops: DxfLoop[] = [];
   let left = 0;
   for (const s of sheets) {
     const [x0, y0, x1, y1] = reachOf(s.rings);
-    const go = (p: P2): P2 => [round((p[0] - x0) * scale + left), round((p[1] - y0) * scale)];
-    for (const { parts, layer } of [...s.rings].sort((a, b) => RANK[a.layer] - RANK[b.layer])) {
-      const segs = parts.flatMap(({ a, b, round: k }): Seg[] => {
-        const [p, q] = [go(a), go(b)];
-        if (!k) return gap(p, q) ? [{ kind: 'line', a: p, b: q }] : [];
-        if (Math.abs(k.sweep) > 2 * Math.PI - 1e-6) return [{ kind: 'circle', c: go(k.c), r: round(k.r * scale) }];
-        const l = gap(p, q);
-        if (!l) return [];
-        // 가운데를 두 끝에서 같은 거리로 옮긴다 — 반올림한 끝점에 호의 끝이 꼭 닿는다
-        const c: P2 = [(k.c[0] - x0) * scale + left, (k.c[1] - y0) * scale];
-        const d: P2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
-        const slip = (c[0] - (p[0] + q[0]) / 2) * d[0] + (c[1] - (p[1] + q[1]) / 2) * d[1];
-        const m: P2 = [c[0] - slip * d[0], c[1] - slip * d[1]];
-        const at = (x: P2): number => Math.atan2(x[1] - m[1], x[0] - m[0]);
-        return [{ kind: 'arc', c: m, r: gap(m, p), from: at(k.sweep > 0 ? p : q), to: at(k.sweep > 0 ? q : p) }];
-      });
+    const exact = (p: P2): P2 => [(p[0] - x0) * scale + left, (p[1] - y0) * scale];
+    for (const { parts, layer } of [...s.rings].sort((a, b) => RANK[a.layer]! - RANK[b.layer]!)) {
+      const segs = segsOf(parts, exact, scale, fine);
       if (!segs.length) continue;
       loops.push({ segs, layer });
       info[layer === 'OUTLINE' ? 'outer' : layer === 'HOLES' ? 'holes' : 'open']++;
@@ -901,7 +979,7 @@ function layout(sheets: readonly Sheet2[], mm: number, cut: boolean): { loops: D
     info.inner ||= s.inner;
     const w = (x1 - x0) * scale;
     info.size = [round(left + w), round(Math.max(info.size[1], (y1 - y0) * scale))];
-    left += w + Math.max(w / 10, inch ? 0.5 : 10);
+    left += w + Math.max(w / 10, unit === 'in' ? 0.5 : 10);
   }
   return loops.length ? { loops, info } : 'none';
 }

@@ -72,6 +72,9 @@ const LATE: Record<string, string> = {
   'src/app/app.ts ./exportmesh': '3D 파일 저장 — loadFailed',
   // 561차: 앞 판과 견주기(파일을 고른 뒤 받음 — 화면 조각과 해석 워커가 쓰는 셈)
   'src/app/app.ts ./compareview': '앞 판과 견주기 — loadFailed',
+  // 563차: 판 부품 목록(정보 탭에서 누를 때 받음 — 화면 조각과 해석 워커가 쓰는 셈)
+  'src/app/app.ts ./platesview': '판 부품 목록 — loadFailed',
+  'src/worker/parse.worker.ts ../convert/platesjob': '판 부품 찾기의 셈 — 판 부품 탭의 상태 줄에 「변환 기능을 받지 못했습니다」(GLB 쓰기와 같은 길 — 다시 찾으면 다시 받음)',
   'src/worker/parse.worker.ts ../compare': '앞 판과 견주기의 셈 — 견주기 탭의 상태 줄에 chunkFailText(다시 견주면 다시 받음)',
   // 558차: GLB 쓰기(변환 쪽에서 GLB를 고른 때만 해석 워커가 받음)
   // 560차: 켜진 단면으로 자르기(자른 모양을 고른 때만 받음)

@@ -106,7 +106,7 @@ const FIXED_RE = /(^|[;\s])(max-)?height:\s*[\d.]+px|line-height:\s*[\d.]+px|(^|
 
 /** 글 없는 고정 칸(아이콘·그림·막대·확인 칸·누름 자리 — 글이 커져도 칸 안 글이 없다) */
 const NONE = new Set([
-  "input[type='checkbox']",
+  "input[type='checkbox'], .prow.opt > input[type='radio']",
   '.tsep',
   '.icon-btn',
   '.bar',
@@ -118,7 +118,7 @@ const NONE = new Set([
   '.measure-bar .vcb-undo:not([hidden]), .measure-bar .vcb-redo:not([hidden])',
   '.walk-stick',
   '.stick-knob',
-  "(pointer: coarse) | input[type='checkbox']",
+  "(pointer: coarse) | input[type='checkbox'], .prow.opt > input[type='radio']",
   '(max-width: 759.98px) | .resizer::after',
   '.language-trigger',
   '(max-width: 767px) | .language-trigger',

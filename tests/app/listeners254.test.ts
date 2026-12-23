@@ -513,6 +513,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/more.ts': { slices: [], rest: { row: 'C7', parts: { C: 1 } } },
   // 561차 견주기 탭: 다른 파일·CSV·끄기 단추 하나(도우미)·보일 것 체크 change·이전/다음·목록 줄 click(탭을 다시 그리면 칸째 바뀜)
   'app/compareview.ts': { slices: [], rest: { row: 'C11', parts: { C: 4 } } },
+  // 563차 판 부품 탭: 단추 하나(도우미)·라디오와 체크 change·목록 줄 click(탭을 다시 그리면 칸째 바뀜)
+  'app/platesview.ts': { slices: [], rest: { row: 'C11', parts: { C: 3 } } },
   // 561차 그림 저장 창의 「인쇄 크기」: 축척·종이 change, 직접 넣기 input, 「들어가는 축척으로」 click(창을 닫으면 상자째 떼어짐)
   'app/printscale.ts': { slices: [], rest: { row: 'C2', parts: { C: 4 } } },
   'app/exporter.ts': {
@@ -522,13 +524,14 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
     ],
   },
   // 559차: 3D 파일 저장 창(열 때마다 새 상자 — 라디오·체크 change·단추·닫기 click·상자 keydown, 닫으면 상자째 떼어짐)
-  // 560차: 단면으로 자른 모양 체크 change 5 → 6
-  'app/exportmesh.ts': { slices: [], rest: { row: 'C2', parts: { C: 6 } } },
+  // 560차: 단면으로 자른 모양 체크 change 5 → 6. 563차: 원처럼 그려진 다각형 체크 change 6 → 7
+  'app/exportmesh.ts': { slices: [], rest: { row: 'C2', parts: { C: 7 } } },
   'app/flash.ts': { slices: [{ from: '  constructor(el: HTMLElement) {', to: '  show(text: string', row: 'B4·A10·A18', parts: { B: 2, A: 2 } }] },
   // 유입 ④-1: 정보 탭 파일 절 「링크 복사」 click(탭을 다시 그리면 단추째 바뀜) 22 → 23. 유입 ④-2: 「공유용 HTML로 저장」 click 23 → 24
   // 559차: 「3D 파일 저장…」 click 25 → 26
   // 561차: 「앞 판과 견주기…」 click, 고르는 칸의 change·cancel(고르면 뗌) 26 → 29
-  'app/infotab.ts': { slices: [], rest: { row: 'C3', parts: { C: 29 } } },
+  // 563차: 「판 부품 목록…」 click 29 → 30
+  'app/infotab.ts': { slices: [], rest: { row: 'C3', parts: { C: 30 } } },
   'app/joystick.ts': { slices: [], rest: { row: 'B5·A19', parts: { B: 5, A: 1 } } },
   'app/kbd.ts': { slices: [{ from: 'export function closeOutside(', to: 'export function setRange(', row: 'A11·A12', parts: { A: 2 } }] },
   'app/measure.ts': {
@@ -627,7 +630,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 559차 3D 파일 저장: 셈 밖 +7(C2 창 5·C3 정보 탭 단추 1·C4 재질 탭 단추 1)
     // 560차 단면으로 자른 모양·변환 쪽의 모서리 선: 셈 밖 +1(C2 창의 체크)·오래 사는 칸 +1(B10 변환 쪽 형식 칸)
     // 561차 앞 판과 견주기·축척이 있는 인쇄: 셈 밖 +11(C11 견주기 탭 4·C2 인쇄 크기 4·C3 정보 탭 3)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 99, 205]);
+    // 563차 판 부품 목록: 셈 밖 +5(C11 판 부품 탭 3·C2 저장 창 1·C3 정보 탭 1)
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 104, 210]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

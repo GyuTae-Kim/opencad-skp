@@ -171,6 +171,15 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["{ class: 'cmp-what' }, whatTexts(x).join(' · ')", 'same'],
     ["h('b', {}, whatTexts(x).map(uiText).join(' · '))", 'dict'],
   ],
+  // 563차: 판 부품 목록 — 이름·재질·태그 잇기(파일 글), 크기(수), 세부(틀 열쇠), CSV 비고(조각마다 사전)
+  'app/platesview.ts': [
+    ["const first = joinMixed(r.names.slice(0, 3).map((n) => [nameText(n)]), ', ');", 'file'],
+    ["joinMixed(l.map((x) => [nameText(x)]), ', ');", 'file'],
+    ["[`${r.size.map(n).join(' × ')} ${unit}`],", 'num'],
+    ['`홈 깊이 ${r.depths', 'dict'],
+    [".filter(Boolean).map(uiText).join(' · ')", 'dict'],
+    ['`실제 크기 ${w} × ${t} ${', 'dict'],
+  ],
   'app/printscale.ts': [
     ["Number(x.replace(',', '.'))", 'code'],
     ['` · ${new Date().toLocaleDateString(', 'same'],
@@ -288,7 +297,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 559차 수 +1(저장한 3D 파일의 요약과 크기)
     // 561차 앞 판과 견주기·축척이 있는 인쇄: 사전 +6 · 같음 +2 · 수 +1 · 화면 글 아님 +1
     // 562차 2D 윤곽의 셈·장면의 태그 이름: 사전 +2 · 같음 +1
-    expect(counts).toEqual({ dict: 62, same: 34, num: 16, file: 19, code: 22 });
+    // 563차 판 부품 목록: 사전 +3 · 파일 글 +2 · 수 +1
+    expect(counts).toEqual({ dict: 65, same: 34, num: 17, file: 21, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

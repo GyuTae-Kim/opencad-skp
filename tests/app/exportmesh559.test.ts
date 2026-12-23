@@ -382,7 +382,7 @@ describe('3D 파일 저장 창', () => {
   it('560차: 낮은 화면(휴대폰 가로)은 형식 묶음과 담을 것 묶음을 두 칸으로 나란히 두고 저장 단추를 오른쪽 묶음 아래에 둔다', () => {
     const el = open();
     const sides = [...el.children].filter((c) => c.classList.contains('ex-side'));
-    expect(sides.map((s) => [...s.querySelectorAll('label > span')].map((l) => l.textContent))).toEqual([['STL', 'OBJ', 'GLB', 'DXF', '모서리 선 넣기'], ['화면에 보이는 것만', '고른 것만', '단면으로 자른 모양으로']]);
+    expect(sides.map((s) => [...s.querySelectorAll('label > span')].map((l) => l.textContent))).toEqual([['STL', 'OBJ', 'GLB', 'DXF', '모서리 선 넣기'], ['화면에 보이는 것만', '고른 것만', '단면으로 자른 모양으로', '원처럼 그려진 다각형을 원·호로']]);
     expect([el.classList.contains('ex-mesh'), sides[0]!.nextElementSibling === sides[1], btn(el, '저장').parentElement!.className]).toEqual([true, true, 'ex-acts']);
     const css = readFileSync('src/app/styles.css', 'utf8');
     const low = css.slice(css.indexOf('@media (max-height: 499.98px) and (min-width: 520px) {\n  .ex-mesh {'));
@@ -432,11 +432,11 @@ describe('3D 파일 저장 창', () => {
     const el = open();
     const about = (): string => el.querySelector('p.ex-status')!.textContent!;
     opt(el, 'DXF').click();
-    expect([about(), opt(el, '모서리 선 넣기').closest('label')!.hidden]).toEqual(['고른 면이나 가장 넓은 평평한 쪽의 윤곽을 실제 크기로 저장합니다. 지금 화면에서 보는 쪽의 모양이고, 구멍은 다른 도면층에 둡니다.', true]);
+    expect([about(), opt(el, '모서리 선 넣기').closest('label')!.hidden]).toEqual(['고른 면이나 가장 넓은 평평한 쪽의 윤곽을 실제 크기로 저장합니다. 지금 화면에서 보는 쪽의 모양이고, 구멍은 다른 도면층에 둡니다. 판 부품을 모두 늘어놓은 DXF는 정보 탭의 「판 부품 목록」에서 저장합니다.', true]);
     const all = exportScope(host.d!, { pictures: false, edges: false });
     btn(el, '저장').click();
     // 카메라를 모르면 위에서
-    expect([jobs[0]!.format, jobs[0]!.scope]).toEqual(['dxf', { ...all, outline: { from: [0, 0, 1, 0] } }]);
+    expect([jobs[0]!.format, jobs[0]!.scope]).toEqual(['dxf', { ...all, outline: { from: [0, 0, 1, 0], guess: false } }]);
     const info = { outer: 1, holes: 4, open: 0, circles: 4, arcs: 0, rough: 0, size: [400, 300.125], unit: 'mm', cuts: 0 };
     jobs[0]!.done({ ...file('m.dxf'), triangles: 0, outline: info });
     await vi.waitFor(() => expect(saved).toEqual(['m.dxf']), { interval: 5 });
@@ -452,7 +452,7 @@ describe('3D 파일 저장 창', () => {
     btn(el, '저장').click();
     const back = [0, 1, 2].map((k) => (jobs[1]!.scope!.outline!.from[k]! - cam.target[k]!) / 100);
     expect(Math.hypot(...back)).toBeCloseTo(1, 9);
-    expect(jobs[1]!.scope).toEqual({ ...all, outline: { from: [...jobs[1]!.scope!.outline!.from.slice(0, 3), 1], face: [1, runs[1]!] } });
+    expect(jobs[1]!.scope).toEqual({ ...all, outline: { from: [...jobs[1]!.scope!.outline!.from.slice(0, 3), 1], guess: false, face: [1, runs[1]!] } });
     // 그 범위로 정말 만들면 그 면 하나의 윤곽이다
     expect(sceneToOutline(host.d!.scene, 'm.skp', jobs[1]!.scope!).outline).toMatchObject({ outer: 1, holes: 0, unit: 'in' });
     jobs[1]!.done({ ...file('m.dxf'), triangles: 0, outline: { ...info, circles: 0, arcs: 3, open: 2, rough: 5, inner: true, cuts: 2, unit: 'in', size: [10.12345, 5] } });
@@ -479,6 +479,19 @@ describe('3D 파일 저장 창', () => {
     expect(about()).toBe('켜진 단면이 자른 자리의 윤곽을 실제 크기로 저장합니다. 잘라 낸 쪽에서 본 모양이고, 구멍은 다른 도면층에 둡니다.');
     btn(el, '저장').click();
     expect([jobs[3]!.scope!.cuts, jobs[3]!.scope!.outline!.face]).toEqual([host.cutList, undefined]);
+    // 563차: 원처럼 그려진 다각형 — 켜지 않으면 있다고만 알리고, 켜면 바꾼 수를 적는다. 이 칸은 DXF에서만 보인다
+    const guess = opt(el, '원처럼 그려진 다각형을 원·호로');
+    const last = (): string => rows().at(-1)!;
+    expect([jobs[3]!.scope!.outline!.guess, guess.checked]).toEqual([false, false]);
+    jobs[3]!.done({ ...file('m.dxf'), triangles: 0, outline: { ...info, guessed: 2 } });
+    await vi.waitFor(() => expect(last()).toBe('원처럼 그려진 다각형이 2개 있습니다. 파일에 원으로 적혀 있지 않아 꺾은선으로 저장했습니다.'), { interval: 5 });
+    guess.click();
+    btn(el, '저장').click();
+    expect(jobs[4]!.scope!.outline!.guess).toBe(true);
+    jobs[4]!.done({ ...file('m.dxf'), triangles: 0, outline: { ...info, guessed: 2 } });
+    await vi.waitFor(() => expect(last()).toBe('다각형 2개를 원·호로 저장했습니다.'), { interval: 5 });
+    opt(el, 'STL').click();
+    expect(guess.closest('label')!.hidden).toBe(true);
   });
 
   it('메모리 부족 등 실패와 만들 수 없는 파일은 알림으로, 창은 다시 누를 수 있다', async () => {
