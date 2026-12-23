@@ -7,6 +7,7 @@
  * (ㄹ) 565차: 「원판에 앉히기」(src/app/nestview.ts) — 배치의 셈과 DXF는 tests/convert/nest565.test.ts
  * (ㅂ) 568차: 속이 막힌 빈 데의 벽은 부품으로 세지 않고 따로 알린다(셈은 shells568.test.ts), 부품마다 90° 돌리기(셈은 nest568.test.ts)
  * (ㅅ) 572차: 앞 판의 부품과 견주기(src/app/versusview.ts) — 글과 CSV는 versusview572.test.ts, 셈은 tests/convert/versus572.test.ts
+ * (ㅇ) 574차: 엣지로 셀 옆면 재질 고르기(src/app/edgeview.ts)와 비치는 강조 — 글·CSV·DXF는 edges574.test.ts, 셈은 tests/convert/rims574.test.ts
  * (ㅁ) 566차: 옆면 홈의 글·CSV 칸·안내(셈은 slots566.test.ts), 묶음마다 다른 원판(셈은 nest566.test.ts)과 쓴 값 기억하기(neststore566.test.ts)
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +17,9 @@ import { SkpViewerApp } from '../../src/app/app';
 import type { SkpDoc } from '../../src/app/doc';
 import { plainText } from '../../src/app/filetext';
 import { installLocalization, mixText } from '../../src/app/i18n';
+import { resetEdges } from '../../src/app/edgestore';
+import { EdgeView } from '../../src/app/edgeview';
+import { resetLabels } from '../../src/app/labelview';
 import { nestCsv, NestView, sheetSvg } from '../../src/app/nestview';
 import { NEST_KEY } from '../../src/app/neststore';
 import { boreTexts, carveTexts, plateDetails, platesCsv, slotTexts, type PlatesView } from '../../src/app/platesview';
@@ -26,6 +30,7 @@ import { readDxf } from '../dxfread';
 import { drilled, scene } from '../mateents';
 import { carving, drill, sunk, vee } from '../carveents';
 import { board, carved, domino, halfslot, join, rect } from '../plateents';
+import { panelEnts } from '../riments';
 import { vffOf, type Ents, type Model } from '../twowriters';
 
 // ───────────────────────── 모형(mm로 적고 인치로 넣는다) ─────────────────────────
@@ -358,7 +363,7 @@ describe('572차 앞 판의 부품과 견주기 — 실제 앱', () => {
       const press = (k: number): [boolean, boolean] => {
         document.querySelectorAll<HTMLElement>('.ver-row')[k]!.click();
         const [p, o] = seg.mock.lastCall!;
-        return [!!lit.mock.lastCall![0]?.length, !!p?.length && o!.color![0] === 0.92];
+        return [!!lit.mock.lastCall![0]?.length, !!p?.length && o!.color?.[0] === 0.92];
       };
       const now = (): string => [...document.querySelectorAll<HTMLElement>('[aria-current]')].filter((x) => x.matches('.ver-row, .plate-row')).map((x) => x.className.split(' ')[1]).join();
       expect(press(0)).toEqual([true, true]);
@@ -671,6 +676,94 @@ describe('571차 맞닿는 판과 이름표 — 실제 앱', () => {
     expect([$('.label-form'), btn('이름표 인쇄').getAttribute('aria-expanded')]).toEqual([null, 'false']);
     btn('이름표 인쇄').click();
     expect($('.label-show .label')!.textContent).toBe('1 1/2옆판700 × 300 × 18 mm');
+  });
+});
+
+describe('574차 옆면 재질과 엣지, 비치는 강조 — 실제 앱', () => {
+  const NAMES = ['Oak', 'White', 'Black'];
+  /** 옆면을 칠한 선반 둘과 칠하지 않은 옆판 */
+  const side = (w: number, d: number, sides: (number | undefined)[]): Ents => panelEnts({ outline: rect(w, d), levels: [{ z: 0 }, { z: 18 }], paint: sides.map((out) => [{ out }]), top: { out: 0 }, bottom: { out: 0 } });
+  const TAPED = (long = 900): Model => scene([['선반', side(long, 400, [1, 2, 1, undefined]), [0, 0, 0], [0, 0, 300]], ['옆판', side(700, 300, [undefined, undefined, undefined, undefined]), [2000, 0, 0]]], { materials: NAMES.map((name) => ({ name, rgb: [180, 150, 100] })) });
+  const tick = (k: number): HTMLInputElement => {
+    const x = $(`[data-edge="${k}"]`) as HTMLInputElement;
+    x.focus();
+    x.click();
+    return $(`[data-edge="${k}"]`) as HTMLInputElement;
+  };
+  const read = async (k: number): Promise<string> => new TextDecoder().decode(await saved.at(k)![1].arrayBuffer());
+  const small = (): string[] => [...document.querySelectorAll('.plate-row small')].map((x) => x.textContent!);
+  const start = async (m: Model, name: string): Promise<void> => {
+    await open(vffOf(m), name);
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+  };
+  beforeEach(() => {
+    localStorage.clear();
+    resetEdges();
+    resetLabels();
+  });
+  it('재질을 고르면 목록이 「엣지」로 바뀌고 그 칸에 초점이 남는다. DXF·CSV·이름표·배치 DXF·다시 찾은 목록이 따른다', async () => {
+    await start(TAPED(), '선반.skp');
+    expect([small(), [...document.querySelectorAll('.edge-row .name')].map((x) => x.textContent)]).toEqual([
+      ['900 × 400 × 18 mm · 재질 Oak · 옆면 재질 White: 위쪽 변 900, 아래쪽 변 900 mm · 옆면 재질 Black: 오른쪽 변 400 mm', '700 × 300 × 18 mm · 재질 Oak'],
+      ['White부품 2개 · 길이의 합 3600 mm', 'Black부품 2개 · 길이의 합 800 mm'],
+    ]);
+    // 고른 것이 없으면 워커가 만든 파일 그대로
+    saved.length = 0;
+    btn('DXF 저장').click();
+    expect([saved.length, /EDGE/.test(await read(0))]).toEqual([1, false]);
+    const box = tick(0);
+    expect([box.checked, document.activeElement === box, small()[0]]).toEqual([true, true, '900 × 400 × 18 mm · 재질 Oak · 엣지 White: 위쪽 변 900, 아래쪽 변 900 mm · 옆면 재질 Black: 오른쪽 변 400 mm']);
+    saved.length = 0;
+    btn('DXF 저장').click();
+    btn('DXF 저장').click();
+    await until(() => saved.length > 0, 'DXF를 만드는 중');
+    const dxf = readDxf(await read(0));
+    expect([saved.map((x) => x[0]), dxf.layers.filter((x) => x.startsWith('EDGE')), dxf.open.length, dxf.texts.at(-1)!.text]).toEqual([['선반-panels.dxf'], ['EDGE_1'], 2, 'EDGE_1 = White']);
+    expect($('.plate-said')!.textContent).toMatch(/^선반-panels\.dxf/);
+    btn('CSV 받기').click();
+    expect(await read(-1)).toMatch(/"옆면 재질의 변","엣지 길이\(1개\)","엣지 길이\(모두\)"\r\n[^]*,1800,3600\r\n[^]*"엣지 길이의 합"[^\r]*"White"[^\r]*,3600\r\n$/);
+    btn('이름표 인쇄').click();
+    expect([$('.label-mats')!.textContent, document.querySelectorAll('.label-show symbol path').length, [...document.querySelectorAll('.labels .hint')].some((x) => x.textContent!.startsWith('굵은 선은'))]).toEqual(['Oak · 엣지 White', 2, true]);
+    btn('원판에 앉히기').click();
+    $('.nest-go')!.click();
+    await until(() => !!btn('배치 DXF 저장'), '앉히는 중');
+    saved.length = 0;
+    btn('배치 DXF 저장').click();
+    await until(() => saved.length > 0, '배치 DXF를 만드는 중');
+    const nest = readDxf(await read(0));
+    expect([nest.open.length, nest.texts.at(-1)!.text]).toEqual([4, 'EDGE_1 = White']);
+    // 다시 찾아도, 끄면 전으로
+    btn('다시 찾기').click();
+    await found();
+    expect(small()[0]).toContain('엣지 White');
+    expect([tick(0).checked, small()[0]!.includes('엣지')]).toEqual([false, false]);
+  });
+  it('줄을 누르면 그 부품들의 모서리를 비치는 선으로 덧그린다. 숨긴 것은 그리지 않고, 놓으면 걷는다', async () => {
+    await start(TAPED(), '선반2.skp');
+    const seg = vi.spyOn(a.viewer, 'setHighlightSegments');
+    const seen = vi.spyOn(a.viewer, 'isVisible');
+    try {
+      const press = (k: number): [number, unknown] => {
+        document.querySelectorAll<HTMLElement>('.plate-row')[k]!.click();
+        const [p, o] = seg.mock.lastCall!;
+        return [(p?.length ?? 0) / 6, o && { width: o.width, hidden: o.hidden, color: o.color }];
+      };
+      expect(press(0)).toEqual([24, { width: 2, hidden: 0.5, color: undefined }]);
+      a.applySelection(null, false);
+      expect(seg.mock.lastCall![0]).toBeNull();
+      expect(press(1)[0]).toBe(12);
+      a.applySelection(null, false);
+      const n = seg.mock.calls.length;
+      seen.mockReturnValue(false);
+      press(0);
+      expect(seg.mock.calls.slice(n).every(([p]) => p === null)).toBe(true);
+    } finally {
+      seg.mockRestore();
+      seen.mockRestore();
+      a.applySelection(null, false);
+    }
   });
 });
 
@@ -1318,7 +1411,7 @@ describe('565차 배치의 글 — 다섯 언어', () => {
       expect(lines[4]).toBe(code === 'de' ? `1;;"${rest}";;10;514,5;2420;695,5;18;"mm";"";"${not}"` : `1,,"${rest}",,10,514.5,2420,695.5,18,"mm","","${not}"`);
       expect(lines[1]).toBe(code === 'de' ? `1;1;"A";1;10;10;300;500,5;18;"mm";"";"${note}"` : `1,1,"A",1,10,10,300,500.5,18,"mm","","${note}"`);
       expect(lines[2]).toContain(`"'=B"`);
-      const v = new NestView({ show: () => undefined, track: () => undefined }, { units: DEFAULT_UNITS, name: 'a.skp' } as SkpDoc);
+      const v = new NestView({ show: () => undefined, track: () => undefined }, { units: DEFAULT_UNITS, name: 'a.skp' } as SkpDoc, new EdgeView({ units: DEFAULT_UNITS }));
       const list = { rows: [row({ mats: ['Oak', 'White'], count: 3 }), row({ size: [3000, 1300, 18] }), row({ size: [1000, 100, 18] }), row({ mats: ['White', 'Oak'] }), row({ size: [700, 598, 9], count: 2 })], other: [], unit: 'mm' } as unknown as Parameters<NestView['set']>[0];
       v.set(list);
       const box = root.appendChild(document.createElement('div'));

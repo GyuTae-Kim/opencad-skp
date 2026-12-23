@@ -3,7 +3,7 @@
  * 335차: (A) 시간 지나 잃는 자료 감사(WCAG 2.2.6 시간 초과 — AAA라 어김이 아닌 판단 거리, NC 321차와 같은 주제) + (B) CI 실패 진단 요약 감사.
  * (A) 인지 장애·기억 장애·느리게 일하는 사용자는 「며칠 뒤 다시 오면 최근 문서가 있겠지」라고 믿는다 — 브라우저 정책(비공개 창 닫음·Safari 7일·저장 공간 압박)과
  * 앱의 시간 제한(지운 뒤 되돌리기 10초)이 자료를 모르게 없애지 않는지.
- * (가) 자료 자리 표(IndexedDB 둘·localStorage 일곱·서비스 워커 캐시 하나 — 열쇠 이름·한도)를 소스와 견주고(새 열쇠가 생기면 표를 고친다),
+ * (가) 자료 자리 표(IndexedDB 둘·localStorage 아홉·서비스 워커 캐시 하나 — 열쇠 이름·한도)를 소스와 견주고(새 열쇠가 생기면 표를 고친다),
  * (나) persist()·persisted()를 저절로 부르지 않는지(소스 글 0 + 실제 앱에서 가짜 navigator.storage 부름 수 0 — Firefox는 권한 물음 창을 띄운다(2.2.4)),
  * 최근 문서가 브라우저 지움에 사라질 수 있음을 카드 안내(335차 새 문단 — 새 원문 1)가 알리는지, (다) 되돌리기 10초가 숨은 탭 동안 멈추는지(335차 — 맴돌기·초점은 317차),
  * (마) 새 원문이 사전 넷에 있고 영어로 바꾸면 카드 글이 옮겨지는지 실제 앱(가짜 WebGL2·matchMedia — location334 꼴)에서 단언한다.
@@ -25,6 +25,8 @@ import { FILE_BACKGROUND_KEY } from '../../src/app/backdrop';
 import { CHAR_KEYS_KEY } from '../../src/app/keys';
 import { GUIDE_FILES_MAX, GUIDE_STORE_KEY, GUIDE_STORE_MAX_CHARS } from '../../src/app/guidestore';
 import { GUIDES_SHOWN_KEY } from '../../src/app/measure';
+import { EDGE_KEY } from '../../src/app/edgestore';
+import { LABEL_KEY } from '../../src/app/labelstore';
 import { NEST_KEY } from '../../src/app/neststore';
 import { SkpViewerApp } from '../../src/app/app';
 import { installLocalization } from '../../src/app/i18n';
@@ -57,6 +59,9 @@ const STORES: [where: string, name: string, limit: string, wipe: string, know: s
   ['localStorage', CHAR_KEYS_KEY, '0/1', '브라우저 지움', '문자 키 칸(기본값)'],
   // 566차
   ['localStorage', NEST_KEY, '단위마다 칸 넷과 돌리기·묶음 100개(두께·재질 이름은 지문만)', '오래전에 쓴 묶음부터·브라우저 지움', '「원판에 앉히기」 안내(이 브라우저에 기억)와 칸에 보이는 값'],
+  // 574차
+  ['localStorage', EDGE_KEY, '재질 100개(이름은 지문만)', '오래전에 고른 재질부터·고르기 끔·브라우저 지움', '「옆면 재질과 엣지」 안내(이 브라우저에 기억)와 체크'],
+  ['localStorage', LABEL_KEY, '단위마다 종이와 칸 여섯', '브라우저 지움', '「이름표 인쇄」 안내(이 브라우저에 기억)와 칸에 보이는 값'],
   ['Cache Storage', 'opencad-skp-<판>', '미리 담을 목록', '새 판이 맡을 때 옛 판 캐시', '앱 파일(사용자 자료 아님)'],
 ];
 
@@ -70,14 +75,14 @@ function srcFiles(): [string, string][] {
 }
 
 describe('335차 (A) (가)·(나) 자료 자리 표 — 열쇠·한도가 소스와 같고, persist()를 저절로 부르지 않는다', () => {
-  it('IndexedDB 둘·localStorage 일곱·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
+  it('IndexedDB 둘·localStorage 아홉·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
     const c = checker();
-    c.see(`시험 틀: 자리 ${STORES.length}(열)`, STORES.length === 10);
+    c.see(`시험 틀: 자리 ${STORES.length}(열둘)`, STORES.length === 12);
     // 열쇠·한도(바뀌면 표와 카드 안내를 함께 본다)
     c.see(`최근 문서 DB ${RECENT_DB}/${RECENT_STORE}·${RECENT_DATA_STORE}`, RECENT_DB === 'opencad-skp' && RECENT_STORE === 'recent' && RECENT_DATA_STORE === 'recent-data');
     c.see(`최근 문서 한도 ${RECENT_MAX}개·${RECENT_MAX_BYTES} B·공유 자리 ${SHARED_MAX_AGE_MS} ms`, RECENT_MAX === 8 && RECENT_MAX_BYTES === 60 * MB && SHARED_MAX_AGE_MS === 600_000);
     c.see(`파일별 안내 한도 ${GUIDE_FILES_MAX}개·${GUIDE_STORE_MAX_CHARS}글자`, GUIDE_FILES_MAX === 40 && GUIDE_STORE_MAX_CHARS === 400_000);
-    // localStorage 열쇠: src의 'opencad-skp.…' 글자 모두 = 표의 일곱(새 열쇠가 생기면 표를 고친다)
+    // localStorage 열쇠: src의 'opencad-skp.…' 글자 모두 = 표의 아홉(새 열쇠가 생기면 표를 고친다)
     const files = srcFiles();
     const literal = new Set<string>();
     for (const [, t] of files) for (const m of t.matchAll(/'(opencad-skp\.[\w-]+)'/g)) literal.add(m[1]!);

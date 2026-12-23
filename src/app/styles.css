@@ -4162,6 +4162,11 @@ button.def-cell {
   overflow-wrap: anywhere;
 }
 
+/* 옆면 재질의 줄(574차): 길이의 합은 이름 아래 줄에 */
+.edge-row small {
+  display: block;
+}
+
 /* 단면 줄 이름(파일 글)도 말줄임 대신 줄을 바꾼다 — 줄 풀이(title)는 누를 때 할 일이라 잘린 이름을 다시 볼 곳이 없었다(241차 — WCAG 1.4.12, 다른 이름 줄은 풀이에 이름) */
 .swatch.sec + .name {
   white-space: normal;

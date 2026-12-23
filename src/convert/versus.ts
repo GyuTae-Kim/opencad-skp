@@ -20,6 +20,7 @@ import { Grid, roundRing, touching } from './mates';
 import { areaOf, dot, gap, type Part, reachOf, type Ring, roundOf } from './outline';
 import { Alike, boreMarks, boreRows, coneMarks, edgesOf, flipped, type Mark, marksOf, middle, mirrored, type Plate, type PlateSheet, samePlate, settle, shapeRow, slotMarks, slotRows, Spots, still, trenchMarks, turnsOf, walk, weigh } from './plates';
 import type { V3 } from './remesh';
+import { agreed, laidOver, midOf, type Rim, rimRows } from './rims';
 import { shapeOf, type Slot } from './slots';
 
 /** 제자리로 볼 거리(mm) */
@@ -104,6 +105,8 @@ function fitted(p: Plate, k: number, mat: (list: string) => string): Plate {
     rings: p.rings.map((r) => ({ ...r, parts: r.parts.map(part) })),
     marks: p.marks.map((m) => ({ ...m, p: two(m.p), z: m.z * k, size: m.size * k, kind: m.kind.startsWith('mat') ? `mat${mat(m.kind.slice(3))}` : m.kind })),
     mats: p.mats.map(mat) as Plate['mats'],
+    rims: p.rims.map((x) => ({ ...x, mat: Number(mat(String(x.mat))), from: x.from * k, to: x.to * k })),
+    inner: p.inner.map(([m, l]) => [Number(mat(String(m))), l * k]),
     bores: p.bores.map((x) => ({ ...x, a: two(x.a), b: two(x.b), r: x.r * k, z: x.z * k, ...(x.tip ? { tip: { ...x.tip, deep: x.tip.deep * k } } : {}), ...(x.sink ? { sink: { ...x.sink, r: x.sink.r * k, deep: x.sink.deep * k } } : {}) })),
     slots: p.slots.map((x) => ({ ...x, a: two(x.a), b: two(x.b), a1: two(x.a1), b1: two(x.b1), lo: x.lo * k, hi: x.hi * k, ...(x.form ? { foot: x.foot! * k } : {}), ...(x.neck === undefined ? {} : { neck: x.neck * k }) })),
     cones: p.cones.map((x) => ({ ...x, c: two(x.c), r: x.r * k, r1: x.r1 * k, z0: x.z0 * k, z1: x.z1 * k })),
@@ -689,17 +692,20 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     return [...new Set(sides.flatMap((i) => p.mats[i].split(/[,/]/).map(Number)))].map((i) => (i ? names[i]! : ''));
   }
   /** 짝이 된 두 부품의 다른 점 */
-  function detail(a: Plate, b: Plate, x: Key, y: Key): Pick<VersusItem, 'what' | 'diff' | 'works' | 'resized' | 'spots' | 'add'> {
+  function detail(a: Plate, b: Plate, x: Key, y: Key): Pick<VersusItem, 'what' | 'diff' | 'works' | 'resized' | 'spots' | 'add' | 'rims'> {
     const far = (i: number): boolean => Math.abs(a.size[i]! - b.size[i]!) > same;
     const [size, thick] = [far(0) || far(1), far(2)];
     const s = diff(x, y);
     const d: NonNullable<VersusItem['diff']> = { ...(size ? { size: true } : {}), ...(thick ? { thick: true } : {}), ...(s & FORM ? { form: true } : {}), ...(s & FACE ? { mats: true } : {}), ...(s & EDGE ? { edges: true } : {}) };
     if (!size && !thick && s & (FORM | SPOT) && samePlate({ ...b, mats: ['', '', ''] }, { ...a, mats: ['', '', ''] }, new Spots(bared(b), tol), new Spots(mirrored(bared(a)), tol), tol)) d.mirror = true;
     const flat = !size && !thick && !d.form;
-    const works: ReturnType<typeof spotted> | { works: PlateWorkDiff[]; resized?: undefined } = flat ? spotted(a, b, x, y) : { works: tallied(x.works, y.works) };
+    const { laid, ...works }: ReturnType<typeof spotted> | { works: PlateWorkDiff[]; resized?: undefined; laid?: undefined } = flat ? spotted(a, b, x, y) : { works: tallied(x.works, y.works) };
+    // 574차: 포갠 자리에서 옆면 재질의 변이나 길이가 다르면(칠한 면의 수만 세면 자리만 바뀐 것을 놓친다)
+    if (laid && agreed(laid, b.rims, 4 * tol).off) d.edges = true;
+    const rims = d.edges && laid ? { rims: laid.length ? rimRows({ rings: b.rings, rims: laid, inner: a.inner }, [{ rims: laid }], names, mm) : [] } : {};
     const cut = !flat || d.mats;
-    if (cut || works.works.length || works.resized) return { what: cut ? 'cut' : 'drill', diff: d, ...works };
-    if (d.edges) return { what: 'edge', diff: d };
+    if (cut || works.works.length || works.resized) return { what: cut ? 'cut' : 'drill', diff: d, ...works, ...rims };
+    if (d.edges) return { what: 'edge', diff: d, ...rims };
     // 갈라 본 것은 모두 같은데 포개지지 않는다: 옆면 재질의 자리, 앞뒤 재질의 자리, 허용치에 걸친 것
     const off = (p: Plate): Plate => ({ ...p, mats: [p.mats[0], p.mats[1], ''] });
     if (samePlate(off(b), off(a), new Spots(bared(b), tol), new Spots(bared(a), tol), tol)) return { what: 'edge', diff: { edges: true } };
@@ -722,7 +728,7 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     return [...by.values()].filter((x) => x.was !== x.now);
   }
   /** 윤곽과 두께가 같은 두 부품: 포갠 다음 자리까지 견준다. 여러 가지로 포개지면(네모난 판은 네 가지) 다른 것이 가장 적은 것, 비기면 다른 것끼리의 자리가 가까운 것, 그래도 비기면 놓인 방향이 가까운 것 */
-  function spotted(a: Plate, b: Plate, x: Key, y: Key): { works: PlateWorkDiff[]; resized?: [PlateWork, PlateWork][]; spots: true; add?: true } {
+  function spotted(a: Plate, b: Plate, x: Key, y: Key): { works: PlateWorkDiff[]; resized?: [PlateWork, PlateWork][]; spots: true; add?: true; /** 앞 판의 옆면 재질을 지금 판의 변으로 */ laid: Rim[] | null } {
     const H = b.size[2];
     const [sa, sb] = [new Spots(x.bare.marks, tol), new Spots(y.bare.marks, tol)];
     // 앞뒤 재질이 다르면 뒤집는지가 정해진다
@@ -779,7 +785,17 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
       const sum = (l: typeof p, o: typeof p): number => l.reduce((s, v) => s + o.reduce((m, u) => (u.kind === v.kind ? Math.min(m, gap(u.p, v.p)) : m), b.size[0]), 0);
       return sum(p, q) + sum(q, p);
     };
-    let best: { flip: boolean; t: number; got: Map<number, number>; far: number; near: number } | null = null;
+    // 574차: 옆면 재질. 토막의 짝은 가운데 점으로 찾는다
+    const [ax, bx] = [edgesOf(a), edgesOf(b)];
+    const mids = new Grid<number>(8 * tol);
+    if (a.rims.length) bx.forEach((p, i) => mids.put(midOf(p), i));
+    const [ca, cb] = [weigh([outlineOf(a)]).c, weigh([outlineOf(b)]).c];
+    const laidBy = (turn: (m: Mark) => Mark, flip: boolean): Rim[] | null =>
+      laidOver(a.rims, ax, bx, (p) => mids.near(p).find((i) => gap(midOf(bx[i]!), p) <= 4 * tol), (p) => {
+        const q = turn(dotted([p[0] - ca[0], p[1] - ca[1]])).p;
+        return [q[0] + cb[0], q[1] + cb[1]];
+      }, flip);
+    let best: { flip: boolean; t: number; got: Map<number, number>; far: number; near: number; laid: Rim[] | null; rim: number } | null = null;
     const round = Math.hypot(...(sa.strong[0]?.p ?? [0, 0])) <= 10 * tol;
     /** 둥근 판의 도는 각: 지금 판에 가장 드문 규격의 가공부터, 가운데에서 먼 것으로 */
     const count = new Map<string, number>();
@@ -796,10 +812,14 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
         const got = match(go(flip, t), best ? x.works.length - best.got.size : Infinity);
         if (!got || (best && got.size < best.got.size)) continue;
         const [far, near] = [apart(go(flip, t), got), facing(flip, t)];
-        if (!best || got.size > best.got.size || far < best.far - tol || (far < best.far + tol && near > best.near + 1e-6)) best = { flip, t, got, far, near };
+        const laid = laidBy(go(flip, t), flip);
+        const rim = laid ? agreed(laid, b.rims, 0).len : 0;
+        /** 못 맞춘 가공이 가까운 것, 옆면 재질이 더 길게 맞는 것, 놓인 방향이 가까운 것의 차례 */
+        const nearer = !best || got.size > best.got.size || far < best.far - tol || (far < best.far + tol && (rim > best.rim + tol || (rim > best.rim - tol && near > best.near + 1e-6)));
+        if (nearer) best = { flip, t, got, far, near, laid, rim };
       }
     }
-    const { flip, t, got } = best ?? { flip: false, t: 0, got: new Map<number, number>() };
+    const { flip, t, got, laid } = best ?? { flip: false, t: 0, got: new Map<number, number>(), laid: null };
     const turn = go(flip, t);
     const kept = new Set(got.values());
     const [x0, y0] = boxOf(b);
@@ -859,6 +879,6 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
       const { back: _, ...spec } = (q[0] ?? p[0])!.said;
       return { spec, was: total(x.works, key), now: total(y.works, key), ...(p.length ? { lost: p.map((w) => say(w, true)) } : {}), ...(q.length ? { more: q.map((w) => say(w, false)) } : {}) };
     });
-    return { works, ...(resized.length ? { resized } : {}), spots: true, ...(more.length && !lost.length && !resized.length ? { add: true } : {}) };
+    return { works, ...(resized.length ? { resized } : {}), spots: true, ...(more.length && !lost.length && !resized.length ? { add: true } : {}), laid };
   }
 }

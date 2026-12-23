@@ -2,7 +2,7 @@
 import { fileText as F, joinMixed, mix, nameText, type Mixed } from './filetext';
 import { fmtCount } from './format';
 import { mixText } from './i18n';
-import type { PlateBore, PlateCarve, PlateRow, PlateShape, PlateSlot } from './protocol';
+import type { PlateBore, PlateCarve, PlateRim, PlateRimSpan, PlateRow, PlateShape, PlateSlot } from './protocol';
 
 /** 이름들(앞의 셋까지) */
 export function names(r: PlateRow): Mixed {
@@ -10,8 +10,8 @@ export function names(r: PlateRow): Mixed {
   return r.names.length > 3 ? mix`${first} 외 ${fmtCount(r.names.length - 3)}개` : first;
 }
 export const app = (s: string): Mixed => [{ file: s, ui: true }];
-/** 변의 이름(PlateBore.side 차례) */
-const SIDES = ['왼쪽 변', '오른쪽 변', '위쪽 변', '아래쪽 변', '비스듬한 변'] as const;
+/** 변의 이름(PlateBore.side 차례, 끝은 574차 PlateRimSpan) */
+const SIDES = ['왼쪽 변', '오른쪽 변', '위쪽 변', '아래쪽 변', '비스듬한 변', '휜 변'] as const;
 /** 적는 글이 같은 것끼리 */
 export function alike<T extends object>(l: readonly T[], key: (x: T) => unknown[]): T[][] {
   const by = new Map<string, T[]>();
@@ -116,4 +116,68 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
       : mix`${name} 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${wide}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}`;
   };
   return alike(slots, (x) => [x.side, n(x.edge), n(x.len), n(x.wide), n(x.depth), n(x.z), x.open, !!x.through, x.round, x.tip, !!x.joined, x.shape && mixText([slotWide(x.wide, x.shape, n)])]).map((l) => tied(l[0]!, say(l)));
+}
+
+/** 574차: 재질 하나를 칠한 변과 길이: 긴 쪽의 변부터. 변의 일부면 그 변의 길이와 함께, 비스듬한 변과 휜 변은 곳의 수와 길이의 합으로 */
+export function rimSaid({ len, spans, around, inner, vary }: Pick<PlateRim, 'len' | 'spans' | 'around' | 'inner' | 'vary'>, n: Num): Mixed {
+  // 조각마다 따로 옮긴다: 쉼표나 +로 이은 글을 한 틀로 옮기면 뒤의 것이 한국어로 남는다
+  const part = (m: Mixed, thin: boolean): Mixed => [put(thin ? mix`${put(m)}(두께의 일부만)` : m)];
+  const sides = ([2, 3, 0, 1, 4, 5] as const).flatMap((side): Mixed[] => {
+    const l = spans.filter((s) => s.side === side);
+    if (!l.length) return [];
+    const name = app(SIDES[side]);
+    if (side < 4) return [joinMixed([name, joinMixed(l.map((s) => part(s.edge - s.len < 0.15 ? [n(s.len)] : mix`${n(s.edge)} 가운데 ${n(s.len)}`, !!s.thin)), ' + ')], ' ')];
+    return [false, true].flatMap((some): Mixed[] => {
+      const own = l.filter((s) => !!s.thin === some);
+      const [k, sum] = [fmtCount(own.length), n(own.reduce((v, s) => v + s.len, 0))];
+      return own.length ? [part(own.length < 2 ? joinMixed([name, [sum]], ' ') : side === 4 ? mix`비스듬한 변 ${k}곳 ${sum}` : mix`휜 변 ${k}곳 ${sum}`, some)] : [];
+    });
+  });
+  const said = joinMixed([...(around ? [part(mix`둘레 모두 ${n(len)}`, false)] : sides), ...(inner ? [part(mix`안쪽 구멍 둘레 ${n(inner)}`, false)] : [])], ', ');
+  return vary ? mix`${put(said)}(낱개마다 다름)` : said;
+}
+/** 574차: 줄에 적을 옆면 재질: 엣지로 고른 것과, 넓은 면에 없는 것 */
+export const rimsShown = (r: Pick<PlateRow, 'rims' | 'mats'>, edging: ReadonlySet<string>): PlateRim[] => (r.rims ?? []).filter((x) => edging.has(x.mat) || !r.mats.includes(x.mat));
+export function rimTexts(r: Pick<PlateRow, 'rims' | 'mats'>, edging: ReadonlySet<string>, n: Num, unit: string): Mixed[] {
+  return rimsShown(r, edging).map((x) => (edging.has(x.mat) ? mix`엣지 ${nameText(x.mat)}: ${put([put(rimSaid(x, n)), ` ${unit}`])}` : mix`옆면 재질 ${nameText(x.mat)}: ${put([put(rimSaid(x, n)), ` ${unit}`])}`));
+}
+const seatsOf = (l: readonly PlateRim[]): Set<string> => new Set(l.flatMap((r) => r.spans.map((s) => `${r.mat}|${s.side}`)));
+/**
+ * 크기가 달라 포개지 못한 두 판: 어느 쪽을 왼쪽·위쪽으로 놓았는지는 저마다라, 앞 판을 뒤집거나 돌려 지금 판과 변이 가장 많이 맞는 쪽으로 읽는다.
+ * 긴 쪽이 바뀌었을 수 있는 짝(정사각이거나 앞 판의 길이가 지금 폭으로 남은 것)은 90° 돌린 쪽도 본다
+ */
+function facing(a: PlateRow, b: PlateRow): PlateRim[] {
+  const [was, has] = [a.rims ?? [], seatsOf(b.rims ?? [])];
+  const near = (x: number, y: number): boolean => Math.abs(x - y) < 0.15;
+  const cross = [a, b].some((r) => near(r.size[0], r.size[1])) || near(a.size[0], b.size[1]) || near(a.size[1], b.size[0]);
+  const turn = ({ side }: PlateRimSpan, k: number): PlateRimSpan['side'] => {
+    if (side > 3) return side;
+    const s = k & 4 ? 3 - side : side;
+    return (s < 2 ? (k & 1 ? 1 - s : s) : k & 2 ? 5 - s : s) as PlateRimSpan['side'];
+  };
+  const fit = (k: number): number => was.reduce((v, r) => v + r.spans.filter((s) => has.has(`${r.mat}|${turn(s, k)}`)).length, 0);
+  const best = (cross ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3]).reduce((m, k) => (fit(k) > fit(m) ? k : m), 0);
+  return was.map((r) => ({ ...r, spans: r.spans.map((s) => ({ ...s, side: turn(s, best) })) }));
+}
+/** 574차: 크기만 다른 두 판에서 칠한 변이 다른가(길이는 크기를 따라 달라지므로 보지 않는다) */
+export function rimsMoved(a: PlateRow, b: PlateRow): boolean {
+  const [was, now] = [seatsOf(facing(a, b)), seatsOf(b.rims ?? [])];
+  return was.size !== now.size || [...was].some((x) => !now.has(x));
+}
+/** 574차: 두 판에서 달라진 옆면 재질마다 앞 판의 변 → 지금 변. laid: 앞 판의 것을 지금 판의 쪽으로 옮긴 것 */
+export function rimChanges(a: PlateRow, b: PlateRow, laid: readonly PlateRim[] | undefined, edging: ReadonlySet<string>, n: Num, unit: string): Mixed[] {
+  const now = b.rims ?? [];
+  const was = laid ?? facing(a, b);
+  const said = (l: readonly PlateRim[], mat: string): Mixed => {
+    const x = l.find((r) => r.mat === mat);
+    return x ? [put(rimSaid(x, n)), ` ${unit}`] : app('없음');
+  };
+  return [...new Set([...now, ...was].map((r) => r.mat))]
+    // 그 판의 넓은 면과 같은 것은 목록에도 적지 않는다(판을 통째로 다시 칠한 것은 재질이 바뀐 것으로 족하다)
+    .filter((mat) => edging.has(mat) || [[was, a.mats] as const, [now, b.mats] as const].some(([l, faces]) => !faces.includes(mat) && l.some((r) => r.mat === mat)))
+    .flatMap((mat): Mixed[] => {
+      const [p, q] = [put(said(was, mat)), put(said(now, mat))];
+      if (p.file === q.file) return [];
+      return [edging.has(mat) ? mix`엣지 ${nameText(mat)}: ${p} → ${q}` : mix`옆면 재질 ${nameText(mat)}: ${p} → ${q}`];
+    });
 }

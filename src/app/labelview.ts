@@ -3,43 +3,29 @@
  *
  * - 이름표: 번호(부품 목록·DXF·CSV·재단 배치와 같다), 몇째/모두(「맞닿는 판과 구멍 맞춤」의 [몇째/모두]와 같다), 이름, 길이 × 폭 × 두께, 재질, 작은 윤곽 그림(DXF와 같은 쪽에서 본 모양), 결의 방향.
  *   결은 재단 배치와 같은 규칙(부품의 긴 쪽)이고, 배치에서 돌려도 되게 한 부품에는 적지 않는다
- * - 용지: 종이, 가로·세로 칸 수, 이름표의 너비·높이, 칸 사이를 넣는다. 종이의 가운데에 놓으므로 왼쪽과 오른쪽, 위와 아래의 여백이 같은 용지에 맞는다. 처음 값은 정해 둔 것이다. 넣은 값은 이 창을 닫을 때까지 남는다
+ * - 574차: 엣지로 고른 재질(edgeview.ts)의 변은 그림에 굵게, 재질 칸에 「엣지 …」로 적는다
+ * - 용지: 종이, 가로·세로 칸 수, 이름표의 너비·높이, 칸 사이를 넣는다. 종이의 가운데에 놓으므로 왼쪽과 오른쪽, 위와 아래의 여백이 같은 용지에 맞는다. 처음 값은 정해 둔 것이다. 574차: 인쇄에 쓴 값은 이 브라우저에 기억한다(labelstore.ts)
  * - 긴 이름은 자르지 않는다: 칸에 들어갈 때까지 줄을 바꾸고 글자를 줄인다(fitText — 글자 폭은 여러 글꼴에서 잰 위끝으로 셈한다)
  */
+import { safeStorage } from './backdrop';
 import { h } from './dom';
 import type { SkpDoc } from './doc';
 import { printPages } from './exporter';
+import type { EdgeView } from './edgeview';
 import { isAppName, isolateText } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import { uiText } from './i18n';
-import { nestLength } from './neststore';
+import { loadLabels, readLabels, saveLabels, type LabelField, type LabelPaper, type LabelTyped } from './labelstore';
 import { groupSection, hint } from './panel';
 import { PAPERS } from './printscale';
 import type { PlateList, PlateLoop } from './protocol';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
-/** 용지(mm) */
-export interface LabelPaper {
-  paper: string;
-  cols: number;
-  rows: number;
-  width: number;
-  height: number;
-  gapX: number;
-  gapY: number;
-  /** 첫 장에서 건너뛸 칸 */
-  skip: number;
-}
-type Field = Exclude<keyof LabelPaper, 'paper'>;
-const LENGTHS = ['width', 'height', 'gapX', 'gapY'] as const;
-const FIRST: Readonly<Record<'mm' | 'in', Record<Field, string>>> = {
-  mm: { cols: '3', rows: '8', width: '62', height: '32', gapX: '2', gapY: '2', skip: '0' },
-  in: { cols: '3', rows: '8', width: '2 7/16', height: '1 1/4', gapX: '1/16', gapY: '1/16', skip: '0' },
-};
-/** 넣은 값: 다른 파일을 열어도 이 창에서는 남는다 */
-const typed: Record<'mm' | 'in', Record<Field, string> & { paper: string }> = { mm: { ...FIRST.mm, paper: 'a4p' }, in: { ...FIRST.in, paper: 'a4p' } };
-/** 처음 값으로(시험) */
-export const resetLabels = (): void => (['mm', 'in'] as const).forEach((u) => Object.assign(typed[u], FIRST[u], { paper: 'a4p' }));
+type Field = LabelField;
+/** 넣은 값: 다른 파일을 열어도 이 창에서는 남고, 인쇄에 쓴 것은 이 브라우저에 기억한다(labelstore.ts) */
+const typed: Partial<Record<'mm' | 'in', LabelTyped>> = {};
+/** 처음으로(시험) */
+export const resetLabels = (): void => (['mm', 'in'] as const).forEach((u) => delete typed[u]);
 
 /** 글자 폭의 위끝(글자 높이의 배): 다섯 언어의 글꼴에서 보통·굵은 글씨로 잰 값보다 작지 않게. 일본어 글꼴은 그리스·키릴 글자도 1이고, 그림글자는 작을수록 넓다 */
 const wide = (c: string): number =>
@@ -75,7 +61,7 @@ function outlinePath(loops: readonly PlateLoop[]): string {
   const n = (v: number): string => String(+v.toFixed(3));
   const at = ([x, y]: readonly [number, number]): string => `${n(x)} ${n(-y)}`;
   return loops
-    .filter((l) => /^(OUTLINE$|HOLES$|POCKET|DRILL|SINK|VEE|DOVETAIL|TSLOT)/.test(l.layer))
+    .filter((l) => /^(OUTLINE$|HOLES$|POCKET|DRILL|SINK|VEE|DOVETAIL|TSLOT|EDGE)/.test(l.layer))
     .flatMap((l) =>
       l.segs.map((s) => {
         if (s.kind === 'line') return `M${at(s.a)}L${at(s.b)}`;
@@ -101,12 +87,13 @@ export interface LabelText {
   /** 그림이 될 줄 */
   row: number;
 }
-export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean): LabelText[] {
+export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set()): LabelText[] {
   const { per, name: unit } = plainUnit(u);
   const n = (mm: number): string => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
   const plain = (s: string): string => (isAppName(s) ? uiText(s) : isolateText(s));
+  const edge = uiText('엣지 {0}');
   return rows.flatMap((r, row) => {
-    const same = { no: String(row + 1), size: `${r.size.map(n).join(' × ')} ${unit}`, mats: r.mats.map(plain).join(' / '), grain: !free(row), row };
+    const same = { no: String(row + 1), size: `${r.size.map(n).join(' × ')} ${unit}`, mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !free(row), row };
     return Array.from({ length: r.count }, (_, k) => ({ ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!) }));
   });
 }
@@ -137,13 +124,15 @@ function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
   );
 }
 /** 윤곽 그림을 한 번씩만 적은 것. use로 부른 그림에는 바깥 조상을 적은 CSS 규칙이 닿지 않아 선은 속성으로 적는다 */
-function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly number[], list: Pick<PlateList, 'rows' | 'unit'>): HTMLElement {
+function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly number[], list: Pick<PlateList, 'rows' | 'unit'>, bold?: (row: number) => PlateLoop[]): HTMLElement {
   const per = list.unit === 'in' ? 25.4 : 1;
   const el = h('div', { class: 'label-shapes', 'aria-hidden': 'true' });
   const all = rows.map((row) => {
     const [l, w] = list.rows[row]!.size.map((v) => v / per) as [number, number];
-    const m = 0.01 * l;
-    return `<symbol id="label-shape-${row}" viewBox="${[-m, -w - m, l + 2 * m, w + 2 * m].map((v) => +v.toFixed(3)).join(' ')}"><path fill="none" stroke="#000" vector-effect="non-scaling-stroke" d="${outlinePath(shapes[row] ?? [])}"/></symbol>`;
+    const edges = bold?.(row) ?? [];
+    const m = (edges.length ? 0.03 : 0.01) * l;
+    const thick = edges.length ? `<path fill="none" stroke="#000" stroke-width="3.5" vector-effect="non-scaling-stroke" d="${outlinePath(edges)}"/>` : '';
+    return `<symbol id="label-shape-${row}" viewBox="${[-m, -w - m, l + 2 * m, w + 2 * m].map((v) => +v.toFixed(3)).join(' ')}"><path fill="none" stroke="#000" vector-effect="non-scaling-stroke" d="${outlinePath(shapes[row] ?? [])}"/>${thick}</symbol>`;
   });
   // 줄 번호와 좌표뿐이다(파일 글 없음)
   const svg = `<svg width="0" height="0">${all.join('')}</svg>`;
@@ -151,10 +140,10 @@ function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly nu
   return el;
 }
 /** 인쇄할 쪽들. 종이 가운데에 칸을 놓고, 첫 장은 skip칸을 비운다 */
-export function labelSheet(texts: readonly LabelText[], shapes: readonly (readonly PlateLoop[])[], list: Pick<PlateList, 'rows' | 'unit'>, p: LabelPaper): HTMLElement {
+export function labelSheet(texts: readonly LabelText[], shapes: readonly (readonly PlateLoop[])[], list: Pick<PlateList, 'rows' | 'unit'>, p: LabelPaper, bold?: (row: number) => PlateLoop[]): HTMLElement {
   const [w, tall] = PAPERS[p.paper]!;
   const [x0, y0] = [(w - p.cols * p.width - (p.cols - 1) * p.gapX) / 2, (tall - p.rows * p.height - (p.rows - 1) * p.gapY) / 2];
-  const sheet = h('div', { class: 'print-sheet print-labels', 'aria-hidden': 'true', 'data-i18n-skip': '', translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:0}`), shapesNode(shapes, [...new Set(texts.map((t) => t.row))], list));
+  const sheet = h('div', { class: 'print-sheet print-labels', 'aria-hidden': 'true', 'data-i18n-skip': '', translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:0}`), shapesNode(shapes, [...new Set(texts.map((t) => t.row))], list, bold));
   let page: HTMLElement | null = null;
   const room = p.cols * p.rows;
   texts.forEach((t, i) => {
@@ -178,6 +167,7 @@ export class LabelView {
     private readonly d: SkpDoc,
     /** 재단 배치에서 돌려도 되게 한 부품인가 */
     private readonly free: (row: number) => boolean,
+    private readonly edges: EdgeView,
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -187,36 +177,19 @@ export class LabelView {
     this.shapes = shapes;
   }
 
-  /** 칸의 값(mm). 쓸 수 없으면 그 칸과 까닭 */
-  private read(): LabelPaper | { field: Field; why: string } {
-    const v = typed[this.unit];
-    const comma = usesDecimalComma(document.documentElement.lang);
-    const p: LabelPaper = { paper: v.paper, cols: 0, rows: 0, width: 0, height: 0, gapX: 0, gapY: 0, skip: 0 };
-    for (const field of ['cols', 'rows'] as const) {
-      const s = v[field].normalize('NFKC').trim();
-      if (!/^\d{1,3}$/.test(s) || !Number(s)) return { field, why: '1부터 999까지의 정수를 넣으세요.' };
-      p[field] = Number(s);
-    }
-    for (const field of LENGTHS) {
-      const size = field === 'width' || field === 'height';
-      const mm = nestLength(size ? 'length' : 'trim', v[field], this.unit, comma);
-      if (mm === null) return { field, why: size ? '0보다 큰 길이를 넣으세요.' : '0이거나 0보다 큰 길이를 넣으세요.' };
-      p[field] = mm;
-    }
-    const [w, tall] = PAPERS[p.paper]!;
-    if (p.cols * p.width + (p.cols - 1) * p.gapX > w + 0.01) return { field: 'width', why: '이름표가 종이의 너비를 넘습니다. 칸 수나 너비를 줄이세요.' };
-    if (p.rows * p.height + (p.rows - 1) * p.gapY > tall + 0.01) return { field: 'height', why: '이름표가 종이의 높이를 넘습니다. 칸 수나 높이를 줄이세요.' };
-    const skip = v.skip.normalize('NFKC').trim() || '0';
-    if (!/^\d+$/.test(skip) || Number(skip) >= p.cols * p.rows) return { field: 'skip', why: `0부터 ${fmtCount(p.cols * p.rows - 1)}까지의 정수를 넣으세요.` };
-    p.skip = Number(skip);
-    return p;
+  private comma(): boolean {
+    return usesDecimalComma(document.documentElement.lang);
+  }
+  private typed(): LabelTyped {
+    return (typed[this.unit] ??= loadLabels(safeStorage(), this.unit, this.comma()));
   }
 
   render(body: HTMLElement): void {
     const list = this.list;
     if (!list) return;
-    const v = typed[this.unit];
-    const texts = labelTexts(list, this.d.units, this.free);
+    const v = this.typed();
+    const texts = labelTexts(list, this.d.units, this.free, this.edges.chosen);
+    const bold = (row: number): PlateLoop[] => this.edges.loops(row);
     const form = h('form', { class: 'nest-form label-form', novalidate: true });
     const error = h('p', { class: 'nest-error', id: 'label-error', role: 'alert', hidden: true });
     const sum = h('p', { class: 'cmp-status label-sum', role: 'status' });
@@ -231,7 +204,7 @@ export class LabelView {
     let last = '';
     /** 몇 장인지와 첫 이름표의 본 */
     const update = (): void => {
-      const p = this.read();
+      const p = readLabels(v, this.unit, this.comma());
       show.replaceChildren();
       const said = 'why' in p ? '' : `이름표 ${fmtCount(texts.length)}장 · 종이 ${fmtCount(Math.ceil((p.skip + texts.length) / (p.cols * p.rows)))}장`;
       // 같은 글을 다시 넣으면 화면 읽기가 거듭 읽는다(칸의 글은 번역층이 바꾸므로 넣은 글과 견준다)
@@ -242,7 +215,7 @@ export class LabelView {
       const el = labelNode(texts[0]!, p.width, p.height);
       el.style.transform = `scale(${+k.toFixed(4)})`;
       show.style.height = mmText(p.height * k);
-      show.append(shapesNode(this.shapes, [texts[0]!.row], list), el);
+      show.append(shapesNode(this.shapes, [texts[0]!.row], list, bold), el);
     };
     const cell = (f: Field, name: string): HTMLElement => {
       const input = h('input', { type: 'text', class: 'nest-input', 'data-label': f, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go' });
@@ -271,7 +244,7 @@ export class LabelView {
     );
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const p = this.read();
+      const p = readLabels(v, this.unit, this.comma());
       if ('why' in p) {
         const input = form.querySelector<HTMLInputElement>(`[data-label="${p.field}"]`)!;
         error.replaceChildren(p.why);
@@ -280,7 +253,10 @@ export class LabelView {
         input.setAttribute('aria-describedby', error.id);
         input.focus();
         input.select();
-      } else printPages(labelSheet(texts, this.shapes, list, p));
+      } else {
+        saveLabels(safeStorage(), this.unit, this.comma(), v);
+        printPages(labelSheet(texts, this.shapes, list, p, bold));
+      }
     });
     update();
     body.append(
@@ -291,8 +267,10 @@ export class LabelView {
           { class: 'nest labels' },
           hint('부품 하나마다 이름표를 한 장씩 만듭니다. 번호는 「부품」 목록·DXF·CSV·재단 배치와 같고, 그 옆은 같은 부품 가운데 몇째인지입니다. 윤곽은 DXF와 같은 쪽에서 본 모양입니다.'),
           hint('결은 부품의 긴 쪽으로 적습니다. 「원판에 앉히기」에서 돌려도 되게 한 부품에는 적지 않습니다.'),
+          ...(this.edges.chosen.size ? [hint('굵은 선은 엣지로 고른 재질의 변입니다.')] : []),
           form,
           hint('종이의 가운데에 놓으므로 마주 보는 여백이 서로 같은 이름표 용지에 맞습니다. 처음 값은 정해 둔 것이니 쓰는 용지에 맞게 고치고, 인쇄 창에서 배율은 100%, 여백은 없음으로 두세요.'),
+          hint('인쇄에 쓴 값은 「첫 장에서 비울 칸」을 빼고 이 브라우저에 기억해 두고 다음에도 씁니다.'),
         ),
       ),
     );

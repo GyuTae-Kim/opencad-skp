@@ -11,7 +11,7 @@
  * SKP STL 변환 쪽(src/convert)은 같은 해석 워커에 삼각형 파일을 묻는다(MeshRequest — 장면 대신 STL·OBJ 바이트만 돌려받는다).
  */
 import type { CmpResult } from '../comparetypes';
-import type { DxfLoop } from '../convert/dxf';
+import type { DxfLoop, Seg } from '../convert/dxf';
 import type { IndexRange } from 'opencad-viewer3d';
 import type { Scene3d, Texture3d } from 'opencad-viewer3d/types';
 import type { SkpImages } from '../images';
@@ -233,6 +233,27 @@ export interface PlateSlot {
   /** 573차: 네모나지 않은 단면(wide는 입구의 폭) */
   shape?: PlateShape;
 }
+/**
+ * 574차: 옆면에 칠한 재질 하나가 둘레의 어디에 있나(mm — convert/rims.ts). 재질이 없는 옆면은 적지 않는다. 엣지 테이프인지는 파일에 없다(화면에서 고른다 — edgeview.ts)
+ * len: 부품 하나의 길이 합, all: 그 줄의 부품 모두의 합, around: 둘레 모두, vary: 비스듬한 옆면의 재질이 낱개마다 달라 길이가 다르다, inner: 둥글지 않은 관통 구멍의 둘레에 칠한 길이(둘레에는 넣지 않는다)
+ */
+export interface PlateRim {
+  mat: string;
+  len: number;
+  all: number;
+  spans: PlateRimSpan[];
+  around?: true;
+  vary?: true;
+  inner?: number;
+}
+/** 한 변의 구간: side는 PlateBore와 같고 5는 휜 변, edge는 그 변의 길이, thin이면 그 자리의 두께에 다른 재질도 있다. segs: PlateLoop와 같은 자리의 선(파일 단위) */
+export interface PlateRimSpan {
+  side: 0 | 1 | 2 | 3 | 4 | 5;
+  edge: number;
+  len: number;
+  thin?: true;
+  segs: Seg[];
+}
 /** 563차: 같은 판 부품 한 줄. 치수는 길이·폭·두께(mm) */
 export interface PlateRow {
   /** 부품들의 이름(많은 차례로 한 번씩) */
@@ -244,6 +265,8 @@ export interface PlateRow {
   /** 넓은 두 면의 재질과, 거기에 없는 옆면 재질(재질 없음은 빼고) */
   mats: string[];
   edges: string[];
+  /** 574차: 옆면에 칠한 재질마다의 변과 길이(긴 것부터, 넓은 면과 같은 재질도) */
+  rims?: PlateRim[];
   tags: string[];
   /** 통째로 부품인 나무 노드(모두)와, 노드의 일부인 부품 */
   nodes: number[];
@@ -395,6 +418,8 @@ export interface VersusItem {
   /** 달라진 재질의 이름(앞 판, 지금). 칠하지 않은 것은 빈 글 */
   mats?: [was: string[], now: string[]];
   edges?: [was: string[], now: string[]];
+  /** 574차: 앞 판의 옆면 재질을 지금 판에서 본 쪽으로 적은 것(크기와 윤곽이 같을 때만) */
+  rims?: PlateRim[];
   works?: PlateWorkDiff[];
   /** 같은 자리에서 크기만 바뀐 것 */
   resized?: [was: PlateWork, now: PlateWork][];

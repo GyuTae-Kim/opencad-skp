@@ -87,6 +87,7 @@ const VOID_SITES: Record<string, How> = {
   'app.ts d.plates.start': { n: 1, inner: [['src/app/platesview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'platesview.ts this.start': { n: 3, inner: [['src/app/platesview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // 572차: 앞 판의 부품과 견주기(만들기의 try·catch — 실패는 「앞 판과 견준 부품」의 상태 줄과 알림)
+  'platesview.ts this.saveDxf': { n: 1, inner: [['src/app/platesview.ts', 'tapedDxf', /await new Promise[\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   'platesview.ts this.versus.start': { n: 1, inner: [['src/app/versusview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*failed = /]] },
   // 565차: 재단 배치와 그 DXF(셈·쓰기의 try·catch — 실패는 묶음의 상태 줄과 저장한 것 줄)
   'nestview.ts this.start': { n: 1, inner: [['src/app/nestview.ts', 'start', /await this\.run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
