@@ -636,6 +636,9 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/app.ts recentTimeText other:s→set:r[2]', '최근 문서 줄 시각 글 기억 고침(382차 — 같은 줄에서 그 칸 textContent로 넣어 번역층이 옮김)'],
   // 570차: 옆면 홈의 글에 「(이어짐)」을 붙이는 자리
   ['src/app/platetext.ts say other:call:tied#1', '옆면 홈 한 마디 — tied는 앱 글 조각 그대로 두거나 「{0}(이어짐)」 틀에 끼워 돌려줌(번역층이 옮김, platesview563 네 언어)'],
+  // 573차: 넓은 면의 뾰족한 구멍·접시 자리·V홈 등의 한 마디 — 「{0}(뒷면)」 틀에 끼우거나 그대로 돌려줌
+  ['src/app/platetext.ts say other:m→call:put#0', '넓은 면 가공 한 마디 — put(mixText)으로 옮겨 「{0}(뒷면)」 틀에 끼움(platesview563 네 언어)'],
+  ['src/app/platetext.ts say ret:m→return:carveTexts', '넓은 면 가공 한 마디 — 부르는 쪽이 세부는 mixNodes, CSV는 mixText로만'],
   // 572차: 두 판의 부품 이름 — 앱 글 조각(names)을 줄의 이름 칸에 넣거나 「{0} → {1}」 틀에 끼움(mixNodes·mixText가 옮김, versusview572 네 언어)
   ['src/app/versusview.ts names other:prop:name', '견준 줄의 이름 칸 — mixNodes·mixText로만'],
   ['src/app/versusview.ts names other:VariableDeclarator', '앞 판 이름과 지금 이름 — 같으면 하나, 다르면 틀에 끼워 이름 칸으로'],

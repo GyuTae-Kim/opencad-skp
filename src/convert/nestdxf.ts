@@ -35,8 +35,10 @@ function moved(s: Seg, over: boolean, turned: boolean, [l, w]: P2, [left, base]:
 /** 뒤집은 부품의 도면층 */
 function under(l: PlateLoop, thick: number, unit: 'mm' | 'in'): string {
   // 옆면 홈의 앞면 쪽 벽은 뒤집으면 뒤쪽 벽이다
-  if (l.tall !== undefined) return slotLayer(thick - l.deep! - l.tall, l.tall, unit, l.round);
+  if (l.tall !== undefined) return slotLayer(thick - l.deep! - l.tall, l.tall, unit, l.round, l.form);
   if (l.deep !== undefined) return `SIDE_${depthName(thick - l.deep, unit)}`;
+  // 573차: 넓은 면의 원뿔과 V홈 등은 앞의 BACK을 떼거나 붙인다
+  if (/^(BACK)?(DRILL|SINK|VEE|DOVETAIL|TSLOT)_/.test(l.layer)) return l.layer.startsWith('BACK') ? l.layer.slice(4) : `BACK${l.layer}`;
   return l.layer.startsWith('POCKET_') ? l.layer.replace('POCKET', 'BACK') : l.layer.startsWith('BACK_') ? l.layer.replace('BACK', 'POCKET') : l.layer;
 }
 

@@ -14,12 +14,13 @@
 import { isAppName } from '../app/filetext';
 import type { PlateBit, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from '../app/protocol';
 import { type Bore, partAt } from './bores';
+import { type Cone, cornersAt } from './carves';
 import type { P2 } from './dxf';
 import { Grid, roundRing, touching } from './mates';
 import { areaOf, dot, gap, type Part, reachOf, type Ring, roundOf } from './outline';
-import { Alike, boreMarks, boreRows, edgesOf, flipped, type Mark, marksOf, middle, mirrored, type Plate, type PlateSheet, samePlate, settle, slotMarks, slotRows, Spots, still, turnsOf, walk, weigh } from './plates';
+import { Alike, boreMarks, boreRows, coneMarks, edgesOf, flipped, type Mark, marksOf, middle, mirrored, type Plate, type PlateSheet, samePlate, settle, shapeRow, slotMarks, slotRows, Spots, still, trenchMarks, turnsOf, walk, weigh } from './plates';
 import type { V3 } from './remesh';
-import type { Slot } from './slots';
+import { shapeOf, type Slot } from './slots';
 
 /** 제자리로 볼 거리(mm) */
 const STAY_MM = 1;
@@ -103,8 +104,10 @@ function fitted(p: Plate, k: number, mat: (list: string) => string): Plate {
     rings: p.rings.map((r) => ({ ...r, parts: r.parts.map(part) })),
     marks: p.marks.map((m) => ({ ...m, p: two(m.p), z: m.z * k, size: m.size * k, kind: m.kind.startsWith('mat') ? `mat${mat(m.kind.slice(3))}` : m.kind })),
     mats: p.mats.map(mat) as Plate['mats'],
-    bores: p.bores.map((x) => ({ ...x, a: two(x.a), b: two(x.b), r: x.r * k, z: x.z * k })),
-    slots: p.slots.map((x) => ({ ...x, a: two(x.a), b: two(x.b), a1: two(x.a1), b1: two(x.b1), lo: x.lo * k, hi: x.hi * k })),
+    bores: p.bores.map((x) => ({ ...x, a: two(x.a), b: two(x.b), r: x.r * k, z: x.z * k, ...(x.tip ? { tip: { ...x.tip, deep: x.tip.deep * k } } : {}), ...(x.sink ? { sink: { ...x.sink, r: x.sink.r * k, deep: x.sink.deep * k } } : {}) })),
+    slots: p.slots.map((x) => ({ ...x, a: two(x.a), b: two(x.b), a1: two(x.a1), b1: two(x.b1), lo: x.lo * k, hi: x.hi * k, ...(x.form ? { foot: x.foot! * k } : {}), ...(x.neck === undefined ? {} : { neck: x.neck * k }) })),
+    cones: p.cones.map((x) => ({ ...x, c: two(x.c), r: x.r * k, r1: x.r1 * k, z0: x.z0 * k, z1: x.z1 * k })),
+    trenches: p.trenches.map((x) => ({ ...x, a: two(x.a), b: two(x.b), wide: x.wide * k, foot: x.foot * k, deep: x.deep * k, ...(x.neck === undefined ? {} : { neck: x.neck * k }) })),
     cuts: p.cuts.map((x) => ({ ...x, z: x.z * k })),
     pose: { ...p.pose, o: three(p.pose.o), at: three(p.pose.at) },
     tol: p.tol * k,
@@ -135,6 +138,7 @@ function wires(p: Plate, k: number, out: number[]): void {
   const holes = p.rings.length - p.cuts.length;
   p.rings.forEach((r, i) => {
     const cut = p.cuts[i - holes];
+    if (cut?.own) return;
     const [lo, hi] = cut ? [cut.z, cut.up > 0 ? H : 0] : [0, H];
     const l = walk(r);
     for (const z of [lo, hi]) loop(l.map(([x, y]) => world(p, x, y, z)));
@@ -142,13 +146,41 @@ function wires(p: Plate, k: number, out: number[]): void {
       if (!round && !r.parts[(n || r.parts.length) - 1]!.round) put(world(p, ...a, lo), world(p, ...a, hi));
     });
   });
-  for (const { a, b, r, z, again } of p.bores) {
+  const wheel = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
+  for (const { a, b, r, z, again, tip, sink } of p.bores) {
     const l = gap(a, b);
     if (again || !l) continue;
-    const [dx, dy] = [((a[1] - b[1]) / l) * r, ((b[0] - a[0]) / l) * r];
-    for (const c of [a, b]) loop(Array.from({ length: 16 }, (_, i) => ((i * Math.PI) / 8)).map((t) => world(p, c[0] + dx * Math.cos(t), c[1] + dy * Math.cos(t), z + r * Math.sin(t))));
+    const [ux, uy] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    /** 입구에서 d만큼 들어간 데의 원 */
+    const ring = (d: number, R: number): V3[] => wheel.map((t) => world(p, a[0] + ux * d - uy * R * Math.cos(t), a[1] + uy * d + ux * R * Math.cos(t), z + R * Math.sin(t)));
+    const end = ring(l, r);
+    for (const c of [...(sink ? [ring(0, sink.r), ring(sink.deep, r)] : [ring(0, r)]), end]) loop(c);
+    if (tip) for (const i of [0, 4, 8, 12]) put(end[i]!, world(p, a[0] + ux * tip.deep, a[1] + uy * tip.deep, z));
   }
-  for (const { a, b, b1, a1, lo, hi } of p.slots) {
+  // 573차: 넓은 면의 원뿔과, 단면이 네모가 아닌 홈의 입구·바닥
+  for (const { c, r, r1, z0, z1 } of p.cones) {
+    const ring = (R: number, z: number): V3[] => wheel.map((t) => world(p, c[0] + R * Math.cos(t), c[1] + R * Math.sin(t), z));
+    const [from, to] = [ring(r, z0), ring(r1, z1)];
+    loop(from);
+    if (r1) loop(to);
+    for (const i of [0, 4, 8, 12]) put(from[i]!, to[i]!);
+  }
+  const drawn = (lines: readonly (readonly V3[])[]): void => {
+    for (const l of lines) loop(l);
+    lines.forEach((l, i) => i && l.forEach((v, j) => put(lines[i - 1]![j]!, v)));
+  };
+  for (const x of p.trenches) {
+    const at = (deep: number, across: number): V3[] => cornersAt(x, across).map(([a, b]) => world(p, a, b, x.up > 0 ? H - deep : deep));
+    drawn([at(0, x.wide), ...(x.neck === undefined ? [] : [at(x.neck, x.wide), at(x.neck, x.foot)]), at(x.deep, x.foot)]);
+  }
+  for (const { a, b, b1, a1, lo, hi, form, foot = 0, neck } of p.slots) {
+    if (form) {
+      const deep = gap(a, a1);
+      const on = (o: P2, e: P2, d: number): P2 => [o[0] + ((e[0] - o[0]) * d) / deep, o[1] + ((e[1] - o[1]) * d) / deep];
+      const at = (d: number, across: number): V3[] => ([[a, a1, -1], [b, b1, -1], [b, b1, 1], [a, a1, 1]] as const).map(([o, e, s]) => world(p, ...on(o, e, d), (lo + hi) / 2 + (s * across) / 2));
+      drawn([at(0, hi - lo), ...(neck === undefined ? [] : [at(neck, hi - lo), at(neck, foot)]), at(deep, foot)]);
+      continue;
+    }
     const l = [a, b, b1, a1];
     for (const z of [lo, hi]) loop(l.map(([x, y]) => world(p, x, y, z)));
     for (const c of l) put(world(p, ...c, lo), world(p, ...c, hi));
@@ -174,35 +206,56 @@ function worksOf(p: Plate, mm: number, c0: P2, all: P2): Work[] {
   const near = (l: readonly Mark[]): Mark[] => l.map((m) => ({ ...m, p: rel(m.p) }));
   const n = (v: number): number => Number((v * mm).toFixed(3));
   const holes = p.rings.length - p.cuts.length;
+  const deepOf = (z: number, up: number): number => (up > 0 ? p.size[2] - z : z);
+  const tipOf = (x: Cone): PlateWork['tip'] => ({ depth: n(deepOf(x.z1, x.up)), angle: Math.round(x.angle) });
   p.rings.forEach((r, i) => {
     if (r.layer === 'OUTLINE') return;
     const cut = p.cuts[i - holes];
+    // 573차: V홈 등의 바닥은 그 홈으로 적는다. 끝이 뾰족한 구멍은 뾰족한 끝까지 함께
+    if (cut?.own) return;
+    const cone = cut?.cone === undefined ? undefined : p.cones[cut.cone]!;
     const deep = cut ? (cut.up > 0 ? p.size[2] - cut.z : cut.z) : 0;
     const kind = cut ? 'pocket' : 'hole';
-    const more: Partial<PlateWork> = cut ? { depth: n(deep), ...(cut.up < 0 ? { back: true } : {}) } : {};
+    const more: Partial<PlateWork> = cut ? { depth: n(deep), ...(cut.up < 0 ? { back: true } : {}), ...(cone ? { tip: tipOf(cone) } : {}) } : {};
     const c = rel(middle(r));
-    const base = { key: '', c, at: c, z: cut?.z ?? 0, marks: near(marksOf([r], cut?.z ?? 0, cut?.up ?? 0, 0.05 / mm, 0.2 / mm)) };
+    const base = { key: '', c, at: c, z: cut?.z ?? 0, marks: near([...marksOf([r], cut?.z ?? 0, cut?.up ?? 0, 0.05 / mm, 0.2 / mm), ...(cone ? coneMarks(cone) : [])]) };
     const x = roundRing(r, mm, p.tol);
-    if (x) return void out.push({ ...base, said: { kind, d: n(2 * x.r), ...(x.half ? { len: n(2 * (x.r + x.half)) } : {}), ...more }, sort: `${kind}${x.half ? '~' : 'o'}`, nums: [x.r, x.r + x.half, deep] });
+    if (x) return void out.push({ ...base, said: { kind, d: n(2 * x.r), ...(x.half ? { len: n(2 * (x.r + x.half)) } : {}), ...more }, sort: `${kind}${x.half ? '~' : cone ? '^' : 'o'}`, nums: [x.r, x.r + x.half, deep, ...(cone ? [deepOf(cone.z1, cone.up)] : [])] });
     const [x0, y0, x1, y1] = reachOf(settle([r], 1));
     const strong = base.marks.filter((m) => !m.weak);
     const l = walk(r);
     const odd = strong.length !== 4 || strong.some((m) => m.kind.endsWith(' arc')) || Math.abs(areaOf(l)) < 0.99 * (x1 - x0) * (y1 - y0);
     out.push({ ...base, said: { kind, len: n(x1 - x0), wide: n(y1 - y0), ...(odd ? { odd: true } : {}), ...more }, sort: `${kind}${odd ? '?' : '#'}`, nums: [(x1 - x0) / 2, (y1 - y0) / 2, deep, ...(odd ? [roundOf(l) / 8, Math.sqrt(Math.abs(areaOf(l))) / 2] : [])] });
   });
+  // 573차: 넓은 면의 접시 자리와 곧은 데가 없는 원뿔, V홈·주먹장 홈·T홈
+  const drills = new Set(p.cuts.flatMap((x) => x.cone ?? []));
+  p.cones.forEach((x, i) => {
+    if (drills.has(i)) return;
+    const [from, deep] = [deepOf(x.z0, x.up), deepOf(x.z1, x.up)];
+    const c = rel(x.c);
+    const back = x.up < 0 ? { back: true as const } : {};
+    const said: PlateWork = x.r1 ? { kind: 'sink', d: n(2 * x.r), hole: n(2 * x.r1), depth: n(deep), ...(n(from) ? { from: n(from) } : {}), angle: Math.round(x.angle), ...back } : { kind: 'pocket', d: n(2 * x.r), depth: 0, tip: tipOf(x), ...back };
+    out.push({ said, sort: x.r1 ? 'sink' : 'pocket^', nums: [x.r, x.r1, from, deep], key: '', c, at: c, z: x.z0, marks: near(coneMarks(x)) });
+  });
+  for (const x of p.trenches) {
+    const long = gap(x.a, x.b);
+    const c = rel([(x.a[0] + x.b[0]) / 2, (x.a[1] + x.b[1]) / 2]);
+    out.push({ said: { kind: 'groove', len: n(long), wide: n(x.wide), depth: n(x.deep), shape: shapeRow(x, x.wide, x.deep, mm), ...(x.up < 0 ? { back: true } : {}) }, sort: x.form, nums: [long / 2, x.wide / 2, x.deep, x.foot / 2, x.neck ?? 0], key: '', c, at: c, z: x.up > 0 ? p.size[2] : 0, marks: near(trenchMarks(x, p.size[2])) });
+  }
   for (const x of p.bores) {
     if (x.again) continue;
     // 뚫린 구멍은 어느 쪽에서 보아도 같다
     const ends: P2 = [(x.a[0] + x.b[0]) / 2, (x.a[1] + x.b[1]) / 2];
     const c = rel(x.through ? ends : x.a);
-    const marks = near(boreMarks(x)).map((m) => (x.through ? { ...m, kind: 'bore' } : m));
+    const marks = near(boreMarks(x)).map((m) => (x.through && m.kind === 'bore end' ? { ...m, kind: 'bore' } : m));
     const deep = gap(x.a, x.b);
-    out.push({ said: { kind: 'bore', d: n(2 * x.r), depth: n(deep), ...(x.through ? { through: true } : {}) }, sort: `bore${x.through ? '=' : ''}`, nums: [x.r, deep], key: '', c, at: c, z: x.z, marks, bore: x });
+    out.push({ said: { kind: 'bore', d: n(2 * x.r), depth: n(deep), ...(x.through ? { through: true } : {}), ...(x.tip ? { tip: { depth: n(x.tip.deep), angle: Math.round(x.tip.angle) } } : {}), ...(x.sink ? { sink: { d: n(2 * x.sink.r), angle: Math.round(x.sink.angle) } } : {}) }, sort: `bore${x.through ? '=' : ''}${x.tip ? '^' : ''}${x.sink ? 'v' : ''}`, nums: [x.r, deep, ...(x.tip ? [x.tip.deep] : []), ...(x.sink ? [x.sink.r, x.sink.deep] : [])], key: '', c, at: c, z: x.z, marks, bore: x });
   }
   for (const x of p.slots) {
     const [long, wide, deep] = [gap(x.a, x.b), x.hi - x.lo, gap(x.b, x.b1)];
+    const shape = shapeOf(x);
     const mid = (q: P2, r: P2): P2 => [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2];
-    out.push({ said: { kind: 'slot', len: n(long), wide: n(wide), depth: n(deep), ...(x.through ? { through: true } : {}), ...(x.round ? { round: x.round } : {}) }, sort: `slot${x.round ?? ''}${x.through ? '=' : ''}`, nums: [long / 2, wide / 2, deep], key: '', c: rel(mid(x.a, x.b1)), at: rel(mid(x.a, x.b)), z: (x.lo + x.hi) / 2, marks: near(slotMarks(x)), slot: x });
+    out.push({ said: { kind: 'slot', len: n(long), wide: n(wide), depth: n(deep), ...(x.through ? { through: true } : {}), ...(x.round ? { round: x.round } : {}), ...(shape ? { shape: shapeRow(shape, wide, deep, mm) } : {}) }, sort: `slot${x.round ?? x.form ?? ''}${x.through ? '=' : ''}`, nums: [long / 2, wide / 2, deep, ...(shape ? [shape.foot / 2, shape.neck ?? 0] : [])], key: '', c: rel(mid(x.a, x.b1)), at: rel(mid(x.a, x.b)), z: (x.lo + x.hi) / 2, marks: near(slotMarks(x)), slot: x });
   }
   // 크기를 모르는 것: 면마다의 점(판의 가운데에서 잰 자리)
   for (const m of p.marks) {
@@ -780,7 +833,7 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
       if (said.kind === 'slant' || said.kind === 'dark') return said;
       const p = full(old ? turn(dotted(w.at)).p : w.at);
       const { back, ...rest } = said;
-      return { ...rest, ...(said.kind === 'pocket' && !!back !== spin ? { back: true } : {}), at: [n(p[0] - x0), n(p[1] - y0)] };
+      return { ...rest, ...(said.kind !== 'hole' && !!back !== spin ? { back: true } : {}), at: [n(p[0] - x0), n(p[1] - y0)] };
     };
     let lost = x.works.filter((_, i) => !got.has(i));
     let more = y.works.filter((_, i) => !kept.has(i));

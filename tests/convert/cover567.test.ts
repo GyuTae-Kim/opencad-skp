@@ -194,15 +194,16 @@ describe('567차: 넓은 면의 홈과 속에서 이어지는 옆면 홈·구멍
     expect([made.list.rows.length, made.list.rows[0]?.depths, made.list.rows[0]?.bores?.length, made.list.rows[0]?.slope]).toEqual([1, [13], 1, undefined]);
     expect(boxes(made.dxf, /POCKET|BACK/).map((b) => [b[0], b[4]! - b[2]!, b[5]])).toEqual([['POCKET_13', 40, Math.round(40 * 8 * Math.cos(Math.PI / 6))]]);
   });
-  it('넓은 면의 홈 안에서 옆으로 파고든 것(T홈·열쇠 구멍 홈)은 보이는 폭으로 적고 속에 더 있다고 알린다', () => {
+  it('넓은 면의 홈 안에서 옆으로 고르지 않게 파고든 것(열쇠 구멍 홈)은 보이는 폭으로 적고 속에 더 있다고 알린다. 양쪽으로 고른 T홈·주먹장 홈은 단면을 읽는다(573차)', () => {
     // 끝에서 끝까지 간 T홈은 옆면에 닿는다
-    expect(one(carved(SIZE, [[0, 100, 10, 500, 110, 18], [0, 95, 7, 500, 115, 11]]))).toEqual([[], [], [11], '옆', false]);
+    expect(one(carved(SIZE, [[0, 100, 10, 500, 110, 18], [0, 97, 7, 500, 115, 11]]))).toEqual([[], [], [11], '옆', false]);
+    expect(one(carved(SIZE, [[0, 100, 10, 500, 110, 18], [0, 95, 7, 500, 115, 11]]))).toEqual([[], [], [11], '', false]);
     // 막힌 T홈: 바깥 옆면에 닿지 않는다
-    const { list, dxf } = make(model([['가', carved(SIZE, [[100, 100, 10, 300, 110, 18], [100, 95, 7, 300, 115, 11]])]]));
+    const { list, dxf } = make(model([['가', carved(SIZE, [[100, 100, 10, 300, 110, 18], [100, 97, 7, 300, 115, 11]])]]));
     expect([list.rows[0]!.depths, list.rows[0]!.side, list.rows[0]!.hidden, boxes(dxf, /_/)]).toEqual([[11], true, true, [['POCKET_11', 100, 100, 300, 110, 2000]]]);
     // 주먹장 홈: 바닥이 입구보다 넓다
-    const tail = carved(SIZE, [[0, 100, 8, 500, 120, 18]], { turn: ([x, y, z]) => [x, z === 8 ? (y === 100 ? 94 : y === 120 ? 126 : y) : y, z] });
-    expect(one(tail)).toEqual([[], [], [10], '옆', false]);
+    const tail = (wide: number): Ents => carved(SIZE, [[0, 100, 8, 500, 120, 18]], { turn: ([x, y, z]) => [x, z === 8 ? (y === 100 ? 94 : y === 120 ? wide : y) : y, z] });
+    expect([one(tail(130)), one(tail(126))]).toEqual([[[], [], [10], '옆', false], [[], [], [10], '', false]]);
   });
   it('이어진 꼴도 돌리고 뒤집어 놓으면 같은 부품이고 거울은 짝이다', () => {
     const e = carved([122, 98, 20], [[63, 62, 0, 117, 87, 3], [78, 66, 2, 118, 98, 7]]);
@@ -803,8 +804,9 @@ describe('567차: 비스듬히 깎은 데', () => {
     return e;
   };
   const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
-  /** 앞면의 홈(y 140 ~ 160)의 바닥을 좁혀 벽을 기울인다 */
-  const lean = ([x, y, z]: V): V => [x, near(z, 12) && near(y, 140) ? 145 : near(z, 12) && near(y, 160) ? 155 : y, z];
+  /** 앞면의 홈(y 140 ~ 160)의 바닥을 좁혀 벽을 기울인다. 두 벽이 똑같이 기울면 크기를 읽으므로(573차 — carves573 시험) 한쪽을 더 기울인다 */
+  const lean = ([x, y, z]: V): V => [x, near(z, 12) && near(y, 140) ? 145 : near(z, 12) && near(y, 160) ? 158 : y, z];
+  const even = ([x, y, z]: V): V => [x, near(z, 12) && near(y, 140) ? 145 : near(z, 12) && near(y, 160) ? 155 : y, z];
   /** 앞면의 아래쪽 변을 6 mm 깎는다 */
   const bevel = ([x, y, z]: V): V => [x, near(z, 18) && near(y, 0) ? 6 : y, z];
   const CASES: [string, Ents, boolean, boolean][] = [
@@ -812,7 +814,9 @@ describe('567차: 비스듬히 깎은 데', () => {
     ['벽이 비스듬한 홈', carved(SIZE, [[100, 140, 12, 400, 160, 18]], { turn: lean }), false, true],
     ['끝에서 끝까지 난 벽이 비스듬한 홈', carved(SIZE, [[0, 140, 12, 500, 160, 18]], { turn: lean }), false, true],
     ['둘 다', carved(SIZE, [[100, 140, 12, 400, 160, 18]], { turn: (p) => bevel(lean(p)) }), true, true],
-    ['관통 구멍의 접시 자리', cone([250, 150], 6, 3, 3, true), false, true],
+    ['두 벽이 똑같이 비스듬한 홈(573차에 읽음)', carved(SIZE, [[100, 140, 12, 400, 160, 18]], { turn: even }), false, false],
+    ['바깥 옆면도 깎고 두 벽이 똑같이 비스듬한 홈', carved(SIZE, [[100, 140, 12, 400, 160, 18]], { turn: (p) => bevel(even(p)) }), true, false],
+    ['관통 구멍의 접시 자리(573차에 읽음)', cone([250, 150], 6, 3, 3, true), false, false],
     ['원뿔로 판 홈', cone([250, 150], 20, 12, 6, false), false, true],
     ['곧은 홈', carved(SIZE, [[100, 140, 12, 400, 160, 18]]), false, false],
   ];

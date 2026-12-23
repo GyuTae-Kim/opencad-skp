@@ -6,9 +6,12 @@
  * - 끝: 평평한 바닥이거나, 다른 구멍·홈·맞은편 옆면으로 트인 곳(연결 철물의 옆 구멍은 윗면의 큰 구멍에서 끝난다). 뾰족하거나 안에서 좁아지는 구멍은 넣지 않는다.
  *   567차: 선으로 나눠 그린 면은 한 면으로 보고(sheetsOf), 끝 너머의 면이 원통 안에 들었어도 이어 가서 원통 밖으로 나가면 거기서 만난 다른 홈이다(홈의 벽이 구멍의 가운데를 지나는 것).
  * - 567차: 끝이 둥근 홈(도미노·긴 구멍): 입구의 고리가 넓은 면에 나란한 곧은 줄 둘과 같은 반지름의 반원 둘이면, 원의 가운데 한 점을 두 반원의 가운데를 이은 토막으로 바꿔 같은 규칙으로 본다. 길이는 둥근 끝에서 끝까지다.
- * - 넣지 않은 것(기울어진·뾰족한 구멍, 휜 옆면이나 안쪽 구멍의 벽에 난 것)은 부르는 쪽이 지금처럼 「있다」고만 적는다: used에 그 면이 없다. 네모난 홈과 구멍은 slots.ts(566차)가 본다.
+ * - 573차: 끝이 뾰족한 구멍(원뿔의 밑이 벽의 끝과 꼭 맞고 깊은 쪽이 한 점이거나 아주 작은 평면인 것)은 곧은 데까지의 깊이와 뾰족한 끝까지의 깊이를 함께, 입구가 원뿔로 벌어진 구멍(접시 자리)은 입구의 지름을 함께 둔다.
+ *   접시 자리는 양쪽 입구가 모두 벌어졌으면 읽지 않는다. 뚫린 구멍의 벌어진 쪽이 구멍의 a다.
+ * - 넣지 않은 것(기울어진 구멍, 벽 없이 원뿔뿐인 것, 휜 옆면이나 안쪽 구멍의 벽에 난 것)은 부르는 쪽이 지금처럼 「있다」고만 적는다: used에 그 면이 없다. 네모난 홈과 구멍은 slots.ts(566차)가 본다.
  */
-import { areaOf, cached, cross, dot, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, off, type Part, rings, type Tols, traced, unit } from './outline';
+import { angleOf, POINT } from './carves';
+import { areaOf, cached, cross, dot, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, off, type Part, rings, type Tols, traced, turn, unit } from './outline';
 import type { P2 } from './dxf';
 import type { V3 } from './remesh';
 import type { Slot } from './slots';
@@ -29,6 +32,10 @@ export interface Bore {
   again: boolean;
   /** 570차: 다른 홈·구멍과 이어진 것(joins.ts) — 깊이는 옆면에서 잰다 */
   joined?: true;
+  /** 573차: 뾰족한 끝까지의 깊이(b는 곧은 데의 끝)와 원뿔의 각(도) */
+  tip?: { deep: number; angle: number };
+  /** 573차: 입구(a)의 접시 자리: 입구의 반지름, 원뿔이 끝나는 깊이, 각 */
+  sink?: { r: number; deep: number; angle: number };
 }
 
 /** 면의 변마다: 두 끝과 맞은편 면(하나가 아니면 -1) */
@@ -122,6 +129,15 @@ export function mouthOf(parts: readonly Part[], tol: number): { r: number; c: P2
   return x.c[0] < y.c[0] ? { r, c: x.c, e: y.c } : { r, c: y.c, e: x.c };
 }
 
+/** 573차: 벌어진 입구의 원뿔 */
+interface Flare {
+  r: number;
+  deep: number;
+  faces: ReadonlySet<number>;
+  /** 구멍의 벽과 만나는 변(두 끝과 열쇠) */
+  edges: readonly [number, number, number][];
+}
+
 export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }: Tols): { bores: Bore[]; slots: Slot[]; used: Set<number> } {
   const { sign, up, flat, high, level, mm } = ask;
   const pt = net.weld.p;
@@ -142,6 +158,9 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
       if (l) l.add(f);
       else groups.set(part, new Set([f]));
     });
+  /** 구멍마다의 일(접시 자리가 있는 것부터 — 뚫린 구멍을 맞은편에서 먼저 읽으면 접시 자리가 빠진다)과, 접시 자리의 면 → 그 일 */
+  const jobs: { sunk: boolean; go: () => void }[] = [];
+  const flared = new Map<number, number>();
   for (const [part, found] of [...groups].sort((a, b) => a[0] - b[0])) {
     let first = -1;
     for (const f of found) if (first < 0 || faces.area[f]! > faces.area[first]!) first = f;
@@ -171,12 +190,54 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
       guessRounds([ring], mm, roundTol);
       const round = mouthOf(ring.parts, level);
       if (!round) continue;
-      const { r, c, e } = round;
+      const { c, e } = round;
+      const [me, sink] = [jobs.length, c === e ? flare(loop, c, round.r) : null];
+      const r = sink?.r ?? round.r;
+      for (const f of sink?.faces ?? []) flared.set(f, me);
+      jobs.push({ sunk: !!sink, go: () => drill(me, loop, r, c, e, round.r, sink) });
+    }
+
+    /** 573차: 입구의 원에서 가운데가 같은 더 작은 원으로 좁아지는 원뿔: 그 원의 반지름과 깊이, 면과 안쪽 둘레의 변 */
+    function flare(loop: readonly number[], c: P2, R: number): Flare | null {
+      const rim = new Set(loop);
+      const got = new Set<number>();
+      for (const [k, v] of loop.entries()) {
+        const at = net.at.get(edgeKey(v, loop[(k + 1) % loop.length]!));
+        const g = at?.length === 2 ? at.find((f) => !group.has(f)) : undefined;
+        if (g === undefined) return null;
+        got.add(g);
+      }
+      const inside = new Set<number>();
+      /** 큰 원과 작은 원에 저마다 꼭짓점이 있고 다른 데에는 없나 */
+      let [deep, r] = [-1, 0];
+      const cone = (g: number): boolean => {
+        const own = net.rim.get(g)!.filter((v) => !rim.has(v));
+        if (deep < 0 && own.length) [deep, r] = [-out(own[0]!), gap(q(own[0]!), c)];
+        return own.length > 0 && own.length < net.rim.get(g)!.length && own.every((v) => Math.abs(-out(v) - deep) <= level && Math.abs(gap(q(v), c) - r) <= level);
+      };
+      for (const g of got) if (!cone(g)) return null;
+      const edges: [number, number, number][] = [];
+      for (const g of got)
+        eachEdge(net, g, (i, j, key, h) => {
+          for (const v of [i, j]) if (!rim.has(v)) inside.add(v);
+          if (got.has(h) || group.has(h)) return;
+          if (h >= 0 && cone(h)) got.add(h);
+          else edges.push([i, j, key]);
+        });
+      r = [...inside].reduce((m, v) => Math.max(m, gap(q(v), c)), 0);
+      if (deep <= level || r >= R - level || r <= level || edges.some(([i, j]) => rim.has(i) || rim.has(j))) return null;
+      return { r, deep, faces: got, edges };
+    }
+
+    /** r: 벽의 반지름, R: 입구의 반지름 */
+    function drill(me: number, loop: readonly number[], r: number, c: P2, e: P2, R: number, sink: Flare | null): void {
       /** 가운데 토막에서 p에 가장 가까운 점과 거기까지의 거리 */
       const core = (p: P2): P2 => [Math.max(c[0], Math.min(e[0], p[0])), c[1] + ((e[1] - c[1]) * (Math.max(c[0], Math.min(e[0], p[0])) - c[0])) / (e[0] - c[0] || 1)];
       const away = (p: P2): number => gap(p, core(p));
-      const least = loop.reduce((m, v, k) => {
-        const [s, t] = [q(v), q(loop[(k + 1) % loop.length]!)];
+      /** 벽이 시작하는 둘레의 변 */
+      const round = sink?.edges ?? loop.map((v, k): [number, number, number] => [v, loop[(k + 1) % loop.length]!, edgeKey(v, loop[(k + 1) % loop.length]!)]);
+      const least = round.reduce((m, [i, j]) => {
+        const [s, t] = [q(i), q(j)];
         // 반원의 토막은 그 가운데까지, 곧은 줄의 토막은 반지름 그대로
         return gap(core(s), core(t)) > level ? m : Math.min(m, off(core(s), s, t));
       }, r);
@@ -186,7 +247,7 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
         let yes = known.get(g);
         if (yes === undefined) {
           let [lo, hi] = [Infinity, -Infinity];
-          yes = !group.has(g) && net.rim.get(g)!.every((v) => {
+          yes = !group.has(g) && !sink?.faces.has(g) && net.rim.get(g)!.every((v) => {
             const d = away(q(v));
             [lo, hi] = [Math.min(lo, out(v)), Math.max(hi, out(v))];
             return d >= least - level && d <= r + level && out(v) <= level;
@@ -199,16 +260,16 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
         }
         return yes;
       };
-      const mouth = new Set(loop.map((v, k) => edgeKey(v, loop[(k + 1) % loop.length]!)));
+      const mouth = new Set(round.map((x) => x[2]));
       const body = new Set<number>();
       let ok = true;
       for (const key of mouth) {
         const at = net.at.get(key);
-        const g = at?.length === 2 ? at.find((f) => !group.has(f)) : undefined;
+        const g = at?.length === 2 ? at.find((f) => !group.has(f) && !sink?.faces.has(f)) : undefined;
         if (g === undefined || !isWall(g)) ok = false;
         else body.add(g);
       }
-      if (!ok) continue;
+      if (!ok) return;
       let deep = 0;
       /** 바깥 옆면으로 나간 가장 깊은 곳 */
       let exit = -1;
@@ -246,9 +307,32 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
         for (const f of got) flows.set(f, yes);
         return yes;
       };
+      /** 573차: 벽의 끝에서 한 점(이나 아주 작은 평면)으로 좁아지는 원뿔: 그 면들과 뾰족한 끝까지의 깊이 */
+      const tipOf = (h: number): { faces: ReadonlySet<number>; deep: number; angle: number } | null => {
+        const got = new Set([h]);
+        for (const f of got) eachEdge(net, f, (_i, _j, _key, x) => void (x >= 0 && !body.has(x) && got.add(x)));
+        const verts = [...new Set([...got].flatMap((f) => net.rim.get(f)!))];
+        const far = verts.reduce((m, v) => Math.max(m, -out(v)), 0);
+        let small = 0;
+        for (const v of verts) {
+          const [d, w] = [-out(v), gap(q(v), c)];
+          if (Math.abs(d - deep) <= level ? w < least - level : Math.abs(d - far) > level) return null;
+          if (Math.abs(d - deep) > level) small = Math.max(small, w);
+        }
+        if (far - deep <= 2 * level || small > Math.max(level, POINT * r)) return null;
+        // 원뿔이 벽의 끝을 온전히 덮어야 한다(다른 홈으로 트인 데가 없다)
+        const own = [...got].reduce((s, f) => s + faces.area[f]! * Math.abs(dot(faces.n[f]!, n)), 0);
+        const full = round.reduce((s, [i, j]) => s + Math.abs(turn(c, q(i), q(j))) / 2, 0);
+        return Math.abs(own - full) <= 2 * level * Math.PI * r ? { faces: got, deep: far, angle: angleOf(r - small, far - deep) } : null;
+      };
+      let tip: ReturnType<typeof tipOf> = null;
       for (const h of ends) {
+        // 맞은편 입구도 벌어졌다
+        if (sink && flared.has(h) && flared.get(h) !== me) return;
+        if (tip?.faces.has(h)) continue;
         if (Math.abs(dot(faces.n[h]!, n)) < 0.999 || net.rim.get(h)!.some((v) => Math.abs(out(v) + deep) > level) || leaves(h)) {
           if (opens(h)) continue;
+          if (c === e && !tip && !floor.size && (tip = tipOf(h))) continue;
           ok = false;
           break;
         }
@@ -258,18 +342,19 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
           else if (!body.has(x)) ends.add(x);
         });
       }
-      if (!ok || !ends.size || deep <= level) continue;
+      if (!ok || !ends.size || deep <= level) return;
       // 도중에 넓은 면의 홈을 지나도(567차) 맞은편 옆면에서 끝나면 관통이다
-      const through = !floor.size && exit >= deep - level;
+      const through = !floor.size && !tip && exit >= deep - level;
       const at = (d: number, x = c[0]): V3 => [0, 1, 2].map((k) => o[k]! + u[k]! * x + up[k]! * c[1] - n[k]! * d) as V3;
       let again = false;
       for (const g of body) again ||= used.has(g);
-      for (const l of [body, floor]) for (const g of l) used.add(g);
+      for (const l of [body, floor, tip?.faces ?? [], sink?.faces ?? []]) for (const g of l) used.add(g);
       if (e !== c) {
         const [x, y, z] = [c[0] - r, e[0] + r, high(at(0))];
         if (!again) slots.push({ a: flat(at(0, x)), b: flat(at(0, y)), a1: flat(at(deep, x)), b1: flat(at(deep, y)), lo: z - r, hi: z + r, part, open: [false, false], through, round: true });
-      } else bores.push({ a: flat(at(0)), b: flat(at(deep)), r, z: high(at(0)), part, through, again });
+      } else bores.push({ a: flat(at(0)), b: flat(at(deep)), r, z: high(at(0)), part, through, again, ...(tip ? { tip: { deep: tip.deep, angle: tip.angle } } : {}), ...(sink ? { sink: { r: R, deep: sink.deep, angle: angleOf(R - r, sink.deep) } } : {}) });
     }
   }
+  for (const { go } of [...jobs.filter((x) => x.sunk), ...jobs.filter((x) => !x.sunk)]) go();
   return { bores, slots, used };
 }

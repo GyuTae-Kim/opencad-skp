@@ -76,13 +76,21 @@ const lines = (u = MM): string[] =>
   });
 
 /** 화면에 나올 수 있는 글을 모두 품은 줄들(셈이 아니라 글만 본다) */
+/** 573차: 뾰족한 끝, 접시 자리, V홈·주먹장 홈·T홈 */
+const TIP = { depth: 12.4, angle: 118 };
+const CARVED: PlateWork[] = [
+  { kind: 'pocket', d: 8, depth: 10, tip: TIP }, { kind: 'pocket', d: 8, depth: 0, tip: { depth: 4, angle: 90 }, back: true }, { kind: 'bore', d: 8, depth: 30, tip: { depth: 32.4, angle: 118 }, sink: { d: 16, angle: 90 } },
+  { kind: 'bore', d: 6, depth: 90, through: true, sink: { d: 12, angle: 90 } }, { kind: 'sink', d: 16, hole: 8, depth: 4, angle: 90 }, { kind: 'sink', d: 16, hole: 8, from: 3, depth: 7, angle: 90, back: true },
+  { kind: 'groove', len: 300, wide: 10, depth: 5, shape: { form: 'vee', foot: 0, angle: 90 } }, { kind: 'groove', len: 300, wide: 10, depth: 5, shape: { form: 'vee', foot: 4, angle: 62 } },
+  { kind: 'groove', len: 300, wide: 12, depth: 8, shape: { form: 'dove', foot: 20 } }, { kind: 'slot', len: 300, wide: 6, depth: 9, shape: { form: 'tee', foot: 10, neck: 5 } },
+];
 const EVERY = (): VersusItem[] => {
   const at: [number, number] = [120.5, 30];
   const works: PlateWork[] = [
     { kind: 'hole', d: 8 }, { kind: 'hole', d: 8, len: 30 }, { kind: 'hole', len: 40, wide: 20 }, { kind: 'hole', len: 40, wide: 20, odd: true },
     { kind: 'pocket', d: 35, depth: 13 }, { kind: 'pocket', d: 8, len: 30, depth: 9, back: true }, { kind: 'pocket', len: 40, wide: 20, depth: 4 }, { kind: 'pocket', len: 40, wide: 20, depth: 4, odd: true },
     { kind: 'bore', d: 8, depth: 30 }, { kind: 'bore', d: 8, depth: 30, through: true }, { kind: 'slot', len: 40, wide: 8, depth: 12 }, { kind: 'slot', len: 40, wide: 8, depth: 12, round: true },
-    { kind: 'slot', len: 40, wide: 8, depth: 12, round: 'end' }, { kind: 'slot', len: 40, wide: 8, depth: 12, round: 'floor' },
+    { kind: 'slot', len: 40, wide: 8, depth: 12, round: 'end' }, { kind: 'slot', len: 40, wide: 8, depth: 12, round: 'floor' }, ...CARVED,
   ];
   const all = { size: true, thick: true, form: true, mats: true, edges: true, swap: true, mirror: true } as const;
   const dims = [{ spec: { kind: 'slant' }, was: 1, now: 3 }, { spec: { kind: 'dark' }, was: 0, now: 24 }] as const;
@@ -152,6 +160,22 @@ describe('572차 견준 부품의 글', () => {
       const own = [...el.classList].find((c) => c !== 'print-sheet')!;
       expect([own, sels.includes(`html:has(> body > .${own})`), sels.includes(`body:has(> .${own})`)]).toEqual([own, true, true]);
     }
+  });
+  it('573차: 뾰족한 끝까지의 깊이, 접시 자리, 홈의 단면을 갈라 적는다', () => {
+    const one = { was: [{ row: 0, n: 1 }], now: [{ row: 1, n: 1 }] };
+    const say = versusSay(v, list, { what: 'drill', ...one, by: ['name'], diff: {}, spots: true, works: CARVED.map((spec) => ({ spec, was: 0, now: 1, more: [spec] })) }, MM);
+    expect(say.works.map(mixText).map((s) => s.replace(/^더해진 구멍·홈 1개: /, ''))).toEqual([
+      '지름 8, 깊이 10(곧은 데까지, 뾰족한 끝까지는 12.4, 끝의 각 118°) mm 막힌 구멍',
+      '지름 8, 깊이 4(곧은 데 없이 뾰족한 끝까지, 끝의 각 90°) mm 막힌 구멍(뒷면)',
+      '지름 8(입구는 접시 자리로 16, 90°), 깊이 30(곧은 데까지, 뾰족한 끝까지는 32.4, 끝의 각 118°) mm 옆면 구멍',
+      '지름 6(입구는 접시 자리로 12, 90°) mm 옆면 관통 구멍',
+      '입구 지름 16, 구멍 지름 8, 깊이 4 mm, 각 90° 접시 자리',
+      '입구 지름 16, 구멍 지름 8, 깊이 7(3부터) mm, 각 90° 접시 자리(뒷면)',
+      '길이 300, 폭 10(V홈, 각 90°), 깊이 5 mm 넓은 면 홈',
+      '길이 300, 폭 10(V홈, 바닥의 폭 4, 각 62°), 깊이 5 mm 넓은 면 홈',
+      '길이 300, 폭 12(주먹장 홈, 바닥의 폭 20), 깊이 8 mm 넓은 면 홈',
+      '길이 300, 폭 6(T홈, 속의 폭 10, 속은 깊이 5부터), 깊이 9 mm 옆면 홈',
+    ]);
   });
   it('네 언어: 줄·수·알림·CSV·인쇄에 한국어가 남지 않는다', async () => {
     const all: Pair = { ...v, items: [...v.items, ...EVERY()], units: ['inch', 'mm'], moved: true };

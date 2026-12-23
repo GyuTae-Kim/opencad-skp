@@ -178,6 +178,35 @@ export interface PlateBore {
   through?: true;
   /** 570차: 다른 옆면 홈·구멍과 이어졌다(머리 자리와 몸통, 홈 바닥에 뚫은 구멍 등). 깊이는 저마다 옆면에서 잰 것이다 */
   joined?: true;
+  /** 573차: 끝이 뾰족하면 그 끝까지의 깊이(depth는 곧은 데까지 — 드릴의 어깨)와 원뿔의 각(도, 정수) */
+  tip?: { depth: number; angle: number };
+  /** 573차: 입구가 원뿔로 벌어졌으면(접시 자리) 입구의 지름과 원뿔의 각(도, 정수) */
+  sink?: { d: number; angle: number };
+}
+/** 573차: 네모나지 않은 홈의 단면: V홈·주먹장 홈·T홈. foot: 바닥(T홈은 속)의 폭(뾰족한 V홈은 0), neck: T홈에서 속이 넓어지는 깊이, angle: V홈의 벌어진 각(도, 정수) */
+export interface PlateShape {
+  form: 'vee' | 'dove' | 'tee';
+  foot: number;
+  neck?: number;
+  angle?: number;
+}
+/** 573차: 넓은 면에서 원뿔이나 비스듬한 벽으로 깎은 것 하나(mm). tip: 끝이 뾰족한 구멍, sink: 접시 자리, groove: 단면이 고른 V홈·주먹장 홈·T홈 */
+export interface PlateCarve {
+  kind: 'tip' | 'sink' | 'groove';
+  /** 뒷면에서 깎은 것 */
+  back?: true;
+  /** 넓은 면에서의 깊이: 끝이 뾰족한 구멍은 곧은 데까지, 접시 자리는 원뿔이 끝나는 데까지. from: 접시 자리가 겉면보다 낮은 데서 시작하면 그 깊이 */
+  depth: number;
+  from?: number;
+  /** 지름(접시 자리는 입구), 접시 자리에 이어진 구멍의 지름, 뾰족한 끝까지의 깊이, 원뿔의 각(도, 정수) */
+  d?: number;
+  hole?: number;
+  tip?: number;
+  angle?: number;
+  /** 홈의 길이와 입구의 폭, 단면 */
+  len?: number;
+  wide?: number;
+  shape?: PlateShape;
 }
 /** 566차: 판 부품의 옆면에 난 네모난 홈이나 구멍 하나(mm). 변과 재는 끝은 PlateBore와 같다 */
 export interface PlateSlot {
@@ -201,6 +230,8 @@ export interface PlateSlot {
   tip?: 1 | 2;
   /** 570차: 다른 옆면 홈·구멍과 이어졌다(단이 진 홈의 겹, 모퉁이를 돌아 이어진 홈의 한 변 등). 크기와 깊이는 저마다 옆면에서 잰 것이고, 모두 파내면 모형과 같다 */
   joined?: true;
+  /** 573차: 네모나지 않은 단면(wide는 입구의 폭) */
+  shape?: PlateShape;
 }
 /** 563차: 같은 판 부품 한 줄. 치수는 길이·폭·두께(mm) */
 export interface PlateRow {
@@ -224,12 +255,14 @@ export interface PlateRow {
   bores?: PlateBore[];
   /** 566차: 곧은 옆면에서 안으로 난 네모난 홈·구멍 */
   slots?: PlateSlot[];
+  /** 573차: 넓은 면의 끝이 뾰족한 구멍·접시 자리·V홈·주먹장 홈·T홈 */
+  carves?: PlateCarve[];
   /** 그 밖에 옆면에 난 구멍·홈이 있다(윤곽에 없다). hidden(567차): 그것이 모두 바깥 옆면에 닿지 않고 속에만 있다 */
   side?: boolean;
   hidden?: boolean;
   /** 옆면이 비스듬하다(윤곽은 가장 바깥) */
   slope?: boolean;
-  /** 567차: 넓은 면에 비스듬히 깎인 데가 있다(V홈, 관통 구멍의 접시 자리 — 윤곽에 없다) */
+  /** 567차: 넓은 면에 비스듬히 깎인 데가 있다(573차부터는 carves로 적은 것 말고 더 있는 것 — 윤곽에 없다) */
   tilt?: boolean;
   /** 568차: 속이 막힌 빈 데가 있다(크기는 바깥, 윤곽에 없다) */
   cavity?: boolean;
@@ -244,6 +277,8 @@ export interface PlateMouth {
   len?: number;
   depth: number;
   through?: true;
+  /** 573차: 붙는 쪽의 입구가 접시 자리로 벌어졌으면 그 지름과 각 */
+  sink?: PlateBore['sink'];
 }
 /**
  * 571차: 붙는 자리의 구멍 한 쌍(짝이 없으면 하나). fit: 자리와 크기가 같음, screw: 자리가 같고 한쪽은 뚫린 구멍, 다른 쪽은 그보다 가는 막힌 구멍(나사 자리), size: 자리는 같고 크기가 다름,
@@ -255,6 +290,18 @@ export interface PlatePair {
   b?: PlateMouth;
   by?: [long: number, short: number];
   p: [number, number, number];
+}
+/** 573차: 네모난 구멍이나 홈에 끼운 네모난 장부 하나(convert/tenons.ts). of: 장부가 난 판, size: 장부의 폭과 두께, long: 들어간 깊이(mm) */
+export interface PlateTenon {
+  of: 'a' | 'b';
+  size: [number, number];
+  long: number;
+  /** 폭·두께·깊이의 여유(mm). 0보다 작으면 들어가지 않는다. 트인 쪽과 뚫린 구멍의 깊이는 null */
+  room: [number | null, number | null, number | null];
+  /** 어깨가 입구에서 뜬 거리(다 들어가지 않은 것) */
+  up?: number;
+  /** 크기로는 들어가는데 놓인 자리가 치우쳐 살에 겹친 폭·두께(mm) */
+  over?: [number, number];
 }
 /** 571차: 붙은 두 판. edge: a의 옆면이 b의 넓은 면에, ends: 옆면끼리, faces: 넓은 면끼리, groove: a가 b의 홈이나 구멍에 끼움, bevel: 비스듬한 면으로 */
 export interface PlateJoin {
@@ -270,6 +317,8 @@ export interface PlateJoin {
   gap?: number;
   bite?: number;
   pairs: PlatePair[];
+  /** 573차: 네모난 장부와 구멍의 맞춤(없으면 없다) */
+  tenons?: PlateTenon[];
   /** 읽지 못한 구멍이나 홈이 붙는 자리에 있다 */
   dim?: true;
 }
@@ -291,9 +340,9 @@ export interface PlateList {
   size: [number, number];
   unit: 'mm' | 'in';
 }
-/** 572차: 구멍·홈 하나의 갈래와 크기(mm). slant: 넓은 면에 비스듬히 깎인 면, dark: 크기를 적지 못한 옆면 구멍·홈의 면 */
+/** 572차: 구멍·홈 하나의 갈래와 크기(mm). sink·groove: 넓은 면의 접시 자리와 V홈 등(573차), slant: 넓은 면에 비스듬히 깎인 면, dark: 크기를 적지 못한 옆면 구멍·홈의 면 */
 export interface PlateWork {
-  kind: 'hole' | 'pocket' | 'bore' | 'slot' | 'slant' | 'dark';
+  kind: 'hole' | 'pocket' | 'bore' | 'slot' | 'sink' | 'groove' | 'slant' | 'dark';
   /** 둥근 것의 지름(두 끝이 둥근 것은 폭과 끝에서 끝까지의 길이). 그 밖은 두른 네모의 길이와 폭(네모가 아니면 odd) */
   d?: number;
   len?: number;
@@ -302,6 +351,13 @@ export interface PlateWork {
   depth?: number;
   through?: true;
   round?: PlateSlot['round'];
+  /** 573차: 구멍의 뾰족한 끝과 접시 자리, 홈의 단면, 넓은 면의 접시 자리(hole·from·angle은 PlateCarve와 같다) */
+  tip?: PlateBore['tip'];
+  sink?: PlateBore['sink'];
+  shape?: PlateShape;
+  hole?: number;
+  from?: number;
+  angle?: number;
   /** 뒷면에서 판 것 */
   back?: true;
   /** 가운데의 자리: 지금 판의 목록(DXF)에서 본 왼쪽 끝과 아래 끝에서. 옆면의 것은 목록과 같은 꼴로 */
@@ -366,6 +422,8 @@ export interface PlateLoop extends DxfLoop {
   deep?: number;
   tall?: number;
   round?: PlateSlot['round'];
+  /** 573차: 네모나지 않은 옆면 홈의 단면 */
+  form?: PlateShape['form'];
 }
 /** 562차: 윤곽을 낼 면과 보는 쪽 */
 export interface OutlineAsk {

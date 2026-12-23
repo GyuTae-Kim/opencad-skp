@@ -14,6 +14,7 @@ import type { PlateList, PlateLoop } from '../../src/app/protocol';
 import { sceneToPlates } from '../../src/convert/platesjob';
 import { skpToScene } from '../../src/index';
 import { drilled, scene, type Drill } from '../mateents';
+import { tenonParts, type TenonSpec } from '../tenonents';
 import { vffOf, type Model } from '../twowriters';
 
 const D = (on: Drill['on'], y: number, z: number, r = 4, depth = 12, half = 0): Drill => ({ on, at: [y, z], r, ...(depth ? { depth } : {}), ...(half ? { half } : {}) });
@@ -245,5 +246,64 @@ describe('571차 이름표', () => {
       expect([code, /[가-힣]/.exec(text)]).toEqual([code, null]);
       if (code === 'en') expect(text).toContain('← Grain →');
     }
+  });
+});
+
+describe('573차: 네모난 장부와 장부 구멍의 맞춤, 접시 자리로 벌어진 구멍', () => {
+  /** 기둥(500 × 90 × 36)의 넓은 면에 장부 구멍 다섯, 가로대 다섯의 끝에 장부: 들어감 · 폭이 0.6 큼 · 치우침 · 덜 들어감, 그리고 홈에 통째로 끼운 판 */
+  const FLAT = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+  const room = (): Model => {
+    const one = (name: string, spec: TenonSpec, k: number) => tenonParts(spec, [...FLAT.slice(0, 9), 0, 400 * k, 0]).map(([n, e, at]): [string, typeof e, number[]] => [`${n}${name}`, e, at]);
+    const face = { at: 'face', step: [15, 4] } as const;
+    return scene([
+      ...one('1', { ...face, hole: [50.4, 10.2, 27], tenon: [50, 10, 25] }, 0),
+      ...one('2', { ...face, hole: [50, 10, 25], tenon: [50.6, 10, 27] }, 1),
+      ...one('3', { ...face, hole: [51, 10.4, 27], tenon: [50, 10, 25], by: [0.8, 0] }, 2),
+      ...one('4', { ...face, hole: [50.4, 10.2, 27], tenon: [50, 10, 25], up: 1.5 }, 3),
+      ...one('5', { at: 'groove', hole: [90, 18.2, 6], tenon: [90, 18, 5.5], step: [0, 0] }, 4),
+      ...one('6', { at: 'through', hole: [50.4, 10, 36], tenon: [50, 10, 36], step: [15, 4] }, 5),
+    ]);
+  };
+  const SAID = [
+    '덜 들어간 자리 1곳(50 × 10 mm): 어깨까지 1.5 mm 남음, 여유 폭 0.4, 두께 0.2, 깊이 2 mm',
+    '들어가지 않는 자리 1곳(50.6 × 10 mm): 모자람 폭 0.6, 깊이 2 mm',
+    '한쪽이 겹친 자리 1곳(50 × 10 mm): 겹침 폭 쪽 0.3 mm, 여유 폭 1, 두께 0.4, 깊이 2 mm',
+    '끼운 자리 1곳(50 × 10 mm): 여유 폭 0.4, 두께 0.2, 깊이 2 mm',
+    '끼운 자리 1곳(90 × 18 mm): 여유 두께 0.2, 깊이 0.5 mm',
+    '끼운 자리 1곳(50 × 10 mm): 여유 폭 0.4, 두께 0 mm',
+  ];
+  it('여유를 갈라 적고, 들어가지 않거나 겹치거나 덜 들어간 것은 살필 것이다. CSV의 세부 칸에도 같은 말로', () => {
+    const m = made(room());
+    const got = lines(m);
+    expect(got.map((s) => /[^·]*자리 \d+곳\([^·]*$/.exec(s)?.[0].trim())).toEqual(SAID);
+    expect(got.map((s) => s[0])).toEqual(['!', '!', '!', ' ', ' ', ' ']);
+    const csv = joinsCsv(m.list, m.d.units, 'ko');
+    for (const s of SAID) expect(csv).toContain(s);
+    // 안내는 끼운 자리가 있을 때만
+    const hints = (list: PlateList): boolean => {
+      const v = new JoinsView({ overlay: () => null, track: () => undefined }, m.d);
+      v.set(list);
+      const host = document.body.appendChild(document.createElement('div'));
+      v.render(host, () => undefined);
+      const on = host.textContent!.includes('끼운 자리의 크기는 들어간 끝의 폭(긴 쪽) × 두께(짧은 쪽)입니다.');
+      host.remove();
+      return on;
+    };
+    expect([hints(m.list), hints(made(PARTS('옆판', '선반', '뒷막이')).list)]).toEqual([true, false]);
+  });
+  it('네 언어: 장부의 여유와 접시 자리의 글에 한국어가 남지 않고 쪽의 이름이 겹치지 않는다', async () => {
+    const m = made(room());
+    const bored = m.list.joins!.map((j) => ({ ...j, pairs: [{ what: 'screw' as const, a: { d: 5, depth: 18, through: true as const, sink: { d: 10, angle: 90 } }, b: { d: 3, depth: 30 }, p: [0, 0, 0] as [number, number, number] }] }));
+    const list = { ...m.list, joins: bored };
+    const said = (): string[] => joinRows(list).flatMap((x) => joinDetails(list, x, String, String, 'mm').map(mixText));
+    const only = { ...list, joins: list.joins.slice(0, 1).flatMap((j) => ([[-1, 1, 1], [1, -1, 1], [1, 1, -1], [-1, -1, 1], [1, -1, -1]] as const).map((room) => ({ ...j, pairs: [], tenons: [{ ...j.tenons![0]!, room: [...room] as [number, number, number] }] }))) };
+    for (const code of ['en', 'de', 'ja', 'zh-CN'])
+      await inLanguage(code, () => {
+        for (const s of said()) expect([code, s, /[가-힣]/.test(s.replace(/[가나]\d/g, ''))]).toEqual([code, s, false]);
+        for (const x of joinRows(only)) for (const s of joinDetails(only, x, String, String, 'mm').map(mixText)) expect([code, s, /[가-힣]/.test(s)]).toEqual([code, s, false]);
+      });
+    const words = await inLanguage('de', () => said().filter((s) => /Enden/.test(s)));
+    expect(words).toContain('Nicht passende Enden: 1 (50.6 × 10 mm) – zu groß um: Breite 0.6, Tiefe 2 mm');
+    expect(await inLanguage('en', () => said().find((s) => /diameter/.test(s)))).toContain('diameter 5 (countersunk to 10 at the mouth, 90°) mm');
   });
 });

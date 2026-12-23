@@ -2,7 +2,8 @@
  * 571차: 「판 부품」 탭의 「맞닿는 판과 구멍 맞춤」 — 어느 판이 어느 판에 어떻게 붙는지와, 붙는 자리의 구멍이 서로 맞는지(셈은 convert/mates.ts). platesview.ts가 부품 목록 뒤에 그린다.
  *
  * - 판은 부품 목록의 번호와 「몇째/모두」로 부른다(1. 옆판 [2/4]). 줄의 차례는 살필 것이 먼저고, 번호는 그 차례이며 CSV도 같다
- * - 살필 것: 떨어짐(홈에 끼운 것의 여유는 빼고), 파고듦, 크기가 다르거나 어긋나거나 한쪽에만 있는 구멍, 읽지 못한 구멍이 있는 자리, 입구에 붙은 판이 없는 옆면 구멍. 틀렸다는 뜻이 아니다
+ * - 네모난 장부와 구멍의 맞춤(573차): 폭·두께·깊이의 여유를 적는다. 여유가 0보다 작으면 들어가지 않는 자리다
+ * - 살필 것: 떨어짐(홈에 끼운 것의 여유는 빼고), 파고듦, 들어가지 않거나 한쪽이 겹친 장부, 크기가 다르거나 어긋나거나 한쪽에만 있는 구멍, 읽지 못한 구멍이 있는 자리, 입구에 붙은 판이 없는 옆면 구멍. 틀렸다는 뜻이 아니다
  * - 줄을 누르면 두 판을 강조하고(platesview.ts) 붙는 자리의 네모와 구멍을 3D 보기 위에 덧그린다. 맞는 구멍은 동그라미, 살필 구멍은 가위표를 넣은 동그라미
  */
 import { h } from './dom';
@@ -13,8 +14,9 @@ import { moreBtn } from './more';
 import { screenPoint, screenSegment, svgEl, type Overlay } from './overlay';
 import { groupSection, hint } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
+import { boreWide } from './platetext';
 import type { SkpDoc } from './doc';
-import type { PlateBit, PlateJoin, PlateList, PlateLone, PlateMouth, PlatePair, PlatePiece } from './protocol';
+import type { PlateBit, PlateJoin, PlateList, PlateLone, PlateMouth, PlatePair, PlatePiece, PlateTenon } from './protocol';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
 const ROWS = 100;
@@ -28,10 +30,12 @@ const KINDS: Readonly<Record<PlateJoin['kind'], string>> = {
 };
 /** 줄 하나: 붙은 자리나, 붙은 판이 없는 옆면 구멍. look: 살필 것 */
 export type JoinRow = ({ join: PlateJoin } | { lone: PlateLone }) & { look: boolean };
+/** 장부의 맞춤: 들어감 · 구멍보다 큼 · 크기로는 들어가지만 자리가 치우쳐 겹침 · 덜 들어감 */
+const tight = ({ room, over, up }: PlateTenon): 'fits' | 'big' | 'over' | 'up' => (room.some((v) => v !== null && v < 0) ? 'big' : over ? 'over' : up ? 'up' : 'fits');
 const sound = (p: PlatePair): boolean => p.what === 'fit' || p.what === 'screw';
 /** 살필 것이 먼저 */
 export function joinRows({ joins = [], lone = [] }: Pick<PlateList, 'joins' | 'lone'>): JoinRow[] {
-  const all = joins.map((join): JoinRow => ({ join, look: !!join.bite || !!join.dim || (!!join.gap && join.kind !== 'groove') || !join.pairs.every(sound) }));
+  const all = joins.map((join): JoinRow => ({ join, look: !!join.bite || !!join.dim || (!!join.gap && join.kind !== 'groove') || !join.pairs.every(sound) || !!join.tenons?.some((t) => tight(t) !== 'fits') }));
   return [...all.filter((x) => x.look), ...lone.map((x): JoinRow => ({ lone: x, look: true })), ...all.filter((x) => !x.look)];
 }
 const piecesOf = (x: JoinRow): PlatePiece[] => ('join' in x ? [x.join.a, x.join.b] : [x.lone.a]);
@@ -50,7 +54,7 @@ const app = (s: string): Mixed => [{ file: s, ui: true }];
 const put = (m: Mixed): ReturnType<typeof F> => F(mixText(m));
 /** 줄의 세부. n: 크기, fine: 떨어짐·어긋남(한 자리 더) */
 export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: number) => string, fine: (mm: number) => string, unit: string): Mixed[] {
-  const mouth = (m: PlateMouth): ReturnType<typeof F> => put(m.len ? [`폭 ${n(m.d)}, 길이 ${n(m.len)} ${unit}`] : [`지름 ${n(m.d)} ${unit}`]);
+  const mouth = (m: PlateMouth): ReturnType<typeof F> => put(m.len ? [`폭 ${n(m.d)}, 길이 ${n(m.len)} ${unit}`] : mix`지름 ${boreWide(m.d, m.sink, n)} ${unit}`);
   /** 같은 글끼리 세어 한 마디로 */
   const alike = <T,>(list: readonly T[], key: (v: T) => unknown[]): T[][] => {
     const by = new Map<string, T[]>();
@@ -62,9 +66,9 @@ export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: numb
     }
     return [...by.values()];
   };
-  const size = (m?: PlateMouth): string => (m ? `${n(m.d)}/${m.len ? n(m.len) : ''}` : '');
+  const size = (m?: PlateMouth): string => (m ? `${n(m.d)}/${m.len ? n(m.len) : ''}${m.sink ? `/${n(m.sink.d)}/${m.sink.angle}` : ''}` : '');
   if (!('join' in x)) return alike(x.lone.holes, (m) => [size(m)]).map((g) => mix`붙은 판이 없는 옆면 구멍 ${fmtCount(g.length)}개(${mouth(g[0]!)})`);
-  const { kind, a, b, axes, gap, bite, pairs, dim, size: at } = x.join;
+  const { kind, a, b, axes, gap, bite, pairs, tenons = [], dim, size: at } = x.join;
   const side = (word: string, axis: string): ReturnType<typeof F> => put(axis ? mix`${app(word)}(${F(axis)}축)` : app(word));
   const says: Record<PlatePair['what'], (g: PlatePair[]) => Mixed> = {
     fit: (g) => mix`맞는 구멍 ${fmtCount(g.length)}쌍(${mouth(g[0]!.a!)})`,
@@ -74,11 +78,26 @@ export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: numb
     only: (g) => mix`짝이 없는 구멍 ${fmtCount(g.length)}개(${mouth((g[0]!.a ?? g[0]!.b)!)}): ${put(pieceName(l, g[0]!.a ? a : b))}에만 있음`,
   };
   const both = (p: PlatePair): ReturnType<typeof F> | Mixed => (size(p.a) === size(p.b) ? mouth(p.a!) : mix`${mouth(p.a!)} ↔ ${mouth(p.b!)}`);
+  /** 폭·두께·깊이 가운데 말할 것만 「폭 0.4, 깊이 2」로 */
+  const sides = (l: readonly (number | null)[], on: (v: number) => boolean): ReturnType<typeof F> => {
+    const [w, t, d] = [0, 1, 2].map((k) => (typeof l[k] === 'number' && on(l[k]) ? fine(Math.abs(l[k])) : ''));
+    if (w && t) return F(uiText(d ? `폭 ${w}, 두께 ${t}, 깊이 ${d}` : `폭 ${w}, 두께 ${t}`));
+    if (d && (w || t)) return F(uiText(w ? `폭 ${w}, 깊이 ${d}` : `두께 ${t}, 깊이 ${d}`));
+    return F(uiText(w ? `폭 쪽 ${w}` : t ? `두께 쪽 ${t}` : `깊이 쪽 ${d!}`));
+  };
+  const tenon = (g: PlateTenon[]): Mixed => {
+    const [{ size: [wide, thick], room, over, up }, what] = [g[0]!, tight(g[0]!)];
+    if (what === 'big') return mix`들어가지 않는 자리 ${fmtCount(g.length)}곳(${n(wide)} × ${n(thick)} ${unit}): 모자람 ${sides(room, (v) => v < 0)} ${unit}`;
+    if (what === 'over') return mix`한쪽이 겹친 자리 ${fmtCount(g.length)}곳(${n(wide)} × ${n(thick)} ${unit}): 겹침 ${sides(over!, (v) => v > 0)} ${unit}, 여유 ${sides(room, () => true)} ${unit}`;
+    if (what === 'up') return mix`덜 들어간 자리 ${fmtCount(g.length)}곳(${n(wide)} × ${n(thick)} ${unit}): 어깨까지 ${fine(up!)} ${unit} 남음, 여유 ${sides(room, () => true)} ${unit}`;
+    return mix`끼운 자리 ${fmtCount(g.length)}곳(${n(wide)} × ${n(thick)} ${unit}): 여유 ${sides(room, () => true)} ${unit}`;
+  };
   return [
     [KINDS[kind]],
     [`${n(at[0])} × ${n(at[1])} ${unit}`],
     ...(gap ? [[`${fine(gap)} ${unit} 떨어짐`]] : []),
     ...(bite ? [[`${fine(bite)} ${unit} 파고듦`]] : []),
+    ...(['big', 'over', 'up', 'fits'] as const).flatMap((what) => alike(tenons.filter((t) => tight(t) === what), ({ size, room, over = [], up = 0 }) => [...size.map(n), ...[...room, up, ...over].map((v) => (v === null ? '' : fine(v)))]).map(tenon)),
     ...(['off', 'size', 'only', 'screw', 'fit'] as const).flatMap((what) => alike(pairs.filter((p) => p.what === what), (p) => [size(p.a), size(p.b), ...(p.by ?? []).map(fine)]).map(says[what])),
     ...(dim ? [['읽지 못한 구멍이나 홈이 붙는 자리에 있음']] : []),
   ];
@@ -248,6 +267,9 @@ export class JoinsView {
           look ? hint('「살필 것」은 틀렸다는 뜻이 아닙니다. 나사를 바로 박는 자리나 선반 핀 구멍처럼 한쪽 판에만 있는 것이 맞을 수도 있습니다.') : null,
           hint('평평한 면이 0.2 mm 안에서 맞닿고 폭 1 mm 이상 겹친 판을 붙은 것으로 봅니다. 1 mm까지 떨어진 것과 서로 파고든 것은 얼마인지 적습니다.'),
           hint('구멍은 지름이나 폭이 50 mm까지인 둥근 구멍과 두 끝이 둥근 홈만 견줍니다. 0.2 mm 안이면 같은 자리로, 10 mm까지 벗어난 것은 어긋난 짝으로 봅니다.'),
+          list.joins?.some((x) => x.tenons)
+            ? hint('끼운 자리의 크기는 들어간 끝의 폭(긴 쪽) × 두께(짧은 쪽)입니다. 여유는 구멍의 폭·두께·깊이에서 끝의 폭·두께와 어깨까지의 길이를 뺀 값입니다. 판의 끝을 통째로 끼운 것은 지금 놓인 자리에서 바닥까지 남은 거리가 깊이의 여유입니다.')
+            : null,
         ),
       ),
     );

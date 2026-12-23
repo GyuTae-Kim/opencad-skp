@@ -19,7 +19,7 @@ import { errorParts, mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
-import { alike, app, boreTexts, names, put, slotTexts } from './platetext';
+import { alike, app, boreDeep, boreTexts, boreWide, names, put, sinkDeep, slotTexts, slotWide } from './platetext';
 import type { MeshScope, PlateBit, PlateList, PlateRow, PlateVersus, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from './protocol';
 import { mmPerSceneUnit, plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
@@ -49,13 +49,16 @@ const DIM = { slant: '넓은 면에 비스듬히 깎인 데가 다름', dark: '�
 const dimOf = ({ spec: { kind } }: PlateWorkDiff): keyof typeof DIM | null => (kind === 'slant' || kind === 'dark' ? kind : null);
 /** 구멍·홈 하나의 갈래와 크기 */
 function workName(w: PlateWork, n: Num, unit: string): Mixed {
-  const { kind, d, len = 0, wide = 0, depth = 0, odd, through, round, back } = w;
+  const { kind, d, len = 0, wide = 0, depth = 0, odd, through, round, back, tip, sink, shape, hole = 0, angle = 0 } = w;
   const say = (): Mixed => {
-    if (kind === 'bore') return through ? [`지름 ${n(d!)} ${unit} 옆면 관통 구멍`] : [`지름 ${n(d!)}, 깊이 ${n(depth)} ${unit} 옆면 구멍`];
-    if (kind === 'slot') return mix`길이 ${n(len)}, 폭 ${n(wide)}, 깊이 ${n(depth)} ${unit} ${app(round === 'floor' ? '바닥이 둥근 옆면 홈' : round === 'end' ? '한쪽 끝만 둥근 옆면 홈' : round ? '끝이 둥근 옆면 홈' : '옆면 홈')}`;
+    const [across, deeper] = [boreWide(d ?? 0, sink, n), boreDeep({ depth, tip }, n)];
+    if (kind === 'bore') return through ? mix`지름 ${across} ${unit} 옆면 관통 구멍` : mix`지름 ${across}, 깊이 ${deeper} ${unit} 옆면 구멍`;
+    if (kind === 'sink') return mix`입구 지름 ${n(d!)}, 구멍 지름 ${n(hole)}, 깊이 ${sinkDeep({ ...w, depth }, n)} ${unit}, 각 ${fmtCount(angle)}° 접시 자리`;
+    if (kind === 'groove') return mix`길이 ${n(len)}, 폭 ${slotWide(wide, shape, n)}, 깊이 ${n(depth)} ${unit} 넓은 면 홈`;
+    if (kind === 'slot') return mix`길이 ${n(len)}, 폭 ${slotWide(wide, shape, n)}, 깊이 ${n(depth)} ${unit} ${app(round === 'floor' ? '바닥이 둥근 옆면 홈' : round === 'end' ? '한쪽 끝만 둥근 옆면 홈' : round ? '끝이 둥근 옆면 홈' : '옆면 홈')}`;
     const deep = kind === 'pocket';
     if (d !== undefined && w.len !== undefined) return deep ? [`폭 ${n(d)}, 길이 ${n(len)}, 깊이 ${n(depth)} ${unit} 끝이 둥근 홈`] : [`폭 ${n(d)}, 길이 ${n(len)} ${unit} 끝이 둥근 관통 홈`];
-    if (d !== undefined) return deep ? [`지름 ${n(d)}, 깊이 ${n(depth)} ${unit} 막힌 구멍`] : [`지름 ${n(d)} ${unit} 관통 구멍`];
+    if (d !== undefined) return deep ? mix`지름 ${n(d)}, 깊이 ${deeper} ${unit} 막힌 구멍` : [`지름 ${n(d)} ${unit} 관통 구멍`];
     if (odd) return deep ? [`${n(len)} × ${n(wide)}, 깊이 ${n(depth)} ${unit} 네모나지 않은 홈`] : [`${n(len)} × ${n(wide)} ${unit} 네모나지 않은 관통 구멍`];
     return deep ? [`${n(len)} × ${n(wide)}, 깊이 ${n(depth)} ${unit} 네모난 홈`] : [`${n(len)} × ${n(wide)} ${unit} 네모난 관통 구멍`];
   };
@@ -122,7 +125,7 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
     return q.at ? mix`달라진 구멍·홈 ${fmtCount(g.length)}개: ${from} → ${to}, 왼쪽 끝과 아래 끝에서 ${g.map((w) => w.q.at!.map(n).join(' / ')).join(sep)} ${unit}` : mix`달라진 구멍·홈 ${fmtCount(g.length)}개: ${from} → ${to}`;
   });
   /** 구멍·홈이 있는 판의 크기나 윤곽이 바뀌었으면 자리는 견주지 않았다 */
-  const blind = x.what === 'cut' && !x.spots && [a, b].some((r) => r.holes || r.depths.length || r.bores || r.slots || r.side || r.tilt);
+  const blind = x.what === 'cut' && !x.spots && [a, b].some((r) => r.holes || r.depths.length || r.bores || r.slots || r.carves || r.side || r.tilt);
   const by = x.by ?? [];
   return {
     no: `${x.was[0]!.row + 1} → ${x.now[0]!.row + 1}`,
