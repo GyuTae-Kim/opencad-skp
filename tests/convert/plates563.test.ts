@@ -362,7 +362,7 @@ describe('563차: 홈과 구멍', () => {
     e.faces!.push({ loops: [at.map((a) => a[0]!)] });
     expect(layers(e)).toEqual(['OUTLINE 150000', 'POCKET_6 2500', 'POCKET_6 60000']);
   });
-  it('옆면에 난 구멍은 윤곽에 넣지 않고 있다고만 적는다', () => {
+  it('옆면에 난 네모 구멍은 윤곽이 아니라 옆면 홈의 도면층에 둔다(크기는 566차부터 — slots566.test.ts)', () => {
     // 옆면(x = 0)에 네모 구멍 8 × 8, 깊이 30
     const e = panel(rect(0, 0, 500, 300), 18);
     const q = ([[100, 5], [108, 5], [108, 13], [100, 13]] as const).map(([y, z]) => [0, 30].map((x) => e.pts!.push([x / 25.4, y / 25.4, z / 25.4]) - 1));
@@ -371,7 +371,7 @@ describe('563차: 홈과 구멍', () => {
     q.forEach((p, i) => e.faces!.push({ loops: [[p[0]!, q[(i + 1) % 4]![0]!, q[(i + 1) % 4]![1]!, p[1]!]] }));
     e.faces!.push({ loops: [q.map((p) => p[1]!)] });
     const { list, dxf } = made(model([comp('가', e)], [put(0)]));
-    expect([brief(list), list.rows[0]!.side, dxf!.rings.map((r) => r.layer)]).toEqual([['가 1 500×300×18'], true, ['OUTLINE']]);
+    expect([brief(list), list.rows[0]!.side, list.rows[0]!.slots?.length, dxf!.rings.map((r) => r.layer)]).toEqual([['가 1 500×300×18'], undefined, 1, ['OUTLINE', 'SLOT_5_W8']]);
   });
 });
 

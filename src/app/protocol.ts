@@ -175,6 +175,23 @@ export interface PlateBore {
   /** 맞은편 옆면까지 뚫렸다 */
   through?: true;
 }
+/** 566차: 판 부품의 옆면에 난 네모난 홈이나 구멍 하나(mm). 변과 재는 끝은 PlateBore와 같다 */
+export interface PlateSlot {
+  side: PlateBore['side'];
+  edge: number;
+  /** 변의 끝에서 홈까지(그 끝이 트였으면 0) */
+  at: number;
+  /** 변을 따라간 길이, 두께 방향의 폭, 안으로 들어간 깊이 */
+  len: number;
+  wide: number;
+  depth: number;
+  /** 앞면에서 홈까지(가까운 벽) */
+  z: number;
+  /** 트인 끝: 1 = 재는 끝, 2 = 맞은 끝, 3 = 끝에서 끝까지 */
+  open?: 1 | 2 | 3;
+  /** 맞은편 옆면까지 뚫렸다 */
+  through?: true;
+}
 /** 563차: 같은 판 부품 한 줄. 치수는 길이·폭·두께(mm) */
 export interface PlateRow {
   /** 부품들의 이름(많은 차례로 한 번씩) */
@@ -193,6 +210,8 @@ export interface PlateRow {
   depths: number[];
   /** 564차: 곧은 옆면에서 안으로 난 둥근 구멍 */
   bores?: PlateBore[];
+  /** 566차: 곧은 옆면에서 안으로 난 네모난 홈·구멍 */
+  slots?: PlateSlot[];
   /** 그 밖에 옆면에 난 구멍·홈이 있다(윤곽에 없다) */
   side?: boolean;
   /** 옆면이 비스듬하다(윤곽은 가장 바깥) */
@@ -210,9 +229,10 @@ export interface PlateList {
   size: [number, number];
   unit: 'mm' | 'in';
 }
-/** 565차: 판 부품 한 줄의 윤곽 하나(파일 단위, 두른 네모의 왼쪽 아래가 0, 0). deep: 옆면 구멍이면 앞면에서 가운데까지 */
+/** 565차: 판 부품 한 줄의 윤곽 하나(파일 단위, 두른 네모의 왼쪽 아래가 0, 0). deep: 옆면 구멍이면 앞면에서 가운데까지, 옆면 홈(566차)이면 앞면에서 홈까지이고 tall은 홈의 폭 */
 export interface PlateLoop extends DxfLoop {
   deep?: number;
+  tall?: number;
 }
 /** 562차: 윤곽을 낼 면과 보는 쪽 */
 export interface OutlineAsk {

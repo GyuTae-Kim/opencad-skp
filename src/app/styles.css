@@ -3510,6 +3510,36 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   border-color: var(--danger);
 }
 
+/* 566차: 비워 둔 묶음 칸에 비치는 위 칸의 값(브라우저 기본색은 이 바탕에서 흐리다) */
+.nest-input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+/* 566차 묶음마다 다른 원판 */
+.nest-own {
+  margin: 4px 2px;
+}
+
+.nest-own > summary {
+  padding-block: 4px;
+  cursor: pointer;
+}
+
+.nest-lot {
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 0 8px 4px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+}
+
+.nest-lot > legend {
+  padding: 0 4px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
 .nest-error {
   margin: 4px 2px;
   padding: 5px 9px;
@@ -3551,7 +3581,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 .nest-sheets svg {
   display: block;
   width: 100%;
-  max-height: 70vh;
+  /* 폭이 길이보다 긴 원판(566차)도 가로로 긴 것만 한 크기로 */
+  max-height: min(70vh, 340px);
 }
 
 .nest-board {
@@ -3583,6 +3614,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .nest-input {
     min-height: 44px;
     font-size: 16px;
+  }
+
+  .nest-own > summary {
+    padding-block: 13px;
   }
 }
 

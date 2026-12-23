@@ -134,11 +134,12 @@ describe('대비 규칙이 토큰을 쓴다(47차)', () => {
     expect(bodies('kbd')).toMatch(/color:\s*var\(--text-dim\)/);
     for (const s of ['.prow.sel .count', '.prow:hover .count', '.prow.sel .name small']) expect(bodies(s), s).toMatch(/color:\s*var\(--text-dim\)/);
   });
-  it('찾기 칸·측정값 칸 경계는 입력 칸 경계 토큰, 찾기 칸 이름표는 흐린 글 토큰(250차 — 자리 글 대신 보이는 이름표, 자리 글 규칙은 쓰는 칸이 없어 지움)', () => {
+  it('찾기 칸·측정값 칸 경계는 입력 칸 경계 토큰, 찾기 칸 이름표는 흐린 글 토큰(250차 — 자리 글 대신 보이는 이름표, 자리 글 규칙은 재단 배치 칸 하나)', () => {
     expect(bodies('.search-input')).toMatch(/border:\s*1px solid var\(--border-input\)/);
     expect(bodies('.vcb-input')).toMatch(/border:\s*1px solid var\(--border-input\)/);
     expect(bodies('.search-label')).toMatch(/color:\s*var\(--text-dim\)/);
-    expect(css).not.toMatch(/::placeholder/);
+    // 566차: 재단 배치 묶음의 칸에만 다시 둔다(비워 두면 따를 위 칸의 값이 비침 — 이름은 보이는 label) — 옅은 글 토큰은 위에서 입력 칸 바탕과 4.5:1을 본다
+    expect(css.match(/[^\n]*::placeholder \{[^}]*\}/g)).toEqual(['.nest-input::placeholder {\n  color: var(--text-faint);\n  opacity: 1;\n}']);
   });
   it('숨긴 폴더·그룹 아래 줄·빈 줄·재생에서 뺀 장면 탭은 반투명 대신 글 색(반투명 글 1.9~3.1:1)', () => {
     expect(bodies('.prow.dimmed')).not.toMatch(/opacity/);

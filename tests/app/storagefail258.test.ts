@@ -45,6 +45,8 @@ const TOUCHES: Record<string, number> = {
   'app/layout.ts': 3,
   // 안내 보이기 읽기·쓰기
   'app/measure.ts': 2,
+  // 566차 재단 배치에 쓴 값 읽기·쓰기
+  'app/neststore.ts': 2,
   // IndexedDB 접근·열기
   'app/recent.ts': 2,
   // 접근·테마 읽기·쓰기·지우기

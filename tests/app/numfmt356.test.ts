@@ -61,9 +61,13 @@ const RAW: Record<string, string> = {
   'platesview.ts n(z)': '수 도우미 — 받은 n으로 적은 앞면에서의 거리(boreTexts)',
   'platesview.ts at': '수 도우미 — 받은 n으로 적은 자리들(boreTexts)',
   // 565차 재단 배치: 길이는 n()이 fmtNum으로
-  'nestview.ts n(g.thick)': '수 도우미 — fmtNum을 감싼 길이(result n)',
+  'nestview.ts this.len(g.thick)': '수 도우미 — fmtNum을 감싼 길이(what)',
   "nestview.ts joinMixed(g.mats.map((x) => [nameText(x)]), ', ')": FILE_TEXT,
-  'nestview.ts n(plan.setup.length - 2 * plan.setup.trim)': '수 도우미 — fmtNum을 감싼 길이(result n)',
+  // 566차: 묶음마다 다른 원판의 쓸 자리(room이 n으로 적은 글), 옆면 홈의 크기(받은 n으로)
+  'nestview.ts l': '수 도우미 — n으로 적은 쓸 자리의 길이(result room)',
+  'nestview.ts l0': '수 도우미 — n으로 적은 쓸 자리의 길이(result room)',
+  'platesview.ts long': '수 도우미 — 받은 n으로 적은 홈의 길이(slotTexts)',
+  'platesview.ts n(wide)': '수 도우미 — 받은 n으로 적은 홈의 폭(slotTexts)',
   // 562차: 주석·장면의 이름과 세부, 저장한 윤곽의 크기
   'compareview.ts name': FILE_TEXT,
   "compareview.ts r.value.map((v) => `${n(v)} ${unit}`).join(' → ')": '수 도우미 — fmtNum을 감싼 길이 둘(rowDetails n)',
