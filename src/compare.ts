@@ -12,15 +12,17 @@
  * 같은 정의: 컴포넌트는 이름(모형 안에서 하나뿐) → GUID → 모양, 그룹은 GUID → 모양.
  *
  * 562차: 그 짝 안의 글·치수·단면 평면·안내선과 모형의 장면도 견준다(comparenotes.ts) — 줄은 형상 줄 뒤에 따로 둔다.
+ * 564차: 글·치수의 글꼴·색, 장면의 그림자·그리기 축·켜진 단면, 스타일도 견준다(comparelooks.ts).
  *
  * 자리·치수는 TOL(0.1 mm) 안쪽이면 같은 것이다 — 좌표를 반올림해 적은 파일에서도 답이 갈리지 않게, 격자에 맞춰 자르지 않고 가장 가까운 점을 찾는다.
  */
-import { noteLines, noteRow, notesOf, pairNotes, pairScenes, sceneRow, type Note } from './comparenotes';
-import { CMP, LAYERS, type CmpLayer, type CmpMesh, type CmpResult, type CmpRow } from './comparetypes';
+import { modelStyle, noteLook, pageLooks, type Styles } from './comparelooks';
+import { noteLines, noteRow, notesOf, pairNotes, pairScenes, sceneRow, titleOf, type Note } from './comparenotes';
+import { BLIND, CMP, LAYERS, type CmpBlind, type CmpLayer, type CmpMesh, type CmpResult, type CmpRow } from './comparetypes';
 import { Grid, MM, point, TOL, type M4 } from './grid';
 import { F64, U32 } from './grow';
 import type { SkpMaterialInfo } from './materials';
-import { FLAG_HIDDEN, FLAG_SOFT_SMOOTH, type SkpDefinition, type SkpEntities, type SkpInstance, type SkpModel } from './model';
+import { FLAG_HIDDEN, FLAG_SOFT_SMOOTH, type SkpDefinition, type SkpEntities, type SkpInstance, type SkpModel, type SkpPage, type SkpSectionPlane } from './model';
 import { faceArea, modelTree, mul4, repairFaceNormals, triangulateFace } from './scene';
 import { unitsFor } from './scene-meta';
 import { solidInfo } from './solid';
@@ -34,6 +36,8 @@ const SAME = 1e-4;
 export interface CmpSide {
   model: SkpModel;
   materials: Map<string, SkpMaterialInfo>;
+  /** 스타일 글을 푼 것(없으면 렌더링 설정에 적힌 값만 본다) */
+  styles?: Styles;
 }
 
 interface Box {
@@ -212,6 +216,24 @@ class Side {
   }
   mat(id: number | undefined): string {
     return id === undefined || id !== id ? '' : (this.mats.get(id) ?? '');
+  }
+  /** 재질의 색(모르는 재질이면 없음) */
+  tint(id: number): string | undefined {
+    const i = this.info.get(this.mats.get(id) ?? '');
+    return i && hex(i.color);
+  }
+  /** 영구 번호 → 모형에 놓인 단면 평면 */
+  planes(): Map<number, SkpSectionPlane> {
+    const out = new Map<number, SkpSectionPlane>();
+    const seen = new Set<SkpEntities>();
+    const visit = (e: SkpEntities): void => {
+      if (seen.has(e)) return;
+      seen.add(e);
+      for (const s of e.sections ?? []) if (s.pid !== undefined && !out.has(s.pid)) out.set(s.pid, s);
+      for (const i of this.items(e)) visit(i.def.entities);
+    };
+    visit(this.model.root);
+    return out;
   }
   /** 태그 이름(기본 태그·없음은 '') */
   tag(id: number | undefined): string {
@@ -1020,16 +1042,54 @@ export function compareModels(a: CmpSide, b: CmpSide): CmpResult {
     }
   }
   // 562차: 짝지은 묶음마다 그 안의 주석, 끝으로 장면
+  const used = c.usedMats();
+  const blind: CmpBlind = {};
+  const look = (s: Side) => (kind: 'text' | 'dim', n: { font?: number; material?: number }) => noteLook(s.model, kind, n, (id) => s.tint(id));
+  const sameMat = (x: number, y: number): boolean => nowMat(A.mat(x)) === B.mat(y) && used.has(B.mat(y));
+  /** 글꼴·색만 똑같이 바뀐 글·치수의 줄(모형의 글꼴을 한꺼번에 바꾸면 수백 줄이 되어 다른 줄을 묻는다) */
+  const alike = new Map<string, number>();
+  /** 켜진 단면을 견줄 때 두 파일에서 같은 단면 평면끼리 같은 번호 */
+  const plane = new Map<SkpSectionPlane, number>();
   for (const p of c.pairs)
-    for (const [x, y] of pairNotes(notesOf(p.A, null), notesOf(p.B, p.f), c.ids)) {
-      const t = noteRow(x, y, (l) => A.tag(l), (l) => B.tag(l), nowTag);
-      if (t) p.notes.push({ a: x, b: y, row: add({ ...t, path: p.path, placed: p.placed }) });
+    for (const [x, y] of pairNotes(notesOf(p.A, null, look(A)), notesOf(p.B, p.f, look(B)), c.ids)) {
+      if (x?.plane && y?.plane) {
+        const n = plane.get(x.plane) ?? plane.get(y.plane) ?? plane.size;
+        plane.set(x.plane, n).set(y.plane, n);
+      }
+      const t = noteRow(x, y, (l) => A.tag(l), (l) => B.tag(l), nowTag, sameMat, blind);
+      if (!t) continue;
+      const key = t.what & ~(CMP.FONT | CMP.COLOR) ? '' : JSON.stringify([t.kind, t.font, t.color]);
+      const at = key ? alike.get(key) : undefined;
+      if (at !== undefined) {
+        const r = rows[at]!;
+        if (!r.count) Object.assign(r, { name: '', path: [], count: r.placed, placed: 1 });
+        r.count! += p.placed;
+        p.notes.push({ a: x, b: y, row: at });
+        continue;
+      }
+      const row = add({ ...t, path: p.path, placed: p.placed });
+      if (key) alike.set(key, row);
+      p.notes.push({ a: x, b: y, row });
     }
+  const planes = [A, B].map((s) => (s.model.pages?.some((p) => p.sectionIds.length) ? s.planes() : null));
+  /** 장면이 켠 단면들. 파일에 없거나 놓이지 않은 정의의 것은 화면처럼 뺀다. 짝 없는 것은 자기만의 번호 */
+  const cutsOf = (p: SkpPage, k: 0 | 1): [number, string][] =>
+    p.sectionIds.flatMap((pid) => {
+      const s = planes[k]?.get(pid);
+      if (!s) return [];
+      if (!plane.has(s)) plane.set(s, plane.size);
+      return [[plane.get(s)!, titleOf(s)] as [number, string]];
+    });
+  const missed = (k: keyof CmpBlind): void => void (blind[k] = (blind[k] ?? 0) + 1);
   for (const [x, y] of pairScenes(A.model.pages ?? [], B.model.pages ?? [], c.ids)) {
-    const t = sceneRow(x, y, A.model, B.model, nowTag, root.f);
+    const l = x && y ? pageLooks(x, y, a.styles, b.styles, [cutsOf(x, 0), cutsOf(y, 1)], root.f) : null;
+    if (l) for (const k of ['shadow', 'axes', 'cut', 'style'] as const) if (l[k].blind) missed(k);
+    const t = sceneRow(x, y, A.model, B.model, nowTag, root.f, l);
     if (t) add(t);
   }
-  const used = c.usedMats();
+  const st = modelStyle(A.model, a.styles, B.model, b.styles);
+  if (st.blind) missed('style');
+  if (st.looks.length) add({ what: CMP.STYLE, kind: 'style', name: B.model.rendering?.activeName ?? B.model.rendering?.styleName ?? '', def: '', path: [], placed: 1, looks: st.looks });
   for (const [name, y] of B.info) {
     const was = [...matTo].find(([, [n]]) => n === name)?.[0] ?? name;
     const x = A.info.get(was);
@@ -1046,8 +1106,8 @@ export function compareModels(a: CmpSide, b: CmpSide): CmpResult {
 
   const drawn = draw(c, root, rows);
   const order = rows.map((_, i) => i);
-  const late = ['text', 'dim', 'section', 'guide', 'scene'];
-  const rank = (r: CmpRow): number => ['whole', 'tags', 'mats', 'mat'].indexOf(r.kind) + 1 || 20 * (late.indexOf(r.kind) + 1) + 5 + [CMP.ADDED, CMP.REMOVED, CMP.SHAPE, CMP.SIZE, CMP.MOVED, CMP.MATERIAL, CMP.TAG, CMP.NAME, CMP.HIDDEN, CMP.TEXT, CMP.VIEW, CMP.SHOW].findIndex((b) => r.what & b);
+  const late = ['text', 'dim', 'section', 'guide', 'style', 'scene'];
+  const rank = (r: CmpRow): number => ['whole', 'tags', 'mats', 'mat'].indexOf(r.kind) + 1 || 20 * (late.indexOf(r.kind) + 1) + 5 + [CMP.ADDED, CMP.REMOVED, CMP.SHAPE, CMP.SIZE, CMP.MOVED, CMP.MATERIAL, CMP.TAG, CMP.NAME, CMP.HIDDEN, CMP.TEXT, CMP.VIEW, CMP.SHOW, CMP.FONT, CMP.COLOR, CMP.SHADOW, CMP.AXES, CMP.CUT, CMP.STYLE].findIndex((b) => r.what & b);
   order.sort((i, j) => rank(rows[i]!) - rank(rows[j]!) || i - j);
   const to = new Int32Array(rows.length).fill(-1);
   order.forEach((i, n) => (to[i] = n));
@@ -1073,6 +1133,7 @@ export function compareModels(a: CmpSide, b: CmpSide): CmpResult {
     ids: c.ids,
     ...drawn,
     ...(A.model.damaged || B.model.damaged ? { damaged: true } : {}),
+    ...(BLIND.some((k) => blind[k]) ? { blind } : {}),
   };
 }
 
@@ -1085,6 +1146,7 @@ function draw(c: Comparer, root: Pair, rows: CmpRow[]): Pick<CmpResult, 'origin'
   const tree = modelTree(B.model, true);
   const hide: number[] = [];
   const boxes = new Map<number, Box>();
+  const free = new Set<number>();
   const whole = through(B.box(B.model.root), IDENT, through(A.box(A.model.root), c.whole ?? IDENT));
   // 바뀐 면만 칠하는 줄(노드를 가리지 않는다)은 면을 바깥쪽으로 조금 띄워 같은 자리의 원래 면과 겹쳐 깜박이지 않게(빠진 면은 그 절반)
   const lift = whole ? 1e-4 * Math.hypot(...[0, 1, 2].map((k) => whole.hi[k]! - whole.lo[k]!)) : 0;
@@ -1215,10 +1277,12 @@ function draw(c: Comparer, root: Pair, rows: CmpRow[]): Pick<CmpResult, 'origin'
     }
     for (const { a: x, b: y, row: k } of p.notes) {
       if (node >= 0) rows[k]!.nodes.push(node);
+      else if (rows[k]!.count) free.add(k);
       for (const [n, side, m, e] of [[x, A, wa, p.A], [y, B, wb, p.B]] as const) {
         if (!n) continue;
         const see = on && !(n.flags & FLAG_HIDDEN) && !side.off.has(side.tag(n.layer));
-        if (n === y || !y) rows[k]!.off = !see;
+        // 놓인 자리(묶은 줄이면 그 글들)가 모두 숨었을 때만 숨은 것이다
+        if (n === y || !y) rows[k]!.off = rows[k]!.off !== false && !see;
         const name = !y ? 'rem' : !x ? 'add' : n === y ? 'chg' : 'old';
         const L = layers[see ? name : 'off'];
         L.mark(k);
@@ -1294,6 +1358,8 @@ function draw(c: Comparer, root: Pair, rows: CmpRow[]): Pick<CmpResult, 'origin'
     return b ?? B.box(p.B);
   };
   walk(root, c.whole ?? IDENT, IDENT, -1, -1, -1, true);
+  // 묶은 줄: 그룹 밖의 글이 하나라도 있으면 그룹을 모두 숨겨도 남는다
+  rows.forEach((r, i) => r.count && (r.nodes = free.has(i) ? [] : [...new Set(r.nodes)]));
 
   if (whole) rows.forEach((r) => r.kind === 'whole' && (r.box = { min: whole.lo.map((v) => v * u) as [number, number, number], max: whole.hi.map((v) => v * u) as [number, number, number] }));
   for (const [i, b] of boxes) rows[i]!.box = { min: b.lo.map((v) => v * u) as [number, number, number], max: b.hi.map((v) => v * u) as [number, number, number] };

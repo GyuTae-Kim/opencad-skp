@@ -3,6 +3,7 @@
  * 563차: 「판 부품」 탭(src/app/platesview.ts). 셈은 tests/convert/plates563.test.ts.
  * (ㄱ) 실제 앱(실제 코어 뷰어 + 가짜 WebGL2)과 실제 해석 워커 모듈: 정보 탭에서 열고, 줄을 누르고, 3D에서 고르고, 범위를 바꾸고, 저장하고, 취소하고, 닫는다
  * (ㄴ) 줄의 글과 CSV
+ * (ㄷ) 564차: 옆면 구멍의 글·CSV 칸·안내, 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판을 구간으로 강조하고 고른 면으로 그 줄을 찾는 것(셈은 plates564.test.ts)
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Viewer3d } from 'opencad-viewer3d';
@@ -10,11 +11,13 @@ import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { SkpViewerApp } from '../../src/app/app';
 import type { SkpDoc } from '../../src/app/doc';
 import { plainText } from '../../src/app/filetext';
-import { plateDetails, platesCsv, type PlatesView } from '../../src/app/platesview';
-import type { PlateRow } from '../../src/app/protocol';
+import { installLocalization, mixText } from '../../src/app/i18n';
+import { boreTexts, plateDetails, platesCsv, type PlatesView } from '../../src/app/platesview';
+import type { PlateBore, PlateRow } from '../../src/app/protocol';
 import { nodeDefinition } from '../../src/app/tree';
 import { DEFAULT_UNITS } from '../../src/app/units';
 import { readDxf } from '../dxfread';
+import { board, join, rect } from '../plateents';
 import { vffOf, type Ents, type Model } from '../twowriters';
 
 // ───────────────────────── 모형(mm로 적고 인치로 넣는다) ─────────────────────────
@@ -307,6 +310,135 @@ describe('563차 판 부품 탭 — 실제 앱', () => {
     FakeWorker.hold = false;
     await open(vffOf(CABINET), '둘째.skp');
     expect([again.terminated, view(), document.querySelectorAll('.ptab')]).toEqual([true, undefined, expect.objectContaining({ length: 4 })]);
+  });
+});
+
+describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
+  const A = board(rect(500, 300), 18, [{ edge: 3, at: 100, z: 9, r: 4, depth: 30 }, { edge: 3, at: 250, z: 9, r: 4, depth: 30 }]);
+  const B = board(rect(200, 100), 18, []);
+  const LOOSE: Model = {
+    options: CABINET.options!,
+    defs: [{ name: '책장', kind: 'component', ents: join([A, [0, 0, 0]], [B, [0, 500, 0]]) }],
+    root: { insts: [{ kind: 'component', def: 0, m: T(0, 0, 0) }], ...A, pts: A.pts!.map(([x, y, z]) => [x, y + inch(1000), z]) },
+  };
+  it('그룹이 하나도 없는 모형도 단추로 열어 찾는다. 그룹이 너무 많아 나무가 없는 모형에는 단추가 없다', async () => {
+    await open(vffOf({ options: CABINET.options!, defs: [], root: { ...join([A, [0, 0, 0]], [B, [0, 500, 0]]) } }), '한장.skp');
+    expect(a.doc!.tree).toBeNull();
+    a.showInfoTab();
+    btn('판 부품 목록…').click();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    expect($('.cmp-status')!.textContent).toBe('판 부품 2종, 모두 2개');
+    expect(rows().map((r) => r.split(' · ')[0])).toEqual(['1 | 모형에 바로 놓인 형상 | 1개 | 500 × 300 × 18 mm', '2 | 모형에 바로 놓인 형상 | 1개 | 200 × 100 × 18 mm']);
+    const parts = vi.spyOn(a.viewer, 'highlightRanges');
+    try {
+      document.querySelectorAll<HTMLButtonElement>('.plate-row')[1]!.click();
+      expect([...(parts.mock.lastCall![0] as Map<string, { count: number }[]>).values()].flat().reduce((n, r) => n + r.count, 0)).toBe(12);
+    } finally {
+      parts.mockRestore();
+    }
+    view()!.stop();
+    a.doc!.outlineSkipped = 600_000;
+    a.showInfoTab();
+    expect(btn('판 부품 목록…')).toBeUndefined();
+  });
+  it('줄마다 제 판의 삼각형만 강조하고, 3D에서 고른 면으로 그 줄을 찾는다', async () => {
+    await open(vffOf(LOOSE), '책장.skp');
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    expect($('.cmp-status')!.textContent).toBe('판 부품 2종, 모두 3개');
+    expect(rows()).toEqual([
+      '1 | 모형에 바로 놓인 형상, 책장 | 2개 | 500 × 300 × 18 mm · 왼쪽 변 구멍 2개: 지름 8, 깊이 30, 앞면에서 9, 아래 끝에서 50, 200 mm',
+      '2 | 책장 | 1개 | 200 × 100 × 18 mm',
+    ]);
+    const hints = (): string[] => [...document.querySelectorAll('.cmp-list .hint')].map((x) => x.textContent!);
+    expect(hints().some((x) => x.startsWith('옆면 구멍의 변과 끝은'))).toBe(true);
+    const lit = vi.spyOn(a.viewer, 'highlight');
+    const parts = vi.spyOn(a.viewer, 'highlightRanges');
+    try {
+      const press = (k: number): Map<string, { start: number; count: number }[]> => {
+        document.querySelectorAll<HTMLButtonElement>('.plate-row')[k]!.click();
+        expect(lit.mock.lastCall![0]).toBeNull();
+        return parts.mock.lastCall![0] as Map<string, { start: number; count: number }[]>;
+      };
+      /** 강조한 삼각형들의 Y 자리(mm, 20 단위로) */
+      const ys = (m: Map<string, { start: number; count: number }[]>): number[] => {
+        const out = new Set<number>();
+        for (const [id, l] of m) {
+          const g = a.doc!.scene.meshes.find((x) => x.id === id)!;
+          for (const { start, count } of l) for (let j = 3 * start; j < 3 * (start + count); j++) out.add(Math.round(((g.positions[3 * (g.indices ? g.indices[j]! : j) + 1]! + (g.origin?.[1] ?? 0)) * (a.doc!.scene.units === 'inch' ? 25.4 : 1)) / 100) * 100);
+        }
+        return [...out].sort((x, y) => x - y);
+      };
+      expect(ys(press(0))).toEqual([0, 100, 200, 300, 1000, 1100, 1200, 1300]);
+      const one = press(1);
+      expect(ys(one)).toEqual([500, 600]);
+      expect(a.doc!.selection).toBeNull();
+      const now = (): number => [...document.querySelectorAll('.plate-row')].findIndex((b) => b.hasAttribute('aria-current'));
+      expect(now()).toBe(1);
+      // 여러 줄에 걸친 그룹을 고르면 어느 줄인지 알 수 없어 표시하지 않고, 면을 고르면 그 면이 든 줄
+      a.applySelection({ kind: 'node', index: a.doc!.tree!.names.findIndex((_, k) => nodeDefinition(a.doc!.tree!, k) === '책장') }, false);
+      expect(now()).toBe(-1);
+      const [id, [run]] = [...one][0]! as [string, [{ start: number; count: number }]];
+      a.applySelection({ kind: 'face', item: a.doc!.scene.meshes.findIndex((m) => m.id === id), start: run.start, count: 1 }, false);
+      expect(now()).toBe(1);
+    } finally {
+      lit.mockRestore();
+      parts.mockRestore();
+    }
+    saved.length = 0;
+    btn('CSV 받기').click();
+    btn('DXF 저장').click();
+    const texts = await Promise.all(saved.map(async ([, b]) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(await b.arrayBuffer())));
+    expect(texts[0]!.split('\r\n').slice(0, 3)).toEqual([
+      '\ufeff"번호","이름","개수","길이","폭","두께","단위","재질","옆면 재질","태그","관통 구멍","홈 깊이","비고","옆면 구멍"',
+      '1,"모형에 바로 놓인 형상 / 책장",2,500,300,18,"mm","","","Layer0",0,"","","왼쪽 변 구멍 2개: 지름 8, 깊이 30, 앞면에서 9, 아래 끝에서 50 / 200 mm"',
+      '2,"책장",1,200,100,18,"mm","","","Layer0",0,"","",""',
+    ]);
+    expect(readDxf(texts[1]!).layers).toContain('SIDE_9');
+  });
+  it('옆면 구멍의 글: 변과 크기가 같은 것끼리, 짧은 변은 길이와 함께, 많으면 줄인다', () => {
+    const at = (o: Partial<PlateBore>): PlateBore => ({ side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30, ...o });
+    const n = (v: number): string => String(+v.toFixed(1));
+    const say = (l: PlateBore[]): string[] => boreTexts({ size: [500, 300, 18] }, l, n, 'mm').map(plainText);
+    expect(say([at({}), at({ at: 250.04 }), at({ side: 1, edge: 200, d: 5 }), at({ side: 2, edge: 500 }), at({ side: 3, edge: 500, depth: 300, through: true }), at({ side: 4, edge: 141.42 })])).toEqual([
+      '왼쪽 변 구멍 2개: 지름 8, 깊이 30, 앞면에서 9, 아래 끝에서 50, 250 mm',
+      '오른쪽 변(길이 200) 구멍 1개: 지름 5, 깊이 30, 앞면에서 9, 아래 끝에서 50 mm',
+      '위쪽 변 구멍 1개: 지름 8, 깊이 30, 앞면에서 9, 왼쪽 끝에서 50 mm',
+      '아래쪽 변 구멍 1개: 지름 8, 깊이 300(관통), 앞면에서 9, 왼쪽 끝에서 50 mm',
+      '비스듬한 변(길이 141.4) 구멍 1개: 지름 8, 깊이 30, 앞면에서 9, 왼쪽 끝에서 50 mm',
+    ]);
+    const many: PlateRow = { names: ['가'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [], bores: Array.from({ length: 8 }, (_, k) => at({ d: 5 + k })), side: true };
+    expect(plateDetails(many, DEFAULT_UNITS).map(plainText).slice(6)).toEqual(['왼쪽 변 구멍 1개: 지름 10, 깊이 30, 앞면에서 9, 아래 끝에서 50 mm', '옆면 구멍 2갈래 더', '그 밖에 옆면에 구멍이나 홈이 더 있음(윤곽에 없음)']);
+    expect(platesCsv({ rows: [many] }, DEFAULT_UNITS, 'de').split('\r\n')[1]!.match(/지름/g)).toHaveLength(8);
+  });
+});
+
+describe('564차 옆면 구멍의 글 — 네 언어', () => {
+  // 짧은 변의 길이와 관통은 틀 안에 끼우는 조각이라, 먼저 옮기지 않으면 다른 언어에서 한국어로 남는다
+  it.each([
+    ['en', 'Right edge (length 200), holes: 1 – diameter 8, depth 300 (through), 9 from front face, from bottom end: 50 mm'],
+    ['de', 'Rechte Kante (Länge 200), Bohrungen: 1 – Durchmesser 8, Tiefe 300 (durchgehend), 9 ab Vorderseite, ab unterem Ende: 50 mm'],
+    ['ja', '右の辺（長さ 200）の穴 1個: 直径 8、深さ 300（貫通）、表面から 9、下端から 50 mm'],
+    ['zh-CN', '右边（长 200）孔 1 个：直径 8，深 300（贯通），距正面 9，距下端 50 mm'],
+  ])('%s', async (code, first) => {
+    const was = location.pathname + location.search;
+    const root = document.body.appendChild(document.createElement('div'));
+    let dispose: (() => void) | undefined;
+    try {
+      history.replaceState(null, '', `/opencad-skp/${code}/`);
+      dispose = await installLocalization(root);
+      const bores: PlateBore[] = [0, 1, 2, 3, 4].flatMap((side) => [200, 300, 500].flatMap((edge) => [true, false].map((through) => ({ side, edge, at: 50, z: 9, d: 8, depth: 300, ...(through ? { through } : {}) }) as PlateBore)));
+      const said = boreTexts({ size: [500, 300, 18] }, bores, String, 'mm').map(mixText);
+      expect(said).toHaveLength(30);
+      expect(said.filter((x) => /[가-힣]/.test(x))).toEqual([]);
+      expect(said[6]).toBe(first);
+    } finally {
+      dispose?.();
+      root.remove();
+      history.replaceState(null, '', was);
+    }
   });
 });
 

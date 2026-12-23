@@ -144,14 +144,36 @@ export interface MeshScope {
   /** 563차: 판 부품 목록과 부품마다의 윤곽을 한 장에(DXF — convert/plates.ts) */
   plates?: PlateAsk;
 }
-/** 563차: label은 DXF의 부품 글 한 줄(「{0}개 · 두께 {1}」)을 화면 언어로 */
+/** 563차: label은 DXF의 부품 글 한 줄(「{0}개 · 두께 {1}」)을, 564차: loose는 그룹에 넣지 않은 부품의 이름을 화면 언어로 */
 export interface PlateAsk {
   label: string;
+  loose?: string;
   /** 원처럼 그려진 다각형을 원·호로 */
   guess: boolean;
 }
-/** 563차: 판이 아닌 까닭: 휜 면, 비스듬한 면(두께가 고르지 않음), 막대·덩어리, 속이 비었거나 꺾인 모양, 닫힌 입체가 아님, 떨어진 형상 여럿 */
-export type PlateWhy = 'curved' | 'sloped' | 'block' | 'hollow' | 'open' | 'many';
+/** 563차: 판이 아닌 까닭: 휜 면, 비스듬한 면(두께가 고르지 않음), 막대·덩어리, 속이 비었거나 꺾인 모양, 닫힌 입체가 아님 */
+export type PlateWhy = 'curved' | 'sloped' | 'block' | 'hollow' | 'open';
+/** 564차: 나무 노드의 일부인 부품(한 그룹 안의 떨어진 덩이, 그룹에 넣지 않은 것은 노드 -1). tris: 그물 차례·첫 삼각형·삼각형 수를 이어 적은 것 */
+export interface PlateBit {
+  node: number;
+  tris: Uint32Array;
+}
+/** 564차: 판 부품의 옆면 구멍 하나(mm). 어느 변인지는 긴 쪽을 가로로, 앞면이 보이게 놓은 윤곽(DXF)에서 본 쪽이다 */
+export interface PlateBore {
+  /** 왼쪽·오른쪽·위쪽·아래쪽·비스듬한 변 */
+  side: 0 | 1 | 2 | 3 | 4;
+  /** 그 변의 길이 */
+  edge: number;
+  /** 변의 끝에서 가운데까지(왼쪽·오른쪽 변은 아래 끝, 그 밖은 왼쪽 끝) */
+  at: number;
+  /** 앞면에서 가운데까지 */
+  z: number;
+  /** 지름과 깊이 */
+  d: number;
+  depth: number;
+  /** 맞은편 옆면까지 뚫렸다 */
+  through?: true;
+}
 /** 563차: 같은 판 부품 한 줄. 치수는 길이·폭·두께(mm) */
 export interface PlateRow {
   /** 부품들의 이름(많은 차례로 한 번씩) */
@@ -162,12 +184,15 @@ export interface PlateRow {
   mats: string[];
   edges: string[];
   tags: string[];
-  /** 나무 노드(모두) */
+  /** 통째로 부품인 나무 노드(모두)와, 노드의 일부인 부품 */
   nodes: number[];
+  bits?: PlateBit[];
   /** 관통 구멍 수와 홈·막힌 구멍의 깊이들(mm) */
   holes: number;
   depths: number[];
-  /** 옆면에 난 구멍·홈이 있다(윤곽에 없다) */
+  /** 564차: 곧은 옆면에서 안으로 난 둥근 구멍 */
+  bores?: PlateBore[];
+  /** 그 밖에 옆면에 난 구멍·홈이 있다(윤곽에 없다) */
   side?: boolean;
   /** 옆면이 비스듬하다(윤곽은 가장 바깥) */
   slope?: boolean;
@@ -176,9 +201,7 @@ export interface PlateRow {
 }
 export interface PlateList {
   rows: PlateRow[];
-  other: { why: PlateWhy; nodes: number[] }[];
-  /** 그룹에 넣지 않아 부품으로 나눌 수 없는 면의 수 */
-  loose: number;
+  other: { why: PlateWhy; count: number; nodes: number[]; bits?: PlateBit[] }[];
   rough: number;
   /** 원·호로 바꾼(고르지 않았으면 바꿀 수 있는) 다각형의 수 */
   guessed: number;

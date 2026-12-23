@@ -7,6 +7,8 @@ export interface DxfRing {
   /** 부호 없는 넓이 */
   area: number;
   closed: boolean;
+  /** 564차: LWPOLYLINE의 꼭짓점 */
+  pts?: P2[];
 }
 export interface DxfFile {
   header: Map<string, string>;
@@ -65,7 +67,7 @@ export function readDxf(text: string): DxfFile {
       p.forEach(see);
       const closed = at(70) === 1;
       if (!closed) out.open.push(p);
-      out.rings.push({ layer, types: type, closed, area: closed ? Math.abs(p.reduce((n, q, i) => n + q[0] * p[(i + 1) % p.length]![1] - q[1] * p[(i + 1) % p.length]![0], 0)) / 2 : 0 });
+      out.rings.push({ layer, types: type, closed, pts: p, area: closed ? Math.abs(p.reduce((n, q, i) => n + q[0] * p[(i + 1) % p.length]![1] - q[1] * p[(i + 1) % p.length]![0], 0)) / 2 : 0 });
       continue;
     }
     const [c, r]: [P2, number] = [[at(10), at(20)], at(40)];

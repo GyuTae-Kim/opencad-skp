@@ -54,6 +54,12 @@ const RAW: Record<string, string> = {
   'platesview.ts list(r.tags)': FILE_TEXT,
   "platesview.ts r.depths.map(n).join(', ')": '수 도우미 — fmtNum을 감싼 길이(plateDetails n)',
   'platesview.ts w': '수 도우미 — fmtNum으로 적은 크기(saveDxf)',
+  // 564차 옆면 구멍: 부르는 쪽이 준 n(세부는 fmtNum, CSV는 다른 칸과 같은 num)으로 적은 길이
+  'platesview.ts n(edge)': '수 도우미 — 받은 n으로 적은 변의 길이(boreTexts)',
+  'platesview.ts n(d)': '수 도우미 — 받은 n으로 적은 지름(boreTexts)',
+  'platesview.ts deep': '수 도우미 — 받은 n으로 적은 깊이(boreTexts)',
+  'platesview.ts n(z)': '수 도우미 — 받은 n으로 적은 앞면에서의 거리(boreTexts)',
+  'platesview.ts at': '수 도우미 — 받은 n으로 적은 자리들(boreTexts)',
   // 562차: 주석·장면의 이름과 세부, 저장한 윤곽의 크기
   'compareview.ts name': FILE_TEXT,
   "compareview.ts r.value.map((v) => `${n(v)} ${unit}`).join(' → ')": '수 도우미 — fmtNum을 감싼 길이 둘(rowDetails n)',

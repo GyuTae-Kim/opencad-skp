@@ -1,13 +1,39 @@
 /** 561차: 앞 판과 견주기 결과의 형과 상수(셈은 compare.ts — 화면 조각이 해석기를 함께 받지 않게 따로 둔다) */
 
 /** 달라진 것(비트) */
-export const CMP = { ADDED: 1, REMOVED: 2, SHAPE: 4, SIZE: 8, MOVED: 16, MATERIAL: 32, TAG: 64, NAME: 128, HIDDEN: 256, TEXT: 512, VIEW: 1024, SHOW: 2048 } as const;
+export const CMP = { ADDED: 1, REMOVED: 2, SHAPE: 4, SIZE: 8, MOVED: 16, MATERIAL: 32, TAG: 64, NAME: 128, HIDDEN: 256, TEXT: 512, VIEW: 1024, SHOW: 2048, FONT: 4096, COLOR: 8192, SHADOW: 16384, AXES: 32768, CUT: 65536, STYLE: 131072 } as const;
+
+/** 564차: 견주지 못한 것을 세는 갈래(한쪽 파일에서 값을 읽지 못한 것) */
+export const BLIND = ['font', 'color', 'shadow', 'axes', 'cut', 'style'] as const;
+export type CmpBlind = Partial<Record<(typeof BLIND)[number], number>>;
+
+export interface CmpFont {
+  face: string;
+  bold: boolean;
+  italic: boolean;
+  /** 화면 글의 크기(pt)나 모형 크기 글의 높이(mm) */
+  size?: number;
+  height?: number;
+}
+
+/**
+ * 564차: 장면·모형 스타일에서 바뀐 값 하나 — [무엇, 앞 판, 지금]. 색은 '#rrggbb', 길이는 mm, 없음·끔은 null.
+ * keep*은 장면이 그 설정을 기억하는지, light는 [밝음, 어둠], place는 [위도, 경도], fogRange는 [시작, 끝](음수 = 자동)
+ */
+export type CmpLookKey =
+  | 'keepShadow' | 'shadow' | 'sun' | 'time' | 'light' | 'onFaces' | 'onGround' | 'place' | 'tz' | 'north'
+  | 'keepAxes' | 'origin' | 'turn'
+  | 'keepCut' | 'cut'
+  | 'keepStyle' | 'style' | 'faceStyle' | 'xray' | 'edges' | 'profiles' | 'profileWidth' | 'backEdges' | 'edgeColor' | 'edgeColorMode' | 'background' | 'sky' | 'ground' | 'front' | 'back'
+  | 'hiddenGeometry' | 'hiddenObjects' | 'axes' | 'texts' | 'dimensions' | 'guides' | 'sectionPlanes' | 'sectionCuts' | 'sectionFill' | 'colorByTag' | 'fog' | 'fogColor' | 'fogRange';
+export type CmpLookValue = boolean | number | string | null | number[] | string[];
+export type CmpLook = [key: CmpLookKey, was: CmpLookValue, now: CmpLookValue];
 
 export interface CmpRow {
   /** 달라진 것(CMP 비트). whole은 0일 수 있다 */
   what: number;
-  /** loose 그룹 밖 형상 · whole 모형 전체 · mat 재질 자체 · tags·mats 이름만 바뀐 태그·재질 · 562차: text 글 · dim 치수 · section 단면 평면 · guide 안내선 · scene 장면 */
-  kind: 'group' | 'component' | 'image' | 'loose' | 'whole' | 'mat' | 'tags' | 'mats' | 'text' | 'dim' | 'section' | 'guide' | 'scene';
+  /** loose 그룹 밖 형상 · whole 모형 전체 · mat 재질 자체 · tags·mats 이름만 바뀐 태그·재질 · 562차: text 글 · dim 치수 · section 단면 평면 · guide 안내선 · scene 장면 · 564차: style 모형 스타일 */
+  kind: 'group' | 'component' | 'image' | 'loose' | 'whole' | 'mat' | 'tags' | 'mats' | 'text' | 'dim' | 'section' | 'guide' | 'scene' | 'style';
   /** 인스턴스 이름(없으면 '')과 정의 이름. 글·치수는 적힌 글(치수가 잰 값을 보이면 ''), 단면·장면은 이름 */
   name: string;
   def: string;
@@ -33,7 +59,7 @@ export interface CmpRow {
   tagged?: number;
   rename?: [string, string];
   hidden?: [boolean, boolean];
-  /** 재질 자체(kind mat): 색(#rrggbb)·불투명도(0~1)·무늬(그림 이름과 크기 mm) 앞뒤 */
+  /** 재질 자체(kind mat): 색(#rrggbb)·불투명도(0~1)·무늬(그림 이름과 크기 mm) 앞뒤. 564차: 글·치수의 색도 color에 */
   color?: [string, string];
   alpha?: [number, number];
   tex?: [string, string];
@@ -44,6 +70,11 @@ export interface CmpRow {
   /** 장면에서 새로 보이는 태그와 새로 숨는 태그 */
   seen?: string[];
   unseen?: string[];
+  /** 564차: 글·치수의 글꼴 앞뒤와, 글꼴·색만 똑같이 바뀌어 한 줄로 묶은 글·치수의 수 */
+  font?: [CmpFont, CmpFont];
+  count?: number;
+  /** 564차: 장면의 그림자·그리기 축·켜진 단면·스타일, 모형의 스타일에서 바뀐 값 */
+  looks?: CmpLook[];
   /** 지금 문서의 나무 노드(없으면 빈 목록) */
   nodes: number[];
   /** 차지하는 상자(지금 문서의 장면 좌표) */
@@ -52,9 +83,9 @@ export interface CmpRow {
   off?: boolean;
 }
 
-/** 562차: 줄의 갈래 — 형상(그룹·컴포넌트·재질·태그)·주석(글·치수·단면·안내선)·장면. 따로 끌 수 있다 */
+/** 562차: 줄의 갈래 — 형상(그룹·컴포넌트·재질·태그)·주석(글·치수·단면·안내선)·장면(과 모형 스타일). 따로 끌 수 있다 */
 export type CmpPart = 'shape' | 'note' | 'scene';
-export const partOf = (r: Pick<CmpRow, 'kind'>): CmpPart => (r.kind === 'scene' ? 'scene' : ['text', 'dim', 'section', 'guide'].includes(r.kind) ? 'note' : 'shape');
+export const partOf = (r: Pick<CmpRow, 'kind'>): CmpPart => (r.kind === 'scene' || r.kind === 'style' ? 'scene' : ['text', 'dim', 'section', 'guide'].includes(r.kind) ? 'note' : 'shape');
 
 /** 덧그림 갈래: 더해짐 · 빠짐 · 바뀜(지금 자리) · 바뀜(앞 자리 — 선만) · 숨겨 둔 것(선만, 고를 때만 쓴다) */
 export const LAYERS = ['add', 'rem', 'chg', 'old', 'off'] as const;
@@ -87,4 +118,6 @@ export interface CmpResult {
   hide: number[];
   /** 한쪽 파일을 일부만 읽었다 */
   damaged?: boolean;
+  /** 564차: 한쪽에서 값을 읽지 못해 견주지 못한 수(달라진 것으로 세지 않는다) */
+  blind?: CmpBlind;
 }

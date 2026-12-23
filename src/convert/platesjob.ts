@@ -16,7 +16,7 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
   const { notice, warnings } = meshNotes(scene, name, scope);
   const said = { ...out, ...(notice ? { notice } : {}), ...(warnings ? { warnings } : {}) };
   if (!r.list.rows.length) return said;
-  const { loops, texts, size } = plateSheet(r, mmPerSceneUnit(scene.units), scope.plates!.label);
+  const { loops, texts, size } = plateSheet(r, mmPerSceneUnit(scene.units), scope.plates!.label, scope.plates!.loose);
   r.list.size = size;
   return { ...said, data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
 }
