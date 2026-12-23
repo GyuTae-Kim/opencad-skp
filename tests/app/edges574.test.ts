@@ -108,6 +108,8 @@ describe('574차 옆면 재질의 변 — 글과 CSV', () => {
     expect(cells(new Set(['White', 'Black'])).map((l) => [l[0], ...l.slice(2)])).toEqual([['비고', '엣지 길이(1개)', '엣지 길이(모두)'], ['', '2800', '8400'], ['', '0', '0'], ['', '0', '0'], ['부품이 아님', '', '7200'], ['부품이 아님', '', '1200']]);
     const sums = all(new Set(['White', 'Black']));
     expect(sums.slice(-2).map((l) => l.slice(0, 9).join())).toEqual([',엣지 길이의 합,,,,,mm,,White', ',엣지 길이의 합,,,,,mm,,Black']);
+    // 안쪽 구멍의 둘레는 합에 넣지 않으므로 합계 줄에도 따로 적는다
+    expect(sums.slice(-2).map((l) => l[13])).toEqual(['안쪽 구멍 둘레 600 mm', '']);
     // 칸의 수는 줄마다 같다
     expect(new Set(sums.map((l) => l.length))).toEqual(new Set([16]));
   });

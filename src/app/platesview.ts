@@ -34,7 +34,7 @@ import type { Overlay } from './overlay';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import { creases } from './plateglow';
-import { boreTexts, carveTexts, names, rimsShown, rimTexts, slotTexts } from './platetext';
+import { boreTexts, carveTexts, names, rimSaid, rimsShown, rimTexts, slotTexts } from './platetext';
 import type { MeshScope, PlateList, PlateLoop, PlateRow, PlateWhy } from './protocol';
 import { normalizeRanges, subtractRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
@@ -115,7 +115,7 @@ export function plateDetails(r: PlateRow, u: UnitsDisplay, edging = NONE): Mixed
 }
 
 /** 판 부품 CSV(partscsv.ts와 같은 꼴 — BOM·CRLF·수식 막기·독일어는 `;`). 번호는 DXF의 글과 같다. 564차: 옆면 구멍 칸과 옆면 홈 칸(566차), 넓은 면 가공 칸(573차)은 그런 부품이 있을 때만 끝에 더한다.
- * 574차: 옆면 재질의 변도 그렇다. 엣지로 고른 재질(edging)이 있으면 부품 하나의 길이와 개수를 곱한 길이의 칸, 끝에 재질마다의 합 */
+ * 574차: 옆면 재질의 변도 그렇다. 엣지로 고른 재질(edging)이 있으면 부품 하나의 길이와 개수를 곱한 길이의 칸, 끝에 재질마다의 합. 안쪽 구멍의 둘레는 길이에 넣지 않으므로 그 줄의 변 칸에 따로 적는다 */
 export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: string, edging = NONE): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
@@ -128,8 +128,13 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
   const rimmed = l.rows.some((r) => rimsShown(r, edging).length);
   /** 엣지로 고른 것의 길이 */
   const taped = (r: PlateRow, all: boolean): number => (r.rims ?? []).reduce((v, x) => v + (edging.has(x.mat) ? (all ? x.all : x.len) : 0), 0);
-  const sums = new Map<string, number>();
-  for (const r of l.rows) for (const { mat, all } of r.rims ?? []) if (edging.has(mat)) sums.set(mat, (sums.get(mat) ?? 0) + all);
+  /** 엣지로 고른 재질마다의 길이의 합과, 그 합에 넣지 않은 안쪽 구멍 둘레의 합 */
+  const sums = new Map<string, { all: number; inner: number }>();
+  for (const r of l.rows)
+    for (const { mat, all, inner = 0 } of r.rims ?? []) {
+      const had = sums.get(mat);
+      if (edging.has(mat)) sums.set(mat, { all: (had?.all ?? 0) + all, inner: (had?.inner ?? 0) + inner * r.count });
+    }
   const head = [...(bored ? ['옆면 구멍'] : []), ...(slotted ? ['옆면 홈'] : []), ...(carved ? ['넓은 면 가공'] : []), ...(rimmed ? ['옆면 재질의 변'] : [])];
   return table(
     ['번호', '이름', '개수', '길이', '폭', '두께', '단위', '재질', '옆면 재질', '태그', '관통 구멍', '홈 깊이', '비고', ...head, ...(sums.size ? ['엣지 길이(1개)', '엣지 길이(모두)'] : [])],
@@ -150,7 +155,7 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
       ...(carved ? [text(carveTexts(r.carves ?? [], len, unit).map(mixText).join(' · '))] : []),
       ...(rimmed ? [text(rimTexts(r, edging, len, unit).map(mixText).join(' · '))] : []),
       ...(sums.size ? [len(taped(r, false)), len(taped(r, true))] : []),
-    ]), ...[...sums].map(([mat, all]) => ['', text(uiText('엣지 길이의 합')), '', '', '', '', text(unit), '', list([mat]), '', '', '', text(uiText('부품이 아님')), ...head.map(() => ''), '', len(all)])],
+    ]), ...[...sums].map(([mat, { all, inner }]) => ['', text(uiText('엣지 길이의 합')), '', '', '', '', text(unit), '', list([mat]), '', '', '', text(uiText('부품이 아님')), ...head.slice(1).map(() => ''), inner ? text(mixText([...rimSaid({ len: 0, spans: [], inner }, len), ` ${unit}`])) : '', '', len(all)])],
     comma,
   );
 }
