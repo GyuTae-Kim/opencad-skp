@@ -3995,7 +3995,7 @@ export class SkpViewerApp implements PanelHost {
       (m) => {
         this.loadDone('판 부품 목록');
         if (this.doc !== d || d.plates) return;
-        d.plates = new m.PlatesView({ viewer: () => this.viewer, doc: () => this.doc, select: (sel) => this.applySelection(sel, false), show, notify: (kind, title, text) => this.showNotice(kind, title, text, kind === 'info'), track: trackExport }, d);
+        d.plates = new m.PlatesView({ viewer: () => this.viewer, overlay: () => this.overlay, doc: () => this.doc, select: (sel) => this.applySelection(sel, false), show, notify: (kind, title, text) => this.showNotice(kind, title, text, kind === 'info'), track: trackExport }, d);
         void d.plates.start();
       },
       (e: unknown) => this.loadFailed('판 부품 목록', () => this.plates(), e),

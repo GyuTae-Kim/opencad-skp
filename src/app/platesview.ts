@@ -8,6 +8,8 @@
  * - 570차: 서로 이어진 홈과 구멍(단이 진 홈, 모퉁이를 돌아 이어진 홈 등)은 저마다 옆면에서 잰 크기로 나눠 적고 「이어짐」을 붙인다. 이어진 것이 없으면 글이 전과 같다
  * - 568차: 속이 막힌 빈 데의 벽은 부품으로 세지 않고 「판이 아니어서 넣지 않은 것」에 따로 센다. 그런 판은 바깥 치수의 판 하나이고 세부와 CSV의 비고에 빈 데가 있다고 적는다
  * - 565차: 「원판에 앉히기」는 찾은 부품을 원판에 앉힌 재단 배치를 보인다(nestview.ts). 쓰지 않으면 목록·DXF·CSV가 전과 같다
+ * - 571차: 맞닿는 판과 구멍 맞춤(joinview.ts)은 부품 목록 뒤에. 붙은 판도 옆면 구멍도 없으면 전과 같다
+ * - 571차: 「이름표 인쇄」(labelview.ts)는 부품마다의 이름표를 용지에 맞춰 인쇄한다
  * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
 import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
@@ -20,8 +22,11 @@ import { exportScope, scopeEmpty } from './exportparts';
 import { fileText as F, isAppName, joinMixed, mix, nameText, type Mixed } from './filetext';
 import { fmtCount, fmtNum, formatBytes } from './format';
 import { errorParts, mixNodes, mixText, uiText } from './i18n';
+import { JoinsView } from './joinview';
+import { LabelView } from './labelview';
 import { moreBtn } from './more';
 import { NestView } from './nestview';
+import type { Overlay } from './overlay';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import type { MeshScope, PlateBore, PlateList, PlateRow, PlateSlot, PlateWhy } from './protocol';
@@ -31,6 +36,7 @@ import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 /** 앱이 넘기는 몫 */
 export interface PlatesHost {
   viewer(): Viewer3d | null;
+  overlay(): Overlay | null;
   doc(): SkpDoc | null;
   select(sel: Selection | null): void;
   /** 탭을 다시 그린다. open이면 패널을 열어 그 탭으로 */
@@ -215,23 +221,30 @@ export class PlatesView {
   /** 노드 → 줄(여러 줄에 걸친 노드는 -1) */
   private rowOf = new Map<number, number>();
   private readonly nest: NestView;
+  private readonly joins: JoinsView;
   private nesting = false;
+  private readonly labels: LabelView;
+  private labeling = false;
 
   constructor(
     private readonly host: PlatesHost,
     private readonly d: SkpDoc,
   ) {
     this.nest = new NestView(host, d);
+    this.joins = new JoinsView(host, d);
+    this.labels = new LabelView(d, (row) => this.nest.free(row));
   }
 
   /** 찾는다. again: 범위는 그대로 */
   async start(again = false): Promise<void> {
     const { d, host } = this;
     this.halt();
-    if (this.at >= 0) host.select(null);
+    if (this.at >= 0 || this.joins.at >= 0) host.select(null);
     this.at = -1;
     this.file = this.list = this.failed = null;
     this.nest.set(null);
+    this.joins.set(null);
+    this.labels.set(null);
     this.said = [];
     this.shown = ROWS;
     this.rowOf.clear();
@@ -266,6 +279,8 @@ export class PlatesView {
         this.list = file.plates;
         this.file = file;
         this.nest.set(this.list, file.shapes);
+        this.joins.set(this.list);
+        this.labels.set(this.list, file.shapes);
         this.lines().forEach((l, i) => {
           // 568차: 빈 데의 벽은 그 판의 일부라, 그 그룹을 고르면 판의 줄을 표시한다
           if ('why' in l && l.why === 'void') return;
@@ -291,13 +306,15 @@ export class PlatesView {
   drop(): void {
     this.halt();
     this.nest.set(null);
+    this.joins.set(null);
+    this.labels.set(null);
     this.at = -1;
     this.list = this.file = null;
   }
 
   stop(): void {
     const { d, host } = this;
-    const lit = this.at >= 0;
+    const lit = this.at >= 0 || this.joins.at >= 0;
     this.drop();
     delete d.plates;
     if (d.panelTab === 'plates') d.panelTab = 'info';
@@ -326,13 +343,14 @@ export class PlatesView {
     if (!this.list) return;
     if (!this.going && (!sel || sel !== this.sel)) {
       if (sel !== d.selection) return;
+      this.joins.clear();
       this.at = this.find(sel);
       this.sel = sel;
       this.mark();
       return;
     }
     const v = this.host.viewer();
-    const { nodes = [], bits } = this.lines()[this.at] ?? {};
+    const { nodes = [], bits } = this.joins.at < 0 ? (this.lines()[this.at] ?? {}) : this.joins.parts(this.joins.at);
     if (!v || (nodes.length < 2 && !bits)) return;
     const ids = litIds(d, nodes);
     v.highlight(ids.length ? ids : null);
@@ -351,8 +369,17 @@ export class PlatesView {
   }
 
   private go(k: number): void {
-    const { nodes, bits } = this.lines()[k]!;
+    this.joins.clear();
     this.at = k;
+    this.light(this.lines()[k]!);
+  }
+  /** 571차: 붙는 자리의 줄 */
+  private goJoin(k: number): void {
+    this.at = -1;
+    this.joins.show(k);
+    this.light(this.joins.parts(k));
+  }
+  private light({ nodes, bits }: Pick<PlateRow, 'nodes' | 'bits'>): void {
     this.sel = nodes.length === 1 && !bits ? nodeSelection(this.d, nodes[0]!) : null;
     this.going = true;
     this.host.select(this.sel);
@@ -403,6 +430,8 @@ export class PlatesView {
     const { notice, warnings = [] } = this.file ?? {};
     const nest = list?.rows.length ? btn('원판에 앉히기', () => this.toggleNest(), 'plate-nest') : null;
     nest?.setAttribute('aria-expanded', String(this.nesting));
+    const tags = nest && btn('이름표 인쇄', () => this.toggleLabels(), 'plate-labels');
+    tags?.setAttribute('aria-expanded', String(this.labeling));
     body.append(
       section(
         '판 부품',
@@ -426,6 +455,7 @@ export class PlatesView {
           list?.rows.length ? btn('DXF 저장', () => this.saveDxf(), 'plate-dxf') : null,
           list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null,
           nest,
+          tags,
           busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'),
           btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off'),
         ),
@@ -434,7 +464,9 @@ export class PlatesView {
     );
     this.say();
     if (nest && this.nesting) this.nest.render(body);
+    if (tags && this.labeling) this.labels.render(body);
     if (list) this.renderRows(body, list);
+    this.joins.render(body, (k) => this.goJoin(k));
     if (!busy)
       body.append(
         section(
@@ -455,6 +487,13 @@ export class PlatesView {
     if (!this.nesting) this.nest.stop();
     this.host.show();
     if (this.nesting) this.body?.querySelector<HTMLElement>('.nest-input')?.focus();
+  }
+
+  /** 571차: 이름표 묶음을 펴고 접는다 */
+  private toggleLabels(): void {
+    this.labeling = !this.labeling;
+    this.host.show();
+    if (this.labeling) this.body?.querySelector<HTMLElement>('.label-form .nest-input')?.focus();
   }
 
   private pick(on: boolean): void {

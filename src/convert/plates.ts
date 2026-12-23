@@ -43,6 +43,8 @@ const SAME_MM = 0.1;
 const WIDE = 1.5;
 const THICK_MM = 100;
 const THICK_WIDE = 5;
+/** 571차: 붙는 자리의 가장 좁은 폭(mm) — 이보다 좁으면 모서리만 스친 것이다 */
+export const PAD_MM = 1;
 /** 비스듬한 옆면이 옆으로 나갈 수 있는 거리(두께의 배) */
 const SLOPE = 1.2;
 
@@ -55,7 +57,7 @@ interface Mark {
   up: -1 | 0 | 1;
   weak: boolean;
 }
-interface Plate {
+export interface Plate {
   node: number;
   /** 노드의 일부이면(564차) 그 면들 */
   own?: readonly number[];
@@ -85,6 +87,26 @@ interface Plate {
   tilt: boolean;
   /** 속이 막힌 빈 데(568차) */
   cavity: boolean;
+  /** 571차(mates.ts): 모형에 놓인 자세, rings 끝의 홈·막힌 구멍마다 바닥의 높이와 보는 쪽, 읽지 못한 구멍·홈의 점, 붙을 수 있는 평평한 면, 한 점으로 본 거리 */
+  pose: Pose;
+  cuts: { z: number; up: 1 | -1 }[];
+  dark: V3[];
+  pads: Pad[];
+  tol: number;
+}
+/** 571차: 판의 좌표(윤곽의 가로·세로, 아래 겉면에서의 높이)와 장면 좌표를 오가는 자세. 점 o가 (at)에 놓인다 */
+export interface Pose {
+  u: V3;
+  v: V3;
+  n: V3;
+  o: V3;
+  at: V3;
+}
+/** 571차: 붙을 수 있는 평평한 면 하나(선으로 나눠 그린 것은 한 면). n: 바깥을 보는 쪽, c: 가운데, edges: 둘레의 변(두 끝의 장면 좌표 여섯 수씩) */
+export interface Pad {
+  n: V3;
+  c: V3;
+  edges: Float64Array;
 }
 /** 568차: 속이 막힌 빈 데의 벽 하나 */
 interface Cavity {
@@ -108,7 +130,7 @@ function bandsOf(loops: readonly (readonly P2[])[]): (lo: number, hi?: number) =
 /** 점에서 오른쪽으로 그은 줄이 변을 지나나 */
 const passes = ([a, b]: Edge2, p: P2): boolean => a[1] > p[1] !== b[1] > p[1] && p[0] < a[0] + ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]);
 /** 고리들로 두른 자리에 점이 드나 */
-function insideOf(loops: readonly (readonly P2[])[]): (p: P2, slack?: number) => boolean {
+export function insideOf(loops: readonly (readonly P2[])[]): (p: P2, slack?: number) => boolean {
   const near = bandsOf(loops);
   return (p, slack = 0) => {
     let on = false;
@@ -323,7 +345,39 @@ class Board {
       else if (!best || r.size[2] < best.size[2]) best = r;
     }
     // 가장 넓은 면 쪽으로는 판이 아니고 옆에서 봐야만 고른 것(쐐기·앵글): 넓은 쪽에서 본 까닭을 말한다
-    return best && !(why && best.size[2] > best.size[1]) ? best : (why ?? 'open');
+    return best && !(why && best.size[2] > best.size[1]) ? { ...best, pads: this.pads(net, list, sign) } : (why ?? 'open');
+  }
+
+  /** 571차: 붙을 수 있는 평평한 면들. 폭이 PAD_MM보다 좁은 것(둥근 구멍의 벽 토막 등)은 뺀다 */
+  private pads(net: Net, list: readonly number[], sign: ReadonlyMap<number, number>): Pad[] {
+    const { faces, mm } = this;
+    const sheet = sheetsOf(faces, net, sign, this.tols.flatTol);
+    const done = new Set<number>();
+    const out: Pad[] = [];
+    for (const f of list) {
+      if (done.has(f)) continue;
+      const own = new Set(sheet(f));
+      const edges: number[] = [];
+      const c: V3 = [0, 0, 0];
+      let [area, around, first] = [0, 0, f];
+      for (const g of own) {
+        done.add(g);
+        area += faces.area[g]!;
+        if (faces.area[g]! > faces.area[first]!) first = g;
+        for (let k = 0; k < 3; k++) c[k]! += faces.area[g]! * faces.c[g]![k]!;
+        eachEdge(net, g, (i, j, _key, h) => {
+          if (own.has(h)) return;
+          const [a, b] = [net.weld.p[i]!, net.weld.p[j]!];
+          edges.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+          around += Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        });
+      }
+      // 네모라면 넓이 ÷ 둘레의 절반은 폭보다 조금 작다
+      if ((2 * area) / around < (0.9 * PAD_MM) / mm) continue;
+      const s = sign.get(first)!;
+      out.push({ n: faces.n[first]!.map((v) => s * v) as V3, c: c.map((v) => v / area) as V3, edges: Float64Array.from(edges) });
+    }
+    return out;
   }
 
   /** 두께가 n 방향인 판으로 본다 */
@@ -634,6 +688,10 @@ class Board {
     /** 그쪽에서 깎을 넓이 */
     const dugOut = (s: Skin): number => [...s.floor, ...s.bevel.filter(cave)].reduce((n, f) => n + amount(s, f), 0);
     const { c, spin } = weigh(turned.slice(0, outer.length));
+    const local = (p: V3): V3 => [...place(frame.flat(p)), height(p)];
+    const at0 = local(frame.o);
+    const axes = [0, 1, 2].map((k) => local(frame.o.map((v, i) => v + (i === k ? 1 : 0)) as V3).map((v, i) => v - at0[i]!));
+    const axis = (i: number): V3 => axes.map((a) => a[i]!) as V3;
     for (const m of marks) m.p = [m.p[0] - c[0], m.p[1] - c[1]];
     const away = turned.filter((r) => r.layer !== 'OUTLINE').map((r) => gap(middle(r), c));
     for (const x of bores) away.push(gap(x.a, c));
@@ -662,6 +720,11 @@ class Board {
         slope: edge.size > 0,
         tilt: loose.some((f) => !edge.has(f) && !stray.has(f)),
         cavity: voids.length > 0,
+        pose: { u: axis(0), v: axis(1), n: axis(2), o: frame.o, at: at0 },
+        cuts: pockets.map((p) => ({ z: p.z, up: p.up })),
+        dark: [...odd, ...stray].flatMap((f) => net.rim.get(f)!.map((v) => net.weld.p[v]!)),
+        pads: [],
+        tol,
       },
     };
   }
@@ -968,7 +1031,7 @@ function turnOf(from: readonly Ring[], to: readonly Ring[]): (p: P2) => P2 {
 }
 
 /** 조각을 따라가는 점(호는 잘게) */
-const walk = ({ parts }: Ring): P2[] =>
+export const walk = ({ parts }: Ring): P2[] =>
   parts.flatMap(({ a, round: k }): P2[] => {
     if (!k) return [a];
     const n = Math.max(2, Math.ceil(Math.abs(k.sweep) / 0.1));
@@ -1168,6 +1231,8 @@ export interface PlateSheet {
   rings: Ring[][];
   bores: Bore[][];
   slots: Slot[][];
+  /** 571차: 줄마다 놓인 판 하나하나 — 줄의 nodes 다음에 bits의 차례 */
+  pieces: Plate[][];
 }
 
 /** 범위(scope)의 판 부품. 그룹이 너무 많아 나무가 없거나 구간을 버렸으면 null. 그룹이 하나도 없어 나무가 없는 것은 모두 그룹에 넣지 않은 면이다 */
@@ -1274,13 +1339,18 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
     const bits = l.flatMap((x) => (x.own ? [bitOf(faces, x.node, x.own)] : []));
     return { nodes: l.flatMap((x) => (x.own ? [] : [x.node])), ...(bits.length ? { bits } : {}) };
   };
-  const rows = groups.map(({ rep, all }, me): { row: PlateRow; rep: Plate; me: number } => {
+  const rows = groups.map(({ rep, all: found }, me): { row: PlateRow; rep: Plate; me: number; all: Plate[] } => {
     const face = mats(`${rep.mats[0]},${rep.mats[1]}`);
+    const all = [...found.filter((p) => !p.own), ...found.filter((p) => p.own)];
+    const called = all.map((p) => nameOf(t, p.node));
+    const names = tally(called);
     return {
       rep,
       me,
+      all,
       row: {
-        names: tally(all.map((p) => nameOf(t, p.node))),
+        names,
+        ...(names.length > 1 ? { who: called.map((s) => names.indexOf(s)) } : {}),
         count: all.length,
         size: rep.size.map((x) => Number((x * mm).toFixed(3))) as V3,
         mats: face,
@@ -1306,6 +1376,7 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
     rings: rows.map((r) => r.rep.rings),
     bores: rows.map((r) => r.rep.bores),
     slots: rows.map((r) => r.rep.slots),
+    pieces: rows.map((r) => r.all),
     list: {
       rows: rows.map((r) => r.row),
       other: [...other].sort((a, b) => b[1].length - a[1].length).map(([why, l]) => ({ why, count: l.length, ...places(l) })),

@@ -204,6 +204,8 @@ export interface PlateSlot {
 export interface PlateRow {
   /** 부품들의 이름(많은 차례로 한 번씩) */
   names: string[];
+  /** 571차: 이름이 여럿이면 판마다(nodes 다음 bits의 차례) names의 몇째인지 */
+  who?: number[];
   count: number;
   size: [length: number, width: number, thick: number];
   /** 넓은 두 면의 재질과, 거기에 없는 옆면 재질(재질 없음은 빼고) */
@@ -232,8 +234,53 @@ export interface PlateRow {
   /** 거울로만 맞는 줄(0부터) */
   twin?: number;
 }
+/** 571차: 모형에 놓인 판 하나: 몇째 줄의 몇째 것(0부터, 줄의 nodes 다음에 bits의 차례) */
+export type PlatePiece = [row: number, nth: number];
+/** 571차: 붙는 자리에 난 구멍(mm). len이 있으면 끝이 둥근 홈(도미노 등)이고 끝에서 끝까지의 길이, d는 지름이나 홈의 폭 */
+export interface PlateMouth {
+  d: number;
+  len?: number;
+  depth: number;
+  through?: true;
+}
+/**
+ * 571차: 붙는 자리의 구멍 한 쌍(짝이 없으면 하나). fit: 자리와 크기가 같음, screw: 자리가 같고 한쪽은 뚫린 구멍, 다른 쪽은 그보다 가는 막힌 구멍(나사 자리), size: 자리는 같고 크기가 다름,
+ * off: 자리가 어긋남(by — 붙는 네모의 긴 쪽과 짧은 쪽으로 얼마나), only: 한쪽에만 있음. p: 장면 좌표
+ */
+export interface PlatePair {
+  what: 'fit' | 'screw' | 'size' | 'off' | 'only';
+  a?: PlateMouth;
+  b?: PlateMouth;
+  by?: [long: number, short: number];
+  p: [number, number, number];
+}
+/** 571차: 붙은 두 판. edge: a의 옆면이 b의 넓은 면에, ends: 옆면끼리, faces: 넓은 면끼리, groove: a가 b의 홈이나 구멍에 끼움, bevel: 비스듬한 면으로 */
+export interface PlateJoin {
+  kind: 'edge' | 'ends' | 'faces' | 'groove' | 'bevel';
+  a: PlatePiece;
+  b: PlatePiece;
+  /** 붙는 자리를 감싸는 네모(mm)와, 그 두 쪽이 나란한 모형의 축(없으면 '') */
+  size: [long: number, short: number];
+  axes: [string, string];
+  /** 네모의 네 모퉁이(장면 좌표) */
+  at: number[];
+  /** 맞닿지 않고 떨어진 거리, 파고든 깊이 */
+  gap?: number;
+  bite?: number;
+  pairs: PlatePair[];
+  /** 읽지 못한 구멍이나 홈이 붙는 자리에 있다 */
+  dim?: true;
+}
+/** 571차: 입구에 붙은 판이 없는 옆면 구멍들(판 하나마다) */
+export interface PlateLone {
+  a: PlatePiece;
+  holes: (PlateMouth & { p: [number, number, number] })[];
+}
 export interface PlateList {
   rows: PlateRow[];
+  /** 571차: 붙은 판과, 입구에 붙은 판이 없는 옆면 구멍(없으면 없다 — convert/mates.ts) */
+  joins?: PlateJoin[];
+  lone?: PlateLone[];
   other: { why: PlateWhy; count: number; nodes: number[]; bits?: PlateBit[] }[];
   rough: number;
   /** 원·호로 바꾼(고르지 않았으면 바꿀 수 있는) 다각형의 수 */

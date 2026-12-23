@@ -103,6 +103,9 @@ const FIELD: Record<number, Row> = {
   33: { what: '재단 배치 묶음의 90° 돌리기', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const turn = h\('select', \{ class: 'nest-input', / },
   // 568차: 부품마다 90° 돌리기 — label이 보이는 번호·이름·크기와 칸을 감싼다
   34: { what: '재단 배치 부품의 90° 돌리기', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const pick = h\('select', \{ class: 'nest-input', / },
+  // 571차: 이름표 인쇄
+  35: { what: '이름표 인쇄 비울 칸·칸 수·너비·높이·사이', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름 끝의 단위(mm·in)와 칸 안 처음 값', code: /^\s*const input = h\('input', \{ type: 'text', class: 'nest-input', 'data-label': f, / },
+  36: { what: '이름표 인쇄 종이', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const paper = h\('select', \{ class: 'nest-input', 'data-label': 'paper' \}, / },
 };
 
 /** src의 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
@@ -115,6 +118,7 @@ const FILES: Record<string, number[]> = {
   'app/exportmesh.ts': [20, 21, 28, 22],
   'app/i18n.ts': [8, 9, 10],
   'app/infotab.ts': [23, 11, 12, 13, 14],
+  'app/labelview.ts': [35, 36],
   'app/nestview.ts': [31, 32, 33, 34],
   'app/openurl.ts': [19],
   'app/panel.ts': [15, 16, 17],
@@ -124,7 +128,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 34 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 36 }, (_, i) => i + 1);
 /** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
 const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
@@ -170,9 +174,10 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     // 561차: 23(견줄 SKP 고르기) — 셈 밖 +1. 24(견주기 탭 체크) — 통과·감싼 label +1. 25~27(인쇄 크기) — 통과·칸 곁 글 +3, 받는 꼴 안내 +1
     // 563차: 28(저장 창)·29·30(판 부품 탭) — 통과·감싼 label 각 +3
     // 565차: 31·32(재단 배치) — 통과·감싼 label 각 +2, 받는 꼴 안내 +1. 566차: 33(묶음의 돌리기) — 통과·감싼 label +1. 568차: 34(부품의 돌리기) — 통과·감싼 label +1
-    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34], [1], [12]]);
-    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34], [12, 18], [11, 13, 14, 25, 26, 27], [1]]);
-    expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31]);
+    // 571차: 35·36(이름표 인쇄) — 통과·감싼 label 각 +2, 받는 꼴 안내 +1
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36], [12, 18], [11, 13, 14, 25, 26, 27], [1]]);
+    expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35]);
     // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
     for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);
     expect(SITE.test(`h('label', { class: 'search-label', for: id }, find)`)).toBe(false);

@@ -455,7 +455,12 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
     [/^\s*\(rows\.children\[i\]\?\.querySelector<HTMLElement>\('\.nest-del'\) \?\? plus\)\.focus\(\);$/, '지운 자리 — 다음 토막의 「지우기」, 없으면 「토막 더하기」(바로 곁)'],
     [/^\s*rows\.lastElementChild!\.querySelector\('input'\)!\.focus\(\);$/, '여는 자리 — 「토막 더하기」로 생긴 줄의 첫 칸'],
   ],
-  'app/platesview.ts': [[/if \(this\.nesting\) this\.body\?\.querySelector<HTMLElement>\('\.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「원판에 앉히기」를 펴면 첫 칸으로']],
+  // 571차: 이름표 인쇄 — 잘못 친 칸으로, 묶음을 펴면 첫 칸으로
+  'app/labelview.ts': [[/^\s*input\.focus\(\);$/, '고칠 칸으로 — 쓸 수 없는 이름표 용지의 값(인쇄를 누른 때)']],
+  'app/platesview.ts': [
+    [/if \(this\.nesting\) this\.body\?\.querySelector<HTMLElement>\('\.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「원판에 앉히기」를 펴면 첫 칸으로'],
+    [/if \(this\.labeling\) this\.body\?\.querySelector<HTMLElement>\('\.label-form \.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「이름표 인쇄」를 펴면 첫 칸으로'],
+  ],
   // 유입 ④-1: 파일 주소 창(openurl.ts) — 닫을 때 연 곳으로 돌려주는 초점은 preventScroll
   'app/openurl.ts': [
     [/^\s*first\.focus\(\);$/, '여는 자리 — 파일 주소 창의 첫 칸(다른 사이트 확인 창 「취소」·「주소로 열기」 창 주소 칸)'],
@@ -501,7 +506,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 565차 재단 배치(nestview.ts·platesview.ts) +2 — 고칠 칸으로·펴면 첫 칸으로(표)
     // 569차 남은 토막(nestview.ts) +2 — 더한 줄의 첫 칸으로·지운 자리의 다음 단추로(표)
     // 570차 남는 토막 옮겨 적기(nestview.ts) +1 — 펴진 묶음의 머리로(표)
-    expect(calls).toBe(45);
+    // 571차 이름표 인쇄(labelview.ts·platesview.ts) +2 — 고칠 칸으로·펴면 첫 칸으로(표)
+    expect(calls).toBe(47);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

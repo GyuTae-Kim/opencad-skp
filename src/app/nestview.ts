@@ -142,6 +142,8 @@ export class NestView {
   private readonly typed: Record<Field, string>;
   private turn: boolean;
   private lots: NestLot[] = [];
+  /** 줄 → 묶음의 열쇠 */
+  private lotOf = new Map<number, string>();
   /** 묶음의 열쇠 → 따로 준 원판(다시 찾아도 남는다) */
   private readonly own = new Map<string, OwnBoard>();
   private open = false;
@@ -194,6 +196,7 @@ export class NestView {
     this.list = list;
     this.shapes = shapes;
     this.lots = list ? nestLots(list.rows) : [];
+    this.lotOf = new Map(this.lots.flatMap(({ key, rows }) => rows.map((row): [number, string] => [row, key])));
     for (const { key } of this.lots) if (!this.own.has(key)) this.own.set(key, { ...(this.saved.lots.get(lotMark(key)) ?? NO_BOARD) });
     this.lotsShown = this.scrapsShown = LOTS;
     // 같은 글의 줄(왼쪽·오른쪽 옆판)은 몇째인지로 가른다
@@ -207,6 +210,12 @@ export class NestView {
     this.plan = this.last = null;
     this.failed = this.cleared = false;
     this.said = [];
+  }
+
+  /** 571차: 지금 고른 대로면 이 줄의 부품은 돌려도 되는가(이름표에 결을 적을지) */
+  free(row: number): boolean {
+    const own = this.turns.get(this.keys[row]!) ?? this.own.get(this.lotOf.get(row)!)?.turn;
+    return own ? own === '1' : this.turn;
   }
 
   /** 567차: 모두의 칸과 이 파일의 묶음을 처음 값으로. 기억한 값은 배치할 때 바뀐다 */
