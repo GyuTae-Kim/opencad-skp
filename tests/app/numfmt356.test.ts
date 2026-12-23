@@ -131,6 +131,17 @@ const RAW: Record<string, string> = {
   'joinview.ts sides(over!, (v) => v > 0)': '글 — 겹친 쪽들(joinDetails sides)',
   'joinview.ts sides(room, () => true)': '글 — 여유가 있는 쪽들(joinDetails sides)',
   'joinview.ts fine(up!)': '수 도우미 — 받은 n으로 적은 어깨가 뜬 거리(joinDetails tenon)',
+  // 576차: 서로 파여 물린 자리(받은 n으로 — 가장 작은 것과 큰 것은 joinDetails ends)
+  'joinview.ts v': '수 도우미 — 받은 n으로 적은 옆 여유나 어깨까지의 거리(joinDetails ends)',
+  'joinview.ts v!': '수 도우미 — 받은 n으로 적은 어깨까지의 거리(joinDetails ends)',
+  'joinview.ts spare': '글 — 여유가 있는 쪽들(joinDetails beside · sides)',
+  'joinview.ts spare!': '글 — 모자란 옆(joinDetails beside)',
+  'joinview.ts past!': '글 — 겹친 옆(joinDetails beside)',
+  'joinview.ts lack': '글 — 모자란 쪽들(joinDetails sides)',
+  'joinview.ts off': '글 — 턱의 벽과 바닥에 겹친 쪽들(joinDetails sides)',
+  'joinview.ts left': '수 도우미 — 받은 n으로 적은 어깨까지의 거리(joinDetails lapped)',
+  'joinview.ts wall': '수 도우미 — 받은 n으로 적은 턱의 벽까지의 거리(joinDetails lapped)',
+  'joinview.ts floor': '수 도우미 — 받은 n으로 적은 턱의 바닥까지의 거리(joinDetails lapped)',
   // 562차: 주석·장면의 이름과 세부, 저장한 윤곽의 크기
   'compareview.ts name': FILE_TEXT,
   "compareview.ts r.value.map((v) => `${n(v)} ${unit}`).join(' → ')": '수 도우미 — fmtNum을 감싼 길이 둘(rowDetails n)',

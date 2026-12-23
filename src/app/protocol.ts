@@ -336,9 +336,24 @@ export interface PlateTenon {
   /** 크기로는 들어가는데 놓인 자리가 치우쳐 살에 겹친 폭·두께(mm) */
   over?: [number, number];
 }
-/** 571차: 붙은 두 판. edge: a의 옆면이 b의 넓은 면에, ends: 옆면끼리, faces: 넓은 면끼리, groove: a가 b의 홈이나 구멍에 끼움, bevel: 비스듬한 면으로 */
+/**
+ * 576차: 서로 파여 물린 자리의 이 하나(convert/laps.ts) — 손가락 장부의 손가락, 반턱의 남은 살, 턱이나 따낸 자리에 든 판. of: 이가 난 판, size: 폭과 들어간 깊이(턱은 턱의 폭과 깊이, mm)
+ * room: 옆과 깊이의 여유(벽이 한쪽뿐이거나 뚫린 쪽은 null, 0보다 작으면 들어가지 않는다). up·over는 PlateTenon과 같고(over는 옆으로), wall: 턱의 벽까지 남은 거리
+ */
+export interface PlateTooth {
+  of: 'a' | 'b';
+  size: [wide: number, deep: number];
+  room: [side: number | null, depth: number | null];
+  up?: number;
+  over?: number;
+  wall?: number;
+}
+/**
+ * 571차: 붙은 두 판. edge: a의 옆면이 b의 넓은 면에, ends: 옆면끼리, faces: 넓은 면끼리, groove: a가 b의 홈이나 구멍에 끼움, bevel: 비스듬한 면으로
+ * 576차: finger: 손가락 장부, cross·tee·corner: 십자·T자(a의 끝이 b의 가운데에)·ㄱ자 반턱, rabbet: a를 b의 턱에 놓음
+ */
 export interface PlateJoin {
-  kind: 'edge' | 'ends' | 'faces' | 'groove' | 'bevel';
+  kind: 'edge' | 'ends' | 'faces' | 'groove' | 'bevel' | 'finger' | 'cross' | 'tee' | 'corner' | 'rabbet';
   a: PlatePiece;
   b: PlatePiece;
   /** 붙는 자리를 감싸는 네모(mm)와, 그 두 쪽이 나란한 모형의 축(없으면 '') */
@@ -352,9 +367,12 @@ export interface PlateJoin {
   pairs: PlatePair[];
   /** 573차: 네모난 장부와 구멍의 맞춤(없으면 없다) */
   tenons?: PlateTenon[];
+  /** 576차: 서로 물린 자리의 이들과, 손가락 장부에서 상대의 손가락이 없는 빈 자리의 수(판마다. 없으면 없다) */
+  teeth?: PlateTooth[];
+  bare?: [a: number, b: number];
   /** 읽지 못한 구멍이나 홈이 붙는 자리에 있다 */
   dim?: true;
-  /** 575차: 옆면을 댄 자리의 곧은 변에 칠한 재질(판마다). 옆면을 대지 않았거나 칠하지 않았으면 없다 */
+  /** 575차: 옆면을 댄 자리의 곧은 변에 칠한 재질(판마다). 옆면을 대지 않았거나 칠하지 않았으면 없다. 576차: 서로 물린 자리에서는 상대에 닿은 변마다 */
   rims?: { a?: string[]; b?: string[] };
 }
 /** 571차: 입구에 붙은 판이 없는 옆면 구멍들(판 하나마다) */
