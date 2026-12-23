@@ -207,7 +207,7 @@ function hull(l: P2[], p: P2, way: 1 | -1): void {
 }
 
 /** 평면의 칸에 나눠 담은 것: 가까운 칸만 본다 */
-class Grid<X> {
+export class Grid<X> {
   private readonly cells = new Map<string, X[]>();
   constructor(private readonly step: number) {}
   put(p: P2, x: X): void {
@@ -471,7 +471,7 @@ class Body {
 }
 
 /** 고리가 둥근 구멍이나 두 끝이 둥근 홈이면 그 가운데와 크기. 원으로 적히지 않은 다각형도 원으로 그렸던 것이 분명하면(guessRounds) */
-function roundRing(ring: Ring, mm: number, tol: number): { c: P2; r: number; half: number; way: P2 | null } | null {
+export function roundRing(ring: Ring, mm: number, tol: number): { c: P2; r: number; half: number; way: P2 | null } | null {
   if (ring.layer === 'OUTLINE') return null;
   const copy = { ...ring };
   guessRounds([copy], mm, Math.max(0.03 / mm, tol));

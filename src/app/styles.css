@@ -2930,6 +2930,67 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
     display: none;
   }
 
+  /* 572차: 앞 판과 견준 표(versusview.ts) */
+  /* 572차: 여러 쪽짜리(견준 표·이름표) — 앱 화면의 높이 100%와 넘침 자르기가 종이에도 걸려 둘째 쪽부터 찍히지 않았다 */
+  html:has(> body > .print-parts),
+  body:has(> .print-parts),
+  html:has(> body > .print-labels),
+  body:has(> .print-labels) {
+    height: auto;
+    overflow: visible;
+  }
+
+  .print-parts {
+    color: #000;
+    font: 11px/1.4 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+  }
+
+  .print-parts h1 {
+    margin: 0 0 4px;
+    font-size: 16px;
+  }
+
+  .print-parts p,
+  .print-parts ul {
+    margin: 4px 0;
+  }
+
+  .print-parts table {
+    width: 100%;
+    margin-top: 8px;
+    border-collapse: collapse;
+  }
+
+  .print-parts th,
+  .print-parts td {
+    padding: 2px 5px;
+    border: 1px solid #888;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .print-parts td:first-child,
+  .print-parts td:nth-child(3) {
+    white-space: nowrap;
+  }
+
+  .print-parts td:nth-child(2) {
+    min-width: 7em;
+  }
+
+  .print-parts td:nth-child(4) {
+    min-width: 12em;
+  }
+
+  .print-parts th {
+    overflow-wrap: normal;
+  }
+
+  .print-parts tr {
+    break-inside: avoid;
+  }
+
   /* 276차: 아주 긴 문서 이름은 쪽 안에서 끊는다(쪽 폭을 넘어 뒤 날짜가 잘렸다) */
   .print-cap {
     margin: 6px 0 0;
@@ -3469,8 +3530,28 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 
 .plate-row,
-.join-row {
+.join-row,
+.ver-row {
   grid-template-columns: auto 1fr auto;
+}
+
+/* 572차 앞 판과 견준 부품(versusview.ts): 번호가 「3 → 5」라 줄을 바꾸지 않는다 */
+.ver-row > .cmp-what {
+  white-space: nowrap;
+}
+
+.ver-row > .cmp-name:first-child {
+  grid-column: 1 / 3;
+}
+
+.ver-file {
+  margin: 4px 2px;
+  overflow-wrap: anywhere;
+}
+
+.ver-sum {
+  margin: 6px 2px 8px;
+  padding-left: 18px;
 }
 
 /* 571차 맞닿는 판(joinview.ts): 살필 것의 표와 3D 위 표시 */

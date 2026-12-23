@@ -29,6 +29,7 @@ export class MeshMaker {
     if (r.outline) out.outline = r.outline;
     if (r.plates) out.plates = r.plates;
     if (r.shapes) out.shapes = r.shapes;
+    if (r.versus) out.versus = r.versus;
     return out;
   }
 

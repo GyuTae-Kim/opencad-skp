@@ -135,6 +135,14 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
   const cut = req.scope?.cuts?.length ? await import('../convert/cut') : null;
   // 563차: 판 부품 목록도 DXF 한 장을 함께 만든다
   const plates = req.scope?.plates ? await import('../convert/platesjob') : null;
+  const old = req.scope?.plates?.was;
+  if (plates && old) {
+    // 572차: 앞 판과 견주기 — 지금 판을 읽고 놓은 다음 앞 판을 읽는다
+    return plates.platesVersus(req.scope!, req.name, async (which) => {
+      const [file, name, from] = which === 'now' ? [req.file, req.name, 0] : ([old.file, old.name, 0.5] as const);
+      return (await readScene(await skpSource(file), name, (f, stage) => progress(from + 0.48 * f, stage), false)).scene;
+    });
+  }
   const outline = format === 'dxf' && !plates ? await import('../convert/outlinejob') : null;
   const read = await readScene(await skpSource(req.file), req.name, (f, stage) => progress(f * (1 - WRITE_SHARE), stage), !!glb);
   if (plates) return plates.sceneToPlates(read.scene, req.name, req.scope!);

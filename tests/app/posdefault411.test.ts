@@ -21,6 +21,11 @@ const ALLOW: [file: string, piece: string, why: string][] = [
   ['mfcmodel.ts', 'outerNormal(c.pos, f.loops[0]!) ?? [0, 0, 0]', '다시 셈한 면 법선 — 넓이 없는 고리의 법선 대체값(위치 아님)'],
   ['scene-annotations.ts', 'unit(cross(cross(d, axis), d)) ?? [0, 0, 1]', '계산한 방향을 단위 벡터로 만들 수 없을 때의 대체값(위치 아님)'],
   ['app/faces.ts', 'l.origin ?? [0, 0, 0]', '선 묶음의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값)'],
+  // 572차
+  ['app/versusview.ts', 'if (!i || [0, 1, 2].some(', '점선 — 앞 선에 이어지는지(기본값이 아니라 조건)'],
+  ['convert/versus.ts', 'const e = extra.get(x) ?? [0, 0];', '갈라진 줄의 근거 수 — 없으면 0(위치 아님)'],
+  ['convert/versus.ts', 'const [m, n] = extra.get(x) ?? [0, 0];', '갈라진 줄의 근거 수 — 없으면 0(위치 아님)'],
+  ['convert/versus.ts', '(sa.strong[0]?.p ?? [0, 0])', '윤곽의 가운데에서 잰 가장 먼 자리 — 견줄 자리가 없으면 가운데(둥근 판인지만 가름)'],
   // 561차
   ['app/printscale.ts', 'm.origin ?? [0, 0, 0]', '그물·선 묶음의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값)'],
   // 562차

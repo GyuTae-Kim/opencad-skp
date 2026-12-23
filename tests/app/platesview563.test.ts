@@ -6,6 +6,7 @@
  * (ㄷ) 564차: 옆면 구멍의 글·CSV 칸·안내, 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판을 구간으로 강조하고 고른 면으로 그 줄을 찾는 것(셈은 plates564.test.ts)
  * (ㄹ) 565차: 「원판에 앉히기」(src/app/nestview.ts) — 배치의 셈과 DXF는 tests/convert/nest565.test.ts
  * (ㅂ) 568차: 속이 막힌 빈 데의 벽은 부품으로 세지 않고 따로 알린다(셈은 shells568.test.ts), 부품마다 90° 돌리기(셈은 nest568.test.ts)
+ * (ㅅ) 572차: 앞 판의 부품과 견주기(src/app/versusview.ts) — 글과 CSV는 versusview572.test.ts, 셈은 tests/convert/versus572.test.ts
  * (ㅁ) 566차: 옆면 홈의 글·CSV 칸·안내(셈은 slots566.test.ts), 묶음마다 다른 원판(셈은 nest566.test.ts)과 쓴 값 기억하기(neststore566.test.ts)
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -318,6 +319,102 @@ describe('563차 판 부품 탭 — 실제 앱', () => {
     FakeWorker.hold = false;
     await open(vffOf(CABINET), '둘째.skp');
     expect([again.terminated, view(), document.querySelectorAll('.ptab')]).toEqual([true, undefined, expect.objectContaining({ length: 4 })]);
+  });
+});
+
+describe('572차 앞 판의 부품과 견주기 — 실제 앱', () => {
+  // 앞 판: 선반이 짧고, 옆판이 하나뿐이고, 칸막이가 있다. 인치 파일이다
+  const OLD: Model = {
+    ...CABINET,
+    options: [['UnitsOptions', [['LengthUnit', { i32: 0 }]]]],
+    defs: [...CABINET.defs!.map((d) => (d.name === '선반' ? { ...d, ents: box(500, 540, 18, 0) } : d)), { name: '칸막이', kind: 'component', ents: box(300, 18, 200, 0) }],
+    root: { insts: [...CABINET.root!.insts!.filter((_, i) => i !== 2), { kind: 'component', def: 6, m: T(100, 200, 500) }] },
+  };
+  const choose = (bytes: Uint8Array, name: string): void => {
+    $('.plate-versus')!.click();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"][hidden]')!;
+    Object.defineProperty(input, 'files', { value: [file(bytes, name)] });
+    input.dispatchEvent(new Event('change'));
+  };
+  const said = (): string[] => [...document.querySelectorAll<HTMLElement>('.ver-row')].map((b) => [...b.children].slice(0, 3).map((x) => x.textContent).join(' | '));
+  const listed = async (): Promise<void> => {
+    a.applySelection(null, false);
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+  };
+  it('앞 판을 고르면 견준 줄이 나오고, 줄을 누르면 지금 부품을 강조하고 앞 판의 부품을 점선으로 그린다', async () => {
+    await listed();
+    choose(vffOf(OLD), '앞.skp');
+    expect([$('.ver-file')!.textContent, !!$('.ver-bar')]).toEqual(['앞 판: 앞.skp', true]);
+    await until(() => !!$('.ver-row'), '견주는 중');
+    expect([...document.querySelectorAll('.ver-sum li')].map((x) => x.textContent)).toEqual(['다시 자를 부품: 1종, 모두 1개', '없어진 부품: 1종, 모두 1개', '개수만 다른 부품: 1종, 모두 1 → 2개', '그대로인 부품: 2종, 모두 2개']);
+    expect(said()).toEqual(['2 → 2 | 선반 | 1개', '4 → | 칸막이 | 1개', '1 → 1 | 옆판 | 1 → 2개', '3 → 3 | 앞판 | 1개', '5 → 4 | 밑판 | 1개']);
+    expect($('.ver-row small')!.textContent).toBe('540 × 500 × 18 → 564 × 540 × 18 mm · 이름과 자리로 짝을 지음');
+    const [lit, seg] = [vi.spyOn(a.viewer, 'highlight'), vi.spyOn(a.viewer, 'setHighlightSegments')];
+    const camera = JSON.stringify(a.viewer.getCamera());
+    try {
+      const press = (k: number): [boolean, boolean] => {
+        document.querySelectorAll<HTMLElement>('.ver-row')[k]!.click();
+        const [p, o] = seg.mock.lastCall!;
+        return [!!lit.mock.lastCall![0]?.length, !!p?.length && o!.color![0] === 0.92];
+      };
+      const now = (): string => [...document.querySelectorAll<HTMLElement>('[aria-current]')].filter((x) => x.matches('.ver-row, .plate-row')).map((x) => x.className.split(' ')[1]).join();
+      expect(press(0)).toEqual([true, true]);
+      // 없어진 것은 지금 문서에 없으므로 선만
+      expect([press(1), a.doc!.selection]).toEqual([[false, true], null]);
+      expect(press(3)).toEqual([true, false]);
+      expect([now(), JSON.stringify(a.viewer.getCamera())]).toEqual(['ver-row', camera]);
+      // 부품 목록의 줄을 누르거나 고른 것을 놓으면 점선도 표시도 걷힌다
+      press(1);
+      document.querySelector<HTMLElement>('.plate-row')!.click();
+      expect([now(), !!seg.mock.lastCall![0]?.length && seg.mock.lastCall![1]!.color?.[0] === 0.92]).toEqual(['plate-row', false]);
+      press(1);
+      a.applySelection(null, false);
+      expect([now(), seg.mock.lastCall![0]]).toEqual(['', null]);
+      press(1);
+      btn('견준 것 닫기').click();
+      expect([$('.ver-row'), seg.mock.lastCall![0], document.activeElement!.className, rows().length]).toEqual([null, null, 'mini-btn plate-versus', 5]);
+    } finally {
+      lit.mockRestore();
+      seg.mockRestore();
+    }
+  });
+  it('CSV를 받고 인쇄한다. 다시 찾으면 견준 것은 없어진다', async () => {
+    await listed();
+    choose(vffOf(CABINET), '같은.skp');
+    await until(() => !!$('.ver-row'), '견주는 중');
+    expect([$('.ver-sum'), [...document.querySelectorAll('.cmp-status')].at(-1)!.textContent]).toEqual([null, '다른 부품이 없습니다. 4종 모두 그대로입니다.']);
+    const doc = a.doc!.name.replace('.skp', '');
+    saved.length = 0;
+    btn('견준 표 CSV 받기').click();
+    expect([saved.map(([n]) => n), $('.ver-said')!.textContent]).toEqual([[`${doc}-changes.csv`], `${doc}-changes.csv`]);
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    undo.push(() => print.mockRestore());
+    btn('견준 표 인쇄').click();
+    expect([print.mock.calls.length, $('body > .print-parts p')!.textContent!.startsWith(`앞 판: 같은.skp지금: ${doc}.skp`)]).toEqual([1, true]);
+    dispatchEvent(new Event('afterprint'));
+    expect($('.print-parts')).toBeNull();
+    btn('다시 찾기').click();
+    await found();
+    expect($('.ver-row')).toBeNull();
+  });
+  it('읽을 수 없는 앞 판이면 까닭을 알리고, 견주는 동안 취소할 수 있고, 고른 것만 찾은 목록은 견주지 않는다', async () => {
+    await listed();
+    choose(new TextEncoder().encode('SKP가 아닌 파일'), '글.skp');
+    await until(() => !!$('.cmp-status[role="alert"]'), '알림을 기다리는 중');
+    expect([$('.cmp-status[role="alert"]')!.textContent!.length > 5, $('.ver-row'), rows().length]).toEqual([true, null, 5]);
+    FakeWorker.hold = true;
+    choose(vffOf(OLD), '앞.skp');
+    const w = FakeWorker.all.at(-1)!;
+    btn('견주기 취소').click();
+    expect([w.terminated, $('.ver-bar'), rows().length]).toEqual([true, null, 5]);
+    FakeWorker.hold = false;
+    a.applySelection({ kind: 'node', index: a.doc!.tree!.names.indexOf('서랍') }, false);
+    [...document.querySelectorAll('label')].find((l) => l.textContent === '고른 것만')!.querySelector('input')!.click();
+    await found();
+    choose(vffOf(OLD), '앞.skp');
+    expect($('.cmp-status[role="alert"]')!.textContent).toBe('고른 것만 찾은 목록은 견주지 않습니다. 「화면에 보이는 것만」으로 바꾼 뒤 다시 고르세요.');
   });
 });
 

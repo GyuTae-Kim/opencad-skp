@@ -9,7 +9,7 @@
  * - 「끄면 켜기 전과 같다」: 차이로 오가며 옮긴 카메라도 그 뒤 사용자가 돌리지 않았으면 되돌린다
  */
 import type { Box3, CameraState, IndexRange, Mesh3d, RenderMode, Rgba, Viewer3d } from 'opencad-viewer3d';
-import { BLIND, CMP, LAYERS, partOf, type CmpFont, type CmpLayer, type CmpLook, type CmpLookValue, type CmpMesh, type CmpPart, type CmpResult, type CmpRow } from '../comparetypes';
+import { BLIND, CMP, LAYERS, partOf, type CmpArrow, type CmpFont, type CmpLayer, type CmpLook, type CmpLookValue, type CmpMesh, type CmpPart, type CmpPlace, type CmpResult, type CmpRow } from '../comparetypes';
 import { ParseClient } from './client';
 import { chunkFailText, isChunkLoadError } from './core';
 import { nodeOff, nodeSelection, type Selection, type SkpDoc } from './doc';
@@ -54,7 +54,7 @@ const KINDS: readonly (readonly [Kind, string, Rgba, boolean])[] = [
 ];
 const kindOf = (r: CmpRow): Kind => (r.what & CMP.ADDED ? 'add' : r.what & CMP.REMOVED ? 'rem' : 'chg');
 /** 564차: 견주지 못한 것 */
-const BLINDS: Record<(typeof BLIND)[number], string> = { font: '글꼴', color: '색', shadow: '그림자 설정', axes: '그리기 축', cut: '켜진 단면', style: '스타일' };
+const BLINDS: Record<(typeof BLIND)[number], string> = { font: '글꼴', color: '색', arrow: '화살표', place: '치수 글 놓기', shadow: '그림자 설정', axes: '그리기 축', cut: '켜진 단면', style: '스타일' };
 /** 562차: 줄의 갈래(둘 이상 있을 때만 고르게 한다) */
 const PARTS: readonly (readonly [CmpPart, string])[] = [
   ['shape', '그룹·형상·재질'],
@@ -148,6 +148,10 @@ const WHAT: readonly (readonly [number, string])[] = [
   [CMP.AXES, '그리기 축 바뀜'],
   [CMP.CUT, '켜진 단면 바뀜'],
   [CMP.STYLE, '스타일 바뀜'],
+  [CMP.DRAWN, '보이는 면·모서리 바뀜'],
+  [CMP.SHADE, '음영 바뀜'],
+  [CMP.MARK, '지시선·화살표 바뀜'],
+  [CMP.PLACE, '글 놓기 바뀜'],
 ];
 /** 달라진 것(앱 글들) */
 export function whatTexts(r: CmpRow): string[] {
@@ -188,6 +192,14 @@ const LOOKS: Record<CmpLook[0], string> = {
   hiddenGeometry: '숨긴 형상 보기', hiddenObjects: '숨긴 개체 보기', axes: '좌표축 보이기', texts: '글 보기', dimensions: '치수 보기', guides: '보조선 보기', sectionPlanes: '단면 기호 보기', sectionCuts: '단면으로 자르기', sectionFill: '잘린 면 채우기', colorByTag: '태그 색으로 칠하기', fog: '안개', fogColor: '안개 색', fogRange: '안개 거리',
 };
 const WORDS: Record<string, string> = { wireframe: '와이어프레임', hiddenLine: '숨은 선', monochrome: '단색', shaded: '무늬 없음', textured: '음영', same: '모두 같게', material: '재질별', axis: '축별' };
+const ARROWS: Record<CmpArrow, string> = { none: '없음', slash: '사선', dot: '둥근 점', closed: '닫힌 화살표', open: '열린 화살표' };
+const PLACES: Record<CmpPlace, string> = { screen: '화면에 맞춤', center: '치수선 가운데', above: '치수선 위', outside: '치수선 바깥' };
+/** 572차: 화면에 보이는 면·모서리와 음영에서 달라진 것 */
+function drawnTexts(r: CmpRow): string[] {
+  const { faces, edges } = r.drawn ?? { faces: [0, 0], edges: [0, 0] };
+  const list: [string, number][] = [['안 보이게 된 모서리', edges[0]], ['보이게 된 모서리', edges[1]], ['안 보이게 된 면', faces[0]], ['보이게 된 면', faces[1]], ['음영이 달라진 면', r.shaded ?? 0]];
+  return list.filter(([, n]) => n).map(([t, n]) => `${t} ${fmtCount(n)}`);
+}
 /** 바뀐 값 하나 → 글 */
 function lookText([key, was, now]: CmpLook, n: (mm: number) => string, unit: string): Mixed {
   const show = (v: CmpLookValue): FileText => {
@@ -220,6 +232,9 @@ function noteDetails(r: CmpRow, n: (mm: number) => string, unit: string): Mixed[
   if (r.seen) out.push(mix`새로 보이는 태그 ${tagList(r.seen)}`);
   if (r.unseen) out.push(mix`새로 숨긴 태그 ${tagList(r.unseen)}`);
   if (r.font) out.push(mix`${app('글꼴')} ${fontText(r.font[0], n, unit)} → ${fontText(r.font[1], n, unit)}`);
+  if (r.leader) out.push([r.leader[1] ? '지시선 없음 → 있음' : '지시선 있음 → 없음']);
+  if (r.arrow) out.push(mix`${app('화살표')} ${app(ARROWS[r.arrow[0]])} → ${app(ARROWS[r.arrow[1]])}`);
+  if (r.place) out.push(mix`${app('치수 글 놓기')} ${app(PLACES[r.place[0]])} → ${app(PLACES[r.place[1]])}`);
   for (const l of r.looks ?? []) out.push(lookText(l, n, unit));
   return out;
 }
@@ -256,6 +271,7 @@ export function rowDetails(r: CmpRow, u: UnitsDisplay): Mixed[] {
     pair('넓이', s.area, power(2, '²'));
     if (s.volume) pair('부피', s.volume, power(3, '³'));
   }
+  for (const t of drawnTexts(r)) out.push([t]);
   if (r.mat) out.push(mix`재질 ${orNone(r.mat[0], '기본 재질')} → ${orNone(r.mat[1], '기본 재질')}`);
   if (r.faces) out.push([`재질이 바뀐 면 ${fmtCount(r.faces)}`]);
   if (r.tag) out.push(mix`태그 ${orNone(r.tag[0], '태그 없음')} → ${orNone(r.tag[1], '태그 없음')}`);
@@ -299,7 +315,7 @@ export function compareCsv(r: Pick<CmpResult, 'rows'>, u: UnitsDisplay, lang: st
       ...two(x.tag, '태그 없음'),
       ...two(x.rename, '(이름 없음)'),
       text(
-        [x.mirror ? '뒤집힘(거울상)' : '', x.faces ? `재질이 바뀐 면 ${fmtCount(x.faces)}` : '', x.color ? `색 ${x.color[0]} → ${x.color[1]}` : '', x.alpha ? `불투명도 ${opacityText(x.alpha[0])} → ${opacityText(x.alpha[1])}` : '', x.off ? '숨겨 두어 3D에 보이지 않음' : '']
+        [x.mirror ? '뒤집힘(거울상)' : '', x.faces ? `재질이 바뀐 면 ${fmtCount(x.faces)}` : '', x.color ? `색 ${x.color[0]} → ${x.color[1]}` : '', x.alpha ? `불투명도 ${opacityText(x.alpha[0])} → ${opacityText(x.alpha[1])}` : '', ...drawnTexts(x), x.off ? '숨겨 두어 3D에 보이지 않음' : '']
           .filter(Boolean)
           .map(uiText)
           .concat(noteDetails(x, (mm) => fmtNum(mm / per, plain), unit).map(mixText))
@@ -586,9 +602,10 @@ export class CompareView {
           '견주는 방법',
           hint('그룹과 컴포넌트를 파일에 남은 번호, 이름, 모양, 자리로 짝지어 견줍니다. 짝이 확실하지 않으면 옮긴 것으로 보지 않고 빠짐과 더해짐으로 적습니다.'),
           hint('바깥 그룹만 옮겼으면 안쪽은 적지 않습니다. 0.1 mm보다 작은 차이는 같은 것으로 봅니다.'),
-          hint('문자·치수·단면·보조선은 글과 자리, 글꼴과 색을 견줍니다. 글꼴이나 색만 똑같이 바뀐 것은 한 줄로 묶습니다.'),
+          hint('문자·치수·단면·보조선은 글과 자리, 글꼴과 색, 지시선과 화살표, 치수 글을 놓는 법을 견줍니다. 글꼴이나 색, 화살표만 똑같이 바뀐 것은 한 줄로 묶습니다.'),
+          hint('숨기거나 부드럽게 한 면과 모서리는 화면에 보이는 것이 달라질 때만 적습니다.'),
           hint('장면은 카메라와 보이는 태그, 그림자, 그리기 축, 켜진 단면, 스타일을 견줍니다. 해를 쓰지 않는 장면의 날짜처럼 화면에 똑같이 보이는 것은 적지 않습니다.'),
-          hint('모형의 지금 그림자·그리기 축·켜진 단면·태그 보임과 화살표, 워터마크, 모서리 부드러움, 무늬 그림의 내용은 견주지 않습니다.'),
+          hint('모형의 지금 그림자·그리기 축·켜진 단면·태그 보임과 워터마크, 무늬 그림의 내용은 견주지 않습니다.'),
         ),
       );
   }

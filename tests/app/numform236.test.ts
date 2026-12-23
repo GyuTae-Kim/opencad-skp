@@ -163,6 +163,12 @@ const BOUNDED: [file: string, expr: string, limit: number, why: string][] = [
   ['app/panel.ts', 'MAX_FILE_SECTIONS', MAX_SECTION_PLANES, '한 번에 쓰는 파일 단면'],
   ['scene.ts', 'MAX_BILLBOARDS', constOf('scene.ts', 'MAX_BILLBOARDS'), '카메라를 보는 컴포넌트 한도'],
 ];
+/** fmtCount로 이미 적은 글을 끼우는 자리: [파일, 식, 그 글을 만드는 줄] */
+const MADE: [file: string, expr: string, from: string][] = [
+  // 572차: 앞 판의 수 → 지금 수(「3 → 5」)
+  ['app/versusview.ts', 'k', '].map(fmtCount) as [string, string];'],
+  ['app/versusview.ts', 's.count', 'const count = fromTo(fmtCount(total(x.was)), fmtCount(total(x.now)));'],
+];
 
 describe('소스: 셈 낱말 앞에 날 수를 넣는 자리', () => {
   it('천 단위 꼴을 비켜 날 수를 넣는 자리는 1,000을 넘지 않는 수만(목록), 천 단위 꼴 자리는 앱·해석기 모두에 있다', () => {
@@ -172,11 +178,12 @@ describe('소스: 셈 낱말 앞에 날 수를 넣는 자리', () => {
     );
     const grouped = slots.filter((s) => GROUPED.test(s.expr));
     const raw = slots.filter((s) => !GROUPED.test(s.expr));
-    expect(raw.filter((s) => !BOUNDED.some(([f, e]) => f === s.file && e === s.expr)).map((s) => `${s.at} ${s.expr}`)).toEqual([]);
+    expect(raw.filter((s) => ![...BOUNDED, ...MADE].some(([f, e]) => f === s.file && e === s.expr)).map((s) => `${s.at} ${s.expr}`)).toEqual([]);
     for (const [f, e, limit, why] of BOUNDED) {
       expect(raw.some((s) => s.file === f && s.expr === e), `${f}: ${e}`).toBe(true);
       expect(limit, `${f}: ${e} — ${why}`).toBeLessThan(1000);
     }
+    for (const [f, e, from] of MADE) expect([raw.some((s) => s.file === f && s.expr === e), read(f).includes(from)], `${f}: ${e}`).toEqual([true, true]);
     // 515차: 무늬 재질 수 한도(MAX_SKP_TEXTURES·maxTextures 선택)를 걷어내 그 경고 글(날 수 자리)도 없다
     expect(files.filter((f) => read(f).includes('maxTextures'))).toEqual([]);
     // 셈이 비지 않는 대조: 236차 뒤 64자리(앞 41 + 고친 23)

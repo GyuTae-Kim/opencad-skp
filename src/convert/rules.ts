@@ -16,7 +16,7 @@ import { safeFileStem } from '../app/exportimage';
 import { fileText, mix, type Mixed } from '../app/filetext';
 import { baseName, fmtCount } from '../app/format';
 import { errorParts } from '../app/i18n';
-import type { EmptyNotice, MeshFormat, OutlineFail, OutlineInfo, ParseNotice, PlateList, PlateLoop, SaveFormat } from '../app/protocol';
+import type { EmptyNotice, MeshFormat, MeshResult, OutlineFail, OutlineInfo, ParseNotice, PlateList, PlateLoop, SaveFormat } from '../app/protocol';
 
 export interface MeshTarget {
   format: MeshFormat;
@@ -62,6 +62,8 @@ export interface MeshFile {
   plates?: PlateList | 'none';
   /** 565차: 판 부품의 줄마다의 윤곽(재단 배치) */
   shapes?: PlateLoop[][];
+  /** 572차: 앞 판의 부품과 견준 것 */
+  versus?: MeshResult['versus'];
 }
 
 /** 558차: 원근 무늬(사진 맞춤) — glTF 무늬 좌표는 꼭짓점마다 두 값이라 삼각형 안의 원근을 담지 못한다 */

@@ -375,7 +375,7 @@ describe('291차 (다) role=alert는 오류·경고만(소스 글)', () => {
   const dir = resolve(__dirname, '../../src/app');
   /** 주석을 뺀 소스 글(주석 낱말을 세지 않게 — 290차 시험 틀 잘못) */
   const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
-  it("src/app에서 'alert'를 쓰는 곳은 알림 상자(처음 칸·종류로 고르는 줄)·속성 사전 칸 받기 실패·탭 몸통 받기 실패·「주소로 열기」 창의 받지 않는 주소 까닭(유입 ④-1)·판 부품을 찾지 못한 까닭(563차)·재단 배치의 쓸 수 없는 값 까닭(565차)·이름표 용지의 쓸 수 없는 값 까닭(571차)뿐 — 알림 상자는 안내(info)를 status로", () => {
+  it("src/app에서 'alert'를 쓰는 곳은 알림 상자(처음 칸·종류로 고르는 줄)·속성 사전 칸 받기 실패·탭 몸통 받기 실패·「주소로 열기」 창의 받지 않는 주소 까닭(유입 ④-1)·판 부품을 찾지 못한 까닭(563차)·앞 판의 부품과 견주지 못한 까닭(572차)·재단 배치의 쓸 수 없는 값 까닭(565차)·이름표 용지의 쓸 수 없는 값 까닭(571차)뿐 — 알림 상자는 안내(info)를 status로", () => {
     const counts: Record<string, number> = {};
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts'))) {
       const n = (code(readFileSync(resolve(dir, f), 'utf8')).match(/'alert'/g) ?? []).length;
@@ -383,7 +383,7 @@ describe('291차 (다) role=alert는 오류·경고만(소스 글)', () => {
     }
     const app = code(readFileSync(resolve(dir, 'app.ts'), 'utf8'));
     const bad: string[] = [];
-    if (JSON.stringify(counts) !== JSON.stringify({ 'app.ts': 2, 'attrview.ts': 1, 'compareview.ts': 1, 'labelview.ts': 1, 'nestview.ts': 1, 'openurl.ts': 1, 'panel.ts': 1, 'platesview.ts': 1 })) bad.push(`'alert' 자리 ${JSON.stringify(counts)}`);
+    if (JSON.stringify(counts) !== JSON.stringify({ 'app.ts': 2, 'attrview.ts': 1, 'compareview.ts': 1, 'labelview.ts': 1, 'nestview.ts': 1, 'openurl.ts': 1, 'panel.ts': 1, 'platesview.ts': 1, 'versusview.ts': 1 })) bad.push(`'alert' 자리 ${JSON.stringify(counts)}`);
     if (!app.includes("n.setAttribute('role', kind === 'info' ? 'status' : 'alert');")) bad.push('showNotice가 role을 종류로 고르지 않음(안내도 alert)');
     expect(bad).toEqual([]);
   });

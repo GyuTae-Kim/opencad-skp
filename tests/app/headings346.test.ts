@@ -39,6 +39,8 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/openurl.ts': { h2: 1 },
   'src/app/panel.ts': { h3: 2 },
   'src/app/shortcuts.ts': { h2: 1, h3: 1 },
+  // 572차: 앞 판과 견준 부품의 인쇄 쪽(화면에는 없고 인쇄할 때만 — 쪽의 하나뿐인 머리글)
+  'src/app/versusview.ts': { h1: 1 },
 };
 /** 머리 꼴 class를 만드는 줄: 그 줄이 머리글을 만들거나(품음) KEEP 까닭 */
 const HEAD_CLASSES: Record<string, string> = {

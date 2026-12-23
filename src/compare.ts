@@ -12,6 +12,7 @@
  * 같은 정의: 컴포넌트는 이름(모형 안에서 하나뿐) → GUID → 모양, 그룹은 GUID → 모양.
  *
  * 562차: 그 짝 안의 글·치수·단면 평면·안내선과 모형의 장면도 견준다(comparenotes.ts) — 줄은 형상 줄 뒤에 따로 둔다.
+ * 572차: 짝지은 면·모서리가 화면에 그려지는지(숨김·부드러움)와 이어 칠한 음영, 글·치수의 지시선·화살표·글을 놓는 법도 본다. 값만 다르고 화면이 같은 것은 적지 않는다.
  * 564차: 글·치수의 글꼴·색, 장면의 그림자·그리기 축·켜진 단면, 스타일도 견준다(comparelooks.ts).
  *
  * 자리·치수는 TOL(0.1 mm) 안쪽이면 같은 것이다 — 좌표를 반올림해 적은 파일에서도 답이 갈리지 않게, 격자에 맞춰 자르지 않고 가장 가까운 점을 찾는다.
@@ -22,9 +23,10 @@ import { BLIND, CMP, LAYERS, type CmpBlind, type CmpLayer, type CmpMesh, type Cm
 import { Grid, MM, point, TOL, type M4 } from './grid';
 import { F64, U32 } from './grow';
 import type { SkpMaterialInfo } from './materials';
-import { FLAG_HIDDEN, FLAG_SOFT_SMOOTH, type SkpDefinition, type SkpEntities, type SkpInstance, type SkpModel, type SkpPage, type SkpSectionPlane } from './model';
+import { FLAG_HIDDEN, FLAG_SMOOTH, FLAG_SOFT_SMOOTH, type SkpDefinition, type SkpDimension, type SkpEntities, type SkpInstance, type SkpModel, type SkpPage, type SkpSectionPlane, type SkpText } from './model';
 import { faceArea, modelTree, mul4, repairFaceNormals, triangulateFace } from './scene';
 import { unitsFor } from './scene-meta';
+import { cornerNormals, type CornerNormals } from './scene-smooth';
 import { solidInfo } from './solid';
 
 export * from './comparetypes';
@@ -63,6 +65,10 @@ interface Own {
   /** 재질이 다른 면: [b 면, 앞면 재질 앞·뒤 판, 뒷면 재질 앞·뒤 판] */
   paint: [number, string, string, string, string][];
   flips: number;
+  /** 572차: 짝은 맞지만 안 보이게 된 면·모서리(a 차례)와 보이게 된 것(b 차례), 이어 칠한 음영이 달라진 면(b 차례) */
+  off: { faces: number[]; edges: number[] };
+  on: { faces: number[]; edges: number[] };
+  shade: number[];
   /** 태그가 다른 면·모서리: 앞 판 이름 → 지금 이름마다 수 */
   tagged: Map<string, Map<string, number>>;
 }
@@ -272,6 +278,41 @@ class Side {
   }
 }
 
+/** 이보다 덜 기운 음영은 같은 것으로 본다(1° — 좌표를 반올림해 적은 파일) */
+const SAME_SHADE = Math.cos(Math.PI / 180);
+/** 572차: 이어 칠한 꼭짓점 법선(화면과 같은 셈 — scene-smooth.ts)이 달라진 b 면. 매끈한 모서리가 바뀐 묶음만 부른다. ia·ib: 점 → 두 표에 함께 쓰는 번호(null = 표가 같다) */
+function shaded(A: SkpEntities, B: SkpEntities, mate: Int32Array, ia: Int32Array | null, ib: Int32Array | null, turn: (n: [number, number, number]) => [number, number, number]): number[] {
+  const [ca, cb] = [cornerNormals(A), cornerNormals(B)];
+  const out: number[] = [];
+  /** 면 k의 꼭짓점 번호 → 단위 법선(한 면이 같은 점을 두 번 쓰면 처음 것 — cornerNormals가 잇는 것) */
+  const corners = (e: SkpEntities, cn: CornerNormals | null, k: number, id: Int32Array | null): Map<number, [number, number, number]> => {
+    const m = new Map<number, [number, number, number]>();
+    const [s, t] = [e.faces.cornerStart[e.faces.loopStart[k]!]!, e.faces.cornerStart[e.faces.loopStart[k + 1]!]!];
+    const at = cn && cn.faceIndex[k]! >= 0 ? cn.start[cn.faceIndex[k]!]! : -1;
+    for (let c = s; c < t; c++) {
+      const v = id ? id[e.faces.vertex[c]!]! : e.faces.vertex[c]!;
+      if (m.has(v)) continue;
+      const [n, o] = at < 0 ? [e.faces.normal, 3 * k] : [cn!.normals, 3 * (at + c - s)];
+      m.set(v, [n[o]!, n[o + 1]!, n[o + 2]!]);
+    }
+    return m;
+  };
+  for (let k = 0; k < mate.length; k++) {
+    const i = mate[k]!;
+    if (i < 0 || (!(ca && ca.faceIndex[i]! >= 0) && !(cb && cb.faceIndex[k]! >= 0))) continue;
+    const was = corners(A, ca, i, ia);
+    for (const [v, n] of corners(B, cb, k, ib)) {
+      const [p, q] = [was.get(v), turn(n)];
+      if (!p || p[0] * q[0] + p[1] * q[1] + p[2] * q[2] >= SAME_SHADE * Math.hypot(...p) * Math.hypot(...q)) continue;
+      out.push(k);
+      break;
+    }
+  }
+  return out;
+}
+/** 화면에 그려지는지나 음영이 달라진 것의 수 */
+const drawnIn = (o: Own): number => o.off.faces.length + o.off.edges.length + o.on.faces.length + o.on.edges.length + o.shade.length;
+
 /** 면·모서리 표가 자리까지 그대로인지(대부분의 정의 — 점을 찾지 않고 끝낸다) */
 function sameTables(A: SkpEntities, B: SkpEntities): boolean {
   if (A.points.length !== B.points.length || A.faces.length !== B.faces.length || A.edges.length !== B.edges.length) return false;
@@ -437,7 +478,10 @@ class Comparer {
 
   /** 자기 면·모서리(안쪽 배치는 빼고) 견주기. f: b → a 좌표 */
   private own(A: SkpEntities, sa: Side, B: SkpEntities, sb: Side, f: M4 | null): Own {
-    const o: Own = { fa: [], fb: [], ea: [], eb: [], paint: [], flips: 0, tagged: new Map() };
+    const o: Own = { fa: [], fb: [], ea: [], eb: [], paint: [], flips: 0, off: { faces: [], edges: [] }, on: { faces: [], edges: [] }, shade: [], tagged: new Map() };
+    /** b 면 → 짝지은 a 면(뒤집힌 면, 숨긴 면, 짝 없는 면은 -1) */
+    const mate = new Int32Array(B.faces.length).fill(-1);
+    let smooth = false;
     const sign = f && det3(f) < 0 ? -1 : 1;
     const N = (e: SkpEntities, k: number): number[] => [e.faces.normal[3 * k]!, e.faces.normal[3 * k + 1]!, e.faces.normal[3 * k + 2]!];
     const face = (i: number, k: number): void => {
@@ -445,6 +489,9 @@ class Comparer {
       const v = N(B, k);
       const w = f ? [0, 1, 2].map((r) => f[r]! * v[0]! + f[4 + r]! * v[1]! + f[8 + r]! * v[2]!) : v;
       const flip = sign * (u[0]! * w[0]! + u[1]! * w[1]! + u[2]! * w[2]!) < 0;
+      const [x, y] = [A.faces.flags[i]! & FLAG_HIDDEN, B.faces.flags[k]! & FLAG_HIDDEN];
+      if (x !== y) (x ? o.on : o.off).faces.push(x ? k : i);
+      if (!flip && !x && !y) mate[k] = i;
       if (flip) o.flips++;
       // 뒤집힌 면은 앞뒤 재질도 함께 바뀌어 보인다 — 뒤집힘 하나로 적는다
       else {
@@ -458,10 +505,18 @@ class Comparer {
       const v = sb.tag(y);
       if (u !== v) tally(o.tagged, u, v, 1);
     };
-    const edge = (i: number, k: number): void => tag(A.edges.layer[i], B.edges.layer[k]);
+    const edge = (i: number, k: number): void => {
+      tag(A.edges.layer[i], B.edges.layer[k]);
+      const [x, y] = [A.edges.flags[i]!, B.edges.flags[k]!];
+      if (x === y) return;
+      const [u, v] = [!(x & (FLAG_HIDDEN | FLAG_SOFT_SMOOTH)), !(y & (FLAG_HIDDEN | FLAG_SOFT_SMOOTH))];
+      if (u !== v) (u ? o.off : o.on).edges.push(u ? i : k);
+      if ((x ^ y) & FLAG_SMOOTH) smooth = true;
+    };
     if (!f && sameTables(A, B)) {
       for (let k = 0; k < A.faces.length; k++) face(k, k);
       for (let k = 0; k < A.edges.length; k++) edge(k, k);
+      if (smooth) o.shade = shaded(A, B, mate, null, null, (n) => n);
       return o;
     }
     const g = new Grid();
@@ -516,6 +571,7 @@ class Comparer {
       else edge(i, k);
     }
     for (const v of E.values()) for (const i of typeof v === 'object' ? v : [v]) o.ea.push(i);
+    if (smooth) o.shade = shaded(A, B, mate, ia, ib, (n) => (f ? ([0, 1, 2].map((r) => sign * (f[r]! * n[0] + f[4 + r]! * n[1] + f[8 + r]! * n[2])) as [number, number, number]) : n));
     return o;
   }
 
@@ -950,7 +1006,7 @@ export function compareModels(a: CmpSide, b: CmpSide): CmpResult {
   /** 그 정의의 자기 형상이 달라졌는지(이름만 바뀐 재질·태그는 빼고) */
   const changed = (p: Pair): boolean => {
     const o = p.own;
-    return o.fa.length + o.fb.length + o.ea.length + o.eb.length + o.flips + o.paint.length + o.tagged.size > 0;
+    return o.fa.length + o.fb.length + o.ea.length + o.eb.length + o.flips + o.paint.length + o.tagged.size + drawnIn(o) > 0;
   };
   for (const p of c.pairs) {
     const o = p.own;
@@ -984,6 +1040,14 @@ export function compareModels(a: CmpSide, b: CmpSide): CmpResult {
       // 앞면이 그대로면 뒷면 재질
       const at = o.paint.map(([, u, v, x, y]) => (nowMat(u) !== v ? [u, v] : [x, y]) as [string, string]);
       if (!r.mat && at.every((q) => q[0] === at[0]![0] && q[1] === at[0]![1])) r.mat = at[0]!;
+    }
+    if (drawnIn(o) > o.shade.length) {
+      r.what |= CMP.DRAWN;
+      r.drawn = { faces: [o.off.faces.length, o.on.faces.length], edges: [o.off.edges.length, o.on.edges.length] };
+    }
+    if (o.shade.length) {
+      r.what |= CMP.SHADE;
+      r.shaded = o.shade.length;
     }
     if (o.tagged.size) {
       r.what |= CMP.TAG;
@@ -1044,9 +1108,9 @@ export function compareModels(a: CmpSide, b: CmpSide): CmpResult {
   // 562차: 짝지은 묶음마다 그 안의 주석, 끝으로 장면
   const used = c.usedMats();
   const blind: CmpBlind = {};
-  const look = (s: Side) => (kind: 'text' | 'dim', n: { font?: number; material?: number }) => noteLook(s.model, kind, n, (id) => s.tint(id));
+  const look = (s: Side) => (n: SkpText | SkpDimension) => noteLook(s.model, n, (id) => s.tint(id));
   const sameMat = (x: number, y: number): boolean => nowMat(A.mat(x)) === B.mat(y) && used.has(B.mat(y));
-  /** 글꼴·색만 똑같이 바뀐 글·치수의 줄(모형의 글꼴을 한꺼번에 바꾸면 수백 줄이 되어 다른 줄을 묻는다) */
+  /** 글꼴·색·화살표·글을 놓는 법만 똑같이 바뀐 글·치수의 줄(모형의 글꼴을 한꺼번에 바꾸면 수백 줄이 되어 다른 줄을 묻는다) */
   const alike = new Map<string, number>();
   /** 켜진 단면을 견줄 때 두 파일에서 같은 단면 평면끼리 같은 번호 */
   const plane = new Map<SkpSectionPlane, number>();
@@ -1058,7 +1122,7 @@ export function compareModels(a: CmpSide, b: CmpSide): CmpResult {
       }
       const t = noteRow(x, y, (l) => A.tag(l), (l) => B.tag(l), nowTag, sameMat, blind);
       if (!t) continue;
-      const key = t.what & ~(CMP.FONT | CMP.COLOR) ? '' : JSON.stringify([t.kind, t.font, t.color]);
+      const key = t.what & ~(CMP.FONT | CMP.COLOR | CMP.MARK | CMP.PLACE) || t.leader ? '' : JSON.stringify([t.kind, t.font, t.color, t.arrow, t.place]);
       const at = key ? alike.get(key) : undefined;
       if (at !== undefined) {
         const r = rows[at]!;
@@ -1243,24 +1307,25 @@ function draw(c: Comparer, root: Pair, rows: CmpRow[]): Pick<CmpResult, 'origin'
       tint = p.row;
       if (on && node >= 0) hide.push(node);
     }
-    if (mine >= 0 && (o.fa.length || o.fb.length || o.ea.length || o.eb.length || o.paint.length || o.flips)) {
+    if (mine >= 0 && (o.fa.length || o.fb.length || o.ea.length || o.eb.length || o.paint.length || o.flips || drawnIn(o))) {
       const d = dashOf(A.box(p.A), wa);
       const put = (name: CmpLayer): Layer => {
         const L = layers[on ? name : 'off'];
         L.mark(mine);
         return L;
       };
-      if (o.fb.length || o.eb.length) {
+      // 572차: 보이게 된 것은 더해진 것처럼, 안 보이게 된 것은 빠진 것처럼 그린다
+      if (o.fb.length || o.eb.length || o.on.faces.length || o.on.edges.length) {
         const L = put('add');
-        if (on) faces(p.B, wb, L, o.fb, tint < 0 ? lift : 0);
-        lines(p.B, wb, L, o.eb, 0);
+        if (on) faces(p.B, wb, L, [...new Set([...o.fb, ...o.on.faces])], tint < 0 ? lift : 0);
+        lines(p.B, wb, L, [...new Set([...o.eb, ...o.on.edges])], 0);
       }
-      if (o.fa.length || o.ea.length) {
+      if (o.fa.length || o.ea.length || o.off.faces.length || o.off.edges.length) {
         const L = put('rem');
-        if (on) faces(p.A, wa, L, o.fa, lift / 2);
-        lines(p.A, wa, L, o.ea, d);
+        if (on) faces(p.A, wa, L, [...new Set([...o.fa, ...o.off.faces])], lift / 2);
+        lines(p.A, wa, L, [...new Set([...o.ea, ...o.off.edges])], d);
       }
-      if (o.paint.length && tint < 0 && on) faces(p.B, wb, put('chg'), o.paint.map((x) => x[0]), lift);
+      if ((o.paint.length || o.shade.length) && tint < 0 && on) faces(p.B, wb, put('chg'), [...new Set([...o.paint.map((x) => x[0]), ...o.shade])], lift);
     }
     if (p.row >= 0) {
       if (node >= 0) rows[p.row]!.nodes.push(node);
@@ -1270,9 +1335,9 @@ function draw(c: Comparer, root: Pair, rows: CmpRow[]): Pick<CmpResult, 'origin'
     if (tint >= 0) {
       const L = layers[on ? 'chg' : 'off'];
       L.mark(tint);
-      const fresh = new Set(o.fb);
+      const fresh = new Set([...o.fb, ...o.on.faces]);
       if (on) faces(p.B, wb, L, span(p.B.faces.length).filter((k) => !fresh.has(k)), 0);
-      const freshE = new Set(o.eb);
+      const freshE = new Set([...o.eb, ...o.on.edges]);
       lines(p.B, wb, L, span(p.B.edges.length).filter((k) => !freshE.has(k)), 0);
     }
     for (const { a: x, b: y, row: k } of p.notes) {
@@ -1353,8 +1418,9 @@ function draw(c: Comparer, root: Pair, rows: CmpRow[]): Pick<CmpResult, 'origin'
         v(e.edges.b[k]!);
       }
     };
-    of(p.A, c.whole ?? IDENT, p.own.fa, p.own.ea);
-    of(p.B, IDENT, [...p.own.fb, ...p.own.paint.map((x) => x[0])], p.own.eb);
+    const { own: o } = p;
+    of(p.A, c.whole ?? IDENT, [...o.fa, ...o.off.faces], [...o.ea, ...o.off.edges]);
+    of(p.B, IDENT, [...o.fb, ...o.on.faces, ...o.paint.map((x) => x[0]), ...o.shade], [...o.eb, ...o.on.edges]);
     return b ?? B.box(p.B);
   };
   walk(root, c.whole ?? IDENT, IDENT, -1, -1, -1, true);

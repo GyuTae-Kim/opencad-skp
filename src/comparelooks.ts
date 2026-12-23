@@ -7,10 +7,10 @@
  * - 화면에 같은 그림이 나오면 같은 것이다(카메라와 같은 원칙): 해를 쓰지 않는 장면의 날짜, 꺼 둔 윤곽선의 굵기, 꺼 둔 안개의 거리는 견주지 않는다
  * - 스타일은 이름이 아니라 푼 값으로 견준다(다시 저장하며 스타일 이름만 바뀐 파일)
  */
-import type { CmpFont, CmpLook, CmpLookKey, CmpLookValue } from './comparetypes';
+import type { CmpArrow, CmpFont, CmpLook, CmpLookKey, CmpLookValue, CmpPlace } from './comparetypes';
 import { MM, point, TOL, type M4 } from './grid';
 import type { SkpStyleMeta } from './meta';
-import type { SkpAxes, SkpFont, SkpModel, SkpPage, SkpRenderingRaw, SkpShadowInfo } from './model';
+import type { SkpAnnotationDefaults, SkpAxes, SkpDimension, SkpFont, SkpModel, SkpPage, SkpRenderingRaw, SkpShadowInfo, SkpText } from './model';
 import { northAngleOf, PAGE_USE_AXES, PAGE_USE_SECTIONS, PAGE_USE_SHADOW, PAGE_USE_STYLE, styleFor } from './scene-meta';
 import { edgeModeOf, ownHiddenObjects } from './styles';
 
@@ -228,15 +228,44 @@ export interface NoteLook {
   font?: CmpFont;
   color?: string;
   mat?: number;
+  /** 572차: 글의 지시선이 그려지는가(치수는 없음), 끝 표시(그려질 때만 — 읽지 못했으면 null), 치수 글을 놓는 법(읽지 못했으면 null) */
+  leader?: boolean;
+  arrow?: CmpArrow | null;
+  place?: CmpPlace | null;
 }
-export function noteLook(m: SkpModel, kind: 'text' | 'dim', n: { font?: number; material?: number }, matColor: (id: number) => string | undefined): NoteLook {
+/**
+ * 치수 글을 놓는 법. 화면에 같은 그림이 나오는 값은 같은 것으로 적는다(annotations.ts · scene.ts와 같은 규칙):
+ * 화면에 맞춘 글에는 위·바깥이 걸리지 않고, 「바깥」은 띄움이 없는 치수선이면 위와 같고 반지름·지름이면 가운데와 같고, 글이 선의 끝에 놓인 반지름·지름은 어느 것이든 끝 너머다
+ */
+function placeOf(n: SkpDimension, d: SkpAnnotationDefaults | undefined): CmpPlace | null {
+  const aligned = n.alignedText ?? d?.dimAlignedText;
+  if (aligned === undefined) return null;
+  if (!aligned) return 'screen';
+  const at = n.textAlignment ?? d?.dimTextAlignment ?? null;
+  if (n.kind === 'linear') return at === 'outside' && !(n.offset && Math.hypot(...n.offset) > 0) ? 'above' : at;
+  if (n.center && n.arcPoint) {
+    const [c, a, t] = [n.center, n.arcPoint, n.attach ?? n.arcPoint];
+    const [r, far] = [a, t].map((p) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2])) as [number, number];
+    const along = ((a[0] - c[0]) * (t[0] - c[0]) + (a[1] - c[1]) * (t[1] - c[1]) + (a[2] - c[2]) * (t[2] - c[2])) / (r || 1);
+    if (along >= r * (1 - 1e-6) && far - along <= 1e-6 * far) return 'center';
+  }
+  return at === 'outside' ? 'center' : at;
+}
+export function noteLook(m: SkpModel, n: SkpText | SkpDimension, matColor: (id: number) => string | undefined): NoteLook {
   const d = m.annotationDefaults;
+  const kind = 'kind' in n ? 'dim' : 'text';
+  const leader = 'kind' in n ? undefined : n.leaderType !== undefined && n.leaderType !== 'none' && !!n.point && !!n.leader && Math.hypot(...n.leader) > 0;
   const id = n.font ?? (kind === 'text' ? d?.textFont : d?.dimFont);
   const font = fontOf(id === undefined ? undefined : m.fonts?.get(id));
   const own = n.material === undefined ? undefined : matColor(n.material);
   const usual = kind === 'text' ? d?.textColor : d?.dimColor;
   const color = own ?? (usual && hex(usual.map((v) => v / 255)));
-  return { ...(font ? { font } : {}), ...(color ? { color } : {}), ...(own ? { mat: n.material! } : {}) };
+  return {
+    ...(font ? { font } : {}),
+    ...(color ? { color } : {}),
+    ...(own ? { mat: n.material! } : {}),
+    ...('kind' in n ? { arrow: n.arrow ?? d?.dimArrow ?? null, place: placeOf(n, d) } : { leader: leader!, ...(leader ? { arrow: n.arrow ?? d?.leaderArrow ?? null } : {}) }),
+  };
 }
 /** 글꼴이 같은가. 크기를 한쪽만 알면 null(견주지 못함 — 이름과 꼴이 같을 때) */
 export function sameFont(a: CmpFont, b: CmpFont): boolean | null {
