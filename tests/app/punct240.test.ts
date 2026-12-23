@@ -176,25 +176,52 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 563차: 판 부품 목록 — 이름·재질·태그 잇기(파일 글), 크기(수), 세부(틀 열쇠), CSV 비고(조각마다 사전)
   'app/platesview.ts': [
-    ["const first = joinMixed(r.names.slice(0, 3).map((n) => [nameText(n)]), ', ');", 'file'],
     ["joinMixed(l.map((x) => [nameText(x)]), ', ');", 'file'],
     ["[`${r.size.map(n).join(' × ')} ${unit}`],", 'num'],
     ['`홈 깊이 ${r.depths', 'dict'],
     [".filter(Boolean).map(uiText).join(' · ')", 'dict'],
     ['`실제 크기 ${w} × ${t} ${', 'dict'],
     // 564차: 옆면 구멍(566차: 홈도) — 자리들을 잇는 부호(세부는 「, 」, CSV는 「 / 」)와 세부 한 마디(틀 열쇠), CSV 칸(마디마다 사전)
+    ["boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
+    // 566차: 옆면 홈 — 세부 한 마디(틀 열쇠, 567차 끝이 둥근 홈·569차 한쪽 끝만 둥근 홈·570차 바닥이 둥근 홈도), CSV 칸(마디마다 사전)
+    ["slotTexts(r, r.slots ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
+  ],
+  // 564차 옆면 구멍과 566·567·569·570차 옆면 홈의 세부 한 마디(틀 열쇠), 이름 잇기(파일 글) — 572차에 platesview.ts에서 옮김
+  'app/platetext.ts': [
+    ["const first = joinMixed(r.names.slice(0, 3).map((n) => [nameText(n)]), ', ');", 'file'],
     ["n: (mm: number) => string, unit: string, sep = ', '): Mixed[] {", 'num', 2],
     ['앞면에서 ${n(z)}, 아래 끝에서 ${at} ${unit}`', 'dict'],
     ['앞면에서 ${n(z)}, 왼쪽 끝에서 ${at} ${unit}`', 'dict'],
-    ["boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
-    // 566차: 옆면 홈 — 세부 한 마디(틀 열쇠, 567차 끝이 둥근 홈·569차 한쪽 끝만 둥근 홈·570차 바닥이 둥근 홈도), CSV 칸(마디마다 사전)
     ['개: ${put(from)}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)} ${unit}`', 'dict', 3],
     ['앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}`', 'dict', 3],
     ['앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}`', 'dict', 3],
-    // 570차: 두 끝이 막힌 채 한쪽만 둥근 홈의 둥근 쪽
     ['아래 끝에서 홈까지 ${at} ${unit}, 둥근 쪽은 ${end}`', 'dict'],
     ['왼쪽 끝에서 홈까지 ${at} ${unit}, 둥근 쪽은 ${end}`', 'dict'],
-    ["slotTexts(r, r.slots ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
+  ],
+  // 572차: 두 판의 부품 견주기 — 구멍·홈의 크기와 달라진 것(틀 열쇠), 이름·재질 잇기(파일 글), 자리와 크기(수), CSV 칸(마디마다 사전)
+  'app/versusview.ts': [
+    ['깊이 ${n(depth)} ${unit} 옆면 구멍`]', 'dict'],
+    ['폭 ${n(wide)}, 깊이 ${n(depth)} ${unit} ${app(round', 'dict'],
+    ['깊이 ${n(depth)} ${unit} 끝이 둥근 홈`]', 'dict'],
+    ['깊이 ${n(depth)} ${unit} 막힌 구멍`]', 'dict'],
+    ['깊이 ${n(depth)} ${unit} 네모나지 않은 홈`]', 'dict'],
+    ['깊이 ${n(depth)} ${unit} 네모난 홈`]', 'dict'],
+    ["digitsOf(per)), sep = ', ' } = o;", 'num'],
+    ["r.size.map(n).join(' × ');", 'num'],
+    ["${fmtCount(p.n)}개`)]), ', '));", 'file'],
+    ['diffs: [mix`앞 판: ${side(', 'dict'],
+    ["app('기본 재질'))), ', '));", 'file'],
+    ['mix`더해진 구멍·홈 ${fmtCount(g.length)}개: ${name}`;', 'dict'],
+    ['mix`더해진 구멍·홈 ${fmtCount(g.length)}개: ${name}, 왼쪽', 'dict'],
+    ['mix`더해진 것: ${put(m)}`', 'dict'],
+    ['mix`달라진 구멍·홈 ${fmtCount(g.length)}개: ${from} → ${to}`;', 'dict'],
+    ['개: ${put(workName(w.spec, n, unit))}`', 'dict'],
+    ['묶음, 모두 ${k}개`', 'dict'],
+    ['지금 ${F(v.units[1])}). 길이는', 'dict'],
+    ["l.map(mixText).join(' · '));", 'dict'],
+    ["{ n: len, sep: ' · ' }", 'num'],
+    ["h('p', {}, ...mixNodes(mix`앞 판: ${F(files[0])}`)", 'dict'],
+    ["class: 'ver-file', 'data-i18n-skip': '' }, ...mixNodes(mix`앞 판:", 'dict'],
   ],
   // 571차: 붙는 자리의 구멍 크기와 짝(틀 열쇠), CSV의 세부 칸(마디마다 사전), 이름표의 재질(파일 글)
   'app/joinview.ts': [
@@ -346,7 +373,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 569차 한쪽 끝만 둥근 홈의 글, 적은 토막의 갈래 수: 사전 +2
     // 570차 바닥이 둥근 홈·둥근 쪽의 글, 자르고 남는 토막의 크기들: 사전 +6
     // 571차 붙는 자리의 구멍 크기와 짝, CSV의 세부 칸, 이름표의 재질: 사전 +4 · 파일 글 +1
-    expect(counts).toEqual({ dict: 90, same: 34, num: 21, file: 25, code: 22 });
+    // 572차 두 판의 부품 견주기: 사전 +17 · 수 +3 · 파일 글 +2
+    expect(counts).toEqual({ dict: 107, same: 34, num: 24, file: 27, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

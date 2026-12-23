@@ -507,7 +507,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 569차 남은 토막(nestview.ts) +2 — 더한 줄의 첫 칸으로·지운 자리의 다음 단추로(표)
     // 570차 남는 토막 옮겨 적기(nestview.ts) +1 — 펴진 묶음의 머리로(표)
     // 571차 이름표 인쇄(labelview.ts·platesview.ts) +2 — 고칠 칸으로·펴면 첫 칸으로(표)
-    expect(calls).toBe(47);
+    // 572차 앞 판의 부품과 견주기(versusview.ts) +1 — 「견준 것 닫기」를 누르면 견주기 단추로(preventScroll)
+    expect(calls).toBe(48);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

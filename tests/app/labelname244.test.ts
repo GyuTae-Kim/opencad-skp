@@ -366,9 +366,10 @@ async function tick(): Promise<void> {
     watch.disconnect();
   }
 }
-/** 조건을 시간으로 기다린 뒤 번역층을 기다린다(마감 — 지나면 아래 셈이 잡는다) */
+/** 조건을 시간으로 기다린 뒤 번역층을 기다린다(마감 — 지나면 던진다) */
 async function until(ok: () => boolean, ms = 5000): Promise<void> {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  if (!ok()) throw new Error(`${ms} ms 안에 기다린 일이 일어나지 않음: ${String(ok)}`);
   await tick();
 }
 /** 공용 언어 메뉴로 바꾼다(사전을 받은 뒤 번역층·앱 languagechange까지) */
@@ -548,7 +549,8 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     // 561차: compareview.ts 4(진행 막대 = 보이는 단추 글·보일 것 체크 = 감싼 글·이전/다음 차이 = 풀이와 같은 글·오가는 줄 묶음), printscale.ts 3(축척·직접 넣기·종이 — 보이는 이름표는 묶음 「인쇄 크기」, 칸 안은 고른 값)
     // 565차: nestview.ts 1(원판 배치 그림 role=img — 누를 칸이 아니고, 바로 위 보이는 제목 「n번 원판」이 이름에 든다)
     // 569차: nestview.ts 1 → 3(토막 줄의 묶음 이름 「토막 n」 — 누를 칸이 아니고, 「지우기」 단추의 「토막 n 지우기」는 보이는 글을 품는다 — 네 언어도)
+    // 572차: versusview.ts 1(진행 막대 = 곁의 상태 줄과 같은 글)
     // 563차: platesview.ts 2(범위 묶음 「담을 것」 = 그 안 라디오의 감싼 글이 이름·진행 막대 = 곁의 상태 줄과 같은 글)
-    expect(got).toEqual({ 'app.ts': 35, 'attrview.ts': 2, 'compareview.ts': 4, 'exporter.ts': 2, 'exportmesh.ts': 3, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'nestview.ts': 3, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'platesview.ts': 2, 'printscale.ts': 3, 'shortcuts.ts': 3, 'vcb.ts': 4 });
+    expect(got).toEqual({ 'app.ts': 35, 'attrview.ts': 2, 'compareview.ts': 4, 'exporter.ts': 2, 'exportmesh.ts': 3, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'nestview.ts': 3, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'platesview.ts': 2, 'printscale.ts': 3, 'shortcuts.ts': 3, 'vcb.ts': 4, 'versusview.ts': 1 });
   });
 });

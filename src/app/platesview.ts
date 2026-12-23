@@ -10,6 +10,7 @@
  * - 565차: 「원판에 앉히기」는 찾은 부품을 원판에 앉힌 재단 배치를 보인다(nestview.ts). 쓰지 않으면 목록·DXF·CSV가 전과 같다
  * - 571차: 맞닿는 판과 구멍 맞춤(joinview.ts)은 부품 목록 뒤에. 붙은 판도 옆면 구멍도 없으면 전과 같다
  * - 571차: 「이름표 인쇄」(labelview.ts)는 부품마다의 이름표를 용지에 맞춰 인쇄한다
+ * - 572차: 「앞 판의 부품과 견주기…」(versusview.ts)는 고른 앞 판의 목록과 이 목록을 견준다. 다시 찾으면 견준 것은 놓는다
  * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
 import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
@@ -22,6 +23,7 @@ import { exportScope, scopeEmpty } from './exportparts';
 import { fileText as F, isAppName, joinMixed, mix, nameText, type Mixed } from './filetext';
 import { fmtCount, fmtNum, formatBytes } from './format';
 import { errorParts, mixNodes, mixText, uiText } from './i18n';
+import { pickSkp } from './infotab';
 import { JoinsView } from './joinview';
 import { LabelView } from './labelview';
 import { moreBtn } from './more';
@@ -29,9 +31,13 @@ import { NestView } from './nestview';
 import type { Overlay } from './overlay';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
-import type { MeshScope, PlateBore, PlateList, PlateRow, PlateSlot, PlateWhy } from './protocol';
+import { boreTexts, names, slotTexts } from './platetext';
+import type { MeshScope, PlateList, PlateRow, PlateWhy } from './protocol';
 import { normalizeRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
+import { VersusView } from './versusview';
+
+export { boreTexts, slotTexts };
 
 /** 앱이 넘기는 몫 */
 export interface PlatesHost {
@@ -56,87 +62,8 @@ const WHYS: Readonly<Record<PlateWhy, string>> = {
 };
 const ROWS = 100;
 
-/** 이름들(앞의 셋까지) */
-function names(r: PlateRow): Mixed {
-  const first = joinMixed(r.names.slice(0, 3).map((n) => [nameText(n)]), ', ');
-  return r.names.length > 3 ? mix`${first} 외 ${fmtCount(r.names.length - 3)}개` : first;
-}
-const app = (s: string): Mixed => [{ file: s, ui: true }];
-/** 변의 이름(PlateBore.side 차례) */
-const SIDES = ['왼쪽 변', '오른쪽 변', '위쪽 변', '아래쪽 변', '비스듬한 변'] as const;
 /** 줄 하나의 세부에 적는 옆면 구멍과 옆면 홈의 갈래 수(저마다) */
 const BORES = 6;
-/** 적는 글이 같은 것끼리 */
-function alike<T extends object>(l: readonly T[], key: (x: T) => unknown[]): T[][] {
-  const by = new Map<string, T[]>();
-  for (const x of l) {
-    const k = key(x).join('|');
-    const same = by.get(k);
-    if (same) same.push(x);
-    else by.set(k, [x]);
-  }
-  return [...by.values()];
-}
-// 틀 안의 틀은 옮겨지지 않는다 — 먼저 옮겨서 끼운다
-const put = (m: Mixed): ReturnType<typeof F> => F(mixText(m));
-/** 변의 이름. 변이 판의 길이·폭보다 짧으면(꺾인 판) 어느 변인지 길이로 알린다 */
-const sideName = ({ size }: Pick<PlateRow, 'size'>, { side, edge }: Pick<PlateBore, 'side' | 'edge'>, n: (mm: number) => string): Mixed | ReturnType<typeof F> =>
-  side < 4 && Math.abs(edge - size[side < 2 ? 1 : 0]) < 0.15 ? app(SIDES[side]) : put(mix`${app(SIDES[side])}(길이 ${n(edge)})`);
-/** 570차: 다른 홈·구멍과 이어진 것 */
-const tied = (x: { joined?: true }, said: Mixed): Mixed => (x.joined ? mix`${put(said)}(이어짐)` : said);
-/** 옆면 구멍: 변과 크기, 앞면에서의 거리가 같은 것끼리 한 마디 */
-export function boreTexts(r: Pick<PlateRow, 'size'>, bores: readonly PlateBore[], n: (mm: number) => string, unit: string, sep = ', '): Mixed[] {
-  return alike(bores, (x) => [x.side, n(x.edge), n(x.d), n(x.depth), n(x.z), !!x.through, !!x.joined]).map((l) => {
-    const { side, d, depth, z, through } = l[0]!;
-    const name = sideName(r, l[0]!, n);
-    const deep = through ? put(mix`${n(depth)}(관통)`) : n(depth);
-    const at = l.map((x) => n(x.at)).join(sep);
-    return tied(l[0]!, side < 2
-      ? mix`${name} 구멍 ${fmtCount(l.length)}개: 지름 ${n(d)}, 깊이 ${deep}, 앞면에서 ${n(z)}, 아래 끝에서 ${at} ${unit}`
-      : mix`${name} 구멍 ${fmtCount(l.length)}개: 지름 ${n(d)}, 깊이 ${deep}, 앞면에서 ${n(z)}, 왼쪽 끝에서 ${at} ${unit}`);
-  });
-}
-/** 566차: 옆면의 네모난 홈과 구멍: 변과 크기, 앞면에서의 거리가 같은 것끼리 한 마디. 끝이 트인 것은 그 끝부터의 길이로 */
-export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[], n: (mm: number) => string, unit: string, sep = ', '): Mixed[] {
-  const say = (l: readonly PlateSlot[]): Mixed => {
-    const { side, len, wide, depth, z, open, through, round, tip } = l[0]!;
-    const name = sideName(r, l[0]!, n);
-    const long = n(len);
-    const deep = through ? put(mix`${n(depth)}(관통)`) : n(depth);
-    if (open) {
-      const from: Mixed =
-        open === 3 ? ['끝에서 끝까지']
-        : side < 2 ? (open === 1 ? [`아래 끝부터 길이 ${long}`] : [`위 끝부터 길이 ${long}`])
-        : open === 1 ? [`왼쪽 끝부터 길이 ${long}`] : [`오른쪽 끝부터 길이 ${long}`];
-      // 570차: 바닥이 반원인 것 — 깊이는 가장 깊은 데까지
-      if (round === 'floor') return mix`${name} 바닥이 둥근 홈 ${fmtCount(l.length)}개: ${put(from)}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)} ${unit}`;
-      // 569차: 트이지 않은 끝만 반원인 것 — 길이는 트인 끝에서 둥근 끝까지
-      if (round) return mix`${name} 한쪽 끝만 둥근 홈 ${fmtCount(l.length)}개: ${put(from)}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)} ${unit}`;
-      return mix`${name} 홈 ${fmtCount(l.length)}개: ${put(from)}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)} ${unit}`;
-    }
-    const at = l.map((x) => n(x.at)).join(sep);
-    if (round === 'floor')
-      return side < 2
-        ? mix`${name} 바닥이 둥근 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}`
-        : mix`${name} 바닥이 둥근 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}`;
-    // 570차: 두 끝이 막힌 채 한쪽만 반원인 것 — 길이는 곧은 끝에서 둥근 끝까지
-    if (round === 'end') {
-      const end = put([side < 2 ? (tip === 1 ? '아래쪽 끝' : '위쪽 끝') : tip === 1 ? '왼쪽 끝' : '오른쪽 끝']);
-      return side < 2
-        ? mix`${name} 한쪽 끝만 둥근 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}, 둥근 쪽은 ${end}`
-        : mix`${name} 한쪽 끝만 둥근 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}, 둥근 쪽은 ${end}`;
-    }
-    // 567차: 두 끝이 반원인 것(도미노) — 길이는 둥근 끝에서 끝까지
-    if (round)
-      return side < 2
-        ? mix`${name} 끝이 둥근 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}`
-        : mix`${name} 끝이 둥근 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}`;
-    return side < 2
-      ? mix`${name} 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}`
-      : mix`${name} 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}`;
-  };
-  return alike(slots, (x) => [x.side, n(x.edge), n(x.len), n(x.wide), n(x.depth), n(x.z), x.open, !!x.through, x.round, x.tip, !!x.joined]).map((l) => tied(l[0]!, say(l)));
-}
 /** 자리와 크기를 적지 못한 옆면의 구멍·홈. 바깥 옆면에 닿지 않는 것(567차 — 막힌 T홈 등)은 옆면이라고 하지 않는다 */
 const sideNote = (r: PlateRow): string =>
   r.hidden ? (r.bores || r.slots ? '그 밖에 판 속에 가려진 홈이 더 있음(윤곽에 없음)' : '판 속에 가려진 홈이 있음(윤곽에 없음)')
@@ -225,6 +152,7 @@ export class PlatesView {
   private nesting = false;
   private readonly labels: LabelView;
   private labeling = false;
+  private readonly versus: VersusView;
 
   constructor(
     private readonly host: PlatesHost,
@@ -233,18 +161,20 @@ export class PlatesView {
     this.nest = new NestView(host, d);
     this.joins = new JoinsView(host, d);
     this.labels = new LabelView(d, (row) => this.nest.free(row));
+    this.versus = new VersusView(host, d);
   }
 
   /** 찾는다. again: 범위는 그대로 */
   async start(again = false): Promise<void> {
     const { d, host } = this;
     this.halt();
-    if (this.at >= 0 || this.joins.at >= 0) host.select(null);
+    if (this.at >= 0 || this.joins.at >= 0 || this.versus.at >= 0) host.select(null);
     this.at = -1;
     this.file = this.list = this.failed = null;
     this.nest.set(null);
     this.joins.set(null);
     this.labels.set(null);
+    this.versus.set(null);
     this.said = [];
     this.shown = ROWS;
     this.rowOf.clear();
@@ -281,6 +211,7 @@ export class PlatesView {
         this.nest.set(this.list, file.shapes);
         this.joins.set(this.list);
         this.labels.set(this.list, file.shapes);
+        this.versus.set(this.list);
         this.lines().forEach((l, i) => {
           // 568차: 빈 데의 벽은 그 판의 일부라, 그 그룹을 고르면 판의 줄을 표시한다
           if ('why' in l && l.why === 'void') return;
@@ -308,13 +239,14 @@ export class PlatesView {
     this.nest.set(null);
     this.joins.set(null);
     this.labels.set(null);
+    this.versus.set(null);
     this.at = -1;
     this.list = this.file = null;
   }
 
   stop(): void {
     const { d, host } = this;
-    const lit = this.at >= 0 || this.joins.at >= 0;
+    const lit = this.at >= 0 || this.joins.at >= 0 || this.versus.at >= 0;
     this.drop();
     delete d.plates;
     if (d.panelTab === 'plates') d.panelTab = 'info';
@@ -344,13 +276,15 @@ export class PlatesView {
     if (!this.going && (!sel || sel !== this.sel)) {
       if (sel !== d.selection) return;
       this.joins.clear();
+      this.versus.clear();
       this.at = this.find(sel);
       this.sel = sel;
       this.mark();
       return;
     }
     const v = this.host.viewer();
-    const { nodes = [], bits } = this.joins.at < 0 ? (this.lines()[this.at] ?? {}) : this.joins.parts(this.joins.at);
+    const { nodes = [], bits } = this.versus.at >= 0 ? this.versus.parts(this.versus.at) : this.joins.at < 0 ? (this.lines()[this.at] ?? {}) : this.joins.parts(this.joins.at);
+    if (v) this.versus.draw(v);
     if (!v || (nodes.length < 2 && !bits)) return;
     const ids = litIds(d, nodes);
     v.highlight(ids.length ? ids : null);
@@ -370,14 +304,23 @@ export class PlatesView {
 
   private go(k: number): void {
     this.joins.clear();
+    this.versus.clear();
     this.at = k;
     this.light(this.lines()[k]!);
   }
   /** 571차: 붙는 자리의 줄 */
   private goJoin(k: number): void {
     this.at = -1;
+    this.versus.clear();
     this.joins.show(k);
     this.light(this.joins.parts(k));
+  }
+  /** 572차: 앞 판과 견준 줄 */
+  private goVersus(k: number): void {
+    this.at = -1;
+    this.joins.clear();
+    this.versus.show(k);
+    this.light(this.versus.parts(k));
   }
   private light({ nodes, bits }: Pick<PlateRow, 'nodes' | 'bits'>): void {
     this.sel = nodes.length === 1 && !bits ? nodeSelection(this.d, nodes[0]!) : null;
@@ -432,6 +375,7 @@ export class PlatesView {
     nest?.setAttribute('aria-expanded', String(this.nesting));
     const tags = nest && btn('이름표 인쇄', () => this.toggleLabels(), 'plate-labels');
     tags?.setAttribute('aria-expanded', String(this.labeling));
+    const old = list && btn('앞 판의 부품과 견주기…', () => pickSkp(old!, (file) => void this.versus.start(file, this.picked ? null : this.scope, this.guess)), 'plate-versus');
     body.append(
       section(
         '판 부품',
@@ -456,6 +400,7 @@ export class PlatesView {
           list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null,
           nest,
           tags,
+          old,
           busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'),
           btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off'),
         ),
@@ -465,6 +410,7 @@ export class PlatesView {
     this.say();
     if (nest && this.nesting) this.nest.render(body);
     if (tags && this.labeling) this.labels.render(body);
+    this.versus.render(body, (k) => this.goVersus(k));
     if (list) this.renderRows(body, list);
     this.joins.render(body, (k) => this.goJoin(k));
     if (!busy)

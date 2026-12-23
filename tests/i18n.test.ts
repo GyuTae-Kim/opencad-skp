@@ -495,7 +495,8 @@ describe('language URLs and UI presentation', () => {
       // STL 설명 둘은 물건의 모양(shapes·Formen·形状), 놓인 것이 없다는 줄은 영어·독일어가 형상을 말하지 않는다
       [/형상/, [/geometr/i, /geometrie/i, /ジオメトリ/, /几何体/], [null, null, null, /几何(?!体)/], /^STL과 OBJ는 형상을|선만으로 된 형상은|닫히지 않은 형상|모형에 놓인 형상이 없습니다/],
       [/치수/, [/dimension/i, /bemaßung/i, /寸法/, /尺寸/], [null, null, null, /文本/]],
-      [/안내선|보조선/, [/guide/i, /hilfslinie/i, /ガイド線/, /参考线/], [/auxiliary/i, /Führungs/, /補助|ガイドライン/, /辅助/]],
+      // 뺀 것: 지시선(Führungslinie)과 보조선을 한 줄에 적는 견주기 안내(572차)
+      [/안내선|보조선/, [/guide/i, /hilfslinie/i, /ガイド線/, /参考线/], [/auxiliary/i, /Führungs/, /補助|ガイドライン/, /辅助/], /^문자·치수·단면·보조선은 글과 자리, 글꼴과 색, 지시선과/],
       [/안내점|보조점/, [/guide/i, /hilfspunkt/i, /ガイド点/, /参考点/], [/auxiliary/i, null, /補助/, /辅助/]],
       [/문자(?!열)/, [/text/i, /text/i, /テキスト/, /文字/], [/character/i, /Zeichen/, /文字/, /文本/]],
       [/지시선/, [/leader/i, /Führungslinie/, /引出線/, /引线/]],

@@ -569,6 +569,14 @@ describe('561차 견준 줄의 글', () => {
     expect(line).toContain('"글꼴 바뀜 · 색 바뀜","문자 문"');
     expect(line).toContain('"색 #000000 → #ff0000 · 글꼴 Arial 50.8 mm 기울임 → Arial 50.8 mm"');
   });
+  it('572차: 지시선 · 화살표 · 치수 글 놓기, 보이는 면·모서리와 음영', () => {
+    const say = (r: Partial<CmpRow>): string[] => rowDetails({ ...ROW, def: '', ...r }, DEFAULT_UNITS).map(mixText);
+    expect(say({ kind: 'text', what: CMP.MARK, leader: [true, false] })[0]).toBe('지시선 있음 → 없음');
+    expect(say({ kind: 'dim', what: CMP.MARK | CMP.PLACE, arrow: ['closed', 'slash'], place: ['screen', 'above'] }).slice(0, 2)).toEqual(['화살표 닫힌 화살표 → 사선', '치수 글 놓기 화면에 맞춤 → 치수선 위']);
+    const r = { what: CMP.DRAWN | CMP.SHADE, drawn: { faces: [0, 1], edges: [12, 0] } as CmpRow['drawn'], shaded: 3 };
+    expect([say(r).slice(0, 3), whatTexts({ ...ROW, ...r })]).toEqual([['안 보이게 된 모서리 12', '보이게 된 면 1', '음영이 달라진 면 3'], ['보이는 면·모서리 바뀜', '음영 바뀜']]);
+    expect(compareCsv({ rows: [{ ...ROW, ...r }] }, DEFAULT_UNITS, 'ko')).toContain('안 보이게 된 모서리 12 · 보이게 된 면 1 · 음영이 달라진 면 3');
+  });
   it('CSV: 수식으로 읽힐 이름을 막고, 독일어는 소수 쉼표와 쌍반점', () => {
     const r: CmpRow = { ...ROW, name: '=1+1', what: CMP.MOVED, moved: 1.5, shift: [1.5, 0, 0] };
     const line = (lang: string): string => compareCsv({ rows: [r] }, DEFAULT_UNITS, lang).split('\r\n')[1]!;
@@ -593,7 +601,7 @@ describe('564차 바뀐 겉모습의 글 — 네 언어', () => {
         ...['wireframe', 'hiddenLine', 'monochrome', 'shaded', 'textured'].map((v): CmpLook => ['faceStyle', v, 'textured']), ...['material', 'axis'].map((v): CmpLook => ['edgeColorMode', v, 'same']),
       ];
       const font = { face: 'Arial', bold: true, italic: true, size: 12 };
-      const rows: CmpRow[] = [{ ...ROW, kind: 'scene', name: '', def: '', what: -1 & ~(CMP.ADDED | CMP.REMOVED), looks }, { ...ROW, kind: 'text', name: 'A', def: '', what: CMP.FONT | CMP.COLOR, font: [font, { ...font, bold: false }], color: ['#000000', '#ff0000'] }, { ...ROW, kind: 'style', name: 'A', def: '' }, { ...ROW, kind: 'dim', name: '', def: '', count: 3 }];
+      const rows: CmpRow[] = [{ ...ROW, kind: 'scene', name: '', def: '', what: -1 & ~(CMP.ADDED | CMP.REMOVED), looks }, { ...ROW, kind: 'text', name: 'A', def: '', what: CMP.FONT | CMP.COLOR, font: [font, { ...font, bold: false }], color: ['#000000', '#ff0000'] }, { ...ROW, kind: 'style', name: 'A', def: '' }, { ...ROW, kind: 'dim', name: '', def: '', count: 3 }, ...(['none', 'slash', 'dot', 'closed', 'open'] as const).map((v): CmpRow => ({ ...ROW, kind: 'text', name: 'A', def: '', what: CMP.MARK, leader: [v === 'dot', v !== 'dot'], arrow: [v, 'dot'] })), ...(['screen', 'center', 'above', 'outside'] as const).map((v): CmpRow => ({ ...ROW, kind: 'dim', name: 'A', def: '', what: CMP.PLACE, place: [v, 'above'] })), { ...ROW, name: 'A', def: '', what: CMP.DRAWN | CMP.SHADE, drawn: { faces: [1, 2], edges: [3, 4] }, shaded: 5 }];
       const said = rows.flatMap((r) => [mixText(rowTitle(r)), ...whatTexts(r).map((x) => mixText([x])), ...rowDetails(r, DEFAULT_UNITS).map(mixText)]);
       expect(said.length).toBeGreaterThan(looks.length);
       expect(said.filter((x) => /[가-힣]/.test(x))).toEqual([]);

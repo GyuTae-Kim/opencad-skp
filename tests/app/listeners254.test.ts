@@ -122,9 +122,10 @@ async function settle(): Promise<void> {
     watch.disconnect();
   }
 }
-/** 조건을 시간으로 기다린 뒤 다시 그리기를 기다린다(마감 5초 — 지나면 뒤 확인이 잡는다) */
+/** 조건을 시간으로 기다린 뒤 다시 그리기를 기다린다(마감 5초 — 지나면 던진다) */
 async function until(ok: () => boolean, ms = 5000): Promise<void> {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  if (!ok()) throw new Error(`${ms} ms 안에 기다린 일이 일어나지 않음: ${String(ok)}`);
   await settle();
 }
 
@@ -515,6 +516,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/compareview.ts': { slices: [], rest: { row: 'C11', parts: { C: 4 } } },
   // 563차 판 부품 탭: 단추 하나(도우미)·라디오와 체크 change·목록 줄 click(탭을 다시 그리면 칸째 바뀜)
   'app/platesview.ts': { slices: [], rest: { row: 'C11', parts: { C: 3 } } },
+  // 572차 앞 판의 부품과 견주기: 단추 하나(도우미)·목록 줄 click(탭을 다시 그리면 칸째 바뀜)
+  'app/versusview.ts': { slices: [], rest: { row: 'C11', parts: { C: 2 } } },
   // 565차 재단 배치: 칸 input·체크 change·취소 click·저장 단추 click·폼 submit(탭을 다시 그리면 칸째 바뀜), 567차 「처음 값으로」 click
   'app/nestview.ts': { slices: [], rest: { row: 'C11', parts: { C: 13 } } },
   // 571차 맞닿는 판과 구멍 맞춤: 목록 줄 click·CSV click, 이름표 인쇄: 칸 input·종이 change·폼 submit(탭을 다시 그리면 칸째 바뀜)
@@ -642,7 +645,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 568차 부품마다 90° 돌리기: 셈 밖 +2(C11 — 접는 머리·고르기)
     // 569차 남은 토막부터 쓰기: 셈 밖 +3(C11 — 접는 머리·지우기·더하기)
     // 571차 맞닿는 판의 줄과 이름표 인쇄: 셈 밖 +5(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 122, 228]);
+    // 572차 앞 판의 부품과 견주기: 셈 밖 +2(C11)
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 124, 230]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

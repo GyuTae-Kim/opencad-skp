@@ -1,10 +1,10 @@
 /** 561차: 앞 판과 견주기 결과의 형과 상수(셈은 compare.ts — 화면 조각이 해석기를 함께 받지 않게 따로 둔다) */
 
 /** 달라진 것(비트) */
-export const CMP = { ADDED: 1, REMOVED: 2, SHAPE: 4, SIZE: 8, MOVED: 16, MATERIAL: 32, TAG: 64, NAME: 128, HIDDEN: 256, TEXT: 512, VIEW: 1024, SHOW: 2048, FONT: 4096, COLOR: 8192, SHADOW: 16384, AXES: 32768, CUT: 65536, STYLE: 131072 } as const;
+export const CMP = { ADDED: 1, REMOVED: 2, SHAPE: 4, SIZE: 8, MOVED: 16, MATERIAL: 32, TAG: 64, NAME: 128, HIDDEN: 256, TEXT: 512, VIEW: 1024, SHOW: 2048, FONT: 4096, COLOR: 8192, SHADOW: 16384, AXES: 32768, CUT: 65536, STYLE: 131072, DRAWN: 262144, SHADE: 524288, MARK: 1048576, PLACE: 2097152 } as const;
 
 /** 564차: 견주지 못한 것을 세는 갈래(한쪽 파일에서 값을 읽지 못한 것) */
-export const BLIND = ['font', 'color', 'shadow', 'axes', 'cut', 'style'] as const;
+export const BLIND = ['font', 'color', 'arrow', 'place', 'shadow', 'axes', 'cut', 'style'] as const;
 export type CmpBlind = Partial<Record<(typeof BLIND)[number], number>>;
 
 export interface CmpFont {
@@ -28,6 +28,10 @@ export type CmpLookKey =
   | 'hiddenGeometry' | 'hiddenObjects' | 'axes' | 'texts' | 'dimensions' | 'guides' | 'sectionPlanes' | 'sectionCuts' | 'sectionFill' | 'colorByTag' | 'fog' | 'fogColor' | 'fogRange';
 export type CmpLookValue = boolean | number | string | null | number[] | string[];
 export type CmpLook = [key: CmpLookKey, was: CmpLookValue, now: CmpLookValue];
+
+export type CmpArrow = 'none' | 'slash' | 'dot' | 'closed' | 'open';
+/** 치수 글: 화면에 맞춤 · 치수선에 맞춰 가운데 · 위 · 바깥 */
+export type CmpPlace = 'screen' | 'center' | 'above' | 'outside';
 
 export interface CmpRow {
   /** 달라진 것(CMP 비트). whole은 0일 수 있다 */
@@ -73,6 +77,13 @@ export interface CmpRow {
   /** 564차: 글·치수의 글꼴 앞뒤와, 글꼴·색만 똑같이 바뀌어 한 줄로 묶은 글·치수의 수 */
   font?: [CmpFont, CmpFont];
   count?: number;
+  /** 572차: 화면에서 안 보이게 된 수와 보이게 된 수(면은 숨김, 모서리는 숨김·부드러움)와, 이어 칠한 음영이 달라진 면 수 */
+  drawn?: { faces: [number, number]; edges: [number, number] };
+  shaded?: number;
+  /** 572차: 글의 지시선이 보이는지, 글 지시선·치수선의 끝 표시, 치수 글을 놓는 법 앞뒤 */
+  leader?: [boolean, boolean];
+  arrow?: [CmpArrow, CmpArrow];
+  place?: [CmpPlace, CmpPlace];
   /** 564차: 장면의 그림자·그리기 축·켜진 단면·스타일, 모형의 스타일에서 바뀐 값 */
   looks?: CmpLook[];
   /** 지금 문서의 나무 노드(없으면 빈 목록) */

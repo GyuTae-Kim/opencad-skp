@@ -151,6 +151,8 @@ export interface PlateAsk {
   loose?: string;
   /** 원처럼 그려진 다각형을 원·호로 */
   guess: boolean;
+  /** 572차: 목록 대신 이 앞 판의 부품과 견준다(convert/versus.ts) */
+  was?: { name: string; file: Blob };
 }
 /** 563차: 판이 아닌 까닭: 휜 면, 비스듬한 면(두께가 고르지 않음), 막대·덩어리, 속이 비었거나 꺾인 모양, 닫힌 입체가 아님, 속이 막힌 빈 데의 벽(568차 — 부품이 아니라 바깥 덩이의 일부) */
 export type PlateWhy = 'curved' | 'sloped' | 'block' | 'hollow' | 'open' | 'void';
@@ -289,6 +291,76 @@ export interface PlateList {
   size: [number, number];
   unit: 'mm' | 'in';
 }
+/** 572차: 구멍·홈 하나의 갈래와 크기(mm). slant: 넓은 면에 비스듬히 깎인 면, dark: 크기를 적지 못한 옆면 구멍·홈의 면 */
+export interface PlateWork {
+  kind: 'hole' | 'pocket' | 'bore' | 'slot' | 'slant' | 'dark';
+  /** 둥근 것의 지름(두 끝이 둥근 것은 폭과 끝에서 끝까지의 길이). 그 밖은 두른 네모의 길이와 폭(네모가 아니면 odd) */
+  d?: number;
+  len?: number;
+  wide?: number;
+  odd?: true;
+  depth?: number;
+  through?: true;
+  round?: PlateSlot['round'];
+  /** 뒷면에서 판 것 */
+  back?: true;
+  /** 가운데의 자리: 지금 판의 목록(DXF)에서 본 왼쪽 끝과 아래 끝에서. 옆면의 것은 목록과 같은 꼴로 */
+  at?: [x: number, y: number];
+  bore?: PlateBore;
+  slot?: PlateSlot;
+}
+/** 572차: 같은 크기의 구멍·홈의 개수(앞 판, 지금 판)와, 자리까지 견줬으면 없어진 것과 더해진 것 */
+export interface PlateWorkDiff {
+  spec: PlateWork;
+  was: number;
+  now: number;
+  lost?: PlateWork[];
+  more?: PlateWork[];
+}
+/** 572차: 한 줄 가운데 이 일에 든 개수. nodes·bits: 줄의 모두가 아니면 그 부품들(지금 판만), maybe: 그 가운데 어느 것인지는 모른다 */
+export interface VersusPart {
+  row: number;
+  n: number;
+  nodes?: number[];
+  bits?: PlateBit[];
+  maybe?: true;
+}
+/**
+ * 572차: 두 판에서 견준 부품 한 줄. cut: 다시 자를 것(크기·두께·윤곽·재질), drill: 구멍·홈만 다른 것, edge: 옆면 재질만 다른 것, count: 개수만 다른 것, same: 그대로, new·gone: 한쪽에만 있는 것,
+ * unsure: 짝을 하나로 정하지 못한 것(why — many: 비슷한 것이 여럿, clash: 이름과 자리가 서로 다른 것을 가리킴. blank: 모두 구멍·홈만 다르다)
+ */
+export interface VersusItem {
+  what: 'cut' | 'drill' | 'edge' | 'count' | 'same' | 'new' | 'gone' | 'unsure';
+  was: VersusPart[];
+  now: VersusPart[];
+  /** 짝을 지은 근거(비었으면 모양만) */
+  by?: ('name' | 'place')[];
+  diff?: { size?: true; thick?: true; form?: true; mats?: true; edges?: true; /** 앞뒤 재질이 바뀜 */ swap?: true; /** 앞 판의 거울 모양 */ mirror?: true };
+  /** 달라진 재질의 이름(앞 판, 지금). 칠하지 않은 것은 빈 글 */
+  mats?: [was: string[], now: string[]];
+  edges?: [was: string[], now: string[]];
+  works?: PlateWorkDiff[];
+  /** 같은 자리에서 크기만 바뀐 것 */
+  resized?: [was: PlateWork, now: PlateWork][];
+  /** 구멍·홈의 자리까지 견줬다(크기와 윤곽이 같을 때만) */
+  spots?: true;
+  /** 더 뚫기만 하면 된다 */
+  add?: true;
+  why?: 'many' | 'clash';
+  blank?: true;
+  /** 앞 판의 그 부품들의 선(두 끝의 지금 장면 좌표 여섯 수씩) */
+  lines?: Float64Array;
+}
+/** 572차: 앞 판의 목록과 견준 줄들(지금 판의 목록은 MeshResult.plates). moved: 똑같은 부품이 대개 제자리가 아니라 자리는 보지 않았다 */
+export interface PlateVersus {
+  rows: PlateRow[];
+  items: VersusItem[];
+  moved?: true;
+  /** 앞 판의 모형 단위가 다르면 그 단위와 지금 판의 단위 */
+  units?: [was: string, now: string];
+  notice?: ParseNotice;
+  warnings?: Mixed[];
+}
 /** 565차: 판 부품 한 줄의 윤곽 하나(파일 단위, 두른 네모의 왼쪽 아래가 0, 0). deep: 옆면 구멍이면 앞면에서 가운데까지, 옆면 홈(566차)이면 앞면에서 홈까지이고 tall은 홈의 폭, round(567차)는 끝이 둥근 홈(end: 569차 한쪽 끝만, floor: 570차 바닥이 둥근 것) */
 export interface PlateLoop extends DxfLoop {
   deep?: number;
@@ -367,6 +439,8 @@ export interface MeshResult {
   plates?: PlateList | 'none';
   /** 565차: 목록의 줄마다의 윤곽(재단 배치 DXF) */
   shapes?: PlateLoop[][];
+  /** 572차: 앞 판의 부품과 견준 것. 앞 판을 읽지 못했으면 그 알림만 */
+  versus?: PlateVersus | { refused: ParseNotice };
 }
 
 /**
