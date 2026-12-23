@@ -87,8 +87,8 @@ export function boreTexts(r: Pick<PlateRow, 'size'>, bores: readonly PlateBore[]
 }
 /** 566차: 옆면의 네모난 홈과 구멍: 변과 크기, 앞면에서의 거리가 같은 것끼리 한 마디. 끝이 트인 것은 그 끝부터의 길이로 */
 export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[], n: (mm: number) => string, unit: string, sep = ', '): Mixed[] {
-  return alike(slots, (x) => [x.side, n(x.edge), n(x.len), n(x.wide), n(x.depth), n(x.z), x.open, !!x.through]).map((l) => {
-    const { side, len, wide, depth, z, open, through } = l[0]!;
+  return alike(slots, (x) => [x.side, n(x.edge), n(x.len), n(x.wide), n(x.depth), n(x.z), x.open, !!x.through, !!x.round]).map((l) => {
+    const { side, len, wide, depth, z, open, through, round } = l[0]!;
     const name = sideName(r, l[0]!, n);
     const long = n(len);
     const deep = through ? put(mix`${n(depth)}(관통)`) : n(depth);
@@ -100,13 +100,20 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
       return mix`${name} 홈 ${fmtCount(l.length)}개: ${put(from)}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)} ${unit}`;
     }
     const at = l.map((x) => n(x.at)).join(sep);
+    // 567차: 두 끝이 반원인 것(도미노) — 길이는 둥근 끝에서 끝까지
+    if (round)
+      return side < 2
+        ? mix`${name} 끝이 둥근 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}`
+        : mix`${name} 끝이 둥근 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}`;
     return side < 2
       ? mix`${name} 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}`
       : mix`${name} 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${n(wide)}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}`;
   });
 }
-/** 자리와 크기를 적지 못한 옆면의 구멍·홈 */
-const sideNote = (r: PlateRow): string => (r.bores || r.slots ? '그 밖에 옆면에 구멍이나 홈이 더 있음(윤곽에 없음)' : '옆면에 구멍이나 홈이 있음(윤곽에 없음)');
+/** 자리와 크기를 적지 못한 옆면의 구멍·홈. 바깥 옆면에 닿지 않는 것(567차 — 막힌 T홈 등)은 옆면이라고 하지 않는다 */
+const sideNote = (r: PlateRow): string =>
+  r.hidden ? (r.bores || r.slots ? '그 밖에 판 속에 가려진 홈이 더 있음(윤곽에 없음)' : '판 속에 가려진 홈이 있음(윤곽에 없음)')
+  : (r.bores || r.slots ? '그 밖에 옆면에 구멍이나 홈이 더 있음(윤곽에 없음)' : '옆면에 구멍이나 홈이 있음(윤곽에 없음)');
 /** 줄의 세부 */
 export function plateDetails(r: PlateRow, u: UnitsDisplay): Mixed[] {
   const { per, name: unit } = plainUnit(u);
@@ -453,7 +460,7 @@ export class PlatesView {
       this.mark();
       return first;
     });
-    if (n) body.append(groupSection('부품', h('div', { class: 'cmp-list' }, hint('줄을 누르면 3D 보기에서 그 부품을 모두 강조합니다.'), l.rows.some((r) => r.bores) ? hint('옆면 구멍의 변과 끝은 긴 쪽을 가로로, 앞면이 보이게 놓은 모양(DXF)에서 본 쪽입니다. DXF에는 위에서 본 네모로 도면층 SIDE에 두고, 도면층 이름 끝에 앞면에서 구멍 가운데까지의 거리를 붙입니다.') : null, l.rows.some((r) => r.slots) ? hint('옆면 홈과 네모난 구멍도 긴 쪽을 가로로, 앞면이 보이게 놓은 모양(DXF)에서 본 쪽으로 적습니다. DXF에는 위에서 본 네모로 도면층 SLOT에 두고, 도면층 이름 끝에 앞면에서 홈의 가까운 벽까지의 거리와 폭(W)을 붙입니다.') : null, ul, more)));
+    if (n) body.append(groupSection('부품', h('div', { class: 'cmp-list' }, hint('줄을 누르면 3D 보기에서 그 부품을 모두 강조합니다.'), l.rows.some((r) => r.bores) ? hint('옆면 구멍의 변과 끝은 긴 쪽을 가로로, 앞면이 보이게 놓은 모양(DXF)에서 본 쪽입니다. DXF에는 위에서 본 네모로 도면층 SIDE에 두고, 도면층 이름 끝에 앞면에서 구멍 가운데까지의 거리를 붙입니다.') : null, l.rows.some((r) => r.slots?.some((x) => !x.round)) ? hint('옆면 홈과 네모난 구멍도 긴 쪽을 가로로, 앞면이 보이게 놓은 모양(DXF)에서 본 쪽으로 적습니다. DXF에는 위에서 본 네모로 도면층 SLOT에 두고, 도면층 이름 끝에 앞면에서 홈의 가까운 벽까지의 거리와 폭(W)을 붙입니다.') : null, l.rows.some((r) => r.slots?.some((x) => x.round)) ? hint('끝이 둥근 홈(도미노 등)도 긴 쪽을 가로로, 앞면이 보이게 놓은 모양(DXF)에서 본 쪽으로 적고, 길이는 둥근 끝에서 끝까지입니다. DXF에는 위에서 본 네모로 도면층 OBLONG에 두고, 도면층 이름 끝에 앞면에서 홈의 가까운 벽까지의 거리와 폭(W)을 붙입니다.') : null, ul, more)));
     if (l.other.length)
       body.append(
         groupSection(

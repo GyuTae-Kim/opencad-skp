@@ -21,7 +21,7 @@ import type { PlateBore, PlateRow, PlateSlot } from '../../src/app/protocol';
 import { nodeDefinition } from '../../src/app/tree';
 import { DEFAULT_UNITS } from '../../src/app/units';
 import { readDxf } from '../dxfread';
-import { board, carved, join, rect } from '../plateents';
+import { board, carved, domino, join, rect } from '../plateents';
 import { vffOf, type Ents, type Model } from '../twowriters';
 
 // ───────────────────────── 모형(mm로 적고 인치로 넣는다) ─────────────────────────
@@ -418,6 +418,26 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     expect(texts[0]!.trimEnd().split('\r\n').at(-1)!.endsWith(',"","아래쪽 변 홈 1개: 끝에서 끝까지, 폭 4, 깊이 8, 앞면에서 홈까지 9 mm"')).toBe(true);
     expect(readDxf(texts[1]!).layers).toContain('SLOT_9_W4');
   });
+  it('567차 끝이 둥근 홈과 판 속에 가려진 홈: 목록의 세부와 안내, CSV의 끝 칸, DXF의 도면층', async () => {
+    const defs = [['도미노 판', domino([500, 300, 18], 250, 9, 28, 8, 20)], ['막힌 T홈 판', carved([400, 300, 18], [[100, 100, 10, 300, 110, 18], [100, 95, 6, 300, 115, 10]])]] as const;
+    await open(vffOf({ options: CABINET.options, defs: defs.map(([name, ents]) => ({ name, kind: 'component', ents })), root: { insts: defs.map((_, def) => ({ kind: 'component', def, m: T(0, 0, 100 * def) })) } }), '도미노.skp');
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    expect(rows().sort()).toEqual([
+      '1 | 도미노 판 | 1개 | 500 × 300 × 18 mm · 아래쪽 변 끝이 둥근 홈 1개: 길이 28, 폭 8, 깊이 20, 앞면에서 홈까지 5, 왼쪽 끝에서 홈까지 236 mm',
+      '2 | 막힌 T홈 판 | 1개 | 400 × 300 × 18 mm · 홈 깊이 12 mm · 판 속에 가려진 홈이 있음(윤곽에 없음)',
+    ]);
+    // 네모난 홈이 없으니 SLOT의 안내는 없다
+    expect([...document.querySelectorAll('.cmp-list > .hint')].map((x) => x.textContent!.match(/^.{9}|도면층 [A-Z]+/g))).toEqual([['줄을 누르면 3D'], ['끝이 둥근 홈(도', '도면층 OBLONG']]);
+    saved.length = 0;
+    btn('CSV 받기').click();
+    btn('DXF 저장').click();
+    const texts = await Promise.all(saved.map(async ([, b]) => new TextDecoder().decode(await b.arrayBuffer())));
+    expect(texts[0]).toContain(',"","아래쪽 변 끝이 둥근 홈 1개: 길이 28, 폭 8, 깊이 20, 앞면에서 홈까지 5, 왼쪽 끝에서 홈까지 236 mm"\r\n');
+    expect(texts[0]).toContain(',"판 속에 가려진 홈이 있음(윤곽에 없음)",""\r\n');
+    expect(readDxf(texts[1]!).layers.filter((l) => /_/.test(l)).sort()).toEqual(['OBLONG_5_W8', 'POCKET_12']);
+  });
   it('옆면 구멍의 글: 변과 크기가 같은 것끼리, 짧은 변은 길이와 함께, 많으면 줄인다', () => {
     const at = (o: Partial<PlateBore>): PlateBore => ({ side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30, ...o });
     const n = (v: number): string => String(+v.toFixed(1));
@@ -761,6 +781,37 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     expect([FIELDS.map((f) => field(f).value), turn().checked, summary()]).toEqual([['2440', '1220', '4', '10'], false, '묶음마다 다른 원판']);
   });
 
+  it('567차 「처음 값으로」: 칸과 묶음을 처음 값으로 되돌리고, 기억한 값은 배치할 때 바뀐다', async () => {
+    const all = (): unknown[] => [FIELDS.map((f) => field(f).value), document.querySelector<HTMLInputElement>('.nest-form .opt input')!.checked, field('width-1').value, field('turn-1').value, summary()];
+    const first = [['2440', '1220', '4', '10'], false, '', '', '묶음마다 다른 원판'];
+    await openNest(CABINET, '장.skp');
+    type('length', '2800');
+    type('kerf', '3');
+    document.querySelector<HTMLInputElement>('.nest-form .opt input')!.click();
+    type('width-1', '1000');
+    pick(1, '0');
+    await lay();
+    const kept = localStorage.getItem(NEST_KEY);
+    const mine = [['2800', '1220', '3', '10'], true, '1000', '0', '묶음마다 다른 원판 · 1개 고침'];
+    expect([all(), document.querySelectorAll('.nest-out').length]).toEqual([mine, 1]);
+    btn('처음 값으로').focus();
+    btn('처음 값으로').click();
+    // 앞 배치는 거두고, 초점은 그 단추에 남는다. 배치하지 않았으니 기억한 값은 그대로다
+    expect([all(), document.querySelectorAll('.nest-out').length, said(), document.activeElement === btn('처음 값으로'), localStorage.getItem(NEST_KEY) === kept]).toEqual([first, 0, '처음 값으로 되돌렸습니다. 배치하면 이 값을 기억합니다.', true, true]);
+    await openNest(CABINET, '다시.skp');
+    expect(all()).toEqual(mine);
+    btn('처음 값으로').click();
+    await lay();
+    expect(said()).toMatch(/^원판 \d+장에 부품/);
+    await openNest(CABINET, '또.skp');
+    expect(all()).toEqual(first);
+    // 잘못 친 칸도 거둔다
+    type('trim', '9999');
+    $('.nest-go')!.click();
+    btn('처음 값으로').click();
+    expect([field('trim').value, field('trim').getAttribute('aria-invalid'), document.querySelector<HTMLElement>('.nest-error')!.hidden]).toEqual(['10', null, true]);
+  });
+
   it('566차 폭이 길이보다 긴 원판이면 결이 어느 쪽인지 알린다', async () => {
     await openNest(CABINET, '장.skp');
     const note = (): boolean => texts('.nest-out .hint').some((x) => x.startsWith('폭이 길이보다 긴 원판이'));
@@ -876,6 +927,14 @@ describe('566차 옆면 홈의 글', () => {
       '비스듬한 변(길이 141.4) 홈 1개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 왼쪽 끝에서 홈까지 40 mm',
     ]);
   });
+  const ROUND: PlateSlot[] = [at({ round: true }), at({ round: true, at: 200 }), at({}), at({ side: 2, edge: 500, round: true, depth: 300, through: true })];
+  it('567차 끝이 둥근 것은 네모난 것과 다른 마디로 적는다', () => {
+    expect(slotTexts({ size: [500, 300, 18] }, ROUND, n, 'mm').map(plainText)).toEqual([
+      '왼쪽 변 끝이 둥근 홈 2개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 아래 끝에서 홈까지 40, 200 mm',
+      '왼쪽 변 홈 1개: 길이 60, 폭 10, 깊이 30, 앞면에서 홈까지 4, 아래 끝에서 홈까지 40 mm',
+      '위쪽 변 끝이 둥근 홈 1개: 길이 60, 폭 10, 깊이 300(관통), 앞면에서 홈까지 4, 왼쪽 끝에서 홈까지 40 mm',
+    ]);
+  });
   it('세부는 여섯 갈래까지, CSV는 홈이 있는 목록에만 끝 칸으로 모두', () => {
     const r: PlateRow = { names: ['가'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [], slots: ALL, side: true };
     expect(plateDetails(r, DEFAULT_UNITS).map(plainText).slice(-2)).toEqual(['옆면 홈 3갈래 더', '그 밖에 옆면에 구멍이나 홈이 더 있음(윤곽에 없음)']);
@@ -901,6 +960,11 @@ describe('566차 옆면 홈의 글', () => {
       dispose = await installLocalization(root);
       const said = slotTexts({ size: [500, 300, 18] }, ALL, n, 'mm').map(mixText);
       expect([said.length, said.filter((x) => /[가-힣]/.test(x)), said[0]]).toEqual([9, [], first]);
+      // 567차: 끝이 둥근 것도 옮기고, 네모난 것과 다른 말이다
+      const round = slotTexts({ size: [500, 300, 18] }, ROUND, n, 'mm').map(mixText);
+      expect([round.length, round.filter((x) => /[가-힣]/.test(x)), new Set(round).size, said.includes(round[0]!)]).toEqual([3, [], 3, false]);
+      const hid = [{}, { slots: ALL }].map((x) => mixText(plateDetails({ names: ['a'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [], side: true, hidden: true, ...x }, DEFAULT_UNITS).at(-1)!));
+      expect([hid.filter((x) => /[가-힣]/.test(x)), new Set(hid).size]).toEqual([[], 2]);
     } finally {
       dispose?.();
       root.remove();

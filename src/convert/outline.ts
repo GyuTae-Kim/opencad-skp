@@ -272,13 +272,16 @@ function straighten(ids: readonly number[], q: (i: number) => P2, tol: number, c
       if (d > most) [s, most] = [k, d];
     }
   }
+  const at = (k: number): P2 => q(ids[(s + k) % n]!);
   const out = [ids[s]!];
   let first = 1;
   const end = closed ? n : n - 1;
   for (let k = 1; k < end; k++) {
-    const [a, b, c] = [q(out[out.length - 1]!), q(ids[(s + k) % n]!), q(ids[(s + k + 1) % n]!)];
+    const [a, b, c] = [q(out[out.length - 1]!), at(k), at(k + 1)];
     const ahead = (c[0] - b[0]) * (b[0] - a[0]) + (c[1] - b[1]) * (b[1] - a[1]) > 0;
-    if (ahead && !keep(ids[(s + k) % n]!) && off(b, a, c) <= tol && off(c, a, q(ids[(s + first) % n]!)) <= 4 * tol) continue;
+    // 567차: 첫 점이 바로 옆이면 그 작은 어긋남이 먼 끝에서 크게 벌어지므로, 지나온 첫 점과 가운데 점이 a–c에서 벗어난 거리로도 본다(호에서는 두 잣대가 같다 — 가운데의 배는 끝이 벌어진 거리의 1/4)
+    const straight = off(b, a, c) <= tol && (off(c, a, at(first)) <= 4 * tol || (off(at(first), a, c) <= tol && off(at((first + k) >> 1), a, c) <= tol));
+    if (ahead && !keep(ids[(s + k) % n]!) && straight) continue;
     out.push(ids[(s + k) % n]!);
     first = k + 1;
   }

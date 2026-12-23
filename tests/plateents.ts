@@ -246,3 +246,28 @@ export function carved(size: V, bites: Bite[], o: { digits?: number; lines?: boo
   const specs = faces.map((f): FaceSpec => ({ loops: f.loops.map((l) => l.filter((p) => o.lines || bent.has(key(p))).map(no)), ...paint(f.walls) }));
   return { pts, faces: specs, edge: () => ({}) };
 }
+
+/** 567차: 둘레가 네모인 판의 아래쪽 변(y = 0)에 끝이 둥근 홈을 판다. at: 가운데, len: 둥근 끝에서 끝까지, tall: 폭, n: 반원 하나의 토막 */
+export function domino(size: V, at: number, z: number, len: number, tall: number, depth: number, o: { n?: number; through?: boolean; arcs?: boolean; lean?: number; dz?: number; end?: number; on?: Ents } = {}): Ents {
+  const { n = 12 } = o;
+  const e = o.on ?? board(rect(size[0], size[1]), size[2], []);
+  const r = tall / 2;
+  const half = len / 2 - r;
+  const ring = (y: number): number[] => Array.from({ length: 2 * n + 2 }, (_, k) => {
+    const right = k <= n;
+    const t = (-Math.PI / 2) + (Math.PI * (right ? k : k - 1)) / n;
+    const b = o.end !== undefined && !right ? o.end : r;
+    return e.pts!.push([(at + (right ? half : -half) + b * Math.cos(t)) / 25.4, y / 25.4, (z + (y ? o.lean ?? 0 : 0) + (right ? (o.dz ?? 0) : 0) + r * Math.sin(t)) / 25.4]) - 1;
+  });
+  const [a, b] = [ring(0), ring(depth)];
+  const wall = (y: number): NonNullable<Ents['faces']>[0] => e.faces!.find((f) => f.loops[0]!.every((v) => Math.abs(e.pts![v]![1] * 25.4 - y) < 1e-6))!;
+  wall(0).loops.push([...a].reverse());
+  a.forEach((v, k) => e.faces!.push({ loops: [[v, a[(k + 1) % a.length]!, b[(k + 1) % a.length]!, b[k]!]] }));
+  if (o.through) wall(size[1]).loops.push(b);
+  else e.faces!.push({ loops: [b] });
+  if (!o.arcs) return e;
+  // 두 반원에 곡선 번호를 붙인다
+  const id = new Map<string, number>();
+  [a, b].forEach((l, j) => l.forEach((v, k) => k % (n + 1) !== n && id.set([v, l[(k + 1) % l.length]!].sort((x, y) => x - y).join(), 2 * j + (k > n ? 1 : 0))));
+  return { ...e, edge: (x, y) => { const arc = id.get([x, y].sort((p, q) => p - q).join()); return arc === undefined ? {} : { arc }; }, arcs: Array.from({ length: 4 }, () => ({ center: [0, 0, 0] as V, normal: [0, 1, 0] as V, xaxis: [1, 0, 0] as V, start: 0, end: 1 })) };
+}

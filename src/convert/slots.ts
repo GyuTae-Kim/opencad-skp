@@ -5,7 +5,7 @@
  *   그러면 있는 면은 상자의 그 쪽을 빈틈없이 덮고(테두리가 네모의 테두리 안에 들면 넓이는 네모 전체다), 없는 쪽은 윤곽으로 트인 쪽이다. 구멍이 하나 더 뚫렸거나 바닥이 비스듬하면 여기서 걸린다.
  * - 트인 쪽의 수로 가른다: 하나면 사방이 막힌 홈·장부 구멍, 이웃한 둘이면 한쪽 끝이 트인 홈(긴 쪽이 홈이 난 변), 마주 보는 둘이면 맞은편까지 뚫린 구멍, 셋이면 끝에서 끝까지 뚫린 홈(막힌 쪽이 바닥).
  * - 넓은 면으로도 트인 ㄴ자 턱은 여기 오지 않는다: 넓은 면에서 바닥이 보이므로 겉면에 덮인 면이 없고, 563차부터 그 면의 홈(POCKET·BACK)이다.
- * - 넣지 않은 것(끝이 둥근 홈, V자·주먹장, 바닥에 구멍이 더 난 홈, 모퉁이를 돌아 이어진 홈, 비스듬한 끝으로 트인 홈, 휜 변의 홈)은 부르는 쪽이 「있다」고만 적는다: used에 그 면이 없다.
+ * - 넣지 않은 것(한쪽 끝만 둥근 홈, V자·주먹장, 바닥에 구멍이 더 난 홈, 모퉁이를 돌아 이어진 홈, 비스듬한 끝으로 트인 홈, 휜 변의 홈)은 부르는 쪽이 「있다」고만 적는다: used에 그 면이 없다.
  */
 import { type BoreAsk, eachEdge, partAt } from './bores';
 import type { P2 } from './dxf';
@@ -27,6 +27,8 @@ export interface Slot {
   open: [boolean, boolean];
   /** 맞은편 옆면까지 뚫렸다 */
   through: boolean;
+  /** 567차: 두 끝이 반원이다(도미노·긴 구멍 — bores.ts가 찾는다) */
+  round?: true;
 }
 
 /** 상자의 여섯 쪽: 윤곽의 도는 차례로 옆 넷(입구의 변 · 다음 끝 · 안쪽 · 앞 끝), 아래, 위 */
@@ -35,8 +37,8 @@ const HIGH = 5;
 
 type SlotAsk = Pick<BoreAsk, 'wall' | 'inner' | 'outline' | 'flat' | 'high' | 'level'>;
 
-/** used: 둥근 구멍이 쓴 면 */
-export function slotsOf(net: Net, ask: SlotAsk, used: ReadonlySet<number>): { slots: Slot[]; used: Set<number> } {
+/** used: 둥근 구멍이 쓴 면. hidden: 모르는 것이 있는데 모두 바깥 옆면에 닿지 않는다(넓은 면의 홈 안에서 옆으로 파고든 자리 등) */
+export function slotsOf(net: Net, ask: SlotAsk, used: ReadonlySet<number>): { slots: Slot[]; used: Set<number>; hidden: boolean } {
   const { outline, flat, level } = ask;
   const pt = net.weld.p;
   const side = new Set(ask.wall);
@@ -46,6 +48,7 @@ export function slotsOf(net: Net, ask: SlotAsk, used: ReadonlySet<number>): { sl
   const slots: Slot[] = [];
   const out = new Set<number>();
   const seen = new Set<number>(used);
+  let [within, reaching] = [false, false];
   for (const seed of ask.inner) {
     if (seen.has(seed)) continue;
     seen.add(seed);
@@ -65,13 +68,16 @@ export function slotsOf(net: Net, ask: SlotAsk, used: ReadonlySet<number>): { sl
           body.add(g);
         } else ok = false;
       });
-    if (!ok || !mouth.length) continue;
-    const slot = boxOf(net, [...body], mouth, ask, xy);
-    if (!slot) continue;
+    const slot = ok && mouth.length ? boxOf(net, [...body], mouth, ask, xy) : null;
+    if (!slot) {
+      if (mouth.length) reaching = true;
+      else within = true;
+      continue;
+    }
     slots.push(slot);
     for (const f of body) out.add(f);
   }
-  return { slots, used: out };
+  return { slots, used: out, hidden: within && !reaching };
 }
 
 /** 모은 면이 상자 하나를 이루나 */
