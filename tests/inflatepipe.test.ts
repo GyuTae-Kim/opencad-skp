@@ -82,6 +82,7 @@ async function collect(pump: InflatePump, data: RangeReader | Uint8Array): Promi
 async function until(f: () => boolean, ms = 5000): Promise<void> {
   const t0 = performance.now();
   while (!f() && performance.now() - t0 < ms) await new Promise((r) => setTimeout(r, 5));
+  if (!f()) throw new Error(`${ms} ms 안에 기다린 일이 일어나지 않음: ${String(f)}`);
 }
 
 describe('model.dat 풀기를 다른 워커에 맡기기', () => {

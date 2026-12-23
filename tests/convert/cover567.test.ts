@@ -826,6 +826,7 @@ describe('567차: 보이는 몫(seen.ts)', () => {
   it('무작위로 놓은 세모들에서 덮이지 않은 넓이가 격자로 센 것과 같고, 조각은 서로 겹치지 않는다', () => {
     const r = dice(56);
     let [partly, tested] = [0, 0];
+    const bad: string[] = [];
     for (const many of [3, 30, 90]) {
       const tri = (f: number, size: number): Flap => {
         const [x, y] = [100 * r(), 100 * r()];
@@ -843,12 +844,14 @@ describe('567차: 보이는 몫(seen.ts)', () => {
         for (let k = 0; k < 1500; k++) {
           const q: P2 = [130 * r() - 15, 130 * r() - 15];
           const want = holds(p, q) && (f < 3 || !covers.some((c) => holds(c.p, q)));
-          expect((seen.get(f) ?? []).filter((x) => holds(x, q)).length, `${many} ${f} ${q.join()}`).toBe(want ? 1 : 0);
-          expect((hid.get(f) ?? []).filter((x) => holds(x, q)).length).toBe(holds(p, q) && !want ? 1 : 0);
+          // 점이 5만 개라 어긋난 것만 모은다
+          const got = [(seen.get(f) ?? []).filter((x) => holds(x, q)).length, (hid.get(f) ?? []).filter((x) => holds(x, q)).length];
+          if (got[0] !== (want ? 1 : 0) || got[1] !== (holds(p, q) && !want ? 1 : 0)) bad.push(`${many} ${f} ${q.join()} ${got.join()}`);
           tested += want ? 1 : 0;
         }
       partly += [...seen].filter(([f, l]) => f > 2 && l.length > 1).length;
     }
+    expect(bad).toEqual([]);
     expect([partly > 10, tested > 500], `${partly} ${tested}`).toEqual([true, true]);
   }, 30_000);
   it('덮는 조각이 많아도 견주는 짝은 조각 수에 비례한다', () => {

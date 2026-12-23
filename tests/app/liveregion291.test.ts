@@ -111,6 +111,7 @@ function listen(root: Element): () => Said[] {
 /** 조건을 시간으로 기다린다(진짜 시계 — 마감 5초, 공용 규칙 13번) */
 async function until(ok: () => boolean, ms = 5000): Promise<void> {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  if (!ok()) throw new Error(`${ms} ms 안에 기다린 일이 일어나지 않음: ${String(ok)}`);
 }
 
 let inner: Inner | null = null;

@@ -191,9 +191,10 @@ async function tick(): Promise<void> {
     watch.disconnect();
   }
 }
-/** 조건을 시간으로 기다린 뒤 번역층을 기다린다(마감 5초 — 지나면 아래 확인이 잡는다). 279차(시간만): 조건을 매크로 작업마다 본다(전에는 10 ms마다 — 언어 바꿈 80번이 사전을 받은 뒤에도 그만큼 쉬었다) */
+/** 조건을 시간으로 기다린 뒤 번역층을 기다린다(마감 5초 — 지나면 던진다). 279차(시간만): 조건을 매크로 작업마다 본다(전에는 10 ms마다 — 언어 바꿈 80번이 사전을 받은 뒤에도 그만큼 쉬었다) */
 async function until(ok: () => boolean, ms = 5000): Promise<void> {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 0));
+  if (!ok()) throw new Error(`${ms} ms 안에 기다린 일이 일어나지 않음: ${String(ok)}`);
   await tick();
 }
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));

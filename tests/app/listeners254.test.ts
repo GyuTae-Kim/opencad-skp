@@ -122,9 +122,10 @@ async function settle(): Promise<void> {
     watch.disconnect();
   }
 }
-/** 조건을 시간으로 기다린 뒤 다시 그리기를 기다린다(마감 5초 — 지나면 뒤 확인이 잡는다) */
+/** 조건을 시간으로 기다린 뒤 다시 그리기를 기다린다(마감 5초 — 지나면 던진다) */
 async function until(ok: () => boolean, ms = 5000): Promise<void> {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 10));
+  if (!ok()) throw new Error(`${ms} ms 안에 기다린 일이 일어나지 않음: ${String(ok)}`);
   await settle();
 }
 

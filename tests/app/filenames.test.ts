@@ -168,6 +168,7 @@ const tick = async (k = 4): Promise<void> => {
 const until = async (ok: () => boolean, ms = 5000): Promise<void> => {
   const t0 = Date.now();
   while (!ok() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 10));
+  if (!ok()) throw new Error(`${ms} ms 안에 기다린 일이 일어나지 않음: ${String(ok)}`);
   await tick();
 };
 

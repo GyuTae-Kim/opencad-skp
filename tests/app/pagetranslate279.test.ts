@@ -175,6 +175,7 @@ async function tick(): Promise<void> {
 /** 조건을 마감 시간 안에서 기다린 뒤 번역층을 기다린다 */
 async function until(ok: () => boolean, ms = 5000): Promise<void> {
   for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 0));
+  if (!ok()) throw new Error(`${ms} ms 안에 기다린 일이 일어나지 않음: ${String(ok)}`);
   await tick();
 }
 
