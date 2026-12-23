@@ -1,0 +1,269 @@
+/**
+ * 571차: 「판 부품」 탭의 「맞닿는 판과 구멍 맞춤」 — 어느 판이 어느 판에 어떻게 붙는지와, 붙는 자리의 구멍이 서로 맞는지(셈은 convert/mates.ts). platesview.ts가 부품 목록 뒤에 그린다.
+ *
+ * - 판은 부품 목록의 번호와 「몇째/모두」로 부른다(1. 옆판 [2/4]). 줄의 차례는 살필 것이 먼저고, 번호는 그 차례이며 CSV도 같다
+ * - 살필 것: 떨어짐(홈에 끼운 것의 여유는 빼고), 파고듦, 크기가 다르거나 어긋나거나 한쪽에만 있는 구멍, 읽지 못한 구멍이 있는 자리, 입구에 붙은 판이 없는 옆면 구멍. 틀렸다는 뜻이 아니다
+ * - 줄을 누르면 두 판을 강조하고(platesview.ts) 붙는 자리의 네모와 구멍을 3D 보기 위에 덧그린다. 맞는 구멍은 동그라미, 살필 구멍은 가위표를 넣은 동그라미
+ */
+import { h } from './dom';
+import { fileText as F, joinMixed, mix, nameText, type Mixed } from './filetext';
+import { fmtCount, fmtNum } from './format';
+import { mixNodes, mixText, uiText } from './i18n';
+import { moreBtn } from './more';
+import { screenPoint, screenSegment, svgEl, type Overlay } from './overlay';
+import { groupSection, hint } from './panel';
+import { nameOf, num, save, table, text } from './partscsv';
+import type { SkpDoc } from './doc';
+import type { PlateBit, PlateJoin, PlateList, PlateLone, PlateMouth, PlatePair, PlatePiece } from './protocol';
+import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
+
+const ROWS = 100;
+const KEY = 'joins';
+const KINDS: Readonly<Record<PlateJoin['kind'], string>> = {
+  edge: '옆면을 넓은 면에 댐',
+  ends: '옆면끼리 댐',
+  faces: '넓은 면끼리 댐',
+  groove: '홈이나 구멍에 끼움',
+  bevel: '비스듬한 면으로 댐',
+};
+/** 줄 하나: 붙은 자리나, 붙은 판이 없는 옆면 구멍. look: 살필 것 */
+export type JoinRow = ({ join: PlateJoin } | { lone: PlateLone }) & { look: boolean };
+const sound = (p: PlatePair): boolean => p.what === 'fit' || p.what === 'screw';
+/** 살필 것이 먼저 */
+export function joinRows({ joins = [], lone = [] }: Pick<PlateList, 'joins' | 'lone'>): JoinRow[] {
+  const all = joins.map((join): JoinRow => ({ join, look: !!join.bite || !!join.dim || (!!join.gap && join.kind !== 'groove') || !join.pairs.every(sound) }));
+  return [...all.filter((x) => x.look), ...lone.map((x): JoinRow => ({ lone: x, look: true })), ...all.filter((x) => !x.look)];
+}
+const piecesOf = (x: JoinRow): PlatePiece[] => ('join' in x ? [x.join.a, x.join.b] : [x.lone.a]);
+/** 「1. 옆판 [2/4]」 */
+function pieceName({ rows }: Pick<PlateList, 'rows'>, [row, nth]: PlatePiece): Mixed {
+  const r = rows[row]!;
+  const name = nameText(r.names[r.who?.[nth] ?? 0]!);
+  return r.count > 1 ? mix`${row + 1}. ${name} [${fmtCount(nth + 1)}/${fmtCount(r.count)}]` : mix`${row + 1}. ${name}`;
+}
+export const joinName = (l: Pick<PlateList, 'rows'>, x: JoinRow): Mixed => {
+  const [a, b] = piecesOf(x).map((p) => pieceName(l, p));
+  return b ? mix`${a!} ${'join' in x && (x.join.kind === 'edge' || x.join.kind === 'groove') ? '→' : '↔'} ${b}` : a!;
+};
+const app = (s: string): Mixed => [{ file: s, ui: true }];
+// 틀 안의 틀은 옮겨지지 않는다 — 먼저 옮겨서 끼운다
+const put = (m: Mixed): ReturnType<typeof F> => F(mixText(m));
+/** 줄의 세부. n: 크기, fine: 떨어짐·어긋남(한 자리 더) */
+export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: number) => string, fine: (mm: number) => string, unit: string): Mixed[] {
+  const mouth = (m: PlateMouth): ReturnType<typeof F> => put(m.len ? [`폭 ${n(m.d)}, 길이 ${n(m.len)} ${unit}`] : [`지름 ${n(m.d)} ${unit}`]);
+  /** 같은 글끼리 세어 한 마디로 */
+  const alike = <T,>(list: readonly T[], key: (v: T) => unknown[]): T[][] => {
+    const by = new Map<string, T[]>();
+    for (const v of list) {
+      const k = key(v).join('|');
+      const same = by.get(k);
+      if (same) same.push(v);
+      else by.set(k, [v]);
+    }
+    return [...by.values()];
+  };
+  const size = (m?: PlateMouth): string => (m ? `${n(m.d)}/${m.len ? n(m.len) : ''}` : '');
+  if (!('join' in x)) return alike(x.lone.holes, (m) => [size(m)]).map((g) => mix`붙은 판이 없는 옆면 구멍 ${fmtCount(g.length)}개(${mouth(g[0]!)})`);
+  const { kind, a, b, axes, gap, bite, pairs, dim, size: at } = x.join;
+  const side = (word: string, axis: string): ReturnType<typeof F> => put(axis ? mix`${app(word)}(${F(axis)}축)` : app(word));
+  const says: Record<PlatePair['what'], (g: PlatePair[]) => Mixed> = {
+    fit: (g) => mix`맞는 구멍 ${fmtCount(g.length)}쌍(${mouth(g[0]!.a!)})`,
+    screw: (g) => mix`나사 자리 ${fmtCount(g.length)}곳(${both(g[0]!)})`,
+    size: (g) => mix`크기가 다른 구멍 ${fmtCount(g.length)}쌍(${both(g[0]!)})`,
+    off: (g) => mix`어긋난 구멍 ${fmtCount(g.length)}쌍(${both(g[0]!)}): ${side('긴 쪽', axes[0])} ${fine(g[0]!.by![0])}, ${side('짧은 쪽', axes[1])} ${fine(g[0]!.by![1])} ${unit}`,
+    only: (g) => mix`짝이 없는 구멍 ${fmtCount(g.length)}개(${mouth((g[0]!.a ?? g[0]!.b)!)}): ${put(pieceName(l, g[0]!.a ? a : b))}에만 있음`,
+  };
+  const both = (p: PlatePair): ReturnType<typeof F> | Mixed => (size(p.a) === size(p.b) ? mouth(p.a!) : mix`${mouth(p.a!)} ↔ ${mouth(p.b!)}`);
+  return [
+    [KINDS[kind]],
+    [`${n(at[0])} × ${n(at[1])} ${unit}`],
+    ...(gap ? [[`${fine(gap)} ${unit} 떨어짐`]] : []),
+    ...(bite ? [[`${fine(bite)} ${unit} 파고듦`]] : []),
+    ...(['off', 'size', 'only', 'screw', 'fit'] as const).flatMap((what) => alike(pairs.filter((p) => p.what === what), (p) => [size(p.a), size(p.b), ...(p.by ?? []).map(fine)]).map(says[what])),
+    ...(dim ? [['읽지 못한 구멍이나 홈이 붙는 자리에 있음']] : []),
+  ];
+}
+const digitsOf = (per: number): number => 1 + Math.ceil(Math.log10(per));
+
+/** 붙는 자리 CSV(partscsv.ts와 같은 꼴). 번호는 화면의 차례, 판의 번호는 부품 목록과 같다 */
+export function joinsCsv(l: Pick<PlateList, 'rows' | 'joins' | 'lone'>, u: UnitsDisplay, lang: string): string {
+  const comma = usesDecimalComma(lang);
+  const { per, name: unit } = plainUnit(u);
+  const len = (mm: number | undefined): string => (mm === undefined ? '' : num(mm / per, digitsOf(per) + 1, comma));
+  const piece = (p?: PlatePiece): string[] => {
+    if (!p) return ['', '', '""'];
+    const r = l.rows[p[0]]!;
+    return [String(p[0] + 1), String(p[1] + 1), text(mixText([nameText(r.names[r.who?.[p[1]] ?? 0]!)]))];
+  };
+  return table(
+    ['번호', '살필 것', '판 번호', '몇째', '이름', '붙은 판 번호', '붙은 판의 몇째', '붙은 판의 이름', '붙는 꼴', '자리의 길이', '자리의 폭', '떨어짐', '파고듦', '단위', '맞는 구멍', '나사 자리', '크기가 다른 구멍', '어긋난 구멍', '짝이 없는 구멍', '세부'],
+    joinRows(l).map((x, i) => {
+      const j = 'join' in x ? x.join : null;
+      const count = (what: PlatePair['what']): string => (j ? String(j.pairs.filter((p) => p.what === what).length) : '');
+      const [a, b] = piecesOf(x);
+      return [
+        String(i + 1),
+        text(x.look ? uiText('살필 것') : ''),
+        ...piece(a),
+        ...piece(b),
+        text(j ? uiText(KINDS[j.kind]) : ''),
+        ...[j?.size[0], j?.size[1], j?.gap, j?.bite].map(len),
+        text(unit),
+        ...(['fit', 'screw', 'size', 'off'] as const).map(count),
+        j ? count('only') : String((x as { lone: PlateLone }).lone.holes.length),
+        text(joinDetails(l, x, len, len, unit).slice(j ? 2 : 0).map(mixText).join(' · ')),
+      ];
+    }),
+    comma,
+  );
+}
+
+export class JoinsView {
+  private list: PlateList | null = null;
+  private rows: JoinRow[] = [];
+  private shown = ROWS;
+  private said: Mixed | null = null;
+  private body: HTMLElement | null = null;
+  private g: SVGGElement | null = null;
+  /** 지금 줄(-1 = 없음) */
+  at = -1;
+
+  constructor(
+    private readonly host: { overlay(): Overlay | null; track(format: 'csv'): void },
+    private readonly d: SkpDoc,
+  ) {}
+
+  /** 새 목록으로(null이면 놓는다) */
+  set(list: PlateList | null): void {
+    this.clear();
+    this.list = list;
+    this.rows = list ? joinRows(list) : [];
+    this.shown = ROWS;
+    this.said = null;
+  }
+
+  /** 그 줄의 판들 */
+  parts(k: number): { nodes: number[]; bits?: PlateBit[] } {
+    const nodes: number[] = [], bits: PlateBit[] = [];
+    for (const [row, nth] of piecesOf(this.rows[k]!)) {
+      const r = this.list!.rows[row]!;
+      if (nth < r.nodes.length) nodes.push(r.nodes[nth]!);
+      else bits.push(r.bits![nth - r.nodes.length]!);
+    }
+    return bits.length ? { nodes, bits } : { nodes };
+  }
+
+  /** 줄을 표시하고 붙는 자리를 덧그린다 */
+  show(k: number): void {
+    this.clear();
+    this.at = k;
+    this.mark();
+    const o = this.host.overlay();
+    if (!o) return;
+    const x = this.rows[k]!;
+    const box = 'join' in x ? x.join.at : [];
+    const holes = 'join' in x ? x.join.pairs.map((p) => ({ p: p.p, ok: sound(p) })) : x.lone.holes.map(({ p }) => ({ p, ok: false }));
+    const g = (this.g = svgEl('g', { class: 'join-marks' }));
+    const lines = [0, 1].map((k) => svgEl('path', { fill: 'none', stroke: k ? 'currentColor' : '#ffffff', 'stroke-width': k ? 2 : 4.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    g.append(...lines);
+    o.svg.append(g);
+    o.set(KEY, (f) => {
+      const d: string[] = [];
+      for (let i = 0; i < box.length; i += 3) {
+        const s = screenSegment(f, box.slice(i, i + 3), i + 3 < box.length ? box.slice(i + 3, i + 6) : box.slice(0, 3));
+        if (s) d.push(`M${s[0].toFixed(1)} ${s[1].toFixed(1)}L${s[2].toFixed(1)} ${s[3].toFixed(1)}`);
+      }
+      for (const { p, ok } of holes) {
+        const s = screenPoint(f, p, 8);
+        if (s) d.push(`M${(s[0] - 6).toFixed(1)} ${s[1].toFixed(1)}a6 6 0 1 0 12 0a6 6 0 1 0 -12 0${ok ? '' : 'm2.5 -3.5l7 7m0 -7l-7 7'}`);
+      }
+      for (const l of lines) l.setAttribute('d', d.join(''));
+    });
+  }
+
+  /** 표시와 덧그림을 지운다 */
+  clear(): void {
+    if (this.g) {
+      this.g.remove();
+      this.host.overlay()?.set(KEY, null);
+      this.g = null;
+    }
+    if (this.at < 0) return;
+    this.at = -1;
+    this.mark();
+  }
+
+  private mark(): void {
+    for (const b of this.body?.querySelectorAll<HTMLElement>('.join-row') ?? [])
+      if (Number(b.dataset.join) === this.at) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+  }
+
+  /** go: 줄을 눌렀다(강조는 platesview.ts가) */
+  render(body: HTMLElement, go: (k: number) => void): void {
+    this.body = body;
+    const { list, rows } = this;
+    if (!list || !rows.length) return;
+    const { per, name: unit } = plainUnit(this.d.units);
+    const digits = digitsOf(per);
+    const ul = h('ul', {});
+    const add = (k: number): HTMLElement => {
+      const x = rows[k]!;
+      const b = h(
+        'button',
+        { class: 'cmp-row join-row', 'data-join': k },
+        h('span', { class: 'cmp-what' }, `${k + 1}`),
+        h('span', { class: 'cmp-name', 'data-i18n-skip': '' }, ...mixNodes(joinName(list, x))),
+        x.look ? h('span', { class: 'join-look' }, '살필 것') : null,
+        h('small', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed(joinDetails(list, x, (mm) => fmtNum(mm / per, digits), (mm) => fmtNum(mm / per, digits + 1), unit)))),
+      );
+      b.addEventListener('click', () => go(k));
+      ul.append(h('li', {}, b));
+      return b;
+    };
+    const n = Math.min(this.shown, rows.length);
+    for (let k = 0; k < n; k++) add(k);
+    const more = moreBtn(rows.length, n, ROWS, (from, to) => {
+      this.shown = to;
+      const first = add(from);
+      for (let k = from + 1; k < to; k++) add(k);
+      this.mark();
+      return first;
+    });
+    const csv = h('button', { class: 'mini-btn join-csv' }, '붙는 자리 CSV 받기');
+    csv.addEventListener('click', () => this.saveCsv());
+    const look = rows.filter((x) => x.look).length;
+    body.append(
+      groupSection(
+        '맞닿는 판과 구멍 맞춤',
+        h(
+          'div',
+          { class: 'cmp-list' },
+          h('p', { class: 'join-sum' }, `붙은 자리 ${fmtCount(list.joins?.length ?? 0)}곳, 살필 것 ${fmtCount(look)}개`),
+          hint('줄을 누르면 3D 보기에서 두 판을 강조하고 붙는 자리와 구멍을 표시합니다. 가위표가 든 동그라미가 살필 구멍입니다.'),
+          h('div', { class: 'file-acts' }, csv),
+          h('div', { class: 'join-said', role: 'status', 'data-i18n-skip': '' }),
+          ul,
+          more,
+          look ? hint('「살필 것」은 틀렸다는 뜻이 아닙니다. 나사를 바로 박는 자리나 선반 핀 구멍처럼 한쪽 판에만 있는 것이 맞을 수도 있습니다.') : null,
+          hint('평평한 면이 0.2 mm 안에서 맞닿고 폭 1 mm 이상 겹친 판을 붙은 것으로 봅니다. 1 mm까지 떨어진 것과 서로 파고든 것은 얼마인지 적습니다.'),
+          hint('구멍은 지름이나 폭이 50 mm까지인 둥근 구멍과 두 끝이 둥근 홈만 견줍니다. 0.2 mm 안이면 같은 자리로, 10 mm까지 벗어난 것은 어긋난 짝으로 봅니다.'),
+        ),
+      ),
+    );
+    this.mark();
+    this.say();
+  }
+
+  private say(): void {
+    this.body?.querySelector('.join-said')?.replaceChildren(...(this.said ? [h('p', { class: 'hint' }, ...mixNodes(this.said))] : []));
+  }
+
+  private saveCsv(): void {
+    const name = nameOf(this.d.name, '-joints.csv');
+    save(joinsCsv(this.list!, this.d.units, document.documentElement.lang), name);
+    this.said = [F(name)];
+    this.say();
+    this.host.track('csv');
+  }
+}

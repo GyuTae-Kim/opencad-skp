@@ -22,6 +22,7 @@ import type { PlateBore, PlateRow, PlateSlot } from '../../src/app/protocol';
 import { nodeDefinition } from '../../src/app/tree';
 import { DEFAULT_UNITS } from '../../src/app/units';
 import { readDxf } from '../dxfread';
+import { drilled, scene } from '../mateents';
 import { board, carved, domino, halfslot, join, rect } from '../plateents';
 import { vffOf, type Ents, type Model } from '../twowriters';
 
@@ -444,8 +445,8 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
       '1 | 도미노 판 | 1개 | 500 × 300 × 18 mm · 아래쪽 변 끝이 둥근 홈 1개: 길이 28, 폭 8, 깊이 20, 앞면에서 홈까지 5, 왼쪽 끝에서 홈까지 236 mm',
       '2 | 막힌 T홈 판 | 1개 | 400 × 300 × 18 mm · 홈 깊이 12 mm · 판 속에 가려진 홈이 있음(윤곽에 없음)',
     ]);
-    // 네모난 홈이 없으니 SLOT의 안내는 없다
-    expect([...document.querySelectorAll('.cmp-list > .hint')].map((x) => x.textContent!.match(/^.{9}|도면층 [A-Z]+/g))).toEqual([['줄을 누르면 3D'], ['끝이 둥근 홈(도', '도면층 OBLONG']]);
+    // 네모난 홈이 없으니 SLOT의 안내는 없다(뒤의 묶음은 571차의 붙는 자리 — 두 판이 떨어져 있어 끝 구멍만 나온다)
+    expect([...$('.cmp-list')!.querySelectorAll(':scope > .hint')].map((x) => x.textContent!.match(/^.{9}|도면층 [A-Z]+/g))).toEqual([['줄을 누르면 3D'], ['끝이 둥근 홈(도', '도면층 OBLONG']]);
     saved.length = 0;
     btn('CSV 받기').click();
     btn('DXF 저장').click();
@@ -496,6 +497,63 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     const many: PlateRow = { names: ['가'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [], bores: Array.from({ length: 8 }, (_, k) => at({ d: 5 + k })), side: true };
     expect(plateDetails(many, DEFAULT_UNITS).map(plainText).slice(6)).toEqual(['왼쪽 변 구멍 1개: 지름 10, 깊이 30, 앞면에서 9, 아래 끝에서 50 mm', '옆면 구멍 2갈래 더', '그 밖에 옆면에 구멍이나 홈이 더 있음(윤곽에 없음)']);
     expect(platesCsv({ rows: [many] }, DEFAULT_UNITS, 'de').split('\r\n')[1]!.match(/지름/g)).toHaveLength(8);
+  });
+});
+
+describe('571차 맞닿는 판과 이름표 — 실제 앱', () => {
+  const side = (): Ents => drilled([18, 300, 700], [{ on: 'x+', at: [40, 309], r: 4, depth: 12 }]);
+  const shelf = (own: boolean): Ents => drilled([600, 290, 18], own ? [{ on: 'x-', at: [35, 10], r: 4, depth: 30 }] : []);
+  /** 그룹마다 하나인 옆판·선반과, 한 그룹 안에 함께 그린 옆판·선반 */
+  const m = scene([['옆판', side(), [0, 0, 0]], ['선반', shelf(true), [18, 5, 300]], ['한 그룹', join([side(), [0, 0, 0]], [shelf(false), [18, 5, 300]]), [0, 900, 0]]]);
+  it('줄을 누르면 두 판을 강조하고 붙는 자리를 덧그린다. 다른 줄이나 다른 것을 고르거나 목록을 닫으면 걷는다', async () => {
+    await open(vffOf(m), '맞춤.skp');
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    const joins = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.join-row')];
+    expect(joins().map((b) => [...b.children].map((x) => x.textContent).join(' | '))).toEqual([
+      '1 | 2. 선반 → 1. 옆판 [1/2] | 살필 것 | 옆면을 넓은 면에 댐 · 290 × 18 mm · 어긋난 구멍 1쌍(지름 8 mm): 긴 쪽(Y축) 0, 짧은 쪽(Z축) 1 mm',
+      '2 | 3. 한 그룹 → 1. 한 그룹 [2/2] | 살필 것 | 옆면을 넓은 면에 댐 · 290 × 18 mm · 짝이 없는 구멍 1개(지름 8 mm): 1. 한 그룹 [2/2]에만 있음',
+    ]);
+    const marks = (): number => document.querySelectorAll('.overlay-svg > .join-marks').length;
+    const now = (q: string): number => [...document.querySelectorAll(q)].findIndex((b) => b.hasAttribute('aria-current'));
+    const lit = vi.spyOn(a.viewer, 'highlight');
+    const parts = vi.spyOn(a.viewer, 'highlightRanges');
+    try {
+      joins()[0]!.click();
+      expect([lit.mock.lastCall![0]!.length >= 2, marks(), now('.join-row'), now('.plate-row'), a.doc!.selection]).toEqual([true, 1, 0, -1, null]);
+      // 한 그룹 안의 두 판은 삼각형으로
+      joins()[1]!.click();
+      const runs = [...(parts.mock.lastCall![0] as Map<string, { start: number; count: number }[]>)];
+      const whole = (id: string): number => { const g = a.doc!.scene.meshes.find((x) => x.id === id)!; return (g.indices ?? g.positions).length / (g.indices ? 3 : 9); };
+      expect([lit.mock.lastCall![0], runs.map(([id, l]) => l.reduce((n, x) => n + x.count, 0) - whole(id)), marks(), now('.join-row')]).toEqual([null, [0], 1, 1]);
+      document.querySelectorAll<HTMLElement>('.plate-row')[0]!.click();
+      expect([marks(), now('.join-row'), now('.plate-row')]).toEqual([0, -1, 0]);
+      joins()[0]!.click();
+      a.applySelection({ kind: 'node', index: a.doc!.tree!.names.findIndex((_, k) => nodeDefinition(a.doc!.tree!, k) === '선반') }, false);
+      expect([marks(), now('.join-row'), now('.plate-row')]).toEqual([0, -1, 1]);
+      joins()[0]!.click();
+      lit.mockClear();
+      btn('목록 닫기').click();
+      expect([marks(), lit.mock.lastCall![0], $('.join-row')]).toEqual([0, null, null]);
+    } finally {
+      lit.mockRestore();
+      parts.mockRestore();
+    }
+  });
+  it('이름표 인쇄를 펴고 접는다. 결은 재단 배치에서 돌려도 되게 한 부품에는 적지 않는다', async () => {
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    btn('이름표 인쇄').click();
+    expect([btn('이름표 인쇄').getAttribute('aria-expanded'), (document.activeElement as HTMLElement).dataset.label, $('.label-sum')!.textContent, $('.label-show .label')!.textContent]).toEqual(['true', 'paper', '이름표 4장 · 종이 1장', '1 1/2옆판700 × 300 × 18 mm← 결 →']);
+    btn('원판에 앉히기').click();
+    const turn = [...document.querySelectorAll('.nest-form label')].find((l) => l.textContent!.startsWith('부품을 90°'))!.querySelector('input')!;
+    turn.click();
+    btn('이름표 인쇄').click();
+    expect([$('.label-form'), btn('이름표 인쇄').getAttribute('aria-expanded')]).toEqual([null, 'false']);
+    btn('이름표 인쇄').click();
+    expect($('.label-show .label')!.textContent).toBe('1 1/2옆판700 × 300 × 18 mm');
   });
 });
 

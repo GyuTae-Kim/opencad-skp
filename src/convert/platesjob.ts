@@ -3,6 +3,7 @@ import type { Scene3d } from 'opencad-viewer3d/types';
 import type { MeshResult, MeshScope } from '../app/protocol';
 import { mmPerSceneUnit } from '../app/units';
 import { outlineDxf } from './dxf';
+import { matesOf } from './mates';
 import { checkScope, meshNotes, meshRefusal } from './meshjob';
 import { plateShapes, plateSheet, scenePlates } from './plates';
 
@@ -18,5 +19,8 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
   if (!r.list.rows.length) return said;
   const { loops, texts, size } = plateSheet(r, mmPerSceneUnit(scene.units), scope.plates!.label, scope.plates!.loose);
   r.list.size = size;
+  const { joins, lone } = matesOf(r, mmPerSceneUnit(scene.units));
+  if (joins.length) r.list.joins = joins;
+  if (lone.length) r.list.lone = lone;
   return { ...said, shapes: plateShapes(r, mmPerSceneUnit(scene.units)), data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
 }

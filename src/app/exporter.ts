@@ -409,23 +409,28 @@ export function printImage(b: Blob, title: string, paper?: string): void {
     // 342차: 가둠 글자 짝을 맞추고 가둘 이름은 dir=auto(i18n.ts mixNodes 꼴) — 짝 없는 PDI 뒤 덮어쓰기가 칸 가둠을 새어 날짜까지 뒤집었다
     h('p', { class: 'print-cap', 'data-i18n-skip': '' }, h('span', { translate: 'no', dir: bidiText(title) ? 'auto' : null }, bidiEdges(title)), ` · ${new Date().toLocaleDateString(document.documentElement.lang || undefined)}`),
   );
+  printPages(sheet, sheet.querySelector('img')!, () => URL.revokeObjectURL(url));
+}
+
+/** 인쇄 전용 쪽을 붙이고 인쇄 창을 연 뒤 걷는다. img: 받아야 하는 그림, drop: 걷을 때 함께 할 일. 571차: 이름표(labelview.ts)도 쓴다 */
+export function printPages(sheet: HTMLElement, img?: HTMLImageElement, drop?: () => void): void {
+  lastPrint?.();
   // 278차: body 맨 앞에 — 인쇄 매체 규칙(styles.css `body > .print-sheet ~ *`)이 쪽이 있을 때만 그 뒤(앱 화면)를 숨긴다
   document.body.prepend(sheet);
   const done = (): void => {
     window.removeEventListener('afterprint', done);
     sheet.remove();
-    URL.revokeObjectURL(url);
+    drop?.();
     if (lastPrint === done) lastPrint = null;
   };
   lastPrint = done;
   window.addEventListener('afterprint', done);
-  const img = sheet.querySelector('img')!;
   const go = (): void => {
     window.print();
     // afterprint가 오지 않는 브라우저(일부 휴대폰)
     setTimeout(done, 60_000);
   };
-  if (img.complete) go();
+  if (!img || img.complete) go();
   else img.addEventListener('load', go, { once: true });
 }
 

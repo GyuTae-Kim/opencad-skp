@@ -72,6 +72,9 @@ const RAW: Record<string, string> = {
   'platesview.ts end': '글 — 둥근 쪽의 끝 이름(slotTexts)',
   'nestview.ts short': '상수 — 토막의 짧은 쪽 기준(OFFCUT 100 mm · 4 in, 1,000 아래)과 단위',
   'nestview.ts long': '상수 — 토막의 긴 쪽 기준(OFFCUT 300 mm · 12 in, 1,000 아래)과 단위',
+  // 571차: 붙는 자리의 구멍 크기(받은 n으로 — 세부는 fmtNum, CSV는 다른 칸과 같은 num)
+  'joinview.ts n(m.d)': '수 도우미 — 받은 n으로 적은 지름이나 폭(joinDetails mouth)',
+  'joinview.ts n(m.len)': '수 도우미 — 받은 n으로 적은 길이(joinDetails mouth)',
   // 562차: 주석·장면의 이름과 세부, 저장한 윤곽의 크기
   'compareview.ts name': FILE_TEXT,
   "compareview.ts r.value.map((v) => `${n(v)} ${unit}`).join(' → ')": '수 도우미 — fmtNum을 감싼 길이 둘(rowDetails n)',

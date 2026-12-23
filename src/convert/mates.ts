@@ -1,0 +1,679 @@
+/**
+ * 571차: 맞닿는 판과 구멍 맞춤 — 판 부품이 놓인 자리마다 어느 판이 어느 판에 어떻게 붙는지와, 붙는 자리의 구멍이 서로 맞는지를 찾는다(순수 셈, DOM 없음). platesjob.ts가 목록을 만든 뒤 부른다.
+ *
+ * - 붙음: 두 판의 평평한 면이 서로 마주 보고 MATE_MM(0.2 mm) 안에서 한 평면에 놓이고, 겹친 자리의 폭이 PAD_MM(1 mm) 이상인 것. 그보다 좁으면 모서리만 스친 것이라 적지 않는다.
+ *   NEAR_MM(1 mm)까지 떨어진 것은 얼마나 떨어졌는지와 함께, 파고든 것은 얇은 판의 두께까지 얼마나 파고들었는지와 함께 적는다. 파고든 것은 겹친 데의 속이 정말 두 판의 살인지 본다
+ *   (손가락 장부처럼 엇갈려 끼운 판의 마주 보는 면은 파고든 것이 아니다). 다른 판을 아주 뚫고 지나가는 판은 마주 보는 면이 없어 적지 않는다.
+ * - 꼴: 마주 본 두 면이 저마다 넓은 면 · 옆면 · 홈이나 구멍의 바닥과 벽 · 비스듬한 면 가운데 무엇인지로 정한다. 두 판이 여러 면으로 붙으면(홈의 바닥과 두 벽) 가장 넓은 자리의 크기를 적는다.
+ * - 구멍: 자리와 지름은 plates.ts · bores.ts · slots.ts가 이미 셈한 것을 놓인 자세로 옮겨 쓴다. 둥근 구멍과 두 끝이 둥근 홈(도미노)만 보고, 폭이 MOUTH_MM(50 mm)를 넘는 것은 이음 구멍으로 보지 않는다.
+ *   붙는 자리에 입구의 가운데가 든 구멍마다 상대 판에서 가장 가까운 구멍을 짝으로 삼는다(APART_MM 10 mm까지, 가까운 것부터 하나씩). 상대의 구멍은 붙는 자리 밖에 있어도 된다 — 어긋나서 나간 것일 수 있다.
+ *   MATE_MM 안이면 같은 자리다. 뜻이 하나로 정해지지 않는 것(크기가 다름, 어긋남, 한쪽만)은 맞다고 하지 않는다.
+ * - 셈의 양: 면마다의 상자를 반씩 나눈 나무로 겹치는 상자끼리만 견준다. 둘레의 변은 칸에 나눠 담아 그 높이의 변만 본다.
+ */
+import type { PlateJoin, PlateLone, PlateMouth, PlatePair, PlatePiece } from '../app/protocol';
+import type { P2 } from './dxf';
+import { cross, dot, gap, guessRounds, off, type Ring, unit } from './outline';
+import { insideOf, type Pad, PAD_MM, type Plate, type PlateSheet, walk } from './plates';
+import type { V3 } from './remesh';
+
+/** 한 평면·한 자리로 볼 거리(mm) */
+export const MATE_MM = 0.2;
+/** 떨어졌지만 붙이려던 것으로 볼 거리(mm) */
+export const NEAR_MM = 1;
+/** 어긋난 짝으로 볼 거리(mm) */
+export const APART_MM = 10;
+/** 이음 구멍으로 볼 가장 큰 지름이나 폭(mm) */
+export const MOUTH_MM = 50;
+/** 뚫린 나사 구멍의 지름은 막힌 쪽의 이 배까지 */
+const SCREW = 2;
+
+/** 상자(여섯 수씩: 작은 쪽 셋, 큰 쪽 셋) 가운데 겹치는 짝마다 한 번씩 부른다 */
+export function touching(box: Float64Array, see: (i: number, j: number) => void): void {
+  const n = box.length / 6;
+  const ids = Int32Array.from({ length: n }, (_, i) => i);
+  /** 가지: 여섯 수의 상자와, 잎이면 [from, to), 아니면 두 가지 */
+  const nodes: { b: number[]; from: number; to: number; kids?: [number, number] }[] = [];
+  const build = (from: number, to: number): number => {
+    const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let k = from; k < to; k++)
+      for (let a = 0; a < 3; a++) {
+        b[a] = Math.min(b[a]!, box[6 * ids[k]! + a]!);
+        b[a + 3] = Math.max(b[a + 3]!, box[6 * ids[k]! + a + 3]!);
+      }
+    const me = nodes.push({ b, from, to }) - 1;
+    if (to - from > 8) {
+      const long = [0, 1, 2].reduce((m, a) => (b[a + 3]! - b[a]! > b[m + 3]! - b[m]! ? a : m), 0);
+      const mid = (i: number): number => box[6 * i + long]! + box[6 * i + long + 3]!;
+      ids.subarray(from, to).sort((i, j) => mid(i) - mid(j) || i - j);
+      const half = (from + to) >> 1;
+      nodes[me]!.kids = [build(from, half), build(half, to)];
+    }
+    return me;
+  };
+  if (n) build(0, n);
+  const stack: number[] = [];
+  for (let i = 0; i < n; i++) {
+    stack.push(0);
+    while (stack.length) {
+      const { b, from, to, kids } = nodes[stack.pop()!]!;
+      if ([0, 1, 2].some((a) => b[a]! > box[6 * i + a + 3]! || b[a + 3]! < box[6 * i + a]!)) continue;
+      if (kids) stack.push(kids[0], kids[1]);
+      else
+        for (let k = from; k < to; k++) {
+          const j = ids[k]!;
+          if (j > i && box[6 * i]! <= box[6 * j + 3]! && box[6 * j]! <= box[6 * i + 3]! && box[6 * i + 1]! <= box[6 * j + 4]! && box[6 * j + 1]! <= box[6 * i + 4]! && box[6 * i + 2]! <= box[6 * j + 5]! && box[6 * j + 2]! <= box[6 * i + 5]!) see(i, j);
+        }
+    }
+  }
+}
+
+/** 둘레의 변(x0, y0, x1, y1씩 — 짝홀로 안팎을 가른다)을 높이의 칸에 나눠 담은 것 */
+export class Soup {
+  readonly lo: P2 = [Infinity, Infinity];
+  readonly hi: P2 = [-Infinity, -Infinity];
+  private readonly bins: number[][];
+  private readonly step: number;
+  constructor(readonly s: Float64Array) {
+    const n = s.length / 4;
+    for (let k = 0; k < 2 * n; k++)
+      for (let a = 0; a < 2; a++) {
+        this.lo[a] = Math.min(this.lo[a]!, s[2 * k + a]!);
+        this.hi[a] = Math.max(this.hi[a]!, s[2 * k + a]!);
+      }
+    const m = n > 32 ? Math.min(4096, n >> 2) : 1;
+    this.step = (this.hi[1] - this.lo[1]) / m || 1;
+    this.bins = Array.from({ length: m }, () => []);
+    for (let i = 0; i < n; i++) for (let b = this.bin(Math.min(s[4 * i + 1]!, s[4 * i + 3]!)); b <= this.bin(Math.max(s[4 * i + 1]!, s[4 * i + 3]!)); b++) this.bins[b]!.push(i);
+  }
+  private bin(y: number): number {
+    return Math.max(0, Math.min(this.bins.length - 1, Math.floor((y - this.lo[1]) / this.step)));
+  }
+  /** 높이 lo~hi에 걸친 변의 번호 */
+  span(lo: number, hi: number): number[] {
+    const { s } = this;
+    const [a, b] = [this.bin(lo), this.bin(hi)];
+    const out: number[] = [];
+    for (let k = a; k <= b; k++)
+      for (const i of this.bins[k]!) {
+        const [y0, y1] = [Math.min(s[4 * i + 1]!, s[4 * i + 3]!), Math.max(s[4 * i + 1]!, s[4 * i + 3]!)];
+        // 여러 칸에 든 변은 처음 만난 칸에서만
+        if (y1 >= lo && y0 <= hi && Math.max(a, this.bin(y0)) === k) out.push(i);
+      }
+    return out;
+  }
+  /** 점이 안에 드나. slack: 둘레에서 이만큼 벗어난 것도 */
+  has([x, y]: P2, slack: number): boolean {
+    const { s } = this;
+    let on = false;
+    for (const i of this.span(y - slack, y + slack)) {
+      const [a, b]: [P2, P2] = [[s[4 * i]!, s[4 * i + 1]!], [s[4 * i + 2]!, s[4 * i + 3]!]];
+      const l = gap(a, b) || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (l * l)));
+      if (Math.hypot(a[0] + t * (b[0] - a[0]) - x, a[1] + t * (b[1] - a[1]) - y) <= slack) return true;
+      if (a[1] > y !== b[1] > y && x < a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1])) on = !on;
+    }
+    return on;
+  }
+}
+
+type Edge = readonly [x0: number, y0: number, x1: number, y1: number];
+const across = (e: Edge, y: number): number => e[0] + ((e[2] - e[0]) * (y - e[1])) / (e[3] - e[1]);
+
+/** 두 무리가 함께 덮는 자리: 넓이, 자리를 감싸는 볼록한 모퉁이들, 가장 큰 사다리꼴의 가운데. eps보다 좁은 것은 없는 것으로 본다 */
+export function common(a: Soup, b: Soup, eps: number): { area: number; pts: P2[]; mid: P2 } | null {
+  const [x0, x1] = [Math.max(a.lo[0], b.lo[0]), Math.min(a.hi[0], b.hi[0])];
+  const [y0, y1] = [Math.max(a.lo[1], b.lo[1]), Math.min(a.hi[1], b.hi[1])];
+  if (x1 - x0 <= eps || y1 - y0 <= eps) return null;
+  const cuts = [y0, y1];
+  const cut = (y: number): void => void (y > y0 && y < y1 && cuts.push(y));
+  // 아래에서 위로 가는 변으로, 아래 끝의 차례로. 누운 변은 높이만 마디로 남긴다: 턱의 두 끝이 모두 자리 밖이면(좁은 판이 턱을 가로지름) 다른 변은 그 높이를 말하지 않는다
+  const segs = [a, b].map((l): Edge[] =>
+    l
+      .span(y0, y1)
+      .map((i): Edge => (l.s[4 * i + 1]! < l.s[4 * i + 3]! ? [l.s[4 * i]!, l.s[4 * i + 1]!, l.s[4 * i + 2]!, l.s[4 * i + 3]!] : [l.s[4 * i + 2]!, l.s[4 * i + 3]!, l.s[4 * i]!, l.s[4 * i + 1]!]))
+      .filter((e) => {
+        if (Math.min(e[0], e[2]) > x1) return false;
+        if (e[1] === e[3] && Math.max(e[0], e[2]) >= x0) cut(e[1]);
+        return e[1] !== e[3];
+      })
+      .sort((p, q) => p[1] - q[1]),
+  ) as [Edge[], Edge[]];
+  // 서로 만나는 높이: 아래에서 위로 훑으며 함께 살아 있는 변끼리만
+  const live: [Edge[], Edge[]] = [[], []];
+  for (let i = 0, j = 0; i < segs[0].length || j < segs[1].length; ) {
+    const k = j >= segs[1].length || (i < segs[0].length && segs[0][i]![1] <= segs[1][j]![1]) ? 0 : 1;
+    const e = segs[k][k ? j++ : i++]!;
+    // 자리의 왼쪽에만 있는 변은 짝홀에만 들고 마디를 만들지 않는다
+    if (Math.max(e[0], e[2]) < x0) continue;
+    cut(e[1]);
+    cut(e[3]);
+    const others = (live[1 - k as 0] = live[1 - k as 0].filter((f) => f[3] > e[1]));
+    for (const f of others) {
+      const hi = Math.min(e[3], f[3]);
+      const [d0, d1] = [across(e, e[1]) - across(f, e[1]), across(e, hi) - across(f, hi)];
+      if (d0 * d1 < 0) cut(e[1] + ((hi - e[1]) * d0) / (d0 - d1));
+    }
+    live[k].push(e);
+  }
+  cuts.sort((p, q) => p - q);
+  const [left, right]: [P2[], P2[]] = [[], []];
+  let [area, most, mid] = [0, 0, [0, 0] as P2];
+  let low = cuts[0]!;
+  const at = [0, 0];
+  const shut: Edge = [x1, y0, x1, y1];
+  live[0] = [];
+  live[1] = [];
+  for (const high of cuts) {
+    if (high - low <= eps) continue;
+    const y = (low + high) / 2;
+    const runs = segs.map((l, k) => {
+      while (at[k]! < l.length && l[at[k]!]![1] <= y) live[k as 0].push(l[at[k]!++]!);
+      live[k as 0] = live[k as 0].filter((e) => e[3] > y);
+      const run = live[k as 0].map((e) => ({ e, x: across(e, y) })).sort((p, q) => p.x - q.x);
+      // 자리의 오른쪽에만 있어 뺀 변이 닫는 짝이면 자리의 끝에서 닫는다
+      return run.length % 2 ? [...run, { e: shut, x: x1 }] : run;
+    }) as [{ e: Edge; x: number }[], { e: Edge; x: number }[]];
+    let ends: [Edge, Edge] | null = null;
+    for (let i = 0, j = 0; i + 1 < runs[0].length && j + 1 < runs[1].length; ) {
+      const [l0, r0, l1, r1] = [runs[0][i]!, runs[0][i + 1]!, runs[1][j]!, runs[1][j + 1]!];
+      const [l, r] = [l0.x > l1.x ? l0 : l1, r0.x < r1.x ? r0 : r1];
+      if (r.x - l.x > eps) {
+        const own = (r.x - l.x) * (high - low);
+        area += own;
+        if (own > most) [most, mid] = [own, [(l.x + r.x) / 2, y]];
+        ends = [ends?.[0] ?? l.e, r.e];
+      }
+      if (r0.x < r1.x) i += 2;
+      else j += 2;
+    }
+    if (ends) {
+      for (const v of [low, high]) {
+        hull(left, [across(ends[0], v), v], 1);
+        hull(right, [across(ends[1], v), v], -1);
+      }
+    }
+    low = high;
+  }
+  return area ? { area, pts: [...left, ...right], mid } : null;
+}
+/** 높이의 차례로 오는 점을 한쪽 볼록한 줄에 잇는다. way: 1이면 왼쪽, -1이면 오른쪽 */
+function hull(l: P2[], p: P2, way: 1 | -1): void {
+  while (l.length > 1) {
+    const [o, m] = [l.at(-2)!, l.at(-1)!];
+    if (way * ((m[0] - o[0]) * (p[1] - o[1]) - (m[1] - o[1]) * (p[0] - o[0])) < 0) break;
+    l.pop();
+  }
+  l.push(p);
+}
+
+/** 평면의 칸에 나눠 담은 것: 가까운 칸만 본다 */
+class Grid<X> {
+  private readonly cells = new Map<string, X[]>();
+  constructor(private readonly step: number) {}
+  put(p: P2, x: X): void {
+    const k = `${Math.floor(p[0] / this.step)},${Math.floor(p[1] / this.step)}`;
+    const l = this.cells.get(k);
+    if (l) l.push(x);
+    else this.cells.set(k, [x]);
+  }
+  /** 거리 step 안의 것은 모두 든다 */
+  near(p: P2): X[] {
+    const [i, j] = [Math.floor(p[0] / this.step), Math.floor(p[1] / this.step)];
+    const out: X[] = [];
+    for (let x = i - 1; x <= i + 1; x++) for (let y = j - 1; y <= j + 1; y++) for (const v of this.cells.get(`${x},${y}`) ?? []) out.push(v);
+    return out;
+  }
+}
+
+/** 판에 난 구멍 하나. edge: 옆면에서 난 것, met: 입구에 다른 판이 붙었다 */
+interface Hole {
+  r: number;
+  /** 두 끝이 둥근 홈이면 두 반원의 가운데 사이의 절반(구멍은 0) */
+  half: number;
+  depth: number;
+  through: boolean;
+  edge: boolean;
+  met: boolean;
+}
+/** 구멍의 입구: 가운데, 밖을 보는 쪽, 홈이 뻗은 쪽 */
+interface Mouth {
+  p: V3;
+  n: V3;
+  way: V3 | null;
+  hole: Hole;
+}
+type Role = 'face' | 'edge' | 'cut' | 'bevel';
+/** 면 하나를 제 평면에 눕힌 것(둥근 구멍의 둘레는 메웠다) */
+interface Flat {
+  e: [V3, V3];
+  soup: Soup;
+  mouths: Mouth[];
+  role: Role;
+}
+interface Seat {
+  /** 첫째 판의 면이 보는 쪽 */
+  n: V3;
+  pads: [Set<Flat>, Set<Flat>];
+  pts: V3[];
+  area: number;
+  /** 떨어진 거리(−는 파고듦) */
+  lo: number;
+  hi: number;
+  mid: V3;
+  most: number;
+}
+
+const scaled = (o: ArrayLike<number>, ...by: [number, V3][]): V3 => [0, 1, 2].map((k) => by.reduce((s, [t, v]) => s + t * v[k]!, o[k]!)) as V3;
+
+/** 놓인 판 하나 */
+class Body {
+  private mouthList: Mouth[] | null = null;
+  private readonly flats = new Map<Pad, Flat | null>();
+  private inner: ((p: V3) => boolean) | null = null;
+  private round: Grid<{ c: P2; r: number }> | undefined;
+  constructor(
+    readonly p: Plate,
+    readonly at: PlatePiece,
+    readonly mm: number,
+  ) {}
+
+  /** 한 평면으로 볼 거리 */
+  get level(): number {
+    return Math.max(0.1 / this.mm, 4 * this.p.tol);
+  }
+  /** 판의 좌표 → 장면 */
+  out(x: number, y: number, z: number): V3 {
+    const { u, v, n, o, at } = this.p.pose;
+    return scaled(o, [x - at[0], u], [y - at[1], v], [z - at[2], n]);
+  }
+  local(q: V3): V3 {
+    const { u, v, n, o, at } = this.p.pose;
+    const d: V3 = [q[0] - o[0], q[1] - o[1], q[2] - o[2]];
+    return [dot(u, d) + at[0], dot(v, d) + at[1], dot(n, d) + at[2]];
+  }
+
+  mouths(): Mouth[] {
+    return (this.mouthList ??= this.find());
+  }
+  private find(): Mouth[] {
+    const { p, mm } = this;
+    const { u, v, n } = p.pose;
+    const T = p.size[2];
+    const level = this.level;
+    const out: Mouth[] = [];
+    const side = ([x, y]: P2): V3 => unit(scaled([0, 0, 0], [x, u], [y, v]));
+    const put = (hole: Hole, c: P2, z: number, dir: V3, way: V3 | null = null): void => void out.push({ p: this.out(c[0], c[1], z), n: dir, way, hole });
+    const small = (r: number, half: number): boolean => 2 * r * mm <= MOUTH_MM + 1e-6 && half * mm <= MOUTH_MM;
+    // 넓은 면: 뚫린 구멍과 홈의 고리
+    const holes = p.rings.length - p.cuts.length;
+    const seen = p.rings.map((ring) => roundRing(ring, mm, p.tol));
+    /** 네모난 홈의 바닥에 뚫린 구멍의 입구는 그 바닥이다. 둥근 것끼리는 가운데가 같은 것(접시 자리)만 */
+    const wide = p.cuts.flatMap(({ z, up }, k) => (seen[holes + k] && small(seen[holes + k]!.r, 0) ? [] : [{ z, up, in: insideOf([walk(p.rings[holes + k]!)]) }]));
+    const spots = new Grid<{ z: number; up: 1 | -1; c: P2 }>(2 * level);
+    p.cuts.forEach((x, k) => {
+      const s = seen[holes + k];
+      if (s) spots.put(s.c, { ...x, c: s.c });
+    });
+    /** 그 자리의 겉면 높이(floor보다 깊은 것은 제 것) */
+    const top = (c: P2, up: 1 | -1, floor: number): number => {
+      let z = up > 0 ? T : 0;
+      for (const x of [...wide.filter((w) => w.up === up && w.in(c)), ...spots.near(c).filter((x) => gap(x.c, c) <= 2 * level)]) if (x.up === up && (x.z - z) * up < 0 && (x.z - floor) * up > level) z = x.z;
+      return z;
+    };
+    const down: V3 = [-n[0], -n[1], -n[2]];
+    seen.forEach((s, k) => {
+      if (!s || !small(s.r, s.half)) return;
+      const cut = p.cuts[k - holes];
+      const way = s.way && side(s.way);
+      const base = { r: s.r, half: s.half, edge: false, met: false };
+      if (cut) {
+        const z = top(s.c, cut.up, cut.z);
+        return put({ ...base, depth: Math.abs(z - cut.z), through: false }, s.c, z, cut.up > 0 ? n : down, way);
+      }
+      const [hi, lo] = [top(s.c, 1, -Infinity), top(s.c, -1, Infinity)];
+      const hole = { ...base, depth: hi - lo, through: true };
+      put(hole, s.c, hi, n, way);
+      put(hole, s.c, lo, down, way);
+    });
+    // 옆면: 홈의 바닥에 더 뚫은 것(이어진 것)의 입구는 그 바닥이고, 가운데가 같은 것끼리는 넓은 것만
+    const bed = (part: number, c: P2, z: number, deep: number): number =>
+      p.slots.reduce((m, s) => {
+        const l = gap(s.a, s.b);
+        const t = ((c[0] - s.a[0]) * (s.b[0] - s.a[0]) + (c[1] - s.a[1]) * (s.b[1] - s.a[1])) / (l || 1);
+        const own = gap(s.b, s.b1);
+        return s.part === part && !s.round && t > 0 && t < l && z > s.lo && z < s.hi && own < deep - level ? Math.max(m, own) : m;
+      }, 0);
+    for (const x of p.bores) {
+      if (x.again) continue;
+      if (x.joined && p.bores.some((y) => y !== x && y.r > x.r + level && Math.abs(y.z - x.z) <= level && gap(y.a, x.a) <= level)) continue;
+      if (!small(x.r, 0)) continue;
+      const l = gap(x.a, x.b);
+      const go: P2 = [(x.a[0] - x.b[0]) / l, (x.a[1] - x.b[1]) / l];
+      const from = x.joined ? bed(x.part, x.a, x.z, l) : 0;
+      const hole: Hole = { r: x.r, half: 0, depth: l - from, through: x.through, edge: true, met: false };
+      put(hole, [x.a[0] - go[0] * from, x.a[1] - go[1] * from], x.z, side(go));
+      if (x.through) put(hole, x.b, x.z, side([-go[0], -go[1]]));
+    }
+    for (const x of p.slots) {
+      if (x.round !== true) continue;
+      const [l, r, deep] = [gap(x.a, x.b), (x.hi - x.lo) / 2, gap(x.b, x.b1)];
+      if (!small(r, l / 2 - r)) continue;
+      const mid = (a: P2, b: P2): P2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const [m, e] = [mid(x.a, x.b), mid(x.a1, x.b1)];
+      const go: P2 = [(m[0] - e[0]) / deep, (m[1] - e[1]) / deep];
+      const z = (x.lo + x.hi) / 2;
+      const from = x.joined ? bed(x.part, m, z, deep) : 0;
+      const hole: Hole = { r, half: l / 2 - r, depth: deep - from, through: x.through, edge: true, met: false };
+      const way = side([x.b[0] - x.a[0], x.b[1] - x.a[1]]);
+      put(hole, [m[0] - go[0] * from, m[1] - go[1] * from], z, side(go), way);
+      if (x.through) put(hole, e, z, side([-go[0], -go[1]]), way);
+    }
+    return out;
+  }
+
+  /** 둥근 구멍의 벽 토막이면 null */
+  flat(pad: Pad): Flat | null {
+    let x = this.flats.get(pad);
+    if (x === undefined) this.flats.set(pad, (x = this.lay(pad)));
+    return x;
+  }
+  private lay({ n, c, edges }: Pad): Flat | null {
+    const { p, level } = this;
+    const lean = Math.abs(dot(n, p.pose.n));
+    const h = this.local(c);
+    if (this.rounds(n, h)) return null;
+    const e1 = lean > 0.9999 ? p.pose.u : unit(cross(p.pose.n, n));
+    const e: [V3, V3] = [e1, cross(n, e1)];
+    const role: Role =
+      lean > 0.9999 ? (Math.abs(h[2]) <= level || Math.abs(h[2] - p.size[2]) <= level ? 'face' : 'cut')
+      : lean > 0.01 ? 'bevel'
+      : p.rings.find((r) => r.layer === 'OUTLINE')!.parts.some(({ a, b, round }) => (round ? Math.abs(gap(round.c, [h[0], h[1]]) - round.r) : off([h[0], h[1]], a, b)) <= level) ? 'edge'
+      : 'cut';
+    const mouths = this.mouths().filter((m) => dot(m.n, n) > 0.999 && Math.abs(dot(n, m.p) - dot(n, c)) <= 2 * level);
+    const q = (v: ArrayLike<number>): P2 => [dot(e[0], v), dot(e[1], v)];
+    const cores = mouths.map(({ p: m, way, hole: { r, half } }) => {
+      const [a, w] = [q(m), way ? q(way) : ([0, 0] as P2)];
+      return { a, reach: r + half + 2 * level, r: r + 2 * level, half, w };
+    });
+    const cells = new Grid<(typeof cores)[number]>(cores.reduce((m, x) => Math.max(m, x.reach), level));
+    for (const x of cores) cells.put(x.a, x);
+    /** 두 끝이 같은 구멍의 원반 안이면 그 구멍의 둘레다 */
+    const rim = (a: P2, b: P2): boolean => {
+      if (!cores.length) return false;
+      const within = (v: P2, x: (typeof cores)[number]): boolean => {
+        const d: P2 = [v[0] - x.a[0], v[1] - x.a[1]];
+        const t = Math.max(-x.half, Math.min(x.half, d[0] * x.w[0] + d[1] * x.w[1]));
+        return Math.hypot(d[0] - t * x.w[0], d[1] - t * x.w[1]) <= x.r;
+      };
+      return cells.near(a).some((m) => within(a, m) && within(b, m));
+    };
+    const s: number[] = [];
+    for (let k = 0; k < edges.length; k += 6) {
+      const [a, b] = [q(edges.subarray(k, k + 3)), q(edges.subarray(k + 3, k + 6))];
+      if (!rim(a, b)) s.push(a[0], a[1], b[0], b[1]);
+    }
+    return { e, soup: new Soup(Float64Array.from(s)), mouths, role };
+  }
+
+  /** 가운데가 h인 면이 둥근 구멍의 벽인가: 구멍의 축과 나란하고 그 구멍 안에 있다 */
+  private rounds(n: V3, h: V3): boolean {
+    const { p, mm, level } = this;
+    const c: P2 = [h[0], h[1]];
+    if (Math.abs(dot(n, p.pose.n)) < 0.01) {
+      if (!this.round) {
+        const all = p.rings.flatMap((r) => {
+          const s = roundRing(r, mm, p.tol);
+          return s && !s.half ? [s] : [];
+        });
+        this.round = new Grid(all.reduce((m, x) => Math.max(m, x.r), 0) + level);
+        for (const x of all) this.round.put(x.c, x);
+      }
+      if (this.round.near(c).some((x) => gap(x.c, c) <= x.r + level)) return true;
+    }
+    return p.bores.some(({ a, b, r, z }) => {
+      const l = gap(a, b);
+      const way = scaled([0, 0, 0], [(b[0] - a[0]) / l, p.pose.u], [(b[1] - a[1]) / l, p.pose.v]);
+      const t = ((c[0] - a[0]) * (b[0] - a[0]) + (c[1] - a[1]) * (b[1] - a[1])) / l;
+      return Math.abs(dot(n, way)) < 0.01 && t > -level && t < l + level && Math.hypot(off(c, a, b), h[2] - z) <= r + level;
+    });
+  }
+
+  /** 점이 판의 살 속인가 */
+  solid(q: V3): boolean {
+    this.inner ??= this.flesh();
+    return this.inner(q);
+  }
+  private flesh(): (q: V3) => boolean {
+    const { p } = this;
+    const T = p.size[2];
+    const holes = p.rings.length - p.cuts.length;
+    const whole = insideOf(p.rings.slice(0, holes).map(walk));
+    const floors = new Map<string, { z: number; up: 1 | -1; rings: Ring[] }>();
+    p.cuts.forEach(({ z, up }, k) => {
+      const key = `${up}|${z}`;
+      const x = floors.get(key);
+      if (x) x.rings.push(p.rings[holes + k]!);
+      else floors.set(key, { z, up, rings: [p.rings[holes + k]!] });
+    });
+    const dug = [...floors.values()].map(({ z, up, rings }) => ({ z, up, in: insideOf(rings.map(walk)) }));
+    const boxes = p.slots.map((s) => ({ lo: s.lo, hi: s.hi, in: insideOf([[s.a, s.b, s.b1, s.a1]]) }));
+    return (q) => {
+      const [x, y, z] = this.local(q);
+      const c: P2 = [x, y];
+      if (z <= 0 || z >= T || !whole(c) || dug.some((d) => (d.up > 0 ? z > d.z : z < d.z) && d.in(c)) || boxes.some((s) => z > s.lo && z < s.hi && s.in(c))) return false;
+      return !p.bores.some(({ a, b, r, z: h }) => {
+        const l = gap(a, b);
+        const t = ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / l;
+        return t > 0 && t < l && Math.hypot(off(c, a, b), z - h) < r;
+      });
+    };
+  }
+}
+
+/** 고리가 둥근 구멍이나 두 끝이 둥근 홈이면 그 가운데와 크기. 원으로 적히지 않은 다각형도 원으로 그렸던 것이 분명하면(guessRounds) */
+function roundRing(ring: Ring, mm: number, tol: number): { c: P2; r: number; half: number; way: P2 | null } | null {
+  if (ring.layer === 'OUTLINE') return null;
+  const copy = { ...ring };
+  guessRounds([copy], mm, Math.max(0.03 / mm, tol));
+  const { parts } = copy;
+  const arcs = parts.flatMap((x) => (x.round ? [x.round] : []));
+  if (parts.length === 1 && arcs.length) return { c: arcs[0]!.c, r: arcs[0]!.r, half: 0, way: null };
+  if (parts.length !== 4 || arcs.length !== 2 || !!parts[0]!.round !== !!parts[2]!.round) return null;
+  const [x, y] = arcs as [(typeof arcs)[0], (typeof arcs)[0]];
+  if (Math.abs(x.r - y.r) > 4 * tol || [x, y].some(({ sweep }) => Math.abs(Math.abs(sweep) - Math.PI) > 0.05)) return null;
+  const l = gap(x.c, y.c);
+  return { c: [(x.c[0] + y.c[0]) / 2, (x.c[1] + y.c[1]) / 2], r: (x.r + y.r) / 2, half: l / 2, way: [(y.c[0] - x.c[0]) / l, (y.c[1] - x.c[1]) / l] };
+}
+
+/** 마주 보는 두 면이 함께 덮는 자리(첫째 면 위의 점) */
+function meet(f: Flat, a: Pad, g: Flat, b: Pad, eps: number): { pts: V3[]; area: number; mid: V3 } | null {
+  // 변이 많은 쪽은 칸에 나눠 둔 것을 그대로 쓰고, 적은 쪽을 그 좌표로 옮긴다
+  const [big, small, on, of] = f.soup.s.length >= g.soup.s.length ? [f, g, a, b] : [g, f, b, a];
+  const lift = dot(of.n, of.c);
+  const to = (x: number, y: number): P2 => [0, 1].map((k) => x * dot(big.e[k as 0], small.e[0]) + y * dot(big.e[k as 0], small.e[1]) + lift * dot(big.e[k as 0], of.n)) as P2;
+  const s = new Float64Array(small.soup.s.length);
+  for (let k = 0; k < s.length; k += 2) s.set(to(small.soup.s[k]!, small.soup.s[k + 1]!), k);
+  const r = common(big.soup, new Soup(s), eps);
+  if (!r) return null;
+  const [rise, level] = [dot(on.n, on.c), dot(a.n, a.c)];
+  const back = ([x, y]: P2): V3 => {
+    const q = scaled([0, 0, 0], [x, big.e[0]], [y, big.e[1]], [rise, on.n]);
+    return scaled(q, [level - dot(a.n, q), a.n]);
+  };
+  return { pts: r.pts.map(back), area: r.area, mid: back(r.mid) };
+}
+
+const said = ({ r, half, depth, through }: Hole, mm: number): PlateMouth => ({ d: fine(2 * r * mm), ...(half ? { len: fine(2 * (r + half) * mm) } : {}), depth: fine(depth * mm), ...(through ? { through: true } : {}) });
+const fine = (v: number): number => Number(v.toFixed(3));
+
+/** 한 자리의 네모: 두 판의 결 가운데 작게 감싸는 쪽으로 */
+function boxed({ pads, pts }: Seat): { e: [V3, V3]; lo: P2; size: P2 } {
+  let best: { e: [V3, V3]; lo: P2; size: P2 } | null = null;
+  for (const set of pads) {
+    const { e } = [...set][0]!;
+    const lo: P2 = [Infinity, Infinity], hi: P2 = [-Infinity, -Infinity];
+    for (const q of pts) for (const k of [0, 1] as const) [lo[k], hi[k]] = [Math.min(lo[k], dot(e[k], q)), Math.max(hi[k], dot(e[k], q))];
+    const size: P2 = [hi[0] - lo[0], hi[1] - lo[1]];
+    if (!best || size[0] * size[1] < best.size[0] * best.size[1] * (1 - 1e-6)) best = size[0] >= size[1] ? { e, lo, size } : { e: [e[1], e[0]], lo: [lo[1], lo[0]], size: [size[1], size[0]] };
+  }
+  return best!;
+}
+
+/** 두 판의 자리들 → 붙은 꼴과 구멍의 짝. 붙은 것이 아니면 null */
+function joined(A: Body, B: Body, all: readonly Seat[], mm: number): PlateJoin | null {
+  const tol = Math.max(MATE_MM / mm, 4 * A.p.tol, 4 * B.p.tol);
+  const wide = (0.98 * PAD_MM) / mm;
+  const seats = all.map((s) => ({ s, ...boxed(s) })).filter(({ s, size }) => size[1] >= wide && s.area / size[0] >= wide);
+  /** 파고든 깊이: 겹친 데의 속이 정말 두 판의 살인 것만 */
+  const bitten = ({ s: { n, lo, mid, pts } }: (typeof seats)[number]): boolean =>
+    lo < -tol && [mid, ...pts.slice(0, 8).map((q): V3 => [(q[0] + mid[0]) / 2, (q[1] + mid[1]) / 2, (q[2] + mid[2]) / 2])].some((q) => [0.25, 0.75].every((t) => [A, B].every((x) => x.solid(scaled(q, [t * lo, n])))));
+  const touch = seats.filter(({ s }) => s.lo >= -tol && s.hi <= tol).sort((x, y) => y.s.area - x.s.area);
+  const bites = seats.filter(bitten).sort((x, y) => y.s.area - x.s.area);
+  // 떨어진 거리가 0.01 mm 안에서 같으면 넓은 쪽(놓은 자세의 자릿수 오차로 뒤바뀌지 않게)
+  const far = (v: number): number => Math.round(100 * mm * v);
+  const apart = seats.filter(({ s }) => s.hi > tol).sort((x, y) => far(x.s.hi) - far(y.s.hi) || y.s.area - x.s.area);
+  const main = touch[0] ?? bites[0] ?? apart[0];
+  if (!main) return null;
+  const use = touch.length || bites.length ? [...touch, ...bites] : apart;
+  const roles = ({ s }: (typeof seats)[number]): [Role, Role] => s.pads.map((set) => ([...set].some((f) => f.role === 'cut') ? 'cut' : [...set][0]!.role)) as [Role, Role];
+  // 홈에 끼운 판은 홈의 벽보다 겉면에 넓게 닿을 수도 있다
+  const [ra, rb] = roles(touch.find((x) => roles(x).includes('cut')) ?? main);
+  const kind: PlateJoin['kind'] = ra === 'cut' || rb === 'cut' ? 'groove' : ra === 'bevel' || rb === 'bevel' ? 'bevel' : ra === 'face' && rb === 'face' ? 'faces' : ra === 'edge' && rb === 'edge' ? 'ends' : 'edge';
+  // a: 옆면을 댄 판, 끼운 판
+  const swap = kind === 'edge' ? rb === 'edge' : kind === 'groove' && ra === 'cut' && rb !== 'cut';
+  const pairs: PlatePair[] = [];
+  let dim = false;
+  for (const { s, e, lo, size } of use) {
+    const q = (p: ArrayLike<number>): P2 => [dot(e[0], p), dot(e[1], p)];
+    const mouths = s.pads.map((set) => [...new Set([...set].flatMap((f) => f.mouths))]) as [Mouth[], Mouth[]];
+    const covered = (set: ReadonlySet<Flat>, p: V3): boolean => [...set].some((f) => f.soup.has([dot(f.e[0], p), dot(f.e[1], p)], tol));
+    const inside = mouths.map((l, k) => l.map((m) => covered(s.pads[k ? 0 : 1], m.p)));
+    if (mouths.some((l) => l.length)) {
+      const reach = APART_MM / mm;
+      const cells = new Grid<number>(reach);
+      mouths[1].forEach((m, j) => cells.put(q(m.p), j));
+      const near: { i: number; j: number; by: P2; d: number }[] = [];
+      mouths[0].forEach((m, i) => {
+        const at = q(m.p);
+        for (const j of cells.near(at)) {
+          if (!inside[0]![i] && !inside[1]![j]) continue;
+          const to = q(mouths[1][j]!.p);
+          const by: P2 = [Math.abs(to[0] - at[0]), Math.abs(to[1] - at[1])];
+          const d = Math.hypot(...by);
+          if (d <= reach) near.push({ i, j, by, d });
+        }
+      });
+      const done = [new Set<number>(), new Set<number>()] as const;
+      const made: { at: P2; pair: PlatePair }[] = [];
+      for (const { i, j, by, d } of near.sort((x, y) => x.d - y.d || x.i - y.i || x.j - y.j)) {
+        if (done[0].has(i) || done[1].has(j)) continue;
+        done[0].add(i);
+        done[1].add(j);
+        const [m, w] = [mouths[0][i]!, mouths[1][j]!];
+        const [h, k] = [m.hole, w.hole];
+        h.met = k.met = true;
+        const alike = 2 * Math.abs(h.r - k.r) <= tol && 2 * Math.abs(h.half + h.r - k.half - k.r) <= tol && (!m.way || !w.way || Math.abs(dot(m.way, w.way)) > 0.999);
+        const [open, shut] = h.through ? [h, k] : [k, h];
+        const screw = !h.half && !k.half && open.through && !shut.through && open.r > shut.r && open.r <= SCREW * shut.r + tol / 2;
+        const what = d > tol ? 'off' : alike ? 'fit' : screw ? 'screw' : 'size';
+        const [a, b] = [said(h, mm), said(k, mm)];
+        made.push({ at: q(m.p), pair: { what, ...(swap ? { a: b, b: a } : { a, b }), ...(what === 'off' ? { by: [fine(by[0] * mm), fine(by[1] * mm)] } : {}), p: scaled(m.p, [0.5, w.p], [-0.5, m.p]) } });
+      }
+      mouths.forEach((l, k) =>
+        l.forEach((m, i) => {
+          if (!inside[k]![i] || done[k as 0].has(i)) return;
+          m.hole.met = true;
+          made.push({ at: q(m.p), pair: { what: 'only', [(k === 1) !== swap ? 'b' : 'a']: said(m.hole, mm), p: m.p } });
+        }),
+      );
+      for (const { pair } of made.sort((x, y) => x.at[0] - y.at[0] || x.at[1] - y.at[1])) pairs.push(pair);
+    }
+    dim ||= [A, B].some((x) => x.p.dark.some((p) => {
+      const [u, v] = q(p);
+      const h = dot(s.n, p) - dot(s.n, s.pts[0]!);
+      return [h, h - s.lo, h - s.hi].some((g) => Math.abs(g) <= 2 * x.level) && u >= lo[0] && u <= lo[0] + size[0] && v >= lo[1] && v <= lo[1] + size[1];
+    }));
+  }
+  const { e, lo, size, s } = main;
+  const rise = dot(s.n, s.pts[0]!);
+  const corner = (x: number, y: number): V3 => scaled([0, 0, 0], [lo[0] + x * size[0], e[0]], [lo[1] + y * size[1], e[1]], [rise, s.n]);
+  const axis = (v: V3): string => ['X', 'Y', 'Z'].find((_, k) => Math.abs(v[k]!) > 0.99999) ?? '';
+  return {
+    kind,
+    a: (swap ? B : A).at,
+    b: (swap ? A : B).at,
+    size: [fine(size[0] * mm), fine(size[1] * mm)],
+    axes: [axis(e[0]), axis(e[1])],
+    at: [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)].flat(),
+    ...(!touch.length && !bites.length ? { gap: fine(main.s.hi * mm) } : {}),
+    ...(bites.length ? { bite: fine(-bites[0]!.s.lo * mm) } : {}),
+    pairs,
+    ...(dim ? { dim: true } : {}),
+  };
+}
+
+/** 붙은 판의 짝과, 입구에 붙은 판이 없는 옆면 구멍 */
+export function matesOf({ pieces }: Pick<PlateSheet, 'pieces'>, mm: number): { joins: PlateJoin[]; lone: PlateLone[] } {
+  const bodies = pieces.flatMap((l, row) => l.map((p, nth) => new Body(p, [row, nth], mm)));
+  const pads: { body: number; pad: Pad }[] = [];
+  bodies.forEach(({ p }, body) => {
+    for (const pad of p.pads) pads.push({ body, pad });
+  });
+  // 상자마다 떨어진 것과 파고든 것을 찾을 만큼 넉넉히(저마다 절반씩)
+  const box = new Float64Array(6 * pads.length);
+  pads.forEach(({ body, pad: { edges } }, i) => {
+    const more = Math.max((2 * NEAR_MM) / mm, bodies[body]!.p.size[2] / 2 + MATE_MM / mm);
+    for (let a = 0; a < 3; a++) {
+      let [lo, hi] = [Infinity, -Infinity];
+      for (let k = a; k < edges.length; k += 3) [lo, hi] = [Math.min(lo, edges[k]!), Math.max(hi, edges[k]!)];
+      box[6 * i + a] = lo - more;
+      box[6 * i + a + 3] = hi + more;
+    }
+  });
+  const found = new Map<number, Seat[]>();
+  touching(box, (i, j) => {
+    let [x, y] = [pads[i]!, pads[j]!];
+    if (x.body === y.body || dot(x.pad.n, y.pad.n) > -0.999) return;
+    if (x.body > y.body) [x, y] = [y, x];
+    const [A, B] = [bodies[x.body]!, bodies[y.body]!];
+    const tol = Math.max(MATE_MM / mm, 4 * A.p.tol, 4 * B.p.tol);
+    /** 첫째 판의 면 위의 점이 둘째 판의 면에서 떨어진 거리 */
+    const away = (q: V3): number => dot(y.pad.n, q) - dot(y.pad.n, y.pad.c);
+    const [far, deep] = [Math.max(NEAR_MM / mm, tol), Math.min(A.p.size[2], B.p.size[2]) + tol];
+    // 두 평면의 거리로 먼 것을 미리 뺀다. 조금 기울었으면 둘째 면의 크기만큼 넉넉히
+    const plane = dot(x.pad.n, y.pad.c) - dot(x.pad.n, x.pad.c);
+    const skew = Math.sqrt(Math.max(0, 1 - dot(x.pad.n, y.pad.n) ** 2)) * Math.hypot(...[0, 1, 2].map((a) => box[6 * j + a + 3]! - box[6 * j + a]! + box[6 * i + a + 3]! - box[6 * i + a]!));
+    if (plane - skew > far || plane + skew < -deep) return;
+    const [f, g] = [A.flat(x.pad), B.flat(y.pad)];
+    const seat = f && g && meet(f, x.pad, g, y.pad, 0.02 / mm);
+    if (!seat) return;
+    let [lo, hi] = [Infinity, -Infinity];
+    for (const q of seat.pts) [lo, hi] = [Math.min(lo, away(q)), Math.max(hi, away(q))];
+    if (hi - lo > tol || lo > far || hi < -deep) return;
+    const key = x.body * bodies.length + y.body;
+    const list = found.get(key) ?? [];
+    if (!list.length) found.set(key, list);
+    // 한 평면의 조각들은 한 자리로
+    const same = list.find((s) => dot(s.n, x.pad.n) > 0.9999 && Math.abs(s.lo - lo) <= tol && Math.abs(dot(s.n, s.pts[0]!) - dot(s.n, seat.pts[0]!)) <= tol);
+    if (!same) list.push({ n: x.pad.n, pads: [new Set([f]), new Set([g])], pts: seat.pts, area: seat.area, lo, hi, mid: seat.mid, most: seat.area });
+    else {
+      same.pads[0].add(f);
+      same.pads[1].add(g);
+      for (const q of seat.pts) same.pts.push(q);
+      same.area += seat.area;
+      [same.lo, same.hi] = [Math.min(same.lo, lo), Math.max(same.hi, hi)];
+      if (seat.area > same.most) [same.most, same.mid] = [seat.area, seat.mid];
+    }
+  });
+  const joins: PlateJoin[] = [];
+  for (const [key, seats] of [...found].sort((a, b) => a[0] - b[0])) {
+    const j = joined(bodies[Math.floor(key / bodies.length)]!, bodies[key % bodies.length]!, seats, mm);
+    if (j) joins.push(j);
+  }
+  const lone = bodies.flatMap((b): PlateLone[] => {
+    const holes = new Map<Hole, V3>();
+    for (const { hole, p } of b.mouths()) if (hole.edge && !hole.met && !holes.has(hole)) holes.set(hole, p);
+    return holes.size ? [{ a: b.at, holes: [...holes].map(([hole, p]) => ({ ...said(hole, mm), p })) }] : [];
+  });
+  return { joins, lone };
+}

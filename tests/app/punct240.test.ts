@@ -196,6 +196,14 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['왼쪽 끝에서 홈까지 ${at} ${unit}, 둥근 쪽은 ${end}`', 'dict'],
     ["slotTexts(r, r.slots ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
   ],
+  // 571차: 붙는 자리의 구멍 크기와 짝(틀 열쇠), CSV의 세부 칸(마디마다 사전), 이름표의 재질(파일 글)
+  'app/joinview.ts': [
+    ['[`폭 ${n(m.d)}, 길이 ${n(m.len)} ${unit}`]', 'dict'],
+    ["${fine(g[0]!.by![0])}, ${side('짧은 쪽', axes[1])}", 'dict'],
+    ['${put(pieceName(l, g[0]!.a ? a : b))}에만 있음`', 'dict'],
+    [".map(mixText).join(' · ')", 'dict'],
+  ],
+  'app/labelview.ts': [["r.mats.map(plain).join(' / ')", 'file']],
   // 565차: 재단 배치 — 이름과 번호 잇기, CSV 칸, DXF 원판 글의 재질(파일 글)
   'app/nestview.ts': [
     ["text(r.names.map(plain).join(' / ')), String(count)", 'dict'],
@@ -337,7 +345,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 568차 부품마다 90° 돌리기의 고친 수: 사전 +1
     // 569차 한쪽 끝만 둥근 홈의 글, 적은 토막의 갈래 수: 사전 +2
     // 570차 바닥이 둥근 홈·둥근 쪽의 글, 자르고 남는 토막의 크기들: 사전 +6
-    expect(counts).toEqual({ dict: 86, same: 34, num: 21, file: 24, code: 22 });
+    // 571차 붙는 자리의 구멍 크기와 짝, CSV의 세부 칸, 이름표의 재질: 사전 +4 · 파일 글 +1
+    expect(counts).toEqual({ dict: 90, same: 34, num: 21, file: 25, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

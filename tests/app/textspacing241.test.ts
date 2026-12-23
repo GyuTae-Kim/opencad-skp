@@ -119,6 +119,8 @@ const DOC_TITLE: Src = ['app.ts', /e\.docName\.title = d \? `\$\{isolateText\(d\
 const INFO_NAME: Src = ['infotab.ts', /row\('이름', d\.name, true\)/];
 const SEL_TITLE: Src = ['app.ts', /e\.stSel\.title = statusTitle\(/];
 const SEARCH_TITLE: Src = ['infotab.ts', /title: `\$\{uiName\(name\)\}\$\{path \? ` — \$\{path\}` : ''\}`/];
+const PLATE_NAME: Src = ['platesview.ts', /h\('span', \{ class: 'cmp-name', 'data-i18n-skip': '' \}, \.\.\.mixNodes\(names\(r\)\)\)/];
+const PLATE_SIZE: Src = ['platesview.ts', /\[`\$\{r\.size\.map\(n\)\.join\(' × '\)\} \$\{unit\}`\]/];
 /** 이름 칸(.prow .name) 10곳 — 줄마다 온 이름을 얻는 길 */
 const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['보기 켜기(앱 글 — 47차 줄 바꿈)', [['panel.ts', /class: `prow opt\$\{disabled \? ' off' : ''\}`, title \}, cb, h\('span', \{ class: 'name' \}, label\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -294,6 +296,15 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.anno-label.is-cut::before': { row: 103, way: 'none', text: '치수 글 뒤 선 토막' },
   // 555차: 종횡비를 고정한 장면의 틀 밖 띠 — 글 없음
   '.scene-frame': { row: 104, way: 'none', text: '고정 종횡비 장면의 틀 밖 띠' },
+  // 571차: 붙는 자리의 「살필 것」 표, 이름표의 본과 인쇄 쪽(aria-hidden) — 이름표의 글은 모두 같은 탭의 부품 줄에 있다
+  '.join-look': { row: 105, way: 'grows', text: '붙는 자리 줄의 「살필 것」 표' },
+  '.label-show': { row: 106, way: 'none', text: '이름표의 본을 두는 칸' },
+  '.label': { row: 107, way: 'none', text: '이름표의 틀(글은 안의 칸)' },
+  '.label > div': { row: 108, way: 'alt', alt: [PLATE_NAME, PLATE_SIZE], text: '이름표 안의 글(이름·크기·재질)' },
+  '.label-no, .label-size': { row: 109, way: 'alt', alt: [PLATE_SIZE], text: '이름표의 번호와 크기' },
+  '.label-shapes': { row: 110, way: 'none', text: '이름표 그림의 원본' },
+  '.label-grain': { row: 111, way: 'alt', alt: [['labelview.ts', /hint\('결은 부품의 긴 쪽으로 적습니다\./]], text: '이름표의 결 표시' },
+  '.label-page': { row: 112, way: 'none', text: '인쇄 쪽의 틀' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -313,7 +324,7 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 104 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 112 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
