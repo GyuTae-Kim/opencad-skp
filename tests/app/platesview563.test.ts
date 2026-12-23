@@ -1144,7 +1144,7 @@ describe('565차 배치의 글 — 다섯 언어', () => {
       expect(lines[1]).toBe(code === 'de' ? `1;1;"A";1;10;10;300;500,5;18;"mm";"";"${note}"` : `1,1,"A",1,10,10,300,500.5,18,"mm","","${note}"`);
       expect(lines[2]).toContain(`"'=B"`);
       const v = new NestView({ show: () => undefined, track: () => undefined }, { units: DEFAULT_UNITS, name: 'a.skp' } as SkpDoc);
-      const list = { rows: [row({ mats: ['Oak', 'White'], count: 3 }), row({ size: [3000, 1300, 18] }), row({ size: [1000, 100, 18] }), row({ mats: ['White', 'Oak'] })], other: [], unit: 'mm' } as unknown as Parameters<NestView['set']>[0];
+      const list = { rows: [row({ mats: ['Oak', 'White'], count: 3 }), row({ size: [3000, 1300, 18] }), row({ size: [1000, 100, 18] }), row({ mats: ['White', 'Oak'] }), row({ size: [700, 598, 9], count: 2 })], other: [], unit: 'mm' } as unknown as Parameters<NestView['set']>[0];
       v.set(list);
       const box = root.appendChild(document.createElement('div'));
       v.render(box);
@@ -1165,7 +1165,9 @@ describe('565차 배치의 글 — 다섯 언어', () => {
       box.replaceChildren();
       v.render(box);
       await until(() => !/[가-힣]/.test(box.innerHTML), '옮기는 중');
-      expect([box.querySelectorAll('.nest-sheets > li').length, box.querySelectorAll('.nest-sheets .nest-scrap').length]).toEqual([3, 1]);
+      expect([box.querySelectorAll('.nest-sheets > li').length, box.querySelectorAll('.nest-sheets .nest-scrap').length]).toEqual([4, 1]);
+      // 570차 리드 검토: 크기가 같은 토막이 둘이면 장수를 붙인다. 틀 안의 글이라 따로 옮기지 않으면 「2장」이 한국어로 남는다
+      expect([...box.querySelectorAll('.nest-rests')].map((x) => x.textContent!).filter((x) => /598/.test(x))).toEqual([expect.stringMatching(/598 ?[(（](2.+|Qty 2)[)）] mm$/)]);
       expect([...box.querySelectorAll('.nest-over')].map((x) => x.textContent)).toEqual([expect.stringMatching(/ ?4$/)]);
     } finally {
       dispose?.();
