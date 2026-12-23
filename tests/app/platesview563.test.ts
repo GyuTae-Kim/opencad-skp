@@ -321,6 +321,27 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     defs: [{ name: '책장', kind: 'component', ents: join([A, [0, 0, 0]], [B, [0, 500, 0]]) }],
     root: { insts: [{ kind: 'component', def: 0, m: T(0, 0, 0) }], ...A, pts: A.pts!.map(([x, y, z]) => [x, y + inch(1000), z]) },
   };
+  it('그룹이 하나도 없는 모형도 단추로 열어 찾는다. 그룹이 너무 많아 나무가 없는 모형에는 단추가 없다', async () => {
+    await open(vffOf({ options: CABINET.options!, defs: [], root: { ...join([A, [0, 0, 0]], [B, [0, 500, 0]]) } }), '한장.skp');
+    expect(a.doc!.tree).toBeNull();
+    a.showInfoTab();
+    btn('판 부품 목록…').click();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    expect($('.cmp-status')!.textContent).toBe('판 부품 2종, 모두 2개');
+    expect(rows().map((r) => r.split(' · ')[0])).toEqual(['1 | 모형에 바로 놓인 형상 | 1개 | 500 × 300 × 18 mm', '2 | 모형에 바로 놓인 형상 | 1개 | 200 × 100 × 18 mm']);
+    const parts = vi.spyOn(a.viewer, 'highlightRanges');
+    try {
+      document.querySelectorAll<HTMLButtonElement>('.plate-row')[1]!.click();
+      expect([...(parts.mock.lastCall![0] as Map<string, { count: number }[]>).values()].flat().reduce((n, r) => n + r.count, 0)).toBe(12);
+    } finally {
+      parts.mockRestore();
+    }
+    view()!.stop();
+    a.doc!.outlineSkipped = 600_000;
+    a.showInfoTab();
+    expect(btn('판 부품 목록…')).toBeUndefined();
+  });
   it('줄마다 제 판의 삼각형만 강조하고, 3D에서 고른 면으로 그 줄을 찾는다', async () => {
     await open(vffOf(LOOSE), '책장.skp');
     a.plates();

@@ -11,6 +11,7 @@ import { createDoc } from '../../src/app/doc';
 import { exportScope } from '../../src/app/exportparts';
 import type { PlateBit, PlateBore, PlateList } from '../../src/app/protocol';
 import type { Scene3d } from 'opencad-viewer3d/types';
+import { triangleCount } from '../../src/app/faces';
 import { sceneToPlates } from '../../src/convert/platesjob';
 import { skpToScene } from '../../src/index';
 import { readDxf, type DxfFile } from '../dxfread';
@@ -84,6 +85,20 @@ describe('564차: 옆면 구멍의 자리와 크기', () => {
     const { list, dxf } = make(model([['가', bar, [T(I), T(spin(180), 900, 900), T(spin(37), 2000, 900)]]]));
     expect([list.rows.length, list.rows[0]!.count, brief(list.rows[0]!.bores)]).toEqual([1, 3, [expect.stringMatching(/^[왼오]60 (20|40) 9 8×120 관통$/)]]);
     expect(dxf.rings.filter((r) => r.layer === 'SIDE_9').map((r) => Math.round(r.area))).toEqual([960]);
+  });
+
+  it('공간에서 비스듬히 놓은 판도 같은 답이고 한 줄로 묶인다', () => {
+    // 쿼터니언 → 돌림(열마다 축 하나)
+    const turn = (w: number, x: number, y: number, z: number): number[] => {
+      const l = Math.hypot(w, x, y, z);
+      [w, x, y, z] = [w / l, x / l, y / l, z / l];
+      return [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w), 2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)];
+    };
+    const at = [T(I), ...Array.from({ length: 23 }, (_, k) => T(turn(1 + (k % 4), (k % 7) - 3, (k % 5) - 2.5, (k % 3) - 0.7), 900 * (k + 1)))];
+    for (const n of [12, 24]) {
+      const { list } = make(model([['가', board(rect(500, 300), 18, SHELF.map((x) => ({ ...x, n }))), at]]));
+      expect([list.rows.length, list.rows[0]!.count, brief(list.rows[0]!.bores).length, list.rows[0]!.side]).toEqual([1, 24, 4, undefined]);
+    }
   });
 
   it('윗면의 구멍에서 끝나는 것은 거기까지가 깊이다', () => {
@@ -201,6 +216,19 @@ describe('564차: 떨어진 덩이마다 부품', () => {
       expect(dxf.texts.map((t) => t.text).filter((t) => /^\d/.test(t))).toEqual([expect.stringContaining('1. Loose'), '3개 · 두께 18 mm', '2. Loose', '1개 · 두께 18 mm']);
     });
   }
+  it('그룹이 하나도 없는 모형에서도 찾는다. 그룹이 너무 많아 구성 나무를 만들지 못한 모형과 구간을 버린 모형은 목록을 만들지 않는다', () => {
+    const ask = (s: Scene3d): unknown => sceneToPlates(s, 'm.skp', { parts: s.meshes.map((_, i): [number, null] => [i, null]), hidden: 0, meshes: s.meshes.length, triangles: s.meshes.reduce((n, m) => n + triangleCount(m), 0), plates: { label: '{0}{1}', guess: false } }).plates;
+    for (const of of [vffOf, mfcOf]) {
+      const m: Model = { ...model([]), root: { ...three } };
+      const { list, scene } = make(m, of);
+      expect(size(list)).toEqual([['모형에 바로 놓인 형상', 2, '500×300×18', '6', '왼300 200 9 8×30', 0, 2], ['모형에 바로 놓인 형상', 1, '200×100×18', '', '', 0, 1]]);
+      expect([list.rows.map((r) => r.tags), scene.meta && 'tree' in scene.meta]).toEqual([[[], []], false]);
+      expect(ask({ ...scene, meta: { ...scene.meta, outlineSkipped: 600_000 } })).toBe('none');
+    }
+    const b = vffOf(model([['가', B]]));
+    const s = skpToScene(b, { name: 'm.skp', outline: true, extras: true, smooth: true });
+    expect([typeof ask(s), ask({ ...s, meta: { ...s.meta, tree: { ...(s.meta!.tree as object), runsDropped: true } } })]).toEqual(['object', 'none']);
+  });
   it('판 옆에 남은 면과 상자는 까닭과 함께 따로 센다', () => {
     const stray: Ents = { pts: ([[0, 0, 0], [9, 0, 0], [9, 9, 0], [0, 9, 0]] as V[]), faces: [{ loops: [[0, 1, 2, 3]] }], edge: () => ({}) };
     const { list } = make(model([['가', join([B, [0, 0, 0]], [stray, [0, 600, 0]], [stray, [0, 1200, 0]], [board(rect(90, 90), 90, []), [600, 0, 0]])]]));

@@ -126,7 +126,8 @@ function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void, save
     cmp.addEventListener('click', () => pickSkp(box, compare));
   }
   let panels: HTMLElement | null = null;
-  if (plates && d.source && d.tree) {
+  // 그룹이 하나도 없는 모형은 나무가 없어도 찾는다(그룹이 너무 많아 나무를 만들지 못한 것과 다르다)
+  if (plates && d.source && (d.tree || !d.outlineSkipped)) {
     panels = h('button', { class: 'mini-btn', title: '가구 판처럼 두께가 고른 부품을 찾아 크기와 개수를 표로 보이고, 부품마다의 윤곽을 한 장의 DXF로 저장합니다' }, '판 부품 목록…');
     panels.addEventListener('click', plates);
   }

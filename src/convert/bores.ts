@@ -131,7 +131,7 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
       const { c, r } = round;
       const least = loop.reduce((m, v, k) => Math.min(m, off(c, q(v), q(loop[(k + 1) % loop.length]!))), r);
       const known = new Map<number, boolean>();
-      /** 벽: 꼭짓점이 모두 원통 위에 있고 축과 나란하며 축을 보는 면 */
+      /** 벽: 꼭짓점이 모두 원통 위에 있고 축과 나란하며 축을 보는 면. 평평한 바닥도 꼭짓점은 모두 원통 위에 있으므로 면이 보는 쪽으로 가른다(축을 보는지는 바닥에서 0에 가까운 값이라 가를 수 없다) */
       const isWall = (g: number): boolean => {
         let yes = known.get(g);
         if (yes === undefined) {
@@ -142,7 +142,8 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
             return d >= least - level && d <= r + level && out(v) <= level;
           });
           const [x, y] = [dot(u, from(faces.c[g]!)) - c[0], dot(up, from(faces.c[g]!)) - c[1]];
-          yes &&= Math.abs(dot(faces.n[g]!, n)) * (hi - lo) <= level && sign.get(g)! * (dot(faces.n[g]!, u) * x + dot(faces.n[g]!, up) * y) < 0;
+          const lean = Math.abs(dot(faces.n[g]!, n));
+          yes &&= lean < 0.5 && lean * (hi - lo) <= level && sign.get(g)! * (dot(faces.n[g]!, u) * x + dot(faces.n[g]!, up) * y) < 0;
           known.set(g, yes);
         }
         return yes;

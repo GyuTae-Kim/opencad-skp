@@ -17,7 +17,7 @@
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { readFaceIndex, triangleCount } from '../app/faces';
 import type { MeshScope, PlateBit, PlateBore, PlateList, PlateRow, PlateWhy } from '../app/protocol';
-import { nodeName, nodeTag, type TreeView } from '../app/tree';
+import { nodeName, nodeTag, readTree, type TreeView } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
 import type { SkpMaterialStat } from '../scene';
 import { type Bore, boresOf } from './bores';
@@ -668,8 +668,8 @@ function boreRows(p: Plate, mm: number): PlateBore[] {
 }
 
 /** 부품의 이름: 제 이름이 없으면 그것 하나만 감싼 바깥 그룹의 이름. 그룹에 넣지 않은 것은 나무의 그 줄 이름(앱 글) */
-function nameOf(t: TreeView, node: number): string {
-  if (node < 0) return LOOSE;
+function nameOf(t: TreeView | null, node: number): string {
+  if (!t || node < 0) return LOOSE;
   for (let k = node; ; k = t.parent[k]!) {
     if (t.names[k] || t.kind[k] === 1) return nodeName(t, k);
     const p = t.parent[k]!;
@@ -702,10 +702,10 @@ export interface PlateSheet {
   bores: Bore[][];
 }
 
-/** 범위(scope)의 판 부품. 나무가 없으면(아주 큰 모형) null */
+/** 범위(scope)의 판 부품. 그룹이 너무 많아 나무가 없거나 구간을 버렸으면 null. 그룹이 하나도 없어 나무가 없는 것은 모두 그룹에 넣지 않은 면이다 */
 export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null {
   const t = runTree(scene);
-  if (!t) return null;
+  if (!t && (readTree(scene) || (scene.meta as { outlineSkipped?: number } | undefined)?.outlineSkipped)) return null;
   const mm = mmPerSceneUnit(scene.units);
   const faces = new Faces(scene);
   const own = [...pieces(scene, t, scope.parts)].filter(([item]) => item < scene.meshes.length);
@@ -718,7 +718,7 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
     const runs = index.faceRuns[item];
     let k = 0;
     for (const { node, start, count } of list) {
-      if (node >= 0 && t.kind[node] === 2) continue;
+      if (t?.kind[node] === 2) continue;
       const end = Math.min(start + count, triangleCount(scene.meshes[item]!));
       while (runs && k + 1 < runs.length && runs[k + 1]! <= start) k++;
       for (let i = start; i < end; k++) {
@@ -817,7 +817,7 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
         size: rep.size.map((x) => Number((x * mm).toFixed(3))) as V3,
         mats: face,
         edges: mats(rep.mats[2]).filter((m) => !face.includes(m)),
-        tags: tally(all.flatMap((p) => (p.node < 0 ? [] : [nodeTag(t, p.node)]))),
+        tags: tally(all.flatMap((p) => (!t || p.node < 0 ? [] : [nodeTag(t, p.node)]))),
         ...places(all),
         holes: rep.holes,
         depths: rep.depths,

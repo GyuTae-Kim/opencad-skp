@@ -568,7 +568,7 @@ export class CompareView {
       p.append(...frameNodes('한쪽 파일에 값이 없어 견주지 못한 것: {0}', joinMixed(BLIND.filter((k) => r.blind![k]).map((k) => mix`${app(BLINDS[k])} ${fmtCount(r.blind![k]!)}`))));
       notes.push(p);
     }
-    if (r?.rows.length && !d.tree) notes.push(hint('모형이 커서 구성 나무가 없어, 차이를 눌러도 그룹을 고르지 않습니다.'));
+    if (r?.rows.length && !d.tree && d.outlineSkipped) notes.push(hint('모형이 커서 구성 나무가 없어, 차이를 눌러도 그룹을 고르지 않습니다.'));
     body.append(
       section(
         '견주기',

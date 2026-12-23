@@ -499,6 +499,20 @@ describe('564차 그림자·축·켜진 단면·스타일·글꼴 — 실제 앱
     }
   });
 
+  it('그룹이 하나도 없는 모형에는 모형이 커서 구성 나무가 없다고 하지 않는다', async () => {
+    const flat = (w: number): Uint8Array => vffOf({ materials: [{ name: '흰 판', rgb: [240, 238, 232] }], options: [['UnitsOptions', [['LengthUnit', { i32: 2 }]]]], defs: [], root: box(w, 300, 18) });
+    await open(flat(600), 'flat.skp');
+    expect(a.doc!.tree).toBeNull();
+    await start(flat(500));
+    expect(rows()).toHaveLength(1);
+    const said = (): boolean => [...document.querySelectorAll('.psec .hint')].some((x) => x.textContent!.startsWith('모형이 커서 구성 나무가 없어'));
+    expect(said()).toBe(false);
+    a.doc!.outlineSkipped = 600_000;
+    await start(flat(500));
+    expect(said()).toBe(true);
+    await open(vffOf(styled(true)), 'styled.skp');
+  });
+
   it('한쪽 파일에 값이 없어 견주지 못한 것은 줄이 아니라 안내로 알린다', async () => {
     const bare = styled(true);
     delete bare.textDefaults;
