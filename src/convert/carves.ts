@@ -14,8 +14,7 @@
  */
 import { eachEdge } from './bores';
 import type { P2 } from './dxf';
-import { areaOf, cross, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, type Ring, rings, type Tols, traced } from './outline';
-import type { V3 } from './remesh';
+import { areaOf, cross, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, type Ring, rings, type Tols, traced, trisOf } from './outline';
 import { flatVees } from './flatvees';
 import { type End, veesOf } from './vees';
 
@@ -84,7 +83,7 @@ export interface CarveAsk {
 /** 면들의 삼각형을 평면에 눌러 이은 고리와, 그 고리가 온전한 원이면 그 원 */
 function loopsOf(faces: Faces, net: Net, list: Iterable<number>, q: (i: number) => P2, on: (i: number) => boolean, mm: number, { tol, roundTol }: Tols): { loop: number[]; ring: Ring; area: number; round: { c: P2; r: number } | null }[] {
   const tri: number[] = [];
-  for (const f of list) for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) for (const p of faces.tri(faces.item[f]!, t)) tri.push(net.weld.id(p, false));
+  for (const f of list) for (const v of trisOf(faces, net, f)) tri.push(v);
   const fits = new Map<number, Fit>();
   const fit = (c: number | undefined): Fit | undefined => {
     if (c === undefined) return undefined;
@@ -192,8 +191,9 @@ export function pullOf(ways: readonly Way[], s: (v: number) => number, mid: numb
 /** 584차: 점을 옮긴 면의 넓이 */
 export const sizeOf = (faces: Faces, net: Net, at: (v: number) => readonly [number, number, number]) => (f: number): number => {
   let sum = 0;
-  for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) {
-    const [p, q, r] = faces.tri(faces.item[f]!, t).map((v) => at(net.weld.id(v, false))) as [V3, V3, V3];
+  const tri = trisOf(faces, net, f);
+  for (let t = 0; t < tri.length; t += 3) {
+    const [p, q, r] = [at(tri[t]!), at(tri[t + 1]!), at(tri[t + 2]!)];
     sum += Math.hypot(...cross([q[0] - p[0], q[1] - p[1], q[2] - p[2]], [r[0] - p[0], r[1] - p[1], r[2] - p[2]])) / 2;
   }
   return sum;

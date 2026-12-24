@@ -82,6 +82,7 @@ const ORDER_RULES: [rule: string, why: string][] = [['@media (max-width: 400px) 
   ['.ver-row > .cmp-name:first-child { grid-column: 1 / 3 }', '지킴 — 짝을 정하지 못한 부품의 줄: 번호 없이 까닭이 첫 두 칸 → 개수(같은 차례 — 572차)'],
   ['.plate-row > .cmp-name:first-child { grid-column: 1 / 3 }', '지킴 — 판이 아닌 것의 줄: 번호 없이 까닭이 첫 두 칸 → 개수(같은 차례 — 563차)'],
   ['.cmp-row small { grid-column: 2 / -1 }', '지킴 — 견주기 목록 줄: 견본 → 무엇이 → 이름 → 바뀐 값(아래 줄 둘째 칸부터, 같은 차례 — 561차)'],
+  ['.sum-row small { grid-column: 1 / -1 }', '지킴 — 가공 합계의 줄: 규격 → 개수 → 길이의 합과 부품 번호(아래 줄 전체, 같은 차례 — 587차)'],
 ];
 
 type Band = '위' | '3D 보기' | '아래' | '덮개';

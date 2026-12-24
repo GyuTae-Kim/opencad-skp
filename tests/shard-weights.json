@@ -375,6 +375,7 @@
   "tests/convert/pegs578.test.ts": 4900,
   "tests/convert/plates563.test.ts": 1425,
   "tests/convert/plates564.test.ts": 760,
+  "tests/convert/reuse587.test.ts": 2050,
   "tests/convert/rims574.test.ts": 3300,
   "tests/convert/rules.test.ts": 132,
   "tests/convert/sawing581.test.ts": 1250,

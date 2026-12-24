@@ -332,6 +332,8 @@ const ORDER: [string, Order, string][] = [
   ['.label > div { position: absolute }', '통과', '번호 → 이름 → 크기 → 재질 → 그림 → 결 — 보이는 차례 = DOM'],
   // 561차
   ['.cmp-row small { grid-column: 2 / -1 }', '통과', '견주기 목록 줄 — 견본 → 무엇이 → 이름 → 바뀐 값(아래 줄 둘째 칸부터), 같은 차례'],
+  // 587차
+  ['.sum-row small { grid-column: 1 / -1 }', '통과', '가공 합계의 줄 — 규격 → 개수 → 길이의 합과 부품 번호(아래 줄 전체), 같은 차례'],
   ['@media (pointer: coarse) .trow .twisty::after { position: absolute }', '꾸밈', '누르는 표적 넓힘'],
   [
     '@media (pointer: coarse) .titlebar .tbtn::after, .language-trigger::after, .toolbar .tbtn::after, .vcb-btn::after, .scene-play::after, .mb-btn::after { position: absolute }',
@@ -423,12 +425,12 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
     const ts = grep(TS_CSS);
     expect(counts(ts)).toEqual(counts(TS_AT));
     for (const [f, rows] of Object.entries(TS_AT)) rows.forEach(([re], i) => expect(ts[f]?.[i], `${f} ${i + 1}`).toMatch(re));
-    // 셈: styles.css 43 = 통과 30(572차 짝을 정하지 못한 줄 36번, 563차 판이 아닌 것의 줄 37번, 571차 이름표 38·39번, 561차 견주기 줄 40번, 323차 건너뛰기 링크 43번, 560차 낮은 화면의 저장 창 24~30번) · 실패 0 · 셈 밖 13(알림 영역 관례 3·꾸밈 4·3D 덧그림 6 — 553차 치수선 토막 20번, 555차 장면 틀 띠 13번), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
+    // 셈: styles.css 44 = 통과 31(587차 가공 합계의 줄 41번, 572차 짝을 정하지 못한 줄 36번, 563차 판이 아닌 것의 줄 37번, 571차 이름표 38·39번, 561차 견주기 줄 40번, 323차 건너뛰기 링크 44번, 560차 낮은 화면의 저장 창 24~30번) · 실패 0 · 셈 밖 13(알림 영역 관례 3·꾸밈 4·3D 덧그림 6 — 553차 치수선 토막 20번, 555차 장면 틀 띠 13번), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
     const n = (o: Order): number[] => ORDER.flatMap(([, v], i) => (v === o ? [i + 1] : []));
     expect([n('통과'), n('알림 영역 관례'), n('꾸밈'), n('3D 덧그림'), n('보이지 않음')]).toEqual([
-      [1, 2, 3, 5, 6, 7, 9, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 35, 36, 37, 38, 39, 40, 43],
+      [1, 2, 3, 5, 6, 7, 9, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 35, 36, 37, 38, 39, 40, 41, 44],
       [4, 33, 34],
-      [8, 14, 41, 42],
+      [8, 14, 42, 43],
       [10, 11, 12, 13, 19, 20],
       [],
     ]);

@@ -12,7 +12,7 @@
  * - 넣지 않은 것(기울어진 구멍, 벽 없이 원뿔뿐인 것, 휜 옆면이나 안쪽 구멍의 벽에 난 것)은 부르는 쪽이 지금처럼 「있다」고만 적는다: used에 그 면이 없다. 네모난 홈과 구멍은 slots.ts(566차)가 본다.
  */
 import { angleOf, POINT } from './carves';
-import { areaOf, cached, cross, dot, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, off, type Part, rings, type Tols, traced, turn, unit } from './outline';
+import { areaOf, cached, cross, dot, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, off, type Part, rings, type Tols, traced, trisOf, turn, unit } from './outline';
 import type { P2 } from './dxf';
 import type { V3 } from './remesh';
 import type { Slot } from './slots';
@@ -67,27 +67,28 @@ export function sheetsOf(faces: Faces, net: Net, sign: ReadonlyMap<number, numbe
   };
 }
 
+const NONE: readonly number[] = [];
 /** 점이 놓인 곧은 토막의 번호(없으면 -1). 칸이 토막의 평균 길이라 토막마다 담는 칸은 평균 몇 개다 */
 export function partAt(parts: readonly Part[], tol: number): (p: P2) => number {
   const straight = parts.flatMap((p, i) => (p.round ? [] : [i]));
   const size = Math.max(straight.reduce((s, i) => s + gap(parts[i]!.a, parts[i]!.b), 0) / (straight.length || 1), 4 * tol);
-  const cells = new Map<string, Set<number>>();
-  const cell = (p: P2): [number, number] => [Math.floor(p[0] / size), Math.floor(p[1] / size)];
+  const cells = new Map<number, number[]>();
+  const key = (x: number, y: number): number => (x + 0x2000000) * 0x4000000 + y;
   for (const i of straight) {
     const { a, b } = parts[i]!;
     const n = 2 * Math.ceil(gap(a, b) / size) || 1;
     for (let k = 0; k <= n; k++) {
-      const key = cell([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]).join();
-      const l = cells.get(key);
-      if (l) l.add(i);
-      else cells.set(key, new Set([i]));
+      const at = key(Math.floor((a[0] + ((b[0] - a[0]) * k) / n) / size), Math.floor((a[1] + ((b[1] - a[1]) * k) / n) / size));
+      const l = cells.get(at);
+      if (!l) cells.set(at, [i]);
+      else if (l[l.length - 1] !== i) l.push(i);
     }
   }
   return (p) => {
-    const [x, y] = cell(p);
+    const [x, y] = [Math.floor(p[0] / size), Math.floor(p[1] / size)];
     for (let i = x - 1; i <= x + 1; i++)
       for (let j = y - 1; j <= y + 1; j++)
-        for (const k of cells.get(`${i},${j}`) ?? []) {
+        for (const k of cells.get(key(i, j)) ?? NONE) {
           const { a, b } = parts[k]!;
           const l = gap(a, b);
           const t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l;
@@ -216,7 +217,7 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
     // 옆면에 그은 선이 구멍에 꼭 닿으면 그 너머의 면은 벽과 변을 함께 쓰지 않는다 — 같은 평면으로 이어진 면을 다 모아야 입구가 안쪽 고리로 남는다(569차)
     for (const f of [...group]) for (const g of ask.sheet(f)) if (side.has(g)) group.add(g);
     const tri: number[] = [];
-    for (const f of group) for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) for (const p of faces.tri(faces.item[f]!, t)) tri.push(net.weld.id(p, false));
+    for (const f of group) for (const v of trisOf(faces, net, f)) tri.push(v);
     const fits = new Map<number, Fit>();
     const fit = (c: number | undefined): Fit | undefined => {
       if (c === undefined) return undefined;

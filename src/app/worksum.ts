@@ -23,6 +23,8 @@ import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 type Num = (mm: number) => string;
 /** 규격 하나의 줄. count: 개수(부품의 개수를 곱한 것), len: 길이의 합(mm), rows: 든 부품 줄 */
 export interface WorkLine {
+  /** 587차: 다시 그려도 같은 규격의 줄을 알아보는 열쇠 */
+  key: string;
   say: (n: Num, unit: string) => Mixed;
   count: number;
   len?: number;
@@ -37,8 +39,8 @@ export interface WorkGroup {
 }
 export interface WorkSums {
   groups: WorkGroup[];
-  /** 합계에 들지 않았거나 따로 볼 것. count: 부품의 개수(works면 구멍 · 홈의 개수) */
-  missing: { why: string; count: number; works?: true; rows: number[] }[];
+  /** 합계에 들지 않았거나 따로 볼 것. count: 부품의 개수(works면 구멍 · 홈의 개수), others(587차): 부품이 아닌 것이면 PlateList.other의 몇째인지 */
+  missing: { why: string; count: number; works?: true; rows: number[]; others?: number[] }[];
   /** 더한 부품의 줄 수와 개수 */
   kinds: number;
   parts: number;
@@ -253,11 +255,11 @@ export function workSums(list: PlateList, edges: Pick<EdgeView, 'cut' | 'cutLoop
     return [{ title: TITLES[kind], lines: found.map(({ items: l, at }): WorkLine => {
       // 각처럼 값에서 딸려 나오는 것은 가장 많은 것의 것을
       const most = l.reduce((m, x) => (x.count > m.count ? x : m));
-      return { say: (n, unit) => most.say(at, n, unit), count: l.reduce((s, x) => s + x.count, 0), ...(most.len === undefined ? {} : { len: l.reduce((s, x) => s + x.len!, 0) }), rows: [...new Set(l.map((x) => x.row))], ...most.cols?.(at) };
+      return { key: [kind, most.exact, ...at].join('|'), say: (n, unit) => most.say(at, n, unit), count: l.reduce((s, x) => s + x.count, 0), ...(most.len === undefined ? {} : { len: l.reduce((s, x) => s + x.len!, 0) }), rows: [...new Set(l.map((x) => x.row))], ...most.cols?.(at) };
     }) }];
   });
-  const others = list.other.reduce((s, x) => s + (x.why === 'void' ? 0 : x.count), 0);
-  return { groups, missing: [...missing.values(), ...(others ? [{ why: '판이나 각재가 아니어서 부품 목록에 없는 것', count: others, rows: [] }] : [])], kinds, parts };
+  const others = list.other.flatMap((x, i) => (x.why === 'void' ? [] : [i]));
+  return { groups, missing: [...missing.values(), ...(others.length ? [{ why: '판이나 각재가 아니어서 부품 목록에 없는 것', count: others.reduce((s, i) => s + list.other[i]!.count, 0), rows: [], others }] : [])], kinds, parts };
 }
 
 /** 부품 번호들. 이어진 것은 「1~4」 */

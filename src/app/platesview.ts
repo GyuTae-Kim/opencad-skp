@@ -14,7 +14,7 @@
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
  * - 575차: 고른 재질에 테이프의 두께를 넣으면 마감 크기와 재단 크기를 나란히 적고, DXF의 자르는 윤곽과 재단 배치·이름표도 그 재단 크기를 쓴다. 넣지 않으면 전과 같다
  * - 577차: 그때 옆면 구멍과 홈은 재단한 판의 끝에서 잰 자리와 깊이도 적는다(목록은 괄호 안에, CSV는 마감과 재단의 두 칸 — convert/sidecuts.ts)
- * - 586차: 「가공 합계」(worksview.ts)는 목록의 구멍과 홈을 규격마다 모두 더해 보인다. 펴지 않으면 셈하지 않는다
+ * - 586차: 「가공 합계」(worksview.ts)는 목록의 구멍과 홈을 규격마다 모두 더해 보인다. 펴지 않으면 셈하지 않는다. 587차: 그 줄을 눌러도 든 부품들을 같은 꼴로 강조한다
  * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 574차: 다른 부품 뒤에 가린 것도 모서리가 비쳐 보인다(plateglow.ts). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
 import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
@@ -255,7 +255,7 @@ export class PlatesView {
     this.recut = new RecutView(() => host.show(), () => this.toNest());
     this.nest = new NestView(host, d, this.edges, this.recut);
     this.bars = new BarView(host, d, this.recut);
-    this.works = new WorksView(host, d, this.edges, this.recut);
+    this.works = new WorksView({ track: (f) => host.track(f), light: (x) => this.goWork(x) }, d, this.edges, this.recut);
     this.joins = new JoinsView(host, d, () => this.edges.chosen, (l) => this.edges.seen(l));
     this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut);
     this.versus = new VersusView(host, d, this.edges, this.recut);
@@ -265,7 +265,7 @@ export class PlatesView {
   async start(again = false): Promise<void> {
     const { d, host } = this;
     this.halt();
-    if (this.at >= 0 || this.joins.at >= 0 || this.versus.at >= 0) host.select(null);
+    if (this.lit()) host.select(null);
     this.at = -1;
     this.file = this.list = this.failed = null;
     this.edges.set(null);
@@ -351,9 +351,14 @@ export class PlatesView {
     this.list = this.file = null;
   }
 
+  /** 이 탭의 줄을 눌러 강조하는 중인가 */
+  private lit(): boolean {
+    return this.at >= 0 || this.joins.at >= 0 || this.versus.at >= 0 || !!this.works.now();
+  }
+
   stop(): void {
     const { d, host } = this;
-    const lit = this.at >= 0 || this.joins.at >= 0 || this.versus.at >= 0;
+    const lit = this.lit();
     this.drop();
     delete d.plates;
     if (d.panelTab === 'plates') d.panelTab = 'info';
@@ -384,6 +389,7 @@ export class PlatesView {
       if (sel !== d.selection) return;
       this.joins.clear();
       this.versus.clear();
+      this.works.clear();
       this.at = this.find(sel);
       this.bars.mark(this.at);
       this.sel = sel;
@@ -391,7 +397,7 @@ export class PlatesView {
       return;
     }
     const v = this.host.viewer();
-    const { nodes = [], bits } = this.versus.at >= 0 ? this.versus.parts(this.versus.at) : this.joins.at < 0 ? (this.lines()[this.at] ?? {}) : this.joins.parts(this.joins.at);
+    const { nodes = [], bits } = this.works.now() ?? (this.versus.at >= 0 ? this.versus.parts(this.versus.at) : this.joins.at < 0 ? (this.lines()[this.at] ?? {}) : this.joins.parts(this.joins.at));
     if (!v) return;
     const ids = litIds(d, nodes);
     const lit = litRanges(d, nodes) ?? new Map<string, IndexRange[]>();
@@ -425,6 +431,7 @@ export class PlatesView {
   private go(k: number): void {
     this.joins.clear();
     this.versus.clear();
+    this.works.clear();
     this.at = k;
     this.bars.mark(k);
     this.light(this.lines()[k]!);
@@ -434,6 +441,7 @@ export class PlatesView {
     this.at = -1;
     this.bars.clear();
     this.versus.clear();
+    this.works.clear();
     this.joins.show(k);
     this.light(this.joins.parts(k));
   }
@@ -442,8 +450,24 @@ export class PlatesView {
     this.at = -1;
     this.bars.clear();
     this.joins.clear();
+    this.works.clear();
     this.versus.show(k);
     this.light(this.versus.parts(k));
+  }
+  /** 587차: 가공 합계의 줄. 다시 눌렀으면 null */
+  private goWork(x: Pick<PlateRow, 'nodes' | 'bits'> | null): void {
+    this.at = -1;
+    this.bars.clear();
+    this.joins.clear();
+    this.versus.clear();
+    if (x) this.light(x);
+    else this.host.select(null);
+  }
+  /** 587차: 강조하는 동안 그 줄이 없어졌거나 든 부품이 달라졌으면 푼다(테이프의 두께, 고른 부품) */
+  private settle(): void {
+    if (!this.works.stale()) return;
+    this.works.clear();
+    this.host.select(null);
   }
   private light({ nodes, bits }: Pick<PlateRow, 'nodes' | 'bits'>): void {
     this.sel = nodes.length === 1 && !bits ? nodeSelection(this.d, nodes[0]!) : null;
@@ -473,6 +497,7 @@ export class PlatesView {
     this.body = body;
     // 583차: 고른 엣지에 따라 견준 줄의 갈래가 바뀐다. 배치가 그 줄에서 고른 부품을 쓰므로 먼저
     this.versus.sync();
+    this.settle();
     const { failed, list } = this;
     const busy = !!this.maker;
     const btn = (label: string, run: () => void, name: string): HTMLButtonElement => {
@@ -564,7 +589,10 @@ export class PlatesView {
           this.host.show();
           this.body?.querySelector<HTMLElement>(`[data-${what ?? 'edge'}="${i}"]`)?.focus({ preventScroll: true });
         },
-        () => again.forEach((f) => f()),
+        () => {
+          this.settle();
+          again.forEach((f) => f());
+        },
       );
       piece((el) => this.renderRows(el, this.edges.seen(list)));
     }
@@ -609,6 +637,8 @@ export class PlatesView {
   /** 586차: 가공 합계를 펴고 접는다 */
   private toggleSums(): void {
     this.summing = !this.summing;
+    // 접으면 다시 눌러 풀 줄이 없어진다
+    if (!this.summing && this.works.now()) this.goWork(null);
     this.host.show();
     this.body?.querySelector<HTMLElement>('.plate-sums')?.focus({ preventScroll: true });
   }

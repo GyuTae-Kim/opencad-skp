@@ -326,6 +326,44 @@ describe('563차 판 부품 탭 — 실제 앱', () => {
     $('.plate-sums')!.click();
     expect(open()).toEqual(['false', true, 0]);
   });
+  it('587차: 가공 합계의 줄을 누르면 3D 보기에서 그 부품들을 강조하고, 다시 누르거나 합계를 접으면 푼다', async () => {
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    $('.plate-sums')!.click();
+    const sums = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('button.sum-row')];
+    const contour = (): HTMLButtonElement => sums().find((b) => b.textContent!.startsWith('바깥 윤곽'))!;
+    const [ids, runs] = [vi.spyOn(a.viewer, 'highlight'), vi.spyOn(a.viewer, 'highlightRanges')];
+    /** 강조한 것이 있나, 눌린 줄의 수, 표시한 부품 줄의 수 */
+    const state = (): [boolean, number, number] => [!!ids.mock.lastCall![0]?.length || !!runs.mock.lastCall![0]?.size, sums().filter((b) => b.getAttribute('aria-pressed') === 'true').length, document.querySelectorAll('.plate-row[aria-current]').length];
+    try {
+      contour().focus();
+      contour().click();
+      expect([state(), document.activeElement === contour()]).toEqual([[true, 1, 0], true]);
+      contour().click();
+      expect(state()).toEqual([false, 0, 0]);
+      // 부품 줄을 누르면 합계의 줄은 풀린다. 거꾸로도
+      contour().click();
+      document.querySelector<HTMLElement>('.plate-row')!.click();
+      expect(state()).toEqual([true, 0, 1]);
+      contour().click();
+      expect(state()).toEqual([true, 1, 0]);
+      // 3D 보기에서 다른 것을 고르면
+      a.applySelection({ kind: 'node', index: a.doc!.tree!.names.indexOf('서랍') }, false);
+      expect(state().slice(1, 2)).toEqual([0]);
+      contour().click();
+      $('.plate-sums')!.click();
+      expect(state()).toEqual([false, 0, 0]);
+      // 목록을 닫을 때도
+      $('.plate-sums')!.click();
+      contour().click();
+      btn('목록 닫기').click();
+      expect(state()).toEqual([false, 0, 0]);
+    } finally {
+      ids.mockRestore();
+      runs.mockRestore();
+    }
+  });
   it('고른 것만 찾고, 고른 것이 없으면 알린다', async () => {
     a.applySelection(null, false);
     a.plates();

@@ -3537,7 +3537,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   background: var(--bg-hover);
 }
 
-.cmp-row[aria-current] {
+.cmp-row[aria-current],
+.cmp-row[aria-pressed='true'] {
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
 }
@@ -3556,6 +3557,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 .join-row,
 .ver-row {
   grid-template-columns: auto 1fr auto;
+}
+
+/* 587차 가공 합계의 줄(worksview.ts): 번호의 칸이 없고, 길이의 합과 부품 번호는 아래 줄 전체에 */
+.sum-row {
+  grid-template-columns: 1fr auto;
 }
 
 /* 572차 앞 판과 견준 부품(versusview.ts): 번호가 「3 → 5」라 줄을 바꾸지 않는다 */
@@ -3943,6 +3949,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   overflow-wrap: anywhere;
 }
 
+.sum-row small {
+  grid-column: 1 / -1;
+}
+
 /* 다른 사이트 받기 실패 알림의 「원래 주소 열기」(새 창 링크를 작은 단추 꼴로): 좁은 화면에서도 한 줄 폭을 지킨다(알림 글 칸이 대신 줄어듦) */
 .notice-link {
   display: inline-flex;
@@ -4241,12 +4251,6 @@ button.def-cell {
   display: block;
 }
 
-/* 586차: 가공 합계의 줄은 누르는 것이 아니다(올려도 바탕이 바뀌지 않는다) */
-.sums .prow {
-  background: transparent;
-  cursor: default;
-}
-
 /* 575차: 다시 그리는 묶음의 자리(모양에는 없는 것과 같다)와, 고른 재질 아래의 테이프 두께 칸 */
 .plate-piece {
   display: contents;
@@ -4396,6 +4400,7 @@ button.def-cell {
   .prow.sel,
   .ptable tr.pick.sel,
   .cmp-row[aria-current],
+  .cmp-row[aria-pressed='true'],
   button.scene-card.sel {
     background: Highlight;
     color: HighlightText;
@@ -4407,6 +4412,7 @@ button.def-cell {
   .prow.sel .name small,
   .ptable tr.pick.sel *,
   .cmp-row[aria-current] *,
+  .cmp-row[aria-pressed='true'] *,
   button.scene-card.sel * {
     color: HighlightText;
   }
