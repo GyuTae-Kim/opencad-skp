@@ -1,0 +1,140 @@
+/**
+ * 579차: 각재를 원재에서 자르는 셈 — 단면(두 변이 0.1 mm 안에서 같은 것)과 재질이 같은 부재끼리, 같은 길이의 원재 몇 개에서 어떻게 자르는지. 순수
+ *
+ * - 원재 하나에서 자른 부재들의 길이와 톱날 폭의 합이 원재 길이를 넘지 않는다: 부재마다 톱날이 한 번 지나가고, 마지막 부재 뒤는 남는 것이 톱날 폭보다 짧으면 그만큼만 지나간다
+ * - 부재의 길이는 두 끝을 비스듬히 잘랐어도 가장 긴 데로 센다. 연귀를 맞대어 엇갈려 자르면 더 아낄 수 있지만 그렇게 놓지 않는다
+ * - 앞선 배치: 가장 긴 것을 넣은 다음 남은 길이를 가장 많이 채우는 짝을 찾는다(많이 찾아보고 못 찾으면 그때까지 나은 것). 긴 것부터 차례로 넣는 배치와 견줘 적게 드는 쪽을 쓴다
+ * - 길이의 합으로 낸 하한과 같으면 더 줄일 수 없는 것이고, 아니면 어림이다(sure)
+ * - 원재보다 긴 부재는 따로 돌려준다. 부재나 원재가 많아도 자르지 않는다: 같은 배치는 한 번에 여러 개로 묶는다
+ */
+import type { PlateRow } from '../app/protocol';
+
+/** 같은 단면으로 볼 차이와, 원재에 들어간다고 볼 차이(mm) */
+const SAME = 0.1;
+const SLACK = 0.02;
+/** 한 원재를 채우는 짝을 찾을 때 볼 걸음의 수 */
+const STEPS = 4000;
+
+/** 같은 배치의 원재들: cuts는 줄마다의 개수(긴 것부터), left는 원재 하나에 남는 길이 */
+export interface BarStock {
+  cuts: { row: number; n: number }[];
+  times: number;
+  left: number;
+}
+export interface BarLot {
+  /** 단면(큰 변 × 작은 변)과 재질 */
+  size: [number, number];
+  mats: string[];
+  stocks: BarStock[];
+  /** 원재의 수, 부재의 수, 부재 길이의 합 */
+  count: number;
+  parts: number;
+  long: number;
+  /** 이보다 적은 원재로는 자를 수 없다 */
+  sure: boolean;
+  /** 원재보다 긴 줄 */
+  over: { row: number; n: number }[];
+}
+
+interface Item {
+  row: number;
+  len: number;
+  n: number;
+}
+/** 긴 것부터 넣을 수 있는 만큼 넣는다 */
+function greedy(items: readonly Item[], left: readonly number[], room: number): number[] {
+  const take = items.map(() => 0);
+  items.forEach(({ len }, i) => {
+    take[i] = Math.min(left[i]!, Math.floor(room / len));
+    room -= take[i]! * len;
+  });
+  return take;
+}
+/** 남은 것 가운데 가장 긴 것을 넣고, 나머지를 가장 많이 채우는 짝 */
+function fullest(items: readonly Item[], left: readonly number[], room: number): number[] {
+  const live = items.flatMap((_, i) => (left[i] ? [i] : []));
+  /** 그 차례부터 뒤에 남은 길이의 합(더 볼 것이 있는지) */
+  const rest = new Array<number>(live.length + 1).fill(0);
+  for (let k = live.length - 1; k >= 0; k--) rest[k] = rest[k + 1]! + left[live[k]!]! * items[live[k]!]!.len;
+  let [best, bestTake, steps] = [Infinity, greedy(items, left, room), STEPS];
+  const waste = room - bestTake.reduce((s, n, i) => s + n * items[i]!.len, 0);
+  best = waste;
+  const take = items.map(() => 0);
+  const go = (k: number, spare: number): void => {
+    if (spare < best - 1e-9) {
+      best = spare;
+      bestTake = [...take];
+    }
+    while (k < live.length && items[live[k]!]!.len > spare) k++;
+    if (k >= live.length || best <= SLACK || steps-- <= 0 || spare - rest[k]! >= best) return;
+    const i = live[k]!;
+    const most = Math.min(left[i]!, Math.floor(spare / items[i]!.len));
+    for (let n = most; n >= (k ? 0 : 1) && steps > 0; n--) {
+      take[i] = n;
+      go(k + 1, spare - n * items[i]!.len);
+    }
+    take[i] = 0;
+  };
+  go(0, room);
+  return bestTake;
+}
+function fill(items: readonly Item[], room: number, pick: typeof greedy): { take: number[]; times: number }[] {
+  const left = items.map((x) => x.n);
+  const out: { take: number[]; times: number }[] = [];
+  while (left.some((n) => n > 0)) {
+    const take = pick(items, left, room);
+    const times = take.reduce((m, n, i) => (n ? Math.min(m, Math.floor(left[i]! / n)) : m), Infinity);
+    take.forEach((n, i) => (left[i]! -= n * times));
+    out.push({ take, times });
+  }
+  return out;
+}
+
+/** 각재의 줄들 → 단면과 재질마다의 배치. count: 자를 개수(없으면 줄의 개수) */
+export function barLots(rows: readonly Pick<PlateRow, 'bar' | 'size' | 'mats' | 'count'>[], stock: number, kerf: number, count: (row: number) => number = (i) => rows[i]!.count): BarLot[] {
+  const by = new Map<string, number[]>();
+  rows.forEach((r, i) => {
+    if (!r.bar || !count(i)) return;
+    const key = JSON.stringify([...r.mats].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+    const l = by.get(key);
+    if (l) l.push(i);
+    else by.set(key, [i]);
+  });
+  const side = (i: number): [number, number] => { const [, w, t] = rows[i]!.size; return w >= t ? [w, t] : [t, w]; };
+  const lots: { size: [number, number]; rows: number[] }[] = [];
+  for (const list of by.values()) {
+    const own: typeof lots = [];
+    for (const i of [...list].sort((a, b) => side(b)[0] - side(a)[0] || side(b)[1] - side(a)[1] || a - b)) {
+      const s = side(i);
+      // 큰 변이 가까운 것은 뒤쪽에 모여 있다
+      let hit: (typeof lots)[number] | undefined;
+      for (let k = own.length - 1; k >= 0 && own[k]!.size[0] - s[0] <= SAME && !hit; k--) if (Math.abs(own[k]!.size[1] - s[1]) <= SAME) hit = own[k];
+      if (hit) hit.rows.push(i);
+      else own.push({ size: s, rows: [i] });
+    }
+    for (const x of own) lots.push(x);
+  }
+  return lots
+    .map(({ size, rows: list }): BarLot => {
+      const all = list.map((row): Item => ({ row, len: rows[row]!.size[0], n: count(row) })).sort((a, b) => b.len - a.len || a.row - b.row);
+      const over = all.filter((x) => x.len > stock + SLACK);
+      const items = all.filter((x) => x.len <= stock + SLACK).map((x) => ({ ...x, len: x.len + kerf }));
+      const room = stock + kerf + SLACK;
+      const total = (l: ReturnType<typeof fill>): number => l.reduce((s, x) => s + x.times, 0);
+      const [a, b] = [fill(items, room, fullest), fill(items, room, greedy)];
+      const plan = total(b) < total(a) ? b : a;
+      const least = Math.max(Math.ceil(items.reduce((s, x) => s + x.n * x.len, 0) / room - 1e-9), items.reduce((s, x) => s + (2 * x.len > room ? x.n : 0), 0));
+      const [parts, n] = [items.reduce((s, x) => s + x.n, 0), total(plan)];
+      return {
+        size,
+        mats: [...rows[list[0]!]!.mats],
+        stocks: plan.map(({ take, times }): BarStock => ({ cuts: take.flatMap((k, i) => (k ? [{ row: items[i]!.row, n: k }] : [])), times, left: Math.max(0, stock - take.reduce((s, k, i) => s + k * items[i]!.len, 0)) })),
+        count: n,
+        parts,
+        long: items.reduce((s, x) => s + x.n * (x.len - kerf), 0),
+        sure: n <= least,
+        over: over.map(({ row, n: k }) => ({ row, n: k })),
+      };
+    })
+    .sort((a, b) => b.size[0] - a.size[0] || b.size[1] - a.size[1] || (a.mats.join() < b.mats.join() ? -1 : 1));
+}

@@ -284,10 +284,12 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
 }
 
 /** 목록의 줄들 → 같은 원판에 앉힐 묶음들(첫 줄의 차례로) */
-export function nestLots(rows: readonly Pick<PlateRow, 'size' | 'mats'>[]): NestLot[] {
+export function nestLots(rows: readonly Pick<PlateRow, 'size' | 'mats' | 'bar'>[]): NestLot[] {
   // 재질이 같은 줄끼리(앞뒤가 뒤바뀐 것도), 그 안에서 두께가 같은 것끼리
   const by = new Map<string, number[]>();
   rows.forEach((r, i) => {
+    // 579차: 각재는 판에서 켜지 않는다(원재 길이로 따로 자른다 — lengths.ts)
+    if (r.bar) return;
     const key = JSON.stringify([...r.mats].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
     const l = by.get(key);
     if (l) l.push(i);

@@ -36,6 +36,8 @@ export interface Slot {
   through: boolean;
   /** 567차: 두 끝이 반원이다(도미노·긴 구멍 — bores.ts가 찾는다). end(569차): 한쪽 끝만 반원이다. floor(570차): 바닥이 반원이다(둥근 날로 판 홈) */
   round?: true | 'end' | 'floor';
+  /** 579차: 모퉁이가 둥근 네모 자리의 모퉁이마다의 반지름(bores.ts가 찾는다): a쪽 lo · b쪽 lo · b쪽 hi · a쪽 hi. 각진 모퉁이는 0이고, 이때 round는 없다 */
+  corners?: [number, number, number, number];
   /** 570차: end인데 두 끝이 모두 막혔으면 둥근 끝(0 = a쪽, 1 = b쪽). 한쪽이 트였으면 트이지 않은 끝이 둥글다 */
   tip?: 0 | 1;
   /** 570차: 다른 홈·구멍과 이어진 것(joins.ts) — 깊이는 옆면에서 잰다 */
@@ -47,6 +49,12 @@ export interface Slot {
 }
 /** 573차: 홈의 단면(네모난 홈이면 null) */
 export const shapeOf = ({ form, foot = 0, neck }: Pick<Slot, 'form' | 'foot' | 'neck'>): Shape | null => (form ? { form, foot, ...(neck === undefined ? {} : { neck }) } : null);
+
+/** 579차: 글과 도면층에 적을 모퉁이의 반지름과 둥근 모퉁이의 수(넷 모두면 적지 않는다) */
+export const cornerOf = ({ corners = [0, 0, 0, 0] }: Pick<Slot, 'corners'>): { r: number; some?: 1 | 2 | 3 } | null => {
+  const n = corners.filter(Boolean).length;
+  return n ? { r: corners.reduce((m, x) => Math.max(m, x), 0), ...(n < 4 ? { some: n as 1 | 2 | 3 } : {}) } : null;
+};
 
 /** 상자의 여섯 쪽: 윤곽의 도는 차례로 옆 넷(입구의 변 · 다음 끝 · 안쪽 · 앞 끝), 아래, 위 */
 const LOW = 4;

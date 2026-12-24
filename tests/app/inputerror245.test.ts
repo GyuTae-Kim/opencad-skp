@@ -68,11 +68,14 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   26: { what: '엣지로 고른 재질의 테이프 두께', handling: '오류 글(칸 바로 아래 role=alert — 읽지 못한 글·음수)', verdict: '(가)(나)(다) 지킴 — 받는 값을 말하고 aria-invalid·aria-describedby로 칸에 잇고, 치는 대로 보므로 고쳐 치면 거둠. 읽을 수 없는 동안에는 재단 크기를 셈하지 못한 것으로 적음' },
   // 578차
   27: { what: '다시 자를 부품만 앉히기 — 고를 갈래(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
+  // 579차
+  28: { what: '각재 자르기의 원재 길이·톱날 폭', handling: '오류 글(칸 묶음 바로 아래 role=alert — 읽지 못한 글·0·음수)', verdict: '(가)(나)(다) 지킴 — 받는 값을 말하고 aria-invalid·aria-describedby로 잇는다(bars579)' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
 const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/app.ts': [['range', 3], ['range', 4], ['file', 5]],
   'app/attrview.ts': [['textarea', 9]],
+  'app/barview.ts': [['text', 28]],
   'app/clipboard.ts': [['textarea', 10]],
   'app/compareview.ts': [['checkbox', 16]],
   'app/edgeview.ts': [['text', 26], ['checkbox', 25]],
@@ -193,11 +196,13 @@ describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
     expect([...new Set(Object.values(FIELDS).flatMap((list) => list.map(([, row]) => row)))].sort((a, b) => a - b)).toEqual(Object.keys(ROWS).map(Number));
     // 유입 ④-1: 「주소로 열기」 창의 파일 주소 칸도 오류 글을 칸에 잇는다
     // 561차: 축척 직접 넣기 칸(까닭 글은 칸 바로 아래 알림 줄)
-    expect(invalidAt).toEqual(['app/edgeview.ts', 'app/labelview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/printscale.ts', 'app/vcb.ts']);
+    // 579차: 각재 자르기의 칸 둘(까닭 글은 칸 묶음 바로 아래)
+    expect(invalidAt).toEqual(['app/barview.ts', 'app/edgeview.ts', 'app/labelview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/printscale.ts', 'app/vcb.ts']);
     // 565차: 재단 배치의 칸 넷(까닭 글은 칸 묶음 바로 아래)
     expect(ROWS[FIELDS['app/nestview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/labelview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/edgeview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
+    expect(ROWS[FIELDS['app/barview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/printscale.ts']![1]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/vcb.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/openurl.ts']![0]![1]]!.handling).toMatch(/^오류 글/);

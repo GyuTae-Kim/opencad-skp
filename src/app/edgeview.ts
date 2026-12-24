@@ -136,7 +136,8 @@ export class EdgeView {
   }
   /** 그 줄의 재단 크기나 까닭. 두께를 넣지 않았으면 null(글이 전과 같다) */
   cut(row: number): PlateCut | null {
-    return this.cutting ? this.made(row).said : null;
+    // 579차: 각재에는 테이프를 붙이지 않는다
+    return this.cutting && !this.list!.rows[row]!.bar ? this.made(row).said : null;
   }
   /** 고른 재질의 테이프 두께(mm). 넣지 않았거나 읽을 수 없으면 0 */
   tape(mat: string): number {
@@ -211,11 +212,12 @@ export class EdgeView {
   *dxf(shapes: readonly (readonly PlateLoop[])[]): Generator<void, { text: string; size: P2 }> {
     const { rows, unit } = this.list!;
     const [per, fine] = unit === 'in' ? [25.4, 1e5] : [1, 1e4];
-    const names = plateNames(rows, unit, uiText('{0}개 · 두께 {1}'), uiText('모형에 바로 놓인 형상'));
+    const names = plateNames(rows, unit, uiText('{0}개 · 두께 {1}'), uiText('모형에 바로 놓인 형상'), uiText('{0}개 · 단면 {1}'));
     const area = (s: readonly number[]): string => `${s.slice(0, 2).map((v) => num(v / per, unit === 'in' ? 4 : 2, false)).join(' × ')} ${unit}`;
     const { cutting } = this;
     if (cutting)
       for (const [i, r] of rows.entries()) {
+        if (r.bar) continue;
         const { said } = this.made(i);
         names[i]!.push(uiText('why' in said ? '재단 크기를 셈하지 못함' : `재단 ${area(said.size)}`), uiText(`마감 ${area(r.size)}`));
       }
@@ -246,7 +248,7 @@ export class EdgeView {
         : '위쪽·아래쪽 변이 긴 쪽, 왼쪽·오른쪽 변이 짧은 쪽입니다(앞면이 보이게 놓은 DXF의 모양). 크기와 윤곽은 모형 그대로이고 테이프의 두께를 빼지 않았습니다.';
       for (const x of more) x.hidden = !cutting;
       const lost = cutting ? this.list!.rows.reduce((s, _, i) => s + ('why' in this.made(i).said ? 1 : 0), 0) : 0;
-      const text = cutting ? joinMixed([[`재단 크기를 셈한 부품 ${fmtCount(this.list!.rows.length - lost)}종`], ...(lost ? [[`셈하지 못한 부품 ${fmtCount(lost)}종`]] : [])]) : [];
+      const text = cutting ? joinMixed([[`재단 크기를 셈한 부품 ${fmtCount(this.list!.rows.reduce((s, r) => s + (r.bar ? 0 : 1), 0) - lost)}종`], ...(lost ? [[`셈하지 못한 부품 ${fmtCount(lost)}종`]] : [])]) : [];
       // 같은 글을 다시 넣으면 화면 읽기가 거듭 읽는다
       if (sum.textContent !== mixText(text)) sum.replaceChildren(...mixNodes(text));
       sum.hidden = !cutting;

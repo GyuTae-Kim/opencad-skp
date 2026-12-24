@@ -6,11 +6,13 @@ import type { Scene3d } from 'opencad-viewer3d/types';
 import type { MeshResult, MeshScope } from '../app/protocol';
 import { openingParts } from '../app/tagnodes';
 import { mmPerSceneUnit } from '../app/units';
+import { barWorks } from './bars';
 import { outlineDxf } from './dxf';
 import { matesOf } from './mates';
 import { triCount } from './meshfile';
 import { checkScope, meshNotes, meshRefusal, modelUnitOf } from './meshjob';
-import { plateShapes, plateSheet, scenePlates } from './plates';
+import { reachOf } from './outline';
+import { type Plate, plateShapes, plateSheet, scenePlates } from './plates';
 import type { VersusSide } from './versus';
 
 export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): MeshResult {
@@ -23,12 +25,26 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
   const { notice, warnings } = meshNotes(scene, name, scope);
   const said = { ...out, ...(notice ? { notice } : {}), ...(warnings ? { warnings } : {}) };
   if (!r.list.rows.length) return said;
-  const { loops, texts, size } = plateSheet(r, mmPerSceneUnit(scene.units), scope.plates!.label, scope.plates!.loose);
+  const { loops, texts, size } = plateSheet(r, mmPerSceneUnit(scene.units), scope.plates!.label, scope.plates!.loose, scope.plates!.bar);
   r.list.size = size;
+  // 579차: 각재의 가공은 면마다의 자리로
+  r.reps.forEach((p, i) => {
+    const works = p.bar ? barWorks(p, mmPerSceneUnit(scene.units)) : [];
+    if (works.length) r.list.rows[i]!.works = works;
+    if (p.bar) r.list.rows[i]!.frame = frameOf(r.pieces[i]![0]!);
+  });
   const { joins, lone } = matesOf(r, mmPerSceneUnit(scene.units));
   if (joins.length) r.list.joins = joins;
   if (lone.length) r.list.lone = lone;
   return { ...said, shapes: plateShapes(r, mmPerSceneUnit(scene.units)), data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
+}
+
+/** 579차: 놓인 각재의 여섯 면의 가운데(PlateBarWork.face의 차례로 왼쪽 끝부터 뒷면까지, 장면 좌표 세 수씩) */
+function frameOf({ pose: { u, v, n, o, at }, size: [L, W, T], rings }: Plate): number[] {
+  const [x0, y0] = reachOf(rings.filter((r) => r.layer === 'OUTLINE'));
+  const [x, y, z] = [x0 + L / 2 - at[0], y0 + W / 2 - at[1], T / 2 - at[2]];
+  const c = [0, 1, 2].map((k) => o[k]! + x * u[k]! + y * v[k]! + z * n[k]!);
+  return ([[u, -L], [u, L], [v, W], [v, -W], [n, T], [n, -T]] as const).flatMap(([way, by]) => c.map((q, k) => q + (way[k]! * by) / 2));
 }
 
 /** 572차: 파일을 막 열었을 때 화면에 보이는 것만(그림은 빼고) — 앞 판에서 볼 범위 */

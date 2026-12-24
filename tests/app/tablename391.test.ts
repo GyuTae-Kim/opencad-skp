@@ -341,6 +341,8 @@ const KNOWN: readonly Known[] = [
   { file: 'app/compareview.ts', template: '{0} {1} → {2}', slot: 1, source: 'table PLACES', path: 'prev', why: '치수 글을 놓는 법(572차) — app() 조각이라 따로 옮겨 끼움', cover: ['tests/app/compareview561.test.ts', "describe('564차 바뀐 겉모습의 글 — 네 언어'"] },
   { file: 'app/compareview.ts', template: '{0} {1} → {2}', slot: 2, source: 'table PLACES', path: 'prev', why: '치수 글을 놓는 법(572차) — app() 조각이라 따로 옮겨 끼움', cover: ['tests/app/compareview561.test.ts', "describe('564차 바뀐 겉모습의 글 — 네 언어'"] },
   { file: 'app/platetext.ts', template: '{0}(길이 {1})', slot: 0, source: 'table SIDES', path: 'prev', why: '옆면 구멍의 변 이름(564차) — app() 조각', cover: ['tests/app/platesview563.test.ts', "describe('564차 옆면 구멍의 글 — 네 언어'"] },
+  { file: 'app/platetext.ts', template: '{0}({1} 들어간 데)', slot: 0, source: 'fn faceName', path: 'prev', why: '각재의 면 이름(579차) — faceName이 uiText로 옮겨 끼움', cover: ['tests/app/bars579.test.ts', "describe('579차 각재의 글 — 네 언어'"] },
+  { file: 'app/platetext.ts', template: '{0} 비스듬히 자름: 직각에서 {1}°, 짧은 쪽은 {2}', slot: 2, source: 'fn faceName', path: 'prev', why: '각재의 면 이름(579차) — faceName이 uiText로 옮겨 끼움', cover: ['tests/app/bars579.test.ts', "describe('579차 각재의 글 — 네 언어'"] },
   { file: 'convert/platelay.ts', template: '{0}. {1}{2}', slot: 1, source: 'const LOOSE', path: 'prev', why: 'DXF 부품 글(564차) — LOOSE는 견주는 데만 쓰고 넣는 글은 앱이 화면 언어로 넘긴 이름(loose)', cover: ['tests/convert/plates564.test.ts', "expect.stringContaining('1. Loose')"] },
   { file: 'app/doc.ts', template: '{0} {1}{2}', slot: 0, source: 'table KIND_LABEL', path: 'mix', why: '고른 것 설명 첫 조각(outline — loose 「형상」은 이름만 갈래)' },
   { file: 'app/doc.ts', template: '{0} {1}{2}', slot: 0, source: 'fn treeKindLabel', path: 'mix', why: '고른 것 설명 첫 조각(나무 노드 — 함수 반환, 리드 grep 밖)' },
@@ -402,7 +404,8 @@ describe('391차 이름 표 값을 끼운 템플릿 자리 — 실제 표시 길
     expect(stale, `수가 다른 KNOWN 자리 ${stale.length}\n${stale.join('\n')}`).toEqual([]);
     // 391차 셈: 자리 37(리드 grep 줄 8의 자리 13 포함) + 564차 일곱(견주기 셋·옆면 구멍 셋·DXF 부품 글). 566차: 구멍 글 둘은 변의 이름을 sideName이 조각으로 넘겨 자리가 아니게 됨(홈도 같음) −2
     // 572차: 견주기의 화살표 이름과 치수 글을 놓는 법(앞 → 지금) +4
-    expect(all.length).toBe(46);
+    // 579차: 각재의 면 이름(들어간 데, 비스듬히 자른 끝의 짧은 쪽) +2
+    expect(all.length).toBe(48);
     expect(FILES['app/measure.ts']?.includes('export function snapTipLabel')).toBe(true);
   });
 

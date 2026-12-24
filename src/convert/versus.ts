@@ -12,7 +12,8 @@
  * - 셈의 양: 1단계는 목록과 같은 칸으로 찾는다. 2단계는 바뀐 줄 가운데 이름이나 두 치수가 같은 것끼리만 견주고, 한 번 견주는 것은 정수 몇 개의 비교다.
  */
 import { isAppName } from '../app/filetext';
-import type { PlateBit, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from '../app/protocol';
+import type { PlateBarWork, PlateBit, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from '../app/protocol';
+import { barWorks, spun } from './bars';
 import { type Bore, partAt } from './bores';
 import { type Cone, cornersAt } from './carves';
 import type { P2 } from './dxf';
@@ -21,7 +22,7 @@ import { areaOf, dot, gap, type Part, reachOf, type Ring, roundOf } from './outl
 import { Alike, boreMarks, boreRows, coneMarks, edgesOf, flipped, type Mark, marksOf, middle, mirrored, type Plate, type PlateSheet, samePlate, settle, shapeRow, slotMarks, slotRows, Spots, still, trenchMarks, turnsOf, walk, weigh } from './plates';
 import type { V3 } from './remesh';
 import { agreed, laidOver, midOf, type Rim, rimRows } from './rims';
-import { shapeOf, type Slot } from './slots';
+import { cornerOf, shapeOf, type Slot } from './slots';
 
 /** 제자리로 볼 거리(mm) */
 const STAY_MM = 1;
@@ -75,6 +76,8 @@ interface Key {
   sig: number;
   face: number;
   edge: number;
+  /** 579차: 어느 면인지 가리지 않은 재질의 모임(각재가 낀 짝은 이것으로) */
+  skin: number;
   work: number;
   geo: number;
   names: string[];
@@ -82,6 +85,8 @@ interface Key {
   works: Work[];
   /** 윤곽과 비스듬한 옆면·빈 데만 남긴 것(가운데는 윤곽의 것) */
   bare: Plate;
+  /** 579차: 각재의 가공(정사각 단면은 이웃한 면을 앞으로 삼아 읽은 것도) */
+  bars?: PlateBarWork[][];
 }
 interface Link {
   a: number;
@@ -108,17 +113,33 @@ function fitted(p: Plate, k: number, mat: (list: string) => string): Plate {
     rims: p.rims.map((x) => ({ ...x, mat: Number(mat(String(x.mat))), from: x.from * k, to: x.to * k })),
     inner: p.inner.map(([m, l]) => [Number(mat(String(m))), l * k]),
     bores: p.bores.map((x) => ({ ...x, a: two(x.a), b: two(x.b), r: x.r * k, z: x.z * k, ...(x.tip ? { tip: { ...x.tip, deep: x.tip.deep * k } } : {}), ...(x.sink ? { sink: { ...x.sink, r: x.sink.r * k, deep: x.sink.deep * k } } : {}) })),
-    slots: p.slots.map((x) => ({ ...x, a: two(x.a), b: two(x.b), a1: two(x.a1), b1: two(x.b1), lo: x.lo * k, hi: x.hi * k, ...(x.form ? { foot: x.foot! * k } : {}), ...(x.neck === undefined ? {} : { neck: x.neck * k }) })),
+    slots: p.slots.map((x) => ({ ...x, a: two(x.a), b: two(x.b), a1: two(x.a1), b1: two(x.b1), lo: x.lo * k, hi: x.hi * k, ...(x.corners ? { corners: x.corners.map((v) => v * k) as Slot['corners'] & {} } : {}), ...(x.form ? { foot: x.foot! * k } : {}), ...(x.neck === undefined ? {} : { neck: x.neck * k }) })),
     cones: p.cones.map((x) => ({ ...x, c: two(x.c), r: x.r * k, r1: x.r1 * k, z0: x.z0 * k, z1: x.z1 * k })),
     trenches: p.trenches.map((x) => ({ ...x, a: two(x.a), b: two(x.b), wide: x.wide * k, foot: x.foot * k, deep: x.deep * k, ...(x.neck === undefined ? {} : { neck: x.neck * k }) })),
     cuts: p.cuts.map((x) => ({ ...x, z: x.z * k })),
     pose: { ...p.pose, o: three(p.pose.o), at: three(p.pose.at) },
     tol: p.tol * k,
+    ...(p.turn ? { turn: fitted(p.turn, k, mat) } : {}),
   };
+}
+/** 579차: 정사각 단면의 각재는 어느 옆면을 앞으로 삼을지가 가공에 따라 갈리므로 두 읽기로 본다 */
+const readings = (p: Plate): Plate[] => (p.bar && p.turn ? [p, { ...p.turn, bar: true }] : [p]);
+/** 각재의 가공의 규격(면과 자리를 뺀 것)과, 같은 가공으로 볼 허용치 */
+const specOf = ({ kind, d, depth, len, wide, thick, corner, through, round, shape, tip, sink, hole, from, angle }: PlateBarWork): PlateBarWork => ({
+  face: 4, kind, at: [0, 0], ...Object.fromEntries(Object.entries({ d, depth, len, wide, thick, corner, through, round, shape, tip, sink, hole, from, angle }).filter(([, v]) => v !== undefined)),
+});
+const BAR_MM = 0.15;
+/** 두 가공이 같은가: 수는 허용치 안에서, 그 밖은 그대로 */
+function twin(a: unknown, b: unknown): boolean {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= BAR_MM;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return a === b;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => twin((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
 /** 판의 좌표 → 장면 좌표 */
 const world = ({ pose: { u, v, n, o, at } }: Plate, x: number, y: number, z: number): V3 => [0, 1, 2].map((i) => o[i]! + u[i]! * (x - at[0]) + v[i]! * (y - at[1]) + n[i]! * (z - at[2])) as V3;
+/** 앞·뒤·옆의 재질이 차례를 빼고 같은가 */
+const sameMats = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((m) => a.filter((x) => x === m).length === b.filter((x) => x === m).length);
 const outlineOf = (p: Plate): Ring => p.rings.find((r) => r.layer === 'OUTLINE')!;
 const boxOf = (p: Plate): ReturnType<typeof reachOf> => reachOf([outlineOf(p)]);
 /** 놓인 상자의 가운데 */
@@ -256,9 +277,9 @@ function worksOf(p: Plate, mm: number, c0: P2, all: P2): Work[] {
   }
   for (const x of p.slots) {
     const [long, wide, deep] = [gap(x.a, x.b), x.hi - x.lo, gap(x.b, x.b1)];
-    const shape = shapeOf(x);
+    const [shape, corner] = [shapeOf(x), cornerOf(x)];
     const mid = (q: P2, r: P2): P2 => [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2];
-    out.push({ said: { kind: 'slot', len: n(long), wide: n(wide), depth: n(deep), ...(x.through ? { through: true } : {}), ...(x.round ? { round: x.round } : {}), ...(shape ? { shape: shapeRow(shape, wide, deep, mm) } : {}) }, sort: `slot${x.round ?? x.form ?? ''}${x.through ? '=' : ''}`, nums: [long / 2, wide / 2, deep, ...(shape ? [shape.foot / 2, shape.neck ?? 0] : [])], key: '', c: rel(mid(x.a, x.b1)), at: rel(mid(x.a, x.b)), z: (x.lo + x.hi) / 2, marks: near(slotMarks(x)), slot: x });
+    out.push({ said: { kind: 'slot', len: n(long), wide: n(wide), depth: n(deep), ...(x.through ? { through: true } : {}), ...(x.round ? { round: x.round } : {}), ...(corner ? { corner: { ...corner, r: n(corner.r) } } : {}), ...(shape ? { shape: shapeRow(shape, wide, deep, mm) } : {}) }, sort: `slot${x.round ?? x.form ?? (corner ? `r${corner.some ?? 4}` : '')}${x.through ? '=' : ''}`, nums: [long / 2, wide / 2, deep, ...(corner ? [corner.r] : []), ...(shape ? [shape.foot / 2, shape.neck ?? 0] : [])], key: '', c: rel(mid(x.a, x.b1)), at: rel(mid(x.a, x.b)), z: (x.lo + x.hi) / 2, marks: near(slotMarks(x)), slot: x });
   }
   // 크기를 모르는 것: 면마다의 점(판의 가운데에서 잰 자리)
   for (const m of p.marks) {
@@ -324,7 +345,30 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
   for (let a = 0; a < first; a++) {
     const { rep } = all[a]!;
     const [spots, v] = [kinds.spots(rep.marks), still(rep)];
-    for (const i of kinds.near(rep)) if (kinds.fits(i, rep, spots)) alike.push({ a, b: first + i, d: still(kinds.reps[i]!.p).reduce((m, x, j) => Math.max(m, Math.abs(x - v[j]!)), 0) });
+    const off = (i: number): number => still(kinds.reps[i]!.p).reduce((m, x, j) => Math.max(m, Math.abs(x - v[j]!)), 0);
+    const seen = new Set(kinds.near(rep).filter((i) => kinds.fits(i, rep, spots) && !all[first + i]!.rep.bar === !rep.bar));
+    for (const i of seen) alike.push({ a, b: first + i, d: off(i) });
+    // 579차: 정사각 단면의 각재는 이웃한 면을 앞으로 삼아 읽은 것으로도
+    for (const p of readings(rep).slice(1)) {
+      const over = kinds.spots(p.marks);
+      for (const i of kinds.near(p)) {
+        if (seen.has(i) || !all[first + i]!.rep.bar || !kinds.fits(i, p, over)) continue;
+        seen.add(i);
+        alike.push({ a, b: first + i, d: 0 });
+      }
+    }
+    // 여섯 면의 가공이 모두 같은 네모난 각재도 같은 것이다: 원으로 그린 구멍과 같은 크기의 다각형 구멍은 점만 다르다
+    const plain = ({ bar, side, cavity, marks }: Plate): boolean => !!bar && !side && !cavity && !marks.some((m) => m.kind.startsWith('mat'));
+    if (!plain(rep)) continue;
+    const mine = readings(rep).map((p) => barWorks(p, mm));
+    for (const i of kinds.near(rep)) {
+      const other = all[first + i]!.rep;
+      if (seen.has(i) || !plain(other) || !sameMats(rep.mats, other.mats)) continue;
+      const works = barWorks(other, mm);
+      if (works.length !== mine[0]!.length || works.some((w) => w.kind === 'shape')) continue;
+      const { lost, more } = turned(rep, other, mine, works);
+      if (!lost.length && !more.length) alike.push({ a, b: first + i, d: off(i) });
+    }
   }
   const links: Link[] = [];
   const join = (a: number, b: number, by: Link['by']): void => {
@@ -384,6 +428,16 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
       const spots = x.spots(p.marks);
       return x.near(p).find((i) => x.fits(i, p, spots)) ?? x.add(p, spots);
     };
+    /** 정사각 단면의 각재: 두 읽기 가운데 하나라도 앞에서 본 것과 맞으면 그것 */
+    const spread = (x: Alike, p: Plate): number => {
+      const ways = readings(p).map((q): Plate => ({ ...q, mats, marks: q.marks.filter((m) => !m.kind.startsWith('mat')) }));
+      for (const q of ways) {
+        const spots = x.spots(q.marks);
+        const i = x.near(q).find((k) => x.fits(k, q, spots));
+        if (i !== undefined) return i;
+      }
+      return place(x, ways[0]!);
+    };
     const words = new Map<string, number>();
     const word = (s: string): number => {
       let i = words.get(s);
@@ -401,10 +455,17 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
       const shift = (m: Mark): Mark => ({ ...m, p: [m.p[0] + whole[0] - c[0], m.p[1] + whole[1] - c[1]] });
       const edge = marksOf(ring, 0, 0, 0.05 / mm, 0.2 / mm).map((m): Mark => ({ ...m, p: [m.p[0] - c[0], m.p[1] - c[1]] }));
       const none = { ...rep, deep: 0, spin, far: [0, 0] as [number, number], mats, holes: 0, cuts: [] };
-      return { i, rep, c, edge, out: { ...none, size: [rep.size[0], rep.size[1], 0] as V3, marks: edge }, bare: { ...none, marks: [...edge, ...rep.marks.filter((m) => m.kind === 'bevel' || m.kind === 'void').map(shift)] }, works: worksOf(rep, mm, c, whole) };
+      const bars = rep.bar ? readings(rep).map((p) => barWorks(p, mm)) : undefined;
+      return { i, rep, bars, c, edge, out: { ...none, size: [rep.size[0], rep.size[1], 0] as V3, marks: edge }, bare: { ...none, marks: [...edge, ...rep.marks.filter((m) => m.kind === 'bevel' || m.kind === 'void').map(shift)] }, works: rep.bar ? [] : worksOf(rep, mm, c, whole) };
     });
+    // 579차: 각재의 가공은 면과 자리를 뺀 규격으로(어느 면을 앞으로 삼았는지에 따라 달라지지 않는다)
+    const sizes: number[] = [];
+    const specs = new Map(made.flatMap(({ bars }) => (bars?.[0] ?? []).map((w): [PlateBarWork, PlateBarWork] => [w, specOf(w)])));
+    JSON.stringify([...specs.values()], (_, v: unknown) => (typeof v === 'number' ? (sizes.push(v), v) : v));
+    const rung = classes(sizes, BAR_MM);
+    const kindAt = (w: PlateBarWork): string => JSON.stringify(specs.get(w), (_, v: unknown) => (typeof v === 'number' ? rung(v) : v));
     const step = classes(made.flatMap((x) => x.works.flatMap((w) => w.nums)), tol);
-    for (const { i, rep, edge, out, bare, works } of made) {
+    for (const { i, rep, bars, edge, out, bare, works } of made) {
       const count = new Map<string, number>();
       for (const w of works) {
         w.key = `${w.sort}|${w.nums.map(step).join()}`;
@@ -414,17 +475,22 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
       const { names, who } = sheets[side].list.rows[row]!;
       const called = [...new Set(pool.map((n) => names[who?.[n] ?? 0]!))].filter(baseName);
       const strong = edge.filter((m) => !m.weak);
+      const odd = bars && bars[0]!.some((w) => w.kind === 'shape');
+      const flat = rep.marks.filter((m) => !m.kind.startsWith('mat'));
       keys.set(i, {
+        ...(bars ? { bars } : {}),
         l: size[0]!(rep.size[0]),
         w: size[1]!(rep.size[1]),
         t: size[2]!(rep.size[2]),
-        out: place(outs, out),
-        form: place(forms, bare),
-        sig: word(`form ${strong.filter((m) => m.kind === 'OUTLINE').length}/${strong.length} ${rep.slope} ${rep.cavity}`),
+        // 579차: 각재는 위아래 면의 따냄도 윤곽에 드러나므로 가공으로 견주고, 네모가 아닌 윤곽만 윤곽으로 본다
+        out: bars && !odd ? -1 : place(outs, out),
+        form: bars && !odd ? -1 : place(forms, bare),
+        sig: word(bars && !odd ? 'bar' : `form ${strong.filter((m) => m.kind === 'OUTLINE').length}/${strong.length} ${rep.slope} ${rep.cavity}`),
         face: word(`face ${set([rep.mats[0], rep.mats[1]])}`),
+        skin: word(`skin ${set([...new Set(rep.mats.flatMap((m) => m.split(/[,/]/)))])}`),
         edge: word(`edge ${rep.mats[2]}|${set(rep.marks.filter((m) => m.kind.startsWith('mat')).map((m) => m.kind))}`),
-        work: word(`work ${set([...count].map(([s, n]) => `${s}×${n}`))}`),
-        geo: place(geos, { ...rep, mats, marks: rep.marks.filter((m) => !m.kind.startsWith('mat')) }),
+        work: word(bars ? `bar ${set(bars[0]!.map(kindAt))}` : `work ${set([...count].map(([s, n]) => `${s}×${n}`))}`),
+        geo: bars ? spread(geos, rep) : place(geos, { ...rep, mats, marks: flat }),
         names: called,
         bases: [...new Set(called.map(baseName))],
         works,
@@ -435,8 +501,9 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
   /** 바뀐 것의 모임 */
   const diff = (x: Key, y: Key): number => {
     const flat = x.l === y.l && x.w === y.w;
+    const stick = !!(x.bars ?? y.bars);
     const form = !flat ? x.sig !== y.sig : x.t === y.t ? x.form !== y.form : x.out !== y.out || x.sig !== y.sig;
-    const s = (x.t !== y.t ? T : 0) | (x.l !== y.l ? L : 0) | (x.w !== y.w ? W : 0) | (form ? FORM : 0) | (x.face !== y.face ? FACE : 0) | (x.edge !== y.edge ? EDGE : 0) | (x.work !== y.work ? WORK : 0);
+    const s = (x.t !== y.t ? T : 0) | (x.l !== y.l ? L : 0) | (x.w !== y.w ? W : 0) | (form ? FORM : 0) | ((stick ? x.skin !== y.skin : x.face !== y.face) ? FACE : 0) | (!stick && x.edge !== y.edge ? EDGE : 0) | (x.work !== y.work ? WORK : 0);
     return s | (s & (T | L | W | FORM | WORK) || x.geo === y.geo ? 0 : SPOT);
   };
   // 놓인 자리: 남은 판끼리만
@@ -636,7 +703,7 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     const d = detail(a.rep, b.rep, keys.get(x.a)!, keys.get(x.b)!);
     items.push({
       ...d,
-      ...(d.diff!.mats ? { mats: [skins(a.rep, 0, 1), skins(b.rep, 0, 1)] } : {}),
+      ...(d.diff!.mats ? { mats: a.rep.bar || b.rep.bar ? [skins(a.rep, 0, 1, 2), skins(b.rep, 0, 1, 2)] : [skins(a.rep, 0, 1), skins(b.rep, 0, 1)] } : {}),
       ...(d.diff!.edges ? { edges: [skins(a.rep, 2), skins(b.rep, 2)] } : {}),
       was: [{ row: a.row, n: x.n + m, ...(old.maybe ? { maybe: true } : {}) }],
       now: [{ row: b.row, n: x.n + n, ...lit(b, take(b, x.n + n, n ? [] : lap.map((y) => y[1]))) }],
@@ -692,7 +759,8 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     return [...new Set(sides.flatMap((i) => p.mats[i].split(/[,/]/).map(Number)))].map((i) => (i ? names[i]! : ''));
   }
   /** 짝이 된 두 부품의 다른 점 */
-  function detail(a: Plate, b: Plate, x: Key, y: Key): Pick<VersusItem, 'what' | 'diff' | 'works' | 'resized' | 'spots' | 'add' | 'rims'> {
+  function detail(a: Plate, b: Plate, x: Key, y: Key): Pick<VersusItem, 'what' | 'diff' | 'works' | 'resized' | 'spots' | 'add' | 'rims' | 'bar'> {
+    if (a.bar || b.bar) return stick(a, b, x, y);
     const far = (i: number): boolean => Math.abs(a.size[i]! - b.size[i]!) > same;
     const [size, thick] = [far(0) || far(1), far(2)];
     const s = diff(x, y);
@@ -710,6 +778,95 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     const off = (p: Plate): Plate => ({ ...p, mats: [p.mats[0], p.mats[1], ''] });
     if (samePlate(off(b), off(a), new Spots(bared(b), tol), new Spots(bared(a), tol), tol)) return { what: 'edge', diff: { edges: true } };
     return { what: 'cut', diff: x.geo === y.geo ? { swap: true } : { form: true } };
+  }
+  /** 579차: 앞 판의 각재 a의 가공(읽기마다)을 상자의 자세마다 돌려, 지금 것과 가장 많이 맞는 쪽에서 없어진 것과 더해진 것 */
+  function turned(a: Plate, b: Plate, was: readonly PlateBarWork[][], now: readonly PlateBarWork[]): { lost: PlateBarWork[]; more: PlateBarWork[] } {
+    const box = b.size.map((v) => v * mm);
+    /** 지금 판의 가공을 면과 갈래, 첫째 자리(1 mm)의 칸으로 */
+    const cells = new Map<string, number[]>();
+    const cell = (w: PlateBarWork, by = 0): string => `${w.face}|${w.kind}|${Math.floor(w.at[0]) + by}`;
+    now.forEach((w, i) => {
+      const l = cells.get(cell(w));
+      if (l) l.push(i);
+      else cells.set(cell(w), [i]);
+    });
+    let best: { lost: PlateBarWork[]; more: PlateBarWork[]; apart: number; near: number } | null = null;
+    readings(a).forEach((p, k) => {
+      for (const ends of [false, true])
+        for (const flip of [false, true]) {
+          const met = new Set<number>();
+          const lost = spun(was[k]!, box, ends, flip).filter((w) => {
+            const i = [0, -1, 1].flatMap((by) => cells.get(cell(w, by)) ?? []).find((j) => !met.has(j) && twin(now[j], w));
+            if (i !== undefined) met.add(i);
+            return i === undefined;
+          });
+          const more = now.filter((_, i) => !met.has(i));
+          // 맞지 않은 것끼리 얼마나 떨어졌나: 같은 면의 같은 갈래까지, 없으면 부재의 길이만큼
+          const apart = (l: readonly PlateBarWork[], o: readonly PlateBarWork[]): number => l.reduce((n, w) => n + o.reduce((m, v) => (v.face === w.face && v.kind === w.kind ? Math.min(m, Math.hypot(v.at[0] - w.at[0], v.at[1] - w.at[1])) : m), box[0]!), 0);
+          const gone = lost.length * more.length > CLOSE ? 0 : apart(lost, more) + apart(more, lost);
+          /** 놓인 방향이 얼마나 가까운가 */
+          const near = (ends ? -1 : 1) * dot(p.pose.u, b.pose.u) + (ends !== flip ? -1 : 1) * dot(p.pose.v, b.pose.v) + (flip ? -1 : 1) * dot(p.pose.n, b.pose.n);
+          const [m, o] = [lost.length + more.length, best ? best.lost.length + best.more.length : Infinity];
+          if (m < o || (m === o && (gone < best!.apart - BAR_MM || (gone < best!.apart + BAR_MM && near > best!.near + 1e-6)))) best = { lost, more, apart: gone, near };
+        }
+    });
+    return best!;
+  }
+  /**
+   * 579차: 각재끼리(한쪽이 판이 된 것도). 크기가 같으면 앞 판의 가공을 상자의 여덟 자세(정사각이 아니면 넷)로 돌려 지금 것과 가장 많이 맞는 쪽에서 없어진 것과 더해진 것을,
+   * 크기가 다르면 어느 끝에서 잰 자리가 그대로인지 알 수 없으므로 규격마다의 개수를
+   */
+  function stick(a: Plate, b: Plate, x: Key, y: Key): ReturnType<typeof detail> {
+    const far = (i: number): boolean => Math.abs(a.size[i]! - b.size[i]!) > same;
+    const [size, thick] = [far(0) || far(1), far(2)];
+    const s = diff(x, y);
+    const mats = !!(s & FACE);
+    const [was, now] = [x.bars ?? [barWorks(a, mm)], (y.bars ?? [barWorks(b, mm)])[0]!];
+    const head: NonNullable<VersusItem['diff']> = { ...(size ? { size: true } : {}), ...(thick ? { thick: true } : {}), ...(mats ? { mats: true } : {}) };
+    if (size || thick) {
+      const sums: NonNullable<NonNullable<VersusItem['bar']>['sums']> = [];
+      for (const [side, l] of [['was', was[0]!], ['now', now]] as const)
+        for (const w of l) {
+          if (w.kind === 'shape') continue;
+          const spec = specOf(w);
+          let sum = sums.find((v) => twin(v.spec, spec));
+          if (!sum) sums.push((sum = { spec, was: 0, now: 0 }));
+          sum[side]++;
+        }
+      const off = sums.filter((v) => v.was !== v.now);
+      return { what: 'cut', diff: head, ...(off.length ? { bar: { sums: off } } : {}) };
+    }
+    const { lost, more } = turned(a, b, was, now);
+    const shaped = (l: readonly PlateBarWork[]): PlateBarWork[] => l.filter((w) => w.kind !== 'shape');
+    const [gone, added] = [shaped(lost), shaped(more)];
+    const [p, q] = [was[0]!, now].map((l) => l.some((w) => w.kind === 'shape')) as [boolean, boolean];
+    // 네모가 아닌 윤곽은 수로 적지 않는다: 한쪽에만 있거나, 두 읽기 어느 것도 지금 윤곽에 포개지지 않으면 윤곽이 다르다
+    const off = (v: Plate): Plate => ({ ...v, mats: ['', '', ''] });
+    const fits = (over: boolean): boolean => readings(a).some((v) => samePlate(off(b), off(v), new Spots(bared(b), tol), new Spots(over ? mirrored(bared(v)) : bared(v), tol), tol));
+    const laid = fits(false);
+    const mirror = !laid && fits(true);
+    const works = gone.length + added.length > 0;
+    // 네모가 아닌 윤곽끼리는 구멍·홈을 뺀 윤곽만 포개 본다
+    const ring = (v: Plate): [Plate, Spots] => {
+      const { c } = weigh([outlineOf(v)]);
+      const l = marksOf([outlineOf(v)], 0, 0, 0.05 / mm, 0.2 / mm).map((m): Mark => ({ ...m, p: [m.p[0] - c[0], m.p[1] - c[1]] }));
+      return [off({ ...v, marks: l }), new Spots(l, tol)];
+    };
+    const traced = (): boolean => {
+      const [o, so] = ring(b);
+      return readings(a).some((v) => { const [w, sw] = ring(v); return samePlate(o, w, so, sw, tol); });
+    };
+    const form = !mirror && !laid && (p !== q || !works || (p && !traced()));
+    // 모두 같은데 한 줄로 묶이지 않은 것은 칠한 옆면의 자리가 다르다
+    if (laid && !mats) return { what: 'edge', diff: { edges: true } };
+    const cut = mats || form || mirror || [...gone, ...added].some((w) => w.kind === 'tenon' || w.kind === 'miter');
+    return {
+      what: cut ? 'cut' : 'drill',
+      diff: { ...head, ...(form ? { form: true } : {}), ...(mirror ? { mirror: true } : {}) },
+      ...(works ? { bar: { ...(gone.length ? { lost: gone } : {}), ...(added.length ? { more: added } : {}) } } : {}),
+      spots: true,
+      ...(added.length && !gone.length && !cut ? { add: true } : {}),
+    };
   }
   function bared(p: Plate): Mark[] {
     return p.marks.filter((m) => !m.kind.startsWith('mat'));
@@ -845,7 +1002,7 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
         if (old) {
           const [p, q, p1, q1] = [over(slot.a), over(slot.b), over(slot.a1), over(slot.b1)];
           // 뒤집으면 윤곽을 도는 쪽이 바뀌어 두 끝도 바뀐다
-          m = !spin ? { ...slot, a: p, b: q, a1: p1, b1: q1 } : { ...slot, a: q, b: p, a1: q1, b1: p1, lo: H - slot.hi, hi: H - slot.lo, open: [slot.open[1], slot.open[0]], ...(slot.tip === undefined ? {} : { tip: slot.tip ? 0 : 1 }) };
+          m = !spin ? { ...slot, a: p, b: q, a1: p1, b1: q1 } : { ...slot, a: q, b: p, a1: q1, b1: p1, lo: H - slot.hi, hi: H - slot.lo, ...(slot.corners ? { corners: [2, 3, 0, 1].map((k) => slot.corners![k]) as Slot['corners'] & {} } : {}), open: [slot.open[1], slot.open[0]], ...(slot.tip === undefined ? {} : { tip: slot.tip ? 0 : 1 }) };
         }
         const part = old ? on([(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2]) : slot.part;
         return part < 0 ? said : { ...said, slot: slotRows({ rings: b.rings, size: b.size, slots: [{ ...m, part }] }, mm)[0]! };

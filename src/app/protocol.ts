@@ -149,6 +149,8 @@ export interface MeshScope {
 export interface PlateAsk {
   label: string;
   loose?: string;
+  /** 579차: 각재의 글 한 줄(「{0}개 · 단면 {1}」) */
+  bar?: string;
   /** 원처럼 그려진 다각형을 원·호로 */
   guess: boolean;
   /** 572차: 목록 대신 이 앞 판의 부품과 견준다(convert/versus.ts) */
@@ -234,6 +236,8 @@ export interface PlateSlot {
   joined?: true;
   /** 573차: 네모나지 않은 단면(wide는 입구의 폭) */
   shape?: PlateShape;
+  /** 579차: 모퉁이가 둥근 네모 자리(둥근 날로 판 장부 구멍)의 모퉁이 반지름. some: 네 모퉁이 가운데 몇 개만 둥글면 그 수 */
+  corner?: { r: number; some?: 1 | 2 | 3 };
   /** 577차: PlateBore와 같다 */
   on: PlateBore['on'];
 }
@@ -270,6 +274,12 @@ export interface PlateRimSpan {
 export type PlateRimHole = Omit<PlateRimSpan, 'side' | 'edge'> & { loop: number };
 /** 563차: 같은 판 부품 한 줄. 치수는 길이·폭·두께(mm) */
 export interface PlateRow {
+  /** 579차: 각재(단면이 네모이고 곧은 막대). 판의 줄 뒤에 온다. size는 길이와, 앞면에서 본 폭과 두께다 */
+  bar?: true;
+  /** 579차: 각재의 가공들(면마다의 자리와 크기, 끝의 장부와 자른 각) */
+  works?: PlateBarWork[];
+  /** 579차: 첫째 부품이 모형에 놓인 자리에서의 여섯 면의 가운데(PlateBarWork.face의 차례, 장면 좌표 세 수씩) */
+  frame?: number[];
   /** 부품들의 이름(많은 차례로 한 번씩) */
   names: string[];
   /** 571차: 이름이 여럿이면 판마다(nodes 다음 bits의 차례) names의 몇째인지 */
@@ -305,6 +315,45 @@ export interface PlateRow {
   cavity?: boolean;
   /** 거울로만 맞는 줄(0부터) */
   twin?: number;
+}
+/**
+ * 579차: 각재의 가공 하나(mm — convert/bars.ts). face: 긴 쪽을 가로로, 앞면이 보이게 놓은 모양(DXF)에서 본 면 — 0 왼쪽 끝 · 1 오른쪽 끝 · 2 위쪽 면 · 3 아래쪽 면 · 4 앞면 · 5 뒷면 · 6 비스듬한 면
+ * hole: 둥근 구멍, sink: 앞뒤의 접시 자리, slot: 네모난 홈·구멍(len은 부재를 따라간 길이, 두 끝에서는 아래위), groove: 앞뒤의 V홈 등, odd: 네모도 원도 아닌 것(감싸는 네모), tenon: 끝의 장부, miter: 비스듬히 자른 끝, shape: 네모가 아닌 윤곽
+ */
+export interface PlateBarWork {
+  face: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  kind: 'hole' | 'sink' | 'slot' | 'groove' | 'odd' | 'tenon' | 'miter' | 'shape';
+  /**
+   * 자리(부재의 가장 바깥에서): 첫째는 왼쪽 끝에서(두 끝의 것은 아래쪽 면에서), 둘째는 아래쪽 면에서(위쪽·아래쪽 면과 두 끝의 것은 앞면에서).
+   * 둥근 구멍·접시 자리·groove·odd는 가운데까지, 네모난 홈은 가까운 벽까지, 장부는 가까운 옆까지
+   */
+  at: [along: number, across: number];
+  d?: number;
+  depth?: number;
+  len?: number;
+  wide?: number;
+  /** 장부의 두께(앞뒤로) */
+  thick?: number;
+  corner?: PlateSlot['corner'];
+  /** 트인 끝: 1 = 왼쪽 끝, 2 = 오른쪽 끝, 3 = 끝에서 끝까지. full: 폭이 그 면의 폭 모두 */
+  open?: 1 | 2 | 3;
+  full?: true;
+  through?: true;
+  /** 그 면의 바깥에서 이만큼 들어간 데(어깨나 따낸 자리의 바닥)에 났다. 깊이는 거기서부터 */
+  sunk?: number;
+  joined?: true;
+  round?: PlateSlot['round'];
+  /** 한쪽 끝만 둥근 홈의 둥근 끝: 1 = 왼쪽(두 끝의 것은 아래쪽), 2 = 오른쪽(위쪽) */
+  tipped?: 1 | 2;
+  tip?: PlateBore['tip'];
+  sink?: PlateBore['sink'];
+  shape?: PlateShape;
+  /** 접시 자리(PlateCarve와 같다). 끝을 비스듬히 자른 것은 직각에서 벗어난 각(도, 소수 한 자리) */
+  hole?: number;
+  from?: number;
+  angle?: number;
+  /** 비스듬히 자른 끝에서 짧은 쪽의 면. 앞면이나 뒷면이면 두께 쪽으로 기운 것이라 윤곽에 없다 */
+  short?: 2 | 3 | 4 | 5;
 }
 /** 571차: 모형에 놓인 판 하나: 몇째 줄의 몇째 것(0부터, 줄의 nodes 다음에 bits의 차례) */
 export type PlatePiece = [row: number, nth: number];
@@ -418,6 +467,7 @@ export interface PlateWork {
   depth?: number;
   through?: true;
   round?: PlateSlot['round'];
+  corner?: PlateSlot['corner'];
   /** 573차: 구멍의 뾰족한 끝과 접시 자리, 홈의 단면, 넓은 면의 접시 자리(hole·from·angle은 PlateCarve와 같다) */
   tip?: PlateBore['tip'];
   sink?: PlateBore['sink'];
@@ -467,6 +517,8 @@ export interface VersusItem {
   works?: PlateWorkDiff[];
   /** 같은 자리에서 크기만 바뀐 것 */
   resized?: [was: PlateWork, now: PlateWork][];
+  /** 579차: 각재의 가공에서 달라진 것. 크기가 같으면 자리까지 견줘 없어진 것과 더해진 것(지금 목록에서 본 면으로), 크기가 다르면 규격마다의 개수 */
+  bar?: { lost?: PlateBarWork[]; more?: PlateBarWork[]; sums?: { spec: PlateBarWork; was: number; now: number }[] };
   /** 구멍·홈의 자리까지 견줬다(크기와 윤곽이 같을 때만) */
   spots?: true;
   /** 더 뚫기만 하면 된다 */
@@ -493,6 +545,8 @@ export interface PlateLoop extends DxfLoop {
   round?: PlateSlot['round'];
   /** 573차: 네모나지 않은 옆면 홈의 단면 */
   form?: PlateShape['form'];
+  /** 579차: 모퉁이가 둥근 옆면 자리의 반지름(파일 단위) */
+  corner?: PlateSlot['corner'];
 }
 /** 562차: 윤곽을 낼 면과 보는 쪽 */
 export interface OutlineAsk {

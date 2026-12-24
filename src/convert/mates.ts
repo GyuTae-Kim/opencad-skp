@@ -412,7 +412,7 @@ class Body {
       const l = gap(x.a, x.b);
       const go: P2 = [(x.a[0] - x.b[0]) / l, (x.a[1] - x.b[1]) / l];
       const from = x.joined ? bed(x.part, x.a, x.z, l) : 0;
-      const hole: Hole = { r: x.r, half: 0, depth: l - from, through: x.through, edge: true, met: false };
+      const hole: Hole = { r: x.r, half: 0, depth: l - from, through: x.through, edge: !p.bar || !this.sidelong(side(go)), met: false };
       put(hole, [x.a[0] - go[0] * from, x.a[1] - go[1] * from], x.z, side(go), null, x.sink);
       if (x.through) put(hole, x.b, x.z, side([-go[0], -go[1]]));
     }
@@ -425,14 +425,14 @@ class Body {
       const z = (x.lo + x.hi) / 2;
       const from = x.joined ? bed(x.part, m, z, deep) : 0;
       const way = side([x.b[0] - x.a[0], x.b[1] - x.a[1]]);
-      const hole: Hole = { r, half: l / 2 - r, depth: deep - from, through: x.through, edge: true, met: false };
+      const hole: Hole = { r, half: l / 2 - r, depth: deep - from, through: x.through, edge: !p.bar || !this.sidelong(side(go)), met: false };
       const id = seen.length + k;
       // 한 끝만 둥글면 막힌 쪽이나 tip이 가리키는 쪽이다
       const tip = x.round === 'end' ? (x.tip ?? (x.open[0] ? 1 : 0)) : -1;
       const [r0, r1] = [0, 1].map((k) => (x.round === true || tip === k ? r : 0)) as P2;
-      const round: Four<number> = [r0, r1, r1, r0];
+      const round: Four<number> = x.corners ?? [r0, r1, r1, r0];
       socket(id, [m[0] - go[0] * from, m[1] - go[1] * from], z, side(go), way, [l / 2, r], deep - from, x.through, round, hole);
-      if (x.through) socket(id, e, z, side([-go[0], -go[1]]), way, [l / 2, r], deep, true, round, hole);
+      if (x.through) socket(id, e, z, side([-go[0], -go[1]]), way, [l / 2, r], deep, true, under(round), hole);
       if (x.round !== true || !small(r, l / 2 - r)) continue;
       put(hole, [m[0] - go[0] * from, m[1] - go[1] * from], z, side(go), way);
       if (x.through) put(hole, e, z, side([-go[0], -go[1]]), way);
@@ -456,6 +456,8 @@ class Body {
     const role: Role =
       lean > 0.9999 ? (Math.abs(h[2]) <= level || Math.abs(h[2] - p.size[2]) <= level ? 'face' : 'cut')
       : lean > 0.01 ? 'bevel'
+      // 579차: 각재는 길이를 따라간 네 면이 모두 넓은 면이고, 옆면은 두 끝이다
+      : p.bar && this.sidelong(n) && !this.inward([h[0], h[1]]) ? 'face'
       : p.rings.find((r) => r.layer === 'OUTLINE')!.parts.some(({ a, b, round }) => (round ? Math.abs(gap(round.c, [h[0], h[1]]) - round.r) : off([h[0], h[1]], a, b)) <= level) ? 'edge'
       : 'cut';
     const mouths = this.mouths().filter((m) => dot(m.n, n) > 0.999 && Math.abs(dot(n, m.p) - dot(n, c)) <= 2 * level);
@@ -485,6 +487,10 @@ class Body {
     return { e, soup: new Soup(Float64Array.from(s)), mouths, role, dug: role === 'cut' || (role === 'edge' && this.inward([h[0], h[1]])) };
   }
 
+  /** 579차: 부재의 길이를 따라간 옆면인가(끝이 아니라) */
+  private sidelong(n: V3): boolean {
+    return Math.abs(dot(n, this.p.pose.u)) < 0.5;
+  }
   /** 576차: 옆면의 가운데가 윤곽의 볼록한 테두리보다 안에 있나 */
   private inward(c: P2): boolean {
     const { hull = (this.hull = hullOf(walk(this.p.rings.find((r) => r.layer === 'OUTLINE')!))) } = this;
@@ -675,6 +681,8 @@ function boxed({ pads, pts }: Seat): { e: [V3, V3]; lo: P2; size: P2 } {
 /** 575차: 자리(네 모퉁이)가 놓인 곧은 변에 칠한 재질. 변을 따라 겹친 데가 있는 것만. near: 자리가 그 변에서 떨어질 수 있는 거리 */
 function painted(x: Body, corners: readonly V3[], near: number, names: readonly string[]): string[] {
   const { p, level } = x;
+  // 579차: 엣지 테이프는 판의 변에만 붙인다
+  if (p.bar) return [];
   const at = corners.map((q) => x.local(q));
   const { parts } = p.rings.find((r) => r.layer === 'OUTLINE')!;
   const out = new Set<string>();

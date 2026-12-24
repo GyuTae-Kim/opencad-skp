@@ -18,6 +18,8 @@ import { THEME_CHOICES } from '../src/app/theme';
 import { KeyPick } from '../src/app/keypick';
 import type { KeyboardSnapOptions, Viewer3d } from 'opencad-viewer3d';
 import type { KeySnapMessageFn, KeySnapMessageKey } from 'opencad-viewer3d/keysnap';
+/** 579차: 「단면」이 부재(각재)를 가로로 자른 모양인 열쇠들 — 단면 평면(Section plane)의 낱말 규칙에서 이것만 뺀다 */
+const BAR_SECTION = /^(?:단면 폭|단면 두께|단면 \{0\} × \{1\} \{2\}|\{0\}개 · 단면 \{1\}|단면과 재질이 같은 각재끼리 .*|판이 아닌 것 가운데 단면이 네모이고 곧은 막대는 .*)$/;
 
 let dispose: (() => void) | undefined;
 afterEach(() => { dispose?.(); vi.unstubAllGlobals(); });
@@ -390,7 +392,9 @@ describe('language URLs and UI presentation', () => {
       // 무늬=텍스처(SketchUp 공식: Texture·Textur·テクスチャ, zh 纹理) — Pattern·Muster·柄·图案은 다른 개념
       [/무늬/, 'en', /textur/i, /pattern/i], [/무늬/, 'de', /[Tt]extur/, /Muster/], [/무늬/, 'ja', /テクスチャ/, /パターン|柄|模様/], [/무늬/, 'zh-CN', /纹理/, /图案/],
       // 단면=Section(SketchUp Section Plane·Schnittebene·断面平面) — Cross section·Querschnitt·Abschnitt(단락)·截面과 섞지 않는다, 단면(斷面)≠단면(單面)
-      [/단면/, 'en', null, /Cross|Single-sided/i], [/단면/, 'de', null, /Querschnitt|Abschnitt|Einseitig/], [/단면/, 'zh-CN', null, /截面|部分|分区/],
+      [/단면/, 'en', null, /Cross|Single-sided/i, BAR_SECTION], [/단면/, 'de', null, /Querschnitt|Abschnitt|Einseitig/, BAR_SECTION], [/단면/, 'zh-CN', null, /截面|部分|分区/, BAR_SECTION],
+      // 579차: 부재의 단면은 거꾸로 — 단면 평면의 낱말(Schnitt·剖面)과 섞지 않는다
+      [BAR_SECTION, 'en', /section/i, /plane/i], [BAR_SECTION, 'de', /Querschnitt/, /Schnitt/], [BAR_SECTION, 'ja', /断面/, /断面平面/], [BAR_SECTION, 'zh-CN', /截面/, /剖/],
       // 숨긴 형상=Hidden Geometry(Ausgeblendete Geometrie·非表示のジオメトリ) — features·Funktionen·特征 아님
       [/숨긴 형상/, 'en', /geometry/i, /feature|shape/i], [/숨긴 형상/, 'de', /Geometrie/, /Funktion|Form\b/], [/숨긴 형상/, 'zh-CN', /几何体/, /特征/],
       // 고름(고른 것)→고름(膿), 쪽(side)→쪽(page), 그물(mesh)→net·grid, 구간(range)→section, 합성(만든 시험 장면)→복합, 상자(box)→칸·네모
@@ -500,7 +504,8 @@ describe('language URLs and UI presentation', () => {
       [/안내점|보조점/, [/guide/i, /hilfspunkt/i, /ガイド点/, /参考点/], [/auxiliary/i, null, /補助/, /辅助/]],
       [/문자(?!열)/, [/text/i, /text/i, /テキスト/, /文字/], [/character/i, /Zeichen/, /文字/, /文本/]],
       [/지시선/, [/leader/i, /Führungslinie/, /引出線/, /引线/]],
-      [/단면/, [/section/i, /schnitt/i, /断面/, /剖/]],
+      // 뺀 것: 각재의 단면(부재를 가로로 자른 모양) — 위 50차 규칙이 따로 본다
+      [/단면/, [/section/i, /schnitt/i, /断面/, /剖/], [], BAR_SECTION],
       [/그림자/, [/shadow/i, /schatten/i, /影/, /阴影/]],
       [/무늬/, [/textur/i, /textur/i, /テクスチャ/, /纹理/]],
       [/인스턴스/, [/instance/i, /instanz/i, /インスタンス/, /实例/], [null, /Exemplar/, null, null]],

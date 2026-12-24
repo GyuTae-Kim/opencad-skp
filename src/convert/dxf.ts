@@ -59,8 +59,8 @@ const SHAPED = { vee: ['SLOTVEE', 'VEE'], dove: ['SLOTDOVETAIL', 'DOVETAIL'], te
 export const carveLayer = (kind: 'tip' | 'sink' | keyof typeof SHAPED, deep: number, more: number, back: boolean, unit: 'mm' | 'in'): string =>
   `${back ? 'BACK' : ''}${kind === 'tip' ? `DRILL_${depthName(deep, unit)}_TIP_${depthName(more, unit)}` : kind === 'sink' ? `SINK_${depthName(deep, unit)}_A${Math.round(more)}` : `${SHAPED[kind][1]}_${depthName(deep, unit)}_${kind === 'vee' ? `A${Math.round(more)}` : `W${depthName(more, unit)}`}`}`;
 
-/** 566차: 옆면 홈의 도면층: 앞면에서 홈까지와 홈의 폭(파일 단위). 567차: 두 끝이 둥근 것과 한쪽 끝만 둥근 것(569차), 바닥이 둥근 것(570차)은 위에서 본 네모가 같으므로 이름으로 가른다 */
-export const slotLayer = (deep: number, tall: number, unit: 'mm' | 'in', round?: true | 'end' | 'floor', form?: keyof typeof SHAPED): string => `${form ? SHAPED[form][0] : round === 'floor' ? 'ROUNDBOTTOM' : round === 'end' ? 'HALFROUND' : round ? 'OBLONG' : 'SLOT'}_${depthName(deep, unit)}_W${depthName(tall, unit)}`;
+/** 566차: 옆면 홈의 도면층: 앞면에서 홈까지와 홈의 폭(파일 단위). 567차: 두 끝이 둥근 것과 한쪽 끝만 둥근 것(569차), 바닥이 둥근 것(570차)은 위에서 본 네모가 같으므로 이름으로 가른다. 579차: 모퉁이가 둥근 것은 끝에 그 반지름을(몇 개만 둥글면 그 수도) */
+export const slotLayer = (deep: number, tall: number, unit: 'mm' | 'in', round?: true | 'end' | 'floor', form?: keyof typeof SHAPED, corner?: { r: number; some?: number } | null): string => `${form ? SHAPED[form][0] : round === 'floor' ? 'ROUNDBOTTOM' : round === 'end' ? 'HALFROUND' : round ? 'OBLONG' : 'SLOT'}_${depthName(deep, unit)}_W${depthName(tall, unit)}${corner ? `_R${depthName(corner.r, unit)}${corner.some ? `X${corner.some}` : ''}` : ''}`;
 
 /** 도면층 이름의 깊이(POCKET_8, BACK_12.7, SLOT_6_W4의 6) */
 const deepOf = (name: string): number => Number(name.split('_')[1]) || 0;
