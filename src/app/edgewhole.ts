@@ -10,7 +10,7 @@
  */
 import type { Seg } from '../convert/dxf';
 import { lotMark } from './neststore';
-import { facings, seatsOf } from './platetext';
+import { alikeKinds, facings, seatsOf } from './platetext';
 import type { PlateJoin, PlateList, PlateLoop, PlateRim, PlateRimSpan, PlateRow, PlateTouch, PlateVersus, VersusItem } from './protocol';
 
 /** 이보다 짧은 빈틈은 글에서도 끝까지로 적는다(platetext.ts rimSaid) */
@@ -132,22 +132,24 @@ export function wholeList(list: PlateList, shapes: readonly (readonly PlateLoop[
 /** 앞 판과 견준 줄. old: 정한 변을 입힌 앞 판의 부품(지금 판에서 본 쪽으로) */
 export type WholeItem = VersusItem & { old?: PlateRow };
 /** 지금 판에서 정한 변 가운데 앞 판의 같은 변(재질과 쪽이 같고 길이가 가장 가까운 것)을 찾아 함께 넓힌다 */
-function follow(rims: readonly PlateRim[], old: PlateRow, now: readonly SomeEdge[], edging: ReadonlySet<string>, on: (key: string) => boolean, laid: boolean): PlateRow {
+function follow(rims: readonly PlateRim[], old: PlateRow, now: readonly SomeEdge[], edging: ReadonlySet<string>, on: (key: string) => boolean, laid: boolean, grown: readonly number[] = []): PlateRow {
   const some = someEdges(rims, old.size, edging);
   const own = some.filter((x) => on(x.key));
   const more = now.flatMap((x) => {
-    const like = some.filter((y) => y.mat === x.mat && (laid ? y.seg === x.seg : y.side === x.side));
+    // 584차: 크기가 바뀐 판에서 같은 변의 길이는 그대로거나 판이 바뀐 만큼 다르다. 따낸 데로 한쪽이 여러 변으로 나뉜 판에서 그 가운데 다른 변을 넓히지 않게
+    const like = some.filter((y) => y.mat === x.mat && (laid ? y.seg === x.seg : y.side === x.side && grown.some((d) => Math.abs(Math.abs(y.edge - x.edge) - d) < GAP)));
     return like.length ? [like.reduce((m, y) => (Math.abs(y.edge - x.edge) < Math.abs(m.edge - x.edge) ? y : m))] : [];
   });
   // 지금 판에서 정한 것이 먼저다
   return whole({ ...old, rims: [...rims] }, new Map([...taking(own), ...more.map((x): [number, SomeEdge] => [x.seg, x])]));
 }
 /** 크기나 윤곽이 달라 포개지 못한 짝: 앞 판을 뒤집거나 돌려 읽는 쪽마다 넓혀 보고, 지금 판과 칠한 변이 가장 덜 다른 쪽으로 */
-function read(a: PlateRow, raw: PlateRow, b: PlateRow, now: readonly SomeEdge[], edging: ReadonlySet<string>, on: (key: string) => boolean): PlateRow {
+function read(a: PlateRow, raw: PlateRow, b: PlateRow, now: readonly SomeEdge[], edging: ReadonlySet<string>, on: (key: string) => boolean, ways?: readonly number[]): PlateRow {
   const has = seatsOf(b.rims ?? []);
+  const grown = [0, ...[0, 1].flatMap((i) => [0, 1].map((j) => Math.abs(a.size[i]! - raw.size[j]!)))];
   let best: { row: PlateRow; off: number } | null = null;
-  for (const rims of facings(a, raw)) {
-    const row = follow(rims, a, now, edging, on, false);
+  for (const rims of facings(a, raw, ways)) {
+    const row = follow(rims, a, now, edging, on, false, grown);
     const own = seatsOf(row.rims!);
     const off = [...own].filter((x) => !has.has(x)).length + [...has].filter((x) => !own.has(x)).length;
     if (!best || off < best.off) best = { row, off };
@@ -169,11 +171,6 @@ function alikeMats(a: PlateRow, b: PlateRow): boolean {
   const [p, q] = [a, b].map((r) => new Set([...(r.rims ?? []).map((x) => x.mat), ...r.edges])) as [Set<string>, Set<string>];
   return p.size === q.size && [...p].every((m) => q.has(m));
 }
-/** 크기만 빼면 칠한 꼴이 같은가: 재질과 쪽마다 끝까지인지, 두께의 일부인지 */
-function alikeKinds(a: PlateRow, b: PlateRow): boolean {
-  const [p, q] = [a, b].map((r) => (r.rims ?? []).flatMap((x) => x.spans.map((s) => `${x.mat}|${s.side}|${s.edge - s.len < GAP}|${!!s.thin}`))) as [string[], string[]];
-  return p.length === q.length && p.every((s) => { const i = q.indexOf(s); if (i >= 0) q.splice(i, 1); return i >= 0; });
-}
 /** 견준 것에 입힌다. 달라진 줄이 없으면 받은 것 그대로. from: 입힌 뒤의 줄마다 받은 것의 몇째였나. rows: 모형 그대로의 지금 부품, wide: 입힌 것 */
 export function wholeVersus(v: PlateVersus, rows: readonly PlateRow[], wide: readonly PlateRow[], edging: ReadonlySet<string>, on: (key: string) => boolean): { v: PlateVersus; from: readonly number[]; any: boolean } {
   let any = false;
@@ -187,15 +184,17 @@ export function wholeVersus(v: PlateVersus, rows: readonly PlateRow[], wide: rea
     any = true;
     const flat = !x.diff?.size && !x.diff?.thick && !x.diff?.form;
     // 옆면 재질까지 포개진 짝은 앞 판의 것이 지금 판의 것과 같다
-    const old = x.rims ? follow(x.rims, a, now, edging, on, true) : flat && x.spots && !x.diff?.edges ? { ...a, rims: b.rims, edges: b.edges } : read(a, raw, b, now, edging, on);
+    const old = x.rims ? follow(x.rims, a, now, edging, on, true) : flat && x.spots && !x.diff?.edges ? { ...a, rims: b.rims, edges: b.edges } : read(a, raw, b, now, edging, on, x.ways);
     // 어느 쪽으로 읽었는지까지 정한 것이다(글에서 다시 뒤집어 보지 않게)
-    const out: WholeItem = { ...x, old, rims: old.rims ?? [] };
+    const out: WholeItem = { ...x, old, rims: old.rims ?? [], ...(x.ways ? { ways: [0] } : {}) };
     if (!flat && !x.rims) {
       // 포개 보지 못한 짝은 옆면 재질의 이름과 칠한 꼴만 견준 것이다(convert/versus.ts): 입힌 것으로 다시 본다
       const { edges, ...diff } = x.diff!;
-      return { ...out, diff: !alikeMats(old, b) || (edges && !alikeKinds(old, b)) ? { ...diff, edges: true } : diff };
+      return { ...out, diff: !alikeMats(old, b) || (edges && !alikeKinds(old.rims, b.rims)) ? { ...diff, edges: true } : diff };
     }
     if (!x.diff?.edges || !x.rims || !sameRims(old.rims!, b.rims ?? [])) return out;
+    // 584차: 받은 것부터 변과 길이가 같았으면 두께의 어느 쪽을 칠했는지가 다른 것이다. 그런 변이 남아 있으면 그대로 다르다
+    if (sameRims(x.rims, raw.rims ?? []) && b.rims?.some((r) => r.spans.some((s) => s.thin))) return out;
     // 홈의 벽처럼 변이 아닌 데의 재질이 다르면 그대로 다르다
     const hid = (m: string, r: PlateRow): boolean => !!r.rims?.some((y) => y.mat === m);
     const [e0, e1] = x.edges ?? [[], []];

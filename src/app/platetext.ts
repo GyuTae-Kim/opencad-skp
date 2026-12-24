@@ -302,11 +302,12 @@ export function rimTexts(r: Pick<PlateRow, 'rims' | 'mats'>, edging: ReadonlySet
 export const seatsOf = (l: readonly PlateRim[]): Set<string> => new Set(l.flatMap((r) => r.spans.map((s) => `${r.mat}|${s.side}`)));
 /**
  * 크기가 달라 포개지 못한 두 판: 어느 쪽을 왼쪽·위쪽으로 놓았는지는 저마다라, 앞 판을 뒤집거나 돌려 지금 판과 변이 가장 많이 맞는 쪽으로 읽는다.
- * 긴 쪽이 바뀌었을 수 있는 짝(정사각이거나 앞 판의 길이가 지금 폭으로 남은 것)은 90° 돌린 쪽도 본다
+ * 584차: 구멍·홈과 따낸 데로 정해진 쪽(ways)이 있으면 그 가운데서만 고른다. 칠한 쪽만 보면 엣지를 맞은편 변으로 옮긴 것이 뒤집힌 판으로 읽혀 아무 말이 없다.
+ * 없으면(둥근 판, 윤곽이 크게 달라진 것) 모두 보고, 긴 쪽이 바뀌었을 수 있는 짝(정사각이거나 앞 판의 길이가 지금 폭으로 남은 것)은 90° 돌린 쪽도 본다
  */
-const facing = (a: PlateRow, b: PlateRow): PlateRim[] => facings(a, b)[0]!;
+const facing = (a: PlateRow, b: PlateRow, ways?: readonly number[]): PlateRim[] => facings(a, b, ways)[0]!;
 /** 볼 수 있는 쪽 모두. 많이 맞는 것부터 */
-export function facings(a: PlateRow, b: PlateRow): PlateRim[][] {
+export function facings(a: PlateRow, b: PlateRow, ways?: readonly number[]): PlateRim[][] {
   const [was, has] = [a.rims ?? [], seatsOf(b.rims ?? [])];
   const near = (x: number, y: number): boolean => Math.abs(x - y) < 0.15;
   const cross = [a, b].some((r) => near(r.size[0], r.size[1])) || near(a.size[0], b.size[1]) || near(a.size[1], b.size[0]);
@@ -316,18 +317,28 @@ export function facings(a: PlateRow, b: PlateRow): PlateRim[][] {
     return (s < 2 ? (k & 1 ? 1 - s : s) : k & 2 ? 5 - s : s) as PlateRimSpan['side'];
   };
   const fit = (k: number): number => was.reduce((v, r) => v + r.spans.filter((s) => has.has(`${r.mat}|${turn(s, k)}`)).length, 0);
-  const all = (cross ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3]).map((k) => ({ k, fit: fit(k) })).sort((x, y) => y.fit - x.fit);
+  const all = (ways ?? (cross ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3])).map((k) => ({ k, fit: fit(k) })).sort((x, y) => y.fit - x.fit);
   return all.map(({ k }) => was.map((r) => ({ ...r, spans: r.spans.map((s) => ({ ...s, side: turn(s, k) })) })));
 }
-/** 574차: 크기만 다른 두 판에서 칠한 변이 다른가(길이는 크기를 따라 달라지므로 보지 않는다) */
-export function rimsMoved(a: PlateRow, b: PlateRow): boolean {
-  const [was, now] = [seatsOf(facing(a, b)), seatsOf(b.rims ?? [])];
+/** 583차: 크기만 빼면 칠한 꼴이 같은가: 재질과 쪽마다 끝까지인지, 두께의 일부인지 */
+export function alikeKinds(a: readonly PlateRim[] = [], b: readonly PlateRim[] = []): boolean {
+  const [p, q] = [a, b].map((l) => l.flatMap((x) => x.spans.map((s) => `${x.mat}|${s.side}|${s.edge - s.len < 0.15}|${!!s.thin}`))) as [string[], string[]];
+  return p.length === q.length && p.every((s) => { const i = q.indexOf(s); if (i >= 0) q.splice(i, 1); return i >= 0; });
+}
+/**
+ * 574차: 크기만 다른 두 판에서 칠한 변이 다른가(길이는 크기를 따라 달라지므로 보지 않는다).
+ * each(584차): 윤곽의 꼴이 같고 놓인 쪽을 안다 — 따낸 데로 나뉜 변마다, 끝까지 칠했는지와 일부만 칠했는지까지 본다
+ */
+export function rimsMoved(a: PlateRow, b: PlateRow, ways?: readonly number[], each = false): boolean {
+  const old = facing(a, b, ways);
+  if (each) return !alikeKinds(old, b.rims);
+  const [was, now] = [seatsOf(old), seatsOf(b.rims ?? [])];
   return was.size !== now.size || [...was].some((x) => !now.has(x));
 }
 /** 574차: 두 판에서 달라진 옆면 재질마다 앞 판의 변 → 지금 변. laid: 앞 판의 것을 지금 판의 쪽으로 옮긴 것 */
-export function rimChanges(a: PlateRow, b: PlateRow, laid: readonly PlateRim[] | undefined, edging: ReadonlySet<string>, n: Num, unit: string): Mixed[] {
+export function rimChanges(a: PlateRow, b: PlateRow, laid: readonly PlateRim[] | undefined, edging: ReadonlySet<string>, n: Num, unit: string, ways?: readonly number[]): Mixed[] {
   const now = b.rims ?? [];
-  const was = laid ?? facing(a, b);
+  const was = laid ?? facing(a, b, ways);
   const said = (l: readonly PlateRim[], mat: string): Mixed => {
     const x = l.find((r) => r.mat === mat);
     return x ? [put(rimSaid(x, n)), ` ${unit}`] : app('없음');

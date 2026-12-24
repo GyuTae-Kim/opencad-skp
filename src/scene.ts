@@ -1393,6 +1393,8 @@ export interface BuildOptions {
   onProgress?: (fraction: number) => void;
   /** 558차: 나무 노드마다 그 인스턴스의 배치 행렬(윗단계 기준)을 나무 정보에 낸다(기본 false — GLB 내보내기만 쓴다) */
   placements?: boolean;
+  /** 584차: 그물과 모서리의 좌표를 64비트로 낸다(기본 false — 부품과 윤곽을 재는 워커만 쓴다). 32비트로는 원점에서 40 m 떨어지면 0.003 mm씩 어긋나 한 줄이던 점이 꺾인다 */
+  fine?: boolean;
   /**
    * 펼치기에서 마지막 배치까지 놓은 정의의 정점·면·모서리 표(면 무늬 투영 포함)를 비운다 — 부르는 쪽이 모형을 다시 쓰지 않을 때
    * (skpToScene). 큰 모형에서 장면 배열이 쌓이는 동안 중간 모형 몫(수백 MB)을 놓는다. 기본 false(모형을 그대로 둔다)
@@ -1851,6 +1853,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     if (!(Math.max(Math.abs(X), Math.abs(Y), Math.abs(Z)) > originLimit)) return null;
     return { key: `@${Math.round(X / cellSize)},${Math.round(Y / cellSize)},${Math.round(Z / cellSize)}`, origin: [Math.round(X), Math.round(Y), Math.round(Z)] };
   };
+  const newPos = (): F32 => (opts.fine ? (new F64() as unknown as F32) : new F32());
   const buckets = new Map<string, Bucket>();
   const lineBuckets = new Map<string, LineBucket>();
   let serials = 0;
@@ -2080,7 +2083,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
           cls,
           layer,
           mat,
-          pos: new F32(),
+          pos: newPos(),
           idx: new U32(),
           faces: 0,
           area: 0,
@@ -2101,7 +2104,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
     const key = (cls === 0 ? `${slot}|${layer}` : `${slot}|${cls === 1 ? 's' : `x${cls}`}|${layer}`) + (far ? far.key : '');
     let lb = lineBuckets.get(key);
     if (!lb) {
-      lineBuckets.set(key, (lb = { serial: serials++, slot, cls, layer, pos: new F32(), origin: far ? far.origin : null, curves: null }));
+      lineBuckets.set(key, (lb = { serial: serials++, slot, cls, layer, pos: newPos(), origin: far ? far.origin : null, curves: null }));
       if (edgeColoring && cls === 0) lb.colors = new F32();
     }
     return lb;
@@ -2841,7 +2844,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
             cls: 2,
             layer,
             mat,
-            pos: new F32(),
+            pos: newPos(),
             idx: new U32(),
             faces: 0,
             area: 0,
@@ -2866,7 +2869,7 @@ export function buildSceneParts(model: SkpModel, materials: Map<string, SkpMater
       const key = `${layer}${far ? far.key : ''}`;
       let lb = revealLines.get(key);
       if (!lb) {
-        revealLines.set(key, (lb = { serial: serials++, slot: REVEAL_SLOT, cls: 2, layer, pos: new F32(), origin: far ? far.origin : null, curves: null }));
+        revealLines.set(key, (lb = { serial: serials++, slot: REVEAL_SLOT, cls: 2, layer, pos: newPos(), origin: far ? far.origin : null, curves: null }));
         if (edgeColoring) lb.colors = new F32();
       }
       appendLines(lb, l, m, node, ents, placement, inhMat);

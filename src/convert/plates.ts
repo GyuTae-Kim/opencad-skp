@@ -40,7 +40,7 @@ import { carveLayer, depthName, type DxfLoop, type DxfText, type P2, slotLayer }
 import { areaOf, cached, dot, edgeKey, Faces, fileUnit, type Fit, fitCurve, type Frame, frameOf, gap, guessRounds, linesOf, type Lines, type Net, netOf, off, type Part, push, reachOf, type Ring, rings, rotate, roundOf, segsOf, type Tols, traced, Weld, without } from './outline';
 import { BAR_LABEL, LOOSE, layPlates, plateNames } from './platelay';
 import { added, linked, met, unread } from './meets';
-import { pieces, runTree, type V3 } from './remesh';
+import { pieces, runTree, stepOf, type V3 } from './remesh';
 import { convex, type Flap, uncovered } from './seen';
 import { ends, type HoleRims, type Rim, rimRows, rimsOf, type Strip } from './rims';
 import { cavities } from './shells';
@@ -378,7 +378,9 @@ class Board {
 
   private lump(node: number, net: Net, list: readonly number[], sign: ReadonlyMap<number, number>, voids: readonly Cavity[]): Plate | PlateWhy {
     const { faces } = this;
-    const size = [...list].sort((a, b) => faces.area[b]! - faces.area[a]!);
+    // 584차: 셈의 끝자리만 다른 넓이와 두께는 비긴 것으로 보고 앞의 것을 둔다(정사각 각재를 놓인 자리마다 다른 면에서 읽지 않게)
+    const tie = 1 + 1e-6;
+    const size = [...list].sort((a, b) => (faces.area[b]! > faces.area[a]! * tie ? 1 : faces.area[a]! > faces.area[b]! * tie ? -1 : 0));
     const ways: V3[] = [];
     let why: PlateWhy | null = null;
     const read: Plate[] = [];
@@ -400,7 +402,7 @@ class Board {
       if (typeof r === 'string') why ??= r;
       else read.push(r);
     }
-    const best = read.reduce<Plate | null>((m, r) => (!m || r.size[2] < m.size[2] ? r : m), null);
+    const best = read.reduce<Plate | null>((m, r) => (!m || r.size[2] * tie < m.size[2] ? r : m), null);
     const same = SAME_MM / this.mm;
     // 가장 넓은 면 쪽으로는 판이 아니고 옆에서 봐야만 고른 것(쐐기·앵글): 넓은 쪽에서 본 까닭을 말한다. 579차: 각재면 좁은 면에서 읽은 것도 쓴다(끝을 가파르게 자른 가새)
     if (!best || (why && best.size[2] > best.size[1] && !barLike(best, this.mm))) return why ?? 'open';
@@ -690,14 +692,17 @@ class Board {
     const outline = first.find((r) => r.layer === 'OUTLINE')!.parts;
     const height = (p: V3): number => high(p) - lo;
     const sheet = sheetsOf(faces, net, sign, this.tols.flatTol);
-    const ask = { wall, inner, veil, sign, outline, up: frame.n, flat: (p: V3): P2 => place(frame.flat(p)), high: height, level, mm, sheet };
+    const onEdge = partAt(outline, level);
+    // 584차: 비스듬한 바깥 옆면. 거기로 트인 홈은 그 끝에서 비스듬히 잘린 것이다. 위가 덮인 것은 옆면에서 판 V홈의 벽이다
+    const slants = [a, b].flatMap((s) => s.bevel.filter((f) => !s.bits.has(f)));
+    const skirt = slants.length ? this.skirting(net, new Set(slants), z, (p) => onEdge(place(p)), flat3, level) : new Map<number, number>();
+    const ask = { wall, inner, veil, sign, skirt, outline, up: frame.n, flat: (p: V3): P2 => place(frame.flat(p)), high: height, level, mm, sheet };
     const { bores, slots, used } = inner.length || veil.size ? boresOf(faces, net, ask, this.tols) : { bores: [], slots: [], used: new Set<number>() };
     // 573차: 넓은 면에서 판 T홈과 주먹장 홈(겉면에 가려진 벽에서 시작한다)
     const known = new Set<number>();
     const caps = new Set<number>();
     const trenches: Trench[] = [];
     const visited = new Set<number>();
-    const onEdge = partAt(outline, level);
     const carving: CarveAsk = {
       skin: new Map([...a.face.map((f): [number, 1 | -1] => [f, 1]), ...b.face.map((f): [number, 1 | -1] => [f, -1])]),
       wall: new Set(wall),
@@ -706,7 +711,8 @@ class Board {
       flat: flat3,
       high: (i) => z(i) - lo,
       thick: T,
-      outer: (i, j) => onEdge(place(half(flat3(i), flat3(j)))) >= 0,
+      outer: (i, j) => onEdge(place(half(flat3(i), flat3(j)))),
+      skirt,
       taken: (f) => used.has(f),
       near: level,
       mm,
@@ -750,6 +756,7 @@ class Board {
     };
     const loose = [...a.bevel, ...b.bevel, ...floors.filter((f) => curvy.has(f) && bent(f))].filter((f) => !read(f));
     const edge = loose.length ? this.edging(net, loose, all, flat3, z, tilt, level) : new Set<number>();
+    for (const f of loose) if (skirt.has(f)) edge.add(f);
     /** 모르는 구멍이 홈에 드러난 것(가려진 데가 있다)과, 넓은 면에서 비스듬히 깎은 것 */
     const [stray, bowed] = [new Set<number>(), new Set<number>()];
     for (const seed of loose) {
@@ -771,8 +778,20 @@ class Board {
       for (const f of end) caps.add(f);
     }
     dig(slanted.filter((f) => !known.has(f)));
+    // 584차: 비스듬한 끝까지 간 V홈의 벽은 그 끝의 면과 이어져 있어 바깥 옆면으로 묶였다
+    if (skirt.size) dig([...edge].filter((f) => !skirt.has(f)));
+    for (const f of edge) if (known.has(f)) edge.delete(f);
+    /**
+     * 584차: 비스듬한 바깥 옆면 너머로만 보이는 면 — 연귀로 자른 끝까지 간 옆면 홈의 아래쪽 벽은 위에서 끝이 조금 보인다. 넓은 면에서 판 홈이 아니다
+     * (전에는 그 조각을 옆면 홈의 벽까지 깊은 홈으로 적고 DXF에도 넣었다)
+     */
+    const peek = new Set<number>();
+    for (const s of skirt.size ? [a, b] : []) {
+      const lids = s.bevel.filter((f) => skirt.has(f));
+      for (const f of [...s.floor, ...s.bevel, ...s.lean]) if (!known.has(f) && !skirt.has(f) && s.bits.get(f)?.length && s.bits.get(f)!.every((l) => l.every((p) => lids.some((g) => Math.abs(highAt(g, p) - (lo + hi) / 2) <= T / 2 + level)))) peek.add(f);
+    }
     /** 홈의 바닥에 드러난 구멍의 면 */
-    const cave = (f: number): boolean => used.has(f) || stray.has(f);
+    const cave = (f: number): boolean => used.has(f) || stray.has(f) || peek.has(f);
     // 홈: 깊이마다. 바닥 안의 구멍 가운데 더 깊이 내려가는 것은 그 구멍의 고리가 따로 있으므로 뺀다
     const unit = fileUnit(mm);
     const pockets: { ring: Ring; z: number; up: 1 | -1; cone?: number; own?: true }[] = [];
@@ -800,10 +819,10 @@ class Board {
         flats.push(r);
       }
       let made = by.map(({ d }, k) => ({ d, r: flats[k]! }));
-      const dug = [...s.floor, ...s.bevel, ...s.lean].filter(cave);
+      const dug = [...s.floor, ...s.bevel, ...s.lean].filter((f) => cave(f) && !peek.has(f));
       if (dug.length || s.chips.length) {
         const bits = dug.flatMap((f) => (s.bits.get(f) ?? flaps([f]).map((x) => x.p)).map((p) => ({ p, own: used.has(f), d: p.reduce((m, v) => Math.max(m, over ? hi - highAt(f, v) : highAt(f, v) - lo), 0) })));
-        const other = [...s.floor.filter((f) => bowed.has(f) || caps.has(f)), ...s.bevel].filter((f) => !cave(f));
+        const other = [...s.floor.filter((f) => bowed.has(f) || caps.has(f)), ...s.bevel].filter((f) => !cave(f)).concat([...s.floor, ...s.bevel, ...s.lean].filter((f) => peek.has(f)));
         const face = this.flatten(net, s.face, flat3, tol);
         const slant = other.length ? this.flatten(net, other, flat3, tol, s) : null;
         /** 바닥마다 구멍의 면과 맞닿은 변 */
@@ -894,7 +913,7 @@ class Board {
       }
     }
     /** 그쪽에서 깎을 넓이 */
-    const dugOut = (s: Skin): number => [...s.floor, ...s.bevel.filter(cave)].reduce((n, f) => n + amount(s, f), 0);
+    const dugOut = (s: Skin): number => [...s.floor, ...s.bevel.filter(cave)].filter((f) => !peek.has(f)).reduce((n, f) => n + amount(s, f), 0);
     const { c, spin } = weigh(turned.slice(0, outer.length));
     const local = (p: V3): V3 => [...place(frame.flat(p)), height(p)];
     const at0 = local(frame.o);
@@ -1040,6 +1059,35 @@ class Board {
     if (bits.some(over)) return true;
     const r = bits.length ? this.flatten(net, [], () => [0, 0], this.tols.tol, undefined, bits) : null;
     return !!r && r.loops.some((l) => over(l.map(r.q)));
+  }
+
+  /** 584차: 비스듬한 면 가운데, 넓은 면에 나란한 변이 바깥 윤곽에 놓였거나 나란한 변으로 그런 면에 이어진 것(모깎기의 토막들)과 그 토막의 번호 */
+  private skirting(net: Net, bevel: ReadonlySet<number>, z: (i: number) => number, on: (p: P2) => number, flat3: (i: number) => P2, level: number): Map<number, number> {
+    const out = new Map<number, number>();
+    const flat = (i: number, j: number): boolean => Math.abs(z(i) - z(j)) <= level && gap(flat3(i), flat3(j)) > 4 * Math.abs(z(i) - z(j)) + level;
+    for (const f of bevel)
+      eachEdge(net, f, (i, j) => {
+        if (out.has(f) || !flat(i, j)) return;
+        const part = on(half(flat3(i), flat3(j)));
+        if (part >= 0) out.set(f, part);
+      });
+    for (const [f, part] of out) eachEdge(net, f, (i, j, _key, g) => void (bevel.has(g) && !out.has(g) && flat(i, j) && out.set(g, part)));
+    if (!out.size || out.size === bevel.size) return out;
+    // 홈이 비스듬한 끝을 가로질러 둘로 나눈 것은 같은 평면의 것끼리. 평면은 판 밖의 한 점에서 내린 수선의 발로 알아본다
+    const { faces: { n, c } } = this;
+    const [first] = bevel;
+    const far = c[first!]!.map((v, k) => v + [2e3, 3e3, 5e3][k]! / this.mm) as V3;
+    const foot = (f: number): V3 => {
+      const d = dot(n[f]!, c[f]!) - dot(n[f]!, far);
+      return far.map((v, k) => v + d * n[f]![k]!) as V3;
+    };
+    const [feet, parts] = [new Weld(level), [] as number[]];
+    for (const [f, part] of out) parts[feet.id(foot(f))] = part;
+    for (const f of bevel) {
+      const like = out.has(f) ? -1 : feet.id(foot(f), false);
+      if (like >= 0) out.set(f, parts[like]!);
+    }
+    return out;
   }
 
   /** 비스듬한 면 가운데 바깥 옆면의 것: 넓은 면에 나란한 변이 바깥 윤곽에 놓인 면과, 거기서 비스듬한 면으로 이어진 면(모깎기의 토막들). 윤곽까지 뻗은 V홈은 닿은 변이 기울어 있어 들지 않는다 */
@@ -1712,7 +1760,7 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
   const mm = mmPerSceneUnit(scene.units);
   const faces = new Faces(scene);
   const own = [...pieces(scene, t, scope.parts)].filter(([item]) => item < scene.meshes.length);
-  /** 노드마다 32비트 좌표의 어림(그물의 원점에서 먼 만큼 — 네 칸). 멀리 놓인 것 하나 때문에 다른 부품의 허용치가 커지지 않게 노드마다 */
+  /** 노드마다 좌표의 어림(그물의 원점에서 먼 만큼 — 네 칸. 584차: 워커가 64비트로 읽은 장면이면 없는 것과 같다). 멀리 놓인 것 하나 때문에 다른 부품의 허용치가 커지지 않게 노드마다 */
   const noise = new Map<number, number>();
   const index = readFaceIndex(scene);
   for (const [item, list] of own) {
@@ -1727,8 +1775,9 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
       for (let i = start; i < end; k++) {
         const to = runs ? Math.min(runs[k + 1] ?? end, end) : i + 1;
         const { positions: P, indices: I } = scene.meshes[item]!;
+        const step = stepOf(P) / 4;
         let far = noise.get(node) ?? 0;
-        for (let j = 3 * i; j < 3 * to; j++) for (let c = 0; c < 3; c++) far = Math.max(far, Math.abs(P[3 * (I ? I[j]! : j) + c]!) * 2 ** -22);
+        for (let j = 3 * i; j < 3 * to; j++) for (let c = 0; c < 3; c++) far = Math.max(far, Math.abs(P[3 * (I ? I[j]! : j) + c]!) * step);
         noise.set(node, far);
         faces.add(item, i, to - i, node);
         i = to;

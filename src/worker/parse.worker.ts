@@ -62,13 +62,13 @@ function inflateWorker(): Worker | null {
  * 49차: 풀기는 풀기 워커가 맡아 이 워커의 객체 읽기와 겹친다(src/inflatepipe.ts — 풀면서 읽을 때만 띄우고 다 쓰면 끈다.
  * 그림·재질을 읽는 동안 미리 띄워 두는 것과 처음 열기 때가 같았다)
  */
-function readScene(file: Blob, rawName: string, progress: (fraction: number, stage: string) => void, placements = false): Promise<SkpFileResult> {
+function readScene(file: Blob, rawName: string, progress: (fraction: number, stage: string) => void, placements = false, fine = false): Promise<SkpFileResult> {
   const name = rawName.replace(/^.*[\\/]/, '');
   const streamMin = STREAM_MIN_BYTES;
   progress(0.01, '그림 꺼내는 중');
   const inflate = pipeInflate(inflateWorker, pumpInflate);
   // 훑기 도구(scripts/sweep/probe.ts)가 같은 선택을 쓰는지 시험이 이 줄을 견준다(tests/sweep.test.ts)
-  return skpFileToScene(file, { name, outline: true, extras: true, smooth: true, onProgress: progress, streamMin, images: { onProgress: (f) => progress(0.02 + 0.6 * f, '모형 요소 읽는 중') }, placements, inflate });
+  return skpFileToScene(file, { name, outline: true, extras: true, smooth: true, onProgress: progress, streamMin, images: { onProgress: (f) => progress(0.02 + 0.6 * f, '모형 요소 읽는 중') }, placements, fine, inflate });
 }
 
 async function open(req: ParseRequest): Promise<ParseResult> {
@@ -140,11 +140,11 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
     // 572차: 앞 판과 견주기 — 지금 판을 읽고 놓은 다음 앞 판을 읽는다
     return plates.platesVersus(req.scope!, req.name, async (which) => {
       const [file, name, from] = which === 'now' ? [req.file, req.name, 0] : ([old.file, old.name, 0.5] as const);
-      return (await readScene(await skpSource(file), name, (f, stage) => progress(from + 0.48 * f, stage), false)).scene;
+      return (await readScene(await skpSource(file), name, (f, stage) => progress(from + 0.48 * f, stage), false, true)).scene;
     });
   }
   const outline = format === 'dxf' && !plates ? await import('../convert/outlinejob') : null;
-  const read = await readScene(await skpSource(req.file), req.name, (f, stage) => progress(f * (1 - WRITE_SHARE), stage), !!glb);
+  const read = await readScene(await skpSource(req.file), req.name, (f, stage) => progress(f * (1 - WRITE_SHARE), stage), !!glb, !!(plates || outline));
   if (plates) return plates.sceneToPlates(read.scene, req.name, req.scope!);
   if (outline) return outline.sceneToOutline(read.scene, req.name, req.scope!, cut?.cutScene);
   const { scene, scope, open } = cut ? cut.cutScene(read.scene, req.scope!, req.names?.[3]) : { scene: read.scene, scope: req.scope, open: 0 };

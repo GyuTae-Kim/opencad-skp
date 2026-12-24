@@ -10,10 +10,12 @@
  * - 570차: 바닥이 둥근 홈(둥근 날로 판 것): 반원 기둥이 홈이 난 변의 맞은편인 것. 끝에서 끝까지 가면 바닥의 테두리가 없으므로 트인 끝의 모양으로 본다. 깊이는 반원의 가장 깊은 데까지다.
  *   상자 하나가 아닌 것(단이 진 홈, 모퉁이를 돌아 이어진 홈, 바닥에 구멍이 더 난 홈, 한쪽만 둥글고 두 끝이 막힌 홈)은 joins.ts가 저마다 옆면에서 판 것으로 나눈다.
  * - 573차: V홈·주먹장 홈·T홈은 단면이 끝에서 끝까지 고른 것만(sectionOf — carves.ts). 폭은 입구의 폭이고 바닥이나 속의 폭을 함께 둔다.
- * - 넣지 않은 것(한쪽으로 기운 V자 홈, 비스듬한 끝으로 트인 홈, 휜 변의 홈, 나누는 법이 여럿인 것)은 부르는 쪽이 「있다」고만 적는다: used에 그 면이 없다.
+ * - 584차: 비스듬한 끝으로 트인 홈(연귀로 자른 끝, 비스듬히 자른 판): 트인 끝의 점을 홈의 방향으로 가장 먼 데까지 옮겨 놓으면 위의 상자나 고른 단면이 되는 것(pullOf — carves.ts). 홈이 난 변은 곧게 선 옆면이어야 한다.
+ *   적는 길이는 옮기기 전의 입구가 가장 먼 데까지 간 것이다.
+ * - 넣지 않은 것(한쪽으로 기운 V자 홈, 비스듬한 면에 난 홈, 휜 변의 홈, 나누는 법이 여럿인 것)은 부르는 쪽이 「있다」고만 적는다: used에 그 면이 없다.
  */
 import { type Bore, eachEdge, partAt } from './bores';
-import { type Form, sectionOf, type Shape } from './carves';
+import { type Form, pullOf, sectionOf, type Shape, sizeOf } from './carves';
 import type { P2 } from './dxf';
 import { along, axesOf, cornersOf, facing, halfOf, joinedOf, type Mouth, type SlotAsk } from './joins';
 import { areaOf, cached, edgeKey, type Faces, type Fit, fitCurve, guessRounds, type Net, push, rings, type Tols, traced } from './outline';
@@ -62,7 +64,7 @@ const HIGH = 5;
 
 /** used: 둥근 구멍이 쓴 면. hidden: 모르는 것이 있는데 모두 바깥 옆면에 닿지 않는다(넓은 면의 홈 안에서 옆으로 파고든 자리 등) */
 export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<number>, tols: Tols): { slots: Slot[]; bores: Bore[]; used: Set<number>; hidden: boolean } {
-  const { outline, flat, level, sign } = ask;
+  const { outline, flat, level, sign, skirt } = ask;
   const pt = net.weld.p;
   const side = new Set(ask.wall);
   const covered = new Set(ask.inner);
@@ -79,21 +81,26 @@ export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<
     const body = new Set([seed]);
     const mouth: Mouth[] = [];
     let ok = true;
+    /** 비스듬한 바깥 옆면에 닿은 변이 놓인 토막들 */
+    const bent = new Set<number>();
     // 이어진 면을 끝까지 모은다(중간에 틀린 것을 알아도 — 다른 면에서 다시 모으지 않게)
     for (const f of body)
       eachEdge(net, f, (i, j, _, g) => {
         if (body.has(g)) return;
         const [p, q] = [xy(i), xy(j)];
-        const part = side.has(g) ? on([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) : -1;
+        const lean = skirt.get(g);
+        const part = lean ?? (side.has(g) ? on([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) : -1);
+        if (lean !== undefined) bent.add(lean);
         if (part >= 0) mouth.push(sign.get(f)! > 0 ? [i, j, part] : [j, i, part]);
         else if (!seen.has(g) && (side.has(g) || covered.has(g))) {
           seen.add(g);
           body.add(g);
         } else ok = false;
       });
-    const slot = ok && mouth.length ? boxOf(faces, net, [...body], mouth, ask, xy, tols) : null;
-    const tied = slot || !ok || !mouth.length ? null : joinedOf(faces, net, [...body], mouth, ask, xy, tols);
-    const shaped = slot ?? (tied || !ok ? null : carvedOf(faces, net, body, mouth, ask, xy));
+    const whole = ok && mouth.length > 0;
+    const slot = whole && !bent.size ? boxOf(faces, net, [...body], mouth, ask, xy, tols) : null;
+    const tied = slot || !whole || bent.size ? null : joinedOf(faces, net, [...body], mouth, ask, xy, tols);
+    const shaped = slot ?? (tied || !ok ? null : (leanOf(faces, net, body, mouth, bent, ask, xy, tols) ?? (bent.size ? null : carvedOf(faces, net, body, mouth, ask, xy))));
     const got = shaped ? { slots: [shaped], bores: [] } : tied;
     if (!got) {
       if (mouth.length) reaching = true;
@@ -108,15 +115,47 @@ export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<
 }
 
 /** 573차: 모은 면이 옆면의 한 토막에서 깎은, 단면이 고른 홈 하나를 이루나 */
-function carvedOf(faces: Faces, net: Net, body: ReadonlySet<number>, mouth: readonly Mouth[], { outline, high, level }: SlotAsk, xy: (i: number) => P2): Slot | null {
-  for (const part of new Set(mouth.map((m) => m[2]))) {
+function carvedOf(faces: Faces, net: Net, body: ReadonlySet<number>, mouth: readonly Mouth[], { outline, high, level }: SlotAsk, xy: (i: number) => P2, pulled?: Pulled): Slot | null {
+  for (const part of pulled ? [pulled.front] : new Set(mouth.map((m) => m[2]))) {
     const axes = axesOf(outline[part]!);
-    const got = sectionOf(faces, net, body, (v) => [...along(axes, xy(v)), high(net.weld.p[v]!)], level);
+    const got = pulled ? sectionOf(faces, net, body, pulled.at, level, sizeOf(faces, net, pulled.at)) : sectionOf(faces, net, body, (v) => [...along(axes, xy(v)), high(net.weld.p[v]!)], level);
     if (!got) continue;
     const { s, open, mid, wide, deep, form, foot, neck } = got;
     return { ...cornersOf(axes, [s[0], 0, s[1], deep], 0), lo: mid - wide / 2, hi: mid + wide / 2, part, open, through: false, form, foot, ...(neck === undefined ? {} : { neck }) };
   }
   return null;
+}
+
+/** 584차: 끝이 비스듬히 트인 홈. 홈이 난 변(front)마다 트인 끝을 곧게 늘여 보고, 상자나 고른 단면이 되면 늘이기 전의 자리를 돌려준다 */
+function leanOf(faces: Faces, net: Net, body: ReadonlySet<number>, mouth: readonly Mouth[], bent: ReadonlySet<number>, ask: SlotAsk, xy: (i: number) => P2, tols: Tols): Slot | null {
+  const { outline, high, level } = ask;
+  for (const front of new Set(mouth.map((m) => m[2]))) {
+    if (bent.has(front)) continue;
+    const axes = axesOf(outline[front]!);
+    const real = (i: number): [number, number, number] => [...along(axes, xy(i)), high(net.weld.p[i]!)];
+    const all = [...body].flatMap((f) => net.rim.get(f)!.map((v) => real(v)[0]));
+    const pull = pullOf(mouth.filter((m) => m[2] !== front), (v) => real(v)[0], (all.reduce((m, v) => Math.min(m, v)) + all.reduce((m, v) => Math.max(m, v))) / 2, level);
+    if (!pull?.size) continue;
+    const at = (v: number): [number, number, number] => {
+      const [s, d, z] = real(v);
+      return [pull.get(v) ?? s, d, z];
+    };
+    const got = boxOf(faces, net, [...body], mouth, ask, xy, tols, { front, at }) ?? carvedOf(faces, net, body, mouth, ask, xy, { front, at });
+    if (!got) continue;
+    // 트인 끝에서 입구가 어디까지 가나. 바닥은 입구와 나란히 둔다(깊이는 변에서 곧게 잰 것이다)
+    const [[a], [b], [, deep]] = [got.a, got.b, got.a1].map((p) => along(axes, p)) as [P2, P2, P2];
+    const tip = (from: number, sign: 1 | -1): number => {
+      const l = [...pull].filter(([v, to]) => Math.abs(to - from) <= level && Math.abs(real(v)[1]) <= level).map(([v]) => sign * real(v)[0]);
+      return l.length ? sign * l.reduce((m, v) => Math.max(m, v)) : from;
+    };
+    return { ...got, ...cornersOf(axes, [tip(a, -1), 0, tip(b, 1), deep], 0) };
+  }
+  return null;
+}
+/** 홈이 난 변과, 트인 끝을 늘인 자리(변을 따라간 자리 · 안으로 들어간 거리 · 높이) */
+interface Pulled {
+  front: number;
+  at: (v: number) => [number, number, number];
 }
 
 /** 569차: 상자의 둥근 쪽. 바닥(floor)에서 본 반원의 가운데(along: 그 쪽으로 간 자리, z: 높이)와 반지름, 그 쪽이 자리가 커지는 쪽인가(dir) */
@@ -169,11 +208,11 @@ function lineOf(edges: readonly Mouth[], q: (i: number) => P2): readonly number[
 }
 
 /** 모은 면이 상자 하나(569차: 또는 한 끝이 반원 기둥인 상자)를 이루나 */
-function boxOf(faces: Faces, net: Net, body: readonly number[], mouth: readonly Mouth[], ask: SlotAsk, xy: (i: number) => P2, tols: Tols): Slot | null {
+function boxOf(faces: Faces, net: Net, body: readonly number[], mouth: readonly Mouth[], ask: SlotAsk, xy: (i: number) => P2, tols: Tols, pulled?: Pulled): Slot | null {
   const { outline, high, level } = ask;
-  const axes = axesOf(outline[mouth[0]![2]]!);
+  const axes = axesOf(outline[pulled?.front ?? mouth[0]![2]]!);
   /** 변을 따라간 자리 · 안으로 들어간 거리 · 높이 */
-  const at = (i: number): [number, number, number] => [...along(axes, xy(i)), high(net.weld.p[i]!)];
+  const at = pulled?.at ?? ((i: number): [number, number, number] => [...along(axes, xy(i)), high(net.weld.p[i]!)]);
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const f of body)
     for (const v of net.rim.get(f)!)
@@ -256,6 +295,7 @@ function boxOf(faces: Faces, net: Net, body: readonly number[], mouth: readonly 
   if (end && !under && (free.length !== 2 || through)) return null;
   // 한쪽 끝이 둥글면 그 둥근 모양이 보이는 변의 홈이다. 573차: 바닥의 테두리를 잇지 못해 트인 쪽의 줄에서 둥근 모양을 찾았으면 그 쪽이 홈이 난 변이다(전에는 맞은편을 봐서 셈이 멈췄다)
   const front = end && (open[(end.floor + 2) % 4] === undefined ? end.floor : (end.floor + 2) % 4);
-  const k = front !== null && !under ? front : facing(outline, open, [s1 - s0, d1 - d0], level);
+  if (pulled && (open[0] !== pulled.front || open[2] !== undefined)) return null;
+  const k = pulled ? 0 : front !== null && !under ? front : facing(outline, open, [s1 - s0, d1 - d0], level);
   return { ...cornersOf(axes, [s0, d0, s1, d1], k), lo: z0, hi: z1, part: open[k]!, open: [open[(k + 3) % 4] !== undefined, open[(k + 1) % 4] !== undefined], through, ...(end ? { round: under ? ('floor' as const) : ('end' as const) } : {}) };
 }

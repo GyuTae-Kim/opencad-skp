@@ -115,6 +115,8 @@ export interface BoreAsk {
   mm: number;
   /** 같은 평면으로 이어진 면들(sheetsOf) */
   sheet: (f: number) => readonly number[];
+  /** 584차: 비스듬한 바깥 옆면(연귀로 자른 끝, 모깎기) → 그것이 놓인 바깥 윤곽의 토막 */
+  skirt: ReadonlyMap<number, number>;
 }
 
 /** 입구의 고리가 둥근 것이면 그 반지름과 가운데 토막의 두 끝(원이면 같은 점, 끝이 둥근 홈이면 두 반원의 가운데 — 변을 따라간 차례) */

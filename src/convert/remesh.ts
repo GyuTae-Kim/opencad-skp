@@ -11,11 +11,18 @@ import { mmPerSceneUnit } from '../app/units';
 
 export type V3 = [number, number, number];
 
-/** 같은 점으로 볼 거리: 0.0001인치와 32비트 좌표의 어림 가운데 큰 것 */
+/** 좌표 1마다의 어림: 32비트 배열이면 2^-20(열여섯 칸), 584차의 64비트 배열(SkpOptions.fine)이면 2^-49 */
+export const stepOf = (P: Float32Array): number => (P.BYTES_PER_ELEMENT > 4 ? 2 ** -49 : 2 ** -20);
+/** 584차: 그 배열과 같은 꼴(32비트, 64비트)을 만드는 것 */
+export const kindOf = (P: Float32Array): Float32ArrayConstructor => P.constructor as Float32ArrayConstructor;
+/** 같은 점으로 볼 거리: 0.0001인치와 좌표의 어림 가운데 큰 것 */
 export function snapOf(scene: Scene3d, meshes: Iterable<Mesh3d>): number {
-  let far = 0;
-  for (const m of meshes) for (const v of m.positions) far = Math.max(far, Math.abs(v));
-  return Math.max((1e-4 * 25.4) / mmPerSceneUnit(scene.units), far * 2 ** -21);
+  let noise = 0;
+  for (const { positions: P } of meshes) {
+    const step = stepOf(P) / 2;
+    for (const v of P) noise = Math.max(noise, Math.abs(v) * step);
+  }
+  return Math.max((1e-4 * 25.4) / mmPerSceneUnit(scene.units), noise);
 }
 
 /** 한 그룹(나무 노드, -1 = 모형에 바로 놓인 형상·모름)의 삼각형 — 꼭짓점 번호 셋씩 */
@@ -48,9 +55,10 @@ export class Sheet {
     return [P[k]! + this.origin[0], P[k + 1]! + this.origin[1], P[k + 2]! + this.origin[2]];
   }
 
-  /** 장면 좌표의 새 꼭짓점(적힐 32비트 값으로 맞춰 둔다 — 이어지는 그물이 같은 점을 같은 값으로 갖게) */
+  /** 장면 좌표의 새 꼭짓점(배열에 적힐 값으로 맞춰 둔다 — 이어지는 그물이 같은 점을 같은 값으로 갖게) */
   put(p: V3): number {
-    for (let c = 0; c < 3; c++) this.pos.push(Math.fround(p[c]! - this.origin[c]!));
+    const as = this.mesh.positions.BYTES_PER_ELEMENT > 4 ? Number : Math.fround;
+    for (let c = 0; c < 3; c++) this.pos.push(as(p[c]! - this.origin[c]!));
     return this.base + this.pos.length / 3 - 1;
   }
 
@@ -93,9 +101,9 @@ export function compact(m: Mesh3d, slices: readonly Pick<Slice, 'tri'>[], base =
   let n = 0;
   for (const { tri } of slices) for (let k = 0; k < tri.length; k++) map[tri[k]!] = 1;
   for (let i = 0; i < map.length; i++) map[i] = map[i] ? n++ : -1;
-  const take = (src: ArrayLike<number>, extra: readonly number[]): Float32Array => {
+  const take = (src: ArrayLike<number>, extra: readonly number[], C = Float32Array): Float32Array => {
     const st = base ? src.length / base : 3;
-    const out = new Float32Array(st * n);
+    const out = new C(st * n);
     for (let i = 0; i < map.length; i++) if (map[i]! >= 0) for (let c = 0; c < st; c++) out[st * map[i]! + c] = i < base ? src[st * i + c]! : extra[st * (i - base) + c]!;
     return out;
   };
@@ -104,7 +112,7 @@ export function compact(m: Mesh3d, slices: readonly Pick<Slice, 'tri'>[], base =
   for (const { tri } of slices) for (let k = 0; k < tri.length; k++) indices[w++] = map[tri[k]!]!;
   return {
     ...m,
-    positions: take(m.positions, more.pos),
+    positions: take(m.positions, more.pos, kindOf(m.positions)),
     indices,
     ...(m.normals ? { normals: take(m.normals, more.nrm) } : {}),
     ...(m.uvs ? { uvs: take(m.uvs, more.uv) } : {}),
