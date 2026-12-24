@@ -664,6 +664,7 @@ describe('571차 맞닿는 판과 이름표 — 실제 앱', () => {
     }
   });
   it('이름표 인쇄를 펴고 접는다. 결은 재단 배치에서 돌려도 되게 한 부품에는 적지 않는다', async () => {
+    await open(vffOf(m), '맞춤.skp');
     a.plates();
     await until(() => !!view(), '조각을 받는 중');
     await found();
