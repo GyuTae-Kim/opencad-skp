@@ -6,6 +6,7 @@
  * - 고른 재질: 목록·CSV·이름표·두 판 견주기에서 「엣지」로 적고, CSV에 부품마다의 길이와 재질마다의 합, DXF와 배치 DXF에 도면층 EDGE_1·EDGE_2…를 더하고, 이름표 그림의 변을 굵게 한다
  * - 두께를 넣지 않으면 크기와 윤곽은 모형 그대로다. 575차: 고른 재질마다 테이프의 두께를 넣으면 모형의 크기를 「마감 크기」로, 붙인 변에서 두께를 뺀 것을 「재단 크기」로 나란히 적는다(셈은 convert/trims.ts).
  *   재단 크기는 목록·CSV·이름표·재단 배치·DXF가 모두 같은 것을 쓴다(cut). 셈하지 못한 부품은 까닭을 적고, DXF에는 자르는 윤곽(OUTLINE)을 두지 않고 마감 윤곽(FINISH)만 둔다
+ * - 583차: 고른 재질이 변의 일부에만 있는 데는 「그 변 모두」로 정할 수 있다(셈과 규칙은 edgewhole.ts). 정한 것을 입힌 목록(seen)을 이 화면과 목록·CSV·이름표·배치·붙는 자리·앞 판과의 견줌이 모두 쓴다. 정한 것이 없으면 받은 목록 그대로다
  * - 두께는 재질의 이름에서 짐작하지 않는다. 칠 때마다 바로 반영하고(다른 묶음만 다시 그린다 — 치던 칸은 그대로), 읽을 수 없는 동안에는 그 재질을 붙인 부품을 셈하지 못한 것으로 적는다
  */
 import { type DxfLoop, dxfSteps, type P2, type Seg } from '../convert/dxf';
@@ -14,16 +15,19 @@ import { layPlates, plateNames } from '../convert/platelay';
 import { type SideCuts, sideCuts } from '../convert/sidecuts';
 import { type Spot, trimRow, type TrimWhy, within } from '../convert/trims';
 import { safeStorage } from './backdrop';
-import { loadEdges, loadThick, saveEdge, saveThick } from './edgestore';
+import { loadEdges, loadThick, loadWhole, saveEdge, saveThick, saveWhole } from './edgestore';
+import { type SomeEdge, someEdges, taking, wholeList, wholeVersus } from './edgewhole';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { joinMixed, mix, nameText, type Mixed } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import { mixNodes, mixText, uiText } from './i18n';
+import { moreBtn } from './more';
 import { nestLength } from './neststore';
 import { groupSection, hint } from './panel';
 import { num } from './partscsv';
-import type { PlateList, PlateLoop, PlateRow } from './protocol';
+import { names, put, rimSaid } from './platetext';
+import type { PlateList, PlateLoop, PlateRow, PlateVersus } from './protocol';
 import { plainUnit, usesDecimalComma } from './units';
 
 /** 옆면 재질 하나: 든 부품의 수(개수를 곱한 것), 길이의 합과 안쪽 구멍 둘레의 합(mm), 넓은 면에도 쓴 재질인가 */
@@ -63,12 +67,28 @@ export const WHYS: Readonly<Record<TrimWhy, string>> = {
 /** 575차: 부품 하나의 재단 크기(길이와 폭, mm)나 셈하지 못한 까닭. 577차 sides: 재단한 판에서의 구멍과 홈(없으면 마감과 같다) */
 export type PlateCut = { size: [number, number]; sides?: SideCuts } | { why: string };
 /** loops: 마감 윤곽과 같은 자리의 재단 고리(577차: 옆면 구멍·홈의 네모도 재단 윤곽에서 시작한다), at: 재단 윤곽을 두른 네모의 왼쪽 아래, parts: 들인 고리의 토막들 */
+/** 583차: 지문이 같은 변들. rows: 줄마다의 변, rivals: 같은 변에 있는 다른 엣지의 지문 */
+interface SomeGroup {
+  key: string;
+  mat: string;
+  rows: Map<number, SomeEdge[]>;
+  rivals: Set<string>;
+}
+/** 일부에만 있는 변을 처음 보이는 수와, 한 줄에 적는 부품의 수 */
+const [PARTS, NAMED] = [20, 3];
 type Cut = { said: PlateCut; loops: readonly PlateLoop[]; at: P2; parts: ReadonlyMap<number, readonly (Seg | null)[]> };
 
 export class EdgeView {
+  /** 받은 목록과, 「그 변 모두」로 정한 것을 입힌 것(정한 것이 없으면 같은 것) */
+  private raw: PlateList | null = null;
   private list: PlateList | null = null;
   private shapes: readonly (readonly PlateLoop[])[] = [];
+  /** 받은 목록의 옆면 재질들(차례와 도면층의 번호는 입혀도 그대로다) */
   private mats: EdgeMat[] = [];
+  private on: (key: string) => boolean = () => false;
+  private somes: SomeGroup[] = [];
+  private somesShown = PARTS;
+  private versus: { of: PlateVersus; got: ReturnType<EdgeView['laid']> } | null = null;
   private readonly unit: 'mm' | 'in';
   /** 엣지로 고른 재질 */
   chosen: ReadonlySet<string> = new Set();
@@ -84,12 +104,53 @@ export class EdgeView {
   }
 
   set(list: PlateList | null, shapes: readonly (readonly PlateLoop[])[] = []): void {
-    this.list = list;
+    this.raw = list;
     this.shapes = shapes;
     this.mats = list ? edgeMats(list.rows) : [];
     this.chosen = loadEdges(safeStorage(), this.mats.map((x) => x.mat));
+    this.on = loadWhole(safeStorage());
+    this.somesShown = PARTS;
     this.typed.clear();
+    this.dress();
     this.fresh();
+  }
+  /** 583차: 고른 재질이나 「그 변 모두」가 바뀌었다: 목록에 다시 입힌다 */
+  private dress(): void {
+    const { raw, chosen, on } = this;
+    this.versus = null;
+    this.somes = [];
+    this.list = raw && chosen.size ? wholeList(raw, this.shapes, chosen, on) : raw;
+    if (!raw || !chosen.size) return;
+    const by = new Map<string, SomeGroup>();
+    raw.rows.forEach((r, row) => {
+      if (r.bar) return;
+      const some = someEdges(r.rims, r.size, chosen);
+      for (const x of some) {
+        let g = by.get(x.key);
+        if (!g) by.set(x.key, (g = { key: x.key, mat: x.mat, rows: new Map(), rivals: new Set() }));
+        g.rows.set(row, [...(g.rows.get(row) ?? []), x]);
+        for (const y of some) if (y.seg === x.seg && y.key !== x.key) g.rivals.add(y.key);
+      }
+    });
+    const nth = new Map(this.mats.map((x, i) => [x.mat, i]));
+    this.somes = [...by.values()].sort((a, b) => nth.get(a.mat)! - nth.get(b.mat)!);
+  }
+  /** 「그 변 모두」로 정한 것을 입힌 목록(다른 목록을 물으면 그대로) */
+  seen(list: PlateList): PlateList {
+    return list === this.raw ? this.list! : list;
+  }
+  /** 앉힌 줄들(개수나 크기가 다를 수 있다)에 입힌다 */
+  worn(rows: PlateRow[]): PlateRow[] {
+    const { raw, list } = this;
+    return raw === list ? rows : rows.map((r, i) => (list!.rows[i] === raw!.rows[i] ? r : { ...r, rims: list!.rows[i]!.rims! }));
+  }
+  private laid(v: PlateVersus): ReturnType<typeof wholeVersus> & { list: PlateList } {
+    return { ...wholeVersus(v, this.raw!.rows, this.list!.rows, this.edging(v.rows), this.on), list: this.list! };
+  }
+  /** 앞 판과 견준 것에 입힌다. 고른 것이 그대로면 같은 것을 돌려준다 */
+  compared(v: PlateVersus): ReturnType<EdgeView['laid']> {
+    if (this.versus?.of !== v) this.versus = { of: v, got: this.laid(v) };
+    return this.versus.got;
   }
   /** 고른 것이나 두께가 바뀌었다 */
   private fresh(): void {
@@ -233,8 +294,8 @@ export class EdgeView {
     return { text: yield* dxfSteps(loops, size, unit, texts), size };
   }
 
-  /** changed: 고른 것이 바뀌었다(다시 그린 뒤 초점을 되돌리는 것까지 부른 쪽이 한다), trimmed(575차): 두께가 바뀌었다(이 묶음은 두고 다른 묶음만 다시 그린다) */
-  render(body: HTMLElement, changed: (index: number) => void, trimmed: () => void = () => {}): void {
+  /** changed: 고른 것이 바뀌었다(다시 그린 뒤 초점을 되돌리는 것까지 부른 쪽이 한다. 583차 what: 'whole'이면 「그 변 모두」의 몇째 칸, -1은 모두 고르기), trimmed(575차): 두께가 바뀌었다(이 묶음은 두고 다른 묶음만 다시 그린다) */
+  render(body: HTMLElement, changed: (index: number, what?: 'whole') => void, trimmed: () => void = () => {}): void {
     if (!this.mats.length) return;
     const { per, name: unit } = plainUnit(this.d.units);
     const comma = usesDecimalComma(document.documentElement.lang);
@@ -281,7 +342,11 @@ export class EdgeView {
       check();
       return h('div', { class: 'edge-thick', role: 'group', 'aria-label': mixText([nameText(mat)]), 'data-i18n-keep': 'aria-label' }, h('label', { class: 'nest-field' }, h('span', {}, `테이프 두께(${this.unit})`), input), error);
     };
-    const rows = this.mats.flatMap(({ mat, count, all, inner, face }, i) => {
+    const worn = this.list === this.raw ? null : new Map(edgeMats(this.list!.rows).map((x) => [x.mat, x]));
+    const rows = this.mats.flatMap((own, i) => {
+      const { mat, face } = own;
+      // 583차: 다른 엣지를 「그 변 모두」로 정해 가려진 재질은 남는 데가 없을 수 있다
+      const { count, all, inner } = worn ? (worn.get(mat) ?? { count: 0, all: 0, inner: 0 }) : own;
       const x = h('input', { type: 'checkbox', 'data-edge': i });
       x.checked = this.chosen.has(mat);
       x.addEventListener('change', () => {
@@ -291,6 +356,7 @@ export class EdgeView {
         else next.delete(mat);
         this.chosen = next;
         this.typed.delete(mat);
+        this.dress();
         this.fresh();
         changed(i);
       });
@@ -305,11 +371,68 @@ export class EdgeView {
         hint('옆면에 칠한 재질과 변의 길이의 합입니다. 엣지 테이프인지는 파일에 없으므로 테이프로 셀 재질을 고르세요. 고른 것은 이 브라우저에 기억합니다.'),
         ...rows,
         ...(this.chosen.size ? [hint('테이프의 두께를 넣으면 마감 크기와 재단 크기를 나란히 적습니다. 두께도 이 브라우저에 기억합니다.')] : []),
+        ...this.wholes(n, unit, changed),
         sum,
         note,
         ...more,
         ...(layers.length ? [h('p', { class: 'hint edge-layers', 'data-i18n-skip': '' }, ...mixNodes(mix`엣지로 고른 변은 DXF와 배치 DXF에 따로 둡니다. 도면층: ${joinMixed(layers.map(([mat, layer]): Mixed => [`${layer} = `, nameText(mat)]), ', ')}`))] : []),
       ),
     );
+  }
+
+  /** 583차: 변의 일부에만 있는 엣지를 「그 변 모두」로 정하는 칸들 */
+  private wholes(n: (mm: number) => string, unit: string, changed: (index: number, what: 'whole') => void): HTMLElement[] {
+    const { somes, raw } = this;
+    if (!somes.length) return [];
+    // 한 변에 둘을 정해 두었으면 쓰는 것만 켜진 것이다
+    const best = (own: (key: string) => boolean): Set<string> => {
+      const rows = new Map<number, SomeEdge[]>();
+      for (const g of somes) if (own(g.key)) for (const [row, l] of g.rows) rows.set(row, [...(rows.get(row) ?? []), ...l]);
+      return new Set([...rows.values()].flatMap((l) => [...taking(l).values()].map((x) => x.key)));
+    };
+    const [taken, most] = [best(this.on), best(() => true)];
+    const keep = (on: readonly string[], off: readonly string[], index: number): void => {
+      saveWhole(safeStorage(), on, off);
+      this.on = loadWhole(safeStorage());
+      this.dress();
+      this.fresh();
+      changed(index, 'whole');
+    };
+    const line = (k: number): HTMLElement => {
+      const { key, mat, rows, rivals } = somes[k]!;
+      const x = h('input', { type: 'checkbox', 'data-whole': k });
+      x.checked = taken.has(key);
+      x.addEventListener('change', () => (x.checked ? keep([key], [...rivals], k) : keep([], [key], k)));
+      const own = [...rows].slice(0, NAMED).map(([row, l]): Mixed => [`${row + 1}. `, put(names(raw!.rows[row]!)), ': ', put(rimSaid({ len: 0, spans: l.map(({ side, edge, len, thin }) => ({ side, edge, len, segs: [], ...(thin ? { thin } : {}) })) }, n)), ` ${unit}`]);
+      const parts = joinMixed(own);
+      const said: Mixed[] = [[`부품 ${fmtCount([...rows.keys()].reduce((s, row) => s + raw!.rows[row]!.count, 0))}개`], rows.size > NAMED ? mix`${put(parts)} 외 ${fmtCount(rows.size - NAMED)}개` : parts];
+      return h('label', { class: 'prow opt edge-row', 'data-i18n-skip': '' }, x, h('span', { class: 'name' }, ...mixNodes(mix`${nameText(mat)}: 그 변 모두`), h('small', {}, ...mixNodes(joinMixed(said)))));
+    };
+    const el = h('div', { class: 'edge-some', role: 'group', 'aria-label': '변의 일부에만 있는 엣지' }, hint('엣지로 고른 재질이 변의 일부에만 있는 데입니다. 테이프를 그 변 모두에 붙일 것이면 고르세요. 크기와 칠한 자리가 같은 변은 함께 정하고, 이 브라우저에 기억합니다. 3D 보기는 모형 그대로입니다.'), somes.some((g) => g.rivals.size) ? hint('한 변에 엣지가 둘이면 하나만 고를 수 있습니다.') : null);
+    const add = (k: number): HTMLElement => {
+      const x = line(k);
+      el.insertBefore(x, el.querySelector(':scope > .more-btn, :scope > .file-acts'));
+      return x.querySelector('input')!;
+    };
+    const to = Math.min(this.somesShown, somes.length);
+    for (let k = 0; k < to; k++) add(k);
+    const more = moreBtn(somes.length, to, PARTS, (from, end) => {
+      this.somesShown = end;
+      const first = add(from);
+      for (let k = from + 1; k < end; k++) add(k);
+      return first;
+    });
+    if (more) el.append(more);
+    if (somes.length > 1) {
+      const full = [...most].every((key) => taken.has(key));
+      const b = h('button', { class: 'mini-btn', type: 'button', 'data-whole': -1 }, full ? '모두 끄기' : '모두 고르기');
+      b.addEventListener('click', () => {
+        const keys = somes.map((g) => g.key);
+        if (full) keep([], keys, -1);
+        else keep([...most], keys.filter((key) => !most.has(key)), -1);
+      });
+      el.append(h('div', { class: 'file-acts' }, b));
+    }
+    return [el];
   }
 }

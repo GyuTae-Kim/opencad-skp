@@ -235,6 +235,7 @@ export function rimRows(rep: { rings: readonly Ring[]; rims: readonly Rim[]; inn
         ...(inner ? { inner: n(inner) } : {}),
         ...(holes.length ? { holes } : {}),
         ...(mixed ? { mixed } : {}),
+        ...(mine.some((r) => r.thin || r.to - r.from < (1 - 1e-6) * lengthOf(parts[r.part]!)) ? { girth: n(long) } : {}),
       };
     })
     .sort((a, b) => b.len - a.len || (b.inner ?? 0) - (a.inner ?? 0) || (a.mat < b.mat ? -1 : 1));

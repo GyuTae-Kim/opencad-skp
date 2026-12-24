@@ -239,6 +239,9 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 575차: DXF의 맨 위 글(재질은 파일 글, 두께는 수), DXF의 부품 글에 적는 길이 × 폭
     ['return [...this.layers().map(([mat, layer]) => `${layer} = ', 'file'],
     ['const area = (s: readonly number[]): string =>', 'num'],
+    // 583차: 부품의 번호와 이름(파일 글), 옮겨 둔 변의 글과 단위
+    ['const own = [...rows].slice(0, NAMED).map(', 'file'],
+    [': 그 변 모두`)', 'dict'],
   ],
   // 572차: 두 판의 부품 견주기 — 구멍·홈의 크기와 달라진 것(틀 열쇠), 이름·재질 잇기(파일 글), 자리와 크기(수), CSV 칸(마디마다 사전)
   'app/versusview.ts': [
@@ -481,7 +484,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 576차 서로 파여 물린 자리의 폭·깊이·여유: 사전 +7
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
     // 580차 크기가 바뀐 부품의 구멍·홈과 살필 부품의 수: 사전 +11
-    expect(counts).toEqual({ dict: 198, same: 34, num: 29, file: 31, code: 22 });
+    expect(counts).toEqual({ dict: 199, same: 34, num: 29, file: 32, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

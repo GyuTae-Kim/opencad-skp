@@ -804,7 +804,7 @@ export class NestView {
 
   private saveCsv(plan: NestPlan): void {
     const name = nameOf(this.d.name, this.used!.picks ? '-recut-sheets.csv' : '-sheets.csv');
-    save(nestCsv(plan, this.rows, this.d.units, document.documentElement.lang, this.unit, { edging: this.edges.chosen, cut: (row) => this.edges.cut(row) }), name);
+    save(nestCsv(plan, this.edges.worn(this.rows), this.d.units, document.documentElement.lang, this.unit, { edging: this.edges.chosen, cut: (row) => this.edges.cut(row) }), name);
     this.host.track('csv');
     this.done([F(name)]);
   }

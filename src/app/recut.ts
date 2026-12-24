@@ -95,6 +95,16 @@ export class RecutView {
     [this.items, this.rows, this.on, this.made] = [items, rows, false, null];
     this.kinds = new Set(FIRST);
   }
+  /** 583차: 줄의 갈래만 바뀌었다(「그 변 모두」로 정함). 고른 것은 두고, 고른 부품이 그대로면 같은 것을 돌려주게 한다 */
+  swap(items: readonly VersusItem[]): void {
+    if (items === this.items) return;
+    this.items = items;
+    const had = this.made;
+    this.made = null;
+    if (!this.on || !had) return;
+    const now = recutPicks(items, this.rows, this.kinds);
+    this.made = now.size === had.size && [...now].every(([row, l]) => had.get(row)?.join() === l.join()) ? had : now;
+  }
   /** 앉히고 이름표를 만들 부품들. null이면 모든 부품. 고른 것이 같으면 같은 것을 돌려준다 */
   picks(): Picks | null {
     return this.on ? (this.made ??= recutPicks(this.items, this.rows, this.kinds)) : null;

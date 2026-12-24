@@ -331,6 +331,7 @@
   "tests/app/walkkeys.test.ts": 64,
   "tests/app/wcag22new280.test.ts": 1327,
   "tests/app/wechat.test.ts": 555,
+  "tests/app/whole583.test.ts": 2700,
   "tests/app/workerfail256.test.ts": 1061,
   "tests/app/zoominput283.test.ts": 1365,
   "tests/attributes.test.ts": 26,

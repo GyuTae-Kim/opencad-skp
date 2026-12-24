@@ -228,6 +228,7 @@ export function joinsCsv(l: Pick<PlateList, 'rows' | 'joins' | 'lone'>, u: Units
 
 export class JoinsView {
   private list: PlateList | null = null;
+  private worn: PlateList | null = null;
   private rows: JoinRow[] = [];
   private shown = ROWS;
   private said: Mixed | null = null;
@@ -241,17 +242,25 @@ export class JoinsView {
     private readonly d: SkpDoc,
     /** 575차: 엣지로 고른 재질 */
     private readonly edging: () => ReadonlySet<string> = () => new Set(),
+    /** 583차: 「그 변 모두」로 정한 것을 입힌 목록(붙는 변의 엣지만 다르다) */
+    private readonly seen: (list: PlateList) => PlateList = (l) => l,
   ) {}
 
   /** 새 목록으로(null이면 놓는다) */
   set(list: PlateList | null): void {
     this.clear();
-    this.list = list;
+    this.list = this.worn = list;
     this.rows = list ? joinRows(list) : [];
     this.shown = ROWS;
     this.said = null;
   }
 
+  /** 지금 목록. 입힌 것이 바뀌었으면 줄도 그것으로 */
+  private now(): PlateList | null {
+    const list = this.list && this.seen(this.list);
+    if (list && list !== this.worn) this.rows = joinRows(list);
+    return (this.worn = list);
+  }
   /** 그 줄의 판들 */
   parts(k: number): { nodes: number[]; bits?: PlateBit[] } {
     const nodes: number[] = [], bits: PlateBit[] = [];
@@ -313,7 +322,8 @@ export class JoinsView {
   /** go: 줄을 눌렀다(강조는 platesview.ts가) */
   render(body: HTMLElement, go: (k: number) => void): void {
     this.body = body;
-    const { list, rows } = this;
+    const list = this.now();
+    const { rows } = this;
     if (!list || !rows.length) return;
     const { per, name: unit } = plainUnit(this.d.units);
     const digits = digitsOf(per);
@@ -381,7 +391,7 @@ export class JoinsView {
 
   private saveCsv(): void {
     const name = nameOf(this.d.name, '-joints.csv');
-    save(joinsCsv(this.list!, this.d.units, document.documentElement.lang, this.edging()), name);
+    save(joinsCsv(this.worn!, this.d.units, document.documentElement.lang, this.edging()), name);
     this.said = [F(name)];
     this.say();
     this.host.track('csv');

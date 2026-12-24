@@ -14,7 +14,7 @@
  * - 두 판이 서로 파여 물린 맞춤(손가락 장부, 반턱, 턱에 놓은 판)은 laps.ts가 셈한다(576차). 파인 면이 닿은 짝에만 부른다.
  * - 셈의 양: 면마다의 상자를 반씩 나눈 나무로 겹치는 상자끼리만 견준다. 둘레의 변은 칸에 나눠 담아 그 높이의 변만 본다.
  */
-import type { PlateJoin, PlateLone, PlateMouth, PlatePair, PlatePiece, PlateTenon, PlateTooth } from '../app/protocol';
+import type { PlateJoin, PlateLone, PlateMouth, PlatePair, PlatePiece, PlateTenon, PlateTooth, PlateTouch } from '../app/protocol';
 import { cornersAt, widthAt } from './carves';
 import type { P2 } from './dxf';
 import { type Contact, type Lap, lapOf, type Layer } from './laps';
@@ -678,28 +678,39 @@ function boxed({ pads, pts }: Seat): { e: [V3, V3]; lo: P2; size: P2 } {
   return best!;
 }
 
-/** 575차: 자리(네 모퉁이)가 놓인 곧은 변에 칠한 재질. 변을 따라 겹친 데가 있는 것만. near: 자리가 그 변에서 떨어질 수 있는 거리 */
-function painted(x: Body, corners: readonly V3[], near: number, names: readonly string[]): string[] {
+/** 575차: 자리(네 모퉁이)가 놓인 곧은 변에 칠한 재질. 변을 따라 겹친 데가 있는 것만. near: 자리가 그 변에서 떨어질 수 있는 거리. 583차: 칠한 데가 있는 변마다 하나씩(칠하지 않은 데에 닿았으면 mats가 비었다) */
+function painted(x: Body, corners: readonly V3[], near: number, names: readonly string[], mm: number): (PlateTouch & { partly: boolean })[] {
   const { p, level } = x;
   // 579차: 엣지 테이프는 판의 변에만 붙인다
   if (p.bar) return [];
   const at = corners.map((q) => x.local(q));
   const { parts } = p.rings.find((r) => r.layer === 'OUTLINE')!;
-  const out = new Set<string>();
-  for (const { mat, part, from, to } of p.rims) {
+  const by = new Map<number, (typeof p.rims)[number][]>();
+  for (const r of p.rims) {
+    const l = by.get(r.part);
+    if (l) l.push(r);
+    else by.set(r.part, [r]);
+  }
+  return [...by].flatMap(([part, rims]) => {
     const { a, b, round } = parts[part]!;
-    if (round) continue;
+    if (round) return [];
     const l = gap(a, b);
     const [dx, dy] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-    if (at.some(([x, y]) => Math.abs((x - a[0]) * dy - (y - a[1]) * dx) > near + 2 * level)) continue;
+    if (at.some(([x, y]) => Math.abs((x - a[0]) * dy - (y - a[1]) * dx) > near + 2 * level)) return [];
     let [low, high] = [Infinity, -Infinity];
     for (const [x, y] of at) {
       const s = (x - a[0]) * dx + (y - a[1]) * dy;
       [low, high] = [Math.min(low, s), Math.max(high, s)];
     }
-    if (Math.min(to, high) - Math.max(from, low) > 2 * level) out.add(names[mat] ?? '');
-  }
-  return [...out].filter(Boolean);
+    const met = (from: number, to: number): boolean => Math.min(to, high) - Math.max(from, low) > 2 * level;
+    if (!met(0, l)) return [];
+    return [{
+      edge: fine(l * mm),
+      mats: [...new Set(rims.flatMap(({ mat, from, to }) => (met(from, to) ? [names[mat] ?? ''] : [])))].filter(Boolean),
+      spans: rims.map(({ mat, from, to, thin }) => ({ mat: names[mat] ?? '', from: from / l, to: to / l, ...(thin ? { thin } : {}) })),
+      partly: rims.some((r) => r.thin || r.to - r.from < (1 - 1e-6) * l),
+    }];
+  });
 }
 
 /** 두 판의 자리들 → 붙은 꼴과 구멍의 짝. 붙은 것이 아니면 null */
@@ -787,8 +798,10 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: reado
   const reachOf = ({ s }: (typeof seats)[number]): number => Math.max(Math.abs(s.lo), Math.abs(s.hi));
   const [first, second] = swap ? [B, A] : [A, B];
   /** 576차: 물린 자리에서 상대에 닿은 변마다 칠한 재질 */
-  const lapped = (k: 0 | 1): string[] => [...new Set(use.flatMap((x) => ([...x.s.pads[k]].some((f) => f.role === 'edge') ? painted(k ? B : A, fourOf(x), reachOf(x), names) : [])))];
-  const mats = lap ? [lapped(swap ? 1 : 0), lapped(swap ? 0 : 1)] as const : [kind === 'edge' || kind === 'ends' ? painted(first, fourOf(main), reachOf(main), names) : [], kind === 'ends' ? painted(second, fourOf(main), reachOf(main), names) : []] as const;
+  const lapped = (k: 0 | 1): ReturnType<typeof painted> => use.flatMap((x) => ([...x.s.pads[k]].some((f) => f.role === 'edge') ? painted(k ? B : A, fourOf(x), reachOf(x), names, mm) : []));
+  const met = lap ? [lapped(swap ? 1 : 0), lapped(swap ? 0 : 1)] as const : [kind === 'edge' || kind === 'ends' ? painted(first, fourOf(main), reachOf(main), names, mm) : [], kind === 'ends' ? painted(second, fourOf(main), reachOf(main), names, mm) : []] as const;
+  const mats = met.map((l) => [...new Set(l.flatMap((x) => x.mats))]) as [string[], string[]];
+  const some = met.map((l) => (l.some((x) => x.partly) ? l.map(({ partly: _, ...x }) => x) : [])) as [PlateTouch[], PlateTouch[]];
   const { four, size, e } = lap?.box ? framed(lap.box) : { four: fourOf(main), size: main.size, e: main.e };
   const axis = (v: V3): string => ['X', 'Y', 'Z'].find((_, k) => Math.abs(v[k]!) > 0.99999) ?? '';
   return {
@@ -805,6 +818,7 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: reado
     ...(lap ? { teeth: lap.teeth.map((x): PlateTooth => ({ ...x, of: (x.of === 1) !== swap ? 'b' : 'a' })), ...(lap.bare ? { bare: swap ? [lap.bare[1], lap.bare[0]] : lap.bare } : {}) } : {}),
     ...(dim ? { dim: true } : {}),
     ...(mats.some((l) => l.length) ? { rims: { ...(mats[0].length ? { a: mats[0] } : {}), ...(mats[1].length ? { b: mats[1] } : {}) } } : {}),
+    ...(some.some((l) => l.length) ? { some: { ...(some[0].length ? { a: some[0] } : {}), ...(some[1].length ? { b: some[1] } : {}) } } : {}),
   };
 }
 

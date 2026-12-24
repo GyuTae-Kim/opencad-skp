@@ -256,6 +256,8 @@ export interface PlateRim {
   inner?: number;
   holes?: PlateRimHole[];
   mixed?: true;
+  /** 583차: 변의 일부나 두께의 일부에만 칠한 데가 있으면, 바깥 둘레의 길이(「그 변 모두」로 정한 뒤 둘레를 다 덮었는지 — app/edgewhole.ts) */
+  girth?: number;
 }
 /**
  * 한 변의 구간: side는 PlateBore와 같고 5는 휜 변, edge는 그 변의 길이, thin이면 그 자리의 두께에 다른 재질도 있다. segs: PlateLoop와 같은 자리의 선(파일 단위)
@@ -447,6 +449,14 @@ export interface PlateJoin {
   dim?: true;
   /** 575차: 옆면을 댄 자리의 곧은 변에 칠한 재질(판마다). 옆면을 대지 않았거나 칠하지 않았으면 없다. 576차: 서로 물린 자리에서는 상대에 닿은 변마다 */
   rims?: { a?: string[]; b?: string[] };
+  /** 583차: 그 가운데 일부만 칠한 변이 있는 판은, 닿은 변마다 칠한 구간들(칠하지 않은 데에 닿았어도). 그 변을 「그 변 모두」로 정하면 rims가 달라진다 */
+  some?: { a?: PlateTouch[]; b?: PlateTouch[] };
+}
+/** 583차: 상대에 닿은 변 하나. edge: 그 변의 길이, mats: 닿은 자리에 칠한 재질, spans: 그 변에 칠한 구간(PlateRimSpan.on처럼 변의 길이를 1로) */
+export interface PlateTouch {
+  edge: number;
+  mats: string[];
+  spans: { mat: string; from: number; to: number; thin?: true }[];
 }
 /** 571차: 입구에 붙은 판이 없는 옆면 구멍들(판 하나마다) */
 export interface PlateLone {

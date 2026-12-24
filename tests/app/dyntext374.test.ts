@@ -644,6 +644,8 @@ const REVIEWED: [key: string, why: string][] = [
   // 572차: 두 판의 부품 이름 — 앱 글 조각(names)을 줄의 이름 칸에 넣거나 「{0} → {1}」 틀에 끼움(mixNodes·mixText가 옮김, versusview572 네 언어)
   ['src/app/versusview.ts names other:prop:name', '견준 줄의 이름 칸 — mixNodes·mixText로만'],
   ['src/app/versusview.ts names other:VariableDeclarator', '앞 판 이름과 지금 이름 — 같으면 하나, 다르면 틀에 끼워 이름 칸으로'],
+  // 583차: 일부만 칠한 변의 줄 — put(mixText)으로 옮겨 번호 뒤에 이음
+  ['src/app/edgeview.ts names other:call:put#0', '「그 변 모두」 줄의 부품 이름 — put(mixText)으로만(edges574 네 언어)'],
   // 580차: 각재의 가공 한 마디 — 목록의 줄과 자리가 달라진 구멍·홈이 함께 쓴다
   ['src/app/platetext.ts barLine ret:line→return:barTexts', '각재의 가공 한 마디(장부) — 부르는 쪽이 세부는 mixNodes, CSV는 mixText로만'],
   ['src/app/platetext.ts barLine other:line→call:put#0', '각재의 가공 한 마디 — put(mixText)으로 옮겨 「{0}, 둥근 쪽은 {1}」 틀에 끼움(barjoins579 네 언어)'],

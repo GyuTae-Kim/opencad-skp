@@ -37,8 +37,8 @@ const TOUCH = /localStorage|sessionStorage|indexedDB|\.(?:getItem|setItem|remove
 const TOUCHES: Record<string, number> = {
   // 접근(safeStorage — 측정 도구·앱이 씀)·파일 배경 읽기·쓰기
   'app/backdrop.ts': 3,
-  // 574차 엣지로 고른 재질·이름표 용지의 값 읽기·쓰기
-  'app/edgestore.ts': 2,
+  // 574차 엣지로 고른 재질·이름표 용지의 값 읽기·쓰기, 583차 「그 변 모두」 쓰기
+  'app/edgestore.ts': 3,
   // 파일별 안내 기억 읽기·쓰기·지우기(removeItem이 없으면 빈 글)
   'app/guidestore.ts': 4,
   // 3D 보기 밖 한 글자 단축키 읽기·쓰기
