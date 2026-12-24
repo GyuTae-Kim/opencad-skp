@@ -8,8 +8,9 @@ import { cutScene } from '../../src/convert/cut';
 import { sceneToOutline } from '../../src/convert/outlinejob';
 import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
 import { skpToScene } from '../../src/index';
+import { lapScene, rolledLap } from '../lapents';
 import { spin, T } from '../plateents';
-import { type Ents, vffOf } from '../twowriters';
+import { type Ents, type Model, vffOf } from '../twowriters';
 import { scene } from '../versusents';
 import { wholeEnts } from '../wholeents';
 
@@ -49,6 +50,21 @@ describe('584차: 원점에서 먼 판', () => {
       }
     }
     expect(off).toEqual([]);
+  });
+  it('홈이 0.4 mm 모자라 양쪽으로 꼭 0.2 mm씩 겹친 반턱은 어디에 놓였든 같은 말을 한다(검토)', () => {
+    // rolledLap의 이 씨가 그런 반턱이다. 0.2 mm는 붙은 것으로 칠 거리와 같아, 끝자리의 어림으로 25 m에서만 「파고듦」이라 했다
+    let seed = 7919 * 7001 + 13;
+    const roll = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    for (let i = 0; i < 5; i++) roll();
+    const { c, look } = rolledLap(roll);
+    const m = lapScene(c, look) as Model;
+    const [here, far] = [0, 25].map((at) => {
+      const defs = [...(m.defs ?? []), { name: '한동', kind: 'group' as const, ents: m.root }];
+      const s = skpToScene(vffOf({ ...m, defs, root: { insts: [{ kind: 'group', def: defs.length - 1, m: T(spin(33), at * 1000, at * 700) }] } }), { name: 'a.skp', outline: true, extras: true, smooth: true, fine: true });
+      return JSON.stringify((sceneToPlates(s, 'a.skp', { ...openingScope(s), plates: { label: '{0}', guess: false } }).plates as PlateList).joins!.map(({ bite, teeth }) => ({ bite, room: teeth?.map((t) => t.room) })), near);
+    });
+    expect(here).toMatch(/-0\.4/);
+    expect(far).toBe(here);
   });
   it('면과 단면의 2D 윤곽도 같다', () => {
     const off: string[] = [];

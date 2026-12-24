@@ -27,8 +27,8 @@ import { insideOf, type Pad, PAD_MM, type Plate, type PlateSheet, walk } from '.
 import type { V3 } from './remesh';
 import { insertion, reaches, RISE_MM, type Seated, type Socket, type Solid, socketBox, socketRing, tenonIn, viewOf, wallsOf } from './tenons';
 
-/** 한 평면·한 자리로 볼 거리(mm) */
-export const MATE_MM = 0.2;
+/** 한 평면·한 자리로 볼 거리(mm). 꼭 0.2인 것(0.4 mm 모자란 홈의 가운데에 든 판)은 어디에 놓였든 안쪽으로 친다: 584차 검토 — 끝자리의 어림으로 놓인 자리마다 답이 갈렸다 */
+export const MATE_MM = 0.2 + 1e-6;
 /** 떨어졌지만 붙이려던 것으로 볼 거리(mm) */
 export const NEAR_MM = 1;
 /** 어긋난 짝으로 볼 거리(mm) */
