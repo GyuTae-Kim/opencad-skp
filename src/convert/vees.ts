@@ -4,7 +4,8 @@
  * - V 모양의 날이 한 깊이로 지나간 자리는 줄 몇 개로 정해진다: 깊이는 가장 가까운 줄에서 멀어지는 만큼 고르게 얕아진다. 그 줄은 모형에 홈의 가장 깊은 모서리로 있다.
  *   그 모서리들을 곧게 이어지는 것끼리 묶은 것이 홈 하나하나다. 십자는 둘, T자도 둘, 네모 둘레는 넷이다.
  * - 이어진 면이 하나도 빠짐없이 다음 넷 가운데 하나여야 한다: 어느 홈의 벽(모두 폭과 깊이가 같다), 줄의 끝이나 꺾인 데를 도는 날의 원뿔, 홈에 직각으로 선 끝.
- *   하나라도 아니면(깊이나 날의 각이 바뀌는 것, 끝이 비스듬히 올라오는 것, 휜 길, 바닥이 평평한 것, 다른 가공과 이어진 것) null이고 부르는 쪽이 전처럼 「있다」고만 적는다.
+ *   하나라도 아니면(깊이나 날의 각이 바뀌는 것, 끝이 비스듬히 올라오는 것, 휜 길, 다른 가공과 이어진 것) null이고 부르는 쪽이 전처럼 「있다」고만 적는다.
+ * - 바닥이 평평한 것은 바닥을 떼고 벽을 늘인 그물로 바꿔 여기로 온다(586차 — flatvees.ts)
  * - 길이는 입구의 가운데 줄에서 잰다(584차와 같다). 둥근 끝은 그 끝까지, 다른 홈과 만난 데는 두 줄이 만나는 점까지다.
  * - 입구의 모양(capOf): 만난 데는 두 홈이 나누는 줄에서 나뉜다 — 모형을 위에서 본 모서리와 같다.
  * - 셈의 양: 면의 변의 수에 비례한다(면은 이웃에게서 어느 홈의 것인지를 이어받아 견준다). 한 점에서 만나는 홈끼리만 서로 견준다.
@@ -53,7 +54,7 @@ type Label = { k: number; side: 1 | -1 } | { at: number } | { k: number; end: 0 
 /**
  * 이어진 면(body)이 V 모양의 날이 한 깊이로 지나간 줄들인가. flat: 평면의 자리, deepAt: 겉면에서의 깊이, ways: 바깥 옆면에 닿은 변(두 끝과 윤곽의 토막, 그 변이 난 면), lean: 그 토막 가운데 비스듬한 면의 것
  */
-export function veesOf(faces: Faces, net: Net, body: ReadonlySet<number>, { flat, deepAt, near: level, ways, lean }: { flat: (v: number) => P2; deepAt: (v: number) => number; near: number; ways: readonly (readonly [i: number, j: number, part: number, f?: number])[]; lean: ReadonlySet<number> }): { lines: Vee[]; wide: number; deep: number } | null {
+export function veesOf(faces: Faces, net: Net, body: ReadonlySet<number>, { flat, deepAt, near: level, ways, lean, area = (f) => faces.area[f]! }: { flat: (v: number) => P2; deepAt: (v: number) => number; near: number; /** 586차: 바닥을 떼고 늘인 벽의 넓이(flatvees.ts) */ area?: (f: number) => number; ways: readonly (readonly [i: number, j: number, part: number, f?: number])[]; lean: ReadonlySet<number> }): { lines: Vee[]; wide: number; deep: number } | null {
   // 깊이가 꼭 0.1 mm 다른 것이 놓인 자리에 따라 갈리지 않게 허용치를 딱 떨어지는 값에서 비켜 둔다
   const near = 0.93 * level;
   let deep = 0;
@@ -208,14 +209,14 @@ export function veesOf(faces: Faces, net: Net, body: ReadonlySet<number>, { flat
     if (!q || Math.abs(q.d) > near || Math.abs(q.up) < 1e-6) return false;
     const r = (deep * Math.abs(q.up)) / Math.hypot(q.x, q.y);
     if (!(r <= half + near) || r < half * Math.cos(Math.PI / SIDES) - near) return false;
-    swept.set(at, (swept.get(at) ?? 0) + faces.area[f]! * Math.abs(q.up));
+    swept.set(at, (swept.get(at) ?? 0) + area(f) * Math.abs(q.up));
     return true;
   };
   const isEnd = (k: number, end: 0 | 1, f: number): boolean => {
     const line = lines[k]!;
     if (net.rim.get(f)!.some((v) => { const [s, w] = seen(line, flat(v)); return Math.abs(s - (end ? line.long : 0)) > near || Math.abs(w) > half + near; })) return false;
     const key = `${k},${end}`;
-    stood.set(key, (stood.get(key) ?? 0) + faces.area[f]!);
+    stood.set(key, (stood.get(key) ?? 0) + area(f));
     return true;
   };
   for (const [f, x] of wall) if (!('side' in x) || !isWall(x.k, x.side, f)) return null;

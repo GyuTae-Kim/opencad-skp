@@ -120,7 +120,8 @@ export function barWorks(p: Plate, mm: number, seen?: BarSeen): PlateBarWork[] {
   p.rings.forEach((r, i) => {
     if (r.layer === 'OUTLINE') return;
     const cut = p.cuts[i - holes];
-    if (cut?.own) return;
+    // 586차: 비스듬한 벽의 크기를 읽지 못했으면 바닥의 크기로 적지 않는다(더 있다고만)
+    if (cut?.own || cut?.skew) return;
     const cone = cut?.cone === undefined ? undefined : p.cones[cut.cone]!;
     const deepOf = (z: number): number => (cut && cut.up < 0 ? z : T - z);
     const face: Face = cut && cut.up < 0 ? 5 : 4;

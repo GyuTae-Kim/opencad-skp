@@ -219,6 +219,26 @@ export interface PlateCarve {
   /** 585차: 입구가 네모가 아니거나 접는 선이 있는 V홈이면, 입구가 그 줄의 shapes의 몇째 고리인가(접는 선은 그다음 — convert/sidecuts.ts) */
   on?: number;
 }
+/**
+ * 586차: 판의 넓은 면에 곧게 판 구멍이나 홈 하나(mm — convert/mills.ts). hole: 뚫린 것, pocket: 막힌 것. 끝이 뾰족한 구멍과 접시 자리, V홈 등은 PlateCarve다. 목록의 줄은 개수와 깊이만 적고, 가공마다의 합계가 쓴다
+ * d: 둥근 것의 지름. 그 밖은 긴 쪽의 길이와 폭. round: 반원인 끝의 수, corner: 둥근 모퉁이(PlateSlot과 같다), odd: 네모도 띠도 아니다(두른 네모의 크기), open: 긴 쪽의 두 끝이 모두 판의 끝으로 트였다
+ */
+export interface PlateMill {
+  kind: 'hole' | 'pocket';
+  d?: number;
+  len?: number;
+  wide?: number;
+  depth: number;
+  round?: 1 | 2;
+  corner?: PlateSlot['corner'];
+  odd?: true;
+  open?: true;
+  /** 같은 깊이로 서로 이어진 네모난 홈들이면(odd) 저마다의 길이와 폭. isles: 그 자리에 섬으로 남은 고리들(on처럼) */
+  runs?: { len: number; wide: number }[];
+  isles?: number[];
+  /** 그 줄의 shapes의 몇째 고리인가 */
+  on: number;
+}
 /** 566차: 판 부품의 옆면에 난 네모난 홈이나 구멍 하나(mm). 변과 재는 끝은 PlateBore와 같다 */
 export interface PlateSlot {
   side: PlateBore['side'];
@@ -315,6 +335,8 @@ export interface PlateRow {
   slots?: PlateSlot[];
   /** 573차: 넓은 면의 끝이 뾰족한 구멍·접시 자리·V홈·주먹장 홈·T홈 */
   carves?: PlateCarve[];
+  /** 586차: 넓은 면에 곧게 판 구멍과 홈(각재는 works에 있다) */
+  mills?: PlateMill[];
   /** 그 밖에 옆면에 난 구멍·홈이 있다(윤곽에 없다). hidden(567차): 그것이 모두 바깥 옆면에 닿지 않고 속에만 있다 */
   side?: boolean;
   hidden?: boolean;

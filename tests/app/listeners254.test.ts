@@ -522,6 +522,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/versusview.ts': { slices: [], rest: { row: 'C11', parts: { C: 2 } } },
   // 579차 각재 자르기: 칸 input·폼 submit·CSV click(탭을 다시 그리면 칸째 바뀜). 581차: 가진 토막의 접는 머리·지우기·더하기, 인쇄. 582차: 묶음마다 다른 원재 길이의 접는 머리
   'app/barview.ts': { slices: [], rest: { row: 'C11', parts: { C: 8 } } },
+  // 586차 가공 합계: CSV click(탭을 다시 그리면 칸째 바뀜)
+  'app/worksview.ts': { slices: [], rest: { row: 'C11', parts: { C: 1 } } },
   // 578차 다시 자를 부품만 앉히기: 갈래 체크 change·단추 둘 click(탭을 다시 그리면 칸째 바뀜)
   'app/recut.ts': { slices: [], rest: { row: 'C11', parts: { C: 3 } } },
   // 565차 재단 배치: 칸 input·체크 change·취소 click·저장 단추 click·폼 submit(탭을 다시 그리면 칸째 바뀜), 567차 「처음 값으로」 click
@@ -658,7 +660,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 581차 각재 자르기의 가진 토막과 인쇄: 셈 밖 +4(C11)
     // 582차 묶음마다 다른 원재 길이: 셈 밖 +1(C11)
     // 583차 「그 변 모두」 고르기와 모두 고르기: 셈 밖 +2(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 139, 245]);
+    // 586차 가공 합계: 셈 밖 +1(C11)
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 140, 246]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

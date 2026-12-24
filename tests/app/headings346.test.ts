@@ -37,6 +37,8 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/nestview.ts': { h4: 2 },
   // 579차: 각재 자르기 — 원재마다의 배치도과 원재보다 긴 각재(판 부품 탭의 h3 묶음 아래). 581차: 맞대지 않은 각재, 그리고 인쇄 쪽의 하나뿐인 h1과 그 아래 둘
   'src/app/barview.ts': { h1: 1, h4: 5 },
+  // 586차: 가공 합계 — 합계에 들지 않은 것과 갈래마다(판 부품 탭의 h3 묶음 아래)
+  'src/app/worksview.ts': { h4: 2 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)
   'src/app/openurl.ts': { h2: 1 },
   'src/app/panel.ts': { h3: 2 },

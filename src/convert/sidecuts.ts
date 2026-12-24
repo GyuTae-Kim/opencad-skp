@@ -9,10 +9,11 @@
  * - DXF에 두는 위에서 본 네모도 같은 값으로 재단 윤곽에서 자른다. 전에는 마감 윤곽에서 시작해 테이프의 두께만큼 재단 윤곽 밖으로 나갔다.
  * - 셈의 양: 토막과 구멍의 수에 비례한다(축이 지나는 칸의 토막만 본다).
  */
-import type { PlateBore, PlateCarve, PlateLoop, PlateRow, PlateSlot } from '../app/protocol';
+import type { PlateBore, PlateCarve, PlateLoop, PlateMill, PlateRow, PlateSlot } from '../app/protocol';
 import { type P2, type Seg, slotLayer } from './dxf';
-import { gap } from './outline';
-import { cellsOn, type Trimmed } from './trims';
+import { mouthRow, readMouth, runRows } from './mouths';
+import { gap, type Part } from './outline';
+import { cellsOn, chain, type Trimmed } from './trims';
 
 /** 재단한 판에서의 값. gone: 테이프에만 있어 재단한 판에는 없다, edge: 둥근 끝이나 가운데가 재단한 끝에 걸렸다 */
 export type SideCut<X> = X | 'gone' | 'edge';
@@ -21,6 +22,22 @@ export interface SideCuts {
   bores?: SideCut<PlateBore>[];
   slots?: SideCut<PlateSlot>[];
   carves?: PlateCarve[];
+}
+/** 586차: 테이프를 붙인 변까지 트인 넓은 면의 홈은 재단한 고리에서 다시 잰다. 그런 것이 없으면 undefined(마감과 같다) */
+export function sawnMills(mills: readonly PlateMill[], loops: readonly PlateLoop[], now: readonly PlateLoop[], unit: 'mm' | 'in'): PlateMill[] | undefined {
+  const [per, tol] = unit === 'in' ? [25.4, 4e-4] : [1, 0.01];
+  let cut = false;
+  const chained = (k: number): Part[] | null => { const segs = now[k]?.segs; return segs ? (chain(segs, 1) ?? chain(segs, -1)) : null; };
+  const out = mills.map((x) => {
+    const parts = now[x.on]?.segs !== loops[x.on]?.segs ? chained(x.on) : null;
+    if (!parts) return x;
+    cut = true;
+    const { d: _d, len: _l, wide: _w, round: _r, corner: _c, odd, runs, ...rest } = x;
+    const rings = runs ? [parts, ...(x.isles ?? []).map(chained)] : [];
+    const again = runs && rings.every((l) => l !== null) ? runRows(rings, per, tol) : null;
+    return { ...rest, ...mouthRow(readMouth(parts, per, tol), per), ...(odd ? { odd } : {}), ...(again ? { runs: again } : {}) };
+  });
+  return cut ? out : undefined;
 }
 
 const FULL = 2 * Math.PI;
