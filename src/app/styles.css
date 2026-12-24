@@ -2991,6 +2991,29 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
     break-inside: avoid;
   }
 
+  /* 581차: 각재 자르기 — 원재 하나의 그림과 차례는 쪽을 넘기지 않게(한 쪽보다 길면 넘어간다) */
+  .print-bars .nest-sheets {
+    padding: 0;
+    list-style: none;
+  }
+
+  .print-bars .nest-sheets > li {
+    margin: 0 0 12px;
+    break-inside: avoid;
+  }
+
+  .print-bars h4 {
+    margin: 10px 0 4px;
+    font-size: 12px;
+    break-after: avoid;
+  }
+
+  .print-bars ol {
+    margin: 2px 0;
+    padding-left: 12px;
+    list-style: none;
+  }
+
   /* 276차: 아주 긴 문서 이름은 쪽 안에서 끊는다(쪽 폭을 넘어 뒤 날짜가 잘렸다) */
   .print-cap {
     margin: 6px 0 0;
@@ -3806,6 +3829,24 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   overflow-wrap: anywhere;
 }
 
+/* 581차: 원재마다 자르는 차례와 자리 */
+.bar-order {
+  margin: 2px;
+  font-size: 12px;
+}
+
+.bar-order > summary {
+  padding-block: 4px;
+  cursor: pointer;
+}
+
+.bar-order ol {
+  margin: 2px 0 4px;
+  padding-left: 14px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
 .nest-sheets svg {
   display: block;
   width: 100%;
@@ -3854,6 +3895,13 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   vector-effect: non-scaling-stroke;
 }
 
+/* 581차: 앞쪽이 짧은 비스듬한 끝(뒤쪽이 짧은 것은 점선 .nest-cut) */
+.bar-front {
+  fill: none;
+  stroke: var(--text);
+  vector-effect: non-scaling-stroke;
+}
+
 .nest-sheets text {
   fill: var(--text);
   text-anchor: middle;
@@ -3873,7 +3921,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
   .nest-own > summary,
   .nest-turns > summary,
-  .nest-scraps > summary {
+  .nest-scraps > summary,
+  .bar-order > summary {
     padding-block: 13px;
   }
 

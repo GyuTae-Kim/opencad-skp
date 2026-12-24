@@ -137,6 +137,29 @@ describe('580차 검토: 정가운데에 대칭으로 놓인 둘(손잡이 구�
   });
 });
 
+describe('581차: 정가운데에 대칭이던 둘 가운데 하나만 옮김', () => {
+  const front = (w: number, l: number[], more: Sink[] = []): Ents => holed([w, 180, 18], [...l.map((x) => dot('z+', x, 70, 2.5)), ...more]);
+  const gap = (d0: number, d1: number, what = '구멍·홈 2개(지름 5 mm 관통 구멍)'): string => `한 쌍의 간격 ${d0} → ${d1} mm: ${what}, 하나만 옮겼거나 둘을 다르게 옮김`;
+  const [left, right] = [(n: number) => `왼쪽 끝에서 잰 것(${n}개)`, (n: number) => `오른쪽 끝에서 잰 것(${n}개)`];
+  const stand = (l: number, at: number[]): Ents => holed([l, 50, 60], at.map((x) => dot('y+', x, 30, 3, 20)));
+  /** [이름, 앞 판, 지금 판, 답, 두 판을 바꿔 넣은 답] */
+  const CASES: [string, Ents, Ents, string[], string[]][] = [
+    ['오른쪽 하나만 가운데로 50 옮기고 왼쪽을 잊음', front(600, [236, 364]), front(700, [236, 414]), [gap(128, 178), kept('길이', left(1), '가운데에서 잰 것(1개)'), LOOK], [gap(178, 128), kept('길이', left(1), '가운데에서 잰 것(1개)'), LOOK]],
+    ['두 끝에서 37인 구멍은 맞게 옮긴 판', front(600, [236, 364], [37, 563].map((x) => dot('z+', x, 150, 4, 12))), front(700, [236, 414], [37, 663].map((x) => dot('z+', x, 150, 4, 12))), [gap(128, 178), kept('길이', left(2), right(1), '가운데에서 잰 것(1개)'), LOOK], [gap(178, 128), kept('길이', left(2), right(1), '가운데에서 잰 것(1개)'), LOOK]],
+    // 일부러 한 것과 가를 수 없거나 저마다의 끝에 매인 것은 전과 같다
+    ['간격을 늘려 다시 정가운데에', front(600, [236, 364]), front(700, [250, 450]), [`왼쪽 끝에서의 거리 236 → 250 mm: 구멍·홈 1개(지름 5 mm 관통 구멍), 맞은편 끝에서의 거리도 달라짐`, `오른쪽 끝에서의 거리 236 → 250 mm: 구멍·홈 1개(지름 5 mm 관통 구멍), 맞은편 끝에서의 거리도 달라짐`, LOOK], [`왼쪽 끝에서의 거리 250 → 236 mm: 구멍·홈 1개(지름 5 mm 관통 구멍), 맞은편 끝에서의 거리도 달라짐`, `오른쪽 끝에서의 거리 250 → 236 mm: 구멍·홈 1개(지름 5 mm 관통 구멍), 맞은편 끝에서의 거리도 달라짐`, LOOK]],
+    ['둘 다 제 끝에서 236인 채라 여전히 대칭', front(600, [236, 364]), front(750, [236, 514]), [kept('길이', left(1), right(1))], [kept('길이', left(1), right(1))]],
+    ['두 끝에 매인 경첩을 맞게 옮김', front(720, [100, 620]), front(800, [100, 700]), [kept('길이', left(1), right(1))], [kept('길이', left(1), right(1))]],
+  ];
+  it.each(CASES)('%s', async (_, was, now, want, back) => expect([tell(await pair(was, now)), tell(await pair(now, was))]).toEqual([want, back]));
+  it('각재에서도 말하고, 치수선은 한 구멍의 가운데에서 다른 구멍의 가운데까지다', async () => {
+    const r = await pair(stand(700, [286, 414]), stand(760, [286, 444]));
+    expect(tell(r)[0]).toBe(gap(128, 158, '앞쪽 면 구멍 2개: 지름 6, 깊이 20 mm'));
+    const { moved } = (await pair(front(600, [236, 364]), front(700, [236, 414]))).items[0]!.ends!;
+    expect(moved!.map((m) => [m.how, m.n, ...Array.from(m.seg, (v) => +v.toFixed(1))])).toEqual([['gap', 2, 236, 70, 18, 414, 70, 18]]);
+  });
+});
+
 describe('580차 크기가 바뀐 부품의 구멍과 홈 — 각재', () => {
   const leg = (l: number, x: number, more: Sink[] = []): Ents => holed([l, 50, 60], [dot('y+', x, 30, 5, 20), dot('z+', 40, 25, 5, 20), ...more]);
   // 구멍이 난 y+ 쪽이 앞으로 놓이므로 지은 x = 0은 오른쪽 끝, z+는 위쪽 면이다
@@ -218,7 +241,7 @@ describe('580차 달라진 거리를 적고 가리키기', () => {
         ends: {
           was: [600, 400, 18] as [number, number, number],
           bent: true,
-          moved: ([0, 1, 2] as const).flatMap((axis) => ([0, 1] as const).flatMap((end) => (['far', 'mid', 'part', 'none', 'stop', 'deep', 'off'] as const).flatMap((how) => [[37, 87], [87, 37]].map(([was, now]) => ({ ...m!, axis, end, how, was: was!, now: now!, ...(gap ? { row: 9, gap: 32 } : {}) }))))),
+          moved: ([0, 1, 2] as const).flatMap((axis) => ([0, 1] as const).flatMap((end) => (['far', 'mid', 'part', 'none', 'stop', 'deep', 'off', 'gap'] as const).flatMap((how) => [[37, 87], [87, 37]].map(([was, now]) => ({ ...m!, axis, end, how, was: was!, now: now!, ...(gap ? { row: 9, gap: 32 } : {}) }))))),
           kept: ([0, 1, 2] as const).map((axis) => ({ axis, low: 1, high: 2, mid: 3, part: 4, both: 5 })),
         },
       })),

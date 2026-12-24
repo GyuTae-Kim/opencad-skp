@@ -2,32 +2,36 @@
  * 579차: 각재를 원재에서 자르는 셈 — 단면(두 변이 0.1 mm 안에서 같은 것)과 재질이 같은 부재끼리, 같은 길이의 원재 몇 개에서 어떻게 자르는지. 순수
  *
  * - 원재 하나에서 자른 부재들의 길이와 톱날 폭의 합이 원재 길이를 넘지 않는다: 부재마다 톱날이 한 번 지나가고, 마지막 부재 뒤는 남는 것이 톱날 폭보다 짧으면 그만큼만 지나간다
- * - 부재의 길이는 두 끝을 비스듬히 잘랐어도 가장 긴 데로 센다. 연귀를 맞대어 엇갈려 자르면 더 아낄 수 있지만 그렇게 놓지 않는다
+ * - 581차: 비스듬히 자른 끝이 있거나 가진 토막을 적은 묶음은 sawing.ts가 놓는다: 나란한 두 끝은 맞대어 톱질 한 번으로, 토막은 먼저 쓴다. 그 밖의 묶음은 아래의 셈 그대로다
  * - 앞선 배치: 가장 긴 것을 넣은 다음 남은 길이를 가장 많이 채우는 짝을 찾는다(많이 찾아보고 못 찾으면 그때까지 나은 것). 긴 것부터 차례로 넣는 배치와 견줘 적게 드는 쪽을 쓴다
  * - 길이의 합으로 낸 하한과 같으면 더 줄일 수 없는 것이고, 아니면 어림이다(sure)
  * - 원재보다 긴 부재는 따로 돌려준다. 부재나 원재가 많아도 자르지 않는다: 같은 배치는 한 번에 여러 개로 묶는다
  */
 import type { PlateRow } from '../app/protocol';
+import { type BarCut, kindsOf, laid, type Scrap, SLACK, sawPlan, STEPS } from './sawing';
 
-/** 같은 단면으로 볼 차이와, 원재에 들어간다고 볼 차이(mm) */
+/** 같은 단면으로 볼 차이(mm) */
 const SAME = 0.1;
-const SLACK = 0.02;
-/** 한 원재를 채우는 짝을 찾을 때 볼 걸음의 수 */
-const STEPS = 4000;
 
-/** 같은 배치의 원재들: cuts는 줄마다의 개수(긴 것부터), left는 원재 하나에 남는 길이 */
+/** 같은 배치의 원재들: cuts는 줄마다의 개수(긴 것부터), left는 원재 하나에 남는 길이(끝이 비스듬하면 짧은 쪽) */
 export interface BarStock {
   cuts: { row: number; n: number }[];
   times: number;
   left: number;
+  /** 581차: 가진 토막이면 그 길이 */
+  scrap?: number;
+  /** 581차: 비스듬한 끝이 든 원재에서 왼쪽부터 놓는 차례 */
+  order?: BarCut[];
 }
 export interface BarLot {
   /** 단면(큰 변 × 작은 변)과 재질 */
   size: [number, number];
   mats: string[];
   stocks: BarStock[];
-  /** 원재의 수, 부재의 수, 부재 길이의 합 */
+  /** 원재의 수(581차: 가진 토막은 빼고), 부재의 수, 부재 길이의 합 */
   count: number;
+  /** 581차: 쓴 토막의 수, 적었지만 쓰지 않은 것, 모든 배치를 보고 골랐나 */
+  scraps?: { used: number; rest: Scrap[]; all: boolean };
   parts: number;
   long: number;
   /** 이보다 적은 원재로는 자를 수 없다 */
@@ -90,8 +94,14 @@ function fill(items: readonly Item[], room: number, pick: typeof greedy): { take
   return out;
 }
 
-/** 각재의 줄들 → 단면과 재질마다의 배치. count: 자를 개수(없으면 줄의 개수) */
-export function barLots(rows: readonly Pick<PlateRow, 'bar' | 'size' | 'mats' | 'count'>[], stock: number, kerf: number, count: (row: number) => number = (i) => rows[i]!.count): BarLot[] {
+type Rows = readonly Pick<PlateRow, 'bar' | 'size' | 'mats' | 'count' | 'miters'>[];
+export interface BarGroup {
+  size: [number, number];
+  mats: string[];
+  rows: number[];
+}
+/** 단면(두 변이 0.1 mm 안에서 같은 것)과 재질이 같은 줄끼리, 큰 단면부터 */
+export function barGroups(rows: Rows, count: (row: number) => number = (i) => rows[i]!.count): BarGroup[] {
   const by = new Map<string, number[]>();
   rows.forEach((r, i) => {
     if (!r.bar || !count(i)) return;
@@ -101,7 +111,7 @@ export function barLots(rows: readonly Pick<PlateRow, 'bar' | 'size' | 'mats' | 
     else by.set(key, [i]);
   });
   const side = (i: number): [number, number] => { const [, w, t] = rows[i]!.size; return w >= t ? [w, t] : [t, w]; };
-  const lots: { size: [number, number]; rows: number[] }[] = [];
+  const lots: Omit<BarGroup, 'mats'>[] = [];
   for (const list of by.values()) {
     const own: typeof lots = [];
     for (const i of [...list].sort((a, b) => side(b)[0] - side(a)[0] || side(b)[1] - side(a)[1] || a - b)) {
@@ -115,26 +125,69 @@ export function barLots(rows: readonly Pick<PlateRow, 'bar' | 'size' | 'mats' | 
     for (const x of own) lots.push(x);
   }
   return lots
-    .map(({ size, rows: list }): BarLot => {
-      const all = list.map((row): Item => ({ row, len: rows[row]!.size[0], n: count(row) })).sort((a, b) => b.len - a.len || a.row - b.row);
-      const over = all.filter((x) => x.len > stock + SLACK);
-      const items = all.filter((x) => x.len <= stock + SLACK).map((x) => ({ ...x, len: x.len + kerf }));
-      const room = stock + kerf + SLACK;
-      const total = (l: ReturnType<typeof fill>): number => l.reduce((s, x) => s + x.times, 0);
-      const [a, b] = [fill(items, room, fullest), fill(items, room, greedy)];
-      const plan = total(b) < total(a) ? b : a;
-      const least = Math.max(Math.ceil(items.reduce((s, x) => s + x.n * x.len, 0) / room - 1e-9), items.reduce((s, x) => s + (2 * x.len > room ? x.n : 0), 0));
-      const [parts, n] = [items.reduce((s, x) => s + x.n, 0), total(plan)];
-      return {
-        size,
-        mats: [...rows[list[0]!]!.mats],
-        stocks: plan.map(({ take, times }): BarStock => ({ cuts: take.flatMap((k, i) => (k ? [{ row: items[i]!.row, n: k }] : [])), times, left: Math.max(0, stock - take.reduce((s, k, i) => s + k * items[i]!.len, 0)) })),
-        count: n,
-        parts,
-        long: items.reduce((s, x) => s + x.n * (x.len - kerf), 0),
-        sure: n <= least,
-        over: over.map(({ row, n: k }) => ({ row, n: k })),
-      };
-    })
+    .map((x): BarGroup => ({ ...x, mats: [...rows[x.rows[0]!]!.mats] }))
     .sort((a, b) => b.size[0] - a.size[0] || b.size[1] - a.size[1] || (a.mats.join() < b.mats.join() ? -1 : 1));
+}
+
+/** 각재의 줄들 → 단면과 재질마다의 배치. count: 자를 개수(없으면 줄의 개수). scraps: 그 줄들의 묶음에 가진 토막 */
+export function barLots(rows: Rows, stock: number, kerf: number, count: (row: number) => number = (i) => rows[i]!.count, scraps: (list: readonly number[]) => readonly Scrap[] = () => []): BarLot[] {
+  return barGroups(rows, count).map(({ size, mats, rows: list }): BarLot => {
+    const own = scraps(list).filter((s) => s.n > 0);
+    if (own.length || list.some((i) => rows[i]!.miters)) return sawn(rows, { size, mats, rows: list }, stock, kerf, count, own);
+    const all = list.map((row): Item => ({ row, len: rows[row]!.size[0], n: count(row) })).sort((a, b) => b.len - a.len || a.row - b.row);
+    const over = all.filter((x) => x.len > stock + SLACK);
+    const items = all.filter((x) => x.len <= stock + SLACK).map((x) => ({ ...x, len: x.len + kerf }));
+    const room = stock + kerf + SLACK;
+    const total = (l: ReturnType<typeof fill>): number => l.reduce((s, x) => s + x.times, 0);
+    const [a, b] = [fill(items, room, fullest), fill(items, room, greedy)];
+    const plan = total(b) < total(a) ? b : a;
+    const least = Math.max(Math.ceil(items.reduce((s, x) => s + x.n * x.len, 0) / room - 1e-9), items.reduce((s, x) => s + (2 * x.len > room ? x.n : 0), 0));
+    const [parts, n] = [items.reduce((s, x) => s + x.n, 0), total(plan)];
+    return {
+      size,
+      mats,
+      stocks: plan.map(({ take, times }): BarStock => ({ cuts: take.flatMap((k, i) => (k ? [{ row: items[i]!.row, n: k }] : [])), times, left: Math.max(0, stock - take.reduce((s, k, i) => s + k * items[i]!.len, 0)) })),
+      count: n,
+      parts,
+      long: items.reduce((s, x) => s + x.n * (x.len - kerf), 0),
+      sure: n <= least,
+      over: over.map(({ row, n: k }) => ({ row, n: k })),
+    };
+  });
+}
+/** 581차: 비스듬히 자른 끝이나 가진 토막이 있는 묶음 */
+function sawn(rows: Rows, { size, mats, rows: list }: BarGroup, stock: number, kerf: number, count: (row: number) => number, scraps: readonly Scrap[]): BarLot {
+  const square = size[0] - size[1] <= SAME;
+  const kinds = kindsOf(rows, list, count, kerf, square);
+  const { fills, over, sure, all } = sawPlan(kinds, stock, scraps);
+  const rest = scraps.map((s) => ({ ...s }));
+  const stocks = fills.map(({ stock: long, scrap, take, times }): BarStock => {
+    const { cuts, need, tail } = laid(take.flatMap((n, i) => Array.from({ length: n }, () => kinds[i]!)), square);
+    if (scrap) {
+      // 같은 길이를 두 줄에 적었을 수도 있다
+      let n = times;
+      for (const s of rest) if (s.long === long) { const k = Math.min(n, s.n); s.n -= k; n -= k; }
+    }
+    return {
+      cuts: take.flatMap((n, i) => (n ? [{ row: kinds[i]!.row, n }] : [])),
+      times,
+      left: Math.max(0, long - need - tail),
+      ...(scrap ? { scrap: long } : {}),
+      ...(cuts.some((c) => c.ends.some((e) => e.length)) ? { order: cuts } : {}),
+    };
+  });
+  // 토막부터
+  stocks.sort((a, b) => Number(b.scrap !== undefined) - Number(a.scrap !== undefined));
+  const sum = (of: (i: number) => number): number => kinds.reduce((s, k, i) => s + (k.n - over[i]!) * of(i), 0);
+  return {
+    size,
+    mats,
+    stocks,
+    count: stocks.reduce((s, x) => s + (x.scrap === undefined ? x.times : 0), 0),
+    ...(scraps.length ? { scraps: { used: stocks.reduce((s, x) => s + (x.scrap === undefined ? 0 : x.times), 0), rest: rest.filter((s) => s.n), all } } : {}),
+    parts: sum(() => 1),
+    long: sum((i) => kinds[i]!.long),
+    sure,
+    over: over.flatMap((n, i) => (n ? [{ row: kinds[i]!.row, n }] : [])),
+  };
 }

@@ -3,11 +3,16 @@
  *
  * - 원재 길이와 톱날 폭의 처음 값은 흔한 것으로 정해 둔 것이다(미터 모형 3600 · 4 mm, 피트·인치 모형 96 · 1/8 in). 단위를 붙여 칠 수 있다. 친 값은 이 창에서만 남는다
  * - 번호는 부품 목록 · DXF · CSV · 이름표와 같다. 앞 판과 견줘 고른 부품만(recut.ts) 쓰는 중이면 그 개수로 센다
- * - 두 끝을 비스듬히 자르는 각재도 가장 긴 데의 길이로 센다. 원재보다 긴 부재는 까닭과 함께 따로 적는다
+ * - 원재보다 긴 부재는 까닭과 함께 따로 적는다
+ * - 581차: 비스듬히 자른 끝이 든 원재는 왼쪽부터의 차례와 자리를 적는다. 그림 · 글 · CSV · 인쇄가 모두 BarStock.order에서 나오고, 위쪽 · 아래쪽 · 앞쪽 · 뒤쪽은 그림에서 본 쪽이다(부재의 면 이름이 아니다)
+ * - 581차: 가진 토막은 단면과 재질마다 길이와 개수로 적는다. 자르면 없어지므로 이 파일을 열어 둔 동안만 남는다. 토막도 비스듬한 끝도 없으면 답은 전과 같은 글이다
  */
-import { type BarLot, barLots, type BarStock } from '../convert/lengths';
+import { type BarGroup, barGroups, type BarLot, barLots, type BarStock } from '../convert/lengths';
+import { OFFCUT } from '../convert/nest';
+import type { BarCut, Lean, Scrap } from '../convert/sawing';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
+import { printPages } from './exporter';
 import { fileText as F, isAppName, joinMixed, mix, nameText, type Mixed } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import { mixNodes, mixText, uiText } from './i18n';
@@ -31,6 +36,8 @@ const typed: Partial<Record<'mm' | 'in', Record<Field, string>>> = {};
 export const resetBars = (): void => (['mm', 'in'] as const).forEach((u) => delete typed[u]);
 /** 한 번에 그리는 배치의 수 */
 const STOCKS = 20;
+/** 한 번에 펴는 토막 묶음의 수 */
+const GROUPS = 10;
 const KEY = 'bar-faces';
 
 const title = (r: PlateRow): Mixed => (r.names.length > 1 ? mix`${nameText(r.names[0]!)} +${r.names.length - 1}` : [nameText(r.names[0]!)]);
@@ -42,27 +49,101 @@ const numbered = (lots: readonly BarLot[]): { lot: BarLot; stock: BarStock; from
 };
 const range = (from: number, to: number): string => (from === to ? fmtCount(from) : `${fmtCount(from)}~${fmtCount(to)}`);
 
-/** 원재마다 자를 것의 CSV: 같은 배치의 원재는 한 묶음이고, 부재마다 한 줄. 원재보다 긴 것은 끝에 원재 번호 없이 */
-export function barsCsv(lots: readonly BarLot[], rows: readonly PlateRow[], u: UnitsDisplay, lang: string): string {
+/** 그림에서 본 쪽(sawing.ts Lean.to의 차례) */
+const WAYS = ['위쪽', '앞쪽', '아래쪽', '뒤쪽'] as const;
+/** 581차: 놓은 차례를 그림에서 본 쪽으로. 모두 앞뒤로만 기울었으면 옆에서 본 모습으로 돌려 기운 것이 보이게 한다. high: 그림의 위아래에 놓인 단면의 변 */
+function seen({ size }: Pick<BarLot, 'size'>, { order }: Pick<BarStock, 'order'>): { cuts: BarCut[]; high: number } | null {
+  if (!order) return null;
+  const turn = order.every((c) => c.ends.every((e) => e.every((l) => l.to % 2)));
+  return { cuts: turn ? order.map((c) => ({ ...c, ends: c.ends.map((e) => e.map(({ to, by }) => ({ to: (to - 1) as Lean['to'], by }))) as BarCut['ends'] })) : order, high: size[turn ? 1 : 0] };
+}
+/** 그 끝을 어떻게 자르나. side: 단면의 두 변(그림의 위아래, 앞뒤) */
+const cutSaid = (end: Lean[], side: readonly [number, number]): Mixed =>
+  end.length ? joinMixed(end.map(({ to, by }) => mix`직각에서 ${fmtNum((Math.atan2(by, side[to % 2]!) * 180) / Math.PI, 1)}°, 짧은 쪽은 ${F(uiText(WAYS[to]))}`)) : ['직각'];
+const sidesOf = (lot: BarLot, high: number): [number, number] => (high === lot.size[0] ? [...lot.size] : [lot.size[1], lot.size[0]]);
+
+/** 원재마다 자를 것의 CSV: 같은 배치의 원재는 한 묶음이고, 부재마다 한 줄. 원재보다 긴 것은 끝에 원재 번호 없이. 581차: 비스듬한 끝이 든 원재는 놓은 차례대로 하나에 한 줄이고 끝 칸에 자리와 두 끝, 가진 토막을 적었으면 끝 칸에 원재의 길이 */
+export function barsCsv(lots: readonly BarLot[], rows: readonly PlateRow[], u: UnitsDisplay, lang: string, stock = 0): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const len = (mm: number): string => num(mm / per, Math.ceil(2 + Math.log10(per)), comma);
   const plain = (l: readonly string[]): string => text(l.map((s) => (isAppName(s) ? uiText(s) : s)).join(' / '));
-  const line = (at: string, times: string, lot: BarLot, row: number, n: number, left: string, note: string): string[] => [text(at), times, String(row + 1), plain(rows[row]!.names), String(n), len(rows[row]!.size[0]), ...lot.size.map(len), left, text(unit), plain(lot.mats), text(note && uiText(note))];
+  const [placed, own] = [lots.some((x) => x.stocks.some((s) => s.order)), lots.some((x) => x.scraps)];
+  const line = (at: string, times: string, lot: BarLot, row: number, n: number, left: string, note: string, more: string[] = [], long = ''): string[] => [
+    text(at), times, String(row + 1), plain(rows[row]!.names), String(n), len(rows[row]!.size[0]), ...lot.size.map(len), left, text(unit), plain(lot.mats), text(note && uiText(note)),
+    ...(placed ? [0, 1, 2, 3, 4].map((k) => more[k] ?? '') : []), ...(own ? [long] : []),
+  ];
   return table(
-    ['원재', '원재 수', '번호', '이름', '원재 1개에서 자를 개수', '길이', '단면 폭', '단면 두께', '원재 1개에 남는 길이', '단위', '재질', '비고'],
+    ['원재', '원재 수', '번호', '이름', '원재 1개에서 자를 개수', '길이', '단면 폭', '단면 두께', '원재 1개에 남는 길이', '단위', '재질', '비고', ...(placed ? ['자르는 차례', '왼쪽 끝의 자리', '오른쪽 끝의 자리', '왼쪽 끝 자르기', '오른쪽 끝 자르기'] : []), ...(own ? ['원재 길이'] : [])],
     [
-      ...numbered(lots).flatMap(({ lot, stock, from, to }) => stock.cuts.map(({ row, n }) => line(from === to ? String(from) : `${from}~${to}`, String(stock.times), lot, row, n, len(stock.left), ''))),
+      ...numbered(lots).flatMap(({ lot, stock: x, from, to }) => {
+        const [at, left, note, long] = [from === to ? String(from) : `${from}~${to}`, len(x.left), x.scrap === undefined ? '' : '남은 토막', len(x.scrap ?? stock)];
+        const s = seen(lot, x);
+        return s
+          ? s.cuts.map((c, k) => line(at, String(x.times), lot, c.row, 1, left, note, [String(k + 1), len(c.from), len(c.to), ...c.ends.map((e) => text(mixText(cutSaid(e, sidesOf(lot, s.high)))))], long))
+          : x.cuts.map(({ row, n }) => line(at, String(x.times), lot, row, n, left, note, [], long));
+      }),
       ...lots.flatMap((lot) => lot.over.map(({ row, n }) => line('', '', lot, row, n, '', '원재보다 김'))),
     ],
     comma,
   );
 }
 
+/**
+ * 581차: 비스듬한 끝이 들었거나 가진 토막인 원재의 그림. 토막도 새 원재와 같은 축척으로 그린다
+ * 높이는 실제보다 크게 그리므로(전과 같다) 비스듬한 끝도 알아볼 만큼은 기울인다: 맞댄 두 끝은 가운데를, 나머지는 가장 긴 데를 제자리에 두고 짧은 쪽만 더 짧게
+ */
+function barSvg(cuts: readonly BarCut[], long: number, view: number, scrap: boolean): string {
+  const n = (v: number): string => String(+v.toFixed(2));
+  const [tall, most] = [view / 16, view / 27];
+  const [parts, lines, out]: [string[], string[], string[]] = [[], [], []];
+  const shown = view / 50;
+  const met = (k: number): boolean => k > 0 && k < cuts.length && cuts[k]!.from < cuts[k - 1]!.to;
+  const room = (k: number): number => (cuts[k] ? 0.4 * (cuts[k]!.to - cuts[k]!.from) : Infinity);
+  cuts.forEach(({ row, from, to, ends }, k) => {
+    // 왼쪽 끝과 오른쪽 끝의 위 · 아래 모퉁이
+    const x = [from, to].map((at, e) => {
+      const way = e ? -1 : 1;
+      const joint = met(k + e);
+      const lean = (l: Lean): number => Math.max(l.by, Math.min(shown, room(k), joint ? room(k + 2 * e - 1) : Infinity));
+      const [top, low] = [0, 2].map((side) => ends[e]!.reduce((s, l) => {
+        if (l.to % 2) return s;
+        const by = lean(l);
+        return s - (joint ? (way * (by - l.by)) / 2 : 0) + (l.to === side ? way * by : 0);
+      }, at)) as [number, number];
+      for (const l of ends[e]!) if (l.to % 2) lines.push(`<path class="${l.to === 1 ? 'bar-front' : 'nest-cut'}" d="M${n(at + way * lean(l))} 0V${n(tall)}"/>`);
+      return [top, low] as const;
+    }) as [readonly [number, number], readonly [number, number]];
+    parts.push(`M${n(x[0][0])} 0L${n(x[1][0])} 0L${n(x[1][1])} ${n(tall)}L${n(x[0][1])} ${n(tall)}z`);
+    const no = String(row + 1);
+    const size = Math.min(most, 0.8 * tall, (1.4 * (to - from)) / no.length);
+    if (size > 0.45 * most) out.push(`<text x="${n((from + to) / 2)}" y="${n(tall / 2 + 0.36 * size)}" font-size="${n(size)}">${no}</text>`);
+  });
+  return `<svg viewBox="0 0 ${n(view)} ${n(tall)}" aria-hidden="true"><rect class="nest-board${scrap ? ' nest-scrap' : ''}" width="${n(long)}" height="${n(tall)}"/><path class="nest-part" d="${parts.join('')}"/>${lines.join('')}${out.join('')}</svg>`;
+}
+
+/** 원재에서 뒤집거나 돌려 놓지 않은 까닭(protocol.ts PlateMiters.fixed) */
+const FIXED = {
+  sides: '옆면의 재질이 서로 달라 뒤집거나 돌려 놓지 않음',
+  run: '두 끝까지 이어진 홈이나 비스듬한 면, 읽지 못한 데가 있어 뒤집거나 돌려 놓지 않음',
+  both: '한 끝이 두 쪽으로 기울어 맞대지 않음',
+} as const;
+/** 581차: 가진 토막 한 갈래의 칸 */
+interface ScrapBox {
+  length: string;
+  count: string;
+}
+const blank = (b: ScrapBox): boolean => !b.length.trim();
+
 export class BarView {
   private readonly unit: 'mm' | 'in';
   private list: PlateList | null = null;
-  private lots: { lots: BarLot[]; stock: number; kerf: number; rows: PlateRow[]; picks: ReturnType<RecutView['picks']> } | null = null;
+  private lots: { lots: BarLot[]; stock: number; kerf: number; rows: PlateRow[]; picks: ReturnType<RecutView['picks']>; asked: boolean } | null = null;
+  /** 581차: 가진 토막을 적는 묶음(모든 각재의)과, 묶음마다 적은 토막. 목록을 다시 읽어도 같은 단면과 재질의 것은 남는다 */
+  private groups: (BarGroup & { key: string })[] = [];
+  private readonly scraps = new Map<string, ScrapBox[]>();
+  private scrapsOpen = false;
+  private scrapsShown = GROUPS;
   private shown = STOCKS;
   private said: Mixed | null = null;
   private body: HTMLElement | null = null;
@@ -81,6 +162,7 @@ export class BarView {
     this.list = list;
     this.lots = this.said = null;
     this.shown = STOCKS;
+    this.groups = barGroups(list?.rows ?? []).map((g) => ({ ...g, key: JSON.stringify([g.size.map((v) => v.toFixed(1)), g.mats]) }));
   }
 
   // ───────────────────────── 3D 보기의 면 이름 ─────────────────────────
@@ -147,24 +229,51 @@ export class BarView {
     const v = this.values();
     const mm = FIELDS.map((f) => nestLength(f, v[f], this.unit, this.comma()));
     const bad = mm.indexOf(null);
-    if (bad >= 0) {
-      const input = form.querySelector<HTMLInputElement>(`[data-bar="${FIELDS[bad]}"]`)!;
-      const error = form.querySelector<HTMLElement>('.nest-error')!;
-      error.replaceChildren(FIELDS[bad] === 'length' ? '0보다 큰 길이를 넣으세요.' : '0이거나 0보다 큰 길이를 넣으세요.');
-      error.hidden = false;
-      input.setAttribute('aria-invalid', 'true');
-      input.setAttribute('aria-describedby', error.id);
-      input.focus();
-      input.select();
-      return;
+    if (bad >= 0) return this.refuse(form, FIELDS[bad]!, FIELDS[bad] === 'length' ? '0보다 큰 길이를 넣으세요.' : '0이거나 0보다 큰 길이를 넣으세요.');
+    /** 줄마다 그 묶음에 적은 토막 */
+    const own = new Map<number, { list: Scrap[] }>();
+    for (const [g, { key, rows: of }] of this.groups.entries()) {
+      const box = { list: [] as Scrap[] };
+      for (const [i, b] of (this.scraps.get(key) ?? []).entries()) {
+        if (blank(b)) continue;
+        const long = nestLength('length', b.length, this.unit, this.comma());
+        const count = b.count.trim();
+        const wrong = long == null ? 'length' : !/^\d+$/.test(count) || !Number(count) ? 'count' : null;
+        if (wrong) {
+          this.scrapsOpen = true;
+          if (g >= this.scrapsShown) {
+            this.scrapsShown = g + 1;
+            this.host.show();
+            form = this.body!.querySelector('form')!;
+          }
+          form.querySelector<HTMLDetailsElement>('.nest-scraps')!.open = true;
+          return this.refuse(form, `scrap-${wrong}-${g}-${i}`, wrong === 'length' ? '0보다 큰 길이를 넣으세요.' : '1 이상의 정수를 넣으세요.');
+        }
+        box.list.push({ long: long!, n: Number(count) });
+      }
+      for (const row of of) own.set(row, box);
     }
     const { rows } = this.list!;
     const picks = this.recut?.picks() ?? null;
-    this.lots = { lots: barLots(rows, mm[0]!, mm[1]!, (i) => (picks ? (picks.get(i)?.length ?? 0) : rows[i]!.count)), stock: mm[0]!, kerf: mm[1]!, rows, picks };
+    const asked = [...own.values()].some((x) => x.list.length);
+    // 고른 부품만 셀 때 묶음이 갈라져도 토막은 한 번만 준다
+    const hand = (list: readonly number[]): Scrap[] => own.get(list[0]!)!.list.splice(0);
+    this.lots = { lots: barLots(rows, mm[0]!, mm[1]!, (i) => (picks ? (picks.get(i)?.length ?? 0) : rows[i]!.count), hand), stock: mm[0]!, kerf: mm[1]!, rows, picks, asked };
     this.shown = STOCKS;
     this.said = null;
     this.host.show();
     this.body?.querySelector<HTMLElement>('.bar-go')?.focus({ preventScroll: true });
+  }
+
+  private refuse(form: HTMLElement, field: string, why: string): void {
+    const input = form.querySelector<HTMLInputElement>(`[data-bar="${field}"]`)!;
+    const error = form.querySelector<HTMLElement>('.nest-error')!;
+    error.replaceChildren(why);
+    error.hidden = false;
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', error.id);
+    input.focus();
+    input.select();
   }
 
   render(body: HTMLElement): void {
@@ -175,18 +284,19 @@ export class BarView {
     const v = this.values();
     const form = h('form', { class: 'nest-form bar-form', novalidate: true });
     const error = h('p', { class: 'nest-error', id: 'bar-error', role: 'alert', hidden: true });
-    const cell = (f: Field, name: string): HTMLElement => {
-      const input = h('input', { type: 'text', class: 'nest-input', 'data-bar': f, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go' });
-      input.value = v[f];
+    const cell = (id: string, name: string, value: string, set: (v: string) => void): HTMLElement => {
+      const input = h('input', { type: 'text', class: 'nest-input', 'data-bar': id, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+      input.value = value;
       input.addEventListener('input', () => {
-        v[f] = input.value;
+        set(input.value);
         if (error.hidden) return;
         error.hidden = true;
         for (const x of form.querySelectorAll('[aria-invalid]')) ['aria-invalid', 'aria-describedby'].forEach((a) => x.removeAttribute(a));
       });
       return h('label', { class: 'nest-field' }, h('span', {}, name), input);
     };
-    form.append(h('div', { class: 'nest-fields' }, cell('length', `원재 길이(${unit})`), cell('kerf', `톱날 폭(${unit})`)), error, h('div', { class: 'file-acts' }, h('button', { class: 'mini-btn bar-go', type: 'submit' }, '원재 셈하기')));
+    const field = (f: Field, name: string): HTMLElement => cell(f, name, v[f], (x) => (v[f] = x));
+    form.append(h('div', { class: 'nest-fields' }, field('length', `원재 길이(${unit})`), field('kerf', `톱날 폭(${unit})`)), this.scrapForm(cell), error, h('div', { class: 'file-acts' }, h('button', { class: 'mini-btn bar-go', type: 'submit' }, '원재 셈하기')));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       this.start(form);
@@ -195,12 +305,13 @@ export class BarView {
     const status = h('p', { class: 'cmp-status bar-sum', role: 'status' });
     if (made) {
       const [n, parts] = [made.lots.reduce((s, x) => s + x.count, 0), made.lots.reduce((s, x) => s + x.parts, 0)];
-      status.textContent = n ? `원재 ${fmtCount(n)}개에서 각재 ${fmtCount(parts)}개` : '이 원재에서 자를 수 있는 각재가 없습니다.';
+      const used = made.lots.reduce((s, x) => s + (x.scraps?.used ?? 0), 0);
+      status.textContent = used ? (n ? `남은 토막 ${fmtCount(used)}개와 새 원재 ${fmtCount(n)}개에서 각재 ${fmtCount(parts)}개` : `남은 토막 ${fmtCount(used)}개에서 각재 ${fmtCount(parts)}개`) : n ? `원재 ${fmtCount(n)}개에서 각재 ${fmtCount(parts)}개` : '이 원재에서 자를 수 있는 각재가 없습니다.';
     }
     this.body = h(
       'div',
       { class: 'nest bars' },
-      hint('단면과 재질이 같은 각재끼리 한 원재에서 자릅니다. 두 끝을 비스듬히 자르는 각재도 가장 긴 데의 길이로 셉니다.'),
+      hint('단면과 재질이 같은 각재끼리 한 원재에서 자릅니다. 비스듬히 자른 두 끝이 나란하면 맞대어 놓아 톱질 한 번으로 자릅니다.'),
       hint('처음 값은 흔한 크기로 정해 둔 것입니다. 쓰는 원재와 톱에 맞게 고치세요.'),
       ...(this.recut?.notice() ?? []),
       form,
@@ -210,52 +321,110 @@ export class BarView {
     body.append(groupSection('각재 자르기', this.body));
   }
 
-  private result({ lots, stock, kerf, rows }: NonNullable<BarView['lots']>): HTMLElement {
-    const { per, name: unit } = plainUnit(this.d.units);
-    const n = (mm: number): string => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
+  /** 581차: 가진 토막부터 쓰기 */
+  private scrapForm(cell: (id: string, name: string, value: string, set: (v: string) => void) => HTMLElement): HTMLElement {
+    const { groups } = this;
+    const head = h('summary');
+    const count = (): void => {
+      const n = groups.reduce((s, { key }) => s + (this.scraps.get(key) ?? []).filter((b) => !blank(b)).length, 0);
+      head.textContent = n ? `남은 토막부터 쓰기 · ${fmtCount(n)}갈래` : '남은 토막부터 쓰기';
+    };
+    count();
+    const el = h('details', { class: 'nest-scraps', open: this.scrapsOpen }, head, hint('가진 토막의 길이와 개수를 적으면 그 토막부터 자르고 모자라는 만큼만 새 원재를 셉니다. 토막은 자르면 없어지므로 기억하지 않고 이 파일을 열어 둔 동안만 씁니다.'));
+    el.addEventListener('toggle', () => (this.scrapsOpen = el.open));
+    const add = (k: number): HTMLElement => {
+      const { key } = groups[k]!;
+      const list = this.scraps.get(key) ?? [];
+      this.scraps.set(key, list);
+      const rows = h('div');
+      const plus = h('button', { class: 'mini-btn nest-more', type: 'button' }, '토막 더하기');
+      const draw = (): void =>
+        rows.replaceChildren(
+          ...list.map((b, i) => {
+            const set = (f: keyof ScrapBox) => (v: string): void => {
+              b[f] = v;
+              count();
+            };
+            const del = h('button', { class: 'mini-btn nest-del', type: 'button', 'aria-label': `토막 ${fmtCount(i + 1)} 지우기` }, '지우기');
+            del.addEventListener('click', () => {
+              list.splice(i, 1);
+              count();
+              draw();
+              // 지운 자리의 다음 줄로, 없으면 더하는 단추로
+              (rows.children[i]?.querySelector<HTMLElement>('.nest-del') ?? plus).focus();
+            });
+            return h('div', { class: 'nest-scrap-row', role: 'group', 'aria-label': `토막 ${fmtCount(i + 1)}` }, cell(`scrap-length-${k}-${i}`, `길이(${this.unit})`, b.length, set('length')), cell(`scrap-count-${k}-${i}`, '개수', b.count, set('count')), del);
+          }),
+        );
+      plus.addEventListener('click', () => {
+        list.push({ length: '', count: '1' });
+        draw();
+        rows.lastElementChild!.querySelector('input')!.focus();
+      });
+      draw();
+      const row = h('fieldset', { class: 'nest-lot' }, h('legend', { 'data-i18n-skip': '' }, ...mixNodes(this.what(groups[k]!))), rows, plus);
+      el.insertBefore(row, el.querySelector(':scope > .more-btn'));
+      return row;
+    };
+    const to = Math.min(this.scrapsShown, groups.length);
+    for (let k = 0; k < to; k++) add(k);
+    const more = moreBtn(groups.length, to, GROUPS, (from, end) => {
+      this.scrapsShown = end;
+      const first = add(from);
+      for (let k = from + 1; k < end; k++) add(k);
+      return first;
+    });
+    if (more) el.append(more);
+    return el;
+  }
+
+  /** 파일 단위로 적은 길이 */
+  private len(mm: number): string {
+    const { per } = plainUnit(this.d.units);
+    return fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
+  }
+  private what({ size, mats }: Pick<BarLot, 'size' | 'mats'>): Mixed {
+    return joinMixed([[`단면 ${this.len(size[0])} × ${this.len(size[1])} ${plainUnit(this.d.units).name}`], ...(mats.length ? [mix`재질 ${joinMixed(mats.map((x) => [nameText(x)]), ', ')}`] : [])]);
+  }
+  /** 다시 쓸 만한 남는 길이(mm). 판재의 토막과 같은 길이로 본다 */
+  private get worth(): number {
+    return OFFCUT[this.unit][1] * (this.unit === 'in' ? 25.4 : 1);
+  }
+
+  private result(made: NonNullable<BarView['lots']>): HTMLElement {
+    const { lots, stock, rows } = made;
     const skip = { 'data-i18n-skip': '' };
     const out = h('div', { class: 'nest-out' });
-    const what = (lot: BarLot): Mixed => joinMixed([[`단면 ${n(lot.size[0])} × ${n(lot.size[1])} ${unit}`], ...(lot.mats.length ? [mix`재질 ${joinMixed(lot.mats.map((x) => [nameText(x)]), ', ')}`] : [])]);
-    const part = (row: number, k: number): Mixed => [put(mix`${row + 1}. ${title(rows[row]!)}`), ` × ${fmtCount(k)}`];
     const all = numbered(lots);
     if (all.length) {
       const csv = h('button', { class: 'mini-btn bar-csv', type: 'button' }, '자르기 CSV 받기');
       csv.addEventListener('click', () => {
         const name = nameOf(this.d.name, '-bars.csv');
-        save(barsCsv(lots, rows, this.d.units, document.documentElement.lang), name);
+        save(barsCsv(lots, rows, this.d.units, document.documentElement.lang, stock), name);
         this.said = [F(name)];
         this.say();
         this.host.track('csv');
       });
-      out.append(
-        h('ul', { class: 'nest-lots', ...skip }, ...lots.filter((x) => x.count).map((x) => h('li', {}, ...mixNodes(joinMixed([what(x), [`원재 ${fmtCount(x.count)}개`], [`각재 ${fmtCount(x.parts)}개`], [x.sure ? '더 적은 원재로는 자를 수 없음' : '어림한 배치']]))))),
-        ...(lots.some((x) => !x.sure) ? [hint('어림한 배치는 다르게 자르면 원재가 더 적게 들 수도 있습니다.')] : []),
-        h('div', { class: 'file-acts' }, csv),
-        h('div', { class: 'nest-said', role: 'status', ...skip }, ...this.told()),
-      );
-    }
+      const print = h('button', { class: 'mini-btn bar-print', type: 'button' }, '자르기 인쇄');
+      print.addEventListener('click', () => printPages(this.sheet(made)));
+      out.append(this.sums(made), ...this.notes(made).map((s) => hint(s)), h('div', { class: 'file-acts' }, csv, print), h('div', { class: 'nest-said', role: 'status', ...skip }, ...this.told()));
+    } else if (made.asked) out.append(...this.notes(made).map((s) => hint(s)));
     const over = lots.flatMap((lot) => lot.over);
-    if (over.length) out.append(h('h4', { class: 'nest-head' }, `원재보다 긴 각재 ${fmtCount(over.reduce((s, x) => s + x.n, 0))}개`), hint('더 긴 원재를 쓰거나 이어 붙여야 합니다.'), h('ul', { class: 'nest-left', ...skip }, ...over.map(({ row, n: k }) => h('li', {}, ...mixNodes(joinMixed([part(row, k), [`길이 ${n(rows[row]!.size[0])} ${unit}`]]))))));
+    if (over.length) out.append(...this.overs(made));
+    const fixed = this.fixes(made);
+    if (fixed) out.append(h('h4', { class: 'nest-head' }, '맞대지 않고 가장 긴 데의 길이로 센 각재'), fixed);
     if (!all.length) return out;
     const ul = h('ul', { class: 'nest-sheets bar-stocks' });
     const add = (k: number): HTMLElement => {
       const { lot, stock: x, from, to } = all[k]!;
-      const tall = stock / 16;
-      let at = 0;
-      const pieces = x.cuts.flatMap(({ row, n: c }) =>
-        Array.from({ length: c }, () => {
-          const dx = rows[row]!.size[0];
-          const p = { row, x: at, y: 0, dx, dy: tall, turned: false };
-          at += dx + kerf;
-          return p;
-        }),
-      );
+      const s = seen(lot, x);
       const li = h(
         'li',
         {},
-        h('h4', { class: 'nest-head', ...skip }, ...mixNodes(joinMixed([[`${range(from, to)}번 원재`], what(lot), ...(x.times > 1 ? [[`${fmtCount(x.times)}개를 똑같이`]] : [])]))),
-        h('div', { role: 'img', 'aria-label': `${range(from, to)}번 원재의 배치도`, html: sheetSvg({ pieces, cuts: [], area: 0, rest: [] }, stock, tall) }),
-        h('p', { class: 'nest-parts', ...skip }, ...mixNodes(joinMixed([...x.cuts.map((c): Mixed => part(c.row, c.n)), [put([`남는 길이 ${n(x.left)} ${unit}`])]], ', '))),
+        h('h4', { class: 'nest-head', ...skip }, ...mixNodes(this.stockName(all[k]!))),
+        h('div', { role: 'img', 'aria-label': x.scrap === undefined ? `${range(from, to)}번 원재의 배치도` : `${range(from, to)}번 원재(남은 토막)의 배치도`, html: this.drawn(made, x, s?.cuts) }),
+        h('p', { class: 'nest-parts', ...skip }, ...mixNodes(this.stockParts(made, x))),
+        s ? h('details', { class: 'bar-order' }, h('summary', {}, '자르는 차례와 자리'), this.steps(made, lot, s)) : null,
       );
       ul.append(li);
       return li;
@@ -272,6 +441,120 @@ export class BarView {
     if (more) out.append(more);
     return out;
   }
+
+  // 화면과 인쇄가 같은 글과 그림을 쓴다
+
+  private sums({ lots, asked }: NonNullable<BarView['lots']>): HTMLElement {
+    const line = (x: BarLot): Mixed => {
+      const kept = x.stocks.reduce((s, y) => s + (y.left >= this.worth ? y.times : 0), 0);
+      const rest = x.scraps?.rest.reduce((s, y) => s + y.n, 0) ?? 0;
+      return joinMixed([
+        this.what(x),
+        ...(x.scraps ? [...(x.scraps.used ? [[`남은 토막 ${fmtCount(x.scraps.used)}개`]] : []), ...(x.count ? [[`새 원재 ${fmtCount(x.count)}개`]] : [])] : [[`원재 ${fmtCount(x.count)}개`]]),
+        [`각재 ${fmtCount(x.parts)}개`],
+        ...(!x.scraps ? [[x.sure ? '더 적은 원재로는 자를 수 없음' : '어림한 배치']] : x.count ? [[x.sure ? '새 원재를 더 줄일 수 없음' : '어림한 배치']] : []),
+        ...(asked && kept ? [[`다시 쓸 만한 남는 것 ${fmtCount(kept)}개`]] : []),
+        ...(rest ? [[`쓰지 않은 토막 ${fmtCount(rest)}개`]] : []),
+      ]);
+    };
+    return h('ul', { class: 'nest-lots', 'data-i18n-skip': '' }, ...lots.filter((x) => x.stocks.length).map((x) => h('li', {}, ...mixNodes(line(x)))));
+  }
+  private notes({ lots, asked }: NonNullable<BarView['lots']>): string[] {
+    const used = lots.some((x) => x.scraps?.used);
+    const lean = lots.some((x) => x.stocks.some((s) => s.order));
+    return [
+      ...(lots.some((x) => !x.sure) ? ['어림한 배치는 다르게 자르면 원재가 더 적게 들 수도 있습니다.'] : []),
+      ...(used
+        ? [
+            '새 원재의 수를 가장 먼저 줄이고, 그다음 새 원재에서 쓰는 길이를, 그다음 쓰는 토막의 수를 줄입니다. 새 원재를 길게 남겨야 다음에 쓰기 좋기 때문입니다.',
+            ...(lots.some((x) => x.scraps && !x.scraps.all) ? ['각재가 많으면 토막에 넣을 것을 어림해 고르므로, 다르게 자르면 새 원재를 더 길게 남길 수도 있습니다.'] : []),
+          ]
+        : asked
+          ? ['적은 토막은 쓰지 않았습니다. 토막에 드는 각재가 없습니다.']
+          : []),
+      ...(asked && lots.some((x) => x.stocks.some((s) => s.left >= this.worth)) ? [`다시 쓸 만한 것은 남는 길이가 ${OFFCUT[this.unit][1]} ${this.unit} 이상인 것입니다.`] : []),
+      ...(lean ? ['비스듬한 톱질은 톱날이 길이로 더 넓게 지나가므로(45°에서 약 1.4배) 그만큼 더 뺍니다. 비스듬한 끝에서 잰 남는 길이는 짧은 쪽의 길이입니다.', '배치도의 비스듬한 끝은 알아보기 쉽게 실제보다 더 기울여 그립니다. 앞쪽이 짧은 끝은 실선, 뒤쪽이 짧은 끝은 점선입니다. 위쪽, 아래쪽, 앞쪽, 뒤쪽은 배치도에서 본 쪽이고, 부품 목록의 면 이름이 아닙니다.'] : []),
+    ];
+  }
+  private part(rows: PlateRow[], row: number, k: number): Mixed {
+    return [put(mix`${row + 1}. ${title(rows[row]!)}`), ` × ${fmtCount(k)}`];
+  }
+  private overs({ lots, rows }: NonNullable<BarView['lots']>): HTMLElement[] {
+    const over = lots.flatMap((lot) => lot.over);
+    return [h('h4', { class: 'nest-head' }, `원재보다 긴 각재 ${fmtCount(over.reduce((s, x) => s + x.n, 0))}개`), hint('더 긴 원재를 쓰거나 이어 붙여야 합니다.'), h('ul', { class: 'nest-left', 'data-i18n-skip': '' }, ...over.map(({ row, n: k }) => h('li', {}, ...mixNodes(joinMixed([this.part(rows, row, k), [`길이 ${this.len(rows[row]!.size[0])} ${plainUnit(this.d.units).name}`]])))))];
+  }
+  private fixes({ lots, rows }: NonNullable<BarView['lots']>): HTMLElement | null {
+    const list = [...new Set(lots.flatMap((x) => x.stocks.flatMap((s) => s.cuts.map((c) => c.row))))].filter((row) => rows[row]!.miters?.fixed).sort((a, b) => a - b);
+    return list.length ? h('ul', { class: 'nest-left bar-fixed', 'data-i18n-skip': '' }, ...list.map((row) => h('li', {}, ...mixNodes(joinMixed([[put(mix`${row + 1}. ${title(rows[row]!)}`)], [FIXED[rows[row]!.miters!.fixed!]]]))))) : null;
+  }
+  private stockName({ lot, stock: x, from, to }: ReturnType<typeof numbered>[number]): Mixed {
+    const s = seen(lot, x);
+    const unit = plainUnit(this.d.units).name;
+    return joinMixed([
+      [x.scrap === undefined ? `${range(from, to)}번 원재` : `${range(from, to)}번 원재(남은 토막)`],
+      this.what(lot),
+      ...(x.scrap === undefined ? [] : [[`길이 ${this.len(x.scrap)} ${unit}`]]),
+      ...(x.times > 1 ? [[`${fmtCount(x.times)}개를 똑같이`]] : []),
+      ...(s && lot.size[0] - lot.size[1] > 0.1 ? [[`배치도의 위아래는 단면의 ${this.len(s.high)} ${unit} 쪽`]] : []),
+    ]);
+  }
+  private stockParts({ rows, asked }: NonNullable<BarView['lots']>, x: BarStock): Mixed {
+    const kept = asked && x.left >= this.worth;
+    return joinMixed([...x.cuts.map((c): Mixed => this.part(rows, c.row, c.n)), [put([kept ? `남는 길이 ${this.len(x.left)} ${plainUnit(this.d.units).name}(다시 쓸 만함)` : `남는 길이 ${this.len(x.left)} ${plainUnit(this.d.units).name}`])]], ', ');
+  }
+  private drawn({ rows, stock, kerf, lots }: NonNullable<BarView['lots']>, x: BarStock, cuts?: readonly BarCut[]): string {
+    const view = lots.reduce((m, l) => l.stocks.reduce((k, s) => Math.max(k, s.scrap ?? 0), m), stock);
+    const [pieces, flat]: [Parameters<typeof sheetSvg>[0]['pieces'], BarCut[]] = [[], []];
+    let at = 0;
+    for (const { row, n } of cuts ? [] : x.cuts)
+      for (let k = 0; k < n; k++) {
+        const dx = rows[row]!.size[0];
+        pieces.push({ row, x: at, y: 0, dx, dy: stock / 16, turned: false });
+        flat.push({ row, from: at, to: at + dx, ends: [[], []] });
+        at += dx + kerf;
+      }
+    return !cuts && view === stock && x.scrap === undefined ? sheetSvg({ pieces, cuts: [], area: 0, rest: [] }, stock, stock / 16) : barSvg(cuts ?? flat, x.scrap ?? stock, view, x.scrap !== undefined);
+  }
+  private steps({ rows }: NonNullable<BarView['lots']>, lot: BarLot, { cuts, high }: NonNullable<ReturnType<typeof seen>>): HTMLElement {
+    const [side, unit] = [sidesOf(lot, high), plainUnit(this.d.units).name];
+    const left = (end: Lean[]): Mixed => mix`왼쪽 끝: ${put(cutSaid(end, side))}`;
+    const right = (end: Lean[]): Mixed => mix`오른쪽 끝: ${put(cutSaid(end, side))}`;
+    return h(
+      'ol',
+      // 부품 번호와 헷갈리지 않게 차례 번호는 적지 않는다(적은 차례가 놓는 차례다)
+      { role: 'list', 'data-i18n-skip': '' },
+      ...cuts.map((c) => h('li', {}, ...mixNodes(joinMixed([[put(mix`${c.row + 1}. ${title(rows[c.row]!)}`)], [`${this.len(c.from)}~${this.len(c.to)} ${unit}`], ...(c.ends.some((e) => e.length) ? [left(c.ends[0]), right(c.ends[1])] : [['두 끝 직각']])])))),
+    );
+  }
+
+  /** 581차: 모든 원재를 접지 않고 적은 인쇄 쪽 */
+  private sheet(made: NonNullable<BarView['lots']>): HTMLElement {
+    const { lots, stock, kerf } = made;
+    const unit = plainUnit(this.d.units).name;
+    const said = (s: string): HTMLElement => h('p', {}, uiText(s));
+    const fixed = this.fixes(made);
+    const over = lots.some((x) => x.over.length) ? this.overs(made) : [];
+    for (const el of over.slice(0, 2)) el.replaceChildren(uiText(el.textContent!));
+    return h(
+      'div',
+      { class: 'print-sheet print-parts print-bars', 'data-i18n-skip': '' },
+      h('h1', {}, uiText('각재 자르기')),
+      h('p', {}, ...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(document.documentElement.lang || undefined)}`, h('br', {}), ...mixNodes(joinMixed([[`원재 길이 ${this.len(stock)} ${unit}`], [`톱날 폭 ${this.len(kerf)} ${unit}`]]))),
+      this.sums(made),
+      ...this.notes(made).map(said),
+      ...over,
+      ...(fixed ? [h('h4', {}, uiText('맞대지 않고 가장 긴 데의 길이로 센 각재')), fixed] : []),
+      h(
+        'ul',
+        { class: 'nest-sheets' },
+        ...numbered(lots).map((k) => {
+          const s = seen(k.lot, k.stock);
+          return h('li', {}, h('h4', {}, ...mixNodes(this.stockName(k))), h('div', { html: this.drawn(made, k.stock, s?.cuts) }), h('p', {}, ...mixNodes(this.stockParts(made, k.stock))), s ? this.steps(made, k.lot, s) : null);
+        }),
+      ),
+    );
+  }
+
   private told(): HTMLElement[] {
     return this.said ? [h('p', { class: 'hint' }, ...mixNodes(this.said))] : [];
   }

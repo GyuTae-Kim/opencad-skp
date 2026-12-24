@@ -26,7 +26,7 @@ const BAR_HELD = [HELD[0], ['아래쪽 면에서 잰 것', '위쪽 면에서 잰
 
 /** 무엇이 얼마에서 얼마로 */
 export function shiftHead({ axis, end, how, was, now }: Pick<VersusShift, 'axis' | 'end' | 'how' | 'was' | 'now'>, bar: boolean, n: Num, unit: string): Mixed {
-  const what = how === 'deep' ? '깊이' : how === 'off' ? MID[axis] : (bar ? BAR_FROM : FROM)[axis][end];
+  const what = how === 'deep' ? '깊이' : how === 'off' ? MID[axis] : how === 'gap' ? '한 쌍의 간격' : (bar ? BAR_FROM : FROM)[axis][end];
   return mix`${put(app(what))} ${n(was)} → ${n(now)} ${unit}`;
 }
 /** 거리(a)와 무엇(b) 뒤에 까닭: 맞은편 끝에서는 어떤가. 문장부호는 언어마다 다르므로 저마다 한 틀이다 */
@@ -37,6 +37,7 @@ const because = ({ how, was, now }: VersusShift, a: Put, b: Put): Mixed =>
   : how === 'part' ? mix`${a}: ${b}, 비율대로 옮겨짐`
   : how === 'deep' ? mix`${a}: ${b}, 남은 두께는 그대로`
   : how === 'off' ? (was < now ? mix`${a}: ${b}, 정가운데에서 벗어남` : mix`${a}: ${b}, 정가운데로 옴`)
+  : how === 'gap' ? mix`${a}: ${b}, 하나만 옮겼거나 둘을 다르게 옮김`
   : mix`${a}: ${b}, 맞은편 끝에서의 거리도 달라짐`;
 
 /** 크기나 윤곽이 바뀐 부품의 구멍·홈. moved: 가까운 끝에서의 거리가 달라진 것, kept: 지킨 것 */

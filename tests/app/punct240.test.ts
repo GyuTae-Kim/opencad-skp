@@ -275,7 +275,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 580차: 크기가 바뀐 부품의 구멍·홈 — 저마다 옮긴 마디(끝과 거리, 규격)를 까닭마다의 틀에 끼우고, 지킨 수는 쉼표로 잇는다
   'app/endsview.ts': [
     ['mix`${put(what)}, ${fmtCount(x.row!)}개씩 간격', 'dict'],
-    ['mix`${a}: ${b}, ', 'dict', 7],
+    // 581차: 한 쌍의 간격 +1
+    ['mix`${a}: ${b}, ', 'dict', 8],
     ["개)`)]] : [])), ', '));", 'dict'],
     ['mix`길이가 바뀌어도 자리를 지킨 것: ${l}`', 'dict'],
   ],
@@ -315,8 +316,13 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 579차: 각재 자르기 — 묶음의 단면과 재질(파일 글), 원재마다의 각재 이름과 남는 길이(저마다 틀 열쇠)
   'app/barview.ts': [
-    ['mix`재질 ${joinMixed(lot.mats.map(', 'file'],
-    ['[put([`남는 길이 ${n(x.left)} ${unit}`])]], ', 'dict'],
+    ['mix`재질 ${joinMixed(mats.map(', 'file'],
+    ['`남는 길이 ${this.len(x.left)} ${plainUnit(this.d.units).name}`])]], ', 'dict'],
+    // 581차: 적은 토막의 갈래 수, 놓은 차례의 두 끝, 인쇄 쪽의 파일 이름과 날짜
+    ['head.textContent = n ? `남은 토막부터 쓰기 · ${', 'dict'],
+    ['mix`왼쪽 끝: ${put(', 'dict'],
+    ['mix`오른쪽 끝: ${put(', 'dict'],
+    ["...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(", 'file'],
   ],
   // 565차: 재단 배치 — 이름과 번호 잇기, CSV 칸, DXF 원판 글의 재질(파일 글)
   'app/nestview.ts': [
@@ -470,7 +476,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 576차 서로 파여 물린 자리의 폭·깊이·여유: 사전 +7
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
     // 580차 크기가 바뀐 부품의 구멍·홈과 살필 부품의 수: 사전 +11
-    expect(counts).toEqual({ dict: 191, same: 34, num: 28, file: 30, code: 22 });
+    expect(counts).toEqual({ dict: 195, same: 34, num: 28, file: 31, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

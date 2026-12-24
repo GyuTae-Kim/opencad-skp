@@ -6,7 +6,7 @@ import type { Scene3d } from 'opencad-viewer3d/types';
 import type { MeshResult, MeshScope } from '../app/protocol';
 import { openingParts } from '../app/tagnodes';
 import { mmPerSceneUnit } from '../app/units';
-import { barWorks } from './bars';
+import { barMiters, barWorks } from './bars';
 import { outlineDxf } from './dxf';
 import { matesOf } from './mates';
 import { triCount } from './meshfile';
@@ -31,6 +31,8 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
   r.reps.forEach((p, i) => {
     const works = p.bar ? barWorks(p, mmPerSceneUnit(scene.units)) : [];
     if (works.length) r.list.rows[i]!.works = works;
+    const miters = barMiters(p, mmPerSceneUnit(scene.units), works);
+    if (miters) r.list.rows[i]!.miters = miters;
     if (p.bar) r.list.rows[i]!.frame = frameOf(r.pieces[i]![0]!);
   });
   const { joins, lone } = matesOf(r, mmPerSceneUnit(scene.units));

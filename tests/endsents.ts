@@ -77,15 +77,18 @@ interface Want {
 }
 const third = (d0: number, S0: number, d1: number, S1: number): boolean => 3 * d0 < S0 || 3 * d1 < S1;
 /**
- * 한 물건으로 볼 둘인가(README의 말대로): 같은 줄에서 사이에 다른 것이 없고, 두 판에서 간격이 같고, 어느 판에서 정가운데에 대칭이면서 저마다 가운데까지가 제 끝까지보다도 같은 줄의 다른 것까지보다도 가깝다
+ * 판마다: 둘의 간격, 사이에 다른 것이 없나(alone), 정가운데에 대칭이면서 저마다 가운데까지가 제 끝까지보다도 같은 줄의 다른 것까지보다도 가까운가(heart)
  */
-const single = (p: Feature, q: Feature, line: readonly Feature[], k: Axis, S0: number, S1: number): boolean => {
-  const own = ([['was', S0], ['now', S1]] as const).map(([side, S]) => {
+const hearts = (p: Feature, q: Feature, line: readonly Feature[], k: Axis, S0: number, S1: number): { gap: number; alone: boolean; heart: boolean }[] =>
+  ([['was', S0], ['now', S1]] as const).map(([side, S]) => {
     const at = (f: Feature): number => (f[side]!.lo[k]! + f[side]!.hi[k]!) / 2;
     const [a, b] = [at(p), at(q)];
     const others = line.filter((f) => f !== p && f !== q).map(at);
     return { gap: b - a, alone: a < b && !others.some((v) => v > a && v < b), heart: like(a + b, S) && [a, S - b, ...others.map((v) => Math.min(Math.abs(v - a), Math.abs(v - b)))].every((v) => v > S / 2 - a) };
   });
+/** 한 물건으로 볼 둘인가(README의 말대로): 같은 줄에서 사이에 다른 것이 없고, 두 판에서 간격이 같고, 어느 판에서 heart다 */
+const single = (...l: Parameters<typeof hearts>): boolean => {
+  const own = hearts(...l);
   return own.every((x) => x.alone) && like(own[0]!.gap, own[1]!.gap) && own.some((x) => x.heart);
 };
 /** 부품의 축으로 셈한 답. ties: 두 끝이 똑같이 가까운 것은 어느 끝으로 말해도 좋다 */
@@ -98,6 +101,7 @@ function answered({ S0, S1, bar, list }: EndCase, low: readonly boolean[], front
     const [A, B] = [S0[k], S1[k]];
     if (like(A, B)) continue;
     const packs = new Map<string, (typeof pairs)[number][]>();
+    const voiced = new Set<Feature>();
     pairs.forEach((x, i) => {
       const along = x.row !== undefined && x.was.dir !== k && pairs.some((y) => y !== x && y.row === x.row && !like(y.was.lo[k]!, x.was.lo[k]!));
       const id = along ? `줄 ${x.row}` : `${i}`;
@@ -115,6 +119,7 @@ function answered({ S0, S1, bar, list }: EndCase, low: readonly boolean[], front
       const [f, last] = [pack[0]!, pack[pack.length - 1]!];
       const { was: a, now: b } = f;
       const say = (how: string, end: 0 | 1, d0: number, d1: number): void => {
+        for (const x of pack) voiced.add(x);
         const on = (end ? last : f).now;
         // 겉면에 긋는다: 앞뒤로 뚫린 것은 앞면에
         const at = AXES.map((o) => (o === b.dir && !b.through ? (b.side ? S1[o] : 0) : o === b.dir && o === front ? (low[o] ? 0 : S1[o]) : (on.lo[o]! + on.hi[o]!) / 2));
@@ -204,6 +209,21 @@ function answered({ S0, S1, bar, list }: EndCase, low: readonly boolean[], front
         // 두 끝에서 먼 것: 여러 규칙이 함께 맞으면 어느 말이어도 좋다
         add(rule === 'part' || (like(c0, c1) && like((c0 + A / 2) / A, (c1 + B / 2) / B, EQ / A) && rule !== 'mid') ? 'any' : rule);
         if (rule !== 'both' && like(c0, 0) !== like(c1, 0)) say('off', end, Math.abs(c0), Math.abs(c1));
+      }
+    }
+    // 581차: 어느 한 판에서만 한 물건이고 간격이 달라졌는데 저마다는 말할 것이 없던 둘. 두 판에서 모두 대칭이면 일부러 한 것이다
+    for (const line of new Set(pairs.flatMap((x) => (x.was.dir === k ? [] : (x.line ?? []))))) {
+      const own = pairs.filter((x) => x.line === line);
+      for (const p of own) for (const q of own) {
+        const [w, n] = hearts(p, q, own, k, A, B) as [ReturnType<typeof hearts>[0], ReturnType<typeof hearts>[0]];
+        const mid = (f: Hollow): number => (f.lo[k]! + f.hi[k]!) / 2;
+        if (!w.alone || !n.alone || like(w.gap, n.gap) || w.heart === n.heart || voiced.has(p) || voiced.has(q) || (like(mid(p.was) + mid(q.was), A) && like(mid(p.now) + mid(q.now), B))) continue;
+        const { now: b } = p;
+        const at = AXES.map((o) => (o === b.dir && !b.through ? (b.side ? S1[o] : 0) : o === b.dir && o === front ? (low[o] ? 0 : S1[o]) : (b.lo[o]! + b.hi[o]!) / 2));
+        const [u, v] = [[...at], [...at]];
+        // 선은 보는 쪽에서 낮은 것부터
+        [u[k], v[k]] = low[k] ? [mid(b), mid(q.now)] : [mid(q.now), mid(b)];
+        told.push({ axis: k, end: low[k] ? 0 : 1, how: 'gap', was: w.gap, now: n.gap, row: 2, gap: 0, seg: [u, v] });
       }
     }
   }

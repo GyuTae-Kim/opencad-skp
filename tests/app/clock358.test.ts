@@ -50,6 +50,7 @@ const SITES: Site[] = [
   { file: 'src/app/exporter.ts', has: 'print-cap', clock: 'wall', why: '② 인쇄 머리 날짜 보이기' },
   { file: 'src/app/printscale.ts', has: 'const date = ', clock: 'wall', why: '② 축척이 있는 인쇄의 아래 띠 날짜 보이기(561차)' },
   { file: 'src/app/versusview.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 앞 판과 견준 부품을 인쇄한 날짜 보이기(572차)' },
+  { file: 'src/app/barview.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 각재 자르기를 인쇄한 날짜 보이기(581차)' },
   { file: 'src/app/nestview.ts', has: 'const end = performance.now() + SLICE', clock: 'mono', why: '① 재단 배치를 나눠 셈하는 한 몫 12 ms의 끝(565차)' },
   { file: 'src/app/nestview.ts', has: 'while (performance.now() < end)', clock: 'mono', why: '① 재단 배치 한 몫이 끝났는지(565차)' },
   { file: 'src/app/platesview.ts', has: 'const end = performance.now() + SLICE', clock: 'mono', why: '① 엣지를 더한 DXF를 나눠 적는 한 몫 12 ms의 끝(574차)' },
@@ -159,7 +160,7 @@ describe('358차 (A) 시간 재기 — 차이·제한은 단조 시계, 시각 �
     // 574차: 단조 16 → 18(엣지를 더한 DXF를 나눠 적는 한 몫의 끝 — 둘)
     // 565차: 단조 14 → 16(재단 배치를 나눠 셈하는 한 몫의 끝 — 둘)
     // 555차: 단조 13 → 14(시트 높이에 맞춘 카메라로 보기 기록의 지금 칸 고치기 — refitView)
-    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([35, 13, 18, 4]);
+    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([36, 14, 18, 4]);
   });
 
   it('(1) 판정: 벽시계 자리는 모두 ② 보이기·저장, 단조·대체 꼴은 ① 차이·제한 — 대체 꼴은 한 줄 한 꼴(두 시계를 섞어 빼지 않음 ③④)', () => {

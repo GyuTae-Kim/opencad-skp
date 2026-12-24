@@ -458,7 +458,12 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
   // 571차: 이름표 인쇄 — 잘못 친 칸으로, 묶음을 펴면 첫 칸으로
   'app/labelview.ts': [[/^\s*input\.focus\(\);$/, '고칠 칸으로 — 쓸 수 없는 이름표 용지의 값(인쇄를 누른 때)']],
   // 579차: 각재 자르기 — 잘못 친 칸으로, 묶음을 펴면 첫 칸으로
-  'app/barview.ts': [[/^\s*input\.focus\(\);$/, '고칠 칸으로 — 쓸 수 없는 원재 길이와 톱날 폭(원재 셈하기를 누른 때)']],
+  // 581차: 가진 토막 — 더한 줄의 첫 칸으로, 지운 자리의 다음 단추로
+  'app/barview.ts': [
+    [/^\s*input\.focus\(\);$/, '고칠 칸으로 — 쓸 수 없는 원재 길이와 톱날 폭, 토막의 길이와 개수(원재 셈하기를 누른 때)'],
+    [/^\s*\(rows\.children\[i\]\?\.querySelector<HTMLElement>\('\.nest-del'\) \?\? plus\)\.focus\(\);$/, '지운 줄의 자리에 온 다음 줄의 지우기로, 없으면 「토막 더하기」로'],
+    [/^\s*rows\.lastElementChild!\.querySelector\('input'\)!\.focus\(\);$/, '여는 자리 — 「토막 더하기」로 더한 줄의 첫 칸으로'],
+  ],
   'app/platesview.ts': [
     [/^\s*this\.body\?\.querySelector<HTMLElement>\('\.nest-input'\)\?\.focus\(\);$/, '여는 자리 — 「원판에 앉히기」를 펴거나 「고른 부품만 원판에 앉히기」(578차)를 누르면 첫 칸으로'],
     [/if \(this\.barring\) this\.body\?\.querySelector<HTMLElement>\('\.bar-form \.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「각재 자르기」를 펴면 첫 칸으로'],
@@ -514,7 +519,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 574차 옆면 재질과 엣지(platesview.ts) +1 — 재질을 고르면 목록을 다시 그린 뒤 그 칸으로(preventScroll)
     // 578차 다시 자를 부품만 앉히기(recut.ts) +2 — 갈래를 바꾸면 다시 그린 그 칸으로 · 「모든 부품으로 바꾸기」 뒤 「고른 부품만…」 단추로(preventScroll)
     // 579차 각재 자르기(barview.ts·platesview.ts) +3 — 고칠 칸으로·펴면 첫 칸으로(표) 2 · 셈하고 다시 그린 「원재 셈하기」 단추로 1(preventScroll)
-    expect(calls).toBe(54);
+    // 581차 각재 자르기의 가진 토막(barview.ts) +2 — 더한 줄의 첫 칸으로·지운 자리의 다음 단추로(표)
+    expect(calls).toBe(56);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

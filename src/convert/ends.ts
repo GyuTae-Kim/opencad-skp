@@ -9,6 +9,7 @@
  *   가운데 3분의 1에 있는 것은 어느 끝의 것이라고 할 수 없으므로, 넷 가운데 하나라도 지켰으면 그대로인 것으로 본다
  * - 같은 간격으로 셋 넘게 늘어선 것(선반 구멍)은 한 무리다: 거리는 무리의 양 끝에서 잰다. 두 끝의 것은 저마다의 끝을 지키고 사이의 것이 그 비율대로 벌어진 것(다시 나눈 목심)은 맞게 옮긴 것이다. 사람이 1 mm로 반올림한 것까지
  * - 정가운데에 대칭으로 놓인 둘(손잡이 구멍)도 간격이 그대로면 한 물건이다(twos의 mid): 하나씩 보면 어느 것도 가운데에 있지 않아, 옮기는 것을 잊어도 왼쪽 끝에서의 거리를 지킨 둘로만 보인다.
+ *   581차: 그 둘 가운데 하나만 옮겨 간격이 달라진 것은 저마다는 어느 한 자리를 지킨 것이라 따로 본다(간격을 바꿔 다시 정가운데에 놓은 것은 말하지 않는다).
  *   두 끝에 저마다 매인 둘(경첩 · 앞뒤 줄 · 목심)과는 가운데가 제 끝보다 가까운지로 가른다(간격이 변의 절반보다 좁은가와 같다)
  * - 끝에서 끝까지 이어진 홈은 새 크기에서도 끝까지 이어져야 한다. 멈췄으면 남은 거리를 적는다. 한쪽 끝이 트인 홈은 멈춘 데의 자리로 본다
  * - 셈의 양: 자세마다 구멍·홈의 수에 비례한다. 자리는 칸으로 찾고, 서로 다투는 것끼리만 모아 짝짓는다
@@ -847,18 +848,20 @@ function shifted(links: readonly Link[], old: readonly Feat[], now: readonly Fea
     const across = (f: Feat): boolean => f.dir === axis || ((axis === 2 || bar) && full(f, A));
     const list = links.filter(({ a, b, keep: { [axis]: keep } }) => !old[a]!.free && (keep !== 'still' || pierced({ a, b })) && !(keep === 'both' && across(old[a]!)));
     for (const x of list) told.add(x);
+    const spoken = new Set<Link>();
     const say = (l: readonly Link[], how: VersusShift['how'], end: 0 | 1, d0: number, d1: number): void => {
+      for (const x of l) spoken.add(x);
       const f = now[l[0]!.b]!;
       const last = now[l[l.length - 1]!.b]!;
       const on = end ? last : f;
       const at = AXES.map((k) => (k === f.dir && !f.both ? (f.side ? S1[k] : 0) : k === 2 && f.dir === 2 ? 0 : (on.lo[k] + on.hi[k]) / 2)) as V3;
       const [p, q]: [V3, V3] = [[...at], [...at]];
-      [p[axis], q[axis]] = how === 'off' ? [B / 2, (f.lo[axis] + last.hi[axis]) / 2] : [end ? B : 0, end ? B - d1 : d1];
+      [p[axis], q[axis]] = how === 'gap' ? [f, last].map((x) => (x.lo[axis] + x.hi[axis]) / 2) as [number, number] : how === 'off' ? [B / 2, (f.lo[axis] + last.hi[axis]) / 2] : [end ? B : 0, end ? B - d1 : d1];
       const r = (v: number): number => Number(v.toFixed(3));
       // 같은 규격이 같은 만큼 달라진 것은 한 줄로(바뀐 변과 나란하지 않은 선반 구멍 줄)
       const spec = name(f);
       // 끝까지 이어진 것이 되었거나 아니게 되었으면 앞뒤를 바꿔 넣어도 같은 말로
-      if (how !== 'off' && how !== 'deep' && !f.round && Math.min(d0, d1) <= NEAR_MM) how = 'stop';
+      if (how !== 'off' && how !== 'gap' && how !== 'deep' && !f.round && Math.min(d0, d1) <= NEAR_MM) how = 'stop';
       const key = [axis, end, how, at0(d0), at0(d1), l.length > 2 ? `${l.length} ${at0((last.lo[axis] - f.lo[axis]) / (l.length - 1))}` : '', JSON.stringify(spec, (k, v: unknown) => (k === 'at' || k === 'bore' || k === 'slot' ? undefined : typeof v === 'number' ? at0(v) : v))].join('|');
       const x = shifts.get(key) ?? { axis, end, how, was: r(d0), now: r(d1), n: 0, ...(l.length > 2 ? { row: l.length, gap: r((last.lo[axis] - f.lo[axis]) / (l.length - 1)) } : {}), spec, seg: [] };
       x.n += l.length;
@@ -868,7 +871,8 @@ function shifted(links: readonly Link[], old: readonly Feat[], now: readonly Fea
     const rest = new Set(list.map((x) => x.a));
     // 어느 판에서든 정가운데에 대칭인 둘이 간격 그대로 옮겨졌으면(제자리에 남은 것까지) 한 물건으로: 말은 가운데에서의 거리로
     const news = new Map(tracks(now, axis, B).flatMap((l) => twos(l, now, axis, B)).map((x) => [x.l.join(), x]));
-    for (const { l, step, mid } of tracks(old, axis, A).flatMap((v) => twos(v, old, axis, A))) {
+    const pairs = tracks(old, axis, A).flatMap((v) => twos(v, old, axis, A));
+    for (const { l, step, mid } of pairs) {
       const group = l.flatMap((i) => (rest.has(i) ? by.get(i)! : []));
       const to = news.get(group.map((x) => x.b).join());
       if (!to || !(mid || to.mid) || Math.abs(step - to.step) > 2 * NEAR_MM) continue;
@@ -931,10 +935,20 @@ function shifted(links: readonly Link[], old: readonly Feat[], now: readonly Fea
         if (keep !== 'both' && group[0]!.more !== axis && c0 <= NEAR_MM !== c1 <= NEAR_MM && Math.max(c0, c1) > 2 * NEAR_MM) say(group, 'off', closer, c0, c1);
       }
     }
+    // 정가운데에 대칭이던 둘이 저마다는 맞는 자리에 있어도 간격이 달라지고 정가운데도 아니면 하나만 옮긴 것이다. 간격을 바꿔 다시 정가운데에 놓은 것은 일부러 한 것이다
+    for (const { l, step, mid } of pairs) {
+      const group = l.flatMap((i) => by.get(i) ?? []);
+      const to = news.get(group.map((x) => x.b).join());
+      if (!to || mid === to.mid || Math.abs(step - to.step) <= 2 * NEAR_MM || group.some((x) => spoken.has(x))) continue;
+      const [head, tail] = group.map(seat) as [ReturnType<typeof seat>, ReturnType<typeof seat>];
+      // 제 끝이 더 가까워졌을 뿐 여전히 대칭인 것
+      if (Math.abs(head[0] - tail[1]) <= 4 * NEAR_MM && Math.abs(head[2] - tail[3]) <= 4 * NEAR_MM) continue;
+      say(group, 'gap', 0, step, to.step);
+    }
     const some = Object.fromEntries(Object.entries(sums).filter(([, v]) => v));
     if (Object.keys(some).length) kept.push({ axis, ...some });
   }
-  const rank: VersusShift['how'][] = ['stop', 'far', 'none', 'deep', 'part', 'mid', 'off'];
+  const rank: VersusShift['how'][] = ['stop', 'far', 'none', 'deep', 'part', 'mid', 'off', 'gap'];
   const moved = [...shifts.values()].sort((x, y) => rank.indexOf(x.how) - rank.indexOf(y.how) || x.axis - y.axis || x.end - y.end || x.was - y.was);
   return { kept, moved, still: links.filter((x) => !told.has(x)).length };
 }
