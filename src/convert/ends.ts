@@ -518,10 +518,13 @@ function fit(list: readonly Feat[], now: readonly Feat[], S0: V3, S1: V3, fixed:
     // 정가운데에 대칭인 둘도 그렇다
     for (const { k, from, to } of packs) {
       if (from.reduce((n, x) => n + x.l.length, 0) * to.length > 10 * CLOSE) continue;
+      // 두 판에서 모두 정가운데인 둘은 제자리에 있는 것이라 가운데에 있지 않은 둘과 짝짓지 않는다: 세 벌을 모두 맞게 옮긴 것을, 가운데 벌이 끝으로 가고 끝의 벌이 가운데로 온 것으로 읽지 않게
+      const home = new Set<Even>();
+      for (const x of from) if (x.mid) for (const y of to) if (y.mid && x.l.every((a, i) => edges[a]!.some((e) => e.b === y.l[i]))) home.add(x).add(y);
       for (const x of from)
         for (const y of to) {
           const [l, m] = [x.l, y.l];
-          if (!rigid(x, y) || !alike(old[l[0]!]!, now[m[0]!]!)) continue;
+          if (((home.has(x) || home.has(y)) && !(x.mid && y.mid)) || !rigid(x, y) || !alike(old[l[0]!]!, now[m[0]!]!)) continue;
           const own = l.map((a, i): Link | null => {
             const b = m[i]!;
             const [f, g] = [old[a]!, now[b]!];

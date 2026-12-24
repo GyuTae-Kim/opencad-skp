@@ -100,6 +100,8 @@ describe('580차 검토: 정가운데에 대칭으로 놓인 둘(손잡이 구�
   const [left, right] = [(n: number) => `왼쪽 끝에서 잰 것(${n}개)`, (n: number) => `오른쪽 끝에서 잰 것(${n}개)`];
   const slots = (w: number, l: [number, number][]): Ents => plank(w, l.map(([p, q]): Sink => ({ on: 'z+', ring: box2(p, 60, q, 70), depth: 8 })), 180);
   const rail = (l: number, at: number[]): Ents => holed([l, 50, 60], at.map((x) => dot('y+', x, 30, 3, 20)));
+  const TRIO = [236, 364, 836, 964, 1436, 1564];
+  const trio = (l: [number, number][]): string[] => [...['왼쪽', '오른쪽'].flatMap((e) => l.map(([d0, d1]) => `${e} 끝에서의 거리 ${d0} → ${d1} mm: ${holes(1)}, 맞은편 끝에서의 거리도 달라짐`)), kept('길이', '가운데에서 잰 것(2개)'), LOOK];
   /** [이름, 앞 판, 지금 판, 답, 두 판을 바꿔 넣은 답] */
   const CASES: [string, Ents, Ents, string[], string[]][] = [
     ['간격 128을 잊음', front(600, [236, 364]), front(700, [236, 364]), [off(0, 50), kept('길이', left(2)), LOOK], [off(50, 0), kept('길이', left(2)), LOOK]],
@@ -118,6 +120,8 @@ describe('580차 검토: 정가운데에 대칭으로 놓인 둘(손잡이 구�
     ['두 끝에 매인 경첩을 맞게 옮김', front(720, [100, 620]), front(800, [100, 700]), [kept('길이', left(1), right(1))], [kept('길이', left(1), right(1))]],
     ['간격 160이 변의 절반을 넘는 좁은 앞판', front(300, [70, 230], 70, 150), front(350, [70, 230], 70, 150), [far(70, 120), kept('길이', left(1)), LOOK], [far(120, 70), kept('길이', left(1)), LOOK]],
     ['손잡이 두 벌은 안쪽 둘이 대칭이어도 저마다의 문에', front(1200, [236, 364, 836, 964]), front(1300, [236, 364, 836, 964]), [far(236, 336), far(364, 464), kept('길이', left(2)), LOOK], [far(336, 236), far(464, 364), kept('길이', left(2)), LOOK]],
+    // 어느 벌도 다른 벌의 자리로 갔다고 하지 않는다: 양 끝의 벌은 제 끝에서의 거리로, 가운데 벌은 그대로
+    ['손잡이 세 벌을 맞게 옮김', front(1800, TRIO), front(2100, [286, 414, 986, 1114, 1686, 1814]), trio([[236, 286], [364, 414]]), trio([[286, 236], [414, 364]])],
     ['저마다 늘어난 홈 둘', slots(600, [[150, 250], [350, 450]]), slots(650, [[150, 300], [350, 500]]), [kept('길이', '두 끝에 맞춰 늘어나거나 다시 나눈 것(2개)')], [kept('길이', '두 끝에 맞춰 늘어나거나 다시 나눈 것(2개)')]],
   ];
   it.each(CASES)('%s', async (_, was, now, want, back) => expect([tell(await pair(was, now)), tell(await pair(now, was))]).toEqual([want, back]));
