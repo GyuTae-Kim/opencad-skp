@@ -9,12 +9,14 @@
  *   바닥이 입구보다 좁으면 V홈(바닥 폭 0이면 뾰족한 것), 넓으면 주먹장 홈, 곧은 목 다음에 넓어지면 T홈이다.
  *   584차: 끝이 비스듬히 트인 것(연귀로 자른 끝, 비스듬히 자른 판)은 트인 끝의 점을 홈의 방향으로 가장 먼 데까지 옮겨 놓고 본다(pullOf). 옮겨도 벽과 바닥은 제 평면에 남으므로,
  *   그렇게 늘인 것이 고른 단면이면 늘이기 전의 것은 그 홈을 바깥 옆면이 비스듬히 자른 것이다. 길이는 입구의 가운데 줄의 것이다.
- * - 읽지 않는 것(부르는 쪽이 지금처럼 「있다」고만 적는다): 한쪽으로 기운 V, 서로 만난 홈, 속에서 비스듬히 끝난 홈, 다른 가공이 자른 원뿔, 원뿔이 둘 이어진 것, 바닥이 평평한 원뿔.
+ *   585차: 단면이 고르지 않은 것 가운데 끝이 둥글거나 서로 만난 V홈은 vees.ts가 줄마다 나눈다.
+ * - 읽지 않는 것(부르는 쪽이 지금처럼 「있다」고만 적는다): 한쪽으로 기운 V, 깊이나 각이 다른 홈끼리 만난 것, 속에서 비스듬히 끝난 홈, 다른 가공이 자른 원뿔, 원뿔이 둘 이어진 것, 바닥이 평평한 원뿔.
  */
 import { eachEdge } from './bores';
 import type { P2 } from './dxf';
 import { areaOf, cross, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, type Ring, rings, type Tols, traced } from './outline';
 import type { V3 } from './remesh';
+import { type End, veesOf } from './vees';
 
 /** 홈의 단면: V홈, 주먹장 홈, T홈 */
 export type Form = 'vee' | 'dove' | 'tee';
@@ -39,13 +41,15 @@ export interface Cone {
   z1: number;
   angle: number;
 }
-/** 넓은 면의 단면이 고른 홈 하나: 입구의 가운데 줄의 두 끝과 폭·깊이 */
+/** 넓은 면의 단면이 고른 홈 하나: 입구의 가운데 줄의 두 끝과 폭·깊이. 585차 — ends: 끝이 둥글거나 다른 홈과 만난 V홈의 두 끝(둥근 끝은 a·b에서 폭의 절반만큼 더 간다 — vees.ts), across: 두 끝이 모두 판의 끝으로 트였다 */
 export interface Trench extends Shape {
   up: 1 | -1;
   a: P2;
   b: P2;
   wide: number;
   deep: number;
+  ends?: [End, End];
+  across?: true;
 }
 
 /** 깊이 t에서의 폭 */
@@ -162,8 +166,8 @@ export interface Section extends Shape {
   wide: number;
   deep: number;
 }
-/** 바깥 옆면으로 트인 변: 두 끝과 바깥 윤곽의 토막 */
-export type Way = readonly [i: number, j: number, part: number];
+/** 바깥 옆면으로 트인 변: 두 끝과 바깥 윤곽의 토막, 그 변이 난 홈의 면 */
+export type Way = readonly [i: number, j: number, part: number, f?: number];
 /**
  * 584차: 트인 끝의 점을 홈의 방향(s)으로 가장 먼 데까지 옮긴 자리. 끝마다 바깥 윤곽의 한 토막이어야 한다. 옮길 것이 없으면(직각으로 트였거나 막혔으면) 빈 표, 정할 수 없으면 null
  */
@@ -251,6 +255,8 @@ export function trenchesOf(faces: Faces, net: Net, seeds: readonly number[], ask
     const body = new Set([seed]);
     const mouth: [number, number][] = [];
     const ways: Way[] = [];
+    /** 비스듬한 바깥 옆면의 토막 */
+    const lean = new Set<number>();
     let side = 0;
     let ok = true;
     // 이어진 면을 끝까지 모은다(중간에 틀린 것을 알아도 — 다른 면에서 다시 모으지 않게)
@@ -259,12 +265,13 @@ export function trenchesOf(faces: Faces, net: Net, seeds: readonly number[], ask
         if (body.has(g)) return;
         const s = skin.get(g);
         const part = skirt.get(g) ?? (wall.has(g) ? outer(i, j) : -1);
+        if (skirt.has(g)) lean.add(part);
         if (g < 0 || taken(g)) ok = false;
         else if (s) {
           if (side && side !== s) ok = false;
           side = s;
           mouth.push([i, j]);
-        } else if (part >= 0) ways.push([i, j, part]);
+        } else if (part >= 0) ways.push([i, j, part, f]);
         else if (seen.has(g)) ok = false;
         else {
           seen.add(g);
@@ -278,11 +285,13 @@ export function trenchesOf(faces: Faces, net: Net, seeds: readonly number[], ask
     const l = gap(o, p);
     if (!l) continue;
     const e: P2 = [(p[0] - o[0]) / l, (p[1] - o[1]) / l];
+    const deepAt = (v: number): number => (side > 0 ? thick - high(v) : high(v));
+    const first = out.length;
     for (const [x, y] of [e, [-e[1], e[0]] as P2]) {
       const real = (v: number): [number, number, number] => {
         const q = flat(v);
         const d: P2 = [q[0] - o[0], q[1] - o[1]];
-        return [d[0] * x + d[1] * y, side > 0 ? thick - high(v) : high(v), d[1] * x - d[0] * y];
+        return [d[0] * x + d[1] * y, deepAt(v), d[1] * x - d[0] * y];
       };
       const all = [...body].flatMap((f) => net.rim.get(f)!.map((v) => real(v)[0]));
       const pull = pullOf(ways, (v) => real(v)[0], (all.reduce((m, v) => Math.min(m, v)) + all.reduce((m, v) => Math.max(m, v))) / 2, near);
@@ -293,20 +302,22 @@ export function trenchesOf(faces: Faces, net: Net, seeds: readonly number[], ask
       };
       const got = sectionOf(faces, net, body, at, near, pull.size ? sizeOf(faces, net, at) : undefined);
       if (!got) continue;
-      const { s, open: _, mid, ...rest } = got;
+      const { s, open, mid, ...rest } = got;
       const back = (u: number): P2 => [o[0] + x * u - y * mid, o[1] + y * u + x * mid];
       /** 비스듬히 트인 끝: 입구의 두 모퉁이의 가운데 */
       const tip = (k: 0 | 1): number => {
         const l = [...pull].filter(([v, to]) => Math.abs(to - s[k]) <= near && real(v)[1] <= near).map(([v]) => real(v)[0]);
         return l.length ? (l.reduce((m, v) => Math.min(m, v)) + l.reduce((m, v) => Math.max(m, v))) / 2 : s[k];
       };
-      out.push({ trench: { ...rest, up: side as 1 | -1, a: back(tip(0)), b: back(tip(1)) }, faces: [...body] });
+      out.push({ trench: { ...rest, up: side as 1 | -1, a: back(tip(0)), b: back(tip(1)), ...(open[0] && open[1] ? { across: true } : {}) }, faces: [...body] });
       break;
     }
+    const met = out.length === first ? veesOf(faces, net, body, { flat, deepAt, near, ways, lean }) : null;
+    met?.lines.forEach(({ a, b, ends, across }, k) => out.push({ trench: { form: 'vee', foot: 0, up: side as 1 | -1, a, b, wide: met.wide, deep: met.deep, ends, ...(across ? { across } : {}) }, faces: k ? [] : [...body] }));
   }
   return out;
 }
-/** 홈의 입구의 네 모퉁이. wide: 다른 폭에서 */
+/** 줄 a–b를 도는 네모의 네 모퉁이. wide: 다른 폭에서 */
 export function cornersAt({ a, b, wide }: Pick<Trench, 'a' | 'b' | 'wide'>, across = wide): [P2, P2, P2, P2] {
   const l = gap(a, b);
   const [x, y] = [((a[1] - b[1]) / l) * (across / 2), ((b[0] - a[0]) / l) * (across / 2)];

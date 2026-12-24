@@ -193,6 +193,11 @@ export interface PlateShape {
   foot: number;
   neck?: number;
   angle?: number;
+  /** 585차: 넓은 면의 V홈에서 날의 모양대로 둥근 끝의 수와, 다른 홈과 만난 끝의 수. 길이는 입구의 가운데 줄에서 둥근 끝까지, 만난 데는 두 줄이 만나는 점까지다 */
+  round?: 1 | 2;
+  met?: 1 | 2;
+  /** 585차: 판을 가로질러 얇게 남긴 V홈(접는 선)이면 남은 두께(mm) */
+  fold?: number;
 }
 /** 573차: 넓은 면에서 원뿔이나 비스듬한 벽으로 깎은 것 하나(mm). tip: 끝이 뾰족한 구멍, sink: 접시 자리, groove: 단면이 고른 V홈·주먹장 홈·T홈 */
 export interface PlateCarve {
@@ -211,6 +216,8 @@ export interface PlateCarve {
   len?: number;
   wide?: number;
   shape?: PlateShape;
+  /** 585차: 입구가 네모가 아니거나 접는 선이 있는 V홈이면, 입구가 그 줄의 shapes의 몇째 고리인가(접는 선은 그다음 — convert/sidecuts.ts) */
+  on?: number;
 }
 /** 566차: 판 부품의 옆면에 난 네모난 홈이나 구멍 하나(mm). 변과 재는 끝은 PlateBore와 같다 */
 export interface PlateSlot {
@@ -576,6 +583,8 @@ export interface VersusItem {
   edges?: [was: string[], now: string[]];
   /** 574차: 앞 판의 옆면 재질을 지금 판에서 본 쪽으로 적은 것(크기와 윤곽이 같을 때만) */
   rims?: PlateRim[];
+  /** 585차: rims에서 변과 길이는 같은데 두께의 다른 쪽에 칠한 데가 있는 변(지금 판의 PlateRimSpan.on의 첫째) */
+  halves?: number[];
   /** 584차: 크기나 윤곽이 달라 포개지 못한 짝에서 앞 판을 놓고 볼 수 있는 쪽(1 왼오른, 2 위아래, 4 가로세로를 바꿈의 합). 구멍·홈과 따낸 데가 가장 잘 맞는 쪽들이고, 여럿이면 어느 쪽으로 놓아도 꼴이 같다. 없으면 모른다 */
   ways?: number[];
   works?: PlateWorkDiff[];

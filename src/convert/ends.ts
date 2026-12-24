@@ -16,12 +16,12 @@
  */
 import type { PlateBarWork, PlateWork, VersusEnds, VersusShift } from '../app/protocol';
 import { type BarSeen, barWorks } from './bars';
-import { cornersAt } from './carves';
 import type { P2 } from './dxf';
 import { Grid } from './mates';
-import { areaOf, dot, gap, reachOf, roundOf } from './outline';
+import { areaOf, dot, reachOf, roundOf } from './outline';
 import { type Plate, walk } from './plates';
 import type { V3 } from './remesh';
+import { veeLong, veeLoop } from './vees';
 
 type Axis = 0 | 1 | 2;
 const AXES: readonly Axis[] = [0, 1, 2];
@@ -97,7 +97,7 @@ function read(p: Plate, mm: number, tenons: boolean): Read {
     const nums = [
       ...(kind === 'hole' ? [d] : kind === 'sink' ? [d, hole!, from ?? 0] : []),
       ...(tip ? [tip.depth - depth, tip.angle / 10] : []), ...(sink ? [sink.d, sink.angle / 10] : []), ...(corner ? [corner.r] : []),
-      ...(shape ? [shape.foot, shape.neck ?? 0, (shape.angle ?? 0) / 10] : []), ...(angle === undefined ? [] : [kind === 'miter' ? angle : angle / 10]),
+      ...(shape ? [shape.foot, shape.neck ?? 0, (shape.angle ?? 0) / 10, 9 * (shape.round ?? 0), 9 * (shape.met ?? 0)] : []), ...(angle === undefined ? [] : [kind === 'miter' ? angle : angle / 10]),
     ];
     let same = '';
     if (!free) {
@@ -111,11 +111,11 @@ function read(p: Plate, mm: number, tenons: boolean): Read {
         put(u, a, a + (kind === 'tenon' ? wide : len));
         put(v, b, b + (kind === 'tenon' ? thick : wide));
       } else if (mark && 'wide' in mark) {
-        const l = cornersAt(mark).map(flat);
+        const l = veeLoop(mark).map(flat);
         for (const k of [0, 1] as const) put(k, l.reduce((m, q) => Math.min(m, q[k]), Infinity), l.reduce((m, q) => Math.max(m, q[k]), -Infinity));
         // 변과 나란한 것은 길이가 상자에 있으므로 다른 홈처럼 늘어나거나 멈춘 것을 본다
         const lean = Math.min(Math.abs(mark.a[0]! - mark.b[0]!), Math.abs(mark.a[1]! - mark.b[1]!)) * mm;
-        nums.push(lean, lean <= NEAR_MM ? 0 : gap(mark.a, mark.b) * mm);
+        nums.push(lean, lean <= NEAR_MM ? 0 : veeLong(mark) * mm);
       } else {
         put(u, a - len / 2, a + len / 2);
         put(v, b - wide / 2, b + wide / 2);

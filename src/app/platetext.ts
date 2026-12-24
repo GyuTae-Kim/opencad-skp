@@ -65,6 +65,16 @@ export function slotWide(wide: number, shape: PlateShape | undefined, n: Num, co
   if (form === 'dove') return put(mix`${n(wide)}(주먹장 홈, 바닥의 폭 ${n(foot)})`);
   return foot ? put(mix`${n(wide)}(V홈, 바닥의 폭 ${n(foot)}, 각 ${fmtCount(angle)}°)`) : put(mix`${n(wide)}(V홈, 각 ${fmtCount(angle)}°)`);
 }
+/** 585차: 넓은 면 홈의 길이. 둥글거나 다른 홈과 만난 끝이 있으면 그것도 */
+export function runLong(len: number, shape: PlateShape | undefined, n: Num): Bit {
+  const { round, met } = shape ?? {};
+  if (round && met) return put(mix`${n(len)}(한쪽 끝은 둥글고 다른 끝은 다른 홈과 만남)`);
+  if (round) return round > 1 ? put(mix`${n(len)}(두 끝이 둥긂)`) : put(mix`${n(len)}(한쪽 끝이 둥긂)`);
+  if (met) return met > 1 ? put(mix`${n(len)}(두 끝이 다른 홈과 만남)`) : put(mix`${n(len)}(한쪽 끝이 다른 홈과 만남)`);
+  return n(len);
+}
+/** 585차: 넓은 면 홈의 깊이. 접는 선이면 남은 두께도 */
+export const runDeep = (depth: number, shape: PlateShape | undefined, n: Num): Bit => (shape?.fold === undefined ? n(depth) : put(mix`${n(depth)}(접는 선, 남은 두께 ${n(shape.fold)})`));
 /** 573차: 접시 자리의 깊이. 겉면보다 낮은 데서 시작하면 그 깊이부터 */
 export const sinkDeep = ({ depth, from }: Pick<PlateCarve, 'depth' | 'from'>, n: Num): Bit => (from ? put(mix`${n(depth)}(${n(from)}부터)`) : n(depth));
 /** 573차: 넓은 면의 끝이 뾰족한 구멍, 접시 자리, V홈·주먹장 홈·T홈: 크기가 같은 것끼리 한 마디. 577차: 테이프를 붙일 변까지 트인 홈은 재단한 판에서의 길이도 */
@@ -74,7 +84,7 @@ export function carveTexts(carves: readonly PlateCarve[], n: Num, unit: string, 
     const { kind, depth, tip = 0, angle = 0, shape, d = 0, hole = 0, len = 0, wide = 0 } = x;
     if (kind === 'tip') return mix`끝이 뾰족한 구멍 ${fmtCount(many)}개: 지름 ${n(d)}, 깊이 ${boreDeep({ depth, tip: { depth: tip, angle } }, n)} ${unit}`;
     if (kind === 'sink') return mix`접시 자리 ${fmtCount(many)}개: 입구 지름 ${n(d)}, 구멍 지름 ${n(hole)}, 깊이 ${sinkDeep(x, n)} ${unit}, 각 ${fmtCount(angle)}°`;
-    return mix`넓은 면 홈 ${fmtCount(many)}개: 길이 ${n(len)}, 폭 ${slotWide(wide, shape, n)}, 깊이 ${n(depth)} ${unit}`;
+    return mix`넓은 면 홈 ${fmtCount(many)}개: 길이 ${runLong(len, shape, n)}, 폭 ${slotWide(wide, shape, n)}, 깊이 ${runDeep(depth, shape, n)} ${unit}`;
   };
   return alike(carves, (x) => [!!x.back, mixText(say(x, 1)), by?.n((cut.get(x) as PlateCarve).len ?? 0)]).map((l) => {
     const m = say(l[0]!, l.length);
@@ -202,7 +212,7 @@ function barSize(w: PlateBarWork, n: Num): Mixed {
   if (open === 3) return mix`끝에서 끝까지, 폭 ${across}, 깊이 ${deep}`;
   if (open === 1) return mix`왼쪽 끝부터 길이 ${n(len)}, 폭 ${across}, 깊이 ${deep}`;
   if (open === 2) return mix`오른쪽 끝부터 길이 ${n(len)}, 폭 ${across}, 깊이 ${deep}`;
-  return mix`길이 ${n(len)}, 폭 ${across}, 깊이 ${deep}`;
+  return mix`길이 ${runLong(len, shape, n)}, 폭 ${across}, 깊이 ${kind === 'groove' ? runDeep(depth, shape, n) : deep}`;
 }
 /** 크기 뒤에 자리를 붙인다: l은 크기가 같은 것들. 쉼표가 언어마다 달라 자리의 짝마다 한 문장으로 둔다 */
 function barSeat(l: readonly PlateBarWork[], n: Num, sep: string): Mixed {

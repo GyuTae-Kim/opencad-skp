@@ -5,6 +5,7 @@
  * - 윤곽의 토막(변)마다 그 자리에 선 옆면을 눌러 본 구간을 모은다. 구멍이나 홈이 옆면을 끊어도 그 위아래에 옆면이 남으면 변은 이어진 것이다. 끝까지 파내 윤곽이 꺾인 데는 저마다 다른 변이다.
  * - 곧은 옆면이 없는 자리(연귀·모깎기로 날이 선 변)는 비스듬한 옆면의 재질로 본다. 곧은 옆면이 있으면 그 재질이고, 모를 깎은 면은 보지 않는다.
  * - 한 자리에 재질이 둘 이상이면(두께를 나눠 칠함, 한쪽만 칠함) 저마다 「두께의 일부만」이다.
+ *   585차: 그런 자리에는 두께의 어디에 칠했는지도 둔다(bands). 글에는 쓰지 않고, 두 판을 견줄 때 길이는 같은데 칠한 쪽이 다른 변을 알아본다.
  * - 셈의 양: 옆면의 수와 토막의 수에 비례한다(칸의 크기가 토막의 평균 길이다).
  */
 import type { PlateRim, PlateRimSpan } from '../app/protocol';
@@ -20,6 +21,14 @@ export interface Rim {
   thin?: true;
   /** 575차: 곧은 옆면이 없어 비스듬한 옆면의 재질로 본 데가 있다 */
   slant?: true;
+  /** 585차: thin이면 두께의 어디에 칠했나 */
+  bands?: Band[];
+}
+/** 585차: 토막의 from부터 to까지에서 칠한 높이들(판의 아래 겉면에서, 낮은 것부터) */
+export interface Band {
+  from: number;
+  to: number;
+  z: P2[];
 }
 /** 575차: 관통 구멍의 둘레에 칠한 구간. ring: 판의 rings의 몇째인가 */
 export interface HoleRims {
@@ -33,6 +42,8 @@ export interface Strip {
   out: P2;
   mat: number;
   edge?: true;
+  /** 585차: 평면의 그 자리에서 옆면이 덮은 높이들(두께의 일부만 칠한 데에서만 묻는다) */
+  tall?: (p: P2) => P2[];
 }
 export const lengthOf = ({ a, b, round }: Part): number => (round ? round.r * Math.abs(round.sweep) : gap(a, b));
 const whole = ({ round }: Part): boolean => !!round && Math.abs(round.sweep) > 2 * Math.PI - 1e-6;
@@ -105,8 +116,8 @@ export function rimsOf({ parts }: Pick<Ring, 'parts'>, points: readonly P2[], st
       else cells.set(key, [i]);
     }
   });
-  const cover = parts.map((): { from: number; to: number; mat: number; edge: boolean }[] => []);
-  for (const { a, b, out, mat, edge } of strips) {
+  const cover = parts.map((): { from: number; to: number; mat: number; edge: boolean; tall: Strip['tall'] }[] => []);
+  for (const { a, b, out, mat, edge, tall } of strips) {
     const found = new Set<number>();
     for (const key of new Set(along(a, b).flatMap(([x, y]) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => `${x + i},${y + j}`))))) for (const i of cells.get(key) ?? []) found.add(i);
     const push = Math.hypot(...out);
@@ -126,7 +137,7 @@ export function rimsOf({ parts }: Pick<Ring, 'parts'>, points: readonly P2[], st
       if (lo <= slack) lo = 0;
       if (hi >= l - slack) hi = l;
       const at = (t: number): number => (t === l ? s1 : s0 + (t / l) * (s1 - s0));
-      cover[part]!.push({ from: at(lo), to: at(hi), mat, edge: !!edge });
+      cover[part]!.push({ from: at(lo), to: at(hi), mat, edge: !!edge, tall });
     }
   }
   return parts.flatMap((p, part) => {
@@ -137,7 +148,10 @@ export function rimsOf({ parts }: Pick<Ring, 'parts'>, points: readonly P2[], st
     const now = [new Map<number, number>(), new Map<number, number>()] as const;
     const got: Rim[] = [];
     const last = new Map<number, Rim>();
+    const live = new Set<(typeof marks)[number]['x']>();
     marks.forEach(({ s, by, x }, i) => {
+      if (by > 0) live.add(x);
+      else live.delete(x);
       const here = now[x.edge ? 1 : 0];
       const n = (here.get(x.mat) ?? 0) + by;
       if (n) here.set(x.mat, n);
@@ -148,11 +162,13 @@ export function rimsOf({ parts }: Pick<Ring, 'parts'>, points: readonly P2[], st
       for (const mat of mats.keys()) {
         if (!mat) continue;
         const [o, thin, slant] = [last.get(mat), mats.size > 1, mats === now[1]];
+        const bands: Band[] = thin && !slant ? [{ from: s, to, z: joined([...live].flatMap((v) => (v.mat === mat && !v.edge && v.tall ? v.tall(slice(p, 0, (s + to) / 2).b) : []))) }] : [];
         if (o && !!o.thin === thin && s - o.to <= near) {
           o.to = to;
           if (slant) o.slant = slant;
+          for (const x of bands) o.bands?.push(x);
         } else {
-          const r: Rim = { mat, part, from: s, to, ...(thin ? { thin } : {}), ...(slant ? { slant } : {}) };
+          const r: Rim = { mat, part, from: s, to, ...(thin ? { thin } : {}), ...(slant ? { slant } : {}), ...(bands.length ? { bands } : {}) };
           last.set(mat, r);
           got.push(r);
         }
@@ -163,10 +179,24 @@ export function rimsOf({ parts }: Pick<Ring, 'parts'>, points: readonly P2[], st
     if (whole(p))
       for (const r of got.filter((x) => x.to === l && x.from > 0)) {
         const k = got.findIndex((x) => x.from === 0 && x.mat === r.mat && !!x.thin === !!r.thin);
-        if (k >= 0) r.to += got.splice(k, 1)[0]!.to;
+        if (k < 0) continue;
+        const [o] = got.splice(k, 1) as [Rim];
+        r.to += o.to;
+        for (const x of o.bands ?? []) (r.bands ??= []).push({ ...x, from: x.from + l, to: x.to + l });
       }
     return got;
   });
+}
+
+/** 585차: 겹치거나 맞닿은 높이들을 하나로(낮은 것부터) */
+function joined(l: readonly P2[]): P2[] {
+  const out: P2[] = [];
+  for (const [lo, hi] of [...l].sort((a, b) => a[0] - b[0])) {
+    const x = out[out.length - 1];
+    if (x && lo <= x[1] + 1e-6 * (hi - x[0])) x[1] = Math.max(x[1], hi);
+    else out.push([lo, hi]);
+  }
+  return out;
 }
 
 /** 토막의 from부터 to까지 */
@@ -243,9 +273,9 @@ export function rimRows(rep: { rings: readonly Ring[]; rims: readonly Rim[]; inn
 
 /**
  * 앞 판의 구간을 지금 판의 토막으로(윤곽이 같은 두 판을 포갰을 때). over: 앞 판의 점 → 지금 판의 좌표, flip: 뒤집어 포갰다. 토막의 짝을 찾지 못하면 null
- * 원 하나뿐인 판은 어느 쪽이 시작인지 뜻이 없어 길이만 맞춘다
+ * 원 하나뿐인 판은 어느 쪽이 시작인지 뜻이 없어 길이만 맞춘다. thick: 두께(뒤집으면 칠한 높이도 뒤집힌다)
  */
-export function laidOver(rims: readonly Rim[], from: readonly Part[], to: readonly Part[], find: (p: P2) => number | undefined, over: (p: P2) => P2, flip: boolean): Rim[] | null {
+export function laidOver(rims: readonly Rim[], from: readonly Part[], to: readonly Part[], find: (p: P2) => number | undefined, over: (p: P2) => P2, flip: boolean, thick: number): Rim[] | null {
   const pairs = new Map<number, number | undefined>();
   const out: Rim[] = [];
   for (const r of rims) {
@@ -254,14 +284,27 @@ export function laidOver(rims: readonly Rim[], from: readonly Part[], to: readon
     if (part === undefined) return null;
     const l = lengthOf(to[part]!);
     const k = l / lengthOf(from[r.part]!);
-    out.push({ ...r, part, ...(whole(to[part]!) ? { from: 0, to: (r.to - r.from) * k } : flip ? { from: l - r.to * k, to: l - r.from * k } : { from: r.from * k, to: r.to * k }) });
+    const at = (x: Pick<Rim, 'from' | 'to'>): Pick<Rim, 'from' | 'to'> => (whole(to[part]!) ? { from: (x.from - r.from) * k, to: (x.to - r.from) * k } : flip ? { from: l - x.to * k, to: l - x.from * k } : { from: x.from * k, to: x.to * k });
+    const bands = r.bands?.map((x): Band => ({ ...at(x), z: flip ? x.z.map(([lo, hi]): P2 => [thick - hi, thick - lo]).reverse() : x.z }));
+    out.push({ ...r, part, ...at(r), ...(bands ? { bands } : {}) });
   }
   return out;
 }
 /** 토막의 가운데 점 */
 export const midOf = (p: Part): P2 => slice(p, 0, lengthOf(p) / 2).b;
-/** 토막과 재질과 두께가 같은 구간끼리 겹친 길이. off: 어느 토막에서 slack보다 길게 다른가 */
-export function agreed(a: readonly Rim[], b: readonly Rim[], slack: number): { len: number; off: boolean } {
+/** 585차: 두 구간이 겹친 lo~hi에서 두께의 다른 쪽에 칠한 길이. near: 같은 높이로 볼 차이 */
+function unlike(a: Rim, b: Rim, lo: number, hi: number, near: number): number {
+  let sum = 0;
+  for (const x of a.bands ?? [])
+    for (const y of b.bands ?? []) {
+      const l = Math.min(x.to, y.to, hi) - Math.max(x.from, y.from, lo);
+      const [p, q] = [x, y].map((v) => v.z.filter(([s, e]) => e - s > near)) as [P2[], P2[]];
+      if (l > 0 && (p.length !== q.length || p.some(([s, e], i) => Math.abs(s - q[i]![0]) > near || Math.abs(e - q[i]![1]) > near))) sum += l;
+    }
+  return sum;
+}
+/** 토막과 재질과 두께가 같은 구간끼리 겹친 길이. off: 어느 토막에서 slack보다 길게 다른가. halves(585차): 변과 길이는 같은데 두께의 다른 쪽에 칠한 데가 있는 토막들(near: 같은 높이로 볼 차이) */
+export function agreed(a: readonly Rim[], b: readonly Rim[], slack: number, near: number): { len: number; off: boolean; halves: number[] } {
   const by = new Map<string, [Rim[], Rim[]]>();
   for (const [side, l] of [[0, a], [1, b]] as const)
     for (const r of l) {
@@ -271,17 +314,23 @@ export function agreed(a: readonly Rim[], b: readonly Rim[], slack: number): { l
       by.set(key, x);
     }
   let [len, off] = [0, false];
+  const halves = new Set<number>();
   for (const [p, q] of by.values()) {
     const [m, n] = [p, q].map((l) => l.reduce((s, r) => s + r.to - r.from, 0)) as [number, number];
     // 구간은 자리 차례이고 서로 겹치지 않는다
-    let [both, j] = [0, 0];
+    let [both, j, half] = [0, 0, 0];
     const [x, y] = [p, q].map((l) => [...l].sort((u, v) => u.from - v.from)) as [Rim[], Rim[]];
     for (const r of x) {
       while (j < y.length && y[j]!.to <= r.from) j++;
-      for (let k = j; k < y.length && y[k]!.from < r.to; k++) both += Math.min(r.to, y[k]!.to) - Math.max(r.from, y[k]!.from);
+      for (let k = j; k < y.length && y[k]!.from < r.to; k++) {
+        const [lo, hi] = [Math.max(r.from, y[k]!.from), Math.min(r.to, y[k]!.to)];
+        both += hi - lo;
+        if (r.thin) half += unlike(r, y[k]!, lo, hi, near);
+      }
     }
-    len += both;
-    if (m + n - 2 * both > slack) off = true;
+    len += both - half;
+    if (half > slack) halves.add(p[0]!.part);
+    if (m + n - 2 * both > slack || half > slack) off = true;
   }
-  return { len, off };
+  return { len, off, halves: [...halves] };
 }

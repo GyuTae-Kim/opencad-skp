@@ -24,7 +24,7 @@ import { moreBtn } from './more';
 import { groupSection, hint, section } from './panel';
 import type { Overlay } from './overlay';
 import { nameOf, num, save, table, text } from './partscsv';
-import { alike, app, barSums, barTexts, boreDeep, boreTexts, boreWide, names, put, rimChanges, rimsMoved, sinkDeep, slotTexts, slotWide } from './platetext';
+import { alike, app, barSums, barTexts, boreDeep, boreTexts, boreWide, names, put, rimChanges, rimsMoved, runDeep, runLong, sinkDeep, slotTexts, slotWide } from './platetext';
 import type { EdgeView } from './edgeview';
 import type { WholeItem } from './edgewhole';
 import type { MeshScope, PlateBit, PlateList, PlateRow, PlateVersus, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from './protocol';
@@ -62,7 +62,7 @@ function workName(w: PlateWork, n: Num, unit: string): Mixed {
     const [across, deeper] = [boreWide(d ?? 0, sink, n), boreDeep({ depth, tip }, n)];
     if (kind === 'bore') return through ? mix`지름 ${across} ${unit} 옆면 관통 구멍` : mix`지름 ${across}, 깊이 ${deeper} ${unit} 옆면 구멍`;
     if (kind === 'sink') return mix`입구 지름 ${n(d!)}, 구멍 지름 ${n(hole)}, 깊이 ${sinkDeep({ ...w, depth }, n)} ${unit}, 각 ${fmtCount(angle)}° 접시 자리`;
-    if (kind === 'groove') return mix`길이 ${n(len)}, 폭 ${slotWide(wide, shape, n)}, 깊이 ${n(depth)} ${unit} 넓은 면 홈`;
+    if (kind === 'groove') return mix`길이 ${runLong(len, shape, n)}, 폭 ${slotWide(wide, shape, n)}, 깊이 ${runDeep(depth, shape, n)} ${unit} 넓은 면 홈`;
     if (kind === 'slot') return mix`길이 ${n(len)}, 폭 ${slotWide(wide, shape, n, corner)}, 깊이 ${n(depth)} ${unit} ${app(round === 'floor' ? '바닥이 둥근 옆면 홈' : round === 'end' ? '한쪽 끝만 둥근 옆면 홈' : round ? '끝이 둥근 옆면 홈' : '옆면 홈')}`;
     const deep = kind === 'pocket';
     if (d !== undefined && w.len !== undefined) return deep ? [`폭 ${n(d)}, 길이 ${n(len)}, 깊이 ${n(depth)} ${unit} 끝이 둥근 홈`] : [`폭 ${n(d)}, 길이 ${n(len)} ${unit} 끝이 둥근 관통 홈`];
@@ -120,6 +120,8 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
   const changed = x.what === 'cut' || x.what === 'drill' || x.what === 'edge';
   // 574차: 크기만 다른 짝은 칠한 변이 다를 때만(길이는 크기를 따라 달라진다)
   const rims = (a.rims || b.rims) && (diff.edges || (x.what === 'cut' && (!diff.form || x.ways) && (!x.spots || x.ends) && rimsMoved(a, b, x.ways, !!x.ways && !diff.form))) ? rimChanges(a, b, x.rims, edging, n, unit, x.ways) : [];
+  /** 585차: 길이는 같은데 두께의 다른 쪽에 칠한 변 — 변과 길이만으로는 말할 것이 없다 */
+  const half = diff.edges && x.halves ? [['두께의 다른 쪽에 칠한 변이 있음']] : [];
   /** 580차: 지금 판에서 본 쪽으로 놓은 앞 판의 크기. 옆면의 것은 저마다 그 변의 길이를 안다(PlateBore.edge) */
   const laid = x.ends?.was ?? a.size;
   const ends = x.ends ? endTexts(x.ends, !!b.bar, (w) => workName(w, n, unit), n, unit) : { moved: [], kept: [] };
@@ -156,7 +158,8 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
       ...(diff.mirror ? [['앞 판의 것과 거울 모양']] : []),
       ...(diff.mats ? [m0.file === m1.file ? ['넓은 면의 재질이 다름'] : mix`재질 ${m0} → ${m1}`] : []),
       ...(diff.swap ? [['앞뒤 재질이 서로 바뀜']] : []),
-      ...(rims.length ? rims : diff.edges ? [e0.file === e1.file ? ['옆면 재질의 자리가 다름'] : mix`옆면 재질 ${e0} → ${e1}`] : []),
+      ...(rims.length ? rims : diff.edges && !(half.length && e0.file === e1.file) ? [e0.file === e1.file ? ['옆면 재질의 자리가 다름'] : mix`옆면 재질 ${e0} → ${e1}`] : []),
+      ...half,
     ],
     works: [
       ...ends.moved,

@@ -10,7 +10,7 @@ export type P2 = [number, number];
 export type Seg = { kind: 'line'; a: P2; b: P2 } | { kind: 'arc'; c: P2; r: number; from: number; to: number } | { kind: 'circle'; c: P2; r: number };
 export interface DxfLoop {
   segs: Seg[];
-  /** OUTLINE(바깥)·HOLES(관통)·OPEN(이어지지 않은 선). 563차: 판 부품은 POCKET_깊이·BACK_깊이도. 564차: 옆면 구멍은 SIDE_앞면에서 가운데까지. 566차: 옆면 홈은 SLOT_앞면에서 홈까지_W폭. 567차: 끝이 둥근 옆면 홈은 OBLONG_앞면에서 홈까지_W폭, 한쪽 끝만 둥근 것(569차)은 HALFROUND_앞면에서 홈까지_W폭, 바닥이 둥근 것(570차)은 ROUNDBOTTOM_앞면에서 홈까지_W폭, V홈·주먹장 홈·T홈(573차)은 SLOTVEE·SLOTDOVETAIL·SLOTT_앞면에서 홈까지_W입구의 폭. 573차: 넓은 면의 끝이 뾰족한 구멍은 DRILL_곧은 데까지_TIP_뾰족한 끝까지, 접시 자리는 SINK_깊이_A각, V홈은 VEE_깊이_A각, 주먹장 홈은 DOVETAIL_깊이_W바닥의 폭, T홈은 TSLOT_깊이_W속의 폭이고 뒷면의 것은 앞에 BACK을 붙인다. 565차: 원판의 테두리는 SHEET, 569차: 남은 토막의 테두리는 SCRAP, 570차: 자르고 남는 토막은 LEFTOVER, 574차: 엣지로 고른 재질의 변은 EDGE_1·EDGE_2…(이어지지 않은 선). 575차: 테이프의 두께를 뺀 부품의 마감 윤곽은 FINISH(자르는 선이 아니다) */
+  /** OUTLINE(바깥)·HOLES(관통)·OPEN(이어지지 않은 선). 563차: 판 부품은 POCKET_깊이·BACK_깊이도. 564차: 옆면 구멍은 SIDE_앞면에서 가운데까지. 566차: 옆면 홈은 SLOT_앞면에서 홈까지_W폭. 567차: 끝이 둥근 옆면 홈은 OBLONG_앞면에서 홈까지_W폭, 한쪽 끝만 둥근 것(569차)은 HALFROUND_앞면에서 홈까지_W폭, 바닥이 둥근 것(570차)은 ROUNDBOTTOM_앞면에서 홈까지_W폭, V홈·주먹장 홈·T홈(573차)은 SLOTVEE·SLOTDOVETAIL·SLOTT_앞면에서 홈까지_W입구의 폭. 573차: 넓은 면의 끝이 뾰족한 구멍은 DRILL_곧은 데까지_TIP_뾰족한 끝까지, 접시 자리는 SINK_깊이_A각, V홈은 VEE_깊이_A각, 주먹장 홈은 DOVETAIL_깊이_W바닥의 폭, T홈은 TSLOT_깊이_W속의 폭이고 뒷면의 것은 앞에 BACK을 붙인다. 585차: 판을 가로질러 얇게 남긴 V홈의 가운데 줄은 FOLD_깊이_A각(이어지지 않은 선 — 재단한 뒤 접는 선, 뒷면의 것은 BACKFOLD). 565차: 원판의 테두리는 SHEET, 569차: 남은 토막의 테두리는 SCRAP, 570차: 자르고 남는 토막은 LEFTOVER, 574차: 엣지로 고른 재질의 변은 EDGE_1·EDGE_2…(이어지지 않은 선). 575차: 테이프의 두께를 뺀 부품의 마감 윤곽은 FINISH(자르는 선이 아니다) */
   layer: string;
 }
 /** 563차: 글 한 줄(왼쪽 아래 자리·글자 높이) — 자르는 선과 섞이지 않게 TEXT 도면층에만 둔다 */
@@ -59,6 +59,11 @@ const SHAPED = { vee: ['SLOTVEE', 'VEE'], dove: ['SLOTDOVETAIL', 'DOVETAIL'], te
 export const carveLayer = (kind: 'tip' | 'sink' | keyof typeof SHAPED, deep: number, more: number, back: boolean, unit: 'mm' | 'in'): string =>
   `${back ? 'BACK' : ''}${kind === 'tip' ? `DRILL_${depthName(deep, unit)}_TIP_${depthName(more, unit)}` : kind === 'sink' ? `SINK_${depthName(deep, unit)}_A${Math.round(more)}` : `${SHAPED[kind][1]}_${depthName(deep, unit)}_${kind === 'vee' ? `A${Math.round(more)}` : `W${depthName(more, unit)}`}`}`;
 
+/** 585차: 접는 선(판을 가로질러 얇게 남긴 V홈의 가운데 줄)의 도면층 */
+export const foldLayer = (deep: number, angle: number, back: boolean, unit: 'mm' | 'in'): string => carveLayer('vee', deep, angle, back, unit).replace('VEE', 'FOLD');
+/** 이어지지 않은 선의 도면층인가 */
+const OPEN = /^(OPEN$|EDGE|(BACK)?FOLD_)/;
+
 /** 566차: 옆면 홈의 도면층: 앞면에서 홈까지와 홈의 폭(파일 단위). 567차: 두 끝이 둥근 것과 한쪽 끝만 둥근 것(569차), 바닥이 둥근 것(570차)은 위에서 본 네모가 같으므로 이름으로 가른다. 579차: 모퉁이가 둥근 것은 끝에 그 반지름을(몇 개만 둥글면 그 수도) */
 export const slotLayer = (deep: number, tall: number, unit: 'mm' | 'in', round?: true | 'end' | 'floor', form?: keyof typeof SHAPED, corner?: { r: number; some?: number } | null): string => `${form ? SHAPED[form][0] : round === 'floor' ? 'ROUNDBOTTOM' : round === 'end' ? 'HALFROUND' : round ? 'OBLONG' : 'SLOT'}_${depthName(deep, unit)}_W${depthName(tall, unit)}${corner ? `_R${depthName(corner.r, unit)}${corner.some ? `X${corner.some}` : ''}` : ''}`;
 
@@ -75,10 +80,10 @@ export function outlineDxf(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in
 }
 /** 565차: 같은 글을 조금씩 나눠 적는다(재단 배치는 화면 쪽에서 적으므로 도형이 많아도 화면이 멈추지 않게) */
 export function* dxfSteps(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in', texts: readonly DxfText[]): Generator<void, string> {
-  // 563차: 판 부품의 홈 도면층(깊이마다 하나)은 쓰인 것만 더한다. 앞면은 파랑, 뒷면은 자홍, 옆면 구멍(564차)은 하늘색, 옆면 홈(566차)은 주황, 끝이 둥근 홈(567차)은 노랑, 한쪽 끝만 둥근 홈(569차)은 진한 초록, 바닥이 둥근 홈(570차)은 보라, 573차의 것은 앞면·뒷면·옆면 홈과 같은 색, 원판 테두리(565차)와 마감 윤곽(575차)은 회색, 남은 토막의 테두리(569차)는 갈색, 자르고 남는 토막(570차)은 연두, 엣지로 고른 변(574차)은 진한 분홍
+  // 563차: 판 부품의 홈 도면층(깊이마다 하나)은 쓰인 것만 더한다. 앞면은 파랑, 뒷면은 자홍, 옆면 구멍(564차)은 하늘색, 옆면 홈(566차)은 주황, 끝이 둥근 홈(567차)은 노랑, 한쪽 끝만 둥근 홈(569차)은 진한 초록, 바닥이 둥근 홈(570차)은 보라, 573차의 것은 앞면·뒷면·옆면 홈과 같은 색, 원판 테두리(565차)와 마감 윤곽(575차)은 회색, 남은 토막의 테두리(569차)는 갈색, 자르고 남는 토막(570차)은 연두, 엣지로 고른 변(574차)은 진한 분홍, 앞면의 접는 선(585차)은 초록
   const known = new Set<string>(LAYERS.map(([n]) => n));
   const more = [...new Set(loops.map((l) => l.layer))].filter((n) => !known.has(n)).sort((a, b) => deepOf(a) - deepOf(b));
-  const layers: (readonly [string, number])[] = [...LAYERS, ...more.map((n) => [n, n.startsWith('BACK') ? 6 : n.startsWith('SIDE') ? 4 : n.startsWith('SLOT') ? 30 : n.startsWith('OBLONG') ? 2 : n.startsWith('HALFROUND') ? 94 : n.startsWith('ROUNDBOTTOM') ? 190 : n === 'SHEET' || n === 'FINISH' ? 8 : n === 'SCRAP' ? 34 : n === 'LEFTOVER' ? 72 : n.startsWith('EDGE') ? 230 : 5] as const), ...(texts.length ? [['TEXT', 8] as const] : [])];
+  const layers: (readonly [string, number])[] = [...LAYERS, ...more.map((n) => [n, n.startsWith('BACK') ? 6 : n.startsWith('SIDE') ? 4 : n.startsWith('SLOT') ? 30 : n.startsWith('OBLONG') ? 2 : n.startsWith('HALFROUND') ? 94 : n.startsWith('ROUNDBOTTOM') ? 190 : n === 'SHEET' || n === 'FINISH' ? 8 : n === 'SCRAP' ? 34 : n === 'LEFTOVER' ? 72 : n.startsWith('EDGE') ? 230 : n.startsWith('FOLD') ? 3 : 5] as const), ...(texts.length ? [['TEXT', 8] as const] : [])];
   const out: string[] = [];
   const put = (code: number, value: string | number): void => void out.push(String(code).padStart(3), String(value));
   const num = (code: number, v: number, dec = 10): void => put(code, real(v, dec));
@@ -218,7 +223,7 @@ export function* dxfSteps(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in'
       if (++seen % 256 === 0) yield;
       const entity = on(layer);
       const lines = segs.flatMap((s) => (s.kind === 'line' ? [s] : []));
-      const open = layer === 'OPEN' || layer.startsWith('EDGE');
+      const open = OPEN.test(layer);
       if (lines.length === segs.length) {
         // 직선만: 고리는 닫힌 한 도형으로, 이어지지 않은 선은 열린 채
         const pts = [...lines.map((s) => s.a), ...(open ? [lines[lines.length - 1]!.b] : [])];

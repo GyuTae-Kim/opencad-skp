@@ -64,7 +64,7 @@ export function outlinePath(loops: readonly PlateLoop[]): string {
   const n = (v: number): string => String(+v.toFixed(3));
   const at = ([x, y]: readonly [number, number]): string => `${n(x)} ${n(-y)}`;
   return loops
-    .filter((l) => /^(OUTLINE$|HOLES$|POCKET|DRILL|SINK|VEE|DOVETAIL|TSLOT|EDGE)/.test(l.layer))
+    .filter((l) => /^(OUTLINE$|HOLES$|POCKET|DRILL|SINK|VEE|FOLD|DOVETAIL|TSLOT|EDGE)/.test(l.layer))
     .flatMap((l) =>
       l.segs.map((s) => {
         if (s.kind === 'line') return `M${at(s.a)}L${at(s.b)}`;

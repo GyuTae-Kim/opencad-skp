@@ -116,7 +116,6 @@ const RAW: Record<string, string> = {
   'platetext.ts sinkDeep(x, n)': '수 도우미 — 받은 n으로 적은 접시 자리의 깊이(carveTexts)',
   'platetext.ts n(len)': '수 도우미 — 받은 n으로 적은 홈의 길이(carveTexts)',
   'platetext.ts slotWide(wide, shape, n)': '수 도우미 — 받은 n으로 적은 홈의 폭과 단면(carveTexts)',
-  'platetext.ts n(depth)': '수 도우미 — 받은 n으로 적은 홈의 깊이(carveTexts)',
   // 577차: 재단한 판에서의 값(m = 받은 수 꼴)
   "platetext.ts put(joinMixed(l.map((x) => [put(x)]), ', '))": '수 도우미 — 저마다 옮긴 마디를 이은 글(sawn)',
   'platetext.ts by.n(now!.len!)': '수 도우미 — 받은 n으로 적은 홈의 길이(carveTexts)',
@@ -189,6 +188,13 @@ const RAW: Record<string, string> = {
   'platetext.ts a': '수 도우미 — 받은 n으로 적은 자리들(barSeat)',
   'platetext.ts b': '수 도우미 — 받은 n으로 적은 자리(barSeat)',
   'platetext.ts faceName(w.short ?? 2)': '글 — 짧은 쪽의 면 이름(barTexts)',
+  // 585차: 끝이 둥글거나 서로 만난 V홈과 접는 선
+  'platetext.ts n(shape.fold)': '수 도우미 — 받은 n으로 적은 접는 선의 남은 두께(runDeep)',
+  'platetext.ts runLong(len, shape, n)': '수 도우미 — 받은 n으로 적은 넓은 면 홈의 길이와 끝의 꼴(carveTexts · barSize)',
+  'platetext.ts runDeep(depth, shape, n)': '수 도우미 — 받은 n으로 적은 넓은 면 홈의 깊이(carveTexts)',
+  "platetext.ts kind === 'groove' ? runDeep(depth, shape, n) : deep": '수 도우미 — 받은 n으로 적은 깊이(barSize)',
+  'versusview.ts runLong(len, shape, n)': '수 도우미 — 받은 n으로 적은 넓은 면 홈의 길이와 끝의 꼴(workName)',
+  'versusview.ts runDeep(depth, shape, n)': '수 도우미 — 받은 n으로 적은 넓은 면 홈의 깊이(workName)',
   'platetext.ts put(w.tipped === 1 ? low : high)': '글 — 둥근 쪽의 끝 이름(barTexts)',
   // 580차: 거리가 달라진 구멍·홈
   'endsview.ts n(x.gap)': '수 도우미 — 받은 n으로 적은 줄의 간격(endTexts)',

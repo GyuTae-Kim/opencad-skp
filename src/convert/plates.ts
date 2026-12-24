@@ -25,6 +25,7 @@
  * - 비스듬한 면(567차): 넓은 면에 나란한 변이 바깥 윤곽에 놓인 것(과 거기서 이어진 것)만 비스듬한 옆면이고, 그 밖의 것은 넓은 면에서 깎은 데(V홈·접시 자리)로 갈라 적는다.
  * - 같은 부품: 돌리고 뒤집어 포갰을 때 윤곽·구멍·홈(깊이와 어느 면인지)·옆면·재질이 모두 맞는 것. 거울로만 맞는 것은 다르다(어느 줄과 거울인지 적는다).
  *   관통 구멍뿐이고 앞뒤 재질이 같은 판은 뒤집으면 거울 모양이 되므로 거울로 놓아도 같은 부품이다. 막힌 구멍이나 앞뒤 재질이 다르면 갈린다.
+ * - 585차: 끝이 둥글거나 서로 만난 V홈(vees.ts)은 줄마다 하나의 홈이고, 판을 가로질러 살을 얇게 남긴 것은 접는 선(FOLD)으로도 둔다.
  * - 셈의 양: 판정은 부품의 삼각형 수에 비례하고, 같은 것 찾기는 돌려도 그대로인 일곱 값(길이·폭·두께·부피/넓이·도는 반지름, 구멍과 홈이 가운데에서 떨어진 거리의 평균과 최댓값)의 칸으로 찾아
  *   그 칸의 것하고만 견준다(크기와 구멍 수가 같고 구멍 자리만 다른 판이 많아도 한 칸에 몰리지 않는다).
  */
@@ -36,7 +37,7 @@ import { mmPerSceneUnit } from '../app/units';
 import type { SkpMaterialStat } from '../scene';
 import { type Bore, boresOf, eachEdge, partAt, sheetsOf } from './bores';
 import { angleOf, type CarveAsk, type Cone, conesOf, cornersAt, type Shape, type Trench, trenchesOf } from './carves';
-import { carveLayer, depthName, type DxfLoop, type DxfText, type P2, slotLayer } from './dxf';
+import { carveLayer, depthName, type DxfLoop, type DxfText, foldLayer, type P2, slotLayer } from './dxf';
 import { areaOf, cached, dot, edgeKey, Faces, fileUnit, type Fit, fitCurve, type Frame, frameOf, gap, guessRounds, linesOf, type Lines, type Net, netOf, off, type Part, push, reachOf, type Ring, rings, rotate, roundOf, segsOf, type Tols, traced, Weld, without } from './outline';
 import { BAR_LABEL, LOOSE, layPlates, plateNames } from './platelay';
 import { added, linked, met, unread } from './meets';
@@ -45,6 +46,7 @@ import { convex, type Flap, uncovered } from './seen';
 import { ends, type HoleRims, type Rim, rimRows, rimsOf, type Strip } from './rims';
 import { cavities } from './shells';
 import { cornerOf, shapeOf, type Slot, slotsOf } from './slots';
+import { veeLong, veeRim, veeSpots } from './vees';
 
 /** 한 높이로 볼 거리(mm): 좌표를 인치 소수 셋째 자리로 반올림하고 배율을 준 것까지 */
 const LEVEL_MM = 0.1;
@@ -639,14 +641,24 @@ class Board {
     const slip = (level / 2) * around + 1e-6 * area;
     if (areas.filter((v) => v > 0).length !== 1 || Math.abs(a.area - area) > slip || Math.abs(b.area - area) > slip) return bad();
     // 비스듬한 옆면: 두께의 1.2배 안에서만, 나란한 면이 충분히 남을 때만
+    const valleys = [a, b].map((s) => this.grooved(net, new Set(s.bevel), z, flat3, level)) as [Set<number>, Set<number>];
     for (const s of [a, b]) {
+      const valley = valleys[s === a ? 0 : 1];
       const tilt = s.bevel.reduce((n, f) => n + amount(s, f), 0);
       for (const f of s.bevel) {
         const d = Math.abs(dot(faces.n[f]!, frame.n));
-        if (((at.get(f)![1] - at.get(f)![0]) * d) / Math.sqrt(Math.max(1e-12, 1 - d * d)) > SLOPE * T + level) return bad();
+        if (((at.get(f)![1] - at.get(f)![0]) * d) / Math.sqrt(Math.max(1e-12, 1 - d * d)) > SLOPE * T + level && !valley.has(f)) return bad();
       }
-      if (tilt > SLOPE * T * around || s.area - tilt < area / 3 || s.face.reduce((n, f) => n + cast(f), 0) < area / 10) return bad();
+      // 585차: 옆으로 넓은 몫의 한도는 판의 끝에 댄 것이라 V홈의 벽은 세지 않는다(접는 상자처럼 깊은 V홈이 여럿인 판)
+      const skewed = tilt ? s.bevel.reduce((n, f) => n + (valley.has(f) ? 0 : amount(s, f)), 0) : 0;
+      if (skewed > SLOPE * T * around || s.area - skewed < area / 3 || s.face.reduce((n, f) => n + cast(f), 0) < area / 10) return bad();
     }
+    // 585차: 연귀로 자른 끝의 긴 쪽으로 트인 홈은 끝의 면을 파먹어 윤곽을 그만큼 따낸 것처럼 보인다. 재단하고 홈을 판 다음 끝을 비스듬히 자르므로, 재단선도 홈도 끝의 면이 판의 겉면에 닿는 줄까지 간다
+    const slid = shut.size || capped ? new Map<number, P2>() : this.slid(net, [[a, valleys[0], b, 1], [b, valleys[1], a, -1]], z, flat3, level);
+    const longer = slid.size ? this.flatten(net, [...src.face, ...src.floor, ...src.bevel, ...(plain ? [] : src.lean)], (i) => slid.get(i) ?? flat3(i), flatTol, src, plain ? [] : src.chips) : null;
+    const whole = longer?.loops.length === laid.loops.length ? longer : all;
+    /** 도면에 놓을 자리: 그 줄까지 늘인 것 */
+    const flat4 = whole === all ? flat3 : cached((i) => slid.get(i) ?? flat3(i));
     const within = insideOf(pts);
     for (const f of inner) for (const v of net.rim.get(f)!) if (!within(flat3(v), level)) return bad();
     for (const f of list) volume += sign.get(f)! * faces.area[f]! * (dot(faces.n[f]!, frame.n) * (high(faces.c[f]!) - lo));
@@ -683,7 +695,7 @@ class Board {
       for (const f of fits.values()) if (f.rough) rough++;
       return out;
     };
-    const outer = trace(all, (s) => (s > 0 ? 'OUTLINE' : 'HOLES'));
+    const outer = trace(whole, (s) => (s > 0 ? 'OUTLINE' : 'HOLES'));
     const guess = (l: Ring[]): number => guessRounds(this.guess ? l : l.map((r) => ({ ...r })), mm, roundTol);
     let guessed = guess(outer);
     // 자리는 긴 쪽이 가로로 오게 돌려 맞춘 좌표로 — 면의 가운데도 같은 돌림을 거친다
@@ -695,7 +707,7 @@ class Board {
     const onEdge = partAt(outline, level);
     // 584차: 비스듬한 바깥 옆면. 거기로 트인 홈은 그 끝에서 비스듬히 잘린 것이다. 위가 덮인 것은 옆면에서 판 V홈의 벽이다
     const slants = [a, b].flatMap((s) => s.bevel.filter((f) => !s.bits.has(f)));
-    const skirt = slants.length ? this.skirting(net, new Set(slants), z, (p) => onEdge(place(p)), flat3, level) : new Map<number, number>();
+    const skirt = slants.length ? this.skirting(net, new Set(slants), new Set(valleys.flatMap((l) => [...l])), z, (p) => onEdge(place(p)), flat3, level) : new Map<number, number>();
     const ask = { wall, inner, veil, sign, skirt, outline, up: frame.n, flat: (p: V3): P2 => place(frame.flat(p)), high: height, level, mm, sheet };
     const { bores, slots, used } = inner.length || veil.size ? boresOf(faces, net, ask, this.tols) : { bores: [], slots: [], used: new Set<number>() };
     // 573차: 넓은 면에서 판 T홈과 주먹장 홈(겉면에 가려진 벽에서 시작한다)
@@ -803,7 +815,7 @@ class Board {
     const depths = new Set<number>();
     // 573차: V홈 등의 바닥의 꼭짓점(그 고리는 홈으로 두되 견주기에서 두 번 세지 않는다)
     const v3 = (p: ArrayLike<number>): string => [p[0]!, p[1]!].map((v) => Math.round(v / level)).join();
-    const beds = new Set([...a.floor, ...b.floor].filter((f) => known.has(f)).flatMap((f) => net.rim.get(f)!.map((i) => v3(flat3(i)))));
+    const beds = new Set([...a.floor, ...b.floor].filter((f) => known.has(f)).flatMap((f) => net.rim.get(f)!.map((i) => v3(flat4(i)))));
     for (const [s, over] of [[a, true], [b, false]] as const) {
       const by: { d: number; f: number[] }[] = [];
       for (const f of s.floor.filter((f) => !cave(f) && !bowed.has(f) && !caps.has(f)).sort((x, y) => mid(x) - mid(y))) {
@@ -814,7 +826,7 @@ class Board {
       }
       const flats: Flat[] = [];
       for (const { f } of by) {
-        const r = this.flatten(net, f, flat3, tol, s);
+        const r = this.flatten(net, f, flat4, tol, s);
         if (!r) return bad();
         flats.push(r);
       }
@@ -823,16 +835,16 @@ class Board {
       if (dug.length || s.chips.length) {
         const bits = dug.flatMap((f) => (s.bits.get(f) ?? flaps([f]).map((x) => x.p)).map((p) => ({ p, own: used.has(f), d: p.reduce((m, v) => Math.max(m, over ? hi - highAt(f, v) : highAt(f, v) - lo), 0) })));
         const other = [...s.floor.filter((f) => bowed.has(f) || caps.has(f)), ...s.bevel].filter((f) => !cave(f)).concat([...s.floor, ...s.bevel, ...s.lean].filter((f) => peek.has(f)));
-        const face = this.flatten(net, s.face, flat3, tol);
-        const slant = other.length ? this.flatten(net, other, flat3, tol, s) : null;
+        const face = this.flatten(net, s.face, flat4, tol);
+        const slant = other.length ? this.flatten(net, other, flat4, tol, s) : null;
         /** 바닥마다 구멍의 면과 맞닿은 변 */
         const seams = by.map(({ f }) => {
           const out: Part[] = [];
-          for (const x of f) eachEdge(net, x, (i, j, _, g) => void (g >= 0 && cave(g) && out.push({ a: flat3(i), b: flat3(j) })));
+          for (const x of f) eachEdge(net, x, (i, j, _, g) => void (g >= 0 && cave(g) && out.push({ a: flat4(i), b: flat4(j) })));
           return out;
         });
-        const real = [...s.face, ...s.floor, ...s.bevel].filter((f) => !s.bits.has(f)).flatMap((f) => net.rim.get(f)!.map(flat3));
-        const x = face && this.patch(all, slant ? [face, slant] : [face], made, seams, bits, real, level);
+        const real = [...s.face, ...s.floor, ...s.bevel].filter((f) => !s.bits.has(f)).flatMap((f) => net.rim.get(f)!.map(flat4));
+        const x = face && this.patch(whole, slant ? [face, slant] : [face], made, seams, bits, real, level);
         if (x) made = x;
         else if (dug.length) return bad();
       }
@@ -893,9 +905,21 @@ class Board {
     for (const x of slots) for (const m of slotMarks(x)) marks.push(m);
     for (const x of cones) for (const m of coneMarks(x)) marks.push(m);
     for (const x of trenches) for (const m of trenchMarks(x, T)) marks.push(m);
-    for (const w of rind) if (matsOf([w]) !== common) point(w, `mat${matsOf([w])}`, 0);
+    /** 585차: 같은 재질로 한 평면에 이어진 면은 한 자리로(가운데) — 칠한 옆면에 선 하나를 더 그은 것만으로 재질의 자리가 다르다고 하지 않게 */
+    const painted = (l: readonly number[], mat: (f: number) => string): void => {
+      const rest = new Set(l);
+      for (const seed of l) {
+        if (!rest.delete(seed)) continue;
+        const got = [seed];
+        for (const f of got) eachEdge(net, f, (_i, _j, _key, g) => void (rest.has(g) && mat(g) === mat(seed) && Math.abs(dot(faces.n[f]!, faces.n[g]!)) > 1 - 1e-6 && rest.delete(g) && got.push(g)));
+        const area = got.reduce((s, f) => s + faces.area[f]!, 0);
+        const c = [0, 1, 2].map((k) => got.reduce((s, f) => s + faces.area[f]! * faces.c[f]![k]!, 0) / area) as V3;
+        marks.push({ p: place(frame.flat(c)), z: height(c), kind: `mat${mat(seed)}`, size: 0, up: 0, weak: false });
+      }
+    };
+    painted(rind.filter((w) => matsOf([w]) !== common), (w) => matsOf([w]));
     const base = bare.has(Number(common)) ? '' : common;
-    for (const f of rims) if (bevelMat(f) !== base) point(f, `mat${bevelMat(f) || 0}`, 0);
+    painted(rims.filter((f) => bevelMat(f) !== base), (f) => bevelMat(f) || '0');
     // 568차: 빈 데는 벽마다(선으로 나눠 그린 벽은 하나로) 가운데와 크기로 견준다
     const deepest: P2[] = [];
     for (const { list: l, sign: s } of voids) {
@@ -971,7 +995,7 @@ class Board {
         rings: turned,
         marks,
         mats: [matsOf(a.face), matsOf(b.face), matsOf(trim.length ? [...rind, ...trim] : rind)],
-        ...this.trimmed(net, all, turned, { wall: rind, bevel: rims, level, outside, z, flat3, place, frame, sign }),
+        ...this.trimmed(net, whole, turned, { wall: rind, bevel: rims, level, outside, z, lo, flat3: flat4, place, frame, sign }),
         holes: outer.length - 1,
         depths: [...depths].sort((x, y) => x - y),
         rough,
@@ -983,7 +1007,8 @@ class Board {
         side: odd.length > 0 || stray.size > 0,
         hidden: odd.length > 0 ? cut.hidden : stray.size > 0,
         slope: edge.size > 0,
-        tilt: slanted.some((f) => !known.has(f)),
+        // 585차: 비스듬한 끝과 이어져 바깥 옆면으로 묶인 것 가운데 V홈의 벽이 남았으면 그것도 있다고 알린다
+        tilt: slanted.some((f) => !known.has(f)) || (edge.size > 0 && valleys.some((l) => [...l].some((f) => edge.has(f) && !skirt.has(f)))),
         cavity: voids.length > 0,
         pose: { u: axis(0), v: axis(1), n: axis(2), o: frame.o, at: at0 },
         cuts: pockets.map((p) => ({ z: p.z, up: p.up, ...(p.cone === undefined ? {} : { cone: p.cone }), ...(p.own ? { own: p.own } : {}) })),
@@ -1014,7 +1039,7 @@ class Board {
   }
 
   /** 574차: 옆면에 칠한 재질이 바깥 둘레의 어디에 있나와, 둥글지 않은 관통 구멍의 둘레에 칠한 길이 */
-  private trimmed(net: Net, all: Flat, turned: readonly Ring[], { wall, bevel, level, outside, z, flat3, place, frame, sign }: { wall: readonly number[]; bevel: readonly number[]; level: number; outside: (f: number) => number; z: (i: number) => number; flat3: (i: number) => P2; place: (p: P2) => P2; frame: Frame; sign: ReadonlyMap<number, number> }): Pick<Plate, 'rims' | 'inner' | 'holed'> {
+  private trimmed(net: Net, all: Flat, turned: readonly Ring[], { wall, bevel, level, outside, z, lo, flat3, place, frame, sign }: { wall: readonly number[]; bevel: readonly number[]; level: number; outside: (f: number) => number; z: (i: number) => number; lo: number; flat3: (i: number) => P2; place: (p: P2) => P2; frame: Frame; sign: ReadonlyMap<number, number> }): Pick<Plate, 'rims' | 'inner' | 'holed'> {
     const { faces } = this;
     const out: Pick<Plate, 'rims' | 'inner' | 'holed'> = { rims: [], inner: [] };
     if (![...wall, ...bevel].some(outside)) return out;
@@ -1027,8 +1052,21 @@ class Board {
       return [q[0] - p[0], q[1] - p[1]];
     };
     const strips: Strip[] = wall.map((f) => {
-      const [a, b] = ends(net.rim.get(f)!.map(at));
-      return { a, b, out: away(f), mat: outside(f) };
+      const rim = net.rim.get(f)!;
+      const [a, b] = ends(rim.map(at));
+      /** 585차: 그 자리에 세운 줄이 옆면의 둘레를 지나는 높이들. 둘씩이 덮은 데다 */
+      const tall = (p: P2): P2[] => {
+        const u = (q: P2): number => (q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1]);
+        const [me, l] = [u(p), [] as number[]];
+        for (let k = 0; k < rim.length; k += 2) {
+          const [i, j] = [rim[k]!, rim[k + 1]!];
+          const [s, e] = [u(at(i)), u(at(j))];
+          if (s > me !== e > me) l.push(z(i) + ((z(j) - z(i)) * (me - s)) / (e - s) - lo);
+        }
+        l.sort((x, y) => x - y);
+        return Array.from({ length: l.length >> 1 }, (_, k): P2 => [l[2 * k]!, l[2 * k + 1]!]);
+      };
+      return { a, b, out: away(f), mat: outside(f), tall };
     });
     for (const f of bevel) {
       const [rim, push, mat] = [net.rim.get(f)!, away(f), outside(f)];
@@ -1061,18 +1099,95 @@ class Board {
     return !!r && r.loops.some((l) => over(l.map(r.q)));
   }
 
-  /** 584차: 비스듬한 면 가운데, 넓은 면에 나란한 변이 바깥 윤곽에 놓였거나 나란한 변으로 그런 면에 이어진 것(모깎기의 토막들)과 그 토막의 번호 */
-  private skirting(net: Net, bevel: ReadonlySet<number>, z: (i: number) => number, on: (p: P2) => number, flat3: (i: number) => P2, level: number): Map<number, number> {
+  /**
+   * 585차: 비스듬한 끝의 면을 파먹은 홈의 점들 → 그 면이 가장 바깥까지 간 줄(홈이 없었으면 끝이었을 줄)로 옮긴 자리. sides: 한쪽에서 보이는 것, 그쪽 V홈의 벽, 맞은편에서 보이는 것, 보는 쪽
+   * 바닥의 점은 바닥의 옆 변을 따라 곧게 옮기고, V홈의 가장 깊은 점은 줄에 내린 발로 옮긴다. 그 밖의 꼴(둥근 구멍 등)이 이어져 있거나 바닥이 일부만 보이면(주먹장 홈) 그 면은 그대로 둔다. 셈의 양: 비스듬한 면의 변의 수
+   */
+  private slid(net: Net, sides: readonly (readonly [Skin, ReadonlySet<number>, Skin, 1 | -1])[], z: (i: number) => number, flat3: (i: number) => P2, level: number): Map<number, P2> {
+    const out = new Map<number, P2>();
+    const { n } = this.faces;
+    const along = (f: number, g: number): boolean => Math.abs(dot(n[f]!, n[g]!)) > 1 - 1e-6;
+    for (const [s, grooved, under, up] of sides) {
+      const [rest, beds] = [new Set(s.bevel.filter((f) => !grooved.has(f) && !s.bits.has(f))), new Set(under.floor)];
+      const high = (i: number): number => up * z(i);
+      for (const seed of rest) {
+        rest.delete(seed);
+        const sheet = new Set([seed]);
+        for (const f of sheet) eachEdge(net, f, (_i, _j, _key, g) => void (rest.has(g) && along(f, g) && rest.delete(g) && sheet.add(g)));
+        /** 끝의 면의 둘레 */
+        const rim: { i: number; j: number; g: number }[] = [];
+        let [low, top] = [Infinity, -Infinity];
+        for (const f of sheet)
+          eachEdge(net, f, (i, j, _key, g) => {
+            for (const v of [i, j]) [low, top] = [Math.min(low, high(v)), Math.max(top, high(v))];
+            if (!sheet.has(g)) rim.push({ i, j, g });
+          });
+        const flat = ({ i, j }: { i: number; j: number }): boolean => Math.abs(z(i) - z(j)) <= level;
+        const base = rim.filter((x) => flat(x) && high(x.i) <= low + level && !beds.has(x.g)).sort((x, y) => gap(flat3(y.i), flat3(y.j)) - gap(flat3(x.i), flat3(x.j)))[0];
+        const eaten = rim.filter((x) => flat(x) && high(x.i) > low + level && beds.has(x.g));
+        if (!base || top - low <= 2 * level || eaten.some((x) => under.bits.has(x.g))) continue;
+        const [o, q] = [flat3(base.i), flat3(base.j)];
+        const l = gap(o, q);
+        if (l <= level) continue;
+        const e: P2 = [(q[0] - o[0]) / l, (q[1] - o[1]) / l];
+        const across = (p: P2): number => (p[0] - o[0]) * e[1] - (p[1] - o[1]) * e[0];
+        const foot = (p: P2): P2 => [p[0] - across(p) * e[1], p[1] + across(p) * e[0]];
+        const near = new Map<number, { i: number; j: number; g: number }[]>();
+        for (const x of rim) for (const v of [x.i, x.j]) near.set(v, [...(near.get(v) ?? []), x]);
+        const to = new Map<number, P2>();
+        const other = (x: { i: number; j: number }, v: number): number => (x.i === v ? x.j : x.i);
+        for (const x of eaten)
+          for (const v of [x.i, x.j]) {
+            if (to.has(v)) continue;
+            // 바닥의 둘레에서 끝의 면에 닿지 않은 변
+            const sides: P2[] = [];
+            eachEdge(net, x.g, (i, j, _key, g) => void ((i === v || j === v) && !sheet.has(g) && !(g >= 0 && along(x.g, g)) && sides.push(flat3(i === v ? j : i))));
+            const p = flat3(v);
+            const [w] = sides;
+            const [s0, s1] = [across(p), w ? across(w) : 0];
+            to.set(v, w && Math.abs(s1 - s0) > 1e-3 * gap(p, w) ? [w[0] + ((p[0] - w[0]) * s1) / (s1 - s0), w[1] + ((p[1] - w[1]) * s1) / (s1 - s0)] : foot(p));
+          }
+        /** 그 변이 아래로 내려가 닿은 점 */
+        const down = (v: number): number[] => near.get(v)!.filter((x) => !flat(x) && high(other(x, v)) < high(v)).map((x) => other(x, v));
+        for (const [v, l] of near) if (!to.has(v) && l.length === 2 && high(v) > low + level) {
+          const d = down(v);
+          const at = (i: number): number => (flat3(i)[0] - o[0]) * e[0] + (flat3(i)[1] - o[1]) * e[1];
+          // V홈의 가장 깊은 점: 두 변이 모두 곧바로 줄까지 내려간다
+          if (d.length === 2 && d.every((w) => high(w) <= low + level) && (at(v) - at(d[0]!)) * (at(v) - at(d[1]!)) < 0) to.set(v, foot(flat3(v)));
+        }
+        // 옮길 점에서 내려간 변은 줄에서 끝나거나 함께 옮길 점에서 끝난다. 아니면 모르는 꼴이다
+        if ([...to.keys()].some((v) => down(v).some((w) => high(w) > low + level && !to.has(w)))) continue;
+        for (const [v, p] of to) out.set(v, p);
+      }
+    }
+    return out;
+  }
+
+  /** 585차: 비스듬한 면 가운데 V홈의 벽 — 넓은 면에 나란한 변에서 다른 비스듬한 면과 함께 같은 쪽으로 멀어지는 것(그 변이 홈의 바닥이다)과, 같은 평면으로 이어진 것(선으로 나눈 벽) */
+  private grooved(net: Net, bevel: ReadonlySet<number>, z: (i: number) => number, flat3: (i: number) => P2, level: number): Set<number> {
+    const flat = (i: number, j: number): boolean => Math.abs(z(i) - z(j)) <= level && gap(flat3(i), flat3(j)) > 4 * Math.abs(z(i) - z(j)) + level;
+    const over = (f: number, i: number): number => net.rim.get(f)!.reduce((m, v) => (Math.abs(z(v) - z(i)) > Math.abs(m) ? z(v) - z(i) : m), 0);
+    const out = new Set<number>();
+    for (const f of bevel) eachEdge(net, f, (i, j, _key, g) => void (bevel.has(g) && flat(i, j) && over(f, i) * over(g, i) > 0 && out.add(f)));
+    const { n } = this.faces;
+    for (const f of out) eachEdge(net, f, (_i, _j, _key, g) => void (bevel.has(g) && Math.abs(dot(n[f]!, n[g]!)) > 1 - 1e-6 && out.add(g)));
+    return out;
+  }
+
+  /** 585차: 접는 상자처럼 V홈이 판의 비스듬한 끝으로 이어지면 홈의 벽과 끝의 면이 한 평면이다 — 홈의 벽은 넣지 않는다. 584차: 비스듬한 면 가운데, 넓은 면에 나란한 변이 바깥 윤곽에 놓였거나 나란한 변으로 그런 면에 이어진 것(모깎기의 토막들)과 그 토막의 번호 */
+  private skirting(net: Net, bevel: ReadonlySet<number>, grooved: ReadonlySet<number>, z: (i: number) => number, on: (p: P2) => number, flat3: (i: number) => P2, level: number): Map<number, number> {
     const out = new Map<number, number>();
     const flat = (i: number, j: number): boolean => Math.abs(z(i) - z(j)) <= level && gap(flat3(i), flat3(j)) > 4 * Math.abs(z(i) - z(j)) + level;
-    for (const f of bevel)
+    const free = [...bevel].filter((f) => !grooved.has(f));
+    for (const f of free)
       eachEdge(net, f, (i, j) => {
         if (out.has(f) || !flat(i, j)) return;
         const part = on(half(flat3(i), flat3(j)));
         if (part >= 0) out.set(f, part);
       });
-    for (const [f, part] of out) eachEdge(net, f, (i, j, _key, g) => void (bevel.has(g) && !out.has(g) && flat(i, j) && out.set(g, part)));
-    if (!out.size || out.size === bevel.size) return out;
+    const loose = new Set(free);
+    for (const [f, part] of out) eachEdge(net, f, (i, j, _key, g) => void (loose.has(g) && !out.has(g) && flat(i, j) && out.set(g, part)));
+    if (!out.size || out.size === free.length) return out;
     // 홈이 비스듬한 끝을 가로질러 둘로 나눈 것은 같은 평면의 것끼리. 평면은 판 밖의 한 점에서 내린 수선의 발로 알아본다
     const { faces: { n, c } } = this;
     const [first] = bevel;
@@ -1083,7 +1198,7 @@ class Board {
     };
     const [feet, parts] = [new Weld(level), [] as number[]];
     for (const [f, part] of out) parts[feet.id(foot(f))] = part;
-    for (const f of bevel) {
+    for (const f of free) {
       const like = out.has(f) ? -1 : feet.id(foot(f), false);
       if (like >= 0) out.set(f, parts[like]!);
     }
@@ -1493,7 +1608,10 @@ export const coneMarks = ({ up, c, r, r1, z0, z1 }: Cone): Mark[] => {
 };
 /** 573차: 넓은 면의 V홈·주먹장 홈·T홈의 견줄 자리: 입구와 바닥의 모퉁이, T홈은 목의 끝도. T: 판의 두께 */
 export function trenchMarks(x: Trench, T: number): Mark[] {
-  const at = (deep: number, across: number, kind: string): Mark[] => cornersAt(x, across).map((p) => ({ p, z: x.up > 0 ? T - deep : deep, kind: `${x.form} ${kind}`, size: 0, up: x.up, weak: false }));
+  const put = (deep: number, p: P2, kind: string): Mark => ({ p, z: x.up > 0 ? T - deep : deep, kind: `${x.form} ${kind}`, size: 0, up: x.up, weak: false });
+  const at = (deep: number, across: number, kind: string): Mark[] => cornersAt(x, across).map((p) => put(deep, p, kind));
+  // 585차: 끝이 둥글거나 다른 홈과 만난 V홈은 끝의 꼴까지
+  if (x.ends) return [...veeSpots(x).map(({ p, kind }) => put(0, p, `mouth${kind}`)), put(x.deep, x.a, 'foot'), put(x.deep, x.b, 'foot')];
   return [...at(0, x.wide, 'mouth'), ...at(x.deep, x.foot, 'foot'), ...(x.neck === undefined ? [] : at(x.neck, x.foot, 'neck'))];
 }
 /** 옆면 홈의 견줄 자리: 상자의 여덟 모퉁이. 573차: 단면이 네모가 아니면 입구와 바닥(과 목)의 모퉁이 */
@@ -1674,8 +1792,20 @@ export function shapeRow({ form, foot, neck }: Shape, wide: number, deep: number
   const n = (v: number): number => Number((v * mm).toFixed(3));
   return { form, foot: n(foot), ...(neck === undefined ? {} : { neck: n(neck) }), ...(form === 'vee' ? { angle: Math.round(angleOf((wide - foot) / 2, deep)) } : {}) };
 }
+/** 585차: 접는 선으로 볼, V홈 아래에 남은 가장 두꺼운 살(mm) */
+const FOLD_MM = 2;
+/** 585차: 판을 가로질러 얇게 남긴 V홈이면 남은 두께(재단한 뒤 접는다) */
+const foldOf = (x: Trench, T: number, mm: number): number | null => (x.form === 'vee' && x.across && (T - x.deep) * mm <= FOLD_MM + LEVEL_MM / 2 ? T - x.deep : null);
+/** 573차: 넓은 면의 홈의 단면을 글로 적을 값(mm)으로. 585차: 둥글거나 만난 끝의 수와, 접는 선이면 남은 두께까지 */
+export function trenchShape(x: Trench, T: number, mm: number): PlateShape {
+  const count = (f: 'round' | 'met'): 0 | 1 | 2 => (x.ends?.filter((e) => e[f]).length ?? 0) as 0 | 1 | 2;
+  const [round, met, fold] = [count('round'), count('met'), foldOf(x, T, mm)];
+  return { ...shapeRow(x, x.wide, x.deep, mm), ...(round ? { round } : {}), ...(met ? { met } : {}), ...(fold === null ? {} : { fold: Number((fold * mm).toFixed(3)) }) };
+}
 /** 573차: 넓은 면의 원뿔과 V홈 등을 글로 적을 값(mm)으로: 갈래마다, 앞면의 것부터 */
-export function carveRows({ cones, trenches, size: [, , T] }: Pick<Plate, 'cones' | 'trenches' | 'size'>, mm: number): PlateCarve[] {
+export function carveRows({ cones, trenches, size: [, , T], rings, bores, slots, cuts }: Pick<Plate, 'cones' | 'trenches' | 'size' | 'rings' | 'bores' | 'slots' | 'cuts'>, mm: number): PlateCarve[] {
+  // 위에서 본 고리의 차례는 drawn과 같다(윤곽 · 구멍 · 홈, 옆면의 것, 원뿔, V홈 등)
+  let loop = rings.length + bores.filter((x) => !x.again && gap(x.a, x.b)).length + slots.length + cones.length - new Set(cuts.flatMap((x) => x.cone ?? [])).size;
   const n = (v: number): number => Number((v * mm).toFixed(3));
   const kinds = ['tip', 'sink', 'groove'];
   const value = (x: PlateCarve): number[] => [kinds.indexOf(x.kind), x.back ? 1 : 0, x.d ?? 0, x.hole ?? 0, x.len ?? 0, x.wide ?? 0, x.from ?? 0, x.depth, x.tip ?? 0];
@@ -1685,7 +1815,12 @@ export function carveRows({ cones, trenches, size: [, , T] }: Pick<Plate, 'cones
       const back = up < 0 ? { back: true as const } : {};
       return r1 ? { kind: 'sink', ...back, depth: n(to), ...(n(from) ? { from: n(from) } : {}), d: n(2 * r), hole: n(2 * r1), angle: Math.round(angle) } : { kind: 'tip', ...back, depth: n(from), d: n(2 * r), tip: n(to), angle: Math.round(angle) };
     }),
-    ...trenches.map((x): PlateCarve => ({ kind: 'groove', ...(x.up < 0 ? { back: true } : {}), depth: n(x.deep), len: n(gap(x.a, x.b)), wide: n(x.wide), shape: shapeRow(x, x.wide, x.deep, mm) })),
+    ...trenches.map((x): PlateCarve => {
+      const shape = trenchShape(x, T, mm);
+      const on = loop;
+      loop += shape.fold === undefined ? 1 : 2;
+      return { kind: 'groove', ...(x.up < 0 ? { back: true } : {}), depth: n(x.deep), len: n(veeLong(x)), wide: n(x.wide), shape, ...(x.ends || shape.fold !== undefined ? { on } : {}) };
+    }),
   ].sort((a, b) => value(a).reduce((d, v, k) => d || v - value(b)[k]!, 0));
 }
 /** 570차: 이어진 것은 뒤에, 그 가운데서는 얕은 것(바깥 겹)부터 */
@@ -1958,8 +2093,10 @@ function drawn({ list, rings, bores, slots, cones, trenches, reps }: PlateSheet,
     if (!stood.has(k)) out.push({ segs: segsOf([{ a: c, b: c, round: { c, r, sweep: 2 * Math.PI } }], to, scale, fine), layer });
   });
   for (const x of trenches[i]!) {
-    const box = cornersAt(x);
-    out.push({ segs: segsOf(box.map((p, k) => ({ a: p, b: box[(k + 1) % 4]! })), to, scale, fine), layer: carveLayer(x.form, x.deep * scale, x.form === 'vee' ? angleOf((x.wide - x.foot) / 2, x.deep) : x.foot * scale, x.up < 0, unit) });
+    const angle = angleOf((x.wide - x.foot) / 2, x.deep);
+    out.push({ segs: segsOf(veeRim(x), to, scale, fine), layer: carveLayer(x.form, x.deep * scale, x.form === 'vee' ? angle : x.foot * scale, x.up < 0, unit) });
+    // 585차: 접는 선은 V홈의 가운데 줄로도 — 재단한 뒤 접는 자리이고 날이 지나가는 길이다
+    if (foldOf(x, T, mm) !== null) out.push({ segs: segsOf([{ a: x.a, b: x.b }], to, scale, fine), layer: foldLayer(x.deep * scale, angle, x.up < 0, unit) });
   }
   return out;
 }
