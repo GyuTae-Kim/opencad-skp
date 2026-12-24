@@ -1371,11 +1371,13 @@ export const edgesOf = (p: Pick<Plate, 'rings'>): Part[] => p.rings.find((r) => 
 export function boreRows(p: Pick<Plate, 'rings' | 'bores' | 'size'>, mm: number): PlateBore[] {
   const parts = edgesOf(p);
   const n = (v: number): number => Number((v * mm).toFixed(3));
+  // 위에서 본 네모의 차례는 drawn과 같다(윤곽 · 구멍 · 홈). 577차
+  let loop = p.rings.length;
   return p.bores
     .filter((x) => !x.again)
     .map((x): PlateBore => {
       const { side, len, ahead } = sideOf(parts[x.part]!);
-      return { side, edge: n(len), at: n(gap(x.a, parts[x.part]![ahead ? 'a' : 'b'])), z: n(p.size[2] - x.z), d: n(2 * x.r), depth: n(gap(x.a, x.b)), ...(x.through ? { through: true } : {}), ...(x.joined ? { joined: true } : {}), ...(x.tip ? { tip: { depth: n(x.tip.deep), angle: Math.round(x.tip.angle) } } : {}), ...(x.sink ? { sink: { d: n(2 * x.sink.r), angle: Math.round(x.sink.angle) } } : {}) };
+      return { on: [x.part, gap(x.a, x.b) ? loop++ : -1], side, edge: n(len), at: n(gap(x.a, parts[x.part]![ahead ? 'a' : 'b'])), z: n(p.size[2] - x.z), d: n(2 * x.r), depth: n(gap(x.a, x.b)), ...(x.through ? { through: true } : {}), ...(x.joined ? { joined: true } : {}), ...(x.tip ? { tip: { depth: n(x.tip.deep), angle: Math.round(x.tip.angle) } } : {}), ...(x.sink ? { sink: { d: n(2 * x.sink.r), angle: Math.round(x.sink.angle) } } : {}) };
     })
     .sort((a, b) => a.side - b.side || a.edge - b.edge || tied(a, b) || a.d - b.d || a.depth - b.depth || (a.tip?.depth ?? 0) - (b.tip?.depth ?? 0) || (a.sink?.d ?? 0) - (b.sink?.d ?? 0) || a.z - b.z || a.at - b.at);
 }
@@ -1401,17 +1403,18 @@ export function carveRows({ cones, trenches, size: [, , T] }: Pick<Plate, 'cones
 /** 570차: 이어진 것은 뒤에, 그 가운데서는 얕은 것(바깥 겹)부터 */
 const tied = (a: PlateBore | PlateSlot, b: PlateBore | PlateSlot): number => (a.joined ? 1 : 0) - (b.joined ? 1 : 0) || (a.joined ? a.depth - b.depth : 0);
 /** 566차: 옆면 홈을 글로 적을 값(mm)으로. 자리는 재는 끝에서 홈까지, 높이는 앞면에서 홈까지다 */
-export function slotRows(p: Pick<Plate, 'rings' | 'slots' | 'size'>, mm: number): PlateSlot[] {
+export function slotRows(p: Pick<Plate, 'rings' | 'slots' | 'size'> & { bores?: readonly Bore[] }, mm: number): PlateSlot[] {
   const parts = edgesOf(p);
   const n = (v: number): number => Number((v * mm).toFixed(3));
+  const first = p.rings.length + (p.bores ?? []).filter((x) => !x.again && gap(x.a, x.b)).length;
   return p.slots
-    .map(({ a, b, b1, lo, hi, part, open, through, round, tip, joined, form, foot, neck }): PlateSlot => {
+    .map(({ a, b, b1, lo, hi, part, open, through, round, tip, joined, form, foot, neck }, k): PlateSlot => {
       const shape = shapeOf({ form, foot, neck });
       const { side, len, ahead } = sideOf(parts[part]!);
       const [near, far] = ahead ? open : [open[1], open[0]];
       const free = ((near ? 1 : 0) + (far ? 2 : 0)) as 0 | 1 | 2 | 3;
       const at = near ? 0 : ahead ? gap(a, parts[part]!.a) : gap(b, parts[part]!.b);
-      return { side, edge: n(len), at: n(at), len: n(gap(a, b)), wide: n(hi - lo), depth: n(gap(b, b1)), z: n(p.size[2] - hi), ...(free ? { open: free } : {}), ...(through ? { through: true } : {}), ...(round ? { round } : {}), ...(tip === undefined ? {} : { tip: (tip === 0) === ahead ? 1 : 2 }), ...(joined ? { joined } : {}), ...(shape ? { shape: shapeRow(shape, hi - lo, gap(b, b1), mm) } : {}) };
+      return { on: [part, first + k], side, edge: n(len), at: n(at), len: n(gap(a, b)), wide: n(hi - lo), depth: n(gap(b, b1)), z: n(p.size[2] - hi), ...(free ? { open: free } : {}), ...(through ? { through: true } : {}), ...(round ? { round } : {}), ...(tip === undefined ? {} : { tip: (tip === 0) === ahead ? 1 : 2 }), ...(joined ? { joined } : {}), ...(shape ? { shape: shapeRow(shape, hi - lo, gap(b, b1), mm) } : {}) };
     })
     .sort((a, b) => a.side - b.side || a.edge - b.edge || tied(a, b) || a.len - b.len || a.wide - b.wide || a.depth - b.depth || a.z - b.z || a.at - b.at);
 }

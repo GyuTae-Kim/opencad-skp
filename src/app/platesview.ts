@@ -13,6 +13,7 @@
  * - 572차: 「앞 판의 부품과 견주기…」(versusview.ts)는 고른 앞 판의 목록과 이 목록을 견준다. 다시 찾으면 견준 것은 놓는다
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
  * - 575차: 고른 재질에 테이프의 두께를 넣으면 마감 크기와 재단 크기를 나란히 적고, DXF의 자르는 윤곽과 재단 배치·이름표도 그 재단 크기를 쓴다. 넣지 않으면 전과 같다
+ * - 577차: 그때 옆면 구멍과 홈은 재단한 판의 끝에서 잰 자리와 깊이도 적는다(목록은 괄호 안에, CSV는 마감과 재단의 두 칸 — convert/sidecuts.ts)
  * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 574차: 다른 부품 뒤에 가린 것도 모서리가 비쳐 보인다(plateglow.ts). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
 import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
@@ -35,7 +36,8 @@ import type { Overlay } from './overlay';
 import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import { creases } from './plateglow';
-import { boreTexts, carveTexts, names, put, rimSaid, rimsShown, rimTexts, slotTexts } from './platetext';
+import type { SideCut } from '../convert/sidecuts';
+import { boreTexts, carveTexts, names, put, rimSaid, rimsShown, rimTexts, type Sawn, slotTexts } from './platetext';
 import type { MeshScope, PlateList, PlateLoop, PlateRow, PlateWhy } from './protocol';
 import { normalizeRanges, subtractRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
@@ -78,6 +80,8 @@ const sideNote = (r: PlateRow): string =>
 const tieNote = (r: Pick<PlateRow, 'bores' | 'slots'>): string | null => (r.bores?.some((x) => x.joined) || r.slots?.some((x) => x.joined) ? '이어진 옆면 홈·구멍은 저마다 옆면에서 잰 깊이로 나눠 적음' : null);
 /** 넓은 면의 읽지 못한 비스듬한 데. 읽은 것이 있으면(573차) 그 밖에 더 있다는 말로 */
 const tiltNote = (r: PlateRow): string => (r.carves ? '그 밖에 넓은 면에 비스듬히 깎인 데가 더 있음(윤곽에 없음)' : '넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)');
+/** 575차: 재단 크기를 셈하지 못한 까닭. 577차: 옆면 구멍이나 홈이 있으면 그 자리도 셈하지 못했다 */
+const lostNote = (r: Pick<PlateRow, 'bores' | 'slots'>, why: string): Mixed => (r.bores || r.slots ? mix`재단 크기와 옆면 구멍·홈의 자리를 셈하지 못함(${put([why])})` : mix`재단 크기를 셈하지 못함(${put([why])})`);
 const NONE: ReadonlySet<string> = new Set();
 /** 줄의 세부. edging: 엣지로 고른 재질, cut(575차): 테이프의 두께를 뺀 재단 크기(두께를 넣지 않았으면 null) */
 export function plateDetails(r: PlateRow, u: UnitsDisplay, edging = NONE, cut: PlateCut | null = null): Mixed[] {
@@ -86,15 +90,18 @@ export function plateDetails(r: PlateRow, u: UnitsDisplay, edging = NONE, cut: P
   /** 재단 크기: 테이프의 두께가 0.45 같을 수 있어 CSV처럼 한 자리 더 */
   const fine = (mm: number): string => fmtNum(mm / per, 2 + Math.ceil(Math.log10(per)));
   const list = (l: readonly string[]): Mixed => joinMixed(l.map((x) => [nameText(x)]), ', ');
-  const bores = boreTexts(r, r.bores ?? [], n, unit);
-  const slots = slotTexts(r, r.slots ?? [], n, unit);
-  const carves = carveTexts(r.carves ?? [], n, unit);
+  // 577차: 옆면 구멍과 홈의 재단한 판에서의 자리와 깊이(테이프를 붙이지 않는 부품은 마감과 같아 적지 않는다)
+  const sides = cut && !('why' in cut) ? cut.sides : null;
+  const by = <X,>(own: readonly SideCut<X>[] | undefined): Sawn<X> | undefined => (sides ? { cut: own ?? [], n: fine } : undefined);
+  const bores = boreTexts(r, r.bores ?? [], n, unit, ', ', by(sides?.bores));
+  const slots = slotTexts(r, r.slots ?? [], n, unit, ', ', by(sides?.slots));
+  const carves = carveTexts(r.carves ?? [], n, unit, by(sides?.carves));
   const tie = tieNote(r);
   // 변을 적지 못한 옆면 재질(홈의 벽만 칠한 것 등)은 이름만
   const told = new Set(r.rims?.map((x) => x.mat));
   const edges = r.edges.filter((s) => !told.has(s));
   return [
-    ...(cut ? [[`마감 ${r.size.map(n).join(' × ')} ${unit}`], 'why' in cut ? mix`재단 크기를 셈하지 못함(${put([cut.why])})` : [`재단 ${[...cut.size, r.size[2]].map(fine).join(' × ')} ${unit}`]] : [[`${r.size.map(n).join(' × ')} ${unit}`]]),
+    ...(cut ? [[`마감 ${r.size.map(n).join(' × ')} ${unit}`], 'why' in cut ? lostNote(r, cut.why) : [`재단 ${[...cut.size, r.size[2]].map(fine).join(' × ')} ${unit}`]] : [[`${r.size.map(n).join(' × ')} ${unit}`]]),
     ...(r.mats.length ? [mix`재질 ${list(r.mats)}`] : []),
     ...rimTexts(r, edging, n, unit),
     ...(edges.length ? [mix`옆면 재질 ${list(edges)}`] : []),
@@ -140,11 +147,24 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
       if (edging.has(mat)) sums.set(mat, { all: (had?.all ?? 0) + all, inner: (had?.inner ?? 0) + inner * r.count });
     }
   const cutting = !!cuts?.cutting;
-  const head = [...(bored ? ['옆면 구멍'] : []), ...(slotted ? ['옆면 홈'] : []), ...(carved ? ['넓은 면 가공'] : []), ...(rimmed ? ['옆면 재질의 변'] : [])];
+  // 577차: 두께를 넣었으면 구멍과 홈은 마감 크기에서 잰 것과 재단한 판에서 잰 것의 두 칸
+  const head = [...(bored ? (cutting ? ['옆면 구멍(마감)', '옆면 구멍(재단)'] : ['옆면 구멍']) : []), ...(slotted ? (cutting ? ['옆면 홈(마감)', '옆면 홈(재단)'] : ['옆면 홈']) : []), ...(carved ? (cutting ? ['넓은 면 가공(마감)', '넓은 면 가공(재단)'] : ['넓은 면 가공']) : []), ...(rimmed ? ['옆면 재질의 변'] : [])];
   return table(
     ['번호', '이름', '개수', ...(cutting ? ['마감 길이', '마감 폭', '재단 길이', '재단 폭'] : ['길이', '폭']), '두께', '단위', '재질', '옆면 재질', '태그', '관통 구멍', '홈 깊이', '비고', ...head, ...(sums.size ? ['엣지 길이(1개)', '엣지 길이(모두)'] : [])],
     [...l.rows.map((r, i) => {
       const cut = cuts?.cut(i) ?? null;
+      const sawn = cut && !('why' in cut) ? { ...(cut.sides ?? r), size: cut.size } : null;
+      /** 마감 칸과(두께를 넣었으면) 재단 칸 */
+      const sides = <X extends object>(own: readonly X[] = [], now: readonly SideCut<X>[] = [], say: (at: Pick<PlateRow, 'size'>, l: readonly X[]) => Mixed[]): string[] => {
+        const one = (l: Mixed[]): string => text(l.map(mixText).join(' · '));
+        if (!cutting) return [one(say(r, own))];
+        const count = (kind: 'gone' | 'edge'): number => now.filter((x) => x === kind).length;
+        return [one(say(r, own)), sawn ? one([
+          ...say({ size: [...sawn.size, r.size[2]] }, now.flatMap((x) => (typeof x === 'object' ? [x] : []))),
+          ...(count('gone') ? [[`테이프에만 있어 재단한 판에는 없는 것 ${fmtCount(count('gone'))}개`]] : []),
+          ...(count('edge') ? [[`재단한 판의 끝에 걸려 자리를 적지 않은 것 ${fmtCount(count('edge'))}개`]] : []),
+        ]) : ''];
+      };
       return [
       String(i + 1),
       list(r.names),
@@ -159,10 +179,10 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
       list(r.tags),
       String(r.holes),
       text(r.depths.map(len).join(' / ')),
-      text([cut && 'why' in cut ? mixText(mix`재단 크기를 셈하지 못함(${put([cut.why])})`) : '', r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, tieNote(r) ?? '', r.side ? sideNote(r) : '', r.slope ? '옆면이 비스듬함(가장 바깥이 윤곽)' : '', r.tilt ? tiltNote(r) : '', r.cavity ? '속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)' : ''].filter(Boolean).map(uiText).join(' · ')),
-      ...(bored ? [text(boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
-      ...(slotted ? [text(slotTexts(r, r.slots ?? [], len, unit, ' / ').map(mixText).join(' · '))] : []),
-      ...(carved ? [text(carveTexts(r.carves ?? [], len, unit).map(mixText).join(' · '))] : []),
+      text([cut && 'why' in cut ? mixText(lostNote(r, cut.why)) : '', r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, tieNote(r) ?? '', r.side ? sideNote(r) : '', r.slope ? '옆면이 비스듬함(가장 바깥이 윤곽)' : '', r.tilt ? tiltNote(r) : '', r.cavity ? '속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)' : ''].filter(Boolean).map(uiText).join(' · ')),
+      ...(bored ? sides(r.bores, sawn?.bores, (at, x) => boreTexts(at, x, len, unit, ' / ')) : []),
+      ...(slotted ? sides(r.slots, sawn?.slots, (at, x) => slotTexts(at, x, len, unit, ' / ')) : []),
+      ...(carved ? sides(r.carves, sawn?.carves, (_, x) => carveTexts(x, len, unit)) : []),
       ...(rimmed ? [text(rimTexts(r, edging, len, unit).map(mixText).join(' · '))] : []),
       ...(sums.size ? [len(taped(r, false)), len(taped(r, true))] : []),
       ];

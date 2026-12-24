@@ -111,6 +111,9 @@ const LEFT: Record<Lang, [value: string, keys: string[], why: Why][]> = {
     ['Unknown', ['모름', '알 수 없음'], 'same'],
     // 347차: 수와 상관없는 「이름: 수」 꼴로 바꿈(같은 두 열쇠의 겹침 그대로)
     ['Recent measurements: {0}', ['최근 측정 {0}개', '최근 측정 기록 {0}개'], 'template'],
+    // 577차: 재단한 판에서의 폭과 깊이, 구멍 맞춤의 폭 쪽·깊이 쪽 여유(571차)
+    ['width {0}', ['폭 {0}', '폭 쪽 {0}'], 'template'],
+    ['depth {0}', ['깊이 {0}', '깊이 쪽 {0}'], 'template'],
   ],
   ja: [
     ['ガイド線', ['보조선', '안내선'], 'same-thing'],
@@ -118,6 +121,8 @@ const LEFT: Record<Lang, [value: string, keys: string[], why: Why][]> = {
     ['テーブル', ['식탁', '탁자'], 'file'],
     ['ロック', ['잠김', '잠금'], 'same'],
     ['不明', ['모름', '알 수 없음'], 'same'],
+    // 577차: 재단한 판에서의 홈의 길이
+    ['長さ {0}', ['길이 {0}', '홈 길이 {0}'], 'template'],
   ],
   'zh-CN': [
     ['参考线', ['보조선', '안내선'], 'same-thing'],
@@ -137,6 +142,8 @@ const LEFT: Record<Lang, [value: string, keys: string[], why: Why][]> = {
     ['Letzte Messungen: {0}', ['최근 측정 {0}개', '최근 측정 기록 {0}개'], 'template'],
     // 570차: 경고의 수 꼬리와 남는 토막의 장 수
     ['{0} ({1} Stück)', ['{0} ({1}개)', '{0}({1}장)'], 'template'],
+    // 577차: 재단한 판에서의 홈의 길이
+    ['Länge {0}', ['길이 {0}', '홈 길이 {0}'], 'template'],
   ],
 };
 /**

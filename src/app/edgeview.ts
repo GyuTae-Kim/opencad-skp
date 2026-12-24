@@ -11,6 +11,7 @@
 import { type DxfLoop, dxfSteps, type P2, type Seg } from '../convert/dxf';
 import { moved } from '../convert/nestdxf';
 import { layPlates, plateNames } from '../convert/platelay';
+import { type SideCuts, sideCuts } from '../convert/sidecuts';
 import { type Spot, trimRow, type TrimWhy, within } from '../convert/trims';
 import { safeStorage } from './backdrop';
 import { loadEdges, loadThick, saveEdge, saveThick } from './edgestore';
@@ -59,9 +60,9 @@ export const WHYS: Readonly<Record<TrimWhy, string>> = {
   cross: '테이프의 두께를 빼면 서로 닿는 좁은 데가 있음',
   text: '테이프의 두께를 읽을 수 없음',
 };
-/** 575차: 부품 하나의 재단 크기(길이와 폭, mm)나 셈하지 못한 까닭 */
-export type PlateCut = { size: [number, number] } | { why: string };
-/** loops: 마감 윤곽과 같은 자리의 재단 고리, at: 재단 윤곽을 두른 네모의 왼쪽 아래, parts: 들인 고리의 토막들 */
+/** 575차: 부품 하나의 재단 크기(길이와 폭, mm)나 셈하지 못한 까닭. 577차 sides: 재단한 판에서의 구멍과 홈(없으면 마감과 같다) */
+export type PlateCut = { size: [number, number]; sides?: SideCuts } | { why: string };
+/** loops: 마감 윤곽과 같은 자리의 재단 고리(577차: 옆면 구멍·홈의 네모도 재단 윤곽에서 시작한다), at: 재단 윤곽을 두른 네모의 왼쪽 아래, parts: 들인 고리의 토막들 */
 type Cut = { said: PlateCut; loops: readonly PlateLoop[]; at: P2; parts: ReadonlyMap<number, readonly (Seg | null)[]> };
 
 export class EdgeView {
@@ -130,7 +131,8 @@ export class EdgeView {
     const n = (v: number): number => Number(v.toFixed(3));
     const [l, w] = [r.size[0] / per, r.size[1] / per];
     const near = (v: number, to: number): number => (Math.abs(v - to) < 3 / fine ? to : v);
-    return { said: { size: [n(r.size[0] - (l - (near(x1, l) - near(x0, 0))) * per), n(r.size[1] - (w - (near(y1, w) - near(y0, 0))) * per)] }, loops: got.loops, at: [near(x0, 0), near(y0, 0)], parts: got.parts };
+    const { cuts: sides, loops: sawn } = sideCuts(r, loops, got, this.list!.unit);
+    return { said: { ...(sides.bores || sides.slots || sides.carves ? { sides } : {}), size: [n(r.size[0] - (l - (near(x1, l) - near(x0, 0))) * per), n(r.size[1] - (w - (near(y1, w) - near(y0, 0))) * per)] }, loops: sawn, at: [near(x0, 0), near(y0, 0)], parts: got.parts };
   }
   /** 그 줄의 재단 크기나 까닭. 두께를 넣지 않았으면 null(글이 전과 같다) */
   cut(row: number): PlateCut | null {
@@ -235,7 +237,7 @@ export class EdgeView {
     const { per, name: unit } = plainUnit(this.d.units);
     const comma = usesDecimalComma(document.documentElement.lang);
     const [note, sum] = [hint(''), h('p', { class: 'cmp-status edge-cuts', role: 'status', 'data-i18n-skip': '' })];
-    const more = [hint('구멍과 홈의 자리와 깊이는 마감 크기의 끝에서 잰 것입니다. 재단한 판에서 잴 때는 테이프를 붙일 변에서 그 두께를 빼세요.'), hint('DXF에서는 재단 윤곽이 도면층 OUTLINE, 마감 윤곽이 도면층 FINISH입니다. 재단 크기를 셈하지 못한 부품은 OUTLINE 없이 FINISH만 둡니다. 원판에는 재단 크기로 앉힙니다.')];
+    const more = [hint('옆면 구멍과 홈의 자리와 깊이는 마감 크기의 끝에서 잰 것이고, 테이프를 붙일 부품에는 재단한 판의 끝에서 잰 것도 적습니다. 목록에서는 괄호 안에, CSV에서는 다른 칸에 있습니다. DXF의 구멍과 홈은 모두 재단한 판의 자리입니다.'), hint('DXF에서는 재단 윤곽이 도면층 OUTLINE, 마감 윤곽이 도면층 FINISH입니다. 재단 크기를 셈하지 못한 부품은 OUTLINE 없이 FINISH만 둡니다. 원판에는 재단 크기로 앉힙니다.')];
     /** 두께에 따라 바뀌는 글 */
     const say = (): void => {
       const { cutting } = this;

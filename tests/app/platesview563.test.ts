@@ -606,7 +606,7 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
   });
 
   it('옆면 구멍의 글: 변과 크기가 같은 것끼리, 짧은 변은 길이와 함께, 많으면 줄인다', () => {
-    const at = (o: Partial<PlateBore>): PlateBore => ({ side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30, ...o });
+    const at = (o: Partial<PlateBore>): PlateBore => ({ on: [0, 1], side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30, ...o });
     const n = (v: number): string => String(+v.toFixed(1));
     const say = (l: PlateBore[]): string[] => boreTexts({ size: [500, 300, 18] }, l, n, 'mm').map(plainText);
     expect(say([at({}), at({ at: 250.04 }), at({ side: 1, edge: 200, d: 5 }), at({ side: 2, edge: 500 }), at({ side: 3, edge: 500, depth: 300, through: true }), at({ side: 4, edge: 141.42 })])).toEqual([
@@ -1549,8 +1549,8 @@ describe('573차 넓은 면 가공의 글', () => {
       dispose = await installLocalization(root);
       const said = carveTexts(ALL, n, 'mm').map(mixText);
       expect([said[0], said.filter((x) => /[가-힣]/.test(x))]).toEqual([first, []]);
-      const bore: PlateBore = { side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30, tip: { depth: 32.4, angle: 118 }, sink: { d: 16, angle: 90 } };
-      const slot: PlateSlot = { side: 0, edge: 300, at: 40, len: 60, wide: 10, depth: 30, z: 4 };
+      const bore: PlateBore = { on: [0, 1], side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30, tip: { depth: 32.4, angle: 118 }, sink: { d: 16, angle: 90 } };
+      const slot: PlateSlot = { on: [0, 1], side: 0, edge: 300, at: 40, len: 60, wide: 10, depth: 30, z: 4 };
       const more = [...boreTexts({ size: [500, 300, 18] }, [bore, { ...bore, joined: true }], n, 'mm'), ...slotTexts({ size: [500, 300, 18] }, ALL.slice(6).map((x) => ({ ...slot, shape: x.shape! })), n, 'mm')].map(mixText);
       expect([more.length, more.filter((x) => /[가-힣]/.test(x))]).toEqual([6, []]);
     } finally {
@@ -1562,7 +1562,7 @@ describe('573차 넓은 면 가공의 글', () => {
 });
 
 describe('566차 옆면 홈의 글', () => {
-  const at = (o: Partial<PlateSlot>): PlateSlot => ({ side: 0, edge: 300, at: 40, len: 60, wide: 10, depth: 30, z: 4, ...o });
+  const at = (o: Partial<PlateSlot>): PlateSlot => ({ on: [0, 1], side: 0, edge: 300, at: 40, len: 60, wide: 10, depth: 30, z: 4, ...o });
   const n = (v: number): string => String(+v.toFixed(1));
   const ALL: PlateSlot[] = [
     at({}), at({ at: 200 }), at({ side: 1, edge: 300, at: 0, len: 300, open: 3 }), at({ side: 3, edge: 500, at: 0, len: 180, open: 1 }), at({ side: 2, edge: 500, at: 300, len: 200, open: 2 }),
@@ -1612,7 +1612,7 @@ describe('566차 옆면 홈의 글', () => {
     // 이어진 것이 있을 때만 재는 법을 세부와 CSV의 비고에 적는다
     const note = '이어진 옆면 홈·구멍은 저마다 옆면에서 잰 깊이로 나눠 적음';
     const r: PlateRow = { names: ['가'], count: 1, size: [500, 300, 18], mats: [], edges: [], tags: [], nodes: [1], holes: 0, depths: [] };
-    const bore: PlateBore = { side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30 };
+    const bore: PlateBore = { on: [0, 1], side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30 };
     const cases: [Partial<PlateRow>, boolean][] = [[{ slots: [at({})] }, false], [{ slots: [at({ joined: true })] }, true], [{ bores: [bore] }, false], [{ bores: [{ ...bore, joined: true }] }, true]];
     for (const [x, on] of cases) expect([plateDetails({ ...r, ...x }, DEFAULT_UNITS).map(plainText).includes(note), platesCsv({ rows: [{ ...r, ...x }] }, DEFAULT_UNITS, 'ko').includes(note)]).toEqual([on, on]);
     expect(boreTexts({ size: [500, 300, 18] }, [bore, { ...bore, joined: true }], n, 'mm').map(plainText)).toEqual([0, 1].map((k) => `왼쪽 변 구멍 1개: 지름 8, 깊이 30, 앞면에서 9, 아래 끝에서 50 mm${k ? '(이어짐)' : ''}`));
@@ -1629,7 +1629,7 @@ describe('566차 옆면 홈의 글', () => {
     expect(plateDetails(r, DEFAULT_UNITS).map(plainText).slice(-2)).toEqual(['옆면 홈 3갈래 더', '그 밖에 옆면에 구멍이나 홈이 더 있음(윤곽에 없음)']);
     const { slots, ...plain } = r;
     const head = (rows: PlateRow[]): string[] => platesCsv({ rows }, DEFAULT_UNITS, 'ko').split('\r\n')[0]!.split(',').slice(-3);
-    const bores: PlateBore[] = [{ side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30 }];
+    const bores: PlateBore[] = [{ on: [0, 1], side: 0, edge: 300, at: 50, z: 9, d: 8, depth: 30 }];
     expect([head([plain]), head([r]), head([{ ...plain, bores }, r])]).toEqual([['"관통 구멍"', '"홈 깊이"', '"비고"'], ['"홈 깊이"', '"비고"', '"옆면 홈"'], ['"비고"', '"옆면 구멍"', '"옆면 홈"']]);
     const cell = platesCsv({ rows: [r] }, DEFAULT_UNITS, 'ko').split('\r\n')[1]!;
     expect([cell.match(/ 변/g)!.length, cell.includes('아래 끝에서 홈까지 40 / 200 mm')]).toEqual([9, true]);

@@ -192,7 +192,7 @@ describe('575차 두께 칸', () => {
     type(0, '1');
     expect([v.cut(0), trims(), status.hidden, status.textContent]).toEqual([{ size: [1200, 398] }, 1, false, '재단 크기를 셈한 부품 3종 · 셈하지 못한 부품 1종']);
     expect(el.textContent).not.toContain('테이프의 두께를 빼지 않았습니다');
-    expect(el.textContent).toContain('구멍과 홈의 자리와 깊이는 마감 크기의 끝에서 잰 것입니다.');
+    expect(el.textContent).toContain('구멍과 홈의 자리와 깊이는 마감 크기의 끝에서 잰 것이고,');
     // 값이 그대로면 다시 그리지 않는다
     type(0, '1.0');
     expect(trims()).toBe(1);

@@ -183,18 +183,21 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     [".filter(Boolean).map(uiText).join(' · ')", 'dict'],
     ['`실제 크기 ${w} × ${t} ${', 'dict'],
     // 564차: 옆면 구멍(566차: 홈도) — 자리들을 잇는 부호(세부는 「, 」, CSV는 「 / 」)와 세부 한 마디(틀 열쇠), CSV 칸(마디마다 사전)
-    ["boreTexts(r, r.bores ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
-    // 566차: 옆면 홈 — 세부 한 마디(틀 열쇠, 567차 끝이 둥근 홈·569차 한쪽 끝만 둥근 홈·570차 바닥이 둥근 홈도), CSV 칸(마디마다 사전)
-    ["slotTexts(r, r.slots ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
+    // 566차: 옆면 홈(567차 끝이 둥근 홈·569차 한쪽 끝만 둥근 홈·570차 바닥이 둥근 홈도), 573차: 넓은 면 가공도 같음
+    // 577차: 세부의 부호는 그대로(재단한 판의 자리를 받는 칸을 더함), CSV 칸은 마감과 재단이 한 함수로 마디를 잇는다
+    ["boreTexts(r, r.bores ?? [], n, unit, ', ', by(sides?.bores))", 'num'],
+    ["slotTexts(r, r.slots ?? [], n, unit, ', ', by(sides?.slots))", 'num'],
+    ["text(l.map(mixText).join(' · '))", 'dict'],
     // 574차: 옆면 재질의 변의 CSV 칸(마디마다 사전)
     ["rimTexts(r, edging, len, unit).map(mixText).join(' · ')", 'dict'],
-    // 573차: 넓은 면 가공의 CSV 칸(마디마다 사전)
-    ["carveTexts(r.carves ?? [], len, unit).map(mixText).join(' · ')", 'dict'],
   ],
   // 564차 옆면 구멍과 566·567·569·570차 옆면 홈의 세부 한 마디(틀 열쇠), 이름 잇기(파일 글) — 572차에 platesview.ts에서 옮김
   'app/platetext.ts': [
     ["const first = joinMixed(r.names.slice(0, 3).map((n) => [nameText(n)]), ', ');", 'file'],
-    ["n: (mm: number) => string, unit: string, sep = ', '): Mixed[] {", 'num', 2],
+    // 577차: 재단한 판에서의 자리를 받는 칸(by)을 더함
+    ["n: (mm: number) => string, unit: string, sep = ', ', by?: Sawn<", 'num', 2],
+    // 577차: 재단한 판에서 달라진 것들 — 저마다 옮긴 마디를 잇는 쉼표
+    ["(재단한 판에서는 ${put(joinMixed(l.map((x) => [put(x)]), ', '))})`", 'dict'],
     ['앞면에서 ${n(z)}, 아래 끝에서 ${at} ${unit}`', 'dict'],
     ['앞면에서 ${n(z)}, 왼쪽 끝에서 ${at} ${unit}`', 'dict'],
     ['개: ${put(from)}, 폭 ${wide}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)} ${unit}`', 'dict', 3],
@@ -426,7 +429,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 574차 옆면 재질의 변과 CSV 칸, 엣지의 도면층: 사전 +4 · 파일 글 +1
     // 575차 마감 크기와 재단 크기, 배치 CSV의 엣지 칸과 배치 DXF의 이름, 붙는 변의 엣지: 사전 +4 · 수 +1 · 파일 글 +1
     // 576차 서로 파여 물린 자리의 폭·깊이·여유: 사전 +7
-    expect(counts).toEqual({ dict: 135, same: 34, num: 25, file: 29, code: 22 });
+    expect(counts).toEqual({ dict: 134, same: 34, num: 27, file: 29, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

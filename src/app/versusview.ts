@@ -404,7 +404,7 @@ export class VersusView {
         status,
         busy ? h('progress', { class: 'ver-bar', max: 1, 'aria-label': '앞 판의 부품과 견주는 중…', style: 'width:100%' }) : null,
         ...(done ? versusNotes(done) : []).map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
-        done && this.cutting() ? hint('여기의 크기는 마감 크기입니다. 크기가 그대로여도 엣지를 붙인 변이 달라졌으면 재단 크기가 달라져 다시 잘라야 할 수 있습니다.') : null,
+        done && this.cutting() ? hint('여기의 크기와 구멍·홈의 자리는 마감 크기의 것입니다. 크기가 그대로여도 엣지를 붙인 변이 달라졌으면 재단 크기가 달라져 다시 잘라야 할 수 있습니다.') : null,
         h(
           'div',
           { class: 'file-acts' },
