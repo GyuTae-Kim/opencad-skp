@@ -408,6 +408,24 @@ describe('572차 앞 판의 부품과 견주기 — 실제 앱', () => {
       seg.mockRestore();
     }
   });
+  it('580차: 크기가 바뀐 부품에서 옮기는 것을 잊은 구멍은 줄에 「살필 것」이 붙고, 줄을 누르면 그 거리를 치수선으로 그었다가 걷는다', async () => {
+    const holes = (w: number, l: number[]): Model => scene([['측판', drilled([w, 400, 18], l.map((x) => ({ on: 'z+', at: [x, 37], r: 2.5, depth: 13 }))), [0, 0, 0]], ['선반', drilled([500, 300, 18]), [0, 0, 300]]]);
+    await open(vffOf(holes(650, [37, 563])), '늘림.skp');
+    await listed();
+    choose(vffOf(holes(600, [37, 563])), '앞.skp');
+    await until(() => !!$('.ver-row'), '견주는 중');
+    expect([...document.querySelectorAll('.ver-row')].map((b) => [...b.children].slice(1, -1).map((x) => x.textContent))).toEqual([['측판', '살필 것', '1개'], ['선반', '1개']]);
+    const marks = (): string[] => [...document.querySelectorAll('.ver-marks text')].map((x) => x.textContent!);
+    const press = (k: number): string[] => (document.querySelectorAll<HTMLElement>('.ver-row')[k]!.click(), marks());
+    const said = ['오른쪽 끝에서의 거리 37 → 87 mm'];
+    expect([marks(), press(0), press(1), press(0)]).toEqual([[], said, [], said]);
+    a.applySelection(null, false);
+    expect(marks()).toEqual([]);
+    expect(press(0)).toEqual(said);
+    btn('견준 것 닫기').click();
+    expect(marks()).toEqual([]);
+    await open(vffOf(CABINET), '장.skp');
+  });
   it('578차: 다시 자를 부품만 원판에 앉히고 이름표를 만든다. 번호는 지금 목록의 것이고, 견준 것을 닫으면 모든 부품으로 돌아간다', async () => {
     await listed();
     choose(vffOf(OLD), '앞.skp');

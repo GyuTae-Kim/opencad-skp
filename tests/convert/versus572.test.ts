@@ -25,7 +25,7 @@ const CHANGES: [name: string, now: (x: number) => Ents, want: string][] = [
   ['길이', (x) => shelf([x + 40, 280, 18]), 'cut|size|'],
   ['허용치 밖(0.15 mm)', (x) => shelf([x + 0.15, 280, 18]), 'cut|size|'],
   ['두께', (x) => shelf([x, 280, 22]), 'cut|thick|'],
-  ['윤곽', (x) => moved(shelf([x, 280, 18]), ([a, b, c]) => [a, a > x - 1 && b > 279 ? 250 : b, c]), 'cut|form|'],
+  ['윤곽', (x) => moved(shelf([x, 280, 18]), ([a, b, c]) => [a, a > x - 1 && b > 279 ? 250 : b, c]), 'cut|form|notch 1100x30? 0→1'],
   ['재질', (x) => shelf([x, 280, 18], HOLES, 1, 0), 'cut|mats|'],
   ['옆면 재질', (x) => shelf([x, 280, 18], HOLES, 0, 1), 'edge|edges|'],
   ['구멍 더함', (x) => shelf([x, 280, 18], [...HOLES, H(400, 200, 5)]), 'drill||hole d10 0→1 더'],

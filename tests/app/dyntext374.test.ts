@@ -644,6 +644,12 @@ const REVIEWED: [key: string, why: string][] = [
   // 572차: 두 판의 부품 이름 — 앱 글 조각(names)을 줄의 이름 칸에 넣거나 「{0} → {1}」 틀에 끼움(mixNodes·mixText가 옮김, versusview572 네 언어)
   ['src/app/versusview.ts names other:prop:name', '견준 줄의 이름 칸 — mixNodes·mixText로만'],
   ['src/app/versusview.ts names other:VariableDeclarator', '앞 판 이름과 지금 이름 — 같으면 하나, 다르면 틀에 끼워 이름 칸으로'],
+  // 580차: 각재의 가공 한 마디 — 목록의 줄과 자리가 달라진 구멍·홈이 함께 쓴다
+  ['src/app/platetext.ts barLine ret:line→return:barTexts', '각재의 가공 한 마디(장부) — 부르는 쪽이 세부는 mixNodes, CSV는 mixText로만'],
+  ['src/app/platetext.ts barLine other:line→call:put#0', '각재의 가공 한 마디 — put(mixText)으로 옮겨 「{0}, 둥근 쪽은 {1}」 틀에 끼움(barjoins579 네 언어)'],
+  ['src/app/platetext.ts barLine other:line→call:tied#1', '각재의 가공 한 마디 — tied는 앱 글 조각 그대로 두거나 「{0}(이어짐)」 틀에 끼워 돌려줌'],
+  ['src/app/endsview.ts barWork other:what→row→call:put#0', '거리가 달라진 각재의 구멍·홈 — put(mixText)으로 옮겨 줄에 이음(ends580 네 언어)'],
+  ['src/app/endsview.ts barWork other:what→call:put#0', '거리가 달라진 각재의 구멍·홈 — put(mixText)으로 옮겨 「{0}, {1}개씩 간격 {2} {3}」 틀에 끼움(ends580 네 언어)'],
   ['src/app/doc.ts selectionParts other:call:plainText#0', 'selectionText — app.ts snapshot()(자동 확인용, 화면 밖)만 부름'],
   ['src/app/infotab.ts unitsLabel other:call:row#1', '정보 탭 「단위 형식」 — panel.ts row: dd 글 마디 + 같은 값 title(번역층이 통째로, 실제 꼴 네 언어 한글 0 — ②)'],
   ['src/app/infotab.ts formatMs other:call:row#1', '정보 탭 「읽은 시간」 — 같은 row(「1.2초」·「1분 5초」 네 언어 한글 0 — ②)'],

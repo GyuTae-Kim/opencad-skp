@@ -9,6 +9,7 @@
  *   모두 앞뒤를 바꿔도 같은 규칙이라, 두 판을 바꿔 넣으면 더함과 빠짐만 서로 바뀐다.
  * - 모양만으로는: 바탕(크기·두께·윤곽·재질)이 모두 같으면 짝이 될 수 있고, 바탕의 하나만 다른 것은 이름도 자리도 아니라고 말하지 않을 때만이다. 폭과 두께가 같은 판은 흔하다.
  * - 자리는 똑같은 부품의 절반이 제자리일 때만 쓴다(모형을 통째로 옮겼으면 쓰지 않는다).
+ * - 580차: 크기나 윤곽이 바뀐 짝은 바뀐 변마다 구멍·홈이 어느 끝에서 잰 거리를 지켰는지 가린다(ends.ts)
  * - 셈의 양: 1단계는 목록과 같은 칸으로 찾는다. 2단계는 바뀐 줄 가운데 이름이나 두 치수가 같은 것끼리만 견주고, 한 번 견주는 것은 정수 몇 개의 비교다.
  */
 import { isAppName } from '../app/filetext';
@@ -17,6 +18,7 @@ import { barWorks, spun } from './bars';
 import { type Bore, partAt } from './bores';
 import { type Cone, cornersAt } from './carves';
 import type { P2 } from './dxf';
+import { classes, type Ended, ended, world } from './ends';
 import { Grid, roundRing, touching } from './mates';
 import { areaOf, dot, gap, type Part, reachOf, type Ring, roundOf } from './outline';
 import { Alike, boreMarks, boreRows, coneMarks, edgesOf, flipped, type Mark, marksOf, middle, mirrored, type Plate, type PlateSheet, samePlate, settle, shapeRow, slotMarks, slotRows, Spots, still, trenchMarks, turnsOf, walk, weigh } from './plates';
@@ -136,8 +138,6 @@ function twin(a: unknown, b: unknown): boolean {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => twin((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
-/** 판의 좌표 → 장면 좌표 */
-const world = ({ pose: { u, v, n, o, at } }: Plate, x: number, y: number, z: number): V3 => [0, 1, 2].map((i) => o[i]! + u[i]! * (x - at[0]) + v[i]! * (y - at[1]) + n[i]! * (z - at[2])) as V3;
 /** 앞·뒤·옆의 재질이 차례를 빼고 같은가 */
 const sameMats = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((m) => a.filter((x) => x === m).length === b.filter((x) => x === m).length);
 const outlineOf = (p: Plate): Ring => p.rings.find((r) => r.layer === 'OUTLINE')!;
@@ -209,18 +209,6 @@ function wires(p: Plate, k: number, out: number[]): void {
     for (const z of [lo, hi]) loop(l.map(([x, y]) => world(p, x, y, z)));
     for (const c of l) put(world(p, ...c, lo), world(p, ...c, hi));
   }
-}
-
-/** 수 → 몇째 무리(이웃한 수의 차이가 tol 안이면 한 무리) */
-function classes(l: readonly number[], tol: number): (v: number) => number {
-  const id = new Map<number, number>();
-  let [last, n] = [-Infinity, -1];
-  for (const v of [...new Set(l)].sort((a, b) => a - b)) {
-    if (v - last > tol) n++;
-    id.set(v, n);
-    last = v;
-  }
-  return (v) => id.get(v)!;
 }
 
 /** 판의 가공들 */
@@ -700,13 +688,14 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     const out: number[] = [];
     wired(a, old.own, out);
     const { name, place } = x.by!;
-    const d = detail(a.rep, b.rep, keys.get(x.a)!, keys.get(x.b)!);
+    const mine = take(b, x.n + n, n ? [] : lap.map((y) => y[1]));
+    const d = detail(a.rep, b.rep, keys.get(x.a)!, keys.get(x.b)!, mine.own.some((i) => pieceOf(b, i) === b.rep) ? b.rep : pieceOf(b, mine.own[0]!));
     items.push({
       ...d,
       ...(d.diff!.mats ? { mats: a.rep.bar || b.rep.bar ? [skins(a.rep, 0, 1, 2), skins(b.rep, 0, 1, 2)] : [skins(a.rep, 0, 1), skins(b.rep, 0, 1)] } : {}),
       ...(d.diff!.edges ? { edges: [skins(a.rep, 2), skins(b.rep, 2)] } : {}),
       was: [{ row: a.row, n: x.n + m, ...(old.maybe ? { maybe: true } : {}) }],
-      now: [{ row: b.row, n: x.n + n, ...lit(b, take(b, x.n + n, n ? [] : lap.map((y) => y[1]))) }],
+      now: [{ row: b.row, n: x.n + n, ...lit(b, mine) }],
       by: [...(name ? (['name'] as const) : []), ...(place ? (['place'] as const) : [])],
       lines: Float64Array.from(out),
     });
@@ -758,20 +747,29 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
   function skins(p: Plate, ...sides: (0 | 1 | 2)[]): string[] {
     return [...new Set(sides.flatMap((i) => p.mats[i].split(/[,/]/).map(Number)))].map((i) => (i ? names[i]! : ''));
   }
-  /** 짝이 된 두 부품의 다른 점 */
-  function detail(a: Plate, b: Plate, x: Key, y: Key): Pick<VersusItem, 'what' | 'diff' | 'works' | 'resized' | 'spots' | 'add' | 'rims' | 'bar'> {
-    if (a.bar || b.bar) return stick(a, b, x, y);
+  /** 짝이 된 두 부품의 다른 점. on: 지금 판에서 이 짝에 든 부품 하나(치수선을 그을 데) */
+  function detail(a: Plate, b: Plate, x: Key, y: Key, on: Plate): Pick<VersusItem, 'what' | 'diff' | 'works' | 'resized' | 'spots' | 'add' | 'rims' | 'bar' | 'ends'> {
+    if (a.bar || b.bar) return stick(a, b, x, y, on);
     const far = (i: number): boolean => Math.abs(a.size[i]! - b.size[i]!) > same;
     const [size, thick] = [far(0) || far(1), far(2)];
     const s = diff(x, y);
     const d: NonNullable<VersusItem['diff']> = { ...(size ? { size: true } : {}), ...(thick ? { thick: true } : {}), ...(s & FORM ? { form: true } : {}), ...(s & FACE ? { mats: true } : {}), ...(s & EDGE ? { edges: true } : {}) };
     if (!size && !thick && s & (FORM | SPOT) && samePlate({ ...b, mats: ['', '', ''] }, { ...a, mats: ['', '', ''] }, new Spots(bared(b), tol), new Spots(mirrored(bared(a)), tol), tol)) d.mirror = true;
     const flat = !size && !thick && !d.form;
-    const { laid, ...works }: ReturnType<typeof spotted> | { works: PlateWorkDiff[]; resized?: undefined; laid?: undefined } = flat ? spotted(a, b, x, y) : { works: tallied(x.works, y.works) };
+    if (!flat) {
+      // 580차: 바뀐 변마다 어느 끝에서 잰 자리를 지켰는지. 끝이라 할 것이 없으면(둥근 판) 규격마다의 개수만
+      const got = ended([a], b, mm, same, x.face !== y.face || a.mats[0] === a.mats[1] ? [false, true] : [a.mats[0] !== b.mats[0]], on);
+      const sums = tallied(x.works, y.works);
+      if (!got) return { what: 'cut', diff: d, works: sums };
+      if (got.mirror) d.mirror = true;
+      const { ends, resized } = got;
+      return { what: 'cut', diff: d, works: [...listed(x.works, y.works, got), ...sums.filter(({ spec: { kind } }) => kind === 'slant' || kind === 'dark')], ...(resized.length ? { resized } : {}), spots: true, ends };
+    }
+    const { laid, ...works } = spotted(a, b, x, y);
     // 574차: 포갠 자리에서 옆면 재질의 변이나 길이가 다르면(칠한 면의 수만 세면 자리만 바뀐 것을 놓친다)
     if (laid && agreed(laid, b.rims, 4 * tol).off) d.edges = true;
     const rims = d.edges && laid ? { rims: laid.length ? rimRows({ rings: b.rings, rims: laid, inner: a.inner }, [{ rims: laid }], names, mm) : [] } : {};
-    const cut = !flat || d.mats;
+    const cut = d.mats;
     if (cut || works.works.length || works.resized) return { what: cut ? 'cut' : 'drill', diff: d, ...works, ...rims };
     if (d.edges) return { what: 'edge', diff: d, ...rims };
     // 갈라 본 것은 모두 같은데 포개지지 않는다: 옆면 재질의 자리, 앞뒤 재질의 자리, 허용치에 걸친 것
@@ -814,9 +812,9 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
   }
   /**
    * 579차: 각재끼리(한쪽이 판이 된 것도). 크기가 같으면 앞 판의 가공을 상자의 여덟 자세(정사각이 아니면 넷)로 돌려 지금 것과 가장 많이 맞는 쪽에서 없어진 것과 더해진 것을,
-   * 크기가 다르면 어느 끝에서 잰 자리가 그대로인지 알 수 없으므로 규격마다의 개수를
+   * 크기가 다르면 바뀐 변마다 어느 끝에서 잰 자리를 지켰는지를(580차 — ends.ts. 끝이라 할 것이 없으면 규격마다의 개수만)
    */
-  function stick(a: Plate, b: Plate, x: Key, y: Key): ReturnType<typeof detail> {
+  function stick(a: Plate, b: Plate, x: Key, y: Key, on: Plate): ReturnType<typeof detail> {
     const far = (i: number): boolean => Math.abs(a.size[i]! - b.size[i]!) > same;
     const [size, thick] = [far(0) || far(1), far(2)];
     const s = diff(x, y);
@@ -824,17 +822,25 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     const [was, now] = [x.bars ?? [barWorks(a, mm)], (y.bars ?? [barWorks(b, mm)])[0]!];
     const head: NonNullable<VersusItem['diff']> = { ...(size ? { size: true } : {}), ...(thick ? { thick: true } : {}), ...(mats ? { mats: true } : {}) };
     if (size || thick) {
-      const sums: NonNullable<NonNullable<VersusItem['bar']>['sums']> = [];
-      for (const [side, l] of [['was', was[0]!], ['now', now]] as const)
-        for (const w of l) {
-          if (w.kind === 'shape') continue;
-          const spec = specOf(w);
-          let sum = sums.find((v) => twin(v.spec, spec));
-          if (!sum) sums.push((sum = { spec, was: 0, now: 0 }));
-          sum[side]++;
-        }
-      const off = sums.filter((v) => v.was !== v.now);
-      return { what: 'cut', diff: head, ...(off.length ? { bar: { sums: off } } : {}) };
+      const got = ended(readings(a), b, mm, same, [false, true], on);
+      if (!got) {
+        const sums: NonNullable<NonNullable<VersusItem['bar']>['sums']> = [];
+        for (const [side, l] of [['was', was[0]!], ['now', now]] as const)
+          for (const w of l) {
+            if (w.kind === 'shape') continue;
+            const spec = specOf(w);
+            let sum = sums.find((v) => twin(v.spec, spec));
+            if (!sum) sums.push((sum = { spec, was: 0, now: 0 }));
+            sum[side]++;
+          }
+        const off = sums.filter((v) => v.was !== v.now);
+        return { what: 'cut', diff: head, ...(off.length ? { bar: { sums: off } } : {}) };
+      }
+      const own = { ...head, ...(got.mirror ? { mirror: true as const } : {}) };
+      // 지금 것이 판이면 판의 말로
+      if (!b.bar) return { what: 'cut', diff: own, works: listed(worksOf(a, mm, [0, 0], [0, 0]), y.works, got), ...(got.resized.length ? { resized: got.resized } : {}), spots: true, ends: got.ends };
+      const [gone, came] = [got.lost, got.more] as [PlateBarWork[], PlateBarWork[]];
+      return { what: 'cut', diff: own, ...(gone.length + came.length ? { bar: { ...(gone.length ? { lost: gone } : {}), ...(came.length ? { more: came } : {}) } } : {}), spots: true, ends: got.ends };
     }
     const { lost, more } = turned(a, b, was, now);
     const shaped = (l: readonly PlateBarWork[]): PlateBarWork[] => l.filter((w) => w.kind !== 'shape');
@@ -870,6 +876,21 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
   }
   function bared(p: Plate): Mark[] {
     return p.marks.filter((m) => !m.kind.startsWith('mat'));
+  }
+  /** 580차: 크기가 바뀐 판에서 없어진 것과 더해진 것을 규격마다 */
+  function listed(a: readonly Work[], b: readonly Work[], { lost, more }: Pick<Ended, 'lost' | 'more'>): PlateWorkDiff[] {
+    const plain = ({ back: _, at: _at, bore: _b, slot: _s, ...spec }: PlateWork): PlateWork => spec;
+    const key = (w: PlateWork): string => Object.entries(plain(w)).map(([k, v]) => `${k}${JSON.stringify(v, (_, x: unknown) => (typeof x === 'number' ? Math.round(5 * x) : x))}`).sort((p, q) => (p < q ? -1 : 1)).join();
+    const by = new Map<string, PlateWorkDiff>();
+    for (const [side, l] of [['lost', lost], ['more', more]] as const)
+      for (const w of l as PlateWork[]) {
+        const x = by.get(key(w)) ?? { spec: plain(w), was: 0, now: 0 };
+        (x[side] ??= []).push(w);
+        by.set(key(w), x);
+      }
+    for (const [side, l] of [['was', a], ['now', b]] as const) for (const w of by.size ? l : []) { const x = by.get(key(w.said)); if (x) x[side]++; }
+    // 따낸 데는 목록의 가공이 아니라 윤곽에서 찾은 것이다
+    return [...by.values()].map((x) => (x.spec.kind === 'notch' ? { ...x, was: x.lost?.length ?? 0, now: x.more?.length ?? 0 } : x));
   }
   /** 규격마다 개수가 다른 것 */
   function tallied(a: readonly Work[], b: readonly Work[]): PlateWorkDiff[] {

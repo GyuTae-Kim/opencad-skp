@@ -456,9 +456,9 @@ export interface PlateList {
   size: [number, number];
   unit: 'mm' | 'in';
 }
-/** 572차: 구멍·홈 하나의 갈래와 크기(mm). sink·groove: 넓은 면의 접시 자리와 V홈 등(573차), slant: 넓은 면에 비스듬히 깎인 면, dark: 크기를 적지 못한 옆면 구멍·홈의 면 */
+/** 572차: 구멍·홈 하나의 갈래와 크기(mm). sink·groove: 넓은 면의 접시 자리와 V홈 등(573차), slant: 넓은 면에 비스듬히 깎인 면, dark: 크기를 적지 못한 옆면 구멍·홈의 면, notch: 윤곽을 따낸 데(580차 — 비스듬하거나 휘었으면 odd) */
 export interface PlateWork {
-  kind: 'hole' | 'pocket' | 'bore' | 'slot' | 'sink' | 'groove' | 'slant' | 'dark';
+  kind: 'hole' | 'pocket' | 'bore' | 'slot' | 'sink' | 'groove' | 'slant' | 'dark' | 'notch';
   /** 둥근 것의 지름(두 끝이 둥근 것은 폭과 끝에서 끝까지의 길이). 그 밖은 두른 네모의 길이와 폭(네모가 아니면 odd) */
   d?: number;
   len?: number;
@@ -490,6 +490,34 @@ export interface PlateWorkDiff {
   lost?: PlateWork[];
   more?: PlateWork[];
 }
+/**
+ * 580차: 크기가 바뀐 부품에서 가까운 끝에서의 거리가 달라진 구멍·홈(mm). axis: 지금 판의 길이·폭·두께, end: 잰 끝(0 = 왼쪽·아래·앞, 1 = 오른쪽·위·뒤), was·now: 그 끝에서의 거리(둥근 것은 가운데, 그 밖은 가까운 벽까지)
+ * how — far: 맞은편 끝에서의 거리는 그대로(크기만 바꾸고 옮기지 않은 것), mid: 가운데에서의 거리는 그대로, part: 비율대로, none: 어느 것도 아님, stop: 그 끝까지 이어지던 것이 멈춤, deep: 깊이가 달라짐(was·now는 깊이), off: 두 끝의 사이에 있어 어느 끝의 것도 아니지만 정가운데에서 벗어났거나 정가운데로 옴(was·now는 가운데에서의 거리)
+ */
+export interface VersusShift {
+  axis: 0 | 1 | 2;
+  end: 0 | 1;
+  how: 'far' | 'mid' | 'part' | 'none' | 'stop' | 'deep' | 'off';
+  was: number;
+  now: number;
+  /** 규격과 거리가 같은 것의 수. row·gap: 그 변을 따라 row개씩 같은 간격으로 늘어선 것(거리는 그 끝에 가장 가까운 것의 것) */
+  n: number;
+  row?: number;
+  gap?: number;
+  /** 지금 판의 것(판은 PlateWork, 각재는 PlateBarWork) */
+  spec: PlateWork | PlateBarWork;
+  /** 지금 판에서 잰 끝부터 그 구멍·홈까지의 선들(두 끝의 장면 좌표 여섯 수씩) */
+  seg: number[];
+}
+/** 580차: 크기나 윤곽이 바뀐 부품의 구멍·홈의 자리. kept: 바뀐 변마다 같은 거리를 지킨 것의 수(low·high: 그 끝에서, mid: 가운데에서, part: 비율대로, both: 두 끝에 맞춰 늘어나거나 다시 나눈 것), still: 바뀐 변과 상관없는 것의 수, bent: 견주지 못한 비스듬하거나 휜 윤곽이 있다 */
+export interface VersusEnds {
+  /** 지금 판에서 본 쪽으로 놓은 앞 판의 크기(없어진 것의 자리는 여기서 잰 것) */
+  was: [number, number, number];
+  kept?: { axis: 0 | 1 | 2; low?: number; high?: number; mid?: number; part?: number; both?: number }[];
+  moved?: VersusShift[];
+  still?: number;
+  bent?: true;
+}
 /** 572차: 한 줄 가운데 이 일에 든 개수. nodes·bits: 줄의 모두가 아니면 그 부품들(지금 판만), maybe: 그 가운데 어느 것인지는 모른다 */
 export interface VersusPart {
   row: number;
@@ -517,10 +545,12 @@ export interface VersusItem {
   works?: PlateWorkDiff[];
   /** 같은 자리에서 크기만 바뀐 것 */
   resized?: [was: PlateWork, now: PlateWork][];
-  /** 579차: 각재의 가공에서 달라진 것. 크기가 같으면 자리까지 견줘 없어진 것과 더해진 것(지금 목록에서 본 면으로), 크기가 다르면 규격마다의 개수 */
+  /** 579차: 각재의 가공에서 없어진 것과 더해진 것(지금 목록에서 본 면으로). 크기가 다르고 자리를 견줄 수 없으면(ends가 없다) 규격마다의 개수 */
   bar?: { lost?: PlateBarWork[]; more?: PlateBarWork[]; sums?: { spec: PlateBarWork; was: number; now: number }[] };
-  /** 구멍·홈의 자리까지 견줬다(크기와 윤곽이 같을 때만) */
+  /** 구멍·홈의 자리까지 견줬다 */
   spots?: true;
+  /** 580차: 크기나 윤곽이 바뀐 부품에서 어느 끝에서 잰 거리를 지켰나. 없어진 것의 자리는 앞 판의 끝에서 잰 것이다 */
+  ends?: VersusEnds;
   /** 더 뚫기만 하면 된다 */
   add?: true;
   why?: 'many' | 'clash';

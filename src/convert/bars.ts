@@ -15,7 +15,8 @@ import type { PlateBarWork } from '../app/protocol';
 import type { P2 } from './dxf';
 import { roundRing } from './mates';
 import { cornered } from './bores';
-import { gap, type Part, reachOf } from './outline';
+import type { Trench } from './carves';
+import { gap, type Part, reachOf, type Ring } from './outline';
 import { edgesOf, middle, type Plate, shapeRow } from './plates';
 import { cornerOf, shapeOf } from './slots';
 
@@ -47,8 +48,15 @@ function settled(w: PlateBarWork, [L, W, T]: readonly number[]): PlateBarWork {
   const own = even ? sunk : far;
   return { ...rest, face: (face % 2 ? face - 1 : face + 1) as Face, depth, through, ...(own > SAME_MM ? { sunk: Number(own.toFixed(3)) } : {}) };
 }
+/** 580차(ends.ts): 가공에 적지 않는 것 — 네모도 원도 아닌 구멍의 고리와 넓은 면의 V홈 등, 네모가 아닌 윤곽의 토막들, 곧은 변이 바깥 네모에 닿지 않는 윤곽. tenons: 두 어깨를 장부로 묶나 */
+export interface BarSeen {
+  rings: Map<PlateBarWork, Ring | Trench>;
+  bent: Part[][];
+  loose: boolean;
+  tenons: boolean;
+}
 /** 각재 하나의 가공들: 앞면부터 면의 차례로 */
-export function barWorks(p: Plate, mm: number): PlateBarWork[] {
+export function barWorks(p: Plate, mm: number, seen?: BarSeen): PlateBarWork[] {
   const n = (v: number): number => Number((v * mm).toFixed(3));
   const near = Math.max(4 * p.tol, 0.05 / mm);
   const like = (a: number, b: number): boolean => Math.abs(a - b) <= near;
@@ -70,6 +78,11 @@ export function barWorks(p: Plate, mm: number): PlateBarWork[] {
   const notches: Notch[] = [];
   const cuts: [end: 0 | 1, angle: number, short: 2 | 3][] = [];
   let odd = first < 0;
+  if (seen) seen.loose = odd;
+  const strange = (chain: Part[]): void => {
+    odd = true;
+    seen?.bent.push(chain);
+  };
   for (let k = 0; first >= 0 && k < parts.length; k++) {
     const i = (first + k) % parts.length;
     if (flat[i]) continue;
@@ -77,7 +90,7 @@ export function barWorks(p: Plate, mm: number): PlateBarWork[] {
     while (!flat[(first + k) % parts.length]) chain.push(parts[(first + k++) % parts.length]!);
     const [s, e] = [chain[0]!.a, chain[chain.length - 1]!.b];
     if (chain.some((x) => x.round)) {
-      odd = true;
+      strange(chain);
       continue;
     }
     const runs = chain.map(({ a, b }): 'x' | 'y' | null => (Math.abs(b[1] - a[1]) <= FLAT * gap(a, b) ? 'x' : Math.abs(b[0] - a[0]) <= FLAT * gap(a, b) ? 'y' : null)).join('');
@@ -96,7 +109,7 @@ export function barWorks(p: Plate, mm: number): PlateBarWork[] {
       const wide = Math.abs(s[1] - e[1]);
       out.push({ face: like(s[0], x0) ? 0 : 1, kind: 'slot', len: n(wide), wide: n(T), depth: n(Math.abs(chain[0]!.b[0] - s[0])), at: [n(Math.min(s[1], e[1]) - y0), 0], full: true });
     } else if (chain.length === 1 && like(Math.abs(s[1] - e[1]), W)) cuts.push([s[1] > e[1] ? 0 : 1, Math.atan2(Math.abs(s[0] - e[0]), W), s[0] > e[0] ? 2 : 3]);
-    else odd = true;
+    else strange(chain);
   }
 
   // ── 앞면·뒷면의 고리
@@ -120,7 +133,11 @@ export function barWorks(p: Plate, mm: number): PlateBarWork[] {
     const corner = box && cornerOf({ corners: box.r });
     const way = x?.way;
     // 비스듬히 놓인 긴 구멍과 네모가 아닌 것은 감싸는 네모와 그 가운데로
-    if (x ? !way || Math.min(Math.abs(way[0]), Math.abs(way[1])) > FLAT : !box) return void out.push({ face, kind: 'odd', len: n(c1 - a), wide: n(d - b), depth: n(deep), at: [n((a + c1) / 2 - x0), n((b + d) / 2 - y0)], ...more });
+    if (x ? !way || Math.min(Math.abs(way[0]), Math.abs(way[1])) > FLAT : !box) {
+      const w: PlateBarWork = { face, kind: 'odd', len: n(c1 - a), wide: n(d - b), depth: n(deep), at: [n((a + c1) / 2 - x0), n((b + d) / 2 - y0)], ...more };
+      seen?.rings.set(w, r);
+      return void out.push(w);
+    }
     const w = slot(face, a - x0, c1 - x0, b - y0, d - b, deep, { ...more, ...(x ? { round: true as const } : corner ? { corner: { ...corner, r: n(corner.r) } } : {}) });
     out.push(w);
     if (cut && box && !corner) cheeks.push({ face: face as 4 | 5, w, box: [a - x0, b - y0, c1 - x0, d - y0], deep });
@@ -145,7 +162,7 @@ export function barWorks(p: Plate, mm: number): PlateBarWork[] {
       out.push({ face: end, kind: 'tenon', len: n(long), wide: n(hi - lo), thick: n(over - under), at: [n(lo), n(T - over)] });
       return true;
     };
-    [...flats, ...steps].some((x) => pick(x.long));
+    if (seen?.tenons !== false) [...flats, ...steps].some((x) => pick(x.long));
   }
   for (const x of notches) if (!used.has(x)) out.push(slot(x.side, x.from, x.to, 0, T, x.deep));
 
@@ -158,7 +175,11 @@ export function barWorks(p: Plate, mm: number): PlateBarWork[] {
     const face = x.up > 0 ? 4 : 5;
     out.push(x.r1 ? { face, kind: 'sink', d: n(2 * x.r), hole: n(2 * x.r1), depth: n(deep), ...(n(from) ? { from: n(from) } : {}), angle: Math.round(x.angle), at } : { face, kind: 'hole', d: n(2 * x.r), depth: 0, tip: { depth: n(deep), angle: Math.round(x.angle) }, at });
   });
-  for (const x of p.trenches) out.push({ face: x.up > 0 ? 4 : 5, kind: 'groove', len: n(gap(x.a, x.b)), wide: n(x.wide), depth: n(x.deep), shape: shapeRow(x, x.wide, x.deep, mm), at: [n((x.a[0] + x.b[0]) / 2 - x0), n((x.a[1] + x.b[1]) / 2 - y0)] });
+  for (const x of p.trenches) {
+    const w: PlateBarWork = { face: x.up > 0 ? 4 : 5, kind: 'groove', len: n(gap(x.a, x.b)), wide: n(x.wide), depth: n(x.deep), shape: shapeRow(x, x.wide, x.deep, mm), at: [n((x.a[0] + x.b[0]) / 2 - x0), n((x.a[1] + x.b[1]) / 2 - y0)] };
+    seen?.rings.set(w, x);
+    out.push(w);
+  }
 
   // ── 윤곽의 옆면: 그 면의 바깥에서 얼마나 들어간 데(어깨·따낸 자리의 바닥)에 났는지도
   const faceOf = (part: number): { face: Face; sunk: number } => {

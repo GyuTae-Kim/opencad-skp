@@ -151,10 +151,10 @@ describe('579차: 두 판의 각재 견주기', () => {
     expect(await versus(one(drilled(S, [H('z+', 50, 12), H('y+', 100)])), one(drilled(S, [H('z+', 50, 28), H('y+', 100)])))).toEqual([`${drill} | 없어진 것: ${hole(50, 12)} | 더해진 것: ${hole(50, 28)} | ${by}`]);
   });
   it('길이나 단면이 바뀌면 다시 자르고, 판이 된 것과 반턱 · 장부를 적는다', async () => {
-    const [cut, unlike] = ['cut | 700 × 40 × 40 → ', '구멍·홈의 자리는 견주지 않음 | 이름과 자리로 짝을 지음'];
-    expect(await versus(one(drilled(S, [H('z+', 50)])), one(drilled([720, 40, 40], [H('z+', 50), H('y-', 100)])))).toEqual([`${cut}720 × 40 × 40 mm | 구멍 1개 → 2개: 지름 10, 깊이 25 mm | ${unlike}`]);
-    expect(await versus(one(drilled(S, [H('z+', 50)])), one(drilled([700, 45, 45], [H('z+', 50)])))).toEqual([`${cut}700 × 45 × 45 mm | 두께가 다름 | ${unlike}`]);
-    expect(await versus(one(drilled(S, [H('z+', 50)])), one(drilled([700, 70, 40], [H('z+', 50)])))).toEqual([`${cut}700 × 70 × 40 mm | ${unlike}`]);
+    const [cut, by, off, look] = ['cut | 700 × 40 × 40 → ', '이름과 자리로 짝을 지음', '정가운데에서 벗어남', '거리가 달라진 구멍·홈이 있음: 옮기는 것을 잊은 것인지 살필 것'];
+    expect(await versus(one(drilled(S, [H('z+', 50)])), one(drilled([720, 40, 40], [H('z+', 50), H('y-', 100)])))).toEqual([`${cut}720 × 40 × 40 mm | 더해진 것: ${hole(100, 20, '아래쪽', '앞쪽')} | 길이가 바뀌어도 자리를 지킨 것: 왼쪽 끝에서 잰 것(1개) | ${by}`]);
+    expect(await versus(one(drilled(S, [H('z+', 50)])), one(drilled([700, 45, 45], [H('z+', 50)])))).toEqual([`${cut}700 × 45 × 45 mm | 두께가 다름 | 폭의 가운데에서의 거리 0 → 2.5 mm: 앞쪽 면 구멍 1개: 지름 10, 깊이 25 mm, ${off} | 폭이 바뀌어도 자리를 지킨 것: 아래쪽 면에서 잰 것(1개) | ${look} | ${by}`]);
+    expect(await versus(one(drilled(S, [H('z+', 50)])), one(drilled([700, 70, 40], [H('z+', 50)])))).toEqual([`${cut}700 × 70 × 40 mm | 폭의 가운데에서의 거리 0 → 15 mm: 구멍·홈 1개(지름 10, 깊이 25 mm 막힌 구멍), ${off} | 폭이 바뀌어도 자리를 지킨 것: 아래 끝에서 잰 것(1개) | ${look} | ${by}`]);
     expect(await versus(one(carved(S, [])), one(carved(S, [[300, 0, 20, 340, 40, 40]])))).toEqual([`${drill} | 더해진 것: 앞쪽 면 홈 1개: 길이 40, 폭 40(면의 폭 모두), 깊이 20, 왼쪽 끝에서 홈까지 300 mm | 더 뚫기만 하면 됨 | 이름과 자리로 짝을 지음`]);
     const tenon = (l: number): Ents => carved(S, [[0, 0, 0, l, 40, 10], [0, 0, 30, l, 40, 40]]);
     const said = (l: number): string => `왼쪽 끝면 장부: 폭 40, 두께 20, 길이 ${l}, 앞쪽 면에서 장부까지 10, 아래쪽 면에서 장부까지 0 mm`;

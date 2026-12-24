@@ -230,7 +230,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`${put(line)}, 둥근 쪽은 ${', 'dict'],
     ["n: Num, unit: string, sep = ', '): Mixed[]", 'num'],
     ['mix`${name} 장부: ${said} ${unit}`', 'dict'],
-    ['${fmtCount(l.length)}개: ${said} ${unit}`', 'dict', 7],
+    ['${fmtCount(count)}개: ${said} ${unit}`', 'dict', 7],
     ['개 → ${fmtCount(now)}개: ${said} ${unit}`', 'dict', 8],
   ],
   // 574차: 도면층과 재질(파일 글) 잇기
@@ -265,10 +265,19 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['개: ${put(workName(w.spec, n, unit))}`', 'dict'],
     ['묶음, 모두 ${k}개`', 'dict'],
     ['지금 ${F(v.units[1])}). 길이는', 'dict'],
+    // 580차: 거리를 살필 부품의 수(틀 열쇠)
+    ['mix`구멍·홈의 거리를 살필 부품: ${fmtCount(look)}종`', 'dict'],
     ["l.map(mixText).join(' · '));", 'dict'],
     ["{ n: len, sep: ' · ', edging }", 'num'],
     ["h('p', {}, ...mixNodes(mix`앞 판: ${F(files[0])}`)", 'dict'],
     ["class: 'ver-file', 'data-i18n-skip': '' }, ...mixNodes(mix`앞 판:", 'dict'],
+  ],
+  // 580차: 크기가 바뀐 부품의 구멍·홈 — 저마다 옮긴 마디(끝과 거리, 규격)를 까닭마다의 틀에 끼우고, 지킨 수는 쉼표로 잇는다
+  'app/endsview.ts': [
+    ['mix`${put(what)}, ${fmtCount(x.row!)}개씩 간격', 'dict'],
+    ['mix`${a}: ${b}, ', 'dict', 7],
+    ["개)`)]] : [])), ', '));", 'dict'],
+    ['mix`길이가 바뀌어도 자리를 지킨 것: ${l}`', 'dict'],
   ],
   // 571차: 붙는 자리의 구멍 크기와 짝(틀 열쇠), CSV의 세부 칸(마디마다 사전), 이름표의 재질(파일 글)
   'app/joinview.ts': [
@@ -460,7 +469,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 575차 마감 크기와 재단 크기, 배치 CSV의 엣지 칸과 배치 DXF의 이름, 붙는 변의 엣지: 사전 +4 · 수 +1 · 파일 글 +1
     // 576차 서로 파여 물린 자리의 폭·깊이·여유: 사전 +7
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
-    expect(counts).toEqual({ dict: 180, same: 34, num: 28, file: 30, code: 22 });
+    // 580차 크기가 바뀐 부품의 구멍·홈과 살필 부품의 수: 사전 +11
+    expect(counts).toEqual({ dict: 191, same: 34, num: 28, file: 30, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

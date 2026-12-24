@@ -4,7 +4,7 @@
  * - 두 파일은 새 해석 워커에서 차례로 읽는다. 지금 문서의 장면·카메라·숨긴 것은 건드리지 않는다. 번호는 저마다의 목록과 같다(앞 판의 3번 → 지금 5번)
  * - 앞 판은 파일을 열었을 때 보이는 것에서, 지금 판은 이미 찾은 목록의 범위에서 찾는다. 「고른 것만」 찾은 목록은 나머지가 모두 없어진 것으로 나오므로 견주지 않는다
  * - 줄을 누르면 지금 부품을 강조하고(platesview.ts), 달라지거나 없어진 앞 판의 부품을 주황 점선으로 겹쳐 그린다
- * - 구멍·홈의 자리는 크기와 윤곽이 같은 짝에서만 견준다. 크기가 바뀐 판에서는 어느 끝에서 잰 자리가 그대로인지 알 수 없다
+ * - 580차: 크기나 윤곽이 바뀐 짝에서는 바뀐 변마다 구멍·홈이 어느 끝에서 잰 거리를 지켰는지 견준다(convert/ends.ts). 가까운 끝에서의 거리가 달라진 것은 줄의 맨 앞에 적고 「살필 것」을 붙이고, 줄을 누르면 3D 보기에 치수선으로 긋는다(endsview.ts)
  * - 574차: 옆면 재질이 달라졌으면 재질마다 앞 판의 변과 지금 변을 적는다. 엣지로 고른 재질(edgeview.ts)은 「엣지」로
  * - 578차: 새로 잘라야 하는 부품만 골라 원판에 앉힐 수 있다(recut.ts)
  * - CSV와 인쇄는 화면의 줄과 같은 차례이고, 화면에서 줄인 구멍·홈까지 모두 적는다
@@ -14,12 +14,14 @@ import { MeshMaker } from '../convert/make';
 import { MeshRefused } from '../convert/rules';
 import type { Selection, SkpDoc } from './doc';
 import { h } from './dom';
+import { endTexts, ShiftMarks } from './endsview';
 import { printPages } from './exporter';
 import { fileText as F, joinMixed, mix, nameText, type Mixed } from './filetext';
 import { baseName, fmtCount, fmtNum } from './format';
 import { errorParts, mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
 import { groupSection, hint, section } from './panel';
+import type { Overlay } from './overlay';
 import { nameOf, num, save, table, text } from './partscsv';
 import { alike, app, barSums, barTexts, boreDeep, boreTexts, boreWide, names, put, rimChanges, rimsMoved, sinkDeep, slotTexts, slotWide } from './platetext';
 import type { MeshScope, PlateBit, PlateList, PlateRow, PlateVersus, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from './protocol';
@@ -62,6 +64,7 @@ function workName(w: PlateWork, n: Num, unit: string): Mixed {
     const deep = kind === 'pocket';
     if (d !== undefined && w.len !== undefined) return deep ? [`폭 ${n(d)}, 길이 ${n(len)}, 깊이 ${n(depth)} ${unit} 끝이 둥근 홈`] : [`폭 ${n(d)}, 길이 ${n(len)} ${unit} 끝이 둥근 관통 홈`];
     if (d !== undefined) return deep ? mix`지름 ${n(d)}, 깊이 ${deeper} ${unit} 막힌 구멍` : [`지름 ${n(d)} ${unit} 관통 구멍`];
+    if (kind === 'notch') return odd ? [`${n(len)} × ${n(wide)} ${unit} 비스듬하거나 둥글게 따낸 데`] : [`${n(len)} × ${n(wide)} ${unit} 따낸 데`];
     if (odd) return deep ? [`${n(len)} × ${n(wide)}, 깊이 ${n(depth)} ${unit} 네모나지 않은 홈`] : [`${n(len)} × ${n(wide)} ${unit} 네모나지 않은 관통 구멍`];
     return deep ? [`${n(len)} × ${n(wide)}, 깊이 ${n(depth)} ${unit} 네모난 홈`] : [`${n(len)} × ${n(wide)} ${unit} 네모난 관통 구멍`];
   };
@@ -78,6 +81,8 @@ export interface VersusSay {
   diffs: Mixed[];
   works: Mixed[];
   notes: Mixed[];
+  /** 580차: 가까운 끝에서의 거리가 달라진 것이 있다(works의 맨 앞) */
+  look: boolean;
 }
 export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'rows'>, x: VersusItem, u: UnitsDisplay, o: { n?: Num; sep?: string; edging?: ReadonlySet<string> } = {}): VersusSay {
   const { per, name: unit } = plainUnit(u);
@@ -95,11 +100,12 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
       diffs: [mix`앞 판: ${side(x.was, v.rows)}`, mix`지금: ${side(x.now, list.rows)}`],
       works: [],
       notes: x.blank ? [['크기·두께·윤곽·재질은 모두 같음']] : [],
+      look: false,
     };
   }
   if (!a || !b) {
     const [r, p] = [(a ?? b)!, (x.was[0] ?? x.now[0])!];
-    return { no: a ? `${p.row + 1} →` : `→ ${p.row + 1}`, name: names(r), count: fmtCount(p.n), size: [`${size(r)} ${unit}`], diffs: [], works: [], notes: maybe(x) };
+    return { no: a ? `${p.row + 1} →` : `→ ${p.row + 1}`, name: names(r), count: fmtCount(p.n), size: [`${size(r)} ${unit}`], diffs: [], works: [], notes: maybe(x), look: false };
   }
   const paint = (l: readonly string[]): ReturnType<typeof F> => put(joinMixed(l.map((s) => (s ? [nameText(s)] : app('기본 재질'))), ', '));
   const { diff = {}, resized = [] } = x;
@@ -110,9 +116,13 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
   const [old, now] = [names(a), names(b)];
   const changed = x.what === 'cut' || x.what === 'drill' || x.what === 'edge';
   // 574차: 크기만 다른 짝은 칠한 변이 다를 때만(길이는 크기를 따라 달라진다)
-  const rims = (a.rims || b.rims) && (diff.edges || (x.what === 'cut' && !diff.form && !x.spots && rimsMoved(a, b))) ? rimChanges(a, b, x.rims, edging, n, unit) : [];
+  const rims = (a.rims || b.rims) && (diff.edges || (x.what === 'cut' && !diff.form && (!x.spots || x.ends) && rimsMoved(a, b))) ? rimChanges(a, b, x.rims, edging, n, unit) : [];
+  /** 580차: 지금 판에서 본 쪽으로 놓은 앞 판의 크기. 옆면의 것은 저마다 그 변의 길이를 안다(PlateBore.edge) */
+  const laid = x.ends?.was ?? a.size;
+  const ends = x.ends ? endTexts(x.ends, !!b.bar, (w) => workName(w, n, unit), n, unit) : { moved: [], kept: [] };
   /** 자리까지 아는 것은 자리를, 모르는 것은 개수만 */
   const spots = (l: readonly PlateWork[], less: boolean): Mixed[] => {
+    const r = { size: x.ends && less ? laid : b.size };
     const bores = l.flatMap((w) => w.bore ?? []);
     const slots = l.flatMap((w) => w.slot ?? []);
     const flat = alike(l.filter((w) => !w.bore && !w.slot), (w) => [mixText(workName(w, n, unit)), !w.at]).map((g): Mixed => {
@@ -121,7 +131,7 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
       const at = g.map((w) => w.at!.map(n).join(' / ')).join(sep);
       return less ? mix`없어진 구멍·홈 ${fmtCount(g.length)}개: ${name}, 왼쪽 끝과 아래 끝에서 ${at} ${unit}` : mix`더해진 구멍·홈 ${fmtCount(g.length)}개: ${name}, 왼쪽 끝과 아래 끝에서 ${at} ${unit}`;
     });
-    return [...flat, ...[...boreTexts(b, bores, n, unit, sep), ...slotTexts(b, slots, n, unit, sep)].map((m): Mixed => (less ? mix`없어진 것: ${put(m)}` : mix`더해진 것: ${put(m)}`))];
+    return [...flat, ...[...boreTexts(r, bores, n, unit, sep), ...slotTexts(r, slots, n, unit, sep)].map((m): Mixed => (less ? mix`없어진 것: ${put(m)}` : mix`더해진 것: ${put(m)}`))];
   };
   const grown = alike(resized.map(([p, q]) => ({ p, q })), ({ p, q }) => [mixText(workName(p, n, unit)), mixText(workName(q, n, unit)), q.at ? '' : JSON.stringify(q)]).map((g): Mixed => {
     const { p, q } = g[0]!;
@@ -146,6 +156,7 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
       ...(rims.length ? rims : diff.edges ? [e0.file === e1.file ? ['옆면 재질의 자리가 다름'] : mix`옆면 재질 ${e0} → ${e1}`] : []),
     ],
     works: [
+      ...ends.moved,
       ...(x.spots
         ? [...works.flatMap((w) => spots(w.lost ?? [], true)), ...grown, ...works.flatMap((w) => spots(w.more ?? [], false))]
         : works.map((w) => mix`구멍·홈 ${fmtCount(w.was)}개 → ${fmtCount(w.now)}개: ${put(workName(w.spec, n, unit))}`)),
@@ -153,9 +164,13 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
       ...(x.bar?.sums ? barSums(x.bar.sums, n, unit) : []),
       ...barTexts(x.bar?.lost ?? [], n, unit, sep).map((m) => mix`없어진 것: ${put(m)}`),
       ...barTexts(x.bar?.more ?? [], n, unit, sep).map((m) => mix`더해진 것: ${put(m)}`),
+      ...ends.kept,
     ],
+    look: ends.moved.length > 0,
     notes: [
       ...(x.add ? [['더 뚫기만 하면 됨']] : []),
+      ...(ends.moved.length ? [['거리가 달라진 구멍·홈이 있음: 옮기는 것을 잊은 것인지 살필 것']] : []),
+      ...(x.ends && (x.bar?.lost || works.some((w) => w.lost)) ? [['없어진 것의 자리는 앞 판의 끝에서 잰 것']] : []),
       ...(blind ? [['구멍·홈의 자리는 견주지 않음']] : []),
       ...(changed ? [[by.length === 2 ? '이름과 자리로 짝을 지음' : by[0] === 'name' ? '이름으로 짝을 지음' : by[0] === 'place' ? '놓인 자리로 짝을 지음' : '모양으로만 짝을 지음']] : []),
       ...maybe(x),
@@ -166,13 +181,14 @@ const maybe = ({ was, now }: VersusItem): Mixed[] => ([...was, ...now].some((p) 
 
 /** 갈래마다의 수: 종과 개수(짝을 정하지 못한 것은 묶음의 수) */
 export function versusSums({ items }: Pick<PlateVersus, 'items'>): Mixed[] {
-  return GROUPS.flatMap(([what, title]): Mixed[] => {
+  const look = items.filter((x) => x.ends?.moved).length;
+  return [...GROUPS.flatMap(([what, title]): Mixed[] => {
     const l = items.filter((x) => x.what === what);
     if (!l.length) return [];
     const [a, b] = [l.reduce((n, x) => n + total(x.was), 0), l.reduce((n, x) => n + total(x.now), 0)].map(fmtCount) as [string, string];
     const k = what === 'gone' ? a : what === 'new' ? b : fromTo(a, b);
     return [what === 'unsure' ? mix`${app(title)}: ${fmtCount(l.length)}묶음, 모두 ${k}개` : mix`${app(title)}: ${fmtCount(l.length)}종, 모두 ${k}개`];
-  });
+  }), ...(look ? [mix`구멍·홈의 거리를 살필 부품: ${fmtCount(look)}종`] : [])];
 }
 /** 견준 바탕에 대해 알릴 것 */
 export const versusNotes = (v: PlateVersus): Mixed[] => [
@@ -260,6 +276,7 @@ export interface VersusHost {
   show(open?: boolean): void;
   doc(): SkpDoc | null;
   select(sel: Selection | null): void;
+  overlay(): Overlay | null;
   notify(kind: 'info' | 'error', title: Mixed, text: Mixed): void;
   track(format: 'csv'): void;
 }
@@ -274,6 +291,8 @@ export class VersusView {
   private said: Mixed | null = null;
   private body: HTMLElement | null = null;
   private readonly shown = new Map<VersusItem['what'], number>();
+  /** 580차: 자리가 달라진 구멍·홈의 치수선 */
+  private readonly shifts = new ShiftMarks(() => this.host.overlay());
   /** 지금 줄(-1 = 없음) */
   at = -1;
 
@@ -295,6 +314,7 @@ export class VersusView {
   }
   private close(): void {
     this.at = -1;
+    this.shifts.clear();
     this.result = this.failed = this.said = null;
     this.name = '';
     this.recut?.set([], []);
@@ -366,10 +386,14 @@ export class VersusView {
   show(k: number): void {
     this.at = k;
     this.mark();
+    const { ends, now } = this.result!.items[k]!;
+    const { per, name } = plainUnit(this.d.units);
+    this.shifts.draw(ends?.moved ?? [], !!(now[0] && this.list!.rows[now[0].row]!.bar), (mm) => fmtNum(mm / per, digitsOf(per)), name);
   }
   clear(): void {
     if (this.at < 0) return;
     this.at = -1;
+    this.shifts.clear();
     this.mark();
   }
   /** 고른 것을 칠한 뒤: 지금 줄의 앞 판 부품을 점선으로(app.ts paintSelection이 앞의 것을 걷어 둔다). 그렸으면 true */
@@ -439,7 +463,8 @@ export class VersusView {
           hint('번호는 앞 판의 목록에서의 번호 → 지금 목록에서의 번호입니다. 줄을 누르면 3D 보기에서 지금 부품을 강조하고, 달라지거나 없어진 앞 판의 부품을 주황 점선으로 겹쳐 그립니다.'),
           hint('0.1 mm보다 작은 차이는 같은 것으로 봅니다. 자리만 옮겼거나 이름만 바꾼 부품은 그대로인 것으로 셉니다. 재질은 이름으로 견줍니다.'),
           hint('바뀐 부품은 이름과 놓인 자리, 모양으로 짝을 짓습니다. 하나로 정해지지 않으면 짝을 짓지 않고 따로 적습니다.'),
-          hint('구멍과 홈의 자리는 크기와 윤곽이 같은 부품에서만 견줍니다. 지금 목록의 DXF에서 본 왼쪽 끝과 아래 끝에서 가운데까지의 거리입니다.'),
+          hint('구멍과 홈의 자리는 지금 목록의 DXF에서 본 왼쪽 끝과 아래 끝에서 가운데까지의 거리입니다.'),
+          hint('크기가 바뀐 부품에서는 구멍과 홈마다 바뀐 변의 어느 끝에서 잰 거리가 그대로인지 봅니다. 가까운 끝에서의 거리가 달라진 것을 먼저 적고, 줄을 누르면 3D 보기에 그 거리를 치수선으로 긋습니다. 「살필 것」은 틀렸다는 뜻이 아닙니다.'),
           hint('앞 판에서는 파일을 열었을 때 보이는 부품만 찾습니다. 한쪽에서만 숨긴 부품은 없어지거나 새로 생긴 것으로 나옵니다.'),
         ),
       );
@@ -457,9 +482,10 @@ export class VersusView {
       const rest = s.works.length - WORKS;
       const b = h(
         'button',
-        { class: 'cmp-row ver-row', 'data-item': k },
+        { class: `cmp-row ver-row${s.look ? ' ver-look' : ''}`, 'data-item': k },
         s.no ? h('span', { class: 'cmp-what', 'data-i18n-skip': '' }, s.no) : null,
         h('span', { class: 'cmp-name', 'data-i18n-skip': '' }, ...mixNodes(s.name)),
+        s.look ? h('span', { class: 'join-look' }, '살필 것') : null,
         h('span', { class: 'count' }, `${s.count}개`),
         h('small', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed([...(s.size ? [s.size] : []), ...s.diffs, ...s.works.slice(0, WORKS), ...(rest > 0 ? [[`다른 구멍·홈 ${fmtCount(rest)}가지 더`]] : []), ...s.notes]))),
       );

@@ -12,6 +12,8 @@ export interface Sink {
   depth?: number;
   /** 모퉁이만 둥글거나 온통 둥근 벽(부드러운 선) */
   soft?: boolean;
+  /** 입구와 바닥을 곡선 번호가 있는 원으로(없으면 다각형으로만 남은 것) */
+  arc?: boolean;
 }
 export const circle = (x: number, y: number, r: number, n = 24): P2[] => Array.from({ length: n }, (_, k) => [x + r * Math.cos((2 * Math.PI * k) / n), y + r * Math.sin((2 * Math.PI * k) / n)]);
 /** 네모(모퉁이의 반지름 r, 0이면 각짐) */
@@ -28,7 +30,8 @@ export function holed(size: V, sinks: readonly Sink[]): Ents {
   const faces: FaceSpec[] = [];
   const props = new Map<string, EdgeProps>();
   const key = (a: number, b: number): string => `${Math.min(a, b)},${Math.max(a, b)}`;
-  for (const { on, ring, depth, soft } of sinks) {
+  let arcs = 0;
+  for (const { on, ring, depth, soft, arc } of sinks) {
     const a = 'xyz'.indexOf(on[0]!);
     const up = on[1] === '+';
     const [u, v] = a === 0 ? [1, 2] : a === 1 ? [0, 2] : [0, 1];
@@ -44,10 +47,13 @@ export function holed(size: V, sinks: readonly Sink[]): Ents {
       const next = (k + 1) % top.length;
       faces.push({ loops: [flip([p, top[next]!, end[next]!, end[k]!], ccw)] });
       if (soft) props.set(key(p, end[k]!), { soft: true, smooth: true });
+      if (arc) for (const [i, l] of [top, end].entries()) props.set(key(l[k]!, l[next]!), { arc: arcs + i });
     });
+    if (arc) arcs += 2;
   }
   for (const loops of Object.values(sides)) faces.unshift({ loops });
-  return { pts, faces, edge: (p, q) => props.get(key(p, q)) ?? {} };
+  const one = { center: [0, 0, 0] as V, normal: [0, 0, 1] as V, xaxis: [1, 0, 0] as V, start: 0, end: 1 };
+  return { pts, faces, edge: (p, q) => props.get(key(p, q)) ?? {}, ...(arcs ? { arcs: Array.from({ length: arcs }, () => one) } : {}) };
 }
 
 /** 지은 것 하나: 살을 없앤 자리(장부는 남은 살)의 상자 [x0,y0,z0,x1,y1,z1]과 그 종류. r: 둥근 구멍의 반지름이나 모퉁이의 반지름 */
