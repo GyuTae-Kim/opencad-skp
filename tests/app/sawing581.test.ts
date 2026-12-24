@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * 581차: 「각재 자르기」의 비스듬히 자른 각재와 가진 토막(src/app/barview.ts) — 화면의 글 · 배치도 · CSV · 인쇄가 같은 답을 말하는가, 토막 칸, 네 언어.
+ * 581차: 「각재 자르기」의 비스듬히 자른 각재와 가진 토막(src/app/barview.ts) — 화면의 글 · 배치도 · CSV · 인쇄가 같은 답을 말하는가, 토막 칸, 네 언어. 582차: 원재 길이를 여럿 적은 것도
  * 배치의 셈은 tests/convert/sawing581.test.ts, 곧은 각재만의 화면은 bars579.test.ts가 본다
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { barsCsv, BarView, resetBars } from '../../src/app/barview';
+import { barsCsv, BarView, resetBars, stockLengths } from '../../src/app/barview';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { exportScope } from '../../src/app/exportparts';
 import { installLocalization } from '../../src/app/i18n';
@@ -142,7 +142,7 @@ describe('581차 가진 토막', () => {
     expect(li.map((x) => { const r = x.querySelector('.nest-board')!; return [x.querySelector('svg')!.getAttribute('viewBox')!.split(' ')[2], r.getAttribute('width'), r.classList.contains('nest-scrap')]; })).toEqual([['3600', '1500', true], ['3600', '3600', false]]);
     expect(texts(s.box, '.nest-out > .hint')).toEqual(expect.arrayContaining([expect.stringMatching(/^새 원재의 수를 가장 먼저 줄이고.*때문입니다\.$/), '다시 쓸 만한 것은 남는 길이가 300 mm 이상인 것입니다.']));
     // 지우면 처음의 답이다. 지운 자리의 다음 줄로, 없으면 더하는 단추로 초점을 옮긴다
-    const field = s.box.querySelectorAll<HTMLElement>('.nest-lot')[g]!;
+    const field = s.box.querySelectorAll<HTMLElement>('.nest-scraps .nest-lot')[g]!;
     field.querySelector<HTMLElement>('.nest-del')!.click();
     expect([field.querySelectorAll('.nest-scrap-row').length, document.activeElement]).toEqual([1, field.querySelector('.nest-del')]);
     field.querySelector<HTMLElement>('.nest-del')!.click();
@@ -180,6 +180,92 @@ describe('581차 가진 토막', () => {
   });
 });
 
+describe('582차 원재의 길이를 여럿', () => {
+  const [NONE, ASK] = ['0보다 큰 길이를 넣으세요.', /^쉼표를 붙여 적으면 소수점과 가릴 수 없습니다/];
+  it.each<[string, string, 'mm' | 'in', boolean, number[] | string | RegExp]>([
+    ['한국어', '3600; 2400 ;3000', 'mm', false, [2400, 3000, 3600]],
+    ['전각 세미콜론과 모점', '2400；3000、3600', 'mm', false, [2400, 3000, 3600]],
+    ['빈칸이 뒤따르는 쉼표', '2400, 3000', 'mm', false, [2400, 3000]],
+    ['같은 길이 두 번과 끝의 세미콜론', '2400; 2400 mm; 2.4 m;', 'mm', false, [2400]],
+    ['천 단위의 쉼표는 하나', '12,000', 'mm', false, [12000]],
+    ['천 단위와 소수점', '3,657.6', 'mm', false, [3657.6]],
+    ['붙여 적은 쉼표', '2400,3000', 'mm', false, ASK],
+    ['천 단위로도 읽히는 것', '600,900', 'mm', false, ASK],
+    ['독일어의 소수', '2400,5; 3000', 'mm', true, [2400.5, 3000]],
+    ['독일어의 미터', '2,4 m; 3 m', 'mm', true, [2400, 3000]],
+    ['독일어에서 붙여 적은 쉼표', '2400,3000', 'mm', true, ASK],
+    ['인치', '96; 10 ft', 'in', false, [2438.4, 3048]],
+    ['인치에서 붙여 적은 쉼표', '96,120,144', 'in', false, ASK],
+    ['빈 칸', ' ; ', 'mm', false, NONE],
+    ['못 읽는 것이 하나라도', '2400; 0', 'mm', false, NONE],
+  ])('%s: 「%s」', (_, text, unit, comma, want) => {
+    const got = stockLengths(text, unit, comma);
+    expect(got).toEqual(want instanceof RegExp ? expect.stringMatching(want) : typeof want === 'string' ? want : want.map((v) => expect.closeTo(v, 6)));
+  });
+  it('어느 길이를 몇 개 사는지와 그 합, 원재마다의 길이를 적고, 배치도 · CSV · 인쇄가 같은 답이다', () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const s = show(FRAME);
+    type(s, 'length', '3600; 2400');
+    go(s);
+    expect(texts(s.box, '.bar-sum')).toEqual(['원재 3개에서 각재 10개']);
+    expect(texts(s.box, '.nest-lots li')).toEqual([
+      '단면 60 × 60 mm · 원재 2개 · 3600 mm × 1, 2400 mm × 1 · 사는 길이의 합 6000 mm · 각재 6개 · 사는 길이를 더 줄일 수 없음',
+      '단면 25 × 20 mm · 원재 1개 · 2400 mm × 1 · 사는 길이의 합 2400 mm · 각재 4개 · 사는 길이를 더 줄일 수 없음',
+    ]);
+    const li = [...s.box.querySelectorAll('.bar-stocks > li')];
+    expect(li.map((x) => x.querySelector('h4')!.textContent!.replace(/ · 배치도의.*/, ''))).toEqual(['1번 원재 · 단면 60 × 60 mm · 길이 3600 mm', '2번 원재 · 단면 60 × 60 mm · 길이 2400 mm', '3번 원재 · 단면 25 × 20 mm · 길이 2400 mm']);
+    // 배치도는 모두 같은 축척: 쓴 것 가운데 가장 긴 3600에 맞춘다
+    expect(li.map((x) => [x.querySelector('svg')!.getAttribute('viewBox')!.split(' ')[2], x.querySelector('.nest-board')!.getAttribute('width')])).toEqual([['3600', '3600'], ['3600', '2400'], ['3600', '2400']]);
+    expect(texts(s.box, '.nest-out > .hint')[0]).toMatch(/^값은 셈하지 않고 사는 길이의 합을 가장 먼저 줄입니다\./);
+    const { rows } = FRAME.list;
+    const [head, ...lines] = cells(barsCsv(barLots(rows, () => [2400, 3600], 4), rows, FRAME.d.units, 'ko', 3600));
+    expect([head!.at(-1), lines.map((l) => [l[0], l[3], l.at(-1)])]).toEqual(['원재 길이', [['1', 'Leg', '3600'], ['2', 'Beam', '2400'], ...[0, 1, 2, 3].map(() => ['3', expect.stringMatching(/Rail|Stile/), '2400'])]]);
+    $(s, '.bar-print').click();
+    const sheet = document.querySelector('body > .print-sheet')!;
+    expect(sheet.querySelector('p')!.textContent).toMatch(/원재 길이 2400; 3600 mm · 톱날 폭 4 mm$/);
+    for (const q of ['.nest-lots li', '.nest-sheets h4']) expect([q, texts(sheet, q)]).toEqual([q, texts(s.box, q)]);
+    window.dispatchEvent(new Event('afterprint'));
+    expect(print).toHaveBeenCalledTimes(1);
+  });
+  it('같은 길이를 두 번 적거나 묶음마다 같은 것을 적으면 길이 하나의 글과 배치도 그대로다', () => {
+    const s = show(FRAME);
+    const out = (): string => s.box.querySelector('.nest-out')!.outerHTML;
+    go(s);
+    const before = out();
+    type(s, 'length', '3600; 3.6 m');
+    go(s);
+    expect(out()).toBe(before);
+    type(s, 'length', '2400');
+    [0, 1].forEach((g) => type(s, `own-${g}`, '3600'));
+    go(s);
+    expect([out() === before, texts(s.box, '.nest-own > summary')]).toEqual([true, ['묶음마다 다른 원재 길이 · 2개 고침']]);
+  });
+  it('묶음마다 다른 길이: 비운 묶음은 위의 길이를 따르고, 못 읽는 칸은 펴서 알린다. 목록을 다시 읽어도 남는다', () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const s = show(FRAME);
+    const g = texts(s.box, '.nest-own legend').findIndex((t) => t.startsWith('단면 25'));
+    type(s, `own-${g}`, '1200,1500');
+    $<HTMLDetailsElement>(s, '.nest-own').open = false;
+    go(s);
+    expect([texts(s.box, '.nest-error'), $<HTMLDetailsElement>(s, '.nest-own').open, document.activeElement]).toEqual([[expect.stringMatching(ASK)], true, $(s, `[data-bar="own-${g}"]`)]);
+    type(s, `own-${g}`, '1200; 1500');
+    go(s);
+    const lots = (): string[] => texts(s.box, '.nest-lots li');
+    // 액자 넷(맞대면 2107): 1200 둘. 위의 3600 하나를 따르는 묶음은 원재의 수로 말한다
+    const want = ['단면 60 × 60 mm · 원재 2개 · 3600 mm × 2 · 사는 길이의 합 7200 mm · 각재 6개 · 더 적은 원재로는 자를 수 없음', '단면 25 × 20 mm · 원재 2개 · 1200 mm × 2 · 사는 길이의 합 2400 mm · 각재 4개 · 사는 길이를 더 줄일 수 없음'];
+    expect(lots()).toEqual(want);
+    $(s, '.bar-print').click();
+    expect(texts(document.querySelector('body > .print-sheet')!, ':scope > p').slice(0, 2)).toEqual([expect.stringMatching(/원재 길이 3600 mm · 톱날 폭 4 mm$/), '단면 25 × 20 mm · 원재 길이 1200; 1500 mm']);
+    window.dispatchEvent(new Event('afterprint'));
+    expect(print).toHaveBeenCalledTimes(1);
+    s.bars.set(FRAME.list);
+    s.box.replaceChildren();
+    s.bars.render(s.box);
+    go(s);
+    expect(lots()).toEqual(want);
+  });
+});
+
 it('인쇄: 접지 않은 모든 원재를 화면과 같은 글과 배치도로 적고, 인쇄가 끝나면 걷는다', () => {
   const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
   const s = show(FRAME);
@@ -213,7 +299,7 @@ it.each([
     dispose = await installLocalization(root);
     for (const m of [FRAME, FIXED]) {
       const s = show(m);
-      const fields = [...s.box.querySelectorAll('.nest-lot')];
+      const fields = [...s.box.querySelectorAll('.nest-scraps .nest-lot')];
       fields.forEach((_, g) => scrap(s, g, 0, '1500', '1'));
       type(s, 'length', '1000');
       go(s);
@@ -223,10 +309,18 @@ it.each([
       if (m === FRAME) expect(csv).toContain(end.replace(/^Left end: /, ''));
       $(s, '.bar-print').click();
       expect([code, left(document.querySelector('body > .print-sheet')!)]).toEqual([code, []]);
+      window.dispatchEvent(new Event('afterprint'));
+      // 582차: 길이를 여럿, 한 묶음은 다르게
+      type(s, 'length', '1000; 1300');
+      type(s, 'own-0', '900; 2000');
+      go(s);
+      expect([code, left(s.box.querySelector('.nest-lots')!)]).toEqual([code, []]);
+      $(s, '.bar-print').click();
+      expect([code, left(document.querySelector('body > .print-sheet')!)]).toEqual([code, []]);
       root.append(s.box);
       await vi.waitFor(() => expect(left(s.box)).toEqual([]), { interval: 5 });
     }
-    expect(print).toHaveBeenCalledTimes(2);
+    expect(print).toHaveBeenCalledTimes(4);
   } finally {
     window.dispatchEvent(new Event('afterprint'));
     dispose?.();

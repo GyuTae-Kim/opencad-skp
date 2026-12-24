@@ -323,6 +323,11 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`왼쪽 끝: ${put(', 'dict'],
     ['mix`오른쪽 끝: ${put(', 'dict'],
     ["...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(", 'file'],
+    // 582차: 원재 길이를 여럿 적는 법과 되묻는 글의 보기, 따로 적은 묶음의 수, 사는 길이마다의 개수
+    ['`같은 단면을 여러 길이로 살 수 있으면 세미콜론(;)으로 나눠 모두 적으세요. 예: ${', 'dict'],
+    ['길이가 여럿이면 세미콜론(;)으로 나눠 적으세요. 예: ${', 'dict'],
+    ['head.textContent = n ? `묶음마다 다른 원재 길이 · ${', 'dict'],
+    ["`${long} ${plainUnit(this.d.units).name} × ${fmtCount(n)}`).join(', ')", 'num'],
   ],
   // 565차: 재단 배치 — 이름과 번호 잇기, CSV 칸, DXF 원판 글의 재질(파일 글)
   'app/nestview.ts': [
@@ -476,7 +481,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 576차 서로 파여 물린 자리의 폭·깊이·여유: 사전 +7
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
     // 580차 크기가 바뀐 부품의 구멍·홈과 살필 부품의 수: 사전 +11
-    expect(counts).toEqual({ dict: 195, same: 34, num: 28, file: 31, code: 22 });
+    expect(counts).toEqual({ dict: 198, same: 34, num: 29, file: 31, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

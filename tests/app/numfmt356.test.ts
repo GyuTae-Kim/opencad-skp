@@ -167,10 +167,12 @@ const RAW: Record<string, string> = {
   // 581차: 가진 토막 · 배치도의 쪽 · 인쇄의 머리
   'barview.ts F(uiText(WAYS[to]))': '글 — 배치도에서 본 짧은 쪽(cutSaid)',
   'barview.ts OFFCUT[this.unit][1]': '정해 둔 값 300(mm) · 12(in) — 천 단위 없음(notes)',
-  'barview.ts this.len(x.scrap)': '수 도우미 — fmtNum을 감싼 토막의 길이(stockName)',
   'barview.ts this.len(s.high)': '수 도우미 — fmtNum을 감싼 단면의 변(stockName)',
-  'barview.ts this.len(stock)': '수 도우미 — fmtNum을 감싼 원재 길이(sheet)',
   'barview.ts this.len(kerf)': '수 도우미 — fmtNum을 감싼 톱날 폭(sheet)',
+  // 582차: 원재의 길이가 여럿
+  "barview.ts list.map((v) => this.len(v)).join('; ')": '수 도우미 — fmtNum을 감싼 살 수 있는 길이들(lens)',
+  'barview.ts this.len(x.buy.long)': '수 도우미 — fmtNum을 감싼 사는 길이의 합(sums)',
+  'barview.ts this.len((x.scrap ?? x.long)!)': '수 도우미 — fmtNum을 감싼 토막이나 새 원재의 길이(stockName)',
   'platetext.ts n(corner.r)': '수 도우미 — 받은 n으로 적은 모퉁이의 반지름(slotWide)',
   'platetext.ts boreWide(d, sink, n)': '수 도우미 — 받은 n으로 적은 지름과 접시 자리(barSize)',
   'platetext.ts sinkDeep({ ...w, depth }, n)': '수 도우미 — 받은 n으로 적은 접시 자리의 깊이(barSize)',

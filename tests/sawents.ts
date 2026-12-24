@@ -9,7 +9,8 @@ import type { PlateMiters, PlateRow } from '../src/app/protocol';
 import type { BarLot } from '../src/convert/lengths';
 
 export type SawRow = Pick<PlateRow, 'bar' | 'size' | 'mats' | 'count' | 'miters'>;
-export interface SawCase { rows: SawRow[]; stock: number; kerf: number; scraps: { long: number; n: number }[]; section: [number, number] }
+/** lengths: 582차에 살 수 있는 길이가 여럿일 때. stock은 그 가운데 가장 긴 것이다 */
+export interface SawCase { rows: SawRow[]; stock: number; lengths?: number[]; kerf: number; scraps: { long: number; n: number }[]; section: [number, number] }
 /** 두 끝의 자리: 모퉁이(위아래 · 앞뒤)마다 */
 interface Pose { row: number; long: number; l: number[]; r: number[]; fixed: boolean }
 const CORNERS = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] as const;
@@ -43,12 +44,13 @@ const apart = (a: Pick<Pose, 'r' | 'fixed'>, b: Pick<Pose, 'l' | 'fixed'>, secti
 };
 
 /** 배치가 틀린 데: 돌려서 만들 수 없는 자세, 겹치거나 뜬 데, 원재를 넘긴 것, 남는 길이, 빠지거나 두 번 놓인 것, 토막의 수 */
-export function sawFaults({ rows, stock, kerf, scraps, section }: SawCase, lot: BarLot): string[] {
+export function sawFaults({ rows, stock, lengths, kerf, scraps, section }: SawCase, lot: BarLot): string[] {
   const bad: string[] = [];
   const own = rows.map((r, i) => poses(r, i, section));
   const got = rows.map(() => 0);
   for (const x of lot.stocks) {
-    const long = x.scrap ?? stock;
+    const long = x.scrap ?? (lengths ? x.long! : stock);
+    if (lengths && x.scrap === undefined && !lengths.includes(long)) bad.push(`살 수 없는 길이 ${long}`);
     for (const c of x.cuts) got[c.row]! += c.n * x.times;
     let [end, tail] = [0, kerf];
     if (!x.order) {
@@ -83,15 +85,18 @@ export function sawFaults({ rows, stock, kerf, scraps, section }: SawCase, lot: 
   }
   return bad;
 }
-/** 고르는 차례: 놓지 못한 것, 새 원재의 수, 새 원재에서 쓰는 길이, 쓰는 토막의 수, 그 길이 */
-export type Score = [number, number, number, number, number];
+/** 고르는 차례: 놓지 못한 것, 새 원재의 수, 새 원재에서 쓰는 길이, 쓰는 토막의 수, 그 길이. 살 수 있는 길이가 여럿이면 놓지 못한 것, 사는 길이의 합, 새 원재의 수, 거기서 쓰는 길이, 가장 길게 남는 것(긴 쪽이 낫다), 토막의 둘 */
+export type Score = number[];
 export const lessThan = (a: Score, b: Score): boolean => { const k = a.findIndex((v, i) => !close(v, b[i]!, 0.05)); return k >= 0 && a[k]! < b[k]!; };
-export function scoreOf({ rows, kerf }: SawCase, lot: BarLot): Score {
+export function scoreOf({ rows, kerf, lengths }: SawCase, lot: BarLot): Score {
+  const used = (x: BarLot['stocks'][number]): number => x.order?.[x.order.length - 1]!.to ?? x.cuts.reduce((s, c) => s + c.n * (rows[c.row]!.size[0] + kerf), -kerf);
   const sum = (scrap: boolean, f: (x: BarLot['stocks'][number]) => number): number => lot.stocks.reduce((s, x) => s + ((x.scrap !== undefined) === scrap ? x.times * f(x) : 0), 0);
-  return [lot.over.reduce((s, o) => s + o.n, 0), lot.count, sum(false, (x) => x.order?.[x.order.length - 1]!.to ?? x.cuts.reduce((s, c) => s + c.n * (rows[c.row]!.size[0] + kerf), -kerf)), sum(true, () => 1), sum(true, (x) => x.scrap!)];
+  const more = lengths ? [sum(false, (x) => x.long!)] : [];
+  const rest = lengths ? [-lot.stocks.reduce((m, x) => (x.scrap === undefined ? Math.max(m, x.long! - used(x)) : m), 0)] : [];
+  return [lot.over.reduce((s, o) => s + o.n, 0), ...more, lot.count, sum(false, used), ...rest, sum(true, () => 1), sum(true, (x) => x.scrap!)];
 }
-/** 모든 차례 · 자세 · 나누기를 해 본 가장 나은 값 */
-export function best({ rows, stock, kerf, scraps, section }: SawCase): Score {
+/** 모든 차례 · 자세 · 나누기를, 길이가 여럿이면 원재마다 모든 길이를 해 본 가장 나은 값 */
+export function best({ rows, stock, lengths, kerf, scraps, section }: SawCase): Score {
   const parts = rows.flatMap((r, i) => Array.from({ length: r.count }, () => poses(r, i, section)));
   const flat = parts.flatMap((l, part) => l.map((q) => ({ part, q })));
   const far = flat.map((a) => flat.map((b) => apart(a.q, b.q, section, kerf)));
@@ -109,13 +114,18 @@ export function best({ rows, stock, kerf, scraps, section }: SawCase): Score {
     flat.forEach((o, g) => { const to = m | (1 << o.part); if (to !== m) at[to]![g] = Math.min(at[to]![g]!, d + far[f]![g]!); });
   });
   const big = parts.reduce((m, p, i) => (p[0]!.long > stock + 0.02 ? m | (1 << i) : m), 0);
-  const fresh: [number, number][] = [[0, 0]];
+  const fresh: Score[] = [lengths ? [0, 0, 0, 0] : [0, 0]];
   for (let m = 1; m < all; m++) {
-    fresh[m] = [Infinity, Infinity];
+    fresh[m] = fresh[0]!.map(() => Infinity);
     for (let s = m; s; s = (s - 1) & m) {
-      if (!(s & m & -m) || span[s]! > stock + 0.02) continue;
-      const [n, l] = fresh[m ^ s]!;
-      if (n + 1 < fresh[m]![0] || (n + 1 === fresh[m]![0] && l + span[s]! < fresh[m]![1])) fresh[m] = [n + 1, l + span[s]!];
+      if (!(s & m & -m)) continue;
+      const was = fresh[m ^ s]!;
+      for (const long of lengths ?? [stock]) {
+        if (span[s]! > long + 0.02) continue;
+        const now = lengths ? [was[0]! + long, was[1]! + 1, was[2]! + span[s]!, Math.min(was[3]!, span[s]! - long)] : [was[0]! + 1, was[1]! + span[s]!];
+        const k = now.findIndex((v, i) => v !== fresh[m]![i] && !(Math.abs(v - fresh[m]![i]!) < 1e-3));
+        if (k >= 0 && now[k]! < fresh[m]![k]!) fresh[m] = now;
+      }
     }
   }
   let front = new Map<number, [number, number]>([[0, [0, 0]]]);
@@ -127,7 +137,7 @@ export function best({ rows, stock, kerf, scraps, section }: SawCase): Score {
     }
     front = next;
   }
-  let out: Score = [Infinity, 0, 0, 0, 0];
+  let out: Score = [Infinity, ...fresh[0]!, 0, 0];
   for (const [m, [n, l]] of front) {
     const rest = (all - 1) & ~m;
     const s: Score = [parts.reduce((c, _, i) => c + ((rest & big) >> i & 1), 0), ...fresh[rest & ~big]!, n, l];
@@ -137,7 +147,7 @@ export function best({ rows, stock, kerf, scraps, section }: SawCase): Score {
 }
 
 /** 무작위 묶음 하나: 끝의 각 · 기운 쪽 · 돌리지 못하는 것 · 원재보다 긴 것 · 가진 토막 */
-export function sawCase(roll: () => number, { most = 7, scraps: with_ = false }: { most?: number; scraps?: boolean } = {}): SawCase {
+export function sawCase(roll: () => number, { most = 7, scraps: with_ = false, lengths: many = false }: { most?: number; scraps?: boolean; lengths?: boolean } = {}): SawCase {
   const pick = <X>(l: readonly X[]): X => l[Math.floor(roll() * l.length)]!;
   const section = pick([[40, 40], [40, 40], [60, 40], [45, 30], [90, 20]] as const);
   const [stock, kerf] = [pick([900, 1200, 2000]), pick([0, 3, 4, 6])];
@@ -161,5 +171,7 @@ export function sawCase(roll: () => number, { most = 7, scraps: with_ = false }:
     rows.push({ bar: true, size: [long, W, T], mats: [], count, ...(ends.flat().length ? { miters: { ends, ...(fixed ? { fixed } : {}) } } : {}) });
   }
   const scraps = with_ ? Array.from({ length: 1 + Math.floor(roll() * 3) }, () => ({ long: roll() < 0.12 ? stock * 1.3 : Math.round(150 + roll() * stock * 0.8), n: 1 + Math.floor(roll() * 2) })) : [];
-  return { rows, stock, kerf, scraps, section: [...section] };
+  // 살 수 있는 길이 둘에서 넷: 가장 긴 것이 stock. 백의 배수인 것과 아닌 것
+  const lengths = many ? [stock, ...Array.from({ length: 1 + Math.floor(roll() * 3) }, () => { const v = stock * (0.35 + 0.6 * roll()); return roll() < 0.7 ? Math.round(v / 100) * 100 : Math.round(v); })] : undefined;
+  return { rows, stock, kerf, scraps, section: [...section], ...(lengths ? { lengths: [...new Set(lengths)] } : {}) };
 }

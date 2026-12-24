@@ -3829,6 +3829,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   overflow-wrap: anywhere;
 }
 
+/* 582차: 원재 길이는 여럿을 적으므로 톱날 폭보다 넓게 */
+.bar-form > .nest-fields {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
 /* 581차: 원재마다 자르는 차례와 자리 */
 .bar-order {
   margin: 2px;
