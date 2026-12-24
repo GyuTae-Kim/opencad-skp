@@ -1,10 +1,10 @@
 /**
- * 581차: 비스듬히 자른 두 끝을 읽는 것(src/convert/bars.ts barMiters)과, 맞대어 놓고 가진 토막부터 쓰는 배치(src/convert/sawing.ts · lengths.ts).
+ * 581차: 비스듬히 자른 두 끝을 읽는 것(src/convert/bars.ts barMiters)과, 맞대어 놓고 가진 토막부터 쓰는 배치(src/convert/sawing.ts · lengths.ts). 582차: 살 수 있는 길이가 여럿일 때 어느 길이를 몇 개 사는가
  * 곧은 각재만의 셈은 tests/convert/bars579.test.ts, 화면 · CSV · 인쇄는 tests/app/sawing581.test.ts가 본다
  */
 import { expect, it, describe } from 'vitest';
 import type { PlateMiters, PlateRow } from '../../src/app/protocol';
-import { type BarLot, barLots } from '../../src/convert/lengths';
+import { type BarLot, barLots, lengthsOf } from '../../src/convert/lengths';
 import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
 import { skpToScene } from '../../src/index';
 import { moved, scene } from '../mateents';
@@ -143,6 +143,50 @@ describe('581차 가진 토막', () => {
   });
 });
 
+describe('582차 살 수 있는 길이가 여럿', () => {
+  const cut = (long: number, n: number): SawRow => bar([long, 40, 40], n);
+  /** 새 원재마다 [길이, 자를 것, 개수, 남는 길이]와, 사는 길이의 합 · 새 원재의 수 · 더 줄일 수 없는가 */
+  const buys = (rows: SawRow[], lengths: number[], scraps: { long: number; n: number }[] = []): unknown[] => {
+    const [lot] = barLots(rows, () => lengths, 4, undefined, () => scraps);
+    expect(sawFaults({ rows, stock: lengths[lengths.length - 1]!, lengths, kerf: 4, scraps, section: [40, 40] }, lot!)).toEqual([]);
+    return [lot!.stocks.map((x) => [x.long ?? `토막 ${x.scrap}`, x.cuts.map((c) => `${c.row}×${c.n}`).join(), x.times, x.left]), lot!.buy!.long, lot!.count, lot!.sure];
+  };
+  it('사는 길이의 합을 가장 먼저 줄인다: 짧은 것 둘이 긴 것 하나보다 나을 때와 그 반대, 섞을 때', () => {
+    // 1100 둘: 1200 × 2 = 2400 < 3600
+    expect(buys([cut(1100, 2)], [1200, 3600])).toEqual([[[1200, '0×1', 2, 96]], 2400, 2, true]);
+    // 700 셋(2108): 2400 하나 < 1200 셋
+    expect(buys([cut(700, 3)], [1200, 2400])).toEqual([[[2400, '0×3', 1, 288]], 2400, 1, true]);
+    // 다리 720 넷과 보 1100 둘(모두 5100): 3600 둘은 7200, 섞으면 6000
+    expect(buys([cut(720, 4), cut(1100, 2)], [2400, 3600])).toEqual([[[3600, '0×4', 1, 704], [2400, '1×2', 1, 192]], 6000, 2, true]);
+  });
+  it('합이 같으면 원재의 수가 적은 쪽, 그것도 같으면 남는 것이 한 원재에 길게 모이는 쪽', () => {
+    // 1150 여섯: 2400 셋(둘씩)과 3600 둘(셋씩)이 모두 7200
+    expect(buys([cut(1150, 6)], [2400, 3600])).toEqual([[[3600, '0×3', 2, 138]], 7200, 2, true]);
+    // 300을 1900 옆에 두면 1800 쪽이 596 남고, 1800 옆에 두면 496뿐이다
+    expect(buys([cut(1900, 1), cut(1800, 1), cut(300, 1)], [2400, 3000])).toEqual([expect.arrayContaining([[2400, '0×1,2×1', 1, 192], [2400, '1×1', 1, 596]]), 4800, 2, true]);
+  });
+  it('어느 길이에도 들지 않는 것은 원재보다 긴 것이고, 짧은 길이에만 들지 않는 것은 긴 것에서 자른다', () => {
+    const rows = [cut(3700, 1), cut(3000, 1), cut(500, 1)];
+    expect(barLots(rows, () => [2400, 3600], 4)[0]).toMatchObject({ over: [{ row: 0, n: 1 }], count: 1, stocks: [{ long: 3600, left: 92 }] });
+  });
+  it('가진 토막부터 쓰고 모자란 만큼만 산다', () => {
+    expect(buys([cut(720, 4), cut(1100, 2)], [2400, 3600], [{ long: 1500, n: 2 }])).toEqual([[['토막 1500', '0×2', 2, 52], [2400, '1×2', 1, 192]], 2400, 1, true]);
+  });
+  it('비스듬한 끝은 어느 길이에서든 맞댄다: 640과 440을 맞대면 1060.7이라 1061 하나에 들고, 1060이면 둘이 든다', () => {
+    const rows = [bar([640, 25, 20], 1, [[top(25)], [top(25)]]), bar([440, 25, 20], 1, [[top(25)], [top(25)]])];
+    expect([1061, 1060].map((v) => barLots(rows, () => [v, 3600], 4)[0]!.buy!.long)).toEqual([1061, 2120]);
+  });
+  it('같은 길이는 하나로 세고, 하나뿐이면 길이 하나의 답에 산 길이만 붙는다. 묶음마다 다른 길이도 된다', () => {
+    expect(lengthsOf([3600, 2400, 2400.004, 3600])).toEqual([2400, 3600]);
+    const rows = [cut(720, 4), cut(1100, 2), bar([900, 60, 40], 3)];
+    const plain = barLots(rows, 3600, 4);
+    const same = barLots(rows, () => [3600, 3600], 4);
+    expect(same.map(({ buy: _, ...x }) => ({ ...x, stocks: x.stocks.map(({ long: __, ...o }) => o) }))).toEqual(plain);
+    expect(same.map((x) => x.buy)).toEqual([{ from: [3600], long: 3600, all: true }, { from: [3600], long: 7200, all: true }]);
+    expect(barLots(rows, ([row]) => (row === 2 ? [1000] : [2400, 3600]), 4).map((x) => [x.size[0], x.buy!.from, x.buy!.long])).toEqual([[60, [1000], 3000], [40, [2400, 3600], 6000]]);
+  });
+});
+
 /** 씨마다 한 벌씩: 배치가 틀리지 않고, 모든 배치를 해 본 것보다 새 원재를 더 쓰지 않는다 */
 function tried(from: number, n: number, opts: Parameters<typeof sawCase>[1]): { bad: string[]; seen: Record<string, number> } {
   const [bad, seen]: [string[], Record<string, number>] = [[], {}];
@@ -152,11 +196,17 @@ function tried(from: number, n: number, opts: Parameters<typeof sawCase>[1]): { 
     const roll = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
     for (let i = 0; i < 5; i++) roll();
     const c: SawCase = sawCase(roll, opts);
-    const [lot] = barLots(c.rows, c.stock, c.kerf, undefined, () => c.scraps);
+    const [lot] = barLots(c.rows, c.lengths ? () => c.lengths! : c.stock, c.kerf, undefined, () => c.scraps);
     bad.push(...sawFaults(c, lot!).map((s) => `${t}: ${s}`));
     const [own, ideal] = [scoreOf(c, lot!), best(c)];
     if (lessThan(own, ideal) || lessThan(ideal, own)) bad.push(`${t}: 앱 ${own.map((v) => v.toFixed(2))} · 모두 해 본 답 ${ideal.map((v) => v.toFixed(2))}`);
     if (!lot!.sure) add('어림');
+    if (c.lengths) {
+      const longs = new Set(lot!.stocks.flatMap((x) => x.long ?? []));
+      if (longs.size > 1) add('길이를 섞음');
+      if (longs.size && !longs.has(c.stock)) add('가장 긴 것을 쓰지 않음');
+      if (!lot!.buy!.all) add('다 보지 않음');
+    }
     if (lot!.stocks.some((x) => (x.order?.length ?? 0) > 1)) add('차례 있음');
     if (c.rows.some((r) => r.miters?.fixed)) add('돌리지 못함');
     if (c.rows.some((r) => r.miters && r.miters.ends[0].length !== r.miters.ends[1].length)) add('한쪽만 비스듬');
@@ -174,6 +224,23 @@ it('무작위 40벌에 가진 토막을 더해도 같다', () => {
   const { bad, seen } = tried(500, 40, { most: 6, scraps: true });
   expect(bad).toEqual([]);
   expect(seen).toEqual({ '차례 있음': 23, '돌리지 못함': 13, '한쪽만 비스듬': 18, '원재보다 김': 7, '토막을 씀': 37 });
+});
+it('582차: 살 수 있는 길이가 여럿인 무작위 40벌도 모든 길이 · 차례 · 나누기를 해 본 답과 같다', () => {
+  const [a, b] = [tried(900, 24, { most: 6, lengths: true }), tried(2100, 16, { most: 5, lengths: true, scraps: true })];
+  expect([a.bad, b.bad]).toEqual([[], []]);
+  expect([a.seen, b.seen]).toEqual([
+    { '길이를 섞음': 4, '가장 긴 것을 쓰지 않음': 13, '차례 있음': 22, '돌리지 못함': 10, '한쪽만 비스듬': 17, '원재보다 김': 4 },
+    { '길이를 섞음': 2, '가장 긴 것을 쓰지 않음': 9, '차례 있음': 7, '돌리지 못함': 2, '한쪽만 비스듬': 9, '원재보다 김': 1, '토막을 씀': 14 },
+  ]);
+});
+it('582차: 부재가 많은 묶음도 틀린 데가 없고, 그 가운데 어느 길이 하나로 산 것보다 길게 사지 않는다', () => {
+  const rows = Array.from({ length: 18 }, (_, i): SawRow => bar([260 + 71 * i, 40, 40], 1 + (i % 3), i % 2 ? [[top(40)], []] : undefined));
+  const [scraps, lengths] = [[{ long: 900, n: 2 }], [2100, 2700, 3600]];
+  const [lot] = barLots(rows, () => lengths, 4, undefined, () => scraps);
+  expect(sawFaults({ rows, stock: 3600, lengths, kerf: 4, scraps, section: [40, 40] }, lot!)).toEqual([]);
+  expect([lot!.over, lot!.buy!.all]).toEqual([[], false]);
+  const alone = lengths.map((v) => barLots(rows, v, 4, undefined, () => scraps)[0]!.count * v);
+  expect(lot!.buy!.long).toBeLessThanOrEqual(alone.reduce((m, v) => Math.min(m, v), Infinity));
 });
 it('부재가 많아도 빠지거나 겹치지 않고, 가장 긴 데로만 센 것보다 원재를 더 쓰지 않는다', () => {
   const rows = Array.from({ length: 24 }, (_, i): SawRow => bar([300 + 53 * i, 40, 40], 1 + (i % 4), [[top([40, 23.094, 16.569][i % 3]!)], i % 5 ? [top(40)] : []]));
