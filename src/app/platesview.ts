@@ -41,6 +41,7 @@ import { boreTexts, carveTexts, names, put, rimSaid, rimsShown, rimTexts, type S
 import type { MeshScope, PlateList, PlateLoop, PlateRow, PlateWhy } from './protocol';
 import { normalizeRanges, subtractRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
+import { RecutView } from './recut';
 import { VersusView } from './versusview';
 
 export { boreTexts, carveTexts, slotTexts };
@@ -219,16 +220,18 @@ export class PlatesView {
   private readonly labels: LabelView;
   private labeling = false;
   private readonly versus: VersusView;
+  private readonly recut: RecutView;
 
   constructor(
     private readonly host: PlatesHost,
     private readonly d: SkpDoc,
   ) {
     this.edges = new EdgeView(d);
-    this.nest = new NestView(host, d, this.edges);
+    this.recut = new RecutView(() => host.show(), () => this.toNest());
+    this.nest = new NestView(host, d, this.edges, this.recut);
     this.joins = new JoinsView(host, d, () => this.edges.chosen);
-    this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges);
-    this.versus = new VersusView(host, d, (rows) => this.edges.edging(rows), () => this.edges.cutting);
+    this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut);
+    this.versus = new VersusView(host, d, (rows) => this.edges.edging(rows), () => this.edges.cutting, this.recut);
   }
 
   /** 찾는다. again: 범위는 그대로 */
@@ -534,9 +537,14 @@ export class PlatesView {
   /** 재단 배치 묶음을 펴고 접는다. 펴면 첫 칸으로 */
   private toggleNest(): void {
     this.nesting = !this.nesting;
-    if (!this.nesting) this.nest.stop();
+    if (this.nesting) return this.toNest();
+    this.nest.stop();
     this.host.show();
-    if (this.nesting) this.body?.querySelector<HTMLElement>('.nest-input')?.focus();
+  }
+  private toNest(): void {
+    this.nesting = true;
+    this.host.show();
+    this.body?.querySelector<HTMLElement>('.nest-input')?.focus();
   }
 
   /** 571차: 이름표 묶음을 펴고 접는다 */

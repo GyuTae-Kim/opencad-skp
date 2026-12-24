@@ -422,7 +422,10 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
   const left: NestLeft[] = [];
   const groups: NestGroup[] = [];
   let mine = false;
-  for (const { key, rows: lot } of nestLots(rows)) {
+  for (const { key, rows: every } of nestLots(rows)) {
+    // 578차: 앉힐 개수가 0인 줄은 번호만 지킨다
+    const lot = every.filter((row) => rows[row]!.count);
+    if (!lot.length) continue;
     const o = own.get(key);
     const board: NestBoard = { length: o?.length ?? setup.length, width: o?.width ?? setup.width, turn: o?.turn ?? setup.turn, ...(o?.kerf === undefined ? {} : { kerf: o.kerf }), ...(o?.trim === undefined ? {} : { trim: o.trim }) };
     mine ||= !!o;

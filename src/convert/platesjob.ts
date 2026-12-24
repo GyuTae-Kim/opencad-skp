@@ -42,6 +42,8 @@ function sideOf(scene: Scene3d, name: string, scope: MeshScope): Side | { refuse
   checkScope(scene, scope);
   const sheet = scenePlates(scene, scope);
   if (!sheet) return { refused: { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' } };
+  // 578차: 면들은 장면을 쥔다
+  delete sheet.faces;
   const { hidden: _, ...notes } = meshNotes(scene, name, scope);
   const modelUnit = modelUnitOf(scene);
   return { sheet, mm: mmPerSceneUnit(scene.units), ...notes, ...(modelUnit ? { modelUnit } : {}) };

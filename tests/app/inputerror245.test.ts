@@ -66,6 +66,8 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   25: { what: '옆면 재질과 엣지 — 엣지로 셀 재질(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   // 575차
   26: { what: '엣지로 고른 재질의 테이프 두께', handling: '오류 글(칸 바로 아래 role=alert — 읽지 못한 글·음수)', verdict: '(가)(나)(다) 지킴 — 받는 값을 말하고 aria-invalid·aria-describedby로 칸에 잇고, 치는 대로 보므로 고쳐 치면 거둠. 읽을 수 없는 동안에는 재단 크기를 셈하지 못한 것으로 적음' },
+  // 578차
+  27: { what: '다시 자를 부품만 앉히기 — 고를 갈래(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
 const FIELDS: Record<string, [kind: string, row: number][]> = {
@@ -82,6 +84,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/labelview.ts': [['text', 23], ['select', 24]],
   'app/nestview.ts': [['text', 20], ['checkbox', 21], ['select', 22], ['select', 22]],
   'app/openurl.ts': [['url', 11]],
+  'app/recut.ts': [['checkbox', 27]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],
   'app/vcb.ts': [['text', 1]],
 };
