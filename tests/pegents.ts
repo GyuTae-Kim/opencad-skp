@@ -256,7 +256,7 @@ export function pegWant(s: PegSpec): PegWant | null {
     // 각진 모퉁이의 점과 장부의 둥근 모퉁이 사이: 두 옆면이 벽에 닿았을 때
     loose: !open && [room[0], room[1]].every((v) => v! <= 2.02) && s.r.some((r) => { const k = 1 - Math.SQRT1_2; return Math.SQRT2 * k * (radii - r) > 0.2; }),
     both: null,
-    bite: Math.max(jut?.by ?? 0, open ? da + a / 2 - w / 2 : Math.abs(da) - (w - a) / 2, Math.abs(db) - (t - b) / 2, s.at === 'through' ? 0 : inside - deep),
+    bite: Math.max(now.reduce((m, d) => Math.max(m, d.by), 0), open ? da + a / 2 - w / 2 : Math.abs(da) - (w - a) / 2, Math.abs(db) - (t - b) / 2, s.at === 'through' ? 0 : inside - deep),
     ...(edge ? { edge } : {}),
   };
 }

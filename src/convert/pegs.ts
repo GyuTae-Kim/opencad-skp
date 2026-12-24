@@ -251,10 +251,11 @@ export function pegsIn(shell: Shell, view: View, from: Iterable<number>, high: n
             const b = blockOf(l.pts, tol);
             return b && Math.abs(b.c[0] - about[0]) <= b.half[0] && Math.abs(b.c[1] - about[1]) <= b.half[1] ? [{ l, b }] : [];
           })[0];
-        const gapTo = Math.min(tol, (top - low) / 4);
+        // 위아래로 tol / 4씩 떨어진 두 단면이 2 × tol까지 달라도 이어진 것이다: 들어간 길이의 4배를 깎아 낸 데(넣는 쪽에서 76°)까지 어깨로 보지 않는다
+        const gapTo = Math.min(tol, top - low) / 4;
         was ??= near(top + gapTo)?.b ?? null;
         const over = near(top - gapTo);
-        if (!was || !over || Math.abs(over.b.half[0] - was.half[0]) > tol || Math.abs(over.b.half[1] - was.half[1]) > tol) break;
+        if (!was || !over || Math.max(Math.abs(over.b.half[0] - was.half[0]), Math.abs(over.b.half[1] - was.half[1])) > 2 * tol) break;
         if (straight(over.l, most)) {
           [base, d, found] = [over.l, top - gapTo, true];
           break;

@@ -145,7 +145,8 @@ function least(f: (x: number) => number, lo: number, hi: number): number {
 /** 모퉁이가 겹친 자리: 벽 사이(free)에서 어디로 옮겨도 겹치면 가장 덜 겹치는 데의 것(never), 아니면 지금 놓인 자리 c의 것. 옆 벽에도 겹쳤으면 모퉁이가 slack보다 더 겹친 것만 센다 */
 function jutOf(digs: (at: P2) => Dig[], c: P2, free: readonly [P2, P2], fuzz: number, slack: number): { said: Dig[]; never: boolean } | undefined {
   const here = digs(c);
-  if (!here.length) return undefined;
+  // 지금 걸린 모퉁이가 없어도, 옆 벽에 겹친 채면 벽 사이로 옮겼을 때 걸리는지 본다
+  if (!here.length && free.every(([lo, hi], k) => c[k]! >= lo - fuzz && c[k]! <= hi + fuzz)) return undefined;
   const most = (l: readonly Dig[]): number => l.reduce((m, x) => Math.max(m, x.more), 0);
   const told = (l: readonly Dig[]): Dig[] => l.filter((x) => x.more > (x.by - x.more > fuzz ? slack : fuzz));
   const worst = (at: P2): number => most(digs(at));
