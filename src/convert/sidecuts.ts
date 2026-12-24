@@ -3,6 +3,7 @@
  *
  * - 자리는 구멍이 난 변의 끝에서 잰다. 그 끝은 옆 변의 테이프만큼 들어오고(오목한 모퉁이에서는 나가고), 깊이는 그 변의 테이프만큼 얕아진다. 앞면에서의 거리와 구멍의 지름은 그대로다.
  * - 맞은편 옆면이나 네모난 구멍의 벽까지 뚫린 것은 그쪽 테이프만큼 더 얕아진다(비스듬하거나 휜 변이면 축을 따라 잰 만큼).
+ * - 마감에서는 막힌 끝이 맞은편 테이프 안에 들면(폭 60에 깊이 55, 맞은편 원목 8) 재단한 판에서는 뚫린다. 뾰족한 끝이나 둥근 바닥만 걸치면 깊이를 한마디로 말할 수 없어 적지 않는다('edge').
  * - 입구가 벌어지거나 좁아지는 것(접시 자리, V홈·주먹장 홈, 바닥이 둥근 홈)은 테이프의 두께만큼 들어간 데의 폭이다. T홈의 목은 그만큼 짧아진다.
  * - 네모난 홈의 막힌 끝이 옆 변의 테이프 안에 들면 재단한 판에서는 그 끝이 트인다. 통째로 테이프 안에 든 것은 없는 것('gone')이고, 둥근 끝이 걸치면 모양을 한마디로 말할 수 없어 적지 않는다('edge').
  * - DXF에 두는 위에서 본 네모도 같은 값으로 재단 윤곽에서 자른다. 전에는 마감 윤곽에서 시작해 테이프의 두께만큼 재단 윤곽 밖으로 나갔다.
@@ -94,11 +95,11 @@ export function sideCuts(row: Pick<PlateRow, 'bores' | 'slots' | 'carves'>, loop
     return { o, e, n, s0: near(dot(less(p, o), e), 0), s1: near(dot(less(q, o), e), l), t: near(dot(less(p, o), n), 0) };
   };
 
-  /** 칸 → 윤곽과 구멍의 토막들 */
+  /** 칸 → 윤곽과 구멍의 토막들(들인 고리는 재단한 자리의 칸에도) */
   let grid: { size: number; cells: Map<string, [loop: number, seg: number][]> } | null = null;
   const cells = (): NonNullable<typeof grid> => {
     if (grid) return grid;
-    const lines = loops.flatMap(({ layer, segs }, i) => (layer === 'OUTLINE' || layer === 'HOLES' ? segs.flatMap((s, k) => chords(s).map(([a, b]) => ({ a, b, at: [i, k] as [number, number] }))) : []));
+    const lines = loops.flatMap(({ layer, segs }, i) => (layer === 'OUTLINE' || layer === 'HOLES' ? segs.flatMap((s, k) => [s, ...(got.parts.get(i)?.[k] ? [got.parts.get(i)![k]!] : [])].flatMap(chords).map(([a, b]) => ({ a, b, at: [i, k] as [number, number] }))) : []));
     const size = Math.max(lines.reduce((s, { a, b }) => s + gap(a, b), 0) / (lines.length || 1), 1e3 / fine);
     grid = { size, cells: new Map() };
     for (const { a, b, at } of lines)
@@ -109,29 +110,44 @@ export function sideCuts(row: Pick<PlateRow, 'bores' | 'slots' | 'carves'>, loop
       }
     return grid;
   };
-  /** 변의 s에서 안으로 deep만큼(파일 단위) 판 것의 끝이 다른 옆면이면 그쪽 테이프로 얕아지는 만큼. r: 판 것의 폭의 반. 재단한 뒤의 끝을 하나로 말할 수 없으면 null */
-  const beyond = ({ o, e, n }: Look, s: number, deep: number, r: number): number | null => {
+  /**
+   * 변의 s에서 안으로 deep만큼(파일 단위) 판 것의 끝이 다른 옆면이면 그쪽 테이프로 얕아지는 만큼(past). r: 판 것의 폭의 반, straight·most: 곧은 데의 깊이와 뾰족하거나 둥근 끝까지의 깊이
+   * out: 마감에서는 막혔는데 재단한 판에서는 뚫린다(through: 안쪽 구멍의 벽이 아니라 맞은편 옆면까지), part: 그때 끝의 일부만 뚫린다. 재단한 뒤의 끝을 하나로 말할 수 없으면 null
+   */
+  const beyond = ({ o, e, n }: Look, own: number, s: number, deep: number, r: number, [straight, most]: P2): { past: number; out?: true; through?: true; part?: true } | null => {
     const from = go(o, e, s);
     const { size, cells: by } = cells();
-    const met = new Map<string, { at: readonly [number, number]; h: number }>();
-    for (const key of cellsOn(from, go(from, n, deep), size, 1))
-      for (const at of by.get(key) ?? []) for (const h of hits(loops[at[0]]!.segs[at[1]]!, from, n, slack)) if (h > 5 * slack && h <= deep + 5 * slack) met.set(`${at.join()},${h}`, { at, h });
-    for (const { at: [loop, k], h } of met.values()) {
-      /** 폭에서 가장 깊은 데 */
-      const deepest = (x: Seg): number => {
-        const mid = x.kind === 'line' ? 0 : Math.max(-r, Math.min(r, dot(less(x.c, from), e)));
-        return [-r, mid, r].reduce((m, w) => {
-          const l = hits(x, go(from, e, w), n, slack, true);
-          return l.length ? Math.max(m, l.reduce((a, b) => (Math.abs(a - h) < Math.abs(b - h) ? a : b))) : m;
-        }, -Infinity);
-      };
-      const was = deepest(loops[loop]!.segs[k]!);
-      // 지나쳐 더 들어간 벽(넓은 면의 구멍을 지난 것)은 끝이 아니다. 비스듬한 벽에서는 다각형으로 그린 구멍의 가장 깊은 점이 폭의 끝에 못 미칠 수 있다
-      if (Math.abs(was - deep) > 0.06 / per + 0.3 * (was - h) || !got.parts.has(loop)) continue;
-      const now = cutOf(loop, k);
-      return now && hits(now, from, n, slack).length ? was - deepest(now) : null;
+    const near = new Map<string, readonly [number, number]>();
+    for (const key of cellsOn(from, go(from, n, most), size, 1)) for (const at of by.get(key) ?? []) near.set(at.join(), at);
+    /** 판 것의 폭에서 가장 얕은 데와 깊은 데: 축이 h에서 만나는 벽 x까지 */
+    const wall = (x: Seg, h: number): P2 => {
+      const mid = x.kind === 'line' ? 0 : Math.max(-r, Math.min(r, dot(less(x.c, from), e)));
+      return [-r, mid, r].reduce<P2>((m, w) => {
+        const l = hits(x, go(from, e, w), n, slack, true);
+        const v = l.length ? l.reduce((a, b) => (Math.abs(a - h) < Math.abs(b - h) ? a : b)) : null;
+        return v === null ? m : [Math.min(m[0], v), Math.max(m[1], v)];
+      }, [Infinity, -Infinity]);
+    };
+    if (deep === most)
+      for (const [loop, k] of near.values()) for (const h of hits(loops[loop]!.segs[k]!, from, n, slack)) {
+        if (h <= 5 * slack || h > deep + 5 * slack) continue;
+        const was = wall(loops[loop]!.segs[k]!, h)[1];
+        // 지나쳐 더 들어간 벽(넓은 면의 구멍을 지난 것)은 끝이 아니다. 비스듬한 벽에서는 다각형으로 그린 구멍의 가장 깊은 점이 폭의 끝에 못 미칠 수 있다
+        if (Math.abs(was - deep) > 0.06 / per + 0.3 * (was - h) || !got.parts.has(loop)) continue;
+        const now = cutOf(loop, k);
+        return now && hits(now, from, n, slack).length ? { past: was - wall(now, h)[1] } : null;
+      }
+    // 막힌 끝이 재단한 맞은편을 넘는가: 재단한 벽에는 닿고 마감의 벽에는 닿지 않은 것 가운데 가장 가까운 벽. 입구부터 걸친 것(lo ≤ 0)은 옆 변이다: 축이 끝에 닿기 전에 그리로 나가면 걸린 것이고, 아니면 자리로 가른다
+    let first: { h: number; lo: number; hi: number; loop: number } | null = null;
+    for (const [loop, k] of near.values()) {
+      const now = got.parts.has(loop) && !(loop === outline && k === own) ? cutOf(loop, k) : null;
+      for (const h of now ? hits(now, from, n, slack) : []) {
+        const [lo, hi] = wall(now!, h);
+        if (h <= 5 * slack || (first && h >= first.h) || (h >= most - slack && (lo > straight + slack || lo <= 0)) || wall(loops[loop]!.segs[k]!, h)[0] < straight - slack) continue;
+        first = { h, lo, hi, loop };
+      }
     }
-    return 0;
+    return first ? { past: deep - first.hi, ...(first.lo > 0 && first.hi <= straight + slack ? { out: true, ...(first.loop === outline ? { through: true } : {}) } : { part: true }) } : { past: 0 };
   };
   /** 위에서 본 네모를 재단한 변의 안쪽으로 자른다. deep: 재단한 변에서의 깊이(파일 단위, 끝이 뾰족하면 없다) */
   const clip = (loop: number, { o, e, n, s0, s1, t }: Look, deep: number | null, more: Partial<PlateLoop> = {}): void => {
@@ -168,26 +184,27 @@ export function sideCuts(row: Pick<PlateRow, 'bores' | 'slots' | 'carves'>, loop
     if (w === 'gone') return gone();
     const [t, long, at, r] = [w.t * per, (w.s1 - w.s0) * per, x.at - w.s0 * per, x.d / 2];
     if (at + r <= 1e-3 || at - r >= long - 1e-3) return gone();
-    const past = x.tip ? 0 : beyond(w, inside(w, x.at / per), x.depth / per, r / per);
-    if (past === null) {
+    const end = beyond(w, x.on[0], inside(w, x.at / per), x.depth / per, r / per, [x.depth / per, (x.tip?.depth ?? x.depth) / per]);
+    if (!end) {
       clip(loop, w, null);
       return 'edge';
     }
-    const depth = x.depth - t - past * per;
-    const tip = x.tip && x.tip.depth - t;
-    if ((tip ?? depth) <= 1e-3) return gone();
-    if (!t && !past && same(w, x.edge)) return x;
-    clip(loop, w, x.tip ? null : depth / per);
-    if (at <= 1e-3 || at >= long - 1e-3) return 'edge';
+    const depth = x.depth - t - end.past * per;
+    const tip = x.tip && !end.out && !end.part ? x.tip.depth - t : undefined;
+    if (Math.min(tip ?? depth, (x.tip?.depth ?? x.depth) - t) <= 1e-3) return gone();
+    if (!t && !end.past && !end.out && !end.part && same(w, x.edge)) return x;
+    clip(loop, w, tip === undefined ? depth / per : null);
+    if (end.part || at <= 1e-3 || at >= long - 1e-3) return 'edge';
     // 접시 자리가 끝나는 깊이는 위에서 본 네모의 첫 줄(입구에서 벽까지)에 있다
     const cone = loops[loop]?.segs[0];
     const sunk = x.sink && cone?.kind === 'line' ? Math.abs(dot(less(cone.b, cone.a), w.n)) * per : 0;
     const { tip: _t, sink: _s, ...rest } = x;
     // 곧은 데가 모두 테이프 안이면 입구는 원뿔의 그 깊이다
-    const d = x.tip && depth < 0 ? (x.d * tip!) / (x.tip.depth - x.depth) : x.d;
+    const d = x.tip && tip !== undefined && depth < 0 ? (x.d * tip) / (x.tip.depth - x.depth) : x.d;
     return {
       ...rest, edge: n3(long), at: n3(at), d: n3(d), depth: n3(Math.max(depth, 0)),
-      ...(x.tip ? { tip: { depth: n3(tip!), angle: x.tip.angle } } : {}),
+      ...(end.through ? { through: true } : {}),
+      ...(x.tip && tip !== undefined ? { tip: { depth: n3(tip), angle: x.tip.angle } } : {}),
       ...(x.sink && sunk > t + 1e-3 ? { sink: { d: n3(x.d + (x.sink.d - x.d) * (1 - t / sunk)), angle: x.sink.angle } } : {}),
     };
   };
@@ -205,30 +222,41 @@ export function sideCuts(row: Pick<PlateRow, 'bores' | 'slots' | 'carves'>, loop
     const [near, far] = [x.open === 1 || x.open === 3, x.open === 2 || x.open === 3];
     let [lo, hi] = [near ? 0 : x.at - w.s0 * per, far ? long : (near ? 0 : x.at) + x.len - w.s0 * per];
     if (hi <= 1e-3 || lo >= long - 1e-3) return gone();
-    const past = beyond(w, inside(w, ((near ? 0 : x.at) + x.len / 2) / per), x.depth / per, x.len / 2 / per);
-    const depth = x.depth - t - (past ?? 0) * per;
-    if (depth <= 1e-3) return gone();
-    if (!t && past === 0 && same(w, x.edge)) return x;
+    const end = beyond(w, x.on[0], inside(w, ((near ? 0 : x.at) + x.len / 2) / per), x.depth / per, x.len / 2 / per, [(x.depth - (x.round === 'floor' ? x.wide / 2 : 0)) / per, x.depth / per]);
+    const past = (end?.past ?? 0) * per;
+    const depth = x.depth - t - past;
+    if (Math.min(depth, x.depth - t) <= 1e-3) return gone();
+    if (!t && end && !past && !end.out && !end.part && same(w, x.edge)) return x;
     // 트이지 않은 끝이 옆 변의 테이프 안에 들었나. 재단한 끝에 꼭 닿으면 곧은 끝은 트이고 둥근 끝은 그대로다
     const round = [x.round === true || (x.round === 'end' && (x.tip ? x.tip === 1 : x.open === 2)), x.round === true || (x.round === 'end' && (x.tip ? x.tip === 2 : x.open === 1))] as const;
     const [under, over] = [lo <= (round[0] ? -1e-3 : 1e-3), hi >= long + (round[1] ? 1e-3 : -1e-3)];
-    const bad = past === null || (under && round[0]) || (over && round[1]);
+    const bad = !end || end.part || (under && round[0]) || (over && round[1]);
     [lo, hi] = [Math.max(lo, 0), Math.min(hi, long)];
     const open = (near || under ? 1 : 0) + (far || over ? 2 : 0);
     let { wide, z, shape } = x;
-    if (t && x.round === 'floor') wide = depth < x.wide / 2 ? 2 * Math.sqrt((x.wide / 2) ** 2 - (x.wide / 2 - depth) ** 2) : wide;
-    else if (t && shape?.form === 'tee') {
+    // 뚫리면 둥근 바닥은 없다
+    const round2 = end?.out && x.round === 'floor' ? undefined : x.round;
+    if (t && round2 === 'floor') wide = depth < x.wide / 2 ? 2 * Math.sqrt((x.wide / 2) ** 2 - (x.wide / 2 - depth) ** 2) : wide;
+    else if (shape?.form === 'tee') {
       const neck = shape.neck! - t;
-      if (neck > 1e-3) shape = { ...shape, neck: n3(neck) };
-      else [wide, shape] = [shape.foot, undefined];
-    } else if (t && shape) wide = shape.foot + ((x.wide - shape.foot) * depth) / x.depth;
+      if (neck <= 1e-3) [wide, shape] = [shape.foot, undefined];
+      // 넓은 속이 모두 맞은편 테이프 안이면 목만 남는다
+      else if (depth <= neck + 1e-3) shape = undefined;
+      else if (t) shape = { ...shape, neck: n3(neck) };
+    } else if (shape) {
+      /** 마감의 옆면에서 v만큼 들어간 데의 폭 */
+      const at = (v: number): number => x.wide + ((x.shape!.foot - x.wide) * v) / x.depth;
+      wide = at(t);
+      if (past) shape = { ...shape, foot: n3(at(x.depth - past)) };
+    }
     z += (x.wide - wide) / 2;
-    const { shape: _s, open: _o, tip: _t, ...rest } = x;
+    const { shape: _s, open: _o, tip: _t, round: _r, ...rest } = x;
     const [deep, tall] = [z / per, wide / per];
-    clip(loop, w, depth / per, { deep, tall, layer: slotLayer(deep, tall, unit, x.round, shape?.form), form: shape?.form });
+    clip(loop, w, depth / per, { deep, tall, layer: slotLayer(deep, tall, unit, round2, shape?.form), form: shape?.form });
     if (bad) return 'edge';
     return {
       ...rest, edge: n3(long), at: open & 1 ? 0 : n3(lo), len: n3(hi - lo), wide: n3(wide), depth: n3(depth), z: n3(z),
+      ...(end?.through ? { through: true } : {}), ...(round2 ? { round: round2 } : {}),
       ...(open ? { open: open as 1 | 2 | 3 } : {}), ...(x.tip && !open ? { tip: x.tip } : {}), ...(shape ? { shape } : {}),
     };
   };

@@ -3,7 +3,7 @@
  * 곧은 변의 가구와 앱에 이은 것은 tests/app/sawn577.test.ts
  */
 import { describe, expect, it } from 'vitest';
-import type { PlateBore, PlateLoop } from '../../src/app/protocol';
+import type { PlateBore, PlateLoop, PlateSlot } from '../../src/app/protocol';
 import type { P2, Seg } from '../../src/convert/dxf';
 import { sideCuts } from '../../src/convert/sidecuts';
 import { type Tape, type Trimmed, trimLoops } from '../../src/convert/trims';
@@ -50,6 +50,16 @@ describe('577차 맞은편이 휜 구멍', () => {
     const [b, pb] = up(100, 125, 3);
     const got = run([OUT, HOLE, pa, pb], [a, b], [tape(1, 0, 1), tape(0, 0, 1.5)]);
     expect(got.bores).toEqual([[200, 100, n3(wall(21) - 1.5)], [200, 100, 123.5]]);
+  });
+  it('바닥이 둥근 홈: 둥근 바닥만 맞은편 테이프에 걸치면 적지 않고, 곧은 데까지 들면 뚫린 네모난 홈이다', () => {
+    // 폭 60의 판에 폭 8, 깊이 52(곧은 데까지 48)
+    const out: PlateLoop = { layer: 'OUTLINE', segs: [line([0, 0], [200, 0]), line([200, 0], [200, 60]), line([200, 60], [0, 60]), line([0, 60], [0, 0])] };
+    const x: PlateSlot = { side: 3, edge: 200, at: 50, len: 30, wide: 8, depth: 52, z: 5, round: 'floor', on: [0, 1] };
+    const loops: PlateLoop[] = [out, { layer: 'ROUNDBOTTOM_5_W8', segs: box(50, 0, 80, 52) }];
+    const cut = (thick: number): unknown => sideCuts({ slots: [x] }, loops, trimLoops(loops, [tape(0, 2, thick)], 1e4) as Trimmed, 'mm').cuts.slots![0];
+    expect(cut(7.5)).toBe(x);
+    expect(cut(10)).toBe('edge');
+    expect(cut(13)).toEqual({ side: 3, edge: 200, at: 50, len: 30, wide: 8, depth: 47, z: 5, through: true, on: [0, 1] });
   });
   it('테이프가 닿지 않은 구멍은 받은 값 그대로, 난 변이 휜 것은 적지 않는다', () => {
     const [a, pa] = up(100, 30, 1);

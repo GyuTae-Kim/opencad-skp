@@ -3,6 +3,7 @@
  *
  * - 답은 판에 붙인 좌표의 점으로 센다: 재단한 판은 변마다 테이프만큼 들인 줄들이 만나는 점(연립 방정식)이고, 구멍은 들어간 점에서 마감 모형의 바닥까지(맞은편까지 뚫렸으면 재단한 판의 맞은편 줄까지)다
  * - 접시 자리와 V홈의 입구는 지을 때 넣은 단면을 테이프의 깊이에서 자른 폭이다
+ * - 막힌 끝은 마주 보는 줄(face)이 재단한 뒤에 어디로 오는지로 센다: 바닥보다 얕으면 뚫렸고, 뾰족한 끝만 넘으면 걸렸다
  * - 앱이 판을 어느 쪽으로 놓았는지는 저마다라, 마감 크기로 적은 것이 모두 맞는 자세(뒤집기 · 돌리기 열여섯)마다 재단한 것도 맞나 본다
  */
 import type { PlateLoop, PlateRow } from '../src/app/protocol';
@@ -24,6 +25,8 @@ export interface Feature {
   kind: 'bore' | 'slot';
   /** 맞은편 벽까지: 몇째 둘레의 몇째 변 */
   far?: [ring: number, edge: number];
+  /** 막힌 끝이 마주 보는 벽 */
+  face?: [ring: number, edge: number];
   /** 홈의 둥근 끝(시작 쪽, 끝 쪽) */
   round?: [boolean, boolean];
 }
@@ -75,6 +78,14 @@ const slice = (prof: Feature['prof'], t: number): Feature['prof'] => {
   return out;
 };
 
+/** 단면을 깊이 d까지만 */
+const upto = (prof: Feature['prof'], d: number): Feature['prof'] => {
+  const k = prof.findIndex((p) => p[0] > d - 1e-9);
+  if (k < 0) return prof;
+  const [[a, r], [b, q]] = [prof[k - 1]!, prof[k]!];
+  return [...prof.slice(0, k), [d, r + ((q - r) * (d - a)) / (b - a)]];
+};
+
 interface Stand { side: number; edge: number; at: number; to: number }
 /** 자세 k에서 본 변과 자리: 재는 끝은 세로 변이면 아래, 그 밖은 왼쪽 */
 function stand(k: number, size: P2, a: P2, b: P2, s: readonly P2[], [w0, h0]: P2 = [0, 0]): Stand & { all: number[] } {
@@ -113,8 +124,8 @@ function slotNums(prof: Feature['prof']): number[] {
   if (prof.length > 2) return [2 * mouth[1], foot[0], 3, 2 * foot[1], prof[1]![0]];
   return [2 * mouth[1], foot[0], foot[1] < mouth[1] - 1e-6 ? 1 : foot[1] > mouth[1] + 1e-6 ? 2 : 0, near(foot[1], mouth[1], 1e-6) ? 0 : 2 * foot[1], 0];
 }
-const boreGot = (x: NonNullable<PlateRow['bores']>[number]): Said => [x.side, x.edge, x.at, x.z, x.d, x.depth, x.tip?.depth ?? 0, x.tip?.angle ?? 0, x.sink?.d ?? 0, x.sink?.angle ?? 0];
-const slotGot = (x: NonNullable<PlateRow['slots']>[number]): Said => [x.side, x.edge, x.at, x.len, x.open ?? 0, x.z, x.wide, x.depth, x.shape ? ['vee', 'dove', 'tee'].indexOf(x.shape.form) + 1 : 0, x.shape?.foot ?? 0, x.shape?.neck ?? 0];
+const boreGot = (x: NonNullable<PlateRow['bores']>[number]): Said => [x.side, x.edge, x.at, x.z, x.d, x.depth, x.tip?.depth ?? 0, x.tip?.angle ?? 0, x.sink?.d ?? 0, x.sink?.angle ?? 0, x.through ? 1 : 0];
+const slotGot = (x: NonNullable<PlateRow['slots']>[number]): Said => [x.side, x.edge, x.at, x.len, x.open ?? 0, x.z, x.wide, x.depth, x.shape ? ['vee', 'dove', 'tee'].indexOf(x.shape.form) + 1 : 0, x.shape?.foot ?? 0, x.shape?.neck ?? 0, x.through ? 1 : 0];
 /** 수의 줄들이 차례와 상관없이 같나. 답에 or가 있으면 둘 가운데 하나(맞은편까지 뚫린 구멍은 어느 쪽에서 재어도 맞다) */
 function fits(a: readonly Said[], b: readonly (Said & { or?: Said })[], tol: number): boolean {
   if (a.length !== b.length) return false;
@@ -142,15 +153,30 @@ export function truth(p: Part, k: number, up: boolean, thick: readonly number[] 
     const on = (s: number, deep: number): P2 => [was.p[0] + was.d[0] * s + was.n[0] * deep, was.p[1] + was.d[1] * s + was.n[1] * deep];
     /** 재단한 변의 두 끝(마감 변의 시작에서 잰 자리) */
     const [lo, hi] = [a, b].map((q) => (q[0] - was.p[0]) * was.d[0] + (q[1] - was.p[1]) * was.d[1]) as [number, number];
-    const prof = slice(f.prof, t);
+    let prof = slice(f.prof, t);
     /** 맞은편 줄까지 */
-    const reach = (s: number): number => {
-      const g = rings[f.far![0]]!;
-      const q = meet(on(s, 0), was.n, g[f.far![1]]!, sub(g[(f.far![1] + 1) % g.length]!, g[f.far![1]]!));
+    const reach = (s: number, [i, j] = f.far!): number => {
+      const g = rings[i]!;
+      const q = meet(on(s, 0), was.n, g[j]!, sub(g[(j + 1) % g.length]!, g[j]!));
       return (q[0] - was.p[0]) * was.n[0] + (q[1] - was.p[1]) * was.n[1] - t;
     };
     const floor = f.prof.length > 5;
     if (f.far && prof.length) prof[prof.length - 1]![0] = f.kind === 'bore' ? Math.max(...[-1, 0, 1].map((g) => reach(f.s[0] + g * f.prof.at(-1)![1]))) : reach((f.s[0] + f.s[1]) / 2);
+    /** 막힌 끝이 재단한 맞은편을 넘었나: 바닥까지 모두(open), 끝의 일부만(half) */
+    let end = '';
+    if (f.face && prof.length) {
+      const all = (f.kind === 'bore' ? [-1, 0, 1].map((g) => f.s[0] + g * Math.max(...f.prof.slice(-2).map((q) => q[1]))) : [(f.s[0] + f.s[1]) / 2]).map((s) => reach(s, f.face));
+      const [least, most] = [Math.min(...all), Math.max(...all)];
+      const flat = prof.at(-1)![1] ? prof.at(-1)![0] : prof.at(-2)?.[0] ?? 0;
+      if (most <= flat + 1e-6) end = 'open';
+      else if (least < flat + 1e-6 || (all[1] ?? least) < prof.at(-1)![0] - 1e-6) end = 'half';
+      if (end) prof = most > 1e-6 ? upto(prof, most) : [];
+    }
+    // 뾰족한 모퉁이의 옆 변(테이프만큼 들어온다)으로 축이 먼저 나간다
+    const turns = p.rings[0]!.pts.length;
+    if (f.kind === 'bore' && !f.far && !end && prof.length && [f.e + 1, f.e + turns - 1].map((j) => reach(f.s[0], [0, j % turns])).some((h) => h > 1e-6 && h < prof.at(-1)![0])) end = 'half';
+    // 안쪽 구멍의 벽까지 간 것은 관통이라 적지 않는다
+    const past = f.far?.[0] === 0 || (end === 'open' && f.face![0] === 0) ? 1 : 0;
     const [z, half] = [up ? p.T - f.z : f.z, prof[0]?.[1] ?? 0];
     const wide = f.kind === 'bore' ? f.prof.at(-1)![1] || f.prof.at(-2)![1] : 0;
     if (!prof.length || prof.at(-1)![0] <= 1e-6 || (f.kind === 'bore' ? f.s[0] + wide <= lo + 1e-6 || f.s[0] - wide >= hi - 1e-6 : f.s[1] <= lo + 1e-6 || f.s[0] >= hi - 1e-6)) {
@@ -165,21 +191,26 @@ export function truth(p: Part, k: number, up: boolean, thick: readonly number[] 
       if (!clear && prof.length === 2 && prof[1]![1]) out.boxes.push(boxOf([Math.max(lo, f.s[0] - half), Math.min(hi, f.s[0] + half)].flatMap((v) => [on(v, t), on(v, t + prof[1]![0])]).map(move)));
       else if (!clear) out.skip++;
       else out.boxes.push(boxOf([...prof.flatMap(([d, r]) => [on(f.s[0] - r, t + d), on(f.s[0] + r, t + d)])].map(move)));
+      if (end === 'half') {
+        out.edge++;
+        out.tags.push('끝이 맞은편에 걸림');
+        continue;
+      }
       if (f.s[0] <= lo || f.s[0] >= hi) {
         out.edge++;
         out.tags.push('구멍이 끝에 걸림');
         continue;
       }
       const w = stand(k, whole, a, b, [on(f.s[0], t)]);
-      const said: Truth['bores'][number] = [w.side, w.edge, w.at, z, ...nums];
+      const said: Truth['bores'][number] = [w.side, w.edge, w.at, z, ...nums, past];
       if (f.far?.[0] === 0) {
         const g = rings[0]!;
         const [c, e] = [g[f.far[1]]!, g[(f.far[1] + 1) % g.length]!];
         const v = stand(k, whole, c, e, [on(f.s[0], t + nums[1]!)]);
-        said.or = [v.side, v.edge, v.at, z, ...nums];
+        said.or = [v.side, v.edge, v.at, z, ...nums, past];
       }
       out.bores.push(said);
-      out.tags.push(f.far ? (f.far[0] ? '안쪽 구멍까지 뚫린 구멍' : Math.abs(lineOf(rings[0]!, f.far[1]).d[0] * was.d[1] - lineOf(rings[0]!, f.far[1]).d[1] * was.d[0]) > 1e-3 ? '비낀 맞은편까지 뚫린 구멍' : '뚫린 구멍') : nums[2] && !nums[1] ? '곧은 데가 테이프 안' : nums[2] ? '뾰족한 구멍' : f.prof.length > 2 ? (nums[4] ? '접시 자리' : '접시 자리가 테이프 안') : '구멍');
+      out.tags.push(end ? `재단하면 뚫리는 ${['', '안쪽 구멍까지 '][f.face![0]]}구멍${f.prof.at(-1)![1] ? '' : '(뾰족한 끝)'}` : f.far ? (f.far[0] ? '안쪽 구멍까지 뚫린 구멍' : Math.abs(lineOf(rings[0]!, f.far[1]).d[0] * was.d[1] - lineOf(rings[0]!, f.far[1]).d[1] * was.d[0]) > 1e-3 ? '비낀 맞은편까지 뚫린 구멍' : '뚫린 구멍') : nums[2] && !nums[1] ? '곧은 데가 테이프 안' : nums[2] ? '뾰족한 구멍' : f.prof.length > 2 ? (nums[4] ? '접시 자리' : '접시 자리가 테이프 안') : '구멍');
       continue;
     }
     const [s0, s1] = [Math.max(f.s[0], lo), Math.min(f.s[1], hi)];
@@ -194,7 +225,7 @@ export function truth(p: Part, k: number, up: boolean, thick: readonly number[] 
     const w = stand(k, whole, a, b, [on(s0, t), on(s1, t)]);
     const [first, last] = w.all[0]! < w.all[1]! ? [head, tail] : [tail, head];
     const [wide1, ...rest] = slotNums(prof);
-    const told = (v: ReturnType<typeof stand>, near0: boolean, near1: boolean): Said => [v.side, v.edge, near0 ? 0 : v.at, s1 - s0, (near0 ? 1 : 0) + (near1 ? 2 : 0), z - half, wide1!, ...rest];
+    const told = (v: ReturnType<typeof stand>, near0: boolean, near1: boolean): Said => [v.side, v.edge, near0 ? 0 : v.at, s1 - s0, (near0 ? 1 : 0) + (near1 ? 2 : 0), z - half, wide1!, ...rest, past];
     const said: Truth['slots'][number] = told(w, first, last);
     if (f.far?.[0] === 0) {
       const g = rings[0]!;
@@ -202,7 +233,7 @@ export function truth(p: Part, k: number, up: boolean, thick: readonly number[] 
       said.or = v.all[0]! < v.all[1]! ? told(v, head, tail) : told(v, tail, head);
     }
     out.slots.push(said);
-    out.tags.push(`${floor ? '바닥이 둥근 ' : ''}${['네모', 'V', '주먹장', 'T'][rest[1]!]}홈${f.round ? '(둥근 끝)' : ''}${head !== f.s[0] <= 1e-6 || tail !== f.s[1] >= was.l - 1e-6 ? ' 끝이 트임' : ''}${!floor && f.prof.length > 2 && prof.length < 3 ? ' 목이 테이프 안' : ''}${f.far ? (f.far[0] ? ' 안쪽 구멍까지' : ' 맞은편까지') : ''}`);
+    out.tags.push(`${end ? '재단하면 뚫리는 ' : ''}${floor ? '바닥이 둥근 ' : ''}${['네모', 'V', '주먹장', 'T'][rest[1]!]}홈${f.round ? '(둥근 끝)' : ''}${head !== f.s[0] <= 1e-6 || tail !== f.s[1] >= was.l - 1e-6 ? ' 끝이 트임' : ''}${!floor && f.prof.length > 2 && prof.length < 3 ? ' 목이 테이프 안' : ''}${f.far ? (f.far[0] ? ' 안쪽 구멍까지' : ' 맞은편까지') : ''}`);
   }
   const [x, y] = [0, 1].map((c) => [Math.min(...rings[0]!.map((q) => q[c]!)), Math.max(...rings[0]!.map((q) => q[c]!))]) as [P2, P2];
   for (const [a, b] of p.grooves) out.grooves.push(near(a[1], b[1], 1e-9) ? Math.min(Math.max(a[0], b[0]), x[1]) - Math.max(Math.min(a[0], b[0]), x[0]) : Math.min(Math.max(a[1], b[1]), y[1]) - Math.max(Math.min(a[1], b[1]), y[0]));
@@ -260,11 +291,11 @@ export function dress(e: Ents, rings: Part['rings'], base: number | undefined, r
 }
 
 export interface Furniture { m: Model; parts: Part[]; inch: boolean; tol: number; pose: string[] }
-/** 무작위 가구 하나: 부품 너덧 개. 재질 0은 바탕, 1~4는 엣지 */
-export function furniture(roll: () => number): Furniture {
+/** 무작위 가구 하나: 부품 너덧 개. 재질 0은 바탕, 1~4는 엣지. 좁은 판: 구멍과 홈이 맞은편 가까이까지 들어가 테이프의 두께에 따라 재단한 판에서는 뚫리는 것 */
+export function furniture(roll: () => number, only?: '좁은 판'): Furniture {
   const ri = (a: number, b: number): number => a + Math.floor(roll() * (b - a + 1));
   const pick = <X,>(l: readonly X[]): X => l[ri(0, l.length - 1)]!;
-  const kind = pick(['책장', '서랍', '문틀', '격자', '꺾임', '도미노', '비낌', '턱']);
+  const kind = only ?? pick(['책장', '서랍', '문틀', '격자', '꺾임', '도미노', '비낌', '턱']);
   const T = pick([18, 25]);
   const digits = roll() < 0.2 ? 5 : undefined;
   const parts: Part[] = [];
@@ -410,6 +441,34 @@ export function furniture(roll: () => number): Furniture {
       const ents = moved(bored([w, d, T], holes.map((cx): Tube => ({ cx, cz: T / 2, r: 4, s: 0, y0: 0, y1: d })), []), ([x, y, z]) => [x, (y * far(x)) / d, z]);
       add(`비낀 판${i}`, [{ pts: [[0, 0], [w, 0], [w, far(w)], [0, far(0)]], mats: mats(4) }], ents, holes.map((cx): Feature => ({ kind: 'bore', e: 0, s: [cx, cx], z: T / 2, prof: [[0, 4], [far(cx) + Math.abs(lean) * 4, 4]], far: [0, 2] })));
     }
+  } else if (kind === '좁은 판') {
+    /** 남긴 살 */
+    const left = (): number => pick([0.4, 0.8, 1.5, 2, 3, 5, 8, 12]);
+    for (let i = 0; i < 2; i++) {
+      const [w, d] = [300 + 10 * i, pick([40, 60])];
+      const deep = d - left();
+      const r = pick([2.5, 4]);
+      const n = pick([24, 48]);
+      const e = pick([0, 2]);
+      const on = SIDES[e]!;
+      const form = pick(['box', 'flat', 'dove', 'tee', '']);
+      const [s, face]: [P2, [number, number]] = [pick([[180, 260], [180, w]]) as P2, [0, 2 - e]];
+      const turned = [40, 110].map((at, k): Turned => ({ on, at: [at, T / 2], prof: k ? drill(r, deep - pick([0.1, 1.1, 2.5]) - r, 118) : pick([[[0, r], [deep, r]] as [number, number][], sunk(r + 2.5, r, 90, deep)]), n, plain: roll() < 0.3 }));
+      const prof = form === 'tee' ? tee(T / 2, 5, 9, pick([4, deep - 3]), deep) : vee(T / 2, 6, form === 'flat' ? 3 : form === 'dove' ? 9 : 6, deep);
+      const half = prof.filter((q) => q[1] >= T / 2).map(([t, v]): [number, number] => [t, v - T / 2]).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      add(`좁은 판${i}`, [{ pts: rect(w, d), mats: mats(4) }], carving([w, d, T], turned, form ? [{ on, along: 'u', s, prof }] : [], digits ? { digits } : {}), [...turned.map((t): Feature => ({ kind: 'bore', e, s: [t.at[0], t.at[0]], z: T / 2, prof: t.prof, face })), ...(form ? [{ kind: 'slot' as const, e, s, z: T / 2, prof: half, face }] : [])]);
+    }
+    // 뒤쪽 변이 비스듬한 판
+    const lean = pick([0.02, -0.05, 0.3]);
+    const pts: P2[] = [[0, 0], [310, 0], [310, 50 + 310 * lean + 20], [0, 70]];
+    const holes = [50, 150, 260].map((at) => ({ edge: 0, at, z: T / 2, r: 4, depth: +(70 + lean * at - Math.abs(lean) * 4 - left()).toFixed(1), phase: 7 }));
+    add('비스듬한 판', [{ pts, mats: mats(4) }], board(pts, T, holes, digits ? { digits } : {}), holes.map(({ at, depth }): Feature => ({ kind: 'bore', e: 0, s: [at, at], z: T / 2, prof: [[0, 4], [depth, 4]], face: [0, 2] })));
+    // 안쪽 구멍 앞에서 멈춘 구멍과 홈
+    const [y1, y2, hm] = [50 - left(), 50 - left(), ri(1, 4)];
+    add('창이 난 판', [{ pts: rect(330, 150), mats: mats(4) }, { pts: [[60, 50], [60, 100], [280, 100], [280, 50]], mats: [hm, hm, hm, hm] }], bored([330, 150, T], [{ cx: 100, cz: T / 2, r: 3, s: 0, y0: 0, y1 }], [[60, 50, 0, 280, 100, T], [150, 0, T / 2 - 3, 220, y2, T / 2 + 3]], digits ? { digits } : {}), [
+      { kind: 'bore', e: 0, s: [100, 100], z: T / 2, prof: [[0, 3], [y1, 3]], face: [1, 3] },
+      { kind: 'slot', e: 0, s: [150, 220], z: T / 2, prof: [[0, 3], [y2, 3]], face: [1, 3] },
+    ]);
   } else if (kind === '턱') {
     // 단이 진 홈과 구멍, 안쪽 구멍의 벽과 맞은편까지 뚫린 네모난 홈, 바닥이 둥근 홈
     for (let i = 0; i < 3; i++) {

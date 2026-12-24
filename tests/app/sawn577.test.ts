@@ -130,6 +130,23 @@ describe('577차 재단한 판에서의 자리 — 손으로 셈한 판', () => 
       ['Domino', '아래쪽 변 끝이 둥근 홈 1개: 길이 28, 폭 8, 깊이 20, 앞면에서 홈까지 5, 왼쪽 끝에서 홈까지 1.5 mm(재단한 판의 끝에 걸려 자리를 적지 않음)'],
     ]);
   });
+  it('막힌 끝이 맞은편 테이프 안에 들면 재단한 판에서는 뚫린다: 깊이는 재단한 폭까지고 네모가 밖으로 나가지 않는다. 뾰족한 끝만 걸치면 적지 않는다', () => {
+    // 폭 60, 위쪽 변에 두께 8의 원목: 재단한 폭은 52다
+    const board60 = (w: number, turned: Parameters<typeof carving>[1], cuts: Parameters<typeof carving>[2] = []): Ents => painted(w, 60, [none, none, A, none], carving([w, 60, 25], turned, cuts));
+    const m = made(scene([
+      ['Flat', board60(700, [[200, 55], [300, 52], [400, 51]].map(([s, deep]) => ({ on: 'y-', at: [s!, 12], prof: [[0, 4], [deep!, 4]] }))), T(I)],
+      ['Drill', board60(710, [[200, 55], [300, 51], [400, 49]].map(([s, deep]) => ({ on: 'y-', at: [s!, 12], prof: drill(4, deep!, 118) }))), T(I, 0, 500)],
+      ['Slots', board60(720, [], [{ on: 'y-', along: 'u', s: [100, 200], prof: vee(12, 8, 4, 58) }, { on: 'y-', along: 'u', s: [300, 400], prof: tee(12, 4, 8, 53, 57) }]), T(I, 0, 1000)],
+    ], MATS));
+    const v = view(m, { A: 8 });
+    const said = (name: string): string[] => plateDetails(m.list.rows.find((r) => r.names[0] === name)!, m.d.units, v.chosen, v.cut(m.list.rows.findIndex((r) => r.names[0] === name))).map(mixText).filter((x) => /구멍 \d|홈 \d/.test(x)).map((x) => /깊이 \d+/.exec(x)![0] + /\([^(]*(\([^)]*\)[^(]*)*\)$/.exec(x)![0]);
+    expect(said('Flat').sort()).toEqual(['깊이 51(재단한 판에서도 같음)', '깊이 52(재단한 판에서는 깊이 52(관통))', '깊이 55(재단한 판에서는 깊이 52(관통))']);
+    expect(said('Drill').map((x) => x.replace(/^(깊이 \d+).*\(재단/, '$1(재단')).sort()).toEqual(['깊이 49(재단한 판에서도 같음)', '깊이 51(재단한 판의 끝에 걸려 자리를 적지 않음)', '깊이 55(재단한 판에서는 깊이 52(관통))']);
+    // V홈은 좁아지다 끊겨 바닥이 넓어지고, T홈은 속에 닿기 전에 뚫려 목만 남는다
+    expect(said('Slots').map((x) => x.replace(/^.*(?=\(재단)/, '')).sort()).toEqual(['(재단한 판에서는 폭 4, 깊이 52(관통))', '(재단한 판에서는 폭 8(V홈, 바닥의 폭 4.41, 각 4°), 깊이 52(관통))']);
+    const tops = v.pieces().map((l) => l.filter((x) => /^(SIDE|SLOT)/.test(x.layer)).map((x) => Math.max(...x.segs.flatMap((q) => (q.kind === 'line' ? [q.a[1], q.b[1]] : [])))));
+    expect([tops.flat().length, Math.max(...tops.flat())]).toEqual([8, 52]);
+  });
   it('CSV: 마감과 재단의 두 칸. 셈하지 못한 부품은 재단 칸이 비고 비고에 까닭이 있다', () => {
     const [head, ...rows] = grid(csv(view(at, TAPES)));
     const col = (name: string): string[] => rows.slice(0, 5).map((l) => l[head!.indexOf(name)]!);
@@ -256,34 +273,47 @@ const TAGS = [
   '구멍', '뾰족한 구멍', '접시 자리', '곧은 데가 테이프 안', '접시 자리가 테이프 안', '구멍이 끝에 걸림', '뚫린 구멍', '비낀 맞은편까지 뚫린 구멍', '안쪽 구멍까지 뚫린 구멍',
   '네모홈', 'V홈', '주먹장홈', 'T홈', '네모홈 끝이 트임', 'V홈 끝이 트임', '주먹장홈 끝이 트임', 'T홈 끝이 트임', '네모홈 맞은편까지', '네모홈 목이 테이프 안', '네모홈(둥근 끝)', '네모홈(둥근 끝) 끝이 트임', '둥근 끝이 걸림', '바닥이 둥근 네모홈',
 ];
+/** 막힌 끝이 재단한 판에서 뚫린 갈래 */
+const OPENED = ['구멍', '안쪽 구멍까지 구멍', '구멍(뾰족한 끝)', '네모홈', 'V홈', '주먹장홈', 'T홈', '네모홈 목이 테이프 안'].map((x) => `재단하면 뚫리는 ${x}`).concat('끝이 맞은편에 걸림');
+/** 씨마다 가구를 짓고 판마다 답과 견준다. 돌려주는 것: 갈래와 결과의 수, 다른 것 */
+function compared(seeds: readonly number[], only?: '좁은 판'): { count: Map<string, number>; bad: string[] } {
+  const count = new Map<string, number>();
+  const bad: string[] = [];
+  const bump = (k: string): void => void count.set(k, (count.get(k) ?? 0) + 1);
+  for (const seed of seeds) {
+    const roll = dice(seed * 7919 + 13);
+    const f = furniture(roll, only);
+    const thick = [0, ...Array.from({ length: 4 }, () => [0, 0.45, 1, 2, 8][Math.floor(roll() * 5)]!)];
+    resetEdges();
+    localStorage.clear();
+    const m = made({ ...f.m, ...MATS });
+    const v = view(m, Object.fromEntries(NAMES.slice(1).map((n, i) => [n, thick[i + 1]!])));
+    const pieces = v.pieces();
+    f.pose.forEach(bump);
+    for (const p of f.parts) {
+      const i = m.list.rows.findIndex((x) => x.names.includes(p.name));
+      const { said, tags } = i < 0 ? { said: '부품을 찾지 못함', tags: [] } : sawnDiff(p, m.list.rows[i]!, v.cut(i), pieces[i]!, NAMES, thick, f.inch ? 25.4 : 1, f.tol);
+      tags.forEach(bump);
+      bump(said === 'ok' || said === '옆면을 다 읽지 못함' ? said : '다름');
+      if (said !== 'ok' && said !== '옆면을 다 읽지 못함') bad.push(`${seed} ${p.name}: ${said.slice(0, 300)}`);
+    }
+  }
+  return { count, bad };
+}
 describe('577차 통째로 지은 가구', () => {
   it('책장·서랍·문틀·칸막이 격자·꺾인 판: 임의의 놓임, 거울·늘임, 인치, 여러 겹의 그룹, 변마다 다른 테이프에서 판마다 답과 같다', () => {
-    const count = new Map<string, number>();
-    const bad: string[] = [];
-    const bump = (k: string): void => void count.set(k, (count.get(k) ?? 0) + 1);
     // 갈래를 모두 덮는 씨(0~499에서 고름)
-    for (const seed of [64, 113, 116, 139, 147, 171, 173, 200, 204, 336, 373, 424, 467]) {
-      const roll = dice(seed * 7919 + 13);
-      const f = furniture(roll);
-      const thick = [0, ...Array.from({ length: 4 }, () => [0, 0.45, 1, 2, 8][Math.floor(roll() * 5)]!)];
-      resetEdges();
-      localStorage.clear();
-      const m = made({ ...f.m, ...MATS });
-      const v = view(m, Object.fromEntries(NAMES.slice(1).map((n, i) => [n, thick[i + 1]!])));
-      const pieces = v.pieces();
-      f.pose.forEach(bump);
-      for (const p of f.parts) {
-        const i = m.list.rows.findIndex((x) => x.names.includes(p.name));
-        const { said, tags } = i < 0 ? { said: '부품을 찾지 못함', tags: [] } : sawnDiff(p, m.list.rows[i]!, v.cut(i), pieces[i]!, NAMES, thick, f.inch ? 25.4 : 1, f.tol);
-        tags.forEach(bump);
-        bump(said === 'ok' || said === '옆면을 다 읽지 못함' ? said : '다름');
-        if (said !== 'ok' && said !== '옆면을 다 읽지 못함') bad.push(`${seed} ${p.name}: ${said.slice(0, 300)}`);
-      }
-    }
+    const { count, bad } = compared([64, 113, 116, 139, 147, 171, 173, 200, 204, 336, 373, 424, 467]);
     expect(bad).toEqual([]);
     // 견준 판 37개. 앱이 읽지 못한다고 적는 둘(안쪽 구멍의 벽으로 트인 네모난 홈)은 뺐다
     expect([count.get('ok'), count.get('옆면을 다 읽지 못함'), count.get('다름')]).toEqual([37, 2, undefined]);
     expect(TAGS.filter((t) => !count.has(t))).toEqual([]);
+  });
+  it('좁은 판: 구멍과 홈의 막힌 끝이 맞은편(비스듬한 변과 안쪽 구멍까지) 테이프 안에 들면 재단한 판에서 뚫린 것도 답과 같다', () => {
+    const { count, bad } = compared([130, 236, 237, 259, 307, 360], '좁은 판');
+    expect(bad).toEqual([]);
+    expect([count.get('ok'), count.get('옆면을 다 읽지 못함'), count.get('다름')]).toEqual([24, undefined, undefined]);
+    expect(OPENED.filter((t) => !count.has(t))).toEqual([]);
   });
 });
 

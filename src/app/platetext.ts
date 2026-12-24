@@ -88,7 +88,7 @@ export function boreTexts(r: Pick<PlateRow, 'size'>, bores: readonly PlateBore[]
   const sized = ({ d, depth, tip, sink }: PlateBore, m: Num): unknown[] => [m(d), m(depth), tip && [m(tip.depth), tip.angle], sink && [m(sink.d), sink.angle]];
   const later = (x: PlateBore): unknown[] => {
     const now = cut.get(x);
-    return typeof now === 'object' ? sized(now, by!.n) : [now];
+    return typeof now === 'object' ? [...sized(now, by!.n), !!now.through] : [now];
   };
   return alike(bores, (x) => [x.side, n(x.edge), n(x.z), !!x.through, !!x.joined, ...sized(x, n), ...later(x)]).map((l) => {
     const { side, d, z, sink } = l[0]!;
@@ -158,7 +158,7 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
   const sized = (x: PlateSlot, m: Num): unknown[] => [m(x.len), m(x.depth), m(x.z), x.open, mixText([slotWide(x.wide, x.shape, m)])];
   const later = (x: PlateSlot): unknown[] => {
     const now = cut.get(x);
-    return typeof now === 'object' ? sized(now, by!.n) : [now];
+    return typeof now === 'object' ? [...sized(now, by!.n), !!now.through] : [now];
   };
   return alike(slots, (x) => [x.side, n(x.edge), !!x.through, x.round, x.tip, !!x.joined, ...sized(x, n), ...later(x)]).map((l) => {
     const said = tied(l[0]!, say(l));
@@ -172,7 +172,7 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
       return [
         ...(own.open ? (mixText(slotFrom(was, m(was.len))) === mixText(slotFrom(own, long)) ? [] : [slotFrom(own, long)]) : long === m(was.len) ? [] : [mix`홈 길이 ${long}`]),
         ...(mixText([wide(was)]) === mixText([wide(own)]) ? [] : [mix`폭 ${wide(own)}`]),
-        ...(m(was.depth) === m(own.depth) ? [] : [mix`깊이 ${deep(own)}`]),
+        ...(mixText([deep(was)]) === mixText([deep(own)]) ? [] : [mix`깊이 ${deep(own)}`]),
         ...(m(was.z) === m(own.z) ? [] : [mix`앞면에서 홈까지 ${m(own.z)}`]),
         ...(own.open || ats(l) === ats(now) ? [] : [own.side < 2
           ? mix`아래 끝에서 홈까지 ${ats(now)}`
