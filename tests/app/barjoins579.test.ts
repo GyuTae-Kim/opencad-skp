@@ -133,7 +133,7 @@ describe('579차: 두 판의 각재 견주기', () => {
     return r.items.map((x) => { const s = versusSay(r, { rows: r.now }, x, MM); return [x.what, mixText(s.size ?? []), ...[...s.diffs, ...s.works, ...s.notes].map(mixText)].join(' | '); });
   };
   const S: V = [700, 40, 40];
-  const H = (on: 'z+' | 'y+' | 'y-', x: number, y = 20): Drill => ({ on, at: [x, y], r: 5, depth: 25 });
+  const H = (on: 'z+' | 'z-' | 'y+' | 'y-', x: number, y = 20): Drill => ({ on, at: [x, y], r: 5, depth: 25 });
   const one = (e: Ents, m = I): Model => scene([['다리', e, T(m)]]);
   const R1 = turn(X, minus(Z), Y), R2 = turn(minus(X), minus(Y), Z);
   /** 구멍 하나: 그 면에서 본 자리 */
@@ -159,6 +159,28 @@ describe('579차: 두 판의 각재 견주기', () => {
     const tenon = (l: number): Ents => carved(S, [[0, 0, 0, l, 40, 10], [0, 0, 30, l, 40, 40]]);
     const said = (l: number): string => `왼쪽 끝면 장부: 폭 40, 두께 20, 길이 ${l}, 앞쪽 면에서 장부까지 10, 아래쪽 면에서 장부까지 0 mm`;
     expect(await versus(one(tenon(30)), one(tenon(35)))).toEqual([`cut | 700 × 40 × 40 mm | 없어진 것: ${said(30)} | 더해진 것: ${said(35)} | 이름과 자리로 짝을 지음`]);
+  });
+  it('뚫린 구멍은 어느 쪽이 앞으로 놓여도 그대로다', async () => {
+    // 뚫린 구멍 둘(앞뒤 · 위아래)은 두고 막힌 구멍 하나를 반대쪽 면에 더한다: 막힌 구멍이 난 면이 앞이 되어 앞뒤가 뒤바뀐다
+    const R3 = turn(X, minus(Y), minus(Z));
+    const holes = (...more: Drill[]): Ents => drilled(S, [{ on: 'z+', at: [100, 12], r: 5 }, { on: 'y+', at: [200, 15], r: 4 }, ...more]);
+    for (const m of [I, R1, R2, R3]) {
+      expect(await versus(one(holes()), one(holes(), m))).toEqual([same]);
+      const [x] = await versus(one(holes()), one(holes(H('z-', 300, 25)), m));
+      expect(x).toMatch(/^drill \| 700 × 40 × 40 mm \| 더해진 것: \S+ 면 구멍 1개: 지름 10, 깊이 25, [^|]+ \| 더 뚫기만 하면 됨 \| /);
+    }
+  });
+  it('원으로 적혀 있지 않은 작은 구멍의 자리와 크기도 본다(각재와 판)', async () => {
+    const plain = (x: number, y: number, r = 4): Drill => ({ on: 'z+', at: [x, y], r, depth: 10, plain: true });
+    for (const size of [S, [600, 300, 18] as V]) {
+      const [L, W] = size;
+      const pair = (d: Drill): string[] => rows(made(scene([['가', drilled(size, [plain(100, 12)]), T(I)], ['나', drilled(size, [d]), T(I, 0, 0, 500)]]))).map((t) => `${t.split(' ')[0]} ${t.match(/\d번과 거울 모양/)?.[0] ?? ''}`);
+      // 반 바퀴 돌리면 포개지는 자리 · 거울 자리 · 지름이 0.8 mm 큰 것
+      expect(pair(plain(L - 100, W - 12))).toEqual(['2× ']);
+      expect(pair(plain(L - 100, 12))).toEqual(['1× 2번과 거울 모양', '1× 1번과 거울 모양']);
+      expect(pair(plain(100, 12, 4.4))).toEqual(['1× ', '1× ']);
+      expect((await versus(one(drilled(size, [plain(100, 12)])), one(drilled(size, [plain(160, 12)]))))[0]).toMatch(/^drill /);
+    }
   });
   it('면을 자르지 않고 겹친 구멍도 자른 것과 같은 부품이다', async () => {
     const uncut = holed(S, [{ on: 'z+', ring: circle(600, 20, 5), depth: 28, soft: true }, { on: 'y+', ring: circle(640, 20, 5), depth: 28, soft: true }]);

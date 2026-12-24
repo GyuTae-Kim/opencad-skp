@@ -1382,11 +1382,36 @@ export function middle(r: Ring): P2 {
   });
   return l ? [x / l, y / l] : p[0]!;
 }
-/** 고리에서 견줄 자리: 모퉁이, 원(가운데와 반지름), 호(가운뎃점). 곧은 줄에서 none보다 덜 벗어난 점은 뺀다 */
+/** 꺾은선 고리를 같은 넓이의 타원으로 볼 때의 가운데와, 긴 반지름의 두 끝, 두 반지름 */
+function ovalOf(p: readonly P2[]): { c: P2; ends: [P2, P2]; long: number; short: number } {
+  const o = p[0]!;
+  let [s, x, y, xx, yy, xy] = [0, 0, 0, 0, 0, 0];
+  p.forEach((q, i) => {
+    const r = p[(i + 1) % p.length]!;
+    const [a, b, c, d] = [q[0] - o[0], q[1] - o[1], r[0] - o[0], r[1] - o[1]];
+    const w = a * d - c * b;
+    s += w / 2;
+    x += (w * (a + c)) / 6;
+    y += (w * (b + d)) / 6;
+    xx += (w * (a * a + a * c + c * c)) / 12;
+    yy += (w * (b * b + b * d + d * d)) / 12;
+    xy += (w * (2 * a * b + a * d + c * b + 2 * c * d)) / 24;
+  });
+  const [cx, cy] = [x / s, y / s];
+  const [u, v, t] = [xx / s - cx * cx, yy / s - cy * cy, xy / s - cx * cy];
+  const [mid, half] = [(u + v) / 2, Math.hypot((u - v) / 2, t)];
+  const [long, short] = [2 * Math.sqrt(mid + half), 2 * Math.sqrt(Math.max(0, mid - half))];
+  const turn = Math.atan2(2 * t, u - v) / 2;
+  const [dx, dy] = [long * Math.cos(turn), long * Math.sin(turn)];
+  const c: P2 = [o[0] + cx, o[1] + cy];
+  return { c, ends: [[c[0] + dx, c[1] + dy], [c[0] - dx, c[1] - dy]], long, short };
+}
+/** 고리에서 견줄 자리: 모퉁이, 원(가운데와 반지름), 호(가운뎃점). 곧은 줄에서 none보다 덜 벗어난 점은 뺀다. 꼭짓점이 모두 약하면(원처럼 그린 작은 다각형) 가운데와 크기, 길쭉하면 긴 쪽의 두 끝도 */
 export function marksOf(list: readonly Ring[], z: number, up: -1 | 0 | 1, none: number, weak: number): Mark[] {
   const out: Mark[] = [];
   for (const { parts, layer } of list) {
     const kind = up ? 'floor' : layer;
+    const first = out.length;
     parts.forEach(({ a, b, round: k }, i) => {
       if (k && Math.abs(k.sweep) > 2 * Math.PI - 1e-6) return void out.push({ p: k.c, z, kind: `${kind} circle`, size: k.r, up, weak: false });
       const before = parts[(i + parts.length - 1) % parts.length]!;
@@ -1396,6 +1421,12 @@ export function marksOf(list: readonly Ring[], z: number, up: -1 | 0 | 1, none: 
       const t = Math.atan2(a[1] - k.c[1], a[0] - k.c[0]) + k.sweep / 2;
       out.push({ p: [k.c[0] + k.r * Math.cos(t), k.c[1] + k.r * Math.sin(t)], z, kind: `${kind} arc`, size: 0, up, weak: false });
     });
+    // 579차: 약한 점은 없어도 맞는 것으로 치므로, 그것뿐이면 다른 자리에 있거나 크기가 달라도 같아 보인다
+    if (parts.length < 3 || out.slice(first).some((m) => !m.weak)) continue;
+    const { c, ends, long, short } = ovalOf(parts.map((x) => x.a));
+    if (!Number.isFinite(long)) continue;
+    out.push({ p: c, z, kind: `${kind} whole`, size: Math.sqrt(long * short), up, weak: false });
+    if (long - short > none) for (const p of ends) out.push({ p, z, kind: `${kind} long`, size: 0, up, weak: long - short <= weak });
   }
   return out;
 }

@@ -22,6 +22,8 @@ import { cornerOf, shapeOf } from './slots';
 type Face = PlateBarWork['face'];
 /** 나란하다고 볼 기울기 */
 const FLAT = 2e-3;
+/** 뚫린 것의 두 끝이 똑같이 들어갔다고 볼 차이(mm) */
+const SAME_MM = 0.15;
 /** 윤곽이 바깥 네모에서 벗어난 데 하나 */
 interface Notch {
   /** 위쪽·아래쪽 면을 가로지른 홈(두 끝이 막힘), 왼쪽 끝·오른쪽 끝의 턱 */
@@ -32,6 +34,19 @@ interface Notch {
   deep: number;
 }
 
+/**
+ * 뚫린 것은 마주 보는 두 면 어느 쪽에서 적어도 같은 것이라 적는 면을 하나로 정한다: 바깥에서 덜 들어간 쪽, 같으면 앞쪽 면 · 위쪽 면 · 왼쪽 끝.
+ * 한쪽에만 있는 접시 자리나 네모나지 않은 단면은 그 면 그대로 둔다. size: mm
+ */
+function settled(w: PlateBarWork, [L, W, T]: readonly number[]): PlateBarWork {
+  const { face, through, sunk = 0, depth = 0, sink, shape, ...rest } = w;
+  if (!through || face > 5 || sink || shape) return w;
+  const far = (face < 2 ? L! : face < 4 ? W! : T!) - depth - sunk;
+  const [even, less] = [Math.abs(far - sunk) <= SAME_MM, far < sunk];
+  if (even ? face % 2 === 0 : !less) return w;
+  const own = even ? sunk : far;
+  return { ...rest, face: (face % 2 ? face - 1 : face + 1) as Face, depth, through, ...(own > SAME_MM ? { sunk: Number(own.toFixed(3)) } : {}) };
+}
 /** 각재 하나의 가공들: 앞면부터 면의 차례로 */
 export function barWorks(p: Plate, mm: number): PlateBarWork[] {
   const n = (v: number): number => Number((v * mm).toFixed(3));
@@ -190,6 +205,7 @@ export function barWorks(p: Plate, mm: number): PlateBarWork[] {
   const kinds: PlateBarWork['kind'][] = ['tenon', 'miter', 'hole', 'sink', 'slot', 'groove', 'odd', 'shape'];
   return out
     .filter((w) => !used.has(w))
+    .map((w) => settled(w, p.size.map((v) => v * mm)))
     .sort((a, b) => (a.kind === 'shape' ? 1 : 0) - (b.kind === 'shape' ? 1 : 0) || rank[a.face] - rank[b.face] || kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || (a.d ?? 0) - (b.d ?? 0) || (a.len ?? 0) - (b.len ?? 0) || a.at[1] - b.at[1] || a.at[0] - b.at[0]);
 }
 /**
@@ -197,7 +213,7 @@ export function barWorks(p: Plate, mm: number): PlateBarWork[] {
  */
 export function spun(works: readonly PlateBarWork[], [L, W, T]: readonly number[], ends: boolean, flip: boolean): PlateBarWork[] {
   const round = (v: number): number => Number(v.toFixed(3));
-  return works.map((w) => {
+  return works.map((w): PlateBarWork => {
     const { at: [a, b], len = 0, wide = 0, thick = 0, kind, face, open, tipped } = w;
     // 네모난 홈과 장부는 가까운 옆까지의 자리라, 뒤집으면 제 크기만큼 더 뺀다
     const [slot, tenon, end] = [kind === 'slot', kind === 'tenon', face < 2];
@@ -209,14 +225,14 @@ export function spun(works: readonly PlateBarWork[], [L, W, T]: readonly number[
     const second = face > 3 && face < 6 ? ends !== flip : flip;
     const seen = (f: 2 | 3 | 4 | 5): 2 | 3 | 4 | 5 => (f < 4 ? (ends !== flip ? ((5 - f) as 2 | 3) : f) : flip ? ((9 - f) as 4 | 5) : f);
     const swap = (x: 1 | 2 | 3): 1 | 2 | 3 => (first && x < 3 ? ((3 - x) as 1 | 2) : x);
-    return {
+    return settled({
       ...w,
       face: end ? (ends ? ((1 - face) as 0 | 1) : face) : face < 6 ? seen(face as 2 | 3 | 4 | 5) : face,
       ...(w.short ? { short: seen(w.short) } : {}),
       at: kind === 'miter' || kind === 'shape' ? w.at : [round(first ? along - own - a : a), round(second ? across - thin - b : b)],
       ...(open ? { open: swap(open) } : {}),
       ...(tipped ? { tipped: swap(tipped) as 1 | 2 } : {}),
-    };
+    }, [L!, W!, T!]);
   });
 }
 /** 라디안 → 도(소수 한 자리) */
