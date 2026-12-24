@@ -278,6 +278,8 @@ export interface PlateRow {
   bar?: true;
   /** 579차: 각재의 가공들(면마다의 자리와 크기, 끝의 장부와 자른 각) */
   works?: PlateBarWork[];
+  /** 581차: 비스듬히 자른 두 끝(convert/lengths.ts가 원재에서 맞대어 놓는 데 쓴다) */
+  miters?: PlateMiters;
   /** 579차: 첫째 부품이 모형에 놓인 자리에서의 여섯 면의 가운데(PlateBarWork.face의 차례, 장면 좌표 세 수씩) */
   frame?: number[];
   /** 부품들의 이름(많은 차례로 한 번씩) */
@@ -354,6 +356,14 @@ export interface PlateBarWork {
   angle?: number;
   /** 비스듬히 자른 끝에서 짧은 쪽의 면. 앞면이나 뒷면이면 두께 쪽으로 기운 것이라 윤곽에 없다 */
   short?: 2 | 3 | 4 | 5;
+}
+/**
+ * 581차: 각재의 비스듬히 자른 두 끝(왼쪽 · 오른쪽, 곧은 끝은 빈 목록). short: 짧은 쪽의 면, by: 그쪽이 긴 쪽보다 얼마나 짧은가(mm). 한 끝이 두 쪽으로 기울었으면 둘이다
+ * fixed: 원재에서 뒤집거나 돌려 놓아도 되는지 모르는 까닭 — sides: 네 옆면의 재질이 다르다, run: 두 끝까지 이어지는 홈이나 길이를 따라 깎은 모서리, 읽지 못한 데가 있다(자르기 전에 낸 것일 수 있다), both: 한 끝이 두 쪽으로 기울었다
+ */
+export interface PlateMiters {
+  ends: [left: { short: 2 | 3 | 4 | 5; by: number }[], right: { short: 2 | 3 | 4 | 5; by: number }[]];
+  fixed?: 'sides' | 'run' | 'both';
 }
 /** 571차: 모형에 놓인 판 하나: 몇째 줄의 몇째 것(0부터, 줄의 nodes 다음에 bits의 차례) */
 export type PlatePiece = [row: number, nth: number];
@@ -492,12 +502,12 @@ export interface PlateWorkDiff {
 }
 /**
  * 580차: 크기가 바뀐 부품에서 가까운 끝에서의 거리가 달라진 구멍·홈(mm). axis: 지금 판의 길이·폭·두께, end: 잰 끝(0 = 왼쪽·아래·앞, 1 = 오른쪽·위·뒤), was·now: 그 끝에서의 거리(둥근 것은 가운데, 그 밖은 가까운 벽까지)
- * how — far: 맞은편 끝에서의 거리는 그대로(크기만 바꾸고 옮기지 않은 것), mid: 가운데에서의 거리는 그대로, part: 비율대로, none: 어느 것도 아님, stop: 그 끝까지 이어지던 것이 멈춤, deep: 깊이가 달라짐(was·now는 깊이), off: 두 끝의 사이에 있어 어느 끝의 것도 아니지만 정가운데에서 벗어났거나 정가운데로 옴(was·now는 가운데에서의 거리)
+ * how — far: 맞은편 끝에서의 거리는 그대로(크기만 바꾸고 옮기지 않은 것), mid: 가운데에서의 거리는 그대로, part: 비율대로, none: 어느 것도 아님, stop: 그 끝까지 이어지던 것이 멈춤, deep: 깊이가 달라짐(was·now는 깊이), off: 두 끝의 사이에 있어 어느 끝의 것도 아니지만 정가운데에서 벗어났거나 정가운데로 옴(was·now는 가운데에서의 거리), gap(581차): 정가운데에 대칭이던 둘의 간격이 달라짐(was·now는 간격, 선은 그 둘 사이)
  */
 export interface VersusShift {
   axis: 0 | 1 | 2;
   end: 0 | 1;
-  how: 'far' | 'mid' | 'part' | 'none' | 'stop' | 'deep' | 'off';
+  how: 'far' | 'mid' | 'part' | 'none' | 'stop' | 'deep' | 'off' | 'gap';
   was: number;
   now: number;
   /** 규격과 거리가 같은 것의 수. row·gap: 그 변을 따라 row개씩 같은 간격으로 늘어선 것(거리는 그 끝에 가장 가까운 것의 것) */

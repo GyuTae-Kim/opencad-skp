@@ -11,13 +11,14 @@
  * - 끝을 비스듬히 자른 것(연귀·가새)은 직각에서 벗어난 각으로. 윤곽에 보이는 것과 두께 쪽으로 기운 것을 저마다
  * - 그 밖의 윤곽(가늘어지는 다리, 둥글린 끝, 사선 따냄)은 수로 적지 않고 윤곽을 보라고 알린다
  */
-import type { PlateBarWork } from '../app/protocol';
+import type { PlateBarWork, PlateMiters } from '../app/protocol';
 import type { P2 } from './dxf';
 import { roundRing } from './mates';
 import { cornered } from './bores';
 import type { Trench } from './carves';
 import { gap, type Part, reachOf, type Ring } from './outline';
 import { edgesOf, middle, type Plate, shapeRow } from './plates';
+import { lengthOf } from './rims';
 import { cornerOf, shapeOf } from './slots';
 
 type Face = PlateBarWork['face'];
@@ -228,6 +229,36 @@ export function barWorks(p: Plate, mm: number, seen?: BarSeen): PlateBarWork[] {
     .filter((w) => !used.has(w))
     .map((w) => settled(w, p.size.map((v) => v * mm)))
     .sort((a, b) => (a.kind === 'shape' ? 1 : 0) - (b.kind === 'shape' ? 1 : 0) || rank[a.face] - rank[b.face] || kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || (a.d ?? 0) - (b.d ?? 0) || (a.len ?? 0) - (b.len ?? 0) || a.at[1] - b.at[1] || a.at[0] - b.at[0]);
+}
+/**
+ * 581차: 비스듬히 자른 두 끝과, 원재에서 뒤집거나 돌려 놓아도 되는지 모르는 까닭. 곧게만 잘랐으면 undefined
+ *
+ * - 뒤집어 놓으면 원재의 다른 면이 부재의 앞면이 된다. 네 옆면의 재질이 같으면 어느 면이 와도 같은 부재이고, 다르면 한쪽만 칠하거나 붙인 원재일 수 있다
+ * - 구멍과 멈춘 홈은 자른 뒤에 내므로 상관없다. 두 끝까지 이어지는 홈과 턱(액자 몰딩), 길이를 따라 깎은 모서리는 원재에 미리 내 둔 것일 수 있다
+ */
+export function barMiters(p: Plate, mm: number, works: readonly PlateBarWork[]): PlateMiters | undefined {
+  const cuts = works.filter((w) => w.kind === 'miter');
+  if (!cuts.length) return undefined;
+  const [L, W, T] = p.size;
+  const near = Math.max(4 * p.tol, 0.05 / mm);
+  const parts = edgesOf(p);
+  /** 폭을 끝에서 끝까지 가로지르는 토막(두 끝) */
+  const across = parts.map(({ a, b, round }) => !round && Math.abs(Math.abs(a[1] - b[1]) - W) <= near);
+  const lean = (end: number): number => parts.reduce((m, { a, b }, i) => (across[i] && a[1] > b[1] === !end ? Math.abs(a[0] - b[0]) : m), 0);
+  const ends = [0, 1].map((end) => cuts.filter((w) => w.face === end).map(({ short }) => ({ short: short!, by: Number((mm * (short! < 4 ? lean(end) : T * Math.tan(Math.abs(p.lean![end]!)))).toFixed(3)) }))) as PlateMiters['ends'];
+  const [from, to] = [0, 1].map((end) => (end ? L * mm : 0) + (end ? -1 : 1) * ends[end]!.reduce((m, x) => Math.max(m, x.by), 0)) as [number, number];
+  /** 두 끝까지 이어지나: 비스듬한 끝에서는 가장 짧은 데까지만 닿아도 */
+  const runs = (w: PlateBarWork): boolean => {
+    if (w.face < 2 || (w.kind !== 'slot' && w.kind !== 'groove' && w.kind !== 'odd')) return false;
+    const [at, len] = [w.kind === 'slot' ? w.at[0] : w.at[0] - w.len! / 2, w.len!];
+    return at <= from + 0.5 && at + len >= to - 0.5;
+  };
+  // 네 옆면의 재질: 끝의 면은 보지 않는다
+  const [front, back, side] = p.mats;
+  const paint = Number(front);
+  const alike = front === back && !front.includes(',') && (side === front || parts.every((x, i) => across[i] || !p.rims.some((r) => r.part === i && r.mat !== paint) && (!paint || p.rims.reduce((n, r) => n + (r.part === i ? Math.abs(r.to - r.from) : 0), 0) >= lengthOf(x) - near)));
+  const fixed = !alike ? 'sides' : works.some(runs) || p.nicked || p.side || p.tilt || p.cavity ? 'run' : ends.some((l) => l.length > 1) ? 'both' : undefined;
+  return { ends, ...(fixed ? { fixed } : {}) };
 }
 /**
  * 두 판 견주기(versus.ts)용: 각재를 상자째 돌려 놓았을 때의 가공들. ends: 두 끝을 바꿔(앞면은 그대로), flip: 길이를 축으로 앞뒤를 뒤집어(두 끝은 그대로). size: mm

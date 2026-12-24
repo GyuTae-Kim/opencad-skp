@@ -54,7 +54,7 @@ const SITES: [key: string, field: string, file: string, snippet: string, value: 
   ['nest-size', '재단 배치 · 원판 길이·폭·톱날 폭·가장자리 여유', 'src/app/nestview.ts', "autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go'", '길이(단위를 붙여 칠 수 있고 분수도 됨)', '지킴'],
   ['nest-turn', '재단 배치 · 90° 돌려도 됨', 'src/app/nestview.ts', "const turn = h('input', { type: 'checkbox' });", '켬/끔', '자판 없음'],
   // 574차
-  ['bar-size', '각재 자르기 · 원재 길이·톱날 폭', 'src/app/barview.ts', "'data-bar': f, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go'", '길이(단위를 붙여 칠 수 있고 분수도 됨)', '지킴'],
+  ['bar-size', '각재 자르기 · 원재 길이·톱날 폭·가진 토막의 길이와 개수', 'src/app/barview.ts', "'data-bar': id, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go'", '길이(단위를 붙여 칠 수 있고 분수도 됨)', '지킴'],
   ['recut-check', '다시 자를 부품만 앉히기 · 고를 갈래', 'src/app/recut.ts', "h('input', { type: 'checkbox', 'data-recut': kind });", '켬/끔', '자판 없음'],
   ['edge-check', '옆면 재질과 엣지 · 엣지로 셀 재질', 'src/app/edgeview.ts', "h('input', { type: 'checkbox', 'data-edge': i });", '켬/끔', '자판 없음'],
   // 575차

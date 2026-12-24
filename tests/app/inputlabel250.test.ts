@@ -110,7 +110,7 @@ const FIELD: Record<number, Row> = {
   // 578차: 다시 자를 부품만 앉히기 — label이 갈래의 이름과 개수, 칸을 감싼다
   39: { what: '다시 자를 부품만 앉히기의 갈래 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('input', \{ type: 'checkbox', 'data-recut': kind \}\);$/ },
   // 579차: 각재 자르기
-  40: { what: '각재 자르기의 원재 길이·톱날 폭', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름 끝의 단위(mm·in)와 칸 안 처음 값', code: /^\s*const input = h\('input', \{ type: 'text', class: 'nest-input', 'data-bar': f, / },
+  40: { what: '각재 자르기의 원재 길이·톱날 폭, 가진 토막의 길이·개수(581차)', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름 끝의 단위(mm·in)와 칸 안 처음 값', code: /^\s*const input = h\('input', \{ type: 'text', class: 'nest-input', 'data-bar': id, / },
   // 571차: 이름표 인쇄
   35: { what: '이름표 인쇄 비울 칸·칸 수·너비·높이·사이', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름 끝의 단위(mm·in)와 칸 안 처음 값', code: /^\s*const input = h\('input', \{ type: 'text', class: 'nest-input', 'data-label': f, / },
   36: { what: '이름표 인쇄 종이', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const paper = h\('select', \{ class: 'nest-input', 'data-label': 'paper' \}, / },
