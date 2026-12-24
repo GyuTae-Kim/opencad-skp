@@ -299,12 +299,14 @@ export const rimsShown = (r: Pick<PlateRow, 'rims' | 'mats'>, edging: ReadonlySe
 export function rimTexts(r: Pick<PlateRow, 'rims' | 'mats'>, edging: ReadonlySet<string>, n: Num, unit: string): Mixed[] {
   return rimsShown(r, edging).map((x) => (edging.has(x.mat) ? mix`엣지 ${nameText(x.mat)}: ${put([put(rimSaid(x, n)), ` ${unit}`])}` : mix`옆면 재질 ${nameText(x.mat)}: ${put([put(rimSaid(x, n)), ` ${unit}`])}`));
 }
-const seatsOf = (l: readonly PlateRim[]): Set<string> => new Set(l.flatMap((r) => r.spans.map((s) => `${r.mat}|${s.side}`)));
+export const seatsOf = (l: readonly PlateRim[]): Set<string> => new Set(l.flatMap((r) => r.spans.map((s) => `${r.mat}|${s.side}`)));
 /**
  * 크기가 달라 포개지 못한 두 판: 어느 쪽을 왼쪽·위쪽으로 놓았는지는 저마다라, 앞 판을 뒤집거나 돌려 지금 판과 변이 가장 많이 맞는 쪽으로 읽는다.
  * 긴 쪽이 바뀌었을 수 있는 짝(정사각이거나 앞 판의 길이가 지금 폭으로 남은 것)은 90° 돌린 쪽도 본다
  */
-function facing(a: PlateRow, b: PlateRow): PlateRim[] {
+const facing = (a: PlateRow, b: PlateRow): PlateRim[] => facings(a, b)[0]!;
+/** 볼 수 있는 쪽 모두. 많이 맞는 것부터 */
+export function facings(a: PlateRow, b: PlateRow): PlateRim[][] {
   const [was, has] = [a.rims ?? [], seatsOf(b.rims ?? [])];
   const near = (x: number, y: number): boolean => Math.abs(x - y) < 0.15;
   const cross = [a, b].some((r) => near(r.size[0], r.size[1])) || near(a.size[0], b.size[1]) || near(a.size[1], b.size[0]);
@@ -314,8 +316,8 @@ function facing(a: PlateRow, b: PlateRow): PlateRim[] {
     return (s < 2 ? (k & 1 ? 1 - s : s) : k & 2 ? 5 - s : s) as PlateRimSpan['side'];
   };
   const fit = (k: number): number => was.reduce((v, r) => v + r.spans.filter((s) => has.has(`${r.mat}|${turn(s, k)}`)).length, 0);
-  const best = (cross ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3]).reduce((m, k) => (fit(k) > fit(m) ? k : m), 0);
-  return was.map((r) => ({ ...r, spans: r.spans.map((s) => ({ ...s, side: turn(s, best) })) }));
+  const all = (cross ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3]).map((k) => ({ k, fit: fit(k) })).sort((x, y) => y.fit - x.fit);
+  return all.map(({ k }) => was.map((r) => ({ ...r, spans: r.spans.map((s) => ({ ...s, side: turn(s, k) })) })));
 }
 /** 574차: 크기만 다른 두 판에서 칠한 변이 다른가(길이는 크기를 따라 달라지므로 보지 않는다) */
 export function rimsMoved(a: PlateRow, b: PlateRow): boolean {

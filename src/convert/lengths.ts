@@ -8,7 +8,7 @@
  * - 원재보다 긴 부재는 따로 돌려준다. 부재나 원재가 많아도 자르지 않는다: 같은 배치는 한 번에 여러 개로 묶는다
  */
 import type { PlateRow } from '../app/protocol';
-import { type BarCut, kindsOf, laid, type Scrap, SLACK, sawPlan, STEPS, strungOf } from './sawing';
+import { type BarCut, kindsOf, laid, plansOf, type Scrap, SLACK, STEPS } from './sawing';
 
 /** 같은 단면으로 볼 차이(mm) */
 const SAME = 0.1;
@@ -175,12 +175,11 @@ function oneLot(rows: Rows, g: BarGroup, stock: number, kerf: number, count: (ro
 function sawn(rows: Rows, { size, mats, rows: list }: BarGroup, from: readonly number[], kerf: number, count: (row: number) => number, scraps: readonly Scrap[]): BarLot {
   const square = size[0] - size[1] <= SAME;
   const kinds = kindsOf(rows, list, count, kerf, square);
-  // 길이가 하나면 전의 차례 그대로다
-  const strung = from.length > 1 ? strungOf(kinds, scraps.reduce((m, x) => Math.max(m, x.long), from[from.length - 1]!) + SLACK) : null;
-  const { fills, over, sure, all } = sawPlan(kinds, from, scraps, strung);
+  const { fills, over, sure, all, order } = plansOf(kinds, from, scraps, () => kindsOf(rows, list, count, kerf, square, true));
   const rest = scraps.map((s) => ({ ...s }));
   const stocks = fills.map(({ stock: long, scrap, take, times }): BarStock => {
-    const { cuts, need, tail } = laid(take.flatMap((n, i) => Array.from({ length: n }, () => kinds[i]!)), square, strung);
+    const list = take.flatMap((n, i) => Array.from({ length: n }, () => kinds[i]!));
+    const { cuts, need, tail } = laid(list, square, order(list));
     if (scrap) {
       // 같은 길이를 두 줄에 적었을 수도 있다
       let n = times;

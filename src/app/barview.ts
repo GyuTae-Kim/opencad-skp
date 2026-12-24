@@ -10,7 +10,7 @@
  */
 import { type BarGroup, barGroups, type BarLot, barLots, type BarStock, lengthsOf } from '../convert/lengths';
 import { OFFCUT } from '../convert/nest';
-import type { BarCut, Lean, Scrap } from '../convert/sawing';
+import { type BarCut, inLine, type Lean, type Scrap } from '../convert/sawing';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { printPages } from './exporter';
@@ -483,8 +483,7 @@ export class BarView {
     } else if (made.asked) out.append(...this.notes(made).map((s) => hint(s)));
     const over = lots.flatMap((lot) => lot.over);
     if (over.length) out.append(...this.overs(made));
-    const fixed = this.fixes(made);
-    if (fixed) out.append(h('h4', { class: 'nest-head' }, '맞대지 않고 가장 긴 데의 길이로 센 각재'), fixed);
+    for (const [title, list] of this.fixes(made)) out.append(h('h4', { class: 'nest-head' }, title), list);
     if (!all.length) return out;
     const ul = h('ul', { class: 'nest-sheets bar-stocks' });
     const add = (k: number): HTMLElement => {
@@ -566,9 +565,14 @@ export class BarView {
     const over = lots.flatMap((lot) => lot.over);
     return [h('h4', { class: 'nest-head' }, `원재보다 긴 각재 ${fmtCount(over.reduce((s, x) => s + x.n, 0))}개`), hint('더 긴 원재를 쓰거나 이어 붙여야 합니다.'), h('ul', { class: 'nest-left', 'data-i18n-skip': '' }, ...over.map(({ row, n: k }) => h('li', {}, ...mixNodes(joinMixed([this.part(rows, row, k), [`길이 ${this.len(rows[row]!.size[0])} ${plainUnit(this.d.units).name}`]])))))];
   }
-  private fixes({ lots, rows }: NonNullable<BarView['lots']>): HTMLElement | null {
-    const list = [...new Set(lots.flatMap((x) => x.stocks.flatMap((s) => s.cuts.map((c) => c.row))))].filter((row) => rows[row]!.miters?.fixed).sort((a, b) => a - b);
-    return list.length ? h('ul', { class: 'nest-left bar-fixed', 'data-i18n-skip': '' }, ...list.map((row) => h('li', {}, ...mixNodes(joinMixed([[put(mix`${row + 1}. ${title(rows[row]!)}`)], [FIXED[rows[row]!.miters!.fixed!]]]))))) : null;
+  /** 뒤집거나 돌려 놓지 않은 각재: 맞대지 않은 것과, 같은 부재끼리는 놓인 그대로 맞댄 것(583차) */
+  private fixes({ lots, rows }: NonNullable<BarView['lots']>): (readonly [title: string, list: HTMLElement])[] {
+    const stocks = lots.flatMap((x) => x.stocks);
+    const list = [...new Set(stocks.flatMap((s) => s.cuts.map((c) => c.row)))].filter((row) => rows[row]!.miters?.fixed).sort((a, b) => a - b);
+    const met = new Set(stocks.flatMap(({ order = [] }) => order.flatMap(({ row }, i) => (i && order[i - 1]!.row === row && inLine(rows[row]!.miters!) ? [row] : []))));
+    return ([['맞대지 않고 가장 긴 데의 길이로 센 각재', list.filter((row) => !met.has(row))], ['뒤집지 않고 같은 부재끼리만 맞댄 각재', list.filter((row) => met.has(row))]] as const).flatMap(([title0, l]) =>
+      l.length ? [[title0, h('ul', { class: 'nest-left bar-fixed', 'data-i18n-skip': '' }, ...l.map((row) => h('li', {}, ...mixNodes(joinMixed([[put(mix`${row + 1}. ${title(rows[row]!)}`)], [FIXED[rows[row]!.miters!.fixed!]]])))))] as const] : [],
+    );
   }
   private stockName({ lot, stock: x, from, to }: ReturnType<typeof numbered>[number]): Mixed {
     const s = seen(lot, x);
@@ -618,7 +622,6 @@ export class BarView {
     const { lots, from, own, kerf } = made;
     const unit = plainUnit(this.d.units).name;
     const said = (s: string): HTMLElement => h('p', {}, uiText(s));
-    const fixed = this.fixes(made);
     const over = lots.some((x) => x.over.length) ? this.overs(made) : [];
     for (const el of over.slice(0, 2)) el.replaceChildren(uiText(el.textContent!));
     return h(
@@ -630,7 +633,7 @@ export class BarView {
       this.sums(made),
       ...this.notes(made).map(said),
       ...over,
-      ...(fixed ? [h('h4', {}, uiText('맞대지 않고 가장 긴 데의 길이로 센 각재')), fixed] : []),
+      ...this.fixes(made).flatMap(([title, list]) => [h('h4', {}, uiText(title)), list]),
       h(
         'ul',
         { class: 'nest-sheets' },

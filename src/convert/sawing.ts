@@ -4,6 +4,7 @@
  * 맞대기: 톱질 한 번이 왼쪽 부재의 오른쪽 끝과 오른쪽 부재의 왼쪽 끝이 되려면 두 면이 나란해야 한다. 곧 같은 축으로, 짧은 쪽이 서로 반대인 두 끝이다
  * - 부재는 거울에 비출 수 없고 돌릴 수만 있다. 네모 단면은 180°씩 넷, 정사각 단면은 90°씩 여덟 자세다. 어느 쪽이든 같은 축으로 기운 두 끝은 돌려서 늘 나란하게 놓을 수 있다
  * - 원재를 돌려 놓는 것이므로 어느 면이 앞에 와도 되는 부재만 돌린다(bars.ts의 fixed가 아닌 것). 나머지는 맞대지 않고 가장 긴 데의 길이로 센다
+ *   583차: 다만 두 끝이 놓인 그대로 나란한 것(가새)은 같은 줄의 부재끼리 돌리지 않고 이어 맞댄다. 같은 줄의 부재는 모두 돌려서 포개지는 같은 모양이라 같은 쪽으로 놓을 수 있다. 다른 줄의 것과는 원재의 어느 면끼리 맞는지 몰라 맞대지 않는다
  * - 길이로 재면 톱날은 기운 만큼 두껍다: 폭 k, 긴 쪽과 짧은 쪽의 차 by, 단면의 변 s이면 k·√(1 + (by/s)²)이다(45°에서 1.41배)
  * - 이웃한 두 부재의 가장 긴 데 사이의 거리 = 두 톱날 가운데 두꺼운 것 − 겹쳐 들어간 길이. 나란하면 by만큼, 각이 다르면 작은 쪽의 by만큼 겹치고(두 번 자르고 쐐기가 떨어진다), 그 밖은 0이다
  *
@@ -15,9 +16,11 @@
  * - 582차: 새 원재의 길이가 여럿이면 원재에 들지 않는 것이 적은 것 → 사는 길이의 합이 짧은 것 → 새 원재가 적은 것 → 새 원재에서 쓰는 길이가 짧은 것 → 가장 길게 남는 것이 긴 것 → 토막은 위와 같게. 값은 모르므로 길이의 합을 앞에 둔다
  *   부재를 나눈 것이 정해지면 원재마다 드는 것 가운데 가장 짧은 길이를 산다. 길이마다 그 길이부터 채운 것과 버리는 몫이 적은 길이를 골라 가며 채운 것을 견주고, 부재가 많으면 헐거운 원재 둘셋을 풀어 모든 배치로 다시 놓는다(mended)
  *   sure는 사는 길이의 합을 더 줄일 수 없다는 뜻이다: 길이들을 몇 개씩 더한 합 가운데 부재가 모두 들 만한 가장 짧은 것(cover)과 같거나, 모든 배치를 보았다
+ * - 583차: 길이가 하나인 묶음도 모든 차례를 본 표(strungOf)로 다시 놓아 본다(plansOf). 원재가 줄거나 쓰는 길이가 줄 때만 그 배치와 차례를 쓰고, 아니면 전의 것 그대로다. 표가 너무 크면 셈할 때 지은 줄로 놓아, 놓은 것이 센 길이보다 길어지지 않게 한다
+ *   모든 배치를 보았다는 말(sure · all)은 표로 본 것이어야 참이다: chain으로만 보면 실제로는 드는 짝을 들지 않는다고 볼 수 있다. 부재가 FEW 이하면 표는 늘 TABLE 안이다(많아야 2^12칸 × 24²)
  * - 일의 양: 원재 하나를 채우는 데 STEPS와 WORK까지, 묶음 하나에서 모두 TOTAL까지(그 뒤는 긴 것부터 넣은 짝만). 한 줄로 잇는 셈은 한 원재에 든 부재 수의 제곱이고, 기운 갈래마다의 수가 같으면 다시 셈하지 않는다
  */
-import type { PlateRow } from '../app/protocol';
+import type { PlateMiters, PlateRow } from '../app/protocol';
 
 /** 원재에 들어간다고 볼 차이(mm) */
 export const SLACK = 0.02;
@@ -57,7 +60,7 @@ interface End {
   lean: Lean[];
   /** 길이로 잰 톱날 */
   kerf: number;
-  /** 맞댈 수 있는 축과 겹칠 길이. 곧거나 돌리지 못하면 축이 없다 */
+  /** 맞댈 수 있는 축(0 · 1)과 겹칠 길이. 곧거나 돌리지 못하면 -1. 돌리지 않아도 두 끝이 나란하면 그 줄만의 축(2부터) */
   axis: number;
   by: number;
 }
@@ -84,8 +87,10 @@ export interface Scrap {
 }
 
 const quarter = (to: number, by: number): Lean['to'] => ((((to + by) % 4) + 4) % 4) as Lean['to'];
-/** 줄마다의 갈래. square: 정사각 단면(90°로도 돌릴 수 있다) */
-export function kindsOf(rows: readonly Pick<PlateRow, 'size' | 'miters'>[], list: readonly number[], count: (row: number) => number, kerf: number, square: boolean): Kind[] {
+/** 583차: 돌리지 못하지만, 같은 부재를 놓인 그대로 이으면 두 끝이 나란한가(짧은 쪽이 서로 반대: 위와 아래, 앞과 뒤) */
+export const inLine = ({ ends: [a, b], fixed }: PlateMiters): boolean => !!fixed && a.length === 1 && b.length === 1 && (a[0]!.short ^ 1) === b[0]!.short;
+/** 줄마다의 갈래. square: 정사각 단면(90°로도 돌릴 수 있다). plain: 돌리지 못하는 것은 하나도 맞대지 않는다 */
+export function kindsOf(rows: readonly Pick<PlateRow, 'size' | 'miters'>[], list: readonly number[], count: (row: number) => number, kerf: number, square: boolean, plain = false): Kind[] {
   const names = new Map<string, number>();
   return list
     .map((row): Kind => {
@@ -97,7 +102,8 @@ export function kindsOf(rows: readonly Pick<PlateRow, 'size' | 'miters'>[], list
         const lean = cuts.map(({ short, by }): Lean => ({ to: quarter([0, 2, 1, 3][short - 2]!, turn), by }));
         const rise = cuts.reduce((s, { short, by }) => s + (by / (short < 4 ? W : T)) ** 2, 0);
         const free = lean.length === 1 && !miters!.fixed;
-        return { lean, kerf: kerf * Math.sqrt(1 + rise), axis: free ? (square ? 0 : lean[0]!.to % 2) : -1, by: free ? lean[0]!.by : 0 };
+        const axis = free ? (square ? 0 : lean[0]!.to % 2) : !plain && miters && count(row) > 1 && inLine(miters) ? 2 + row : -1;
+        return { lean, kerf: kerf * Math.sqrt(1 + rise), axis, by: axis >= 0 ? lean[0]!.by : 0 };
       }) as Kind['ends'];
       const stiff = !!miters?.fixed && miters.fixed !== 'both';
       const [a, b] = ends;
@@ -112,8 +118,13 @@ export function kindsOf(rows: readonly Pick<PlateRow, 'size' | 'miters'>[], list
 /** 두 끝 사이의 거리(가장 긴 데끼리) */
 const gapOf = (a: End, b: End): number => Math.max(a.kerf, b.kerf) - (a.axis >= 0 && a.axis === b.axis ? Math.min(a.by, b.by) : 0);
 
-/** 부재들을 한 줄로: 놓는 차례와 두 끝을 바꿔 놓나, 사이의 거리의 합 */
-export function chain(list: readonly Kind[]): { order: { at: number; swap: boolean }[]; gaps: number } {
+/** 줄에 놓은 부재: 몇째 것을, 두 끝을 바꿔 놓나 */
+export interface Put {
+  at: number;
+  swap: boolean;
+}
+/** 부재들을 한 줄로: 놓는 차례와 사이의 거리의 합 */
+export function chain(list: readonly Kind[]): { order: Put[]; gaps: number } {
   const n = list.length;
   const mate = new Int32Array(2 * n).fill(-1);
   /** 이어 온 줄의 맞은편 끝 */
@@ -139,18 +150,18 @@ export function chain(list: readonly Kind[]): { order: { at: number; swap: boole
   const all = Array.from({ length: 2 * n }, (_, id) => id);
   /** 두 끝이 모두 그 축으로 기운 부재를 먼저 이어야 한쪽만 기운 것이 줄의 두 끝에 온다 */
   const both = (id: number): number => (end(id).axis === end(id ^ 1).axis ? end(id ^ 1).by : 0);
-  for (const axis of [0, 1]) join(all.filter((id) => end(id).axis === axis).sort((p, q) => end(q).by - end(p).by || both(q) - both(p) || p - q));
+  for (const axis of new Set([0, 1, ...list.map((k) => k.ends[0].axis)])) if (axis >= 0) join(all.filter((id) => end(id).axis === axis).sort((p, q) => end(q).by - end(p).by || both(q) - both(p) || p - q));
   join(all.filter((id) => mate[id]! < 0).sort((p, q) => end(q).kerf - end(p).kerf || p - q));
-  const order: { at: number; swap: boolean }[] = [];
+  const order: Put[] = [];
   // 남는 것이 곧은 토막이 되게 덜 기운 끝을 오른쪽에
   const free = all.filter((id) => mate[id]! < 0 && side[id] !== 2).sort((p, q) => end(q).kerf - end(p).kerf || p - q);
   for (let id = free[0] ?? -1; id >= 0 && order.length < n; id = mate[id ^ 1]!) order.push({ at: id >> 1, swap: !!(id & 1) });
   return n < 2 || n > SHORT ? { order, gaps } : settled(list, order);
 }
 /** 짝을 큰 것부터 지은 줄을 다듬는다: 한 도막을 떼어 바로나 뒤집어 다른 자리에 넣어 짧아지면 옮긴다. 도막은 셋까지라 한 번 훑는 일이 부재 수의 제곱이다 */
-function settled(list: readonly Kind[], order: { at: number; swap: boolean }[]): { order: { at: number; swap: boolean }[]; gaps: number } {
-  const ends = (x: { at: number; swap: boolean }): [End, End] => { const [a, b] = list[x.at]!.ends; return x.swap ? [b, a] : [a, b]; };
-  const between = (x: { at: number; swap: boolean } | undefined, y: { at: number; swap: boolean } | undefined): number => (x && y ? gapOf(ends(x)[1], ends(y)[0]) : 0);
+function settled(list: readonly Kind[], order: Put[]): { order: Put[]; gaps: number } {
+  const ends = (x: Put): [End, End] => { const [a, b] = list[x.at]!.ends; return x.swap ? [b, a] : [a, b]; };
+  const between = (x: Put | undefined, y: Put | undefined): number => (x && y ? gapOf(ends(x)[1], ends(y)[0]) : 0);
   for (let again = true; again; ) {
     again = false;
     for (let long = 1; long <= 3 && long < order.length; long++)
@@ -175,18 +186,20 @@ function settled(list: readonly Kind[], order: { at: number; swap: boolean }[]):
   if (!order.some((x) => list[x.at]!.stiff) && ends(order[0]!)[0].kerf < ends(order[order.length - 1]!)[1].kerf) order = order.map((x) => ({ at: x.at, swap: !x.swap })).reverse();
   return { order, gaps: order.reduce((s, x, i) => s + between(order[i - 1], x), 0) };
 }
+/** 갈래마다 첫 부재 */
+const modelsOf = (kinds: readonly Kind[]): Kind[] => Array.from({ length: kinds.reduce((m, k) => Math.max(m, k.cls + 1), 0) }, (_, c) => kinds.find((k) => k.cls === c)!);
 /** 582차: 모든 차례를 본 줄. gaps: 갈래마다의 수 → 사이의 거리의 합, order: 그 부재들을 놓는 차례 */
 export interface Strung {
   gaps(by: readonly number[]): number;
-  order(list: readonly Kind[]): { at: number; swap: boolean }[];
+  order(list: readonly Kind[]): Put[];
 }
 /**
  * 582차: 원재 하나에 들 수 있는 모든 갈래의 수마다 가장 짧은 줄을 한 번에. 표는 (갈래마다의 수 + 1)의 곱 × 끝의 수이고, 칸마다 끝의 수만큼 본다. 너무 크면 null(chain이 짝을 큰 것부터 짓는다)
  * room: 가장 긴 원재나 토막
  */
 export function strungOf(kinds: readonly Kind[], room: number): Strung | null {
-  const classes = kinds.reduce((m, k) => Math.max(m, k.cls + 1), 0);
-  const model = Array.from({ length: classes }, (_, c) => kinds.find((k) => k.cls === c)!);
+  const model = modelsOf(kinds);
+  const classes = model.length;
   const spare = kinds.reduce((m, k) => Math.max(m, half(k.ends[0]), half(k.ends[1])), -Infinity);
   // 한 원재에 더 들 수 없는 수는 보지 않는다
   const top = model.map((_, c) => {
@@ -230,20 +243,32 @@ export function strungOf(kinds: readonly Kind[], room: number): Strung | null {
         s -= step[q >> 1]!;
         last = gap.findIndex((to, p) => at[s * ends + p]! + to[q]! <= want + 1e-9);
       }
-      const rest = model.map((_, c) => list.flatMap((k, i) => (k.cls === c ? [i] : [])));
-      const alike = (a: End, b: End): boolean => a.axis === b.axis && Math.abs(a.by - b.by) < 0.01 && Math.abs(a.kerf - b.kerf) < 0.001;
-      return ids.map((id) => {
-        const i = rest[id >> 1]!.shift()!;
-        // 같은 갈래라도 두 끝이 바뀐 것일 수 있다
-        const [a, b] = [model[id >> 1]!.ends, list[i]!.ends];
-        return { at: i, swap: !!(id & 1) !== !(alike(a[0], b[0]) && alike(a[1], b[1])) };
-      });
+      return dressed(model, list, ids);
     },
   };
 }
+/** 갈래의 본으로 지은 줄(갈래 × 2 + 두 끝을 바꿨나)을 그 부재들로 */
+function dressed(model: readonly Kind[], list: readonly Kind[], ids: readonly number[]): Put[] {
+  const rest = model.map((_, c) => list.flatMap((k, i) => (k.cls === c ? [i] : [])));
+  const alike = (a: End, b: End): boolean => a.axis === b.axis && Math.abs(a.by - b.by) < 0.01 && Math.abs(a.kerf - b.kerf) < 0.001;
+  return ids.map((id) => {
+    const i = rest[id >> 1]!.shift()!;
+    // 같은 갈래라도 두 끝이 바뀐 것일 수 있다
+    const [a, b] = [model[id >> 1]!.ends, list[i]!.ends];
+    return { at: i, swap: !!(id & 1) !== !(alike(a[0], b[0]) && alike(a[1], b[1])) };
+  });
+}
+/** 583차: needOf가 표 없이 센 그 줄. chain은 부재를 적은 차례와 쪽에 따라 다른 줄을 짓기도 한다 */
+function modelled(kinds: readonly Kind[], list: readonly Kind[]): Put[] {
+  const model = modelsOf(kinds);
+  const own = model.flatMap((k) => list.flatMap((x) => (x.cls === k.cls ? [k] : [])));
+  return dressed(model, list, chain(own).order.map(({ at, swap }) => own[at]!.cls * 2 + Number(swap)));
+}
+/** 그 차례로 놓을 때 사이의 거리의 합 */
+const gapsOf = (list: readonly Kind[], order: readonly Put[]): number =>
+  order.reduce((s, x, i) => (i ? s + gapOf(list[order[i - 1]!.at]!.ends[order[i - 1]!.swap ? 0 : 1], list[x.at]!.ends[x.swap ? 1 : 0]) : 0), 0);
 /** 한 줄로 이은 부재를 원재에 놓는다. 앞 부재의 끝과 나란하게 돌린다 */
-export function laid(list: readonly Kind[], square: boolean, strung?: Strung | null): { cuts: BarCut[]; need: number; tail: number } {
-  const order = strung?.order(list) ?? chain(list).order;
+export function laid(list: readonly Kind[], square: boolean, order: readonly Put[]): { cuts: BarCut[]; need: number; tail: number } {
   const cuts: BarCut[] = [];
   let [x, before]: [number, End | null] = [0, null];
   for (const { at, swap } of order) {
@@ -256,9 +281,9 @@ export function laid(list: readonly Kind[], square: boolean, strung?: Strung | n
     if (before && before.axis >= 0 && before.axis === l.axis) {
       const turn = quarter(last[0]!.to + 2 - a[0]!.to, 0);
       [a, b] = [a, b].map((e) => e.map(({ to, by }) => ({ to: quarter(to, turn), by }))) as [Lean[], Lean[]];
-    } else if (square && a.concat(b).some((e) => e.to % 2) && (l.axis >= 0 || r.axis >= 0)) {
+    } else if (square && a.concat(b).some((e) => e.to % 2) && (l.axis === 0 || r.axis === 0)) {
       // 정사각 단면은 그림에서 기운 것이 보이게
-      const turn = quarter(-(l.axis >= 0 ? a : b)[0]!.to, 0);
+      const turn = quarter(-(l.axis === 0 ? a : b)[0]!.to, 0);
       [a, b] = [a, b].map((e) => e.map(({ to, by }) => ({ to: quarter(to, turn), by }))) as [Lean[], Lean[]];
     }
     if (before) x += gapOf(before, l);
@@ -274,25 +299,42 @@ const half = (e: End): number => (e.kerf - e.by) / 2;
 const sizeOf = (k: Kind): number => k.long + half(k.ends[0]) + half(k.ends[1]);
 
 /** 갈래마다의 개수 → 원재에서 차지하는 길이. 사이의 거리는 두 끝의 갈래마다의 수로만 정해진다. work: 지금까지 한 줄로 이어 본 부재의 수 */
-export function needOf(kinds: readonly Kind[], done = { work: 0 }, strung?: Strung | null): (take: readonly number[]) => number {
+export function needOf(kinds: readonly Kind[], done = { work: 0 }, strung?: Strung | null): (take: readonly number[], on?: readonly number[]) => number {
   const memo = new Map<string, number>();
-  const classes = kinds.reduce((m, k) => Math.max(m, k.cls + 1), 0);
-  const model = Array.from({ length: classes }, (_, c) => kinds.find((k) => k.cls === c)!);
-  return (take) => {
+  const model = modelsOf(kinds);
+  const classes = model.length;
+  const longs = kinds.map((k) => k.long), at = kinds.map((k) => k.cls);
+  // 톱날이 모두 같고 같은 줄끼리만 맞대는 가새뿐이면 어떻게 놓든 같은 줄을 이어 두면 가장 짧다: 이어 보지 않고 센다
+  const { kerf } = kinds[0]!.ends[0];
+  const own = kinds.every((k) => k.ends.every((e) => e.kerf === kerf && (e.axis < 0 || e.axis > 1)));
+  return (take, on) => {
     let long = 0;
-    const by = new Array<number>(classes).fill(0);
-    take.forEach((n, i) => {
-      if (!n) return;
-      long += n * kinds[i]!.long;
-      by[kinds[i]!.cls]! += n;
-    });
-    if (strung) return long + strung.gaps(by);
-    const key = by.join();
+    // 원재 하나에 드는 갈래는 몇뿐이다: 갈래가 많아도(583차 가새는 줄마다 하나) 든 것만 센다. on: 들었을 수 있는 것(없으면 모두 본다)
+    const by: [cls: number, n: number][] = [];
+    for (let k = 0; k < (on ?? take).length; k++) {
+      const i = on ? on[k]! : k;
+      const n = take[i]!;
+      if (!n) continue;
+      long += n * longs[i]!;
+      const had = by.find((x) => x[0] === at[i]);
+      if (had) had[1] += n;
+      else by.push([at[i]!, n]);
+    }
+    if (strung) {
+      const all = new Array<number>(classes).fill(0);
+      for (const [c, n] of by) all[c] = n;
+      return long + strung.gaps(all);
+    }
+    if (by.length > 1) by.sort((a, b) => a[0] - b[0]);
+    let key = '';
+    for (const [c, n] of by) key += `${c},${n};`;
     let gaps = memo.get(key);
     if (gaps === undefined) {
-      const list = by.flatMap((n, c) => Array<Kind>(n).fill(model[c]!));
-      done.work += list.length;
-      memo.set(key, (gaps = chain(list).gaps));
+      const count = by.reduce((s, [, n]) => s + n, 0);
+      done.work += count;
+      if (own) gaps = by.reduce((s, [c, n]) => { const [a, b] = model[c]!.ends; return s - (n - 1) * (a.axis > 1 ? Math.min(a.by, b.by) : 0); }, Math.max(0, count - 1) * kerf);
+      else gaps = chain(by.flatMap(([c, n]) => Array<Kind>(n).fill(model[c]!))).gaps;
+      memo.set(key, gaps);
     }
     return long + gaps;
   };
@@ -329,21 +371,51 @@ export function cover(lengths: readonly number[], size: number, more: number): n
   }
   return sums[sums.length - 1]!.long;
 }
-/** 묶음 하나의 배치. lengths: 살 수 있는 원재의 길이(짧은 것부터). sure: 새 원재를(길이가 여럿이면 사는 길이의 합을) 더 줄일 수 없다, all: 모든 배치를 보았다 */
-export function sawPlan(kinds: readonly Kind[], lengths: readonly number[], scraps: readonly Scrap[], strung?: Strung | null): { fills: Fill[]; over: number[]; sure: boolean; all: boolean } {
+type Sawn = Plan & { sure: boolean; all: boolean };
+type Ordered = Sawn & { order: (list: readonly Kind[]) => Put[] };
+/** 묶음 하나의 배치와, 원재 하나에 든 부재를 놓는 차례. plain(583차): 돌리지 못하는 가새를 맞대지 않은 갈래들. 부재가 많아 어림하면 맞댄 쪽이 드물게 못하므로, 그때는 맞대지 않고 지은 배치를 쓴다 */
+export function plansOf(kinds: readonly Kind[], lengths: readonly number[], scraps: readonly Scrap[], plain: () => readonly Kind[]): Ordered {
+  const got = plansFor(kinds, lengths, scraps);
+  if (kinds.every((k) => k.ends[0].axis < 2)) return got;
+  const own = plain();
+  const old = plansFor(own, lengths, scraps);
+  return less(old.score, got.score) ? { ...old, sure: got.sure, all: got.all, order: (list) => old.order(list.map((k) => own.find((x) => x.row === k.row)!)) } : got;
+}
+function plansFor(kinds: readonly Kind[], lengths: readonly number[], scraps: readonly Scrap[]): Ordered {
+  const table = (): Strung | null => strungOf(kinds, scraps.reduce((m, x) => Math.max(m, x.long), lengths[lengths.length - 1]!) + SLACK);
+  if (lengths.length > 1) {
+    const strung = table();
+    return { ...sawPlan(kinds, lengths, scraps, strung), order: strung ? strung.order : (list) => shorter(list, modelled(kinds, list)) };
+  }
+  const rough = sawPlan(kinds, lengths, scraps);
+  // 맞댈 끝이 없고 톱날이 모두 같으면 어떤 차례든 같다
+  const { kerf } = kinds[0]!.ends[0];
+  const strung = kinds.every((k) => k.ends.every((e) => e.axis < 0 && e.kerf === kerf)) ? null : table();
+  const order = (list: readonly Kind[]): Put[] => shorter(list, strung ? strung.order(list) : modelled(kinds, list));
+  if (!strung) return { ...rough, order };
+  const tight = sawPlan(kinds, lengths, scraps, strung, rough);
+  return { ...(less(tight.score, rough.score) ? tight : { ...rough, sure: rough.sure && tight.sure, all: rough.all && tight.all }), order };
+}
+/** chain이 지은 줄보다 짧으면 그 줄, 아니면 chain의 줄 */
+const shorter = (list: readonly Kind[], other: Put[]): Put[] => {
+  const { order } = chain(list);
+  return gapsOf(list, other) < gapsOf(list, order) - 1e-3 ? other : order;
+};
+/** lengths: 살 수 있는 원재의 길이(짧은 것부터). sure: 새 원재를(길이가 여럿이면 사는 길이의 합을) 더 줄일 수 없다, all: 모든 배치를 보았다. seed: 적어도 이만큼은 나아야 할 배치 */
+function sawPlan(kinds: readonly Kind[], lengths: readonly number[], scraps: readonly Scrap[], strung?: Strung | null, seed?: Plan): Sawn {
   const [stock, many] = [lengths[lengths.length - 1]!, lengths.length > 1];
   const wide = (long: number): number => long + SLACK;
   const done = { work: 0, steps: 0 };
   const need = needOf(kinds, done, strung);
   const none = (): number[] => kinds.map(() => 0);
-  /** take에 i를 더 넣을 수 있는 만큼(많이 넣을수록 길어지기만 한다) */
-  const most = (take: number[], i: number, left: number, room: number): number => {
+  /** take에 i를 더 넣을 수 있는 만큼(많이 넣을수록 길어지기만 한다). on: take에 든 것과 i */
+  const most = (take: number[], i: number, left: number, room: number, on: readonly number[]): number => {
     let [lo, hi] = [0, left];
     const own = take[i]!;
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2);
       take[i] = own + mid;
-      if (need(take) <= room) lo = mid;
+      if (need(take, on) <= room) lo = mid;
       else hi = mid - 1;
     }
     take[i] = own;
@@ -351,8 +423,17 @@ export function sawPlan(kinds: readonly Kind[], lengths: readonly number[], scra
   };
   const greedy = (left: readonly number[], room: number, must: number): number[] => {
     const take = none();
-    if (must >= 0) take[must] = 1;
-    kinds.forEach((_, i) => (take[i]! += most(take, i, left[i]! - take[i]!, room)));
+    const on: number[] = [];
+    if (must >= 0) {
+      take[must] = 1;
+      on.push(must);
+    }
+    kinds.forEach((_, i) => {
+      if (i !== must) on.push(i);
+      const n = most(take, i, left[i]! - take[i]!, room, on);
+      take[i]! += n;
+      if (!n && i !== must) on.pop();
+    });
     return take;
   };
   /** 가장 많이 채우는 짝. must: 꼭 넣을 것(없으면 -1) */
@@ -365,22 +446,25 @@ export function sawPlan(kinds: readonly Kind[], lengths: readonly number[], scra
     let bestTake = greedy(left, room, must);
     let [best, steps] = [room - need(bestTake), STEPS];
     const take = none();
+    const on: number[] = [];
     const until = Math.min(done.work + WORK, TOTAL);
     if (done.steps >= TOTAL) return bestTake;
     const go = (k: number): void => {
-      const spare = room - need(take);
+      const spare = room - need(take, on);
       if (spare < best - 1e-9) {
         best = spare;
         bestTake = [...take];
       }
       if (k >= live.length || best <= SLACK || steps-- <= 0 || done.work > until || spare - rest[k]! >= best) return;
       const i = live[k]!;
-      const top = most(take, i, left[i]!, room);
+      on.push(i);
+      const top = most(take, i, left[i]!, room, on);
       for (let n = top; n >= (i === must ? 1 : 0) && steps > 0 && done.work <= until; n--) {
         take[i] = n;
         go(k + 1);
       }
       take[i] = 0;
+      on.pop();
     };
     go(0);
     done.steps += STEPS - Math.max(0, steps);
@@ -443,6 +527,8 @@ export function sawPlan(kinds: readonly Kind[], lengths: readonly number[], scra
   const up = scraps.filter((s) => s.n > 0).sort((a, b) => a.long - b.long);
   const down = [...up].reverse();
   let best = run([], fullest);
+  const old = seed && scored(seed.fills, seed.over);
+  if (old && less(old.score, best.score)) best = old;
   const orders = up.length ? [up, down, ...[up, down].flatMap((l) => l.map((_, k) => l.map((s, i) => (i === k ? { ...s, n: s.n - 1 } : s))))] : [];
   for (const [k, l] of [[], ...orders].entries()) {
     // 짧은 것부터 · 긴 것부터는 늘 보고, 하나씩 뺀 것은 볼 걸음이 남은 만큼만
@@ -476,7 +562,7 @@ export function sawPlan(kinds: readonly Kind[], lengths: readonly number[], scra
   sure ||= best.score[1]! <= least + 1e-3;
   // 차례를 모두 본 표가 있으면 부재가 더 많아도 사는 길이의 합까지만은 다 볼 수 있을 때가 있다
   if (many && !sure && strung && total <= SOME) ({ best, done: sure } = every(kinds, lengths, up, need, best, scored, 3));
-  return { fills: best.fills, over: best.over, sure, all };
+  return { ...best, sure, all };
 }
 type Need = (take: readonly number[]) => number;
 type Scored = (fills: Fill[], over: number[]) => Plan;

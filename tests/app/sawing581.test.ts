@@ -39,6 +39,8 @@ const FIXED = made(scene([
   ['Paint', { ...mitred(500, 45, 45), faces: mitred(500, 45, 45).faces!.map((f, i) => ({ ...f, mat: i === 4 ? 1 : 0 })) }, T(I, 0, 2000)],
   ['Splay', moved(S([700, 50, 50]), ([x, y, z]) => [x < 350 ? (6 * y) / 50 + (6 * z) / 50 : x, y, z]), T(I, 0, 3000)],
 ], { materials: MATS }));
+/** 앞면의 가운데에 두 끝까지 폭 12, 깊이 8의 홈이 난 가새들(길이 700, 두 끝이 나란한 45°) */
+const BRACES = (n: number): Made => made(scene([['Brace', moved(carved([660, 40, 40], [[0, 14, 32, 660, 26, 40]]), ([x, y, z]) => [x + y, y, z]), ...Array.from({ length: n }, (_, k) => T(I, 0, 300 * k))]]));
 interface Shown { box: HTMLElement; bars: BarView }
 function show(m: Made): Shown {
   const box = document.body.appendChild(document.createElement('div'));
@@ -115,6 +117,18 @@ describe('581차 비스듬히 자른 각재', () => {
     const both = [...s.box.querySelectorAll('.bar-stocks > li')].find((x) => x.querySelector('.nest-parts')!.textContent!.includes('Splay'))!;
     expect(both.querySelectorAll('svg .bar-front, svg .nest-cut')).toHaveLength(1);
   });
+});
+
+it('583차: 두 끝까지 홈이 난 가새 둘은 놓인 그대로 맞대고, 뒤집지 않았다고 따로 적는다. 하나뿐이면 전과 같다', () => {
+  const heads = (n: number): [string[], string[], string] => {
+    const s = show(BRACES(n));
+    go(s);
+    return [texts(s.box, '.nest-out > h4'), texts(s.box, '.bar-fixed li'), s.box.querySelector('.bar-stocks .nest-parts')!.textContent!];
+  };
+  const why = '두 끝까지 이어진 홈이나 비스듬한 면, 읽지 못한 데가 있어 뒤집거나 돌려 놓지 않음';
+  expect(heads(1).slice(0, 2)).toEqual([['맞대지 않고 가장 긴 데의 길이로 센 각재'], [`1. Brace · ${why}`]]);
+  // 700 둘을 40 − 4√2만큼 겹쳐: 3600 − (1400 − 34.343) − 5.657
+  expect(heads(2)).toEqual([['뒤집지 않고 같은 부재끼리만 맞댄 각재'], [`1. Brace · ${why}`], expect.stringMatching(/, 남는 길이 2228\.7 mm$/)]);
 });
 
 describe('581차 가진 토막', () => {
@@ -297,7 +311,7 @@ it.each([
   try {
     history.replaceState(null, '', `/opencad-skp/${code}/`);
     dispose = await installLocalization(root);
-    for (const m of [FRAME, FIXED]) {
+    for (const m of [FRAME, FIXED, BRACES(2)]) {
       const s = show(m);
       const fields = [...s.box.querySelectorAll('.nest-scraps .nest-lot')];
       fields.forEach((_, g) => scrap(s, g, 0, '1500', '1'));
@@ -307,12 +321,14 @@ it.each([
       const csv = barsCsv(lots, m.list.rows, m.d.units, code, 1000);
       expect([code, left(s.box.appendChild(Object.assign(document.createElement('p'), { textContent: csv })))]).toEqual([code, []]);
       if (m === FRAME) expect(csv).toContain(end.replace(/^Left end: /, ''));
+      // 가새 둘은 토막 하나에 맞대어 든다
+      if (m.list.rows[0]!.names[0] === 'Brace') expect([code, texts(s.box, '.nest-out > h4')]).toEqual([code, ['뒤집지 않고 같은 부재끼리만 맞댄 각재']]);
       $(s, '.bar-print').click();
       expect([code, left(document.querySelector('body > .print-sheet')!)]).toEqual([code, []]);
       window.dispatchEvent(new Event('afterprint'));
       // 582차: 길이를 여럿, 한 묶음은 다르게
       type(s, 'length', '1000; 1300');
-      type(s, 'own-0', '900; 2000');
+      if ($(s, '[data-bar="own-0"]')) type(s, 'own-0', '900; 2000');
       go(s);
       expect([code, left(s.box.querySelector('.nest-lots')!)]).toEqual([code, []]);
       $(s, '.bar-print').click();
@@ -320,7 +336,7 @@ it.each([
       root.append(s.box);
       await vi.waitFor(() => expect(left(s.box)).toEqual([]), { interval: 5 });
     }
-    expect(print).toHaveBeenCalledTimes(4);
+    expect(print).toHaveBeenCalledTimes(6);
   } finally {
     window.dispatchEvent(new Event('afterprint'));
     dispose?.();

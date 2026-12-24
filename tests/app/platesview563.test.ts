@@ -830,6 +830,33 @@ describe('574차 옆면 재질과 엣지, 비치는 강조 — 실제 앱', () =
     btn('CSV 받기').click();
     expect(await read(-1)).toMatch(/"마감 길이","마감 폭","재단 길이","재단 폭","두께"[^\r]*\r\n1,"선반",2,900,400,900,397,18,"mm"/);
   });
+  it('583차: 변의 일부에만 있는 엣지를 「그 변 모두」로 고르면 그 칸에 초점이 남고, 목록과 앞 판과 견준 줄이 함께 바뀐다. 누른 줄과 고른 배치는 그대로다', async () => {
+    const some = (to: number): Ents => panelEnts({ outline: [[0, 0], [to, 0], [900, 0], [900, 400], [0, 400]], levels: [{ z: 0 }, { z: 18 }], paint: [1, undefined, 2, undefined, undefined].map((out) => [{ out }]), top: { out: 0 }, bottom: { out: 0 } });
+    const model = (to: number, long: number): Model => scene([['선반', some(to), [0, 0, 0]], ['옆판', side(long, 300, [undefined, undefined, undefined, undefined]), [2000, 0, 0]]], { materials: NAMES.map((name) => ({ name, rgb: [180, 150, 100] })) });
+    await start(model(600, 700), '선반4.skp');
+    tick(0);
+    $('.plate-versus')!.click();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"][hidden]')!;
+    Object.defineProperty(input, 'files', { value: [file(vffOf(model(500, 650)), '앞.skp')] });
+    input.dispatchEvent(new Event('change'));
+    await until(() => !!$('.ver-row'), '견주는 중');
+    const kinds = (): string[] => [...document.querySelectorAll('.ver-sum li')].map((x) => x.textContent!);
+    const cur = (): (string | null | undefined)[] => [...document.querySelectorAll('.ver-row[aria-current]')].map((x) => x.querySelector('.cmp-name')!.textContent);
+    expect([kinds(), document.querySelectorAll('[data-recut="edge"]').length, small()[0]!.replace(/위쪽|아래쪽/, '긴')]).toEqual([['다시 자를 부품: 1종, 모두 1개', '옆면 재질만 다른 부품: 1종, 모두 1개'], 1, expect.stringContaining('엣지 White: 긴 변 900 가운데 600')]);
+    btn('고른 부품만 원판에 앉히기').click();
+    $('.nest-go')!.click();
+    await until(() => !!btn('배치 DXF 저장'), '앉히는 중');
+    document.querySelectorAll<HTMLElement>('.ver-row')[1]!.click();
+    expect(cur()).toEqual(['선반']);
+    const whole = (): HTMLInputElement => $('[data-whole="0"]') as HTMLInputElement;
+    whole().focus();
+    whole().click();
+    expect([whole().checked, document.activeElement === whole(), small()[0]!.replace(/위쪽|아래쪽/, '긴')]).toEqual([true, true, expect.stringContaining('엣지 White: 긴 변 900 mm')]);
+    expect([kinds(), cur(), document.querySelectorAll('[data-recut="edge"]').length, !!btn('배치 DXF 저장')]).toEqual([['다시 자를 부품: 1종, 모두 1개', '그대로인 부품: 1종, 모두 1개'], ['선반'], 0, true]);
+    expect([...document.querySelectorAll('.hint')].some((x) => x.textContent!.startsWith('「그 변 모두」로 정한 엣지는'))).toBe(true);
+    whole().click();
+    expect([whole().checked, kinds()[1], cur(), small()[0]!.includes('900 가운데 600')]).toEqual([false, '옆면 재질만 다른 부품: 1종, 모두 1개', ['선반'], true]);
+  });
   it('줄을 누르면 그 부품들의 모서리를 비치는 선으로 덧그린다. 숨긴 것은 그리지 않고, 놓으면 걷는다', async () => {
     await start(TAPED(), '선반2.skp');
     const seg = vi.spyOn(a.viewer, 'setHighlightSegments');

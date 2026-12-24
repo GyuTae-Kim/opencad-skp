@@ -2262,5 +2262,14 @@
   "원재 길이 {0} {1}": "Rohstangenlänge {0} {1}",
   "톱날 폭 {0} {1}": "Schnittbreite {0} {1}",
   "한 쌍의 간격": "Abstand des Paars",
-  "{0}: {1}, 하나만 옮겼거나 둘을 다르게 옮김": "{0}: {1}, nur eines wurde verschoben oder beide unterschiedlich"
+  "{0}: {1}, 하나만 옮겼거나 둘을 다르게 옮김": "{0}: {1}, nur eines wurde verschoben oder beide unterschiedlich",
+  "변의 일부에만 있는 엣지": "Kantenband auf nur einem Teil einer Kante",
+  "엣지로 고른 재질이 변의 일부에만 있는 데입니다. 테이프를 그 변 모두에 붙일 것이면 고르세요. 크기와 칠한 자리가 같은 변은 함께 정하고, 이 브라우저에 기억합니다. 3D 보기는 모형 그대로입니다.": "Hier bedeckt ein als Kantenband gewähltes Material nur einen Teil einer Kante. Wählen Sie einen Eintrag, wenn das Band über die ganze Kante gehen soll. Kanten mit gleichem Maß und gleicher bemalter Stelle werden gemeinsam festgelegt, und die Auswahl wird in diesem Browser gespeichert. Die 3D-Ansicht bleibt wie im Modell.",
+  "한 변에 엣지가 둘이면 하나만 고를 수 있습니다.": "Hat eine Kante zwei Kantenbänder, lässt sich nur eines davon wählen.",
+  "{0}: 그 변 모두": "{0}: ganze Kante",
+  "모두 고르기": "Alle wählen",
+  "모두 끄기": "Alle abwählen",
+  "「그 변 모두」로 정한 엣지를 두 판에 넣고 견줌": "Verglichen mit den als „ganze Kante“ festgelegten Kanten in beiden Versionen",
+  "「그 변 모두」로 정한 엣지는 앞 판의 같은 변에서도 변 모두에 있는 것으로 보고 견줍니다. 앞 판의 그 변에 그 엣지가 없으면 달라진 것으로 적습니다.": "Kantenband, das als „ganze Kante“ festgelegt ist, gilt auch in der früheren Version als über dieselbe Kante durchgehend. Hat die frühere Version dort kein solches Kantenband, wird das als Unterschied aufgeführt.",
+  "뒤집지 않고 같은 부재끼리만 맞댄 각재": "Kanthölzer, die ohne Wenden nur an gleiche Teile angelegt sind"
 }

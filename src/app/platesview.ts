@@ -250,9 +250,9 @@ export class PlatesView {
     this.recut = new RecutView(() => host.show(), () => this.toNest());
     this.nest = new NestView(host, d, this.edges, this.recut);
     this.bars = new BarView(host, d, this.recut);
-    this.joins = new JoinsView(host, d, () => this.edges.chosen);
+    this.joins = new JoinsView(host, d, () => this.edges.chosen, (l) => this.edges.seen(l));
     this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut);
-    this.versus = new VersusView(host, d, (rows) => this.edges.edging(rows), () => this.edges.cutting, this.recut);
+    this.versus = new VersusView(host, d, this.edges, this.recut);
   }
 
   /** 찾는다. again: 범위는 그대로 */
@@ -462,6 +462,8 @@ export class PlatesView {
 
   render(body: HTMLElement): void {
     this.body = body;
+    // 583차: 고른 엣지에 따라 견준 줄의 갈래가 바뀐다. 배치가 그 줄에서 고른 부품을 쓰므로 먼저
+    this.versus.sync();
     const { failed, list } = this;
     const busy = !!this.maker;
     const btn = (label: string, run: () => void, name: string): HTMLButtonElement => {
@@ -545,13 +547,13 @@ export class PlatesView {
     if (list) {
       this.edges.render(
         body,
-        (i) => {
+        (i, what) => {
           this.host.show();
-          this.body?.querySelector<HTMLElement>(`[data-edge="${i}"]`)?.focus({ preventScroll: true });
+          this.body?.querySelector<HTMLElement>(`[data-${what ?? 'edge'}="${i}"]`)?.focus({ preventScroll: true });
         },
         () => again.forEach((f) => f()),
       );
-      piece((el) => this.renderRows(el, list));
+      piece((el) => this.renderRows(el, this.edges.seen(list)));
     }
     this.joins.render(body, (k) => this.goJoin(k));
     if (!busy)
@@ -690,7 +692,7 @@ export class PlatesView {
 
   private saveCsv(): void {
     const name = nameOf(this.d.name, '-panels.csv');
-    save(platesCsv(this.list!, this.d.units, document.documentElement.lang, this.edges.chosen, this.edges), name);
+    save(platesCsv(this.edges.seen(this.list!), this.d.units, document.documentElement.lang, this.edges.chosen, this.edges), name);
     this.said = [[F(name)]];
     this.say();
     this.host.track('csv');

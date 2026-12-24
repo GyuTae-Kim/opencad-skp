@@ -198,8 +198,8 @@ export class LabelView {
   }
 
   render(body: HTMLElement): void {
-    const list = this.list;
-    if (!list) return;
+    if (!this.list) return;
+    const list = this.edges.seen(this.list);
     const v = this.typed();
     const texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row), this.recut?.picks() ?? null);
     const bold = (row: number): PlateLoop[] => this.edges.loops(row);

@@ -1,5 +1,5 @@
 /**
- * 581차: 비스듬히 자른 두 끝을 읽는 것(src/convert/bars.ts barMiters)과, 맞대어 놓고 가진 토막부터 쓰는 배치(src/convert/sawing.ts · lengths.ts). 582차: 살 수 있는 길이가 여럿일 때 어느 길이를 몇 개 사는가
+ * 581차: 비스듬히 자른 두 끝을 읽는 것(src/convert/bars.ts barMiters)과, 맞대어 놓고 가진 토막부터 쓰는 배치(src/convert/sawing.ts · lengths.ts). 582차: 살 수 있는 길이가 여럿일 때 어느 길이를 몇 개 사는가. 583차: 길이가 하나여도 가장 짧은 줄로 놓는다
  * 곧은 각재만의 셈은 tests/convert/bars579.test.ts, 화면 · CSV · 인쇄는 tests/app/sawing581.test.ts가 본다
  */
 import { expect, it, describe } from 'vitest';
@@ -249,4 +249,65 @@ it('부재가 많아도 빠지거나 겹치지 않고, 가장 긴 데로만 센 
   expect(sawFaults({ rows, stock: 3600, kerf: 4, scraps, section: [40, 40] }, lot)).toEqual([]);
   expect([lot.parts, lot.scraps!.all]).toEqual([rows.reduce((s, r) => s + r.count, 0), false]);
   expect(lot.count).toBeLessThanOrEqual(lotOf(rows.map((r) => ({ ...r, miters: undefined })), 3600, 4, scraps).count);
+});
+describe('583차 원재의 길이가 하나인 묶음도 가장 짧은 줄로', () => {
+  /** 짧은 쪽들과 그만큼 짧은 것 */
+  const cut = (...l: [short: 2 | 3 | 4 | 5, by: number][]): PlateMiters['ends'][0] => l.map(([short, by]) => ({ short, by }));
+  const checked = (rows: SawRow[], stock: number, kerf: number): BarLot => {
+    const [w, h] = [1, 2].map((k) => rows[0]!.size[k]!).sort((a, b) => b - a) as [number, number];
+    const [lot] = barLots(rows, stock, kerf);
+    const c: SawCase = { rows, stock, kerf, scraps: [], section: [w, h] };
+    expect(sawFaults(c, lot!)).toEqual([]);
+    if (rows.reduce((s, r) => s + r.count, 0) < 9) {
+      const [own, ideal] = [scoreOf(c, lot!), best(c)];
+      expect([lessThan(own, ideal), lessThan(ideal, own)]).toEqual([false, false]);
+    }
+    return lot!;
+  };
+  /** 원재마다 마지막 부재의 오른쪽 끝 */
+  const ends = (lot: BarLot): number[] => lot.stocks.map((x) => x.order!.at(-1)!.to);
+  it('어림한 차례로는 원재 하나에 들지 않아 하나를 더 세고도 더 줄일 수 없다고 하던 것', () => {
+    // 많이 기운 90 mm 끝끼리 먼저 짝지으면 810.5, 가장 짧은 줄은 790.5다
+    const lot = checked([bar([324, 90, 20], 2, [cut([2, 90]), cut([5, 20])]), bar([252.5, 90, 20], 1, [[], cut([3, 90])])], 791, 0);
+    expect([lot.count, lot.sure, ends(lot)]).toEqual([1, true, [near(790.5)]]);
+  });
+  it('셈한 길이와 놓은 줄이 달라 원재보다 길게 놓던 것', () => {
+    const five = checked([bar([215, 45, 30], 1, [[], cut([4, 12.426])]), bar([415, 45, 30], 2, [cut([3, 18.64]), []]), bar([384.5, 45, 30], 1, [cut([2, 45]), cut([5, 12.426])])], 1417.43, 6);
+    const three = checked([bar([358.5, 45, 30], 1, [[], cut([3, 25.981])]), bar([764, 45, 30], 2, [cut([4, 17.321]), cut([3, 25.981])])], 1843.2, 0);
+    expect([five, three].map((l) => [l.count, ends(l)])).toEqual([[1, [near(1417.42)]], [1, [near(1843.198)]]]);
+  });
+  it('표를 지을 수 없을 만큼 갈래가 많아도 원재보다 길게 놓지 않는다', () => {
+    const rows = [bar([587, 60, 40], 1, [cut([3, 60]), cut([3, 60])], 'sides'), bar([269, 40, 60], 1, [cut([5, 60]), []]), bar([475.5, 60, 40], 2, [cut([2, 60]), cut([4, 40])])];
+    const many = Array.from({ length: 14 }, (_, i) => bar([1699.73, 60, 40], 1, [cut([2, 1 + i]), cut([2, 1.5 + i])]));
+    expect([checked(rows, 1719.73, 3).count, checked([...rows, ...many], 1719.73, 3).count]).toEqual([1, 15]);
+  });
+  it('원재도 쓰는 길이도 줄지 않으면 전의 배치 그대로다', () => {
+    const lot = checked([bar([640, 25, 20], 2, [cut([2, 25]), cut([2, 25])]), bar([440, 25, 20], 2, [cut([2, 25]), cut([2, 25])])], 2200, 3);
+    expect([ends(lot), lot.stocks[0]!.order!.map((o) => o.row)]).toEqual([[near(2160 - 3 * 25 + 9 * Math.SQRT2)], [1, 0, 0, 1]]);
+  });
+});
+
+describe('583차 돌리지 못하는 가새', () => {
+  /** 놓인 그대로 두 끝이 나란하다: 왼쪽 끝은 위쪽이, 오른쪽 끝은 아래쪽이 짧다 */
+  const brace = (long: number, n: number, right = 40, fixed: PlateMiters['fixed'] = 'run'): SawRow => bar([long, 40, 40], n, [[top(40)], [{ short: 3, by: right }]], fixed);
+  it('같은 부재끼리는 돌리지 않고 이어 맞댄다: 셋이면 40 − 5.657씩 두 번 줄고, 모두 같은 쪽으로 놓인다', () => {
+    const [x] = lotOf([brace(700, 3)]).stocks;
+    expect([x!.left, x!.order!.map((c) => [c.from, c.ends.map(([e]) => e!.to)])]).toEqual([near(3600 - (2100 - 2 * (40 - K)) - K), [0, 1, 2].map((i) => [near(i * (700 - 40 + K)), [0, 2]])]);
+    // 두 끝의 각이 다르면 작은 쪽만큼만
+    expect(lotOf([brace(700, 2, 23.094, 'sides')]).stocks[0]!.left).toBeCloseTo(3600 - (1400 - 23.094 + K) - 4 / Math.cos(Math.PI / 6), 3);
+  });
+  it('다른 부재와는 맞대지 않고, 나란하지 않거나 한 끝이 두 쪽으로 기운 것은 전처럼 가장 긴 데로 센다', () => {
+    expect(lotOf([brace(700, 1), brace(500, 1)]).stocks[0]!.left).toBeCloseTo(3600 - 1200 - 2 * K, 3);
+    expect(lotOf([bar([700, 40, 40], 2, [[top(40)], [top(40)]], 'run')]).stocks[0]!.left).toBeCloseTo(3600 - 1400 - 2 * K, 3);
+    expect(lotOf([bar([700, 40, 40], 2, [[top(6), { short: 5, by: 6 }], [{ short: 3, by: 6 }]], 'both')]).stocks[0]!.order![1]!.from).toBeGreaterThan(700);
+  });
+  it('맞대면 원재가 준다: 가장 긴 데로 세면 셋이 드는 것이 둘에', () => {
+    const rows = [bar([600, 90, 20], 12, [[top(90)], [{ short: 3, by: 90 }]], 'run')];
+    expect([lotOf(rows).count, lotOf(rows).sure]).toEqual([2, true]);
+  });
+  it('무작위 40벌: 모든 차례 · 자세 · 나누기를 해 본 답과 같다', () => {
+    const { bad, seen } = tried(3000, 40, { most: 6, braces: true });
+    expect(bad).toEqual([]);
+    expect(seen['돌리지 못함']).toBeGreaterThan(25);
+  });
 });

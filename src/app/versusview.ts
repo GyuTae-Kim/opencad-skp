@@ -6,6 +6,7 @@
  * - 줄을 누르면 지금 부품을 강조하고(platesview.ts), 달라지거나 없어진 앞 판의 부품을 주황 점선으로 겹쳐 그린다
  * - 580차: 크기나 윤곽이 바뀐 짝에서는 바뀐 변마다 구멍·홈이 어느 끝에서 잰 거리를 지켰는지 견준다(convert/ends.ts). 가까운 끝에서의 거리가 달라진 것은 줄의 맨 앞에 적고 「살필 것」을 붙이고, 줄을 누르면 3D 보기에 치수선으로 긋는다(endsview.ts)
  * - 574차: 옆면 재질이 달라졌으면 재질마다 앞 판의 변과 지금 변을 적는다. 엣지로 고른 재질(edgeview.ts)은 「엣지」로
+ * - 583차: 엣지가 변의 일부에만 있는 데를 「그 변 모두」로 정했으면 앞 판의 같은 변도 그렇게 보고 견준다(edgewhole.ts wholeVersus). 짝은 모형 그대로 지은 것이고, 정한 것을 입힌 뒤 같아진 줄은 「그대로인 부품」으로 옮긴다
  * - 578차: 새로 잘라야 하는 부품만 골라 원판에 앉힐 수 있다(recut.ts)
  * - CSV와 인쇄는 화면의 줄과 같은 차례이고, 화면에서 줄인 구멍·홈까지 모두 적는다
  */
@@ -24,6 +25,8 @@ import { groupSection, hint, section } from './panel';
 import type { Overlay } from './overlay';
 import { nameOf, num, save, table, text } from './partscsv';
 import { alike, app, barSums, barTexts, boreDeep, boreTexts, boreWide, names, put, rimChanges, rimsMoved, sinkDeep, slotTexts, slotWide } from './platetext';
+import type { EdgeView } from './edgeview';
+import type { WholeItem } from './edgewhole';
 import type { MeshScope, PlateBit, PlateList, PlateRow, PlateVersus, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from './protocol';
 import type { RecutView } from './recut';
 import { mmPerSceneUnit, plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
@@ -84,10 +87,10 @@ export interface VersusSay {
   /** 580차: 가까운 끝에서의 거리가 달라진 것이 있다(works의 맨 앞) */
   look: boolean;
 }
-export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'rows'>, x: VersusItem, u: UnitsDisplay, o: { n?: Num; sep?: string; edging?: ReadonlySet<string> } = {}): VersusSay {
+export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'rows'>, x: WholeItem, u: UnitsDisplay, o: { n?: Num; sep?: string; edging?: ReadonlySet<string> } = {}): VersusSay {
   const { per, name: unit } = plainUnit(u);
   const { n = (mm) => fmtNum(mm / per, digitsOf(per)), sep = ', ', edging = new Set<string>() } = o;
-  const [a, b] = [x.was[0] && v.rows[x.was[0].row]!, x.now[0] && list.rows[x.now[0].row]!];
+  const [a, b] = [x.was[0] && (x.old ?? v.rows[x.was[0].row]!), x.now[0] && list.rows[x.now[0].row]!];
   const size = (r: PlateRow): string => r.size.map(n).join(' × ');
   const count = fromTo(fmtCount(total(x.was)), fmtCount(total(x.now)));
   if (x.what === 'unsure') {
@@ -169,6 +172,7 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
     look: ends.moved.length > 0,
     notes: [
       ...(x.add ? [['더 뚫기만 하면 됨']] : []),
+      ...(x.old && (rims.length || !changed) ? [['「그 변 모두」로 정한 엣지를 두 판에 넣고 견줌']] : []),
       ...(ends.moved.length ? [['거리가 달라진 구멍·홈이 있음: 옮기는 것을 잊은 것인지 살필 것']] : []),
       ...(x.ends && (x.bar?.lost || works.some((w) => w.lost)) ? [['없어진 것의 자리는 앞 판의 끝에서 잰 것']] : []),
       ...(blind ? [['구멍·홈의 자리는 견주지 않음']] : []),
@@ -284,6 +288,8 @@ export interface VersusHost {
 export class VersusView {
   private list: PlateList | null = null;
   private result: PlateVersus | null = null;
+  /** 583차: result에 「그 변 모두」로 정한 것을 입힌 것(정한 것이 없으면 v와 list는 받은 것 그대로) */
+  private worn: ReturnType<EdgeView['compared']> | null = null;
   private failed: Mixed | null = null;
   private maker: MeshMaker | null = null;
   /** 앞 판의 파일 이름 */
@@ -299,11 +305,9 @@ export class VersusView {
   constructor(
     private readonly host: VersusHost,
     private readonly d: SkpDoc,
-    /** 574차: 이 목록의 부품에서 엣지로 고른 재질 */
-    private readonly edging: (rows: readonly PlateRow[]) => ReadonlySet<string>,
-    /** 575차: 테이프의 두께를 넣었나 */
-    private readonly cutting: () => boolean,
-    private readonly recut?: Pick<RecutView, 'set' | 'render'>,
+    /** 574차: 이 목록의 부품에서 엣지로 고른 재질. 575차: 테이프의 두께를 넣었나. 583차: 「그 변 모두」로 정한 것을 입힌 것 */
+    private readonly edges: Pick<EdgeView, 'edging' | 'cutting' | 'compared'>,
+    private readonly recut?: Pick<RecutView, 'set' | 'swap' | 'render'>,
   ) {}
 
   /** 지금 판의 목록이 바뀌었다(null이면 놓는다). 앞의 것과 견준 것은 놓는다 */
@@ -315,10 +319,20 @@ export class VersusView {
   private close(): void {
     this.at = -1;
     this.shifts.clear();
-    this.result = this.failed = this.said = null;
+    this.result = this.worn = this.failed = this.said = null;
     this.name = '';
     this.recut?.set([], []);
     this.shown.clear();
+  }
+  /** 583차: 엣지로 고른 것이 바뀌었을 수 있다. 줄의 차례가 바뀌면 지금 줄도 따라간다 */
+  sync(): void {
+    if (!this.result) return;
+    const [was, now] = [this.worn, this.edges.compared(this.result)];
+    if (was === now) return;
+    this.worn = now;
+    if (this.at >= 0) this.at = now.from.indexOf(was ? was.from[this.at]! : this.at);
+    if (was) this.recut?.swap(now.v.items);
+    else this.recut?.set(now.v.items, this.list!.rows);
   }
   private halt(): void {
     const m = this.maker;
@@ -360,23 +374,24 @@ export class VersusView {
     if (this.maker !== maker) return;
     this.halt();
     [this.result, this.failed] = [result, failed];
-    if (result) this.recut?.set(result.items, this.list!.rows);
+    this.sync();
     const open = !!this.body?.isConnected && host.doc()?.panelTab === 'plates';
     host.show();
     if (!open) host.notify(failed ? 'error' : 'info', ['앞 판과 견준 부품'], failed ?? this.summary());
   }
 
   private summary(): Mixed {
-    const { items } = this.result!;
+    const { v } = this.worn!;
+    const { items } = v;
     if (!items.length) return ['두 판에 판으로 볼 수 있는 부품이 없습니다.'];
-    return items.every((x) => x.what === 'same') ? [`다른 부품이 없습니다. ${fmtCount(items.length)}종 모두 그대로입니다.`] : joinMixed(versusSums(this.result!));
+    return items.every((x) => x.what === 'same') ? [`다른 부품이 없습니다. ${fmtCount(items.length)}종 모두 그대로입니다.`] : joinMixed(versusSums(v));
   }
 
   /** 그 줄의 지금 부품들 */
   parts(k: number): { nodes: number[]; bits?: PlateBit[] } {
     const nodes: number[] = [];
     const bits: PlateBit[] = [];
-    for (const p of this.result!.items[k]!.now) {
+    for (const p of this.worn!.v.items[k]!.now) {
       const r = p.nodes || p.bits ? p : this.list!.rows[p.row]!;
       for (const n of r.nodes ?? []) nodes.push(n);
       for (const b of r.bits ?? []) bits.push(b);
@@ -386,7 +401,7 @@ export class VersusView {
   show(k: number): void {
     this.at = k;
     this.mark();
-    const { ends, now } = this.result!.items[k]!;
+    const { ends, now } = this.worn!.v.items[k]!;
     const { per, name } = plainUnit(this.d.units);
     this.shifts.draw(ends?.moved ?? [], !!(now[0] && this.list!.rows[now[0].row]!.bar), (mm) => fmtNum(mm / per, digitsOf(per)), name);
   }
@@ -398,7 +413,7 @@ export class VersusView {
   }
   /** 고른 것을 칠한 뒤: 지금 줄의 앞 판 부품을 점선으로(app.ts paintSelection이 앞의 것을 걷어 둔다). 그렸으면 true */
   draw(v: Viewer3d): boolean {
-    const x = this.at < 0 ? null : this.result!.items[this.at]!;
+    const x = this.at < 0 ? null : this.worn!.v.items[this.at]!;
     if (!x?.lines?.length) return false;
     // 토막은 부품의 긴 쪽에 여덟 개쯤(더 촘촘하면 작은 부품이 전화 화면에서 실선처럼 보인다)
     const long = x.was.reduce((n, p) => Math.max(n, this.result!.rows[p.row]!.size[0]), 1) / mmPerSceneUnit(this.d.scene.units);
@@ -415,7 +430,9 @@ export class VersusView {
   /** go: 줄을 눌렀다(강조는 platesview.ts가) */
   render(body: HTMLElement, go: (k: number) => void): void {
     this.body = body;
-    const { failed, result: v, list } = this;
+    this.sync();
+    const { failed, worn } = this;
+    const [v, list] = [worn?.v ?? null, worn?.list];
     const busy = !!this.maker;
     if (!busy && !failed && !v) return;
     const btn = (label: string, name: string, run: () => void): HTMLElement => {
@@ -436,12 +453,13 @@ export class VersusView {
         status,
         busy ? h('progress', { class: 'ver-bar', max: 1, 'aria-label': '앞 판의 부품과 견주는 중…', style: 'width:100%' }) : null,
         ...(done ? versusNotes(done) : []).map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
-        done && this.cutting() ? hint('여기의 크기와 구멍·홈의 자리는 마감 크기의 것입니다. 크기가 그대로여도 엣지를 붙인 변이 달라졌으면 재단 크기가 달라져 다시 잘라야 할 수 있습니다.') : null,
+        done && worn!.any ? hint('「그 변 모두」로 정한 엣지는 앞 판의 같은 변에서도 변 모두에 있는 것으로 보고 견줍니다. 앞 판의 그 변에 그 엣지가 없으면 달라진 것으로 적습니다.') : null,
+        done && this.edges.cutting ? hint('여기의 크기와 구멍·홈의 자리는 마감 크기의 것입니다. 크기가 그대로여도 엣지를 붙인 변이 달라졌으면 재단 크기가 달라져 다시 잘라야 할 수 있습니다.') : null,
         h(
           'div',
           { class: 'file-acts' },
           done?.items.length ? btn('견준 표 CSV 받기', 'ver-csv', () => this.saveCsv()) : null,
-          done?.items.length ? btn('견준 표 인쇄', 'ver-print', () => printPages(versusSheet(done, list!, this.d.units, [this.name, this.d.name], this.edging(done.rows)))) : null,
+          done?.items.length ? btn('견준 표 인쇄', 'ver-print', () => printPages(versusSheet(done, list!, this.d.units, [this.name, this.d.name], this.edges.edging(done.rows)))) : null,
           btn(busy ? '견주기 취소' : '견준 것 닫기', 'ver-off', () => this.off()),
         ),
         h('div', { class: 'ver-said', role: 'status', 'data-i18n-skip': '' }),
@@ -475,10 +493,11 @@ export class VersusView {
   /** 갈래 하나의 줄들. at: 첫 줄의 차례 */
   private rows(v: PlateVersus, what: VersusItem['what'], at: number, n: number, go: (k: number) => void): HTMLElement {
     const ul = h('ul', {});
-    const edging = this.edging(v.rows);
+    const edging = this.edges.edging(v.rows);
+    const { list } = this.worn!;
     const add = (i: number): HTMLElement => {
       const k = at + i;
-      const s = versusSay(v, this.list!, v.items[k]!, this.d.units, { edging });
+      const s = versusSay(v, list, v.items[k]!, this.d.units, { edging });
       const rest = s.works.length - WORKS;
       const b = h(
         'button',
@@ -520,7 +539,7 @@ export class VersusView {
   }
   private saveCsv(): void {
     const name = nameOf(this.d.name, '-changes.csv');
-    save(versusCsv(this.result!, this.list!, this.d.units, document.documentElement.lang, this.edging(this.result!.rows)), name);
+    save(versusCsv(this.worn!.v, this.worn!.list, this.d.units, document.documentElement.lang, this.edges.edging(this.result!.rows)), name);
     this.said = [F(name)];
     this.say();
     this.host.track('csv');
