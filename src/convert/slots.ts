@@ -18,7 +18,7 @@ import { type Bore, eachEdge, partAt } from './bores';
 import { type Form, pullOf, sectionOf, type Shape, sizeOf } from './carves';
 import type { P2 } from './dxf';
 import { along, axesOf, cornersOf, facing, halfOf, joinedOf, type Mouth, type SlotAsk } from './joins';
-import { areaOf, cached, edgeKey, type Faces, type Fit, fitCurve, guessRounds, type Net, push, rings, type Tols, traced } from './outline';
+import { areaOf, cached, edgeKey, type Faces, type Fit, fitCurve, guessRounds, type Net, push, rings, type Tols, traced, trisOf } from './outline';
 
 /** 옆면의 홈 하나(장면 단위, 돌려 맞춘 평면 좌표) */
 export interface Slot {
@@ -184,7 +184,7 @@ function endOf(net: Net, loop: readonly number[], q: (i: number) => P2, on: (i: 
 /** 바닥의 테두리(하나가 아니면 null) */
 function rimOf(faces: Faces, net: Net, floor: readonly number[], q: (i: number) => P2, tol: number): readonly number[] | null {
   const tri: number[] = [];
-  for (const f of floor) for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) for (const p of faces.tri(faces.item[f]!, t)) tri.push(net.weld.id(p, false));
+  for (const f of floor) for (const v of trisOf(faces, net, f)) tri.push(v);
   const loops = rings(tri, q, tol);
   return loops?.length === 1 ? loops[0]! : null;
 }

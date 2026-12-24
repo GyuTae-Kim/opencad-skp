@@ -37,12 +37,13 @@ export const turn = (a: P2, b: P2, c: P2): number => (b[0] - a[0]) * (c[1] - b[1
 /** 점 p에서 a–b를 잇는 곧은 줄까지 */
 export const off = (p: P2, a: P2, b: P2): number => Math.abs(turn(a, b, p)) / (gap(a, b) || 1);
 export const edgeKey = (a: number, b: number): number => (a < b ? a * 0x4000000 + b : b * 0x4000000 + a);
-export const push = <K>(m: Map<K, number[]>, k: K, v: number): void => {
+export const push = <K, V = number>(m: Map<K, V[]>, k: K, v: V): void => {
   const l = m.get(k);
   if (l) l.push(v);
   else m.set(k, [v]);
 };
 
+const cellKey = (x: number, y: number, z: number): number => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0;
 /** 가까운 점을 하나로 보는 번호표. 칸이 허용치보다 넉넉해 대개 한 칸만 본다 */
 export class Weld {
   readonly p: V3[] = [];
@@ -50,19 +51,25 @@ export class Weld {
   constructor(readonly tol: number) {}
   /** 가까운 점의 번호. 없으면 make일 때 새로 만들고 아니면 -1 */
   id(q: V3, make = true): number {
-    const c = 16 * this.tol;
-    const lo = q.map((v) => Math.floor((v - this.tol) / c)), hi = q.map((v) => Math.floor((v + this.tol) / c));
-    const key = (x: number, y: number, z: number): number => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0;
-    for (let x = lo[0]!; x <= hi[0]!; x++)
-      for (let y = lo[1]!; y <= hi[1]!; y++)
-        for (let z = lo[2]!; z <= hi[2]!; z++)
-          for (const k of this.cells.get(key(x, y, z)) ?? []) {
-            const p = this.p[k]!;
-            if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= this.tol) return k;
+    // 587차: 판 하나를 읽는 동안 가장 많이 부르는 셈이라 작은 배열을 만들지 않고, 거리는 세 쪽이 모두 가까울 때만 잰다
+    const { tol, cells, p } = this;
+    const c = 16 * tol;
+    const [q0, q1, q2] = q;
+    const x1 = Math.floor((q0 + tol) / c), y0 = Math.floor((q1 - tol) / c), y1 = Math.floor((q1 + tol) / c), z0 = Math.floor((q2 - tol) / c), z1 = Math.floor((q2 + tol) / c);
+    for (let x = Math.floor((q0 - tol) / c); x <= x1; x++)
+      for (let y = y0; y <= y1; y++)
+        for (let z = z0; z <= z1; z++) {
+          const l = cells.get(cellKey(x, y, z));
+          if (!l) continue;
+          for (let i = 0; i < l.length; i++) {
+            const o = p[l[i]!]!;
+            const dx = o[0] - q0, dy = o[1] - q1, dz = o[2] - q2;
+            if (dx <= tol && dx >= -tol && dy <= tol && dy >= -tol && dz <= tol && dz >= -tol && Math.hypot(dx, dy, dz) <= tol) return l[i]!;
           }
+        }
     if (!make) return -1;
-    const id = this.p.push(q) - 1;
-    push(this.cells, key(Math.floor(q[0] / c), Math.floor(q[1] / c), Math.floor(q[2] / c)), id);
+    const id = p.push(q) - 1;
+    push(cells, cellKey(Math.floor(q0 / c), Math.floor(q1 / c), Math.floor(q2 / c)), id);
     return id;
   }
 }
@@ -150,10 +157,15 @@ export function areaOf(pts: readonly P2[]): number {
   for (let k = 1; k + 1 < pts.length; k++) s += (pts[k]![0] - o[0]) * (pts[k + 1]![1] - o[1]) - (pts[k + 1]![0] - o[0]) * (pts[k]![1] - o[1]);
   return s / 2;
 }
-export const roundOf = (pts: readonly P2[]): number => pts.reduce((s, p, k) => s + gap(p, pts[(k + 1) % pts.length]!), 0);
+export function roundOf(pts: readonly P2[]): number {
+  let s = 0;
+  for (let k = 0; k < pts.length; k++) s += gap(pts[k]!, pts[k + 1 < pts.length ? k + 1 : 0]!);
+  return s;
+}
 
+const NONE: readonly number[] = [];
 /** 남은 변 가운데 다른 변 위에 놓인 점을 찾는 함수(격자 — 칸은 변의 평균 길이라 변마다 보는 칸 수가 평균 몇 개다) */
-function onEdges(edges: readonly [number, number][], q: (i: number) => P2, tol: number): (a: number, b: number) => number[] {
+function onEdges(edges: readonly [number, number][], q: (i: number) => P2, tol: number): (a: number, b: number) => readonly number[] {
   const size = Math.max(edges.reduce((s, [a, b]) => s + gap(q(a), q(b)), 0) / edges.length, 4 * tol);
   const key = (x: number, y: number): number => (x + 0x2000000) * 0x4000000 + y;
   const cells = new Map<number, number[]>();
@@ -162,22 +174,27 @@ function onEdges(edges: readonly [number, number][], q: (i: number) => P2, tol: 
     const [A, B] = [q(a), q(b)];
     const l = gap(A, B);
     const steps = Math.ceil(l / size);
-    const seen = new Map<number, number>();
-    const done = new Set<number>();
+    let seen: Map<number, number> | undefined;
+    // 587차: 곧은 줄을 따라가므로 이미 본 칸은 바로 앞에서 본 아홉 칸에 있다
+    let [px, py] = [NaN, NaN];
     for (let k = 0; k <= steps; k++) {
       const x = Math.floor((A[0] + ((B[0] - A[0]) * k) / steps) / size), y = Math.floor((A[1] + ((B[1] - A[1]) * k) / steps) / size);
+      if (x === px && y === py) continue;
       for (let i = x - 1; i <= x + 1; i++)
         for (let j = y - 1; j <= y + 1; j++) {
-          if (done.has(key(i, j))) continue;
-          done.add(key(i, j));
-          for (const v of cells.get(key(i, j)) ?? []) {
+          if (Math.abs(i - px) <= 1 && Math.abs(j - py) <= 1) continue;
+          const l0 = cells.get(key(i, j));
+          if (!l0) continue;
+          for (const v of l0) {
+            if (v === a || v === b) continue;
             const p = q(v);
             const t = ((p[0] - A[0]) * (B[0] - A[0]) + (p[1] - A[1]) * (B[1] - A[1])) / l;
-            if (v !== a && v !== b && t > 0 && t < l && off(p, A, B) <= tol) seen.set(v, t);
+            if (t > 0 && t < l && off(p, A, B) <= tol) (seen ??= new Map()).set(v, t);
           }
         }
+      [px, py] = [x, y];
     }
-    return [...seen].sort((x, y) => x[1] - y[1]).map(([v]) => v);
+    return seen ? [...seen].sort((x, y) => x[1] - y[1]).map(([v]) => v) : NONE;
   };
 }
 
@@ -196,16 +213,18 @@ class Edges {
 export function rings(tri: readonly number[], q: (i: number) => P2, tol: number): number[][] | null {
   let area = 0;
   const all = new Edges();
-  const seen = new Set<string>();
+  /** 두 작은 번호 → 나머지 번호들 */
+  const seen = new Map<number, number[]>();
   for (let k = 0; k < tri.length; k += 3) {
     let [a, b, c] = [tri[k]!, tri[k + 1]!, tri[k + 2]!];
     if (a === b || b === c || c === a) continue;
     const s = areaOf([q(a), q(b), q(c)]);
     if (s < 0) [b, c] = [c, b];
     // 같은 삼각형이 겹쳐 있으면 하나만
-    const same = [a, b, c].sort((x, y) => x - y).join();
-    if (seen.has(same)) continue;
-    seen.add(same);
+    const last = Math.max(a, b, c);
+    const two = last === a ? edgeKey(b, c) : last === b ? edgeKey(a, c) : edgeKey(a, b);
+    if (seen.get(two)?.includes(last)) continue;
+    push(seen, two, last);
     area += Math.abs(s);
     all.add(a, b);
     all.add(b, c);
@@ -452,6 +471,19 @@ export interface Net {
   /** 변 → 원·호 번호와, 그 원·호의 선분들(점 번호 둘씩) */
   curve: Map<number, number>;
   curves: number[][];
+  /** 587차: 면 → 삼각형들의 점 번호(trisOf가 채운다) */
+  tris?: Map<number, readonly number[]>;
+}
+/** 587차: 면의 삼각형들의 점 번호(셋씩). 한 면을 보는 쪽마다, 홈과 구멍을 찾을 때마다 다시 묻는다 */
+export function trisOf(faces: Faces, net: Net, f: number): readonly number[] {
+  const tris = (net.tris ??= new Map());
+  let l = tris.get(f);
+  if (!l) {
+    const got: number[] = [];
+    for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) for (const p of faces.tri(faces.item[f]!, t)) got.push(net.weld.id(p, false));
+    tris.set(f, (l = got));
+  }
+  return l;
 }
 
 /** 범위(scope)의 윤곽. 단면(cuts)이 있으면 cutScene을 거친 장면과 원래 장면(source)을 준다 */
@@ -717,7 +749,7 @@ function matchRims({ weld, rim, at }: Net): void {
 }
 
 export function netOf(faces: Faces, lines: Lines, node: number, tol: number): Net {
-  const net: Net = { weld: new Weld(tol), rim: new Map(), at: new Map(), hard: new Set(), soft: new Set(), curve: new Map(), curves: [] };
+  const net: Net = { weld: new Weld(tol), rim: new Map(), at: new Map(), hard: new Set(), soft: new Set(), curve: new Map(), curves: [], tris: new Map() };
   for (const f of faces.byNode.get(node) ?? []) {
     const own = new Map<number, [number, number]>();
     for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) {
@@ -829,7 +861,7 @@ function faceSheet(faces: Faces, lines: Lines, ask: OutlineAsk, tols: Tols): She
     const q = cached((i) => frame.flat(own.weld.p[i]!));
     const mine = new Set(list);
     out.inner ||= list.some((f) => pairs(f).some(([, , k]) => own.hard.has(k) && own.at.get(k)!.filter((g) => mine.has(g)).length > 1));
-    const tri = list.flatMap((f) => Array.from({ length: faces.count[f]! }, (_, t) => faces.tri(faces.item[f]!, faces.start[f]! + t).map((p) => own.weld.id(p, false))).flat());
+    const tri = list.flatMap((f) => trisOf(faces, own, f));
     const loops = rings(tri, q, tol);
     if (!loops) return 'broken';
     const fits = new Map<number, ReturnType<typeof fitCurve>>();

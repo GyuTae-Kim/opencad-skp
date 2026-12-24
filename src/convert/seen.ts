@@ -12,7 +12,33 @@ import { areaOf, gap, roundOf, turn } from './outline';
 export interface Flap {
   f: number;
   p: P2[];
+  /** 587차: 덮는 것으로 쓸 때 한 번만 셈해 두는 두른 네모와, 변마다의 줄(바깥이 +) */
+  box?: Box;
+  lines?: readonly (readonly [number, number, number])[];
 }
+export type Box = readonly [x0: number, y0: number, x1: number, y1: number];
+export function boxOf(p: readonly P2[]): Box {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of p) {
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  return [x0, y0, x1, y1];
+}
+/** 네모들을 모두 두른 네모 */
+export const joined = (l: readonly Box[]): Box => l.reduce(([x0, y0, x1, y1], b): Box => [Math.min(x0, b[0]), Math.min(y0, b[1]), Math.max(x1, b[2]), Math.max(y1, b[3])], [Infinity, Infinity, -Infinity, -Infinity]);
+/** 두 네모가 slack 안쪽으로 가깝거나 겹치나 */
+export const meets = (a: Box, b: Box, slack: number): boolean => a[0] <= b[2] + slack && a[2] >= b[0] - slack && a[1] <= b[3] + slack && a[3] >= b[1] - slack;
+/** 변마다 바깥이 위쪽(+)인 줄: 반시계로 도는 변의 오른쪽 */
+const linesOf = (p: readonly P2[]): [number, number, number][] =>
+  p.map((a, k) => {
+    const b = p[(k + 1) % p.length]!;
+    const [x, y] = [b[1] - a[1], a[0] - b[0]];
+    const l = Math.hypot(x, y) || 1;
+    return [x / l, y / l, (a[0] * x + a[1] * y) / l];
+  });
 
 /**
  * 한 면의 세모들(점 번호 셋씩) → 볼록한 조각들. 세모 그대로 견주면 길고 가는 면의 대각선마다 실오라기가 남는다
@@ -57,9 +83,16 @@ export function convex(tri: readonly number[], q: (i: number) => P2, tol: number
 
 /** 볼록한 조각을 곧은 줄 하나로 가른다: 줄(dx·x + dy·y = d)의 아래쪽과 위쪽. 한쪽이 없으면 null */
 function split(p: P2[], dx: number, dy: number, d: number): [P2[] | null, P2[] | null] {
+  // 587차: 가르지 않는 것이 거의 모두라 그것부터 배열 없이 본다
+  let below = true, above = true;
+  for (let k = 0; k < p.length; k++) {
+    const h = p[k]![0] * dx + p[k]![1] * dy - d;
+    if (!(h <= 0)) below = false;
+    if (!(h >= 0)) above = false;
+  }
+  if (below) return [p, null];
+  if (above) return [null, p];
   const h = p.map((v) => v[0] * dx + v[1] * dy - d);
-  if (h.every((v) => v <= 0)) return [p, null];
-  if (h.every((v) => v >= 0)) return [null, p];
   const [low, high]: [P2[], P2[]] = [[], []];
   p.forEach((a, k) => {
     const j = (k + 1) % p.length;
@@ -87,7 +120,7 @@ function halves(flaps: readonly Flap[], covers: readonly Flap[]): [Flap[], Flap[
     const d = at.map((v) => v[k]!).sort((x, y) => x - y)[at.length >> 1]!;
     const cut = (l: readonly Flap[]): [Flap[], Flap[]] => {
       const out: [Flap[], Flap[]] = [[], []];
-      for (const { f, p } of l) split(p, k ? 0 : 1, k, d).forEach((q, i) => q && out[i]!.push({ f, p: q }));
+      for (const x of l) split(x.p, k ? 0 : 1, k, d).forEach((q, i) => q && out[i]!.push(q === x.p ? x : { f: x.f, p: q }));
       return out;
     };
     const c = cut(covers);
@@ -108,15 +141,9 @@ export function uncovered(flaps: Flap[], covers: Flap[], high: (f: number, p: P2
   };
   /** p에서 c가 위에 덮은 몫을 뺀다 */
   const minus = (f: number, p: P2[], c: Flap): P2[][] => {
-    const edges = c.p.map((a, k): [number, number, number] => {
-      const b = c.p[(k + 1) % c.p.length]!;
-      // 바깥이 위쪽(+): 반시계로 도는 변의 오른쪽
-      const [x, y] = [b[1] - a[1], a[0] - b[0]];
-      const l = Math.hypot(x, y) || 1;
-      return [x / l, y / l, (a[0] * x + a[1] * y) / l];
-    });
+    const edges = (c.lines ??= linesOf(c.p));
     let both: P2[] | null = p;
-    for (const e of edges) if (both) both = split(both, ...e)[0];
+    for (const e of edges) if (both) both = split(both, e[0], e[1], e[2])[0];
     if (!both || high(c.f, middle(both)) <= high(f, middle(both))) return [p];
     // 실오라기만큼 덮은 것은 반올림으로 비어져 나온 것이니 두되, 조각이 제 몸도 그만큼 가늘면 덮인 것이다
     if (!thin(both, tol)) keep(hid, f, both);
@@ -125,7 +152,7 @@ export function uncovered(flaps: Flap[], covers: Flap[], high: (f: number, p: P2
     let rest: P2[] | null = p;
     for (const e of edges) {
       if (!rest) break;
-      const [inside, outside] = split(rest, ...e);
+      const [inside, outside] = split(rest, e[0], e[1], e[2]);
       if (outside && !thin(outside, tol)) left.push(outside);
       rest = inside;
     }
@@ -140,7 +167,12 @@ export function uncovered(flaps: Flap[], covers: Flap[], high: (f: number, p: P2
     else
       for (const { f, p } of fs) {
         let rest = [p];
-        for (const c of cs) rest = rest.flatMap((q) => minus(f, q, c));
+        const mine = boxOf(p);
+        for (const c of cs) {
+          // 587차: 두른 네모가 떨어져 있으면 뺄 것이 없다
+          if (!meets((c.box ??= boxOf(c.p)), mine, tol)) continue;
+          rest = rest.flatMap((q) => minus(f, q, c));
+        }
         for (const q of rest) keep(seen, f, q);
       }
   }

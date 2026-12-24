@@ -38,11 +38,12 @@ import type { SkpMaterialStat } from '../scene';
 import { type Bore, boresOf, eachEdge, partAt, sheetsOf } from './bores';
 import { angleOf, type CarveAsk, type Cone, conesOf, cornersAt, type Shape, type Trench, trenchesOf } from './carves';
 import { carveLayer, depthName, type DxfLoop, type DxfText, foldLayer, type P2, slotLayer } from './dxf';
-import { areaOf, cached, dot, edgeKey, Faces, fileUnit, type Fit, fitCurve, type Frame, frameOf, gap, guessRounds, linesOf, type Lines, type Net, netOf, off, type Part, push, reachOf, type Ring, rings, rotate, roundOf, segsOf, type Tols, traced, Weld, without } from './outline';
+import { areaOf, cached, dot, edgeKey, Faces, fileUnit, type Fit, fitCurve, type Frame, frameOf, gap, guessRounds, linesOf, type Lines, type Net, netOf, off, type Part, push, reachOf, type Ring, rings, rotate, roundOf, segsOf, type Tols, traced, trisOf, Weld, without } from './outline';
 import { BAR_LABEL, LOOSE, layPlates, plateNames } from './platelay';
 import { added, linked, met, unread } from './meets';
 import { pieces, runTree, stepOf, type V3 } from './remesh';
-import { convex, type Flap, uncovered } from './seen';
+import { boxOf, convex, type Flap, joined, meets, uncovered } from './seen';
+import { Repeats } from './repeats';
 import { ends, type HoleRims, type Rim, rimRows, rimsOf, type Strip } from './rims';
 import { cavities } from './shells';
 import { cornerOf, shapeOf, type Slot, slotsOf } from './slots';
@@ -65,6 +66,8 @@ const TAPER = 0.1;
 export const PAD_MM = 1;
 /** 비스듬한 옆면이 옆으로 나갈 수 있는 거리(두께의 배) */
 const SLOPE = 1.2;
+/** 덮은 면과 덮인 면을 하나씩 견줄 짝의 수 */
+const PAIRS = 1e5;
 
 /** 견줄 자리 하나: 가운데에서의 자리와 아래 겉면에서의 높이. up: 어느 겉면 쪽을 보나(0 = 상관없음). weak: 거의 곧은 자리의 점이라 짝이 없어도 된다 */
 export interface Mark {
@@ -304,7 +307,8 @@ function materialsOf(scene: Scene3d): { of: (item: number, back: boolean) => num
     const behind = new Set(s.backMeshIds);
     for (const m of s.meshIds) (behind.has(m) ? back : front).set(m, no(s.name));
   }
-  const of = (item: number, b: boolean): number => (b ? back : front).get(scene.meshes[item]!.id) ?? 0;
+  const [fronts, backs] = [front, back].map((l) => scene.meshes.map((m) => l.get(m.id) ?? 0)) as [number[], number[]];
+  const of = (item: number, b: boolean): number => (b ? backs : fronts)[item]!;
   return { names, of, seen: (item, b) => of(item, b) || (b && !scene.meshes[item]!.backColor ? of(item, false) : 0) };
 }
 
@@ -326,10 +330,19 @@ interface Skin extends Shown {
   chips: P2[][];
 }
 
+/** 노드의 덩이 하나를 읽은 것. own: 노드의 일부이면 그 면들 */
+interface Made {
+  own?: readonly number[];
+  made: Plate | PlateWhy;
+}
+
 class Board {
   readonly mm: number;
   /** 지금 보는 노드의 허용치 */
   private tols: Tols = { tol: 0, flatTol: 0, roundTol: 0 };
+  /** 587차: 같은 모양을 옮겨만 놓은 노드는 먼저 읽은 것을 옮겨 쓴다 */
+  private readonly repeats: Repeats;
+  private readonly read = new Map<number, readonly Made[]>();
   constructor(
     readonly faces: Faces,
     readonly lines: Lines,
@@ -338,13 +351,32 @@ class Board {
     readonly guess: boolean,
   ) {
     this.mm = mmPerSceneUnit(faces.scene.units);
+    const sides = (item: number): string => [false, true].map((b) => `${paint.of(item, b)},${paint.seen(item, b)}`).join();
+    const painted = faces.scene.meshes.map((_, item) => sides(item));
+    this.repeats = new Repeats(faces, lines, this.mm, (a, b) => painted[a] === painted[b]);
   }
 
   /** 노드 하나(그룹에 넣지 않은 면은 -1)의 덩이마다 판인가. own: 노드의 일부이면 그 면들 */
-  *of(node: number): Generator<{ own?: readonly number[]; made: Plate | PlateWhy }> {
-    const { faces, lines, mm } = this;
+  of(node: number): readonly Made[] {
+    const { faces, mm } = this;
     const n = this.noise.get(node)!;
     this.tols = { tol: Math.max(0.01 / mm, n), flatTol: Math.max(0.05 / mm, n), roundTol: Math.max(0.03 / mm, n) };
+    // 허용치가 다르면(아주 멀리 놓인 것) 저마다 읽는다
+    const like = this.repeats.find(node, n <= 0.01 / mm ? 0 : n);
+    let got = like && this.read.get(like.node)!;
+    if (like && got) {
+      const now = faces.byNode.get(node)!;
+      const at = got.some((x) => x.own) ? new Map(faces.byNode.get(like.node)!.map((f, i) => [f, now[i]!])) : null;
+      got = got.map(({ own: l, made }): Made => {
+        const own = l?.map((f) => at!.get(f)!);
+        return { ...(own ? { own } : {}), made: typeof made === 'string' ? made : this.repeats.shift(made, node, like.by, own) };
+      });
+    } else this.read.set(node, (got = [...this.lumpsOf(node)]));
+    return got;
+  }
+
+  private *lumpsOf(node: number): Generator<Made> {
+    const { faces, lines } = this;
     const whole = netOf(faces, lines, node, this.tols.tol);
     const all = lumps(whole, faces.byNode.get(node)!).map((x) => {
       const sign = outward(faces, x.net, x.list, this.tols.tol);
@@ -394,18 +426,33 @@ class Board {
     }
     const seen = ways.slice(0, 3);
     let apart: ReturnType<Board['apart']> | undefined;
-    for (const [k, n] of seen.entries()) {
+    const once: (Plate | PlateWhy | undefined)[] = [];
+    /** k째 방향이 두께인 판으로 읽은 것 */
+    const readAlong = (k: number): Plate | PlateWhy => {
+      const n = seen[k]!;
       let r = this.along(node, net, list, sign, n, voids);
       // 579차: 서로 자르지 않고 겹친 구멍이 있으면 갈라서 읽고 다시 모은다. 그래도 읽지 못한 것이 있으면 그대로 읽은 것을 둔다(그것이 더 읽었을 수 있다)
       if (typeof r === 'string' || r.side) {
         const alone = this.alone(node, net, sign, n, voids, (apart ??= this.apart(net, list, seen))(k));
         if (alone && (typeof r === 'string' || !alone.side)) r = alone;
       }
+      return r;
+    };
+    const same = SAME_MM / this.mm;
+    // 587차: 두께는 읽지 않아도 안다. 가장 얇은 쪽으로 읽힌 판의 폭이 두께보다 넉넉히 넓으면 다른 두 쪽으로 읽은 것은 쓰이지 않으므로 읽지 않는다
+    // (구멍이 많은 판은 옆에서 볼 때 구멍의 벽이 모두 비스듬한 면이라 그 둘이 가장 오래 걸렸다)
+    const thick = this.reaches(net, list, seen).map(([a, b]) => b - a);
+    const thin = thick.reduce((m, t, k) => (t < thick[m]! ? k : m), 0);
+    if (thick.every((t, k) => k === thin || t > thick[thin]! * (1 + 1e-5))) {
+      const r = (once[thin] = readAlong(thin));
+      if (typeof r !== 'string' && r.size[1] >= WIDE * r.size[2] && r.size[1] - r.size[2] > same) return { ...r, pads: this.pads(net, list, sign) };
+    }
+    for (const k of seen.keys()) {
+      const r = once[k] ?? readAlong(k);
       if (typeof r === 'string') why ??= r;
       else read.push(r);
     }
     const best = read.reduce<Plate | null>((m, r) => (!m || r.size[2] * tie < m.size[2] ? r : m), null);
-    const same = SAME_MM / this.mm;
     // 가장 넓은 면 쪽으로는 판이 아니고 옆에서 봐야만 고른 것(쐐기·앵글): 넓은 쪽에서 본 까닭을 말한다. 579차: 각재면 좁은 면에서 읽은 것도 쓴다(끝을 가파르게 자른 가새)
     if (!best || (why && best.size[2] > best.size[1] && !barLike(best, this.mm))) return why ?? 'open';
     const pads = this.pads(net, list, sign);
@@ -419,6 +466,23 @@ class Board {
     return { ...solved(best, aside), pads, ...(alike(W, T) ? { turn: { ...solved(aside, best), pads } } : {}) };
   }
 
+  /** 면들이 방향마다 놓인 높이의 처음과 끝 */
+  private reaches(net: Net, l: Iterable<number>, ways: readonly V3[]): P2[] {
+    const out = ways.map((): P2 => [Infinity, -Infinity]);
+    for (const f of l) {
+      const rim = net.rim.get(f)!;
+      for (let k = 0; k < ways.length; k++) {
+        const [n, x] = [ways[k]!, out[k]!];
+        for (let i = 0; i < rim.length; i++) {
+          const h = dot(n, net.weld.p[rim[i]!]!);
+          if (h < x[0]) x[0] = h;
+          if (h > x[1]) x[1] = h;
+        }
+      }
+    }
+    return out;
+  }
+
   /**
    * 579차: 면을 서로 자르지 않은 채 겹쳐 둔 구멍과 홈(두 면에서 밀어 넣기만 한 장붓구멍)을 가른다. 한 방향에서 보면 다른 쪽 구멍의 벽이 바닥을 가려, 겉면의 넓이가 맞지 않거나 막힌 구멍이 뚫린 것으로 보인다.
    * 바깥 면을 떼면 구멍마다 따로 이어진 면들이 된다. 돌려주는 것은 ways의 k째 방향으로 볼 때 옆 구멍(그쪽 겉면에 닿지 않으면서, 닿는 구멍과 겹친 것 — gone), 그것을 뺀 나머지(rest),
@@ -427,14 +491,7 @@ class Board {
   private apart(net: Net, list: readonly number[], ways: readonly V3[]): (k: number) => { gone: number[]; rest: number[]; only: number[] } | null {
     const { faces } = this;
     const near = SAME_MM / this.mm;
-    const reach = (l: Iterable<number>): P2[] => {
-      const out = ways.map((): P2 => [Infinity, -Infinity]);
-      for (const f of l) for (const v of net.rim.get(f)!) ways.forEach((n, k) => {
-        const h = dot(n, net.weld.p[v]!);
-        out[k] = [Math.min(out[k]![0], h), Math.max(out[k]![1], h)];
-      });
-      return out;
-    };
+    const reach = (l: Iterable<number>): P2[] => this.reaches(net, l, ways);
     const all = reach(list);
     const left = new Set(list.filter((f) => !ways.some((n, k) => Math.abs(dot(n, faces.n[f]!)) > 0.9999 && all[k]!.some((h) => Math.abs(dot(n, faces.c[f]!) - h) <= near))));
     const packs: { own: Set<number>; box: P2[]; with: number[] }[] = [];
@@ -521,14 +578,22 @@ class Board {
     // 보는 쪽: 눕힌 것은 위, 세운 것은 앞, 옆을 보는 것은 오른쪽(562차 윤곽 저장과 같은 차례)
     const side = [n[2], -n[1], n[0]].find((v) => Math.abs(v) > 1e-3)!;
     const first = frameOf(side < 0 ? [-n[0], -n[1], -n[2]] : n, o);
-    const r = this.look(node, net, list, sign, first, voids);
-    // 홈이 반대쪽에 더 많으면 뒤집어 본다 — 깎을 면이 위로 온다
-    if (typeof r === 'string' || r.up >= r.down) return typeof r === 'string' ? r : r.plate;
-    const over = this.look(node, net, list, sign, frameOf([-first.n[0], -first.n[1], -first.n[2]], o), voids);
+    const back = (): ReturnType<Board['look']> => this.look(node, net, list, sign, frameOf([-first.n[0], -first.n[1], -first.n[2]], o), voids);
+    // 홈이 반대쪽에 더 많으면 뒤집어 본다 — 깎을 면이 위로 온다. 587차: 반대쪽에만 있으면 다 읽기 전에 뒤집는다
+    let r = this.look(node, net, list, sign, first, voids, false, true);
+    if (r === 'over') {
+      const over = back();
+      if (typeof over === 'object') return over.plate;
+      r = this.look(node, net, list, sign, first, voids);
+    }
+    if (typeof r === 'string') return r as PlateWhy;
+    if (r.up >= r.down) return r.plate;
+    const over = back();
     return typeof over === 'string' ? r.plate : over.plate;
   }
 
-  private look(node: number, net: Net, list: readonly number[], sign: ReadonlyMap<number, number>, frame: Frame, voids: readonly Cavity[], capped = false): { plate: Plate; up: number; down: number } | PlateWhy {
+  /** 위에서 내려다본 판. early(587차): 위쪽 겉면은 온전하고 아래쪽에만 홈이 있으면 거기서 그치고 'over'를 돌려준다(뒤집어 볼 것이다) */
+  private look(node: number, net: Net, list: readonly number[], sign: ReadonlyMap<number, number>, frame: Frame, voids: readonly Cavity[], capped = false, early = false): { plate: Plate; up: number; down: number } | PlateWhy | 'over' {
     const { faces, mm, paint } = this;
     const { tol, roundTol } = this.tols;
     const level = Math.max(LEVEL_MM / mm, 4 * tol);
@@ -540,10 +605,15 @@ class Board {
     const at = new Map<number, [number, number]>();
     let lo = Infinity, hi = -Infinity;
     for (const f of list) {
-      let [a, b] = [Infinity, -Infinity];
-      for (const v of net.rim.get(f)!) [a, b] = [Math.min(a, z(v)), Math.max(b, z(v))];
+      let a = Infinity, b = -Infinity;
+      for (const v of net.rim.get(f)!) {
+        const h = z(v);
+        if (h < a) a = h;
+        if (h > b) b = h;
+      }
       at.set(f, [a, b]);
-      [lo, hi] = [Math.min(lo, a), Math.max(hi, b)];
+      if (a < lo) lo = a;
+      if (b > hi) hi = b;
       const d = sign.get(f)! * dot(faces.n[f]!, frame.n);
       if (b - a <= level && Math.abs(d) > 0.7) (d > 0 ? top : low).push(f);
       else if (Math.abs(d) * (b - a) <= level) wall.push(f);
@@ -558,8 +628,7 @@ class Board {
     const cast = (f: number): number => faces.area[f]! * Math.abs(dot(faces.n[f]!, frame.n));
     const flaps = (fs: readonly number[]): Flap[] =>
       fs.flatMap((f) => {
-        const tri = Array.from({ length: faces.count[f]! }, (_, k) => faces.tri(faces.item[f]!, faces.start[f]! + k).map((p) => net.weld.id(p, false))).flat();
-        return convex(tri, flat3, tol).flatMap((p) => (areaOf(p) > 0 ? [{ f, p }] : []));
+        return convex(trisOf(faces, net, f), flat3, tol).flatMap((p) => (areaOf(p) > 0 ? [{ f, p }] : []));
       });
     // 567차: 거의 곧은 면도 눌러 보면 폭이 조금 있다(둥근 구멍의 벽에서 가장 바깥 토막들). 빼놓으면 그만큼 틈이 남는다
     const lean = wall.filter((f) => 2 * cast(f) > tol * rimOf(net.rim.get(f)!, flat3));
@@ -577,10 +646,14 @@ class Board {
     /** 겉면에서 보이지 않는 면(일부만 보이는 것도): 옆면의 구멍·홈이다. veil: 그런 면 가운데 거의 곧은 것 */
     const inner: number[] = [];
     const veil = new Set<number>();
-    const skin = (over: boolean): Skin | null => {
+    /** 눌러 본 면을 두른 네모 */
+    const spanOf = cached3((f) => boxOf(net.rim.get(f)!.map(flat3)));
+    const faceOf = (over: boolean): number[] => (over ? top : low).filter((f) => (over ? hi - mid(f) : mid(f) - lo) <= level);
+    // 587차: 한쪽에라도 평평한 겉면이 없으면(깎은 다리, 손잡이) 가려진 데를 찾기 전에 안다
+    if (!faceOf(true).length || !faceOf(false).length) return bad();
+    const skin = (over: boolean): Skin => {
       const [flats, others] = over ? [top, low] : [low, top];
-      const face = flats.filter((f) => (over ? hi - mid(f) : mid(f) - lo) <= level);
-      if (!face.length) return null;
+      const face = faceOf(over);
       const s: Skin = { face, floor: [], bevel: [], lean: [], area: 0, bits: new Map(), real: [], chips: [] };
       const floors = flats.filter((f) => (over ? hi - mid(f) : mid(f) - lo) > level);
       const bevels = sloped.filter((f) => up(f) === over);
@@ -588,7 +661,11 @@ class Board {
       // 덮을 수 있는 것: 반대쪽을 보는 면 가운데 반대쪽 겉면이 아닌 것. 없으면 모두 보인다
       const covers = rest.length ? [...others.filter((f) => (over ? mid(f) - lo : hi - mid(f)) > level), ...sloped.filter((f) => up(f) !== over)] : [];
       if (covers.length) for (const f of lean) if (up(f) !== over) covers.push(f);
-      const sight = covers.length ? uncovered(flaps(rest), flaps(covers), (f, p) => (over ? highAt(f, p) : -highAt(f, p)), tol) : null;
+      // 587차: 덮을 수 있는 것과 자리가 겹치는 면만 견준다(나머지는 모두 보인다). 짝이 아주 많으면 덮을 수 있는 것을 모두 두른 네모하고만
+      const lids = covers.map(spanOf);
+      const all = joined(lids);
+      const near = rest.filter((f) => meets(spanOf(f), all, tol) && (lids.length * rest.length > PAIRS || lids.some((l) => meets(spanOf(f), l, tol))));
+      const sight = near.length ? uncovered(flaps(near), flaps(covers), (f, p) => (over ? highAt(f, p) : -highAt(f, p)), tol) : null;
       rest.forEach((f, k) => {
         const list = k < floors.length ? s.floor : k < floors.length + bevels.length ? s.bevel : s.lean;
         const [bits, hid] = [sight?.seen.get(f) ?? [], sight?.hid.get(f) ?? []];
@@ -611,7 +688,7 @@ class Board {
     };
     const amount = (s: Skin, f: number): number => s.bits.get(f)?.reduce((n, p) => n + areaOf(p), 0) ?? cast(f);
     const [a, b] = [skin(true), skin(false)];
-    if (!a || !b) return bad();
+    if (early && !a.floor.length && !a.bevel.length && !b.bevel.length && b.floor.some((f) => amount(b, f) > 0)) return 'over';
 
     // 윤곽: 홈이 없는 겉면이면 그 면 그대로, 양쪽에 홈이 있으면 겉면과 바닥을 한 평면에 눌러 잇는다
     const plain = [a, b].find((s) => !s.floor.length && !s.bevel.length);
@@ -666,15 +743,23 @@ class Board {
 
     // 고리 → 조각. 원·호 번호는 점을 눌러 이은 뒤의 변에서 다시 찾는다
     let rough = 0;
+    /** 587차: 그물의 점 → 눌러 이은 고리들의 점 번호(없으면 -1). 깊이마다 모든 옆면의 점을 다시 찾지 않게 */
+    const spots = new Map<Weld, (i: number) => number>();
+    const spotOf = ({ weld }: Flat): ((i: number) => number) => {
+      let at = spots.get(weld);
+      if (!at) spots.set(weld, (at = cached3((i) => weld.id([...flat3(i), 0], false))));
+      return at;
+    };
     const trace = (r: Flat, layer: (size: number, loop: number[]) => string | null): Ring[] => {
       const curves: number[][] = net.curves.map(() => []);
       const curve = new Map<number, number>();
+      const spot = spotOf(r);
       net.curves.forEach((l, c) => {
         let [x, y] = [Infinity, -Infinity];
         for (const v of l) [x, y] = [Math.min(x, z(v)), Math.max(y, z(v))];
         if (y - x > level) return;
         for (let k = 0; k < l.length; k += 2) {
-          const [i, j] = [r.weld.id([...flat3(l[k]!), 0], false), r.weld.id([...flat3(l[k + 1]!), 0], false)];
+          const [i, j] = [spot(l[k]!), spot(l[k + 1]!)];
           if (i < 0 || j < 0 || i === j) continue;
           curves[c]!.push(i, j);
           if (!curve.has(edgeKey(i, j))) curve.set(edgeKey(i, j), c);
@@ -859,12 +944,13 @@ class Board {
       for (const { d, r } of made) {
         // 그 고리의 옆면이 바닥보다 위로 서면 남은 섬이다
         const rises = new Set<number>();
+        const spot = spotOf(r);
         for (const w of wall) {
           const [x, y] = at.get(w)!;
           if (!(over ? y > hi - d + level : x < lo + d - level)) continue;
           const rim = net.rim.get(w)!;
           for (let k = 0; k < rim.length; k += 2) {
-            const [i, j] = [r.weld.id([...flat3(rim[k]!), 0], false), r.weld.id([...flat3(rim[k + 1]!), 0], false)];
+            const [i, j] = [spot(rim[k]!), spot(rim[k + 1]!)];
             if (i >= 0 && j >= 0 && i !== j) rises.add(edgeKey(i, j));
           }
         }
@@ -888,12 +974,13 @@ class Board {
     // 뒤집어 본 것: 재질·자리
     /** 574차: 바깥을 보는 쪽의 재질. 그쪽을 칠하지 않았으면 안쪽의 것(전에는 앞면부터 보아, 뒤집힌 면에서 안팎이 다르면 보이지 않는 안쪽 재질을 적었다) */
     const outside = (f: number): number => paint.seen(faces.item[f]!, sign.get(f)! < 0);
-    const matOf = (f: number): number => outside(f) || paint.seen(faces.item[f]!, sign.get(f)! > 0);
+    const matOf = cached3((f) => outside(f) || paint.seen(faces.item[f]!, sign.get(f)! > 0));
     const matsOf = (fs: readonly number[]): string => [...new Set(fs.map(matOf))].sort((x, y) => x - y).join();
     // 옆면 구멍과 홈의 벽과 바닥은 판의 옆면이 아니다(재질도, 견줄 자리도 — 원의 토막이 놓인 각은 같은 판마다 다르다)
     const rind = used.size ? wall.filter((w) => !used.has(w)) : wall;
     const main = new Map<string, number>();
-    for (const w of rind) main.set(matsOf([w]), (main.get(matsOf([w])) ?? 0) + faces.area[w]!);
+    const matText = (f: number): string => String(matOf(f));
+    for (const w of rind) main.set(matText(w), (main.get(matText(w)) ?? 0) + faces.area[w]!);
     // 574차: 넓이가 거의 같으면 이름의 차례로 — 두 재질을 똑같이 나눠 칠한 정사각형 판이 계산의 끝자리에 따라 다른 부품으로 갈리지 않게(번호는 파일마다 다르다)
     const widest = [...main.values()].reduce((m, v) => Math.max(m, v), 0);
     const common = [...main].flatMap(([m, v]) => (v >= 0.999 * widest ? [m] : [])).sort((x, y) => (paint.names[Number(x)]! < paint.names[Number(y)]! ? -1 : 1))[0] ?? '';
@@ -927,7 +1014,7 @@ class Board {
         marks.push({ p: place(frame.flat(c)), z: height(c), kind: `mat${mat(seed)}`, size: 0, up: 0, weak: false });
       }
     };
-    painted(rind.filter((w) => matsOf([w]) !== common), (w) => matsOf([w]));
+    painted(rind.filter((w) => matText(w) !== common), matText);
     const base = bare.has(Number(common)) ? '' : common;
     painted(rims.filter((f) => bevelMat(f) !== base), (f) => bevelMat(f) || '0');
     // 568차: 빈 데는 벽마다(선으로 나눠 그린 벽은 하나로) 가운데와 크기로 견준다
@@ -1371,12 +1458,11 @@ class Board {
       const own = shown?.bits.get(f);
       if (own) for (const p of own) bits.push(p);
       else
-        for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++)
-          for (const p of faces.tri(faces.item[f]!, t)) {
-            const i = id(net.weld.id(p, false));
-            tri.push(i);
-            real.add(i);
-          }
+        for (const v of trisOf(faces, net, f)) {
+          const i = id(v);
+          tri.push(i);
+          real.add(i);
+        }
     }
     if (bits.length) {
       for (const p of shown?.real ?? []) real.add(weld.id([...p, 0]));

@@ -20,7 +20,7 @@ import { eachEdge } from './bores';
 import { cornersAt, widthAt } from './carves';
 import { type Channel, channelsOf, doveIn } from './doves';
 import type { P2 } from './dxf';
-import { type Contact, type Lap, lapOf, type Layer } from './laps';
+import { type Contact, type Lap, lapOf, type Layer, wider } from './laps';
 import { cross, dot, type Faces, gap, guessRounds, type Net, netOf, off, type Ring, turn, unit, Weld } from './outline';
 import { type Four, pegsIn, type Shell, shellOf } from './pegs';
 import { insideOf, type Pad, PAD_MM, type Plate, type PlateSheet, walk } from './plates';
@@ -45,18 +45,21 @@ export function touching(box: Float64Array, see: (i: number, j: number) => void)
   const ids = Int32Array.from({ length: n }, (_, i) => i);
   /** 가지: 여섯 수의 상자와, 잎이면 [from, to), 아니면 두 가지 */
   const nodes: { b: number[]; from: number; to: number; kids?: [number, number] }[] = [];
+  /** 587차: 상자마다 지금 나누는 축에서의 가운데(의 배) */
+  const mid = new Float64Array(n);
   const build = (from: number, to: number): number => {
     const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (let k = from; k < to; k++)
       for (let a = 0; a < 3; a++) {
-        b[a] = Math.min(b[a]!, box[6 * ids[k]! + a]!);
-        b[a + 3] = Math.max(b[a + 3]!, box[6 * ids[k]! + a + 3]!);
+        const i = 6 * ids[k]! + a;
+        if (box[i]! < b[a]!) b[a] = box[i]!;
+        if (box[i + 3]! > b[a + 3]!) b[a + 3] = box[i + 3]!;
       }
     const me = nodes.push({ b, from, to }) - 1;
     if (to - from > 8) {
       const long = [0, 1, 2].reduce((m, a) => (b[a + 3]! - b[a]! > b[m + 3]! - b[m]! ? a : m), 0);
-      const mid = (i: number): number => box[6 * i + long]! + box[6 * i + long + 3]!;
-      ids.subarray(from, to).sort((i, j) => mid(i) - mid(j) || i - j);
+      for (let k = from; k < to; k++) mid[ids[k]!] = box[6 * ids[k]! + long]! + box[6 * ids[k]! + long + 3]!;
+      ids.subarray(from, to).sort((i, j) => mid[i]! - mid[j]! || i - j);
       const half = (from + to) >> 1;
       nodes[me]!.kids = [build(from, half), build(half, to)];
     }
@@ -68,7 +71,8 @@ export function touching(box: Float64Array, see: (i: number, j: number) => void)
     stack.push(0);
     while (stack.length) {
       const { b, from, to, kids } = nodes[stack.pop()!]!;
-      if ([0, 1, 2].some((a) => b[a]! > box[6 * i + a + 3]! || b[a + 3]! < box[6 * i + a]!)) continue;
+      const at = 6 * i;
+      if (b[0]! > box[at + 3]! || b[3]! < box[at]! || b[1]! > box[at + 4]! || b[4]! < box[at + 1]! || b[2]! > box[at + 5]! || b[5]! < box[at + 2]!) continue;
       if (kids) stack.push(kids[0], kids[1]);
       else
         for (let k = from; k < to; k++) {
@@ -730,13 +734,14 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: reado
   /** 파고든 깊이: 겹친 데의 속이 정말 두 판의 살인 것만 */
   const bitten = ({ s: { n, lo, mid, pts } }: (typeof seats)[number]): boolean =>
     lo < -tol && [mid, ...pts.slice(0, 8).map((q): V3 => [(q[0] + mid[0]) / 2, (q[1] + mid[1]) / 2, (q[2] + mid[2]) / 2])].some((q) => [0.25, 0.75].every((t) => [A, B].every((x) => x.solid(scaled(q, [t * lo, n])))));
-  const touch = seats.filter(({ s }) => s.lo >= -tol && s.hi <= tol).sort((x, y) => y.s.area - x.s.area);
+  const touch = seats.filter(({ s }) => s.lo >= -tol && s.hi <= tol).sort((x, y) => wider(x.s, y.s));
   /** 578차: 장부의 끝면이 구멍 둘레의 겉면보다 들어간 깊이는 파고든 깊이가 아니다. 옆이나 모퉁이가 겹친 만큼을 장부의 맞춤이 말한다 */
   const sunk = ({ s: { lo, pads } }: (typeof seats)[number]): boolean => plugs.some((t) => Math.abs(-lo * mm - t.long) <= tol * mm && ![...pads[t.of === 'a' ? 1 : 0]].some((f) => f.role === 'cut'));
-  const bites = seats.filter((x) => bitten(x) && !sunk(x)).sort((x, y) => y.s.area - x.s.area);
   // 떨어진 거리가 0.01 mm 안에서 같으면 넓은 쪽(놓은 자세의 자릿수 오차로 뒤바뀌지 않게)
   const far = (v: number): number => Math.round(100 * mm * v);
-  const apart = seats.filter(({ s }) => s.hi > tol).sort((x, y) => far(x.s.hi) - far(y.s.hi) || y.s.area - x.s.area);
+  // 587차: 넓이가 같으면 더 깊이 파고든 쪽(전에는 셈의 끝자리로 골라, 옮겨 놓은 같은 짝에서 깊이가 다르게 적혔다)
+  const bites = seats.filter((x) => bitten(x) && !sunk(x)).sort((x, y) => wider(x.s, y.s) || far(x.s.lo) - far(y.s.lo));
+  const apart = seats.filter(({ s }) => s.hi > tol).sort((x, y) => far(x.s.hi) - far(y.s.hi) || wider(x.s, y.s));
   const main = touch[0] ?? bites[0] ?? apart[0];
   if (!main) return null;
   const use = touch.length || bites.length ? [...touch, ...bites] : apart;
@@ -791,7 +796,8 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: reado
           made.push({ at: q(m.p), pair: { what: 'only', [(k === 1) !== swap ? 'b' : 'a']: said(m.hole, mm, m.sink), p: m.p } });
         }),
       );
-      for (const { pair } of made.sort((x, y) => x.at[0] - y.at[0] || x.at[1] - y.at[1])) pairs.push(pair);
+      // 587차: 한 줄에 놓인 것은 옆으로 간 차례로. 줄을 셈의 끝자리로 가르지 않는다
+      for (const { pair } of made.sort((x, y) => (Math.abs(x.at[0] - y.at[0]) > 1e-6 / mm ? x.at[0] - y.at[0] : x.at[1] - y.at[1]))) pairs.push(pair);
     }
     dim ||= [A, B].some((x) => x.p.dark.some((p) => {
       const [u, v] = q(p);

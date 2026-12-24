@@ -58,6 +58,8 @@ const tightest = (l: readonly (Sides | null)[]): Sides => {
   return { own: [of('own', 0), of('own', 1)], wall: [of('wall', 0), of('wall', 1)] };
 };
 const flip = (v: V3): V3 => [-v[0], -v[1], -v[2]];
+/** 587차: 넓은 자리부터. 셈의 끝자리만 다른 넓이(손가락의 양쪽)는 비긴 것이다 — 그것으로 차례를 정하면 옮겨 놓은 같은 짝을 다르게 적는다 */
+export const wider = (x: { area: number }, y: { area: number }): number => (Math.abs(x.area - y.area) > 1e-6 * x.area ? y.area - x.area : 0);
 const way = (l: readonly V3[], k: 1 | 3): V3 => [0, 1, 2].map((i) => l[k]![i]! - l[0]![i]!) as V3;
 /** 네모(기울어도 된다)의 두 변을 따라 잰 자리: 안이면 둘 다 0~1. 네모의 평면에서 떨어진 것은 보지 않는다 */
 function spot(l: readonly V3[], q: V3): [number, number] {
@@ -173,7 +175,7 @@ export function lapOf(a: Slab, b: Slab, near: readonly Contact[], fuzz: number, 
     ...(over ? { over: fine(over) } : {}),
     ...(wall === undefined ? {} : { wall: fine(wall) }),
   });
-  const byGap = (x: Contact, y: Contact): number => Math.round(100 * mm * (Math.abs(x.away) - Math.abs(y.away))) || y.area - x.area;
+  const byGap = (x: Contact, y: Contact): number => Math.round(100 * mm * (Math.abs(x.away) - Math.abs(y.away))) || wider(x, y);
 
   // 두 판의 파인 면끼리 만나는 방향마다
   const met = near.filter((c) => c.dug[0] && c.dug[1]).sort(byGap);

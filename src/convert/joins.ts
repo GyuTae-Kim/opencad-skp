@@ -12,7 +12,7 @@
  */
 import { type Bore, type BoreAsk, eachEdge, mouthOf } from './bores';
 import type { P2 } from './dxf';
-import { areaOf, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, type Part, push, type Ring, rings, roundOf, type Tols, traced, Weld, without } from './outline';
+import { areaOf, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, type Part, push, type Ring, rings, roundOf, type Tols, traced, trisOf, Weld, without } from './outline';
 import type { V3 } from './remesh';
 import type { Slot } from './slots';
 
@@ -326,7 +326,7 @@ function stacked(faces: Faces, net: Net, body: readonly number[], by: ReadonlyMa
     const tri: number[] = [];
     for (; k < floors.length && d - floors[k]!.d <= level; k++) {
       const { f } = floors[k]!;
-      for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) for (const x of faces.tri(faces.item[f]!, t)) tri.push(id(net.weld.id(x, false)));
+      for (const v of trisOf(faces, net, f)) tri.push(id(v));
     }
     if ((floors[k]?.d ?? 0) > d - 3 * level) return null;
     const loops = rings(tri, q, thin);
