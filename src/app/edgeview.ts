@@ -12,7 +12,7 @@
 import { type DxfLoop, dxfSteps, type P2, type Seg } from '../convert/dxf';
 import { moved } from '../convert/nestdxf';
 import { layPlates, plateNames } from '../convert/platelay';
-import { type SideCuts, sideCuts } from '../convert/sidecuts';
+import { sawnMills, type SideCuts, sideCuts } from '../convert/sidecuts';
 import { type Spot, trimRow, type TrimWhy, within } from '../convert/trims';
 import { safeStorage } from './backdrop';
 import { loadEdges, loadThick, loadWhole, saveEdge, saveThick, saveWhole } from './edgestore';
@@ -27,7 +27,7 @@ import { nestLength } from './neststore';
 import { groupSection, hint } from './panel';
 import { num } from './partscsv';
 import { names, put, rimSaid } from './platetext';
-import type { PlateList, PlateLoop, PlateRow, PlateVersus } from './protocol';
+import type { PlateList, PlateLoop, PlateMill, PlateRow, PlateVersus } from './protocol';
 import { plainUnit, usesDecimalComma } from './units';
 
 /** 옆면 재질 하나: 든 부품의 수(개수를 곱한 것), 길이의 합과 안쪽 구멍 둘레의 합(mm), 넓은 면에도 쓴 재질인가 */
@@ -64,8 +64,8 @@ export const WHYS: Readonly<Record<TrimWhy, string>> = {
   cross: '테이프의 두께를 빼면 서로 닿는 좁은 데가 있음',
   text: '테이프의 두께를 읽을 수 없음',
 };
-/** 575차: 부품 하나의 재단 크기(길이와 폭, mm)나 셈하지 못한 까닭. 577차 sides: 재단한 판에서의 구멍과 홈(없으면 마감과 같다) */
-export type PlateCut = { size: [number, number]; sides?: SideCuts } | { why: string };
+/** 575차: 부품 하나의 재단 크기(길이와 폭, mm)나 셈하지 못한 까닭. 577차 sides: 재단한 판에서의 구멍과 홈(없으면 마감과 같다). 586차 mills: 재단한 판에서의 넓은 면의 홈(없으면 마감과 같다) */
+export type PlateCut = { size: [number, number]; sides?: SideCuts; mills?: PlateMill[] } | { why: string };
 /** loops: 마감 윤곽과 같은 자리의 재단 고리(577차: 옆면 구멍·홈의 네모도 재단 윤곽에서 시작한다), at: 재단 윤곽을 두른 네모의 왼쪽 아래, parts: 들인 고리의 토막들 */
 /** 583차: 지문이 같은 변들. rows: 줄마다의 변, rivals: 같은 변에 있는 다른 엣지의 지문 */
 interface SomeGroup {
@@ -193,12 +193,17 @@ export class EdgeView {
     const [l, w] = [r.size[0] / per, r.size[1] / per];
     const near = (v: number, to: number): number => (Math.abs(v - to) < 3 / fine ? to : v);
     const { cuts: sides, loops: sawn } = sideCuts(r, loops, got, this.list!.unit);
-    return { said: { ...(sides.bores || sides.slots || sides.carves ? { sides } : {}), size: [n(r.size[0] - (l - (near(x1, l) - near(x0, 0))) * per), n(r.size[1] - (w - (near(y1, w) - near(y0, 0))) * per)] }, loops: sawn, at: [near(x0, 0), near(y0, 0)], parts: got.parts };
+    const mills = r.mills && sawnMills(r.mills, loops, got.loops, this.list!.unit);
+    return { said: { ...(mills ? { mills } : {}), ...(sides.bores || sides.slots || sides.carves ? { sides } : {}), size: [n(r.size[0] - (l - (near(x1, l) - near(x0, 0))) * per), n(r.size[1] - (w - (near(y1, w) - near(y0, 0))) * per)] }, loops: sawn, at: [near(x0, 0), near(y0, 0)], parts: got.parts };
   }
   /** 그 줄의 재단 크기나 까닭. 두께를 넣지 않았으면 null(글이 전과 같다) */
   cut(row: number): PlateCut | null {
     // 579차: 각재에는 테이프를 붙이지 않는다
     return this.cutting && !this.list!.rows[row]!.bar ? this.made(row).said : null;
+  }
+  /** 586차: 그 줄의 윤곽과 구멍의 고리들(두께를 넣었으면 재단한 자리, 셈하지 못했으면 마감 자리). 차례는 받은 고리와 같다(끝의 옆면 홈만 빠질 수 있다) */
+  cutLoops(row: number): readonly PlateLoop[] {
+    return this.cutting ? this.made(row).loops : (this.shapes[row] ?? []);
   }
   /** 고른 재질의 테이프 두께(mm). 넣지 않았거나 읽을 수 없으면 0 */
   tape(mat: string): number {

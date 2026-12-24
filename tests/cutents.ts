@@ -64,10 +64,10 @@ export function hewn(solid: readonly Half[], cuts: readonly (readonly Half[])[],
     const at = (a: number, b: number): V => [0, 1, 2].map((k) => n[k]! * d + (u[k]! * a + v[k]! * b) * 1e4) as V;
     return [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
   };
-  /** 조각에서 볼록한 것의 속을 뺀다. 면이 겹친 데는 파낸 것의 것으로 본다(own: 그 평면이 그 볼록한 것의 겉면이고 같은 쪽을 보면 남긴다) */
-  const minus = (list: Poly[], c: readonly Half[], n: V, d: number, same: boolean): Poly[] => {
+  /** 조각에서 볼록한 것의 속을 뺀다. 면이 겹친 데는 파낸 것의 것으로 본다(own: 그 평면이 그 볼록한 것의 겉면이고 같은 쪽을 보면 남긴다). twin(586차): 같은 쪽을 보는 두 겉면이 한 평면이면(깊이가 같은 두 바닥) 겹친 데를 여기서 뺀다 */
+  const minus = (list: Poly[], c: readonly Half[], n: V, d: number, same: boolean, twin = false): Poly[] => {
     const flat = c.find(([m, e]) => Math.abs(Math.abs(dot(m, n)) - 1) < 1e-9 && Math.abs(e - d * Math.sign(dot(m, n))) < 1e-5);
-    if (flat && (dot(flat[0], n) < 0 || same)) return list;
+    if (flat && (dot(flat[0], n) < 0 ? !twin : same)) return list;
     return list.flatMap((l) => {
       const out: Poly[] = [];
       let rest = l;
@@ -93,7 +93,7 @@ export function hewn(solid: readonly Half[], cuts: readonly (readonly Half[])[],
       if (!p.length || solid.some(([m, e]) => Math.abs(dot(m, h[0]) - 1) < 1e-9 && Math.abs(e - h[1]) < 1e-5)) continue;
       const n: V = [-h[0][0], -h[0][1], -h[0][2]];
       let l = [[...p].reverse()];
-      cuts.forEach((o, j) => { if (j !== i) l = minus(l, o, n, -h[1], j > i); });
+      cuts.forEach((o, j) => { if (j !== i) l = minus(l, o, n, -h[1], j > i, j < i); });
       for (const q of l) put(n, -h[1], q);
     }
   });

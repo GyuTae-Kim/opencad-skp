@@ -14,6 +14,7 @@
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
  * - 575차: 고른 재질에 테이프의 두께를 넣으면 마감 크기와 재단 크기를 나란히 적고, DXF의 자르는 윤곽과 재단 배치·이름표도 그 재단 크기를 쓴다. 넣지 않으면 전과 같다
  * - 577차: 그때 옆면 구멍과 홈은 재단한 판의 끝에서 잰 자리와 깊이도 적는다(목록은 괄호 안에, CSV는 마감과 재단의 두 칸 — convert/sidecuts.ts)
+ * - 586차: 「가공 합계」(worksview.ts)는 목록의 구멍과 홈을 규격마다 모두 더해 보인다. 펴지 않으면 셈하지 않는다
  * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 574차: 다른 부품 뒤에 가린 것도 모서리가 비쳐 보인다(plateglow.ts). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
 import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
@@ -44,6 +45,7 @@ import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 import { BarView } from './barview';
 import { RecutView } from './recut';
 import { VersusView } from './versusview';
+import { WorksView } from './worksview';
 
 export { boreTexts, carveTexts, slotTexts };
 
@@ -241,6 +243,9 @@ export class PlatesView {
   /** 579차: 각재를 원재에서 자르기와, 3D 보기의 면 이름 */
   private readonly bars: BarView;
   private barring = false;
+  /** 586차: 가공마다의 합계 */
+  private readonly works: WorksView;
+  private summing = false;
 
   constructor(
     private readonly host: PlatesHost,
@@ -250,6 +255,7 @@ export class PlatesView {
     this.recut = new RecutView(() => host.show(), () => this.toNest());
     this.nest = new NestView(host, d, this.edges, this.recut);
     this.bars = new BarView(host, d, this.recut);
+    this.works = new WorksView(host, d, this.edges, this.recut);
     this.joins = new JoinsView(host, d, () => this.edges.chosen, (l) => this.edges.seen(l));
     this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut);
     this.versus = new VersusView(host, d, this.edges, this.recut);
@@ -268,6 +274,7 @@ export class PlatesView {
     this.labels.set(null);
     this.versus.set(null);
     this.bars.set(null);
+    this.works.set(null);
     this.said = [];
     this.shown = ROWS;
     this.rowOf.clear();
@@ -308,6 +315,7 @@ export class PlatesView {
         this.labels.set(this.list, file.shapes);
         this.versus.set(this.list);
         this.bars.set(this.list);
+        this.works.set(this.list);
         this.lines().forEach((l, i) => {
           // 568차: 빈 데의 벽은 그 판의 일부라, 그 그룹을 고르면 판의 줄을 표시한다
           if ('why' in l && l.why === 'void') return;
@@ -338,6 +346,7 @@ export class PlatesView {
     this.labels.set(null);
     this.versus.set(null);
     this.bars.set(null);
+    this.works.set(null);
     this.at = -1;
     this.list = this.file = null;
   }
@@ -489,6 +498,8 @@ export class PlatesView {
     if (list?.rough) notes.push(`원이 아닌 휜 곳 ${fmtCount(list.rough)}개는 꺾은선으로 저장합니다.`);
     if (list?.guessed) notes.push(this.guess ? `다각형 ${fmtCount(list.guessed)}개를 원·호로 저장합니다.` : `원처럼 그려진 다각형이 ${fmtCount(list.guessed)}개 있습니다. 파일에 원으로 적혀 있지 않아 꺾은선으로 저장합니다.`);
     const { notice, warnings = [] } = this.file ?? {};
+    const sums = list?.rows.length ? btn('가공 합계', () => this.toggleSums(), 'plate-sums') : null;
+    sums?.setAttribute('aria-expanded', String(this.summing));
     const nest = list?.rows.some((r) => !r.bar) ? btn('원판에 앉히기', () => this.toggleNest(), 'plate-nest') : null;
     nest?.setAttribute('aria-expanded', String(this.nesting));
     const cut = list?.rows.some((r) => r.bar) ? btn('각재 자르기', () => this.toggleBars(), 'plate-bars') : null;
@@ -518,6 +529,7 @@ export class PlatesView {
           { class: 'file-acts' },
           list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null,
           list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null,
+          sums,
           nest,
           cut,
           tags,
@@ -540,6 +552,7 @@ export class PlatesView {
         draw(el);
       });
     };
+    if (sums && this.summing) piece((el) => this.works.render(el));
     if (nest && this.nesting) piece((el) => this.nest.render(el));
     if (cut && this.barring) piece((el) => this.bars.render(el));
     if (tags && this.labeling) piece((el) => this.labels.render(el));
@@ -591,6 +604,13 @@ export class PlatesView {
     this.barring = !this.barring;
     this.host.show();
     if (this.barring) this.body?.querySelector<HTMLElement>('.bar-form .nest-input')?.focus();
+  }
+
+  /** 586차: 가공 합계를 펴고 접는다 */
+  private toggleSums(): void {
+    this.summing = !this.summing;
+    this.host.show();
+    this.body?.querySelector<HTMLElement>('.plate-sums')?.focus({ preventScroll: true });
   }
 
   /** 571차: 이름표 묶음을 펴고 접는다 */

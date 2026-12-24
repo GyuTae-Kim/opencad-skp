@@ -9,6 +9,7 @@ import { mmPerSceneUnit } from '../app/units';
 import { barMiters, barWorks } from './bars';
 import { outlineDxf } from './dxf';
 import { matesOf } from './mates';
+import { millRows } from './mills';
 import { triCount } from './meshfile';
 import { checkScope, meshNotes, meshRefusal, modelUnitOf } from './meshjob';
 import { reachOf } from './outline';
@@ -31,6 +32,9 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
   r.reps.forEach((p, i) => {
     const works = p.bar ? barWorks(p, mmPerSceneUnit(scene.units)) : [];
     if (works.length) r.list.rows[i]!.works = works;
+    // 586차: 판의 넓은 면에 곧게 판 것의 크기(가공마다의 합계)
+    const mills = p.bar ? [] : millRows(p, mmPerSceneUnit(scene.units));
+    if (mills.length) r.list.rows[i]!.mills = mills;
     const miters = barMiters(p, mmPerSceneUnit(scene.units), works);
     if (miters) r.list.rows[i]!.miters = miters;
     if (p.bar) r.list.rows[i]!.frame = frameOf(r.pieces[i]![0]!);

@@ -320,6 +320,17 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 575차: 이름표의 크기와 재단 크기
     ['const area = (mm: readonly number[], digits: number): string =>', 'num'],
   ],
+  // 586차: 가공 합계 — 규격의 글(저마다 틀 열쇠), 부품 번호(수)
+  'app/worksum.ts': [
+    ['mix`지름 ${boreWide(v!,', 'dict'],
+    ['mix`입구 지름 ${n(d!)}, 구멍 지름 ${n(own!)}', 'dict'],
+    ['mix`길이 ${n(l!)}, 폭 ${full ?', 'dict'],
+    ['mix`길이 ${n(l!)}, 폭 ${n(w!)}, 깊이', 'dict'],
+    ['mix`폭 ${n(a!)}, 두께 ${n(b!)}, 길이 ${n(c!)}`', 'dict'],
+    ['mix`${F(uiText(AROUND[what]))}, 두께 ${num(t!)} ${unit}`', 'dict'],
+    [': 안쪽 구멍 둘레`', 'dict'],
+    ['const numbers = (l: readonly [number, number][]): string =>', 'num'],
+  ],
   // 579차: 각재 자르기 — 묶음의 단면과 재질(파일 글), 원재마다의 각재 이름과 남는 길이(저마다 틀 열쇠)
   'app/barview.ts': [
     ['mix`재질 ${joinMixed(mats.map(', 'file'],
@@ -488,7 +499,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
     // 580차 크기가 바뀐 부품의 구멍·홈과 살필 부품의 수: 사전 +11
     // 584차 주먹장 혀의 크기와 여유: 사전 +2
-    expect(counts).toEqual({ dict: 201, same: 34, num: 29, file: 32, code: 22 });
+    expect(counts).toEqual({ dict: 208, same: 34, num: 30, file: 32, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

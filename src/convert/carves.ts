@@ -16,6 +16,7 @@ import { eachEdge } from './bores';
 import type { P2 } from './dxf';
 import { areaOf, cross, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, type Ring, rings, type Tols, traced } from './outline';
 import type { V3 } from './remesh';
+import { flatVees } from './flatvees';
 import { type End, veesOf } from './vees';
 
 /** 홈의 단면: V홈, 주먹장 홈, T홈 */
@@ -246,7 +247,7 @@ export function sectionOf(faces: Faces, net: Net, body: Iterable<number>, at: (v
 }
 
 /** 겉면에서 깎은, 단면이 고른 홈들. seeds의 면에서 겉면과 바깥 윤곽에 닿기까지 이어진 면을 모아 본다. seen: 이미 본 면(부르는 쪽이 나눠 부르는 동안 들고 있는다) */
-export function trenchesOf(faces: Faces, net: Net, seeds: readonly number[], ask: CarveAsk, seen: Set<number>): { trench: Trench; faces: number[] }[] {
+export function trenchesOf(faces: Faces, net: Net, seeds: readonly number[], ask: CarveAsk, seen: Set<number>): { trench: Trench; faces: number[]; /** 586차: 같은 날이 반쪽만 지나간 바깥 옆면(flatvees.ts) */ beside?: number[] }[] {
   const { skin, wall, flat, high, thick, outer, skirt, taken, near } = ask;
   const out: ReturnType<typeof trenchesOf> = [];
   for (const seed of seeds) {
@@ -312,8 +313,11 @@ export function trenchesOf(faces: Faces, net: Net, seeds: readonly number[], ask
       out.push({ trench: { ...rest, up: side as 1 | -1, a: back(tip(0)), b: back(tip(1)), ...(open[0] && open[1] ? { across: true } : {}) }, faces: [...body] });
       break;
     }
-    const met = out.length === first ? veesOf(faces, net, body, { flat, deepAt, near, ways, lean }) : null;
-    met?.lines.forEach(({ a, b, ends, across }, k) => out.push({ trench: { form: 'vee', foot: 0, up: side as 1 | -1, a, b, wide: met.wide, deep: met.deep, ends, ...(across ? { across } : {}) }, faces: k ? [] : [...body] }));
+    if (out.length > first) continue;
+    const own = { flat, deepAt, near, ways, lean };
+    const sharp = veesOf(faces, net, body, own);
+    const met = sharp ? { ...sharp, foot: 0, faces: [...body], beside: [] } : flatVees(faces, net, body, own);
+    met?.lines.forEach(({ a, b, ends, across }, k) => out.push({ trench: { form: 'vee', foot: met.foot, up: side as 1 | -1, a, b, wide: met.wide, deep: met.deep, ends, ...(across ? { across } : {}) }, faces: k ? [] : met.faces, ...(k || !met.beside.length ? {} : { beside: met.beside }) }));
   }
   return out;
 }

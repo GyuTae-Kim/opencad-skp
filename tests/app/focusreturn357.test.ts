@@ -520,7 +520,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 578차 다시 자를 부품만 앉히기(recut.ts) +2 — 갈래를 바꾸면 다시 그린 그 칸으로 · 「모든 부품으로 바꾸기」 뒤 「고른 부품만…」 단추로(preventScroll)
     // 579차 각재 자르기(barview.ts·platesview.ts) +3 — 고칠 칸으로·펴면 첫 칸으로(표) 2 · 셈하고 다시 그린 「원재 셈하기」 단추로 1(preventScroll)
     // 581차 각재 자르기의 가진 토막(barview.ts) +2 — 더한 줄의 첫 칸으로·지운 자리의 다음 단추로(표)
-    expect(calls).toBe(56);
+    // 586차 가공 합계(platesview.ts) +1 — 펴고 접은 뒤 다시 그린 그 단추로(preventScroll)
+    expect(calls).toBe(57);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

@@ -313,6 +313,19 @@ describe('563차 판 부품 탭 — 실제 앱', () => {
     $('.plate-bars')!.click();
     expect([$('.plate-bars')!.getAttribute('aria-expanded'), $('.bar-form')]).toEqual(['false', null]);
   });
+  it('586차: 「가공 합계」를 펴면 보이는 부품의 합계가 나오고, 접으면 없어진다. 초점은 단추에 남는다', async () => {
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    const open = (): [string | null, boolean, number] => [$('.plate-sums')!.getAttribute('aria-expanded'), document.activeElement === $('.plate-sums'), document.querySelectorAll('.sums').length];
+    expect(open().slice(0, 1)).toEqual(['false']);
+    $('.plate-sums')!.click();
+    expect(open()).toEqual(['true', true, 1]);
+    const parts = rows().reduce((n, r) => n + Number(/(\d+)개/.exec(r)![1]), 0);
+    expect($('.sums .cmp-status')!.textContent).toContain(`${parts}개의 가공을 더했습니다.`);
+    $('.plate-sums')!.click();
+    expect(open()).toEqual(['false', true, 0]);
+  });
   it('고른 것만 찾고, 고른 것이 없으면 알린다', async () => {
     a.applySelection(null, false);
     a.plates();
