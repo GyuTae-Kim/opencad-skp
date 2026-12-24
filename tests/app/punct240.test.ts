@@ -214,7 +214,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['(V홈, 바닥의 폭 ${n(foot)}, 각', 'dict'],
     ['개: 지름 ${n(d)}, 깊이 ${boreDeep(', 'dict'],
     ['개: 입구 지름 ${n(d)}, 구멍 지름', 'dict'],
-    ['개: 길이 ${n(len)}, 폭 ${slotWide(', 'dict'],
+    ['개: 길이 ${runLong(len, shape, n)}, 폭 ${slotWide(', 'dict'],
     // 574차: 옆면 재질의 변 — 저마다 옮긴 마디를 잇는 쉼표, 재질과 변(틀 열쇠)
     ["part(mix`안쪽 구멍 둘레 ${n(inner)}`, false)] : [])], ', ');", 'dict'],
     ['mix`옆면 재질 ${nameText(x.mat)}: ${put(', 'dict'],
@@ -225,7 +225,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['return mix`폭 ${n(wide)}, 두께', 'dict'],
     ['return mix`끝에서 끝까지, 폭 ${across}, 깊이', 'dict'],
     ['쪽 끝부터 길이 ${n(len)}, 폭 ${across}, 깊이', 'dict', 2],
-    ['return mix`길이 ${n(len)}, 폭 ${across}, 깊이', 'dict'],
+    ['return mix`길이 ${runLong(len, shape, n)}, 폭 ${across}, 깊이', 'dict'],
     ['mix`${size}, ', 'dict', 11],
     ['mix`${put(line)}, 둥근 쪽은 ${', 'dict'],
     ["n: Num, unit: string, sep = ', '): Mixed[]", 'num'],

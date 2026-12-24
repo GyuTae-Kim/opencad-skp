@@ -186,7 +186,10 @@ export function wholeVersus(v: PlateVersus, rows: readonly PlateRow[], wide: rea
     // 옆면 재질까지 포개진 짝은 앞 판의 것이 지금 판의 것과 같다
     const old = x.rims ? follow(x.rims, a, now, edging, on, true) : flat && x.spots && !x.diff?.edges ? { ...a, rims: b.rims, edges: b.edges } : read(a, raw, b, now, edging, on, x.ways);
     // 어느 쪽으로 읽었는지까지 정한 것이다(글에서 다시 뒤집어 보지 않게)
-    const out: WholeItem = { ...x, old, rims: old.rims ?? [], ...(x.ways ? { ways: [0] } : {}) };
+    // 585차: 두께의 다른 쪽에 칠한 변 가운데 정하고도 남은 것
+    const { halves: apart, ...given } = x;
+    const halves = apart?.filter((seg) => b.rims?.some((r) => r.spans.some((s) => s.thin && s.on?.[0] === seg)));
+    const out: WholeItem = { ...given, ...(halves?.length ? { halves } : {}), old, rims: old.rims ?? [], ...(x.ways ? { ways: [0] } : {}) };
     if (!flat && !x.rims) {
       // 포개 보지 못한 짝은 옆면 재질의 이름과 칠한 꼴만 견준 것이다(convert/versus.ts): 입힌 것으로 다시 본다
       const { edges, ...diff } = x.diff!;
@@ -194,7 +197,8 @@ export function wholeVersus(v: PlateVersus, rows: readonly PlateRow[], wide: rea
     }
     if (!x.diff?.edges || !x.rims || !sameRims(old.rims!, b.rims ?? [])) return out;
     // 584차: 받은 것부터 변과 길이가 같았으면 두께의 어느 쪽을 칠했는지가 다른 것이다. 그런 변이 남아 있으면 그대로 다르다
-    if (sameRims(x.rims, raw.rims ?? []) && b.rims?.some((r) => r.spans.some((s) => s.thin))) return out;
+    // 585차: 어느 변이 그런지는 워커가 알려 준다(halves). 다른 변도 함께 달라졌으면 받은 것만으로는 알 수 없어, 그 변을 「그 변 모두」로 정하고 나면 「그대로」로 적었다
+    if (halves?.length || (!apart && sameRims(x.rims, raw.rims ?? []) && b.rims?.some((r) => r.spans.some((s) => s.thin)))) return out;
     // 홈의 벽처럼 변이 아닌 데의 재질이 다르면 그대로 다르다
     const hid = (m: string, r: PlateRow): boolean => !!r.rims?.some((y) => y.mat === m);
     const [e0, e1] = x.edges ?? [[], []];

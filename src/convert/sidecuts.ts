@@ -262,11 +262,37 @@ export function sideCuts(row: Pick<PlateRow, 'bores' | 'slots' | 'carves'>, loop
     };
   };
 
+  /** 585차: 입구가 네모가 아니거나 접는 선이 있는 V홈. 줄과 나란한 두 변이 두 끝에서 물러난 만큼 줄이 짧아진다. 접는 선도 그만큼 자른다 */
+  const ran = (x: PlateCarve, on: number): PlateCarve => {
+    const [was, now] = [loops[on]!.segs, got.loops[on]!.segs];
+    const lead = was[0];
+    if (was === now || lead?.kind !== 'line') return x;
+    const l = gap(lead.a, lead.b);
+    const e: P2 = [(lead.b[0] - lead.a[0]) / l, (lead.b[1] - lead.a[1]) / l];
+    /** 입구의 오른쪽 변과 왼쪽 변에 놓인 토막들의 두 끝 */
+    const spans = (segs: readonly Seg[]): (P2 | null)[] => [0, x.wide! / per].map((w) => {
+      const s = segs.flatMap((v) => (v.kind === 'line' && [v.a, v.b].every((p) => Math.abs(e[0] * (p[1] - lead.a[1]) - e[1] * (p[0] - lead.a[0]) - w) < 4 * slack) ? [dot(less(v.a, lead.a), e), dot(less(v.b, lead.a), e)] : []));
+      return s.length ? [s.reduce((m, v) => Math.min(m, v)), s.reduce((m, v) => Math.max(m, v))] : null;
+    });
+    const [old, cut] = [spans(was), spans(now)];
+    if ([...old, ...cut].includes(null)) return x;
+    const [back, far] = [0, 1].map((k) => [0, 1].reduce((m, i) => Math.max(m, (k ? -1 : 1) * (cut[i]![k]! - old[i]![k]!)), 0)) as P2;
+    if (x.shape?.fold !== undefined) {
+      const line = loops[on + 1]!.segs[0];
+      if (line?.kind === 'line') {
+        const at = (p: P2, by: number): P2 => go(p, e, by).map((v) => Math.round(v * fine) / fine) as P2;
+        out[on + 1] = { ...loops[on + 1]!, segs: [{ kind: 'line', a: at(line.a, back), b: at(line.b, -far) }] };
+      }
+    }
+    return { ...x, len: n3(x.len! - (back + far) * per) };
+  };
   /** 넓은 면의 홈: 테이프를 붙인 변까지 트인 것은 재단한 길이(trims.ts가 자른 네모에서). 줄에는 몇째 고리인지 없으므로 크기가 같은 것끼리 차례로 짝짓는다 */
   const grooves = (): PlateCarve[] => {
-    const left = loops.flatMap(({ layer, segs }, i) => (/^(BACK)?(VEE|DOVETAIL|TSLOT)_/.test(layer) && got.loops[i] !== loops[i] ? [{ back: layer.startsWith('BACK'), segs, now: got.loops[i]!.segs }] : []));
+    const own = new Set(row.carves!.flatMap((x) => x.on ?? []));
+    const left = loops.flatMap(({ layer, segs }, i) => (/^(BACK)?(VEE|DOVETAIL|TSLOT)_/.test(layer) && got.loops[i] !== loops[i] && !own.has(i) ? [{ back: layer.startsWith('BACK'), segs, now: got.loops[i]!.segs }] : []));
     const size = (l: readonly Seg[], k: number): number => (l[k]?.kind === 'line' ? gap(l[k].a, l[k].b) * per : 0);
     return row.carves!.map((x) => {
+      if (x.on !== undefined) return ran(x, x.on);
       const i = x.kind === 'groove' ? left.findIndex(({ back, segs }) => back === !!x.back && Math.abs(size(segs, 0) - x.len!) < 2e-3 * per && Math.abs(size(segs, 1) - x.wide!) < 2e-3 * per) : -1;
       return i < 0 ? x : { ...x, len: n3(size(left.splice(i, 1)[0]!.now, 0)) };
     });

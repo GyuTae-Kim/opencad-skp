@@ -17,9 +17,10 @@ import { roundRing } from './mates';
 import { cornered } from './bores';
 import type { Trench } from './carves';
 import { gap, type Part, reachOf, type Ring } from './outline';
-import { edgesOf, middle, type Plate, shapeRow } from './plates';
+import { edgesOf, middle, type Plate, shapeRow, trenchShape } from './plates';
 import { lengthOf } from './rims';
 import { cornerOf, shapeOf } from './slots';
+import { veeLong, veeMid } from './vees';
 
 type Face = PlateBarWork['face'];
 /** 나란하다고 볼 기울기 */
@@ -177,7 +178,7 @@ export function barWorks(p: Plate, mm: number, seen?: BarSeen): PlateBarWork[] {
     out.push(x.r1 ? { face, kind: 'sink', d: n(2 * x.r), hole: n(2 * x.r1), depth: n(deep), ...(n(from) ? { from: n(from) } : {}), angle: Math.round(x.angle), at } : { face, kind: 'hole', d: n(2 * x.r), depth: 0, tip: { depth: n(deep), angle: Math.round(x.angle) }, at });
   });
   for (const x of p.trenches) {
-    const w: PlateBarWork = { face: x.up > 0 ? 4 : 5, kind: 'groove', len: n(gap(x.a, x.b)), wide: n(x.wide), depth: n(x.deep), shape: shapeRow(x, x.wide, x.deep, mm), at: [n((x.a[0] + x.b[0]) / 2 - x0), n((x.a[1] + x.b[1]) / 2 - y0)] };
+    const w: PlateBarWork = { face: x.up > 0 ? 4 : 5, kind: 'groove', len: n(veeLong(x)), wide: n(x.wide), depth: n(x.deep), shape: trenchShape(x, T, mm), at: [n(veeMid(x)[0] - x0), n(veeMid(x)[1] - y0)] };
     seen?.rings.set(w, x);
     out.push(w);
   }

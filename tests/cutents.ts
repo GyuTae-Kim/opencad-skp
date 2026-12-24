@@ -178,3 +178,25 @@ export function hewn(solid: readonly Half[], cuts: readonly (readonly Half[])[],
   const inch = (v: number): number => (digits === undefined ? v / 25.4 : +(v / 25.4).toFixed(digits));
   return { pts: at.map((p) => p.map(inch) as V), faces, edge: (a, b) => props(at[a]!, at[b]!), ...(arcs ? { arcs: Array.from({ length: arcs }, () => ({ center: [0, 0, 0] as V, normal: [0, 0, 1] as V, xaxis: [1, 0, 0] as V, start: 0, end: 1 })) } : {}) };
 }
+/** 585차: 상자의 윗면에 각진 귀로 이어진 V홈의 둘레(pts는 줄이 꺾이는 점, 반시계). 바깥 입구·바닥·안쪽 입구의 모퉁이를 손으로 옮긴다 */
+export function veeRing(pts: readonly P2[], wide: number, deep: number, [L, W, H]: V): Ents {
+  const n = pts.length;
+  const at = (by: number): P2[] => pts.map((p, i) => {
+    const out = (a: P2, b: P2): P2 => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; };
+    const [m, k] = [out(pts[(i + n - 1) % n]!, p), out(p, pts[(i + 1) % n]!)];
+    const f = by / (1 + m[0] * k[0] + m[1] * k[1]);
+    return [p[0] + (m[0] + k[0]) * f, p[1] + (m[1] + k[1]) * f];
+  });
+  const up = (l: readonly P2[], z: number): V[] => l.map(([x, y]) => [x / 25.4, y / 25.4, z / 25.4]);
+  const board: P2[] = [[0, 0], [L, 0], [L, W], [0, W]];
+  const [O, B, I] = [8, 8 + n, 8 + 2 * n];
+  const ids = (o: number): number[] => pts.map((_, i) => o + i);
+  return {
+    pts: [...up(board, 0), ...up(board, H), ...up(at(wide / 2), H), ...up(pts, H - deep), ...up(at(-wide / 2), H)],
+    faces: [
+      { loops: [[3, 2, 1, 0]] }, { loops: [[4, 5, 6, 7], ids(O).reverse()] }, { loops: [ids(I)] },
+      ...[0, 1, 2, 3].map((i) => ({ loops: [[i, (i + 1) % 4, 4 + ((i + 1) % 4), 4 + i]] })),
+      ...pts.flatMap((_, i) => { const j = (i + 1) % n; return [{ loops: [[O + i, O + j, B + j, B + i]] }, { loops: [[B + i, B + j, I + j, I + i]] }]; }),
+    ],
+  };
+}

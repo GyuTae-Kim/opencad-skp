@@ -21,10 +21,11 @@ import type { P2 } from './dxf';
 import { classes, type Ended, ended, world } from './ends';
 import { Grid, roundRing, touching } from './mates';
 import { areaOf, dot, gap, type Part, reachOf, type Ring, roundOf } from './outline';
-import { Alike, boreMarks, boreRows, coneMarks, edgesOf, flipped, type Mark, marksOf, middle, mirrored, type Plate, type PlateSheet, samePlate, settle, shapeRow, slotMarks, slotRows, Spots, still, trenchMarks, turnsOf, walk, weigh } from './plates';
+import { Alike, boreMarks, boreRows, coneMarks, edgesOf, flipped, type Mark, marksOf, middle, mirrored, type Plate, type PlateSheet, samePlate, settle, shapeRow, slotMarks, slotRows, Spots, still, trenchMarks, trenchShape, turnsOf, walk, weigh } from './plates';
 import type { V3 } from './remesh';
 import { agreed, laidOver, midOf, type Rim, rimRows } from './rims';
 import { cornerOf, shapeOf, type Slot } from './slots';
+import { veeLong, veeLoop, veeMid } from './vees';
 
 /** 제자리로 볼 거리(mm) */
 const STAY_MM = 1;
@@ -112,7 +113,7 @@ function fitted(p: Plate, k: number, mat: (list: string) => string): Plate {
     rings: p.rings.map((r) => ({ ...r, parts: r.parts.map(part) })),
     marks: p.marks.map((m) => ({ ...m, p: two(m.p), z: m.z * k, size: m.size * k, kind: m.kind.startsWith('mat') ? `mat${mat(m.kind.slice(3))}` : m.kind })),
     mats: p.mats.map(mat) as Plate['mats'],
-    rims: p.rims.map((x) => ({ ...x, mat: Number(mat(String(x.mat))), from: x.from * k, to: x.to * k })),
+    rims: p.rims.map((x) => ({ ...x, mat: Number(mat(String(x.mat))), from: x.from * k, to: x.to * k, ...(x.bands ? { bands: x.bands.map((v) => ({ from: v.from * k, to: v.to * k, z: v.z.map(two) })) } : {}) })),
     inner: p.inner.map(([m, l]) => [Number(mat(String(m))), l * k]),
     bores: p.bores.map((x) => ({ ...x, a: two(x.a), b: two(x.b), r: x.r * k, z: x.z * k, ...(x.tip ? { tip: { ...x.tip, deep: x.tip.deep * k } } : {}), ...(x.sink ? { sink: { ...x.sink, r: x.sink.r * k, deep: x.sink.deep * k } } : {}) })),
     slots: p.slots.map((x) => ({ ...x, a: two(x.a), b: two(x.b), a1: two(x.a1), b1: two(x.b1), lo: x.lo * k, hi: x.hi * k, ...(x.corners ? { corners: x.corners.map((v) => v * k) as Slot['corners'] & {} } : {}), ...(x.form ? { foot: x.foot! * k } : {}), ...(x.neck === undefined ? {} : { neck: x.neck * k }) })),
@@ -194,7 +195,7 @@ function wires(p: Plate, k: number, out: number[]): void {
     lines.forEach((l, i) => i && l.forEach((v, j) => put(lines[i - 1]![j]!, v)));
   };
   for (const x of p.trenches) {
-    const at = (deep: number, across: number): V3[] => cornersAt(x, across).map(([a, b]) => world(p, a, b, x.up > 0 ? H - deep : deep));
+    const at = (deep: number, across: number): V3[] => (x.ends ? veeLoop(x, across) : cornersAt(x, across)).map(([a, b]) => world(p, a, b, x.up > 0 ? H - deep : deep));
     drawn([at(0, x.wide), ...(x.neck === undefined ? [] : [at(x.neck, x.wide), at(x.neck, x.foot)]), at(x.deep, x.foot)]);
   }
   for (const { a, b, b1, a1, lo, hi, form, foot = 0, neck } of p.slots) {
@@ -250,9 +251,10 @@ function worksOf(p: Plate, mm: number, c0: P2, all: P2): Work[] {
     out.push({ said, sort: x.r1 ? 'sink' : 'pocket^', nums: [x.r, x.r1, from, deep], key: '', c, at: c, z: x.z0, marks: near(coneMarks(x)) });
   });
   for (const x of p.trenches) {
-    const long = gap(x.a, x.b);
-    const c = rel([(x.a[0] + x.b[0]) / 2, (x.a[1] + x.b[1]) / 2]);
-    out.push({ said: { kind: 'groove', len: n(long), wide: n(x.wide), depth: n(x.deep), shape: shapeRow(x, x.wide, x.deep, mm), ...(x.up < 0 ? { back: true } : {}) }, sort: x.form, nums: [long / 2, x.wide / 2, x.deep, x.foot / 2, x.neck ?? 0], key: '', c, at: c, z: x.up > 0 ? p.size[2] : 0, marks: near(trenchMarks(x, p.size[2])) });
+    const long = veeLong(x);
+    const c = rel(veeMid(x));
+    const shape = trenchShape(x, p.size[2], mm);
+    out.push({ said: { kind: 'groove', len: n(long), wide: n(x.wide), depth: n(x.deep), shape, ...(x.up < 0 ? { back: true } : {}) }, sort: `${x.form}${shape.round ? `o${shape.round}` : ''}${shape.met ? `+${shape.met}` : ''}`, nums: [long / 2, x.wide / 2, x.deep, x.foot / 2, x.neck ?? 0], key: '', c, at: c, z: x.up > 0 ? p.size[2] : 0, marks: near(trenchMarks(x, p.size[2])) });
   }
   for (const x of p.bores) {
     if (x.again) continue;
@@ -748,7 +750,7 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     return [...new Set(sides.flatMap((i) => p.mats[i].split(/[,/]/).map(Number)))].map((i) => (i ? names[i]! : ''));
   }
   /** 짝이 된 두 부품의 다른 점. on: 지금 판에서 이 짝에 든 부품 하나(치수선을 그을 데) */
-  function detail(a: Plate, b: Plate, x: Key, y: Key, on: Plate): Pick<VersusItem, 'what' | 'diff' | 'works' | 'resized' | 'spots' | 'add' | 'rims' | 'bar' | 'ends' | 'ways'> {
+  function detail(a: Plate, b: Plate, x: Key, y: Key, on: Plate): Pick<VersusItem, 'what' | 'diff' | 'works' | 'resized' | 'spots' | 'add' | 'rims' | 'halves' | 'bar' | 'ends' | 'ways'> {
     if (a.bar || b.bar) return stick(a, b, x, y, on);
     const far = (i: number): boolean => Math.abs(a.size[i]! - b.size[i]!) > same;
     const [size, thick] = [far(0) || far(1), far(2)];
@@ -767,8 +769,9 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     }
     const { laid, ...works } = spotted(a, b, x, y);
     // 574차: 포갠 자리에서 옆면 재질의 변이나 길이가 다르면(칠한 면의 수만 세면 자리만 바뀐 것을 놓친다)
-    if (laid && agreed(laid, b.rims, 4 * tol).off) d.edges = true;
-    const over = laid ? { rims: laid.length ? rimRows({ rings: b.rings, rims: laid, inner: a.inner }, [{ rims: laid }], names, mm) : [] } : {};
+    const met = laid && agreed(laid, b.rims, 4 * tol, 4 * tol);
+    if (met?.off) d.edges = true;
+    const over = laid ? { rims: laid.length ? rimRows({ rings: b.rings, rims: laid, inner: a.inner }, [{ rims: laid }], names, mm) : [], ...(met!.halves.length ? { halves: met!.halves } : {}) } : {};
     const rims = d.edges ? over : {};
     const cut = d.mats;
     if (cut || works.works.length || works.resized) return { what: cut ? 'cut' : 'drill', diff: d, ...works, ...rims };
@@ -974,7 +977,7 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
       laidOver(a.rims, ax, bx, (p) => mids.near(p).find((i) => gap(midOf(bx[i]!), p) <= 4 * tol), (p) => {
         const q = turn(dotted([p[0] - ca[0], p[1] - ca[1]])).p;
         return [q[0] + cb[0], q[1] + cb[1]];
-      }, flip);
+      }, flip, H);
     let best: { flip: boolean; t: number; got: Map<number, number>; far: number; near: number; laid: Rim[] | null; rim: number } | null = null;
     const round = Math.hypot(...(sa.strong[0]?.p ?? [0, 0])) <= 10 * tol;
     /** 둥근 판의 도는 각: 지금 판에 가장 드문 규격의 가공부터, 가운데에서 먼 것으로 */
@@ -993,7 +996,7 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
         if (!got || (best && got.size < best.got.size)) continue;
         const [far, near] = [apart(go(flip, t), got), facing(flip, t)];
         const laid = laidBy(go(flip, t), flip);
-        const rim = laid ? agreed(laid, b.rims, 0).len : 0;
+        const rim = laid ? agreed(laid, b.rims, 0, 4 * tol).len : 0;
         /** 못 맞춘 가공이 가까운 것, 옆면 재질이 더 길게 맞는 것, 놓인 방향이 가까운 것의 차례 */
         const nearer = !best || got.size > best.got.size || far < best.far - tol || (far < best.far + tol && (rim > best.rim + tol || (rim > best.rim - tol && near > best.near + 1e-6)));
         if (nearer) best = { flip, t, got, far, near, laid, rim };

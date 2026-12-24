@@ -26,6 +26,7 @@ import { type Four, pegsIn, type Shell, shellOf } from './pegs';
 import { insideOf, type Pad, PAD_MM, type Plate, type PlateSheet, walk } from './plates';
 import type { V3 } from './remesh';
 import { insertion, reaches, RISE_MM, type Seated, type Socket, type Solid, socketBox, socketRing, tenonIn, viewOf, wallsOf } from './tenons';
+import { veeAway, veeLoop } from './vees';
 
 /** 한 평면·한 자리로 볼 거리(mm). 꼭 0.2인 것(0.4 mm 모자란 홈의 가운데에 든 판)은 어디에 놓였든 안쪽으로 친다: 584차 검토 — 끝자리의 어림으로 놓인 자리마다 답이 갈렸다 */
 export const MATE_MM = 0.2 + 1e-6;
@@ -593,15 +594,15 @@ class Body {
     const boxes = p.slots.filter((s) => !s.form).map((s) => ({ lo: s.lo, hi: s.hi, in: insideOf([[s.a, s.b, s.b1, s.a1]]) }));
     // 573차: 단면이 네모가 아닌 홈은 깊이마다의 폭으로
     const wedges = p.slots.filter((s) => s.form).map((s) => ({ s, l: gap(s.a, s.b), deep: gap(s.b, s.b1), in: insideOf([[s.a, s.b, s.b1, s.a1]]) }));
-    const pits = p.trenches.map((s) => ({ s, l: gap(s.a, s.b), in: insideOf([cornersAt(s, Math.max(s.wide, s.foot))]) }));
+    const pits = p.trenches.map((s) => ({ s, in: insideOf([s.ends ? veeLoop(s) : cornersAt(s, Math.max(s.wide, s.foot))]) }));
     const cutOut = (c: P2, z: number): boolean =>
       p.cones.some((s) => {
         const t = (z - s.z0) / (s.z1 - s.z0);
         return t > 0 && t < 1 && gap(c, s.c) < s.r + (s.r1 - s.r) * t;
       }) ||
-      pits.some(({ s, l, in: on }) => {
+      pits.some(({ s, in: on }) => {
         const deep = s.up > 0 ? T - z : z;
-        return deep < s.deep && on(c) && 2 * Math.abs((s.b[0] - s.a[0]) * (c[1] - s.a[1]) - (s.b[1] - s.a[1]) * (c[0] - s.a[0])) < l * widthAt(s, deep);
+        return deep < s.deep && on(c) && veeAway(s, c) < widthAt(s, deep);
       }) ||
       wedges.some(({ s, l, deep, in: on }) => {
         const t = Math.abs((s.b[0] - s.a[0]) * (c[1] - s.a[1]) - (s.b[1] - s.a[1]) * (c[0] - s.a[0])) / l;
