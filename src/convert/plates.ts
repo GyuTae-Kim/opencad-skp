@@ -1460,6 +1460,8 @@ export interface PlateSheet {
   reps: Plate[];
   paints: string[];
   same: number;
+  /** 578차(mates.ts): 장면의 면들. 장면을 놓아야 하면(두 판 견주기) 지운다 */
+  faces?: Faces;
 }
 
 /** 범위(scope)의 판 부품. 그룹이 너무 많아 나무가 없거나 구간을 버렸으면 null. 그룹이 하나도 없어 나무가 없는 것은 모두 그룹에 넣지 않은 면이다 */
@@ -1603,6 +1605,7 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
     reps: rows.map((r) => r.rep),
     paints: paint.names,
     same,
+    faces,
     list: {
       rows: rows.map((r) => r.row),
       other: [...other].sort((a, b) => b[1].length - a[1].length).map(([why, l]) => ({ why, count: l.length, ...places(l) })),

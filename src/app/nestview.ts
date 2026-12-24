@@ -15,6 +15,7 @@
  *   「남는 토막을 옮겨 적기」는 이 배치대로 자른 뒤의 토막(쓴 것은 빼고 새로 남는 것을 더한다)으로 「남은 토막부터 쓰기」의 칸을 고친다. 저절로 넣지는 않는다 — 같은 부품을 다시 배치하면 아직 없는 토막에 앉히게 된다
  * - 575차: 엣지 테이프의 두께를 넣었으면(edgeview.ts) 재단 크기로 앉히고, 크기를 적는 곳마다 「재단」을 붙인다. 셈하지 못한 부품은 마감 크기로 앉히고 그렇다고 적으며, 배치 DXF에는 자르는 윤곽 없이 마감 윤곽(FINISH)만 둔다.
  *   엣지로 고른 변은 배치도에 굵게, 배치 CSV의 끝 칸에 적는다. 두께가 바뀌면 앞 배치는 버린다
+ * - 578차: 앞 판과 견준 뒤 「고른 부품만」이면(recut.ts) 고르지 않은 줄의 개수를 0으로 두고 앉힌다. 번호는 부품 목록 그대로이고, 저장하는 파일은 이름에 -recut을 붙여 모두 앉힌 것과 가른다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
 import { freshOf, nestLots, nestSteps, OFFCUT, offcutsOf, usable, type NestBoard, type NestLot, type NestPlan, type NestScrap, type NestSetup, type NestSheet } from '../convert/nest';
@@ -35,6 +36,7 @@ import { groupSection, hint } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import { rimTexts } from './platetext';
 import type { PlateList, PlateLoop, PlateRow } from './protocol';
+import type { Picks, RecutView } from './recut';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
 /** 탭이 넘기는 몫 */
@@ -177,6 +179,8 @@ export class NestView {
   private plan: NestPlan | null = null;
   /** 575차: 배치에 쓴 줄(테이프의 두께를 넣었으면 재단 크기) */
   private rows: PlateRow[] = [];
+  /** 578차: 앉힐 줄들과 그것을 만든 바탕(재단 크기의 줄, 고른 부품) */
+  private used: { rows: PlateRow[]; picks: Picks | null; now: PlateRow[] } | null = null;
   /** 568차: 이 목록의 바로 앞 배치(부품을 풀어 주었다고 장수가 늘지 않게 후보로 넣는다) */
   private last: NestPlan | null = null;
   /** 도는 일(멈추면 바뀐다) */
@@ -193,6 +197,7 @@ export class NestView {
     private readonly host: NestHost,
     private readonly d: SkpDoc,
     private readonly edges: EdgeView,
+    private readonly recut?: Pick<RecutView, 'picks' | 'notice'>,
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
     this.saved = loadNest(safeStorage(), this.unit, this.comma());
@@ -224,6 +229,13 @@ export class NestView {
     this.plan = this.last = null;
     this.failed = this.cleared = false;
     this.said = [];
+  }
+
+  /** 앉힐 줄들. 바탕이 그대로면 같은 배열을 돌려준다 */
+  private use(): PlateRow[] {
+    const [rows, picks] = [this.edges.rows(this.list!.rows), this.recut?.picks() ?? null];
+    if (this.used?.rows !== rows || this.used.picks !== picks) this.used = { rows, picks, now: picks ? rows.map((r, i) => ({ ...r, count: picks.get(i)?.length ?? 0 })) : rows };
+    return this.used!.now;
   }
 
   /** 571차: 지금 고른 대로면 이 줄의 부품은 돌려도 되는가(이름표에 결을 적을지) */
@@ -332,7 +344,7 @@ export class NestView {
     this.shown = SHEETS;
     this.leftShown = LEFT;
     try {
-      this.rows = this.edges.rows(this.list!.rows);
+      this.rows = this.use();
       this.plan = await this.run(nestSteps(this.rows, v.setup, v.own, v.turns, this.last, v.scraps));
       if (!this.plan) return;
       this.last = this.plan;
@@ -406,8 +418,8 @@ export class NestView {
   // ───────────────────────── 화면 ─────────────────────────
 
   render(body: HTMLElement): void {
-    // 575차: 재단 크기가 바뀌었으면 앞 배치는 맞지 않는다
-    if ((this.plan || this.job) && this.rows !== this.edges.rows(this.list!.rows)) {
+    // 575차: 재단 크기나 고른 부품(578차)이 바뀌었으면 앞 배치는 맞지 않는다
+    if ((this.plan || this.job) && this.rows !== this.use()) {
       this.stop();
       this.plan = this.last = null;
       this.said = [];
@@ -469,6 +481,7 @@ export class NestView {
       hint('톱으로 한쪽 끝에서 다른 쪽 끝까지 곧게 자르는 배치입니다. 부품을 감싸는 네모로 앉히고, 두께와 재질이 같은 부품끼리 한 원판에 놓습니다.'),
       hint('처음 값은 흔한 크기로 정해 둔 것입니다. 쓰는 원판과 톱에 맞게 고치세요. 결은 원판의 길이 방향이고 부품의 긴 쪽을 결에 맞춥니다.'),
       hint('배치에 쓴 값은 이 브라우저에 기억해 두고 다음에도 씁니다.'),
+      ...(this.recut?.notice() ?? []),
       form,
       status,
       plan ? this.result(plan) : null,
@@ -778,7 +791,7 @@ export class NestView {
       const dxf = await this.run(nestDxfSteps(plan, shapes, rows.map((r) => r.size), unit, words));
       if (dxf === null) return;
       const blob = new Blob([dxf], { type: MESH_MIME.dxf });
-      const name = nameOf(this.d.name, '-sheets.dxf');
+      const name = nameOf(this.d.name, this.used!.picks ? '-recut-sheets.dxf' : '-sheets.dxf');
       downloadBlob(blob, name);
       this.host.track('dxf');
       this.done(joinMixed([[F(name)], [formatBytes(blob.size)]]));
@@ -790,7 +803,7 @@ export class NestView {
   }
 
   private saveCsv(plan: NestPlan): void {
-    const name = nameOf(this.d.name, '-sheets.csv');
+    const name = nameOf(this.d.name, this.used!.picks ? '-recut-sheets.csv' : '-sheets.csv');
     save(nestCsv(plan, this.rows, this.d.units, document.documentElement.lang, this.unit, { edging: this.edges.chosen, cut: (row) => this.edges.cut(row) }), name);
     this.host.track('csv');
     this.done([F(name)]);

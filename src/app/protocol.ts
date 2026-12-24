@@ -328,7 +328,7 @@ export interface PlatePair {
   by?: [long: number, short: number];
   p: [number, number, number];
 }
-/** 573차: 네모난 구멍이나 홈에 끼운 네모난 장부 하나(convert/tenons.ts). of: 장부가 난 판, size: 장부의 폭과 두께, long: 들어간 깊이(mm) */
+/** 573차: 구멍이나 홈에 끼운 장부 하나(convert/tenons.ts). of: 장부가 난 판, size: 장부의 폭과 두께(578차: 끝을 깎지 않은 데서), long: 들어간 깊이(mm) */
 export interface PlateTenon {
   of: 'a' | 'b';
   size: [number, number];
@@ -337,8 +337,18 @@ export interface PlateTenon {
   room: [number | null, number | null, number | null];
   /** 어깨가 입구에서 뜬 거리(다 들어가지 않은 것) */
   up?: number;
-  /** 크기로는 들어가는데 놓인 자리가 치우쳐 살에 겹친 폭·두께(mm) */
-  over?: [number, number];
+  /** 크기로는 들어가는데 놓인 자리가 치우쳐 살에 겹친 폭·두께(mm). 578차: 셋째는 두 끝이 든 조각의 깊이 */
+  over?: [number, number, number?];
+  /** 578차: 단면의 모퉁이 반지름 가운데 가장 작은 것과 큰 것(모두 각지면 없다) */
+  r?: [number, number];
+  /** 578차: 끝에서 이만큼은 깎이거나 둥글려져 좁다 */
+  tip?: number;
+  /** 578차: 자리의 둥근 모퉁이에 겹친 장부의 모퉁이. n: 그 수, by: 겹친 길이, r: 자리의 모퉁이 반지름, never: 어디로 옮겨도 들어가지 않는다, at: 지금 겹친 점들(장면 좌표 세 수씩) */
+  jut?: { n: number; by: number; r: number; never?: true; at: number[] };
+  /** 578차: 각진 자리에 둥근 장부가 들어 모퉁이에 틈이 남는다 */
+  loose?: true;
+  /** 578차: 어깨 없이 두 끝이 저마다 막힌 자리에 든 조각이면, 두 자리를 더한 깊이의 여유(다른 끝이 바닥에 닿았으면 없다) */
+  both?: number;
 }
 /**
  * 576차: 서로 파여 물린 자리의 이 하나(convert/laps.ts) — 손가락 장부의 손가락, 반턱의 남은 살, 턱이나 따낸 자리에 든 판. of: 이가 난 판, size: 폭과 들어간 깊이(턱은 턱의 폭과 깊이, mm)

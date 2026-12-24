@@ -9,7 +9,8 @@
  *   573차: 입구가 접시 자리로 벌어진 구멍은 곧은 데의 지름으로 견주고, 붙는 쪽의 입구가 벌어졌으면 그 지름을 함께 적는다. 끝이 뾰족한 구멍의 깊이는 곧은 데까지다. V홈·주먹장 홈·T홈의 속은 단면 그대로 살에서 뺀다.
  *   붙는 자리에 입구의 가운데가 든 구멍마다 상대 판에서 가장 가까운 구멍을 짝으로 삼는다(APART_MM 10 mm까지, 가까운 것부터 하나씩). 상대의 구멍은 붙는 자리 밖에 있어도 된다 — 어긋나서 나간 것일 수 있다.
  *   MATE_MM 안이면 같은 자리다. 뜻이 하나로 정해지지 않는 것(크기가 다름, 어긋남, 한쪽만)은 맞다고 하지 않는다.
- * - 네모난 장부와 구멍의 맞춤은 tenons.ts가 셈한다(573차). 장부가 난 판이 「끼운 판」이다.
+ * - 장부와 구멍의 맞춤은 tenons.ts가 셈한다(573차 · 578차). 장부가 난 판이 「끼운 판」이다. 둥근 홈에 장부가 들었으면 그 홈은 짝이 없는 구멍이 아니다.
+ *   어깨 없이 두 끝이 저마다 막힌 자리에 든 조각(도미노, 두 옆판 사이의 선반)은 두 자리를 더한 깊이의 여유도 셈한다 — 한쪽 바닥에 겹쳤어도 옮기면 들어가는 것과, 아예 긴 것을 가른다.
  * - 두 판이 서로 파여 물린 맞춤(손가락 장부, 반턱, 턱에 놓은 판)은 laps.ts가 셈한다(576차). 파인 면이 닿은 짝에만 부른다.
  * - 셈의 양: 면마다의 상자를 반씩 나눈 나무로 겹치는 상자끼리만 견준다. 둘레의 변은 칸에 나눠 담아 그 높이의 변만 본다.
  */
@@ -17,10 +18,11 @@ import type { PlateJoin, PlateLone, PlateMouth, PlatePair, PlatePiece, PlateTeno
 import { cornersAt, widthAt } from './carves';
 import type { P2 } from './dxf';
 import { type Contact, type Lap, lapOf, type Layer } from './laps';
-import { cross, dot, gap, guessRounds, off, type Ring, turn, unit } from './outline';
+import { cross, dot, type Faces, gap, guessRounds, type Net, netOf, off, type Ring, turn, unit, Weld } from './outline';
+import { type Four, pegsIn, type Shell, shellOf } from './pegs';
 import { insideOf, type Pad, PAD_MM, type Plate, type PlateSheet, walk } from './plates';
 import type { V3 } from './remesh';
-import { insertion, rectRing, RISE_MM, type Socket, socketBox, tenonIn, wallsOf } from './tenons';
+import { insertion, reaches, RISE_MM, type Seated, type Socket, type Solid, socketBox, socketRing, tenonIn, viewOf, wallsOf } from './tenons';
 
 /** 한 평면·한 자리로 볼 거리(mm) */
 export const MATE_MM = 0.2;
@@ -231,7 +233,7 @@ export class Grid<X> {
   }
 }
 
-/** 판에 난 구멍 하나. edge: 옆면에서 난 것, met: 입구에 다른 판이 붙었다 */
+/** 판에 난 구멍 하나. edge: 옆면에서 난 것, met: 입구에 다른 판이 붙었다, held: 장부로 든 판들 */
 interface Hole {
   r: number;
   /** 두 끝이 둥근 홈이면 두 반원의 가운데 사이의 절반(구멍은 0) */
@@ -240,6 +242,7 @@ interface Hole {
   through: boolean;
   edge: boolean;
   met: boolean;
+  held?: Solid[];
 }
 /** 구멍의 입구: 가운데, 밖을 보는 쪽, 홈이 뻗은 쪽 */
 interface Mouth {
@@ -314,7 +317,7 @@ class Body {
   mouths(): Mouth[] {
     return (this.mouthList ??= this.find());
   }
-  /** 573차: 네모난 구멍과 홈의 입구 */
+  /** 573차: 구멍과 홈의 입구(네모난 것과, 578차부터 모퉁이가 둥근 것) */
   sockets(): Socket[] {
     this.mouths();
     return this.rects;
@@ -349,28 +352,42 @@ class Body {
       return z;
     };
     const down: V3 = [-n[0], -n[1], -n[2]];
-    /** 573차: 네모난 구멍의 입구 하나. way: half의 첫째가 뻗은 쪽 */
-    const socket = (id: number, c: P2, z: number, dir: V3, way: V3, half: P2, deep: number, through: boolean): void => {
+    /** 573차: 구멍의 입구 하나. way: half의 첫째가 뻗은 쪽, r: 모퉁이의 반지름(way가 x, dir 쪽에서 보아 왼쪽으로 직각이 y) */
+    const socket = (id: number, c: P2, z: number, dir: V3, way: V3, half: P2, deep: number, through: boolean, r: Four<number> = [0, 0, 0, 0], hole?: Hole): void => {
       const e: [V3, V3] = [way, cross(dir, way)];
       const long = half[0] >= half[1];
-      if (deep > level && 2 * Math.min(half[0], half[1]) * mm >= PAD_MM) this.rects.push({ c: this.out(c[0], c[1], z), n: dir, e: long ? e : [e[1], e[0]], half: long ? half : [half[1], half[0]], deep, through, id });
+      if (deep > level && 2 * Math.min(half[0], half[1]) * mm >= PAD_MM) this.rects.push({ c: this.out(c[0], c[1], z), n: dir, e: long ? e : [e[1], e[0]], half: long ? half : [half[1], half[0]], r: long ? r : [r[0], r[3], r[2], r[1]], deep, through, id, ...(hole ? { hole } : {}) });
     };
+    /** 넓은 면의 고리는 위에서 본 것이라 아래를 보는 입구에서는 뒤집힌다 */
+    const under = ([a, b, c, d]: Four<number>): Four<number> => [d, c, b, a];
+    const fuzz = Math.max(0.02 / mm, 4 * p.tol);
     seen.forEach((s, k) => {
       const cut = p.cuts[k - holes];
-      const box = s || p.rings[k]!.layer === 'OUTLINE' || cut?.own ? null : rectRing(p.rings[k]!);
+      // 두 끝이 둥근 홈은 도미노의 짝을 찾는 구멍이면서 장부를 끼우는 자리다. 원으로 그렸던 다각형도 같다
+      const oval = s?.half ? { c: s.c, way: s.way!, half: [s.half + s.r, s.r] as P2, r: [s.r, s.r, s.r, s.r] as Four<number> } : null;
+      const box = (s && !oval) || p.rings[k]!.layer === 'OUTLINE' || cut?.own ? null : (oval ?? socketRing(p.rings[k]!, fuzz));
+      const fits = !!s && small(s.r, s.half);
+      const base = { r: s?.r ?? 0, half: s?.half ?? 0, edge: false, met: false };
       if (box) {
         const way = side(box.way);
         if (cut) {
           const z = top(box.c, cut.up, cut.z);
-          return socket(k, box.c, z, cut.up > 0 ? n : down, way, box.half, Math.abs(z - cut.z), false);
+          const hole = { ...base, depth: Math.abs(z - cut.z), through: false };
+          socket(k, box.c, z, cut.up > 0 ? n : down, way, box.half, hole.depth, false, cut.up > 0 ? box.r : under(box.r), hole);
+          if (fits) put(hole, box.c, z, cut.up > 0 ? n : down, way, flare(box.c, z, cut.up));
+          return;
         }
         const [hi, lo] = [top(box.c, 1, -Infinity), top(box.c, -1, Infinity)];
-        socket(k, box.c, hi, n, way, box.half, hi - lo, true);
-        return socket(k, box.c, lo, down, way, box.half, hi - lo, true);
+        const hole = { ...base, depth: hi - lo, through: true };
+        socket(k, box.c, hi, n, way, box.half, hi - lo, true, box.r, hole);
+        socket(k, box.c, lo, down, way, box.half, hi - lo, true, under(box.r), hole);
+        if (!fits) return;
+        put(hole, box.c, hi, n, way, flare(box.c, hi, 1));
+        put(hole, box.c, lo, down, way, flare(box.c, lo, -1));
+        return;
       }
-      if (!s || !small(s.r, s.half)) return;
+      if (!s || !fits) return;
       const way = s.way && side(s.way);
-      const base = { r: s.r, half: s.half, edge: false, met: false };
       if (cut) {
         const z = top(s.c, cut.up, cut.z);
         return put({ ...base, depth: Math.abs(z - cut.z), through: false }, s.c, z, cut.up > 0 ? n : down, way, flare(s.c, z, cut.up));
@@ -400,22 +417,23 @@ class Body {
       if (x.through) put(hole, x.b, x.z, side([-go[0], -go[1]]));
     }
     for (const [k, x] of p.slots.entries()) {
-      if (x.round ? x.round !== true : x.form) continue;
+      if (x.round === 'floor' || x.form) continue;
       const [l, r, deep] = [gap(x.a, x.b), (x.hi - x.lo) / 2, gap(x.b, x.b1)];
-      if (x.round && !small(r, l / 2 - r)) continue;
       const mid = (a: P2, b: P2): P2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const [m, e] = [mid(x.a, x.b), mid(x.a1, x.b1)];
       const go: P2 = [(m[0] - e[0]) / deep, (m[1] - e[1]) / deep];
       const z = (x.lo + x.hi) / 2;
       const from = x.joined ? bed(x.part, m, z, deep) : 0;
       const way = side([x.b[0] - x.a[0], x.b[1] - x.a[1]]);
-      if (!x.round) {
-        const id = seen.length + k;
-        socket(id, [m[0] - go[0] * from, m[1] - go[1] * from], z, side(go), way, [l / 2, r], deep - from, x.through);
-        if (x.through) socket(id, e, z, side([-go[0], -go[1]]), way, [l / 2, r], deep, true);
-        continue;
-      }
       const hole: Hole = { r, half: l / 2 - r, depth: deep - from, through: x.through, edge: true, met: false };
+      const id = seen.length + k;
+      // 한 끝만 둥글면 막힌 쪽이나 tip이 가리키는 쪽이다
+      const tip = x.round === 'end' ? (x.tip ?? (x.open[0] ? 1 : 0)) : -1;
+      const [r0, r1] = [0, 1].map((k) => (x.round === true || tip === k ? r : 0)) as P2;
+      const round: Four<number> = [r0, r1, r1, r0];
+      socket(id, [m[0] - go[0] * from, m[1] - go[1] * from], z, side(go), way, [l / 2, r], deep - from, x.through, round, hole);
+      if (x.through) socket(id, e, z, side([-go[0], -go[1]]), way, [l / 2, r], deep, true, round, hole);
+      if (x.round !== true || !small(r, l / 2 - r)) continue;
       put(hole, [m[0] - go[0] * from, m[1] - go[1] * from], z, side(go), way);
       if (x.through) put(hole, e, z, side([-go[0], -go[1]]), way);
     }
@@ -492,17 +510,6 @@ class Body {
     list.sort((x, y) => x.h - y.h);
     this.stacks.push({ way, list });
     return list;
-  }
-
-  /** 573차: 면의 둘레를 장면 좌표로(tenons.ts) */
-  rim(pad: Pad): Float64Array | null {
-    const f = this.flat(pad);
-    if (!f) return null;
-    const { s } = f.soup;
-    const rise = dot(pad.n, pad.c);
-    const out = new Float64Array(1.5 * s.length);
-    for (let k = 0; 2 * k < s.length; k++) out.set(scaled([0, 0, 0], [s[2 * k]!, f.e[0]], [s[2 * k + 1]!, f.e[1]], [rise, pad.n]), 3 * k);
-    return out;
   }
 
   /** 가운데가 h인 면이 둥근 구멍의 벽인가: 구멍의 축과 나란하고 그 구멍 안에 있다 */
@@ -696,7 +703,9 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: reado
   const bitten = ({ s: { n, lo, mid, pts } }: (typeof seats)[number]): boolean =>
     lo < -tol && [mid, ...pts.slice(0, 8).map((q): V3 => [(q[0] + mid[0]) / 2, (q[1] + mid[1]) / 2, (q[2] + mid[2]) / 2])].some((q) => [0.25, 0.75].every((t) => [A, B].every((x) => x.solid(scaled(q, [t * lo, n])))));
   const touch = seats.filter(({ s }) => s.lo >= -tol && s.hi <= tol).sort((x, y) => y.s.area - x.s.area);
-  const bites = seats.filter(bitten).sort((x, y) => y.s.area - x.s.area);
+  /** 578차: 장부의 끝면이 구멍 둘레의 겉면보다 들어간 깊이는 파고든 깊이가 아니다. 옆이나 모퉁이가 겹친 만큼을 장부의 맞춤이 말한다 */
+  const sunk = ({ s: { lo, pads } }: (typeof seats)[number]): boolean => plugs.some((t) => Math.abs(-lo * mm - t.long) <= tol * mm && ![...pads[t.of === 'a' ? 1 : 0]].some((f) => f.role === 'cut'));
+  const bites = seats.filter((x) => bitten(x) && !sunk(x)).sort((x, y) => y.s.area - x.s.area);
   // 떨어진 거리가 0.01 mm 안에서 같으면 넓은 쪽(놓은 자세의 자릿수 오차로 뒤바뀌지 않게)
   const far = (v: number): number => Math.round(100 * mm * v);
   const apart = seats.filter(({ s }) => s.hi > tol).sort((x, y) => far(x.s.hi) - far(y.s.hi) || y.s.area - x.s.area);
@@ -749,7 +758,7 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: reado
       }
       mouths.forEach((l, k) =>
         l.forEach((m, i) => {
-          if (!inside[k]![i] || done[k as 0].has(i)) return;
+          if (!inside[k]![i] || done[k as 0].has(i) || m.hole.held?.includes(k ? A : B)) return;
           m.hole.met = true;
           made.push({ at: q(m.p), pair: { what: 'only', [(k === 1) !== swap ? 'b' : 'a']: said(m.hole, mm, m.sink), p: m.p } });
         }),
@@ -799,8 +808,52 @@ function framed(l: readonly V3[]): { four: V3[]; size: P2; e: [V3, V3] } {
   return size[0] >= size[1] ? { four: [...l], size, e: [unit(x), unit(y)] } : { four: [l[0]!, l[3]!, l[2]!, l[1]!], size: [size[1], size[0]], e: [unit(y), unit(x)] };
 }
 
+/** 578차: 판의 면과 변. 장부로 든 판에서만 찾고, 여러 판이 한 그룹에 든 것은 그 그룹의 그물을 나눠 쓴다 */
+function shellsOf(bodies: readonly Body[], faces: Faces): (body: number) => Shell {
+  const made = new Map<number, Shell>();
+  const nets = new Map<number, Net>();
+  return (body) => {
+    let x = made.get(body);
+    if (!x) {
+      const { node, own, tol } = bodies[body]!.p;
+      let net = nets.get(node);
+      if (!net) nets.set(node, (net = netOf(faces, new Map(), node, tol)));
+      made.set(body, (x = shellOf(faces, net, own ? new Set(own) : null)));
+    }
+    return x;
+  };
+}
+/**
+ * 578차: 어깨 없이 두 끝이 저마다 막힌 자리에 든 조각이면, 두 자리를 더한 깊이의 여유를 적는다. 한 끝이 바닥에 겹쳤어도 모두 더해 남으면 치우친 것이고(그 끝의 깊이는 겹친 것으로), 모자라면 두 끝 모두 들어가지 않는 것이다.
+ * n: 끝이 든 구멍이 밖을 보는 쪽, tol: 한 줄로 볼 거리
+ */
+function floating(l: readonly { x: Seated; tenon: PlateTenon; n: V3 }[], tol: number): void {
+  // 같은 줄에 놓인 끝끼리: 넣는 쪽으로 누른 자리가 같다
+  const spots = new Weld(tol);
+  const by = new Map<number, typeof l[number][]>();
+  for (const x of l) {
+    const id = spots.id(scaled(x.x.c, [-dot(x.x.c, x.n), x.n]));
+    const same = by.get(id);
+    if (same) same.push(x);
+    else by.set(id, [x]);
+  }
+  // 네 변이 모두 든 밑판은 두 쌍이다: 마주 보는 끝끼리
+  const pairs = [...by.values()].flatMap((all) => all.flatMap((p) => { const l = all.filter((q) => dot(p.n, q.n) < -0.9999); return l.length === 1 && all.indexOf(p) < all.indexOf(l[0]!) ? [[p, l[0]!] as const] : []; }));
+  for (const [p, q] of pairs) {
+    const [a, b] = [p.tenon.room[2]!, q.tenon.room[2]!];
+    const both = fine(a + b);
+    for (const [{ tenon }, own, other] of [[p, a, b], [q, b, a]] as const) {
+      if (both < 0) tenon.room[2] = both;
+      else if (own < 0) {
+        tenon.room[2] = both;
+        tenon.over = [tenon.over?.[0] ?? 0, tenon.over?.[1] ?? 0, -own];
+      } else if (other) tenon.both = both;
+    }
+  }
+}
+
 /** 붙은 판의 짝과, 입구에 붙은 판이 없는 옆면 구멍 */
-export function matesOf({ pieces, paints }: Pick<PlateSheet, 'pieces' | 'paints'>, mm: number): { joins: PlateJoin[]; lone: PlateLone[] } {
+export function matesOf({ pieces, paints, faces }: Pick<PlateSheet, 'pieces' | 'paints' | 'faces'>, mm: number): { joins: PlateJoin[]; lone: PlateLone[] } {
   const bodies = pieces.flatMap((l, row) => l.map((p, nth) => new Body(p, [row, nth], mm)));
   const pads: { body: number; pad: Pad }[] = [];
   bodies.forEach(({ p }, body) => {
@@ -867,10 +920,10 @@ export function matesOf({ pieces, paints }: Pick<PlateSheet, 'pieces' | 'paints'
     }
   };
   touching(box, (i, j) => see(i, j, found, false));
-  // 573차: 네모난 구멍마다 그 자리에 든 끝면. 붙은 판에만 적는다
+  // 573차: 구멍마다 그 자리에 든 장부. 붙은 판에만 적는다
   const sockets = bodies.flatMap((b, body) => b.sockets().map((s) => ({ body, s })));
   const plugs = new Map<number, PlateTenon[]>();
-  if (sockets.length) {
+  if (sockets.length && faces) {
     const near = new Float64Array(6 * (pads.length + sockets.length));
     pads.forEach(({ pad: { edges } }, i) => {
       for (let a = 0; a < 3; a++) {
@@ -880,43 +933,66 @@ export function matesOf({ pieces, paints }: Pick<PlateSheet, 'pieces' | 'paints'
       }
     });
     sockets.forEach(({ s }, i) => near.set(socketBox(s, mm), 6 * (pads.length + i)));
-    /** 구멍과 판의 짝마다: 입구를 지난 끝면들과, 입구 위에 뜬 면들의 높이 */
-    const meets = new Map<string, { key: number; hole: number; body: number; ends: number[]; rises: number[] }>();
+    /** 구멍과 판의 짝마다: 구멍에 닿은 면들과, 입구 위에 뜬 면들의 높이 */
+    const meets = new Map<string, { key: number; hole: number; body: number; walls: Pad[]; rises: number[] }>();
     touching(near, (i, j) => {
       const [k, hole] = [Math.min(i, j), Math.max(i, j) - pads.length];
       if (hole < 0 || k >= pads.length) return;
       const [{ body, pad }, { body: into, s }] = [pads[k]!, sockets[hole]!];
       const key = Math.min(body, into) * bodies.length + Math.max(body, into);
-      if (body === into || !found.has(key) || dot(pad.n, s.n) > -0.9999) return;
+      if (body === into || !found.has(key)) return;
       const id = `${hole}|${body}`;
-      const x = meets.get(id) ?? { key, hole, body, ends: [], rises: [] };
-      if (!x.ends.length && !x.rises.length) meets.set(id, x);
+      const x = meets.get(id) ?? { key, hole, body, walls: [], rises: [] };
+      if (!x.walls.length) meets.set(id, x);
+      x.walls.push(pad);
       const long = insertion(s, pad);
-      const { level } = bodies[body]!;
-      if (long > level) x.ends.push(k);
-      if (long < level && -long <= RISE_MM / mm) x.rises.push(-long);
+      if (dot(pad.n, s.n) < -0.9999 && long < bodies[body]!.level && -long <= RISE_MM / mm) x.rises.push(-long);
     });
     const walls = new Map<number, ReturnType<typeof wallsOf>>();
     const done = new Set<string>();
-    for (const { key, hole, body, ends, rises } of [...meets.values()].sort((a, b) => a.hole - b.hole || a.body - b.body)) {
+    const shells = shellsOf(bodies, faces);
+    /** 578차: 막힌 구멍에 어깨 없이 든 끝들(판마다) */
+    const tips = new Map<number, { x: Seated; tenon: PlateTenon; n: V3 }[]>();
+    for (const { key, hole, body, walls: touched, rises } of [...meets.values()].sort((a, b) => a.hole - b.hole || a.body - b.body)) {
       const { body: into, s } = sockets[hole]!;
+      // 뚫린 구멍을 지나 양쪽으로 나온 판은 두 끝이 저마다 잡힌다
+      const one = `${into}|${s.id}|${body}`;
+      if (s.through && done.has(one)) continue;
       const [A, B] = [bodies[body]!, bodies[into]!];
-      if (ends.length && !walls.has(hole)) walls.set(hole, wallsOf(s, B));
+      const view = viewOf(s);
+      /** 구멍 속에 든 변이 있는 면만 */
+      const inner: V3[] = [];
+      for (const { edges } of touched)
+        for (let k = 0; k < edges.length; k += 6) {
+          const [p, q] = [0, 3].map((d): V3 => [edges[k + d]!, edges[k + d + 1]!, edges[k + d + 2]!]) as [V3, V3];
+          if (reaches(s, view, p, q, A.level, mm)) for (const x of [p, q]) if (view.deep(x) > A.level) inner.push(x);
+        }
+      if (!inner.length) continue;
+      if (!walls.has(hole)) walls.set(hole, wallsOf(s, B));
       const shut = walls.get(hole);
       if (!shut) continue;
-      for (const k of ends.sort((a, b) => a - b)) {
-        // 뚫린 구멍을 지나 양쪽으로 나온 판은 두 끝이 저마다 잡힌다
-        const one = `${into}|${s.id}|${body}`;
-        if (s.through && done.has(one)) break;
-        const x = tenonIn(s, shut, A, pads[k]!.pad, rises, Math.max(0.02 / mm, 4 * A.p.tol, 4 * B.p.tol), mm);
+      const shell = shells(body);
+      const fuzz = Math.max(0.02 / mm, 4 * A.p.tol, 4 * B.p.tol);
+      const from = new Set(inner.map((q) => shell.net.weld.id(q, false)).filter((v) => v >= 0));
+      for (const peg of pegsIn(shell, view, from, RISE_MM / mm, A.level, fuzz)) {
+        const x = tenonIn(s, shut, A, peg, rises, fuzz, mm);
         if (!x) continue;
         done.add(one);
-        const tenon: PlateTenon = { of: body < into ? 'a' : 'b', ...x };
+        if (s.hole) {
+          s.hole.met = true;
+          (s.hole.held ??= []).push(A);
+        }
+        const tenon: PlateTenon = { of: body < into ? 'a' : 'b', ...x.tenon };
         const list = plugs.get(key);
         if (list) list.push(tenon);
         else plugs.set(key, [tenon]);
+        if (x.shoulder || s.through) continue;
+        const mine = tips.get(body);
+        if (mine) mine.push({ x, tenon, n: s.n });
+        else tips.set(body, [{ x, tenon, n: s.n }]);
       }
     }
+    for (const [body, l] of tips) if (l.length > 1) floating(l, 4 * bodies[body]!.level);
   }
   /** 576차: 서로 파여 물린 맞춤. 파인 면이 닿은 짝에서만 떨어진 면까지 본다 */
   const wide = new Map<number, Seat[]>();

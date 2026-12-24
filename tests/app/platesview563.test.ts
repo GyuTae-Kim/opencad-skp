@@ -386,6 +386,30 @@ describe('572차 앞 판의 부품과 견주기 — 실제 앱', () => {
       seg.mockRestore();
     }
   });
+  it('578차: 다시 자를 부품만 원판에 앉히고 이름표를 만든다. 번호는 지금 목록의 것이고, 견준 것을 닫으면 모든 부품으로 돌아간다', async () => {
+    await listed();
+    choose(vffOf(OLD), '앞.skp');
+    await until(() => !!$('.ver-row'), '견주는 중');
+    expect([[...document.querySelectorAll('.recut .prow')].map((x) => x.textContent), $('.nest')]).toEqual([['다시 자를 부품1개', '개수가 늘어난 만큼1개'], null]);
+    btn('고른 부품만 원판에 앉히기').click();
+    expect([btn('원판에 앉히기').getAttribute('aria-expanded'), (document.activeElement as HTMLElement).dataset.nest]).toEqual(['true', 'length']);
+    btn('이름표 인쇄').click();
+    expect([$('.label-sum')!.textContent, $('.label-show .label-no')!.textContent]).toEqual(['이름표 2장 · 종이 1장', '1 2/2']);
+    $('.nest-go')!.click();
+    await until(() => !!$('.nest-dxf'), '앉히는 중');
+    // 옆판은 둘 가운데 새로 놓인 하나, 선반은 길어진 것
+    expect([...document.querySelectorAll('.nest-parts')].map((x) => x.textContent)).toEqual(['1. 옆판 × 1, 2. 선반 × 1']);
+    const doc = a.doc!.name.replace('.skp', '');
+    saved.length = 0;
+    btn('배치 CSV 받기').click();
+    btn('배치 DXF 저장').click();
+    await until(() => saved.length > 1, '배치 DXF를 만드는 중');
+    expect(saved.map(([n]) => n)).toEqual([`${doc}-recut-sheets.csv`, `${doc}-recut-sheets.dxf`]);
+    const texts = readDxf(new TextDecoder().decode(await saved[1]![1].arrayBuffer())).texts.map((t) => t.text);
+    expect(texts.filter((t) => /^[1-5]\b/.test(t)).sort()).toEqual(['1. 옆판', '2. 선반']);
+    btn('견준 것 닫기').click();
+    expect([$('.nest-dxf'), $('.recut'), $('.recut-all'), $('.label-sum')!.textContent]).toEqual([null, null, null, '이름표 5장 · 종이 1장']);
+  });
   it('CSV를 받고 인쇄한다. 다시 찾으면 견준 것은 없어진다', async () => {
     await listed();
     choose(vffOf(CABINET), '같은.skp');

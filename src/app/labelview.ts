@@ -5,6 +5,7 @@
  *   결은 재단 배치와 같은 규칙(부품의 긴 쪽)이고, 배치에서 돌려도 되게 한 부품에는 적지 않는다
  * - 574차: 엣지로 고른 재질(edgeview.ts)의 변은 그림에 굵게, 재질 칸에 「엣지 …」로 적는다
  * - 575차: 테이프의 두께를 넣었으면 크기를 마감 크기와 재단 크기 두 줄로 적는다. 그림은 마감 모양이다
+ * - 578차: 앞 판과 견준 뒤 「고른 부품만」이면(recut.ts) 그 부품의 이름표만 만든다. 번호와 몇째/모두는 그대로다
  * - 용지: 종이, 가로·세로 칸 수, 이름표의 너비·높이, 칸 사이를 넣는다. 종이의 가운데에 놓으므로 왼쪽과 오른쪽, 위와 아래의 여백이 같은 용지에 맞는다. 처음 값은 정해 둔 것이다. 574차: 인쇄에 쓴 값은 이 브라우저에 기억한다(labelstore.ts)
  * - 긴 이름은 자르지 않는다: 칸에 들어갈 때까지 줄을 바꾸고 글자를 줄인다(fitText — 글자 폭은 여러 글꼴에서 잰 위끝으로 셈한다)
  */
@@ -20,6 +21,7 @@ import { loadLabels, readLabels, saveLabels, type LabelField, type LabelPaper, t
 import { groupSection, hint } from './panel';
 import { PAPERS } from './printscale';
 import type { PlateList, PlateLoop } from './protocol';
+import type { Picks, RecutView } from './recut';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
 type Field = LabelField;
@@ -90,7 +92,7 @@ export interface LabelText {
   /** 그림이 될 줄 */
   row: number;
 }
-export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null): LabelText[] {
+export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null): LabelText[] {
   const { per, name: unit } = plainUnit(u);
   const area = (mm: readonly number[], digits: number): string => `${mm.map((v) => fmtNum(v / per, digits + Math.ceil(Math.log10(per)))).join(' × ')} ${unit}`;
   const plain = (s: string): string => (isAppName(s) ? uiText(s) : isolateText(s));
@@ -99,7 +101,8 @@ export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, f
     const c = cut(row);
     const size = area(r.size, 1);
     const same = { no: String(row + 1), size: c ? uiText(`마감 ${size}`) : size, ...(c ? { cut: uiText('why' in c ? '재단 크기를 셈하지 못함' : `재단 ${area([...c.size, r.size[2]], 2)}`) } : {}), mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !free(row), row };
-    return Array.from({ length: r.count }, (_, k) => ({ ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!) }));
+    const nths = picks ? (picks.get(row) ?? []) : Array.from({ length: r.count }, (_, k) => k);
+    return nths.map((k) => ({ ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!) }));
   });
 }
 /** 이름표 하나: 칸의 크기에 맞춘 상자들. 넓으면 그림이 오른쪽, 높으면 아래 */
@@ -177,6 +180,7 @@ export class LabelView {
     /** 재단 배치에서 돌려도 되게 한 부품인가 */
     private readonly free: (row: number) => boolean,
     private readonly edges: EdgeView,
+    private readonly recut?: Pick<RecutView, 'picks' | 'notice'>,
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -197,7 +201,7 @@ export class LabelView {
     const list = this.list;
     if (!list) return;
     const v = this.typed();
-    const texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row));
+    const texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row), this.recut?.picks() ?? null);
     const bold = (row: number): PlateLoop[] => this.edges.loops(row);
     const form = h('form', { class: 'nest-form label-form', novalidate: true });
     const error = h('p', { class: 'nest-error', id: 'label-error', role: 'alert', hidden: true });
@@ -278,6 +282,7 @@ export class LabelView {
           hint('결은 부품의 긴 쪽으로 적습니다. 「원판에 앉히기」에서 돌려도 되게 한 부품에는 적지 않습니다.'),
           ...(this.edges.chosen.size ? [hint('굵은 선은 엣지로 고른 재질의 변입니다.')] : []),
           ...(this.edges.cutting ? [hint('크기는 재단 크기와 마감 크기를 두 줄로 적습니다. 윤곽은 마감 모양입니다.')] : []),
+          ...(this.recut?.notice() ?? []),
           form,
           hint('종이의 가운데에 놓으므로 마주 보는 여백이 서로 같은 이름표 용지에 맞습니다. 처음 값은 정해 둔 것이니 쓰는 용지에 맞게 고치고, 인쇄 창에서 배율은 100%, 여백은 없음으로 두세요.'),
           hint('인쇄에 쓴 값은 「첫 장에서 비울 칸」을 빼고 이 브라우저에 기억해 두고 다음에도 씁니다.'),

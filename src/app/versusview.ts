@@ -6,6 +6,7 @@
  * - 줄을 누르면 지금 부품을 강조하고(platesview.ts), 달라지거나 없어진 앞 판의 부품을 주황 점선으로 겹쳐 그린다
  * - 구멍·홈의 자리는 크기와 윤곽이 같은 짝에서만 견준다. 크기가 바뀐 판에서는 어느 끝에서 잰 자리가 그대로인지 알 수 없다
  * - 574차: 옆면 재질이 달라졌으면 재질마다 앞 판의 변과 지금 변을 적는다. 엣지로 고른 재질(edgeview.ts)은 「엣지」로
+ * - 578차: 새로 잘라야 하는 부품만 골라 원판에 앉힐 수 있다(recut.ts)
  * - CSV와 인쇄는 화면의 줄과 같은 차례이고, 화면에서 줄인 구멍·홈까지 모두 적는다
  */
 import type { Rgba, Viewer3d } from 'opencad-viewer3d';
@@ -22,6 +23,7 @@ import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import { alike, app, boreDeep, boreTexts, boreWide, names, put, rimChanges, rimsMoved, sinkDeep, slotTexts, slotWide } from './platetext';
 import type { MeshScope, PlateBit, PlateList, PlateRow, PlateVersus, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from './protocol';
+import type { RecutView } from './recut';
 import { mmPerSceneUnit, plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
 /** 갈래마다 처음 보이는 줄 */
@@ -279,6 +281,7 @@ export class VersusView {
     private readonly edging: (rows: readonly PlateRow[]) => ReadonlySet<string>,
     /** 575차: 테이프의 두께를 넣었나 */
     private readonly cutting: () => boolean,
+    private readonly recut?: Pick<RecutView, 'set' | 'render'>,
   ) {}
 
   /** 지금 판의 목록이 바뀌었다(null이면 놓는다). 앞의 것과 견준 것은 놓는다 */
@@ -291,6 +294,7 @@ export class VersusView {
     this.at = -1;
     this.result = this.failed = this.said = null;
     this.name = '';
+    this.recut?.set([], []);
     this.shown.clear();
   }
   private halt(): void {
@@ -333,6 +337,7 @@ export class VersusView {
     if (this.maker !== maker) return;
     this.halt();
     [this.result, this.failed] = [result, failed];
+    if (result) this.recut?.set(result.items, this.list!.rows);
     const open = !!this.body?.isConnected && host.doc()?.panelTab === 'plates';
     host.show();
     if (!open) host.notify(failed ? 'error' : 'info', ['앞 판과 견준 부품'], failed ?? this.summary());
@@ -416,6 +421,7 @@ export class VersusView {
       ),
     );
     if (!done) return;
+    this.recut?.render(body);
     let from = 0;
     for (const [what, title] of GROUPS) {
       const at = from;
