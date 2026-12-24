@@ -91,6 +91,48 @@ describe('580차 크기가 바뀐 부품의 구멍과 홈 — 판', () => {
   });
 });
 
+describe('580차 검토: 정가운데에 대칭으로 놓인 둘(손잡이 구멍)', () => {
+  // 폭 180인 앞판에 지름 5로 뚫은 손잡이 구멍. 하나씩 보면 어느 것도 가운데에 있지 않다
+  const front = (w: number, l: number[], y = 70, h = 180): Ents => plank(w, l.map((x) => dot('z+', x, y, 2.5)), h);
+  const holes = (n: number): string => `구멍·홈 ${n}개(지름 5 mm 관통 구멍)`;
+  const off = (d0: number, d1: number, n = 2): string => `길이의 가운데에서의 거리 ${d0} → ${d1} mm: ${holes(n)}, ${d0 ? '정가운데로 옴' : '정가운데에서 벗어남'}`;
+  const far = (d0: number, d1: number): string => `오른쪽 끝에서의 거리 ${d0} → ${d1} mm: ${holes(1)}, 맞은편 끝에서의 거리는 그대로`;
+  const [left, right] = [(n: number) => `왼쪽 끝에서 잰 것(${n}개)`, (n: number) => `오른쪽 끝에서 잰 것(${n}개)`];
+  const slots = (w: number, l: [number, number][]): Ents => plank(w, l.map(([p, q]): Sink => ({ on: 'z+', ring: box2(p, 60, q, 70), depth: 8 })), 180);
+  const rail = (l: number, at: number[]): Ents => holed([l, 50, 60], at.map((x) => dot('y+', x, 30, 3, 20)));
+  /** [이름, 앞 판, 지금 판, 답, 두 판을 바꿔 넣은 답] */
+  const CASES: [string, Ents, Ents, string[], string[]][] = [
+    ['간격 128을 잊음', front(600, [236, 364]), front(700, [236, 364]), [off(0, 50), kept('길이', left(2)), LOOK], [off(50, 0), kept('길이', left(2)), LOOK]],
+    ['조금만 늘어난 앞판', front(450, [161, 289]), front(500, [161, 289]), [off(0, 25), kept('길이', left(2)), LOOK], [off(25, 0), kept('길이', left(2)), LOOK]],
+    ['간격 320을 잊음: 오른쪽 하나만 틀렸다고 하지 않는다', front(900, [290, 610]), front(1000, [290, 610]), [off(0, 50), kept('길이', left(2)), LOOK], [off(50, 0), kept('길이', left(2)), LOOK]],
+    ['간격 320을 맞게 옮김', front(900, [290, 610]), front(1000, [340, 660]), [kept('길이', '가운데에서 잰 것(2개)')], [kept('길이', '가운데에서 잰 것(2개)')]],
+    ['간격과 같은 128만큼 옮겨 오른쪽 끝에서의 거리를 지킴', front(600, [236, 364]), front(728, [364, 492]), [off(0, 64), kept('길이', right(2)), LOOK], [off(64, 0), kept('길이', right(2)), LOOK]],
+    ['둘을 함께 30만큼 옮김', front(600, [236, 364]), front(700, [266, 394]), [off(0, 20), LOOK], [off(20, 0), LOOK]],
+    ['같은 줄에 두 끝에서 37인 구멍이 함께', front(600, [37, 236, 364, 563]), front(700, [37, 236, 364, 663]), [off(0, 50), kept('길이', left(3), right(1)), LOOK], [off(50, 0), kept('길이', left(3), right(1)), LOOK]],
+    ['두 높이의 손잡이', holed([600, 300, 18], [50, 250].flatMap((y) => [236, 364].map((x) => dot('z+', x, y, 2.5)))), holed([700, 300, 18], [50, 250].flatMap((y) => [236, 364].map((x) => dot('z+', x, y, 2.5)))),
+      [off(0, 50, 4), kept('길이', left(4)), LOOK], [off(50, 0, 4), kept('길이', left(4)), LOOK]],
+    ['각재', rail(700, [286, 414]), rail(760, [286, 414]),
+      ['길이의 가운데에서의 거리 0 → 30 mm: 앞쪽 면 구멍 2개: 지름 6, 깊이 20 mm, 정가운데에서 벗어남', kept('길이', right(2)), LOOK], ['길이의 가운데에서의 거리 30 → 0 mm: 앞쪽 면 구멍 2개: 지름 6, 깊이 20 mm, 정가운데로 옴', kept('길이', right(2)), LOOK]],
+    // 아래는 한 물건이 아니다: 저마다의 끝에서 잰 거리로
+    ['두 끝에 매인 경첩을 잊음', front(720, [100, 620]), front(800, [100, 620]), [far(100, 180), kept('길이', left(1)), LOOK], [far(180, 100), kept('길이', left(1)), LOOK]],
+    ['두 끝에 매인 경첩을 맞게 옮김', front(720, [100, 620]), front(800, [100, 700]), [kept('길이', left(1), right(1))], [kept('길이', left(1), right(1))]],
+    ['간격 160이 변의 절반을 넘는 좁은 앞판', front(300, [70, 230], 70, 150), front(350, [70, 230], 70, 150), [far(70, 120), kept('길이', left(1)), LOOK], [far(120, 70), kept('길이', left(1)), LOOK]],
+    ['손잡이 두 벌은 안쪽 둘이 대칭이어도 저마다의 문에', front(1200, [236, 364, 836, 964]), front(1300, [236, 364, 836, 964]), [far(236, 336), far(364, 464), kept('길이', left(2)), LOOK], [far(336, 236), far(464, 364), kept('길이', left(2)), LOOK]],
+    ['저마다 늘어난 홈 둘', slots(600, [[150, 250], [350, 450]]), slots(650, [[150, 300], [350, 500]]), [kept('길이', '두 끝에 맞춰 늘어나거나 다시 나눈 것(2개)')], [kept('길이', '두 끝에 맞춰 늘어나거나 다시 나눈 것(2개)')]],
+  ];
+  it.each(CASES)('%s', async (_, was, now, want, back) => expect([tell(await pair(was, now)), tell(await pair(now, was))]).toEqual([want, back]));
+  it('높이까지 아무렇게나 옮겨도 둘은 한 물건이고, 치수선은 판의 가운데에서 둘의 가운데까지', async () => {
+    const [a, b] = [front(716, [294, 422], 81, 186), front(844, [422, 550], 44.5, 211)];
+    for (const [p, q, d, y] of [[a, b, [0, 64], [81, 44.5]], [b, a, [64, 0], [44.5, 81]]] as const) {
+      const { ends } = (await pair(p, q)).items[0]!;
+      expect(ends!.moved!.map((m) => [m.how, m.was, m.now, m.n])).toEqual([['none', ...y, 2], ['off', ...d, 2]]);
+      expect(ends!.kept).toEqual([{ axis: 0, high: 2 }]);
+    }
+    const { moved } = (await pair(front(600, [236, 364]), front(700, [236, 364]))).items[0]!.ends!;
+    expect(Array.from(moved![0]!.seg, (v) => +v.toFixed(1))).toEqual([350, 70, 18, 300, 70, 18]);
+  });
+});
+
 describe('580차 크기가 바뀐 부품의 구멍과 홈 — 각재', () => {
   const leg = (l: number, x: number, more: Sink[] = []): Ents => holed([l, 50, 60], [dot('y+', x, 30, 5, 20), dot('z+', 40, 25, 5, 20), ...more]);
   // 구멍이 난 y+ 쪽이 앞으로 놓이므로 지은 x = 0은 오른쪽 끝, z+는 위쪽 면이다
@@ -138,10 +180,12 @@ describe('580차 달라진 거리를 적고 가리키기', () => {
     paint!(top(2000, 0));
     expect([...svg.querySelectorAll('.ver-marks path')].map((x) => x.getAttribute('d')!.match(/-?[\d.]+/g)!.map(Number))).toEqual(Array(2).fill([963, 637].flatMap((y) => [1650, y - 5, 1650, y + 5, 1650, y, 1563, y, 1563, y - 5, 1563, y + 5])));
     expect(at()).toEqual([1606.5, 954]);
-    // 좁은 보기의 가장자리에서는 글이 밖으로 나가지 않게 민다
+    // 좁은 보기의 가장자리에서는 글이 밖으로 나가지 않게 민다. 13px 글의 폭: 한글 아홉 자는 1em, 빈칸 여섯은 0.28em, 숫자와 mm와 화살표 일곱 자는 0.55em
+    const half = (13 * (9 + 6 * 0.28 + 7 * 0.55)) / 2 + 6;
     paint!(top(300, 500));
-    const half = 3.7 * HEAD.length + 6;
     expect(at()[0]).toBeCloseTo(300 - half, 0);
+    paint!(top(300, 750));
+    expect(at()[0]).toBeCloseTo(half, 0);
     // 비스듬한 선은 이름이 가리지 않게 위로 띄운다: 화면의 (1600, 1000)에서 (1700, 900)까지, 글이 선보다 넓으므로 위 끝의 위로
     marks.draw([{ ...moved![0]!, seg: [600, 0, 18, 700, 100, 18] }], false, String, 'mm');
     paint!(top(2000, 0));

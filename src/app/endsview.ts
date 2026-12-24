@@ -6,6 +6,7 @@
  * - 끝의 이름은 판은 DXF에서 본 쪽(왼쪽 끝 · 아래 끝 · 앞면), 각재는 가공을 적는 면(platetext.ts FACES)과 같다
  */
 import type { ViewFrame } from 'opencad-viewer3d/camera';
+import { estimateEm } from './annotations';
 import { joinMixed, mix, type Mixed } from './filetext';
 import { fmtCount } from './format';
 import { mixText } from './i18n';
@@ -61,6 +62,8 @@ export function endTexts({ moved = [], kept = [], still = 0, bent }: VersusEnds,
 const KEY = 'versus-shifts';
 /** 이름을 붙이는 수(더 많으면 앞의 것에만 — 선은 모두 긋고, 말은 모두 목록에 있다) */
 const LABELS = 12;
+/** 이름의 글자 크기(px): 본문의 것을 물려받는다(styles.css의 body) */
+const FONT_PX = 13;
 /** 3D 보기의 치수선: 잰 끝에서 그 구멍·홈까지, 목록과 같은 머리글로. 같은 말은 한 번만 적는다 */
 export class ShiftMarks {
   private g: SVGGElement | null = null;
@@ -86,7 +89,8 @@ export class ShiftMarks {
       const name = svgEl('text', { fill: 'currentColor', stroke: '#ffffff', 'stroke-width': 4, 'stroke-linejoin': 'round', 'paint-order': 'stroke', 'text-anchor': 'middle' });
       name.textContent = said;
       g.append(name);
-      return { seg, name, half: 3.7 * said.length + 6 };
+      // 한글과 한자는 로마자의 두 배쯤 넓다
+      return { seg, name, half: (FONT_PX / 2) * estimateEm(said)[0] + 6 };
     });
     o.svg.append(g);
     o.set(KEY, (view: ViewFrame) => {

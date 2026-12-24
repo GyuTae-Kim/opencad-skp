@@ -8,6 +8,8 @@
  * - 가까운 끝: 앞 판에서든 지금 판에서든 그 끝에서의 거리가 변의 3분의 1이 안 되는 끝. 도면에서 재는 끝이다. 거기서의 거리가 그대로면 맞게 옮긴 것이고, 맞은편 끝에서의 거리만 그대로면 크기만 바꾸고 옮기지 않은 것이다.
  *   가운데 3분의 1에 있는 것은 어느 끝의 것이라고 할 수 없으므로, 넷 가운데 하나라도 지켰으면 그대로인 것으로 본다
  * - 같은 간격으로 셋 넘게 늘어선 것(선반 구멍)은 한 무리다: 거리는 무리의 양 끝에서 잰다. 두 끝의 것은 저마다의 끝을 지키고 사이의 것이 그 비율대로 벌어진 것(다시 나눈 목심)은 맞게 옮긴 것이다. 사람이 1 mm로 반올림한 것까지
+ * - 정가운데에 대칭으로 놓인 둘(손잡이 구멍)도 간격이 그대로면 한 물건이다(twos의 mid): 하나씩 보면 어느 것도 가운데에 있지 않아, 옮기는 것을 잊어도 왼쪽 끝에서의 거리를 지킨 둘로만 보인다.
+ *   두 끝에 저마다 매인 둘(경첩 · 앞뒤 줄 · 목심)과는 가운데가 제 끝보다 가까운지로 가른다(간격이 변의 절반보다 좁은가와 같다)
  * - 끝에서 끝까지 이어진 홈은 새 크기에서도 끝까지 이어져야 한다. 멈췄으면 남은 거리를 적는다. 한쪽 끝이 트인 홈은 멈춘 데의 자리로 본다
  * - 셈의 양: 자세마다 구멍·홈의 수에 비례한다. 자리는 칸으로 찾고, 서로 다투는 것끼리만 모아 짝짓는다
  */
@@ -362,6 +364,27 @@ function tracks(list: readonly Feat[], k: Axis, S: number): number[][] {
   });
   return [...by.values()].map((l) => l.sort((a, b) => list[a]!.lo[k] - list[b]!.lo[k]));
 }
+/** 같은 간격으로 늘어선 것들. mid: 둘뿐인 것이 정가운데에 대칭으로 놓인 한 물건(손잡이)인가 */
+interface Even {
+  l: number[];
+  step: number;
+  mid?: boolean;
+}
+/**
+ * 줄에서 이웃한 둘들. 같은 간격으로 더 이어지는 것은 늘어선 줄이므로 뺀다(그래서 간격이 같은 둘끼리는 겹치지 않는다).
+ * 정가운데에 대칭인 둘은 저마다 가운데까지가 제 끝까지보다도 바깥 이웃까지보다도 가까우면 한 물건이다: 제 끝이 더 가까우면 두 끝에 저마다 매인 것(경첩), 바깥 이웃이 더 가까우면 그 이웃과 한 벌(손잡이 두 벌)이다
+ */
+function twos(l: readonly number[], of: readonly Feat[], k: Axis, S: number): Even[] {
+  const at = l.map((i) => (of[i]!.lo[k] + of[i]!.hi[k]) / 2);
+  const gap = (i: number): number => (i < 0 || i + 1 >= l.length ? Infinity : at[i + 1]! - at[i]!);
+  return l.slice(1).flatMap((b, i): Even[] => {
+    const step = gap(i);
+    const out = [gap(i - 1), gap(i + 1)];
+    if (out.some((v) => Math.abs(v - step) <= EVEN_MM)) return [];
+    const mid = Math.abs(at[i]! + at[i + 1]! - S) <= 2 * NEAR_MM && step / 2 + NEAR_MM < Math.min(at[i]!, S - at[i + 1]!, ...out);
+    return [{ l: [l[i]!, b], step, mid }];
+  });
+}
 /** 같은 간격으로 셋 넘게 늘어선 것끼리(그 밖은 하나씩). far: 이웃한 둘의 간격들. 모두 같아야 한 무리다 */
 function runs(l: readonly number[], far: (a: number, b: number) => number[]): number[][] {
   const out: number[][] = [];
@@ -379,8 +402,10 @@ function runs(l: readonly number[], far: (a: number, b: number) => number[]): nu
 }
 
 /** 줄에서 같은 간격으로 셋 넘게 늘어선 토막들 */
-const evenly = (l: readonly number[], of: readonly Feat[], k: Axis): { l: number[]; step: number }[] =>
+const evenly = (l: readonly number[], of: readonly Feat[], k: Axis): Even[] =>
   runs(l, (a, b) => [of[b]!.lo[k] - of[a]!.lo[k]]).flatMap((r) => (r.length > 2 ? [{ l: r, step: (of[r[r.length - 1]!]!.lo[k] - of[r[0]!]!.lo[k]) / (r.length - 1) }] : []));
+/** 수와 간격이 그대로인 한 물건인가. 둘뿐이면 어느 한 판에서 정가운데에 대칭이어야 한다 */
+const rigid = (x: Even, y: Even): boolean => x.l.length === y.l.length && Math.abs(x.step - y.step) <= NEAR_MM && (x.l.length > 2 || !!x.mid || !!y.mid);
 /** 아무 규칙도 없이 by만큼 옮겨진 값: 어느 끝에서든 덜 옮겨진 쪽으로 읽는다 */
 const strayed = (by: number, S0: number, S1: number): number => 5 + (0.4 * Math.min(Math.abs(by), Math.abs(S1 - S0 - by))) / Math.max(S0, S1);
 
@@ -414,7 +439,13 @@ function fit(list: readonly Feat[], now: readonly Feat[], S0: V3, S1: V3, fixed:
         for (const i of run) seat[k]![i] = all;
       }
   const ways = old.map((f, i) => AXES.map((k) => targets(f, k, S0[k], S1[k], fixed[k]!, seat[k]![i]!)));
-  const rows1 = AXES.map((k) => (fixed[k] || !lines[k]!.some((l) => l.length > 2) ? [] : tracks(now, k, S1[k])));
+  const rows1 = AXES.map((k) => (fixed[k] || !lines[k]!.some((l) => l.length > 1) ? [] : tracks(now, k, S1[k])));
+  /** 통째로 옮겨질 수 있는 것: 변마다 늘어선 줄끼리, 그리고 정가운데에 대칭인 것이 있으면 둘끼리 */
+  const packs = AXES.flatMap((k): { k: Axis; from: Even[]; to: Even[] }[] => {
+    if (fixed[k]) return [];
+    const [from, to] = [lines[k]!.flatMap((l) => twos(l, old, k, S0[k])), rows1[k]!.flatMap((l) => twos(l, now, k, S1[k]))];
+    return [{ k, from: lines[k]!.flatMap((l) => evenly(l, old, k)), to: rows1[k]!.flatMap((l) => evenly(l, now, k)) }, ...([...from, ...to].some((x) => x.mid) ? [{ k, from, to }] : [])];
+  });
   const pair = (): Link[] => {
     const edges = old.map((f, a): Link[] => {
       const by = new Map<number, Link>();
@@ -484,12 +515,13 @@ function fit(list: readonly Feat[], now: readonly Feat[], S0: V3, S1: V3, fixed:
               }
     }
     // 수와 간격이 그대로인 줄은 통째로 옮겨진 것이다: 한 간격만큼 옮겨졌을 때 이웃한 구멍끼리 짝지어 몇은 그대로이고 끝의 하나만 멀리 갔다고 하지 않게
-    for (const k of AXES) {
-      const [from, to] = [fixed[k] ? [] : lines[k]!.flatMap((l) => evenly(l, old, k)), rows1[k]!.flatMap((l) => evenly(l, now, k))];
+    // 정가운데에 대칭인 둘도 그렇다
+    for (const { k, from, to } of packs) {
       if (from.reduce((n, x) => n + x.l.length, 0) * to.length > 10 * CLOSE) continue;
-      for (const { l, step } of from)
-        for (const { l: m, step: gone } of to) {
-          if (l.length !== m.length || Math.abs(step - gone) > NEAR_MM || !alike(old[l[0]!]!, now[m[0]!]!)) continue;
+      for (const x of from)
+        for (const y of to) {
+          const [l, m] = [x.l, y.l];
+          if (!rigid(x, y) || !alike(old[l[0]!]!, now[m[0]!]!)) continue;
           const own = l.map((a, i): Link | null => {
             const b = m[i]!;
             const [f, g] = [old[a]!, now[b]!];
@@ -520,23 +552,25 @@ function fit(list: readonly Feat[], now: readonly Feat[], S0: V3, S1: V3, fixed:
   if (links.length < Math.min(old.length, now.length)) {
     const [p, q] = [new Set(links.map((x) => x.a)), new Set(links.map((x) => x.b))];
     let slid = false;
+    /** 앞 판의 l이 r을 따라 늘어선 채 m으로 갔을 때, 다른 변으로 옮겨진 만큼 */
+    const slide = (l: readonly number[], m: readonly number[], r: Axis): void => {
+      const [f, g] = [old[l[0]!]!, now[m[0]!]!];
+      for (const k of AXES) {
+        const by = g.lo[k] - f.lo[k];
+        if (k === r || fixed[k] || f.dir === k || f.pts || !alike(f, g) || Math.abs(g.hi[k] - f.hi[k] - by) > NEAR_MM || ways[l[0]!]![k]!.some((t) => Math.abs(t.lo - g.lo[k]) <= NEAR_MM && Math.abs(t.hi - g.hi[k]) <= NEAR_MM)) continue;
+        for (const i of l) ways[i]![k]!.push({ lo: old[i]!.lo[k] + by, hi: old[i]!.hi[k] + by, keep: 'none', cost: strayed(by, S0[k], S1[k]) });
+        slid = true;
+      }
+    };
     for (const r of AXES) {
       const [from, to] = [lines[r]!.map((l) => l.filter((i) => !p.has(i))), rows1[r]!.map((l) => l.filter((i) => !q.has(i)))].map((l) => l.filter((v) => v.length > 2)) as [number[][], number[][]];
       if (from.reduce((n, l) => n + l.length, 0) * to.length > 10 * CLOSE) continue;
-      for (const k of AXES) {
-        if (k === r || fixed[k]) continue;
-        for (const l of from) {
-          const f = old[l[0]!]!;
-          if (f.dir === k || f.pts) continue;
-          for (const m of to) {
-            const g = now[m[0]!]!;
-            const by = g.lo[k] - f.lo[k];
-            if (!alike(f, g) || Math.abs(g.hi[k] - f.hi[k] - by) > NEAR_MM || ways[l[0]!]![k]!.some((t) => Math.abs(t.lo - g.lo[k]) <= NEAR_MM && Math.abs(t.hi - g.hi[k]) <= NEAR_MM)) continue;
-            for (const i of l) ways[i]![k]!.push({ lo: old[i]!.lo[k] + by, hi: old[i]!.hi[k] + by, keep: 'none', cost: strayed(by, S0[k], S1[k]) });
-            slid = true;
-          }
-        }
-      }
+      for (const l of from) for (const m of to) slide(l, m, r);
+    }
+    for (const { k, ...x } of packs) {
+      const [from, to] = [x.from.filter(({ l }) => l.length < 3 && !l.some((i) => p.has(i))), x.to.filter(({ l }) => l.length < 3 && !l.some((i) => q.has(i)))];
+      if (2 * from.length * to.length > 10 * CLOSE) continue;
+      for (const l of from) for (const m of to) if (rigid(l, m)) slide(l.l, m.l, k);
     }
     if (slid) links = pair();
   }
@@ -828,8 +862,28 @@ function shifted(links: readonly Link[], old: readonly Feat[], now: readonly Fea
       for (const o of [p, q]) for (const v of place(o)) x.seg.push(v);
       shifts.set(key, x);
     };
-    // 한 줄에서 같은 규칙으로 같은 만큼 옮긴 것끼리, 같은 간격이면 한 무리로
     const rest = new Set(list.map((x) => x.a));
+    // 어느 판에서든 정가운데에 대칭인 둘이 간격 그대로 옮겨졌으면(제자리에 남은 것까지) 한 물건으로: 말은 가운데에서의 거리로
+    const news = new Map(tracks(now, axis, B).flatMap((l) => twos(l, now, axis, B)).map((x) => [x.l.join(), x]));
+    for (const { l, step, mid } of tracks(old, axis, A).flatMap((v) => twos(v, old, axis, A))) {
+      const group = l.flatMap((i) => (rest.has(i) ? by.get(i)! : []));
+      const to = news.get(group.map((x) => x.b).join());
+      if (!to || !(mid || to.mid) || Math.abs(step - to.step) > 2 * NEAR_MM) continue;
+      const [head, tail] = group.map(seat) as [ReturnType<typeof seat>, ReturnType<typeof seat>];
+      const [L0, R0, L1, R1] = [head[0], tail[1], head[2], tail[3]];
+      // 저마다 늘어난 홈은 저마다의 것으로
+      if (Math.abs(B - L1 - R1 - A + L0 + R0) > 2 * NEAR_MM) continue;
+      for (const i of l) rest.delete(i);
+      const [c0, c1] = [Math.abs(L0 - R0) / 2, Math.abs(L1 - R1) / 2];
+      if (Math.max(c0, c1) <= 2 * NEAR_MM) {
+        sums.mid += 2;
+        continue;
+      }
+      if (Math.abs(L1 - L0) <= NEAR_MM) sums.low += 2;
+      else if (Math.abs(R1 - R0) <= NEAR_MM) sums.high += 2;
+      say(group, 'off', Math.min(L0 / A, L1 / B) <= Math.min(R0 / A, R1 / B) + NEAR_MM / A ? 0 : 1, c0, c1);
+    }
+    // 한 줄에서 같은 규칙으로 같은 만큼 옮긴 것끼리, 같은 간격이면 한 무리로
     const line = tracks(old, axis, A).flatMap((l) => {
       const parts = new Map<string, number[]>();
       const go = classes(l.map((i) => (by.has(i) ? now[by.get(i)!.b]!.lo[axis] - old[i]!.lo[axis] : 0)), NEAR_MM);

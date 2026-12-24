@@ -33,6 +33,8 @@ export interface Feature {
   /** 같은 간격으로 늘어선 줄: 몇째 줄, 무엇을 했나 */
   row?: number;
   even?: 'rigid' | 'spread' | 'longer';
+  /** 한 줄에 놓은 같은 규격의 둘이나 넷(손잡이 · 경첩): 몇째 줄 */
+  line?: number;
   arc: boolean;
 }
 export interface EndCase {
@@ -74,6 +76,18 @@ interface Want {
   still: number;
 }
 const third = (d0: number, S0: number, d1: number, S1: number): boolean => 3 * d0 < S0 || 3 * d1 < S1;
+/**
+ * 한 물건으로 볼 둘인가(README의 말대로): 같은 줄에서 사이에 다른 것이 없고, 두 판에서 간격이 같고, 어느 판에서 정가운데에 대칭이면서 저마다 가운데까지가 제 끝까지보다도 같은 줄의 다른 것까지보다도 가깝다
+ */
+const single = (p: Feature, q: Feature, line: readonly Feature[], k: Axis, S0: number, S1: number): boolean => {
+  const own = ([['was', S0], ['now', S1]] as const).map(([side, S]) => {
+    const at = (f: Feature): number => (f[side]!.lo[k]! + f[side]!.hi[k]!) / 2;
+    const [a, b] = [at(p), at(q)];
+    const others = line.filter((f) => f !== p && f !== q).map(at);
+    return { gap: b - a, alone: a < b && !others.some((v) => v > a && v < b), heart: like(a + b, S) && [a, S - b, ...others.map((v) => Math.min(Math.abs(v - a), Math.abs(v - b)))].every((v) => v > S / 2 - a) };
+  });
+  return own.every((x) => x.alone) && like(own[0]!.gap, own[1]!.gap) && own.some((x) => x.heart);
+};
 /** 부품의 축으로 셈한 답. ties: 두 끝이 똑같이 가까운 것은 어느 끝으로 말해도 좋다 */
 function answered({ S0, S1, bar, list }: EndCase, low: readonly boolean[], front: Axis = 2): Want {
   const told: Told[] = [];
@@ -89,6 +103,13 @@ function answered({ S0, S1, bar, list }: EndCase, low: readonly boolean[], front
       const id = along ? `줄 ${x.row}` : `${i}`;
       packs.set(id, [...(packs.get(id) ?? []), x]);
     });
+    for (const line of new Set(pairs.flatMap((x) => (x.was.dir === k ? [] : (x.line ?? []))))) {
+      const own = pairs.filter((x) => x.line === line);
+      for (const p of own) for (const q of own) if (single(p, q, own, k, A, B)) {
+        packs.delete(`${pairs.indexOf(q)}`);
+        packs.set(`${pairs.indexOf(p)}`, [p, q]);
+      }
+    }
     for (const [id, pack] of packs) {
       pack.sort((p, q) => p.now.lo[k]! - q.now.lo[k]!);
       const [f, last] = [pack[0]!, pack[pack.length - 1]!];
@@ -163,6 +184,16 @@ function answered({ S0, S1, bar, list }: EndCase, low: readonly boolean[], front
         say(how, e, e ? R0 : L0, e ? R1 : L1);
       };
       const [c0, c1] = [(s0![0] + t0![1] - A) / 2, (s1![0] + t1![1] - B) / 2];
+      if (pack.length === 2) {
+        // 한 물건인 둘: 정가운데에 그대로면 맞고, 아니면 가운데에서의 거리로 말한다
+        for (const x of pack) spoken.add(x);
+        if (like(c0, 0) && like(c1, 0)) add('mid');
+        else {
+          if (like(L0, L1) || like(R0, R1)) add(like(L0, L1) ? 'low' : 'high');
+          say('off', end, Math.abs(c0), Math.abs(c1));
+        }
+        continue;
+      }
       const centred = like(c0, 0) && like(c1, 0) && 10 * L0 >= A && 10 * L1 >= B;
       const rule = like(L0, L1) && like(R0, R1) ? 'both' : like(L0, L1) ? 'low' : like(R0, R1) ? 'high' : like(c0, c1) ? 'mid' : like((c0 + A / 2) / A, (c1 + B / 2) / B, EQ / Math.max(A, B)) ? 'part' : 'none';
       if (rule === 'none') own('none');
@@ -222,15 +253,23 @@ const odd = (to: readonly number[]): boolean => (to[0]! > to[1]! ? 1 : 0) + (to[
 /** 앞면을 앞에 둔 상자의 세 축은 왼손 차례다: 거울에 비추지 않은 부품은 뒤집힘이 홀수인 쪽에서만 보인다 */
 const handed = ({ to, way }: View, mirror: boolean): boolean => (way[0]! * way[1]! * way[2]! * (odd(to) ? -1 : 1) < 0) !== mirror;
 
-/** 줄마다 짝을 다시 짓는다. tail: 이 줄은 뒤에서부터 */
-function lined(list: readonly Feature[], tail: ReadonlySet<number>): Feature[] {
-  const out = list.filter((f) => f.row === undefined);
+/** 줄마다 짝을 다시 짓는다. tail: 이 줄은 뒤에서부터. cross: 둘뿐인 것을 엇갈리게 */
+function lined(list: readonly Feature[], tail: ReadonlySet<number>, cross = false): Feature[] {
+  const out = list.filter((f) => f.row === undefined && f.line === undefined);
   for (const row of new Set(list.flatMap((f) => f.row ?? []))) {
     const own = list.filter((f) => f.row === row);
     const by = (p: Hollow, q: Hollow): number => AXES.reduce<number>((s, k) => s || (like(p.lo[k]!, q.lo[k]!) ? 0 : p.lo[k]! - q.lo[k]!), 0);
     const [p, q] = [own.flatMap((f) => f.was ?? []).sort(by), own.flatMap((f) => f.now ?? []).sort(by)];
     if (tail.has(row)) [p, q].forEach((l) => l.reverse());
     for (let i = 0; i < Math.max(p.length, q.length); i++) out.push({ arc: own[0]!.arc, row, ...(own[0]!.even ? { even: own[0]!.even } : {}), ...(p[i] ? { was: p[i]! } : {}), ...(q[i] ? { now: q[i]! } : {}) });
+  }
+  // 돌려도 똑같은 둘(대칭인 손잡이)은 돌린 판에서 어느 것이 어느 것인지가 바뀐다: 한 줄에서의 차례대로
+  for (const line of new Set(list.flatMap((f) => f.line ?? []))) {
+    const own = list.filter((f) => f.line === line);
+    const sorted = (side: 'was' | 'now'): Hollow[] => own.map((f) => f[side]!).sort((p, q) => AXES.reduce<number>((s, k) => s || (like(p.lo[k]!, q.lo[k]!) ? 0 : p.lo[k]! - q.lo[k]!), 0));
+    const [p, q] = [sorted('was'), sorted('now')];
+    if (cross && own.length === 2) q.reverse();
+    own.forEach((f, i) => out.push({ ...f, was: p[i]!, now: q[i]! }));
   }
   return out;
 }
@@ -253,7 +292,11 @@ function readings(c: EndCase): EndCase[] {
   // 앞 판을 제 상자에 맞게 돌려 놓고 짝지어도(달라진 것의 수가 늘지 않는 것만 endDiff가 남긴다)
   for (const g of VIEWS) if (!handed(g, false) && (g.way.some((w) => w < 0) || g.to.some((v, k) => v !== k)) && AXES.every((k) => like(c.S0[g.to[k]!]!, c.S0[k]))) out.push(c.list.map((f) => (f.was ? { ...f, was: flipBox(f.was, c.S0, g) } : f)));
   const long = [...new Set(c.list.flatMap((f) => (f.even === 'longer' ? [f.row!] : [])))];
-  return out.flatMap((list) => Array.from({ length: 2 ** long.length }, (_, b) => ({ ...c, list: lined(list, new Set(long.filter((_, i) => b & (1 << i)))) })));
+  // 같은 규격의 둘은 어느 것이 옮겨진 것인지 자리로는 알 수 없다: 하나는 그대로이고 하나가 건너간 것으로 읽어도
+  // (한 물건인 둘은 빼고 — 통째로 옮겨진 것이어야 한다)
+  const twos = c.list.filter((f) => f.line !== undefined);
+  const cross = twos.length === 2 && !AXES.some((k) => k !== twos[0]!.was!.dir && (single(twos[0]!, twos[1]!, twos, k, c.S0[k], c.S1[k]) || single(twos[1]!, twos[0]!, twos, k, c.S0[k], c.S1[k]))) ? [false, true] : [false];
+  return out.flatMap((list) => cross.flatMap((x) => Array.from({ length: 2 ** long.length }, (_, b) => ({ ...c, list: lined(list, new Set(long.filter((_, i) => b & (1 << i))), x) }))));
 }
 
 const key = (l: readonly (string | number)[]): string => l.map((v) => (typeof v === 'number' ? (Math.round(v * 10) / 10 + 0).toFixed(1) : v)).join(' ');
@@ -284,7 +327,10 @@ export function endDiff(c0: EndCase, r: Pair, x: VersusItem, place: (p: number[]
     // 바뀐 변으로 파고든 깊이가 그 변이 바뀐 만큼도 아니게 달라진 것은 크기가 바뀐 것이다(각재에서는 없앤 것과 더한 것으로)
     const deeper = (f: Feature): boolean => { const { was: a, now: b } = f, k = a?.dir ?? 0; return !!a && !!b && b.dir === k && !a.through && !b.through && !like(c.S0[k], c.S1[k]) && ![0, c.S1[k] - c.S0[k]].some((d) => like(b.hi[k]! - b.lo[k]! - a.hi[k]! + a.lo[k]!, d)); };
     // 두 변으로 모두 아무 규칙 없이 옮겨진 것은 없앤 것과 더한 것이다
-    const strayed = (f: Feature): boolean => f.row === undefined && !!f.was && !!f.now && answered({ ...set0, list: [f] }, low, AXES.find((k) => g.to[k] === 2)!).told.filter((t) => t.how === 'none').length + AXES.filter((k) => halted(f, k)).length > 1;
+    // 줄과 한 물건인 둘은 함께 옮겨진 것으로
+    const mates = (f: Feature): Feature[] => (f.line === undefined ? [] : set0.list.filter((o) => o.line === f.line));
+    const held = (f: Feature): boolean => mates(f).length > 2 || AXES.some((k) => k !== f.was?.dir && !like(c.S0[k], c.S1[k]) && mates(f).some((o) => o !== f && (single(f, o, mates(f), k, c.S0[k], c.S1[k]) || single(o, f, mates(f), k, c.S0[k], c.S1[k]))));
+    const strayed = (f: Feature): boolean => f.row === undefined && !held(f) && !!f.was && !!f.now && answered({ ...set0, list: [f] }, low, AXES.find((k) => g.to[k] === 2)!).told.filter((t) => t.how === 'none').length + AXES.filter((k) => halted(f, k)).length > 1;
     const halted = ({ was: a, now: b }: Feature, k: Axis): boolean => {
       const all = (h: Hollow, S: V): boolean => like(h.lo[k]!, 0) && like(h.hi[k]!, S[k]);
       const [long, short, L, S] = all(a!, c.S0) ? [a!, b!, c.S0, c.S1] : [b!, a!, c.S1, c.S0];
@@ -378,8 +424,8 @@ const ents = (S: V, list: readonly { h: Hollow; arc: boolean }[]): Ents => {
 };
 export const endEnts = (c: EndCase, side: 'was' | 'now'): Ents => ents(side === 'was' ? c.S0 : c.S1, c.list.flatMap((f) => (f[side] ? [{ h: f[side]!, arc: f.arc }] : [])));
 
-/** 무작위 부품 하나와 크기 바꿈. want: 넣고 싶은 꼴 */
-export function endCase(roll: () => number, want: { bar?: boolean; open?: boolean } = {}): EndCase {
+/** 무작위 부품 하나와 크기 바꿈. want: 넣고 싶은 꼴. two: 한 줄에 놓은 같은 구멍 둘(손잡이 · 경첩)을 반드시 */
+export function endCase(roll: () => number, want: { bar?: boolean; open?: boolean; two?: boolean } = {}): EndCase {
   const pick = <X>(l: readonly X[]): X => l[Math.floor(roll() * l.length)]!;
   const near = (lo: number, hi: number, step = 1): number => lo + Math.round((roll() * (hi - lo)) / step) * step;
   const tags = new Set<string>();
@@ -394,8 +440,9 @@ export function endCase(roll: () => number, want: { bar?: boolean; open?: boolea
   if (what === '폭' || what === '길이와 폭' || what === '셋 다') S1[1] += by[1];
   if (what === '두께' || what === '셋 다') S1[2] += by[2];
   if (roll() < 0.05) { S1[0] = S0[0] * 2.5; tags.add('두 배 넘게'); }
+  if (want.two && (bar ? S0[0] === S1[0] : S0[0] === S1[0] && S0[1] === S1[1])) S1[0] += by[0];
   const list: Feature[] = [];
-  const open = want.open ?? roll() < 0.25;
+  const open = want.open ?? (!want.two && roll() < 0.25);
   const touches = (h: Hollow, S: V): boolean => AXES.some((k) => k !== h.dir && (like(h.lo[k]!, 0) || like(h.hi[k]!, S[k])));
   const inside = (h: Hollow, S: V): boolean => (open || !touches(h, S)) && AXES.every((k) => h.hi[k]! - h.lo[k]! > 2 && (k === h.dir ? h.hi[k]! - h.lo[k]! <= S[k] - (h.through ? 0 : 3) : like(h.lo[k]!, 0) && like(h.hi[k]!, S[k]) ? true : (like(h.lo[k]!, 0) || h.lo[k]! >= 3) && (like(h.hi[k]!, S[k]) || h.hi[k]! <= S[k] - 3)));
   const apart = (p: Hollow, q: Hollow): boolean => AXES.some((k) => p.lo[k]! > q.hi[k]! + 2 || q.lo[k]! > p.hi[k]! + 2);
@@ -498,6 +545,47 @@ export function endCase(roll: () => number, want: { bar?: boolean; open?: boolea
     }
     return out;
   };
+  if (want.two) for (let tries = 0; !list.length && tries < 80; tries++) {
+    const k = pick(bar ? ([0] as const) : ([0, 1] as const).filter((o) => S0[o] !== S1[o])) as Axis;
+    const dir = (bar ? pick([1, 2]) : 2) as Axis;
+    const v = (3 - k - dir) as Axis;
+    const [A, B, r, gap, m] = [S0[k], S1[k], near(2, 5, 0.5), pick([32, 64, 96, 128, 160, 192, 320]), near(12, 60)];
+    const d = B - A;
+    const what = pick(['가운데 둘', '가운데 둘', '가운데 둘', '다른 구멍과 한 줄', '손잡이 두 벌', '두 끝에 매인 둘'] as const);
+    const act = pick(what === '손잡이 두 벌' ? (['맞게', '잊음'] as const) : what === '두 끝에 매인 둘' ? (['맞게', '잊음', '함께 옮김'] as const) : (['맞게', '잊음', '맞은편 끝에', '함께 옮김', '한쪽만 옮김', '한쪽만 옮김'] as const));
+    const [side, by1] = [pick([0, 1]), pick([d / 2, d, near(-40, 40, 0.5)])];
+    const stray = near(-40, 40, 0.5);
+    const mid = act === '맞게' ? [d / 2, d / 2] : act === '맞은편 끝에' ? [d, d] : act === '함께 옮김' ? [stray, stray] : act === '한쪽만 옮김' ? (side ? [by1, 0] : [0, by1]) : [0, 0];
+    const far = near(12, Math.max(12, A / 4 - 3));
+    const [was, go] = what === '손잡이 두 벌' ? [[A / 4, A / 4, (3 * A) / 4, (3 * A) / 4].map((c, i) => c + (i % 2 ? gap : -gap) / 2), act === '맞게' ? [d / 4, d / 4, (3 * d) / 4, (3 * d) / 4] : [0, 0, 0, 0]]
+      : what === '두 끝에 매인 둘' ? [[far, A - far], act === '맞게' ? [0, d] : act === '잊음' ? [0, 0] : [d / 2, d / 2]]
+      : what === '가운데 둘' ? [[(A - gap) / 2, (A + gap) / 2], mid] : [[m, (A - gap) / 2, (A + gap) / 2, A - m], [0, ...mid, roll() < 0.7 ? d : 0]];
+    const now = was.map((x, i) => x + go[i]!);
+    // 네 구멍의 줄에서 비율대로 벌어진 것과 갈리게, 그리고 가르는 값의 언저리와 같은 간격으로 늘어선 것은 넣지 않는다
+    if (was.length > 2 && Math.abs(d) < 20) continue;
+    if ([[was, A], [now, B]].some(([l, S]) => {
+      const at = l as number[], steps = at.slice(1).map((x, i) => x - at[i]!);
+      return at[0]! < r + 3 || at[at.length - 1]! > (S as number) - r - 3 || steps.some((x, i) => {
+        const out = [steps[i - 1], steps[i + 1]].flatMap((o) => o ?? []);
+        return x < 2 * r + 3 || out.some((o) => Math.abs(o - x) < 1.5) || [at[i]!, (S as number) - at[i + 1]!, ...out].some((o) => Math.abs(o - x / 2) < 1);
+      });
+    })) continue;
+    const through = !bar && roll() < 0.5;
+    const deep = through ? S0[dir] : near(4, Math.min(S0[dir], S1[dir]) - 5);
+    const [c, arc] = [near(r + 3, S0[v] - r - 3), roll() < 0.5];
+    const end = pick([0, 1] as const);
+    const box = (x: number): Hollow => {
+      const h: Hollow = { lo: [0, 0, 0], hi: [0, 0, 0], dir, side: end, through, kind: 'hole' };
+      [h.lo[k], h.hi[k], h.lo[v], h.hi[v]] = [x - r, x + r, c - r, c + r];
+      [h.lo[dir], h.hi[dir]] = end ? [S0[dir] - deep, S0[dir]] : [0, deep];
+      return h;
+    };
+    const base = next(box(was[0]!));
+    const own = was.map((x, i): Feature => ({ arc, line: 0, was: box(x), now: { ...base, lo: base.lo.map((w, o) => (o === k ? now[i]! - r : w)), hi: base.hi.map((w, o) => (o === k ? now[i]! + r : w)) } }));
+    if (!own.every((f) => room([f]))) continue;
+    list.push(...own);
+    tags.add(`${what}: ${act}`);
+  }
   const count = near(1, 5);
   let rows = 0;
   for (let tries = 0; list.length < count && tries < 60; tries++) {
