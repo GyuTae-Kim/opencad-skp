@@ -766,13 +766,17 @@ export interface Ended {
   resized: [PlateWork, PlateWork][];
   /** 거울에 비춰야 맞는다 */
   mirror: boolean;
+  /** 584차: 앞 판을 놓고 본 쪽과, 구멍·홈과 따낸 데로는 그것과 가릴 수 없는 쪽(VersusItem.ways) */
+  ways: number[];
 }
+/** 앞 판의 왼쪽·오른쪽(1), 위쪽·아래쪽(2), 가로·세로(4)를 바꿔 보는 쪽 */
+const wayOf = ({ to, way }: Turn): number => (to[0] === 1 ? 4 : 0) + (way[to[0] === 1 ? 1 : 0] < 0 ? 1 : 0) + (way[to[0] === 1 ? 0 : 1] < 0 ? 2 : 0);
 /**
  * 크기나 윤곽이 다른 두 부품의 구멍·홈. as는 지금 장면의 단위로 옮긴 앞 판의 것(정사각 단면의 각재는 두 읽기)이다. same: 같은 크기로 볼 차이(장면 단위), flips: 앞뒤를 뒤집어 볼지(앞뒤 재질이 다르면 정해진다),
  * on: 치수선을 그을 부품(b와 똑같은 것. 없으면 b).
- * 끝에서 잰 자리로 말할 수 없으면(둥근 판, 네모가 아닌 윤곽이 다르게 놓인 것) null
+ * 끝에서 잰 자리로 말할 수 없으면(둥근 판, 네모가 아닌 윤곽이 다르게 놓인 것) null. every: 옆면 재질이 있어 놓을 수 있는 쪽을 모두 볼 것
  */
-export function ended(as: readonly Plate[], b: Plate, mm: number, same: number, flips: readonly boolean[], on = b): Ended | null {
+export function ended(as: readonly Plate[], b: Plate, mm: number, same: number, flips: readonly boolean[], on = b, every = false): Ended | null {
   const a = as[0]!;
   const bars = !!a.bar && !!b.bar;
   const now = read(b, mm, bars);
@@ -783,6 +787,7 @@ export function ended(as: readonly Plate[], b: Plate, mm: number, same: number, 
   const onto = axes(b);
   type Rank = [bad: number, moved: number, apart: number, turned: number, changed: number, crossed: number, cost: number, away: number];
   let best: { fit: Fit; rank: Rank; S0: V3; fixed: boolean[]; mirror: boolean; was: Read } | null = null;
+  const tried: { rank: Rank; mirror: boolean; k: number }[] = [];
   // 판은 길이와 폭이, 각재는 폭과 두께가 바뀌면서 서로 뒤바뀔 수 있다
   const swap = a.bar || b.bar ? ([1, 2] as const) : ([0, 1] as const);
   for (const [mirror, was] of [false, true].flatMap((over) => olds.map((r) => [over, r] as const))) {
@@ -799,12 +804,15 @@ export function ended(as: readonly Plate[], b: Plate, mm: number, same: number, 
       const cost = got.links.reduce((s, x) => s + x.cost, 0);
       // 크기만 바뀐 것은 없앤 것과 더한 것 둘로 센다
       const rank: Rank = [got.lost.length + got.more.length + 2 * got.grown.length, got.links.reduce((s, x) => s + Math.floor(x.cost + 1e-9), 0), got.lost.length + got.more.length, facing > 2.999 ? 0 : 1, fixed.filter((x) => !x).length, turn.to[swap[0]] === swap[0] ? 0 : 1, Math.round(cost * 100), -facing];
+      if (every) tried.push({ rank, mirror, k: wayOf(turn) });
       const first = best ? rank.findIndex((v, i) => Math.abs(v - best!.rank[i]!) > 1e-6) : 0;
       if (mirror ? !rank[0] && (best === main || (first >= 0 && rank[first]! < best!.rank[first]!)) : !best || (first >= 0 && rank[first]! < best.rank[first]!)) best = { fit: got, rank, S0, fixed, mirror, was };
-      if (!mirror && !best!.rank[0] && !best!.rank[1] && !best!.rank[3]) break;
+      if (!every && !mirror && !best!.rank[0] && !best!.rank[1] && !best!.rank[3]) break;
     }
   }
-  const { fit: { old, links, lost, more, grown }, S0, fixed, mirror, was } = best!;
+  const { fit: { old, links, lost, more, grown }, S0, fixed, mirror, was, rank } = best!;
+  // 놓인 방향과 긴 쪽만 다르고 구멍·홈은 똑같이 맞는 쪽들. 고른 쪽이 맨 앞이다
+  const ways = tried.filter((x) => x.mirror === mirror && [0, 1, 2, 4, 6].every((i) => x.rank[i] === rank[i])).sort((x, y) => Number(y.rank === rank) - Number(x.rank === rank)).map((x) => x.k);
   // 네모가 아닌 윤곽은 무엇을 가로로 놓았는지가 두 판에서 다를 수 있다: 절반도 맞지 않으면 말하지 않는다
   if ((was.bent || now.bent) && 2 * links.length < Math.min(was.list.length, now.list.length)) return null;
   /** 새 크기의 끝까지 이어진 비스듬하거나 휜 윤곽은 꼴이 달라질 수밖에 없다 */
@@ -820,6 +828,7 @@ export function ended(as: readonly Plate[], b: Plate, mm: number, same: number, 
     more: say([...more, ...(b.bar ? pairs.map(([, j]) => j) : [])].map((i) => news[i]!), S1),
     resized: b.bar ? [] : pairs.map(([i, j]) => [plainly(old[i]!, S0), plainly(news[j]!, S1)]),
     mirror,
+    ways: [...new Set(ways)],
   };
 }
 

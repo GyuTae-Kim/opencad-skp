@@ -311,6 +311,9 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['어깨까지 ${left}, 벽까지 ${wall}, 바닥까지', 'dict'],
     ['${unit}): 벽까지 ${wall}, 바닥까지', 'dict'],
     ['한쪽이 겹친 자리 ${fmtCount(g.length)}곳(${wideDeep(g)} ${unit}): 겹침 ${past!} ${unit}, 여유', 'dict'],
+    // 584차: 주먹장 혀의 크기와 여유(틀 열쇠)
+    ['`입구 쪽 폭 ${fine(Math.abs(a))}, 바닥 쪽 폭', 'dict'],
+    ['mix`주먹장 혀 ${fmtCount(g.length)}곳(목의 폭', 'dict'],
   ],
   'app/labelview.ts': [
     ["r.mats.map(plain).join(' / ')", 'file'],
@@ -484,7 +487,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 576차 서로 파여 물린 자리의 폭·깊이·여유: 사전 +7
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
     // 580차 크기가 바뀐 부품의 구멍·홈과 살필 부품의 수: 사전 +11
-    expect(counts).toEqual({ dict: 199, same: 34, num: 29, file: 32, code: 22 });
+    // 584차 주먹장 혀의 크기와 여유: 사전 +2
+    expect(counts).toEqual({ dict: 201, same: 34, num: 29, file: 32, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

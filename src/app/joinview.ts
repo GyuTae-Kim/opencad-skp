@@ -4,6 +4,7 @@
  * - 판은 부품 목록의 번호와 「몇째/모두」로 부른다(1. 옆판 [2/4]). 줄의 차례는 살필 것이 먼저고, 번호는 그 차례이며 CSV도 같다
  * - 장부와 구멍의 맞춤(573차): 폭·두께·깊이의 여유를 적는다. 여유가 0보다 작으면 들어가지 않는 자리다
  *   578차: 둥근 장부와 도미노 조각은 모퉁이의 반지름을, 끝을 깎은 장부는 깎지 않은 데의 여유와 좁아진 길이를 적는다. 둥근 자리를 파고든 각진 모퉁이는 살필 것이고, 각진 자리에 둥근 장부가 들어 남은 틈은 살필 것이 아니다
+ *   584차: 주먹장 홈에 끼운 혀는 목과 끝의 폭, 든 깊이와 여유를 적는다. 벽의 각이 다르면 입구 쪽과 바닥 쪽을 저마다 적고, 걸리는 데가 없어 곧게 빠지는 것은 살필 것이다
  * - 두 판이 서로 파여 물린 맞춤(576차): 손가락 장부는 판마다 손가락의 수 · 폭 · 깊이 · 옆 여유를 한 마디로 묶고(서로 다르면 가장 작은 것과 큰 것), 반턱은 물린 자리의 여유를, 턱에 놓은 판은 벽과 바닥까지의 거리를 적는다. 들어가지 않음 · 겹침 · 덜 들어감의 기준은 장부와 같다
  * - 살필 것: 떨어짐(홈에 끼우거나 물린 것의 여유는 빼고), 파고듦, 들어가지 않거나 한쪽이 겹친 장부, 크기가 다르거나 어긋나거나 한쪽에만 있는 구멍, 읽지 못한 구멍이 있는 자리, 입구에 붙은 판이 없는 옆면 구멍. 틀렸다는 뜻이 아니다
  * - 줄을 누르면 두 판을 강조하고(platesview.ts) 붙는 자리의 네모와 구멍을 3D 보기 위에 덧그린다. 맞는 구멍은 동그라미, 살필 구멍과 겹친 모퉁이는 가위표를 넣은 동그라미
@@ -18,7 +19,7 @@ import { groupSection, hint } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import { boreWide } from './platetext';
 import type { SkpDoc } from './doc';
-import type { PlateBit, PlateJoin, PlateList, PlateLone, PlateMouth, PlatePair, PlatePiece, PlateTenon, PlateTooth } from './protocol';
+import type { PlateBit, PlateDove, PlateJoin, PlateList, PlateLone, PlateMouth, PlatePair, PlatePiece, PlateTenon, PlateTooth } from './protocol';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
 const ROWS = 100;
@@ -55,7 +56,7 @@ const tight = ({ room, over, up, jut }: Pick<PlateTenon, 'up' | 'jut'> & { room:
 const sound = (p: PlatePair): boolean => p.what === 'fit' || p.what === 'screw';
 /** 살필 것이 먼저 */
 export function joinRows({ joins = [], lone = [] }: Pick<PlateList, 'joins' | 'lone'>): JoinRow[] {
-  const all = joins.map((join): JoinRow => ({ join, look: !!join.bite || !!join.dim || (!!join.gap && BUTT.includes(join.kind)) || !join.pairs.every(sound) || [...(join.tenons ?? []), ...(join.teeth ?? [])].some((t) => tight(t) !== 'fits') }));
+  const all = joins.map((join): JoinRow => ({ join, look: !!join.bite || !!join.dim || (!!join.gap && BUTT.includes(join.kind)) || !join.pairs.every(sound) || [...(join.tenons ?? []), ...(join.teeth ?? [])].some((t) => tight(t) !== 'fits') || (join.doves ?? []).some((t) => t.free || tight(t) !== 'fits') }));
   return [...all.filter((x) => x.look), ...lone.map((x): JoinRow => ({ lone: x, look: true })), ...all.filter((x) => !x.look)];
 }
 const piecesOf = (x: JoinRow): PlatePiece[] => ('join' in x ? [x.join.a, x.join.b] : [x.lone.a]);
@@ -88,7 +89,7 @@ export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: numb
   };
   const size = (m?: PlateMouth): string => (m ? `${n(m.d)}/${m.len ? n(m.len) : ''}${m.sink ? `/${n(m.sink.d)}/${m.sink.angle}` : ''}` : '');
   if (!('join' in x)) return alike(x.lone.holes, (m) => [size(m)]).map((g) => (l.rows[x.lone.a[0]]!.bar ? mix`붙은 부품이 없는 끝의 구멍 ${fmtCount(g.length)}개(${mouth(g[0]!)})` : mix`붙은 판이 없는 옆면 구멍 ${fmtCount(g.length)}개(${mouth(g[0]!)})`));
-  const { kind, a, b, axes, gap, bite, pairs, tenons = [], teeth = [], bare = [], dim, size: at } = x.join;
+  const { kind, a, b, axes, gap, bite, pairs, tenons = [], doves = [], teeth = [], bare = [], dim, size: at } = x.join;
   const side = (word: string, axis: string): ReturnType<typeof F> => put(axis ? mix`${app(word)}(${F(axis)}축)` : app(word));
   const says: Record<PlatePair['what'], (g: PlatePair[]) => Mixed> = {
     fit: (g) => mix`맞는 구멍 ${fmtCount(g.length)}쌍(${mouth(g[0]!.a!)})`,
@@ -125,6 +126,19 @@ export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: numb
     }
     if (what === 'up') return mix`덜 들어간 자리 ${fmtCount(g.length)}곳(${n(wide)} × ${n(thick)} ${of}): 어깨까지 ${fine(up!)} ${unit} 남음, 여유 ${sides(room, () => true)} ${end}`;
     return mix`끼운 자리 ${fmtCount(g.length)}곳(${n(wide)} × ${n(thick)} ${of}): 여유 ${sides(room, () => true)} ${end}`;
+  };
+  /** 584차: 주먹장 홈에 끼운 혀(크기와 맞춤이 같은 것끼리) */
+  const dove = (g: PlateDove[]): Mixed[] => {
+    const [{ size: [neck, end, high], room: [a, b, deep], over, up, free }, what] = [g[0]!, tight(g[0]!)];
+    const least = Math.min(a, b);
+    const spare = fine(a) === fine(b) ? sides([a, null, deep], () => true) : F(uiText(`입구 쪽 폭 ${fine(Math.abs(a))}, 바닥 쪽 폭 ${fine(Math.abs(b))}, 깊이 ${fine(Math.abs(deep))}`));
+    const said = {
+      big: () => mix`들어가지 않음, 모자람 ${sides([least, null, deep], (v) => v < 0)} ${unit}`,
+      over: () => mix`한쪽 벽에 ${fine(over!)} ${unit} 겹침, 여유 ${spare} ${unit}`,
+      up: () => mix`어깨까지 ${fine(up!)} ${unit} 남음, 여유 ${spare} ${unit}`,
+      fits: () => mix`여유 ${spare} ${unit}`,
+    }[what]();
+    return [mix`주먹장 혀 ${fmtCount(g.length)}곳(목의 폭 ${n(neck)}, 끝의 폭 ${n(end)}, 깊이 ${n(high)} ${unit}): ${put(said)}`, ...(free ? [['혀의 끝이 홈의 입구보다 넓지 않아 곧게 빠짐']] : [])];
   };
   /** 576차: 여럿의 가장 작은 것과 큰 것. 적는 글이 같으면 하나만 */
   const ends = (l: readonly number[], say: (v: number) => string): string[] => [...new Set([l.reduce((m, v) => Math.min(m, v)), l.reduce((m, v) => Math.max(m, v))].map(say))];
@@ -185,6 +199,7 @@ export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: numb
     ...(gap ? [[`${fine(gap)} ${unit} 떨어짐`]] : []),
     ...(bite ? [[`${fine(bite)} ${unit} 파고듦`]] : []),
     ...(['big', 'over', 'up', 'fits'] as const).flatMap((what) => alike(tenons.filter((t) => tight(t) === what), ({ size, room, over = [], up = 0, r = [], tip = 0, jut, loose, both }) => [...[...size, ...r, tip].map(n), jut ? `${jut.n}/${fine(jut.by)}/${n(jut.r)}` : '', loose ? 1 : '', ...[...room, up, both, ...over].map((v) => (typeof v === 'number' ? fine(v) : ''))]).map(tenon)),
+    ...alike(doves, ({ size, room, over = 0, up = 0, free }) => [...size.map(n), ...[...room, over, up].map(fine), free ? 1 : '']).flatMap(dove),
     ...(['big', 'over', 'up', 'fits'] as const).flatMap((what) => alike(teeth.filter((t) => tight(t) === what), ({ of, size, room, up = 0, over = 0, wall = '' }) => (kind === 'finger' ? [of] : [of, ...size.map(n), ...room.map((v) => (v === null ? '' : fine(v))), fine(up), fine(over), wall])).map(kind === 'finger' ? finger : lapped)),
     ...(['a', 'b'] as const).flatMap((k, i) => (bare[i] ? [mix`${put(pieceName(l, x.join[k]))}에서 손가락이 들지 않은 빈 자리 ${fmtCount(bare[i])}곳`] : [])),
     ...(['off', 'size', 'only', 'screw', 'fit'] as const).flatMap((what) => alike(pairs.filter((p) => p.what === what), (p) => [size(p.a), size(p.b), ...(p.by ?? []).map(fine)]).map(says[what])),
@@ -374,6 +389,9 @@ export class JoinsView {
             : null,
           list.joins?.some((x) => x.tenons?.some((t) => t.r || t.tip || t.jut || t.both !== undefined))
             ? hint('모퉁이 반지름은 끝의 단면에서 잰 것이고, 두께의 절반이면 끝이 반원입니다. 끝을 깎거나 둥글린 것은 깎지 않은 데의 폭과 두께로 견줍니다. 각진 모퉁이가 둥근 자리의 살을 파고들면 겹친 길이를 적습니다. 두 끝이 모두 구멍에 든 조각은 두 구멍을 더한 깊이로 견줍니다.')
+            : null,
+          list.joins?.some((x) => x.doves)
+            ? hint('주먹장 혀의 목의 폭은 홈의 입구 높이에서, 끝의 폭은 가장 깊이 든 데서 잰 것입니다. 여유는 그 두 높이에서 홈의 폭에서 혀의 폭을 뺀 값이고, 둘이 다르면 저마다 적습니다.')
             : null,
           list.joins?.some((x) => x.teeth)
             ? hint('서로 파여 물린 자리에는 판마다 상대의 파인 자리에 든 살의 폭과 깊이를 적습니다. 여유는 그 살의 두 옆에 남은 틈을 더한 값이고, 한쪽이 트인 끝 손가락에는 없습니다. 손가락마다 다르면 가장 작은 것과 큰 것을 적습니다. 턱에 놓은 판은 턱의 벽과 바닥까지 남은 거리입니다.')

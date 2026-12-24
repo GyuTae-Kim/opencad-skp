@@ -7,11 +7,14 @@
  *   깊은 쪽이 점이면 끝이 뾰족한 구멍이다: 원뿔 위가 곧은 벽이면 곧은 데까지의 깊이가 드릴의 어깨이고, 벽 없이 겉면에서 바로 좁아지면 곧은 데가 0이다. 작은 원이면 접시 자리다(입구와 구멍의 지름).
  * - 고른 단면(sectionOf): 이어진 면이 모두 한 방향으로 늘인 단면 하나의 변 위에 있고, 변마다 넓이가 온전하며, 두 끝은 그 방향에 곧은 벽이거나 트인 것. 단면은 가운데가 맞는 것만 본다 —
  *   바닥이 입구보다 좁으면 V홈(바닥 폭 0이면 뾰족한 것), 넓으면 주먹장 홈, 곧은 목 다음에 넓어지면 T홈이다.
- * - 읽지 않는 것(부르는 쪽이 지금처럼 「있다」고만 적는다): 한쪽으로 기운 V, 서로 만난 홈, 끝이 둥글거나 비스듬한 홈, 다른 가공이 자른 원뿔, 원뿔이 둘 이어진 것, 바닥이 평평한 원뿔.
+ *   584차: 끝이 비스듬히 트인 것(연귀로 자른 끝, 비스듬히 자른 판)은 트인 끝의 점을 홈의 방향으로 가장 먼 데까지 옮겨 놓고 본다(pullOf). 옮겨도 벽과 바닥은 제 평면에 남으므로,
+ *   그렇게 늘인 것이 고른 단면이면 늘이기 전의 것은 그 홈을 바깥 옆면이 비스듬히 자른 것이다. 길이는 입구의 가운데 줄의 것이다.
+ * - 읽지 않는 것(부르는 쪽이 지금처럼 「있다」고만 적는다): 한쪽으로 기운 V, 서로 만난 홈, 속에서 비스듬히 끝난 홈, 다른 가공이 자른 원뿔, 원뿔이 둘 이어진 것, 바닥이 평평한 원뿔.
  */
 import { eachEdge } from './bores';
 import type { P2 } from './dxf';
-import { areaOf, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, type Ring, rings, type Tols, traced } from './outline';
+import { areaOf, cross, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type Net, type Ring, rings, type Tols, traced } from './outline';
+import type { V3 } from './remesh';
 
 /** 홈의 단면: V홈, 주먹장 홈, T홈 */
 export type Form = 'vee' | 'dove' | 'tee';
@@ -62,8 +65,10 @@ export interface CarveAsk {
   flat: (i: number) => P2;
   high: (i: number) => number;
   thick: number;
-  /** 그 변이 판의 바깥 윤곽에 놓였나 */
-  outer: (i: number, j: number) => boolean;
+  /** 그 변이 놓인 바깥 윤곽의 토막(아니면 -1) */
+  outer: (i: number, j: number) => number;
+  /** 584차: 비스듬한 바깥 옆면 → 바깥 윤곽의 토막 */
+  skirt: ReadonlyMap<number, number>;
   /** 다른 가공이 쓴 면 */
   taken: (f: number) => boolean;
   /** 한 자리로 볼 거리 */
@@ -157,8 +162,39 @@ export interface Section extends Shape {
   wide: number;
   deep: number;
 }
-/** 이어진 면(body)이 단면이 고른 홈 하나를 이루나. at: 점의 [길이 방향의 자리, 입구에서의 깊이, 폭 방향의 자리] */
-export function sectionOf(faces: Faces, net: Net, body: Iterable<number>, at: (v: number) => readonly [number, number, number], near: number): Section | null {
+/** 바깥 옆면으로 트인 변: 두 끝과 바깥 윤곽의 토막 */
+export type Way = readonly [i: number, j: number, part: number];
+/**
+ * 584차: 트인 끝의 점을 홈의 방향(s)으로 가장 먼 데까지 옮긴 자리. 끝마다 바깥 윤곽의 한 토막이어야 한다. 옮길 것이 없으면(직각으로 트였거나 막혔으면) 빈 표, 정할 수 없으면 null
+ */
+export function pullOf(ways: readonly Way[], s: (v: number) => number, mid: number, near: number): Map<number, number> | null {
+  const ends = [new Set<number>(), new Set<number>()] as const;
+  const part: [number, number] = [-1, -1];
+  for (const [i, j, p] of ways) {
+    const k = s(i) + s(j) > 2 * mid ? 1 : 0;
+    if (part[k] >= 0 && part[k] !== p) return null;
+    part[k] = p;
+    ends[k].add(i).add(j);
+  }
+  const out = new Map<number, number>();
+  ends.forEach((l, k) => {
+    const all = [...l].map(s);
+    const [lo, hi] = [all.reduce((m, v) => Math.min(m, v), Infinity), all.reduce((m, v) => Math.max(m, v), -Infinity)];
+    if (hi - lo > near) for (const v of l) out.set(v, k ? hi : lo);
+  });
+  return out;
+}
+/** 584차: 점을 옮긴 면의 넓이 */
+export const sizeOf = (faces: Faces, net: Net, at: (v: number) => readonly [number, number, number]) => (f: number): number => {
+  let sum = 0;
+  for (let t = faces.start[f]!; t < faces.start[f]! + faces.count[f]!; t++) {
+    const [p, q, r] = faces.tri(faces.item[f]!, t).map((v) => at(net.weld.id(v, false))) as [V3, V3, V3];
+    sum += Math.hypot(...cross([q[0] - p[0], q[1] - p[1], q[2] - p[2]], [r[0] - p[0], r[1] - p[1], r[2] - p[2]])) / 2;
+  }
+  return sum;
+};
+/** 이어진 면(body)이 단면이 고른 홈 하나를 이루나. at: 점의 [길이 방향의 자리, 입구에서의 깊이, 폭 방향의 자리], size: 면의 넓이 */
+export function sectionOf(faces: Faces, net: Net, body: Iterable<number>, at: (v: number) => readonly [number, number, number], near: number, size = (f: number): number => faces.area[f]!): Section | null {
   const list = [...body];
   const verts = [...new Set(list.flatMap((f) => net.rim.get(f)!))].map(at);
   let [s0, s1, top, deep] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -193,7 +229,7 @@ export function sectionOf(faces: Faces, net: Net, body: Iterable<number>, at: (v
   for (const f of list) {
     const m = net.rim.get(f)!.reduce((x, v) => x & bits(at(v)), -1);
     if (!m) return null;
-    area[31 - Math.clz32(m & -m)]! += faces.area[f]!;
+    area[31 - Math.clz32(m & -m)]! += size(f);
   }
   // 변마다 끝에서 끝까지 빈틈이 없고, 두 끝은 통째로 막혔거나 통째로 트였다
   const long = s1 - s0;
@@ -207,13 +243,14 @@ export function sectionOf(faces: Faces, net: Net, body: Iterable<number>, at: (v
 
 /** 겉면에서 깎은, 단면이 고른 홈들. seeds의 면에서 겉면과 바깥 윤곽에 닿기까지 이어진 면을 모아 본다. seen: 이미 본 면(부르는 쪽이 나눠 부르는 동안 들고 있는다) */
 export function trenchesOf(faces: Faces, net: Net, seeds: readonly number[], ask: CarveAsk, seen: Set<number>): { trench: Trench; faces: number[] }[] {
-  const { skin, wall, flat, high, thick, outer, taken, near } = ask;
+  const { skin, wall, flat, high, thick, outer, skirt, taken, near } = ask;
   const out: ReturnType<typeof trenchesOf> = [];
   for (const seed of seeds) {
     if (seen.has(seed)) continue;
     seen.add(seed);
     const body = new Set([seed]);
     const mouth: [number, number][] = [];
+    const ways: Way[] = [];
     let side = 0;
     let ok = true;
     // 이어진 면을 끝까지 모은다(중간에 틀린 것을 알아도 — 다른 면에서 다시 모으지 않게)
@@ -221,12 +258,13 @@ export function trenchesOf(faces: Faces, net: Net, seeds: readonly number[], ask
       eachEdge(net, f, (i, j, _key, g) => {
         if (body.has(g)) return;
         const s = skin.get(g);
+        const part = skirt.get(g) ?? (wall.has(g) ? outer(i, j) : -1);
         if (g < 0 || taken(g)) ok = false;
         else if (s) {
           if (side && side !== s) ok = false;
           side = s;
           mouth.push([i, j]);
-        } else if (wall.has(g) && outer(i, j)) return;
+        } else if (part >= 0) ways.push([i, j, part]);
         else if (seen.has(g)) ok = false;
         else {
           seen.add(g);
@@ -241,16 +279,28 @@ export function trenchesOf(faces: Faces, net: Net, seeds: readonly number[], ask
     if (!l) continue;
     const e: P2 = [(p[0] - o[0]) / l, (p[1] - o[1]) / l];
     for (const [x, y] of [e, [-e[1], e[0]] as P2]) {
-      const at = (v: number): [number, number, number] => {
+      const real = (v: number): [number, number, number] => {
         const q = flat(v);
         const d: P2 = [q[0] - o[0], q[1] - o[1]];
         return [d[0] * x + d[1] * y, side > 0 ? thick - high(v) : high(v), d[1] * x - d[0] * y];
       };
-      const got = sectionOf(faces, net, body, at, near);
+      const all = [...body].flatMap((f) => net.rim.get(f)!.map((v) => real(v)[0]));
+      const pull = pullOf(ways, (v) => real(v)[0], (all.reduce((m, v) => Math.min(m, v)) + all.reduce((m, v) => Math.max(m, v))) / 2, near);
+      if (!pull) continue;
+      const at = (v: number): [number, number, number] => {
+        const p = real(v);
+        return [pull.get(v) ?? p[0], p[1], p[2]];
+      };
+      const got = sectionOf(faces, net, body, at, near, pull.size ? sizeOf(faces, net, at) : undefined);
       if (!got) continue;
       const { s, open: _, mid, ...rest } = got;
       const back = (u: number): P2 => [o[0] + x * u - y * mid, o[1] + y * u + x * mid];
-      out.push({ trench: { ...rest, up: side as 1 | -1, a: back(s[0]), b: back(s[1]) }, faces: [...body] });
+      /** 비스듬히 트인 끝: 입구의 두 모퉁이의 가운데 */
+      const tip = (k: 0 | 1): number => {
+        const l = [...pull].filter(([v, to]) => Math.abs(to - s[k]) <= near && real(v)[1] <= near).map(([v]) => real(v)[0]);
+        return l.length ? (l.reduce((m, v) => Math.min(m, v)) + l.reduce((m, v) => Math.max(m, v))) / 2 : s[k];
+      };
+      out.push({ trench: { ...rest, up: side as 1 | -1, a: back(tip(0)), b: back(tip(1)) }, faces: [...body] });
       break;
     }
   }

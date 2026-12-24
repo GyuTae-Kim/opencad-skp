@@ -748,7 +748,7 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     return [...new Set(sides.flatMap((i) => p.mats[i].split(/[,/]/).map(Number)))].map((i) => (i ? names[i]! : ''));
   }
   /** 짝이 된 두 부품의 다른 점. on: 지금 판에서 이 짝에 든 부품 하나(치수선을 그을 데) */
-  function detail(a: Plate, b: Plate, x: Key, y: Key, on: Plate): Pick<VersusItem, 'what' | 'diff' | 'works' | 'resized' | 'spots' | 'add' | 'rims' | 'bar' | 'ends'> {
+  function detail(a: Plate, b: Plate, x: Key, y: Key, on: Plate): Pick<VersusItem, 'what' | 'diff' | 'works' | 'resized' | 'spots' | 'add' | 'rims' | 'bar' | 'ends' | 'ways'> {
     if (a.bar || b.bar) return stick(a, b, x, y, on);
     const far = (i: number): boolean => Math.abs(a.size[i]! - b.size[i]!) > same;
     const [size, thick] = [far(0) || far(1), far(2)];
@@ -758,23 +758,25 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     const flat = !size && !thick && !d.form;
     if (!flat) {
       // 580차: 바뀐 변마다 어느 끝에서 잰 자리를 지켰는지. 끝이라 할 것이 없으면(둥근 판) 규격마다의 개수만
-      const got = ended([a], b, mm, same, x.face !== y.face || a.mats[0] === a.mats[1] ? [false, true] : [a.mats[0] !== b.mats[0]], on);
+      const got = ended([a], b, mm, same, x.face !== y.face || a.mats[0] === a.mats[1] ? [false, true] : [a.mats[0] !== b.mats[0]], on, a.rims.length > 0);
       const sums = tallied(x.works, y.works);
       if (!got) return { what: 'cut', diff: d, works: sums };
       if (got.mirror) d.mirror = true;
-      const { ends, resized } = got;
-      return { what: 'cut', diff: d, works: [...listed(x.works, y.works, got), ...sums.filter(({ spec: { kind } }) => kind === 'slant' || kind === 'dark')], ...(resized.length ? { resized } : {}), spots: true, ends };
+      const { ends, resized, ways } = got;
+      return { what: 'cut', diff: d, works: [...listed(x.works, y.works, got), ...sums.filter(({ spec: { kind } }) => kind === 'slant' || kind === 'dark')], ...(resized.length ? { resized } : {}), spots: true, ends, ...(ways.length ? { ways } : {}) };
     }
     const { laid, ...works } = spotted(a, b, x, y);
     // 574차: 포갠 자리에서 옆면 재질의 변이나 길이가 다르면(칠한 면의 수만 세면 자리만 바뀐 것을 놓친다)
     if (laid && agreed(laid, b.rims, 4 * tol).off) d.edges = true;
-    const rims = d.edges && laid ? { rims: laid.length ? rimRows({ rings: b.rings, rims: laid, inner: a.inner }, [{ rims: laid }], names, mm) : [] } : {};
+    const over = laid ? { rims: laid.length ? rimRows({ rings: b.rings, rims: laid, inner: a.inner }, [{ rims: laid }], names, mm) : [] } : {};
+    const rims = d.edges ? over : {};
     const cut = d.mats;
     if (cut || works.works.length || works.resized) return { what: cut ? 'cut' : 'drill', diff: d, ...works, ...rims };
     if (d.edges) return { what: 'edge', diff: d, ...rims };
     // 갈라 본 것은 모두 같은데 포개지지 않는다: 옆면 재질의 자리, 앞뒤 재질의 자리, 허용치에 걸친 것
     const off = (p: Plate): Plate => ({ ...p, mats: [p.mats[0], p.mats[1], ''] });
-    if (samePlate(off(b), off(a), new Spots(bared(b), tol), new Spots(bared(a), tol), tol)) return { what: 'edge', diff: { edges: true } };
+    // 584차: 변과 길이는 같다(두께의 어느 쪽 절반인지 등). 어느 변이 어느 변인지는 포갠 대로 넘긴다
+    if (samePlate(off(b), off(a), new Spots(bared(b), tol), new Spots(bared(a), tol), tol)) return { what: 'edge', diff: { edges: true }, ...over };
     return { what: 'cut', diff: x.geo === y.geo ? { swap: true } : { form: true } };
   }
   /** 579차: 앞 판의 각재 a의 가공(읽기마다)을 상자의 자세마다 돌려, 지금 것과 가장 많이 맞는 쪽에서 없어진 것과 더해진 것 */

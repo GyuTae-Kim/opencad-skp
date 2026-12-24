@@ -10,7 +10,8 @@ export type Pair = PlateVersus & { now: PlateRow[] };
 export async function answer(was: Model, now: Model, of: (m: Model) => Uint8Array = vffOf): Promise<MeshResult> {
   const read = (m: Model, name: string) => {
     const b = of(m);
-    return skpToScene(b, { name, outline: true, extras: true, smooth: true });
+    // 앱의 워커와 같은 선택(584차: 64비트 좌표)
+    return skpToScene(b, { name, outline: true, extras: true, smooth: true, fine: true });
   };
   const s = read(now, 'now.skp');
   return platesVersus({ ...openingScope(s), plates: { label: '{0} {1}', guess: false, was: { name: 'was.skp', file: new Blob([]) } } }, 'now.skp', async (which) => (which === 'now' ? s : read(was, 'was.skp')));

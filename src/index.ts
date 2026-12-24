@@ -94,6 +94,8 @@ export interface SkpOptions {
   annotations?: boolean;
   /** 558차: 나무 노드마다 배치 행렬(meta.treeInfo.matrix)을 낸다 — GLB 내보내기(같은 정의를 한 번만 적고 자리만 여러 번 두기)용. 기본 false */
   placements?: boolean;
+  /** 584차: 그물과 모서리의 좌표를 64비트 배열로 낸다(배열의 형은 Float32Array로 적혀 있다) — 부품과 윤곽을 재는 데(convert/platesjob.ts · outlinejob.ts)만 쓴다. 기본 false */
+  fine?: boolean;
   /**
    * 561차: 중간 모형을 받아 가는 곳(앞 판과 견주기 — src/compare.ts). 주면 모형까지만 읽고 장면은 만들지 않는다(그물·모서리가 빈 장면).
    * 564차: 셋째 인자는 스타일 글을 푼 것(열쇠 = 렌더링 설정의 styleName)
@@ -502,6 +504,7 @@ function sceneFrom(read: Package | Scene3d, st: Start, opts: SkpOptions): Scene3
       extras: !!opts.extras,
       smooth: !!opts.smooth,
       placements: !!opts.placements,
+      fine: !!opts.fine,
       annotations: opts.annotations !== false,
       ...(front && front.every(Number.isFinite) ? { defaultFaceColor: [front[0], front[1], front[2], 1] as const } : {}),
       // 앞·뒤 재질이 다른 면은 뒷면 색·무늬를 따로(재질 없는 뒷면은 스타일 뒷면 색)

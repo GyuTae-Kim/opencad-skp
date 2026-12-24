@@ -442,6 +442,8 @@ export interface PlateJoin {
   pairs: PlatePair[];
   /** 573차: 네모난 장부와 구멍의 맞춤(없으면 없다) */
   tenons?: PlateTenon[];
+  /** 584차: 주먹장 홈에 끼운 혀의 맞춤(없으면 없다) */
+  doves?: PlateDove[];
   /** 576차: 서로 물린 자리의 이들과, 손가락 장부에서 상대의 손가락이 없는 빈 자리의 수(판마다. 없으면 없다) */
   teeth?: PlateTooth[];
   bare?: [a: number, b: number];
@@ -451,6 +453,18 @@ export interface PlateJoin {
   rims?: { a?: string[]; b?: string[] };
   /** 583차: 그 가운데 일부만 칠한 변이 있는 판은, 닿은 변마다 칠한 구간들(칠하지 않은 데에 닿았어도). 그 변을 「그 변 모두」로 정하면 rims가 달라진다 */
   some?: { a?: PlateTouch[]; b?: PlateTouch[] };
+}
+/**
+ * 584차: 주먹장 홈에 끼운 혀 하나(mm — convert/doves.ts). of: 혀가 난 판, size: 목(입구 높이)의 폭 · 끝의 폭 · 든 깊이, room: 입구와 혀의 끝에서의 폭의 여유와 깊이의 여유(−는 모자람).
+ * over: 크기로는 들어가지만 한쪽 벽을 넘은 거리, up: 어깨가 입구에서 떠 있는 거리, free: 혀의 끝이 입구보다 넓지 않아 곧게 빠진다
+ */
+export interface PlateDove {
+  of: 'a' | 'b';
+  size: [neck: number, end: number, deep: number];
+  room: [mouth: number, foot: number, deep: number];
+  over?: number;
+  up?: number;
+  free?: true;
 }
 /** 583차: 상대에 닿은 변 하나. edge: 그 변의 길이, mats: 닿은 자리에 칠한 재질, spans: 그 변에 칠한 구간(PlateRimSpan.on처럼 변의 길이를 1로) */
 export interface PlateTouch {
@@ -562,6 +576,8 @@ export interface VersusItem {
   edges?: [was: string[], now: string[]];
   /** 574차: 앞 판의 옆면 재질을 지금 판에서 본 쪽으로 적은 것(크기와 윤곽이 같을 때만) */
   rims?: PlateRim[];
+  /** 584차: 크기나 윤곽이 달라 포개지 못한 짝에서 앞 판을 놓고 볼 수 있는 쪽(1 왼오른, 2 위아래, 4 가로세로를 바꿈의 합). 구멍·홈과 따낸 데가 가장 잘 맞는 쪽들이고, 여럿이면 어느 쪽으로 놓아도 꼴이 같다. 없으면 모른다 */
+  ways?: number[];
   works?: PlateWorkDiff[];
   /** 같은 자리에서 크기만 바뀐 것 */
   resized?: [was: PlateWork, now: PlateWork][];

@@ -18,7 +18,7 @@ import { Grid } from '../grid';
 import type { SkpMaterialStat } from '../scene';
 import { EDGE_COLOR } from '../scene';
 import { checkScope } from './meshjob';
-import { madeOf, type Made, pieces, rebuild, runTree, Sheet, sheetOf, type Slice, snapOf, type V3 } from './remesh';
+import { kindOf, madeOf, type Made, pieces, rebuild, runTree, Sheet, sheetOf, type Slice, snapOf, type V3 } from './remesh';
 
 type P2 = [number, number];
 
@@ -252,6 +252,8 @@ export function cutScene(scene: Scene3d, scope: MeshScope, name = '잘린 면'):
   checkScope(scene, scope);
   const t = runTree(scene);
   const nm = scene.meshes.length;
+  /** 584차: 자른 자리의 좌표도 받은 장면과 같은 꼴로 */
+  const Pos = nm ? kindOf(scene.meshes[0]!.positions) : Float32Array;
   const own = pieces(scene, t, scope.parts);
   const sheets = new Map<number, Sheet>();
   const wires = new Map<number, Wire>();
@@ -422,7 +424,7 @@ export function cutScene(scene: Scene3d, scope: MeshScope, name = '잘린 면'):
       const turn = edges.reduce((s, [a, b]) => s + area2(p[a]!, p[b]!), 0);
       const mine = tri.reduce((s, _, k) => (k % 3 ? s : s + area2(p[tri[k]!]!, p[tri[k + 1]!]!) + area2(p[tri[k + 1]!]!, p[tri[k + 2]!]!) + area2(p[tri[k + 2]!]!, p[tri[k]!]!)), 0);
       const flip = turn * mine > 0;
-      const sheet = capSheet(caps, r, name);
+      const sheet = capSheet(caps, r, name, Pos);
       const at = new Map<number, number>();
       const id = (i: number): number => {
         let x = at.get(i);
@@ -488,7 +490,7 @@ export function cutScene(scene: Scene3d, scope: MeshScope, name = '잘린 면'):
       if (!list.length) continue;
       const key = String(r.origin);
       let w = rimWires.get(key);
-      if (!w) rimWires.set(key, (w = { src: { id: `skp-edges-cut-${rimWires.size}`, positions: new Float32Array(0), color: EDGE_COLOR, ...(r.origin ? { origin: r.origin } : {}) }, changed: true, slices: [] }));
+      if (!w) rimWires.set(key, (w = { src: { id: `skp-edges-cut-${rimWires.size}`, positions: new Pos(0), color: EDGE_COLOR, ...(r.origin ? { origin: r.origin } : {}) }, changed: true, slices: [] }));
       w.slices.push({ node: r.node, pos: list.flatMap(([a, b]) => [a, b].flatMap((i) => r.weld.world[i]!.map((x, c) => x - (r.origin?.[c] ?? 0)))), colors: [] });
     }
   }
@@ -508,7 +510,7 @@ export function cutScene(scene: Scene3d, scope: MeshScope, name = '잘린 면'):
 
   const madeLine = (w: Wire): Made<LineSet3d> => {
     const colors = w.slices.flatMap((s) => s.colors);
-    return { item: { ...w.src, positions: Float32Array.from(w.slices.flatMap((s) => s.pos)), ...(colors.length ? { colors: Float32Array.from(colors) } : {}) }, runs: w.slices.map((s) => ({ node: s.node, count: s.pos.length / 6 })) };
+    return { item: { ...w.src, positions: Pos.from(w.slices.flatMap((s) => s.pos)), ...(colors.length ? { colors: Float32Array.from(colors) } : {}) }, runs: w.slices.map((s) => ({ node: s.node, count: s.pos.length / 6 })) };
   };
   const made = rebuild(scene, scope.parts, {
     mesh: new Map([...sheets].filter(([, s]) => s.changed).map(([i, s]) => [i, madeOf(s)])),
@@ -635,11 +637,11 @@ interface CapSlice extends Slice {
 }
 
 /** 막은 면을 모을 그물(입체의 색과 묶음 원점마다 하나) */
-function capSheet(caps: Map<string, Sheet>, r: Rim, name: string): Sheet {
+function capSheet(caps: Map<string, Sheet>, r: Rim, name: string, Pos: Float32ArrayConstructor): Sheet {
   const key = `${r.color}|${r.origin}`;
   let s = caps.get(key);
   if (!s) {
-    const mesh: Mesh3d = { id: `skp-cut-${caps.size}`, name, positions: new Float32Array(0), indices: new Uint32Array(0), color: [...r.color], doubleSided: true, ...(r.origin ? { origin: r.origin } : {}) };
+    const mesh: Mesh3d = { id: `skp-cut-${caps.size}`, name, positions: new Pos(0), indices: new Uint32Array(0), color: [...r.color], doubleSided: true, ...(r.origin ? { origin: r.origin } : {}) };
     caps.set(key, (s = new Sheet(mesh, [])));
     s.changed = true;
   }

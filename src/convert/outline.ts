@@ -15,7 +15,7 @@ import { readFaceIndex, triangleCount } from '../app/faces';
 import type { MeshScope, OutlineAsk, OutlineFail, OutlineInfo } from '../app/protocol';
 import { mmPerSceneUnit } from '../app/units';
 import type { DxfLoop, P2, Seg } from './dxf';
-import { pieces, runTree, type V3 } from './remesh';
+import { pieces, runTree, stepOf, type V3 } from './remesh';
 
 /** 한 점으로 볼 거리(mm): SketchUp이 한 점으로 보는 0.001인치보다 작게 */
 const WELD_MM = 0.01;
@@ -287,13 +287,13 @@ function close(all: Edges, area: number, q: (i: number) => P2, tol: number, spar
 function straighten(ids: readonly number[], q: (i: number) => P2, tol: number, closed: boolean, keep: (i: number) => boolean): number[] {
   const n = ids.length;
   if (n < 3) return [...ids];
-  // 고리는 분명한 모퉁이에서 시작한다
+  // 고리는 분명한 모퉁이에서 시작한다. 584차: 네모의 네 귀처럼 비기면 앞의 것(좌표의 아주 작은 어긋남으로 놓인 자리마다 달라지지 않게)
   let s = 0;
   if (closed) {
     let most = -1;
     for (let k = 0; k < n; k++) {
       const d = off(q(ids[k]!), q(ids[(k + n - 1) % n]!), q(ids[(k + 1) % n]!));
-      if (d > most) [s, most] = [k, d];
+      if (d > most * (1 + 1e-6)) [s, most] = [k, d];
     }
   }
   const at = (k: number): P2 => q(ids[(s + k) % n]!);
@@ -373,7 +373,7 @@ function squareAngle(list: readonly Ring[]): number {
   const lines = list.flatMap(({ parts }) => parts.flatMap(({ a, b, round }) => (round ? [] : [{ l: gap(a, b), t: (((Math.atan2(b[1] - a[1], b[0] - a[0]) % q) + q) % q) }])));
   const apart = (x: number, y: number): number => Math.min(Math.abs(x - y), q - Math.abs(x - y));
   const long = lines.sort((a, b) => b.l - a.l);
-  const go = (t: number): number => (t > q / 2 ? q - t : -t);
+  const go = (t: number): number => (t > q / 2 + 1e-9 ? q - t : -t);
   let best = 0, most = 0;
   for (const { t } of long.slice(0, 24)) {
     const sum = lines.reduce((s, x) => s + (apart(x.t, t) < 1e-3 ? x.l : 0), 0);
@@ -460,10 +460,13 @@ export function sceneOutline(scene: Scene3d, scope: MeshScope, source: Scene3d =
   const cuts = scope.cuts ?? [];
   const faces = new Faces(scene);
   const own = [...pieces(scene, runTree(scene), scope.parts)].filter(([item]) => item < scene.meshes.length);
-  // 허용치: 정한 거리와 32비트 좌표의 어림 가운데 큰 것
-  let far = 0;
-  for (const [item] of own) for (const [i, v] of scene.meshes[item]!.positions.entries()) far = Math.max(far, Math.abs(v + (scene.meshes[item]!.origin?.[i % 3] ?? 0)));
-  const noise = far * 2 ** -20;
+  // 허용치: 정한 거리와 좌표의 어림 가운데 큰 것
+  let noise = 0;
+  for (const [item] of own) {
+    const { positions: P, origin: o } = scene.meshes[item]!;
+    const step = stepOf(P);
+    for (const [i, v] of P.entries()) noise = Math.max(noise, Math.abs(v + (o?.[i % 3] ?? 0)) * step);
+  }
   const tol = Math.max(WELD_MM / mm, noise);
   const flatTol = Math.max(FLAT_MM / mm, noise);
   const roundTol = Math.max(ROUND_MM / mm, noise);

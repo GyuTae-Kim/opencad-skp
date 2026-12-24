@@ -119,7 +119,7 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
   const [old, now] = [names(a), names(b)];
   const changed = x.what === 'cut' || x.what === 'drill' || x.what === 'edge';
   // 574차: 크기만 다른 짝은 칠한 변이 다를 때만(길이는 크기를 따라 달라진다)
-  const rims = (a.rims || b.rims) && (diff.edges || (x.what === 'cut' && !diff.form && (!x.spots || x.ends) && rimsMoved(a, b))) ? rimChanges(a, b, x.rims, edging, n, unit) : [];
+  const rims = (a.rims || b.rims) && (diff.edges || (x.what === 'cut' && (!diff.form || x.ways) && (!x.spots || x.ends) && rimsMoved(a, b, x.ways, !!x.ways && !diff.form))) ? rimChanges(a, b, x.rims, edging, n, unit, x.ways) : [];
   /** 580차: 지금 판에서 본 쪽으로 놓은 앞 판의 크기. 옆면의 것은 저마다 그 변의 길이를 안다(PlateBore.edge) */
   const laid = x.ends?.was ?? a.size;
   const ends = x.ends ? endTexts(x.ends, !!b.bar, (w) => workName(w, n, unit), n, unit) : { moved: [], kept: [] };
@@ -175,6 +175,8 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
       ...(x.old && (rims.length || !changed) ? [['「그 변 모두」로 정한 엣지를 두 판에 넣고 견줌']] : []),
       ...(ends.moved.length ? [['거리가 달라진 구멍·홈이 있음: 옮기는 것을 잊은 것인지 살필 것']] : []),
       ...(x.ends && (x.bar?.lost || works.some((w) => w.lost)) ? [['없어진 것의 자리는 앞 판의 끝에서 잰 것']] : []),
+      // 584차: 구멍·홈과 따낸 데로 앞 판의 쪽을 정하지 못했다(둥근 데가 많거나 윤곽이 크게 달라진 것)
+      ...(rims.length && a.rims && !x.rims && !x.ways && x.what === 'cut' ? [['앞 판을 어느 쪽으로 놓고 볼지 정해지지 않아, 칠한 변이 가장 많이 맞는 쪽으로 놓고 견줌']] : []),
       ...(blind ? [['구멍·홈의 자리는 견주지 않음']] : []),
       ...(changed ? [[by.length === 2 ? '이름과 자리로 짝을 지음' : by[0] === 'name' ? '이름으로 짝을 지음' : by[0] === 'place' ? '놓인 자리로 짝을 지음' : '모양으로만 짝을 지음']] : []),
       ...maybe(x),

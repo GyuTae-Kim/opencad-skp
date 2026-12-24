@@ -142,9 +142,9 @@ describe('566차: 옆면 홈으로 적지 않는 것', () => {
     ] as [string, Bite[], string[]][])
       expect([what, one(carved([500, 300, 18], bites))]).toEqual([what, [want, want.length ? undefined : true]]);
   });
-  it('비스듬한 끝으로 트인 홈과 벽이 기운 홈도 있다고만 적고, 끝이 둥근 홈은 길이·폭·깊이를 적는다(567차)', () => {
+  it('벽이 기운 홈은 있다고만 적고, 끝이 둥근 홈은 길이·폭·깊이를(567차), 비스듬한 끝으로 트인 홈은 변에서 잰 길이를 적는다(584차)', () => {
     // 옆으로 기울인 판(평행사변형): 아래쪽 변의 홈은 두 끝이 비스듬하다
-    expect(one(carved([500, 300, 18], [base], { turn: ([x, y, z]) => [x + 0.3 * y, y, z] }))).toEqual([[], true]);
+    expect(one(carved([500, 300, 18], [base], { turn: ([x, y, z]) => [x + 0.3 * y, y, z] }))).toEqual([['아500 0 8 500×4×8 끝까지'], undefined]);
     // 바닥 쪽으로 좁아지는 홈: 아래 벽만 안쪽 끝을 1.5 mm 올린다
     expect(one(carved([500, 300, 18], [base], { turn: ([x, y, z]) => [x, y, y === 8 && z === 6 ? 7.5 : z] }))).toEqual([[], true]);
     // 끝이 반원인 긴 구멍(도미노): 위아래 벽은 평평하고 두 끝은 12토막 반원

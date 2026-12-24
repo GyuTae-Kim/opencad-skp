@@ -16,7 +16,7 @@ import { areaOf, edgeKey, type Faces, type Fit, fitCurve, gap, guessRounds, type
 import type { V3 } from './remesh';
 import type { Slot } from './slots';
 
-export type SlotAsk = Pick<BoreAsk, 'wall' | 'inner' | 'outline' | 'flat' | 'high' | 'level' | 'mm' | 'sign'>;
+export type SlotAsk = Pick<BoreAsk, 'wall' | 'inner' | 'outline' | 'flat' | 'high' | 'level' | 'mm' | 'sign' | 'skirt'>;
 /** 윤곽에 닿은 변: 두 끝(바깥에서 보아 도는 차례)과 토막 */
 export type Mouth = readonly [i: number, j: number, part: number];
 
