@@ -214,7 +214,7 @@ export function inset(parts: readonly Part[], by: readonly number[], tiny: numbe
 }
 
 /** 줄을 따라 칸의 절반마다 지나는 칸들(줄이 칸의 모서리를 스치면 이웃 칸에서 만난다) */
-function cellsOn(a: P2, b: P2, size: number, wide = 0): Set<string> {
+export function cellsOn(a: P2, b: P2, size: number, wide = 0): Set<string> {
   const n = 2 * Math.ceil(gap(a, b) / size) || 1;
   const out = new Set<string>();
   for (let k = 0; k <= n; k++) {
@@ -276,7 +276,7 @@ export function crossing(rings: readonly (readonly Part[])[], fine: number): boo
 
 /** 판의 토막을 뒤집은 것(도는 쪽을 맞출 때) */
 const flip = (parts: readonly Part[]): Part[] => parts.map(({ a, b, round }): Part => ({ a: b, b: a, ...(round ? { round: { ...round, sweep: -round.sweep } } : {}) })).reverse();
-/** 넓은 면에서 파낸 것의 입구(자르는 자리가 재단 윤곽과 맞아야 한다). 옆면 구멍과 옆면 홈은 위에서 본 표시일 뿐이라 그대로 둔다 */
+/** 넓은 면에서 파낸 것의 입구(자르는 자리가 재단 윤곽과 맞아야 한다). 옆면 구멍과 옆면 홈의 네모는 여기서 그대로 두고 sidecuts.ts가 자른다(577차) */
 const DUG = /^(POCKET|BACK|VEE|DOVETAIL|TSLOT)/;
 
 /** 부품 하나: 마감 고리들과 붙인 테이프 → 재단 고리들. fine: 1을 나누는 눈금(파일 단위) */

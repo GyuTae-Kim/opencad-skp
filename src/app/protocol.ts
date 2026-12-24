@@ -182,6 +182,8 @@ export interface PlateBore {
   tip?: { depth: number; angle: number };
   /** 573차: 입구가 원뿔로 벌어졌으면(접시 자리) 입구의 지름과 원뿔의 각(도, 정수) */
   sink?: { d: number; angle: number };
+  /** 577차: 윤곽(PlateLoop.segs)의 몇째 토막에 났고, 위에서 본 네모가 그 줄의 shapes의 몇째 고리인가(재단 크기에서의 자리 — convert/sidecuts.ts) */
+  on: [seg: number, loop: number];
 }
 /** 573차: 네모나지 않은 홈의 단면: V홈·주먹장 홈·T홈. foot: 바닥(T홈은 속)의 폭(뾰족한 V홈은 0), neck: T홈에서 속이 넓어지는 깊이, angle: V홈의 벌어진 각(도, 정수) */
 export interface PlateShape {
@@ -232,6 +234,8 @@ export interface PlateSlot {
   joined?: true;
   /** 573차: 네모나지 않은 단면(wide는 입구의 폭) */
   shape?: PlateShape;
+  /** 577차: PlateBore와 같다 */
+  on: PlateBore['on'];
 }
 /**
  * 574차: 옆면에 칠한 재질 하나가 둘레의 어디에 있나(mm — convert/rims.ts). 재질이 없는 옆면은 적지 않는다. 엣지 테이프인지는 파일에 없다(화면에서 고른다 — edgeview.ts)
