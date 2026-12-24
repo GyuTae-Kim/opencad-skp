@@ -116,6 +116,7 @@ describe('576차: 서로 파여 물린 두 판', () => {
       if (diff) bad.push(`${k} ${c.tag} ${tags.join()} ${diff}`);
     }
     expect(bad).toEqual([]);
-    expect(tally).toEqual({ finger: 21, cross: 10, tee: 5, corner: 9, rabbet: 8, groove: 10, '물린 것이 아님': 6, '판이 아님': 1 });
+    // 579차: 단면이 네모에 가까워 판이 아니던 하나도 각재로 읽어 견준다
+    expect(tally).toEqual({ finger: 21, cross: 10, tee: 5, corner: 9, rabbet: 8, groove: 11, '물린 것이 아님': 6 });
   });
 });

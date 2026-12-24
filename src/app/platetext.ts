@@ -1,9 +1,9 @@
 /** 판 부품의 이름과 옆면 구멍·홈, 넓은 면의 원뿔과 V홈 등(573차)을 적는 글(목록의 세부와 CSV — platesview.ts, 두 판 견주기 — versusview.ts). 572차에 platesview.ts에서 옮겼다 */
 import { fileText as F, joinMixed, mix, nameText, type Mixed } from './filetext';
-import { fmtCount } from './format';
-import { mixText } from './i18n';
+import { fmtCount, fmtNum } from './format';
+import { mixText, uiText } from './i18n';
 import type { SideCut } from '../convert/sidecuts';
-import type { PlateBore, PlateCarve, PlateRim, PlateRimSpan, PlateRow, PlateShape, PlateSlot } from './protocol';
+import type { PlateBarWork, PlateBore, PlateCarve, PlateRim, PlateRimSpan, PlateRow, PlateShape, PlateSlot } from './protocol';
 
 /** 이름들(앞의 셋까지) */
 export function names(r: PlateRow): Mixed {
@@ -56,8 +56,9 @@ export const boreDeep = ({ depth, through, tip }: Pick<PlateBore, 'depth' | 'thr
   : !tip ? n(depth)
   : depth ? put(mix`${n(depth)}(곧은 데까지, 뾰족한 끝까지는 ${n(tip.depth)}, 끝의 각 ${fmtCount(tip.angle)}°)`)
   : put(mix`${n(tip.depth)}(곧은 데 없이 뾰족한 끝까지, 끝의 각 ${fmtCount(tip.angle)}°)`);
-/** 573차: 홈의 폭과, 네모가 아닌 단면 */
-export function slotWide(wide: number, shape: PlateShape | undefined, n: Num): Bit {
+/** 573차: 홈의 폭과, 네모가 아닌 단면. 579차: 모퉁이가 둥근 자리는 모퉁이의 반지름 */
+export function slotWide(wide: number, shape: PlateShape | undefined, n: Num, corner?: PlateSlot['corner']): Bit {
+  if (corner) return corner.some ? put(mix`${n(wide)}(모퉁이 ${fmtCount(corner.some)}개만 둥글고 반지름 ${n(corner.r)})`) : put(mix`${n(wide)}(모퉁이 반지름 ${n(corner.r)})`);
   if (!shape) return n(wide);
   const { form, foot, neck = 0, angle = 0 } = shape;
   if (form === 'tee') return put(mix`${n(wide)}(T홈, 속의 폭 ${n(foot)}, 속은 깊이 ${n(neck)}부터)`);
@@ -122,7 +123,7 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
   const cut = pairs(slots, by);
   const say = (l: readonly PlateSlot[]): Mixed => {
     const { side, len, depth, z, open, through, round, tip } = l[0]!;
-    const wide = slotWide(l[0]!.wide, l[0]!.shape, n);
+    const wide = slotWide(l[0]!.wide, l[0]!.shape, n, l[0]!.corner);
     const name = sideName(r, l[0]!, n);
     const long = n(len);
     const deep = through ? put(mix`${n(depth)}(관통)`) : n(depth);
@@ -155,7 +156,7 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
       ? mix`${name} 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${wide}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}`
       : mix`${name} 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${wide}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 왼쪽 끝에서 홈까지 ${at} ${unit}`;
   };
-  const sized = (x: PlateSlot, m: Num): unknown[] => [m(x.len), m(x.depth), m(x.z), x.open, mixText([slotWide(x.wide, x.shape, m)])];
+  const sized = (x: PlateSlot, m: Num): unknown[] => [m(x.len), m(x.depth), m(x.z), x.open, mixText([slotWide(x.wide, x.shape, m, x.corner)])];
   const later = (x: PlateSlot): unknown[] => {
     const now = cut.get(x);
     return typeof now === 'object' ? [...sized(now, by!.n), !!now.through] : [now];
@@ -166,7 +167,7 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
     return sawn(said, l.map((x) => cut.get(x)!), (now) => {
       const [was, own, m] = [l[0]!, now[0]!, by.n];
       const ats = (k: readonly PlateSlot[]): string => k.map((x) => m(x.at)).join(sep);
-      const wide = (x: PlateSlot): Bit => slotWide(x.wide, x.shape, m);
+      const wide = (x: PlateSlot): Bit => slotWide(x.wide, x.shape, m, x.corner);
       const deep = (x: PlateSlot): Bit => (x.through ? put(mix`${m(x.depth)}(관통)`) : m(x.depth));
       const long = m(own.len);
       return [
@@ -179,6 +180,92 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
           : mix`왼쪽 끝에서 홈까지 ${ats(now)}`]),
       ];
     });
+  });
+}
+
+/**
+ * 579차: 각재의 면(PlateBarWork.face 차례) — 긴 쪽을 가로로, 앞쪽 면이 보이게 놓은 모양(DXF)에서 본 쪽.
+ * 사전에서 「왼쪽 끝」은 문장 속의 꼴(at the left end)이고 「뒷면」은 면의 뒤쪽들이라, 줄 앞에 홀로 서는 이름은 따로 둔다
+ */
+export const FACES = ['왼쪽 끝면', '오른쪽 끝면', '위쪽 면', '아래쪽 면', '앞쪽 면', '뒤쪽 면', '비스듬한 면'] as const;
+type BarKind = 'hole' | 'sink' | 'tenon' | 'odd' | 'floor' | 'end' | 'oblong' | 'slot';
+const barKind = ({ kind, round }: PlateBarWork): BarKind => (kind === 'hole' || kind === 'sink' || kind === 'tenon' || kind === 'odd' ? kind : round === 'floor' || round === 'end' ? round : round ? 'oblong' : 'slot');
+/** 크기를 한 문장으로(나라마다 낱말의 차례와 꼴이 달라 마디로 나누지 않는다) */
+function barSize(w: PlateBarWork, n: Num): Mixed {
+  const { kind, d = 0, len = 0, wide = 0, thick = 0, corner, hole = 0, angle = 0, through, full, shape, tip, sink, open } = w;
+  const depth = w.depth ?? 0;
+  if (kind === 'hole') return mix`지름 ${boreWide(d, sink, n)}, 깊이 ${boreDeep({ depth, tip, ...(through ? { through } : {}) }, n)}`;
+  if (kind === 'sink') return mix`입구 지름 ${n(d)}, 구멍 지름 ${n(hole)}, 각 ${fmtCount(angle)}°, 깊이 ${sinkDeep({ ...w, depth }, n)}`;
+  if (kind === 'tenon') return mix`폭 ${n(wide)}, 두께 ${n(thick)}, 길이 ${n(len)}`;
+  const across = full ? put(mix`${n(wide)}(면의 폭 모두)`) : slotWide(wide, shape, n, corner);
+  const deep = through ? put(mix`${n(depth)}(관통)`) : n(depth);
+  if (open === 3) return mix`끝에서 끝까지, 폭 ${across}, 깊이 ${deep}`;
+  if (open === 1) return mix`왼쪽 끝부터 길이 ${n(len)}, 폭 ${across}, 깊이 ${deep}`;
+  if (open === 2) return mix`오른쪽 끝부터 길이 ${n(len)}, 폭 ${across}, 깊이 ${deep}`;
+  return mix`길이 ${n(len)}, 폭 ${across}, 깊이 ${deep}`;
+}
+/** 크기 뒤에 자리를 붙인다: l은 크기가 같은 것들. 쉼표가 언어마다 달라 자리의 짝마다 한 문장으로 둔다 */
+function barSeat(l: readonly PlateBarWork[], n: Num, sep: string): Mixed {
+  const { face, kind, open, full } = l[0]!;
+  const [size, a, b] = [put(barSize(l[0]!, n)), l.map((w) => n(w.at[0])).join(sep), n(l[0]!.at[1])];
+  const [end, front] = [face < 2, face === 4 || face === 5];
+  if (kind === 'tenon') return mix`${size}, 앞쪽 면에서 장부까지 ${b}, 아래쪽 면에서 장부까지 ${a}`;
+  if (kind !== 'slot')
+    return end ? mix`${size}, 앞쪽 면에서 ${b}, 아래쪽 면에서 ${a}`
+      : front ? mix`${size}, 왼쪽 끝에서 ${a}, 아래쪽 면에서 ${b}`
+      : mix`${size}, 왼쪽 끝에서 ${a}, 앞쪽 면에서 ${b}`;
+  // 끝까지 이어진 것(open)은 길이 쪽 자리를, 면의 폭 모두인 것(full)은 폭 쪽 자리를 적지 않는다
+  if (open)
+    return full ? barSize(l[0]!, n)
+      : front ? mix`${size}, 아래쪽 면에서 홈까지 ${b}`
+      : mix`${size}, 앞쪽 면에서 홈까지 ${b}`;
+  if (full)
+    return end ? mix`${size}, 아래쪽 면에서 홈까지 ${a}`
+      : mix`${size}, 왼쪽 끝에서 홈까지 ${a}`;
+  return end ? mix`${size}, 앞쪽 면에서 홈까지 ${b}, 아래쪽 면에서 홈까지 ${a}`
+    : front ? mix`${size}, 왼쪽 끝에서 홈까지 ${a}, 아래쪽 면에서 홈까지 ${b}`
+    : mix`${size}, 왼쪽 끝에서 홈까지 ${a}, 앞쪽 면에서 홈까지 ${b}`;
+}
+/** 면 이름. 어깨나 따낸 자리의 바닥에 난 것은 얼마나 들어간 데인지 */
+const faceName = (face: PlateBarWork['face']): ReturnType<typeof F> => F(uiText(FACES[face]));
+const barFace = ({ face, sunk }: PlateBarWork, n: Num): ReturnType<typeof F> => (sunk ? put(mix`${faceName(face)}(${n(sunk)} 들어간 데)`) : faceName(face));
+/**
+ * 579차: 각재의 가공: 면과 크기가 같은 것끼리 한 마디. 자리는 부재의 가장 바깥에서 — 길이는 왼쪽 끝에서, 앞뒤와 두 끝의 높이는 아래쪽 면에서, 위아래와 두 끝의 두께 쪽은 앞쪽 면에서.
+ * 구멍은 가운데까지, 홈은 가까운 벽까지(「홈까지」)
+ */
+export function barTexts(works: readonly PlateBarWork[], n: Num, unit: string, sep = ', '): Mixed[] {
+  const own = (w: PlateBarWork): unknown[] => [w.face, w.kind, w.sunk && n(w.sunk), w.round, w.tipped, !!w.joined, w.short, w.angle, w.open, mixText([put(barSize(w, n))]), n(w.at[1])];
+  return alike(works, own).map((l): Mixed => {
+    const w = l[0]!;
+    if (w.kind === 'shape') return ['네모가 아닌 데가 윤곽에 더 있음(DXF에서 확인)'];
+    const name = barFace(w, n);
+    if (w.kind === 'miter') return mix`${name} 비스듬히 자름: 직각에서 ${fmtNum(w.angle ?? 0, 1)}°, 짧은 쪽은 ${faceName(w.short ?? 2)}`;
+    const [said, kind] = [put(barSeat(l, n, sep)), barKind(w)];
+    if (kind === 'tenon') return mix`${name} 장부: ${said} ${unit}`;
+    const line = kind === 'hole' ? mix`${name} 구멍 ${fmtCount(l.length)}개: ${said} ${unit}`
+      : kind === 'sink' ? mix`${name} 접시 자리 ${fmtCount(l.length)}개: ${said} ${unit}`
+      : kind === 'odd' ? mix`${name} 네모나지 않은 홈 ${fmtCount(l.length)}개: ${said} ${unit}`
+      : kind === 'floor' ? mix`${name} 바닥이 둥근 홈 ${fmtCount(l.length)}개: ${said} ${unit}`
+      : kind === 'end' ? mix`${name} 한쪽 끝만 둥근 홈 ${fmtCount(l.length)}개: ${said} ${unit}`
+      : kind === 'oblong' ? mix`${name} 끝이 둥근 홈 ${fmtCount(l.length)}개: ${said} ${unit}`
+      : mix`${name} 홈 ${fmtCount(l.length)}개: ${said} ${unit}`;
+    const [low, high]: [Mixed, Mixed] = w.face < 2 ? [['아래쪽 끝'], ['위쪽 끝']] : [['왼쪽 끝'], ['오른쪽 끝']];
+    return tied(w, w.tipped ? mix`${put(line)}, 둥근 쪽은 ${put(w.tipped === 1 ? low : high)}` : line);
+  });
+}
+/** 두 판 견주기: 크기가 다른 각재에서는 면과 자리 없이 규격과 개수만 */
+export function barSums(sums: readonly { spec: PlateBarWork; was: number; now: number }[], n: Num, unit: string): Mixed[] {
+  return sums.map(({ spec, was, now }): Mixed => {
+    if (spec.kind === 'miter') return mix`비스듬히 자른 끝 ${fmtCount(was)}개 → ${fmtCount(now)}개: 직각에서 ${fmtNum(spec.angle ?? 0, 1)}°`;
+    const [said, kind] = [put(barSize(spec, n)), barKind(spec)];
+    return kind === 'hole' ? mix`구멍 ${fmtCount(was)}개 → ${fmtCount(now)}개: ${said} ${unit}`
+      : kind === 'sink' ? mix`접시 자리 ${fmtCount(was)}개 → ${fmtCount(now)}개: ${said} ${unit}`
+      : kind === 'tenon' ? mix`장부 ${fmtCount(was)}개 → ${fmtCount(now)}개: ${said} ${unit}`
+      : kind === 'odd' ? mix`네모나지 않은 홈 ${fmtCount(was)}개 → ${fmtCount(now)}개: ${said} ${unit}`
+      : kind === 'floor' ? mix`바닥이 둥근 홈 ${fmtCount(was)}개 → ${fmtCount(now)}개: ${said} ${unit}`
+      : kind === 'end' ? mix`한쪽 끝만 둥근 홈 ${fmtCount(was)}개 → ${fmtCount(now)}개: ${said} ${unit}`
+      : kind === 'oblong' ? mix`끝이 둥근 홈 ${fmtCount(was)}개 → ${fmtCount(now)}개: ${said} ${unit}`
+      : mix`홈 ${fmtCount(was)}개 → ${fmtCount(now)}개: ${said} ${unit}`;
   });
 }
 

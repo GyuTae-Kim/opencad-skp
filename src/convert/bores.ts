@@ -6,6 +6,7 @@
  * - 끝: 평평한 바닥이거나, 다른 구멍·홈·맞은편 옆면으로 트인 곳(연결 철물의 옆 구멍은 윗면의 큰 구멍에서 끝난다). 뾰족하거나 안에서 좁아지는 구멍은 넣지 않는다.
  *   567차: 선으로 나눠 그린 면은 한 면으로 보고(sheetsOf), 끝 너머의 면이 원통 안에 들었어도 이어 가서 원통 밖으로 나가면 거기서 만난 다른 홈이다(홈의 벽이 구멍의 가운데를 지나는 것).
  * - 567차: 끝이 둥근 홈(도미노·긴 구멍): 입구의 고리가 넓은 면에 나란한 곧은 줄 둘과 같은 반지름의 반원 둘이면, 원의 가운데 한 점을 두 반원의 가운데를 이은 토막으로 바꿔 같은 규칙으로 본다. 길이는 둥근 끝에서 끝까지다.
+ * - 579차: 모퉁이가 둥근 네모 자리(둥근 날로 판 장부 구멍): 입구의 고리가 넓은 면에 나란한 네모이고 모퉁이가 같은 반지름의 사분원이면(몇 개만 둥글어도), 원통 대신 그 네모의 둘레까지의 거리로 같은 규칙을 본다. Slot.corners가 모퉁이마다의 반지름이다. 모두 각진 네모는 slots.ts가 본다.
  * - 573차: 끝이 뾰족한 구멍(원뿔의 밑이 벽의 끝과 꼭 맞고 깊은 쪽이 한 점이거나 아주 작은 평면인 것)은 곧은 데까지의 깊이와 뾰족한 끝까지의 깊이를 함께, 입구가 원뿔로 벌어진 구멍(접시 자리)은 입구의 지름을 함께 둔다.
  *   접시 자리는 양쪽 입구가 모두 벌어졌으면 읽지 않는다. 뚫린 구멍의 벌어진 쪽이 구멍의 a다.
  * - 넣지 않은 것(기울어진 구멍, 벽 없이 원뿔뿐인 것, 휜 옆면이나 안쪽 구멍의 벽에 난 것)은 부르는 쪽이 지금처럼 「있다」고만 적는다: used에 그 면이 없다. 네모난 홈과 구멍은 slots.ts(566차)가 본다.
@@ -129,6 +130,43 @@ export function mouthOf(parts: readonly Part[], tol: number): { r: number; c: P2
   return x.c[0] < y.c[0] ? { r, c: x.c, e: y.c } : { r, c: y.c, e: x.c };
 }
 
+/**
+ * 579차: 고리가 네모이고(변은 두 축에 나란하다) 모퉁이의 몇이나 모두가 사분원이면 그 네모와, 모퉁이마다의 반지름(−−, +−, ++, −+ 차례. 각졌으면 0).
+ * 둥근 것들의 반지름은 같아야 한다(한 날로 판 자리)
+ */
+export function cornered(parts: readonly Part[], tol: number): { box: readonly [number, number, number, number]; r: [number, number, number, number] } | null {
+  const lines = parts.filter((p) => !p.round);
+  // 두께 쪽으로 선 끝이 둥근 홈: 곧은 두 벽이 서 있고 위아래가 반원이다(누운 것은 mouthOf가 읽는다)
+  const [wall, over] = lines;
+  if (lines.length === 2 && parts.length === 4 && !parts[0]!.round === !parts[2]!.round) {
+    const r = Math.abs(wall!.a[0] - over!.a[0]) / 2;
+    const mid = (wall!.a[0] + over!.a[0]) / 2;
+    const [low, high] = [Math.min(wall!.a[1], wall!.b[1]), Math.max(wall!.a[1], wall!.b[1])];
+    const same = (a: number, b: number): boolean => Math.abs(a - b) <= tol;
+    const ok = r > tol && lines.every(({ a, b }) => same(a[0], b[0]) && same(Math.min(a[1], b[1]), low) && same(Math.max(a[1], b[1]), high)) && parts.every(({ round }) => !round || (same(round.r, r) && same(round.c[0], mid) && (same(round.c[1], low) || same(round.c[1], high))));
+    return ok ? { box: [mid - r, low - r, mid + r, high + r], r: [r, r, r, r] } : null;
+  }
+  if (lines.length !== 4 || parts.length > 8) return null;
+  const [x0, y0, x1, y1] = lines.reduce(([x, y, u, v], { a, b }) => [Math.min(x!, a[0], b[0]), Math.min(y!, a[1], b[1]), Math.max(u!, a[0], b[0]), Math.max(v!, a[1], b[1])], [Infinity, Infinity, -Infinity, -Infinity]) as [number, number, number, number];
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= tol;
+  if (x1 - x0 <= 2 * tol || y1 - y0 <= 2 * tol) return null;
+  if (!lines.every(({ a, b }) => (near(a[0], b[0]) && (near(a[0], x0) || near(a[0], x1))) || (near(a[1], b[1]) && (near(a[1], y0) || near(a[1], y1))))) return null;
+  const r: [number, number, number, number] = [0, 0, 0, 0];
+  for (const { a, b, round } of parts) {
+    if (!round) continue;
+    const { c, r: own } = round;
+    const [right, top] = [near(c[0], x1 - own), near(c[1], y1 - own)];
+    if ((!right && !near(c[0], x0 + own)) || (!top && !near(c[1], y0 + own))) return null;
+    // 모퉁이의 두 끝은 가운데의 바로 옆과 바로 위아래다
+    const beside = (p: P2, q: P2): boolean => near(p[1], c[1]) && near(p[0], right ? x1 : x0) && near(q[0], c[0]) && near(q[1], top ? y1 : y0);
+    const k = top ? (right ? 2 : 3) : right ? 1 : 0;
+    if (r[k] || (!beside(a, b) && !beside(b, a))) return null;
+    r[k] = own;
+  }
+  const most = r.reduce((m, x) => Math.max(m, x), 0);
+  return r.some((v) => v && most - v > tol) ? null : { box: [x0, y0, x1, y1], r };
+}
+
 /** 573차: 벌어진 입구의 원뿔 */
 interface Flare {
   r: number;
@@ -188,13 +226,14 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
       if (areaOf(loop.map(q)) >= 0) continue;
       const ring = traced(loop, q, (i, j) => net.curve.get(edgeKey(i, j)), fit, { tol, roundTol });
       guessRounds([ring], mm, roundTol);
-      const round = mouthOf(ring.parts, level);
+      const boxy = ring.parts.some((p) => p.round) ? cornered(ring.parts, level) : null;
+      const round = boxy ? { r: boxy.r.reduce((m, x) => Math.max(m, x), 0), c: [boxy.box[0], boxy.box[1]] as P2, e: [boxy.box[2], boxy.box[3]] as P2 } : mouthOf(ring.parts, level);
       if (!round) continue;
       const { c, e } = round;
       const [me, sink] = [jobs.length, c === e ? flare(loop, c, round.r) : null];
       const r = sink?.r ?? round.r;
       for (const f of sink?.faces ?? []) flared.set(f, me);
-      jobs.push({ sunk: !!sink, go: () => drill(me, loop, r, c, e, round.r, sink) });
+      jobs.push({ sunk: !!sink, go: () => drill(me, loop, r, c, e, round.r, sink, boxy?.r) });
     }
 
     /** 573차: 입구의 원에서 가운데가 같은 더 작은 원으로 좁아지는 원뿔: 그 원의 반지름과 깊이, 면과 안쪽 둘레의 변 */
@@ -229,18 +268,28 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
       return { r, deep, faces: got, edges };
     }
 
-    /** r: 벽의 반지름, R: 입구의 반지름 */
-    function drill(me: number, loop: readonly number[], r: number, c: P2, e: P2, R: number, sink: Flare | null): void {
-      /** 가운데 토막에서 p에 가장 가까운 점과 거기까지의 거리 */
-      const core = (p: P2): P2 => [Math.max(c[0], Math.min(e[0], p[0])), c[1] + ((e[1] - c[1]) * (Math.max(c[0], Math.min(e[0], p[0])) - c[0])) / (e[0] - c[0] || 1)];
-      const away = (p: P2): number => gap(p, core(p));
+    /** r: 벽의 반지름, R: 입구의 반지름. boxy(579차): 모퉁이가 둥근 네모의 모퉁이마다의 반지름 — 그때 c와 e는 네모의 두 구석이다 */
+    function drill(me: number, loop: readonly number[], r: number, c: P2, e: P2, R: number, sink: Flare | null, boxy?: [number, number, number, number]): void {
+      /** 가운데 토막에서 p에 가장 가까운 점(네모는 한가운데) */
+      const core = (p: P2): P2 => boxy ? [(c[0] + e[0]) / 2, (c[1] + e[1]) / 2] : [Math.max(c[0], Math.min(e[0], p[0])), c[1] + ((e[1] - c[1]) * (Math.max(c[0], Math.min(e[0], p[0])) - c[0])) / (e[0] - c[0] || 1)];
+      /** 구멍의 둘레를 벗어난 거리(안쪽은 −) */
+      const over = (p: P2): number => {
+        if (!boxy) return gap(p, core(p)) - r;
+        const o = core(p);
+        const [x, y] = [p[0] - o[0], p[1] - o[1]];
+        const own = boxy[x < 0 ? (y < 0 ? 0 : 3) : y < 0 ? 1 : 2]!;
+        const [s, t] = [Math.abs(x) - (e[0] - c[0]) / 2, Math.abs(y) - (e[1] - c[1]) / 2];
+        return s > -own && t > -own ? Math.hypot(s + own, t + own) - own : Math.max(s, t);
+      };
       /** 벽이 시작하는 둘레의 변 */
       const round = sink?.edges ?? loop.map((v, k): [number, number, number] => [v, loop[(k + 1) % loop.length]!, edgeKey(v, loop[(k + 1) % loop.length]!)]);
+      /** 호를 나눈 토막이 둘레보다 안으로 들어간 거리(−) */
       const least = round.reduce((m, [i, j]) => {
         const [s, t] = [q(i), q(j)];
+        if (boxy) return Math.min(m, over([(s[0] + t[0]) / 2, (s[1] + t[1]) / 2]));
         // 반원의 토막은 그 가운데까지, 곧은 줄의 토막은 반지름 그대로
-        return gap(core(s), core(t)) > level ? m : Math.min(m, off(core(s), s, t));
-      }, r);
+        return gap(core(s), core(t)) > level ? m : Math.min(m, off(core(s), s, t) - r);
+      }, 0);
       const known = new Map<number, boolean>();
       /** 벽: 꼭짓점이 모두 원통 위에 있고 축과 나란하며 축을 보는 면. 평평한 바닥도 꼭짓점은 모두 원통 위에 있으므로 면이 보는 쪽으로 가른다(축을 보는지는 바닥에서 0에 가까운 값이라 가를 수 없다) */
       const isWall = (g: number): boolean => {
@@ -248,9 +297,9 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
         if (yes === undefined) {
           let [lo, hi] = [Infinity, -Infinity];
           yes = !group.has(g) && !sink?.faces.has(g) && net.rim.get(g)!.every((v) => {
-            const d = away(q(v));
+            const d = over(q(v));
             [lo, hi] = [Math.min(lo, out(v)), Math.max(hi, out(v))];
-            return d >= least - level && d <= r + level && out(v) <= level;
+            return d >= least - level && d <= level && out(v) <= level;
           });
           const m: P2 = [dot(u, from(faces.c[g]!)), dot(up, from(faces.c[g]!))];
           const [x, y] = [m[0] - core(m)[0], m[1] - core(m)[1]];
@@ -291,7 +340,7 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
       const leaves = (h: number): boolean => {
         const l = ask.sheet(h);
         let yes = beyond.get(l);
-        if (yes === undefined) beyond.set(l, (yes = l.some((g) => net.rim.get(g)!.some((v) => away(q(v)) > r + level))));
+        if (yes === undefined) beyond.set(l, (yes = l.some((g) => net.rim.get(g)!.some((v) => over(q(v)) > level))));
         return yes;
       };
       const flows = new Map<number, boolean>();
@@ -316,7 +365,7 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
         let small = 0;
         for (const v of verts) {
           const [d, w] = [-out(v), gap(q(v), c)];
-          if (Math.abs(d - deep) <= level ? w < least - level : Math.abs(d - far) > level) return null;
+          if (Math.abs(d - deep) <= level ? w < r + least - level : Math.abs(d - far) > level) return null;
           if (Math.abs(d - deep) > level) small = Math.max(small, w);
         }
         if (far - deep <= 2 * level || small > Math.max(level, POINT * r)) return null;
@@ -350,8 +399,9 @@ export function boresOf(faces: Faces, net: Net, ask: BoreAsk, { tol, roundTol }:
       for (const g of body) again ||= used.has(g);
       for (const l of [body, floor, tip?.faces ?? [], sink?.faces ?? []]) for (const g of l) used.add(g);
       if (e !== c) {
-        const [x, y, z] = [c[0] - r, e[0] + r, high(at(0))];
-        if (!again) slots.push({ a: flat(at(0, x)), b: flat(at(0, y)), a1: flat(at(deep, x)), b1: flat(at(deep, y)), lo: z - r, hi: z + r, part, open: [false, false], through, round: true });
+        const z = high(at(0));
+        const [x, y, lo, hi] = boxy ? [c[0], e[0], z, z + e[1] - c[1]] : [c[0] - r, e[0] + r, z - r, z + r];
+        if (!again) slots.push({ a: flat(at(0, x)), b: flat(at(0, y)), a1: flat(at(deep, x)), b1: flat(at(deep, y)), lo, hi, part, open: [false, false], through, ...(boxy ? { corners: boxy } : { round: true }) });
       } else bores.push({ a: flat(at(0)), b: flat(at(deep)), r, z: high(at(0)), part, through, again, ...(tip ? { tip: { deep: tip.deep, angle: tip.angle } } : {}), ...(sink ? { sink: { r: R, deep: sink.deep, angle: angleOf(R - r, sink.deep) } } : {}) });
     }
   }

@@ -35,6 +35,15 @@ const KINDS: Readonly<Record<PlateJoin['kind'], string>> = {
   corner: 'ㄱ자 반턱으로 물림',
   rabbet: '턱에 놓음',
 };
+/** 579차: 맞대기만 한 꼴의 말. 각재는 길이를 따라간 네 면을 「면」, 두 끝을 「끝」이라 한다. a가 옆면이나 끝을 댄 쪽이다 */
+function kindName({ rows }: Pick<PlateList, 'rows'>, { kind, a, b }: Pick<PlateJoin, 'kind' | 'a' | 'b'>): string {
+  const [p, q] = [a, b].map(([row]) => !!rows[row]!.bar);
+  if (!p && !q) return KINDS[kind];
+  if (kind === 'edge') return !p ? '옆면을 각재의 면에 댐' : q ? '각재의 끝을 각재의 면에 댐' : '각재의 끝을 넓은 면에 댐';
+  if (kind === 'ends') return p && q ? '각재의 끝끼리 댐' : '각재의 끝과 옆면을 맞댐';
+  if (kind === 'faces') return p && q ? '각재의 면끼리 댐' : '각재의 면과 넓은 면을 맞댐';
+  return KINDS[kind];
+}
 /** 맞대기만 한 꼴. 나머지는 끼우거나 물린 것이라 떨어진 것이 여유다 */
 const BUTT: readonly PlateJoin['kind'][] = ['edge', 'ends', 'faces', 'bevel'];
 /** 한 판이 다른 판에 드는 꼴 */
@@ -78,7 +87,7 @@ export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: numb
     return [...by.values()];
   };
   const size = (m?: PlateMouth): string => (m ? `${n(m.d)}/${m.len ? n(m.len) : ''}${m.sink ? `/${n(m.sink.d)}/${m.sink.angle}` : ''}` : '');
-  if (!('join' in x)) return alike(x.lone.holes, (m) => [size(m)]).map((g) => mix`붙은 판이 없는 옆면 구멍 ${fmtCount(g.length)}개(${mouth(g[0]!)})`);
+  if (!('join' in x)) return alike(x.lone.holes, (m) => [size(m)]).map((g) => (l.rows[x.lone.a[0]]!.bar ? mix`붙은 부품이 없는 끝의 구멍 ${fmtCount(g.length)}개(${mouth(g[0]!)})` : mix`붙은 판이 없는 옆면 구멍 ${fmtCount(g.length)}개(${mouth(g[0]!)})`));
   const { kind, a, b, axes, gap, bite, pairs, tenons = [], teeth = [], bare = [], dim, size: at } = x.join;
   const side = (word: string, axis: string): ReturnType<typeof F> => put(axis ? mix`${app(word)}(${F(axis)}축)` : app(word));
   const says: Record<PlatePair['what'], (g: PlatePair[]) => Mixed> = {
@@ -170,7 +179,7 @@ export function joinDetails(l: Pick<PlateList, 'rows'>, x: JoinRow, n: (mm: numb
   // 575차: 붙는 변에 엣지로 고른 재질이 있나. 옆면끼리 댄 자리와 물린 자리(576차)는 어느 판의 변인지도
   const taped = (['a', 'b'] as const).flatMap((k) => (x.join.rims?.[k] ?? []).filter((mat) => edging.has(mat)).map((mat) => (kind === 'ends' || teeth.length ? mix`붙는 변에 엣지 ${nameText(mat)}: ${put(pieceName(l, x.join[k]))}` : mix`붙는 변에 엣지 ${nameText(mat)}`)));
   return [
-    [KINDS[kind]],
+    [kindName(l, x.join)],
     [`${n(at[0])} × ${n(at[1])} ${unit}`],
     ...taped,
     ...(gap ? [[`${fine(gap)} ${unit} 떨어짐`]] : []),
@@ -205,7 +214,7 @@ export function joinsCsv(l: Pick<PlateList, 'rows' | 'joins' | 'lone'>, u: Units
         text(x.look ? uiText('살필 것') : ''),
         ...piece(a),
         ...piece(b),
-        text(j ? uiText(KINDS[j.kind]) : ''),
+        text(j ? uiText(kindName(l, j)) : ''),
         ...[j?.size[0], j?.size[1], j?.gap, j?.bite].map(len),
         text(unit),
         ...(['fit', 'screw', 'size', 'off'] as const).map(count),

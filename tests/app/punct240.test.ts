@@ -188,6 +188,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["boreTexts(r, r.bores ?? [], n, unit, ', ', by(sides?.bores))", 'num'],
     ["slotTexts(r, r.slots ?? [], n, unit, ', ', by(sides?.slots))", 'num'],
     ["text(l.map(mixText).join(' · '))", 'dict'],
+    // 579차: 각재의 가공의 CSV 칸(마디마다 사전)
+    ["barTexts(r.works ?? [], len, unit, ' / ').map(mixText).join(' · ')", 'dict'],
     // 574차: 옆면 재질의 변의 CSV 칸(마디마다 사전)
     ["rimTexts(r, edging, len, unit).map(mixText).join(' · ')", 'dict'],
   ],
@@ -217,6 +219,19 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["part(mix`안쪽 구멍 둘레 ${n(inner)}`, false)] : [])], ', ');", 'dict'],
     ['mix`옆면 재질 ${nameText(x.mat)}: ${put(', 'dict'],
     ['mix`옆면 재질 ${nameText(mat)}: ${p} → ${q}`', 'dict'],
+    // 579차: 각재의 가공 — 크기와 자리의 짝마다 한 틀(쉼표가 언어마다 다름), 면과 갈래마다 한 틀
+    ['return mix`지름 ${boreWide(d, sink, n)}, 깊이', 'dict'],
+    ['return mix`입구 지름 ${n(d)}, 구멍 지름', 'dict'],
+    ['return mix`폭 ${n(wide)}, 두께', 'dict'],
+    ['return mix`끝에서 끝까지, 폭 ${across}, 깊이', 'dict'],
+    ['쪽 끝부터 길이 ${n(len)}, 폭 ${across}, 깊이', 'dict', 2],
+    ['return mix`길이 ${n(len)}, 폭 ${across}, 깊이', 'dict'],
+    ['mix`${size}, ', 'dict', 11],
+    ['mix`${put(line)}, 둥근 쪽은 ${', 'dict'],
+    ["n: Num, unit: string, sep = ', '): Mixed[]", 'num'],
+    ['mix`${name} 장부: ${said} ${unit}`', 'dict'],
+    ['${fmtCount(l.length)}개: ${said} ${unit}`', 'dict', 7],
+    ['개 → ${fmtCount(now)}개: ${said} ${unit}`', 'dict', 8],
   ],
   // 574차: 도면층과 재질(파일 글) 잇기
   'app/edgeview.ts': [
@@ -228,7 +243,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 572차: 두 판의 부품 견주기 — 구멍·홈의 크기와 달라진 것(틀 열쇠), 이름·재질 잇기(파일 글), 자리와 크기(수), CSV 칸(마디마다 사전)
   'app/versusview.ts': [
     ['깊이 ${deeper} ${unit} 옆면 구멍`', 'dict'],
-    ['폭 ${slotWide(wide, shape, n)}, 깊이 ${n(depth)} ${unit} ${app(round', 'dict'],
+    ['폭 ${slotWide(wide, shape, n, corner)}, 깊이 ${n(depth)} ${unit} ${app(round', 'dict'],
     // 573차: 넓은 면의 접시 자리와 홈
     ['° 접시 자리`', 'dict'],
     ['${unit} 넓은 면 홈`', 'dict'],
@@ -243,7 +258,9 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["app('기본 재질'))), ', '));", 'file'],
     ['mix`더해진 구멍·홈 ${fmtCount(g.length)}개: ${name}`;', 'dict'],
     ['mix`더해진 구멍·홈 ${fmtCount(g.length)}개: ${name}, 왼쪽', 'dict'],
-    ['mix`더해진 것: ${put(m)}`', 'dict'],
+    // 579차: 각재의 가공도 같은 말로
+    ['mix`더해진 것: ${put(m)}`', 'dict', 2],
+    ['...barTexts(x.bar?.lost ?? [], n, unit, sep).map((m) => mix`없어진 것', 'dict'],
     ['mix`달라진 구멍·홈 ${fmtCount(g.length)}개: ${from} → ${to}`;', 'dict'],
     ['개: ${put(workName(w.spec, n, unit))}`', 'dict'],
     ['묶음, 모두 ${k}개`', 'dict'],
@@ -286,6 +303,11 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["r.mats.map(plain).join(' / ')", 'file'],
     // 575차: 이름표의 크기와 재단 크기
     ['const area = (mm: readonly number[], digits: number): string =>', 'num'],
+  ],
+  // 579차: 각재 자르기 — 묶음의 단면과 재질(파일 글), 원재마다의 각재 이름과 남는 길이(저마다 틀 열쇠)
+  'app/barview.ts': [
+    ['mix`재질 ${joinMixed(lot.mats.map(', 'file'],
+    ['[put([`남는 길이 ${n(x.left)} ${unit}`])]], ', 'dict'],
   ],
   // 565차: 재단 배치 — 이름과 번호 잇기, CSV 칸, DXF 원판 글의 재질(파일 글)
   'app/nestview.ts': [
@@ -438,7 +460,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 575차 마감 크기와 재단 크기, 배치 CSV의 엣지 칸과 배치 DXF의 이름, 붙는 변의 엣지: 사전 +4 · 수 +1 · 파일 글 +1
     // 576차 서로 파여 물린 자리의 폭·깊이·여유: 사전 +7
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
-    expect(counts).toEqual({ dict: 141, same: 34, num: 27, file: 29, code: 22 });
+    expect(counts).toEqual({ dict: 180, same: 34, num: 28, file: 30, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

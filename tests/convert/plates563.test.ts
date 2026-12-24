@@ -134,7 +134,7 @@ interface Made {
   text: string;
 }
 function make(d: SkpDoc, o: { guess?: boolean; picked?: boolean } = {}): Made {
-  const scope = { ...exportScope(d, { sel: o.picked ? d.selection : null, pictures: false, edges: false }), plates: { label: '{0}개 · 두께 {1}', guess: o.guess ?? false } };
+  const scope = { ...exportScope(d, { sel: o.picked ? d.selection : null, pictures: false, edges: false }), plates: { label: '{0}개 · 두께 {1}', bar: '{0}개 · 단면 {1}', guess: o.guess ?? false } };
   const r = sceneToPlates(d.scene, 'm.skp', scope);
   if (typeof r.plates !== 'object') throw new Error('목록이 없음');
   const text = new TextDecoder().decode(r.data);
@@ -212,6 +212,8 @@ describe('563차: 판 부품 목록 — 장 하나', () => {
         ['오른문', 1, 720, 397, 18],
         ['서랍 밑', 2, 680, 450, 9],
         ['뒤판', 1, 780, 710, 3],
+        // 579차: 각재는 판 뒤에
+        ['다리', 4, 100, 40, 40],
       ];
       expect(list.rows).toHaveLength(want.length);
       for (const [n, count, ...size] of want) {
@@ -220,15 +222,16 @@ describe('563차: 판 부품 목록 — 장 하나', () => {
         size.forEach((v, k) => expect(r.size[k]).toBeCloseTo(v, near));
       }
       // 두꺼운 판부터
-      expect(list.rows.map((r) => Math.round(r.size[2]))).toEqual([30, 18, 18, 18, 18, 18, 9, 3]);
-      expect(whys(list)).toEqual({ block: 4, sloped: 1, curved: 1 });
+      expect(list.rows.map((r) => Math.round(r.size[2]))).toEqual([30, 18, 18, 18, 18, 18, 9, 3, 40]);
+      // 200 폭에 두께가 30에서 10으로 주는 쐐기는 옆에서 보면 곧은 막대 같지만 각재가 아니다
+      expect([whys(list), list.rows.filter((r) => r.bar).length]).toEqual([{ sloped: 1, curved: 1 }, 1]);
       expect([row(list, '옆판').holes, row(list, '옆판').depths]).toEqual([2, [8]]);
       expect([row(list, '왼문').holes, row(list, '왼문').depths]).toEqual([0, [13]]);
       expect([row(list, '옆판').mats, row(list, '옆판').tags, row(list, '뒤판').mats, row(list, '상판').mats]).toEqual([['오크'], ['측판'], ['흰색'], []]);
       // 도면층마다의 윤곽
       const d = dxf!;
       expect(d.layers).toEqual(expect.arrayContaining(['OUTLINE', 'HOLES', 'TEXT']));
-      expect(areas(d, 'OUTLINE')).toHaveLength(8);
+      expect(areas(d, 'OUTLINE')).toHaveLength(9);
       const [w, h] = [800 * 600 - (4 - Math.PI) * 2500, 780 * 710];
       expect(areas(d, 'OUTLINE').at(-2)! / w).toBeCloseTo(1, 3);
       expect(areas(d, 'OUTLINE').at(-1)! / h).toBeCloseTo(1, 3);
@@ -401,8 +404,8 @@ describe('563차: 판이 아닌 것', () => {
   });
   it('같은 두께의 판이 있으면 켠 쫄대도 넣는다', () => {
     const l = made(model([comp('판', panel(rect(0, 0, 500, 300), 18)), comp('쫄대', panel(rect(0, 0, 500, 18), 18)), comp('다리', panel(rect(0, 0, 500, 40), 40))], [put(0), put(1, T(I, 0, 400)), put(2, T(I, 0, 500))])).list;
-    expect(brief(l)).toEqual(['판 1 500×300×18', '쫄대 1 500×18×18']);
-    expect(whys(l)).toEqual({ block: 1 });
+    // 같은 두께의 판이 없는 다리는 각재다(579차)
+    expect([brief(l), l.rows.map((r) => !!r.bar), whys(l)]).toEqual([['판 1 500×300×18', '쫄대 1 500×18×18', '다리 1 500×40×40'], [false, false, true], {}]);
   });
   it('연귀로 켠 옆면은 판이고, 가장 바깥이 윤곽이다', () => {
     // 아랫면 500 × 300, 윗면은 한쪽이 18 짧다(45도)
@@ -425,7 +428,7 @@ describe('563차: 한 장의 DXF', () => {
     const cells = list.rows.map((r, i) => {
       const [name, about] = [d.texts[2 * i]!, d.texts[2 * i + 1]!];
       expect(name.text).toBe(`${i + 1}. ${r.names[0]}`);
-      expect(about.text).toBe(`${r.count}개 · 두께 ${+r.size[2].toFixed(2)} mm`);
+      expect(about.text).toBe(r.bar ? '4개 · 단면 40 × 40 mm' : `${r.count}개 · 두께 ${+r.size[2].toFixed(2)} mm`);
       expect(name.layer).toBe('TEXT');
       return [name.at[0], about.at[1], name.at[0] + r.size[0], name.at[1] + 1.6 * name.h + r.size[1]] as const;
     });
@@ -457,7 +460,7 @@ describe('563차: 한 장의 DXF', () => {
     expect(inch.dxf!.texts[1]!.text).toBe('1개 · 두께 0.75 in');
   });
   it('판이 하나도 없으면 파일이 없다', () => {
-    const r = made(model([comp('다리', panel(rect(0, 0, 40, 40), 700))], [put(0)]));
+    const r = made(model([comp('받침돌', panel(rect(0, 0, 40, 40), 50))], [put(0)]));
     expect([r.dxf, r.list.rows, whys(r.list)]).toEqual([null, [], { block: 1 }]);
   });
 });

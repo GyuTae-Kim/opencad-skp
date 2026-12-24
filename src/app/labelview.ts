@@ -100,7 +100,7 @@ export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, f
   return rows.flatMap((r, row) => {
     const c = cut(row);
     const size = area(r.size, 1);
-    const same = { no: String(row + 1), size: c ? uiText(`마감 ${size}`) : size, ...(c ? { cut: uiText('why' in c ? '재단 크기를 셈하지 못함' : `재단 ${area([...c.size, r.size[2]], 2)}`) } : {}), mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !free(row), row };
+    const same = { no: String(row + 1), size: c ? uiText(`마감 ${size}`) : size, ...(c ? { cut: uiText('why' in c ? '재단 크기를 셈하지 못함' : `재단 ${area([...c.size, r.size[2]], 2)}`) } : {}), mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !!r.bar || !free(row), row };
     const nths = picks ? (picks.get(row) ?? []) : Array.from({ length: r.count }, (_, k) => k);
     return nths.map((k) => ({ ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!) }));
   });

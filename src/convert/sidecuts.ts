@@ -228,7 +228,8 @@ export function sideCuts(row: Pick<PlateRow, 'bores' | 'slots' | 'carves'>, loop
     if (Math.min(depth, x.depth - t) <= 1e-3) return gone();
     if (!t && end && !past && !end.out && !end.part && same(w, x.edge)) return x;
     // 트이지 않은 끝이 옆 변의 테이프 안에 들었나. 재단한 끝에 꼭 닿으면 곧은 끝은 트이고 둥근 끝은 그대로다
-    const round = [x.round === true || (x.round === 'end' && (x.tip ? x.tip === 1 : x.open === 2)), x.round === true || (x.round === 'end' && (x.tip ? x.tip === 2 : x.open === 1))] as const;
+    // 579차: 네 모퉁이가 둥근 자리도 끝을 자르면 모퉁이의 모양이 남는다
+    const round = [!!x.corner || x.round === true || (x.round === 'end' && (x.tip ? x.tip === 1 : x.open === 2)), !!x.corner || x.round === true || (x.round === 'end' && (x.tip ? x.tip === 2 : x.open === 1))] as const;
     const [under, over] = [lo <= (round[0] ? -1e-3 : 1e-3), hi >= long + (round[1] ? 1e-3 : -1e-3)];
     const bad = !end || end.part || (under && round[0]) || (over && round[1]);
     [lo, hi] = [Math.max(lo, 0), Math.min(hi, long)];
@@ -252,7 +253,7 @@ export function sideCuts(row: Pick<PlateRow, 'bores' | 'slots' | 'carves'>, loop
     z += (x.wide - wide) / 2;
     const { shape: _s, open: _o, tip: _t, round: _r, ...rest } = x;
     const [deep, tall] = [z / per, wide / per];
-    clip(loop, w, depth / per, { deep, tall, layer: slotLayer(deep, tall, unit, round2, shape?.form), form: shape?.form });
+    clip(loop, w, depth / per, { deep, tall, layer: slotLayer(deep, tall, unit, round2, shape?.form, x.corner && { ...x.corner, r: x.corner.r / per }), form: shape?.form });
     if (bad) return 'edge';
     return {
       ...rest, edge: n3(long), at: open & 1 ? 0 : n3(lo), len: n3(hi - lo), wide: n3(wide), depth: n3(depth), z: n3(z),

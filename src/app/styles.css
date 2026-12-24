@@ -3573,8 +3573,14 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin: 6px 0;
 }
 
-.join-marks {
+.join-marks,
+.bar-faces {
   color: #1f5fd6;
+}
+
+.bar-faces text {
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .plate-row > .cmp-name:first-child {

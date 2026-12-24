@@ -146,7 +146,7 @@ export interface PegWant {
   both: number | null;
   /** 실제로 파고든 가장 긴 거리(이보다 크게 말하지 않는다) */
   bite: number;
-  /** 모퉁이의 겹침이 있고 없음의 경계(0.01~0.09 mm)에 있다 */
+  /** 모퉁이의 겹침이 있고 없음의 경계(0.01~0.09 mm, 옆 벽에도 겹쳤으면 0.2 mm)에 있다 */
   edge?: boolean;
 }
 /** 장부의 x(끝으로 갈수록 크다)마다의 단면 */
@@ -193,7 +193,8 @@ function touches({ at, hole: [w, t, deep], r, peg: [a, b, long], own, body, tip,
 /** 견주지 않는 까닭(없으면 ''). 판이 둘로 읽히지 않은 것은 부품 목록이 이미 까닭을 말한다 */
 export function pegSkip({ spec, want, tags }: Pick<PegCase, 'spec' | 'want' | 'tags'>, l: { rows: readonly { side?: boolean }[]; joins?: readonly unknown[]; other: readonly { why: string }[] }): string {
   if (l.rows.length !== 2) return `판이 아님(${l.other.map((x) => x.why).join()})`;
-  if (spec.at === 'edge' && l.rows.some((r) => r.side)) return `옆면에 낸 모퉁이만 둥근 자리를 읽지 못함(${tags[0]!}, ${tags[1]!})`;
+  // 579차까지 옆면에 낸 모퉁이만 둥근 자리를 읽지 못해 101개를 빼던 자리
+  if (l.rows.some((r) => r.side)) return `옆면의 자리를 읽지 못함(${tags[0]!}, ${tags[1]!})`;
   if (want?.edge) return '모퉁이의 겹침이 있고 없음의 경계에 있음';
   return !l.joins && !touches(spec) ? '맞닿은 평평한 면이 없음' : '';
 }
@@ -225,7 +226,7 @@ export function pegWant(s: PegSpec): PegWant | null {
   const told = (l: { by: number; more: number }[]): { by: number; more: number }[] => l.filter((d) => d.more > (d.by - d.more > 0.02 ? 0.2 : 0.02));
   const worst = (dx: number, dy: number): number => digs(dx, dy).reduce((m, d) => Math.max(m, d.more), 0);
   const now = digs(da, db);
-  let [jut, edge]: [PegWant['jut'], boolean] = [null, now.some((d) => d.more > 0.01 && d.more < 0.09)];
+  let [jut, edge]: [PegWant['jut'], boolean] = [null, now.some((d) => (d.more > 0.01 && d.more < 0.09) || (d.by - d.more > 0.02 && Math.abs(d.more - 0.2) < 0.01))];
   if (now.some((d) => d.by > 0.01)) {
     const [sx, sy] = [open ? w + a : Math.max(0, w - a) / 2, Math.max(0, t - b) / 2];
     let best = { x: 0, y: 0, v: worst(0, 0) };

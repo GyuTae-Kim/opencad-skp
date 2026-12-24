@@ -218,9 +218,9 @@ export class NestView {
     this.lotOf = new Map(this.lots.flatMap(({ key, rows }) => rows.map((row): [number, string] => [row, key])));
     for (const { key } of this.lots) if (!this.own.has(key)) this.own.set(key, { ...(this.saved.lots.get(lotMark(key)) ?? NO_BOARD) });
     this.lotsShown = this.scrapsShown = LOTS;
-    // 같은 글의 줄(왼쪽·오른쪽 옆판)은 몇째인지로 가른다
+    // 같은 글의 줄(왼쪽·오른쪽 옆판)은 몇째인지로 가른다. 579차: 판 뒤에 오는 각재는 원판에 앉히지 않는다
     const seen = new Map<string, number>();
-    this.keys = (list?.rows ?? []).map((r) => {
+    this.keys = (list?.rows ?? []).filter((r) => !r.bar).map((r) => {
       const k = JSON.stringify([r.names[0], r.size, r.mats, r.holes, r.depths]);
       seen.set(k, (seen.get(k) ?? 0) + 1);
       return `${seen.get(k)} ${k}`;

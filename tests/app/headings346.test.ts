@@ -35,6 +35,8 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/exportmesh.ts': { heading: 1 },
   // 565차: 재단 배치 — 앉히지 못한 부품·원판마다(묶음 제목 h3 아래)
   'src/app/nestview.ts': { h4: 2 },
+  // 579차: 각재 자르기 — 원재마다의 배치도과 원재보다 긴 각재(판 부품 탭의 h3 묶음 아래)
+  'src/app/barview.ts': { h4: 2 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)
   'src/app/openurl.ts': { h2: 1 },
   'src/app/panel.ts': { h3: 2 },

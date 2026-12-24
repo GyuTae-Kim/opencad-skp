@@ -227,13 +227,13 @@ describe('563차 판 부품 탭 — 실제 앱', () => {
     await until(() => !!view(), '조각을 받는 중');
     await found();
     expect($('.ptab.on')!.textContent).toBe('판 부품');
-    expect($('.cmp-status')!.textContent).toBe('판 부품 4종, 모두 5개');
+    expect($('.cmp-status')!.textContent).toBe('판 부품 4종, 모두 5개 · 각재 1종, 모두 2개');
     expect(rows()).toEqual([
       '1 | 옆판 | 2개 | 720 × 560 × 18 mm · 재질 참나무 · 태그 몸통',
       '2 | 선반 | 1개 | 564 × 540 × 18 mm · 재질 참나무',
       '3 | 앞판 | 1개 | 540 × 140 × 18 mm · 재질 참나무',
       '4 | 밑판 | 1개 | 520 × 400 × 9 mm',
-      '막대나 덩어리 | 2개',
+      '5 | 다리 | 2개 | 100 × 40 × 40 mm',
     ]);
     const lit = vi.spyOn(a.viewer, 'highlight');
     const parts = vi.spyOn(a.viewer, 'highlightRanges');
@@ -255,13 +255,16 @@ describe('563차 판 부품 탭 — 실제 앱', () => {
       press(1);
       expect(a.doc!.selection).not.toBeNull();
       expect(rows()[[...document.querySelectorAll('.plate-row')].findIndex((b) => b.hasAttribute('aria-current'))]).toContain('선반');
-      // 판이 아닌 것도 눌러 어디인지 본다
+      // 각재도 눌러 어디인지 본다(579차 앞에는 판이 아닌 것의 줄이었다)
+      const faces = (): string[] => [...document.querySelectorAll('.bar-faces text')].map((x) => x.textContent!);
+      expect(faces()).toEqual([]);
       expect(press(4).length).toBeGreaterThanOrEqual(1);
+      expect(faces()).toEqual(['앞쪽 면', '위쪽 면', '왼쪽 끝면']);
       expect(a.doc!.selection).toBeNull();
       expect(JSON.stringify(a.viewer.getCamera())).toBe(camera);
       // 고른 것을 놓으면 표시도 없다
       a.applySelection(null, false);
-      expect($('.plate-row[aria-current]')).toBeNull();
+      expect([$('.plate-row[aria-current]'), faces()]).toEqual([null, []]);
       // 3D에서 고르면 그 줄
       const n = a.doc!.tree!.names.findIndex((_, k) => nodeDefinition(a.doc!.tree!, k) === '옆판');
       a.applySelection({ kind: 'node', index: n }, false);
@@ -283,13 +286,32 @@ describe('563차 판 부품 탭 — 실제 앱', () => {
     expect(saved.map(([n]) => n)).toEqual(['장-panels.dxf', '장-panels.csv']);
     const texts = await Promise.all(saved.map(async ([, b]) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(await b.arrayBuffer())));
     const dxf = readDxf(texts[0]!);
-    expect(dxf.rings.filter((r) => r.layer === 'OUTLINE').map((r) => Math.round(r.area)).sort((x, y) => x - y)).toEqual([75600, 208000, 304560, 403200]);
+    expect(dxf.rings.filter((r) => r.layer === 'OUTLINE').map((r) => Math.round(r.area)).sort((x, y) => x - y)).toEqual([4000, 75600, 208000, 304560, 403200]);
     expect(dxf.texts.map((t) => t.text).slice(0, 2)).toEqual(['1. 옆판', '2개 · 두께 18 mm']);
+    // 579차: 각재는 판 뒤에, 두께 대신 단면으로
+    expect(dxf.texts.map((t) => t.text).slice(-2)).toEqual(['5. 다리', '2개 · 단면 40 × 40 mm']);
     expect(texts[1]!.split('\r\n').slice(0, 2)).toEqual([
       '\ufeff"번호","이름","개수","길이","폭","두께","단위","재질","옆면 재질","태그","관통 구멍","홈 깊이","비고"',
       '1,"옆판",2,720,560,18,"mm","참나무","","몸통",0,"",""',
     ]);
     expect($('.plate-said')!.textContent).toBe('장-panels.csv');
+  });
+  it('579차: 「각재 자르기」를 펴면 첫 칸에 초점이 가고, 셈하고, 접으면 없어진다', async () => {
+    a.plates();
+    await until(() => !!view(), '조각을 받는 중');
+    await found();
+    const cut = $('.plate-bars')!;
+    expect([cut.textContent, cut.getAttribute('aria-expanded')]).toEqual(['각재 자르기', 'false']);
+    cut.click();
+    expect([$('.plate-bars')!.getAttribute('aria-expanded'), document.activeElement === $('[data-bar="length"]')]).toEqual(['true', true]);
+    $('.bar-go')!.click();
+    // 다리 100 mm 둘
+    expect([$('.bar-sum')!.textContent, document.activeElement === $('.bar-go')]).toEqual(['원재 1개에서 각재 2개', true]);
+    saved.length = 0;
+    $('.bar-csv')!.click();
+    expect([saved.map(([n]) => n), $('.nest-said')!.textContent]).toEqual([['장-bars.csv'], '장-bars.csv']);
+    $('.plate-bars')!.click();
+    expect([$('.plate-bars')!.getAttribute('aria-expanded'), $('.bar-form')]).toEqual(['false', null]);
   });
   it('고른 것만 찾고, 고른 것이 없으면 알린다', async () => {
     a.applySelection(null, false);
@@ -354,8 +376,8 @@ describe('572차 앞 판의 부품과 견주기 — 실제 앱', () => {
     choose(vffOf(OLD), '앞.skp');
     expect([$('.ver-file')!.textContent, !!$('.ver-bar')]).toEqual(['앞 판: 앞.skp', true]);
     await until(() => !!$('.ver-row'), '견주는 중');
-    expect([...document.querySelectorAll('.ver-sum li')].map((x) => x.textContent)).toEqual(['다시 자를 부품: 1종, 모두 1개', '없어진 부품: 1종, 모두 1개', '개수만 다른 부품: 1종, 모두 1 → 2개', '그대로인 부품: 2종, 모두 2개']);
-    expect(said()).toEqual(['2 → 2 | 선반 | 1개', '4 → | 칸막이 | 1개', '1 → 1 | 옆판 | 1 → 2개', '3 → 3 | 앞판 | 1개', '5 → 4 | 밑판 | 1개']);
+    expect([...document.querySelectorAll('.ver-sum li')].map((x) => x.textContent)).toEqual(['다시 자를 부품: 1종, 모두 1개', '없어진 부품: 1종, 모두 1개', '개수만 다른 부품: 1종, 모두 1 → 2개', '그대로인 부품: 3종, 모두 4개']);
+    expect(said()).toEqual(['2 → 2 | 선반 | 1개', '4 → | 칸막이 | 1개', '1 → 1 | 옆판 | 1 → 2개', '3 → 3 | 앞판 | 1개', '5 → 4 | 밑판 | 1개', '6 → 5 | 다리 | 2개']);
     expect($('.ver-row small')!.textContent).toBe('540 × 500 × 18 → 564 × 540 × 18 mm · 이름과 자리로 짝을 지음');
     const [lit, seg] = [vi.spyOn(a.viewer, 'highlight'), vi.spyOn(a.viewer, 'setHighlightSegments')];
     const camera = JSON.stringify(a.viewer.getCamera());
@@ -408,13 +430,13 @@ describe('572차 앞 판의 부품과 견주기 — 실제 앱', () => {
     const texts = readDxf(new TextDecoder().decode(await saved[1]![1].arrayBuffer())).texts.map((t) => t.text);
     expect(texts.filter((t) => /^[1-5]\b/.test(t)).sort()).toEqual(['1. 옆판', '2. 선반']);
     btn('견준 것 닫기').click();
-    expect([$('.nest-dxf'), $('.recut'), $('.recut-all'), $('.label-sum')!.textContent]).toEqual([null, null, null, '이름표 5장 · 종이 1장']);
+    expect([$('.nest-dxf'), $('.recut'), $('.recut-all'), $('.label-sum')!.textContent]).toEqual([null, null, null, '이름표 7장 · 종이 1장']);
   });
   it('CSV를 받고 인쇄한다. 다시 찾으면 견준 것은 없어진다', async () => {
     await listed();
     choose(vffOf(CABINET), '같은.skp');
     await until(() => !!$('.ver-row'), '견주는 중');
-    expect([$('.ver-sum'), [...document.querySelectorAll('.cmp-status:not([hidden])')].at(-1)!.textContent]).toEqual([null, '다른 부품이 없습니다. 4종 모두 그대로입니다.']);
+    expect([$('.ver-sum'), [...document.querySelectorAll('.cmp-status:not([hidden])')].at(-1)!.textContent]).toEqual([null, '다른 부품이 없습니다. 5종 모두 그대로입니다.']);
     const doc = a.doc!.name.replace('.skp', '');
     saved.length = 0;
     btn('견준 표 CSV 받기').click();
@@ -613,7 +635,7 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     a.plates();
     await until(() => !!view(), '조각을 받는 중');
     await found();
-    expect(rows()).toEqual(['1 | 빈 문짝 | 1개 | 600 × 400 × 36 mm · 속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)', '막힌 빈 데의 안쪽 벽 | 2개', '막대나 덩어리 | 1개']);
+    expect(rows()).toEqual(['1 | 빈 문짝 | 1개 | 600 × 400 × 36 mm · 속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)', '막힌 빈 데의 안쪽 벽 | 2개', '덩어리나 네모나지 않은 막대 | 1개']);
     expect([...document.querySelectorAll('.cmp-list > .hint')].map((x) => x.textContent!.slice(0, 12))).toEqual(['줄을 누르면 3D 보기', '막힌 빈 데의 안쪽 벽']);
     // 문짝을 고르면 빈 데의 줄이 아니라 문짝의 줄이다
     const { tree } = a.doc!;

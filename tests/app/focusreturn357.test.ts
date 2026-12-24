@@ -457,8 +457,11 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
   ],
   // 571차: 이름표 인쇄 — 잘못 친 칸으로, 묶음을 펴면 첫 칸으로
   'app/labelview.ts': [[/^\s*input\.focus\(\);$/, '고칠 칸으로 — 쓸 수 없는 이름표 용지의 값(인쇄를 누른 때)']],
+  // 579차: 각재 자르기 — 잘못 친 칸으로, 묶음을 펴면 첫 칸으로
+  'app/barview.ts': [[/^\s*input\.focus\(\);$/, '고칠 칸으로 — 쓸 수 없는 원재 길이와 톱날 폭(원재 셈하기를 누른 때)']],
   'app/platesview.ts': [
     [/^\s*this\.body\?\.querySelector<HTMLElement>\('\.nest-input'\)\?\.focus\(\);$/, '여는 자리 — 「원판에 앉히기」를 펴거나 「고른 부품만 원판에 앉히기」(578차)를 누르면 첫 칸으로'],
+    [/if \(this\.barring\) this\.body\?\.querySelector<HTMLElement>\('\.bar-form \.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「각재 자르기」를 펴면 첫 칸으로'],
     [/if \(this\.labeling\) this\.body\?\.querySelector<HTMLElement>\('\.label-form \.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「이름표 인쇄」를 펴면 첫 칸으로'],
   ],
   // 유입 ④-1: 파일 주소 창(openurl.ts) — 닫을 때 연 곳으로 돌려주는 초점은 preventScroll
@@ -510,7 +513,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 572차 앞 판의 부품과 견주기(versusview.ts) +1 — 「견준 것 닫기」를 누르면 견주기 단추로(preventScroll)
     // 574차 옆면 재질과 엣지(platesview.ts) +1 — 재질을 고르면 목록을 다시 그린 뒤 그 칸으로(preventScroll)
     // 578차 다시 자를 부품만 앉히기(recut.ts) +2 — 갈래를 바꾸면 다시 그린 그 칸으로 · 「모든 부품으로 바꾸기」 뒤 「고른 부품만…」 단추로(preventScroll)
-    expect(calls).toBe(51);
+    // 579차 각재 자르기(barview.ts·platesview.ts) +3 — 고칠 칸으로·펴면 첫 칸으로(표) 2 · 셈하고 다시 그린 「원재 셈하기」 단추로 1(preventScroll)
+    expect(calls).toBe(54);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });
