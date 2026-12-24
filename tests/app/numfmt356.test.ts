@@ -173,6 +173,8 @@ const RAW: Record<string, string> = {
   'platetext.ts b': '수 도우미 — 받은 n으로 적은 자리(barSeat)',
   'platetext.ts faceName(w.short ?? 2)': '글 — 짧은 쪽의 면 이름(barTexts)',
   'platetext.ts put(w.tipped === 1 ? low : high)': '글 — 둥근 쪽의 끝 이름(barTexts)',
+  // 580차: 거리가 달라진 구멍·홈
+  'endsview.ts n(x.gap)': '수 도우미 — 받은 n으로 적은 줄의 간격(endTexts)',
   // 562차: 주석·장면의 이름과 세부, 저장한 윤곽의 크기
   'compareview.ts name': FILE_TEXT,
   "compareview.ts r.value.map((v) => `${n(v)} ${unit}`).join(' → ')": '수 도우미 — fmtNum을 감싼 길이 둘(rowDetails n)',

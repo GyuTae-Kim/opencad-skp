@@ -240,20 +240,27 @@ export function barTexts(works: readonly PlateBarWork[], n: Num, unit: string, s
     if (w.kind === 'shape') return ['네모가 아닌 데가 윤곽에 더 있음(DXF에서 확인)'];
     const name = barFace(w, n);
     if (w.kind === 'miter') return mix`${name} 비스듬히 자름: 직각에서 ${fmtNum(w.angle ?? 0, 1)}°, 짧은 쪽은 ${faceName(w.short ?? 2)}`;
-    const [said, kind] = [put(barSeat(l, n, sep)), barKind(w)];
-    if (kind === 'tenon') return mix`${name} 장부: ${said} ${unit}`;
-    const line = kind === 'hole' ? mix`${name} 구멍 ${fmtCount(l.length)}개: ${said} ${unit}`
-      : kind === 'sink' ? mix`${name} 접시 자리 ${fmtCount(l.length)}개: ${said} ${unit}`
-      : kind === 'odd' ? mix`${name} 네모나지 않은 홈 ${fmtCount(l.length)}개: ${said} ${unit}`
-      : kind === 'floor' ? mix`${name} 바닥이 둥근 홈 ${fmtCount(l.length)}개: ${said} ${unit}`
-      : kind === 'end' ? mix`${name} 한쪽 끝만 둥근 홈 ${fmtCount(l.length)}개: ${said} ${unit}`
-      : kind === 'oblong' ? mix`${name} 끝이 둥근 홈 ${fmtCount(l.length)}개: ${said} ${unit}`
-      : mix`${name} 홈 ${fmtCount(l.length)}개: ${said} ${unit}`;
+    const line = barLine(w, l.length, put(barSeat(l, n, sep)), n, unit);
+    if (w.kind === 'tenon') return line;
     const [low, high]: [Mixed, Mixed] = w.face < 2 ? [['아래쪽 끝'], ['위쪽 끝']] : [['왼쪽 끝'], ['오른쪽 끝']];
     return tied(w, w.tipped ? mix`${put(line)}, 둥근 쪽은 ${put(w.tipped === 1 ? low : high)}` : line);
   });
 }
-/** 두 판 견주기: 크기가 다른 각재에서는 면과 자리 없이 규격과 개수만 */
+/** 면과 갈래, 개수, 크기나 자리의 글(said) */
+function barLine(w: PlateBarWork, count: number, said: ReturnType<typeof F>, n: Num, unit: string): Mixed {
+  const [name, kind] = [barFace(w, n), barKind(w)];
+  if (kind === 'tenon') return mix`${name} 장부: ${said} ${unit}`;
+  return kind === 'hole' ? mix`${name} 구멍 ${fmtCount(count)}개: ${said} ${unit}`
+    : kind === 'sink' ? mix`${name} 접시 자리 ${fmtCount(count)}개: ${said} ${unit}`
+    : kind === 'odd' ? mix`${name} 네모나지 않은 홈 ${fmtCount(count)}개: ${said} ${unit}`
+    : kind === 'floor' ? mix`${name} 바닥이 둥근 홈 ${fmtCount(count)}개: ${said} ${unit}`
+    : kind === 'end' ? mix`${name} 한쪽 끝만 둥근 홈 ${fmtCount(count)}개: ${said} ${unit}`
+    : kind === 'oblong' ? mix`${name} 끝이 둥근 홈 ${fmtCount(count)}개: ${said} ${unit}`
+    : mix`${name} 홈 ${fmtCount(count)}개: ${said} ${unit}`;
+}
+/** 580차: 각재의 가공 몇 개를 자리 없이 면과 크기로만 */
+export const barWork = (w: PlateBarWork, count: number, n: Num, unit: string): Mixed => barLine(w, count, put(barSize(w, n)), n, unit);
+/** 두 판 견주기: 크기가 다르고 자리를 견줄 수 없는 각재에서는 면과 자리 없이 규격과 개수만 */
 export function barSums(sums: readonly { spec: PlateBarWork; was: number; now: number }[], n: Num, unit: string): Mixed[] {
   return sums.map(({ spec, was, now }): Mixed => {
     if (spec.kind === 'miter') return mix`비스듬히 자른 끝 ${fmtCount(was)}개 → ${fmtCount(now)}개: 직각에서 ${fmtNum(spec.angle ?? 0, 1)}°`;

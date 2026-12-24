@@ -3540,6 +3540,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   white-space: nowrap;
 }
 
+/* 580차: 거리가 달라진 구멍·홈이 있으면 개수 앞에 「살필 것」이 든다 */
+.ver-look {
+  grid-template-columns: auto 1fr auto auto;
+}
+
 .ver-row > .cmp-name:first-child {
   grid-column: 1 / 3;
 }
@@ -3574,6 +3579,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 
 .join-marks,
+.ver-marks,
 .bar-faces {
   color: #1f5fd6;
 }
