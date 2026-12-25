@@ -4,6 +4,8 @@
  * - 저절로 넣지 않는다: 이미 붙였거나 버렸을 수 있다. 부품마다 고르고, 여럿이면 쓸 장수를 고친다. 「남은 부품 모두 고르기」로 한 번에 넣는다
  * - 남는 부품은 빈 판이 아니다. 구멍 · 홈 · 비스듬한 변이 걸리지 않는 가장 넓은 네모 하나에만 앉힌다. 새 부품의 같은 자리에 같은 구멍이 있어도 쓰지 않는다
  * - 두께가 같고 넓은 면의 재질이 같은 묶음에만 쓴다. 결은 남는 부품의 긴 쪽이다(이름표의 결과 같은 규칙)
+ * - 596차: 「이 배치로 켰습니다」를 누르면 쓴 것을 이 파일의 것으로 기억하고(furnview.ts spend) 다음부터 뺀다. 저절로 빼지 않는다: 앉혀 보기만 하고 켜지 않을 수 있다. 번호마다 되돌릴 수 있다.
+ *   뽑은 적이 없는 번호는 다음에 열었을 때 같은 부품인지 알 수 없어 이 창에서만 뺀다
  * - 가장자리 여유는 빼지 않는다: 이미 곧게 자른 변이다. 엣지로 고른 재질이 붙은 변에서는 테이프의 두께만큼만 뺀다(두께를 넣지 않았으면 크기는 모두 모형 그대로다). 테이프를 톱으로 켜 내는 몫까지 빼면,
  *   폭만 줄어든 문을 양 끝의 엣지를 그대로 둔 채 한 번 켜서 쓸 수 없다
  */
@@ -13,6 +15,7 @@ import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
 import { fmtCount } from './format';
 import { frameNodes, mixNodes, uiText } from './i18n';
 import { hint } from './panel';
+import type { FurnView } from './furnview';
 import type { PartPrint } from './protocol';
 import type { Spare } from './recut';
 
@@ -33,6 +36,8 @@ interface Line {
   /** 쓸 수 있으면 그 묶음의 열쇠와 쓸 자리(왼쪽 아래와 길이 · 폭), 아니면 까닭 */
   at: { lot: string; room: [number, number, number, number]; tape: number } | keyof typeof WHYS;
 }
+/** 596차: 재료로 켠 것을 기억하는 데(가구 나누기). 아직 받지 않았으면 없다 */
+export type Burnt = Partial<Pick<FurnView, 'spent' | 'spend'>> | null;
 /** 남는 부품의 이름: 「남은 부품 7번(가구 3)」. nth: 그 가운데 몇째를 쓰나 */
 export function spareName({ no, units }: Pick<Spare, 'no' | 'units'>, nth: number): string {
   const unit = units?.[nth];
@@ -52,6 +57,9 @@ export class Spares {
   /** 고른 것과 쓸 장수(친 글). 쓴 것으로 옮겨 적은 장수 */
   private readonly picked = new Map<string, { on: boolean; n: string; spent: number }>();
   private sign = '';
+  /** 596차: 배치마다, 그 앞에 이미 쓴 장수(같은 번호의 몇째 것을 켜는지) */
+  private readonly before = new WeakMap<NestPlan, ReadonlyMap<string, number>>();
+  constructor(private readonly burnt: () => Burnt = () => null) {}
 
   /** 남는 부품이 바뀌었으면 다시 가른다. faces: 줄의 넓은 면의 재질, tape: 재질의 지문 → 테이프의 두께 */
   set(spares: readonly Spare[], lots: readonly NestLot[], count: (row: number) => number, faces: (row: number) => string, tape: (mark: string) => number): void {
@@ -77,8 +85,12 @@ export class Spares {
   clear(): void {
     this.picked.clear();
   }
+  /** 이미 쓴 장수: 이 창에서 옮겨 적은 것과, 켰다고 기억한 것 */
+  private gone(x: Line): number {
+    return Math.min(x.spare.n, (this.picked.get(x.key)?.spent ?? 0) + (this.burnt()?.spent?.(x.spare) ?? 0));
+  }
   private has(x: Line): number {
-    return x.spare.n - (this.picked.get(x.key)?.spent ?? 0);
+    return x.spare.n - this.gone(x);
   }
   /** 고른 갈래의 수 */
   get chosen(): number {
@@ -97,6 +109,10 @@ export class Spares {
     }
     return out;
   }
+  /** 새 배치: 이 앞에 쓴 것을 적어 둔다 */
+  began(plan: NestPlan): void {
+    this.before.set(plan, new Map(this.lines.map((x) => [x.key, this.gone(x)])));
+  }
   /** 배치의 장마다(차례는 plan의 장) 어느 남는 부품인가. 남는 부품이 아니면 없다 */
   names(plan: NestPlan): Map<NestSheet, string> {
     const by = new Map(this.lines.map((x) => [x.key, x.spare]));
@@ -106,22 +122,44 @@ export class Spares {
       const part = sheet.scrap?.part;
       const spare = part === undefined ? undefined : by.get(part);
       if (!spare) continue;
-      const nth = seen.get(part!) ?? 0;
+      const nth = seen.get(part!) ?? this.before.get(plan)?.get(part!) ?? 0;
       seen.set(part!, nth + 1);
       out.set(sheet, spareName(spare, nth));
     }
     return out;
   }
-  /** 이 배치대로 잘랐다: 쓴 것은 다시 고를 수 없다 */
+  /** 이 배치에 쓴 줄과 장수 */
+  private usedBy(plan: NestPlan): { x: Line; n: number }[] {
+    const sums = new Map<string, number>();
+    for (const { scrap } of plan.groups.flatMap((g) => g.sheets)) if (scrap?.part !== undefined) sums.set(scrap.part, (sums.get(scrap.part) ?? 0) + 1);
+    return this.lines.flatMap((x) => (sums.has(x.key) ? [{ x, n: sums.get(x.key)! }] : []));
+  }
+  /** 이 배치에 쓴 것을 켰다고 기억하는 중인가 */
+  burning(plan: NestPlan): boolean {
+    return this.usedBy(plan).some(({ x }) => (this.burnt()?.spent?.(x.spare) ?? 0) > 0);
+  }
+  private take(x: Line, n: number): void {
+    const p = this.picked.get(x.key);
+    if (!p) return;
+    p.spent += n;
+    p.n = String(Math.min(this.has(x), Math.max(0, Number(p.n) - n)));
+    if (p.n === '0') [p.on, p.n] = [false, String(this.has(x))];
+  }
+  /** 이 배치대로 자른 뒤의 토막을 옮겨 적었다: 쓴 것은 이 창에서 다시 고를 수 없다 */
   spend(plan: NestPlan): void {
-    for (const { scrap } of plan.groups.flatMap((g) => g.sheets)) {
-      const p = scrap?.part === undefined ? undefined : this.picked.get(scrap.part);
-      if (!p) continue;
-      p.spent++;
-      const x = this.lines.find((y) => y.key === scrap!.part)!;
-      p.n = String(Math.min(this.has(x), Math.max(0, Number(p.n) - 1)));
-      if (p.n === '0') [p.on, p.n] = [false, String(this.has(x))];
+    for (const { x, n } of this.usedBy(plan)) this.take(x, n);
+  }
+  /** 596차: 이 배치로 켰다. 쓴 것을 기억하고, 기억하지 못한(뽑은 적이 없는 번호의) 장수를 준다. moved: 이미 옮겨 적어 이 창에서 뺐다 */
+  burn(plan: NestPlan, moved: boolean): number {
+    const l = this.usedBy(plan);
+    if (!moved) for (const { x, n } of l) this.take(x, n);
+    const lost = this.burnt()?.spend?.(l.map(({ x, n }) => ({ ...x.spare, n }))) ?? l.map(({ x }) => x.spare);
+    // 기억한 것은 이 창에서 뺀 것으로 두 번 세지 않는다
+    for (const { x, n } of l) {
+      const p = this.picked.get(x.key);
+      if (p && !lost.some((s) => s.no === x.spare.no)) p.spent -= n;
     }
+    return l.reduce((s, { x, n }) => s + (lost.some((y) => y.no === x.spare.no) ? n : 0), 0);
   }
 
   /** 그 묶음에 쓸 수 있는 남는 부품의 칸들(없으면 null). size: 크기의 글, changed: 고른 것이 바뀌었다, count: 장수의 칸 */
@@ -143,7 +181,7 @@ export class Spares {
         field();
         changed();
       });
-      const nos = [...new Set(units?.slice(0, has).filter(Boolean))];
+      const nos = [...new Set(units?.slice(this.gone(x), this.gone(x) + has).filter(Boolean))];
       const [l, w] = print.still as [number, number];
       const name: Mixed = joinMixed([[no ? `남은 부품 ${no}번` : '번호 없는 남은 부품'], ...(nos.length ? [mix`가구 ${F(nos.join(', '))}`] : [])]);
       const whole = Math.abs(room[2] - l) < 0.05 && Math.abs(room[3] - w) < 0.05;
@@ -153,13 +191,29 @@ export class Spares {
       return line;
     }));
   }
+  /** 596차: 재료로 켰다고 기억한 것들과 되돌리는 단추 */
+  private burntList(busy: boolean, undone: () => void): HTMLElement[] {
+    const l = this.lines.flatMap(({ spare }) => { const n = this.burnt()?.spent?.(spare) ?? 0; return n ? [{ ...spare, n }] : []; });
+    if (!l.length) return [];
+    return [
+      hint('켰다고 기억해 다시 고를 수 없는 남은 부품:'),
+      h('ul', { class: 'nest-left nest-burnt' }, ...l.map((x) => {
+        const back = h('button', { class: 'mini-btn nest-unburn', type: 'button', disabled: busy, 'aria-label': `남은 부품 ${x.no}번 되돌리기` }, '되돌리기');
+        back.addEventListener('click', () => {
+          this.burnt()!.spend!([{ ...x, n: -x.n }]);
+          undone();
+        });
+        return h('li', {}, h('span', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed([[`남은 부품 ${x.no}번`], [`${fmtCount(x.n)}개`]]))), ' ', back);
+      })),
+    ];
+  }
   /** 모두 고르거나 끄는 단추와, 쓸 수 없는 것들 */
-  tail(busy: boolean, redraw: () => void): HTMLElement[] {
+  tail(busy: boolean, redraw: () => void, undone: () => void = redraw): HTMLElement[] {
     const able = this.lines.filter((x) => typeof x.at === 'object' && this.has(x));
     const full = able.length > 0 && able.every((x) => this.picked.get(x.key)?.on);
     const all = h('button', { class: 'mini-btn nest-spare-all', type: 'button', disabled: busy }, full ? '남은 부품 모두 끄기' : '남은 부품 모두 고르기');
     all.addEventListener('click', () => {
-      for (const x of able) this.picked.set(x.key, { on: !full, n: String(this.has(x)), spent: x.spare.n - this.has(x) });
+      for (const x of able) this.picked.set(x.key, { on: !full, n: String(this.has(x)), spent: this.picked.get(x.key)?.spent ?? 0 });
       redraw();
     });
     const out = [...new Set(this.lines.flatMap((x) => (typeof x.at === 'string' ? [x.at] : [])))].map((why): (string | Node)[] => {
@@ -170,6 +224,7 @@ export class Spares {
     return [
       ...(able.length ? [hint('설계가 바뀌어 남은 부품을 고르면 그것부터 켜서 씁니다. 이미 붙였거나 버린 것은 고르지 마세요. 구멍과 홈, 비스듬한 변이 걸리지 않는 가장 넓은 네모에만 앉히고, 가장자리 여유는 빼지 않습니다.'), hint('엣지를 붙인 변에서는 테이프의 두께만큼만 뺍니다. 새 부품의 그 변에 같은 엣지를 붙일 것이면 그대로 두고, 아니면 떼어 내세요.'), h('div', { class: 'file-acts' }, all)] : []),
       ...(out.length ? [hint('재료로 쓸 수 없는 남은 부품:'), h('ul', { class: 'nest-left', 'data-i18n-skip': '' }, ...out.map((m) => h('li', {}, ...m)))] : []),
+      ...this.burntList(busy, undone),
     ];
   }
 }

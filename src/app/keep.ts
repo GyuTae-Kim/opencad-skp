@@ -8,6 +8,7 @@
  * - 내용이 다른 파일이면 그 파일의 앞 판을 찾아 맞는 것만 되살린다. 앞 판인지는 놓인 것의 GUID가 절반 넘게 남아 있는지로, 그런 번호가 없는 파일은 같은 이름의 파일에 자리나 이름과 크기가 맞는 묶음이 있는지로 본다
  * - 묶음의 짝은 두 판 견주기(compare.ts)의 차례를 따른다: GUID가 같고, 그런 것이 절반 넘게 이어지거나 이름 · 정의 · 놓인 꼴 · 자리 가운데 하나가 받쳐 줄 때 → 같은 자리에 같은 크기 → 하나뿐인 이름에 같은 크기.
  *   GUID가 이어지는 파일에서 짝을 찾지 못한 것은 지운 것과 새로 놓은 것이다. 둘 이상이 맞거나 이름과 자리가 서로 다른 것을 가리키면 짓지 않는다: 틀린 가구에 되살리는 것이 가장 나쁘다
+ * - 596차: 철물 목록에서 빼거나 넣은 종류도 둔다. 정의의 이름과 크기, 재질로 알아보므로 고친 파일에서도 그대로다
  * - 594차: 뽑은 이름표와 도면의 부품 번호도 둔다(partnos.ts). 앞은 돌리지 않았으면 고친 가구에도 남긴다(stood)
  * - 저장이 막혔거나 지문을 구하지 못하면 이 창에서만 남고, 그렇다고 알린다. 이 앱보다 새 판(v > 1)이 적은 것은 읽지도 쓰지도 않는다. 모르는 칸은 다시 쓸 때 그대로 둔다
  */
@@ -66,6 +67,8 @@ export interface Kept {
   pack?: KeptPack;
   /** 594차: 뽑은 이름표와 도면의 부품 번호(partnos.ts) */
   parts?: KeptParts;
+  /** 596차: 철물 목록에서 처음 값과 다르게 고른 종류들의 지문(goods.ts) */
+  goods?: string[];
 }
 export interface Found {
   rec: Kept;
@@ -118,6 +121,8 @@ function readKept(v: unknown): Kept | null {
   if (turns.length) out.turns = turns;
   const parts = readParts(e.q);
   if (parts) out.parts = parts;
+  const goods = list(e.h).filter(isMark);
+  if (goods.length) out.goods = goods;
   if (p) out.pack = { off: list(p.x).filter((x): x is string => typeof x === 'string' && x.length < 40), ...(p.w === true ? { worked: true } : {}), ...(p.f === true ? { finish: true } : {}), ...(p.a === true ? { whole: true } : {}) };
   return out;
 }
@@ -129,9 +134,10 @@ const packKept = (k: Kept): Obj => ({
   ...(k.turns?.length ? { r: k.turns } : {}),
   ...(k.pack ? { p: { x: k.pack.off, ...(k.pack.worked ? { w: true } : {}), ...(k.pack.finish ? { f: true } : {}), ...(k.pack.whole ? { a: true } : {}) } } : {}),
   ...(k.parts ? { q: packParts(k.parts) } : {}),
+  ...(k.goods?.length ? { h: k.goods } : {}),
 });
 /** 처음 값과 다른 것이 있는가 */
-export const some = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts);
+export const some = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts || k.goods?.length);
 
 const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
 /** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */
@@ -344,8 +350,8 @@ export class Keep {
     if (!rec && !Object.hasOwn(files, key)) return;
     /** 새것부터 */
     const keys = Object.keys(others).filter((k) => isGuideKey(k) && obj(others[k])).sort((a, b) => timeOf(others[b]) - timeOf(others[a]));
-    const { m: _m, g, o, s, r, p, q, ...rest } = old ?? {};
-    void [_, _m, g, o, s, r, p, q];
+    const { m: _m, g, o, s, r, p, q, h, ...rest } = old ?? {};
+    void [_, _m, g, o, s, r, p, q, h];
     /** 594차: 부품 번호가 저장한 글의 대부분이다. 자리가 모자라면 오래된 파일의 부품 번호부터, 그다음 오래된 파일을 버린다: 새 파일이 앞 판의 번호까지 갖고 있다 */
     const light = (k: string): unknown => { const { q: _q, ...x } = obj(others[k])!; void _q; return x; };
     const n = keys.length;

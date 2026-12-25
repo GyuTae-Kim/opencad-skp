@@ -4,6 +4,7 @@
  * 590차: 같은 부품의 몇째까지 붙인 번호와, 가구 전체의 치수 도면(src/app/sizeview.ts)도 같은 앱에서 본다.
  * 591차: 이것들을 한 번에 인쇄하는 작업 묶음(src/app/packview.ts)도. 쪽을 나누는 셈은 tests/app/packlay591.test.ts
  * 592차: 가구가 여럿인 모형을 나눠(src/app/furnview.ts) 가구마다 보고 인쇄하는 것도 같은 앱에 다른 파일을 열어 본다. 나누는 셈은 tests/app/furniture592.test.ts
+ * 596차: 작업 묶음에 든 철물 목록과, 켰다고 기억한 남은 부품이 다시 열어도 나오지 않는 것도. 세는 셈은 tests/app/goods596.test.ts
  * 594차: 고친 파일을 열어도 뽑은 부품 번호가 그대로인지도 여기서. 셈은 tests/app/partnos594.test.ts
  * 번호가 가리키는 부품이 목록의 그 부품인지, 번호끼리 겹치지 않는지, 떨어뜨린 부품이 서로 겹치지 않는지, 끄면 처음과 같은지. 답은 지은 모형의 자리와 이름에서 바로 낸다. 떨어뜨리는 셈은 tests/convert/unmake589.test.ts
  */
@@ -115,7 +116,7 @@ beforeAll(async () => {
     else Reflect.deleteProperty(globalThis, 'self');
   }
   await (await import('../../src/app/panel')).loadPanelTabs();
-  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/furnview'), import('../../src/app/apartview'), import('../../src/app/sizeview'), import('../../src/app/packview')]) await m;
+  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/furnview'), import('../../src/app/apartview'), import('../../src/app/sizeview'), import('../../src/app/packview'), import('../../src/app/goodsview')]) await m;
   vi.stubGlobal('Worker', FakeWorker);
   vi.stubGlobal('ResizeObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: media.includes('prefers-reduced-motion'), media, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
@@ -482,8 +483,8 @@ describe('591차 작업 묶음 인쇄', () => {
     const { rows } = (a.doc!.plates as unknown as { list: PlateList }).list;
     const names = ['', '치수 도면 · ', '조립 그림 · ', '부품표 · ', ...rows.map(() => '가공 도면 · '), '가공 합계 · '];
     expect(heads).toEqual(names.map((x, i) => `${x}${i + 1} / ${names.length}`));
-    expect([...pack.querySelectorAll('.print-cover tbody tr, .print-cover li')].map((x) => [...(x.children.length > 1 ? x.children : [x])].map((c) => c.textContent))).toEqual([['치수 도면', '2'], ['조립 그림', '3'], ['부품표', '4'], ['가공 도면', `5~${4 + rows.length}`], ['가공 합계', String(5 + rows.length)], ['원판 배치 · 원판에 앉히지 않음'], ['각재 자르기 · 각재를 자르는 셈을 하지 않음']]);
-    expect([pages.every((x) => x.querySelector('.pack-top span')!.textContent!.startsWith('장.skp · ')), pack.querySelectorAll('style').length, $('.pack-frame'), $('.pack-said')!.textContent]).toEqual([true, 1, null, `모두 ${names.length}쪽원판 배치 · 원판에 앉히지 않음각재 자르기 · 각재를 자르는 셈을 하지 않음`]);
+    expect([...pack.querySelectorAll('.print-cover tbody tr, .print-cover li')].map((x) => [...(x.children.length > 1 ? x.children : [x])].map((c) => c.textContent))).toEqual([['치수 도면', '2'], ['조립 그림', '3'], ['부품표', '4'], ['가공 도면', `5~${4 + rows.length}`], ['가공 합계', String(5 + rows.length)], ['철물 목록 · 셀 철물이 없음'], ['원판 배치 · 원판에 앉히지 않음'], ['각재 자르기 · 각재를 자르는 셈을 하지 않음']]);
+    expect([pages.every((x) => x.querySelector('.pack-top span')!.textContent!.startsWith('장.skp · ')), pack.querySelectorAll('style').length, $('.pack-frame'), $('.pack-said')!.textContent]).toEqual([true, 1, null, `모두 ${names.length}쪽철물 목록 · 셀 철물이 없음원판 배치 · 원판에 앉히지 않음각재 자르기 · 각재를 자르는 셈을 하지 않음`]);
     // 저마다의 단추로
     await openSizes();
     const size = drop(await print('.size-print'));
@@ -503,7 +504,7 @@ describe('591차 작업 묶음 인쇄', () => {
   it('고르지 않은 것은 넣지도 말하지도 않고, 종이는 모든 쪽이 따른다. 떨어뜨려 놓았으면 떨어뜨린 그림이다', async () => {
     const box = (key: string): HTMLInputElement => $(`[data-pack="${key}"]`) as HTMLInputElement;
     const paper = $('select[data-pack="paper"]') as HTMLSelectElement;
-    for (const key of ['size', 'parts', 'draw', 'nest', 'bars', 'sums']) box(key).click();
+    for (const key of ['size', 'parts', 'goods', 'draw', 'nest', 'bars', 'sums']) box(key).click();
     paper.value = 'a3l';
     paper.dispatchEvent(new Event('change'));
     const near = await print('.pack-go');
@@ -515,7 +516,7 @@ describe('591차 작업 묶음 인쇄', () => {
     expect([a.doc!.plates!.raised, copies().length > 0, near.querySelector('.apart-fig')!.outerHTML === far.querySelector('.apart-fig')!.outerHTML]).toEqual([true, true, false]);
     box('apart').click();
     expect([($('.pack-go') as HTMLButtonElement).disabled, $('.pack .nest-error')!.textContent]).toEqual([true, '넣을 것을 하나 이상 고르세요.']);
-    for (const key of ['size', 'apart', 'parts', 'draw', 'nest', 'bars', 'sums']) box(key).click();
+    for (const key of ['size', 'apart', 'parts', 'goods', 'draw', 'nest', 'bars', 'sums']) box(key).click();
   });
   it('만드는 동안 숨긴 것이 있으면 인쇄하지 않고 까닭을 적는다. 취소하거나 접으면 멈춘다', async () => {
     const n = sheets.length;
@@ -562,10 +563,11 @@ describe('591차 작업 묶음 인쇄', () => {
 describe('592차 가구마다', () => {
   /** 선반이 치우친 장 A 둘(하나는 돌려 놓음)과 서랍을 따로 묶어 넣은 장 B, 세 장에 걸친 상판 */
   const A: Group = { name: 'A', boards: cabinet('A', 600, 720, 300) };
-  const B: Group = { name: 'B', boards: cabinet('B', 800) };
+  /** 안에 둔 꼭지 둘은 판도 각재도 아니다 */
+  const B: Group = { name: 'B', boards: [...cabinet('B', 800), ...[300, 500].map((x): [string, V, V] => ['꼭지', [x, 100, 350], [28, 25, 28]])] };
   const box: Group = { name: '서랍', boards: drawer('서랍', 740) };
   /** 이름은 사용자의 것이라 옮기지 않는다 */
-  const bare = (x: string): string => x.replace(/옆판|밑판|뒤판|윗판|선반|서랍(옆|뒤|밑|앞)?|상판|참나무|주방\.skp/g, '');
+  const bare = (x: string): string => x.replace(/옆판|밑판|뒤판|윗판|선반|서랍(옆|뒤|밑|앞)?|상판|꼭지|참나무|주방\.skp/g, '');
   const sheets: HTMLElement[] = [];
   const mocks: { mockRestore(): void }[] = [];
   const list = (): PlateList => (a.doc!.plates as unknown as { list: PlateList }).list;
@@ -647,13 +649,13 @@ describe('592차 가구마다', () => {
     await press();
     await settled();
     pick('[data-apart="unit"]', '2');
-    await until(() => a.doc!.plates!.raised && new Set(copies().map((m) => m.id.replace(/-\d+$/, ''))).size === 15, `가구 2의 부품만: ${copies().length}`);
+    await until(() => a.doc!.plates!.raised && new Set(copies().map((m) => m.id.replace(/-\d+$/, ''))).size === 17, `가구 2의 부품만: ${copies().length}`);
     expect(a.doc!.scene.meshes.some((m) => a.viewer.isVisible(m.id))).toBe(false);
     await slide(100);
     const s = await print('.apart-print');
     expect([s.querySelector('.unit-name')!.textContent, cells(s, '.apart-tables').reduce((n, r) => n + Number(r[3]), 0)]).toEqual(['가구 2 · B', 15]);
     pick('[data-apart="unit"]', '');
-    await until(() => copies().length > 0 && new Set(copies().map((m) => m.id.replace(/-\d+$/, ''))).size === 28, '모두 다시 떼는 중');
+    await until(() => copies().length > 0 && new Set(copies().map((m) => m.id.replace(/-\d+$/, ''))).size === 30, '모두 다시 떼는 중');
     await press();
     expect(look()).toEqual(was);
   });
@@ -664,10 +666,12 @@ describe('592차 가구마다', () => {
     for (const key of ['draw', 'nest', 'sums']) $(`[data-pack="${key}"]`)!.click();
     const pack = await print('.pack-go');
     const names = [...pack.querySelectorAll('.print-cover tbody tr')].map((r) => [...r.children].map((c) => c.textContent));
-    expect(names).toEqual([['치수 도면', '2'], ['가구 배치', '3'], ['가구 1, 3 · A × 2', '4~6'], ['가구 2 · B', '7~9'], ['어느 가구에도 들지 않은 부품', '10'], ['부품표', '11']]);
+    expect(names).toEqual([['치수 도면', '2'], ['가구 배치', '3'], ['가구 1, 3 · A × 2', '4~6'], ['가구 2 · B', '7~9'], ['어느 가구에도 들지 않은 부품', '10'], ['부품표', '11'], ['철물 목록', '12']]);
+    // 596차: 철물은 가구마다의 부품표 아래에, 온 모형의 것은 한 쪽에
+    expect([...pack.querySelectorAll('td')].filter((x) => x.textContent === '꼭지').map((x) => [x.closest('.print-table')!.querySelector('h1')!.textContent, [...x.parentElement!.children].slice(1).map((c) => c.textContent).join(' ')])).toEqual([['가구 2 · B · 부품표', '28 × 25 × 28 mm 2개 재질 참나무'], ['철물 목록', '28 × 25 × 28 mm 2개 가구 2에 2개 재질 참나무']]);
     expect(look()).toEqual(was);
     const tables = [...pack.querySelectorAll('.print-table')];
-    const count = (x: Element): Map<string, number> => new Map(cells(x, 'table').map((r) => [r[0]!, parseInt(r[3]!, 10)]));
+    const count = (x: Element): Map<string, number> => new Map(cells(x, 'table:first-of-type').map((r) => [r[0]!, parseInt(r[3]!, 10)]));
     const [one, two, rest, sum] = tables.map(count) as [Map<string, number>, Map<string, number>, Map<string, number>, Map<string, number>];
     const wrong = [...sum].filter(([no, n]) => 2 * (one.get(no) ?? 0) + (two.get(no) ?? 0) + (rest.get(no) ?? 0) !== n);
     expect([wrong, [one, two, rest, sum].map((m) => [...m.values()].reduce((x, y) => x + y, 0)), list().rows.length === sum.size]).toEqual([[], [6, 15, 1, 28], true]);
@@ -680,7 +684,7 @@ describe('592차 가구마다', () => {
     ask('4');
     expect([($('.pack-go') as HTMLButtonElement).disabled, $('.pack .nest-error')!.textContent, asked.getAttribute('aria-invalid')]).toEqual([true, '나눈 가구에 있는 번호를 「1, 3~5」처럼 넣으세요.', 'true']);
     ask('2');
-    expect((await print('.pack-go')).querySelectorAll('.pack-page').length).toBe(8);
+    expect((await print('.pack-go')).querySelectorAll('.pack-page').length).toBe(9);
     ask('');
     const back = location.pathname + location.search;
     const korean: string[] = [];
@@ -703,7 +707,7 @@ describe('592차 가구마다', () => {
     }
     // 나누지 않으면 전과 같은 차례다
     $('[data-pack="split"]')!.click();
-    expect([...(await print('.pack-go')).querySelectorAll('.print-cover tbody td:first-child')].map((x) => x.textContent)).toEqual(['치수 도면', '조립 그림', '부품표']);
+    expect([...(await print('.pack-go')).querySelectorAll('.print-cover tbody td:first-child')].map((x) => x.textContent)).toEqual(['치수 도면', '조립 그림', '부품표', '철물 목록']);
   });
   it('593차: 이름표와 원판 배치의 부품마다 어느 가구의 것인지. 가구마다의 수가 서로 같고, 번호를 고치면 따라 바뀐다', async () => {
     const tally = (l: readonly string[]): Record<string, number> => l.reduce<Record<string, number>>((o, k) => ({ ...o, [k]: (o[k] ?? 0) + 1 }), {});
@@ -904,6 +908,16 @@ describe('592차 가구마다', () => {
     if (!$('.label-go')) $('.plate-labels')!.click();
     await until(() => !!$('.label-show .label-mats'), '펴는 중');
     expect($('.label-show .label-mats')!.textContent).toMatch(/^참나무 · 남은 부품 \d번\(가구 2\)에서$/);
+    // 596차: 켰다고 하면 배치는 그대로 두고 기억한다. 다시 열면 고를 수 없고, 되돌리면 다시 나온다
+    $('.nest-burn')!.click();
+    expect([all('.nest-sheets > li').length, all('.nest-spare .count').map((x) => x.textContent), !!$('.nest-burn'), $('.nest-said')!.textContent]).toEqual([3, ['모두 씀', '모두 씀'], false, expect.stringMatching(/^재료로 쓴 남은 부품 3장을 기억했습니다/)]);
+    await load(800, '고침.skp');
+    $('.recut-go')!.click();
+    await until(() => all('.nest-spare').length === 2, '펴는 중');
+    expect([picks(), all('.nest-spare .count').map((x) => x.textContent), all('.nest-burnt li > span').map((x) => x.textContent!.split(' · ')[1])]).toEqual([want, ['모두 씀', '모두 씀'], expect.arrayContaining(['1개', '2개'])]);
+    $('.nest-unburn')!.click();
+    $('.nest-unburn')!.click();
+    expect([all('.nest-spare .count').map((x) => x.textContent).sort(), $('.nest-burnt')]).toEqual([['1개', '2개'], null]);
     const view = a.doc!.plates as unknown as { versus: { start(file: File, scope: unknown, guess: boolean): Promise<void> }; scope: unknown };
     await view.versus.start(file(850, '앞.skp'), view.scope, false);
     await until(() => !!$('.ver-row'), '견주는 중');

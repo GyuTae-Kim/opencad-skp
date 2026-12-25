@@ -19,6 +19,7 @@
  * - 593차: 가구가 여럿인 모형이면(furnview.ts) 배치도의 번호 아래와 장마다의 부품, CSV의 끝 칸, DXF의 글에 어느 가구의 것인지 적는다. 배치는 바뀌지 않는다. 색으로는 가르지 않는다: 흑백으로 인쇄하면 사라지고, 가구가 여남은이면 가릴 수 없다
  * - 595차: 설계가 바뀌어 남는 부품(recut.ts)도 「남은 토막부터 쓰기」에서 골라 쓴다(spares.ts). 어느 부품을 켜는지를 배치도 · CSV · DXF · 이름표에 「남은 부품 7번(가구 3)에서」로 적고, 못 쓰는 자리는 배치도에 빗금으로 칠한다.
  *   남는 부품 없이도 한 번 앉혀 새 원판이 몇 장 줄었는지 말한다. 고르지 않은 배치는 전과 같다
+ * - 596차: 남은 부품을 쓴 배치에는 「이 배치로 켰습니다」를 둔다. 누르면 쓴 남은 부품을 이 파일의 것으로 기억해 다음에 열어도 재료로 나오지 않는다. 배치는 그대로 두어 이름표와 배치도를 이어서 뽑을 수 있다
  * - 593차: 부품마다 고른 90° 돌리기는 이 파일의 것으로 기억한다(keep.ts). 568차에 기억하지 않은 까닭은 다른 파일의 같은 이름 부품을 돌리게 되어서였다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
@@ -221,7 +222,7 @@ export class NestView {
   private readonly scraps = new Map<string, ScrapBox[]>();
   private scrapsOpen = false;
   /** 595차: 남는 부품과, 줄마다의 지문, 남는 부품 없이 앉혔을 때의 새 원판 수(쓰지 않았으면 null) */
-  private readonly spares = new Spares();
+  private readonly spares = new Spares(() => this.host.owners?.() ?? null);
   private prints: PartPrints | null = null;
   private without: number | null = null;
   private scrapsShown = LOTS;
@@ -229,6 +230,8 @@ export class NestView {
   private asked = false;
   /** 570차: 이 배치에서 남는 토막을 이미 옮겨 적었나 */
   private kept = false;
+  /** 596차: 이 배치로 켰다고 기억했나 */
+  private burnt = false;
   private list: PlateList | null = null;
   private shapes: readonly (readonly PlateLoop[])[] = [];
   private plan: NestPlan | null = null;
@@ -474,7 +477,7 @@ export class NestView {
     this.said = [];
     this.asked = v.scraps.size > 0;
     this.without = null;
-    this.kept = false;
+    this.kept = this.burnt = false;
     this.shown = SHEETS;
     this.leftShown = LEFT;
     try {
@@ -486,6 +489,7 @@ export class NestView {
       const plan = v.spares.size ? await this.run(nestSteps(this.rows, v.setup, v.own, v.turns, [plain, this.last], all)) : plain;
       if (!plan) return;
       if (v.spares.size) this.without = plain.sheets - (plain.scraps ?? 0);
+      this.spares.began(plan);
       this.plan = this.last = plan;
     } catch (e) {
       console.error(e);
@@ -525,11 +529,25 @@ export class NestView {
       this.scraps.set(key, list.filter((b) => b.count !== '0'));
       this.scrapsShown = Math.max(this.scrapsShown, at + 1);
     }
-    this.spares.spend(plan);
+    if (!this.burnt) this.spares.spend(plan);
     this.kept = this.scrapsOpen = true;
     this.said = [[`토막 ${fmtCount(made)}장을 「남은 토막부터 쓰기」에 적었습니다. 이 배치대로 자른 다음, 다른 부품을 앉힐 때 쓰세요.`]];
     this.host.show();
     this.body?.querySelector<HTMLElement>('.nest-scraps > summary')?.focus();
+  }
+
+  /** 596차: 이 배치로 켰다: 쓴 남은 부품을 기억해 다음부터 뺀다. 배치도의 번호대로 잘랐으므로, 저장하거나 인쇄하지 않았어도 번호와 개수를 뽑은 것으로 기억한다(다음 판에서 이미 자른 것이 된다) */
+  private burn(plan: NestPlan): void {
+    const all = this.from(plan).size;
+    const lost = this.spares.burn(plan, this.kept);
+    this.host.owners?.()?.pinParts?.();
+    this.burnt = this.scrapsOpen = true;
+    this.said = [
+      ...(all > lost ? [[`재료로 쓴 남은 부품 ${fmtCount(all - lost)}장을 기억했습니다. 다음에 이 파일을 열어도 고르는 칸에 나오지 않습니다. 「남은 토막부터 쓰기」에서 되돌릴 수 있습니다.`]] : []),
+      ...(lost ? [[`번호를 뽑은 적이 없는 남은 부품 ${fmtCount(lost)}장은 이 파일을 열어 둔 동안만 뺍니다.`]] : []),
+    ];
+    this.host.show();
+    this.body?.querySelector<HTMLElement>('.nest-csv')?.focus({ preventScroll: true });
   }
 
   /** 잘못 친 칸을 알리고 그 칸으로 */
@@ -734,6 +752,11 @@ export class NestView {
     const tail = this.spares.tail(busy, () => {
       this.host.show();
       this.body?.querySelector<HTMLElement>('.nest-spare-all')?.focus({ preventScroll: true });
+    }, () => {
+      // 이 배치에 쓴 것을 모두 되돌렸으면 다시 켰다고 할 수 있다
+      if (this.plan && !this.spares.burning(this.plan)) [this.burnt, this.said] = [false, []];
+      this.host.show();
+      (this.body?.querySelector<HTMLElement>('.nest-unburn') ?? this.body?.querySelector<HTMLElement>('.nest-spare-all'))?.focus({ preventScroll: true });
     });
     const el = h('details', { class: 'nest-scraps', open: this.scrapsOpen }, head, ...tail, hint('가진 토막의 크기와 장수를 적으면 그 토막부터 앉히고 모자라는 만큼만 새 원판을 씁니다. 토막의 길이는 결 방향이고, 톱날 폭과 가장자리 여유는 원판과 같습니다. 토막은 자르면 없어지므로 기억하지 않고 이 파일을 열어 둔 동안만 씁니다.'));
     el.addEventListener('toggle', () => (this.scrapsOpen = el.open));
@@ -827,11 +850,12 @@ export class NestView {
         ...(plan.groups.some((g) => g.sheets.some(({ scrap: b }) => b && b.width > b.length)) ? [hint('폭이 길이보다 긴 토막이 있습니다. 결은 짧은 쪽인 길이 방향이고, 배치도에서는 가로입니다.')] : []),
       );
       const acts = h('div', { class: 'file-acts' });
-      for (const [text, run, cls] of [['배치 DXF 저장', () => void this.saveDxf(plan), 'nest-dxf'], ['배치 CSV 받기', () => this.saveCsv(plan), 'nest-csv'], ...(offcuts && !this.kept ? [['남는 토막을 옮겨 적기', () => this.keep(plan), 'nest-keep'] as const] : [])] as const) {
+      for (const [text, run, cls] of [['배치 DXF 저장', () => void this.saveDxf(plan), 'nest-dxf'], ['배치 CSV 받기', () => this.saveCsv(plan), 'nest-csv'], ...(offcuts && !this.kept ? [['남는 토막을 옮겨 적기', () => this.keep(plan), 'nest-keep'] as const] : []), ...(this.from(plan).size && !this.burnt ? [['이 배치로 켰습니다', () => this.burn(plan), 'nest-burn'] as const] : [])] as const) {
         const b = h('button', { class: `mini-btn ${cls}` }, text);
         b.addEventListener('click', run);
         acts.append(b);
       }
+      if (this.from(plan).size && !this.burnt) out.append(hint('이 배치대로 자른 뒤 「이 배치로 켰습니다」를 누르면 재료로 쓴 남은 부품을 기억해 다음부터 뺍니다. 누르지 않으면 다음에 열었을 때 다시 남은 부품으로 나옵니다.'));
       out.append(acts, h('div', { class: 'nest-said', role: 'status', ...skip }));
     }
     if (plan.left.length) {

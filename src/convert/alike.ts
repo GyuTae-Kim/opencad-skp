@@ -259,11 +259,26 @@ export function onlyWorks(a: Reading, b: Reading, same: number): 'add' | 'drill'
   }
   return (['edge', 'add', 'drill'] as const).find((x) => said.has(x)) ?? null;
 }
+/** 596차: onlyWorks의 답이 기껏해야 무엇인가. 바탕을 돌려 포개 보기 전에 구멍과 홈의 수, 윤곽의 가운데에서 떨어진 거리만 본다(돌리고 뒤집어도 그대로다). 같은 크기의 부품 삼백 종이 함께 바뀌면 짝이 구만 개인데, 거의 모두 여기서 drill로 갈려 뒤로 미룬다 */
+export function hopeOf(a: Reading, b: Reading, same: number): 'add' | 'drill' | 'edge' {
+  if (a.bar) {
+    const [was, now] = [a.works?.().length ?? 0, (b.ways?.() ?? []).reduce((m, l) => Math.max(m, l.length), 0)];
+    return was > now ? 'drill' : was === now ? 'edge' : 'add';
+  }
+  const tol = 1.5 * same;
+  const [p, q] = [bareOf(a.rep, tol), bareOf(b.rep, tol)];
+  const [was, now] = [p.works.marks.length, q.works.marks.length];
+  if (was > now || (was === now && p.edges === q.edges)) return 'drill';
+  const near = tol + 1e-6;
+  return p.far.every((x) => q.far.some((y) => y.kind === x.kind && Math.abs(y.r - x.r) <= near && Math.abs(y.size - x.size) <= near)) ? (was === now ? 'edge' : 'add') : 'drill';
+}
 /** 바탕(윤곽과 비스듬한 옆면, 빈 데)과 가공으로 가른 것(윤곽의 점들의 가운데에서 잰 자리)과, 옆면의 재질. 부품마다 한 번만 셈한다 */
 interface Bare {
   base: Spots;
   works: Spots;
   edges: string;
+  /** 가공마다 갈래와 크기, 가운데에서 떨어진 거리 */
+  far: { kind: string; size: number; r: number }[];
 }
 const bares = new WeakMap<Twin, Bare>();
 function bareOf(rep: Twin, tol: number): Bare {
@@ -273,7 +288,8 @@ function bareOf(rep: Twin, tol: number): Bare {
     const c = rim.reduce((s, m): P2 => [s[0] + m.p[0] / rim.length, s[1] + m.p[1] / rim.length], [0, 0] as P2);
     const l = rep.marks.filter((m) => !m.kind.startsWith('mat') && !m.weak).map((m): Mark => ({ ...m, p: [m.p[0] - c[0], m.p[1] - c[1]] }));
     const base = (m: Mark): boolean => /^(OUTLINE|bevel|void)/.test(m.kind);
-    x = { base: new Spots(l.filter(base), tol), works: new Spots(l.filter((m) => !base(m)), tol), edges: `${rep.mats[2]}|${rep.marks.flatMap((m) => (m.kind.startsWith('mat') ? [m.kind] : [])).sort((p, q) => (p < q ? -1 : 1)).join()}` };
+    const works = l.filter((m) => !base(m));
+    x = { base: new Spots(l.filter(base), tol), works: new Spots(works, tol), far: works.map(({ kind, size, p }) => ({ kind, size, r: Math.hypot(...p) })), edges: `${rep.mats[2]}|${rep.marks.flatMap((m) => (m.kind.startsWith('mat') ? [m.kind] : [])).sort((p, q) => (p < q ? -1 : 1)).join()}` };
     bares.set(rep, x);
   }
   return x;

@@ -25,9 +25,9 @@ export const num = (v: number, digits: number, comma: boolean): string => {
   const s = String(Number(v.toFixed(digits)));
   return comma ? s.replace('.', ',') : s;
 };
-/** 머리 줄과 줄들 → 파일 글 */
-export const table = (head: readonly string[], lines: readonly string[][], comma: boolean): string =>
-  '\ufeff' + [head.map((s) => text(uiText(s))), ...lines].map((c) => c.join(comma ? ';' : ',') + '\r\n').join('');
+/** 머리 줄과 줄들 → 파일 글. raw(596차): 이미 옮겼거나 파일의 이름이 든 머리 */
+export const table = (head: readonly (string | { raw: string })[], lines: readonly string[][], comma: boolean): string =>
+  '\ufeff' + [head.map((s) => text(typeof s === 'string' ? uiText(s) : s.raw)), ...lines].map((c) => c.join(comma ? ';' : ',') + '\r\n').join('');
 
 export function partsCsv(d: Pick<SkpDoc, 'units'>, rows: readonly PartRow[], lang: string): string {
   const comma = usesDecimalComma(lang);

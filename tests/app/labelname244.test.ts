@@ -557,6 +557,7 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     // 563차: platesview.ts 2(범위 묶음 「담을 것」 = 그 안 라디오의 감싼 글이 이름·진행 막대 = 곁의 상태 줄과 같은 글)
     // 579차: barview.ts 1(원재의 배치도 role=img — 누를 칸이 아니고, 바로 위 보이는 제목 「n번 원재」가 이름에 든다). 581차 +2: 가진 토막의 줄(role=group 「토막 n」)과 그 지우기 단추(「토막 n 지우기」 — 보이는 「지우기」가 든다)
     // 589차: apartview.ts 1(떨어뜨리기 막대 — 이름이 보이는 글과 같다. 감싼 이름표에 든 「40%」까지 이름이 되지 않게 따로 단다)
-    expect(got).toEqual({ 'apartview.ts': 1, 'app.ts': 35, 'attrview.ts': 2, 'barview.ts': 3, 'compareview.ts': 4, 'edgeview.ts': 3, 'exporter.ts': 2, 'exportmesh.ts': 3, 'furnview.ts': 1, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'nestview.ts': 3, 'openurl.ts': 1, 'packview.ts': 2, 'panel.ts': 16, 'picklist.ts': 2, 'platesview.ts': 3, 'printscale.ts': 3, 'shortcuts.ts': 3, 'spares.ts': 1, 'vcb.ts': 4, 'versusview.ts': 1 });
+    // 596차: goodsview.ts 1(셀 종류를 고르는 칸 — 보이는 이름표가 없고 곁의 줄 단추가 이름이다), spares.ts +1(「되돌리기」 — 「남은 부품 N번 되돌리기」로 보이는 글을 품는다)
+    expect(got).toEqual({ 'apartview.ts': 1, 'app.ts': 35, 'attrview.ts': 2, 'barview.ts': 3, 'compareview.ts': 4, 'edgeview.ts': 3, 'exporter.ts': 2, 'exportmesh.ts': 3, 'furnview.ts': 1, 'goodsview.ts': 1, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'nestview.ts': 3, 'openurl.ts': 1, 'packview.ts': 2, 'panel.ts': 16, 'picklist.ts': 2, 'platesview.ts': 3, 'printscale.ts': 3, 'shortcuts.ts': 3, 'spares.ts': 2, 'vcb.ts': 4, 'versusview.ts': 1 });
   });
 });

@@ -90,6 +90,12 @@ const RAW: Record<string, string> = {
   'spares.ts unit': '번호 — 가구 번호(〃)',
   "spares.ts F(nos.join(', '))": '번호 — 가구 번호들(〃)',
   'spares.ts size(room[2], room[3])': '수 도우미 — fmtNum을 감싼 길이 × 폭(NestView.len)',
+  // 596차 켰다고 기억한 남은 부품과 철물 목록
+  'spares.ts x.no': '번호 — 부품 번호(〃)',
+  'goodsview.ts u.no': '번호 — 가구 번호(〃)',
+  'goodsview.ts runText(runsOf(nos))': '번호 — 부품 번호들(〃)',
+  "goodsview.ts joinMixed(k.mats.map((x) => [nameText(x)]), ', ')": FILE_TEXT,
+  'goodsview.ts F(mixText(names({ names: [...own] })))': FILE_TEXT,
   // 574차 옆면 재질의 변
   'edgeview.ts n(all)': '수 도우미 — fmtNum을 감싼 길이의 합(EdgeView.render n)',
   'edgeview.ts n(inner)': '수 도우미 — fmtNum을 감싼 구멍 둘레의 합(EdgeView.render n)',

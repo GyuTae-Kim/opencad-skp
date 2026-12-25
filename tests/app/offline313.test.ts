@@ -80,6 +80,8 @@ const LATE: Record<string, string> = {
   // 591차: 작업 묶음(〃)
   // 592차: 가구 나누기(〃)
   'src/app/platesview.ts ./furnview': '가구 나누기 — loadFailed(앱이 넘긴 failed)',
+  // 596차: 철물 목록(〃)
+  'src/app/platesview.ts ./goodsview': '철물 목록 — loadFailed(앱이 넘긴 failed)',
   'src/app/platesview.ts ./packview': '작업 묶음 — loadFailed(앱이 넘긴 failed)',
   'src/app/platesview.ts ./sizeview': '치수 도면 — loadFailed(앱이 넘긴 failed)',
   'src/worker/parse.worker.ts ../convert/platesjob': '판 부품 찾기의 셈 — 판 부품 탭의 상태 줄에 「변환 기능을 받지 못했습니다」(GLB 쓰기와 같은 길 — 다시 찾으면 다시 받음)',

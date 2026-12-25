@@ -3285,6 +3285,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   text-align: right;
 }
 
+/* 596차 철물 목록에는 번호의 칸이 없다 */
+.print-table td.is-name:first-child {
+  font-weight: inherit;
+  text-align: left;
+}
+
 /* 칸이 여덟까지라 이름과 재질이 글자마다 갈리지 않게 */
 .print-table th,
 .print-table .is-size {
@@ -4071,6 +4077,21 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   flex: none;
 }
 
+/* 596차 철물 목록: 줄마다 셀지 고르는 칸과 종류. 칸은 글 없이 홀로라 누를 자리를 넓힌다 */
+.goods-pick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 30px;
+  min-height: 30px;
+  cursor: pointer;
+}
+
+/* 켰다고 기억한 남은 부품과 되돌리기 */
+.nest-burnt > li {
+  margin: 4px 0;
+}
+
 /* 565차 재단 배치(nestview.ts): 칸 넷은 폭이 되는 만큼 나란히 */
 .nest-fields {
   display: grid;
@@ -4391,6 +4412,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   }
 
   .nest-scrap-row > .nest-del {
+    min-height: 44px;
+  }
+
+  .goods-pick {
+    min-width: 44px;
     min-height: 44px;
   }
 }

@@ -42,7 +42,9 @@ const MAKES: Record<string, Record<string, number>> = {
   // 591차: 작업 묶음에 넣을 쪽의 하나뿐인 h1과 그 아래 둘
   'src/app/worksview.ts': { h1: 1, h4: 4 },
   // 591차: 작업 묶음의 첫 쪽과 부품표(인쇄할 때만 — 쪽의 하나뿐인 머리글)
-  'src/app/packview.ts': { h1: 2 },
+  'src/app/packview.ts': { h1: 2, h4: 1 },
+  // 596차 +1: 가구마다의 부품표 아래의 철물(h4). 철물 목록의 인쇄 쪽의 하나뿐인 h1
+  'src/app/goodsview.ts': { h1: 1 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)
   'src/app/openurl.ts': { h2: 1 },
   'src/app/panel.ts': { h3: 2 },

@@ -11,7 +11,7 @@ import type { FurnView, Kind, Unit } from './furnview';
 import { mixText } from './i18n';
 import type { Picks } from './recut';
 
-export type Owners = Pick<FurnView, 'units' | 'owner'> & Partial<Pick<FurnView, 'pin'>>;
+export type Owners = Pick<FurnView, 'units' | 'owner'> & Partial<Pick<FurnView, 'pin' | 'pinParts' | 'spent' | 'spend'>>;
 export type { Unit };
 
 /** 종이와 화면에서 가구를 부르는 글: 「가구 2, 4 · 옷장 × 2」 */
