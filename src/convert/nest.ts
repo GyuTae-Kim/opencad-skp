@@ -20,6 +20,7 @@
  *   배치를 고르는 데는 쓰지 않는다(전과 같은 배치다). 다시 쓸 만한 것(OFFCUT)만 추리는 것은 offcutsOf다.
  * - 595차: 남은 부품도 토막이다. 어디가 성한지를 네모 하나로 주면(room) 그 안에만 앉히고 가장자리 여유는 빼지 않는다. 자르는 줄은 판의 끝에서 끝까지로 적는다: 성한 네모의 왼쪽과 아래를 먼저 켜고,
  *   오른쪽과 위는 부품이 그 끝까지 차 있을 때만 켠다(아니면 부품을 자르는 줄이 못 쓰는 데까지 지나간다)
+ * - 602차: 자르기 시작한 원판은 셈하지 않는다. 적어 둔 자리(app/laid.ts)를 그대로 장으로 만들어 새로 앉힌 것과 합치고(NestSheet.laid), 번호도 적어 둔 것을 쓴다. 굳은 것이 없으면 배치와 번호는 전과 같다
  * - 셈의 양: 빈 네모마다 한 번만 찾고(부품은 줄기만 하므로 한 번 비면 끝까지 빈다) 찾기는 종류 수의 로그라, 부품 수의 제곱으로 늘지 않는다. 부르는 쪽이 멈출 수 있게 조금씩 셈한다.
  */
 import type { PlateRow } from '../app/protocol';
@@ -65,7 +66,29 @@ export interface NestScrap {
   tape?: number;
   room?: readonly [x: number, y: number, length: number, width: number];
 }
+/** 602차: 적어 둔 배치에서 지금 부품이 없는 자리. no: 거기 있던 부품의 번호. gone — cut: 이미 잘라 냈다(그 부품은 지금 설계에 없다), bad: 잘못 잘라 못 쓴다, free: 자르지 않은 채 부품만 없어졌다. 없으면 숨긴 부품의 자리다 */
+export interface NestPlace {
+  no: number;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  gone?: 'cut' | 'free' | 'bad';
+}
+/** 602차: 적어 둔 배치에서 온 장: 그때의 원판과 톱날, 뒤집어 놓은 줄, 쓸 수 없는 자리와 빈 자리 */
+export interface NestLaid {
+  board: Pick<NestSetup, 'length' | 'width' | 'kerf' | 'trim'>;
+  over: ReadonlySet<number>;
+  used: NestPlace[];
+  free: NestPlace[];
+  /** 재료로 켠 남은 부품이면 그 번호와 든 가구, 켰다고 기억했나 */
+  from?: { no: number; unit?: number; burnt?: true };
+}
 export interface NestSheet {
+  /** 602차: 장의 번호(굳은 장이 있을 때만. 없으면 차례대로다)와, 사람이 굳히거나 푼 것 */
+  no?: number;
+  hand?: 'on' | 'off';
+  laid?: NestLaid;
   /** 569차: 새 원판이 아니라 남은 토막이면 그 크기 */
   scrap?: Omit<NestScrap, 'count'>;
   pieces: NestPiece[];
@@ -77,6 +100,8 @@ export interface NestSheet {
   rest: Room[];
 }
 export interface NestGroup {
+  /** 602차: 묶음의 열쇠(NestLot.key) */
+  key?: string;
   thick: number;
   mats: string[];
   board: NestBoard;
@@ -179,9 +204,9 @@ const swapped = (k: Kind, [long, wide]: readonly [number, number]): Kind => (k.f
 /** 570차: 다시 쓸 만한 토막으로 치는 짧은 쪽과 긴 쪽(mm 모형은 100 · 300 mm, 인치 모형은 4 · 12 in — 스스로 정한 값이라 화면에 적는다) */
 export const OFFCUT = { mm: [100, 300], in: [4, 12] } as const;
 /** 자르고 남는 네모 가운데 다시 쓸 만한 것(mm), 넓은 것부터 */
-export function offcutsOf({ rest }: Pick<NestSheet, 'rest'>, unit: 'mm' | 'in'): { x: number; y: number; length: number; width: number }[] {
+export function offcutsOf({ rest, laid }: Pick<NestSheet, 'rest' | 'laid'>, unit: 'mm' | 'in'): { x: number; y: number; length: number; width: number }[] {
   const [short, long] = OFFCUT[unit].map((v) => v * (unit === 'in' ? 25.4 : 1)) as [number, number];
-  return rest
+  return [...rest, ...(laid?.free ?? []).map((p): Room => [p.x, p.y, p.dx, p.dy])]
     .filter(([, , w, h]) => fits(short, Math.min(w, h)) && fits(long, Math.max(w, h)))
     .map(([x, y, length, width]) => ({ x, y, length, width }))
     .sort((a, b) => b.length * b.width - a.length * a.width || a.x - b.x || a.y - b.y);
@@ -344,6 +369,26 @@ export function nestLots(rows: readonly Pick<PlateRow, 'size' | 'mats' | 'bar'>[
   return lots.sort((a, b) => a.rows[0]! - b.rows[0]!);
 }
 
+/** 602차: 그 장의 크기(토막이나, 굳은 때의 원판이나, 묶음의 원판)와 뒤집어 놓은 줄 */
+export const sizeOf = ({ board }: Pick<NestGroup, 'board'>, { scrap, laid }: Pick<NestSheet, 'scrap' | 'laid'>): Pick<NestBoard, 'length' | 'width'> => scrap ?? laid?.board ?? board;
+export const overOf = ({ over }: Pick<NestGroup, 'over'>, { laid }: Pick<NestSheet, 'laid'>): ReadonlySet<number> => laid?.over ?? over;
+/** 602차: 모든 장을 번호의 차례로. g: 묶음의 차례 */
+export function ordered({ groups }: Pick<NestPlan, 'groups'>): { group: NestGroup; g: number; sheet: NestSheet; no: number }[] {
+  let k = 0;
+  const all = groups.flatMap((group, g) => group.sheets.map((sheet) => ({ group, g, sheet, no: sheet.no ?? ++k })));
+  return all.some((x) => x.sheet.no !== undefined) ? all.sort((a, b) => a.no - b.no) : all;
+}
+/** 장과 부품의 수, 쓴 넓이의 몫 */
+export function totals(groups: readonly NestGroup[]): Pick<NestPlan, 'sheets' | 'scraps' | 'count' | 'share'> {
+  const all = groups.flatMap((g) => g.sheets);
+  const used = all.length - freshOf(all);
+  return {
+    sheets: all.length,
+    ...(used ? { scraps: used } : {}),
+    count: all.reduce((n, s) => n + s.pieces.length, 0),
+    share: all.length ? all.reduce((n, s) => n + s.area, 0) / groups.reduce((n, g) => n + g.sheets.reduce((m, s) => { const b = sizeOf(g, s); return m + b.length * b.width; }, 0), 0) : 0,
+  };
+}
 /** 새 원판의 수 */
 export const freshOf = (sheets: readonly NestSheet[]): number => sheets.reduce((n, s) => n + (s.scrap ? 0 : 1), 0);
 
@@ -536,18 +581,7 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
     for (const { row, n } of kinds) if (put.has(row) || !odd.some((k) => k.row === row)) votes.set(faces(row), (votes.get(faces(row)) ?? 0) + (rows[row]!.depths.length ? n : 0));
     const [top] = [...votes].sort((a, b) => b[1] - a[1])[0]!;
     const lead = kinds.find((k) => faces(k.row) === top)!.row;
-    groups.push({ thick: rows[lead]!.size[2], mats: rows[lead]!.mats, board, sheets: best!, over: new Set(kinds.filter((k) => faces(k.row) !== top).map((k) => k.row)) });
+    groups.push({ key, thick: rows[lead]!.size[2], mats: rows[lead]!.mats, board, sheets: best!, over: new Set(kinds.filter((k) => faces(k.row) !== top).map((k) => k.row)) });
   }
-  const all = groups.flatMap((g) => g.sheets);
-  const used = all.length - freshOf(all);
-  return {
-    setup,
-    own: mine,
-    groups,
-    left: left.sort((a, b) => a.row - b.row),
-    sheets: all.length,
-    ...(used ? { scraps: used } : {}),
-    count: all.reduce((n, s) => n + s.pieces.length, 0),
-    share: all.length ? all.reduce((n, s) => n + s.area, 0) / groups.reduce((n, { board: b, sheets }) => n + freshOf(sheets) * b.length * b.width + sheets.reduce((m, { scrap: x }) => m + (x ? x.length * x.width : 0), 0), 0) : 0,
-  };
+  return { setup, own: mine, groups, left: left.sort((a, b) => a.row - b.row), ...totals(groups) };
 }

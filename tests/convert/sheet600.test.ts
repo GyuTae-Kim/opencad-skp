@@ -98,7 +98,7 @@ describe('600차: 장면의 선', () => {
     const { words } = run(drawScene(own, run(gatherScene(own, visibleParts(own), [], view.camera, true)), [], view, SIZE, d.scene.bounds!, false));
     expect(words.some((w) => w.it.kind === 'text')).toBe(true);
     const [top, iso] = (['top', 'seIso'] as const).map((k) => standardOf(k, d.scene.bounds!, NOW));
-    expect([d.pages.length, noScale(top!.camera), noScale(iso!.camera), noScale(subjectOf(D, D.pages[2]!, NOW).camera)]).toEqual([0, null, 'skew', 'persp']);
+    expect([d.pages.length, noScale(top!), noScale(iso!), noScale(subjectOf(D, D.pages[2]!, NOW))]).toEqual([0, null, 'skew', 'persp']);
   });
   it('가려진 점: 한 면을 나눈 금 아래의 점은 가려지고, 면의 테두리에 놓인 점은 가려지지 않는다', () => {
     // 100 × 100의 면을 대각선으로 나눈 것(z = 10)

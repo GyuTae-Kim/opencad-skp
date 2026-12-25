@@ -8,14 +8,15 @@
  * - 582차: 원재 길이는 여럿을 세미콜론으로 나눠 적을 수 있고 묶음마다 다르게도 적는다. 모든 묶음이 같은 길이 하나로 자르면 셈과 글, CSV, 인쇄가 전과 같고, 아니면 원재마다의 길이와 묶음마다 사는 길이의 합을 적는다
  * - 598차: 설계가 바뀌어 남은 각재(recut.ts)도 「남은 토막부터 쓰기」에서 골라 쓴다(spares.ts — 원판 배치와 같은 길). 쓸 수 있는 데는 구멍도 홈도 비스듬한 끝도 없는 가장 긴 데 하나이고, 자리는 남은 부품의 왼쪽 끝에서 잰다.
  *   어느 부품을 켜는지는 배치도 · CSV · 인쇄 · 이름표에 적고, 「이 배치로 켰습니다」를 누르면 다음에 열어도 재료로 나오지 않는다
+ * - 602차: 하나라도 잘랐다고 표시한 원재는 굳는다(원판과 같다 — laid.ts · laidbars.ts). 다시 셈해도 번호와 자리가 그대로이고 나머지 각재만 새로 앉힌다. 작업장 화면이 원재마다 보이고 표시한다(boardsOf)
  * - 598차: 가구가 여럿이면 원재마다 자르는 각재가 어느 가구의 것인지 원판 배치와 같은 꼴로 적는다. 같은 번호의 각재는 서로 바꿔도 같으므로 앞 원재부터 가구 번호의 차례로 준다(owners.ts seater — 이름표의 몇째와 같다)
  * - 581차: 가진 토막은 단면과 재질마다 길이와 개수로 적는다. 자르면 없어지므로 이 파일을 열어 둔 동안만 남는다. 토막도 비스듬한 끝도 없으면 답은 전과 같은 글이다
  */
-import { type BarGroup, barGroups, type BarLot, barLots, type BarStock, lengthsOf } from '../convert/lengths';
+import { type BarGroup, barGroups, type BarLaid, type BarLot, barLots, type BarStock, lengthsOf } from '../convert/lengths';
 import { OFFCUT } from '../convert/nest';
 import { safeStorage } from './backdrop';
 import { type BarValues, loadBars, type ReadBar, saveBars } from './barstore';
-import { type BarCut, inLine, type Lean, type Scrap } from '../convert/sawing';
+import { type BarCut, inLine, type Lean, type Scrap, SLACK } from '../convert/sawing';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { printPages } from './exporter';
@@ -25,15 +26,18 @@ import { mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
 import { type Owners, seater, type Unit, unitNos } from './owners';
 import { lotMark, NEST_FIRST, nestLength } from './neststore';
-import { hatched, sheetSvg } from './nestview';
+import { hatched, sheetSvg, type ShopSheet } from './nestview';
 import { screenSegment, svgEl, type Overlay } from './overlay';
 import { groupSection, hint } from './panel';
 import { noOf } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
+import { barHoles, barOf, joinBars, numbered, type Numbered, placesOf, rangeOf } from './laidbars';
+import { aimOf, cutKeys, handed, isHeld, type Laid, type LaidSheet, outOf, seatLaid, spoiled, type Spot } from './laid';
 import { FACES } from './platetext';
 import type { PartPrints, PlateList, PlateRow } from './protocol';
 import type { RecutView, Spare } from './recut';
-import { facesOf, Spares } from './spares';
+import { type KeptDone, keyOf, type Pieces, readMarks } from './shopmarks';
+import { facesOf, spareName, Spares } from './spares';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
 type Field = 'length' | 'kerf';
@@ -78,12 +82,7 @@ const partSaid = ({ at, scrap }: BarStock, n: (mm: number) => string, unit: stri
 /** 원재의 길이: 남은 부품이면 부품의 것 */
 const wholeOf = (x: BarStock, stock: number): number => x.at?.[1] ?? x.scrap ?? x.long ?? stock;
 const put = (m: Mixed): ReturnType<typeof F> => F(mixText(m));
-/** 묶음마다 그 앞에 든 원재의 수(원재의 번호는 모든 묶음에 이어진다) */
-const numbered = (lots: readonly BarLot[]): { lot: BarLot; stock: BarStock; from: number; to: number }[] => {
-  let at = 0;
-  return lots.flatMap((lot) => lot.stocks.map((stock) => ({ lot, stock, from: at + 1, to: (at += stock.times) })));
-};
-const range = (from: number, to: number): string => (from === to ? fmtCount(from) : `${fmtCount(from)}~${fmtCount(to)}`);
+const range = (nos: readonly number[]): string => rangeOf(nos, fmtCount);
 
 /** 그림에서 본 쪽(sawing.ts Lean.to의 차례) */
 const WAYS = ['위쪽', '앞쪽', '아래쪽', '뒤쪽'] as const;
@@ -111,7 +110,7 @@ export function barsCsv(lots: readonly BarLot[], rows: readonly PlateRow[], u: U
   const { per, name: unit } = plainUnit(u);
   const len = (mm: number): string => num(mm / per, Math.ceil(2 + Math.log10(per)), comma);
   const plain = (l: readonly string[]): string => text(l.map((s) => (isAppName(s) ? uiText(s) : s)).join(' / '));
-  const [placed, own] = [lots.some((x) => x.stocks.some((s) => s.order)), lots.some((x) => x.scraps || x.buy)];
+  const [placed, own] = [lots.some((x) => x.stocks.some((s) => s.order)), lots.some((x) => x.scraps || x.buy || x.stocks.some((s) => s.laid && s.long !== undefined))];
   const line = (at: string, times: string, lot: BarLot, row: number, n: number, left: string, note: string, more: string[] = [], long = '', who: readonly Seat[] = []): string[] => [
     text(at), times, String(noOf(rows, row)), plain(rows[row]!.names), String(n), len(rows[row]!.size[0]), ...lot.size.map(len), left, text(unit), plain(lot.mats), text(note),
     ...(placed ? [0, 1, 2, 3, 4].map((k) => more[k] ?? '') : []), ...(own ? [long] : []), ...(seats ? [text(who.map(({ u }) => u?.no ?? '-').join(', '))] : []),
@@ -119,8 +118,8 @@ export function barsCsv(lots: readonly BarLot[], rows: readonly PlateRow[], u: U
   return table(
     ['원재', '원재 수', '번호', '이름', '원재 1개에서 자를 개수', '길이', '단면 폭', '단면 두께', '원재 1개에 남는 길이', '단위', '재질', '비고', ...(placed ? ['자르는 차례', '왼쪽 끝의 자리', '오른쪽 끝의 자리', '왼쪽 끝 자르기', '오른쪽 끝 자르기'] : []), ...(own ? ['원재 길이'] : []), ...(seats ? ['가구 번호'] : [])],
     [
-      ...numbered(lots).flatMap(({ lot, stock: x, from, to }) => {
-        const [at, left, note, long] = [from === to ? String(from) : `${from}~${to}`, len(x.left), x.scrap === undefined ? '' : [names.get(x) ?? uiText('남은 토막'), ...(partly(x) ? [uiText(partSaid(x, len, unit))] : [])].join(' · '), len(wholeOf(x, stock))];
+      ...numbered(lots).flatMap(({ lot, stock: x, nos }) => {
+        const [at, left, note, long] = [rangeOf(nos, String), len(x.left), x.scrap === undefined ? '' : [names.get(x) ?? uiText('남은 토막'), ...(partly(x) ? [uiText(partSaid(x, len, unit))] : [])].join(' · '), len(wholeOf(x, stock))];
         const s = seen(lot, x);
         const by = fromOf(x);
         const own = (row: number): readonly Seat[] => seats?.get(x)?.get(row) ?? [];
@@ -140,7 +139,7 @@ export function barsCsv(lots: readonly BarLot[], rows: readonly PlateRow[], u: U
  * 581차: 비스듬한 끝이 들었거나 가진 토막인 원재의 그림. 토막도 새 원재와 같은 축척으로 그린다
  * 높이는 실제보다 크게 그리므로(전과 같다) 비스듬한 끝도 알아볼 만큼은 기울인다: 맞댄 두 끝은 가운데를, 나머지는 가장 긴 데를 제자리에 두고 짧은 쪽만 더 짧게
  */
-function barSvg(cuts: readonly BarCut[], long: number, view: number, scrap: boolean, noAt: (row: number) => number, /** 598차: 쓸 수 있는 데(왼쪽 끝과 길이) */ room: readonly [number, number] | null = null): string {
+function barSvg(cuts: readonly BarCut[], long: number, view: number, scrap: boolean, noAt: (row: number) => number, /** 598차: 쓸 수 있는 데(왼쪽 끝과 길이) */ room: readonly [number, number] | null = null, /** 602차: 굳은 원재의 못 쓰는 자리와 빈 자리, 그 길이의 글 */ laid: Pick<BarLaid, 'used' | 'free'> | null = null, say: (mm: number) => string = String): string {
   const n = (v: number): string => String(+v.toFixed(2));
   const [tall, most] = [view / 16, view / 27];
   const [parts, lines, out]: [string[], string[], string[]] = [[], [], []];
@@ -166,8 +165,15 @@ function barSvg(cuts: readonly BarCut[], long: number, view: number, scrap: bool
     const size = Math.min(most, 0.8 * tall, (1.4 * (to - from)) / no.length);
     if (size > 0.45 * most) out.push(`<text x="${n((from + to) / 2)}" y="${n(tall / 2 + 0.36 * size)}" font-size="${n(size)}">${no}</text>`);
   });
-  const dead = room ? hatched([[0, 0, room[0], tall], [room[0] + room[1], 0, long - room[0] - room[1], tall]], tall, most) : '';
-  return `<svg viewBox="0 0 ${n(view)} ${n(tall)}" aria-hidden="true"><rect class="nest-board${scrap ? ' nest-scrap' : ''}" width="${n(long)}" height="${n(tall)}"/>${dead && `<path class="nest-dead" d="${dead}"/>`}<path class="nest-part" d="${parts.join('')}"/>${lines.join('')}${out.join('')}</svg>`;
+  const label = (cls: string, x: number, dx: number, text: string): void => {
+    const size = Math.min(0.75 * most, 0.8 * tall, (1.6 * dx) / text.length);
+    if (size > 0.4 * most) out.push(`<text class="${cls}" x="${n(x + dx / 2)}" y="${n(tall / 2 + 0.36 * size)}" font-size="${n(size)}">${text}</text>`);
+  };
+  for (const p of laid?.used ?? []) label('nest-gone', p.x, p.dx, String(p.no));
+  for (const p of laid?.free ?? []) label('nest-rest-size', p.x, p.dx, say(p.dx));
+  const free = (laid?.free ?? []).map((p) => `M${n(p.x)} 0h${n(p.dx)}v${n(tall)}h${n(-p.dx)}z`).join('');
+  const dead = hatched([...(room ? [[0, 0, room[0], tall], [room[0] + room[1], 0, long - room[0] - room[1], tall]] as const : []), ...(laid?.used ?? []).map((p) => [p.x, 0, p.dx, tall] as const)], tall, most);
+  return `<svg viewBox="0 0 ${n(view)} ${n(tall)}" aria-hidden="true"><rect class="nest-board${scrap ? ' nest-scrap' : ''}" width="${n(long)}" height="${n(tall)}"/>${dead && `<path class="nest-dead" d="${dead}"/>`}${free && `<path class="nest-rest" d="${free}"/>`}<path class="nest-part" d="${parts.join('')}"/>${lines.join('')}${out.join('')}</svg>`;
 }
 
 /** 원재에서 뒤집거나 돌려 놓지 않은 까닭(protocol.ts PlateMiters.fixed) */
@@ -190,9 +196,9 @@ export class BarView {
   private readonly unit: 'mm' | 'in';
   private list: PlateList | null = null;
   /** stock: 적은 길이 가운데 가장 긴 것, from: 위 칸의 길이들, own: 582차 길이를 따로 적은 묶음 */
-  private lots: { lots: BarLot[]; stock: number; from: number[]; own: { group: BarGroup; from: number[] }[]; kerf: number; rows: PlateRow[]; picks: ReturnType<RecutView['picks']>; asked: boolean; /** 598차: 셈할 때의 남는 부품과, 그것을 골랐으면 고르지 않고 셈했을 때의 묶음들 */ spares: readonly Spare[]; without: BarLot[] | null } | null = null;
+  private lots: { lots: BarLot[]; stock: number; from: number[]; own: { group: BarGroup; from: number[] }[]; kerf: number; rows: PlateRow[]; picks: ReturnType<RecutView['picks']>; asked: boolean; /** 598차: 셈할 때의 남는 부품과, 그것을 골랐으면 고르지 않고 셈했을 때의 묶음들 */ spares: readonly Spare[]; without: BarLot[] | null; /** 602차: 굳은 원재에 놓인 각재마다 그 줄의 몇째인가 */ nth: ReadonlyMap<BarCut, number> } | null = null;
   /** 598차: 남는 각재와 줄마다의 지문, 고르는 칸을 만든 바탕, 켰다고 기억했나, 남은 부품을 켠 원재의 이름과 그것을 적은 언어의 글 하나 */
-  private readonly spares = new Spares<BarLot[], BarStock>(() => this.host.owners?.() ?? null, { bar: true, sheets: (lots) => lots.flatMap((x) => x.stocks), part: (x) => x.part });
+  private readonly spares = new Spares<BarLot[], BarStock>(() => this.host.owners?.() ?? null, { bar: true, sheets: (lots) => lots.flatMap((x) => x.stocks), part: (x) => (x.laid ? undefined : x.part) });
   private prints: PartPrints | null = null;
   private used: { rows: PlateRow[]; picks: ReturnType<RecutView['picks']>; spares: readonly Spare[] } | null = null;
   private burnt = false;
@@ -208,13 +214,20 @@ export class BarView {
   private scrapsShown = GROUPS;
   private shown = STOCKS;
   private said: Mixed[] | null = null;
+  /** 602차: 셈을 새로 할 때마다 는다. 빈 자리에도 앉히나, 토막으로 자른 원재들과 굳어서 칸에서 뺀 것 */
+  round = 0;
+  private fill = false;
+  private readonly sawn = new Map<number, { key: string; long: number }>();
+  private typedNos = new Map<number, { key: string; long: number }>();
+  private aim: ReturnType<RecutView['picks']> = null;
+  private skipped: ReadonlySet<string> = new Set();
   private body: HTMLElement | null = null;
   private g: SVGGElement | null = null;
 
   constructor(
-    private readonly host: { overlay(): Overlay | null; show(): void; track(format: 'csv'): void; /** 594차: 부품 번호를 적은 종이를 인쇄했다 */ out?(): void; /** 598차: 가구를 나눈 것과 켠 남은 부품을 기억하는 데(아직 받지 않았으면 null) */ owners?(): Owners | null },
+    private readonly host: { overlay(): Overlay | null; show(): void; track(format: 'csv'): void; /** 594차: 부품 번호를 적은 종이를 인쇄했다 */ out?(): void; /** 598차: 가구를 나눈 것과 켠 남은 부품을 기억하는 데(아직 받지 않았으면 null) */ owners?(): Owners | null; /** 602차: 이 파일에 기억한 것을 되살리는 중이면 기다릴 것 */ wait?(): Promise<unknown> | null },
     private readonly d: SkpDoc,
-    private readonly recut?: Pick<RecutView, 'picks' | 'notice'> & Partial<Pick<RecutView, 'spares'>>,
+    private readonly recut?: Pick<RecutView, 'picks' | 'notice'> & Partial<Pick<RecutView, 'spares' | 'had'>>,
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -223,7 +236,7 @@ export class BarView {
     this.clear();
     [this.list, this.prints] = [list, prints];
     this.lots = this.said = this.used = null;
-    this.burnt = false;
+    this.burnt = this.fill = false;
     this.shown = STOCKS;
     this.groups = barGroups(list?.rows ?? []).map((g) => ({ ...g, key: JSON.stringify([g.size.map((v) => v.toFixed(1)), g.mats]) }));
     for (const { key } of this.groups) if (!this.own.has(key)) this.own.set(key, this.values().lots.get(lotMark(key)) ?? '');
@@ -303,16 +316,25 @@ export class BarView {
   /** 598차: 남은 부품을 켠 원재마다의 이름 */
   private names({ lots }: Pick<NonNullable<BarView['lots']>, 'lots'>): Map<BarStock, string> {
     const said = uiText('남은 부품 모두 고르기');
-    if (this.named?.lots !== lots || this.named.said !== said) this.named = { lots, said, of: this.spares.names(lots) };
+    if (this.named?.lots !== lots || this.named.said !== said) this.named = { lots, said, of: new Map([...lots.flatMap((x) => x.stocks).flatMap((x): [BarStock, string][] => (x.laid?.from ? [[x, spareName({ no: x.laid.from.no, units: x.laid.from.unit === undefined ? undefined : [x.laid.from.unit] }, 0)]] : [])), ...this.spares.names(lots)]) };
     return this.named.of;
   }
   /** 598차: 원재마다 자르는 각재들. 셈이나 가구를 나눈 것이 바뀌면 다시 */
-  private seat({ lots, rows, picks }: NonNullable<BarView['lots']>): BarSeats {
+  private seat({ lots, rows, nth }: NonNullable<BarView['lots']>): BarSeats {
     const o = this.owners();
     if (this.seated?.lots !== lots || this.seated.units !== (o?.units ?? null)) {
-      const next = seater((row) => rows[row]!.count, picks, o);
+      const next = seater((row) => rows[row]!.count, this.aim, o, new Set([...nth].map(([c, k]) => keyOf(c.row, k))));
       const of = new Map<BarStock, Map<number, Seat[]>>();
-      for (const x of lots.flatMap((l) => l.stocks)) of.set(x, new Map(x.cuts.map(({ row, n }) => [row, Array.from({ length: n * x.times }, () => next(row))])));
+      for (const x of lots.flatMap((l) => l.stocks)) {
+        if (x.laid) {
+          const own = new Map<number, Seat[]>();
+          for (const c of x.laid.spots) {
+            const k = nth.get(c);
+            own.set(c.row, [...(own.get(c.row) ?? []), k === undefined ? next(c.row) : { k, u: o?.owner(c.row, k) ?? null }]);
+          }
+          of.set(x, own);
+        } else of.set(x, new Map(x.cuts.map(({ row, n }) => [row, Array.from({ length: n * x.times }, () => next(row))])));
+      }
       this.seated = { lots, units: o?.units ?? null, of };
     }
     return this.seated.of;
@@ -344,31 +366,21 @@ export class BarView {
   private values(): BarValues {
     return (typed[this.unit] ??= loadBars(safeStorage(), this.unit, this.comma(), FIRST[this.unit], this.read));
   }
-  private start(form: HTMLElement): void {
+  /** 칸을 읽는다. 잘못된 칸이 있으면 그 칸과 까닭. what: 접는 틀의 칸이면 어느 틀의 몇째 묶음인가 */
+  private entered(): { from: number[]; kerf: number; own: Map<number, { from: number[]; list: Scrap[]; parts: Scrap[] }>; apart: { group: BarGroup; from: number[] }[]; parts: boolean } | { field: string; why: string; what?: 'own' | 'scraps'; g: number } {
     const v = this.values();
     const from = stockLengths(v.length, this.unit, this.comma());
-    if (typeof from === 'string') return this.refuse(form, 'length', from);
+    if (typeof from === 'string') return { field: 'length', why: from, g: 0 };
     const kerf = nestLength('kerf', v.kerf, this.unit, this.comma());
-    if (kerf === null) return this.refuse(form, 'kerf', '0이거나 0보다 큰 길이를 넣으세요.');
+    if (kerf === null) return { field: 'kerf', why: '0이거나 0보다 큰 길이를 넣으세요.', g: 0 };
     /** 줄마다 그 묶음에 살 수 있는 길이와 적은 토막 */
     const own = new Map<number, { from: number[]; list: Scrap[]; parts: Scrap[] }>();
     const apart: { group: BarGroup; from: number[] }[] = [];
-    /** 접혀 있거나 아직 펴지 않은 묶음의 칸이면 편다 */
-    const refuse = (g: number, what: 'own' | 'scraps', field: string, why: string): void => {
-      this[`${what}Open`] = true;
-      if (g >= this[`${what}Shown`]) {
-        this[`${what}Shown`] = g + 1;
-        this.host.show();
-        form = this.body!.querySelector('form')!;
-      }
-      form.querySelector<HTMLDetailsElement>(`.nest-${what}`)!.open = true;
-      this.refuse(form, field, why);
-    };
     for (const [g, group] of this.groups.entries()) {
       const { key, rows: of } = group;
       const text = this.own.get(key) ?? '';
       const lengths: number[] | string = text.trim() ? stockLengths(text, this.unit, this.comma()) : from;
-      if (typeof lengths === 'string') return refuse(g, 'own', `own-${g}`, lengths);
+      if (typeof lengths === 'string') return { what: 'own', g, field: `own-${g}`, why: lengths };
       if (lengths !== from) apart.push({ group, from: lengths });
       const box = { from: lengths, list: [] as Scrap[], parts: [] as Scrap[] };
       for (const [i, b] of (this.scraps.get(key) ?? []).entries()) {
@@ -376,22 +388,62 @@ export class BarView {
         const long = nestLength('length', b.length, this.unit, this.comma());
         const count = b.count.trim();
         const wrong = long == null ? 'length' : !/^\d+$/.test(count) || !Number(count) ? 'count' : null;
-        if (wrong) return refuse(g, 'scraps', `scrap-${wrong}-${g}-${i}`, wrong === 'length' ? NO_LENGTH : '1 이상의 정수를 넣으세요.');
+        if (wrong) return { what: 'scraps', g, field: `scrap-${wrong}-${g}-${i}`, why: wrong === 'length' ? NO_LENGTH : '1 이상의 정수를 넣으세요.' };
         box.list.push({ long: long!, n: Number(count) });
       }
       for (const row of of) own.set(row, box);
     }
-    const { picks, spares } = this.use();
+    this.use();
     const stock = this.spares.stock();
-    if ('wrong' in stock) return refuse(this.groups.findIndex(({ key }) => key === stock.lot), 'scraps', `spare-${stock.wrong}`, '1부터 남은 개수까지의 정수를 넣으세요.');
+    if ('wrong' in stock) return { what: 'scraps', g: this.groups.findIndex(({ key }) => key === stock.lot), field: `spare-${stock.wrong}`, why: '1부터 남은 개수까지의 정수를 넣으세요.' };
     for (const { key, rows: of } of this.groups) for (const { length, count, part, room } of stock.get(key) ?? []) own.get(of[0]!)!.parts.push({ long: room[2], n: count, part, at: [room[0], length] });
+    return { from, kerf, own, apart, parts: stock.size > 0 };
+  }
+  /** 이 파일에 기억한 것을 되살리는 중이면 그것까지: 굳은 원재를 모른 채 셈하지 않게. 기다리는 동안 다시 그렸으면 새 칸으로 */
+  private async submit(form: HTMLElement): Promise<void> {
+    const wait = this.host.wait?.();
+    if (wait) {
+      const { list } = this;
+      await wait;
+      if (this.list !== list || !this.body?.isConnected) return;
+      form = this.body.querySelector('form')!;
+    }
+    this.start(form);
+  }
+  private start(form: HTMLElement | null): boolean {
+    // 602차: 굳은 원재에 쓴 토막과 남은 부품을 뺀 다음의 것으로
+    const held = this.hold();
+    const v = this.entered();
+    if ('field' in v) {
+      if (!form) return false;
+      const { what, g, field, why } = v;
+      // 접혀 있거나 아직 펴지 않은 묶음의 칸이면 편다
+      if (what) {
+        this[`${what}Open`] = true;
+        if (g >= this[`${what}Shown`]) {
+          this[`${what}Shown`] = g + 1;
+          this.host.show();
+          form = this.body!.querySelector('form')!;
+        }
+        form.querySelector<HTMLDetailsElement>(`.nest-${what}`)!.open = true;
+      }
+      this.refuse(form, field, why);
+      return false;
+    }
+    const { from, kerf, own, apart, parts } = v;
+    const { picks, spares } = this.used!;
     const { rows } = this.list!;
-    for (const { key } of this.groups) v.lots.set(lotMark(key), this.own.get(key) ?? '');
-    saveBars(safeStorage(), this.unit, this.comma(), v, this.read);
+    const kept = this.values();
+    for (const { key } of this.groups) kept.lots.set(lotMark(key), this.own.get(key) ?? '');
+    saveBars(safeStorage(), this.unit, this.comma(), kept, this.read);
     const asked = [...own.values()].some((x) => x.list.length);
     // 모든 묶음이 같은 길이 하나로 자르면 전과 같은 답이다
     const all = lengthsOf([...own.values()].flatMap((x) => x.from));
     const one = all.length < 2;
+    const count = this.aimed(held);
+    const desk = this.desk();
+    this.skipped = desk ? outOf(this.aim, desk.pieces, cutKeys(desk.done), (row) => !!rows[row]!.bar) : new Set();
+    const fill = !!held && this.fill;
     const cut = (more: boolean): BarLot[] => {
       const given = new Set<Scrap[]>();
       // 고른 부품만 셀 때 묶음이 갈라져도 토막은 한 번만 준다
@@ -399,24 +451,283 @@ export class BarView {
         const box = own.get(list[0]!)!;
         if (given.has(box.list)) return [];
         given.add(box.list);
-        return [...(more ? box.parts : []), ...box.list];
+        return [...(fill ? barHoles(held.stocks, (k) => held.list[k]!.group.rows.includes(list[0]!)) : []), ...(more ? box.parts : []), ...box.list];
       };
-      return barLots(rows, one ? all[0]! : ([row]) => own.get(row!)!.from, kerf, (i) => this.count(i), hand);
+      const lots = barLots(rows, one ? all[0]! : ([row]) => own.get(row!)!.from, kerf, count, hand);
+      return held ? joinBars(lots, held.list, rows, kerf) : lots;
     };
-    const parts = stock.size > 0;
     const lots = cut(parts);
     this.spares.began(lots);
-    this.lots = { lots, stock: all[all.length - 1]!, from: one ? all : from, own: one ? [] : apart, kerf, rows, picks, asked, spares, without: parts ? cut(false) : null };
+    this.lots = { lots, stock: all[all.length - 1] ?? 0, from: one ? all : from, own: one ? [] : apart, kerf, rows, picks, asked, spares, without: parts ? cut(false) : null, nth: held?.nth ?? new Map() };
     this.shown = STOCKS;
     this.said = null;
     this.burnt = false;
+    this.round++;
+    this.began();
     this.host.show();
-    this.body?.querySelector<HTMLElement>('.bar-go')?.focus({ preventScroll: true });
+    if (form) this.body?.querySelector<HTMLElement>('.bar-go')?.focus({ preventScroll: true });
+    return true;
+  }
+
+  // ───────────────────────── 602차: 굳은 원재 ─────────────────────────
+
+  private desk(): { pieces: Pieces; done: KeptDone } | null {
+    return this.host.owners?.()?.desk?.() ?? null;
+  }
+  private groupOf(row: number): (BarGroup & { key: string }) | undefined {
+    return this.groups.find((g) => g.rows.includes(row));
+  }
+  /** 적어 둔 원재들을 지금 목록에 되살린다 */
+  private revived(bars: readonly LaidSheet[], { pieces, done }: { pieces: Pieces; done: KeptDone }) {
+    const { rows } = this.list!;
+    const { list: seated, taken, again } = seatLaid(bars, pieces, cutKeys(done), (row, s) => !!rows[row]!.bar && Math.abs(rows[row]!.size[0] - s.dx) < 0.02);
+    const nth = new Map<BarCut, number>();
+    const marks = new Map(this.groups.map((g) => [lotMark(g.key), g]));
+    // 살 수 있는 길이가 지금과 다르면 그 길이를 적는다
+    const now = stockLengths(this.values().length, this.unit, this.comma());
+    const lengths = typeof now === 'string' ? [] : now;
+    const plain = lengths.length === 1 && this.groups.every(({ key }) => !this.own.get(key)?.trim());
+    const list = seated.map((x) => ({ group: (x.pieces.length ? this.groupOf(x.pieces[0]!.row) : undefined) ?? marks.get(x.of.lot) ?? { size: [x.of.thick, x.of.board.width] as [number, number], mats: [] as string[], rows: [] as number[] }, stock: barOf(x, nth, !plain || Math.abs(x.of.board.length - lengths[0]!) > 0.01) }));
+    return { list, seated, stocks: list.map((x) => x.stock), nth, taken, again };
+  }
+  /** 굳은 원재들(없으면 null). 거기에 쓴 남은 부품과 적은 토막은 이미 켠 것이다 */
+  private hold(): ReturnType<BarView['revived']> | null {
+    this.use();
+    const desk = this.desk();
+    const cuts = desk ? cutKeys(desk.done) : new Set<string>();
+    const held = desk?.done.laid?.bars?.filter((x) => isHeld(x, cuts)) ?? [];
+    const parts = new Map<string, number>();
+    for (const { from } of held) if (from && !from.burnt) parts.set(String(from.no), (parts.get(String(from.no)) ?? 0) + 1);
+    this.spares.hold(parts);
+    const nos = new Set(held.map((x) => x.no));
+    for (const { no } of held) {
+      const t = this.typedNos.get(no);
+      if (!t || this.sawn.has(no)) continue;
+      this.sawn.set(no, t);
+      this.addScrap(t.key, t.long, -1);
+    }
+    for (const [no, t] of this.sawn) if (!nos.has(no)) {
+      this.sawn.delete(no);
+      this.addScrap(t.key, t.long, 1);
+    }
+    return held.length ? this.revived(held, desk!) : null;
+  }
+  /** 적은 토막의 개수를 고친다 */
+  private addScrap(key: string, long: number, by: number): void {
+    const list = this.scraps.get(key) ?? [];
+    const b = list.find((x) => Math.abs((nestLength('length', x.length, this.unit, this.comma()) ?? NaN) - long) < 0.06);
+    if (b) b.count = String(Math.max(0, (Number(b.count.trim()) || 0) + by));
+    else if (by > 0) list.push({ length: num(long / (this.unit === 'in' ? 25.4 : 1), this.unit === 'in' ? 3 : 1, this.comma()), count: String(by) });
+    this.scraps.set(key, list.filter((x) => x !== b || b.count !== '0'));
+  }
+  /** 줄마다 새로 자를 개수를 내는 셈(nestview.ts와 같다) */
+  private aimed(held: Pick<ReturnType<BarView['revived']>, 'taken' | 'again'> | null): (row: number) => number {
+    const { picks } = this.used!;
+    const desk = this.desk();
+    this.aim = desk ? aimOf(picks, held?.again ?? new Set(), desk.pieces, cutKeys(desk.done), this.recut?.had ?? (() => false)) : picks;
+    return (row) => this.wants(row).filter((k) => !held?.taken.has(keyOf(row, k))).length;
+  }
+  private wants(row: number): readonly number[] {
+    return this.aim ? (this.aim.get(row) ?? []) : Array.from({ length: this.list!.rows[row]!.count }, (_, k) => k);
+  }
+  /** 새로 셈한 다음: 이미 자른 각재가 새 원재에 들었으면 굳히지 않은 것으로 두고, 적어 둔 배치가 있었으면 고쳐 적는다 */
+  private began(): void {
+    const desk = this.desk();
+    const made = this.lots!;
+    this.typedNos = new Map(numbered(made.lots).flatMap(({ stock: x, nos }) => (x.scrap === undefined || x.laid || x.part !== undefined ? [] : nos.map((no) => [no, { key: this.groupOf(x.cuts[0]!.row)!.key, long: x.scrap! }] as const))));
+    if (!desk) return;
+    this.release(made, desk);
+    if (desk.done.laid) this.host.owners!()!.lay!(this.record()!);
+  }
+  /** 원재 하나하나에 놓인 것들(똑같은 원재는 저마다) */
+  private bars(made: NonNullable<BarView['lots']>): (Numbered & { no: number; own: (BarCut & Seat)[] })[] {
+    const seats = this.seat(made);
+    return numbered(made.lots).flatMap((x) => {
+      const list = placesOf(x.stock, made.rows, made.kerf);
+      const each = new Map(x.stock.cuts.map(({ row, n }) => [row, n]));
+      return x.nos.map((no, rep) => {
+        const met = new Map<number, number>();
+        return { ...x, no, own: list.map((c) => {
+          const j = met.get(c.row) ?? 0;
+          met.set(c.row, j + 1);
+          return { ...c, ...seats.get(x.stock)!.get(c.row)![rep * each.get(c.row)! + j]! };
+        }) };
+      });
+    }).sort((a, b) => a.no - b.no);
+  }
+  /** 지금 배치를 적을 꼴로. 원판의 것은 앞에 적은 그대로다 */
+  record(): Laid | null {
+    const [made, desk] = [this.now(), this.desk()];
+    if (!made || !desk) return null;
+    const { pieces, done } = desk;
+    const whose = this.spares.whose(made.lots);
+    const bars = this.bars(made).map(({ lot, stock: x, no, own }): LaidSheet => {
+      const { laid, hand, scrap, at } = x;
+      const part = whose.get(x);
+      const from = laid?.from ?? (part && { ...part, ...(this.burnt ? { burnt: true as const } : {}) });
+      const row = own[0]?.row;
+      const known = done.laid?.bars?.find((b) => b.no === no);
+      return {
+        no, lot: row === undefined ? (known?.lot ?? '') : lotMark(this.groupOf(row)!.key), thick: lot.size[0],
+        board: { length: laid?.long ?? wholeOf(x, made.stock), width: lot.size[1], kerf: laid?.kerf ?? made.kerf, trim: 0 },
+        ...(scrap === undefined ? {} : { scrap: { length: scrap, width: 0, ...(at ? { room: [at[0], 0, scrap, 0] as const } : {}) } }),
+        ...(from ? { from } : {}), ...(hand ? { hand } : {}),
+        spots: [...own.map((c): Spot => ({ ...pieces.id(c.row, c.k), no: pieces.rows[c.row]!.no, unit: pieces.unit(c.row, c.k), x: c.from, y: 0, dx: c.to - c.from, dy: 0, ...(c.ends.some((e) => e.length) ? { ends: c.ends } : {}) })), ...((laid ? [...laid.used, ...laid.gone] : []) as Spot[])],
+        cuts: [], rest: [],
+      };
+    });
+    const { sheets = [], out } = done.laid ?? {};
+    return { sheets, ...(bars.length ? { bars } : {}), ...(out ? { out } : {}), ...(this.skipped.size ? { barsOut: [...this.skipped] } : {}) };
+  }
+  /** 적어 둔 원재를 셈 없이 그대로 보인다. 지금 부품과 맞지 않으면 false */
+  restore(): boolean {
+    if (!this.list) return false;
+    if (this.now()) return true;
+    const laid = this.desk()?.done.laid;
+    return !!laid?.bars?.length && this.follow(laid, false);
+  }
+  /** sure: 부품이 빠져 있어도 */
+  follow(laid: Laid, sure = true): boolean {
+    const desk = this.desk();
+    this.use();
+    const v = this.entered();
+    if (!desk || !laid.bars?.length || 'field' in v) return false;
+    const cuts = cutKeys(desk.done);
+    const got = this.revived(laid.bars, desk);
+    if (!sure && got.seated.some((x) => !isHeld(x.of, cuts) && (x.moved || x.free.length || x.used.some((s) => !s.gone)))) return false;
+    this.aimed(got);
+    const { rows } = this.list!;
+    const { of } = readMarks(desk.done, desk.pieces);
+    const out = new Set(laid.barsOut);
+    const lots = joinBars([], got.list, rows, v.kerf);
+    const lengths = lengthsOf([...v.own.values()].flatMap((x) => x.from));
+    if (sure) for (const [i, l] of (this.lots?.lots ?? []).entries()) { const to = lots.find((x) => x.size.join() === l.size.join() && x.mats.join() === l.mats.join()); if (to) to.over = l.over; else if (l.over.length) lots.splice(i, 0, { ...l, stocks: [], count: 0, parts: 0, long: 0 }); }
+    else for (const g of this.groups) {
+      const over = g.rows.flatMap((row) => { const n = this.wants(row).filter((k) => !got.taken.has(keyOf(row, k)) && !of.has(keyOf(row, k)) && !out.has(desk.pieces.id(row, k).at)).length; return n ? [{ row, n }] : []; });
+      if (!over.length) continue;
+      // 원재보다 긴 것뿐이 아니면 다시 셈해야 한다
+      const most = v.own.get(g.rows[0]!)!.from.at(-1)!;
+      if (over.some(({ row }) => rows[row]!.size[0] <= most + SLACK)) return false;
+      const to = lots.find((x) => x.size.join() === g.size.join() && x.mats.join() === g.mats.join());
+      if (to) to.over = over;
+      else lots.push({ size: g.size, mats: g.mats, stocks: [], count: 0, parts: 0, long: 0, sure: false, over });
+    }
+    const one = lengths.length < 2;
+    const { picks, spares } = this.used!;
+    this.lots = { lots, stock: lengths[lengths.length - 1] ?? 0, from: one ? lengths : v.from, own: one ? [] : v.apart, kerf: v.kerf, rows, picks, asked: false, spares, without: null, nth: got.nth };
+    this.burnt = false;
+    this.skipped = out;
+    if (!sure) [this.shown, this.said, this.typedNos] = [STOCKS, null, new Map()];
+    return true;
+  }
+  /** 아직 어느 원재에도 없는, 자르지 않은 각재의 수. 셈한 뒤에 표시를 푼 것도 센다 */
+  loose(): number {
+    const [made, desk] = [this.now(), this.desk()];
+    if (!made || !desk) return 0;
+    const at = new Set([...this.seat(made).values()].flatMap((own) => [...own].flatMap(([row, l]) => l.map(({ k }) => keyOf(row, k)))));
+    const { of } = readMarks(desk.done, desk.pieces);
+    const all = made.rows.reduce((s, r, row) => s + (r.bar ? Array.from({ length: r.count }, (_, k) => k).filter((k) => !at.has(keyOf(row, k)) && !of.has(keyOf(row, k)) && !this.skipped.has(desk.pieces.id(row, k).at)).length : 0), 0);
+    return Math.max(0, all - made.lots.reduce((s, l) => s + l.over.reduce((m, x) => m + x.n, 0), 0));
+  }
+  locked(no: number, on: boolean): Laid | null {
+    const laid = this.record();
+    return laid && { ...laid, bars: handed(laid.bars ?? [], no, on) };
+  }
+  spoilt(row: number, nth: number): Laid | null {
+    const [laid, id] = [this.record(), this.desk()?.pieces.id(row, nth)];
+    return laid && { ...laid, bars: spoiled(laid.bars ?? [], id!.at) };
+  }
+  touch(keys: ReadonlySet<string>): void {
+    const made = this.now();
+    if (made) for (const [x, own] of this.seat(made)) if (x.hand === 'off' && [...own].some(([row, l]) => l.some(({ k }) => keys.has(keyOf(row, k))))) delete x.hand;
+  }
+  loosen(): void {
+    const [made, desk] = [this.now(), this.desk()];
+    if (made && desk) this.release(made, desk);
+  }
+  /** 이미 자른 각재가 들었어도 굳지 않은 것으로 둔다: 어느 원재에서 잘랐는지 모른다. 똑같은 원재 여럿은 하나씩으로 나눈다(굳는 것은 저마다다) */
+  private release(made: NonNullable<BarView['lots']>, { pieces, done }: { pieces: Pieces; done: KeptDone }): void {
+    const { of } = readMarks(done, pieces);
+    const seats = this.seat(made);
+    for (const lot of made.lots)
+      lot.stocks = lot.stocks.flatMap((x) => {
+        if (x.laid && done.laid) return [x];
+        delete x.hand;
+        const met = [...seats.get(x)!].some(([row, l]) => l.some(({ k }) => of.has(keyOf(row, k))));
+        return !met ? [x] : x.times === 1 ? [Object.assign(x, { hand: 'off' as const })] : Array.from({ length: x.times }, (_, i): BarStock => ({ ...x, times: 1, hand: 'off', ...(x.nos ? { nos: [x.nos[i]!] } : {}) }));
+      });
+    this.seated = this.named = null;
+  }
+  begin(): Promise<boolean> {
+    return Promise.resolve(!!this.list?.rows.some((r) => r.bar) && this.start(null));
+  }
+  refill(): Promise<boolean> {
+    const was = this.fill;
+    this.fill = true;
+    const ok = this.begin();
+    this.fill = was;
+    return ok;
+  }
+  private locked_: { made: BarView['lots']; done: KeptDone | undefined; of: Set<number> } | null = null;
+  /** 이름을 적을 때마다 다시 세지 않게 */
+  private locksNow(): Set<number> {
+    const [made, done] = [this.lots, this.desk()?.done];
+    if (this.locked_?.made !== made || this.locked_?.done !== done) this.locked_ = { made, done, of: made ? this.locks(made) : new Set() };
+    return this.locked_!.of;
+  }
+  /** 굳은 원재의 번호들 */
+  private locks(made: NonNullable<BarView['lots']>): Set<number> {
+    const desk = this.desk();
+    if (!desk) return new Set();
+    const { of } = readMarks(desk.done, desk.pieces);
+    return new Set(this.bars(made).flatMap(({ stock: { hand, laid }, no, own }) => (hand === 'on' || (hand !== 'off' && (laid?.used.some((s) => s.gone) || own.some((c) => of.has(keyOf(c.row, c.k))))) ? [no] : [])));
+  }
+  /** 작업장 화면이 쓸 원재들(원판과 같은 꼴). 배치도의 높이는 길이의 1/16이다 */
+  boardsOf(): { sheets: ShopSheet[]; sign: string } | null {
+    const made = this.now();
+    if (!made) return null;
+    const [names, locks, unit] = [this.names(made), this.locks(made), plainUnit(this.d.units).name];
+    const no = (row: number): number => noOf(made.rows, row);
+    const sheets = this.bars(made).map(({ lot, stock: x, no: at, own }): ShopSheet => {
+      const long = wholeOf(x, made.stock);
+      const by = fromOf(x);
+      const shown = seen(lot, x)?.cuts.map((c) => ({ ...c, from: by + c.from, to: by + c.to })) ?? own;
+      return {
+        no: at, held: locks.has(at), free: (x.laid?.free ?? []).map((p) => `${this.len(p.dx)} ${unit}`),
+        name: `${at}번 원재`,
+        what: joinMixed([...(names.has(x) ? [[F(names.get(x)!)]] : x.scrap === undefined ? [] : [['남은 토막']]), this.what(lot), [`길이 ${this.len(long)} ${unit}`]]),
+        size: [long, long / 16],
+        svg: () => barSvg(shown, long, long, x.scrap !== undefined, no, x.at ? [by, x.scrap!] : null, x.laid, (mm) => this.len(mm)),
+        pieces: own.map((c) => ({ row: c.row, nth: c.k, x: c.from, y: 0, dx: c.to - c.from, dy: long / 16 })),
+      };
+    });
+    return { sheets, sign: lotMark(JSON.stringify(sheets.map((s) => s.pieces.map((p) => [p.row, p.x, p.dx])))) };
+  }
+  /** 굳은 원재에 대한 말 */
+  private heldNotes(made: NonNullable<BarView['lots']>): string[] {
+    const locks = [...this.locks(made)];
+    return locks.length ? [`굳은 원재: ${rangeOf(locks, fmtCount)}번. 자르기 시작한 원재라 다시 셈해도 번호와 자리가 그대로이고, 나머지 각재만 새로 앉힙니다.`] : [];
+  }
+  private holeForm(): HTMLElement[] {
+    const desk = this.desk();
+    const cuts = desk ? cutKeys(desk.done) : new Set<string>();
+    const held = desk?.done.laid?.bars?.filter((x) => isHeld(x, cuts)) ?? [];
+    const holes = held.length ? this.revived(held, desk!).stocks.filter((x) => x.laid!.free.length) : [];
+    if (!holes.length) return [];
+    const box = h('input', { type: 'checkbox', class: 'nest-fill' });
+    box.checked = this.fill;
+    box.addEventListener('change', () => (this.fill = box.checked));
+    const unit = plainUnit(this.d.units).name;
+    return [
+      h('div', { class: 'nest-holes', role: 'group', 'aria-label': '굳은 원재의 빈 자리' },
+        h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(mix`굳은 원재에서 부품이 없어진 자리: ${F(holes.map((x) => mixText([`${x.nos![0]!}번 원재의 빈 자리 ${x.laid!.free.map((p) => this.len(p.dx)).join(', ')} ${unit}`])).join(' · '))}`)),
+        h('label', { class: 'prow opt' }, box, h('span', { class: 'name' }, '그 자리에도 새 각재를 앉히기'))),
+    ];
   }
 
   /** 598차: 이 배치로 켰다: 쓴 남은 부품을 기억해 다음부터 뺀다(nestview.ts burn과 같다) */
   private burn(made: NonNullable<BarView['lots']>): void {
-    const all = this.names(made).size;
+    const all = this.spares.whose(made.lots).size;
     const lost = this.spares.burn(made.lots, false);
     this.host.owners?.()?.pinParts?.();
     this.burnt = this.scrapsOpen = true;
@@ -460,10 +771,10 @@ export class BarView {
       return h('label', { class: 'nest-field' }, h('span', {}, name), input);
     };
     const field = (f: Field, name: string): HTMLElement => cell(f, name, v[f], (x) => (v[f] = x));
-    form.append(h('div', { class: 'nest-fields' }, field('length', `원재 길이(${unit})`), field('kerf', `톱날 폭(${unit})`)), ...(this.groups.length > 1 ? [this.ownForm(cell)] : []), this.scrapForm(cell), error, h('div', { class: 'file-acts' }, h('button', { class: 'mini-btn bar-go', type: 'submit' }, '원재 셈하기')));
+    form.append(h('div', { class: 'nest-fields' }, field('length', `원재 길이(${unit})`), field('kerf', `톱날 폭(${unit})`)), ...(this.groups.length > 1 ? [this.ownForm(cell)] : []), this.scrapForm(cell), ...this.holeForm(), error, h('div', { class: 'file-acts' }, h('button', { class: 'mini-btn bar-go', type: 'submit' }, '원재 셈하기')));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      this.start(form);
+      void this.submit(form);
     });
     const made = this.lots;
     const status = h('p', { class: 'cmp-status bar-sum', role: 'status' });
@@ -621,10 +932,10 @@ export class BarView {
         if (this.owners()) this.host.owners!()!.pin?.();
         this.host.out?.();
       });
-      const own = this.names(made).size > 0 && !this.burnt;
+      const own = this.spares.whose(lots).size > 0 && !this.burnt;
       const burn = h('button', { class: 'mini-btn bar-burn', type: 'button' }, '이 배치로 켰습니다');
       burn.addEventListener('click', () => this.burn(made));
-      out.append(this.sums(made), ...this.notes(made).map((s) => hint(s)), ...(own ? [hint('이 배치대로 자른 뒤 「이 배치로 켰습니다」를 누르면 재료로 쓴 남은 부품을 기억해 다음부터 뺍니다. 누르지 않으면 다음에 열었을 때 다시 남은 부품으로 나옵니다.')] : []), h('div', { class: 'file-acts' }, csv, print, ...(own ? [burn] : [])), h('div', { class: 'nest-said', role: 'status', ...skip }, ...this.told()));
+      out.append(this.sums(made), ...this.heldNotes(made).map((s) => h('p', { class: 'hint nest-held' }, s)), ...this.notes(made).map((s) => hint(s)), ...(own ? [hint('이 배치대로 자른 뒤 「이 배치로 켰습니다」를 누르면 재료로 쓴 남은 부품을 기억해 다음부터 뺍니다. 누르지 않으면 다음에 열었을 때 다시 남은 부품으로 나옵니다.')] : []), h('div', { class: 'file-acts' }, csv, print, ...(own ? [burn] : [])), h('div', { class: 'nest-said', role: 'status', ...skip }, ...this.told()));
     } else if (made.asked || made.without) out.append(...this.notes(made).map((s) => hint(s)));
     const over = lots.flatMap((lot) => lot.over);
     if (over.length) out.append(...this.overs(made));
@@ -632,13 +943,13 @@ export class BarView {
     if (!all.length) return out;
     const ul = h('ul', { class: 'nest-sheets bar-stocks' });
     const add = (k: number): HTMLElement => {
-      const { lot, stock: x, from, to } = all[k]!;
+      const { lot, stock: x, nos } = all[k]!;
       const s = seen(lot, x);
       const li = h(
         'li',
         {},
         h('h4', { class: 'nest-head', ...skip }, ...mixNodes(this.stockName(all[k]!))),
-        h('div', { role: 'img', 'aria-label': x.scrap === undefined || x.part !== undefined ? `${range(from, to)}번 원재의 배치도` : `${range(from, to)}번 원재(남은 토막)의 배치도`, html: this.drawn(made, x, s?.cuts) }),
+        h('div', { role: 'img', 'aria-label': x.scrap === undefined || x.part !== undefined ? `${range(nos)}번 원재의 배치도` : `${range(nos)}번 원재(남은 토막)의 배치도`, html: this.drawn(made, x, s?.cuts) }),
         h('p', { class: 'nest-parts', ...skip }, ...mixNodes(this.stockParts(made, x))),
         s ? h('details', { class: 'bar-order' }, h('summary', {}, '자르는 차례와 자리'), this.steps(made, lot, s, fromOf(x))) : null,
       );
@@ -699,7 +1010,7 @@ export class BarView {
     const own = this.names(made).size;
     const used = lots.some((x) => x.stocks.some((s) => s.scrap !== undefined && s.part === undefined));
     const tried = lots.some((x) => x.scraps?.used);
-    const lean = lots.some((x) => x.stocks.some((s) => s.order));
+    const lean = lots.some((x) => x.stocks.some((s) => s.order?.some((c) => c.ends.some((e) => e.length))));
     const [one, more] = [lots.filter((x) => !many(x)), lots.filter((x) => many(x) && x.count)];
     return [
       ...(more.length ? ['값은 셈하지 않고 사는 길이의 합을 가장 먼저 줄입니다. 합이 같으면 원재의 수를, 그다음 원재에서 쓰는 길이를 줄이고, 그래도 같으면 남는 것이 한 원재에 길게 모이게 합니다.'] : []),
@@ -707,6 +1018,7 @@ export class BarView {
       ...(more.some((x) => x.sure && !x.buy!.all) ? ['각재가 많은 단면은 사는 길이의 합 다음의 것을 어림해 고릅니다.'] : []),
       ...(one.some((x) => !x.sure) ? ['어림한 배치는 다르게 자르면 원재가 더 적게 들 수도 있습니다.'] : []),
       ...(own ? [this.savedSaid(made)] : without ? ['고른 남은 각재는 쓰지 않았습니다. 거기에 드는 각재가 없습니다.'] : []),
+      ...(lots.some((x) => x.stocks.some((s) => s.laid?.free.length)) ? [`굳은 원재에서 부품이 없어진 자리의 길이(${plainUnit(this.d.units).name}, 원재 번호마다): ${numbered(lots).flatMap(({ stock: s, nos }) => (s.laid?.free.length ? [`${nos[0]!}: ${s.laid.free.map((p) => this.len(p.dx)).join(', ')}`] : [])).join(' · ')}`] : []),
       ...(own && lots.some((x) => x.stocks.some(partly)) ? ['남은 부품은 그 이름표의 앞쪽 면이 보이게 놓은 것이고, 자리는 그 부품의 왼쪽 끝에서 잰 것입니다. 빗금 친 데는 구멍이나 홈, 비스듬한 끝이 있어 쓰지 않습니다.'] : []),
       ...(tried
         ? [
@@ -732,22 +1044,24 @@ export class BarView {
   private fixes({ lots, rows }: NonNullable<BarView['lots']>): (readonly [title: string, list: HTMLElement])[] {
     const stocks = lots.flatMap((x) => x.stocks);
     const list = [...new Set(stocks.flatMap((s) => s.cuts.map((c) => c.row)))].filter((row) => rows[row]!.miters?.fixed).sort((a, b) => a - b);
-    const met = new Set(stocks.flatMap(({ order = [] }) => order.flatMap(({ row }, i) => (i && order[i - 1]!.row === row && inLine(rows[row]!.miters!) ? [row] : []))));
+    const met = new Set(stocks.flatMap(({ order = [] }) => order.flatMap(({ row }, i) => (i && order[i - 1]!.row === row && rows[row]!.miters && inLine(rows[row]!.miters) ? [row] : []))));
     return ([['맞대지 않고 가장 긴 데의 길이로 센 각재', list.filter((row) => !met.has(row))], ['뒤집지 않고 같은 부재끼리만 맞댄 각재', list.filter((row) => met.has(row))]] as const).flatMap(([title0, l]) =>
       l.length ? [[title0, h('ul', { class: 'nest-left bar-fixed', 'data-i18n-skip': '' }, ...l.map((row) => h('li', {}, ...mixNodes(joinMixed([[put(mix`${noOf(rows, row)}. ${title(rows[row]!)}`)], [FIXED[rows[row]!.miters!.fixed!]]])))))] as const] : [],
     );
   }
-  private stockName({ lot, stock: x, from, to }: ReturnType<typeof numbered>[number]): Mixed {
+  private stockName({ lot, stock: x, nos }: Numbered): Mixed {
     const s = seen(lot, x);
     const unit = plainUnit(this.d.units).name;
     const name = this.lots && this.names(this.lots).get(x);
     return joinMixed([
-      [x.scrap === undefined || name ? `${range(from, to)}번 원재` : `${range(from, to)}번 원재(남은 토막)`],
+      [x.scrap === undefined || name ? `${range(nos)}번 원재` : `${range(nos)}번 원재(남은 토막)`],
+      ...(this.lots && nos.some((no) => this.locksNow().has(no)) ? [['굳음']] : []),
       ...(name ? [[F(name)]] : []),
       this.what(lot),
       ...((x.scrap ?? x.long) === undefined ? [] : [[`길이 ${this.len(wholeOf(x, 0))} ${unit}`]]),
       ...(partly(x) ? [[partSaid(x, (mm) => this.len(mm), unit)]] : []),
       ...(x.times > 1 ? [[`${fmtCount(x.times)}개를 똑같이`]] : []),
+      ...(x.laid && this.lots && Math.abs(x.laid.kerf - this.lots.kerf) > 1e-3 ? [[`톱날 폭 ${this.len(x.laid.kerf)} ${unit}`]] : []),
       ...(s && lot.size[0] - lot.size[1] > 0.1 ? [[`배치도의 위아래는 단면의 ${this.len(s.high)} ${unit} 쪽`]] : []),
     ]);
   }
@@ -765,16 +1079,9 @@ export class BarView {
     const view = longs.reduce((m, v) => Math.max(m, v), lots.some((l) => l.buy) || !lots.some((l) => l.count) ? 0 : stock);
     const [long, by] = [wholeOf(x, stock), fromOf(x)];
     const no = (row: number): number => noOf(rows, row);
-    const [pieces, flat]: [Parameters<typeof sheetSvg>[0]['pieces'], BarCut[]] = [[], []];
-    let at = by;
-    for (const { row, n } of cuts ? [] : x.cuts)
-      for (let k = 0; k < n; k++) {
-        const dx = rows[row]!.size[0];
-        pieces.push({ row, x: at, y: 0, dx, dy: long / 16, turned: false });
-        flat.push({ row, from: at, to: at + dx, ends: [[], []] });
-        at += dx + kerf;
-      }
-    return !cuts && view === long && x.scrap === undefined ? sheetSvg({ pieces, cuts: [], area: 0, rest: [] }, long, long / 16, [], null, undefined, no) : barSvg(cuts?.map((c) => (by ? { ...c, from: by + c.from, to: by + c.to } : c)) ?? flat, long, view, x.scrap !== undefined, no, x.at ? [by, x.scrap!] : null);
+    const flat = placesOf(x, rows, kerf);
+    if (!cuts && view === long && x.scrap === undefined && !x.laid) return sheetSvg({ pieces: flat.map((c) => ({ row: c.row, x: c.from, y: 0, dx: c.to - c.from, dy: long / 16, turned: false })), cuts: [], area: 0, rest: [] }, long, long / 16, [], null, undefined, no);
+    return barSvg(cuts?.map((c) => (by ? { ...c, from: by + c.from, to: by + c.to } : c)) ?? flat, long, view, x.scrap !== undefined, no, x.at ? [by, x.scrap!] : null, x.laid, (mm) => this.len(mm));
   }
   private steps({ rows }: NonNullable<BarView['lots']>, lot: BarLot, { cuts, high }: NonNullable<ReturnType<typeof seen>>, by: number): HTMLElement {
     const [side, unit] = [sidesOf(lot, high), plainUnit(this.d.units).name];

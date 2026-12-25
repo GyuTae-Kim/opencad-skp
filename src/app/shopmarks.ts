@@ -7,8 +7,10 @@
  * - 이 파일에서는 자리(노드)로 알아본다. 다른 파일로는 번호로 잇는다: 그대로인 부품만 같은 번호다(partnos.ts). 같은 번호의 부품이 여럿이면 GUID의 길이 같은 것, 같은 가구의 것, 남은 것의 차례로 준다.
  *   같은 번호의 부품은 서로 바꿔도 같지만 조립한 것은 그 가구에 붙어 있으므로, 다른 가구의 것에 줄 때는 조립함을 풀고 그렇다고 말한다
  * - 이을 부품이 없는 표시는 푼 것으로 적어 둔다(번호, 크기, 개수). 이미 자른 판이 남는다는 뜻이라, 사람이 보았다고 할 때까지 보인다
+ * - 602차: 자르기 시작한 원판의 배치도 표시와 함께 둔다(laid.ts). 고친 파일로는 표시를 먼저 잇고, 그 답(Carried)으로 배치의 자리를 잇는다
  * - 일의 양: 표시한 수와 그 번호의 부품 수에 비례한다
  */
+import type { Laid } from './laid';
 
 /** 1 잘랐음, 2 가공함, 3 조립함 */
 export type Stage = 1 | 2 | 3;
@@ -53,6 +55,8 @@ export interface KeptDone {
   from?: true;
   /** 표시할 때 본 원판 배치의 지문 */
   plan?: string;
+  /** 602차: 자르기 시작한 원판과 원재의 배치 */
+  laid?: Laid;
 }
 /** 지금 목록 */
 export interface Pieces {
@@ -112,8 +116,16 @@ export function cutCounts({ list, lost = [] }: KeptDone): Map<number, number> {
   return out;
 }
 
+/** 이은 것. to: 앞의 표시마다 지금의 부품(keyOf), hid: 숨겨서 목록에 없는 부품의 것 */
+export interface Carried {
+  marks: Marks;
+  lost: LostMark[];
+  to: ReadonlyMap<DonePiece, string>;
+  hid: ReadonlySet<DonePiece>;
+}
 /** 앞 판의 표시를 지금 목록에. from: 지금 줄마다 앞 판의 번호(그대로인 부품이 없으면 0), sizes: 앞 판의 번호마다의 크기, unseen: 그것이 지금 파일에 있지만 숨겨서 목록에 없는가 */
-export function carryMarks(was: KeptDone, from: readonly number[], sizes: ReadonlyMap<number, readonly number[]>, now: Pieces, unseen: (x: PieceId) => boolean): { marks: Marks; lost: LostMark[] } {
+export function carryMarks(was: KeptDone, from: readonly number[], sizes: ReadonlyMap<number, readonly number[]>, now: Pieces, unseen: (x: PieceId) => boolean): Carried {
+  const [to, hid] = [new Map<DonePiece, string>(), new Set<DonePiece>()];
   const marks: Marks = { of: new Map(), rest: [] };
   const lost: LostMark[] = [];
   const rowOf = new Map(from.flatMap((no, row) => (no ? [[no, row] as const] : [])));
@@ -145,7 +157,7 @@ export function carryMarks(was: KeptDone, from: readonly number[], sizes: Readon
     const row = rowOf.get(no);
     let left = [...all].sort((a, b) => b.mask - a.mask);
     if (row === undefined) {
-      for (const x of left) if (unseen(x)) marks.rest.push({ ...x, at: '', unit: Math.max(0, x.unit) });
+      for (const x of left) if (unseen(x)) (hid.add(x), marks.rest.push({ ...x, at: '', unit: Math.max(0, x.unit) }));
       lose(no, 'gone', left.filter((x) => !unseen(x)));
       continue;
     }
@@ -166,6 +178,7 @@ export function carryMarks(was: KeptDone, from: readonly number[], sizes: Readon
         if (k === undefined) return true;
         free.delete(k);
         marks.of.set(keyOf(row, k), mask(x));
+        to.set(x, keyOf(row, k));
         return false;
       });
     };
@@ -173,6 +186,7 @@ export function carryMarks(was: KeptDone, from: readonly number[], sizes: Readon
     left = left.filter((x) => {
       if (!unseen(x)) return true;
       marks.rest.push({ ...x, no: next, at: '', unit: Math.max(0, x.unit) });
+      hid.add(x);
       return false;
     });
     left = give((x) => (x.unit < 0 ? '' : `${x.unit}`), (k) => `${now.unit(row, k)}`);
@@ -183,7 +197,7 @@ export function carryMarks(was: KeptDone, from: readonly number[], sizes: Readon
     lose(no, 'apart', moved.filter((x) => !stay.has(x) && did(x.mask, 3)));
     lose(no, 'fewer', left);
   }
-  return { marks, lost: lost.sort((a, b) => a.no - b.no) };
+  return { marks, lost: lost.sort((a, b) => a.no - b.no), to, hid };
 }
 
 /** 남은 수. of: 부품들, work: 가공할 것이 있는 줄인가 */

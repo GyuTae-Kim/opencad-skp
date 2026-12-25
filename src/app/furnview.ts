@@ -7,6 +7,7 @@
  * - 줄을 누르면 3D 보기에서 그 묶음을 강조한다
  * - 593차: 고친 번호와 나눈 안, 정한 앞을 파일마다 이 브라우저에 기억하고 되살린다(keep.ts · keepview.ts). 파일이 달라졌으면 맞는 묶음만이다. 앞은 부품들이 놓인 꼴까지 같거나(594차) GUID로 이어지고 놓인 방향이 그대로일 때만: 돌려 놓은 가구에 전의 쪽을 되살리면 뒤를 그린다
  * - 601차: 작업장에서 부품마다 한 표시도 여기서 기억하고 고친 파일로 잇는다(shopmarks.ts · 화면은 shopview.ts). 표시하면 그 번호가 작업장에서 쓰는 번호이므로 뽑은 것처럼 기억한다. 「지우고 처음대로」는 표시와 그 번호를 남긴다
+ * - 602차: 자르기 시작한 원판과 원재의 배치도 표시와 함께 기억하고 잇는다(laid.ts). 배치를 보이고 다시 앉히는 nestview.ts · barview.ts가 여기서 받아 가고(desk) 적는다(lay)
  * - 594차: 뽑은 이름표와 도면의 부품 번호도 여기서 기억하고 이어 간다(partnos.ts). 번호는 가구를 나누기 전에 정해 목록에 적는다
  * - 593차: 이름표(labelview.ts)와 원판 배치(nestview.ts)가 부품 하나하나의 가구를 여기서 묻는다(owner)
  * - 596차: 그 셈을 조금씩 나눠 한다(compare). 재료로 켜 버린 남은 부품도 여기서 기억한다(spend)
@@ -22,6 +23,7 @@ import { fmtCount } from './format';
 import { chunksOf, type Chunk, frontOf, inside, kindsOf, numbersOf, type Side, Shapes } from './furniture';
 import { mixNodes, mixText, uiText } from './i18n';
 import { type Found, Keep, type Kept, type KeptTurn, type Look, type Mark, pairs, stood, told } from './keep';
+import { carryLaid, cutKeys, type Laid, mergeLaid, renewed, tidy } from './laid';
 import { carryMarks, cutCounts, type KeptDone, keyOf, type PieceId, type Pieces, readMarks, writeMarks } from './shopmarks';
 import { drawKept, type Missed } from './keepview';
 import { moreBtn } from './more';
@@ -523,6 +525,13 @@ export class FurnView {
   }
   /** 지금 목록의 부품 하나하나 */
   pieces(): Pieces {
+    const { list, chunks, no: of, parts, aparts } = this;
+    const now = [list, chunks, of, parts, aparts];
+    if (!this.pieces_ || this.pieces_.from.some((x, i) => x !== now[i])) this.pieces_ = { from: now, of: this.pieced() };
+    return this.pieces_.of;
+  }
+  private pieces_: { from: readonly unknown[]; of: Pieces } | null = null;
+  private pieced(): Pieces {
     const { rows } = this.list!;
     const id = (row: number, nth: number): PieceId => {
       const { nodes, bits = [] } = rows[row]!;
@@ -543,7 +552,7 @@ export class FurnView {
   /** 번호와 가구 번호를 지금 것으로 */
   private renew(done: KeptDone): KeptDone {
     const now = this.pieces();
-    return { ...done, list: writeMarks(readMarks(done, now), now) };
+    return { ...done, list: writeMarks(readMarks(done, now), now), ...(done.laid ? { laid: renewed(done.laid, now) } : {}) };
   }
   /** 표시한 부품이 이 파일에 있지만 숨겨서 목록에 없는가. 그 자리나 그 안에 목록의 부품이 있으면 숨긴 것이 아니라 고친 것이다(한 그룹에 함께 그린 판들을 저마다 묶은 것 등). 일의 양은 노드의 수와 깊이의 곱이다 */
   private *hidden(): Generator<void, (x: PieceId) => boolean> {
@@ -566,11 +575,19 @@ export class FurnView {
     const units = new Map<number, number>();
     if (rec.no) for (const [i, j] of pairs(rec.marks, this.chunks.map((c) => this.known(c)), this.kin(rec)).entries()) if (j >= 0 && rec.no[i] && !units.has(rec.no[i]!)) units.set(rec.no[i]!, this.no[j]!);
     yield;
-    const was: KeptDone = rec.no ? { ...rec.done!, list: rec.done!.list.map((x) => (x.unit ? { ...x, unit: units.get(x.unit) ?? -1 } : x)) } : rec.done!;
-    const { marks, lost } = carryMarks(was, this.list!.rows.map((_, i) => got?.from[i]?.no ?? 0), new Map(rec.parts!.list.map((x) => [x.no, x.print.still.slice(0, 3)])), now, hidden);
+    const own = <T extends { unit: number }>(x: T): T => (rec.no && x.unit ? { ...x, unit: units.get(x.unit) ?? -1 } : x);
+    const was: KeptDone = { ...rec.done!, list: rec.done!.list.map(own) };
+    const from = this.list!.rows.map((_, i) => got?.from[i]?.no ?? 0);
+    const carried = carryMarks(was, from, new Map(rec.parts!.list.map((x) => [x.no, x.print.still.slice(0, 3)])), now, hidden);
+    const { marks, lost } = carried;
+    yield;
+    // 602차: 자르기 시작한 배치
+    const { laid } = rec.done!;
+    const units_ = (l: Laid['sheets']): Laid['sheets'] => l.map((x) => ({ ...x, spots: x.spots.map(own) }));
+    const next = laid && carryLaid({ ...laid, sheets: units_(laid.sheets), ...(laid.bars ? { bars: units_(laid.bars) } : {}) }, was, carried, from, now, hidden);
     // 새로 푼 것이 없으면 이미 본 것이다
     const told = was.seen && lost.every((x) => x.why !== 'apart' && was.lost?.some((y) => y.no === x.no && y.why === x.why && x.n.every((c, i) => c === y.n[i])));
-    return { list: writeMarks(marks, now), ...(lost.length ? { lost } : {}), ...(told ? { seen: true as const } : {}), from: true };
+    return tidy({ list: writeMarks(marks, now), ...(lost.length ? { lost } : {}), ...(told ? { seen: true as const } : {}), from: true, ...(next ? { laid: next } : {}) });
   }
   /** 지금의 표시. 같은 파일을 연 다른 창이 그사이 적은 것이 있으면 그것 */
   marked(): KeptDone | null {
@@ -578,10 +595,18 @@ export class FurnView {
   }
   /** 표시를 적는다. 처음이면 부품 번호와 가구 번호까지: 작업장에서 부르는 번호이고, 조립한 부품이 어느 가구의 것인지를 가구 번호로 잇는다 */
   tick(done: KeptDone): void {
-    this.done = done;
+    this.done = tidy(done);
     this.pinned = true;
     if (this.held === this.list) this.save();
     else this.pinParts();
+  }
+  /** 602차: 배치가 쓸 지금의 부품과 표시. 가구를 아직 나누지 않았으면(부품을 알아볼 수 없다) null */
+  desk(): { pieces: Pieces; done: KeptDone } | null {
+    return this.list && this.home ? { pieces: this.pieces(), done: this.marked() ?? { list: [] } } : null;
+  }
+  /** 602차: 자르기 시작한 배치를 적는다 */
+  lay(laid: Laid): void {
+    this.tick({ ...(this.marked() ?? { list: [] }), laid });
   }
   /** 이 브라우저에 두지 못했다 */
   get lost(): boolean {
@@ -592,7 +617,7 @@ export class FurnView {
     return this.done && (this.keep?.workFile() ?? null);
   }
   /** 다른 기기에서 저장한 표시를 읽는다. 이 기기에 번호도 표시도 없으면 번호와 가구까지 그대로 쓰고, 있으면 표시만 더한다(더 나아간 쪽으로). none: 이 모형의 부품과 맞는 것이 없다 */
-  async takeWork(text: string): Promise<{ read: number; whole: boolean; other: boolean } | 'bad' | 'new' | 'none'> {
+  async takeWork(text: string): Promise<{ read: number; whole: boolean; other: boolean; /** 602차: 두 기기의 배치가 달라 저쪽의 굳은 장을 다 쓰지 못했다 */ apart?: boolean } | 'bad' | 'new' | 'none'> {
     const got = this.keep?.readWork(text);
     if (!got || got === 'new') return got ?? 'bad';
     if (!(await this.ready()) || !this.prints) return 'none';
@@ -614,7 +639,7 @@ export class FurnView {
     const now = this.pieces();
     const had = this.marked() ?? { list: [] };
     const all = readMarks(had, now);
-    const from = mine ? { list: rec.done!.list, lost: rec.done!.lost } : await pace(this.inherit(rec), () => turn === this.turn);
+    const from: KeptDone | undefined = mine ? rec.done! : await pace(this.inherit(rec), () => turn === this.turn);
     if (!from) return 'none';
     const add = readMarks(from, now);
     for (const [key, mask] of add.of) all.of.set(key, (all.of.get(key) ?? 0) | mask);
@@ -622,9 +647,11 @@ export class FurnView {
     for (const x of add.rest) if (!seen.has(x.at || x.path)) all.rest.push(x);
     const lost = [...(had.lost ?? []), ...(from.lost ?? []).filter((x) => !had.lost?.some((y) => y.no === x.no && y.why === x.why))];
     const nos = new Map(now.rows.flatMap(({ no, count }, row) => Array.from({ length: count }, (_, k) => [now.id(row, k).at, no] as const)));
-    this.tick({ ...had, list: writeMarks(all, now), ...(lost.length ? { lost } : {}), ...(from.lost?.length ? { seen: undefined } : {}) });
+    const marks = writeMarks(all, now);
+    const both = mergeLaid(had.laid, from.laid, cutKeys({ list: marks }));
+    this.tick({ ...had, list: marks, ...(lost.length ? { lost } : {}), ...(from.lost?.length ? { seen: undefined } : {}), ...(both.laid ? { laid: both.laid } : {}) });
     this.tellShop();
-    return { read, whole: false, other: mine && rec.done!.list.some((x) => x.at && nos.has(x.at) && nos.get(x.at) !== x.no) };
+    return { read, whole: false, ...(both.other ? { apart: true } : {}), other: mine && rec.done!.list.some((x) => x.at && nos.has(x.at) && nos.get(x.at) !== x.no) };
   }
   /** GUID가 이어지는 파일의 것인가 */
   private kin(rec: Kept): boolean {
@@ -754,7 +781,7 @@ export class FurnView {
     const had = this.kept;
     this.keep!.drop();
     // 601차: 자르는 중에 지워지면 안 된다
-    const done = this.done?.list.length || this.done?.lost ? this.done : null;
+    const done = this.done?.list.length || this.done?.lost || this.done?.laid ? this.done : null;
     if (had && done) this.keep!.put({ marks: had.marks, parts: had.parts, done });
     this.missed = null;
     // 597차: 빼던 것이 달라지면 목록째 처음대로

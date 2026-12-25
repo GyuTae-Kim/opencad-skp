@@ -224,6 +224,8 @@ export class RecutView {
     this.cut = cut;
     this.fresh();
   }
+  /** 602차: 이 목록을 연 때 자른 것이었다. 그 뒤에 표시를 풀었으면 다시 자를 것이다(고른 것에는 없다) */
+  readonly had = (row: number, nth: number): boolean => this.cut(row, nth);
   /** 고르는 칸과 단추. mine: 이미 뽑은 번호의 것 */
   private choices(mine: FromNumbers | null): HTMLElement[] {
     const sums = recutSums(this.now.items);

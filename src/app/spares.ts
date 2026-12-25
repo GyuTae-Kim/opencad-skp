@@ -8,6 +8,7 @@
  *   뽑은 적이 없는 번호는 다음에 열었을 때 같은 부품인지 알 수 없어 이 창에서만 뺀다
  * - 가장자리 여유는 빼지 않는다: 이미 곧게 자른 변이다. 엣지로 고른 재질이 붙은 변에서는 테이프의 두께만큼만 뺀다(두께를 넣지 않았으면 크기는 모두 모형 그대로다). 테이프를 톱으로 켜 내는 몫까지 빼면,
  *   폭만 줄어든 문을 양 끝의 엣지를 그대로 둔 채 한 번 켜서 쓸 수 없다
+ * - 602차: 굳은 장(laid.ts)으로 켠 남은 부품은 「이 배치로 켰습니다」를 누르지 않았어도 이미 켠 것이라 고를 수 있는 장수에서 뺀다(hold)
  * - 598차: 각재도 같은 길로 고른다(각재 자르기 — barview.ts). 단면과 재질이 같은 묶음에 쓰고, 구멍도 홈도 비스듬한 끝도 없는 가장 긴 데(barClearOf)에서만 자른다. 판과 각재는 저마다의 Spares가 맡고, 켰다고 기억하는 것은 하나다
  */
 import type { NestPlan, NestScrap, NestSheet } from '../convert/nest';
@@ -43,7 +44,7 @@ export interface SpareUse<P, S> {
   sheets(plan: P): readonly S[];
   part(sheet: S): string | undefined;
 }
-const BOARDS: SpareUse<NestPlan, NestSheet> = { bar: false, sheets: (plan) => plan.groups.flatMap((g) => g.sheets), part: (x) => x.scrap?.part };
+const BOARDS: SpareUse<NestPlan, NestSheet> = { bar: false, sheets: (plan) => plan.groups.flatMap((g) => g.sheets), part: (x) => (x.laid ? undefined : x.scrap?.part) };
 /** 남는 부품 하나를 토막으로 본 것 */
 interface Line {
   key: string;
@@ -74,6 +75,8 @@ export class Spares<P extends object = NestPlan, S extends object = NestSheet> {
   private sign = '';
   /** 596차: 배치마다, 그 앞에 이미 쓴 장수(같은 번호의 몇째 것을 켜는지) */
   private readonly before = new WeakMap<P, ReadonlyMap<string, number>>();
+  /** 602차: 굳은 장으로 켠 장수(남는 부품의 열쇠마다) */
+  private held: ReadonlyMap<string, number> = new Map();
   constructor(private readonly burnt: () => Burnt = () => null, private readonly use = BOARDS as unknown as SpareUse<P, S>) {}
 
   /** 남는 부품이 바뀌었으면 다시 가른다. faces: 줄의 넓은 면의 재질, tape: 재질의 지문 → 테이프의 두께 */
@@ -100,9 +103,12 @@ export class Spares<P extends object = NestPlan, S extends object = NestSheet> {
   clear(): void {
     this.picked.clear();
   }
+  hold(held: ReadonlyMap<string, number>): void {
+    this.held = held;
+  }
   /** 이미 쓴 장수: 이 창에서 옮겨 적은 것과, 켰다고 기억한 것 */
   private gone(x: Line): number {
-    return Math.min(x.spare.n, (this.picked.get(x.key)?.spent ?? 0) + (this.burnt()?.spent?.(x.spare) ?? 0));
+    return Math.min(x.spare.n, (this.picked.get(x.key)?.spent ?? 0) + (this.burnt()?.spent?.(x.spare) ?? 0) + (this.held.get(x.key) ?? 0));
   }
   private has(x: Line): number {
     return x.spare.n - this.gone(x);
@@ -128,18 +134,23 @@ export class Spares<P extends object = NestPlan, S extends object = NestSheet> {
   began(plan: P): void {
     this.before.set(plan, new Map(this.lines.map((x) => [x.key, this.gone(x)])));
   }
-  /** 배치의 장마다(차례는 plan의 장) 어느 남는 부품인가. 남는 부품이 아니면 없다 */
+  /** 배치의 장마다의 이름 */
   names(plan: P): Map<S, string> {
+    return new Map([...this.whose(plan)].map(([sheet, { no, unit }]) => [sheet, spareName({ no, units: unit === undefined ? undefined : [unit] }, 0)]));
+  }
+  /** 배치의 장마다(차례는 plan의 장) 어느 남는 부품인가: 번호와 그것이 든 가구. 남는 부품이 아니면 없다 */
+  whose(plan: P): Map<S, { no: number; unit?: number }> {
     const by = new Map(this.lines.map((x) => [x.key, x.spare]));
     const seen = new Map<string, number>();
-    const out = new Map<S, string>();
+    const out = new Map<S, { no: number; unit?: number }>();
     for (const sheet of this.use.sheets(plan)) {
       const part = this.use.part(sheet);
       const spare = part === undefined ? undefined : by.get(part);
       if (!spare) continue;
       const nth = seen.get(part!) ?? this.before.get(plan)?.get(part!) ?? 0;
       seen.set(part!, nth + 1);
-      out.set(sheet, spareName(spare, nth));
+      const unit = spare.units?.[nth];
+      out.set(sheet, { no: spare.no, ...(unit === undefined ? {} : { unit }) });
     }
     return out;
   }

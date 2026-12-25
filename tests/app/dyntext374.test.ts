@@ -659,7 +659,10 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/nestview.ts this.restSaid other:call:hint#0', '남는 토막의 안내 — 탭은 번역층이, 인쇄할 쪽은 inked(uiText)가 글 마디째 옮김(apart589 네 언어)'],
   // 595차: 남은 부품을 쓴 배치의 안내(〃)와, 켤 남은 부품의 이름
   ['src/app/nestview.ts this.savedSaid other:call:hint#0', '남은 부품을 써서 줄어든 원판의 수 — 탭은 번역층이, 인쇄할 쪽은 inked(uiText)가 글 마디째 옮김(redo595 네 언어)'],
-  ['src/app/spares.ts spareName other:call:out.set#1', '켤 남은 부품의 이름 — spareName이 uiText로 옮긴 글을 파일 글 조각(F)이나 CSV · DXF · 이름표의 글로(redo595 네 언어)'],
+  // 602차: 굳은 장은 번호와 가구만 적어 두고 그때그때 같은 함수로 적는다
+  ['src/app/spares.ts spareName ret:return:names', '켤 남은 부품의 이름 — spareName이 uiText로 옮긴 글을 파일 글 조각(F)이나 CSV · DXF · 이름표의 글로(redo595 네 언어)'],
+  ['src/app/nestview.ts spareName ret:return:of', '굳은 원판을 켠 남은 부품의 이름(〃 — laid602)'],
+  ['src/app/barview.ts spareName ret:return:of', '굳은 원재를 켠 남은 부품의 이름(〃)'],
   // 601차: 작업장 화면의 부품 이름(names의 「{0} 외 {1}개」)
   ['src/app/shopview.ts this.title other:call:joinMixed#0', '작업장 화면의 부품의 이름 — mixNodes로만(shopview601)'],
   // 596차: 철물의 이름(그룹이면 names의 「{0} 외 {1}개」)

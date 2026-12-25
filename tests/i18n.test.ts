@@ -270,10 +270,11 @@ describe('language URLs and UI presentation', () => {
     // (210차: 잠글 방향 줄 버튼의 할 일 원문 넷 「…잠그기」 — 锁定 — 이 더해져 30개)
     // (219차: 가상 커서를 켠 동안 방향 잠금 X·Y·Z·L — 키 안내·바로 가기 커서 옮기기 줄을 새 원문으로 바꾸고(−2·+2), 바로 가기 줄 둘·푼 알림 글 둘(방향 잠금 锁定·각도기 평면 고정 固定)을 더해 34개)
     // (220차: 가상 커서를 켠 동안의 잠금 안내 「Shift·X·Y·Z·L로 방향 잠금」·잠글 방향이 없을 때 알림 「잠글 방향이 없습니다」 — 둘 다 방향 잠금 锁定 — 을 더해 36개)
-    const fix = /고정/;
+    // (602차: 자르기 시작한 원판과 원재를 그대로 붙잡아 두는 「굳은 · 굳히기 · 굳힌 · 굳음」 — 固定 — 을 더해 57개)
+    const fix = /고정|굳[은히힌음지]/;
     const lock = /잠[금그글김]/;
     const keys = Object.keys(zh).filter((k) => fix.test(k) || lock.test(k));
-    expect(keys.length).toBe(36);
+    expect(keys.length).toBe(57);
     for (const k of keys) {
       expect(/固定/.test(zh[k]), `固定: ${k}`).toBe(fix.test(k));
       expect(/锁定/.test(zh[k]), `锁定: ${k}`).toBe(lock.test(k));

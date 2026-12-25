@@ -346,8 +346,9 @@ export class PlatesView {
       adopt: { value: (v: PlateVersus) => this.adopt(v) },
     }) as PlatesHost & { out(): void; older(v: PlateVersus): Promise<void>; adopt(v: PlateVersus): void; less(): { out: number[]; picks: GoodsPicks } | null };
     const [owners, wait] = [(): FurnView | null => this.furn, (): Promise<unknown> | null => this.soon];
-    this.nest = new NestView({ show: () => host.show(), track: (f) => own.track(f), owners, wait: () => (anyKept() && !this.furn?.blank ? this.soon : null), turned: () => void Promise.resolve(this.soon).then(() => this.furn?.remember(() => ({ turns: this.nest.keptTurns() }))) }, d, this.edges, this.recut);
-    this.bars = new BarView(Object.create(own, { owners: { value: owners } }) as typeof own & { owners: typeof owners }, d, this.recut);
+    const kept = (): Promise<unknown> | null => (anyKept() && !this.furn?.blank ? this.soon : null);
+    this.nest = new NestView({ show: () => host.show(), track: (f) => own.track(f), owners, wait: kept, turned: () => void Promise.resolve(this.soon).then(() => this.furn?.remember(() => ({ turns: this.nest.keptTurns() }))) }, d, this.edges, this.recut);
+    this.bars = new BarView(Object.create(own, { owners: { value: owners }, wait: { value: kept } }) as typeof own & { owners: typeof owners; wait: typeof kept }, d, this.recut);
     this.works = new WorksView({ track: (f) => own.track(f), light: (x) => this.goWork(x) }, d, this.edges, this.recut);
     this.joins = new JoinsView(own, d, () => this.edges.chosen, (l) => this.edges.seen(l));
     this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut, owners, wait, out, () => {
@@ -519,6 +520,11 @@ export class PlatesView {
     this.cost?.set(list);
     this.orders?.set(list, shapes);
     this.shop?.set(list);
+    this.restore();
+  }
+  /** 602차: 자르기 시작한 배치를 되살린다. 번호를 정하는 것과 표시를 읽는 것 가운데 나중에 끝난 쪽에서 된다 */
+  private restore(): void {
+    if (this.list && this.published === this.list) [this.nest, this.bars].forEach((x) => x.restore());
   }
   /** 594차: 줄마다의 번호를 적는다(null이면 목록의 차례) */
   private number(nos: readonly number[] | null): void {
@@ -815,6 +821,8 @@ export class PlatesView {
         wood: () => !!this.file?.goods && !this.picks.bare,
         shop: (cut) => {
           this.recut.begun(cut);
+          // 602차: 자르기 시작한 배치는 셈 없이 바로 보인다. 고친 파일이라 맞지 않으면 「배치하기」를 누를 때까지 둔다
+          this.restore();
           if (this.shop) this.shop.regroup();
           else void this.getShop(() => host.show()).then((x) => x && host.show());
         },
@@ -971,7 +979,7 @@ export class PlatesView {
     host.loaded('작업장');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.shop) {
-      this.shop = new m.ShopView({ show: () => host.show(), refresh: () => host.refresh(), light: (row) => this.go(row), reveal: () => host.reveal?.(), stage: () => host.stage?.() ?? null, modal: (back) => host.modal?.(back), toNest: () => this.toNest() }, d, furn, this.nest, this.draws, this.edges);
+      this.shop = new m.ShopView({ show: () => host.show(), refresh: () => host.refresh(), light: (row) => this.go(row), reveal: () => host.reveal?.(), stage: () => host.stage?.() ?? null, modal: (back) => host.modal?.(back), toNest: (kind) => (kind === 'bar' ? this.toBars() : this.toNest()) }, d, furn, this.nest, this.draws, this.edges, this.bars);
       this.shop.set(this.list);
     }
     return this.shop;
@@ -1335,6 +1343,11 @@ export class PlatesView {
     this.body?.querySelector<HTMLElement>('.label-form .nest-input')?.focus();
   }
 
+  /** 602차: 작업장에서 「각재 자르기」의 칸으로 */
+  private toBars(): void {
+    this.barring = false;
+    this.toggleBars();
+  }
   /** 579차: 각재 자르기 묶음을 펴고 접는다 */
   private toggleBars(): void {
     this.barring = !this.barring;
