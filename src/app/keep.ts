@@ -11,6 +11,7 @@
  * - 596차: 철물 목록에서 빼거나 넣은 종류도 둔다. 정의의 이름과 크기, 재질로 알아보므로 고친 파일에서도 그대로다
  * - 597차: 어느 층에서 셀지 고른 묶음과, 철물의 조각을 부품 목록에 둘지도 둔다. 묶음의 판의 수(Mark.n)는 뺀 철물까지 센 것이다: 빼고 넣는 것으로 묶음을 알아보지 못하게 되지 않는다
  * - 598차: 재료비 셈에서 이 파일에 넣은 값과, 이 파일에만 드는 비용(배송 · 인건비)도 둔다(costview.ts)
+ * - 601차: 작업장에서 부품마다 한 표시(잘랐음 · 가공함 · 조립함)도 둔다(shopmarks.ts). 다른 기기로 옮기는 파일은 표시와 부품 번호, 가구 번호만 담는다(workFile)
  * - 594차: 뽑은 이름표와 도면의 부품 번호도 둔다(partnos.ts). 앞은 돌리지 않았으면 고친 가구에도 남긴다(stood)
  * - 저장이 막혔거나 지문을 구하지 못하면 이 창에서만 남고, 그렇다고 알린다. 이 앱보다 새 판(v > 1)이 적은 것은 읽지도 쓰지도 않는다. 모르는 칸은 다시 쓸 때 그대로 둔다
  */
@@ -21,6 +22,7 @@ import { KEEP_KEY, session } from './keepkey';
 import { isPrice } from './money';
 import { lotMark } from './neststore';
 import { type KeptParts, packParts, readParts } from './partnos';
+import { type KeptDone, packDone, readDone } from './shopmarks';
 import { Grid } from '../grid';
 import type { Side } from './furniture';
 import type { GoodsPicks } from './protocol';
@@ -80,6 +82,8 @@ export interface Kept {
   aside?: KeptAside;
   /** 598차: 재료비 셈에서 이 파일에 넣은 값과, 이 파일에만 드는 비용. 다른 파일에도 쓰는 값은 여기가 아니라 coststore.ts에 있다 */
   costs?: KeptCosts;
+  /** 601차: 작업장에서 부품마다 한 표시. 모두 지웠으면 빈 것이다: 적어 두지 않으면 다음에 열 때 앞 판의 표시를 다시 이어받는다 */
+  done?: KeptDone;
 }
 /** own: 값의 열쇠와 값, more: 사람이 적은 이름과 값(읽지 못한 값은 빈 글) */
 export interface KeptCosts {
@@ -146,6 +150,8 @@ function readKept(v: unknown): Kept | null {
   const c = obj(e.c);
   const [own, more] = [list(c?.p).flatMap((x): KeptCosts['own'] => { const [key, price] = list(x); return isCostKey(key) && isPrice(price) ? [[key, price]] : []; }), list(c?.x).flatMap((x): KeptCosts['more'] => { const [name, price] = list(x); return typeof name === 'string' && name.length <= 200 && (price === '' || isPrice(price, true)) ? [[name, price]] : []; })];
   if (own.length || more.length) out.costs = { own, more };
+  const done = readDone(e.d);
+  if (done) out.done = done;
   if (p) out.pack = { off: list(p.x).filter((x): x is string => typeof x === 'string' && x.length < 40), ...(p.w === true ? { worked: true } : {}), ...(p.f === true ? { finish: true } : {}), ...(p.a === true ? { whole: true } : {}), ...(p.c === true ? { cost: true } : {}) };
   return out;
 }
@@ -158,11 +164,12 @@ const packKept = (k: Kept): Obj => ({
   ...(k.pack ? { p: { x: k.pack.off, ...(k.pack.worked ? { w: true } : {}), ...(k.pack.finish ? { f: true } : {}), ...(k.pack.whole ? { a: true } : {}), ...(k.pack.cost ? { c: true } : {}) } } : {}),
   ...(k.costs ? { c: { p: k.costs.own, x: k.costs.more } } : {}),
   ...(k.parts ? { q: packParts(k.parts) } : {}),
+  ...(k.done ? { d: packDone(k.done) } : {}),
   ...(k.goods?.length ? { h: k.goods } : {}),
   ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
 });
 /** 적어 둘 것이 있는가 */
-export const some = (k: Kept): boolean => told(k) || !!k.aside;
+export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done;
 /** 처음 값과 다른 것이 있는가 */
 export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs);
 
@@ -327,6 +334,35 @@ export class Keep {
     const files = obj(this.stored()?.files) ?? {};
     return isGuideKey(key) ? ((session.get(key) ?? (Object.hasOwn(files, key) ? readKept(files[key]) : null))?.parts ?? null) : null;
   }
+  /** 601차: 작업장에서 한 표시. 이 파일의 것(own), 없으면 앞 판들 가운데 새로 쓴 것. 번호를 잇지 못하는 것은 쓰지 않는다 */
+  work(marks: () => readonly Mark[], has: (own: string) => boolean): { own: boolean; rec: Kept } | null {
+    const files = obj(this.stored()?.files) ?? {};
+    const mine = this.mine(files)?.rec;
+    if (mine?.done) return { own: true, rec: mine };
+    // 같은 때에 적은 것이면 나중에 적은 것(적을 때마다 끝에 놓인다)
+    const [was] = this.others(files, marks, has).filter(({ rec }) => rec.done?.list.length && rec.parts).reverse().sort((a, b) => b.at - a.at);
+    return was ? { own: false, rec: was.rec } : null;
+  }
+  /** 601차: 다른 기기로 옮길 파일의 글. 이름은 담지 않는다 */
+  workFile(): string | null {
+    const { marks, no, open, sides, parts, done } = this.mine(obj(this.stored()?.files) ?? {})?.rec ?? { marks: [] };
+    if (!done) return null;
+    const rec: Kept = { marks, done, ...(no ? { no } : {}), ...(open ? { open } : {}), ...(sides ? { sides } : {}), ...(parts ? { parts } : {}) };
+    return `${JSON.stringify({ app: 'opencad-skp', kind: 'work', v: 1, file: this.key ?? '', work: packKept(rec) })}\n`;
+  }
+  /** 그 글을 읽는다. mine: 이 파일에서 저장한 것인가. new: 이 앱보다 새 판이 적었다 */
+  readWork(text: string): { rec: Kept; mine: boolean } | 'new' | null {
+    let e: Obj | null = null;
+    try {
+      e = obj(JSON.parse(text));
+    } catch {
+      // 아래에서 아니라고 한다
+    }
+    if (e?.app !== 'opencad-skp' || e.kind !== 'work') return null;
+    if (typeof e.v === 'number' && e.v > 1) return 'new';
+    const rec = readKept(e.work);
+    return rec?.done && rec.parts ? { rec, mine: !!this.key && e.file === this.key } : null;
+  }
   /** 594차: 되살릴 것이 있을 수 있는가(이 파일의 것이나, GUID가 이어지거나 이름이 같은 파일의 것) */
   may(has: (own: string) => boolean): boolean {
     const files = obj(this.stored()?.files) ?? {};
@@ -377,8 +413,8 @@ export class Keep {
     if (!rec && !Object.hasOwn(files, key)) return;
     /** 새것부터 */
     const keys = Object.keys(others).filter((k) => isGuideKey(k) && obj(others[k])).sort((a, b) => timeOf(others[b]) - timeOf(others[a]));
-    const { m: _m, g, o, s, r, p, q, h, k: _k, c, ...rest } = old ?? {};
-    void [_, _m, g, o, s, r, p, q, h, _k, c];
+    const { m: _m, g, o, s, r, p, q, h, k: _k, c, d, ...rest } = old ?? {};
+    void [_, _m, g, o, s, r, p, q, h, _k, c, d];
     /** 594차: 부품 번호가 저장한 글의 대부분이다. 자리가 모자라면 오래된 파일의 부품 번호부터, 그다음 오래된 파일을 버린다: 새 파일이 앞 판의 번호까지 갖고 있다 */
     const light = (k: string): unknown => { const { q: _q, ...x } = obj(others[k])!; void _q; return x; };
     const n = keys.length;

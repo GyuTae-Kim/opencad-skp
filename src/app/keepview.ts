@@ -6,7 +6,7 @@ import { h } from './dom';
 import { fileText as F, joinMixed, type Mixed } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import { frameNodes, mixNodes, mixText, uiText } from './i18n';
-import type { Kept } from './keep';
+import { type Kept, told } from './keep';
 import { runsOf, runText } from './partno';
 import type { PartDiff } from './partnos';
 import { groupSection, hint } from './panel';
@@ -47,6 +47,7 @@ const sorts = (k: Kept): Mixed => joinMixed([
   ...(k.aside?.bare ? [['철물의 조각을 부품 목록에 두기']] : []),
   ...(k.costs ? [[`재료비에 넣은 값 ${fmtCount(k.costs.own.length + k.costs.more.length)}개`]] : []),
   ...(k.parts ? [[`뽑은 부품 번호 ${fmtCount(k.parts.list.length)}개`]] : []),
+  ...(k.done?.list.length ? [[`작업장의 표시 ${fmtCount(k.done.list.length)}개`]] : []),
 ]);
 /** 앞 판에서 되살리지 않은 것들의 줄 */
 export function missedLines(m: Missed, units: UnitsDisplay): Mixed[] {
@@ -77,7 +78,8 @@ export function drawKept(el: HTMLElement, { kept, failed, missed, parts, undo }:
   const day = missed?.at ? new Date(missed.at).toLocaleDateString(lang) : '';
   /** 줄마다의 틀과 끼울 것 */
   const head: [frame: string, parts: Mixed][] = [
-    ...(kept ? [[failed ? '이 파일을 열어 둔 동안만 남는 것: {0}' : '이 브라우저에 기억한 것: {0}', sorts(kept)] as [string, Mixed]] : undo ? [['기억한 것을 지우고 처음대로 돌렸습니다.', []] as [string, Mixed]] : []),
+    // 601차: 지워도 작업장의 표시와 그 번호는 남는다
+    ...(kept && undo ? [['기억한 것을 지우고 처음대로 돌렸습니다.', []] as [string, Mixed], ['작업장의 표시와 그 부품 번호는 남겼습니다.', []] as [string, Mixed]] : kept ? [[failed ? '이 파일을 열어 둔 동안만 남는 것: {0}' : '이 브라우저에 기억한 것: {0}', sorts(kept)] as [string, Mixed]] : undo ? [['기억한 것을 지우고 처음대로 돌렸습니다.', []] as [string, Mixed]] : []),
     ...(parts ? [['이미 뽑은 이름표와 도면의 부품 번호를 이어 씁니다. 그대로인 부품 {0}종은 번호가 같습니다.', [fmtCount(parts.stay)]] as [string, Mixed]] : []),
     ...(missed ? [[day ? '파일이 달라졌습니다. 앞에 저장한 파일에서 고친 것({0}) 가운데 맞는 것만 되살렸습니다.' : '파일이 달라졌습니다. 앞에 저장한 파일에서 고친 것 가운데 맞는 것만 되살렸습니다.', [F(day)]] as [string, Mixed]] : []),
   ];
@@ -85,6 +87,8 @@ export function drawKept(el: HTMLElement, { kept, failed, missed, parts, undo }:
   if (el.dataset.told === sign && el.childElementCount === (head.length ? 1 : 0)) return;
   el.dataset.told = sign;
   if (!head.length) return el.replaceChildren();
+  /** 표시와 그 번호 말고 지울 것이 있는가 */
+  const more = !!kept && (!kept.done?.list.length || told({ ...kept, parts: undefined }));
   const press = (cls: string, name: string, run: () => void): HTMLElement => {
     const b = h('button', { class: `mini-btn ${cls}`, type: 'button' }, name);
     b.addEventListener('click', run);
@@ -100,6 +104,6 @@ export function drawKept(el: HTMLElement, { kept, failed, missed, parts, undo }:
     kept && failed ? hint('이 브라우저에 기억하지 못했습니다. 저장 공간이 없거나 사생활 보호 창일 수 있습니다.') : null,
     kept && !failed ? hint('이 기기의 이 브라우저에만 있습니다. 파일과 부품의 이름은 두지 않습니다. 원판과 원재, 톱날, 종이, 이름표 용지, 엣지로 고른 재질, 재료의 값, 재단 의뢰표의 서식은 파일과 상관없이 따로 기억합니다.') : null,
     kept?.parts && !failed ? hint('번호를 이어 쓰려고 부품의 크기와 구멍의 자리도 이 브라우저에 적어 둡니다.') : null,
-    h('div', { class: 'file-acts' }, kept ? press('keep-drop', '지우고 처음대로', forget) : undo ? press('keep-undo', '되돌리기', back) : null),
+    h('div', { class: 'file-acts' }, undo ? press('keep-undo', '되돌리기', back) : more ? press('keep-drop', '지우고 처음대로', forget) : null),
   )));
 }

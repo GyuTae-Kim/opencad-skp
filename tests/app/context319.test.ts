@@ -81,11 +81,12 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
    * 592차: 치수 도면의 「그릴 가구」와 조립 그림의 「볼 가구」(고를 것을 채우는 데는 furnview.ts unitOptions — 듣기는 없다) — change는 그 칸 아래의 그림이나 3D 보기에 보일 가구만 바꾼다(초점과 다른 칸은 그대로). 앞으로 볼 쪽은 고른 가구의 것을 적는다
    * 599차: 재단 의뢰표의 서식 · 칸마다의 넣을 것 · 줄과 시트와 적는 법 · 볼 시트(orderview.ts) — change는 고른 값을 적고 표의 앞줄을 다시 쓴다. 칸을 더하거나 없애는 것은 다시 그리고 그 칸에 초점을 되돌린다
    * 600차: 업체 견본의 시트 · 머리 줄 · 칸마다의 넣을 것(ordersample.ts)과 도면 한 벌의 종이 · 놓을 수 · 그림 · 축척 · 방향(sheetsview.ts) — change는 고른 값을 적고 그 묶음을 다시 쓴 뒤 그 칸에 초점을 되돌린다. 서식을 만드는 것과 인쇄는 단추로
+   * 601차: 작업장의 「3D에서 숨길 단계」(shopview.ts) — change는 고른 단계를 적고, 숨기는 중이면 3D의 보이기만 다시 맞춘다
    * 598차: 재료비 셈의 「통화」(costview.ts) — change는 고른 기호를 적고 금액의 글을 다시 쓴다(값과 초점은 그대로)
    * 591차: 작업 묶음의 「종이」와 「가공 도면을 재는 기준」(packview.ts) — change는 고른 값을 적고 그 아래의 상태 글만 다시 쓴다(인쇄는 단추로)
    */
   /** 593차: 위의 종이들과 돌리기, 재는 기준은 고른 값을 이 브라우저에도 적는다(paperstore.ts · keep.ts). 이름표의 「찍는 차례」 — change는 고른 값을 적고 장수와 첫 이름표의 본만 다시 그린다 */
-  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts', 'furnview.ts', 'costview.ts', 'orderview.ts', 'ordersample.ts', 'sheetsview.ts'];
+  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts', 'furnview.ts', 'costview.ts', 'orderview.ts', 'ordersample.ts', 'sheetsview.ts', 'shopview.ts'];
   it('(마)·(라) 닫힌 select 0(3.2.2로 판정한 둘 밖), 목록 이동(listKeys)은 초점만 옮기고 누르지 않는다, 장면 탭·패널 탭은 손으로 고르기(APG)', () => {
     const c = checker();
     for (const f of APP_FILES) {

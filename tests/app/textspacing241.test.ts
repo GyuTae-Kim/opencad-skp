@@ -146,6 +146,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['철물의 조각을 부품 목록에서 빼기(〃 — 597차)', [['goodsview.ts', /h\('label', \{ class: 'prow opt goods-bare' \}, bare, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['재단 의뢰표의 「첫 줄에 머리 글 넣기」(〃 — 599차)', [['orderview.ts', /h\('label', \{ class: 'prow opt' \}, bare, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['업체 견본의 「머리 글이 두 줄」(〃 — 600차)', [['ordersample.ts', /h\('label', \{ class: 'prow opt' \}, two, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['작업장의 「3D에는 남은 것만 보이기」(〃 — 601차)', [['shopview.ts', /h\('label', \{ class: 'prow opt' \}, only, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['도면 한 벌에 넣을 장면(〃)', [['sheetsview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['도면 한 벌의 「첫 쪽에 도면 목록 넣기」(〃)', [['sheetsview.ts', /h\('label', \{ class: 'prow opt' \}, front, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['작업 묶음에 넣을 것(〃 — 591차)', [['packview.ts', /h\('label', \{ class: 'prow opt' \}, box, h\('span', \{ class: 'name' \}, NAMES\[key\]\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -337,6 +338,9 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.print-table th, .print-table .is-size': { row: 121, way: 'grows', text: '인쇄할 부품표의 머리와 크기(칸이 글만큼 넓어짐)' },
   // 592차
   '.apart-tables th, .apart-tables td:nth-child(3)': { row: 122, way: 'grows', text: '인쇄할 조립 그림의 표의 머리와 크기(칸이 글만큼 넓어지고 이름이 줄을 바꿈)' },
+  // 601차 작업장 화면: 화면을 다 덮고 안의 두 칸이 굴러간다. 3D의 단추 셋은 글만큼 커진다(최소 높이)
+  '.shop': { row: 123, way: 'scroll', inner: '.shop-body', text: '작업장 화면' },
+  '.shop-float': { row: 124, way: 'none', text: '3D에 뜬 단추를 놓는 자리(단추는 글만큼 커짐)' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -356,7 +360,7 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 122 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 124 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
@@ -411,11 +415,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 29곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 30곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(29);
+    expect(NAME_ROWS.length).toBe(30);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

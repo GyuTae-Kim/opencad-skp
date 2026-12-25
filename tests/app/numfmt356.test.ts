@@ -105,6 +105,8 @@ const RAW: Record<string, string> = {
   'labelview.ts size': '수 도우미 — fmtNum으로 적은 길이 × 폭 × 두께(labelTexts area)',
   'labelview.ts area([...c.size, r.size[2]], 2)': '수 도우미 — fmtNum으로 적은 재단 길이 × 폭 × 두께(labelTexts area)',
   'joinview.ts nameText(mat)': FILE_TEXT,
+  // 601차
+  "shopview.ts [...sawn.size, r.size[2]].map(fine).join(' × ')": '수 도우미 — fmtNum으로 적은 재단 길이 × 폭 × 두께(ShopView.size fine)',
   'nestview.ts said': '수 도우미 — fmtNum으로 적은 길이 × 폭(NestView.area n)',
   "platesview.ts r.size.map(n).join(' × ')": '수 도우미 — fmtNum을 감싼 길이 × 폭 × 두께(plateDetails n)',
   // 590차: 치수 도면의 전체 크기·돈 각·축척

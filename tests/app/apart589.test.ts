@@ -982,4 +982,55 @@ describe('592차 가구마다', () => {
     await until(() => !!$('.order-table') && !!$('.plate-order'), '다시 찾는 중');
     expect(($('[data-order="what-1"]') as HTMLSelectElement).value).toBe('furn');
   });
+  it('601차: 작업장 화면은 단추로 열고, 표시한 파일을 다시 열면 남은 수부터 보인다. 3D에는 남은 것만 보이고, 네 언어에 한국어가 남지 않는다', async () => {
+    const open = async (): Promise<void> => {
+      a.plates();
+      await until(() => !!$('.plate-shop') && !$('.plate-off')!.textContent!.includes('취소'), '찾는 중');
+    };
+    await open();
+    $('.plate-shop')!.click();
+    await until(() => !!$('.shop'), '작업장을 여는 중');
+    const total = list().rows.reduce((n, r) => n + r.count, 0);
+    $('.shop-tab:nth-child(2)')!.click();
+    $('.shop-row .shop-plus')!.click();
+    // 앱의 바로 가기 키는 뒤의 3D 보기에 가지 않는다
+    const keys = vi.spyOn(a.viewer, 'fit');
+    $('.shop-close')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    expect([$('.shop-stage small')!.textContent, keys.mock.calls.length, $('#app, .app')!.closest('[inert]') !== null]).toEqual([`${total - 1}개 남음`, 0, true]);
+    keys.mockRestore();
+    const back = location.pathname + location.search;
+    let dispose: (() => void) | undefined;
+    const plates = a.doc!.plates as unknown as { host: { show(): void }; shop: { regroup(): void } };
+    try {
+      for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) {
+        history.replaceState(null, '', `/opencad-skp/${lang}/`);
+        dispose = await installLocalization(document.body);
+        for (const k of [1, 2, 3]) {
+          plates.shop.regroup();
+          $(`.shop-tab:nth-child(${k})`)!.click();
+          if (k === 2) $('.shop-open')!.click();
+          const left = (): string => bare([$('.shop')!, ...document.querySelectorAll('.shop [aria-label]')].map((x) => `${x.getAttribute('aria-label') ?? ''} ${x === $('.shop') ? x.textContent : ''}`).join(' '));
+          await until(() => !/[가-힣]/.test(left()), `${lang} ${k}에 남은 한국어`);
+        }
+        dispose();
+      }
+    } finally {
+      dispose?.();
+      history.replaceState(null, '', back);
+      await installLocalization(document.body).then((f) => f());
+    }
+    $('.shop-close')!.click();
+    expect([$('.shop'), $('#app, .app')!.closest('[inert]')]).toEqual([null, null]);
+    // 3D에는 남은 것만
+    const hid = (): number => a.doc!.scene.meshes.reduce((n, m) => n + a.viewer.hiddenRanges(m.id).reduce((s, x) => s + x.count, 0), 0);
+    const was = hid();
+    ($('.shop-hide') as HTMLInputElement).click();
+    expect(hid() - was).toBe(12);
+    ($('.shop-hide') as HTMLInputElement).click();
+    expect(hid()).toBe(was);
+    // 다시 찾아도(같은 파일) 조각을 받아 둔 채로 남은 수가 먼저 보인다
+    $('.plate-again')!.click();
+    await until(() => !!$('.shop-go'), '다시 찾는 중');
+    expect($('.shop-go')!.closest('.cmp-list')!.querySelector('.nest-lots li')!.textContent).toBe(`자를 것 ${total - 1}개 남음 · 모두 ${total}개`);
+  });
 });

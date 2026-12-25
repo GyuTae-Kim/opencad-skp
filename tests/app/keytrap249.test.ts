@@ -203,17 +203,46 @@ const TRAP: Record<number, Row> = {
     exit: '보통 키',
     code: /'aria-modal': 'false' \},$/,
   },
+  // 601차: 작업장 화면 — 파일 주소 창(20~23)과 같은 모달 꼴(Tab은 가두지 않고 inert가 뒤 칸을 막는다)
+  25: {
+    group: 'modal',
+    what: '작업장 화면의 상자 aria-modal=true',
+    key: 'Esc·「닫기」·뒤로 버튼 — 닫고 연 곳으로(부품 하나를 보는 중의 Esc는 목록으로)',
+    exit: '가두기(Esc·닫기)',
+    code: /^\s*const box = h\('div', \{ class: 'shop', role: 'dialog', 'aria-modal': 'true',/,
+  },
+  26: {
+    group: 'modal',
+    what: '작업장 화면 — 이미 inert인 뒤 칸은 건드리지 않음',
+    key: '—',
+    exit: '가두기(Esc·닫기)',
+    code: /^\s*const back = \[\.\.\.document\.body\.children\]\.filter\(\(el\) => !el\.hasAttribute\('inert'\)\);$/,
+  },
+  27: {
+    group: 'modal',
+    what: '작업장 화면 — 열린 동안 뒤 칸 inert',
+    key: '—',
+    exit: '가두기(Esc·닫기)',
+    code: /^\s*for \(const el of back\) el\.setAttribute\('inert', ''\);$/,
+  },
+  28: {
+    group: 'modal',
+    what: '작업장 화면 — 닫을 때 inert 풂(연 곳에 초점을 돌려주기 전)',
+    key: '—',
+    exit: '가두기(Esc·닫기)',
+    code: /^\s*for \(const el of back\) el\.removeAttribute\('inert'\);$/,
+  },
 };
 
 /** src의 자리 — 무리 → 파일(src 기준) → 표 줄(파일 안 차례) */
 const FILES: Record<Group, Record<string, number[]>> = {
   tab: { 'app/kbd.ts': [1], 'app/keypick.ts': [2], 'app/measure.ts': [3, 4], 'app/picklist.ts': [5], 'app/shortcuts.ts': [6] },
   focus: { 'app/flash.ts': [7], 'app/infotab.ts': [8], 'app/kbd.ts': [9, 10], 'app/measure.ts': [11, 19], 'app/vcb.ts': [12] },
-  modal: { 'app/exporter.ts': [13], 'app/exportmesh.ts': [24], 'app/keys.ts': [14], 'app/openurl.ts': [20, 21, 22, 23], 'app/shortcuts.ts': [15, 16, 17, 18] },
+  modal: { 'app/exporter.ts': [13], 'app/exportmesh.ts': [24], 'app/keys.ts': [14], 'app/openurl.ts': [20, 21, 22, 23], 'app/shopview.ts': [25, 26, 27, 28], 'app/shortcuts.ts': [15, 16, 17, 18] },
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 24 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 28 }, (_, i) => i + 1);
 /** (ㄱ) Tab 키와 견주는 글(따옴표·백틱 안 Tab — 견줌·case·괄호 인수). 바로 가기 안내 자료의 `['Tab', …]`(키를 받지 않음)는 잡지 않는다 */
 const TAB = /(?:[!=]==?\s*|case\s+|\()(['"`])Tab\1|(['"`])Tab\2\s*(?:\)|[!=]==?)/;
 /** (ㄴ) 초점 사건 글 */
@@ -267,8 +296,8 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     const rows = Object.values(TRAP);
     // 유입 ④-1: 파일 주소 창 모달 넷(20~23) — 자리 23 = 통과 22·셈 밖 1, 가두기 9
     // 559차: 3D 파일 저장 창(24) — 자리 24 = 통과 23·셈 밖 1, 보통 키 5
-    expect((['tab', 'focus', 'modal'] as const).map((g) => rows.filter((r) => r.group === g).length)).toEqual([6, 7, 11]);
-    expect([rows.filter((r) => r.exit).length, rows.filter((r) => r.out).length]).toEqual([23, 1]);
+    expect((['tab', 'focus', 'modal'] as const).map((g) => rows.filter((r) => r.group === g).length)).toEqual([6, 7, 15]);
+    expect([rows.filter((r) => r.exit).length, rows.filter((r) => r.out).length]).toEqual([27, 1]);
     const by = (x: Exit): number[] =>
       Object.entries(TRAP)
         .filter(([, r]) => r.exit === x)
@@ -276,7 +305,7 @@ describe('249차 감사 표 — 키보드 함정 자리(소스 글)', () => {
     expect([by('보통 키'), by('다른 키(안내 있음)'), by('가두기(Esc·닫기)'), by('초점 그대로')]).toEqual([
       [1, 5, 13, 14, 24],
       [2, 3, 4],
-      [6, 15, 16, 17, 18, 20, 21, 22, 23],
+      [6, 15, 16, 17, 18, 20, 21, 22, 23, 25, 26, 27, 28],
       [7, 8, 9, 11, 12, 19],
     ]);
     // 셈이 비지 않는 대조: 견주는 Tab 글(따옴표 셋·case·괄호 인수)은 잡고, 안내 자료의 키 목록·주석 속 낱말·inert가 든 다른 낱말은 잡지 않는다

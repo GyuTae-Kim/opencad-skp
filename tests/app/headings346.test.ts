@@ -52,6 +52,8 @@ const MAKES: Record<string, Record<string, number>> = {
   // 600차: 업체 견본에서 읽은 칸(「재단 의뢰표」 묶음 안), 인쇄하는 도면 목록의 제목
   'src/app/ordersample.ts': { h4: 1 },
   'src/app/sheetlay.ts': { h1: 1 },
+  // 601차: 작업장 화면(모달 제목)과 그 아래의 원판 · 부품 · 가구의 이름, 표시를 푼 부품
+  'src/app/shopview.ts': { h2: 1, h3: 4 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)
   'src/app/openurl.ts': { h2: 1 },
   'src/app/panel.ts': { h3: 2 },
@@ -72,6 +74,7 @@ const HEAD_CLASSES: Record<string, string> = {
   'ex-head': '품음 role=heading',
   'sc-head': '품음 h2',
   'nest-head': '품음 h4',
+  'shop-head': '품음 h3',
 };
 
 // ───────────────────────── (나) 셈 ─────────────────────────

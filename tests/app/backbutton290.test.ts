@@ -387,7 +387,8 @@ afterAll(() => {
 /** src/app에서 Escape를 읽는 줄 수(290차 셈 19 — progress 표 A). 새 Esc 자리면 칸인지 판정하고 이 표에 */
 // 유입 ④-1: 파일 주소 창(openurl.ts — 상자 keydown Esc 1, closeWatch로 뒤로 버튼도 「취소」)·앱 창 키의 그 창 밖 Esc(app.ts +1)
 // 559차: 3D 파일 저장 창(exportmesh.ts — 상자 keydown Esc 1, closeWatch로 뒤로 버튼도)
-const ESC_LINES: Record<string, number> = { 'app.ts': 5, 'exporter.ts': 1, 'exportmesh.ts': 1, 'infotab.ts': 1, 'keypick.ts': 2, 'keys.ts': 4, 'measure.ts': 3, 'openurl.ts': 1, 'picklist.ts': 2, 'shortcuts.ts': 1, 'vcb.ts': 1 };
+// 601차: 작업장 화면(app.ts +1 — 상자 밖 초점의 Esc도 그 상자 것, shopview.ts — 상자 keydown Esc 1: 부품 하나를 보는 중이면 목록으로, 아니면 닫는다. closeWatch로 뒤로 버튼은 닫는다)
+const ESC_LINES: Record<string, number> = { 'app.ts': 6, 'exporter.ts': 1, 'exportmesh.ts': 1, 'infotab.ts': 1, 'keypick.ts': 2, 'keys.ts': 4, 'measure.ts': 3, 'openurl.ts': 1, 'picklist.ts': 2, 'shopview.ts': 1, 'shortcuts.ts': 1, 'vcb.ts': 1 };
 
 describe('290차: 휴대폰 뒤로 가기 — 열린 칸은 뒤로 버튼에 Esc와 같이 닫히고, 측정·걷기·모형만은 둠, history 꼴 없음', { timeout: 60_000 }, () => {
   it('정적: 칸을 띄우는 파일은 모두 닫기 요청을 받고(closeWatch·closeOutside), 여는 중 덮개도 · Esc 줄 셈 · history 꼴 0', () => {
