@@ -120,6 +120,7 @@
   "tests/app/history.test.ts": 8,
   "tests/app/hoverfocus242.test.ts": 318,
   "tests/app/hugefraction445.test.ts": 31,
+  "tests/app/i18nplain.test.ts": 200,
   "tests/app/i18nwalk371.test.ts": 807,
   "tests/app/idbclose378.test.ts": 55,
   "tests/app/idle314.test.ts": 2462,
