@@ -83,6 +83,8 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   35: { what: '가구 나누기의 가구 번호', handling: '오류 글(목록 바로 위 role=alert — 1~9999의 정수가 아닌 것)', verdict: '(가)(나)(다) 지킴 — 받는 값과 비우면 어떻게 되는지를 말하고 aria-invalid·aria-describedby로 칸에 잇고, 고쳐 치면 거둠(apart589)' },
   36: { what: '작업 묶음에 넣을 가구 번호', handling: '오류 글(칸 묶음 바로 아래 role=alert — 읽지 못한 글·나눈 가구에 없는 번호)', verdict: '(가)(나)(다) 지킴 — 꼴 예시(1, 3~5)를 말하고 aria-invalid·aria-describedby로 칸에 잇고, 고쳐 치면 거둠(apart589)' },
   37: { what: '치수 도면·조립 그림의 가구(select), 작업 묶음의 가구마다 나눠 넣기(체크)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
+  // 593차
+  38: { what: '이름표에 가구 번호와 이름 넣기(체크), 찍는 차례(select)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
@@ -103,7 +105,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/platesview.ts': [['radio', 19], ['checkbox', 19]],
   'app/printscale.ts': [['select', 17], ['text', 18], ['select', 17]],
   'app/infotab.ts': [['file', 15], ['checkbox', 8], ['search', 2], ['checkbox', 8], ['checkbox', 8]],
-  'app/labelview.ts': [['text', 23], ['select', 24]],
+  'app/labelview.ts': [['text', 23], ['select', 24], ['checkbox', 38], ['select', 38]],
   'app/nestview.ts': [['text', 20], ['checkbox', 21], ['select', 22], ['select', 22]],
   'app/openurl.ts': [['url', 11]],
   'app/recut.ts': [['checkbox', 27]],

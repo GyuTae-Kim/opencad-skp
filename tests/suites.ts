@@ -9,7 +9,8 @@ export interface Group {
   boards?: readonly Board[];
   kids?: readonly Placed[];
 }
-export type Placed = readonly [what: Group | Board, at?: V, m?: readonly number[]];
+/** guid(593차): 놓인 것의 GUID를 정하는 수 */
+export type Placed = readonly [what: Group | Board, at?: V, m?: readonly number[], guid?: number];
 const isGroup = (x: Group | Board): x is Group => !Array.isArray(x);
 const row = (m: readonly number[], v: readonly number[]): V => [0, 1, 2].map((i) => m[3 * i]! * v[0]! + m[3 * i + 1]! * v[1]! + m[3 * i + 2]! * v[2]!) as V;
 const mul = (a: readonly number[], b: readonly number[]): number[] => Array.from({ length: 9 }, (_, i) => [0, 1, 2].reduce((s, k) => s + a[3 * Math.floor(i / 3) + k]! * b[3 * k + (i % 3)]!, 0));
@@ -19,14 +20,14 @@ export function suites(placed: readonly Placed[], deg = 0, mat?: string): Uint8A
   const defs: NonNullable<Model['defs']> = [];
   const known = new Map<unknown, number>();
   const R = spin(deg);
-  const inst = ([what, at = [0, 0, 0], m = I]: Placed, turn: readonly number[] = I): NonNullable<Ents['insts']>[number] => {
+  const inst = ([what, at = [0, 0, 0], m = I, guid]: Placed, turn: readonly number[] = I): NonNullable<Ents['insts']>[number] => {
     let def = known.get(what);
     const kind = isGroup(what) ? ('group' as const) : ('component' as const);
     if (def === undefined) {
       const ents: Ents = isGroup(what) ? { insts: [...(what.kids ?? []).map((k) => inst(k)), ...(what.boards ?? []).map((b) => inst([b, b[1]]))].sort((a, b) => +(a.kind === 'component') - +(b.kind === 'component')) } : carved(what[2], [], mat ? { mat: 0 } : {});
       known.set(what, (def = defs.push({ name: isGroup(what) ? what.name : what[0], kind, ents }) - 1));
     }
-    return { kind, def, m: T(mul(turn, m), ...row(turn, at)) };
+    return { kind, def, m: T(mul(turn, m), ...row(turn, at)), ...(guid ? { guid: Uint8Array.from({ length: 16 }, (_, k) => (guid * (2 * k + 37) + 11 * k) & 255) } : {}) };
   };
   const insts = placed.map((p) => inst(p, R)).sort((a, b) => +(a.kind === 'component') - +(b.kind === 'component'));
   return vffOf({ ...(mat ? { materials: [{ name: mat, rgb: [200, 160, 110] as V }] } : {}), defs, root: { insts }, options: [['UnitsOptions', [['LengthUnit', { i32: 2 }]]]] });

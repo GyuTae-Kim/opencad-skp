@@ -14,6 +14,8 @@ import type { SkpDoc } from './doc';
 import type { PlateList } from './protocol';
 import { type Body, turnOf } from './sizelay';
 import { Weld } from '../convert/hide';
+import { lotMark } from './neststore';
+import { mmPerSceneUnit } from './units';
 
 export type Doc = Pick<SkpDoc, 'scene' | 'tree'>;
 type Rows = Pick<PlateList, 'rows'>['rows'];
@@ -71,6 +73,15 @@ export class Shapes {
     let b = this.boxes.get(key);
     if (!b) this.boxes.set(key, (b = boxAt(this.body(i).tris, deg)));
     return b;
+  }
+  /** 593차: 모형에 놓인 상자(mm)와, 부품들이 놓인 꼴의 지문(그 상자의 모서리에서 잰 부품마다의 상자. 옮겨도 같고 돌리거나 고치면 다르다) */
+  placed(own: readonly number[]): { box: number[]; sum: string } {
+    const l = own.map((i) => this.box(i, 0));
+    const all = hull(l);
+    const mm = mmPerSceneUnit(this.d.scene.units);
+    // 0.05나 0.1에서 끝나는 치수가 좌표의 끝자리 때문에 갈리지 않게 조금 비켜 반올림한다
+    const at = (v: number): number => Math.round(10 * v + 0.137);
+    return { box: all.map((v, k) => Math.round(100 * (v + this.base[k % 3]! * mm)) / 100), sum: lotMark(l.map((b) => b.map((v, k) => at(v - all[k % 3]!))).sort((p, q) => p.reduce((d, v, k) => d || v - q[k]!, 0)).join(';')) };
   }
   /** 묶음의 판과 각재가 돌아 있는 각. 그런 것이 없으면 0 */
   tilt(own: readonly number[]): number {

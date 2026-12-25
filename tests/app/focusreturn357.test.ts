@@ -529,7 +529,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 590차 치수 도면(platesview.ts) +1 — 펴면 첫 칸으로, 접으면 그 단추로(preventScroll)
     // 591차 작업 묶음(platesview.ts) +1 — 〃
     // 592차 가구 나누기(platesview.ts 펴고 접기, furnview.ts 안을 나누기·처음 나눈 대로) +3 — 〃
-    expect(calls).toBe(65);
+    // 593차 이 파일에서 고친 것(furnview.ts) +2 — 지우면 그 자리에 생기는 「되돌리기」로, 되돌리면 「지우고 처음대로」로(preventScroll)
+    expect(calls).toBe(67);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

@@ -5,20 +5,28 @@
  * - 번호는 사람이 적은 그대로 종이에 나온다. 부품 번호는 온 모형의 것 그대로이고 원판 배치와 각재 자르기도 나누지 않는다
  * - 가구가 하나로 남고 빠진 것도 없으면 나누지 않은 것이다(units가 비었다). 셋 다 전과 같다
  * - 줄을 누르면 3D 보기에서 그 묶음을 강조한다
+ * - 593차: 고친 번호와 나눈 안, 정한 앞을 파일마다 이 브라우저에 기억하고 되살린다(keep.ts · keepview.ts). 파일이 달라졌으면 맞는 묶음만이다. 앞은 부품들이 놓인 꼴까지 같을 때만: 돌려 놓은 가구에 전의 쪽을 되살리면 뒤를 그린다
+ * - 593차: 이름표(labelview.ts)와 원판 배치(nestview.ts)가 부품 하나하나의 가구를 여기서 묻는다(owner)
  */
 import { type Apart, apartsOf, pace, runsOf, within } from './apartmesh';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
-import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
+import { isAppName, type Mixed, nameText } from './filetext';
 import { fmtCount } from './format';
 import { chunksOf, type Chunk, frontOf, inside, kindsOf, numbersOf, type Side, Shapes } from './furniture';
 import { mixNodes, mixText, uiText } from './i18n';
+import { type Found, Keep, type Kept, type KeptTurn, type Mark, pairs } from './keep';
+import { drawKept, type Missed } from './keepview';
 import { moreBtn } from './more';
+import { lotMark } from './neststore';
+import { kindName } from './owners';
 import { groupSection, hint } from './panel';
 import { names } from './platetext';
 import type { PlateList } from './protocol';
-import { nodeName } from './tree';
+import { nodeName, nodePath } from './tree';
 import type { Lit } from './worksview';
+
+export { Keep, kindName };
 
 /** 가구 하나. own: 든 부품(aparts의 차례). 든 것이 그대로면 같은 것을 돌려준다 */
 export interface Unit {
@@ -35,9 +43,6 @@ export type Seen = ReadonlyMap<number, readonly { start: number; count: number }
 const LINES = 60;
 const SKIP = { 'data-i18n-skip': '' };
 
-/** 종이와 화면에서 가구를 부르는 글: 「가구 2, 4 · 옷장 × 2」 */
-export const kindName = (k: Kind): Mixed => joinMixed([mix`가구 ${F(k.map((u) => u.no).join(', '))}`, k.length > 1 ? [...k[0].name, ` × ${k.length}`] : k[0].name]);
-
 /** 592차: 가구를 고르는 칸(치수 도면과 조립 그림). 나누지 않았으면 감춘다 */
 export function unitOptions(el: HTMLSelectElement, units: readonly Unit[], now: Unit | null): void {
   const l: [string, string][] = [['', uiText('모두 함께')], ...units.map((u): [string, string] => [String(u.no), mixText(kindName([u]))])];
@@ -47,11 +52,26 @@ export function unitOptions(el: HTMLSelectElement, units: readonly Unit[], now: 
   el.closest<HTMLElement>('.unit-field')!.hidden = !units.length;
 }
 
+/** 묶음들과 그 가구 번호 */
+interface Split {
+  chunks: Chunk[];
+  no: number[];
+}
 /** 가구 번호의 차례로, 어느 가구에도 들지 않은 것은 끝에 */
-const sorted = (chunks: readonly Chunk[], no: readonly number[]): { chunks: Chunk[]; no: number[] } => {
+const sorted = (chunks: readonly Chunk[], no: readonly number[]): Split => {
   const at = [...chunks.keys()].sort((a, b) => (no[a]! || Infinity) - (no[b]! || Infinity) || a - b);
   return { chunks: at.map((k) => chunks[k]!), no: at.map((k) => no[k]!) };
 };
+
+const most = (no: readonly number[]): number => no.reduce((m, v) => Math.max(m, v), 0);
+/** k째 묶음을 그 안의 것들로 바꾼다. got: 안에서 나눈 번호 */
+function spread({ chunks, no }: Split, k: number, own: readonly Chunk[], got: readonly number[]): Split {
+  const top = most(no);
+  // 첫째는 그 묶음의 번호를 잇고 나머지는 지금 가장 큰 번호 다음부터
+  const next = (v: number): number => (v < 2 ? v && (no[k] || top + 1) : (no[k] ? top : top + 1) + v - 1);
+  const l = sorted(own, got.map(next));
+  return { chunks: [...chunks.slice(0, k), ...l.chunks, ...chunks.slice(k + 1)], no: [...no.slice(0, k), ...l.no, ...no.slice(k + 1)] };
+}
 
 export class FurnView {
   private list: PlateList | null = null;
@@ -60,7 +80,18 @@ export class FurnView {
   private chunks: Chunk[] = [];
   /** 묶음마다의 가구 번호. 0: 어느 가구에도 들지 않음 */
   private no: number[] = [];
-  private home: { chunks: Chunk[]; no: number[] } | null = null;
+  private home: Split | null = null;
+  /** 593차: 안을 나눈 묶음(누른 차례), 숨겨서 지금 목록에 없는 묶음과 그 번호, 앞 판의 것 가운데 되살리지 않은 것, 지운 것 */
+  private opened: Mark[] = [];
+  private carried: { mark: Mark; no: number }[] = [];
+  private missed: Missed | null = null;
+  private wiped: Kept | null = null;
+  /** 번호를 적은 종이나 파일을 내보냈다: 고치지 않았어도 번호를 기억한다 */
+  private pinned = false;
+  private readonly marks = new WeakMap<Chunk, Mark>();
+  private ids_: Map<string, number> | null = null;
+  private owners: { of: readonly Unit[]; at: Map<string, Unit> } | null = null;
+  private keptAt: HTMLElement | null = null;
   private units_: Unit[] = [];
   /** 사람이 정한 앞(가구 번호마다)과 셈한 앞 */
   private readonly sides = new Map<number, Side>();
@@ -76,9 +107,10 @@ export class FurnView {
   private told = '';
 
   constructor(
-    /** changed: 나눈 것이 달라졌다, show: 탭을 다시 그린다, light: 3D 보기에서 강조한다(null이면 푼다) */
-    private readonly host: { changed(): void; show(): void; light(x: Lit | null): void },
+    /** changed: 나눈 것이 달라졌다, show: 탭을 다시 그린다, light: 3D 보기에서 강조한다(null이면 푼다). 593차 apply: 기억한 돌리기와 작업 묶음에 넣을 것을 되살리고(null이면 처음대로) 되살리지 못한 돌리기의 수를 준다. turns: 지금의 돌리기 */
+    private readonly host: { changed(): void; show(): void; light(x: Lit | null): void; apply?(kept: Kept | null, exact: boolean): number; turns?(): KeptTurn[] | undefined },
     private readonly d: SkpDoc,
+    private readonly keep?: Keep,
   ) {}
 
   set(list: PlateList | null): void {
@@ -89,6 +121,7 @@ export class FurnView {
     [this.chunks, this.no, this.units_, this.home, this.job] = [[], [], [], null, null];
     this.sides.clear();
     [this.busy, this.failed, this.bad, this.shown] = [false, '', -1, LINES];
+    [this.opened, this.carried, this.wiped, this.pinned] = [[], [], null, false];
   }
   /** 나눈 가구들(번호의 차례). 나눌 것이 없으면 빈 목록 */
   get units(): readonly Unit[] {
@@ -108,8 +141,15 @@ export class FurnView {
     try {
       const got = await pace(this.first(list), () => turn === this.turn);
       if (!got) return false;
+      await this.keep?.open();
+      if (turn !== this.turn) return false;
+      const found = this.keep?.find(() => got.chunks.map((c) => this.known(c)), (own) => this.ids.has(own));
+      const now = found ? await pace(this.revive(got, found), () => turn === this.turn) : got;
+      if (!now) return false;
       this.home = got;
-      this.take(got.chunks, got.no);
+      this.take(now.chunks, now.no);
+      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack });
+      this.tellKept();
       if (this.body?.isConnected) this.host.show();
       return true;
     } catch (e) {
@@ -120,7 +160,7 @@ export class FurnView {
       return false;
     }
   }
-  private *first(list: PlateList): Generator<void, { chunks: Chunk[]; no: number[] }> {
+  private *first(list: PlateList): Generator<void, Split> {
     yield;
     this.aparts = apartsOf(this.d, list);
     this.shapes = new Shapes(this.d, this.aparts);
@@ -150,7 +190,191 @@ export class FurnView {
     return row < 0 ? ['판이 아닌 것'] : names(this.list!.rows[row]!);
   }
 
+  // ───────────────────────── 593차: 기억하기 ─────────────────────────
+
+  /** GUID의 지문 → 노드(여럿이면 −1) */
+  private get ids(): Map<string, number> {
+    if (!this.ids_) {
+      this.ids_ = new Map();
+      for (const [node, g] of (this.d.treeInfo?.guid ?? []).entries()) if (g) this.ids_.set(lotMark(g), this.ids_.has(lotMark(g)) ? -1 : node);
+    }
+    return this.ids_;
+  }
+  /** 묶음을 알아보는 것 */
+  private known(c: Chunk): Mark {
+    let m = this.marks.get(c);
+    if (!m) {
+      const { tree: t, treeInfo: info } = this.d;
+      const node = c.node >= 0 ? c.node : this.aparts[c.own[0]!]!.node;
+      const guids = node < 0 ? [] : nodePath(t!, node).map((n) => info?.guid[n] ?? '');
+      const name = node < 0 ? '' : nodeName(t!, node);
+      const def = node < 0 ? '' : (info?.definitionGuid[t!.definition[node]!] ?? '');
+      const mark = (s: string): string => (s ? lotMark(s) : '');
+      m = { path: guids.every(Boolean) ? mark(guids.join('/')) : '', own: mark(guids.at(-1) ?? ''), name: isAppName(name) ? '' : mark(name), def: mark(def), n: c.boards, ...this.shapes.placed(c.own) };
+      this.marks.set(c, m);
+    }
+    return m;
+  }
+  /** 이 파일에 있지만 지금 목록에는 없다(숨겼거나 고른 것만 찾았다). 다른 묶음의 안으로 들어갔거나 그것이 가른 것이면 아니다 */
+  private unseen({ own }: Mark, chunks: readonly Chunk[]): boolean {
+    const node = own ? this.ids.get(own) : undefined;
+    if (node === undefined || node < 0) return node !== undefined;
+    const t = this.d.tree!;
+    const nodes = chunks.map((c) => (c.node >= 0 ? c.node : this.aparts[c.own[0]!]!.node)).filter((n) => n >= 0);
+    const above = new Set(nodePath(t, node));
+    return !nodes.some((n) => above.has(n) || nodePath(t, n).includes(node));
+  }
+  /** 기억한 번호를 지금의 묶음에. 짝이 없는 묶음은 처음 나눈 대로 따라가거나(다른 묶음 속의 서랍) 새 번호를 받는다 */
+  private *revive(home: Split, { rec, exact, known, at }: Pick<Found, 'rec' | 'exact' | 'known' | 'at'>): Generator<void, Split> {
+    let now = home;
+    [this.opened, this.carried, this.pinned] = [[], [], !!rec.no];
+    for (const o of rec.open ?? []) {
+      const marks = now.chunks.map((c) => this.known(c));
+      const k = pairs([o], marks, known)[0]!;
+      const own = k < 0 ? null : inside(this.aparts, now.chunks[k]!);
+      if (!own) continue;
+      now = spread(now, k, own, yield* numbersOf(own, this.shapes, this.list!.rows));
+      this.opened.push(marks[k]!);
+      yield;
+    }
+    const { chunks } = now;
+    const marks = chunks.map((c) => this.known(c));
+    yield;
+    const to = pairs(rec.marks, marks, known);
+    yield;
+    const missed: Missed = { at, gone: [], fresh: [], sides: [], turns: 0 };
+    const { no } = rec;
+    if (no) {
+      const from = new Map(to.flatMap((j, i) => (j < 0 ? [] : [[j, i] as const])));
+      const gone = new Map<number, Mark[]>();
+      rec.marks.forEach((m, i) => {
+        if (to[i]! >= 0) return;
+        if (exact || this.unseen(m, chunks)) this.carried.push({ mark: m, no: no[i]! });
+        else if (no[i]) gone.set(no[i]!, [...(gone.get(no[i]!) ?? []), m]);
+      });
+      missed.gone = [...gone].sort((a, b) => a[0] - b[0]).map(([n, l]) => {
+        const box = l.reduce((b, m) => b.map((v, c) => (c < 3 ? Math.min(v, m.box[c]!) : Math.max(v, m.box[c]!))), [...l[0]!.box]);
+        return { no: n, n: l.reduce((s, m) => s + m.n, 0), size: [0, 1, 2].map((c) => box[c + 3]! - box[c]!) };
+      });
+      /** 처음 나눈 번호 → 되살린 번호(부품이 가장 많은 묶음의 것) */
+      const host = new Map<number, { no: number; boards: number }>();
+      chunks.forEach((c, k) => {
+        const i = from.get(k);
+        if (i !== undefined && now.no[k] && c.boards > (host.get(now.no[k]!)?.boards ?? -1)) host.set(now.no[k]!, { no: no[i]!, boards: c.boards });
+      });
+      let next = most(no);
+      const fresh = new Map<number, number>();
+      const l = chunks.map((_, k) => {
+        const i = from.get(k);
+        if (i !== undefined) return no[i]!;
+        const v = now.no[k]!;
+        if (!v || host.has(v)) return host.get(v)?.no ?? 0;
+        if (!fresh.has(v)) fresh.set(v, ++next);
+        return fresh.get(v)!;
+      });
+      missed.fresh = [...fresh.values()];
+      for (const [n, side] of rec.sides ?? []) {
+        const own = rec.marks.flatMap((_, i) => (no[i] === n ? [i] : []));
+        const same = own.length > 0 && own.every((i) => to[i]! >= 0 && marks[to[i]!]!.sum === rec.marks[i]!.sum) && l.filter((v) => v === n).length === own.length;
+        if (exact || same) this.sides.set(n, side);
+        else if (l.includes(n)) missed.sides.push(n);
+      }
+      now = sorted(chunks, l);
+    }
+    missed.turns = this.host.apply?.(rec, exact) ?? 0;
+    if (!exact) this.missed = missed;
+    return now;
+  }
+  /** 고친 것을 적는다. part: 돌리기나 작업 묶음에 넣을 것 */
+  private save(part: Pick<Kept, 'turns' | 'pack'> = {}): void {
+    const { home, chunks, no, keep } = this;
+    if (!keep || !home) return;
+    const edited = this.pinned || chunks !== home.chunks || no.some((v, k) => v !== home.no[k]) || this.sides.size > 0 || this.carried.length > 0;
+    const l = [...chunks.map((c, k) => ({ mark: this.known(c), no: no[k]! })), ...this.carried];
+    keep.put({
+      marks: l.map((x) => x.mark),
+      no: edited ? l.map((x) => x.no) : undefined,
+      open: edited && this.opened.length ? this.opened : undefined,
+      sides: this.sides.size ? [...this.sides] : undefined,
+      ...('turns' in part ? { turns: part.turns } : {}),
+      ...('pack' in part ? { pack: part.pack } : {}),
+    });
+    this.wiped = null;
+    this.tellKept();
+  }
+  /** 가구 번호를 적은 이름표나 작업 묶음, 원판 배치를 내보냈다. 왼쪽에 장을 하나 더하면 처음 나눈 번호가 모두 밀려 이미 붙인 이름표와 달라지므로, 고치지 않았어도 그 번호를 기억한다 */
+  pin(): void {
+    if (this.pinned || !this.units_.length) return;
+    this.pinned = true;
+    this.save();
+  }
+  /** 돌리기나 작업 묶음에 넣을 것이 바뀌었다 */
+  remember(part: () => Pick<Kept, 'turns' | 'pack'>): void {
+    const { turn } = this;
+    // 되살리는 중이면 그 뒤에 본다
+    void this.ready().then((ok) => ok && turn === this.turn && this.save(part()));
+  }
+  /** 이 파일에 기억한 것 */
+  get kept(): Kept | null {
+    return this.keep?.find(() => [], () => false)?.rec ?? null;
+  }
+  /** 지우고 처음대로 */
+  private forget(): void {
+    const had = this.kept;
+    this.keep!.drop();
+    this.missed = null;
+    this.reset();
+    this.host.apply?.(null, true);
+    this.wiped = had;
+    this.host.show();
+    this.keptAt?.querySelector<HTMLElement>('.keep-undo')?.focus({ preventScroll: true });
+  }
+  /** 지운 것을 되돌린다 */
+  private async back(): Promise<void> {
+    const { wiped, home, turn } = this;
+    if (!wiped || !home) return;
+    this.sides.clear();
+    let now: Split | undefined;
+    try {
+      now = await pace(this.revive(home, { rec: wiped, exact: true, known: true, at: 0 }), () => turn === this.turn);
+    } catch (e) {
+      console.error(e);
+      this.failed = '가구를 나누지 못했습니다.';
+      this.tell();
+    }
+    if (!now) return;
+    this.take(now.chunks, now.no);
+    this.save({ turns: this.host.turns?.(), pack: wiped.pack });
+    this.host.show();
+    this.keptAt?.querySelector<HTMLElement>('.keep-drop')?.focus({ preventScroll: true });
+  }
+  /** 번호와 앞을 처음 나눈 대로 */
+  private reset(): void {
+    this.clear();
+    [this.bad, this.failed, this.opened, this.carried, this.pinned] = [-1, '', [], [], false];
+    this.sides.clear();
+    this.take(this.home!.chunks, this.home!.no);
+  }
+  private tellKept(): void {
+    if (this.keptAt) drawKept(this.keptAt, { kept: this.kept, failed: !!this.keep?.failed, missed: this.missed, undo: !!this.wiped }, this.d.units, () => this.forget(), () => void this.back());
+  }
+  /** 탭의 「이 파일에서 고친 것」 */
+  renderKept(host: HTMLElement): void {
+    host.append((this.keptAt = h('div', { class: 'plate-piece' })));
+    if (this.home) this.tellKept();
+  }
+
   // ───────────────────────── 쓰는 쪽에 ─────────────────────────
+
+  /** 그 줄의 몇째 부품이 든 가구(없으면 null). 이름표의 몇째와 같은 차례다 */
+  owner(row: number, nth: number): Unit | null {
+    if (this.owners?.of !== this.units_) {
+      const at = new Map<string, Unit>();
+      for (const u of this.units_) for (const i of u.own) at.set(`${this.aparts[i]!.row} ${this.aparts[i]!.nth}`, u);
+      this.owners = { of: this.units_, at };
+    }
+    return this.owners!.at.get(`${row} ${nth}`) ?? null;
+  }
 
   /** 앞으로 볼 쪽. 사람이 정한 것이 먼저다 */
   *facing(u: Unit): Generator<void, Side> {
@@ -166,6 +390,7 @@ export class FurnView {
   }
   face(u: Unit, side: Side): void {
     this.sides.set(u.no, side);
+    this.save();
   }
   /** 똑같은 가구끼리. 지금 보이는 것으로 견주고, 사람이 앞을 달리 정한 것은 묶지 않는다. gone: 모두 숨긴 가구 */
   *kinds(units: readonly Unit[], seen: Seen, each: boolean): Generator<void, { kinds: Kind[]; gone: Unit[] }> {
@@ -225,6 +450,7 @@ export class FurnView {
     const l = [...this.no];
     l[k] = no;
     this.take(this.chunks, l);
+    this.save();
   }
   /** 묶음의 안을 저마다. 안에서 가구를 둘 이상 찾으면 그 번호로, 아니면 모두 그 묶음의 번호로 */
   private async open(k: number): Promise<void> {
@@ -243,12 +469,11 @@ export class FurnView {
     if (turn !== this.turn) return;
     this.busy = false;
     if (!got) return this.tell();
-    const most = no.reduce((m, v) => Math.max(m, v), 0);
-    // 첫째는 그 묶음의 번호를 잇고 나머지는 지금 가장 큰 번호 다음부터
-    const next = (v: number): number => (v < 2 ? v && (no[k] || most + 1) : (no[k] ? most : most + 1) + v - 1);
+    this.opened.push(this.known(chunks[k]!));
     this.clear();
-    const l = sorted(own, got.map(next));
-    this.take([...chunks.slice(0, k), ...l.chunks, ...chunks.slice(k + 1)], [...no.slice(0, k), ...l.no, ...no.slice(k + 1)]);
+    const now = spread({ chunks, no }, k, own, got);
+    this.take(now.chunks, now.no);
+    this.save();
     this.shown = Math.max(this.shown, k + own.length);
     this.host.show();
     this.body?.querySelector<HTMLElement>(`[data-furn="${k}"]`)?.focus({ preventScroll: true });
@@ -314,10 +539,8 @@ export class FurnView {
     const home = h('button', { class: 'mini-btn furn-home', type: 'button' }, '처음 나눈 대로');
     home.addEventListener('click', () => {
       if (!this.home) return;
-      this.clear();
-      [this.bad, this.failed] = [-1, ''];
-      this.sides.clear();
-      this.take(this.home.chunks, this.home.no);
+      this.reset();
+      this.save();
       this.host.show();
       this.body?.querySelector<HTMLElement>('.furn-home')?.focus({ preventScroll: true });
     });

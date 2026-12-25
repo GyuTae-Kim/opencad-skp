@@ -4,6 +4,7 @@
  * 배치의 셈은 tests/convert/sawing581.test.ts, 곧은 각재만의 화면은 bars579.test.ts가 본다
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BAR_KEY } from '../../src/app/barstore';
 import { barsCsv, BarView, resetBars, stockLengths } from '../../src/app/barview';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { exportScope } from '../../src/app/exportparts';
@@ -68,7 +69,11 @@ const group = (s: Shown, size: string): number => texts(s.box, '.nest-scraps leg
 const cells = (csv: string): string[][] => csv.replace('\ufeff', '').trimEnd().split('\r\n').map((l) => [...`,${l}`.matchAll(/,(?:"([^"]*)"|([^,]*))/g)].map((c) => c[1] ?? c[2]!));
 /** 배치도의 부재마다 네 모퉁이의 가로 자리: 위 왼쪽, 위 오른쪽, 아래 오른쪽, 아래 왼쪽 */
 const drawn = (svg: Element): number[][] => svg.querySelector('.nest-part')!.getAttribute('d')!.split('z').filter(Boolean).map((p) => p.match(/-?[\d.]+/g)!.map(Number).filter((_, i) => i % 2 === 0));
-beforeEach(resetBars);
+beforeEach(() => {
+  resetBars();
+  // 593차: 셈에 쓴 원재 길이와 톱날은 저장소에 남는다
+  localStorage.removeItem(BAR_KEY);
+});
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();

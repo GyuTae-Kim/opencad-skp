@@ -10,6 +10,7 @@
  * - 이름표는 용지가 달라 넣지 않는다
  * - 592차: 모형에 가구가 여럿이면(furnview.ts) 치수 도면 · 조립 그림 · 부품표를 가구마다 묶어 넣는다. 모두 함께 그린 치수 도면과 어느 것이 몇 번 가구인지의 그림을 앞에, 어느 가구에도 들지 않은 부품의 표를 뒤에 둔다.
  *   똑같은 가구는 한 번만 넣고 몇 벌인지 적는다. 온 모형의 부품표와 가공 도면, 원판 배치, 각재 자르기, 가공 합계는 나누지 않는다: 자르고 파는 일은 함께 한다
+ * - 593차: 넣을 것과 재는 기준, 가구마다 나눠 넣을지는 파일마다 기억한다(keep.ts). 종이는 어디서나 쓴다(paperstore.ts). 넣을 가구 번호는 기억하지 않는다: 다음에 열었을 때 그 가구만 나오면 빠진 것을 모른다
  */
 import type { ApartView } from './apartview';
 import { pace } from './apartmesh';
@@ -24,9 +25,11 @@ import { fileText as F, joinMixed, type Mixed, nameText } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import { type FurnView, type Kind, kindName, type Unit } from './furnview';
 import { mixNodes, mixText, uiText } from './i18n';
+import type { KeptPack } from './keep';
 import type { NestView } from './nestview';
 import { folder } from './packlay';
 import { groupSection, hint } from './panel';
+import { loadPaper, savePaper } from './paperstore';
 import { names, rimTexts, rowNotes } from './platetext';
 import { MARGIN, PAPERS } from './printscale';
 import type { PlateList, PlateRow } from './protocol';
@@ -113,7 +116,7 @@ export function partsPage(o: { list: Pick<PlateList, 'rows'>; units: UnitsDispla
 
 export class PackView {
   private list: PlateList | null = null;
-  private readonly on = new Set<Key>(KEYS);
+  private on = new Set<Key>(KEYS);
   private paper: string;
   /** 재는 기준. 처음에는 재단 크기: 한 묶음에 든 원판 배치와 가공 합계가 재단 크기다 */
   private sawn = true;
@@ -138,7 +141,8 @@ export class PackView {
     private readonly recut: Pick<RecutView, 'picks' | 'notice'>,
     private readonly furn: FurnView,
   ) {
-    this.paper = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'letterp' : 'a4p';
+    this.paper = loadPaper(d.units);
+    this.apply(furn.kept?.pack ?? null);
   }
 
   set(list: PlateList | null): void {
@@ -147,6 +151,16 @@ export class PackView {
     this.said = [];
     this.failed = '';
     this.asked = '';
+  }
+  /** 593차: 이 파일에 기억한 대로(null이면 처음대로) */
+  apply(p: KeptPack | null): void {
+    this.on = new Set(KEYS.filter((k) => !p?.off.includes(k)));
+    [this.worked, this.sawn, this.split] = [!!p?.worked, !p?.finish, !p?.whole];
+  }
+  /** 처음 값과 다르게 고른 것 */
+  private keep(): void {
+    const p: KeptPack = { off: KEYS.filter((k) => !this.on.has(k)), ...(this.worked ? { worked: true } : {}), ...(this.sawn ? {} : { finish: true }), ...(this.split ? {} : { whole: true }) };
+    this.furn.remember(() => ({ pack: p.off.length || Object.keys(p).length > 1 ? p : undefined }));
   }
   /** 592차: 가구를 나눈 것이 달라졌다 */
   regroup(): void {
@@ -375,6 +389,8 @@ export class PackView {
       this.stop();
       this.said = [[`모두 ${fmtCount(all.length)}쪽`], ...missing];
       printed = true;
+      // 593차: 가구 번호를 적은 종이를 뽑았다
+      if (this.chosen()?.length) this.furn.pin();
       printPages(sheet, sheet.querySelector('img') ?? undefined, drop);
     } catch (e) {
       console.error(e);
@@ -469,8 +485,9 @@ export class PackView {
   render(host: HTMLElement): void {
     if (!this.list) return;
     /** 고른 것이 바뀌었다: 앞의 말은 거둔다 */
-    const set = (f: () => void) => (): void => {
+    const set = (f: () => void, kept = false) => (): void => {
       f();
+      if (kept) this.keep();
       this.said = [];
       this.failed = '';
       this.tell();
@@ -478,7 +495,7 @@ export class PackView {
     const check = (key: Key): (HTMLElement | null)[] => {
       const box = h('input', { type: 'checkbox', 'data-pack': key });
       box.checked = this.on.has(key);
-      box.addEventListener('change', set(() => (box.checked ? this.on.add(key) : this.on.delete(key))));
+      box.addEventListener('change', set(() => (box.checked ? this.on.add(key) : this.on.delete(key)), true));
       const [why, how] = WHYS[key] ?? [];
       return [
         h('label', { class: 'prow opt' }, box, h('span', { class: 'name' }, NAMES[key]), key === 'draw' ? h('span', { class: 'count pack-count' }) : null),
@@ -488,16 +505,16 @@ export class PackView {
     };
     const only = h('input', { type: 'checkbox', 'data-pack': 'worked' });
     only.checked = this.worked;
-    only.addEventListener('change', set(() => (this.worked = only.checked)));
+    only.addEventListener('change', set(() => (this.worked = only.checked), true));
     const paper = h('select', { class: 'nest-input', 'data-pack': 'paper' }, ...Object.entries(PAPERS).map(([value, [, , name]]) => h('option', { value }, name)));
     paper.value = this.paper;
-    paper.addEventListener('change', set(() => (this.paper = paper.value)));
+    paper.addEventListener('change', set(() => savePaper(this.d.units, (this.paper = paper.value))));
     const size = h('select', { class: 'nest-input', 'data-pack': 'basis' }, h('option', { value: 'cut' }, '재단 크기'), h('option', { value: 'finish' }, '마감 크기'));
     size.value = this.sawn ? 'cut' : 'finish';
-    size.addEventListener('change', set(() => (this.sawn = size.value === 'cut')));
+    size.addEventListener('change', set(() => (this.sawn = size.value === 'cut'), true));
     const split = h('input', { type: 'checkbox', 'data-pack': 'split' });
     split.checked = this.split;
-    split.addEventListener('change', set(() => (this.split = split.checked)));
+    split.addEventListener('change', set(() => (this.split = split.checked), true));
     const asked = h('input', { type: 'text', class: 'nest-input', 'data-pack': 'units', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done' });
     asked.value = this.asked;
     asked.addEventListener('input', set(() => (this.asked = asked.value)));

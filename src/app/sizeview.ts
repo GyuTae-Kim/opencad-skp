@@ -22,6 +22,7 @@ import { type FurnView, type Kind, kindName, type Unit, unitOptions } from './fu
 import type { Side } from './furniture';
 import { mixNodes, mixText, uiText } from './i18n';
 import { groupSection, hint } from './panel';
+import { loadPaper, savePaper } from './paperstore';
 import { nameOf } from './partscsv';
 import { MARGIN, PAPERS, scaleName } from './printscale';
 import type { PlateList } from './protocol';
@@ -209,7 +210,7 @@ export class SizeView {
     private readonly track: () => void,
     private readonly furn: FurnView,
   ) {
-    this.paper = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'letterp' : 'a4p';
+    this.paper = loadPaper(d.units);
   }
 
   /** 목록이 바뀌었다 */
@@ -337,7 +338,7 @@ export class SizeView {
     const paper = h('select', { class: 'nest-input', 'data-size': 'paper' }, ...Object.entries(PAPERS).map(([value, [, , name]]) => h('option', { value }, name)));
     paper.value = this.paper;
     paper.addEventListener('change', () => {
-      this.paper = paper.value;
+      savePaper(this.d.units, (this.paper = paper.value));
       this.tell();
     });
     const front = h('select', { class: 'nest-input', 'data-size': 'front' }, ...SIDES.map((name, i) => h('option', { value: String(i) }, name)));

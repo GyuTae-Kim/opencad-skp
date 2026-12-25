@@ -97,6 +97,11 @@ const VOID_SITES: Record<string, How> = {
   'platesview.ts this.toggleFurn': { n: 2, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'furnview.ts this.open': { n: 1, inner: [['src/app/furnview.ts', 'open', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'packview.ts this.furn.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  // 593차: 고친 것 적기(ready는 거절하지 않고, 적는 것은 저장소의 예외를 스스로 받는다)와 지운 것 되돌리기(try·catch — 실패는 묶음의 까닭 줄), 가구를 나눌 때까지 미룬 인쇄와 적기(〃)
+  'furnview.ts this.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'furnview.ts this.back': { n: 1, inner: [['src/app/furnview.ts', 'back', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'labelview.ts wait.then': { n: 1, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts Promise.resolve': { n: 1, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'platesview.ts this.togglePack': { n: 3, inner: [['src/app/platesview.ts', 'togglePack', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'packview.ts this.make': { n: 1, inner: [['src/app/packview.ts', 'make', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'sizeview.ts this.save': { n: 1, inner: [['src/app/sizeview.ts', 'save', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },

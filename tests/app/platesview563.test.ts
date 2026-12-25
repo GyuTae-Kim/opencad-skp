@@ -1297,7 +1297,7 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     expect([field('trim').value, field('trim').getAttribute('aria-invalid'), document.querySelector<HTMLElement>('.nest-error')!.hidden]).toEqual(['10', null, true]);
   });
 
-  it('568차 부품마다 90° 돌리기: 고른 줄만 돌리고, 까닭·CSV·DXF가 따르고, 기억하지 않는다', async () => {
+  it('568차 부품마다 90° 돌리기: 고른 줄만 돌리고, 까닭·CSV·DXF가 따른다. 593차: 그 파일의 것으로만 기억한다', async () => {
     const free = (k: number, v?: string): string => {
       const s = document.querySelector<HTMLSelectElement>(`[data-nest=part-${k}]`)!;
       if (v !== undefined) {
@@ -1334,15 +1334,22 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     free(1, '0');
     await lay();
     expect(texts('.nest-left li')).toEqual(['2. 선반 · 1개 · 564 × 540 mm · 돌리면 들어가지만 결 방향을 지켜야 함']);
-    // 같은 파일에서 다시 찾으면 남고, 이 브라우저에는 남기지 않는다
+    // 같은 파일에서 다시 찾으면 남고, 어디서나 쓰는 값에는 넣지 않는다
     btn('다시 찾기').click();
     await found();
     expect([free(1), head(), localStorage.getItem(NEST_KEY)!.includes('선반')]).toEqual(['0', '부품마다 90° 돌리기 · 1개 고침', false]);
     btn('처음 값으로').click();
     expect([free(1), head()]).toEqual(['', '부품마다 90° 돌리기']);
     free(1, '0');
+    // 593차: 같은 파일을 다시 열면 되살린다. 이름과 크기가 같은 부품이 든 다른 파일은 돌리지 않는다(568차의 까닭)
+    const settled = (): Promise<void> => until(() => (a.doc!.plates as unknown as { soon: unknown }).soon === null, '되살리는 중');
+    await until(() => $('.keep-said')?.textContent === '이 브라우저에 기억한 것: 부품마다 90° 돌리기 1개', '기억하는 중');
     await openNest(CABINET, '다시.skp');
-    expect([free(1), head()]).toEqual(['', '부품마다 90° 돌리기']);
+    await settled();
+    expect([free(1), head()]).toEqual(['0', '부품마다 90° 돌리기 · 1개 고침']);
+    await openNest({ ...CABINET, root: { insts: CABINET.root.insts!.slice(1) } }, '다른 집.skp');
+    await settled();
+    expect([free(1), head(), $('.keep')]).toEqual(['', '부품마다 90° 돌리기', null]);
   });
 
   it('568차 부품이 많으면 돌리기를 나눠 보이고, 부품이 하나면 칸이 없다', async () => {

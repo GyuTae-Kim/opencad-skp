@@ -4,6 +4,7 @@
  * 셈은 tests/convert/bars579.test.ts, 장부와 두 판 견주기는 barjoins579.test.ts, 앱에 이은 것(단추 · 초점 · 줄을 눌러 면 이름)은 platesview563 시험의 579차 줄이 본다
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BAR_KEY } from '../../src/app/barstore';
 import { type BarView as View, barsCsv, BarView, resetBars } from '../../src/app/barview';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { EdgeView } from '../../src/app/edgeview';
@@ -63,10 +64,30 @@ const type = (s: Shown, f: 'length' | 'kerf', v: string): void => {
 const go = (s: Shown): void => s.box.querySelector<HTMLFormElement>('form')!.requestSubmit();
 const texts = (s: Shown, q: string): string[] => [...s.box.querySelectorAll(q)].map((x) => x.textContent!);
 const cells = (csv: string): string[][] => csv.replace('\ufeff', '').trimEnd().split('\r\n').map((l) => [...`,${l}`.matchAll(/,(?:"([^"]*)"|([^,]*))/g)].map((c) => c[1] ?? c[2]!));
-beforeEach(resetBars);
+beforeEach(() => {
+  resetBars();
+  // 셈에 쓴 값은 기억된다(593차)
+  localStorage.removeItem(BAR_KEY);
+});
 afterEach(() => document.body.replaceChildren());
 
 describe('579차 각재 자르기 칸', () => {
+  it('593차: 셈에 쓴 원재 길이와 톱날 폭, 묶음마다 적은 길이는 창을 닫았다 열어도 그대로다. 쓸 수 없는 값과 재질의 이름은 남지 않는다', () => {
+    const own = (s: Shown): HTMLInputElement => s.box.querySelector<HTMLInputElement>('[data-bar="own-0"]')!;
+    const s = show();
+    type(s, 'length', '2400; 4200');
+    type(s, 'kerf', '3');
+    own(s).value = '5000';
+    own(s).dispatchEvent(new Event('input', { bubbles: true }));
+    go(s);
+    const kept = localStorage.getItem(BAR_KEY)!;
+    resetBars();
+    const again = show();
+    expect([field(again, 'length').value, field(again, 'kerf').value, own(again).value, /참나무|다리/.test(kept)]).toEqual(['2400; 4200', '3', '5000', false]);
+    type(again, 'length', '-1');
+    go(again);
+    expect(localStorage.getItem(BAR_KEY)).toBe(kept);
+  });
   it('원재 3600 · 톱날 4: 2000과 1590이 하나에 들어가 두 개를 똑같이, 2 mm가 남고, 4000은 따로', () => {
     const s = show();
     expect([field(s, 'length').value, field(s, 'kerf').value, texts(s, '.nest-fields span'), texts(s, '.bar-sum')]).toEqual(['3600', '4', ['원재 길이(mm)', '톱날 폭(mm)'], ['']]);

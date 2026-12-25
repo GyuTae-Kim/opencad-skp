@@ -28,6 +28,8 @@ export interface Apart {
   /** 문서의 모서리 묶음마다 든 선분의 구간. 노드로 된 부품이 아니면 null */
   lines: { item: number; ranges: IndexRange[] }[] | null;
   path: number[];
+  /** 593차: 통째로 부품인 노드(노드의 일부면 −1) */
+  node: number;
 }
 /** 화면에 더하는 그물 하나와 그것이 온 데 */
 export interface Copy {
@@ -62,12 +64,12 @@ export function apartsOf(d: Pick<SkpDoc, 'scene' | 'tree'>, list: Pick<PlateList
       if (!t) return;
       const all = [...nodeRanges(t, scene, node)].sort((a, b) => a[0] - b[0]);
       const from = all.flatMap(([item, l]) => (item < n ? [{ item, tris: trisOf(l) }] : []));
-      if (from.length) to.push({ row, nth, from, lines: all.flatMap(([item, ranges]) => (item < n ? [] : [{ item, ranges }])), path: nodePath(t, node).slice(0, -1) });
+      if (from.length) to.push({ row, nth, from, lines: all.flatMap(([item, ranges]) => (item < n ? [] : [{ item, ranges }])), path: nodePath(t, node).slice(0, -1), node });
     });
     (r.bits ?? []).forEach(({ node, tris }, i) => {
       const by = new Map<number, IndexRange[]>();
       for (let k = 0; k < tris.length; k += 3) by.set(tris[k]!, [...(by.get(tris[k]!) ?? []), { start: tris[k + 1]!, count: tris[k + 2]! }]);
-      to.push({ row, nth: r.nodes.length + i, from: [...by].map(([item, l]) => ({ item, tris: trisOf(l) })), lines: null, path: t && node >= 0 ? nodePath(t, node) : [] });
+      to.push({ row, nth: r.nodes.length + i, from: [...by].map(([item, l]) => ({ item, tris: trisOf(l) })), lines: null, path: t && node >= 0 ? nodePath(t, node) : [], node: -1 });
     });
   });
   if (voids.length) {

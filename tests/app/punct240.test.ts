@@ -345,7 +345,17 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['const none = units ? mix`이 그림에 없는 가구 ${F(', 'dict'],
   ],
   // 592차: 가구를 부르는 글(「가구 2, 4 · 옷장 × 2」) — 번호는 틀 열쇠에, 이름과 곱은 파일 글과 수
-  'app/furnview.ts': [['export const kindName = (k: Kind): Mixed =>', 'dict']],
+  // 593차에 owners.ts로 옮김. 부품 여럿의 가구는 틀 열쇠 하나에 번호들
+  'app/owners.ts': [
+    ['export const kindName = (k: Kind): Mixed =>', 'dict'],
+    ["return mixText(joinMixed([...(nos.length ? [mix`가구 ${F(nos.join(', '))}`]", 'dict'],
+  ],
+  // 593차: 앞에 저장한 파일의 것 가운데 되살리지 않은 것 — 저마다 틀 열쇠에 가구 번호와 크기(수)
+  'app/keepview.ts': [
+    ['...m.gone.map((x) => joinMixed([[`지금 파일에 없는 가구 ${x.no}`]', 'dict'],
+    ['[[`새로 생긴 묶음에 붙인 가구 번호: ${', 'dict'],
+    ['[[`모양이나 놓인 방향이 달라져 앞으로 볼 쪽을 되살리지 않은 가구: ${', 'dict'],
+  ],
   // 590차: 치수 도면 — 두께마다의 부품 번호(틀 열쇠 둘), 문서 이름과 날짜
   'app/sizeview.ts': [
     ['mix`판 두께: ${F([...thick]', 'dict'],
@@ -398,6 +408,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 575차: 배치 CSV의 엣지 칸(마디마다 사전), 배치 DXF에서 셈하지 못한 부품의 이름 뒤 「마감 크기」
     ['const taped = rows.map((r) => (r.rims ? rimTexts(', 'dict'],
     ['const words = { names: rows.map((r, i) => `${mixText(title(r))}', 'dict'],
+    // 593차: 부품마다의 가구(owners.ts가 옮긴 글을 파일 글처럼 끼운다)
+    ["const whose = (row: number): Mixed => (seats ? [' (', F(unitNos(", 'dict'],
     // 566차: 묶음의 이름(두께·재질), 접는 머리의 고친 수, DXF 원판 글의 크기
     ['return joinMixed([[`두께 ${this.len(g.thick)} ', 'dict'],
     ['head.textContent = n ? `묶음마다 다른 원판 · ${', 'dict'],
@@ -436,6 +448,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 쪽 HTML과 어긋난 개발 오류 글(화면 글 아님), 결과 줄 요약·크기 사이 가름(527차: 너무 큰 파일 글은 줄째 뺌)
   'convert/meshfile.ts': [["return `${out.join('\\n')}\\n`;", 'code']],
   'convert/meshjob.ts': [['`STL은 좌표를 32비트 수로 적어', 'dict']],
+  // 593차: 배치 DXF의 부품 글 — 이름과 어느 가구의 것인지(앱이 옮겨 넘긴 글)
+  'convert/nestdxf.ts': [['const text = [...(owner ? [`${name} · ${owner}`', 'dict']],
   'convert/rules.ts': [
     // 559차: 모서리 선을 넣은 GLB는 삼각형 뒤에 「모서리 n」 조각
     ['`삼각형 ${fmtCount(r.triangles)}${edges} · 단위 ${', 'same'],
@@ -550,7 +564,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 590차 치수 도면: 사전 +1 · 같음 +1
     // 589차 조립 그림의 인쇄: 사전 +1 · 같음 +1 · 수 +1
     // 588차 부품의 줄의 넓은 면 가공과 가공 도면: 사전 +8 · 같음 +2 · 수 +5 · 파일 글 +2
-    expect(counts).toEqual({ dict: 222, same: 39, num: 37, file: 35, code: 22 });
+    expect(counts).toEqual({ dict: 228, same: 39, num: 37, file: 35, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -43,11 +43,17 @@ const TOUCHES: Record<string, number> = {
   'app/guidestore.ts': 4,
   // 3D 보기 밖 한 글자 단축키 읽기·쓰기
   'app/keys.ts': 2,
-  'app/labelstore.ts': 2,
+  // 593차 +1: 이름표에 가구를 넣을지와 찍는 차례 쓰기
+  'app/labelstore.ts': 3,
   // 접근·패널 크기 읽기·쓰기
   'app/layout.ts': 3,
   // 안내 보이기 읽기·쓰기
   'app/measure.ts': 2,
+  // 593차 각재 자르기에 쓴 값, 도면의 종이, 파일마다 고친 것 읽기·쓰기와 그것이 있는지 보기(막힌 저장소의 예외는 모두 try 안이고, 이 창에서만 남는다)
+  'app/barstore.ts': 2,
+  'app/paperstore.ts': 2,
+  'app/keep.ts': 2,
+  'app/keepkey.ts': 1,
   // 566차 재단 배치에 쓴 값 읽기·쓰기
   'app/neststore.ts': 2,
   // IndexedDB 접근·열기
