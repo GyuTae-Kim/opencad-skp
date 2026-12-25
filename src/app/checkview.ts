@@ -3,7 +3,7 @@
  * 전에는 파고든 부품과 짝이 없는 구멍만 「맞닿는 판과 구멍 맞춤」에 있었고, 구멍의 바닥이 얇은 것이나 서랍이 문에 걸리는 것은 도면을 하나씩 보며 셈해야 했다.
  *
  * - 찾고 글로 적는 것은 checkjob.ts다. 여기서는 값과 고른 것을 받고 보인다. 잘못이라고 말하지 않고 잰 값을 적는다. 하나도 없으면 무엇을 보았고 무엇을 보지 못했는지가 답이다
- * - 가까운 정도의 한계 · 문을 여는 각 · 쓰는 두께 · 볼 것은 작업장의 것이라 이 브라우저에 기억한다(파일마다가 아니라 어디서나). 문마다 고른 경첩의 쪽은 이 창에서만 둔다
+ * - 가까운 정도의 한계 · 문을 여는 각 · 쓰는 두께 · 볼 것은 작업장의 것이라 이 브라우저에 기억한다(파일마다가 아니라 어디서나). 문마다 고른 경첩의 쪽은 이 파일의 것으로 기억하고(605차 — keep.ts), 고친 파일의 같은 문에 잇고, 작업장의 표시와 함께 다른 기기로 옮긴다
  * - 줄을 누르면 그 부품들만 남기고 그 자리로 간다. 3D 위의 띠에서 앞뒤 자리로 옮기고 끝낸다. 문이나 서랍은 걸린 자세를 테두리로 덧그린다. 문서는 바꾸지 않는다
  * - 원판과 원재는 「원판에 앉히기」와 「각재 자르기」에 적은 것을 그대로 쓴다
  */
@@ -24,6 +24,7 @@ import { fmtCount } from './format';
 import type { FurnView } from './furnview';
 import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
+import { WAY_KEYS } from './keep';
 import { moreBtn } from './more';
 import type { NestView } from './nestview';
 import { type Overlay, screenPoint, screenSegment, svgEl } from './overlay';
@@ -146,7 +147,8 @@ export class CheckView {
   private report: Report | null = null;
   private readonly side: Side;
   private paper: string;
-  private readonly ways = new Map<string, Way>();
+  /** 문마다 고른 경첩의 쪽. null이면 기억한 것을 아직 읽지 않았다 */
+  private ways: Map<string, Way> | null = null;
   private shown = LINES;
   /** 3D에 보이는 자리: 찾은 것들의 몇째의 몇째 자리 */
   private at: { find: Find; place: number } | null = null;
@@ -168,12 +170,11 @@ export class CheckView {
   set(list: PlateList | null, shapes: readonly (readonly PlateLoop[])[] = []): void {
     this.release();
     [this.list, this.shapes] = [list, shapes];
-    this.ways.clear();
     this.clear();
   }
   private clear(): void {
     this.turn++;
-    [this.model, this.report, this.busy, this.failed, this.shown] = [null, null, false, '', LINES];
+    [this.model, this.report, this.busy, this.failed, this.shown, this.ways] = [null, null, false, '', LINES, null];
   }
   /** 가구를 나눈 것이나 철물에서 세는 것, 테이프의 두께가 달라졌다 */
   regroup(): void {
@@ -228,7 +229,8 @@ export class CheckView {
       const goods = await this.host.goods();
       const counted = !!(await goods?.ready());
       if (!alive() || !this.list) return;
-      const { d, list, furn, shapes, ways } = this;
+      const { d, list, furn, shapes } = this;
+      const ways = (this.ways ??= new Map(furn.kept?.ways));
       this.model ??= (await pace(modelOf(d, list, furn, counted ? goods!.items() : []), alive)) ?? null;
       if (!alive() || !this.model) return;
       const flat = list.rows.some((r) => !r.bar);
@@ -508,9 +510,13 @@ export class CheckView {
   private door(x: Door): HTMLElement {
     const { leaf } = x;
     const el = h('select', { class: 'nest-input' }, ...WAYS.map(([value, name]) => h('option', { value }, name)));
-    el.value = this.ways.get(x.key) ?? '';
+    el.value = this.ways?.get(x.key) ?? '';
     el.addEventListener('change', () => {
-      this.ways.set(x.key, el.value as Way);
+      const ways = (this.ways ??= new Map());
+      const way = WAY_KEYS.find((k) => k === el.value);
+      if (way) ways.set(x.key, way);
+      else ways.delete(x.key);
+      void this.furn.remember(() => ({ ways: [...ways].flatMap(([k, v]) => (v ? [[k, v] as const] : [])) }));
       void this.run();
     });
     const how = leaf.still ? '밀거나 고정된 것으로 보아 열지 않음' : leaf.read ? READ[leaf.read] : '경첩을 찾지 못함';

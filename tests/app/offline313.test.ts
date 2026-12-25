@@ -90,6 +90,10 @@ const LATE: Record<string, string> = {
   // 603차: 조립 설명서(〃)
   // 604차: 만들기 전 점검(〃)
   'src/app/platesview.ts ./checkview': '만들기 전 점검 — loadFailed(앱이 넘긴 failed)',
+  // 605차: 견적서(〃). 장면의 그림을 고른 때 받는 둘은 받지 못하면 그 견적을 만들지 않고 「견적서를 만들지 못했습니다.」
+  'src/app/platesview.ts ./quoteview': '견적서 — loadFailed(앱이 넘긴 failed)',
+  'src/app/quoteview.ts ./sheetscene': '견적서의 장면 그림 — client의 catch(묶음 안 알림)',
+  'src/app/quoteview.ts ./sheetlay': '견적서의 장면 그림 — client의 catch(묶음 안 알림)',
   'src/app/platesview.ts ./stepview': '조립 설명서 — loadFailed(앱이 넘긴 failed)',
   // 601차: 작업장 화면(〃)
   'src/app/platesview.ts ./shopview': '작업장 — loadFailed(앱이 넘긴 failed)',

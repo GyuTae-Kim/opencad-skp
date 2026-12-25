@@ -80,6 +80,24 @@ describe('592차: 모형의 묶음이 말하는 대로 가구를 나눈다', () 
     const bare = thick.filter((b) => b[0] !== 'A-뒤판');
     expect([front([...bare, ...doors(2)]), front([...thick, ...doors(1)]), front(thick)]).toEqual([2, 2, 2]);
   });
+  it('605차: 뒤판이 두꺼워도 걸레받이가 물러난 쪽, 서랍 앞판으로 갈린 쪽, 틈이 있거나 선반이 물러난 쪽이 앞이다', () => {
+    const front = (boards: readonly Board[]): number => { const g = read([[group('A', boards), [0, 0, 0], spin(180)]]); return run(frontOf([...g.aparts.keys()], g.shapes, g.rows)); };
+    const body = cabinet('A', 600, 720, 300).filter((b) => b[0] !== 'A-뒤판' && b[0] !== 'A-선반');
+    const back: Board = ['A-뒤판', [18, 482, 18], [564, 18, 684]];
+    const [over, door, tight]: Board[] = [['A-뒤판', [0, 500, 0], [600, 18, 720]], ['A-문', [0, -19, 0], [600, 18, 720]], ['A-문', [0, -18, 0], [600, 18, 720]]];
+    const drawers: Board[] = [0, 1].map((k): Board => ['A-서랍앞', [20, 0, 20 + 340 * k], [560, 18, 336]]);
+    const inner: Board[] = [0, 1].map((k): Board => ['A-서랍뒤', [31, 460, 30 + 340 * k], [538, 12, 200]]);
+    const toe: Board[] = [...cabinet('A', 600).slice(0, 2), ['A-밑판', [18, 0, 100], [564, 500, 18]], ['A-윗판', [18, 0, 702], [564, 500, 18]], ['A-걸레받이', [18, 60, 0], [564, 18, 100]], ['A-뒤판', [18, 482, 118], [564, 18, 584]], ['A-문', [18, 0, 118], [564, 18, 584]]];
+    const shy: Board = ['A-선반', [18, 30, 300], [564, 470, 18]];
+    // 모두 180° 돌려 놓아 앞은 뒤쪽(2)이다
+    expect([
+      ['안에 든 서랍 둘', front([...body, back, ...drawers, ...inner])],
+      ['걸레받이', front(toe)],
+      ['덧댄 뒤판, 물러난 선반', front([...body, over!, shy])],
+      ['뒤판 없이 1 mm 뜬 문', front([...body, door!])],
+      ['뒤판 없이 딱 닿은 문, 물러난 선반', front([...body, tight!, shy])],
+    ].filter(([, side]) => side !== 2)).toEqual([]);
+  });
   it('묶음 안에 가구가 여럿이면 「안을 나누기」로 가르고 번호는 이어 붙인다. 나눠도 어느 부품도 빠지거나 겹치지 않는다', async () => {
     // 아래장 묶음(장 둘과 상판) · 위장 묶음(장 하나와 서랍)
     const { d, list, aparts } = read([[group('아래장', [], [A], [B, [600, 0, 0]], [TOP, [0, -40, 720]])], [group('위장', cabinet('C', 700), [group('서랍', drawer('서랍', 640)), [30, 10, 40]]), [0, 100, 1400]]]);

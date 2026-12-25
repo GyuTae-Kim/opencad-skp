@@ -82,6 +82,10 @@ const ORDER_RULES: [rule: string, why: string][] = [['@media (max-width: 400px) 
   ['.ver-row > .cmp-name:first-child { grid-column: 1 / 3 }', '지킴 — 짝을 정하지 못한 부품의 줄: 번호 없이 까닭이 첫 두 칸 → 개수(같은 차례 — 572차)'],
   ['.plate-row > .cmp-name:first-child { grid-column: 1 / 3 }', '지킴 — 판이 아닌 것의 줄: 번호 없이 까닭이 첫 두 칸 → 개수(같은 차례 — 563차)'],
   ['.cost-line > small { grid-column: 1 / -1 }', '지킴 — 재료비의 가구마다의 줄: 이름 → 금액 → 갈래마다의 금액(아래 줄 전체, 같은 차례 — 598차)'],
+  ['.quote-line > .cost-name { grid-column: 1 / 3 }', '지킴 — 견적서의 가구 한 줄: 넣을지와 이름 → 금액(같은 차례 — 605차)'],
+  ['.quote-about { grid-column: 2 / -1 }', '지킴 — 〃: 그림 → 크기와 개수'],
+  ['.quote-line > .nest-fields, .quote-lack { grid-column: 1 / -1 }', '지킴 — 〃: 고치는 칸들 → 값을 넣지 않은 재료(아래 줄 전체)'],
+  ['.nest-scrap-row.quote-extra > .cost-amount { grid-column: 1 / 4 }', '지킴 — 견적서의 더하는 줄: 칸 넷 → 금액 → 지우기(같은 차례)'],
   ['.cmp-row small { grid-column: 2 / -1 }', '지킴 — 견주기 목록 줄: 견본 → 무엇이 → 이름 → 바뀐 값(아래 줄 둘째 칸부터, 같은 차례 — 561차)'],
   ['.sum-row small { grid-column: 1 / -1 }', '지킴 — 가공 합계의 줄: 규격 → 개수 → 길이의 합과 부품 번호(아래 줄 전체, 같은 차례 — 587차)'],
 ];

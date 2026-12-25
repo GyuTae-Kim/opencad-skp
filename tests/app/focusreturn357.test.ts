@@ -473,6 +473,8 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
     [/^\s*if \(next\) next\.focus\(\);$/, '다음 칸으로 — 자판의 Enter(칸이 보이게 굴린다)'],
     [/^\s*this\.body!\.querySelector<HTMLElement>\(`\[data-cost="name-\$\{more\.length - 1\}"\]`\)!\.focus\(\);$/, '여는 자리 — 「비용 더하기」로 더한 줄의 첫 칸으로'],
   ],
+  // 605차: 견적서 — 더한 줄의 첫 칸으로
+  'app/quoteview.ts': [[/^\s*this\.body!\.querySelector<HTMLElement>\(`\[data-quote="what-\$\{kept\.more\.length - 1\}"\]`\)!\.focus\(\);$/, '여는 자리 — 「줄 더하기」로 더한 줄의 첫 칸으로']],
   'app/platesview.ts': [
     [/^\s*this\.body\?\.querySelector<HTMLElement>\('\.nest-input'\)\?\.focus\(\);$/, '여는 자리 — 「원판에 앉히기」를 펴거나 「고른 부품만 원판에 앉히기」(578차)를 누르면 첫 칸으로'],
     [/^\s*this\.body\?\.querySelector<HTMLElement>\('\.label-form \.nest-input'\)\?\.focus\(\);$/, '여는 자리 — 「고른 부품의 이름표만 인쇄」(595차)를 누르면 이름표의 첫 칸으로'],
@@ -549,7 +551,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 602차 굳히는 단추(nestview.ts) +1 — 다시 그린 그 단추로(preventScroll)
     // 603차 조립 설명서(stepview.ts) +2 — 옮긴 단계의 단추로, 마지막으로 되돌려 누른 단추를 쓸 수 없으면 곁의 단추로, 그것을 펴고 접는 단추(platesview.ts) +1, 작업장의 차례대로 붙이기(shopview.ts) +2 — 열면 「가구 목록으로」, 돌아오면 누른 단추로(모두 preventScroll)
     // 604차 만들기 전 점검: 3D의 띠에서 「목록으로」면 그 줄로, 「모두 보이기」면 3D 보기로(checkview.ts) +2, 휴대폰에서 패널이 닫히면 띠의 「다음 것」으로 +1, 펴고 접는 단추(platesview.ts) +1(모두 preventScroll)
-    expect(calls).toBe(113);
+    // 605차 견적서(quoteview.ts) +4 — 더한 줄의 첫 칸으로(표), 지운 줄의 다음 단추 · 로고를 바꾼 뒤의 단추 · 뺀 뒤의 단추 · 다시 그린 뒤 치던 칸(preventScroll), 그것을 펴고 접는 단추(platesview.ts) +1
+    expect(calls).toBe(118);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

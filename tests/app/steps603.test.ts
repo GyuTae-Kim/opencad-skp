@@ -112,6 +112,8 @@ describe('603차: 조립 설명서', () => {
     b.press(b.root, '처음 차례로');
     await b.ready();
     expect(b.order()).toEqual(first);
+    // 605차: 적어 둔 것도 지운다(전에는 남아서, 파일을 다시 열면 고친 차례가 되살아났다)
+    await vi.waitFor(() => expect(b.furn.kept!.steps).toBeUndefined(), { interval: 5, timeout: 5_000 });
     const undo = [...b.root.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === '되돌리기')!;
     undo.focus();
     undo.click();

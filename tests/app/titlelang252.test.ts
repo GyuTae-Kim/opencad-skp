@@ -261,7 +261,9 @@ describe('252차 소스 글: 제목·html lang을 쓰는 자리', () => {
     Object.fromEntries(files.map((f) => [f, code(readFileSync(resolve(SRC, f), 'utf8')).match(re)?.length ?? 0]).filter(([, n]) => n));
 
   it('제목은 앱 setDoc 한 곳(한국어 앱 이름 — 감시의 원문 이름으로 끝남)과 번역층 넷(언어 바꿈 둘·감시 둘), html lang은 번역층 하나 — 감시는 다시 쓸 때 거꾸로 찾은 원문을 옮긴다', () => {
-    expect(count(/document\.title\s*=(?!=)/g)).toEqual({ 'app/app.ts': 1, 'app/i18n.ts': 4 });
+    // 605차: 견적서를 인쇄하는 동안만 PDF의 이름이 되는 제목(모형 파일의 이름이 고객에게 가지 않게) — 끝나면 setDoc과 같은 한국어 원문으로 되돌려 감시가 옮긴다
+    expect(count(/document\.title\s*=(?!=)/g)).toEqual({ 'app/app.ts': 1, 'app/i18n.ts': 4, 'app/quoteview.ts': 2 });
+    expect(read('src/app/quoteview.ts')).toContain("document.title = `${isolateText(d.name)} - ${metadataForLanguage('ko').siteName}`; }");
     expect(count(/documentElement\.lang\s*=(?!=)/g)).toEqual({ 'app/i18n.ts': 1 });
     const app = read('src/app/app.ts');
     const setDoc = app.slice(app.indexOf('  private setDoc('), app.indexOf('  private async ensureViewer('));

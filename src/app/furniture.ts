@@ -7,6 +7,7 @@
  * - 어느 가구에도 들지 않은 것(여러 장에 걸친 상판, 따로 놓은 문)은 어느 가구의 것인지 짐작하지 않고 0번으로 둔다. 고치는 것은 사람이다
  * - 똑같은 가구: 부품마다의 꼭짓점이 세운 축으로 돌려 모두 포개지는 것(0.1 mm). 좌우 반대인 것은 포개지지 않는다
  * - 앞: 옆판과 뒤판으로 세 쪽이 막히고 한 쪽이 트였으면 트인 쪽, 네 쪽이 막혔으면 눈에 띄게 얇은 판의 맞은쪽이나 옆판의 끝까지 덮은 판(문짝)의 쪽. 알 수 없으면 3D 보기의 앞쪽이다
+ *   605차: 뒤판이 문이나 옆판만큼 두꺼우면 걸레받이가 물러난 쪽, 판이 여럿으로 갈린 쪽(서랍 앞판, 두 짝 문)을 본다. 덧댄 판 하나가 문인지 뒤판인지는 몸통과의 틈, 바깥의 손잡이, 물러난 선반으로 가린다
  * - 셈의 양: 부품의 꼭짓점을 두세 번 훑는다. 묶음끼리는 상자가 겹치는 짝에서만 판을 본다
  */
 import { type Apart, boxOf, pieceOf } from './apartmesh';
@@ -41,6 +42,10 @@ const [NEAR, OVER] = [100, 3];
 const THIN = 0.75;
 /** 덧댄 문짝이 몸통의 두 끝에서 물러난 틈의 합(mm) */
 const COVER = 12;
+/** 605차: 걸레받이로 볼 판: 높이가 가구의 몇 배까지, 앞에서 물러난 만큼(mm) */
+const [LOW, BACKED] = [0.35, 15];
+/** 틈이 있거나 물러났다고 볼 만큼(mm) */
+const [SLIT, SHY] = [0.4, 3];
 
 const empty = (): Box => [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
 const grow = (a: Box, b: Box): Box => {
@@ -215,21 +220,37 @@ export function* frontOf(own: readonly number[], s: Shapes, rows: Rows): Generat
   yield;
   const size = [0, 1, 2].map((a) => all[a + 3]! - all[a]!);
   /** 앞 · 오른쪽 · 뒤 · 왼쪽 끝에 서서 그쪽을 막은 판들: 덮은 몫, 넓이로 고른 두께, 수, 옆으로 어디부터 어디까지 */
-  const walls = [0, 1, 2, 3].map(() => ({ part: 0, thick: 0, n: 0, from: Infinity, to: -Infinity }));
+  const walls = [0, 1, 2, 3].map(() => ({ part: 0, thick: 0, n: 0, from: Infinity, to: -Infinity, own: [] as Box[] }));
+  /** 누운 판(선반 · 밑판)과 선 판(낱낱의 쪽마다) */
+  const [lying, standing]: [Box[], [Box[], Box[]]] = [[], [[], []]];
   for (const i of flat) {
     const b = s.box(i, deg);
     const d = [0, 1, 2].map((a) => b[a + 3]! - b[a]!);
     const thin = d[0]! < d[1]! ? 0 : 1;
-    if (d[thin]! > d[2]! || Math.abs(d[thin]! - rows[s.aparts[i]!.row]!.size[2]) > 0.5) continue;
+    const thick = rows[s.aparts[i]!.row]!.size[2];
+    if (d[2]! <= d[thin]! && Math.abs(d[2]! - thick) <= 0.5) lying.push(b);
+    if (d[thin]! > d[2]! || Math.abs(d[thin]! - thick) > 0.5) continue;
+    standing[(1 - thin) as 0 | 1].push(b);
     const mid = ((b[thin]! + b[thin + 3]!) / 2 - all[thin]!) / size[thin]!;
     if (mid > 0.25 && mid < 0.75) continue;
-    const w = walls[thin ? (mid < 0.5 ? 0 : 2) : mid < 0.5 ? 3 : 1]!;
-    const part = (d[1 - thin]! * d[2]!) / (size[1 - thin]! * size[2]!);
-    w.thick = (w.thick * w.part + d[thin]! * part) / (w.part + part);
-    w.part += part;
-    w.n++;
-    w.from = Math.min(w.from, b[1 - thin]!);
-    w.to = Math.max(w.to, b[4 - thin]!);
+    walls[thin ? (mid < 0.5 ? 0 : 2) : mid < 0.5 ? 3 : 1]!.own.push(b);
+  }
+  yield;
+  /** 그쪽 바깥에서 판의 바깥 면까지, inner: 안쪽 면까지 */
+  const far = (k: number, b: Box, inner = false): number => { const [a, low] = [k & 1 ? 0 : 1, k === 0 || k === 3]; return low ? b[inner ? a + 3 : a]! - all[a]! : all[a + 3]! - b[inner ? a : a + 3]!; };
+  const over = (p: Box, q: Box, a: number): number => Math.max(0, Math.min(p[a + 3]!, q[a + 3]!) - Math.max(p[a]!, q[a]!));
+  for (const [k, w] of walls.entries()) {
+    const side = k & 1;
+    // 605차: 바깥의 판이 가린 것은 그쪽을 막은 판이 아니다: 뒤판 안쪽의 서랍 뒷판
+    w.own = w.own.filter((b) => !w.own.some((p) => p !== b && far(k, p) < far(k, b) - 1 && over(p, b, side) * over(p, b, 2) > 0.5 * (b[side + 3]! - b[side]!) * (b[5] - b[2])));
+    for (const b of w.own) {
+      const part = ((b[side + 3]! - b[side]!) * (b[5] - b[2])) / (size[side]! * size[2]!);
+      w.thick = (w.thick * w.part + (b[4 - side]! - b[1 - side]!) * part) / (w.part + part);
+      w.part += part;
+      w.n++;
+      w.from = Math.min(w.from, b[side]!);
+      w.to = Math.max(w.to, b[side + 3]!);
+    }
   }
   const shut = walls.map((w) => w.part >= 0.6);
   const across = (k: number): Side => ((k + 2) % 4) as Side;
@@ -238,20 +259,49 @@ export function* frontOf(own: readonly number[], s: Shapes, rows: Rows): Generat
   const back = [0, 1, 2, 3].find((k) => shut[k] && walls.every((w, j) => j === k || !shut[j] || walls[k]!.thick <= THIN * w.thick));
   /** 옆판의 끝까지 덮었는가: 덧댄 문짝이나 덧댄 뒤판. 옆판 사이에 끼운 뒤판은 아니다 */
   const full = (k: number): boolean => walls[k]!.to - walls[k]!.from >= size[k & 1]! - COVER;
+  /** 605차: 그런 쪽이 하나뿐이면 그쪽 */
+  const only = (of: (k: Side) => boolean): Side | undefined => { const [k, ...more] = ([0, 1, 2, 3] as const).filter(of); return more.length ? undefined : k; };
+  /** 걸레받이가 물러난 쪽: 바닥에 선 낮은 판이고, 그 위의 밑판이 그보다 나와 있다 */
+  const toe = only((k) => standing[(k & 1) as 0 | 1].some((b) => b[2] - all[2] < SHY && b[5] - b[2] <= LOW * size[2]! && b[(k & 1) + 3]! - b[k & 1]! >= 0.5 * size[k & 1]! && lying.some((p) => Math.abs(p[2] - b[5]) < SHY && far(k, b) - far(k, p) >= BACKED && far(k, b) < far(across(k), b) && over(p, b, k & 1) > 0)));
+  /** 막은 판의 바깥에 손잡이가 달린 쪽: 판이 아니고, 벽에 거는 막대처럼 길게 가로지르지 않는 것 */
+  const rest = own.filter((i) => !flat.includes(i)).map((i) => s.box(i, deg));
+  yield;
+  const pulled = only((k) => rest.some((b) => b[(k & 1) + 3]! - b[k & 1]! < 0.6 * size[k & 1]! && walls[k]!.own.some((p) => far(k, b) < far(k, p) - SHY && over(b, p, 2) > 0 && over(b, p, k & 1) > 0)));
+  /** 옆판 사이에 틈을 두고 든 쪽: 여닫거나 빼는 것이다. 뒤판은 꼭 끼운다 */
+  const slack = only((k) => !full(k) && walls[k]!.own.some((b) => {
+    const a = k & 1;
+    const [low, high] = a ? [walls[0]!, walls[2]!] : [walls[3]!, walls[1]!];
+    return low.own.some((p) => b[a]! - p[a + 3]! > SLIT && b[a]! - p[a + 3]! < COVER && over(p, b, 2) > 0) && high.own.some((p) => p[a]! - b[a + 3]! > SLIT && p[a]! - b[a + 3]! < COVER && over(p, b, 2) > 0);
+  }));
+  const sign = toe ?? pulled ?? slack;
   if (!open.length) {
     if (back !== undefined) return across(back);
-    const [door, ...more] = ([0, 1, 2, 3] as const).filter(full);
-    return door !== undefined && !more.length ? door : 0;
+    // 옆판 사이에 꼭 끼운 서랍 앞판들이나 두 짝 문: 한쪽만 여러 판으로 갈렸다
+    return sign ?? only(full) ?? only((k) => walls[k]!.n > 1) ?? 0;
   }
   if (open.length === 1) {
     const [o] = open as [Side];
     const wall = across(o);
-    if (back === wall || !full(wall)) return o;
-    // 덧댄 판이 여럿이면 문짝이다. 하나면 두꺼운 뒤판일 수도 문일 수도 있어 3D 보기의 앞쪽에 있는 쪽을
-    return walls[wall]!.n > 1 || wall === 0 ? wall : o;
+    if (back === wall) return o;
+    if (sign === o || sign === wall) return sign;
+    if (!full(wall)) return o;
+    // 덧댄 판이 여럿이면 문짝이다. 하나면 두꺼운 뒤판일 수도 문일 수도 있다
+    const [{ n, own: [panel] }] = [walls[wall]!];
+    if (n > 1) return wall;
+    // 605차: 몸통과 틈이 있으면 문이다
+    const face = far(wall, panel!, true);
+    if ([...walls[(wall + 1) % 4]!.own, ...walls[(wall + 3) % 4]!.own].reduce((m, b) => Math.min(m, far(wall, b)), Infinity) - face > SLIT) return wall;
+    // 선반은 여는 쪽에서 더 물러난다
+    const shy = lying.map((b) => far(o, b) - (far(wall, b) - face));
+    const [toWall, toOpen] = [shy.some((v) => v > SHY), shy.some((v) => v < -SHY)];
+    if (toWall !== toOpen) return toWall ? o : wall;
+    // 단서가 없으면 3D 보기의 앞쪽에 있는 쪽을
+    return wall === 0 ? wall : o;
   }
   // 옆판뿐이면 옆판이 옆에 오게
-  return open.length === 2 && open[0] === 1 && open[1] === 3 ? 1 : 0;
+  const pair = open.length === 2 && open[1]! - open[0]! === 2;
+  if (pair && sign !== undefined && open.includes(sign)) return sign;
+  return pair && open[0] === 1 ? 1 : 0;
 }
 
 /** 가구 하나의 꼭짓점: 줄마다, 바로 놓고 왼쪽 앞 아래를 0으로 */
