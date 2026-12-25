@@ -154,6 +154,12 @@ const FIELD: Record<number, Row> = {
   // 598차 재료비 셈: 값의 칸은 모두 한 함수가 만들고, 부르는 쪽이 이름표로 감싼다. 어느 줄인지는 aria-describedby
   69: { what: '재료비 셈의 통화', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const pick = h\('select', \{ class: 'nest-input', 'data-cost': 'currency' \}/ },
   70: { what: '재료비 셈의 값과 그 밖의 비용의 이름 · 금액', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름표의 단위(한 장 · 한 개 · 1 m)와, 읽지 못하면 까닭', code: /^\s*const x = h\('input', \{ type: 'text', class: 'nest-input', 'data-cost': id, / },
+  // 599차 재단 의뢰표: 고르는 칸과 글 칸은 저마다 한 함수가 만들고 이름표로 감싼다
+  71: { what: '재단 의뢰표의 칸마다의 넣을 것과, 줄과 시트 · 적는 법', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('select', \{ class: 'nest-input', 'data-order': id \}, / },
+  72: { what: '재단 의뢰표의 서식의 이름 · 머리 글 · 줄마다 적을 글 · 재질의 이름', kind: 'text', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('input', \{ type: 'text', class: 'nest-input', 'data-order': id, / },
+  73: { what: '재단 의뢰표의 「첫 줄에 머리 글 넣기」 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const bare = h\('input', \{ type: 'checkbox', 'data-order': 'bare' \}\);$/ },
+  74: { what: '재단 의뢰표의 서식', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const pick = h\('select', \{ class: 'nest-input', 'data-order': 'form' \}, / },
+  75: { what: '재단 의뢰표의 볼 시트', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const pick = sheets\.length > 1 \? h\('select', \{ class: 'nest-input', 'data-order': 'sheet' \}, / },
   44: { what: '가공 도면의 「가공이 있는 부품만」 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const only = h\('input', \{ type: 'checkbox', 'data-draw': 'worked' \}\);$/ },
 };
 
@@ -174,6 +180,7 @@ const FILES: Record<string, number[]> = {
   'app/spares.ts': [65],
   'app/goodsview.ts': [66, 67, 68],
   'app/costview.ts': [69, 70],
+  'app/orderview.ts': [71, 72, 73, 74, 75],
   'app/exporter.ts': [6, 7],
   'app/exportmesh.ts': [20, 21, 28, 22],
   'app/i18n.ts': [8, 9, 10],
@@ -188,7 +195,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 70 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 75 }, (_, i) => i + 1);
 /** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
 const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
@@ -241,8 +248,8 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     // 590차: 48(조립 그림의 몇째)·49~52(치수 도면) — 통과·감싼 label 각 +5
     // 589차: 45~47(조립 그림의 번호 보이기 · 떨어뜨리기 막대 · 종이) — 통과·감싼 label 각 +3
     // 588차: 42~44(가공 도면의 부품 번호 · 종이와 재는 기준 · 가공이 있는 부품만) — 통과·감싼 label 각 +3, 받는 꼴 안내 +1
-    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70], [1], [12]]);
-    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 65, 67, 68, 69, 70], [12, 18], [11, 13, 14, 25, 26, 27, 61, 66], [1]]);
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 65, 67, 68, 69, 70, 71, 72, 73, 74, 75], [12, 18], [11, 13, 14, 25, 26, 27, 61, 66], [1]]);
     expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35, 38, 40, 42, 60, 61, 64, 70]);
     // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
     for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);
@@ -291,7 +298,8 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     // 자리 글: 칸에 다는 곳 0 — src에 남은 글은 번역층이 옮기는 속성 목록 둘뿐(스타일 ::placeholder 규칙은 566차 재단 배치 칸 하나)
     const ph = Object.fromEntries(files.map((f) => [f, read(f).match(/placeholder/g)?.length ?? 0] as const).filter(([, n]) => n > 0));
     // 566차: 재단 배치 묶음의 칸(31번) — 이름은 감싼 label이 보이고, 자리 글은 비워 두면 따를 위 칸의 값(뜻은 위의 안내 글이 말함). 위 칸을 고치면 함께 바뀐다. 569차: 남은 토막의 칸에는 자리 글이 없다(null)
-    expect(ph).toEqual({ 'app/i18n.ts': 2, 'app/nestview.ts': 4, 'app/styles.css': 1 });
+    // 599차: 재단 의뢰표의 글 칸(72번) — 이름은 감싼 label이 보이고, 자리 글은 비워 두면 적을 처음 글이다(칸의 이름 · 「이름 없는 서식」 등)
+    expect(ph).toEqual({ 'app/i18n.ts': 2, 'app/nestview.ts': 4, 'app/orderview.ts': 1, 'app/styles.css': 1 });
     const nest = read('app/nestview.ts');
     expect([nest.includes('label(f, this.unit), lot === undefined ? null : this.typed[f], value, set);'), nest.includes("return h('label', { class: 'nest-field' }, h('span', {}, name), input);"), nest.includes('x.placeholder = v;')]).toEqual([true, true, true]);
     // (다) 꼭 넣어야 하는 칸: 없음

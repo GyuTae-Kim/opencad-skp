@@ -98,7 +98,7 @@ export function drawKept(el: HTMLElement, { kept, failed, missed, parts, undo }:
     lines.length ? h('ul', { class: 'nest-left keep-missed', ...skip }, ...lines.map((m) => h('li', {}, ...mixNodes(m)))) : null,
     parts?.counts.length ? hint('이름표의 「몇째/모두」는 지금 개수로 적습니다. 이미 붙인 이름표에는 앞의 개수가 적혀 있고, 같은 번호의 부품은 서로 바꿔 써도 됩니다.') : null,
     kept && failed ? hint('이 브라우저에 기억하지 못했습니다. 저장 공간이 없거나 사생활 보호 창일 수 있습니다.') : null,
-    kept && !failed ? hint('이 기기의 이 브라우저에만 있습니다. 파일과 부품의 이름은 두지 않습니다. 원판과 원재, 톱날, 종이, 이름표 용지, 엣지로 고른 재질, 재료의 값은 파일과 상관없이 따로 기억합니다.') : null,
+    kept && !failed ? hint('이 기기의 이 브라우저에만 있습니다. 파일과 부품의 이름은 두지 않습니다. 원판과 원재, 톱날, 종이, 이름표 용지, 엣지로 고른 재질, 재료의 값, 재단 의뢰표의 서식은 파일과 상관없이 따로 기억합니다.') : null,
     kept?.parts && !failed ? hint('번호를 이어 쓰려고 부품의 크기와 구멍의 자리도 이 브라우저에 적어 둡니다.') : null,
     h('div', { class: 'file-acts' }, kept ? press('keep-drop', '지우고 처음대로', forget) : undo ? press('keep-undo', '되돌리기', back) : null),
   )));

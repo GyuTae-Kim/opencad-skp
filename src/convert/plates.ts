@@ -1042,8 +1042,9 @@ class Board {
     const local = (p: V3): V3 => [...place(frame.flat(p)), height(p)];
     const at0 = local(frame.o);
     // 579차: 길이를 따라 비스듬한 옆면(모깎기·둥글리기)이 겉면의 폭에서 차지하는 몫. 끝을 비스듬히 자른 것은 세지 않는다
+    // 599차: 면이 보는 방향은 앞뒤가 뒤집혀 그려졌어도 살의 바깥이다(전에는 뒤집힌 끝을 맞은편 끝의 것으로 읽었고, 끝 면이 나뉘어 한 조각만 뒤집혔으면 두 끝이 반씩 잘린 것으로 보아 각을 적지 못했다)
     const headed = (f: number): V3 => {
-      const [p, q] = [local(faces.c[f]!), local(faces.c[f]!.map((v, k) => v + faces.n[f]![k]!) as V3)];
+      const [p, q] = [local(faces.c[f]!), local(faces.c[f]!.map((v, k) => v + sign.get(f)! * faces.n[f]![k]!) as V3)];
       return [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
     };
     const beside = (f: number): boolean => {

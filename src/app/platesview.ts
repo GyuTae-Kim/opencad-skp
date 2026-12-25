@@ -19,6 +19,7 @@
  * - 593차: 고친 가구 번호와 앞, 부품마다의 돌리기, 작업 묶음에 넣을 것을 파일마다 이 브라우저에 기억한다(keep.ts). 이름표와 원판 배치는 부품마다 어느 가구의 것인지 적는다(owners.ts). 둘 다 가구 나누기의 조각을 쓴다
  * - 596차: 「철물 목록」(goodsview.ts — 누를 때 받는 조각)은 판도 각재도 아닌 그룹과 구성 요소를 종류마다, 가구마다 센다
  * - 598차: 「재료비 셈」(costview.ts — 누를 때 받는 조각)은 원판 배치 · 각재 자르기 · 엣지 · 철물 · 가공이 센 것에 사람이 넣은 값을 곱해 더하고 가구마다 나눈다. 남은 각재도 각재 자르기의 재료로 고른다(barview.ts)
+ * - 599차: 「재단 의뢰표」(orderview.ts — 누를 때 받는 조각)는 재단 업체마다의 서식으로 부품을 적어 엑셀 파일과 CSV로 낸다
  * - 597차: 철물로 센 것의 조각(경첩의 컵과 팔, 봉 손잡이, 레일)은 처음부터 부품 목록에서 뺀다(aside.ts). 자를 판이 아닌데 번호와 이름표와 배치를 차지했고, 하나로 세는 것은 큰 판이 들지 않은 묶음뿐이다. 무엇을 몇 개 뺐는지 목록의 셈 옆에 적고 되돌린다.
  *   찾은 목록(found)은 그대로 두고 뺀 목록을 모든 묶음에 준다. 고른 것은 이 파일에 기억하므로 기억을 읽은 다음 번호와 함께 정한다(trim → number)
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
@@ -55,6 +56,7 @@ import { LabelView } from './labelview';
 import { moreBtn } from './more';
 import { NestView } from './nestview';
 import { EdgeView, type PlateCut } from './edgeview';
+import type { OrderView } from './orderview';
 import type { Overlay } from './overlay';
 import { groupSection, hint, section } from './panel';
 import { noOf, twinNo } from './partno';
@@ -305,6 +307,9 @@ export class PlatesView {
   /** 598차: 재료비 셈(누를 때 받는다) */
   private cost: CostView | null = null;
   private costing = false;
+  /** 599차: 재단 의뢰표(누를 때 받는다) */
+  private orders: OrderView | null = null;
+  private ordering = false;
   /** 594차: 묶음들에 준 목록과, 부품 번호를 정하는 중인가 */
   private published: PlateList | null = null;
   private naming = false;
@@ -365,6 +370,7 @@ export class PlatesView {
     this.furn?.set(null);
     this.goods?.set(null);
     this.cost?.set(null);
+    this.orders?.set(null);
     this.recut.numbers(null);
     this.soon = null;
     this.published = null;
@@ -499,6 +505,7 @@ export class PlatesView {
     if (again) this.goods?.regroup();
     else this.goods?.set(list, this.file?.goods, recut);
     this.cost?.set(list);
+    this.orders?.set(list, shapes);
   }
   /** 594차: 줄마다의 번호를 적는다(null이면 목록의 차례) */
   private number(nos: readonly number[] | null): void {
@@ -556,6 +563,7 @@ export class PlatesView {
     this.furn?.set(null);
     this.goods?.set(null);
     this.cost?.set(null);
+    this.orders?.set(null);
     this.at = -1;
     this.list = this.file = this.found = this.cut = null;
     this.next = undefined;
@@ -772,7 +780,7 @@ export class PlatesView {
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.furn) {
       this.furn = new m.FurnView({
-        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost].forEach((x) => x?.regroup()),
+        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.orders].forEach((x) => x?.regroup()),
         show: () => host.show(),
         light: (x) => this.goFurn(x),
         apply: (kept, exact) => {
@@ -897,6 +905,33 @@ export class PlatesView {
     this.host.show();
     this.body?.querySelector<HTMLElement>('.plate-cost')?.focus({ preventScroll: true });
     if (this.costing) this.body?.querySelector('.cost')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 599차: 재단 의뢰표를 펴고 접는다. 처음이면 조각을 받는다(위와 같다) */
+  private async toggleOrders(): Promise<void> {
+    const { d, host } = this;
+    if (this.ordering) this.ordering = false;
+    else {
+      const furn = await this.getFurn(() => void this.toggleOrders());
+      if (!furn) return;
+      if (!this.orders) {
+        let m: typeof import('./orderview');
+        try {
+          m = await import('./orderview');
+        } catch (e) {
+          return host.failed('재단 의뢰표', () => void this.toggleOrders(), e);
+        }
+        host.loaded('재단 의뢰표');
+        if (host.doc() !== d || d.plates !== this) return;
+        if (!this.orders) {
+          this.orders = new m.OrderView({ nest: this.nest, out: () => this.out(), track: (f) => host.track(f) }, d, this.edges, this.recut, furn);
+          this.orders.set(this.list, this.shapes);
+        }
+      }
+      this.ordering = true;
+    }
+    host.show();
+    this.body?.querySelector<HTMLElement>('.plate-order')?.focus({ preventScroll: true });
+    if (this.ordering) this.body?.querySelector('.order')?.scrollIntoView?.({ block: 'nearest' });
   }
   /** 조립 그림의 조각을 받는다. again: 받지 못했을 때 다시 할 일. 받지 못했거나 그사이 다른 문서를 열었으면 null */
   private async getApart(again: () => void): Promise<ApartView | null> {
@@ -1108,6 +1143,8 @@ export class PlatesView {
     goods?.setAttribute('aria-expanded', String(this.counting));
     const cost = goods ? btn('재료비 셈', () => void this.toggleCost(), 'plate-cost') : null;
     cost?.setAttribute('aria-expanded', String(this.costing));
+    const orders = list?.rows.length ? btn('재단 의뢰표', () => void this.toggleOrders(), 'plate-order') : null;
+    orders?.setAttribute('aria-expanded', String(this.ordering));
     /** 하는 일이 같은 단추끼리 */
     const acts = (name: string, ...l: (HTMLElement | null)[]): HTMLElement | null => (l.some(Boolean) ? h('div', { class: 'file-acts plate-acts', role: 'group', 'aria-label': name }, h('span', { class: 'plate-acts-name', 'aria-hidden': 'true' }, name), ...l) : null);
     const old = list && btn('앞 판의 부품과 견주기…', () => pickSkp(old!, (file) => void this.versus.start(file, this.picked ? null : this.scope, this.guess)), 'plate-versus');
@@ -1129,7 +1166,7 @@ export class PlatesView {
         ...(list ? this.lessActs() : []),
         ...notes.map((x) => hint(x)),
         ...[...(notice ? [notice.title, notice.text] : []), ...warnings].map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
-        acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null),
+        acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null, orders),
         acts('인쇄', pack, sizes, apart, draws, tags, furn),
         acts('셈', sums, goods, nest, cut, cost),
         acts('목록', old, busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'), btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off')),
@@ -1161,6 +1198,7 @@ export class PlatesView {
       body.append(el);
       this.furn!.render(el);
     }
+    if (orders && this.ordering) piece((el) => this.orders!.render(el));
     if (pack && this.packing) piece((el) => this.pack!.render(el));
     if (apart && this.aparting) {
       const el = h('div', { class: 'plate-piece' });

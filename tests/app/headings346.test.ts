@@ -47,6 +47,8 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/goodsview.ts': { h1: 1 },
   // 598차: 재료비 셈의 갈래들(h4)과 인쇄 쪽의 하나뿐인 h1, 그 아래의 표마다의 h4
   'src/app/costview.ts': { h1: 1, h4: 8 },
+  // 599차: 재단 의뢰표의 칸 · 줄과 시트 · 적는 법 · 미리 보기 · 서식 옮기기
+  'src/app/orderview.ts': { h4: 5 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)
   'src/app/openurl.ts': { h2: 1 },
   'src/app/panel.ts': { h3: 2 },

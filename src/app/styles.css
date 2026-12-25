@@ -4210,6 +4210,83 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin: 4px 0;
 }
 
+/* 599차 재단 의뢰표(orderview.ts): 칸마다 번호 · 넣을 것 · 머리 글 · 옮기는 단추. 좁으면 단추가 아랫줄로 */
+.order-cols {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.order-col {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: flex-end;
+  padding: 7px 2px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.order-no {
+  min-width: 1.6em;
+  padding-bottom: 7px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.order-col > .nest-field {
+  flex: 1 1 110px;
+}
+
+.order-moves {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.order-picks {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.order-wide {
+  margin: 8px 2px 4px;
+}
+
+/* 표의 앞줄: 칸이 많으면 표만 가로로 굴린다 */
+.order-table {
+  margin: 6px 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.order-table table {
+  width: max-content;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.order-table th,
+.order-table td {
+  max-width: 190px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: top;
+}
+
+.order-table th {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.order-table .is-num {
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 /* 565차 재단 배치(nestview.ts): 칸 넷은 폭이 되는 만큼 나란히 */
 .nest-fields {
   display: grid;

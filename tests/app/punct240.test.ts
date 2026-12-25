@@ -453,6 +453,17 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 596차 철물 목록: 부품 번호들, 크기, 재질들, 가구마다의 수
   // 598차 재료비 셈: 인쇄 쪽의 파일 이름과 날짜
+  // 599차 재단 의뢰표: 표의 칸에 적을 번호들 · 단면 · 가구마다의 수 · 비고의 마디(저마다 옮긴 글)와, 가져오고 지운 서식의 이름(틀 열쇠)
+  'app/order.ts': [
+    ["map((v) => said(len(v))).join(' × ');", 'num'],
+    ["return l.length > 1 ? l.join(', ') : l[0]!; }", 'num'],
+    ['return [...[...many].map(([no, n]) => `${no}${times(n)}`)', 'num'],
+    ["if (what === 'note') return p.notes.join(' · ');", 'dict'],
+  ],
+  'app/orderview.ts': [
+    ['mix`서식을 가져왔습니다: ${', 'dict'],
+    ['mix`서식을 지웠습니다: ${', 'dict'],
+  ],
   'app/costview.ts': [["...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(", 'file']],
   'app/goodsview.ts': [
     // 597차: 하나로 묶어 센 것의 이름과 수(틀 열쇠)
@@ -490,6 +501,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'convert/meshjob.ts': [['`STL은 좌표를 32비트 수로 적어', 'dict']],
   // 593차: 배치 DXF의 부품 글 — 이름과 어느 가구의 것인지(앱이 옮겨 넘긴 글)
   'convert/nestdxf.ts': [['const text = [...(owner ? [`${name} · ${owner}`', 'dict']],
+  // 599차: 이름이 겹친 시트의 차례
+  'convert/xlsx.ts': [['const tail = ` (${k})`;', 'num']],
   'convert/rules.ts': [
     // 559차: 모서리 선을 넣은 GLB는 삼각형 뒤에 「모서리 n」 조각
     ['`삼각형 ${fmtCount(r.triangles)}${edges} · 단위 ${', 'same'],
@@ -608,7 +621,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 596차 철물 목록: 사전 +1 · 수 +2 · 파일 글 +1
     // 597차 철물의 조각 빼기: 사전 +2
     // 598차 남은 각재와 재료비: 사전 +2 · 수 +1 · 파일 글 +2
-    expect(counts).toEqual({ dict: 241, same: 39, num: 43, file: 38, code: 22 });
+    // 599차 재단 의뢰표와 엑셀 파일: 사전 +3 · 수 +4
+    expect(counts).toEqual({ dict: 244, same: 39, num: 47, file: 38, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");
