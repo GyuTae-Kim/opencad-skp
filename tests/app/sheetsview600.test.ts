@@ -44,7 +44,7 @@ const bytes = (b: Blob): Promise<Uint8Array> => new Promise((ok) => { const r = 
 describe('600차: 도면 탭', () => {
   it('장면마다의 축척과 까닭을 적고, 고른 것을 기억한다', async () => {
     const { $, set, all, root } = await open();
-    expect([all('.sheet-row .name'), all('.sheet-about'), all('.sheet-said p'), $('kind-2').value, $('scale-2')]).toEqual([['정면도', '=단면', '투시', '정면도'], ['축척 1:10', '축척 1:10 · 단면으로 자름', '축척 없음: 원근으로 본 장면', '축척 1:2'], ['그림 4개, 모두 5쪽'], 'shade', null]);
+    expect([all('.sheet-row .name'), all('.sheet-about'), all('.sheet-said p'), $('kind-2').value, $('scale-2')]).toEqual([['정면도', '=단면', '투시', '정면도'], ['축척 1:10', '축척 1:5 · 단면으로 자름 · 보는 방향으로 놓인 치수 1개는 적지 않음', '축척 없음: 원근으로 본 장면', '축척 1:2'], ['그림 4개, 모두 5쪽'], 'shade', null]);
     set('scale-0', '1:2');
     expect(all('.sheet-about')[0]).toBe('축척 1:2 · 종이를 넘어 가운데만 나옵니다. 1:10이면 다 들어갑니다');
     set('scale-0', 'own');
@@ -83,8 +83,8 @@ describe('600차: 도면 탭', () => {
     await vi.waitFor(() => expect(printed.length).toBe(1), { interval: 5 });
     const [sheet] = printed;
     expect([...sheet!.children].map((x) => x.className)).toEqual(['', 'sheet-list is-l', 'sheet-page is-l', 'sheet-page is-l', 'sheet-page is-p']);
-    expect(all('tbody tr', sheet!)).toEqual(['1정면도1:10선2', '2=단면1:10선2', '3투시축척 없음선3', '4정면도1:2선4']);
-    expect(all('.sheet-strip', sheet!).map((s) => s.replace(/날짜.*쪽/, '|'))).toEqual(['건명101호도면 이름그림 2개도면 번호1~2파일 이름집.skp축척1:10작성자홍길동|2 / 4', '건명101호도면 이름투시도면 번호3파일 이름집.skp축척축척 없음작성자홍길동|3 / 4', '건명101호도면 이름정면도도면 번호4파일 이름집.skp축척1:2작성자홍길동|4 / 4']);
+    expect(all('tbody tr', sheet!)).toEqual(['1정면도1:10선2', '2=단면1:5선2', '3투시축척 없음선3', '4정면도1:2선4']);
+    expect(all('.sheet-strip', sheet!).map((s) => s.replace(/날짜.*쪽/, '|'))).toEqual(['건명101호도면 이름그림 2개도면 번호1~2파일 이름집.skp축척그림 아래작성자홍길동|2 / 4', '건명101호도면 이름투시도면 번호3파일 이름집.skp축척축척 없음작성자홍길동|3 / 4', '건명101호도면 이름정면도도면 번호4파일 이름집.skp축척1:2작성자홍길동|4 / 4']);
     // 축척이 없는 그림에는 막대가 없다
     expect([all('.sheet-name > svg', sheet!).length, all('.sheet-fig text', sheet!).slice(0, 2), all('.sheet-said p'), calls]).toEqual([3, ['600 mm', '합판18T'], ['모두 4쪽'], ['print']]);
     expect(sheet!.querySelector('style')!.textContent).toContain('@page{size:297mm 210mm;margin:12mm}');
@@ -113,6 +113,8 @@ describe('600차: 도면 탭', () => {
     expect([files[0]![0], items.map((x) => x.name)]).toEqual(['집-drawings.zip', ['1 정면도.dxf', '2 =단면.dxf', '4 정면도.dxf']]);
     const text = new TextDecoder().decode(readZipItem(zip, items[1]!));
     expect(['VISIBLE', 'SECTION', 'DIM'].map((n) => text.includes(`  8\n${n}\n`) || text.includes(`  8\r\n${n}\r\n`))).toEqual([false, true, true]);
+    // 보는 방향으로 놓인 600 치수는 DXF에도 없다
+    expect([0, 1].map((k) => new TextDecoder().decode(readZipItem(zip, items[k]!)).includes('600 mm'))).toEqual([true, false]);
     set('on-1', false);
     set('on-3', false);
     $('dxf').click();

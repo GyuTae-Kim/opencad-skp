@@ -395,7 +395,8 @@ export class SheetsView {
   private about(r: Row): Mixed[] {
     const why = noScale(r.subject.camera);
     const cut = cutsOf(r.subject, this.host.cuts()).length > 0;
-    const more: Mixed[] = cut ? [['단면으로 자름']] : [];
+    const along = r.seen === undefined ? 0 : this.lay(r, r.seen).along;
+    const more: Mixed[] = [...(cut ? [['단면으로 자름']] : []), ...(along ? [[`보는 방향으로 놓인 치수 ${fmtCount(along)}개는 적지 않음`]] : [])];
     if (why) return [[why === 'persp' ? '축척 없음: 원근으로 본 장면' : '축척 없음: 비스듬히 본 장면'], ...more];
     if (Number.isNaN(this.want(r))) return [['축척을 1:25처럼 적으세요.']];
     if (r.seen === undefined) return [['축척을 셈하는 중…']];

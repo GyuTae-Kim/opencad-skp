@@ -2925,5 +2925,6 @@
   "도면 목록": "Drawing list",
   "파일 이름": "File name",
   "날짜": "Date",
-  "「축척 없음」은 원근이나 비스듬히 본 그림이라 자로 재면 틀립니다.": "“No scale” marks perspective or angled images. Lengths measured with a ruler are wrong."
+  "「축척 없음」은 원근이나 비스듬히 본 그림이라 자로 재면 틀립니다.": "“No scale” marks perspective or angled images. Lengths measured with a ruler are wrong.",
+  "보는 방향으로 놓인 치수 {0}개는 적지 않음": "Dimensions along the viewing direction, not drawn: {0}"
 }

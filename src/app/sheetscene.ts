@@ -7,6 +7,7 @@
  *   모형 밖에 적은 치수와 글도 그 틀 안에 있으면 함께 들게 한다. 글은 축척이 달라도 종이에서 같은 크기라, 크기를 바꿔 가며 다 드는 축척을 찾는다
  * - 선: 보이는 모서리와 둥근 것의 겉선, 단면이 자른 자리의 테두리, 모형에 적힌 치수선과 지시선. 부드러운 모서리와 숨긴 모서리, 안내선은 그리지 않는다
  *   원근은 (x ÷ 깊이, y ÷ 깊이, 1 ÷ 깊이)로 옮기면 곧은 것은 곧고 평평한 것은 평평한 채라 같은 셈을 쓴다. 눈 바로 앞과 화면 밖은 옮기기 전에 자른다
+ * - 평행 투영에서 보는 방향으로 놓인 치수는 빼고 몇 개인지 말한다(sheetdims.ts). 글이 차지하는 자리에도 넣지 않는다
  * - 닫힌 입체를 자른 자리는 막힌 것으로 본다(스타일의 단면 채우기와 상관없이): 속이 빈 상자로 보이지 않게
  * - 일의 양: 모으고 옮기는 것은 삼각형과 선분의 수, 가리는 것은 hide.ts. 모습이 같은 장면들은 모은 것을 나눠 쓴다(sameKey)
  */
@@ -25,6 +26,7 @@ import { triangleCount } from './faces';
 import type { PageSection, ScenePage } from './pages';
 import type { MeshCut, SceneParts } from './protocol';
 import { pagePlan, type PagePlan, SCENE_REF_ASPECT, withFov } from './scenecam';
+import { alongParts, leadFinder, runsAlong } from './sheetdims';
 import { offTags } from './tagnodes';
 import { isAncestor, subtractRanges } from './tree';
 import { mmPerSceneUnit } from './units';
@@ -234,15 +236,17 @@ export function* extentOf(d: SkpDoc, parts: SceneParts, c: CameraState): Generat
 export interface Seen {
   box: readonly [x0: number, y0: number, x1: number, y1: number] | null;
   words: { x: number; y: number; left: number; right: number; up: number; down: number }[];
+  /** 보는 방향으로 놓여 뺀 치수의 글 자리 */
+  along: [x: number, y: number][];
 }
 export function* seenOf(d: SkpDoc, parts: SceneParts, cuts: readonly MeshCut[], c: CameraState): Generator<void, Seen> {
   const box = yield* extentOf(d, parts, c);
-  if (c.projection === 'perspective' || !d.scene.bounds) return { box, words: [] };
+  if (c.projection === 'perspective' || !d.scene.bounds) return { box, words: [], along: [] };
   // 아주 넓은 종이에 놓아 보면 글마다 제 자리에서 어느 쪽으로 얼마나 뻗는지 안다
   const wide = [4000, 4000] as const;
   const f = frameOf({ ...c, distance: 4 * c.distance }, wide, d.scene.bounds);
   const { right, up } = cameraBasis(c);
-  const { lines, words } = notesOf(d, cuts, f);
+  const { lines, words, along } = notesOf(d, cuts, f);
   const all: [number, number, number, number] = [...(box ?? [Infinity, Infinity, -Infinity, -Infinity])];
   // 단면 기호는 모형보다 크게 그린 것이라 범위에 넣지 않는다
   for (let i = 0; i < lines.length; i += 3) {
@@ -251,6 +255,7 @@ export function* seenOf(d: SkpDoc, parts: SceneParts, cuts: readonly MeshCut[], 
   }
   return {
     box: all[0] <= all[2] ? all : null,
+    along: along.map((p) => [dot(p, right), dot(p, up)]),
     words: words.flatMap(({ it, at }) => {
       const p = it.kind !== 'section' && it.at && projectToScreen(f, it.at);
       return p ? [{ x: dot(it.at!, right), y: dot(it.at!, up), left: (p[0] - at.box.x) / PX, right: (at.box.x + at.box.w - p[0]) / PX, up: (p[1] - at.box.y) / PX, down: (at.box.y + at.box.h - p[1]) / PX }] : [];
@@ -268,6 +273,8 @@ export interface Fit {
   scale: number | null;
   /** 고른 축척으로는 보일 것이 자리를 넘는다. 들어가는 축척 */
   better: number | null;
+  /** 장면의 틀 안에서 보는 방향으로 놓여 적지 않는 치수의 수 */
+  along: number;
 }
 /** size: 그림 자리(mm). want: 고른 축척(없으면 들어가는 것 가운데 가장 큰 것) */
 export function fitScene(s: Subject, seen: Seen | null, size: readonly [number, number], want: number | null, mm: number): Fit {
@@ -276,13 +283,14 @@ export function fitScene(s: Subject, seen: Seen | null, size: readonly [number, 
   if (c.projection === 'perspective') {
     // 장면의 틀이 모두 들게 시야를 넓힌다. 눈의 자리는 그대로
     const wide = Math.max(1, s.aspect / (w / tall));
-    return { camera: wide > 1 ? withFov(c, 2 * Math.atan(Math.tan(c.fovY / 2) * wide)) : c, scale: null, better: null };
+    return { camera: wide > 1 ? withFov(c, 2 * Math.atan(Math.tan(c.fovY / 2) * wide)) : c, scale: null, better: null, along: 0 };
   }
   const { right, up } = cameraBasis(c);
   const half = c.distance * Math.tan(c.fovY / 2);
   const mid = [dot(c.target, right), dot(c.target, up)] as const;
   let [x0, y0, x1, y1] = [mid[0] - half * s.aspect, mid[1] - half, mid[0] + half * s.aspect, mid[1] + half];
   const words = (seen?.words ?? []).filter((v) => v.x >= x0 && v.x <= x1 && v.y >= y0 && v.y <= y1);
+  const along = (seen?.along ?? []).filter(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1).length;
   // 보이는 것이 틀 안에 있으면 그것에, 틀보다 넓으면 틀에
   if (seen?.box) {
     const [a, b, e, f] = [Math.max(x0, seen.box[0]), Math.max(y0, seen.box[1]), Math.min(x1, seen.box[2]), Math.min(y1, seen.box[3])];
@@ -308,7 +316,7 @@ export function fitScene(s: Subject, seen: Seen | null, size: readonly [number, 
   const back = scale / mm / 2;
   const [dx, dy] = [(a + e) * back - mid[0], (b + g) * back - mid[1]];
   const camera: CameraState = { ...c, target: [0, 1, 2].map((k) => c.target[k]! + right[k]! * dx + up[k]! * dy) as CameraState['target'], distance: (tall * scale) / mm / 2 / Math.tan(c.fovY / 2) };
-  return { camera, scale: why ? null : scale, better: why || holds(scale, own) ? null : fits };
+  return { camera, scale: why ? null : scale, better: why || holds(scale, own) ? null : fits, along };
 }
 /** 그림 자리의 화면 틀: 종이 1 mm가 PX 화소 */
 export function frameOf(c: CameraState, size: readonly [number, number], box: Box3): ViewFrame {
@@ -478,28 +486,34 @@ function broken(l: number[], words: Lines['words'], tall: number): number[] {
 }
 
 /** 모형에 적힌 치수와 글: 보이는 치수선 · 지시선과 단면 기호(symbols)의 선(장면 단위, 여섯 수씩), 끝 표시, 글 */
-function notesOf(d: SkpDoc, cuts: readonly MeshCut[], f: ViewFrame): { lines: number[]; symbols: number[]; marks: { p: V3; s: ScreenMark }[]; words: Lines['words'] } {
+function notesOf(d: SkpDoc, cuts: readonly MeshCut[], f: ViewFrame): { lines: number[]; symbols: number[]; marks: { p: V3; s: ScreenMark }[]; words: Lines['words']; along: Vec3[] } {
   const off = offTags(d);
   const nm = d.scene.meshes.length;
   const gone = annotationHiddenRanges(d);
   const inside = (cut: MeshCut, node: number): boolean => cut.node < 0 || (!!d.tree && node >= 0 && (node === cut.node || isAncestor(d.tree, cut.node, node)));
   const [lines, symbols]: [number[], number[]] = [[], []];
   const marks: { p: V3; s: ScreenMark }[] = [];
+  // 원근은 가까운 쪽과 먼 쪽이 벌어져 보이므로 화면처럼 모두 둔다
+  const flat = f.projection === 'orthographic';
+  const leads = flat ? leadFinder(d.dimensions) : null;
   d.scene.lines.forEach((l, k) => {
     const kind = d.annotationKind.get(l.id);
     if (!kind || kind === 'guides' || (l.group !== undefined && off.has(l.group)) || !itemVisible(d, nm + k)) return;
     const put = putter(l, null);
     const runs = d.annotationRuns.get(l.id);
+    const m = d.annotationMarks[l.id];
+    const less = leads && kind === 'dimensions' ? alongParts(l, m, f.basis.back, leads) : null;
     let r = 0;
     for (const { start, count } of subtractRanges([{ start: 0, count: l.positions.length / 6 }], gone.get(nm + k))) for (let i = start; i < start + count; i++) {
+      if (less?.lines.has(i)) continue;
       while (runs && r + 1 < runs.start.length && runs.start[r + 1]! <= i) r++;
       // 단면 기호는 그 평면 위에 놓여 있다
       const planes = kind === 'sectionPlanes' ? [] : cuts.filter((c) => inside(c, runs?.node[r] ?? -1)).map((c) => [-c.normal[0], -c.normal[1], -c.normal[2], c.offset] as const);
       const got = clipLine(planes, put(l.positions, 6 * i), put(l.positions, 6 * i + 3));
       if (got) lay(kind === 'sectionPlanes' ? symbols : lines, got[0], got[1]);
     }
-    const m = d.annotationMarks[l.id];
     if (m) for (let i = 0; i < m.kind.length; i++) {
+      if (less?.marks.has(i)) continue;
       const [at, node] = [9 * i, m.node[i]!];
       const p = [m.geom[at]!, m.geom[at + 1]!, m.geom[at + 2]!];
       if (nodeHiddenForLabels(d, node) || cuts.some((c) => inside(c, node) && dot(c.normal, p) > c.offset + 1e-9 * (Math.abs(c.offset) + 1))) continue;
@@ -507,12 +521,19 @@ function notesOf(d: SkpDoc, cuts: readonly MeshCut[], f: ViewFrame): { lines: nu
       if (s) marks.push({ p, s });
     }
   });
-  const items = [...prepareTexts(d.texts), ...prepareDimensions(d.dimensions, d.units, mmPerSceneUnit(d.scene.units)), ...prepareSections(d.sectionPlanesRaw)];
-  const cand = annotationCandidates(items, {
+  const aside = new Set<AnnotationItem>();
+  const dims = d.dimensions.flatMap((x) => {
+    const own = prepareDimensions([x], d.units, mmPerSceneUnit(d.scene.units));
+    if (flat && x.direction && runsAlong(x.direction, f.basis.back)) for (const it of own) aside.add(it);
+    return own;
+  });
+  const items = [...prepareTexts(d.texts), ...dims, ...prepareSections(d.sectionPlanesRaw)];
+  const shown = annotationCandidates(items, {
     texts: d.showTexts, dimensions: d.showDimensions, sectionPlanes: d.showSectionPlanes, hiddenTags: off, isNodeHidden: (n) => nodeHiddenForLabels(d, n), showHidden: d.showHidden, showHiddenObjects: d.showHiddenObjects, section: null,
     sections: cuts.map((c) => ({ normal: c.normal, offset: c.offset, scope: c.node < 0 ? null : (n: number) => inside(c, n) })),
   });
-  return { lines, symbols, marks, words: layoutAnnotations(items, cand, f, { crowd: 'off', limit: Infinity }).map((at) => ({ it: items[at.item]!, at })) };
+  const cand = shown.filter((i) => !aside.has(items[i]!));
+  return { lines, symbols, marks, along: shown.flatMap((i) => (aside.has(items[i]!) ? [items[i]!.at!] : [])), words: layoutAnnotations(items, cand, f, { crowd: 'off', limit: Infinity }).map((at) => ({ it: items[at.item]!, at })) };
 }
 
 /** 장면 하나의 선. flat: 가리는 면만 모은 것이면(음영 그림) 치수와 글만 */

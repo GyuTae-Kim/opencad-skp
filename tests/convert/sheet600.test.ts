@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
+import { alongParts, leadFinder, runsAlong } from '../../src/app/sheetdims';
 import { sheetsOf, slotsOf } from '../../src/app/sheetlay';
 import { cutsOf, drawScene, fitScene, gatherScene, type Lines, noScale, posed, seenOf, standardOf, subjectOf, visibleParts } from '../../src/app/sheetscene';
 import { loadSheets, resetSheets, saveSheets, SHEETS_KEY } from '../../src/app/sheetstore';
@@ -48,9 +49,29 @@ describe('600차: 장면의 선', () => {
   });
   it('단면이 켜진 장면은 자른 자리를 따로 내고, 자른 속은 막힌 것으로 본다', () => {
     const { fit, out } = draw(1);
-    // 왼쪽에서 보므로 남는 것은 x > 200. 문(20)과 상자(300)를 자른 네모 둘이고 이어진 위아래 변은 하나다. 앞(−y)이 오른쪽이다. 100 아래의 치수까지 들게 1:10
-    expect([fit.scale, boxes(out.cut, fit.scale!, corner(out.cut))]).toEqual([10, ['0 0 0 700', '0 0 320 0', '0 700 320 700', '300 0 300 700', '320 0 320 700']]);
+    // 왼쪽에서 보므로 남는 것은 x > 200. 문(20)과 상자(300)를 자른 네모 둘이고 이어진 위아래 변은 하나다. 앞(−y)이 오른쪽이다. 높이 700은 1:5면 140이라 150 안에 든다
+    expect([fit.scale, boxes(out.cut, fit.scale!, corner(out.cut))]).toEqual([5, ['0 0 0 700', '0 0 320 0', '0 700 320 700', '300 0 300 700', '320 0 320 700']]);
     expect(out.solid).toEqual([]);
+  });
+  it('보는 방향으로 놓인 치수는 글도 선도 끝 표시도 없고 그 자리를 남기지 않는다. 원근과 비스듬한 치수는 그대로 둔다', () => {
+    const texts = (l: Lines): string[] => l.words.filter((w) => w.it.kind !== 'section').map((w) => w.it.text);
+    // 길이 방향(x)으로 본 단면: 600 치수가 점으로 보인다. 글 하나는 잘린 면 뒤에 붙어 있어 가려진다. 아래로 100 나간 치수가 없으니 그림이 종이 가운데(75)에 놓인다.
+    // 남은 선은 단면 기호의 세로 변 둘(종이의 아래 끝에서 위 끝까지)이다. 보조선이면 상자의 바닥(5)에서 시작한다
+    const { fit, out } = draw(1);
+    const ys = out.cut.filter((_, i) => i % 2);
+    expect([texts(out), fit.along, out.marks, [...new Set(out.notes.filter((_, i) => i % 2).map(Math.round))].sort((a, b) => a - b), ys.reduce((a, b) => Math.min(a, b)) + ys.reduce((a, b) => Math.max(a, b))]).toEqual([[], 1, [], [0, 150], expect.closeTo(150, 3)]);
+    // 정면도와 원근에서는 그대로다
+    for (const k of [0, 2]) expect([draw(k).fit.along, texts(draw(k).out)]).toEqual([0, ['600 mm', '합판\n18T']]);
+    // 문턱은 잰 길이의 2 %다. 길이가 없으면 방향도 없다
+    expect([[0.019, 1, 0], [0, -1, 0.021], [0, 0, 0]].map((v) => runsAlong(v, [0, 1, 0]))).toEqual([true, false, false]);
+  });
+  it('잇달아 놓인 치수에서 보는 방향의 것만 그 보조선 · 이음선 · 끝 표시와 함께 가려낸다', () => {
+    // y로 잰 반지름(글까지 잇는 선), 그 글에서 시작하는 x 치수(보조선 없음), 띄운 y 치수(보조선 둘), 그 끝에서 시작하는 z 치수
+    const lines = [[0, 0, 0, 0, 50, 0], [0, 50, 0, 20, 80, 0], [20, 80, 0, 120, 80, 0], [30, 0, 0, 30, 90, 0], [0, 0, 0, 30, 0, 0], [0, 90, 0, 30, 90, 0], [30, 90, 0, 30, 90, 40]];
+    const marks = [[0, 50, 0, 0, 1, 0, 3, 50], [20, 80, 0, -1, 0, 0, 3, 100], [120, 80, 0, 1, 0, 0, 3, 100], [30, 0, 0, 1, 0, 0, 5, 90], [30, 90, 0, 1, 0, 0, 5, 90], [30, 0, 0, 0, -1, 0, 3, 90], [30, 90, 0, 0, 1, 0, 3, 90], [30, 90, 0, 0, 0, -1, 3, 40], [30, 90, 40, 0, 0, 1, 3, 40]];
+    const m = { geom: Float64Array.from(marks.flatMap((v) => [...v.slice(0, 6), 0, 0, 1])), kind: Uint8Array.from(marks, (v) => v[6]!), span: Float64Array.from(marks, (v) => v[7]!), node: new Int32Array(marks.length) };
+    const got = alongParts({ positions: Float32Array.from(lines.flat()) }, m as never, [0, 1, 0], leadFinder([{ kind: 'radial', text: '', value: 50, textPoint: [20, 80, 0], direction: [0, 1, 0] } as never]));
+    expect([[...got.lines], [...got.marks]]).toEqual([[0, 1, 3, 4, 5], [0, 3, 4, 5, 6]]);
   });
   it('원근은 축척이 없고 꼭짓점이 카메라의 식대로 놓인다', () => {
     const { fit, out } = draw(2);

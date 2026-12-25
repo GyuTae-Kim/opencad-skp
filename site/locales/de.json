@@ -2925,5 +2925,6 @@
   "도면 목록": "Zeichnungsliste",
   "파일 이름": "Dateiname",
   "날짜": "Datum",
-  "「축척 없음」은 원근이나 비스듬히 본 그림이라 자로 재면 틀립니다.": "„Ohne Maßstab“ steht bei perspektivischen oder schrägen Bildern. Mit dem Lineal gemessene Längen sind dort falsch."
+  "「축척 없음」은 원근이나 비스듬히 본 그림이라 자로 재면 틀립니다.": "„Ohne Maßstab“ steht bei perspektivischen oder schrägen Bildern. Mit dem Lineal gemessene Längen sind dort falsch.",
+  "보는 방향으로 놓인 치수 {0}개는 적지 않음": "Bemaßungen in Blickrichtung, nicht gezeichnet: {0}"
 }
