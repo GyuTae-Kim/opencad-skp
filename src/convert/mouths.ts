@@ -11,8 +11,8 @@ import type { PlateMill } from '../app/protocol';
 import type { P2 } from './dxf';
 import { gap, guessRounds, type Part, reachOf } from './outline';
 
-/** 입구의 크기(고리의 단위)와, 띠이면 두 끝의 가운데 */
-export type Mouth = Pick<PlateMill, 'd' | 'len' | 'wide' | 'round' | 'corner' | 'odd'> & { ends?: [P2, P2] };
+/** 입구의 크기(고리의 단위)와, 띠이면 두 끝의 가운데, 둥근 것이면 가운데(588차 — 가공 도면의 자리) */
+export type Mouth = Pick<PlateMill, 'd' | 'len' | 'wide' | 'round' | 'corner' | 'odd'> & { ends?: [P2, P2]; c?: P2 };
 const cross = (a: P2, b: P2): number => a[0] * b[1] - a[1] * b[0];
 const dot = (a: P2, b: P2): number => a[0] * b[0] + a[1] * b[1];
 const less = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
@@ -39,7 +39,7 @@ function joined(p: Part, q: Part, near: number): boolean {
 export function sizeOf(ring: readonly Part[], near: number): Mouth {
   const [x0, y0, x1, y1] = reachOf([{ layer: '', parts: [...ring] }]);
   const odd = (): Mouth => ({ odd: true, len: Math.max(x1 - x0, y1 - y0), wide: Math.min(x1 - x0, y1 - y0) });
-  if (ring.length === 1 && ring[0]!.round) return { d: 2 * ring[0]!.round.r };
+  if (ring.length === 1 && ring[0]!.round) return { d: 2 * ring[0]!.round.r, c: ring[0]!.round.c };
   const parts = ring.length > 4 * MOST ? ring : straight(ring, near);
   const n = parts.length;
   if (n < 3 || n > MOST) return odd();
@@ -91,7 +91,11 @@ export function sizeOf(ring: readonly Part[], near: number): Mouth {
 export function readMouth(parts: readonly Part[], mm: number, tol: number): Mouth {
   const copy = { layer: '', parts: [...parts] };
   guessRounds([copy], mm, Math.max(0.03 / mm, tol));
-  return sizeOf(copy.parts, Math.max(4 * tol, 0.05 / mm));
+  const got = sizeOf(copy.parts, Math.max(4 * tol, 0.05 / mm));
+  if (!got.odd) return got;
+  // 588차: 두른 네모는 받은 고리에서 잰다(원으로 본 호는 다각형의 점보다 조금 밖으로 나간다)
+  const [x0, y0, x1, y1] = reachOf([{ layer: '', parts: [...parts] }]);
+  return { ...got, len: Math.max(x1 - x0, y1 - y0), wide: Math.min(x1 - x0, y1 - y0) };
 }
 /** mm로. mm: 고리의 단위 하나의 mm */
 export function mouthRow({ d, len, wide, corner, round, odd }: Mouth, mm: number): Pick<PlateMill, 'd' | 'len' | 'wide' | 'round' | 'corner' | 'odd'> {
@@ -134,8 +138,8 @@ function bars(walls: readonly (readonly [at: number, lo: number, hi: number])[],
   });
   return out;
 }
-/** 이어진 네모난 홈들(바깥 고리와 섬의 고리)을 서로 직각인 띠로. 하나로 가를 수 없으면 null */
-export function stripsOf(loops: readonly (readonly Part[])[], near: number): { len: number; wide: number }[] | null {
+/** 이어진 네모난 홈들(바깥 고리와 섬의 고리)을 서로 직각인 띠로. 하나로 가를 수 없으면 null. ends(588차): 파낸 데까지의 두 끝(가운데 줄에서 — len보다 만난 홈의 폭의 반만큼 길다) */
+export function stripsOf(loops: readonly (readonly Part[])[], near: number): { len: number; wide: number; ends: [P2, P2] }[] | null {
   const lines = loops.flat();
   const lead = lines[0];
   if (!lead || lines.some((p) => p.round)) return null;
@@ -182,7 +186,14 @@ export function stripsOf(loops: readonly (readonly Part[])[], near: number): { l
     }
   const whole = area(flat.all, 0);
   if (Math.abs(area(flat.long, 0) + area(tall.long, 1) - both - whole) > 1e-6 * whole) return null;
-  return ([0, 1] as const).flatMap((along) => (along ? tall : flat).long.map((x) => { const [len, wide] = size(x, along); return { len: len - (short.get(x) ?? 0), wide }; }));
+  const back = (p: number, q: number): P2 => [e[0] * p - e[1] * q, e[1] * p + e[0] * q];
+  return ([0, 1] as const).flatMap((along) => (along ? tall : flat).long.map((x) => {
+    const [len, wide] = size(x, along);
+    const [run, side] = along ? [v, u] : [u, v];
+    const mid = (side.at[x.lo]! + side.at[x.hi]!) / 2;
+    const end = (k: number): P2 => (along ? back(mid, run.at[k]!) : back(run.at[k]!, mid));
+    return { len: len - (short.get(x) ?? 0), wide, ends: [end(x.a), end(x.b)] };
+  }));
 }
 /** 이어진 홈들을 mm로 */
 export function runRows(loops: readonly (readonly Part[])[], mm: number, tol: number): { len: number; wide: number }[] | null {

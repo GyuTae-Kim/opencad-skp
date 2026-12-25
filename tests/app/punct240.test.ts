@@ -179,7 +179,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["joinMixed(l.map((x) => [nameText(x)]), ', ');", 'file'],
     // 575차: 두께를 넣었으면 마감 크기와 재단 크기(저마다 틀 열쇠)
     ['...(cut ? [[`마감 ${r.size.map(n)', 'dict'],
-    ['`홈 깊이 ${r.depths', 'dict'],
+    ['`홈 깊이 ${rest.depths', 'dict'],
     [".filter(Boolean).map(uiText).join(' · ')", 'dict'],
     ['`실제 크기 ${w} × ${t} ${', 'dict'],
     // 564차: 옆면 구멍(566차: 홈도) — 자리들을 잇는 부호(세부는 「, 」, CSV는 「 / 」)와 세부 한 마디(틀 열쇠), CSV 칸(마디마다 사전)
@@ -197,7 +197,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/platetext.ts': [
     ["const first = joinMixed(r.names.slice(0, 3).map((n) => [nameText(n)]), ', ');", 'file'],
     // 577차: 재단한 판에서의 자리를 받는 칸(by)을 더함
-    ["n: (mm: number) => string, unit: string, sep = ', ', by?: Sawn<", 'num', 2],
+    // 588차: 자리들을 한꺼번에 적는 꼴도 받는다(Seats)
+    ["n: (mm: number) => string, unit: string, sep: Seats = ', ', by?: Sawn<", 'num', 2],
     // 577차: 재단한 판에서 달라진 것들 — 저마다 옮긴 마디를 잇는 쉼표
     ["(재단한 판에서는 ${put(joinMixed(l.map((x) => [put(x)]), ', '))})`", 'dict'],
     ['앞면에서 ${n(z)}, 아래 끝에서 ${at} ${unit}`', 'dict'],
@@ -228,7 +229,14 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['return mix`길이 ${runLong(len, shape, n)}, 폭 ${across}, 깊이', 'dict'],
     ['mix`${size}, ', 'dict', 11],
     ['mix`${put(line)}, 둥근 쪽은 ${', 'dict'],
-    ["n: Num, unit: string, sep = ', '): Mixed[]", 'num'],
+    ["n: Num, unit: string, sep: Seats = ', '): Mixed[]", 'num'],
+    // 588차: 넓은 면에 곧게 판 구멍과 홈(틀 열쇠), 재단한 판에서 달라진 것을 잇는 쉼표(저마다 옮긴 마디)
+    ['개: 두른 네모의 길이 ${n(len)}, 폭 ${n(wide)} ${unit}`', 'dict'],
+    ['관통 구멍 ${fmtCount(count)}개: 길이 ${long}, 폭 ${across} ${unit}`', 'dict'],
+    ['막힌 구멍 ${fmtCount(count)}개: 지름 ${n(d)}, 깊이 ${n(depth)} ${unit}`', 'dict'],
+    ['개: 두른 네모의 길이 ${n(len)}, 폭 ${n(wide)}, 깊이', 'dict'],
+    ['홈 ${fmtCount(count)}개: 길이 ${long}, 폭 ${across}, 깊이 ${n(depth)} ${unit}`)', 'dict'],
+    ['(재단한 판에서는 ${put(joinMixed(bits.map(', 'dict'],
     ['mix`${name} 장부: ${said} ${unit}`', 'dict'],
     ['${fmtCount(count)}개: ${said} ${unit}`', 'dict', 7],
     ['개 → ${fmtCount(now)}개: ${said} ${unit}`', 'dict', 8],
@@ -314,6 +322,20 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 584차: 주먹장 혀의 크기와 여유(틀 열쇠)
     ['`입구 쪽 폭 ${fine(Math.abs(a))}, 바닥 쪽 폭', 'dict'],
     ['mix`주먹장 혀 ${fmtCount(g.length)}곳(목의 폭', 'dict'],
+  ],
+  // 588차: 가공 도면 — 자리의 수(X와 Y), 가운데 줄과 깊이(틀 열쇠), 재질과 부품의 이름(파일 글), 엣지의 이름과 날짜
+  'app/drawlay.ts': [["return F(out.join(', '));", 'num']],
+  'app/drawview.ts': [
+    ['const area = (s: readonly number[]): string =>', 'num'],
+    ['if (at) return [`X ${n(at[0])} · Y', 'num'],
+    ['return k ? mix`X ${n(run.from[0])} · Y ${line}`', 'num'],
+    ['mix`중심선 (${n(ends[0][0])}; ', 'dict'],
+    ['`크기를 읽지 못한 홈의 깊이 ${rest.depths', 'dict'],
+    ['`X ${n(q[0])} · Y ${n(q[1])}`', 'num'],
+    ['mix`재질 ${joinMixed(r.mats.map(', 'file'],
+    ['`${shown[i]} · `, ...m]', 'same'],
+    ["...mixNodes(names(r)), ' · ',", 'file'],
+    ['...mixNodes([F(this.d.name)]), ` · ${date}`', 'same'],
   ],
   'app/labelview.ts': [
     ["r.mats.map(plain).join(' / ')", 'file'],
@@ -499,7 +521,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
     // 580차 크기가 바뀐 부품의 구멍·홈과 살필 부품의 수: 사전 +11
     // 584차 주먹장 혀의 크기와 여유: 사전 +2
-    expect(counts).toEqual({ dict: 208, same: 34, num: 30, file: 32, code: 22 });
+    // 588차 부품의 줄의 넓은 면 가공과 가공 도면: 사전 +8 · 같음 +2 · 수 +5 · 파일 글 +2
+    expect(counts).toEqual({ dict: 216, same: 36, num: 35, file: 34, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -52,7 +52,7 @@ const RAW: Record<string, string> = {
   'platesview.ts list(r.mats)': FILE_TEXT,
   'platesview.ts list(edges)': FILE_TEXT,
   'platesview.ts list(r.tags)': FILE_TEXT,
-  "platesview.ts r.depths.map(n).join(', ')": '수 도우미 — fmtNum을 감싼 길이(plateDetails n)',
+  "platesview.ts rest.depths.map(n).join(', ')": '수 도우미 — fmtNum을 감싼 길이(plateDetails n)',
   'platesview.ts w': '수 도우미 — fmtNum으로 적은 크기(saveDxf)',
   // 564차 옆면 구멍: 부르는 쪽이 준 n(세부는 fmtNum, CSV는 다른 칸과 같은 num)으로 적은 길이
   'platetext.ts n(edge)': '수 도우미 — 받은 n으로 적은 변의 길이(boreTexts)',
@@ -215,6 +215,23 @@ const RAW: Record<string, string> = {
   'platetext.ts put(w.tipped === 1 ? low : high)': '글 — 둥근 쪽의 끝 이름(barTexts)',
   // 580차: 거리가 달라진 구멍·홈
   'endsview.ts n(x.gap)': '수 도우미 — 받은 n으로 적은 줄의 간격(endTexts)',
+  // 588차: 부품의 줄의 넓은 면 가공과 가공 도면 — 길이는 모두 fmtNum을 감싼 n
+  'platetext.ts n(depth)': '수 도우미 — 받은 n으로 적은 깊이(millTexts)',
+  'platetext.ts by.n(now.d!)': '수 도우미 — 받은 n으로 적은 재단한 판에서의 지름(millTexts)',
+  'platetext.ts by.n(now.len!)': '수 도우미 — 받은 n으로 적은 재단한 판에서의 길이(millTexts)',
+  'platetext.ts by.n(now.wide!)': '수 도우미 — 받은 n으로 적은 재단한 판에서의 폭(millTexts)',
+  "platetext.ts put(joinMixed(bits.map((x) => [put(x)]), ', '))": '수 도우미 — 저마다 옮긴 마디를 이은 글(millTexts)',
+  'drawlay.ts n(to)': '수 도우미 — 받은 n으로 적은 끝 자리(stretch)',
+  'drawlay.ts stepText((to - from) / (count - 1), count, n, per)': '수 도우미 — fmtNum으로 적은 간격(stepText)',
+  'drawview.ts n(box![1][0])': '수 도우미 — fmtNum을 감싼 자리(drawingPage n)',
+  'drawview.ts n(box![1][1])': '수 도우미 — fmtNum을 감싼 자리(drawingPage n)',
+  "drawview.ts rest.depths.map(n).join(', ')": '수 도우미 — fmtNum을 감싼 깊이(drawingPage n)',
+  'drawview.ts scaleName(scale, comma)': '글 — 축척(1:10 — printscale.ts)',
+  'drawview.ts n(corners.d)': '수 도우미 — fmtNum을 감싼 지름(drawingPage n)',
+  'drawview.ts n(round)': '수 도우미 — fmtNum을 감싼 반지름(drawingPage n)',
+  "drawview.ts joinMixed(r.mats.map((x) => [nameText(x)]), ', ')": FILE_TEXT,
+  'drawview.ts area(r.size)': '수 도우미 — fmtNum을 감싼 길이 × 폭 × 두께(drawingPage area)',
+  'drawview.ts area([...sized.size, r.size[2]])': '수 도우미 — fmtNum을 감싼 재단 길이 × 폭 × 두께(drawingPage area)',
   // 562차: 주석·장면의 이름과 세부, 저장한 윤곽의 크기
   'compareview.ts name': FILE_TEXT,
   "compareview.ts r.value.map((v) => `${n(v)} ${unit}`).join(' → ')": '수 도우미 — fmtNum을 감싼 길이 둘(rowDetails n)',

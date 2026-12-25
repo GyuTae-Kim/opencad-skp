@@ -383,7 +383,7 @@ describe('291차 (다) role=alert는 오류·경고만(소스 글)', () => {
     }
     const app = code(readFileSync(resolve(dir, 'app.ts'), 'utf8'));
     const bad: string[] = [];
-    if (JSON.stringify(counts) !== JSON.stringify({ 'app.ts': 2, 'attrview.ts': 1, 'barview.ts': 1, 'compareview.ts': 1, 'edgeview.ts': 1, 'labelview.ts': 1, 'nestview.ts': 1, 'openurl.ts': 1, 'panel.ts': 1, 'platesview.ts': 1, 'versusview.ts': 1 })) bad.push(`'alert' 자리 ${JSON.stringify(counts)}`);
+    if (JSON.stringify(counts) !== JSON.stringify({ 'app.ts': 2, 'attrview.ts': 1, 'barview.ts': 1, 'compareview.ts': 1, 'drawview.ts': 1, 'edgeview.ts': 1, 'labelview.ts': 1, 'nestview.ts': 1, 'openurl.ts': 1, 'panel.ts': 1, 'platesview.ts': 1, 'versusview.ts': 1 })) bad.push(`'alert' 자리 ${JSON.stringify(counts)}`);
     if (!app.includes("n.setAttribute('role', kind === 'info' ? 'status' : 'alert');")) bad.push('showNotice가 role을 종류로 고르지 않음(안내도 alert)');
     expect(bad).toEqual([]);
   });

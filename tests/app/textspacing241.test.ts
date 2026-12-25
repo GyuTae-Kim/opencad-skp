@@ -136,6 +136,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['옆면 재질과 엣지(재질 이름과 길이 — 574차, 보기 켜기와 같은 줄 바꿈)', [['edgeview.ts', /h\('label', \{ class: 'prow opt edge-row', 'data-i18n-skip': '' \}, x, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['변의 일부에만 있는 엣지(재질 이름과 「그 변 모두」 — 583차, 보기 켜기와 같은 줄 바꿈)', [['edgeview.ts', /h\('span', \{ class: 'name' \}, \.\.\.mixNodes\(mix`\$\{nameText\(mat\)\}: 그 변 모두`\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['다시 자를 부품의 갈래(앱 글 — 578차, 보기 켜기와 같은 줄 바꿈)', [['recut.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, NAMES\[kind\]\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['가공 도면의 「가공이 있는 부품만」(앱 글 — 588차, 보기 켜기와 같은 줄 바꿈)', [['drawview.ts', /h\('label', \{ class: 'prow opt' \}, only, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['재단 배치 90° 돌려도 됨(앱 글 — 565차, 보기 켜기와 같은 줄 바꿈)', [['nestview.ts', /h\('label', \{ class: 'prow opt' \}, turn, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['윗단계(누르면 고름 → 상태 막대 고른 것 칸 풀이·고른 것 탭)', [['infotab.ts', /function outlineRow\([\s\S]*?bindPick\(p, item, d, sel\);/], SEL_TITLE]],
   ['찾은 줄(줄 풀이 「이름 — 경로」)', [SEARCH_TITLE]],
@@ -385,11 +386,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 14곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 15곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(14);
+    expect(NAME_ROWS.length).toBe(15);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

@@ -89,8 +89,8 @@ interface Look {
   t: number;
 }
 
-/** 부품 하나. unit: 파일의 단위, row의 값은 mm. 돌려주는 고리는 옆면 구멍·홈의 네모까지 재단한 것 */
-export function sideCuts(row: Pick<PlateRow, 'bores' | 'slots' | 'carves'>, loops: readonly PlateLoop[], got: Trimmed, unit: 'mm' | 'in'): { cuts: SideCuts; loops: PlateLoop[] } {
+/** 부품 하나. unit: 파일의 단위, row의 값은 mm. 돌려주는 고리는 옆면 구멍·홈의 네모까지 재단한 것. all(588차): 받은 고리와 같은 차례이고, 재단한 판에 없는 것은 null */
+export function sideCuts(row: Pick<PlateRow, 'bores' | 'slots' | 'carves'>, loops: readonly PlateLoop[], got: Trimmed, unit: 'mm' | 'in'): { cuts: SideCuts; loops: PlateLoop[]; all: (PlateLoop | null)[] } {
   const [per, fine] = unit === 'in' ? [25.4, 1e5] : [1, 1e4];
   const slack = 20 / fine;
   const out: (PlateLoop | null)[] = [...got.loops];
@@ -315,5 +315,5 @@ export function sideCuts(row: Pick<PlateRow, 'bores' | 'slots' | 'carves'>, loop
     });
   };
   const cuts: SideCuts = { ...(row.bores ? { bores: row.bores.map(bore) } : {}), ...(row.slots ? { slots: row.slots.map(slot) } : {}), ...(row.carves ? { carves: grooves() } : {}) };
-  return { cuts, loops: out.filter((l) => l !== null) };
+  return { cuts, loops: out.filter((l) => l !== null), all: out };
 }

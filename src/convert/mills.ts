@@ -1,5 +1,5 @@
 /**
- * 586차: 판의 넓은 면에 곧게 판 구멍과 홈의 크기 — 가공마다의 합계(app/worksum.ts)가 쓴다(순수 셈). 넓은 면의 것은 윤곽 그림(DXF)과 개수 · 깊이로만 보여, 지름이나 폭이 줄에 없었다. 크기를 재는 자는 mouths.ts다.
+ * 586차: 판의 넓은 면에 곧게 판 구멍과 홈의 크기 — 가공마다의 합계(app/worksum.ts)와, 588차부터 부품의 줄 · CSV · 가공 도면이 쓴다(순수 셈). 넓은 면의 것은 윤곽 그림(DXF)과 개수 · 깊이로만 보여, 지름이나 폭이 줄에 없었다. 크기를 재는 자는 mouths.ts다.
  *
  * - 끝이 뾰족한 구멍, 접시 자리, V홈 등은 여기 없다(PlateRow.carves). V홈 등의 평평한 바닥도 그 홈의 것이라 세지 않는다
  * - 비스듬한 벽의 크기를 읽지 못한 자리도 넣지 않는다. 바닥의 크기는 판 것의 크기가 아니다(줄에 비스듬히 깎인 데가 있다고 적히고, 합계도 그 부품을 따로 적는다)
@@ -48,7 +48,7 @@ export function millRows(p: Plate, mm: number): PlateMill[] {
     const isles = around.get(ring);
     const runs = cut && (mouth.odd || isles) ? runRows([ring, ...(isles ?? []).map((k) => p.rings[k]!)].map((r) => r.parts), mm, p.tol) : null;
     return [{
-      kind: cut ? 'pocket' : 'hole', depth: Number(((cut ? (cut.up > 0 ? p.size[2] - cut.z : cut.z) : p.size[2]) * mm).toFixed(3)), on: i,
+      kind: cut ? 'pocket' : 'hole', ...(cut && cut.up < 0 ? { back: true as const } : {}), depth: Number(((cut ? (cut.up > 0 ? p.size[2] - cut.z : cut.z) : p.size[2]) * mm).toFixed(3)), on: i,
       ...mouthRow(mouth, mm), ...(isles ? { odd: true as const, isles } : {}), ...(runs ? { runs } : {}),
       ...(cut && mouth.ends?.every((q) => edge(q) >= 0) ? { open: true as const } : {}),
     }];

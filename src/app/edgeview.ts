@@ -76,7 +76,7 @@ interface SomeGroup {
 }
 /** 일부에만 있는 변을 처음 보이는 수와, 한 줄에 적는 부품의 수 */
 const [PARTS, NAMED] = [20, 3];
-type Cut = { said: PlateCut; loops: readonly PlateLoop[]; at: P2; parts: ReadonlyMap<number, readonly (Seg | null)[]> };
+type Cut = { said: PlateCut; loops: readonly PlateLoop[]; /** 588차: 받은 고리와 같은 차례(없어진 것은 null). 없으면 loops와 같다 */ all?: readonly (PlateLoop | null)[]; at: P2; parts: ReadonlyMap<number, readonly (Seg | null)[]> };
 
 export class EdgeView {
   /** 받은 목록과, 「그 변 모두」로 정한 것을 입힌 것(정한 것이 없으면 같은 것) */
@@ -192,9 +192,9 @@ export class EdgeView {
     const n = (v: number): number => Number(v.toFixed(3));
     const [l, w] = [r.size[0] / per, r.size[1] / per];
     const near = (v: number, to: number): number => (Math.abs(v - to) < 3 / fine ? to : v);
-    const { cuts: sides, loops: sawn } = sideCuts(r, loops, got, this.list!.unit);
+    const { cuts: sides, loops: sawn, all } = sideCuts(r, loops, got, this.list!.unit);
     const mills = r.mills && sawnMills(r.mills, loops, got.loops, this.list!.unit);
-    return { said: { ...(mills ? { mills } : {}), ...(sides.bores || sides.slots || sides.carves ? { sides } : {}), size: [n(r.size[0] - (l - (near(x1, l) - near(x0, 0))) * per), n(r.size[1] - (w - (near(y1, w) - near(y0, 0))) * per)] }, loops: sawn, at: [near(x0, 0), near(y0, 0)], parts: got.parts };
+    return { said: { ...(mills ? { mills } : {}), ...(sides.bores || sides.slots || sides.carves ? { sides } : {}), size: [n(r.size[0] - (l - (near(x1, l) - near(x0, 0))) * per), n(r.size[1] - (w - (near(y1, w) - near(y0, 0))) * per)] }, loops: sawn, all, at: [near(x0, 0), near(y0, 0)], parts: got.parts };
   }
   /** 그 줄의 재단 크기나 까닭. 두께를 넣지 않았으면 null(글이 전과 같다) */
   cut(row: number): PlateCut | null {
@@ -221,6 +221,12 @@ export class EdgeView {
   private put(row: number, l: PlateLoop[]): PlateLoop[] {
     const [x, y] = this.cutting ? this.made(row).at : [0, 0];
     return x || y ? l.map((v) => ({ ...v, segs: v.segs.map((s) => moved(s, false, false, [0, 0], [-x, -y])) })) : l;
+  }
+  /** 588차: 가공 도면이 쓸 고리(받은 고리와 같은 차례, 재단한 판에 없는 것은 null)와 고른 변. sawn: 재단한 판의 것(왼쪽 아래가 0, 0) */
+  drawing(row: number, sawn: boolean): { loops: readonly (PlateLoop | null)[]; edges: PlateLoop[]; /** 재단한 판의 왼쪽 아래(마감 윤곽에서, 파일 단위) */ from: P2 } {
+    if (!sawn || !this.cutting) return { loops: this.shapes[row] ?? [], edges: this.loops(row), from: [0, 0] };
+    const { all, loops, at } = this.made(row);
+    return { from: at, loops: (all ?? loops).map((l) => l && this.put(row, [l])[0]!), edges: this.bold(row) };
   }
   /** 원판에 앉힐 고리들과 고른 변 */
   pieces(): PlateLoop[][] {

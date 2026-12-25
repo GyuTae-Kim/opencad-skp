@@ -2935,7 +2935,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   html:has(> body > .print-parts),
   body:has(> .print-parts),
   html:has(> body > .print-labels),
-  body:has(> .print-labels) {
+  body:has(> .print-labels),
+  html:has(> body > .print-draws),
+  body:has(> .print-draws) {
     height: auto;
     overflow: visible;
   }
@@ -2989,6 +2991,97 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
   .print-parts tr {
     break-inside: avoid;
+  }
+
+  /* 588차: 부품마다의 가공 도면(drawview.ts) — 부품마다 새 쪽에서 시작하고, 표가 길면 다음 쪽에도 머리가 나온다 */
+  .print-draws {
+    color: #000;
+    font: 11px/1.35 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+  }
+
+  .draw-part + .draw-part {
+    break-before: page;
+  }
+
+  .draw-part {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .draw-part td {
+    padding: 2px 0;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .draw-part thead td {
+    border-bottom: 1px solid #000;
+  }
+
+  .draw-part tbody tr + tr td {
+    border-top: 1px solid #ccc;
+  }
+
+  .draw-part p,
+  .draw-part ul {
+    margin: 0;
+  }
+
+  .draw-name {
+    font-size: 16px;
+  }
+
+  .draw-size {
+    font-size: 13px;
+  }
+
+  .draw-basis,
+  .draw-cap,
+  .draw-warn p {
+    font-weight: 600;
+  }
+
+  .draw-warn td {
+    border: 1px solid #000;
+    padding: 3px 6px;
+  }
+
+  .draw-warn ul {
+    padding-left: 16px;
+  }
+
+  .draw-fig {
+    break-inside: avoid;
+  }
+
+  .draw-fig svg {
+    display: block;
+    margin: 0 auto;
+  }
+
+  .draw-seats {
+    padding: 0;
+    list-style: none;
+  }
+
+  .draw-seats li {
+    display: inline-block;
+    margin-right: 14px;
+    break-inside: avoid;
+  }
+
+  .draw-doc,
+  .draw-how {
+    color: #333;
+    font-size: 10px;
+  }
+
+  .draw-part .draw-doc {
+    float: right;
+    max-width: 40%;
+    margin-left: 12px;
+    text-align: right;
   }
 
   /* 581차: 각재 자르기 — 원재 하나의 그림과 차례는 쪽을 넘기지 않게(한 쪽보다 길면 넘어간다) */

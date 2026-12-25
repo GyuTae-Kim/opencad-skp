@@ -661,7 +661,7 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     await found();
     expect(rows().sort()).toEqual([
       '1 | 도미노 판 | 1개 | 500 × 300 × 18 mm · 아래쪽 변 끝이 둥근 홈 1개: 길이 28, 폭 8, 깊이 20, 앞면에서 홈까지 5, 왼쪽 끝에서 홈까지 236 mm',
-      '2 | 막힌 ㄱ자 홈 판 | 1개 | 400 × 300 × 18 mm · 홈 깊이 12 mm · 판 속에 가려진 홈이 있음(윤곽에 없음)',
+      '2 | 막힌 ㄱ자 홈 판 | 1개 | 400 × 300 × 18 mm · 넓은 면 홈 1개: 길이 200, 폭 10, 깊이 12 mm · 판 속에 가려진 홈이 있음(윤곽에 없음)',
     ]);
     // 네모난 홈이 없으니 SLOT의 안내는 없다(뒤의 묶음은 571차의 붙는 자리 — 두 판이 떨어져 있어 끝 구멍만 나온다)
     expect([...$('.cmp-list')!.querySelectorAll(':scope > .hint')].map((x) => x.textContent!.match(/^.{9}|도면층 [A-Z]+/g))).toEqual([['줄을 누르면 3D'], ['끝이 둥근 홈(도', '도면층 OBLONG']]);
@@ -669,8 +669,8 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     btn('CSV 받기').click();
     btn('DXF 저장').click();
     const texts = await Promise.all(saved.map(async ([, b]) => new TextDecoder().decode(await b.arrayBuffer())));
-    expect(texts[0]).toContain(',"","아래쪽 변 끝이 둥근 홈 1개: 길이 28, 폭 8, 깊이 20, 앞면에서 홈까지 5, 왼쪽 끝에서 홈까지 236 mm"\r\n');
-    expect(texts[0]).toContain(',"판 속에 가려진 홈이 있음(윤곽에 없음)",""\r\n');
+    expect(texts[0]).toContain(',"","아래쪽 변 끝이 둥근 홈 1개: 길이 28, 폭 8, 깊이 20, 앞면에서 홈까지 5, 왼쪽 끝에서 홈까지 236 mm",""\r\n');
+    expect(texts[0]).toContain(',"판 속에 가려진 홈이 있음(윤곽에 없음)","","넓은 면 홈 1개: 길이 200, 폭 10, 깊이 12 mm"\r\n');
     expect(readDxf(texts[1]!).layers.filter((l) => /_/.test(l)).sort()).toEqual(['OBLONG_5_W8', 'POCKET_12']);
   });
   it('573차 끝이 뾰족한 구멍·접시 자리·V홈: 목록의 세부와 안내, CSV의 끝 칸, DXF의 도면층', async () => {
@@ -680,7 +680,7 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     await until(() => !!view(), '조각을 받는 중');
     await found();
     const said = ['끝이 뾰족한 구멍 1개: 지름 10, 깊이 6(곧은 데까지, 뾰족한 끝까지는 9, 끝의 각 118°) mm · 접시 자리 1개: 입구 지름 16, 구멍 지름 8, 깊이 4 mm, 각 90°', '아래쪽 변 구멍 1개: 지름 8, 깊이 30(곧은 데까지, 뾰족한 끝까지는 32.4, 끝의 각 118°), 앞면에서 9, 왼쪽 끝에서 100 mm', '위쪽 변 홈 1개: 끝에서 끝까지, 폭 8(V홈, 각 90°), 깊이 4, 앞면에서 홈까지 5 mm'];
-    expect(rows()).toEqual([`1 | 깎은 판 | 1개 | 500 × 300 × 18 mm · 구멍 1개 · ${said.join(' · ')}`, '2 | 민판 | 1개 | 400 × 200 × 18 mm']);
+    expect(rows()).toEqual([`1 | 깎은 판 | 1개 | 500 × 300 × 18 mm · 넓은 면 관통 구멍 1개: 지름 8 mm · ${said.join(' · ')}`, '2 | 민판 | 1개 | 400 × 200 × 18 mm']);
     const hints = [...$('.cmp-list')!.querySelectorAll(':scope > .hint')].map((x) => x.textContent!);
     expect(['끝이 뾰족한 구멍은 드릴의 곧은 데까지의', '접시 자리는 입구의 원을 DXF 도면층 SINK에', 'V홈·주먹장 홈·T홈의 폭은 입구의 폭입니다.'].map((s) => hints.filter((x) => x.startsWith(s)).length)).toEqual([1, 1, 1]);
     saved.length = 0;
@@ -689,7 +689,7 @@ describe('564차 떨어진 판과 옆면 구멍 — 실제 앱', () => {
     const texts = await Promise.all(saved.map(async ([, b]) => new TextDecoder().decode(await b.arrayBuffer())));
     const lines = texts[0]!.split('\r\n');
     expect(lines[0]!.split(',').slice(-4)).toEqual(['"비고"', '"옆면 구멍"', '"옆면 홈"', '"넓은 면 가공"']);
-    expect([lines[1]!.endsWith(`,"${said[1]}","${said[2]}","${said[0]}"`), lines[2]!.endsWith(',"","","",""')]).toEqual([true, true]);
+    expect([lines[1]!.endsWith(`,"${said[1]}","${said[2]}","넓은 면 관통 구멍 1개: 지름 8 mm · ${said[0]}"`), lines[2]!.endsWith(',"","","",""')]).toEqual([true, true]);
     expect(readDxf(texts[1]!).layers.filter((l) => /_/.test(l)).sort()).toEqual(['DRILL_6_TIP_9', 'SIDE_9', 'SINK_4_A90', 'SLOTVEE_5_W8']);
   });
   it('568차 속이 막힌 빈 데: 세부와 CSV의 비고, 판이 아닌 것의 줄과 안내, DXF에는 바깥만', async () => {

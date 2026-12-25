@@ -89,8 +89,8 @@ const lines = (edging?: ReadonlySet<string>): string[] => at.list.rows.map((r) =
 
 describe('574차 옆면 재질의 변 — 글과 CSV', () => {
   it('고르지 않아도 넓은 면과 다른 옆면 재질은 변마다 길이를 적고, 고르면 「엣지」로 적는다', () => {
-    expect(lines()).toEqual(['재질 Oak · 옆면 재질 White: 위쪽 변 1200, 아래쪽 변 1200 mm · 옆면 재질 Black: 오른쪽 변 400 mm', '재질 Oak · 옆면 재질 White: 안쪽 구멍 둘레 600 mm · 구멍 1개', '재질 Oak']);
-    expect(lines(new Set(['Black', 'Oak']))).toEqual(['재질 Oak · 옆면 재질 White: 위쪽 변 1200, 아래쪽 변 1200 mm · 엣지 Black: 오른쪽 변 400 mm', '재질 Oak · 엣지 Oak: 둘레 모두 2000 mm · 옆면 재질 White: 안쪽 구멍 둘레 600 mm · 구멍 1개', '재질 Oak']);
+    expect(lines()).toEqual(['재질 Oak · 옆면 재질 White: 위쪽 변 1200, 아래쪽 변 1200 mm · 옆면 재질 Black: 오른쪽 변 400 mm', '재질 Oak · 옆면 재질 White: 안쪽 구멍 둘레 600 mm · 넓은 면 둥글지 않은 관통 구멍 1개: 길이 200, 폭 100 mm', '재질 Oak']);
+    expect(lines(new Set(['Black', 'Oak']))).toEqual(['재질 Oak · 옆면 재질 White: 위쪽 변 1200, 아래쪽 변 1200 mm · 엣지 Black: 오른쪽 변 400 mm', '재질 Oak · 엣지 Oak: 둘레 모두 2000 mm · 옆면 재질 White: 안쪽 구멍 둘레 600 mm · 넓은 면 둥글지 않은 관통 구멍 1개: 길이 200, 폭 100 mm', '재질 Oak']);
   });
   it('변의 일부, 두께의 일부, 여러 토막, 비스듬한 변, 휜 변, 낱개마다 다른 것', () => {
     const s = (side: PlateRimSpan['side'], len: number, edge = len, thin?: true): PlateRimSpan => ({ side, len, edge, segs: [], ...(thin ? { thin } : {}) });
@@ -104,14 +104,14 @@ describe('574차 옆면 재질의 변 — 글과 CSV', () => {
   it('CSV: 끝 칸에 변마다의 길이, 고른 것이 있으면 길이의 두 칸과 재질마다의 합', () => {
     const all = (edging?: ReadonlySet<string>): string[][] => platesCsv(at.list, at.d.units, 'ko', edging).trimEnd().split('\r\n').map((l) => [...`,${l.replace('\ufeff', '')}`.matchAll(/,(?:"([^"]*)"|([^,]*))/g)].map((c) => c[1] ?? c[2]!));
     const cells = (edging?: ReadonlySet<string>): string[][] => all(edging).map((l) => l.slice(12));
-    expect(cells()).toEqual([['비고', '옆면 재질의 변'], ['', '옆면 재질 White: 위쪽 변 1200, 아래쪽 변 1200 mm · 옆면 재질 Black: 오른쪽 변 400 mm'], ['', '옆면 재질 White: 안쪽 구멍 둘레 600 mm'], ['', '']]);
-    expect(cells(new Set(['White', 'Black'])).map((l) => [l[0], ...l.slice(2)])).toEqual([['비고', '엣지 길이(1개)', '엣지 길이(모두)'], ['', '2800', '8400'], ['', '0', '0'], ['', '0', '0'], ['부품이 아님', '', '7200'], ['부품이 아님', '', '1200']]);
+    expect(cells()).toEqual([['비고', '넓은 면 가공', '옆면 재질의 변'], ['', '', '옆면 재질 White: 위쪽 변 1200, 아래쪽 변 1200 mm · 옆면 재질 Black: 오른쪽 변 400 mm'], ['', '넓은 면 둥글지 않은 관통 구멍 1개: 길이 200, 폭 100 mm', '옆면 재질 White: 안쪽 구멍 둘레 600 mm'], ['', '', '']]);
+    expect(cells(new Set(['White', 'Black'])).map((l) => [l[0], ...l.slice(3)])).toEqual([['비고', '엣지 길이(1개)', '엣지 길이(모두)'], ['', '2800', '8400'], ['', '0', '0'], ['', '0', '0'], ['부품이 아님', '', '7200'], ['부품이 아님', '', '1200']]);
     const sums = all(new Set(['White', 'Black']));
     expect(sums.slice(-2).map((l) => l.slice(0, 9).join())).toEqual([',엣지 길이의 합,,,,,mm,,White', ',엣지 길이의 합,,,,,mm,,Black']);
     // 안쪽 구멍의 둘레는 합에 넣지 않으므로 합계 줄에도 따로 적는다
-    expect(sums.slice(-2).map((l) => l[13])).toEqual(['안쪽 구멍 둘레 600 mm', '']);
+    expect(sums.slice(-2).map((l) => l[14])).toEqual(['안쪽 구멍 둘레 600 mm', '']);
     // 칸의 수는 줄마다 같다
-    expect(new Set(sums.map((l) => l.length))).toEqual(new Set([16]));
+    expect(new Set(sums.map((l) => l.length))).toEqual(new Set([17]));
   });
   it('옆면에 재질이 없거나 넓은 면과 같은 모형은 목록과 CSV가 전과 같다', () => {
     const { list, d } = made(scene([['Plain', box(500, 250, [none, none, none, none]), T(I)], ['Panel', box(700, 300, [OAK, OAK, OAK, OAK]), T(I, 2000)]], MATS));
