@@ -74,6 +74,8 @@ const LATE: Record<string, string> = {
   'src/app/app.ts ./compareview': '앞 판과 견주기 — loadFailed',
   // 563차: 판 부품 목록(정보 탭에서 누를 때 받음 — 화면 조각과 해석 워커가 쓰는 셈)
   'src/app/app.ts ./platesview': '판 부품 목록 — loadFailed',
+  // 600차
+  'src/app/app.ts ./sheetsview': '도면 한 벌 — loadFailed',
   // 589차: 조립 그림(판 부품 탭에서 누를 때 받음)
   'src/app/platesview.ts ./apartview': '조립 그림 — loadFailed(앱이 넘긴 failed)',
   // 590차: 치수 도면(〃)

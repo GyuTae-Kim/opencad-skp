@@ -80,7 +80,7 @@ const VOID_SITES: Record<string, How> = {
   // 559차 +1: 3D 파일 저장 창 조각(받지 못하면 loadFailed)
   // 561차 +1: 앞 판과 견주기 조각(받지 못하면 loadFailed)
   // 563차 +1: 판 부품 목록 조각(받지 못하면 loadFailed)
-  'app.ts import': { n: 9, near: /\(\) => undefined,|\(e: unknown\) => this\.loadFailed\(/ },
+  'app.ts import': { n: 10, near: /\(\) => undefined,|\(e: unknown\) => this\.loadFailed\(/ },
   // 561차: 다른 SKP 견주기(읽기·셈의 try·catch — 실패는 견주기 탭의 상태 줄과 알림)
   'app.ts d.compare.start': { n: 1, inner: [['src/app/compareview.ts', 'start', /await client\.compare\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // 563차: 판 부품 찾기(만들기의 try·catch — 실패는 판 부품 탭의 상태 줄과 알림)
@@ -112,6 +112,10 @@ const VOID_SITES: Record<string, How> = {
   'orderview.ts this.saveXlsx': { n: 1, inner: [['src/app/orderview.ts', 'saveXlsx', /await this\.xlsx\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   'orderview.ts this.take': { n: 1, inner: [['src/app/orderview.ts', 'take', /await file\.text\(\)[\s\S]*\} catch \(e\) \{/]] },
   'orderview.ts copyText': { n: 1, inner: [['src/app/clipboard.ts', 'copyText', /await navigator\.clipboard[\s\S]*\} catch \{/]] },
+  // 600차: 업체의 견본 읽기(try·catch — 까닭은 묶음의 상태 줄), 도면 한 벌의 재기(try·catch — 재지 못한 장면은 장면의 틀에 맞춘다)와 인쇄 · DXF(work가 받아 묶음의 까닭 칸에)
+  'orderview.ts this.look': { n: 1, inner: [['src/app/ordersample.ts', 'read', /await file\.arrayBuffer\(\)[\s\S]*\} catch \(e\) \{/]] },
+  'sheetsview.ts this.measure': { n: 3, inner: [['src/app/sheetsview.ts', 'measure', /await pace\([\s\S]*\} catch \(e\) \{/]] },
+  'sheetsview.ts this.work': { n: 2, inner: [['src/app/sheetsview.ts', 'work', /await run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.error = failed/]] },
   'goodsview.ts this.ready': { n: 1, inner: [['src/app/goodsview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'furnview.ts this.open': { n: 1, inner: [['src/app/furnview.ts', 'open', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'packview.ts this.furn.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },

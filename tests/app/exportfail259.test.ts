@@ -37,7 +37,8 @@ const SITES: Record<string, number> = {
   // 문서 그림 주소 만들기(makeUrl)·그림 저장 상자 통계·전체 화면·문서 그림 주소 풀기, 유입 ④-2 공유용 HTML 통계(trackExport('html') — 내려받기는 exporter.ts downloadBlob),
   // 558차 컴포넌트 목록 CSV 통계(trackExport('csv') — 내려받기는 같은 downloadBlob)
   // 559차 3D 파일 저장 통계(trackExport('stl'·'obj') — 내려받기는 같은 downloadBlob)
-  'app/app.ts': 7,
+  // 600차 도면 한 벌 통계(trackExport — 내려받기는 같은 downloadBlob, 인쇄는 printPages)
+  'app/app.ts': 8,
   // 클립보드 API 쓰기·숨긴 글 칸 execCommand
   'app/clipboard.ts': 2,
   // 문서 그림 주소를 만들다 던지면 만든 주소 풀기(259차)
@@ -47,6 +48,10 @@ const SITES: Record<string, number> = {
   'app/exporter.ts': 13,
   // 559차 3D 파일 저장 창: 공유 되는지·공유(거부 AbortError는 조용히, 그 밖은 알림 — 닫은 창이면 알리지 않음)
   'app/exportmesh.ts': 2,
+  // 600차 음영 그림: 코어 toBlob과 오려 낸 캔버스 toBlob(null이면 Error — 둘 다 「도면을 그리지 못했습니다」)
+  'app/sheetshot.ts': 2,
+  // 600차 음영 그림의 주소 만들기 · 풀기(인쇄한 뒤나, 인쇄하지 못했을 때)
+  'app/sheetsview.ts': 2,
   // 견본 주소 만들기 되는지·만들기·앞 주소 풀기
   'app/release.ts': 3,
   // SKP STL 변환 쪽(convert/tool.ts): 내려받기 주소 만들기·4초 뒤 풀기(saveBlob — 앱 exporter.ts downloadBlob과 같은 길), 통계 하나(track — 파일 하나·ZIP이 함께, 558차)

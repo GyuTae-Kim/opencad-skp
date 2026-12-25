@@ -123,6 +123,9 @@ const RAW: Record<string, string> = {
   'sizeview.ts n(from)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
   'sizeview.ts n(to)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
   'sizeview.ts deg': '수 도우미 — fmtNum으로 적은 각(notesOf)',
+  // 600차
+  'ordersample.ts F(short)': '글 — 업체 견본의 칸에 적힌 값 그대로(길면 앞만)',
+  'sheetsview.ts scaleName(scale!, comma)': '축척 꼴 「1:10」(printscale.ts scaleName)',
   'sizeview.ts scaleName(s.scale, comma)': '축척 꼴 「1:10」(printscale.ts scaleName)',
   'sizeview.ts scaleName(o.sheet.scale, comma)': '축척 꼴 「1:10」(printscale.ts scaleName)',
   // 589차: 인쇄한 그림에 없는 번호들

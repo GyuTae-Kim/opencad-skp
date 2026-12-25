@@ -49,6 +49,9 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/costview.ts': { h1: 1, h4: 8 },
   // 599차: 재단 의뢰표의 칸 · 줄과 시트 · 적는 법 · 미리 보기 · 서식 옮기기
   'src/app/orderview.ts': { h4: 5 },
+  // 600차: 업체 견본에서 읽은 칸(「재단 의뢰표」 묶음 안), 인쇄하는 도면 목록의 제목
+  'src/app/ordersample.ts': { h4: 1 },
+  'src/app/sheetlay.ts': { h1: 1 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)
   'src/app/openurl.ts': { h2: 1 },
   'src/app/panel.ts': { h3: 2 },

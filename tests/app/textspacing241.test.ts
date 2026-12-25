@@ -145,6 +145,9 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['이름표의 「가구 번호와 이름 넣기」(〃 — 593차)', [['labelview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['철물의 조각을 부품 목록에서 빼기(〃 — 597차)', [['goodsview.ts', /h\('label', \{ class: 'prow opt goods-bare' \}, bare, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['재단 의뢰표의 「첫 줄에 머리 글 넣기」(〃 — 599차)', [['orderview.ts', /h\('label', \{ class: 'prow opt' \}, bare, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['업체 견본의 「머리 글이 두 줄」(〃 — 600차)', [['ordersample.ts', /h\('label', \{ class: 'prow opt' \}, two, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['도면 한 벌에 넣을 장면(〃)', [['sheetsview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['도면 한 벌의 「첫 쪽에 도면 목록 넣기」(〃)', [['sheetsview.ts', /h\('label', \{ class: 'prow opt' \}, front, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['작업 묶음에 넣을 것(〃 — 591차)', [['packview.ts', /h\('label', \{ class: 'prow opt' \}, box, h\('span', \{ class: 'name' \}, NAMES\[key\]\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['작업 묶음의 「가구마다 나눠 넣기」(〃 — 592차)', [['packview.ts', /h\('label', \{ class: 'prow opt' \}, split, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['작업 묶음의 「가공이 있는 부품만」(〃)', [['packview.ts', /h\('label', \{ class: 'prow opt pack-sub' \}, only, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -408,11 +411,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 26곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 29곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(26);
+    expect(NAME_ROWS.length).toBe(29);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

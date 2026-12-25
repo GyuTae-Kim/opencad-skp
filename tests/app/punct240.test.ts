@@ -463,7 +463,19 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/orderview.ts': [
     ['mix`서식을 가져왔습니다: ${', 'dict'],
     ['mix`서식을 지웠습니다: ${', 'dict'],
+    // 600차
+    ['mix`견본의 칸으로 서식을 만들었습니다: ${', 'dict'],
   ],
+  // 600차 업체 견본: 읽지 못한 까닭(틀 열쇠, 까닭은 따로 옮긴 글)과 머리 줄을 고르는 줄(견본의 글)
+  'app/ordersample.ts': [
+    ['mix`견본을 읽지 못했습니다: ${', 'dict'],
+    ['`${r.at + 1}: ${line(r.cells)}`', 'file'],
+  ],
+  // 600차 도면 목록의 파일 이름 · 날짜 · 작성자, 종이의 규칙(글 아님)
+  'app/sheetlay.ts': [["...mixNodes([F(title.file)]), ` · ${today()}`", 'same']],
+  'app/sheetsview.ts': [["pageRule(' sheet-p', 'p'), SHEET_CSS].join(", 'code']],
+  // 600차: 견본 CSV의 나눔표
+  'convert/tableread.ts': [["const MARKS = [',', ';',", 'code']],
   'app/costview.ts': [["...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(", 'file']],
   'app/goodsview.ts': [
     // 597차: 하나로 묶어 센 것의 이름과 수(틀 열쇠)
@@ -622,7 +634,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 597차 철물의 조각 빼기: 사전 +2
     // 598차 남은 각재와 재료비: 사전 +2 · 수 +1 · 파일 글 +2
     // 599차 재단 의뢰표와 엑셀 파일: 사전 +3 · 수 +4
-    expect(counts).toEqual({ dict: 244, same: 39, num: 47, file: 38, code: 22 });
+    // 600차 업체 견본과 도면 한 벌: 사전 +2 · 같음 +1 · 파일 글 +1 · 글 아님 +2
+    expect(counts).toEqual({ dict: 246, same: 40, num: 47, file: 39, code: 24 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

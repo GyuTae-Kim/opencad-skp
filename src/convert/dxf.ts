@@ -21,6 +21,8 @@ export interface DxfText {
   /** 590차: at이 글의 한가운데다. turned면 왼쪽으로 눕혀 아래에서 위로 읽는다(치수 도면) */
   mid?: true;
   turned?: true;
+  /** 600차: 글을 돌린 각(도, 왼쪽으로) */
+  angle?: number;
 }
 
 const LAYERS = [['0', 7], ['HOLES', 1], ['OPEN', 3], ['OUTLINE', 7]] as const;
@@ -65,7 +67,7 @@ export const carveLayer = (kind: 'tip' | 'sink' | keyof typeof SHAPED, deep: num
 /** 585차: 접는 선(판을 가로질러 얇게 남긴 V홈의 가운데 줄)의 도면층 */
 export const foldLayer = (deep: number, angle: number, back: boolean, unit: 'mm' | 'in'): string => carveLayer('vee', deep, angle, back, unit).replace('VEE', 'FOLD');
 /** 이어지지 않은 선의 도면층인가 */
-const OPEN = /^(OPEN$|EDGE|(BACK)?FOLD_|VISIBLE$|HIDDEN$|DIM$)/;
+const OPEN = /^(OPEN$|EDGE|(BACK)?FOLD_|VISIBLE$|HIDDEN$|DIM$|SECTION$)/;
 
 /** 566차: 옆면 홈의 도면층: 앞면에서 홈까지와 홈의 폭(파일 단위). 567차: 두 끝이 둥근 것과 한쪽 끝만 둥근 것(569차), 바닥이 둥근 것(570차)은 위에서 본 네모가 같으므로 이름으로 가른다. 579차: 모퉁이가 둥근 것은 끝에 그 반지름을(몇 개만 둥글면 그 수도) */
 export const slotLayer = (deep: number, tall: number, unit: 'mm' | 'in', round?: true | 'end' | 'floor', form?: keyof typeof SHAPED, corner?: { r: number; some?: number } | null): string => `${form ? SHAPED[form][0] : round === 'floor' ? 'ROUNDBOTTOM' : round === 'end' ? 'HALFROUND' : round ? 'OBLONG' : 'SLOT'}_${depthName(deep, unit)}_W${depthName(tall, unit)}${corner ? `_R${depthName(corner.r, unit)}${corner.some ? `X${corner.some}` : ''}` : ''}`;
@@ -86,7 +88,7 @@ export function* dxfSteps(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in'
   // 563차: 판 부품의 홈 도면층(깊이마다 하나)은 쓰인 것만 더한다. 앞면은 파랑, 뒷면은 자홍, 옆면 구멍(564차)은 하늘색, 옆면 홈(566차)은 주황, 끝이 둥근 홈(567차)은 노랑, 한쪽 끝만 둥근 홈(569차)은 진한 초록, 바닥이 둥근 홈(570차)은 보라, 573차의 것은 앞면·뒷면·옆면 홈과 같은 색, 원판 테두리(565차)와 마감 윤곽(575차)은 회색, 남은 토막의 테두리(569차)는 갈색, 자르고 남는 토막(570차)은 연두, 엣지로 고른 변(574차)은 진한 분홍, 앞면의 접는 선(585차)은 초록
   const known = new Set<string>(LAYERS.map(([n]) => n));
   const more = [...new Set(loops.map((l) => l.layer))].filter((n) => !known.has(n)).sort((a, b) => deepOf(a) - deepOf(b));
-  const layers: (readonly [string, number])[] = [...LAYERS, ...more.map((n) => [n, n.startsWith('BACK') ? 6 : n.startsWith('SIDE') ? 4 : n.startsWith('SLOT') ? 30 : n.startsWith('OBLONG') ? 2 : n.startsWith('HALFROUND') ? 94 : n.startsWith('ROUNDBOTTOM') ? 190 : n === 'SHEET' || n === 'FINISH' ? 8 : n === 'SCRAP' ? 34 : n === 'LEFTOVER' ? 72 : n === 'VISIBLE' ? 7 : n === 'HIDDEN' ? 8 : n.startsWith('EDGE') ? 230 : n.startsWith('FOLD') ? 3 : 5] as const), ...(texts.length ? [['TEXT', 8] as const] : [])];
+  const layers: (readonly [string, number])[] = [...LAYERS, ...more.map((n) => [n, n.startsWith('BACK') ? 6 : n.startsWith('SIDE') ? 4 : n.startsWith('SLOT') ? 30 : n.startsWith('OBLONG') ? 2 : n.startsWith('HALFROUND') ? 94 : n.startsWith('ROUNDBOTTOM') ? 190 : n === 'SHEET' || n === 'FINISH' ? 8 : n === 'SCRAP' ? 34 : n === 'LEFTOVER' ? 72 : n === 'VISIBLE' ? 7 : n === 'SECTION' ? 1 : n === 'HIDDEN' ? 8 : n.startsWith('EDGE') ? 230 : n.startsWith('FOLD') ? 3 : 5] as const), ...(texts.length ? [['TEXT', 8] as const] : [])];
   const out: string[] = [];
   const put = (code: number, value: string | number): void => void out.push(String(code).padStart(3), String(value));
   const num = (code: number, v: number, dec = 10): void => put(code, real(v, dec));
@@ -266,14 +268,14 @@ export function* dxfSteps(loops: readonly DxfLoop[], size: P2, unit: 'mm' | 'in'
         for (const [code, t] of [[50, s.from], [51, s.to]] as const) num(code, (((t * 180) / Math.PI % 360) + 360) % 360, 12);
       }
     }
-    for (const { at, h, text, mid, turned } of texts) {
+    for (const { at, h, text, mid, turned, angle } of texts) {
       on('TEXT')('TEXT', 'AcDbText');
       // 맞춤 점(11)을 보지 않는 읽개도 비슷한 자리에 놓게 왼쪽 아래도 어림해 적는다
       const [u, v] = [0.35 * h * text.length, 0.5 * h];
       xyz(10, ...(mid ? ((turned ? [at[0] + v, at[1] - u] : [at[0] - u, at[1] - v]) as P2) : at));
       num(40, h);
       put(1, dxfString(text));
-      if (turned) num(50, 90);
+      if (turned || angle) num(50, angle ?? 90);
       put(7, 'LABEL');
       if (mid) {
         put(72, 1);
