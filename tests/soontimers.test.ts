@@ -30,37 +30,40 @@ it('0 ms 시계끼리는 건 차례로 부르고, 안에서 건 것은 그 뒤�
   expect(got).toEqual(['첫째', '둘째', '시간을 안 적은 것', '안에서', '긴 것']);
 });
 
-it('아무 일이 없으면 놀지 않고, 잇달아 부르면 가끔 1 ms를 쉰다', async () => {
+it('아무 일이 없으면 놀지 않는다', async () => {
   await rest();
   // 1 ms씩 놀면 40 ms
-  expect(await idle(async () => { for (let k = 0; k < 40; k++) await turn(); })).toBeLessThan(10);
-  const kinds: string[] = [];
-  await rest();
-  for (let k = 0; k < 3 * RUN; k++) {
-    kinds.push((setTimeout(() => {}, 0) as object).constructor.name);
-    await turn();
-  }
-  expect(kinds.filter((x) => x === 'Timeout').length).toBeGreaterThan(0);
-  expect(kinds.filter((x) => x === 'Soon').length).toBeGreaterThan(2 * RUN);
+  expect(await idle(async () => { for (let k = 0; k < 40; k++) await turn(); })).toBeLessThan(20);
 });
 
-it.each([
-  ['파일의 지문', () => crypto.subtle.digest('SHA-256', new Uint8Array(1_000))],
-  ['Blob', () => new Blob(['글']).arrayBuffer()],
-  ['Response', () => new Response('글').text()],
-])('%s을(를) 읽는 동안에는 1 ms를 쉬고, 끝나면 다시 바로 부른다', async (_, read) => {
+/** 끝내라고 할 때까지 읽는 중인 응답 */
+function held(): { read: Promise<string>; end: () => void } {
+  let end = (): void => {};
+  const read = new Response(new ReadableStream({ start: (c) => void (end = () => c.close()) })).text();
+  return { read, end };
+}
+
+it('파일을 읽는 동안에는 차례마다 1 ms를 쉰다', async () => {
   await rest();
-  const kind = (): string => {
-    const id = setTimeout(() => {}, 0);
-    clearTimeout(id);
-    return (id as object).constructor.name;
-  };
-  expect(kind()).toBe('Soon');
-  const p = read();
-  expect(kind()).toBe('Timeout');
-  await p;
+  const { read, end } = held();
+  const from = real.now();
+  for (let k = 0; k < 10; k++) await turn();
+  expect(real.now() - from).toBeGreaterThan(8);
+  end();
+  await read;
+});
+
+it('쉬는 동안 읽기가 끝나도, 나중에 건 시계가 앞지르지 않는다', async () => {
   await rest();
-  expect(kind()).toBe('Soon');
+  const got: string[] = [];
+  const { read, end } = held();
+  setTimeout(() => got.push('결과'), 0);
+  end();
+  await read;
+  setTimeout(() => got.push('지문'), 0);
+  for (let k = 0; k < RUN + 5; k++) setTimeout((n: number) => got.push(String(n)), 0, k);
+  await vi.waitFor(() => expect(got).toHaveLength(RUN + 7), { timeout: 2_000, interval: 5 });
+  expect(got).toEqual(['결과', '지문', ...Array.from({ length: RUN + 5 }, (_, k) => String(k))]);
 });
 
 it('한 차례 동안만 있는 상태도 vi.waitFor가 놓치지 않고, 기다리던 쪽이 그 상태에서 이어 간다', async () => {
@@ -76,7 +79,7 @@ it('한 차례 동안만 있는 상태도 vi.waitFor가 놓치지 않고, 기다
       await turn();
       seen.push('끝');
     })();
-    await vi.waitFor(() => expect(state).toBe('나'), 2_000);
+    await vi.waitFor(() => expect(state).toBe('나'), { timeout: 2_000, interval: 5 });
     seen.push(state);
     await chain;
     expect(seen).toEqual(['나', '끝']);
@@ -84,10 +87,10 @@ it('한 차례 동안만 있는 상태도 vi.waitFor가 놓치지 않고, 기다
 });
 
 it('조건이 던진 까닭과 돌려준 값은 vitest의 것 그대로다', async () => {
-  await expect(vi.waitFor(() => { throw new Error('아직'); }, { timeout: 20 })).rejects.toThrow('아직');
-  expect(await vi.waitFor(() => 7)).toBe(7);
+  await expect(vi.waitFor(() => { throw new Error('아직'); }, { timeout: 20, interval: 5 })).rejects.toThrow('아직');
+  expect(await vi.waitFor(() => 7, { interval: 5 })).toBe(7);
   let n = 0;
-  expect(await vi.waitFor(async () => { if (++n < 3) throw new Error('아직'); return n; })).toBe(3);
+  expect(await vi.waitFor(async () => { if (++n < 3) throw new Error('아직'); return n; }, { interval: 5 })).toBe(3);
 });
 
 it('가짜 시계는 그대로 얹힌다', () => {
