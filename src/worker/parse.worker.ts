@@ -140,7 +140,8 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
     // 572차: 앞 판과 견주기 — 지금 판을 읽고 놓은 다음 앞 판을 읽는다
     const r = await plates.platesVersus(req.scope!, req.name, async (which) => {
       const [file, name, from] = which === 'now' ? [req.file, req.name, 0] : ([old.file, old.name, 0.5] as const);
-      return (await readScene(await skpSource(file), name, (f, stage) => progress(from + 0.48 * f, stage), false, true)).scene;
+      // 597차: 앞 판에서 철물을 가리려면 놓인 방향이 든다
+      return (await readScene(await skpSource(file), name, (f, stage) => progress(from + 0.48 * f, stage), which === 'was' && !!old.picks, true)).scene;
     });
     // 594차: 앞 판에서 뽑은 번호를 찾는다
     if (old.print && r.versus && 'rows' in r.versus) r.versus.print = await filePrint(old.file);

@@ -5,32 +5,36 @@
  * - 처음에는 판도 각재도 아닌 것을 모두 센다. 소품 · 사람 · 가전을 빼는 것은 사람이다. 나무 조각일 수도 있는 작은 것은 따로 접어 두고 고른 것만 센다. 고른 것은 파일마다 기억한다(keep.ts)
  * - 가구마다의 수는 가구 나누기(furnview.ts)의 답 그대로다. 여러 가구에 걸친 것은 든 부품이 가장 많은 가구의 것이다
  * - 줄을 누르면 3D 보기에서 모두 강조하고 다시 누르면 푼다
+ * - 597차: 철물로 센 것에 든 판과 각재는 부품 목록에서 빠진다(aside.ts). 끈 것의 조각은 나무 조각일 수 있어 목록으로 돌아오고, 소품이면 거기서도 뺄 수 있다. 빼는 것은 통째로 끌 수도 있다
+ * - 597차: 줄마다 세는 층을 고른다: 안의 것마다, 이 묶음 하나로, 바깥 묶음 하나로. 큰 판만으로 된 가전처럼 줄에 나오지 않는 것은 3D 보기나 구성 탭에서 골라 하나로 센다
+ * - 597차: 묶음마다의 크기와 처음의 층은 목록과 함께 온 표(PlateGoods)에서 읽는다. 없으면 여기서 짓는다
  */
 import { apartsOf, pace } from './apartmesh';
-import type { SkpDoc } from './doc';
+import { selectedNode, type SkpDoc } from './doc';
 import { h } from './dom';
 import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import type { FurnView, Unit } from './furnview';
-import { type Good, type GoodKind, type Goods, goodsOf } from './goods';
+import { type Good, type GoodKind, type Goods, goodsFrom, goodsTable, kindAt } from './goods';
 import { mixNodes, mixText, uiText } from './i18n';
+import type { Kept, KeptAside } from './keep';
 import { moreBtn } from './more';
 import { unitText } from './owners';
 import { groupSection, hint } from './panel';
 import { noOf, runsOf, runText } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { names } from './platetext';
-import type { PlateList } from './protocol';
+import type { GoodsPicks, PlateGoods, PlateList } from './protocol';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 import type { Lit } from './worksview';
 
-/** 한 번에 그리는 줄의 수 */
-const LINES = 60;
+/** 한 번에 그리는 줄의 수와, 한 줄에서 한 번에 보이는 바깥 묶음의 수 */
+const [LINES, LEVELS] = [60, 6];
 const SKIP = { 'data-i18n-skip': '' };
 const NONE = '어느 가구에도 들지 않음';
 
 /** 종류의 이름: 정의, 그룹이면 붙인 이름 */
-const title = (k: GoodKind): Mixed => (k.def ? [nameText(k.def)] : names(k));
+const title = (k: Pick<GoodKind, 'def' | 'names'>): Mixed => (k.def ? [nameText(k.def)] : names(k));
 const flips = (l: readonly Good[]): number => l.reduce((n, x) => n + (x.flip ? 1 : 0), 0);
 
 /** 센 것의 CSV: 종류마다 한 줄. 가구를 나눴으면 끝에 가구마다의 칸 */
@@ -59,6 +63,14 @@ export class GoodsView {
   private failed = false;
   /** 처음 값과 다르게 고른 종류들의 지문. 지금 목록에 없는 것(숨긴 것)도 둔다 */
   private changed = new Set<string>();
+  /** 597차: 부품 목록에서도 빼는 소품, 안의 것마다 셀 묶음, 하나로 셀 묶음의 지문과, 철물의 조각을 부품 목록에 두는가 */
+  private props = new Set<string>();
+  private split = new Set<string>();
+  private whole = new Set<string>();
+  private bare = false;
+  /** 목록과 함께 온 표나 여기서 지은 것과, 초점을 되돌릴 칸 */
+  private table: PlateGoods | null = null;
+  private focus: { key: string; what: 'on' | 'prop' | 'level' } | { what: 'bare' | 'one' } | null = null;
   private open = false;
   private shown = [LINES, LINES];
   private at: GoodKind | null = null;
@@ -67,24 +79,37 @@ export class GoodsView {
   private owners: { of: readonly Unit[]; at: Map<number, Unit> } | null = null;
 
   constructor(
-    /** light: 3D 보기에서 강조한다(null이면 푼다). picked: 세는 것이 달라졌다 */
-    private readonly host: { track(format: 'csv'): void; light(x: Lit | null): void; picked(): void },
+    /** light: 3D 보기에서 강조한다(null이면 푼다). picked: 세는 것이 달라졌다. recut(597차): 고른 것이 달라졌다. 이 파일에 기억하고, 부품 목록에서 빼는 것도 달라졌으면 목록을 다시 준다 */
+    private readonly host: { track(format: 'csv'): void; light(x: Lit | null): void; picked(): void; recut?(part: Pick<Kept, 'goods' | 'aside'>): void },
     private readonly d: SkpDoc,
     private readonly furn: FurnView,
   ) {
-    this.apply(furn.kept?.goods ?? null);
+    this.apply(furn.kept?.goods ?? null, furn.kept?.aside ?? null);
   }
 
-  set(list: PlateList | null): void {
+  /** table(597차): 목록과 함께 온 표. again: 같은 모형에서 뺄 것만 바뀌었다(편 줄은 그대로) */
+  set(list: PlateList | null, table: PlateGoods | null = null, again = false): void {
     this.turn++;
     this.clear();
-    [this.list, this.goods, this.job, this.failed, this.said, this.owners] = [list, null, null, false, null, null];
-    this.shown = [LINES, LINES];
+    [this.list, this.table, this.goods, this.job, this.failed, this.said, this.owners] = [list, table, null, null, false, again ? this.said : null, null];
+    if (!again) this.shown = [LINES, LINES];
   }
   /** 이 파일에 기억한 대로(null이면 처음대로) */
-  apply(keys: readonly string[] | null): void {
+  apply(keys: readonly string[] | null, aside: KeptAside | null = null): void {
     this.changed = new Set(keys);
+    [this.props, this.split, this.whole, this.bare] = [new Set(aside?.props), new Set(aside?.open), new Set(aside?.shut), !!aside?.bare];
+    this.count();
     this.draw();
+  }
+  private picks(): GoodsPicks {
+    const l = (key: 'goods' | 'props' | 'open' | 'shut', x: ReadonlySet<string>): GoodsPicks => (x.size ? { [key]: [...x] } : {});
+    return { ...l('goods', this.changed), ...l('props', this.props), ...l('open', this.split), ...l('shut', this.whole), ...(this.bare ? { bare: true } : {}) };
+  }
+  /** 표에 고른 층을 입혀 센다 */
+  private count(): void {
+    const { list, table, furn, d } = this;
+    if (list && table && this.goods) this.goods = goodsFrom(d.tree, list.turns, furn.aparts, table, this.picks());
+    this.owners = null;
   }
   /** 처음이면 센다. 그사이 목록이 바뀌었거나 세지 못했으면 false */
   ready(): Promise<boolean> {
@@ -96,9 +121,13 @@ export class GoodsView {
     try {
       await furn.ready();
       if (turn !== this.turn) return false;
-      const got = await pace(goodsOf(d, list, furn.aparts.length ? furn.aparts : apartsOf(d, list)), () => turn === this.turn);
-      if (!got || turn !== this.turn) return false;
-      this.goods = got;
+      const aparts = furn.aparts.length ? furn.aparts : apartsOf(d, list);
+      if (this.table?.pieces.length !== 3 * aparts.length) {
+        const made = await pace(goodsTable(d, list, aparts), () => turn === this.turn);
+        if (!made || turn !== this.turn) return false;
+        this.table = made;
+      }
+      this.goods = goodsFrom(d.tree, list.turns, aparts, this.table!, this.picks());
     } catch (e) {
       console.error(e);
       if (turn !== this.turn) return false;
@@ -213,11 +242,56 @@ export class GoodsView {
   /** 세는 것을 고쳤다: 적고, 상태만 다시 쓴다(칸의 초점은 그대로) */
   private pick(l: readonly GoodKind[], on: boolean): void {
     for (const k of l) if (this.on(k) !== on) { if (!this.changed.delete(k.key)) this.changed.add(k.key); }
-    const keys = [...this.changed];
-    this.furn.remember(() => ({ goods: keys.length ? keys : undefined }));
     this.said = null;
     this.tell();
+    this.put();
+  }
+  /** 고른 것을 적고, 쓰는 쪽에 알린다 */
+  private put(): void {
+    const { goods, ...aside } = this.picks();
+    const part = { goods: goods && [...goods], aside };
     this.host.picked();
+    if (this.host.recut) this.host.recut(part);
+    else void this.furn.remember(() => part);
+  }
+  /** 597차: 층을 바꾼다. keys의 묶음을 하나로(whole), 아니면 안의 것마다 */
+  private level(keys: readonly string[], whole: boolean): void {
+    // 지금과 반대로 고른 것이 있으면 그것을 거두면 처음대로다
+    const [less, more] = whole ? [this.split, this.whole] : [this.whole, this.split];
+    for (const key of keys) if (!less.delete(key)) more.add(key);
+    this.clear();
+    this.count();
+    this.said = null;
+  }
+  /** 597차: 3D 보기나 구성 탭에서 고른 묶음을 하나로 센다 */
+  private one(): void {
+    const node = selectedNode(this.d, this.d.selection);
+    const key = node === null || node < 0 || !this.table ? null : kindAt(this.table, node);
+    this.focus = { what: 'one' };
+    if (key === null) this.said = [node === null || node < 0 ? '3D 보기나 구성 탭에서 그룹이나 구성 요소를 하나 고른 뒤 누르세요.' : '고른 묶음에는 셀 형상이 없습니다.'];
+    else {
+      const has = (): GoodKind | undefined => this.goods!.kinds.find((k) => k.key === key);
+      if (!has()) this.level([key], true);
+      const k = has();
+      if (!k) this.whole.delete(key);
+      else if (!this.on(k) && !this.changed.delete(key)) this.changed.add(key);
+      this.said = k ? mix`하나로 셈: ${F(mixText(title(k)))} ${fmtCount(k.items.length)}개` : ['바깥 묶음을 이미 하나로 셉니다.'];
+      if (k) {
+        this.draw();
+        this.put();
+      }
+    }
+    this.tell();
+    this.refocus();
+  }
+  /** 다시 그린 뒤 고치던 칸으로 */
+  refocus(): void {
+    const { focus: f, body } = this;
+    if (!f || !body?.isConnected) return;
+    const q = 'key' in f ? [...body.querySelectorAll<HTMLElement>(`[data-what="${f.what}"]`)].find((x) => x.dataset.key === f.key) : body.querySelector<HTMLElement>(f.what === 'bare' ? '.goods-bare input' : '.goods-one');
+    q?.focus({ preventScroll: true });
+    // 묶은 줄은 다른 자리로 간다(많은 것부터)
+    q?.scrollIntoView?.({ block: 'nearest' });
   }
   private tell(): void {
     const { body, goods } = this;
@@ -235,6 +309,12 @@ export class GoodsView {
     const csv = body.querySelector<HTMLButtonElement>('.goods-csv');
     if (csv) csv.disabled = !this.kinds.length;
     for (const x of body.querySelectorAll<HTMLInputElement>('.goods-pick > input')) x.checked = this.on(goods.kinds[Number(x.dataset.k)]!);
+    // 철물로 세면 그 조각은 늘 빠지므로 묻지 않는다
+    for (const x of body.querySelectorAll<HTMLInputElement>('.goods-prop > input')) {
+      const k = goods.kinds[Number(x.dataset.k)]!;
+      x.checked = this.props.has(k.key);
+      x.parentElement!.hidden = this.bare || this.on(k);
+    }
   }
   private rows(which: 0 | 1): HTMLElement[] {
     const { kinds } = this.goods!;
@@ -243,15 +323,18 @@ export class GoodsView {
     const add = (n: number): HTMLElement => {
       const i = own[n]!;
       const k = kinds[i]!;
-      const box = h('input', { type: 'checkbox', 'data-k': i, 'aria-label': '철물로 셈', 'aria-describedby': `goods-${i}` });
-      box.addEventListener('change', () => this.pick([k], box.checked));
-      const b = h('button', { class: 'cmp-row furn-row sum-row goods-row', type: 'button', 'data-goods': k.key, 'aria-pressed': String(this.at === k) }, h('span', { class: 'cmp-name', id: `goods-${i}`, ...SKIP }, ...mixNodes(title(k))), h('span', { class: 'count' }, `${fmtCount(k.items.length)}개`), h('small', SKIP, ...mixNodes(joinMixed([[F(this.size(k))], ...this.about(k), ...this.notes(k, k.items), ...(this.furn.units.length ? [this.shares(k)] : [])]))));
+      const box = h('input', { type: 'checkbox', 'data-k': i, 'data-key': k.key, 'data-what': 'on', 'aria-label': '철물로 셈', 'aria-describedby': `goods-${i}` });
+      box.addEventListener('change', () => {
+        this.focus = { key: k.key, what: 'on' };
+        this.pick([k], box.checked);
+      });
+      const b = h('button', { class: 'cmp-row furn-row sum-row goods-row', type: 'button', 'data-goods': k.key, 'aria-pressed': String(this.at === k) }, h('span', { class: 'cmp-name', id: `goods-${i}`, ...SKIP }, ...mixNodes(title(k))), h('span', { class: 'count' }, `${fmtCount(k.items.length)}개`), h('small', SKIP, ...mixNodes(joinMixed([[F(this.size(k))], ...this.about(k), ...this.notes(k, k.items), ...(k.wood > [...k.boards.values()].reduce((s, v) => s + v, 0) ? [[`부품 목록에서 뺀 조각 ${fmtCount(k.wood - [...k.boards.values()].reduce((s, v) => s + v, 0))}개`]] : []), ...(this.furn.units.length ? [this.shares(k)] : [])]))));
       b.addEventListener('click', () => {
         this.at = this.at === k ? null : k;
         this.tint();
         this.host.light(this.now());
       });
-      ul.append(h('li', { class: 'furn-line' }, h('label', { class: 'goods-pick' }, box), b));
+      ul.append(h('li', { class: 'furn-line' }, h('label', { class: 'goods-pick' }, box), b, this.more(k, i)));
       return box;
     };
     const to = Math.min(this.shown[which]!, own.length);
@@ -264,6 +347,45 @@ export class GoodsView {
       return first;
     });
     return [ul, ...(more ? [more] : [])];
+  }
+  /** 597차: 줄 아래의 세는 층과, 소품의 조각을 부품 목록에서 뺄지 */
+  private more(k: GoodKind, i: number): HTMLElement | null {
+    const parts: HTMLElement[] = [];
+    if (k.inner || k.ups.length) {
+      /** to: 하나로 셀 바깥 묶음. 없으면 이 묶음의 안을 */
+      const go = (to: GoodKind['ups'][number] | null): HTMLElement => {
+        const b = h('button', { class: 'mini-btn', type: 'button', ...SKIP }, ...(to ? mixNodes(mix`바깥 묶음 「${F(mixText(title(to)))}」 하나로 세기`) : [uiText('안의 것마다 세기')]));
+        b.addEventListener('click', () => {
+          this.level(to ? to.keys : [k.key], !!to);
+          // 이 줄이 없어진다: 그 자리에 온 줄로
+          const now = this.goods!.kinds.find((x) => (to ? to.keys.includes(x.key) : x.ups.some((u) => u.keys.includes(k.key))));
+          this.focus = now ? { key: now.key, what: 'level' } : null;
+          this.draw();
+          this.refocus();
+          this.put();
+        });
+        return b;
+      };
+      const acts = h('div', { class: 'file-acts' }, ...(k.inner ? [go(null)] : []), ...k.ups.slice(0, LEVELS).map(go));
+      const more = moreBtn(k.ups.length, Math.min(k.ups.length, LEVELS), LEVELS, (from, to) => {
+        const l = k.ups.slice(from, to).map(go);
+        for (const b of l) acts.insertBefore(b, acts.querySelector(':scope > .more-btn'));
+        return l[0]!;
+      });
+      if (more) acts.append(more);
+      parts.push(h('details', { class: 'goods-level' }, h('summary', { 'data-key': k.key, 'data-what': 'level', 'aria-describedby': `goods-${i}` }, '세는 층 바꾸기'), acts));
+    }
+    if (k.wood) {
+      const box = h('input', { type: 'checkbox', 'data-k': i, 'data-key': k.key, 'data-what': 'prop', 'aria-describedby': `goods-${i}` });
+      box.addEventListener('change', () => {
+        this.focus = { key: k.key, what: 'prop' };
+        if (box.checked) this.props.add(k.key);
+        else this.props.delete(k.key);
+        this.put();
+      });
+      parts.push(h('label', { class: 'goods-prop' }, box, h('span', {}, '소품이라 부품 목록에서도 빼기')));
+    }
+    return parts.length ? h('div', { class: 'goods-more' }, ...parts) : null;
   }
   /** 묶음의 안을 다시 그린다 */
   private draw(): void {
@@ -283,15 +405,28 @@ export class GoodsView {
       if (this.furn.units.length) this.furn.pin();
       this.host.track('csv');
     });
-    const small = h('details', { class: 'nest-turns goods-maybe', open: this.open }, h('summary', {}, `판이나 각재로 센 작은 것 ${fmtCount(maybe.length)}종`), hint('상자 하나로 그린 손잡이나 발굽처럼, 나무 조각인지 철물인지 모양으로는 알 수 없는 것입니다. 철물이면 켜세요. 켜도 「부품」 목록과 원판 배치에서는 빠지지 않습니다.'), ...(maybe.length ? this.rows(1) : []));
+    const small = h('details', { class: 'nest-turns goods-maybe', open: this.open }, h('summary', {}, `판이나 각재로 센 작은 것 ${fmtCount(maybe.length)}종`), hint('상자 하나로 그린 손잡이나 발굽처럼, 나무 조각인지 철물인지 모양으로는 알 수 없는 것입니다. 철물이면 켜세요. 켜면 「부품」 목록과 원판 배치에서 빠집니다.'), ...(maybe.length ? this.rows(1) : []));
     small.addEventListener('toggle', () => (this.open = small.open));
+    const bare = h('input', { type: 'checkbox' });
+    bare.checked = !this.bare;
+    bare.addEventListener('change', () => {
+      this.bare = !bare.checked;
+      this.focus = { what: 'bare' };
+      this.tell();
+      this.put();
+    });
+    const one = h('button', { class: 'mini-btn goods-one', type: 'button' }, '고른 묶음을 하나로 세기');
+    one.addEventListener('click', () => this.one());
     body.replaceChildren(
       hint('판이나 각재로 세지 않은 그룹과 구성 요소를 종류마다 셉니다. 무엇이 철물인지는 파일에 없으니 소품이나 사람, 가전처럼 셀 것이 아닌 것은 끄세요. 고른 것은 이 파일의 것으로 이 브라우저에 기억합니다.'),
       h('p', { class: 'cmp-status goods-sum', role: 'status', ...SKIP }, ...(kinds.length ? [] : [uiText('판이나 각재로 세지 않은 그룹이나 구성 요소가 없습니다.')])),
       ...(kinds.length ? [hint('줄을 누르면 3D 보기에서 모두 강조합니다. 다시 누르면 강조를 풉니다.')] : []),
       ...(main.length ? this.rows(0) : []),
       ...(maybe.length ? [small] : []),
-      ...(kinds.length ? [h('div', { class: 'file-acts' }, csv, ...(main.length ? [all] : [])), h('p', { class: 'hint goods-said', role: 'status', ...SKIP })] : []),
+      ...(kinds.some((k) => k.wood) ? [h('label', { class: 'prow opt goods-bare' }, bare, h('span', { class: 'name' }, '철물로 센 것의 조각을 부품 목록에서 빼기')), hint('경첩의 컵이나 봉 손잡이처럼 판이나 각재로도 읽히는 조각입니다. 빼면 부품 번호와 이름표, 배치, 가공 도면, CSV에서 모두 빠집니다. 이미 뽑은 번호는 그대로입니다.')] : []),
+      h('div', { class: 'file-acts' }, ...(kinds.length ? [csv] : []), ...(main.length ? [all] : []), one),
+      h('p', { class: 'hint goods-said', role: 'status', ...SKIP }),
+      hint('한 세트로 사는 것은 바깥 묶음 하나로, 묶어 두기만 한 것은 안의 것마다 세게 바꾸세요. 줄에 나오지 않는 가전처럼 큰 판으로 그린 것은 3D 보기나 구성 탭에서 고른 뒤 「고른 묶음을 하나로 세기」를 누르세요.'),
       ...(kinds.length ? [hint('여러 조각으로 그린 철물은 바깥 묶음 하나로 셉니다. 서로 떨어진 것들을 모아 두기만 한 묶음은 그 안의 것을 저마다 셉니다. 크기는 묶음의 축으로 잰 것이고, 늘인 것과 재질을 달리 칠한 것은 다른 줄입니다.')] : []),
       ...(main.some((k) => k.boards.size) ? [hint('부품 번호가 적힌 것은 든 조각이 판이나 각재로도 읽혀 「부품」 목록과 원판 배치, 각재 자르기에도 들어 있습니다.')] : []),
       ...(kinds.some((k) => flips(k.items)) ? [hint(FLIPS)] : []),

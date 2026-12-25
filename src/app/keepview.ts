@@ -35,13 +35,16 @@ export interface KeptState {
   undo: boolean;
 }
 
+/** 철물 목록에서 고른 종류의 수(세거나 빼는 것, 소품, 층) */
+const picked = ({ goods = [], aside: { props = [], open = [], shut = [] } = {} }: Kept): number => new Set([...goods, ...props, ...open, ...shut]).size;
 /** 기억한 것의 갈래 */
 const sorts = (k: Kept): Mixed => joinMixed([
   ...(k.no ? [['가구 번호']] : []),
   ...(k.sides?.length ? [[`앞으로 볼 쪽 ${fmtCount(k.sides.length)}개`]] : []),
   ...(k.turns?.length ? [[`부품마다 90° 돌리기 ${fmtCount(k.turns.length)}개`]] : []),
   ...(k.pack ? [['작업 묶음에 넣을 것']] : []),
-  ...(k.goods?.length ? [[`철물 목록에서 고른 것 ${fmtCount(k.goods.length)}종`]] : []),
+  ...(picked(k) ? [[`철물 목록에서 고른 것 ${fmtCount(picked(k))}종`]] : []),
+  ...(k.aside?.bare ? [['철물의 조각을 부품 목록에 두기']] : []),
   ...(k.parts ? [[`뽑은 부품 번호 ${fmtCount(k.parts.list.length)}개`]] : []),
 ]);
 /** 앞 판에서 되살리지 않은 것들의 줄 */

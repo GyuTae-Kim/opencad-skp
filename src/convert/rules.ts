@@ -16,7 +16,7 @@ import { safeFileStem } from '../app/exportimage';
 import { fileText, mix, type Mixed } from '../app/filetext';
 import { baseName, fmtCount } from '../app/format';
 import { errorParts } from '../app/i18n';
-import type { EmptyNotice, MeshFormat, MeshResult, OutlineFail, OutlineInfo, ParseNotice, PartPrints, PlateList, PlateLoop, SaveFormat } from '../app/protocol';
+import type { EmptyNotice, MeshFormat, MeshResult, OutlineFail, OutlineInfo, ParseNotice, PartPrints, PlateGoods, PlateList, PlateLoop, SaveFormat } from '../app/protocol';
 
 export interface MeshTarget {
   format: MeshFormat;
@@ -64,6 +64,8 @@ export interface MeshFile {
   shapes?: PlateLoop[][];
   /** 594차: 줄마다의 지문(app/partnos.ts) */
   prints?: PartPrints;
+  /** 597차: 철물로 셀 묶음을 고르는 데 드는 것(app/goods.ts) */
+  goods?: PlateGoods;
   /** 572차: 앞 판의 부품과 견준 것 */
   versus?: MeshResult['versus'];
 }

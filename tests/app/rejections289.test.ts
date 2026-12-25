@@ -97,11 +97,16 @@ const VOID_SITES: Record<string, How> = {
   'platesview.ts this.toggleFurn': { n: 2, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 596차: 철물 목록 조각 받기(〃)와 세기(try·catch — 실패는 묶음의 까닭 줄, ready는 거절하지 않는다)
   'platesview.ts this.toggleGoods': { n: 2, inner: [['src/app/platesview.ts', 'getGoods', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 597차: 고른 것 적기(ready 뒤에 적는다 — 〃)와 목록을 다시 빼기(조각을 받지 못하면 알리고, 나누기와 세기는 거절하지 않는다), 다시 견주기
+  'goodsview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'platesview.ts this.repick': { n: 3, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/], ['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'versusview.ts this.start': { n: 1, inner: [['src/app/versusview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*failed = /]] },
   'goodsview.ts this.ready': { n: 1, inner: [['src/app/goodsview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'furnview.ts this.open': { n: 1, inner: [['src/app/furnview.ts', 'open', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'packview.ts this.furn.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // 593차: 고친 것 적기(ready는 거절하지 않고, 적는 것은 저장소의 예외를 스스로 받는다)와 지운 것 되돌리기(try·catch — 실패는 묶음의 까닭 줄), 가구를 나눌 때까지 미룬 인쇄와 적기(〃)
-  'furnview.ts this.ready': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  // 597차 +1: 철물에서 뺄 것이 달라져 처음부터 나누기와 지운 뒤의 초점(ready는 거절하지 않는다), 고친 것 적기는 부른 쪽이 기다린다
+  'furnview.ts this.ready': { n: 3, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'furnview.ts this.back': { n: 1, inner: [['src/app/furnview.ts', 'back', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'labelview.ts wait.then': { n: 1, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 594차: 부품 번호를 정하기와 적기(조각을 받지 못하면 알리고, 나누지 못하면 묶음의 까닭 줄 — 번호는 목록의 차례로 남는다)

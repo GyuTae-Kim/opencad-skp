@@ -13,14 +13,18 @@
  * 한 줄로 묶는 것: 정의와 크기와 칠한 재질이 같은 것. 이름을 달리 붙였어도 같은 정의면 같은 물건이고, 같은 정의라도 늘인 것은 다른 물건이다. 그룹은 고치면 저마다 다른 정의가 되므로 이름과 크기, 면의 수, 넓이로 본다.
  * 거울로 뒤집어 놓은 것은 같은 줄에 두고 수를 따로 센다(왼쪽 · 오른쪽 경첩).
  * 일의 양: 부품에 든 삼각형 × 묶음의 깊이
+ *
+ * 597차: 두 걸음으로 나눈다. 묶음마다의 크기와 처음에 하나로 셀지는 해석 워커가 목록과 함께 표로 짓고(goodsTable), 사람이 고른 것을 입혀 세는 것(goodsFrom)과 부품 목록에서 뺄 조각을 가리는 것(asideOf)은 그 표만 본다.
+ * - 층: 묶음의 종류마다 「하나로」(shut)와 「안의 것마다」(open)를 고를 수 있다. 바깥 것부터 보아 처음 하나로 세는 묶음이 하나다
+ * - 뺄 조각: 철물로 센 것에 든 판과 각재, 그리고 세지 않지만 소품이라 빼라고 고른 것(props). 그 밖에 끈 것은 나무 조각일 수 있어 부품 목록으로 돌아온다: 빠진 판은 조립할 때에야 드러나지만 더 나온 것은 목록에서 보인다
  */
 import { type Apart, eachPoint } from './apartmesh';
 import { countedSize, type SkpDoc } from './doc';
 import { nameOrder } from './format';
 import { lotMark } from './neststore';
 import { materialsOf } from './parts';
-import type { PlateList, PlateRow } from './protocol';
-import { childrenOf, nodeDefinition, nodeName } from './tree';
+import type { GoodsPicks, PlateGoods, PlateList, PlateRow } from './protocol';
+import { childrenOf, nodeDefinition, nodeName, type TreeView } from './tree';
 import { mmPerSceneUnit } from './units';
 
 /** 한 물건의 부분으로 볼 틈(mm): 레일의 안팎이나 풀어 그린 경첩의 틈보다 넓고, 나란히 놓은 두 손잡이나 다보의 사이보다 좁다 */
@@ -57,6 +61,13 @@ export interface GoodKind {
   boards: ReadonlyMap<number, number>;
   /** 나무 조각일 수도 있어 사람이 골라야 센다 */
   board: boolean;
+  /** 597차: 든 판과 각재의 수(부품 목록에서 뺀 것까지) */
+  wood: number;
+  /** 597차: 안의 것마다 셀 수 있다, 사람이 하나로 묶었다 */
+  inner: boolean;
+  forced: boolean;
+  /** 597차: 이것을 품은 바깥 묶음들(가까운 층부터). 이름이 같으면 크기가 달라도 한 줄이다 */
+  ups: readonly { keys: readonly string[]; def: string; names: readonly string[] }[];
 }
 export interface Goods {
   kinds: GoodKind[];
@@ -85,20 +96,20 @@ function joined(l: readonly Box[]): boolean {
   return left < 2;
 }
 
-/** 목록의 판과 각재가 아닌 것들을 묶음마다 하나씩, 같은 것끼리 */
-export function* goodsOf(d: Doc, list: Pick<PlateList, 'rows' | 'turns'>, aparts: readonly Apart[]): Generator<void, Goods> {
+/** 597차: 부품이 든 묶음마다의 크기와 종류, 처음에 하나로 셀지. aparts는 목록의 것 모두(apartsOf의 차례) */
+export function* goodsTable(d: Doc, list: Pick<PlateList, 'rows' | 'turns'>, aparts: readonly Apart[]): Generator<void, PlateGoods> {
   const { tree: t, treeInfo: info } = d;
-  const others = aparts.reduce((s, a) => s + (a.row < 0 ? 1 : 0), 0);
-  if (!t || !info) return { kinds: [], loose: others };
+  const pieces = new Int32Array(3 * aparts.length);
+  aparts.forEach((a, i) => pieces.set([a.row, a.nth, -1], 3 * i));
+  if (!t || !info) return { pieces, nodes: new Int32Array(0), kinds: [] };
   const mm = mmPerSceneUnit(d.scene.units);
   /** 묶음마다 그 안의 부품들, 판과 각재의 수, 바로 그린 것이 있나 */
   const held = new Map<number, number[]>();
   const boards = new Map<number, number>();
   const direct = new Set<number>();
-  let loose = 0;
+  const wayOf = (a: Apart): number[] => (a.node < 0 ? a.path : [...a.path, a.node]);
   for (const [i, a] of aparts.entries()) {
-    const way = a.node < 0 ? a.path : [...a.path, a.node];
-    if (!way.length && a.row < 0) loose++;
+    const way = wayOf(a);
     if (way.length) direct.add(way.at(-1)!);
     for (const n of way) {
       const l = held.get(n);
@@ -107,12 +118,17 @@ export function* goodsOf(d: Doc, list: Pick<PlateList, 'rows' | 'turns'>, aparts
       if (a.row >= 0) boards.set(n, (boards.get(n) ?? 0) + 1);
     }
   }
-  const all = aparts.length - others;
+  const all = aparts.reduce((s, a) => s + (a.row < 0 ? 0 : 1), 0);
   yield;
+  const sizes = new Map<number, number[]>();
   const sizeOf = (n: number): number[] => {
-    const size = [0, 1, 2].map((c) => info.size[3 * n + c]!);
-    // 안에 비스듬히 놓은 것이 있으면 어림이라 꼭짓점으로 다시 잰다
-    return (countedSize(d as SkpDoc, info, n, size) ?? size).slice(0, 3).map((v) => Number((v * mm).toPrecision(7)));
+    let s = sizes.get(n);
+    if (!s) {
+      const size = [0, 1, 2].map((c) => info.size[3 * n + c]!);
+      // 안에 비스듬히 놓은 것이 있으면 어림이라 꼭짓점으로 다시 잰다
+      sizes.set(n, (s = (countedSize(d as SkpDoc, info, n, size) ?? size).slice(0, 3).map((v) => Number((v * mm).toPrecision(7)))));
+    }
+    return s;
   };
   /** 묶음 n의 축으로 잰 상자(놓인 방향을 모르면 모형의 축) */
   const boxIn = function* (n: number, own: readonly number[]): Generator<void, Box> {
@@ -140,13 +156,13 @@ export function* goodsOf(d: Doc, list: Pick<PlateList, 'rows' | 'turns'>, aparts
     if (own.length === 1) return 'maybe';
     // 판도 각재도 아닌 것이 함께 들었으면 나무만으로 짠 것이 아니다
     if (rows.length < own.length) return true;
-    const [long, across] = sizeOf(n).sort((a, b) => b - a) as [number, number];
+    const [long, across] = [...sizeOf(n)].sort((a, b) => b - a) as [number, number];
     if (long <= SMALL || (rows.some(sheet) && rows.every((r) => r.size[0] <= SMALL || sheet(r)))) return true;
     return across <= ACROSS && (rows.some((r) => r.size[0] <= LEG) || 'maybe');
   };
   const label = (n: number): string => t.names[n] || t.definitionNames[t.definition[n]!] || '';
-  const whole = function* (n: number, kids: readonly number[]): Generator<void, boolean> {
-    if (boards.has(n) && !small(n)) return false;
+  const whole = function* (n: number, kids: readonly number[], fits: boolean): Generator<void, boolean> {
+    if (!fits) return false;
     if (direct.has(n) || !kids.length) return true;
     const [kid] = kids as [number];
     // 하나만 든 그룹은 안의 것으로. 바깥에만 이름을 붙였으면 바깥 것이다
@@ -157,53 +173,161 @@ export function* goodsOf(d: Doc, list: Pick<PlateList, 'rows' | 'turns'>, aparts
     for (const k of kids) boxes.push(yield* boxIn(n, held.get(k)!));
     return joined(boxes);
   };
-  const found: Good[] = [];
+  // 바깥 것부터 차례로(부모가 늘 앞이다)
+  const nodes: number[] = [];
+  const at = new Map<number, number>();
+  const paint = t.runsDropped ? null : materialsOf(d as SkpDoc, t);
+  const kinds: { size: number[]; area: number; node: number; paint: number }[] = [];
+  const same = new Map<string, number[]>();
   const todo = childrenOf(t, -1).reverse();
   for (let n = todo.pop(); n !== undefined; n = todo.pop()) {
-    const own = held.get(n);
-    if (!own) continue;
+    if (!held.has(n)) continue;
     const kids = childrenOf(t, n).filter((k) => held.has(k));
-    if (yield* whole(n, kids)) found.push({ node: n, flip: mirrored(list.turns, n), own });
-    else {
-      // 판도 든 묶음에 바로 그린 것은 무엇인지 부를 이름이 없다
-      if (direct.has(n)) loose += own.filter((i) => { const a = aparts[i]!; return a.row < 0 && (a.node === n || (a.node < 0 && a.path.at(-1) === n)); }).length;
-      for (const k of kids.reverse()) todo.push(k);
-    }
-    yield;
-  }
-
-  // 같은 것끼리
-  const paint = t.runsDropped ? null : materialsOf(d as SkpDoc, t);
-  interface Kind { size: number[]; area: number; items: Good[] }
-  const kinds = new Map<string, Kind[]>();
-  for (const x of found) {
-    const n = x.node;
+    const fits = boards.has(n) ? small(n) : true;
+    const way = (yield* whole(n, kids, !!fits)) ? (fits === 'maybe' ? 2 : 1) : 0;
+    // 같은 것끼리
     const comp = t.kind[n] === 1;
     const [size, area] = [sizeOf(n), info.area[n]!];
-    const key = JSON.stringify([comp ? t.definition[n] : ['', t.names[n], t.faces[n]], paint?.own[n] ?? 0]);
-    let l = kinds.get(key);
-    if (!l) kinds.set(key, (l = []));
-    const same = l.find((k) => k.size.every((v, c) => Math.abs(v - size[c]!) <= SAME) && (comp || Math.abs(k.area - area) <= 1e-3 * area));
-    if (same) same.items.push(x);
-    else l.push({ size, area, items: [x] });
+    const name = JSON.stringify([comp ? t.definition[n] : ['', t.names[n], t.faces[n]], paint?.own[n] ?? 0]);
+    let l = same.get(name);
+    if (!l) same.set(name, (l = []));
+    let kind = l.find((k) => kinds[k]!.size.every((v, c) => Math.abs(v - size[c]!) <= SAME) && (comp || Math.abs(kinds[k]!.area - area) <= 1e-3 * area));
+    if (kind === undefined) l.push((kind = kinds.push({ size, area, node: n, paint: paint?.own[n] ?? 0 }) - 1));
+    at.set(n, nodes.length / 4);
+    nodes.push(n, at.get(t.parent[n]!) ?? -1, kind, way);
+    for (const k of kids.reverse()) todo.push(k);
     yield;
   }
-  const tally = (l: readonly string[]): string[] => {
-    const by = new Map<string, number>();
-    for (const s of l) by.set(s, (by.get(s) ?? 0) + 1);
-    return [...by].sort((a, b) => b[1] - a[1] || nameOrder(a[0], b[0])).map(([s]) => s);
+  aparts.forEach((a, i) => (pieces[3 * i + 2] = at.get(wayOf(a).at(-1) ?? -1) ?? -1));
+  return {
+    pieces,
+    nodes: Int32Array.from(nodes),
+    kinds: kinds.map(({ size, node: n, paint: own }) => {
+      const mats = paint ? [...paint.list(own)] : [];
+      // 0.05에서 끝나는 치수가 끝자리 때문에 갈리지 않게 조금 비켜 반올림한다(furniture.ts placed와 같다)
+      return { key: lotMark(JSON.stringify([t.kind[n] === 1 ? nodeDefinition(t, n) : ['', t.names[n], t.faces[n]], size.map((v) => Math.round(10 * v + 0.137)), mats])), size, mats };
+    }),
   };
-  const out = [...kinds.values()].flat().map(({ size, items }): GoodKind => {
-    const board = items.some((x) => boards.has(x.node)) && small(items[0]!.node) === 'maybe';
-    const n = items[0]!.node;
-    const comp = t.kind[n] === 1;
-    const def = comp ? nodeDefinition(t, n) : '';
-    const mats = paint ? paint.list(paint.own[n]!) : [];
+}
+
+/** 597차: 표의 묶음마다, 그것이 들어 하나로 세는 묶음(없으면 −1) */
+function unitsOf({ nodes, kinds }: PlateGoods, { open = [], shut = [] }: GoodsPicks): Int32Array {
+  const [apart, whole] = [new Set(open), new Set(shut)];
+  const out = new Int32Array(nodes.length / 4);
+  for (let i = 0; i < out.length; i++) {
+    const up = nodes[4 * i + 1]!;
+    const { key } = kinds[nodes[4 * i + 2]!]!;
+    out[i] = up >= 0 && out[up]! >= 0 ? out[up]! : whole.has(key) || (nodes[4 * i + 3] && !apart.has(key)) ? i : -1;
+  }
+  return out;
+}
+/** 597차: 나무 조각일 수도 있어 사람이 골라야 세는 종류들 */
+const maybes = ({ nodes, kinds }: PlateGoods, units: Int32Array, { shut = [] }: GoodsPicks): Set<number> => {
+  const whole = new Set(shut);
+  return new Set([...units].flatMap((u, i) => (u === i && nodes[4 * i + 3] === 2 && !whole.has(kinds[nodes[4 * i + 2]!]!.key) ? [nodes[4 * i + 2]!] : [])));
+};
+
+/** 597차: 부품 목록에서 뺄 조각들. 부품마다(표의 pieces의 차례) 0 그대로, 1 철물로 센 것, 2 소품이라 빼라고 고른 것 */
+export function asideOf(x: PlateGoods, p: GoodsPicks): Uint8Array {
+  const out = new Uint8Array(x.pieces.length / 3);
+  if (p.bare) return out;
+  const units = unitsOf(x, p);
+  const maybe = maybes(x, units, p);
+  const [changed, props] = [new Set(p.goods), new Set(p.props)];
+  for (let i = 0; i < out.length; i++) {
+    const [row, , at] = x.pieces.subarray(3 * i, 3 * i + 3) as unknown as [number, number, number];
+    const unit = at < 0 ? -1 : units[at]!;
+    if (row < 0 || unit < 0) continue;
+    const kind = x.nodes[4 * unit + 2]!;
+    const { key } = x.kinds[kind]!;
+    out[i] = maybe.has(kind) === changed.has(key) ? 1 : props.has(key) ? 2 : 0;
+  }
+  return out;
+}
+
+/** 597차: 그 노드의 종류의 지문. 부품이 들지 않은 것이면 null */
+export function kindAt({ nodes, kinds }: PlateGoods, node: number): string | null {
+  for (let i = 0; i < nodes.length; i += 4) if (nodes[i] === node) return kinds[nodes[i + 2]!]!.key;
+  return null;
+}
+
+const push = <K,>(m: Map<K, number[]>, k: K, v: number): void => {
+  const l = m.get(k);
+  if (l) l.push(v);
+  else m.set(k, [v]);
+};
+const tally = (l: readonly string[]): string[] => {
+  const by = new Map<string, number>();
+  for (const s of l) by.set(s, (by.get(s) ?? 0) + 1);
+  return [...by].sort((a, b) => b[1] - a[1] || nameOrder(a[0], b[0])).map(([s]) => s);
+};
+
+/** 이름이 같은 바깥 묶음끼리: 폭이 다른 장마다 든 「경첩들」 */
+function merged(l: GoodKind['ups']): GoodKind['ups'] {
+  const by = new Map<string, GoodKind['ups'][number]>();
+  for (const x of l) {
+    const name = JSON.stringify([x.def, [...x.names].sort(nameOrder)]);
+    const had = by.get(name);
+    by.set(name, had ? { ...had, keys: [...had.keys, ...x.keys] } : x);
+  }
+  return [...by.values()];
+}
+
+/** 표에 고른 것을 입혀 센다. aparts: 표를 지은 때와 같은 차례이고, row는 지금 보이는 목록의 것(뺀 것은 −1) */
+export function goodsFrom(t: TreeView | null, turns: PlateList['turns'], aparts: readonly Pick<Apart, 'row'>[], x: PlateGoods, picks: GoodsPicks = {}): Goods {
+  const { pieces, nodes, kinds } = x;
+  const units = unitsOf(x, picks);
+  const maybe = maybes(x, units, picks);
+  const forced = new Set(picks.shut);
+  const own = new Map<number, number[]>();
+  let loose = 0;
+  for (let i = 0; i < aparts.length; i++) {
+    const at = pieces[3 * i + 2]!;
+    const unit = at < 0 ? -1 : units[at]!;
+    // 하나로 세는 묶음에 들지 않은 것은 무엇인지 부를 이름이 없다
+    if (unit < 0) loose += pieces[3 * i]! < 0 ? 1 : 0;
+    else push(own, unit, i);
+  }
+  if (!t) return { kinds: [], loose };
+  const by = new Map<number, number[]>();
+  const kids = new Map<number, number>();
+  const direct = new Set<number>();
+  for (let i = 0; i < units.length; i++) {
+    if (units[i] === i) push(by, nodes[4 * i + 2]!, i);
+    kids.set(nodes[4 * i + 1]!, (kids.get(nodes[4 * i + 1]!) ?? 0) + 1);
+  }
+  /** 묶음마다 든 부품의 수: 모두 든 것은 온 모형을 감싼 것이라 하나로 묶을 층이 아니다 */
+  const held = new Int32Array(units.length);
+  for (let i = 2; i < pieces.length; i += 3) {
+    direct.add(pieces[i]!);
+    for (let k = pieces[i]!; k >= 0; k = nodes[4 * k + 1]!) held[k]!++;
+  }
+  const nodeOf = (i: number): number => nodes[4 * i]!;
+  const named = (l: readonly number[]): { def: string; names: string[] } => {
+    const comp = t.kind[nodeOf(l[0]!)] === 1;
+    return { def: comp ? nodeDefinition(t, nodeOf(l[0]!)) : '', names: tally(l.flatMap((i) => (comp ? (t.names[nodeOf(i)] || []) : nodeName(t, nodeOf(i))))) };
+  };
+  const out = [...by].map(([kind, l]): GoodKind => {
+    const { key, size, mats } = kinds[kind]!;
+    const items = l.map((i): Good => ({ node: nodeOf(i), flip: mirrored(turns, nodeOf(i)), own: own.get(i) ?? [] }));
     const inner = new Map<number, number>();
-    for (const { own } of items) for (const i of own) if (aparts[i]!.row >= 0) inner.set(aparts[i]!.row, (inner.get(aparts[i]!.row) ?? 0) + 1);
-    // 0.05에서 끝나는 치수가 끝자리 때문에 갈리지 않게 조금 비켜 반올림한다(furniture.ts placed와 같다)
-    const key = lotMark(JSON.stringify([comp ? def : ['', t.names[n], t.faces[n]], size.map((v) => Math.round(10 * v + 0.137)), mats]));
-    return { key, def, names: tally(items.flatMap((x) => (comp ? (t.names[x.node] || []) : nodeName(t, x.node)))), size, mats, items, board, boards: new Map([...inner].sort((a, b) => a[0] - b[0])) };
+    let wood = 0;
+    for (const { own: parts } of items) for (const i of parts) {
+      if (pieces[3 * i]! >= 0) wood++;
+      if (aparts[i]!.row >= 0) inner.set(aparts[i]!.row, (inner.get(aparts[i]!.row) ?? 0) + 1);
+    }
+    /** 바깥 묶음들: 가까운 층부터 */
+    const ups = new Map<number, { far: number; l: Set<number> }>();
+    for (const i of l) for (let [up, far] = [nodes[4 * i + 1]!, 1]; up >= 0 && held[up]! < aparts.length; [up, far] = [nodes[4 * up + 1]!, far + 1]) {
+      const had = ups.get(nodes[4 * up + 2]!);
+      if (!had) ups.set(nodes[4 * up + 2]!, { far, l: new Set([up]) });
+      else had.l.add(up);
+    }
+    return {
+      key, size, mats, items, wood, ...named(l), board: maybe.has(kind), boards: new Map([...inner].sort((a, b) => a[0] - b[0])),
+      inner: l.some((i) => (kids.get(i) ?? 0) > (direct.has(i) ? 0 : 1)), forced: forced.has(key),
+      ups: merged([...ups].sort((a, b) => a[1].far - b[1].far).map(([k, up]) => ({ keys: [kinds[k]!.key], ...named([...up.l]) }))),
+    };
   });
   const title = (k: GoodKind): string => k.def || k.names[0]!;
   out.sort((a, b) => +a.board - +b.board || b.items.length - a.items.length || nameOrder(title(a), title(b)) || b.size.reduce((s, v) => s * v, 1) - a.size.reduce((s, v) => s * v, 1));

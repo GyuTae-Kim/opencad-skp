@@ -18,6 +18,8 @@
  * - 592차: 「가구 나누기」(furnview.ts — 누를 때 받는 조각)는 가구가 여럿인 모형을 가구마다 나눠 보이고 고친다. 치수 도면 · 조립 그림 · 작업 묶음이 이것을 쓰므로 그것들과 함께 받는다
  * - 593차: 고친 가구 번호와 앞, 부품마다의 돌리기, 작업 묶음에 넣을 것을 파일마다 이 브라우저에 기억한다(keep.ts). 이름표와 원판 배치는 부품마다 어느 가구의 것인지 적는다(owners.ts). 둘 다 가구 나누기의 조각을 쓴다
  * - 596차: 「철물 목록」(goodsview.ts — 누를 때 받는 조각)은 판도 각재도 아닌 그룹과 구성 요소를 종류마다, 가구마다 센다
+ * - 597차: 철물로 센 것의 조각(경첩의 컵과 팔, 봉 손잡이, 레일)은 처음부터 부품 목록에서 뺀다(aside.ts). 자를 판이 아닌데 번호와 이름표와 배치를 차지했고, 하나로 세는 것은 큰 판이 들지 않은 묶음뿐이다. 무엇을 몇 개 뺐는지 목록의 셈 옆에 적고 되돌린다.
+ *   찾은 목록(found)은 그대로 두고 뺀 목록을 모든 묶음에 준다. 고른 것은 이 파일에 기억하므로 기억을 읽은 다음 번호와 함께 정한다(trim → number)
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
  * - 575차: 고른 재질에 테이프의 두께를 넣으면 마감 크기와 재단 크기를 나란히 적고, DXF의 자르는 윤곽과 재단 배치·이름표도 그 재단 크기를 쓴다. 넣지 않으면 전과 같다
  * - 577차: 그때 옆면 구멍과 홈은 재단한 판의 끝에서 잰 자리와 깊이도 적는다(목록은 괄호 안에, CSV는 마감과 재단의 두 칸 — convert/sidecuts.ts)
@@ -29,7 +31,10 @@ import type { Pick3d } from 'opencad-viewer3d/types';
 import { MeshMaker } from '../convert/make';
 import { MESH_MIME, MeshRefused, type MeshFile } from '../convert/rules';
 import type { ApartView } from './apartview';
-import type { FurnView } from './furnview';
+import { type Cut, cutList, spotsOf } from './aside';
+import { asideOf } from './goods';
+import type { Kept, KeptAside } from './keep';
+import type { FurnView, Trimmed } from './furnview';
 import type { GoodsView } from './goodsview';
 import type { PackView } from './packview';
 import type { SizeView } from './sizeview';
@@ -55,7 +60,7 @@ import { nameOf, num, save, table, text } from './partscsv';
 import { creases } from './plateglow';
 import type { SideCut } from '../convert/sidecuts';
 import { barTexts, boreTexts, carveTexts, CAVITY, lostNote, millTexts, names, rimSaid, rimsShown, rimTexts, rowNotes, type Sawn, sideNote, slopeNote, slotTexts, tieNote, tiltNote, untold } from './platetext';
-import type { MeshScope, PlateCarve, PlateList, PlateLoop, PlateMill, PlateRow, PlateVersus, PlateWhy } from './protocol';
+import type { GoodsPicks, MeshScope, PartPrints, PlateCarve, PlateList, PlateLoop, PlateMill, PlateRow, PlateVersus, PlateWhy } from './protocol';
 import { normalizeRanges, subtractRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 import { BarView } from './barview';
@@ -97,6 +102,7 @@ const WHYS: Readonly<Record<PlateWhy, string>> = {
   hollow: '깊이 파였거나 꺾인 모양',
   open: '닫힌 입체가 아님',
   void: '막힌 빈 데의 안쪽 벽',
+  goods: '철물이나 소품이라 뺀 것',
 };
 const ROWS = 100;
 /** 한 번에 DXF를 적는 시간(ms). 그 사이마다 화면을 그린다 */
@@ -107,6 +113,8 @@ const BORES = 6;
 /** 579차: 각재 한 줄의 세부에 적는 가공의 갈래 수 */
 const WORKS = 12;
 const NONE: ReadonlySet<string> = new Set();
+/** 597차: 뺀 것의 종 수와 개수 */
+const NOTHING = [0, 0] as const;
 /** 줄의 세부. edging: 엣지로 고른 재질, cut(575차): 테이프의 두께를 뺀 재단 크기(두께를 넣지 않았으면 null) */
 export function plateDetails(r: PlateRow, u: UnitsDisplay, edging = NONE, cut: PlateCut | null = null): Mixed[] {
   const { per, name: unit } = plainUnit(u);
@@ -238,6 +246,12 @@ export class PlatesView {
   private failed: Mixed | null = null;
   private file: MeshFile | null = null;
   private list: PlateList | null = null;
+  /** 597차: 찾은 목록과, 거기서 철물의 조각을 뺀 것(뺄 것이 없으면 null). next: 번호를 정하면 쓸 것 */
+  private found: PlateList | null = null;
+  private cut: Cut | null = null;
+  private next: Cut | null | undefined;
+  private wanted = '';
+  private picks: GoodsPicks = {};
   /** 찾는 범위: 다각형을 원으로 바꿔 다시 찾을 때는 처음 범위 그대로 */
   private scope: MeshScope | null = null;
   private picked = false;
@@ -307,9 +321,10 @@ export class PlatesView {
     const own = Object.create(host, {
       out: { value: out },
       track: { value: (f: 'dxf' | 'csv') => { host.track(f); out(); } },
+      less: { value: () => (this.file?.goods ? { out: this.cut?.out ?? [], picks: this.picks } : null) },
       older: { value: async (v: PlateVersus) => (await this.getFurn(() => {}))?.older(v) },
       adopt: { value: (v: PlateVersus) => this.adopt(v) },
-    }) as PlatesHost & { out(): void; older(v: PlateVersus): Promise<void>; adopt(v: PlateVersus): void };
+    }) as PlatesHost & { out(): void; older(v: PlateVersus): Promise<void>; adopt(v: PlateVersus): void; less(): { out: number[]; picks: GoodsPicks } | null };
     const [owners, wait] = [(): FurnView | null => this.furn, (): Promise<unknown> | null => this.soon];
     this.nest = new NestView({ show: () => host.show(), track: (f) => own.track(f), owners, wait: () => (anyKept() && !this.furn?.blank ? this.soon : null), turned: () => void Promise.resolve(this.soon).then(() => this.furn?.remember(() => ({ turns: this.nest.keptTurns() }))) }, d, this.edges, this.recut);
     this.bars = new BarView(own, d, this.recut);
@@ -326,7 +341,8 @@ export class PlatesView {
     this.halt();
     if (this.lit()) host.select(null);
     this.at = -1;
-    this.file = this.list = this.failed = null;
+    this.file = this.list = this.failed = this.found = this.cut = null;
+    this.next = undefined;
     this.edges.set(null);
     this.nest.set(null);
     this.joins.set(null);
@@ -375,25 +391,21 @@ export class PlatesView {
     this.halt();
     if (file) {
       if (typeof file.plates === 'object') {
-        const list = (this.list = file.plates);
+        const found = (this.found = file.plates);
         this.file = file;
-        this.shapes = file.shapes ?? [];
-        this.furn?.set(list, file.prints, this.picked);
-        this.lines().forEach((l, i) => {
-          // 568차: 빈 데의 벽은 그 판의 일부라, 그 그룹을 고르면 판의 줄을 표시한다
-          if ('why' in l && l.why === 'void') return;
-          const { nodes, bits = [] } = l;
-          for (const n of nodes) this.rowOf.set(n, i);
-          for (const { node } of bits) this.rowOf.set(node, (this.rowOf.get(node) ?? i) === i ? i : -1);
-        });
+        this.wanted = '';
+        this.trim(null);
+        this.take(this.next ?? null);
+        this.furn?.set(this.list, this.prints, this.picked, this.cut);
         // 594차: 앞에 뽑은 번호를 이어 갈 파일이면 번호를 정한 다음에 보인다. 그 전에 저장하거나 인쇄하면 처음 번호가 나간다
-        if (anyKept() && list.rows.length) {
+        if (anyKept() && found.rows.length) {
           this.naming = true;
           await this.wake();
-          if (this.list !== list) return;
+          if (this.found !== found) return;
           this.naming = false;
         }
-        if (this.published !== list) this.publish();
+        if (this.next !== undefined) this.take(this.next);
+        if (this.published !== this.list) this.publish();
       } else this.failed = ['모형이 커서 구성 나무가 없어 부품을 나눌 수 없습니다.'];
     }
     if (this.nesting || this.labeling) void this.wake();
@@ -403,18 +415,70 @@ export class PlatesView {
     if (!open) host.notify(this.failed ? 'error' : 'info', ['판 부품 목록'], this.failed ?? this.summary());
   }
 
+  private get prints(): PartPrints | null {
+    return (this.cut ? this.cut.prints : this.file?.prints) ?? null;
+  }
+  /** 597차: 고른 것대로 철물의 조각을 뺀 목록. 지금 것과 같으면 null. 쓰는 것은 번호를 정한 다음이다(number) */
+  private trim(kept: Pick<Kept, 'goods' | 'aside'> | null): Trimmed | null {
+    const { found, file, d } = this;
+    if (!found || !file?.goods) return null;
+    const { goods, aside } = kept ?? {};
+    this.picks = { ...(goods ? { goods } : {}), ...aside };
+    const why = asideOf(file.goods, this.picks);
+    if (why.join('') === this.wanted) return null;
+    this.wanted = why.join('');
+    const cut = (this.next = cutList(found, spotsOf(file.goods, why), { shapes: file.shapes, prints: file.prints, goods: file.goods, tree: d.tree }));
+    return { list: cut?.list ?? found, prints: (cut ? cut.prints : file.prints) ?? null, cut };
+  }
+  /** 597차: 그 목록을 쓴다. 줄의 차례가 달라지므로 강조하던 줄은 푼다 */
+  private take(cut: Cut | null): void {
+    if (this.published && this.lit()) this.host.select(null);
+    [this.next, this.cut, this.at] = [undefined, cut, -1];
+    this.list = cut?.list ?? this.found;
+    this.shapes = cut?.shapes ?? this.file?.shapes ?? [];
+    this.rowOf.clear();
+    this.lines().forEach((l, i) => {
+      // 568차: 빈 데의 벽은 그 판의 일부라, 그 그룹을 고르면 판의 줄을 표시한다
+      if ('why' in l && l.why === 'void') return;
+      const { nodes, bits = [] } = l;
+      for (const n of nodes) this.rowOf.set(n, i);
+      for (const { node } of bits) this.rowOf.set(node, (this.rowOf.get(node) ?? i) === i ? i : -1);
+    });
+  }
+  /** 597차: 철물 목록에서 고른 것이 바뀌었다: 이 파일에 기억하고, 뺄 것이 달라졌으면 번호까지 다시 정해 모든 묶음에 준다 */
+  private async repick(part: Pick<Kept, 'goods' | 'aside'>): Promise<void> {
+    const { found } = this;
+    const furn = await this.getFurn(() => void this.repick(part));
+    if (!furn || !found) return;
+    await furn.remember(() => part);
+    if (this.found !== found || !furn.retrim({ marks: [], ...furn.kept, ...part })) return;
+    await furn.ready();
+    if (this.found !== found) return;
+    // 가구를 나누지 못했으면 번호를 정하지 않았다
+    if (this.next !== undefined) this.number(null);
+    this.goods?.apply(part.goods ?? null, part.aside ?? null);
+    // 센 다음에 그린다: 줄이 잠깐 없어지면 보던 자리와 고치던 칸을 잃는다
+    if (this.counting) await this.goods?.ready();
+    if (this.found !== found) return;
+    this.host.show();
+    this.goods?.refocus();
+  }
+
   /** 묶음들에 목록을 준다. 594차: 번호가 바뀌면 다시 */
   private publish(): void {
     const { list, shapes } = this;
     const again = this.published === list;
+    /** 597차: 같은 모형에서 뺄 것만 달라졌다 */
+    const recut = !!this.published && !again;
     this.published = list;
     this.edges.set(list, shapes);
-    this.nest.set(list, shapes, this.file?.prints);
+    this.nest.set(list, shapes, this.prints);
     this.joins.set(list);
     this.labels.set(list, shapes);
     this.draws.set(list, shapes);
     // 번호만 바뀌었으면 앞 판과 견준 것은 그대로다
-    if (!again) this.versus.set(list);
+    if (recut) this.versus.again(list);
+    else if (!again) this.versus.set(list);
     this.bars.set(list);
     this.works.set(list);
     this.apart?.set(list);
@@ -424,10 +488,11 @@ export class PlatesView {
     this.pack?.set(list);
     // 센 것은 번호가 바뀌어도 그대로다
     if (again) this.goods?.regroup();
-    else this.goods?.set(list);
+    else this.goods?.set(list, this.file?.goods, recut);
   }
   /** 594차: 줄마다의 번호를 적는다(null이면 목록의 차례) */
   private number(nos: readonly number[] | null): void {
+    if (this.next !== undefined) this.take(this.next);
     const { list } = this;
     if (!list) return;
     const same = this.published === list && list.rows.every((_, i) => noOf(list.rows, i) === (nos?.[i] ?? i + 1));
@@ -481,7 +546,8 @@ export class PlatesView {
     this.furn?.set(null);
     this.goods?.set(null);
     this.at = -1;
-    this.list = this.file = null;
+    this.list = this.file = this.found = this.cut = null;
+    this.next = undefined;
   }
 
   /** 이 탭의 줄을 눌러 강조하는 중인가 */
@@ -700,7 +766,7 @@ export class PlatesView {
         light: (x) => this.goFurn(x),
         apply: (kept, exact) => {
           this.pack?.apply(kept?.pack ?? null);
-          this.goods?.apply(kept?.goods ?? null);
+          this.goods?.apply(kept?.goods ?? null, kept?.aside ?? null);
           const lost = this.nest.revive(kept?.turns ?? null, exact);
           if (!kept || kept.pack || kept.turns) host.show();
           return lost;
@@ -708,8 +774,10 @@ export class PlatesView {
         turns: () => this.nest.keptTurns(),
         number: (nos) => this.number(nos),
         redo: () => this.recut.numbers(this.furn!.redo()),
+        trim: (kept) => this.trim(kept),
+        wood: () => !!this.file?.goods && !this.picks.bare,
       }, d, new m.Keep(host.print?.() ?? null, d));
-      this.furn.set(this.list, this.file?.prints, this.picked);
+      this.furn.set(this.list, this.prints, this.picked, this.cut);
       // 594차: 저장하거나 인쇄한 때 처음 받았으면 번호를 기억한 것을 바로 말한다
       if (this.keptAt?.isConnected) this.furn.renderKept(this.keptAt);
     }
@@ -717,7 +785,7 @@ export class PlatesView {
   }
   /** 593차: 가구를 나눠 둔다. 이름표와 원판 배치가 부품마다의 가구를 적고, 이 파일에서 고친 것을 되살린다 */
   private wake(): Promise<void> {
-    if (!this.list?.rows.length) return Promise.resolve();
+    if (!this.found?.rows.length) return Promise.resolve();
     const furn = this.getFurn(() => void this.wake());
     if (!this.soon) {
       const soon = (this.soon = furn.then((f) => f?.ready()).finally(() => { if (this.soon === soon) this.soon = null; }));
@@ -763,8 +831,8 @@ export class PlatesView {
     host.loaded('철물 목록');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.goods) {
-      this.goods = new m.GoodsView({ track: (f) => host.track(f), light: (x) => this.goFurn(x, true), picked: () => this.pack?.regroup() }, d, furn);
-      this.goods.set(this.list);
+      this.goods = new m.GoodsView({ track: (f) => host.track(f), light: (x) => this.goFurn(x, true), picked: () => this.pack?.regroup(), recut: (part) => void this.repick(part) }, d, furn);
+      this.goods.set(this.list, this.file?.goods);
     }
     return this.goods;
   }
@@ -912,11 +980,31 @@ export class PlatesView {
     this.going = false;
   }
 
+  /** 597차: 철물이나 소품이라 뺀 부품의 셈 */
+  private less(): Mixed[] {
+    const { goods: [kinds, count] = NOTHING, props: [other, props] = NOTHING } = this.cut ?? {};
+    return [...(count ? [[`철물로 세어 뺀 부품 ${fmtCount(kinds)}종, ${fmtCount(count)}개`]] : []), ...(props ? [[`소품이라 뺀 부품 ${fmtCount(other)}종, ${fmtCount(props)}개`]] : [])];
+  }
+  /** 597차: 뺀 것을 말하고 되돌리거나, 빼지 않기로 한 것을 다시 뺀다 */
+  private lessActs(): HTMLElement[] {
+    const { cut, file, picks } = this;
+    const bare = !!picks.bare && !!file?.goods && asideOf(file.goods, { ...picks, bare: undefined }).some(Boolean);
+    if (!cut && !bare) return [];
+    const go = h('button', { class: 'mini-btn plate-bare', type: 'button' }, cut ? '부품 목록에 다시 넣기' : '부품 목록에서 빼기');
+    go.addEventListener('click', () => {
+      const { goods, bare: _, ...rest } = this.picks;
+      void _;
+      const aside: KeptAside = { ...rest, ...(cut ? { bare: true as const } : {}) };
+      void this.repick({ goods: goods && [...goods], aside }).then(() => this.body?.querySelector<HTMLElement>('.plate-bare')?.focus({ preventScroll: true }));
+    });
+    return [hint(cut ? '경첩이나 손잡이, 레일처럼 판이나 각재로도 읽히는 철물의 조각은 자를 부품이 아니라서 「부품」 목록과 이름표, 배치, 가공 도면에서 뺐습니다. 가구를 통째로 그리는 도면에는 번호 없이 나옵니다. 무엇을 철물로 셀지는 「철물 목록」에서 고칩니다.' : '철물로 센 것의 조각도 「부품」 목록에 두고 있습니다.'), h('div', { class: 'file-acts' }, go)];
+  }
+
   private summary(): Mixed {
     const { rows } = this.list!;
     const all = (l: PlateRow[]): number => l.reduce((n, r) => n + r.count, 0);
     const [flat, bars] = [rows.filter((r) => !r.bar), rows.filter((r) => r.bar)];
-    return rows.length ? joinMixed([...(flat.length ? [[`판 부품 ${fmtCount(flat.length)}종, 모두 ${fmtCount(all(flat))}개`]] : []), ...(bars.length ? [[`각재 ${fmtCount(bars.length)}종, 모두 ${fmtCount(all(bars))}개`]] : [])]) : ['판으로 볼 수 있는 부품이 없습니다.'];
+    return rows.length ? joinMixed([...(flat.length ? [[`판 부품 ${fmtCount(flat.length)}종, 모두 ${fmtCount(all(flat))}개`]] : []), ...(bars.length ? [[`각재 ${fmtCount(bars.length)}종, 모두 ${fmtCount(all(bars))}개`]] : []), ...this.less()]) : joinMixed([['판으로 볼 수 있는 부품이 없습니다.'], ...this.less()]);
   }
 
   // ───────────────────────── 탭 ─────────────────────────
@@ -992,6 +1080,7 @@ export class PlatesView {
         }),
         status,
         busy ? h('progress', { max: 1, 'aria-label': '판 부품 찾는 중…', style: 'width:100%' }) : null,
+        ...(list ? this.lessActs() : []),
         ...notes.map((x) => hint(x)),
         ...[...(notice ? [notice.title, notice.text] : []), ...warnings].map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
         acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null),
@@ -1185,7 +1274,7 @@ export class PlatesView {
     const { unit } = list;
     let [{ blob }, size]: [Pick<MeshFile, 'blob'>, readonly number[]] = [this.file!, list.size];
     // 594차: 이어받은 번호는 워커가 모른다
-    if (this.edges.layers().length || list.rows.some((_, i) => noOf(list.rows, i) !== i + 1)) {
+    if (this.cut || this.edges.layers().length || list.rows.some((_, i) => noOf(list.rows, i) !== i + 1)) {
       if (this.saving) return;
       this.saving = true;
       const made = await this.tapedDxf(list);

@@ -7,6 +7,7 @@
  * - 580차: 크기나 윤곽이 바뀐 짝에서는 바뀐 변마다 구멍·홈이 어느 끝에서 잰 거리를 지켰는지 견준다(convert/ends.ts). 가까운 끝에서의 거리가 달라진 것은 줄의 맨 앞에 적고 「살필 것」을 붙이고, 줄을 누르면 3D 보기에 치수선으로 긋는다(endsview.ts)
  * - 574차: 옆면 재질이 달라졌으면 재질마다 앞 판의 변과 지금 변을 적는다. 엣지로 고른 재질(edgeview.ts)은 「엣지」로
  * - 583차: 엣지가 변의 일부에만 있는 데를 「그 변 모두」로 정했으면 앞 판의 같은 변도 그렇게 보고 견준다(edgewhole.ts wholeVersus). 짝은 모형 그대로 지은 것이고, 정한 것을 입힌 뒤 같아진 줄은 「그대로인 부품」으로 옮긴다
+ * - 597차: 철물의 조각은 두 판에서 모두 빼고 견준다. 뺄 것을 달리 고르면 같은 파일로 다시 견준다
  * - 578차: 새로 잘라야 하는 부품만 골라 원판에 앉힐 수 있다(recut.ts)
  * - CSV와 인쇄는 화면의 줄과 같은 차례이고, 화면에서 줄인 구멍·홈까지 모두 적는다
  */
@@ -29,7 +30,7 @@ import { nameOf, num, save, table, text } from './partscsv';
 import { alike, app, barSums, barTexts, boreDeep, boreTexts, boreWide, names, put, rimChanges, rimsMoved, runDeep, runLong, sinkDeep, slotTexts, slotWide } from './platetext';
 import type { EdgeView } from './edgeview';
 import type { WholeItem } from './edgewhole';
-import type { MeshScope, PlateBit, PlateList, PlateRow, PlateVersus, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from './protocol';
+import type { GoodsPicks, MeshScope, PlateBit, PlateList, PlateRow, PlateVersus, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from './protocol';
 import type { RecutView } from './recut';
 import { mmPerSceneUnit, plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
@@ -213,6 +214,7 @@ export function versusSums({ items }: Pick<PlateVersus, 'items'>): Mixed[] {
 }
 /** 견준 바탕에 대해 알릴 것 */
 export const versusNotes = (v: PlateVersus): Mixed[] => [
+  ...(v.aside ? [[`철물이나 소품이라 목록에서 뺀 부품은 견주지 않았습니다(앞 판 ${fmtCount(v.aside[0])}개, 지금 ${fmtCount(v.aside[1])}개).`]] : []),
   ...(v.units ? [mix`두 판의 단위가 다릅니다(앞 판 ${F(v.units[0])}, 지금 ${F(v.units[1])}). 길이는 모두 지금 파일의 단위로 적습니다.`] : []),
   ...(v.moved ? [['똑같은 부품이 대부분 다른 자리에 있어, 놓인 자리는 짝을 짓는 데 쓰지 않았습니다.']] : []),
   ...(v.notice ? [v.notice.title, v.notice.text] : []),
@@ -306,6 +308,8 @@ export interface VersusHost {
   older?(v: PlateVersus): Promise<void>;
   /** 594차: 앞 판의 번호를 지금 목록에서 이어 간다 */
   adopt?(v: PlateVersus): void;
+  /** 597차: 지금 목록에서 철물이라 뺀 부품들과, 철물 목록에서 고른 것. 가릴 수 없으면 null */
+  less?(): { out: number[]; picks: GoodsPicks } | null;
 }
 
 export class VersusView {
@@ -315,6 +319,8 @@ export class VersusView {
   private worn: ReturnType<EdgeView['compared']> | null = null;
   private failed: Mixed | null = null;
   private maker: MeshMaker | null = null;
+  /** 597차: 견주던 앞 판. 뺄 것이 바뀌면 다시 견준다 */
+  private asked: Parameters<VersusView['start']> | null = null;
   /** 앞 판의 파일 이름 */
   private name = '';
   private said: Mixed | null = null;
@@ -339,7 +345,14 @@ export class VersusView {
     this.list = list;
     this.close();
   }
+  /** 597차: 같은 모형에서 철물이라 뺀 것만 달라졌다: 견주던 것이 있으면 다시 견준다 */
+  again(list: PlateList | null): void {
+    const { asked } = this;
+    this.set(list);
+    if (asked) void this.start(...asked);
+  }
   private close(): void {
+    this.asked = null;
     this.at = -1;
     this.shifts.clear();
     this.result = this.worn = this.failed = this.said = null;
@@ -371,11 +384,13 @@ export class VersusView {
     this.close();
     if (lit) host.select(null);
     this.name = file.name;
+    this.asked = [file, scope, guess];
     if (!scope) {
       this.failed = ['고른 것만 찾은 목록은 견주지 않습니다. 「화면에 보이는 것만」으로 바꾼 뒤 다시 고르세요.'];
       return host.show(true);
     }
     const maker = (this.maker = new MeshMaker());
+    const less = host.less?.() ?? null;
     host.show(true);
     let [result, failed]: [PlateVersus | null, Mixed | null] = [null, null];
     try {
@@ -386,7 +401,7 @@ export class VersusView {
           const bar = this.body?.querySelector<HTMLProgressElement>('.ver-bar');
           if (bar && this.maker === maker) bar.value = f;
         },
-        { ...scope, plates: { label: '', guess, was: { name: baseName(file.name), file, ...(anyKept() ? { print: true } : {}) } } },
+        { ...scope, plates: { label: '', guess, ...(less ? { out: less.out } : {}), was: { name: baseName(file.name), file, ...(anyKept() ? { print: true } : {}), ...(less ? { picks: less.picks } : {}) } } },
       );
       if (!versus) failed = ['모형이 커서 구성 나무가 없어 부품을 나눌 수 없습니다.'];
       else if ('refused' in versus) failed = joinMixed([versus.refused.title, versus.refused.text], ' ');

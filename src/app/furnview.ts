@@ -9,23 +9,25 @@
  * - 594차: 뽑은 이름표와 도면의 부품 번호도 여기서 기억하고 이어 간다(partnos.ts). 번호는 가구를 나누기 전에 정해 목록에 적는다
  * - 593차: 이름표(labelview.ts)와 원판 배치(nestview.ts)가 부품 하나하나의 가구를 여기서 묻는다(owner)
  * - 596차: 그 셈을 조금씩 나눠 한다(compare). 재료로 켜 버린 남은 부품도 여기서 기억한다(spend)
+ * - 597차: 철물의 조각은 목록에서 빠져도 가구에는 든다(row가 −1인 부품). 무엇을 뺄지도 파일마다 기억한 것이라, 기억을 읽은 다음 목록을 다시 뺀다(recut → 화면의 trim). 묶음을 알아보는 판의 수에는 뺀 것도 센다
  * - 595차: 기억한 번호와 개수에서 새로 자를 것과 남는 것을 낸다(redo — 고르는 화면은 recut.ts). 남는 부품을 「가구 3」의 것이라고 부르려고 번호를 뽑을 때 부품마다 든 가구의 번호도 적는다
  */
 import { type Apart, apartsOf, pace, runsOf, SLICE, within } from './apartmesh';
+import type { Cut } from './aside';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { isAppName, type Mixed, nameText } from './filetext';
 import { fmtCount } from './format';
 import { chunksOf, type Chunk, frontOf, inside, kindsOf, numbersOf, type Side, Shapes } from './furniture';
 import { mixNodes, mixText, uiText } from './i18n';
-import { type Found, Keep, type Kept, type KeptTurn, type Look, type Mark, pairs, stood } from './keep';
+import { type Found, Keep, type Kept, type KeptTurn, type Look, type Mark, pairs, stood, told } from './keep';
 import { drawKept, type Missed } from './keepview';
 import { moreBtn } from './more';
 import { lotMark } from './neststore';
 import { kindName } from './owners';
 import { groupSection, hint } from './panel';
 import { names } from './platetext';
-import { burn, diffOf, type Numbered, numbering, type PartDiff, partsOf, pinned, redoSteps, refit } from './partnos';
+import { burn, diffOf, type KeptParts, type Numbered, numbering, numberingCut, type PartDiff, partsOf, pinned, redoSteps, refit } from './partnos';
 import type { PartPrints, PlateList, PlateVersus } from './protocol';
 import type { FromNumbers, Spare } from './recut';
 import { nodeName, nodePath } from './tree';
@@ -78,6 +80,15 @@ function facingOf(side: Side, was: Look | [], now: Look): Side | null {
   return at(was[0]) === now[0] ? at(side) : null;
 }
 
+/** 597차: 철물의 조각을 뺀 목록(뺄 것이 없으면 cut이 null이고 목록은 찾은 그대로) */
+export interface Trimmed {
+  list: PlateList;
+  prints: PartPrints | null;
+  cut: Cut | null;
+}
+/** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것 */
+type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside'>;
+
 const most = (no: readonly number[]): number => no.reduce((m, v) => Math.max(m, v), 0);
 /** k째 묶음을 그 안의 것들로 바꾼다. got: 안에서 나눈 번호 */
 function spread({ chunks, no }: Split, k: number, own: readonly Chunk[], got: readonly number[]): Split {
@@ -90,7 +101,12 @@ function spread({ chunks, no }: Split, k: number, own: readonly Chunk[], got: re
 
 export class FurnView {
   private list: PlateList | null = null;
+  /** 597차: 부품들. 철물이라 뺀 것까지 처음 찾은 목록의 차례이고, row와 nth는 지금 목록의 것이다 */
   aparts: readonly Apart[] = [];
+  private cut: Cut | null = null;
+  private found: { list: PlateList; aparts: readonly Apart[] } | null = null;
+  /** 지우고 처음대로 돌리는 중: 앞 판의 것도 되살리지 않는다 */
+  private bare = false;
   private shapes!: Shapes;
   private chunks: Chunk[] = [];
   /** 묶음마다의 가구 번호. 0: 어느 가구에도 들지 않음 */
@@ -137,16 +153,17 @@ export class FurnView {
 
   constructor(
     /** changed: 나눈 것이 달라졌다, show: 탭을 다시 그린다, light: 3D 보기에서 강조한다(null이면 푼다). 593차 apply: 기억한 돌리기와 작업 묶음에 넣을 것을 되살리고(null이면 처음대로) 되살리지 못한 돌리기의 수를 준다. turns: 지금의 돌리기 */
-    private readonly host: { changed(): void; show(): void; light(x: Lit | null): void; apply?(kept: Kept | null, exact: boolean): number; turns?(): KeptTurn[] | undefined; /** 594차: 줄마다의 부품 번호를 정했다(null이면 목록의 차례 그대로). 되살리기 전에 부른다 */ number?(nos: readonly number[] | null): void; /** 595차: 새로 자를 것이 달라졌을 수 있다(redo를 다시 묻는다) */ redo?(): void },
+    private readonly host: { changed(): void; show(): void; light(x: Lit | null): void; apply?(kept: Kept | null, exact: boolean): number; turns?(): KeptTurn[] | undefined; /** 594차: 줄마다의 부품 번호를 정했다(null이면 목록의 차례 그대로). 되살리기 전에 부른다 */ number?(nos: readonly number[] | null): void; /** 595차: 새로 자를 것이 달라졌을 수 있다(redo를 다시 묻는다) */ redo?(): void; /** 597차: 고른 것대로 철물의 조각을 뺀 목록. 지금 쓰는 것과 같으면 null */ trim?(kept: Kept | null): Trimmed | null; /** 철물의 조각을 가려 뺀 목록인가(뺄 것이 없었어도) */ wood?(): boolean },
     private readonly d: SkpDoc,
     private readonly keep?: Keep,
   ) {}
 
-  /** prints(594차): 줄마다의 지문. some: 고른 것만 찾은 목록 */
-  set(list: PlateList | null, prints: PartPrints | null = null, some = false): void {
+  /** prints(594차): 줄마다의 지문. some: 고른 것만 찾은 목록. cut(597차): 철물의 조각을 뺀 목록이면 처음 것과의 이음 */
+  set(list: PlateList | null, prints: PartPrints | null = null, some = false, cut: Cut | null = null): void {
     this.turn++;
     this.clear();
-    this.list = list;
+    [this.list, this.cut, this.bare] = [list, cut, false];
+    if (!list) this.found = null;
     [this.prints, this.some, this.parts, this.listed, this.blank] = [prints, some, null, null, false];
     this.redone = null;
     this.asking++;
@@ -175,25 +192,32 @@ export class FurnView {
     return this.named;
   }
   private async start(): Promise<boolean> {
-    const { list, turn, name_: named } = this;
-    if (!list) {
+    const { turn, name_: named, keep } = this;
+    if (!this.list) {
       named();
       return false;
     }
+    const alive = (): boolean => turn === this.turn;
     try {
       const has = (own: string): boolean => this.ids.has(own);
-      await this.keep?.open();
-      if (turn !== this.turn) return false;
-      this.blank = !this.keep?.may(has);
+      await keep?.open();
+      if (!alive()) return false;
+      const { bare } = this;
+      this.blank = bare || !keep?.may(has);
+      if (!bare) this.recut(this.kept);
       if (this.blank) named();
-      const got = await pace(this.first(list), () => turn === this.turn);
+      let got = await pace(this.first(), alive);
       if (!got) return false;
-      const marks = (): Mark[] => got.chunks.map((c) => this.known(c));
-      const found = this.keep?.find(marks, has);
-      const old = this.keep?.parts(marks, has);
+      const marks = (): Mark[] => got!.chunks.map((c) => this.known(c));
+      const found = bare ? null : keep?.find(marks, has);
+      const old = bare ? null : keep?.parts(marks, has);
+      // 597차: 앞 판에서 고른 대로 철물을 빼고 다시 나눈다
+      if (found && !found.exact && this.recut(found.rec)) got = await pace(this.first(), alive);
+      if (got && found?.rec.no) got = await pace(this.likened(got, found), alive);
+      if (!got) return false;
       if (old?.list.length && this.prints) {
-        const parts = await pace(numbering(list.rows, this.prints, old.list, old.own), () => turn === this.turn);
-        if (turn !== this.turn) return false;
+        const parts = await pace(this.numbers(old.list, old.own), alive);
+        if (!alive()) return false;
         this.parts = parts ?? null;
       }
       this.host.number?.(this.parts?.nos ?? null);
@@ -203,7 +227,7 @@ export class FurnView {
       if (!now) return false;
       this.home = got;
       this.take(now.chunks, now.no);
-      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods });
+      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside });
       this.tellKept();
       if (this.body?.isConnected) this.host.show();
       return true;
@@ -217,13 +241,49 @@ export class FurnView {
       named();
     }
   }
-  private *first(list: PlateList): Generator<void, Split> {
+  private *first(): Generator<void, Split> {
     yield;
-    this.aparts = apartsOf(this.d, list);
+    const [list, cut] = [this.list!, this.cut];
+    const full = cut?.full ?? list;
+    // 뺄 것만 바뀌었으면 형상은 다시 모으지 않는다
+    if (this.found?.list !== full) this.found = { list: full, aparts: apartsOf(this.d, full) };
+    this.aparts = !cut ? this.found.aparts : this.found.aparts.map((a) => {
+      if (a.row < 0) return a;
+      const to = cut.seat(a.row, a.nth);
+      return to ? { ...a, row: to[0], nth: to[1] } : { ...a, row: -1, aside: true };
+    });
     this.shapes = new Shapes(this.d, this.aparts);
     yield;
     const chunks = chunksOf(this.aparts);
     return sorted(chunks, yield* numbersOf(chunks, this.shapes, list.rows));
+  }
+  /** 597차: 철물의 조각까지 판으로 세어 나눈 묶음에 붙인 번호면(가구 하나와 따로 놓은 손잡이) 그 묶음을 그대로 쓴다 */
+  private *likened(got: Split, { rec, known }: Pick<Found, 'rec' | 'known'>): Generator<void, Split> {
+    if (!this.cut) return got;
+    const all = chunksOf(this.aparts.map((a) => (a.aside ? { ...a, row: 0 } : a))).map((c): Chunk => ({ ...c, boards: c.own.reduce((n, i) => n + (this.aparts[i]!.row < 0 ? 0 : 1), 0) }));
+    if (all.length === got.chunks.length && all.every((c) => got.chunks.some((x) => x.node === c.node && x.own[0] === c.own[0]))) return got;
+    yield;
+    const met = (l: readonly Chunk[]): number => pairs(rec.marks, l.map((c) => this.known(c)), known).reduce((n, j) => n + (j < 0 ? 0 : 1), 0);
+    return met(all) > met(got.chunks) ? sorted(all, yield* numbersOf(all, this.shapes, this.list!.rows)) : got;
+  }
+  /** 597차: 고른 것대로 목록을 다시 뺀다. 그대로면 false */
+  private recut(rec: Kept | null): boolean {
+    const x = this.host.trim?.(rec);
+    if (x) [this.list, this.prints, this.cut, this.listed] = [x.list, x.prints, x.cut, null];
+    return !!x;
+  }
+  /** 597차: 철물 목록에서 고른 것이 바뀌었다: 목록에서 빼는 것이 달라졌으면 이 파일에 기억한 것으로 처음부터. 그대로면 false */
+  retrim(rec: Kept | null = this.kept, bare = false): boolean {
+    const x = this.host.trim?.(rec);
+    if (!x) return false;
+    this.set(x.list, x.prints, this.some, x.cut);
+    this.bare = bare;
+    void this.ready();
+    return true;
+  }
+  private numbers(old: readonly KeptParts[], own: boolean): Generator<void, Numbered | null> {
+    const { cut, list, prints } = this;
+    return cut?.whole ? numberingCut(cut, old, own) : numbering(list!.rows, prints!, old, own);
   }
   private take(chunks: Chunk[], no: number[]): void {
     [this.chunks, this.no] = [chunks, no];
@@ -269,7 +329,7 @@ export class FurnView {
       const name = node < 0 ? '' : nodeName(t!, node);
       const def = node < 0 ? '' : (info?.definitionGuid[t!.definition[node]!] ?? '');
       const mark = (s: string): string => (s ? lotMark(s) : '');
-      m = { path: guids.every(Boolean) ? mark(guids.join('/')) : '', own: mark(guids.at(-1) ?? ''), name: isAppName(name) ? '' : mark(name), def: mark(def), n: c.boards, ...this.shapes.placed(c.own), ...this.turns(c, node) };
+      m = { path: guids.every(Boolean) ? mark(guids.join('/')) : '', own: mark(guids.at(-1) ?? ''), name: isAppName(name) ? '' : mark(name), def: mark(def), n: c.boards + c.own.reduce((s, i) => s + (this.aparts[i]!.aside ? 1 : 0), 0), ...this.shapes.placed(c.own), ...this.turns(c, node) };
       this.marks.set(c, m);
     }
     return m;
@@ -368,7 +428,7 @@ export class FurnView {
     }
     missed.turns = this.host.apply?.(rec, exact) ?? 0;
     // 부품 번호만 이어받았으면 되살린 것이 없다
-    if (!exact && (no || rec.turns || rec.pack || rec.goods)) this.missed = missed;
+    if (!exact && told({ ...rec, parts: undefined })) this.missed = missed;
     return now;
   }
   private *lookAt(own: readonly number[]): Generator<void, Look> {
@@ -391,7 +451,7 @@ export class FurnView {
     });
   }
   /** 고친 것을 적는다. part: 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것 */
-  private save(part: Pick<Kept, 'turns' | 'pack' | 'goods'> = {}): void {
+  private save(part: Part = {}): void {
     const { home, chunks, no, keep } = this;
     if (!keep || !home) return;
     const edited = this.pinned || chunks !== home.chunks || no.some((v, k) => v !== home.no[k]) || this.sides.size > 0 || this.carried.length > 0;
@@ -404,6 +464,7 @@ export class FurnView {
       ...('turns' in part ? { turns: part.turns } : {}),
       ...('pack' in part ? { pack: part.pack } : {}),
       ...('goods' in part ? { goods: part.goods } : {}),
+      ...('aside' in part ? { aside: part.aside } : {}),
       ...(this.parts ? { parts: this.parts.kept } : {}),
     });
     this.wiped = null;
@@ -419,7 +480,7 @@ export class FurnView {
   pinParts(): void {
     const { prints, list, d, parts } = this;
     if (!prints || !list || !this.keep || !this.home) return;
-    this.parts = pinned(list.rows, prints, parts, (node) => d.treeInfo?.guid[node] ?? '', this.some, this.unseenPart, this.unitsIn);
+    this.parts = pinned(list.rows, prints, parts, (node) => d.treeInfo?.guid[node] ?? '', this.some, this.unseenPart, this.unitsIn, !!this.host.wood?.());
     this.save();
     this.compare();
   }
@@ -487,10 +548,13 @@ export class FurnView {
     }
     return l.filter((x) => !own.includes(x));
   }
+  /** 597차: 견주는 앞 판에서 뽑은 번호들 */
+  private readonly olds = new WeakMap<PlateVersus, KeptParts>();
   /** 견주는 앞 판에서 뽑은 번호를 그 줄들에 적는다. 뽑은 적이 없는 파일이면 그 목록의 차례 그대로다 */
   async older(v: PlateVersus): Promise<void> {
     const kept = v.print && this.keep?.partsOf(v.print);
     if (!kept || !v.prints) return;
+    this.olds.set(v, kept);
     try {
       const got = await pace(numbering(v.rows, v.prints, [kept], true), () => true);
       v.rows.forEach((r, i) => (r.no = got?.from[i]?.no ?? 0));
@@ -504,7 +568,7 @@ export class FurnView {
     const { list, prints, turn } = this;
     if (!list || !prints || !v.prints || !(await this.ready())) return;
     try {
-      const parts = await pace(numbering(list.rows, prints, [partsOf(v.rows, v.prints)], false), () => turn === this.turn);
+      const parts = await pace(numbering(list.rows, prints, [partsOf(v.rows, v.prints, this.olds.get(v) ?? null)], false), () => turn === this.turn);
       if (!parts || turn !== this.turn) return;
       this.parts = parts;
       this.host.number?.(parts.nos);
@@ -527,10 +591,10 @@ export class FurnView {
     return this.ids.has(own) && !this.listed.has(own);
   };
   /** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것이 바뀌었다 */
-  remember(part: () => Pick<Kept, 'turns' | 'pack' | 'goods'>): void {
+  remember(part: () => Part): Promise<void> {
     const { turn } = this;
     // 되살리는 중이면 그 뒤에 본다
-    void this.ready().then((ok) => ok && turn === this.turn && this.save(part()));
+    return this.ready().then((ok) => { if (ok && turn === this.turn) this.save(part()); });
   }
   /** 이 파일에 기억한 것 */
   get kept(): Kept | null {
@@ -541,6 +605,17 @@ export class FurnView {
     const had = this.kept;
     this.keep!.drop();
     this.missed = null;
+    // 597차: 빼던 것이 달라지면 목록째 처음대로
+    if (this.retrim(null, true)) {
+      this.host.apply?.(null, true);
+      this.wiped = had;
+      void this.ready().then((ok) => {
+        if (!ok) return;
+        this.host.show();
+        this.keptAt?.querySelector<HTMLElement>('.keep-undo')?.focus({ preventScroll: true });
+      });
+      return;
+    }
     if (this.parts) {
       this.parts = null;
       this.host.number?.(null);
@@ -556,6 +631,15 @@ export class FurnView {
   private async back(): Promise<void> {
     const { wiped, home, turn } = this;
     if (!wiped || !home) return;
+    // 597차: 빼던 것이 달라지면 적어 둔 것째 되돌려 처음부터 되살린다
+    if (wiped.goods || wiped.aside) {
+      this.keep!.put(wiped);
+      if (this.retrim()) {
+        if (await this.ready()) this.host.show();
+        this.keptAt?.querySelector<HTMLElement>('.keep-drop')?.focus({ preventScroll: true });
+        return;
+      }
+    }
     this.sides.clear();
     let now: Split | undefined;
     try {
@@ -574,7 +658,7 @@ export class FurnView {
     }
     if (!now) return;
     this.take(now.chunks, now.no);
-    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods });
+    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside });
     this.host.show();
     this.keptAt?.querySelector<HTMLElement>('.keep-drop')?.focus({ preventScroll: true });
   }
@@ -586,7 +670,8 @@ export class FurnView {
     this.take(this.home!.chunks, this.home!.no);
   }
   private tellKept(): void {
-    if (this.keptAt) drawKept(this.keptAt, { kept: this.kept, failed: !!this.keep?.failed, missed: this.missed, parts: this.diff(), undo: !!this.wiped }, this.d.units, () => this.forget(), () => void this.back());
+    const { kept } = this;
+    if (this.keptAt) drawKept(this.keptAt, { kept: kept && told(kept) ? kept : null, failed: !!this.keep?.failed, missed: this.missed, parts: this.diff(), undo: !!this.wiped }, this.d.units, () => this.forget(), () => void this.back());
   }
   /** 탭의 「이 파일에서 고친 것」 */
   renderKept(host: HTMLElement): void {

@@ -9,7 +9,7 @@
  *   벽 사이에서 어디로 옮겨도 겹치면 들어가지 않는 것이고, 지금 놓인 자리에서만 겹치면 치우친 것이다. 각진 자리에 든 둥근 장부는 맞는 것이고, 모퉁이에 틈이 남는다고만 적는다.
  * - 짝으로 보는 것: 1 mm(PAD_MM) 이상 들어가 있고, 막힌 두 변 사이의 여유가 SNUG_MM(2 mm) 안인 쪽이 하나는 있거나 모퉁이가 겹친 것이어야 한다. 큰 구멍에 헐겁게 지나는 판은 끼운 것이 아니다.
  */
-import type { PlateTenon } from '../app/protocol';
+import type { PlatePiece, PlateTenon } from '../app/protocol';
 import type { P2 } from './dxf';
 import { dot, gap, type Ring } from './outline';
 import { blockOf, CORNERS, type Four, type Peg, type View } from './pegs';
@@ -38,7 +38,7 @@ export interface Socket {
   /** 뚫린 구멍의 두 입구는 같은 번호 */
   id: number;
   /** 구멍의 짝을 찾을 때도 보는 둥근 홈이면 그것. 장부가 들었으면 붙은 판이 있는 것이고(met), 그 장부의 판(held)에 짝이 되는 구멍이 없는 것은 말하지 않는다 */
-  hole?: { met: boolean; held?: Solid[] };
+  hole?: { met: boolean; held?: Solid[]; by?: PlatePiece[] };
 }
 /** 놓인 판에서 여기서 쓰는 것(mates.ts의 Body) */
 export interface Solid {

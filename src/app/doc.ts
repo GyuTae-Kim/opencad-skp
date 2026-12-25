@@ -642,6 +642,13 @@ export function fileSafeName(name: string): string {
   return name.replace(/[<>:"/\\|?*]/g, '_');
 }
 
+/** 구성 나무의 노드마다의 정보(scene.meta.treeInfo). 꼴이 다르면 null */
+export function readTreeInfo(scene: Scene3d, tree: TreeView | null): SkpTreeInfo | null {
+  const { treeInfo: v } = meta(scene);
+  const info = v && typeof v === 'object' ? (v as SkpTreeInfo) : null;
+  return !!info && !!tree && info.attrs instanceof Int32Array && info.attrs.length === tree.count && info.size instanceof Float32Array && info.size.length === tree.count * 3 ? info : null;
+}
+
 /**
  * 컴포넌트 정의 이름 → 미리보기 그림 주소. 정의가 미리보기 경로를 적었으면(2021+ 0x1585 → … → 0x232a, meta.treeInfo.definitionThumbnail)
  * 그 경로의 그림을 쓴다(45차 — 실제 파일의 정의 994개 가운데 993개가 꾸러미 항목과 같은 경로였고, 이름으로는 35개를 못 찾았다:
@@ -660,13 +667,8 @@ export function materialImage(d: Pick<SkpDoc, 'images'>, row: MaterialRow): stri
   return d.images?.materials.get(row.folder)?.url ?? null;
 }
 
-export function createDoc(name: string, size: number, res: ParseResult, opts: { makeUrl?: UrlMaker } = {}): SkpDoc {
-  const scene = res.scene;
-  prepareEdgeDisplay(scene);
-  const outline = outlineRows(scene);
-  const materials = materialRows(scene);
-  const itemOutline = new Map<string, number>();
-  for (const r of outline) for (const id of r.ids) itemOutline.set(id, r.index);
+/** 그물마다의 앞면 재질과, 앞과 다른 뒷면 재질의 이름. 597차: 해석 워커도 부른다(app/goods.ts) */
+export function meshMaterials(scene: Scene3d, materials: readonly Pick<MaterialRow, 'name' | 'meshIds' | 'backMeshIds'>[]): Pick<SkpDoc, 'meshMaterial' | 'meshBackMaterial'> {
   // 517차: 앞면 재질과 뒷면 재질을 가른다 — 전에는 뒷면 재질 줄의 meshIds도 같은 지도에 넣어, 목록에서 뒤에 오는(면 수 적은) 뒷면 재질이 앞면 재질을 덮어썼다
   const meshMaterial = new Map<string, string>();
   const meshBackMaterial = new Map<string, string>();
@@ -678,6 +680,17 @@ export function createDoc(name: string, size: number, res: ParseResult, opts: { 
   for (const m of scene.meshes) if (m.name && m.group && /^skp-(hidden|reveal)-/.test(m.id)) meshMaterial.set(m.id, m.name.slice(m.name.indexOf(' · ') + 3, -m.group.length - 3));
   // 546차: 그 그물의 앞과 다른 뒷면 재질
   for (const [id, back] of Object.entries(meta(scene).revealBacks ?? {})) if (typeof back === 'string') meshBackMaterial.set(id, back);
+  return { meshMaterial, meshBackMaterial };
+}
+
+export function createDoc(name: string, size: number, res: ParseResult, opts: { makeUrl?: UrlMaker } = {}): SkpDoc {
+  const scene = res.scene;
+  prepareEdgeDisplay(scene);
+  const outline = outlineRows(scene);
+  const materials = materialRows(scene);
+  const itemOutline = new Map<string, number>();
+  for (const r of outline) for (const id of r.ids) itemOutline.set(id, r.index);
+  const { meshMaterial, meshBackMaterial } = meshMaterials(scene, materials);
   const skipped = num(meta(scene).outlineSkipped) ?? 0;
   const tree = readTree(scene);
   const nodeOutline = new Map<number, number>();
@@ -928,8 +941,6 @@ export function readMetaExtras(scene: Scene3d): Pick<
   const tree = readTree(scene);
   const annotationRuns = readAnnotationRuns(m.annotationRuns, annotationKind, tree?.count ?? 0);
   const annotationMarks = readAnnotationMarks(m.annotationMarks, annotationKind);
-  const info = m.treeInfo && typeof m.treeInfo === 'object' ? (m.treeInfo as SkpTreeInfo) : null;
-  const infoOk = !!info && !!tree && info.attrs instanceof Int32Array && info.attrs.length === tree.count && info.size instanceof Float32Array && info.size.length === tree.count * 3;
   const axes = readAxes(m.axes) ?? null;
   return {
     units: readUnits(m.units, str(m.lengthUnit)),
@@ -952,7 +963,7 @@ export function readMetaExtras(scene: Scene3d): Pick<
     edgeColoring: m.edgeColoring === 'material' || m.edgeColoring === 'axis' ? m.edgeColoring : null,
     attributes: objects<SkpAttrDictsMeta>(m.attributes),
     modelAttrs: num(m.modelAttrs),
-    treeInfo: infoOk ? info : null,
+    treeInfo: readTreeInfo(scene, tree),
     location: readLocation(m.location),
     shadow: readShadow(m.shadow),
     axes,
