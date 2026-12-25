@@ -70,6 +70,8 @@ const CELL = 40;
 /** 판과 각재가 전체의 이만큼은 되어야 따로 적는다(상판만 판이고 다리가 둥근 식탁에 상판의 두께를 높이로 적지 않게) */
 const MOST = 0.75;
 
+/** 이보다 작은 각(도)은 반올림으로 본다 */
+const NIL = 1e-3;
 /** 세운 면들이 도는 각(도, −45~45). 한 각에 모인 넓이가 반이 되지 않으면 0 */
 export function turnOf(bodies: readonly Body[]): number {
   const all: [deg: number, area: number][] = [];
@@ -100,7 +102,8 @@ export function turnOf(bodies: readonly Body[]): number {
     turn += a * d;
   }
   const out = mid + turn / area;
-  return Math.abs(out) < 1e-3 ? 0 : out > 45 ? out - 90 : out <= -45 ? out + 90 : out;
+  // 45°로 놓은 것은 어느 쪽으로 펴도 되지만 늘 같은 쪽이어야 한다: 반올림에 갈리면 같은 가구를 따로 셈한 앞(furniture.ts frontOf)과 도면이 90° 어긋난다(592차 검토)
+  return Math.abs(out) < NIL ? 0 : out > 45 + NIL ? out - 90 : out <= -45 + NIL ? out + 90 : out;
 }
 
 type Box6 = [number, number, number, number, number, number];

@@ -39,6 +39,11 @@ describe('590차 치수 도면의 치수', () => {
     expect(all.map((p) => [spans(p.widths), spans(p.heights)])).toEqual(all.map(() => [['18~400', '418~982'], ['18~300', '18~882', '318~882']]));
     expect(all.map((p) => p.askew)).toEqual([0, 0, 0, 0]);
   });
+  it('592차 검토: 45°로 놓은 장은 반올림이 어느 쪽이든, 손잡이를 넣어 셈하든 빼고 셈하든 늘 같은 쪽으로 편다', () => {
+    const turned = [45 - 1e-9, 45, 45 + 1e-9, -45 - 1e-9, -45, -45 + 1e-9, 135, 225 + 1e-9].map((deg) => plan(CASE, { deg }));
+    expect(turned.map((p) => [+p.tilt.toFixed(3), ...p.size.map(n)].join()).filter((v, i) => v !== (i < 3 || i === 7 ? '45,1000,420,900' : '45,420,1000,900'))).toEqual([]);
+  });
+
   it('바로 놓지 않으면 비스듬히 보이는 부품을 센다', () => {
     const p = plan(CASE, { deg: 33, align: false });
     expect([p.askew, p.widths.length, Math.round(p.size[0])]).toEqual([8, 0, Math.round(1000 * Math.cos((33 * Math.PI) / 180) + 420 * Math.sin((33 * Math.PI) / 180))]);
