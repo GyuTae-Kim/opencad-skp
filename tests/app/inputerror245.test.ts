@@ -79,6 +79,10 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   33: { what: '치수 도면의 종이·앞으로 볼 쪽(select), 가려진 선·바로 놓기(체크)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   // 591차
   34: { what: '작업 묶음에 넣을 것·가공이 있는 부품만(체크), 종이·재는 기준(select)', handling: '받을 수 없는 값 없음(고르기, 켬·끔. 하나도 고르지 않으면 까닭을 적고 단추를 끈다)', verdict: '셈 밖' },
+  // 592차
+  35: { what: '가구 나누기의 가구 번호', handling: '오류 글(목록 바로 위 role=alert — 1~9999의 정수가 아닌 것)', verdict: '(가)(나)(다) 지킴 — 받는 값과 비우면 어떻게 되는지를 말하고 aria-invalid·aria-describedby로 칸에 잇고, 고쳐 치면 거둠(apart589)' },
+  36: { what: '작업 묶음에 넣을 가구 번호', handling: '오류 글(칸 묶음 바로 아래 role=alert — 읽지 못한 글·나눈 가구에 없는 번호)', verdict: '(가)(나)(다) 지킴 — 꼴 예시(1, 3~5)를 말하고 aria-invalid·aria-describedby로 칸에 잇고, 고쳐 치면 거둠(apart589)' },
+  37: { what: '치수 도면·조립 그림의 가구(select), 작업 묶음의 가구마다 나눠 넣기(체크)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
@@ -88,9 +92,10 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/barview.ts': [['text', 28]],
   'app/clipboard.ts': [['textarea', 10]],
   'app/compareview.ts': [['checkbox', 16]],
-  'app/apartview.ts': [['checkbox', 31], ['checkbox', 32], ['range', 31], ['select', 31]],
-  'app/sizeview.ts': [['select', 33], ['select', 33], ['checkbox', 33], ['checkbox', 33]],
-  'app/packview.ts': [['checkbox', 34], ['checkbox', 34], ['select', 34], ['select', 34]],
+  'app/apartview.ts': [['checkbox', 31], ['checkbox', 32], ['range', 31], ['select', 37], ['select', 31]],
+  'app/furnview.ts': [['text', 35]],
+  'app/sizeview.ts': [['select', 33], ['select', 33], ['select', 37], ['checkbox', 33], ['checkbox', 33]],
+  'app/packview.ts': [['checkbox', 34], ['checkbox', 34], ['select', 34], ['select', 34], ['checkbox', 37], ['text', 36]],
   'app/drawview.ts': [['text', 29], ['select', 30], ['checkbox', 30]],
   'app/edgeview.ts': [['text', 26], ['checkbox', 25], ['checkbox', 25]],
   'app/exporter.ts': [['radio', 6], ['checkbox', 7]],
@@ -211,12 +216,14 @@ describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
     // 유입 ④-1: 「주소로 열기」 창의 파일 주소 칸도 오류 글을 칸에 잇는다
     // 561차: 축척 직접 넣기 칸(까닭 글은 칸 바로 아래 알림 줄)
     // 579차: 각재 자르기의 칸 둘(까닭 글은 칸 묶음 바로 아래)
-    expect(invalidAt).toEqual(['app/barview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/labelview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/printscale.ts', 'app/vcb.ts']);
+    expect(invalidAt).toEqual(['app/barview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/furnview.ts', 'app/labelview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/packview.ts', 'app/printscale.ts', 'app/vcb.ts']);
     // 565차: 재단 배치의 칸 넷(까닭 글은 칸 묶음 바로 아래)
     expect(ROWS[FIELDS['app/nestview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/labelview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/edgeview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/barview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
+    expect(ROWS[FIELDS['app/furnview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
+    expect(ROWS[FIELDS['app/packview.ts']![5]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/drawview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/printscale.ts']![1]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/vcb.ts']![0]![1]]!.handling).toMatch(/^오류 글/);

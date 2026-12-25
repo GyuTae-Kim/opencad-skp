@@ -60,7 +60,8 @@ const WAITS: Record<string, number> = {
   'apartmesh.ts': 1,
   // 589차: 조립 그림의 셈·사본·번호를 나눠 돌기 5·인쇄할 그림 2 — 아래 자리 표 589차 줄
   // 591차 +3: 작업 묶음에 넣을 쪽(부품 떼기·번호를 놓을 자리를 나눠 보기) — 아래 자리 표 591차 줄
-  'apartview.ts': 10,
+  // 592차 +4: 가구를 나눌 때까지 기다리기, 가구마다의 쪽을 차례로 찍기 — 아래 자리 표 592차 줄
+  'apartview.ts': 14,
   'attrview.ts': 1,
   'client.ts': 8,
   'clipboard.ts': 1,
@@ -82,15 +83,20 @@ const WAITS: Record<string, number> = {
   // 589차 +1: 조립 그림 조각 받기 — 〃
   // 590차 +1: 치수 도면 조각 받기 — 〃
   // 591차 +3: 작업 묶음 조각 받기, 조립 그림과 치수 도면의 조각 받기를 나눠 씀 — 〃
-  'platesview.ts': 8,
+  // 592차 +6: 가구 나누기 조각 받기를 셋이 나눠 씀 — 〃
+  'platesview.ts': 14,
   'recent.ts': 47,
   'release.ts': 13,
   'sample.ts': 2,
   // 590차: 치수 도면을 나눠 그리기 2·DXF를 나눠 적기 1 — 아래 자리 표 590차 줄
   // 591차 +1: 작업 묶음에 넣을 쪽 — 591차 줄
-  'sizeview.ts': 4,
+  // 592차 +2: 가구를 나눌 때까지 기다리기 — 〃
+  'sizeview.ts': 6,
+  // 592차: 가구 나누기(나눠 셈 · 안을 나누기) — 〃
+  'furnview.ts': 2,
   // 591차: 작업 묶음의 쪽을 나눠 만들기 — 아래 자리 표 591차 줄
-  'packview.ts': 8,
+  // 592차 +7: 가구를 나눌 때까지 기다리기, 가구마다의 쪽 — 〃
+  'packview.ts': 15,
   // 유입 ④-2: 공유용 HTML 만들기(공용 모듈 — 원본 읽기·압축) 1
   'sharehtml.ts': 1,
   // 572차: 새 해석 워커에서 두 판의 부품 견주기 1 — 아래 자리 표 572차 줄
@@ -133,6 +139,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
   ['조립 그림(조각 받기·나눠 셈·사본 만들기·번호 놓기 — 589차)', '막대 끌기·접기·다시 찾기·재기 켜기·카메라 돌리기·다른 문서 열기', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n    if (!this.apart) {'], ['apartview.ts', '() => turn === this.turn'], ['apartview.ts', 'if (this.raising) return this.raising;'], ['apartview.ts', '() => turn === this.looked && !!this.g']], '막음'],
   ['치수 도면(조각 받기·나눠 그리기·DXF 적기 — 590차)', '앞으로 볼 쪽 바꾸기·숨기기와 태그·접기·다시 찾기·다른 문서 열기·저장 단추 다시', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n    if (!this.sizes) {'], ['sizeview.ts', '() => turn === this.turn'], ['sizeview.ts', 'if (!got || !alive()) return false;'], ['sizeview.ts', 'if (text === undefined) return;']], '막음'],
   ['작업 묶음(조각 받기·쪽 만들기 — 591차)', '「취소」·접기·다시 찾기·다른 문서 열기·숨기기와 태그·고른 부품과 테이프·언어·카메라와 막대', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return;\n        const { draws,'], ['packview.ts', 'const alive = (): boolean => turn === this.turn;'], ['packview.ts', 'if (this.sign().some((x, i) => x !== sign[i])) {'], ['apartview.ts', 'const alive = (): boolean => turn === this.turn && this.raised;'], ['apartview.ts', 'if (!f || !looks || !alive()) {']], '막음'],
+  ['가구 나누기(조각 받기·나눠 셈)와 가구마다의 쪽(592차)', '번호 고치기·안을 나누기·처음 나눈 대로·다시 찾기·다른 문서 열기·접기·볼 가구 바꾸기·재기 켜기', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n    if (!this.furn) {'], ['furnview.ts', '() => turn === this.turn'], ['furnview.ts', 'if (!own || this.busy) return;'], ['packview.ts', 'if (this.busy && !this.waiting) {'], ['apartview.ts', 'if (this.lent) this.turn++;'], ['apartview.ts', 'const on = (): boolean => alive() && turn === this.turn;']], '막음'],
   ['엣지를 더한 판 부품 DXF 쓰기(나눠 적기 — 574차)', '저장 단추 다시·다시 찾기·다른 문서 열기', [['platesview.ts', 'if (this.saving) return;'], ['platesview.ts', 'while (this.list === list) {'], ['platesview.ts', 'if (!made) return;']], '막음'],
   ['원판에 앉히기·배치 DXF 쓰기(나눠 셈 — 565차)', '「취소」·다시 찾기·묶음 접기·다른 문서 열기·저장 단추 다시', [['nestview.ts', 'if (this.job !== job) return null;'], ['nestview.ts', 'if (this.job) return;'], ['nestview.ts', 'if (dxf === null) return;'], ['platesview.ts', 'this.nest.set(null);']], '막음'],
   ['위챗 알림 띠 조각(유입 ⑤)', '파일 열기·언어 바꾸기·띠 닫기', [['app.ts', 'if (!m || !card || (old && !old.isConnected)) return;']], '해 없음'],
@@ -158,7 +165,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
 ];
 
 describe('341차 (가) 겹치는 일 표(소스 글)', () => {
-  it('기다림 줄은 표의 파일·수 그대로(191줄 23파일 — 591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 46마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+  it('기다림 줄은 표의 파일·수 그대로(212줄 24파일 — 592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 47마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
     const bad: string[] = [];
     const got: Record<string, number> = {};
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
@@ -170,11 +177,11 @@ describe('341차 (가) 겹치는 일 표(소스 글)', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
       if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
     const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
-    see(bad, `기다림 줄 합 ${total} — 191`, total === 191);
-    see(bad, `자리 ${SITES.length} — 46`, SITES.length === 46);
+    see(bad, `기다림 줄 합 ${total} — 212`, total === 212);
+    see(bad, `자리 ${SITES.length} — 47`, SITES.length === 47);
     for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
     const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;
-    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 33,5,4,4`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[33,5,4,4]');
+    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 34,5,4,4`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[34,5,4,4]');
     // NC 327차 꼴: 「지금 워커가 있을 때만」 버리면 끈 뒤·새 워커가 서기 전의 늦은 사건이 샌다 — src 어디에도 없어야
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) see(bad, `${f}: this.worker && this.worker !== 꼴`, !/this\.worker && this\.worker !==/.test(read(`app/${f}`)));
     // 해석 워커 오류 처리기는 첫 줄(preventDefault) 바로 뒤에 워커 같음 확인 — 그 뒤에만 기다리던 요청을 오류로

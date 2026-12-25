@@ -3124,6 +3124,13 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin: 0 0 4px;
 }
 
+/* 592차: 어느 가구의 쪽인가 */
+.print-size .unit-name,
+.print-apart .unit-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
 .size-fig {
   margin-bottom: 6px;
   break-inside: avoid;
@@ -3175,6 +3182,16 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   border: 1px solid #888;
   text-align: left;
   vertical-align: top;
+}
+
+.apart-void {
+  flex: 1 1 0;
+}
+
+/* 592차: 좁은 칸의 머리가 글자마다, 크기가 단위에서 갈리지 않게(이름이 줄을 바꾼다) */
+.apart-tables th,
+.apart-tables td:nth-child(3) {
+  white-space: nowrap;
 }
 
 .apart-tables td:first-child {
@@ -4018,6 +4035,39 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .pack-why {
   margin: 0 2px 4px 34px;
+}
+
+.pack-units {
+  padding-left: 26px;
+}
+
+/* 592차 가구 나누기: 줄마다 번호 칸 · 묶음의 이름 · 안을 나누기 */
+.furn-list {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.furn-line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 2px 0;
+}
+
+.furn-line > .furn-no {
+  flex: none;
+  width: 4.2em;
+}
+
+.furn-line > .furn-row {
+  flex: 1 1 0;
+  grid-template-columns: 1fr auto;
+  min-width: 0;
+}
+
+.furn-line > .mini-btn {
+  flex: none;
 }
 
 /* 565차 재단 배치(nestview.ts): 칸 넷은 폭이 되는 만큼 나란히 */

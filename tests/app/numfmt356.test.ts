@@ -97,6 +97,8 @@ const RAW: Record<string, string> = {
   'sizeview.ts F(w!)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
   'sizeview.ts F(deep!)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
   'sizeview.ts F(tall!)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
+  // 592차: 가구를 부르는 글
+  "furnview.ts F(k.map((u) => u.no).join(', '))": '글 — 가구 번호(사람이 칸에 친 번호와 같은 글이라 자리 나눔을 넣지 않는다)',
   // 591차: 적지 못한 안쪽 치수와 그 자리
   'sizeview.ts F(said)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
   'sizeview.ts n(a)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',

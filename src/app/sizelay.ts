@@ -70,6 +70,8 @@ const CELL = 40;
 /** 판과 각재가 전체의 이만큼은 되어야 따로 적는다(상판만 판이고 다리가 둥근 식탁에 상판의 두께를 높이로 적지 않게) */
 const MOST = 0.75;
 
+/** 이보다 작은 각(도)은 반올림으로 본다 */
+const NIL = 1e-3;
 /** 세운 면들이 도는 각(도, −45~45). 한 각에 모인 넓이가 반이 되지 않으면 0 */
 export function turnOf(bodies: readonly Body[]): number {
   const all: [deg: number, area: number][] = [];
@@ -100,7 +102,8 @@ export function turnOf(bodies: readonly Body[]): number {
     turn += a * d;
   }
   const out = mid + turn / area;
-  return Math.abs(out) < 1e-3 ? 0 : out > 45 ? out - 90 : out <= -45 ? out + 90 : out;
+  // 45°로 놓은 것은 어느 쪽으로 펴도 되지만 늘 같은 쪽이어야 한다: 반올림에 갈리면 같은 가구를 따로 셈한 앞(furniture.ts frontOf)과 도면이 90° 어긋난다(592차 검토)
+  return Math.abs(out) < NIL ? 0 : out > 45 + NIL ? out - 90 : out <= -45 + NIL ? out + 90 : out;
 }
 
 type Box6 = [number, number, number, number, number, number];
@@ -168,13 +171,29 @@ function lumps(rects: readonly Rect[]): Rect[][] {
   rects.forEach((r, i) => by.set(root(i), [...(by.get(root(i)) ?? []), r]));
   return [...by.values()];
 }
+/** 592차: 두 면의 자리로 사이를 찾는 표. 두 자리가 저마다 SAME 안이면 같은 사이다. 반올림한 자리만 견주면 0.1 mm 다른 두 칸이 하나가 되거나 끝수만 다른 한 칸이 둘로 갈린다 */
+class Seats {
+  private readonly by = new Map<string, Gap[]>();
+  find({ a, b }: Pick<Gap, 'a' | 'b'>): Gap | undefined {
+    const [i, j] = [Math.round(a / SAME), Math.round(b / SAME)];
+    for (let u = i - 1; u <= i + 1; u++)
+      for (let v = j - 1; v <= j + 1; v++) for (const g of this.by.get(`${u},${v}`) ?? []) if (Math.abs(g.a - a) <= SAME && Math.abs(g.b - b) <= SAME) return g;
+    return undefined;
+  }
+  add(g: Gap): void {
+    const key = `${Math.round(g.a / SAME)},${Math.round(g.b / SAME)}`;
+    const l = this.by.get(key);
+    if (l) l.push(g);
+    else this.by.set(key, [g]);
+  }
+}
 /** 높이의 띠마다 가로로 이웃한 두 네모 사이. 같은 사이가 이어지면 하나로. pair: 재지 않을 짝을 거른다 */
 function gapsOf(rects: readonly Rect[], pair: (a: Rect, b: Rect) => boolean = () => true): Gap[] {
   const levels: number[] = [];
   for (const z of rects.flatMap((r) => [r.z0, r.z1]).sort((a, b) => a - b)) if (!levels.length || z - levels.at(-1)! > SAME) levels.push(z);
   const starts = [...rects].sort((a, b) => a.z0 - b.z0);
   const out: Gap[] = [];
-  let open = new Map<string, Gap>();
+  let open = new Seats();
   let active: Rect[] = [];
   let next = 0;
   for (let i = 0; i + 1 < levels.length; i++) {
@@ -188,17 +207,16 @@ function gapsOf(rects: readonly Rect[], pair: (a: Rect, b: Rect) => boolean = ()
       while (at && active[at - 1]!.x0 > r.x0) at--;
       active.splice(at, 0, r);
     }
-    const now = new Map<string, Gap>();
+    const now = new Seats();
     let last: Rect | null = null;
     for (const r of active) {
       // 마주 보는 두 면이라야 한다(앞뒤로 어긋난 것은 사이가 아니다)
       if (last && r.x0 - last.x1 > SAME && Math.min(last.v1, r.v1) - Math.max(last.v0, r.v0) > SAME && pair(last, r)) {
-        const key = `${Math.round(last.x1 / SAME)},${Math.round(r.x0 / SAME)}`;
-        const had = open.get(key);
+        const had = open.find({ a: last.x1, b: r.x0 });
         if (had) had.to = hi;
         const g = had ?? { a: last.x1, b: r.x0, from: lo, to: hi, ...(last.right || r.left ? { about: true as const } : {}) };
         if (!had) out.push(g);
-        now.set(key, g);
+        now.add(g);
       }
       if (!last || r.x1 > last.x1) last = r;
     }
@@ -208,14 +226,15 @@ function gapsOf(rects: readonly Rect[], pair: (a: Rect, b: Rect) => boolean = ()
 }
 /** 같은 두 면 사이는 가장 길게 이어진 데 하나만 */
 function once(l: readonly Gap[]): Gap[] {
-  const best = new Map<string, Gap>();
-  for (const g of l) {
-    if (g.to - g.from < CELL || g.b - g.a <= TOUCH) continue;
-    const key = `${Math.round(g.a / SAME / 2)},${Math.round(g.b / SAME / 2)}`;
-    const had = best.get(key);
-    if (!had || g.to - g.from > had.to - had.from) best.set(key, g);
+  const seats = new Seats();
+  const best: Gap[] = [];
+  // 긴 것부터 보므로 먼저 든 것이 남을 것이다
+  for (const g of l.filter((x) => x.to - x.from >= CELL && x.b - x.a > TOUCH).sort((p, q) => q.to - q.from - (p.to - p.from))) {
+    if (seats.find(g)) continue;
+    seats.add(g);
+    best.push(g);
   }
-  return [...best.values()].sort((p, q) => (q.b - q.a) * (q.to - q.from) - (p.b - p.a) * (p.to - p.from));
+  return best.sort((p, q) => (q.b - q.a) * (q.to - q.from) - (p.b - p.a) * (p.to - p.from));
 }
 
 /** 보는 방향에 비스듬히 놓인 것인가: 면적의 큰 몫이 축과 나란하지 않은 한 방향을 본다. 둥근 것은 방향이 흩어져 있어 아니다 */

@@ -93,7 +93,11 @@ const VOID_SITES: Record<string, How> = {
   // 590차: 치수 도면 조각 받기(〃)와 DXF 적기(try·catch — 실패는 묶음의 상태 줄)
   'platesview.ts this.toggleSizes': { n: 2, inner: [['src/app/platesview.ts', 'getSizes', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 591차: 작업 묶음 조각 받기(〃)와 쪽 만들기(try·catch — 실패는 묶음의 까닭 줄)
-  'platesview.ts this.togglePack': { n: 2, inner: [['src/app/platesview.ts', 'togglePack', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 592차: 가구 나누기 조각 받기(〃)와 나누기(try·catch — 실패는 묶음의 까닭 줄, ready는 거절하지 않고 false)
+  'platesview.ts this.toggleFurn': { n: 2, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'furnview.ts this.open': { n: 1, inner: [['src/app/furnview.ts', 'open', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'packview.ts this.furn.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'platesview.ts this.togglePack': { n: 3, inner: [['src/app/platesview.ts', 'togglePack', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'packview.ts this.make': { n: 1, inner: [['src/app/packview.ts', 'make', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'sizeview.ts this.save': { n: 1, inner: [['src/app/sizeview.ts', 'save', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   'platesview.ts this.versus.start': { n: 1, inner: [['src/app/versusview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*failed = /]] },

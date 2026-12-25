@@ -3,6 +3,7 @@
  * 589차: 조립 그림(src/app/apartview.ts · apartmesh.ts · apartmarks.ts) — 실제 앱(실제 코어 뷰어 + 가짜 WebGL2)과 실제 해석 워커 모듈.
  * 590차: 같은 부품의 몇째까지 붙인 번호와, 가구 전체의 치수 도면(src/app/sizeview.ts)도 같은 앱에서 본다.
  * 591차: 이것들을 한 번에 인쇄하는 작업 묶음(src/app/packview.ts)도. 쪽을 나누는 셈은 tests/app/packlay591.test.ts
+ * 592차: 가구가 여럿인 모형을 나눠(src/app/furnview.ts) 가구마다 보고 인쇄하는 것도 같은 앱에 다른 파일을 열어 본다. 나누는 셈은 tests/app/furniture592.test.ts
  * 번호가 가리키는 부품이 목록의 그 부품인지, 번호끼리 겹치지 않는지, 떨어뜨린 부품이 서로 겹치지 않는지, 끄면 처음과 같은지. 답은 지은 모형의 자리와 이름에서 바로 낸다. 떨어뜨리는 셈은 tests/convert/unmake589.test.ts
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,7 @@ import { nodeDefinition, nodePath, nodeRanges } from '../../src/app/tree';
 import type { PlateList } from '../../src/app/protocol';
 import { join, MIRROR, spin, T } from '../plateents';
 import { drilled } from '../mateents';
+import { cabinet, drawer, type Group, suites } from '../suites';
 import { vffOf, type Model, type V } from '../twowriters';
 
 type P3 = [number, number, number];
@@ -112,7 +114,7 @@ beforeAll(async () => {
     else Reflect.deleteProperty(globalThis, 'self');
   }
   await (await import('../../src/app/panel')).loadPanelTabs();
-  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/apartview'), import('../../src/app/sizeview'), import('../../src/app/packview')]) await m;
+  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/furnview'), import('../../src/app/apartview'), import('../../src/app/sizeview'), import('../../src/app/packview')]) await m;
   vi.stubGlobal('Worker', FakeWorker);
   vi.stubGlobal('ResizeObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: media.includes('prefers-reduced-motion'), media, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
@@ -553,5 +555,153 @@ describe('591차 작업 묶음 인쇄', () => {
       history.replaceState(null, '', was);
       await installLocalization(document.body).then((f) => f());
     }
+  });
+});
+
+describe('592차 가구마다', () => {
+  /** 선반이 치우친 장 A 둘(하나는 돌려 놓음)과 서랍을 따로 묶어 넣은 장 B, 세 장에 걸친 상판 */
+  const A: Group = { name: 'A', boards: cabinet('A', 600, 720, 300) };
+  const B: Group = { name: 'B', boards: cabinet('B', 800) };
+  const box: Group = { name: '서랍', boards: drawer('서랍', 740) };
+  /** 이름은 사용자의 것이라 옮기지 않는다 */
+  const bare = (x: string): string => x.replace(/옆판|밑판|뒤판|윗판|선반|서랍(옆|뒤|밑|앞)?|상판|참나무|주방\.skp/g, '');
+  const sheets: HTMLElement[] = [];
+  const mocks: { mockRestore(): void }[] = [];
+  const list = (): PlateList => (a.doc!.plates as unknown as { list: PlateList }).list;
+  const print = async (q: string): Promise<HTMLElement> => {
+    const n = sheets.length;
+    $(q)!.click();
+    await until(() => { $('.print-sheet img')?.dispatchEvent(new Event('load')); return sheets.length > n; }, `${q} 인쇄하는 중: ${$('.pack-said')?.textContent}`);
+    window.dispatchEvent(new Event('afterprint'));
+    return sheets.at(-1)!;
+  };
+  const pick = (q: string, value: string): void => {
+    const el = $(q) as HTMLSelectElement;
+    el.value = value;
+    el.dispatchEvent(new Event('change'));
+  };
+  const cells = (x: ParentNode, q: string): string[][] => [...x.querySelectorAll(`${q} tbody tr`)].map((r) => [...r.children].map((c) => c.textContent!));
+  const said = (): string => $('.furn-said')!.textContent!;
+  /** 줄마다의 번호와 이름 */
+  const lines = (): string[] => all('.furn-line').map((x) => `${x.querySelector('input')!.value || '-'} ${x.querySelector('.cmp-name')!.textContent}`).sort();
+  beforeAll(async () => {
+    mocks.push(
+      vi.spyOn(window, 'print').mockImplementation(() => void sheets.push(document.body.querySelector(':scope > .print-sheet')!.cloneNode(true) as HTMLElement)),
+      vi.spyOn(a.viewer, 'toBlob').mockResolvedValue(new Blob(['x'])),
+    );
+    const file = suites([[A], [B, [600, 0, 0]], [box, [630, 10, 40]], [box, [630, 10, 240]], [A, [2000, 500, 0], spin(180)], [['상판', [0, 0, 0], [2000, 560, 30]], [0, -40, 720]]], 0, '참나무');
+    void a.openFile(new File([file as BlobPart], '주방.skp'));
+    await until(() => a.doc?.name === '주방.skp' && !a.busy && !!a.els.busy.hidden, '여는 중');
+    a.plates();
+    await until(() => !!$('.plate-furn'), '찾는 중');
+  });
+  afterAll(() => {
+    for (const m of mocks) m.mockRestore();
+  });
+
+  it('맨 위의 묶음마다 번호를 붙이고, 줄을 누르면 강조한다. 번호를 고쳐 합치고 빼며, 틀린 번호는 받지 않는다', async () => {
+    $('.plate-furn')!.click();
+    await until(() => !!$('.furn-line'), '나누는 중');
+    const first = ['- 상판', '1 A', '2 B', '2 서랍', '2 서랍', '3 A'];
+    // 번호의 차례로 놓고 들지 않은 것은 끝에
+    expect(all('.furn-no').map((x) => (x as HTMLInputElement).value)).toEqual(['1', '2', '2', '2', '3', '']);
+    expect([lines(), said(), document.activeElement?.className]).toEqual([first, '가구 3개로 나눔어느 가구에도 들지 않은 부품 1개', 'nest-input furn-no']);
+    const lit = vi.spyOn(a.viewer, 'highlightRanges');
+    const b = all('.furn-row').find((x) => x.textContent!.startsWith('B'))!;
+    b.click();
+    expect([b.getAttribute('aria-pressed'), a.doc!.selection?.kind]).toEqual(['true', 'outline']);
+    b.click();
+    expect([b.getAttribute('aria-pressed'), a.doc!.selection]).toEqual(['false', null]);
+    lit.mockRestore();
+    const type = (name: string, v: string): void => {
+      const x = all('.furn-line').find((l) => l.querySelector('.cmp-name')!.textContent === name)!.querySelector('input')!;
+      x.value = v;
+      x.dispatchEvent(new Event('change'));
+    };
+    type('상판', '2');
+    expect(said()).toBe('가구 3개로 나눔');
+    type('상판', '0');
+    expect([$('.furn .nest-error')!.hidden, $('.furn .nest-error')!.id, $('.furn-no[aria-invalid]')!.getAttribute('aria-describedby'), said()]).toEqual([false, 'furn-error', 'furn-error', '가구 3개로 나눔']);
+    type('상판', '');
+    expect([$('.furn .nest-error')!.hidden, $('.furn-no[aria-invalid]'), said().includes('들지 않은 부품 1개')]).toEqual([true, null, true]);
+    type('상판', '7');
+    $('.furn-home')!.click();
+    expect(lines()).toEqual(first);
+  });
+  it('치수 도면과 조립 그림은 고른 가구 하나만. 모두 함께로 돌리면 뷰어가 처음과 같다', async () => {
+    const was = look();
+    await openSizes();
+    const whole = $('.size-said')!.textContent!;
+    expect([whole.includes('폭 2000 × 깊이 560 × 높이 750 mm'), [...($('[data-size="unit"]') as HTMLSelectElement).options].map((o) => o.text)]).toEqual([true, ['모두 함께', '가구 1 · A', '가구 2 · B', '가구 3 · A']]);
+    pick('[data-size="unit"]', '2');
+    await until(() => $('.size-said')!.textContent!.includes('폭 800 × 깊이 508 × 높이 720 mm'), `가구 2를 그리는 중: ${$('.size-said')!.textContent}`);
+    // 돌려 놓은 장은 제 앞에서 본다. 판 두께의 번호는 그 가구의 것만
+    pick('[data-size="unit"]', '3');
+    await until(() => $('.size-said')!.textContent!.includes('폭 600') && ($('[data-size="front"]') as HTMLSelectElement).value === '2', '가구 3을 그리는 중');
+    const page = sizePage();
+    const own = new Set(list().rows.flatMap((r, i) => (r.names.some((x) => x.startsWith('A-')) ? [String(i + 1)] : [])));
+    expect([page.querySelector('.unit-name')!.textContent, [...page.textContent!.matchAll(/mm\(([\d, ]+)번\)/g)].flatMap((m) => m[1]!.split(', ')).sort()]).toEqual(['가구 3 · A', [...own].sort()]);
+    $('.plate-sizes')!.click();
+
+    await press();
+    await settled();
+    pick('[data-apart="unit"]', '2');
+    await until(() => a.doc!.plates!.raised && new Set(copies().map((m) => m.id.replace(/-\d+$/, ''))).size === 15, `가구 2의 부품만: ${copies().length}`);
+    expect(a.doc!.scene.meshes.some((m) => a.viewer.isVisible(m.id))).toBe(false);
+    await slide(100);
+    const s = await print('.apart-print');
+    expect([s.querySelector('.unit-name')!.textContent, cells(s, '.apart-tables').reduce((n, r) => n + Number(r[3]), 0)]).toEqual(['가구 2 · B', 15]);
+    pick('[data-apart="unit"]', '');
+    await until(() => copies().length > 0 && new Set(copies().map((m) => m.id.replace(/-\d+$/, ''))).size === 28, '모두 다시 떼는 중');
+    await press();
+    expect(look()).toEqual(was);
+  });
+  it('작업 묶음: 가구마다 세 쪽, 똑같은 가구는 한 번, 가구의 개수를 더하면 온 모형의 개수다. 끝나면 뷰어가 처음과 같고 네 언어로 옮긴다', async () => {
+    const was = look();
+    $('.plate-pack')!.click();
+    await until(() => !!$('.pack-split') && !$('.pack-split')!.hidden, '펴는 중');
+    for (const key of ['draw', 'nest', 'sums']) $(`[data-pack="${key}"]`)!.click();
+    const pack = await print('.pack-go');
+    const names = [...pack.querySelectorAll('.print-cover tbody tr')].map((r) => [...r.children].map((c) => c.textContent));
+    expect(names).toEqual([['치수 도면', '2'], ['가구 배치', '3'], ['가구 1, 3 · A × 2', '4~6'], ['가구 2 · B', '7~9'], ['어느 가구에도 들지 않은 부품', '10'], ['부품표', '11']]);
+    expect(look()).toEqual(was);
+    const tables = [...pack.querySelectorAll('.print-table')];
+    const count = (x: Element): Map<string, number> => new Map(cells(x, 'table').map((r) => [r[0]!, parseInt(r[3]!, 10)]));
+    const [one, two, rest, sum] = tables.map(count) as [Map<string, number>, Map<string, number>, Map<string, number>, Map<string, number>];
+    const wrong = [...sum].filter(([no, n]) => 2 * (one.get(no) ?? 0) + (two.get(no) ?? 0) + (rest.get(no) ?? 0) !== n);
+    expect([wrong, [one, two, rest, sum].map((m) => [...m.values()].reduce((x, y) => x + y, 0)), list().rows.length === sum.size]).toEqual([[], [6, 15, 1, 28], true]);
+    // 조립 그림의 표도 그 가구의 것이고, 가구 배치에는 부품이 아니라 가구가 있다
+    const aparts = [...pack.querySelectorAll('.print-apart')];
+    expect([cells(aparts[0]!, '.apart-tables').map((r) => r.join()), cells(aparts[1]!, '.apart-tables').map((r) => [r[0], Number(r[3])])]).toEqual([['1,A,6', '2,B,15', '3,A,6'], [...one].map((x) => x)]);
+    // 몇째까지 붙이면 번호가 저마다 달라 똑같은 가구도 따로. 번호로 고른 가구만
+    const asked = $('[data-pack="units"]') as HTMLInputElement;
+    const ask = (v: string): void => { asked.value = v; asked.dispatchEvent(new Event('input')); };
+    ask('4');
+    expect([($('.pack-go') as HTMLButtonElement).disabled, $('.pack .nest-error')!.textContent, asked.getAttribute('aria-invalid')]).toEqual([true, '나눈 가구에 있는 번호를 「1, 3~5」처럼 넣으세요.', 'true']);
+    ask('2');
+    expect((await print('.pack-go')).querySelectorAll('.pack-page').length).toBe(8);
+    ask('');
+    const back = location.pathname + location.search;
+    const korean: string[] = [];
+    let dispose: (() => void) | undefined;
+    try {
+      for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) {
+        history.replaceState(null, '', `/opencad-skp/${lang}/`);
+        dispose = await installLocalization(document.body);
+        for (const x of (await print('.pack-go')).querySelectorAll('.pack-page')) if (/[가-힣]/.test(bare(x.textContent!))) korean.push(`${lang}: ${bare(x.textContent!)}`);
+        // 옮겨 적는 상태 줄은 다시 그릴 때 바뀐다
+        $('.furn-home')!.click();
+        await until(() => !/[가-힣]/.test(bare($('.pack')!.textContent! + $('.furn')!.textContent!)), `${lang} 탭에 남은 한국어: ${bare($('.pack')!.textContent! + $('.furn')!.textContent!)}`);
+        dispose();
+      }
+      expect(korean).toEqual([]);
+    } finally {
+      dispose?.();
+      history.replaceState(null, '', back);
+      await installLocalization(document.body).then((f) => f());
+    }
+    // 나누지 않으면 전과 같은 차례다
+    $('[data-pack="split"]')!.click();
+    expect([...(await print('.pack-go')).querySelectorAll('.print-cover tbody td:first-child')].map((x) => x.textContent)).toEqual(['치수 도면', '조립 그림', '부품표']);
   });
 });

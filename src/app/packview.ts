@@ -8,21 +8,24 @@
  * - 넣을 것이 없는 것(원판에 앉히지 않았다)은 빼고, 뺐다고 탭과 첫 쪽에 적는다
  * - 조금씩 나눠 만들고 멈출 수 있다. 그사이 목록 · 고른 부품 · 테이프 · 보이는 것 · 언어가 바뀌었으면 서로 다른 때의 쪽이 섞이므로 인쇄하지 않는다
  * - 이름표는 용지가 달라 넣지 않는다
+ * - 592차: 모형에 가구가 여럿이면(furnview.ts) 치수 도면 · 조립 그림 · 부품표를 가구마다 묶어 넣는다. 모두 함께 그린 치수 도면과 어느 것이 몇 번 가구인지의 그림을 앞에, 어느 가구에도 들지 않은 부품의 표를 뒤에 둔다.
+ *   똑같은 가구는 한 번만 넣고 몇 벌인지 적는다. 온 모형의 부품표와 가공 도면, 원판 배치, 각재 자르기, 가공 합계는 나누지 않는다: 자르고 파는 일은 함께 한다
  */
 import type { ApartView } from './apartview';
 import { pace } from './apartmesh';
 import type { BarView } from './barview';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
-import type { DrawView } from './drawview';
+import { type DrawView, readRows } from './drawview';
 import type { EdgeView } from './edgeview';
 import { printPages } from './exporter';
 import { visibleParts } from './exportparts';
 import { fileText as F, joinMixed, type Mixed, nameText } from './filetext';
 import { fmtCount, fmtNum } from './format';
+import { type FurnView, type Kind, kindName, type Unit } from './furnview';
 import { mixNodes, mixText, uiText } from './i18n';
 import type { NestView } from './nestview';
-import { pagesOf } from './packlay';
+import { folder } from './packlay';
 import { groupSection, hint } from './panel';
 import { names, rimTexts, rowNotes } from './platetext';
 import { MARGIN, PAPERS } from './printscale';
@@ -56,19 +59,17 @@ const WHYS: Partial<Record<Key, readonly [why: string, how: string]>> = {
 };
 /** 넣지 못한 것과 그 까닭 */
 const left = (key: Key): Mixed => joinMixed([[NAMES[key]], [WHYS[key]![0]]]);
-/** 종이의 1 mm(CSS px) */
-const PX = 96 / 25.4;
-/** 쪽마다 아래에 남기는 높이(mm): 인쇄할 때의 글자 폭이 화면과 조금 달라 줄이 하나쯤 늘어도 넘치지 않게 */
-const SPARE = 5;
 
-/** 묶음에 넣을 것 하나: 이름과 새 쪽에서 시작하는 것들 */
+/** 묶음에 넣을 것 하나: 이름과 재는 기준, 새 쪽에서 시작하는 것들. whole: 고른 부품만이 아니라 가구 전체인 것 */
 interface Part {
-  key: Key;
-  docs: HTMLElement[];
+  name: Mixed;
+  basis: string;
+  docs: { el: HTMLElement; whole?: boolean }[];
 }
+const LOOSE = '어느 가구에도 들지 않은 부품';
 
-/** 부품표: 줄마다 번호 · 이름 · 크기 · 개수, 있으면 재질과 엣지, 비고 */
-export function partsPage(o: { list: Pick<PlateList, 'rows'>; units: UnitsDisplay; edges: Pick<EdgeView, 'cut' | 'cutting' | 'chosen'>; count: (row: number) => number }): HTMLElement {
+/** 부품표: 줄마다 번호 · 이름 · 크기 · 개수, 있으면 재질과 엣지, 비고. name(592차): 온 모형이 아니라 그것의 몫이다. each: 여러 벌 가운데 하나의 개수다 */
+export function partsPage(o: { list: Pick<PlateList, 'rows'>; units: UnitsDisplay; edges: Pick<EdgeView, 'cut' | 'cutting' | 'chosen'>; count: (row: number) => number; name?: Mixed; each?: boolean }): HTMLElement {
   const { list, edges } = o;
   const { per, name: unit } = plainUnit(o.units);
   // 가공 도면과 같은 자리까지
@@ -88,7 +89,8 @@ export function partsPage(o: { list: Pick<PlateList, 'rows'>; units: UnitsDispla
   return h(
     'div',
     { class: 'print-list print-table' },
-    h('h1', {}, uiText('부품표')),
+    h('h1', {}, ...(o.name ? mixNodes(o.name) : [uiText('부품표')])),
+    o.each ? h('p', {}, uiText('개수는 가구 하나에 드는 것입니다.')) : null,
     h(
       'table',
       {},
@@ -100,7 +102,7 @@ export function partsPage(o: { list: Pick<PlateList, 'rows'>; units: UnitsDispla
         td('is-name', ...mixNodes(names(r))),
         td('is-size', area(r.size)),
         edges.cutting ? td('is-size', cut) : null,
-        td('', ...mixNodes([count < r.count ? `${fmtCount(count)}개(모두 ${fmtCount(r.count)}개 가운데)` : `${fmtCount(count)}개`])),
+        td('', ...mixNodes([count < r.count && !o.name ? `${fmtCount(count)}개(모두 ${fmtCount(r.count)}개 가운데)` : `${fmtCount(count)}개`])),
         clad ? td('is-name', ...mixNodes(joinMixed(r.mats.map((x) => [nameText(x)]), ', '))) : null,
         edged ? td('is-name', ...mixNodes(edge)) : null,
         noted ? td('is-name', notes.join(' · ')) : null,
@@ -116,9 +118,14 @@ export class PackView {
   /** 재는 기준. 처음에는 재단 크기: 한 묶음에 든 원판 배치와 가공 합계가 재단 크기다 */
   private sawn = true;
   private worked = false;
+  /** 592차: 가구마다 나눠 넣는다. asked: 넣을 가구 번호의 글(비우면 모두) */
+  private split = true;
+  private asked = '';
   /** 만드는 일을 멈추는 표 */
   private turn = 0;
   private busy = false;
+  /** 가구를 처음 나누는 것을 기다리는 중 */
+  private waiting = false;
   private said: Mixed[] = [];
   private failed = '';
   private told = '';
@@ -129,6 +136,7 @@ export class PackView {
     private readonly d: SkpDoc,
     private readonly edges: EdgeView,
     private readonly recut: Pick<RecutView, 'picks' | 'notice'>,
+    private readonly furn: FurnView,
   ) {
     this.paper = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'letterp' : 'a4p';
   }
@@ -138,11 +146,29 @@ export class PackView {
     this.list = list;
     this.said = [];
     this.failed = '';
+    this.asked = '';
+  }
+  /** 592차: 가구를 나눈 것이 달라졌다 */
+  regroup(): void {
+    if (this.busy && !this.waiting) {
+      this.stop();
+      this.failed = '만드는 동안 바뀐 것이 있어 인쇄하지 않았습니다. 다시 누르세요.';
+    }
+    this.tell();
+  }
+  /** 가구마다 넣을 가구들. 나누지 않으면 빈 목록, 번호를 읽을 수 없거나 그런 가구가 없으면 null */
+  private chosen(): readonly Unit[] | null {
+    const { units } = this.furn;
+    if (!this.split || !units.length || !['size', 'apart', 'parts'].some((k) => this.on.has(k as Key))) return [];
+    const rows = readRows(this.asked, units.at(-1)!.no);
+    const own = rows && new Set(rows);
+    const l = own && (this.asked.trim() ? units.filter((u) => own.has(u.no - 1)) : units);
+    return l?.length ? l : null;
   }
   /** 만들던 것을 멈춘다(접기, 다시 찾기, 다른 문서) */
   stop(): void {
     this.turn++;
-    this.busy = false;
+    this.busy = this.waiting = false;
   }
 
   /** 만들 개수: 고른 부품만 쓰는 중이면 고른 것만 */
@@ -163,30 +189,26 @@ export class PackView {
   /** 넣을 것들과 적어도 몇 쪽인지(첫 쪽까지) */
   private least(): number {
     const own = this.keys().filter((k) => this.on.has(k) && !this.empty(k));
-    return own.length && 1 + own.reduce((n, k) => n + (k === 'draw' ? this.host.draws.chosen(this.worked).rows.length : 1), 0);
+    // 가구마다의 것은 모두 똑같은 가구일 수 있어 한 벌만 센다
+    const more = this.chosen()?.length ? own.filter((k) => k === 'size' || k === 'apart' || k === 'parts').length : 0;
+    return own.length && 1 + more + own.reduce((n, k) => n + (k === 'draw' ? this.host.draws.chosen(this.worked).rows.length : 1), 0);
   }
   /** 이것이 달라지면 만들던 쪽과 맞지 않는다 */
   private sign(): readonly unknown[] {
     const { list, edges, recut, host } = this;
-    return [list, recut.picks(), edges.seen(list!), edges.rows(list!.rows), edges.chosen, host.nest.now(), host.bars.now(), document.documentElement.lang, JSON.stringify(visibleParts(this.d))];
+    return [list, this.furn.units, recut.picks(), edges.seen(list!), edges.rows(list!.rows), edges.chosen, host.nest.now(), host.bars.now(), document.documentElement.lang, JSON.stringify(visibleParts(this.d))];
   }
 
   // ───────────────────────── 만들기 ─────────────────────────
 
   /** 저마다의 묶음에서 쪽이 될 것을 받는다. 넣을 것이 없으면 빈 목록, 받지 못했거나 멈췄으면 null */
-  private async docs(key: Key, alive: () => boolean, drops: (() => void)[], step: () => void): Promise<HTMLElement[] | null> {
+  private async docs(key: Exclude<Key, 'apart'>, alive: () => boolean, step: () => void): Promise<HTMLElement[] | null> {
     const { host, paper } = this;
     const list = this.edges.seen(this.list!);
     if (key === 'size') {
       const view = await host.sizes();
       const page = view && alive() ? await view.pack(paper, alive) : null;
       return view && (page ? [page] : []);
-    }
-    if (key === 'apart') {
-      const view = await host.apart();
-      const got = view && alive() ? await view.pack(paper, alive) : null;
-      if (got) drops.push(got.drop);
-      return view && (got ? [got.sheet] : []);
     }
     if (key === 'parts') {
       return [partsPage({ list, units: this.d.units, edges: this.edges, count: (row) => this.count(row) })];
@@ -207,6 +229,71 @@ export class PackView {
     const page = key === 'nest' ? await pace(host.nest.pack(), alive) : key === 'bars' ? host.bars.pack() : host.works.pack();
     return page ? [page] : [];
   }
+  /** 넣을 것들과 넣지 못한 것들. 받지 못했거나 멈췄으면 null */
+  private async parts(alive: () => boolean, drops: (() => void)[], step: () => void, more: (n: number) => void): Promise<{ parts: Part[]; missing: Mixed[] } | null> {
+    const { host, paper, furn, edges, d } = this;
+    const picks = this.recut.picks();
+    const list = edges.seen(this.list!);
+    const on = this.keys().filter((k) => this.on.has(k));
+    const parts: Part[] = [];
+    const missing: Mixed[] = [];
+    const basis: Record<Key, string> = { size: '마감 크기', apart: '마감 크기', parts: '마감 크기와 재단 크기', draw: this.sawn ? '재단 크기' : '마감 크기', nest: '재단 크기', bars: '', sums: '재단 크기' };
+    const put = (key: Key, docs: readonly HTMLElement[], name: Mixed = [NAMES[key]]): void => void (docs.length ? parts.push({ name, basis: basis[key], docs: docs.map((el) => ({ el, whole: key === 'size' || key === 'apart' })) }) : missing.push(left(key)));
+    const view = on.includes('apart') ? await host.apart() : null;
+    if (!alive() || (on.includes('apart') && !view)) return null;
+    // 592차: 가구마다. 몇째까지 붙이면 번호가, 고른 부품만이면 개수가 가구마다 달라 묶지 않는다
+    const units = this.chosen() ?? [];
+    const got = units.length ? await pace(furn.kinds(units, new Map(visibleParts(d)), !!picks || !!view?.nth), alive) : { kinds: [], gone: [] };
+    if (!got) return null;
+    const { kinds, gone } = got;
+    const each = (['size', 'apart', 'parts'] as const).filter((k) => on.includes(k)).length;
+    more(each * Math.max(0, kinds.length - 1));
+    const shots = view && (await view.packs(paper, units.length ? [{ all: furn.units }, ...kinds.map((kind) => ({ kind }))] : [{}], alive));
+    shots?.forEach((x) => drops.push(x.drop));
+    if (!alive()) return null;
+    const own = async (kind: Kind): Promise<Part | null> => {
+      const docs: Part['docs'] = [];
+      if (on.includes('size')) {
+        const sizes = await host.sizes();
+        const page = sizes && alive() ? await sizes.pack(paper, alive, kind) : null;
+        if (page) docs.push({ el: page, whole: true });
+        if (!alive()) return null;
+      }
+      const shot = shots?.[1 + kinds.indexOf(kind)];
+      if (shot) docs.push({ el: shot.sheet, whole: true });
+      const count = furn.count(kind[0].own, picks);
+      if (on.includes('parts') && count.size) {
+        const el = partsPage({ list, units: d.units, edges, count: (row) => count.get(row) ?? 0, name: joinMixed([kindName(kind), ['부품표']]), each: kind.length > 1 });
+        // 번호 · 이름 · 크기 · 개수뿐이면 조립 그림의 표와 같은 것이라 쪽을 더하지 않는다
+        if (!shot || picks || el.querySelectorAll('th').length > 4) docs.push({ el });
+      }
+      step();
+      return { name: kindName(kind), basis: basis[on.includes('parts') ? 'parts' : 'size'], docs };
+    };
+    /** 가구마다의 것과 어느 가구에도 들지 않은 부품 */
+    const apiece = async (): Promise<boolean> => {
+      for (const kind of kinds) {
+        const x = await own(kind);
+        if (!x) return false;
+        if (x.docs.length) parts.push(x);
+      }
+      const rest = furn.count(furn.rest, picks);
+      if (on.includes('parts') && rest.size) put('parts', [partsPage({ list, units: d.units, edges, count: (row) => rest.get(row) ?? 0, name: [LOOSE] })], [LOOSE]);
+      return true;
+    };
+    const first = on.filter((k) => k === 'size' || k === 'apart');
+    for (const key of [...first, null, ...on.filter((k) => k !== 'size' && k !== 'apart')]) {
+      if (!key) {
+        if (units.length && !(await apiece())) return null;
+        continue;
+      }
+      const docs = this.empty(key) ? [] : key === 'apart' ? (shots ? [shots[0]!.sheet] : []) : await this.docs(key, alive, step);
+      if (!alive() || !docs) return null;
+      put(key, docs, key === 'apart' && units.length ? ['가구 배치'] : undefined);
+    }
+    for (const u of gone) missing.push(joinMixed([kindName([u]), ['모두 숨겨져 있음']]));
+    return { parts, missing };
+  }
 
   /** 만들기 시작한다 */
   start(): void {
@@ -220,63 +307,63 @@ export class PackView {
     this.busy = true;
     this.said = [];
     this.failed = '';
-    const sign = this.sign();
-    const least = this.least();
+    const sign = [...this.sign()];
+    let most = this.least();
     let done = 0;
     const step = (): void => {
       const bar = this.body?.querySelector('progress');
-      if (bar && alive()) bar.value = Math.min(1, ++done / (2 * least));
+      if (bar && alive()) bar.value = Math.min(1, ++done / (2 * most));
     };
     this.tell();
+    this.waiting = true;
+    await this.furn.ready();
+    this.waiting = false;
+    if (!alive()) return;
+    if (!this.chosen()) {
+      this.stop();
+      return this.tell();
+    }
+    // 가구를 이제 막 나눴을 수 있다
+    sign[1] = this.furn.units;
+    most = this.least();
     const drops: (() => void)[] = [];
     const drop = (): void => drops.splice(0).forEach((f) => f());
     // 화면 밖에서 종이의 폭으로 놓고 잰다
-    const frame = h('div', { class: 'pack-frame', style: `width:${w - 2 * MARGIN}mm`, 'aria-hidden': 'true', 'data-i18n-skip': '', translate: 'no' });
+    let fold: ReturnType<typeof folder> | null = null;
     let printed = false;
     try {
-      const parts: Part[] = [];
-      const missing: Key[] = [];
-      for (const key of this.keys().filter((k) => this.on.has(k))) {
-        const docs = this.empty(key) ? [] : await this.docs(key, alive, drops, step);
-        if (!alive()) return;
-        if (!docs) return this.stop();
-        if (docs.length) parts.push({ key, docs });
-        else missing.push(key);
-      }
-      document.body.append(frame);
+      const got = await this.parts(alive, drops, step, (n) => void (most += n));
+      if (!alive()) return;
+      if (!got) return this.stop();
+      const { parts, missing } = got;
+      const { cut: folded } = (fold = folder(paper));
       const date = new Date().toLocaleDateString(document.documentElement.lang || undefined);
-      const head = (name: string): HTMLElement => h('p', { class: 'pack-top' }, h('span', {}, ...mixNodes([F(d.name)]), ` · ${date}`), h('b', {}, name ? `${uiText(name)} · ` : '', h('span', { class: 'pack-no' }, '000 / 000')));
-      const page = (name: string, x: HTMLElement): HTMLElement => h('section', { class: 'pack-page' }, head(name), x);
-      const pages: { key: Key; pages: HTMLElement[] }[] = [];
-      const cut = (name: string, doc: HTMLElement): HTMLElement[] => {
-        doc.classList.remove('print-sheet');
+      const head = (name: Mixed): HTMLElement => h('p', { class: 'pack-top' }, h('span', {}, ...mixNodes([F(d.name)]), ` · ${date}`), h('b', {}, ...(name.length ? [...mixNodes(name), ' · '] : []), h('span', { class: 'pack-no' }, '000 / 000')));
+      const page = (name: Mixed, x: HTMLElement): HTMLElement => h('section', { class: 'pack-page' }, head(name), x);
+      const pages: (Omit<Part, 'docs'> & { pages: HTMLElement[] })[] = [];
+      const cut = (name: Mixed, doc: HTMLElement): HTMLElement[] => {
         // 종이의 크기와 문서 이름은 묶음의 것을 쓴다
         doc.querySelectorAll('style, .draw-doc').forEach((x) => x.remove());
-        const top = head(name);
-        frame.replaceChildren(top, doc);
-        const room = (tall - 2 * MARGIN - SPARE) * PX - (doc.getBoundingClientRect().top - frame.getBoundingClientRect().top);
-        const own = pagesOf(doc, room).map((x) => page(name, x));
-        frame.replaceChildren();
-        return own;
+        return folded(doc, head(name)).map((x) => page(name, x));
       };
       const whole = this.recut.picks() ? [this.whole()] : [];
       const steps = function* (): Generator<void, true> {
-        for (const { key, docs } of parts) {
+        for (const { docs, ...x } of parts) {
           const own: HTMLElement[] = [];
           for (const doc of docs) {
-            if (key === 'size' || key === 'apart') doc.prepend(...whole.map((x) => x.cloneNode(true)));
-            for (const x of cut(NAMES[key], doc)) own.push(x);
+            if (doc.whole) doc.el.prepend(...whole.map((x) => x.cloneNode(true)));
+            for (const p of cut(x.name, doc.el)) own.push(p);
             step();
             yield;
           }
-          pages.push({ key, pages: own });
+          pages.push({ ...x, pages: own });
         }
         return true;
       };
       if (!(await pace(steps(), alive))) return;
       // 첫 쪽이 한 쪽을 넘으면 그만큼 뒤로 민다
-      let first = cut('', this.cover(pages, missing, 1));
-      if (first.length > 1) first = cut('', this.cover(pages, missing, first.length));
+      let first = cut([], this.cover(pages, missing, 1));
+      if (first.length > 1) first = cut([], this.cover(pages, missing, first.length));
       const all = [...first, ...pages.flatMap((x) => x.pages)];
       all.forEach((x, i) => (x.querySelector('.pack-no')!.textContent = `${i + 1} / ${all.length}`));
       if (this.sign().some((x, i) => x !== sign[i])) {
@@ -286,7 +373,7 @@ export class PackView {
       }
       const sheet = h('div', { class: 'print-sheet print-pack', 'aria-hidden': 'true', 'data-i18n-skip': '', translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:${MARGIN}mm}`), ...all);
       this.stop();
-      this.said = [[`모두 ${fmtCount(all.length)}쪽`], ...missing.map(left)];
+      this.said = [[`모두 ${fmtCount(all.length)}쪽`], ...missing];
       printed = true;
       printPages(sheet, sheet.querySelector('img') ?? undefined, drop);
     } catch (e) {
@@ -295,7 +382,7 @@ export class PackView {
       this.stop();
       this.failed = '작업 묶음을 만들지 못했습니다.';
     } finally {
-      frame.remove();
+      fold?.drop();
       if (!printed) drop();
       if (!this.busy) this.tell();
     }
@@ -305,13 +392,12 @@ export class PackView {
     return h('p', { class: 'draw-basis' }, uiText('고른 부품만이 아니라 가구 전체입니다.'));
   }
   /** 첫 쪽: 무엇이 몇 쪽부터인지, 무엇으로 쟀는지, 넣지 않은 것 */
-  private cover(parts: readonly { key: Key; pages: readonly HTMLElement[] }[], missing: readonly Key[], own: number): HTMLElement {
+  private cover(parts: readonly (Omit<Part, 'docs'> & { pages: readonly HTMLElement[] })[], missing: readonly Mixed[], own: number): HTMLElement {
     const { edges } = this;
     const picks = this.recut.picks();
     const chosen = picks && [...picks.values()].reduce((s, l) => s + l.length, 0);
     const count = (bar: boolean): [kinds: number, all: number] => { const l = this.list!.rows.filter((r) => !!r.bar === bar); return [l.length, l.reduce((s, r) => s + r.count, 0)]; };
     const [[flat, flats], [bar, bars]] = [count(false), count(true)];
-    const basis: Record<Key, string> = { size: '마감 크기', apart: '마감 크기', parts: '마감 크기와 재단 크기', draw: this.sawn ? '재단 크기' : '마감 크기', nest: '재단 크기', bars: '', sums: '재단 크기' };
     let from = own + 1;
     return h(
       'div',
@@ -324,13 +410,13 @@ export class PackView {
         'table',
         {},
         h('thead', {}, h('tr', {}, ...['들어 있는 것', '쪽', ...(edges.cutting ? ['재는 기준'] : [])].map((x) => h('th', {}, uiText(x))))),
-        h('tbody', {}, ...parts.map(({ key, pages }) => {
+        h('tbody', {}, ...parts.map(({ name, basis, pages }) => {
           const at = from;
           from += pages.length;
-          return h('tr', {}, h('td', {}, uiText(NAMES[key])), h('td', {}, pages.length > 1 ? `${at}~${from - 1}` : String(at)), edges.cutting ? h('td', {}, uiText(basis[key])) : null);
+          return h('tr', {}, h('td', {}, ...mixNodes(name)), h('td', {}, pages.length > 1 ? `${at}~${from - 1}` : String(at)), edges.cutting ? h('td', {}, uiText(basis)) : null);
         })),
       ),
-      ...(missing.length ? [h('p', {}, uiText('넣지 않은 것')), h('ul', {}, ...missing.map((k) => h('li', {}, ...mixNodes(left(k)))))] : []),
+      ...(missing.length ? [h('p', {}, uiText('넣지 않은 것')), h('ul', {}, ...missing.map((m) => h('li', {}, ...mixNodes(m))))] : []),
       h('p', { class: 'draw-how' }, uiText('번호는 부품 목록·DXF·이름표·가공 도면과 같습니다.')),
       h('p', { class: 'draw-how' }, uiText('도면에서 재지 말고 적힌 값을 쓰세요.')),
     );
@@ -344,7 +430,8 @@ export class PackView {
     if (!body || !this.list) return;
     const least = this.least();
     const error = body.querySelector<HTMLElement>('.nest-error')!;
-    const failed = this.failed || (busy || this.keys().some((k) => this.on.has(k)) ? '' : '넣을 것을 하나 이상 고르세요.');
+    const units = this.chosen();
+    const failed = this.failed || (busy || this.keys().some((k) => this.on.has(k)) ? (units ? '' : '나눈 가구에 있는 번호를 「1, 3~5」처럼 넣으세요.') : '넣을 것을 하나 이상 고르세요.');
     error.hidden = !failed;
     if (error.textContent !== failed) error.textContent = failed;
     const said: Mixed[] = busy ? [['쪽을 만드는 중…']] : this.said.length ? this.said : least ? [[`적어도 ${fmtCount(least)}쪽`]] : [];
@@ -357,7 +444,20 @@ export class PackView {
     for (const x of body.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')) x.disabled = busy;
     const go = body.querySelector<HTMLButtonElement>('.pack-go')!;
     go.textContent = busy ? '취소' : '인쇄';
-    go.disabled = !busy && !least;
+    go.disabled = !busy && (!least || !units);
+    // 592차
+    const many = this.furn.units.length;
+    body.querySelector<HTMLElement>('.pack-split')!.hidden = !many;
+    body.querySelector<HTMLElement>('.pack-units')!.hidden = !this.split;
+    const asked = body.querySelector<HTMLInputElement>('[data-pack="units"]')!;
+    if (units || busy) ['aria-invalid', 'aria-describedby'].forEach((x) => asked.removeAttribute(x));
+    else {
+      asked.setAttribute('aria-invalid', 'true');
+      asked.setAttribute('aria-describedby', 'pack-error');
+    }
+    const kinds = body.querySelector('.pack-many')!;
+    const sum = `${fmtCount(many)}개`;
+    if (kinds.textContent !== sum) kinds.textContent = sum;
     for (const key of this.keys()) {
       const why = body.querySelector<HTMLElement>(`[data-why="${key}"]`);
       if (why) why.hidden = !this.empty(key);
@@ -395,6 +495,12 @@ export class PackView {
     const size = h('select', { class: 'nest-input', 'data-pack': 'basis' }, h('option', { value: 'cut' }, '재단 크기'), h('option', { value: 'finish' }, '마감 크기'));
     size.value = this.sawn ? 'cut' : 'finish';
     size.addEventListener('change', set(() => (this.sawn = size.value === 'cut')));
+    const split = h('input', { type: 'checkbox', 'data-pack': 'split' });
+    split.checked = this.split;
+    split.addEventListener('change', set(() => (this.split = split.checked)));
+    const asked = h('input', { type: 'text', class: 'nest-input', 'data-pack': 'units', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+    asked.value = this.asked;
+    asked.addEventListener('input', set(() => (this.asked = asked.value)));
     const go = h('button', { class: 'mini-btn pack-go', type: 'button' }, '인쇄');
     go.addEventListener('click', () => {
       if (!this.busy) return this.start();
@@ -409,11 +515,22 @@ export class PackView {
       h('div', { role: 'group', 'aria-label': '넣을 것' }, ...this.keys().flatMap(check)),
       h(
         'div',
+        { class: 'pack-split', hidden: true },
+        h('label', { class: 'prow opt' }, split, h('span', { class: 'name' }, '가구마다 나눠 넣기'), h('span', { class: 'count pack-many' })),
+        h(
+          'div',
+          { class: 'pack-units' },
+          h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '넣을 가구 번호(비우면 모두)'), asked)),
+          hint('치수 도면, 조립 그림, 부품표를 가구마다 묶어 넣습니다. 똑같은 가구는 한 번만 넣고 몇 벌인지 적습니다. 나눈 것은 「가구 나누기」에서 고칩니다.'),
+        ),
+      ),
+      h(
+        'div',
         { class: 'nest-fields' },
         h('label', { class: 'nest-field' }, h('span', {}, '종이'), paper),
         this.edges.cutting ? h('label', { class: 'nest-field' }, h('span', {}, '가공 도면을 재는 기준'), size) : null,
       ),
-      h('p', { class: 'nest-error', role: 'alert', hidden: true }),
+      h('p', { class: 'nest-error', id: 'pack-error', role: 'alert', hidden: true }),
       h('div', { class: 'pack-said', role: 'status', 'data-i18n-skip': '' }),
       h('progress', { max: 1, value: 0, 'aria-label': '쪽을 만드는 중…', style: 'width:100%', hidden: true }),
       h('div', { class: 'file-acts' }, go),
@@ -425,5 +542,7 @@ export class PackView {
     host.append(groupSection('작업 묶음 인쇄', this.body));
     this.told = '';
     this.tell();
+    // 나눈 답이 나오면 regroup이 다시 쓴다
+    void this.furn.ready();
   }
 }

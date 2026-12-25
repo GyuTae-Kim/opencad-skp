@@ -5,6 +5,7 @@
  * - 선과 가림은 convert/hide.ts, 재고 놓는 셈은 sizelay.ts. 연 파일의 장면에서 바로 셈하고 파일을 다시 읽지 않는다
  * - 그리는 것은 「판 부품」 목록에 든 것(판 · 각재와 판이 아닌 것까지) 가운데 지금 화면에 보이는 것이다. 숨기거나 태그를 끄면 다시 그린다. 떨어뜨려 놓은 동안에도 모형의 제자리로 그린다
  * - 부드러운 모서리와 숨긴 모서리는 그리지 않는다. 둥근 것은 겉선을 그린다. 단면을 켜 두었어도 자르지 않은 모양이다
+ * - 592차: 모형에 가구가 여럿이면(furnview.ts) 모두 함께 그리거나 하나만 그린다. 하나는 저마다 바로 놓고 그 가구의 앞에서 본다. 판 두께의 번호도 그 가구의 것만 적는다
  * - 어림한 값에는 「≈」, 적지 못한 치수와 비스듬히 놓여 줄어 보이는 부품은 몇 개인지 종이에 적는다
  */
 import type { DxfLoop, DxfText, P2 } from '../convert/dxf';
@@ -17,6 +18,8 @@ import { downloadBlob, printPages } from './exporter';
 import { visibleParts } from './exportparts';
 import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
 import { fmtCount, fmtNum } from './format';
+import { type FurnView, type Kind, kindName, type Unit, unitOptions } from './furnview';
+import type { Side } from './furniture';
 import { mixNodes, mixText, uiText } from './i18n';
 import { groupSection, hint } from './panel';
 import { nameOf } from './partscsv';
@@ -44,8 +47,8 @@ export function sizeText(mm: number, per: number): string {
   return fmtNum(v, most);
 }
 
-/** 그릴 것을 장면에서 모은다(mm, 첫 부품의 자리에서). 조금씩 나눠 돈다 */
-export function* gather(d: Pick<SkpDoc, 'scene' | 'tree' | 'extras'>, list: Pick<PlateList, 'rows' | 'other'>, shown: ReadonlyMap<number, readonly { start: number; count: number }[] | null>): Generator<void, Pick<Ask, 'bodies' | 'edges' | 'silent' | 'rows'>> {
+/** 그릴 것을 장면에서 모은다(mm, 첫 부품의 자리에서). 조금씩 나눠 돈다. own: 그 부품들만 */
+export function* gather(d: Pick<SkpDoc, 'scene' | 'tree' | 'extras'>, list: Pick<PlateList, 'rows' | 'other'>, shown: ReadonlyMap<number, readonly { start: number; count: number }[] | null>, own?: readonly Apart[]): Generator<void, Pick<Ask, 'bodies' | 'edges' | 'silent' | 'rows'>> {
   const { scene, tree: t, extras } = d;
   const n = scene.meshes.length;
   const mm = mmPerSceneUnit(scene.units);
@@ -58,15 +61,15 @@ export function* gather(d: Pick<SkpDoc, 'scene' | 'tree' | 'extras'>, list: Pick
     if (item >= n) lines.set(item, [...(lines.get(item) ?? []), ...ranges]);
   };
   let first = true;
-  const all = apartsOf(d, list);
+  const all = own ?? apartsOf(d, list);
   yield;
   for (const a of all) {
     if (bodies.length % 32 === 31) yield;
     const from = a.from.flatMap(({ item, tris }) => {
       if (!shown.has(item)) return [];
       const some = shown.get(item);
-      const own = some ? within({ tris }, some) : null;
-      const left = own ? Uint32Array.from(own.flatMap(({ start, count }) => [...tris.subarray(start, start + count)])) : tris;
+      const seen = some ? within({ tris }, some) : null;
+      const left = seen ? Uint32Array.from(seen.flatMap(({ start, count }) => [...tris.subarray(start, start + count)])) : tris;
       return left.length ? [{ item, tris: left }] : [];
     });
     if (!from.length) continue;
@@ -160,11 +163,11 @@ const missedAt = (s: Sheet, n: (mm: number) => string, unit: string): Mixed[] =>
       ? mix`안쪽 높이 ${F(said)} ${F(unit)}: 맨 아래에서 ${n(a)}부터 ${n(b)}까지, 왼쪽 끝에서 ${n(from)}부터 ${n(to)}까지`
       : mix`안쪽 폭 ${F(said)} ${F(unit)}: 왼쪽 끝에서 ${n(a)}부터 ${n(b)}까지, 맨 아래에서 ${n(from)}부터 ${n(to)}까지`;
   });
-/** 그림 아래에 적을 것 */
-export function notesOf(p: Plan, s: Sheet, list: Pick<PlateList, 'rows'>, align: boolean, n: (mm: number) => string, unit: string): Mixed[] {
+/** 그림 아래에 적을 것. own: 그 줄의 것만 */
+export function notesOf(p: Plan, s: Sheet, list: Pick<PlateList, 'rows'>, align: boolean, n: (mm: number) => string, unit: string, own?: ReadonlyMap<number, number>): Mixed[] {
   const thick = new Map<string, number[]>();
   list.rows.forEach((r, i) => {
-    if (!r.bar) thick.set(n(r.size[2]), [...(thick.get(n(r.size[2])) ?? []), i + 1]);
+    if (!r.bar && (!own || own.has(i))) thick.set(n(r.size[2]), [...(thick.get(n(r.size[2])) ?? []), i + 1]);
   });
   const deg = fmtNum(Math.abs(p.tilt), 1);
   return [
@@ -191,8 +194,10 @@ export class SizeView {
   private seen = '';
   private paper: string;
   private hidden = true;
-  private side = 0;
+  private side: Side = 0;
   private align = true;
+  /** 592차: 그릴 가구. null이면 모두 함께 */
+  private unit_: Unit | null = null;
   private body: HTMLElement | null = null;
   private said: Mixed[] = [];
   /** 상태 칸에 적어 둔 글: 같은 글을 다시 넣으면 화면 읽기가 거듭 읽는다 */
@@ -202,6 +207,7 @@ export class SizeView {
     private readonly d: SkpDoc,
     /** DXF를 저장했다(방문 통계) */
     private readonly track: () => void,
+    private readonly furn: FurnView,
   ) {
     this.paper = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'letterp' : 'a4p';
   }
@@ -211,6 +217,7 @@ export class SizeView {
     this.turn++;
     this.list = list;
     this.plan = null;
+    this.unit_ = null;
     this.busy = false;
     this.failed = '';
     this.said = [];
@@ -227,6 +234,17 @@ export class SizeView {
   /** 숨기거나 켠 것이 있다: 그린 것과 달라졌으면 다시 그린다 */
   changed(): void {
     if (this.opened && this.list && JSON.stringify(visibleParts(this.d)) !== this.seen) this.start();
+  }
+
+  /** 592차: 가구를 나눈 것이 달라졌다. 그리던 가구가 없어졌으면 모두 함께로 */
+  regroup(): void {
+    const was = this.unit_;
+    this.unit_ = was && (this.furn.units.find((u) => u.no === was.no) ?? null);
+    if (this.unit_ !== was) {
+      this.plan = null;
+      if (this.opened) return this.start();
+    }
+    this.tell();
   }
 
   private start(): void {
@@ -249,22 +267,25 @@ export class SizeView {
     });
   }
   /** 지금 화면에 보이는 것의 도면. keep: 그때의 보이기를 받는다 */
-  private *steps(keep: (seen: string) => void = () => {}): Generator<void, { plan: Plan | null }> {
-    const { d, side, align } = this;
+  private *steps(u: Unit | null, keep: (seen: string) => void = () => {}): Generator<void, { plan: Plan | null }> {
+    const { d, align, furn } = this;
     const list = this.list!;
     // 누른 단추가 먼저 그려지게
     yield;
     const parts = visibleParts(d);
     keep(JSON.stringify(parts));
-    const own = yield* gather(d, list, new Map(parts));
+    const side = u ? yield* furn.facing(u) : this.side;
+    const own = yield* gather(d, list, new Map(parts), u?.own.map((i) => furn.aparts[i]!));
     return { plan: own.bodies.length ? yield* planOf({ ...own, side, align }) : null };
   }
   /** 그렸으면 true. 그사이 다른 것을 그리기 시작했으면 false */
   private async draw(alive: () => boolean): Promise<boolean> {
-    const got = await pace(this.steps((seen) => (this.seen = seen)), alive);
+    await this.furn.ready();
+    if (!alive()) return false;
+    const got = await pace(this.steps(this.unit_, (seen) => (this.seen = seen)), alive);
     if (!got || !alive()) return false;
     this.plan = got.plan;
-    if (!got.plan) this.failed = '목록의 부품이 모두 숨겨져 있어 그릴 것이 없습니다.';
+    if (!got.plan) this.failed = this.unit_ ? '이 가구의 부품이 모두 숨겨져 있어 그릴 것이 없습니다.' : '목록의 부품이 모두 숨겨져 있어 그릴 것이 없습니다.';
     return true;
   }
   private get n(): (mm: number) => string {
@@ -306,6 +327,9 @@ export class SizeView {
     for (const b of body.querySelectorAll<HTMLButtonElement>('.size-print, .size-dxf')) b.disabled = !s;
     const turned = body.querySelector<HTMLElement>('.size-align')!;
     turned.hidden = !plan?.tilt;
+    const { unit_: u, furn } = this;
+    unitOptions(body.querySelector<HTMLSelectElement>('[data-size="unit"]')!, furn.units, u);
+    body.querySelector<HTMLSelectElement>('[data-size="front"]')!.value = String(u ? furn.sideOf(u) : this.side);
   }
 
   render(host: HTMLElement): void {
@@ -317,9 +341,16 @@ export class SizeView {
       this.tell();
     });
     const front = h('select', { class: 'nest-input', 'data-size': 'front' }, ...SIDES.map((name, i) => h('option', { value: String(i) }, name)));
-    front.value = String(this.side);
     front.addEventListener('change', () => {
-      this.side = Number(front.value);
+      const side = Number(front.value) as Side;
+      // 가구 하나를 보는 중이면 그 가구의 앞이다
+      if (this.unit_) this.furn.face(this.unit_, side);
+      else this.side = side;
+      this.start();
+    });
+    const which = h('select', { class: 'nest-input', 'data-size': 'unit', 'data-i18n-skip': '' });
+    which.addEventListener('change', () => {
+      this.unit_ = this.furn.units.find((u) => String(u.no) === which.value) ?? null;
       this.start();
     });
     const under = h('input', { type: 'checkbox', 'data-size': 'hidden' });
@@ -346,6 +377,7 @@ export class SizeView {
       h(
         'div',
         { class: 'nest-fields' },
+        h('label', { class: 'nest-field unit-field', hidden: true }, h('span', {}, '그릴 가구'), which),
         h('label', { class: 'nest-field' }, h('span', {}, '앞으로 볼 쪽'), front),
         h('label', { class: 'nest-field' }, h('span', {}, '종이'), paper),
       ),
@@ -364,18 +396,21 @@ export class SizeView {
     this.tell();
   }
 
-  private page(plan: Plan | null, paper: string): HTMLElement | null {
+  private page(plan: Plan | null, paper: string, kind: Kind | null): HTMLElement | null {
     const s = this.sheet(plan, paper);
-    return s && this.list && sizePage({ d: this.d, plan: plan!, sheet: s, paper, whole: this.whole(plan!), notes: notesOf(plan!, s, this.list, this.align, this.n, this.unit) });
+    return s && this.list && sizePage({ d: this.d, plan: plan!, sheet: s, paper, whole: this.whole(plan!), notes: notesOf(plan!, s, this.list, this.align, this.n, this.unit, kind ? this.furn.count(kind[0].own) : undefined), ...(kind ? { name: kindName(kind) } : {}) });
   }
   private print(): void {
-    const page = this.page(this.plan, this.paper);
+    const page = this.page(this.plan, this.paper, this.unit_ && [this.unit_]);
     if (page) printPages(page);
   }
-  /** 591차: 작업 묶음에 넣을 쪽(고른 쪽과 켜고 끈 것은 이 묶음의 것 그대로). 접어 두었어도 그린다. 보이는 부품이 없으면 null */
-  async pack(paper: string, alive: () => boolean): Promise<HTMLElement | null> {
-    const kept = !this.busy && JSON.stringify(visibleParts(this.d)) === this.seen ? this.plan : null;
-    return this.page(kept ?? (await pace(this.steps(), alive))?.plan ?? null, paper);
+  /** 591차: 작업 묶음에 넣을 쪽(고른 쪽과 켜고 끈 것은 이 묶음의 것 그대로). 접어 두었어도 그린다. 보이는 부품이 없으면 null. kind(592차): 그 가구만. 없으면 모두 함께 */
+  async pack(paper: string, alive: () => boolean, kind: Kind | null = null): Promise<HTMLElement | null> {
+    const u = kind?.[0] ?? null;
+    await this.furn.ready();
+    const kept = !this.busy && u === this.unit_ && JSON.stringify(visibleParts(this.d)) === this.seen ? this.plan : null;
+    const plan = kept ?? (await pace(this.steps(u), alive))?.plan ?? null;
+    return alive() ? this.page(plan, paper, kind) : null;
   }
   private async save(): Promise<void> {
     const s = this.sheet();
@@ -386,7 +421,7 @@ export class SizeView {
     try {
       const text = await pace(dxfSteps(loops, size, unit, texts, dash), () => turn === this.turn);
       if (text === undefined) return;
-      const name = nameOf(this.d.name, '-views.dxf');
+      const name = nameOf(this.d.name, `-views${this.unit_ ? `-${this.unit_.no}` : ''}.dxf`);
       downloadBlob(new Blob([text], { type: MESH_MIME.dxf }), name);
       this.said = [[F(name)]];
       this.track();
@@ -398,8 +433,8 @@ export class SizeView {
   }
 }
 
-/** 인쇄할 쪽: 머리, 그림, 적을 것 */
-export function sizePage(o: { d: Pick<SkpDoc, 'name'>; plan: Plan; sheet: Sheet; paper: string; whole: Mixed; notes: readonly Mixed[] }): HTMLElement {
+/** 인쇄할 쪽: 머리, 그림, 적을 것. name(592차): 어느 가구인가 */
+export function sizePage(o: { d: Pick<SkpDoc, 'name'>; plan: Plan; sheet: Sheet; paper: string; whole: Mixed; notes: readonly Mixed[]; name?: Mixed }): HTMLElement {
   const [w, tall] = PAPERS[o.paper]!;
   const svg = sizeSvg(o.sheet);
   const date = new Date().toLocaleDateString(document.documentElement.lang || undefined);
@@ -409,6 +444,7 @@ export function sizePage(o: { d: Pick<SkpDoc, 'name'>; plan: Plan; sheet: Sheet;
     { class: 'print-sheet print-size', 'aria-hidden': 'true', 'data-i18n-skip': '', translate: 'no' },
     h('style', {}, `@page{size:${w}mm ${tall}mm;margin:${MARGIN}mm}`),
     h('p', { class: 'draw-doc' }, ...mixNodes([F(o.d.name)]), ` · ${date}`),
+    o.name ? h('p', { class: 'unit-name' }, ...mixNodes(o.name)) : null,
     h('p', { class: 'draw-size' }, ...mixNodes(joinMixed([o.whole, mix`축척 ${scaleName(o.sheet.scale, comma)}`]))),
     h('div', { class: 'size-fig', html: svg }),
     ...o.notes.map((m) => h('p', { class: 'draw-how' }, ...mixNodes(m))),

@@ -39,6 +39,11 @@ describe('590차 치수 도면의 치수', () => {
     expect(all.map((p) => [spans(p.widths), spans(p.heights)])).toEqual(all.map(() => [['18~400', '418~982'], ['18~300', '18~882', '318~882']]));
     expect(all.map((p) => p.askew)).toEqual([0, 0, 0, 0]);
   });
+  it('592차 검토: 45°로 놓은 장은 반올림이 어느 쪽이든, 손잡이를 넣어 셈하든 빼고 셈하든 늘 같은 쪽으로 편다', () => {
+    const turned = [45 - 1e-9, 45, 45 + 1e-9, -45 - 1e-9, -45, -45 + 1e-9, 135, 225 + 1e-9].map((deg) => plan(CASE, { deg }));
+    expect(turned.map((p) => [+p.tilt.toFixed(3), ...p.size.map(n)].join()).filter((v, i) => v !== (i < 3 || i === 7 ? '45,1000,420,900' : '45,420,1000,900'))).toEqual([]);
+  });
+
   it('바로 놓지 않으면 비스듬히 보이는 부품을 센다', () => {
     const p = plan(CASE, { deg: 33, align: false });
     expect([p.askew, p.widths.length, Math.round(p.size[0])]).toEqual([8, 0, Math.round(1000 * Math.cos((33 * Math.PI) / 180) + 420 * Math.sin((33 * Math.PI) / 180))]);
@@ -47,6 +52,11 @@ describe('590차 치수 도면의 치수', () => {
     const drawer: Box[] = [[31, 0, 100, 43, 350, 250], [357, 0, 100, 369, 350, 250], [43, 0, 110, 357, 338, 116]];
     const p = plan([...([[0, 0, 0, S, 400, 700], [382, 0, 0, 400, 400, 700], [S, 0, 0, 382, 400, S], [S, 0, 682, 382, 400, 700], [900, 0, 0, 918, 400, 700], [1282, 0, 0, 1300, 400, 700], [918, 0, 0, 1282, 400, S]] as Box[]).map(part), ...drawer.map(part)]);
     expect([spans(p.widths), spans(p.heights)]).toEqual([['18~382', '400~900', '43~357', '918~1282'], ['18~682']]);
+  });
+  it('592차: 0.1 mm만 다른 두 장의 칸을 하나로 합쳐 빠뜨리지 않고, 끝수만 다른 칸은 하나로 적는다', () => {
+    const cab = (x: number, top: number): Box[] => [[x, 0, 0, x + S, 400, 720], [x + 400, 0, 0, x + 418, 400, 720], [x + S, 0, 0, x + 400, 400, S], [x + S, 0, 507.05, x + 400, 400, 526.1], [x + S, 0, top, x + 400, 400, 720]];
+    const two = (a: number, b: number): string[] => spans(plan([...cab(0, a), ...cab(700, b)].map(part)).heights);
+    expect([two(701.05, 700.95), two(701.05, 701.0501)]).toEqual([['18~507.05', '526.1~700.95', '526.1~701.05'], ['18~507.05', '526.1~701.05']]);
   });
   it('둥근 다리 사이도 재고, 원의 끝이 아닌 데서 잰 값은 어림이라고 한다', () => {
     const top = part([0, 0, 700, 1200, 600, 730]);

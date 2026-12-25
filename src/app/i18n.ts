@@ -2,7 +2,7 @@ import { createLanguageMenu } from 'opencad-site-kit/i18n/language-menu';
 // 코어 입구·camera가 다시 내보내는 것과 같은 객체(작은 모듈 viewkeys — 첫 화면에 코어 전체를 넣지 않는다, core.ts. 227차: camera는 첫 화면에서 값으로 가져오지 않는다)
 import { VIEW_LABELS } from 'opencad-viewer3d/viewkeys';
 /** Localize only presentation DOM. CAD data, input values and command keys stay intact. */
-import { currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
+import { catalogs, currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
 import { bidiEdges, bidiText, isAppName, isolateText, rawEnglish, slotText, type Mixed } from './filetext';
 import { errorText } from './protocol';
 
@@ -142,8 +142,13 @@ export async function installLocalization(
   const texts = new WeakMap<Node, RecordValue>();
   const attributes = new WeakMap<Element, Map<string, RecordValue>>();
   const control = createLanguageMenu(languages, language, changeLanguage);
+  /**
+   * 한국어(원문) 화면이고 받은 사전이 없는 동안: 옮길 글도 되찾을 원문도 없다(sourceMessage와 translate가 받은 글을 그대로 준다). 링크의 주소만 본다 — 전에는 바뀐 요소마다
+   * 속성 여섯과 글 마디를 모두 훑어, 큰 목록을 다시 그릴 때마다 그 시간이 들었다. 처음 다른 언어로 바꾸는 훑기(changeLanguage)에서는 화면의 글이 모두 원문이다
+   */
+  let plain = language === 'ko' && !Object.keys(catalogs).length;
   function value(current: string, record?: RecordValue): RecordValue {
-    const source = record && current === record.rendered ? record.source : sourceMessage(current);
+    const source = record && current === record.rendered ? record.source : plain ? current : sourceMessage(current);
     const rendered = translate(source, language);
     // Keep spacing around split text nodes and inline elements.
     return { source, rendered: rendered === source ? source : (source.match(/^\s*/)?.[0] ?? '') + rendered + (source.match(/\s*$/)?.[0] ?? '') };
@@ -185,6 +190,12 @@ export async function installLocalization(
     if (node.matches(SKIP)) { if (node.matches('input, textarea, canvas, [contenteditable]')) element(node); return; }
     attrs(node);
     for (const child of Array.from(node.childNodes)) update(child, inside);
+  }
+  /** 원문 화면에서 바뀐 것(plain). deep이 아니면 그 요소만(속성이나 글이 바뀐 것) */
+  function links(node: Node, deep = true): void {
+    if (!(node instanceof Element)) return;
+    if (node.localName === 'a') update(node);
+    else if (deep) for (const a of node.querySelectorAll('a')) update(a);
   }
   function mountSelector(): void {
     // The shared widget preserves native language names with translate="no".
@@ -242,11 +253,19 @@ export async function installLocalization(
     control.setLanguage(language);
     // 260차: 주소를 바꾸지 못하는 창(사이트 틀 sandbox 등 — SecurityError)이면 주소는 그대로 두고 화면을 바꾼다(전에는 던져 화면 언어가 반만 바뀌고 메뉴 누름이 잡히지 않은 거부)
     try { history.replaceState(history.state,'',url.pathname+url.search+url.hash); } catch { /* 주소를 못 바꾸면 그대로 */ }
-    metadata(); canvasLabels(); update(presentationRoot);
+    metadata(); canvasLabels(); update(presentationRoot); plain &&= next === 'ko';
     mountSelector();
     root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));
   }
   const observer = new MutationObserver(records => {
+    if (plain) {
+      for (const record of records) {
+        if (record.type === 'childList') for (const node of Array.from(record.addedNodes)) links(node);
+        else links(record.target, false);
+      }
+      mountSelector();
+      return;
+    }
     // 371차: 이 부름 동안 트리와 SKIP이 보는 속성은 그대로다(update는 글 값과 위 속성 여섯만 바꾼다) — 조상 판정을 요소마다 한 번 기억
     const seen = new Map<Element, boolean>();
     const skipped = (el: Element | null): boolean => {
@@ -261,7 +280,7 @@ export async function installLocalization(
     }
     mountSelector();
   });
-  metadata(); update(presentationRoot); mountSelector();
+  metadata(); if (plain) links(presentationRoot); else update(presentationRoot); mountSelector();
   // 처음 알림(languagechange)에 앱이 다시 그린 글도 옮기게 보기 시작한 뒤에 알린다(214차 — 보기 전에 알려 처음 화면 상태 막대 글이 다른 언어에서 한국어로 남았다, STEP 꼴)
   observer.observe(presentationRoot,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','aria-description','placeholder','alt','href']});
   root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));

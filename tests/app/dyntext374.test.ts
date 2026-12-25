@@ -657,6 +657,9 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/platetext.ts barWork other:call:barTail#1', '각재의 가공 도면의 한 마디 — mixNodes로만(packlay591 · apart589 네 언어)'],
   // 591차: 남는 토막의 글을 탭과 인쇄할 쪽이 나눠 씀
   ['src/app/nestview.ts this.restSaid other:call:hint#0', '남는 토막의 안내 — 탭은 번역층이, 인쇄할 쪽은 inked(uiText)가 글 마디째 옮김(apart589 네 언어)'],
+  // 592차: 조립 그림의 표의 줄과 가구의 이름 — 앱 글 조각(names·판이 아닌 것)을 이름 칸이나 「가구 {0}」 뒤에
+  ['src/app/apartview.ts names ret:return:rows', '조립 그림의 표의 이름 칸 — mixNodes로만(apart589 네 언어)'],
+  ['src/app/furnview.ts this.name other:prop:name', '가구의 이름 — mixNodes·mixText로만(apart589 네 언어)'],
   ['src/app/endsview.ts barWork other:what→row→call:put#0', '거리가 달라진 각재의 구멍·홈 — put(mixText)으로 옮겨 줄에 이음(ends580 네 언어)'],
   ['src/app/endsview.ts barWork other:what→call:put#0', '거리가 달라진 각재의 구멍·홈 — put(mixText)으로 옮겨 「{0}, {1}개씩 간격 {2} {3}」 틀에 끼움(ends580 네 언어)'],
   ['src/app/doc.ts selectionParts other:call:plainText#0', 'selectionText — app.ts snapshot()(자동 확인용, 화면 밖)만 부름'],
