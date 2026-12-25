@@ -91,8 +91,8 @@ function linkButton(copyLink: () => void): HTMLElement {
 }
 
 /** 561차: 견줄 SKP 하나를 고르게 한다(손가락 기기는 거르지 않는다 — app.ts chooseFile). iOS는 문서에 붙지 않은 칸의 결과를 놓칠 수 있어 near 뒤에 붙였다가 뺀다 */
-export function pickSkp(near: HTMLElement, run: (file: File) => void): void {
-  const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: '-1', accept: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? null : SKP_ACCEPT });
+export function pickSkp(near: HTMLElement, run: (file: File) => void, /** 598차: SKP가 아닌 것을 고를 때 */ accept = SKP_ACCEPT): void {
+  const input = h('input', { type: 'file', hidden: true, 'aria-hidden': 'true', tabindex: '-1', accept: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? null : accept });
   input.addEventListener('change', () => {
     const f = input.files?.[0];
     input.remove();

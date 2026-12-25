@@ -568,7 +568,7 @@ export interface PartPrint {
   bar?: true;
   /** 가공만으로 견줘도 되는 네모난 각재의 가공 */
   works?: PlateBarWork[];
-  /** 595차: 판에서 구멍도 홈도 비스듬한 변도 없는 가장 넓은 네모(convert/clear.ts): DXF의 모양에서 왼쪽 끝 · 아래 끝부터의 자리와 길이 · 폭, 왼쪽 · 아래 · 오른쪽 · 위 변에 닿은 옆면 재질의 지문들. 어디까지인지 모르면 없고, 그런 자리가 없으면 크기가 0이다 */
+  /** 595차: 판에서 구멍도 홈도 비스듬한 변도 없는 가장 넓은 네모(convert/clear.ts): DXF의 모양에서 왼쪽 끝 · 아래 끝부터의 자리와 길이 · 폭, 왼쪽 · 아래 · 오른쪽 · 위 변에 닿은 옆면 재질의 지문들. 어디까지인지 모르면 없고, 그런 자리가 없으면 크기가 0이다. 598차: 각재는 단면이 통째로 성한 가장 긴 데(폭은 단면의 폭, 재질은 빈 글) */
   clear?: PartClear;
 }
 export type PartClear = readonly [x: number, y: number, length: number, width: number, left: string, bottom: string, right: string, top: string];

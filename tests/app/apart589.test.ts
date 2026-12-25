@@ -5,6 +5,7 @@
  * 591차: 이것들을 한 번에 인쇄하는 작업 묶음(src/app/packview.ts)도. 쪽을 나누는 셈은 tests/app/packlay591.test.ts
  * 592차: 가구가 여럿인 모형을 나눠(src/app/furnview.ts) 가구마다 보고 인쇄하는 것도 같은 앱에 다른 파일을 열어 본다. 나누는 셈은 tests/app/furniture592.test.ts
  * 596차: 작업 묶음에 든 철물 목록과, 켰다고 기억한 남은 부품이 다시 열어도 나오지 않는 것도. 세는 셈은 tests/app/goods596.test.ts
+ * 598차: 재료비 셈의 단추와 기억, 작업 묶음의 쪽도. 셈은 tests/app/cost598.test.ts
  * 594차: 고친 파일을 열어도 뽑은 부품 번호가 그대로인지도 여기서. 셈은 tests/app/partnos594.test.ts
  * 번호가 가리키는 부품이 목록의 그 부품인지, 번호끼리 겹치지 않는지, 떨어뜨린 부품이 서로 겹치지 않는지, 끄면 처음과 같은지. 답은 지은 모형의 자리와 이름에서 바로 낸다. 떨어뜨리는 셈은 tests/convert/unmake589.test.ts
  */
@@ -924,5 +925,41 @@ describe('592차 가구마다', () => {
     expect([all('.recut').length, picks(), $('.nest-spare')]).toEqual([1, ['다시 자를 부품3개'], null]);
     $('.ver-off')!.click();
     expect(picks()).toEqual(want);
+  });
+  it('598차: 재료비 셈을 펴고 넣은 값은 배치를 따라 다시 셈하고, 다시 열어도 남는다. 작업 묶음에는 고른 때만 들어간다', async () => {
+    localStorage.clear();
+    const file = suites([[A], [B, [600, 0, 0]]], 0, '참나무') as BlobPart;
+    const load = async (name: string): Promise<void> => {
+      void a.openFile(new File([file], name));
+      await until(() => a.doc?.name === name && !a.busy && !!a.els.busy.hidden, '여는 중');
+      a.plates();
+      await until(() => !!$('.plate-cost'), '찾는 중');
+      $('.plate-cost')!.click();
+      await until(() => !!$('[data-cost^="g|"]'), '철물을 세는 중');
+    };
+    const sum = (): string => $('.cost-sum')!.textContent!;
+    const type = (q: string, v: string): void => { const x = $(q) as HTMLInputElement; x.value = v; for (const e of ['input', 'change']) x.dispatchEvent(new Event(e)); };
+    await load('견적.skp');
+    type('[data-cost^="g|"]', '1,500');
+    expect([sum(), $('.cost-missing')!.textContent, document.activeElement?.className]).toEqual(['값이 있는 것만 더한 합 3,000', expect.stringMatching(/^원판: /), 'mini-btn plate-cost']);
+    $('.plate-nest')!.click();
+    ($('.nest-go') as HTMLButtonElement).click();
+    await until(() => !!$('.nest-sheets'), '앉히는 중');
+    const boards = all('[data-cost^="b|"]').length;
+    expect([boards > 0, $('.cost-missing'), $('.cost-less')!.textContent]).toEqual([true, null, `다 된 합이 아닙니다. 값이 없는 줄 ${boards}개는 들지 않았습니다.`]);
+    await until(() => /재료비에 넣은 값 1개/.test($('.keep-said')?.textContent ?? ''), '기억하는 중');
+    await load('다시 연 견적.skp');
+    expect([($('[data-cost^="g|"]') as HTMLInputElement).value, sum()]).toEqual(['1,500', '값이 있는 것만 더한 합 3,000']);
+    // 작업장에 주는 종이에는 고른 때만
+    $('.plate-pack')!.click();
+    await until(() => !!$('.pack-go'), '펴는 중');
+    const boxes = [...document.querySelectorAll<HTMLInputElement>('.pack [data-pack][type="checkbox"]')].filter((x) => !['worked', 'split'].includes(x.dataset.pack!));
+    expect(boxes.filter((x) => !x.checked).map((x) => x.dataset.pack)).toEqual(['cost']);
+    for (const x of boxes) x.click();
+    const pack = await print('.pack-go');
+    expect([cells(pack, '.print-cover').map((x) => x[0]), pack.querySelector('.print-cost .draw-size')!.textContent]).toEqual([['재료비'], sum()]);
+    // 지우고 처음대로 돌리면 이 파일에 넣은 것만 지운다: 기억한 값은 남는다
+    $('.keep-drop')!.click();
+    expect([$('.cost-from')!.textContent, sum()]).toEqual([expect.stringContaining('기억한 값'), '값이 있는 것만 더한 합 3,000']);
   });
 });

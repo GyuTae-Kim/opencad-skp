@@ -148,6 +148,10 @@ export class GoodsView {
   get kinds(): GoodKind[] {
     return this.goods?.kinds.filter((k) => this.on(k)) ?? [];
   }
+  /** 598차: 세어 두었다 */
+  get known(): boolean {
+    return !!this.goods;
+  }
   /** 셀 것이 없다는 것을 안다 */
   get empty(): boolean {
     return !!this.goods && !this.kinds.length;
@@ -159,6 +163,14 @@ export class GoodsView {
     for (const i of x.own) { const u = this.owners!.at.get(i) ?? null; by.set(u, (by.get(u) ?? 0) + 1); }
     return [...by].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
   };
+  /** 598차: 재료비 셈(costview.ts)에 쓸 것. 세는 종류마다의 이름과 크기, 가구마다의 개수 */
+  usage(): { key: string; say: Mixed; n: number; by: Map<Unit | null, number> }[] {
+    return this.kinds.map((k) => {
+      const by = new Map<Unit | null, number>();
+      for (const x of k.items) by.set(this.unitOf(x), (by.get(this.unitOf(x)) ?? 0) + 1);
+      return { key: k.key, say: joinMixed([title(k), [F(this.size(k))], ...(k.mats.length ? [mix`재질 ${joinMixed(k.mats.map((x) => [nameText(x)]), ', ')}`] : [])]), n: k.items.length, by };
+    });
+  }
   /** 그 가구에 드는 종류들 */
   private inside(u: Unit): { k: GoodKind; items: Good[] }[] {
     return this.kinds.flatMap((k) => { const items = k.items.filter((x) => this.unitOf(x) === u); return items.length ? [{ k, items }] : []; });

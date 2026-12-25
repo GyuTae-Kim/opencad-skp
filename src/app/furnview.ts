@@ -86,8 +86,8 @@ export interface Trimmed {
   prints: PartPrints | null;
   cut: Cut | null;
 }
-/** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것 */
-type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside'>;
+/** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것, 재료비에 넣은 값(598차) */
+type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs'>;
 
 const most = (no: readonly number[]): number => no.reduce((m, v) => Math.max(m, v), 0);
 /** k째 묶음을 그 안의 것들로 바꾼다. got: 안에서 나눈 번호 */
@@ -227,7 +227,7 @@ export class FurnView {
       if (!now) return false;
       this.home = got;
       this.take(now.chunks, now.no);
-      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside });
+      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs });
       this.tellKept();
       if (this.body?.isConnected) this.host.show();
       return true;
@@ -465,6 +465,7 @@ export class FurnView {
       ...('pack' in part ? { pack: part.pack } : {}),
       ...('goods' in part ? { goods: part.goods } : {}),
       ...('aside' in part ? { aside: part.aside } : {}),
+      ...('costs' in part ? { costs: part.costs } : {}),
       ...(this.parts ? { parts: this.parts.kept } : {}),
     });
     this.wiped = null;
@@ -658,7 +659,7 @@ export class FurnView {
     }
     if (!now) return;
     this.take(now.chunks, now.no);
-    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside });
+    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs });
     this.host.show();
     this.keptAt?.querySelector<HTMLElement>('.keep-drop')?.focus({ preventScroll: true });
   }

@@ -101,6 +101,11 @@ const VOID_SITES: Record<string, How> = {
   'goodsview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'platesview.ts this.repick': { n: 3, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/], ['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'versusview.ts this.start': { n: 1, inner: [['src/app/versusview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*failed = /]] },
+  // 598차: 재료비 셈 조각 받기(〃), 가구를 나누고 철물을 셀 때까지 기다리기(둘 다 거절하지 않는다), 이 파일에 적기(〃), 값 파일 읽기(읽지 못하면 받지 않은 까닭의 글)
+  'platesview.ts this.toggleCost': { n: 2, inner: [['src/app/platesview.ts', 'getCost', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'costview.ts this.ready': { n: 1, inner: [['src/app/goodsview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /], ['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'costview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'costview.ts this.take': { n: 1, inner: [['src/app/costview.ts', 'take', /await file\.text\(\)[\s\S]*\} catch \(e\) \{/]] },
   'goodsview.ts this.ready': { n: 1, inner: [['src/app/goodsview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'furnview.ts this.open': { n: 1, inner: [['src/app/furnview.ts', 'open', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'packview.ts this.furn.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },

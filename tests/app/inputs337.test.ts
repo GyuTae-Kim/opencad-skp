@@ -89,6 +89,8 @@ const SITES: [key: string, field: string, file: string, snippet: string, value: 
   // 597차
   ['goods-prop', '철물 목록 · 소품이라 부품 목록에서도 빼기', 'src/app/goodsview.ts', "h('input', { type: 'checkbox', 'data-k': i, 'data-key': k.key, 'data-what': 'prop', 'aria-describedby': `goods-${i}` });", '켬/끔', '자판 없음'],
   ['goods-bare', '철물 목록 · 조각을 부품 목록에서 빼기', 'src/app/goodsview.ts', "const bare = h('input', { type: 'checkbox' });", '켬/끔', '자판 없음'],
+  // 598차
+  ['cost-input', '재료비 셈 · 값과 그 밖의 비용의 이름 · 금액', 'src/app/costview.ts', "h('input', { type: 'text', class: 'nest-input', 'data-cost': id, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'next', ...attrs });", '돈(천 단위 구분은 세 자리씩일 때만 — 값의 칸은 소수점이 있는 숫자 자판, 빼는 값이 있는 그 밖의 비용은 글 자판)', '지킴'],
   // 561차
   ['compare-file', '견줄 SKP 고르기(보이지 않음)', 'src/app/infotab.ts', "const input = h('input', { type: 'file', hidden: true,", '파일', '자판 없음'],
   ['compare-show', '견주기 탭 · 보일 것', 'src/app/compareview.ts', "const cb = h('input', { type: 'checkbox', 'aria-label': label });", '켬/끔', '자판 없음'],
@@ -106,11 +108,11 @@ const SRC = join(ROOT, 'src/app');
 const APP_FILES = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
 
 describe('337차 소스 글 — (가) 칸 표가 소스에 있고 앱이 만드는 칸 자리가 표와 같다, number·inputmode·contenteditable 0', () => {
-  it('칸 자리 51 = 표, 판정 셈(고침 2·지킴 12·자판 없음 37 — 597차 철물의 조각 빼기 +2·596차 철물 목록의 체크 +1·595차 이미 자른 개수 +1 지킴과 재료로 쓸 남은 부품 +1·593차 이름표의 가구 넣기 +1·592차 가구마다 나눠 넣기 +1과 가구 번호 칸 둘 +2 지킴·591차 작업 묶음의 체크 둘 +2·590차 조립 그림의 몇째와 치수 도면의 체크 둘 +3·589차 조립 그림의 번호 보이기와 막대 +2·588차 가공 도면의 번호 칸 +1 지킴과 체크 +1·583차 「그 변 모두」 +1·579차 각재 자르기 칸 +1 지킴·578차 다시 자를 부품의 갈래 +1·575차 테이프 두께 +1 지킴·574차 엣지로 셀 재질 +1·571차 이름표 칸 +1 지킴·565차 재단 배치 +2·563차 원 바꾸기 둘·판 부품 범위 +3· 유입 ④-1 파일 주소 칸 +1 지킴·559차 3D 파일 저장 창 +2 자판 없음·560차 자르기 칸 +1·561차 견주기 둘 +2, 축척 칸 +1 지킴)', () => {
+  it('칸 자리 52 = 표, 판정 셈(고침 2·지킴 13·자판 없음 37 — 598차 재료비의 값 +1 지킴·597차 철물의 조각 빼기 +2·596차 철물 목록의 체크 +1·595차 이미 자른 개수 +1 지킴과 재료로 쓸 남은 부품 +1·593차 이름표의 가구 넣기 +1·592차 가구마다 나눠 넣기 +1과 가구 번호 칸 둘 +2 지킴·591차 작업 묶음의 체크 둘 +2·590차 조립 그림의 몇째와 치수 도면의 체크 둘 +3·589차 조립 그림의 번호 보이기와 막대 +2·588차 가공 도면의 번호 칸 +1 지킴과 체크 +1·583차 「그 변 모두」 +1·579차 각재 자르기 칸 +1 지킴·578차 다시 자를 부품의 갈래 +1·575차 테이프 두께 +1 지킴·574차 엣지로 셀 재질 +1·571차 이름표 칸 +1 지킴·565차 재단 배치 +2·563차 원 바꾸기 둘·판 부품 범위 +3· 유입 ④-1 파일 주소 칸 +1 지킴·559차 3D 파일 저장 창 +2 자판 없음·560차 자르기 칸 +1·561차 견주기 둘 +2, 축척 칸 +1 지킴)', () => {
     const c = checker();
     for (const [key, , file, snippet, , verdict] of SITES) c.see(`표 ${key}(${verdict}) — ${file}에 ${JSON.stringify(snippet)}`, read(file).includes(snippet));
     const counts = (v: Verdict): number => SITES.filter((r) => r[5] === v).length;
-    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 51 && counts('고침') === 2 && counts('지킴') === 12 && counts('자판 없음') === 37);
+    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 52 && counts('고침') === 2 && counts('지킴') === 13 && counts('자판 없음') === 37);
     // 앱이 칸을 만드는 자리(h('input'·'textarea')·createElement) — 새 칸이 생기면 표에 더하고 꼴을 판정한다
     const made: string[] = [];
     for (const f of APP_FILES) for (const m of read(`src/app/${f}`).matchAll(/\bh\('(input|textarea)'|createElement\('(input|textarea)'\)/g)) made.push(`${f} ${m[1] ?? m[2]}`);
@@ -121,7 +123,7 @@ describe('337차 소스 글 — (가) 칸 표가 소스에 있고 앱이 만드�
     for (const f of APP_FILES) {
       const t = read(`src/app/${f}`);
       c.see(`(다) ${f}: type number`, !/type: 'number'/.test(t));
-      c.see(`(다) ${f}: inputmode 값`, f === 'furnview.ts' || f === 'recut.ts' || !/\binputmode: '|\.inputMode = /.test(t));
+      c.see(`(다) ${f}: inputmode 값`, f === 'furnview.ts' || f === 'recut.ts' || f === 'costview.ts' || !/\binputmode: '|\.inputMode = /.test(t));
       c.see(`${f}: contenteditable 켬`, !/contenteditable: |\.contentEditable = /i.test(t));
     }
     expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);

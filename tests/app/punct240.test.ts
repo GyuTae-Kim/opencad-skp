@@ -402,6 +402,10 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/barview.ts': [
     ['mix`재질 ${joinMixed(mats.map(', 'file'],
     ['`남는 길이 ${this.len(x.left)} ${plainUnit(this.d.units).name}`])]], ', 'dict'],
+    // 598차: CSV의 가구 번호들, 남은 부품의 이름과 쓰는 데(저마다 옮긴 글), 원재마다의 가구(owners.ts가 옮긴 글을 파일 글처럼 끼운다)
+    ["who.map(({ u }) => u?.no ?? '-').join(', ')", 'num'],
+    ["...(partly(x) ? [uiText(partSaid(x, len, unit))] : [])].join(' · ')", 'dict'],
+    ["const whose = (row: number): Mixed => (seats ? [' (', F(unitNos(", 'dict'],
     // 581차: 적은 토막의 갈래 수, 놓은 차례의 두 끝, 인쇄 쪽의 파일 이름과 날짜
     ['head.textContent = n ? `남은 토막부터 쓰기 · ${', 'dict'],
     ['mix`왼쪽 끝: ${put(', 'dict'],
@@ -448,12 +452,15 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["[uiText(`번호 없는 것 ${fmtCount(more)}개`)] : [])].join(', ')", 'num'],
   ],
   // 596차 철물 목록: 부품 번호들, 크기, 재질들, 가구마다의 수
+  // 598차 재료비 셈: 인쇄 쪽의 파일 이름과 날짜
+  'app/costview.ts': [["...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(", 'file']],
   'app/goodsview.ts': [
     // 597차: 하나로 묶어 센 것의 이름과 수(틀 열쇠)
     ['`하나로 셈: ${', 'dict'],
     ['noOf(rows, row)).join(', 'num'],
     ["Math.ceil(Math.log10(per)))).join(' × ')} ${name}`;", 'num'],
-    ["joinMixed(k.mats.map((x) => [nameText(x)]), ', ')", 'file'],
+    // 598차 +1: 재료비 셈에 줄 이름
+    ["joinMixed(k.mats.map((x) => [nameText(x)]), ', ')", 'file', 2],
     ["[[F(mixText([`가구 ${u.no}에 ${fmtCount(by.get(u)!)}개`]))]]", 'dict'],
   ],
   'app/printscale.ts': [
@@ -600,7 +607,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 595차 이미 자른 개수와 남은 부품의 글: 사전 +5 · 수 +3
     // 596차 철물 목록: 사전 +1 · 수 +2 · 파일 글 +1
     // 597차 철물의 조각 빼기: 사전 +2
-    expect(counts).toEqual({ dict: 239, same: 39, num: 42, file: 36, code: 22 });
+    // 598차 남은 각재와 재료비: 사전 +2 · 수 +1 · 파일 글 +2
+    expect(counts).toEqual({ dict: 241, same: 39, num: 43, file: 38, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

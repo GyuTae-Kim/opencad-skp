@@ -661,6 +661,9 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/nestview.ts this.savedSaid other:call:hint#0', '남은 부품을 써서 줄어든 원판의 수 — 탭은 번역층이, 인쇄할 쪽은 inked(uiText)가 글 마디째 옮김(redo595 네 언어)'],
   ['src/app/spares.ts spareName other:call:out.set#1', '켤 남은 부품의 이름 — spareName이 uiText로 옮긴 글을 파일 글 조각(F)이나 CSV · DXF · 이름표의 글로(redo595 네 언어)'],
   // 596차: 철물의 이름(그룹이면 names의 「{0} 외 {1}개」)
+  // 598차: 재료비 셈에 줄 철물의 이름과, 남은 각재를 써서 줄어든 것(notes의 한 줄 — hint와 인쇄의 uiText로만)
+  ['src/app/goodsview.ts title other:call:joinMixed#0', '재료비 셈의 줄 이름 — mixNodes와 mixText로만(cost598 네 언어)'],
+  ['src/app/barview.ts this.savedSaid ret:return:notes', '각재 자르기의 안내 줄 — hint와 uiText로만(sparebars598 네 언어)'],
   ['src/app/goodsview.ts title other:call:td#1', '철물 목록의 이름 칸 — mixNodes로만(goods596 네 언어)'],
   // 592차: 조립 그림의 표의 줄과 가구의 이름 — 앱 글 조각(names·판이 아닌 것)을 이름 칸이나 「가구 {0}」 뒤에
   ['src/app/apartview.ts names ret:return:rows', '조립 그림의 표의 이름 칸 — mixNodes로만(apart589 네 언어)'],

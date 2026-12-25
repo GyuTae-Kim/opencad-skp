@@ -19,7 +19,7 @@ import { KeyPick } from '../src/app/keypick';
 import type { KeyboardSnapOptions, Viewer3d } from 'opencad-viewer3d';
 import type { KeySnapMessageFn, KeySnapMessageKey } from 'opencad-viewer3d/keysnap';
 /** 579차: 「단면」이 부재(각재)를 가로로 자른 모양인 열쇠들 — 단면 평면(Section plane)의 낱말 규칙에서 이것만 뺀다 */
-const BAR_SECTION = /^(?:단면 폭|단면 두께|단면 \{0\} × \{1\} \{2\}|\{0\}개 · 단면 \{1\}|단면과 재질이 같은 각재끼리 .*|배치도의 위아래는 단면의 \{0\} \{1\} 쪽|같은 단면을 여러 길이로 살 .*|단면이나 재질에 따라 살 .*|각재가 많은 단면은 .*|판이 아닌 것 가운데 단면이 네모이고 곧은 막대는 .*)$/;
+const BAR_SECTION = /^(?:단면 폭|단면 두께|단면 \{0\} × \{1\} \{2\}|\{0\}개 · 단면 \{1\}|단면과 재질이 같은 각재끼리 .*|단면과 재질이 같은 새 각재가 없음: \{0\}|배치도의 위아래는 단면의 \{0\} \{1\} 쪽|같은 단면을 여러 길이로 살 .*|단면이나 재질에 따라 살 .*|각재가 많은 단면은 .*|판이 아닌 것 가운데 단면이 네모이고 곧은 막대는 .*)$/;
 
 let dispose: (() => void) | undefined;
 afterEach(() => { dispose?.(); vi.unstubAllGlobals(); });

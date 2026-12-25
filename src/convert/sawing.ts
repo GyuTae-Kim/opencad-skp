@@ -84,6 +84,9 @@ export interface Fill {
 export interface Scrap {
   long: number;
   n: number;
+  /** 598차: 남은 부품이면 그 이름(어느 것인지)과, 쓸 수 있는 데가 부품의 왼쪽 끝에서 얼마부터인지와 부품의 길이. long은 쓸 수 있는 데의 길이다 */
+  part?: string;
+  at?: readonly [from: number, whole: number];
 }
 
 const quarter = (to: number, by: number): Lean['to'] => ((((to + by) % 4) + 4) % 4) as Lean['to'];

@@ -90,7 +90,8 @@ const WAITS: Record<string, number> = {
   // 594차 +5: 번호를 정할 때까지 목록 미루기 1·정하고 되살리기 2·저장과 인쇄 뒤에 번호 적기 1·앞 판의 번호 1·앞 판의 번호 이어 쓰기 2 — 594차 줄
   // 596차 +3: 철물 목록 조각 받기(가구 나누기 조각을 나눠 씀) — 아래 자리 표 596차 줄
   // 597차 +5: 철물의 조각 빼기(고른 것을 적고 · 번호를 다시 정하고 · 센 다음에 그리기) — 아래 자리 표 597차 줄
-  'platesview.ts': 31,
+  // 598차 +3: 재료비 셈 조각 받기(〃) — 아래 자리 표 598차 줄
+  'platesview.ts': 34,
   'recent.ts': 47,
   'release.ts': 13,
   'sample.ts': 2,
@@ -106,6 +107,8 @@ const WAITS: Record<string, number> = {
   'furnview.ts': 16,
   // 596차: 가구를 나눌 때까지 기다려 철물을 나눠 세기 2 — 〃
   'goodsview.ts': 2,
+  // 598차: 가구를 나누고 철물을 셀 때까지 3 · 값 파일 읽기 1 — 598차 줄
+  'costview.ts': 4,
   // 593차: 파일의 지문 1 — 〃
   'keep.ts': 1,
   // 593차: 가구를 나누는 중이면 이름표 인쇄를 그 뒤로 1 — 〃
@@ -113,7 +116,8 @@ const WAITS: Record<string, number> = {
   // 591차: 작업 묶음의 쪽을 나눠 만들기 — 아래 자리 표 591차 줄
   // 592차 +7: 가구를 나눌 때까지 기다리기, 가구마다의 쪽 — 〃
   // 596차 +1: 철물을 셀 때까지 기다리기 — 591차 줄
-  'packview.ts': 16,
+  // 598차 +1: 재료비를 셀 때까지 기다리기 — 〃
+  'packview.ts': 17,
   // 유입 ④-2: 공유용 HTML 만들기(공용 모듈 — 원본 읽기·압축) 1
   'sharehtml.ts': 1,
   // 572차: 새 해석 워커에서 두 판의 부품 견주기 1 — 아래 자리 표 572차 줄
@@ -162,6 +166,8 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
   ['부품 번호를 이어 가고 적기(지문 기다리기·나눠 견주기 — 594차)', '「취소」·다시 찾기·다른 문서 열기·저장과 인쇄 거듭·견주기 취소', [['platesview.ts', 'if (this.found !== found) return;\n          this.naming = false;'], ['platesview.ts', '(await f.ready()) && this.list === list) f.pinParts();'], ['furnview.ts', 'if (!alive()) return false;\n        this.parts = parts ?? null;'], ['furnview.ts', 'if (turn !== this.turn) return;\n        this.parts = parts ?? null;'], ['furnview.ts', 'if (!parts || turn !== this.turn) return;'], ['versusview.ts', 'await host.older?.(result);\n    if (this.maker !== maker) return;']], '막음'],
   ['새로 자를 것 견주기(나눠 셈 — 596차)', '이미 자른 개수 고치기·이름표 인쇄·가구 번호 고치기·지우고 처음대로·다시 찾기·다른 문서 열기', [['furnview.ts', 'const alive = (): boolean => at === this.asking;'], ['furnview.ts', 'if (x === undefined || !alive()) return;'], ['furnview.ts', 'this.redone = null;\n    this.asking++;']], '막음'],
   ['철물 목록(조각 받기·나눠 세기 — 596차)', '접기·다시 찾기·다른 문서 열기·가구 번호 고치기·작업 묶음 인쇄', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n    if (!this.goods) {'], ['goodsview.ts', 'if (turn !== this.turn) return false;\n      const aparts'], ['goodsview.ts', 'if (!made || turn !== this.turn) return false;'], ['packview.ts', 'if (!alive()) return;\n    if (!counted) {']], '막음'],
+  // 598차: 다시 찾거나 다른 문서를 열면 차례(turn)가 지나 버린다. 값 파일은 읽은 다음에 그때의 값에 더하므로 그사이 넣은 값이 사라지지 않는다
+  ['재료비 셈(조각 받기·철물 세기·값 파일 읽기 — 598차)', '접기·값 넣기·다시 찾기·다른 문서 열기·값 파일 하나 더 고르기·작업 묶음 인쇄', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n    if (!this.cost) {'], ['costview.ts', 'const ok = !!(await this.goods?.ready());\n    if (turn !== this.turn) return;'], ['costview.ts', 'if (turn !== this.turn) return;\n    const { currency, prices } = loadBook(safeStorage());'], ['packview.ts', '?.ready();\n    this.waiting = false;\n    if (!alive()) return;']], '막음'],
   // 597차: 거듭 고르면 고른 차례로 적고 그때마다 목록을 다시 빼며, 앞의 것은 차례(turn)가 지나 버린다. 다시 찾거나 다른 문서를 열면 찾은 목록이 달라 그만둔다
   ['철물의 조각 빼기(고른 것 적기·번호 다시 정하기 — 597차)', '거듭 고르기·지우고 처음대로·되돌리기·다시 찾기·다른 문서 열기·저장', [['platesview.ts', 'if (this.found !== found || !furn.retrim('], ['platesview.ts', 'await furn.ready();\n    if (this.found !== found) return;'], ['platesview.ts', 'if (this.next !== undefined) this.take(this.next);\n    const { list } = this;'], ['furnview.ts', 'const alive = (): boolean => turn === this.turn;']], '막음'],
   ['엣지를 더한 판 부품 DXF 쓰기(나눠 적기 — 574차)', '저장 단추 다시·다시 찾기·다른 문서 열기', [['platesview.ts', 'if (this.saving) return;'], ['platesview.ts', 'while (this.list === list) {'], ['platesview.ts', 'if (!made) return;']], '막음'],
@@ -189,7 +195,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
 ];
 
 describe('341차 (가) 겹치는 일 표(소스 글)', () => {
-  it('기다림 줄은 표의 파일·수 그대로(251줄 27파일 — 597차 +9·596차 +7·595차 +1·594차 +13·593차 +9·592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 52마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+  it('기다림 줄은 표의 파일·수 그대로(259줄 28파일 — 598차 +8·597차 +9·596차 +7·595차 +1·594차 +13·593차 +9·592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 53마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
     const bad: string[] = [];
     const got: Record<string, number> = {};
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
@@ -201,11 +207,11 @@ describe('341차 (가) 겹치는 일 표(소스 글)', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
       if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
     const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
-    see(bad, `기다림 줄 합 ${total} — 251`, total === 251);
-    see(bad, `자리 ${SITES.length} — 52`, SITES.length === 52);
+    see(bad, `기다림 줄 합 ${total} — 259`, total === 259);
+    see(bad, `자리 ${SITES.length} — 53`, SITES.length === 53);
     for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
     const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;
-    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 39,5,4,4`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[39,5,4,4]');
+    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 40,5,4,4`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[40,5,4,4]');
     // NC 327차 꼴: 「지금 워커가 있을 때만」 버리면 끈 뒤·새 워커가 서기 전의 늦은 사건이 샌다 — src 어디에도 없어야
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) see(bad, `${f}: this.worker && this.worker !== 꼴`, !/this\.worker && this\.worker !==/.test(read(`app/${f}`)));
     // 해석 워커 오류 처리기는 첫 줄(preventDefault) 바로 뒤에 워커 같음 확인 — 그 뒤에만 기다리던 요청을 오류로

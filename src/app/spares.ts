@@ -8,8 +8,9 @@
  *   뽑은 적이 없는 번호는 다음에 열었을 때 같은 부품인지 알 수 없어 이 창에서만 뺀다
  * - 가장자리 여유는 빼지 않는다: 이미 곧게 자른 변이다. 엣지로 고른 재질이 붙은 변에서는 테이프의 두께만큼만 뺀다(두께를 넣지 않았으면 크기는 모두 모형 그대로다). 테이프를 톱으로 켜 내는 몫까지 빼면,
  *   폭만 줄어든 문을 양 끝의 엣지를 그대로 둔 채 한 번 켜서 쓸 수 없다
+ * - 598차: 각재도 같은 길로 고른다(각재 자르기 — barview.ts). 단면과 재질이 같은 묶음에 쓰고, 구멍도 홈도 비스듬한 끝도 없는 가장 긴 데(barClearOf)에서만 자른다. 판과 각재는 저마다의 Spares가 맡고, 켰다고 기억하는 것은 하나다
  */
-import type { NestLot, NestPlan, NestScrap, NestSheet } from '../convert/nest';
+import type { NestPlan, NestScrap, NestSheet } from '../convert/nest';
 import { h } from './dom';
 import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
 import { fmtCount } from './format';
@@ -19,8 +20,6 @@ import type { FurnView } from './furnview';
 import type { PartPrint } from './protocol';
 import type { Spare } from './recut';
 
-/** 같은 두께로 볼 차이(mm — nest.ts와 같다) */
-const SAME = 0.1001;
 /** 넓은 두 면에 칠한 재질(없는 것은 빼고) */
 export const facesOf = ({ mats }: Pick<PartPrint, 'mats'>): string => [...new Set(mats.slice(0, 2).flatMap((s) => s.split(',')))].filter((s) => s && s !== '0').sort((a, b) => (a < b ? -1 : 1)).join();
 
@@ -29,12 +28,28 @@ const WHYS = {
   blind: '구멍이나 홈이 어디까지인지 알 수 없음: {0}',
   full: '구멍과 홈, 비스듬한 변을 빼면 남는 자리가 없음: {0}',
 } as const;
+type Why = keyof typeof WHYS;
+/** 598차: 각재에서는 */
+const BAR_WHYS: Record<Why, string> = { ...WHYS, lot: '단면과 재질이 같은 새 각재가 없음: {0}', full: '구멍과 홈, 비스듬한 끝을 빼면 남는 데가 없음: {0}' };
+/** 새 부품들의 묶음. like: 그 크기(길이 · 폭 · 두께, mm)의 남은 부품을 이 묶음에 쓸 수 있나 */
+export interface SpareLot {
+  key: string;
+  rows: readonly number[];
+  like(size: readonly number[]): boolean;
+}
+/** 598차: 배치에서 토막들과, 그 토막이 어느 남은 부품인지 읽는 법. bar: 각재를 맡는다 */
+export interface SpareUse<P, S> {
+  bar: boolean;
+  sheets(plan: P): readonly S[];
+  part(sheet: S): string | undefined;
+}
+const BOARDS: SpareUse<NestPlan, NestSheet> = { bar: false, sheets: (plan) => plan.groups.flatMap((g) => g.sheets), part: (x) => x.scrap?.part };
 /** 남는 부품 하나를 토막으로 본 것 */
 interface Line {
   key: string;
   spare: Spare;
   /** 쓸 수 있으면 그 묶음의 열쇠와 쓸 자리(왼쪽 아래와 길이 · 폭), 아니면 까닭 */
-  at: { lot: string; room: [number, number, number, number]; tape: number } | keyof typeof WHYS;
+  at: { lot: string; room: [number, number, number, number]; tape: number } | Why;
 }
 /** 596차: 재료로 켠 것을 기억하는 데(가구 나누기). 아직 받지 않았으면 없다 */
 export type Burnt = Partial<Pick<FurnView, 'spent' | 'spend'>> | null;
@@ -51,25 +66,25 @@ function roomOf({ clear }: Pick<PartPrint, 'clear'>, tape: (mark: string) => num
   return { room: [x + left, y + base, l - left - right, w - base - top], tape: Math.max(left, base, right, top) };
 }
 
-export class Spares {
+export class Spares<P extends object = NestPlan, S extends object = NestSheet> {
   private lines: Line[] = [];
   private of: readonly Spare[] | null = null;
   /** 고른 것과 쓸 장수(친 글). 쓴 것으로 옮겨 적은 장수 */
   private readonly picked = new Map<string, { on: boolean; n: string; spent: number }>();
   private sign = '';
   /** 596차: 배치마다, 그 앞에 이미 쓴 장수(같은 번호의 몇째 것을 켜는지) */
-  private readonly before = new WeakMap<NestPlan, ReadonlyMap<string, number>>();
-  constructor(private readonly burnt: () => Burnt = () => null) {}
+  private readonly before = new WeakMap<P, ReadonlyMap<string, number>>();
+  constructor(private readonly burnt: () => Burnt = () => null, private readonly use = BOARDS as unknown as SpareUse<P, S>) {}
 
   /** 남는 부품이 바뀌었으면 다시 가른다. faces: 줄의 넓은 면의 재질, tape: 재질의 지문 → 테이프의 두께 */
-  set(spares: readonly Spare[], lots: readonly NestLot[], count: (row: number) => number, faces: (row: number) => string, tape: (mark: string) => number): void {
+  set(spares: readonly Spare[], lots: readonly SpareLot[], count: (row: number) => number, faces: (row: number) => string, tape: (mark: string) => number): void {
     this.of = spares;
     this.lines = spares.map((spare, i): Line => {
       const { print, no } = spare;
-      const lot = lots.find(({ rows, thick }) => Math.abs(thick - print.still[2]!) <= SAME && rows.some((row) => count(row) && faces(row) === facesOf(print)));
+      const lot = lots.find(({ rows, like }) => like(print.still) && rows.some((row) => count(row) && faces(row) === facesOf(print)));
       const room = roomOf(print, tape);
       return { key: no ? String(no) : `x${i}`, spare, at: !lot ? 'lot' : !room ? 'blind' : room.room[2] <= 0 || room.room[3] <= 0 ? 'full' : { lot: lot.key, ...room } };
-    }).filter((x) => !x.spare.print.bar);
+    }).filter((x) => !!x.spare.print.bar === this.use.bar);
     // 남는 것이 달라졌으면 고른 것도 처음으로: 다른 부품을 넣게 된다
     const sign = this.lines.map((x) => `${x.key}×${x.spare.n}`).join();
     if (sign !== this.sign) this.picked.clear();
@@ -97,8 +112,8 @@ export class Spares {
     return this.lines.reduce((n, x) => n + (typeof x.at === 'object' && this.picked.get(x.key)?.on && this.has(x) ? 1 : 0), 0);
   }
   /** 묶음마다 쓸 토막들. 장수를 읽지 못했으면 그 칸 */
-  stock(): Map<string, NestScrap[]> | { wrong: string; lot: string } {
-    const out = new Map<string, NestScrap[]>();
+  stock(): Map<string, (NestScrap & { part: string; room: NonNullable<NestScrap['room']> })[]> | { wrong: string; lot: string } {
+    const out: Exclude<ReturnType<Spares['stock']>, { wrong: string }> = new Map();
     for (const x of this.lines) {
       const p = this.picked.get(x.key);
       if (typeof x.at !== 'object' || !p?.on || !this.has(x)) continue;
@@ -110,16 +125,16 @@ export class Spares {
     return out;
   }
   /** 새 배치: 이 앞에 쓴 것을 적어 둔다 */
-  began(plan: NestPlan): void {
+  began(plan: P): void {
     this.before.set(plan, new Map(this.lines.map((x) => [x.key, this.gone(x)])));
   }
   /** 배치의 장마다(차례는 plan의 장) 어느 남는 부품인가. 남는 부품이 아니면 없다 */
-  names(plan: NestPlan): Map<NestSheet, string> {
+  names(plan: P): Map<S, string> {
     const by = new Map(this.lines.map((x) => [x.key, x.spare]));
     const seen = new Map<string, number>();
-    const out = new Map<NestSheet, string>();
-    for (const sheet of plan.groups.flatMap((g) => g.sheets)) {
-      const part = sheet.scrap?.part;
+    const out = new Map<S, string>();
+    for (const sheet of this.use.sheets(plan)) {
+      const part = this.use.part(sheet);
       const spare = part === undefined ? undefined : by.get(part);
       if (!spare) continue;
       const nth = seen.get(part!) ?? this.before.get(plan)?.get(part!) ?? 0;
@@ -129,13 +144,13 @@ export class Spares {
     return out;
   }
   /** 이 배치에 쓴 줄과 장수 */
-  private usedBy(plan: NestPlan): { x: Line; n: number }[] {
+  private usedBy(plan: P): { x: Line; n: number }[] {
     const sums = new Map<string, number>();
-    for (const { scrap } of plan.groups.flatMap((g) => g.sheets)) if (scrap?.part !== undefined) sums.set(scrap.part, (sums.get(scrap.part) ?? 0) + 1);
+    for (const part of this.use.sheets(plan).map(this.use.part)) if (part !== undefined) sums.set(part, (sums.get(part) ?? 0) + 1);
     return this.lines.flatMap((x) => (sums.has(x.key) ? [{ x, n: sums.get(x.key)! }] : []));
   }
   /** 이 배치에 쓴 것을 켰다고 기억하는 중인가 */
-  burning(plan: NestPlan): boolean {
+  burning(plan: P): boolean {
     return this.usedBy(plan).some(({ x }) => (this.burnt()?.spent?.(x.spare) ?? 0) > 0);
   }
   private take(x: Line, n: number): void {
@@ -146,11 +161,11 @@ export class Spares {
     if (p.n === '0') [p.on, p.n] = [false, String(this.has(x))];
   }
   /** 이 배치대로 자른 뒤의 토막을 옮겨 적었다: 쓴 것은 이 창에서 다시 고를 수 없다 */
-  spend(plan: NestPlan): void {
+  spend(plan: P): void {
     for (const { x, n } of this.usedBy(plan)) this.take(x, n);
   }
   /** 596차: 이 배치로 켰다. 쓴 것을 기억하고, 기억하지 못한(뽑은 적이 없는 번호의) 장수를 준다. moved: 이미 옮겨 적어 이 창에서 뺐다 */
-  burn(plan: NestPlan, moved: boolean): number {
+  burn(plan: P, moved: boolean): number {
     const l = this.usedBy(plan);
     if (!moved) for (const { x, n } of l) this.take(x, n);
     const lost = this.burnt()?.spend?.(l.map(({ x, n }) => ({ ...x.spare, n }))) ?? l.map(({ x }) => x.spare);
@@ -162,7 +177,7 @@ export class Spares {
     return l.reduce((s, { x, n }) => s + (lost.some((y) => y.no === x.spare.no) ? n : 0), 0);
   }
 
-  /** 그 묶음에 쓸 수 있는 남는 부품의 칸들(없으면 null). size: 크기의 글, changed: 고른 것이 바뀌었다, count: 장수의 칸 */
+  /** 그 묶음에 쓸 수 있는 남는 부품의 칸들(없으면 null). size: 크기의 글(각재면 길이만), changed: 고른 것이 바뀌었다, count: 장수의 칸 */
   form(lot: string, busy: boolean, size: (l: number, w: number) => string, changed: () => void, count: (id: string, value: string, set: (v: string) => void) => HTMLElement): HTMLElement | null {
     const own = this.lines.filter((x): x is Line & { at: Exclude<Line['at'], string> } => typeof x.at === 'object' && x.at.lot === lot);
     if (!own.length) return null;
@@ -185,7 +200,7 @@ export class Spares {
       const [l, w] = print.still as [number, number];
       const name: Mixed = joinMixed([[no ? `남은 부품 ${no}번` : '번호 없는 남은 부품'], ...(nos.length ? [mix`가구 ${F(nos.join(', '))}`] : [])]);
       const whole = Math.abs(room[2] - l) < 0.05 && Math.abs(room[3] - w) < 0.05;
-      const more: Mixed = joinMixed([[size(l, w)], ...(whole ? [] : [[`쓸 수 있는 자리 ${size(room[2], room[3])}`]])]);
+      const more: Mixed = joinMixed([[size(l, w)], ...(whole ? [] : [[this.use.bar ? `쓸 수 있는 길이 ${size(room[2], room[3])}` : `쓸 수 있는 자리 ${size(room[2], room[3])}`]])]);
       line.append(h('label', { class: 'prow opt' }, box, h('span', { class: 'name', 'data-i18n-skip': '' }, ...mixNodes(name), h('small', {}, ...mixNodes(more))), h('span', { class: 'count' }, has ? `${fmtCount(has)}개` : '모두 씀')));
       field();
       return line;
@@ -219,10 +234,11 @@ export class Spares {
     const out = [...new Set(this.lines.flatMap((x) => (typeof x.at === 'string' ? [x.at] : [])))].map((why): (string | Node)[] => {
       const l = this.lines.filter((x) => x.at === why);
       const nos = l.flatMap((x) => (x.spare.no ? [String(x.spare.no)] : []));
-      return frameNodes(WHYS[why], [F(joinNos(nos, l.length - nos.length))]);
+      return frameNodes((this.use.bar ? BAR_WHYS : WHYS)[why], [F(joinNos(nos, l.length - nos.length))]);
     });
     return [
-      ...(able.length ? [hint('설계가 바뀌어 남은 부품을 고르면 그것부터 켜서 씁니다. 이미 붙였거나 버린 것은 고르지 마세요. 구멍과 홈, 비스듬한 변이 걸리지 않는 가장 넓은 네모에만 앉히고, 가장자리 여유는 빼지 않습니다.'), hint('엣지를 붙인 변에서는 테이프의 두께만큼만 뺍니다. 새 부품의 그 변에 같은 엣지를 붙일 것이면 그대로 두고, 아니면 떼어 내세요.'), h('div', { class: 'file-acts' }, all)] : []),
+      ...(able.length && this.use.bar ? [hint('설계가 바뀌어 남은 각재를 고르면 그것부터 잘라 씁니다. 이미 붙였거나 버린 것은 고르지 마세요. 구멍과 홈, 비스듬한 끝이 걸리지 않는 가장 긴 데에서만 자릅니다.'), h('div', { class: 'file-acts' }, all)] : []),
+      ...(able.length && !this.use.bar ? [hint('설계가 바뀌어 남은 부품을 고르면 그것부터 켜서 씁니다. 이미 붙였거나 버린 것은 고르지 마세요. 구멍과 홈, 비스듬한 변이 걸리지 않는 가장 넓은 네모에만 앉히고, 가장자리 여유는 빼지 않습니다.'), hint('엣지를 붙인 변에서는 테이프의 두께만큼만 뺍니다. 새 부품의 그 변에 같은 엣지를 붙일 것이면 그대로 두고, 아니면 떼어 내세요.'), h('div', { class: 'file-acts' }, all)] : []),
       ...(out.length ? [hint('재료로 쓸 수 없는 남은 부품:'), h('ul', { class: 'nest-left', 'data-i18n-skip': '' }, ...out.map((m) => h('li', {}, ...m)))] : []),
       ...this.burntList(busy, undone),
     ];

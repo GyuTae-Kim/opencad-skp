@@ -51,6 +51,8 @@ const TOUCHES: Record<string, number> = {
   'app/measure.ts': 2,
   // 593차 각재 자르기에 쓴 값, 도면의 종이, 파일마다 고친 것 읽기·쓰기와 그것이 있는지 보기(막힌 저장소의 예외는 모두 try 안이고, 이 창에서만 남는다)
   'app/barstore.ts': 2,
+  // 598차: 재료의 값 읽기·쓰기
+  'app/coststore.ts': 2,
   'app/paperstore.ts': 2,
   'app/keep.ts': 2,
   'app/keepkey.ts': 1,
