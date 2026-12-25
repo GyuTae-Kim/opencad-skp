@@ -10,8 +10,9 @@ import { fmtCount } from './format';
 import type { FurnView, Kind, Unit } from './furnview';
 import { mixText } from './i18n';
 import type { Picks } from './recut';
+import { keyOf } from './shopmarks';
 
-export type Owners = Pick<FurnView, 'units' | 'owner'> & Partial<Pick<FurnView, 'pin' | 'pinParts' | 'spent' | 'spend'>>;
+export type Owners = Pick<FurnView, 'units' | 'owner'> & Partial<Pick<FurnView, 'pin' | 'pinParts' | 'spent' | 'spend' | 'desk' | 'lay'>>;
 export type { Unit };
 
 /** 종이와 화면에서 가구를 부르는 글: 「가구 2, 4 · 옷장 × 2」 */
@@ -35,26 +36,27 @@ export interface Seats {
   nth: ReadonlyMap<NestPiece, number>;
 }
 /** 598차: 줄마다 다음 부품이 그 줄의 몇째이고 어느 가구의 것인지. 가구 번호의 차례이고, 어느 가구에도 들지 않은 것이 끝이다 */
-export function seater(count: (row: number) => number, picks: Picks | null, o: Pick<Owners, 'owner'> | null): (row: number) => { k: number; u: Unit | null } {
+export function seater(count: (row: number) => number, picks: Picks | null, o: Pick<Owners, 'owner'> | null, /** 602차: 이미 자리가 정해진 부품(keyOf) */ taken: ReadonlySet<string> = new Set()): (row: number) => { k: number; u: Unit | null } {
   const lines = new Map<number, { k: number; u: Unit | null }[]>();
   return (row) => {
     let l = lines.get(row);
     if (!l) {
-      const nths = picks ? (picks.get(row) ?? []) : Array.from({ length: count(row) }, (_, k) => k);
+      const nths = (picks ? (picks.get(row) ?? []) : Array.from({ length: count(row) }, (_, k) => k)).filter((k) => !taken.has(keyOf(row, k)));
       // 뒤에서 꺼낸다: 큰 번호가 앞에, 어느 가구에도 들지 않은 것은 맨 앞에
       lines.set(row, (l = nths.map((k) => ({ k, u: o?.owner(row, k) ?? null })).sort((a, b) => (b.u?.no ?? Infinity) - (a.u?.no ?? Infinity) || 0)));
     }
     return l.pop() ?? { k: -1, u: null };
   };
 }
-/** 앉힌 판과 앉히지 못한 부품마다의 가구. rows: 배치에 쓴 줄(고른 부품만이면 그 개수). o가 null이면 가구를 나누지 않은 것이다 */
-export function seatsOf(plan: NestPlan, rows: readonly { count: number }[], picks: Picks | null, o: Pick<Owners, 'owner'> | null): Seats {
-  const next = seater((row) => rows[row]!.count, picks, o);
+/** 앉힌 판과 앉히지 못한 부품마다의 가구. fixed(602차): 몇째인지 정해진 판(적어 둔 배치에서 온 것). rows: 배치에 쓴 줄(고른 부품만이면 그 개수). o가 null이면 가구를 나누지 않은 것이다 */
+export function seatsOf(plan: NestPlan, rows: readonly { count: number }[], picks: Picks | null, o: Pick<Owners, 'owner'> | null, fixed: ReadonlyMap<NestPiece, number> = new Map()): Seats {
+  const next = seater((row) => rows[row]!.count, picks, o, new Set([...fixed].map(([p, k]) => keyOf(p.row, k))));
   const [of, nth] = [new Map<NestPiece, Unit | null>(), new Map<NestPiece, number>()];
   for (const { sheets } of plan.groups)
     for (const { pieces } of sheets)
       for (const p of pieces) {
-        const { k, u } = next(p.row);
+        const k0 = fixed.get(p);
+        const { k, u } = k0 === undefined ? next(p.row) : { k: k0, u: o?.owner(p.row, k0) ?? null };
         of.set(p, u);
         nth.set(p, k);
       }

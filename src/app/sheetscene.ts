@@ -2,7 +2,7 @@
  * 600차: 장면 하나를 종이의 그림으로 — 「도면 한 벌」(sheetsview.ts)의 셈(DOM 없음). 쪽에 놓는 것은 sheetlay.ts, 숨은 선은 convert/hide.ts, 단면으로 자르는 것은 convert/cut.ts다
  *
  * - 장면의 모습: 장면을 눌렀을 때(app.ts applyPage)와 같은 규칙으로 문서의 사본을 바꾼다(posed). 장면이 기억하지 않는 것은 지금 화면 그대로다. 보고 있는 화면은 바뀌지 않는다
- * - 축척: 평행 투영이고 보는 방향이 모형의 축과 나란한 장면만 적는다. 원근과 비스듬한 장면은 자로 재면 틀리므로 「축척 없음」이다(561차의 원칙)
+ * - 축척: 평행 투영이고 보는 방향이 모형의 축이나 보이는 면(602차 — 돌려 놓은 건물의 입면)에 똑바로 선 장면만 적는다. 원근과 비스듬한 장면은 자로 재면 틀리므로 「축척 없음」이다(561차의 원칙. 면을 보는 것도 그것의 whyNoScale이다)
  * - 자리: 장면의 틀(화면 전체 높이와 16:10이나 고정한 종횡비)과 보이는 것이 겹치는 네모를 그림 자리의 가운데에 놓는다. 모형 한쪽을 크게 본 장면은 그 데만, 모형보다 넓게 본 장면은 모형에 맞춰
  *   모형 밖에 적은 치수와 글도 그 틀 안에 있으면 함께 들게 한다. 글은 축척이 달라도 종이에서 같은 크기라, 크기를 바꿔 가며 다 드는 축척을 찾는다
  * - 선: 보이는 모서리와 둥근 것의 겉선, 단면이 자른 자리의 테두리, 모형에 적힌 치수선과 지시선. 부드러운 모서리와 숨긴 모서리, 안내선은 그리지 않는다
@@ -47,6 +47,8 @@ export interface Subject {
   /** 틀의 종횡비. 파일이 고정한 것이나 16:10 */
   aspect: number;
   plan: PagePlan | null;
+  /** 602차: 모형의 축과는 비스듬하지만 보이는 면에 똑바로 섰다(보이는 것을 재며 안다) */
+  flat?: boolean;
 }
 export function subjectOf(d: Pick<SkpDoc, 'sectionPlanesRaw' | 'cuts'>, page: ScenePage, now: CameraState): Subject {
   const plan = pagePlan(page, { sectionPlanes: d.sectionPlanesRaw, cuts: d.cuts, viewerFovY: now.fovY });
@@ -62,10 +64,10 @@ export function standardOf(view: Standard, box: Box3, now: CameraState): Subject
 }
 
 /** 축척을 적을 수 없는 까닭. null이면 적는다 */
-export function noScale(c: CameraState): 'persp' | 'skew' | null {
+export function noScale({ camera: c, flat }: Pick<Subject, 'camera' | 'flat'>): 'persp' | 'skew' | null {
   if (c.projection !== 'orthographic') return 'persp';
   const { back } = cameraBasis(c);
-  return back.some((v) => Math.abs(v) >= Math.cos(SQUARE)) ? null : 'skew';
+  return flat || back.some((v) => Math.abs(v) >= Math.cos(SQUARE)) ? null : 'skew';
 }
 
 /** 장면을 골랐을 때의 문서(사본). 화면의 문서는 바꾸지 않는다 */
@@ -304,7 +306,7 @@ export function fitScene(s: Subject, seen: Seen | null, size: readonly [number, 
     return [a, b, e, f];
   };
   const holds = (n: number, own = words): boolean => { const [a, b, e, f] = at(n, own); return Math.max((e - a) / w, (f - b) / tall) <= 1 + 1e-5; };
-  const why = noScale(c);
+  const why = noScale(s);
   const bare = Math.max(((x1 - x0) * mm) / w, ((y1 - y0) * mm) / tall);
   // 글이 길어 여덟 배로 줄여도 다 들지 않으면 모형에 맞춘다
   const tries = why ? Array.from({ length: 48 }, (_, k) => 1.02 * bare * 1.045 ** k) : NICE.filter((n) => n < 8 * bare);

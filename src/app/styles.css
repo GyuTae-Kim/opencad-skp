@@ -4171,6 +4171,15 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   gap: 6px;
 }
 
+/* 602차: 각재가 있으면 보는 방법이 넷이다. 좁은 화면에서 긴 말이 끊기지 않게 칸은 글만큼 */
+.shop-tabs:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, auto);
+}
+
+.shop-tabs:has(> :nth-child(4)) > .shop-btn {
+  padding-inline: 4px;
+}
+
 .shop-stage,
 .shop-chip {
   display: grid;
@@ -4265,6 +4274,19 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .shop-chip {
   flex: none;
+}
+
+/* 602차: 굳은 장은 테두리가 두 줄이다(색으로만 가르지 않는다) */
+.shop-chip.shop-held {
+  border: 4px double var(--text);
+}
+
+.shop-warn > p {
+  margin: 0;
+}
+
+.shop-warn > .shop-btn {
+  margin-top: 8px;
 }
 
 .shop-lost,
@@ -4434,6 +4456,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
   .shop-side > .shop-find {
     flex-wrap: wrap;
+  }
+
+  .shop-tabs:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .shop-label {
@@ -4998,7 +5024,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   font-style: italic;
 }
 
-/* 593차: 그 부품이 든 가구의 번호 */
+/* 593차: 그 부품이 든 가구의 번호. 602차: 이미 잘라 냈거나 못 쓰는 자리에 있던 부품의 번호 */
+.nest-sheets .nest-gone,
 .nest-sheets .nest-unit {
   fill: var(--text-dim);
 }

@@ -561,12 +561,12 @@ const LIVE: Record<number, Live> = {
     code: /h\('p', \{ class: 'shop-said', role: 'status', \.\.\.SKIP \}\)/,
   },
   64: {
-    what: '작업장 화면에서 원판에 앉히는 중',
+    what: '작업장 화면에서 원판에 앉히는 중(602차: 원재를 셈하는 중도)',
     kinds: ['진행'],
     region: 'role=status',
     again: '앉히는 동안 한 번',
     verdict: '지킴',
-    code: /h\('p', \{ class: 'shop-note', role: 'status' \}, '원판에 앉히는 중…'\)/,
+    code: /h\('p', \{ class: 'shop-note', role: 'status' \}, words\.wait\)/,
   },
   65: {
     what: '저장한 표시 파일의 이름, 읽은 표시의 수와 읽지 못한 까닭',

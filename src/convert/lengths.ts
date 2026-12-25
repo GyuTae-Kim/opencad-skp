@@ -5,15 +5,30 @@
  * - 581차: 비스듬히 자른 끝이 있거나 가진 토막을 적은 묶음은 sawing.ts가 놓는다: 나란한 두 끝은 맞대어 톱질 한 번으로, 토막은 먼저 쓴다. 그 밖의 묶음은 아래의 셈 그대로다
  * - 앞선 배치: 가장 긴 것을 넣은 다음 남은 길이를 가장 많이 채우는 짝을 찾는다(많이 찾아보고 못 찾으면 그때까지 나은 것). 긴 것부터 차례로 넣는 배치와 견줘 적게 드는 쪽을 쓴다
  * - 598차: 남은 부품도 토막이다(sawing.ts Scrap.part). 저마다 이름표가 다르므로 같은 배치라도 하나씩 따로 낸다
+ * - 602차: 자르기 시작한 원재(app/laid.ts)는 셈하지 않고 적어 둔 자리 그대로 저마다 하나씩 묶음에 넣는다(BarStock.laid)
  * - 길이의 합으로 낸 하한과 같으면 더 줄일 수 없는 것이고, 아니면 어림이다(sure)
  * - 원재보다 긴 부재는 따로 돌려준다. 부재나 원재가 많아도 자르지 않는다: 같은 배치는 한 번에 여러 개로 묶는다
  */
 import type { PlateRow } from '../app/protocol';
+import type { NestPlace } from './nest';
 import { type BarCut, kindsOf, laid, plansOf, type Scrap, SLACK, STEPS } from './sawing';
 
 /** 같은 단면으로 볼 차이(mm) */
 const SAME = 0.1;
 
+/** 602차: 적어 둔 배치에서 온 원재. 자리는 모두 원재의 왼쪽 끝에서 잰다 */
+export interface BarLaid {
+  /** 원재(남은 부품이면 그 부품)의 길이와 톱날 폭 */
+  long: number;
+  kerf: number;
+  spots: BarCut[];
+  /** 지금 부품이 없는 자리: 이미 잘라 냈거나 못 쓰거나 숨긴 것과, 빈 데(이어진 것은 하나로) */
+  used: NestPlace[];
+  free: NestPlace[];
+  /** 적어 둔 그대로의 빈 자리들: 그 부품이 돌아오면 다시 쓴다 */
+  gone: NestPlace[];
+  from?: { no: number; unit?: number; burnt?: true };
+}
 /** 같은 배치의 원재들: cuts는 줄마다의 개수(긴 것부터), left는 원재 하나에 남는 길이(끝이 비스듬하면 짧은 쪽) */
 export interface BarStock {
   cuts: { row: number; n: number }[];
@@ -28,6 +43,10 @@ export interface BarStock {
   long?: number;
   /** 581차: 비스듬한 끝이 든 원재에서 왼쪽부터 놓는 차례 */
   order?: BarCut[];
+  /** 602차: 원재의 번호(굳은 원재가 있을 때만. 없으면 차례대로다)와, 사람이 굳히거나 푼 것 */
+  nos?: number[];
+  hand?: 'on' | 'off';
+  laid?: BarLaid;
 }
 export interface BarLot {
   /** 단면(큰 변 × 작은 변)과 재질 */

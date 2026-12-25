@@ -105,6 +105,12 @@ const RAW: Record<string, string> = {
   'labelview.ts size': '수 도우미 — fmtNum으로 적은 길이 × 폭 × 두께(labelTexts area)',
   'labelview.ts area([...c.size, r.size[2]], 2)': '수 도우미 — fmtNum으로 적은 재단 길이 × 폭 × 두께(labelTexts area)',
   'joinview.ts nameText(mat)': FILE_TEXT,
+  // 602차 굳은 원판과 원재
+  "barview.ts x.laid!.free.map((p) => this.len(p.dx)).join(', ')": '수 도우미 — fmtNum을 감싼 빈 자리의 길이들(holeForm)',
+  'barview.ts this.len(x.laid.kerf)': '수 도우미 — fmtNum을 감싼 굳은 때의 톱날 폭(stockName)',
+  'nestview.ts this.holeSaid(free)': '수 도우미 — fmtNum을 감싼 빈 자리의 가로 × 세로들(holeSaid)',
+  'nestview.ts this.len(laid.board.kerf)': '수 도우미 — fmtNum을 감싼 굳은 때의 톱날 폭(sawOf)',
+  'nestview.ts this.len(laid.board.trim)': '수 도우미 — fmtNum을 감싼 굳은 때의 가장자리 여유(sawOf)',
   // 601차
   "shopview.ts [...sawn.size, r.size[2]].map(fine).join(' × ')": '수 도우미 — fmtNum으로 적은 재단 길이 × 폭 × 두께(ShopView.size fine)',
   'nestview.ts said': '수 도우미 — fmtNum으로 적은 길이 × 폭(NestView.area n)',

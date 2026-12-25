@@ -26,3 +26,15 @@ export const sheetFile = (pages = true): Uint8Array => vffOf({
   ] } : {}),
   options: [['UnitsOptions', [['LengthUnit', { i32: 2 }], ['LengthFormat', { i32: 0 }], ['LengthPrecision', { i32: 0 }]]]],
 } as unknown as Model);
+/** 602차: 33.3° 돌려 놓은 600 × 300 × 700 상자. 장면 둘은 그 앞면에 똑바로 선 입면과, 거기서 10° 비켜 본 것이다 */
+export const TILT = 33.3;
+export const tiltedFile = (): Uint8Array => {
+  const [c, s] = [Math.cos((TILT * Math.PI) / 180), Math.sin((TILT * Math.PI) / 180)];
+  const look = (deg: number): V => { const a = ((TILT + deg) * Math.PI) / 180; return P(3000 * Math.sin(a), -3000 * Math.cos(a), 350); };
+  return vffOf({
+    defs: [{ name: '상자', kind: 'component', ents: drilled([600, 300, 700]) }],
+    root: { insts: [{ kind: 'component', def: 0, m: [c, -s, 0, s, c, 0, 0, 0, 1, 0, 0, 0, 1] }] },
+    pages: [0, 10].map((deg) => ({ name: deg ? '비스듬' : '입면', camera: { eye: look(deg), target: P(0, 0, 350), up: [0, 0, 1], perspective: false, height: f(2000) }, layers: [], sections: [] })),
+    options: [['UnitsOptions', [['LengthUnit', { i32: 2 }], ['LengthFormat', { i32: 0 }], ['LengthPrecision', { i32: 0 }]]]],
+  } as unknown as Model);
+};

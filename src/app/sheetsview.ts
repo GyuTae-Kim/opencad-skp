@@ -28,7 +28,7 @@ import { folder } from './packlay';
 import { groupSection, hint } from './panel';
 import { loadPaper } from './paperstore';
 import { nameOf } from './partscsv';
-import { MARGIN, PAPERS, parseScale, scaleName } from './printscale';
+import { MARGIN, PAPERS, parseScale, scaleName, whyNoScale } from './printscale';
 import type { MeshCut } from './protocol';
 import { indexPage, type Paper, PAPER_NAMES, SHEET_CSS, type Per, PERS, type Picture, sheetPage, sheetsOf, linesSvg, type Slot, slotsOf, type Title, type Turn } from './sheetlay';
 import { cutsOf, drawScene, type Fit, fitScene, gatherScene, hasTurning, type Lines, noScale, posed, PX, sameKey, type Seen, seenOf, type Solids, STANDARD, type Standard, standardOf, type Subject, subjectOf } from './sheetscene';
@@ -54,6 +54,8 @@ interface Row extends KeptRow {
   subject: Subject;
   /** 보이는 것의 범위. 아직 재지 않았으면 undefined */
   seen?: Seen | null;
+  /** 602차: 그림(선 · 음영)이 처음 값이다: 면에 똑바로 선 장면인 것을 알면 선으로 바꾼다 */
+  fresh?: boolean;
 }
 const SKIP = { 'data-i18n-skip': '' } as const;
 
@@ -88,14 +90,14 @@ export class SheetsView {
     const v = this.host.viewer();
     const now = v?.getCamera();
     if (!v || !now) return;
-    const first = (of: Row['of'], name: Mixed, mark: string, subject: Subject): Row => ({ of, name, mark, subject, on: true, title: '', scale: '', kind: noScale(subject.camera) ? 'shade' : 'line', turn: 'l' });
+    const first = (of: Row['of'], name: Mixed, mark: string, subject: Subject): Row => ({ of, name, mark, subject, on: true, title: '', scale: '', kind: noScale(subject) ? 'shade' : 'line', turn: 'l', fresh: true });
     const all = d.pages.length
       ? d.pages.map((p, i) => first(i, p.unnamed ? [p.name] : [F(p.name)], lotMark(`${p.name}\n${d.pages.slice(0, i).filter((q) => q.name === p.name).length}`), subjectOf(d, p, now)))
       : STANDARD.map((k) => first(k, [VIEW_LABELS[k]], lotMark(k), standardOf(k, v.fitBounds, now)));
     const kept = loadSheets(safeStorage(), d.name, new Set(all.map((r) => r.mark)));
     [this.paper, this.per, this.who, this.job, this.bare] = [kept.paper ?? this.paper, kept.per ?? 1, kept.who, kept.job, kept.bare];
     const by = new Map(all.map((r) => [r.mark, r]));
-    const old = kept.rows.flatMap((k) => { const r = by.get(k.mark); by.delete(k.mark); return r ? [{ ...r, ...k }] : []; });
+    const old = kept.rows.flatMap((k) => { const r = by.get(k.mark); by.delete(k.mark); return r ? [{ ...r, ...k, fresh: false }] : []; });
     // 새 장면은 뒤에
     this.rows = [...old, ...by.values()];
   }
@@ -104,7 +106,7 @@ export class SheetsView {
     const { d } = this;
     const v = this.host.viewer();
     const now = v?.getCamera();
-    if (v && now) for (const r of this.rows) r.subject = typeof r.of === 'number' ? subjectOf(d, d.pages[r.of]!, now) : standardOf(r.of, v.fitBounds, now);
+    if (v && now) for (const r of this.rows) r.subject = { ...(typeof r.of === 'number' ? subjectOf(d, d.pages[r.of]!, now) : standardOf(r.of, v.fitBounds, now)), flat: r.subject.flat };
   }
   private keep(): void {
     const { paper, per, who, job, bare } = this;
@@ -130,7 +132,7 @@ export class SheetsView {
   }
   /** 고른 축척. null이면 저절로, NaN이면 읽지 못한 글 */
   private want(r: Row): number | null {
-    return r.scale && !noScale(r.subject.camera) ? (parseScale(r.scale) ?? NaN) : null;
+    return r.scale && !noScale(r.subject) ? (parseScale(r.scale) ?? NaN) : null;
   }
   private lay(r: Row, seen: Seen | null, want = this.want(r)): Fit {
     return fitScene(r.subject, seen, this.slot(r).size, want, mmPerSceneUnit(this.d.scene.units));
@@ -156,10 +158,13 @@ export class SheetsView {
           // 누른 것이 먼저 그려지게
           yield;
           const own = posed(d, r.subject);
+          view.flatten(r, own);
+          yield;
           return yield* seenOf(own, visibleParts(own), cutsOf(r.subject, view.host.cuts()), r.subject.camera);
         })(), alive);
         if (!seen) return;
         r.seen = seen;
+        if (r.fresh && r.subject.flat) r.kind = 'line';
       } catch (e) {
         // 재지 못하면 장면의 틀에 맞춘다
         console.error(e);
@@ -168,11 +173,15 @@ export class SheetsView {
       this.tell();
     }
   }
+  /** 602차: 모형의 축과 비스듬한 장면이면 보이는 면에 똑바로 섰는지 본다. 일의 양은 보이는 삼각형의 수다 */
+  private flatten(r: Row, own: SkpDoc): void {
+    if (noScale({ camera: r.subject.camera }) === 'skew') r.subject.flat = !whyNoScale(own, r.subject.camera);
+  }
   /** 숨기거나 켠 것, 단면이 바뀌었다: 장면이 기억하지 않는 것은 화면을 따르므로 다시 잰다 */
   changed(): void {
     if (this.busy) return;
     this.renew();
-    for (const r of this.rows) r.seen = undefined;
+    for (const r of this.rows) [r.seen, r.subject.flat] = [undefined, undefined];
     if (this.body?.isConnected) void this.measure();
   }
 
@@ -197,6 +206,7 @@ export class SheetsView {
       const parts = visibleParts(doc);
       const cuts = cutsOf(r.subject, this.host.cuts());
       const line = own || r.kind === 'line';
+      this.flatten(r, doc);
       // 잰 뒤에 숨긴 것이 있을 수 있다
       r.seen = r.subject.camera.projection === 'perspective' ? null : yield* seenOf(doc, parts, cuts, r.subject.camera);
       const fit = this.lay(r, r.seen, own ? null : undefined);
@@ -300,14 +310,14 @@ export class SheetsView {
   private dxf(): void {
     const { d, host } = this;
     const nos = new Map(this.chosen.map((r, i) => [r, i + 1]));
-    const rows = this.chosen.filter((r) => r.kind === 'line' && !noScale(r.subject.camera));
+    const rows = this.chosen.filter((r) => r.kind === 'line' && !noScale(r.subject));
     const unit = d.units.lengthUnit === 'inch' || d.units.lengthUnit === 'feet' || d.units.lengthUnit === 'yard' ? 'in' : 'mm';
     void this.work(rows.length, async (alive, step) => {
       const files: { name: string; text: string }[] = [];
       const view = this;
       const got = await pace((function* () {
         const made: { r: Row; lines: Lines; scale: number }[] = [];
-        yield* view.steps(rows, true, step, (r, { lines, fit }) => { made.push({ r, lines, scale: fit.scale! }); });
+        yield* view.steps(rows, true, step, (r, { lines, fit }) => { if (fit.scale !== null) made.push({ r, lines, scale: fit.scale }); });
         for (const { r, lines, scale } of made) {
           const { loops, texts, size } = sheetDxf(lines, scale / (unit === 'in' ? 25.4 : 1));
           files.push({ name: `${safeFileStem(`${nos.get(r)} ${mixText(view.title(r))}`, '.dxf')}.dxf`, text: yield* dxfSteps(loops, size, unit, texts) });
@@ -358,7 +368,8 @@ export class SheetsView {
       this.set(() => { this.rows.splice(to, 0, ...this.rows.splice(i, 1)); }, true);
       this.land(to < i ? (to ? `up-${to}` : 'down-0') : to < this.rows.length - 1 ? `down-${to}` : `up-${to}`);
     };
-    const free = !noScale(r.subject.camera);
+    // 면에 똑바로 선 장면인지는 잰 뒤에 안다: 칸을 두고 감춘다(tell)
+    const free = r.subject.camera.projection === 'orthographic';
     const listed = !r.scale || SCALES.some((n) => scaleName(n) === r.scale);
     const scale = h('select', { class: 'nest-input', 'data-sheet': `scale-${i}` }, h('option', { value: '' }, '종이에 맞게'), ...SCALES.map((n) => h('option', { value: scaleName(n), ...SKIP }, scaleName(n))), h('option', { value: 'own' }, '직접 넣기'));
     scale.value = listed ? r.scale : 'own';
@@ -377,7 +388,7 @@ export class SheetsView {
           'div',
           { class: 'nest-fields' },
           this.input(`title-${i}`, '도면 이름', r.title, name, (v) => { r.title = v; }),
-          this.select(`kind-${i}`, '그림', { line: '선', shade: '음영' }, r.kind, (v: Kind) => { r.kind = v; }),
+          this.select(`kind-${i}`, '그림', { line: '선', shade: '음영' }, r.kind, (v: Kind) => { [r.kind, r.fresh] = [v, false]; }),
           free ? h('label', { class: 'nest-field' }, h('span', {}, '축척'), scale) : null,
           free && !listed ? this.input(`own-${i}`, '축척 직접 넣기', r.scale, '1:15', (v) => { r.scale = v || '1:15'; }) : null,
           this.select(`turn-${i}`, '종이 방향', { l: '가로 방향', p: '세로 방향' }, r.turn, (v: Turn) => { r.turn = v; }),
@@ -393,10 +404,11 @@ export class SheetsView {
   }
   /** 그 그림이 어떻게 나오는지 */
   private about(r: Row): Mixed[] {
-    const why = noScale(r.subject.camera);
+    const why = noScale(r.subject);
     const cut = cutsOf(r.subject, this.host.cuts()).length > 0;
     const along = r.seen === undefined ? 0 : this.lay(r, r.seen).along;
     const more: Mixed[] = [...(cut ? [['단면으로 자름']] : []), ...(along ? [[`보는 방향으로 놓인 치수 ${fmtCount(along)}개는 적지 않음`]] : [])];
+    if (why === 'skew' && r.seen === undefined) return [['축척을 셈하는 중…']];
     if (why) return [[why === 'persp' ? '축척 없음: 원근으로 본 장면' : '축척 없음: 비스듬히 본 장면'], ...more];
     if (Number.isNaN(this.want(r))) return [['축척을 1:25처럼 적으세요.']];
     if (r.seen === undefined) return [['축척을 셈하는 중…']];
@@ -413,6 +425,9 @@ export class SheetsView {
       const text = r.on ? joinMixed(this.about(r)) : [];
       if (el && el.textContent !== mixText(text)) el.replaceChildren(...mixNodes(text));
       const own = body.querySelector(`[data-sheet="own-${i}"]`);
+      for (const x of [own, body.querySelector(`[data-sheet="scale-${i}"]`)]) if (x) x.closest<HTMLElement>('.nest-field')!.hidden = !!noScale(r.subject);
+      const kind = body.querySelector<HTMLSelectElement>(`[data-sheet="kind-${i}"]`);
+      if (kind && kind.value !== r.kind) kind.value = r.kind;
       if (Number.isNaN(this.want(r))) own?.setAttribute('aria-invalid', 'true');
       else own?.removeAttribute('aria-invalid');
     });
@@ -436,7 +451,7 @@ export class SheetsView {
     const go = body.querySelector<HTMLButtonElement>('[data-sheet="print"]')!;
     go.textContent = busy ? '취소' : '인쇄';
     go.disabled = !busy && (!rows.length || bad);
-    body.querySelector<HTMLButtonElement>('[data-sheet="dxf"]')!.disabled = busy || bad || !rows.some((r) => r.kind === 'line' && !noScale(r.subject.camera));
+    body.querySelector<HTMLButtonElement>('[data-sheet="dxf"]')!.disabled = busy || bad || !rows.some((r) => r.kind === 'line' && !noScale(r.subject));
   }
   private draw(): void {
     const { body } = this;
@@ -473,7 +488,7 @@ export class SheetsView {
         }),
         this.button('dxf', '선으로 낸 장면을 DXF로 저장', () => this.dxf()),
       ),
-      hint('축척은 평행 투영으로 모형의 축과 나란히 본 장면에만 적습니다. 원근이나 비스듬히 본 그림은 자로 재면 틀립니다.'),
+      hint('축척은 평행 투영으로 모형의 축과 나란히 보거나 보이는 면에 똑바로 선 장면에만 적습니다. 원근이나 비스듬히 본 그림은 자로 재면 틀립니다.'),
       hint('장면이 기억하지 않는 것(태그, 숨긴 것, 단면)은 지금 화면 그대로입니다. 안내선은 그리지 않습니다.'),
       hint('DXF는 실제 크기이고 장면마다 하나입니다. 보이는 선은 도면층 VISIBLE, 단면이 자른 자리는 SECTION, 치수선은 DIM, 글은 TEXT에 둡니다.'),
       hint('인쇄 창에서는 종이와 배율(100%)을 그대로 두세요. 바꾸면 축척이 어긋납니다.'),

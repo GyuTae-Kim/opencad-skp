@@ -123,7 +123,8 @@ const VOID_SITES: Record<string, How> = {
   'shopview.ts this.stayAwake': { n: 2, inner: [['src/app/shopview.ts', 'stayAwake', /await api\?\.request\('screen'\)[\s\S]*\} catch \{/]] },
   'shopview.ts this.sleep': { n: 3, inner: [['src/app/shopview.ts', 'sleep', /await lock\?\.release\(\)\.catch\(/]] },
   'shopview.ts lock?.release': { n: 1, near: /\.catch\(\(\) => \{\}\)/ },
-  'shopview.ts this.seatAll': { n: 1, inner: [['src/app/nestview.ts', 'start', /await this\.run\([\s\S]*\} catch \(e\) \{/]] },
+  // 602차 +2: 나머지 다시 앉히기 · 빈 자리에 앉히기
+  'shopview.ts this.seatAll': { n: 3, inner: [['src/app/nestview.ts', 'start', /await this\.run\([\s\S]*\} catch \(e\) \{/]] },
   'shopview.ts this.read': { n: 1, inner: [['src/app/shopview.ts', 'read', /await this\.furn\.takeWork\([\s\S]*\} catch \(e\) \{/]] },
   'goodsview.ts this.ready': { n: 1, inner: [['src/app/goodsview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'furnview.ts this.open': { n: 1, inner: [['src/app/furnview.ts', 'open', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
@@ -143,6 +144,8 @@ const VOID_SITES: Record<string, How> = {
   'sizeview.ts this.save': { n: 1, inner: [['src/app/sizeview.ts', 'save', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   'platesview.ts this.versus.start': { n: 1, inner: [['src/app/versusview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*failed = /]] },
   // 565차: 재단 배치와 그 DXF(셈·쓰기의 try·catch — 실패는 묶음의 상태 줄과 저장한 것 줄)
+  // 602차: 기다리는 것은 가구 나누기를 받고 나누는 것이다(거절하지 않는다 — 〃)
+  'barview.ts this.submit': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'nestview.ts this.start': { n: 1, inner: [['src/app/nestview.ts', 'start', /await this\.run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'nestview.ts this.saveDxf': { n: 1, inner: [['src/app/nestview.ts', 'saveDxf', /await this\.run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.done\(/]] },
   // P10 파일 지문(풀기만)

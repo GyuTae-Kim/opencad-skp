@@ -9,7 +9,7 @@ import { SheetsView } from '../../src/app/sheetsview';
 import { resetSheets, SHEETS_KEY } from '../../src/app/sheetstore';
 import { skpToScene } from '../../src/index';
 import { readZipDirectory, readZipItem } from '../../src/zip';
-import { sheetFile } from '../sheetents';
+import { sheetFile, tiltedFile } from '../sheetents';
 
 const SCENES = [true, false].map((pages) => skpToScene(sheetFile(pages), { name: 'a.skp', outline: true, extras: true, smooth: true }));
 const printed: HTMLElement[] = [];
@@ -21,8 +21,7 @@ afterEach(() => {
   resetSheets();
   printed.length = 0;
 });
-const open = async (pages = true) => {
-  const scene = SCENES[pages ? 0 : 1]!;
+const open = async (pages = true, scene = SCENES[pages ? 0 : 1]!) => {
   const d = createDoc('집.skp', 1, { scene } as never);
   const calls: string[] = [];
   const viewer = { getCamera: () => ({ target: [0, 0, 0], distance: 1000, yaw: 0, pitch: 0, projection: 'perspective', fovY: 0.6 }), fitBounds: scene.bounds! };
@@ -130,6 +129,26 @@ describe('600차: 도면 탭', () => {
     show();
     await ready();
     expect([was, all('.sheet-about')[0]]).toEqual(['축척 1:10', '축척 1:1']);
+  });
+  it('602차: 돌려 놓은 건물의 입면은 앞면에 똑바로 섰으므로 축척을 적고 선으로 낸다. 비켜 본 장면은 적지 않는다', async () => {
+    const { $, set, all, view } = await open(true, skpToScene(tiltedFile(), { name: 'a.skp', outline: true, extras: true, smooth: true }));
+    const field = (id: string): boolean => !!$(id).closest<HTMLElement>('.nest-field')!.hidden;
+    expect([all('.sheet-about'), $('kind-0').value, $('kind-1').value, field('scale-0'), field('scale-1')]).toEqual([['축척 1:5', '축척 없음: 비스듬히 본 장면'], 'line', 'shade', false, true]);
+    set('scale-0', '1:20');
+    expect(all('.sheet-about')[0]).toBe('축척 1:20');
+    // 사람이 고른 그림은 다시 재어도 그대로다
+    set('kind-0', 'shade');
+    view.changed();
+    await vi.waitFor(() => expect(all('.sheet-about')[0]).toBe('축척 1:20'), { interval: 5 });
+    expect([$('kind-0').value, $<HTMLButtonElement>('dxf').disabled]).toEqual(['shade', true]);
+    set('kind-0', 'line');
+    set('on-1', false);
+    $('print').click();
+    await vi.waitFor(() => expect(printed.length).toBe(1), { interval: 5 });
+    // 앞면 600 × 700의 네 변이 1:20으로 30 × 35 mm
+    const ends = [...printed[0]!.querySelector('.sheet-fig svg')!.querySelectorAll('path')].flatMap((p) => [...p.getAttribute('d')!.matchAll(/[ML](-?[\d.]+)[ ,](-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]));
+    const span = (k: number): number => ends.reduce((m, p) => Math.max(m, p[k]!), -Infinity) - ends.reduce((m, p) => Math.min(m, p[k]!), Infinity);
+    expect([span(0), span(1)]).toEqual([expect.closeTo(30, 1), expect.closeTo(35, 1)]);
   });
   it.each([['en', 'Drawing set'], ['de', 'Zeichnungssatz'], ['ja', '図面セット'], ['zh-CN', '成套图纸']])('%s 화면과 종이에 한국어가 남지 않는다', async (code, title) => {
     const back = location.pathname;
