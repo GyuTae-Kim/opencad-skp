@@ -6,6 +6,7 @@
  * 592차: 가구가 여럿인 모형을 나눠(src/app/furnview.ts) 가구마다 보고 인쇄하는 것도 같은 앱에 다른 파일을 열어 본다. 나누는 셈은 tests/app/furniture592.test.ts
  * 596차: 작업 묶음에 든 철물 목록과, 켰다고 기억한 남은 부품이 다시 열어도 나오지 않는 것도. 세는 셈은 tests/app/goods596.test.ts
  * 598차: 재료비 셈의 단추와 기억, 작업 묶음의 쪽도. 셈은 tests/app/cost598.test.ts
+ * 599차: 재단 의뢰표의 단추와 가구 칸도. 화면과 기억은 tests/app/orderview599.test.ts
  * 594차: 고친 파일을 열어도 뽑은 부품 번호가 그대로인지도 여기서. 셈은 tests/app/partnos594.test.ts
  * 번호가 가리키는 부품이 목록의 그 부품인지, 번호끼리 겹치지 않는지, 떨어뜨린 부품이 서로 겹치지 않는지, 끄면 처음과 같은지. 답은 지은 모형의 자리와 이름에서 바로 낸다. 떨어뜨리는 셈은 tests/convert/unmake589.test.ts
  */
@@ -961,5 +962,24 @@ describe('592차 가구마다', () => {
     // 지우고 처음대로 돌리면 이 파일에 넣은 것만 지운다: 기억한 값은 남는다
     $('.keep-drop')!.click();
     expect([$('.cost-from')!.textContent, sum()]).toEqual([expect.stringContaining('기억한 값'), '값이 있는 것만 더한 합 3,000']);
+  });
+  it('599차: 재단 의뢰표를 펴면 초점은 단추에 남고, 가구를 나눈 것을 표에 적는다. 다시 찾아도 펴 둔 채다', async () => {
+    localStorage.clear();
+    void a.openFile(new File([suites([[A], [B, [600, 0, 0]]], 0, '참나무') as BlobPart], '의뢰.skp'));
+    await until(() => a.doc?.name === '의뢰.skp' && !a.busy && !!a.els.busy.hidden, '여는 중');
+    a.plates();
+    await until(() => !!$('.plate-order'), '찾는 중');
+    $('.plate-order')!.click();
+    await until(() => !!$('.order-table'), '펴는 중');
+    expect([$('.plate-order')!.getAttribute('aria-expanded'), document.activeElement === $('.plate-order')]).toEqual(['true', true]);
+    const what = $('[data-order="what-1"]') as HTMLSelectElement;
+    what.value = 'furn';
+    what.dispatchEvent(new Event('change'));
+    await until(() => all('.order-table tbody td:nth-child(2)').some((x) => /\d/.test(x.textContent!)), '가구를 나누는 중');
+    const count = (): string => $('.order-sum')!.textContent!.split('부품 ')[1]!;
+    expect($('.cmp-status[role="status"]')!.textContent).toContain(count());
+    $('.plate-again')!.click();
+    await until(() => !!$('.order-table') && !!$('.plate-order'), '다시 찾는 중');
+    expect(($('[data-order="what-1"]') as HTMLSelectElement).value).toBe('furn');
   });
 });

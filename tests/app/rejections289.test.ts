@@ -106,6 +106,12 @@ const VOID_SITES: Record<string, How> = {
   'costview.ts this.ready': { n: 1, inner: [['src/app/goodsview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /], ['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'costview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'costview.ts this.take': { n: 1, inner: [['src/app/costview.ts', 'take', /await file\.text\(\)[\s\S]*\} catch \(e\) \{/]] },
+  // 599차: 재단 의뢰표 조각 받기(〃), 가구를 나눌 때까지(거절하지 않는다), 엑셀 파일 만들기와 서식 파일 읽기(try·catch — 실패는 묶음의 상태 줄), 복사(copyText는 거절하지 않고 false)
+  'platesview.ts this.toggleOrders': { n: 3, inner: [['src/app/platesview.ts', 'toggleOrders', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'orderview.ts this.furn.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'orderview.ts this.saveXlsx': { n: 1, inner: [['src/app/orderview.ts', 'saveXlsx', /await this\.xlsx\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
+  'orderview.ts this.take': { n: 1, inner: [['src/app/orderview.ts', 'take', /await file\.text\(\)[\s\S]*\} catch \(e\) \{/]] },
+  'orderview.ts copyText': { n: 1, inner: [['src/app/clipboard.ts', 'copyText', /await navigator\.clipboard[\s\S]*\} catch \{/]] },
   'goodsview.ts this.ready': { n: 1, inner: [['src/app/goodsview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'furnview.ts this.open': { n: 1, inner: [['src/app/furnview.ts', 'open', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'packview.ts this.furn.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },

@@ -16,7 +16,9 @@ import { mmPerSceneUnit, plainUnit, usesDecimalComma } from './units';
 
 /** 수식으로 읽힐 글머리(빈칸 뒤 포함) */
 const FORMULA = /^(?:\s*[=+\-@＝＋－＠]|[\t\r\n])/;
-export const text = (s: string): string => `"${FORMULA.test(s) ? "'" : ''}${s.replace(/"/g, '""')}"`;
+/** 599차: 표 프로그램에 붙여 넣는 글(orderview.ts)도 같은 것으로 막는다 */
+export const guarded = (s: string): string => (FORMULA.test(s) ? `'${s}` : s);
+export const text = (s: string): string => `"${guarded(s).replace(/"/g, '""')}"`;
 /** 앱이 붙인 이름(「재질 3」 등)만 화면 언어로 */
 const named = (s: string): string => (isAppName(s) ? uiText(s) : s);
 

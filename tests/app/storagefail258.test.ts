@@ -53,6 +53,8 @@ const TOUCHES: Record<string, number> = {
   'app/barstore.ts': 2,
   // 598차: 재료의 값 읽기·쓰기
   'app/coststore.ts': 2,
+  // 599차: 재단 의뢰표의 서식 읽기·쓰기
+  'app/orderstore.ts': 2,
   'app/paperstore.ts': 2,
   'app/keep.ts': 2,
   'app/keepkey.ts': 1,

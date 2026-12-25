@@ -11,6 +11,7 @@
 import type { PlateRim, PlateRimSpan } from '../app/protocol';
 import type { P2 } from './dxf';
 import { fileUnit, gap, type Part, reachOf, type Ring, segsOf } from './outline';
+import { lineSide } from './sides';
 
 /** 윤곽의 몇째 토막의 어디부터 어디까지(토막의 시작에서 잰 길이). 끝나지 않는 원에서는 to가 둘레를 넘을 수 있다 */
 export interface Rim {
@@ -214,12 +215,7 @@ function slice(p: Part, from: number, to: number): Part {
   return { a: at(from), b: at(to), round: { c, r, sweep: (way * (to - from)) / r } };
 }
 /** 토막이 어느 쪽인가(PlateBore.side와 같은 차례, 5 = 휜 변) */
-function sideOf(p: Part): PlateRimSpan['side'] {
-  if (p.round) return 5;
-  const l = lengthOf(p);
-  const [dx, dy] = [(p.b[0] - p.a[0]) / l, (p.b[1] - p.a[1]) / l];
-  return Math.abs(dx) < 2e-3 ? (dy < 0 ? 0 : 1) : Math.abs(dy) < 2e-3 ? (dx < 0 ? 2 : 3) : 4;
-}
+const sideOf = (p: Part): PlateRimSpan['side'] => (p.round ? 5 : lineSide(p.a, p.b));
 
 /** 575차: 한 재질의 구간이 두 판에서 같은가(차례 없이, slack까지는 같은 길이) */
 function alike(a: readonly Rim[], b: readonly Rim[], slack: number): boolean {

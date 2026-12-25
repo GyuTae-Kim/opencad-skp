@@ -96,6 +96,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   // 598차
   44: { what: '재료비 셈의 통화(select)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
   45: { what: '재료비 셈의 값, 그 밖의 비용의 이름과 금액', handling: '오류 글(값의 칸들 위 role=alert — 읽지 못한 글 · 음수. 그 줄은 「값 없음」으로 두고 더하지 않는다)', verdict: '지킴' },
+  // 599차
+  46: { what: '재단 의뢰표의 서식 · 칸마다의 넣을 것 · 줄과 시트와 적는 법 · 볼 시트(select), 머리 글 넣기(체크)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
+  47: { what: '재단 의뢰표의 글(서식의 이름 · 머리 글 · 줄마다 적을 글 · 업체가 부르는 재질의 이름 · 표시)', handling: '받을 수 없는 값 없음(어떤 글이든 그대로 적는다. 비우면 칸에 보이는 처음 글)', verdict: '셈 밖' },
   30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
@@ -122,6 +125,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/recut.ts': [['checkbox', 27], ['text', 39]],
   'app/spares.ts': [['checkbox', 40]],
   'app/costview.ts': [['select', 44], ['text', 45]],
+  'app/orderview.ts': [['select', 46], ['text', 47], ['checkbox', 46], ['select', 46], ['select', 46]],
   'app/goodsview.ts': [['checkbox', 41], ['checkbox', 42], ['checkbox', 43]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],
   'app/vcb.ts': [['text', 1]],
