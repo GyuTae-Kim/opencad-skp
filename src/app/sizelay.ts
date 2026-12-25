@@ -420,6 +420,8 @@ export interface Sheet {
   /** 자리가 없어 적지 못한 안쪽 치수와, 가린 선을 끄고 있어 적지 않은 것 */
   lost: number;
   unseen: number;
+  /** 591차: 자리가 없어 적지 못한 칸의 안쪽 치수(판 두께는 그림 아래에 모두 적으므로 넣지 않는다) */
+  missed: { axis: 0 | 1; gap: Gap }[];
 }
 /** 치수의 글 높이, 그림의 이름, 한 줄의 자리, 그림 사이(mm) */
 const [TALL, CAP, ROW, GAPX, GAPY] = [2.6, 3, 7, 13, 11];
@@ -436,7 +438,7 @@ export function sheetOf(p: Plan, [w, h]: P2, hidden: boolean, names: readonly [s
   const [left, low] = [3 + ROW * more[1], 3 + ROW * more[0]];
   const need = Math.max((W + D) / (w - left - GAPX - 3), (D + H) / (h - low - GAPY - CAP - 4));
   const scale = SCALES.find((s) => s >= need - 1e-9) ?? Math.ceil(need / 1000) * 1000;
-  const [k, sheet]: [number, Sheet] = [1 / scale, { scale, size: [left + (W + D) / scale + GAPX + 3, low + (H + D) / scale + GAPY + CAP + 4], solid: [], dashed: [], dims: [], words: [], lost: 0, unseen: 0 }];
+  const [k, sheet]: [number, Sheet] = [1 / scale, { scale, size: [left + (W + D) / scale + GAPX + 3, low + (H + D) / scale + GAPY + CAP + 4], solid: [], dashed: [], dims: [], words: [], lost: 0, unseen: 0, missed: [] }];
   const at: [P2, P2, P2] = [[left, low], [left, low + H * k + GAPY], [left + W * k + GAPX, low]];
   const drawn = new Taken();
   p.views.forEach((l, i) => {
@@ -536,7 +538,11 @@ export function sheetOf(p: Plan, [w, h]: P2, hidden: boolean, names: readonly [s
     const room = TALL + 1.2;
     const vs = to - from > room + 0.6 ? [0.5, 0.3, 0.7, 0.15, 0.85, 0.4, 0.6].map((t) => from + (axis ? room : 0.4) + t * (to - from - room - 0.4)) : [];
     const found = b - a > wide + 0.4 ? seat(axis, text, vs.flatMap((v) => [0.5, 0.25, 0.75].flatMap((t) => (t === 0.5 || (b - a) / 4 > wide / 2 + 0.3 ? [{ u: a + t * (b - a), v, line: [[a, b] as [number, number]] }] : [])))) : null;
-    if (!found) return void sheet.lost++;
+    if (!found) {
+      sheet.lost++;
+      sheet.missed.push({ axis, gap: g });
+      return;
+    }
     stroke(xy(axis, a, found.v), xy(axis, b, found.v));
     const short = b - a < 5;
     tip(axis, a, found.v, 1, short);

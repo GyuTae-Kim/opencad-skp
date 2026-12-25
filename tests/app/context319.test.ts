@@ -78,8 +78,9 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
    * 588차: 가공 도면의 「종이」와 「재는 기준」(drawview.ts) — change는 고른 값을 적기만 한다(인쇄는 단추로)
    * 589차: 조립 그림의 「종이」(apartview.ts)도 같다
    * 590차: 치수 도면의 「종이」와 「앞으로 볼 쪽」(sizeview.ts) — change는 고른 값을 적고 그 칸 아래의 그림과 크기의 글만 다시 그린다(초점과 다른 칸은 그대로, 인쇄와 저장은 단추로)
+   * 591차: 작업 묶음의 「종이」와 「가공 도면을 재는 기준」(packview.ts) — change는 고른 값을 적고 그 아래의 상태 글만 다시 쓴다(인쇄는 단추로)
    */
-  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts'];
+  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts'];
   it('(마)·(라) 닫힌 select 0(3.2.2로 판정한 둘 밖), 목록 이동(listKeys)은 초점만 옮기고 누르지 않는다, 장면 탭·패널 탭은 손으로 고르기(APG)', () => {
     const c = checker();
     for (const f of APP_FILES) {
@@ -94,6 +95,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
     c.see('drawview.ts: pick의 change가 고른 값 적기 밖의 일을 함', /pick\.addEventListener\('change', \(\) => set\(pick\.value\)\);/.test(read('src/app/drawview.ts')) && ['v.paper = s', "v.sawn = s === 'cut'"].every((x) => read('src/app/drawview.ts').includes(`(s) => (${x})`)));
     c.see('apartview.ts: paper의 change가 고른 값 적기 밖의 일을 함', /paper\.addEventListener\('change', \(\) => \(this\.paper = paper\.value\)\);/.test(read('src/app/apartview.ts')));
     c.see('sizeview.ts: paper·front의 change가 고른 값 적기·그림 다시 그리기 밖의 일을 함', /paper\.addEventListener\('change', \(\) => \{\n\s*this\.paper = paper\.value;\n\s*this\.tell\(\);\n\s*\}\);/.test(read('src/app/sizeview.ts')) && /front\.addEventListener\('change', \(\) => \{\n\s*this\.side = Number\(front\.value\);\n\s*this\.start\(\);\n\s*\}\);/.test(read('src/app/sizeview.ts')));
+    c.see('packview.ts: paper·size의 change가 고른 값 적기·상태 글 밖의 일을 함', ['paper.addEventListener(\'change\', set(() => (this.paper = paper.value)));', 'size.addEventListener(\'change\', set(() => (this.sawn = size.value === \'cut\')));'].every((x) => read('src/app/packview.ts').includes(x)) && /const set = \(f: \(\) => void\) => \(\): void => \{\n\s*f\(\);\n\s*this\.said = \[\];\n\s*this\.failed = '';\n\s*this\.tell\(\);\n\s*\};/.test(read('src/app/packview.ts')));
     c.see('index.html: select 칸', !/<select[\s>]/i.test(read('index.html')));
     const kbd = read('src/app/kbd.ts');
     const list = kbd.slice(kbd.indexOf('export function listKeys('), kbd.indexOf('export function toolbarKeys('));

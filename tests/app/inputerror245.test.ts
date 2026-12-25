@@ -77,6 +77,8 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   // 590차
   32: { what: '조립 그림의 몇째까지 붙이기(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   33: { what: '치수 도면의 종이·앞으로 볼 쪽(select), 가려진 선·바로 놓기(체크)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
+  // 591차
+  34: { what: '작업 묶음에 넣을 것·가공이 있는 부품만(체크), 종이·재는 기준(select)', handling: '받을 수 없는 값 없음(고르기, 켬·끔. 하나도 고르지 않으면 까닭을 적고 단추를 끈다)', verdict: '셈 밖' },
   30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
@@ -88,6 +90,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/compareview.ts': [['checkbox', 16]],
   'app/apartview.ts': [['checkbox', 31], ['checkbox', 32], ['range', 31], ['select', 31]],
   'app/sizeview.ts': [['select', 33], ['select', 33], ['checkbox', 33], ['checkbox', 33]],
+  'app/packview.ts': [['checkbox', 34], ['checkbox', 34], ['select', 34], ['select', 34]],
   'app/drawview.ts': [['text', 29], ['select', 30], ['checkbox', 30]],
   'app/edgeview.ts': [['text', 26], ['checkbox', 25], ['checkbox', 25]],
   'app/exporter.ts': [['radio', 6], ['checkbox', 7]],

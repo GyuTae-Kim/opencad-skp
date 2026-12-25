@@ -224,9 +224,11 @@ describe('588차: 어느 크기인지와 적지 못한 것', () => {
     expect(texts(el, '.draw-warn p, .draw-warn li')).toEqual(['이 쪽에 적지 못했거나 따로 볼 것', '옆면에 구멍이나 홈이 있음(윤곽에 없음)']);
     expect(texts(page(scene([['P', carved(S, []), T(spin(0))]])), '.draw-warn')).toEqual([]);
   });
-  it('각재: 앞쪽 면에서 본 모양 하나에 여섯 면의 가공을 글로', () => {
+  it('각재: 가공을 면마다 이름과 자리로(591차부터 — 여섯 면은 tests/app/packlay591.test.ts)', () => {
     const el = page(scene([['다리', carved([700, 45, 45], [[560, 15, 20, 640, 25, 46]]), T(spin(9))]]));
-    expect([texts(el, '.draw-cap'), el.querySelectorAll('svg').length, texts(el, 'tbody tr:nth-child(2)')[0]]).toEqual([['앞쪽 면에서 본 모양 · 축척 1:5'], 1, expect.stringMatching(/^\S+ 면 홈 1개: 길이 80, 폭 10, 깊이 25, 왼쪽 끝에서 홈까지 (60|560), \S+ 면에서 홈까지 \d+ mm$/)]);
+    const [cap] = texts(el, '.draw-cap').slice(-1);
+    expect([el.querySelectorAll('svg').length, texts(el, 'tbody p b'), texts(el, '.draw-seats li')]).toEqual([cap!.startsWith('앞쪽 면') ? 1 : 2, ['A'], [expect.stringMatching(/^X (60에서 140|560에서 640)까지 · Y (15에서 25|20에서 30)까지$/)]]);
+    expect(texts(el, 'tbody p').find((x) => x.startsWith('A '))).toMatch(/^A \S+ 면 홈 1개: 길이 80, 폭 10, 깊이 25 mm$/);
   });
 });
 

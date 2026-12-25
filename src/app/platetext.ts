@@ -11,6 +11,14 @@ export function names(r: PlateRow): Mixed {
   return r.names.length > 3 ? mix`${first} 외 ${fmtCount(r.names.length - 3)}개` : first;
 }
 export const app = (s: string): Mixed => [{ file: s, ui: true }];
+/** 591차: 화면의 묶음을 인쇄할 쪽에도 쓴다 — 인쇄할 쪽은 번역층이 보지 않으므로 앱 글을 지금 언어로 바꿔 넣는다. 이미 옮긴 칸(data-i18n-skip)은 그대로 둔다 */
+export function inked<T extends Element>(el: T): T {
+  if (el.hasAttribute('data-i18n-skip')) return el;
+  for (const x of el.childNodes)
+    if (x.nodeType === Node.TEXT_NODE) x.nodeValue = uiText(x.nodeValue!);
+    else if (x instanceof Element) inked(x);
+  return el;
+}
 /** 변의 이름(PlateBore.side 차례, 끝은 574차 PlateRimSpan) */
 const SIDES = ['왼쪽 변', '오른쪽 변', '위쪽 변', '아래쪽 변', '비스듬한 변', '휜 변'] as const;
 /** 적는 글이 같은 것끼리 */
@@ -312,12 +320,17 @@ export function barTexts(works: readonly PlateBarWork[], n: Num, unit: string, s
     if (w.kind === 'shape') return ['네모가 아닌 데가 윤곽에 더 있음(DXF에서 확인)'];
     const name = barFace(w, n);
     if (w.kind === 'miter') return mix`${name} 비스듬히 자름: 직각에서 ${fmtNum(w.angle ?? 0, 1)}°, 짧은 쪽은 ${faceName(w.short ?? 2)}`;
-    const line = barLine(w, l.length, put(barSeat(l, n, sep)), n, unit);
-    if (w.kind === 'tenon') return line;
-    const [low, high]: [Mixed, Mixed] = w.face < 2 ? [['아래쪽 끝'], ['위쪽 끝']] : [['왼쪽 끝'], ['오른쪽 끝']];
-    return tied(w, w.tipped ? mix`${put(line)}, 둥근 쪽은 ${put(w.tipped === 1 ? low : high)}` : line);
+    return barTail(w, barLine(w, l.length, put(barSeat(l, n, sep)), n, unit));
   });
 }
+/** 어느 끝이 둥근지와, 다른 것과 이어졌는지를 뒤에 붙인다 */
+function barTail(w: PlateBarWork, line: Mixed): Mixed {
+  if (w.kind === 'tenon') return line;
+  const [low, high]: [Mixed, Mixed] = w.face < 2 ? [['아래쪽 끝'], ['위쪽 끝']] : [['왼쪽 끝'], ['오른쪽 끝']];
+  return tied(w, w.tipped ? mix`${put(line)}, 둥근 쪽은 ${put(w.tipped === 1 ? low : high)}` : line);
+}
+/** 591차: 자리를 뺀 글(자리는 도면의 표에 따로 적는다) */
+export const barSaid = (w: PlateBarWork, count: number, n: Num, unit: string): Mixed => barTail(w, barWork(w, count, n, unit));
 /** 면과 갈래, 개수, 크기나 자리의 글(said) */
 function barLine(w: PlateBarWork, count: number, said: ReturnType<typeof F>, n: Num, unit: string): Mixed {
   const [name, kind] = [barFace(w, n), barKind(w)];
@@ -440,3 +453,6 @@ export const slopeNote = (r: PlateRow): string => (r.bar ? '모서리가 깎이�
 /** 575차: 재단 크기를 셈하지 못한 까닭. 577차: 옆면 구멍이나 홈이 있으면 그 자리도 셈하지 못했다 */
 export const lostNote = (r: Pick<PlateRow, 'bores' | 'slots'>, why: string): Mixed => (r.bores || r.slots ? mix`재단 크기와 옆면 구멍·홈의 자리를 셈하지 못함(${put([why])})` : mix`재단 크기를 셈하지 못함(${put([why])})`);
 export const CAVITY = '속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)';
+/** 비고에 적을 것들(지금 언어로). why: 재단 크기를 셈하지 못한 까닭. 591차: CSV와 작업 묶음의 부품표가 같은 글을 쓴다 */
+export const rowNotes = (r: PlateRow, why: string | null): string[] =>
+  [why === null ? '' : mixText(lostNote(r, why)), r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, tieNote(r) ?? '', r.side ? sideNote(r) : '', r.slope ? slopeNote(r) : '', r.tilt ? tiltNote(r) : '', r.cavity ? CAVITY : ''].filter(Boolean).map(uiText);

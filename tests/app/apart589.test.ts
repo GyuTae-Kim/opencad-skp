@@ -2,6 +2,7 @@
 /**
  * 589차: 조립 그림(src/app/apartview.ts · apartmesh.ts · apartmarks.ts) — 실제 앱(실제 코어 뷰어 + 가짜 WebGL2)과 실제 해석 워커 모듈.
  * 590차: 같은 부품의 몇째까지 붙인 번호와, 가구 전체의 치수 도면(src/app/sizeview.ts)도 같은 앱에서 본다.
+ * 591차: 이것들을 한 번에 인쇄하는 작업 묶음(src/app/packview.ts)도. 쪽을 나누는 셈은 tests/app/packlay591.test.ts
  * 번호가 가리키는 부품이 목록의 그 부품인지, 번호끼리 겹치지 않는지, 떨어뜨린 부품이 서로 겹치지 않는지, 끄면 처음과 같은지. 답은 지은 모형의 자리와 이름에서 바로 낸다. 떨어뜨리는 셈은 tests/convert/unmake589.test.ts
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -111,7 +112,7 @@ beforeAll(async () => {
     else Reflect.deleteProperty(globalThis, 'self');
   }
   await (await import('../../src/app/panel')).loadPanelTabs();
-  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/apartview'), import('../../src/app/sizeview')]) await m;
+  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/apartview'), import('../../src/app/sizeview'), import('../../src/app/packview')]) await m;
   vi.stubGlobal('Worker', FakeWorker);
   vi.stubGlobal('ResizeObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: media.includes('prefers-reduced-motion'), media, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
@@ -439,5 +440,118 @@ describe('590차 조립 그림의 몇째와 치수 도면', () => {
       $('.plate-sizes')!.click();
     }
     expect($('.sizes')).toBe(null);
+  });
+});
+
+describe('591차 작업 묶음 인쇄', () => {
+  /** 이름은 사용자의 것이라 옮기지 않는다 */
+  const bare = (x: string): string => x.replace(/옆판|밑판|뒤판|선반|서랍앞|서랍밑|받침|손잡이|참나무|장\.skp|문/g, '');
+  let sheets: HTMLElement[] = [];
+  const mocks: { mockRestore(): void }[] = [];
+  beforeAll(async () => {
+    mocks.push(
+      vi.spyOn(window, 'print').mockImplementation(() => void sheets.push(document.body.querySelector(':scope > .print-sheet')!.cloneNode(true) as HTMLElement)),
+      vi.spyOn(a.viewer, 'toBlob').mockResolvedValue(new Blob(['x'])),
+    );
+    $('.plate-pack')!.click();
+    await until(() => !!$('.pack'), '작업 묶음을 펴는 중');
+  });
+  afterAll(() => {
+    if ($('.pack')) $('.plate-pack')!.click();
+    for (const m of mocks) m.mockRestore();
+  });
+  /** 누르고 인쇄 창이 뜰 때까지 */
+  const print = async (q: string): Promise<HTMLElement> => {
+    const n = sheets.length;
+    $(q)!.click();
+    await until(() => { $('.print-sheet img')?.dispatchEvent(new Event('load')); return sheets.length > n; }, `${q} 인쇄하는 중: ${$('.pack-said')?.textContent}`);
+    window.dispatchEvent(new Event('afterprint'));
+    return sheets.at(-1)!;
+  };
+  const text = (l: Iterable<Element>): string => [...l].map((x) => x.textContent).join('');
+  const drop = (x: HTMLElement): HTMLElement => { x.querySelectorAll('style, .draw-doc').forEach((e) => e.remove()); return x; };
+
+  it('고른 것을 늘 같은 차례로 묶고, 첫 쪽의 차례와 쪽마다의 번호가 맞고, 저마다의 단추로 낸 것과 같은 글과 그림이다', async () => {
+    expect(all('.pack-why').filter((x) => !x.hidden).map((x) => x.dataset.why)).toEqual(['nest', 'bars']);
+    const pack = await print('.pack-go');
+    const pages = [...pack.querySelectorAll<HTMLElement>(':scope > .pack-page')];
+    const heads = pages.map((x) => x.querySelector('.pack-top b')!.textContent!);
+    const { rows } = (a.doc!.plates as unknown as { list: PlateList }).list;
+    const names = ['', '치수 도면 · ', '조립 그림 · ', '부품표 · ', ...rows.map(() => '가공 도면 · '), '가공 합계 · '];
+    expect(heads).toEqual(names.map((x, i) => `${x}${i + 1} / ${names.length}`));
+    expect([...pack.querySelectorAll('.print-cover tbody tr, .print-cover li')].map((x) => [...(x.children.length > 1 ? x.children : [x])].map((c) => c.textContent))).toEqual([['치수 도면', '2'], ['조립 그림', '3'], ['부품표', '4'], ['가공 도면', `5~${4 + rows.length}`], ['가공 합계', String(5 + rows.length)], ['원판 배치 · 원판에 앉히지 않음'], ['각재 자르기 · 각재를 자르는 셈을 하지 않음']]);
+    expect([pages.every((x) => x.querySelector('.pack-top span')!.textContent!.startsWith('장.skp · ')), pack.querySelectorAll('style').length, $('.pack-frame'), $('.pack-said')!.textContent]).toEqual([true, 1, null, `모두 ${names.length}쪽원판 배치 · 원판에 앉히지 않음각재 자르기 · 각재를 자르는 셈을 하지 않음`]);
+    // 저마다의 단추로
+    await openSizes();
+    const size = drop(await print('.size-print'));
+    $('.plate-sizes')!.click();
+    await press();
+    await settled();
+    const apart = drop(await print('.apart-print'));
+    $('.plate-draws')!.click();
+    const draws = drop(await print('.draw-go'));
+    $('.plate-draws')!.click();
+    const html = (x: Element): string => x.innerHTML;
+    expect(html(pack.querySelector('.print-size')!)).toBe(html(size));
+    expect(html(pack.querySelector('.print-apart')!)).toBe(html(apart));
+    expect([...pack.querySelectorAll('.print-draws')].map(html)).toEqual([...draws.querySelectorAll('table')].map((x) => x.outerHTML));
+    expect(text(pack.querySelectorAll('.print-table td:first-child')).split('').sort()).toEqual(rows.map((_, i) => String(i + 1)).join('').split('').sort());
+  });
+  it('고르지 않은 것은 넣지도 말하지도 않고, 종이는 모든 쪽이 따른다. 떨어뜨려 놓았으면 떨어뜨린 그림이다', async () => {
+    const box = (key: string): HTMLInputElement => $(`[data-pack="${key}"]`) as HTMLInputElement;
+    const paper = $('select[data-pack="paper"]') as HTMLSelectElement;
+    for (const key of ['size', 'parts', 'draw', 'nest', 'bars', 'sums']) box(key).click();
+    paper.value = 'a3l';
+    paper.dispatchEvent(new Event('change'));
+    const near = await print('.pack-go');
+    await press();
+    await settled();
+    await slide(70);
+    const far = await print('.pack-go');
+    expect([near.querySelectorAll('.pack-page').length, near.querySelectorAll('li').length, near.querySelector('style')!.textContent]).toEqual([2, 0, '@page{size:420mm 297mm;margin:12mm}']);
+    expect([a.doc!.plates!.raised, copies().length > 0, near.querySelector('.apart-fig')!.outerHTML === far.querySelector('.apart-fig')!.outerHTML]).toEqual([true, true, false]);
+    box('apart').click();
+    expect([($('.pack-go') as HTMLButtonElement).disabled, $('.pack .nest-error')!.textContent]).toEqual([true, '넣을 것을 하나 이상 고르세요.']);
+    for (const key of ['size', 'apart', 'parts', 'draw', 'nest', 'bars', 'sums']) box(key).click();
+  });
+  it('만드는 동안 숨긴 것이 있으면 인쇄하지 않고 까닭을 적는다. 취소하거나 접으면 멈춘다', async () => {
+    const n = sheets.length;
+    const go = (): string => $('.pack-go')!.textContent!;
+    $('.pack-go')!.click();
+    expect([go(), ($('[data-pack="size"]') as HTMLInputElement).disabled]).toEqual(['취소', true]);
+    a.setTagVisible('문', false);
+    await until(() => go() === '인쇄', '멈추는 중');
+    expect([sheets.length, $('.pack .nest-error')!.textContent, $('.pack-frame')]).toEqual([n, '만드는 동안 바뀐 것이 있어 인쇄하지 않았습니다. 다시 누르세요.', null]);
+    a.setTagVisible('문', true);
+    $('.pack-go')!.click();
+    $('.pack-go')!.click();
+    expect([go(), $('.pack progress')!.hidden]).toEqual(['인쇄', true]);
+    $('.pack-go')!.click();
+    $('.plate-pack')!.click();
+    await until(() => !$('.pack'), '접는 중');
+    $('.plate-pack')!.click();
+    await until(() => !!$('.pack'), '펴는 중');
+    // 멈춘 것이 뒤늦게 인쇄하지 않는다: 다시 만든 것 하나뿐이다
+    await print('.pack-go');
+    expect([sheets.length, copies().length]).toEqual([n + 1, 0]);
+  });
+  it('네 언어의 탭과 쪽에 한국어가 남지 않는다', async () => {
+    const was = location.pathname + location.search;
+    const korean: string[] = [];
+    let dispose: (() => void) | undefined;
+    try {
+      for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) {
+        history.replaceState(null, '', `/opencad-skp/${lang}/`);
+        dispose = await installLocalization(document.body);
+        for (const x of (await print('.pack-go')).querySelectorAll('.pack-page')) if (/[가-힣]/.test(bare(x.textContent!))) korean.push(`${lang}: ${bare(x.textContent!)}`);
+        await until(() => !/[가-힣]/.test(bare($('.pack')!.textContent!)), `${lang} 탭에 남은 한국어: ${bare($('.pack')!.textContent!)}`);
+        dispose();
+      }
+      expect(korean).toEqual([]);
+    } finally {
+      dispose?.();
+      history.replaceState(null, '', was);
+      await installLocalization(document.body).then((f) => f());
+    }
   });
 });

@@ -57,6 +57,7 @@ const SITES: Site[] = [
   { file: 'src/app/apartmesh.ts', has: 'let end = performance.now() + SLICE', clock: 'mono', why: '① 떨어뜨리는 셈 · 사본 만들기 · 가린 것 보기 · 치수 도면을 나눠 도는 한 몫 10 ms의 끝(589차)' },
   { file: 'src/app/apartmesh.ts', has: 'if (performance.now() < end)', clock: 'mono', why: '① 그 한 몫이 끝났는지(589차)' },
   { file: 'src/app/sizeview.ts', has: 'const date = ', clock: 'wall', why: '② 치수 도면을 인쇄한 날짜 보이기(590차)' },
+  { file: 'src/app/packview.ts', has: 'const date = ', clock: 'wall', why: '② 작업 묶음을 인쇄한 날짜 보이기(591차)' },
   { file: 'src/app/apartmesh.ts', has: '    end = performance.now() + SLICE', clock: 'mono', why: '① 다음 몫의 끝(589차)' },
   { file: 'src/app/nestview.ts', has: 'const end = performance.now() + SLICE', clock: 'mono', why: '① 재단 배치를 나눠 셈하는 한 몫 12 ms의 끝(565차)' },
   { file: 'src/app/nestview.ts', has: 'while (performance.now() < end)', clock: 'mono', why: '① 재단 배치 한 몫이 끝났는지(565차)' },
@@ -164,13 +165,14 @@ describe('358차 (A) 시간 재기 — 차이·제한은 단조 시계, 시각 �
     expect(bad, bad.join('\n')).toEqual([]);
     const n = (c: Clock): number => found.filter((s) => s.clock === c).length;
     // 382차: 벽 9 → 10(최근 문서 줄 시각 글 고쳐 쓰기 — tickRecent). SKP STL 변환 쪽: 벽 10 → 11(ZIP 항목 시각)
+    // 591차: 벽 17 → 18(작업 묶음을 인쇄한 날짜)
     // 590차: 벽 16 → 17(치수 도면을 인쇄한 날짜)
     // 589차: 벽 15 → 16(조립 그림을 인쇄한 날짜), 단조 18 → 21(조립 그림의 셈을 나눠 도는 한 몫의 끝 — 셋)
     // 588차: 벽 14 → 15(가공 도면을 인쇄한 날짜)
     // 574차: 단조 16 → 18(엣지를 더한 DXF를 나눠 적는 한 몫의 끝 — 둘)
     // 565차: 단조 14 → 16(재단 배치를 나눠 셈하는 한 몫의 끝 — 둘)
     // 555차: 단조 13 → 14(시트 높이에 맞춘 카메라로 보기 기록의 지금 칸 고치기 — refitView)
-    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([42, 17, 21, 4]);
+    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([43, 18, 21, 4]);
   });
 
   it('(1) 판정: 벽시계 자리는 모두 ② 보이기·저장, 단조·대체 꼴은 ① 차이·제한 — 대체 꼴은 한 줄 한 꼴(두 시계를 섞어 빼지 않음 ③④)', () => {

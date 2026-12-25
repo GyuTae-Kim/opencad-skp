@@ -2947,253 +2947,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   html:has(> body > .print-apart),
   body:has(> .print-apart),
   html:has(> body > .print-size),
-  body:has(> .print-size) {
+  body:has(> .print-size),
+  html:has(> body > .print-pack),
+  body:has(> .print-pack) {
     height: auto;
     overflow: visible;
-  }
-
-  .print-parts {
-    color: #000;
-    font: 11px/1.4 system-ui, sans-serif;
-    overflow-wrap: anywhere;
-  }
-
-  .print-parts h1 {
-    margin: 0 0 4px;
-    font-size: 16px;
-  }
-
-  .print-parts p,
-  .print-parts ul {
-    margin: 4px 0;
-  }
-
-  .print-parts table {
-    width: 100%;
-    margin-top: 8px;
-    border-collapse: collapse;
-  }
-
-  .print-parts th,
-  .print-parts td {
-    padding: 2px 5px;
-    border: 1px solid #888;
-    text-align: left;
-    vertical-align: top;
-  }
-
-  .print-parts td:first-child,
-  .print-parts td:nth-child(3) {
-    white-space: nowrap;
-  }
-
-  .print-parts td:nth-child(2) {
-    min-width: 7em;
-  }
-
-  .print-parts td:nth-child(4) {
-    min-width: 12em;
-  }
-
-  .print-parts th {
-    overflow-wrap: normal;
-  }
-
-  .print-parts tr {
-    break-inside: avoid;
-  }
-
-  /* 588차: 부품마다의 가공 도면(drawview.ts) — 부품마다 새 쪽에서 시작하고, 표가 길면 다음 쪽에도 머리가 나온다 */
-  .print-draws {
-    color: #000;
-    font: 11px/1.35 system-ui, sans-serif;
-    overflow-wrap: anywhere;
-  }
-
-  .draw-part + .draw-part {
-    break-before: page;
-  }
-
-  .draw-part {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  .draw-part td {
-    padding: 2px 0;
-    text-align: left;
-    vertical-align: top;
-  }
-
-  .draw-part thead td {
-    border-bottom: 1px solid #000;
-  }
-
-  .draw-part tbody tr + tr td {
-    border-top: 1px solid #ccc;
-  }
-
-  .draw-part p,
-  .draw-part ul {
-    margin: 0;
-  }
-
-  .draw-name {
-    font-size: 16px;
-  }
-
-  .draw-size {
-    font-size: 13px;
-  }
-
-  .draw-basis,
-  .draw-cap,
-  .draw-warn p {
-    font-weight: 600;
-  }
-
-  .draw-warn td {
-    border: 1px solid #000;
-    padding: 3px 6px;
-  }
-
-  .draw-warn ul {
-    padding-left: 16px;
-  }
-
-  .draw-fig {
-    break-inside: avoid;
-  }
-
-  .draw-fig svg {
-    display: block;
-    margin: 0 auto;
-  }
-
-  .draw-seats {
-    padding: 0;
-    list-style: none;
-  }
-
-  .draw-seats li {
-    display: inline-block;
-    margin-right: 14px;
-    break-inside: avoid;
-  }
-
-  .draw-doc,
-  .draw-how {
-    color: #333;
-    font-size: 10px;
-  }
-
-  .draw-part .draw-doc {
-    float: right;
-    max-width: 40%;
-    margin-left: 12px;
-    text-align: right;
-  }
-
-  /* 589차: 조립 그림(apartview.ts) — 그림은 부품이 놓인 데만 오려 보이고, 그 아래에 표. 590차: 치수 도면(sizeview.ts)도 같은 글자로 */
-  .print-size,
-  .print-apart {
-    color: #000;
-    font: 11px/1.35 system-ui, sans-serif;
-    overflow-wrap: anywhere;
-  }
-
-  .print-size p,
-  .print-apart p {
-    margin: 0 0 4px;
-  }
-
-  .size-fig {
-    margin-bottom: 6px;
-    break-inside: avoid;
-  }
-
-  .size-fig svg {
-    display: block;
-    margin: 0 auto;
-  }
-
-  .apart-fig {
-    position: relative;
-    margin: 0 auto 8px;
-    overflow: hidden;
-    break-inside: avoid;
-  }
-
-  .apart-fig img {
-    position: absolute;
-    max-width: none;
-    max-height: none;
-    margin: 0;
-  }
-
-  .apart-fig svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-
-  .apart-tables {
-    display: flex;
-    padding-right: 1px;
-    gap: 12px;
-    align-items: flex-start;
-    margin-bottom: 6px;
-  }
-
-  .apart-tables table {
-    flex: 1 1 0;
-    min-width: 0;
-    border-collapse: collapse;
-  }
-
-  .apart-tables th,
-  .apart-tables td {
-    padding: 1px 5px;
-    border: 1px solid #888;
-    text-align: left;
-    vertical-align: top;
-  }
-
-  .apart-tables td:first-child {
-    font-weight: 700;
-  }
-
-  .apart-tables td:first-child,
-  .apart-tables td:last-child {
-    text-align: right;
-  }
-
-  .apart-tables tr {
-    break-inside: avoid;
-  }
-
-  /* 581차: 각재 자르기 — 원재 하나의 그림과 차례는 쪽을 넘기지 않게(한 쪽보다 길면 넘어간다) */
-  .print-bars .nest-sheets {
-    padding: 0;
-    list-style: none;
-  }
-
-  .print-bars .nest-sheets > li {
-    margin: 0 0 12px;
-    break-inside: avoid;
-  }
-
-  .print-bars h4 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    break-after: avoid;
-  }
-
-  .print-bars ol {
-    margin: 2px 0;
-    padding-left: 12px;
-    list-style: none;
   }
 
   /* 276차: 아주 긴 문서 이름은 쪽 안에서 끊는다(쪽 폭을 넘어 뒤 날짜가 잘렸다) */
@@ -3208,6 +2966,374 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   @page {
     margin: 12mm;
   }
+}
+
+/* 인쇄 쪽의 꼴(쪽은 화면에서 숨긴다 — .print-sheet). 591차: 작업 묶음이 인쇄하기 전에 화면에서 재므로 @media print 밖에 둔다 */
+.print-parts {
+  color: #000;
+  font: 11px/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.print-parts h1 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.print-parts p,
+.print-parts ul {
+  margin: 4px 0;
+}
+
+.print-parts table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+.print-parts th,
+.print-parts td {
+  padding: 2px 5px;
+  border: 1px solid #888;
+  text-align: left;
+  vertical-align: top;
+}
+
+.print-parts td:first-child,
+.print-parts td:nth-child(3) {
+  white-space: nowrap;
+}
+
+.print-parts td:nth-child(2) {
+  min-width: 7em;
+}
+
+.print-parts td:nth-child(4) {
+  min-width: 12em;
+}
+
+.print-parts th {
+  overflow-wrap: normal;
+}
+
+.print-parts tr {
+  break-inside: avoid;
+}
+
+/* 588차: 부품마다의 가공 도면(drawview.ts) — 부품마다 새 쪽에서 시작하고, 표가 길면 다음 쪽에도 머리가 나온다 */
+.print-draws {
+  color: #000;
+  font: 11px/1.35 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.draw-part + .draw-part {
+  break-before: page;
+}
+
+.draw-part {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.draw-part td {
+  padding: 2px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.draw-part thead td {
+  border-bottom: 1px solid #000;
+}
+
+.draw-part tbody tr + tr td {
+  border-top: 1px solid #ccc;
+}
+
+.draw-part p,
+.draw-part ul {
+  margin: 0;
+}
+
+.draw-name {
+  font-size: 16px;
+}
+
+.draw-size {
+  font-size: 13px;
+}
+
+.draw-basis,
+.draw-cap,
+.draw-warn p {
+  font-weight: 600;
+}
+
+.draw-warn td {
+  border: 1px solid #000;
+  padding: 3px 6px;
+}
+
+.draw-warn ul {
+  padding-left: 16px;
+}
+
+.draw-fig {
+  break-inside: avoid;
+}
+
+.draw-fig svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.draw-seats {
+  padding: 0;
+  list-style: none;
+}
+
+.draw-seats li {
+  display: inline-block;
+  margin-right: 14px;
+  break-inside: avoid;
+}
+
+.draw-doc,
+.draw-how {
+  color: #333;
+  font-size: 10px;
+}
+
+.draw-part .draw-doc {
+  float: right;
+  max-width: 40%;
+  margin-left: 12px;
+  text-align: right;
+}
+
+/* 589차: 조립 그림(apartview.ts) — 그림은 부품이 놓인 데만 오려 보이고, 그 아래에 표. 590차: 치수 도면(sizeview.ts)도 같은 글자로 */
+.print-size,
+.print-apart {
+  color: #000;
+  font: 11px/1.35 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.print-size p,
+.print-apart p {
+  margin: 0 0 4px;
+}
+
+.size-fig {
+  margin-bottom: 6px;
+  break-inside: avoid;
+}
+
+.size-fig svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.apart-fig {
+  position: relative;
+  margin: 0 auto 8px;
+  overflow: hidden;
+  break-inside: avoid;
+}
+
+.apart-fig img {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+}
+
+.apart-fig svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.apart-tables {
+  display: flex;
+  padding-right: 1px;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 6px;
+}
+
+.apart-tables table {
+  flex: 1 1 0;
+  min-width: 0;
+  border-collapse: collapse;
+}
+
+.apart-tables th,
+.apart-tables td {
+  padding: 1px 5px;
+  border: 1px solid #888;
+  text-align: left;
+  vertical-align: top;
+}
+
+.apart-tables td:first-child {
+  font-weight: 700;
+}
+
+.apart-tables td:first-child,
+.apart-tables td:last-child {
+  text-align: right;
+}
+
+.apart-tables tr {
+  break-inside: avoid;
+}
+
+/* 591차: 작업 묶음(packview.ts) — 쪽은 스스로 나눠 두었다(packlay.ts). 머리: 문서 이름과 날짜, 무엇의 몇째 쪽 */
+.pack-page + .pack-page {
+  break-before: page;
+}
+
+.pack-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 6px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid #999;
+  color: #333;
+  font: 10px/1.35 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.pack-top > b {
+  flex: none;
+  color: #000;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 인쇄하기 전에 종이의 폭으로 놓고 재는 자리 */
+.pack-frame {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  visibility: hidden;
+}
+
+/* 591차: 첫 쪽 · 부품표 · 원판 배치 · 가공 합계 */
+.print-list {
+  /* 폭을 다 쓴 표의 오른쪽 줄이 종이 끝에서 잘리지 않게 */
+  padding-right: 1px;
+  color: #000;
+  font: 11px/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.print-list h1 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.print-list h4 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+}
+
+.print-list p,
+.print-list ul {
+  margin: 4px 0;
+}
+
+.print-list .hint {
+  color: #333;
+  font-size: 10px;
+}
+
+.print-list table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.print-list th,
+.print-list td {
+  padding: 2px 5px;
+  border: 1px solid #888;
+  text-align: left;
+  vertical-align: top;
+}
+
+.print-table td:first-child {
+  font-weight: 700;
+  text-align: right;
+}
+
+/* 칸이 여덟까지라 이름과 재질이 글자마다 갈리지 않게 */
+.print-table th,
+.print-table .is-size {
+  white-space: nowrap;
+}
+
+.print-table .is-name {
+  min-width: 5.5em;
+}
+
+/* 규격마다의 표가 여럿이라 칸의 폭을 맞춘다 */
+.print-sums table {
+  table-layout: fixed;
+}
+
+.print-sums th:nth-child(2) {
+  width: 13%;
+}
+
+.print-sums th:nth-child(3),
+.print-sums th:nth-child(4) {
+  width: 20%;
+}
+
+.print-cover {
+  font-size: 13px;
+}
+
+.print-cover table {
+  width: auto;
+  min-width: 60%;
+  margin: 8px 0;
+}
+
+.print-nest .nest-sheets {
+  padding: 0 1px 0 0;
+  list-style: none;
+}
+
+/* 화면의 높이에 기대지 않는다(재는 때와 인쇄하는 때가 같게) */
+.print-nest .nest-sheets svg,
+.print-bars .nest-sheets svg {
+  max-height: 340px;
+}
+
+/* 581차: 각재 자르기 — 원재 하나의 그림과 차례는 쪽을 넘기지 않게(한 쪽보다 길면 넘어간다) */
+.print-bars .nest-sheets {
+  padding: 0 1px 0 0;
+  list-style: none;
+}
+
+.print-bars .nest-sheets > li {
+  margin: 0 0 12px;
+  break-inside: avoid;
+}
+
+.print-bars h4 {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  break-after: avoid;
+}
+
+.print-bars ol {
+  margin: 2px 0;
+  padding-left: 12px;
+  list-style: none;
 }
 
 /* 최근 측정(측정 띠 위 목록·패널 아래 띠) */
@@ -3862,6 +3988,36 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .label-page:last-child {
   break-after: auto;
+}
+
+/* 591차 「판 부품」의 단추: 하는 일이 같은 것끼리 한 줄씩, 앞에 그 이름. 담을 것 둘은 폭이 되면 나란히 */
+.plate-acts {
+  align-items: center;
+}
+
+.plate-acts-name {
+  min-width: 26px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.plate-scope {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+}
+
+.plate-scope > .prow {
+  width: auto;
+}
+
+/* 591차 작업 묶음 */
+.pack-sub {
+  padding-left: 26px;
+}
+
+.pack-why {
+  margin: 0 2px 4px 34px;
 }
 
 /* 565차 재단 배치(nestview.ts): 칸 넷은 폭이 되는 만큼 나란히 */

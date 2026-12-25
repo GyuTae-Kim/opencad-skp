@@ -537,6 +537,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   // 590차 +1 몇째까지 change. 치수 도면: 종이·앞으로 볼 쪽·가려진 선·바로 놓기 change·단추 click(〃)
   'app/apartview.ts': { slices: [], rest: { row: 'C11', parts: { C: 6 } } },
   'app/sizeview.ts': { slices: [], rest: { row: 'C11', parts: { C: 5 } } },
+  // 591차 작업 묶음: 넣을 것·가공이 있는 부품만·종이·재는 기준 change·인쇄(만드는 동안은 취소) click(〃)
+  'app/packview.ts': { slices: [], rest: { row: 'C11', parts: { C: 5 } } },
   // 561차 그림 저장 창의 「인쇄 크기」: 축척·종이 change, 직접 넣기 input, 「들어가는 축척으로」 click(창을 닫으면 상자째 떼어짐)
   'app/printscale.ts': { slices: [], rest: { row: 'C2', parts: { C: 4 } } },
   'app/exporter.ts': {
@@ -670,7 +672,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 588차 가공 도면 인쇄: 셈 밖 +4(C11)
     // 589차 조립 그림: 셈 밖 +5(C11)
     // 590차 조립 그림의 몇째와 치수 도면: 셈 밖 +6(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 156, 262]);
+    // 591차 작업 묶음: 셈 밖 +5(C11)
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 161, 267]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

@@ -1,7 +1,8 @@
 /** 590차: 치수 도면의 치수와 배치(src/app/sizelay.ts · sizeview.ts의 순수한 몫). 답은 지은 가구의 크기에서 바로 낸다 */
 import { describe, expect, it } from 'vitest';
 import { type Plan, planOf, sheetOf } from '../../src/app/sizelay';
-import { sizeDxf, sizeText } from '../../src/app/sizeview';
+import { notesOf, sizeDxf, sizeText } from '../../src/app/sizeview';
+import { plainText } from '../../src/app/filetext';
 import { outlineDxf } from '../../src/convert/dxf';
 import { boxEdges, boxTris, post, run, type Box } from '../sizeents';
 
@@ -78,6 +79,17 @@ describe('590차 치수 도면의 종이', () => {
       // 전체 셋, 칸 다섯, 판 두께 둘(모로 선 것과 누운 것)
       expect([s.size[0] <= w + 1e-9, s.size[1] <= h + 1e-9, lone, lapped, words.length + s.lost + s.unseen]).toEqual([true, true, [], [], 3 + 5 + 2]);
     }
+  });
+  it('591차: 자리가 없어 적지 못한 칸은 앞에서 본 그림의 어디인지 종이에 적는다', () => {
+    const p = plan(CASE);
+    const s = sheetOf(p, [45, 40], true, NAMES, n);
+    // 지은 칸: 폭 둘(왼쪽 위 · 오른쪽)과 높이 셋(선반 아래 · 위 · 오른쪽)
+    const made = ['안쪽 폭 382 mm: 왼쪽 끝에서 18부터 400까지', '안쪽 폭 564 mm: 왼쪽 끝에서 418부터 982까지', '안쪽 높이 282 mm: 맨 아래에서 18부터 300까지', '안쪽 높이 564 mm: 맨 아래에서 318부터 882까지', '안쪽 높이 864 mm: 맨 아래에서 18부터 882까지'];
+    const drawn = s.words.slice(3).map((w) => w.text);
+    const said = notesOf(p, s, { rows: [] }, true, n, 'mm').map(plainText).filter((x) => x.startsWith('안쪽 '));
+    expect(said.length).toBeGreaterThan(1);
+    expect([said.length, said.filter((x) => !made.some((m) => x.startsWith(m))), made.filter((m) => { const v = /\d+/.exec(m)![0]; return said.filter((x) => x.startsWith(m)).length + +drawn.includes(v) < 1; })]).toEqual([s.missed.length, [], []]);
+    expect(notesOf(p, sheetOf(p, [273, 200], true, NAMES, n), { rows: [] }, true, n, 'mm').map(plainText).some((x) => x.startsWith('안쪽 폭'))).toBe(false);
   });
   it('그림의 이름은 길어도 종이 안에 들고 서로 겹치지 않는다', () => {
     const long = ['View from the front', 'View from above', 'View from the right'] as const;

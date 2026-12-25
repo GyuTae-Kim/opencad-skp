@@ -273,6 +273,8 @@ function runs(rows: readonly number[]): [from: number, to: number][] {
   return out;
 }
 const numbers = (l: readonly [number, number][]): string => l.map(([a, b]) => (a === b ? `${a + 1}` : `${a + 1}~${b + 1}`)).join(', ');
+/** 591차: 빠짐없이 적은 번호(CSV와 인쇄할 쪽) */
+export const allNumbers = (rows: readonly number[]): string => numbers(runs(rows));
 /** most: 이만큼만 적고 나머지는 수로 */
 export function rowNumbers(rows: readonly number[], most: number): Mixed {
   const l = runs(rows);
@@ -286,7 +288,7 @@ export function sumsCsv({ groups, missing }: WorkSums, u: UnitsDisplay, lang: st
   const { per, name: unit } = plainUnit(u);
   const len = (mm: number): string => num(mm / per, Math.ceil(2 + Math.log10(per)), comma);
   const cell = (v: number | undefined): string => (v === undefined ? '' : len(v));
-  const rows = (l: readonly number[]): string => text(numbers(runs(l)));
+  const rows = (l: readonly number[]): string => text(allNumbers(l));
   return table(
     ['가공', '규격', '지름', '폭', '깊이', '개수', '길이의 합', '단위', '부품 번호'],
     [
