@@ -468,6 +468,7 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
   ],
   'app/platesview.ts': [
     [/^\s*this\.body\?\.querySelector<HTMLElement>\('\.nest-input'\)\?\.focus\(\);$/, '여는 자리 — 「원판에 앉히기」를 펴거나 「고른 부품만 원판에 앉히기」(578차)를 누르면 첫 칸으로'],
+    [/^\s*this\.body\?\.querySelector<HTMLElement>\('\.label-form \.nest-input'\)\?\.focus\(\);$/, '여는 자리 — 「고른 부품의 이름표만 인쇄」(595차)를 누르면 이름표의 첫 칸으로'],
     [/if \(this\.barring\) this\.body\?\.querySelector<HTMLElement>\('\.bar-form \.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「각재 자르기」를 펴면 첫 칸으로'],
     [/if \(this\.labeling\) this\.body\?\.querySelector<HTMLElement>\('\.label-form \.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「이름표 인쇄」를 펴면 첫 칸으로'],
     [/if \(this\.drawing\) this\.body\?\.querySelector<HTMLElement>\('\.draw-form \.nest-input'\)\?\.focus\(\);/, '여는 자리 — 「가공 도면 인쇄」를 펴면 첫 칸으로'],
@@ -531,7 +532,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 592차 가구 나누기(platesview.ts 펴고 접기, furnview.ts 안을 나누기·처음 나눈 대로) +3 — 〃
     // 593차 이 파일에서 고친 것(furnview.ts) +2 — 지우면 그 자리에 생기는 「되돌리기」로, 되돌리면 「지우고 처음대로」로(preventScroll)
     // 594차 앞 판의 번호 이어 쓰기(platesview.ts) +1 — 누른 단추가 없어지므로 그 옆의 「견준 것 닫기」로(preventScroll)
-    expect(calls).toBe(68);
+    // 595차 고른 부품의 이름표(platesview.ts) +1 — 펴면 첫 칸으로(표), 남은 부품 모두 고르기(nestview.ts) +1 — 다시 그린 그 단추로(preventScroll)
+    expect(calls).toBe(70);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

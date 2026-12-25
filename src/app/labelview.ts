@@ -9,6 +9,7 @@
  * - 용지: 종이, 가로·세로 칸 수, 이름표의 너비·높이, 칸 사이를 넣는다. 종이의 가운데에 놓으므로 왼쪽과 오른쪽, 위와 아래의 여백이 같은 용지에 맞는다. 처음 값은 정해 둔 것이다. 574차: 인쇄에 쓴 값은 이 브라우저에 기억한다(labelstore.ts)
  * - 593차: 가구가 여럿인 모형이면(furnview.ts) 부품 하나하나가 어느 가구의 것인지 번호와 이름을 적고, 가구마다 모아 찍을 수 있다. 똑같은 가구가 셋이어도 이름표 하나는 그 가운데 하나의 것이다:
  *   줄의 몇째 부품인지로 정하므로 개수가 가구마다의 부품 수와 같다. 가구를 나누지 않은 모형은 전과 같다
+ * - 595차: 원판 배치에서 남은 부품을 켜서 만들기로 한 부품이면 재질 칸에 「남은 부품 7번(가구 3)에서」를 적는다
  * - 긴 이름은 자르지 않는다: 칸에 들어갈 때까지 줄을 바꾸고 글자를 줄인다(fitText — 글자 폭은 여러 글꼴에서 잰 위끝으로 셈한다)
  */
 import { safeStorage } from './backdrop';
@@ -102,7 +103,7 @@ export interface LabelText {
   /** 그림이 될 줄 */
   row: number;
 }
-export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null, own: { owner(row: number, nth: number): Unit | null; by: boolean } | null = null): LabelText[] {
+export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null, own: { owner(row: number, nth: number): Unit | null; by: boolean } | null = null, from: (row: number, nth: number) => string = () => ''): LabelText[] {
   const { per, name: unit } = plainUnit(u);
   const area = (mm: readonly number[], digits: number): string => `${mm.map((v) => fmtNum(v / per, digits + Math.ceil(Math.log10(per)))).join(' × ')} ${unit}`;
   const plain = (s: string): string => (isAppName(s) ? uiText(s) : isolateText(s));
@@ -119,7 +120,7 @@ export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, f
     return nths.map((k) => {
       const u = own?.owner(row, k) ?? null;
       at.push(u?.no ?? Infinity);
-      return { ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!), ...(own ? { unit: unitOf(u) } : {}) };
+      return { ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!), mats: [same.mats, from(row, k)].filter(Boolean).join(' · '), ...(own ? { unit: unitOf(u) } : {}) };
     });
   });
   // 같은 가구 안에서는 부품 번호의 차례 그대로다
@@ -211,6 +212,8 @@ export class LabelView {
     private readonly wait: () => Promise<unknown> | null = () => null,
     /** 594차: 부품 번호를 적은 종이를 인쇄했다 */
     private readonly out: () => void = () => {},
+    /** 595차: 원판 배치에서 어느 남은 부품을 켜서 만들기로 했나 */
+    private readonly from: () => (row: number, nth: number) => string = () => () => '',
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -255,7 +258,7 @@ export class LabelView {
     const update = (): void => {
       const furn = this.furn();
       const many = !!furn?.units.length;
-      texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row), this.recut?.picks() ?? null, many && pick.on ? { owner: (row, nth) => furn!.owner(row, nth), by: pick.by } : null);
+      texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row), this.recut?.picks() ?? null, many && pick.on ? { owner: (row, nth) => furn!.owner(row, nth), by: pick.by } : null, this.from());
       split.hidden = !many;
       by.disabled = !pick.on;
       const p = readLabels(v, this.unit, this.comma());

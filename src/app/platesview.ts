@@ -284,6 +284,8 @@ export class PlatesView {
   /** 594차: 묶음들에 준 목록과, 부품 번호를 정하는 중인가 */
   private published: PlateList | null = null;
   private naming = false;
+  /** 595차: 고른 부품에 따라 바뀌는 묶음만 다시 그린다(다른 묶음에서 치던 칸은 그대로) */
+  private redraw: () => void = () => {};
   /** 「이 파일에서 고친 것」의 자리 */
   private keptAt: HTMLElement | null = null;
   /** 593차: 가구를 나누고 기억한 것을 되살리는 중 */
@@ -294,7 +296,7 @@ export class PlatesView {
     private readonly d: SkpDoc,
   ) {
     this.edges = new EdgeView(d);
-    this.recut = new RecutView(() => host.show(), () => this.toNest());
+    this.recut = new RecutView(() => host.show(), () => this.toNest(), () => this.toLabels(), () => this.redraw(), d.units);
     /** 594차: 번호를 적은 파일을 저장하면 그 번호를 기억한다 */
     const out = (): void => this.out();
     const own = Object.create(host, {
@@ -308,7 +310,7 @@ export class PlatesView {
     this.bars = new BarView(own, d, this.recut);
     this.works = new WorksView({ track: (f) => own.track(f), light: (x) => this.goWork(x) }, d, this.edges, this.recut);
     this.joins = new JoinsView(own, d, () => this.edges.chosen, (l) => this.edges.seen(l));
-    this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut, owners, wait, out);
+    this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut, owners, wait, out, () => this.nest.fromOf());
     this.draws = new DrawView(d, this.edges, this.recut, out);
     this.versus = new VersusView(own, d, this.edges, this.recut);
   }
@@ -332,6 +334,7 @@ export class PlatesView {
     this.sizes?.set(null);
     this.pack?.set(null);
     this.furn?.set(null);
+    this.recut.numbers(null);
     this.soon = null;
     this.published = null;
     this.naming = false;
@@ -400,7 +403,7 @@ export class PlatesView {
     const again = this.published === list;
     this.published = list;
     this.edges.set(list, shapes);
-    this.nest.set(list, shapes);
+    this.nest.set(list, shapes, this.file?.prints);
     this.joins.set(list);
     this.labels.set(list, shapes);
     this.draws.set(list, shapes);
@@ -687,6 +690,7 @@ export class PlatesView {
         },
         turns: () => this.nest.keptTurns(),
         number: (nos) => this.number(nos),
+        redo: () => this.recut.numbers(this.furn!.redo()),
       }, d, new m.Keep(host.print?.() ?? null, d));
       this.furn.set(this.list, this.file?.prints, this.picked);
       // 594차: 저장하거나 인쇄한 때 처음 받았으면 번호를 기억한 것을 바로 말한다
@@ -942,8 +946,14 @@ export class PlatesView {
     this.say();
     body.append((this.keptAt = h('div', { class: 'plate-piece' })));
     this.furn?.renderKept(this.keptAt);
+    // 595차: 이미 뽑은 번호와 견줘 새로 자를 것
+    if (list) this.recut.renderNumbers(body.appendChild(h('div', { class: 'plate-piece' })));
     // 575차: 테이프의 두께에 따라 바뀌는 묶음은 저마다 다시 그린다(두께를 치는 칸의 초점을 잃지 않게)
     const again: (() => void)[] = [];
+    this.redraw = () => {
+      this.settle();
+      again.forEach((f) => f());
+    };
     const piece = (draw: (el: HTMLElement) => void): void => {
       const el = h('div', { class: 'plate-piece' });
       body.append(el);
@@ -982,10 +992,7 @@ export class PlatesView {
           this.host.show();
           this.body?.querySelector<HTMLElement>(`[data-${what ?? 'edge'}="${i}"]`)?.focus({ preventScroll: true });
         },
-        () => {
-          this.settle();
-          again.forEach((f) => f());
-        },
+        () => this.redraw(),
       );
       piece((el) => this.renderRows(el, this.edges.seen(list)));
     }
@@ -1019,6 +1026,14 @@ export class PlatesView {
     if (this.recut.picks() && [...this.recut.picks()!.keys()].some((k) => this.list!.rows[k]!.bar)) this.barring = true;
     this.host.show();
     this.body?.querySelector<HTMLElement>('.nest-input')?.focus();
+  }
+
+  /** 595차: 고른 부품의 이름표로 */
+  private toLabels(): void {
+    this.labeling = true;
+    void this.wake();
+    this.host.show();
+    this.body?.querySelector<HTMLElement>('.label-form .nest-input')?.focus();
   }
 
   /** 579차: 각재 자르기 묶음을 펴고 접는다 */

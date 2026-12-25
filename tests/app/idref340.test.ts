@@ -88,6 +88,7 @@ const MAKES: Record<string, [number, string]> = {
   'drawview.ts': [1, 'draw-error(판 부품 탭의 가공 도면 인쇄 — 하나)'],
   'furnview.ts': [1, 'furn-error(판 부품 탭의 가구 나누기 — 하나)'],
   'packview.ts': [1, 'pack-error(판 부품 탭의 작업 묶음 — 하나)'],
+  'recut.ts': [1, 'recut-error(판 부품 탭의 이미 자른 개수 — 하나)'],
   'edgeview.ts': [1, 'edge-error-N(판 부품 탭의 엣지로 고른 재질마다 하나 — 차례)'],
   'labelview.ts': [1, 'label-error(판 부품 탭의 이름표 인쇄 — 하나. 그림의 label-shape-N은 HTML 글 속)'],
   'nestview.ts': [1, 'nest-error(판 부품 탭의 재단 배치 — 하나)'],
@@ -97,12 +98,12 @@ const MAKES: Record<string, [number, string]> = {
   'vcb.ts': [2, 'vcb-N(차례) · vcb-N-msg'],
 };
 /** 앱이 만드는 id 이름(차례 꼴은 앞 조각) — site-kit id와 겹치지 않아야 */
-const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 'notice-title', 'busy-bar', 'outline-search', 'defs-', 'measure-lockmenu', 'load-fail-', 'psec-', 'pbody', 'side-panel', 'ptab-', 'ml-line-', 'sc-title', 'vcb-', 'ou-title', 'ou-hint', 'ou-error', 'nest-error', 'bar-error', 'edge-error-', 'label-error', 'label-shape-', 'draw-error', 'furn-error', 'pack-error'];
+const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 'notice-title', 'busy-bar', 'outline-search', 'defs-', 'measure-lockmenu', 'load-fail-', 'psec-', 'pbody', 'side-panel', 'ptab-', 'ml-line-', 'sc-title', 'vcb-', 'ou-title', 'ou-hint', 'ou-error', 'nest-error', 'recut-error', 'bar-error', 'edge-error-', 'label-error', 'label-shape-', 'draw-error', 'furn-error', 'pack-error'];
 /** site-kit이 만드는 id(언어 메뉴 — 언어 단추 aria-controls, 방문 통계 상자 — 지우고 다시 만듦, 통계 스크립트) */
 const SITE_KIT_IDS = ['language-menu', 'opencad-analytics-choice', 'opencad-ga4'];
 
 describe('340차 (가) id 참조 표', () => {
-  it('속성을 두는 줄 30(14파일)·id를 만드는 줄 27(13파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
+  it('속성을 두는 줄 30(14파일)·id를 만드는 줄 28(14파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
     const c = checker();
     const refs: Record<string, number> = {};
     const makes: Record<string, number> = {};

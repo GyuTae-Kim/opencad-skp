@@ -7,11 +7,14 @@
  * - 달라졌거나 새로 생긴 부품은 지금까지 쓴 가장 큰 번호의 다음부터다. 없어진 번호는 다른 부품에 주지 않는다. 지웠던 부품이 돌아오면 전의 번호다
  * - 이름표의 「몇째/모두」는 지금 목록의 것이다. 같은 번호의 부품은 서로 바꿔도 같으므로 몇째를 앞의 것과 잇지 않고, 개수가 달라진 번호를 앞의 개수와 함께 말한다
  * - 같은 파일에서 「원처럼 그려진 다각형을 원 · 호로」만 바꾼 것은 부품이 달라진 것이 아니므로 첫째 부품의 자리로 알아본다
+ * - 595차: 앞 판의 파일이 없어도 새로 자를 것과 남는 것을 안다(redoOf — 고르는 것은 두 판 견주기와 함께 recut.ts). 이미 뽑은 것을 모두 자른 것으로 보고, 뽑기만 한 것은 사람이 개수를 고친다.
+ *   견주는 바탕은 이 판을 처음 뽑기 전의 개수(was)다: 고친 파일에서 이름표를 뽑고 다음 날 다시 열어도 무엇이 새로 자를 것인지 그대로다
  */
-import { type Mark, type Reading, type Twin, twinRows } from '../convert/alike';
+import { type Mark, onlyWorks, type Reading, type Twin, twinRows } from '../convert/alike';
 import { lotMark } from './neststore';
 import { noOf } from './partno';
-import type { PartPrint, PartPrints, PlateBarWork, PlateRow } from './protocol';
+import type { PartClear, PartPrint, PartPrints, PlateBarWork, PlateRow, VersusItem } from './protocol';
+import type { OldPart } from './recut';
 
 export interface KeptPart {
   no: number;
@@ -21,11 +24,25 @@ export interface KeptPart {
   at: string;
   own: string;
   print: PartPrint;
+  /** 595차: 그때 부품마다 든 가구의 번호(0은 어느 가구에도 들지 않음). 가구를 나누지 않았으면 없다 */
+  units?: readonly number[];
 }
+export type Made = readonly [no: number, count: number, units?: readonly number[]];
 export interface KeptParts {
   /** 같은 것으로 본 차이(mm) */
   same: number;
   list: readonly KeptPart[];
+  /** 595차: 이 판을 처음 뽑기 전의 개수(없으면 list의 것)와, 이미 자른 개수를 사람이 고친 번호들 */
+  was?: readonly Made[];
+  fix?: readonly Made[];
+}
+/** 이 판을 뽑기 전에 뽑은 개수와 그 가구들. 이미 자른 것으로 본다 */
+const firstOf = ({ list, was }: KeptParts): Map<number, Made> => new Map((was ?? list.map((x): Made => [x.no, x.count, x.units])).map((x) => [x[0], x]));
+/** 이미 자른 개수를 고친다. 처음 것과 같으면 고치지 않은 것이다 */
+export function refit(kept: KeptParts, no: number, count: number): KeptParts {
+  const { fix: had = [], ...rest } = kept;
+  const fix = [...had.filter((x) => x[0] !== no), ...((firstOf(kept).get(no)?.[1] ?? 0) === count ? [] : [[no, count] as const])];
+  return { ...rest, ...(fix.length ? { fix } : {}) };
 }
 type Row = Pick<PlateRow, 'nodes' | 'bits' | 'count'>;
 export interface Numbered {
@@ -80,20 +97,28 @@ export function* numbering(rows: readonly Row[], prints: PartPrints, was: readon
     }
   }
   let next = [...all.keys()].reduce((m, v) => Math.max(m, v), 0);
-  return { nos: from.map((x) => x?.no ?? ++next), from, kept: { same: was.reduce((m, x) => Math.max(m, x.same), 0), list: [...all.values()] } };
+  return { nos: from.map((x) => x?.no ?? ++next), from, kept: { same: was.reduce((m, x) => Math.max(m, x.same), 0), list: [...all.values()], ...(own && was[0]!.was ? { was: was[0]!.was } : {}), ...(own && was[0]!.fix ? { fix: was[0]!.fix } : {}) } };
 }
 
 /** 번호를 뽑았다: 지금의 번호와 개수를 적은 것. guid: 노드의 GUID, some: 고른 것만 찾은 목록이라 목록에 없는 것이나 줄어든 것을 모른다, unseen: 숨겨서 목록에 없는 것인가 */
-export function pinned(rows: readonly Row[], prints: PartPrints, had: Numbered | null, guid: (node: number) => string, some: boolean, unseen: (own: string) => boolean = () => false): Numbered {
+export function pinned(rows: readonly Row[], prints: PartPrints, had: Numbered | null, guid: (node: number) => string, some: boolean, unseen: (own: string) => boolean = () => false, units: (row: number) => readonly number[] | undefined = () => undefined): Numbered {
   const nos = had?.nos ?? rows.map((_, i) => i + 1);
   const old = new Map(had?.kept.list.map((x) => [x.no, x]));
   const from = rows.map((r, i): KeptPart => {
     const g = guid(r.nodes[0] ?? r.bits?.[0]?.node ?? -1);
-    return { no: nos[i]!, count: some ? Math.max(r.count, old.get(nos[i]!)?.count ?? 0) : r.count, at: spotOf(r), own: g && lotMark(g), print: prints.rows[i]!.one };
+    const { one } = prints.rows[i]!;
+    // 595차: 성한 네모는 먼저 뽑은 이름표의 윤곽과 같은 쪽에서 본 것으로 둔다(이미 자른 판에 붙어 있는 것이다)
+    const clear = old.get(nos[i]!)?.print.clear;
+    return { no: nos[i]!, count: some ? Math.max(r.count, old.get(nos[i]!)?.count ?? 0) : r.count, at: spotOf(r), own: g && lotMark(g), print: clear && one.clear ? { ...one, clear } : one, ...(units(i) ? { units: units(i)! } : {}) };
   });
   const mine = new Map(from.map((x) => [x.no, x]));
   const rest = (had?.kept.list ?? []).flatMap((x) => (mine.has(x.no) ? [] : [some || (x.own && unseen(x.own)) ? x : { ...x, count: 0 }]));
-  return { nos, from, kept: { same: Math.max(prints.same, had?.kept.same ?? 0), list: [...from, ...rest].sort((a, b) => a.no - b.no) } };
+  const list = [...from, ...rest].sort((a, b) => a.no - b.no);
+  const was = had && [...firstOf(had.kept).values()];
+  // 개수가 그대로면 적지 않는다(처음 뽑은 판을 다시 뽑은 것)
+  const now = new Map(list.map((x) => [x.no, x.count]));
+  const same = !was || (!had.kept.was && was.length === list.length && was.every(([no, n]) => now.get(no) === n));
+  return { nos, from, kept: { same: Math.max(prints.same, had?.kept.same ?? 0), list, ...(same ? {} : { was }), ...(had?.kept.fix ? { fix: had.kept.fix } : {}) } };
 }
 
 /** 견주는 앞 판의 목록의 번호를 뽑은 것으로 보는 것. 다른 기기나 이 앱의 전 판에서 뽑은 이름표의 번호는 그 목록의 차례다 */
@@ -114,11 +139,99 @@ export function diffOf(rows: readonly Row[], { nos, from, kept }: Numbered, unse
   return out.fresh.length || out.gone.length || out.counts.length ? out : null;
 }
 
+/** 595차: 이미 뽑은 것과 견준 줄들(두 판 견주기와 같은 꼴)과, 그 앞쪽이 가리키는 부품들 */
+export interface Redo {
+  items: VersusItem[];
+  old: OldPart[];
+  /** 번호마다 자른 것으로 보는 개수와, 사람이 고치기 전의 것 */
+  made: { no: number; size: readonly number[]; count: number; first: number }[];
+}
+/** 지금 모형에서 물을 것: 숨겨서 목록에 없는 것인가, 줄의 첫째 부품의 GUID의 지문, 줄의 부품들이 든 가구의 번호 */
+export interface Asked {
+  unseen?(own: string): boolean;
+  guid?(row: number): string;
+  units?(row: number): readonly number[] | undefined;
+}
+/** 한 번에 포개 볼 짝의 수. 크기가 같은 부품이 삼백 종 넘게 함께 바뀌어 이보다 많으면 나머지는 새로 자를 것으로 둔다 */
+const PAIRS = 100_000;
+/** 포개 본 답: 자른 개수를 고칠 때마다 다시 셈하지 않는다 */
+const kins = new WeakMap<PartPrint, WeakMap<PartPrint, ReturnType<typeof onlyWorks>>>();
+/** 새로 자를 것과 남는 것 */
+export function redoOf(rows: readonly Row[], prints: PartPrints, { nos, kept }: Numbered, { unseen = () => false, guid = () => '', units = () => undefined }: Asked = {}): Redo {
+  const [first, fix] = [firstOf(kept), new Map((kept.fix ?? []).map((x) => [x[0], x[1]]))];
+  const row = new Map(nos.map((no, i) => [no, i]));
+  const known = new Set(kept.list.map((x) => x.no));
+  // 앞의 것들: 기억한 번호와, 아직 뽑지 않았는데 자른 개수를 적은 새 번호
+  const parts = [...kept.list, ...nos.flatMap((no, i): KeptPart[] => (known.has(no) ? [] : [{ no, count: 0, at: '', own: '', print: prints.rows[i]!.one }]))].sort((a, b) => a.no - b.no);
+  const count = ({ no }: KeptPart): number => fix.get(no) ?? first.get(no)?.[1] ?? 0;
+  /** 앞의 것과 줄마다 짝이 없는 개수 */
+  const left = parts.map((x) => (row.has(x.no) || !unseen(x.own) ? count(x) : 0));
+  const need = rows.map((r) => r.count);
+  interface Link { k: number; i: number; how: ReturnType<typeof onlyWorks>; n: [was: number, now: number] }
+  const links: Link[] = [];
+  const join = (k: number, i: number, how: Link['how']): void => {
+    const n = Math.min(left[k]!, need[i]!);
+    if (!n) return;
+    links.push({ k, i, how, n: [n, n] });
+    [left[k], need[i]] = [left[k]! - n, need[i]! - n];
+  };
+  parts.forEach(({ no }, k) => void (row.has(no) && join(k, row.get(no)!, null)));
+  // 구멍과 홈이나 옆면 재질만 다른 것: 같은 GUID인 것부터
+  const same = Math.max(prints.same, kept.same);
+  const kin = (k: number, i: number): Link['how'] => {
+    const [a, b] = [parts[k]!.print, prints.rows[i]!];
+    if (parts[k]!.no === nos[i] || b.one.still.slice(0, 3).some((v, c) => Math.abs(a.still[c]! - v) > same)) return null;
+    let mine = kins.get(a);
+    if (!mine) kins.set(a, (mine = new WeakMap()));
+    let how = mine.get(b.one);
+    if (how === undefined && asked++ < PAIRS) mine.set(b.one, (how = onlyWorks((olds[k] ??= read(a)), (news[i] ??= read(b.one, b.ways ? { ways: () => b.ways! } : {})), same)));
+    return how ?? null;
+  };
+  const [olds, news]: [Reading[], Reading[]] = [[], []];
+  let asked = 0;
+  const [ks, is] = [parts.flatMap((_, k) => (left[k] ? [k] : [])), rows.flatMap((_, i) => (need[i] ? [i] : []))];
+  const owns = new Map(ks.flatMap((k) => (parts[k]!.own ? [[parts[k]!.own, k] as const] : [])));
+  for (const i of is) {
+    const k = owns.get(guid(i));
+    if (k !== undefined && kin(k, i)) join(k, i, kin(k, i));
+  }
+  // 짝이 여럿이어도 답은 같다: 더 뚫기만 하면 되는 것은 어느 것을 뚫어도 되고, 있던 구멍까지 다른 것은 어느 것이든 사람이 보고 정한다. 가까운 것, 개수가 같은 것부터
+  const near = is.flatMap((i) => ks.flatMap((k) => { const how = left[k] && need[i] ? kin(k, i) : null; return how ? [{ k, i, how, even: left[k] === need[i] }] : []; }));
+  for (const how of ['edge', 'add', 'drill'] as const) for (const even of [true, false]) for (const x of near) if (x.how === how && x.even === even) join(x.k, x.i, how);
+  // 남은 개수: 똑같은 것이 있으면 그 줄에서, 없으면 하나뿐인 짝에서 늘거나 준 것이다
+  const tie = (l: Link[]): Link | undefined => l.find((x) => !x.how) ?? (l.length === 1 ? l[0] : undefined);
+  for (const [side, rest, of] of [[0, left, 'k'], [1, need, 'i']] as const) {
+    const by = new Map<number, Link[]>();
+    for (const x of links) by.set(x[of], [...(by.get(x[of]) ?? []), x]);
+    for (const [at, l] of by) {
+      const x = tie(l);
+      if (x && rest[at]) [x.n[side], rest[at]] = [x.n[side] + rest[at], 0];
+    }
+  }
+  const items = [
+    ...links.map(({ k, i, how, n: [was, now] }): VersusItem => ({ what: how ? (how === 'edge' ? 'edge' : 'drill') : was === now ? 'same' : 'count', was: [{ row: k, n: was }], now: [{ row: i, n: now }], ...(how === 'add' ? { add: true } : {}) })),
+    ...is.flatMap((i): VersusItem[] => (need[i] ? [{ what: 'new', was: [], now: [{ row: i, n: need[i]! }] }] : [])),
+    ...ks.flatMap((k): VersusItem[] => (left[k] ? [{ what: 'gone', was: [{ row: k, n: left[k]! }], now: [] }] : [])),
+  ];
+  return {
+    items,
+    made: parts.map((x) => ({ no: x.no, size: x.print.still.slice(0, 3), count: count(x), first: first.get(x.no)?.[1] ?? 0 })),
+    old: parts.map(({ no, print, units: all }): OldPart => {
+      // 같은 번호의 부품은 서로 바꿔도 같으므로 남는 것은 지금은 쓰지 않는 가구의 것부터
+      const rest = [...(first.get(no)?.[2] ?? all ?? [])];
+      const used = (row.has(no) ? (units(row.get(no)!) ?? []) : []).flatMap((u) => { const at = rest.indexOf(u); return at < 0 ? [] : rest.splice(at, 1); });
+      return { no, print, ...(rest.length + used.length ? { units: [...rest, ...used] } : {}) };
+    }),
+  };
+}
+
 // ───────────────────────── 적는 꼴 ─────────────────────────
 
-export const packParts = ({ same, list }: KeptParts): unknown => ({
+export const packParts = ({ same, list, was, fix }: KeptParts): unknown => ({
   s: same,
-  l: list.map(({ no, count, at, own, print: p }) => [no, count, at, own, p.still, p.mats, p.cut, p.marks, p.bar ? 1 : 0, ...(p.works ? [p.works] : [])]),
+  l: list.map(({ no, count, at, own, print: p, units }) => [no, count, at, own, p.still, p.mats, p.cut, p.marks, p.bar ? 1 : 0, p.works ?? [], p.clear ?? 0, units ?? 0].slice(0, units ? 12 : p.clear ? 11 : p.works ? 10 : 9)),
+  ...(was ? { w: was.map((x) => (x[2] ? x : x.slice(0, 2))) } : {}),
+  ...(fix ? { f: fix } : {}),
 });
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isMark = (v: unknown): boolean => {
@@ -126,20 +239,24 @@ const isMark = (v: unknown): boolean => {
   return typeof kind === 'string' && isNum(z) && isNum(size) && (up === 0 || up === 1 || up === -1) && at.length > 0 && at.length % 2 === 0 && at.every(isNum);
 };
 const isWork = (v: unknown): v is PlateBarWork => { const w = v as Partial<PlateBarWork> | null; return typeof w === 'object' && !!w && isNum(w.face) && typeof w.kind === 'string' && Array.isArray(w.at) && w.at.length === 2 && w.at.every(isNum); };
+const isUnits = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => Number.isSafeInteger(x) && (x as number) >= 0);
+const isClear = (v: unknown): boolean => Array.isArray(v) && v.length === 8 && v.slice(0, 4).every((x) => isNum(x) && x >= 0) && v.slice(4).every((x) => typeof x === 'string');
 /** 하나라도 읽지 못하면 모두 버린다: 그 번호를 다른 부품에 주게 된다 */
 export function readParts(v: unknown): KeptParts | null {
-  const { s, l } = (typeof v === 'object' && v ? v : {}) as { s?: unknown; l?: unknown };
+  const { s, l, w, f } = (typeof v === 'object' && v ? v : {}) as Record<string, unknown>;
   if (!isNum(s) || !Array.isArray(l) || !l.length) return null;
   const list: KeptPart[] = [];
   const seen = new Set<number>();
   for (const x of l as unknown[]) {
     if (!Array.isArray(x)) return null;
-    const [no, count, at, own, still, mats, cut, marks, bar, works] = x as unknown[];
+    const [no, count, at, own, still, mats, cut, marks, bar, works, clear, units] = x as unknown[];
     const nums = (a: unknown, n: number): a is number[] => Array.isArray(a) && a.length === n && a.every(isNum);
     if (!Number.isSafeInteger(no) || (no as number) < 1 || seen.has(no as number) || !Number.isSafeInteger(count) || (count as number) < 0 || typeof at !== 'string' || typeof own !== 'string') return null;
-    if (!nums(still, 7) || !nums(cut, 2) || !Array.isArray(mats) || mats.length !== 3 || mats.some((m) => typeof m !== 'string') || !Array.isArray(marks) || !marks.every(isMark) || (works !== undefined && !(Array.isArray(works) && works.every(isWork)))) return null;
+    if (!nums(still, 7) || !nums(cut, 2) || !Array.isArray(mats) || mats.length !== 3 || mats.some((m) => typeof m !== 'string') || !Array.isArray(marks) || !marks.every(isMark) || (works !== undefined && !(Array.isArray(works) && works.every(isWork))) || (clear && !isClear(clear)) || (units && !isUnits(units))) return null;
     seen.add(no as number);
-    list.push({ no: no as number, count: count as number, at, own, print: { still, mats: mats as PartPrint['mats'], cut: cut as unknown as PartPrint['cut'], marks: marks as PartPrint['marks'], ...(bar === 1 ? { bar: true } : {}), ...(works ? { works: works as PlateBarWork[] } : {}) } });
+    list.push({ no: no as number, count: count as number, at, own, print: { still, mats: mats as PartPrint['mats'], cut: cut as unknown as PartPrint['cut'], marks: marks as PartPrint['marks'], ...(bar === 1 ? { bar: true } : {}), ...(works && bar === 1 ? { works: works as PlateBarWork[] } : {}), ...(clear ? { clear: clear as unknown as PartClear } : {}) }, ...(units ? { units: units as number[] } : {}) });
   }
-  return { same: s, list };
+  // 이미 자른 개수는 읽지 못하면 마지막에 뽑은 개수로 본다
+  const made = (v: unknown): v is Made[] => Array.isArray(v) && v.length > 0 && v.every((x) => Array.isArray(x) && isUnits(x.slice(0, 2)) && x.length > 1 && (x[2] === undefined || isUnits(x[2])));
+  return { same: s, list, ...(made(w) ? { was: w } : {}), ...(made(f) ? { fix: f } : {}) };
 }

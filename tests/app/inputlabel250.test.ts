@@ -143,6 +143,9 @@ const FIELD: Record<number, Row> = {
   // 593차 이름표의 가구
   62: { what: '이름표의 「가구 번호와 이름 넣기」 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const on = h\('input', \{ type: 'checkbox', 'data-label': 'unit' \}\);$/ },
   63: { what: '이름표를 찍는 차례', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const by = h\('select', \{ class: 'nest-input', 'data-label': 'order' \}, / },
+  // 595차 이미 자른 개수와 남은 부품
+  64: { what: '이미 자른 개수 고치기의 번호마다의 개수', kind: 'text', shown: 'label 감쌈', a: '통과', format: '칸 안 처음 값(마지막으로 뽑은 개수)과 위의 안내', code: /^\s*const input = h\('input', \{ type: 'text', inputmode: 'numeric', class: 'nest-input', 'data-made': no, / },
+  65: { what: '재료로 쓸 남은 부품의 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const box = h\('input', \{ type: 'checkbox', 'data-spare': key \}\);$/ },
   44: { what: '가공 도면의 「가공이 있는 부품만」 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const only = h\('input', \{ type: 'checkbox', 'data-draw': 'worked' \}\);$/ },
 };
 
@@ -159,7 +162,8 @@ const FILES: Record<string, number[]> = {
   'app/sizeview.ts': [49, 50, 57, 51, 52],
   'app/packview.ts': [53, 54, 55, 56, 59, 60],
   'app/edgeview.ts': [38, 37, 41],
-  'app/recut.ts': [39],
+  'app/recut.ts': [39, 64],
+  'app/spares.ts': [65],
   'app/exporter.ts': [6, 7],
   'app/exportmesh.ts': [20, 21, 28, 22],
   'app/i18n.ts': [8, 9, 10],
@@ -174,7 +178,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 63 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 65 }, (_, i) => i + 1);
 /** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
 const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
@@ -222,13 +226,14 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     // 565차: 31·32(재단 배치) — 통과·감싼 label 각 +2, 받는 꼴 안내 +1. 566차: 33(묶음의 돌리기) — 통과·감싼 label +1. 568차: 34(부품의 돌리기) — 통과·감싼 label +1
     // 571차: 35·36(이름표 인쇄) — 통과·감싼 label 각 +2, 받는 꼴 안내 +1. 575차: 38(테이프 두께) — 통과·감싼 label·받는 꼴 안내 각 +1. 578차: 39(다시 자를 부품의 갈래) — 통과·감싼 label +1. 579차: 40(각재 자르기) — 통과·감싼 label·받는 꼴 안내 각 +1. 583차: 41(「그 변 모두」) — 통과·감싼 label +1
     // 592차: 57~60(가구 고르기 둘 · 가구마다 나눠 넣기 · 넣을 가구 번호) — 통과·감싼 label 각 +4, 61(줄마다의 가구 번호) — 통과·칸 곁 글(그 줄의 묶음 이름과 목록 위의 안내) +1, 받는 꼴 안내 +2
+    // 595차: 64·65(이미 자른 개수 · 재료로 쓸 남은 부품) — 통과·감싼 label 각 +2, 받는 꼴 안내 +1
     // 591차: 53~56(작업 묶음) — 통과·감싼 label 각 +4
     // 590차: 48(조립 그림의 몇째)·49~52(치수 도면) — 통과·감싼 label 각 +5
     // 589차: 45~47(조립 그림의 번호 보이기 · 떨어뜨리기 막대 · 종이) — 통과·감싼 label 각 +3
     // 588차: 42~44(가공 도면의 부품 번호 · 종이와 재는 기준 · 가공이 있는 부품만) — 통과·감싼 label 각 +3, 받는 꼴 안내 +1
-    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63], [1], [12]]);
-    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63], [12, 18], [11, 13, 14, 25, 26, 27, 61], [1]]);
-    expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35, 38, 40, 42, 60, 61]);
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 65], [12, 18], [11, 13, 14, 25, 26, 27, 61], [1]]);
+    expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35, 38, 40, 42, 60, 61, 64]);
     // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
     for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);
     expect(SITE.test(`h('label', { class: 'search-label', for: id }, find)`)).toBe(false);

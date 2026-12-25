@@ -355,7 +355,7 @@ export class VersusView {
     this.worn = now;
     if (this.at >= 0) this.at = now.from.indexOf(was ? was.from[this.at]! : this.at);
     if (was) this.recut?.swap(now.v.items);
-    else this.recut?.set(now.v.items, this.list!.rows);
+    else this.recut?.set(now.v.items, this.list!.rows, (this.result.prints?.rows ?? []).map(({ one }, i) => ({ no: noOf(this.result!.rows, i), print: one })));
   }
   private halt(): void {
     const m = this.maker;

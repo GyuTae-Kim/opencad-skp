@@ -31,20 +31,28 @@ export interface Seats {
   of: ReadonlyMap<NestPiece, Unit | null>;
   /** 앉히지 못한 줄마다 */
   left: ReadonlyMap<NestLeft, (Unit | null)[]>;
+  /** 595차: 앉힌 판마다 그 줄의 몇째 부품인가(이름표의 몇째와 같다) */
+  nth: ReadonlyMap<NestPiece, number>;
 }
-/** 앉힌 판과 앉히지 못한 부품마다의 가구. rows: 배치에 쓴 줄(고른 부품만이면 그 개수) */
-export function seatsOf(plan: NestPlan, rows: readonly { count: number }[], picks: Picks | null, o: Owners): Seats {
-  const lines = new Map<number, (Unit | null)[]>();
-  const next = (row: number): Unit | null => {
+/** 앉힌 판과 앉히지 못한 부품마다의 가구. rows: 배치에 쓴 줄(고른 부품만이면 그 개수). o가 null이면 가구를 나누지 않은 것이다 */
+export function seatsOf(plan: NestPlan, rows: readonly { count: number }[], picks: Picks | null, o: Pick<Owners, 'owner'> | null): Seats {
+  const lines = new Map<number, { k: number; u: Unit | null }[]>();
+  const next = (row: number): { k: number; u: Unit | null } => {
     let l = lines.get(row);
     if (!l) {
       const nths = picks ? (picks.get(row) ?? []) : Array.from({ length: rows[row]!.count }, (_, k) => k);
       // 뒤에서 꺼낸다: 큰 번호가 앞에, 어느 가구에도 들지 않은 것은 맨 앞에
-      lines.set(row, (l = nths.map((k) => o.owner(row, k)).sort((a, b) => (b?.no ?? Infinity) - (a?.no ?? Infinity) || 0)));
+      lines.set(row, (l = nths.map((k) => ({ k, u: o?.owner(row, k) ?? null })).sort((a, b) => (b.u?.no ?? Infinity) - (a.u?.no ?? Infinity) || 0)));
     }
-    return l.pop() ?? null;
+    return l.pop() ?? { k: -1, u: null };
   };
-  const of = new Map<NestPiece, Unit | null>();
-  for (const { sheets } of plan.groups) for (const { pieces } of sheets) for (const p of pieces) of.set(p, next(p.row));
-  return { of, left: new Map(plan.left.map((x) => [x, Array.from({ length: x.count }, () => next(x.row))])) };
+  const [of, nth] = [new Map<NestPiece, Unit | null>(), new Map<NestPiece, number>()];
+  for (const { sheets } of plan.groups)
+    for (const { pieces } of sheets)
+      for (const p of pieces) {
+        const { k, u } = next(p.row);
+        of.set(p, u);
+        nth.set(p, k);
+      }
+  return { of, nth, left: new Map(plan.left.map((x) => [x, Array.from({ length: x.count }, () => next(x.row).u)])) };
 }

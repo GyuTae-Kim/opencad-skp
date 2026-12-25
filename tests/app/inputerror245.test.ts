@@ -85,6 +85,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   37: { what: '치수 도면·조립 그림의 가구(select), 작업 묶음의 가구마다 나눠 넣기(체크)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   // 593차
   38: { what: '이름표에 가구 번호와 이름 넣기(체크), 찍는 차례(select)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
+  // 595차
+  39: { what: '이미 자른 개수 고치기 — 번호마다의 개수', handling: '오류 글(접는 묶음의 머리 아래 role=alert — 0 이상의 정수가 아닌 것)', verdict: '(가)(나)(다) 지킴 — 받는 값을 말하고 aria-invalid·aria-describedby로 칸에 잇고, 치는 대로 보므로 고쳐 치면 거둠. 읽을 수 없는 동안에는 앞의 개수로 셈함(redo595)' },
+  40: { what: '재료로 쓸 남은 부품(체크)', handling: '받을 수 없는 값 없음(켬·끔). 쓸 장수는 20번의 칸', verdict: '셈 밖' },
   30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
@@ -108,7 +111,8 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/labelview.ts': [['text', 23], ['select', 24], ['checkbox', 38], ['select', 38]],
   'app/nestview.ts': [['text', 20], ['checkbox', 21], ['select', 22], ['select', 22]],
   'app/openurl.ts': [['url', 11]],
-  'app/recut.ts': [['checkbox', 27]],
+  'app/recut.ts': [['checkbox', 27], ['text', 39]],
+  'app/spares.ts': [['checkbox', 40]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],
   'app/vcb.ts': [['text', 1]],
 };
@@ -218,7 +222,7 @@ describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
     // 유입 ④-1: 「주소로 열기」 창의 파일 주소 칸도 오류 글을 칸에 잇는다
     // 561차: 축척 직접 넣기 칸(까닭 글은 칸 바로 아래 알림 줄)
     // 579차: 각재 자르기의 칸 둘(까닭 글은 칸 묶음 바로 아래)
-    expect(invalidAt).toEqual(['app/barview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/furnview.ts', 'app/labelview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/packview.ts', 'app/printscale.ts', 'app/vcb.ts']);
+    expect(invalidAt).toEqual(['app/barview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/furnview.ts', 'app/labelview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/packview.ts', 'app/printscale.ts', 'app/recut.ts', 'app/vcb.ts']);
     // 565차: 재단 배치의 칸 넷(까닭 글은 칸 묶음 바로 아래)
     expect(ROWS[FIELDS['app/nestview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/labelview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);

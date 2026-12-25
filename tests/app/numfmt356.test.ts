@@ -82,6 +82,14 @@ const RAW: Record<string, string> = {
   // 566차: 묶음마다 다른 원판의 쓸 자리(room이 n으로 적은 글), 옆면 홈의 크기(받은 n으로)
   'nestview.ts l': '수 도우미 — n으로 적은 쓸 자리의 길이(result room)',
   'nestview.ts l0': '수 도우미 — n으로 적은 쓸 자리의 길이(result room)',
+  // 595차 남은 부품에서 쓸 수 있는 자리와, 남은 부품의 번호
+  'nestview.ts n(sheet.scrap.room[0])': '수 도우미 — fmtNum을 감싼 길이(boards n)',
+  'nestview.ts n(sheet.scrap.room[1])': '수 도우미 — fmtNum을 감싼 길이(boards n)',
+  'nestview.ts n(sheet.scrap.room[2])': '수 도우미 — fmtNum을 감싼 길이(boards n)',
+  'spares.ts no': '번호 — 부품 번호(이름표에 적힌 꼴 그대로, 자릿수 묶음 없음)',
+  'spares.ts unit': '번호 — 가구 번호(〃)',
+  "spares.ts F(nos.join(', '))": '번호 — 가구 번호들(〃)',
+  'spares.ts size(room[2], room[3])': '수 도우미 — fmtNum을 감싼 길이 × 폭(NestView.len)',
   // 574차 옆면 재질의 변
   'edgeview.ts n(all)': '수 도우미 — fmtNum을 감싼 길이의 합(EdgeView.render n)',
   'edgeview.ts n(inner)': '수 도우미 — fmtNum을 감싼 구멍 둘레의 합(EdgeView.render n)',

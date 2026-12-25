@@ -2,6 +2,7 @@
  * 565차: 재단 배치(nest.ts) → DXF 한 장(순수). 원판을 실제 크기로 줄지어 놓고 그 위에 부품의 윤곽을 둔다.
  *
  * - 원판의 테두리는 자르는 선이 아니므로 SHEET 도면층에 따로 둔다. 남은 토막(569차)은 SCRAP 도면층이고 제 크기로 그린다. 부품은 판 부품 DXF와 같은 도면층(OUTLINE·HOLES·POCKET·BACK·SIDE·SLOT)이다.
+ * - 595차: 남은 부품(NestScrap.room)은 제 크기의 테두리를 SCRAP에, 그 안에서 쓸 수 있는 자리를 USABLE 도면층에 둔다. 그 밖에는 구멍이나 홈이 있다.
  * - 570차: 자르고 남는 토막(offcutsOf)은 부품이 아니므로 테두리를 LEFTOVER 도면층에 따로 두고, 크기는 TEXT에 적는다.
  * - 90° 돌린 부품은 반시계로 돌리고, 뒤집은 부품은 좌우를 바꾸면서 앞면과 뒷면의 홈(POCKET과 BACK)을 맞바꾼다.
  * - 글(TEXT)은 부품 안의 왼쪽 아래에 번호와 이름, 원판 아래에 몇째 장인지와 두께·재질. 부품보다 긴 이름은 번호만 적는다. 593차: 가구가 여럿인 모형이면 어느 가구의 것인지도 적는다.
@@ -73,9 +74,13 @@ export function* nestDxfSteps(plan: NestPlan, shapes: readonly (readonly PlateLo
       const corner: P2[] = [[left, base], [left + L, base], [left + L, base + W], [left, base + W]];
       const edge = corner.map(([x, y]): P2 => [put(x), put(y)]);
       loops.push({ layer: scrap ? 'SCRAP' : 'SHEET', segs: edge.map((a, i) => ({ kind: 'line', a, b: edge[(i + 1) % 4]! })) });
+      const square = (layer: string, [x, y, l, w]: readonly [number, number, number, number]): void => {
+        const box = ([[x, y], [x + l, y], [x + l, y + w], [x, y + w]] as P2[]).map(([a, b]): P2 => [put(left + a), put(base + b)]);
+        loops.push({ layer, segs: box.map((a, i) => ({ kind: 'line', a, b: box[(i + 1) % 4]! })) });
+      };
+      if (scrap?.room) square('USABLE', scrap.room);
       for (const { x, y, length, width } of words.rest ? offcutsOf(sheet, unit) : []) {
-        const box = ([[x, y], [x + length, y], [x + length, y + width], [x, y + width]] as P2[]).map(([a, b]): P2 => [put(left + a), put(base + b)]);
-        loops.push({ layer: 'LEFTOVER', segs: box.map((a, i) => ({ kind: 'line', a, b: box[(i + 1) % 4]! })) });
+        square('LEFTOVER', [x, y, length, width]);
         const text = words.rest!(length, width);
         const size = Math.max(least, Math.min(h, width / 3, (0.9 * length) / wide(text)));
         texts.push({ at: [put(left + x + Math.min(size, 0.05 * length)), put(base + y + size)], h: put(size), text });
