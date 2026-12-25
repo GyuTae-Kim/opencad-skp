@@ -8,6 +8,7 @@
  *   손으로 굳히고 풀 수 있고, 잘못 자른 부품은 그 자리를 못 쓰는 것으로 두고 다시 자를 것에 넣는다. 배치를 적기 전(601차)에 표시만 한 파일에서는 표시할 때 본 배치와 달라졌으면 그렇다고 말한다
  * - 화면이 꺼지지 않게 하는 것(Screen Wake Lock)은 브라우저가 되면 켜고, 안 되면 말한다. 다른 앱을 보고 오면 브라우저가 풀므로 다시 켠다
  * - 603차: 가구마다 조립 설명서(stepview.ts)의 단계를 하나씩 보며 그 단계의 부품을 한꺼번에 「조립함」으로 표시한다. 차례를 고치면 여기도 바뀐다
+ * - 606차: 「실었음」은 부품이 아니라 묶음(loadview.ts)마다다. 누르면 든 부품을 모두 실은 것이고, 자르거나 가공하거나 조립했다고 표시하지 않은 부품이 들었으면 말한다. 부품의 세 단계는 바꾸지 않는다
  * - 일의 양: 한 번 누를 때마다 부품 수에 비례한다
  */
 import type { IndexRange } from 'opencad-viewer3d';
@@ -25,10 +26,12 @@ import { pickSkp } from './infotab';
 import { closeWatch } from './kbd';
 import { moreBtn } from './more';
 import { bothOf, type Laid } from './laid';
+import { anyLoaded, type Load } from './loads';
+import type { LoadView } from './loadview';
 import { hatched, type ShopSheet } from './nestview';
 import { kindName, unitNo } from './owners';
 import { groupSection, hint } from './panel';
-import { noOf } from './partno';
+import { noOf, timesText } from './partno';
 import { nameOf } from './partscsv';
 import { names } from './platetext';
 import type { PlateList } from './protocol';
@@ -74,6 +77,8 @@ export interface ShopHost {
   toNest(kind: 'sheet' | 'bar'): void;
   /** 603차: 조립 설명서(받지 못했으면 알리고 null) */
   steps?(): Promise<StepView | null>;
+  /** 606차: 현장에 보낼 묶음(받지 못했으면 알리고 null) */
+  loads?(): Promise<LoadView | null>;
 }
 
 const NAMES: Readonly<Record<Stage, string>> = { 1: '잘랐음', 2: '가공함', 3: '조립함' };
@@ -114,6 +119,8 @@ interface Step {
   before: Map<string, Mask>;
   rest: Marks['rest'];
   meta: Omit<KeptDone, 'list'>;
+  /** 606차: 실었거나 내린 묶음의 번호 */
+  load?: number;
 }
 interface State {
   done: KeptDone;
@@ -137,6 +144,10 @@ export class ShopView {
   /** 603차: 차례대로 붙이는 화면. no: 가구(나누지 않았으면 0), at: 보는 단계 */
   private build: { no: number; view: StepView; plan: Plan; cards: Card[]; at: number } | null = null;
   private planning = false;
+  /** 606차: 실을 묶음을 보는 중인가와 그 묶음들 */
+  private packing = false;
+  private loads: LoadView | null = null;
+  private waiting = false;
   private back: Tab = 'part';
   /** 남은 것만: 목록에서, 3D에서 */
   private todo = false;
@@ -172,7 +183,7 @@ export class ShopView {
     if (again) return this.redraw();
     this.steps = [];
     [this.at.sheet, this.at.bar, this.redo] = [0, 0, false];
-    [this.unit, this.card, this.shown, this.said, this.note, this.build] = [null, -1, LINES, [], [], null];
+    [this.unit, this.card, this.shown, this.said, this.note, this.build, this.packing] = [null, -1, LINES, [], [], null, false];
     if (!list) this.leave();
     else this.redraw();
   }
@@ -191,7 +202,12 @@ export class ShopView {
   /** 표시한 것이 있는가 */
   get any(): boolean {
     const { done } = this.load();
-    return done.list.length > 0 || !!done.lost?.length || !!done.laid;
+    return done.list.length > 0 || !!done.lost?.length || !!done.laid || anyLoaded(done.load);
+  }
+  /** 606차: 묶음이 달라졌다 */
+  repack(): void {
+    this.state = null;
+    if (this.packing) this.redraw();
   }
 
   // ───────────────────────── 셈 ─────────────────────────
@@ -264,7 +280,7 @@ export class ShopView {
   // ───────────────────────── 표시하기 ─────────────────────────
 
   /** 표시를 고친다. 달라진 것이 없으면 아무 일도 하지 않는다 */
-  private apply(said: Mixed, change: (of: Map<string, Mask>) => void, meta: Partial<Omit<KeptDone, 'list'>> = {}, rest?: Marks['rest'], /** 표시가 바뀔 때만 */ marks_ = false): void {
+  private apply(said: Mixed, change: (of: Map<string, Mask>) => void, meta: Partial<Omit<KeptDone, 'list'>> = {}, rest?: Marks['rest'], /** 표시가 바뀔 때만 */ marks_ = false, load?: number): void {
     this.fresh();
     const { done, marks, pieces } = this.load(true);
     const of = new Map(marks.of);
@@ -274,7 +290,7 @@ export class ShopView {
     const { list: _, ...was } = done;
     void _;
     if (!before.size && (marks_ || (!rest && !Object.keys(meta).length))) return;
-    this.steps = [...this.steps.slice(1 - UNDO), { said, before, rest: marks.rest, meta: was }];
+    this.steps = [...this.steps.slice(1 - UNDO), { said, before, rest: marks.rest, meta: was, ...(load ? { load } : {}) }];
     this.write({ ...was, ...meta }, { of, rest: rest ?? marks.rest }, pieces);
     this.said = said;
     this.redraw();
@@ -295,7 +311,9 @@ export class ShopView {
       if (mask) of.set(key, mask);
       else of.delete(key);
     }
-    this.write(step.meta, { of, rest: step.rest }, pieces);
+    // 묶음은 그것만 되돌린다: 그 뒤에 이름표를 뽑은 것까지 되돌아가지 않게
+    this.write({ ...step.meta, load: step.load ? this.loads!.toggled(step.load) : step.meta.load && !done.load ? step.meta.load : done.load }, { of, rest: step.rest }, pieces);
+    if (step.load) this.loads!.marked();
     if (step.meta.laid !== done.laid) this.follow(step.meta.laid);
     this.said = joinMixed([['되돌렸습니다'], step.said]);
     this.redraw();
@@ -431,7 +449,7 @@ export class ShopView {
       for (const el of back) el.removeAttribute('inert');
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
-    const esc = (): void => (this.card >= 0 ? this.leaveCard() : this.build && this.tab === 'unit' ? this.leaveSteps() : this.dismiss());
+    const esc = (): void => (this.packing ? this.dismiss() : this.card >= 0 ? this.leaveCard() : this.build && this.tab === 'unit' ? this.leaveSteps() : this.dismiss());
     // 앱의 바로 가기 키가 뒤의 3D 보기에 가지 않게(app.ts onKey)
     this.host.modal(esc);
     box.addEventListener('keydown', (e) => {
@@ -536,25 +554,25 @@ export class ShopView {
     const n = this.total();
     $('.shop-stages').replaceChildren(...STAGES.map((s) => {
       const b = this.button('shop-stage', '', () => {
-        this.stage = s;
+        [this.stage, this.packing] = [s, false];
         if (this.only) this.host.refresh();
         this.redraw();
-      }, this.stage === s, { 'data-shop': `stage-${s}` });
+      }, !this.packing && this.stage === s, { 'data-shop': `stage-${s}` });
       b.replaceChildren(h('b', {}, NAMES[s]), h('small', {}, !n[s - 1]![1] ? '없음' : n[s - 1]![0] ? `${fmtCount(n[s - 1]![0])}개 남음` : '완료'));
       return b;
-    }));
+    }), ...(this.host.loads ? [this.loadStage()] : []));
     $('.shop-tabs').replaceChildren(...TABS.filter(([tab]) => tab !== 'bar' || (this.bars && this.list!.rows.some((r) => r.bar))).map(([tab, label]) => this.button('shop-tab', label, () => {
-      [this.tab, this.card, this.shown, this.build] = [tab, -1, LINES, null];
+      [this.tab, this.card, this.shown, this.build, this.packing] = [tab, -1, LINES, null, false];
       if (tab !== 'part') this.unit = null;
       this.redraw();
       $('.shop-body').scrollTop = 0;
-    }, this.card < 0 && this.tab === tab, { 'data-shop': tab })));
+    }, !this.packing && this.card < 0 && this.tab === tab, { 'data-shop': tab })));
     const undo = $('.shop-undo') as HTMLButtonElement;
     undo.disabled = !this.steps.length;
     const said = mixText(this.said);
     if ($('.shop-said').textContent !== said) $('.shop-said').textContent = said;
     const body = $('.shop-body');
-    body.replaceChildren(...this.lostNotice(), ...(this.card >= 0 ? this.cardOf(this.card) : this.tab === 'sheet' || this.tab === 'bar' ? this.sheets(this.tab) : this.tab === 'part' ? this.parts() : this.build ? this.stepPage(this.build) : this.units()));
+    body.replaceChildren(...this.lostNotice(), ...(this.packing ? this.loadPage() : this.card >= 0 ? this.cardOf(this.card) : this.tab === 'sheet' || this.tab === 'bar' ? this.sheets(this.tab) : this.tab === 'part' ? this.parts() : this.build ? this.stepPage(this.build) : this.units()));
     this.drawStep();
     if (had === undefined || (document.activeElement && document.activeElement !== document.body && box.contains(document.activeElement))) return;
     // 칸이 없어졌으면(남은 것만 보는 중에 다 했거나 되돌릴 것이 없다) 표시할 것의 자리로
@@ -911,9 +929,94 @@ export class ShopView {
     build.view.fig(build.plan, build.cards[build.at]!, [150, 120]).then((fig) => { if (fig && pic.isConnected) pic.innerHTML = build.view.svg(fig); }, (e: unknown) => console.error(e));
   }
 
+  // ── 606차: 실을 묶음 ──
+
+  private loadText(left: number, all: number): Mixed {
+    return !all ? ['쌀 것이 없습니다.'] : joinMixed([[left ? `실을 묶음 ${fmtCount(left)}개 남음` : '모두 실었음'], [`모두 ${fmtCount(all)}개`]]);
+  }
+  private loadStage(): HTMLElement {
+    const l: readonly { on?: true }[] = this.loads?.known ? this.loads.loads : (this.load().done.load?.loads ?? []);
+    const left = l.filter((x) => !x.on).length;
+    const b = this.button('shop-stage', '', () => {
+      [this.packing, this.card, this.shown, this.said] = [true, -1, LINES, []];
+      this.redraw();
+      this.box!.querySelector('.shop-body')!.scrollTop = 0;
+    }, this.packing, { 'data-shop': 'stage-load' });
+    b.replaceChildren(h('b', {}, '실었음'), h('small', {}, !l.length ? '묶음마다' : left ? `${fmtCount(left)}개 남음` : '완료'));
+    return b;
+  }
+  private async getLoads(): Promise<void> {
+    if (this.waiting) return;
+    this.waiting = true;
+    const { list } = this;
+    this.loads = await this.host.loads!();
+    await this.loads?.ready();
+    this.waiting = false;
+    if (this.list !== list || !this.packing) return;
+    // 조각을 받지 못했으면 앱이 알렸다: 보던 것으로 돌아간다
+    if (!this.loads) this.packing = false;
+    this.redraw();
+  }
+  /** 아직 끝나지 않은 일: 단계마다 번호와 개수 */
+  private undone(x: Load): Mixed[] {
+    const by = STAGES.map(() => new Map<number, number>());
+    for (const key of x.parts) {
+      const row = Number(key.split(' ')[0]);
+      const m = this.load().marks.of.get(key) ?? 0;
+      const s = STAGES.find((k) => (k !== 2 || this.works(row)) && (k !== 3 || x.kind === 'whole') && !did(m, k));
+      if (s) { const no = noOf(this.list!.rows, row); by[s - 1]!.set(no, (by[s - 1]!.get(no) ?? 0) + 1); }
+    }
+    if (x.parts.length > 1 && [...by[0]!.values()].reduce((s, n) => s + n, 0) === x.parts.length) return [['든 부품을 하나도 자르지 않음']];
+    const nos = (l: Map<number, number>): Mixed => [F([...l].map((x) => timesText(...x)).join(', '))];
+    return by.flatMap((l, k): Mixed[] => (!l.size ? [] : [k === 0 ? mix`자르지 않음: ${nos(l)}` : k === 1 ? mix`가공하지 않음: ${nos(l)}` : mix`조립하지 않음: ${nos(l)}`]));
+  }
+  private toggleLoad(x: Load): void {
+    const [on, named] = [!x.on, this.load(true).marks.of.size > 0];
+    this.apply(joinMixed([[`${fmtCount(x.no)}번 묶음`], [on ? '실었음' : '「실었음」 풀기'], ...(on && named ? this.undone(x) : [])]), () => {}, { load: this.loads!.toggled(x.no) }, undefined, false, x.no);
+    this.loads!.marked();
+  }
+  private loadPage(): HTMLElement[] {
+    const { loads: view } = this;
+    if (!view?.known) {
+      if (view?.broken) return [h('p', { class: 'shop-note', role: 'alert' }, '묶음을 나누지 못했습니다.')];
+      void this.getLoads();
+      return [h('p', { class: 'shop-note', role: 'status' }, '묶음을 나누는 중…')];
+    }
+    const { loads } = view;
+    const left = loads.filter((x) => !x.on);
+    const marks = this.load().marks.of.size > 0;
+    const list = this.todo ? left : loads;
+    const ul = h('ul', { class: 'shop-loads' });
+    const add = (k: number): HTMLElement => {
+      const x = list[k]!;
+      const told = view.line(x);
+      const b = this.button('shop-piece', '', () => this.toggleLoad(x), !!x.on, { 'data-shop': `load-${x.no}` });
+      b.append(h('b', {}, fmtCount(x.no)), h('span', {}, h('span', SKIP, ...mixNodes(joinMixed([told.name, told.weight, ...(told.size ? [[F(told.size)]] : [])]))), h('small', SKIP, ...mixNodes(told.about)), h('small', {}, ...(x.on ? ['✓ ', '실었음'] : ['아직']))));
+      ul.append(h('li', {}, b, ...[...(marks ? this.undone(x) : []), ...told.notes].map((m) => h('p', { class: 'load-note', ...SKIP }, ...mixNodes(m)))));
+      return b;
+    };
+    const to = Math.min(this.shown, list.length);
+    for (let k = 0; k < to; k++) add(k);
+    const more = moreBtn(list.length, to, LINES, (from, end) => {
+      this.shown = end;
+      const first = add(from);
+      for (let k = from + 1; k < end; k++) add(k);
+      return first;
+    });
+    return [
+      h('div', { class: 'shop-head' }, h('h3', {}, '실을 묶음'), h('p', SKIP, ...mixNodes(this.loadText(left.length, loads.length))), ...(left.length && left.length < loads.length ? [h('p', SKIP, ...mixNodes(mix`싣지 않은 것: ${F(mixText(view.sum(left)))}`))] : [])),
+      h('div', { class: 'shop-acts' }, this.button('shop-todo', '남은 것만', () => { [this.todo, this.shown] = [!this.todo, LINES]; this.redraw(); }, this.todo)),
+      ...(list.length ? [ul] : [h('p', { class: 'shop-note' }, loads.length ? '남은 것이 없습니다.' : '쌀 것이 없습니다.')]),
+      ...(more ? [more] : []),
+      ...(marks ? [] : [hint('자르거나 가공했다고 표시한 부품이 없어, 묶음에 든 부품이 다 됐는지는 말하지 않습니다.')]),
+      hint('묶음을 누르면 든 부품을 모두 실은 것으로 표시하고, 다시 누르면 풉니다. 싸는 법과 이름표, 출고 목록은 「판 부품」 탭의 「포장과 출고」에 있습니다.'),
+    ];
+  }
+
   // ── 부품 하나 ──
 
   private openCard(row: number): void {
+    this.packing = false;
     if (this.card < 0) this.back = this.tab;
     this.card = row;
     this.redraw();
@@ -983,7 +1086,7 @@ export class ShopView {
       for (const k of KINDS) if (laid && (k === 'sheet' ? laid.sheets.length : laid.bars?.length) && !this.source(k)?.follow(laid, false)) await this.source(k)?.begin();
       if (this.list !== now) return;
       this.state = null;
-      this.note = joinMixed([[`표시 ${fmtCount(got.read)}개를 읽었습니다.`], ...(got.whole ? [['부품 번호와 가구 번호도 그 기기의 것을 씁니다.']] : [['이 기기의 표시에 더했습니다. 둘이 다르면 더 나아간 쪽입니다.']]), ...(got.other ? [['두 기기의 부품 번호가 다릅니다. 이름표와 번호가 맞는지 확인하세요.']] : []), ...(got.apart ? [['두 기기에서 자르던 원판의 배치가 다릅니다. 부품이 겹치는 원판은 이 기기의 것을 씁니다.']] : [])], ' ');
+      this.note = joinMixed([[`표시 ${fmtCount(got.read)}개를 읽었습니다.`], ...(got.whole ? [['부품 번호와 가구 번호도 그 기기의 것을 씁니다.']] : [['이 기기의 표시에 더했습니다. 둘이 다르면 더 나아간 쪽입니다.']]), ...(got.other ? [['두 기기의 부품 번호가 다릅니다. 이름표와 번호가 맞는지 확인하세요.']] : []), ...(got.apart ? [['두 기기에서 자르던 원판의 배치가 다릅니다. 부품이 겹치는 원판은 이 기기의 것을 씁니다.']] : []), ...(got.packed ? [['두 기기에서 싼 묶음이 다릅니다. 실은 묶음은 이 기기의 것을 씁니다.']] : [])], ' ');
     }
     if (this.only) this.host.refresh();
     this.host.show();
@@ -1019,12 +1122,12 @@ export class ShopView {
       'div',
       { class: 'nest cmp-list' },
       hint('자르고 가공하고 조립한 부품을 큰 단추로 표시합니다. 휴대폰이나 태블릿을 작업대에 두고 쓰세요.'),
-      h('ul', { class: 'nest-lots', ...SKIP }, ...STAGES.map((s) => h('li', {}, ...mixNodes(this.leftText(n[s - 1]!, s))))),
+      h('ul', { class: 'nest-lots', ...SKIP }, ...STAGES.map((s) => h('li', {}, ...mixNodes(this.leftText(n[s - 1]!, s)))), ...(done.load ? [h('li', {}, ...mixNodes(this.loadText(done.load.loads.filter((x) => !x.on).length, done.load.loads.length)))] : [])),
       ...(marks.rest.length ? [hint(`지금 목록에 없는 부품의 표시 ${fmtCount(marks.rest.length)}개는 그대로 두고 세지 않았습니다.`)] : []),
       h('div', { class: 'file-acts' }, btn('shop-go', '작업장 화면 열기', () => void this.open()), btn('shop-undo-tab', '되돌리기', keep('shop-undo-tab', () => this.undo()), !this.steps.length)),
       h('div', { class: 'shop-3d-line' }, h('label', { class: 'prow opt' }, only, h('span', { class: 'name' }, '3D에는 남은 것만 보이기')), h('label', { class: 'nest-field' }, h('span', {}, '3D에서 숨길 단계'), pick)),
       ...(done.lost?.length ? [h('details', { class: 'nest-turns shop-gone', open: !done.seen }, h('summary', {}, `파일이 달라져 표시를 푼 부품 ${fmtCount(done.lost.length)}종`), ...this.lostList(), ...(done.seen ? [] : [h('div', { class: 'file-acts' }, btn('shop-seen', '확인했습니다', keep('shop-seen', () => this.sawLost())))]))] : []),
-      h('div', { class: 'file-acts' }, btn('shop-save', '표시를 파일로 저장', () => this.save(), !any && !done.laid), load, btn('shop-clear', '표시 모두 지우기', keep('shop-undo-tab', () => { this.apply(['표시를 모두 지움'], (of) => of.clear(), { lost: undefined, seen: undefined, plan: undefined, laid: undefined }, []); this.follow(undefined); }), !any && !done.lost?.length && !done.laid)),
+      h('div', { class: 'file-acts' }, btn('shop-save', '표시를 파일로 저장', () => this.save(), !any && !done.laid && !done.load), load, btn('shop-clear', '표시 모두 지우기', keep('shop-undo-tab', () => { this.apply(['표시를 모두 지움'], (of) => of.clear(), { lost: undefined, seen: undefined, plan: undefined, laid: undefined, load: undefined }, []); this.follow(undefined); this.loads?.marked(); }), !any && !done.lost?.length && !done.laid && !done.load)),
       h('div', { class: 'shop-told', role: 'status', ...SKIP }, ...(this.note.length ? [h('p', { class: 'hint' }, ...mixNodes(this.note))] : [])),
       hint(this.furn.lost ? '이 브라우저에 기억하지 못했습니다. 이 파일을 열어 둔 동안만 남으니 「표시를 파일로 저장」으로 남기세요.' : '표시는 이 기기의 이 브라우저에 파일마다 기억합니다. 다른 기기에서 이어 하려면 파일로 저장해 옮기고, 그 기기에서 같은 모형을 연 뒤 읽으세요.'),
       hint('뒤의 단계를 표시한 부품은 앞의 단계도 한 것으로 봅니다. 구멍도 홈도 엣지도 없는 부품은 가공할 것에 세지 않습니다. 고친 파일을 열면 크기와 구멍이 그대로인 부품의 표시만 이어집니다.'),

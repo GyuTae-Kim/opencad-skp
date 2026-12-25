@@ -18,6 +18,7 @@ import type { FurnView, Unit } from './furnview';
 import { type Good, type GoodKind, type Goods, goodsFrom, goodsTable, kindAt } from './goods';
 import { mixNodes, mixText, uiText } from './i18n';
 import type { Kept, KeptAside } from './keep';
+import type { LoadKind } from './loadworld';
 import { moreBtn } from './more';
 import { unitText } from './owners';
 import { groupSection, hint } from './panel';
@@ -174,6 +175,10 @@ export class GoodsView {
   /** 603차: 세는 것 하나하나(조립 설명서). 이름과 든 부품들 */
   items(): { name: Mixed; own: readonly number[] }[] {
     return this.kinds.flatMap((k) => { const name = joinMixed([title(k), [F(this.size(k))]]); return k.items.map((x) => ({ name, own: x.own })); });
+  }
+  /** 606차: 세는 종류마다 하나하나가 든 가구(포장과 출고). 가구를 나누지 않았으면 0번이다 */
+  loads(): LoadKind[] {
+    return this.kinds.map((k) => ({ key: k.key, name: joinMixed([title(k), [F(this.size(k))]]), size: k.size, items: k.items.map((x) => ({ unit: this.unitOf(x)?.no ?? 0, own: x.own })) }));
   }
   /** 그 가구에 드는 종류들 */
   private inside(u: Unit): { k: GoodKind; items: Good[] }[] {

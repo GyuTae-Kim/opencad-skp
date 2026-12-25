@@ -158,6 +158,21 @@ const EDGED: readonly Field[] = ['left', 'right', 'top', 'low'];
 /** 부품을 알아보는 칸: 이것만 다르면 같은 것을 자르는 것이다 */
 const WHO: readonly Field[] = ['no', 'name', 'furn', 'suite', 'count'];
 
+/**
+ * 606차: 「긴 변」은 길이 방향의 변(위쪽과 아래쪽)이다. 길이와 폭이 같거나 테이프를 빼고 나면 길이가 더 짧아지는 판은 크기만 보고 어느 변인지 알 수 없어, 두 쪽의 엣지가 다르면 비고에 변의 길이로 밝힌다.
+ * 받는 사람이 엣지를 반대쪽에 붙이지 않게. finish: 마감 크기, saw: 재단 크기(mm)
+ */
+export function edgeWays(sides: OrderPart['sides'], finish: readonly number[], saw: readonly number[], len: (mm: number) => string, unit: string): string[] {
+  /** 그 쪽의 두 변에 붙인 것이 다른 쪽의 두 변과 같은가 */
+  const said = (k: number): string => sides[k]!.map((t) => `${t.mat}\n${t.whole}`).join('\t');
+  const [a, b, c, d] = [0, 1, 2, 3].map(said);
+  if ((a === c && b === d) || (a === d && b === c) || [finish, saw].every(([l, w]) => l! - w! >= 1)) return [];
+  const [l, w] = [len(saw[0]!), len(saw[1]!)];
+  // 재단한 뒤에도 길이와 폭이 같으면 어느 쪽이 길이인지는 결이 말한다
+  if (l === w) return [uiText('긴 변(위쪽과 아래쪽)은 길이 방향의 변이고 짧은 변(왼쪽과 오른쪽)은 폭 방향의 변임')];
+  return [uiText(`긴 변(위쪽과 아래쪽)은 길이가 ${l} ${unit}인 변이고 짧은 변(왼쪽과 오른쪽)은 ${w} ${unit}인 변임`)];
+}
+
 export const headOf = ({ what, head }: OrderColumn): string => head || (what === 'text' || what === 'blank' ? '' : uiText(FIELDS[what]));
 /** 재질을 업체의 이름으로 */
 export const namer = (form: Pick<OrderForm, 'mats'>): ((mat: string) => string) => (mat) => form.mats.get(lotMark(mat)) || shown(mat);

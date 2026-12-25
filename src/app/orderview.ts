@@ -24,7 +24,7 @@ import { mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
 import type { NestView } from './nestview';
 import { lotMark } from './neststore';
-import { type Cell, DIGITS, EDGES, type Field, FIELDS, headOf, LINES, order, type Order, type OrderForm, type OrderPart, type OrderTape, type OrderUnit, PARTS, SORTS, SPLITS, UNITS } from './order';
+import { type Cell, DIGITS, EDGES, edgeWays, type Field, FIELDS, headOf, LINES, order, type Order, type OrderForm, type OrderPart, type OrderTape, type OrderUnit, PARTS, SORTS, SPLITS, UNITS } from './order';
 import { copyForm, editOrders, freshId, loadOrders, orderFile, type Orders, readOrder } from './orderstore';
 import { SAMPLE_ACCEPT, SampleView } from './ordersample';
 import { groupSection, hint } from './panel';
@@ -138,17 +138,19 @@ export class OrderView {
     const parts = list.rows.map((r, row): OrderPart => {
       const cut = edges.cut(row);
       const rims = r.bar ? [] : (r.rims ?? []).filter((x) => edges.chosen.has(x.mat));
+      const sides = r.bar ? [[], [], [], []] : this.sides(r, row);
       const notes = [
         ...rowNotes(r, cut && 'why' in cut ? cut.why : null),
         ...(rims.some((x) => x.mixed || x.vary) ? [uiText('엣지를 붙인 변이 낱개마다 다름')] : []),
         ...(rims.some((x) => x.spans.some((s) => s.side > 3)) ? [uiText('비스듬하거나 휜 변에도 엣지가 있음')] : []),
         ...(rims.some((x) => x.inner) ? [uiText('안쪽 구멍의 둘레에도 엣지가 있음')] : []),
+        ...edgeWays(sides, r.size, cut && 'size' in cut ? cut.size : r.size, len, unit),
         // 각재를 비스듬히 자르는 각은 크기의 칸으로 말할 수 없다
         ...(r.bar ? barTexts((r.works ?? []).filter((w) => w.kind === 'miter'), len, unit).map(mixText) : []),
       ];
       return {
         no: noOf(list.rows, row), names: r.names, mats: r.mats, bar: !!r.bar, size: r.size, cut: !cut ? [r.size[0], r.size[1]] : 'why' in cut ? null : cut.size,
-        grain: !!r.bar || !this.host.nest.free(row), sides: r.bar ? [[], [], [], []] : this.sides(r, row), tapes: rims.map((x) => x.mat), holes: Math.round(counts[row]!.holes / r.count), grooves: Math.round(counts[row]!.grooves / r.count), notes,
+        grain: !!r.bar || !this.host.nest.free(row), sides, tapes: rims.map((x) => x.mat), holes: Math.round(counts[row]!.holes / r.count), grooves: Math.round(counts[row]!.grooves / r.count), notes,
         each: [...(picks ? (picks.get(row) ?? []) : Array(r.count).keys())].map((k) => ({ unit: unitOf(furn.owner(row, k)), who: r.who?.[k] ?? 0 })),
       };
     });

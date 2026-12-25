@@ -10,6 +10,7 @@ import { FurnView } from '../../src/app/furnview';
 import { Keep, type Kept, type KeptTurn, type Mark, pairs } from '../../src/app/keep';
 import { KEEP_KEY } from '../../src/app/keepkey';
 import { type Missed, missedLines } from '../../src/app/keepview';
+import type { KeptParts } from '../../src/app/partnos';
 import type { PlateList } from '../../src/app/protocol';
 import { DEFAULT_UNITS } from '../../src/app/units';
 import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
@@ -102,6 +103,23 @@ describe('593차: 고친 것을 파일마다 기억한다', () => {
     expect(pairs([mark('', 0), mark(q, 600)], [mark('', 0), mark('', 600), mark(q, 1200)], false)).toEqual([0, 2]);
     // GUID가 이어지는 파일이면 자리와 크기가 같아도 GUID가 다르면 다른 물건이다
     expect([pairs([mark(p, 0, 'aaaaaaaa', 600, 'cccccccc')], [mark(p, 0, 'aaaaaaaa', 600, 'dddddddd')], true), pairs([mark(p, 0, 'aaaaaaaa', 600, 'cccccccc')], [mark(q, 7000, 'bbbbbbbb', 900, 'cccccccc')], true)]).toEqual([[-1], [0]]);
+  });
+  it('지금 파일과 바로 이어지지 않는 판도 이어지는 판과 이어지면 그사이의 판이다: 더 옛날 표시로 돌아가지 않는다(606차)', async () => {
+    const mark = (name: string, x: number, w = 600): Mark => ({ path: '', own: '', name, def: '', n: 6, box: [x, 0, 0, x + w, 500, 720], sum: 'aaaaaaaa' });
+    const [p, q, r] = ['11111111', '22222222', '33333333'];
+    const s = store();
+    const part = (no: number): KeptParts => ({ same: 0.01, list: [{ no, count: 1, at: '', own: '', print: { still: [600, 500, 18, 0, 0, 0, no], mats: ['a', 'a', 'a'], cut: [0, 0], marks: [] } }] });
+    // 첫 판에는 가와 나, 둘째 판에는 나와 다, 지금은 가뿐이다. 넷째는 이름만 같은 남의 파일
+    for (const [n, marks] of [[1, [mark(p, 0), mark(q, 600)]], [2, [mark(q, 600), mark(r, 3000, 900)]], [4, [mark('44444444', 9000, 1200)]]] as const) {
+      const keep = new Keep(Promise.resolve(print(n)), { id: n, name: '장.skp' }, s);
+      await keep.open();
+      keep.put({ marks: [...marks], parts: part(n), done: { list: [{ no: n, mask: 1, at: `${n}`, path: '', own: '', unit: 1 }] } }, 1000 * n);
+    }
+    const now = new Keep(Promise.resolve(print(9)), { id: 9, name: '장.skp' }, s);
+    await now.open();
+    expect(now.work(() => [mark(p, 0)], () => false)?.rec.done?.list.map((x) => x.no)).toEqual([2]);
+    // 번호와 앞은 바로 이어지는 판의 것이다
+    expect(now.find(() => [mark(p, 0)], () => false)?.at).toBe(1000);
   });
   it('숨겨서 지금 목록에 없는 가구의 번호는 그사이 다른 것을 고쳐도 잃지 않고, 없어졌다고 말하지도 않는다', async () => {
     const s = store();

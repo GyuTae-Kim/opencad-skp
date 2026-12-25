@@ -115,8 +115,28 @@ export function clientPage(x: Paper): HTMLElement {
     taxed ? p([x.tax === 'within' ? '줄마다의 단가와 금액은 부가세가 든 값입니다.' : '줄마다의 단가와 금액에는 부가세가 들어 있지 않습니다.'], 'draw-how') : null,
     x.sum.extras.some((e) => e.amount === null) ? p(['「별도」로 적은 것은 합계에 들어 있지 않습니다.'], 'draw-how') : null,
     ...(x.changes.length ? [h('h4', {}, uiText('앞 견적과 달라진 것')), h('ul', {}, ...x.changes.map((m) => h('li', {}, ...mixNodes(m))))] : []),
-    ...(x.terms ? [h('h4', {}, uiText('조건')), ...x.terms.split('\n').map((s) => h('p', { class: 'quote-terms' }, s))] : []),
+    x.terms ? h('div', { class: 'pack-keep' }, h('h4', {}, uiText('조건')), ...x.terms.split('\n').map((s) => h('p', { class: 'quote-terms' }, s))) : null,
   );
+}
+/** 그림의 폭(mm). 처음 것이 보통이다 */
+const PICS = [40, 36, 32, 28] as const;
+/**
+ * 606차: 견적서를 쪽으로 가른다. 마지막 쪽에 가구나 더한 줄이 하나도 없으면(조건이나 합계만 넘어갔다) 그림을 조금씩 줄여 앞 쪽에 들여 본다. 그래도 들지 않으면 처음 크기로 두고, 조건은 통째로 다음 쪽에 간다.
+ * 일의 양: 많아야 네 번 놓고 잰다
+ */
+export function clientPages(x: Paper, cut: (doc: HTMLElement) => HTMLElement[]): HTMLElement[] {
+  const at = (pic: number): HTMLElement[] => {
+    const doc = clientPage(x);
+    if (pic !== PICS[0]) doc.style.setProperty('--quote-pic', `${pic}mm`);
+    return cut(doc);
+  };
+  const first = at(PICS[0]);
+  if (first.length < 2 || first[first.length - 1]!.querySelector('tbody .is-name') || !x.lines.some((l) => l.svg)) return first;
+  for (const pic of PICS.slice(1)) {
+    const next = at(pic);
+    if (next.length < first.length) return next;
+  }
+  return first;
 }
 export function clientCsv(x: Paper, comma: boolean): string {
   const cell = (v: bigint | null): string => (v === null ? '' : amountCell(v, x.currency, comma));

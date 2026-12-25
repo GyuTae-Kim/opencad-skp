@@ -3442,13 +3442,14 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   text-align: right;
 }
 
+/* --quote-pic: 마지막 쪽에 조건만 넘어가지 않게 줄인 폭(quotepaper.ts clientPages) */
 .quote-doc .quote-pic {
-  width: 42mm;
+  width: calc(var(--quote-pic, 40mm) + 2mm);
 }
 
 .quote-pic > svg {
   display: block;
-  width: 40mm;
+  width: var(--quote-pic, 40mm);
   height: auto;
 }
 
@@ -3480,6 +3481,36 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 .print-table .quote-all > td:first-child {
   border-top: 2px solid #000;
   font-weight: 700;
+}
+
+/* 606차 출고 목록: 표시하는 칸과 적는 줄 */
+.load-doc .load-tick {
+  width: 12mm;
+  text-align: center;
+}
+
+.load-tick > span {
+  display: inline-block;
+  width: 5mm;
+  height: 5mm;
+  border: 1px solid #000;
+  line-height: 5mm;
+}
+
+.load-doc .is-size {
+  text-align: right;
+}
+
+.load-doc .load-sign {
+  display: flex;
+  gap: 10mm;
+  margin-top: 8mm;
+}
+
+.load-sign > span {
+  flex: 1;
+  padding-bottom: 5mm;
+  border-bottom: 1px solid #000;
 }
 
 /* 598차 재료비: 갈래마다의 표가 여럿이라 폭을 맞추고, 수와 금액은 오른쪽에 */
@@ -4187,6 +4218,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   white-space: nowrap;
 }
 
+.load-kg {
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .label-name,
 .label-unit {
   font-weight: 600;
@@ -4325,6 +4362,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
+}
+
+/* 606차: 실었음까지 넷 */
+.shop-stages:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, auto);
 }
 
 /* 602차: 각재가 있으면 보는 방법이 넷이다. 좁은 화면에서 긴 말이 끊기지 않게 칸은 글만큼 */
@@ -4503,6 +4545,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .shop-piece small {
   display: block;
+}
+
+.shop-loads > li {
+  margin: 6px 0;
 }
 
 .shop-row {
@@ -4754,6 +4800,36 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   align-items: flex-end;
   max-width: 13em;
   text-align: right;
+}
+
+/* 606차 포장과 출고(loadview.ts) */
+.load-lines {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.load-line {
+  padding: 6px 2px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.load-name {
+  margin: 0;
+}
+
+.load-name > small {
+  margin-left: 8px;
+  font-weight: 600;
+}
+
+.load-note {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.load-heavy {
+  grid-template-columns: 1fr;
 }
 
 /* 605차 견적서(quoteview.ts): 가구마다 그림과 크기, 그 아래에 고치는 칸들 */

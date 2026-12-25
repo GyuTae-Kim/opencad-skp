@@ -67,7 +67,7 @@ export function fitText(s: string, width: number, height: number, most: number, 
     if (one ? words[0]!.reduce((n, c) => n + c, 0) <= room : linesOf(words, room) * 1.2 * size <= height + 1e-9) return size;
   }
 }
-const mmText = (v: number): string => `${+v.toFixed(3)}mm`;
+export const mmText = (v: number): string => `${+v.toFixed(3)}mm`;
 /** 앞에서 보이는 윤곽·구멍·홈(573차: 접시 자리와 V홈 등의 입구도)의 길(파일 단위, 왼쪽 아래가 0, 0 — y는 위로) */
 export function outlinePath(loops: readonly PlateLoop[]): string {
   const n = (v: number): string => String(+v.toFixed(3));
@@ -176,17 +176,19 @@ function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly nu
   return el;
 }
 /** 인쇄할 쪽들. 종이 가운데에 칸을 놓고, 첫 장은 skip칸을 비운다 */
-export function labelSheet(texts: readonly LabelText[], shapes: readonly (readonly PlateLoop[])[], list: Pick<PlateList, 'rows' | 'unit'>, p: LabelPaper, bold?: (row: number) => PlateLoop[]): HTMLElement {
+export const labelSheet = (texts: readonly LabelText[], shapes: readonly (readonly PlateLoop[])[], list: Pick<PlateList, 'rows' | 'unit'>, p: LabelPaper, bold?: (row: number) => PlateLoop[]): HTMLElement =>
+  labelPages(texts.map((t) => labelNode(t, p.width, p.height)), p, shapesNode(shapes, [...new Set(texts.map((t) => t.row))], list, bold));
+/** 606차: 이름표들을 용지에 놓는다(부품과 출고 묶음이 함께 쓴다) */
+export function labelPages(labels: readonly HTMLElement[], p: LabelPaper, ...first: HTMLElement[]): HTMLElement {
   const [w, tall] = PAPERS[p.paper]!;
   const [x0, y0] = [(w - p.cols * p.width - (p.cols - 1) * p.gapX) / 2, (tall - p.rows * p.height - (p.rows - 1) * p.gapY) / 2];
-  const sheet = h('div', { class: 'print-sheet print-labels', 'aria-hidden': 'true', 'data-i18n-skip': '', translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:0}`), shapesNode(shapes, [...new Set(texts.map((t) => t.row))], list, bold));
+  const sheet = h('div', { class: 'print-sheet print-labels', 'aria-hidden': 'true', 'data-i18n-skip': '', translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:0}`), ...first);
   let page: HTMLElement | null = null;
   const room = p.cols * p.rows;
-  texts.forEach((t, i) => {
+  labels.forEach((el, i) => {
     const k = (i + p.skip) % room;
     // 마지막 쪽 뒤에 빈 쪽이 나오지 않게 종이보다 조금 낮게
     if (!page || !k) sheet.append((page = h('div', { class: 'label-page', style: `width:${w}mm;height:${tall - 0.5}mm` })));
-    const el = labelNode(t, p.width, p.height);
     el.style.left = mmText(x0 + (k % p.cols) * (p.width + p.gapX));
     el.style.top = mmText(y0 + Math.floor(k / p.cols) * (p.height + p.gapY));
     page.append(el);
