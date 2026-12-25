@@ -1,0 +1,198 @@
+/**
+ * 604차: 만들기 전 점검의 셈 — 파고든 부품 · 떠 있는 부품 · 문과 서랍이 걸리는 것(src/convert/clash.ts)과 구멍이 남기는 두께(src/app/checks.ts). 답은 네모 덩이의 표에서 손으로 낸 것이다. 화면은 tests/app/checks604.test.ts
+ */
+import { describe, expect, it } from 'vitest';
+import { gapOf, holesOf, oddThick, unmatched } from '../src/app/checks';
+import type { PlateList, PlateLoop, PlateRow } from '../src/app/protocol';
+import { mmPerSceneUnit } from '../src/app/units';
+import { cupsIn, frontsOf, type Hinge, meetAll, motionOf, nearest, overlap, pullOf, sightFor, snagsOf, type Solid, swingOf } from '../src/convert/clash';
+import { seenIn } from '../src/convert/unmake';
+import { openingScope, sceneToPlates } from '../src/convert/platesjob';
+import { skpToScene } from '../src/index';
+import { type B, type Block, mesh, part, run } from './boxes';
+import { drilled } from './mateents';
+import { vffOf } from './twowriters';
+
+const [W, D, H, S] = [600, 400, 700, 18];
+/** 온 장을 세운 축으로 돌려 놓는다 */
+const turned = (t: Float64Array, m: readonly number[]): Float64Array => t.map((_, k) => { const p = k - (k % 3); const r = k % 3; return m[3 * r]! * t[p]! + m[3 * r + 1]! * t[p + 1]! + m[3 * r + 2]! * t[p + 2]!; });
+const body = (...holes: B[]): Block[] => [part('왼옆판', [0, 0, 0, S, D, H], ...holes), part('오른옆판', [W - S, 0, 0, W, D, H], ...holes), part('밑판', [S, 0, 0, W - S, D, S]), part('윗판', [S, 0, H - S, W - S, D, H])];
+/** 앞에서 y만큼 들어간 서랍. gap: 옆판과의 틈 */
+const drawer = (y: number, gap = 13, path: number[] = []): Block[] => {
+  const [a, b] = [S + gap, W - S - gap];
+  return ([['서랍옆', [a, y, 60, a + 12, 380, 200]], ['서랍옆', [b - 12, y, 60, b, 380, 200]], ['서랍앞', [a + 12, y, 60, b - 12, y + 12, 200]], ['서랍뒤', [a + 12, 368, 60, b - 12, 380, 200]], ['서랍밑', [a + 12, y + 12, 68, b - 12, 368, 74]]] as [string, B][]).map(([name, box]) => ({ ...part(name, box), path }));
+};
+const DEG = 33;
+/** 표의 것들을 33° 돌려 놓고 본다. iron: 철물(조각마다의 네모) */
+function look(parts: readonly Block[], iron: readonly { name: string; bits: B[] }[] = [], most = 90) {
+  const [c, s] = [Math.cos((DEG * Math.PI) / 180), Math.sin((DEG * Math.PI) / 180)];
+  const R = [c, -s, 0, s, c, 0, 0, 0, 1];
+  const tri = (boxes: B[]): Float64Array => turned(mesh({ boxes }), R);
+  const solids: Solid[] = [...parts.map((p): Solid => ({ tris: tri(p.boxes), board: p.name !== '벽', hard: false })), ...iron.map((x): Solid => ({ tris: tri(x.bits), board: false, hard: true, bits: x.bits.map((b) => tri([b])) }))];
+  const name = (i: number): string => parts[i]?.name ?? iron[i - parts.length]!.name;
+  const t = (DEG * Math.PI) / 180;
+  const at = { right: [Math.cos(t), Math.sin(t), 0] as [number, number, number], front: [Math.sin(t), -Math.cos(t), 0] as [number, number, number] };
+  const sight = sightFor(solids, at);
+  const own = parts.flatMap((p, i) => (/벽|섬/.test(p.name) ? [] : [i]));
+  const { leaves, drawers } = run(frontsOf(sight, { own, hard: iron.map((_, i) => parts.length + i), paths: new Map(own.map((i) => [i, parts[i]!.path ?? []])), ...at }));
+  const none = solids.map(() => false);
+  const swing = (k: number, side: Hinge): string => { const hit = run(swingOf(sight, leaves[k]!, motionOf(sight, leaves[k]!, side), most, none)); return hit ? `${name(hit.to)} ${hit.at.toFixed(1)}` : '열림'; };
+  const pull = (k: number, sides: readonly Hinge[] = []): string => { const hit = run(pullOf(sight, drawers[k]!, leaves, sides.map((side, i) => ({ leaf: leaves[i]!, m: motionOf(sight, leaves[i]!, side), deg: most })))); return hit ? `${name(hit.to)} ${hit.at.toFixed(1)}` : '나옴'; };
+  const snags = (k: number): string[] => run(snagsOf(sight, leaves[k]!, drawers, own, 2)).map((x) => `${name(x.part)} ${(x.over ?? x.left)!.toFixed(1)}${x.cup ? ' 컵' : x.left === undefined ? '' : ' 남음'}`);
+  return { solids, leaves, drawers, swing, pull, snags, names: (l: readonly { own: number[] }[]) => l.map((x) => x.own.map(name).join('+')) };
+}
+const door = (b: B): Block => part('문', b);
+const inset: B = [S + 2, 0, S + 2, W - S - 2, 18, H - S - 2];
+const overlay: B = [1.5, -20, 1.5, W - 1.5, -2, H - 1.5];
+
+describe('604차: 파고든 부품과 떠 있는 부품', () => {
+  it('파고든 두께는 가장 얇은 쪽으로 재고, 홈이나 장부로 맞물린 것은 파고든 것이 아니다', () => {
+    const slot: B = [S - 8, 374, S, W - S + 8, 380, H - S];
+    const parts = [...body(slot), part('뒤판', slot), part('선반', [S - 3, 10, 300, W - S + 3, 370, 318]), part('같은 밑판', [S, 0, 0, W - S, D, S])];
+    const { solids } = look(parts);
+    const { bites } = run(meetAll(solids, 3));
+    expect(bites.map((x) => `${parts[x.a]!.name} ${parts[x.b]!.name} ${x.deep.toFixed(2)}`).sort()).toEqual(['밑판 같은 밑판 18.00', '오른옆판 선반 3.00', '왼옆판 선반 3.00']);
+    // 자리는 겹친 데의 가운데다: 왼옆판의 안쪽 면에서 1.5 mm 들어간 데
+    const one = bites.find((x) => parts[x.a]!.name === '왼옆판')!;
+    const t = (DEG * Math.PI) / 180;
+    expect(one.at[0]! * Math.cos(t) + one.at[1]! * Math.sin(t)).toBeCloseTo(S - 1.5, 3);
+  });
+  it('좁게 겹친 둥근 것도 놓치지 않는다', () => {
+    const ring = Array.from({ length: 24 }, (_, k): [number, number] => [50 * Math.cos((k * Math.PI) / 12), 50 * Math.sin((k * Math.PI) / 12)]);
+    const disc = Float64Array.from(ring.flatMap(([x, y], k) => { const [u, v] = ring[(k + 1) % 24]!; return [x, y, 0, u, v, 0, u, v, 20, x, y, 0, u, v, 20, x, y, 20, 0, 0, 20, x, y, 20, u, v, 20, 0, 0, 0, u, v, 0, x, y, 0]; }));
+    const box = (x: number): Float64Array => mesh({ boxes: [[x, -40, 0, x + 60, 40, 20]] });
+    expect([overlap(disc, box(49))?.deep.toFixed(1), overlap(disc, box(50.1))]).toEqual(['1.0', null]);
+  });
+  it('어디에도 닿지 않은 것만 떠 있고, 가장 가까운 것까지의 거리를 잰다', () => {
+    const parts = [...body(), part('뜬 선반', [S + 6, 10, 300, W - S - 9, 390, 318]), part('핀 위의 선반', [S + 1, 10, 500, W - S - 1, 390, 518])];
+    const { solids } = look(parts);
+    const { groups } = run(meetAll(solids, 3));
+    expect([groups.map((g) => g.length).sort(), nearest(solids, [4])]).toEqual([[1, 5], { to: 0, gap: expect.closeTo(6, 3) }]);
+  });
+});
+
+describe('604차: 문과 서랍', () => {
+  it('안으로 든 문은 90° 열어도 서랍을 막고, 덧댄 문은 막지 않는다', () => {
+    const a = look([...body(), door(inset), ...drawer(30, 2)]);
+    expect([a.names(a.leaves), a.names(a.drawers).map((s) => s.split('+').length), a.leaves[0]!.read, a.leaves[0]!.maybe]).toEqual([['문'], [5], null, ['left', 'right']]);
+    // 문의 뒷면(18)과 서랍의 앞(30) 사이
+    expect([a.swing(0, 'left'), a.pull(0, ['left']), a.pull(0, ['right'])]).toEqual(['열림', '문 12.0', '문 12.0']);
+    const b = look([...body(), door(overlay), ...drawer(30, 13)]);
+    expect([b.pull(0, ['left']), b.pull(0, ['right'])]).toEqual(['나옴', '나옴']);
+  });
+  it('거의 다 열린 문에는 서랍의 모서리가 닿는 데까지 잰다', () => {
+    const a = look([...body(), door(overlay), ...drawer(2)], [], 81);
+    // 손으로: 문의 뒷면은 x = 1.5 + 18 sin 81° + u cos 81°, y = -2 - u sin 81°. 서랍의 모서리 x = 31이 닿는 데의 y
+    const t = (81 * Math.PI) / 180;
+    expect(a.pull(0, ['left'])).toBe(`문 ${(4 + ((31 - 1.5 - 18 * Math.sin(t)) / Math.cos(t)) * Math.sin(t)).toFixed(1)}`);
+  });
+  it('뒤판이 없고 서랍이 몸통에 딱 닿았어도 SketchUp의 묶음이면 서랍이고, 덧댄 앞판은 서랍과 함께 나온다. 앞 틀이 좁으면 막힌다', () => {
+    const front: Block = { ...part('서랍앞판', [1.5, -18, 52, W - 1.5, 0, 208]), path: [7] };
+    const a = look([...body(), ...drawer(0, 0, [7]), front]);
+    expect([a.leaves.length, a.names(a.drawers)[0]!.split('+').length, a.pull(0)]).toEqual([0, 6, '나옴']);
+    const b = look([...body(), part('앞틀', [0, -20, 0, S + 25, 0, H]), part('앞틀', [W - S - 25, -20, 0, W, 0, H]), ...drawer(4, 13)]);
+    expect([b.leaves.length, b.pull(0)]).toEqual([0, '앞틀 4.0']);
+  });
+  it('문이 걸리는 각: 손잡이가 옆 벽에, 문이 앞의 섬에 닿는 데서 멈춘다', () => {
+    const handle = { name: '손잡이', bits: [[530, -60, 300, 542, -20, 460]] as B[] };
+    const wall = (x: number): Block => ({ name: '벽', boxes: [[x - 50, -900, 0, x, D, 900]] });
+    // 왼쪽 경첩: 90°에서 손잡이는 문의 앞면(x = 1.5)에서 40 mm 나와 벽(x = −20)에 닿는다
+    const a = look([...body(), door(overlay), wall(-20)], [handle]);
+    const [to, deg] = a.swing(0, 'left').split(' ');
+    // 손으로: 손잡이의 끝(변에서 u = 540.5 · 528.5, 앞면에서 40)이 x = −20 − 1.5에 닿는 각
+    const reach = (t: number): number => Math.min(...[540.5, 528.5].map((u) => u * Math.cos(t) - 58 * Math.sin(t) + 18 * Math.sin(t)));
+    let want = 0;
+    while (reach((want * Math.PI) / 180) > -21.5) want += 0.01;
+    expect([to, Math.abs(Number(deg) - want) < 0.1, a.swing(0, 'right'), a.leaves[0]!.along.length]).toEqual(['벽', true, '열림', 1]);
+    const b = look([...body(), door(overlay), part('섬', [-200, -318, 0, 800, -300, 900])]);
+    // 문의 끝(길이 597)이 뒷면에서 298 앞의 섬에 닿는 각
+    expect([b.swing(0, 'left').split(' ')[0], Math.abs(Number(b.swing(0, 'left').split(' ')[1]) - ((Math.asin(298 / 597) * 180) / Math.PI - 1.72)) < 0.3]).toEqual(['섬', true]);
+  });
+  it('옆 벽으로 장과 이어진 앞의 섬이 있어도 문은 문이다. 바로 앞을 막은 것이 있으면 속의 칸막이다', () => {
+    const tied = (y: number): ReturnType<typeof look> => look([...body(), door([5, -20, 1.5, W - 1.5, -2, H - 1.5]), part('옆칸', [-S, y - S, 0, 0, D, 900]), part('아일랜드', [-S, y - S, 0, 800, y, 900])]);
+    expect([tied(-300).names(tied(-300).leaves), tied(-300).swing(0, 'left').split(' ')[0], tied(-60).leaves.length]).toEqual([['문'], '아일랜드', 0]);
+  });
+  it('경첩에서 축의 쪽을 읽고, 심이 있으면 심에서 돌린다. 나란히 딱 닿은 두 짝도 저마다 문이다', () => {
+    const cup = (z: number) => ({ name: '경첩', bits: [[6, -14, z - 17, 41, -1.5, z + 17], [S, 20, z - 20, S + 9, 60, z + 20], [S + 3, -1.5, z - 8, S + 9, 40, z + 8]] as B[] });
+    const a = look([...body(), door([1.5, -20, 1.5, 300, -2, H - 1.5]), door([300, -20, 1.5, W - 1.5, -2, H - 1.5])], [cup(90), cup(H - 90)]);
+    expect(a.leaves.map((x) => [x.read, x.irons.length, x.maybe])).toEqual(expect.arrayContaining([['left', 2, []], [null, 0, ['right']]]));
+    const slide = look([...body(), part('미닫이', [S + 2, 2, S + 2, 320, 20, H - S - 2]), part('미닫이', [280, 24, S + 2, W - S - 2, 42, H - S - 2])]);
+    expect(slide.leaves.map((x) => x.still)).toEqual(['slide', 'slide']);
+  });
+  it('경첩에 걸리는 선반은 겹친 두께로, 문을 얇게 남긴 경첩은 남은 두께로 말한다. 옆판에 붙은 받침은 걸리는 것이 아니다', () => {
+    const iron = { name: '경첩', bits: [[S, 2, 80, S + 12, 60, 120], [6, -14, 83, 41, 2, 117]] as B[] };
+    const a = look([...body(), door(overlay), part('선반', [S, 5, 110, W - S, 390, 128])], [iron]);
+    expect([a.leaves[0]!.read, a.snags(0)]).toEqual(['left', ['선반 10.0']]);
+    const thin = look([...body(), door([1.5, -17, 1.5, W - 1.5, -2, H - 1.5])], [{ name: '경첩', bits: [[S, -2, 80, S + 12, 60, 120], [6, -16, 83, 41, -2, 117]] }]);
+    expect(thin.snags(0)).toEqual(['문 1.0 남음']);
+  });
+});
+
+// ── 구멍 ──
+const read = (size: [number, number, number], drills: Parameters<typeof drilled>[1]): { row: PlateRow; shapes: PlateLoop[]; unit: PlateList['unit']; scene: ReturnType<typeof skpToScene> } => {
+  const scene = skpToScene(vffOf({ defs: [{ name: '판', kind: 'component', ents: drilled(size, drills) }], root: { insts: [{ kind: 'component', def: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1] }] }, options: [['UnitsOptions', [['LengthUnit', { i32: 2 }]]]] }), { name: 'a.skp', outline: true, extras: true, smooth: true, fine: true });
+  const out = sceneToPlates(scene, 'a.skp', { ...openingScope(scene), plates: { label: '{0}', bar: '{0}', guess: false } });
+  const list = out.plates as PlateList;
+  return { row: list.rows[0]!, shapes: out.shapes![0]!, unit: list.unit, scene };
+};
+const faults = (size: [number, number, number], drills: Parameters<typeof drilled>[1], limits = { thin: 2, edge: 3 }): string[] => {
+  const { row, shapes, unit } = read(size, drills);
+  return holesOf(row, 0, shapes, unit, limits).faults.map((f) => `${f.what} ${f.left}${f.n > 1 ? ` × ${f.n}` : ''}`).sort();
+};
+describe('604차: 구멍이 남기는 두께와 사이', () => {
+  it('막힌 바닥 · 옆면 구멍의 벽 · 변까지 · 두 구멍의 사이를 잰다', () => {
+    expect(faults([400, 200, 18], [
+      { on: 'z+', at: [100, 100], r: 17.5, depth: 17.5 }, // 바닥 0.5
+      { on: 'z+', at: [300, 19.5], r: 17.5, depth: 12 }, // 아래 변까지 2
+      { on: 'x-', at: [60, 5], r: 4, depth: 30 }, // 넓은 면까지 1
+      { on: 'x-', at: [69, 9], r: 4, depth: 30 }, // 위의 것과 사이 √(9² + 4²) − 8
+      { on: 'z-', at: [200, 60], r: 4, depth: 9 },
+      { on: 'z-', at: [200, 68.6], r: 4, depth: 9 }, // 사이 0.6
+    ])).toEqual(['edge 2', 'floor 0.5', 'skin 1', 'wall 0.6', 'wall 1.849'].sort());
+    // 한계를 줄이면 그만큼만
+    expect(faults([400, 200, 18], [{ on: 'z+', at: [300, 19.5], r: 17.5, depth: 16.5 }], { thin: 1.5, edge: 2 })).toEqual([]);
+  });
+  it('문의 뒷면에 판 컵 자리를 찾는다. 앞면에 판 것과 작은 구멍은 아니다', () => {
+    const cups = (on: 'y+' | 'y-', r: number) => {
+      const { scene } = read([400, 18, 600], [{ on, at: [21.5, 100], r, depth: 12 }]);
+      const mm = mmPerSceneUnit(scene.units);
+      const tris = Float64Array.from(scene.meshes.flatMap(({ positions: p, indices, origin = [0, 0, 0] }) => Array.from(indices ?? p.map((_, k) => k).filter((_, k) => k < p.length / 3), (v) => [0, 1, 2].map((c) => (p[3 * v + c]! + origin[c]!) * mm)).flat()));
+      return cupsIn(seenIn([[1, 0, 0], [0, 1, 0], [0, 0, 1]], tris));
+    };
+    expect([cups('y+', 17.5), cups('y-', 17.5), cups('y+', 4)]).toEqual([[{ x: expect.closeTo(21.5, 2), z: expect.closeTo(100, 2), r: expect.closeTo(17.5, 1), left: expect.closeTo(6, 2) }], [], []]);
+  });
+  it('각재는 여섯 면의 것을 함께 본다', () => {
+    expect(faults([500, 60, 45], [{ on: 'y+', at: [100, 22.5], r: 5, depth: 59 }, { on: 'z+', at: [250, 6.5], r: 5, depth: 20 }, { on: 'x-', at: [30, 22.5], r: 5, depth: 40 }])).toEqual(['edge 1.5', 'floor 1']);
+  });
+  it('두 덩이의 사이: 수직인 두 구멍은 가장 가까운 단면에서, 만나면 0보다 크지 않다', () => {
+    const [v, h] = [{ a: 2 as const, c: [0, 0] as [number, number], r: 5, lo: 0, hi: 10 }, (y: number, z: number) => ({ a: 0 as const, c: [y, z] as [number, number], r: 4, lo: -20, hi: 20 })];
+    expect([gapOf(v, h(12, 5)), gapOf(v, h(0, 17)), gapOf(v, h(0, 13)) <= 0]).toEqual([expect.closeTo(3, 2), expect.closeTo(3, 2), true]);
+    // 바닥의 모서리끼리 가장 가까운 두 구멍: 원기둥을 고르게 나눠 자르면 가파른 가장자리를 놓쳐 0.723으로 잰다
+    expect(gapOf({ a: 2, c: [16, 40], r: 4, lo: 0, hi: 25 }, { a: 0, c: [33.4, 26.5], r: 2.5, lo: 0, hi: 15 })).toBeCloseTo(0.599, 3);
+    expect(gapOf(v, { lo: [6, 8, 0], hi: [10, 12, 5] })).toBeCloseTo(5, 6);
+  });
+  it('캠 · 자리파기 · 홈 안의 구멍은 일부러 만나게 한 것이고, 홈에 반만 걸친 구멍은 만난 것이다', () => {
+    const line = (l: [number, number][]) => l.map((a, k) => ({ kind: 'line' as const, a, b: l[(k + 1) % l.length]! }));
+    const rect = (x0: number, y0: number, x1: number, y1: number, layer: string): PlateLoop => ({ layer, segs: line([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) });
+    const ring = (x: number, y: number, r: number, layer: string): PlateLoop => ({ layer, segs: [{ kind: 'circle', c: [x, y], r }] });
+    const row = (more: Partial<PlateRow>): PlateRow => ({ names: ['판'], count: 1, size: [400, 200, 18], mats: [], edges: [], tags: [], nodes: [], holes: 0, depths: [], ...more });
+    const bore = (at: number, depth: number, on: number) => ({ side: 0 as const, edge: 200, at, z: 9, d: 8, depth, on: [3, on] as [number, number] });
+    const pocket = (d: number, depth: number, on: number) => ({ kind: 'pocket' as const, d, depth, on });
+    const shapes = [rect(0, 0, 400, 200, 'OUTLINE'), ring(34, 60, 7.5, 'POCKET'), rect(0, 56, 34, 64, 'SIDE_9'), ring(200, 100, 10, 'POCKET'), ring(200, 100, 4, 'HOLES'), rect(0, 150, 400, 160, 'POCKET'), ring(100, 155, 3, 'POCKET'), ring(300, 149, 4, 'POCKET')];
+    const cam = holesOf(row({ mills: [pocket(15, 13, 1)], bores: [bore(60, 34, 2)] }), 0, shapes, 'mm', { thin: 2, edge: 3 });
+    expect([cam.faults, cam.cams]).toEqual([[], 1]);
+    const got = holesOf(row({ mills: [pocket(20, 5, 3), { kind: 'hole', d: 8, depth: 18, on: 4 }, { kind: 'pocket', len: 400, wide: 10, depth: 8, open: true, on: 5 }, pocket(6, 14, 6), pocket(8, 14, 7)] }), 0, shapes, 'mm', { thin: 2, edge: 3 });
+    expect([got.faults.map((f) => [f.what, f.left, f.a.size, f.b?.size]), got.cams]).toEqual([[['wall', 0, 8, 10]], 2]);
+  });
+  it('두께: 같은 재질에서 1 mm 안으로 다른 것만, 쓰는 두께를 적으면 거기 없는 것 모두', () => {
+    const row = (t: number, count: number, mats = ['자작']): PlateRow => ({ names: ['판'], count, size: [400, 200, t], mats, edges: [], tags: [], nodes: [], holes: 0, depths: [] });
+    const rows = [row(18, 6), row(17.5, 1), row(15, 2), row(18.4, 1, ['호두']), row(6, 1)];
+    expect([oddThick(rows, []), oddThick(rows, [6, 15, 18]).map((x) => [x.row, x.like])]).toEqual([[{ row: 1, like: 18, count: 6 }], [[1, 18], [3, 18]]]);
+  });
+  it('짝이 없는 구멍: 경첩의 컵처럼 굵은 것은 세지 않는다', () => {
+    const pair = (what: 'only' | 'off' | 'fit', d: number) => ({ what, a: { d, depth: 12 }, p: [0, 0, 0] as [number, number, number] });
+    const join = { kind: 'edge', a: [0, 0], b: [1, 0], size: [400, 18], axes: ['X', 'Y'], at: [] } as const;
+    const joins = [{ ...join, pairs: [pair('only', 8), pair('only', 35), pair('fit', 8)] }, { ...join, pairs: [pair('fit', 8)] }] as unknown as PlateList['joins'];
+    expect(unmatched({ joins, lone: [{ a: [0, 0], holes: [] }] })).toEqual([{ join: 0, what: 'only', pairs: [0] }, { lone: 0 }]);
+  });
+});

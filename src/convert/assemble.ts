@@ -8,6 +8,7 @@
  * - 하나씩도 함께도 뺄 수 없는 것은 처음에 한꺼번에 둔다(steps[0]이 둘 이상). 파일의 형상으로는 차례를 정할 수 없다는 뜻이다
  * - 사람이 고친 차례에서도 단계마다 길을 다시 본다(lookAt). 막혔으면 무엇이 막는지 준다
  * - 철물은 길을 막는 것으로 세지 않지만, 먼저 단 철물이 걸리지 않는 쪽이 있으면 그쪽을 고르고 없으면 무엇이 걸리는지 준다. 철물이 닿는 부품이 모두 놓이는 단계가 그 철물의 단계다
+ * - 604차: 가구의 앞(front)을 알면, 앞에서 덮어 닿지 않은 것(서랍)을 가로막은 판은 문이라 그것보다 나중에 붙이고, 닿지 않은 것은 앞뒤가 모두 비었으면 앞에서 넣는다. 전에는 뒤판이 없고 문이 딱 닿은 장에서 문을 먼저 붙이고 서랍을 뒤에서 넣으라고 했다
  * - 셈의 양: 짝마다의 셈은 unmake.ts와 같다. 차례는 부품의 수 × 부품의 수 × 이웃의 수 × 볼 쪽(6~24)
  */
 import type { V3 } from './remesh';
@@ -38,6 +39,8 @@ export interface Look {
 
 /** 가까운 것으로 볼 틈(mm): 문과 몸통의 사이. 옆에 두고 스쳐 나온 것으로 볼 틈: 레일이 드는 서랍의 옆 */
 const [NEAR, ASIDE] = [3, 30];
+/** 604차: 서랍을 덮은 문의 점수. 닿지 않은 것(1.5)보다 높다 */
+const LID = 1.6;
 /** 이웃 하나: 이쪽이 k쪽(축 × 2, −쪽이면 + 1)으로 갈 때 걸리나, 떨어지는 넓이, 맞닿은 넓이 */
 interface Next {
   j: number;
@@ -61,7 +64,11 @@ export interface Ties {
   thin: number[];
   /** 철물마다 닿는 부품들 */
   holds: number[][];
+  /** 604차: 가구의 앞(길이 1). 모르면 없다 */
+  front?: V3;
 }
+/** 604차: k쪽이 앞(1)인가 뒤(−1)인가 */
+const foreOf = ({ front, dirs }: Pick<Ties, 'front' | 'dirs'>, k: number): number => (front ? Math.round(dirs[k]!.reduce((s, v, c) => s + v * front[c]!, 0)) : 0);
 
 export const leavesOf = (l: readonly Item[]): number[] => l.flatMap((x) => (typeof x === 'number' ? [x] : leavesOf(x.steps.flat())));
 
@@ -198,6 +205,8 @@ function bestOf(t: Ties, own: readonly number[], s: Sum, there: (j: number) => b
     by.push(-Math.round(far), up > 0.9 ? 1 : 0);
     if (!best || more(by) > 0) best = { k, far, by };
   }
+  // 604차: 닿지 않은 것이 뒤로도 앞으로도 나오면 앞이다(서랍)
+  if (best && !s.all && foreOf(t, best.k) < 0 && !s.bars[best.k ^ 1] && !s.hard[best.k ^ 1]) return { k: best.k ^ 1, far: farOf(t, own, best.k ^ 1, there) };
   return best;
 }
 
@@ -322,10 +331,14 @@ export function* assemble(t: Ties, paths: readonly (readonly number[])[], kind: 
         const clean = s.all ? s.area[way.k]! / s.all : 1.5;
         const hung = own.some((i) => t.next[i]!.some((y) => y.j >= t.parts && y.touch && t.holds[y.j - t.parts]!.some((v) => !mine.has(v))));
         const thin = typeof x === 'number' ? t.thin[x]! : Infinity;
+        /** 떼면 이쪽으로 길이 열릴 것들 */
+        const behind = new Set(own.flatMap((i) => t.next[i]!.flatMap(({ j, bar }) => { const v = at.get(j); return v !== undefined && v !== u && bar[way.k ^ 1] ? [v] : []; })));
+        // 604차: 닿지 않은 서랍을 앞에서 덮은 판(문)은 그 서랍보다 먼저 뗀다
+        const lid = clean > 0.95 && foreOf(t, way.k) > 0 && [...behind].some((v) => !near[v]!.length);
         got.push({
           u, k: way.k, thin, few: near[u]!.length, size: own.reduce((m, i) => m + t.area[i]!, 0),
-          by: (cuts[u] ? -10 : 0) + (s.hard[way.k] ? -5 : 0) + clean + (clean <= 0.95 ? 0.4 * Math.max(0, 1 - thin / thick) : hung && clean < 1.5 ? 0.5 : 0),
-          bars: new Set(own.flatMap((i) => t.next[i]!.flatMap(({ j, bar }) => { const v = at.get(j); return v !== undefined && v !== u && bar[way.k ^ 1] ? [v] : []; }))).size,
+          by: (cuts[u] ? -10 : 0) + (s.hard[way.k] ? -5 : 0) + (lid ? LID : clean) + (clean <= 0.95 ? 0.4 * Math.max(0, 1 - thin / thick) : hung && clean < 1.5 && !lid ? 0.5 : 0),
+          bars: behind.size,
         });
       }
       if (got.length) {

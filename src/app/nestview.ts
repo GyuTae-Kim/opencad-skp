@@ -25,7 +25,7 @@
  * - 593차: 부품마다 고른 90° 돌리기는 이 파일의 것으로 기억한다(keep.ts). 568차에 기억하지 않은 까닭은 다른 파일의 같은 이름 부품을 돌리게 되어서였다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
-import { freshOf, nestLots, nestSteps, OFFCUT, offcutsOf, ordered, overOf, sizeOf, usable, type NestBoard, type NestLot, type NestPiece, type NestPlace, type NestPlan, type NestScrap, type NestSetup, type NestSheet } from '../convert/nest';
+import { freshOf, misfit, nestLots, nestSteps, OFFCUT, offcutsOf, ordered, overOf, sizeOf, usable, type NestBoard, type NestLeft, type NestLot, type NestPiece, type NestPlace, type NestPlan, type NestScrap, type NestSetup, type NestSheet } from '../convert/nest';
 import { moved, nestDxfSteps } from '../convert/nestdxf';
 import { MESH_MIME } from '../convert/rules';
 import { safeStorage } from './backdrop';
@@ -495,6 +495,18 @@ export class NestView {
     const spares = this.spares.stock();
     if ('wrong' in spares) return { field: 'count', lot: this.lots.findIndex(({ key }) => key === spares.lot), spare: spares.wrong, why: '1부터 남은 장수까지의 정수를 넣으세요.' };
     return { setup, own, scraps, spares, turns: new Map(this.keys.flatMap((k, i): [number, boolean][] => (this.turns.has(k) ? [[i, this.turns.get(k) === '1']] : []))) };
+  }
+
+  /** 604차: 지금 적힌 원판에 들지 않는 줄들과 그 원판의 쓸 수 있는 자리(만들기 전 점검). 칸의 값이 잘못됐으면 그 까닭 */
+  unfit(): { row: number; why: NestLeft['why']; size: readonly number[]; room: readonly number[] }[] | { why: string } {
+    const v = this.read();
+    if ('why' in v) return v;
+    const rows = this.edges.rows(this.list!.rows);
+    return this.lots.flatMap(({ key, rows: of }) => {
+      const b = { ...v.setup, ...v.own.get(key) };
+      const room = usable(b, b);
+      return of.flatMap((row) => { const { size } = rows[row]!; const why = misfit(size, room, v.turns.get(row) ?? b.turn); return why ? [{ row, why, size, room }] : []; });
+    });
   }
 
   /** 601차: 작업장 화면이 칸을 거치지 않고 지금 값으로 앉힌다. 칸의 값이 잘못됐거나 앉히지 못했으면 false */

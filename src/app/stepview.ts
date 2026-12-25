@@ -201,9 +201,10 @@ export class StepView {
     const row = own.map((i) => aparts[i]!.row);
     const kind = (i: number): number => row[i]!;
     const ties = yield* tiesOf(tris.map((t, i) => ({ tris: t, path: i < own.length ? aparts[own[i]!]!.path : [] })), own.length);
-    const auto = yield* assemble(ties, own.map((i) => aparts[i]!.path), kind);
     const side = yield* furn.facing(unit ?? { no: 0, name: [], own: all });
     const at = standOf(turnOf(all.map((i) => ({ row: aparts[i]!.row, tris: pieceOf(d, aparts[i]!, base).tris }))), side);
+    ties.front = at.front;
+    const auto = yield* assemble(ties, own.map((i) => aparts[i]!.path), kind);
     const index = new Map(own.map((i, k) => [`${aparts[i]!.row} ${aparts[i]!.nth}`, k]));
     const joins = (list.joins ?? []).flatMap((join): Plan['joins'] => {
       const [a, b] = [join.a, join.b].map(([r, nth]) => index.get(`${r} ${nth}`));

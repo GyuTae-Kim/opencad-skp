@@ -5,54 +5,18 @@
 import { describe, expect, it } from 'vitest';
 import { assemble, type Group, hardAt, type Item, leavesOf, lookAt, reachable, tiesOf } from '../src/convert/assemble';
 import { part as at, unmake } from '../src/convert/unmake';
+import { type B, type Block as Part, cut, mesh, part, run } from './boxes';
 
-type B = readonly [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number];
-interface Part { name: string; boxes: B[]; path?: number[]; kind?: number }
-/** 네모에서 네모들을 파낸 나머지 */
-const cut = (from: B, ...holes: B[]): B[] => holes.reduce<B[]>((l, h) => l.flatMap((b) => {
-  const lo = [0, 1, 2].map((c) => Math.max(b[c]!, h[c]!));
-  const hi = [0, 1, 2].map((c) => Math.min(b[c + 3]!, h[c + 3]!));
-  if (lo.some((v, c) => v >= hi[c]!)) return [b];
-  const out: B[] = [];
-  const r = [...b];
-  for (let c = 0; c < 3; c++) {
-    if (r[c]! < lo[c]!) out.push(r.with(c + 3, lo[c]!) as unknown as B);
-    r[c] = lo[c]!;
-    if (r[c + 3]! > hi[c]!) out.push(r.with(c, hi[c]!) as unknown as B);
-    r[c + 3] = hi[c]!;
-  }
-  return out;
-}), [from]);
-const part = (name: string, box: B, ...holes: B[]): Part => ({ name, boxes: cut(box, ...holes) });
-/** 겉면의 삼각형 */
-function mesh({ boxes }: Part): Float64Array {
-  const cuts = [0, 1, 2].map((c) => [...new Set(boxes.flatMap((b) => [b[c]!, b[c + 3]!]))].sort((a, b) => a - b));
-  const full = (at: readonly number[]): boolean => at.every((v, c) => v >= 0 && v + 1 < cuts[c]!.length) && boxes.some((b) => at.every((v, c) => cuts[c]![v]! >= b[c]! && cuts[c]![v + 1]! <= b[c + 3]!));
-  const out: number[] = [];
-  for (let i = 0; i + 1 < cuts[0]!.length; i++) for (let j = 0; j + 1 < cuts[1]!.length; j++) for (let k = 0; k + 1 < cuts[2]!.length; k++) {
-    const at = [i, j, k];
-    if (!full(at)) continue;
-    for (let a = 0; a < 3; a++) for (const s of [0, 1]) {
-      if (full(at.with(a, at[a]! + (s ? 1 : -1)))) continue;
-      const [b, c] = [(a + 1) % 3, (a + 2) % 3];
-      const p = (u: number, v: number): number[] => { const q = [0, 0, 0]; q[a] = cuts[a]![at[a]! + s]!; q[b] = cuts[b]![at[b]! + u]!; q[c] = cuts[c]![at[c]! + v]!; return q; };
-      const q = [p(0, 0), p(1, 0), p(1, 1), p(0, 1)];
-      if (!s) q.reverse();
-      out.push(...q[0]!, ...q[1]!, ...q[2]!, ...q[0]!, ...q[2]!, ...q[3]!);
-    }
-  }
-  return Float64Array.from(out);
-}
-const run = <T,>(g: Generator<void, T>): T => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
 /** w쪽에서 와서 제자리에 놓일 때 지나는 데가 겹치나 */
 const hits = (p: Part, q: Part, w: readonly number[]): boolean => p.boxes.some((a) => q.boxes.some((b) => [0, 1, 2].every((c) => {
   const [lo, hi] = [a[c]! + Math.min(0, 1e5 * Math.round(w[c]!)), a[c + 3]! + Math.max(0, 1e5 * Math.round(w[c]!))];
   return Math.min(hi, b[c + 3]!) - Math.max(lo, b[c]!) > 0.35;
 })));
 /** 차례의 글과, 어긋난 것들 */
-function plan(parts: readonly Part[], iron: readonly Part[] = []) {
+function plan(parts: readonly Part[], iron: readonly Part[] = [], front?: [number, number, number]) {
   const all = [...parts, ...iron];
   const ties = run(tiesOf(all.map((p) => ({ tris: mesh(p), path: p.path ?? [] })), parts.length));
+  if (front) ties.front = front;
   const kinds = [...new Set(parts.map((p) => p.name))];
   const top = run(assemble(ties, parts.map((p) => p.path ?? []), (i) => kinds.indexOf(parts[i]!.name)));
   const say = (x: Item): string => (typeof x === 'number' ? parts[x]!.name : `[${text(x)}]`);
@@ -153,6 +117,17 @@ describe('603차: 붙이는 차례', () => {
     const { ties, wrong } = plan(parts);
     const from = away.map((_, k) => lookAt(ties, [5 + k], [0, 1, 2, 3, 4]).ways[0]!.dir.map((v) => Math.round(v) + 0));
     expect([wrong, from]).toEqual([[], [[0, -1, 0], [0, 0, -1], [1, 0, 0], [0, 0, 1]]]);
+  });
+  it('604차: 뒤판이 없고 문이 딱 닿은 장에서도 서랍은 문보다 먼저, 앞에서 들어간다', () => {
+    const body = carcass().filter((p) => p.name !== '뒤판').map((p): Part => ({ ...p, boxes: p.boxes.map((b) => b.with(4, Math.max(b[4], D)) as unknown as B) }));
+    const door = (y: number, x = 1, to = W - 1): Part => part('문', [x, y - 18, 1, to, y, H - 1]);
+    const inset = part('문', [S + 2, 0, S + 2, W - S - 2, 18, H - S - 2]);
+    for (const doors of [[door(0)], [door(-2)], [door(0, 1, 299), door(0, 301)], [inset], []]) {
+      const got = plan([...drawer([1]), ...doors, ...body], [], [0, -1, 0]);
+      const at = got.top.steps.findIndex((l) => l.some((x) => typeof x !== 'number'));
+      const way = lookAt(got.ties, got.top.steps[at]!, leavesOf(got.top.steps.slice(0, at).flat())).ways[0]!.dir.map((v) => Math.round(v) + 0);
+      expect([got.wrong, at, way]).toEqual([[], got.top.steps.length - (doors.length ? 2 : 1), [0, -1, 0]]);
+    }
   });
   it('철물은 닿는 부품이 모두 놓이는 단계의 것이고, 그 뒤로 넣을 길이 없는 것을 안다', () => {
     const rod: B = [S - 8, 188, 588, W - S + 8, 212, 612];

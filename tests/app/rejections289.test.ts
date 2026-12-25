@@ -123,6 +123,10 @@ const VOID_SITES: Record<string, How> = {
   // 603차: 조립 설명서의 조각 받기(〃), 차례대로 붙이기(try·catch — 까닭은 상태 줄), 고친 차례 적기(ready는 거절하지 않는다), 인쇄(try·catch — 까닭은 묶음의 까닭 줄)
   'platesview.ts this.toggleSteps': { n: 2, inner: [['src/app/platesview.ts', 'getSteps', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'shopview.ts this.openSteps': { n: 2, inner: [['src/app/shopview.ts', 'openSteps', /await view\?\.planOf\([\s\S]*\} catch \(e\) \{/]] },
+  // 604차: 만들기 전 점검의 조각 받기(〃), 점검(try·catch — 까닭은 묶음의 까닭 줄), 인쇄(〃)
+  'platesview.ts this.toggleChecks': { n: 3, inner: [['src/app/platesview.ts', 'toggleChecks', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'checkview.ts this.run': { n: 5, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed, this\.report\] = /]] },
+  'checkview.ts this.print': { n: 1, inner: [['src/app/checkview.ts', 'print', /await this\.page\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'stepview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'stepview.ts this.print': { n: 2, inner: [['src/app/stepview.ts', 'print', /await this\.page\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'shopview.ts this.open': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },

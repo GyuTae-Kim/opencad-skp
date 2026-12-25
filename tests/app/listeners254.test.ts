@@ -547,6 +547,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/sheetsview.ts': { slices: [], rest: { row: 'C11', parts: { C: 6 } } },
   // 601차 작업장: 큰 단추 하나(도우미) · 번호 칸 input · 폼 submit · 상자 keydown · 배치도 click(상자와 함께 떼어짐), 탭의 단추 하나(도우미) · 남은 것만 change · 단계 change(〃), 창의 visibilitychange(A22)
   'app/shopview.ts': { slices: [], rest: { row: 'A22·C11', parts: { A: 1, C: 8 } } },
+  // 604차 만들기 전 점검: 띠의 단추(도우미) · 찾은 줄 · 묶음의 단추(도우미) click, 경첩 쪽 · 값 · 볼 것 · 종이 change(〃. 띠는 끝내면 칸째 뗀다)
+  'app/checkview.ts': { slices: [], rest: { row: 'C11', parts: { C: 7 } } },
   // 603차 조립 설명서: 단계의 단추(도우미) click · 가구와 종이 change · 묶음의 단추(도우미) click(탭이나 단계를 다시 그리면 칸째 바뀜)
   'app/stepview.ts': { slices: [], rest: { row: 'C11', parts: { C: 4 } } },
   // 586차 가공 합계: CSV click(탭을 다시 그리면 칸째 바뀜). 587차: 줄마다 click(강조 — 새로 만든 단추에 한 번)
@@ -714,9 +716,10 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 591차 작업 묶음: 셈 밖 +5(C11)
     // 592차 가구 나누기와 가구 고르기: 셈 밖 +8(C11)
     // 603차 조립 설명서: 셈 밖 +4(C11)
+    // 604차 만들기 전 점검: 셈 밖 +7(C11)
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
     // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([19, 4, 84, 230, 337]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([19, 4, 84, 237, 344]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

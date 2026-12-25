@@ -3161,6 +3161,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin: 0 auto;
 }
 
+.print-checks .print-table + h2 {
+  margin-top: 10px;
+}
+
 .step-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4812,6 +4816,61 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .nest-input[aria-invalid] {
   border-color: var(--danger);
+}
+
+/* 604차 만들기 전 점검 */
+.check-keys {
+  margin: 6px 0;
+}
+
+.check-keys .count:empty {
+  display: none;
+}
+
+.check-doors,
+.check-seen {
+  margin: 6px 2px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.check-doors > summary,
+.check-seen > summary {
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.check-seen ul {
+  margin: 4px 0;
+  padding-left: 16px;
+}
+
+.check-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 3D 위의 띠: 지금 보는 것의 글과 단추 */
+.check-float {
+  flex-direction: column;
+  width: min(460px, calc(100% - 20px));
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow);
+}
+
+.check-float .check-now {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.check-float .file-acts {
+  margin: 0;
 }
 
 /* 590차 치수 도면: 종이처럼 흰 바탕에 인쇄할 그림 */

@@ -8,6 +8,7 @@
  * - 묶음(SketchUp의 그룹)은 먼저 통째로 떼고 그 안을 그다음 단계에 뗀다. 한 묶음 안에서도 서로 닿지 않는 무리(서랍과 몸통)는 따로 묶은 것으로 본다
  * - 거리: 나중에 뗀 것들이 지나는 자리를 모두 감싼 네모보다 바깥에 놓는다. 그래서 어느 진행에서도 두 부품이 새로 겹치지 않는다
  * - 처음부터 서로 파고든 것(구멍 없이 박은 나사)은 가장 짧게 빠지는 쪽으로 뺀다. 서로 물려 곧게 뺄 수 없는 것은 함께 두고 stuck에 적는다
+ * - 604차: 만들기 전 점검(clash.ts)이 칸과 구간을 재는 셈(cellsOf · runsAt)을 함께 쓴다
  * - 603차: 두 부품이 서로 비키는 데 드는 거리와 맞닿은 넓이를 재는 셈(framesOf · seenIn · lookAlong)은 조립 설명서의 차례(assemble.ts)가 함께 쓴다
  * - 셈의 양: 한 층에서 짝의 수 × 축 × 칸(축마다 48까지) × 그 자리의 삼각형. 짝은 상자가 겹쳐 보이는 것만이다. 오래 걸릴 수 있어 generator로 나눠 돈다
  */
@@ -34,7 +35,7 @@ export const TOUCH = 1.5;
 /** 한 축을 나누는 칸의 수: 꼭짓점의 자리가 이보다 많으면 고르게 나눈다 */
 const CELLS = 24;
 
-type Frame = readonly [V3, V3, V3];
+export type Frame = readonly [V3, V3, V3];
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: V3): V3 => {
@@ -123,11 +124,13 @@ export interface Look {
   bite: boolean;
 }
 /** 겹쳐 보이는 자리의 칸들의 가운데(에서 조금 비킨 자리)와 너비. fine: 둥글거나 기운 것이 있으면 더 잘게 */
-function cellsOf(lo: number, hi: number, cuts: readonly (readonly number[])[], fine: boolean, at = 0.4871): [at: number, wide: number][] {
+export function cellsOf(lo: number, hi: number, cuts: readonly (readonly number[])[], fine: boolean, at = 0.4871): [at: number, wide: number][] {
   let l = [lo, ...cuts.flatMap((c) => c.filter((v) => v > lo && v < hi)), hi].sort((x, y) => x - y);
-  if (l.length > CELLS + 1) l = Array.from({ length: CELLS + 1 }, (_, k) => lo + ((hi - lo) * k) / CELLS);
+  // 604차: 겹쳐 보이는 데가 1~4 mm로 좁으면 칸이 EPS보다 좁아져 모두 버려졌다(둥근 자리를 판 문짝끼리 파고든 것을 못 봄)
+  const most = Math.max(1, Math.min(CELLS, Math.floor((hi - lo) / EPS)));
+  if (l.length > CELLS + 1) l = Array.from({ length: most + 1 }, (_, k) => lo + ((hi - lo) * k) / most);
   else if (fine) {
-    const step = (hi - lo) / (CELLS / 2);
+    const step = Math.max(EPS, (hi - lo) / (CELLS / 2));
     l = l.flatMap((v, k) => {
       const n = k + 1 < l.length ? Math.max(1, Math.ceil((l[k + 1]! - v) / step - 1e-9)) : 1;
       return Array.from({ length: n }, (_, j) => v + ((l[k + 1] ?? v) - v) * (j / n));
@@ -139,7 +142,7 @@ function cellsOf(lo: number, hi: number, cuts: readonly (readonly number[])[], f
   return out;
 }
 /** 줄 하나가 부품의 살을 지나는 구간들. 닫히지 않은 것은 처음부터 끝까지 */
-function runsAt(q: Float64Array, l: readonly number[], a: number, b: number, c: number, x: number, y: number): number[] {
+export function runsAt(q: Float64Array, l: readonly number[], a: number, b: number, c: number, x: number, y: number): number[] {
   const out: number[] = [];
   for (const k of l) {
     const [x0, y0, x1, y1, x2, y2] = [q[k + b]!, q[k + c]!, q[k + 3 + b]!, q[k + 3 + c]!, q[k + 6 + b]!, q[k + 6 + c]!];
