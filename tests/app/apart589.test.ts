@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 589차: 조립 그림(src/app/apartview.ts · apartmesh.ts · apartmarks.ts) — 실제 앱(실제 코어 뷰어 + 가짜 WebGL2)과 실제 해석 워커 모듈.
+ * 590차: 같은 부품의 몇째까지 붙인 번호와, 가구 전체의 치수 도면(src/app/sizeview.ts)도 같은 앱에서 본다.
  * 번호가 가리키는 부품이 목록의 그 부품인지, 번호끼리 겹치지 않는지, 떨어뜨린 부품이 서로 겹치지 않는지, 끄면 처음과 같은지. 답은 지은 모형의 자리와 이름에서 바로 낸다. 떨어뜨리는 셈은 tests/convert/unmake589.test.ts
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ import { SkpViewerApp } from '../../src/app/app';
 import type { SkpDoc } from '../../src/app/doc';
 import { installLocalization } from '../../src/app/i18n';
 import { nodeDefinition, nodePath, nodeRanges } from '../../src/app/tree';
+import type { PlateList } from '../../src/app/protocol';
 import { join, MIRROR, spin, T } from '../plateents';
 import { drilled } from '../mateents';
 import { vffOf, type Model, type V } from '../twowriters';
@@ -109,7 +111,7 @@ beforeAll(async () => {
     else Reflect.deleteProperty(globalThis, 'self');
   }
   await (await import('../../src/app/panel')).loadPanelTabs();
-  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/apartview')]) await m;
+  for (const m of [import('../../src/app/measure'), import('../../src/app/dimmarks'), import('../../src/app/release'), import('../../src/app/attrview'), import('../../src/app/apartview'), import('../../src/app/sizeview')]) await m;
   vi.stubGlobal('Worker', FakeWorker);
   vi.stubGlobal('ResizeObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: media.includes('prefers-reduced-motion'), media, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
@@ -190,6 +192,18 @@ const look = (): unknown[] => {
   const v = a.viewer;
   const s = v.scene!;
   return [s.meshes.map((m) => m.id), [...s.meshes, ...s.lines, ...(s.points ?? [])].map((m) => [m.id, v.isVisible(m.id), v.hiddenRanges(m.id), v.itemLook(m.id)]), v.getCamera(), v.annotations.length];
+};
+/** 치수 도면을 펴고 다 그릴 때까지 */
+const openSizes = async (): Promise<void> => {
+  $('.plate-sizes')!.click();
+  await until(() => !!$('.size-show svg'), '치수 도면을 그리는 중');
+};
+/** 인쇄 단추를 누른 때의 종이 */
+const sizePage = (): HTMLElement => {
+  $('.size-print')!.click();
+  const page = $('.print-size')!.cloneNode(true) as HTMLElement;
+  window.dispatchEvent(new Event('afterprint'));
+  return page;
 };
 beforeEach(async () => {
   a.toggleMeasure(false);
@@ -300,7 +314,7 @@ describe('589차 조립 그림', () => {
     const was = location.pathname + location.search;
     let dispose: (() => void) | undefined;
     const sheets: HTMLElement[] = [];
-    const print = vi.spyOn(window, 'print').mockImplementation(() => void sheets.push($('.print-apart')!.cloneNode(true) as HTMLElement));
+    const print = vi.spyOn(window, 'print').mockImplementation(() => void ($('.print-apart') && sheets.push($('.print-apart')!.cloneNode(true) as HTMLElement)));
     const shot = vi.spyOn(a.viewer, 'toBlob').mockResolvedValue(new Blob(['x']));
     try {
       const go = async (): Promise<HTMLElement> => {
@@ -328,15 +342,102 @@ describe('589차 조립 그림', () => {
         const text = bare((await go()).textContent!);
         await until(() => !/[가-힣]/.test(bare($('.apart')!.textContent!)), `${lang} 화면에 남은 한국어: ${bare($('.apart')!.textContent!)}`);
         if (/[가-힣]/.test(text)) korean.push(`${lang}: ${text}`);
+        // 590차: 치수 도면의 종이와 탭
+        if (!$('.sizes')) await openSizes();
+        else await until(() => !/[가-힣]/.test(bare($('.sizes')!.textContent!)), `${lang} 치수 도면에 남은 한국어: ${bare($('.sizes')!.textContent!)}`);
+        const page = sizePage();
+        if (/[가-힣]/.test(bare(page.textContent!))) korean.push(`${lang} 치수 도면: ${page.textContent}`);
         dispose();
       }
       expect(korean).toEqual([]);
     } finally {
+      if ($('.sizes')) $('.plate-sizes')!.click();
       dispose?.();
       history.replaceState(null, '', was);
       await installLocalization(document.body).then((f) => f());
       print.mockRestore();
       shot.mockRestore();
     }
+  });
+});
+
+describe('590차 조립 그림의 몇째와 치수 도면', () => {
+  it('몇째까지 고르면 같은 부품마다 목록의 차례(이름표의 몇째)가 붙고, 하나뿐인 것은 그대로다', async () => {
+    await press();
+    await settled();
+    const box = $('[data-apart="each"]') as HTMLInputElement;
+    expect([box.checked, marks().some((m) => m.no.includes('-'))]).toEqual([false, false]);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await until(() => marks().some((m) => m.no.includes('-')), '번호를 다시 놓는 중');
+    const { rows } = (a.doc!.plates as unknown as { list: PlateList }).list;
+    const t = a.doc!.tree!;
+    const wrong = marks().flatMap(({ no, x, y, lead, g }) => {
+      const [row, nth] = no.split('-').map((v) => Number(v) - 1) as [number, number | undefined];
+      const { count, nodes } = rows[row]!;
+      if (count === 1 || nth === undefined) return count === 1 && nth === undefined ? [] : [`${no}: 모두 ${count}개`];
+      const dot = g.querySelector('circle');
+      const [u, v] = lead ? [x + Number(dot!.getAttribute('cx')), y + Number(dot!.getAttribute('cy'))] : [x, y];
+      const p = a.viewer.pickCandidates(u, v).find((q) => q.kind === 'mesh')!;
+      // 그 자리의 삼각형이 줄의 nth번째 노드의 것인가
+      return [...nodeRanges(t, a.doc!.scene, nodes[nth]!)].some(([item, r]) => a.doc!.scene.meshes[item]?.id === p.id && r.some((q) => p.index >= q.start && p.index < q.start + q.count)) ? [] : [no];
+    });
+    expect([wrong, new Set(marks().map((m) => m.no)).size]).toEqual([[], marks().length]);
+    ($('[data-apart="each"]') as HTMLInputElement).click();
+  });
+  it('치수 도면: 돌려 놓인 가구를 바로 놓고 재고, 숨기면 다시 그리고, 떨어뜨린 동안에도 제자리로 그린다', async () => {
+    await openSizes();
+    const said = (): string => $('.size-said')!.textContent!;
+    const becomes = (x: string): Promise<void> => until(() => said().includes(x), `${x} 인데 ${said()}`);
+    await becomes('폭 800 × 깊이 550 × 높이 920 mm');
+    const texts = (): string[] => all('.size-show text').map((x) => x.textContent!);
+    // 전체와 옆판 사이(손잡이도 각재로 세어 깊이는 하나다)
+    expect(['800', '550', '920', '764'].filter((x) => !texts().includes(x))).toEqual([]);
+    await press();
+    await settled();
+    await slide(50);
+    expect([a.doc!.plates!.raised, said().includes('깊이 550')]).toEqual([true, true]);
+    const t = a.doc!.tree!;
+    const pull = [...Array(t.count).keys()].find((k) => nodeDefinition(t, k) === '손잡이')!;
+    a.setNodeVisible(pull, false);
+    await becomes('폭 800 × 깊이 520 × 높이 920 mm');
+    a.setTagVisible('문', false);
+    await becomes('폭 800 × 깊이 500 × 높이 920 mm');
+    a.setTagVisible('문', true);
+    a.setNodeVisible(pull, true);
+    await becomes('깊이 550');
+    await press();
+    // 오른쪽을 앞으로 보면 폭과 깊이가 바뀐다
+    const front = $('[data-size="front"]') as HTMLSelectElement;
+    front.value = '1';
+    front.dispatchEvent(new Event('change'));
+    await becomes('폭 550 × 깊이 800 × 높이 920 mm');
+    const align = $('[data-size="align"]') as HTMLInputElement;
+    expect(align.closest<HTMLElement>('label')!.hidden).toBe(false);
+    align.click();
+    await until(() => !said().includes('폭 550') && !!$('.size-show svg'), '다시 그리는 중');
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const save = vi.spyOn(URL, 'createObjectURL');
+    const link = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    try {
+      expect(sizePage().textContent).toMatch(/이 방향에서 비스듬히 놓여 줄어 보이는 부품 \d+개/);
+      align.click();
+      front.value = '0';
+      front.dispatchEvent(new Event('change'));
+      await becomes('폭 800');
+      const page = sizePage();
+      expect([page.querySelectorAll('svg path').length, page.textContent!.includes('모형에 33° 돌려 놓인 것을 바로 놓고 그렸습니다.'), /판 두께: 18 mm\(1/.test(page.textContent!)]).toEqual([3, true, true]);
+      $('.size-dxf')!.click();
+      await until(() => save.mock.calls.length > 0, 'DXF를 적는 중');
+      const dxf = new TextDecoder().decode(await (save.mock.calls[0]![0] as Blob).arrayBuffer());
+      expect(['VISIBLE', 'HIDDEN', 'DIM', 'TEXT'].filter((x) => !dxf.includes(`\r\n  8\r\n${x}\r\n`))).toEqual([]);
+      await until(() => said().includes('장-views.dxf'), '저장한 이름');
+    } finally {
+      print.mockRestore();
+      save.mockRestore();
+      link.mockRestore();
+      $('.plate-sizes')!.click();
+    }
+    expect($('.sizes')).toBe(null);
   });
 });

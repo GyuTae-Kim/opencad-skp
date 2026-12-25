@@ -1,0 +1,109 @@
+/** 590차: 치수 도면의 치수와 배치(src/app/sizelay.ts · sizeview.ts의 순수한 몫). 답은 지은 가구의 크기에서 바로 낸다 */
+import { describe, expect, it } from 'vitest';
+import { type Plan, planOf, sheetOf } from '../../src/app/sizelay';
+import { sizeDxf, sizeText } from '../../src/app/sizeview';
+import { outlineDxf } from '../../src/convert/dxf';
+import { boxEdges, boxTris, post, run, type Box } from '../sizeents';
+
+const S = 18;
+type Part = [size: number[] | null, b: Box, bar?: true];
+const part = (b: Box): Part => [[b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((x, y) => y - x), b];
+/** 1000 × 400 × 900: 옆판 둘, 밑과 위, 칸막이(400에서), 왼쪽에 선반 하나(핀에 얹어 1 mm씩 뜸), 뒤판, 문, 둥근 손잡이 */
+const CASE: Part[] = ([[0, 0, 0, S, 400, 900], [982, 0, 0, 1000, 400, 900], [S, 0, 0, 982, 400, S], [S, 0, 882, 982, 400, 900], [400, 0, S, 418, 394, 882], [19, 20, 300, 399, 394, 318], [S, 394, S, 982, 400, 882], [1, -20, 1, 999, -2, 899]] as Box[]).map(part);
+const spin = (deg: number, l: ArrayLike<number>): Float64Array => {
+  const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+  return Float64Array.from(l, (v, k) => (k % 3 === 0 ? c * v - s * l[k + 1]! : k % 3 === 1 ? s * l[k - 1]! + c * v : v));
+};
+const plan = (parts: readonly Part[], o: { deg?: number; side?: number; align?: boolean; more?: { tris: Float64Array; edges: number[] }[] } = {}): Plan => {
+  const { deg = 0, side = 0, align = true, more = [] } = o;
+  return run(planOf({
+    bodies: [...parts.map(([, b], row) => ({ row, tris: spin(deg, boxTris(b, row)) })), ...more.map((m) => ({ row: -1, tris: spin(deg, m.tris) }))],
+    edges: spin(deg, [...parts.flatMap(([, b]) => boxEdges(b)), ...more.flatMap((m) => m.edges)]),
+    silent: new Float64Array(0),
+    rows: parts.map(([size, , bar]) => ({ size: size!, ...(bar ? { bar } : {}) })),
+    side, align,
+  }));
+};
+const n = (v: number): string => sizeText(v, 1);
+const spans = (l: Plan['widths']): string[] => l.map((g) => `${g.about ? '≈ ' : ''}${n(g.a)}~${n(g.b)}`).sort();
+
+describe('590차 치수 도면의 치수', () => {
+  it('전체 크기와 칸의 안쪽을 판의 면에서 잰다. 돌려 놓아도, 문이 가려도 같다', () => {
+    const pull = post([500, -40, 400], 6, 120);
+    const all = [0, 33, 90, -128.4].map((deg) => plan(CASE, { deg, more: [pull], side: Math.round(deg / 90) }));
+    expect(all.map((p) => p.size.map(n))).toEqual(all.map(() => ['1000', '446', '900']));
+    expect(all.map((p) => +p.tilt.toFixed(3))).toEqual([0, 33, 0, -38.4]);
+    // 손잡이를 뺀 깊이는 그 축에만 따로
+    expect(all.map((p) => p.own.map((x) => x && n(x[1] - x[0])))).toEqual(all.map(() => [null, '420', null]));
+    expect(all.map((p) => [spans(p.widths), spans(p.heights)])).toEqual(all.map(() => [['18~400', '418~982'], ['18~300', '18~882', '318~882']]));
+    expect(all.map((p) => p.askew)).toEqual([0, 0, 0, 0]);
+  });
+  it('바로 놓지 않으면 비스듬히 보이는 부품을 센다', () => {
+    const p = plan(CASE, { deg: 33, align: false });
+    expect([p.askew, p.widths.length, Math.round(p.size[0])]).toEqual([8, 0, Math.round(1000 * Math.cos((33 * Math.PI) / 180) + 420 * Math.sin((33 * Math.PI) / 180))]);
+  });
+  it('닿지 않는 서랍은 몸통의 안쪽 폭을 끊지 않고, 떨어진 두 장의 사이도 잰다', () => {
+    const drawer: Box[] = [[31, 0, 100, 43, 350, 250], [357, 0, 100, 369, 350, 250], [43, 0, 110, 357, 338, 116]];
+    const p = plan([...([[0, 0, 0, S, 400, 700], [382, 0, 0, 400, 400, 700], [S, 0, 0, 382, 400, S], [S, 0, 682, 382, 400, 700], [900, 0, 0, 918, 400, 700], [1282, 0, 0, 1300, 400, 700], [918, 0, 0, 1282, 400, S]] as Box[]).map(part), ...drawer.map(part)]);
+    expect([spans(p.widths), spans(p.heights)]).toEqual([['18~382', '400~900', '43~357', '918~1282'], ['18~682']]);
+  });
+  it('둥근 다리 사이도 재고, 원의 끝이 아닌 데서 잰 값은 어림이라고 한다', () => {
+    const top = part([0, 0, 700, 1200, 600, 730]);
+    const legs = (phase: number): Plan => plan([top], { more: [[100, 100], [1100, 100], [100, 500], [1100, 500]].map(([x, y]) => post([x!, y!, 0], 30, 700, 24, phase)) });
+    expect([0, 7.5].map((phase) => { const p = legs(phase); return [spans(p.widths), spans(p.heights), p.round]; })).toEqual([
+      [['130~1070'], ['0~700'], [false, false, false]],
+      [['≈ 129.74~1070.26'], ['0~700'], [false, false, false]],
+    ]);
+    // 둥근 상판의 끝
+    const round = (phase: number): boolean[] => { const { tris, edges } = post([0, 0, 0], 500, 30, 24, phase); return run(planOf({ bodies: [{ row: -1, tris }], edges: Float64Array.from(edges), silent: new Float64Array(0), rows: [], side: 0, align: true })).round; };
+    expect([round(0), round(7.5), round(3)]).toEqual([[false, false, false], [true, true, false], [true, true, false]]);
+  });
+});
+
+describe('590차 치수 도면의 종이', () => {
+  const NAMES = ['앞', '위', '옆'] as const;
+  it('적은 글마다 그 길이의 치수선이 곁에 있고, 글끼리 겹치지 않고, 종이를 넘지 않는다', () => {
+    const p = plan(CASE);
+    for (const [w, h] of [[186, 221], [273, 134], [60, 60]] as const) {
+      const s = sheetOf(p, [w, h], true, NAMES, n);
+      const words = s.words.slice(3);
+      const lone = words.filter(({ text, at: [x, y], turned }) => {
+        const near = Array.from({ length: s.dims.length / 4 }, (_, i) => s.dims.slice(4 * i, 4 * i + 4)).filter(([a, b, c, d]) => (turned ? Math.abs(a! - c!) + Math.abs(a! - x - 1.9) < 0.02 : Math.abs(b! - d!) + Math.abs(b! - y + 1.9) < 0.02));
+        // 두께는 두 화살 사이다
+        const [lo, hi] = turned ? [1, 3] : [0, 2];
+        const ends = near.map((l) => [l[lo]!, l[hi]!].sort((a, b) => a - b) as [number, number]).sort((a, b) => a[0] - b[0]);
+        return ![...ends.map(([a, b]) => b - a), ...ends.slice(1).map(([a], i) => a - ends[i]![1])].some((v) => Math.abs(v * s.scale - Number(text)) < 0.02);
+      });
+      const lapped = words.filter((a, i) => words.slice(i + 1).some((b) => { const half = (q: typeof a): [number, number] => { const r = 0.3 * q.tall * q.text.length; return q.turned ? [q.tall / 2, r] : [r, q.tall / 2]; }; const [u, v] = [half(a), half(b)]; return Math.abs(a.at[0] - b.at[0]) < u[0] + v[0] && Math.abs(a.at[1] - b.at[1]) < u[1] + v[1]; }));
+      // 전체 셋, 칸 다섯, 판 두께 둘(모로 선 것과 누운 것)
+      expect([s.size[0] <= w + 1e-9, s.size[1] <= h + 1e-9, lone, lapped, words.length + s.lost + s.unseen]).toEqual([true, true, [], [], 3 + 5 + 2]);
+    }
+  });
+  it('그림의 이름은 길어도 종이 안에 들고 서로 겹치지 않는다', () => {
+    const long = ['View from the front', 'View from above', 'View from the right'] as const;
+    const bad = ([[0, 0, 0, 1000, 100, 1950], [0, 0, 0, 90, 90, 1950], [0, 0, 0, 2600, 60, 300]] as Box[]).flatMap((b) => [[186, 221], [273, 134]].flatMap(([w, h]) => {
+      const s = sheetOf(plan([part(b)]), [w!, h!], true, long, n);
+      const [front, , right] = s.words.slice(0, 3).map(({ at, text, tall }) => [at[0] - 0.29 * tall * text.length, at[0] + 0.29 * tall * text.length]) as [number, number][];
+      return front![0] >= 0 && right![1] <= s.size[0] && right![0] > front![1] && s.size[0] <= w! + 1e-9 ? [] : [`${b.slice(3).join('×')} ${w}: ${[...front!, ...right!, s.size[0]].map((v) => v.toFixed(1)).join()}`];
+    }));
+    expect(bad).toEqual([]);
+  });
+  it('가려진 선을 끄면 문 뒤의 치수는 적지 않고 그 수를 센다', () => {
+    const [on, off] = [true, false].map((hidden) => sheetOf(plan(CASE), [186, 221], hidden, NAMES, n));
+    expect([on!.unseen, on!.dashed.length > 0, off!.unseen > 4, off!.dashed.length]).toEqual([0, true, true, 0]);
+  });
+  it('DXF는 실제 크기이고 가려진 선은 파선인 도면층에, 치수의 글은 한가운데를 맞춘다. 전의 DXF는 그대로다', () => {
+    const s = sheetOf(plan(CASE), [186, 221], true, NAMES, n);
+    const { loops, texts, size, dash } = sizeDxf(s, 1);
+    const reach = (layer: string, k: number): number => { const v = loops.filter((l) => l.layer === layer).flatMap((l) => l.segs.flatMap((x) => (x.kind === 'line' ? [x.a[k]!, x.b[k]!] : []))); return v.reduce((a, b) => Math.max(a, b)) - v.reduce((a, b) => Math.min(a, b)); };
+    const gap = 13 * s.scale;
+    expect([reach('VISIBLE', 0), texts.some((t) => t.text === '1000' && t.h === 2.6 * s.scale)]).toEqual([expect.closeTo(1000 + 420 + gap, 3), true]);
+    const text = outlineDxf([{ layer: 'HIDDEN', segs: [{ kind: 'line', a: [0, 0], b: [10, 0] }] }], size, 'mm', [{ at: [5, 5], h: 2, text: '1000', mid: true, turned: true }]).replace(/\r\n/g, '\n');
+    expect([/ 2\nHIDDEN\n 70\n0\n  3\nHidden[^\n]*\n 72\n65\n 73\n2\n/.test(text), / 2\nHIDDEN\n 70\n0\n 62\n8\n  6\nHIDDEN\n/.test(text), /  1\n1000\n 50\n90.0\n  7\nLABEL\n 72\n1\n 11\n5.0\n 21\n5.0\n 31\n0.0\n100\nAcDbText\n 73\n2\n/.test(text), dash > 0]).toEqual([true, true, true, true]);
+    const plain = outlineDxf([{ layer: 'OUTLINE', segs: [{ kind: 'line', a: [0, 0], b: [10, 0] }] }], [10, 10], 'mm', [{ at: [5, 5], h: 2, text: 'a' }]);
+    expect([plain.includes('HIDDEN'), /LTYPE\r\n  5\r\n\w+\r\n330\r\n0\r\n100\r\nAcDbSymbolTable\r\n 70\r\n3\r\n/.test(plain)]).toEqual([false, true]);
+  });
+  it('길이의 글: 32비트 파일의 끝수는 버리고 19.05는 줄이지 않는다', () => {
+    expect([763.99, 764.004, 19.05, 0.4, 12.7].map((v) => sizeText(v, 1)).concat([19.05, 762.0004, 380.95].map((v) => sizeText(v, 25.4)))).toEqual(['764', '764', '19.05', '0.4', '12.7', '0.75', '30', '14.998']);
+  });
+});

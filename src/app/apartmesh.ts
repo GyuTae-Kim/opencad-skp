@@ -21,6 +21,8 @@ type V3 = [number, number, number];
 export interface Apart {
   /** 목록의 줄(부품이 아닌 것은 −1) */
   row: number;
+  /** 590차: 그 줄의 부품 가운데 몇째인가(0부터) — 이름표의 몇째, 「맞닿는 판과 구멍 맞춤」의 [몇째/모두]와 같은 차례(통째로 부품인 노드 다음에 노드의 일부) */
+  nth: number;
   /** 문서의 그물마다 든 삼각형의 번호(작은 것부터) */
   from: { item: number; tris: Uint32Array }[];
   /** 문서의 모서리 묶음마다 든 선분의 구간. 노드로 된 부품이 아니면 null */
@@ -56,17 +58,17 @@ export function apartsOf(d: Pick<SkpDoc, 'scene' | 'tree'>, list: Pick<PlateList
   [...list.rows, ...list.other].forEach((r, k) => {
     const to = 'why' in r && r.why === 'void' ? voids : out;
     const row = k < list.rows.length ? k : -1;
-    for (const node of r.nodes) {
-      if (!t) continue;
+    r.nodes.forEach((node, nth) => {
+      if (!t) return;
       const all = [...nodeRanges(t, scene, node)].sort((a, b) => a[0] - b[0]);
       const from = all.flatMap(([item, l]) => (item < n ? [{ item, tris: trisOf(l) }] : []));
-      if (from.length) to.push({ row, from, lines: all.flatMap(([item, ranges]) => (item < n ? [] : [{ item, ranges }])), path: nodePath(t, node).slice(0, -1) });
-    }
-    for (const { node, tris } of r.bits ?? []) {
+      if (from.length) to.push({ row, nth, from, lines: all.flatMap(([item, ranges]) => (item < n ? [] : [{ item, ranges }])), path: nodePath(t, node).slice(0, -1) });
+    });
+    (r.bits ?? []).forEach(({ node, tris }, i) => {
       const by = new Map<number, IndexRange[]>();
-      for (let i = 0; i < tris.length; i += 3) by.set(tris[i]!, [...(by.get(tris[i]!) ?? []), { start: tris[i + 1]!, count: tris[i + 2]! }]);
-      to.push({ row, from: [...by].map(([item, l]) => ({ item, tris: trisOf(l) })), lines: null, path: t && node >= 0 ? nodePath(t, node) : [] });
-    }
+      for (let k = 0; k < tris.length; k += 3) by.set(tris[k]!, [...(by.get(tris[k]!) ?? []), { start: tris[k + 1]!, count: tris[k + 2]! }]);
+      to.push({ row, nth: r.nodes.length + i, from: [...by].map(([item, l]) => ({ item, tris: trisOf(l) })), lines: null, path: t && node >= 0 ? nodePath(t, node) : [] });
+    });
   });
   if (voids.length) {
     const boxes = out.map((a) => boxOf(d, a));
@@ -203,4 +205,19 @@ export function within(c: Pick<Copy, 'tris'>, ranges: readonly IndexRange[]): In
     const [a, b] = [first(start), first(start + count)];
     return b > a ? [{ start: a, count: b - a }] : [];
   });
+}
+
+/** 한 번에 도는 시간(ms). 그 사이마다 화면을 그린다 */
+const SLICE = 10;
+/** 조금씩 나눠 돈다. 그사이 그만둘 까닭이 생겼으면 undefined */
+export async function pace<T>(steps: Generator<void, T>, alive: () => boolean): Promise<T | undefined> {
+  let end = performance.now() + SLICE;
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+    if (performance.now() < end) continue;
+    await new Promise<void>((ok) => setTimeout(ok, 0));
+    if (!alive()) return undefined;
+    end = performance.now() + SLICE;
+  }
 }

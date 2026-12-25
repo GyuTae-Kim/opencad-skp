@@ -2945,7 +2945,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   html:has(> body > .print-draws),
   body:has(> .print-draws),
   html:has(> body > .print-apart),
-  body:has(> .print-apart) {
+  body:has(> .print-apart),
+  html:has(> body > .print-size),
+  body:has(> .print-size) {
     height: auto;
     overflow: visible;
   }
@@ -3092,15 +3094,27 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
     text-align: right;
   }
 
-  /* 589차: 조립 그림(apartview.ts) — 그림은 부품이 놓인 데만 오려 보이고, 그 아래에 표 */
+  /* 589차: 조립 그림(apartview.ts) — 그림은 부품이 놓인 데만 오려 보이고, 그 아래에 표. 590차: 치수 도면(sizeview.ts)도 같은 글자로 */
+  .print-size,
   .print-apart {
     color: #000;
     font: 11px/1.35 system-ui, sans-serif;
     overflow-wrap: anywhere;
   }
 
+  .print-size p,
   .print-apart p {
     margin: 0 0 4px;
+  }
+
+  .size-fig {
+    margin-bottom: 6px;
+    break-inside: avoid;
+  }
+
+  .size-fig svg {
+    display: block;
+    margin: 0 auto;
   }
 
   .apart-fig {
@@ -3882,6 +3896,21 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .nest-input[aria-invalid] {
   border-color: var(--danger);
+}
+
+/* 590차 치수 도면: 종이처럼 흰 바탕에 인쇄할 그림 */
+.size-show {
+  margin: 6px 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.size-show svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 /* 589차 조립 그림: 떨어뜨리는 막대 */

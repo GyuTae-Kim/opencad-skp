@@ -138,6 +138,9 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['다시 자를 부품의 갈래(앱 글 — 578차, 보기 켜기와 같은 줄 바꿈)', [['recut.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, NAMES\[kind\]\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['가공 도면의 「가공이 있는 부품만」(앱 글 — 588차, 보기 켜기와 같은 줄 바꿈)', [['drawview.ts', /h\('label', \{ class: 'prow opt' \}, only, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['조립 그림의 「부품 번호 보이기」(앱 글 — 589차, 보기 켜기와 같은 줄 바꿈)', [['apartview.ts', /h\('label', \{ class: 'prow opt' \}, num, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['조립 그림의 「같은 부품은 몇째인지까지」(앱 글 — 590차, 보기 켜기와 같은 줄 바꿈)', [['apartview.ts', /h\('label', \{ class: 'prow opt' \}, each, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['치수 도면의 「가려진 선도 파선으로」(〃)', [['sizeview.ts', /h\('label', \{ class: 'prow opt' \}, under, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['치수 도면의 「돌려 놓인 가구를 바로 놓고 그리기」(〃)', [['sizeview.ts', /h\('label', \{ class: 'prow opt size-align', hidden: true \}, align, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['재단 배치 90° 돌려도 됨(앱 글 — 565차, 보기 켜기와 같은 줄 바꿈)', [['nestview.ts', /h\('label', \{ class: 'prow opt' \}, turn, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['윗단계(누르면 고름 → 상태 막대 고른 것 칸 풀이·고른 것 탭)', [['infotab.ts', /function outlineRow\([\s\S]*?bindPick\(p, item, d, sel\);/], SEL_TITLE]],
   ['찾은 줄(줄 풀이 「이름 — 경로」)', [SEARCH_TITLE]],
@@ -392,11 +395,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 16곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 19곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(16);
+    expect(NAME_ROWS.length).toBe(19);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

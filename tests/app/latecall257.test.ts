@@ -79,7 +79,7 @@ const ROWS: Record<string, Row> = {
   // 565차: 재단 배치와 그 DXF 쓰기를 조금씩 나눠 함
   T30: { what: '엣지를 더한 판 부품 DXF를 나눠 적는 다음 몫(다시 찾기·다른 문서면 그만둠)', guards: ['살아 있음'], verdict: '통과' },
   // 589차: 조립 그림의 셈과 사본 만들기를 조금씩 나눠 함, 카메라가 멈춘 뒤 번호 다시 놓기
-  T31: { what: '조립 그림을 나눠 셈하는 다음 몫(접기·다시 찾기·다른 문서면 그만둠)', guards: ['살아 있음'], verdict: '통과' },
+  T31: { what: '조립 그림과 치수 도면(590차)을 나눠 셈하는 다음 몫(접기·다시 찾기·다시 그리기·다른 문서면 그만둠)', guards: ['살아 있음'], verdict: '통과' },
   T32: { what: '카메라가 멈춘 뒤 번호를 다시 놓기(다음 움직임·접기가 거둠, 번호 층이 없으면 아무 일 없음)', guards: ['거둠', '살아 있음'], verdict: '통과' },
   T29: { what: '재단 배치를 나눠 셈하는 다음 몫(취소·다시 찾기·다른 문서면 그 일이 아니라 그만둠)', guards: ['살아 있음'], verdict: '통과' },
   R1: { what: '창 폭 바뀜 뒤 장면 맞춤(그때의 문서·맞춤을 읽음 — 새 문서는 같은 종횡비로 이미 맞춤)', guards: ['해 없음'], verdict: '통과', alone: true },
@@ -120,7 +120,8 @@ const CALLS: Record<string, string[]> = {
   'app/measure.ts': ['R6', 'T11', 'T22', 'T12', 'T13', 'T14', 'T19'],
   'app/nestview.ts': ['T29'],
   'app/platesview.ts': ['T30'],
-  'app/apartview.ts': ['T31', 'T32'],
+  'app/apartmesh.ts': ['T31'],
+  'app/apartview.ts': ['T32'],
   'app/overlay.ts': ['R7'],
   'app/picklist.ts': ['T15'],
   'app/printscale.ts': ['T28'],

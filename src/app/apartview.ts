@@ -6,6 +6,7 @@
  * - 문서는 바꾸지 않는다. 떨어뜨리는 동안 문서의 형상을 가리고 부품마다의 사본을 옮겨 그린다. 0으로 돌리거나 접으면 사본을 빼고 가린 것을 되돌린다. 저장(GLB · STL 등)과 목록 · DXF는 늘 모형 그대로다
  * - 떨어뜨리는 동안: 목록에 없는 것(글 · 치수 · 보조선, 고르지 않은 것)은 보이지 않는다. 모형 전체를 자르는 단면은 화면에 놓인 자리에서 자르고, 그룹 안의 단면은 자르지 않는다. 그림 저장에는 보이는 그대로 담긴다
  * - 재는 동안과 앞 판을 견주는 동안은 제자리에 둔다: 떨어진 거리를 모형의 치수로 읽지 않게. 끝나면 다시 떨어뜨린다
+ * - 590차: 같은 부품이 여럿이면 몇째인지까지 붙이게 고를 수 있다(「4-3」 — 이름표의 「4 3/6」과 같은 부품). 길어서 자리를 더 쓰므로 처음에는 끈다
  * - 번호를 누르면 목록의 그 줄로 간다. 카메라를 돌리는 동안에는 놓은 번호를 따라 옮기기만 하고, 멈추면 어느 것이 가렸는지 다시 본다
  */
 import type { Box3, CameraState, IndexRange, Viewer3d } from 'opencad-viewer3d';
@@ -13,7 +14,7 @@ import { projectToScreen, type ViewFrame } from 'opencad-viewer3d/camera';
 import type { Pick3d } from 'opencad-viewer3d/types';
 import { part, type Unmade, unmake } from '../convert/unmake';
 import { markSize, type Mark, placeMarks, Room, type Spot, spotsOf, type Want } from './apartmarks';
-import { type Apart, apartsOf, boxOf, type Copy, copiesOf, pieceOf, within } from './apartmesh';
+import { type Apart, apartsOf, boxOf, type Copy, copiesOf, pace, pieceOf, within } from './apartmesh';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { printPages } from './exporter';
@@ -45,8 +46,6 @@ export interface ApartHost {
 }
 
 const KEY = 'apart';
-/** 한 번에 도는 시간(ms). 그 사이마다 화면을 그린다 */
-const SLICE = 10;
 /** 카메라가 이만큼 멈춘 뒤 가렸는지 본다(ms) */
 const SETTLE = 160;
 /** 화면의 번호 글자 크기(CSS 화소)와 종이의 것(mm) */
@@ -59,18 +58,6 @@ const SPLIT = 14;
 
 const FAILED = '떨어뜨릴 방향을 정하지 못했습니다.';
 
-/** 조금씩 나눠 돈다. 그사이 그만둘 까닭이 생겼으면 undefined */
-async function pace<T>(steps: Generator<void, T>, alive: () => boolean): Promise<T | undefined> {
-  let end = performance.now() + SLICE;
-  for (;;) {
-    const r = steps.next();
-    if (r.done) return r.value;
-    if (performance.now() < end) continue;
-    await new Promise<void>((ok) => setTimeout(ok, 0));
-    if (!alive()) return undefined;
-    end = performance.now() + SLICE;
-  }
-}
 const near = (a: CameraState, b: CameraState): boolean => {
   const s = 1e-3 * Math.max(1e-9, b.distance);
   return a.target.every((v, i) => Math.abs(v - b.target[i]!) < s) && Math.abs(a.distance - b.distance) < s && Math.abs(a.yaw - b.yaw) < 1e-3 && Math.abs(a.pitch - b.pitch) < 1e-3;
@@ -85,6 +72,7 @@ interface Held {
 /** 놓은 번호와 그것이 붙은 점, 거기서 비킨 만큼 */
 interface Shown {
   piece: number;
+  text: string;
   at: V3;
   dx: number;
   dy: number;
@@ -110,6 +98,7 @@ export class ApartView {
   raised = false;
   private t = 0;
   private numbers = true;
+  private each = false;
   private opened = false;
   private paper: string;
   private before: CameraState | null = null;
@@ -426,6 +415,10 @@ export class ApartView {
     this.host.overlay()?.set(KEY, null);
     this.tell();
   }
+  /** 부품에 붙이는 글: 목록의 번호, 몇째인지까지 고르면 「4-3」 */
+  private text({ row, nth }: Apart): string {
+    return `${row + 1}${this.each && this.list!.rows[row]!.count > 1 ? `-${nth + 1}` : ''}`;
+  }
   /** 그 부품의 점이 지금 화면의 어디인가 */
   private seat(f: ViewFrame, piece: number, p: V3): [number, number] | null {
     const o = this.off(piece);
@@ -445,7 +438,7 @@ export class ApartView {
     const room = new Room(4 * PX, f.width, f.height);
     for (const s of this.shown) {
       const at = this.seat(f, s.piece, s.at);
-      const [w, tall] = markSize(String(this.held[s.piece]!.a.row + 1), PX);
+      const [w, tall] = markSize(s.text, PX);
       const [x, y] = at ? [at[0] + s.dx, at[1] + s.dy] : [0, 0];
       const on = !!at && room.free(x, y, w, tall);
       s.g.setAttribute('visibility', on ? 'visible' : 'hidden');
@@ -485,7 +478,7 @@ export class ApartView {
         at.push([s[0], s[1]]);
         if (own.length === 3) break;
       }
-      out.push({ piece, spots: own, want: { text: String(a.row + 1), at, size: list[0]?.size ?? 0 } });
+      out.push({ piece, spots: own, want: { text: this.text(a), at, size: list[0]?.size ?? 0 } });
     }
     return out;
   }
@@ -503,7 +496,7 @@ export class ApartView {
       const { piece, spots, want } = list[m.of]!;
       const g = svgEl('g', { class: 'apart-no' });
       const [x, y] = want.at[m.spot]!;
-      const s: Shown = { piece, at: spots[m.spot]!, dx: m.x - x, dy: m.y - y, lead: !!m.lead, g, box: null };
+      const s: Shown = { piece, text: want.text, at: spots[m.spot]!, dx: m.x - x, dy: m.y - y, lead: !!m.lead, g, box: null };
       g.append(...markNodes(want.text, { ...m, x: 0, y: 0, ...(m.lead ? { lead: [x - m.x, y - m.y] } : {}) }, PX));
       this.tint(s);
       return s;
@@ -568,6 +561,15 @@ export class ApartView {
     num.checked = this.numbers;
     num.addEventListener('change', () => {
       this.numbers = num.checked;
+      each.disabled = !this.numbers;
+      this.draw();
+    });
+    // 590차
+    const each = h('input', { type: 'checkbox', 'data-apart': 'each' });
+    each.checked = this.each;
+    each.disabled = !this.numbers;
+    each.addEventListener('change', () => {
+      this.each = each.checked;
       this.draw();
     });
     const range = h('input', { type: 'range', class: 'apart-range', 'data-apart': 'range', min: '0', max: '100', step: '1', 'aria-label': '떨어뜨리기', 'aria-valuetext': percent() });
@@ -596,6 +598,7 @@ export class ApartView {
       { class: 'nest apart' },
       hint('3D 보기의 부품마다 「부품」 목록·DXF·이름표·가공 도면과 같은 번호를 붙입니다. 번호를 누르면 목록의 그 줄로 갑니다.'),
       h('label', { class: 'prow opt' }, num, h('span', { class: 'name' }, '부품 번호 보이기')),
+      ...(this.list.rows.some((r) => r.count > 1) ? [h('label', { class: 'prow opt' }, each, h('span', { class: 'name' }, '같은 부품은 몇째인지까지(4-3)')), hint('「4-3」은 이름표에 4 3/6으로 적힌, 4번 부품 여섯 개 가운데 셋째입니다.')] : []),
       h('label', { class: 'apart-row' }, h('span', {}, '떨어뜨리기'), range, out),
       h('p', { class: 'nest-error', role: 'alert', hidden: true }),
       h('div', { class: 'apart-said', 'data-i18n-skip': '' }),
@@ -648,7 +651,8 @@ export class ApartView {
       list: this.list, d: this.d, paper: this.paper, url, svg,
       size: [crop.w * scale, crop.h * scale],
       img: { left: -crop.x / crop.w, top: -crop.y / crop.h, width: f.width / crop.w },
-      missing: this.list.rows.flatMap((_, k) => (has.has(String(k + 1)) ? [] : [k + 1])),
+      missing: [...new Set(this.held.flatMap(({ a }) => (a.row < 0 || has.has(this.text(a)) ? [] : [this.text(a)])))],
+      each: this.each && this.list.rows.some((r) => r.count > 1),
     });
     printPages(sheet, sheet.querySelector('img')!, () => URL.revokeObjectURL(url));
   }
@@ -719,7 +723,7 @@ function markNodes(text: string, m: Pick<Mark, 'x' | 'y' | 'w' | 'h' | 'lead'>, 
 }
 
 /** 인쇄할 쪽: 그림과 번호, 그 아래에 부품의 표 */
-export function apartSheet(o: { list: PlateList; d: Pick<SkpDoc, 'name' | 'units'>; paper: string; url: string; svg: SVGSVGElement; size: [number, number]; img: { left: number; top: number; width: number }; missing: readonly number[] }): HTMLElement {
+export function apartSheet(o: { list: PlateList; d: Pick<SkpDoc, 'name' | 'units'>; paper: string; url: string; svg: SVGSVGElement; size: [number, number]; img: { left: number; top: number; width: number }; missing: readonly string[]; each?: boolean }): HTMLElement {
   const [w, tall] = PAPERS[o.paper]!;
   const { per, name: unit } = plainUnit(o.d.units);
   const n = (mm: number): string => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
@@ -743,5 +747,6 @@ export function apartSheet(o: { list: PlateList; d: Pick<SkpDoc, 'name' | 'units
     h('div', { class: 'apart-tables' }, table(0, cut), cut < rows.length ? table(cut, rows.length) : null),
     ...(o.missing.length ? [h('p', {}, ...mixNodes(mix`이 그림에 없는 번호 ${F(o.missing.join(', '))}: 가려졌거나 자리가 없습니다`))] : []),
     h('p', { class: 'draw-how' }, uiText('번호는 부품 목록·DXF·이름표·가공 도면과 같습니다.')),
+    o.each ? h('p', { class: 'draw-how' }, uiText('「4-3」은 이름표에 4 3/6으로 적힌, 4번 부품 여섯 개 가운데 셋째입니다.')) : null,
   );
 }

@@ -355,7 +355,7 @@ export function cornersOf(outline: readonly Part[]): Corners | null {
 }
 
 /** 그림에 쓰는 축척(모형 길이 ÷ 종이 길이). 작은 부품은 키운다 */
-const SCALES = [0.2, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150, 200, 300, 500, 1000];
+export const SCALES = [0.2, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150, 200, 300, 500, 1000];
 /** 그림 둘레의 빈 데(mm): 전체 크기와 옆면의 이름이 든다 */
 export const ROOM = { left: 16, right: 12, top: 9, bottom: 15 } as const;
 /** 폭 w, 높이 h(mm)인 자리에 드는 가장 큰 그림의 축척 */
@@ -366,7 +366,7 @@ export function fitScale([L, W]: readonly [number, number], w: number, h: number
 
 type Box = readonly [x0: number, y0: number, x1: number, y1: number];
 /** 종이에서 이미 쓴 자리: 글(hard)은 겹치면 안 되고, 도형은 되도록 비킨다 */
-class Taken {
+export class Taken {
   private readonly cells = new Map<string, { b: Box; hard: boolean }[]>();
   private each([x0, y0, x1, y1]: Box, f: (key: string) => void): void {
     for (let i = Math.floor(x0 / 8); i <= Math.floor(x1 / 8); i++) for (let j = Math.floor(y0 / 8); j <= Math.floor(y1 / 8); j++) f(`${i},${j}`);
