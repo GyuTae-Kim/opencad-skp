@@ -151,7 +151,7 @@ describe('572차 견준 부품의 글', () => {
     const many = versusSheet({ ...v, items: EVERY() }, list, MM, ['a', 'b']);
     expect(many.querySelectorAll('tbody tr:nth-child(3) td:last-child > div').length).toBeGreaterThan(40);
   });
-  it('여러 쪽짜리 인쇄(견준 표 · 이름표)에는 앱 화면의 높이 100%와 넘침 자르기를 풀어 둘째 쪽부터도 찍힌다', () => {
+  it('여러 쪽짜리 인쇄(견준 표 · 이름표 · 588차 가공 도면)에는 앱 화면의 높이 100%와 넘침 자르기를 풀어 둘째 쪽부터도 찍힌다', () => {
     const css = readFileSync(resolve(__dirname, '../../src/app/styles.css'), 'utf8');
     const print = css.slice(css.indexOf('@media print {'));
     const [, sels = ''] = /((?:\s*(?:html|body):has\([^)]*\),?)+)\s*\{\s*height: auto;\s*overflow: visible;\s*\}/.exec(print) ?? [];
@@ -160,6 +160,7 @@ describe('572차 견준 부품의 글', () => {
       const own = [...el.classList].find((c) => c !== 'print-sheet')!;
       expect([own, sels.includes(`html:has(> body > .${own})`), sels.includes(`body:has(> .${own})`)]).toEqual([own, true, true]);
     }
+    expect([sels.includes('html:has(> body > .print-draws)'), sels.includes('body:has(> .print-draws)'), readFileSync(resolve(__dirname, '../../src/app/drawview.ts'), 'utf8').includes("class: 'print-sheet print-draws'")]).toEqual([true, true, true]);
   });
   it('573차: 뾰족한 끝까지의 깊이, 접시 자리, 홈의 단면을 갈라 적는다', () => {
     const one = { was: [{ row: 0, n: 1 }], now: [{ row: 1, n: 1 }] };

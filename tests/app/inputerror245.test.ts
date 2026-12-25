@@ -70,6 +70,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   27: { what: '다시 자를 부품만 앉히기 — 고를 갈래(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   // 579차
   28: { what: '각재 자르기의 원재 길이·톱날 폭', handling: '오류 글(칸 묶음 바로 아래 role=alert — 읽지 못한 글·0·음수)', verdict: '(가)(나)(다) 지킴 — 받는 값을 말하고 aria-invalid·aria-describedby로 잇는다(bars579)' },
+  // 588차
+  29: { what: '가공 도면의 부품 번호', handling: '오류 글(칸 묶음 바로 아래 role=alert — 읽지 못한 글·목록에 없는 번호)', verdict: '(가)(나)(다) 지킴 — 꼴 예시(1, 3~5)를 말하고 aria-invalid·aria-describedby로 칸에 잇고 그 칸으로 초점, 고쳐 치면 거둠(draws588)' },
+  30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
 const FIELDS: Record<string, [kind: string, row: number][]> = {
@@ -78,6 +81,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/barview.ts': [['text', 28]],
   'app/clipboard.ts': [['textarea', 10]],
   'app/compareview.ts': [['checkbox', 16]],
+  'app/drawview.ts': [['text', 29], ['select', 30], ['checkbox', 30]],
   'app/edgeview.ts': [['text', 26], ['checkbox', 25], ['checkbox', 25]],
   'app/exporter.ts': [['radio', 6], ['checkbox', 7]],
   'app/exportmesh.ts': [['radio', 12], ['checkbox', 13], ['checkbox', 19], ['checkbox', 14]],
@@ -197,12 +201,13 @@ describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
     // 유입 ④-1: 「주소로 열기」 창의 파일 주소 칸도 오류 글을 칸에 잇는다
     // 561차: 축척 직접 넣기 칸(까닭 글은 칸 바로 아래 알림 줄)
     // 579차: 각재 자르기의 칸 둘(까닭 글은 칸 묶음 바로 아래)
-    expect(invalidAt).toEqual(['app/barview.ts', 'app/edgeview.ts', 'app/labelview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/printscale.ts', 'app/vcb.ts']);
+    expect(invalidAt).toEqual(['app/barview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/labelview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/printscale.ts', 'app/vcb.ts']);
     // 565차: 재단 배치의 칸 넷(까닭 글은 칸 묶음 바로 아래)
     expect(ROWS[FIELDS['app/nestview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/labelview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/edgeview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/barview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
+    expect(ROWS[FIELDS['app/drawview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/printscale.ts']![1]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/vcb.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/openurl.ts']![0]![1]]!.handling).toMatch(/^오류 글/);

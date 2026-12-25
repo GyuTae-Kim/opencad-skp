@@ -13,7 +13,7 @@ import { millRows } from './mills';
 import { triCount } from './meshfile';
 import { checkScope, meshNotes, meshRefusal, modelUnitOf } from './meshjob';
 import { reachOf } from './outline';
-import { type Plate, plateShapes, plateSheet, scenePlates } from './plates';
+import { carveSeats, type Plate, plateShapes, plateSheet, scenePlates } from './plates';
 import type { VersusSide } from './versus';
 
 export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): MeshResult {
@@ -35,6 +35,8 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
     // 586차: 판의 넓은 면에 곧게 판 것의 크기(가공마다의 합계)
     const mills = p.bar ? [] : millRows(p, mmPerSceneUnit(scene.units));
     if (mills.length) r.list.rows[i]!.mills = mills;
+    // 588차: 원뿔과 V홈 등의 고리(가공 도면의 자리)
+    if (r.list.rows[i]!.carves && !p.bar) r.list.rows[i]!.seats = carveSeats(p, mmPerSceneUnit(scene.units));
     const miters = barMiters(p, mmPerSceneUnit(scene.units), works);
     if (miters) r.list.rows[i]!.miters = miters;
     if (p.bar) r.list.rows[i]!.frame = frameOf(r.pieces[i]![0]!);

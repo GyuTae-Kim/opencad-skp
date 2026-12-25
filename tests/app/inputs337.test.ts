@@ -63,6 +63,9 @@ const SITES: [key: string, field: string, file: string, snippet: string, value: 
   ['edge-thick', '옆면 재질과 엣지 · 테이프 두께', 'src/app/edgeview.ts', "'data-thick': i, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done'", '길이(단위를 붙여 칠 수 있고 분수도 됨)', '지킴'],
   // 571차
   ['label-size', '이름표 인쇄 · 비울 칸·칸 수·너비·높이·사이', 'src/app/labelview.ts', "'data-label': f, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go'", '정수와 길이(단위를 붙여 칠 수 있고 분수도 됨)', '지킴'],
+  // 588차
+  ['draw-rows', '가공 도면 인쇄 · 부품 번호', 'src/app/drawview.ts', "'data-draw': 'rows', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go'", '번호들(「1, 3~5」 — 쉼표와 물결이 있어 글 자판)', '지킴'],
+  ['draw-worked', '가공 도면 인쇄 · 가공이 있는 부품만', 'src/app/drawview.ts', "h('input', { type: 'checkbox', 'data-draw': 'worked' });", '켬/끔', '자판 없음'],
   // 561차
   ['compare-file', '견줄 SKP 고르기(보이지 않음)', 'src/app/infotab.ts', "const input = h('input', { type: 'file', hidden: true,", '파일', '자판 없음'],
   ['compare-show', '견주기 탭 · 보일 것', 'src/app/compareview.ts', "const cb = h('input', { type: 'checkbox', 'aria-label': label });", '켬/끔', '자판 없음'],
@@ -80,11 +83,11 @@ const SRC = join(ROOT, 'src/app');
 const APP_FILES = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
 
 describe('337차 소스 글 — (가) 칸 표가 소스에 있고 앱이 만드는 칸 자리가 표와 같다, number·inputmode·contenteditable 0', () => {
-  it('칸 자리 33 = 표, 판정 셈(고침 2·지킴 8·자판 없음 23 — 583차 「그 변 모두」 +1·579차 각재 자르기 칸 +1 지킴·578차 다시 자를 부품의 갈래 +1·575차 테이프 두께 +1 지킴·574차 엣지로 셀 재질 +1·571차 이름표 칸 +1 지킴·565차 재단 배치 +2·563차 원 바꾸기 둘·판 부품 범위 +3· 유입 ④-1 파일 주소 칸 +1 지킴·559차 3D 파일 저장 창 +2 자판 없음·560차 자르기 칸 +1·561차 견주기 둘 +2, 축척 칸 +1 지킴)', () => {
+  it('칸 자리 35 = 표, 판정 셈(고침 2·지킴 9·자판 없음 24 — 588차 가공 도면의 번호 칸 +1 지킴과 체크 +1·583차 「그 변 모두」 +1·579차 각재 자르기 칸 +1 지킴·578차 다시 자를 부품의 갈래 +1·575차 테이프 두께 +1 지킴·574차 엣지로 셀 재질 +1·571차 이름표 칸 +1 지킴·565차 재단 배치 +2·563차 원 바꾸기 둘·판 부품 범위 +3· 유입 ④-1 파일 주소 칸 +1 지킴·559차 3D 파일 저장 창 +2 자판 없음·560차 자르기 칸 +1·561차 견주기 둘 +2, 축척 칸 +1 지킴)', () => {
     const c = checker();
     for (const [key, , file, snippet, , verdict] of SITES) c.see(`표 ${key}(${verdict}) — ${file}에 ${JSON.stringify(snippet)}`, read(file).includes(snippet));
     const counts = (v: Verdict): number => SITES.filter((r) => r[5] === v).length;
-    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 33 && counts('고침') === 2 && counts('지킴') === 8 && counts('자판 없음') === 23);
+    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 35 && counts('고침') === 2 && counts('지킴') === 9 && counts('자판 없음') === 24);
     // 앱이 칸을 만드는 자리(h('input'·'textarea')·createElement) — 새 칸이 생기면 표에 더하고 꼴을 판정한다
     const made: string[] = [];
     for (const f of APP_FILES) for (const m of read(`src/app/${f}`).matchAll(/\bh\('(input|textarea)'|createElement\('(input|textarea)'\)/g)) made.push(`${f} ${m[1] ?? m[2]}`);

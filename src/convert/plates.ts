@@ -1935,26 +1935,43 @@ export function trenchShape(x: Trench, T: number, mm: number): PlateShape {
   const [round, met, fold] = [count('round'), count('met'), foldOf(x, T, mm)];
   return { ...shapeRow(x, x.wide, x.deep, mm), ...(round ? { round } : {}), ...(met ? { met } : {}), ...(fold === null ? {} : { fold: Number((fold * mm).toFixed(3)) }) };
 }
+type Carved = Pick<Plate, 'cones' | 'trenches' | 'size' | 'rings' | 'bores' | 'slots' | 'cuts'>;
 /** 573차: 넓은 면의 원뿔과 V홈 등을 글로 적을 값(mm)으로: 갈래마다, 앞면의 것부터 */
-export function carveRows({ cones, trenches, size: [, , T], rings, bores, slots, cuts }: Pick<Plate, 'cones' | 'trenches' | 'size' | 'rings' | 'bores' | 'slots' | 'cuts'>, mm: number): PlateCarve[] {
-  // 위에서 본 고리의 차례는 drawn과 같다(윤곽 · 구멍 · 홈, 옆면의 것, 원뿔, V홈 등)
-  let loop = rings.length + bores.filter((x) => !x.again && gap(x.a, x.b)).length + slots.length + cones.length - new Set(cuts.flatMap((x) => x.cone ?? [])).size;
+export const carveRows = (p: Carved, mm: number): PlateCarve[] => seated(p, mm).map((x) => x.row);
+/** 588차: carveRows의 것마다, 그 입구가 그 줄의 shapes의 몇째 고리인가와, 다른 홈과 만나거나 끝이 둥근 홈이면 중심선의 두 끝(mm, 윤곽의 왼쪽 아래에서). 가공 도면이 자리를 적는다 */
+export function carveSeats(p: Carved, mm: number): NonNullable<PlateRow['seats']> {
+  const [x0, y0] = reachOf(p.rings);
+  const n = (v: number): number => Number((v * mm).toFixed(3));
+  return seated(p, mm).map(({ seat, run }) => {
+    if (!run?.ends) return [seat];
+    // 둥근 끝은 그 끝까지(veeLong과 같은 자)
+    const l = gap(run.a, run.b);
+    const [dx, dy] = [((run.b[0] - run.a[0]) / l) * (run.wide / 2), ((run.b[1] - run.a[1]) / l) * (run.wide / 2)];
+    const [far, near] = [run.ends[1].round ? 1 : 0, run.ends[0].round ? 1 : 0];
+    return [seat, n(run.a[0] - near * dx - x0), n(run.a[1] - near * dy - y0), n(run.b[0] + far * dx - x0), n(run.b[1] + far * dy - y0)];
+  });
+}
+function seated({ cones, trenches, size: [, , T], rings, bores, slots, cuts }: Carved, mm: number): { row: PlateCarve; seat: number; run?: Trench }[] {
+  // 위에서 본 고리의 차례는 drawn과 같다(윤곽 · 구멍 · 홈, 옆면의 것, 원뿔, V홈 등). 끝이 뾰족한 구멍의 곧은 벽은 홈의 고리에 있다
+  let loop = rings.length + bores.filter((x) => !x.again && gap(x.a, x.b)).length + slots.length;
+  const stood = new Map(cuts.flatMap((x, k) => (x.cone === undefined ? [] : [[x.cone, rings.length - cuts.length + k] as const])));
   const n = (v: number): number => Number((v * mm).toFixed(3));
   const kinds = ['tip', 'sink', 'groove'];
   const value = (x: PlateCarve): number[] => [kinds.indexOf(x.kind), x.back ? 1 : 0, x.d ?? 0, x.hole ?? 0, x.len ?? 0, x.wide ?? 0, x.from ?? 0, x.depth, x.tip ?? 0];
   return [
-    ...cones.map(({ up, r, r1, z0, z1, angle }): PlateCarve => {
+    ...cones.map(({ up, r, r1, z0, z1, angle }, k): { row: PlateCarve; seat: number } => {
       const [from, to] = up > 0 ? [T - z0, T - z1] : [z0, z1];
       const back = up < 0 ? { back: true as const } : {};
-      return r1 ? { kind: 'sink', ...back, depth: n(to), ...(n(from) ? { from: n(from) } : {}), d: n(2 * r), hole: n(2 * r1), angle: Math.round(angle) } : { kind: 'tip', ...back, depth: n(from), d: n(2 * r), tip: n(to), angle: Math.round(angle) };
+      const seat = stood.get(k) ?? loop++;
+      return { seat, row: r1 ? { kind: 'sink', ...back, depth: n(to), ...(n(from) ? { from: n(from) } : {}), d: n(2 * r), hole: n(2 * r1), angle: Math.round(angle) } : { kind: 'tip', ...back, depth: n(from), d: n(2 * r), tip: n(to), angle: Math.round(angle) } };
     }),
-    ...trenches.map((x): PlateCarve => {
+    ...trenches.map((x): { row: PlateCarve; seat: number; run: Trench } => {
       const shape = trenchShape(x, T, mm);
-      const on = loop;
+      const seat = loop;
       loop += shape.fold === undefined ? 1 : 2;
-      return { kind: 'groove', ...(x.up < 0 ? { back: true } : {}), depth: n(x.deep), len: n(veeLong(x)), wide: n(x.wide), shape, ...(x.ends || shape.fold !== undefined ? { on } : {}) };
+      return { seat, run: x, row: { kind: 'groove', ...(x.up < 0 ? { back: true } : {}), depth: n(x.deep), len: n(veeLong(x)), wide: n(x.wide), shape, ...(x.ends || shape.fold !== undefined ? { on: seat } : {}) } };
     }),
-  ].sort((a, b) => value(a).reduce((d, v, k) => d || v - value(b)[k]!, 0));
+  ].sort((a, b) => value(a.row).reduce((d, v, k) => d || v - value(b.row)[k]!, 0));
 }
 /** 570차: 이어진 것은 뒤에, 그 가운데서는 얕은 것(바깥 겹)부터 */
 const tied = (a: PlateBore | PlateSlot, b: PlateBore | PlateSlot): number => (a.joined ? 1 : 0) - (b.joined ? 1 : 0) || (a.joined ? a.depth - b.depth : 0);

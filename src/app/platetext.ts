@@ -3,7 +3,7 @@ import { fileText as F, joinMixed, mix, nameText, type Mixed } from './filetext'
 import { fmtCount, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
 import type { SideCut } from '../convert/sidecuts';
-import type { PlateBarWork, PlateBore, PlateCarve, PlateRim, PlateRimSpan, PlateRow, PlateShape, PlateSlot } from './protocol';
+import type { PlateBarWork, PlateBore, PlateCarve, PlateMill, PlateRim, PlateRimSpan, PlateRow, PlateShape, PlateSlot } from './protocol';
 
 /** 이름들(앞의 셋까지) */
 export function names(r: PlateRow): Mixed {
@@ -33,6 +33,9 @@ const sideName = ({ size }: Pick<PlateRow, 'size'>, { side, edge }: Pick<PlateBo
 const tied = (x: { joined?: true }, said: Mixed): Mixed => (x.joined ? mix`${put(said)}(이어짐)` : said);
 type Num = (mm: number) => string;
 type Bit = string | ReturnType<typeof F>;
+/** 한 마디에 든 것들의 자리를 잇는 글이나, 자리들을 한꺼번에 적는 꼴(588차 가공 도면 — 같은 간격이면 첫 자리와 간격으로) */
+export type Seats = string | ((at: readonly number[]) => Bit);
+const seats = (at: readonly number[], n: Num, sep: Seats): Bit => (typeof sep === 'string' ? at.map(n).join(sep) : sep(at));
 /** 577차: 재단한 판에서의 값(convert/sidecuts.ts — 줄의 것과 같은 차례)과 그 수를 적는 꼴 */
 export interface Sawn<X> {
   cut: readonly SideCut<X>[];
@@ -66,7 +69,7 @@ export function slotWide(wide: number, shape: PlateShape | undefined, n: Num, co
   return foot ? put(mix`${n(wide)}(V홈, 바닥의 폭 ${n(foot)}, 각 ${fmtCount(angle)}°)`) : put(mix`${n(wide)}(V홈, 각 ${fmtCount(angle)}°)`);
 }
 /** 585차: 넓은 면 홈의 길이. 둥글거나 다른 홈과 만난 끝이 있으면 그것도 */
-export function runLong(len: number, shape: PlateShape | undefined, n: Num): Bit {
+export function runLong(len: number, shape: Pick<PlateShape, 'round' | 'met'> | undefined, n: Num): Bit {
   const { round, met } = shape ?? {};
   if (round && met) return put(mix`${n(len)}(한쪽 끝은 둥글고 다른 끝은 다른 홈과 만남)`);
   if (round) return round > 1 ? put(mix`${n(len)}(두 끝이 둥긂)`) : put(mix`${n(len)}(한쪽 끝이 둥긂)`);
@@ -93,8 +96,67 @@ export function carveTexts(carves: readonly PlateCarve[], n: Num, unit: string, 
     return by ? sawn(said, [cut.get(l[0]!)!], ([now]) => (by.n(len) === by.n(now!.len ?? 0) ? [] : [mix`홈 길이 ${by.n(now!.len!)}`]), true) : said;
   });
 }
+/** 588차: 적는 글이 같은지 견줄 열쇠(자리와 고리의 번호는 뺀다). 글을 만들어 견주면 구멍마다 한 번씩 옮겨야 한다 */
+export const sameKey = (x: object, n: Num): string => JSON.stringify(x, (k, v: unknown) => (k === 'on' || k === 'at' || k === 'isles' || k === 'runs' ? undefined : typeof v === 'number' ? n(v) : v));
+/** 같은 수를 거듭 적지 않는다(구멍이 많은 판에는 같은 지름과 깊이가 되풀이된다) */
+export function remembered(n: Num): Num {
+  const had = new Map<number, string>();
+  return (v) => {
+    let s = had.get(v);
+    if (s === undefined) had.set(v, (s = n(v)));
+    return s;
+  };
+}
+/** 588차: 서로 이어진 네모난 홈은 저마다 하나로 */
+export const millBits = (x: PlateMill): (PlateMill & { joined?: true })[] => (x.kind === 'pocket' && x.runs ? x.runs.map((run) => ({ kind: x.kind, ...(x.back ? { back: x.back } : {}), depth: x.depth, on: x.on, ...run, joined: true })) : [x]);
+/** 588차: 적는 차례: 둥근 것부터, 뚫린 것부터, 앞면의 것부터, 작은 것부터(고리의 차례는 놓인 자세에 따라 다르다) */
+export function millSort<X>(l: readonly X[], of: (x: X) => PlateMill): X[] {
+  const value = (x: PlateMill): number[] => [x.d === undefined ? 1 : 0, x.kind === 'hole' ? 0 : 1, x.odd ? 1 : 0, x.back ? 1 : 0, x.d ?? 0, x.wide ?? 0, x.len ?? 0, x.depth];
+  return l.map((x) => ({ x, v: value(of(x)) })).sort((p, q) => p.v.reduce((s, v, k) => s || v - q.v[k]!, 0)).map((p) => p.x);
+}
+/**
+ * 588차: 넓은 면에 곧게 판 구멍과 홈: 크기가 같은 것끼리 한 마디. 값은 가공 합계와 같은 것이다(PlateRow.mills)
+ * 전에는 줄에 구멍의 개수와 홈의 깊이만 적어, 부품 하나를 들고 일하는 사람이 어느 날을 쓸지 알 수 없었다. by: 테이프를 붙일 변까지 트인 홈은 재단한 판에서의 크기도
+ */
+export function millTexts(mills: readonly PlateMill[], n: Num, unit: string, by?: Sawn<PlateMill>): Mixed[] {
+  const say = ({ kind, back, d, len = 0, wide = 0, depth, round, corner, odd, joined }: PlateMill & { joined?: true }, count: number): Mixed => {
+    const [long, across] = [runLong(len, round ? { round } : undefined, n), slotWide(wide, undefined, n, corner)];
+    if (kind === 'hole')
+      return d !== undefined ? mix`넓은 면 관통 구멍 ${fmtCount(count)}개: 지름 ${n(d)} ${unit}`
+        : odd ? mix`넓은 면 네모나지 않은 관통 구멍 ${fmtCount(count)}개: 두른 네모의 길이 ${n(len)}, 폭 ${n(wide)} ${unit}`
+        : mix`넓은 면 둥글지 않은 관통 구멍 ${fmtCount(count)}개: 길이 ${long}, 폭 ${across} ${unit}`;
+    const said = tied(joined ? { joined } : {}, d !== undefined ? mix`넓은 면 막힌 구멍 ${fmtCount(count)}개: 지름 ${n(d)}, 깊이 ${n(depth)} ${unit}`
+      : odd ? mix`넓은 면 네모나지 않은 홈 ${fmtCount(count)}개: 두른 네모의 길이 ${n(len)}, 폭 ${n(wide)}, 깊이 ${n(depth)} ${unit}`
+      : mix`넓은 면 홈 ${fmtCount(count)}개: 길이 ${long}, 폭 ${across}, 깊이 ${n(depth)} ${unit}`);
+    return back ? mix`${put(said)}(뒷면)` : said;
+  };
+  // 재단한 판의 것: 이어진 홈은 저마다의 것끼리(재단한 고리를 다시 가르지 못했으면 모른다)
+  const all = mills.flatMap((x, i): { x: PlateMill & { joined?: true }; now?: PlateMill | null }[] => {
+    const bits = millBits(x);
+    if (!by) return bits.map((b) => ({ x: b }));
+    const cut = millBits(by.cut[i] as PlateMill);
+    return bits.map((b, k) => ({ x: b, now: cut.length === bits.length ? cut[k]! : null }));
+  });
+  const later = ({ x, now }: (typeof all)[number]): Mixed[] => {
+    if (!by || now === undefined) return [];
+    if (!now) return [['길이가 다름']];
+    const differ = (k: 'd' | 'len' | 'wide'): boolean => x[k] !== undefined && now[k] !== undefined && by.n(x[k]) !== by.n(now[k]);
+    return [...(differ('d') ? [mix`지름 ${by.n(now.d!)}`] : []), ...(differ('len') ? [x.kind === 'hole' ? mix`구멍 길이 ${by.n(now.len!)}` : mix`홈 길이 ${by.n(now.len!)}`] : []), ...(differ('wide') ? [mix`폭 ${by.n(now.wide!)}`] : [])];
+  };
+  const sorted = millSort(all, (a) => a.x);
+  const [own, sawnBy] = [remembered(n), by && remembered(by.n)];
+  return alike(sorted, ({ x, now }) => [sameKey(x, own), sawnBy && (now ? sameKey(now, sawnBy) : '')]).map((l) => {
+    const [said, bits] = [say(l[0]!.x, l.length), later(l[0]!)];
+    return bits.length ? mix`${put(said)}(재단한 판에서는 ${put(joinMixed(bits.map((x) => [put(x)]), ', '))})` : said;
+  });
+}
+/** 588차: 크기를 적은 넓은 면의 것(mills · carves)에 들지 않은 관통 구멍의 수와 홈의 깊이들(mm). 크기를 읽지 못한 비스듬한 자리의 바닥 등이다 */
+export function untold({ holes, depths, mills = [], carves = [] }: Pick<PlateRow, 'holes' | 'depths' | 'mills' | 'carves'>): { holes: number; depths: number[] } {
+  const told = [...mills.flatMap((x) => (x.kind === 'pocket' ? [x.depth] : [])), ...carves.flatMap((x) => (x.kind === 'groove' ? [x.depth] : []))];
+  return { holes: holes - mills.filter((x) => x.kind === 'hole').length, depths: depths.filter((v) => !told.some((d) => Math.abs(d - v) < 0.06)) };
+}
 /** 옆면 구멍: 변과 크기, 앞면에서의 거리가 같은 것끼리 한 마디. 577차: 재단한 판에서의 깊이와 자리를 뒤에 */
-export function boreTexts(r: Pick<PlateRow, 'size'>, bores: readonly PlateBore[], n: (mm: number) => string, unit: string, sep = ', ', by?: Sawn<PlateBore>): Mixed[] {
+export function boreTexts(r: Pick<PlateRow, 'size'>, bores: readonly PlateBore[], n: (mm: number) => string, unit: string, sep: Seats = ', ', by?: Sawn<PlateBore>): Mixed[] {
   const cut = pairs(bores, by);
   const sized = ({ d, depth, tip, sink }: PlateBore, m: Num): unknown[] => [m(d), m(depth), tip && [m(tip.depth), tip.angle], sink && [m(sink.d), sink.angle]];
   const later = (x: PlateBore): unknown[] => {
@@ -105,18 +167,18 @@ export function boreTexts(r: Pick<PlateRow, 'size'>, bores: readonly PlateBore[]
     const { side, d, z, sink } = l[0]!;
     const name = sideName(r, l[0]!, n);
     const [across, deep] = [boreWide(d, sink, n), boreDeep(l[0]!, n)];
-    const at = l.map((x) => n(x.at)).join(sep);
+    const at = seats(l.map((x) => x.at), n, sep);
     const said = tied(l[0]!, side < 2
       ? mix`${name} 구멍 ${fmtCount(l.length)}개: 지름 ${across}, 깊이 ${deep}, 앞면에서 ${n(z)}, 아래 끝에서 ${at} ${unit}`
       : mix`${name} 구멍 ${fmtCount(l.length)}개: 지름 ${across}, 깊이 ${deep}, 앞면에서 ${n(z)}, 왼쪽 끝에서 ${at} ${unit}`);
     if (!by) return said;
     return sawn(said, l.map((x) => cut.get(x)!), (now) => {
       const [was, own, m] = [l[0]!, now[0]!, by.n];
-      const ats = (k: readonly PlateBore[]): string => k.map((x) => m(x.at)).join(sep);
+      const ats = (k: readonly PlateBore[]): Bit => seats(k.map((x) => x.at), m, sep);
       return [
         ...(mixText([boreWide(was.d, was.sink, m)]) === mixText([boreWide(own.d, own.sink, m)]) ? [] : [was.sink && !own.sink ? mix`지름 ${m(own.d)}(접시 자리 없음)` : mix`지름 ${boreWide(own.d, own.sink, m)}`]),
         ...(mixText([boreDeep(was, m)]) === mixText([boreDeep(own, m)]) ? [] : [mix`깊이 ${boreDeep(own, m)}`]),
-        ...(ats(l) === ats(now) ? [] : [side < 2
+        ...(mixText([ats(l)]) === mixText([ats(now)]) ? [] : [side < 2
           ? mix`아래 끝에서 ${ats(now)}`
           : mix`왼쪽 끝에서 ${ats(now)}`]),
       ];
@@ -129,7 +191,7 @@ const slotFrom = ({ side, open }: Pick<PlateSlot, 'side' | 'open'>, long: string
   : side < 2 ? (open === 1 ? [`아래 끝부터 길이 ${long}`] : [`위 끝부터 길이 ${long}`])
   : open === 1 ? [`왼쪽 끝부터 길이 ${long}`] : [`오른쪽 끝부터 길이 ${long}`];
 /** 566차: 옆면의 네모난 홈과 구멍: 변과 크기, 앞면에서의 거리가 같은 것끼리 한 마디. 끝이 트인 것은 그 끝부터의 길이로. 577차: 재단한 판에서 달라지는 것을 뒤에 */
-export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[], n: (mm: number) => string, unit: string, sep = ', ', by?: Sawn<PlateSlot>): Mixed[] {
+export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[], n: (mm: number) => string, unit: string, sep: Seats = ', ', by?: Sawn<PlateSlot>): Mixed[] {
   const cut = pairs(slots, by);
   const say = (l: readonly PlateSlot[]): Mixed => {
     const { side, len, depth, z, open, through, round, tip } = l[0]!;
@@ -145,7 +207,7 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
       if (round) return mix`${name} 한쪽 끝만 둥근 홈 ${fmtCount(l.length)}개: ${put(from)}, 폭 ${wide}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)} ${unit}`;
       return mix`${name} 홈 ${fmtCount(l.length)}개: ${put(from)}, 폭 ${wide}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)} ${unit}`;
     }
-    const at = l.map((x) => n(x.at)).join(sep);
+    const at = seats(l.map((x) => x.at), n, sep);
     if (round === 'floor')
       return side < 2
         ? mix`${name} 바닥이 둥근 홈 ${fmtCount(l.length)}개: 길이 ${long}, 폭 ${wide}, 깊이 ${deep}, 앞면에서 홈까지 ${n(z)}, 아래 끝에서 홈까지 ${at} ${unit}`
@@ -176,7 +238,7 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
     if (!by) return said;
     return sawn(said, l.map((x) => cut.get(x)!), (now) => {
       const [was, own, m] = [l[0]!, now[0]!, by.n];
-      const ats = (k: readonly PlateSlot[]): string => k.map((x) => m(x.at)).join(sep);
+      const ats = (k: readonly PlateSlot[]): Bit => seats(k.map((x) => x.at), m, sep);
       const wide = (x: PlateSlot): Bit => slotWide(x.wide, x.shape, m, x.corner);
       const deep = (x: PlateSlot): Bit => (x.through ? put(mix`${m(x.depth)}(관통)`) : m(x.depth));
       const long = m(own.len);
@@ -185,7 +247,7 @@ export function slotTexts(r: Pick<PlateRow, 'size'>, slots: readonly PlateSlot[]
         ...(mixText([wide(was)]) === mixText([wide(own)]) ? [] : [mix`폭 ${wide(own)}`]),
         ...(mixText([deep(was)]) === mixText([deep(own)]) ? [] : [mix`깊이 ${deep(own)}`]),
         ...(m(was.z) === m(own.z) ? [] : [mix`앞면에서 홈까지 ${m(own.z)}`]),
-        ...(own.open || ats(l) === ats(now) ? [] : [own.side < 2
+        ...(own.open || mixText([ats(l)]) === mixText([ats(now)]) ? [] : [own.side < 2
           ? mix`아래 끝에서 홈까지 ${ats(now)}`
           : mix`왼쪽 끝에서 홈까지 ${ats(now)}`]),
       ];
@@ -215,9 +277,9 @@ function barSize(w: PlateBarWork, n: Num): Mixed {
   return mix`길이 ${runLong(len, shape, n)}, 폭 ${across}, 깊이 ${kind === 'groove' ? runDeep(depth, shape, n) : deep}`;
 }
 /** 크기 뒤에 자리를 붙인다: l은 크기가 같은 것들. 쉼표가 언어마다 달라 자리의 짝마다 한 문장으로 둔다 */
-function barSeat(l: readonly PlateBarWork[], n: Num, sep: string): Mixed {
+function barSeat(l: readonly PlateBarWork[], n: Num, sep: Seats): Mixed {
   const { face, kind, open, full } = l[0]!;
-  const [size, a, b] = [put(barSize(l[0]!, n)), l.map((w) => n(w.at[0])).join(sep), n(l[0]!.at[1])];
+  const [size, a, b] = [put(barSize(l[0]!, n)), seats(l.map((w) => w.at[0]), n, sep), n(l[0]!.at[1])];
   const [end, front] = [face < 2, face === 4 || face === 5];
   if (kind === 'tenon') return mix`${size}, 앞쪽 면에서 장부까지 ${b}, 아래쪽 면에서 장부까지 ${a}`;
   if (kind !== 'slot')
@@ -243,7 +305,7 @@ const barFace = ({ face, sunk }: PlateBarWork, n: Num): ReturnType<typeof F> => 
  * 579차: 각재의 가공: 면과 크기가 같은 것끼리 한 마디. 자리는 부재의 가장 바깥에서 — 길이는 왼쪽 끝에서, 앞뒤와 두 끝의 높이는 아래쪽 면에서, 위아래와 두 끝의 두께 쪽은 앞쪽 면에서.
  * 구멍은 가운데까지, 홈은 가까운 벽까지(「홈까지」)
  */
-export function barTexts(works: readonly PlateBarWork[], n: Num, unit: string, sep = ', '): Mixed[] {
+export function barTexts(works: readonly PlateBarWork[], n: Num, unit: string, sep: Seats = ', '): Mixed[] {
   const own = (w: PlateBarWork): unknown[] => [w.face, w.kind, w.sunk && n(w.sunk), w.round, w.tipped, !!w.joined, w.short, w.angle, w.open, mixText([put(barSize(w, n))]), n(w.at[1])];
   return alike(works, own).map((l): Mixed => {
     const w = l[0]!;
@@ -362,3 +424,19 @@ export function rimChanges(a: PlateRow, b: PlateRow, laid: readonly PlateRim[] |
       return [edging.has(mat) ? mix`엣지 ${nameText(mat)}: ${p} → ${q}` : mix`옆면 재질 ${nameText(mat)}: ${p} → ${q}`];
     });
 }
+
+/** 자리와 크기를 적지 못한 옆면의 구멍·홈. 바깥 옆면에 닿지 않는 것(567차 — 막힌 T홈 등)은 옆면이라고 하지 않는다 */
+export const sideNote = (r: PlateRow): string =>
+  // 579차: 각재는 네 면을 다 보므로 옆면과 속을 가르지 않는다
+  r.bar ? (r.works ? '그 밖에 읽지 못한 구멍이나 홈이 더 있음(윤곽에 없음)' : '읽지 못한 구멍이나 홈이 있음(윤곽에 없음)')
+  : r.hidden ? (r.bores || r.slots ? '그 밖에 판 속에 가려진 홈이 더 있음(윤곽에 없음)' : '판 속에 가려진 홈이 있음(윤곽에 없음)')
+  : (r.bores || r.slots ? '그 밖에 옆면에 구멍이나 홈이 더 있음(윤곽에 없음)' : '옆면에 구멍이나 홈이 있음(윤곽에 없음)');
+/** 570차: 이어진 것을 나눠 적은 줄에 붙이는 글(없으면 null). 579차: 각재는 앞뒤의 것도 */
+export const tieNote = (r: PlateRow): string | null => r.bar ? (r.works?.some((x) => x.joined) ? '서로 이어진 구멍과 홈은 저마다 그 면에서 잰 깊이로 적음' : null) : (r.bores?.some((x) => x.joined) || r.slots?.some((x) => x.joined) ? '이어진 옆면 홈·구멍은 저마다 옆면에서 잰 깊이로 나눠 적음' : null);
+/** 넓은 면의 읽지 못한 비스듬한 데. 읽은 것이 있으면(573차) 그 밖에 더 있다는 말로 */
+export const tiltNote = (r: PlateRow): string => (r.bar ? '비스듬히 깎인 데가 더 있음(윤곽에 없음)' : r.carves ? '그 밖에 넓은 면에 비스듬히 깎인 데가 더 있음(윤곽에 없음)' : '넓은 면에 비스듬히 깎인 데가 있음(윤곽에 없음)');
+/** 비스듬한 옆면. 579차: 각재에서는 끝을 자른 각을 따로 적으므로 그 밖의 모깎기·둥글림이다 */
+export const slopeNote = (r: PlateRow): string => (r.bar ? '모서리가 깎이거나 둥글려져 있음(가장 바깥이 윤곽)' : '옆면이 비스듬함(가장 바깥이 윤곽)');
+/** 575차: 재단 크기를 셈하지 못한 까닭. 577차: 옆면 구멍이나 홈이 있으면 그 자리도 셈하지 못했다 */
+export const lostNote = (r: Pick<PlateRow, 'bores' | 'slots'>, why: string): Mixed => (r.bores || r.slots ? mix`재단 크기와 옆면 구멍·홈의 자리를 셈하지 못함(${put([why])})` : mix`재단 크기를 셈하지 못함(${put([why])})`);
+export const CAVITY = '속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)';
