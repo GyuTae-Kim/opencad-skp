@@ -47,6 +47,9 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/goodsview.ts': { h1: 1 },
   // 598차: 재료비 셈의 갈래들(h4)과 인쇄 쪽의 하나뿐인 h1, 그 아래의 표마다의 h4
   'src/app/costview.ts': { h1: 1, h4: 8 },
+  // 605차: 견적서 — 탭의 「견적서」 묶음 안의 여섯 갈래, 인쇄하는 두 종이의 제목과 그 아래의 달라진 것 · 조건 · 더하는 줄 · 재료비에 들지 않은 것
+  'src/app/quoteview.ts': { h4: 6 },
+  'src/app/quotepaper.ts': { h1: 2, h4: 4 },
   // 599차: 재단 의뢰표의 칸 · 줄과 시트 · 적는 법 · 미리 보기 · 서식 옮기기
   'src/app/orderview.ts': { h4: 5 },
   // 600차: 업체 견본에서 읽은 칸(「재단 의뢰표」 묶음 안), 인쇄하는 도면 목록의 제목

@@ -25,7 +25,7 @@ import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
 import type { KeptCosts } from './keep';
-import { amountCell, CURRENCIES, isCurrency, moneyText, priceCell, priceText, priceTyped, quantityCell, quantityText, readPrice } from './money';
+import { amountCell, CURRENCIES, type Currency, isCurrency, moneyText, priceCell, priceText, priceTyped, quantityCell, quantityText, readPrice } from './money';
 import type { NestView } from './nestview';
 import { unitText } from './owners';
 import { groupSection, hint } from './panel';
@@ -68,6 +68,19 @@ interface Gathered {
   lines: CostLine[];
   missing: Mixed[];
   notes: string[];
+}
+
+/** 가구마다의 재료비와 거기 들지 않은 것 */
+export interface Shares {
+  currency: Currency;
+  /** 나누지 않았으면 무엇을 물어도 모두의 것이다. cost: 셈하지 못했으면 null, blank: 값을 넣지 않은 재료들 */
+  of(u: Unit | null): { cost: bigint | null; blank: Mixed[] };
+  /** 아직 세지 않은 것 */
+  missing: readonly Mixed[];
+  /** 가구로 나누지 않은 「그 밖의 비용」의 합 */
+  apart: bigint | null;
+  /** 앞 판과 견줘 고른 부품만의 재료다 */
+  picked: boolean;
 }
 
 export class CostView {
@@ -233,6 +246,26 @@ export class CostView {
   private count(got = this.gather()): { got: Gathered; sum: Costed } {
     const more = this.more.filter((x) => x.name.trim() || x.typed.trim()).map((x): [string, string] => [x.name.trim(), x.price]);
     return (this.now = { got, sum: costed(got.lines, (key) => this.price(key), more, this.furn.units, this.book.currency) });
+  }
+  /** 605차: 견적서(quoteview.ts)가 묻는다 */
+  forQuote(): Shares | null {
+    if (!this.list) return null;
+    const { got, sum } = this.count();
+    const many = this.furn.units.length > 0;
+    const has = (x: CostLine, u: Unit | null): boolean => !many || !!x.by.get(u);
+    return {
+      currency: this.book.currency,
+      of: (u) => {
+        const own = sum.lines.filter((x) => has(x.line, u));
+        const blank = own.filter((x) => x.amount === null && !x.line.some).map((x) => x.line.say);
+        const cost = many ? (sum.units.find((x) => x.unit === u)?.total ?? 0n) : sum.total - sum.apart;
+        // 값이 든 줄이 하나도 없는데 빠진 것이 있으면 0원이 아니라 모르는 것이다
+        return { cost: own.some((x) => x.amount !== null) || !(blank.length || got.missing.length) ? cost : null, blank };
+      },
+      missing: got.missing,
+      apart: sum.more.length ? sum.apart : null,
+      picked: !!this.recut.picks(),
+    };
   }
   /** 작업 묶음이 묻는다: 값을 하나도 넣지 않았다 */
   get empty(): boolean {

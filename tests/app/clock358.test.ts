@@ -59,6 +59,10 @@ const SITES: Site[] = [
   { file: 'src/app/apartmesh.ts', has: 'let end = performance.now() + SLICE', clock: 'mono', why: '① 떨어뜨리는 셈 · 사본 만들기 · 가린 것 보기 · 치수 도면을 나눠 도는 한 몫 10 ms의 끝(589차)' },
   { file: 'src/app/apartmesh.ts', has: 'if (performance.now() < end)', clock: 'mono', why: '① 그 한 몫이 끝났는지(589차)' },
   { file: 'src/app/sizeview.ts', has: 'const date = ', clock: 'wall', why: '② 치수 도면을 인쇄한 날짜 보이기(590차)' },
+  // 605차 견적서: 낸 견적을 적은 때(앞 견적을 고르는 칸에 보임), 적은 날짜나 오늘, 속셈을 인쇄한 날짜
+  { file: 'src/app/quoteview.ts', has: 'now = Date.now()): Promise<Sent>', clock: 'wall', why: '② 낸 견적의 때를 적고 보이기(605차)' },
+  { file: 'src/app/quoteview.ts', has: 'const day = kept.date', clock: 'wall', why: '② 견적서에 적은 날짜 보이기(605차)' },
+  { file: 'src/app/quoteview.ts', has: 'title: joinMixed([[F(this.d.name)]', clock: 'wall', why: '② 속셈을 인쇄한 날짜 보이기(605차)' },
   { file: 'src/app/checkview.ts', has: 'const date = ', clock: 'wall', why: '② 만들기 전 점검을 인쇄한 날짜 보이기(604차)' },
   { file: 'src/app/stepview.ts', has: 'const date = ', clock: 'wall', why: '② 조립 설명서를 인쇄한 날짜 보이기(603차)' },
   { file: 'src/app/keep.ts', has: 'now = Date.now()', clock: 'wall', why: '② 파일마다 고친 것을 적은 때 저장(593차 — 다시 연 날의 날짜로 보이고, 자리가 모자라면 오래된 파일부터 버린다)' },
@@ -182,7 +186,7 @@ describe('358차 (A) 시간 재기 — 차이·제한은 단조 시계, 시각 �
     // 565차: 단조 14 → 16(재단 배치를 나눠 셈하는 한 몫의 끝 — 둘)
     // 555차: 단조 13 → 14(시트 높이에 맞춘 카메라로 보기 기록의 지금 칸 고치기 — refitView)
     // 596차: 단조 21 → 23(새로 자를 것을 견주는 첫 몫의 끝 — 둘)
-    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([52, 25, 23, 4]);
+    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([55, 28, 23, 4]);
   });
 
   it('(1) 판정: 벽시계 자리는 모두 ② 보이기·저장, 단조·대체 꼴은 ① 차이·제한 — 대체 꼴은 한 줄 한 꼴(두 시계를 섞어 빼지 않음 ③④)', () => {

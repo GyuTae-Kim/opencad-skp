@@ -11,12 +11,14 @@ import { EdgeView } from '../../src/app/edgeview';
 import { FurnView } from '../../src/app/furnview';
 import { GoodsView } from '../../src/app/goodsview';
 import { installLocalization } from '../../src/app/i18n';
+import { Keep } from '../../src/app/keep';
 import { NestView } from '../../src/app/nestview';
 import type { PlateList } from '../../src/app/protocol';
+import { keyOf, writeMarks } from '../../src/app/shopmarks';
 import { mmPerSceneUnit } from '../../src/app/units';
 import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
 import { skpToScene } from '../../src/index';
-import { type Board, cabinet, drawer, suites } from '../suites';
+import { type Board, cabinet, drawer, type Group, suites } from '../suites';
 
 type Made = { scene: ReturnType<typeof skpToScene>; out: ReturnType<typeof sceneToPlates> };
 const read = (bytes: Uint8Array): Made => {
@@ -26,11 +28,17 @@ const read = (bytes: Uint8Array): Made => {
 let made: Made;
 let clean: Made;
 let walled: Made;
+/** 경첩을 그리지 않은 문 둘(하나는 GUID가 없음)과, 거기서 장을 옮기고 선반을 더한 다음 판 */
+let hung: Made[];
 beforeAll(() => {
   // 옆판에 3 mm씩 파고든 선반, 안으로 든 문 뒤 12 mm의 서랍, 어디에도 닿지 않은 조각
   const bad: Board[] = [...cabinet('장', 600), ['장-선반', [15, 100, 400], [570, 380, 18]], ['장-문', [20, 0, 20], [560, 18, 680]], ['장-조각', [200, 200, 300], [160, 60, 18]]];
   made = read(suites([[{ name: '장', boards: bad, kids: [[{ name: '서랍', boards: drawer('장', 538) }, [31, 48, 60]]] }, [0, 0, 0], undefined, 1], [{ name: '낮은장', boards: cabinet('낮은장', 800, 500) }, [5000, 0, 0], undefined, 2]]));
   clean = read(suites([[{ name: '장', boards: cabinet('장', 600) }]]));
+  hung = [undefined, 300].map((shelf, k) => {
+    const box = (name: string, guid?: number): Group => ({ name, boards: cabinet(name, 600, 720, shelf), kids: [[[`${name}-문`, [0, 0, 0], [598, 18, 718]], [1, -19, 1], undefined, guid]] });
+    return read(suites([[box('왼장', 5), [400 * k, 0, 0], undefined, 1], [box('오른장'), [3000, 0, 0], undefined, 2]]));
+  });
   // 바닥보다 50 mm 아래까지 그린 벽이 30 mm 곁에 혼자 서 있고, 그보다 100 mm 아래에 슬래브가 있다
   walled = read(suites([[{ name: '장', boards: [...cabinet('장', 600), ['장-조각', [200, 200, 300], [160, 60, 18]]] }], [{ name: '벽', boards: [['벽-판', [0, 0, 0], [100, 900, 2000]]] }, [630, -300, -50], undefined, 2], [{ name: '슬래브', boards: [['슬래브-판', [0, 0, 0], [3000, 2000, 50]]] }, [-500, -500, -200], undefined, 3]]));
 });
@@ -44,18 +52,19 @@ afterEach(() => {
   forgetChecks();
 });
 let docs = 0;
-const open = async ({ scene, out }: Made) => {
+const open = async ({ scene, out }: Made, print?: number) => {
   const list = out.plates as PlateList;
   const d: SkpDoc = Object.assign(createDoc('장.skp', 1, { scene } as never), { id: ++docs });
   const root = document.body.appendChild(document.createElement('div'));
   const stage = document.body.appendChild(document.createElement('div'));
   const edges = new EdgeView(d);
-  const furn = new FurnView({ changed: () => view?.regroup(), show() {}, light() {} }, d);
+  for (const r of list.rows) delete r.no;
+  const furn = new FurnView({ changed: () => view?.regroup(), show() {}, light() {} }, d, print ? new Keep(Promise.resolve(new Uint8Array(32).fill(print).buffer), d, localStorage) : undefined);
   const goods = new GoodsView({ track() {}, light() {}, picked() {} }, d, furn);
   const nest = new NestView({ show() {}, track() {} }, d, edges);
   const bars = new BarView({ show() {}, track() {}, light() {} } as never, d, { picks: () => null, notice: () => [] } as never);
   edges.set(list, out.shapes!);
-  furn.set(list);
+  furn.set(list, out.prints ?? null);
   goods.set(list, out.goods);
   nest.set(list, out.shapes!, out.prints ?? null);
   bars.set(list, out.prints ?? null);
@@ -95,6 +104,34 @@ describe('604차: 만들기 전 점검', () => {
     expect(rows.at(-1)).toBe(`${bit}번 장-조각 ↔ ${shelf}번 장-선반 | 닿는 부품이 없음 · 가장 가까운 것까지 82 mm`);
     expect([a.texts('.check-said'), a.texts('.check-row .count')]).toEqual([['살필 것 4가지, 모두 5곳'], ['2곳']]);
     expect(a.texts('.check-doors summary')).toEqual(['문으로 본 것 1짝의 경첩 쪽']);
+  });
+  it('605차: 문마다 고른 경첩의 쪽을 이 파일에 기억하고, 고친 파일의 같은 문에 잇고, 표시와 함께 다른 기기로 옮긴다', async () => {
+    const ways = (x: Awaited<ReturnType<typeof open>>): string[] => [...x.root.querySelectorAll<HTMLElement>('.check-ways .nest-field')].map((l) => `${/[왼오]\S*장-문/.exec(l.textContent!)![0]} ${l.querySelector('select')!.value || '자동'}`).sort();
+    const a = await open(hung[0]!, 1);
+    expect(ways(a)).toEqual(['오른장-문 자동', '왼장-문 자동']);
+    for (const [k, way] of [[0, 'right'], [1, 'still']] as const) {
+      const el = a.root.querySelectorAll<HTMLSelectElement>('.check-ways select')[k]!;
+      el.value = way;
+      el.dispatchEvent(new Event('change'));
+      await vi.waitFor(() => expect(a.furn.kept?.ways).toHaveLength(k + 1), { interval: 5, timeout: 5_000 });
+    }
+    const chosen = ['오른장-문 still', '왼장-문 right'];
+    expect(ways(await open(hung[0]!, 1))).toEqual(chosen);
+    // GUID로 알아보지 못하는 문은 고친 파일에서 다른 문일 수 있어 잇지 않는다
+    expect(ways(await open(hung[1]!, 2))).toEqual(['오른장-문 자동', '왼장-문 right']);
+    a.furn.tick({ list: writeMarks({ of: new Map([[keyOf(0, 0), 1]]), rest: [] }, a.furn.pieces()) });
+    const text = a.furn.workText()!;
+    localStorage.clear();
+    const b = await open(hung[0]!, 1);
+    expect([ways(b), await b.furn.takeWork(text)]).toEqual([['오른장-문 자동', '왼장-문 자동'], { read: 1, whole: true, other: false }]);
+    await vi.waitFor(() => expect(ways(b)).toEqual(chosen), { interval: 5, timeout: 5_000 });
+    // 「자동」으로 돌리면 지운다
+    for (const el of [0, 1].map((k) => b.root.querySelectorAll<HTMLSelectElement>('.check-ways select')[k]!)) {
+      el.value = '';
+      el.dispatchEvent(new Event('change'));
+    }
+    await vi.waitFor(() => expect(b.furn.kept!.ways).toBeUndefined(), { interval: 5, timeout: 5_000 });
+    expect(ways(await open(hung[0]!, 1))).toEqual(['오른장-문 자동', '왼장-문 자동']);
   });
   it('바닥 아래까지 그린 벽은 떠 있는 것이 아니다', async () => {
     const a = await open(walled);

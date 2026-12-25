@@ -129,6 +129,8 @@ const NONE = new Set([
   '(pointer: coarse) | .sec-range',
   '(pointer: coarse) | .cam-bar .fov-range',
   '(pointer: coarse) | .apart-range',
+  // 605차: 견적서에 넣을 로고(그림뿐)
+  '.quote-logo > img',
   // 591차: 인쇄할 쪽의 원판과 원재 그림(그림 속 글은 그림과 함께 커지고 작아진다)
   '.print-nest .nest-sheets svg, .print-bars .nest-sheets svg',
   "(pointer: coarse) | .prow.pick > input[type='checkbox']",

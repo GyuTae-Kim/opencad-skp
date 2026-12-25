@@ -14,7 +14,7 @@ import { resetEdges, saveEdge } from '../../src/app/edgestore';
 import { EdgeView } from '../../src/app/edgeview';
 import { FurnView, Keep } from '../../src/app/furnview';
 import { GoodsView } from '../../src/app/goodsview';
-import { installLocalization } from '../../src/app/i18n';
+import { installLocalization, mixText } from '../../src/app/i18n';
 import { amountOf, moneyText, priceTyped, readPrice, split } from '../../src/app/money';
 import { NestView } from '../../src/app/nestview';
 import type { PlateList } from '../../src/app/protocol';
@@ -147,6 +147,15 @@ describe('598차: 재료비', () => {
     expect([page.querySelector('.draw-size')!.textContent, [...page.querySelectorAll('.cost-shares tbody tr')].map((x) => [...x.children].map((y) => y.textContent!))]).toEqual(['모두 ₩103,825', units]);
     const csv = t.cost.csv().trim().split('\r\n').map((x) => x.split(','));
     expect(csv.slice(1).map((x) => [x[5], ...x.slice(8)].map(Number))).toEqual([[62000, 36345, 25655, 0], [9000, 2250, 6750, 0], [425, 425, 0, 0], [2400, 0, 2400, 0], [30000, 0, 0, 30000], [103825, 39020, 34805, 30000]]);
+    // 605차: 견적서가 가구마다 묻는 답도 같다. 그 가구에 든 재료의 값을 지우면 이름을 말하고, 그것뿐이던 가구는 0원이 아니라 모른다
+    const ask = (): (readonly [string, string[]])[] => t.furn.units.map((u) => { const x = t.cost.forQuote()!.of(u); return [String(x.cost), x.blank.map((m) => mixText(m).split(' · ')[0]!)]; });
+    expect([ask(), t.cost.forQuote()!.apart, t.cost.forQuote()!.missing]).toEqual([[['39020', []], ['34805', []]], 30_000n, []]);
+    t.price('꼭지', '');
+    t.price('두께 18', '');
+    expect(ask()).toEqual([['2675', ['두께 18 mm']], ['6750', ['두께 18 mm', '꼭지']]]);
+    t.price('단면 45', '');
+    t.price('띠', '');
+    expect(ask().map((x) => x[0])).toEqual(['null', 'null']);
     // 이름이 수식으로 읽히지 않고, 고르지 않은 가공은 적지 않는다
     expect([csv[5]![1], csv.some((x) => x[0] === '"가공"')]).toEqual([`"'=배송"`, false]);
   });

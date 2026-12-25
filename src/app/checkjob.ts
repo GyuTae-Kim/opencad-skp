@@ -96,7 +96,7 @@ export interface Model {
 }
 type Goods = readonly { name: Mixed; own: readonly number[] }[];
 
-export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'aparts' | 'units' | 'facing'>, goods: Goods): Generator<void, Model> {
+export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'aparts' | 'units' | 'facing' | 'idOf'>, goods: Goods): Generator<void, Model> {
   const { aparts } = furn;
   const base = aparts.length ? boxOf(d, aparts[0]!).min : [0, 0, 0];
   const mm = mmPerSceneUnit(d.scene.units);
@@ -133,8 +133,12 @@ export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'apart
     const sight = sightFor(solids, ask, boxes, mains);
     const fronts = yield* frontsOf(sight, ask);
     units.push({ unit, ask, sight, fronts });
-    for (const leaf of fronts.leaves) doors.push({ key: `${unit?.no ?? 0} ${model.aparts[leaf.own[0]!]![0]!}`, unit, name: partsName(model, list, furn, leaf.own), leaf });
+    for (const leaf of fronts.leaves) doors.push({ key: furn.idOf(model.aparts[leaf.own[0]!]![0]!), unit, name: partsName(model, list, furn, leaf.own), leaf });
   }
+  // 605차: 한 그룹 안에 그린 문 둘은 GUID가 같다: 몇째인지를 붙인다
+  const twins = new Map<string, Door[]>();
+  for (const x of doors) twins.set(x.key, [...(twins.get(x.key) ?? []), x]);
+  for (const l of twins.values()) if (l.length > 1) l.forEach((x, k) => (x.key += `~${k}`));
   return model;
 }
 /** 부품 여럿의 이름: 하나면 「7번 옆판 [2/4]」, 여럿이면 번호들 */
@@ -177,6 +181,7 @@ export interface Report {
 }
 
 export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, bars }: CheckAsk): Generator<void, Report> {
+  const keys = new Map(model.doors.map((x) => [x.leaf, x.key]));
   const { per, name: unit } = plainUnit(d.units);
   const digits = 1 + Math.ceil(Math.log10(per));
   const [n, fine] = [0, 1].map((k) => (mm: number): string => fmtNum(mm / per, digits + k)) as [(mm: number) => string, (mm: number) => string];
@@ -250,12 +255,12 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     return r;
   };
   const swung = (sight: Sight, leaf: Leaf, m: Motion, deg: number): Moved => ({ own: [...leaf.own, ...leaf.along], go: back(sight, (q) => posed(q, m, deg)) });
-  for (const { unit: u, ask, sight, fronts } of model.units) {
+  for (const { ask, sight, fronts } of model.units) {
     /** 문마다 볼 쪽들과, 그쪽으로 열리는 각 */
     const opens = new Map<Leaf, { m: Motion; deg: number }[]>();
     const away: Leaf[] = [];
     for (const leaf of fronts.leaves) {
-      const way = ways.get(`${u?.no ?? 0} ${model.aparts[leaf.own[0]!]![0]!}`) ?? '';
+      const way = ways.get(keys.get(leaf)!) ?? '';
       if (way === 'still' || (!way && leaf.still)) {
         count.still++;
         // 미는 문은 밀어 비킬 수 있다

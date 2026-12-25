@@ -532,6 +532,30 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/sheetsview.ts': [["pageRule(' sheet-p', 'p'), SHEET_CSS].join(", 'code']],
   // 600차: 견본 CSV의 나눔표
   'convert/tableread.ts': [["const MARKS = [',', ';',", 'code']],
+  // 605차 견적서: 받는 사람과 합계(틀 열쇠), 더한 줄의 이름과 금액(적은 이름과 옮긴 글)
+  'app/quotepaper.ts': [
+    ['mix`받는 사람: ${', 'dict'],
+    ['mix`합계 ${money(x.sum.total)} (부가세 포함)`', 'dict'],
+    ['mix`${F(e.name)}: ${F(asked(', 'same'],
+  ],
+  // 605차: 부품과 재질의 이름들, 크기의 세 수와 가구 번호들, 앞 견적과 달라진 것과 속셈의 글(틀 열쇠), 가구의 이름과 값이 없는 재료들
+  'app/quoteview.ts': [
+    ["joinMixed(more.slice(0, 3), ', ')", 'file'],
+    ["map(([m]) => [nameText(m)]), ', ')", 'file'],
+    ["return s.map(this.len.n).join(' × ');", 'num'],
+    ["mix`가구 ${F(x.nos.join(', '))}`", 'num'],
+    ['mix`더해진 것: ${', 'dict'],
+    ['mix`없어진 것: ${', 'dict'],
+    ['mix`크기가 바뀜: ${', 'dict'],
+    ['mix`금액이 바뀐 줄: ${', 'dict'],
+    ['mix`합계: ${', 'dict'],
+    ["size: (s) => s.map((v) => fmtNum(v / per, digits)).join(' × ')", 'num'],
+    ['mix`이윤을 달리 넣은 가구: ${', 'dict'],
+    ['mix`부가세: ${', 'dict'],
+    ['[mix`${F(mixText(this.title(r)))}: ${', 'same'],
+    ['들지 않았습니다: ${F(this.money(s.apart))}`', 'dict'],
+    ['mix`값을 넣지 않은 재료: ${', 'dict'],
+  ],
   'app/costview.ts': [["...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(", 'file']],
   'app/goodsview.ts': [
     // 597차: 하나로 묶어 센 것의 이름과 수(틀 열쇠)
@@ -694,7 +718,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 602차 굳은 원판과 원재: 사전 +7 · 수 +2
     // 603차 조립 설명서: 사전 +11 · 같음 +2 · 수 +1 · 파일 글 +1 · 글 아님 +1
     // 604차 만들기 전 점검: 사전 +6 · 같음 +2 · 수 +3 · 글 아님 +1
-    expect(counts).toEqual({ dict: 270, same: 45, num: 55, file: 40, code: 26 });
+    // 605차 견적서: 사전 +11 · 같음 +2 · 수 +3 · 파일 글 +2
+    expect(counts).toEqual({ dict: 281, same: 47, num: 58, file: 42, code: 26 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

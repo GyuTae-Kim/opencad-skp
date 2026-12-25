@@ -3386,6 +3386,102 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   min-width: 5.5em;
 }
 
+/* 605차 견적서: 위에 받는 사람과 업체, 줄마다 그림 */
+.quote-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.quote-top > div {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.quote-to > h1 {
+  font-size: 22px;
+}
+
+.quote-to > .quote-who {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: pre-line;
+}
+
+.quote-firm {
+  text-align: right;
+}
+
+.quote-firm > img {
+  display: block;
+  width: auto;
+  max-width: 60mm;
+  height: 13mm;
+  margin: 0 0 4px auto;
+  object-fit: contain;
+  object-position: right;
+}
+
+.quote-firm > p,
+.quote-terms {
+  white-space: pre-line;
+}
+
+.print-list > .quote-sum {
+  margin: 10px 0;
+  padding: 6px 8px;
+  border: 1px solid #000;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.quote-doc td:not(.is-name),
+.quote-maker td:not(.is-name) {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.quote-doc .quote-pic {
+  width: 42mm;
+}
+
+.quote-pic > svg {
+  display: block;
+  width: 40mm;
+  height: auto;
+}
+
+/* 작은 그림이라 조립 설명서보다 가늘게 */
+.quote-pic .step-dark,
+.quote-thumb .step-dark {
+  stroke-width: 0.25;
+}
+
+/* 금액이 아홉 칸이라 수가 가운데서 갈리지 않게 */
+.quote-maker table {
+  font-size: 10px;
+}
+
+.quote-maker td:not(.is-name) {
+  white-space: nowrap;
+}
+
+.quote-doc .is-name {
+  width: 60mm;
+}
+
+.quote-net > td:first-child,
+.quote-all > td {
+  font-weight: inherit;
+}
+
+.quote-all > td,
+.print-table .quote-all > td:first-child {
+  border-top: 2px solid #000;
+  font-weight: 700;
+}
+
 /* 598차 재료비: 갈래마다의 표가 여럿이라 폭을 맞추고, 수와 금액은 오른쪽에 */
 .print-cost table {
   table-layout: fixed;
@@ -4658,6 +4754,74 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   align-items: flex-end;
   max-width: 13em;
   text-align: right;
+}
+
+/* 605차 견적서(quoteview.ts): 가구마다 그림과 크기, 그 아래에 고치는 칸들 */
+.quote-line {
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+}
+
+.quote-line > .cost-name {
+  grid-column: 1 / 3;
+}
+
+.quote-thumb {
+  padding: 4px;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.quote-thumb > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.quote-about {
+  grid-column: 2 / -1;
+  align-self: center;
+  margin: 0;
+}
+
+.quote-line > .nest-fields,
+.quote-lack {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.quote-wide {
+  margin: 8px 2px 4px;
+}
+
+.quote-wide > textarea {
+  resize: vertical;
+  font: inherit;
+}
+
+.nest-scrap-row.quote-extra {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+  align-items: end;
+}
+
+.nest-scrap-row.quote-extra > .cost-amount {
+  grid-column: 1 / 4;
+  align-self: center;
+  margin: 0;
+  color: var(--text);
+  text-align: left;
+}
+
+.nest-scrap-row.quote-extra > .mini-btn {
+  justify-self: end;
+}
+
+.quote-logo > img {
+  max-width: 140px;
+  max-height: 44px;
+  padding: 3px;
+  border-radius: 4px;
+  background: #fff;
 }
 
 /* 켰다고 기억한 남은 부품과 되돌리기 */

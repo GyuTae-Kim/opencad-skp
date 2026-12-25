@@ -22,7 +22,7 @@ import { isAppName, type Mixed, nameText } from './filetext';
 import { fmtCount } from './format';
 import { chunksOf, type Chunk, frontOf, inside, kindsOf, numbersOf, type Side, Shapes } from './furniture';
 import { mixNodes, mixText, uiText } from './i18n';
-import { type Found, Keep, type Kept, type KeptTurn, lasting, type Look, type Mark, pairs, stood, told } from './keep';
+import { type Found, Keep, type Kept, type KeptTurn, lasting, lastingWays, type Look, type Mark, pairs, stood, told } from './keep';
 import { carryLaid, cutKeys, type Laid, mergeLaid, renewed, tidy } from './laid';
 import { carryMarks, cutCounts, type KeptDone, keyOf, type PieceId, type Pieces, readMarks, writeMarks } from './shopmarks';
 import { drawKept, type Missed } from './keepview';
@@ -91,9 +91,11 @@ export interface Trimmed {
   prints: PartPrints | null;
   cut: Cut | null;
 }
-/** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것, 재료비에 넣은 값(598차), 고친 조립 차례(603차) */
-type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps'>;
+/** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것, 재료비에 넣은 값(598차), 고친 조립 차례(603차), 고른 경첩의 쪽과 견적서에 적은 것(605차) */
+type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'quote'>;
 
+/** 다른 기기에서 온 조립 차례와 경첩의 쪽. mine: 이 파일에서 저장한 것인가 */
+const handed = ({ steps, ways }: Kept, mine: boolean): Pick<Kept, 'steps' | 'ways'> => { const [s, w] = mine ? [steps, ways] : [lasting(steps), lastingWays(ways)]; return { ...(s ? { steps: s } : {}), ...(w ? { ways: w } : {}) }; };
 const most = (no: readonly number[]): number => no.reduce((m, v) => Math.max(m, v), 0);
 /** k째 묶음을 그 안의 것들로 바꾼다. got: 안에서 나눈 번호 */
 function spread({ chunks, no }: Split, k: number, own: readonly Chunk[], got: readonly number[]): Split {
@@ -249,8 +251,8 @@ export class FurnView {
         if (!alive()) return false;
         this.done = done ?? null;
       }
-      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs, steps: lasting(found.rec.steps) });
-      else if (given || (shop && !shop.own)) this.save(given?.rec.steps ? { steps: given.mine ? given.rec.steps : lasting(given.rec.steps) } : {});
+      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs, steps: lasting(found.rec.steps), ways: lastingWays(found.rec.ways), quote: found.rec.quote });
+      else if (given || (shop && !shop.own)) this.save(given ? handed(given.rec, given.mine) : {});
       this.tellKept();
       this.tellShop();
       if (this.body?.isConnected) this.host.show();
@@ -491,6 +493,8 @@ export class FurnView {
       ...('aside' in part ? { aside: part.aside } : {}),
       ...('costs' in part ? { costs: part.costs } : {}),
       ...('steps' in part ? { steps: part.steps } : {}),
+      ...('ways' in part ? { ways: part.ways } : {}),
+      ...('quote' in part ? { quote: part.quote } : {}),
       ...(this.parts ? { parts: this.parts.kept } : {}),
       ...(this.done ? { done: (this.done = this.renew(this.done)) } : {}),
     });
@@ -652,9 +656,13 @@ export class FurnView {
     const both = mergeLaid(had.laid, from.laid, cutKeys({ list: marks }));
     this.tick({ ...had, list: marks, ...(lost.length ? { lost } : {}), ...(from.lost?.length ? { seen: undefined } : {}), ...(both.laid ? { laid: both.laid } : {}) });
     // 603차: 이 기기에서 조립 차례를 고친 적이 없으면 그 기기의 것을 쓴다
-    const steps = this.kept?.steps ? undefined : mine ? rec.steps : lasting(rec.steps);
-    if (steps) {
-      this.save({ steps });
+    const { steps, ways } = handed(rec, mine);
+    // 605차: 경첩의 쪽은 문마다 이 기기에서 고른 것이 먼저다
+    const mineWays = this.kept?.ways ?? [];
+    const more = ways?.filter(([id]) => !mineWays.some((x) => x[0] === id)) ?? [];
+    const part: Part = { ...(steps && !this.kept?.steps ? { steps } : {}), ...(more.length ? { ways: [...mineWays, ...more] } : {}) };
+    if (Object.keys(part).length) {
+      this.save(part);
       this.host.changed();
     }
     this.tellShop();
@@ -844,9 +852,9 @@ export class FurnView {
     }
     if (!now) return;
     this.take(now.chunks, now.no);
-    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs, steps: wiped.steps });
-    // 603차: 되돌린 조립 차례로 다시
-    if (wiped.steps) this.host.changed();
+    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs, steps: wiped.steps, ways: wiped.ways, quote: wiped.quote });
+    // 603차: 되돌린 조립 차례로, 605차: 되돌린 경첩의 쪽으로 다시
+    if (wiped.steps || wiped.ways) this.host.changed();
     this.host.show();
     this.keptAt?.querySelector<HTMLElement>('.keep-drop')?.focus({ preventScroll: true });
   }

@@ -10,7 +10,7 @@
 export const CURRENCIES = ['', 'KRW', 'USD', 'EUR', 'JPY', 'CNY', 'GBP'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 export const isCurrency = (v: unknown): v is Currency => CURRENCIES.some((c) => c === v);
-const digitsOf = (c: Currency): 0 | 2 => (c === 'KRW' || c === 'JPY' ? 0 : 2);
+export const digitsOf = (c: Currency): 0 | 2 => (c === 'KRW' || c === 'JPY' ? 0 : 2);
 /** 값의 소수 자리 */
 const DEEP = 4;
 const SCALE = 10n ** BigInt(DEEP);

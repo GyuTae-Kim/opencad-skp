@@ -125,6 +125,15 @@ const VOID_SITES: Record<string, How> = {
   'shopview.ts this.openSteps': { n: 2, inner: [['src/app/shopview.ts', 'openSteps', /await view\?\.planOf\([\s\S]*\} catch \(e\) \{/]] },
   // 604차: 만들기 전 점검의 조각 받기(〃), 점검(try·catch — 까닭은 묶음의 까닭 줄), 인쇄(〃)
   'platesview.ts this.toggleChecks': { n: 3, inner: [['src/app/platesview.ts', 'toggleChecks', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 605차: 견적서의 조각 받기(〃), 셈하기(try·catch — 까닭은 묶음의 자리에), 만들기(〃 — 까닭은 묶음 안 알림), 그림과 크기(부르는 줄의 catch), 로고(〃), 적어 두기와 점검의 경첩 쪽 적기(가구 나누기의 ready — 거절하지 않는다)
+  'platesview.ts this.toggleQuote': { n: 3, inner: [['src/app/platesview.ts', 'toggleQuote', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'quoteview.ts this.run': { n: 2, inner: [['src/app/quoteview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = FAILED/]] },
+  'quoteview.ts this.client': { n: 2, inner: [['src/app/quoteview.ts', 'client', /await this\.paper\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
+  'quoteview.ts this.pic': { n: 1, inner: [['src/app/quoteview.ts', 'line', /this\.pic\(r\)\.then\([\s\S]*\}\)\.catch\(/]] },
+  'quoteview.ts this.info': { n: 1, inner: [['src/app/quoteview.ts', 'line', /this\.info\(r\)\.then\([\s\S]*\}\)\.catch\(/]] },
+  'quoteview.ts this.takeLogo': { n: 1, inner: [['src/app/quoteview.ts', 'takeLogo', /await img\.decode\(\)[\s\S]*\} catch \(e\) \{/]] },
+  'quoteview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'checkview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'checkview.ts this.run': { n: 5, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed, this\.report\] = /]] },
   'checkview.ts this.print': { n: 1, inner: [['src/app/checkview.ts', 'print', /await this\.page\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'stepview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
