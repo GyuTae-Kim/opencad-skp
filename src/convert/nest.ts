@@ -18,6 +18,8 @@
  *   원판에는 들지 않아도 토막에 드는 부품은 토막에 앉힌다. 토막을 주지 않은 묶음은 이 셈을 하지 않는다 — 배치가 전과 한 글자도 다르지 않다.
  * - 570차: 자르고 남는 토막: 아무 부품도 들지 않은 채 끝난 빈 네모를 장마다 남긴다(rest). 그림의 자르는 줄대로 자르면 그대로 떨어져 나오는 네모라 톱날 폭과 가장자리 여유가 이미 빠져 있고, 가로가 결 방향이다.
  *   배치를 고르는 데는 쓰지 않는다(전과 같은 배치다). 다시 쓸 만한 것(OFFCUT)만 추리는 것은 offcutsOf다.
+ * - 595차: 남은 부품도 토막이다. 어디가 성한지를 네모 하나로 주면(room) 그 안에만 앉히고 가장자리 여유는 빼지 않는다. 자르는 줄은 판의 끝에서 끝까지로 적는다: 성한 네모의 왼쪽과 아래를 먼저 켜고,
+ *   오른쪽과 위는 부품이 그 끝까지 차 있을 때만 켠다(아니면 부품을 자르는 줄이 못 쓰는 데까지 지나간다)
  * - 셈의 양: 빈 네모마다 한 번만 찾고(부품은 줄기만 하므로 한 번 비면 끝까지 빈다) 찾기는 종류 수의 로그라, 부품 수의 제곱으로 늘지 않는다. 부르는 쪽이 멈출 수 있게 조금씩 셈한다.
  */
 import type { PlateRow } from '../app/protocol';
@@ -58,6 +60,10 @@ export interface NestScrap {
   length: number;
   width: number;
   count: number;
+  /** 595차: 남은 부품이면 그 이름(어느 것인지)과, 성한 네모(왼쪽 아래에서의 자리와 길이 · 폭). tape: 네모의 둘레에서 뺀 엣지 테이프의 가장 두꺼운 것 */
+  part?: string;
+  tape?: number;
+  room?: readonly [x: number, y: number, length: number, width: number];
 }
 export interface NestSheet {
   /** 569차: 새 원판이 아니라 남은 토막이면 그 크기 */
@@ -182,6 +188,29 @@ export function offcutsOf({ rest }: Pick<NestSheet, 'rest'>, unit: 'mm' | 'in'):
 }
 /** 가장자리 여유를 뺀 자리의 길이와 폭 */
 export const usable = (b: Pick<NestBoard, 'length' | 'width'>, { trim }: Pick<NestSetup, 'trim'>): [number, number] => [b.length - 2 * trim, b.width - 2 * trim];
+/** 앉힐 수 있는 자리: 원판과 토막은 가장자리 여유를 뺀 것, 남은 부품은 성한 네모 */
+const roomIn = (b: Pick<NestScrap, 'length' | 'width' | 'room'>, s: Pick<NestSetup, 'trim'>): Room => (b.room ? [...b.room] : [s.trim, s.trim, ...usable(b, s)]);
+/** 같은 갈래의 토막인가 */
+const alike = (a: Omit<NestScrap, 'count'>, b: Omit<NestScrap, 'count'>): boolean => a.length === b.length && a.width === b.width && a.part === b.part;
+/** 595차: 성한 네모 안에서 자른 줄들을 남은 부품의 끝에서 끝까지로. 톱날은 줄의 오른쪽과 위로 지나간다(왼쪽과 아래에 톱날 폭이 들지 않는 얇은 끝은 부품의 변에 적는다). 엣지 테이프뿐인 끝은 켜지 않는다 */
+function across({ length: L, width: W, tape = 0 }: Omit<NestScrap, 'count'>, [x, y, l, w]: Room, { pieces, cuts }: NestSheet, kerf: number): NestSheet['cuts'] {
+  const [right, top] = [x + l, y + w];
+  // 그 끝까지 찬 부품이 있으면 거기도 켜야 한다
+  const cut = (v: number): boolean => v > tape + SLACK;
+  const r = cut(L - right) && pieces.some((p) => p.x + p.dx > right - SLACK);
+  const t = cut(W - top) && pieces.some((p) => p.y + p.dy > top - SLACK);
+  const [left, base] = [cut(x), cut(y)];
+  const [x0, y0, x1, y1] = [left ? x : 0, base ? y : 0, r ? right : L, t ? top : W];
+  const out: NestSheet['cuts'] = [];
+  const edge = (v: number): number => (v > kerf + SLACK ? v - kerf : v);
+  if (left) out.push([edge(x), 0, edge(x), W]);
+  if (r) out.push([right, 0, right, W]);
+  if (base) out.push([x0, edge(y), x1, edge(y)]);
+  if (t) out.push([x0, top, x1, top]);
+  const end = (v: number, from: number, to: number, lo: number, hi: number): number => (Math.abs(v - from) < SLACK / 2 ? lo : Math.abs(v - to) < SLACK / 2 ? hi : v);
+  for (const [a, b, c, d] of cuts) out.push([end(a, x, right, x0, x1), end(b, y, top, y0, y1), end(c, x, right, x0, x1), end(d, y, top, y0, y1)]);
+  return out;
+}
 /** 고르는 법(값이 큰 것): 넓은 것 · 한쪽이 꼭 맞는 것 · 긴 것. 값이 같으면 넓은 것 */
 const PICKS: readonly ((dx: number, dy: number, w: number, h: number) => number)[] = [(dx, dy) => dx * dy, (dx, dy, w, h) => -Math.min(w - dx, h - dy), (dx, dy) => Math.max(dx, dy)];
 /** 나누는 법: 가로로 먼저 · 세로로 먼저 · 더 넓은 자리가 남는 쪽으로 */
@@ -210,10 +239,10 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
   const [long2, wide2] = few ? [new Fits(L, W, (i) => kinds[i]!.free), new Fits(W, L, (i) => kinds[i]!.free)] : [long, wide];
   const sheets: NestSheet[] = [];
   let seen = 0;
-  /** 한 장을 채운다. l·w: 앉힐 자리의 길이와 폭 */
-  function* one(l: number, w: number, sheet: NestSheet): Generator<void, void> {
+  /** 한 장을 채운다. from: 앉힐 자리 */
+  function* one(from: Room, sheet: NestSheet): Generator<void, void> {
     const [pick, rule] = way();
-    const rooms: Room[] = [[s.trim, s.trim, l, w]];
+    const rooms: Room[] = [from];
     for (let room = rooms.pop(); room; room = rooms.pop()) {
       const [x, y, w, h] = room;
       if (++seen % STEP === 0) yield;
@@ -263,7 +292,8 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
   for (const { count, ...scrap } of stock)
     for (let i = 0; i < count && rest; i++) {
       const sheet: NestSheet = { scrap, pieces: [], cuts: [], area: 0, rest: [] };
-      yield* one(...usable(scrap, s), sheet);
+      yield* one(roomIn(scrap, s), sheet);
+      if (scrap.room) sheet.cuts = across(scrap, roomIn(scrap, s), sheet, s.kerf);
       // 빈 토막에 드는 것이 없으면 같은 토막에는 끝까지 없다
       if (!sheet.pieces.length) break;
       sheets.push(sheet);
@@ -276,7 +306,7 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
       }
   while (rest) {
     const sheet: NestSheet = { pieces: [], cuts: [...first], area: 0, rest: [...spare] };
-    yield* one(l, w, sheet);
+    yield* one([s.trim, s.trim, l, w], sheet);
     if (!sheet.pieces.length) throw new Error('빈 원판에도 들지 않는 부품이 있습니다');
     sheets.push(sheet);
   }
@@ -363,7 +393,7 @@ function* fewer(counts: readonly number[], most: number): Generator<readonly num
 function* onScraps(ways: readonly [Kind[], (readonly [number, number])?][], stock: readonly NestScrap[], s: NestSetup, base: NestSheet[]): Generator<void, NestSheet[]> {
   const kinds = ways[0]![0];
   const total = kinds.reduce((n, k) => n + k.n, 0);
-  const size = (b: Pick<NestBoard, 'length' | 'width'>): number => { const [l, w] = usable(b, s); return l * w; };
+  const size = (b: Pick<NestScrap, 'length' | 'width' | 'room'>): number => { const [, , l, w] = roomIn(b, s); return l * w; };
   let [best, most] = [base, scoreOf(base, kinds)];
   // 넓이로 보아 이보다 적은 새 원판으로는 앉힐 수 없다
   const need = kinds.reduce((n, k) => n + (k.odd ? 0 : k.n * k.l * k.w), 0) - stock.reduce((n, b) => n + b.count * size(b), 0);
@@ -406,7 +436,7 @@ function still({ board, sheets }: NestGroup, setup: NestSetup, now: NestSetup, k
   const have = stock.map((b) => b.count);
   for (const { pieces, scrap } of sheets) {
     if (scrap) {
-      const i = stock.findIndex((b) => b.length === scrap.length && b.width === scrap.width);
+      const i = stock.findIndex((b) => alike(b, scrap));
       if (i < 0 || --have[i]! < 0) return false;
     }
     for (const p of pieces) {
@@ -419,8 +449,8 @@ function still({ board, sheets }: NestGroup, setup: NestSetup, now: NestSetup, k
   return [...rest].every(([row, n]) => (odd.has(row) ? n >= 0 : !n));
 }
 
-/** 목록의 줄들 → 배치. own: 묶음의 열쇠마다 따로 준 원판(없는 값은 setup의 것), turns: 줄마다 따로 정한 돌리기(568차 — 없는 줄은 묶음의 것), last: 같은 목록의 바로 앞 배치, scraps: 묶음의 열쇠마다 먼저 쓸 토막(569차). 셈을 나눠 하도록 조금씩 돌려준다 */
-export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: ReadonlyMap<string, Partial<NestBoard>> = new Map(), turns: ReadonlyMap<number, boolean> = new Map(), last: NestPlan | null = null, scraps: ReadonlyMap<string, readonly NestScrap[]> = new Map()): Generator<void, NestPlan> {
+/** 목록의 줄들 → 배치. own: 묶음의 열쇠마다 따로 준 원판(없는 값은 setup의 것), turns: 줄마다 따로 정한 돌리기(568차 — 없는 줄은 묶음의 것), last: 같은 목록의 바로 앞 배치(595차: 견줄 배치가 여럿이면 모두), scraps: 묶음의 열쇠마다 먼저 쓸 토막(569차). 셈을 나눠 하도록 조금씩 돌려준다 */
+export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: ReadonlyMap<string, Partial<NestBoard>> = new Map(), turns: ReadonlyMap<number, boolean> = new Map(), last: NestPlan | readonly (NestPlan | null)[] | null = null, scraps: ReadonlyMap<string, readonly NestScrap[]> = new Map()): Generator<void, NestPlan> {
   const left: NestLeft[] = [];
   const groups: NestGroup[] = [];
   let mine = false;
@@ -451,18 +481,19 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
     // 드는 부품이 있는 토막만, 큰 것부터. 같은 크기는 한 갈래로
     const stock: NestScrap[] = [];
     const holds = (b: NestScrap, row: number, over: boolean): boolean => {
-      const [long, wide] = usable(b, s);
+      const [, , long, wide] = roomIn(b, s);
       const [l, w] = rows[row]!.size;
       return over ? (turns.get(row) ?? board.turn) && fits(w, long) && fits(l, wide) : fits(l, long) && fits(w, wide);
     };
     const total = lot.reduce((n, row) => n + rows[row]!.count, 0);
     for (const b of scraps.get(key) ?? []) {
-      if (!(b.count > 0) || usable(b, s).some((v) => v <= 0) || !lot.some((row) => holds(b, row, false) || holds(b, row, true))) continue;
-      const same = stock.find((x) => x.length === b.length && x.width === b.width);
+      if (!(b.count > 0) || roomIn(b, s).slice(2).some((v) => v <= 0) || !lot.some((row) => holds(b, row, false) || holds(b, row, true))) continue;
+      const same = stock.find((x) => alike(x, b));
       if (same) same.count = Math.min(total, same.count + b.count);
-      else stock.push({ length: b.length, width: b.width, count: Math.min(total, b.count) });
+      else stock.push({ length: b.length, width: b.width, count: Math.min(total, b.count), ...(b.room ? { room: b.room, part: b.part!, ...(b.tape ? { tape: b.tape } : {}) } : {}) });
     }
-    stock.sort((a, b) => b.length * b.width - a.length * a.width || b.length - a.length);
+    const area = (b: NestScrap): number => (b.room ? b.room[2] * b.room[3] : b.length * b.width);
+    stock.sort((a, b) => area(b) - area(a) || b.length - a.length);
     const odd = outs.flatMap(({ row, count: n }): Kind[] => {
       const { size: [l, w] } = rows[row]!;
       const free = turns.get(row) ?? board.turn;
@@ -490,8 +521,10 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
     for (const k of odd) kinds.push(k);
     if (stock.length) best = yield* onScraps([[kinds], ...ways.slice(1).map(([list, from]): (typeof ways)[number] => [[...list, ...odd], from])], stock, s, best!);
     // 한 줄은 한 묶음에만 든다
-    const before = last?.groups.find((g) => kinds.some((k) => k.row === g.sheets[0]!.pieces[0]!.row));
-    if (before && better(scoreOf(before.sheets, kinds), scoreOf(best!, kinds), 2) && still(before, last!.setup, s, kinds, stock)) best = before.sheets;
+    for (const was of [last].flat() as (NestPlan | null)[]) {
+      const before = was?.groups.find((g) => kinds.some((k) => k.row === g.sheets[0]!.pieces[0]!.row));
+      if (before && better(scoreOf(before.sheets, kinds), scoreOf(best!, kinds), 2) && still(before, was!.setup, s, kinds, stock)) best = before.sheets;
+    }
     // 앉히지 못한 것: 원판에 들지 않는 줄 가운데 토막에도 남지 않은 만큼
     const put = new Map<number, number>();
     if (odd.length) for (const { pieces } of best!) for (const { row } of pieces) put.set(row, (put.get(row) ?? 0) + 1);

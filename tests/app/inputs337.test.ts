@@ -81,6 +81,9 @@ const SITES: [key: string, field: string, file: string, snippet: string, value: 
   ['pack-split', '작업 묶음 · 가구마다 나눠 넣기', 'src/app/packview.ts', "h('input', { type: 'checkbox', 'data-pack': 'split' });", '켬/끔', '자판 없음'],
   ['pack-units', '작업 묶음 · 넣을 가구 번호', 'src/app/packview.ts', "'data-pack': 'units', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done'", '번호들(「1, 3~5」 — 쉼표와 물결이 있어 글 자판)', '지킴'],
   ['furn-no', '가구 나누기 · 가구 번호', 'src/app/furnview.ts', "h('input', { type: 'text', inputmode: 'numeric', class: 'nest-input furn-no', 'data-furn': k, autocomplete: 'off', enterkeyhint: 'done', maxlength: 4,", '1~9999의 정수 하나나 비움(숫자 자판)', '지킴'],
+  // 595차
+  ['recut-made', '새로 자를 부품만 앉히기 · 이미 자른 개수', 'src/app/recut.ts', "h('input', { type: 'text', inputmode: 'numeric', class: 'nest-input', 'data-made': no, autocomplete: 'off', enterkeyhint: 'done', maxlength: 6 });", '0 이상의 정수 하나(숫자 자판)', '지킴'],
+  ['spare-check', '남은 토막부터 쓰기 · 재료로 쓸 남은 부품', 'src/app/spares.ts', "h('input', { type: 'checkbox', 'data-spare': key });", '켬/끔', '자판 없음'],
   // 561차
   ['compare-file', '견줄 SKP 고르기(보이지 않음)', 'src/app/infotab.ts', "const input = h('input', { type: 'file', hidden: true,", '파일', '자판 없음'],
   ['compare-show', '견주기 탭 · 보일 것', 'src/app/compareview.ts', "const cb = h('input', { type: 'checkbox', 'aria-label': label });", '켬/끔', '자판 없음'],
@@ -98,21 +101,22 @@ const SRC = join(ROOT, 'src/app');
 const APP_FILES = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
 
 describe('337차 소스 글 — (가) 칸 표가 소스에 있고 앱이 만드는 칸 자리가 표와 같다, number·inputmode·contenteditable 0', () => {
-  it('칸 자리 46 = 표, 판정 셈(고침 2·지킴 11·자판 없음 33 — 593차 이름표의 가구 넣기 +1·592차 가구마다 나눠 넣기 +1과 가구 번호 칸 둘 +2 지킴·591차 작업 묶음의 체크 둘 +2·590차 조립 그림의 몇째와 치수 도면의 체크 둘 +3·589차 조립 그림의 번호 보이기와 막대 +2·588차 가공 도면의 번호 칸 +1 지킴과 체크 +1·583차 「그 변 모두」 +1·579차 각재 자르기 칸 +1 지킴·578차 다시 자를 부품의 갈래 +1·575차 테이프 두께 +1 지킴·574차 엣지로 셀 재질 +1·571차 이름표 칸 +1 지킴·565차 재단 배치 +2·563차 원 바꾸기 둘·판 부품 범위 +3· 유입 ④-1 파일 주소 칸 +1 지킴·559차 3D 파일 저장 창 +2 자판 없음·560차 자르기 칸 +1·561차 견주기 둘 +2, 축척 칸 +1 지킴)', () => {
+  it('칸 자리 48 = 표, 판정 셈(고침 2·지킴 12·자판 없음 34 — 595차 이미 자른 개수 +1 지킴과 재료로 쓸 남은 부품 +1·593차 이름표의 가구 넣기 +1·592차 가구마다 나눠 넣기 +1과 가구 번호 칸 둘 +2 지킴·591차 작업 묶음의 체크 둘 +2·590차 조립 그림의 몇째와 치수 도면의 체크 둘 +3·589차 조립 그림의 번호 보이기와 막대 +2·588차 가공 도면의 번호 칸 +1 지킴과 체크 +1·583차 「그 변 모두」 +1·579차 각재 자르기 칸 +1 지킴·578차 다시 자를 부품의 갈래 +1·575차 테이프 두께 +1 지킴·574차 엣지로 셀 재질 +1·571차 이름표 칸 +1 지킴·565차 재단 배치 +2·563차 원 바꾸기 둘·판 부품 범위 +3· 유입 ④-1 파일 주소 칸 +1 지킴·559차 3D 파일 저장 창 +2 자판 없음·560차 자르기 칸 +1·561차 견주기 둘 +2, 축척 칸 +1 지킴)', () => {
     const c = checker();
     for (const [key, , file, snippet, , verdict] of SITES) c.see(`표 ${key}(${verdict}) — ${file}에 ${JSON.stringify(snippet)}`, read(file).includes(snippet));
     const counts = (v: Verdict): number => SITES.filter((r) => r[5] === v).length;
-    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 46 && counts('고침') === 2 && counts('지킴') === 11 && counts('자판 없음') === 33);
+    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 48 && counts('고침') === 2 && counts('지킴') === 12 && counts('자판 없음') === 34);
     // 앱이 칸을 만드는 자리(h('input'·'textarea')·createElement) — 새 칸이 생기면 표에 더하고 꼴을 판정한다
     const made: string[] = [];
     for (const f of APP_FILES) for (const m of read(`src/app/${f}`).matchAll(/\bh\('(input|textarea)'|createElement\('(input|textarea)'\)/g)) made.push(`${f} ${m[1] ?? m[2]}`);
     c.see(`앱이 만드는 칸 자리 ${made.length}(표 ${SITES.length}): ${made.join(' · ')}`, made.length === SITES.length);
+    // 595차: 이미 자른 개수도 같다
     // 592차: 정수만 받는 가구 번호 칸 하나는 숫자 자판(음수·소수·단위가 없다)
     // (다) number 칸·inputmode 값 0(측정값 칸은 글 자판 — 133차), contenteditable을 켜는 자리 0
     for (const f of APP_FILES) {
       const t = read(`src/app/${f}`);
       c.see(`(다) ${f}: type number`, !/type: 'number'/.test(t));
-      c.see(`(다) ${f}: inputmode 값`, f === 'furnview.ts' || !/\binputmode: '|\.inputMode = /.test(t));
+      c.see(`(다) ${f}: inputmode 값`, f === 'furnview.ts' || f === 'recut.ts' || !/\binputmode: '|\.inputMode = /.test(t));
       c.see(`${f}: contenteditable 켬`, !/contenteditable: |\.contentEditable = /i.test(t));
     }
     expect(c.bad, `어긴 것 ${c.bad.length}`).toEqual([]);

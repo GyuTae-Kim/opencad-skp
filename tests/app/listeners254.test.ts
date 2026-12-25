@@ -525,7 +525,9 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   // 586차 가공 합계: CSV click(탭을 다시 그리면 칸째 바뀜). 587차: 줄마다 click(강조 — 새로 만든 단추에 한 번)
   'app/worksview.ts': { slices: [], rest: { row: 'C11', parts: { C: 2 } } },
   // 578차 다시 자를 부품만 앉히기: 갈래 체크 change·단추 둘 click(탭을 다시 그리면 칸째 바뀜)
-  'app/recut.ts': { slices: [], rest: { row: 'C11', parts: { C: 3 } } },
+  // 595차 +2 이미 자른 개수의 칸 input과 접는 머리 toggle(〃), 남은 부품 고르기 change와 모두 고르기 click
+  'app/recut.ts': { slices: [], rest: { row: 'C11', parts: { C: 5 } } },
+  'app/spares.ts': { slices: [], rest: { row: 'C11', parts: { C: 2 } } },
   // 565차 재단 배치: 칸 input·체크 change·취소 click·저장 단추 click·폼 submit(탭을 다시 그리면 칸째 바뀜), 567차 「처음 값으로」 click
   'app/nestview.ts': { slices: [], rest: { row: 'C11', parts: { C: 13 } } },
   // 571차 맞닿는 판과 구멍 맞춤: 목록 줄 click·CSV click, 이름표 인쇄: 칸 input·종이 change·폼 submit(탭을 다시 그리면 칸째 바뀜)
@@ -680,7 +682,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 591차 작업 묶음: 셈 밖 +5(C11)
     // 592차 가구 나누기와 가구 고르기: 셈 밖 +8(C11)
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 172, 278]);
+    // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 176, 282]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

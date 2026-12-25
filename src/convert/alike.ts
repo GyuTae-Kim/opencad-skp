@@ -153,19 +153,20 @@ export function twin(a: unknown, b: unknown): boolean {
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return a === b;
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => twin((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
-/** 가공마다 짝이 하나씩 있는가 */
-function matched(a: readonly PlateBarWork[], b: readonly PlateBarWork[]): boolean {
-  if (a.length !== b.length) return false;
+/** a의 가공 가운데 b에 짝이 없는 것 */
+function unmet(a: readonly PlateBarWork[], b: readonly PlateBarWork[]): PlateBarWork[] {
   const cells = new Map<string, number[]>();
   const cell = (w: PlateBarWork, by = 0): string => `${w.face}|${w.kind}|${Math.floor(w.at[0]) + by}`;
   b.forEach((w, i) => push(cells, cell(w), i));
   const met = new Set<number>();
-  return a.every((w) => {
+  return a.filter((w) => {
     const i = [0, -1, 1].flatMap((by) => cells.get(cell(w, by)) ?? []).find((j) => !met.has(j) && twin(b[j], w));
     if (i !== undefined) met.add(i);
-    return i !== undefined;
+    return i === undefined;
   });
 }
+/** 가공마다 짝이 하나씩 있는가 */
+const matched = (a: readonly PlateBarWork[], b: readonly PlateBarWork[]): boolean => a.length === b.length && !unmet(a, b).length;
 /** 앞·뒤·옆의 재질이 차례를 빼고 같은가 */
 const sameMats = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((m) => a.filter((x) => x === m).length === b.filter((x) => x === m).length);
 
@@ -217,4 +218,63 @@ export function* twinRows(from: readonly Reading[], to: readonly Reading[], same
     }
   }
   return out.sort((x, y) => x.d - y.d);
+}
+
+// ───────────────────────── 구멍과 홈만 다른 것 ─────────────────────────
+
+/** 595차: 크기와 윤곽, 넓은 면의 재질이 같은 두 부품(a가 앞의 것)이 무엇만 다른가. add: 구멍이나 홈이 더해지기만 함, drill: 있던 것이 없어지거나 달라짐, edge: 옆면의 재질. 바탕이 다르면 null.
+ * 두 판 견주기의 「다시 뚫을 부품」과 같은 뜻이다(versus.ts detail). 거기서는 이름과 놓인 자리까지 보고 짝을 짓고, 여기서는 두 부품만 본다 */
+export function onlyWorks(a: Reading, b: Reading, same: number): 'add' | 'drill' | 'edge' | null {
+  if (!a.bar !== !b.bar || a.rep.size.some((v, i) => Math.abs(v - b.rep.size[i]!) > same)) return null;
+  const kind = (lost: number, more: number): 'add' | 'drill' | 'edge' => (lost ? 'drill' : more ? 'add' : 'edge');
+  if (a.bar) {
+    if (!a.works || !b.ways || !sameMats(a.rep.mats, b.rep.mats)) return null;
+    const was = a.works();
+    let best: [number, number] | null = null;
+    for (const now of b.ways()) {
+      const [lost, more] = [unmet(was, now), unmet(now, was)];
+      // 끝을 다르게 자른 것은 다시 잘라야 한다
+      if ([...lost, ...more].some((w) => w.kind === 'shape' || w.kind === 'tenon' || w.kind === 'miter')) continue;
+      if (!best || lost.length < best[0] || (lost.length === best[0] && more.length < best[1])) best = [lost.length, more.length];
+    }
+    return best && kind(...best);
+  }
+  const tol = 1.5 * same;
+  const T = b.rep.size[2];
+  const [p, q] = [bareOf(a.rep, tol), bareOf(b.rep, tol)];
+  // 가공의 수가 줄었거나, 수와 옆면 재질이 같은데 똑같은 부품이 아니면 없어진 것이 있다
+  const lost = p.works.marks.length > q.works.marks.length || (p.works.marks.length === q.works.marks.length && p.edges === q.edges);
+  const said = new Set<'add' | 'drill' | 'edge'>();
+  for (const flip of [false, true]) {
+    if (a.rep.mats[0] !== b.rep.mats[flip ? 1 : 0] || a.rep.mats[1] !== b.rep.mats[flip ? 0 : 1]) continue;
+    for (const t of turnsOf(q.base, p.base, T, flip, tol)) {
+      if (lost) return 'drill';
+      const [c, s] = [Math.cos(t), Math.sin(t)];
+      const gone = p.works.strong.some((x) => {
+        const m = flip ? flipped(x, T) : x;
+        return !q.works.has([m.p[0] * c - m.p[1] * s, m.p[0] * s + m.p[1] * c], m.z, m.kind, m.size, m.up);
+      });
+      said.add(gone ? 'drill' : q.works.marks.length > p.works.marks.length ? 'add' : 'edge');
+    }
+  }
+  return (['edge', 'add', 'drill'] as const).find((x) => said.has(x)) ?? null;
+}
+/** 바탕(윤곽과 비스듬한 옆면, 빈 데)과 가공으로 가른 것(윤곽의 점들의 가운데에서 잰 자리)과, 옆면의 재질. 부품마다 한 번만 셈한다 */
+interface Bare {
+  base: Spots;
+  works: Spots;
+  edges: string;
+}
+const bares = new WeakMap<Twin, Bare>();
+function bareOf(rep: Twin, tol: number): Bare {
+  let x = bares.get(rep);
+  if (!x) {
+    const rim = rep.marks.filter((m) => m.kind.startsWith('OUTLINE') && !m.weak);
+    const c = rim.reduce((s, m): P2 => [s[0] + m.p[0] / rim.length, s[1] + m.p[1] / rim.length], [0, 0] as P2);
+    const l = rep.marks.filter((m) => !m.kind.startsWith('mat') && !m.weak).map((m): Mark => ({ ...m, p: [m.p[0] - c[0], m.p[1] - c[1]] }));
+    const base = (m: Mark): boolean => /^(OUTLINE|bevel|void)/.test(m.kind);
+    x = { base: new Spots(l.filter(base), tol), works: new Spots(l.filter((m) => !base(m)), tol), edges: `${rep.mats[2]}|${rep.marks.flatMap((m) => (m.kind.startsWith('mat') ? [m.kind] : [])).sort((p, q) => (p < q ? -1 : 1)).join()}` };
+    bares.set(rep, x);
+  }
+  return x;
 }

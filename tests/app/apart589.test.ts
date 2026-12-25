@@ -868,4 +868,47 @@ describe('592차 가구마다', () => {
       await installLocalization(document.body).then((f) => f());
     }
   });
+  it('595차: 앞 판의 파일 없이 새로 자를 것만 앉히고 이름표를 뽑는다. 뽑고 다시 열어도 그대로이고, 남은 부품을 켜서 쓴다. 앞 판과 견주는 동안에는 그 구역에서 고른다', async () => {
+    localStorage.clear();
+    const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const file = (W: number, name: string): File => new File([suites([[A, [0, 0, 0], I, 1], [{ name: 'B', boards: cabinet('B', W) }, [600, 0, 0], I, 2]], 0, '참나무') as BlobPart], name);
+    const load = async (W: number, name: string): Promise<void> => {
+      void a.openFile(file(W, name));
+      await until(() => a.doc?.name === name && !a.busy && !!a.els.busy.hidden, '여는 중');
+      a.plates();
+      await until(() => !!$('.plate-csv'), '찾는 중');
+    };
+    const picks = (): string[] => all('.recut .prow').map((x) => x.textContent!);
+    await load(850, '앞.skp');
+    expect($('.recut')).toBe(null);
+    $('.plate-csv')!.click();
+    await until(() => !!$('.keep-said'), '번호를 기억하는 중');
+    // 폭 850의 장을 800으로: 밑판과 윗판, 뒤판을 새로 자른다
+    await load(800, '고침.skp');
+    const want = ['달라졌거나 새로 생긴 부품3개'];
+    expect([picks(), $('.recut')!.closest('.plate-piece')!.previousElementSibling!.querySelector('.keep') !== null]).toEqual([want, true]);
+    $('.recut-labels')!.click();
+    await until(() => !!$('.label-go') && $('.label-sum')!.textContent!.startsWith('이름표 3장'), '펴는 중');
+    expect([!!document.activeElement!.closest('.label-form'), (await print('.label-go')).querySelectorAll('.label-page .label').length]).toEqual([true, 3]);
+    // 이름표를 뽑으면 이 파일의 번호로 기억하지만, 새로 자를 것은 앞 판과 견준 그대로다
+    await load(800, '고침.skp');
+    expect([picks(), $('.keep-missed')]).toEqual([want, null]);
+    $('.recut-go')!.click();
+    await until(() => all('.nest-spare').length === 2, '펴는 중');
+    expect(all('.nest-spare .name').map((x) => /· 가구 [\d, ]+/.exec(x.textContent!)?.[0])).toEqual(['· 가구 2814 ', '· 가구 2814 ']);
+    $('.nest-spare-all')!.click();
+    expect(document.activeElement!.className).toContain('nest-spare-all');
+    ($('.nest-go') as HTMLButtonElement).click();
+    await until(() => !!$('.nest-sheets'), '앉히는 중');
+    expect($('.nest-form + .cmp-status')!.textContent).toMatch(/^남은 부품 3장과 새 원판 0장에 부품 3개/);
+    if (!$('.label-go')) $('.plate-labels')!.click();
+    await until(() => !!$('.label-show .label-mats'), '펴는 중');
+    expect($('.label-show .label-mats')!.textContent).toMatch(/^참나무 · 남은 부품 \d번\(가구 2\)에서$/);
+    const view = a.doc!.plates as unknown as { versus: { start(file: File, scope: unknown, guess: boolean): Promise<void> }; scope: unknown };
+    await view.versus.start(file(850, '앞.skp'), view.scope, false);
+    await until(() => !!$('.ver-row'), '견주는 중');
+    expect([all('.recut').length, picks(), $('.nest-spare')]).toEqual([1, ['다시 자를 부품3개'], null]);
+    $('.ver-off')!.click();
+    expect(picks()).toEqual(want);
+  });
 });

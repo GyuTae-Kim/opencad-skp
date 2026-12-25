@@ -49,6 +49,12 @@ export function loadThick(storage: Pick<Storage, 'getItem'> | null, names: Itera
   const all = stored(storage);
   return new Map([...names].map((s): [string, number] => [s, thickOf(all, lotMark(s))]).filter(([, v]) => v));
 }
+/** 595차: 재질의 지문 → 엣지로 골랐으면 테이프의 두께(mm), 아니면 0. 이 파일에 없는 재질도 묻는다 */
+export function loadTapes(storage: Pick<Storage, 'getItem'> | null): (mark: string) => number {
+  const all = stored(storage);
+  const marks = new Set(marksOf(all));
+  return (mark) => ((session.get(mark) ?? marks.has(mark)) ? thickOf(all, mark) : 0);
+}
 /** 고른 재질의 두께(0이면 지운다) */
 export function saveThick(storage: Storage | null, name: string, mm: number): void {
   thick.set(lotMark(name), mm);

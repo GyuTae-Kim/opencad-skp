@@ -377,6 +377,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   'app/labelview.ts': [
     ["r.mats.map(plain).join(' / ')", 'file'],
+    // 595차: 재질 뒤에 켤 남은 부품의 이름(spares.ts가 옮긴 글)
+    ["mats: [same.mats, from(row, k)].filter(Boolean).join(' · ')", 'dict'],
     // 575차: 이름표의 크기와 재단 크기
     ['const area = (mm: readonly number[], digits: number): string =>', 'num'],
   ],
@@ -429,6 +431,19 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 570차: 자르고 남는 토막의 크기들
     ['...mixNodes(mix`자르고 남는 토막: ${joinMixed(', 'dict'],
     ['...g.mats.map(plain), ...(plan.own || plan.scraps ? [`${mm(b.length)}', 'file'],
+    // 595차: 남은 부품에서 쓸 수 있는 자리
+    ['`쓸 수 있는 자리: 왼쪽 끝에서 ${n(', 'dict'],
+  ],
+  // 595차: 더 뚫기만 하면 되는 번호들과 고친 수, 번호와 크기. 남은 부품의 이름과 번호들
+  'app/recut.ts': [
+    ['`${mine.rows[b!.row]!.no ?? b!.row + 1} ← ', 'num'],
+    ["개수): ${add.join(', ')}`", 'dict'],
+    ['head.textContent = k ? `이미 자른 개수 고치기 · ${', 'dict'],
+    ["`${size.map(n).join(' × ')} ${unit}`", 'num'],
+  ],
+  'app/spares.ts': [
+    ["mix`가구 ${F(nos.join(', '))}`", 'dict'],
+    ["[uiText(`번호 없는 것 ${fmtCount(more)}개`)] : [])].join(', ')", 'num'],
   ],
   'app/printscale.ts': [
     ["Number(x.replace(',', '.'))", 'code'],
@@ -571,7 +586,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 590차 치수 도면: 사전 +1 · 같음 +1
     // 589차 조립 그림의 인쇄: 사전 +1 · 같음 +1 · 수 +1
     // 588차 부품의 줄의 넓은 면 가공과 가공 도면: 사전 +8 · 같음 +2 · 수 +5 · 파일 글 +2
-    expect(counts).toEqual({ dict: 231, same: 39, num: 37, file: 35, code: 22 });
+    // 595차 이미 자른 개수와 남은 부품의 글: 사전 +5 · 수 +3
+    expect(counts).toEqual({ dict: 236, same: 39, num: 40, file: 35, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

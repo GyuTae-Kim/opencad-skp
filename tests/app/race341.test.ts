@@ -77,7 +77,8 @@ const WAITS: Record<string, number> = {
   'measure.ts': 1,
   // 565차: 재단 배치를 나눠 셈하기 1·배치와 DXF 쓰기 2 — 아래 자리 표 565차 줄
   // 593차 +1: 기억한 돌리기를 되살리는 중이면 그 뒤에 배치 — 593차 줄
-  'nestview.ts': 4,
+  // 595차 +1: 남은 부품을 골랐으면 그것까지 넣어 한 번 더 셈 — 565차 줄(셈마다 제 일감인지 본다)
+  'nestview.ts': 5,
   'panel.ts': 2,
   // 563차: 새 해석 워커에서 판 부품 찾기 1 — 아래 자리 표 563차 줄
   // 574차 +2: 엣지로 고른 변을 더한 DXF 적기 — 아래 자리 표 574차 줄
@@ -177,7 +178,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
 ];
 
 describe('341차 (가) 겹치는 일 표(소스 글)', () => {
-  it('기다림 줄은 표의 파일·수 그대로(234줄 26파일 — 594차 +13·593차 +9·592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 49마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+  it('기다림 줄은 표의 파일·수 그대로(235줄 26파일 — 595차 +1·594차 +13·593차 +9·592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 49마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
     const bad: string[] = [];
     const got: Record<string, number> = {};
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
@@ -189,7 +190,7 @@ describe('341차 (가) 겹치는 일 표(소스 글)', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
       if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
     const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
-    see(bad, `기다림 줄 합 ${total} — 234`, total === 234);
+    see(bad, `기다림 줄 합 ${total} — 235`, total === 235);
     see(bad, `자리 ${SITES.length} — 49`, SITES.length === 49);
     for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
     const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;

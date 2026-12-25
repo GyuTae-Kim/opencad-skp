@@ -8,6 +8,7 @@
  * - 593차: 고친 번호와 나눈 안, 정한 앞을 파일마다 이 브라우저에 기억하고 되살린다(keep.ts · keepview.ts). 파일이 달라졌으면 맞는 묶음만이다. 앞은 부품들이 놓인 꼴까지 같거나(594차) GUID로 이어지고 놓인 방향이 그대로일 때만: 돌려 놓은 가구에 전의 쪽을 되살리면 뒤를 그린다
  * - 594차: 뽑은 이름표와 도면의 부품 번호도 여기서 기억하고 이어 간다(partnos.ts). 번호는 가구를 나누기 전에 정해 목록에 적는다
  * - 593차: 이름표(labelview.ts)와 원판 배치(nestview.ts)가 부품 하나하나의 가구를 여기서 묻는다(owner)
+ * - 595차: 기억한 번호와 개수에서 새로 자를 것과 남는 것을 낸다(redo — 고르는 화면은 recut.ts). 남는 부품을 「가구 3」의 것이라고 부르려고 번호를 뽑을 때 부품마다 든 가구의 번호도 적는다
  */
 import { type Apart, apartsOf, pace, runsOf, within } from './apartmesh';
 import type { SkpDoc } from './doc';
@@ -23,8 +24,9 @@ import { lotMark } from './neststore';
 import { kindName } from './owners';
 import { groupSection, hint } from './panel';
 import { names } from './platetext';
-import { diffOf, type Numbered, numbering, type PartDiff, partsOf, pinned } from './partnos';
+import { diffOf, type Numbered, numbering, type PartDiff, partsOf, pinned, redoOf, refit } from './partnos';
 import type { PartPrints, PlateList, PlateVersus } from './protocol';
+import type { FromNumbers } from './recut';
 import { nodeName, nodePath } from './tree';
 import type { Lit } from './worksview';
 
@@ -131,7 +133,7 @@ export class FurnView {
 
   constructor(
     /** changed: 나눈 것이 달라졌다, show: 탭을 다시 그린다, light: 3D 보기에서 강조한다(null이면 푼다). 593차 apply: 기억한 돌리기와 작업 묶음에 넣을 것을 되살리고(null이면 처음대로) 되살리지 못한 돌리기의 수를 준다. turns: 지금의 돌리기 */
-    private readonly host: { changed(): void; show(): void; light(x: Lit | null): void; apply?(kept: Kept | null, exact: boolean): number; turns?(): KeptTurn[] | undefined; /** 594차: 줄마다의 부품 번호를 정했다(null이면 목록의 차례 그대로). 되살리기 전에 부른다 */ number?(nos: readonly number[] | null): void },
+    private readonly host: { changed(): void; show(): void; light(x: Lit | null): void; apply?(kept: Kept | null, exact: boolean): number; turns?(): KeptTurn[] | undefined; /** 594차: 줄마다의 부품 번호를 정했다(null이면 목록의 차례 그대로). 되살리기 전에 부른다 */ number?(nos: readonly number[] | null): void; /** 595차: 새로 자를 것이 달라졌을 수 있다(redo를 다시 묻는다) */ redo?(): void },
     private readonly d: SkpDoc,
     private readonly keep?: Keep,
   ) {}
@@ -189,6 +191,7 @@ export class FurnView {
         this.parts = parts ?? null;
       }
       this.host.number?.(this.parts?.nos ?? null);
+      this.host.redo?.();
       named();
       const now = found ? await pace(this.revive(got, found), () => turn === this.turn) : got;
       if (!now) return false;
@@ -231,6 +234,8 @@ export class FurnView {
     this.units_ = units.length > 1 || (units.length && no.includes(0)) ? units : [];
     this.tell();
     this.host.changed();
+    // 595차: 남는 부품을 부를 가구
+    if (this.parts) this.host.redo?.();
   }
   private name(c: Chunk): Mixed {
     if (c.node >= 0) return [nameText(nodeName(this.d.tree!, c.node))];
@@ -407,8 +412,30 @@ export class FurnView {
   pinParts(): void {
     const { prints, list, d, parts } = this;
     if (!prints || !list || !this.keep || !this.home) return;
-    this.parts = pinned(list.rows, prints, parts, (node) => d.treeInfo?.guid[node] ?? '', this.some, this.unseenPart);
+    this.parts = pinned(list.rows, prints, parts, (node) => d.treeInfo?.guid[node] ?? '', this.some, this.unseenPart, this.unitsIn);
     this.save();
+    this.host.redo?.();
+  }
+  /** 595차: 그 줄의 부품들이 든 가구의 번호(0은 어느 가구에도 들지 않음). 나누지 않았으면 없다 */
+  private readonly unitsIn = (row: number): number[] | undefined => (this.units_.length ? Array.from({ length: this.list!.rows[row]!.count }, (_, k) => this.owner(row, k)?.no ?? 0) : undefined);
+  /** 595차: 이미 뽑은 번호와 견줘 새로 자를 것과 남는 것. 기억한 번호가 없거나 달라진 것이 없으면 null. 고른 것만 찾은 목록은 나머지를 모르므로 견주지 않는다 */
+  redo(): FromNumbers | null {
+    const { parts, list, prints, some, d } = this;
+    if (!parts || !list || !prints || some) return null;
+    const { items, old, made } = redoOf(list.rows, prints, parts, {
+      unseen: this.unseenPart,
+      guid: (row) => { const { nodes, bits } = list.rows[row]!; const g = d.treeInfo?.guid[nodes[0] ?? bits?.[0]?.node ?? -1]; return g ? lotMark(g) : ''; },
+      units: this.unitsIn,
+    });
+    if (items.every((x) => x.what === 'same') && made.every((x) => x.count === x.first)) return null;
+    return { items, rows: list.rows, old, made, change: (no, count) => this.refit(no, count) };
+  }
+  /** 이미 자른 개수를 고쳤다 */
+  private refit(no: number, count: number): void {
+    if (!this.parts) return;
+    this.parts = { ...this.parts, kept: refit(this.parts.kept, no, count) };
+    this.save();
+    this.host.redo?.();
   }
   /** 견주는 앞 판에서 뽑은 번호를 그 줄들에 적는다. 뽑은 적이 없는 파일이면 그 목록의 차례 그대로다 */
   async older(v: PlateVersus): Promise<void> {
@@ -432,6 +459,7 @@ export class FurnView {
       this.parts = parts;
       this.host.number?.(parts.nos);
       this.save();
+      this.host.redo?.();
     } catch (e) {
       // 단추가 남아 다시 누를 수 있다
       console.error(e);
@@ -466,6 +494,7 @@ export class FurnView {
     if (this.parts) {
       this.parts = null;
       this.host.number?.(null);
+      this.host.redo?.();
     }
     this.reset();
     this.host.apply?.(null, true);
@@ -485,6 +514,7 @@ export class FurnView {
         if (turn !== this.turn) return;
         this.parts = parts ?? null;
         this.host.number?.(this.parts?.nos ?? null);
+        this.host.redo?.();
       }
       now = await pace(this.revive(home, { rec: wiped, exact: true, known: true, at: 0 }), () => turn === this.turn);
     } catch (e) {

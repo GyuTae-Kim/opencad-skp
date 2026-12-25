@@ -66,7 +66,7 @@ const TAPER = 0.1;
 /** 571차: 붙는 자리의 가장 좁은 폭(mm) — 이보다 좁으면 모서리만 스친 것이다 */
 export const PAD_MM = 1;
 /** 비스듬한 옆면이 옆으로 나갈 수 있는 거리(두께의 배) */
-const SLOPE = 1.2;
+export const SLOPE = 1.2;
 /** 덮은 면과 덮인 면을 하나씩 견줄 짝의 수 */
 const PAIRS = 1e5;
 

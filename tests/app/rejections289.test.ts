@@ -102,7 +102,8 @@ const VOID_SITES: Record<string, How> = {
   'furnview.ts this.back': { n: 1, inner: [['src/app/furnview.ts', 'back', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'labelview.ts wait.then': { n: 1, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 594차: 부품 번호를 정하기와 적기(조각을 받지 못하면 알리고, 나누지 못하면 묶음의 까닭 줄 — 번호는 목록의 차례로 남는다)
-  'platesview.ts this.wake': { n: 4, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/], ['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  // 595차 +1: 고른 부품의 이름표를 펼 때
+  'platesview.ts this.wake': { n: 5, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/], ['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'platesview.ts this.getFurn': { n: 2, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/], ['src/app/furnview.ts', 'adopt', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*console\.error/]] },
   'platesview.ts Promise.resolve': { n: 1, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'platesview.ts this.togglePack': { n: 3, inner: [['src/app/platesview.ts', 'togglePack', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
