@@ -534,7 +534,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 594차 앞 판의 번호 이어 쓰기(platesview.ts) +1 — 누른 단추가 없어지므로 그 옆의 「견준 것 닫기」로(preventScroll)
     // 595차 고른 부품의 이름표(platesview.ts) +1 — 펴면 첫 칸으로(표), 남은 부품 모두 고르기(nestview.ts) +1 — 다시 그린 그 단추로(preventScroll)
     // 596차 이 배치로 켰습니다와 되돌리기(nestview.ts) +2 — 누른 단추가 없어지므로 그 옆의 단추로(preventScroll), 철물 목록(platesview.ts) +1 — 펴고 접은 그 단추로(preventScroll)
-    expect(calls).toBe(73);
+    // 597차 철물 목록(goodsview.ts) +1 — 다시 그린 뒤 고치던 칸으로, 다시 넣기 · 빼기 단추(platesview.ts) +1과 지우기 · 되돌리기(furnview.ts) +2 — 다시 그린 그 단추로(preventScroll)
+    expect(calls).toBe(77);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

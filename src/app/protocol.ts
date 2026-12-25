@@ -154,10 +154,12 @@ export interface PlateAsk {
   /** 원처럼 그려진 다각형을 원·호로 */
   guess: boolean;
   /** 572차: 목록 대신 이 앞 판의 부품과 견준다(convert/versus.ts) */
-  was?: { name: string; file: Blob; /** 594차: 앞 판의 내용의 지문도 구한다 */ print?: true };
+  was?: { name: string; file: Blob; /** 594차: 앞 판의 내용의 지문도 구한다 */ print?: true; /** 597차: 철물 목록에서 고른 것. 앞 판에서도 같은 것을 뺀다 */ picks?: GoodsPicks };
+  /** 597차: 견줄 지금 판의 목록에서 철물이라 뺀 부품들(줄 · 몇째를 이어서) */
+  out?: number[];
 }
-/** 563차: 판이 아닌 까닭: 휜 면, 비스듬한 면(두께가 고르지 않음), 막대·덩어리, 속이 비었거나 꺾인 모양, 닫힌 입체가 아님, 속이 막힌 빈 데의 벽(568차 — 부품이 아니라 바깥 덩이의 일부) */
-export type PlateWhy = 'curved' | 'sloped' | 'block' | 'hollow' | 'open' | 'void';
+/** 563차: 판이 아닌 까닭: 휜 면, 비스듬한 면(두께가 고르지 않음), 막대·덩어리, 속이 비었거나 꺾인 모양, 닫힌 입체가 아님, 속이 막힌 빈 데의 벽(568차 — 부품이 아니라 바깥 덩이의 일부), 철물이라 뺀 것(597차 — app/aside.ts) */
+export type PlateWhy = 'curved' | 'sloped' | 'block' | 'hollow' | 'open' | 'void' | 'goods';
 /** 564차: 나무 노드의 일부인 부품(한 그룹 안의 떨어진 덩이, 그룹에 넣지 않은 것은 노드 -1). tris: 그물 차례·첫 삼각형·삼각형 수를 이어 적은 것 */
 export interface PlateBit {
   node: number;
@@ -527,6 +529,32 @@ export interface PlateList {
   /** 594차: 나무의 노드마다 놓인 방향 — 온 모형에서 본 세 축(길이 1)의 1000배, 9칸씩. 늘리거나 줄인 배율은 뺀다 */
   turns?: Int16Array;
 }
+/** 597차: 철물 목록에서 처음 값과 다르게 고른 것. 글은 모두 종류의 지문(app/goods.ts) */
+export interface GoodsPicks {
+  /** 처음 값과 다르게 세거나 세지 않는 종류 */
+  goods?: readonly string[];
+  /** 세지 않지만(소품) 부품 목록에서도 빼는 종류 */
+  props?: readonly string[];
+  /** 안의 것마다 세는 묶음과, 하나로 세는 묶음 */
+  open?: readonly string[];
+  shut?: readonly string[];
+  /** 철물로 센 것의 조각도 부품 목록에 둔다 */
+  bare?: true;
+}
+/** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 것(app/goods.ts가 짓고 읽는다) */
+export interface PlateGoods {
+  /** 부품마다(app/apartmesh.ts apartsOf의 차례) 세 칸: 목록의 줄(판도 각재도 아니면 −1), 그 줄의 몇째, 바로 든 묶음(nodes의 몇째, 없으면 −1) */
+  pieces: Int32Array;
+  /** 부품이 든 묶음마다(바깥 것이 먼저) 네 칸: 나무의 노드, 바깥 묶음(없으면 −1), 종류(kinds의 몇째), 처음에 어떻게 세는가(0 안의 것마다, 1 하나로, 2 하나로 보되 나무 조각일 수도 있음) */
+  nodes: Int32Array;
+  kinds: { key: string; size: number[]; mats: string[] }[];
+  /** 줄마다 PlateList의 rough와 guessed에서 차지하는 몫 */
+  rounds?: Int32Array;
+  /** 각재의 줄마다, 놓인 것 하나하나의 여섯 면의 가운데(PlateRow.frame) */
+  frames?: Map<number, number[][]>;
+  /** 철물로 볼 수 있는 것만 붙어 있는 옆면 구멍이 있는 판마다, 그것을 빼면 붙은 판이 없을 구멍들(by: 붙은 것들. 처음부터 없으면 빈 목록) */
+  mouths?: { a: PlatePiece; holes: (PlateLone['holes'][number] & { by: PlatePiece[] })[] }[];
+}
 /** 594차: 부품이 같은지 견주는 데 드는 값(mm — convert/partprint.ts). 이 브라우저에 적어 두는 꼴이기도 하다 */
 export interface PartPrint {
   /** 길이 · 폭 · 두께, 깊이, 도는 반지름, 구멍과 홈이 가운데에서 떨어진 거리 둘 */
@@ -662,6 +690,8 @@ export interface PlateVersus {
   moved?: true;
   /** 앞 판의 모형 단위가 다르면 그 단위와 지금 판의 단위 */
   units?: [was: string, now: string];
+  /** 597차: 철물이라 견주지 않은 부품의 수(앞 판, 지금 판) */
+  aside?: [was: number, now: number];
   notice?: ParseNotice;
   warnings?: Mixed[];
   /** 594차: 앞 판의 내용의 지문(SHA-256 — 물었을 때만)과 줄마다의 지문 */
@@ -752,6 +782,8 @@ export interface MeshResult {
   shapes?: PlateLoop[][];
   /** 594차: 목록의 줄마다의 지문(부품 번호를 이어 갈 때) */
   prints?: PartPrints;
+  /** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 것 */
+  goods?: PlateGoods;
   /** 572차: 앞 판의 부품과 견준 것. 앞 판을 읽지 못했으면 그 알림만 */
   versus?: PlateVersus | { refused: ParseNotice };
 }

@@ -90,6 +90,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   40: { what: '재료로 쓸 남은 부품(체크)', handling: '받을 수 없는 값 없음(켬·끔). 쓸 장수는 20번의 칸', verdict: '셈 밖' },
   // 596차
   41: { what: '철물로 셀 종류(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
+  // 597차
+  42: { what: '소품의 조각을 부품 목록에서도 빼기(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
+  43: { what: '철물의 조각을 부품 목록에서 빼기(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
@@ -115,7 +118,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/openurl.ts': [['url', 11]],
   'app/recut.ts': [['checkbox', 27], ['text', 39]],
   'app/spares.ts': [['checkbox', 40]],
-  'app/goodsview.ts': [['checkbox', 41]],
+  'app/goodsview.ts': [['checkbox', 41], ['checkbox', 42], ['checkbox', 43]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],
   'app/vcb.ts': [['text', 1]],
 };

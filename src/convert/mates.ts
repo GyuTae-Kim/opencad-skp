@@ -15,7 +15,7 @@
  * - 두 판이 서로 파여 물린 맞춤(손가락 장부, 반턱, 턱에 놓은 판)은 laps.ts가 셈한다(576차). 파인 면이 닿은 짝에만 부른다.
  * - 셈의 양: 면마다의 상자를 반씩 나눈 나무로 겹치는 상자끼리만 견준다. 둘레의 변은 칸에 나눠 담아 그 높이의 변만 본다.
  */
-import type { PlateDove, PlateJoin, PlateLone, PlateMouth, PlatePair, PlatePiece, PlateTenon, PlateTooth, PlateTouch } from '../app/protocol';
+import type { PlateDove, PlateGoods, PlateJoin, PlateLone, PlateMouth, PlatePair, PlatePiece, PlateTenon, PlateTooth, PlateTouch } from '../app/protocol';
 import { eachEdge } from './bores';
 import { cornersAt, widthAt } from './carves';
 import { type Channel, channelsOf, doveIn } from './doves';
@@ -251,6 +251,8 @@ interface Hole {
   edge: boolean;
   met: boolean;
   held?: Solid[];
+  /** 597차: 입구에 붙은 판들 */
+  by?: PlatePiece[];
 }
 /** 구멍의 입구: 가운데, 밖을 보는 쪽, 홈이 뻗은 쪽 */
 interface Mouth {
@@ -782,6 +784,8 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: reado
         const [m, w] = [mouths[0][i]!, mouths[1][j]!];
         const [h, k] = [m.hole, w.hole];
         h.met = k.met = true;
+        (h.by ??= []).push(B.at);
+        (k.by ??= []).push(A.at);
         const alike = 2 * Math.abs(h.r - k.r) <= tol && 2 * Math.abs(h.half + h.r - k.half - k.r) <= tol && (!m.way || !w.way || Math.abs(dot(m.way, w.way)) > 0.999);
         const [open, shut] = h.through ? [h, k] : [k, h];
         const screw = !h.half && !k.half && open.through && !shut.through && open.r > shut.r && open.r <= SCREW * shut.r + tol / 2;
@@ -793,6 +797,7 @@ function joined(A: Body, B: Body, all: readonly Seat[], mm: number, plugs: reado
         l.forEach((m, i) => {
           if (!inside[k]![i] || done[k as 0].has(i) || m.hole.held?.includes(k ? A : B)) return;
           m.hole.met = true;
+          (m.hole.by ??= []).push(k ? A.at : B.at);
           made.push({ at: q(m.p), pair: { what: 'only', [(k === 1) !== swap ? 'b' : 'a']: said(m.hole, mm, m.sink), p: m.p } });
         }),
       );
@@ -890,8 +895,8 @@ function floating(l: readonly { x: Seated; tenon: PlateTenon; n: V3 }[], tol: nu
   }
 }
 
-/** 붙은 판의 짝과, 입구에 붙은 판이 없는 옆면 구멍 */
-export function matesOf({ pieces, paints, faces }: Pick<PlateSheet, 'pieces' | 'paints' | 'faces'>, mm: number): { joins: PlateJoin[]; lone: PlateLone[] } {
+/** 붙은 판의 짝과, 입구에 붙은 판이 없는 옆면 구멍. bare(597차): 뺄 수 있는 부품인지 받아, 그것을 빼면 붙은 판이 없을 구멍이 있는 판들을 준다 */
+export function matesOf({ pieces, paints, faces }: Pick<PlateSheet, 'pieces' | 'paints' | 'faces'>, mm: number): { joins: PlateJoin[]; lone: PlateLone[]; bare(loose: (p: PlatePiece) => boolean): NonNullable<PlateGoods['mouths']> } {
   const bodies = pieces.flatMap((l, row) => l.map((p, nth) => new Body(p, [row, nth], mm)));
   const pads: { body: number; pad: Pad }[] = [];
   bodies.forEach(({ p }, body) => {
@@ -1019,6 +1024,7 @@ export function matesOf({ pieces, paints, faces }: Pick<PlateSheet, 'pieces' | '
         if (s.hole) {
           s.hole.met = true;
           (s.hole.held ??= []).push(A);
+          (s.hole.by ??= []).push(A.at);
         }
         const tenon: PlateTenon = { of: body < into ? 'a' : 'b', ...x.tenon };
         const list = plugs.get(key);
@@ -1069,10 +1075,19 @@ export function matesOf({ pieces, paints, faces }: Pick<PlateSheet, 'pieces' | '
     const j = joined(bodies[Math.floor(key / bodies.length)]!, bodies[key % bodies.length]!, seats, mm, plugs.get(key) ?? [], paints, lapped(key, seats), doved(key));
     if (j) joins.push(j);
   }
-  const lone = bodies.flatMap((b): PlateLone[] => {
+  /** 그 판의 옆면 구멍들 가운데 고른 것 */
+  const mouths = (b: Body, take: (h: Hole) => boolean): [Hole, PlateLone['holes'][number]][] => {
     const holes = new Map<Hole, Mouth>();
-    for (const m of b.mouths()) if (m.hole.edge && !m.hole.met && !holes.has(m.hole)) holes.set(m.hole, m);
-    return holes.size ? [{ a: b.at, holes: [...holes].map(([hole, { p, sink }]) => ({ ...said(hole, mm, sink), p })) }] : [];
+    for (const m of b.mouths()) if (m.hole.edge && take(m.hole) && !holes.has(m.hole)) holes.set(m.hole, m);
+    return [...holes].map(([hole, { p, sink }]) => [hole, { ...said(hole, mm, sink), p }]);
+  };
+  const lone = bodies.flatMap((b): PlateLone[] => {
+    const holes = mouths(b, (h) => !h.met);
+    return holes.length ? [{ a: b.at, holes: holes.map((x) => x[1]) }] : [];
   });
-  return { joins, lone };
+  const bare = (loose: (p: PlatePiece) => boolean): NonNullable<PlateGoods['mouths']> => bodies.flatMap((b) => {
+    const holes = mouths(b, (h) => !h.met || !!h.by?.every(loose));
+    return holes.some(([h]) => h.met) ? [{ a: b.at, holes: holes.map(([h, x]) => ({ ...x, by: h.by ?? [] })) }] : [];
+  });
+  return { joins, lone, bare };
 }

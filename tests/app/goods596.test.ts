@@ -143,7 +143,7 @@ describe('596차: 판도 각재도 아닌 것을 종류마다 · 가구마다 �
   it.each(['en', 'de', 'ja', 'zh-CN'] as const)('%s: 목록과 표에 한국어가 남지 않는다', async (code) => {
     const back = location.pathname + location.search;
     /** 파일의 이름은 옮기지 않는다 */
-    const bare = (s: string): string => s.replace(/몸|경첩|꼭지|레일|손잡이|발굽|사람|검정|왼장|서랍장|윗/g, '');
+    const bare = (s: string): string => s.replace(/(?<=[“„「])(?:철물|레일 한 쌍|문)(?=[”“」])/g, '').replace(/몸|경첩|꼭지|레일|손잡이|발굽|사람|검정|왼장|서랍장|윗/g, '');
     let dispose: (() => void) | undefined;
     try {
       history.replaceState(null, '', `/opencad-skp/${code}/`);

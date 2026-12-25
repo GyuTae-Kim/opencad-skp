@@ -180,6 +180,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 575차: 두께를 넣었으면 마감 크기와 재단 크기(저마다 틀 열쇠)
     ['...(cut ? [[`마감 ${r.size.map(n)', 'dict'],
     ['`홈 깊이 ${rest.depths', 'dict'],
+    // 597차: 철물과 소품이라 뺀 부품의 셈(틀 열쇠)
+    ['[`철물로 세어 뺀 부품 ${', 'dict'],
     // 591차: 비고의 글은 작업 묶음의 부품표와 나눠 써 platetext.ts rowNotes로 옮김
     ["text(rowNotes(r, cut && 'why' in cut ? cut.why : null).join(' · '))", 'dict'],
     ['`실제 크기 ${w} × ${t} ${', 'dict'],
@@ -447,6 +449,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 596차 철물 목록: 부품 번호들, 크기, 재질들, 가구마다의 수
   'app/goodsview.ts': [
+    // 597차: 하나로 묶어 센 것의 이름과 수(틀 열쇠)
+    ['`하나로 셈: ${', 'dict'],
     ['noOf(rows, row)).join(', 'num'],
     ["Math.ceil(Math.log10(per)))).join(' × ')} ${name}`;", 'num'],
     ["joinMixed(k.mats.map((x) => [nameText(x)]), ', ')", 'file'],
@@ -595,7 +599,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 588차 부품의 줄의 넓은 면 가공과 가공 도면: 사전 +8 · 같음 +2 · 수 +5 · 파일 글 +2
     // 595차 이미 자른 개수와 남은 부품의 글: 사전 +5 · 수 +3
     // 596차 철물 목록: 사전 +1 · 수 +2 · 파일 글 +1
-    expect(counts).toEqual({ dict: 237, same: 39, num: 42, file: 36, code: 22 });
+    // 597차 철물의 조각 빼기: 사전 +2
+    expect(counts).toEqual({ dict: 239, same: 39, num: 42, file: 36, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

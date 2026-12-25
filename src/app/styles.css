@@ -4087,6 +4087,45 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   cursor: pointer;
 }
 
+/* 597차: 철물의 줄 아래에 세는 층과, 소품을 부품 목록에서도 뺄지 */
+.goods-list > .furn-line {
+  flex-wrap: wrap;
+}
+
+.goods-more {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  padding-left: 36px;
+}
+
+.goods-level {
+  min-width: 0;
+}
+
+.goods-level[open] {
+  flex: 1 0 100%;
+}
+
+.goods-level > summary {
+  width: fit-content;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.goods-prop {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.goods-prop[hidden] {
+  display: none;
+}
+
 /* 켰다고 기억한 남은 부품과 되돌리기 */
 .nest-burnt > li {
   margin: 4px 0;
@@ -4418,6 +4457,22 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .goods-pick {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  .goods-list .goods-row {
+    min-height: 44px;
+  }
+
+  .goods-more {
+    padding-left: 50px;
+  }
+
+  .goods-prop {
+    min-height: 44px;
+  }
+
+  .goods-level > summary {
+    padding-block: 13px;
   }
 }
 

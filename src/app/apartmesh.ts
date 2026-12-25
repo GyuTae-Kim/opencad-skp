@@ -30,6 +30,8 @@ export interface Apart {
   path: number[];
   /** 593차: 통째로 부품인 노드(노드의 일부면 −1) */
   node: number;
+  /** 597차: 철물이라 목록에서 뺀 부품(row는 −1) */
+  aside?: true;
 }
 /** 화면에 더하는 그물 하나와 그것이 온 데 */
 export interface Copy {
@@ -52,7 +54,7 @@ const trisOf = (l: readonly IndexRange[]): Uint32Array => {
 };
 
 /** 목록의 부품과 부품이 아닌 것을 하나씩 */
-export function apartsOf(d: Pick<SkpDoc, 'scene' | 'tree'>, list: Pick<PlateList, 'rows' | 'other'>): Apart[] {
+export function apartsOf(d: { readonly scene: SkpDoc['scene']; readonly tree: SkpDoc['tree'] }, list: Pick<PlateList, 'rows' | 'other'>): Apart[] {
   const { scene, tree: t } = d;
   const n = scene.meshes.length;
   const out: Apart[] = [];

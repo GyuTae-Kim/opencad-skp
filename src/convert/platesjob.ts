@@ -1,10 +1,16 @@
 /**
  * 563차: 워커 안의 「판 부품 목록」 한 건 — 장면과 범위 → 목록과, 윤곽을 줄지어 놓은 DXF 바이트(순수 — 시험이 워커 없이 부른다)
  * 572차: 앞 판과 견주기(platesVersus) — 두 파일을 차례로 읽어 저마다 목록을 만든 다음 목록끼리 견준다. 장면은 한 번에 하나만 쥔다
+ * 597차: 어느 묶음을 철물로 셀지 고르는 데 드는 표(app/goods.ts)를 목록과 함께 준다. 견줄 때는 철물의 조각을 두 판에서 모두 빼고 견준다: 지금 판은 화면이 뺀 것 그대로, 앞 판은 고른 것을 같은 셈에 넣어
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
-import type { MeshResult, MeshScope } from '../app/protocol';
+import type { GoodsPicks, MeshResult, MeshScope, PlateGoods, PlatePiece } from '../app/protocol';
 import type { SkpTreeInfo } from '../meta';
+import type { SkpMaterialStat } from '../scene';
+import { apartsOf } from '../app/apartmesh';
+import { type Cut, cutList, spotsOf } from '../app/aside';
+import { meshMaterials, readTreeInfo } from '../app/doc';
+import { asideOf, goodsTable } from '../app/goods';
 import { openingParts } from '../app/tagnodes';
 import { readTree } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
@@ -16,7 +22,7 @@ import { triCount } from './meshfile';
 import { checkScope, meshNotes, meshRefusal, modelUnitOf } from './meshjob';
 import { reachOf } from './outline';
 import { partPrints } from './partprint';
-import { carveSeats, type Plate, plateShapes, plateSheet, scenePlates } from './plates';
+import { carveSeats, type Plate, type PlateSheet, plateShapes, plateSheet, scenePlates } from './plates';
 import type { VersusSide } from './versus';
 
 export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): MeshResult {
@@ -46,10 +52,34 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
   });
   const turns = turnsOf(scene);
   if (turns) r.list.turns = turns;
-  const { joins, lone } = matesOf(r, mmPerSceneUnit(scene.units));
+  const { joins, lone, bare } = matesOf(r, mmPerSceneUnit(scene.units));
   if (joins.length) r.list.joins = joins;
   if (lone.length) r.list.lone = lone;
-  return { ...said, shapes: plateShapes(r, mmPerSceneUnit(scene.units)), prints: partPrints(r, mmPerSceneUnit(scene.units)), data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
+  const goods = tableOf(scene, r);
+  const loose = new Set(spotsOf(goods, asideOf(goods, { goods: goods.kinds.map((x) => x.key) })).concat(spotsOf(goods, asideOf(goods, {}))).map((x) => `${x.row} ${x.nth}`));
+  const mouths = loose.size ? bare(([row, nth]: PlatePiece) => loose.has(`${row} ${nth}`)) : [];
+  goods.rounds = Int32Array.from(r.reps.flatMap((p) => [p.rough, p.guessed]));
+  const frames = r.pieces.flatMap((l, row): [number, number[][]][] => (r.reps[row]!.bar && l.length > 1 ? [[row, l.map(frameOf)]] : []));
+  if (frames.length) goods.frames = new Map(frames);
+  if (mouths.length) goods.mouths = mouths;
+  return { ...said, goods, shapes: plateShapes(r, mmPerSceneUnit(scene.units)), prints: partPrints(r, mmPerSceneUnit(scene.units)), data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
+}
+
+/** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 표. 목록에 놓인 방향(turns)을 먼저 적어 두어야 한다 */
+function tableOf(scene: Scene3d, { list }: Pick<PlateSheet, 'list'>): PlateGoods {
+  const tree = readTree(scene);
+  const d = { scene, tree, treeInfo: readTreeInfo(scene, tree), ...meshMaterials(scene, (scene.meta?.materialStats ?? []) as SkpMaterialStat[]) };
+  const steps = goodsTable(d, list, apartsOf(d, list));
+  for (;;) {
+    const x = steps.next();
+    if (x.done) return x.value;
+  }
+}
+/** 597차: 목록에서 뺀 부품들을 셈하던 것에서도 뺀다 */
+function cutSheet(r: PlateSheet, x: Cut | null): PlateSheet {
+  if (!x) return r;
+  const of = <T,>(l: readonly T[]): T[] => x.from.map((row) => l[row]!);
+  return { ...r, list: x.list, rings: of(r.rings), bores: of(r.bores), slots: of(r.slots), cones: of(r.cones), trenches: of(r.trenches), reps: of(r.reps), pieces: x.from.map((row) => r.pieces[row]!.filter((_, nth) => x.seat(row, nth))) };
 }
 
 /** 594차: 노드마다 온 모형에서의 세 축(PlateList.turns). 배치 행렬을 내지 않은 장면이면 null */
@@ -86,31 +116,38 @@ function frameOf({ pose: { u, v, n, o, at }, size: [L, W, T], rings }: Plate): n
 /** 572차: 파일을 막 열었을 때 화면에 보이는 것만(그림은 빼고) — 앞 판에서 볼 범위 */
 export const openingScope = (scene: Scene3d): Pick<MeshScope, 'parts' | 'hidden' | 'meshes' | 'triangles'> => ({ parts: openingParts(scene, false), hidden: 0, meshes: scene.meshes.length, triangles: scene.meshes.reduce((n, m) => n + triCount(m), 0) });
 
-type Side = VersusSide & Pick<MeshResult, 'notice' | 'warnings' | 'modelUnit'>;
-/** 한 파일의 목록. 읽지 못했으면 그 알림 */
-function sideOf(scene: Scene3d, name: string, scope: MeshScope): Side | { refused: MeshResult } {
+type Side = VersusSide & Pick<MeshResult, 'notice' | 'warnings' | 'modelUnit'> & { /** 597차: 철물이라 뺀 부품의 수 */ aside: number };
+/** 한 파일의 목록. 읽지 못했으면 그 알림. out: 뺄 부품들의 자리, picks: 철물 목록에서 고른 것 */
+function sideOf(scene: Scene3d, name: string, scope: MeshScope, { out, picks }: { out?: readonly number[]; picks?: GoodsPicks }): Side | { refused: MeshResult } {
   const refused = meshRefusal(scene, name);
   if (refused) return { refused };
   checkScope(scene, scope);
-  const sheet = scenePlates(scene, scope);
-  if (!sheet) return { refused: { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' } };
+  const all = scenePlates(scene, scope);
+  if (!all) return { refused: { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' } };
   // 578차: 면들은 장면을 쥔다
-  delete sheet.faces;
+  delete all.faces;
+  let spots = (out ?? []).flatMap((row, k) => (k % 2 ? [] : [{ row, nth: out![k + 1]!, why: 1 }]));
+  if (picks) {
+    const turns = turnsOf(scene);
+    const goods = tableOf(scene, { list: turns ? { ...all.list, turns } : all.list });
+    spots = spotsOf(goods, asideOf(goods, picks));
+  }
+  const sheet = cutSheet(all, cutList(all.list, spots, { tree: readTree(scene) }));
   const { hidden: _, ...notes } = meshNotes(scene, name, scope);
   const modelUnit = modelUnitOf(scene);
-  return { sheet, mm: mmPerSceneUnit(scene.units), ...notes, ...(modelUnit ? { modelUnit } : {}) };
+  return { sheet, mm: mmPerSceneUnit(scene.units), aside: spots.length, ...notes, ...(modelUnit ? { modelUnit } : {}) };
 }
 
 /** 앞 판과 지금 판의 부품을 견준다. read: 파일 하나를 장면으로(차례로 한 번씩) */
 export async function platesVersus(scope: MeshScope, name: string, read: (which: 'was' | 'now') => Promise<Scene3d>): Promise<MeshResult> {
   // 읽기 전에 받는다(받지 못하면 오래 읽기 전에 끝난다)
   const { versus } = await import('./versus');
-  const { was: old, guess, label } = scope.plates!;
-  const now = sideOf(await read('now'), name, scope);
+  const { was: old, guess, label, out: less } = scope.plates!;
+  const now = sideOf(await read('now'), name, scope, less ? { out: less } : {});
   if ('refused' in now) return now.refused;
   const side = async (): Promise<Side | { refused: MeshResult }> => {
     const scene = await read('was');
-    return sideOf(scene, old!.name, { ...openingScope(scene), plates: { label, guess } });
+    return sideOf(scene, old!.name, { ...openingScope(scene), plates: { label, guess } }, old!.picks ? { picks: old!.picks } : {});
   };
   const was = await side();
   const out: MeshResult = { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: now.sheet.list };
@@ -123,6 +160,7 @@ export async function platesVersus(scope: MeshScope, name: string, read: (which:
       prints: partPrints(was.sheet, was.mm),
       items,
       ...(moved ? { moved } : {}),
+      ...(was.aside || now.aside ? { aside: [was.aside, now.aside] as [number, number] } : {}),
       ...(was.modelUnit && now.modelUnit && was.modelUnit !== now.modelUnit ? { units: [was.modelUnit, now.modelUnit] } : {}),
       ...(was.notice ? { notice: was.notice } : {}),
       ...(was.warnings ? { warnings: was.warnings } : {}),
