@@ -90,6 +90,8 @@ const RAW: Record<string, string> = {
   'joinview.ts nameText(mat)': FILE_TEXT,
   'nestview.ts said': '수 도우미 — fmtNum으로 적은 길이 × 폭(NestView.area n)',
   "platesview.ts r.size.map(n).join(' × ')": '수 도우미 — fmtNum을 감싼 길이 × 폭 × 두께(plateDetails n)',
+  // 589차: 인쇄한 그림에 없는 번호들
+  "apartview.ts F(o.missing.join(', '))": '글 — 부품 번호(목록·DXF·이름표의 번호와 같은 글이라 자리 나눔을 넣지 않는다)',
   "platesview.ts [...cut.size, r.size[2]].map(fine).join(' × ')": '수 도우미 — fmtNum을 감싼 재단 길이 × 폭 × 두께(plateDetails fine)',
   'platetext.ts n(s.len)': '수 도우미 — 받은 n으로 적은 구간의 길이(rimSaid)',
   'platetext.ts n(inner)': '수 도우미 — 받은 n으로 적은 구멍 둘레(rimSaid)',

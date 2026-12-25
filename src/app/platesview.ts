@@ -12,16 +12,19 @@
  * - 571차: 「이름표 인쇄」(labelview.ts)는 부품마다의 이름표를 용지에 맞춰 인쇄한다
  * - 572차: 「앞 판의 부품과 견주기…」(versusview.ts)는 고른 앞 판의 목록과 이 목록을 견준다. 다시 찾으면 견준 것은 놓는다
  * - 588차: 「가공 도면 인쇄」(drawview.ts)는 부품마다 한 쪽에 윤곽과 구멍 · 홈의 자리를 그려 인쇄한다
+ * - 589차: 「조립 그림」(apartview.ts — 누를 때 받는 조각)은 3D 보기의 부품마다 번호를 붙이고 조립한 방향으로 떨어뜨려 보이고 인쇄한다
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
  * - 575차: 고른 재질에 테이프의 두께를 넣으면 마감 크기와 재단 크기를 나란히 적고, DXF의 자르는 윤곽과 재단 배치·이름표도 그 재단 크기를 쓴다. 넣지 않으면 전과 같다
  * - 577차: 그때 옆면 구멍과 홈은 재단한 판의 끝에서 잰 자리와 깊이도 적는다(목록은 괄호 안에, CSV는 마감과 재단의 두 칸 — convert/sidecuts.ts)
  * - 586차: 「가공 합계」(worksview.ts)는 목록의 구멍과 홈을 규격마다 모두 더해 보인다. 펴지 않으면 셈하지 않는다. 587차: 그 줄을 눌러도 든 부품들을 같은 꼴로 강조한다
  * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 574차: 다른 부품 뒤에 가린 것도 모서리가 비쳐 보인다(plateglow.ts). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
  */
-import type { IndexRange, Viewer3d } from 'opencad-viewer3d';
+import type { Box3, CameraState, IndexRange, Viewer3d } from 'opencad-viewer3d';
+import type { Pick3d } from 'opencad-viewer3d/types';
 import { MeshMaker } from '../convert/make';
 import { MESH_MIME, MeshRefused, type MeshFile } from '../convert/rules';
-import { litIds, litRanges, nodeSelection, selectedNode, type Selection, type SkpDoc } from './doc';
+import type { ApartView } from './apartview';
+import { litIds, litRanges, nodeSelection, selectedNode, selectionIds, selectionRanges, type Selection, type SkpDoc } from './doc';
 import { h } from './dom';
 import { downloadBlob } from './exporter';
 import { exportScope, scopeEmpty } from './exportparts';
@@ -62,6 +65,16 @@ export interface PlatesHost {
   notify(kind: 'info' | 'error', title: Mixed, text: Mixed): void;
   /** 저장을 마쳤다(방문 통계) */
   track(format: 'dxf' | 'csv'): void;
+  /** 589차: 항목 보이기를 다시 맞춘다(그 끝에 cover를 부른다), 카메라, 3D 보기의 테마를 화면의 것으로 */
+  refresh(): void;
+  fly(to: CameraState): void;
+  camera(box: Box3): CameraState | null;
+  theme(): void;
+  /** 재는 중인가 */
+  measuring(): boolean;
+  /** 늦게 받는 조각을 받았다 · 받지 못했다(다시 시도) */
+  loaded(name: string): void;
+  failed(name: string, again: () => void, e: unknown): void;
 }
 
 const WHYS: Readonly<Record<PlateWhy, string>> = {
@@ -245,6 +258,9 @@ export class PlatesView {
   /** 586차: 가공마다의 합계 */
   private readonly works: WorksView;
   private summing = false;
+  /** 589차: 조립 그림(누를 때 받는다) */
+  private apart: ApartView | null = null;
+  private aparting = false;
 
   constructor(
     private readonly host: PlatesHost,
@@ -276,6 +292,7 @@ export class PlatesView {
     this.versus.set(null);
     this.bars.set(null);
     this.works.set(null);
+    this.apart?.set(null);
     this.said = [];
     this.shown = ROWS;
     this.rowOf.clear();
@@ -318,6 +335,8 @@ export class PlatesView {
         this.versus.set(this.list);
         this.bars.set(this.list);
         this.works.set(this.list);
+        this.apart?.set(this.list);
+        if (this.aparting) this.apart?.open();
         this.lines().forEach((l, i) => {
           // 568차: 빈 데의 벽은 그 판의 일부라, 그 그룹을 고르면 판의 줄을 표시한다
           if ('why' in l && l.why === 'void') return;
@@ -350,6 +369,7 @@ export class PlatesView {
     this.versus.set(null);
     this.bars.set(null);
     this.works.set(null);
+    this.apart?.forget();
     this.at = -1;
     this.list = this.file = null;
   }
@@ -362,6 +382,7 @@ export class PlatesView {
   stop(): void {
     const { d, host } = this;
     const lit = this.lit();
+    this.apart?.close();
     this.drop();
     delete d.plates;
     if (d.panelTab === 'plates') d.panelTab = 'info';
@@ -397,6 +418,7 @@ export class PlatesView {
       this.bars.mark(this.at);
       this.sel = sel;
       this.mark();
+      this.apart?.light(selectionIds(d, sel), selectionRanges(d, sel));
       return;
     }
     const v = this.host.viewer();
@@ -414,6 +436,8 @@ export class PlatesView {
         else more.set(id, [run]);
       }
     for (const [id, l] of more) lit.set(id, normalizeRanges([...(lit.get(id) ?? []), ...l]));
+    // 589차: 떨어뜨리는 동안에는 사본에(앞 판의 점선은 제자리의 것이라 그리지 않는다)
+    if (this.apart?.raised) return this.apart.light(ids, lit);
     if (nodes.length > 1 || bits) {
       v.highlight(ids.length ? ids : null);
       v.highlightRanges(lit.size ? lit : null);
@@ -485,6 +509,85 @@ export class PlatesView {
     for (const b of this.body?.querySelectorAll<HTMLElement>('.plate-row') ?? [])
       if (Number(b.dataset.row) === this.at) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
+    this.apart?.mark(this.at);
+  }
+
+  // ───────────────────────── 589차: 조립 그림 ─────────────────────────
+
+  /** 떨어뜨려 놓은 동안인가(문서의 글 · 치수를 가린다) */
+  get raised(): boolean {
+    return !!this.apart?.raised;
+  }
+  /** 떨어뜨린 사본을 고른 것을 문서의 것으로. 사본이 아니면 그대로 */
+  home(p: Pick3d | null): Pick3d | null {
+    return (p && this.apart?.home(p)) ?? p;
+  }
+  /** 문서의 보이기를 맞출 때 */
+  cover(hidden: ReadonlyMap<number, readonly IndexRange[]>): void {
+    this.apart?.cover(hidden);
+  }
+  /** 재기나 견주기를 켜거나 껐다 */
+  hold(): void {
+    this.apart?.hold();
+  }
+  /** 떨어뜨린 동안 고른 것이 놓인 자리 */
+  where(): Box3 | null {
+    return this.apart?.where() ?? null;
+  }
+  /** 3D 보기의 번호를 눌렀으면 그 줄로 간다 */
+  tap(x: number, y: number, touch: boolean): boolean {
+    const k = this.apart?.tap(x, y, touch ? 12 : 3) ?? -1;
+    if (k < 0) return false;
+    this.shown = Math.max(this.shown, Math.ceil((k + 1) / ROWS) * ROWS);
+    this.host.show(true);
+    this.go(k);
+    this.body?.querySelector(`.plate-row[data-row="${k}"]`)?.scrollIntoView?.({ block: 'center' });
+    return true;
+  }
+  /** 조립 그림을 펴고 접는다. 처음이면 조각을 받는다 */
+  private async toggleApart(): Promise<void> {
+    const { d, host } = this;
+    if (this.aparting) {
+      this.aparting = false;
+      this.apart!.close();
+    } else {
+      if (!this.apart) {
+        let m: typeof import('./apartview');
+        try {
+          m = await import('./apartview');
+        } catch (e) {
+          return host.failed('조립 그림', () => void this.toggleApart(), e);
+        }
+        host.loaded('조립 그림');
+        if (host.doc() !== d || d.plates !== this) return;
+        this.apart ??= new m.ApartView({
+          viewer: () => host.viewer(),
+          overlay: () => host.overlay(),
+          refresh: () => host.refresh(),
+          relight: () => this.relight(),
+          fly: (to) => host.fly(to),
+          camera: (box) => host.camera(box),
+          theme: () => host.theme(),
+          why: () => (host.measuring() ? '재는 동안에는 제자리에 둡니다. 재기를 끄면 다시 떨어뜨립니다.' : d.compare ? '앞 판과 견주는 동안에는 제자리에 둡니다. 견주기를 끄면 다시 떨어뜨립니다.' : null),
+        }, d);
+        this.apart.set(this.list);
+      }
+      this.aparting = true;
+      this.apart.open();
+      this.apart.mark(this.at);
+    }
+    host.show();
+    const at = this.body?.querySelector<HTMLElement>(this.aparting ? '.apart-range' : '.plate-apart');
+    at?.focus({ preventScroll: true });
+    if (this.aparting) at?.closest('.apart')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 강조를 다시 칠한다(사본으로 바꾸거나 되돌린 뒤) */
+  private relight(): void {
+    const { d, host } = this;
+    const mine = this.lit() && (this.at < 0 || this.sel === d.selection);
+    this.going = mine;
+    host.select(d.selection);
+    this.going = false;
   }
 
   private summary(): Mixed {
@@ -528,6 +631,8 @@ export class PlatesView {
     const { notice, warnings = [] } = this.file ?? {};
     const sums = list?.rows.length ? btn('가공 합계', () => this.toggleSums(), 'plate-sums') : null;
     sums?.setAttribute('aria-expanded', String(this.summing));
+    const apart = list?.rows.length ? btn('조립 그림', () => void this.toggleApart(), 'plate-apart') : null;
+    apart?.setAttribute('aria-expanded', String(this.aparting));
     const nest = list?.rows.some((r) => !r.bar) ? btn('원판에 앉히기', () => this.toggleNest(), 'plate-nest') : null;
     nest?.setAttribute('aria-expanded', String(this.nesting));
     const cut = list?.rows.some((r) => r.bar) ? btn('각재 자르기', () => this.toggleBars(), 'plate-bars') : null;
@@ -560,6 +665,7 @@ export class PlatesView {
           list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null,
           list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null,
           sums,
+          apart,
           nest,
           cut,
           draws,
@@ -583,6 +689,11 @@ export class PlatesView {
         draw(el);
       });
     };
+    if (apart && this.aparting) {
+      const el = h('div', { class: 'plate-piece' });
+      body.append(el);
+      this.apart!.render(el);
+    }
     if (sums && this.summing) piece((el) => this.works.render(el));
     if (nest && this.nesting) piece((el) => this.nest.render(el));
     if (cut && this.barring) piece((el) => this.bars.render(el));

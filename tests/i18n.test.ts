@@ -517,8 +517,8 @@ describe('language URLs and UI presentation', () => {
       [/각도기/, [/protractor/i, /winkelmesser/i, /分度器/, /量角器/]],
       [/강조/, [/highlight/i, /hervor/i, /強調/, /高亮/], [null, null, null, /突出/]],
       [/점선/, [/dashed/i, /gestrichelt/i, /点線/, /虚线/], [/dotted/i, /punktiert|gepunktet/i, null, null]],
-      // 놓은 그림(SketchUp Image)·저장하는 그림(이미지) — 무늬 그림·미리보기 그림도 image(뺀 것: 처음 그리는 때·덧그리기의 그림, 「장면 미리보기」로 줄여 적은 줄)
-      [/그림(?!자)/, [/image/i, /bild/i, /画像|イメージ/, /图/], [/picture/i, null, null, null], /^\/\/ 첫 그림 전에|^덧그림 오류$|장면 미리보기 그림입니다/],
+      // 놓은 그림(SketchUp Image)·저장하는 그림(이미지) — 무늬 그림·미리보기 그림도 image(뺀 것: 589차 「조립 그림」 — 도면의 갈래 이름, 처음 그리는 때·덧그리기의 그림, 「장면 미리보기」로 줄여 적은 줄)
+      [/그림(?!자)/, [/image/i, /bild/i, /画像|イメージ/, /图/], [/picture/i, null, null, null], /^\/\/ 첫 그림 전에|^덧그림 오류$|장면 미리보기 그림입니다|^조립 그림$/],
     ];
     const wrong: string[] = [];
     for (const [term, need, ban, skip] of TERMS) {

@@ -32,6 +32,8 @@ const read = (f: string): string => readFileSync(resolve(SRC, f), 'utf8');
 const SITE = /toBlob\(|convertToBlob\(|clipboard\.|execCommand\(|navigator\.share|requestFullscreen|createObjectURL|revokeObjectURL|trackExport\(|\.download =/;
 /** progress.md 표의 자리: 파일마다 닿는 코드 줄 수(주석 줄 빼고) */
 const SITES: Record<string, number> = {
+  // 589차 조립 그림의 인쇄: 코어 toBlob(거절하면 run이 받아 묶음 안 role=alert에 「그림을 만들지 못했습니다」)·주소 만들기·인쇄 쪽을 걷을 때 풀기
+  'app/apartview.ts': 3,
   // 문서 그림 주소 만들기(makeUrl)·그림 저장 상자 통계·전체 화면·문서 그림 주소 풀기, 유입 ④-2 공유용 HTML 통계(trackExport('html') — 내려받기는 exporter.ts downloadBlob),
   // 558차 컴포넌트 목록 CSV 통계(trackExport('csv') — 내려받기는 같은 downloadBlob)
   // 559차 3D 파일 저장 통계(trackExport('stl'·'obj') — 내려받기는 같은 downloadBlob)

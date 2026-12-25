@@ -337,6 +337,12 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["...mixNodes(names(r)), ' · ',", 'file'],
     ['...mixNodes([F(this.d.name)]), ` · ${date}`', 'same'],
   ],
+  // 589차: 조립 그림의 인쇄 — 크기(수), 문서 이름과 날짜, 그림에 없는 번호(틀 열쇠)
+  'app/apartview.ts': [
+    ["h('td', {}, `${r.size.map(n).join(' × ')} ${unit}`)", 'num'],
+    ['...mixNodes([F(o.d.name)]), ` · ${date}`', 'same'],
+    ['mix`이 그림에 없는 번호 ${F(', 'dict'],
+  ],
   'app/labelview.ts': [
     ["r.mats.map(plain).join(' / ')", 'file'],
     // 575차: 이름표의 크기와 재단 크기
@@ -521,8 +527,9 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
     // 580차 크기가 바뀐 부품의 구멍·홈과 살필 부품의 수: 사전 +11
     // 584차 주먹장 혀의 크기와 여유: 사전 +2
+    // 589차 조립 그림의 인쇄: 사전 +1 · 같음 +1 · 수 +1
     // 588차 부품의 줄의 넓은 면 가공과 가공 도면: 사전 +8 · 같음 +2 · 수 +5 · 파일 글 +2
-    expect(counts).toEqual({ dict: 216, same: 36, num: 35, file: 34, code: 22 });
+    expect(counts).toEqual({ dict: 217, same: 37, num: 36, file: 34, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

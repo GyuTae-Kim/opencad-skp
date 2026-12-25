@@ -137,6 +137,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['변의 일부에만 있는 엣지(재질 이름과 「그 변 모두」 — 583차, 보기 켜기와 같은 줄 바꿈)', [['edgeview.ts', /h\('span', \{ class: 'name' \}, \.\.\.mixNodes\(mix`\$\{nameText\(mat\)\}: 그 변 모두`\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['다시 자를 부품의 갈래(앱 글 — 578차, 보기 켜기와 같은 줄 바꿈)', [['recut.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, NAMES\[kind\]\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['가공 도면의 「가공이 있는 부품만」(앱 글 — 588차, 보기 켜기와 같은 줄 바꿈)', [['drawview.ts', /h\('label', \{ class: 'prow opt' \}, only, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['조립 그림의 「부품 번호 보이기」(앱 글 — 589차, 보기 켜기와 같은 줄 바꿈)', [['apartview.ts', /h\('label', \{ class: 'prow opt' \}, num, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['재단 배치 90° 돌려도 됨(앱 글 — 565차, 보기 켜기와 같은 줄 바꿈)', [['nestview.ts', /h\('label', \{ class: 'prow opt' \}, turn, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['윗단계(누르면 고름 → 상태 막대 고른 것 칸 풀이·고른 것 탭)', [['infotab.ts', /function outlineRow\([\s\S]*?bindPick\(p, item, d, sel\);/], SEL_TITLE]],
   ['찾은 줄(줄 풀이 「이름 — 경로」)', [SEARCH_TITLE]],
@@ -312,6 +313,11 @@ const SPACING: Readonly<Record<string, Cell>> = {
   // 572차: 앞 판과 견준 부품 — 짧은 번호만 줄을 바꾸지 않는다(칸이 내용만큼 넓어짐)
   '.ver-row > .cmp-what': { row: 113, way: 'grows', text: '견준 줄의 번호(「3 → 5」)' },
   'print | .print-parts td:first-child, .print-parts td:nth-child(3)': { row: 114, way: 'alt', alt: [['versusview.ts', /h\('span', \{ class: 'cmp-what', 'data-i18n-skip': '' \}, s\.no\)/], ['versusview.ts', /h\('span', \{ class: 'count' \}, `\$\{s\.count\}개`\)/]], text: '인쇄한 견준 표의 번호와 개수' },
+  // 589차: 조립 그림(apartview.ts) — 막대와, 그림을 오려 보이는 인쇄 쪽
+  '(pointer: coarse) | .apart-range': { row: 115, way: 'none', text: '떨어뜨리기 밀대' },
+  'print | .apart-fig': { row: 116, way: 'none', text: '인쇄한 조립 그림의 틀(그림을 부품이 놓인 데만 오려 보임)' },
+  'print | .apart-fig img': { row: 117, way: 'none', text: '인쇄한 조립 그림' },
+  'print | .apart-fig svg': { row: 118, way: 'none', text: '인쇄한 조립 그림의 번호(그림 — 표에 같은 번호)' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -331,7 +337,7 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 114 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 118 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
@@ -386,11 +392,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 15곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 16곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(15);
+    expect(NAME_ROWS.length).toBe(16);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

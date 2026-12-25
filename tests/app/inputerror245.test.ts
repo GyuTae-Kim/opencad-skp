@@ -72,6 +72,8 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   28: { what: '각재 자르기의 원재 길이·톱날 폭', handling: '오류 글(칸 묶음 바로 아래 role=alert — 읽지 못한 글·0·음수)', verdict: '(가)(나)(다) 지킴 — 받는 값을 말하고 aria-invalid·aria-describedby로 잇는다(bars579)' },
   // 588차
   29: { what: '가공 도면의 부품 번호', handling: '오류 글(칸 묶음 바로 아래 role=alert — 읽지 못한 글·목록에 없는 번호)', verdict: '(가)(나)(다) 지킴 — 꼴 예시(1, 3~5)를 말하고 aria-invalid·aria-describedby로 칸에 잇고 그 칸으로 초점, 고쳐 치면 거둠(draws588)' },
+  // 589차
+  31: { what: '조립 그림의 부품 번호 보이기(체크), 떨어뜨리기 막대(range 0~100), 종이(select)', handling: '받을 수 없는 값 없음(켬·끔, 브라우저가 범위 안 값만 — aria-valuetext, 고르기)', verdict: '셈 밖' },
   30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
@@ -81,6 +83,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/barview.ts': [['text', 28]],
   'app/clipboard.ts': [['textarea', 10]],
   'app/compareview.ts': [['checkbox', 16]],
+  'app/apartview.ts': [['checkbox', 31], ['range', 31], ['select', 31]],
   'app/drawview.ts': [['text', 29], ['select', 30], ['checkbox', 30]],
   'app/edgeview.ts': [['text', 26], ['checkbox', 25], ['checkbox', 25]],
   'app/exporter.ts': [['radio', 6], ['checkbox', 7]],

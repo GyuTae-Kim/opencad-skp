@@ -531,6 +531,8 @@ describe('314차 소스 글 — 고리·시계 자리 표(자리마다 멈춤 �
     'src/app/nestview.ts': [0, 1, 0],
     // 574차 +1 setTimeout: 엣지로 고른 변을 더한 DXF를 12 ms씩 나눠 적으며 화면에 돌려줌 — 다 적거나 목록이 바뀌면 끝(고리지만 일이 있는 동안만)
     'src/app/platesview.ts': [0, 1, 0],
+    // 589차 +2 setTimeout: 조립 그림의 셈을 10 ms씩 나눠 돌며 화면에 돌려줌(끝나거나 접거나 다시 찾기·다른 문서면 끝)·카메라가 멈춘 뒤 한 번 번호를 다시 놓음(움직이면 다시, 접으면 clearTimeout — 고리 아님)
+    'src/app/apartview.ts': [0, 2, 0],
     // SKP STL 변환 쪽 +1 setTimeout: 내려받기 주소를 4초 뒤 한 번 풀고 끝(앱 exporter.ts와 같은 길 — 고리 아님)
     'src/convert/tool.ts': [0, 1, 0],
     'src/worker/textures.ts': [0, 1, 0],
