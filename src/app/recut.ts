@@ -53,8 +53,8 @@ export function recutSums(items: readonly VersusItem[]): Map<RecutKind, number> 
   for (const { kind, n } of items.flatMap(wants)) sums.set(kind, (sums.get(kind) ?? 0) + n);
   return sums;
 }
-/** 고른 갈래의 부품들. rows: 지금 모형의 부품 목록 */
-export function recutPicks(items: readonly VersusItem[], rows: readonly Pick<PlateRow, 'nodes' | 'bits' | 'count'>[], kinds: ReadonlySet<RecutKind>): Picks {
+/** 고른 갈래의 부품들. rows: 지금 모형의 부품 목록. cut(601차): 작업장에서 이미 잘랐다고 표시한 부품인가. 같은 번호의 부품 가운데 몇 개만 새로 자를 때 자르지 않은 것부터 고른다: 자른 것을 고르면 남은 것이 어느 원판에도 없다 */
+export function recutPicks(items: readonly VersusItem[], rows: readonly Pick<PlateRow, 'nodes' | 'bits' | 'count'>[], kinds: ReadonlySet<RecutKind>, cut: (row: number, nth: number) => boolean = () => false): Picks {
   /** 노드의 일부인 부품은 노드와 첫 삼각형으로 알아본다(두 목록은 따로 읽은 것이다) */
   const spot = ({ node, tris }: PlateBit): string => `${node}/${tris[0]}/${tris[1]}`;
   const places = new Map<number, Map<number | string, number>>();
@@ -77,7 +77,7 @@ export function recutPicks(items: readonly VersusItem[], rows: readonly Pick<Pla
       if (!set) taken.set(part.row, (set = new Set()));
       let need = n;
       const pick = (l: readonly number[]): void => {
-        for (let i = l.length - 1; i >= 0 && need; i--) if (!set.has(l[i]!)) (set.add(l[i]!), need--);
+        for (const done of [false, true]) for (let i = l.length - 1; i >= 0 && need; i--) if (!set.has(l[i]!) && cut(part.row, l[i]!) === done) (set.add(l[i]!), need--);
       };
       pick(from);
       // 늘어난 것의 자리가 구멍이 다른 것과 겹치면 줄의 다른 것으로
@@ -111,6 +111,8 @@ export interface FromNumbers {
   old: readonly OldPart[];
   /** 번호마다 자른 것으로 보는 개수와 처음 것(마지막으로 뽑은 개수). 번호의 차례 */
   made: readonly { no: number; size: readonly number[]; count: number; first: number }[];
+  /** 601차: 앞 판의 작업장에서 잘랐다고 표시한 개수다 */
+  marked?: true;
   /** 개수를 고친다 */
   change(no: number, count: number): void;
 }
@@ -193,7 +195,7 @@ export class RecutView {
   }
   /** 앉히고 이름표를 만들 부품들. null이면 모든 부품. 고른 것이 같으면 같은 것을 돌려준다 */
   picks(): Picks | null {
-    return this.on ? (this.made ??= recutPicks(this.now.items, this.now.rows, this.kinds)) : null;
+    return this.on ? (this.made ??= recutPicks(this.now.items, this.now.rows, this.kinds, this.cut)) : null;
   }
   /** 595차: 고른 대로 새로 자르면 남는 부품들. 모든 부품을 쓰는 중이면 없다 */
   spares(): readonly Spare[] {
@@ -216,6 +218,12 @@ export class RecutView {
     return [hint(this.versus.rows.length ? `앞 판과 견줘 고른 부품 ${fmtCount(n)}개만 씁니다. 번호는 「부품」 목록의 번호 그대로입니다.` : `이미 뽑은 것과 견줘 고른 부품 ${fmtCount(n)}개만 씁니다. 번호는 「부품」 목록의 번호 그대로입니다.`), h('div', { class: 'file-acts' }, this.all())];
   }
 
+  /** 601차: 이 목록을 연 때 이미 잘랐다고 표시한 부품인가. 그 뒤에 표시한 것은 보지 않는다: 자르는 동안 고른 것이 바뀌면 배치가 사라진다 */
+  private cut: (row: number, nth: number) => boolean = () => false;
+  begun(cut: (row: number, nth: number) => boolean): void {
+    this.cut = cut;
+    this.fresh();
+  }
   /** 고르는 칸과 단추. mine: 이미 뽑은 번호의 것 */
   private choices(mine: FromNumbers | null): HTMLElement[] {
     const sums = recutSums(this.now.items);
@@ -266,7 +274,7 @@ export class RecutView {
       'div',
       { class: 'recut nest' },
       hint('앞 판의 파일이 없어도, 이미 뽑은 번호와 견줘 새로 잘라야 하는 부품만 원판에 앉히고 이름표를 인쇄할 수 있습니다. 남은 부품은 「남은 토막부터 쓰기」에서 골라 재료로 쓸 수 있습니다.'),
-      hint('이미 뽑은 것은 모두 자른 것으로 봅니다. 뽑기만 하고 자르지 않은 것이 있으면 아래에서 개수를 고치세요.'),
+      hint(mine.marked ? '앞 판의 작업장 화면에서 잘랐다고 표시한 것만 자른 것으로 봅니다. 표시하지 않고 자른 것이 있으면 아래에서 개수를 고치세요.' : '이미 뽑은 것은 모두 자른 것으로 봅니다. 뽑기만 하고 자르지 않은 것이 있으면 아래에서 개수를 고치세요.'),
       pick,
       this.counts(mine, () => pick.replaceChildren(...this.choices(this.mine!))),
     );
@@ -278,12 +286,12 @@ export class RecutView {
     const n = (mm: number): string => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
     const head = h('summary');
     const say = (): void => {
-      const k = this.mine!.made.reduce((s, x) => s + (x.count === x.first ? 0 : 1), 0);
+      const k = mine.marked ? 0 : this.mine!.made.reduce((s, x) => s + (x.count === x.first ? 0 : 1), 0);
       head.textContent = k ? `이미 자른 개수 고치기 · ${fmtCount(k)}종 고침` : '이미 자른 개수 고치기';
     };
     say();
     const error = h('p', { class: 'nest-error', id: 'recut-error', role: 'alert', hidden: true }, COUNT_WRONG);
-    const el = h('details', { class: 'nest-turns recut-made', open: this.open }, head, hint('번호마다 이미 잘라 둔 개수입니다. 처음에는 마지막으로 뽑은 개수입니다. 앞 판에서 남겨 둔 것이 있으면 더하고, 버렸으면 빼세요.'), error);
+    const el = h('details', { class: 'nest-turns recut-made', open: this.open }, head, hint(mine.marked ? '번호마다 이미 잘라 둔 개수입니다. 처음에는 앞 판에서 잘랐다고 표시한 개수입니다. 버린 것이 있으면 빼세요.' : '번호마다 이미 잘라 둔 개수입니다. 처음에는 마지막으로 뽑은 개수입니다. 앞 판에서 남겨 둔 것이 있으면 더하고, 버렸으면 빼세요.'), error);
     el.addEventListener('toggle', () => (this.open = el.open));
     const add = (k: number): HTMLElement => {
       const { no, size, count } = mine.made[k]!;

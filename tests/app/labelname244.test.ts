@@ -560,7 +560,8 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     // 596차: goodsview.ts 1(셀 종류를 고르는 칸 — 보이는 이름표가 없고 곁의 줄 단추가 이름이다), spares.ts +1(「되돌리기」 — 「남은 부품 N번 되돌리기」로 보이는 글을 품는다)
     // 599차: orderview.ts 4(「칸 N 위로 · 아래로 · 지우기」 — 보이는 「위로」 · 「아래로」 · 「지우기」를 품는다, 굴리는 표의 이름)
     // 600차: ordersample.ts 1(견본의 묶음 = 그 안의 제목과 같은 글) · sheetsview.ts 5(「평면도 위로 · 아래로」 — 보이는 「위로」 · 「아래로」를 품는다, data-i18n-keep의 속성 이름 둘, 진행 막대 = 곁의 상태 줄과 같은 글)
+    // 601차: shopview.ts 8(상자의 제목, 고르는 칸의 묶음 넷, 원판을 고르는 단추 「1번 원판 · 자를 것 4개 남음」 — 보이는 번호 「1」을 품는다, 하나씩 표시하는 「+」 · 「−」의 이름과 data-i18n-keep의 속성 이름)
     // 598차: costview.ts 2(「비용 N 지우기」 — 보이는 「지우기」를 품는다, 비용 한 줄의 묶음 이름)
-    expect(got).toEqual({ 'apartview.ts': 1, 'app.ts': 35, 'attrview.ts': 2, 'barview.ts': 3, 'compareview.ts': 4, 'costview.ts': 2, 'edgeview.ts': 3, 'exporter.ts': 2, 'exportmesh.ts': 3, 'furnview.ts': 1, 'goodsview.ts': 1, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'nestview.ts': 3, 'openurl.ts': 1, 'ordersample.ts': 1, 'orderview.ts': 4, 'packview.ts': 2, 'panel.ts': 16, 'picklist.ts': 2, 'platesview.ts': 3, 'printscale.ts': 3, 'sheetsview.ts': 5, 'shortcuts.ts': 3, 'spares.ts': 2, 'vcb.ts': 4, 'versusview.ts': 1 });
+    expect(got).toEqual({ 'apartview.ts': 1, 'app.ts': 35, 'attrview.ts': 2, 'barview.ts': 3, 'compareview.ts': 4, 'costview.ts': 2, 'edgeview.ts': 3, 'exporter.ts': 2, 'exportmesh.ts': 3, 'furnview.ts': 1, 'goodsview.ts': 1, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'nestview.ts': 3, 'openurl.ts': 1, 'ordersample.ts': 1, 'orderview.ts': 4, 'packview.ts': 2, 'panel.ts': 16, 'picklist.ts': 2, 'platesview.ts': 3, 'printscale.ts': 3, 'sheetsview.ts': 5, 'shopview.ts': 11, 'shortcuts.ts': 3, 'spares.ts': 2, 'vcb.ts': 4, 'versusview.ts': 1 });
   });
 });

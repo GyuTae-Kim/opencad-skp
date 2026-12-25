@@ -130,6 +130,14 @@ export function sheetSvg({ pieces, cuts, scrap }: NestSheet, length: number, wid
   return `<svg viewBox="0 0 ${n(length)} ${n(width)}" aria-hidden="true"><rect class="nest-board${scrap ? ' nest-scrap' : ''}" width="${n(length)}" height="${n(width)}"/>${dead && `<path class="nest-dead" d="${dead}"/>`}${free && `<path class="nest-rest" d="${free}"/>`}<path class="nest-part" d="${parts.join('')}"/>${taped}${out.join('')}<path class="nest-cut" d="${lines}"/></svg>`;
 }
 
+/** 601차: 작업장 화면에 보일 원판 한 장. 크기와 자리는 mm이고 자리는 왼쪽 아래에서 잰다 */
+export interface ShopSheet {
+  name: string;
+  what: Mixed;
+  size: readonly [length: number, width: number];
+  svg(): string;
+  pieces: { row: number; nth: number; x: number; y: number; dx: number; dy: number }[];
+}
 const SIDES = ['length', 'width'] as const;
 const filled = (o: OwnBoard): boolean => !!(o.turn || FIELDS.some((f) => o[f].trim()));
 /** 569차: 남은 토막 한 갈래의 칸 */
@@ -465,17 +473,24 @@ export class NestView {
     return { setup, own, scraps, spares, turns: new Map(this.keys.flatMap((k, i): [number, boolean][] => (this.turns.has(k) ? [[i, this.turns.get(k) === '1']] : []))) };
   }
 
-  private async start(form: HTMLElement): Promise<void> {
+  /** 601차: 작업장 화면이 칸을 거치지 않고 지금 값으로 앉힌다. 칸의 값이 잘못됐거나 앉히지 못했으면 false */
+  async begin(): Promise<boolean> {
+    if (this.job || !this.lots.length || 'why' in this.read()) return false;
+    await this.start(null);
+    return !!this.now();
+  }
+  /** form: 잘못 친 칸을 알릴 곳(없으면 알리지 않는다) */
+  private async start(form: HTMLElement | null): Promise<void> {
     let v = this.read();
-    if ('why' in v) return this.refuse(form, v);
+    if ('why' in v) return form ? this.refuse(form, v) : undefined;
     // 593차: 이 파일에 기억한 돌리기를 되살리는 중이면 그것까지. 기다리는 동안 다시 그렸으면 새 칸으로
     const wait = this.host.wait?.();
     if (wait) {
       const { list } = this;
       await wait;
-      if (this.list !== list || !this.body?.isConnected || this.job) return;
+      if (this.list !== list || (form && !this.body?.isConnected) || this.job) return;
       v = this.read();
-      if ('why' in v) return this.refuse(this.body.querySelector('form')!, v);
+      if ('why' in v) return form ? this.refuse(this.body!.querySelector('form')!, v) : undefined;
     }
     saveNest(safeStorage(), this.unit, this.comma(), { typed: this.typed, turn: this.turn, lots: new Map(this.lots.map(({ key }) => [lotMark(key), this.own.get(key)!])) });
     this.plan = null;
@@ -1004,6 +1019,25 @@ export class NestView {
   /** 작업 묶음이 쓸 배치: 재단 크기나 고른 부품이 그 뒤로 바뀌었으면 null */
   now(): NestPlan | null {
     return this.plan && !this.job && this.rows === this.use() ? this.plan : null;
+  }
+  /** 601차: 작업장 화면(shopview.ts)이 쓸 원판들. 부품마다 그 줄의 몇째인지는 이름표의 것과 같다. sign: 어느 배치인지 */
+  boardsOf(): { sheets: ShopSheet[]; sign: string } | null {
+    const plan = this.now();
+    if (!plan) return null;
+    const { nth } = this.seat(plan);
+    const [names, seats] = [this.from(plan), this.seats(plan)];
+    const { rows } = this;
+    const sheets = plan.groups.flatMap((g) => g.sheets.map((sheet) => ({ g, sheet }))).map(({ g, sheet }, k): ShopSheet => {
+      const { length, width } = sheet.scrap ?? g.board;
+      return {
+        name: names.has(sheet) ? `${k + 1}번 장` : sheet.scrap ? `${k + 1}번 남은 토막` : `${k + 1}번 원판`,
+        what: joinMixed([...(names.has(sheet) ? [[F(names.get(sheet)!)]] : []), this.what(g), [`${this.len(length)} × ${this.len(width)} ${plainUnit(this.d.units).name}`]]),
+        size: [length, width],
+        svg: () => sheetSvg(sheet, length, width, [], null, seats ? (p) => unitNo(seats.of.get(p) ?? null) : undefined, (row) => noOf(rows, row)),
+        pieces: sheet.pieces.map((p) => ({ row: p.row, nth: nth.get(p) ?? 0, x: p.x, y: p.y, dx: p.dx, dy: p.dy })),
+      };
+    });
+    return { sheets, sign: lotMark(JSON.stringify(sheets.map((s) => s.pieces.map((p) => [p.row, p.x, p.y, p.dx, p.dy])))) };
   }
   /** 598차: 재료비 셈(costview.ts)에 쓸 것. 묶음마다 새로 살 원판의 장수, 앉힌 부품을 감싼 네모의 넓이(토막에 앉힌 것까지, 0.01 mm²의 정수)를 가구마다, 자르는 줄의 길이(mm)와, 앉히지 못한 부품의 수. 배치하지 않았으면 null */
   usage(): { groups: { say: Mixed; mats: readonly string[]; thick: number; board: Pick<NestBoard, 'length' | 'width'>; fresh: number; by: Map<Unit | null, number>; cut: number }[]; left: number } | null {

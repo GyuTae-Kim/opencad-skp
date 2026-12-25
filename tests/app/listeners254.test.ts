@@ -435,6 +435,11 @@ const LINES: Record<'global' | 'obs' | 'media', Record<string, RowA[]>> = {
       ['A16', /^\s*on\(window, 'pagehide', \(\) => \{$/],
       ['A9',/^\s*capture<KeyboardEvent>\(window, 'keydown', \(e\) => \{$/],
     ],
+    // 601차: 작업장 화면이 열린 동안 다른 앱을 보고 오면 브라우저가 푼 화면 켜 두기를 다시 켠다(닫을 때 뗀다)
+    'app/shopview.ts': [
+      ['A22 뗌', /^\s*document\.removeEventListener\('visibilitychange', this\.seen\);$/],
+      ['A22', /^\s*document\.addEventListener\('visibilitychange', this\.seen\);$/],
+    ],
     'app/picklist.ts': [
       ['A13', /^\s*window\.addEventListener\('resize', resize\);$/],
       ['A13 뗌', /^\s*window\.removeEventListener\('resize', resize\);$/],
@@ -532,6 +537,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/ordersample.ts': { slices: [], rest: { row: 'C11', parts: { C: 5 } } },
   // 600차 도면 한 벌: 고르는 칸 change · 글 칸 input · 단추 click · 넣을 장면 change · 축척 change · 목록 change(〃)
   'app/sheetsview.ts': { slices: [], rest: { row: 'C11', parts: { C: 6 } } },
+  // 601차 작업장: 큰 단추 하나(도우미) · 번호 칸 input · 폼 submit · 상자 keydown · 배치도 click(상자와 함께 떼어짐), 탭의 단추 하나(도우미) · 남은 것만 change · 단계 change(〃), 창의 visibilitychange(A22)
+  'app/shopview.ts': { slices: [], rest: { row: 'A22·C11', parts: { A: 1, C: 8 } } },
   // 586차 가공 합계: CSV click(탭을 다시 그리면 칸째 바뀜). 587차: 줄마다 click(강조 — 새로 만든 단추에 한 번)
   'app/worksview.ts': { slices: [], rest: { row: 'C11', parts: { C: 2 } } },
   // 578차 다시 자를 부품만 앉히기: 갈래 체크 change·단추 둘 click(탭을 다시 그리면 칸째 바뀜)
@@ -661,8 +668,8 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 셈(progress.md): 창·문서 듣기 다는 줄 21(A1~A21 — A15는 270차, A16은 277차, A17은 283차, A18~A20은 286차 탭 숨김, A21은 376차 연결 돌아옴)·떼는 줄 5(A11·A12·A13·A14·A17 — 측정 도구 A8·A16·A9는 off 목록의 도우미 줄이 뗌, A20은 once), matchMedia 줄 9(M1~M8 — M7은 281차, M8은 285차), 관찰자 만들기 4·끊기 4줄.
     // addEventListener 줄 173 = 창 글자 꼴 18(A — window 14·document 2·ownerDocument 2) + change 4(M) + 오래 사는 칸 82(B) + 셈 밖 69(C) — 283차: 측정 도구 휠이 캔버스(B8)에서 창(A17)으로, 285차: 측정값 칸 화면 자판 따라가기(B9), 286차: 탭 숨김 셋(A18~A20), 293차: 앱 뿌리 dragstart(B1), 323차: 건너뛰기 링크 click(B1), 376차: 창 online(A21)
     const rowsOf = (g: 'global' | 'obs' | 'media'): string[] => Object.values(LINES[g]).flatMap((r) => r.map(([row]) => row));
-    expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16', 'A17', 'A18', 'A19', 'A2', 'A20', 'A21', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
-    expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌', 'A17 뗌']);
+    expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16', 'A17', 'A18', 'A19', 'A2', 'A20', 'A21', 'A22', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
+    expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌', 'A17 뗌', 'A22 뗌']);
     expect(rowsOf('media')).toHaveLength(10);
     expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
     const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
@@ -697,7 +704,7 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 592차 가구 나누기와 가구 고르기: 셈 밖 +8(C11)
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
     // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([18, 4, 84, 215, 321]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([19, 4, 84, 223, 330]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

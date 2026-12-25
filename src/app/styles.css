@@ -4095,6 +4095,352 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   padding-left: 26px;
 }
 
+/* 601차 작업장 화면(shopview.ts): 화면을 다 덮고, 누르는 칸은 모두 60 px 넘게(장갑 낀 손). 넓은 화면과 눕힌 휴대폰은 고르는 칸을 왼쪽에 */
+.shop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  color: var(--text);
+  background: var(--bg-panel);
+  font-size: 15px;
+}
+
+.shop-side {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  align-content: start;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.shop-top {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.shop-top > h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+}
+
+.shop-btn {
+  box-sizing: border-box;
+  min-width: 60px;
+  min-height: 60px;
+  padding: 6px 12px;
+  color: var(--text);
+  background: var(--bg-elev);
+  border: 1px solid var(--border-input);
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.shop-btn[aria-pressed='true'] {
+  /* 3D 보기 위에 뜬 단추도 비치지 않게 바탕 위에 겹친다 */
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--bg-elev);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.shop-btn:disabled {
+  color: var(--text-faint);
+  background: none;
+  border-style: dashed;
+  cursor: default;
+}
+
+.shop-btn small,
+.shop-btn span {
+  font-weight: 400;
+}
+
+.shop-stages,
+.shop-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.shop-stage,
+.shop-chip {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+}
+
+.shop-stage {
+  padding-inline: 4px;
+}
+
+.shop-find {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.shop-label {
+  flex: 0 1 auto;
+}
+
+.shop-input {
+  box-sizing: border-box;
+  flex: 1;
+  width: 60px;
+  min-width: 60px;
+  min-height: 60px;
+  padding: 0 12px;
+  color: var(--text);
+  background: var(--bg-input);
+  border: 1px solid var(--border-input);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 24px;
+}
+
+.shop-input[aria-invalid] {
+  border-color: var(--danger);
+}
+
+.shop-said {
+  min-height: 1.4em;
+  margin: 0;
+}
+
+.shop-side > .hint {
+  margin: 0;
+}
+
+.shop-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+}
+
+.shop-body > .hint {
+  margin-top: 10px;
+}
+
+.shop-body ul {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shop-head h3,
+.shop-head p,
+.shop-lost h3 {
+  margin: 4px 0;
+}
+
+.shop-head h3,
+.shop-lost h3 {
+  font-size: 17px;
+}
+
+.shop-acts,
+.shop-chips {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.shop-acts {
+  flex-wrap: wrap;
+}
+
+.shop-chips {
+  overflow-x: auto;
+}
+
+.shop-chip {
+  flex: none;
+}
+
+.shop-lost,
+.shop-warn {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+}
+
+.shop-sheet {
+  overflow: auto;
+}
+
+.shop-sheet svg {
+  max-height: 72vh;
+  cursor: pointer;
+}
+
+.shop-sheet.shop-big svg {
+  width: 200%;
+  max-height: none;
+}
+
+/* 표시한 부품: 색이 아니라 빗금으로 */
+.shop-done {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.shop-body .shop-pieces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: 6px;
+}
+
+.shop-piece,
+.shop-unit {
+  width: 100%;
+  text-align: left;
+}
+
+.shop-piece,
+.shop-open {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  align-items: center;
+}
+
+.shop-piece > b,
+.shop-open > b {
+  font-size: 22px;
+}
+
+.shop-piece small {
+  display: block;
+}
+
+.shop-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.shop-open,
+.shop-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.shop-name {
+  font-size: 17px;
+}
+
+.shop-n {
+  flex: none;
+  min-width: 58px;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.shop-less,
+.shop-plus {
+  flex: none;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.shop-units > li {
+  margin: 6px 0;
+}
+
+.shop-unit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.shop-unit > b {
+  flex: 1 0 100%;
+}
+
+.shop-unit > .shop-now {
+  font-weight: 600;
+}
+
+.shop-where {
+  margin: 6px 0;
+}
+
+.shop-body .shop-draw {
+  margin-top: 10px;
+  padding: 10px;
+  overflow: auto;
+  background: #fff;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+/* 3D를 보는 동안: 작업장 화면으로 돌아가는 단추 */
+.shop-float {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  transform: translateX(-50%);
+}
+
+/* 휴대폰의 고른 것 카드나 띠가 있으면 그 위로 */
+.stage:has(> .measure-bar:not([hidden])) .shop-float {
+  bottom: 118px;
+}
+
+.shop-3d-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+
+.shop-3d-line > .prow {
+  width: auto;
+}
+
+@media (min-width: 720px) {
+  .shop {
+    flex-direction: row;
+  }
+
+  .shop-side {
+    width: 300px;
+    overflow: auto;
+    border-right: 1px solid var(--border-soft);
+    border-bottom: 0;
+  }
+
+  .shop-side > .shop-find {
+    flex-wrap: wrap;
+  }
+
+  .shop-label {
+    flex: 1 0 100%;
+  }
+}
+
 /* 592차 가구 나누기: 줄마다 번호 칸 · 묶음의 이름 · 안을 나누기 */
 .furn-list {
   margin: 6px 0;
@@ -5160,6 +5506,7 @@ button.def-cell {
   .ptable tr.pick.sel,
   .cmp-row[aria-current],
   .cmp-row[aria-pressed='true'],
+  .shop-btn[aria-pressed='true'],
   button.scene-card.sel {
     background: Highlight;
     color: HighlightText;
@@ -5172,6 +5519,7 @@ button.def-cell {
   .ptable tr.pick.sel *,
   .cmp-row[aria-current] *,
   .cmp-row[aria-pressed='true'] *,
+  .shop-btn[aria-pressed='true'] *,
   button.scene-card.sel * {
     color: HighlightText;
   }

@@ -166,6 +166,9 @@ const FLOAT: Readonly<Record<string, Float>> = {
   '.apart-fig svg': { row: 39, verdict: 'none', what: '인쇄한 조립 그림의 번호', why: '종이 — 초점이 없음' },
   // 591차: 작업 묶음의 쪽을 인쇄하기 전에 재는 자리(packview.ts)
   '.pack-frame': { row: 40, verdict: 'none', what: '작업 묶음의 쪽을 놓고 재는 자리', why: '화면 밖이고 보이지 않음 — 초점 받는 것이 없음' },
+  // 601차: 작업장 화면(shopview.ts)과, 3D를 보는 동안 그리로 돌아가는 단추
+  '.shop': { row: 41, verdict: 'exempt', what: '작업장 화면(화면을 다 덮음)', why: '모달 — 뒤 문서 inert' },
+  '.shop-float': { row: 42, verdict: 'partial', what: '작업장 화면으로 돌아가는 단추 셋 — 캔버스', why: '3D 보기 칸 안 아래 끝(z 6 — 칸 안에서만 겨룸). 띠와 측정값 칸보다 뒤에 있어 그것들을 덮지 않고, 사람이 닫는다' },
 };
 
 // ───────────────────────── 3D 보기 칸(app.ts 차례) ─────────────────────────
@@ -266,6 +269,7 @@ const EVIDENCE: Readonly<Record<number, readonly Src[]>> = {
     ['src/app/app.ts', /updLater\.addEventListener\('click', \(\) => \{\n\s*updateBar\.hidden = true;/],
   ],
   27: [['src/app/shortcuts.ts', /for \(const el of back\) el\.setAttribute\('inert', ''\);/]],
+  41: [['src/app/shopview.ts', /for \(const el of back\) el\.setAttribute\('inert', ''\);/]],
 };
 
 describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 가려지지 않는다(WCAG 2.4.11 — styles.css 떠 있는 칸 감사 표)', () => {
@@ -280,12 +284,12 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
     expect(RULES.filter((r) => /scroll-margin-top:\s*var\(--cmp-nav/.test(r.body)).map(key)).toEqual(['(min-width: 760px) and (min-height: 600px) | .cmp-row']);
     expect(RULES.filter((r) => /position:\s*static/.test(r.body)).map(key)).toContain('(min-width: 760px) and (min-height: 600px) | .cmp-nav.is-tall');
     // 줄 번호 1~31(progress.md 표)과 323차 32(건너뛰기 링크)·553차 33(치수선 토막)·555차 34(장면 틀 띠)·561차 35(견주기 탭의 오가는 줄)·571차 36~37(이름표)·589차 38~39(인쇄한 조립 그림)·591차 40(작업 묶음을 재는 자리), 판정 여섯 꼴의 셈
-    expect(Object.values(FLOAT).map((f) => f.row)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+    expect(Object.values(FLOAT).map((f) => f.row)).toEqual(Array.from({ length: 42 }, (_, i) => i + 1));
     const by = (v: Verdict): number[] => Object.values(FLOAT).filter((f) => f.verdict === v).map((f) => f.row);
     expect([by('none'), by('partial'), by('exempt'), by('whole-fixed'), by('whole-left'), by('fix')]).toEqual([
       [1, 5, 13, 20, 28, 29, 32, 36, 37, 38, 39, 40],
-      [7, 8, 9, 10, 11, 12, 15, 17, 18, 19, 25, 33, 34, 35],
-      [4, 6, 21, 27],
+      [7, 8, 9, 10, 11, 12, 15, 17, 18, 19, 25, 33, 34, 35, 42],
+      [4, 6, 21, 27, 41],
       [3, 14, 16, 22, 23, 24, 26],
       [2],
       [30, 31],

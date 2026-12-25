@@ -709,6 +709,7 @@ describe('294차: 실제 앱 — 키를 누르고 있을 때(무거운 일·떼�
     // openurl 1(유입 ④-1 파일 주소 창 상자 — Esc만 「취소」, 되풀이 Esc도 한 번 닫으면 끝: close는 한 번만)
     // exportmesh 1(559차 3D 파일 저장 창 상자 — Esc만 「닫기」, 되풀이 Esc도 한 번 닫으면 끝. Enter 되풀이는 앱 창 키가 막는다)
     // costview 1(598차 재료비의 값의 칸 — Enter로 다음 칸, 되풀이 Enter는 막기만 하고 넘기지 않는다: 누르고 있으면 여러 칸을 지나친다)
-    expect(seen).toEqual({ 'app.ts': 6, 'costview.ts': 1, 'exporter.ts': 1, 'exportmesh.ts': 1, 'infotab.ts': 3, 'measure.ts': 1, 'openurl.ts': 1, 'panel.ts': 1, 'picklist.ts': 2, 'shortcuts.ts': 1, 'vcb.ts': 1 });
+    // shopview 1(601차 작업장 화면의 상자 — Esc만: 부품 하나를 보는 중이면 목록으로, 아니면 닫기. 되풀이 Esc는 목록을 거쳐 닫히고 끝)
+    expect(seen).toEqual({ 'app.ts': 6, 'costview.ts': 1, 'exporter.ts': 1, 'exportmesh.ts': 1, 'infotab.ts': 3, 'measure.ts': 1, 'openurl.ts': 1, 'panel.ts': 1, 'picklist.ts': 2, 'shopview.ts': 1, 'shortcuts.ts': 1, 'vcb.ts': 1 });
   });
 });

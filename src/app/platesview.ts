@@ -20,6 +20,7 @@
  * - 596차: 「철물 목록」(goodsview.ts — 누를 때 받는 조각)은 판도 각재도 아닌 그룹과 구성 요소를 종류마다, 가구마다 센다
  * - 598차: 「재료비 셈」(costview.ts — 누를 때 받는 조각)은 원판 배치 · 각재 자르기 · 엣지 · 철물 · 가공이 센 것에 사람이 넣은 값을 곱해 더하고 가구마다 나눈다. 남은 각재도 각재 자르기의 재료로 고른다(barview.ts)
  * - 599차: 「재단 의뢰표」(orderview.ts — 누를 때 받는 조각)는 재단 업체마다의 서식으로 부품을 적어 엑셀 파일과 CSV로 낸다
+ * - 601차: 「작업장」(shopview.ts — 누를 때 받는 조각)은 부품마다 잘랐음 · 가공함 · 조립함을 표시하고 남은 수를 보인다. 표시한 적이 있는 파일이면 구역을 바로 보인다
  * - 597차: 철물로 센 것의 조각(경첩의 컵과 팔, 봉 손잡이, 레일)은 처음부터 부품 목록에서 뺀다(aside.ts). 자를 판이 아닌데 번호와 이름표와 배치를 차지했고, 하나로 세는 것은 큰 판이 들지 않은 묶음뿐이다. 무엇을 몇 개 뺐는지 목록의 셈 옆에 적고 되돌린다.
  *   찾은 목록(found)은 그대로 두고 뺀 목록을 모든 묶음에 준다. 고른 것은 이 파일에 기억하므로 기억을 읽은 다음 번호와 함께 정한다(trim → number)
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
@@ -40,6 +41,7 @@ import type { FurnView, Trimmed } from './furnview';
 import type { CostView } from './costview';
 import type { GoodsView } from './goodsview';
 import type { PackView } from './packview';
+import type { ShopView } from './shopview';
 import type { SizeView } from './sizeview';
 import { litIds, litRanges, nodeSelection, selectedNode, selectionIds, selectionRanges, type Selection, type SkpDoc } from './doc';
 import { h } from './dom';
@@ -92,6 +94,11 @@ export interface PlatesHost {
   theme(): void;
   /** 재는 중인가 */
   measuring(): boolean;
+  /** 601차: 3D 보기를 담은 칸과, 휴대폰이면 패널을 닫아 3D가 보이게 */
+  stage?(): HTMLElement | null;
+  reveal?(): void;
+  /** 화면을 다 덮는 상자를 열었다(back: Esc가 할 일) · 닫았다(null). 그동안 앱의 키는 뒤로 가지 않는다 */
+  modal?(back: (() => void) | null): void;
   /** 593차: 연 파일의 내용의 지문(SHA-256). 구하지 못하면 null */
   print?(): PromiseLike<ArrayBuffer | null> | null;
   /** 늦게 받는 조각을 받았다 · 받지 못했다(다시 시도) */
@@ -310,6 +317,9 @@ export class PlatesView {
   /** 599차: 재단 의뢰표(누를 때 받는다) */
   private orders: OrderView | null = null;
   private ordering = false;
+  /** 601차: 작업장(누를 때 받는다) */
+  private shop: ShopView | null = null;
+  private shopping = false;
   /** 594차: 묶음들에 준 목록과, 부품 번호를 정하는 중인가 */
   private published: PlateList | null = null;
   private naming = false;
@@ -352,6 +362,7 @@ export class PlatesView {
   async start(again = false): Promise<void> {
     const { d, host } = this;
     this.halt();
+    this.shop?.end();
     if (this.lit()) host.select(null);
     this.at = -1;
     this.file = this.list = this.failed = this.found = this.cut = null;
@@ -371,6 +382,7 @@ export class PlatesView {
     this.goods?.set(null);
     this.cost?.set(null);
     this.orders?.set(null);
+    this.shop?.set(null);
     this.recut.numbers(null);
     this.soon = null;
     this.published = null;
@@ -506,6 +518,7 @@ export class PlatesView {
     else this.goods?.set(list, this.file?.goods, recut);
     this.cost?.set(list);
     this.orders?.set(list, shapes);
+    this.shop?.set(list);
   }
   /** 594차: 줄마다의 번호를 적는다(null이면 목록의 차례) */
   private number(nos: readonly number[] | null): void {
@@ -564,6 +577,7 @@ export class PlatesView {
     this.goods?.set(null);
     this.cost?.set(null);
     this.orders?.set(null);
+    this.shop?.set(null);
     this.at = -1;
     this.list = this.file = this.found = this.cut = null;
     this.next = undefined;
@@ -578,6 +592,7 @@ export class PlatesView {
     const { d, host } = this;
     const lit = this.lit();
     this.apart?.close();
+    this.shop?.end();
     this.drop();
     delete d.plates;
     if (d.panelTab === 'plates') d.panelTab = 'info';
@@ -736,14 +751,16 @@ export class PlatesView {
   }
   /** 590차: 보이기가 바뀌면 알아야 하는가(떨어뜨려 놓았거나 치수 도면을 펴 놓았다) */
   get watching(): boolean {
-    return this.raised || this.sizing;
+    return this.raised || this.sizing || !!this.shop?.hiding;
   }
   /** 떨어뜨린 사본을 고른 것을 문서의 것으로. 사본이 아니면 그대로 */
   home(p: Pick3d | null): Pick3d | null {
     return (p && this.apart?.home(p)) ?? p;
   }
   /** 문서의 보이기를 맞출 때 */
-  cover(hidden: ReadonlyMap<number, readonly IndexRange[]>): void {
+  cover(hidden: Map<number, IndexRange[]>): void {
+    // 601차: 작업장에서 표시한 것을 숨긴다(떨어뜨린 사본에서도)
+    this.shop?.cover(hidden);
     this.apart?.cover(hidden);
     this.sizes?.changed();
   }
@@ -780,7 +797,7 @@ export class PlatesView {
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.furn) {
       this.furn = new m.FurnView({
-        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.orders].forEach((x) => x?.regroup()),
+        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.orders, this.shop].forEach((x) => x?.regroup()),
         show: () => host.show(),
         light: (x) => this.goFurn(x),
         apply: (kept, exact) => {
@@ -796,6 +813,11 @@ export class PlatesView {
         redo: () => this.recut.numbers(this.furn!.redo()),
         trim: (kept) => this.trim(kept),
         wood: () => !!this.file?.goods && !this.picks.bare,
+        shop: (cut) => {
+          this.recut.begun(cut);
+          if (this.shop) this.shop.regroup();
+          else void this.getShop(() => host.show()).then((x) => x && host.show());
+        },
       }, d, new m.Keep(host.print?.() ?? null, d));
       this.furn.set(this.list, this.prints, this.picked, this.cut);
       // 594차: 저장하거나 인쇄한 때 처음 받았으면 번호를 기억한 것을 바로 말한다
@@ -932,6 +954,37 @@ export class PlatesView {
     host.show();
     this.body?.querySelector<HTMLElement>('.plate-order')?.focus({ preventScroll: true });
     if (this.ordering) this.body?.querySelector('.order')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 601차: 작업장의 조각을 받는다(위와 같다) */
+  private async getShop(again: () => void): Promise<ShopView | null> {
+    const { d, host } = this;
+    if (this.shop) return this.shop;
+    const furn = await this.getFurn(again);
+    if (!furn) return null;
+    let m: typeof import('./shopview');
+    try {
+      m = await import('./shopview');
+    } catch (e) {
+      host.failed('작업장', again, e);
+      return null;
+    }
+    host.loaded('작업장');
+    if (host.doc() !== d || d.plates !== this) return null;
+    if (!this.shop) {
+      this.shop = new m.ShopView({ show: () => host.show(), refresh: () => host.refresh(), light: (row) => this.go(row), reveal: () => host.reveal?.(), stage: () => host.stage?.() ?? null, modal: (back) => host.modal?.(back), toNest: () => this.toNest() }, d, furn, this.nest, this.draws, this.edges);
+      this.shop.set(this.list);
+    }
+    return this.shop;
+  }
+  /** 작업장 화면을 연다. 처음이면 조각을 받는다 */
+  private async openShop(): Promise<void> {
+    const shop = await this.getShop(() => void this.openShop());
+    if (!shop || !(await this.furn!.ready())) return;
+    if (this.host.doc() !== this.d || this.d.plates !== this) return;
+    this.shopping = true;
+    this.host.show();
+    this.body?.querySelector<HTMLElement>('.plate-shop')?.focus({ preventScroll: true });
+    await shop.open();
   }
   /** 조립 그림의 조각을 받는다. again: 받지 못했을 때 다시 할 일. 받지 못했거나 그사이 다른 문서를 열었으면 null */
   private async getApart(again: () => void): Promise<ApartView | null> {
@@ -1145,6 +1198,8 @@ export class PlatesView {
     cost?.setAttribute('aria-expanded', String(this.costing));
     const orders = list?.rows.length ? btn('재단 의뢰표', () => void this.toggleOrders(), 'plate-order') : null;
     orders?.setAttribute('aria-expanded', String(this.ordering));
+    const shop = list?.rows.length ? btn('작업장', () => void this.openShop(), 'plate-shop') : null;
+    shop?.setAttribute('aria-haspopup', 'dialog');
     /** 하는 일이 같은 단추끼리 */
     const acts = (name: string, ...l: (HTMLElement | null)[]): HTMLElement | null => (l.some(Boolean) ? h('div', { class: 'file-acts plate-acts', role: 'group', 'aria-label': name }, h('span', { class: 'plate-acts-name', 'aria-hidden': 'true' }, name), ...l) : null);
     const old = list && btn('앞 판의 부품과 견주기…', () => pickSkp(old!, (file) => void this.versus.start(file, this.picked ? null : this.scope, this.guess)), 'plate-versus');
@@ -1167,6 +1222,7 @@ export class PlatesView {
         ...notes.map((x) => hint(x)),
         ...[...(notice ? [notice.title, notice.text] : []), ...warnings].map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
         acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null, orders),
+        acts('작업', shop),
         acts('인쇄', pack, sizes, apart, draws, tags, furn),
         acts('셈', sums, goods, nest, cut, cost),
         acts('목록', old, busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'), btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off')),
@@ -1193,6 +1249,12 @@ export class PlatesView {
         draw(el);
       });
     };
+    // 601차: 표시한 적이 있는 파일이면 남은 수부터 보인다
+    if (shop && this.shop && (this.shopping || this.shop.any)) {
+      const el = h('div', { class: 'plate-piece' });
+      body.append(el);
+      this.shop.render(el);
+    }
     if (furn && this.furning) {
       const el = h('div', { class: 'plate-piece' });
       body.append(el);

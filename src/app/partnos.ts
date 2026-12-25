@@ -59,6 +59,14 @@ export function refit(kept: KeptParts, no: number, count: number): KeptParts {
   const fix = [...had.filter((x) => x[0] !== no), ...((firstOf(kept).get(no)?.[1] ?? 0) === count ? [] : [[no, count] as const])];
   return { ...rest, ...(fix.length ? { fix } : {}) };
 }
+/** 601차: 앞 판에서 잘랐다고 표시했으면 그것만 자른 것으로 본다. cuts: 번호마다 표시한 개수, of: 그 판에서 뽑은 번호들 */
+export function cutOnly(kept: KeptParts, cuts: ReadonlyMap<number, number>, of: KeptParts): KeptParts {
+  const theirs = new Set(of.list.map((x) => x.no));
+  const { fix: _, ...rest } = kept;
+  void _;
+  const fix = [...firstOf(kept).values()].flatMap(([no, n]): Made[] => (theirs.has(no) && (cuts.get(no) ?? 0) !== n ? [[no, cuts.get(no) ?? 0]] : []));
+  return { ...rest, ...(fix.length ? { fix } : {}) };
+}
 type Row = Pick<PlateRow, 'nodes' | 'bits' | 'count'>;
 export interface Numbered {
   nos: number[];

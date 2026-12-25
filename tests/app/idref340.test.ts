@@ -65,6 +65,8 @@ const REFS: Record<string, [number, string]> = {
   // 592차
   'furnview.ts': [1, 'describedby 1(가구 나누기의 잘못 친 번호 칸 → 까닭 글, 고치면 뗌)'],
   'packview.ts': [1, 'describedby 1(작업 묶음에 넣을 가구 번호 칸 → 까닭 글, 고치면 뗌)'],
+  // 601차
+  'shopview.ts': [3, 'labelledby 1(작업장 화면의 상자 → 제목) · describedby 1(없는 번호의 칸 → 까닭 글, 고치면 뗌) · for 1(이름표의 번호)'],
   // 588차
   'drawview.ts': [1, 'describedby 1(가공 도면 인쇄의 잘못 친 부품 번호 칸 → 까닭 글, 고치면 뗌)'],
   // 579차
@@ -79,7 +81,7 @@ const REFS: Record<string, [number, string]> = {
   'vcb.ts': [2, 'describedby 1(측정값 칸 → 알림 글) · for 1(측정값 칸 이름표)'],
 };
 /** 속성마다 두는 줄 수(합 30 — 592차 가구 번호 칸 둘 +2,  유입 ④-1 파일 주소 창 +4, 503차 여는 동안 영역 +1, 565차 재단 배치 칸 +1, 571차 이름표 칸 +1, 579차 각재 자르기 칸 +1, 588차 가공 도면의 번호 칸 +1) */
-const BY_ATTR: Record<string, number> = { 'aria-labelledby': 7, 'aria-describedby': 22, 'aria-controls': 4, 'aria-owns': 1, for: 2 };
+const BY_ATTR: Record<string, number> = { 'aria-labelledby': 8, 'aria-describedby': 23, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
 /** 파일마다 [id를 만드는 줄 수, 만드는 id] */
 const MAKES: Record<string, [number, string]> = {
   // 503차: busy-bar(여는 중 덮개의 진행 막대 — 덮개는 늘 하나)
@@ -96,13 +98,14 @@ const MAKES: Record<string, [number, string]> = {
   'edgeview.ts': [1, 'edge-error-N(판 부품 탭의 엣지로 고른 재질마다 하나 — 차례)'],
   'labelview.ts': [1, 'label-error(판 부품 탭의 이름표 인쇄 — 하나. 그림의 label-shape-N은 HTML 글 속)'],
   'nestview.ts': [1, 'nest-error(판 부품 탭의 재단 배치 — 하나)'],
+  'shopview.ts': [3, 'shop-title · shop-no · shop-error(작업장 화면 — 한 번에 하나만 열린다)'],
   'openurl.ts': [3, 'ou-title · ou-error · ou-hint(파일 주소 창 — 한 번에 하나만 열린다)'],
   'panel.ts': [6, 'load-fail-N(차례) · psec-N(차례) · pbody · side-panel · ptab-<탭> · ml-line-<줄>'],
   'shortcuts.ts': [1, 'sc-title'],
   'vcb.ts': [2, 'vcb-N(차례) · vcb-N-msg'],
 };
 /** 앱이 만드는 id 이름(차례 꼴은 앞 조각) — site-kit id와 겹치지 않아야 */
-const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 'notice-title', 'busy-bar', 'outline-search', 'defs-', 'measure-lockmenu', 'load-fail-', 'psec-', 'pbody', 'side-panel', 'ptab-', 'ml-line-', 'sc-title', 'vcb-', 'ou-title', 'ou-hint', 'ou-error', 'nest-error', 'recut-error', 'goods-', 'cost-error', 'cost-', 'bar-error', 'edge-error-', 'label-error', 'label-shape-', 'draw-error', 'furn-error', 'pack-error'];
+const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 'notice-title', 'busy-bar', 'outline-search', 'defs-', 'measure-lockmenu', 'load-fail-', 'psec-', 'pbody', 'side-panel', 'ptab-', 'ml-line-', 'sc-title', 'vcb-', 'ou-title', 'ou-hint', 'ou-error', 'nest-error', 'recut-error', 'goods-', 'cost-error', 'cost-', 'bar-error', 'edge-error-', 'label-error', 'label-shape-', 'draw-error', 'furn-error', 'pack-error', 'shop-title', 'shop-no', 'shop-error'];
 /** site-kit이 만드는 id(언어 메뉴 — 언어 단추 aria-controls, 방문 통계 상자 — 지우고 다시 만듦, 통계 스크립트) */
 const SITE_KIT_IDS = ['language-menu', 'opencad-analytics-choice', 'opencad-ga4'];
 

@@ -6,6 +6,7 @@
  * - 크기를 읽지 못한 구멍과 홈, 그림에 자리가 없어 적지 못한 이름은 그 부품의 쪽에 그렇다고 적는다. 빠진 것이 있는데 다 적은 것처럼 보이지 않게 한다
  * - 표가 길면 다음 쪽으로 이어지고, 이어진 쪽의 머리에도 번호와 이름, 크기가 나온다(표의 머리 줄)
  * - 591차: 각재는 가공이 있는 면마다 그린다(barlay.ts). 전에는 앞쪽 면 하나만 그리고 나머지 면의 구멍과 홈은 글로만 적었다
+ * - 601차: 작업장 화면(shopview.ts)도 부품 하나의 도면을 이것으로 그린다. 화면의 폭에 맞추고 축척은 적지 않는다
  * - 번호와 이름, 개수는 목록 · DXF · CSV · 이름표와 같다. 앞 판과 견줘 고른 부품만 쓰는 중이면(recut.ts) 그 부품과 그 개수다
  */
 import { barFaces, type FaceDrawing } from './barlay';
@@ -73,7 +74,7 @@ const worked = (r: PlateRow, loops: readonly PlateLoop[]): boolean =>
   !!(r.mills || r.carves || r.bores || r.slots || r.works || r.side || r.slope || r.tilt || r.cavity) || (loops.find((l) => l.layer === 'OUTLINE')?.segs.length ?? 0) !== 4;
 
 /** 부품 하나의 쪽. 표 하나로 두어 다음 쪽에도 머리(번호 · 이름 · 크기)가 나온다 */
-export function drawingPage(o: { list: PlateList; shapes: readonly (readonly PlateLoop[])[]; edges: EdgeView; row: number; count: number; units: SkpDoc['units']; paper: string; sawn: boolean }): HTMLElement {
+export function drawingPage(o: { list: PlateList; shapes: readonly (readonly PlateLoop[])[]; edges: EdgeView; row: number; count: number; units: SkpDoc['units']; paper: string; sawn: boolean; /** 601차: 화면에 그릴 폭과 높이(mm) */ room?: readonly [w: number, h: number] }): HTMLElement {
   const { list, shapes, edges, row, count } = o;
   const r = list.rows[row]!;
   const { per, name: unit } = plainUnit(o.units);
@@ -131,7 +132,7 @@ export function drawingPage(o: { list: PlateList; shapes: readonly (readonly Pla
   if (o.sawn && lost) warn.push(lostNote(r, lost));
 
   const [pw, ph] = PAPERS[o.paper]!;
-  const [w, tall] = [pw - 2 * MARGIN, ph - 2 * MARGIN];
+  const [w, tall] = o.room ?? [pw - 2 * MARGIN, ph - 2 * MARGIN];
   // 두 쪽을 그리면 저마다 낮게: 표까지 한 쪽에 들도록
   const scale = fitScale([L, W], w, d.views.length > 1 ? 0.32 * tall : 0.48 * tall);
   // 각재: 네 면은 같은 축척으로, 두 끝면은 작으므로 저마다의 축척으로
@@ -145,7 +146,7 @@ export function drawingPage(o: { list: PlateList; shapes: readonly (readonly Pla
     const { svg, lost: hid } = viewSvg(d, v, scale, n);
     const pic = h('div', { html: svg });
     return [
-      tr('draw-fig', p(joinMixed([[put([said])], mix`축척 ${scaleName(scale, comma)}`]), 'draw-cap'), from && v.works.length ? p([from]) : null, pic, hid ? p([`도면에 자리가 없어 이름을 적지 못한 것 ${fmtCount(hid)}개: 표의 자리로 찾으세요`]) : null),
+      tr('draw-fig', p(o.room ? [put([said])] : joinMixed([[put([said])], mix`축척 ${scaleName(scale, comma)}`]), 'draw-cap'), from && v.works.length ? p([from]) : null, pic, hid ? p([`도면에 자리가 없어 이름을 적지 못한 것 ${fmtCount(hid)}개: 표의 자리로 찾으세요`]) : null),
       ...v.works.map((x) => tr('', h('p', {}, h('b', {}, x.name), ' ', ...mixNodes(x.said)), seatList(x.seats))),
       ...(v.back ? [] : d.sides.map((x) => tr('', h('p', {}, h('b', {}, x.name), ' ', ...mixNodes(x.said))))),
     ];
@@ -243,6 +244,16 @@ export class DrawView {
   /** 부품 하나의 쪽 */
   page({ row, count }: Chosen, paper: string, sawn: boolean): HTMLElement {
     return drawingPage({ list: this.edges.seen(this.list!), shapes: this.shapes, edges: this.edges, row, count, units: this.d.units, paper, sawn: sawn && this.edges.cutting });
+  }
+  /** 601차: 가공할 것이 있는 부품인가. 엣지로 고른 재질을 붙이는 것도 */
+  works(row: number): boolean {
+    const r = this.list!.rows[row]!;
+    return worked(r, this.shapes[row] ?? []) || !!r.rims?.some((x) => this.edges.chosen.has(x.mat));
+  }
+  /** 601차: 작업장 화면에 그릴 부품 하나의 도면. 재단 크기를 셈했으면 자를 때는 그 크기로 */
+  screen(row: number, sawn: boolean, room: readonly [w: number, h: number]): HTMLElement {
+    const list = this.edges.seen(this.list!);
+    return drawingPage({ list, shapes: this.shapes, edges: this.edges, row, count: list.rows[row]!.count, units: this.d.units, paper: this.typed().paper, sawn: sawn && this.edges.cutting, room });
   }
   /** 인쇄할 쪽들 */
   private sheet(rows: readonly Chosen[]): HTMLElement {

@@ -79,7 +79,8 @@ const WAITS: Record<string, number> = {
   // 565차: 재단 배치를 나눠 셈하기 1·배치와 DXF 쓰기 2 — 아래 자리 표 565차 줄
   // 593차 +1: 기억한 돌리기를 되살리는 중이면 그 뒤에 배치 — 593차 줄
   // 595차 +1: 남은 부품을 골랐으면 그것까지 넣어 한 번 더 셈 — 565차 줄(셈마다 제 일감인지 본다)
-  'nestview.ts': 5,
+  // 601차 +1: 작업장 화면이 칸을 거치지 않고 앉히기 — 601차 줄
+  'nestview.ts': 6,
   'panel.ts': 2,
   // 563차: 새 해석 워커에서 판 부품 찾기 1 — 아래 자리 표 563차 줄
   // 574차 +2: 엣지로 고른 변을 더한 DXF 적기 — 아래 자리 표 574차 줄
@@ -93,7 +94,8 @@ const WAITS: Record<string, number> = {
   // 597차 +5: 철물의 조각 빼기(고른 것을 적고 · 번호를 다시 정하고 · 센 다음에 그리기) — 아래 자리 표 597차 줄
   // 598차 +3: 재료비 셈 조각 받기(〃) — 아래 자리 표 598차 줄
   // 599차 +2: 재단 의뢰표의 조각과 그 앞에 받는 가구 나누기의 조각 — 599차 줄
-  'platesview.ts': 36,
+  // 601차 +6: 작업장의 조각과 그 앞에 받는 가구 나누기의 조각 — 601차 줄
+  'platesview.ts': 42,
   'recent.ts': 47,
   'release.ts': 13,
   'sample.ts': 2,
@@ -106,7 +108,10 @@ const WAITS: Record<string, number> = {
   // 594차 +5: 부품 번호 잇기(열 때·지운 것 되돌리기·견주는 앞 판·앞 판의 번호 이어 쓰기 2) — 594차 줄
   // 596차 +1: 새로 자를 것을 나눠 견주기 — 596차 줄
   // 597차 +4: 앞 판에서 고른 대로 다시 나누기 · 번호를 붙인 묶음 찾기 · 지운 것 되돌리기 — 597차 줄
-  'furnview.ts': 16,
+  // 601차 +5: 앞 판의 표시 잇기 1 · 다른 기기의 표시 읽기 4 — 601차 줄
+  'furnview.ts': 21,
+  // 601차: 가구를 나눌 때까지 · 원판에 앉히기 · 표시 파일 읽기 · 화면 켜 두기 — 601차 줄
+  'shopview.ts': 6,
   // 596차: 가구를 나눌 때까지 기다려 철물을 나눠 세기 2 — 〃
   'goodsview.ts': 2,
   // 598차: 가구를 나누고 철물을 셀 때까지 3 · 값 파일 읽기 1 — 598차 줄
@@ -171,14 +176,16 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
   ['치수 도면(조각 받기·나눠 그리기·DXF 적기 — 590차)', '앞으로 볼 쪽 바꾸기·숨기기와 태그·접기·다시 찾기·다른 문서 열기·저장 단추 다시', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n    if (!this.sizes) {'], ['sizeview.ts', '() => turn === this.turn'], ['sizeview.ts', 'if (!got || !alive()) return false;'], ['sizeview.ts', 'if (text === undefined) return;']], '막음'],
   ['작업 묶음(조각 받기·쪽 만들기 — 591차)', '「취소」·접기·다시 찾기·다른 문서 열기·숨기기와 태그·고른 부품과 테이프·언어·카메라와 막대', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return;\n        const { draws,'], ['packview.ts', 'const alive = (): boolean => turn === this.turn;'], ['packview.ts', 'if (this.sign().some((x, i) => x !== sign[i])) {'], ['apartview.ts', 'const alive = (): boolean => turn === this.turn && this.raised;'], ['apartview.ts', 'if (!f || !looks || !alive()) {']], '막음'],
   ['가구 나누기(조각 받기·나눠 셈)와 가구마다의 쪽(592차)', '번호 고치기·안을 나누기·처음 나눈 대로·다시 찾기·다른 문서 열기·접기·볼 가구 바꾸기·재기 켜기', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n    if (!this.furn) {'], ['furnview.ts', '() => turn === this.turn'], ['furnview.ts', 'if (!own || this.busy) return;'], ['packview.ts', 'if (this.busy && !this.waiting) {'], ['apartview.ts', 'if (this.lent) this.turn++;'], ['apartview.ts', 'const on = (): boolean => alive() && turn === this.turn;']], '막음'],
-  ['이 파일에서 고친 것 되살리기와 적기(파일의 지문 기다리기·나눠 되살리기 — 593차)', '번호 고치기·돌리기 고르기·배치하기·이름표 인쇄·지우고 처음대로·되돌리기 다시·다시 찾기·다른 문서 열기', [['furnview.ts', 'await keep?.open();\n      if (!alive()) return false;'], ['furnview.ts', 'if (ok && turn === this.turn) this.save(part());'], ['nestview.ts', 'if (this.list !== list || !this.body?.isConnected || this.job) return;'], ['nestview.ts', 'if (!this.turns.has(key)) this.turns.set(key, x[1]);'], ['labelview.ts', 'form.isConnected && print()'], ['platesview.ts', 'if (this.soon === soon) this.soon = null;']], '막음'],
-  ['부품 번호를 이어 가고 적기(지문 기다리기·나눠 견주기 — 594차)', '「취소」·다시 찾기·다른 문서 열기·저장과 인쇄 거듭·견주기 취소', [['platesview.ts', 'if (this.found !== found) return;\n          this.naming = false;'], ['platesview.ts', '(await f.ready()) && this.list === list) f.pinParts();'], ['furnview.ts', 'if (!alive()) return false;\n        this.parts = parts ?? null;'], ['furnview.ts', 'if (turn !== this.turn) return;\n        this.parts = parts ?? null;'], ['furnview.ts', 'if (!parts || turn !== this.turn) return;'], ['versusview.ts', 'await host.older?.(result);\n    if (this.maker !== maker) return;']], '막음'],
+  ['이 파일에서 고친 것 되살리기와 적기(파일의 지문 기다리기·나눠 되살리기 — 593차)', '번호 고치기·돌리기 고르기·배치하기·이름표 인쇄·지우고 처음대로·되돌리기 다시·다시 찾기·다른 문서 열기', [['furnview.ts', 'await keep?.open();\n      if (!alive()) return false;'], ['furnview.ts', 'if (ok && turn === this.turn) this.save(part());'], ['nestview.ts', 'if (this.list !== list || (form && !this.body?.isConnected) || this.job) return;'], ['nestview.ts', 'if (!this.turns.has(key)) this.turns.set(key, x[1]);'], ['labelview.ts', 'form.isConnected && print()'], ['platesview.ts', 'if (this.soon === soon) this.soon = null;']], '막음'],
+  ['부품 번호를 이어 가고 적기(지문 기다리기·나눠 견주기 — 594차)', '「취소」·다시 찾기·다른 문서 열기·저장과 인쇄 거듭·견주기 취소', [['platesview.ts', 'if (this.found !== found) return;\n          this.naming = false;'], ['platesview.ts', '(await f.ready()) && this.list === list) f.pinParts();'], ['furnview.ts', 'if (!alive()) return false;\n        // 601차: 앞 판에서 잘랐다고 표시했으면 표시한 것만 자른 것이다\n'], ['furnview.ts', 'if (turn !== this.turn) return;\n        this.parts = parts ?? null;'], ['furnview.ts', 'if (!parts || turn !== this.turn) return;'], ['versusview.ts', 'await host.older?.(result);\n    if (this.maker !== maker) return;']], '막음'],
   ['새로 자를 것 견주기(나눠 셈 — 596차)', '이미 자른 개수 고치기·이름표 인쇄·가구 번호 고치기·지우고 처음대로·다시 찾기·다른 문서 열기', [['furnview.ts', 'const alive = (): boolean => at === this.asking;'], ['furnview.ts', 'if (x === undefined || !alive()) return;'], ['furnview.ts', 'this.redone = null;\n    this.asking++;']], '막음'],
   ['철물 목록(조각 받기·나눠 세기 — 596차)', '접기·다시 찾기·다른 문서 열기·가구 번호 고치기·작업 묶음 인쇄', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n    if (!this.goods) {'], ['goodsview.ts', 'if (turn !== this.turn) return false;\n      const aparts'], ['goodsview.ts', 'if (!made || turn !== this.turn) return false;'], ['packview.ts', 'if (!alive()) return;\n    if (!counted) {']], '막음'],
   // 600차: 견본을 읽는 동안 다른 견본을 고르거나 그만두면 차례가 지나 버리고, 다른 문서를 열어도 버린다
   ['업체의 견본 읽기(600차)', '다른 견본 고르기·서식 고치기·다시 찾기·다른 문서 열기', [['ordersample.ts', 'const b = new Uint8Array(await file.arrayBuffer());\n      if (turn !== this.turn) return null;'], ['orderview.ts', 'if (!why || turn !== this.turn) return;']], '막음'],
   // 600차: 도면을 그리는 동안은 고르는 칸을 쓸 수 없고, 단추가 취소로 바뀐다. 다른 문서를 열면 그 문서의 것을 멈춘다. 화면에 보이는 것이나 단면, 언어가 바뀌었으면 인쇄하지 않는다
   ['도면 한 벌(조각 받기·재기·그리기·음영 그림·DXF — 600차)', '「취소」·숨기기와 태그·단면·언어·다른 탭·다른 문서 열기', [['app.ts', 'if (this.doc !== d || d.sheets) return;'], ['app.ts', 'old?.sheets?.stop();'], ['sheetsview.ts', 'const alive = (): boolean => turn === this.turn;'], ['sheetsview.ts', 'if (this.sign() !== sign) {'], ['sheetsview.ts', 'if (!v || !alive()) return null;']], '막음'],
+  // 601차: 다시 찾거나 다른 문서를 열면 상자를 닫고 화면 켜 두기를 놓는다. 앉히는 동안 닫으면 배치는 남고 화면만 다시 그리지 않는다. 표시는 적기 바로 앞에 다시 읽어 다른 창이 적은 것을 잃지 않는다
+  ['작업장 화면(조각 받기·가구를 나눌 때까지·앉히기·표시 파일 읽기·화면 켜 두기 — 601차)', '닫기·거듭 누르기·3D 보기·다시 찾기·다른 문서 열기·같은 파일을 연 다른 창', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n    if (!this.shop) {'], ['shopview.ts', 'if (!(await this.furn.ready()) || !this.list || this.box) return;'], ['shopview.ts', 'if (this.busy) return;'], ['shopview.ts', 'const ok = await this.nest.begin();\n    this.busy = false;\n    if (!this.box) return;'], ['shopview.ts', 'if (!this.box && !this.float) return void lock?.release().catch(() => {});'], ['shopview.ts', 'const { done, marks, pieces } = this.load(true);'], ['furnview.ts', "const { turn, list, prints, some, cut } = this;"]], '막음'],
   // 599차: 다시 찾거나 다른 문서를 열면 차례(turn)가 지나 버린다. 엑셀 파일을 만드는 동안 한 번 더 눌러도 하나만 만들고, 그사이 고친 서식은 만들기 시작한 때의 표에 들지 않는다
   ['재단 의뢰표(조각 받기·엑셀 파일 만들기·서식 파일 읽기·복사·가구를 나눌 때까지 — 599차)', '접기·서식 고치기·거듭 누르기·다시 찾기·다른 문서 열기', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return;\n        if (!this.orders) {'], ['orderview.ts', 'if (this.busy) return;'], ['orderview.ts', 'const blob = await this.xlsx();\n      if (turn !== this.turn) return;'], ['orderview.ts', 'if (turn !== this.turn) return;\n    if (got) this.add('], ['orderview.ts', 'if (turn === this.turn) this.regroup();']], '막음'],
   // 598차: 다시 찾거나 다른 문서를 열면 차례(turn)가 지나 버린다. 값 파일은 읽은 다음에 그때의 값에 더하므로 그사이 넣은 값이 사라지지 않는다
@@ -210,7 +217,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
 ];
 
 describe('341차 (가) 겹치는 일 표(소스 글)', () => {
-  it('기다림 줄은 표의 파일·수 그대로(277줄 32파일 — 600차 +12·599차 +6·598차 +8·597차 +9·596차 +7·595차 +1·594차 +13·593차 +9·592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 56마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+  it('기다림 줄은 표의 파일·수 그대로(295줄 33파일 — 601차 +18·600차 +12·599차 +6·598차 +8·597차 +9·596차 +7·595차 +1·594차 +13·593차 +9·592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 57마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
     const bad: string[] = [];
     const got: Record<string, number> = {};
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
@@ -222,11 +229,11 @@ describe('341차 (가) 겹치는 일 표(소스 글)', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
       if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
     const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
-    see(bad, `기다림 줄 합 ${total} — 277`, total === 277);
-    see(bad, `자리 ${SITES.length} — 56`, SITES.length === 56);
+    see(bad, `기다림 줄 합 ${total} — 295`, total === 295);
+    see(bad, `자리 ${SITES.length} — 57`, SITES.length === 57);
     for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
     const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;
-    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 43,5,4,4`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[43,5,4,4]');
+    see(bad, `판정 셈 막음·해 없음·고침·판단 ${[count('막음'), count('해 없음'), count('고침'), count('판단')]} — 44,5,4,4`, JSON.stringify([count('막음'), count('해 없음'), count('고침'), count('판단')]) === '[44,5,4,4]');
     // NC 327차 꼴: 「지금 워커가 있을 때만」 버리면 끈 뒤·새 워커가 서기 전의 늦은 사건이 샌다 — src 어디에도 없어야
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) see(bad, `${f}: this.worker && this.worker !== 꼴`, !/this\.worker && this\.worker !==/.test(read(`app/${f}`)));
     // 해석 워커 오류 처리기는 첫 줄(preventDefault) 바로 뒤에 워커 같음 확인 — 그 뒤에만 기다리던 요청을 오류로

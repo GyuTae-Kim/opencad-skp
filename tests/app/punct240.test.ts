@@ -473,6 +473,12 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 600차 도면 목록의 파일 이름 · 날짜 · 작성자, 종이의 규칙(글 아님)
   'app/sheetlay.ts': [["...mixNodes([F(title.file)]), ` · ${today()}`", 'same']],
+  // 601차 작업장 화면: 부품의 크기, 든 가구와 놓인 원판(저마다 옮긴 글을 쉼표로)
+  'app/shopview.ts': [
+    ["return [sawn ? `재단 ${", 'num'],
+    ["...(x.size.length ? [[`${x.size.map(n).join(' × ')} ${unit}`]] : [])", 'num'],
+    ["h('span', SKIP, ...mixNodes(joinMixed(l.map((m) => [F(mixText(m))]), ', ')))", 'same'],
+  ],
   'app/sheetsview.ts': [["pageRule(' sheet-p', 'p'), SHEET_CSS].join(", 'code']],
   // 600차: 견본 CSV의 나눔표
   'convert/tableread.ts': [["const MARKS = [',', ';',", 'code']],
@@ -635,7 +641,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 598차 남은 각재와 재료비: 사전 +2 · 수 +1 · 파일 글 +2
     // 599차 재단 의뢰표와 엑셀 파일: 사전 +3 · 수 +4
     // 600차 업체 견본과 도면 한 벌: 사전 +2 · 같음 +1 · 파일 글 +1 · 글 아님 +2
-    expect(counts).toEqual({ dict: 246, same: 40, num: 47, file: 39, code: 24 });
+    expect(counts).toEqual({ dict: 246, same: 41, num: 49, file: 39, code: 24 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

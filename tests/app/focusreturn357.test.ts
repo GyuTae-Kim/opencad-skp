@@ -545,7 +545,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 598차 재료비 셈(costview.ts) +6 — 다시 그린 뒤 치던 칸, 기억한 값으로 바꾼 칸, 지운 줄의 다음, 가져오기와 되돌리기(preventScroll), 그것을 펴고 접는 단추(platesview.ts) +1, 각재 자르기의 남은 각재(barview.ts) +4 — 모두 고르기 · 되돌리기 · 켰습니다 뒤의 단추로(preventScroll)
     // 599차 재단 의뢰표(orderview.ts) +2 — 더한 칸으로(표)와 land(옮기고 지우고 되돌린 뒤의 단추, 다시 그린 뒤 치던 칸 — preventScroll), 그것을 펴고 접는 단추(platesview.ts) +1
     // 600차 도면 한 벌(sheetsview.ts) +1 — land(옮긴 뒤의 단추, 다시 그린 뒤 치던 칸 — preventScroll)
-    expect(calls).toBe(92);
+    // 601차 작업장 화면(shopview.ts) +10 — 여는 자리(닫기 단추, 부품의 「목록으로」, 3D의 「작업장 화면으로」), 다시 그린 뒤 누른 단추, 없는 번호의 칸, 닫으면 연 단추나 3D 보기로(모두 preventScroll), 그것을 연 단추(platesview.ts) +1
+    expect(calls).toBe(103);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });
