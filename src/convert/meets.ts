@@ -13,7 +13,8 @@ import { type Bore, cornered, partAt } from './bores';
 import { depthName, type P2 } from './dxf';
 import { roundRing } from './mates';
 import { areaOf, dot, fileUnit, gap, type Part, reachOf, type Ring } from './outline';
-import { boreMarks, edgesOf, type Mark, marksOf, middle, type Plate, slotMarks, walk, weigh } from './plates';
+import type { Mark } from './alike';
+import { boreMarks, edgesOf, marksOf, middle, type Plate, slotMarks, walk, weigh } from './plates';
 import type { V3 } from './remesh';
 import type { Slot } from './slots';
 

@@ -25,6 +25,7 @@ import { mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
 import { nestLength } from './neststore';
 import { groupSection, hint } from './panel';
+import { noOf } from './partno';
 import { num } from './partscsv';
 import { names, put, rimSaid } from './platetext';
 import type { PlateList, PlateLoop, PlateMill, PlateRow, PlateVersus } from './protocol';
@@ -414,7 +415,7 @@ export class EdgeView {
       const x = h('input', { type: 'checkbox', 'data-whole': k });
       x.checked = taken.has(key);
       x.addEventListener('change', () => (x.checked ? keep([key], [...rivals], k) : keep([], [key], k)));
-      const own = [...rows].slice(0, NAMED).map(([row, l]): Mixed => [`${row + 1}. `, put(names(raw!.rows[row]!)), ': ', put(rimSaid({ len: 0, spans: l.map(({ side, edge, len, thin }) => ({ side, edge, len, segs: [], ...(thin ? { thin } : {}) })) }, n)), ` ${unit}`]);
+      const own = [...rows].slice(0, NAMED).map(([row, l]): Mixed => [`${noOf(raw!.rows, row)}. `, put(names(raw!.rows[row]!)), ': ', put(rimSaid({ len: 0, spans: l.map(({ side, edge, len, thin }) => ({ side, edge, len, segs: [], ...(thin ? { thin } : {}) })) }, n)), ` ${unit}`]);
       const parts = joinMixed(own);
       const said: Mixed[] = [[`부품 ${fmtCount([...rows.keys()].reduce((s, row) => s + raw!.rows[row]!.count, 0))}개`], rows.size > NAMED ? mix`${put(parts)} 외 ${fmtCount(rows.size - NAMED)}개` : parts];
       return h('label', { class: 'prow opt edge-row', 'data-i18n-skip': '' }, x, h('span', { class: 'name' }, ...mixNodes(mix`${nameText(mat)}: 그 변 모두`), h('small', {}, ...mixNodes(joinMixed(said)))));

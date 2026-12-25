@@ -39,6 +39,7 @@ import { type Bore, boresOf, eachEdge, partAt, sheetsOf } from './bores';
 import { angleOf, type CarveAsk, type Cone, conesOf, cornersAt, type Shape, type Trench, trenchesOf } from './carves';
 import { carveLayer, depthName, type DxfLoop, type DxfText, foldLayer, type P2, slotLayer } from './dxf';
 import { areaOf, cached, dot, edgeKey, Faces, fileUnit, type Fit, fitCurve, type Frame, frameOf, gap, guessRounds, linesOf, type Lines, type Net, netOf, off, type Part, push, reachOf, type Ring, rings, rotate, roundOf, segsOf, type Tols, traced, trisOf, Weld, without } from './outline';
+import { Alike, type Mark, mirrored } from './alike';
 import { BAR_LABEL, LOOSE, layPlates, plateNames } from './platelay';
 import { added, linked, met, unread } from './meets';
 import { pieces, runTree, stepOf, type V3 } from './remesh';
@@ -69,15 +70,6 @@ const SLOPE = 1.2;
 /** 덮은 면과 덮인 면을 하나씩 견줄 짝의 수 */
 const PAIRS = 1e5;
 
-/** 견줄 자리 하나: 가운데에서의 자리와 아래 겉면에서의 높이. up: 어느 겉면 쪽을 보나(0 = 상관없음). weak: 거의 곧은 자리의 점이라 짝이 없어도 된다 */
-export interface Mark {
-  p: P2;
-  z: number;
-  kind: string;
-  size: number;
-  up: -1 | 0 | 1;
-  weak: boolean;
-}
 export interface Plate {
   node: number;
   /** 노드의 일부이면(564차) 그 면들 */
@@ -993,11 +985,22 @@ class Board {
     pockets.forEach((p, k) => {
       for (const m of marksOf([turned[outer.length + k]!], p.z, p.up, 0.05 / mm, 0.2 / mm)) marks.push(m);
     });
-    const point = (f: number, kind: string, dir: -1 | 0 | 1): void => void marks.push({ p: place(frame.flat(faces.c[f]!)), z: height(faces.c[f]!), kind, size: 0, up: dir, weak: false });
+    /** 594차: 선으로 나눠 그린 면은 한 자리로(넓이의 가운데) — 연귀로 자른 면에 선 하나를 더 그은 것만으로 다른 부품이라고 하지 않게 */
+    const point = (l: readonly number[], kind: (f: number) => string, dir: -1 | 0 | 1): void => {
+      const rest = new Set(l);
+      for (const seed of l) {
+        if (!rest.has(seed)) continue;
+        const got = sheet(seed).filter((f) => rest.has(f) && kind(f) === kind(seed));
+        for (const f of got) rest.delete(f);
+        const area = got.reduce((s, f) => s + faces.area[f]!, 0);
+        const c = got.length > 1 ? ([0, 1, 2].map((k) => got.reduce((s, f) => s + faces.area[f]! * faces.c[f]![k]!, 0) / area) as V3) : faces.c[seed]!;
+        marks.push({ p: place(frame.flat(c)), z: height(c), kind: kind(seed), size: 0, up: dir, weak: false });
+      }
+    };
     // 572차: 비스듬한 옆면(bevel)과 넓은 면에서 비스듬히 깎은 것(vee)을 갈라 적는다 — 앞 판과 견줄 때 앞의 것은 다시 자르고 뒤의 것은 다시 깎는다
-    for (const [s, dir] of [[a, 1], [b, -1]] as const) for (const f of s.bevel) if (!read(f)) point(f, edge.has(f) ? 'bevel' : 'vee', dir);
+    for (const [s, dir] of [[a, 1], [b, -1]] as const) point(s.bevel.filter((f) => !read(f)), (f) => (edge.has(f) ? 'bevel' : 'vee'), dir);
     const odd = inner.filter((f) => !read(f));
-    for (const f of odd) point(f, 'side', 0);
+    point(odd, () => 'side', 0);
     for (const x of bores) for (const m of boreMarks(x)) marks.push(m);
     for (const x of slots) for (const m of slotMarks(x)) marks.push(m);
     for (const x of cones) for (const m of coneMarks(x)) marks.push(m);
@@ -1761,75 +1764,6 @@ export function slotMarks({ a, b, b1, a1, lo, hi, round, open, tip, corners, for
   return [lo, hi].flatMap((z, h) => [a, b, b1, a1].map((p, k): Mark => ({ p, z, kind: kind(k), size: corners ? corners[k === 0 || k === 3 ? (h ? 3 : 0) : h ? 2 : 1]! : 0, up: 0, weak: false })));
 }
 
-/** 견줄 자리의 찾아보기: 가까운 칸만 본다 */
-export class Spots {
-  private readonly cells = new Map<string, Mark[]>();
-  readonly strong: Mark[];
-  /** 가운데에서 먼 차례 */
-  constructor(
-    readonly marks: readonly Mark[],
-    private readonly tol: number,
-  ) {
-    this.strong = marks.filter((m) => !m.weak).sort((a, b) => Math.hypot(...b.p) - Math.hypot(...a.p));
-    for (const m of marks) {
-      const k = this.key(m.kind, Math.floor(m.p[0] / (8 * tol)), Math.floor(m.p[1] / (8 * tol)));
-      const l = this.cells.get(k);
-      if (l) l.push(m);
-      else this.cells.set(k, [m]);
-    }
-  }
-  private key(kind: string, x: number, y: number): string {
-    return `${kind}|${x}|${y}`;
-  }
-  has(p: P2, z: number, kind: string, size: number, up: number): boolean {
-    const { tol } = this;
-    const c = 8 * tol;
-    for (let x = Math.floor((p[0] - tol) / c); x <= Math.floor((p[0] + tol) / c); x++)
-      for (let y = Math.floor((p[1] - tol) / c); y <= Math.floor((p[1] + tol) / c); y++)
-        for (const m of this.cells.get(this.key(kind, x, y)) ?? []) if (m.up === up && Math.abs(m.z - z) <= tol && Math.abs(m.size - size) <= tol && gap(m.p, p) <= tol) return true;
-    return false;
-  }
-}
-
-/** 뒤집은 것의 자리: x를 뒤집고, 겉면이나 높이가 있는 것은 두께에서 뺀다 */
-export const flipped = (m: Mark, T: number): Mark => ({ ...m, p: [-m.p[0], m.p[1]], z: m.up || !/^(OUTLINE|HOLES)/.test(m.kind) ? T - m.z : m.z, up: -m.up as Mark['up'] });
-/** b를 (flip이면 뒤집은 다음) 어느 각만큼 돌려 a와 견줄 자리가 모두 맞는 각들. 가운데에 원 하나뿐인 것(둥근 상판)은 어느 각이든 같아 0만 낸다 */
-export function* turnsOf(sa: Spots, sb: Spots, T: number, flip: boolean, tol: number): Generator<number> {
-  const over = (m: Mark): Mark => (flip ? flipped(m, T) : m);
-  const from = sb.strong[0];
-  if (!from) return void (yield 0);
-  const lead = over(from);
-  const r = Math.hypot(...lead.p);
-  const fits = (t: number): boolean => {
-    const [c, s] = [Math.cos(t), Math.sin(t)];
-    for (const x of sb.strong) {
-      const m = over(x);
-      if (!sa.has([m.p[0] * c - m.p[1] * s, m.p[0] * s + m.p[1] * c], m.z, m.kind, m.size, m.up)) return false;
-    }
-    for (const x of sa.strong) {
-      const m = over({ ...x, p: [x.p[0] * c + x.p[1] * s, -x.p[0] * s + x.p[1] * c] });
-      if (!sb.has(m.p, m.z, m.kind, m.size, m.up)) return false;
-    }
-    return true;
-  };
-  if (r <= 10 * tol) {
-    if (fits(0)) yield 0;
-    return;
-  }
-  for (const m of sa.strong) {
-    const x = Math.hypot(...m.p);
-    if (x < r - tol) break;
-    if (x > r + tol || m.kind !== lead.kind || m.up !== lead.up || Math.abs(m.z - lead.z) > tol || Math.abs(m.size - lead.size) > tol) continue;
-    const t = Math.atan2(m.p[1], m.p[0]) - Math.atan2(lead.p[1], lead.p[0]);
-    if (fits(t)) yield t;
-  }
-}
-/** 두 판이 돌리거나 뒤집어 포개지나. 치수·부피는 미리 견줬다 */
-export function samePlate(a: Plate, b: Plate, sa: Spots, sb: Spots, tol: number): boolean {
-  if (a.mats[2] !== b.mats[2] || a.holes !== b.holes || a.cuts.length !== b.cuts.length) return false;
-  return [false, true].some((flip) => a.mats[0] === b.mats[flip ? 1 : 0] && a.mats[1] === b.mats[flip ? 0 : 1] && !turnsOf(sa, sb, a.size[2], flip, tol).next().done);
-}
-
 /** 579차: 단면이 네모이고 곧은 막대인가(판보다 두껍거나 좁은 것에서만 묻는다) */
 export function barLike(p: Pick<Plate, 'size' | 'rings' | 'fill' | 'shorn'>, mm: number): boolean {
   const [L, W, T] = p.size;
@@ -1843,42 +1777,6 @@ export function barLike(p: Pick<Plate, 'size' | 'rings' | 'fill' | 'shorn'>, mm:
   return Math.min(run[0], run[1]) >= wide / 2;
 }
 
-/** 돌리거나 뒤집어도 그대로인 값 */
-export const still = (p: Plate): number[] => [...p.size, p.deep, p.spin, ...p.far];
-
-/** 같은 부품 찾기: 돌려도 그대로인 일곱 값의 칸. same: 치수·자리의 차이(장면 단위) */
-export class Alike {
-  readonly reps: { p: Plate; spots: Spots }[] = [];
-  private readonly cells = new Map<string, number[]>();
-  private readonly c: number;
-  constructor(readonly same: number) {
-    this.c = 16 * same;
-  }
-  spots(marks: readonly Mark[]): Spots {
-    return new Spots(marks, 1.5 * this.same);
-  }
-  private kind({ mats: [up, down, side], holes, cuts }: Plate): string {
-    return `${up < down ? `${up}|${down}` : `${down}|${up}`}|${side}|${holes}|${cuts.length}|`;
-  }
-  /** 재질과 구멍·홈의 수, 돌려도 그대로인 값이 맞는 것들 */
-  near(p: Plate): number[] {
-    const { c, same } = this;
-    const v = still(p);
-    // 칸 끝에 걸친 값은 이웃 칸도 본다(칸이 허용치보다 넉넉해 대개 한 칸)
-    let keys: string[] = [this.kind(p)];
-    for (const x of v) keys = keys.flatMap((k) => [...new Set([Math.floor((x - same) / c), Math.floor((x + same) / c)])].map((i) => `${k}${i},`));
-    return keys.flatMap((k) => this.cells.get(k) ?? []).filter((i) => still(this.reps[i]!.p).every((x, j) => Math.abs(x - v[j]!) <= same));
-  }
-  /** near 가운데 포개지는 것 */
-  fits(i: number, p: Plate, spots: Spots): boolean {
-    return samePlate(this.reps[i]!.p, p, this.reps[i]!.spots, spots, 1.5 * this.same);
-  }
-  add(p: Plate, spots: Spots): number {
-    const me = this.reps.push({ p, spots }) - 1;
-    push(this.cells, this.kind(p) + still(p).map((x) => `${Math.floor(x / this.c)},`).join(''), me);
-    return me;
-  }
-}
 /** 579차: 정사각 단면의 각재를 읽은 두 가지(그 밖은 하나) */
 const bothWays = (p: Plate): Plate[] => (p.turn ? [p, { ...p.turn, ...(p.bar ? { bar: true as const } : {}), ...(p.own ? { own: p.own } : {}) }] : [p]);
 /**
@@ -1894,9 +1792,6 @@ function faced(p: Plate): Plate {
   const { turn: _, ...rest } = p;
   return { ...two, turn: rest };
 }
-/** 거울로 본 자리 */
-export const mirrored = (marks: readonly Mark[]): Mark[] => marks.map((m) => ({ ...m, p: [-m.p[0], m.p[1]] }));
-
 /** 윤곽의 토막이 어느 변인가: 긴 쪽을 가로로 놓은 윤곽(DXF)에서 본 쪽. 세로 변은 아래 끝에서, 그 밖은 왼쪽 끝에서 잰다(ahead: 그 끝이 토막의 시작) */
 function sideOf({ a, b }: Part): { side: PlateBore['side']; len: number; ahead: boolean } {
   const len = gap(a, b);

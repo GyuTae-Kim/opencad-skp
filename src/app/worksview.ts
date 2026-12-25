@@ -127,7 +127,7 @@ export class WorksView {
       const ul = h('ul', { class: 'sums-list' });
       const add = (k: number): HTMLElement => {
         const x = lines[k]!;
-        const { li, b } = line(x.key, x, x.say(n, unit), joinMixed([...(x.len === undefined ? [] : [[`길이의 합 ${n(x.len)} ${unit}`]]), rowNumbers(x.rows, NUMBERS)]), `${fmtCount(x.count)}개`);
+        const { li, b } = line(x.key, x, x.say(n, unit), joinMixed([...(x.len === undefined ? [] : [[`길이의 합 ${n(x.len)} ${unit}`]]), rowNumbers(x.rows, NUMBERS, sums.nos)]), `${fmtCount(x.count)}개`);
         ul.append(li);
         return b;
       };
@@ -148,7 +148,7 @@ export class WorksView {
       h('p', { class: 'cmp-status', role: 'status' }, added(sums)),
       hint('줄을 누르면 그 줄에 든 부품을 3D 보기에서 모두 강조합니다. 다시 누르면 강조를 풉니다.'),
       ...(sums.missing.length
-        ? [h('h4', { class: 'nest-head' }, '합계에 들지 않았거나 따로 볼 것'), h('ul', { class: 'sums-list sums-missing' }, ...sums.missing.map((x) => line(x.why, x, [x.why], x.rows.length ? rowNumbers(x.rows, NUMBERS) : [], x.works ? `${fmtCount(x.count)}개` : `부품 ${fmtCount(x.count)}개`).li))]
+        ? [h('h4', { class: 'nest-head' }, '합계에 들지 않았거나 따로 볼 것'), h('ul', { class: 'sums-list sums-missing' }, ...sums.missing.map((x) => line(x.why, x, [x.why], x.rows.length ? rowNumbers(x.rows, NUMBERS, sums.nos) : [], x.works ? `${fmtCount(x.count)}개` : `부품 ${fmtCount(x.count)}개`).li))]
         : []),
       ...sums.groups.flatMap(group),
       ...this.hints(list, sums),
@@ -189,10 +189,10 @@ export class WorksView {
       { class: 'print-list print-sums' },
       h('h1', {}, '가공 합계'),
       h('p', {}, added(sums)),
-      ...(sums.missing.length ? [h('h4', {}, '합계에 들지 않았거나 따로 볼 것'), table(['까닭', '개수', '부품 번호'], sums.missing.map((x) => cells(mixNodes([x.why]), mixNodes([x.works ? `${fmtCount(x.count)}개` : `부품 ${fmtCount(x.count)}개`]), allNumbers(x.rows))))] : []),
+      ...(sums.missing.length ? [h('h4', {}, '합계에 들지 않았거나 따로 볼 것'), table(['까닭', '개수', '부품 번호'], sums.missing.map((x) => cells(mixNodes([x.why]), mixNodes([x.works ? `${fmtCount(x.count)}개` : `부품 ${fmtCount(x.count)}개`]), allNumbers(x.rows, sums.nos))))] : []),
       ...sums.groups.flatMap(({ title, lines }) => [
         h('h4', {}, title),
-        table(['규격', '개수', '길이의 합', '부품 번호'], lines.map((x) => cells(mixNodes(x.say(n, unit)), mixNodes([`${fmtCount(x.count)}개`]), x.len === undefined ? '' : `${n(x.len)} ${unit}`, allNumbers(x.rows)))),
+        table(['규격', '개수', '길이의 합', '부품 번호'], lines.map((x) => cells(mixNodes(x.say(n, unit)), mixNodes([`${fmtCount(x.count)}개`]), x.len === undefined ? '' : `${n(x.len)} ${unit}`, allNumbers(x.rows, sums.nos)))),
       ]),
       ...this.hints(list, sums),
     ));

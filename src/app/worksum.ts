@@ -14,6 +14,7 @@ import type { EdgeView } from './edgeview';
 import { fileText as F, joinMixed, mix, nameText, type Mixed } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
+import { noOf, runsOf, runText } from './partno';
 import { num, table, text } from './partscsv';
 import { boreDeep, boreWide, put, runDeep, sinkDeep, slotWide } from './platetext';
 import type { PlateBarWork, PlateList, PlateLoop, PlateRow, PlateShape, PlateSlot } from './protocol';
@@ -44,6 +45,8 @@ export interface WorkSums {
   /** 더한 부품의 줄 수와 개수 */
   kinds: number;
   parts: number;
+  /** 594차: 줄마다의 번호(이어받은 것이 있을 때만) */
+  nos?: readonly number[];
 }
 
 /** 이보다 적게 다르면 같은 규격이다(mm). 값은 소수 셋째 자리까지다 */
@@ -259,36 +262,27 @@ export function workSums(list: PlateList, edges: Pick<EdgeView, 'cut' | 'cutLoop
     }) }];
   });
   const others = list.other.flatMap((x, i) => (x.why === 'void' ? [] : [i]));
-  return { groups, missing: [...missing.values(), ...(others.length ? [{ why: '판이나 각재가 아니어서 부품 목록에 없는 것', count: others.reduce((s, i) => s + list.other[i]!.count, 0), rows: [], others }] : [])], kinds, parts };
+  return { groups, missing: [...missing.values(), ...(others.length ? [{ why: '판이나 각재가 아니어서 부품 목록에 없는 것', count: others.reduce((s, i) => s + list.other[i]!.count, 0), rows: [], others }] : [])], kinds, parts, ...(list.rows.some((r) => r.no) ? { nos: list.rows.map((_, i) => noOf(list.rows, i)) } : {}) };
 }
 
-/** 부품 번호들. 이어진 것은 「1~4」 */
-function runs(rows: readonly number[]): [from: number, to: number][] {
-  const out: [number, number][] = [];
-  for (const v of [...rows].sort((a, b) => a - b)) {
-    const last = out[out.length - 1];
-    if (last && last[1] === v - 1) last[1] = v;
-    else out.push([v, v]);
-  }
-  return out;
-}
-const numbers = (l: readonly [number, number][]): string => l.map(([a, b]) => (a === b ? `${a + 1}` : `${a + 1}~${b + 1}`)).join(', ');
+/** 부품 번호들. nos: 줄마다의 번호(없으면 차례 + 1) */
+const runs = (rows: readonly number[], nos?: readonly number[]): [from: number, to: number][] => runsOf(rows.map((r) => nos?.[r] ?? r + 1));
 /** 591차: 빠짐없이 적은 번호(CSV와 인쇄할 쪽) */
-export const allNumbers = (rows: readonly number[]): string => numbers(runs(rows));
+export const allNumbers = (rows: readonly number[], nos?: readonly number[]): string => runText(runs(rows, nos));
 /** most: 이만큼만 적고 나머지는 수로 */
-export function rowNumbers(rows: readonly number[], most: number): Mixed {
-  const l = runs(rows);
+export function rowNumbers(rows: readonly number[], most: number, nos?: readonly number[]): Mixed {
+  const l = runs(rows, nos);
   const rest = l.slice(most).reduce((s, [a, b]) => s + b - a + 1, 0);
-  return rest ? [`부품 번호 ${numbers(l.slice(0, most))} 외 ${fmtCount(rest)}종`] : [`부품 번호 ${numbers(l)}`];
+  return rest ? [`부품 번호 ${runText(l.slice(0, most))} 외 ${fmtCount(rest)}종`] : [`부품 번호 ${runText(l)}`];
 }
 
 /** 가공 합계 CSV(partscsv.ts와 같은 꼴). 합계에 들지 않은 것을 맨 앞에 둔다. 지름 · 폭 · 깊이는 표에서 거르고 늘어놓을 수 있게 수로도 */
-export function sumsCsv({ groups, missing }: WorkSums, u: UnitsDisplay, lang: string): string {
+export function sumsCsv({ groups, missing, nos }: WorkSums, u: UnitsDisplay, lang: string): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const len = (mm: number): string => num(mm / per, Math.ceil(2 + Math.log10(per)), comma);
   const cell = (v: number | undefined): string => (v === undefined ? '' : len(v));
-  const rows = (l: readonly number[]): string => text(allNumbers(l));
+  const rows = (l: readonly number[]): string => text(allNumbers(l, nos));
   return table(
     ['가공', '규격', '지름', '폭', '깊이', '개수', '길이의 합', '단위', '부품 번호'],
     [

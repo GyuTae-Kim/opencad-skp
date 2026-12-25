@@ -354,6 +354,10 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/keepview.ts': [
     ['...m.gone.map((x) => joinMixed([[`지금 파일에 없는 가구 ${x.no}`]', 'dict'],
     ['[[`새로 생긴 묶음에 붙인 가구 번호: ${', 'dict'],
+    // 594차: 뽑은 부품 번호와 다른 점
+    ['[[`달라졌거나 새로 생겨 새 번호를 붙인 부품: ${', 'dict'],
+    ['[[`지금 목록에 없는 부품 번호: ${', 'dict'],
+    ['[[`개수가 달라진 부품 번호(앞의 개수 → 지금 개수): ${', 'dict'],
     ['[[`모양이나 놓인 방향이 달라져 앞으로 볼 쪽을 되살리지 않은 가구: ${', 'dict'],
   ],
   // 590차: 치수 도면 — 두께마다의 부품 번호(틀 열쇠 둘), 문서 이름과 날짜
@@ -385,7 +389,10 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`폭 ${n(a!)}, 두께 ${n(b!)}, 길이 ${n(c!)}`', 'dict'],
     ['mix`${F(uiText(AROUND[what]))}, 두께 ${num(t!)} ${unit}`', 'dict'],
     [': 안쪽 구멍 둘레`', 'dict'],
-    ['const numbers = (l: readonly [number, number][]): string =>', 'num'],
+  ],
+  // 594차: 부품 번호를 모아 적기(「1~4, 7」). worksum.ts에서 옮김
+  'app/partno.ts': [
+    ['export const runText = (l: readonly (readonly [number, number])[]): string =>', 'num'],
   ],
   // 579차: 각재 자르기 — 묶음의 단면과 재질(파일 글), 원재마다의 각재 이름과 남는 길이(저마다 틀 열쇠)
   'app/barview.ts': [
@@ -407,7 +414,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["text(r.names.map(plain).join(' / ')), String(count)", 'dict'],
     // 575차: 배치 CSV의 엣지 칸(마디마다 사전), 배치 DXF에서 셈하지 못한 부품의 이름 뒤 「마감 크기」
     ['const taped = rows.map((r) => (r.rims ? rimTexts(', 'dict'],
-    ['const words = { names: rows.map((r, i) => `${mixText(title(r))}', 'dict'],
+    ['const words = { nos: rows.map((_, i) => noOf(rows, i)), names: rows.map((r, i) => `${mixText(title(r))}', 'dict'],
     // 593차: 부품마다의 가구(owners.ts가 옮긴 글을 파일 글처럼 끼운다)
     ["const whose = (row: number): Mixed => (seats ? [' (', F(unitNos(", 'dict'],
     // 566차: 묶음의 이름(두께·재질), 접는 머리의 고친 수, DXF 원판 글의 크기
@@ -564,7 +571,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 590차 치수 도면: 사전 +1 · 같음 +1
     // 589차 조립 그림의 인쇄: 사전 +1 · 같음 +1 · 수 +1
     // 588차 부품의 줄의 넓은 면 가공과 가공 도면: 사전 +8 · 같음 +2 · 수 +5 · 파일 글 +2
-    expect(counts).toEqual({ dict: 228, same: 39, num: 37, file: 35, code: 22 });
+    expect(counts).toEqual({ dict: 231, same: 39, num: 37, file: 35, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

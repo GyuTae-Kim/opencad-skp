@@ -30,6 +30,7 @@ import type { NestView } from './nestview';
 import { folder } from './packlay';
 import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
+import { noOf } from './partno';
 import { names, rimTexts, rowNotes } from './platetext';
 import { MARGIN, PAPERS } from './printscale';
 import type { PlateList, PlateRow } from './protocol';
@@ -46,6 +47,8 @@ export interface PackHost {
   nest: NestView;
   bars: BarView;
   works: WorksView;
+  /** 594차: 부품 번호를 적은 종이를 인쇄했다 */
+  out?(): void;
 }
 const NAMES = { size: '치수 도면', apart: '조립 그림', parts: '부품표', draw: '가공 도면', nest: '원판 배치', bars: '각재 자르기', sums: '가공 합계' } as const;
 type Key = keyof typeof NAMES;
@@ -101,7 +104,7 @@ export function partsPage(o: { list: Pick<PlateList, 'rows'>; units: UnitsDispla
       h('tbody', {}, ...rows.map(({ row, r, count, cut, edge, notes }) => h(
         'tr',
         {},
-        td('', String(row + 1)),
+        td('', String(noOf(list.rows, row))),
         td('is-name', ...mixNodes(names(r))),
         td('is-size', area(r.size)),
         edges.cutting ? td('is-size', cut) : null,
@@ -392,6 +395,7 @@ export class PackView {
       // 593차: 가구 번호를 적은 종이를 뽑았다
       if (this.chosen()?.length) this.furn.pin();
       printPages(sheet, sheet.querySelector('img') ?? undefined, drop);
+      this.host.out?.();
     } catch (e) {
       console.error(e);
       if (!alive()) return;

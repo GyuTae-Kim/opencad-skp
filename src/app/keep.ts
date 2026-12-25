@@ -8,18 +8,23 @@
  * - 내용이 다른 파일이면 그 파일의 앞 판을 찾아 맞는 것만 되살린다. 앞 판인지는 놓인 것의 GUID가 절반 넘게 남아 있는지로, 그런 번호가 없는 파일은 같은 이름의 파일에 자리나 이름과 크기가 맞는 묶음이 있는지로 본다
  * - 묶음의 짝은 두 판 견주기(compare.ts)의 차례를 따른다: GUID가 같고, 그런 것이 절반 넘게 이어지거나 이름 · 정의 · 놓인 꼴 · 자리 가운데 하나가 받쳐 줄 때 → 같은 자리에 같은 크기 → 하나뿐인 이름에 같은 크기.
  *   GUID가 이어지는 파일에서 짝을 찾지 못한 것은 지운 것과 새로 놓은 것이다. 둘 이상이 맞거나 이름과 자리가 서로 다른 것을 가리키면 짓지 않는다: 틀린 가구에 되살리는 것이 가장 나쁘다
+ * - 594차: 뽑은 이름표와 도면의 부품 번호도 둔다(partnos.ts). 앞은 돌리지 않았으면 고친 가구에도 남긴다(stood)
  * - 저장이 막혔거나 지문을 구하지 못하면 이 창에서만 남고, 그렇다고 알린다. 이 앱보다 새 판(v > 1)이 적은 것은 읽지도 쓰지도 않는다. 모르는 칸은 다시 쓸 때 그대로 둔다
  */
 import { safeStorage } from './backdrop';
 import { digestHex, isGuideKey } from './guidestore';
 import { KEEP_KEY, session } from './keepkey';
 import { lotMark } from './neststore';
+import { type KeptParts, packParts, readParts } from './partnos';
 import { Grid } from '../grid';
+import type { Side } from './furniture';
 
 /** 모두의 글이 이보다 길면 오래 쓰지 않은 파일부터 버린다(지금 파일은 버리지 않는다) */
 const CHARS = 1_000_000;
 /** 같은 자리와 크기로 볼 거리(mm) */
 const NEAR = 0.2;
+/** 같은 방향으로 볼 차이(축의 1000배 — 0.2°쯤)와, 묶음마다 방향을 적어 둘 부품의 수 */
+const [TURN, INNER] = [4, 8];
 
 /** 묶음 하나를 알아보는 것. 글은 모두 지문이고 없으면 빈 글 */
 export interface Mark {
@@ -32,7 +37,13 @@ export interface Mark {
   n: number;
   box: readonly number[];
   sum: string;
+  /** 594차: 놓인 방향(PlateList.turns의 9칸)과, 든 부품마다 이 묶음에서부터의 GUID와 방향. 모르면 없다 */
+  turn?: Turn;
+  inner?: readonly (readonly [id: string, turn: Turn])[];
 }
+export type Turn = readonly number[];
+/** 594차: 앞을 정한 때의 셈한 앞과, 도면이 바로 놓으려고 돌린 각(도) */
+export type Look = readonly [auto: Side, tilt: number];
 /** 돌리기: 부품의 지문(이름 · 크기 · 재질 · 구멍), 고른 것, 그런 줄의 수 */
 export type KeptTurn = readonly [mark: string, turn: '1' | '0', twins: number];
 /** 작업 묶음에서 처음 값과 다르게 고른 것 */
@@ -50,9 +61,11 @@ export interface Kept {
   /** 안을 나눈 묶음(누른 차례) */
   open?: Mark[];
   /** 사람이 정한 앞: 가구 번호와 쪽 */
-  sides?: [no: number, side: 0 | 1 | 2 | 3][];
+  sides?: (readonly [no: number, side: Side, ...look: Look | []])[];
   turns?: KeptTurn[];
   pack?: KeptPack;
+  /** 594차: 뽑은 이름표와 도면의 부품 번호(partnos.ts) */
+  parts?: KeptParts;
 }
 export interface Found {
   rec: Kept;
@@ -65,19 +78,25 @@ export interface Found {
 }
 
 type Obj = Record<string, unknown>;
+const timeOf = (e: unknown): number => { const t = obj(e)?.t; return typeof t === 'number' && Number.isFinite(t) ? t : 0; };
 const obj = (v: unknown): Obj | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : null);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const whole = (v: unknown, most: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= most;
 const isMark = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}$/.test(v);
 
 /** 적는 꼴: 글 넷, 판의 수, 상자, 놓인 꼴 */
-const packMark = (m: Mark): unknown[] => [m.path, m.own, m.name, m.def, m.n, ...m.box, m.sum];
+const bare = (m: Mark): unknown[] => [m.path, m.own, m.name, m.def, m.n, ...m.box, m.sum];
+/** 594차: 그 뒤에 놓인 방향, 든 부품의 것 몇 개 */
+const packMark = (m: Mark): unknown[] => [...bare(m), ...(m.turn ? [m.turn, (m.inner ?? []).slice(0, INNER).map(([id, t]) => [id, ...t])] : [])];
+const isTurn = (v: unknown[]): v is number[] => v.length === 9 && v.every((x) => typeof x === 'number' && Math.abs(x) <= 1000);
 function readMark(v: unknown): Mark | null {
   const l = list(v);
   const words = [...l.slice(0, 4), l[11]];
   if (l.length < 12 || words.some((x) => x !== '' && !isMark(x)) || !whole(l[4], 1e9) || l.slice(5, 11).some((x) => typeof x !== 'number' || !Number.isFinite(x))) return null;
   const [path, own, name, def, sum] = words as string[];
-  return { path: path!, own: own!, name: name!, def: def!, n: l[4], box: l.slice(5, 11) as number[], sum: sum! };
+  const turn = list(l[12]);
+  const inner = list(l[13]).flatMap((x): [string, number[]][] => { const [id, ...t] = list(x); return isMark(id) && isTurn(t) ? [[id, t]] : []; });
+  return { path: path!, own: own!, name: name!, def: def!, n: l[4], box: l.slice(5, 11) as number[], sum: sum!, ...(isTurn(turn) ? { turn, inner } : {}) };
 }
 /** 읽은 값은 하나씩 확인한다. 묶음 하나라도 읽지 못하면 번호가 어긋나므로 가구의 것은 모두 버린다 */
 function readKept(v: unknown): Kept | null {
@@ -93,10 +112,12 @@ function readKept(v: unknown): Kept | null {
   if (sure && no.length === marks.length && no.length && no.every((x) => whole(x, 1e9))) {
     out.no = no as number[];
     if (open.length && open.every((m) => m !== null)) out.open = open as Mark[];
-    const sides = list(e.s).filter((x): x is [number, 0] => { const [n, side] = list(x); return whole(n, 1e9) && whole(side, 3); });
+    const sides = list(e.s).flatMap((x): NonNullable<Kept['sides']> => { const [n, side, auto, tilt] = list(x); return whole(n, 1e9) && whole(side, 3) ? [[n, side as Side, ...(whole(auto, 3) && typeof tilt === 'number' ? ([auto as Side, tilt] as const) : ([] as const))]] : []; });
     if (sides.length) out.sides = sides;
   }
   if (turns.length) out.turns = turns;
+  const parts = readParts(e.q);
+  if (parts) out.parts = parts;
   if (p) out.pack = { off: list(p.x).filter((x): x is string => typeof x === 'string' && x.length < 40), ...(p.w === true ? { worked: true } : {}), ...(p.f === true ? { finish: true } : {}), ...(p.a === true ? { whole: true } : {}) };
   return out;
 }
@@ -107,9 +128,22 @@ const packKept = (k: Kept): Obj => ({
   ...(k.sides?.length ? { s: k.sides } : {}),
   ...(k.turns?.length ? { r: k.turns } : {}),
   ...(k.pack ? { p: { x: k.pack.off, ...(k.pack.worked ? { w: true } : {}), ...(k.pack.finish ? { f: true } : {}), ...(k.pack.whole ? { a: true } : {}) } } : {}),
+  ...(k.parts ? { q: packParts(k.parts) } : {}),
 });
 /** 처음 값과 다른 것이 있는가 */
-export const some = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack);
+export const some = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts);
+
+const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
+/** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */
+export function stood(a: Mark, b: Mark): boolean | null {
+  if (!a.turn || !b.turn) return null;
+  if (turned(a.turn, b.turn)) return false;
+  if (!a.own || a.own !== b.own) return null;
+  const at = new Map(b.inner);
+  const left = (a.inner ?? []).flatMap(([id, t]) => { const now = at.get(id); return now ? [turned(t, now)] : []; });
+  if (!left.length) return a.inner?.length ? null : true;
+  return 2 * left.filter(Boolean).length < left.length;
+}
 
 const near = (a: readonly number[], b: readonly number[]): boolean => a.every((v, i) => Math.abs(v - b[i]!) <= NEAR);
 /** 폭과 깊이(작은 것부터), 높이: 돌려 놓아도 같게 */
@@ -151,7 +185,7 @@ export function pairs(a: readonly Mark[], b: readonly Mark[], known: boolean): n
     }
   };
   // 모두 같은 것: 같은 자리에 겹쳐 둔 똑같은 것도 수가 같으면 차례대로
-  const [p, q] = both((m) => JSON.stringify(packMark(m)));
+  const [p, q] = both((m) => JSON.stringify(bare(m)));
   for (const [k, l] of p) {
     const to = q.get(k);
     if (to?.length === l.length) l.forEach((i, n) => join(i, to[n]!));
@@ -236,27 +270,52 @@ export class Keep {
     }
   }
 
+  /** 이 파일의 것 */
+  private mine(files: Obj): Found | null {
+    const rec = session.get(this.own) ?? (this.key && Object.hasOwn(files, this.key) ? readKept(files[this.key]) : null);
+    return rec && { rec, exact: true, at: this.key ? timeOf(files[this.key]) : 0, known: true };
+  }
   /** 기억한 것: 이 파일의 것, 없으면 앞 판의 것. marks: 지금의 묶음들, has: 그 GUID가 지금 파일에 있는가 */
   find(marks: () => readonly Mark[], has: (own: string) => boolean): Found | null {
     const files = obj(this.stored()?.files) ?? {};
-    const mine = session.get(this.own) ?? (this.key && Object.hasOwn(files, this.key) ? readKept(files[this.key]) : null);
-    const at = (e: unknown): number => { const t = obj(e)?.t; return typeof t === 'number' && Number.isFinite(t) ? t : 0; };
-    if (mine) return some(mine) ? { rec: mine, exact: true, at: this.key ? at(files[this.key]) : 0, known: true } : null;
-    let best: (Found & { hits: number }) | null = null;
+    const mine = this.mine(files);
+    if (mine) return some(mine.rec) ? mine : null;
+    return this.others(files, marks, has).reduce<ReturnType<Keep['others']>[number] | null>((a, b) => (!a || b.hits > a.hits || (b.hits === a.hits && b.at > a.at) ? b : a), null);
+  }
+  /** 594차: 부품 번호를 적어 둔 것들. 이 파일의 것이 맨 앞이고(own), 앞 판들은 새로 쓴 것부터다 */
+  parts(marks: () => readonly Mark[], has: (own: string) => boolean): { own: boolean; list: KeptParts[] } {
+    const files = obj(this.stored()?.files) ?? {};
+    const mine = this.mine(files)?.rec.parts;
+    return { own: !!mine, list: [...(mine ? [mine] : []), ...this.others(files, marks, has).sort((a, b) => b.at - a.at).flatMap((x) => x.rec.parts ?? [])] };
+  }
+  /** 594차: 내용의 지문이 print인 파일에서 뽑은 번호. 없으면 null */
+  partsOf(print: ArrayBuffer): KeptParts | null {
+    const key = digestHex(new Uint8Array(print));
+    const files = obj(this.stored()?.files) ?? {};
+    return isGuideKey(key) ? ((session.get(key) ?? (Object.hasOwn(files, key) ? readKept(files[key]) : null))?.parts ?? null) : null;
+  }
+  /** 594차: 되살릴 것이 있을 수 있는가(이 파일의 것이나, GUID가 이어지거나 이름이 같은 파일의 것) */
+  may(has: (own: string) => boolean): boolean {
+    const files = obj(this.stored()?.files) ?? {};
+    return !!this.mine(files) || this.others(files, null, has).length > 0;
+  }
+  /** 594차: 앞 판으로 볼 파일들. marks가 null이면 묶음은 견주지 않는다 */
+  private others(files: Obj, marks: (() => readonly Mark[]) | null, has: (own: string) => boolean): (Found & { hits: number })[] {
+    const out: (Found & { hits: number })[] = [];
     for (const [key, e] of Object.entries(files)) {
-      const rec = isGuideKey(key) ? readKept(e) : null;
+      const rec = isGuideKey(key) && key !== this.key ? readKept(e) : null;
       if (!rec || !some(rec) || !rec.marks.length) continue;
       const own = [...new Set(rec.marks.map((m) => m.own).filter(Boolean))];
       let hits = own.filter(has).length;
       const known = hits > 0 && 2 * hits >= own.length;
       if (!known) {
         if (obj(e)!.n !== this.file) continue;
-        if (!hits) hits = pairs(rec.marks, marks(), false).filter((j) => j >= 0).length;
-        if (!hits) continue;
+        if (!hits && marks) hits = pairs(rec.marks, marks(), false).filter((j) => j >= 0).length;
+        if (!hits && marks) continue;
       }
-      if (!best || hits > best.hits || (hits === best.hits && at(e) > best.at)) best = { rec, exact: false, at: at(e), known, hits };
+      out.push({ rec, exact: false, at: timeOf(e), known, hits });
     }
-    return best;
+    return out;
   }
 
   /** 이 파일의 것을 고쳐 적는다. 적지 않은 갈래는 그대로 두고, 처음 값과 같아졌으면 지운다. 같은 파일을 연 다른 창이 적은 것은 읽어서 잇는다 */
@@ -283,26 +342,37 @@ export class Keep {
     }
     const { [key]: _, ...others } = files;
     if (!rec && !Object.hasOwn(files, key)) return;
-    const age = (k: string): number => { const t = obj(others[k])?.t; return typeof t === 'number' ? t : 0; };
     /** 새것부터 */
-    const keys = Object.keys(others).filter((k) => isGuideKey(k) && obj(others[k])).sort((a, b) => age(b) - age(a));
-    const { m: _m, g, o, s, r, p, ...rest } = old ?? {};
-    void [_, _m, g, o, s, r, p];
+    const keys = Object.keys(others).filter((k) => isGuideKey(k) && obj(others[k])).sort((a, b) => timeOf(others[b]) - timeOf(others[a]));
+    const { m: _m, g, o, s, r, p, q, ...rest } = old ?? {};
+    void [_, _m, g, o, s, r, p, q];
+    /** 594차: 부품 번호가 저장한 글의 대부분이다. 자리가 모자라면 오래된 파일의 부품 번호부터, 그다음 오래된 파일을 버린다: 새 파일이 앞 판의 번호까지 갖고 있다 */
+    const light = (k: string): unknown => { const { q: _q, ...x } = obj(others[k])!; void _q; return x; };
+    const n = keys.length;
+    const sizes = keys.map((k) => [others[k], light(k)].map((x) => JSON.stringify(x).length + k.length + 4));
     const mine = rec ? { [key]: { ...rest, t: now, n: this.file, ...packKept(rec) } } : {};
-    const text = (n: number): string => JSON.stringify({ ...all, v: 1, files: { ...Object.fromEntries(keys.slice(0, n).map((k) => [k, others[k]])), ...mine } });
-    let n = keys.length;
-    while (n && text(n).length > CHARS) n--;
-    // 저장 공간이 모자라면 오래된 절반을 버리고 다시
-    for (;;) {
+    let cut = 0;
+    for (let sum = JSON.stringify(mine).length + sizes.reduce((v, x) => v + x[0]!, 0); cut < 2 * n && sum > CHARS; cut++) sum -= cut < n ? sizes[n - 1 - cut]![0]! - sizes[n - 1 - cut]![1]! : sizes[2 * n - 1 - cut]![1]!;
+    const put = (own: Obj): boolean => {
+      const left = keys.slice(0, 2 * n - Math.max(cut, n)).map((k, i) => [k, i < n - cut ? others[k] : light(k)]);
       try {
-        storage.setItem(KEEP_KEY, text(n));
+        storage.setItem(KEEP_KEY, JSON.stringify({ ...all, v: 1, files: { ...Object.fromEntries(left), ...own } }));
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    // 저장 공간이 모자라면 남은 것의 절반을 버리고 다시
+    for (;;) {
+      if (put(mine)) {
         session.delete(this.own);
         return;
-      } catch {
-        if (!n) break;
-        n = Math.floor(n / 2);
       }
+      if (cut >= 2 * n) break;
+      cut = Math.ceil((cut + 2 * n) / 2);
     }
+    // 이 파일의 부품 번호만으로도 넘치면 가구의 것이라도 둔다
+    if (rec?.parts) put({ [key]: { ...rest, t: now, n: this.file, ...packKept({ ...rec, parts: undefined }) } });
     this.failed = !!rec;
   }
 }

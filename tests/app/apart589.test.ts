@@ -4,6 +4,7 @@
  * 590차: 같은 부품의 몇째까지 붙인 번호와, 가구 전체의 치수 도면(src/app/sizeview.ts)도 같은 앱에서 본다.
  * 591차: 이것들을 한 번에 인쇄하는 작업 묶음(src/app/packview.ts)도. 쪽을 나누는 셈은 tests/app/packlay591.test.ts
  * 592차: 가구가 여럿인 모형을 나눠(src/app/furnview.ts) 가구마다 보고 인쇄하는 것도 같은 앱에 다른 파일을 열어 본다. 나누는 셈은 tests/app/furniture592.test.ts
+ * 594차: 고친 파일을 열어도 뽑은 부품 번호가 그대로인지도 여기서. 셈은 tests/app/partnos594.test.ts
  * 번호가 가리키는 부품이 목록의 그 부품인지, 번호끼리 겹치지 않는지, 떨어뜨린 부품이 서로 겹치지 않는지, 끄면 처음과 같은지. 답은 지은 모형의 자리와 이름에서 바로 낸다. 떨어뜨리는 셈은 tests/convert/unmake589.test.ts
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -713,7 +714,8 @@ describe('592차 가구마다', () => {
     const units = [...labels.querySelectorAll('.label-page .label-unit')].map((x) => x.textContent!);
     expect([tally(units), units.indexOf('가구 2 · B'), $('.label-sum')!.textContent!.startsWith('이름표 28장')]).toEqual([{ '가구 1 · A': 6, '가구 2 · B': 15, '가구 3 · A': 6, '어느 가구에도 들지 않음': 1 }, 6, true]);
     // 번호를 적은 이름표를 뽑았으면 고치지 않았어도 그 번호를 기억한다
-    expect($('.keep-said')!.textContent).toBe('이 브라우저에 기억한 것: 가구 번호 · 작업 묶음에 넣을 것');
+    const kept = `이 브라우저에 기억한 것: 가구 번호 · 작업 묶음에 넣을 것 · 뽑은 부품 번호 ${list().rows.length}개`;
+    await until(() => $('.keep-said')!.textContent === kept, '기억하는 중');
     $('[data-label="unit"]')!.click();
     expect((await print('.label-go')).querySelector('.label-unit')).toBe(null);
     $('[data-label="unit"]')!.click();
@@ -726,7 +728,7 @@ describe('592차 가구마다', () => {
     const line = all('.furn-line').find((x) => x.querySelector('.cmp-name')!.textContent === '상판')!.querySelector('input')!;
     line.value = '12';
     line.dispatchEvent(new Event('change'));
-    expect([seated(), $('.keep-said')!.textContent]).toEqual([{ 1: 6, 2: 15, 3: 6, 12: 1 }, '이 브라우저에 기억한 것: 가구 번호 · 작업 묶음에 넣을 것']);
+    expect([seated(), $('.keep-said')!.textContent]).toEqual([{ 1: 6, 2: 15, 3: 6, 12: 1 }, kept]);
   });
   it('593차: 같은 파일을 다시 열면 고친 번호와 앞, 돌리기, 작업 묶음에 넣을 것이 그대로다. 지우고 되돌릴 수 있고 네 언어로 옮긴다', async () => {
     pick('[data-nest="part-0"]', '1');
@@ -735,7 +737,7 @@ describe('592차 가구마다', () => {
     pick('[data-size="unit"]', '3');
     await until(() => ($('[data-size="front"]') as HTMLSelectElement).value === '2', '가구 3을 그리는 중');
     pick('[data-size="front"]', '1');
-    const kept = '이 브라우저에 기억한 것: 가구 번호 · 앞으로 볼 쪽 1개 · 부품마다 90° 돌리기 1개 · 작업 묶음에 넣을 것';
+    const kept = `이 브라우저에 기억한 것: 가구 번호 · 앞으로 볼 쪽 1개 · 부품마다 90° 돌리기 1개 · 작업 묶음에 넣을 것 · 뽑은 부품 번호 ${list().rows.length}개`;
     await until(() => $('.keep-said')!.textContent === kept, `기억하는 중: ${$('.keep-said')!.textContent}`);
     // 저장한 글에 파일과 부품의 이름이 없다
     expect(Object.keys(localStorage).filter((k) => /주방|옆판|서랍|상판/.test(localStorage.getItem(k)!))).toEqual([]);
@@ -774,6 +776,94 @@ describe('592차 가구마다', () => {
       }
     } finally {
       dispose?.();
+      history.replaceState(null, '', back);
+      await installLocalization(document.body).then((f) => f());
+    }
+  });
+  it('594차: 고친 파일을 열어도 뽑은 부품 번호가 그대로다. 목록 · CSV · DXF · 이름표 · 가공 도면 · 원판 배치 · 작업 묶음이 모두 같은 번호이고, 달라진 것을 네 언어로 말한다', async () => {
+    localStorage.clear();
+    const blobs: Blob[] = [];
+    const url = vi.spyOn(URL, 'createObjectURL').mockImplementation((x) => (blobs.push(x as Blob), 'blob:a.test/2'));
+    const text = async (x: Blob): Promise<string> => new TextDecoder().decode(await x.arrayBuffer());
+    let dispose: (() => void) | undefined;
+    const back = location.pathname + location.search;
+    try {
+      const load = async (groups: Parameters<typeof suites>[0], name: string): Promise<Record<string, string>> => {
+        void a.openFile(new File([suites(groups, 0, '참나무') as BlobPart], name));
+        await until(() => a.doc?.name === name && !a.busy && !!a.els.busy.hidden, '여는 중');
+        a.plates();
+        await until(() => !!$('.plate-csv'), '찾는 중');
+        return Object.fromEntries(all('.plate-row').slice(0, list().rows.length).map((x) => [/^[\d ×.]+/.exec(x.querySelector('small')!.textContent!)![0].trim(), x.querySelector('.cmp-what')!.textContent!]));
+      };
+      const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      const was = await load([[A, [0, 0, 0], I, 1], [B, [600, 0, 0], I, 2]], '앞.skp');
+      expect($('.keep')).toBe(null);
+      $('.plate-csv')!.click();
+      await until(() => $('.keep-said')?.textContent === `이 브라우저에 기억한 것: 뽑은 부품 번호 ${Object.keys(was).length}개`, '번호를 기억하는 중');
+      // 두꺼운 상판이 맨 앞에 오고, B를 넓혔다
+      const now = await load([[['상판', [0, 0, 0], [2000, 560, 30]], [0, 0, 720], I, 9], [A, [0, 0, 0], I, 1], [{ name: 'B', boards: cabinet('B', 850) }, [600, 0, 0], I, 2]], '고침.skp');
+      const same = Object.keys(now).filter((k) => k in was);
+      const fresh = Object.keys(now).filter((k) => !(k in was)).map((k) => Number(now[k]));
+      const most = Object.keys(was).length;
+      expect([same.length > 2, same.map((k) => now[k]), fresh.sort((x, y) => x - y), Object.values(now)[0]]).toEqual([true, same.map((k) => was[k]), fresh.map((_, i) => most + 1 + i), String(most + 1)]);
+      expect($('.keep-said')!.textContent).toBe(`이 브라우저에 기억한 것: 뽑은 부품 번호 ${most}개이미 뽑은 이름표와 도면의 부품 번호를 이어 씁니다. 그대로인 부품 ${same.length}종은 번호가 같습니다.`);
+      expect(all('.keep-missed li').map((x) => x.textContent!.split(':')[0])).toEqual(['달라졌거나 새로 생겨 새 번호를 붙인 부품', '지금 목록에 없는 부품 번호']);
+      for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) {
+        history.replaceState(null, '', `/opencad-skp/${lang}/`);
+        dispose = await installLocalization(document.body);
+        (a.doc!.plates as unknown as { host: { show(): void } }).host.show();
+        await until(() => !/[가-힣]/.test($('.keep')!.textContent!), `${lang}에 남은 한국어: ${$('.keep')!.textContent}`);
+        dispose();
+      }
+      history.replaceState(null, '', back);
+      dispose = await installLocalization(document.body);
+      (a.doc!.plates as unknown as { host: { show(): void } }).host.show();
+      const size = (s: string): string => /[\d.]+ × [\d.]+ × [\d.]+/.exec(s)![0];
+      const want = (l: readonly (readonly [no: string, size: string])[]): string[] => [...new Set(l.filter(([no, s]) => now[size(s)] !== no).map(([no, s]) => `${no}: ${s}`))];
+      blobs.length = 0;
+      $('.plate-csv')!.click();
+      $('.plate-dxf')!.click();
+      await until(() => blobs.length === 2, '저장하는 중');
+      const csv = (await text(blobs[0]!)).trim().split('\r\n').slice(1).map((x) => x.split(','));
+      const dxf = (await text(blobs[1]!)).split(/\r?\n/).flatMap((x) => /^(\d+)\. \S/.exec(x)?.[1] ?? []);
+      expect([csv.map((c) => c[0]), want(csv.map((c) => [c[0]!, `${c[3]} × ${c[4]} × ${c[5]}`])), dxf]).toEqual([Object.values(now), [], Object.values(now)]);
+      if (!$('.label-go')) $('.plate-labels')!.click();
+      await until(() => !!$('.label-go'), '펴는 중');
+      const tags = [...(await print('.label-go')).querySelectorAll('.label-page .label')].map((x) => [x.querySelector('.label-no b')!.textContent!, x.querySelector('.label-size')!.textContent!] as const);
+      $('.plate-nest')!.click();
+      await until(() => !!$('.nest-go'), '펴는 중');
+      ($('.nest-go') as HTMLButtonElement).click();
+      await until(() => !!$('.nest-sheets'), '앉히는 중');
+      const laid = new Set(all('.nest-parts').flatMap((x) => [...x.textContent!.matchAll(/(\d+)\. /g)].map((m) => m[1]!)));
+      expect([tags.length, want(tags), [...laid].sort()]).toEqual([list().rows.reduce((n, r) => n + r.count, 0), [], Object.values(now).sort()]);
+      $('.plate-pack')!.click();
+      await until(() => !!$('.pack-go'), '펴는 중');
+      const pack = await print('.pack-go');
+      const page = (q: string): (readonly [string, string])[] => [...pack.querySelectorAll(q)].filter((x) => /× .* ×/.test(x.children[2]?.textContent ?? '')).map((x) => [x.children[0]!.textContent!, x.children[2]!.textContent!] as const);
+      const draws = [...pack.querySelectorAll('.draw-part')].map((x) => [x.querySelector('.draw-name b')!.textContent!, x.querySelector('.draw-size')!.textContent!] as const);
+      const [table, apart] = [page('.print-table tbody tr'), page('.print-apart tbody tr, .apart-tables tbody tr')];
+      const thick = [...pack.textContent!.matchAll(/mm\(([\d, ]+)번\)/g)].flatMap((m) => m[1]!.split(', '));
+      expect([want(table), want(apart), want(draws), new Set(table.map((x) => x[0])).size, apart.length > 0, draws.length > 0, thick.filter((x) => !Object.values(now).includes(x))]).toEqual([[], [], [], Object.keys(now).length, true, true, []]);
+      // 앞 판과 견주면 앞 판의 번호도 그때 뽑은 것이고, 「그대로인 부품」은 두 번호가 같다
+      const view = a.doc!.plates as unknown as { versus: { start(file: File, scope: unknown, guess: boolean): Promise<void> }; scope: unknown };
+      await view.versus.start(new File([suites([[A, [0, 0, 0], I, 1], [B, [600, 0, 0], I, 2]], 0, '참나무') as BlobPart], '앞.skp'), view.scope, false);
+      await until(() => !!$('.ver-row'), '견주는 중');
+      const pairs = all('.ver-row').map((x) => x.querySelector('.cmp-what')!.textContent!.split('→').map((v) => v.trim()));
+      expect([pairs.flatMap(([p]) => (p ? [p] : [])).sort(), pairs.filter(([p, q]) => p === q).map(([p]) => p).sort()]).toEqual([Object.values(was).sort(), same.map((k) => was[k]).sort()]);
+      expect($('.ver-carry')).toBe(null);
+      // 앞 판의 이름표를 다른 기기에서 뽑아 여기에는 기억이 없으면, 견준 다음 그 번호를 이어 쓰게 한다
+      localStorage.clear();
+      const alone = await load([[['상판', [0, 0, 0], [2000, 560, 30]], [0, 0, 720], I, 9], [A, [0, 0, 0], I, 1], [{ name: 'B', boards: cabinet('B', 850) }, [600, 0, 0], I, 2]], '처음.skp');
+      expect(Object.values(alone)).toEqual(Object.keys(now).map((_, i) => String(i + 1)));
+      const later = a.doc!.plates as unknown as typeof view;
+      await later.versus.start(new File([suites([[A, [0, 0, 0], I, 1], [B, [600, 0, 0], I, 2]], 0, '참나무') as BlobPart], '앞.skp'), later.scope, false);
+      await until(() => !!$('.ver-carry'), '견주는 중');
+      $('.ver-carry')!.click();
+      await until(() => !!$('.ver-row') && !$('.ver-carry'), '번호를 이어 쓰는 중');
+      expect([list().rows.map((r) => String(r.no)), all('.plate-row .cmp-what').slice(0, list().rows.length).map((x) => x.textContent), $('.keep-missed')!.children.length, document.activeElement?.className]).toEqual([Object.values(now), Object.values(now), 2, 'mini-btn ver-off']);
+    } finally {
+      dispose?.();
+      url.mockRestore();
       history.replaceState(null, '', back);
       await installLocalization(document.body).then((f) => f());
     }

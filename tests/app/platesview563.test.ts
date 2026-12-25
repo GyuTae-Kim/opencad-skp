@@ -21,6 +21,7 @@ import { resetEdges } from '../../src/app/edgestore';
 import { EdgeView } from '../../src/app/edgeview';
 import { resetLabels } from '../../src/app/labelview';
 import { nestCsv, NestView, sheetSvg } from '../../src/app/nestview';
+import { KEEP_KEY } from '../../src/app/keepkey';
 import { NEST_KEY } from '../../src/app/neststore';
 import { boreTexts, carveTexts, plateDetails, platesCsv, slotTexts, type PlatesView } from '../../src/app/platesview';
 import type { PlateBore, PlateCarve, PlateRow, PlateSlot } from '../../src/app/protocol';
@@ -216,8 +217,9 @@ afterAll(() => {
 beforeEach(() => {
   FakeWorker.hold = false;
   view()?.stop();
-  // 배치에 쓴 값은 기억된다(566차)
+  // 배치에 쓴 값은 기억된다(566차). 파일마다의 것도(593차), 저장하거나 인쇄한 부품 번호도(594차)
   localStorage.removeItem(NEST_KEY);
+  localStorage.removeItem(KEEP_KEY);
 });
 
 describe('563차 판 부품 탭 — 실제 앱', () => {
@@ -1012,7 +1014,7 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     await found();
     expect([$('.nest-out'), field('trim').value]).toEqual([null, '12']);
     $('.plate-nest')!.click();
-    expect([$('.nest'), $('.plate-nest')!.getAttribute('aria-expanded')]).toEqual([null, 'false']);
+    expect([$('.nest-form'), $('.plate-nest')!.getAttribute('aria-expanded')]).toEqual([null, 'false']);
   });
 
   it('앞뒤 재질이 뒤바뀐 부품은 같은 원판에 놓고, 뒤집어 놓았다고 그림 아래와 CSV에 적는다', async () => {
@@ -1343,7 +1345,7 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     free(1, '0');
     // 593차: 같은 파일을 다시 열면 되살린다. 이름과 크기가 같은 부품이 든 다른 파일은 돌리지 않는다(568차의 까닭)
     const settled = (): Promise<void> => until(() => (a.doc!.plates as unknown as { soon: unknown }).soon === null, '되살리는 중');
-    await until(() => $('.keep-said')?.textContent === '이 브라우저에 기억한 것: 부품마다 90° 돌리기 1개', '기억하는 중');
+    await until(() => $('.keep-said')?.textContent === '이 브라우저에 기억한 것: 부품마다 90° 돌리기 1개 · 뽑은 부품 번호 5개', '기억하는 중');
     await openNest(CABINET, '다시.skp');
     await settled();
     expect([free(1), head()]).toEqual(['0', '부품마다 90° 돌리기 · 1개 고침']);

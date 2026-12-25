@@ -154,7 +154,7 @@ export interface PlateAsk {
   /** 원처럼 그려진 다각형을 원·호로 */
   guess: boolean;
   /** 572차: 목록 대신 이 앞 판의 부품과 견준다(convert/versus.ts) */
-  was?: { name: string; file: Blob };
+  was?: { name: string; file: Blob; /** 594차: 앞 판의 내용의 지문도 구한다 */ print?: true };
 }
 /** 563차: 판이 아닌 까닭: 휜 면, 비스듬한 면(두께가 고르지 않음), 막대·덩어리, 속이 비었거나 꺾인 모양, 닫힌 입체가 아님, 속이 막힌 빈 데의 벽(568차 — 부품이 아니라 바깥 덩이의 일부) */
 export type PlateWhy = 'curved' | 'sloped' | 'block' | 'hollow' | 'open' | 'void';
@@ -351,6 +351,9 @@ export interface PlateRow {
   cavity?: boolean;
   /** 거울로만 맞는 줄(0부터) */
   twin?: number;
+  /** 594차: 이어받은 번호(partnos.ts). 없으면 줄의 차례 + 1이고, 0이면 번호를 붙인 적이 없다(앞 판의 줄). 읽는 것은 partno.ts */
+  no?: number;
+  twinNo?: number;
 }
 /**
  * 579차: 각재의 가공 하나(mm — convert/bars.ts). face: 긴 쪽을 가로로, 앞면이 보이게 놓은 모양(DXF)에서 본 면 — 0 왼쪽 끝 · 1 오른쪽 끝 · 2 위쪽 면 · 3 아래쪽 면 · 4 앞면 · 5 뒷면 · 6 비스듬한 면
@@ -521,6 +524,27 @@ export interface PlateList {
   /** DXF 한 장의 가로·세로와 단위 */
   size: [number, number];
   unit: 'mm' | 'in';
+  /** 594차: 나무의 노드마다 놓인 방향 — 온 모형에서 본 세 축(길이 1)의 1000배, 9칸씩. 늘리거나 줄인 배율은 뺀다 */
+  turns?: Int16Array;
+}
+/** 594차: 부품이 같은지 견주는 데 드는 값(mm — convert/partprint.ts). 이 브라우저에 적어 두는 꼴이기도 하다 */
+export interface PartPrint {
+  /** 길이 · 폭 · 두께, 깊이, 도는 반지름, 구멍과 홈이 가운데에서 떨어진 거리 둘 */
+  still: number[];
+  /** 앞 · 뒤 · 옆의 재질의 지문들(없으면 0) */
+  mats: [string, string, string];
+  /** 관통 구멍의 수, 홈과 막힌 구멍의 수 */
+  cut: [holes: number, cuts: number];
+  /** 견줄 자리: 갈래, 높이, 크기, 보는 쪽마다 가운데에서 잰 자리(x · y를 이어서) */
+  marks: [kind: string, z: number, size: number, up: -1 | 0 | 1, ...at: number[]][];
+  bar?: true;
+  /** 가공만으로 견줘도 되는 네모난 각재의 가공 */
+  works?: PlateBarWork[];
+}
+/** 줄마다의 지문. turn: 정사각 단면의 각재에서 이웃한 면을 앞으로 삼아 읽은 것, ways: 각재를 상자째 돌려 놓을 수 있는 자세마다의 가공. 둘은 적어 두지 않는다 */
+export interface PartPrints {
+  same: number;
+  rows: { one: PartPrint; turn?: PartPrint; ways?: PlateBarWork[][] }[];
 }
 /** 572차: 구멍·홈 하나의 갈래와 크기(mm). sink·groove: 넓은 면의 접시 자리와 V홈 등(573차), slant: 넓은 면에 비스듬히 깎인 면, dark: 크기를 적지 못한 옆면 구멍·홈의 면, notch: 윤곽을 따낸 데(580차 — 비스듬하거나 휘었으면 odd) */
 export interface PlateWork {
@@ -637,6 +661,9 @@ export interface PlateVersus {
   units?: [was: string, now: string];
   notice?: ParseNotice;
   warnings?: Mixed[];
+  /** 594차: 앞 판의 내용의 지문(SHA-256 — 물었을 때만)과 줄마다의 지문 */
+  print?: ArrayBuffer | null;
+  prints?: PartPrints;
 }
 /** 565차: 판 부품 한 줄의 윤곽 하나(파일 단위, 두른 네모의 왼쪽 아래가 0, 0). deep: 옆면 구멍이면 앞면에서 가운데까지, 옆면 홈(566차)이면 앞면에서 홈까지이고 tall은 홈의 폭, round(567차)는 끝이 둥근 홈(end: 569차 한쪽 끝만, floor: 570차 바닥이 둥근 것) */
 export interface PlateLoop extends DxfLoop {
@@ -720,6 +747,8 @@ export interface MeshResult {
   plates?: PlateList | 'none';
   /** 565차: 목록의 줄마다의 윤곽(재단 배치 DXF) */
   shapes?: PlateLoop[][];
+  /** 594차: 목록의 줄마다의 지문(부품 번호를 이어 갈 때) */
+  prints?: PartPrints;
   /** 572차: 앞 판의 부품과 견준 것. 앞 판을 읽지 못했으면 그 알림만 */
   versus?: PlateVersus | { refused: ParseNotice };
 }

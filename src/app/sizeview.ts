@@ -23,6 +23,7 @@ import type { Side } from './furniture';
 import { mixNodes, mixText, uiText } from './i18n';
 import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
+import { noOf } from './partno';
 import { nameOf } from './partscsv';
 import { MARGIN, PAPERS, scaleName } from './printscale';
 import type { PlateList } from './protocol';
@@ -168,7 +169,7 @@ const missedAt = (s: Sheet, n: (mm: number) => string, unit: string): Mixed[] =>
 export function notesOf(p: Plan, s: Sheet, list: Pick<PlateList, 'rows'>, align: boolean, n: (mm: number) => string, unit: string, own?: ReadonlyMap<number, number>): Mixed[] {
   const thick = new Map<string, number[]>();
   list.rows.forEach((r, i) => {
-    if (!r.bar && (!own || own.has(i))) thick.set(n(r.size[2]), [...(thick.get(n(r.size[2])) ?? []), i + 1]);
+    if (!r.bar && (!own || own.has(i))) thick.set(n(r.size[2]), [...(thick.get(n(r.size[2])) ?? []), noOf(list.rows, i)]);
   });
   const deg = fmtNum(Math.abs(p.tilt), 1);
   return [
@@ -209,6 +210,8 @@ export class SizeView {
     /** DXF를 저장했다(방문 통계) */
     private readonly track: () => void,
     private readonly furn: FurnView,
+    /** 594차: 부품 번호를 적은 종이를 인쇄했다 */
+    private readonly out: () => void = () => {},
   ) {
     this.paper = loadPaper(d.units);
   }
@@ -403,7 +406,9 @@ export class SizeView {
   }
   private print(): void {
     const page = this.page(this.plan, this.paper, this.unit_ && [this.unit_]);
-    if (page) printPages(page);
+    if (!page) return;
+    printPages(page);
+    this.out();
   }
   /** 591차: 작업 묶음에 넣을 쪽(고른 쪽과 켜고 끈 것은 이 묶음의 것 그대로). 접어 두었어도 그린다. 보이는 부품이 없으면 null. kind(592차): 그 가구만. 없으면 모두 함께 */
   async pack(paper: string, alive: () => boolean, kind: Kind | null = null): Promise<HTMLElement | null> {

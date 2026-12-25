@@ -2,7 +2,7 @@
  * 572차: 두 판의 부품 견주기 — 앞 판과 지금 판의 「판 부품」 목록에서 무엇을 다시 자르고, 무엇을 다시 뚫고, 무엇이 개수만 다르고, 무엇이 그대로인지 가린다(순수 셈). 앞 판을 고를 때만 받는 조각이다.
  * 부품을 가르고 크기·구멍·홈을 재는 것은 목록의 셈(plates.ts)을 그대로 쓴다. 번호도 저마다의 목록과 같다.
  *
- * - 1단계, 같은 것: 목록에서 한 줄로 묶는 규칙(돌리고 뒤집어 포개 윤곽·구멍·홈·재질이 0.1 mm 안에서 맞음)이 두 판 사이에서도 맞는 줄끼리. 놓인 자리와 이름은 보지 않는다.
+ * - 1단계, 같은 것(alike.ts twinRows — 594차: 부품 번호를 이어 가는 셈과 함께 쓴다): 목록에서 한 줄로 묶는 규칙(돌리고 뒤집어 포개 윤곽·구멍·홈·재질이 0.1 mm 안에서 맞음)이 두 판 사이에서도 맞는 줄끼리. 놓인 자리와 이름은 보지 않는다.
  * - 2단계, 바뀐 것: 그러고도 개수가 남은 줄끼리만. 근거는 셋이다 — 이름이 같음, 놓인 자리가 같음(상자가 절반 넘게 겹침), 모양이 가까움(바뀐 것의 모임이 작음).
  *   서로에게 하나뿐인 가장 나은 짝만 짓는다. 이름과 자리가 서로 다른 것을 가리키거나 비기면 짓지 않고 까닭과 함께 따로 둔다. 정한 짝을 뺀 다음 되풀이하므로 남은 것이 하나로 좁혀지면 그때 짓는다.
  *   한 줄이 여럿으로 갈라진 것(다섯 개 가운데 둘은 길게, 셋은 짧게)은 갈래마다 그 줄이 하나뿐인 짝이고 개수가 모자라지 않을 때만 짓는다.
@@ -14,14 +14,15 @@
  */
 import { isAppName } from '../app/filetext';
 import type { PlateBarWork, PlateBit, PlateWork, PlateWorkDiff, VersusItem, VersusPart } from '../app/protocol';
-import { barWorks, spun } from './bars';
+import { barWays, barWorks, readings, spun } from './bars';
 import { type Bore, partAt } from './bores';
 import { type Cone, cornersAt } from './carves';
 import type { P2 } from './dxf';
 import { classes, type Ended, ended, world } from './ends';
 import { Grid, roundRing, touching } from './mates';
 import { areaOf, dot, gap, type Part, reachOf, type Ring, roundOf } from './outline';
-import { Alike, boreMarks, boreRows, coneMarks, edgesOf, flipped, type Mark, marksOf, middle, mirrored, type Plate, type PlateSheet, samePlate, settle, shapeRow, slotMarks, slotRows, Spots, still, trenchMarks, trenchShape, turnsOf, walk, weigh } from './plates';
+import { Alike, BAR_MM, flipped, type Mark, mirrored, type Reading, samePlate, Spots, turnsOf, twin, twinRows } from './alike';
+import { boreMarks, boreRows, coneMarks, edgesOf, marksOf, middle, type Plate, type PlateSheet, settle, shapeRow, slotMarks, slotRows, trenchMarks, trenchShape, walk, weigh } from './plates';
 import type { V3 } from './remesh';
 import { agreed, laidOver, midOf, type Rim, rimRows } from './rims';
 import { cornerOf, shapeOf, type Slot } from './slots';
@@ -125,22 +126,11 @@ function fitted(p: Plate, k: number, mat: (list: string) => string): Plate {
     ...(p.turn ? { turn: fitted(p.turn, k, mat) } : {}),
   };
 }
-/** 579차: 정사각 단면의 각재는 어느 옆면을 앞으로 삼을지가 가공에 따라 갈리므로 두 읽기로 본다 */
-const readings = (p: Plate): Plate[] => (p.bar && p.turn ? [p, { ...p.turn, bar: true }] : [p]);
-/** 각재의 가공의 규격(면과 자리를 뺀 것)과, 같은 가공으로 볼 허용치 */
+/** 각재의 가공의 규격(면과 자리를 뺀 것) */
 const specOf = ({ kind, d, depth, len, wide, thick, corner, through, round, shape, tip, sink, hole, from, angle }: PlateBarWork): PlateBarWork => ({
   face: 4, kind, at: [0, 0], ...Object.fromEntries(Object.entries({ d, depth, len, wide, thick, corner, through, round, shape, tip, sink, hole, from, angle }).filter(([, v]) => v !== undefined)),
 });
-const BAR_MM = 0.15;
-/** 두 가공이 같은가: 수는 허용치 안에서, 그 밖은 그대로 */
-function twin(a: unknown, b: unknown): boolean {
-  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= BAR_MM;
-  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return a === b;
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => twin((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
-}
 
-/** 앞·뒤·옆의 재질이 차례를 빼고 같은가 */
-const sameMats = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((m) => a.filter((x) => x === m).length === b.filter((x) => x === m).length);
 const outlineOf = (p: Plate): Ring => p.rings.find((r) => r.layer === 'OUTLINE')!;
 const boxOf = (p: Plate): ReturnType<typeof reachOf> => reachOf([outlineOf(p)]);
 /** 놓인 상자의 가운데 */
@@ -329,37 +319,13 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
   const pieceOf = ({ side, row }: Line, i: number): Plate => sheets[side].pieces[row]![i]!;
 
   // ── 1단계: 같은 것
-  const kinds = new Alike(same);
-  for (const { rep } of all.slice(first)) kinds.add(rep, kinds.spots(rep.marks));
-  const alike: { a: number; b: number; d: number }[] = [];
-  for (let a = 0; a < first; a++) {
-    const { rep } = all[a]!;
-    const [spots, v] = [kinds.spots(rep.marks), still(rep)];
-    const off = (i: number): number => still(kinds.reps[i]!.p).reduce((m, x, j) => Math.max(m, Math.abs(x - v[j]!)), 0);
-    const seen = new Set(kinds.near(rep).filter((i) => kinds.fits(i, rep, spots) && !all[first + i]!.rep.bar === !rep.bar));
-    for (const i of seen) alike.push({ a, b: first + i, d: off(i) });
-    // 579차: 정사각 단면의 각재는 이웃한 면을 앞으로 삼아 읽은 것으로도
-    for (const p of readings(rep).slice(1)) {
-      const over = kinds.spots(p.marks);
-      for (const i of kinds.near(p)) {
-        if (seen.has(i) || !all[first + i]!.rep.bar || !kinds.fits(i, p, over)) continue;
-        seen.add(i);
-        alike.push({ a, b: first + i, d: 0 });
-      }
-    }
-    // 여섯 면의 가공이 모두 같은 네모난 각재도 같은 것이다: 원으로 그린 구멍과 같은 크기의 다각형 구멍은 점만 다르다
-    const plain = ({ bar, side, cavity, marks }: Plate): boolean => !!bar && !side && !cavity && !marks.some((m) => m.kind.startsWith('mat'));
-    if (!plain(rep)) continue;
-    const mine = readings(rep).map((p) => barWorks(p, mm));
-    for (const i of kinds.near(rep)) {
-      const other = all[first + i]!.rep;
-      if (seen.has(i) || !plain(other) || !sameMats(rep.mats, other.mats)) continue;
-      const works = barWorks(other, mm);
-      if (works.length !== mine[0]!.length || works.some((w) => w.kind === 'shape')) continue;
-      const { lost, more } = turned(rep, other, mine, works);
-      if (!lost.length && !more.length) alike.push({ a, b: first + i, d: off(i) });
-    }
-  }
+  const read = ({ rep }: Line): Reading => {
+    const plain = !!rep.bar && !rep.side && !rep.cavity && !rep.marks.some((m) => m.kind.startsWith('mat'));
+    return { rep, bar: !!rep.bar, ...(rep.bar && rep.turn ? { turn: rep.turn } : {}), ...(plain ? { works: () => barWorks(rep, mm), ways: () => barWays(rep, mm) } : {}) };
+  };
+  const steps = twinRows(all.slice(0, first).map(read), all.slice(first).map(read), same);
+  let found = steps.next();
+  while (!found.done) found = steps.next();
   const links: Link[] = [];
   const join = (a: number, b: number, by: Link['by']): void => {
     const n = Math.min(all[a]!.left, all[b]!.left);
@@ -368,7 +334,7 @@ export function versus(was: VersusSide, now: VersusSide): { items: VersusItem[];
     all[a]!.left -= n;
     all[b]!.left -= n;
   };
-  for (const { a, b } of alike.sort((x, y) => x.d - y.d)) join(a, b, null);
+  for (const { a, b } of found.value) join(a, first + b, null);
   /** 똑같은 것의 수와, 그 가운데 제자리인 것 */
   let [exact, stay] = [0, 0];
   const reach = STAY_MM / mm;

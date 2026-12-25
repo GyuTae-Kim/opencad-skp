@@ -4,7 +4,9 @@
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { MeshResult, MeshScope } from '../app/protocol';
+import type { SkpTreeInfo } from '../meta';
 import { openingParts } from '../app/tagnodes';
+import { readTree } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
 import { barMiters, barWorks } from './bars';
 import { outlineDxf } from './dxf';
@@ -13,6 +15,7 @@ import { millRows } from './mills';
 import { triCount } from './meshfile';
 import { checkScope, meshNotes, meshRefusal, modelUnitOf } from './meshjob';
 import { reachOf } from './outline';
+import { partPrints } from './partprint';
 import { carveSeats, type Plate, plateShapes, plateSheet, scenePlates } from './plates';
 import type { VersusSide } from './versus';
 
@@ -41,10 +44,35 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
     if (miters) r.list.rows[i]!.miters = miters;
     if (p.bar) r.list.rows[i]!.frame = frameOf(r.pieces[i]![0]!);
   });
+  const turns = turnsOf(scene);
+  if (turns) r.list.turns = turns;
   const { joins, lone } = matesOf(r, mmPerSceneUnit(scene.units));
   if (joins.length) r.list.joins = joins;
   if (lone.length) r.list.lone = lone;
-  return { ...said, shapes: plateShapes(r, mmPerSceneUnit(scene.units)), data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
+  return { ...said, shapes: plateShapes(r, mmPerSceneUnit(scene.units)), prints: partPrints(r, mmPerSceneUnit(scene.units)), data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
+}
+
+/** 594차: 노드마다 온 모형에서의 세 축(PlateList.turns). 배치 행렬을 내지 않은 장면이면 null */
+function turnsOf(scene: Scene3d): Int16Array | null {
+  const m = (scene.meta?.treeInfo as SkpTreeInfo | undefined)?.matrix;
+  const t = readTree(scene);
+  if (!m || !t) return null;
+  const world = new Float64Array(9 * t.count);
+  const out = new Int16Array(9 * t.count);
+  // 부모는 늘 자식보다 앞에 있다
+  for (let i = 0; i < t.count; i++) {
+    const up = t.parent[i]!;
+    for (let c = 0; c < 3; c++) {
+      const v = [0, 1, 2].map((r) => m[16 * i + 4 * c + r]!);
+      if (up >= 0) v.splice(0, 3, ...[0, 1, 2].map((r) => v.reduce((s, x, k) => s + world[9 * up + 3 * k + r]! * x, 0)));
+      const long = Math.hypot(...v) || 1;
+      v.forEach((x, r) => {
+        world[9 * i + 3 * c + r] = x;
+        out[9 * i + 3 * c + r] = Math.round((1000 * x) / long);
+      });
+    }
+  }
+  return out;
 }
 
 /** 579차: 놓인 각재의 여섯 면의 가운데(PlateBarWork.face의 차례로 왼쪽 끝부터 뒷면까지, 장면 좌표 세 수씩) */
@@ -92,6 +120,7 @@ export async function platesVersus(scope: MeshScope, name: string, read: (which:
     ...out,
     versus: {
       rows: was.sheet.list.rows,
+      prints: partPrints(was.sheet, was.mm),
       items,
       ...(moved ? { moved } : {}),
       ...(was.modelUnit && now.modelUnit && was.modelUnit !== now.modelUnit ? { units: [was.modelUnit, now.modelUnit] } : {}),

@@ -19,6 +19,7 @@ import { fmtCount, fmtNum } from './format';
 import { mixNodes, mixText } from './i18n';
 import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
+import { noOf, twinNo } from './partno';
 import { barTexts, CAVITY, lostNote, names, put, rimsShown, rimTexts, sideNote, slopeNote, tieNote, tiltNote, untold } from './platetext';
 import { MARGIN, PAPERS, scaleName } from './printscale';
 import type { PlateList, PlateLoop, PlateRow } from './protocol';
@@ -43,18 +44,20 @@ const typed: Partial<Record<'mm' | 'in', Typed>> = {};
 /** 처음으로(시험) */
 export const resetDrawings = (): void => (['mm', 'in'] as const).forEach((u) => delete typed[u]);
 
-/** 부품 번호의 글 → 줄들(0부터, 차례대로 한 번씩). 비었으면 모두, 읽을 수 없거나 없는 번호면 null */
-export function readRows(s: string, count: number): number[] | null {
+/** 부품 번호의 글 → 줄들(0부터, 차례대로 한 번씩). 비었으면 모두, 읽을 수 없거나 없는 번호면 null. nos(594차): 줄마다의 번호(없으면 차례 + 1). 「3~8」 사이에 없는 번호가 있는 것은 괜찮다 */
+export function readRows(s: string, count: number, nos: readonly number[] = Array.from({ length: count }, (_, i) => i + 1)): number[] | null {
   const all = s.normalize('NFKC').split(/[,;\s]+/).filter(Boolean).join(',').replace(/,?([~\-–]),?/g, '$1');
   if (!all) return Array.from({ length: count }, (_, i) => i);
+  const at = new Map(nos.map((no, row) => [no, row]));
+  const most = nos.reduce((m, v) => Math.max(m, v), 0);
   const out = new Set<number>();
   for (const x of all.split(',')) {
     const m = /^(\d{1,7})(?:[~\-–](\d{1,7}))?$/.exec(x);
     const [from, to] = m ? [Number(m[1]), Number(m[2] ?? m[1])] : [0, 0];
-    if (from < 1 || to < from || to > count) return null;
-    for (let k = from; k <= to; k++) out.add(k - 1);
+    if (from < 1 || to < from || to > most || (from === to && !at.has(from))) return null;
+    for (let k = from; k <= to; k++) if (at.has(k)) out.add(at.get(k)!);
   }
-  return [...out].sort((a, b) => a - b);
+  return out.size ? [...out].sort((a, b) => a - b) : null;
 }
 /** 591차: 각재의 면마다 무엇을 어디에서 잰 것인지. 네 면은 왼쪽 끝을 왼쪽에 두고 굴려 본 것이다 */
 const BAR_FACES: Readonly<Record<FaceDrawing['face'], readonly [seen: string, from: string]>> = {
@@ -172,14 +175,14 @@ export function drawingPage(o: { list: PlateList; shapes: readonly (readonly Pla
     ...(r.mats.length ? [p(mix`재질 ${joinMixed(r.mats.map((x) => [nameText(x)]), ', ')}`)] : []),
     ...rims.map((m, i) => p(shown[i] ? [`${shown[i]} · `, ...m] : m)),
     ...(r.rims?.some((x) => chosen.has(x.mat)) ? [p(['굵은 선은 엣지를 붙이는 변입니다.'])] : []),
-    ...(r.twin === undefined ? [] : [p([`${r.twin + 1}번과 거울 모양`])]),
+    ...(r.twin === undefined ? [] : [p([`${twinNo(r)}번과 거울 모양`])]),
     ...(tieNote(r) ? [p([tieNote(r)!])] : []),
   ];
   return h(
     'table',
     { class: 'draw-part' },
     h('thead', {}, h('tr', {}, h('td', {},
-      h('p', { class: 'draw-name' }, h('b', {}, String(row + 1)), ' ', ...mixNodes(names(r)), ' · ', ...mixNodes([count < r.count ? `부품 ${fmtCount(count)}개(모두 ${fmtCount(r.count)}개 가운데)` : `부품 ${fmtCount(count)}개`])),
+      h('p', { class: 'draw-name' }, h('b', {}, String(noOf(list.rows, row))), ' ', ...mixNodes(names(r)), ' · ', ...mixNodes([count < r.count ? `부품 ${fmtCount(count)}개(모두 ${fmtCount(r.count)}개 가운데)` : `부품 ${fmtCount(count)}개`])),
       p(cut ? joinMixed([[`마감 ${area(r.size)}`], ...(sized ? [[`재단 ${area([...sized.size, r.size[2]])}`]] : [])]) : [area(r.size)], 'draw-size'),
     ))),
     h(
@@ -204,6 +207,8 @@ export class DrawView {
     private readonly d: SkpDoc,
     private readonly edges: EdgeView,
     private readonly recut: Pick<RecutView, 'picks' | 'notice'>,
+    /** 594차: 부품 번호를 적은 종이를 인쇄했다 */
+    private readonly out: () => void = () => {},
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -218,12 +223,13 @@ export class DrawView {
   }
   /** 막 폈다: 줄을 골라 둔 채면 그 부품만(칸에 보이므로 지우면 모두다) */
   open(row: number): void {
-    this.typed().rows = row >= 0 && row < (this.list?.rows.length ?? 0) ? String(row + 1) : '';
+    this.typed().rows = row >= 0 && row < (this.list?.rows.length ?? 0) ? String(noOf(this.list!.rows, row)) : '';
   }
   /** 그릴 부품과 개수, 가공이 없어 뺀 부품의 수. 번호를 읽을 수 없으면 null */
   private parts(): { rows: Chosen[]; plain: number } | null {
     const v = this.typed();
-    const asked = readRows(v.rows, this.list!.rows.length);
+    const { rows } = this.list!;
+    const asked = readRows(v.rows, rows.length, rows.map((_, row) => noOf(rows, row)));
     return asked && this.chosen(v.worked, asked);
   }
   /** 앞 판과 견줘 고른 부품만 쓰는 중이면 그것만. 591차: 작업 묶음도 쓴다 */
@@ -307,7 +313,10 @@ export class DrawView {
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const got = this.parts();
-      if (got?.rows.length) return printPages(this.sheet(got.rows));
+      if (got?.rows.length) {
+        printPages(this.sheet(got.rows));
+        this.out();
+      }
       if (got) return;
       error.hidden = false;
       input.setAttribute('aria-invalid', 'true');
