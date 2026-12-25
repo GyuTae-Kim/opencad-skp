@@ -16,7 +16,7 @@ const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 
 describe('jsdom 시험 파일 끝 시계 비우기(284차 — 공용 규칙 19번)', () => {
   it('설정이 모든 시험 파일 앞에서 읽고, 파일 끝 고리로 비운다', () => {
-    expect(read('vite.config.ts')).toMatch(/^\s*setupFiles: \['\.\/tests\/compile-cache\.ts', '\.\/tests\/file-end-timers\.ts', '\.\/tests\/fast-frames\.ts', '\.\/tests\/idle-wait\.ts', '\.\/tests\/fast-dom\.ts'\],$/m);
+    expect(read('vite.config.ts')).toMatch(/^\s*setupFiles: \['\.\/tests\/compile-cache\.ts', '\.\/tests\/soon-timers\.ts', '\.\/tests\/file-end-timers\.ts', '\.\/tests\/fast-frames\.ts', '\.\/tests\/idle-wait\.ts', '\.\/tests\/fast-dom\.ts'\],$/m);
     const src = read('tests/file-end-timers.ts');
     expect(src).toMatch(/^ {2}afterAll\(\(\) => \{$/m);
     expect(src.match(/^ {2}g\.(?:setTimeout|setInterval|clearTimeout|clearInterval) = /gm)?.length).toBe(4);
