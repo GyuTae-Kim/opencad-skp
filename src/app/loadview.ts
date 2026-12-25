@@ -3,6 +3,8 @@
  *
  * - 싸는 법과 한계, 따로 쌀 것은 사람이 고르고 이 파일의 것으로 기억한다. 재질의 밀도는 이 브라우저에 기억한다(loadstore.ts). 앱이 정한 한계나 밀도는 없다
  * - 이름표나 목록을 인쇄하거나 하나라도 실으면 지금의 묶음을 적어 둔다. 실은 묶음은 설계를 고쳐도 그대로이고, 이름표를 뽑은 뒤 달라진 묶음은 번호로 말한다
+ * - 607차: 현장이나 고객의 이름은 이 파일의 것으로 기억한다. 비우면 견적서의 받는 사람의 첫 줄을, 그것도 없으면 파일 이름을 적는다. 견적서의 칸은 주소와 연락처까지 여러 줄을 적는 자리라 한 칸으로 합치지 않는다
+ * - 607차: 부품을 다른 묶음으로 손으로 옮긴다. 옮긴 것도 묶음과 함께 적어 두고, 싸는 법을 고르면 모두 제자리로 돌린다
  * - 작업장 화면(shopview.ts)의 「묶음」이 같은 답을 쓴다: 실었다고 표시하면 여기와 출고 목록에도 나온다
  * - 일의 양: 처음에 부품에 든 삼각형의 수, 그 뒤로는 부품의 수
  */
@@ -17,19 +19,19 @@ import type { FurnView, Unit } from './furnview';
 import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
 import { type LoadLine, loadLabels, loadPage } from './loadpaper';
-import { freshRules, type How, HOWS, type Load, type LoadRec, type LoadRules, planLoads, recordOf, seatLoads, signOf, soloGood, soloPart, weighed, wholeUnit } from './loads';
+import { freshRules, type How, HOWS, type Load, type LoadRec, type LoadRules, moveParts, planLoads, recordOf, seatLoads, signOf, SITE, soloGood, soloPart, weighed, wholeUnit } from './loads';
 import { editHeavy, loadHeavy } from './loadstore';
 import { type Gathered, gatherLoads, type LoadKind, matMark, unitsOf, volumesOf } from './loadworld';
 import { loadLabels as loadLabelPaper, readLabels } from './labelstore';
 import { priceTyped, readPrice } from './money';
 import { moreBtn } from './more';
-import { nestLength } from './neststore';
+import { lotMark, nestLength } from './neststore';
 import { kindName, unitNo } from './owners';
 import { folder } from './packlay';
 import { groupSection, hint } from './panel';
 import { loadPaper } from './paperstore';
 import { noOf, timesText } from './partno';
-import { num } from './partscsv';
+import { nameOf, num, save, table, text } from './partscsv';
 import { names } from './platetext';
 import { MARGIN, PAPERS } from './printscale';
 import type { PlateList, PlateLoop } from './protocol';
@@ -39,6 +41,7 @@ export interface LoadHost {
   goods(): Promise<GoodsView | null>;
   /** 묶음이 달라졌다(작업장 화면을 다시 그린다) */
   changed(): void;
+  track?(format: 'csv'): void;
 }
 const SKIP = { 'data-i18n-skip': '' };
 const LINES = 60;
@@ -66,7 +69,9 @@ export class LoadView {
   /** 읽지 못한 칸의 글과, 한 번에 보인 줄 */
   private readonly bad = new Map<string, { text: string; why: string }>();
   private readonly shown = { loads: LINES, solo: LINES, units: LINES };
-  private readonly unfolded: { heavy?: boolean; units?: boolean; solo?: boolean } = {};
+  private readonly unfolded: { heavy?: boolean; units?: boolean; solo?: boolean; move?: boolean } = {};
+  /** 607차: 옮기려고 고른 것: 어느 묶음의 어느 번호 몇 개를 어디로(0: 새 묶음, −1: 제자리) */
+  private hand = { from: 0, no: 0, n: '1', to: 0 };
   private said: Mixed = [];
   /** 다시 그리는 자리와, 그 위에 늘 있는 합 · 싣지 않은 것 · 방금 한 일(달라진 글만 바꿔 화면 읽기가 읽는다) */
   private body: HTMLElement | null = null;
@@ -82,7 +87,7 @@ export class LoadView {
 
   set(list: PlateList | null, shapes: readonly (readonly PlateLoop[])[] = []): void {
     this.turn++;
-    [this.list, this.shapes, this.world, this.job, this.volumes, this.rules_, this.memo, this.failed, this.said] = [list, shapes, null, null, null, null, null, false, []];
+    [this.list, this.shapes, this.world, this.job, this.volumes, this.rules_, this.memo, this.failed, this.said, this.hand] = [list, shapes, null, null, null, null, null, false, [], { from: 0, no: 0, n: '1', to: 0 }];
     this.sizes.clear();
     this.bad.clear();
   }
@@ -170,7 +175,8 @@ export class LoadView {
       if (!alive() || !list) return false;
       this.kinds = counted ? goods!.loads() : [];
       this.volumes ??= volumesOf(d, list, this.shapes);
-      const world = await pace(gatherLoads(d, furn, list, this.volumes, this.kinds, this.rules, this.heavy, this.per, this.sizes), alive);
+      const moved = new Set(seatLoads(furn.marked()?.load, furn.pieces()).flatMap((x) => x.moved ?? []));
+      const world = await pace(gatherLoads(d, furn, list, this.volumes, this.kinds, this.rules, this.heavy, this.per, this.sizes, moved), alive);
       if (!world || !alive()) return false;
       this.world = world;
       this.host.changed();
@@ -201,15 +207,44 @@ export class LoadView {
   get of(): number {
     return this.loads.reduce((n, x) => Math.max(n, x.no), 0);
   }
+  private recorded(loads: readonly Load[], site = this.furn.marked()?.load?.site): LoadRec {
+    return recordOf(loads, this.rules, this.furn.pieces(), site);
+  }
   /** 그 묶음을 실었거나 내렸다고 고친 기록 */
   toggled(no: number): LoadRec {
-    return recordOf(this.loads.map((x): Load => { if (x.no !== no) return x; const { on, ...rest } = x; return on ? rest : { ...rest, on: true }; }), this.rules, this.furn.pieces());
+    return this.recorded(this.loads.map((x): Load => { if (x.no !== no) return x; const { on, ...rest } = x; return on ? rest : { ...rest, on: true }; }));
+  }
+  /** 607차: 사람이 넣은 현장이나, 견적서의 받는 사람의 첫 줄. 없으면 빈 글 */
+  private get named(): string {
+    return this.rules.site || this.buyer;
+  }
+  private get buyer(): string {
+    return this.furn.kept?.quote?.to.split('\n').map((s) => s.trim()).find(Boolean) ?? '';
+  }
+  private get mark(): string {
+    return this.named && lotMark(this.named);
+  }
+  private get site(): string {
+    return this.named || this.d.name;
   }
   /** 인쇄했다: 지금 묶음들을 적어 둔다. 이름표면 그 번호와 내용으로 붙인 것이다 */
   private record(labels: boolean): void {
     const loads = this.loads.map((x): Load => (labels ? { ...x, out: true } : x));
-    this.furn.tick({ ...(this.furn.marked() ?? { list: [] }), load: recordOf(loads, this.rules, this.furn.pieces()) });
+    this.keep(labels ? this.recorded(loads, this.mark) : this.recorded(loads));
+  }
+  private keep(load: LoadRec): void {
+    this.furn.tick({ ...(this.furn.marked() ?? { list: [] }), load });
     this.host.changed();
+  }
+  /** 607차: 부품들을 옮긴다(to: moveParts와 같다) */
+  private shift(keys: readonly string[], to: number): void {
+    if (!keys.length) return;
+    this.keep(this.recorded(moveParts(this.loads, keys, to)));
+    this.furn.pin();
+  }
+  /** 사람이 옮긴 부품들. no: 그 번호의 것만 */
+  private movedKeys(no?: number): string[] {
+    return this.loads.flatMap((x) => (x.on ? [] : (x.moved ?? []).filter((key) => no === undefined || noOf(this.list!.rows, Number(key.split(' ')[0])) === no)));
   }
 
   // ───────────────────────── 글 ─────────────────────────
@@ -236,17 +271,20 @@ export class LoadView {
     return home;
   }
   /** 부품의 번호와 개수: 「1 × 2, 3」 */
-  private nos(x: Load): string {
+  private nos(parts: readonly string[]): string {
+    return [...this.tally(parts)].map((x) => timesText(...x)).join(', ');
+  }
+  private tally(parts: readonly string[]): Map<number, number> {
     const by = new Map<number, number>();
-    for (const key of x.parts) { const no = noOf(this.list!.rows, Number(key.split(' ')[0])); by.set(no, (by.get(no) ?? 0) + 1); }
-    return [...by].map((x) => timesText(...x)).join(', ');
+    for (const key of parts) { const no = noOf(this.list!.rows, Number(key.split(' ')[0])); by.set(no, (by.get(no) ?? 0) + 1); }
+    return by;
   }
   private about(x: Load, full: boolean): Mixed {
     const n = x.goods.reduce((s, [, k]) => s + k, 0);
     const goods: Mixed[] = full && n ? x.goods.map(([key, k]) => [...this.kind(key), ` × ${fmtCount(k)}`]) : n ? [[`철물 ${fmtCount(n)}개`]] : [];
     const what: Mixed = x.kind === 'whole' ? ['조립한 채'] : x.kind === 'flat' ? ['부품으로'] : [];
-    const parts: Mixed = x.parts.length ? (full ? mix`부품 ${fmtCount(x.parts.length)}개: ${F(this.nos(x))}` : [`부품 ${fmtCount(x.parts.length)}개`]) : [];
-    return joinMixed([what, ...(x.kind === 'solo' ? [['따로']] : [parts, ...goods])].filter((m) => m.length) as Mixed[]);
+    const parts: Mixed = x.parts.length ? (full ? mix`부품 ${fmtCount(x.parts.length)}개: ${F(this.nos(x.parts))}` : [`부품 ${fmtCount(x.parts.length)}개`]) : [];
+    return joinMixed([what, ...(x.kind === 'solo' ? [['따로'], ...(x.moved ? [parts] : [])] : [parts, ...goods])].filter((m) => m.length) as Mixed[]);
   }
   /** 무게. 모르면 손으로 적을 자리 */
   weightOf(x: Load): Mixed {
@@ -260,11 +298,12 @@ export class LoadView {
       ...(x.over.kg ? [[`무게가 한계(${this.weight(rules.kg)})를 넘습니다.`]] : []),
       ...(x.over.size ? [['크기가 한계를 넘습니다.']] : []),
       ...(x.gone?.length ? [mix`실은 뒤 설계에서 달라졌거나 없어진 부품: ${F(x.gone.map((g) => timesText(...g)).join(', '))}`] : []),
+      ...(x.moved?.length ? [mix`다른 묶음에서 옮긴 부품: ${F(this.nos(x.moved))}`, ...(x.kind === 'whole' ? [['옮긴 부품이 놓일 자리는 크기에 넣지 않았습니다.']] : [])] : []),
       ...(x.hid?.length ? [[`숨겨서 지금 목록에 없는 부품 ${fmtCount(x.hid.length)}개`]] : []),
     ];
   }
   line(x: Load): LoadLine {
-    return { no: x.no, name: this.name(x), about: this.about(x, true), few: joinMixed([this.about(x, false), ['출고 목록을 보세요']]), size: this.size(x.size), weight: this.weightOf(x), notes: this.notes(x), on: !!x.on };
+    return { no: x.no, site: this.site, name: this.name(x), about: this.about(x, true), few: joinMixed([this.about(x, false), ['출고 목록을 보세요']]), size: this.size(x.size), weight: this.weightOf(x), notes: this.notes(x), on: !!x.on };
   }
   /** 모두 몇 묶음, 무게, 부피. left: 싣지 않은 것만 */
   sum(l: readonly Load[]): Mixed {
@@ -280,7 +319,9 @@ export class LoadView {
     const nos = (l: readonly Load[]): Mixed => [F(l.map((x) => x.no).join(', '))];
     const over = loads.filter((x) => x.over.kg || x.over.size);
     const blank = this.dense_().filter((x) => !x.value);
-    const stale = rec?.loads.some((x) => x.out) ? loads.filter((x) => !x.out) : [];
+    // 607차: 이름표에 적은 현장이 달라졌으면 싣지 않은 것 모두. 파일의 이름만 달라진 것은 세지 않는다
+    const renamed = (rec?.site ?? '') !== this.mark;
+    const stale = rec?.loads.some((x) => x.out) ? loads.filter((x) => !x.out || (renamed && !x.on)) : [];
     const gone = loads.filter((x) => x.gone?.length);
     const riding = new Set(loads.flatMap((x) => (x.kind === 'whole' ? [x.unit] : [])));
     const odd = [...(world?.odd ?? [])].reduce((n, [unit, k]) => n + (riding.has(unit) ? 0 : k), 0);
@@ -328,10 +369,10 @@ export class LoadView {
       const paper = loadPaper(this.d.units);
       const [w, tall] = PAPERS[paper]!;
       this.record(false);
-      const top = (): HTMLElement => h('p', { class: 'pack-top' }, h('span', {}, uiText('출고 목록')), h('b', {}, h('span', { class: 'pack-no' }, '00 / 00')));
+      const top = (): HTMLElement => h('p', { class: 'pack-top' }, h('span', {}, ...mixNodes(joinMixed([[F(uiText('출고 목록'))], [F(this.site)]]))), h('b', {}, h('span', { class: 'pack-no' }, '00 / 00')));
       const fold = folder(paper);
       try {
-        const doc = loadPage({ title: [F(this.d.name)], sums: [this.sum(loads), ...(loads.some((x) => x.on) ? [mix`이미 실은 것: ${F(mixText(this.sum(loads.filter((x) => x.on))))}`] : [])], notes: [...this.lacks(true), ['크기와 부피에는 포장재를 넣지 않았습니다.']], lines });
+        const doc = loadPage({ title: [this.site, ...(this.site === this.d.name ? [] : [this.d.name])].map((s) => [F(s)]), sums: [this.sum(loads), ...(loads.some((x) => x.on) ? [mix`이미 실은 것: ${F(mixText(this.sum(loads.filter((x) => x.on))))}`] : [])], notes: [...this.lacks(true), ['크기와 부피에는 포장재를 넣지 않았습니다.']], lines });
         const pages = fold.cut(doc, top()).map((x) => h('section', { class: 'pack-page' }, top(), x));
         pages.forEach((x, i) => (x.querySelector('.pack-no')!.textContent = `${i + 1} / ${pages.length}`));
         printPages(h('div', { class: 'print-sheet print-pack print-loads', 'aria-hidden': 'true', ...SKIP, translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:${MARGIN}mm}`), ...pages));
@@ -341,6 +382,39 @@ export class LoadView {
       }
     }
     furn.pin();
+    this.draw();
+  }
+
+  /** 607차: 묶음마다 한 줄: 무게와 부피를 더할 수 있게 부품마다 나누지 않는다 */
+  csv(lang: string): string {
+    const comma = usesDecimalComma(lang);
+    const { loads, d } = this;
+    const { per, name: unit } = plainUnit(d.units);
+    const digits = Math.ceil(1 + Math.log10(per));
+    const said = (l: readonly Mixed[]): string => text(l.map((m) => mixText(m)).join(' · '));
+    return table(
+      ['번호', '묶음의 수', '현장', '묶음', '묶음에 든 것', '폭', '깊이', '높이', '단위', '무게', '무게의 단위', '부피', '부피의 단위', '실었음', '비고'],
+      loads.map((x) => {
+        const room = x.size ? (x.size[0]! * x.size[1]! * x.size[2]!) / 1e9 : null;
+        return [
+          String(x.no), String(this.of), text(this.site), text(mixText(this.name(x))), said([this.about(x, true)]),
+          ...(x.size ? x.size.map((v) => num(v / per, digits, comma)) : ['', '', '']), x.size ? text(unit) : '',
+          x.kg === null ? '' : num(weighed(x.kg, this.per), 1, comma), x.kg === null ? '' : text(this.mass),
+          room === null ? '' : num(this.inch ? room / FT3 : room, 3, comma), room === null ? '' : text(this.inch ? 'ft³' : 'm³'),
+          x.on ? text(uiText('실었음')) : '', said([...(x.kg !== null && x.goods.length ? [['무게에 철물은 넣지 않음'] as Mixed] : []), ...this.notes(x)]),
+        ];
+      }),
+      comma,
+    );
+  }
+  private saveCsv(): void {
+    if (!this.loads.length) return;
+    // 종이와 같다: 번호가 밖으로 나간다
+    this.record(false);
+    save(this.csv(document.documentElement.lang), nameOf(this.d.name, '-loads.csv'));
+    this.host.track?.('csv');
+    this.said = ['출고 목록 CSV를 저장했습니다.'];
+    this.furn.pin();
     this.draw();
   }
 
@@ -372,7 +446,7 @@ export class LoadView {
     change(next);
     this.rules_ = next;
     this.said = [];
-    const plain = next.how === 'whole' && !next.other.length && !next.solo.length && !next.kg && next.size.every((v) => !v);
+    const plain = next.how === 'whole' && !next.other.length && !next.solo.length && !next.kg && !next.site && next.size.every((v) => !v);
     void this.furn.remember(() => ({ load: plain ? undefined : next })).then(() => {
       // 부품 번호나 가구 번호로 고른 것은 고친 파일에서도 그 번호여야 한다
       if (pins) { this.furn.pin(); this.furn.pinParts(); }
@@ -394,6 +468,65 @@ export class LoadView {
       this.draw();
     });
     return h('label', { class: 'nest-field' }, h('span', SKIP, ...mixNodes(label)), x);
+  }
+  /** 607차: 현장이나 고객의 이름. 비우면 적을 것을 옅게 보인다 */
+  private siteField(): HTMLElement {
+    const x = h('input', { type: 'text', class: 'nest-input', 'data-load': 'site', 'data-i18n-keep': 'placeholder', placeholder: this.buyer || this.d.name, autocomplete: 'off', spellcheck: 'false', maxlength: String(SITE) });
+    x.value = this.rules.site;
+    x.addEventListener('change', () => {
+      this.save((r) => { r.site = x.value.trim(); });
+      this.draw();
+    });
+    return h('label', { class: 'nest-field load-how' }, h('span', {}, '현장이나 고객의 이름'), x);
+  }
+  /** 607차: 부품을 다른 묶음으로 옮기는 칸들. 실은 묶음은 나오지 않는다 */
+  private mover(): HTMLElement[] {
+    const { hand, loads } = this;
+    const rows = this.list!.rows;
+    const from = loads.filter((x) => !x.on && x.parts.length);
+    if (!from.length) return [];
+    const src = from.find((x) => x.no === hand.from) ?? from[0]!;
+    const nos = this.tally(src.parts);
+    const no = nos.has(hand.no) ? hand.no : [...nos.keys()][0]!;
+    const keys = src.parts.filter((key) => noOf(rows, Number(key.split(' ')[0])) === no);
+    const back = keys.filter((key) => src.moved?.includes(key));
+    const to = [...from.filter((x) => x !== src).map((x) => x.no), 0, ...(back.length ? [-1] : [])];
+    const goal = to.includes(hand.to) ? hand.to : to[0]!;
+    this.hand = { from: src.no, no, n: hand.n, to: goal };
+    const n = Math.min(Number(hand.n) || 1, keys.length);
+    const pick = (id: string, label: string, options: (readonly [number, Mixed])[], value: number, set: (v: number) => void): HTMLElement => {
+      const el = h('select', { class: 'nest-input', 'data-load': id, ...SKIP }, ...options.map(([v, name]) => h('option', { value: v }, mixText(name))));
+      el.value = String(value);
+      el.addEventListener('change', () => { set(Number(el.value)); this.draw(); });
+      return h('label', { class: 'nest-field' }, h('span', {}, label), el);
+    };
+    const named = (x: Load): Mixed => mix`${F(fmtCount(x.no))} · ${F(mixText(this.name(x)))}`;
+    const moved = this.movedKeys();
+    return [this.fold('move', moved.length ? `부품을 다른 묶음으로 옮기기(옮긴 부품 ${fmtCount(moved.length)}개)` : '부품을 다른 묶음으로 옮기기', false,
+      hint('옮긴 부품은 설계를 고쳐도 그 묶음에 듭니다. 한계를 넘으면 묶음에 적습니다. 실은 묶음은 「작업장」에서 「실었음」을 푼 뒤에 고칠 수 있습니다.'),
+      h('div', { class: 'nest-fields' },
+        pick('from', '옮길 묶음', from.map((x) => [x.no, named(x)]), src.no, (v) => { this.hand = { ...this.hand, from: v, no: 0 }; }),
+        pick('part', '부품', [...nos].map(([k, count]) => [k, joinMixed([[`${k}번`], names(rows[rows.findIndex((_, row) => noOf(rows, row) === k)]!), ...(count > 1 ? [[F(`× ${fmtCount(count)}`)]] : [])])]), no, (v) => { this.hand = { ...this.hand, no: v }; }),
+        pick('count', '개수', keys.map((_, k) => [k + 1, [F(fmtCount(k + 1))]]), n, (v) => { this.hand = { ...this.hand, n: String(v) }; }),
+        pick('to', '놓을 묶음', to.map((v) => [v, v > 0 ? named(loads.find((x) => x.no === v)!) : v ? ['앱이 정한 자리'] : ['새 묶음']]), goal, (v) => { this.hand = { ...this.hand, to: v }; }),
+      ),
+      h('div', { class: 'file-acts' }, this.button('move', '옮기기', () => {
+        // 옮겨 온 것을 먼저
+        const some = [...back, ...keys.filter((key) => !back.includes(key))].slice(0, goal < 0 ? Math.min(n, back.length) : n);
+        // 조립한 제 가구로 돌아가는 것은 옮긴 것이 아니다
+        const body = loads.find((x) => x.no === goal && x.kind === 'whole')?.unit;
+        const own = body === undefined ? [] : some.filter((key) => this.world!.parts.find((p) => p.key === key)!.unit === body && !this.rules.solo.includes(soloPart(noOf(rows, Number(key.split(' ')[0])))));
+        this.shift(some.filter((key) => !own.includes(key)), goal);
+        this.shift(own, -1);
+        const at = this.loads.find((x) => x.parts.includes(some[0]!));
+        this.moved([mix`${F(fmtCount(at?.no ?? 0))}번 묶음으로 옮김: ${F(this.nos(some))}`, ...(at?.over.kg ? [[`무게가 한계(${this.weight(this.rules.kg)})를 넘습니다.`]] : []), ...(at?.over.size ? [['크기가 한계를 넘습니다.']] : [])]);
+      }), this.button('unmove', '옮긴 것 모두 되돌리기', () => { this.shift(moved, -1); this.moved([['옮긴 부품을 모두 앱이 정한 자리로 돌렸습니다.']]); }, !moved.length)),
+    )];
+  }
+  /** 옮긴 뒤: 조립한 가구의 크기가 달라질 수 있어 다시 모은다 */
+  private moved(said: Mixed[]): void {
+    this.said = joinMixed(said);
+    this.again();
   }
   private button(id: string, name: string, run: () => void, off = false): HTMLButtonElement {
     const b = h('button', { class: 'mini-btn', type: 'button', 'data-load': id, disabled: off }, name);
@@ -449,7 +582,14 @@ export class LoadView {
     const units = unitsOf(furn);
     const how = h('select', { class: 'nest-input', 'data-load': 'how' }, ...(Object.keys(HOWS) as How[]).map((v) => h('option', { value: v }, HOWS[v])));
     how.value = rules.how;
-    how.addEventListener('change', () => { this.save((r) => { r.how = how.value as How; r.other = []; }); this.draw(); });
+    how.addEventListener('change', () => {
+      // 607차: 싸는 법이 달라지면 옮겨 둔 묶음이 없다
+      const moved = this.movedKeys();
+      if (moved.length) this.shift(moved, -1);
+      this.save((r) => { r.how = how.value as How; r.other = []; });
+      if (moved.length) this.moved([['싸는 법을 바꿔 옮긴 부품을 모두 앱이 정한 자리로 돌렸습니다.']]);
+      else this.draw();
+    });
     const heavy = this.dense_();
     const typed = heavy.filter((x) => x.value).length;
     const shift = (l: string[], key: string, on: boolean): string[] => [...l.filter((x) => x !== key), ...(on ? [key] : [])];
@@ -461,10 +601,11 @@ export class LoadView {
     const wrong = [...this.bad.values()][0]?.why;
     body.replaceChildren(
       ...(lacks.length ? [h('ul', { class: 'nest-left load-lacks', ...SKIP }, ...lacks.map((m) => h('li', {}, ...mixNodes(m))))] : []),
-      h('div', { class: 'file-acts' }, this.button('labels', '묶음 이름표 인쇄', () => this.print('labels'), !loads.length), this.button('page', '출고 목록 인쇄', () => this.print('page'), !loads.length)),
+      h('div', { class: 'file-acts' }, this.button('labels', '묶음 이름표 인쇄', () => this.print('labels'), !loads.length), this.button('page', '출고 목록 인쇄', () => this.print('page'), !loads.length), this.button('csv', '출고 목록 CSV', () => this.saveCsv(), !loads.length)),
       h(
         'div',
         { class: 'nest-fields' },
+        this.siteField(),
         h('label', { class: 'nest-field load-how' }, h('span', {}, '싸는 법'), how),
         this.field('kg', [`한 묶음의 무게(${this.mass}까지)`], rules.kg ? num(rules.kg / this.per, 2, comma) : '', WRONG.kg, (s) => {
           const v = s ? Number(readPrice(s, comma) ?? NaN) : 0;
@@ -480,6 +621,7 @@ export class LoadView {
         })),
       ),
       h('p', { class: 'nest-error', id: 'load-error', role: 'alert', hidden: !wrong }, wrong ?? ''),
+      hint('현장이나 고객의 이름은 이름표와 출고 목록에 적습니다. 비우면 견적서의 받는 사람을, 그것도 없으면 파일 이름을 적습니다. 작업장의 표시를 파일로 저장하면 함께 담깁니다.'),
       hint('한계를 비워 두면 무게나 크기로 가르지 않습니다. 부품으로 싼 묶음은 판을 눕혀 쌓은 크기이고, 놓는 쪽을 바꿀 수 있으므로 긴 쪽부터 견줍니다. 포장재는 넣지 않습니다.'),
       this.fold('heavy', `재질의 밀도(${fmtCount(heavy.length)}종 가운데 ${fmtCount(typed)}종을 넣음)`, typed < heavy.length,
         hint('무게는 부피에 밀도를 곱한 것입니다. 앱이 정한 밀도는 없으니, 재료의 자료에 적힌 값을 넣으세요. 넣지 않은 재질이 든 묶음은 무게를 비웁니다.'),
@@ -493,7 +635,14 @@ export class LoadView {
           return true;
         })))),
       ...(furn.units.length ? [this.fold('units', first, others > 0, ...this.rows('units', 'cost-list', units.length, (k) => { const u = units[k]!; return this.check(`unit-${u.no}`, kindName([u]), wholeUnit(rules, u.no) !== (rules.how === 'whole'), (on) => { this.save((r) => { r.other = [...r.other.filter((no) => no !== u.no), ...(on ? [u.no] : [])]; }, true); this.draw(); }); }))] : []),
-      this.fold('solo', apart ? `따로 쌀 것 ${fmtCount(apart)}종` : '따로 쌀 것', apart > 0, hint('상판이나 유리처럼 따로 가는 부품과 철물을 고르면 하나가 한 묶음입니다. 가구에 든 것이면 그 가구는 그것을 뺀 크기와 무게입니다.'), ...this.rows('solo', 'cost-list', solo.length, (k) => { const x = solo[k]!; return this.check(`solo-${x.key}`, x.name, rules.solo.includes(x.key), (on) => { this.save((r) => { r.solo = shift(r.solo, x.key, on); }, true); this.again(); }); })),
+      this.fold('solo', apart ? `따로 쌀 것 ${fmtCount(apart)}종` : '따로 쌀 것', apart > 0, hint('상판이나 유리처럼 따로 가는 부품과 철물을 고르면 하나가 한 묶음입니다. 가구에 든 것이면 그 가구는 그것을 뺀 크기와 무게입니다.'), ...this.rows('solo', 'cost-list', solo.length, (k) => { const x = solo[k]!; return this.check(`solo-${x.key}`, x.name, rules.solo.includes(x.key), (on) => {
+        // 607차: 손으로 옮긴 것보다 나중에 고른 것이다
+        const back = on && x.key.startsWith('p') ? this.movedKeys(Number(x.key.slice(1))) : [];
+        if (back.length) this.shift(back, -1);
+        this.save((r) => { r.solo = shift(r.solo, x.key, on); }, true);
+        this.again();
+      }); })),
+      ...this.mover(),
       h('h4', { class: 'nest-head' }, '묶음'),
       ...(loads.length ? this.rows('loads', 'load-lines', loads.length, (k) => this.one(loads[k]!)) : [hint('쌀 것이 없습니다.')]),
       hint('묶음 이름표는 「이름표 인쇄」에 넣은 용지로 인쇄합니다. 이름표나 목록을 인쇄하거나 묶음을 실으면 지금의 묶음과 번호를 이 브라우저에 기억합니다. 실은 묶음은 설계를 고쳐도 그대로입니다.'),

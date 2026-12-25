@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { assemble, type Group, hardAt, type Item, leavesOf, lookAt, reachable, tiesOf } from '../src/convert/assemble';
+import { frontsOf, sightFor } from '../src/convert/clash';
+import { actsOf, hangsOf } from '../src/convert/slides';
 import { part as at, unmake } from '../src/convert/unmake';
 import { type B, type Block as Part, cut, mesh, part, run } from './boxes';
 
@@ -18,7 +20,10 @@ function plan(parts: readonly Part[], iron: readonly Part[] = [], front?: [numbe
   const ties = run(tiesOf(all.map((p) => ({ tris: mesh(p), path: p.path ?? [] })), parts.length));
   if (front) ties.front = front;
   const kinds = [...new Set(parts.map((p) => p.name))];
-  const top = run(assemble(ties, parts.map((p) => p.path ?? []), (i) => kinds.indexOf(parts[i]!.name)));
+  // 607차: 화면(stepview.ts hangs)처럼 미닫이와 접는 문을 가려 준다
+  const ask = { own: parts.map((_, i) => i), hard: iron.map((_, i) => parts.length + i), paths: new Map(parts.map((p, i) => [i, p.path ?? []])), right: [1, 0, 0] as [number, number, number], front: [0, -1, 0] as [number, number, number] };
+  const hangs = front ? hangsOf(actsOf(run(frontsOf(sightFor(all.map((p, i) => ({ tris: mesh(p), board: i < parts.length, hard: i >= parts.length })), ask), ask)), () => '')) : [];
+  const top = run(assemble(ties, parts.map((p) => p.path ?? []), (i) => kinds.indexOf(parts[i]!.name), hangs));
   const say = (x: Item): string => (typeof x === 'number' ? parts[x]!.name : `[${text(x)}]`);
   const text = (g: Group): string => g.steps.map((l) => l.map(say).join('+')).join(' → ');
   const wrong: string[] = [];
@@ -48,6 +53,19 @@ const carcass = (...holes: B[]): Part[] => [
 const drawer = (path: number[]): Part[] => ([['서랍옆', [31, 20, 60, 43, 360, 200]], ['서랍옆', [557, 20, 60, 569, 360, 200]], ['서랍앞', [43, 20, 60, 557, 32, 200]], ['서랍뒤', [43, 348, 60, 557, 360, 200]], ['서랍밑', [43, 32, 68, 557, 348, 74]]] as [string, B][]).map(([name, box]) => ({ ...part(name, box), path }));
 
 describe('603차: 붙이는 차례', () => {
+  it('607차: 홈에 든 미닫이와 이어 접는 문은 서랍까지 넣은 본체에 마지막으로 단다. 길은 보지 않았다고 한다', () => {
+    const slots: B[] = [[S, 1, S - 8, W - S, 21, H - S + 10], [S, 23, S - 8, W - S, 43, H - S + 10]];
+    const pane = (name: string, x0: number, x1: number, y: number): Part => part(name, [x0, y, S - 8, x1, y + 18, H - S + 6]);
+    const box = carcass().map((x, k) => (k < 2 ? x : { ...x, boxes: x.boxes.flatMap((b) => cut(b, ...slots)) }));
+    const slid = plan([pane('앞짝', 20, 310, 2), pane('뒤짝', 290, 580, 24), ...box, ...drawer([1]).map((x) => ({ ...x, boxes: x.boxes.map(([a, b, c, d, e, f]): B => [a, b + 40, c, d, Math.min(e + 40, 372), f]) }))], [], [0, -1, 0]);
+    expect(slid.text.split(' → ').slice(-2)).toEqual(['뒤짝', '앞짝']);
+    const steps = slid.top.steps;
+    const seen = lookAt(slid.ties, steps.at(-1)!, leavesOf(steps.slice(0, -1).flat()));
+    expect([seen.walls, seen.hang, seen.ways[0]!.dir.map((v) => Math.round(v) + 0)]).toEqual([[], true, [0, -1, 0]]);
+    const leaf = (name: string, x0: number, x1: number): Part => part(name, [x0, -20, 1.5, x1, -2, H - 1.5]);
+    const seam = [90, 610].map((z) => part('이음', [275, -2, z - 30, 325, 0, z + 30]));
+    expect(plan([leaf('왼짝', 1.5, 298.5), leaf('오른짝', 301.5, 598.5), ...carcass()], seam, [0, -1, 0]).text).toMatch(/ → \[왼짝 → 오른짝\]$/);
+  });
   it('홈에 갇힌 뒤판은 마지막 판을 닫기 전에, 따로 맞춘 서랍은 몸통 다음에, 문은 맨 나중에', () => {
     const shelf: B = [S - 7, 15, 400, W - S + 7, 370, 418];
     const got = plan([...drawer([1]), part('문', [1, -20, 1, W - 1, -2, H - 1]), ...carcass(shelf), part('선반', shelf)]);

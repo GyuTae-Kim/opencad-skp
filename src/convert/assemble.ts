@@ -9,6 +9,7 @@
  * - 사람이 고친 차례에서도 단계마다 길을 다시 본다(lookAt). 막혔으면 무엇이 막는지 준다
  * - 철물은 길을 막는 것으로 세지 않지만, 먼저 단 철물이 걸리지 않는 쪽이 있으면 그쪽을 고르고 없으면 무엇이 걸리는지 준다. 철물이 닿는 부품이 모두 놓이는 단계가 그 철물의 단계다
  * - 604차: 가구의 앞(front)을 알면, 앞에서 덮어 닿지 않은 것(서랍)을 가로막은 판은 문이라 그것보다 나중에 붙이고, 닿지 않은 것은 앞뒤가 모두 비었으면 앞에서 넣는다. 전에는 뒤판이 없고 문이 딱 닿은 장에서 문을 먼저 붙이고 서랍을 뒤에서 넣으라고 했다
+ * - 607차: 미닫이와 접는 문(Hang)은 레일에 걸거나 들어 올려 끼우므로 곧게 들어갈 길로 차례를 정하지 않는다. 나머지를 다 세운 뒤에 앞에서 단다. 전에는 홈에 든 미닫이를 윗판보다 먼저 넣으라고 했다
  * - 셈의 양: 짝마다의 셈은 unmake.ts와 같다. 차례는 부품의 수 × 부품의 수 × 이웃의 수 × 볼 쪽(6~24)
  */
 import type { V3 } from './remesh';
@@ -35,6 +36,13 @@ export interface Look {
   together: boolean;
   /** 먼저 단 철물이 걸린다 */
   hard: number[];
+  /** 607차: 본체를 세운 뒤에 거는 문이라 길을 보지 않았다 */
+  hang?: true;
+}
+/** 607차: 본체를 세운 뒤에 다는 문 한 벌. leaves: 다는 차례(접는 문이면 이은 차례)의 문짝마다의 부품들 */
+export interface Hang {
+  kind: 'slide' | 'fold';
+  leaves: number[][];
 }
 
 /** 가까운 것으로 볼 틈(mm): 문과 몸통의 사이. 옆에 두고 스쳐 나온 것으로 볼 틈: 레일이 드는 서랍의 옆 */
@@ -66,6 +74,8 @@ export interface Ties {
   holds: number[][];
   /** 604차: 가구의 앞(길이 1). 모르면 없다 */
   front?: V3;
+  /** 607차: 본체를 세운 뒤에 다는 문의 부품들 */
+  hung?: ReadonlySet<number>;
 }
 /** 604차: k쪽이 앞(1)인가 뒤(−1)인가 */
 const foreOf = ({ front, dirs }: Pick<Ties, 'front' | 'dirs'>, k: number): number => (front ? Math.round(dirs[k]!.reduce((s, v, c) => s + v * front[c]!, 0)) : 0);
@@ -302,8 +312,11 @@ export function alike(t: Ties, a: Item, b: Item, kind: (i: number) => number): b
   });
 }
 
-/** 붙이는 차례. kind: 부품의 종류(같은 줄의 부품은 같다. 모르면 −1) */
-export function* assemble(t: Ties, paths: readonly (readonly number[])[], kind: (i: number) => number): Generator<void, Group> {
+/** 붙이는 차례. kind: 부품의 종류(같은 줄의 부품은 같다. 모르면 −1), hangs: 본체를 세운 뒤에 달 문들 */
+export function* assemble(t: Ties, paths: readonly (readonly number[])[], kind: (i: number) => number, hangs: readonly Hang[] = []): Generator<void, Group> {
+  const last = new Set(hangs.flatMap((x) => x.leaves.flat()));
+  // 문뿐이면 저희끼리 맞춘다
+  if (last.size && last.size < t.parts) t.hung = last;
   /** 하나씩 떼어 붙이는 차례로. 끝까지 떼지 못했으면 첫 단계에 남은 것이 모두 든다 */
   function* takeApart(items: readonly Item[]): Generator<void, Item[][]> {
     let left = [...items];
@@ -392,6 +405,7 @@ export function* assemble(t: Ties, paths: readonly (readonly number[])[], kind: 
   interface Node { kids: Map<number, Node>; own: number[] }
   const root: Node = { kids: new Map(), own: [] };
   for (let i = 0; i < t.parts; i++) {
+    if (t.hung?.has(i)) continue;
     let at = root;
     for (const p of paths[i]!) {
       let kid = at.kids.get(p);
@@ -412,7 +426,16 @@ export function* assemble(t: Ties, paths: readonly (readonly number[])[], kind: 
     return items;
   }
   const items = yield* make(root);
-  return items.length ? yield* group(items) : { steps: [] };
+  const top: Group = items.length ? yield* group(items) : { steps: [] };
+  if (!t.hung) return top;
+  const steps = [...top.steps];
+  for (const { kind: how, leaves } of hangs) {
+    const l: Item[] = [];
+    for (const own of leaves) l.push(own.length > 1 ? yield* apart(own) : own[0]!);
+    if (how === 'fold' && l.length > 1) steps.push([{ steps: l.map((x) => [x]) }]);
+    else for (const x of l) steps.push([x]);
+  }
+  return { steps };
 }
 /** 처음에 놓는 것이 따로 맞춘 묶음 하나면 그 차례에서 이어 간다 */
 function flat(steps: Item[][]): Item[][] {
@@ -466,6 +489,10 @@ export function lookAt(t: Ties, step: readonly Item[], placed: readonly number[]
     return { ways, rest, hard: [...hard] };
   };
   const all = leavesOf(step);
+  if (t.hung && all.every((i) => t.hung!.has(i)) && placed.some((i) => !t.hung!.has(i))) {
+    const k = t.dirs.findIndex((_, d) => foreOf(t, d) > 0);
+    if (k >= 0) { const w: Way = { dir: t.dirs[k]!, far: farOf(t, all, k, has) }; return { ways: step.map(() => w), walls: [], together: false, hard: [], hang: true }; }
+  }
   const s = sumOf(t, all, has, on);
   const way = placed.length ? bestOf(t, all, s, has) : null;
   const one = step.length > 1 ? each() : null;

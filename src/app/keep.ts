@@ -12,7 +12,7 @@
  * - 597차: 어느 층에서 셀지 고른 묶음과, 철물의 조각을 부품 목록에 둘지도 둔다. 묶음의 판의 수(Mark.n)는 뺀 철물까지 센 것이다: 빼고 넣는 것으로 묶음을 알아보지 못하게 되지 않는다
  * - 598차: 재료비 셈에서 이 파일에 넣은 값과, 이 파일에만 드는 비용(배송 · 인건비)도 둔다(costview.ts)
  * - 603차: 조립 설명서에서 고친 차례도 가구마다 둔다(stepview.ts). 부품은 GUID의 길의 지문으로 알아보고, 그런 것이 없으면 노드의 번호라 그 파일에서만 쓴다
- * - 605차: 만들기 전 점검에서 문마다 고른 경첩의 쪽도 둔다(checkview.ts). 문을 알아보는 것은 조립 차례와 같고, 표시와 함께 다른 기기로 옮긴다
+ * - 605차: 만들기 전 점검에서 문마다 고른 경첩의 쪽(607차: 미는 문과 이어 접는 문도)도 둔다(checkview.ts). 문을 알아보는 것은 조립 차례와 같고, 표시와 함께 다른 기기로 옮긴다
  * - 605차: 견적서에서 이 파일에 적은 것(가구마다 고친 이름과 값, 더한 줄, 받는 사람)과 낸 견적들도 둔다(quotestore.ts). 다른 기기로 옮기는 파일에는 담지 않는다
  * - 601차: 작업장에서 부품마다 한 표시(잘랐음 · 가공함 · 조립함)도 둔다(shopmarks.ts). 다른 기기로 옮기는 파일은 표시와 부품 번호, 가구 번호만 담는다(workFile)
  * - 602차: 자르기 시작한 원판과 원재의 배치도 그 표시와 함께 두고 함께 옮긴다(laid.ts). 저장할 자리가 모자라면 굳지 않은 장부터 버린다
@@ -108,7 +108,7 @@ export interface KeptSteps {
 }
 /** 다른 파일로 이을 때: 그 파일에서의 자리로만 적은 것은 알아볼 수 없다. 고친 적이 있다는 것만 남겨, 쓰지 않았다고 말하게 한다 */
 export const lasting = (l: readonly KeptSteps[] | undefined): KeptSteps[] | undefined => l?.map((x) => (x.ids.some((id) => id.startsWith('@')) ? { no: x.no, ids: ['@-'], tree: [] } : x));
-export const WAY_KEYS = ['left', 'right', 'up', 'down', 'still'] as const;
+export const WAY_KEYS = ['left', 'right', 'up', 'down', 'still', 'slide', 'tie-left', 'tie-right', 'tie-up', 'tie-down'] as const;
 export type KeptWay = readonly [door: string, way: (typeof WAY_KEYS)[number]];
 /** 다른 파일로 이을 때: 이 파일에서의 자리나 몇째로만 적은 문은 그 파일에서 다른 문일 수 있다 */
 export const lastingWays = (l: readonly KeptWay[] | undefined): KeptWay[] | undefined => { const own = l?.filter(([id]) => !/[@~]/.test(id)); return own?.length ? own : undefined; };

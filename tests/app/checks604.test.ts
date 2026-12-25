@@ -27,6 +27,7 @@ const read = (bytes: Uint8Array): Made => {
 };
 let made: Made;
 let clean: Made;
+let slid: Made;
 let walled: Made;
 /** 경첩을 그리지 않은 문 둘(하나는 GUID가 없음)과, 거기서 장을 옮기고 선반을 더한 다음 판 */
 let hung: Made[];
@@ -35,6 +36,8 @@ beforeAll(() => {
   const bad: Board[] = [...cabinet('장', 600), ['장-선반', [15, 100, 400], [570, 380, 18]], ['장-문', [20, 0, 20], [560, 18, 680]], ['장-조각', [200, 200, 300], [160, 60, 18]]];
   made = read(suites([[{ name: '장', boards: bad, kids: [[{ name: '서랍', boards: drawer('장', 538) }, [31, 48, 60]]] }, [0, 0, 0], undefined, 1], [{ name: '낮은장', boards: cabinet('낮은장', 800, 500) }, [5000, 0, 0], undefined, 2]]));
   clean = read(suites([[{ name: '장', boards: cabinet('장', 600) }]]));
+  // 1,200 넓이의 장에 미닫이 두 짝과 온 폭의 서랍, 800 넓이의 장에 경첩을 그리지 않은 두 짝
+  slid = read(suites([[{ name: '긴장', boards: [...cabinet('긴장', 1200), ['긴장-왼짝', [20, 2, 20], [600, 18, 680]], ['긴장-오른짝', [580, 24, 20], [601, 18, 680]]], kids: [[{ name: '서랍', boards: drawer('긴장', 1138) }, [31, 68, 60]]] }, [0, 0, 0], undefined, 1], [{ name: '짝장', boards: [...cabinet('짝장', 800), ['짝장-왼짝', [1.5, -20, 1.5], [397, 18, 717]], ['짝장-오른짝', [401.5, -20, 1.5], [397, 18, 717]]] }, [3000, 0, 0], undefined, 2]]));
   hung = [undefined, 300].map((shelf, k) => {
     const box = (name: string, guid?: number): Group => ({ name, boards: cabinet(name, 600, 720, shelf), kids: [[[`${name}-문`, [0, 0, 0], [598, 18, 718]], [1, -19, 1], undefined, guid]] });
     return read(suites([[box('왼장', 5), [400 * k, 0, 0], undefined, 1], [box('오른장'), [3000, 0, 0], undefined, 2]]));
@@ -70,7 +73,7 @@ const open = async ({ scene, out }: Made, print?: number) => {
   bars.set(list, out.prints ?? null);
   const calls: string[] = [];
   const boxes: { min: readonly number[]; max: readonly number[] }[] = [];
-  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호') }, d, furn, nest, bars);
+  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호'), rehung: () => void calls.push('다시 닮') }, d, furn, nest, bars);
   view.set(list, out.shapes!);
   view.render(root);
   view.open();
@@ -103,7 +106,7 @@ describe('604차: 만들기 전 점검', () => {
     expect(rows.filter((s) => s.includes('나온 뒤')).map((s) => s.split(' ↔ ')[1])).toEqual(['왼쪽', '오른쪽'].map((w) => `${door}번 장-문 | 앞으로 12 mm 나온 뒤 걸림 · 문을 90° 열고 봄 · ${w} 경첩으로 여는 문`));
     expect(rows.at(-1)).toBe(`${bit}번 장-조각 ↔ ${shelf}번 장-선반 | 닿는 부품이 없음 · 가장 가까운 것까지 82 mm`);
     expect([a.texts('.check-said'), a.texts('.check-row .count')]).toEqual([['살필 것 4가지, 모두 5곳'], ['2곳']]);
-    expect(a.texts('.check-doors summary')).toEqual(['문으로 본 것 1짝의 경첩 쪽']);
+    expect(a.texts('.check-doors summary')).toEqual(['문으로 본 것 1짝을 여는 법']);
   });
   it('605차: 문마다 고른 경첩의 쪽을 이 파일에 기억하고, 고친 파일의 같은 문에 잇고, 표시와 함께 다른 기기로 옮긴다', async () => {
     const ways = (x: Awaited<ReturnType<typeof open>>): string[] => [...x.root.querySelectorAll<HTMLElement>('.check-ways .nest-field')].map((l) => `${/[왼오]\S*장-문/.exec(l.textContent!)![0]} ${l.querySelector('select')!.value || '자동'}`).sort();
@@ -132,6 +135,39 @@ describe('604차: 만들기 전 점검', () => {
     }
     await vi.waitFor(() => expect(b.furn.kept!.ways).toBeUndefined(), { interval: 5, timeout: 5_000 });
     expect(ways(await open(hung[0]!, 1))).toEqual(['오른장-문 자동', '왼장-문 자동']);
+  });
+  it('607차: 미닫이는 다 밀어도 막는 서랍과 잰 폭을 적고, 하한을 넣으면 모자란 것을 모은다. 두 짝을 이어 접는다고 고르면 접어 보고 기억한다. 네 언어에 한국어가 남지 않는다', async () => {
+    const a = await open(slid, 7);
+    const [left, right, one, two] = ['긴장-왼짝', '긴장-오른짝', '짝장-왼짝', '짝장-오른짝'].map(a.no) as [number, number, number, number];
+    const fit = (): string[] => a.texts('.check-seen li').filter((s) => s.startsWith('미닫이와 접는 문의 폭과 틈'));
+    const list = (l: number[]): string => [...new Set(l)].sort((p, q) => p - q).join(', ');
+    // 옆판의 안쪽은 18 ~ 1182, 넓은 짝이 601. 서랍의 앞(68 − 18)까지 뒤 짝의 뒷면(42)에서 8
+    expect(fit()).toEqual([`미닫이와 접는 문의 폭과 틈: 가구 1 · ${list([left, right])}번: 겹치는 폭 40 mm · 드나드는 폭 563 mm · 위쪽 레일과의 틈 2 mm · 아래쪽 레일과의 틈 2 mm`]);
+    expect(a.rows().filter((s) => s.includes('미닫이'))).toEqual([expect.stringMatching(/앞으로 8 mm 나온 뒤 걸림 · 미닫이를 끝까지 밀고 봄 · 서랍의 폭 1138 mm · 열린 폭 563 mm$/)]);
+    const how = (): string[] => a.texts('.check-ways .nest-field > span').map((s) => s.split(' · ').at(-1)!).sort();
+    expect(how()).toEqual(['경첩을 찾지 못함', '경첩을 찾지 못함', '옆으로 미는 문으로 봄', '옆으로 미는 문으로 봄']);
+    await a.set('[data-check-field="lap"]', '45');
+    expect(a.rows().filter((s) => s.includes('하한')).map((s) => s.split(' | ')[1])).toEqual(['겹치는 폭 40 mm · 넣은 하한 45 mm']);
+    const pick = [...a.root.querySelectorAll<HTMLElement>('.check-ways .nest-field')].find((x) => x.textContent!.includes('짝장-오른짝'))!.querySelector('select')!;
+    pick.value = 'tie-left';
+    pick.dispatchEvent(new Event('change'));
+    // 90°: 두께 18의 두 겹이 1.5에서 37.5까지, 옆판의 안쪽은 782. 앞으로는 폭 397에서 두께를 뺀 만큼
+    await vi.waitFor(() => expect(fit()[1]).toBe(`미닫이와 접는 문의 폭과 틈: 가구 2 · ${list([one, two])}번: 드나드는 폭 744.5 mm · 접었을 때 앞으로 나오는 깊이 379 mm`), { interval: 5, timeout: 5_000 });
+    await vi.waitFor(() => expect(a.furn.kept?.ways).toEqual([[expect.any(String), 'tie-left']]), { interval: 5, timeout: 5_000 });
+    expect(a.calls.at(-1)).toBe('다시 닮');
+    for (const lang of ['en', 'de', 'ja', 'zh-CN']) {
+      i18n?.();
+      history.replaceState(null, '', `/?lang=${lang}`);
+      i18n = await installLocalization(document.body);
+      a.root.replaceChildren();
+      a.view.render(a.root);
+      a.view.regroup();
+      await vi.waitFor(() => expect(a.root.querySelectorAll('.check-ways select')).toHaveLength(4), { interval: 5, timeout: 5_000 });
+      await vi.waitFor(() => expect(a.root.querySelectorAll('.check-row').length).toBeGreaterThan(1), { interval: 5, timeout: 5_000 });
+      const said = `${a.root.textContent}${a.view.csv(lang)}`.replaceAll(/(?:긴장|짝장)-[가-힣]+|장\.skp/g, '');
+      expect([lang, /[가-힣][^\n]{0,30}/.exec(said)?.[0] ?? '']).toEqual([lang, '']);
+    }
+    history.replaceState(null, '', '/');
   });
   it('바닥 아래까지 그린 벽은 떠 있는 것이 아니다', async () => {
     const a = await open(walled);
@@ -183,7 +219,7 @@ describe('604차: 만들기 전 점검', () => {
     await a.set('[data-check-field="sizes"]', '18');
     expect(a.rows().filter((s) => s.includes('쓰는 두께 가운데 가장 가까운 것 18 mm')).length).toBe(a.list.rows.filter((r) => r.size[2] !== 18).length);
     forgetChecks();
-    expect(loadChecks('mm', false)).toEqual({ typed: { thin: '2', edge: '3', loose: '3', angle: '85', sizes: '18' }, off: ['pull'] });
+    expect(loadChecks('mm', false)).toEqual({ typed: { thin: '2', edge: '3', loose: '3', angle: '85', sizes: '18', lap: '', pass: '', play: '' }, off: ['pull'] });
     expect([readField('sizes', '18; 4,5', 'mm', true), readField('thin', '1/16', 'in', false), readField('sizes', '18, x', 'mm', false)]).toEqual([[18, 4.5], expect.closeTo(1.5875), null]);
   });
   it('원판에 들지 않는 판을 「원판에 앉히기」에 적은 크기로 본다', async () => {
@@ -196,8 +232,8 @@ describe('604차: 만들기 전 점검', () => {
     const a = await open(clean);
     expect([a.texts('.check-said'), a.rows(), a.root.querySelector<HTMLDetailsElement>('.check-seen')!.open]).toEqual([['살필 것을 찾지 못했습니다.'], [], true]);
     const seen = a.texts('.check-seen li');
-    expect(seen).toHaveLength(10);
-    expect(seen).toEqual(expect.arrayContaining(['문을 열 때 걸리는 것: 문으로 볼 것이 없음', '경첩에 걸리는 부품: 경첩도 컵 자리도 찾지 못해 보지 못함', '떠 있는 부품: 부품 5개를 봄 · 문과 서랍, 바닥에 놓인 것은 떠 있는 것으로 보지 않음']));
+    expect(seen).toHaveLength(11);
+    expect(seen).toEqual(expect.arrayContaining(['문을 열 때 걸리는 것: 문으로 볼 것이 없음', '경첩에 걸리는 부품: 경첩도 컵 자리도 찾지 못해 보지 못함', '미닫이와 접는 문의 폭과 틈: 미닫이도 접는 문도 찾지 못함', '떠 있는 부품: 부품 5개를 봄 · 문과 서랍, 바닥에 놓인 것은 떠 있는 것으로 보지 않음']));
   });
   it('CSV와 종이: 줄마다 번호와 잰 값, 두 부품의 그림. 네 언어에 한국어가 남지 않는다', async () => {
     const a = await open(made);

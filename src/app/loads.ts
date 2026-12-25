@@ -7,6 +7,7 @@
  * - 한계는 넣기 전에 본다. 하나뿐이거나 조립한 가구라 가를 수 없으면 그대로 두고 넘었다고 한다(over)
  * - 크기는 놓는 쪽을 바꿀 수 있으므로 긴 쪽부터 견준다
  * - 이름표를 뽑거나 실으면 묶음들을 적어 둔다(LoadRec). 실은 묶음은 설계를 고쳐도 번호와 든 것이 그대로다. 싣지 않은 묶음은 그 가구에 드는 것이 그대로면 그대로고, 달라졌으면 그 가구의 것만 다시 싸며 번호는 쓰던 것부터 쓴다
+ * - 607차: 사람이 다른 묶음으로 옮긴 부품(moved)은 적어 둔 묶음의 번호를 따라간다. 설계를 고쳐 다시 싸도 그 번호의 묶음에 들고, 그 번호를 쓰는 묶음이 없어졌으면 저희끼리 그 번호의 묶음이다. 한계를 넘어도 되돌리지 않고 넘었다고 한다
  * - 일의 양: 부품의 수 × 한 묶음에 놓은 줄의 수(똑같은 부품은 앞의 것이 든 묶음부터 본다)
  */
 import { carryMarks, type DonePiece, keyOf, type PieceId, type Pieces } from './shopmarks';
@@ -23,8 +24,12 @@ export interface LoadRules {
   /** 한 묶음의 한계: 무게(kg)와, 긴 쪽부터의 크기(mm). 0은 한계 없음 */
   kg: number;
   size: [number, number, number];
+  /** 607차: 이름표와 출고 목록에 적을 현장이나 고객의 이름. 빈 글이면 넣지 않은 것 */
+  site: string;
 }
-export const freshRules = (): LoadRules => ({ how: 'whole', other: [], solo: [], kg: 0, size: [0, 0, 0] });
+export const freshRules = (): LoadRules => ({ how: 'whole', other: [], solo: [], kg: 0, size: [0, 0, 0], site: '' });
+/** 현장의 이름의 길이 */
+export const SITE = 200;
 
 export interface LoadPart {
   /** 줄과 그 줄의 몇째(shopmarks.ts keyOf) */
@@ -71,7 +76,11 @@ export interface Load {
   gone?: readonly (readonly [no: number, n: number])[];
   /** 숨겨서 지금 목록에 없는 부품 */
   hid?: readonly LoadSpot[];
+  /** 607차: parts 가운데 사람이 이 묶음으로 옮긴 것 */
+  moved?: readonly string[];
 }
+/** 앱이 정한 대로 든 부품들 */
+const ownOf = (x: Load): readonly string[] => { if (!x.moved) return x.parts; const moved = new Set(x.moved); return x.parts.filter((k) => !moved.has(k)); };
 /** 소수 첫째 자리로 맺은 무게(적는 단위로) */
 export const weighed = (kg: number, per: number): number => Math.round((kg / per) * 10 + 1e-6) / 10;
 
@@ -221,7 +230,17 @@ export function* planLoads(w: LoadWorld, r: LoadRules, had: readonly Load[] = []
   const solo = new Set(r.solo);
   // 몸통을 실은 가구에 더해진 것은 조립한 채 갈 수 없다
   const unitAt = new Map(w.parts.map((x) => [x.key, x.unit]));
-  const gone = new Set(held.flatMap((x) => (x.kind === 'solo' || x.kind === 'goods' ? [] : [x.unit, ...x.parts.map((k) => unitAt.get(k)!)])));
+  const gone = new Set(held.flatMap((x) => (x.kind === 'solo' || x.kind === 'goods' || (x.moved && !ownOf(x).length) ? [] : [x.unit, ...ownOf(x).map((k) => unitAt.get(k)!)])));
+  // 607차: 사람이 옮긴 것과 그 묶음의 번호
+  const partOf = new Map(w.parts.map((x) => [x.key, x]));
+  const pins = new Map<number, LoadPart[]>();
+  const away = new Set<string>();
+  for (const x of had) if (!x.on) for (const key of x.moved ?? []) {
+    const p = partOf.get(key);
+    if (!p || taken.has(key) || away.has(key)) continue;
+    away.add(key);
+    pins.set(x.no, [...(pins.get(x.no) ?? []), p]);
+  }
   const known = new Set(w.units.map((u) => u.no));
   const built = (no: number): boolean => known.has(no) && wholeUnit(r, no) && !gone.has(no);
   // 실은 철물을 뺀다: 함께 실은 가구의 것, 상자에 들 것, 아직 싣지 않은 가구의 것의 차례
@@ -234,7 +253,7 @@ export function* planLoads(w: LoadWorld, r: LoadRules, had: readonly Load[] = []
   const byUnit = new Map<number, LoadPart[]>();
   const alone: LoadPart[] = [];
   for (const x of w.parts) {
-    if (taken.has(x.key)) continue;
+    if (taken.has(x.key) || away.has(x.key)) continue;
     if (solo.has(soloPart(x.no))) alone.push(x);
     else (byUnit.get(x.unit) ?? byUnit.set(x.unit, []).get(x.unit)!).push(x);
   }
@@ -270,10 +289,10 @@ export function* planLoads(w: LoadWorld, r: LoadRules, had: readonly Load[] = []
   };
   for (const x of had) {
     if (x.on) continue;
-    const g = x.parts.length ? at.get(x.parts.find((k) => at.has(k)) ?? '') : groups.find((q) => q.kind === x.kind && !q.parts.length && (x.kind === 'goods' || (!was.has(q) && sameGoods(q.goods, x.goods))));
+    const own = ownOf(x);
+    const g = own.length || (x.moved && !x.goods.length) ? at.get(own.find((k) => at.has(k)) ?? '') : groups.find((q) => q.kind === x.kind && !q.parts.length && (x.kind === 'goods' || (!was.has(q) && sameGoods(q.goods, x.goods))));
     if (g) put(g, x);
   }
-  const partOf = new Map(w.parts.map((x) => [x.key, x]));
   const kgOf = (l: readonly LoadPart[]): number | null => (l.length && l.every((x) => x.kg !== null) ? l.reduce((n, x) => n + x.kg!, 0) : null);
   const load = (g: Group, parts: readonly LoadPart[], order: readonly string[], size: readonly number[] | null): Load => {
     const kg = kgOf(parts);
@@ -284,10 +303,11 @@ export function* planLoads(w: LoadWorld, r: LoadRules, had: readonly Load[] = []
   for (const g of groups) {
     const old = was.get(g) ?? [];
     const flat = g.kind === 'flat';
-    if (old.length && old.every((x) => !x.gone && !x.hid && x.kind === g.kind) && old.reduce((n, x) => n + x.parts.length, 0) === g.parts.length && old.every((x) => x.parts.every((k) => at.get(k) === g)) && sameGoods(old.flatMap((x) => x.goods), g.goods) && (!flat || same)) {
+    if (old.length && old.every((x) => !x.gone && !x.hid && x.kind === g.kind) && old.reduce((n, x) => n + ownOf(x).length, 0) === g.parts.length && old.every((x) => ownOf(x).every((k) => at.get(k) === g)) && sameGoods(old.flatMap((x) => x.goods), g.goods) && (!flat || same)) {
       const again = old.map((x): Load => {
-        const own = x.parts.map((k) => partOf.get(k)!);
-        return { ...load(g, own, x.parts, flat ? stackOf(own).size : own.length && g.kind === 'solo' ? own[0]!.size : (g.size ?? null)), no: x.no, ...(x.out ? { out: true as const } : {}) };
+        const keys = ownOf(x);
+        const own = keys.map((k) => partOf.get(k)!);
+        return { ...load(g, own, keys, flat ? stackOf(own).size : own.length && g.kind === 'solo' ? own[0]!.size : (g.size ?? null)), no: x.no, ...(x.out ? { out: true as const } : {}) };
       });
       // 밀도를 고쳐 한계를 넘게 됐으면 다시 싼다
       if (!flat || again.every((x) => x.parts.length < 2 || (!x.over.kg && !x.over.size))) {
@@ -300,16 +320,27 @@ export function* planLoads(w: LoadWorld, r: LoadRules, had: readonly Load[] = []
     for (const x of list) fresh.push({ load: x, nos: nos.splice(0, 1) });
     yield;
   }
-  return numbered([...held, ...made], fresh);
+  /** 607차: 옮긴 것을 넣는다. 조립한 가구에 함께 실은 부품은 크기에 넣지 않는다: 어디에 두는지 모른다 */
+  const join = (x: Load, more: readonly LoadPart[]): Load => {
+    const all = [...x.parts.map((k) => partOf.get(k)!), ...more];
+    const s = x.kind === 'whole' ? null : stackOf(all);
+    const [size, kg] = [s && all.length ? s.size : x.size, kgOf(all)];
+    return { ...x, parts: x.kind === 'flat' ? s!.order() : all.map((p) => p.key), moved: more.map((p) => p.key), size, kg, over: overOf(size, kg, r, w.per) };
+  };
+  const lone = (no: number, l: readonly LoadPart[]): Load => ({ no, kind: 'flat', unit: l.every((p) => p.unit === l[0]!.unit) ? l[0]!.unit : -1, parts: [], goods: [], size: null, kg: null, over: {}, ...(had.some((x) => x.no === no && x.out && x.parts.length === l.length && !x.gone && !x.hid) ? { out: true as const } : {}) });
+  return numbered([...held, ...made], fresh, pins, lone, join);
 }
 /** 번호를 붙인다: 쓰던 번호, 빈 번호의 차례. 실은 것 때문이 아니면 빈 번호를 남기지 않는다 */
-function numbered(kept: readonly Load[], fresh: readonly { load: Load; nos: number[] }[]): Load[] {
+function numbered(kept: readonly Load[], fresh: readonly { load: Load; nos: number[] }[], pins: ReadonlyMap<number, readonly LoadPart[]>, lone: (no: number, l: readonly LoadPart[]) => Load, join: (x: Load, l: readonly LoadPart[]) => Load): Load[] {
   const used = new Set(kept.map((x) => x.no));
   for (const { load, nos: [no] } of fresh) if (no && !used.has(no)) used.add((load.no = no));
+  // 607차: 옮겨 둔 묶음이 없어졌으면 옮긴 것끼리. 그 번호를 다른 것에 주기 전에
+  const alone = [...pins].flatMap(([no, l]) => (used.has(no) ? [] : [lone(no, l)]));
+  for (const x of alone) used.add(x.no);
   let next = 1;
   const free = (): number => { while (used.has(next)) next++; used.add(next); return next; };
   for (const { load } of fresh) load.no ||= free();
-  const all = [...kept, ...fresh.map((x) => x.load)].sort((a, b) => a.no - b.no);
+  const all = [...kept, ...fresh.map((x) => x.load), ...alone].map((x) => { const l = pins.get(x.no); return l ? join(x, l) : x; }).sort((a, b) => a.no - b.no);
   for (let i = all.length - 1; i >= 0 && all[i]!.no > all.length; i--) {
     const x = all[i]!;
     if (x.on) continue;
@@ -322,23 +353,44 @@ function numbered(kept: readonly Load[], fresh: readonly { load: Load; nos: numb
 
 // ───────────────────────── 적어 두기 ─────────────────────────
 
-/** 적어 둔 부품 하나 */
+/** 607차: 부품들을 옮긴 묶음들. to: 묶음의 번호나, 새 묶음(0), 앱이 정한 자리로(−1). 실은 묶음은 그대로 둔다. 이름표는 새로 뽑아야 한다 */
+export function moveParts(loads: readonly Load[], keys: readonly string[], to: number): Load[] {
+  const on = new Set(loads.flatMap((x) => (x.on ? x.parts : [])));
+  const own = new Set(keys.filter((k) => !on.has(k)));
+  if (!own.size || loads.some((x) => x.no === to && x.on)) return [...loads];
+  const out = loads.flatMap((x): Load[] => {
+    const less = x.parts.some((k) => own.has(k));
+    if (!less && x.no !== to) return [x];
+    const { out: _, moved = [], ...rest } = x;
+    void _;
+    const more = x.no === to ? [...own] : [];
+    const by = [...moved.filter((k) => !own.has(k)), ...more];
+    const parts = [...x.parts.filter((k) => !own.has(k)), ...more];
+    return parts.length || x.goods.length ? [{ ...rest, parts, ...(by.length ? { moved: by } : {}) }] : [];
+  });
+  return to ? out : [...out, { no: loads.reduce((n, x) => Math.max(n, x.no), 0) + 1, kind: 'flat', unit: -1, parts: [...own], moved: [...own], goods: [], size: null, kg: null, over: {} }];
+}
+/** 적어 둔 부품 하나. by: 사람이 그 묶음으로 옮긴 것(607차) */
 export interface LoadSpot extends PieceId {
   no: number;
   unit: number;
+  by?: true;
 }
-export interface SavedLoad extends Omit<Load, 'parts' | 'over' | 'hid'> {
+export interface SavedLoad extends Omit<Load, 'parts' | 'over' | 'hid' | 'moved'> {
   spots: LoadSpot[];
 }
 export interface LoadRec {
   sign: string;
   loads: SavedLoad[];
+  /** 607차: 이름표를 뽑을 때 적은 현장의 지문. 견적서의 받는 사람일 수 있어 글은 두지 않는다. 파일 이름을 적었으면 없다 */
+  site?: string;
 }
 export const anyLoaded = (rec: LoadRec | undefined): boolean => !!rec?.loads.some((x) => x.on);
 const cell = (key: string): [number, number] => key.split(' ').map(Number) as [number, number];
-export const recordOf = (loads: readonly Load[], r: LoadRules, now: Pieces): LoadRec => ({
+export const recordOf = (loads: readonly Load[], r: LoadRules, now: Pieces, site = ''): LoadRec => ({
   sign: signOf(r),
-  loads: loads.map(({ parts, over: _, hid = [], ...x }) => (void _, { ...x, spots: [...parts.map((key): LoadSpot => { const [row, nth] = cell(key); return { ...now.id(row, nth), no: now.rows[row]!.no, unit: now.unit(row, nth) }; }), ...hid] })),
+  loads: loads.map(({ parts, over: _, hid = [], moved: by, ...x }) => { void _; const moved = new Set(by); return { ...x, spots: [...parts.map((key): LoadSpot => { const [row, nth] = cell(key); return { ...now.id(row, nth), no: now.rows[row]!.no, unit: now.unit(row, nth), ...(moved.has(key) ? { by: true as const } : {}) }; }), ...hid] }; }),
+  ...(site ? { site } : {}),
 });
 /** 적어 둔 것을 지금 목록의 부품으로. 같은 파일에서 찾지 못한 것은 숨긴 것이다 */
 export function seatLoads(rec: LoadRec | undefined, now: Pieces): Load[] {
@@ -347,23 +399,24 @@ export function seatLoads(rec: LoadRec | undefined, now: Pieces): Load[] {
   now.rows.forEach(({ no, count }, row) => { for (let k = 0; k < count; k++) { const id = now.id(row, k); at.set(id.at, keyOf(row, k)); if (id.path) at.set(`~${no} ${id.path}`, keyOf(row, k)); } });
   const seen = new Set<string>();
   return rec.loads.map(({ spots, ...x }) => {
-    const [parts, hid]: [string[], LoadSpot[]] = [[], []];
+    const [parts, moved, hid]: [string[], string[], LoadSpot[]] = [[], [], []];
     for (const s of spots) {
       const key = at.get(s.at || `~${s.no} ${s.path}`);
       if (key === undefined || seen.has(key)) hid.push(s);
       else {
         seen.add(key);
         parts.push(key);
+        if (s.by) moved.push(key);
       }
     }
-    return { ...x, over: {}, parts, ...(hid.length ? { hid } : {}) };
+    return { ...x, over: {}, parts, ...(moved.length ? { moved } : {}), ...(hid.length ? { hid } : {}) };
   });
 }
 /** 번호와 가구 번호를 지금 것으로(가구를 다시 나눴다) */
 export function renewLoads(rec: LoadRec, now: Pieces): LoadRec {
   const at = new Map<string, LoadSpot>();
   now.rows.forEach(({ no, count }, row) => { for (let k = 0; k < count; k++) { const id = now.id(row, k); at.set(id.at, { ...id, no, unit: now.unit(row, k) }); } });
-  return { ...rec, loads: rec.loads.map((x) => { const spots = x.spots.map((s) => at.get(s.at) ?? s); return { ...x, spots, unit: unitOf(x, spots) }; }) };
+  return { ...rec, loads: rec.loads.map((x) => { const spots = x.spots.map((s) => ({ ...(at.get(s.at) ?? s), ...(s.by ? { by: true as const } : {}) })); return { ...x, spots, unit: unitOf(x, spots) }; }) };
 }
 /** 든 부품이 모두 한 가구의 것이면 그 가구 */
 const unitOf = (x: Pick<SavedLoad, 'unit'>, spots: readonly LoadSpot[]): number => (spots.length && x.unit !== -1 && spots.every((s) => s.unit === spots[0]!.unit) ? spots[0]!.unit : x.unit);
@@ -383,9 +436,10 @@ export function carryLoads(rec: LoadRec, from: readonly number[], sizes: Readonl
           gone.set(s.no, (gone.get(s.no) ?? 0) + 1);
           return [];
         }
-        if (key === undefined) return [{ ...s, at: '', unit: Math.max(0, s.unit) }];
+        const by = x.spots[k]!.by ? { by: true as const } : {};
+        if (key === undefined) return [{ ...s, at: '', unit: Math.max(0, s.unit), ...by }];
         const [row, nth] = cell(key);
-        return [{ ...now.id(row, nth), no: now.rows[row]!.no, unit: now.unit(row, nth) }];
+        return [{ ...now.id(row, nth), no: now.rows[row]!.no, unit: now.unit(row, nth), ...by }];
       });
       return { ...x, spots, unit: unitOf({ unit: x.unit > 0 ? unit(x.unit) : x.unit }, spots), ...(gone.size ? { gone: [...gone] } : {}) };
     }),
@@ -404,29 +458,29 @@ export function mergeLoads(mine: LoadRec | undefined, theirs: LoadRec | undefine
 
 const KINDS = ['whole', 'flat', 'solo', 'goods'] as const;
 const fine = (v: number): number => Math.round(1000 * v) / 1000;
-export const packLoads = ({ sign, loads }: LoadRec): unknown => [sign, loads.map((x) => [x.no, KINDS.indexOf(x.kind), x.unit, (x.on ? 1 : 0) + (x.out ? 2 : 0), x.size?.map(fine) ?? 0, x.kg === null ? 0 : fine(x.kg), x.goods, x.spots.map((s) => [s.no, s.at, s.path, s.own, s.unit]), ...(x.gone ? [x.gone] : [])])];
+export const packLoads = ({ sign, loads, site }: LoadRec): unknown => [sign, loads.map((x) => [x.no, KINDS.indexOf(x.kind), x.unit, (x.on ? 1 : 0) + (x.out ? 2 : 0), x.size?.map(fine) ?? 0, x.kg === null ? 0 : fine(x.kg), x.goods, x.spots.map((s) => [s.no, s.at, s.path, s.own, s.unit, ...(s.by ? [1] : [])]), ...(x.gone ? [x.gone] : [])]), ...(site ? [site] : [])];
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const whole = (v: unknown, from = 0): v is number => Number.isSafeInteger(v) && (v as number) >= from;
 const isMark = (v: unknown): v is string => typeof v === 'string' && /^(?:[0-9a-f]{8})?$/.test(v);
 const real = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 /** 읽은 값은 하나씩 확인한다. 하나라도 읽지 못하면 번호가 어긋나므로 모두 버린다 */
 export function readLoads(v: unknown): LoadRec | null {
-  const [sign, all] = list(v);
+  const [sign, all, site] = list(v);
   const nos = new Set<number>();
   const loads = list(all).map((x): SavedLoad | null => {
     const [no, kind, unit, flags, size, kg, goods, spots, gone] = list(x);
     const g = list(goods).map((y) => list(y));
-    const s = list(spots).map((y): LoadSpot | null => { const [n, at, path, own, u] = list(y); return whole(n, 1) && typeof at === 'string' && at.length < 60 && isMark(path) && isMark(own) && whole(u) ? { no: n, at, path, own, unit: u } : null; });
+    const s = list(spots).map((y): LoadSpot | null => { const [n, at, path, own, u, by] = list(y); return whole(n, 1) && typeof at === 'string' && at.length < 60 && isMark(path) && isMark(own) && whole(u) ? { no: n, at, path, own, unit: u, ...(by === 1 ? { by: true as const } : {}) } : null; });
     const lost = list(gone).map((y) => list(y));
     if (!whole(no, 1) || nos.has(no) || !whole(kind) || !KINDS[kind] || !whole(unit, -2) || !whole(flags) || flags > 3 || (size !== 0 && !(list(size).length === 3 && list(size).every(real))) || !real(kg) || g.some((y) => !isMark(y[0]) || !whole(y[1], 1)) || s.some((y) => !y) || lost.some((y) => !whole(y[0]) || !whole(y[1], 1))) return null;
     nos.add(no);
     return { no, kind: KINDS[kind], unit, spots: s as LoadSpot[], goods: g as [string, number][], size: size === 0 ? null : (size as number[]), kg: kg || null, ...(flags & 1 ? { on: true as const } : {}), ...(flags & 2 ? { out: true as const } : {}), ...(lost.length ? { gone: lost as [number, number][] } : {}) };
   });
-  return typeof sign === 'string' && sign.length < 100 && loads.length && loads.every((x) => x) ? { sign, loads: loads as SavedLoad[] } : null;
+  return typeof sign === 'string' && sign.length < 100 && loads.length && loads.every((x) => x) ? { sign, loads: loads as SavedLoad[], ...(site && isMark(site) ? { site } : {}) } : null;
 }
-export const packRules = (r: LoadRules): unknown => [r.how, r.other, r.solo, r.kg, r.size];
+export const packRules = (r: LoadRules): unknown => [r.how, r.other, r.solo, r.kg, r.size, ...(r.site ? [r.site] : [])];
 export function readRules(v: unknown): LoadRules | null {
-  const [how, other, solo, kg, size] = list(v);
+  const [how, other, solo, kg, size, site] = list(v);
   if (typeof how !== 'string' || !Object.hasOwn(HOWS, how) || !real(kg) || list(size).length !== 3 || !list(size).every(real)) return null;
-  return { how: how as How, other: list(other).filter((x): x is number => whole(x)), solo: list(solo).filter((x): x is string => typeof x === 'string' && /^(?:p\d{1,9}|g[0-9a-f]{8})$/.test(x)), kg, size: size as [number, number, number] };
+  return { how: how as How, other: list(other).filter((x): x is number => whole(x)), solo: list(solo).filter((x): x is string => typeof x === 'string' && /^(?:p\d{1,9}|g[0-9a-f]{8})$/.test(x)), kg, size: size as [number, number, number], site: typeof site === 'string' ? site.slice(0, SITE) : '' };
 }

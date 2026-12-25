@@ -2,7 +2,7 @@
  * 606차: 현장에 보낼 묶음의 셈(src/app/loads.ts). 답은 지은 크기와 무게에서 손셈한다. 화면과 종이, 작업장의 「실었음」은 tests/app/loadview606.test.ts, 무작위로 견준 것은 README의 606차
  */
 import { describe, expect, it } from 'vitest';
-import { freshRules, type Load, type LoadPart, type LoadRules, type LoadWorld, mergeLoads, packLoads, planLoads, readLoads, readRules, type SavedLoad, signOf } from '../src/app/loads';
+import { freshRules, type Load, type LoadPart, type LoadRules, type LoadWorld, mergeLoads, moveParts, packLoads, packRules, planLoads, readLoads, readRules, type SavedLoad, signOf } from '../src/app/loads';
 
 const run = <T,>(g: Generator<void, T>): T => { let r = g.next(); while (!r.done) r = g.next(); return r.value; };
 let n = 0;
@@ -50,12 +50,37 @@ describe('606차: 현장에 보낼 묶음', () => {
     // 가르는 법을 고치면 부품으로 싼 것은 다시 싼다. 조립한 것과 실은 것은 그대로다
     expect([signOf({ ...freshRules(), kg: 3 }) === signOf(freshRules()), said(plan(w, { kg: 3 }, next, false))]).toEqual([false, ['1 whole 1 3 2 실음 이름표', '2 whole 2 1 0', '3 flat 0 1 0', '4 goods -1 0 3 실음 이름표', '5 flat 1 1 0']]);
   });
+  it('607차: 손으로 옮긴 부품은 그 번호의 묶음에 남는다. 무게와 크기를 다시 더하고, 다시 싸도 따라가고, 돌려놓을 수 있다', () => {
+    const [a, b] = [many(3, 1, 1, [720, 560, 18]), many(4, 2, 2, [900, 560, 18])];
+    const w = world([...a, ...b]);
+    const r = { how: 'unit' as const, kg: 21 };
+    const first = plan(w, r);
+    expect(first.map((x) => [x.no, x.parts.length, x.kg, x.size])).toEqual([[1, 3, 15, [720, 560, 54]], [2, 4, 20, [900, 560, 72]]]);
+    const own = (l: readonly Load[]): [number, number, number | null, boolean, number][] => l.map((x) => [x.no, x.parts.length, x.kg, !!x.over.kg, x.moved?.length ?? 0]);
+    // 큰 판 둘을 1번으로: 5 × 5 = 25 kg이라 한계를 넘지만 그대로 두고 말한다. 길이도 큰 것으로
+    const sent = moveParts(first.map((x) => ({ ...x, out: true })), [b[0]!.key, b[1]!.key], 1);
+    const next = plan(w, r, sent);
+    expect([own(next), next[0]!.size, next.map((x) => !!x.out)]).toEqual([[[1, 5, 25, true, 2], [2, 2, 10, false, 0]], [900, 560, 90], [false, false]]);
+    // 가구 1의 판이 하나 늘어 다시 싸도 옮긴 것은 1번이다. 한 묶음에 넷까지(20 kg)라 새 판은 앱이 넣는다
+    const more = world([...w.parts, ...many(2, 3, 1, [700, 560, 18])]);
+    expect(own(plan(more, r, next))).toEqual([[1, 6, 30, true, 2], [2, 2, 10, false, 0], [3, 1, 5, false, 0]]);
+    // 새 묶음으로, 그리고 그 묶음을 남기고 가구 1이 모두 없어져도
+    const fresh = plan(w, r, moveParts(first, [a[0]!.key], 0));
+    expect(own(fresh)).toEqual([[1, 2, 10, false, 0], [2, 4, 20, false, 0], [3, 1, 5, false, 1]]);
+    expect(own(plan(world([...b, a[0]!]), r, fresh))).toEqual([[1, 1, 5, false, 1], [2, 4, 20, false, 0]]);
+    // 돌려놓으면 처음과 같고, 실은 묶음에서는 옮기지 않는다
+    expect([own(plan(w, r, moveParts(next, [b[0]!.key, b[1]!.key], -1))), moveParts(first.map((x) => ({ ...x, on: true })), [a[0]!.key], 2)]).toEqual([own(first), first.map((x) => ({ ...x, on: true }))]);
+    // 옮긴 선반 하나만 실었다고 그 가구를 부품으로 싸지 않는다
+    const board = plan(w, {}, moveParts(plan(w), [a[0]!.key], 0)).map((x) => (x.no === 3 ? { ...x, on: true as const } : x));
+    expect(said(plan(w, {}, board))).toEqual(['1 whole 1 2 0', '2 whole 2 4 0', '3 flat 1 1 0 실음']);
+  });
   it('적은 것은 그대로 읽고 꼴이 다르면 모두 버린다. 두 기기에서 실은 것은 같은 묶음일 때만 모은다', () => {
     const spots = [{ no: 3, at: '12', path: '0123abcd', own: '89abcdef', unit: 2 }];
     const one = (no: number, more: Partial<SavedLoad> = {}): SavedLoad => ({ no, kind: 'whole', unit: 2, spots, goods: [['aaaaaaaa', 2]], size: [600, 560.5, 720], kg: 12.345, ...more });
-    const rec = { sign: signOf(freshRules()), loads: [one(1, { on: true, gone: [[4, 1]] }), one(2, { kind: 'goods', unit: -1, spots: [], size: null, kg: null, out: true })] };
+    const rec = { sign: signOf(freshRules()), site: '89ab0123', loads: [one(1, { on: true, gone: [[4, 1]], spots: [{ ...spots[0]!, by: true }] }), one(2, { kind: 'goods', unit: -1, spots: [], size: null, kg: null, out: true })] };
     expect(readLoads(JSON.parse(JSON.stringify(packLoads(rec))))).toEqual(rec);
     expect([readLoads(packLoads({ ...rec, loads: [one(1), one(1)] })), readLoads([rec.sign, [[1, 9]]]), readLoads(null), readRules(['whole', [1, -2], ['p3', 'x'], 0, [0, 0, 0]]), readRules(['toString', [], [], 0, [0, 0, 0]])]).toEqual([null, null, null, { ...freshRules(), other: [1], solo: ['p3'] }, null]);
+    expect([readRules(packRules({ ...freshRules(), site: '김고객 댁' })), packRules(freshRules())]).toEqual([{ ...freshRules(), site: '김고객 댁' }, ['whole', [], [], 0, [0, 0, 0]]]);
     const theirs = { ...rec, loads: [one(1), { ...rec.loads[1]!, on: true as const }] };
     expect(mergeLoads(rec, theirs)).toEqual({ load: { ...rec, loads: rec.loads.map((x) => ({ ...x, on: true })) }, other: false });
     const apart = { ...rec, loads: [one(7, { on: true })] };

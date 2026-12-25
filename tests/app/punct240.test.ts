@@ -506,11 +506,14 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["mix`${put(cut(f.a))}: 변까지 ${", 'dict'],
     ['[`왼쪽 끝에서 ${n(f.at[0])}, 아래쪽 끝에서 ${', 'dict'],
     ["l.slice(0, 2).map(n).join(' × ')", 'num'],
+    // 607차: 문의 이름과 잰 폭들(둘 다 옮긴 글), 짝이 없는 문들의 이름
+    ['const text = mixText(mix`${F(mixText(who_))}: ${', 'same'],
+    ["look('swing', ...(count.doors ?", 'dict'],
   ],
   // 604차: 소수점(글 아님), 점검의 이름과 본 것(둘 다 옮긴 글), 인쇄한 날짜, 끈 것들
   'app/checkview.ts': [
     ["const v = Number(s.normalize('NFKC').trim().replace(',', '.'))", 'code'],
-    ["return mix`${F(uiText(CHECKS[k]))}: ${F(mixText(", 'same'],
+    ["return (k === 'fit' ? l : [joinMixed(l)]).map((m) => mix`${F(uiText(CHECKS[k]))}: ${", 'same'],
     ["...mixNodes([F(d.name)]), ` · ${date}`", 'same'],
     ["mix`끄고 보지 않은 것: ${", 'dict'],
   ],
@@ -539,7 +542,12 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 606차 포장과 출고: 크기의 세 수, 부품의 번호와 개수, 묶음의 번호들(수와 부호), 재질의 이름들(파일 글), 싣지 않은 것과 살필 것(틀 열쇠)
   'app/loadview.ts': [
     ["return mm ? `${mm.map((v) => fmtNum(", 'num'],
-    ["return [...by].map((x) => timesText(...x)).join(', ');", 'num'],
+    ["return [...this.tally(parts)].map((x) => timesText(...x)).join(', ');", 'num'],
+    // 607차: 옮긴 부품의 번호와 개수, CSV의 든 것과 비고(옮긴 글끼리), 고를 묶음의 번호와 이름
+    ['...(x.moved?.length ? [mix`다른 묶음에서 옮긴 부품: ${', 'dict'],
+    ['const said = (l: readonly Mixed[]): string => text(l.map((m) => mixText(m)).join(', 'same'],
+    ['const named = (x: Load): Mixed => mix`${F(fmtCount(x.no))} · ${', 'same'],
+    ['this.moved([mix`${F(fmtCount(at?.no ?? 0))}번 묶음으로 옮김: ${', 'dict'],
     ['mix`부품 ${fmtCount(x.parts.length)}개: ${', 'dict'],
     ['mix`실은 뒤 설계에서 달라졌거나 없어진 부품: ${', 'dict'],
     ["[F(l.map((x) => x.no).join(', '))]", 'num'],
@@ -742,7 +750,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 604차 만들기 전 점검: 사전 +6 · 같음 +2 · 수 +3 · 글 아님 +1
     // 605차 견적서: 사전 +11 · 같음 +2 · 수 +3 · 파일 글 +2
     // 606차 포장과 출고: 사전 +12 · 수 +4 · 글 아님 +1
-    expect(counts).toEqual({ dict: 293, same: 47, num: 62, file: 42, code: 27 });
+    // 607차 미닫이와 접는 문, 부품 옮기기: 사전 +3 · 같음 +3
+    expect(counts).toEqual({ dict: 296, same: 50, num: 62, file: 42, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

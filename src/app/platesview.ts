@@ -1055,7 +1055,7 @@ export class PlatesView {
     host.loaded('포장과 출고');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.loads) {
-      this.loads = new m.LoadView({ goods: () => this.getGoods(() => host.show()), changed: () => this.shop?.repack() }, d, furn);
+      this.loads = new m.LoadView({ goods: () => this.getGoods(() => host.show()), changed: () => this.shop?.repack(), track: (f) => host.track(f) }, d, furn);
       this.loads.set(this.list, this.shapes);
     }
     return this.loads;
@@ -1250,7 +1250,7 @@ export class PlatesView {
         host.loaded('만들기 전 점검');
         if (host.doc() !== d || d.plates !== this) return;
         if (!this.checks) {
-          this.checks = new m.CheckView({ goods: () => this.getGoods(() => host.show()), overlay: () => host.overlay(), stage: () => host.stage?.() ?? null, refresh: () => host.refresh(), fly: (to) => host.fly(to), camera: (box) => host.camera(box), reveal: () => host.reveal?.(), show: () => host.show(true), unlight: () => { if (this.lit()) host.select(null); }, track: (f) => host.track(f), out: () => this.out() }, d, furn, this.nest, this.bars);
+          this.checks = new m.CheckView({ goods: () => this.getGoods(() => host.show()), overlay: () => host.overlay(), stage: () => host.stage?.() ?? null, refresh: () => host.refresh(), fly: (to) => host.fly(to), camera: (box) => host.camera(box), reveal: () => host.reveal?.(), show: () => host.show(true), unlight: () => { if (this.lit()) host.select(null); }, track: (f) => host.track(f), out: () => this.out(), rehung: () => { this.steps?.regroup(); this.shop?.reorder(); } }, d, furn, this.nest, this.bars);
           this.checks.set(this.list, this.shapes);
         }
       }

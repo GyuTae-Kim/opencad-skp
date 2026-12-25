@@ -4225,7 +4225,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 
 .label-name,
-.label-unit {
+.label-unit,
+.load-site {
   font-weight: 600;
 }
 

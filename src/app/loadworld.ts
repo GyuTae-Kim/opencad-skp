@@ -3,7 +3,7 @@
  *
  * - 부피: 닫힌 그룹이나 구성 요소면 해석기가 구한 입체의 부피, 한 그룹에 여럿을 함께 그렸거나 닫히지 않은 것은 윤곽의 넓이 × 두께에서 뚫은 구멍과 곧게 판 자리를 뺀 것
  * - 무게는 부피 × 사람이 넣은 밀도다. 밀도를 넣지 않은 재질의 부품은 무게를 모른다. 넓은 두 면의 재질이 다르면 그 둘의 이름으로 밀도 하나를 묻는다
- * - 조립한 채의 크기: 바로 놓고 앞에서 본 폭 · 깊이 · 높이. 손잡이처럼 나온 것까지 넣는다
+ * - 조립한 채의 크기: 바로 놓고 앞에서 본 폭 · 깊이 · 높이. 손잡이처럼 나온 것까지 넣는다. 따로 쌀 것과 사람이 다른 묶음으로 옮긴 것(607차)은 뺀다
  * - 철물로 센 것에 든 부품은 부품으로 세지 않는다(두 번 싸지 않게)
  * - 일의 양: 부품에 든 삼각형의 수
  */
@@ -80,8 +80,8 @@ export interface Gathered extends LoadWorld {
   /** 판도 각재도 철물도 아니어서 묶음에 넣지 못한 것의 수(가구마다) */
   odd: ReadonlyMap<number, number>;
 }
-/** sizes: 가구마다 구한 크기를 두는 곳(든 것이 같으면 다시 재지 않는다), heavy: 재질의 지문 → 밀도(kg/m³) */
-export function* gatherLoads(d: SkpDoc, furn: Pick<FurnView, 'aparts' | 'units' | 'facing' | 'owner'>, list: PlateList, volumes: readonly number[], kinds: readonly LoadKind[], rules: Pick<LoadRules, 'solo'>, heavy: ReadonlyMap<string, string>, per: number, sizes: Map<string, readonly number[]>): Generator<void, Gathered> {
+/** sizes: 가구마다 구한 크기를 두는 곳(든 것이 같으면 다시 재지 않는다), heavy: 재질의 지문 → 밀도(kg/m³), moved: 다른 묶음으로 옮긴 부품들 */
+export function* gatherLoads(d: SkpDoc, furn: Pick<FurnView, 'aparts' | 'units' | 'facing' | 'owner'>, list: PlateList, volumes: readonly number[], kinds: readonly LoadKind[], rules: Pick<LoadRules, 'solo'>, heavy: ReadonlyMap<string, string>, per: number, sizes: Map<string, readonly number[]>, moved: ReadonlySet<string> = new Set()): Generator<void, Gathered> {
   const { aparts } = furn;
   const units = unitsOf(furn);
   const unitAt = new Map(units.flatMap((u) => u.own.map((i) => [i, u.no] as const)));
@@ -109,7 +109,7 @@ export function* gatherLoads(d: SkpDoc, furn: Pick<FurnView, 'aparts' | 'units' 
     }
     const r = list.rows[row]!;
     const no = noOf(list.rows, row);
-    if (solo.has(soloPart(no))) away.add(i);
+    if (solo.has(soloPart(no)) || moved.has(keyOf(row, nth))) away.add(i);
     const dense = heavy.get(matMark(r.mats));
     parts.push({ key: keyOf(row, nth), no, unit, size: r.size, kg: dense ? (volumes[row]! * Number(dense)) / 1e9 : null });
   });

@@ -9,7 +9,7 @@
  */
 import type { Box3, CameraState, IndexRange } from 'opencad-viewer3d';
 import { cameraBasis, fitCamera } from 'opencad-viewer3d/camera';
-import { boxOfTris } from '../convert/clash';
+import { boxOfTris, type Hinge } from '../convert/clash';
 import { shapeOf } from '../convert/hide';
 import type { V3 } from '../convert/remesh';
 import { boxOf, pace, runsOf } from './apartmesh';
@@ -55,12 +55,16 @@ export interface CheckHost {
   track(format: 'csv'): void;
   /** 부품 번호를 적은 종이를 인쇄했다 */
   out(): void;
+  /** 607차: 문을 여는 법을 고쳤다(조립 차례가 달라질 수 있다) */
+  rehung?(): void;
 }
 
 // ───────────────────────── 기억하는 값 ─────────────────────────
 
 export const CHECK_KEY = 'opencad-skp.checks';
-const FIELDS = ['thin', 'edge', 'loose', 'angle', 'sizes'] as const;
+const FIELDS = ['thin', 'edge', 'loose', 'angle', 'sizes', 'lap', 'pass', 'play'] as const;
+/** 607차: 비우면 재기만 하는 하한들 */
+const LEAST: readonly Field[] = ['lap', 'pass', 'play'];
 type Field = (typeof FIELDS)[number];
 type Side = 'mm' | 'in';
 interface Kept {
@@ -69,10 +73,10 @@ interface Kept {
 }
 /** 처음 값: 흔히 쓰는 컵 자리(변에서 3 mm)와 다보 자리가 걸리지 않는 값일 뿐이다 */
 const FIRST: Readonly<Record<Side, Record<Field, string>>> = {
-  mm: { thin: '2', edge: '3', loose: '3', angle: '90', sizes: '' },
-  in: { thin: '1/16', edge: '1/8', loose: '1/8', angle: '90', sizes: '' },
+  mm: { thin: '2', edge: '3', loose: '3', angle: '90', sizes: '', lap: '', pass: '', play: '' },
+  in: { thin: '1/16', edge: '1/8', loose: '1/8', angle: '90', sizes: '', lap: '', pass: '', play: '' },
 };
-const LABELS: Readonly<Record<Field, string>> = { thin: '남길 두께', edge: '구멍에서 변까지', loose: '떠 있다고 볼 틈', angle: '문을 여는 각', sizes: '쓰는 두께들' };
+const LABELS: Readonly<Record<Field, string>> = { thin: '남길 두께', edge: '구멍에서 변까지', loose: '떠 있다고 볼 틈', angle: '문을 여는 각', sizes: '쓰는 두께들', lap: '미닫이가 겹칠 폭의 하한', pass: '드나들 폭의 하한', play: '레일과의 틈의 하한' };
 const LONG = 120;
 const session: Partial<Record<Side, Kept>> = {};
 const sideOf = (u: UnitsDisplay): Side => (['in', 'ft', 'yd'].includes(plainUnit(u).name) ? 'in' : 'mm');
@@ -94,6 +98,7 @@ export function readField(field: Field, s: string, side: Side, comma: boolean): 
     const l = s.split(comma ? /;|,\s+/ : /[;,]/).map((x) => x.trim()).filter(Boolean).map((x) => mmOf(x, side, comma));
     return l.every((v): v is number => v !== null && v > 0) ? l : null;
   }
+  if (LEAST.includes(field) && !s.trim()) return 0;
   if (field !== 'angle') return mmOf(s, side, comma);
   const v = Number(s.normalize('NFKC').trim().replace(',', '.'));
   return s.trim() && v > 0 && v <= 180 ? v : null;
@@ -125,8 +130,8 @@ export const forgetChecks = (): void => { delete session.mm; delete session.in; 
 // ───────────────────────── 화면 ─────────────────────────
 
 const SKIP = { 'data-i18n-skip': '' };
-const WAYS: readonly (readonly [Way, string])[] = [['', '자동'], ['left', '왼쪽 경첩'], ['right', '오른쪽 경첩'], ['up', '위쪽 경첩'], ['down', '아래쪽 경첩'], ['still', '열지 않음']];
-const READ: Readonly<Record<Exclude<Way, '' | 'still'>, string>> = { left: '왼쪽 경첩을 찾음', right: '오른쪽 경첩을 찾음', up: '위쪽 경첩을 찾음', down: '아래쪽 경첩을 찾음' };
+const WAYS: readonly (readonly [Way, string])[] = [['', '자동'], ['left', '왼쪽 경첩'], ['right', '오른쪽 경첩'], ['up', '위쪽 경첩'], ['down', '아래쪽 경첩'], ['slide', '옆으로 미는 문'], ['tie-left', '왼쪽 문짝에 이어 접음'], ['tie-right', '오른쪽 문짝에 이어 접음'], ['tie-up', '위쪽 문짝에 이어 접음'], ['tie-down', '아래쪽 문짝에 이어 접음'], ['still', '열지 않음']];
+const READ: Readonly<Record<Hinge, string>> = { left: '왼쪽 경첩을 찾음', right: '오른쪽 경첩을 찾음', up: '위쪽 경첩을 찾음', down: '아래쪽 경첩을 찾음' };
 /** 한 번에 그리는 줄의 수 */
 const LINES = 60;
 const FAILED = '점검하지 못했습니다.';
@@ -470,7 +475,7 @@ export class CheckView {
     const doors = this.model?.doors ?? [];
     const box = body.querySelector<HTMLDetailsElement>('.check-doors')!;
     box.hidden = !doors.length;
-    box.querySelector('summary')!.textContent = uiText(`문으로 본 것 ${fmtCount(doors.length)}짝의 경첩 쪽`);
+    box.querySelector('summary')!.textContent = uiText(`문으로 본 것 ${fmtCount(doors.length)}짝을 여는 법`);
     // 고르던 칸의 초점을 잃지 않게 문이 달라졌을 때만 다시 만든다
     const keys = doors.map((x) => x.key).join();
     if (box.dataset.doors !== keys) box.querySelector('.check-ways')!.replaceChildren(...doors.map((x) => this.door(x)));
@@ -498,13 +503,15 @@ export class CheckView {
     const seen = body.querySelector<HTMLElement>('.check-seen')!;
     const on = report && !bad && !this.busy ? KEYS.filter((k) => !off.includes(k)) : [];
     seen.hidden = !on.length;
-    seen.querySelector('ul')!.replaceChildren(...on.map((k) => h('li', {}, ...mixNodes(this.looked(k)))));
+    seen.querySelector('ul')!.replaceChildren(...on.flatMap((k) => this.looked(k)).map((m) => h('li', {}, ...mixNodes(m))));
     // 찾은 것이 없으면 무엇을 보았는지가 답이다
     if (on.length && !finds.length) seen.setAttribute('open', '');
     this.mark();
   }
-  private looked(k: Key): Mixed {
-    return mix`${F(uiText(CHECKS[k]))}: ${F(mixText(joinMixed(this.report!.seen[k])))}`;
+  /** 그 갈래에서 본 것. 문의 치수(607차)는 문마다 한 줄이다 */
+  private looked(k: Key): Mixed[] {
+    const l = this.report!.seen[k];
+    return (k === 'fit' ? l : [joinMixed(l)]).map((m) => mix`${F(uiText(CHECKS[k]))}: ${F(mixText(m))}`);
   }
   /** 문 하나의 경첩을 고르는 칸 */
   private door(x: Door): HTMLElement {
@@ -516,10 +523,10 @@ export class CheckView {
       const way = WAY_KEYS.find((k) => k === el.value);
       if (way) ways.set(x.key, way);
       else ways.delete(x.key);
-      void this.furn.remember(() => ({ ways: [...ways].flatMap(([k, v]) => (v ? [[k, v] as const] : [])) }));
+      void this.furn.remember(() => ({ ways: [...ways].flatMap(([k, v]) => (v ? [[k, v] as const] : [])) })).then(() => this.host.rehung?.());
       void this.run();
     });
-    const how = leaf.still ? '밀거나 고정된 것으로 보아 열지 않음' : leaf.read ? READ[leaf.read] : '경첩을 찾지 못함';
+    const how = leaf.still === 'slide' ? '옆으로 미는 문으로 봄' : leaf.still ? '고정된 것으로 보아 열지 않음' : x.tied ? '옆이나 위아래의 문짝에 이어 접는 문으로 봄' : leaf.read ? READ[leaf.read] : '경첩을 찾지 못함';
     return h('label', { class: 'nest-field' }, h('span', SKIP, ...mixNodes(joinMixed([...(x.unit ? [mix`가구 ${F(String(x.unit.no))}`] : []), x.name, [how]]))), el);
   }
 
@@ -564,13 +571,14 @@ export class CheckView {
       h('div', { class: 'nest-fields' }, ...FIELDS.map(field), h('label', { class: 'nest-field' }, h('span', {}, '종이'), paper)),
       h('p', { class: 'nest-error', role: 'alert', hidden: true }),
       h('div', { class: 'check-keys', role: 'group', 'aria-label': '볼 것' }, ...KEYS.map(pick)),
-      h('details', { class: 'check-doors', hidden: true }, h('summary', SKIP), hint('경첩을 찾지 못한 문은 옆판이 곁에 있는 쪽마다 열어 봅니다. 다르면 고르세요.'), h('div', { class: 'nest-fields check-ways' })),
+      h('details', { class: 'check-doors', hidden: true }, h('summary', SKIP), hint('경첩을 찾지 못한 문은 옆판이 곁에 있는 쪽마다 열어 봅니다. 미닫이는 앞뒤로 비켜 선 문짝에서, 접는 문은 문짝끼리 이은 경첩에서 알아봅니다. 경첩을 그리지 않은 접는 문은 두 짝 여닫이와 구별되지 않으니 여기서 고르세요.'), h('div', { class: 'nest-fields check-ways' })),
       h('p', { class: 'cmp-status check-said', role: 'status', ...SKIP }),
       h('div', { class: 'file-acts' }, btn('check-again', '다시 점검', () => this.again()), btn('check-print', '인쇄', () => void this.print()), btn('check-csv', 'CSV 받기', () => this.saveCsv())),
       h('div', { class: 'cmp-list check-finds' }),
       h('details', { class: 'check-seen', hidden: true }, h('summary', {}, '본 것과 보지 못한 것'), h('ul', SKIP)),
       hint('컵 경첩은 축이 하나가 아니라서, 문의 경첩 쪽 변이 옆으로 나가지 않게 도는 것으로 보았습니다. 심이 있는 경첩은 그 심에서 돌립니다. 1.5 mm보다 얕게 스치는 것은 세지 않습니다.'),
-      hint('곧게 여는 문과 앞으로 빼는 서랍만 봅니다. 구멍의 한계와 문을 여는 각은 처음에 넣어 둔 값일 뿐이니 쓰는 철물과 재료에 맞게 고치세요.'),
+      hint('접는 문은 위아래 레일이나 팔이 끝을 잡는 것으로 보았습니다. 미닫이와 접는 문의 겹치는 폭 · 드나드는 폭 · 레일과의 틈은 「본 것과 보지 못한 것」에 잰 대로 적고, 하한을 넣으면 그보다 작은 것을 살필 것으로 모읍니다.'),
+      hint('기울이거나 들어 올려 빼는 것은 보지 않습니다. 구멍의 한계와 문을 여는 각은 처음에 넣어 둔 값일 뿐이니 쓰는 철물과 재료에 맞게 고치세요.'),
     );
     host.append(groupSection('만들기 전 점검', this.body));
     this.draw();
@@ -618,7 +626,7 @@ export class CheckView {
       p(joinMixed(FIELDS.filter((k) => typed[k].trim()).map((k): Mixed => mix`${F(uiText(LABELS[k]))} ${F(typed[k])}${k === 'angle' ? '°' : ` ${this.side}`}`))),
       finds.length ? h('div', { class: 'print-list print-table' }, h('table', {}, h('thead', {}, h('tr', {}, ...['번호', '볼 것', '부품', '잰 것', '개수'].map((x) => h('th', {}, uiText(x))))), h('tbody', {}, ...finds.map((x, k) => h('tr', {}, h('td', {}, `${fmtCount(k + 1)}`), h('td', { class: 'is-name' }, uiText(CHECKS[x.kind])), h('td', { class: 'is-name' }, ...mixNodes(this.title(x))), h('td', { class: 'is-name' }, ...mixNodes(x.text)), h('td', {}, fmtCount(x.places.length))))))) : null,
       h('h2', {}, uiText('본 것과 보지 못한 것')),
-      h('ul', {}, ...KEYS.filter((k) => !off.includes(k)).map((k) => h('li', {}, ...mixNodes(this.looked(k)))), ...(off.length ? [h('li', {}, ...mixNodes(mix`끄고 보지 않은 것: ${F(KEYS.filter((k) => off.includes(k)).map((k) => uiText(CHECKS[k])).join(', '))}`))] : [])),
+      h('ul', {}, ...KEYS.filter((k) => !off.includes(k)).flatMap((k) => this.looked(k)).map((m) => h('li', {}, ...mixNodes(m))), ...(off.length ? [h('li', {}, ...mixNodes(mix`끄고 보지 않은 것: ${F(KEYS.filter((k) => off.includes(k)).map((k) => uiText(CHECKS[k])).join(', '))}`))] : [])),
       p(['잘못이라는 뜻이 아니라 모형에서 잰 값입니다.']),
       ...rows,
     );

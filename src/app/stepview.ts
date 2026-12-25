@@ -5,14 +5,17 @@
  * - 차례를 정하는 셈은 convert/assemble.ts, 그림은 steplay.ts. 여기서는 파일에서 읽은 것을 모아 적는다
  * - 단계마다 적는 것: 붙일 부품의 번호와 이름, 오는 쪽, 맞닿는 자리와 구멍(「맞닿는 판과 구멍 맞춤」이 읽은 것 그대로), 그 단계에서 다는 철물(「철물 목록」이 센 것).
  *   나사 · 목심 · 본드 가운데 무엇으로 붙이는지는 파일에 없으므로 짐작하지 않고, 적지 않는다고 말한다
+ * - 607차: 미닫이와 접는 문은 본체를 세운 뒤에 단다. 어느 것이 그런 문인지는 만들기 전 점검과 같은 셈이고, 거기서 고른 여는 법을 따른다
  * - 이 차례가 맞다고 하지 않는다. 들어갈 길이 비어 있는지만 본 것이다. 사람이 옮기고 묶고 나눌 수 있고, 고친 차례에서도 길이 막혔으면 무엇이 막는지 말한다
  * - 고친 차례는 가구마다 이 브라우저에 기억한다(keep.ts). 부품이 하나라도 달라졌으면 쓰지 않고 그렇다고 적는다. 똑같은 가구에는 자리를 맞춰 같은 차례를 쓴다
  * - 목록에 든 것은 숨기거나 떨어뜨려 놓아도 모형의 제자리로 그린다. 문서는 바꾸지 않는다
  * - 일의 양: 한 가구의 부품끼리의 짝과, 단계마다의 그림(steplay.ts). 탭의 그림은 화면에 가까워진 것만 조금씩 그리고, 같은 그림은 다시 셈하지 않는다
  */
 import { assemble, type Group, hardAt, type Item, leavesOf, type Look, lookAt, reachable, type Ties, tiesOf } from '../convert/assemble';
+import { frontsOf, sightFor, type Solid } from '../convert/clash';
 import { type Shape, shapeOf } from '../convert/hide';
 import type { V3 } from '../convert/remesh';
+import { actsOf, hangsOf } from '../convert/slides';
 import { type Apart, boxOf, pace, pieceOf } from './apartmesh';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
@@ -204,7 +207,7 @@ export class StepView {
     const side = yield* furn.facing(unit ?? { no: 0, name: [], own: all });
     const at = standOf(turnOf(all.map((i) => ({ row: aparts[i]!.row, tris: pieceOf(d, aparts[i]!, base).tris }))), side);
     ties.front = at.front;
-    const auto = yield* assemble(ties, own.map((i) => aparts[i]!.path), kind);
+    const auto = yield* assemble(ties, own.map((i) => aparts[i]!.path), kind, yield* this.hangs(tris, own, row, at));
     const index = new Map(own.map((i, k) => [`${aparts[i]!.row} ${aparts[i]!.nth}`, k]));
     const joins = (list.joins ?? []).flatMap((join): Plan['joins'] => {
       const [a, b] = [join.a, join.b].map(([r, nth]) => index.get(`${r} ${nth}`));
@@ -224,6 +227,18 @@ export class StepView {
     const plan: Plan = { unit, own, row, hard: hard.map((x) => x.name), ties, shapes, at, top: copy(auto), auto, edited: false, stale: false, joins, span: boxes.length ? span : 0, figs: new Map() };
     this.restore(plan);
     return plan;
+  }
+
+  /** 607차: 본체를 세운 뒤에 달 문들. 문을 알아보는 글은 점검(checkjob.ts modelOf)과 같다 */
+  private *hangs(tris: readonly Float64Array[], own: readonly number[], row: readonly number[], at: Stand): Generator<void, ReturnType<typeof hangsOf>> {
+    const { furn } = this;
+    const solids = tris.map((t, i): Solid => ({ tris: t, board: i < own.length && row[i]! >= 0, hard: i >= own.length }));
+    const ask = { own: own.map((_, i) => i), hard: tris.flatMap((_, i) => (i < own.length ? [] : [i])), paths: new Map(own.map((i, k) => [k, furn.aparts[i]!.path])), right: at.right, front: at.front };
+    const fronts = yield* frontsOf(sightFor(solids, ask), ask);
+    const ways = new Map(furn.kept?.ways);
+    const ids = fronts.leaves.map((x) => furn.idOf(own[x.own[0]!]!));
+    const keys = new Map(fronts.leaves.map((x, k) => [x, ids.filter((id) => id === ids[k]).length > 1 ? `${ids[k]!}~${ids.slice(0, k).filter((id) => id === ids[k]).length}` : ids[k]!]));
+    return hangsOf(actsOf(fronts, (x) => ways.get(keys.get(x)!) ?? ''));
   }
 
   // ───────────────────────── 고친 차례 ─────────────────────────
@@ -379,9 +394,10 @@ export class StepView {
         adds: [...this.adds(plan, start, letters).map((m): Mixed => mix`처음 놓을 것: ${F(mixText(m))}`), ...this.adds(plan, items, letters).map((m): Mixed => (leg.at ? mix`붙일 것: ${F(mixText(m))}` : mix`놓을 것: ${F(mixText(m))}`))],
         from: leg.at ? joinMixed(ways.map((w) => [w])) : [],
         joins: [
+          ...(look.hang ? [['본체를 세운 뒤에 답니다. 레일에 걸거나 들어 올려 끼우는 길은 보지 않았습니다.']] : []),
           ...times(lines),
           ...(nearby.length ? [mix`닿지만 붙는 꼴을 읽지 못한 부품: ${F(say(nearby))}`] : []),
-          ...(leg.at && !lines.size && !nearby.length ? [['닿는 부품이 없습니다. 모형에서 떨어져 있습니다.']] : []),
+          ...(leg.at && !lines.size && !nearby.length && !look.hang ? [['닿는 부품이 없습니다. 모형에서 떨어져 있습니다.']] : []),
         ],
         hard: times(tally).map((m): Mixed => mix`철물: ${F(mixText(m))}`),
         warns: [

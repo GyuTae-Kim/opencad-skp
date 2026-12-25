@@ -118,6 +118,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   // 606차
   60: { what: '포장과 출고의 싸는 법과 켜고 끄는 칸(가구마다 달리 · 따로 쌀 것)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   61: { what: '포장과 출고의 무게와 크기의 한계, 재질의 밀도', handling: '오류 글(한계 칸의 바로 아래 role=alert — 「무게는 0보다 큰 수로 넣으세요.」 등)과 aria-invalid. 친 글은 남겨 둔다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
+  // 607차
+  62: { what: '포장과 출고의 현장이나 고객의 이름', handling: '적은 그대로 받는다', verdict: '셈 밖' },
+  63: { what: '포장과 출고의 부품 옮기기(옮길 묶음 · 부품 · 개수 · 놓을 묶음)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
   59: { what: '견적서의 연락처와 조건(여러 줄 글)', handling: '적은 그대로 받는다', verdict: '셈 밖' },
   54: { what: '조립 설명서의 설명할 가구 · 종이(select)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
   30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
@@ -146,7 +149,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/recut.ts': [['checkbox', 27], ['text', 39]],
   'app/spares.ts': [['checkbox', 40]],
   'app/costview.ts': [['select', 44], ['text', 45]],
-  'app/loadview.ts': [['text', 61], ['checkbox', 60], ['select', 60]],
+  'app/loadview.ts': [['text', 61], ['text', 62], ['select', 63], ['checkbox', 60], ['select', 60]],
   'app/quoteview.ts': [['text', 58], ['select', 57], ['textarea', 59], ['checkbox', 57], ['date', 57], ['checkbox', 57], ['select', 57]],
   'app/ordersample.ts': [['select', 48], ['select', 48], ['select', 48], ['checkbox', 48]],
   'app/sheetsview.ts': [['select', 49], ['text', 50], ['checkbox', 49], ['select', 49], ['checkbox', 49]],
