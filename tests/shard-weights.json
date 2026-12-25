@@ -106,6 +106,7 @@
   "tests/app/fuzzstream387.test.ts": 176,
   "tests/app/fuzztexture388.test.ts": 299,
   "tests/app/gestures318.test.ts": 753,
+  "tests/app/goods596.test.ts": 1100,
   "tests/app/guidebase433.test.ts": 16,
   "tests/app/guidekeep486.test.ts": 10,
   "tests/app/guideover432.test.ts": 22,

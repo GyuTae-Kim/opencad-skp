@@ -7,7 +7,7 @@ import { twinNo } from './partno';
 import type { PlateBarWork, PlateBore, PlateCarve, PlateMill, PlateRim, PlateRimSpan, PlateRow, PlateShape, PlateSlot } from './protocol';
 
 /** 이름들(앞의 셋까지) */
-export function names(r: PlateRow): Mixed {
+export function names(r: { readonly names: readonly string[] }): Mixed {
   const first = joinMixed(r.names.slice(0, 3).map((n) => [nameText(n)]), ', ');
   return r.names.length > 3 ? mix`${first} 외 ${fmtCount(r.names.length - 3)}개` : first;
 }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 595차: 앞 판의 파일 없이 기억한 번호와 개수만으로 새로 자를 것을 고르고(src/app/partnos.ts redoOf · recut.ts), 설계가 바뀌어 남은 부품을 새 부품의 재료로 쓴다(src/app/spares.ts · nestview.ts · labelview.ts).
+ * 596차: 재료로 켠 남은 부품을 기억해 다음부터 빼는 것(partnos.ts burn · spares.ts)과, 크기가 같은 부품이 많이 바뀔 때의 셈의 양도.
  * 답은 지은 표에서 바로 낸다: 판마다 세 치수와 구멍을 알고 짓는다. 여러 판을 잇는 것과 무작위 모형은 README가 말한다. 앱에 이은 것은 tests/app/apart589.test.ts
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +11,7 @@ import { resetEdges, saveThick } from '../../src/app/edgestore';
 import { installLocalization } from '../../src/app/i18n';
 import { labelTexts, LabelView, resetLabels } from '../../src/app/labelview';
 import { nestCsv, NestView } from '../../src/app/nestview';
-import { type KeptParts, type Numbered, numbering, packParts, pinned, readParts, redoOf, refit } from '../../src/app/partnos';
+import { burn, type KeptParts, type Numbered, numbering, packParts, pinned, readParts, redoOf, redoSteps, refit } from '../../src/app/partnos';
 import type { PartPrints, PlateList, PlateLoop, VersusItem } from '../../src/app/protocol';
 import { type FromNumbers, recutPicks, recutSums, RecutView, type RecutKind, sparesOf } from '../../src/app/recut';
 import { DEFAULT_UNITS } from '../../src/app/units';
@@ -70,6 +71,36 @@ describe('595차: 기억한 번호와 개수만으로 새로 자를 것을 고�
     old.l = old.l.map((x) => x.slice(0, 9));
     expect(say(run(numbering(v2.list.rows, v2.prints, [readParts(old)!], false))!)).toEqual(want);
   });
+  it('596차: 재료로 켠 것은 다시 열어도 기억하고, 뽑지 않은 채 다음 판으로 넘어가면 앞 개수에서 뺀다. 뽑았으면 앞 개수는 이미 쓰는 것뿐이다', () => {
+    const [v1, v2, v3] = [4, 1, 1].map((n, i) => sheet(room([['A', A!, n], ['B', B!, 1 + i]], 30 * i))) as [ReturnType<typeof sheet>, ReturnType<typeof sheet>, ReturnType<typeof sheet>];
+    const next = (l: ReturnType<typeof sheet>, was: KeptParts[], own = false): Numbered => run(numbering(l.list.rows, l.prints, was, own))!;
+    const left = (l: ReturnType<typeof sheet>, n: Numbered): number[] => { const { items, old } = redoOf(l.list.rows, l.prints, n); return sparesOf(items, old, FIRST).map((x) => x.n); };
+    const two = next(v2, [kept(pinned(v1.list.rows, v1.prints, null, () => '', false))]);
+    const no = two.kept.list.find((x) => x.count === 4)!.no;
+    const cut = { ...two, kept: burn(burn(two.kept, no, 3), no, -1) };
+    const pin = pinned(v2.list.rows, v2.prints, cut, () => '', false);
+    expect([kept(cut).used, next(v2, [kept(cut)], true).kept.used, kept(pin).used, burn(cut.kept, no, -2).used]).toEqual([[[no, 2]], [[no, 2]], [[no, 2]], undefined]);
+    expect([left(v2, cut), left(v3, next(v3, [kept(cut)])), left(v3, next(v3, [kept(pin)]))]).toEqual([[3], [1], []]);
+  });
+  it('596차: 크기가 같은 부품이 모두 함께 바뀌어도 돌려 포개 보는 짝은 종의 수만큼이고, 나눠 셈한다', () => {
+    const N = 16;
+    const all = (by: number): Model => room(Array.from({ length: N }, (_, k): Line => [`P${k}`, wood([600, 300, 18], [H(40 + 11 * k, 40 + by), H(50 + 29 * k, 200, 3)]), 1]), by);
+    const [a, b] = [sheet(all(0)), sheet(all(9))];
+    const n = run(numbering(b.list.rows, b.prints, [pinned(a.list.rows, a.prints, null, () => '', false).kept], false))!;
+    const turned = vi.spyOn(Math, 'atan2');
+    let [steps, seen] = [0, 0];
+    try {
+      const g = redoSteps(b.list.rows, b.prints, n);
+      let r = g.next();
+      for (; !r.done; r = g.next()) steps++;
+      seen = turned.mock.calls.length;
+      expect(r.value.items.map((x) => x.what)).toEqual(Array(N).fill('drill'));
+    } finally {
+      turned.mockRestore();
+    }
+    // 짝 하나에 네 귀마다 두 번씩
+    expect([steps > N, seen <= 16 * N]).toEqual([true, true]);
+  });
   it('구멍이나 옆면 재질만 달라진 것도 앞 판의 파일과 견준 뒤와 같은 갈래다. 더 뚫기만 하면 되는 앞의 부품은 남은 것이 아니다', async () => {
     const bar = (holes: Drill[]): Ents => wood([700, 60, 45], holes);
     const was: Line[] = [['더함', wood([500, 260, 18], [H(60, 50)]), 2], ['옮김', wood([520, 270, 18], [H(60, 50), H(300, 90)]), 1], ['옆면', wood([540, 280, 18]), 1], ['넓힘', wood([560, 290, 18], [H(80, 40)]), 1], ['재질', wood([580, 300, 18]), 1], ['막대', bar([H(100, 30)]), 1]];
@@ -115,7 +146,9 @@ describe('595차: 남은 부품을 새 부품의 재료로', () => {
       labels.render(box);
     };
     const recut: RecutView = new RecutView(draw, () => void (went.push('배치'), draw()), () => void (went.push('이름표'), draw()), () => went.push('다시'), d.units);
-    const nest: NestView = new NestView({ show: draw, track: () => undefined }, d, edges, recut);
+    const spent = ({ no }: { no: number }): number => n.kept.used?.find((x) => x[0] === no)?.[1] ?? 0;
+    const spend = (l: readonly { no: number; n: number }[]): never[] => ((n = { ...n, kept: l.reduce((k, x) => burn(k, x.no, x.n), n.kept) }), []);
+    const nest: NestView = new NestView({ show: draw, track: () => undefined, owners: () => ({ units: [], owner: () => null, spent, spend, pinParts: () => void went.push('번호') }) }, d, edges, recut);
     const labels = new LabelView(d, () => false, edges, recut, () => null, () => null, () => undefined, () => nest.fromOf());
     const source = (): FromNumbers => ({ ...redoOf(b.list.rows, b.prints, n, { units: (row) => (nameOf(b.list, row) === '선반' ? [1, 3] : undefined) }), rows: b.list.rows, change: (no, count) => { n = { ...n, kept: refit(n.kept, no, count) }; recut.numbers(source()); } });
     edges.set(b.list, b.shapes);
@@ -171,6 +204,32 @@ describe('595차: 남은 부품을 새 부품의 재료로', () => {
     // 모든 부품으로 바꾸면 남은 부품도 거둔다
     $('.recut .recut-all')!.click();
     expect([$('.nest-spares'), $('.nest-dead')]).toEqual([null, null]);
+  });
+  it('596차: 「이 배치로 켰습니다」를 누르면 배치는 그대로 두고 쓴 만큼 뺀다. 다음 배치는 남은 것 가운데 다음 가구의 것을 부르고, 번호마다 되돌릴 수 있다', async () => {
+    const t = setup();
+    const { $, all, no } = t;
+    const heads = (): string[] => all('.nest-sheets .nest-head').map((x) => x.split(' · ')[1]!).filter((x) => x.startsWith('남은'));
+    $('.recut-go')!.click();
+    t.tick(`[data-spare="${no('문')}"]`);
+    t.type(`[data-nest="spare-${no('문')}"]`, '1');
+    await t.lay();
+    expect([heads(), $('.nest-burnt')]).toEqual([[`남은 부품 ${no('문')}번(가구 1)에서`], null]);
+    $('.nest-burn')!.click();
+    // 저장하거나 인쇄하지 않았어도 배치도의 번호대로 잘랐으므로 번호를 뽑은 것으로 기억한다
+    expect(t.went).toEqual(['배치', '번호']);
+    expect([heads(), $('.nest-burn'), all('.nest-spare .count'), all('.nest-burnt li'), all('.nest-spare .name')[0]]).toEqual([[`남은 부품 ${no('문')}번(가구 1)에서`], null, ['1개', '1개'], [`남은 부품 ${no('문')}번 · 1개 되돌리기`], expect.stringContaining('· 가구 3')]);
+    expect($('.nest-said')!.textContent).toBe('재료로 쓴 남은 부품 1장을 기억했습니다. 다음에 이 파일을 열어도 고르는 칸에 나오지 않습니다. 「남은 토막부터 쓰기」에서 되돌릴 수 있습니다.');
+    t.tick(`[data-spare="${no('문')}"]`);
+    (t.nest as unknown as { plan: null }).plan = null;
+    await t.lay();
+    expect(heads()).toEqual([`남은 부품 ${no('문')}번(가구 3)에서`]);
+    // 토막을 옮겨 적은 뒤에 켰다고 해도 두 번 빼지 않는다
+    $('.nest-keep')!.click();
+    expect(all('.nest-spare .count')).toEqual(['모두 씀', '1개']);
+    $('.nest-burn')!.click();
+    expect([all('.nest-spare .count'), all('.nest-burnt li')]).toEqual([['모두 씀', '1개'], [`남은 부품 ${no('문')}번 · 2개 되돌리기`]]);
+    $('.nest-unburn')!.click();
+    expect([all('.nest-spare .count'), $('.nest-burnt'), !!$('.nest-burn')]).toEqual([['2개', '1개'], null, true]);
   });
   it('이미 자른 개수를 고치면 고르는 칸과 남은 부품이 따라 바뀐다. 잘못 친 칸은 알리고, 쓸 장수는 남은 만큼까지다', async () => {
     const t = setup();

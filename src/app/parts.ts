@@ -29,14 +29,14 @@ export interface PartRow {
 }
 
 /** 노드 → 그 안 면의 재질 이름들. 같은 묶음은 하나만 들고 번호로 잇는다(노드 수십만에 이름 목록을 따로 두지 않게) */
-interface MaterialSets {
+export interface MaterialSets {
   /** 노드 → 묶음 번호 */
   own: Int32Array;
   list(set: number): readonly string[];
 }
 const materialSets = new WeakMap<TreeView, MaterialSets>();
 
-function materialsOf(d: SkpDoc, t: TreeView): MaterialSets {
+export function materialsOf(d: SkpDoc, t: TreeView): MaterialSets {
   const had = materialSets.get(t);
   if (had) return had;
   const names: string[] = [];

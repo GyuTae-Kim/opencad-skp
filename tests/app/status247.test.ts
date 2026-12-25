@@ -451,6 +451,31 @@ const LIVE: Record<number, Live> = {
     verdict: '지킴',
     code: /h\('p', \{ class: 'nest-error', id: 'recut-error', role: 'alert', hidden: true \}, /,
   },
+  // 596차: 철물 목록
+  51: {
+    what: '철물을 세는 중과 세지 못한 까닭',
+    kinds: ['진행', '오류'],
+    region: 'role=status, 세지 못했으면 role=alert',
+    again: '목록을 처음 셀 때 한 번(까닭은 그 자리에 새로 놓일 때)',
+    verdict: '지킴',
+    code: /h\('p', \{ class: this\.failed \? 'nest-error' : 'cmp-status', role: this\.failed \? 'alert' : 'status' \}, /,
+  },
+  52: {
+    what: '철물이 몇 종 몇 개이고 몇 종을 뺐는지',
+    kinds: ['결과', '수'],
+    region: 'role=status',
+    again: '글이 달라질 때만(같은 글이면 다시 넣지 않음)',
+    verdict: '지킴',
+    code: /h\('p', \{ class: 'cmp-status goods-sum', role: 'status', \.\.\.SKIP \}, /,
+  },
+  53: {
+    what: '저장한 철물 CSV의 이름',
+    kinds: ['결과'],
+    region: 'role=status',
+    again: '글이 달라질 때만(같은 글이면 다시 넣지 않음)',
+    verdict: '지킴',
+    code: /h\('p', \{ class: 'hint goods-said', role: 'status', \.\.\.SKIP \}\)/,
+  },
 };
 
 /** src의 알림 칸 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
@@ -461,6 +486,7 @@ const FILES: Record<string, number[]> = {
   'app/furnview.ts': [47, 48],
   'app/keepview.ts': [49],
   'app/recut.ts': [50],
+  'app/goodsview.ts': [51, 52, 53],
   'app/app.ts': [1, 2, 3, 4, 5, 6],
   'app/attrview.ts': [7],
   'app/barview.ts': [35, 36, 37],
@@ -485,7 +511,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 50 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 53 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -539,10 +565,11 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 590차: 43(치수 도면의 까닭)·44(상태) 지킴 +2, 결과 +1·진행 +1·오류 +1
     // 589차: 42(조립 그림의 까닭) 지킴 +1, 오류 +1
     // 588차: 40(가공 도면의 까닭)·41(도면을 만들 부품의 수) 지킴 +2, 결과 +1·오류 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 45, 0]);
+    // 596차: 51 ~ 53(철물 목록) 지킴 +3, 결과 +2 · 진행 +1 · 오류 +1 · 수 +1
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 48, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([30, 10, 19, 3]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([32, 11, 20, 4]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);
