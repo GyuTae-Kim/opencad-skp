@@ -28,6 +28,10 @@ const ALLOW: [file: string, piece: string, why: string][] = [
   ['convert/versus.ts', '(sa.strong[0]?.p ?? [0, 0])', '윤곽의 가운데에서 잰 가장 먼 자리 — 견줄 자리가 없으면 가운데(둥근 판인지만 가름)'],
   // 561차
   ['app/printscale.ts', 'm.origin ?? [0, 0, 0]', '그물·선 묶음의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값)'],
+  // 589차
+  ['app/apartmesh.ts', '= o ?? [0, 0, 0];', '그물의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값)'],
+  ['app/apartview.ts', 'this.held[0]?.box.min ?? [0, 0, 0]', '셈의 기준점 — 부품이 하나도 없으면 쓰이지 않음(위치 아님)'],
+  ['app/apartview.ts', 'sets[0]?.e.origin ?? [0, 0, 0]', '강조 선의 원점 옮김 — 없으면 옮기지 않음(장면이 만든 값)'],
   // 562차
   ['comparenotes.ts', 'd.offset ?? [0, 0, 0]', '치수선이 잰 점에서 떨어진 만큼 — 없으면 떨어지지 않음(두 판을 같은 셈으로 읽어 견줌, 위치 아님)'],
   ['comparenotes.ts', 'g.direction ?? [1, 0, 0]', '끝없는 보조선의 방향이 없을 때의 대체값(위치 아님 — 두 판이 같은 셈)'],

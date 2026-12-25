@@ -373,10 +373,20 @@ const LIVE: Record<number, Live> = {
     verdict: '지킴',
     code: /const sum = h\('p', \{ class: 'cmp-status draw-sum', role: 'status' \}\);/,
   },
+  // 589차: 조립 그림
+  42: {
+    what: '떨어뜨릴 방향을 정하지 못했거나 인쇄할 그림을 만들지 못한 까닭',
+    kinds: ['오류'],
+    region: 'role=alert(숨겨 두었다가 까닭이 있을 때 보임)',
+    again: '막대를 움직이거나 인쇄를 누를 때마다(사용자가 누른 것만). 카메라를 돌릴 때마다 바뀌는 번호의 수는 알림 칸이 아니다',
+    verdict: '지킴',
+    code: /h\('p', \{ class: 'nest-error', role: 'alert', hidden: true \}\),/,
+  },
 };
 
 /** src의 알림 칸 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
 const FILES: Record<string, number[]> = {
+  'app/apartview.ts': [42],
   'app/app.ts': [1, 2, 3, 4, 5, 6],
   'app/attrview.ts': [7],
   'app/barview.ts': [35, 36, 37],
@@ -401,7 +411,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 41 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 42 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -449,11 +459,12 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 572차: 29(견주는 중)·30(갈래마다의 수)·31(다른 부품 없음·까닭)·32(저장한 파일) 지킴 +4, 결과 +3·진행 +1·오류 +1
     // 575차: 33(재단 크기를 셈한 수)·34(테이프 두께의 까닭) 지킴 +2, 결과 +1·오류 +1
     // 586차: 38(가공을 더한 부품 수)·39(저장한 파일) 지킴 +2, 결과 +2
+    // 589차: 42(조립 그림의 까닭) 지킴 +1, 오류 +1
     // 588차: 40(가공 도면의 까닭)·41(도면을 만들 부품의 수) 지킴 +2, 결과 +1·오류 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 36, 0]);
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 37, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([26, 7, 14, 3]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([26, 7, 15, 3]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);

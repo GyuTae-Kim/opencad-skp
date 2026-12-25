@@ -1676,6 +1676,12 @@ button.scene-card.sel {
   inset: 0;
 }
 
+/* 589차: 부품을 떨어뜨린 동안에는 제자리의 것을 가리키는 덧그림을 감추고 부품 번호만 남긴다(apartview.ts) */
+.overlay.is-apart > .overlay-svg > :not(.apart-marks),
+.overlay.is-apart > .overlay-labels {
+  display: none;
+}
+
 /* 555차: 종횡비를 고정한 장면의 틀 — 틀 밖을 옅은 띠로(그림자로 그려 틀 하나면 된다. 자리·크기는 scenecam.ts paintSceneFrame, 넘친 그림자는 3D 보기가 자른다) */
 .scene-frame {
   position: absolute;
@@ -2937,7 +2943,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   html:has(> body > .print-labels),
   body:has(> .print-labels),
   html:has(> body > .print-draws),
-  body:has(> .print-draws) {
+  body:has(> .print-draws),
+  html:has(> body > .print-apart),
+  body:has(> .print-apart) {
     height: auto;
     overflow: visible;
   }
@@ -3082,6 +3090,73 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
     max-width: 40%;
     margin-left: 12px;
     text-align: right;
+  }
+
+  /* 589차: 조립 그림(apartview.ts) — 그림은 부품이 놓인 데만 오려 보이고, 그 아래에 표 */
+  .print-apart {
+    color: #000;
+    font: 11px/1.35 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+  }
+
+  .print-apart p {
+    margin: 0 0 4px;
+  }
+
+  .apart-fig {
+    position: relative;
+    margin: 0 auto 8px;
+    overflow: hidden;
+    break-inside: avoid;
+  }
+
+  .apart-fig img {
+    position: absolute;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+  }
+
+  .apart-fig svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .apart-tables {
+    display: flex;
+    padding-right: 1px;
+    gap: 12px;
+    align-items: flex-start;
+    margin-bottom: 6px;
+  }
+
+  .apart-tables table {
+    flex: 1 1 0;
+    min-width: 0;
+    border-collapse: collapse;
+  }
+
+  .apart-tables th,
+  .apart-tables td {
+    padding: 1px 5px;
+    border: 1px solid #888;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .apart-tables td:first-child {
+    font-weight: 700;
+  }
+
+  .apart-tables td:first-child,
+  .apart-tables td:last-child {
+    text-align: right;
+  }
+
+  .apart-tables tr {
+    break-inside: avoid;
   }
 
   /* 581차: 각재 자르기 — 원재 하나의 그림과 차례는 쪽을 넘기지 않게(한 쪽보다 길면 넘어간다) */
@@ -3809,6 +3884,26 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   border-color: var(--danger);
 }
 
+/* 589차 조립 그림: 떨어뜨리는 막대 */
+.apart-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  margin: 6px 2px;
+}
+
+.apart-range {
+  flex: 1 1 140px;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.apart-row > output {
+  min-width: 3.2em;
+  text-align: right;
+}
+
 /* 566차: 비워 둔 묶음 칸에 비치는 위 칸의 값(브라우저 기본색은 이 바탕에서 흐리다) */
 .nest-input::placeholder {
   color: var(--text-faint);
@@ -4160,6 +4255,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   }
 
   .cam-bar .fov-range {
+    height: 44px;
+  }
+
+  .apart-range {
     height: 44px;
   }
 

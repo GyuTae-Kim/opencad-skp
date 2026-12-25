@@ -1013,6 +1013,8 @@ export function selectedNode(d: SkpDoc, sel: Selection | null): number | null {
 
 /** 3D에서 고른 것 → 그것을 낸 가장 안쪽 나무 노드(-1 = 바로 놓인 형상, null = 모름) */
 export function pickDeepest(d: SkpDoc, p: Pick3d | null): number | null {
+  // 589차: 떨어뜨려 놓은 부품의 사본이면 문서의 것으로
+  p = d.plates?.home(p) ?? p;
   if (!p || !d.tree) return null;
   // 그물 윤곽선(kind 'edge')의 번호는 삼각형 번호가 아니다 — 윤곽선을 가진 그물(카메라를 보는 배치 하나)의 첫 삼각형으로
   return deepestNodeAt(d.tree, d.scene, p.id, p.kind === 'edge' ? 0 : (p.raw ?? p.index));
@@ -1055,6 +1057,7 @@ export function partOfPick(d: SkpDoc): 'face' | 'edge' | null {
  * (면·모서리 방식이면 그 면·모서리, 아니면 그것을 낸 가장 안쪽 노드 — 펼친 단계로 올리면 뒤의 후보가 앞 후보와 같은 그룹이 되기 쉽다)
  */
 export function selectionForPick(d: SkpDoc, p: Pick3d | null, deepest = false, cycle = false): Selection | null {
+  p = d.plates?.home(p) ?? p;
   if (!p) return null;
   if (d.pickMode === 'face' && !deepest) {
     const fe = faceOrEdgeSelection(d, p);

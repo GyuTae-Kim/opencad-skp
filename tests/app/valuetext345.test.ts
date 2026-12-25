@@ -29,6 +29,7 @@ fastClosest({ memo: true });
 const WIDGETS: Record<string, { role: string; min: string | null; max: string | null; step: string | null; name: string }> = {
   'sec-range': { role: 'slider', min: '0', max: '1000', step: '1', name: '단면 위치' },
   'fov-range': { role: 'slider', min: '10', max: '120', step: '1', name: '시야각(도)' },
+  // 589차 조립 그림의 떨어뜨리기 막대는 이 화면들에 없다(값 글 「40%」는 apart589 시험이 본다)
   bar: { role: 'progressbar', min: '0', max: '100', step: null, name: '해석 진행률' },
   resizer: { role: 'separator', min: null, max: null, step: null, name: '패널 크기 바꾸기(끌기·누르기·화살표 키, 두 번 누르면 처음 크기)' },
 };
@@ -352,7 +353,7 @@ afterAll(() => {
 });
 
 describe('345차 (가) 값 위젯 표', () => {
-  it('src에서 값 위젯을 만드는 자리는 app.ts 셋(단면 위치·시야각 막대·진행 막대)과 STL 변환 쪽 진행 막대 — 새 값 위젯은 값 글과 함께 이 표에', () => {
+  it('src에서 값 위젯을 만드는 자리는 app.ts 셋(단면 위치·시야각 막대·진행 막대)과 조립 그림의 떨어뜨리기 막대(589차)와 STL 변환 쪽 진행 막대 — 새 값 위젯은 값 글과 함께 이 표에', () => {
     const src = resolve(__dirname, '../../src');
     const got: Record<string, number> = {};
     for (const f of readdirSync(src, { recursive: true }) as string[]) {
@@ -366,7 +367,7 @@ describe('345차 (가) 값 위젯 표', () => {
     // 561차 견주기 탭의 진행 막대 하나(<progress max=1>, 이름 「앞 판과 견주기」 — 곁의 상태 줄이 단계를 말함)
     // 563차 판 부품 탭의 진행 막대 하나(<progress max=1>, 이름 「판 부품 찾는 중…」 — 곁의 상태 줄과 같은 글)
     // 572차 앞 판과 견준 부품의 진행 막대 하나(<progress max=1>, 이름 「앞 판의 부품과 견주는 중…」 — 곁의 상태 줄과 같은 글)
-    expect(got).toEqual({ 'src/app/app.ts': 3, 'src/app/compareview.ts': 1, 'src/app/exportmesh.ts': 1, 'src/app/platesview.ts': 1, 'src/app/versusview.ts': 1, 'src/convert/tool.ts': 1 });
+    expect(got).toEqual({ 'src/app/apartview.ts': 1, 'src/app/app.ts': 3, 'src/app/compareview.ts': 1, 'src/app/exportmesh.ts': 1, 'src/app/platesview.ts': 1, 'src/app/versusview.ts': 1, 'src/convert/tool.ts': 1 });
   });
 });
 

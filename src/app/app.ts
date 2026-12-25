@@ -2022,10 +2022,13 @@ export class SkpViewerApp implements PanelHost {
     if (this.measureTool?.active) return;
     // 걷는 중 누르기는 고르지 않는다(두 번 누르기는 코어가 그 자리에 서는 데 쓰고 두 번째는 알리지 않는다 — 그룹에 들어가지 않게)
     if (this.walking) return;
+    p = d.plates?.home(p) ?? p;
     // 안내점·안내선 둘레를 누르면 형상 대신 그 안내를 고른다(SketchUp 고르기 도구 — 측정 도구 조각의 pickGuide, 없으면 고른 안내를 푼다.
     // Ctrl·Shift(Mac은 Option·Shift)를 누른 채면 고른 안내에 넣고 뺀다). 키보드 Enter는 가상 커서 자리, 돌려 고른 후보(e.cycle)는 그 후보 그대로
     const up = e?.pointerType === 'keyboard' ? this.keyPick?.clientPoint() : this.lastUp && performance.now() - this.lastUp.t < 1000 ? this.lastUp : null;
-    if (up && !e?.cycle && this.measureTool?.pickGuide(up.x, up.y, e?.pointerType ?? 'mouse', e)) {
+    // 589차: 조립 그림의 부품 번호를 눌렀으면 그 줄로
+    if (up && !e?.cycle && d.plates?.tap(up.x, up.y, e?.pointerType === 'touch')) return;
+    if (up && !e?.cycle && !d.plates?.raised && this.measureTool?.pickGuide(up.x, up.y, e?.pointerType ?? 'mouse', e)) {
       this.applySelection(null, false);
       return;
     }
@@ -2261,7 +2264,7 @@ export class SkpViewerApp implements PanelHost {
     if (!d || !v) return;
     this.unwidenScene();
     const sel = d.selection;
-    const pb = partBox(d, sel);
+    const pb = d.plates?.where() ?? partBox(d, sel);
     if (pb) {
       this.animateCamera(sceneCamera!.cameraForBox(v.getCamera(), pb, v.canvas.clientWidth / Math.max(1, v.canvas.clientHeight)));
       return;
@@ -2505,7 +2508,7 @@ export class SkpViewerApp implements PanelHost {
     if (!panel) return;
     this.lookTouched('hiddenTags');
     this.panel.refreshVisibility();
-    if (old.size || d.hiddenTagNodes.size) this.refreshItemVisibility();
+    if (old.size || d.hiddenTagNodes.size || d.plates?.raised) this.refreshItemVisibility();
     else this.refreshAnnotations();
   }
 
@@ -3048,6 +3051,7 @@ export class SkpViewerApp implements PanelHost {
     }
     // 561차: 앞 판과 견주는 동안 겹쳐 그린 것이 대신하는 그룹
     d.compare?.cover(this.hiddenRanges);
+    d.plates?.cover(this.hiddenRanges);
     // 카메라를 보는 그물은 삼각형을 모두 숨기면 그 배치의 모서리(윤곽선)도(hiddenSelection)
     const next = new Set<string>();
     for (const [item, list] of this.hiddenRanges) {
@@ -3078,10 +3082,10 @@ export class SkpViewerApp implements PanelHost {
     if (v) fileSections?.syncSectionPlanes(v, d);
     const sec = v?.section ?? null;
     l.setFilter({
-      texts: d.showTexts,
-      dimensions: d.showDimensions,
+      texts: d.showTexts && !d.plates?.raised,
+      dimensions: d.showDimensions && !d.plates?.raised,
       // 518차: 단면 기호 글은 단면 기호와 함께 켜고 끈다
-      sectionPlanes: d.showSectionPlanes,
+      sectionPlanes: d.showSectionPlanes && !d.plates?.raised,
       hiddenTags,
       isNodeHidden: (n) => nodeHiddenForLabels(d, n),
       showHidden: d.showHidden,
@@ -3115,7 +3119,7 @@ export class SkpViewerApp implements PanelHost {
       lineVisible: (id) => {
         const li = d.lineIndex.get(id);
         const l = li === undefined ? undefined : d.scene.lines[li];
-        return !!l && itemVisible(d, d.scene.meshes.length + li!) && !(l.group && tagHidden(d, l.group));
+        return !!l && !d.plates?.raised && itemVisible(d, d.scene.meshes.length + li!) && !(l.group && tagHidden(d, l.group));
       },
       nodeHidden: (n) => nodeHiddenByUser(d, n),
       color: (id) => rgbCss(want.get(id) ?? lineOf(id)?.color ?? DEFAULT_EDGE_COLOR),
@@ -3553,6 +3557,7 @@ export class SkpViewerApp implements PanelHost {
     const back = keepBarFocus(this.els.measureBar, this.measureModeNow === 'protractor' ? this.els.protractorBtn : this.els.measureBtn);
     t.setMode(mode);
     if (!mode) this.doc.measure = null;
+    this.doc.plates?.hold();
     this.panel.refreshSelection();
     this.refreshToolbar();
     this.refreshStatus();
@@ -3974,6 +3979,7 @@ export class SkpViewerApp implements PanelHost {
           d,
           file,
         );
+        d.plates?.hold();
         void d.compare.start();
       },
       (e: unknown) => this.loadFailed('앞 판과 견주기', () => this.compare(file), e),
@@ -3995,7 +4001,7 @@ export class SkpViewerApp implements PanelHost {
       (m) => {
         this.loadDone('판 부품 목록');
         if (this.doc !== d || d.plates) return;
-        d.plates = new m.PlatesView({ viewer: () => this.viewer, overlay: () => this.overlay, doc: () => this.doc, select: (sel) => this.applySelection(sel, false), show, notify: (kind, title, text) => this.showNotice(kind, title, text, kind === 'info'), track: trackExport }, d);
+        d.plates = new m.PlatesView({ viewer: () => this.viewer, overlay: () => this.overlay, doc: () => this.doc, select: (sel) => this.applySelection(sel, false), show, notify: (kind, title, text) => this.showNotice(kind, title, text, kind === 'info'), track: trackExport, refresh: () => this.refreshItemVisibility(), fly: (c) => (this.viewTouched(true), this.animateCamera(c)), camera: (box) => this.viewer && sceneCamera!.cameraForBox(this.viewer.getCamera(), box, this.viewAspect(this.viewer)), theme: () => this.applyTheme(), measuring: () => this.measuring, loaded: (name) => this.loadDone(name), failed: (name, again, e) => this.loadFailed(name, again, e) }, d);
         void d.plates.start();
       },
       (e: unknown) => this.loadFailed('판 부품 목록', () => this.plates(), e),

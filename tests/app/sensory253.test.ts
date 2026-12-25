@@ -326,6 +326,9 @@ const ORDER: [string, Order, string][] = [
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-side + .ex-side { grid-row: 2 }', '통과', '〃'],
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-acts { grid-column: 2 }', '통과', '저장·공유는 담을 것 아래 — Tab 차례도 그 다음'],
   ['@media (max-height: 499.98px) and (min-width: 520px) .ex-mesh > .ex-acts { grid-row: 3 }', '통과', '〃'],
+  // 589차: 조립 그림을 인쇄한 쪽 — 그림 위에 번호(종이에만, 같은 번호가 그 아래의 표에)
+  ['@media print .apart-fig img { position: absolute }', '꾸밈', '인쇄한 조립 그림을 부품이 놓인 데만 오려 보임'],
+  ['@media print .apart-fig svg { position: absolute }', '꾸밈', '그 그림 위의 번호 — 그림의 일부'],
   ['.measure-log { position: absolute }', '통과', '펼치기 버튼(aria-controls) 뒤 펼침 내용 — 화면은 띠 위'],
   ['.mb-lockmenu { position: absolute }', '통과', '잠금 버튼(aria-controls) 뒤 띠 끝 — 화면은 띠 위'],
   ['.measure-flash { position: absolute }', '알림 영역 관례', 'role=status 잠깐 알림(글만)'],
@@ -433,12 +436,12 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
     const ts = grep(TS_CSS);
     expect(counts(ts)).toEqual(counts(TS_AT));
     for (const [f, rows] of Object.entries(TS_AT)) rows.forEach(([re], i) => expect(ts[f]?.[i], `${f} ${i + 1}`).toMatch(re));
-    // 셈: styles.css 44 = 통과 31(587차 가공 합계의 줄 41번, 572차 짝을 정하지 못한 줄 36번, 563차 판이 아닌 것의 줄 37번, 571차 이름표 38·39번, 561차 견주기 줄 40번, 323차 건너뛰기 링크 44번, 560차 낮은 화면의 저장 창 24~30번) · 실패 0 · 셈 밖 13(알림 영역 관례 3·꾸밈 4·3D 덧그림 6 — 553차 치수선 토막 20번, 555차 장면 틀 띠 13번), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
+    // 셈: styles.css 46 = 589차 조립 그림의 인쇄 쪽 둘(꾸밈) · 통과 31(587차 가공 합계의 줄 41번, 572차 짝을 정하지 못한 줄 36번, 563차 판이 아닌 것의 줄 37번, 571차 이름표 38·39번, 561차 견주기 줄 40번, 323차 건너뛰기 링크 44번, 560차 낮은 화면의 저장 창 24~30번) · 실패 0 · 셈 밖 13(알림 영역 관례 3·꾸밈 4·3D 덧그림 6 — 553차 치수선 토막 20번, 555차 장면 틀 띠 13번), .ts 7 = 셈 밖 7(3D 덧그림 5·보이지 않음 2)
     const n = (o: Order): number[] => ORDER.flatMap(([, v], i) => (v === o ? [i + 1] : []));
     expect([n('통과'), n('알림 영역 관례'), n('꾸밈'), n('3D 덧그림'), n('보이지 않음')]).toEqual([
-      [1, 2, 3, 5, 6, 7, 9, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 35, 36, 37, 38, 39, 40, 41, 44],
-      [4, 33, 34],
-      [8, 14, 42, 43],
+      [1, 2, 3, 5, 6, 7, 9, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 33, 34, 37, 38, 39, 40, 41, 42, 43, 46],
+      [4, 35, 36],
+      [8, 14, 31, 32, 44, 45],
       [10, 11, 12, 13, 19, 20],
       [],
     ]);

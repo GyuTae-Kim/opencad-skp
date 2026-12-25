@@ -161,6 +161,9 @@ const FLOAT: Readonly<Record<string, Float>> = {
   // 571차: 판 부품 탭의 이름표 본과 인쇄 쪽(labelview.ts) — 넘침을 자르는 제 칸(.label-show · .label-page) 안에서만
   '.label': { row: 36, verdict: 'none', what: '이름표 한 장(탭의 본과 인쇄 쪽)', why: '넘침을 자르는 제 칸 안 — 그 칸에는 초점 받는 것이 없음' },
   '.label > div': { row: 37, verdict: 'none', what: '이름표 안의 글과 그림', why: '이름표 안' },
+  // 589차: 조립 그림을 인쇄한 쪽(apartview.ts) — 종이에만
+  'print | .apart-fig img': { row: 38, verdict: 'none', what: '인쇄한 조립 그림', why: '종이 — 초점이 없음' },
+  'print | .apart-fig svg': { row: 39, verdict: 'none', what: '인쇄한 조립 그림의 번호', why: '종이 — 초점이 없음' },
 };
 
 // ───────────────────────── 3D 보기 칸(app.ts 차례) ─────────────────────────
@@ -274,11 +277,11 @@ describe('243차: 키보드 초점 칸이 앱이 띄운 다른 칸에 통째로 
     expect(RULES.filter((r) => /position:\s*sticky/.test(r.body)).map(key)).toEqual(['(min-width: 760px) and (min-height: 600px) | .cmp-nav']);
     expect(RULES.filter((r) => /scroll-margin-top:\s*var\(--cmp-nav/.test(r.body)).map(key)).toEqual(['(min-width: 760px) and (min-height: 600px) | .cmp-row']);
     expect(RULES.filter((r) => /position:\s*static/.test(r.body)).map(key)).toContain('(min-width: 760px) and (min-height: 600px) | .cmp-nav.is-tall');
-    // 줄 번호 1~31(progress.md 표)과 323차 32(건너뛰기 링크)·553차 33(치수선 토막)·555차 34(장면 틀 띠)·561차 35(견주기 탭의 오가는 줄)·571차 36~37(이름표), 판정 여섯 꼴의 셈
-    expect(Object.values(FLOAT).map((f) => f.row)).toEqual(Array.from({ length: 37 }, (_, i) => i + 1));
+    // 줄 번호 1~31(progress.md 표)과 323차 32(건너뛰기 링크)·553차 33(치수선 토막)·555차 34(장면 틀 띠)·561차 35(견주기 탭의 오가는 줄)·571차 36~37(이름표)·589차 38~39(인쇄한 조립 그림), 판정 여섯 꼴의 셈
+    expect(Object.values(FLOAT).map((f) => f.row)).toEqual(Array.from({ length: 39 }, (_, i) => i + 1));
     const by = (v: Verdict): number[] => Object.values(FLOAT).filter((f) => f.verdict === v).map((f) => f.row);
     expect([by('none'), by('partial'), by('exempt'), by('whole-fixed'), by('whole-left'), by('fix')]).toEqual([
-      [1, 5, 13, 20, 28, 29, 32, 36, 37],
+      [1, 5, 13, 20, 28, 29, 32, 36, 37, 38, 39],
       [7, 8, 9, 10, 11, 12, 15, 17, 18, 19, 25, 33, 34, 35],
       [4, 6, 21, 27],
       [3, 14, 16, 22, 23, 24, 26],

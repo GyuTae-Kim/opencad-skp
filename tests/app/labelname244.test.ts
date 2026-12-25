@@ -553,6 +553,7 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     // 572차: versusview.ts 1(진행 막대 = 곁의 상태 줄과 같은 글)
     // 563차: platesview.ts 2(범위 묶음 「담을 것」 = 그 안 라디오의 감싼 글이 이름·진행 막대 = 곁의 상태 줄과 같은 글)
     // 579차: barview.ts 1(원재의 배치도 role=img — 누를 칸이 아니고, 바로 위 보이는 제목 「n번 원재」가 이름에 든다). 581차 +2: 가진 토막의 줄(role=group 「토막 n」)과 그 지우기 단추(「토막 n 지우기」 — 보이는 「지우기」가 든다)
-    expect(got).toEqual({ 'app.ts': 35, 'attrview.ts': 2, 'barview.ts': 3, 'compareview.ts': 4, 'edgeview.ts': 3, 'exporter.ts': 2, 'exportmesh.ts': 3, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'nestview.ts': 3, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'platesview.ts': 2, 'printscale.ts': 3, 'shortcuts.ts': 3, 'vcb.ts': 4, 'versusview.ts': 1 });
+    // 589차: apartview.ts 1(떨어뜨리기 막대 — 이름이 보이는 글과 같다. 감싼 이름표에 든 「40%」까지 이름이 되지 않게 따로 단다)
+    expect(got).toEqual({ 'apartview.ts': 1, 'app.ts': 35, 'attrview.ts': 2, 'barview.ts': 3, 'compareview.ts': 4, 'edgeview.ts': 3, 'exporter.ts': 2, 'exportmesh.ts': 3, 'i18n.ts': 4, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'nestview.ts': 3, 'openurl.ts': 1, 'panel.ts': 16, 'picklist.ts': 2, 'platesview.ts': 2, 'printscale.ts': 3, 'shortcuts.ts': 3, 'vcb.ts': 4, 'versusview.ts': 1 });
   });
 });

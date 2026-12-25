@@ -128,6 +128,7 @@ const NONE = new Set([
   '(pointer: coarse) | .icon-btn',
   '(pointer: coarse) | .sec-range',
   '(pointer: coarse) | .cam-bar .fov-range',
+  '(pointer: coarse) | .apart-range',
   "(pointer: coarse) | .prow.pick > input[type='checkbox']",
   // 323차: 건너뛰기 링크가 초점이 없을 때의 1화소 자름(보이는 글 없음 — 초점이 오면 높이를 못 박지 않은 바탕 규칙 .skip-link)
   '.skip-link:not(:focus)',
