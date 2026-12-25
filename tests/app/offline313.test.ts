@@ -77,6 +77,8 @@ const LATE: Record<string, string> = {
   // 589차: 조립 그림(판 부품 탭에서 누를 때 받음)
   'src/app/platesview.ts ./apartview': '조립 그림 — loadFailed(앱이 넘긴 failed)',
   // 590차: 치수 도면(〃)
+  // 591차: 작업 묶음(〃)
+  'src/app/platesview.ts ./packview': '작업 묶음 — loadFailed(앱이 넘긴 failed)',
   'src/app/platesview.ts ./sizeview': '치수 도면 — loadFailed(앱이 넘긴 failed)',
   'src/worker/parse.worker.ts ../convert/platesjob': '판 부품 찾기의 셈 — 판 부품 탭의 상태 줄에 「변환 기능을 받지 못했습니다」(GLB 쓰기와 같은 길 — 다시 찾으면 다시 받음)',
   // 572차: 두 판의 부품 견주기(앞 판을 고른 때만 — 읽기 전에 받는다)

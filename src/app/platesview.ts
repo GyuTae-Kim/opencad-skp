@@ -14,6 +14,7 @@
  * - 588차: 「가공 도면 인쇄」(drawview.ts)는 부품마다 한 쪽에 윤곽과 구멍 · 홈의 자리를 그려 인쇄한다
  * - 589차: 「조립 그림」(apartview.ts — 누를 때 받는 조각)은 3D 보기의 부품마다 번호를 붙이고 조립한 방향으로 떨어뜨려 보이고 인쇄한다
  * - 590차: 「치수 도면」(sizeview.ts — 누를 때 받는 조각)은 가구 전체를 앞 · 위 · 오른쪽에서 본 그림에 전체 크기와 칸의 안쪽 치수를 넣어 인쇄하고 DXF로 저장한다
+ * - 591차: 「작업 묶음 인쇄」(packview.ts — 누를 때 받는 조각)는 위의 도면과 표 가운데 고른 것을 한 번에 인쇄한다. 단추는 저장 · 인쇄 · 셈 · 목록으로 묶어 놓는다
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
  * - 575차: 고른 재질에 테이프의 두께를 넣으면 마감 크기와 재단 크기를 나란히 적고, DXF의 자르는 윤곽과 재단 배치·이름표도 그 재단 크기를 쓴다. 넣지 않으면 전과 같다
  * - 577차: 그때 옆면 구멍과 홈은 재단한 판의 끝에서 잰 자리와 깊이도 적는다(목록은 괄호 안에, CSV는 마감과 재단의 두 칸 — convert/sidecuts.ts)
@@ -25,6 +26,7 @@ import type { Pick3d } from 'opencad-viewer3d/types';
 import { MeshMaker } from '../convert/make';
 import { MESH_MIME, MeshRefused, type MeshFile } from '../convert/rules';
 import type { ApartView } from './apartview';
+import type { PackView } from './packview';
 import type { SizeView } from './sizeview';
 import { litIds, litRanges, nodeSelection, selectedNode, selectionIds, selectionRanges, type Selection, type SkpDoc } from './doc';
 import { h } from './dom';
@@ -45,7 +47,7 @@ import { groupSection, hint, section } from './panel';
 import { nameOf, num, save, table, text } from './partscsv';
 import { creases } from './plateglow';
 import type { SideCut } from '../convert/sidecuts';
-import { barTexts, boreTexts, carveTexts, CAVITY, lostNote, millTexts, names, rimSaid, rimsShown, rimTexts, type Sawn, sideNote, slopeNote, slotTexts, tieNote, tiltNote, untold } from './platetext';
+import { barTexts, boreTexts, carveTexts, CAVITY, lostNote, millTexts, names, rimSaid, rimsShown, rimTexts, rowNotes, type Sawn, sideNote, slopeNote, slotTexts, tieNote, tiltNote, untold } from './platetext';
 import type { MeshScope, PlateCarve, PlateList, PlateLoop, PlateMill, PlateRow, PlateWhy } from './protocol';
 import { normalizeRanges, subtractRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
@@ -209,7 +211,7 @@ export function platesCsv(l: Pick<PlateList, 'rows'>, u: UnitsDisplay, lang: str
       list(r.tags),
       r.bar ? '' : String(r.holes),
       r.bar ? '' : text(r.depths.map(len).join(' / ')),
-      text([cut && 'why' in cut ? mixText(lostNote(r, cut.why)) : '', r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, tieNote(r) ?? '', r.side ? sideNote(r) : '', r.slope ? slopeNote(r) : '', r.tilt ? tiltNote(r) : '', r.cavity ? CAVITY : ''].filter(Boolean).map(uiText).join(' · ')),
+      text(rowNotes(r, cut && 'why' in cut ? cut.why : null).join(' · ')),
       ...(bored ? sides(plate.bores, sawn?.bores, (at, x) => boreTexts(at, x, len, unit, ' / ')) : []),
       ...(slotted ? sides(plate.slots, sawn?.slots, (at, x) => slotTexts(at, x, len, unit, ' / ')) : []),
       ...(carved ? sides<PlateMill | PlateCarve>(faces(plate.mills, plate.carves) as (PlateMill | PlateCarve)[], cut && !('why' in cut) && !r.bar ? faces(cut.mills ?? r.mills, sawn?.carves) : [], (_, x) => [...millTexts(x.filter(milled), len, unit), ...carveTexts(x.flatMap((y) => (milled(y) ? [] : [y])), len, unit)]) : []),
@@ -266,6 +268,9 @@ export class PlatesView {
   /** 590차: 치수 도면(누를 때 받는다) */
   private sizes: SizeView | null = null;
   private sizing = false;
+  /** 591차: 작업 묶음(누를 때 받는다) */
+  private pack: PackView | null = null;
+  private packing = false;
 
   constructor(
     private readonly host: PlatesHost,
@@ -299,6 +304,7 @@ export class PlatesView {
     this.works.set(null);
     this.apart?.set(null);
     this.sizes?.set(null);
+    this.pack?.set(null);
     this.said = [];
     this.shown = ROWS;
     this.rowOf.clear();
@@ -345,6 +351,7 @@ export class PlatesView {
         if (this.aparting) this.apart?.open();
         this.sizes?.set(this.list);
         if (this.sizing) this.sizes?.open();
+        this.pack?.set(this.list);
         this.lines().forEach((l, i) => {
           // 568차: 빈 데의 벽은 그 판의 일부라, 그 그룹을 고르면 판의 줄을 표시한다
           if ('why' in l && l.why === 'void') return;
@@ -380,6 +387,7 @@ export class PlatesView {
     this.apart?.forget();
     this.sizes?.close();
     this.sizes?.set(null);
+    this.pack?.set(null);
     this.at = -1;
     this.list = this.file = null;
   }
@@ -559,69 +567,115 @@ export class PlatesView {
     this.body?.querySelector(`.plate-row[data-row="${k}"]`)?.scrollIntoView?.({ block: 'center' });
     return true;
   }
+  /** 조립 그림의 조각을 받는다. again: 받지 못했을 때 다시 할 일. 받지 못했거나 그사이 다른 문서를 열었으면 null */
+  private async getApart(again: () => void): Promise<ApartView | null> {
+    const { d, host } = this;
+    if (this.apart) return this.apart;
+    let m: typeof import('./apartview');
+    try {
+      m = await import('./apartview');
+    } catch (e) {
+      host.failed('조립 그림', again, e);
+      return null;
+    }
+    host.loaded('조립 그림');
+    if (host.doc() !== d || d.plates !== this) return null;
+    if (!this.apart) {
+      this.apart = new m.ApartView({
+        viewer: () => host.viewer(),
+        overlay: () => host.overlay(),
+        refresh: () => host.refresh(),
+        relight: () => this.relight(),
+        fly: (to) => host.fly(to),
+        camera: (box) => host.camera(box),
+        theme: () => host.theme(),
+        why: () => (host.measuring() ? '재는 동안에는 제자리에 둡니다. 재기를 끄면 다시 떨어뜨립니다.' : d.compare ? '앞 판과 견주는 동안에는 제자리에 둡니다. 견주기를 끄면 다시 떨어뜨립니다.' : null),
+      }, d);
+      this.apart.set(this.list);
+    }
+    return this.apart;
+  }
   /** 조립 그림을 펴고 접는다. 처음이면 조각을 받는다 */
   private async toggleApart(): Promise<void> {
-    const { d, host } = this;
+    const { host } = this;
     if (this.aparting) {
       this.aparting = false;
       this.apart!.close();
     } else {
-      if (!this.apart) {
-        let m: typeof import('./apartview');
-        try {
-          m = await import('./apartview');
-        } catch (e) {
-          return host.failed('조립 그림', () => void this.toggleApart(), e);
-        }
-        host.loaded('조립 그림');
-        if (host.doc() !== d || d.plates !== this) return;
-        this.apart ??= new m.ApartView({
-          viewer: () => host.viewer(),
-          overlay: () => host.overlay(),
-          refresh: () => host.refresh(),
-          relight: () => this.relight(),
-          fly: (to) => host.fly(to),
-          camera: (box) => host.camera(box),
-          theme: () => host.theme(),
-          why: () => (host.measuring() ? '재는 동안에는 제자리에 둡니다. 재기를 끄면 다시 떨어뜨립니다.' : d.compare ? '앞 판과 견주는 동안에는 제자리에 둡니다. 견주기를 끄면 다시 떨어뜨립니다.' : null),
-        }, d);
-        this.apart.set(this.list);
-      }
+      const apart = await this.getApart(() => void this.toggleApart());
+      if (!apart) return;
       this.aparting = true;
-      this.apart.open();
-      this.apart.mark(this.at);
+      apart.open();
+      apart.mark(this.at);
     }
     host.show();
     const at = this.body?.querySelector<HTMLElement>(this.aparting ? '.apart-range' : '.plate-apart');
     at?.focus({ preventScroll: true });
     if (this.aparting) at?.closest('.apart')?.scrollIntoView?.({ block: 'nearest' });
   }
-  /** 590차: 치수 도면을 펴고 접는다. 처음이면 조각을 받는다 */
-  private async toggleSizes(): Promise<void> {
+  /** 590차: 치수 도면의 조각을 받는다(위와 같다) */
+  private async getSizes(again: () => void): Promise<SizeView | null> {
     const { d, host } = this;
+    if (this.sizes) return this.sizes;
+    let m: typeof import('./sizeview');
+    try {
+      m = await import('./sizeview');
+    } catch (e) {
+      host.failed('치수 도면', again, e);
+      return null;
+    }
+    host.loaded('치수 도면');
+    if (host.doc() !== d || d.plates !== this) return null;
+    if (!this.sizes) {
+      this.sizes = new m.SizeView(d, () => host.track('dxf'));
+      this.sizes.set(this.list);
+    }
+    return this.sizes;
+  }
+  /** 치수 도면을 펴고 접는다. 처음이면 조각을 받는다 */
+  private async toggleSizes(): Promise<void> {
+    const { host } = this;
     if (this.sizing) {
       this.sizing = false;
       this.sizes!.close();
     } else {
-      if (!this.sizes) {
-        let m: typeof import('./sizeview');
-        try {
-          m = await import('./sizeview');
-        } catch (e) {
-          return host.failed('치수 도면', () => void this.toggleSizes(), e);
-        }
-        host.loaded('치수 도면');
-        if (host.doc() !== d || d.plates !== this) return;
-        this.sizes ??= new m.SizeView(d, () => host.track('dxf'));
-        this.sizes.set(this.list);
-      }
+      const sizes = await this.getSizes(() => void this.toggleSizes());
+      if (!sizes) return;
       this.sizing = true;
-      if (this.list) this.sizes.open();
+      if (this.list) sizes.open();
     }
     host.show();
     const at = this.body?.querySelector<HTMLElement>(this.sizing ? '.sizes .nest-input' : '.plate-sizes');
     at?.focus({ preventScroll: true });
     if (this.sizing) at?.closest('.sizes')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 591차: 작업 묶음을 펴고 접는다. 처음이면 조각을 받는다 */
+  private async togglePack(): Promise<void> {
+    const { d, host } = this;
+    if (this.packing) {
+      this.packing = false;
+      this.pack!.stop();
+    } else {
+      if (!this.pack) {
+        let m: typeof import('./packview');
+        try {
+          m = await import('./packview');
+        } catch (e) {
+          return host.failed('작업 묶음 인쇄', () => void this.togglePack(), e);
+        }
+        host.loaded('작업 묶음 인쇄');
+        if (host.doc() !== d || d.plates !== this) return;
+        const { draws, nest, bars, works } = this;
+        const again = (): void => this.pack!.start();
+        this.pack ??= new m.PackView({ sizes: () => this.getSizes(again), apart: () => this.getApart(again), draws, nest, bars, works }, d, this.edges, this.recut);
+        this.pack.set(this.list);
+      }
+      this.packing = true;
+    }
+    host.show();
+    const at = this.body?.querySelector<HTMLElement>(this.packing ? '.pack input' : '.plate-pack');
+    at?.focus({ preventScroll: true });
+    if (this.packing) at?.closest('.pack')?.scrollIntoView?.({ block: 'nearest' });
   }
   /** 강조를 다시 칠한다(사본으로 바꾸거나 되돌린 뒤) */
   private relight(): void {
@@ -686,13 +740,17 @@ export class PlatesView {
     tags?.setAttribute('aria-expanded', String(this.labeling));
     const draws = list?.rows.length ? btn('가공 도면 인쇄', () => this.toggleDraws(), 'plate-draws') : null;
     draws?.setAttribute('aria-expanded', String(this.drawing));
+    const pack = list?.rows.length ? btn('작업 묶음 인쇄', () => void this.togglePack(), 'plate-pack') : null;
+    pack?.setAttribute('aria-expanded', String(this.packing));
+    /** 하는 일이 같은 단추끼리 */
+    const acts = (name: string, ...l: (HTMLElement | null)[]): HTMLElement | null => (l.some(Boolean) ? h('div', { class: 'file-acts plate-acts', role: 'group', 'aria-label': name }, h('span', { class: 'plate-acts-name', 'aria-hidden': 'true' }, name), ...l) : null);
     const old = list && btn('앞 판의 부품과 견주기…', () => pickSkp(old!, (file) => void this.versus.start(file, this.picked ? null : this.scope, this.guess)), 'plate-versus');
     body.append(
       section(
         '판 부품',
         h(
           'div',
-          { role: 'radiogroup', 'aria-label': '담을 것' },
+          { class: 'plate-scope', role: 'radiogroup', 'aria-label': '담을 것' },
           opt('radio', '화면에 보이는 것만', !this.picked, () => this.pick(false)),
           opt('radio', '고른 것만', this.picked, () => this.pick(true)),
         ),
@@ -704,22 +762,10 @@ export class PlatesView {
         busy ? h('progress', { max: 1, 'aria-label': '판 부품 찾는 중…', style: 'width:100%' }) : null,
         ...notes.map((x) => hint(x)),
         ...[...(notice ? [notice.title, notice.text] : []), ...warnings].map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
-        h(
-          'div',
-          { class: 'file-acts' },
-          list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null,
-          list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null,
-          sums,
-          apart,
-          sizes,
-          nest,
-          cut,
-          draws,
-          tags,
-          old,
-          busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'),
-          btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off'),
-        ),
+        acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null),
+        acts('인쇄', pack, sizes, apart, draws, tags),
+        acts('셈', sums, nest, cut),
+        acts('목록', old, busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'), btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off')),
         h('div', { class: 'plate-said', role: 'status', 'data-i18n-skip': '' }),
       ),
     );
@@ -735,6 +781,7 @@ export class PlatesView {
         draw(el);
       });
     };
+    if (pack && this.packing) piece((el) => this.pack!.render(el));
     if (apart && this.aparting) {
       const el = h('div', { class: 'plate-piece' });
       body.append(el);

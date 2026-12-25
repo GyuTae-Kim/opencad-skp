@@ -5,11 +5,13 @@
  * - 치수는 마감 크기(모형 그대로)로 적는다. 테이프의 두께를 넣었으면 재단 크기로 적게 고를 수 있고, 어느 크기인지 쪽마다 적는다. 재단 크기를 셈하지 못한 부품은 까닭과 함께 마감 크기로 그린다
  * - 크기를 읽지 못한 구멍과 홈, 그림에 자리가 없어 적지 못한 이름은 그 부품의 쪽에 그렇다고 적는다. 빠진 것이 있는데 다 적은 것처럼 보이지 않게 한다
  * - 표가 길면 다음 쪽으로 이어지고, 이어진 쪽의 머리에도 번호와 이름, 크기가 나온다(표의 머리 줄)
+ * - 591차: 각재는 가공이 있는 면마다 그린다(barlay.ts). 전에는 앞쪽 면 하나만 그리고 나머지 면의 구멍과 홈은 글로만 적었다
  * - 번호와 이름, 개수는 목록 · DXF · CSV · 이름표와 같다. 앞 판과 견줘 고른 부품만 쓰는 중이면(recut.ts) 그 부품과 그 개수다
  */
+import { barFaces, type FaceDrawing } from './barlay';
 import { h } from './dom';
 import type { SkpDoc } from './doc';
-import { along, type Drawing, drawingOf, fitScale, type Seat, stretch, viewSvg } from './drawlay';
+import { along, type Drawing, drawingOf, fitScale, type Seat, stretch, type View, viewSvg } from './drawlay';
 import type { EdgeView } from './edgeview';
 import { printPages } from './exporter';
 import { fileText as F, joinMixed, mix, nameText, type Mixed } from './filetext';
@@ -31,6 +33,11 @@ interface Typed {
   /** 부품 번호 */
   rows: string;
 }
+/** 부품의 줄과 만들 개수 */
+export interface Chosen {
+  row: number;
+  count: number;
+}
 const typed: Partial<Record<'mm' | 'in', Typed>> = {};
 /** 처음으로(시험) */
 export const resetDrawings = (): void => (['mm', 'in'] as const).forEach((u) => delete typed[u]);
@@ -48,6 +55,15 @@ export function readRows(s: string, count: number): number[] | null {
   }
   return [...out].sort((a, b) => a - b);
 }
+/** 591차: 각재의 면마다 무엇을 어디에서 잰 것인지. 네 면은 왼쪽 끝을 왼쪽에 두고 굴려 본 것이다 */
+const BAR_FACES: Readonly<Record<FaceDrawing['face'], readonly [seen: string, from: string]>> = {
+  4: ['앞쪽 면에서 본 모양', 'X는 왼쪽 끝에서, Y는 아래쪽 면에서 잰 거리입니다.'],
+  2: ['위쪽 면에서 본 모양', 'X는 왼쪽 끝에서, Y는 앞쪽 면에서 잰 거리입니다. 앞쪽 면은 도면의 아래에 있습니다.'],
+  5: ['뒤쪽 면에서 본 모양', 'X는 왼쪽 끝에서, Y는 아래쪽 면에서 잰 거리입니다. 아래쪽 면은 도면의 위에 있습니다.'],
+  3: ['아래쪽 면에서 본 모양', 'X는 왼쪽 끝에서, Y는 앞쪽 면에서 잰 거리입니다. 앞쪽 면은 도면의 위에 있습니다.'],
+  0: ['왼쪽 끝면에서 본 모양', 'X는 앞쪽 면에서, Y는 아래쪽 면에서 잰 거리입니다. 앞쪽 면은 도면의 오른쪽에 있습니다.'],
+  1: ['오른쪽 끝면에서 본 모양', 'X는 앞쪽 면에서, Y는 아래쪽 면에서 잰 거리입니다. 앞쪽 면은 도면의 왼쪽에 있습니다.'],
+};
 /** 가공이 있는 부품인가: 읽지 못한 것이 있거나 윤곽이 네모가 아닌 것도 */
 const worked = (r: PlateRow, loops: readonly PlateLoop[]): boolean =>
   !!(r.mills || r.carves || r.bores || r.slots || r.works || r.side || r.slope || r.tilt || r.cavity) || (loops.find((l) => l.layer === 'OUTLINE')?.segs.length ?? 0) !== 4;
@@ -71,14 +87,9 @@ export function drawingPage(o: { list: PlateList; shapes: readonly (readonly Pla
   const sides = now?.sides;
   const missed = (kind: 'gone' | 'edge'): number => [...(sides?.bores ?? []), ...(sides?.slots ?? [])].filter((x) => x === kind).length;
   const file = list.unit === 'in' ? 25.4 : 1;
-  const d: Drawing = drawingOf({
-    size, unit, per, n, file,
-    ...(r.bar ? { bar: true } : { mills: now?.mills ?? r.mills ?? [], carves: sides?.carves ?? r.carves ?? [], seats: r.seats ?? [], bores: own(sides?.bores ?? r.bores), slots: own(sides?.slots ?? r.slots) }),
-    loops: drawn.loops,
-    layers: (shapes[row] ?? []).map((l) => l.layer),
-    edges: drawn.edges,
-    from: [drawn.from[0] * file, drawn.from[1] * file],
-  });
+  const ask: Parameters<typeof barFaces>[0] = { size, unit, per, n, file, loops: drawn.loops, layers: (shapes[row] ?? []).map((l) => l.layer), edges: drawn.edges, from: [drawn.from[0] * file, drawn.from[1] * file] };
+  const bar = r.bar ? barFaces(ask, r.works ?? []) : null;
+  const d: Drawing = bar ? bar.faces[0]!.drawing : drawingOf({ ...ask, mills: now?.mills ?? r.mills ?? [], carves: sides?.carves ?? r.carves ?? [], seats: r.seats ?? [], bores: own(sides?.bores ?? r.bores), slots: own(sides?.slots ?? r.slots) });
 
   const p = (m: Mixed, cls = ''): HTMLElement => h('p', cls ? { class: cls } : {}, ...mixNodes(m));
   const tr = (cls: string, ...kids: (HTMLElement | null)[]): HTMLElement => h('tr', cls ? { class: cls } : {}, h('td', {}, ...kids));
@@ -119,33 +130,39 @@ export function drawingPage(o: { list: PlateList; shapes: readonly (readonly Pla
   const [w, tall] = [pw - 2 * MARGIN, ph - 2 * MARGIN];
   // 두 쪽을 그리면 저마다 낮게: 표까지 한 쪽에 들도록
   const scale = fitScale([L, W], w, d.views.length > 1 ? 0.32 * tall : 0.48 * tall);
+  // 각재: 네 면은 같은 축척으로, 두 끝면은 작으므로 저마다의 축척으로
+  const long = fitScale([L, Math.max(W, size[2])], w, 0.3 * tall);
+  const end = fitScale([size[2], W], w, 0.24 * tall);
+  const seen: { d: Drawing; v: View; scale: number; said: string; from?: string }[] = bar
+    ? bar.faces.map(({ face, drawing }) => ({ d: drawing, v: drawing.views[0]!, scale: face < 2 ? end : long, said: BAR_FACES[face][0], from: BAR_FACES[face][1] }))
+    : d.views.map((v) => ({ d, v, scale, said: v.back ? '뒷면에서 본 모양(좌우로 뒤집음)' : '앞면에서 본 모양' }));
   const comma = usesDecimalComma(document.documentElement.lang);
-  const works = d.views.map((v) => v.works.map((x) => tr('', h('p', {}, h('b', {}, x.name), ' ', ...mixNodes(x.said)), seatList(x.seats))));
-  const views = d.views.flatMap((v, i) => {
+  const views = seen.flatMap(({ d, v, scale, said, from }) => {
     const { svg, lost: hid } = viewSvg(d, v, scale, n);
-    const said = r.bar ? ['앞쪽 면에서 본 모양'] : v.back ? ['뒷면에서 본 모양(좌우로 뒤집음)'] : ['앞면에서 본 모양'];
     const pic = h('div', { html: svg });
     return [
-      tr('draw-fig', p(joinMixed([[put(said)], mix`축척 ${scaleName(scale, comma)}`]), 'draw-cap'), pic, hid ? p([`도면에 자리가 없어 이름을 적지 못한 것 ${fmtCount(hid)}개: 표의 자리로 찾으세요`]) : null),
-      ...works[i]!,
+      tr('draw-fig', p(joinMixed([[put([said])], mix`축척 ${scaleName(scale, comma)}`]), 'draw-cap'), from && v.works.length ? p([from]) : null, pic, hid ? p([`도면에 자리가 없어 이름을 적지 못한 것 ${fmtCount(hid)}개: 표의 자리로 찾으세요`]) : null),
+      ...v.works.map((x) => tr('', h('p', {}, h('b', {}, x.name), ' ', ...mixNodes(x.said)), seatList(x.seats))),
       ...(v.back ? [] : d.sides.map((x) => tr('', h('p', {}, h('b', {}, x.name), ' ', ...mixNodes(x.said))))),
     ];
   });
-  const bars = r.bar ? barTexts(r.works ?? [], n, unit, along(n, per)).map((m) => tr('', p(m))) : [];
+  const bars = bar ? barTexts(bar.rest, n, unit, along(n, per)).map((m) => tr('', p(m))) : [];
   const { corners } = d;
   const outline = !corners ? []
     : 'd' in corners ? [tr('', p(mix`둥근 윤곽: 지름 ${n(corners.d)} ${unit}`))]
     : 'many' in corners ? [tr('', p([`윤곽의 꼭짓점이 ${fmtCount(corners.many)}개라 자리를 적지 않았습니다. 윤곽은 DXF로 옮기세요.`]))]
     : [tr('', p(['윤곽의 꼭짓점: 왼쪽 아래에서 시작해 반시계로']), h('ul', { class: 'draw-seats' }, ...corners.at.map(({ p: q, r: round, in: hollow }, i) => h('li', {}, h('b', {}, String(i + 1)), ' ', `X ${n(q[0])} · Y ${n(q[1])}`, ...(round ? mixNodes([' ', put(hollow ? mix`(다음까지 안으로 파인 호, 반지름 ${n(round)})` : mix`(다음까지 호, 반지름 ${n(round)})`)]) : [])))))];
-  const some = (f: (s: Seat) => boolean): boolean => d.views.some((v) => v.works.some((x) => x.seats.some((s) => f(s.seat))));
+  const some = (f: (s: Seat) => boolean): boolean => seen.some(({ v }) => v.works.some((x) => x.seats.some((s) => f(s.seat))));
   const how: Mixed[] = [
-    ...(d.views.some((v) => v.works.length) || outline.length ? [['X는 도면의 왼쪽 끝에서, Y는 아래 끝에서 잰 거리입니다. 둥근 것은 가운데, 네모와 홈은 두 끝의 자리입니다.']] : []),
+    ...(bar && some(() => true) ? [['둥근 것은 가운데, 네모와 홈과 장부는 두 끝의 자리입니다.']] : []),
+    ...(!bar && (d.views.some((v) => v.works.length) || outline.length) ? [['X는 도면의 왼쪽 끝에서, Y는 아래 끝에서 잰 거리입니다. 둥근 것은 가운데, 네모와 홈은 두 끝의 자리입니다.']] : []),
     ...(some((s) => !!s.ends) ? [['비스듬히 놓인 것은 중심선의 두 끝을 (X; Y)로 적었습니다.']] : []),
     ...(!r.bar && r.carves?.some((x) => x.shape?.met) ? [['다른 홈과 만난 V홈의 끝은 두 중심선이 만나는 점입니다.']] : []),
     ...(!r.bar && r.mills?.some((x) => x.runs) ? [['서로 이어진 홈의 자리는 파낸 데의 두 끝이라, 다른 홈에서 멈춘 끝은 적힌 길이보다 그 홈의 폭의 반만큼 깁니다.']] : []),
     ...(some((s) => !!s.odd) ? [['네모나지 않은 것은 두른 네모의 자리입니다. 모양은 DXF로 옮기세요.']] : []),
     ...(d.sides.length ? [['옆면의 것은 앞면 도면에 점선으로 그렸고, 변과 끝은 그 도면에서 본 쪽입니다.']] : []),
-    ...(r.bar && r.works ? [['자리는 부재의 가장 바깥에서 잰 것이고, 면과 끝은 이 도면에서 본 쪽입니다. 점선은 다른 면의 것입니다.']] : []),
+    ...(bar && r.works ? [['자리는 부재의 가장 바깥에서 잰 것이고, 면과 끝의 이름은 앞쪽 면에서 본 도면의 쪽입니다. 점선은 다른 면의 것입니다.']] : []),
+    ...(bar && bar.faces.length > 1 ? [['네 면의 도면은 왼쪽 끝을 왼쪽에 둔 채 굴려 본 것이고, 두 끝면은 밖에서 본 것입니다.']] : []),
     ['도면에서 재지 말고 적힌 값을 쓰세요.'],
   ];
   const basis = !edges.cutting || r.bar ? null : now ? '이 쪽의 자리와 크기는 재단 크기(테이프를 붙이기 전)에서 잰 것입니다.' : '이 쪽의 자리와 크기는 마감 크기(테이프를 붙인 뒤)에서 잰 것입니다.';
@@ -202,24 +219,30 @@ export class DrawView {
   open(row: number): void {
     this.typed().rows = row >= 0 && row < (this.list?.rows.length ?? 0) ? String(row + 1) : '';
   }
-  /** 그릴 부품과 개수. 번호를 읽을 수 없으면 null */
-  private parts(): { rows: { row: number; count: number }[]; plain: number } | null {
+  /** 그릴 부품과 개수, 가공이 없어 뺀 부품의 수. 번호를 읽을 수 없으면 null */
+  private parts(): { rows: Chosen[]; plain: number } | null {
     const v = this.typed();
+    const asked = readRows(v.rows, this.list!.rows.length);
+    return asked && this.chosen(v.worked, asked);
+  }
+  /** 앞 판과 견줘 고른 부품만 쓰는 중이면 그것만. 591차: 작업 묶음도 쓴다 */
+  chosen(only: boolean, asked: Iterable<number> = this.list!.rows.keys()): { rows: Chosen[]; plain: number } {
     const list = this.list!;
-    const asked = readRows(v.rows, list.rows.length);
-    if (!asked) return null;
     const picks = this.recut.picks();
-    const all = asked.flatMap((row) => { const count = picks ? (picks.get(row)?.length ?? 0) : list.rows[row]!.count; return count ? [{ row, count }] : []; });
-    const rows = v.worked ? all.filter(({ row }) => worked(list.rows[row]!, this.shapes[row] ?? [])) : all;
+    const all = [...asked].flatMap((row) => { const count = picks ? (picks.get(row)?.length ?? 0) : list.rows[row]!.count; return count ? [{ row, count }] : []; });
+    const rows = only ? all.filter(({ row }) => worked(list.rows[row]!, this.shapes[row] ?? [])) : all;
     return { rows, plain: all.length - rows.length };
   }
+  /** 부품 하나의 쪽 */
+  page({ row, count }: Chosen, paper: string, sawn: boolean): HTMLElement {
+    return drawingPage({ list: this.edges.seen(this.list!), shapes: this.shapes, edges: this.edges, row, count, units: this.d.units, paper, sawn: sawn && this.edges.cutting });
+  }
   /** 인쇄할 쪽들 */
-  private sheet(rows: readonly { row: number; count: number }[]): HTMLElement {
+  private sheet(rows: readonly Chosen[]): HTMLElement {
     const v = this.typed();
     const [w, tall] = PAPERS[v.paper]!;
-    const list = this.edges.seen(this.list!);
     const date = new Date().toLocaleDateString(document.documentElement.lang || undefined);
-    const pages = rows.map(({ row, count }) => drawingPage({ list, shapes: this.shapes, edges: this.edges, row, count, units: this.d.units, paper: v.paper, sawn: v.sawn && this.edges.cutting }));
+    const pages = rows.map((x) => this.page(x, v.paper, v.sawn));
     // 문서 이름과 날짜는 머리의 오른쪽에(쪽 끝에 두면 그 한 줄 때문에 쪽이 하나 더 나온다)
     for (const x of pages) x.querySelector('thead td')!.prepend(h('p', { class: 'draw-doc' }, ...mixNodes([F(this.d.name)]), ` · ${date}`));
     return h(
@@ -300,6 +323,7 @@ export class DrawView {
           { class: 'nest draws' },
           hint('부품마다 한 쪽에 윤곽과 구멍, 홈을 그리고 자리와 지름, 깊이, 엣지, 재질, 개수를 적습니다. 인쇄 창에서 PDF로 저장할 수도 있습니다. 번호는 「부품」 목록·DXF·CSV·이름표와 같습니다.'),
           hint('앞면은 DXF와 같은 쪽에서 본 모양이고, 뒷면에 판 것은 좌우로 뒤집어 본 도면에 따로 그립니다. 크기를 읽지 못한 구멍이나 홈이 있으면 그 쪽에 적습니다.'),
+          ...(list.rows.some((r) => r.bar) ? [hint('각재는 구멍이나 홈이 있는 면마다 그 면을 바로 본 모양으로 그립니다.')] : []),
           ...(edges.cutting ? [hint('마감 크기는 테이프를 붙인 뒤, 재단 크기는 붙이기 전의 크기입니다. 어느 크기로 쟀는지 쪽마다 적습니다.')] : []),
           ...this.recut.notice(),
           form,

@@ -129,6 +129,8 @@ const NONE = new Set([
   '(pointer: coarse) | .sec-range',
   '(pointer: coarse) | .cam-bar .fov-range',
   '(pointer: coarse) | .apart-range',
+  // 591차: 인쇄할 쪽의 원판과 원재 그림(그림 속 글은 그림과 함께 커지고 작아진다)
+  '.print-nest .nest-sheets svg, .print-bars .nest-sheets svg',
   "(pointer: coarse) | .prow.pick > input[type='checkbox']",
   // 323차: 건너뛰기 링크가 초점이 없을 때의 1화소 자름(보이는 글 없음 — 초점이 오면 높이를 못 박지 않은 바탕 규칙 .skip-link)
   '.skip-link:not(:focus)',

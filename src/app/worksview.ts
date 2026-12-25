@@ -19,7 +19,8 @@ import { nameOf, save } from './partscsv';
 import type { PlateBit, PlateList } from './protocol';
 import type { RecutView } from './recut';
 import { plainUnit } from './units';
-import { rowNumbers, sumsCsv, type WorkGroup, type WorkSums, workSums } from './worksum';
+import { inked } from './platetext';
+import { allNumbers, rowNumbers, sumsCsv, type WorkGroup, type WorkSums, workSums } from './worksum';
 
 /** 갈래마다 한 번에 그리는 줄의 수와, 한 줄에 적는 부품 번호의 묶음 수(CSV에는 모두 적는다) */
 const [LINES, NUMBERS] = [50, 12];
@@ -31,6 +32,8 @@ export interface Lit {
 }
 /** 줄 하나에 든 것: 부품 줄과, 부품이 아닌 것의 줄 */
 type Held = Pick<WorkSums['missing'][number], 'rows' | 'others'>;
+
+const added = (sums: WorkSums): string => `부품 ${fmtCount(sums.kinds)}종 ${fmtCount(sums.parts)}개의 가공을 더했습니다.`;
 
 export class WorksView {
   private list: PlateList | null = null;
@@ -98,11 +101,10 @@ export class WorksView {
   }
 
   render(body: HTMLElement): void {
-    const { list, d, edges } = this;
+    const { list, d } = this;
     if (!list) return;
     const sums = this.sums(list);
-    const { per, name: unit } = plainUnit(d.units);
-    const n = (mm: number): string => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
+    const { n, unit } = this.nums();
     const csv = h('button', { class: 'mini-btn sums-csv', type: 'button' }, '가공 합계 CSV 받기');
     csv.addEventListener('click', () => {
       const name = nameOf(d.name, '-machining.csv');
@@ -139,28 +141,61 @@ export class WorksView {
       });
       return [h('h4', { class: 'nest-head' }, title), ul, ...(more ? [more] : [])];
     };
-    const has = (...titles: string[]): boolean => sums.groups.some((g) => titles.includes(g.title));
     this.body = h(
       'div',
       { class: 'nest sums cmp-list' },
       ...this.recut.notice(),
-      h('p', { class: 'cmp-status', role: 'status' }, `부품 ${fmtCount(sums.kinds)}종 ${fmtCount(sums.parts)}개의 가공을 더했습니다.`),
+      h('p', { class: 'cmp-status', role: 'status' }, added(sums)),
       hint('줄을 누르면 그 줄에 든 부품을 3D 보기에서 모두 강조합니다. 다시 누르면 강조를 풉니다.'),
       ...(sums.missing.length
         ? [h('h4', { class: 'nest-head' }, '합계에 들지 않았거나 따로 볼 것'), h('ul', { class: 'sums-list sums-missing' }, ...sums.missing.map((x) => line(x.why, x, [x.why], x.rows.length ? rowNumbers(x.rows, NUMBERS) : [], x.works ? `${fmtCount(x.count)}개` : `부품 ${fmtCount(x.count)}개`).li))]
         : []),
       ...sums.groups.flatMap(group),
+      ...this.hints(list, sums),
+      h('div', { class: 'file-acts' }, csv),
+      h('div', { class: 'nest-said', role: 'status', ...SKIP }),
+    );
+    this.say();
+    body.append(groupSection('가공 합계', this.body));
+  }
+  /** 길이를 적는 꼴과 단위 */
+  private nums(): { n: (mm: number) => string; unit: string } {
+    const { per, name: unit } = plainUnit(this.d.units);
+    return { n: (mm) => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per))), unit };
+  }
+  /** 어떻게 더했는지(화면과 인쇄가 같은 글) */
+  private hints(list: PlateList, sums: WorkSums): HTMLElement[] {
+    const { edges } = this;
+    const has = (...titles: string[]): boolean => sums.groups.some((g) => titles.includes(g.title));
+    return [
       hint('부품의 개수를 곱해 더한 것입니다. 지름, 폭, 깊이가 0.1 mm보다 적게 다른 것은 같은 규격으로 세고 가장 많은 값을 적습니다. 가공하는 시간과 값은 셈하지 않습니다.'),
       has('넓은 면의 홈', '옆면 홈', '각재의 홈', '넓은 면의 네모 자리', '옆면의 네모 자리', '각재의 네모 자리') ? hint('길이가 폭의 3배 이상이거나 두 끝이 모두 트였거나 끝이 둥근 것은 홈으로 보고 길이를 더합니다. 그 밖의 네모난 것은 네모 자리로 크기마다 셉니다.') : null,
       list.rows.some((r) => r.mills?.some((x) => x.runs)) ? hint('같은 깊이로 서로 이어진 네모난 홈은 저마다 하나로 세고 입구의 중심선에서 길이를 잽니다. 다른 홈에서 멈춘 끝은 두 중심선이 만나는 점까지입니다.') : null,
       has('윤곽을 도는 길이') ? hint('윤곽을 도는 길이는 부품마다 자르는 선의 길이입니다. 날의 지름과 들어가고 나오는 길은 넣지 않았습니다. 둥근 관통 구멍은 구멍의 개수에도 세었으니 드릴로 뚫으면 그 둘레는 빼세요.') : null,
       edges.cutting ? hint('테이프의 두께를 넣은 부품은 재단한 판의 크기로 더했습니다. 엣지의 길이는 마감 크기로 잰 것입니다.') : null,
       list.rows.some((r) => r.rims) && !has('엣지') ? hint('엣지의 길이는 「옆면 재질과 엣지」에서 엣지로 고른 재질만 더합니다.') : null,
-      h('div', { class: 'file-acts' }, csv),
-      h('div', { class: 'nest-said', role: 'status', ...SKIP }),
-    );
-    this.say();
-    body.append(groupSection('가공 합계', this.body));
+    ].flatMap((x) => x ?? []);
+  }
+
+  /** 591차: 작업 묶음에 넣을 쪽. 줄과 부품 번호를 줄이지 않는다 */
+  pack(): HTMLElement {
+    const list = this.list!;
+    const sums = this.sums(list);
+    const { n, unit } = this.nums();
+    const cells = (...l: (string | (string | Node)[])[]): HTMLElement => h('tr', {}, ...l.map((x) => h('td', SKIP, ...(typeof x === 'string' ? [x] : x))));
+    const table = (heads: string[], rows: HTMLElement[]): HTMLElement => h('table', {}, h('thead', {}, h('tr', {}, ...heads.map((x) => h('th', {}, x)))), h('tbody', {}, ...rows));
+    return inked(h(
+      'div',
+      { class: 'print-list print-sums' },
+      h('h1', {}, '가공 합계'),
+      h('p', {}, added(sums)),
+      ...(sums.missing.length ? [h('h4', {}, '합계에 들지 않았거나 따로 볼 것'), table(['까닭', '개수', '부품 번호'], sums.missing.map((x) => cells(mixNodes([x.why]), mixNodes([x.works ? `${fmtCount(x.count)}개` : `부품 ${fmtCount(x.count)}개`]), allNumbers(x.rows))))] : []),
+      ...sums.groups.flatMap(({ title, lines }) => [
+        h('h4', {}, title),
+        table(['규격', '개수', '길이의 합', '부품 번호'], lines.map((x) => cells(mixNodes(x.say(n, unit)), mixNodes([`${fmtCount(x.count)}개`]), x.len === undefined ? '' : `${n(x.len)} ${unit}`, allNumbers(x.rows)))),
+      ]),
+      ...this.hints(list, sums),
+    ));
   }
 
   private say(): void {

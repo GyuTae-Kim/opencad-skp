@@ -40,8 +40,8 @@ export interface Work {
   said: Mixed;
   seats: { name: string; seat: Seat; r?: number }[];
 }
-type Kind = 'outline' | 'hole' | 'pocket' | 'side' | 'fold' | 'edge' | 'under';
-interface Shape {
+export type Kind = 'outline' | 'hole' | 'pocket' | 'side' | 'fold' | 'edge' | 'under';
+export interface Shape {
   kind: Kind;
   /** 이어진 고리들(섬까지)이나, 이어지지 않은 토막들 */
   rings: Part[][];
@@ -51,6 +51,8 @@ export interface View {
   back: boolean;
   shapes: Shape[];
   works: Work[];
+  /** 591차: 자리를 재는 모퉁이가 도면의 오른쪽 · 위쪽에 있다(각재의 면 — barlay.ts). 도형과 자리는 그 모퉁이에서 잰 것이다 */
+  flip?: readonly [x: boolean, y: boolean];
 }
 /** 네모가 아닌 윤곽. d: 둥근 판의 지름, many: 너무 많아 적지 않는 꼭짓점의 수, at: 왼쪽 아래에 가장 가까운 것부터 반시계로(r: 다음 꼭짓점까지 호의 반지름, in: 안으로 파인 호) */
 export type Corners = { d: number } | { many: number } | { at: { p: P2; r?: number; in?: true }[] };
@@ -62,7 +64,6 @@ export interface Drawing {
   /** 엣지를 붙인 변마다의 도면층 이름과 가운데 */
   edges: { name: string; p: P2; out: P2 }[];
   corners?: Corners;
-  bar?: true;
 }
 /** 이보다 많은 꼭짓점은 적지 않는다(휜 윤곽을 꺾은선으로 그린 것 — 그렇다고 적는다) */
 const CORNERS = 60;
@@ -90,7 +91,7 @@ function laid([p, q]: readonly [P2, P2], wide: number): Seat {
   return flat ? { box: [[x[0], (y[0] + y[1]) / 2 - h], [x[1], (y[0] + y[1]) / 2 + h]] } : { box: [[(x[0] + x[1]) / 2 - h, y[0]], [(x[0] + x[1]) / 2 + h, y[1]]] };
 }
 /** 고리 하나의 자리 */
-function seatOf(parts: readonly Part[]): Seat {
+export function seatOf(parts: readonly Part[]): Seat {
   const m = readMouth(parts, 1, 0.01);
   if (m.c) return { at: m.c };
   if (m.ends && !m.odd) return laid(m.ends, m.wide!);
@@ -196,7 +197,7 @@ export interface Ask {
   /** 고리마다의 도면층(재단 크기를 셈하지 못해 FINISH로 바뀐 것도 본래의 것) */
   layers: readonly string[];
   edges?: readonly PlateLoop[];
-  /** 각재: 앞면 그림 하나에 뒷면의 것까지 점선으로 두고 이름은 붙이지 않는다(가공은 면마다의 글로) */
+  /** 각재: 앞면과 뒷면의 도형만 준다. 뒤집지 않고, 다른 면의 것은 점선이다(이름과 자리는 barlay.ts) */
   bar?: boolean;
   /** 파일의 단위 하나의 mm */
   file: number;
@@ -273,7 +274,7 @@ export function drawingOf(ask: Ask): Drawing {
   });
   const isles = new Map((ask.mills ?? []).flatMap((x) => (x.isles ? [[x.on, x.isles] as const] : [])));
   const inner = new Set([...isles.values()].flat());
-  const shapes = (flip: boolean): Shape[] => {
+  const shapes = (flip: boolean, rear = false): Shape[] => {
     const turn = ({ a, b, round }: Part): Part => ({ a: [L - a[0], a[1]], b: [L - b[0], b[1]], ...(round ? { round: { c: [L - round.c[0], round.c[1]] as P2, r: round.r, sweep: -round.sweep } } : {}) });
     const see = (l: readonly Part[]): Part[] => (flip ? l.map(turn) : [...l]);
     const out: (Shape & { area: number })[] = [];
@@ -284,7 +285,7 @@ export function drawingOf(ask: Ask): Drawing {
       if (!shown) return;
       const own = rings[k];
       const [x0, y0, x1, y1] = at0(own ?? l.map(loose));
-      const face = bar && under ? 'under' : shown;
+      const face = bar && under !== rear && (kind === 'pocket' || kind === 'fold') ? 'under' : shown;
       out.push({ kind: face, area: (x1 - x0) * (y1 - y0), ...(own ? { rings: [see(own), ...(isles.get(k) ?? []).flatMap((i) => (rings[i] ? [see(rings[i])] : []))] } : { rings: l.map((s) => see([loose(s)])), open: true as const }) });
     });
     // 큰 자리 위에 작은 자리, 그 위에 뚫린 것
@@ -327,7 +328,8 @@ export function drawingOf(ask: Ask): Drawing {
     gather(ask.slots ?? [], (l) => slotTexts(face, l, n, unit, seats)[0]!);
   }
   const views: View[] = [{ back: false, shapes: shapes(false), works }];
-  if (back.size && !bar) views.push({ back: true, shapes: shapes(true), works: named(back, true) });
+  if (bar) views.push({ back: true, shapes: shapes(false, true), works: [] });
+  else if (back.size) views.push({ back: true, shapes: shapes(true), works: named(back, true) });
 
   const edges: Drawing['edges'] = [];
   const kinds = new Set((ask.edges ?? []).map((l) => l.layer));
@@ -343,7 +345,7 @@ export function drawingOf(ask: Ask): Drawing {
     }
   const outline = rings[layers.indexOf('OUTLINE')];
   const corners = outline && cornersOf(outline);
-  return { size: [L, W], views, sides, edges, ...(corners && !bar ? { corners } : {}), ...(bar ? { bar: true as const } : {}) };
+  return { size: [L, W], views, sides, edges, ...(corners && !bar ? { corners } : {}) };
 }
 /** 네모가 아닌 윤곽의 꼭짓점. 네모면 null */
 export function cornersOf(outline: readonly Part[]): Corners | null {
@@ -404,7 +406,8 @@ const DIRS: readonly P2[] = [[1, -1], [-1, -1], [1, 1], [-1, 1], [0, -1], [1, 0]
 export function viewSvg(d: Drawing, view: View, scale: number, n: Num): { svg: string; lost: number } {
   const [L, W] = [d.size[0] / scale, d.size[1] / scale];
   const [w, h] = [L + ROOM.left + ROOM.right, W + ROOM.top + ROOM.bottom];
-  const at = ([x, y]: P2): P2 => [ROOM.left + x / scale, ROOM.top + W - y / scale];
+  const [fx, fy] = view.flip ?? [false, false];
+  const at = ([x, y]: P2): P2 => [ROOM.left + (fx ? L - x / scale : x / scale), ROOM.top + (fy ? y / scale : W - y / scale)];
   const xy = (p: P2): string => at(p).map(fine).join(' ');
   const path = (parts: readonly Part[], open: boolean): string => {
     if (parts.length === 1 && parts[0]!.round && Math.abs(parts[0]!.round.sweep) > 6.28) {
@@ -412,8 +415,8 @@ export function viewSvg(d: Drawing, view: View, scale: number, n: Num): { svg: s
       const k = fine(r / scale);
       return `M${xy([c[0] - r, c[1]])}A${k} ${k} 0 1 0 ${xy([c[0] + r, c[1]])}A${k} ${k} 0 1 0 ${xy([c[0] - r, c[1]])}Z`;
     }
-    // 호는 반시계(y가 위)면 그림에서 sweep 0
-    return `M${xy(parts[0]!.a)}${parts.map(({ b, round }) => (round ? `A${fine(round.r / scale)} ${fine(round.r / scale)} 0 ${Math.abs(round.sweep) > Math.PI ? 1 : 0} ${round.sweep > 0 ? 0 : 1} ${xy(b)}` : `L${xy(b)}`)).join('')}${open ? '' : 'Z'}`;
+    // 호는 반시계(y가 위)면 그림에서 sweep 0. 한쪽만 뒤집은 도면에서는 거꾸로
+    return `M${xy(parts[0]!.a)}${parts.map(({ b, round }) => (round ? `A${fine(round.r / scale)} ${fine(round.r / scale)} 0 ${Math.abs(round.sweep) > Math.PI ? 1 : 0} ${round.sweep > 0 === (fx === fy) ? 0 : 1} ${xy(b)}` : `L${xy(b)}`)).join('')}${open ? '' : 'Z'}`;
   };
   const STYLE: Record<Kind, string> = {
     outline: 'fill="#fff" stroke-width=".4"',
@@ -453,18 +456,19 @@ export function viewSvg(d: Drawing, view: View, scale: number, n: Num): { svg: s
   if (W > 5) for (const k of [1, -1] as const) arrow([left, k > 0 ? y0 : y0 - W], [0, k]);
   word(n(d.size[0]), [x0 + L / 2, low - 2.1], 3.2);
   word(n(d.size[1]), [left - 2.1, y0 - W / 2], 3.2, true);
-  // 재는 데: 왼쪽 아래 모퉁이에서 오른쪽(X)과 위(Y). 각재의 자리는 X와 Y로 적지 않는다
-  if (!d.bar) {
-    line([x0, y0 + 3.4], [x0 + 6, y0 + 3.4]);
-    arrow([x0 + 6, y0 + 3.4], [1, 0]);
-    line([x0 - 3.4, y0], [x0 - 3.4, y0 - 6]);
-    arrow([x0 - 3.4, y0 - 6], [0, -1]);
-    word('X', [x0 + 7.6, y0 + 3.4], 2.7);
-    word('Y', [x0 - 5.4, y0 - 3.6], 2.7);
-    out.push(`<circle cx="${g(x0)}" cy="${g(y0)}" r=".8" fill="#000" stroke="none"/>`);
-    taken.add([x0 - 0.8, y0 + 2.9, x0 + 6.2, y0 + 3.9], true);
-    taken.add([x0 - 3.9, y0 - 6.2, x0 - 2.9, y0 + 0.8], true);
-  }
+  // 재는 데: 왼쪽 아래 모퉁이에서 오른쪽(X)과 위(Y). 각재의 면에서는 그 모퉁이가 오른쪽이나 위쪽에 있을 수 있다
+  const [ox, oy] = at([0, 0]);
+  const [sx, sy] = [fx ? -1 : 1, fy ? -1 : 1];
+  line([ox, oy + 3.4 * sy], [ox + 6 * sx, oy + 3.4 * sy]);
+  arrow([ox + 6 * sx, oy + 3.4 * sy], [sx, 0]);
+  line([ox - 3.4 * sx, oy], [ox - 3.4 * sx, oy - 6 * sy]);
+  arrow([ox - 3.4 * sx, oy - 6 * sy], [0, -sy]);
+  word('X', [ox + 7.6 * sx, oy + 3.4 * sy], 2.7);
+  word('Y', [ox - 5.4 * sx, oy - 3.6 * sy], 2.7);
+  out.push(`<circle cx="${g(ox)}" cy="${g(oy)}" r=".8" fill="#000" stroke="none"/>`);
+  const hold = (a: P2, b: P2): void => taken.add([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])], true);
+  hold([ox - 0.8 * sx, oy + 2.9 * sy], [ox + 6.2 * sx, oy + 3.9 * sy]);
+  hold([ox - 3.9 * sx, oy - 6.2 * sy], [ox - 2.9 * sx, oy + 0.8 * sy]);
 
   // 도형이 차지한 자리: 작은 것은 두른 네모, 큰 것은 둘레의 선만(4 mm씩 나눠)
   const area = ([a, b]: readonly [P2, P2]): Box => { const [p, q] = [at(a), at(b)]; return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])]; };

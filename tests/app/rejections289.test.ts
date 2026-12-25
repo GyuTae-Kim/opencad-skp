@@ -89,9 +89,12 @@ const VOID_SITES: Record<string, How> = {
   // 572차: 앞 판의 부품과 견주기(만들기의 try·catch — 실패는 「앞 판과 견준 부품」의 상태 줄과 알림)
   'platesview.ts this.saveDxf': { n: 1, inner: [['src/app/platesview.ts', 'tapedDxf', /await new Promise[\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   // 589차: 조립 그림 조각 받기(try·catch — 실패는 앱의 받지 못한 알림)
-  'platesview.ts this.toggleApart': { n: 2, inner: [['src/app/platesview.ts', 'toggleApart', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.toggleApart': { n: 2, inner: [['src/app/platesview.ts', 'getApart', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 590차: 치수 도면 조각 받기(〃)와 DXF 적기(try·catch — 실패는 묶음의 상태 줄)
-  'platesview.ts this.toggleSizes': { n: 2, inner: [['src/app/platesview.ts', 'toggleSizes', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.toggleSizes': { n: 2, inner: [['src/app/platesview.ts', 'getSizes', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 591차: 작업 묶음 조각 받기(〃)와 쪽 만들기(try·catch — 실패는 묶음의 까닭 줄)
+  'platesview.ts this.togglePack': { n: 2, inner: [['src/app/platesview.ts', 'togglePack', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'packview.ts this.make': { n: 1, inner: [['src/app/packview.ts', 'make', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'sizeview.ts this.save': { n: 1, inner: [['src/app/sizeview.ts', 'save', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   'platesview.ts this.versus.start': { n: 1, inner: [['src/app/versusview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*failed = /]] },
   // 565차: 재단 배치와 그 DXF(셈·쓰기의 try·catch — 실패는 묶음의 상태 줄과 저장한 것 줄)

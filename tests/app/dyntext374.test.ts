@@ -652,9 +652,11 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/drawlay.ts stretch other:call:out.push#0', '늘어선 구멍의 첫 자리 · 끝 자리 · 간격 — stretch가 uiText로 옮긴 글을 쉼표로 이어 파일 글 조각(F)으로(draws588 네 언어)'],
   ['src/app/drawview.ts stretch other:call:F#0', '늘어선 구멍의 자리 — stretch가 uiText로 옮긴 글을 파일 글 조각으로(draws588 네 언어)'],
   // 580차: 각재의 가공 한 마디 — 목록의 줄과 자리가 달라진 구멍·홈이 함께 쓴다
-  ['src/app/platetext.ts barLine ret:line→return:barTexts', '각재의 가공 한 마디(장부) — 부르는 쪽이 세부는 mixNodes, CSV는 mixText로만'],
-  ['src/app/platetext.ts barLine other:line→call:put#0', '각재의 가공 한 마디 — put(mixText)으로 옮겨 「{0}, 둥근 쪽은 {1}」 틀에 끼움(barjoins579 네 언어)'],
-  ['src/app/platetext.ts barLine other:line→call:tied#1', '각재의 가공 한 마디 — tied는 앱 글 조각 그대로 두거나 「{0}(이어짐)」 틀에 끼워 돌려줌'],
+  // 591차: 둥근 끝과 이어짐을 붙이는 자리(barTail)를 가공 도면과 나눠 씀 — 장부는 그대로, 나머지는 put(mixText)으로 「{0}, 둥근 쪽은 {1}」·「{0}(이어짐)」 틀에
+  ['src/app/platetext.ts barLine other:call:barTail#1', '각재의 가공 한 마디 — 부르는 쪽이 세부는 mixNodes, CSV는 mixText로만(barjoins579 네 언어)'],
+  ['src/app/platetext.ts barWork other:call:barTail#1', '각재의 가공 도면의 한 마디 — mixNodes로만(packlay591 · apart589 네 언어)'],
+  // 591차: 남는 토막의 글을 탭과 인쇄할 쪽이 나눠 씀
+  ['src/app/nestview.ts this.restSaid other:call:hint#0', '남는 토막의 안내 — 탭은 번역층이, 인쇄할 쪽은 inked(uiText)가 글 마디째 옮김(apart589 네 언어)'],
   ['src/app/endsview.ts barWork other:what→row→call:put#0', '거리가 달라진 각재의 구멍·홈 — put(mixText)으로 옮겨 줄에 이음(ends580 네 언어)'],
   ['src/app/endsview.ts barWork other:what→call:put#0', '거리가 달라진 각재의 구멍·홈 — put(mixText)으로 옮겨 「{0}, {1}개씩 간격 {2} {3}」 틀에 끼움(ends580 네 언어)'],
   ['src/app/doc.ts selectionParts other:call:plainText#0', 'selectionText — app.ts snapshot()(자동 확인용, 화면 밖)만 부름'],

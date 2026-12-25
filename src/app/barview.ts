@@ -319,7 +319,7 @@ export class BarView {
     const { list, unit } = this;
     if (!list) return;
     // 고른 부품이 바뀌었으면 앞 셈은 맞지 않는다
-    if (this.lots && this.lots.picks !== (this.recut?.picks() ?? null)) this.lots = this.said = null;
+    if (this.lots && !this.now()) this.lots = this.said = null;
     const v = this.values();
     const form = h('form', { class: 'nest-form bar-form', novalidate: true });
     const error = h('p', { class: 'nest-error', id: 'bar-error', role: 'alert', hidden: true });
@@ -617,8 +617,17 @@ export class BarView {
     );
   }
 
-  /** 581차: 모든 원재를 접지 않고 적은 인쇄 쪽 */
-  private sheet(made: NonNullable<BarView['lots']>): HTMLElement {
+  /** 591차: 지금 고른 부품으로 셈한 것(없거나 고른 부품이 바뀌었으면 null) */
+  now(): NonNullable<BarView['lots']> | null {
+    return this.lots && this.lots.picks === (this.recut?.picks() ?? null) ? this.lots : null;
+  }
+  /** 591차: 작업 묶음에 넣을 쪽. 셈하지 않았으면 null */
+  pack(): HTMLElement | null {
+    const made = this.now();
+    return made && this.sheet(made, true);
+  }
+  /** 581차: 모든 원재를 접지 않고 적은 인쇄 쪽. bare: 문서 이름과 날짜는 빼고 */
+  private sheet(made: NonNullable<BarView['lots']>, bare = false): HTMLElement {
     const { lots, from, own, kerf } = made;
     const unit = plainUnit(this.d.units).name;
     const said = (s: string): HTMLElement => h('p', {}, uiText(s));
@@ -628,7 +637,7 @@ export class BarView {
       'div',
       { class: 'print-sheet print-parts print-bars', 'data-i18n-skip': '' },
       h('h1', {}, uiText('각재 자르기')),
-      h('p', {}, ...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(document.documentElement.lang || undefined)}`, h('br', {}), ...mixNodes(joinMixed([...(own.length < this.groups.length ? [this.lens(from)] : []), [`톱날 폭 ${this.len(kerf)} ${unit}`]]))),
+      h('p', {}, ...(bare ? [] : [...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(document.documentElement.lang || undefined)}`, h('br', {})]), ...mixNodes(joinMixed([...(own.length < this.groups.length ? [this.lens(from)] : []), [`톱날 폭 ${this.len(kerf)} ${unit}`]]))),
       ...own.map((x) => h('p', {}, ...mixNodes(joinMixed([this.what(x.group), this.lens(x.from)])))),
       this.sums(made),
       ...this.notes(made).map(said),

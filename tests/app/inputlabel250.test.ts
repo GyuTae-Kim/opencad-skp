@@ -129,6 +129,11 @@ const FIELD: Record<number, Row> = {
   50: { what: '치수 도면의 앞으로 볼 쪽', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const front = h\('select', \{ class: 'nest-input', 'data-size': 'front' \}, / },
   51: { what: '치수 도면의 「가려진 선도 파선으로」 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const under = h\('input', \{ type: 'checkbox', 'data-size': 'hidden' \}\);$/ },
   52: { what: '치수 도면의 「돌려 놓인 가구를 바로 놓고 그리기」 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const align = h\('input', \{ type: 'checkbox', 'data-size': 'align' \}\);$/ },
+  // 591차 작업 묶음
+  53: { what: '작업 묶음에 넣을 것마다의 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const box = h\('input', \{ type: 'checkbox', 'data-pack': key \}\);$/ },
+  54: { what: '작업 묶음의 「가공이 있는 부품만」 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const only = h\('input', \{ type: 'checkbox', 'data-pack': 'worked' \}\);$/ },
+  55: { what: '작업 묶음의 종이', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const paper = h\('select', \{ class: 'nest-input', 'data-pack': 'paper' \}, / },
+  56: { what: '작업 묶음의 가공 도면을 재는 기준', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const size = h\('select', \{ class: 'nest-input', 'data-pack': 'basis' \}, / },
   44: { what: '가공 도면의 「가공이 있는 부품만」 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const only = h\('input', \{ type: 'checkbox', 'data-draw': 'worked' \}\);$/ },
 };
 
@@ -142,6 +147,7 @@ const FILES: Record<string, number[]> = {
   'app/drawview.ts': [42, 43, 44],
   'app/apartview.ts': [45, 48, 46, 47],
   'app/sizeview.ts': [49, 50, 51, 52],
+  'app/packview.ts': [53, 54, 55, 56],
   'app/edgeview.ts': [38, 37, 41],
   'app/recut.ts': [39],
   'app/exporter.ts': [6, 7],
@@ -158,7 +164,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 52 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 56 }, (_, i) => i + 1);
 /** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
 const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
@@ -205,11 +211,12 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     // 563차: 28(저장 창)·29·30(판 부품 탭) — 통과·감싼 label 각 +3
     // 565차: 31·32(재단 배치) — 통과·감싼 label 각 +2, 받는 꼴 안내 +1. 566차: 33(묶음의 돌리기) — 통과·감싼 label +1. 568차: 34(부품의 돌리기) — 통과·감싼 label +1
     // 571차: 35·36(이름표 인쇄) — 통과·감싼 label 각 +2, 받는 꼴 안내 +1. 575차: 38(테이프 두께) — 통과·감싼 label·받는 꼴 안내 각 +1. 578차: 39(다시 자를 부품의 갈래) — 통과·감싼 label +1. 579차: 40(각재 자르기) — 통과·감싼 label·받는 꼴 안내 각 +1. 583차: 41(「그 변 모두」) — 통과·감싼 label +1
+    // 591차: 53~56(작업 묶음) — 통과·감싼 label 각 +4
     // 590차: 48(조립 그림의 몇째)·49~52(치수 도면) — 통과·감싼 label 각 +5
     // 589차: 45~47(조립 그림의 번호 보이기 · 떨어뜨리기 막대 · 종이) — 통과·감싼 label 각 +3
     // 588차: 42~44(가공 도면의 부품 번호 · 종이와 재는 기준 · 가공이 있는 부품만) — 통과·감싼 label 각 +3, 받는 꼴 안내 +1
-    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52], [1], [12]]);
-    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52], [12, 18], [11, 13, 14, 25, 26, 27], [1]]);
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56], [12, 18], [11, 13, 14, 25, 26, 27], [1]]);
     expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35, 38, 40, 42]);
     // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
     for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);

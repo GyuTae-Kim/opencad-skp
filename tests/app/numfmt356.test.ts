@@ -74,6 +74,9 @@ const RAW: Record<string, string> = {
   'versusview.ts F(v.units[0])': '글 — 단위 이름',
   'versusview.ts F(v.units[1])': '글 — 단위 이름',
   // 565차 재단 배치: 길이는 n()이 fmtNum으로
+  // 591차: 작업 묶음의 원판 배치에 적는 톱날 폭과 가장자리 여유
+  'nestview.ts this.len(board.kerf ?? plan.setup.kerf)': '수 도우미 — fmtNum을 감싼 길이(len)',
+  'nestview.ts this.len(board.trim ?? plan.setup.trim)': '수 도우미 — fmtNum을 감싼 길이(len)',
   'nestview.ts this.len(g.thick)': '수 도우미 — fmtNum을 감싼 길이(what)',
   "nestview.ts joinMixed(g.mats.map((x) => [nameText(x)]), ', ')": FILE_TEXT,
   // 566차: 묶음마다 다른 원판의 쓸 자리(room이 n으로 적은 글), 옆면 홈의 크기(받은 n으로)
@@ -94,6 +97,12 @@ const RAW: Record<string, string> = {
   'sizeview.ts F(w!)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
   'sizeview.ts F(deep!)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
   'sizeview.ts F(tall!)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
+  // 591차: 적지 못한 안쪽 치수와 그 자리
+  'sizeview.ts F(said)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
+  'sizeview.ts n(a)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
+  'sizeview.ts n(b)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
+  'sizeview.ts n(from)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
+  'sizeview.ts n(to)': '수 도우미 — fmtNum을 감싼 길이(sizeText)',
   'sizeview.ts deg': '수 도우미 — fmtNum으로 적은 각(notesOf)',
   'sizeview.ts scaleName(s.scale, comma)': '축척 꼴 「1:10」(printscale.ts scaleName)',
   'sizeview.ts scaleName(o.sheet.scale, comma)': '축척 꼴 「1:10」(printscale.ts scaleName)',

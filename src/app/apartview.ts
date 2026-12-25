@@ -69,6 +69,12 @@ interface Held {
   box: Box3;
   spots: Spot[];
 }
+/** 부품 하나에서 가리지 않은 점들과, 붙일 번호 */
+interface Look {
+  piece: number;
+  spots: V3[];
+  want: Want;
+}
 /** 놓은 번호와 그것이 붙은 점, 거기서 비킨 만큼 */
 interface Shown {
   piece: number;
@@ -174,19 +180,24 @@ export class ApartView {
 
   // ───────────────────────── 떨어뜨리기 ─────────────────────────
 
-  /** 부품들을 떼어 번호를 놓을 점을 고르고, 떨어뜨릴 방향을 정한다 */
-  private *steps(): Generator<void, true> {
+  /** 부품들을 떼어 번호를 놓을 점을 고른다 */
+  private *holding(): Generator<void, true> {
     const { d, mm } = this;
-    if (!this.held.length) {
-      const held: Held[] = [];
-      for (const a of apartsOf(d, this.list!)) {
-        const box = boxOf(d, a);
-        const base = box.min;
-        held.push({ a, box, spots: a.row < 0 ? [] : spotsOf(pieceOf(d, a, base).tris).map((s) => ({ ...s, p: s.p.map((v, c) => v / mm + base[c]!) as V3 })) });
-        yield;
-      }
-      this.held = held;
+    if (this.held.length) return true;
+    const held: Held[] = [];
+    for (const a of apartsOf(d, this.list!)) {
+      const box = boxOf(d, a);
+      const base = box.min;
+      held.push({ a, box, spots: a.row < 0 ? [] : spotsOf(pieceOf(d, a, base).tris).map((s) => ({ ...s, p: s.p.map((v, c) => v / mm + base[c]!) as V3 })) });
+      yield;
     }
+    this.held = held;
+    return true;
+  }
+  /** 번호를 놓고, 떨어뜨릴 방향을 정한다 */
+  private *steps(): Generator<void, true> {
+    const { d } = this;
+    yield* this.holding();
     this.draw();
     if (this.plan) return true;
     const v = this.host.viewer();
@@ -425,10 +436,14 @@ export class ApartView {
     const s = projectToScreen(f, [p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
     return s && Number.isFinite(s[0]) && Number.isFinite(s[1]) ? [s[0], s[1]] : null;
   }
+  /** 이것이 그대로면 번호를 놓은 자리도 그대로다 */
+  private state(v: Viewer3d, f: ViewFrame): string {
+    return JSON.stringify([v.getCamera(), f.width, f.height, this.t, this.raised, v.visibilityVersion]);
+  }
   private paint(f: ViewFrame): void {
     const v = this.host.viewer();
     if (!v || !this.g) return;
-    const seen = JSON.stringify([v.getCamera(), f.width, f.height, this.t, this.raised, v.visibilityVersion]);
+    const seen = this.state(v, f);
     if (seen !== this.seen) {
       this.seen = seen;
       this.looked++;
@@ -449,11 +464,11 @@ export class ApartView {
     }
   }
   /** 부품마다 가리지 않은 점(셋까지) */
-  private *sights(f: ViewFrame): Generator<void, { piece: number; spots: V3[]; want: Want }[]> {
+  private *sights(f: ViewFrame): Generator<void, Look[]> {
     const v = this.host.viewer()!;
     const { eye, basis } = f;
     const deep = (p: readonly number[]): number => -((p[0]! - eye[0]) * basis.back[0] + (p[1]! - eye[1]) * basis.back[1] + (p[2]! - eye[2]) * basis.back[2]);
-    const out: { piece: number; spots: V3[]; want: Want }[] = [];
+    const out: Look[] = [];
     for (const [piece, { a, spots }] of this.held.entries()) {
       if (a.row < 0) continue;
       const o = this.off(piece);
@@ -617,44 +632,70 @@ export class ApartView {
   // ───────────────────────── 인쇄 ─────────────────────────
 
   private async print(): Promise<void> {
+    const got = await this.page(this.paper);
+    if (got) printPages(got.sheet, got.sheet.querySelector('img')!, got.drop);
+  }
+  /** 591차: 작업 묶음에 넣을 쪽. 접어 두었으면 제자리의 그림이다. drop: 그림을 다 쓴 뒤 놓는다 */
+  async pack(paper: string, alive: () => boolean): Promise<{ sheet: HTMLElement; drop: () => void } | null> {
+    if (!this.list || !(await pace(this.holding(), alive))) return null;
+    return this.page(paper);
+  }
+  private async page(paper: string): Promise<{ sheet: HTMLElement; drop: () => void } | null> {
+    const { list } = this;
     const [v, o] = [this.host.viewer(), this.host.overlay()];
-    const f = o?.frame();
-    if (!v || !f || !this.list) return;
+    if (!v || !o?.frame() || !list) return null;
     // 제자리의 그림도 사본으로 찍는다: 문서의 모서리는 화면의 바탕에 맞춘 색이라 흰 종이에서 흐릴 수 있다
     const own = !this.raised;
     if (own) await this.raise();
-    const [pw, ph] = PAPERS[this.paper]!;
+    /** 빌린 사본을 뺀다. 그사이 막대를 끌었으면 그대로 */
+    const back = (): void => {
+      if (own && !this.t && this.raised) this.lower();
+    };
+    // 부품이 많으면 나눠 본다. 그사이 카메라나 막대가 움직였으면 다시 보고, 세 번째에는 움직일 틈을 주지 않는다
+    const turn = this.turn;
+    const alive = (): boolean => turn === this.turn && this.raised;
+    let [f, looks]: [ViewFrame | null, Look[] | undefined] = [o.frame(), undefined];
+    for (let k = 0; f && alive() && !looks; k++) {
+      const was = this.state(v, f);
+      const steps = this.sights(f);
+      if (k < 2) looks = await pace(steps, alive);
+      else for (let r = steps.next(); !looks; r = steps.next()) if (r.done) looks = r.value;
+      const now = o.frame();
+      if (!now || this.state(v, now) !== was) [f, looks] = [now, undefined];
+    }
+    if (!f || !looks || !alive()) {
+      back();
+      return null;
+    }
+    const [pw, ph] = PAPERS[paper]!;
     const [wide, tall] = [pw - 2 * MARGIN, ph - 2 * MARGIN];
-    const rows = this.list.rows.length;
+    const rows = list.rows.length;
     const lines = rows > SPLIT ? Math.ceil(rows / 2) : rows;
     const crop = this.crop(f);
     // 표가 한 쪽에 함께 들게 그림의 높이를 정한다(표가 길면 반까지만 줄이고 다음 쪽으로)
     const fig = Math.max(0.5 * tall, Math.min(0.78 * tall, tall - 22 - 6.2 * lines));
     const scale = Math.min(wide / crop.w, fig / crop.h);
-    const steps = this.sights(f);
-    let r = steps.next();
-    while (!r.done) r = steps.next();
     const px = PRINT_MM / scale;
-    const list = r.value;
-    const marks = placeMarks(list.map(({ want }) => ({ ...want, at: want.at.map(([x, y]): [number, number] => [x - crop.x, y - crop.y]) })), px, crop.w, crop.h);
+    const marks = placeMarks(looks.map(({ want }) => ({ ...want, at: want.at.map(([x, y]): [number, number] => [x - crop.x, y - crop.y]) })), px, crop.w, crop.h);
     const svg = svgEl('svg', { viewBox: `0 0 ${crop.w} ${crop.h}` });
     for (const m of marks) {
       const g = svgEl('g');
-      g.append(...markNodes(list[m.of]!.want.text, m, px));
+      g.append(...markNodes(looks[m.of]!.want.text, m, px));
       svg.append(g);
     }
     const shot = this.shoot(v, Math.min(4, Math.max(1, 8 * scale)));
-    if (own) this.lower();
+    const has = new Set(marks.map((m) => looks[m.of]!.want.text));
+    const missing = [...new Set(this.held.flatMap(({ a }) => (a.row < 0 || has.has(this.text(a)) ? [] : [this.text(a)])))];
+    back();
     const url = URL.createObjectURL(await shot);
-    const has = new Set(marks.map((m) => list[m.of]!.want.text));
     const sheet = apartSheet({
-      list: this.list, d: this.d, paper: this.paper, url, svg,
+      list, d: this.d, paper, url, svg,
       size: [crop.w * scale, crop.h * scale],
       img: { left: -crop.x / crop.w, top: -crop.y / crop.h, width: f.width / crop.w },
-      missing: [...new Set(this.held.flatMap(({ a }) => (a.row < 0 || has.has(this.text(a)) ? [] : [this.text(a)])))],
-      each: this.each && this.list.rows.some((r) => r.count > 1),
+      missing,
+      each: this.each && list.rows.some((r) => r.count > 1),
     });
-    printPages(sheet, sheet.querySelector('img')!, () => URL.revokeObjectURL(url));
+    return { sheet, drop: () => URL.revokeObjectURL(url) };
   }
   /** 부품들이 놓인 화면의 자리(둘레를 조금 두고). 너무 작으면 화면의 1/4까지만 */
   private crop(f: ViewFrame): { x: number; y: number; w: number; h: number } {
@@ -726,7 +767,8 @@ function markNodes(text: string, m: Pick<Mark, 'x' | 'y' | 'w' | 'h' | 'lead'>, 
 export function apartSheet(o: { list: PlateList; d: Pick<SkpDoc, 'name' | 'units'>; paper: string; url: string; svg: SVGSVGElement; size: [number, number]; img: { left: number; top: number; width: number }; missing: readonly string[]; each?: boolean }): HTMLElement {
   const [w, tall] = PAPERS[o.paper]!;
   const { per, name: unit } = plainUnit(o.d.units);
-  const n = (mm: number): string => fmtNum(mm / per, 1 + Math.ceil(Math.log10(per)));
+  // 591차: 한 묶음에서 가공 도면 · 부품표와 같은 수가 되게 같은 자리까지
+  const n = (mm: number): string => fmtNum(mm / per, 2 + Math.ceil(Math.log10(per)));
   const { rows } = o.list;
   const cut = rows.length > SPLIT ? Math.ceil(rows.length / 2) : rows.length;
   const table = (from: number, to: number): HTMLElement =>

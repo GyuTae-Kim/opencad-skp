@@ -152,8 +152,16 @@ const missed = (p: Plan, s: Sheet): Mixed[] => [
   ...(s.lost ? [[`자리가 없어 적지 않은 치수 ${fmtCount(s.lost)}개: 더 큰 종이를 고르세요.`]] : []),
   ...(s.unseen ? [[`가려져 있어 적지 않은 치수 ${fmtCount(s.unseen)}개: 가려진 선을 켜면 적습니다.`]] : []),
 ];
+/** 591차: 자리가 없어 적지 못한 안쪽 치수가 어느 칸의 것인가 */
+const missedAt = (s: Sheet, n: (mm: number) => string, unit: string): Mixed[] =>
+  s.missed.map(({ axis, gap: { a, b, from, to, about } }) => {
+    const said = `${about ? '≈ ' : ''}${n(b - a)}`;
+    return axis
+      ? mix`안쪽 높이 ${F(said)} ${F(unit)}: 맨 아래에서 ${n(a)}부터 ${n(b)}까지, 왼쪽 끝에서 ${n(from)}부터 ${n(to)}까지`
+      : mix`안쪽 폭 ${F(said)} ${F(unit)}: 왼쪽 끝에서 ${n(a)}부터 ${n(b)}까지, 맨 아래에서 ${n(from)}부터 ${n(to)}까지`;
+  });
 /** 그림 아래에 적을 것 */
-function notesOf(p: Plan, s: Sheet, list: Pick<PlateList, 'rows'>, align: boolean, n: (mm: number) => string, unit: string): Mixed[] {
+export function notesOf(p: Plan, s: Sheet, list: Pick<PlateList, 'rows'>, align: boolean, n: (mm: number) => string, unit: string): Mixed[] {
   const thick = new Map<string, number[]>();
   list.rows.forEach((r, i) => {
     if (!r.bar) thick.set(n(r.size[2]), [...(thick.get(n(r.size[2])) ?? []), i + 1]);
@@ -166,6 +174,7 @@ function notesOf(p: Plan, s: Sheet, list: Pick<PlateList, 'rows'>, align: boolea
     ...(p.round.some(Boolean) || [...p.widths, ...p.heights].some((x) => x.about) ? [['「≈」는 둥근 데의 끝에서 잰 어림입니다. SketchUp은 원을 꺾은선으로 그려 실제 원보다 조금 작을 수 있습니다.']] : []),
     ...(p.tilt && align ? [[`모형에 ${deg}° 돌려 놓인 것을 바로 놓고 그렸습니다.`]] : []),
     ...missed(p, s),
+    ...missedAt(s, n, unit),
     ['위쪽은 위에서, 오른쪽은 오른쪽에서 본 모양입니다. 도면에서 재지 말고 적힌 값을 쓰세요.'],
   ];
 }
@@ -239,20 +248,20 @@ export class SizeView {
       this.tell();
     });
   }
-  /** 그렸으면 true. 그사이 다른 것을 그리기 시작했으면 false */
-  private async draw(alive: () => boolean): Promise<boolean> {
+  /** 지금 화면에 보이는 것의 도면. keep: 그때의 보이기를 받는다 */
+  private *steps(keep: (seen: string) => void = () => {}): Generator<void, { plan: Plan | null }> {
     const { d, side, align } = this;
     const list = this.list!;
-    const keep = (seen: string): void => void (this.seen = seen);
-    const steps = function* (): Generator<void, { plan: Plan | null }> {
-      // 누른 단추가 먼저 그려지게
-      yield;
-      const parts = visibleParts(d);
-      keep(JSON.stringify(parts));
-      const own = yield* gather(d, list, new Map(parts));
-      return { plan: own.bodies.length ? yield* planOf({ ...own, side, align }) : null };
-    };
-    const got = await pace(steps(), alive);
+    // 누른 단추가 먼저 그려지게
+    yield;
+    const parts = visibleParts(d);
+    keep(JSON.stringify(parts));
+    const own = yield* gather(d, list, new Map(parts));
+    return { plan: own.bodies.length ? yield* planOf({ ...own, side, align }) : null };
+  }
+  /** 그렸으면 true. 그사이 다른 것을 그리기 시작했으면 false */
+  private async draw(alive: () => boolean): Promise<boolean> {
+    const got = await pace(this.steps((seen) => (this.seen = seen)), alive);
     if (!got || !alive()) return false;
     this.plan = got.plan;
     if (!got.plan) this.failed = '목록의 부품이 모두 숨겨져 있어 그릴 것이 없습니다.';
@@ -263,9 +272,9 @@ export class SizeView {
     return (mm) => sizeText(mm, per);
   }
   /** 고른 종이에 놓은 그림 */
-  private sheet(): Sheet | null {
-    const [w, tall] = PAPERS[this.paper]!;
-    return this.plan && sheetOf(this.plan, [w - 2 * MARGIN, tall - 2 * MARGIN - HEAD - FOOT], this.hidden, [uiText('앞에서 본 모양'), uiText('위에서 본 모양'), uiText('오른쪽에서 본 모양')], this.n);
+  private sheet(plan = this.plan, paper = this.paper): Sheet | null {
+    const [w, tall] = PAPERS[paper]!;
+    return plan && sheetOf(plan, [w - 2 * MARGIN, tall - 2 * MARGIN - HEAD - FOOT], this.hidden, [uiText('앞에서 본 모양'), uiText('위에서 본 모양'), uiText('오른쪽에서 본 모양')], this.n);
   }
   private get unit(): string {
     return plainUnit(this.d.units).name;
@@ -286,7 +295,7 @@ export class SizeView {
     error.textContent = this.failed;
     const s = this.busy ? null : this.sheet();
     const comma = usesDecimalComma(document.documentElement.lang);
-    const said: Mixed[] = this.busy ? [['도면을 그리는 중…']] : s ? [this.whole(plan!), mix`축척 ${scaleName(s.scale, comma)}`, ...missed(plan!, s), ...this.said] : [];
+    const said: Mixed[] = this.busy ? [['도면을 그리는 중…']] : s ? [this.whole(plan!), mix`축척 ${scaleName(s.scale, comma)}`, ...missed(plan!, s), ...(s.missed.length ? [['적지 못한 안쪽 치수가 어느 칸의 것인지는 인쇄한 쪽에 적습니다.']] : []), ...this.said] : [];
     const told = JSON.stringify(said.map(mixText));
     if (told !== this.told) body.querySelector('.size-said')!.replaceChildren(...said.map((m) => h('p', { class: 'hint' }, ...mixNodes(m))));
     this.told = told;
@@ -355,9 +364,18 @@ export class SizeView {
     this.tell();
   }
 
+  private page(plan: Plan | null, paper: string): HTMLElement | null {
+    const s = this.sheet(plan, paper);
+    return s && this.list && sizePage({ d: this.d, plan: plan!, sheet: s, paper, whole: this.whole(plan!), notes: notesOf(plan!, s, this.list, this.align, this.n, this.unit) });
+  }
   private print(): void {
-    const s = this.sheet();
-    if (s && this.list) printPages(sizePage({ d: this.d, plan: this.plan!, sheet: s, paper: this.paper, whole: this.whole(this.plan!), notes: notesOf(this.plan!, s, this.list, this.align, this.n, this.unit) }));
+    const page = this.page(this.plan, this.paper);
+    if (page) printPages(page);
+  }
+  /** 591차: 작업 묶음에 넣을 쪽(고른 쪽과 켜고 끈 것은 이 묶음의 것 그대로). 접어 두었어도 그린다. 보이는 부품이 없으면 null */
+  async pack(paper: string, alive: () => boolean): Promise<HTMLElement | null> {
+    const kept = !this.busy && JSON.stringify(visibleParts(this.d)) === this.seen ? this.plan : null;
+    return this.page(kept ?? (await pace(this.steps(), alive))?.plan ?? null, paper);
   }
   private async save(): Promise<void> {
     const s = this.sheet();

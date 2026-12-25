@@ -180,7 +180,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 575차: 두께를 넣었으면 마감 크기와 재단 크기(저마다 틀 열쇠)
     ['...(cut ? [[`마감 ${r.size.map(n)', 'dict'],
     ['`홈 깊이 ${rest.depths', 'dict'],
-    [".filter(Boolean).map(uiText).join(' · ')", 'dict'],
+    // 591차: 비고의 글은 작업 묶음의 부품표와 나눠 써 platetext.ts rowNotes로 옮김
+    ["text(rowNotes(r, cut && 'why' in cut ? cut.why : null).join(' · '))", 'dict'],
     ['`실제 크기 ${w} × ${t} ${', 'dict'],
     // 564차: 옆면 구멍(566차: 홈도) — 자리들을 잇는 부호(세부는 「, 」, CSV는 「 / 」)와 세부 한 마디(틀 열쇠), CSV 칸(마디마다 사전)
     // 566차: 옆면 홈(567차 끝이 둥근 홈·569차 한쪽 끝만 둥근 홈·570차 바닥이 둥근 홈도), 573차: 넓은 면 가공도 같음
@@ -346,7 +347,17 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 590차: 치수 도면 — 두께마다의 부품 번호(틀 열쇠 둘), 문서 이름과 날짜
   'app/sizeview.ts': [
     ['mix`판 두께: ${F([...thick]', 'dict'],
+    // 591차: 적지 못한 안쪽 치수의 자리
+    ['? mix`안쪽 높이 ${F(said)}', 'dict'],
+    [': mix`안쪽 폭 ${F(said)}', 'dict'],
     ['...mixNodes([F(o.d.name)]), ` · ${date}`', 'same'],
+  ],
+  // 591차: 작업 묶음 — 크기(수), 재질의 이름(파일 글), 비고(마디마다 사전), 쪽 머리의 문서 이름 · 날짜와 이름
+  'app/packview.ts': [
+    ['const area = (s: readonly number[]): string =>', 'num'],
+    ["clad ? td('is-name', ...mixNodes(joinMixed(r.mats.map(", 'file'],
+    ["noted ? td('is-name', notes.join(' · ')) : null", 'dict'],
+    ['...mixNodes([F(d.name)]), ` · ${date}`)', 'same'],
   ],
   'app/labelview.ts': [
     ["r.mats.map(plain).join(' / ')", 'file'],
@@ -532,10 +543,11 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
     // 580차 크기가 바뀐 부품의 구멍·홈과 살필 부품의 수: 사전 +11
     // 584차 주먹장 혀의 크기와 여유: 사전 +2
+    // 591차 작업 묶음과 적지 못한 치수의 자리: 사전 +3 · 같음 +1 · 수 +1 · 파일 글 +1
     // 590차 치수 도면: 사전 +1 · 같음 +1
     // 589차 조립 그림의 인쇄: 사전 +1 · 같음 +1 · 수 +1
     // 588차 부품의 줄의 넓은 면 가공과 가공 도면: 사전 +8 · 같음 +2 · 수 +5 · 파일 글 +2
-    expect(counts).toEqual({ dict: 218, same: 38, num: 36, file: 34, code: 22 });
+    expect(counts).toEqual({ dict: 221, same: 39, num: 37, file: 35, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");
