@@ -91,7 +91,7 @@ const TIMED: Record<number, Row> = {
   29: { what: '재단 배치를 나눠 셈하는 다음 몫', verdict: '셈 밖', why: '화면에 돌려준 뒤 이어서 셈함 — 닫지 않음' },
   // 574차: 엣지로 고른 변을 더한 DXF를 나눠 적기
   // 589차: 조립 그림
-  31: { what: '조립 그림을 나눠 셈하는 다음 몫', verdict: '셈 밖', why: '화면에 돌려준 뒤 이어서 셈함 — 닫지 않음' },
+  31: { what: '조립 그림과 치수 도면(590차)을 나눠 셈하는 다음 몫', verdict: '셈 밖', why: '화면에 돌려준 뒤 이어서 셈함 — 닫지 않음' },
   32: { what: '카메라가 멈춘 뒤 부품 번호를 다시 놓기', verdict: '셈 밖', why: '가려진 번호를 빼고 보이는 것을 붙임 — 카메라를 돌리면 다시 나오고 같은 번호가 목록에 있음' },
   30: { what: '판 부품 DXF를 나눠 적는 다음 몫', verdict: '셈 밖', why: '화면에 돌려준 뒤 이어서 적음 — 닫지 않음' },
 };
@@ -110,7 +110,8 @@ const CALLS: Record<string, [count: number, rows: number[]]> = {
   'app/nestview.ts': [1, [29]],
   'app/picklist.ts': [1, [11]],
   'app/platesview.ts': [1, [30]],
-  'app/apartview.ts': [2, [31, 32]],
+  'app/apartmesh.ts': [1, [31]],
+  'app/apartview.ts': [1, [32]],
   'app/printscale.ts': [1, [28]],
   'app/release.ts': [1, [26]],
   'convert/tool.ts': [1, [25]],

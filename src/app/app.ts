@@ -2508,7 +2508,7 @@ export class SkpViewerApp implements PanelHost {
     if (!panel) return;
     this.lookTouched('hiddenTags');
     this.panel.refreshVisibility();
-    if (old.size || d.hiddenTagNodes.size || d.plates?.raised) this.refreshItemVisibility();
+    if (old.size || d.hiddenTagNodes.size || d.plates?.watching) this.refreshItemVisibility();
     else this.refreshAnnotations();
   }
 

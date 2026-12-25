@@ -90,6 +90,9 @@ const VOID_SITES: Record<string, How> = {
   'platesview.ts this.saveDxf': { n: 1, inner: [['src/app/platesview.ts', 'tapedDxf', /await new Promise[\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   // 589차: 조립 그림 조각 받기(try·catch — 실패는 앱의 받지 못한 알림)
   'platesview.ts this.toggleApart': { n: 2, inner: [['src/app/platesview.ts', 'toggleApart', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 590차: 치수 도면 조각 받기(〃)와 DXF 적기(try·catch — 실패는 묶음의 상태 줄)
+  'platesview.ts this.toggleSizes': { n: 2, inner: [['src/app/platesview.ts', 'toggleSizes', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'sizeview.ts this.save': { n: 1, inner: [['src/app/sizeview.ts', 'save', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   'platesview.ts this.versus.start': { n: 1, inner: [['src/app/versusview.ts', 'start', /await maker\.make\([\s\S]*\} catch \(e\) \{[\s\S]*failed = /]] },
   // 565차: 재단 배치와 그 DXF(셈·쓰기의 try·catch — 실패는 묶음의 상태 줄과 저장한 것 줄)
   'nestview.ts this.start': { n: 1, inner: [['src/app/nestview.ts', 'start', /await this\.run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
