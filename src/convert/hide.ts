@@ -313,8 +313,20 @@ export interface Line2 {
 /** 덮은 구간과, 넓히기 전의 자리로 되돌린 두 끝 */
 type Cover = [lo: number, hi: number, own0: number, own1: number];
 
+/** 600차: 한 방향에서 본 것. 가리는 면을 한 번만 늘어놓고, 모형의 선과 다른 선(자른 자리의 테두리 · 치수선)을 저마다 나눈다 */
+export interface Sight {
+  /** 모형의 모서리와 겉선 */
+  own(): Generator<void, Line2[]>;
+  /** 그 선들(여섯 수씩, 옮기기 전의 좌표) */
+  of(edges: Float64Array): Generator<void, Line2[]>;
+  /** 그 점의 앞에 면이 있는가 */
+  covered(p: V3): boolean;
+}
 /** 한 방향에서 본 선들(mm, 부품들의 좌표를 그 틀로 옮긴 것) */
-export function* linesOf(s: Shape, [X, Y, N]: Frame): Generator<void, Line2[]> {
+export function* linesOf(s: Shape, frame: Frame): Generator<void, Line2[]> {
+  return yield* (yield* sightOf(s, frame)).own();
+}
+export function* sightOf(s: Shape, [X, Y, N]: Frame): Generator<void, Sight> {
   const { tol } = s;
   const over = (a: ArrayLike<number>): Float64Array => {
     const out = new Float64Array(a.length);
@@ -361,8 +373,8 @@ export function* linesOf(s: Shape, [X, Y, N]: Frame): Generator<void, Line2[]> {
   yield;
   const tree = yield* Boxes.grow(box);
 
-  const pieces: number[] = [];
-  const hid: boolean[] = [];
+  let pieces: number[] = [];
+  let hid: boolean[] = [];
   const put = (a: ArrayLike<number>, i: number, from: number, to: number, hidden: boolean): void => {
     const at = (t: number, c: number): number => (t === 0 ? a[i + c]! : t === 1 ? a[i + 3 + c]! : a[i + c]! + t * sub(a, i + 3, i, c));
     pieces.push(at(from, 0), at(from, 1), at(to, 0), at(to, 1));
@@ -437,29 +449,61 @@ export function* linesOf(s: Shape, [X, Y, N]: Frame): Generator<void, Line2[]> {
     show(1);
   };
 
-  const E = over(s.edges);
-  for (let i = 0; i < E.length; i += 6) {
-    split(E, i);
-    if (i % 192 === 0) yield;
-  }
-  const F = over(s.folds.ends);
-  for (let i = 0; i < F.length; i += 6) {
-    if (i % 192 === 0) yield;
-    const [dx, dy] = [sub(F, i + 3, i, 0), sub(F, i + 3, i, 1)];
-    const long = Math.hypot(dx, dy);
-    if (long < 2 * tol) continue;
-    const T = s.folds.third[i / 6]!;
-    let [left, right] = [0, 0];
-    for (let k = 0; k < T.length; k += 3) {
-      const x = X[0] * T[k]! + X[1] * T[k + 1]! + X[2] * T[k + 2]!, y = Y[0] * T[k]! + Y[1] * T[k + 1]! + Y[2] * T[k + 2]!;
-      const far = ((y - F[i + 1]!) * dx - (x - F[i]!) * dy) / long;
-      if (far > 0.1 * tol) left++;
-      else if (far < -0.1 * tol) right++;
+  const edges = function* (list: Float64Array): Generator<void> {
+    [pieces, hid] = [[], []];
+    const E = over(list);
+    for (let i = 0; i < E.length; i += 6) {
+      split(E, i);
+      if (i % 192 === 0) yield;
     }
-    if (left && right) continue;
-    if (left || right) split(F, i);
-  }
-  return yield* only(pieces, hid, tol);
+  };
+  return {
+    *own() {
+      yield* edges(s.edges);
+      const F = over(s.folds.ends);
+      for (let i = 0; i < F.length; i += 6) {
+        if (i % 192 === 0) yield;
+        const [dx, dy] = [sub(F, i + 3, i, 0), sub(F, i + 3, i, 1)];
+        const long = Math.hypot(dx, dy);
+        if (long < 2 * tol) continue;
+        const T = s.folds.third[i / 6]!;
+        let [left, right] = [0, 0];
+        for (let k = 0; k < T.length; k += 3) {
+          const x = X[0] * T[k]! + X[1] * T[k + 1]! + X[2] * T[k + 2]!, y = Y[0] * T[k]! + Y[1] * T[k + 1]! + Y[2] * T[k + 2]!;
+          const far = ((y - F[i + 1]!) * dx - (x - F[i]!) * dy) / long;
+          if (far > 0.1 * tol) left++;
+          else if (far < -0.1 * tol) right++;
+        }
+        if (left && right) continue;
+        if (left || right) split(F, i);
+      }
+      return yield* only(pieces, hid, tol);
+    },
+    *of(list) {
+      yield* edges(list);
+      return yield* only(pieces, hid, tol);
+    },
+    covered(p) {
+      const [x, y, z] = over(p);
+      // 둘레의 네 점이 모두 덮여야 가린 것이다: 면의 테두리에 놓인 점(위에서 본 앞면 위의 점)이 반올림에 따라 보였다 안 보였다 하지 않고, 한 면을 나눈 금에 놓인 점은 가려진 채다
+      const under = (u: number, v: number): boolean => {
+        let on = false;
+        tree.query(u, v, u, v, z! + tol, (j) => {
+          const t = kept[j]!;
+          const k = 9 * t;
+          for (let e = 0; e < 3; e++) {
+            const [a, b] = [k + 3 * e, k + 3 * ((e + 1) % 3)];
+            if (((v - P[a + 1]!) * sub(P, b, a, 0) - (u - P[a]!) * sub(P, b, a, 1)) * turn[t]! < 0) return;
+          }
+          const [gx, gy] = [slope[2 * t]!, slope[2 * t + 1]!];
+          on = P[k + 2]! + gx * (u - P[k]!) + gy * (v - P[k + 1]!) - z! > tol * (1 + 4 * Math.hypot(gx, gy));
+          return on;
+        });
+        return on;
+      };
+      return [-1, 1].every((a) => [-1, 1].every((b) => under(x! + 1.9 * a * tol, y! + 2.1 * b * tol)));
+    },
+  };
 }
 
 /** 겹쳐 놓인 것은 하나만 남기고(보이는 것, 긴 것 먼저) 곧게 이어진 토막을 잇는다. 일의 양: 토막마다 둘레 네모에 닿는 토막 */

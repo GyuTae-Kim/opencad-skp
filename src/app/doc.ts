@@ -27,6 +27,7 @@ import { fileText, isAppName, joinMixed, mix, namePath, nameText, plainText, typ
 import { edgeGeometry, faceBox, faceGeometry, faceOfTriangle, readFaceIndex, segmentsBox, triangleCount, type FaceIndex, type PartBox } from './faces';
 import type { CompareView } from './compareview';
 import type { PlatesView } from './platesview';
+import type { SheetsView } from './sheetsview';
 import type { MeasureToolResult } from './measure';
 import { readActivePage, readAxes, readPages, readSectionPlane, readShadow, type ScenePage, type SectionCuts } from './pages';
 import { angleNoise, coordNoise, formatAngle, formatArea, formatLength, mmPerSceneUnit, readUnits, type UnitsDisplay } from './units';
@@ -56,7 +57,7 @@ import {
   type TreeView,
 } from './tree';
 
-export type PanelTab = 'tags' | 'outline' | 'entity' | 'info' | 'cmp' | 'plates';
+export type PanelTab = 'tags' | 'outline' | 'entity' | 'info' | 'cmp' | 'plates' | 'sheets';
 
 /**
  * 코어가 한 번에 자르는 단면 수(코어 section.ts MAX_SECTION_PLANES와 같은 값 — 시험이 견준다).
@@ -269,6 +270,8 @@ export interface SkpDoc {
   compare?: CompareView;
   /** 563차: 열어 둔 판 부품 목록(「판 부품」 탭 — 닫으면 없앤다) */
   plates?: PlatesView;
+  /** 600차: 장면들을 도면 한 벌로 */
+  sheets?: SheetsView;
   /**
    * 3D 뷰어 코어가 장면을 받으며 빼거나 고쳐 그린 깨진 입력(코어 0.50.0 sceneIssues — NaN·무한대·한도 밖 좌표, 정점 수 밖 색인 등, 54차).
    * 장면을 올린 뒤 채운다(멀쩡하면 빈 배열). 정보 탭 경고 칸에 해석기 경고 뒤로 잇고 상태 줄 경고 수에 더한다
@@ -1001,6 +1004,7 @@ export function panelTabs(d: SkpDoc): [PanelTab, string][] {
   tabs.push(['entity', '선택'], ['info', '정보']);
   if (d.compare) tabs.push(['cmp', '견주기']);
   if (d.plates) tabs.push(['plates', '판 부품']);
+  if (d.sheets) tabs.push(['sheets', '도면']);
   return tabs;
 }
 

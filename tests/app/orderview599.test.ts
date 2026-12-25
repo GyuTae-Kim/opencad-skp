@@ -161,6 +161,47 @@ describe('599차: 재단 의뢰표의 화면', () => {
     await vi.waitFor(() => expect(root.querySelector('.order-said')!.textContent).toBe('이 앱에서 저장한 서식 파일이 아니거나 읽을 칸이 없습니다. 바뀐 것은 없습니다.'), { interval: 5 });
     expect(loadOrders(localStorage).forms.map((f) => f.name)).toEqual(['A 재단', '받은 서식']);
   });
+  it('업체의 견본에서 서식을 만든다. 뜻이 하나가 아닌 말은 고르기 전에는 만들지 않는다(600차)', async () => {
+    const { $, set, root, table, all, view, show } = open();
+    const pick = (s: string): void => {
+      let input: HTMLInputElement | null = null;
+      const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) { input = this; });
+      $('sample-in').click();
+      click.mockRestore();
+      Object.defineProperty(input!, 'files', { value: [Object.assign(new File([s], '견본.csv'), { arrayBuffer: async () => new TextEncoder().encode(s).buffer })] });
+      input!.dispatchEvent(new Event('change'));
+    };
+    const box = (): HTMLElement | null => root.querySelector('.order-sample');
+    pick('한빛 목재,\n의뢰인,품명,가로(mm),세로(mm),수량,바코드\n홍길동,선반,600,300,2,880');
+    await vi.waitFor(() => expect(document.activeElement).toBe($('sample-row')), { interval: 5 });
+    expect([$('sample-row').value, all('.order-pair .order-word'), all('.order-asked')]).toEqual(['1', ['의뢰인견본의 값 홍길동', '품명견본의 값 선반', '가로(mm)견본의 값 600', '세로(mm)견본의 값 300', '수량견본의 값 2', '바코드견본의 값 880'], ['칸 6개 가운데 3개는 뜻이 하나가 아닙니다. 무엇인지 고르세요.']]);
+    $('sample-make').click();
+    expect([document.activeElement, $('sample-0').getAttribute('aria-invalid'), loadOrders(localStorage).first]).toEqual([$('sample-0'), 'true', true]);
+    set('sample-0', 'text');
+    // 가로를 정하면 세로는 하나만 남는다
+    set('sample-2', 'sawLong');
+    expect([$('sample-3').value, document.activeElement, all('.order-asked')]).toEqual(['sawWide', $('sample-2'), ['칸 6개를 모두 정했습니다.']]);
+    // 다시 그려도 고르던 것이 남는다
+    root.replaceChildren();
+    show();
+    $('sample-make').click();
+    const form = loadOrders(localStorage).forms.at(-1)!;
+    expect([box(), form.name, form.unit, form.cols.map((c) => `${c.head}=${c.what}`), document.activeElement]).toEqual([null, '견본', 'mm', ['의뢰인=text', '품명=name', '가로(mm)=sawLong', '세로(mm)=sawWide', '수량=count', '바코드=blank'], $('text-0')]);
+    expect([table()[0], localStorage.getItem(ORDER_KEY)!.includes('홍길동')]).toEqual(['의뢰인|품명|가로(mm)|세로(mm)|수량|바코드', false]);
+    pick('<html>');
+    await vi.waitFor(() => expect(all('.order-said p')).toEqual(['견본을 읽지 못했습니다: 표가 아니라 웹 문서입니다.', '엑셀 통합 문서(XLSX)나 CSV로 저장해 고르세요.']), { interval: 5 });
+    // 머리 줄을 찾지 못하면 사람이 고른다. 읽는 동안 다른 문서를 열었으면 버린다
+    pick('가,나\n다,라');
+    await vi.waitFor(() => expect(all('.order-asked')).toEqual(['머리 줄을 찾지 못했습니다. 칸의 이름이 적힌 줄을 고르세요.']), { interval: 5 });
+    set('sample-row', '1');
+    expect(all('.order-pair b')).toEqual(['다', '라']);
+    $('sample-close').click();
+    expect([box(), document.activeElement]).toEqual([null, $('sample-in')]);
+    pick('번호,수량');
+    view.set(null);
+    await Promise.resolve();
+    expect(box()).toBe(null);
+  });
   it('읽은 서식은 하나씩 확인한다. 새 판이 적은 것은 건드리지 않고, 저장이 막히면 이 창에서만 쓴다', () => {
     const made = readOrder(JSON.stringify({ app: 'opencad-skp', type: 'order', v: 1, form: { name: 3, cols: [['no', '번호'], ['toString', 'x'], ['text', 5, '글'], 'a'], lines: 'x', unit: 'cm', mats: [['zz', 'a'], ['0123abcd', '가'], ['0123abce', 1]] } }))!;
     expect([made.name, made.cols, made.lines, made.unit, [...made.mats]]).toEqual(['', [{ what: 'no', head: '번호' }, { what: 'text', head: '', text: '글' }], 'part', 'cm', [['0123abcd', '가']]]);
@@ -182,8 +223,17 @@ describe('599차: 재단 의뢰표의 화면', () => {
       history.replaceState(null, '', `/opencad-skp/${code}/`);
       dispose = await installLocalization(document.body);
       const { root, set, view } = open();
+      // 600차: 견본을 읽은 화면도
+      const s = '의뢰인,수량\n,2';
+      const reading = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+        Object.defineProperty(this, 'files', { value: [Object.assign(new File([s], 'a.csv'), { arrayBuffer: async () => new TextEncoder().encode(s).buffer })] });
+        this.dispatchEvent(new Event('change'));
+      });
+      root.querySelector<HTMLElement>('[data-order="sample-in"]')!.click();
+      reading.mockRestore();
+      await vi.waitFor(() => expect(root.querySelector('.order-sample')).not.toBe(null), { interval: 5 });
       for (const [id, v] of [['what-0', 'furn'], ['edge', 'mark'], ['split', 'mat'], ['digits', '.0'], ['name', 'A']]) set(id!, v!);
-      const left = (): string | undefined => `${root.textContent} ${[...root.querySelectorAll('[aria-label], [placeholder]')].map((x) => `${x.getAttribute('aria-label')} ${x.getAttribute('placeholder')}`).join(' ')} ${view.csv()}`.replace(/참나무|띠|=선반/g, '').match(/[^.]{0,30}[가-힣]+/)?.[0];
+      const left = (): string | undefined => `${root.textContent} ${[...root.querySelectorAll('[aria-label], [placeholder]')].map((x) => `${x.getAttribute('aria-label')} ${x.getAttribute('placeholder')}`).join(' ')} ${view.csv()}`.replace(/참나무|띠|=선반|의뢰인|수량/g, '').match(/[^.]{0,30}[가-힣]+/)?.[0];
       await vi.waitFor(() => expect(left()).toBe(undefined), { timeout: 1000, interval: 5 });
       expect(root.querySelector('h3')!.textContent).toContain(title);
     } finally {

@@ -410,6 +410,13 @@ const TS_AT: Record<string, [RegExp, Order][]> = {
   'app/annotations.ts': [[/^\s*s\.position = 'absolute';$/, '3D 덧그림']],
   'app/clipboard.ts': [[/^\s*ta\.style\.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';$/, '보이지 않음']],
   'app/keypick.ts': [[/^\s*el\.style\.cssText = 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;/, '보이지 않음']],
+  // 600차 도면 한 벌: 종이에 놓는 자리(그림 자리 · 그림과 그 위의 치수 · 표제란) — 읽는 차례와 같고 화면에는 나오지 않는다
+  'app/sheetlay.ts': [
+    [/^\.sheet-slot \{ position: absolute; \}$/, '보이지 않음'],
+    [/^\.sheet-fig > \* \{ position: absolute; inset: 0; \}$/, '보이지 않음'],
+    [/^\.sheet-strip \{ position: absolute; /, '보이지 않음'],
+    [/style: `grid-area:\$\{area\}`/, '보이지 않음'],
+  ],
   'app/measure.ts': [
     [/^\s*this\.layer\.style\.cssText = 'position:absolute;inset:0;pointer-events:none;';$/, '3D 덧그림'],
     [/^\s*this\.tip\.style\.cssText = 'position:absolute;left:0;top:0;/, '3D 덧그림'],
@@ -496,7 +503,7 @@ describe('253차 감사 표 — 감각 특성·의미 있는 순서(소스 글·
     ]);
     for (const [r, , why] of ORDER) expect(why.length, r).toBeGreaterThan(0);
     const tsv = Object.values(TS_AT).flat().map(([, v]) => v);
-    expect([tsv.filter((v) => v === '3D 덧그림').length, tsv.filter((v) => v === '보이지 않음').length]).toEqual([5, 2]);
+    expect([tsv.filter((v) => v === '3D 덧그림').length, tsv.filter((v) => v === '보이지 않음').length]).toEqual([5, 6]);
     // 셈이 비지 않는 대조: order·-reverse·grid 자리·absolute는 잡고, border·relative·sticky는 잡지 않는다
     const t = (s: string): string[] => found(readRules(s));
     expect(t('.a { border: 1px solid; order: 2 } .b { flex-direction: row-reverse } .c { grid-row: 1 / 3 } @media (x) { .d { position: fixed } }')).toEqual([

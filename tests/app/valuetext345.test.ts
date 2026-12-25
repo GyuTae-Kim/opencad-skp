@@ -368,7 +368,8 @@ describe('345차 (가) 값 위젯 표', () => {
     // 563차 판 부품 탭의 진행 막대 하나(<progress max=1>, 이름 「판 부품 찾는 중…」 — 곁의 상태 줄과 같은 글)
     // 572차 앞 판과 견준 부품의 진행 막대 하나(<progress max=1>, 이름 「앞 판의 부품과 견주는 중…」 — 곁의 상태 줄과 같은 글)
     // 591차 작업 묶음의 진행 막대 하나(<progress max=1>, 이름 「쪽을 만드는 중…」 — 곁의 상태 줄과 같은 글)
-    expect(got).toEqual({ 'src/app/apartview.ts': 1, 'src/app/app.ts': 3, 'src/app/compareview.ts': 1, 'src/app/exportmesh.ts': 1, 'src/app/packview.ts': 1, 'src/app/platesview.ts': 1, 'src/app/versusview.ts': 1, 'src/convert/tool.ts': 1 });
+    // 600차 도면 한 벌의 진행 막대 하나(<progress max=1>, 이름 「도면을 그리는 중…」 — 곁의 상태 줄과 같은 글)
+    expect(got).toEqual({ 'src/app/apartview.ts': 1, 'src/app/app.ts': 3, 'src/app/compareview.ts': 1, 'src/app/exportmesh.ts': 1, 'src/app/packview.ts': 1, 'src/app/platesview.ts': 1, 'src/app/sheetsview.ts': 1, 'src/app/versusview.ts': 1, 'src/convert/tool.ts': 1 });
   });
 });
 

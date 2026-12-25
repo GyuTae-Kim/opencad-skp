@@ -1658,6 +1658,7 @@ export class SkpViewerApp implements PanelHost {
     const old = this.doc;
     old?.compare?.drop();
     old?.plates?.drop();
+    old?.sheets?.stop();
     this.doc = d;
     // 앞 문서의 나눠 올리기를 기다리던 것은 끝낸다
     this.uploadDone?.();
@@ -4005,6 +4006,45 @@ export class SkpViewerApp implements PanelHost {
         void d.plates.start();
       },
       (e: unknown) => this.loadFailed('판 부품 목록', () => this.plates(), e),
+    );
+  }
+
+  /** 600차: 장면들을 도면 한 벌로(sheetsview.ts — 누를 때 받는다). 이미 열었으면 그 탭으로 */
+  sheets(): void {
+    const d = this.doc;
+    if (!d || !this.viewer) return;
+    const show = (): void => {
+      d.panelTab = 'sheets';
+      this.panel.show(d);
+      this.setPanelOpen(true);
+    };
+    if (d.sheets) return show();
+    void import('./sheetsview').then(
+      (m) => {
+        this.loadDone('도면 한 벌');
+        if (this.doc !== d || d.sheets) return;
+        d.sheets = new m.SheetsView(
+          {
+            viewer: () => this.viewer,
+            cuts: () => (this.viewer && fileSections?.meshCuts(this.viewer, d)) || [],
+            restore: () => {
+              if (this.doc !== d) return;
+              this.viewer?.setRenderMode(this.renderMode);
+              this.applyTagVisibility(false);
+              this.refreshItemVisibility();
+              this.lineContrast.reset();
+              this.applyTheme();
+              this.applyLighting();
+              this.setColorByTag(this.colorByTag);
+              this.applySelection(d.selection, false);
+            },
+            track: (kind) => trackExport(kind === 'print' ? 'png' : kind),
+          },
+          d,
+        );
+        show();
+      },
+      (e: unknown) => this.loadFailed('도면 한 벌', () => this.sheets(), e),
     );
   }
 

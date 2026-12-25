@@ -2951,7 +2951,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   html:has(> body > .print-costs),
   body:has(> .print-costs),
   html:has(> body > .print-pack),
-  body:has(> .print-pack) {
+  body:has(> .print-pack),
+  html:has(> body > .print-sheets),
+  body:has(> .print-sheets) {
     height: auto;
     overflow: visible;
   }
@@ -3207,6 +3209,27 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .apart-tables tr {
   break-inside: avoid;
+}
+
+/* 600차: 도면 한 벌에서 고르는 데(sheetsview.ts). 종이의 규칙은 sheetlay.ts SHEET_CSS에 있다 */
+.sheet-rows {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-row {
+  padding: 6px 2px 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.sheet-row > .order-moves {
+  justify-content: flex-end;
+  margin: 4px 2px 0;
+}
+
+.sheet-about {
+  margin: 0 2px;
 }
 
 /* 591차: 작업 묶음(packview.ts) — 쪽은 스스로 나눠 두었다(packlay.ts). 머리: 문서 이름과 날짜, 무엇의 몇째 쪽 */
@@ -4250,6 +4273,48 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .order-wide {
   margin: 8px 2px 4px;
+}
+
+/* 600차 업체 견본에서 읽은 칸(ordersample.ts): 머리 글과 넣을 것을 나란히, 좁으면 위아래로 */
+.order-sample {
+  margin: 8px 0;
+  padding: 2px 10px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.order-pairs {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.order-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 7px 2px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.order-pair > * {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.order-word {
+  overflow-wrap: anywhere;
+}
+
+.order-word small {
+  display: block;
+  color: var(--text-dim);
+}
+
+.order-pair.is-open .order-word {
+  color: var(--warn-fg);
+  font-style: italic;
 }
 
 /* 표의 앞줄: 칸이 많으면 표만 가로로 굴린다 */

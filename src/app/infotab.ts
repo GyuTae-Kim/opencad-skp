@@ -107,7 +107,7 @@ export function pickSkp(near: HTMLElement, run: (file: File) => void, /** 598차
  * 정보 탭 파일 절의 공유 줄(유입 ④-1·④-2): 주소로 연 파일의 「링크 복사」와 「공유용 HTML로 저장」(받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 한 파일 —
  * 파일이 그대로 들어가 원본도 꺼낼 수 있음과, 547차: 여기서 바꾼 보기는 담기지 않음을 안내 줄로). 둘 다 없으면 null
  */
-function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void, saveMesh?: () => void, compare?: (file: File) => void, plates?: () => void): HTMLElement | null {
+function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void, saveMesh?: () => void, compare?: (file: File) => void, plates?: () => void, sheets?: () => void): HTMLElement | null {
   const link = d.url && copyLink ? linkButton(copyLink) : null;
   let save: HTMLElement | null = null;
   if (shareHtml) {
@@ -131,16 +131,21 @@ function shareRow(d: SkpDoc, copyLink?: () => void, shareHtml?: () => void, save
     panels = h('button', { class: 'mini-btn', title: '가구 판처럼 두께가 고른 부품을 찾아 크기와 개수를 표로 보이고, 부품마다의 윤곽을 한 장의 DXF로 저장합니다' }, '판 부품 목록…');
     panels.addEventListener('click', plates);
   }
-  if (!link && !save && !mesh && !cmp && !panels) return null;
-  return h('div', { class: 'file-share' }, h('div', { class: 'file-acts' }, link, mesh, panels, cmp, save), save ? hint('공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.') : null, save ? hint('받는 사람에게는 파일을 처음 연 모습으로 보입니다. 여기서 바꾼 태그·숨김·단면·보기는 담기지 않습니다.') : null);
+  let set: HTMLElement | null = null;
+  if (sheets) {
+    set = h('button', { class: 'mini-btn', title: '장면들을 표제란과 도면 목록이 있는 도면으로 묶어 인쇄하거나, 실제 크기의 DXF로 저장합니다' }, '도면 한 벌…');
+    set.addEventListener('click', sheets);
+  }
+  if (!link && !save && !mesh && !cmp && !panels && !set) return null;
+  return h('div', { class: 'file-share' }, h('div', { class: 'file-acts' }, link, mesh, panels, set, cmp, save), save ? hint('공유용 HTML에는 이 파일이 그대로 들어가 받는 사람이 원본 파일도 꺼낼 수 있습니다.') : null, save ? hint('받는 사람에게는 파일을 처음 연 모습으로 보입니다. 여기서 바꾼 태그·숨김·단면·보기는 담기지 않습니다.') : null);
 }
 
 /**
  * 정보 탭의 칸들. applyPage: 장면 카드를 누르면 그 장면으로, copyLink: 주소로 연 파일의 「링크 복사」(유입 ④-1),
  * shareHtml: 연 파일을 품은 「공유용 HTML로 저장」(유입 ④-2), shadowsOn: 지금 그림자를 켰는지(549차 — 없으면 파일·장면의 설정),
- * saveMesh: 「3D 파일 저장」 창(559차), compare: 앞 판과 견주기(561차), plates: 판 부품 목록(563차)
+ * saveMesh: 「3D 파일 저장」 창(559차), compare: 앞 판과 견주기(561차), plates: 판 부품 목록(563차), sheets: 도면 한 벌(600차)
  */
-export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copyLink?: () => void, shareHtml?: () => void, shadowsOn?: boolean, saveMesh?: () => void, compare?: (file: File) => void, plates?: () => void): HTMLElement[] {
+export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copyLink?: () => void, shareHtml?: () => void, shadowsOn?: boolean, saveMesh?: () => void, compare?: (file: File) => void, plates?: () => void, sheets?: () => void): HTMLElement[] {
   const out: HTMLElement[] = [];
   const s = d.scene;
   const info = d.info;
@@ -167,7 +172,7 @@ export function infoSections(d: SkpDoc, applyPage: (index: number) => void, copy
       ),
       // 유입 ④-1: 주소로 연 파일은 이 앱으로 그 파일을 여는 링크를 복사한다(포럼·메신저에 붙이는 「이 파일 보기」 — 끌어 놓기·고르기로 연 파일은 주소가 없어 없음).
       // 유입 ④-2: 연 파일은 공유용 HTML로 저장한다(메일·메신저로 보내면 받는 사람이 아무 브라우저에서 바로 본다)
-      shareRow(d, copyLink, shareHtml, saveMesh, compare, plates),
+      shareRow(d, copyLink, shareHtml, saveMesh, compare, plates, sheets),
     ),
   );
   const rows: HTMLElement[] = [];

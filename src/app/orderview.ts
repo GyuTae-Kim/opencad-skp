@@ -6,6 +6,7 @@
  * - 저장하기 전에 표의 앞 몇 줄과, 서식대로는 적지 못하는 것을 보인다. 저장한 것은 보이는 것과 같은 셈이다
  * - 번호 · 재단 크기 · 결 · 비고 · 구멍의 수는 목록과 CSV, 이름표, 가공 합계가 쓰는 것 그대로다. 고른 부품만 쓰는 중이면(recut.ts) 그 부품만이다
  * - 엣지는 고른 재질(edgeview.ts)만이고, 그 쪽의 변을 모두 덮었는지는 바깥 윤곽의 변의 길이와 견준다
+ * - 600차: 업체가 준 견본 파일의 머리 줄에서 서식을 만든다(ordersample.ts)
  * - CSV와 복사하는 글은 수식으로 읽힐 글머리를 막는다(partscsv.ts). 엑셀 파일의 글 칸은 식이 아니므로 이름 그대로다
  */
 import { lineSide } from '../convert/sides';
@@ -25,6 +26,7 @@ import type { NestView } from './nestview';
 import { lotMark } from './neststore';
 import { type Cell, DIGITS, EDGES, type Field, FIELDS, headOf, LINES, order, type Order, type OrderForm, type OrderPart, type OrderTape, type OrderUnit, PARTS, SORTS, SPLITS, UNITS } from './order';
 import { copyForm, editOrders, freshId, loadOrders, orderFile, type Orders, readOrder } from './orderstore';
+import { SAMPLE_ACCEPT, SampleView } from './ordersample';
 import { groupSection, hint } from './panel';
 import { noOf } from './partno';
 import { guarded, nameOf, num, save, table, text } from './partscsv';
@@ -64,6 +66,18 @@ export class OrderView {
   private turn = 0;
   /** 펴 둔 것: 서식 고치기(기억한 서식이 없으면 처음부터), 재질의 이름 */
   private readonly unfolded: { edit?: boolean; mats?: boolean } = {};
+  private readonly sample = new SampleView(
+    (focus) => { this.said = []; this.draw(); if (focus) this.land(focus); },
+    (form, name) => {
+      // 줄마다 같은 글(의뢰인)은 견본에서 알 수 없다: 넣을 칸을 펴서 보인다
+      const own = form.cols.findIndex((c) => c.what === 'text');
+      if (own >= 0) this.unfolded.edit = true;
+      this.add(form, mix`견본의 칸으로 서식을 만들었습니다: ${F(name)}`);
+      if (own >= 0) this.said.push(['줄마다 적을 글은 견본에서 알 수 없어 비워 두었습니다. 「서식 고치기」에서 넣으세요.']);
+      this.tell();
+      this.land(own >= 0 ? `text-${own}` : 'name');
+    },
+  );
 
   constructor(
     private readonly host: OrderHost,
@@ -247,6 +261,15 @@ export class OrderView {
     }
     this.land('form-in');
   }
+  /** 600차: 업체의 견본 */
+  private async look(file: File): Promise<void> {
+    const { turn } = this;
+    const why = await this.sample.read(file);
+    if (!why || turn !== this.turn) return;
+    this.said = why;
+    this.draw();
+    this.land(why.length ? 'sample-in' : 'sample-row');
+  }
   /** 다시 그린 뒤 그 칸이나 단추로 */
   private land(id: string): void {
     const x = this.body?.querySelector<HTMLElement>(`[data-order="${id}"]`);
@@ -388,6 +411,7 @@ export class OrderView {
       [this.said, this.sheet, this.gone] = [[], 0, null];
       this.draw();
     });
+    const into = this.button('sample-in', '업체 견본에서 서식 만들기…', () => pickSkp(into, (f) => void this.look(f), SAMPLE_ACCEPT));
     const name = this.input('name', ['서식의 이름'], form.name, uiText('이름 없는 서식'), (f, v) => {
       f.name = v;
       pick.selectedOptions[0]!.text = called(f);
@@ -424,7 +448,9 @@ export class OrderView {
           this.draw();
           this.land('form-del');
         }),
+        into,
       ),
+      this.sample.render() ?? hint('업체가 준 견본 파일(엑셀이나 CSV)이 있으면 그 머리 줄로 칸을 맞춥니다. 파일은 이 브라우저 안에서만 읽습니다.'),
     ];
   }
   /** 다시 그린다. 치던 칸의 초점은 그대로 */
