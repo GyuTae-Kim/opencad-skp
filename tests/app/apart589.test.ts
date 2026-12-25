@@ -704,4 +704,78 @@ describe('592차 가구마다', () => {
     $('[data-pack="split"]')!.click();
     expect([...(await print('.pack-go')).querySelectorAll('.print-cover tbody td:first-child')].map((x) => x.textContent)).toEqual(['치수 도면', '조립 그림', '부품표']);
   });
+  it('593차: 이름표와 원판 배치의 부품마다 어느 가구의 것인지. 가구마다의 수가 서로 같고, 번호를 고치면 따라 바뀐다', async () => {
+    const tally = (l: readonly string[]): Record<string, number> => l.reduce<Record<string, number>>((o, k) => ({ ...o, [k]: (o[k] ?? 0) + 1 }), {});
+    $('.plate-labels')!.click();
+    await until(() => !$('.label-units')!.hidden, '가구를 나누는 중');
+    pick('[data-label="order"]', 'unit');
+    const labels = await print('.label-go');
+    const units = [...labels.querySelectorAll('.label-page .label-unit')].map((x) => x.textContent!);
+    expect([tally(units), units.indexOf('가구 2 · B'), $('.label-sum')!.textContent!.startsWith('이름표 28장')]).toEqual([{ '가구 1 · A': 6, '가구 2 · B': 15, '가구 3 · A': 6, '어느 가구에도 들지 않음': 1 }, 6, true]);
+    // 번호를 적은 이름표를 뽑았으면 고치지 않았어도 그 번호를 기억한다
+    expect($('.keep-said')!.textContent).toBe('이 브라우저에 기억한 것: 가구 번호 · 작업 묶음에 넣을 것');
+    $('[data-label="unit"]')!.click();
+    expect((await print('.label-go')).querySelector('.label-unit')).toBe(null);
+    $('[data-label="unit"]')!.click();
+    $('.plate-nest')!.click();
+    ($('.nest-go') as HTMLButtonElement).click();
+    await until(() => !!$('.nest-sheets'), '앉히는 중');
+    /** 그림 아래의 글에서: 번호 하나가 부품 하나 */
+    const seated = (): Record<string, number> => tally(all('.nest-parts').flatMap((x) => [...x.textContent!.matchAll(/\((?:가구 ([\d, ]+))?(?: · )?(어느 가구에도 들지 않음)?\)/g)].flatMap((m) => [...(m[1]?.split(', ') ?? []), ...(m[2] ? ['-'] : [])])));
+    expect([seated(), all('.nest-sheets .nest-unit').length > 20]).toEqual([{ 1: 6, 2: 15, 3: 6, '-': 1 }, true]);
+    const line = all('.furn-line').find((x) => x.querySelector('.cmp-name')!.textContent === '상판')!.querySelector('input')!;
+    line.value = '12';
+    line.dispatchEvent(new Event('change'));
+    expect([seated(), $('.keep-said')!.textContent]).toEqual([{ 1: 6, 2: 15, 3: 6, 12: 1 }, '이 브라우저에 기억한 것: 가구 번호 · 작업 묶음에 넣을 것']);
+  });
+  it('593차: 같은 파일을 다시 열면 고친 번호와 앞, 돌리기, 작업 묶음에 넣을 것이 그대로다. 지우고 되돌릴 수 있고 네 언어로 옮긴다', async () => {
+    pick('[data-nest="part-0"]', '1');
+    $('.plate-sizes')!.click();
+    await until(() => !!$('.size-show svg'), '그리는 중');
+    pick('[data-size="unit"]', '3');
+    await until(() => ($('[data-size="front"]') as HTMLSelectElement).value === '2', '가구 3을 그리는 중');
+    pick('[data-size="front"]', '1');
+    const kept = '이 브라우저에 기억한 것: 가구 번호 · 앞으로 볼 쪽 1개 · 부품마다 90° 돌리기 1개 · 작업 묶음에 넣을 것';
+    await until(() => $('.keep-said')!.textContent === kept, `기억하는 중: ${$('.keep-said')!.textContent}`);
+    // 저장한 글에 파일과 부품의 이름이 없다
+    expect(Object.keys(localStorage).filter((k) => /주방|옆판|서랍|상판/.test(localStorage.getItem(k)!))).toEqual([]);
+    const { source } = a.doc! as unknown as { source: Blob };
+    void a.openFile(new File([source], '다시.skp'));
+    await until(() => a.doc?.name === '다시.skp' && !a.busy && !!a.els.busy.hidden, '여는 중');
+    a.plates();
+    // 아무것도 펴지 않아도 되살린 것을 말한다
+    await until(() => $('.keep-said')?.textContent === kept, '되살리는 중');
+    $('.plate-furn')!.click();
+    await until(() => !!$('.furn-line'), '펴는 중');
+    $('.plate-pack')!.click();
+    await until(() => !!$('.pack-go'), '펴는 중');
+    $('.plate-nest')!.click();
+    const now = (): unknown[] => [lines().filter((x) => x.endsWith('상판')), ($('[data-pack="draw"]') as HTMLInputElement).checked, ($('[data-nest="part-0"]') as HTMLSelectElement).value];
+    expect(now()).toEqual([['12 상판'], false, '1']);
+    $('.keep-drop')!.click();
+    expect([now(), $('.keep-said')!.textContent, document.activeElement?.className]).toEqual([[['- 상판'], true, ''], '기억한 것을 지우고 처음대로 돌렸습니다.', 'mini-btn keep-undo']);
+    $('.keep-undo')!.click();
+    await until(() => $('.keep-said')!.textContent === kept, '되돌리는 중');
+    expect([now(), document.activeElement?.className]).toEqual([[['12 상판'], false, '1'], 'mini-btn keep-drop']);
+    $('.plate-labels')!.click();
+    ($('.nest-go') as HTMLButtonElement).click();
+    await until(() => !!$('.nest-sheets'), '앉히는 중');
+    const back = location.pathname + location.search;
+    let dispose: (() => void) | undefined;
+    try {
+      for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) {
+        history.replaceState(null, '', `/opencad-skp/${lang}/`);
+        dispose = await installLocalization(document.body);
+        // 앱에서는 언어를 바꾸면 탭을 다시 그린다
+        (a.doc!.plates as unknown as { host: { show(): void } }).host.show();
+        const left = (): string => ['.keep', '.labels', '.nest-out', '.furn'].map((q) => bare($(q)!.textContent!)).join(' ');
+        await until(() => !/[가-힣]/.test(left()), `${lang}에 남은 한국어: ${left().match(/[^ ]*[가-힣][^.]*/)?.[0]}`);
+        dispose();
+      }
+    } finally {
+      dispose?.();
+      history.replaceState(null, '', back);
+      await installLocalization(document.body).then((f) => f());
+    }
+  });
 });

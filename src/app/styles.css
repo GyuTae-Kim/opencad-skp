@@ -3978,7 +3978,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   white-space: nowrap;
 }
 
-.label-name {
+.label-name,
+.label-unit {
   font-weight: 600;
 }
 
@@ -4344,6 +4345,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 .nest-sheets .nest-rest-size {
   fill: var(--text-dim);
   font-style: italic;
+}
+
+/* 593차: 그 부품이 든 가구의 번호 */
+.nest-sheets .nest-unit {
+  fill: var(--text-dim);
 }
 
 /* 손가락 기기: 누르기 쉬운 높이, iOS가 칸에 들어갈 때 화면을 키우지 않는 16px 글 */

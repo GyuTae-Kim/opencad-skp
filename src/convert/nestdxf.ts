@@ -4,11 +4,11 @@
  * - 원판의 테두리는 자르는 선이 아니므로 SHEET 도면층에 따로 둔다. 남은 토막(569차)은 SCRAP 도면층이고 제 크기로 그린다. 부품은 판 부품 DXF와 같은 도면층(OUTLINE·HOLES·POCKET·BACK·SIDE·SLOT)이다.
  * - 570차: 자르고 남는 토막(offcutsOf)은 부품이 아니므로 테두리를 LEFTOVER 도면층에 따로 두고, 크기는 TEXT에 적는다.
  * - 90° 돌린 부품은 반시계로 돌리고, 뒤집은 부품은 좌우를 바꾸면서 앞면과 뒷면의 홈(POCKET과 BACK)을 맞바꾼다.
- * - 글(TEXT)은 부품 안의 왼쪽 아래에 번호와 이름, 원판 아래에 몇째 장인지와 두께·재질. 부품보다 긴 이름은 번호만 적는다.
+ * - 글(TEXT)은 부품 안의 왼쪽 아래에 번호와 이름, 원판 아래에 몇째 장인지와 두께·재질. 부품보다 긴 이름은 번호만 적는다. 593차: 가구가 여럿인 모형이면 어느 가구의 것인지도 적는다.
  */
 import type { PlateLoop } from '../app/protocol';
 import { depthName, type DxfLoop, type DxfText, dxfSteps, type P2, type Seg, slotLayer, wide } from './dxf';
-import { type NestPlan, type NestSheet, offcutsOf } from './nest';
+import { type NestPiece, type NestPlan, type NestSheet, offcutsOf } from './nest';
 
 export interface NestWords {
   /** 줄마다의 이름(화면 언어로 옮긴 것) */
@@ -17,6 +17,8 @@ export interface NestWords {
   sheet: (no: number, group: number, scrap?: NestSheet['scrap']) => string;
   /** 570차: 자르고 남는 토막 안에 적는 글(크기는 mm). 없으면 토막을 그리지 않는다 */
   rest?: (length: number, width: number) => string;
+  /** 593차: 앉힌 판이 든 가구(번호의 글, 없으면 빈 글). 가구를 나누지 않았으면 없다 */
+  owner?: (piece: NestPiece) => string;
   /** 574차: 맨 위에 적을 줄(어느 EDGE 도면층이 어느 재질인지) */
   legend?: readonly string[];
 }
@@ -78,13 +80,16 @@ export function* nestDxfSteps(plan: NestPlan, shapes: readonly (readonly PlateLo
       }
       const said = words.sheet(++no, g, scrap);
       texts.push({ at: [put(left), put(base - 1.8 * h)], h: put(Math.min(h, Math.max(least, L / wide(said)))), text: said });
-      for (const { row, x, y, dx, dy, turned } of pieces) {
+      for (const piece of pieces) {
+        const { row, x, y, dx, dy, turned } = piece;
         const at: P2 = [put(left + x), put(base + y)];
         const flat: P2 = [put(sizes[row]![0]), put(sizes[row]![1])];
         for (const l of shapes[row]!) loops.push({ layer: over.has(row) ? under(l, sizes[row]![2] * k, unit) : l.layer, segs: l.segs.map((s) => moved(s, over.has(row), turned, flat, at)) });
         const name = `${row + 1}. ${words.names[row]!}`;
+        const owner = words.owner?.(piece);
         const tall = (s: string): number => Math.min(h, dy / 3, (0.9 * dx) / wide(s));
-        const text = tall(name) >= least ? name : String(row + 1);
+        // 593차: 이름까지 들지 않으면 번호와 가구만, 그것도 들지 않으면 번호만
+        const text = [...(owner ? [`${name} · ${owner}`, `${row + 1} · ${owner}`] : [name]), String(row + 1)].find((s, i, l) => i === l.length - 1 || tall(s) >= least)!;
         const size = Math.max(tall(text), Math.min(least, dy / 3));
         texts.push({ at: [put(left + x + Math.min(size, 0.05 * dx)), put(base + y + size)], h: put(size), text });
         if (++seen % 64 === 0) yield;

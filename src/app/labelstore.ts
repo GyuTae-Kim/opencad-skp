@@ -83,6 +83,24 @@ export function loadLabels(storage: Pick<Storage, 'getItem'> | null, unit: 'mm' 
   });
   return 'why' in readLabels(v, unit, comma) ? { ...LABEL_FIRST[unit] } : v;
 }
+/** 593차: 가구가 여럿인 모형에서 이름표에 가구를 적는가(on)와, 가구마다 모아 찍는가(by). 처음에는 적고, 부품 번호의 차례다 */
+export interface LabelUnits {
+  on: boolean;
+  by: boolean;
+}
+export function loadLabelUnits(storage: Pick<Storage, 'getItem'> | null): LabelUnits {
+  const u = obj(stored(storage)?.u);
+  return { on: u?.on !== false, by: u?.by === true };
+}
+export function saveLabelUnits(storage: Storage | null, { on, by }: LabelUnits): void {
+  const all = stored(storage);
+  if (!all) return;
+  try {
+    storage?.setItem(LABEL_KEY, JSON.stringify({ ...all, v: 1, u: { on, by } }));
+  } catch {
+    // 이번 창에서만 쓴다
+  }
+}
 /** 인쇄에 쓴 값을 기억한다. 저장이 막혔으면 그대로 넘어간다 */
 export function saveLabels(storage: Storage | null, unit: 'mm' | 'in', comma: boolean, v: LabelTyped): void {
   const all = stored(storage);

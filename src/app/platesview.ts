@@ -16,6 +16,7 @@
  * - 590차: 「치수 도면」(sizeview.ts — 누를 때 받는 조각)은 가구 전체를 앞 · 위 · 오른쪽에서 본 그림에 전체 크기와 칸의 안쪽 치수를 넣어 인쇄하고 DXF로 저장한다
  * - 591차: 「작업 묶음 인쇄」(packview.ts — 누를 때 받는 조각)는 위의 도면과 표 가운데 고른 것을 한 번에 인쇄한다. 단추는 저장 · 인쇄 · 셈 · 목록으로 묶어 놓는다
  * - 592차: 「가구 나누기」(furnview.ts — 누를 때 받는 조각)는 가구가 여럿인 모형을 가구마다 나눠 보이고 고친다. 치수 도면 · 조립 그림 · 작업 묶음이 이것을 쓰므로 그것들과 함께 받는다
+ * - 593차: 고친 가구 번호와 앞, 부품마다의 돌리기, 작업 묶음에 넣을 것을 파일마다 이 브라우저에 기억한다(keep.ts). 이름표와 원판 배치는 부품마다 어느 가구의 것인지 적는다(owners.ts). 둘 다 가구 나누기의 조각을 쓴다
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
  * - 575차: 고른 재질에 테이프의 두께를 넣으면 마감 크기와 재단 크기를 나란히 적고, DXF의 자르는 윤곽과 재단 배치·이름표도 그 재단 크기를 쓴다. 넣지 않으면 전과 같다
  * - 577차: 그때 옆면 구멍과 홈은 재단한 판의 끝에서 잰 자리와 깊이도 적는다(목록은 괄호 안에, CSV는 마감과 재단의 두 칸 — convert/sidecuts.ts)
@@ -40,6 +41,7 @@ import { errorParts, mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
 import { DrawView } from './drawview';
 import { JoinsView } from './joinview';
+import { anyKept } from './keepkey';
 import { LabelView } from './labelview';
 import { moreBtn } from './more';
 import { NestView } from './nestview';
@@ -78,6 +80,8 @@ export interface PlatesHost {
   theme(): void;
   /** 재는 중인가 */
   measuring(): boolean;
+  /** 593차: 연 파일의 내용의 지문(SHA-256). 구하지 못하면 null */
+  print?(): PromiseLike<ArrayBuffer | null> | null;
   /** 늦게 받는 조각을 받았다 · 받지 못했다(다시 시도) */
   loaded(name: string): void;
   failed(name: string, again: () => void, e: unknown): void;
@@ -276,6 +280,8 @@ export class PlatesView {
   /** 592차: 가구 나누기(위의 셋과 함께 받는다) */
   private furn: FurnView | null = null;
   private furning = false;
+  /** 593차: 가구를 나누고 기억한 것을 되살리는 중 */
+  private soon: Promise<unknown> | null = null;
 
   constructor(
     private readonly host: PlatesHost,
@@ -283,11 +289,12 @@ export class PlatesView {
   ) {
     this.edges = new EdgeView(d);
     this.recut = new RecutView(() => host.show(), () => this.toNest());
-    this.nest = new NestView(host, d, this.edges, this.recut);
+    const [owners, wait] = [(): FurnView | null => this.furn, (): Promise<unknown> | null => this.soon];
+    this.nest = new NestView({ show: () => host.show(), track: (f) => host.track(f), owners, wait: () => (anyKept() ? this.soon : null), turned: () => void Promise.resolve(this.soon).then(() => this.furn?.remember(() => ({ turns: this.nest.keptTurns() }))) }, d, this.edges, this.recut);
     this.bars = new BarView(host, d, this.recut);
     this.works = new WorksView({ track: (f) => host.track(f), light: (x) => this.goWork(x) }, d, this.edges, this.recut);
     this.joins = new JoinsView(host, d, () => this.edges.chosen, (l) => this.edges.seen(l));
-    this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut);
+    this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut, owners, wait);
     this.draws = new DrawView(d, this.edges, this.recut);
     this.versus = new VersusView(host, d, this.edges, this.recut);
   }
@@ -311,6 +318,7 @@ export class PlatesView {
     this.sizes?.set(null);
     this.pack?.set(null);
     this.furn?.set(null);
+    this.soon = null;
     this.said = [];
     this.shown = ROWS;
     this.rowOf.clear();
@@ -368,6 +376,7 @@ export class PlatesView {
         });
       } else this.failed = ['모형이 커서 구성 나무가 없어 부품을 나눌 수 없습니다.'];
     }
+    if (this.nesting || this.labeling || anyKept()) this.wake();
     const open = !!this.body?.isConnected && host.doc()?.panelTab === 'plates';
     host.show();
     // 다른 탭이나 닫은 패널에서 기다렸으면 끝난 것을 알린다
@@ -605,13 +614,25 @@ export class PlatesView {
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.furn) {
       this.furn = new m.FurnView({
-        changed: () => [this.sizes, this.apart, this.pack].forEach((x) => x?.regroup()),
+        changed: () => [this.sizes, this.apart, this.pack, this.labels, this.nest].forEach((x) => x?.regroup()),
         show: () => host.show(),
         light: (x) => this.goFurn(x),
-      }, d);
+        apply: (kept, exact) => {
+          this.pack?.apply(kept?.pack ?? null);
+          const lost = this.nest.revive(kept?.turns ?? null, exact);
+          if (!kept || kept.pack || kept.turns) host.show();
+          return lost;
+        },
+        turns: () => this.nest.keptTurns(),
+      }, d, new m.Keep(host.print?.() ?? null, d));
       this.furn.set(this.list);
     }
     return this.furn;
+  }
+  /** 593차: 가구를 나눠 둔다. 이름표와 원판 배치가 부품마다의 가구를 적고, 이 파일에서 고친 것을 되살린다 */
+  private wake(): void {
+    if (this.soon || !this.list?.rows.length) return;
+    const soon = (this.soon = this.getFurn(() => this.wake()).then((f) => f?.ready()).finally(() => { if (this.soon === soon) this.soon = null; }));
   }
   /** 가구 나누기를 펴고 접는다 */
   private async toggleFurn(): Promise<void> {
@@ -846,6 +867,7 @@ export class PlatesView {
       ),
     );
     this.say();
+    this.furn?.renderKept(body);
     // 575차: 테이프의 두께에 따라 바뀌는 묶음은 저마다 다시 그린다(두께를 치는 칸의 초점을 잃지 않게)
     const again: (() => void)[] = [];
     const piece = (draw: (el: HTMLElement) => void): void => {
@@ -912,6 +934,7 @@ export class PlatesView {
   /** 재단 배치 묶음을 펴고 접는다. 펴면 첫 칸으로 */
   private toggleNest(): void {
     this.nesting = !this.nesting;
+    if (this.nesting) this.wake();
     if (this.nesting) return this.toNest();
     this.nest.stop();
     this.host.show();
@@ -943,6 +966,7 @@ export class PlatesView {
   /** 571차: 이름표 묶음을 펴고 접는다 */
   private toggleLabels(): void {
     this.labeling = !this.labeling;
+    if (this.labeling) this.wake();
     this.host.show();
     if (this.labeling) this.body?.querySelector<HTMLElement>('.label-form .nest-input')?.focus();
   }

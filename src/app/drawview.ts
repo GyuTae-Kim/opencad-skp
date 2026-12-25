@@ -18,13 +18,14 @@ import { fileText as F, joinMixed, mix, nameText, type Mixed } from './filetext'
 import { fmtCount, fmtNum } from './format';
 import { mixNodes, mixText } from './i18n';
 import { groupSection, hint } from './panel';
+import { loadPaper, savePaper } from './paperstore';
 import { barTexts, CAVITY, lostNote, names, put, rimsShown, rimTexts, sideNote, slopeNote, tieNote, tiltNote, untold } from './platetext';
 import { MARGIN, PAPERS, scaleName } from './printscale';
 import type { PlateList, PlateLoop, PlateRow } from './protocol';
 import type { RecutView } from './recut';
 import { plainUnit, usesDecimalComma } from './units';
 
-/** 고른 것: 이 창에서만 남는다 */
+/** 고른 것: 이 창에서만 남는다. 593차: 종이는 이 브라우저에 기억한다(paperstore.ts) */
 interface Typed {
   paper: string;
   sawn: boolean;
@@ -213,7 +214,7 @@ export class DrawView {
     if (typed[this.unit]) typed[this.unit]!.rows = '';
   }
   private typed(): Typed {
-    return (typed[this.unit] ??= { paper: this.unit === 'in' ? 'letterp' : 'a4p', sawn: false, worked: false, rows: '' });
+    return (typed[this.unit] ??= { paper: loadPaper(this.d.units), sawn: false, worked: false, rows: '' });
   }
   /** 막 폈다: 줄을 골라 둔 채면 그 부품만(칸에 보이므로 지우면 모두다) */
   open(row: number): void {
@@ -295,7 +296,7 @@ export class DrawView {
         'div',
         { class: 'nest-fields' },
         field('부품 번호(비우면 모두)', input),
-        field('종이', select('paper', Object.entries(PAPERS).map(([value, [, , name]]) => [value, name] as const), v.paper, (s) => (v.paper = s))),
+        field('종이', select('paper', Object.entries(PAPERS).map(([value, [, , name]]) => [value, name] as const), v.paper, (s) => savePaper(this.d.units, (v.paper = s)))),
         edges.cutting ? field('재는 기준', select('size', [['finish', '마감 크기'], ['cut', '재단 크기']], v.sawn ? 'cut' : 'finish', (s) => (v.sawn = s === 'cut'))) : null,
       ),
       error,

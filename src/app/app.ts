@@ -4001,7 +4001,7 @@ export class SkpViewerApp implements PanelHost {
       (m) => {
         this.loadDone('판 부품 목록');
         if (this.doc !== d || d.plates) return;
-        d.plates = new m.PlatesView({ viewer: () => this.viewer, overlay: () => this.overlay, doc: () => this.doc, select: (sel) => this.applySelection(sel, false), show, notify: (kind, title, text) => this.showNotice(kind, title, text, kind === 'info'), track: trackExport, refresh: () => this.refreshItemVisibility(), fly: (c) => (this.viewTouched(true), this.animateCamera(c)), camera: (box) => this.viewer && sceneCamera!.cameraForBox(this.viewer.getCamera(), box, this.viewAspect(this.viewer)), theme: () => this.applyTheme(), measuring: () => this.measuring, loaded: (name) => this.loadDone(name), failed: (name, again, e) => this.loadFailed(name, again, e) }, d);
+        d.plates = new m.PlatesView({ viewer: () => this.viewer, overlay: () => this.overlay, doc: () => this.doc, select: (sel) => this.applySelection(sel, false), show, notify: (kind, title, text) => this.showNotice(kind, title, text, kind === 'info'), track: trackExport, refresh: () => this.refreshItemVisibility(), fly: (c) => (this.viewTouched(true), this.animateCamera(c)), camera: (box) => this.viewer && sceneCamera!.cameraForBox(this.viewer.getCamera(), box, this.viewAspect(this.viewer)), theme: () => this.applyTheme(), measuring: () => this.measuring, print: () => this.docPrint, loaded: (name) => this.loadDone(name), failed: (name, again, e) => this.loadFailed(name, again, e) }, d);
         void d.plates.start();
       },
       (e: unknown) => this.loadFailed('판 부품 목록', () => this.plates(), e),

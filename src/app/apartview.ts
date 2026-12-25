@@ -27,6 +27,7 @@ import { mixNodes, uiText } from './i18n';
 import { svgEl, type Overlay } from './overlay';
 import { folder } from './packlay';
 import { groupSection, hint } from './panel';
+import { loadPaper, savePaper } from './paperstore';
 import { creases } from './plateglow';
 import { names } from './platetext';
 import { MARGIN, PAPERS } from './printscale';
@@ -141,7 +142,7 @@ export class ApartView {
     private readonly d: SkpDoc,
     private readonly furn: FurnView,
   ) {
-    this.paper = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'letterp' : 'a4p';
+    this.paper = loadPaper(d.units);
   }
 
   private get mm(): number {
@@ -655,7 +656,7 @@ export class ApartView {
     which.addEventListener('change', () => this.see(this.furn.units.find((u) => String(u.no) === which.value) ?? null));
     const paper = h('select', { class: 'nest-input', 'data-apart': 'paper' }, ...Object.entries(PAPERS).map(([value, [, , name]]) => h('option', { value }, name)));
     paper.value = this.paper;
-    paper.addEventListener('change', () => (this.paper = paper.value));
+    paper.addEventListener('change', () => savePaper(this.d.units, (this.paper = paper.value)));
     const print = h('button', { class: 'mini-btn apart-print', type: 'button' }, '인쇄');
     print.addEventListener('click', () => {
       this.failed = '';

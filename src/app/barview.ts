@@ -1,7 +1,7 @@
 /**
  * 579차: 「판 부품」 탭의 「각재 자르기」 — 단면과 재질이 같은 각재끼리 묶어 같은 길이의 원재 몇 개가 드는지, 어느 원재에서 무엇을 자르는지(셈은 convert/lengths.ts). 줄을 누른 각재의 면 이름을 3D 보기에 적는 것도 여기 있다.
  *
- * - 원재 길이와 톱날 폭의 처음 값은 흔한 것으로 정해 둔 것이다(미터 모형 3600 · 4 mm, 피트·인치 모형 96 · 1/8 in). 단위를 붙여 칠 수 있다. 친 값은 이 창에서만 남는다
+ * - 원재 길이와 톱날 폭의 처음 값은 흔한 것으로 정해 둔 것이다(미터 모형 3600 · 4 mm, 피트·인치 모형 96 · 1/8 in). 단위를 붙여 칠 수 있다. 593차: 셈에 쓴 값은 이 브라우저에 기억한다(barstore.ts)
  * - 번호는 부품 목록 · DXF · CSV · 이름표와 같다. 앞 판과 견줘 고른 부품만(recut.ts) 쓰는 중이면 그 개수로 센다
  * - 원재보다 긴 부재는 까닭과 함께 따로 적는다
  * - 581차: 비스듬히 자른 끝이 든 원재는 왼쪽부터의 차례와 자리를 적는다. 그림 · 글 · CSV · 인쇄가 모두 BarStock.order에서 나오고, 위쪽 · 아래쪽 · 앞쪽 · 뒤쪽은 그림에서 본 쪽이다(부재의 면 이름이 아니다)
@@ -10,6 +10,8 @@
  */
 import { type BarGroup, barGroups, type BarLot, barLots, type BarStock, lengthsOf } from '../convert/lengths';
 import { OFFCUT } from '../convert/nest';
+import { safeStorage } from './backdrop';
+import { type BarValues, loadBars, type ReadBar, saveBars } from './barstore';
 import { type BarCut, inLine, type Lean, type Scrap } from '../convert/sawing';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
@@ -18,7 +20,7 @@ import { fileText as F, isAppName, joinMixed, mix, nameText, type Mixed } from '
 import { fmtCount, fmtNum } from './format';
 import { mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
-import { NEST_FIRST, nestLength } from './neststore';
+import { lotMark, NEST_FIRST, nestLength } from './neststore';
 import { sheetSvg } from './nestview';
 import { screenSegment, svgEl, type Overlay } from './overlay';
 import { groupSection, hint } from './panel';
@@ -48,7 +50,7 @@ export function stockLengths(typed: string, unit: 'mm' | 'in', comma: boolean): 
   return mm.length && mm.every((v) => v !== null) ? lengthsOf(mm) : NO_LENGTH;
 }
 /** 이 창에서 친 값 */
-const typed: Partial<Record<'mm' | 'in', Record<Field, string>>> = {};
+const typed: Partial<Record<'mm' | 'in', BarValues>> = {};
 /** 처음으로(시험) */
 export const resetBars = (): void => (['mm', 'in'] as const).forEach((u) => delete typed[u]);
 /** 한 번에 그리는 배치의 수 */
@@ -187,6 +189,7 @@ export class BarView {
     this.lots = this.said = null;
     this.shown = STOCKS;
     this.groups = barGroups(list?.rows ?? []).map((g) => ({ ...g, key: JSON.stringify([g.size.map((v) => v.toFixed(1)), g.mats]) }));
+    for (const { key } of this.groups) if (!this.own.has(key)) this.own.set(key, this.values().lots.get(lotMark(key)) ?? '');
   }
 
   // ───────────────────────── 3D 보기의 면 이름 ─────────────────────────
@@ -246,8 +249,13 @@ export class BarView {
   private comma(): boolean {
     return usesDecimalComma(document.documentElement.lang);
   }
-  private values(): Record<Field, string> {
-    return (typed[this.unit] ??= { ...FIRST[this.unit] });
+  private readonly read: ReadBar = (field, text, comma) => {
+    if (field === 'length') { const l = stockLengths(text, this.unit, comma); return typeof l === 'string' ? null : l; }
+    const mm = nestLength('kerf', text, this.unit, comma);
+    return mm === null ? null : [mm];
+  };
+  private values(): BarValues {
+    return (typed[this.unit] ??= loadBars(safeStorage(), this.unit, this.comma(), FIRST[this.unit], this.read));
   }
   private start(form: HTMLElement): void {
     const v = this.values();
@@ -287,6 +295,8 @@ export class BarView {
       for (const row of of) own.set(row, box);
     }
     const { rows } = this.list!;
+    for (const { key } of this.groups) v.lots.set(lotMark(key), this.own.get(key) ?? '');
+    saveBars(safeStorage(), this.unit, this.comma(), v, this.read);
     const picks = this.recut?.picks() ?? null;
     const asked = [...own.values()].some((x) => x.list.length);
     // 고른 부품만 셀 때 묶음이 갈라져도 토막은 한 번만 준다
@@ -352,6 +362,7 @@ export class BarView {
       { class: 'nest bars' },
       hint('단면과 재질이 같은 각재끼리 한 원재에서 자릅니다. 비스듬히 자른 두 끝이 나란하면 맞대어 놓아 톱질 한 번으로 자릅니다.'),
       hint('처음 값은 흔한 크기로 정해 둔 것입니다. 쓰는 원재와 톱에 맞게 고치세요.'),
+      hint('셈에 쓴 값은 이 브라우저에 기억해 두고 다음에도 씁니다.'),
       hint(`같은 단면을 여러 길이로 살 수 있으면 세미콜론(;)으로 나눠 모두 적으세요. 예: ${MANY[unit]}. 단면마다 어느 길이를 몇 개 살지 셈합니다.`),
       ...(this.recut?.notice() ?? []),
       form,
@@ -389,7 +400,7 @@ export class BarView {
       head.textContent = n ? `묶음마다 다른 원재 길이 · ${fmtCount(n)}개 고침` : '묶음마다 다른 원재 길이';
     };
     count();
-    const el = h('details', { class: 'nest-own', open: this.ownOpen }, head, hint('단면이나 재질에 따라 살 수 있는 길이가 다르면 여기에 적습니다. 비워 둔 칸은 위의 「원재 길이」를 따릅니다. 적은 것은 이 파일을 열어 둔 동안만 씁니다.'));
+    const el = h('details', { class: 'nest-own', open: this.ownOpen }, head, hint('단면이나 재질에 따라 살 수 있는 길이가 다르면 여기에 적습니다. 비워 둔 칸은 위의 「원재 길이」를 따릅니다.'));
     el.addEventListener('toggle', () => (this.ownOpen = el.open));
     this.each(el, 'ownShown', (k) => {
       const { key } = groups[k]!;
