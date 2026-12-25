@@ -46,6 +46,7 @@ const sorts = (k: Kept): Mixed => joinMixed([
   ...(picked(k) ? [[`철물 목록에서 고른 것 ${fmtCount(picked(k))}종`]] : []),
   ...(k.aside?.bare ? [['철물의 조각을 부품 목록에 두기']] : []),
   ...(k.costs ? [[`재료비에 넣은 값 ${fmtCount(k.costs.own.length + k.costs.more.length)}개`]] : []),
+  ...(k.steps?.length ? [[`고친 조립 차례 ${fmtCount(k.steps.length)}벌`]] : []),
   ...(k.parts ? [[`뽑은 부품 번호 ${fmtCount(k.parts.list.length)}개`]] : []),
   ...(k.done?.list.length ? [[`작업장의 표시 ${fmtCount(k.done.list.length)}개`]] : []),
 ]);

@@ -402,8 +402,9 @@ describe('language URLs and UI presentation', () => {
       [/고름:/, '*', null, /Pus|Eiter|膿|脓|更正/], [/쪽 뒤집기/, '*', null, /\bpage\b|页面|ページ/i],
       [/그물/, '*', null, /\bnets?\b|グリッド/], [/구간/, '*', null, /\bsections?\b|Abschnitt|部分|区間|区画/], [/합성 장면/, '*', null, /Composite|Komposition|複合/],
       [/상자/, '*', null, /\bFeld\b|Quadrat|方框|框$/],
+      // 603차: 조립 설명서의 단계는 하나씩 붙이는 step이다
       // 단계(level)→step(되돌리기 100단계·크기 단계는 step이 맞다), 풀다(decode·resolve)→solve, 쓰다(use)→write, 열(open)→column
-      [/단계/, '*', null, /\bsteps?\b|Schritt|ステップ|步骤/, /되돌리기|크기 단계/],
+      [/단계/, '*', null, /\bsteps?\b|Schritt|ステップ|步骤/, /되돌리기|크기 단계|단계(?: \{0\}개|에 적지 않은|마다 그려|를 옮기거나| 고르기| 나누기|를 나눔)|\}단계$|막힌 단계|^(?:앞|다음) 단계|이 단계(?:의 부품을|의 표시 풀기$| 모두 조립함)|붙이는 단계라/],
       [/풀지 못|풀거나/, '*', null, /\bsolve|\blösen|\bgelöst|解く|解决/], [/씁니다/, '*', null, /\bwritten\b|geschrieben|書き込|写入/], [/^열 파일/, '*', null, /column|Spalte|列/],
       // 머리(header)→head, 부호(code)→sign, 겹치다(nest)→overlap, 문자(글 개체)→character, 칸(slot)→cell, 집(house)→collection, 고리(loop)→Gori·ring·side
       [/머리/, '*', null, /\bhead\b|abgeschlagen|頭|砍/], [/부호/, '*', null, /\bsigns?\b|Zeichen|記号|标志/], [/겹쳤/, '*', null, /overlap|überlapp|重叠|重なり/],

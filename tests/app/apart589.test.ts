@@ -6,6 +6,7 @@
  * 592차: 가구가 여럿인 모형을 나눠(src/app/furnview.ts) 가구마다 보고 인쇄하는 것도 같은 앱에 다른 파일을 열어 본다. 나누는 셈은 tests/app/furniture592.test.ts
  * 596차: 작업 묶음에 든 철물 목록과, 켰다고 기억한 남은 부품이 다시 열어도 나오지 않는 것도. 세는 셈은 tests/app/goods596.test.ts
  * 598차: 재료비 셈의 단추와 기억, 작업 묶음의 쪽도. 셈은 tests/app/cost598.test.ts
+ * 603차: 조립 설명서의 단추와 작업장의 차례대로 붙이기도. 화면과 기억은 tests/app/steps603.test.ts
  * 599차: 재단 의뢰표의 단추와 가구 칸도. 화면과 기억은 tests/app/orderview599.test.ts
  * 594차: 고친 파일을 열어도 뽑은 부품 번호가 그대로인지도 여기서. 셈은 tests/app/partnos594.test.ts
  * 번호가 가리키는 부품이 목록의 그 부품인지, 번호끼리 겹치지 않는지, 떨어뜨린 부품이 서로 겹치지 않는지, 끄면 처음과 같은지. 답은 지은 모형의 자리와 이름에서 바로 낸다. 떨어뜨리는 셈은 tests/convert/unmake589.test.ts
@@ -981,6 +982,25 @@ describe('592차 가구마다', () => {
     $('.plate-again')!.click();
     await until(() => !!$('.order-table') && !!$('.plate-order'), '다시 찾는 중');
     expect(($('[data-order="what-1"]') as HTMLSelectElement).value).toBe('furn');
+  });
+  it('603차: 조립 설명서를 펴면 가구의 단계가 그림과 함께 나오고, 다시 찾아도 펴 둔 채다. 작업장에서도 같은 단계를 본다', async () => {
+    const titles = (): (string | null)[] => all('.step-card h4').map((x) => x.textContent);
+    await until(() => !!$('.plate-steps'), '찾는 중');
+    $('.plate-steps')!.click();
+    await until(() => all('.step-pic svg').length > 0 && all('.step-pic svg').length === titles().length, '차례를 정하는 중');
+    const first = titles();
+    expect([$('.plate-steps')!.getAttribute('aria-expanded'), document.activeElement === $('[data-step="paper"]'), first[0]]).toEqual(['true', true, '1단계']);
+    $('.plate-again')!.click();
+    await until(() => titles().length === first.length && !!$('.plate-shop'), '다시 찾는 중');
+    $('.plate-shop')!.click();
+    await until(() => !!$('.shop'), '작업장을 여는 중');
+    ([...document.querySelectorAll<HTMLElement>('.shop-tab')].at(-1)!).click();
+    $('.shop-build')!.click();
+    await until(() => !!$('.shop-step svg'), '차례를 정하는 중');
+    expect(all('.shop-chip b').map((x) => x.textContent)).toHaveLength(first.length);
+    $('.shop-close')!.click();
+    $('.plate-steps')!.click();
+    expect([$('.plate-steps')!.getAttribute('aria-expanded'), titles()]).toEqual(['false', []]);
   });
   it('601차: 작업장 화면은 단추로 열고, 표시한 파일을 다시 열면 남은 수부터 보인다. 3D에는 남은 것만 보이고, 네 언어에 한국어가 남지 않는다', async () => {
     const open = async (): Promise<void> => {

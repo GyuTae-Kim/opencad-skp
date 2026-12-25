@@ -8,6 +8,7 @@
  * - 묶음(SketchUp의 그룹)은 먼저 통째로 떼고 그 안을 그다음 단계에 뗀다. 한 묶음 안에서도 서로 닿지 않는 무리(서랍과 몸통)는 따로 묶은 것으로 본다
  * - 거리: 나중에 뗀 것들이 지나는 자리를 모두 감싼 네모보다 바깥에 놓는다. 그래서 어느 진행에서도 두 부품이 새로 겹치지 않는다
  * - 처음부터 서로 파고든 것(구멍 없이 박은 나사)은 가장 짧게 빠지는 쪽으로 뺀다. 서로 물려 곧게 뺄 수 없는 것은 함께 두고 stuck에 적는다
+ * - 603차: 두 부품이 서로 비키는 데 드는 거리와 맞닿은 넓이를 재는 셈(framesOf · seenIn · lookAlong)은 조립 설명서의 차례(assemble.ts)가 함께 쓴다
  * - 셈의 양: 한 층에서 짝의 수 × 축 × 칸(축마다 48까지) × 그 자리의 삼각형. 짝은 상자가 겹쳐 보이는 것만이다. 오래 걸릴 수 있어 generator로 나눠 돈다
  */
 import type { V3 } from './remesh';
@@ -27,9 +28,9 @@ export interface Unmade {
 }
 
 /** 이보다 얕게 겹치거나 좁게 겹쳐 보이는 것은 닿은 것이다(mm) */
-const EPS = 0.3;
+export const EPS = 0.3;
 /** 맞닿은 것으로 볼 틈(mm) */
-const TOUCH = 1.5;
+export const TOUCH = 1.5;
 /** 한 축을 나누는 칸의 수: 꼭짓점의 자리가 이보다 많으면 고르게 나눈다 */
 const CELLS = 24;
 
@@ -42,7 +43,7 @@ const unit = (a: V3): V3 => {
 };
 
 /** 부품들의 면이 보는 쪽(넓은 것부터)으로 세운 직교 틀. 기울여 놓은 것이 섞였으면 그 쪽의 틀을 셋까지 더 */
-function framesOf(pieces: readonly Piece[], own: readonly number[]): Frame[] {
+export function framesOf(pieces: readonly Piece[], own: readonly number[]): Frame[] {
   const bins = new Map<string, { n: V3; area: number }>();
   let all = 0;
   for (const i of own) {
@@ -81,14 +82,14 @@ function framesOf(pieces: readonly Piece[], own: readonly number[]): Frame[] {
 }
 
 /** 한 틀에서 본 부품: 꼭짓점의 자리, 상자, 축마다 꼭짓점이 놓인 자리들, 모든 면이 축에 나란한가 */
-interface Seen {
+export interface Seen {
   q: Float64Array;
   lo: V3;
   hi: V3;
   cuts: number[][];
   square: boolean;
 }
-function seenIn(f: Frame, t: Float64Array): Seen {
+export function seenIn(f: Frame, t: Float64Array): Seen {
   const q = new Float64Array(t.length);
   const [lo, hi]: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
   for (let k = 0; k < t.length; k += 3)
@@ -113,7 +114,7 @@ function seenIn(f: Frame, t: Float64Array): Seen {
 }
 
 /** 두 부품을 한 축을 따라 본 것: 첫째가 +쪽(up)과 −쪽(down)으로 둘째를 벗어나는 데 드는 거리, 그쪽으로 떼면 떨어지는 맞닿은 넓이, 가장 가까운 틈, 서로 파고들었나 */
-interface Look {
+export interface Look {
   up: number;
   down: number;
   upArea: number;
@@ -122,7 +123,7 @@ interface Look {
   bite: boolean;
 }
 /** 겹쳐 보이는 자리의 칸들의 가운데(에서 조금 비킨 자리)와 너비. fine: 둥글거나 기운 것이 있으면 더 잘게 */
-function cellsOf(lo: number, hi: number, cuts: readonly (readonly number[])[], fine: boolean): [at: number, wide: number][] {
+function cellsOf(lo: number, hi: number, cuts: readonly (readonly number[])[], fine: boolean, at = 0.4871): [at: number, wide: number][] {
   let l = [lo, ...cuts.flatMap((c) => c.filter((v) => v > lo && v < hi)), hi].sort((x, y) => x - y);
   if (l.length > CELLS + 1) l = Array.from({ length: CELLS + 1 }, (_, k) => lo + ((hi - lo) * k) / CELLS);
   else if (fine) {
@@ -133,8 +134,8 @@ function cellsOf(lo: number, hi: number, cuts: readonly (readonly number[])[], f
     });
   }
   const out: [number, number][] = [];
-  // 꼭 가운데는 네모를 나눈 금 위일 수 있다
-  for (let k = 0; k + 1 < l.length; k++) if (l[k + 1]! - l[k]! > EPS / 2) out.push([l[k]! + (l[k + 1]! - l[k]!) * (0.4871 + 0.0137 * (k % 3)), l[k + 1]! - l[k]!]);
+  // 꼭 가운데는 네모를 나눈 금 위일 수 있다. 603차: 가로와 세로의 비율도 달라야 한다. 같으면 네모의 대각선 위다
+  for (let k = 0; k + 1 < l.length; k++) if (l[k + 1]! - l[k]! > EPS / 2) out.push([l[k]! + (l[k + 1]! - l[k]!) * (at + 0.0137 * (k % 3)), l[k + 1]! - l[k]!]);
   return out;
 }
 /** 줄 하나가 부품의 살을 지나는 구간들. 닫히지 않은 것은 처음부터 끝까지 */
@@ -143,14 +144,15 @@ function runsAt(q: Float64Array, l: readonly number[], a: number, b: number, c: 
   for (const k of l) {
     const [x0, y0, x1, y1, x2, y2] = [q[k + b]!, q[k + c]!, q[k + 3 + b]!, q[k + 3 + c]!, q[k + 6 + b]!, q[k + 6 + c]!];
     const [e0, e1, e2] = [(x1 - x0) * (y - y0) - (y1 - y0) * (x - x0), (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1), (x0 - x2) * (y - y2) - (y0 - y2) * (x - x2)];
-    if (!((e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0))) continue;
     const s = e0 + e1 + e2;
-    if (s) out.push((e1 * q[k + a]! + e2 * q[k + 3 + a]! + e0 * q[k + 6 + a]!) / s);
+    // 603차: 두 삼각형이 나눠 가진 변 위의 점은 한쪽만 센다. 둘 다 세면 짝이 어긋나 살이 없는 것이 된다
+    const on = (e: number, ax: number, ay: number, bx: number, by: number): boolean => (e ? e > 0 === s > 0 : (by > ay || (by === ay && bx < ax)) === s > 0);
+    if (s && on(e0, x0, y0, x1, y1) && on(e1, x1, y1, x2, y2) && on(e2, x2, y2, x0, y0)) out.push((e1 * q[k + a]! + e2 * q[k + 3 + a]! + e0 * q[k + 6 + a]!) / s);
   }
   out.sort((p, r) => p - r);
   return out.length % 2 ? [out[0]!, out.at(-1)!] : out;
 }
-function lookAlong(i: Seen, j: Seen, a: number, near: number): Look | null {
+export function lookAlong(i: Seen, j: Seen, a: number, near: number): Look | null {
   const [b, c] = [(a + 1) % 3, (a + 2) % 3];
   const [b0, b1, c0, c1] = [Math.max(i.lo[b]!, j.lo[b]!), Math.min(i.hi[b]!, j.hi[b]!), Math.max(i.lo[c]!, j.lo[c]!), Math.min(i.hi[c]!, j.hi[c]!)];
   if (b1 - b0 <= EPS || c1 - c0 <= EPS) return null;
@@ -171,7 +173,7 @@ function lookAlong(i: Seen, j: Seen, a: number, near: number): Look | null {
     return l;
   };
   const [ti, tj] = [pick(i), pick(j)];
-  const ys = cellsOf(c0, c1, [i.cuts[c]!, j.cuts[c]!], fine);
+  const ys = cellsOf(c0, c1, [i.cuts[c]!, j.cuts[c]!], fine, 0.4219);
   for (const [x, w] of cellsOf(b0, b1, [i.cuts[b]!, j.cuts[b]!], fine)) {
     const [ci, cj] = [pick(i, x, ti), pick(j, x, tj)];
     if (!ci.length || !cj.length) continue;

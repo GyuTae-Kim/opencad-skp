@@ -7,6 +7,7 @@
  * - 원판은 「원판에 앉히기」의 지금 배치이고 원재는 「각재 자르기」의 것이다. 602차: 하나라도 잘랐다고 표시한 장은 굳어, 다시 앉혀도 번호와 자리가 그대로다(laid.ts). 배치를 함께 기억하므로 다시 열면 그 배치가 바로 나온다.
  *   손으로 굳히고 풀 수 있고, 잘못 자른 부품은 그 자리를 못 쓰는 것으로 두고 다시 자를 것에 넣는다. 배치를 적기 전(601차)에 표시만 한 파일에서는 표시할 때 본 배치와 달라졌으면 그렇다고 말한다
  * - 화면이 꺼지지 않게 하는 것(Screen Wake Lock)은 브라우저가 되면 켜고, 안 되면 말한다. 다른 앱을 보고 오면 브라우저가 풀므로 다시 켠다
+ * - 603차: 가구마다 조립 설명서(stepview.ts)의 단계를 하나씩 보며 그 단계의 부품을 한꺼번에 「조립함」으로 표시한다. 차례를 고치면 여기도 바뀐다
  * - 일의 양: 한 번 누를 때마다 부품 수에 비례한다
  */
 import type { IndexRange } from 'opencad-viewer3d';
@@ -31,6 +32,7 @@ import { noOf } from './partno';
 import { nameOf } from './partscsv';
 import { names } from './platetext';
 import type { PlateList } from './protocol';
+import type { Card, Plan, StepView } from './stepview';
 import { cleared, did, type KeptDone, keyOf, type Left, leftOf, type LostMark, marked, type Marks, type Mask, nextOf, type Pieces, readMarks, type Stage, STAGES, writeMarks } from './shopmarks';
 import { normalizeRanges } from './tree';
 import { plainUnit } from './units';
@@ -70,6 +72,8 @@ export interface ShopHost {
   modal(back: (() => void) | null): void;
   /** 「원판에 앉히기」나 「각재 자르기」의 칸으로 */
   toNest(kind: 'sheet' | 'bar'): void;
+  /** 603차: 조립 설명서(받지 못했으면 알리고 null) */
+  steps?(): Promise<StepView | null>;
 }
 
 const NAMES: Readonly<Record<Stage, string>> = { 1: '잘랐음', 2: '가공함', 3: '조립함' };
@@ -130,6 +134,9 @@ export class ShopView {
   /** 보는 가구(0은 어느 가구에도 들지 않은 것, null이면 모두)와 펴 놓은 부품의 줄 */
   private unit: number | null = null;
   private card = -1;
+  /** 603차: 차례대로 붙이는 화면. no: 가구(나누지 않았으면 0), at: 보는 단계 */
+  private build: { no: number; view: StepView; plan: Plan; cards: Card[]; at: number } | null = null;
+  private planning = false;
   private back: Tab = 'part';
   /** 남은 것만: 목록에서, 3D에서 */
   private todo = false;
@@ -165,7 +172,7 @@ export class ShopView {
     if (again) return this.redraw();
     this.steps = [];
     [this.at.sheet, this.at.bar, this.redo] = [0, 0, false];
-    [this.unit, this.card, this.shown, this.said, this.note] = [null, -1, LINES, [], []];
+    [this.unit, this.card, this.shown, this.said, this.note, this.build] = [null, -1, LINES, [], [], null];
     if (!list) this.leave();
     else this.redraw();
   }
@@ -174,6 +181,12 @@ export class ShopView {
     if (!this.list) return;
     this.state = null;
     this.redraw();
+    this.reorder();
+  }
+  /** 603차: 조립 차례가 달라졌다. 보던 것이면 다시 */
+  reorder(): void {
+    const { build } = this;
+    if (build) void this.openSteps(build.no, build.at);
   }
   /** 표시한 것이 있는가 */
   get any(): boolean {
@@ -418,7 +431,7 @@ export class ShopView {
       for (const el of back) el.removeAttribute('inert');
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
-    const esc = (): void => (this.card >= 0 ? this.leaveCard() : this.dismiss());
+    const esc = (): void => (this.card >= 0 ? this.leaveCard() : this.build && this.tab === 'unit' ? this.leaveSteps() : this.dismiss());
     // 앱의 바로 가기 키가 뒤의 3D 보기에 가지 않게(app.ts onKey)
     this.host.modal(esc);
     box.addEventListener('keydown', (e) => {
@@ -531,7 +544,7 @@ export class ShopView {
       return b;
     }));
     $('.shop-tabs').replaceChildren(...TABS.filter(([tab]) => tab !== 'bar' || (this.bars && this.list!.rows.some((r) => r.bar))).map(([tab, label]) => this.button('shop-tab', label, () => {
-      [this.tab, this.card, this.shown] = [tab, -1, LINES];
+      [this.tab, this.card, this.shown, this.build] = [tab, -1, LINES, null];
       if (tab !== 'part') this.unit = null;
       this.redraw();
       $('.shop-body').scrollTop = 0;
@@ -541,7 +554,8 @@ export class ShopView {
     const said = mixText(this.said);
     if ($('.shop-said').textContent !== said) $('.shop-said').textContent = said;
     const body = $('.shop-body');
-    body.replaceChildren(...this.lostNotice(), ...(this.card >= 0 ? this.cardOf(this.card) : this.tab === 'sheet' || this.tab === 'bar' ? this.sheets(this.tab) : this.tab === 'part' ? this.parts() : this.units()));
+    body.replaceChildren(...this.lostNotice(), ...(this.card >= 0 ? this.cardOf(this.card) : this.tab === 'sheet' || this.tab === 'bar' ? this.sheets(this.tab) : this.tab === 'part' ? this.parts() : this.build ? this.stepPage(this.build) : this.units()));
+    this.drawStep();
     if (had === undefined || (document.activeElement && document.activeElement !== document.body && box.contains(document.activeElement))) return;
     // 칸이 없어졌으면(남은 것만 보는 중에 다 했거나 되돌릴 것이 없다) 표시할 것의 자리로
     const to = [...box.querySelectorAll<HTMLElement>('[data-shop]')].find((x) => x.dataset.shop === had && !(x as HTMLButtonElement).disabled);
@@ -795,7 +809,8 @@ export class ShopView {
   }
   private units(): HTMLElement[] {
     const { units, rest } = this.furn;
-    if (!units.length) return [h('p', { class: 'shop-note' }, '가구를 나누지 않은 모형입니다. 「판 부품」 탭의 「가구 나누기」에서 나누면 가구마다 남은 수가 보입니다.')];
+    const steps = (no: number): HTMLElement[] => (this.host.steps ? [this.button('shop-build', '차례대로 붙이기', () => void this.openSteps(no), undefined, { 'data-shop': `build-${no}`, disabled: this.planning })] : []);
+    if (!units.length) return [h('p', { class: 'shop-note' }, '가구를 나누지 않은 모형입니다. 「판 부품」 탭의 「가구 나누기」에서 나누면 가구마다 남은 수가 보입니다.'), h('div', { class: 'shop-acts' }, ...steps(0))];
     const own = new Map<number, (readonly [number, number])[]>();
     this.list!.rows.forEach((_, row) => this.every(row).forEach((k) => {
       const no = this.furn.owner(row, k)?.no ?? 0;
@@ -813,10 +828,87 @@ export class ShopView {
           this.box!.querySelector('.shop-body')!.scrollTop = 0;
         }, undefined, { 'data-shop': `unit-${no}` });
         b.append(h('b', SKIP, ...mixNodes(this.unitName(u))), ...STAGES.map((s) => h('span', { class: s === this.stage ? 'shop-now' : '', ...SKIP }, ...mixNodes(!n[s - 1]![1] ? [NONE[s]] : n[s - 1]![0] ? [TODO[s](n[s - 1]![0])] : [OVER[s]]))));
-        return h('li', {}, b);
+        const go = u ? steps(no) : [];
+        for (const x of go) {
+          x.setAttribute('aria-label', mixText(joinMixed([this.unitName(u), ['차례대로 붙이기']])));
+          x.setAttribute('data-i18n-keep', 'aria-label');
+        }
+        return h('li', {}, b, ...go);
       })),
       hint('가구를 누르면 그 가구에 드는 부품만 보고 표시합니다.'),
     ];
+  }
+
+  // ── 603차: 차례대로 붙이기 ──
+
+  private async openSteps(no: number, at = -1): Promise<void> {
+    if (this.planning || !this.host.steps) return;
+    this.planning = true;
+    if (at < 0) this.said = ['조립 차례를 정하는 중…'];
+    this.redraw();
+    let got: { view: StepView; plan: Plan } | null = null;
+    const { list } = this;
+    try {
+      const view = await this.host.steps();
+      const plan = await view?.planOf(this.furn.units.find((u) => u.no === no) ?? null);
+      if (view && plan) got = { view, plan };
+    } catch (e) {
+      console.error(e);
+    }
+    this.planning = false;
+    if (this.list !== list || !this.box || this.tab !== 'unit') return;
+    const cards = got?.view.cards(got.plan) ?? [];
+    this.said = got ? [] : ['조립 차례를 정하지 못했습니다.'];
+    const first = cards.findIndex((c) => c.pieces.length && !this.built(c));
+    this.build = got && cards.length ? { no, ...got, cards, at: Math.min(cards.length - 1, at < 0 ? Math.max(0, first) : at) } : null;
+    this.redraw();
+    if (at < 0) this.box.querySelector<HTMLElement>('.shop-units-back')?.focus({ preventScroll: true });
+  }
+  private leaveSteps(): void {
+    const no = this.build?.no;
+    this.build = null;
+    this.redraw();
+    this.box!.querySelector<HTMLElement>(`[data-shop="build-${no}"]`)?.focus({ preventScroll: true });
+  }
+  private built(c: Card): boolean {
+    return c.pieces.every(([row, nth]) => did(this.mask(row, nth), 3));
+  }
+  private stepPage({ no, view, plan, cards, at }: NonNullable<ShopView['build']>): HTMLElement[] {
+    const card = cards[at]!;
+    const go = (k: number): void => {
+      this.build!.at = k;
+      this.redraw();
+      this.box!.querySelector('.shop-body')!.scrollTop = 0;
+    };
+    const chips = h('div', { class: 'shop-chips', role: 'group', 'aria-label': '단계 고르기' }, ...cards.map((c, k) => {
+      const left = c.pieces.filter(([row, nth]) => !did(this.mask(row, nth), 3)).length;
+      const b = this.button('shop-chip', '', () => go(k), k === at, { 'data-shop': `step-${k}`, 'aria-label': mixText(joinMixed([c.title, ...(c.pieces.length ? [[left ? TODO[3](left) : OVER[3]]] : [])])) });
+      b.setAttribute('data-i18n-keep', 'aria-label');
+      b.append(h('b', {}, c.leg.id), h('small', { 'aria-hidden': 'true' }, !c.pieces.length ? '–' : left ? fmtCount(left) : '✓'));
+      return b;
+    }));
+    const todo = card.pieces.filter(([row, nth]) => !did(this.mask(row, nth), 3));
+    return [
+      h('div', { class: 'shop-acts' }, this.button('shop-units-back', '가구 목록으로', () => this.leaveSteps())),
+      h('div', { class: 'shop-head' }, h('h3', SKIP, ...mixNodes(joinMixed([...(no ? [this.unitName(plan.unit)] : []), card.title]))), h('p', SKIP, `${fmtCount(at + 1)} / ${fmtCount(cards.length)}`)),
+      chips,
+      h('div', { class: 'shop-acts' },
+        this.button('shop-prev', '앞 단계', () => go(at - 1), undefined, { disabled: at === 0 }),
+        this.button('shop-next', '다음 단계', () => go(at + 1), undefined, { disabled: at === cards.length - 1 }),
+        ...(card.pieces.length ? [todo.length ? this.button('shop-all', '이 단계 모두 조립함', () => this.put(todo, true, 3)) : this.button('shop-none', '이 단계의 표시 풀기', () => this.put(card.pieces, false, 3), undefined, { 'data-shop': 'shop-all' })] : []),
+      ),
+      // 단추는 그림 위에: 다음 단계로 가며 맨 위로 올라가도 누른 단추가 보인다
+      h('div', { class: 'shop-draw shop-step', ...SKIP }, h('div', { class: 'step-pic', 'aria-hidden': 'true' }), ...view.texts(plan, card)),
+      ...(card.pieces.length ? [] : [hint('앞에서 맞춘 묶음을 붙이는 단계라 새로 표시할 부품이 없습니다.')]),
+      hint('차례는 들어갈 길이 비어 있는지만 보고 정했습니다. 다르게 붙이려면 「판 부품」 탭의 「조립 설명서」에서 고치세요.'),
+    ];
+  }
+  /** 보는 단계의 그림 */
+  private drawStep(): void {
+    const { build } = this;
+    const pic = this.box?.querySelector<HTMLElement>('.shop-step .step-pic');
+    if (!build || !pic) return;
+    build.view.fig(build.plan, build.cards[build.at]!, [150, 120]).then((fig) => { if (fig && pic.isConnected) pic.innerHTML = build.view.svg(fig); }, (e: unknown) => console.error(e));
   }
 
   // ── 부품 하나 ──

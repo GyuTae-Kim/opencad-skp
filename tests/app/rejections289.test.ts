@@ -118,7 +118,13 @@ const VOID_SITES: Record<string, How> = {
   'sheetsview.ts this.work': { n: 2, inner: [['src/app/sheetsview.ts', 'work', /await run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.error = failed/]] },
   // 601차: 작업장 조각 받기(〃), 가구를 나눌 때까지(거절하지 않는다), 화면 켜 두기(try·catch — 안 되면 안 된다고 적는다)와 놓기(거절을 받는다), 앉히기(nestview의 try·catch — 실패는 까닭 글), 표시 파일 읽기(try·catch — 까닭은 탭의 상태 줄). 표와 숨길 구간에 적는 것은 약속이 아니다
   'platesview.ts this.getShop': { n: 1, inner: [['src/app/platesview.ts', 'getShop', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
-  'platesview.ts this.openShop': { n: 2, inner: [['src/app/platesview.ts', 'getShop', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 603차 +1: 조립 설명서의 조각을 받지 못했을 때 작업장 다시 열기
+  'platesview.ts this.openShop': { n: 3, inner: [['src/app/platesview.ts', 'getShop', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 603차: 조립 설명서의 조각 받기(〃), 차례대로 붙이기(try·catch — 까닭은 상태 줄), 고친 차례 적기(ready는 거절하지 않는다), 인쇄(try·catch — 까닭은 묶음의 까닭 줄)
+  'platesview.ts this.toggleSteps': { n: 2, inner: [['src/app/platesview.ts', 'getSteps', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'shopview.ts this.openSteps': { n: 2, inner: [['src/app/shopview.ts', 'openSteps', /await view\?\.planOf\([\s\S]*\} catch \(e\) \{/]] },
+  'stepview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'stepview.ts this.print': { n: 2, inner: [['src/app/stepview.ts', 'print', /await this\.page\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'shopview.ts this.open': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'shopview.ts this.stayAwake': { n: 2, inner: [['src/app/shopview.ts', 'stayAwake', /await api\?\.request\('screen'\)[\s\S]*\} catch \{/]] },
   'shopview.ts this.sleep': { n: 3, inner: [['src/app/shopview.ts', 'sleep', /await lock\?\.release\(\)\.catch\(/]] },

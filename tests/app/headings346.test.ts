@@ -53,7 +53,10 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/ordersample.ts': { h4: 1 },
   'src/app/sheetlay.ts': { h1: 1 },
   // 601차: 작업장 화면(모달 제목)과 그 아래의 원판 · 부품 · 가구의 이름, 표시를 푼 부품
-  'src/app/shopview.ts': { h2: 1, h3: 4 },
+  // 603차 +1: 차례대로 붙이는 단계의 이름
+  'src/app/shopview.ts': { h2: 1, h3: 5 },
+  // 603차: 조립 설명서 — 탭의 단계마다(「조립 설명서」 묶음 안), 인쇄하는 쪽의 제목과 그 아래의 철물 · 단계
+  'src/app/stepview.ts': { h1: 1, h2: 2, h4: 1 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)
   'src/app/openurl.ts': { h2: 1 },
   'src/app/panel.ts': { h3: 2 },

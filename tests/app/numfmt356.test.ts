@@ -111,6 +111,10 @@ const RAW: Record<string, string> = {
   'nestview.ts this.holeSaid(free)': '수 도우미 — fmtNum을 감싼 빈 자리의 가로 × 세로들(holeSaid)',
   'nestview.ts this.len(laid.board.kerf)': '수 도우미 — fmtNum을 감싼 굳은 때의 톱날 폭(sawOf)',
   'nestview.ts this.len(laid.board.trim)': '수 도우미 — fmtNum을 감싼 굳은 때의 가장자리 여유(sawOf)',
+  // 603차 조립 설명서
+  'stepview.ts name': '글 — 따로 맞춘 묶음의 글자(A · B)',
+  'stepview.ts F(leg.pack)': '글 — 따로 맞춘 묶음의 글자(A · B)',
+  "stepview.ts F(leg.id.split('-')[1]!)": '글 — 단계의 번호(그림과 단추에 적은 번호와 같은 글이라 자리 나눔을 넣지 않는다)',
   // 601차
   "shopview.ts [...sawn.size, r.size[2]].map(fine).join(' × ')": '수 도우미 — fmtNum으로 적은 재단 길이 × 폭 × 두께(ShopView.size fine)',
   'nestview.ts said': '수 도우미 — fmtNum으로 적은 길이 × 폭(NestView.area n)',
