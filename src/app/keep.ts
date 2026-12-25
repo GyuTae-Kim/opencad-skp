@@ -11,6 +11,7 @@
  * - 596차: 철물 목록에서 빼거나 넣은 종류도 둔다. 정의의 이름과 크기, 재질로 알아보므로 고친 파일에서도 그대로다
  * - 597차: 어느 층에서 셀지 고른 묶음과, 철물의 조각을 부품 목록에 둘지도 둔다. 묶음의 판의 수(Mark.n)는 뺀 철물까지 센 것이다: 빼고 넣는 것으로 묶음을 알아보지 못하게 되지 않는다
  * - 598차: 재료비 셈에서 이 파일에 넣은 값과, 이 파일에만 드는 비용(배송 · 인건비)도 둔다(costview.ts)
+ * - 603차: 조립 설명서에서 고친 차례도 가구마다 둔다(stepview.ts). 부품은 GUID의 길의 지문으로 알아보고, 그런 것이 없으면 노드의 번호라 그 파일에서만 쓴다
  * - 601차: 작업장에서 부품마다 한 표시(잘랐음 · 가공함 · 조립함)도 둔다(shopmarks.ts). 다른 기기로 옮기는 파일은 표시와 부품 번호, 가구 번호만 담는다(workFile)
  * - 602차: 자르기 시작한 원판과 원재의 배치도 그 표시와 함께 두고 함께 옮긴다(laid.ts). 저장할 자리가 모자라면 굳지 않은 장부터 버린다
  * - 594차: 뽑은 이름표와 도면의 부품 번호도 둔다(partnos.ts). 앞은 돌리지 않았으면 고친 가구에도 남긴다(stood)
@@ -84,9 +85,19 @@ export interface Kept {
   aside?: KeptAside;
   /** 598차: 재료비 셈에서 이 파일에 넣은 값과, 이 파일에만 드는 비용. 다른 파일에도 쓰는 값은 여기가 아니라 coststore.ts에 있다 */
   costs?: KeptCosts;
+  /** 603차: 조립 설명서에서 고친 차례(가구마다) */
+  steps?: KeptSteps[];
   /** 601차: 작업장에서 부품마다 한 표시. 모두 지웠으면 빈 것이다: 적어 두지 않으면 다음에 열 때 앞 판의 표시를 다시 이어받는다 */
   done?: KeptDone;
 }
+/** no: 가구 번호(나누지 않았으면 0), ids: 그 가구의 부품들(GUID의 길의 지문이나, 「@」로 시작하는 이 파일에서의 자리), tree: ids의 번호로 적은 차례(steplay.ts Tree) */
+export interface KeptSteps {
+  no: number;
+  ids: string[];
+  tree: unknown;
+}
+/** 다른 파일로 이을 때: 그 파일에서의 자리로만 적은 것은 알아볼 수 없다. 고친 적이 있다는 것만 남겨, 쓰지 않았다고 말하게 한다 */
+export const lasting = (l: readonly KeptSteps[] | undefined): KeptSteps[] | undefined => l?.map((x) => (x.ids.some((id) => id.startsWith('@')) ? { no: x.no, ids: ['@-'], tree: [] } : x));
 /** own: 값의 열쇠와 값, more: 사람이 적은 이름과 값(읽지 못한 값은 빈 글) */
 export interface KeptCosts {
   own: (readonly [key: string, price: string])[];
@@ -152,6 +163,8 @@ function readKept(v: unknown): Kept | null {
   const c = obj(e.c);
   const [own, more] = [list(c?.p).flatMap((x): KeptCosts['own'] => { const [key, price] = list(x); return isCostKey(key) && isPrice(price) ? [[key, price]] : []; }), list(c?.x).flatMap((x): KeptCosts['more'] => { const [name, price] = list(x); return typeof name === 'string' && name.length <= 200 && (price === '' || isPrice(price, true)) ? [[name, price]] : []; })];
   if (own.length || more.length) out.costs = { own, more };
+  const steps = list(e.b).flatMap((x): KeptSteps[] => { const [n, ids, tree] = list(x); const l = list(ids); return whole(n, 1e9) && l.length && l.every((id): id is string => typeof id === 'string' && /^(?:[0-9a-f]{8}|@[\w/-]{1,60})$/.test(id)) && Array.isArray(tree) ? [{ no: n, ids: l, tree }] : []; });
+  if (steps.length) out.steps = steps;
   const done = readDone(e.d);
   const laid = done && readLaid(obj(e.d)?.n);
   if (done) out.done = { ...done, ...(laid ? { laid } : {}) };
@@ -169,12 +182,13 @@ const packKept = (k: Kept): Obj => ({
   ...(k.parts ? { q: packParts(k.parts) } : {}),
   ...(k.done ? { d: { ...packDone(k.done), ...(k.done.laid ? { n: packLaid(k.done.laid) } : {}) } } : {}),
   ...(k.goods?.length ? { h: k.goods } : {}),
+  ...(k.steps?.length ? { b: k.steps.map((x) => [x.no, x.ids, x.tree]) } : {}),
   ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
 });
 /** 적어 둘 것이 있는가 */
 export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done;
 /** 처음 값과 다른 것이 있는가 */
-export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs);
+export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length);
 
 const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
 /** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */
@@ -363,9 +377,9 @@ export class Keep {
   }
   /** 601차: 다른 기기로 옮길 파일의 글. 이름은 담지 않는다 */
   workFile(): string | null {
-    const { marks, no, open, sides, parts, done } = this.mine(obj(this.stored()?.files) ?? {})?.rec ?? { marks: [] };
+    const { marks, no, open, sides, parts, done, steps } = this.mine(obj(this.stored()?.files) ?? {})?.rec ?? { marks: [] };
     if (!done) return null;
-    const rec: Kept = { marks, done, ...(no ? { no } : {}), ...(open ? { open } : {}), ...(sides ? { sides } : {}), ...(parts ? { parts } : {}) };
+    const rec: Kept = { marks, done, ...(no ? { no } : {}), ...(open ? { open } : {}), ...(sides ? { sides } : {}), ...(parts ? { parts } : {}), ...(steps ? { steps } : {}) };
     return `${JSON.stringify({ app: 'opencad-skp', kind: 'work', v: 1, file: this.key ?? '', work: packKept(rec) })}\n`;
   }
   /** 그 글을 읽는다. mine: 이 파일에서 저장한 것인가. new: 이 앱보다 새 판이 적었다 */

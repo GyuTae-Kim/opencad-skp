@@ -460,6 +460,13 @@ const LINES: Record<'global' | 'obs' | 'media', Record<string, RowA[]>> = {
       ['O4', /^\s*this\.ro = new ResizeObserver\(\(\) => this\.invalidate\(\)\);$/],
       ['O4 뗌', /^\s*this\.ro\?\.disconnect\(\);$/],
     ],
+    // 603차: 조립 설명서의 단계가 화면에 가까워지면 그림을 그린다. 접거나 다른 문서를 열 때와, 단계를 다시 그릴 때 앞의 것을 뗀다
+    'app/stepview.ts': [
+      ['O5 뗌', /^\s*this\.watch\?\.disconnect\(\);$/],
+      ['O5 뗌', /^\s*this\.watch\?\.disconnect\(\);$/],
+      ['O5 뗌', /^\s*this\.watch\?\.disconnect\(\);$/],
+      ['O5', /^\s*this\.watch = new IntersectionObserver\(\(l\) => l\.forEach\(/],
+    ],
   },
   media: {
     'app/app.ts': [
@@ -540,6 +547,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/sheetsview.ts': { slices: [], rest: { row: 'C11', parts: { C: 6 } } },
   // 601차 작업장: 큰 단추 하나(도우미) · 번호 칸 input · 폼 submit · 상자 keydown · 배치도 click(상자와 함께 떼어짐), 탭의 단추 하나(도우미) · 남은 것만 change · 단계 change(〃), 창의 visibilitychange(A22)
   'app/shopview.ts': { slices: [], rest: { row: 'A22·C11', parts: { A: 1, C: 8 } } },
+  // 603차 조립 설명서: 단계의 단추(도우미) click · 가구와 종이 change · 묶음의 단추(도우미) click(탭이나 단계를 다시 그리면 칸째 바뀜)
+  'app/stepview.ts': { slices: [], rest: { row: 'C11', parts: { C: 4 } } },
   // 586차 가공 합계: CSV click(탭을 다시 그리면 칸째 바뀜). 587차: 줄마다 click(강조 — 새로 만든 단추에 한 번)
   'app/worksview.ts': { slices: [], rest: { row: 'C11', parts: { C: 2 } } },
   // 578차 다시 자를 부품만 앉히기: 갈래 체크 change·단추 둘 click(탭을 다시 그리면 칸째 바뀜)
@@ -673,7 +682,7 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     expect(rowsOf('global').filter((r) => !r.includes('뗌')).sort()).toEqual(['A1', 'A10', 'A11', 'A12', 'A13', 'A14', 'A15', 'A16', 'A17', 'A18', 'A19', 'A2', 'A20', 'A21', 'A22', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9']);
     expect(rowsOf('global').filter((r) => r.includes('뗌')).sort()).toEqual(['A11 뗌', 'A12 뗌', 'A13 뗌', 'A14 뗌', 'A17 뗌', 'A22 뗌']);
     expect(rowsOf('media')).toHaveLength(10);
-    expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([4, 4]);
+    expect([rowsOf('obs').filter((r) => !r.includes('뗌')).length, rowsOf('obs').filter((r) => r.includes('뗌')).length]).toEqual([5, 7]);
     const parts = Object.values(ADD_SITES).flatMap((s) => [...s.slices.map((x) => x.parts), ...(s.rest ? [s.rest.parts] : [])]);
     const by = (k: keyof Parts): number => parts.reduce((a, p) => a + (p[k] ?? 0), 0);
     // SKP STL 변환 쪽: 오래 사는 칸 +1(B10)·셈 밖 +1(C9) — 173 → 175
@@ -704,9 +713,10 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 590차 조립 그림의 몇째와 치수 도면: 셈 밖 +6(C11)
     // 591차 작업 묶음: 셈 밖 +5(C11)
     // 592차 가구 나누기와 가구 고르기: 셈 밖 +8(C11)
+    // 603차 조립 설명서: 셈 밖 +4(C11)
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
     // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([19, 4, 84, 226, 333]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([19, 4, 84, 230, 337]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

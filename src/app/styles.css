@@ -2948,6 +2948,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   body:has(> .print-apart),
   html:has(> body > .print-size),
   body:has(> .print-size),
+  html:has(> body > .print-steps),
+  body:has(> .print-steps),
   html:has(> body > .print-costs),
   body:has(> .print-costs),
   html:has(> body > .print-pack),
@@ -3113,6 +3115,60 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   max-width: 40%;
   margin-left: 12px;
   text-align: right;
+}
+
+/* 603차: 조립 설명서(stepview.ts) — 단계를 한 줄에 둘씩, 한 줄은 쪽을 넘지 않게 */
+.print-steps {
+  color: #000;
+  font: 11px/1.35 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.step-doc + .step-doc {
+  break-before: page;
+}
+
+.step-doc h1 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.step-doc h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.step-doc p {
+  margin: 0 0 3px;
+}
+
+.step-doc ul {
+  margin: 2px 0;
+  padding-left: 16px;
+}
+
+.step-doc .print-table h1 {
+  font-size: 13px;
+}
+
+.step-hard,
+.step-fig {
+  break-inside: avoid;
+}
+
+.step-fig svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.step-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6mm;
+  margin-top: 5mm;
+  padding-top: 3mm;
+  border-top: 0.2mm solid #888;
+  break-inside: avoid;
 }
 
 /* 589차: 조립 그림(apartview.ts) — 그림은 부품이 놓인 데만 오려 보이고, 그 아래에 표. 590차: 치수 도면(sizeview.ts)도 같은 글자로 */
@@ -4771,6 +4827,125 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* 603차 조립 설명서: 단계마다의 카드. 그림은 종이처럼 흰 바탕에 검은 선이다(번호의 바탕까지 인쇄할 때와 같게) */
+.step-cards {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step-card {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.step-card h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.step-card p,
+.shop-step p {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.step-card ul,
+.shop-step ul {
+  margin: 4px 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.step-card .step-way,
+.step-card ul {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.step-add {
+  font-weight: 600;
+}
+
+.step-warn {
+  padding: 4px 8px;
+  border-left: 3px solid currentcolor;
+  font-weight: 600;
+}
+
+.step-pic {
+  min-height: 90px;
+  background: #fff;
+  border-radius: 4px;
+}
+
+.step-pic svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* 작업장에서는 글도 그림과 함께 흰 바탕 위다: 어두운 테마의 밝은 글자가 보이지 않는다 */
+.shop-body .shop-step {
+  color: #000;
+}
+
+.shop-units .shop-build {
+  margin-top: 6px;
+}
+
+/* 작업장의 넓은 화면에서도 그림과 단추가 한 화면에 들게 */
+@media (min-height: 600px) {
+  .shop-step .step-pic svg {
+    max-height: 58vh;
+  }
+}
+
+.step-light {
+  stroke: #6b7480;
+  stroke-width: 0.13;
+}
+
+.step-dark {
+  stroke: #000;
+  stroke-width: 0.45;
+}
+
+.step-dash {
+  stroke: #1657a8;
+  stroke-width: 0.2;
+  stroke-dasharray: 1.4 0.9;
+}
+
+.step-lead {
+  stroke: #000;
+  stroke-width: 0.15;
+}
+
+.step-on rect {
+  fill: #000;
+  stroke: #fff;
+  stroke-width: 0.25;
+}
+
+.step-on text {
+  fill: #fff;
+  font-weight: 700;
+}
+
+.step-off rect {
+  fill: #fff;
+  stroke: #4a5360;
+  stroke-width: 0.18;
+}
+
+.step-off text {
+  fill: #000;
 }
 
 /* 589차 조립 그림: 떨어뜨리는 막대 */

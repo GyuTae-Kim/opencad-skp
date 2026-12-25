@@ -315,8 +315,8 @@ type Cover = [lo: number, hi: number, own0: number, own1: number];
 
 /** 600차: 한 방향에서 본 것. 가리는 면을 한 번만 늘어놓고, 모형의 선과 다른 선(자른 자리의 테두리 · 치수선)을 저마다 나눈다 */
 export interface Sight {
-  /** 모형의 모서리와 겉선 */
-  own(): Generator<void, Line2[]>;
+  /** 모형의 모서리와 겉선. of(603차): 그 가운데 이것들의 것만(가리는 것은 모두다) */
+  own(of?: Pick<Shape, 'edges' | 'folds'>): Generator<void, Line2[]>;
   /** 그 선들(여섯 수씩, 옮기기 전의 좌표) */
   of(edges: Float64Array): Generator<void, Line2[]>;
   /** 그 점의 앞에 면이 있는가 */
@@ -458,15 +458,15 @@ export function* sightOf(s: Shape, [X, Y, N]: Frame): Generator<void, Sight> {
     }
   };
   return {
-    *own() {
-      yield* edges(s.edges);
-      const F = over(s.folds.ends);
+    *own(from = s) {
+      yield* edges(from.edges);
+      const F = over(from.folds.ends);
       for (let i = 0; i < F.length; i += 6) {
         if (i % 192 === 0) yield;
         const [dx, dy] = [sub(F, i + 3, i, 0), sub(F, i + 3, i, 1)];
         const long = Math.hypot(dx, dy);
         if (long < 2 * tol) continue;
-        const T = s.folds.third[i / 6]!;
+        const T = from.folds.third[i / 6]!;
         let [left, right] = [0, 0];
         for (let k = 0; k < T.length; k += 3) {
           const x = X[0] * T[k]! + X[1] * T[k + 1]! + X[2] * T[k + 2]!, y = Y[0] * T[k]! + Y[1] * T[k + 1]! + Y[2] * T[k + 2]!;

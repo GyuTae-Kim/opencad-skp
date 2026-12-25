@@ -171,6 +171,10 @@ export class GoodsView {
       return { key: k.key, say: joinMixed([title(k), [F(this.size(k))], ...(k.mats.length ? [mix`재질 ${joinMixed(k.mats.map((x) => [nameText(x)]), ', ')}`] : [])]), n: k.items.length, by };
     });
   }
+  /** 603차: 세는 것 하나하나(조립 설명서). 이름과 든 부품들 */
+  items(): { name: Mixed; own: readonly number[] }[] {
+    return this.kinds.flatMap((k) => { const name = joinMixed([title(k), [F(this.size(k))]]); return k.items.map((x) => ({ name, own: x.own })); });
+  }
   /** 그 가구에 드는 종류들 */
   private inside(u: Unit): { k: GoodKind; items: Good[] }[] {
     return this.kinds.flatMap((k) => { const items = k.items.filter((x) => this.unitOf(x) === u); return items.length ? [{ k, items }] : []; });

@@ -108,6 +108,8 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   52: { what: '작업장의 「3D에는 남은 것만 보이기」(체크)와 3D에서 숨길 단계(select)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   // 602차
   53: { what: '굳은 원판과 원재의 빈 자리에도 새 부품을 앉히기(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
+  // 603차
+  54: { what: '조립 설명서의 설명할 가구 · 종이(select)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
   30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
@@ -137,6 +139,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/ordersample.ts': [['select', 48], ['select', 48], ['select', 48], ['checkbox', 48]],
   'app/sheetsview.ts': [['select', 49], ['text', 50], ['checkbox', 49], ['select', 49], ['checkbox', 49]],
   'app/shopview.ts': [['text', 51], ['checkbox', 52], ['select', 52]],
+  'app/stepview.ts': [['select', 54], ['select', 54]],
   'app/orderview.ts': [['select', 46], ['text', 47], ['checkbox', 46], ['select', 46], ['select', 46]],
   'app/goodsview.ts': [['checkbox', 41], ['checkbox', 42], ['checkbox', 43]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],

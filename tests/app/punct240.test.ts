@@ -492,6 +492,25 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 602차: 굳은 장마다의 빈 자리(장의 이름은 옮긴 글)
     ['mix`설계나 재단 크기가 바뀌어 부품이 빠진 자리: ${F(', 'dict'],
   ],
+  // 603차 조립 설명서: 글감(틀 열쇠)에 옮긴 글을 파일 글처럼 끼운다. 부품의 이름(파일 글), 번호들
+  'app/stepview.ts': [
+    ["...[...rows].map(([r, n]) => mix`${F(mixText([`${noOf(", 'file'],
+    ["const say = (l: readonly number[]): string =>", 'num'],
+    ["const text = mixText(mix`${F(this.no(plan, a))} – ${F(this.no(plan, b))}: ${F(joinDetails(", 'same'],
+    ["adds: [...this.adds(plan, start, letters)", 'dict'],
+    ["mix`닿지만 붙는 꼴을 읽지 못한 부품: ${", 'dict'],
+    ["mix`철물: ${", 'dict'],
+    ["mix`들어갈 길이 막혀 있습니다. 막는 부품: ${", 'dict'],
+    ["mix`모형에서 서로 파고든 부품: ${", 'dict'],
+    ["mix`먼저 단 철물에 걸립니다: ${", 'dict'],
+    ["const text = said.map(mixText).join(", 'code'],
+    ["...mixNodes([F(this.d.name)]), ` · ${date}`", 'same'],
+    ["mix`어느 부품에 닿는지 찾지 못해 단계에 적지 않은 철물: ${", 'dict'],
+    ["mix`앞으로 옮김: ${", 'dict'],
+    ["mix`뒤로 옮김: ${", 'dict'],
+    ["mix`앞 단계와 묶음: ${", 'dict'],
+    ["mix`단계를 나눔: ${", 'dict'],
+  ],
   'app/sheetsview.ts': [["pageRule(' sheet-p', 'p'), SHEET_CSS].join(", 'code']],
   // 600차: 견본 CSV의 나눔표
   'convert/tableread.ts': [["const MARKS = [',', ';',", 'code']],
@@ -655,7 +674,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 599차 재단 의뢰표와 엑셀 파일: 사전 +3 · 수 +4
     // 600차 업체 견본과 도면 한 벌: 사전 +2 · 같음 +1 · 파일 글 +1 · 글 아님 +2
     // 602차 굳은 원판과 원재: 사전 +7 · 수 +2
-    expect(counts).toEqual({ dict: 253, same: 41, num: 51, file: 39, code: 24 });
+    // 603차 조립 설명서: 사전 +11 · 같음 +2 · 수 +1 · 파일 글 +1 · 글 아님 +1
+    expect(counts).toEqual({ dict: 264, same: 43, num: 52, file: 40, code: 25 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");
