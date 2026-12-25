@@ -111,6 +111,10 @@ const RAW: Record<string, string> = {
   'nestview.ts this.holeSaid(free)': '수 도우미 — fmtNum을 감싼 빈 자리의 가로 × 세로들(holeSaid)',
   'nestview.ts this.len(laid.board.kerf)': '수 도우미 — fmtNum을 감싼 굳은 때의 톱날 폭(sawOf)',
   'nestview.ts this.len(laid.board.trim)': '수 도우미 — fmtNum을 감싼 굳은 때의 가장자리 여유(sawOf)',
+  // 606차 묶음의 무게의 합과, 정사각 판의 변의 길이
+  'loadview.ts F(`${fmtNum(kg, 1)} ${this.mass}`)': '수 도우미 — fmtNum으로 적은 무게와 단위',
+  'order.ts l': '수 도우미 — 부르는 쪽이 화면 언어의 꼴로 적은 길이(orderview.ts len)',
+  'order.ts w': '수 도우미 — 〃',
   // 605차 견적서
   'quotepaper.ts F(`${priceTyped(x.price, lang)}%`)': '수 도우미 — 비율을 화면 언어의 꼴로(money.ts priceTyped)',
   'quotepaper.ts F(`${priceTyped(x.rate || \'0\', x.lang)}%`)': '수 도우미 — 세율을 화면 언어의 꼴로(〃)',

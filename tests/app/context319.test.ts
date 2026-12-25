@@ -82,6 +82,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
    * 599차: 재단 의뢰표의 서식 · 칸마다의 넣을 것 · 줄과 시트와 적는 법 · 볼 시트(orderview.ts) — change는 고른 값을 적고 표의 앞줄을 다시 쓴다. 칸을 더하거나 없애는 것은 다시 그리고 그 칸에 초점을 되돌린다
    * 600차: 업체 견본의 시트 · 머리 줄 · 칸마다의 넣을 것(ordersample.ts)과 도면 한 벌의 종이 · 놓을 수 · 그림 · 축척 · 방향(sheetsview.ts) — change는 고른 값을 적고 그 묶음을 다시 쓴 뒤 그 칸에 초점을 되돌린다. 서식을 만드는 것과 인쇄는 단추로
    * 601차: 작업장의 「3D에서 숨길 단계」(shopview.ts) — change는 고른 단계를 적고, 숨기는 중이면 3D의 보이기만 다시 맞춘다
+   * 606차: 포장과 출고의 싸는 법(loadview.ts) — 고르면 묶음을 다시 나눠 그 아래의 목록만 바뀌고, 초점은 그 칸에 그대로다
    * 605차: 견적서의 고르는 칸들(quoteview.ts) — 고른 값을 적고 금액을 다시 쓴다. 「하나의 값」과 「부가세」는 그 칸에 딸린 값의 칸이 생기거나 없어져 다시 그리지만 초점은 그 칸에 그대로다
    * 604차: 만들기 전 점검의 문마다의 「경첩 쪽」과 「종이」(checkview.ts) — change는 고른 쪽으로 다시 점검해 그 아래의 줄만 바꾸고(칸은 그대로다), 종이는 고른 값을 적기만 한다
    * 603차: 조립 설명서의 「설명할 가구」와 「종이」(stepview.ts) — change는 보일 가구를 바꿔 그 칸 아래의 단계만 다시 그리고, 종이는 고른 값을 적기만 한다(인쇄는 단추로)
@@ -89,7 +90,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
    * 591차: 작업 묶음의 「종이」와 「가공 도면을 재는 기준」(packview.ts) — change는 고른 값을 적고 그 아래의 상태 글만 다시 쓴다(인쇄는 단추로)
    */
   /** 593차: 위의 종이들과 돌리기, 재는 기준은 고른 값을 이 브라우저에도 적는다(paperstore.ts · keep.ts). 이름표의 「찍는 차례」 — change는 고른 값을 적고 장수와 첫 이름표의 본만 다시 그린다 */
-  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts', 'furnview.ts', 'costview.ts', 'orderview.ts', 'ordersample.ts', 'sheetsview.ts', 'shopview.ts', 'stepview.ts', 'checkview.ts', 'quoteview.ts'];
+  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts', 'furnview.ts', 'costview.ts', 'orderview.ts', 'ordersample.ts', 'sheetsview.ts', 'shopview.ts', 'stepview.ts', 'checkview.ts', 'quoteview.ts', 'loadview.ts'];
   it('(마)·(라) 닫힌 select 0(3.2.2로 판정한 둘 밖), 목록 이동(listKeys)은 초점만 옮기고 누르지 않는다, 장면 탭·패널 탭은 손으로 고르기(APG)', () => {
     const c = checker();
     for (const f of APP_FILES) {
@@ -107,6 +108,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
     c.see('sizeview.ts: paper·front의 change가 고른 값 적기·그림 다시 그리기 밖의 일을 함', /paper\.addEventListener\('change', \(\) => \{\n\s*savePaper\(this\.d\.units, \(this\.paper = paper\.value\)\);\n\s*this\.tell\(\);\n\s*\}\);/.test(read('src/app/sizeview.ts')) && /front\.addEventListener\('change', \(\) => \{\n\s*const side = Number\(front\.value\) as Side;\n\s*\/\/[^\n]*\n\s*if \(this\.unit_\) this\.furn\.face\(this\.unit_, side\);\n\s*else this\.side = side;\n\s*this\.start\(\);\n\s*\}\);/.test(read('src/app/sizeview.ts')));
     c.see('sizeview.ts·apartview.ts: 가구를 고르는 칸의 change가 보일 가구 바꾸기 밖의 일을 함', /which\.addEventListener\('change', \(\) => \{\n\s*this\.unit_ = [^\n]*;\n\s*this\.start\(\);\n\s*\}\);/.test(read('src/app/sizeview.ts')) && /which\.addEventListener\('change', \(\) => this\.see\([^\n]*\)\);/.test(read('src/app/apartview.ts')));
     c.see('checkview.ts: 경첩 쪽·종이의 change가 다시 점검하기·고른 값 적기 밖의 일을 함', /el\.addEventListener\('change', \(\) => \{\n\s*const ways = \(this\.ways \?\?= new Map\(\)\);\n\s*const way = [^\n]*;\n\s*if \(way\) ways\.set\(x\.key, way\);\n\s*else ways\.delete\(x\.key\);\n\s*void this\.furn\.remember\([^\n]*\);\n\s*void this\.run\(\);\n\s*\}\);/.test(read('src/app/checkview.ts')) && /paper\.addEventListener\('change', \(\) => savePaper\(this\.d\.units, \(this\.paper = paper\.value\)\)\);/.test(read('src/app/checkview.ts')));
+    c.see('loadview.ts: 싸는 법의 change가 고른 값 적기·묶음 다시 그리기 밖의 일을 함', /how\.addEventListener\('change', \(\) => \{ this\.save\(\(r\) => \{ r\.how = how\.value as How; r\.other = \[\]; \}\); this\.draw\(\); \}\);/.test(read('src/app/loadview.ts')));
     c.see('quoteview.ts: select의 change가 고른 값 적기·그 아래의 금액 다시 쓰기 밖의 일을 함', /x\.addEventListener\('change', \(\) => \{ set\(x\.value as T\); this\.said = \[\]; this\.tell\(\); \}\);/.test(read('src/app/quoteview.ts')) && /size\.addEventListener\('change', \(\) => savePaper\(this\.d\.units, size\.value\)\);/.test(read('src/app/quoteview.ts')));
     c.see('stepview.ts: which·paper의 change가 보일 가구 바꾸기·고른 값 적기 밖의 일을 함', /which\.addEventListener\('change', \(\) => \{\n\s*this\.at = Number\(which\.value\);\n\s*this\.said = \[\];\n\s*this\.show\(\);\n\s*\}\);/.test(read('src/app/stepview.ts')) && /paper\.addEventListener\('change', \(\) => savePaper\(this\.d\.units, \(this\.paper = paper\.value\)\)\);/.test(read('src/app/stepview.ts')));
     c.see('packview.ts: paper·size의 change가 고른 값 적기·상태 글 밖의 일을 함', ['paper.addEventListener(\'change\', set(() => savePaper(this.d.units, (this.paper = paper.value))));', 'size.addEventListener(\'change\', set(() => (this.sawn = size.value === \'cut\'), true));'].every((x) => read('src/app/packview.ts').includes(x)) && /const set = \(f: \(\) => void, kept = false\) => \(\): void => \{\n\s*f\(\);\n\s*if \(kept\) this\.keep\(\);\n\s*this\.said = \[\];\n\s*this\.failed = '';\n\s*this\.tell\(\);\n\s*\};/.test(read('src/app/packview.ts')));

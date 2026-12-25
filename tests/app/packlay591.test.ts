@@ -9,6 +9,7 @@ import { h } from '../../src/app/dom';
 import { EdgeView } from '../../src/app/edgeview';
 import { type Measure, pagesOf } from '../../src/app/packlay';
 import { partsPage } from '../../src/app/packview';
+import { clientPages, type Paper } from '../../src/app/quotepaper';
 import { NestView } from '../../src/app/nestview';
 import type { PlateBarWork, PlateList, PlateLoop } from '../../src/app/protocol';
 import { DEFAULT_UNITS } from '../../src/app/units';
@@ -49,6 +50,16 @@ describe('591차: 쪽 나누기', () => {
     const pages = pagesOf(doc, 60, measure);
     expect(pages.map(lines)).toEqual([['앞', '머리', '줄0', '줄1', '줄2', '줄3'], ['머리', '줄4', '줄5', '줄6', '줄7', '줄8'], ['제목', '뒤']]);
     expect([pages.every((x) => x.className === 'x'), pages.map((x) => measure(x).bottom <= 60)]).toEqual([true, [true, true, true]]);
+  });
+  it('606차: 조건은 통째로 다음 쪽에 간다. 마지막 쪽에 조건만 남으면 그림을 조금씩 줄여 앞 쪽에 들이고, 그래도 안 들면 처음 크기다', () => {
+    const keep = h('div', { class: 'pack-keep' }, h('h4', { 'data-h': 10 }, '조건'), h('p', { 'data-h': 10 }, '하나'), h('p', { 'data-h': 10 }, '둘'));
+    expect(pagesOf(h('div', {}, table(0, 3), keep), 60, measure).map(lines)).toEqual([['머리', '줄0', '줄1', '줄2'], ['조건', '하나', '둘']]);
+    const line = { name: ['장'], size: null, mat: [], count: 1, one: 100n, amount: 100n, svg: '<svg></svg>' };
+    const paper = { firm: { name: '', contact: '', logo: '' }, to: '', no: '', date: '', until: '', terms: '반은 먼저', currency: '', tax: 'none', rate: '', lines: [line], extras: [], sum: { extras: [], net: 100n, tax: 0n, total: 100n }, changes: [], unit: 'mm', digits: 0, lang: 'ko', size: () => '' } as unknown as Paper;
+    const seen: string[] = [];
+    /** 그림이 most mm 아래면 한 쪽에 든다 */
+    const cut = (most: number) => (doc: HTMLElement): HTMLElement[] => { const pic = doc.style.getPropertyValue('--quote-pic') || '40mm'; seen.push(pic); return parseFloat(pic) <= most ? [doc] : [h('div', {}, h('table', {}, h('tbody', {}, h('tr', {}, h('td', { class: 'is-name' }))))), h('div', {}, h('p', {}, '조건'))]; };
+    expect([clientPages(paper, cut(33)).length, seen.splice(0), clientPages(paper, cut(9)).length, seen.splice(0), clientPages(paper, cut(40)).length, seen]).toEqual([1, ['40mm', '36mm', '32mm'], 2, ['40mm', '36mm', '32mm', '28mm'], 1, ['40mm']]);
   });
   it('592차: 두 단의 표는 쪽마다 왼쪽 단을 채우고 오른쪽 단으로 이어지고, 마지막 쪽은 두 단을 맞춘다. 앞뒤의 글도 그대로다', () => {
     const two = (...l: HTMLElement[]): HTMLElement => h('div', { 'data-side': '', class: 'apart-tables' }, ...l);

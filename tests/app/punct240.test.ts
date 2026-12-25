@@ -491,6 +491,10 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["h('span', SKIP, ...mixNodes(joinMixed(l.map((m) => [F(mixText(m))]), ', ')))", 'same'],
     // 602차: 굳은 장마다의 빈 자리(장의 이름은 옮긴 글)
     ['mix`설계나 재단 크기가 바뀌어 부품이 빠진 자리: ${F(', 'dict'],
+    // 606차: 묶음에 든, 아직 자르거나 가공하거나 조립하지 않은 부품의 번호와 개수, 싣지 않은 것
+    ["[F([...l].map((x) => timesText(...x)).join(', '))]", 'num'],
+    ['mix`자르지 않음: ${nos(l)}`', 'dict'],
+    ['mix`싣지 않은 것: ${', 'dict'],
   ],
   // 604차 만들기 전 점검: 구멍의 이름(옮긴 글)을 틀 열쇠에 끼운다. 함께 도는 부품의 번호들, 표와 CSV의 번호, 길이 × 폭, 구멍의 자리
   'app/checkjob.ts': [
@@ -532,6 +536,24 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/sheetsview.ts': [["pageRule(' sheet-p', 'p'), SHEET_CSS].join(", 'code']],
   // 600차: 견본 CSV의 나눔표
   'convert/tableread.ts': [["const MARKS = [',', ';',", 'code']],
+  // 606차 포장과 출고: 크기의 세 수, 부품의 번호와 개수, 묶음의 번호들(수와 부호), 재질의 이름들(파일 글), 싣지 않은 것과 살필 것(틀 열쇠)
+  'app/loadview.ts': [
+    ["return mm ? `${mm.map((v) => fmtNum(", 'num'],
+    ["return [...by].map((x) => timesText(...x)).join(', ');", 'num'],
+    ['mix`부품 ${fmtCount(x.parts.length)}개: ${', 'dict'],
+    ['mix`실은 뒤 설계에서 달라졌거나 없어진 부품: ${', 'dict'],
+    ["[F(l.map((x) => x.no).join(', '))]", 'num'],
+    ['mix`한계를 넘은 묶음: ${', 'dict'],
+    ['mix`실은 뒤 설계가 달라진 묶음: ${', 'dict'],
+    ['mix`따로 쌀 것으로 골랐지만 지금 목록에 없는 부품: ${', 'dict'],
+    ['mix`이름표를 새로 인쇄할 묶음: ${', 'dict'],
+    ['mix`밀도를 넣지 않아 무게를 모르는 재질: ${', 'dict'],
+    ["mix`쓰지 않은 번호: ${F(gaps.join(', '))}`", 'dict'],
+    ['mix`이미 실은 것: ${', 'dict'],
+    ['mix`싣지 않은 것: ${', 'dict'],
+  ],
+  // 606차: 재질의 지문을 짓는 글(화면 글 아님)
+  'app/loadworld.ts': [["lotMark(mats.join('\\n'))", 'code']],
   // 605차 견적서: 받는 사람과 합계(틀 열쇠), 더한 줄의 이름과 금액(적은 이름과 옮긴 글)
   'app/quotepaper.ts': [
     ['mix`받는 사람: ${', 'dict'],
@@ -719,7 +741,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 603차 조립 설명서: 사전 +11 · 같음 +2 · 수 +1 · 파일 글 +1 · 글 아님 +1
     // 604차 만들기 전 점검: 사전 +6 · 같음 +2 · 수 +3 · 글 아님 +1
     // 605차 견적서: 사전 +11 · 같음 +2 · 수 +3 · 파일 글 +2
-    expect(counts).toEqual({ dict: 281, same: 47, num: 58, file: 42, code: 26 });
+    // 606차 포장과 출고: 사전 +12 · 수 +4 · 글 아님 +1
+    expect(counts).toEqual({ dict: 293, same: 47, num: 62, file: 42, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

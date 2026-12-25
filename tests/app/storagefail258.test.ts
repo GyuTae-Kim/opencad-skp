@@ -58,6 +58,8 @@ const TOUCHES: Record<string, number> = {
   // 600차: 도면 한 벌에서 고른 것 읽기·쓰기
   'app/sheetstore.ts': 2,
   'app/paperstore.ts': 2,
+  // 606차: 재질의 밀도 읽기·쓰기
+  'app/loadstore.ts': 2,
   // 605차: 견적서의 업체와 값을 정하는 법 읽기·쓰기
   'app/quotestore.ts': 2,
   // 604차: 만들기 전 점검의 값과 끈 것 읽기·쓰기

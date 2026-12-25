@@ -152,6 +152,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['도면 한 벌에 넣을 장면(〃)', [['sheetsview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['도면 한 벌의 「첫 쪽에 도면 목록 넣기」(〃)', [['sheetsview.ts', /h\('label', \{ class: 'prow opt' \}, front, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['만들기 전 점검에서 볼 것(〃 — 604차)', [['checkview.ts', /h\('label', \{ class: 'prow opt' \}, el, h\('span', \{ class: 'name' \}, CHECKS\[k\]\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['부품으로(조립한 채) 쌀 가구와 따로 쌀 것(〃 — 606차)', [['loadview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['견적에 넣을 가구(〃 — 605차)', [['quoteview.ts', /h\('label', \{ class: 'prow opt cost-name' \}, on, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['견적서의 「달라진 것을 견적서에도 적기」(〃)', [['quoteview.ts', /h\('label', \{ class: 'prow opt' \}, tell, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['작업 묶음에 넣을 것(〃 — 591차)', [['packview.ts', /h\('label', \{ class: 'prow opt' \}, box, h\('span', \{ class: 'name' \}, NAMES\[key\]\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -349,6 +350,8 @@ const SPACING: Readonly<Record<string, Cell>> = {
   // 605차 견적서
   '.quote-logo > img': { row: 125, way: 'none', text: '견적서에 넣을 로고(그림)' },
   '.quote-maker td:not(.is-name)': { row: 126, way: 'grows', text: '인쇄할 속셈의 수와 금액(칸이 글만큼 넓어지고 이름이 줄을 바꿈)' },
+  // 606차 묶음 이름표의 무게(글자 크기는 칸의 너비에 맞춰 셈한다)
+  '.load-kg': { row: 127, way: 'alt', alt: [['loadview.ts', /\[\[F\(told\.size\)\]\] : \[\]\), told\.weight\]/]], text: '인쇄할 묶음 이름표의 무게 — 탭의 묶음마다의 줄에 온 글' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -368,7 +371,7 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 126 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 127 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
@@ -423,11 +426,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 35곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 36곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(35);
+    expect(NAME_ROWS.length).toBe(36);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

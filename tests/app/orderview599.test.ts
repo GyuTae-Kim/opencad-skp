@@ -40,8 +40,7 @@ afterEach(() => {
   resetEdges();
   resetOrders();
 });
-const open = (picks: Picks | null = null, free = false) => {
-  const { scene, out } = READ();
+const open = (picks: Picks | null = null, free = false, { scene, out } = READ()) => {
   const d = createDoc('의뢰.skp', 1, { scene } as never);
   const edges = new EdgeView(d);
   edges.set(out.plates as PlateList, out.shapes!);
@@ -75,6 +74,19 @@ describe('599차: 재단 의뢰표의 화면', () => {
     show();
     expect(table()[1]).toContain('|3|방향 상관없음|');
     expect(open(new Map([[0, [2]]])).all('.order-sum')).toEqual(['줄 1개 · 부품 1개']);
+  });
+  it('정사각 판처럼 크기만 보고 긴 변을 알 수 없으면, 엣지가 어느 변의 것인지 비고에 변의 길이로 밝힌다(606차)', () => {
+    tapes(2);
+    // 한 변에만 띠: 그 쪽의 재단 크기만 2 mm 줄어 길이와 폭이 갈린다
+    const ents = (...size: [number, number]) => panelEnts({ outline: [...rect(...size)], levels: [{ z: 0 }, { z: 18 }], paint: [0, 1, 0, 0].map((out) => [{ out }]), top: { out: 0 }, bottom: { out: 0 } });
+    const file = vffOf({ materials: ['참나무', '띠'].map((name, i) => ({ name, rgb: [90 * i, 90, 90] as V })), defs: [ents(864, 864), ents(900, 600)].map((e, i) => ({ name: `판${i}`, kind: 'component', ents: e })), root: { insts: [0, 1].map((def) => ({ kind: 'component', def, m: T(I, 2000 * def, 0, 0) })) }, options: [['UnitsOptions', [['LengthUnit', { i32: 2 }]]]] } as unknown as Model);
+    const scene = skpToScene(file, { name: '판.skp', outline: true, extras: true, smooth: true, fine: true, placements: true });
+    const { table } = open(null, false, { scene, out: sceneToPlates(scene, '판.skp', { ...openingScope(scene), plates: { label: '{0}', guess: false } }) });
+    const [square, plain] = ['판0', '판1'].map((name) => table().find((s) => s.includes(name))!.split('|'));
+    const [long, wide] = [square![4], square![5]];
+    expect([[long, wide].sort(), square!.slice(8, 12).filter(Boolean), square![12], plain![12]]).toEqual([['862', '864'], ['띠'], `긴 변(위쪽과 아래쪽)은 길이가 ${long} mm인 변이고 짧은 변(왼쪽과 오른쪽)은 ${wide} mm인 변임`, '']);
+    // 띠를 붙인 변은 줄지 않은 864쪽이다
+    expect(square!.slice(8, 10).some(Boolean)).toBe(long === '864');
   });
   it('칸을 고르고 옮기고 지우고 머리 글과 재질의 이름을 고치면 앞줄이 따라 바뀌고, 다시 열어도 그대로다', () => {
     const { $, set, table, show, root } = open();

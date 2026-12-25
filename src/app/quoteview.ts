@@ -13,7 +13,7 @@
 import type { CameraState } from 'opencad-viewer3d';
 import { metadataForLanguage } from '../../site/i18n-core.mjs';
 import { shapeOf } from '../convert/hide';
-import { boxOf, pace, pieceOf } from './apartmesh';
+import { boxOf, pace } from './apartmesh';
 import { safeStorage } from './backdrop';
 import type { CostView, Shares } from './costview';
 import type { SkpDoc } from './doc';
@@ -25,6 +25,7 @@ import type { FurnView, Kind, Unit } from './furnview';
 import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
+import { standing } from './loadworld';
 import { moneyText, priceTyped, readPrice } from './money';
 import { lotMark } from './neststore';
 import { kindName } from './owners';
@@ -36,12 +37,11 @@ import { names } from './platetext';
 import { MARGIN, PAPERS } from './printscale';
 import type { MeshCut, PlateList } from './protocol';
 import { type Ask, type Change, changesOf, type Extra, inside, type Quoted, quoted, ROUNDS, type Rules, sameSent, type Sent, STEPS, partText, TAXES } from './quote';
-import { clientCsv, clientPage, type Maker, makerCsv, makerPage, type Paper, partOf } from './quotepaper';
+import { clientCsv, clientPages, type Maker, makerCsv, makerPage, type Paper, partOf } from './quotepaper';
 import { editFirm, type Firm, freshQuote, type KeptLine, type KeptQuote, loadFirm, packQuote, someQuote } from './quotestore';
-import { turnOf } from './sizelay';
 import { gather } from './sizeview';
 import { nodeName } from './tree';
-import { figOf, figSvg, standOf, viewFor } from './steplay';
+import { figOf, figSvg, viewFor } from './steplay';
 import { mmPerSceneUnit, plainUnit, usesDecimalComma } from './units';
 
 export interface QuoteHost {
@@ -225,16 +225,7 @@ export class QuoteView {
     const mat = joinMixed([...areas].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => [nameText(m)]), ', ');
     const mm = mmPerSceneUnit(d.scene.units);
     const base = boxOf(d, aparts[own[0]!]!).min;
-    const bodies = own.map((i) => ({ row: aparts[i]!.row, tris: pieceOf(d, aparts[i]!, base).tris }));
-    yield;
-    const side = yield* furn.facing(units[0] ?? { no: 0, name: [], own });
-    const at = standOf(turnOf(bodies), side);
-    const [lo, hi] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
-    for (const { tris } of bodies) {
-      for (let k = 0; k < tris.length; k += 3) [at.right, at.front].forEach((a, c) => { const v = tris[k]! * a[0]! + tris[k + 1]! * a[1]!; lo[c] = Math.min(lo[c]!, v); hi[c] = Math.max(hi[c]!, v); });
-      for (let k = 2; k < tris.length; k += 3) [lo[2], hi[2]] = [Math.min(lo[2]!, tris[k]!), Math.max(hi[2]!, tris[k]!)];
-      yield;
-    }
+    const { at, size } = yield* standing(d, furn, own, units[0] ?? { no: 0, name: [], own });
     const shapes = [];
     for (const i of own) {
       const got = yield* gather(d, list, this.all, [aparts[i]!]);
@@ -243,7 +234,7 @@ export class QuoteView {
       shapes.push(yield* shapeOf(got.bodies.map((b) => move(b.tris)), move(got.edges), move(got.silent)));
     }
     const fig = yield* figOf({ shapes, light: [], dark: [{ own: shapes.map((_, i) => i), by: [0, 0, 0] }], frame: viewFor(at, []).frame, room: ROOM, words: [], ties: [] });
-    return { size: lo.map((v, c) => Math.max(0, hi[c]! - v)), mat, svg: figSvg(fig) };
+    return { size, mat, svg: figSvg(fig) };
   }
   /** 장면들: 이름의 지문(sheetsview.ts와 같은 약속)과 이름 */
   private get scenes(): { mark: string; name: Mixed }[] {
@@ -464,7 +455,8 @@ export class QuoteView {
         const size = loadPaper(this.d.units);
         const [w, tall] = PAPERS[size]!;
         const top = (): HTMLElement => h('p', { class: 'pack-top' }, h('span', {}, ...mixNodes(joinMixed([['견적서'], ...(paper.no ? [[F(paper.no)]] : [])]))), h('b', {}, h('span', { class: 'pack-no' }, '00 / 00')));
-        const pages = (fold = folder(size)).cut(clientPage(paper), top()).map((x) => h('section', { class: 'pack-page' }, top(), x));
+        const { cut } = (fold = folder(size));
+        const pages = clientPages(paper, (doc) => cut(doc, top())).map((x) => h('section', { class: 'pack-page' }, top(), x));
         const many = pages.length;
         pages.forEach((x, i) => (x.querySelector('.pack-no')!.textContent = `${i + 1} / ${many}`));
         // PDF로 저장할 때의 파일 이름과 제목: 고객에게 모형 파일의 이름이 가지 않게

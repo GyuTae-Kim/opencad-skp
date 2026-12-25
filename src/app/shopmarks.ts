@@ -11,6 +11,7 @@
  * - 일의 양: 표시한 수와 그 번호의 부품 수에 비례한다
  */
 import type { Laid } from './laid';
+import type { LoadRec } from './loads';
 
 /** 1 잘랐음, 2 가공함, 3 조립함 */
 export type Stage = 1 | 2 | 3;
@@ -57,6 +58,8 @@ export interface KeptDone {
   plan?: string;
   /** 602차: 자르기 시작한 원판과 원재의 배치 */
   laid?: Laid;
+  /** 606차: 이름표를 뽑거나 실은 묶음들(loads.ts) */
+  load?: LoadRec;
 }
 /** 지금 목록 */
 export interface Pieces {
