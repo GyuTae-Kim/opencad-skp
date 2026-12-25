@@ -135,6 +135,8 @@ export interface NestPlan {
 /** 치수는 0.001 mm로 반올림한 것이라 딱 맞는 것이 끝자리 때문에 밀려나지 않게 넘겨 볼 거리(mm) */
 const SLACK = 0.02;
 const fits = (part: number, room: number): boolean => part <= room + SLACK;
+/** 604차: 원판의 쓸 수 있는 자리에 들지 않으면 그 까닭(만들기 전 점검도 쓴다) */
+export const misfit = ([l, w]: readonly number[], [long, wide]: readonly number[], free: boolean): NestLeft['why'] | null => (fits(l!, long!) && fits(w!, wide!) ? null : fits(w!, long!) && fits(l!, wide!) ? (free ? null : 'grain') : 'big');
 /** 같은 두께로 볼 차이(mm) */
 const SAME = 0.1001;
 /** 이만큼 앉힐 때마다 부르는 쪽에 돌려준다 */
@@ -515,9 +517,9 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
         const { size: [l, w], count: n } = rows[row]!;
         const free = turns.get(row) ?? board.turn;
         if (fits(l, long) && fits(w, wide)) return [{ row, l, w, n, over: false, free }];
-        const grain = fits(w, long) && fits(l, wide);
-        if (grain && free) return [{ row, l: w, w: l, n, over: true, free }];
-        out(row, grain ? 'grain' : 'big');
+        const why = misfit([l, w], [long, wide], free);
+        if (!why) return [{ row, l: w, w: l, n, over: true, free }];
+        out(row, why);
         return [];
       });
     /** 원판에 들지 않는 줄 */

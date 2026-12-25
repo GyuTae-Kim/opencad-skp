@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+/**
+ * 604차: 만들기 전 점검(src/app/checkview.ts · checkjob.ts)의 화면 · 3D에서 두 부품만 보이기 · 기억하는 값 · CSV와 종이. 셈은 tests/clash604.test.ts
+ */
+import type { IndexRange } from 'opencad-viewer3d';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { BarView } from '../../src/app/barview';
+import { CheckView, forgetChecks, loadChecks, readField } from '../../src/app/checkview';
+import { createDoc, type SkpDoc } from '../../src/app/doc';
+import { EdgeView } from '../../src/app/edgeview';
+import { FurnView } from '../../src/app/furnview';
+import { GoodsView } from '../../src/app/goodsview';
+import { installLocalization } from '../../src/app/i18n';
+import { NestView } from '../../src/app/nestview';
+import type { PlateList } from '../../src/app/protocol';
+import { mmPerSceneUnit } from '../../src/app/units';
+import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
+import { skpToScene } from '../../src/index';
+import { type Board, cabinet, drawer, suites } from '../suites';
+
+type Made = { scene: ReturnType<typeof skpToScene>; out: ReturnType<typeof sceneToPlates> };
+const read = (bytes: Uint8Array): Made => {
+  const scene = skpToScene(bytes, { name: '장.skp', outline: true, extras: true, smooth: true, fine: true });
+  return { scene, out: sceneToPlates(scene, '장.skp', { ...openingScope(scene), plates: { label: '{0}', bar: '{0}', guess: false } }) };
+};
+let made: Made;
+let clean: Made;
+let walled: Made;
+beforeAll(() => {
+  // 옆판에 3 mm씩 파고든 선반, 안으로 든 문 뒤 12 mm의 서랍, 어디에도 닿지 않은 조각
+  const bad: Board[] = [...cabinet('장', 600), ['장-선반', [15, 100, 400], [570, 380, 18]], ['장-문', [20, 0, 20], [560, 18, 680]], ['장-조각', [200, 200, 300], [160, 60, 18]]];
+  made = read(suites([[{ name: '장', boards: bad, kids: [[{ name: '서랍', boards: drawer('장', 538) }, [31, 48, 60]]] }, [0, 0, 0], undefined, 1], [{ name: '낮은장', boards: cabinet('낮은장', 800, 500) }, [5000, 0, 0], undefined, 2]]));
+  clean = read(suites([[{ name: '장', boards: cabinet('장', 600) }]]));
+  // 바닥보다 50 mm 아래까지 그린 벽이 30 mm 곁에 혼자 서 있고, 그보다 100 mm 아래에 슬래브가 있다
+  walled = read(suites([[{ name: '장', boards: [...cabinet('장', 600), ['장-조각', [200, 200, 300], [160, 60, 18]]] }], [{ name: '벽', boards: [['벽-판', [0, 0, 0], [100, 900, 2000]]] }, [630, -300, -50], undefined, 2], [{ name: '슬래브', boards: [['슬래브-판', [0, 0, 0], [3000, 2000, 50]]] }, [-500, -500, -200], undefined, 3]]));
+});
+let i18n: (() => void) | null = null;
+afterEach(() => {
+  i18n?.();
+  i18n = null;
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+  localStorage.clear();
+  forgetChecks();
+});
+let docs = 0;
+const open = async ({ scene, out }: Made) => {
+  const list = out.plates as PlateList;
+  const d: SkpDoc = Object.assign(createDoc('장.skp', 1, { scene } as never), { id: ++docs });
+  const root = document.body.appendChild(document.createElement('div'));
+  const stage = document.body.appendChild(document.createElement('div'));
+  const edges = new EdgeView(d);
+  const furn = new FurnView({ changed: () => view?.regroup(), show() {}, light() {} }, d);
+  const goods = new GoodsView({ track() {}, light() {}, picked() {} }, d, furn);
+  const nest = new NestView({ show() {}, track() {} }, d, edges);
+  const bars = new BarView({ show() {}, track() {}, light() {} } as never, d, { picks: () => null, notice: () => [] } as never);
+  edges.set(list, out.shapes!);
+  furn.set(list);
+  goods.set(list, out.goods);
+  nest.set(list, out.shapes!, out.prints ?? null);
+  bars.set(list, out.prints ?? null);
+  const calls: string[] = [];
+  const boxes: { min: readonly number[]; max: readonly number[] }[] = [];
+  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호') }, d, furn, nest, bars);
+  view.set(list, out.shapes!);
+  view.render(root);
+  view.open();
+  const texts = (q: string, at: ParentNode = root): string[] => [...at.querySelectorAll(q)].map((x) => x.textContent!);
+  const ready = (): Promise<void> => vi.waitFor(() => expect(texts('.check-said')[0]).toMatch(/살필 것/), { interval: 5, timeout: 5_000 });
+  await ready();
+  /** 「제목 | 잰 것」 */
+  const rows = (): string[] => [...root.querySelectorAll('.check-row')].map((b) => `${b.querySelector('.cmp-name')!.textContent} | ${b.querySelector('small')!.textContent}`);
+  const press = (label: string, at: ParentNode = root): void => [...at.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
+  const set = async (q: string, value: string | boolean): Promise<void> => {
+    const el = root.querySelector<HTMLInputElement>(q)!;
+    if (typeof value === 'boolean') el.checked = value;
+    else el.value = value;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    if (typeof value === 'string') await vi.waitFor(() => expect(texts('.check-said')[0]).not.toBe('점검하는 중…'), { interval: 5, timeout: 5_000 });
+  };
+  /** 이름 → 이름표의 번호 */
+  const no = (name: string): number => list.rows.findIndex((r) => r.names.includes(name)) + 1;
+  return { d, list, furn, view, root, stage, texts, rows, press, set, no, calls, boxes };
+};
+
+describe('604차: 만들기 전 점검', () => {
+  it('파고든 선반과 서랍을 막는 문, 떠 있는 조각을 번호와 잰 값으로 적는다. 똑같은 자리는 한 줄이다', async () => {
+    const a = await open(made);
+    const [side, shelf, door, bit] = ['장-옆판', '장-선반', '장-문', '장-조각'].map(a.no);
+    expect(a.texts('.check-finds h4')).toEqual(['서로 파고든 부품', '서랍을 뺄 때 걸리는 것', '떠 있는 부품']);
+    const rows = a.rows();
+    expect(rows.filter((s) => s.includes('파고듦'))).toEqual([expect.stringMatching(new RegExp(`^(${side}번 장-옆판 \\[1/2\\] ↔ ${shelf}번 장-선반|${shelf}번 장-선반 ↔ ${side}번 장-옆판 \\[1/2\\]) \\| 3 mm 파고듦$`))]);
+    // 경첩이 없으니 옆판이 있는 두 쪽을 저마다: 문의 뒷면(18)에서 서랍의 앞(30)까지
+    expect(rows.filter((s) => s.includes('나온 뒤')).map((s) => s.split(' ↔ ')[1])).toEqual(['왼쪽', '오른쪽'].map((w) => `${door}번 장-문 | 앞으로 12 mm 나온 뒤 걸림 · 문을 90° 열고 봄 · ${w} 경첩으로 여는 문`));
+    expect(rows.at(-1)).toBe(`${bit}번 장-조각 ↔ ${shelf}번 장-선반 | 닿는 부품이 없음 · 가장 가까운 것까지 82 mm`);
+    expect([a.texts('.check-said'), a.texts('.check-row .count')]).toEqual([['살필 것 4가지, 모두 5곳'], ['2곳']]);
+    expect(a.texts('.check-doors summary')).toEqual(['문으로 본 것 1짝의 경첩 쪽']);
+  });
+  it('바닥 아래까지 그린 벽은 떠 있는 것이 아니다', async () => {
+    const a = await open(walled);
+    expect(a.rows().filter((x) => x.includes('닿는 부품')).map((x) => x.split(' ↔ ')[0])).toEqual([`${a.no('장-조각')}번 장-조각`]);
+  });
+  it('줄을 누르면 그 두 부품만 남기고 그 자리로 간다. 띠에서 다음 자리로 옮기고 모두 보이게 끝낸다', async () => {
+    const a = await open(made);
+    const left = (): number[] => {
+      const hidden = new Map<number, IndexRange[]>();
+      a.view.cover(hidden);
+      const gone = (item: number, t: number): boolean => (hidden.get(item) ?? []).some((r) => t >= r.start && t < r.start + r.count);
+      return a.furn.aparts.flatMap((x, i) => (x.from.some(({ item, tris }) => [...tris].some((t) => !gone(item, t))) ? [i] : []));
+    };
+    const rowOf = (i: number): string => a.list.rows[a.furn.aparts[i]!.row]!.names[0]!;
+    expect([left().length, a.view.hiding]).toEqual([a.furn.aparts.length, false]);
+    a.root.querySelector<HTMLElement>('.check-row')!.click();
+    const first = left();
+    expect([first.map(rowOf).sort(), a.view.hiding, a.calls.slice(-3)]).toEqual([['장-선반', '장-옆판'], true, ['다시 맞춤', '감', '3D로']]);
+    // 파고든 데의 둘레 150 mm만 비춘다
+    const mm = mmPerSceneUnit(a.d.scene.units);
+    const { min, max } = a.boxes.at(-1)!;
+    expect(max.map((v, c) => (v - min[c]!) * mm <= 300.1)).toEqual([true, true, true]);
+    expect([a.root.querySelector('.check-row')!.getAttribute('aria-current'), a.texts('.check-now', a.stage)[0]]).toEqual(['true', expect.stringMatching(/^1\/5 · .* · 3 mm 파고듦$/)]);
+    // 잰 것은 먼저 옮겨 끼운다(이은 글을 통째로 옮기면 중국어에서 「嵌入 1/5 · … 3 mm」로 앞뒤가 바뀐다)
+    expect([...a.stage.querySelectorAll('.check-now [translate=no]')].at(-1)?.textContent).toBe('3 mm 파고듦');
+    a.press('다음 것', a.stage);
+    const second = left();
+    expect([second.map(rowOf).sort(), second.join() === first.join(), a.texts('.check-now', a.stage)[0]!.slice(0, 3)]).toEqual([['장-선반', '장-옆판'], false, '2/5']);
+    a.press('목록으로', a.stage);
+    expect([a.calls.at(-1), (document.activeElement as HTMLElement).dataset.check]).toEqual(['탭으로', '0']);
+    a.press('모두 보이기', a.stage);
+    expect([left().length, a.view.hiding, a.stage.children.length]).toEqual([a.furn.aparts.length, false, 0]);
+  });
+  it('문의 경첩 쪽을 고르고, 볼 것을 끄고, 한계를 바꾼다. 잘못 친 칸은 그렇다고 말한다. 다음에도 기억한다', async () => {
+    const a = await open(made);
+    const pulls = (): string[] => a.rows().filter((s) => s.includes('나온 뒤')).map((s) => s.split(' | ')[1]!);
+    await a.set('.check-ways select', 'right');
+    expect(pulls()).toEqual(['앞으로 12 mm 나온 뒤 걸림 · 문을 90° 열고 봄']);
+    await a.set('.check-ways select', 'still');
+    expect(pulls()).toEqual(['앞으로 12 mm 나온 뒤 걸림']);
+    await a.set('[data-check-on="pull"]', false);
+    expect([pulls(), a.texts('.check-said')]).toEqual([[], ['살필 것 2가지, 모두 3곳']]);
+    await a.set('[data-check-field="angle"]', '200');
+    expect([a.rows(), a.texts('.nest-error'), a.root.querySelector('[data-check-field="angle"]')!.getAttribute('aria-invalid')]).toEqual([[], ['0보다 크고 180까지인 각을 넣으세요.'], 'true']);
+    await a.set('[data-check-field="angle"]', '85');
+    await a.set('[data-check-field="sizes"]', '6; 18, 12');
+    // 서랍의 밑판과 옆은 6과 12, 나머지는 18
+    expect(a.rows().filter((s) => s.includes('두께'))).toEqual([]);
+    await a.set('[data-check-field="sizes"]', '18');
+    expect(a.rows().filter((s) => s.includes('쓰는 두께 가운데 가장 가까운 것 18 mm')).length).toBe(a.list.rows.filter((r) => r.size[2] !== 18).length);
+    forgetChecks();
+    expect(loadChecks('mm', false)).toEqual({ typed: { thin: '2', edge: '3', loose: '3', angle: '85', sizes: '18' }, off: ['pull'] });
+    expect([readField('sizes', '18; 4,5', 'mm', true), readField('thin', '1/16', 'in', false), readField('sizes', '18, x', 'mm', false)]).toEqual([[18, 4.5], expect.closeTo(1.5875), null]);
+  });
+  it('원판에 들지 않는 판을 「원판에 앉히기」에 적은 크기로 본다', async () => {
+    localStorage.setItem('opencad-skp.nest', JSON.stringify({ v: 1, mm: { f: ['700', '400', '4', '10'], t: false, c: false, l: [] } }));
+    const a = await open(clean);
+    const big = a.rows().filter((s) => s.includes('원판의 쓸 수 있는 자리 680 × 380 mm'));
+    expect([big.length, big.some((s) => s.startsWith(`${a.no('장-옆판')}번 장-옆판 | 재단 크기 720 × 500 mm`))]).toEqual([a.list.rows.filter((r) => r.size[0] > 680 || r.size[1] > 380).length, true]);
+  });
+  it('하나도 없으면 무엇을 보았고 무엇을 보지 못했는지 적는다', async () => {
+    const a = await open(clean);
+    expect([a.texts('.check-said'), a.rows(), a.root.querySelector<HTMLDetailsElement>('.check-seen')!.open]).toEqual([['살필 것을 찾지 못했습니다.'], [], true]);
+    const seen = a.texts('.check-seen li');
+    expect(seen).toHaveLength(10);
+    expect(seen).toEqual(expect.arrayContaining(['문을 열 때 걸리는 것: 문으로 볼 것이 없음', '경첩에 걸리는 부품: 경첩도 컵 자리도 찾지 못해 보지 못함', '떠 있는 부품: 부품 5개를 봄 · 문과 서랍, 바닥에 놓인 것은 떠 있는 것으로 보지 않음']));
+  });
+  it('CSV와 종이: 줄마다 번호와 잰 값, 두 부품의 그림. 네 언어에 한국어가 남지 않는다', async () => {
+    const a = await open(made);
+    const lines = a.view.csv('ko').trim().split('\r\n');
+    const shelf = a.no('장-선반');
+    expect([lines.length, lines[1]!.split(',').slice(8, 11), lines[1]!.includes(`"${shelf}"`)]).toEqual([1 + a.rows().length, ['3', '"mm"', '2'], true]);
+    let page = '';
+    vi.spyOn(window, 'print').mockImplementation(() => { page = document.querySelector('.print-checks')!.outerHTML; });
+    a.press('인쇄');
+    await vi.waitFor(() => expect(page).not.toBe(''), { interval: 5, timeout: 5_000 });
+    const doc = new DOMParser().parseFromString(page, 'text/html');
+    expect([a.texts('h1', doc), a.texts('tbody tr', doc).length, doc.querySelectorAll('.step-cell .step-dark').length, a.calls.at(-1)]).toEqual([['만들기 전 점검'], 4, 4, '번호']);
+    for (const lang of ['en', 'de', 'ja', 'zh-CN']) {
+      i18n?.();
+      history.replaceState(null, '', `/?lang=${lang}`);
+      i18n = await installLocalization(document.body);
+      // 언어를 바꾸면 앱이 탭을 다시 그린다
+      a.root.replaceChildren();
+      a.view.render(a.root);
+      a.view.regroup();
+      await vi.waitFor(() => expect(a.root.querySelectorAll('.check-row').length).toBe(4), { interval: 5, timeout: 5_000 });
+      const el = (await a.view.page())!;
+      // 번역층이 보지 않는 칸은 앱이 옮겨 넣은 것이다. 부품의 이름은 파일의 글이다
+      const left = `${a.texts('[data-i18n-skip]').join('\n')}${el.textContent}${a.view.csv(lang)}`.replaceAll(/장-[가-힣]+|장\.skp/g, '');
+      expect([lang, /[가-힣][^\n]{0,30}/.exec(left)?.[0] ?? '']).toEqual([lang, '']);
+    }
+    history.replaceState(null, '', '/');
+  });
+});

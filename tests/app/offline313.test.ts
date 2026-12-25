@@ -88,6 +88,8 @@ const LATE: Record<string, string> = {
   // 599차: 재단 의뢰표(〃)
   'src/app/platesview.ts ./orderview': '재단 의뢰표 — loadFailed(앱이 넘긴 failed)',
   // 603차: 조립 설명서(〃)
+  // 604차: 만들기 전 점검(〃)
+  'src/app/platesview.ts ./checkview': '만들기 전 점검 — loadFailed(앱이 넘긴 failed)',
   'src/app/platesview.ts ./stepview': '조립 설명서 — loadFailed(앱이 넘긴 failed)',
   // 601차: 작업장 화면(〃)
   'src/app/platesview.ts ./shopview': '작업장 — loadFailed(앱이 넘긴 failed)',

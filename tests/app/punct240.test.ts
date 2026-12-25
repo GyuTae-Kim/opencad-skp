@@ -492,6 +492,24 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 602차: 굳은 장마다의 빈 자리(장의 이름은 옮긴 글)
     ['mix`설계나 재단 크기가 바뀌어 부품이 빠진 자리: ${F(', 'dict'],
   ],
+  // 604차 만들기 전 점검: 구멍의 이름(옮긴 글)을 틀 열쇠에 끼운다. 함께 도는 부품의 번호들, 표와 CSV의 번호, 길이 × 폭, 구멍의 자리
+  'app/checkjob.ts': [
+    ["if (l.length > 1) return mix`${F(mixText([`${[...new Set(", 'num'],
+    ["ids: [rows.map((r) => noOf(list.rows, r)).join(', ')", 'num'],
+    ["mix`${put(cut(f.a))}: 바닥이 ${", 'dict'],
+    ["mix`${put(cut(f.a))}: 넓은 면까지 ${", 'dict'],
+    ["mix`${put(cut(f.a))} ↔ ${put(cut(f.b!))}: 사이가 ${", 'dict'],
+    ["mix`${put(cut(f.a))}: 변까지 ${", 'dict'],
+    ['[`왼쪽 끝에서 ${n(f.at[0])}, 아래쪽 끝에서 ${', 'dict'],
+    ["l.slice(0, 2).map(n).join(' × ')", 'num'],
+  ],
+  // 604차: 소수점(글 아님), 점검의 이름과 본 것(둘 다 옮긴 글), 인쇄한 날짜, 끈 것들
+  'app/checkview.ts': [
+    ["const v = Number(s.normalize('NFKC').trim().replace(',', '.'))", 'code'],
+    ["return mix`${F(uiText(CHECKS[k]))}: ${F(mixText(", 'same'],
+    ["...mixNodes([F(d.name)]), ` · ${date}`", 'same'],
+    ["mix`끄고 보지 않은 것: ${", 'dict'],
+  ],
   // 603차 조립 설명서: 글감(틀 열쇠)에 옮긴 글을 파일 글처럼 끼운다. 부품의 이름(파일 글), 번호들
   'app/stepview.ts': [
     ["...[...rows].map(([r, n]) => mix`${F(mixText([`${noOf(", 'file'],
@@ -675,7 +693,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 600차 업체 견본과 도면 한 벌: 사전 +2 · 같음 +1 · 파일 글 +1 · 글 아님 +2
     // 602차 굳은 원판과 원재: 사전 +7 · 수 +2
     // 603차 조립 설명서: 사전 +11 · 같음 +2 · 수 +1 · 파일 글 +1 · 글 아님 +1
-    expect(counts).toEqual({ dict: 264, same: 43, num: 52, file: 40, code: 25 });
+    // 604차 만들기 전 점검: 사전 +6 · 같음 +2 · 수 +3 · 글 아님 +1
+    expect(counts).toEqual({ dict: 270, same: 45, num: 55, file: 40, code: 26 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

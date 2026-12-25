@@ -1,0 +1,839 @@
+/**
+ * 604차: 만들기 전 점검의 형상 셈(순수 셈, DOM 없음) — 서로 파고든 부품, 떠 있는 부품, 문을 열고 서랍을 뺄 때 걸리는 것. checkview.ts가 누를 때 받아 쓴다. 구멍과 두께, 원판은 목록에서 읽는다(app/checks.ts).
+ *
+ * - 파고든 두께: 두 부품을 저마다의 세 축에서 네모 칸마다 줄을 그어(unmake.ts와 같다) 살이 함께 든 구간의 가장 긴 것을 재고, 축들 가운데 가장 작은 것을 적는다. 홈에 든 판처럼 맞물리기만 한 것은 함께 든 살이 없다
+ * - 문: 가구의 앞을 막은 얇은 판이나 그 무리(울거미, 겹판). 옆이나 위아래로 몸통에 붙은 것은 문이 아니다. 뒤에 서랍의 통이 붙었으면 그 서랍의 앞판이다. 경첩(문과 몸통에 함께 닿은 철물)이 있으면 붙은 데가 어디든 문이다
+ * - 서랍: 몸통에 붙지 않은, 위가 트인 통. 몸통에 딱 닿아 있으면 SketchUp의 묶음이 통일 때만 안다
+ * - 문의 축: 경첩이 모인 변. 심(둥근 막대)이 있으면 그 가운데에서 돌고, 없으면 컵 경첩처럼 경첩 쪽 모서리가 옆으로도 뒤로도 나가지 않게 돈다. 경첩이 없으면 축을 달 판이 곁에 있는 변마다 본다
+ * - 문이 걸리는 각: 축에 수직으로 자른 단면에서, 문의 단면을 조금씩 돌리며 SWING보다 깊이 겹치는 첫 각을 찾고, 거기서 거꾸로 닿기 시작한 각까지 돌아온다
+ * - 서랍이 걸리는 거리: 앞으로 가는 줄마다 처음 만나는 것까지의 거리. 문은 열어 놓은 자리에서 보고, 제 레일은 보지 않는다. 경첩은 문과 함께 도는 컵 쪽을 빼고 본다
+ * - 넓이나 부피가 없는 것(두께 없는 벽, 방을 통째로 그린 상자)은 그 면에 닿는지만 본다
+ * - 일의 양: 상자가 겹치는 짝마다 축 × 칸 × 그 자리의 삼각형. 문은 그 문이 쓰는 자리에 든 것마다 단면(24까지) × 각(1° 이하) × 두 단면의 변의 곱
+ */
+import type { V3 } from './remesh';
+import { cellsOf, EPS, type Frame, framesOf, runsAt, type Seen, seenIn, TOUCH } from './unmake';
+
+type Box = readonly [lo: V3, hi: V3];
+type P2 = readonly [number, number];
+const [X, Y, Z] = [0, 1, 2] as const;
+
+/** 모형에 놓인 것 하나: 부품이나 철물(조각들을 합친 것) */
+export interface Solid {
+  /** 삼각형(mm, 아홉 수씩) */
+  tris: Float64Array;
+  /** 목록의 판이나 각재(닫힌 입체) */
+  board: boolean;
+  /** 철물 */
+  hard: boolean;
+  /** 철물의 조각들 */
+  bits?: readonly Float64Array[];
+}
+
+// ───────────────────────── 두 부품의 사이 ─────────────────────────
+
+/** 겹쳐 보이는 칸마다 두 부품의 살이 차지한 구간을 준다 */
+function eachRun(i: Seen, j: Seen, a: number, see: (r: readonly number[], s: readonly number[], x: number, y: number) => void): void {
+  const [b, c] = [(a + 1) % 3, (a + 2) % 3];
+  const [b0, b1, c0, c1] = [Math.max(i.lo[b]!, j.lo[b]!), Math.min(i.hi[b]!, j.hi[b]!), Math.max(i.lo[c]!, j.lo[c]!), Math.min(i.hi[c]!, j.hi[c]!)];
+  if (b1 - b0 <= EPS || c1 - c0 <= EPS) return;
+  const fine = !i.square || !j.square;
+  const near = ({ q }: Seen): number[] => {
+    const l: number[] = [];
+    for (let k = 0; k < q.length; k += 9)
+      if (Math.min(q[k + b]!, q[k + 3 + b]!, q[k + 6 + b]!) < b1 && Math.max(q[k + b]!, q[k + 3 + b]!, q[k + 6 + b]!) > b0 && Math.min(q[k + c]!, q[k + 3 + c]!, q[k + 6 + c]!) < c1 && Math.max(q[k + c]!, q[k + 3 + c]!, q[k + 6 + c]!) > c0) l.push(k);
+    return l;
+  };
+  const at = ({ q }: Seen, l: readonly number[], x: number): number[] => l.filter((k) => Math.min(q[k + b]!, q[k + 3 + b]!, q[k + 6 + b]!) <= x && Math.max(q[k + b]!, q[k + 3 + b]!, q[k + 6 + b]!) >= x);
+  const [ti, tj] = [near(i), near(j)];
+  const ys = cellsOf(c0, c1, [i.cuts[c]!, j.cuts[c]!], fine, 0.4219);
+  for (const [x] of cellsOf(b0, b1, [i.cuts[b]!, j.cuts[b]!], fine)) {
+    const [ci, cj] = [at(i, ti, x), at(j, tj, x)];
+    if (!ci.length || !cj.length) continue;
+    for (const [y] of ys) {
+      const r = runsAt(i.q, ci, a, b, c, x, y);
+      const s = r.length ? runsAt(j.q, cj, a, b, c, x, y) : r;
+      if (s.length) see(r, s, x, y);
+    }
+  }
+}
+/** 한 틀에서 두 부품의 살이 함께 든 두께(세 축 가운데 가장 작은 것)와 그 가운데. 겹치지 않으면 null */
+function overIn(f: Frame, i: Seen, j: Seen): { deep: number; at: V3 } | null {
+  let best = null as { deep: number; at: V3 } | null;
+  for (const a of [X, Y, Z]) {
+    let [deep, spot]: [number, number[]] = [0, []];
+    const see = (r: readonly number[], s: readonly number[], x: number, y: number): void => {
+      for (let m = 0; m + 1 < r.length; m += 2) for (let n = 0; n + 1 < s.length; n += 2) {
+        const [from, to] = [Math.max(r[m]!, s[n]!), Math.min(r[m + 1]!, s[n + 1]!)];
+        if (to - from > deep) [deep, spot] = [to - from, [(from + to) / 2, x, y]];
+      }
+    };
+    eachRun(i, j, a, see);
+    if (deep && !(i.square && j.square)) {
+      // 둥글거나 기운 것은 칸의 가운데가 가장 깊은 데가 아니다: 가장 깊은 줄의 둘레를 반씩 좁혀 본다
+      const [b, c] = [(a + 1) % 3, (a + 2) % 3];
+      const every = [i, j].map(({ q }) => Array.from({ length: q.length / 9 }, (_, k) => 9 * k)) as [number[], number[]];
+      let step = [b, c].reduce((m, k) => Math.max(m, Math.min(i.hi[k]!, j.hi[k]!) - Math.max(i.lo[k]!, j.lo[k]!)), 0) / 12;
+      for (; step > 0.05; step /= 2) for (const [u, v] of [[step, 0], [-step, 0], [0, step], [0, -step]] as const) {
+        const [x, y] = [spot[1]! + u, spot[2]! + v];
+        see(runsAt(i.q, every[0], a, b, c, x, y), runsAt(j.q, every[1], a, b, c, x, y), x, y);
+      }
+    }
+    if (deep <= EPS) return null;
+    if (best && deep >= best.deep) continue;
+    const at: V3 = [0, 0, 0];
+    spot.forEach((v, k) => f[(a + k) % 3]!.forEach((w, c) => (at[c]! += v * w)));
+    best = { deep, at };
+  }
+  return best;
+}
+/** 두 부품이 파고든 두께와 자리(모형의 좌표) */
+export function overlap(p: Float64Array, q: Float64Array): { deep: number; at: V3 } | null {
+  let best = null as { deep: number; at: V3 } | null;
+  for (const f of framesOf([{ tris: p, path: [] }, { tris: q, path: [] }], [0, 1])) {
+    const got = overIn(f, seenIn(f, p), seenIn(f, q));
+    if (!got) return null;
+    if (!best || got.deep < best.deep) best = got;
+  }
+  return best;
+}
+/** 마주 보는 데가 있으면 그 사이의 가장 가까운 거리(파고들었으면 0). 없으면 Infinity */
+export function between(p: Float64Array, q: Float64Array): number {
+  let gap = Infinity;
+  for (const f of framesOf([{ tris: p, path: [] }, { tris: q, path: [] }], [0, 1])) {
+    const [i, j] = [seenIn(f, p), seenIn(f, q)];
+    for (const a of [X, Y, Z]) gap = Math.min(gap, gapAlong(i, j, a));
+  }
+  return gap;
+}
+function gapAlong(i: Seen, j: Seen, a: number): number {
+  let gap = Infinity;
+  eachRun(i, j, a, (r, s) => {
+    for (let m = 0; m < r.length; m += 2) for (let n = 0; n < s.length; n += 2) gap = Math.min(gap, Math.max(0, r[m]! - s[Math.min(n + 1, s.length - 1)]!, s[n]! - r[Math.min(m + 1, r.length - 1)]!));
+  });
+  return gap;
+}
+
+/** 한쪽의 살이 다른 쪽의 앞뒤를 함께 막았나(홈에 헐겁게 든 판) */
+function clasped(i: Seen, j: Seen, a: number): boolean {
+  let on = false;
+  const holds = (r: readonly number[], s: readonly number[]): boolean => { for (let k = 0; k + 1 < r.length; k += 2) if (s.some((v) => v < r[k]! + EPS && v > r[k]! - 3) && s.some((v) => v > r[k + 1]! - EPS && v < r[k + 1]! + 3)) return true; return false; };
+  eachRun(i, j, a, (r, s) => { on ||= holds(r, s) || holds(s, r); });
+  return on;
+}
+
+export const boxOfTris = (t: Float64Array): Box => {
+  const [lo, hi]: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  for (let k = 0; k < t.length; k++) {
+    const c = k % 3;
+    if (t[k]! < lo[c]!) lo[c] = t[k]!;
+    if (t[k]! > hi[c]!) hi[c] = t[k]!;
+  }
+  return [lo, hi];
+};
+/** 상자가 slack 안에서 겹치는 짝마다 */
+function* pairs(boxes: readonly Box[], slack: number): Generator<[number, number]> {
+  let live: number[] = [];
+  for (const i of [...boxes.keys()].sort((a, b) => boxes[a]![0][0] - boxes[b]![0][0])) {
+    const [lo, hi] = boxes[i]!;
+    live = live.filter((j) => boxes[j]![1][0] + slack > lo[0]);
+    for (const j of live) if ([1, 2].every((c) => boxes[j]![0][c]! < hi[c]! + slack && boxes[j]![1][c]! + slack > lo[c]!)) yield i < j ? [i, j] : [j, i];
+    live.push(i);
+  }
+}
+
+export interface Bite {
+  a: number;
+  b: number;
+  deep: number;
+  at: V3;
+}
+/** 어디에도 닿지 않은 무리와 가장 가까운 것(none이면 마주 보는 것이 없다) */
+export interface Afloat {
+  own: number[];
+  to: number;
+  gap: number;
+}
+/** 방으로 볼 가장 좁은 쪽(mm) */
+const ROOM = 300;
+/** 방을 통째로 그린 상자처럼 다른 것 셋이 넘게 통째로 든, 부품이 아닌 것 */
+export function roomsOf(l: readonly Solid[], boxes: readonly Box[]): boolean[] {
+  return l.map((s, i) => {
+    if (s.board || boxes.reduce((n, [lo, hi], j) => n + (j !== i && [0, 1, 2].every((c) => boxes[i]![0][c]! <= lo[c]! && boxes[i]![1][c]! >= hi[c]!) ? 1 : 0), 0) < 3) return false;
+    // 비스듬히 선 벽 하나의 상자도 다른 것을 두른다: 제 축으로 잰 세 쪽이 모두 넓어야 방이다
+    const own = seenIn(framesOf([{ tris: s.tris, path: [] }], [0])[0]!, s.tris);
+    return [X, Y, Z].every((a) => wide(own, a) >= ROOM);
+  });
+}
+/** 온 모형에서 서로 파고든 부품과, loose보다 멀리 떨어진 것끼리의 무리들. 철물은 파고든 것으로 세지 않지만 닿은 것으로는 센다. moving: 문과 서랍은 다른 것을 받치지 않는다 */
+export function* meetAll(l: readonly Solid[], loose: number, moving: ReadonlySet<number> = new Set()): Generator<void, { bites: Bite[]; groups: number[][]; pairs: number }> {
+  const boxes = l.map((s) => boxOfTris(s.tris));
+  const rooms = roomsOf(l, boxes);
+  yield;
+  const up = [...l.keys()];
+  const top = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]!]!; return i; };
+  const bites: Bite[] = [];
+  let seen = 0;
+  for (const [a, b] of pairs(boxes, loose)) {
+    const [p, q] = [l[a]!, l[b]!];
+    if (rooms[a] || rooms[b]) continue;
+    if (++seen % 4 === 0) yield;
+    const solid = !p.hard && !q.hard && (p.board || q.board);
+    const got = solid ? overlap(p.tris, q.tris) : null;
+    if (got) bites.push({ a, b, ...got });
+    if (!moving.has(a) && !moving.has(b) && top(a) !== top(b) && (got || between(p.tris, q.tris) <= loose)) up[top(a)] = top(b);
+  }
+  const by = new Map<number, number[]>();
+  l.forEach((_, i) => { if (!rooms[i]) by.set(top(i), [...(by.get(top(i)) ?? []), i]); });
+  return { bites, groups: [...by.values()], pairs: seen };
+}
+/** 그 무리에서 가장 가까운 다른 것까지의 거리 */
+export function nearest(l: readonly Solid[], own: readonly number[]): Omit<Afloat, 'own'> {
+  const mine = new Set(own);
+  let best = { to: -1, gap: Infinity };
+  const boxes = l.map((s) => boxOfTris(s.tris));
+  const rooms = roomsOf(l, boxes);
+  for (const i of own) for (const [j, q] of l.entries()) {
+    if (mine.has(j) || q.hard || rooms[j]) continue;
+    const apart = Math.hypot(...[0, 1, 2].map((c) => Math.max(0, boxes[i]![0][c]! - boxes[j]![1][c]!, boxes[j]![0][c]! - boxes[i]![1][c]!)));
+    if (apart >= best.gap) continue;
+    const gap = between(l[i]!.tris, q.tris);
+    if (gap < best.gap) best = { to: j, gap };
+  }
+  return best;
+}
+
+// ───────────────────────── 문과 서랍 ─────────────────────────
+
+export type Hinge = 'left' | 'right' | 'up' | 'down';
+/** 문 하나(함께 도는 것) */
+export interface Leaf {
+  /** 든 부품. 첫째가 가장 넓은 판 */
+  own: number[];
+  /** 함께 도는 철물(손잡이)과, 몸통에 단 경첩 */
+  along: number[];
+  irons: number[];
+  /** 경첩이나 컵 자리에서 읽은 축의 쪽 */
+  read: Hinge | null;
+  /** 읽지 못했으면 볼 쪽들 */
+  maybe: Hinge[];
+  /** 돌지 않는 것으로 본 까닭: 겹쳐 미는 문, 낮고 긴 판(걸레받이) */
+  still: 'slide' | 'low' | null;
+  lo: V3;
+  hi: V3;
+}
+export interface Drawer {
+  own: number[];
+  along: number[];
+  /** 레일처럼 서랍과 몸통 사이에 있는 철물 */
+  rails: number[];
+  lo: V3;
+  hi: V3;
+}
+/** 가구 하나를 앞에서 본 틀(오른쪽 · 뒤 · 위)과 거기 든 문과 서랍 */
+export interface Fronts {
+  frame: Frame;
+  leaves: Leaf[];
+  drawers: Drawer[];
+}
+/** 문으로 볼 가장 두꺼운 것, 문짝 하나로 볼 가장 좁은 판(이보다 좁은 것은 울거미의 살일 수 있다), 경첩이 없을 때 문으로 볼 가장 좁은 것, 붙은 것으로 볼 틈(mm) */
+const [THICK, WIDE, NARROW, CLOSE] = [60, 120, 90, 0.4];
+/** 경첩의 심으로 볼 반지름 */
+const PIN = [2, 12] as const;
+const wide = (s: Seen, a: number): number => s.hi[a]! - s.lo[a]!;
+/** 두 상자가 겹쳐 보이는 넓이(앞에서) */
+const facing = (a: Pick<Seen, 'lo' | 'hi'>, b: Pick<Seen, 'lo' | 'hi'>): number => [X, Z].reduce((m, c) => m * Math.max(0, Math.min(a.hi[c]!, b.hi[c]!) - Math.max(a.lo[c]!, b.lo[c]!)), 1);
+const hull = (l: readonly Pick<Seen, 'lo' | 'hi'>[]): { lo: V3; hi: V3 } => ({ lo: [0, 1, 2].map((c) => l.reduce((m, s) => Math.min(m, s.lo[c]!), Infinity)) as V3, hi: [0, 1, 2].map((c) => l.reduce((m, s) => Math.max(m, s.hi[c]!), -Infinity)) as V3 });
+/** 겉넓이와 부피 */
+function bulk(t: Float64Array): [area: number, volume: number] {
+  let [area, volume] = [0, 0];
+  for (let k = 0; k < t.length; k += 9) {
+    const [ax, ay, az, bx, by, bz] = [t[k + 3]! - t[k]!, t[k + 4]! - t[k + 1]!, t[k + 5]! - t[k + 2]!, t[k + 6]! - t[k]!, t[k + 7]! - t[k + 1]!, t[k + 8]! - t[k + 2]!];
+    const n = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+    area += Math.hypot(n[0]!, n[1]!, n[2]!) / 2;
+    volume += (n[0]! * (t[k]! - t[0]!) + n[1]! * (t[k + 1]! - t[1]!) + n[2]! * (t[k + 2]! - t[2]!)) / 6;
+  }
+  return [area, Math.abs(volume)];
+}
+/** 위가 트인 통인가: 위에서 내려다본 줄의 여섯에 넷 넘게가 아래쪽까지 내려간다 */
+function tray(l: readonly Seen[]): boolean {
+  const { lo, hi } = hull(l);
+  const [w, d, h] = [0, 1, 2].map((c) => hi[c]! - lo[c]!) as V3;
+  if (w < 60 || d < 100 || h < 30) return false;
+  let [open, floor] = [0, 0];
+  const N = 7;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const [x, y] = [lo[0] + (w * (i + 0.47)) / N, lo[1] + (d * (j + 0.53)) / N];
+    let most = -Infinity;
+    for (const { q, lo: a, hi: b } of l) {
+      if (a[0] > x || b[0] < x || a[1] > y || b[1] < y) continue;
+      const at: number[] = [];
+      for (let k = 0; k < q.length; k += 9) if (Math.min(q[k]!, q[k + 3]!, q[k + 6]!) <= x && Math.max(q[k]!, q[k + 3]!, q[k + 6]!) >= x) at.push(k);
+      for (const v of runsAt(q, at, Z, X, Y, x, y)) most = Math.max(most, v);
+    }
+    if (most > -Infinity) floor++;
+    if (most < lo[2] + 0.5 * h) open++;
+  }
+  return open >= 0.6 * N * N && floor >= 0.5 * N * N;
+}
+/** 둥근 막대면 축 c에 수직인 단면의 가운데와 반지름 */
+function rodOf(t: Float64Array, f: Frame, c: number): { p: P2; r: number } | null {
+  const s = seenIn(f, t);
+  const [a, b] = c === Z ? [X, Y] : [Z, Y];
+  const [w, h] = [wide(s, a), wide(s, b)];
+  if (Math.abs(w - h) > 0.08 * w || wide(s, c) < 1.2 * w) return null;
+  const p: P2 = [(s.lo[a]! + s.hi[a]!) / 2, (s.lo[b]! + s.hi[b]!) / 2];
+  const around = new Set<number>();
+  for (let k = 0; k < s.q.length; k += 3) {
+    const [u, v] = [s.q[k + a]! - p[0], s.q[k + b]! - p[1]];
+    const d = Math.hypot(u, v);
+    // 뚜껑의 가운데 점은 세지 않는다
+    if (d < 0.1 * w) continue;
+    if (Math.abs(d - w / 2) > 0.06 * w) return null;
+    around.add(Math.round((Math.atan2(v, u) * 18) / Math.PI));
+  }
+  return around.size > 6 && w / 2 >= PIN[0] && w / 2 <= PIN[1] ? { p, r: w / 2 } : null;
+}
+
+export interface FrontAsk {
+  /** 그 가구의 부품과 철물(solids의 번호) */
+  own: readonly number[];
+  hard: readonly number[];
+  /** 부품마다 든 묶음(바깥부터) */
+  paths: ReadonlyMap<number, readonly number[]>;
+  right: V3;
+  front: V3;
+}
+/** 한 틀에서 본 것들을 한 번씩만 셈해 둔다 */
+export class Sight {
+  private readonly made = new Map<number, Seen>();
+  constructor(
+    readonly frame: Frame,
+    readonly solids: readonly Solid[],
+    /** 문과 서랍이 닿을 수 있는 데 있는 것들 */
+    readonly near: readonly number[],
+  ) {}
+  of(i: number): Seen {
+    let s = this.made.get(i);
+    if (!s) this.made.set(i, (s = seenIn(this.frame, this.solids[i]!.tris)));
+    return s;
+  }
+}
+/** boxes와 own을 주면, 그 가구의 상자에서 가구의 가장 긴 쪽 안에 있는 것만 견준다: 문과 서랍은 그보다 멀리 가지 않는다. 가구마다 온 모형을 제 틀로 옮기면 일이 가구 수의 제곱이다 */
+export function sightFor(solids: readonly Solid[], { right, front }: Pick<FrontAsk, 'right' | 'front'>, boxes?: readonly Box[], own: readonly number[] = []): Sight {
+  let near = [...solids.keys()];
+  if (boxes) {
+    const [lo, hi] = [0, 1].map((e) => [0, 1, 2].map((c) => own.reduce((m, i) => (e ? Math.max(m, boxes[i]![1][c]!) : Math.min(m, boxes[i]![0][c]!)), e ? -Infinity : Infinity))) as [number[], number[]];
+    const far = Math.hypot(...lo.map((v, c) => hi[c]! - v));
+    near = near.filter((i) => [0, 1, 2].every((c) => boxes[i]![0][c]! < hi[c]! + far && boxes[i]![1][c]! > lo[c]! - far));
+  }
+  return new Sight([right, front.map((v) => -v) as V3, [0, 0, 1]], solids, near);
+}
+
+/** 문의 앞에서 이보다 떨어진 것은 그 가구의 속이 아니다(mm) */
+const AISLE = 100;
+/** 그 가구의 문과 서랍 */
+export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generator<void, Fronts> {
+  const { frame, solids } = sight;
+  const none: Fronts = { frame, leaves: [], drawers: [] };
+  if (own.length < 2) return none;
+  for (const [k, i] of [...own, ...hard].entries()) { sight.of(i); if (k % 32 === 31) yield; }
+  const S = (i: number): Seen => sight.of(i);
+  const all = hull(own.map(S));
+  const slab = (i: number): boolean => wide(S(i), Y) <= THICK && Math.min(wide(S(i), X), wide(S(i), Z)) >= 20 && 2 * wide(S(i), Y) < Math.max(wide(S(i), X), wide(S(i), Z));
+  const big = (i: number): boolean => slab(i) && Math.min(wide(S(i), X), wide(S(i), Z)) >= WIDE;
+  const mid = (s: Pick<Seen, 'lo' | 'hi'>): number => (s.lo[Y] + s.hi[Y]) / 2;
+  const list = [...own, ...hard];
+  /** 이웃: 축마다 딱 닿았나, 파고들었나, 가장 가까운 틈, 홈에 든 것인가 */
+  const next = new Map<number, { j: number; on: boolean[]; bite: boolean; gap: number; held: boolean }[]>(list.map((i) => [i, []]));
+  let work = 0;
+  for (const [a, b] of pairs(list.map((i): Box => [S(i).lo, S(i).hi]), TOUCH)) {
+    const [i, j] = [list[a]!, list[b]!];
+    if (solids[i]!.hard && solids[j]!.hard) continue;
+    if (++work % 8 === 0) yield;
+    const gaps = [X, Y, Z].map((c) => gapAlong(S(i), S(j), c));
+    const gap = gaps.reduce((m, v) => Math.min(m, v), Infinity);
+    if (gap > TOUCH) continue;
+    const bite = gap === 0 && !!overIn(frame, S(i), S(j));
+    const x = { on: gaps.map((v) => !bite && v <= CLOSE), bite, gap, held: !bite && [X, Y, Z].some((c) => gaps[c]! <= TOUCH && clasped(S(i), S(j), c)) };
+    next.get(i)!.push({ j, ...x });
+    next.get(j)!.push({ j: i, ...x });
+  }
+  /** 경첩일 수 있는 철물이 단 앞판: 함께 닿은 것 가운데 가장 앞의 얇은 판 */
+  const hung = new Set<number>();
+  for (const h of hard) {
+    const l = next.get(h)!.map((x) => x.j);
+    if (l.length < 2) continue;
+    const first = l.reduce((m, i) => Math.min(m, mid(S(i))), Infinity);
+    const doors = l.filter((i) => slab(i) && mid(S(i)) < first + 5);
+    // 앞 틀(울거미)에 단 문이면 넓은 쪽이 문이다
+    if (doors.length < l.length || doors.some((i) => !big(i))) { const door = doors.find(big) ?? (doors.length < l.length ? doors[0] : undefined); if (door !== undefined) hung.add(door); }
+  }
+
+  // 경첩을 그리지 않고 컵 자리만 판 문
+  for (const i of own) if (big(i) && !hung.has(i) && cupsIn(S(i)).length) hung.add(i);
+
+  // ── 서랍일 묶음: 위가 트인 통 ──
+  const sizes = new Map(own.map((i) => [i, bulk(solids[i]!.tris)] as const));
+  const total = own.reduce((s, i) => s + sizes.get(i)![0], 0);
+  const box = new Map<number, number>();
+  const folders = new Map<number, number[]>();
+  for (const i of own) for (const n of paths.get(i) ?? []) folders.set(n, [...(folders.get(n) ?? []), i]);
+  for (const [n, l] of [...folders].sort((p, q) => q[1].length - p[1].length)) {
+    if (l.length < 3 || l.some((i) => box.has(i) || hung.has(i)) || 2 * l.reduce((s, i) => s + sizes.get(i)![0], 0) > total) continue;
+    // 덧댄 앞판은 통의 높이를 넘는다
+    const inner = l.filter((i) => !(big(i) && l.every((j) => j === i || S(j).lo[Y] > S(i).lo[Y] - 0.1)));
+    if (inner.length > 2 && tray(inner.map(S))) for (const i of l) box.set(i, n);
+    yield;
+  }
+
+  // ── 서로 붙은 것끼리 ──
+  const up = new Map(own.map((i) => [i, i]));
+  const top = (i: number): number => { while (up.get(i) !== i) i = up.get(i)!; return i; };
+  /** 앞판이 몸통의 앞면으로 조금 들어가 그려졌다: 붙은 것이 아니라 덧댄 것이다 */
+  const sunk = (i: number, j: number): boolean => big(i) && S(i).lo[Y] < S(j).lo[Y] - 3 && S(i).hi[Y] - S(j).lo[Y] < 0.5 * wide(S(i), Y);
+  /** j가 문짝 i를 두른 울거미의 살인가: 문의 두께 안에 든 좁은 것 */
+  const stile = (i: number, j: number): boolean => slab(j) && !big(j) && S(j).lo[Y] < S(i).hi[Y] && S(j).hi[Y] > S(i).lo[Y] && Math.max(wide(S(j), X), wide(S(j), Z)) <= Math.max(wide(S(i), X), wide(S(i), Z)) + 2 * WIDE;
+  const flush = (i: number, j: number): boolean => big(i) && big(j) && Math.abs(S(i).lo[Y] - S(j).lo[Y]) < 3 && Math.abs(S(i).hi[Y] - S(j).hi[Y]) < 3;
+  for (const i of own) for (const { j, on, bite, held } of next.get(i)!) {
+    if (j < i || solids[j]!.hard) continue;
+    const [p, q] = [box.get(i), box.get(j)];
+    if (p !== undefined && p === q) { up.set(top(i), top(j)); continue; }
+    if (p !== undefined || q !== undefined || (bite && (sunk(i, j) || sunk(j, i)))) continue;
+    const sides = +on[X]! + +on[Z]!;
+    if (!bite && !sides && !held) {
+      // 앞뒤로 겹쳐 댄 두 앞판(겹판 문)
+      if (on[Y] && slab(i) && slab(j) && facing(S(i), S(j)) > 0.5 * Math.min(wide(S(i), X) * wide(S(i), Z), wide(S(j), X) * wide(S(j), Z)) && Math.max(S(i).hi[Y], S(j).hi[Y]) - Math.min(S(i).lo[Y], S(j).lo[Y]) <= THICK) up.set(top(i), top(j));
+      continue;
+    }
+    // 나란히 딱 닿은(겹친) 두 짝
+    if (flush(i, j) && sides < 2) continue;
+    // 경첩으로 단 문이 몸통의 사이에 딱 든 것. 문의 울거미는 함께다
+    if ((hung.has(i) && !stile(i, j)) || (hung.has(j) && !stile(j, i))) continue;
+    up.set(top(i), top(j));
+  }
+  yield;
+  const sets = new Map<number, number[]>();
+  for (const i of own) sets.set(top(i), [...(sets.get(top(i)) ?? []), i]);
+  const comps = [...sets.values()].map((l) => ({ l, area: l.reduce((s, i) => s + sizes.get(i)![0], 0), ...hull(l.map(S)) })).sort((a, b) => b.area - a.area);
+  const flat = (c: (typeof comps)[number]): boolean => c.l.every((i) => slab(i)) && c.hi[Y] - c.lo[Y] <= THICK;
+  const bodies = comps.filter((c) => !flat(c));
+
+  const drawers: Drawer[] = bodies.filter((c) => (c.l.every((i) => box.has(i)) || ((c.l.length > 2 || c.l.every((i) => sizes.get(i)![1] < 0.6 * [0, 1, 2].reduce((m, a) => m * wide(S(i), a), 1))) && tray(c.l.map(S)))) && bodies.some((b) => b.area > c.area && [X, Z].every((a) => c.lo[a] > b.lo[a] - 1 && c.hi[a] < b.hi[a] + 1) && mid(c) > b.lo[Y] && mid(c) < b.hi[Y])).map((c) => ({ own: [...c.l], along: [], rails: [], lo: c.lo, hi: c.hi }));
+  const leaves: Leaf[] = [];
+  for (const c of comps) {
+    if (!flat(c)) continue;
+    const [w, h] = [c.hi[X] - c.lo[X], c.hi[Z] - c.lo[Z]];
+    const door = c.l.some((i) => hung.has(i));
+    /** 바로 뒤의 서랍 통에 붙은 앞판 */
+    const back = door ? undefined : drawers.filter((d) => d.lo[Y] > c.lo[Y] && d.lo[Y] - c.hi[Y] <= 3 && facing(d, c) >= 0.6 * (d.hi[X] - d.lo[X]) * (d.hi[Z] - d.lo[Z]) && w * h < 2.2 * (d.hi[X] - d.lo[X]) * (d.hi[Z] - d.lo[Z])).sort((p, q) => facing(q, c) - facing(p, c))[0];
+    if (back) {
+      back.own = [...back.own, ...c.l];
+      Object.assign(back, hull([back, c]));
+      continue;
+    }
+    // 앞 틀의 세로대처럼 좁은 것은 경첩이 있을 때만 문이다
+    if (Math.max(w, h) < 100 || Math.min(w, h) < (door ? 40 : NARROW)) continue;
+    /** 이 판이 앞을 막은 몸통 */
+    const body = bodies.filter((b) => {
+      // 곁의 벽이 앞으로 더 나와 몸통과 한 무리일 수 있어, 뒤에 있는 부품들만으로 본다
+      const behind = b.l.map(S).filter((s) => s.hi[Y] > c.hi[Y] + 30 && mid(s) > mid(c));
+      return behind.some((s) => s.lo[Y] <= c.hi[Y] + 30) && facing(hull(behind), c) > 0.3 * w * h;
+    }).sort((p, q) => q.area - p.area)[0];
+    if (!body && !door) continue;
+    // 바로 앞에 다른 몸통이 있거나 앞에서 무엇이 닿아 있으면 문이 아니다(속의 칸막이, 섬의 옆판). 떨어져 있는 것은 옆 벽으로 이어졌을 뿐인 앞의 섬이다
+    if (!door && (body!.l.some((i) => S(i).lo[Y] < c.lo[Y] - 1 && S(i).hi[Y] > c.lo[Y] - AISLE && facing(S(i), c) > 0.1 * w * h) || c.l.some((i) => next.get(i)!.some(({ j, on }) => on[Y] && !c.l.includes(j) && !solids[j]!.hard && mid(S(j)) < mid(c))))) continue;
+    /** 바닥에 붙은 낮고 긴 판(걸레받이) */
+    const low = !door && h < 150 && w > 2.5 * h && c.lo[Z] < all.lo[Z] + 0.15 * (all.hi[Z] - all.lo[Z]) && !c.l.some((i) => next.get(i)!.some((x) => solids[x.j]!.hard));
+    const [first] = [...c.l].sort((p, q) => sizes.get(q)![0] - sizes.get(p)![0]);
+    leaves.push({ own: [first!, ...c.l.filter((i) => i !== first)], along: [], irons: [], read: null, maybe: [], still: low ? 'low' : null, lo: c.lo, hi: c.hi });
+  }
+  yield;
+  // 앞뒤로 비켜 일부만 겹친 두 문은 미닫이다
+  for (const a of leaves) for (const b of leaves) if (a !== b && !a.irons.length) {
+    const over = facing(a, b);
+    const least = Math.min((a.hi[X] - a.lo[X]) * (a.hi[Z] - a.lo[Z]), (b.hi[X] - b.lo[X]) * (b.hi[Z] - b.lo[Z]));
+    if (over > 0.005 * least && over < 0.6 * least && (a.lo[Y] >= b.hi[Y] - 0.5 || b.lo[Y] >= a.hi[Y] - 0.5) && ![...a.own, ...b.own].some((i) => hung.has(i))) a.still = b.still = 'slide';
+  }
+
+  // ── 철물이 어디에 붙었나 ──
+  for (const h of hard) {
+    const l = next.get(h)!.map((x) => x.j);
+    if (!l.length) continue;
+    const at = leaves.filter((x) => x.own.some((i) => l.includes(i)));
+    const [leaf] = at;
+    const out = drawers.find((d) => d.own.some((i) => l.includes(i)));
+    if (leaf && l.every((i) => leaf.own.includes(i))) leaf.along.push(h);
+    // 서랍의 레일은 앞뒤로 길다. 곁의 서랍에 닿을 만큼 가까운 경첩은 경첩이다
+    else if (leaf && at.length === 1 && !(out && wide(S(h), Y) > 150)) leaf.irons.push(h);
+    else if (out) (l.every((i) => out.own.includes(i)) ? out.along : out.rails).push(h);
+  }
+  for (const x of leaves) {
+    yield;
+    const h = x.hi[Z] - x.lo[Z];
+    const votes: Record<Hinge, number> = { left: 0, right: 0, up: 0, down: 0 };
+    let high = 0;
+    // 경첩을 그리지 않았으면 문의 뒷면에 판 컵 자리에서
+    const spots = x.irons.length ? x.irons.map((i) => { const s = S(i); return [(s.lo[X] + s.hi[X]) / 2, (s.lo[Z] + s.hi[Z]) / 2] as const; }) : x.own.flatMap((i) => cupsIn(S(i))).map((c) => [c.x, c.z] as const);
+    for (const [cx, cz] of spots) {
+      const off: [Hinge, number][] = [['left', cx - x.lo[X]], ['right', x.hi[X] - cx], ['up', x.hi[Z] - cz], ['down', cz - x.lo[Z]]];
+      const [side] = off.sort((p, q) => p[1] - q[1])[0]!;
+      votes[side]++;
+      high += cz - (x.lo[Z] + x.hi[Z]) / 2;
+    }
+    const [most, second] = (Object.entries(votes) as [Hinge, number][]).sort((p, q) => q[1] - p[1]);
+    // 양옆에 같은 수면 위나 아래로 여는 문의 들어 올리는 철물이다
+    if (spots.length) x.read = votes.left && votes.left === votes.right ? (Math.abs(high / spots.length) > 0.15 * h ? (high > 0 ? 'up' : 'down') : null) : most![1] > second![1] ? most![0] : null;
+    if (!x.read) {
+      /** 그쪽 변의 뒤나 곁에 축을 달 세운 판이 있나 */
+      const carried = (edge: number): boolean => own.some((i) => {
+        const s = S(i);
+        return !x.own.includes(i) && !drawers.some((d) => d.own.includes(i)) && wide(s, X) <= THICK && s.lo[X] < edge + 25 && s.hi[X] > edge - 25 && Math.min(s.hi[Z], x.hi[Z]) - Math.max(s.lo[Z], x.lo[Z]) > 0.5 * h && s.hi[Y] > x.lo[Y] + 1 && !leaves.some((y) => y.own.includes(i));
+      });
+      const l = ([['left', x.lo[X]], ['right', x.hi[X]]] as const).filter(([, e]) => carried(e)).map(([s]): Hinge => s);
+      x.maybe = l.length ? l : ['left', 'right'];
+    }
+  }
+  return { frame, leaves, drawers };
+}
+
+// ───────────────────────── 문을 여는 셈 ─────────────────────────
+
+/** 문을 여는 법: 단면의 가로 u(경첩 쪽 변에서 문 쪽으로) · 세로 v(문의 뒷면에서 뒤로)와 축을 따라간 자리 */
+export interface Motion {
+  side: Hinge;
+  /** 틀의 어느 축에 수직으로 자르나 */
+  axis: 0 | 2;
+  /** 가로의 축과 방향, 0인 자리 */
+  a: 0 | 2;
+  s: 1 | -1;
+  u0: number;
+  v0: number;
+  thick: number;
+  /** 심이 있으면 그 가운데(u, v) */
+  pin: P2 | null;
+}
+export function motionOf(sight: Sight, x: Leaf, side: Hinge): Motion {
+  const flat = side === 'left' || side === 'right';
+  const [axis, a] = flat ? ([Z, X] as const) : ([X, Z] as const);
+  const s = side === 'left' || side === 'down' ? 1 : -1;
+  const u0 = s > 0 ? x.lo[a] : x.hi[a];
+  let pin: P2 | null = null;
+  for (const i of side === x.read ? x.irons : []) for (const t of sight.solids[i]!.bits ?? [sight.solids[i]!.tris]) {
+    const rod = rodOf(t, sight.frame, axis);
+    // 문의 변에 가까이 있는 것만
+    if (rod && Math.abs(rod.p[0] - u0) < 40) pin ??= [s * (rod.p[0] - u0), rod.p[1] - x.hi[Y]];
+  }
+  return { side, axis, a, s, u0, v0: x.hi[Y], thick: x.hi[Y] - x.lo[Y], pin };
+}
+/** 단면의 점이 deg만큼 열었을 때 놓이는 데 */
+function swung({ pin, thick }: Motion, deg: number): (u: number, v: number) => P2 {
+  const t = (deg * Math.PI) / 180;
+  const [c, s] = [Math.cos(t), Math.sin(t)];
+  const [pu, pv, du, dv] = pin ? [pin[0], pin[1], pin[0], pin[1]] : [0, 0, thick * s, Math.min(0, thick * c)];
+  return (u, v) => [(u - pu) * c + (v - pv) * s + du, -(u - pu) * s + (v - pv) * c + dv];
+}
+/** deg만큼 연 자리의 삼각형(그 틀의 좌표) */
+export function posed(q: Float64Array, m: Motion, deg: number): Float64Array {
+  const out = Float64Array.from(q);
+  const go = swung(m, deg);
+  for (let k = 0; k < q.length; k += 3) {
+    const [u, v] = go(m.s * (q[k + m.a]! - m.u0), q[k + 1]! - m.v0);
+    out[k + m.a] = m.u0 + m.s * u;
+    out[k + 1] = v + m.v0;
+  }
+  return out;
+}
+/** 축의 자리 w에서 자른 단면의 변들(u0, v0, u1, v1씩) */
+function section({ q }: Pick<Seen, 'q'>, m: Motion, w: number): Float64Array {
+  const out: number[] = [];
+  for (let k = 0; k < q.length; k += 9) {
+    const p: number[] = [];
+    for (let e = 0; e < 3; e++) {
+      const [i, j] = [k + 3 * e, k + 3 * ((e + 1) % 3)];
+      const [a, b] = [q[i + m.axis]! - w, q[j + m.axis]! - w];
+      if (a > 0 === b > 0) continue;
+      const t = a / (a - b);
+      p.push(m.s * (q[i + m.a]! + t * (q[j + m.a]! - q[i + m.a]!) - m.u0), q[i + 1]! + t * (q[j + 1]! - q[i + 1]!) - m.v0);
+    }
+    if (p.length === 4 && Math.hypot(p[2]! - p[0]!, p[3]! - p[1]!) > 1e-6) out.push(p[0]!, p[1]!, p[2]!, p[3]!);
+  }
+  return Float64Array.from(out);
+}
+/** 점이 변들로 두른 안에 있나 */
+function inside(l: Float64Array, x: number, y: number): boolean {
+  let on = false;
+  for (let k = 0; k < l.length; k += 4) if (l[k + 1]! > y !== l[k + 3]! > y && x < l[k]! + ((l[k + 2]! - l[k]!) * (y - l[k + 1]!)) / (l[k + 3]! - l[k + 1]!)) on = !on;
+  return on;
+}
+function awayFrom(l: Float64Array, x: number, y: number): number {
+  let best = Infinity;
+  for (let k = 0; k < l.length; k += 4) {
+    const [dx, dy] = [l[k + 2]! - l[k]!, l[k + 3]! - l[k + 1]!];
+    const t = Math.max(0, Math.min(1, ((x - l[k]!) * dx + (y - l[k + 1]!) * dy) / (dx * dx + dy * dy)));
+    best = Math.min(best, Math.hypot(l[k]! + t * dx - x, l[k + 1]! + t * dy - y));
+  }
+  return best;
+}
+const spanOf = (l: Float64Array): [number, number, number, number] => {
+  const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < l.length; k += 2) {
+    b[0] = Math.min(b[0], l[k]!);
+    b[1] = Math.min(b[1], l[k + 1]!);
+    b[2] = Math.max(b[2], l[k]!);
+    b[3] = Math.max(b[3], l[k + 1]!);
+  }
+  return b;
+};
+/** b의 변 가운데 a의 안으로 tol보다 깊이 든 데가 있나 */
+function digs(a: Float64Array, b: Float64Array, tol: number): boolean {
+  const box = spanOf(a);
+  for (let k = 0; k < b.length; k += 4) {
+    const [x0, y0, x1, y1] = [b[k]!, b[k + 1]!, b[k + 2]!, b[k + 3]!];
+    if (Math.max(x0, x1) < box[0] + tol || Math.min(x0, x1) > box[2] - tol || Math.max(y0, y1) < box[1] + tol || Math.min(y0, y1) > box[3] - tol) continue;
+    const at = [0, 1];
+    for (let e = 0; e < a.length; e += 4) {
+      const [px, py, qx, qy] = [a[e]!, a[e + 1]!, a[e + 2]!, a[e + 3]!];
+      const d = (x1 - x0) * (qy - py) - (y1 - y0) * (qx - px);
+      if (!d) continue;
+      const t = ((px - x0) * (qy - py) - (py - y0) * (qx - px)) / d;
+      const r = ((px - x0) * (y1 - y0) - (py - y0) * (x1 - x0)) / d;
+      if (t > 0 && t < 1 && r >= 0 && r <= 1) at.push(t);
+    }
+    at.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < at.length; i++) {
+      const [from, to] = [at[i]!, at[i + 1]!];
+      const p = (t: number): P2 => [x0 + t * (x1 - x0), y0 + t * (y1 - y0)];
+      const [mx, my] = p((from + to) / 2);
+      if (to - from < 1e-9 || !inside(a, mx, my)) continue;
+      // 끝이 안에 든 변은 그 끝이 가장 깊을 수 있다
+      if ([0.5, 0, 1, 0.25, 0.75].some((f) => { const [x, y] = p(from + (to - from) * f); return awayFrom(a, x, y) > tol; })) return true;
+    }
+  }
+  return false;
+}
+const turned = (l: Float64Array, go: (u: number, v: number) => P2): Float64Array => {
+  const out = new Float64Array(l.length);
+  for (let k = 0; k < l.length; k += 2) [out[k], out[k + 1]] = go(l[k]!, l[k + 1]!) as [number, number];
+  return out;
+};
+/** 문을 열 때 이보다 얕게 스치는 것은 세지 않는다(mm): 컵 경첩은 축이 하나가 아니라 그만큼은 어림이다 */
+export const SWING = 1.5;
+
+export interface Hit {
+  /** 걸리는 것(solids의 번호)과, 문에서 걸리는 것(문이나 손잡이) */
+  to: number;
+  by: number;
+  /** 문이 열린 각(도)이나 서랍이 나온 거리(mm) */
+  at: number;
+}
+/** 문을 most도까지 열 때 처음 걸리는 것. rooms: 면에 닿는지만 볼 것 */
+export function* swingOf(sight: Sight, x: Leaf, m: Motion, most: number, rooms: readonly boolean[]): Generator<void, Hit | null> {
+  const { solids } = sight;
+  const mine = [...x.own, ...x.along];
+  const skip = new Set([...mine, ...x.irons]);
+  const span = (i: number): readonly [number, number, number, number] => {
+    const { lo, hi } = sight.of(i);
+    const l = [m.s * (lo[m.a] - m.u0), m.s * (hi[m.a] - m.u0)].sort((p, q) => p - q);
+    return [l[0]!, lo[Y] - m.v0, l[1]!, hi[Y] - m.v0];
+  };
+  // 심이 없으면 문의 뒷면의 경첩 쪽 변에서 잰다
+  const pu = m.pin ? m.pin[0] : 0;
+  const pv = m.pin ? m.pin[1] : 0;
+  const reach = mine.reduce((r, i) => { const [u0, v0, u1, v1] = span(i); return Math.max(r, Math.hypot(Math.max(Math.abs(u0 - pu), Math.abs(u1 - pu)), Math.max(Math.abs(v0 - pv), Math.abs(v1 - pv)))); }, 1) + (m.pin ? 0 : m.thick);
+  const step = Math.min(1, (90 * m.thick) / (Math.PI * reach));
+  let best = null as Hit | null;
+  let work = 0;
+  for (const j of sight.near) {
+    if (skip.has(j)) continue;
+    const [u0, v0, u1, v1] = span(j);
+    // 문이 지나는 데(앞쪽의 부채꼴)에 들지 않는 것
+    if (v0 > -SWING || u1 < pu - reach || u0 > pu + reach || Math.hypot(Math.max(0, u0 - pu, pu - u1), Math.max(0, v0 - pv, pv - v1)) > reach) continue;
+    const s = sight.of(j);
+    const closed = solids[j]!.board && !rooms[j];
+    for (const i of mine) {
+      const a = sight.of(i);
+      const [w0, w1] = [Math.max(a.lo[m.axis], s.lo[m.axis]), Math.min(a.hi[m.axis], s.hi[m.axis])];
+      if (w1 - w0 <= SWING) continue;
+      for (const [w] of cellsOf(w0, w1, [a.cuts[m.axis]!, s.cuts[m.axis]!], !a.square || !s.square)) {
+        const [door, wall] = [section(a, m, w), section(s, m, w)];
+        if (!door.length || !wall.length) continue;
+        const hit = (deg: number, tol: number): boolean => {
+          const now = turned(door, swung(m, deg));
+          return digs(now, wall, tol) || (closed && digs(wall, now, tol));
+        };
+        if (++work % 4 === 0) yield;
+        // 처음부터 파고든 것은 따로 적는다
+        if (hit(0, SWING)) continue;
+        const end = Math.min(most, best?.at ?? Infinity);
+        for (let deg = 0; deg < end; ) {
+          const to = Math.min(end, deg + step);
+          if (!hit(to, SWING)) { deg = to; continue; }
+          // 닿기 시작한 각까지 되돌아간다
+          let [lo, hi] = [0, to];
+          for (let back = to; back > 0; back -= step / 4) if (!hit(back, 0.02)) { [lo, hi] = [back, Math.min(to, back + step / 4)]; break; }
+          for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (hit(mid, 0.02)) hi = mid; else lo = mid; }
+          if (!best || hi < best.at) best = { to: j, by: i, at: hi };
+          break;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+// ───────────────────────── 서랍을 빼는 셈 ─────────────────────────
+
+/** 이미 그 틀의 좌표인 것 */
+const UNIT: Frame = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+/** 앞으로 갈 때 처음 만나는 데까지의 거리. behind: 이보다 뒤에 있는 데만 본다(문과 함께 도는 경첩의 컵을 빼려고) */
+function aheadOf(a: Seen, s: Seen, behind = -Infinity): number {
+  let far = Infinity;
+  let spot: [number, number] | null = null;
+  const see = (r: readonly number[], l: readonly number[], x: number, y: number): void => {
+    for (const v of l) if (v <= r[0]! + EPS && v >= behind && r[0]! - v < far) [far, spot] = [Math.max(0, r[0]! - v), [x, y]];
+  };
+  eachRun(a, s, Y, see);
+  if (far > 0 && spot && !(a.square && s.square)) {
+    // 거의 다 열린 문에는 서랍의 모서리가 먼저 닿는다. 칸의 가운데에서만 재면 1 mm 옆이 6 mm 늦다: 가장 가까운 줄의 둘레를 반씩 좁혀 본다
+    const every = [a, s].map(({ q }) => Array.from({ length: q.length / 9 }, (_, k) => 9 * k)) as [number[], number[]];
+    let step = [X, Z].reduce<number>((m, k) => Math.max(m, Math.min(a.hi[k]!, s.hi[k]!) - Math.max(a.lo[k]!, s.lo[k]!)), 0) / 12;
+    for (; step > 0.004; step /= 2) for (const [u, v] of [[step, 0], [-step, 0], [0, step], [0, -step]] as const) {
+      const [x, y]: [number, number] = [spot[0] + u, spot[1] + v];
+      const r = runsAt(a.q, every[0], Y, Z, X, x, y);
+      if (r.length) see(r, runsAt(s.q, every[1], Y, Z, X, x, y), x, y);
+    }
+  }
+  return far;
+}
+/** 열어 놓은 문 */
+export interface Open {
+  leaf: Leaf;
+  m: Motion;
+  deg: number;
+}
+/** 서랍을 앞으로 뺄 때 처음 걸리는 것. doors: 열어 놓은 문들, away: 없는 것으로 볼 문들, only: 그 문들에만 견준다 */
+export function* pullOf(sight: Sight, d: Drawer, leaves: readonly Leaf[], doors: readonly Open[], rooms: readonly boolean[] = [], away: readonly Leaf[] = [], only = false): Generator<void, Hit | null> {
+  const mine = [...d.own, ...d.along];
+  const long = d.hi[Y] - d.lo[Y];
+  const skip = new Set([...mine, ...d.rails, ...[...away, ...doors.map((x) => x.leaf)].flatMap((leaf) => [...leaf.own, ...leaf.along])]);
+  /** 문의 경첩: 문의 뒷면에서 이만큼 뒤만 멈춰 있다 */
+  const cups = new Map(leaves.flatMap((l) => l.irons.map((i) => [i, l.hi[Y] + 3] as const)));
+  let best = null as Hit | null;
+  let work = 0;
+  const see = function* (s: Seen, to: number, behind?: number): Generator<void> {
+    if (s.lo[Y] >= d.hi[Y] || s.hi[Y] <= d.lo[Y] - long || s.lo[X] >= d.hi[X] || s.hi[X] <= d.lo[X] || s.lo[Z] >= d.hi[Z] || s.hi[Z] <= d.lo[Z]) return;
+    /** 닫힌 때부터 서랍에 파고든 것은 따로 적는다. 둘러싼 방은 그 면에 닿는지만 본다 */
+    let free: boolean | undefined;
+    for (const i of mine) {
+      if (++work % 4 === 0) yield;
+      const a = sight.of(i);
+      if (s.lo[Y] >= a.lo[Y] + EPS) continue;
+      const at = aheadOf(a, s, behind);
+      if (at < long - 1 && (!best || at < best.at - 0.01) && (rooms[to] || (free ??= !mine.some((k) => overIn(UNIT, sight.of(k), s))))) best = { to, by: i, at };
+    }
+  };
+  if (!only) for (const j of sight.near) if (!skip.has(j)) yield* see(sight.of(j), j, cups.get(j));
+  for (const { leaf, m, deg } of doors) for (const i of [...leaf.own, ...leaf.along]) yield* see(seenIn(UNIT, posed(sight.of(i).q, m, deg)), i);
+  return best;
+}
+/** 서랍의 앞을 막는 문들(닫힌 자리에서) */
+export const doorsOver = (d: Drawer, leaves: readonly Leaf[]): Leaf[] => leaves.filter((l) => l.hi[Y] <= d.lo[Y] + 1 && facing(l, d) > 1);
+
+// ───────────────────────── 경첩과 컵 ─────────────────────────
+
+/** 문의 뒷면에 판 컵 자리(그 틀의 좌표): 가운데와 반지름, 남은 두께 */
+export interface Cup {
+  x: number;
+  z: number;
+  r: number;
+  left: number;
+}
+export function cupsIn({ q, lo, hi }: Seen): Cup[] {
+  const out: Cup[] = [];
+  /** 바닥: 뒤를 보는, 두께의 안에 있는 삼각형을 꼭짓점으로 이어 모은 것 */
+  const sets: { keys: Set<string>; area: number; box: [number, number, number, number]; y: number }[] = [];
+  for (let k = 0; k < q.length; k += 9) {
+    const y = q[k + 1]!;
+    if (Math.abs(q[k + 4]! - y) > 0.02 || Math.abs(q[k + 7]! - y) > 0.02 || y < lo[Y] + 0.05 || y > hi[Y] - 3) continue;
+    const area = Math.abs((q[k + 3]! - q[k]!) * (q[k + 8]! - q[k + 2]!) - (q[k + 5]! - q[k + 2]!) * (q[k + 6]! - q[k]!)) / 2;
+    const p = [0, 3, 6].map((o) => [q[k + o]!, q[k + o + 2]!] as const);
+    const keys = p.map(([a, b]) => `${Math.round(20 * a)} ${Math.round(20 * b)} ${Math.round(20 * y)}`);
+    const met = sets.filter((s) => keys.some((v) => s.keys.has(v)));
+    const one = met[0] ?? sets[sets.push({ keys: new Set(), area: 0, box: [Infinity, Infinity, -Infinity, -Infinity], y }) - 1]!;
+    for (const s of met.slice(1)) {
+      s.keys.forEach((v) => one.keys.add(v));
+      one.area += s.area;
+      one.box = [Math.min(one.box[0], s.box[0]), Math.min(one.box[1], s.box[1]), Math.max(one.box[2], s.box[2]), Math.max(one.box[3], s.box[3])];
+      sets.splice(sets.indexOf(s), 1);
+    }
+    keys.forEach((v) => one.keys.add(v));
+    one.area += area;
+    for (const [a, b] of p) one.box = [Math.min(one.box[0], a), Math.min(one.box[1], b), Math.max(one.box[2], a), Math.max(one.box[3], b)];
+  }
+  for (const { box: [x0, z0, x1, z1], area, y } of sets) {
+    const [w, h] = [x1 - x0, z1 - z0];
+    if (w >= 24 && w <= 42 && Math.abs(w - h) < 0.05 * w && Math.abs(area - (Math.PI / 4) * w * h) < 0.06 * w * h) {
+      const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+      const on: number[] = [];
+      for (let k = 0; k < q.length; k += 9) if (Math.min(q[k]!, q[k + 3]!, q[k + 6]!) <= cx && Math.max(q[k]!, q[k + 3]!, q[k + 6]!) >= cx) on.push(k);
+      // 뒤로 트였나: 가운데를 지나는 줄에서 살이 바닥에서 끝난다
+      if (Math.abs((runsAt(q, on, Y, Z, X, cz + 0.013, cx + 0.017).at(-1) ?? Infinity) - y) < 0.05) out.push({ x: cx, z: cz, r: w / 2, left: y - lo[Y] });
+    }
+  }
+  return out;
+}
+/** 경첩이 드는 깊이(문의 뒷면에서)와, 팔이 옆판까지 가는 자리의 높이의 절반(컵의 반지름) */
+const ARM = 60;
+/** 문 하나의 경첩에 걸리는 부품들. over: 겹친 두께, cup이면 경첩을 그리지 않아 컵 자리의 높이로만 본 것. left: 경첩이 문의 앞면까지 남긴 두께(0보다 작으면 앞으로 나옴) */
+export interface Snag {
+  iron: number;
+  part: number;
+  over?: number;
+  cup?: true;
+  left?: number;
+}
+export function* snagsOf(sight: Sight, x: Leaf, drawers: readonly Drawer[], own: readonly number[], thin: number): Generator<void, Snag[]> {
+  const { solids } = sight;
+  const out: Snag[] = [];
+  const mine = new Set(x.own);
+  const inner = new Set(drawers.flatMap((d) => d.own));
+  const [flat, tall] = x.read === 'up' || x.read === 'down' ? [Z, X] : [X, Z];
+  /** 문의 축을 따라 선 판 */
+  const stands = (i: number): boolean => wide(sight.of(i), flat) <= THICK && wide(sight.of(i), tall) > 2 * wide(sight.of(i), flat);
+  for (const h of x.irons) {
+    const s = sight.of(h);
+    /** 경첩을 단 판: 그 높이에 선 판 가운데 가장 가까운 것 */
+    let [holder, least] = [-1, Infinity];
+    for (const i of own) {
+      const b = sight.of(i);
+      if (mine.has(i) || inner.has(i) || !stands(i) || b.lo[tall] > s.hi[tall] || b.hi[tall] < s.lo[tall]) continue;
+      const d = Math.max(0, b.lo[flat] - s.hi[flat], s.lo[flat] - b.hi[flat]) + Math.max(0, b.lo[Y] - s.hi[Y]);
+      if (d < least) [holder, least] = [i, d];
+    }
+    for (const i of own) {
+      const b = sight.of(i);
+      if (![0, 1, 2].every((c) => b.lo[c]! < s.hi[c]! && b.hi[c]! > s.lo[c]!)) continue;
+      yield;
+      const got = overlap(solids[h]!.tris, solids[i]!.tris);
+      if (!got) continue;
+      if (mine.has(i)) {
+        const left = s.lo[Y] - b.lo[Y];
+        if (left < thin - 0.01) out.push({ iron: h, part: i, left });
+        // 옆판에 박은 나사와 받침은 걸리는 것이 아니다
+      } else if (got.deep > (i === holder ? 5 : 0.5)) out.push({ iron: h, part: i, over: got.deep });
+    }
+  }
+  for (const c of x.own.flatMap((i) => cupsIn(sight.of(i)))) {
+    // 경첩을 그렸으면 그것으로 보았다
+    if (x.irons.some((h) => { const s = sight.of(h); return s.lo[X] < c.x + c.r && s.hi[X] > c.x - c.r && s.lo[Z] < c.z + c.r && s.hi[Z] > c.z - c.r; })) continue;
+    for (const i of own) {
+      if (mine.has(i) || !solids[i]!.board) continue;
+      const b = sight.of(i);
+      // 문의 뒤에 가로로 놓인 것만: 세운 판은 경첩을 다는 판이다
+      if (stands(i) || b.lo[Y] > x.hi[Y] + ARM || b.hi[Y] <= x.hi[Y] || b.lo[X] > c.x + c.r || b.hi[X] < c.x - c.r) continue;
+      const over = Math.min(b.hi[Z], c.z + c.r) - Math.max(b.lo[Z], c.z - c.r);
+      if (over > 0.5) out.push({ iron: -1, part: i, over, cup: true });
+    }
+  }
+  return out;
+}

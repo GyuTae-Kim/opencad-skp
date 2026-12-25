@@ -399,6 +399,12 @@ export class BarView {
     for (const { key, rows: of } of this.groups) for (const { length, count, part, room } of stock.get(key) ?? []) own.get(of[0]!)!.parts.push({ long: room[2], n: count, part, at: [room[0], length] });
     return { from, kerf, own, apart, parts: stock.size > 0 };
   }
+  /** 604차: 지금 적힌 원재 가운데 가장 긴 것보다 긴 각재들(만들기 전 점검). 칸의 값이 잘못됐으면 그 까닭 */
+  tooLong(): { row: number; long: number; room: number }[] | { why: string } {
+    const v = this.entered();
+    if ('why' in v) return v;
+    return [...v.own].flatMap(([row, { from }]) => { const [long, room] = [this.list!.rows[row]!.size[0], from.reduce((m, x) => Math.max(m, x), 0)]; return long > room + 0.02 ? [{ row, long, room }] : []; });
+  }
   /** 이 파일에 기억한 것을 되살리는 중이면 그것까지: 굳은 원재를 모른 채 셈하지 않게. 기다리는 동안 다시 그렸으면 새 칸으로 */
   private async submit(form: HTMLElement): Promise<void> {
     const wait = this.host.wait?.();
