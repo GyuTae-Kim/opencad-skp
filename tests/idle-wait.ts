@@ -6,6 +6,7 @@
  */
 import { performance as real } from 'node:perf_hooks';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { watch } from './soon-timers';
 
 export const IDLE_MAX = 8_000;
 /** 정말 기다려야 하는 시험(자식 프로세스를 돌림) — 파일마다 까닭과 함께 */
@@ -30,4 +31,30 @@ beforeEach(() => {
 afterEach((c) => checkIdle(c.task.file.name, c.task.name, real.eventLoopUtilization(from).idle, (line) => console.log(line)));
 
 const waitFor = vi.waitFor;
-vi.waitFor = (check, how) => waitFor(check, { interval: 5, ...(typeof how === 'number' ? { timeout: how } : how) });
+/** 짧은 시계를 부르기 앞마다도 본다(soon-timers.ts): 5 ms 사이에 지나가는 상태를 놓치지 않게. 약속을 돌려주는 조건은 겹쳐 부르지 않게 vitest가 보는 때만 */
+vi.waitFor = <T>(check: () => T | Promise<T>, how?: number | { timeout?: number; interval?: number }): Promise<T> => {
+  let late = false;
+  let met: { value: T } | null = null;
+  const look = (): T | Promise<T> => {
+    if (met) return met.value;
+    const value = check();
+    late ||= typeof (value as Promise<T> | undefined)?.then === 'function';
+    return value;
+  };
+  return new Promise<T>((ok, no) => {
+    const stop = watch(() => {
+      if (late || met || vi.isFakeTimers()) return false;
+      try {
+        const value = look();
+        if (late) return false;
+        met = { value: value as T };
+      } catch {
+        return false;
+      }
+      ok(met.value);
+      stop();
+      return true;
+    });
+    waitFor(look, { interval: 5, ...(typeof how === 'number' ? { timeout: how } : how) }).then(ok, no).finally(stop);
+  });
+};

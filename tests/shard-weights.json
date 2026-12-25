@@ -455,6 +455,7 @@
   "tests/sleeps350.test.ts": 87,
   "tests/smoothroots.test.ts": 522,
   "tests/solid.test.ts": 45,
+  "tests/soontimers.test.ts": 200,
   "tests/splitkeys.test.ts": 345,
   "tests/steps343.test.ts": 9,
   "tests/sweep.test.ts": 8849,
