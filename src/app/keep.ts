@@ -428,6 +428,7 @@ export class Keep {
   private others(files: Obj, marks: (() => readonly Mark[]) | null, has: (own: string) => boolean): (Found & { hits: number })[] {
     const out: (Found & { hits: number })[] = [];
     const apart: (Found & { hits: number })[] = [];
+    const few: (Found & { hits: number })[] = [];
     for (const [key, e] of Object.entries(files)) {
       const rec = isGuideKey(key) && key !== this.key ? this.keptOf(e) : null;
       if (!rec || !some(rec) || !rec.marks.length) continue;
@@ -435,7 +436,10 @@ export class Keep {
       let hits = own.filter(has).length;
       const known = hits > 0 && 2 * hits >= own.length;
       if (!known) {
-        if (obj(e)!.n !== this.file) continue;
+        if (obj(e)!.n !== this.file) {
+          if (hits) few.push({ rec, exact: false, at: timeOf(e), known: true, hits });
+          continue;
+        }
         if (!hits && marks) hits = pairs(rec.marks, marks(), false).filter((j) => j >= 0).length;
         if (!hits && marks) {
           apart.push({ rec, exact: false, at: timeOf(e), known, hits });
@@ -447,6 +451,15 @@ export class Keep {
     // 606차: 지금 파일과 바로 이어지지 않아도 이어지는 판과 이어지면 그 사이의 판이다. 건너뛰면 더 옛날 표시로 돌아간다. 일의 양은 이름이 같은 파일의 수의 제곱과 묶음의 수의 곱이다
     for (let k = 0, left = apart; k < out.length && left.length; k++) {
       const met = left.filter((x) => pairs(x.rec.marks, out[k]!.rec.marks, false).some((j) => j >= 0));
+      left = left.filter((x) => !met.includes(x));
+      for (const x of met) out.push(x);
+    }
+    // 607차: 가구를 여럿 지워 GUID가 절반도 남지 않은 판도, 이어지는 판과 서로 절반 넘게 같고 더 새것이면 그사이의 판이다(다른 이름으로 저장했다가 되돌아온 것). 한쪽만 절반이면 가구 하나를 베껴 넣은 남의 파일일 수 있다
+    const owns = (x: Found): Set<string> => new Set(x.rec.marks.map((m) => m.own).filter(Boolean));
+    for (let k = 0, left = few; k < out.length && left.length; k++) {
+      const near = out[k]!;
+      const own = owns(near);
+      const met = left.filter((x) => { const l = owns(x); return x.at >= near.at && 2 * [...l].filter((g) => own.has(g)).length >= Math.max(l.size, own.size); });
       left = left.filter((x) => !met.includes(x));
       for (const x of met) out.push(x);
     }
