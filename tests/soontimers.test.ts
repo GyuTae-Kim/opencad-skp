@@ -63,6 +63,33 @@ it.each([
   expect(kind()).toBe('Soon');
 });
 
+it('한 차례 동안만 있는 상태도 vi.waitFor가 놓치지 않고, 기다리던 쪽이 그 상태에서 이어 간다', async () => {
+  await rest();
+  for (let n = 0; n < 20; n++) {
+    let state = '앞';
+    const seen: string[] = [];
+    const chain = (async () => {
+      for (const s of ['가', '나', '다', '라']) {
+        await turn();
+        state = s;
+      }
+      await turn();
+      seen.push('끝');
+    })();
+    await vi.waitFor(() => expect(state).toBe('나'), 2_000);
+    seen.push(state);
+    await chain;
+    expect(seen).toEqual(['나', '끝']);
+  }
+});
+
+it('조건이 던진 까닭과 돌려준 값은 vitest의 것 그대로다', async () => {
+  await expect(vi.waitFor(() => { throw new Error('아직'); }, { timeout: 20 })).rejects.toThrow('아직');
+  expect(await vi.waitFor(() => 7)).toBe(7);
+  let n = 0;
+  expect(await vi.waitFor(async () => { if (++n < 3) throw new Error('아직'); return n; })).toBe(3);
+});
+
 it('가짜 시계는 그대로 얹힌다', () => {
   vi.useFakeTimers();
   try {
