@@ -1,7 +1,7 @@
 /**
  * 572차: 「판 부품」 탭의 「앞 판의 부품과 견주기…」 — 설계를 고친 파일을 다시 받았을 때 무엇을 다시 자르고, 무엇을 다시 뚫고, 무엇이 개수만 다르고, 무엇이 그대로인지(셈은 convert/versus.ts). platesview.ts가 단추 아래에 그린다.
  *
- * - 두 파일은 새 해석 워커에서 차례로 읽는다. 지금 문서의 장면·카메라·숨긴 것은 건드리지 않는다. 번호는 저마다의 목록과 같다(앞 판의 3번 → 지금 5번)
+ * - 두 파일은 새 해석 워커에서 차례로 읽는다. 지금 문서의 장면·카메라·숨긴 것은 건드리지 않는다. 번호는 저마다의 목록과 같다(앞 판의 3번 → 지금 5번). 594차: 앞 판에서 이름표나 표를 뽑았으면 그때의 번호다
  * - 앞 판은 파일을 열었을 때 보이는 것에서, 지금 판은 이미 찾은 목록의 범위에서 찾는다. 「고른 것만」 찾은 목록은 나머지가 모두 없어진 것으로 나오므로 견주지 않는다
  * - 줄을 누르면 지금 부품을 강조하고(platesview.ts), 달라지거나 없어진 앞 판의 부품을 주황 점선으로 겹쳐 그린다
  * - 580차: 크기나 윤곽이 바뀐 짝에서는 바뀐 변마다 구멍·홈이 어느 끝에서 잰 거리를 지켰는지 견준다(convert/ends.ts). 가까운 끝에서의 거리가 달라진 것은 줄의 맨 앞에 적고 「살필 것」을 붙이고, 줄을 누르면 3D 보기에 치수선으로 긋는다(endsview.ts)
@@ -20,9 +20,11 @@ import { printPages } from './exporter';
 import { fileText as F, joinMixed, mix, nameText, type Mixed } from './filetext';
 import { baseName, fmtCount, fmtNum } from './format';
 import { errorParts, mixNodes, mixText, uiText } from './i18n';
+import { anyKept } from './keepkey';
 import { moreBtn } from './more';
 import { groupSection, hint, section } from './panel';
 import type { Overlay } from './overlay';
+import { noOf } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { alike, app, barSums, barTexts, boreDeep, boreTexts, boreWide, names, put, rimChanges, rimsMoved, runDeep, runLong, sinkDeep, slotTexts, slotWide } from './platetext';
 import type { EdgeView } from './edgeview';
@@ -74,6 +76,16 @@ function workName(w: PlateWork, n: Num, unit: string): Mixed {
   return back ? mix`${put(say())}(뒷면)` : say();
 }
 
+/** 594차: 번호의 글. 앞 판에서 뽑은 적이 없는 부품은 번호가 없다 */
+const noText = (rows: readonly PlateRow[], row: number): string => String(noOf(rows, row) || '–');
+
+/** 앞 판의 번호와 어긋나는가: 그대로인 부품의 번호가 다르거나, 다른 부품이 앞 판의 번호를 쓴다 */
+export function shifted({ rows, items }: Pick<PlateVersus, 'rows' | 'items'>, list: Pick<PlateList, 'rows'>): boolean {
+  const was = new Set(rows.map((_, i) => noOf(rows, i)));
+  const same = new Map(items.flatMap((x) => (x.what === 'same' || x.what === 'count' ? [[x.now[0]!.row, noOf(rows, x.was[0]!.row)] as const] : [])));
+  return list.rows.some((_, i) => { const no = noOf(list.rows, i); return same.has(i) ? !!same.get(i) && same.get(i) !== no : was.has(no); });
+}
+
 /** 줄 하나의 글 */
 export interface VersusSay {
   /** 앞 판의 번호 → 지금 번호 */
@@ -94,7 +106,7 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
   const size = (r: PlateRow): string => r.size.map(n).join(' × ');
   const count = fromTo(fmtCount(total(x.was)), fmtCount(total(x.now)));
   if (x.what === 'unsure') {
-    const side = (l: readonly VersusPart[], rows: readonly PlateRow[]): ReturnType<typeof F> => put(joinMixed(l.map((p) => [put(mix`${p.row + 1}번 ${put(names(rows[p.row]!))}(${size(rows[p.row]!)} ${unit}) ${fmtCount(p.n)}개`)]), ', '));
+    const side = (l: readonly VersusPart[], rows: readonly PlateRow[]): ReturnType<typeof F> => put(joinMixed(l.map((p) => [put(mix`${noText(rows, p.row)}번 ${put(names(rows[p.row]!))}(${size(rows[p.row]!)} ${unit}) ${fmtCount(p.n)}개`)]), ', '));
     return {
       no: '',
       name: [x.why === 'clash' ? '이름과 자리가 서로 다른 부품을 가리킴' : '비슷한 부품이 여럿이라 하나로 정해지지 않음'],
@@ -108,7 +120,7 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
   }
   if (!a || !b) {
     const [r, p] = [(a ?? b)!, (x.was[0] ?? x.now[0])!];
-    return { no: a ? `${p.row + 1} →` : `→ ${p.row + 1}`, name: names(r), count: fmtCount(p.n), size: [`${size(r)} ${unit}`], diffs: [], works: [], notes: maybe(x), look: false };
+    return { no: a ? `${noText(v.rows, p.row)} →` : `→ ${noText(list.rows, p.row)}`, name: names(r), count: fmtCount(p.n), size: [`${size(r)} ${unit}`], diffs: [], works: [], notes: maybe(x), look: false };
   }
   const paint = (l: readonly string[]): ReturnType<typeof F> => put(joinMixed(l.map((s) => (s ? [nameText(s)] : app('기본 재질'))), ', '));
   const { diff = {}, resized = [] } = x;
@@ -148,7 +160,7 @@ export function versusSay(v: Pick<PlateVersus, 'rows'>, list: Pick<PlateList, 'r
   const blind = x.what === 'cut' && !x.spots && [a, b].some((r) => r.holes || r.depths.length || r.bores || r.slots || r.carves || r.side || r.tilt || r.works);
   const by = x.by ?? [];
   return {
-    no: `${x.was[0]!.row + 1} → ${x.now[0]!.row + 1}`,
+    no: `${noText(v.rows, x.was[0]!.row)} → ${noText(list.rows, x.now[0]!.row)}`,
     name: mixText(old) === mixText(now) ? now : mix`${put(old)} → ${put(now)}`,
     count,
     size: [`${changed ? fromTo(size(a), size(b)) : size(b)} ${unit}`],
@@ -219,7 +231,7 @@ export function versusCsv(v: PlateVersus, list: Pick<PlateList, 'rows'>, u: Unit
     const [a, b] = [p && v.rows[p.row]!, q && list.rows[q.row]!];
     const cell = (r: PlateRow | undefined): string => text(r ? mixText(names(r)) : '');
     const three = (r: PlateRow | undefined): string[] => (r ? r.size.map(len) : ['', '', '']);
-    return [text(uiText(title.get(x.what)!)), p ? String(p.row + 1) : '', q ? String(q.row + 1) : '', cell(a), cell(b), p ? String(p.n) : '', q ? String(q.n) : '', ...three(a), ...three(b), text(unit), ...more];
+    return [text(uiText(title.get(x.what)!)), p ? noText(v.rows, p.row) : '', q ? noText(list.rows, q.row) : '', cell(a), cell(b), p ? String(p.n) : '', q ? String(q.n) : '', ...three(a), ...three(b), text(unit), ...more];
   };
   return table(
     ['갈래', '앞 판 번호', '지금 번호', '앞 판 이름', '지금 이름', '앞 판 개수', '지금 개수', '앞 판 길이', '앞 판 폭', '앞 판 두께', '지금 길이', '지금 폭', '지금 두께', '단위', '다른 점', '구멍·홈', '비고'],
@@ -288,6 +300,12 @@ export interface VersusHost {
   overlay(): Overlay | null;
   notify(kind: 'info' | 'error', title: Mixed, text: Mixed): void;
   track(format: 'csv'): void;
+  /** 594차: 부품 번호를 적은 종이를 인쇄했다 */
+  out?(): void;
+  /** 594차: 앞 판에서 뽑은 번호를 그 줄들에 적는다 */
+  older?(v: PlateVersus): Promise<void>;
+  /** 594차: 앞 판의 번호를 지금 목록에서 이어 간다 */
+  adopt?(v: PlateVersus): void;
 }
 
 export class VersusView {
@@ -368,7 +386,7 @@ export class VersusView {
           const bar = this.body?.querySelector<HTMLProgressElement>('.ver-bar');
           if (bar && this.maker === maker) bar.value = f;
         },
-        { ...scope, plates: { label: '', guess, was: { name: baseName(file.name), file } } },
+        { ...scope, plates: { label: '', guess, was: { name: baseName(file.name), file, ...(anyKept() ? { print: true } : {}) } } },
       );
       if (!versus) failed = ['모형이 커서 구성 나무가 없어 부품을 나눌 수 없습니다.'];
       else if ('refused' in versus) failed = joinMixed([versus.refused.title, versus.refused.text], ' ');
@@ -376,6 +394,7 @@ export class VersusView {
     } catch (e) {
       failed = e instanceof MeshRefused ? e.failure.text : errorParts(e);
     }
+    if (result?.print) await host.older?.(result);
     if (this.maker !== maker) return;
     this.halt();
     [this.result, this.failed] = [result, failed];
@@ -446,6 +465,7 @@ export class VersusView {
       return b;
     };
     const done = busy ? null : v;
+    const carry = !!done && !!this.host.adopt && !!this.result!.prints && shifted(done, list!);
     const equal = done?.items.every((x) => x.what === 'same');
     const status =
       busy ? h('p', { class: 'cmp-status', role: 'status' }, '앞 판의 부품과 견주는 중…')
@@ -458,13 +478,19 @@ export class VersusView {
         status,
         busy ? h('progress', { class: 'ver-bar', max: 1, 'aria-label': '앞 판의 부품과 견주는 중…', style: 'width:100%' }) : null,
         ...(done ? versusNotes(done) : []).map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
+        carry ? hint('앞 판에서 이름표를 이미 붙였으면 「앞 판의 번호 이어 쓰기」를 누르세요. 그대로인 부품은 앞 판의 번호를 쓰고, 달라졌거나 새로 생긴 부품은 새 번호를 받습니다.') : null,
+        done?.rows.some((r) => r.no === 0) ? hint('「–」는 번호를 뽑은 적이 없는 앞 판의 부품입니다.') : null,
         done && worn!.any ? hint('「그 변 모두」로 정한 엣지는 앞 판의 같은 변에서도 변 모두에 있는 것으로 보고 견줍니다. 앞 판의 그 변에 그 엣지가 없으면 달라진 것으로 적습니다.') : null,
         done && this.edges.cutting ? hint('여기의 크기와 구멍·홈의 자리는 마감 크기의 것입니다. 크기가 그대로여도 엣지를 붙인 변이 달라졌으면 재단 크기가 달라져 다시 잘라야 할 수 있습니다.') : null,
         h(
           'div',
           { class: 'file-acts' },
           done?.items.length ? btn('견준 표 CSV 받기', 'ver-csv', () => this.saveCsv()) : null,
-          done?.items.length ? btn('견준 표 인쇄', 'ver-print', () => printPages(versusSheet(done, list!, this.d.units, [this.name, this.d.name], this.edges.edging(done.rows)))) : null,
+          done?.items.length ? btn('견준 표 인쇄', 'ver-print', () => {
+            printPages(versusSheet(done, list!, this.d.units, [this.name, this.d.name], this.edges.edging(done.rows)));
+            this.host.out?.();
+          }) : null,
+          carry ? btn('앞 판의 번호 이어 쓰기', 'ver-carry', () => this.host.adopt!(this.result!)) : null,
           btn(busy ? '견주기 취소' : '견준 것 닫기', 'ver-off', () => this.off()),
         ),
         h('div', { class: 'ver-said', role: 'status', 'data-i18n-skip': '' }),

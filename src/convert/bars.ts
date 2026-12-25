@@ -289,5 +289,13 @@ export function spun(works: readonly PlateBarWork[], [L, W, T]: readonly number[
     }, [L!, W!, T!]);
   });
 }
+/** 579차: 정사각 단면의 각재는 어느 옆면을 앞으로 삼을지가 가공에 따라 갈리므로 두 읽기로 본다 */
+export const readings = (p: Plate): Plate[] => (p.bar && p.turn ? [p, { ...p.turn, bar: true }] : [p]);
+/** 594차: 각재를 상자째 돌려 놓을 수 있는 자세마다의 가공(정사각 단면이면 두 읽기에서) */
+export const barWays = (p: Plate, mm: number): PlateBarWork[][] =>
+  readings(p).flatMap((q) => {
+    const works = barWorks(q, mm);
+    return [false, true].flatMap((ends) => [false, true].map((flip) => spun(works, p.size.map((v) => v * mm), ends, flip)));
+  });
 /** 라디안 → 도(소수 한 자리) */
 const degrees = (a: number): number => Math.round((a * 1800) / Math.PI) / 10;

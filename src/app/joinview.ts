@@ -16,6 +16,7 @@ import { mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
 import { screenPoint, screenSegment, svgEl, type Overlay } from './overlay';
 import { groupSection, hint } from './panel';
+import { noOf } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { boreWide } from './platetext';
 import type { SkpDoc } from './doc';
@@ -64,7 +65,7 @@ const piecesOf = (x: JoinRow): PlatePiece[] => ('join' in x ? [x.join.a, x.join.
 function pieceName({ rows }: Pick<PlateList, 'rows'>, [row, nth]: PlatePiece): Mixed {
   const r = rows[row]!;
   const name = nameText(r.names[r.who?.[nth] ?? 0]!);
-  return r.count > 1 ? mix`${row + 1}. ${name} [${fmtCount(nth + 1)}/${fmtCount(r.count)}]` : mix`${row + 1}. ${name}`;
+  return r.count > 1 ? mix`${noOf(rows, row)}. ${name} [${fmtCount(nth + 1)}/${fmtCount(r.count)}]` : mix`${noOf(rows, row)}. ${name}`;
 }
 export const joinName = (l: Pick<PlateList, 'rows'>, x: JoinRow): Mixed => {
   const [a, b] = piecesOf(x).map((p) => pieceName(l, p));
@@ -216,7 +217,7 @@ export function joinsCsv(l: Pick<PlateList, 'rows' | 'joins' | 'lone'>, u: Units
   const piece = (p?: PlatePiece): string[] => {
     if (!p) return ['', '', '""'];
     const r = l.rows[p[0]]!;
-    return [String(p[0] + 1), String(p[1] + 1), text(mixText([nameText(r.names[r.who?.[p[1]] ?? 0]!)]))];
+    return [String(noOf(l.rows, p[0])), String(p[1] + 1), text(mixText([nameText(r.names[r.who?.[p[1]] ?? 0]!)]))];
   };
   return table(
     ['번호', '살필 것', '판 번호', '몇째', '이름', '붙은 판 번호', '붙은 판의 몇째', '붙은 판의 이름', '붙는 꼴', '자리의 길이', '자리의 폭', '떨어짐', '파고듦', '단위', '맞는 구멍', '나사 자리', '크기가 다른 구멍', '어긋난 구멍', '짝이 없는 구멍', '세부'],

@@ -3,6 +3,7 @@ import { fileText as F, joinMixed, mix, nameText, type Mixed } from './filetext'
 import { fmtCount, fmtNum } from './format';
 import { mixText, uiText } from './i18n';
 import type { SideCut } from '../convert/sidecuts';
+import { twinNo } from './partno';
 import type { PlateBarWork, PlateBore, PlateCarve, PlateMill, PlateRim, PlateRimSpan, PlateRow, PlateShape, PlateSlot } from './protocol';
 
 /** 이름들(앞의 셋까지) */
@@ -455,4 +456,4 @@ export const lostNote = (r: Pick<PlateRow, 'bores' | 'slots'>, why: string): Mix
 export const CAVITY = '속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)';
 /** 비고에 적을 것들(지금 언어로). why: 재단 크기를 셈하지 못한 까닭. 591차: CSV와 작업 묶음의 부품표가 같은 글을 쓴다 */
 export const rowNotes = (r: PlateRow, why: string | null): string[] =>
-  [why === null ? '' : mixText(lostNote(r, why)), r.twin === undefined ? '' : `${r.twin + 1}번과 거울 모양`, tieNote(r) ?? '', r.side ? sideNote(r) : '', r.slope ? slopeNote(r) : '', r.tilt ? tiltNote(r) : '', r.cavity ? CAVITY : ''].filter(Boolean).map(uiText);
+  [why === null ? '' : mixText(lostNote(r, why)), r.twin === undefined ? '' : `${twinNo(r)}번과 거울 모양`, tieNote(r) ?? '', r.side ? sideNote(r) : '', r.slope ? slopeNote(r) : '', r.tilt ? tiltNote(r) : '', r.cavity ? CAVITY : ''].filter(Boolean).map(uiText);

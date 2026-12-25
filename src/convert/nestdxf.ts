@@ -13,6 +13,8 @@ import { type NestPiece, type NestPlan, type NestSheet, offcutsOf } from './nest
 export interface NestWords {
   /** 줄마다의 이름(화면 언어로 옮긴 것) */
   names: readonly string[];
+  /** 594차: 줄마다의 번호(없으면 차례 + 1) */
+  nos?: readonly number[];
   /** 원판 아래에 적는 글. scrap: 남은 토막이면 그 크기(569차) */
   sheet: (no: number, group: number, scrap?: NestSheet['scrap']) => string;
   /** 570차: 자르고 남는 토막 안에 적는 글(크기는 mm). 없으면 토막을 그리지 않는다 */
@@ -85,11 +87,12 @@ export function* nestDxfSteps(plan: NestPlan, shapes: readonly (readonly PlateLo
         const at: P2 = [put(left + x), put(base + y)];
         const flat: P2 = [put(sizes[row]![0]), put(sizes[row]![1])];
         for (const l of shapes[row]!) loops.push({ layer: over.has(row) ? under(l, sizes[row]![2] * k, unit) : l.layer, segs: l.segs.map((s) => moved(s, over.has(row), turned, flat, at)) });
-        const name = `${row + 1}. ${words.names[row]!}`;
+        const part = words.nos?.[row] ?? row + 1;
+        const name = `${part}. ${words.names[row]!}`;
         const owner = words.owner?.(piece);
         const tall = (s: string): number => Math.min(h, dy / 3, (0.9 * dx) / wide(s));
         // 593차: 이름까지 들지 않으면 번호와 가구만, 그것도 들지 않으면 번호만
-        const text = [...(owner ? [`${name} · ${owner}`, `${row + 1} · ${owner}`] : [name]), String(row + 1)].find((s, i, l) => i === l.length - 1 || tall(s) >= least)!;
+        const text = [...(owner ? [`${name} · ${owner}`, `${part} · ${owner}`] : [name]), String(part)].find((s, i, l) => i === l.length - 1 || tall(s) >= least)!;
         const size = Math.max(tall(text), Math.min(least, dy / 3));
         texts.push({ at: [put(left + x + Math.min(size, 0.05 * dx)), put(base + y + size)], h: put(size), text });
         if (++seen % 64 === 0) yield;

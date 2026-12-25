@@ -22,6 +22,7 @@ import { uiText } from './i18n';
 import { loadLabels, loadLabelUnits, readLabels, saveLabels, saveLabelUnits, type LabelField, type LabelPaper, type LabelTyped } from './labelstore';
 import { type Owners, type Unit, unitText } from './owners';
 import { groupSection, hint } from './panel';
+import { noOf } from './partno';
 import { PAPERS } from './printscale';
 import type { PlateList, PlateLoop } from './protocol';
 import type { Picks, RecutView } from './recut';
@@ -113,7 +114,7 @@ export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, f
   const all = rows.flatMap((r, row) => {
     const c = cut(row);
     const size = area(r.size, 1);
-    const same = { no: String(row + 1), size: c ? uiText(`마감 ${size}`) : size, ...(c ? { cut: uiText('why' in c ? '재단 크기를 셈하지 못함' : `재단 ${area([...c.size, r.size[2]], 2)}`) } : {}), mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !!r.bar || !free(row), row };
+    const same = { no: String(noOf(rows, row)), size: c ? uiText(`마감 ${size}`) : size, ...(c ? { cut: uiText('why' in c ? '재단 크기를 셈하지 못함' : `재단 ${area([...c.size, r.size[2]], 2)}`) } : {}), mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !!r.bar || !free(row), row };
     const nths = picks ? (picks.get(row) ?? []) : Array.from({ length: r.count }, (_, k) => k);
     return nths.map((k) => {
       const u = own?.owner(row, k) ?? null;
@@ -208,6 +209,8 @@ export class LabelView {
     /** 593차: 가구를 나눈 것(아직 받지 않았으면 null)과, 나누는 중이면 기다릴 것 */
     private readonly furn: () => Owners | null = () => null,
     private readonly wait: () => Promise<unknown> | null = () => null,
+    /** 594차: 부품 번호를 적은 종이를 인쇄했다 */
+    private readonly out: () => void = () => {},
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -330,6 +333,7 @@ export class LabelView {
         const print = (): void => {
           if (texts.some((t) => t.unit)) this.furn()?.pin?.();
           printPages(labelSheet(texts, this.shapes, list, p, bold));
+          this.out();
         };
         // 가구를 나누는 중이면 그것까지. 그사이 목록을 다시 찾았거나 접었으면 그만둔다
         const wait = this.wait();

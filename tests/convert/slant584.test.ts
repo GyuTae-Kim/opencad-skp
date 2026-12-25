@@ -10,6 +10,7 @@ import { prism } from '../carveents';
 import { boxed, type Half, half, hewn, veeCut } from '../cutents';
 import { spin, T } from '../plateents';
 import { type Ents, vffOf } from '../twowriters';
+import { shuffled } from '../pegents';
 import { scene } from '../versusents';
 
 function read(parts: Parameters<typeof scene>[0]) {
@@ -103,5 +104,14 @@ describe('584차: 주먹장 홈과 혀의 여유', () => {
     const slot = boxed([-1, 140, 10, 501, 160, 19]);
     expect(fitted(slot, tongue(20, 20, 8, 20)).d).toBeUndefined();
     expect(fitted(dove(12, 20, 8), tongue(6, 6, 8, 6)).d).toBeUndefined();
+  });
+});
+
+describe('594차: 비스듬한 면을 선으로 나눠 그린 판', () => {
+  it.each([['연귀', MITER], ['뒤가 짧은 연귀', UNDER], ['비스듬히 자른 끝', SAWN]] as const)('%s의 면을 둘로 나눠 그려도 한 줄의 같은 부품이다', (_, end) => {
+    const whole = hewn(open(box, LEFT, end), []);
+    const cut = shuffled(whole, () => 0, { split: true });
+    expect(cut.faces!.length).toBeGreaterThan(whole.faces!.length);
+    expect(read([['판', whole, T(spin(0))], ['판', cut, T(spin(37.3), 900, 200, 40)]]).list.rows.map((r) => r.count)).toEqual([2]);
   });
 });

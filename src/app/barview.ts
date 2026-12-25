@@ -24,6 +24,7 @@ import { lotMark, NEST_FIRST, nestLength } from './neststore';
 import { sheetSvg } from './nestview';
 import { screenSegment, svgEl, type Overlay } from './overlay';
 import { groupSection, hint } from './panel';
+import { noOf } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { FACES } from './platetext';
 import type { PlateList, PlateRow } from './protocol';
@@ -89,7 +90,7 @@ export function barsCsv(lots: readonly BarLot[], rows: readonly PlateRow[], u: U
   const plain = (l: readonly string[]): string => text(l.map((s) => (isAppName(s) ? uiText(s) : s)).join(' / '));
   const [placed, own] = [lots.some((x) => x.stocks.some((s) => s.order)), lots.some((x) => x.scraps || x.buy)];
   const line = (at: string, times: string, lot: BarLot, row: number, n: number, left: string, note: string, more: string[] = [], long = ''): string[] => [
-    text(at), times, String(row + 1), plain(rows[row]!.names), String(n), len(rows[row]!.size[0]), ...lot.size.map(len), left, text(unit), plain(lot.mats), text(note && uiText(note)),
+    text(at), times, String(noOf(rows, row)), plain(rows[row]!.names), String(n), len(rows[row]!.size[0]), ...lot.size.map(len), left, text(unit), plain(lot.mats), text(note && uiText(note)),
     ...(placed ? [0, 1, 2, 3, 4].map((k) => more[k] ?? '') : []), ...(own ? [long] : []),
   ];
   return table(
@@ -112,7 +113,7 @@ export function barsCsv(lots: readonly BarLot[], rows: readonly PlateRow[], u: U
  * 581차: 비스듬한 끝이 들었거나 가진 토막인 원재의 그림. 토막도 새 원재와 같은 축척으로 그린다
  * 높이는 실제보다 크게 그리므로(전과 같다) 비스듬한 끝도 알아볼 만큼은 기울인다: 맞댄 두 끝은 가운데를, 나머지는 가장 긴 데를 제자리에 두고 짧은 쪽만 더 짧게
  */
-function barSvg(cuts: readonly BarCut[], long: number, view: number, scrap: boolean): string {
+function barSvg(cuts: readonly BarCut[], long: number, view: number, scrap: boolean, noAt: (row: number) => number): string {
   const n = (v: number): string => String(+v.toFixed(2));
   const [tall, most] = [view / 16, view / 27];
   const [parts, lines, out]: [string[], string[], string[]] = [[], [], []];
@@ -134,7 +135,7 @@ function barSvg(cuts: readonly BarCut[], long: number, view: number, scrap: bool
       return [top, low] as const;
     }) as [readonly [number, number], readonly [number, number]];
     parts.push(`M${n(x[0][0])} 0L${n(x[1][0])} 0L${n(x[1][1])} ${n(tall)}L${n(x[0][1])} ${n(tall)}z`);
-    const no = String(row + 1);
+    const no = String(noAt(row));
     const size = Math.min(most, 0.8 * tall, (1.4 * (to - from)) / no.length);
     if (size > 0.45 * most) out.push(`<text x="${n((from + to) / 2)}" y="${n(tall / 2 + 0.36 * size)}" font-size="${n(size)}">${no}</text>`);
   });
@@ -176,7 +177,7 @@ export class BarView {
   private g: SVGGElement | null = null;
 
   constructor(
-    private readonly host: { overlay(): Overlay | null; show(): void; track(format: 'csv'): void },
+    private readonly host: { overlay(): Overlay | null; show(): void; track(format: 'csv'): void; /** 594차: 부품 번호를 적은 종이를 인쇄했다 */ out?(): void },
     private readonly d: SkpDoc,
     private readonly recut?: Pick<RecutView, 'picks' | 'notice'>,
   ) {
@@ -489,7 +490,10 @@ export class BarView {
         this.host.track('csv');
       });
       const print = h('button', { class: 'mini-btn bar-print', type: 'button' }, '자르기 인쇄');
-      print.addEventListener('click', () => printPages(this.sheet(made)));
+      print.addEventListener('click', () => {
+        printPages(this.sheet(made));
+        this.host.out?.();
+      });
       out.append(this.sums(made), ...this.notes(made).map((s) => hint(s)), h('div', { class: 'file-acts' }, csv, print), h('div', { class: 'nest-said', role: 'status', ...skip }, ...this.told()));
     } else if (made.asked) out.append(...this.notes(made).map((s) => hint(s)));
     const over = lots.flatMap((lot) => lot.over);
@@ -570,7 +574,7 @@ export class BarView {
     ];
   }
   private part(rows: PlateRow[], row: number, k: number): Mixed {
-    return [put(mix`${row + 1}. ${title(rows[row]!)}`), ` × ${fmtCount(k)}`];
+    return [put(mix`${noOf(rows, row)}. ${title(rows[row]!)}`), ` × ${fmtCount(k)}`];
   }
   private overs({ lots, rows }: NonNullable<BarView['lots']>): HTMLElement[] {
     const over = lots.flatMap((lot) => lot.over);
@@ -582,7 +586,7 @@ export class BarView {
     const list = [...new Set(stocks.flatMap((s) => s.cuts.map((c) => c.row)))].filter((row) => rows[row]!.miters?.fixed).sort((a, b) => a - b);
     const met = new Set(stocks.flatMap(({ order = [] }) => order.flatMap(({ row }, i) => (i && order[i - 1]!.row === row && inLine(rows[row]!.miters!) ? [row] : []))));
     return ([['맞대지 않고 가장 긴 데의 길이로 센 각재', list.filter((row) => !met.has(row))], ['뒤집지 않고 같은 부재끼리만 맞댄 각재', list.filter((row) => met.has(row))]] as const).flatMap(([title0, l]) =>
-      l.length ? [[title0, h('ul', { class: 'nest-left bar-fixed', 'data-i18n-skip': '' }, ...l.map((row) => h('li', {}, ...mixNodes(joinMixed([[put(mix`${row + 1}. ${title(rows[row]!)}`)], [FIXED[rows[row]!.miters!.fixed!]]])))))] as const] : [],
+      l.length ? [[title0, h('ul', { class: 'nest-left bar-fixed', 'data-i18n-skip': '' }, ...l.map((row) => h('li', {}, ...mixNodes(joinMixed([[put(mix`${noOf(rows, row)}. ${title(rows[row]!)}`)], [FIXED[rows[row]!.miters!.fixed!]]])))))] as const] : [],
     );
   }
   private stockName({ lot, stock: x, from, to }: ReturnType<typeof numbered>[number]): Mixed {
@@ -605,6 +609,7 @@ export class BarView {
     const longs = lots.flatMap((l) => l.stocks.map((s) => s.scrap ?? s.long ?? stock));
     const view = longs.reduce((m, v) => Math.max(m, v), lots.some((l) => l.buy) ? 0 : stock);
     const long = x.scrap ?? x.long ?? stock;
+    const no = (row: number): number => noOf(rows, row);
     const [pieces, flat]: [Parameters<typeof sheetSvg>[0]['pieces'], BarCut[]] = [[], []];
     let at = 0;
     for (const { row, n } of cuts ? [] : x.cuts)
@@ -614,7 +619,7 @@ export class BarView {
         flat.push({ row, from: at, to: at + dx, ends: [[], []] });
         at += dx + kerf;
       }
-    return !cuts && view === long && x.scrap === undefined ? sheetSvg({ pieces, cuts: [], area: 0, rest: [] }, long, long / 16) : barSvg(cuts ?? flat, long, view, x.scrap !== undefined);
+    return !cuts && view === long && x.scrap === undefined ? sheetSvg({ pieces, cuts: [], area: 0, rest: [] }, long, long / 16, [], null, undefined, no) : barSvg(cuts ?? flat, long, view, x.scrap !== undefined, no);
   }
   private steps({ rows }: NonNullable<BarView['lots']>, lot: BarLot, { cuts, high }: NonNullable<ReturnType<typeof seen>>): HTMLElement {
     const [side, unit] = [sidesOf(lot, high), plainUnit(this.d.units).name];
@@ -624,7 +629,7 @@ export class BarView {
       'ol',
       // 부품 번호와 헷갈리지 않게 차례 번호는 적지 않는다(적은 차례가 놓는 차례다)
       { role: 'list', 'data-i18n-skip': '' },
-      ...cuts.map((c) => h('li', {}, ...mixNodes(joinMixed([[put(mix`${c.row + 1}. ${title(rows[c.row]!)}`)], [`${this.len(c.from)}~${this.len(c.to)} ${unit}`], ...(c.ends.some((e) => e.length) ? [left(c.ends[0]), right(c.ends[1])] : [['두 끝 직각']])])))),
+      ...cuts.map((c) => h('li', {}, ...mixNodes(joinMixed([[put(mix`${noOf(rows, c.row)}. ${title(rows[c.row]!)}`)], [`${this.len(c.from)}~${this.len(c.to)} ${unit}`], ...(c.ends.some((e) => e.length) ? [left(c.ends[0]), right(c.ends[1])] : [['두 끝 직각']])])))),
     );
   }
 

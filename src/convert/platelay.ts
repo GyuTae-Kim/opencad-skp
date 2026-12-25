@@ -7,11 +7,11 @@ export const LOOSE = '모형에 바로 놓인 형상';
 /** 579차: 각재의 둘째 줄(화면 언어로 옮긴다) */
 export const BAR_LABEL = '{0}개 · 단면 {1}';
 /** 부품 아래의 두 줄: 번호·이름과, 개수·두께(579차: 각재는 개수·단면). label: 「{0}개 · 두께 {1}」을, bar: 「{0}개 · 단면 {1}」을, loose: LOOSE를 화면 언어로 */
-export function plateNames(rows: readonly Pick<PlateRow, 'names' | 'count' | 'size' | 'bar'>[], unit: 'mm' | 'in', label: string, loose: string, bar = BAR_LABEL): string[][] {
+export function plateNames(rows: readonly Pick<PlateRow, 'names' | 'count' | 'size' | 'bar' | 'no'>[], unit: 'mm' | 'in', label: string, loose: string, bar = BAR_LABEL): string[][] {
   return rows.map((r, i) => {
     const n = (v: number): string => String(Number((v / (unit === 'in' ? 25.4 : 1)).toFixed(unit === 'in' ? 4 : 2)));
     const thick = r.bar ? `${n(r.size[1])} × ${n(r.size[2])}` : n(r.size[2]);
-    return [`${i + 1}. ${r.names[0] === LOOSE ? loose : r.names[0]!}${r.names.length > 1 ? ` +${r.names.length - 1}` : ''}`, (r.bar ? bar : label).replace('{0}', () => String(r.count)).replace('{1}', () => `${thick} ${unit}`)];
+    return [`${r.no ?? i + 1}. ${r.names[0] === LOOSE ? loose : r.names[0]!}${r.names.length > 1 ? ` +${r.names.length - 1}` : ''}`, (r.bar ? bar : label).replace('{0}', () => String(r.count)).replace('{1}', () => `${thick} ${unit}`)];
   });
 }
 /** cells: 부품마다의 길이와 폭(파일 단위), fine: 좌표를 적는 눈금 → 부품마다의 왼쪽 아래 자리, 글, 두른 네모, 글자 높이. legend(574차): 맨 위에 적을 줄들 */

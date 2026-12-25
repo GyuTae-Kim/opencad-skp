@@ -29,6 +29,7 @@ import { folder } from './packlay';
 import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
 import { creases } from './plateglow';
+import { noOf } from './partno';
 import { names } from './platetext';
 import { MARGIN, PAPERS } from './printscale';
 import type { PlateList } from './protocol';
@@ -48,6 +49,8 @@ export interface ApartHost {
   theme(): void;
   /** 떨어뜨릴 수 없는 까닭 */
   why(): string | null;
+  /** 594차: 부품 번호를 적은 종이를 인쇄했다 */
+  out?(): void;
 }
 
 const KEY = 'apart';
@@ -477,7 +480,7 @@ export class ApartView {
   }
   /** 부품에 붙이는 글: 목록의 번호, 몇째인지까지 고르면 「4-3」 */
   private text({ row, nth }: Apart): string {
-    return `${row + 1}${this.each && this.list!.rows[row]!.count > 1 ? `-${nth + 1}` : ''}`;
+    return `${noOf(this.list!.rows, row)}${this.each && this.list!.rows[row]!.count > 1 ? `-${nth + 1}` : ''}`;
   }
   /** 그 부품의 점이 지금 화면의 어디인가 */
   private seat(f: ViewFrame, piece: number, p: V3): [number, number] | null {
@@ -701,6 +704,7 @@ export class ApartView {
     all.classList.add('print-sheet');
     all.prepend(style);
     printPages(all, all.querySelector('img')!, got.drop);
+    this.host.out?.();
   }
   /** 592차: 같은 부품의 몇째까지 붙이는 중인가. 그러면 똑같은 가구도 번호가 저마다 달라 한 번만 그릴 수 없다 */
   get nth(): boolean {
@@ -923,7 +927,7 @@ export function apartSheet(o: {
   const heads = units ? ['번호', '이름', '부품 수'] : ['번호', '이름', '크기', '개수'];
   const rows: [no: string, name: Mixed, ...more: string[]][] = units
     ? units.map((u) => [String(u.no), u.name, fmtCount(u.count)])
-    : o.list.rows.flatMap((r, k): (typeof rows)[number][] => { const count = counts ? counts.get(k) : r.count; return count ? [[String(k + 1), names(r), `${r.size.map(n).join(' × ')} ${unit}`, fmtCount(count)]] : []; });
+    : o.list.rows.flatMap((r, k): (typeof rows)[number][] => { const count = counts ? counts.get(k) : r.count; return count ? [[String(noOf(o.list.rows, k)), names(r), `${r.size.map(n).join(' × ')} ${unit}`, fmtCount(count)]] : []; });
   const cut = rows.length > SPLIT ? Math.ceil(rows.length / 2) : rows.length;
   const table = (from: number, to: number): HTMLElement =>
     h(

@@ -87,6 +87,10 @@ export class Shapes {
   tilt(own: readonly number[]): number {
     return turnOf(own.filter((i) => this.aparts[i]!.row >= 0).map((i) => this.body(i)));
   }
+  /** 치수 도면이 그 가구를 바로 놓으려고 돌리는 각(sizelay.ts planOf는 판이 아닌 것까지 본다) */
+  lean(own: readonly number[]): number {
+    return turnOf(own.map((i) => this.body(i)));
+  }
 }
 const spinOf = (deg: number): [c: number, s: number] => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
 function boxAt(t: Float64Array, deg: number): Box {
@@ -203,8 +207,8 @@ export function* numbersOf(chunks: readonly Chunk[], s: Shapes, rows: Rows): Gen
 
 /** 그 가구의 앞. 트인 쪽이나 뒤판으로 알 수 없으면 3D 보기의 앞쪽(0) */
 export function* frontOf(own: readonly number[], s: Shapes, rows: Rows): Generator<void, Side> {
-  // 치수 도면이 그 가구를 바로 놓는 각과 같아야 한다(sizelay.ts planOf는 판이 아닌 것까지 본다)
-  const deg = turnOf(own.map((i) => s.body(i)));
+  // 치수 도면이 그 가구를 바로 놓는 각과 같아야 한다
+  const deg = s.lean(own);
   yield;
   const flat = own.filter((i) => rows[s.aparts[i]!.row] && !rows[s.aparts[i]!.row]!.bar);
   const all = hull(own.filter((i) => s.aparts[i]!.row >= 0).map((i) => s.box(i, deg)));

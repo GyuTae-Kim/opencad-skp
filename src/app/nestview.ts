@@ -37,6 +37,7 @@ import { outlinePath } from './labelview';
 import type { KeptTurn } from './keep';
 import { type Owners, seatsOf, type Seats, unitNo, unitNos } from './owners';
 import { groupSection, hint } from './panel';
+import { noOf } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { inked, rimTexts } from './platetext';
 import type { PlateList, PlateLoop, PlateRow } from './protocol';
@@ -75,7 +76,7 @@ const plain = (s: string): string => (isAppName(s) ? uiText(s) : s);
 /** 글의 폭(글자 높이의 배) */
 const em = (s: string): number => [...s].reduce((w, c) => w + (c.codePointAt(0)! >= 0x1100 ? 1 : 0.6), 0);
 /** 원판 한 장의 그림: 부품을 감싸는 네모와 번호, 끝까지 자르는 줄. rest(570차): 자르고 남는 토막과 그 크기의 글. bold(575차): 엣지로 고른 변의 길(outlinePath)과 그 단위(mm). tag(593차): 번호 아래에 작게 적을 글(들지 않으면 적지 않는다 — 아래 글에 모두 있다) */
-export function sheetSvg({ pieces, cuts, scrap }: NestSheet, length: number, width: number, rest: readonly { x: number; y: number; length: number; width: number; text: string }[] = [], bold: { d: string; per: number } | null = null, tag: (p: NestSheet['pieces'][number]) => string = () => ''): string {
+export function sheetSvg({ pieces, cuts, scrap }: NestSheet, length: number, width: number, rest: readonly { x: number; y: number; length: number; width: number; text: string }[] = [], bold: { d: string; per: number } | null = null, tag: (p: NestSheet['pieces'][number]) => string = () => '', noAt: (row: number) => number = (row) => row + 1): string {
   const n = (v: number): string => String(+v.toFixed(2));
   // 폭 300 px쯤으로 보인다: 번호는 11 px쯤, 작은 부품에서는 줄이고 5 px이 안 되면 적지 않는다(아래 글에 모두 있다)
   const most = Math.max(length, width) / 27;
@@ -85,7 +86,7 @@ export function sheetSvg({ pieces, cuts, scrap }: NestSheet, length: number, wid
   for (const p of pieces) {
     const { row, x, y, dx, dy } = p;
     parts.push(`M${n(x)} ${n(width - y - dy)}h${n(dx)}v${n(dy)}h${n(-dx)}z`);
-    const no = String(row + 1);
+    const no = String(noAt(row));
     const size = Math.min(most, 0.8 * dy, (1.4 * dx) / no.length);
     if (size <= 0.45 * most) continue;
     const said = tag(p);
@@ -148,7 +149,7 @@ export function nestCsv(plan: NestPlan, rows: readonly PlateRow[], u: UnitsDispl
     const r = rows[row]!;
     const c = cuts[row];
     if (c && 'why' in c) notes = [...notes, whole];
-    return [no, String(row + 1), text(r.names.map(plain).join(' / ')), String(count), ...at, len(r.size[2]), text(unit), text(r.mats.map(plain).join(' / ')), text(notes.map(uiText).join(' · ')), ...(sized ? [text(`${len(board.length)} × ${len(board.width)}`)] : []), ...(edged ? [text(taped[row]!)] : []), ...(seats ? [unit_ ? String(unit_.no) : '', text(unit_ ? mixText(unit_.name) : '')] : [])];
+    return [no, String(noOf(rows, row)), text(r.names.map(plain).join(' / ')), String(count), ...at, len(r.size[2]), text(unit), text(r.mats.map(plain).join(' / ')), text(notes.map(uiText).join(' · ')), ...(sized ? [text(`${len(board.length)} × ${len(board.width)}`)] : []), ...(edged ? [text(taped[row]!)] : []), ...(seats ? [unit_ ? String(unit_.no) : '', text(unit_ ? mixText(unit_.name) : '')] : [])];
   };
   let no = 0;
   const lines: string[][] = [];
@@ -638,7 +639,7 @@ export class NestView {
         this.host.turned?.();
         count();
       });
-      const row = h('label', { class: 'nest-turn' }, h('span', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed([mix`${k + 1}. ${title(rows[k]!)}`, this.area(rows, k)]))), pick);
+      const row = h('label', { class: 'nest-turn' }, h('span', { 'data-i18n-skip': '' }, ...mixNodes(joinMixed([mix`${noOf(rows, k)}. ${title(rows[k]!)}`, this.area(rows, k)]))), pick);
       el.insertBefore(row, el.querySelector(':scope > .more-btn'));
       return row;
     };
@@ -840,7 +841,7 @@ export class NestView {
       one: (k) => {
         const { row, count, why, board } = plan.left[k]!;
         const [l, w] = room(board);
-        return h('li', {}, ...mixNodes(joinMixed([mix`${row + 1}. ${title(rows[row]!)}`, [`${fmtCount(count)}개`], ...(seats ? [[F(unitNos(seats.left.get(plan.left[k]!)!))]] : []), this.area(rows, row), [WHYS[why]], ...(same ? [] : [[`쓸 자리 ${l} × ${w} ${unit}`]])])));
+        return h('li', {}, ...mixNodes(joinMixed([mix`${noOf(rows, row)}. ${title(rows[row]!)}`, [`${fmtCount(count)}개`], ...(seats ? [[F(unitNos(seats.left.get(plan.left[k]!)!))]] : []), this.area(rows, row), [WHYS[why]], ...(same ? [] : [[`쓸 자리 ${l} × ${w} ${unit}`]])])));
       },
     };
   }
@@ -867,11 +868,11 @@ export class NestView {
       const has = [...counts].sort((a, b) => a[0] - b[0]);
       // 앱 글 조각은 따로 옮겨 끼운다
       const whose = (row: number): Mixed => (seats ? [' (', F(unitNos(sheet.pieces.flatMap((p) => (p.row === row ? [seats.of.get(p) ?? null] : [])))), ')'] : []);
-      const parts = has.map(([row, c]): Mixed => mix`${row + 1}. ${title(rows[row]!)} × ${fmtCount(c)}${whose(row)}`);
+      const parts = has.map(([row, c]): Mixed => mix`${noOf(rows, row)}. ${title(rows[row]!)} × ${fmtCount(c)}${whose(row)}`);
       const rest = offcutsOf(sheet, this.unit).map((b) => ({ ...b, text: `${n(b.length)} × ${n(b.width)}` }));
       const sizes = new Map<string, number>();
       for (const { text } of rest) sizes.set(text, (sizes.get(text) ?? 0) + 1);
-      const over = has.filter(([row]) => g.over.has(row)).map(([row]) => row + 1);
+      const over = has.filter(([row]) => g.over.has(row)).map(([row]) => noOf(rows, row));
       const taped = edges.chosen.size
         ? sheet.pieces.flatMap(({ row, x, y, turned }) => edgesOf(row).map((l): PlateLoop => ({ ...l, segs: l.segs.map((s) => moved(s, g.over.has(row), turned, [rows[row]!.size[0] / per, rows[row]!.size[1] / per], [x / per, y / per])) })))
         : [];
@@ -879,7 +880,7 @@ export class NestView {
         'li',
         {},
         h('h4', { class: 'nest-head', ...skip }, ...mixNodes(joinMixed([[sheet.scrap ? `${k + 1}번 남은 토막` : `${k + 1}번 원판`], this.what(g), ...this.boardOf(plan, sheet.scrap ?? g.board)]))),
-        h('div', { role: 'img', 'aria-label': sheet.scrap ? `${k + 1}번 남은 토막의 배치도` : `${k + 1}번 원판의 배치도`, html: sheetSvg(sheet, length, width, rest, { d: outlinePath(taped), per }, seats ? (p) => unitNo(seats.of.get(p) ?? null) : undefined) }),
+        h('div', { role: 'img', 'aria-label': sheet.scrap ? `${k + 1}번 남은 토막의 배치도` : `${k + 1}번 원판의 배치도`, html: sheetSvg(sheet, length, width, rest, { d: outlinePath(taped), per }, seats ? (p) => unitNo(seats.of.get(p) ?? null) : undefined, (row) => noOf(rows, row)) }),
         h('p', { class: 'hint' }, `부품 ${fmtCount(sheet.pieces.length)}개 · 쓴 넓이 ${fmtNum((100 * sheet.area) / (length * width), 0)} %`),
         h('p', { class: 'nest-parts', ...skip }, ...mixNodes(joinMixed(parts, ', '))),
         rest.length ? h('p', { class: 'nest-rests', ...skip }, ...mixNodes(mix`자르고 남는 토막: ${joinMixed([...sizes].map(([t, c]): Mixed => [c > 1 ? F(mixText([`${t}(${fmtCount(c)}장)`])) : t]), ', ')} ${unit}`)) : null,
@@ -945,7 +946,7 @@ export class NestView {
     const [word, offcut, left] = [uiText('원판 {0}/{1} · 두께 {2}'), uiText('남은 토막 {0}/{1} · 두께 {2}'), uiText('자르고 남는 토막 {0}')] as [string, string, string];
     const mm = (v: number): string => num(v / (unit === 'in' ? 25.4 : 1), unit === 'in' ? 4 : 2, false);
     const thick = (g: NestPlan['groups'][number], b: Pick<NestBoard, 'length' | 'width'>): string => [`${mm(g.thick)} ${unit}`, ...g.mats.map(plain), ...(plan.own || plan.scraps ? [`${mm(b.length)} × ${mm(b.width)} ${unit}`] : [])].join(' · ');
-    const words = { names: rows.map((r, i) => `${mixText(title(r))}${'why' in (edges.cut(i) ?? {}) ? ` · ${uiText('마감 크기')}` : ''}`), sheet: (no: number, g: number, scrap?: NestSheet['scrap']): string => (scrap ? offcut : word).replace('{0}', () => String(no)).replace('{1}', () => String(plan.sheets)).replace('{2}', () => thick(plan.groups[g]!, scrap ?? plan.groups[g]!.board)), rest: (l: number, w: number): string => left.replace('{0}', () => `${mm(l)} × ${mm(w)} ${unit}`), legend: edges.legend(edges.lost), ...(this.seats(plan) ? { owner: (p: NestSheet['pieces'][number]) => unitNo(this.seats(plan)?.of.get(p) ?? null) } : {}) };
+    const words = { nos: rows.map((_, i) => noOf(rows, i)), names: rows.map((r, i) => `${mixText(title(r))}${'why' in (edges.cut(i) ?? {}) ? ` · ${uiText('마감 크기')}` : ''}`), sheet: (no: number, g: number, scrap?: NestSheet['scrap']): string => (scrap ? offcut : word).replace('{0}', () => String(no)).replace('{1}', () => String(plan.sheets)).replace('{2}', () => thick(plan.groups[g]!, scrap ?? plan.groups[g]!.board)), rest: (l: number, w: number): string => left.replace('{0}', () => `${mm(l)} × ${mm(w)} ${unit}`), legend: edges.legend(edges.lost), ...(this.seats(plan) ? { owner: (p: NestSheet['pieces'][number]) => unitNo(this.seats(plan)?.of.get(p) ?? null) } : {}) };
     // 574차: 엣지로 고른 변도 부품과 함께 옮긴다
     const shapes = words.legend.length ? edges.pieces() : this.shapes;
     try {
