@@ -6,6 +6,8 @@
  * - 비스듬한 변과 휜 변은 잘게 나눠 조각마다 두른 네모를 뺀다. 그래서 셈한 네모는 진짜보다 조금 작을 수는 있어도 밖으로 나가지 않는다
  * - 옆면이 비스듬히 잘린 변(연귀 등)은 그 변에서 두께의 1.2배까지 뺀다(비스듬한 옆면으로 보는 가장 먼 거리 — plates.ts SLOPE). 넓은 면이 비스듬히 깎였거나 속이 빈 것은 어디까지인지 모르므로 내지 않는다
  * - 네 변에 닿은 옆면 재질을 함께 준다. 엣지 테이프인지는 파일에 없고 화면에서 고르므로(edgeview.ts) 여기서는 빼지 않는다
+ * - 598차: 각재는 단면이 통째로 성한 가장 긴 데다(barClearOf): 남은 각재를 새 각재의 원재로 쓴다(app/barview.ts). 어느 한 면에 홈이 있어도 그 길이만큼은 쓰지 않는다. 두 끝을 두께 쪽으로 비스듬히 자른 것은 기운 만큼만 빼고,
+ *   길이를 따라 모서리를 깎거나 둥글린 것은 단면이 달라 어디까지인지 모르는 것으로 둔다
  * - 셈의 양: 자리를 나누는 줄(가로와 세로 저마다 LINES개까지)의 곱에 비례한다. 줄이 그보다 많으면 성글게 하고, 걸친 칸은 못 쓰는 칸으로 친다
  */
 import type { PartPrint } from '../app/protocol';
@@ -77,7 +79,13 @@ function voidsOf(p: Plate, mm: number, step: number): Void[] | null {
     const reach = (k: 0 | 1, f: (a: number, b: number) => number): number => flat.reduce((m, q) => f(m, q[k]), flat[0]![k]);
     out.push({ bits: box(reach(0, Math.min), reach(1, Math.min), reach(0, Math.max), reach(1, Math.max)) });
   }
-  if (p.slope) {
+  if (p.slope && p.bar) {
+    if (p.nicked || p.shorn || !p.lean) return null;
+    const [x0, y0, x1, y1] = reachOf(p.rings.filter((r) => r.layer === 'OUTLINE'));
+    const [left, right] = p.lean.map((v) => p.size[2] * Math.tan(Math.abs(v))) as [number, number];
+    if (left) out.push({ bits: box(x0, y0, x0 + left, y1) });
+    if (right) out.push({ bits: box(x1 - right, y0, x1, y1) });
+  } else if (p.slope) {
     // 비스듬한 옆면의 가운데에서 그만큼 안에 있는 변 모두: 어느 변의 것인지는 가려 적혀 있지 않다
     const deep = SLOPE * p.size[2];
     const [x0, y0, x1, y1] = reachOf(p.rings.filter((r) => r.layer === 'OUTLINE'));
@@ -110,8 +118,15 @@ function under(l: readonly number[], v: number): number {
   return a - 1;
 }
 
-/** 고리들이 가리지 않은 가장 넓은 네모(왼쪽 아래와 길이 · 폭). 없으면 null */
-function widest(voids: readonly Void[], [x0, y0, x1, y1]: readonly [number, number, number, number], near: number): [number, number, number, number] | null {
+/** 자리를 줄로 나눈 칸들. shut: 고리들이 가린 칸 */
+interface Cells {
+  xs: number[];
+  ys: number[];
+  nx: number;
+  ny: number;
+  shut: Uint8Array;
+}
+function cellsOf(voids: readonly Void[], [x0, y0, x1, y1]: readonly [number, number, number, number], near: number): Cells {
   const ends = (k: 0 | 1): number[] => voids.flatMap(({ bits }) => bits.flatMap(([a, b]) => [a[k], b[k]]));
   const [xs, ys] = [linesOf(ends(0), x0, x1, near), linesOf(ends(1), y0, y1, near)];
   const [nx, ny] = [xs.length - 1, ys.length - 1];
@@ -145,6 +160,10 @@ function widest(voids: readonly Void[], [x0, y0, x1, y1]: readonly [number, numb
       for (let k = 0; k + 1 < at.length; k += 2) fill(r, at[k] === -Infinity ? 0 : cell(at[k]!), at[k + 1] === Infinity ? nx : cell(at[k + 1]!));
     }
   }
+  return { xs, ys, nx, ny, shut };
+}
+/** 고리들이 가리지 않은 가장 넓은 네모(왼쪽 아래와 길이 · 폭). 없으면 null */
+function widest({ xs, ys, nx, ny, shut }: Cells): [number, number, number, number] | null {
   // 줄마다 위로 이어진 빈 칸의 높이를 막대로 보고 가장 넓은 네모를 찾는다
   const from = new Int32Array(nx).fill(-1);
   let best: [number, number, number, number] | null = null, most = 0;
@@ -166,13 +185,38 @@ function widest(voids: readonly Void[], [x0, y0, x1, y1]: readonly [number, numb
   return best;
 }
 
+/** 598차: 아래에서 위까지 가리지 않은 가장 긴 데(왼쪽 끝과 길이). 없으면 null */
+function longest({ xs, nx, ny, shut }: Cells): [number, number] | null {
+  let [best, from]: [[number, number] | null, number] = [null, -1];
+  for (let c = 0; c <= nx; c++) {
+    let open = c < nx;
+    for (let r = 0; r < ny && open; r++) open = !shut[r * nx + c];
+    if (open && from < 0) from = c;
+    if (open || from < 0) continue;
+    const l = xs[c]! - xs[from]!;
+    if (!best || l > best[1] * (1 + 1e-9)) best = [xs[from]!, l];
+    from = -1;
+  }
+  return best;
+}
+/** 598차: 각재에서 단면이 통째로 성한 가장 긴 데. 판의 것과 같은 꼴이고 폭은 늘 단면의 폭이다. 엣지를 붙이는 것이 아니라 옆면 재질은 적지 않는다 */
+export function barClearOf(p: Plate, mm: number): PartPrint['clear'] {
+  const voids = voidsOf(p, mm, p.size[0] / BITS);
+  if (!voids) return undefined;
+  const box = reachOf(p.rings.filter((r) => r.layer === 'OUTLINE'));
+  const got = longest(cellsOf(voids, box, NEAR / mm));
+  if (!got) return [0, 0, 0, 0, '', '', '', ''];
+  const [from, to] = [Math.ceil((got[0] - box[0]) * mm * 1000 - 1e-3) / 1000 + 0, Math.floor((got[0] + got[1] - box[0]) * mm * 1000 + 1e-3) / 1000];
+  return [from, 0, Number((to - from).toFixed(3)), Math.round(1000 * p.size[1] * mm) / 1000, '', '', '', ''];
+}
+
 /** 판의 성한 네모(mm, DXF의 모양에서 왼쪽 끝과 아래 끝부터)와 네 변에 닿은 옆면 재질. 어디까지 성한지 모르면 undefined, 성한 데가 없으면 폭이 0이다. mat: 재질 번호 → 적을 글 */
 export function clearOf(p: Plate, mm: number, mat: (id: number) => string): PartPrint['clear'] {
   const step = p.size[0] / BITS;
   const voids = voidsOf(p, mm, step);
   if (!voids) return undefined;
   const box = reachOf(p.rings.filter((r) => r.layer === 'OUTLINE'));
-  const got = widest(voids, box, NEAR / mm);
+  const got = widest(cellsOf(voids, box, NEAR / mm));
   if (!got) return [0, 0, 0, 0, '', '', '', ''];
   const [x0, y0, l, w] = got;
   const [x1, y1, near] = [x0 + l, y0 + w, TOUCH / mm];

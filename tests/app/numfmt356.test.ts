@@ -233,7 +233,16 @@ const RAW: Record<string, string> = {
   // 582차: 원재의 길이가 여럿
   "barview.ts list.map((v) => this.len(v)).join('; ')": '수 도우미 — fmtNum을 감싼 살 수 있는 길이들(lens)',
   'barview.ts this.len(x.buy.long)': '수 도우미 — fmtNum을 감싼 사는 길이의 합(sums)',
-  'barview.ts this.len((x.scrap ?? x.long)!)': '수 도우미 — fmtNum을 감싼 토막이나 새 원재의 길이(stockName)',
+  'barview.ts this.len(wholeOf(x, 0))': '수 도우미 — fmtNum을 감싼 토막이나 새 원재, 남은 부품의 길이(stockName)',
+  // 598차 남은 각재에서 쓰는 데와 줄어든 길이, 재료비의 줄에 적는 원재의 길이. 금액은 money.ts가 화면 언어의 꼴로 적고 파일 글처럼 끼운다
+  'barview.ts n(at![0])': '수 도우미 — 받은 n으로 적은 자리(partSaid — 화면은 fmtNum, CSV는 다른 칸과 같은 num)',
+  'barview.ts this.len(a - b)': '수 도우미 — fmtNum을 감싼 줄어든 길이(savedSaid)',
+  'barview.ts this.len(b)': '수 도우미 — fmtNum을 감싼 사는 길이의 합(savedSaid)',
+  'barview.ts this.len(long)': '수 도우미 — fmtNum을 감싼 원재의 길이(usage)',
+  'costview.ts v': '금액 — moneyText(money.ts)로 적은 글(SHARES)',
+  'costview.ts F(this.money(sum.total))': '금액 — moneyText(〃)',
+  "costview.ts moneyText(1n, currency, 'en')": '금액 — 가장 작은 단위 하나(〃)',
+  'costview.ts F(priceText(shop, this.book.currency, this.lang))': '금액 — priceText(〃)',
   'platetext.ts n(corner.r)': '수 도우미 — 받은 n으로 적은 모퉁이의 반지름(slotWide)',
   'platetext.ts boreWide(d, sink, n)': '수 도우미 — 받은 n으로 적은 지름과 접시 자리(barSize)',
   'platetext.ts sinkDeep({ ...w, depth }, n)': '수 도우미 — 받은 n으로 적은 접시 자리의 깊이(barSize)',

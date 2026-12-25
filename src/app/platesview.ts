@@ -18,6 +18,7 @@
  * - 592차: 「가구 나누기」(furnview.ts — 누를 때 받는 조각)는 가구가 여럿인 모형을 가구마다 나눠 보이고 고친다. 치수 도면 · 조립 그림 · 작업 묶음이 이것을 쓰므로 그것들과 함께 받는다
  * - 593차: 고친 가구 번호와 앞, 부품마다의 돌리기, 작업 묶음에 넣을 것을 파일마다 이 브라우저에 기억한다(keep.ts). 이름표와 원판 배치는 부품마다 어느 가구의 것인지 적는다(owners.ts). 둘 다 가구 나누기의 조각을 쓴다
  * - 596차: 「철물 목록」(goodsview.ts — 누를 때 받는 조각)은 판도 각재도 아닌 그룹과 구성 요소를 종류마다, 가구마다 센다
+ * - 598차: 「재료비 셈」(costview.ts — 누를 때 받는 조각)은 원판 배치 · 각재 자르기 · 엣지 · 철물 · 가공이 센 것에 사람이 넣은 값을 곱해 더하고 가구마다 나눈다. 남은 각재도 각재 자르기의 재료로 고른다(barview.ts)
  * - 597차: 철물로 센 것의 조각(경첩의 컵과 팔, 봉 손잡이, 레일)은 처음부터 부품 목록에서 뺀다(aside.ts). 자를 판이 아닌데 번호와 이름표와 배치를 차지했고, 하나로 세는 것은 큰 판이 들지 않은 묶음뿐이다. 무엇을 몇 개 뺐는지 목록의 셈 옆에 적고 되돌린다.
  *   찾은 목록(found)은 그대로 두고 뺀 목록을 모든 묶음에 준다. 고른 것은 이 파일에 기억하므로 기억을 읽은 다음 번호와 함께 정한다(trim → number)
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
@@ -35,6 +36,7 @@ import { type Cut, cutList, spotsOf } from './aside';
 import { asideOf } from './goods';
 import type { Kept, KeptAside } from './keep';
 import type { FurnView, Trimmed } from './furnview';
+import type { CostView } from './costview';
 import type { GoodsView } from './goodsview';
 import type { PackView } from './packview';
 import type { SizeView } from './sizeview';
@@ -300,6 +302,9 @@ export class PlatesView {
   /** 596차: 철물 목록(누를 때 받는다) */
   private goods: GoodsView | null = null;
   private counting = false;
+  /** 598차: 재료비 셈(누를 때 받는다) */
+  private cost: CostView | null = null;
+  private costing = false;
   /** 594차: 묶음들에 준 목록과, 부품 번호를 정하는 중인가 */
   private published: PlateList | null = null;
   private naming = false;
@@ -327,10 +332,13 @@ export class PlatesView {
     }) as PlatesHost & { out(): void; older(v: PlateVersus): Promise<void>; adopt(v: PlateVersus): void; less(): { out: number[]; picks: GoodsPicks } | null };
     const [owners, wait] = [(): FurnView | null => this.furn, (): Promise<unknown> | null => this.soon];
     this.nest = new NestView({ show: () => host.show(), track: (f) => own.track(f), owners, wait: () => (anyKept() && !this.furn?.blank ? this.soon : null), turned: () => void Promise.resolve(this.soon).then(() => this.furn?.remember(() => ({ turns: this.nest.keptTurns() }))) }, d, this.edges, this.recut);
-    this.bars = new BarView(own, d, this.recut);
+    this.bars = new BarView(Object.create(own, { owners: { value: owners } }) as typeof own & { owners: typeof owners }, d, this.recut);
     this.works = new WorksView({ track: (f) => own.track(f), light: (x) => this.goWork(x) }, d, this.edges, this.recut);
     this.joins = new JoinsView(own, d, () => this.edges.chosen, (l) => this.edges.seen(l));
-    this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut, owners, wait, out, () => this.nest.fromOf());
+    this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut, owners, wait, out, () => {
+      const [board, bar] = [this.nest.fromOf(), this.bars.fromOf()];
+      return (row, nth) => board(row, nth) || bar(row, nth);
+    });
     this.draws = new DrawView(d, this.edges, this.recut, out);
     this.versus = new VersusView(own, d, this.edges, this.recut);
   }
@@ -356,6 +364,7 @@ export class PlatesView {
     this.pack?.set(null);
     this.furn?.set(null);
     this.goods?.set(null);
+    this.cost?.set(null);
     this.recut.numbers(null);
     this.soon = null;
     this.published = null;
@@ -479,7 +488,7 @@ export class PlatesView {
     // 번호만 바뀌었으면 앞 판과 견준 것은 그대로다
     if (recut) this.versus.again(list);
     else if (!again) this.versus.set(list);
-    this.bars.set(list);
+    this.bars.set(list, this.prints);
     this.works.set(list);
     this.apart?.set(list);
     if (this.aparting) this.apart?.open();
@@ -489,6 +498,7 @@ export class PlatesView {
     // 센 것은 번호가 바뀌어도 그대로다
     if (again) this.goods?.regroup();
     else this.goods?.set(list, this.file?.goods, recut);
+    this.cost?.set(list);
   }
   /** 594차: 줄마다의 번호를 적는다(null이면 목록의 차례) */
   private number(nos: readonly number[] | null): void {
@@ -545,6 +555,7 @@ export class PlatesView {
     this.pack?.set(null);
     this.furn?.set(null);
     this.goods?.set(null);
+    this.cost?.set(null);
     this.at = -1;
     this.list = this.file = this.found = this.cut = null;
     this.next = undefined;
@@ -761,12 +772,13 @@ export class PlatesView {
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.furn) {
       this.furn = new m.FurnView({
-        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest].forEach((x) => x?.regroup()),
+        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost].forEach((x) => x?.regroup()),
         show: () => host.show(),
         light: (x) => this.goFurn(x),
         apply: (kept, exact) => {
           this.pack?.apply(kept?.pack ?? null);
           this.goods?.apply(kept?.goods ?? null, kept?.aside ?? null);
+          this.cost?.apply(kept?.costs ?? null);
           const lost = this.nest.revive(kept?.turns ?? null, exact);
           if (!kept || kept.pack || kept.turns) host.show();
           return lost;
@@ -831,7 +843,7 @@ export class PlatesView {
     host.loaded('철물 목록');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.goods) {
-      this.goods = new m.GoodsView({ track: (f) => host.track(f), light: (x) => this.goFurn(x, true), picked: () => this.pack?.regroup(), recut: (part) => void this.repick(part) }, d, furn);
+      this.goods = new m.GoodsView({ track: (f) => host.track(f), light: (x) => this.goFurn(x, true), picked: () => [this.pack, this.cost].forEach((x) => x?.regroup()), recut: (part) => void this.repick(part) }, d, furn);
       this.goods.set(this.list, this.file?.goods);
     }
     return this.goods;
@@ -853,6 +865,38 @@ export class PlatesView {
     const at = this.body?.querySelector<HTMLElement>('.plate-goods');
     at?.focus({ preventScroll: true });
     if (this.counting) this.body?.querySelector('.goods')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 598차: 재료비 셈의 조각을 받는다(위와 같다) */
+  private async getCost(again: () => void): Promise<CostView | null> {
+    const { d, host } = this;
+    if (this.cost) return this.cost;
+    const furn = await this.getFurn(again);
+    if (!furn) return null;
+    let m: typeof import('./costview');
+    try {
+      m = await import('./costview');
+    } catch (e) {
+      host.failed('재료비 셈', again, e);
+      return null;
+    }
+    host.loaded('재료비 셈');
+    if (host.doc() !== d || d.plates !== this) return null;
+    if (!this.cost) {
+      this.cost = new m.CostView({ nest: this.nest, bars: this.bars, goods: () => this.getGoods(() => host.show()), track: (f) => host.track(f), changed: () => this.pack?.regroup() }, d, this.edges, this.recut, furn);
+      this.cost.set(this.list);
+    }
+    return this.cost;
+  }
+  /** 재료비 셈을 펴고 접는다 */
+  private async toggleCost(): Promise<void> {
+    if (this.costing) this.costing = false;
+    else {
+      if (!(await this.getCost(() => void this.toggleCost()))) return;
+      this.costing = true;
+    }
+    this.host.show();
+    this.body?.querySelector<HTMLElement>('.plate-cost')?.focus({ preventScroll: true });
+    if (this.costing) this.body?.querySelector('.cost')?.scrollIntoView?.({ block: 'nearest' });
   }
   /** 조립 그림의 조각을 받는다. again: 받지 못했을 때 다시 할 일. 받지 못했거나 그사이 다른 문서를 열었으면 null */
   private async getApart(again: () => void): Promise<ApartView | null> {
@@ -961,7 +1005,7 @@ export class PlatesView {
         if (host.doc() !== d || d.plates !== this) return;
         const { draws, nest, bars, works } = this;
         const again = (): void => this.pack!.start();
-        this.pack ??= new m.PackView({ sizes: () => this.getSizes(again), apart: () => this.getApart(again), goods: () => this.getGoods(again), out: () => this.out(), draws, nest, bars, works }, d, this.edges, this.recut, furn, () => this.goods);
+        this.pack ??= new m.PackView({ sizes: () => this.getSizes(again), apart: () => this.getApart(again), goods: () => this.getGoods(again), cost: () => this.getCost(again), out: () => this.out(), draws, nest, bars, works }, d, this.edges, this.recut, furn, () => this.goods, () => this.cost);
         this.pack.set(this.list);
       }
       this.packing = true;
@@ -1062,6 +1106,8 @@ export class PlatesView {
     furn?.setAttribute('aria-expanded', String(this.furning));
     const goods = list?.rows.length || list?.other.some((x) => x.why !== 'void') ? btn('철물 목록', () => void this.toggleGoods(), 'plate-goods') : null;
     goods?.setAttribute('aria-expanded', String(this.counting));
+    const cost = goods ? btn('재료비 셈', () => void this.toggleCost(), 'plate-cost') : null;
+    cost?.setAttribute('aria-expanded', String(this.costing));
     /** 하는 일이 같은 단추끼리 */
     const acts = (name: string, ...l: (HTMLElement | null)[]): HTMLElement | null => (l.some(Boolean) ? h('div', { class: 'file-acts plate-acts', role: 'group', 'aria-label': name }, h('span', { class: 'plate-acts-name', 'aria-hidden': 'true' }, name), ...l) : null);
     const old = list && btn('앞 판의 부품과 견주기…', () => pickSkp(old!, (file) => void this.versus.start(file, this.picked ? null : this.scope, this.guess)), 'plate-versus');
@@ -1085,7 +1131,7 @@ export class PlatesView {
         ...[...(notice ? [notice.title, notice.text] : []), ...warnings].map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
         acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null),
         acts('인쇄', pack, sizes, apart, draws, tags, furn),
-        acts('셈', sums, goods, nest, cut),
+        acts('셈', sums, goods, nest, cut, cost),
         acts('목록', old, busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'), btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off')),
         h('div', { class: 'plate-said', role: 'status', 'data-i18n-skip': '' }),
       ),
@@ -1134,6 +1180,7 @@ export class PlatesView {
     }
     if (nest && this.nesting) piece((el) => this.nest.render(el));
     if (cut && this.barring) piece((el) => this.bars.render(el));
+    if (cost && this.costing) piece((el) => this.cost!.render(el));
     if (draws && this.drawing) piece((el) => this.draws.render(el));
     if (tags && this.labeling) piece((el) => this.labels.render(el));
     piece((el) => this.versus.render(el, (k) => this.goVersus(k)));

@@ -151,6 +151,9 @@ const FIELD: Record<number, Row> = {
   // 597차: 이름은 감싼 이름표, 어느 줄인지는 aria-describedby
   67: { what: '소품의 조각을 부품 목록에서도 빼는 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const box = h\('input', \{ type: 'checkbox', 'data-k': i, 'data-key': k\.key, 'data-what': 'prop', / },
   68: { what: '철물의 조각을 부품 목록에서 빼는 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const bare = h\('input', \{ type: 'checkbox' \}\);/ },
+  // 598차 재료비 셈: 값의 칸은 모두 한 함수가 만들고, 부르는 쪽이 이름표로 감싼다. 어느 줄인지는 aria-describedby
+  69: { what: '재료비 셈의 통화', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const pick = h\('select', \{ class: 'nest-input', 'data-cost': 'currency' \}/ },
+  70: { what: '재료비 셈의 값과 그 밖의 비용의 이름 · 금액', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름표의 단위(한 장 · 한 개 · 1 m)와, 읽지 못하면 까닭', code: /^\s*const x = h\('input', \{ type: 'text', class: 'nest-input', 'data-cost': id, / },
   44: { what: '가공 도면의 「가공이 있는 부품만」 체크', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const only = h\('input', \{ type: 'checkbox', 'data-draw': 'worked' \}\);$/ },
 };
 
@@ -170,6 +173,7 @@ const FILES: Record<string, number[]> = {
   'app/recut.ts': [39, 64],
   'app/spares.ts': [65],
   'app/goodsview.ts': [66, 67, 68],
+  'app/costview.ts': [69, 70],
   'app/exporter.ts': [6, 7],
   'app/exportmesh.ts': [20, 21, 28, 22],
   'app/i18n.ts': [8, 9, 10],
@@ -184,7 +188,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 68 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 70 }, (_, i) => i + 1);
 /** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
 const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
@@ -237,9 +241,9 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     // 590차: 48(조립 그림의 몇째)·49~52(치수 도면) — 통과·감싼 label 각 +5
     // 589차: 45~47(조립 그림의 번호 보이기 · 떨어뜨리기 막대 · 종이) — 통과·감싼 label 각 +3
     // 588차: 42~44(가공 도면의 부품 번호 · 종이와 재는 기준 · 가공이 있는 부품만) — 통과·감싼 label 각 +3, 받는 꼴 안내 +1
-    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68], [1], [12]]);
-    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 65, 67, 68], [12, 18], [11, 13, 14, 25, 26, 27, 61, 66], [1]]);
-    expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35, 38, 40, 42, 60, 61, 64]);
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 65, 67, 68, 69, 70], [12, 18], [11, 13, 14, 25, 26, 27, 61, 66], [1]]);
+    expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35, 38, 40, 42, 60, 61, 64, 70]);
     // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
     for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);
     expect(SITE.test(`h('label', { class: 'search-label', for: id }, find)`)).toBe(false);

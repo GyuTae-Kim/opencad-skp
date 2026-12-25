@@ -10,12 +10,15 @@
  *   GUID가 이어지는 파일에서 짝을 찾지 못한 것은 지운 것과 새로 놓은 것이다. 둘 이상이 맞거나 이름과 자리가 서로 다른 것을 가리키면 짓지 않는다: 틀린 가구에 되살리는 것이 가장 나쁘다
  * - 596차: 철물 목록에서 빼거나 넣은 종류도 둔다. 정의의 이름과 크기, 재질로 알아보므로 고친 파일에서도 그대로다
  * - 597차: 어느 층에서 셀지 고른 묶음과, 철물의 조각을 부품 목록에 둘지도 둔다. 묶음의 판의 수(Mark.n)는 뺀 철물까지 센 것이다: 빼고 넣는 것으로 묶음을 알아보지 못하게 되지 않는다
+ * - 598차: 재료비 셈에서 이 파일에 넣은 값과, 이 파일에만 드는 비용(배송 · 인건비)도 둔다(costview.ts)
  * - 594차: 뽑은 이름표와 도면의 부품 번호도 둔다(partnos.ts). 앞은 돌리지 않았으면 고친 가구에도 남긴다(stood)
  * - 저장이 막혔거나 지문을 구하지 못하면 이 창에서만 남고, 그렇다고 알린다. 이 앱보다 새 판(v > 1)이 적은 것은 읽지도 쓰지도 않는다. 모르는 칸은 다시 쓸 때 그대로 둔다
  */
 import { safeStorage } from './backdrop';
+import { isCostKey } from './costkey';
 import { digestHex, isGuideKey } from './guidestore';
 import { KEEP_KEY, session } from './keepkey';
+import { isPrice } from './money';
 import { lotMark } from './neststore';
 import { type KeptParts, packParts, readParts } from './partnos';
 import { Grid } from '../grid';
@@ -56,6 +59,8 @@ export interface KeptPack {
   worked?: true;
   finish?: true;
   whole?: true;
+  /** 598차: 재료비를 넣는다. 다른 것과 달리 처음에는 넣지 않는다: 작업장에 주는 종이에 값이 나가면 안 될 수 있다 */
+  cost?: true;
 }
 export interface Kept {
   marks: Mark[];
@@ -73,6 +78,13 @@ export interface Kept {
   goods?: string[];
   /** 597차: 철물 목록에서 고른 층과, 부품 목록에서 뺄지. 빈 것은 처음대로 되돌린 것이다: 적어 두지 않으면 다음에 열 때 앞 판에서 고른 것을 다시 이어받는다 */
   aside?: KeptAside;
+  /** 598차: 재료비 셈에서 이 파일에 넣은 값과, 이 파일에만 드는 비용. 다른 파일에도 쓰는 값은 여기가 아니라 coststore.ts에 있다 */
+  costs?: KeptCosts;
+}
+/** own: 값의 열쇠와 값, more: 사람이 적은 이름과 값(읽지 못한 값은 빈 글) */
+export interface KeptCosts {
+  own: (readonly [key: string, price: string])[];
+  more: (readonly [name: string, price: string])[];
 }
 export type KeptAside = Omit<GoodsPicks, 'goods'>;
 export interface Found {
@@ -131,7 +143,10 @@ function readKept(v: unknown): Kept | null {
   const k = obj(e.k);
   const [props, open_, shut] = [k?.p, k?.o, k?.w].map((x) => list(x).filter(isMark)) as [string[], string[], string[]];
   if (k) out.aside = { ...(props.length ? { props } : {}), ...(open_.length ? { open: open_ } : {}), ...(shut.length ? { shut } : {}), ...(k.b === true ? { bare: true as const } : {}) };
-  if (p) out.pack = { off: list(p.x).filter((x): x is string => typeof x === 'string' && x.length < 40), ...(p.w === true ? { worked: true } : {}), ...(p.f === true ? { finish: true } : {}), ...(p.a === true ? { whole: true } : {}) };
+  const c = obj(e.c);
+  const [own, more] = [list(c?.p).flatMap((x): KeptCosts['own'] => { const [key, price] = list(x); return isCostKey(key) && isPrice(price) ? [[key, price]] : []; }), list(c?.x).flatMap((x): KeptCosts['more'] => { const [name, price] = list(x); return typeof name === 'string' && name.length <= 200 && (price === '' || isPrice(price, true)) ? [[name, price]] : []; })];
+  if (own.length || more.length) out.costs = { own, more };
+  if (p) out.pack = { off: list(p.x).filter((x): x is string => typeof x === 'string' && x.length < 40), ...(p.w === true ? { worked: true } : {}), ...(p.f === true ? { finish: true } : {}), ...(p.a === true ? { whole: true } : {}), ...(p.c === true ? { cost: true } : {}) };
   return out;
 }
 const packKept = (k: Kept): Obj => ({
@@ -140,7 +155,8 @@ const packKept = (k: Kept): Obj => ({
   ...(k.open?.length ? { o: k.open.map(packMark) } : {}),
   ...(k.sides?.length ? { s: k.sides } : {}),
   ...(k.turns?.length ? { r: k.turns } : {}),
-  ...(k.pack ? { p: { x: k.pack.off, ...(k.pack.worked ? { w: true } : {}), ...(k.pack.finish ? { f: true } : {}), ...(k.pack.whole ? { a: true } : {}) } } : {}),
+  ...(k.pack ? { p: { x: k.pack.off, ...(k.pack.worked ? { w: true } : {}), ...(k.pack.finish ? { f: true } : {}), ...(k.pack.whole ? { a: true } : {}), ...(k.pack.cost ? { c: true } : {}) } } : {}),
+  ...(k.costs ? { c: { p: k.costs.own, x: k.costs.more } } : {}),
   ...(k.parts ? { q: packParts(k.parts) } : {}),
   ...(k.goods?.length ? { h: k.goods } : {}),
   ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
@@ -148,7 +164,7 @@ const packKept = (k: Kept): Obj => ({
 /** 적어 둘 것이 있는가 */
 export const some = (k: Kept): boolean => told(k) || !!k.aside;
 /** 처음 값과 다른 것이 있는가 */
-export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length);
+export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs);
 
 const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
 /** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */
@@ -361,8 +377,8 @@ export class Keep {
     if (!rec && !Object.hasOwn(files, key)) return;
     /** 새것부터 */
     const keys = Object.keys(others).filter((k) => isGuideKey(k) && obj(others[k])).sort((a, b) => timeOf(others[b]) - timeOf(others[a]));
-    const { m: _m, g, o, s, r, p, q, h, k: _k, ...rest } = old ?? {};
-    void [_, _m, g, o, s, r, p, q, h, _k];
+    const { m: _m, g, o, s, r, p, q, h, k: _k, c, ...rest } = old ?? {};
+    void [_, _m, g, o, s, r, p, q, h, _k, c];
     /** 594차: 부품 번호가 저장한 글의 대부분이다. 자리가 모자라면 오래된 파일의 부품 번호부터, 그다음 오래된 파일을 버린다: 새 파일이 앞 판의 번호까지 갖고 있다 */
     const light = (k: string): unknown => { const { q: _q, ...x } = obj(others[k])!; void _q; return x; };
     const n = keys.length;

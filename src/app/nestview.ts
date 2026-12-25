@@ -39,7 +39,7 @@ import { loadNest, lotMark, NEST_FIELDS as FIELDS, NEST_FIRST, nestLength, NO_BO
 import type { EdgeView, PlateCut } from './edgeview';
 import { outlinePath } from './labelview';
 import type { KeptTurn } from './keep';
-import { type Owners, seatsOf, type Seats, unitNo, unitNos } from './owners';
+import { type Owners, seatsOf, type Seats, type Unit, unitNo, unitNos } from './owners';
 import { groupSection, hint } from './panel';
 import { noOf } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
@@ -70,6 +70,8 @@ const LEFT = 50;
 const LOTS = 12;
 /** 한 번에 보이는 부품의 돌리기 */
 const TURNS = 30;
+/** 같은 두께로 볼 차이(mm — nest.ts와 같다) */
+const SAME = 0.1001;
 /** 화면에 돌려주기까지 한 번에 셈하는 시간(ms) */
 const SLICE = 12;
 
@@ -80,6 +82,15 @@ const plain = (s: string): string => (isAppName(s) ? uiText(s) : s);
 
 /** 글의 폭(글자 높이의 배) */
 const em = (s: string): number => [...s].reduce((w, c) => w + (c.codePointAt(0)! >= 0x1100 ? 1 : 0.6), 0);
+/** 595차: 남은 부품에서 못 쓰는 자리의 빗금(여러 네모의 길 하나). high: 그림의 높이, most: 빗금 사이의 거리. 598차: 각재의 그림도 쓴다 */
+export function hatched(rects: readonly (readonly [x: number, y: number, w: number, h: number])[], high: number, most: number): string {
+  const n = (v: number): string => String(+v.toFixed(2));
+  return rects.filter(([, , w, h]) => w > 0.01 && h > 0.01).flatMap(([x, y, w, h]) => {
+    const out: string[] = [];
+    for (let c = (Math.floor((x + y) / most) + 1) * most; c < x + y + w + h; c += most) out.push(`M${n(Math.max(x, c - y - h))} ${n(high - Math.min(y + h, c - x))}L${n(Math.min(x + w, c - y))} ${n(high - Math.max(y, c - x - w))}`);
+    return [...out, `M${n(x)} ${n(high - y - h)}h${n(w)}v${n(h)}h${n(-w)}z`];
+  }).join('');
+}
 /** 원판 한 장의 그림: 부품을 감싸는 네모와 번호, 끝까지 자르는 줄. rest(570차): 자르고 남는 토막과 그 크기의 글. bold(575차): 엣지로 고른 변의 길(outlinePath)과 그 단위(mm). tag(593차): 번호 아래에 작게 적을 글(들지 않으면 적지 않는다 — 아래 글에 모두 있다) */
 export function sheetSvg({ pieces, cuts, scrap }: NestSheet, length: number, width: number, rest: readonly { x: number; y: number; length: number; width: number; text: string }[] = [], bold: { d: string; per: number } | null = null, tag: (p: NestSheet['pieces'][number]) => string = () => '', noAt: (row: number) => number = (row) => row + 1): string {
   const n = (v: number): string => String(+v.toFixed(2));
@@ -112,16 +123,11 @@ export function sheetSvg({ pieces, cuts, scrap }: NestSheet, length: number, wid
   }
   // 595차: 남은 부품에서 못 쓰는 자리(성한 네모의 둘레)는 빗금으로
   const [rx, ry, rl, rw] = scrap?.room ? scrap.room : ([0, 0, length, width] as const);
-  const hatch = ([[0, 0, rx, width], [rx + rl, 0, length - rx - rl, width], [rx, 0, rl, ry], [rx, ry + rw, rl, width - ry - rw]] as const).filter(([, , w, h]) => w > 0.01 && h > 0.01);
-  const lines45 = hatch.flatMap(([x, y, w, h]) => {
-    const out: string[] = [];
-    for (let c = (Math.floor((x + y) / most) + 1) * most; c < x + y + w + h; c += most) out.push(`M${n(Math.max(x, c - y - h))} ${n(width - Math.min(y + h, c - x))}L${n(Math.min(x + w, c - y))} ${n(width - Math.max(y, c - x - w))}`);
-    return [...out, `M${n(x)} ${n(width - y - h)}h${n(w)}v${n(h)}h${n(-w)}z`];
-  });
+  const dead = hatched([[0, 0, rx, width], [rx + rl, 0, length - rx - rl, width], [rx, 0, rl, ry], [rx, ry + rw, rl, width - ry - rw]], width, most);
   const free = rest.map((r) => `M${n(r.x)} ${n(width - r.y - r.width)}h${n(r.length)}v${n(r.width)}h${n(-r.length)}z`).join('');
   const taped = bold?.d ? `<path class="nest-edge" transform="translate(0 ${n(width)}) scale(${bold.per})" d="${bold.d}"/>` : '';
   const lines = cuts.map(([x0, y0, x1, y1]) => `M${n(x0)} ${n(width - y0)}L${n(x1)} ${n(width - y1)}`).join('');
-  return `<svg viewBox="0 0 ${n(length)} ${n(width)}" aria-hidden="true"><rect class="nest-board${scrap ? ' nest-scrap' : ''}" width="${n(length)}" height="${n(width)}"/>${lines45.length ? `<path class="nest-dead" d="${lines45.join('')}"/>` : ''}${free && `<path class="nest-rest" d="${free}"/>`}<path class="nest-part" d="${parts.join('')}"/>${taped}${out.join('')}<path class="nest-cut" d="${lines}"/></svg>`;
+  return `<svg viewBox="0 0 ${n(length)} ${n(width)}" aria-hidden="true"><rect class="nest-board${scrap ? ' nest-scrap' : ''}" width="${n(length)}" height="${n(width)}"/>${dead && `<path class="nest-dead" d="${dead}"/>`}${free && `<path class="nest-rest" d="${free}"/>`}<path class="nest-part" d="${parts.join('')}"/>${taped}${out.join('')}<path class="nest-cut" d="${lines}"/></svg>`;
 }
 
 const SIDES = ['length', 'width'] as const;
@@ -353,7 +359,7 @@ export class NestView {
     if (this.used?.rows !== rows || this.used.picks !== picks || (this.used.spares !== spares && (spares.length || this.used.spares.length))) {
       this.used = { rows, picks, spares, now: picks ? rows.map((r, i) => ({ ...r, count: picks.get(i)?.length ?? 0 })) : rows };
       const { now } = this.used;
-      this.spares.set(spares, this.lots, (row) => now[row]!.count, (row) => { const p = this.prints?.rows[row]; return p ? facesOf(p.one) : '?'; }, loadTapes(safeStorage()));
+      this.spares.set(spares, this.lots.map(({ key, rows, thick }) => ({ key, rows, like: ([, , t]) => Math.abs(thick - t!) <= SAME })), (row) => now[row]!.count, (row) => { const p = this.prints?.rows[row]; return p ? facesOf(p.one) : '?'; }, loadTapes(safeStorage()));
       // 595차: 남는 부품이 있으면 고르는 칸을 펴 둔다
       if (this.spares.any) this.scrapsOpen = true;
     }
@@ -998,6 +1004,21 @@ export class NestView {
   /** 작업 묶음이 쓸 배치: 재단 크기나 고른 부품이 그 뒤로 바뀌었으면 null */
   now(): NestPlan | null {
     return this.plan && !this.job && this.rows === this.use() ? this.plan : null;
+  }
+  /** 598차: 재료비 셈(costview.ts)에 쓸 것. 묶음마다 새로 살 원판의 장수, 앉힌 부품을 감싼 네모의 넓이(토막에 앉힌 것까지, 0.01 mm²의 정수)를 가구마다, 자르는 줄의 길이(mm)와, 앉히지 못한 부품의 수. 배치하지 않았으면 null */
+  usage(): { groups: { say: Mixed; mats: readonly string[]; thick: number; board: Pick<NestBoard, 'length' | 'width'>; fresh: number; by: Map<Unit | null, number>; cut: number }[]; left: number } | null {
+    const plan = this.now();
+    if (!plan) return null;
+    const { of } = this.seat(plan);
+    return {
+      groups: plan.groups.map((g) => {
+        const by = new Map<Unit | null, number>();
+        for (const p of g.sheets.flatMap((s) => s.pieces)) by.set(of.get(p) ?? null, (by.get(of.get(p) ?? null) ?? 0) + Math.round(100 * p.dx * p.dy));
+        const { mats, thick, board } = g;
+        return { say: joinMixed([this.what(g), [`${this.len(board.length)} × ${this.len(board.width)} ${plainUnit(this.d.units).name}`]]), mats, thick, board, fresh: freshOf(g.sheets), by, cut: g.sheets.reduce((s, x) => s + x.cuts.reduce((m, [x0, y0, x1, y1]) => m + Math.hypot(x1 - x0, y1 - y0), 0), 0) };
+      }),
+      left: plan.left.reduce((s, x) => s + x.count, 0),
+    };
   }
   /** 작업 묶음에 넣을 쪽: 배치에 쓴 원판과 톱날, 묶음마다의 장수, 앉히지 못한 부품, 원판마다의 그림. 배치하지 않았으면 null */
   *pack(): Generator<void, HTMLElement | null> {

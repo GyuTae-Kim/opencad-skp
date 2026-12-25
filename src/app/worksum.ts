@@ -1,5 +1,5 @@
 /**
- * 586차: 「판 부품」 탭의 「가공 합계」의 셈과 CSV — 부품 목록의 구멍과 홈을 개수까지 곱해 규격마다 더한다(견적을 내거나 날을 챙기는 사람이 먼저 묻는 수). 화면은 worksview.ts다. 시간과 값은 셈하지 않는다(기계마다 다르다).
+ * 586차: 「판 부품」 탭의 「가공 합계」의 셈과 CSV — 부품 목록의 구멍과 홈을 개수까지 곱해 규격마다 더한다(견적을 내거나 날을 챙기는 사람이 먼저 묻는 수). 화면은 worksview.ts다. 시간은 셈하지 않는다(기계마다 다르다). 598차: 여기서 센 것에 사람이 넣은 값을 곱하는 것은 costview.ts다.
  *
  * - 더하는 값은 목록의 줄에 적은 값과 같은 것이다(넓은 면의 곧은 구멍과 홈만 줄에 지름과 폭이 없다 — PlateRow.mills). 테이프의 두께를 넣은 부품은 재단한 판에서의 값으로, 재단 크기를 셈하지 못한 부품은 마감 값으로 더하고 그렇게 했다고 적는다
  * - 같은 규격: 지름 · 폭 · 깊이가 저마다 0.1 mm보다 적게 다른 것(부품을 묶는 규칙과 같다). 가장 많은 값을 적고, 그 값에서 재므로 조금씩 다른 것이 줄줄이 한데 묶이지 않는다
@@ -172,7 +172,12 @@ function barItems(r: PlateRow, row: number, count: number): Item[] {
   });
 }
 
-export function workSums(list: PlateList, edges: Pick<EdgeView, 'cut' | 'cutLoops' | 'chosen'>, picks: Picks | null): WorkSums {
+/** 598차: 규격으로 묶기 전의 것. count와 len은 부품의 개수를 곱한 것이다. 재료비 셈(costview.ts)도 같은 것을 쓴다 */
+export type WorkItem = Pick<Item, 'kind' | 'exact' | 'count' | 'len' | 'row'>;
+export function workItems(list: PlateList, edges: Pick<EdgeView, 'cut' | 'cutLoops' | 'chosen'>, picks: Picks | null): { items: readonly WorkItem[] } {
+  return gather(list, edges, picks);
+}
+function gather(list: PlateList, edges: Pick<EdgeView, 'cut' | 'cutLoops' | 'chosen'>, picks: Picks | null): { items: Item[]; missing: Map<string, WorkSums['missing'][number]>; kinds: number; parts: number } {
   const items: Item[] = [];
   const missing = new Map<string, WorkSums['missing'][number]>();
   const per = list.unit === 'in' ? 25.4 : 1;
@@ -243,6 +248,11 @@ export function workSums(list: PlateList, edges: Pick<EdgeView, 'cut' | 'cutLoop
     if (own.some((x) => x.kind === 'odd')) note('네모나지 않은 자리: 개수만 세고 길이는 더하지 않음');
     for (const x of own) items.push(x);
   });
+  return { items, missing, kinds, parts };
+}
+
+export function workSums(list: PlateList, edges: Pick<EdgeView, 'cut' | 'cutLoops' | 'chosen'>, picks: Picks | null): WorkSums {
+  const { items, missing, kinds, parts } = gather(list, edges, picks);
   const by = new Map<Kind, Map<string, Item[]>>();
   for (const x of items) {
     let kind = by.get(x.kind);

@@ -2948,6 +2948,8 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   body:has(> .print-apart),
   html:has(> body > .print-size),
   body:has(> .print-size),
+  html:has(> body > .print-costs),
+  body:has(> .print-costs),
   html:has(> body > .print-pack),
   body:has(> .print-pack) {
     height: auto;
@@ -3299,6 +3301,28 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .print-table .is-name {
   min-width: 5.5em;
+}
+
+/* 598차 재료비: 갈래마다의 표가 여럿이라 폭을 맞추고, 수와 금액은 오른쪽에 */
+.print-cost table {
+  table-layout: fixed;
+}
+
+.print-cost th:nth-child(n + 2):nth-child(-n + 4) {
+  width: 17%;
+}
+
+.print-cost .cost-shares th:first-child {
+  width: 30%;
+}
+
+.print-cost .cost-shares th:nth-child(3) {
+  width: auto;
+}
+
+.print-cost td:not(.is-name) {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 /* 규격마다의 표가 여럿이라 칸의 폭을 맞춘다 */
@@ -4124,6 +4148,61 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .goods-prop[hidden] {
   display: none;
+}
+
+/* 598차 재료비 셈(costview.ts): 줄마다 이름과 금액, 그 아래에 값의 칸과 어디서 온 값인지 */
+.cost-total {
+  margin: 8px 2px;
+}
+
+.cost-list {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.cost-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: end;
+  padding: 7px 2px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.cost-name {
+  align-self: start;
+  overflow-wrap: anywhere;
+}
+
+.cost-amount {
+  align-self: start;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.cost-line > .nest-field {
+  max-width: 11em;
+}
+
+.cost-line small {
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+/* 가구마다의 줄에는 칸이 없다 */
+.cost-line > small {
+  grid-column: 1 / -1;
+}
+
+.cost-from {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-end;
+  max-width: 13em;
+  text-align: right;
 }
 
 /* 켰다고 기억한 남은 부품과 되돌리기 */

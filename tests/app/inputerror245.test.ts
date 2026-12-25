@@ -93,6 +93,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   // 597차
   42: { what: '소품의 조각을 부품 목록에서도 빼기(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   43: { what: '철물의 조각을 부품 목록에서 빼기(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
+  // 598차
+  44: { what: '재료비 셈의 통화(select)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
+  45: { what: '재료비 셈의 값, 그 밖의 비용의 이름과 금액', handling: '오류 글(값의 칸들 위 role=alert — 읽지 못한 글 · 음수. 그 줄은 「값 없음」으로 두고 더하지 않는다)', verdict: '지킴' },
   30: { what: '가공 도면의 종이·재는 기준(select), 가공이 있는 부품만(체크)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
 };
 /** 파일(src 기준) → 만드는 자리의 원문 차례대로 [칸 꼴(input type·textarea), 표 줄] */
@@ -118,6 +121,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/openurl.ts': [['url', 11]],
   'app/recut.ts': [['checkbox', 27], ['text', 39]],
   'app/spares.ts': [['checkbox', 40]],
+  'app/costview.ts': [['select', 44], ['text', 45]],
   'app/goodsview.ts': [['checkbox', 41], ['checkbox', 42], ['checkbox', 43]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],
   'app/vcb.ts': [['text', 1]],
@@ -228,7 +232,7 @@ describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
     // 유입 ④-1: 「주소로 열기」 창의 파일 주소 칸도 오류 글을 칸에 잇는다
     // 561차: 축척 직접 넣기 칸(까닭 글은 칸 바로 아래 알림 줄)
     // 579차: 각재 자르기의 칸 둘(까닭 글은 칸 묶음 바로 아래)
-    expect(invalidAt).toEqual(['app/barview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/furnview.ts', 'app/labelview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/packview.ts', 'app/printscale.ts', 'app/recut.ts', 'app/vcb.ts']);
+    expect(invalidAt).toEqual(['app/barview.ts', 'app/costview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/furnview.ts', 'app/labelview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/packview.ts', 'app/printscale.ts', 'app/recut.ts', 'app/vcb.ts']);
     // 565차: 재단 배치의 칸 넷(까닭 글은 칸 묶음 바로 아래)
     expect(ROWS[FIELDS['app/nestview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/labelview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);

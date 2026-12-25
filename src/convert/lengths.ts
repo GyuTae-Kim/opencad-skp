@@ -4,6 +4,7 @@
  * - 원재 하나에서 자른 부재들의 길이와 톱날 폭의 합이 원재 길이를 넘지 않는다: 부재마다 톱날이 한 번 지나가고, 마지막 부재 뒤는 남는 것이 톱날 폭보다 짧으면 그만큼만 지나간다
  * - 581차: 비스듬히 자른 끝이 있거나 가진 토막을 적은 묶음은 sawing.ts가 놓는다: 나란한 두 끝은 맞대어 톱질 한 번으로, 토막은 먼저 쓴다. 그 밖의 묶음은 아래의 셈 그대로다
  * - 앞선 배치: 가장 긴 것을 넣은 다음 남은 길이를 가장 많이 채우는 짝을 찾는다(많이 찾아보고 못 찾으면 그때까지 나은 것). 긴 것부터 차례로 넣는 배치와 견줘 적게 드는 쪽을 쓴다
+ * - 598차: 남은 부품도 토막이다(sawing.ts Scrap.part). 저마다 이름표가 다르므로 같은 배치라도 하나씩 따로 낸다
  * - 길이의 합으로 낸 하한과 같으면 더 줄일 수 없는 것이고, 아니면 어림이다(sure)
  * - 원재보다 긴 부재는 따로 돌려준다. 부재나 원재가 많아도 자르지 않는다: 같은 배치는 한 번에 여러 개로 묶는다
  */
@@ -20,6 +21,9 @@ export interface BarStock {
   left: number;
   /** 581차: 가진 토막이면 그 길이 */
   scrap?: number;
+  /** 598차: 그 토막이 남은 부품이면 어느 것인지와, 쓸 수 있는 데의 자리와 부품의 길이. 이때 scrap은 쓸 수 있는 데의 길이이고 order의 자리는 그 왼쪽 끝부터다 */
+  part?: string;
+  at?: Scrap['at'];
   /** 582차: 길이를 여럿 적었거나 단면마다 다르면, 새로 살 원재의 길이 */
   long?: number;
   /** 581차: 비스듬한 끝이 든 원재에서 왼쪽부터 놓는 차례 */
@@ -177,21 +181,25 @@ function sawn(rows: Rows, { size, mats, rows: list }: BarGroup, from: readonly n
   const kinds = kindsOf(rows, list, count, kerf, square);
   const { fills, over, sure, all, order } = plansOf(kinds, from, scraps, () => kindsOf(rows, list, count, kerf, square, true));
   const rest = scraps.map((s) => ({ ...s }));
-  const stocks = fills.map(({ stock: long, scrap, take, times }): BarStock => {
+  const stocks = fills.flatMap(({ stock: long, scrap, take, times }): BarStock[] => {
     const list = take.flatMap((n, i) => Array.from({ length: n }, () => kinds[i]!));
     const { cuts, need, tail } = laid(list, square, order(list));
-    if (scrap) {
-      // 같은 길이를 두 줄에 적었을 수도 있다
-      let n = times;
-      for (const s of rest) if (s.long === long) { const k = Math.min(n, s.n); s.n -= k; n -= k; }
-    }
-    return {
+    const own: Omit<BarStock, 'times'> = {
       cuts: take.flatMap((n, i) => (n ? [{ row: kinds[i]!.row, n }] : [])),
-      times,
       left: Math.max(0, long - need - tail),
       ...(scrap ? { scrap: long } : from.length > 1 ? { long } : {}),
       ...(cuts.some((c) => c.ends.some((e) => e.length)) ? { order: cuts } : {}),
     };
+    if (!scrap) return [{ ...own, times }];
+    // 같은 길이를 두 줄에 적었을 수도 있다
+    let n = times;
+    const parts: BarStock[] = [];
+    for (const s of rest) if (s.long === long) {
+      const k = Math.min(n, s.n);
+      [s.n, n] = [s.n - k, n - k];
+      if (s.part !== undefined) for (let i = 0; i < k; i++) parts.push({ ...own, times: 1, part: s.part, at: s.at });
+    }
+    return [...parts, ...(times > parts.length ? [{ ...own, times: times - parts.length }] : [])];
   });
   // 토막부터, 새 원재는 긴 것부터
   stocks.sort((a, b) => Number(b.scrap !== undefined) - Number(a.scrap !== undefined) || (b.long ?? 0) - (a.long ?? 0));

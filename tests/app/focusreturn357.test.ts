@@ -466,6 +466,11 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
     [/^\s*\(rows\.children\[i\]\?\.querySelector<HTMLElement>\('\.nest-del'\) \?\? plus\)\.focus\(\);$/, '지운 줄의 자리에 온 다음 줄의 지우기로, 없으면 「토막 더하기」로'],
     [/^\s*rows\.lastElementChild!\.querySelector\('input'\)!\.focus\(\);$/, '여는 자리 — 「토막 더하기」로 더한 줄의 첫 칸으로'],
   ],
+  // 598차: 재료비 셈 — 더한 비용의 첫 칸으로, Enter로 다음 값의 칸으로
+  'app/costview.ts': [
+    [/^\s*if \(next\) next\.focus\(\);$/, '다음 칸으로 — 자판의 Enter(칸이 보이게 굴린다)'],
+    [/^\s*this\.body!\.querySelector<HTMLElement>\(`\[data-cost="name-\$\{more\.length - 1\}"\]`\)!\.focus\(\);$/, '여는 자리 — 「비용 더하기」로 더한 줄의 첫 칸으로'],
+  ],
   'app/platesview.ts': [
     [/^\s*this\.body\?\.querySelector<HTMLElement>\('\.nest-input'\)\?\.focus\(\);$/, '여는 자리 — 「원판에 앉히기」를 펴거나 「고른 부품만 원판에 앉히기」(578차)를 누르면 첫 칸으로'],
     [/^\s*this\.body\?\.querySelector<HTMLElement>\('\.label-form \.nest-input'\)\?\.focus\(\);$/, '여는 자리 — 「고른 부품의 이름표만 인쇄」(595차)를 누르면 이름표의 첫 칸으로'],
@@ -535,7 +540,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 595차 고른 부품의 이름표(platesview.ts) +1 — 펴면 첫 칸으로(표), 남은 부품 모두 고르기(nestview.ts) +1 — 다시 그린 그 단추로(preventScroll)
     // 596차 이 배치로 켰습니다와 되돌리기(nestview.ts) +2 — 누른 단추가 없어지므로 그 옆의 단추로(preventScroll), 철물 목록(platesview.ts) +1 — 펴고 접은 그 단추로(preventScroll)
     // 597차 철물 목록(goodsview.ts) +1 — 다시 그린 뒤 고치던 칸으로, 다시 넣기 · 빼기 단추(platesview.ts) +1과 지우기 · 되돌리기(furnview.ts) +2 — 다시 그린 그 단추로(preventScroll)
-    expect(calls).toBe(77);
+    // 598차 재료비 셈(costview.ts) +6 — 다시 그린 뒤 치던 칸, 기억한 값으로 바꾼 칸, 지운 줄의 다음, 가져오기와 되돌리기(preventScroll), 그것을 펴고 접는 단추(platesview.ts) +1, 각재 자르기의 남은 각재(barview.ts) +4 — 모두 고르기 · 되돌리기 · 켰습니다 뒤의 단추로(preventScroll)
+    expect(calls).toBe(88);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });
