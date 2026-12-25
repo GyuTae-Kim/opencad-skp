@@ -7,6 +7,8 @@
  * - 떨어뜨리는 동안: 목록에 없는 것(글 · 치수 · 보조선, 고르지 않은 것)은 보이지 않는다. 모형 전체를 자르는 단면은 화면에 놓인 자리에서 자르고, 그룹 안의 단면은 자르지 않는다. 그림 저장에는 보이는 그대로 담긴다
  * - 재는 동안과 앞 판을 견주는 동안은 제자리에 둔다: 떨어진 거리를 모형의 치수로 읽지 않게. 끝나면 다시 떨어뜨린다
  * - 590차: 같은 부품이 여럿이면 몇째인지까지 붙이게 고를 수 있다(「4-3」 — 이름표의 「4 3/6」과 같은 부품). 길어서 자리를 더 쓰므로 처음에는 끈다
+ * - 592차: 모형에 가구가 여럿이면(furnview.ts) 하나만 골라 볼 수 있다. 그 가구의 사본만 보이고 그 안에서만 떨어뜨린다: 나란히 붙은 장들을 한 가구처럼 떼지 않는다.
+ *   작업 묶음에는 가구마다의 쪽을 차례로 찍어 넣고(packs), 어느 것이 몇 번 가구인지의 그림을 앞에 둔다. 찍는 동안 이 묶음의 칸은 잠근다
  * - 번호를 누르면 목록의 그 줄로 간다. 카메라를 돌리는 동안에는 놓은 번호를 따라 옮기기만 하고, 멈추면 어느 것이 가렸는지 다시 본다
  */
 import type { Box3, CameraState, IndexRange, Viewer3d } from 'opencad-viewer3d';
@@ -14,14 +16,16 @@ import { projectToScreen, type ViewFrame } from 'opencad-viewer3d/camera';
 import type { Pick3d } from 'opencad-viewer3d/types';
 import { part, type Unmade, unmake } from '../convert/unmake';
 import { markSize, type Mark, placeMarks, Room, type Spot, spotsOf, type Want } from './apartmarks';
-import { type Apart, apartsOf, boxOf, type Copy, copiesOf, pace, pieceOf, within } from './apartmesh';
+import { type Apart, boxOf, type Copy, copiesOf, pace, pieceOf, within } from './apartmesh';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { printPages } from './exporter';
 import { fileText as F, mix, type Mixed } from './filetext';
 import { fmtCount, fmtNum } from './format';
+import { type FurnView, type Kind, kindName, type Unit, unitOptions } from './furnview';
 import { mixNodes, uiText } from './i18n';
 import { svgEl, type Overlay } from './overlay';
+import { folder } from './packlay';
 import { groupSection, hint } from './panel';
 import { creases } from './plateglow';
 import { names } from './platetext';
@@ -75,6 +79,11 @@ interface Look {
   spots: V3[];
   want: Want;
 }
+/** 592차: 종이의 쪽 하나에 무엇을. kind: 그 가구만(없으면 모두), all: 부품 번호 대신 가구 번호를 붙이고 가구의 표를 */
+export interface Shot {
+  kind?: Kind;
+  all?: readonly Unit[];
+}
 /** 놓은 번호와 그것이 붙은 점, 거기서 비킨 만큼 */
 interface Shown {
   piece: number;
@@ -105,6 +114,10 @@ export class ApartView {
   private t = 0;
   private numbers = true;
   private each = false;
+  /** 592차: 보는 가구. null이면 모두 함께 */
+  private unit: Unit | null = null;
+  /** 작업 묶음이 쪽을 찍는 동안 */
+  private lent = false;
   private opened = false;
   private paper: string;
   private before: CameraState | null = null;
@@ -126,6 +139,7 @@ export class ApartView {
   constructor(
     private readonly host: ApartHost,
     private readonly d: SkpDoc,
+    private readonly furn: FurnView,
   ) {
     this.paper = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'letterp' : 'a4p';
   }
@@ -140,7 +154,30 @@ export class ApartView {
     this.list = list;
     this.held = [];
     this.plan = null;
+    this.unit = null;
     this.failed = '';
+  }
+  /** 592차: 가구를 나눈 것이 달라졌다. 보던 가구가 없어졌으면 모두 함께로 */
+  regroup(): void {
+    const { unit } = this;
+    const now = unit && (this.furn.units.find((u) => u.no === unit.no) ?? null);
+    // 찍는 중이면 멈추게만 한다. 뒤처리가 다시 부른다(packs)
+    if (this.lent) this.turn++;
+    else if (now !== unit) this.see(now);
+    else this.tell();
+  }
+  /** 다른 가구를 본다: 떼어 놓은 것을 되돌리고 처음부터. 펴 두었으면 그 가구를 화면에 맞춘다(fit) */
+  private see(unit: Unit | null, fit = !!unit): void {
+    this.turn++;
+    this.raising = null;
+    this.lower();
+    this.unit = unit;
+    this.held = [];
+    this.plan = null;
+    if (!this.opened) return;
+    this.erase();
+    const { turn } = this;
+    this.run(this.think().then(() => (turn === this.turn ? this.settle(fit) : undefined)), FAILED);
   }
 
   /** 폈다: 번호를 붙이고 떨어뜨릴 방향을 정하기 시작한다 */
@@ -185,7 +222,8 @@ export class ApartView {
     const { d, mm } = this;
     if (this.held.length) return true;
     const held: Held[] = [];
-    for (const a of apartsOf(d, this.list!)) {
+    const { aparts } = this.furn;
+    for (const a of this.unit ? this.unit.own.map((i) => aparts[i]!) : aparts) {
       const box = boxOf(d, a);
       const base = box.min;
       held.push({ a, box, spots: a.row < 0 ? [] : spotsOf(pieceOf(d, a, base).tris).map((s) => ({ ...s, p: s.p.map((v, c) => v / mm + base[c]!) as V3 })) });
@@ -210,7 +248,8 @@ export class ApartView {
   private async think(): Promise<void> {
     const turn = this.turn;
     this.failed = '';
-    if (!(await pace(this.steps(), () => turn === this.turn))) return;
+    await this.furn.ready();
+    if (turn !== this.turn || !(await pace(this.steps(), () => turn === this.turn))) return;
     this.tell();
     await this.sync();
   }
@@ -226,7 +265,8 @@ export class ApartView {
   }
   /** 막대와 까닭(재는 중 등)에 맞춘다 */
   async sync(): Promise<void> {
-    const on = this.opened && !!this.plan && this.t > 0 && !this.host.why();
+    // 가구 하나를 볼 때는 제자리에서도 그 사본만 둔다(곁의 것을 가린다)
+    const on = this.opened && !!this.plan && (this.t > 0 || !!this.unit) && !this.host.why();
     if (on && !this.raised) return this.raise();
     if (!on && this.raised) this.lower();
     else if (on) this.move();
@@ -313,17 +353,30 @@ export class ApartView {
     for (const x of [...s.meshes, ...s.lines, ...(s.points ?? [])]) v.setItemVisible(x.id, false);
   }
 
-  /** 막대를 놓았다: 0이면 사본을 빼고, 화면 밖으로 나갔으면 다 보이게 맞춘다 */
-  private async settle(): Promise<void> {
-    if (!this.t) {
+  /** 막대를 놓았다: 0이면 사본을 빼고, 화면 밖으로 나갔으면 다 보이게 맞춘다. fit: 나가지 않았어도 */
+  private async settle(fit = false): Promise<void> {
+    if (!this.t && !this.unit) {
       if (this.raised) this.lower();
       return;
     }
     await this.sync();
     const [v, f] = [this.host.viewer(), this.host.overlay()?.frame()];
     if (!v || !f || !this.raised) return;
+    let out = fit;
+    const all = this.around((p) => {
+      const s = projectToScreen(f, p);
+      out ||= !s || s[0] < 0 || s[1] < 0 || s[0] > f.width || s[1] > f.height;
+    });
+    const to = out ? this.host.camera(all) : null;
+    if (!to) return;
+    this.before ??= v.getCamera();
+    this.gone = to;
+    this.host.fly(to);
+  }
+
+  /** 지금 놓인 부품들을 두른 상자. see: 그 모퉁이마다 */
+  private around(see: (p: number[]) => void = () => {}): Box3 {
     const all: Box3 = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
-    let out = false;
     this.held.forEach(({ box }, i) => {
       const o = this.off(i);
       for (let k = 0; k < 8; k++) {
@@ -332,15 +385,10 @@ export class ApartView {
           all.min[c] = Math.min(all.min[c]!, p[c]!);
           all.max[c] = Math.max(all.max[c]!, p[c]!);
         }
-        const s = projectToScreen(f, p);
-        out ||= !s || s[0] < 0 || s[1] < 0 || s[0] > f.width || s[1] > f.height;
+        see(p);
       }
     });
-    const to = out ? this.host.camera(all) : null;
-    if (!to) return;
-    this.before ??= v.getCamera();
-    this.gone = to;
-    this.host.fly(to);
+    return all;
   }
 
   // ───────────────────────── 고르기와 강조 ─────────────────────────
@@ -410,7 +458,7 @@ export class ApartView {
 
   private draw(): void {
     const o = this.host.overlay();
-    if (!o || !this.opened || !this.numbers) return this.erase();
+    if (!o || !this.opened || !this.numbers || this.lent) return this.erase();
     if (!this.g) o.svg.append((this.g = svgEl('g', { class: 'apart-marks' })));
     this.seen = '';
     o.set(KEY, (f) => this.paint(f));
@@ -562,7 +610,11 @@ export class ApartView {
     error.hidden = !this.failed;
     error.textContent = this.failed;
     const range = this.body!.querySelector<HTMLInputElement>('.apart-range');
-    if (range) range.disabled = !!why;
+    if (range) range.disabled = !!why || this.lent;
+    const which = this.body!.querySelector<HTMLSelectElement>('[data-apart="unit"]')!;
+    which.disabled = this.lent;
+    // 찍는 동안에는 보던 가구가 잠깐 바뀐다
+    if (!this.lent) unitOptions(which, this.furn.units, this.unit);
     const stuck = this.plan?.stuck.reduce((n, l) => n + l.length, 0) ?? 0;
     const note = this.body!.querySelector<HTMLElement>('.apart-stuck')!;
     note.hidden = !stuck;
@@ -599,6 +651,8 @@ export class ApartView {
       else this.move();
     });
     range.addEventListener('change', () => this.run(this.settle(), FAILED));
+    const which = h('select', { class: 'nest-input', 'data-apart': 'unit', 'data-i18n-skip': '' });
+    which.addEventListener('change', () => this.see(this.furn.units.find((u) => String(u.no) === which.value) ?? null));
     const paper = h('select', { class: 'nest-input', 'data-apart': 'paper' }, ...Object.entries(PAPERS).map(([value, [, , name]]) => h('option', { value }, name)));
     paper.value = this.paper;
     paper.addEventListener('change', () => (this.paper = paper.value));
@@ -612,6 +666,7 @@ export class ApartView {
       'div',
       { class: 'nest apart' },
       hint('3D 보기의 부품마다 「부품」 목록·DXF·이름표·가공 도면과 같은 번호를 붙입니다. 번호를 누르면 목록의 그 줄로 갑니다.'),
+      h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field unit-field', hidden: true }, h('span', {}, '볼 가구'), which)),
       h('label', { class: 'prow opt' }, num, h('span', { class: 'name' }, '부품 번호 보이기')),
       ...(this.list.rows.some((r) => r.count > 1) ? [h('label', { class: 'prow opt' }, each, h('span', { class: 'name' }, '같은 부품은 몇째인지까지(4-3)')), hint('「4-3」은 이름표에 4 3/6으로 적힌, 4번 부품 여섯 개 가운데 셋째입니다.')] : []),
       h('label', { class: 'apart-row' }, h('span', {}, '떨어뜨리기'), range, out),
@@ -632,15 +687,85 @@ export class ApartView {
   // ───────────────────────── 인쇄 ─────────────────────────
 
   private async print(): Promise<void> {
-    const got = await this.page(this.paper);
-    if (got) printPages(got.sheet, got.sheet.querySelector('img')!, got.drop);
+    const got = await this.page(this.paper, this.unit ? { kind: [this.unit] } : {});
+    if (!got) return;
+    // 592차: 표가 길면 작업 묶음처럼 쪽마다 두 단이 이어지게 스스로 가른다
+    const { sheet } = got;
+    const style = sheet.querySelector('style')!;
+    style.remove();
+    const fold = folder(this.paper);
+    const pages = fold.cut(sheet);
+    fold.drop();
+    const all = pages.length > 1 ? h('div', { class: 'print-pack', 'aria-hidden': 'true', 'data-i18n-skip': '', translate: 'no' }, ...pages.map((x) => h('section', { class: 'pack-page' }, x))) : sheet;
+    all.classList.add('print-sheet');
+    all.prepend(style);
+    printPages(all, all.querySelector('img')!, got.drop);
   }
-  /** 591차: 작업 묶음에 넣을 쪽. 접어 두었으면 제자리의 그림이다. drop: 그림을 다 쓴 뒤 놓는다 */
-  async pack(paper: string, alive: () => boolean): Promise<{ sheet: HTMLElement; drop: () => void } | null> {
-    if (!this.list || !(await pace(this.holding(), alive))) return null;
-    return this.page(paper);
+  /** 592차: 같은 부품의 몇째까지 붙이는 중인가. 그러면 똑같은 가구도 번호가 저마다 달라 한 번만 그릴 수 없다 */
+  get nth(): boolean {
+    return this.each && this.numbers;
   }
-  private async page(paper: string): Promise<{ sheet: HTMLElement; drop: () => void } | null> {
+  /**
+   * 591차: 작업 묶음에 넣을 쪽들. 접어 두었으면 제자리의 그림이다. drop: 그림을 다 쓴 뒤 놓는다. 찍지 못했거나 그사이 다른 것이 끼어들었으면 null
+   * 592차: 가구마다의 쪽은 그 가구의 사본만 두고 지금 보는 방향에서 다 들게 맞춰 찍는다. 끝나면 보던 가구와 카메라로 되돌린다
+   */
+  async packs(paper: string, shots: readonly Shot[], alive: () => boolean): Promise<{ sheet: HTMLElement; drop: () => void }[] | null> {
+    const { list, unit, t, held, plan, before, gone } = this;
+    const v = this.host.viewer();
+    if (!list || !v || this.lent) return null;
+    const camera = v.getCamera();
+    let [turn, put]: [number, CameraState | null] = [this.turn, null];
+    const out: { sheet: HTMLElement; drop: () => void }[] = [];
+    const on = (): boolean => alive() && turn === this.turn;
+    const swap = (to: Unit | null, far: number): void => {
+      turn = ++this.turn;
+      this.raising = null;
+      this.before = this.gone = null;
+      this.lower();
+      // 놓아 둔 번호는 앞의 부품들의 것이다
+      this.erase();
+      [this.unit, this.t] = [to, far];
+      [this.held, this.plan] = to === unit ? [held, plan] : [[], null];
+    };
+    this.lent = true;
+    this.tell();
+    try {
+      for (const shot of shots) {
+        const to = shot.kind?.[0] ?? null;
+        if (to !== this.unit || (shot.all && this.t)) swap(to, shot.all ? 0 : t);
+        if (!(await pace(this.t && !this.plan ? this.steps() : this.holding(), on)) || !on()) break;
+        if (shot.kind) {
+          if (!this.raised) await this.raise();
+          const fit = on() ? this.host.camera(this.around()) : null;
+          if (fit) v.setCamera((put = fit));
+        } else if (put) v.setCamera((put = camera));
+        const got = on() ? await this.page(paper, shot) : null;
+        if (!got) break;
+        out.push(got);
+        if (!on()) break;
+      }
+    } finally {
+      this.lent = false;
+      if (put && near(v.getCamera(), put)) v.setCamera(camera);
+      if (turn !== this.turn) {
+        // 그사이 접었거나 가구를 다시 나눴다
+        const now = unit && (this.furn.units.find((u) => u.no === unit.no) ?? null);
+        if (this.list === list) this.see(now, !!now && now !== unit);
+      } else if (this.unit !== unit || this.t !== t || this.raised) {
+        if (this.unit !== unit || this.t !== t) swap(unit, t);
+        [this.before, this.gone] = [before, gone];
+        if (this.opened) {
+          this.draw();
+          this.run(this.sync(), FAILED);
+        }
+      }
+      this.tell();
+    }
+    if (out.length === shots.length && alive()) return out;
+    out.forEach((x) => x.drop());
+    return null;
+  }
+  private async page(paper: string, { kind, all }: Shot): Promise<{ sheet: HTMLElement; drop: () => void } | null> {
     const { list } = this;
     const [v, o] = [this.host.viewer(), this.host.overlay()];
     if (!v || !o?.frame() || !list) return null;
@@ -669,7 +794,9 @@ export class ApartView {
     }
     const [pw, ph] = PAPERS[paper]!;
     const [wide, tall] = [pw - 2 * MARGIN, ph - 2 * MARGIN];
-    const rows = list.rows.length;
+    if (all) looks = this.byUnit(looks, all);
+    const counts = kind ? this.furn.count(kind[0].own) : null;
+    const rows = all?.length ?? counts?.size ?? list.rows.length;
     const lines = rows > SPLIT ? Math.ceil(rows / 2) : rows;
     const crop = this.crop(f);
     // 표가 한 쪽에 함께 들게 그림의 높이를 정한다(표가 길면 반까지만 줄이고 다음 쪽으로)
@@ -685,17 +812,36 @@ export class ApartView {
     }
     const shot = this.shoot(v, Math.min(4, Math.max(1, 8 * scale)));
     const has = new Set(marks.map((m) => looks[m.of]!.want.text));
-    const missing = [...new Set(this.held.flatMap(({ a }) => (a.row < 0 || has.has(this.text(a)) ? [] : [this.text(a)])))];
+    const missing = [...new Set(all ? all.map((u) => String(u.no)) : this.held.flatMap(({ a }) => (a.row < 0 ? [] : [this.text(a)])))].filter((x) => !has.has(x));
+    const units = all?.map((u) => ({ no: u.no, name: u.name, count: [...this.furn.count(u.own).values()].reduce((m, x) => m + x, 0) }));
+    const rest = this.furn.rest.length;
     back();
-    const url = URL.createObjectURL(await shot);
+    const blob = await shot;
+    // 찍는 동안 다시 찾았거나 닫았다
+    if (this.list !== list) return null;
+    const url = URL.createObjectURL(blob);
     const sheet = apartSheet({
       list, d: this.d, paper, url, svg,
       size: [crop.w * scale, crop.h * scale],
       img: { left: -crop.x / crop.w, top: -crop.y / crop.h, width: f.width / crop.w },
       missing,
-      each: this.each && list.rows.some((r) => r.count > 1),
+      each: !all && this.each && list.rows.some((r) => r.count > 1),
+      ...(kind ? { kind, counts: counts! } : {}),
+      ...(units ? { units, rest } : {}),
     });
     return { sheet, drop: () => URL.revokeObjectURL(url) };
+  }
+  /** 592차: 부품마다 본 것을 가구마다로. 크게 보이는 부품의 점부터 셋 */
+  private byUnit(looks: readonly Look[], units: readonly Unit[]): Look[] {
+    const of = new Map(units.flatMap((u, k) => u.own.map((i) => [i, k] as const)));
+    const out = units.map((u): Look & { want: { at: [number, number][] } } => ({ piece: u.own[0]!, spots: [], want: { text: String(u.no), at: [], size: 0 } }));
+    for (const { piece, spots, want } of [...looks].sort((a, b) => b.want.size - a.want.size)) {
+      const own = out[of.get(piece) ?? -1];
+      if (!own) continue;
+      own.want = { ...own.want, size: own.want.size + want.size, at: [...own.want.at, ...(want.at as [number, number][])].slice(0, 3) };
+      own.spots = [...own.spots, ...spots].slice(0, 3);
+    }
+    return out;
   }
   /** 부품들이 놓인 화면의 자리(둘레를 조금 두고). 너무 작으면 화면의 1/4까지만 */
   private crop(f: ViewFrame): { x: number; y: number; w: number; h: number } {
@@ -763,32 +909,43 @@ function markNodes(text: string, m: Pick<Mark, 'x' | 'y' | 'w' | 'h' | 'lead'>, 
   return out;
 }
 
-/** 인쇄할 쪽: 그림과 번호, 그 아래에 부품의 표 */
-export function apartSheet(o: { list: PlateList; d: Pick<SkpDoc, 'name' | 'units'>; paper: string; url: string; svg: SVGSVGElement; size: [number, number]; img: { left: number; top: number; width: number }; missing: readonly string[]; each?: boolean }): HTMLElement {
+/** 인쇄할 쪽: 그림과 번호, 그 아래에 부품의 표. kind · counts(592차): 그 가구에 든 부품과 가구 하나의 개수만, units: 부품 대신 가구의 표 */
+export function apartSheet(o: {
+  list: PlateList; d: Pick<SkpDoc, 'name' | 'units'>; paper: string; url: string; svg: SVGSVGElement; size: [number, number]; img: { left: number; top: number; width: number }; missing: readonly string[]; each?: boolean;
+  kind?: Kind; counts?: ReadonlyMap<number, number>; units?: readonly { no: number; name: Mixed; count: number }[]; rest?: number;
+}): HTMLElement {
   const [w, tall] = PAPERS[o.paper]!;
   const { per, name: unit } = plainUnit(o.d.units);
+  const { units, kind, counts } = o;
   // 591차: 한 묶음에서 가공 도면 · 부품표와 같은 수가 되게 같은 자리까지
   const n = (mm: number): string => fmtNum(mm / per, 2 + Math.ceil(Math.log10(per)));
-  const { rows } = o.list;
+  const heads = units ? ['번호', '이름', '부품 수'] : ['번호', '이름', '크기', '개수'];
+  const rows: [no: string, name: Mixed, ...more: string[]][] = units
+    ? units.map((u) => [String(u.no), u.name, fmtCount(u.count)])
+    : o.list.rows.flatMap((r, k): (typeof rows)[number][] => { const count = counts ? counts.get(k) : r.count; return count ? [[String(k + 1), names(r), `${r.size.map(n).join(' × ')} ${unit}`, fmtCount(count)]] : []; });
   const cut = rows.length > SPLIT ? Math.ceil(rows.length / 2) : rows.length;
   const table = (from: number, to: number): HTMLElement =>
     h(
       'table',
       {},
-      h('thead', {}, h('tr', {}, ...['번호', '이름', '크기', '개수'].map((x) => h('th', {}, uiText(x))))),
-      h('tbody', {}, ...rows.slice(from, to).map((r, k) => h('tr', {}, h('td', {}, String(from + k + 1)), h('td', {}, ...mixNodes(names(r))), h('td', {}, `${r.size.map(n).join(' × ')} ${unit}`), h('td', {}, fmtCount(r.count))))),
+      h('thead', {}, h('tr', {}, ...heads.map((x) => h('th', {}, uiText(x))))),
+      h('tbody', {}, ...rows.slice(from, to).map(([no, name, ...more]) => h('tr', {}, h('td', {}, no), h('td', {}, ...mixNodes(name)), ...more.map((x) => h('td', {}, x))))),
     );
   const pc = (v: number): string => `${(100 * v).toFixed(3)}%`;
   const date = new Date().toLocaleDateString(document.documentElement.lang || undefined);
+  const none = units ? mix`이 그림에 없는 가구 ${F(o.missing.join(', '))}: 가려졌거나 자리가 없습니다` : mix`이 그림에 없는 번호 ${F(o.missing.join(', '))}: 가려졌거나 자리가 없습니다`;
   return h(
     'div',
     { class: 'print-sheet print-apart', 'aria-hidden': 'true', 'data-i18n-skip': '', translate: 'no' },
     h('style', {}, `@page{size:${w}mm ${tall}mm;margin:${MARGIN}mm}`),
     h('p', { class: 'draw-doc' }, ...mixNodes([F(o.d.name)]), ` · ${date}`),
+    kind || units ? h('p', { class: 'unit-name' }, ...mixNodes(kind ? kindName(kind) : ['가구 배치'])) : null,
     h('div', { class: 'apart-fig', style: `width:${o.size[0].toFixed(2)}mm;height:${o.size[1].toFixed(2)}mm` }, h('img', { src: o.url, alt: '', style: `left:${pc(o.img.left)};top:${pc(o.img.top)};width:${pc(o.img.width)}` }), o.svg),
     h('div', { class: 'apart-tables' }, table(0, cut), cut < rows.length ? table(cut, rows.length) : null),
-    ...(o.missing.length ? [h('p', {}, ...mixNodes(mix`이 그림에 없는 번호 ${F(o.missing.join(', '))}: 가려졌거나 자리가 없습니다`))] : []),
-    h('p', { class: 'draw-how' }, uiText('번호는 부품 목록·DXF·이름표·가공 도면과 같습니다.')),
+    ...(o.missing.length ? [h('p', {}, ...mixNodes(none))] : []),
+    o.rest ? h('p', {}, ...mixNodes([`어느 가구에도 들지 않은 부품 ${fmtCount(o.rest)}개`])) : null,
+    kind && kind.length > 1 ? h('p', {}, uiText('개수는 가구 하나에 드는 것입니다.')) : null,
+    h('p', { class: 'draw-how' }, uiText(units ? '번호는 가구의 번호입니다. 부품의 번호가 아닙니다.' : '번호는 부품 목록·DXF·이름표·가공 도면과 같습니다.')),
     o.each ? h('p', { class: 'draw-how' }, uiText('「4-3」은 이름표에 4 3/6으로 적힌, 4번 부품 여섯 개 가운데 셋째입니다.')) : null,
   );
 }

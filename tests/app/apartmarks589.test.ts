@@ -1,7 +1,8 @@
 /** 589차: 조립 그림의 번호 놓기(src/app/apartmarks.ts) — 번호와 지시선이 서로 겹치지 않고, 면 위의 점을 고른다 */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { pace } from '../../src/app/apartmesh';
 import { markSize, placeMarks, spotsOf, type Want } from '../../src/app/apartmarks';
 
 type P2 = [number, number];
@@ -49,5 +50,27 @@ describe('589차 번호 놓기', () => {
     expect(up.length).toBeGreaterThan(1);
     expect(up.filter(({ p: [x, y, z] }) => z !== 10 || (x > 20 && x < 80 && y > 20 && y < 80))).toEqual([]);
     expect([up[0]!.area, side[0]!.p, side[0]!.area]).toEqual([6400, [50, 0, 5], 1000]);
+  });
+});
+
+describe('592차 나눠 돌기', () => {
+  it('보이는 탭에서는 10 ms마다 쉬고, 숨은 탭에서는 덜 쉰다(브라우저가 숨은 탭의 기다림을 1초에 한 번으로 줄인다). 그만두라면 어느 쪽에서도 멈춘다', async () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const wait = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((f: () => void) => (f(), 0)) as never);
+    /** 한 걸음에 5 ms씩, 모두 1초 */
+    const work = function* (): Generator<void, string> { for (let k = 0; k < 200; k++) { now += 5; yield; } return '다 함'; };
+    const waits = async (hidden: boolean, alive = (): boolean => true): Promise<unknown[]> => {
+      vi.stubGlobal('document', { hidden });
+      wait.mockClear();
+      return [await pace(work(), alive), wait.mock.calls.length];
+    };
+    try {
+      expect([await waits(false), await waits(true), await waits(true, () => false)]).toEqual([['다 함', 100], ['다 함', 4], [undefined, 1]]);
+    } finally {
+      vi.unstubAllGlobals();
+      clock.mockRestore();
+      wait.mockRestore();
+    }
   });
 });

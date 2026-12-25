@@ -50,10 +50,14 @@ describe('591차: 쪽 나누기', () => {
     expect(pages.map(lines)).toEqual([['앞', '머리', '줄0', '줄1', '줄2', '줄3'], ['머리', '줄4', '줄5', '줄6', '줄7', '줄8'], ['제목', '뒤']]);
     expect([pages.every((x) => x.className === 'x'), pages.map((x) => measure(x).bottom <= 60)]).toEqual([true, [true, true, true]]);
   });
-  it('나란한 두 표는 저마다 이어지고, 표보다 앞에 둔 글과의 차례가 그대로다', () => {
-    const doc = h('div', {}, h('p', { 'data-h': 10 }, '앞'), h('div', { 'data-side': '' }, table(0, 6), table(6, 11)), h('p', { 'data-h': 10 }, '뒤'));
-    const pages = pagesOf(doc, 50, measure);
-    expect(pages.map(lines)).toEqual([['앞', '머리', '줄0', '줄1', '줄2', '머리', '줄6', '줄7', '줄8'], ['머리', '줄3', '줄4', '줄5', '머리', '줄9', '줄10', '뒤']]);
+  it('592차: 두 단의 표는 쪽마다 왼쪽 단을 채우고 오른쪽 단으로 이어지고, 마지막 쪽은 두 단을 맞춘다. 앞뒤의 글도 그대로다', () => {
+    const two = (...l: HTMLElement[]): HTMLElement => h('div', { 'data-side': '', class: 'apart-tables' }, ...l);
+    const doc = h('div', {}, h('p', { 'data-h': 10 }, '앞'), two(table(0, 6), table(6, 11)), h('p', { 'data-h': 10 }, '뒤'));
+    expect(pagesOf(doc, 50, measure).map(lines)).toEqual([['앞', '머리', '줄0', '줄1', '줄2', '머리', '줄3', '줄4', '줄5'], ['머리', '줄6', '줄7', '줄8', '머리', '줄9', '줄10', '뒤']]);
+    // 그림 아래에 몇 줄도 들지 않으면 표는 다음 쪽에서. 한 줄만 남은 쪽도 빈 단의 자리를 둔다
+    const low = h('div', {}, h('p', { 'data-h': 30 }, '그림'), two(table(0, 5), table(5, 9)));
+    const pages = pagesOf(low, 50, measure);
+    expect([pages.map(lines), pages.at(-1)!.querySelectorAll('.apart-tables > .apart-void').length]).toEqual([[['그림'], ['머리', '줄0', '줄1', '줄2', '줄3', '머리', '줄4', '줄5', '줄6', '줄7'], ['머리', '줄8']], 1]);
   });
   it('한 쪽보다 높은 줄은 그 안의 것으로, 글뿐이면 낱말로 갈라 버리는 글이 없다', () => {
     const list = h('ul', {}, ...Array.from({ length: 7 }, (_, k) => h('li', { 'data-h': 10 }, `자리${k}`)));

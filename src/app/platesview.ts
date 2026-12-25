@@ -15,6 +15,7 @@
  * - 589차: 「조립 그림」(apartview.ts — 누를 때 받는 조각)은 3D 보기의 부품마다 번호를 붙이고 조립한 방향으로 떨어뜨려 보이고 인쇄한다
  * - 590차: 「치수 도면」(sizeview.ts — 누를 때 받는 조각)은 가구 전체를 앞 · 위 · 오른쪽에서 본 그림에 전체 크기와 칸의 안쪽 치수를 넣어 인쇄하고 DXF로 저장한다
  * - 591차: 「작업 묶음 인쇄」(packview.ts — 누를 때 받는 조각)는 위의 도면과 표 가운데 고른 것을 한 번에 인쇄한다. 단추는 저장 · 인쇄 · 셈 · 목록으로 묶어 놓는다
+ * - 592차: 「가구 나누기」(furnview.ts — 누를 때 받는 조각)는 가구가 여럿인 모형을 가구마다 나눠 보이고 고친다. 치수 도면 · 조립 그림 · 작업 묶음이 이것을 쓰므로 그것들과 함께 받는다
  * - 574차: 옆면에 칠한 재질은 어느 변에 얼마나 있는지 적고, 그 가운데 엣지 테이프로 셀 것은 사람이 고른다(edgeview.ts). 옆면에 재질이 없거나 넓은 면과 같으면 전과 같다
  * - 575차: 고른 재질에 테이프의 두께를 넣으면 마감 크기와 재단 크기를 나란히 적고, DXF의 자르는 윤곽과 재단 배치·이름표도 그 재단 크기를 쓴다. 넣지 않으면 전과 같다
  * - 577차: 그때 옆면 구멍과 홈은 재단한 판의 끝에서 잰 자리와 깊이도 적는다(목록은 괄호 안에, CSV는 마감과 재단의 두 칸 — convert/sidecuts.ts)
@@ -26,6 +27,7 @@ import type { Pick3d } from 'opencad-viewer3d/types';
 import { MeshMaker } from '../convert/make';
 import { MESH_MIME, MeshRefused, type MeshFile } from '../convert/rules';
 import type { ApartView } from './apartview';
+import type { FurnView } from './furnview';
 import type { PackView } from './packview';
 import type { SizeView } from './sizeview';
 import { litIds, litRanges, nodeSelection, selectedNode, selectionIds, selectionRanges, type Selection, type SkpDoc } from './doc';
@@ -271,6 +273,9 @@ export class PlatesView {
   /** 591차: 작업 묶음(누를 때 받는다) */
   private pack: PackView | null = null;
   private packing = false;
+  /** 592차: 가구 나누기(위의 셋과 함께 받는다) */
+  private furn: FurnView | null = null;
+  private furning = false;
 
   constructor(
     private readonly host: PlatesHost,
@@ -305,6 +310,7 @@ export class PlatesView {
     this.apart?.set(null);
     this.sizes?.set(null);
     this.pack?.set(null);
+    this.furn?.set(null);
     this.said = [];
     this.shown = ROWS;
     this.rowOf.clear();
@@ -347,6 +353,7 @@ export class PlatesView {
         this.versus.set(this.list);
         this.bars.set(this.list);
         this.works.set(this.list);
+        this.furn?.set(this.list);
         this.apart?.set(this.list);
         if (this.aparting) this.apart?.open();
         this.sizes?.set(this.list);
@@ -388,13 +395,14 @@ export class PlatesView {
     this.sizes?.close();
     this.sizes?.set(null);
     this.pack?.set(null);
+    this.furn?.set(null);
     this.at = -1;
     this.list = this.file = null;
   }
 
   /** 이 탭의 줄을 눌러 강조하는 중인가 */
   private lit(): boolean {
-    return this.at >= 0 || this.joins.at >= 0 || this.versus.at >= 0 || !!this.works.now();
+    return this.at >= 0 || this.joins.at >= 0 || this.versus.at >= 0 || !!this.works.now() || !!this.furn?.now();
   }
 
   stop(): void {
@@ -432,6 +440,7 @@ export class PlatesView {
       this.joins.clear();
       this.versus.clear();
       this.works.clear();
+      this.furn?.clear();
       this.at = this.find(sel);
       this.bars.mark(this.at);
       this.sel = sel;
@@ -440,7 +449,7 @@ export class PlatesView {
       return;
     }
     const v = this.host.viewer();
-    const { nodes = [], bits } = this.works.now() ?? (this.versus.at >= 0 ? this.versus.parts(this.versus.at) : this.joins.at < 0 ? (this.lines()[this.at] ?? {}) : this.joins.parts(this.joins.at));
+    const { nodes = [], bits } = this.works.now() ?? this.furn?.now() ?? (this.versus.at >= 0 ? this.versus.parts(this.versus.at) : this.joins.at < 0 ? (this.lines()[this.at] ?? {}) : this.joins.parts(this.joins.at));
     if (!v) return;
     const ids = litIds(d, nodes);
     const lit = litRanges(d, nodes) ?? new Map<string, IndexRange[]>();
@@ -477,6 +486,7 @@ export class PlatesView {
     this.joins.clear();
     this.versus.clear();
     this.works.clear();
+    this.furn?.clear();
     this.at = k;
     this.bars.mark(k);
     this.light(this.lines()[k]!);
@@ -487,6 +497,7 @@ export class PlatesView {
     this.bars.clear();
     this.versus.clear();
     this.works.clear();
+    this.furn?.clear();
     this.joins.show(k);
     this.light(this.joins.parts(k));
   }
@@ -496,6 +507,7 @@ export class PlatesView {
     this.bars.clear();
     this.joins.clear();
     this.works.clear();
+    this.furn?.clear();
     this.versus.show(k);
     this.light(this.versus.parts(k));
   }
@@ -505,6 +517,17 @@ export class PlatesView {
     this.bars.clear();
     this.joins.clear();
     this.versus.clear();
+    this.furn?.clear();
+    if (x) this.light(x);
+    else this.host.select(null);
+  }
+  /** 592차: 가구 나누기의 줄. 다시 눌렀으면 null */
+  private goFurn(x: Pick<PlateRow, 'nodes' | 'bits'> | null): void {
+    this.at = -1;
+    this.bars.clear();
+    this.joins.clear();
+    this.versus.clear();
+    this.works.clear();
     if (x) this.light(x);
     else this.host.select(null);
   }
@@ -567,10 +590,57 @@ export class PlatesView {
     this.body?.querySelector(`.plate-row[data-row="${k}"]`)?.scrollIntoView?.({ block: 'center' });
     return true;
   }
+  /** 592차: 가구 나누기의 조각을 받는다. again: 받지 못했을 때 다시 할 일. 받지 못했거나 그사이 다른 문서를 열었으면 null */
+  private async getFurn(again: () => void): Promise<FurnView | null> {
+    const { d, host } = this;
+    if (this.furn) return this.furn;
+    let m: typeof import('./furnview');
+    try {
+      m = await import('./furnview');
+    } catch (e) {
+      host.failed('가구 나누기', again, e);
+      return null;
+    }
+    host.loaded('가구 나누기');
+    if (host.doc() !== d || d.plates !== this) return null;
+    if (!this.furn) {
+      this.furn = new m.FurnView({
+        changed: () => [this.sizes, this.apart, this.pack].forEach((x) => x?.regroup()),
+        show: () => host.show(),
+        light: (x) => this.goFurn(x),
+      }, d);
+      this.furn.set(this.list);
+    }
+    return this.furn;
+  }
+  /** 가구 나누기를 펴고 접는다 */
+  private async toggleFurn(): Promise<void> {
+    const { host } = this;
+    if (this.furning) {
+      this.furning = false;
+      // 접으면 다시 눌러 풀 줄이 없어진다
+      if (this.furn!.now()) {
+        this.furn!.clear();
+        this.goFurn(null);
+      }
+    } else {
+      const furn = await this.getFurn(() => void this.toggleFurn());
+      if (!furn) return;
+      await furn.ready();
+      if (host.doc() !== this.d || this.d.plates !== this) return;
+      this.furning = true;
+    }
+    host.show();
+    const at = this.body?.querySelector<HTMLElement>(this.furning ? '.furn-no' : '.plate-furn') ?? this.body?.querySelector<HTMLElement>('.plate-furn');
+    at?.focus({ preventScroll: true });
+    if (this.furning) this.body?.querySelector('.furn')?.scrollIntoView?.({ block: 'nearest' });
+  }
   /** 조립 그림의 조각을 받는다. again: 받지 못했을 때 다시 할 일. 받지 못했거나 그사이 다른 문서를 열었으면 null */
   private async getApart(again: () => void): Promise<ApartView | null> {
     const { d, host } = this;
     if (this.apart) return this.apart;
+    const furn = await this.getFurn(again);
+    if (!furn) return null;
     let m: typeof import('./apartview');
     try {
       m = await import('./apartview');
@@ -590,7 +660,7 @@ export class PlatesView {
         camera: (box) => host.camera(box),
         theme: () => host.theme(),
         why: () => (host.measuring() ? '재는 동안에는 제자리에 둡니다. 재기를 끄면 다시 떨어뜨립니다.' : d.compare ? '앞 판과 견주는 동안에는 제자리에 둡니다. 견주기를 끄면 다시 떨어뜨립니다.' : null),
-      }, d);
+      }, d, furn);
       this.apart.set(this.list);
     }
     return this.apart;
@@ -617,6 +687,8 @@ export class PlatesView {
   private async getSizes(again: () => void): Promise<SizeView | null> {
     const { d, host } = this;
     if (this.sizes) return this.sizes;
+    const furn = await this.getFurn(again);
+    if (!furn) return null;
     let m: typeof import('./sizeview');
     try {
       m = await import('./sizeview');
@@ -627,7 +699,7 @@ export class PlatesView {
     host.loaded('치수 도면');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.sizes) {
-      this.sizes = new m.SizeView(d, () => host.track('dxf'));
+      this.sizes = new m.SizeView(d, () => host.track('dxf'), furn);
       this.sizes.set(this.list);
     }
     return this.sizes;
@@ -657,6 +729,8 @@ export class PlatesView {
       this.pack!.stop();
     } else {
       if (!this.pack) {
+        const furn = await this.getFurn(() => void this.togglePack());
+        if (!furn) return;
         let m: typeof import('./packview');
         try {
           m = await import('./packview');
@@ -667,7 +741,7 @@ export class PlatesView {
         if (host.doc() !== d || d.plates !== this) return;
         const { draws, nest, bars, works } = this;
         const again = (): void => this.pack!.start();
-        this.pack ??= new m.PackView({ sizes: () => this.getSizes(again), apart: () => this.getApart(again), draws, nest, bars, works }, d, this.edges, this.recut);
+        this.pack ??= new m.PackView({ sizes: () => this.getSizes(again), apart: () => this.getApart(again), draws, nest, bars, works }, d, this.edges, this.recut, furn);
         this.pack.set(this.list);
       }
       this.packing = true;
@@ -742,6 +816,8 @@ export class PlatesView {
     draws?.setAttribute('aria-expanded', String(this.drawing));
     const pack = list?.rows.length ? btn('작업 묶음 인쇄', () => void this.togglePack(), 'plate-pack') : null;
     pack?.setAttribute('aria-expanded', String(this.packing));
+    const furn = list?.rows.length ? btn('가구 나누기', () => void this.toggleFurn(), 'plate-furn') : null;
+    furn?.setAttribute('aria-expanded', String(this.furning));
     /** 하는 일이 같은 단추끼리 */
     const acts = (name: string, ...l: (HTMLElement | null)[]): HTMLElement | null => (l.some(Boolean) ? h('div', { class: 'file-acts plate-acts', role: 'group', 'aria-label': name }, h('span', { class: 'plate-acts-name', 'aria-hidden': 'true' }, name), ...l) : null);
     const old = list && btn('앞 판의 부품과 견주기…', () => pickSkp(old!, (file) => void this.versus.start(file, this.picked ? null : this.scope, this.guess)), 'plate-versus');
@@ -763,7 +839,7 @@ export class PlatesView {
         ...notes.map((x) => hint(x)),
         ...[...(notice ? [notice.title, notice.text] : []), ...warnings].map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
         acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null),
-        acts('인쇄', pack, sizes, apart, draws, tags),
+        acts('인쇄', pack, sizes, apart, draws, tags, furn),
         acts('셈', sums, nest, cut),
         acts('목록', old, busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'), btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off')),
         h('div', { class: 'plate-said', role: 'status', 'data-i18n-skip': '' }),
@@ -781,6 +857,11 @@ export class PlatesView {
         draw(el);
       });
     };
+    if (furn && this.furning) {
+      const el = h('div', { class: 'plate-piece' });
+      body.append(el);
+      this.furn!.render(el);
+    }
     if (pack && this.packing) piece((el) => this.pack!.render(el));
     if (apart && this.aparting) {
       const el = h('div', { class: 'plate-piece' });

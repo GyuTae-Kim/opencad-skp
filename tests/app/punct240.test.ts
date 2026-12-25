@@ -340,10 +340,12 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 589차: 조립 그림의 인쇄 — 크기(수), 문서 이름과 날짜, 그림에 없는 번호(틀 열쇠)
   'app/apartview.ts': [
-    ["h('td', {}, `${r.size.map(n).join(' × ')} ${unit}`)", 'num'],
+    ["names(r), `${r.size.map(n).join(' × ')} ${unit}`, fmtCount(count)]", 'num'],
     ['...mixNodes([F(o.d.name)]), ` · ${date}`', 'same'],
-    ['mix`이 그림에 없는 번호 ${F(', 'dict'],
+    ['const none = units ? mix`이 그림에 없는 가구 ${F(', 'dict'],
   ],
+  // 592차: 가구를 부르는 글(「가구 2, 4 · 옷장 × 2」) — 번호는 틀 열쇠에, 이름과 곱은 파일 글과 수
+  'app/furnview.ts': [['export const kindName = (k: Kind): Mixed =>', 'dict']],
   // 590차: 치수 도면 — 두께마다의 부품 번호(틀 열쇠 둘), 문서 이름과 날짜
   'app/sizeview.ts': [
     ['mix`판 두께: ${F([...thick]', 'dict'],
@@ -543,11 +545,12 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 578차 네모나지 않은 장부의 반지름·좁아진 끝·겹친 모퉁이: 사전 +7
     // 580차 크기가 바뀐 부품의 구멍·홈과 살필 부품의 수: 사전 +11
     // 584차 주먹장 혀의 크기와 여유: 사전 +2
+    // 592차 가구를 부르는 글: 사전 +1
     // 591차 작업 묶음과 적지 못한 치수의 자리: 사전 +3 · 같음 +1 · 수 +1 · 파일 글 +1
     // 590차 치수 도면: 사전 +1 · 같음 +1
     // 589차 조립 그림의 인쇄: 사전 +1 · 같음 +1 · 수 +1
     // 588차 부품의 줄의 넓은 면 가공과 가공 도면: 사전 +8 · 같음 +2 · 수 +5 · 파일 글 +2
-    expect(counts).toEqual({ dict: 221, same: 39, num: 37, file: 35, code: 22 });
+    expect(counts).toEqual({ dict: 222, same: 39, num: 37, file: 35, code: 22 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

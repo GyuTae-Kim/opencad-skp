@@ -101,6 +101,7 @@
   "tests/app/fontsize298.test.ts": 712,
   "tests/app/forcedcolors274.test.ts": 15,
   "tests/app/format.test.ts": 41,
+  "tests/app/furniture592.test.ts": 650,
   "tests/app/fuzzbytes386.test.ts": 97,
   "tests/app/fuzzstream387.test.ts": 176,
   "tests/app/fuzztexture388.test.ts": 299,

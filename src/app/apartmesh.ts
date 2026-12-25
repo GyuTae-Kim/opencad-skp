@@ -207,17 +207,19 @@ export function within(c: Pick<Copy, 'tris'>, ranges: readonly IndexRange[]): In
   });
 }
 
-/** 한 번에 도는 시간(ms). 그 사이마다 화면을 그린다 */
-const SLICE = 10;
+/** 한 번에 도는 시간(ms). 그 사이마다 화면을 그린다. 592차: 숨은 탭은 브라우저가 기다림을 1초에 한 번으로 줄여 1초 걸릴 일이 1분 가까이 걸렸다. 그릴 화면이 없으니 길게 돈다 */
+const SLICE = [10, 250] as const;
+/** 숨은 탭이면 1 */
+const unseen = (): 0 | 1 => (globalThis.document?.hidden ? 1 : 0);
 /** 조금씩 나눠 돈다. 그사이 그만둘 까닭이 생겼으면 undefined */
 export async function pace<T>(steps: Generator<void, T>, alive: () => boolean): Promise<T | undefined> {
-  let end = performance.now() + SLICE;
+  let end = performance.now() + SLICE[unseen()];
   for (;;) {
     const r = steps.next();
     if (r.done) return r.value;
     if (performance.now() < end) continue;
     await new Promise<void>((ok) => setTimeout(ok, 0));
     if (!alive()) return undefined;
-    end = performance.now() + SLICE;
+    end = performance.now() + SLICE[unseen()];
   }
 }
