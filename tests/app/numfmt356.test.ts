@@ -149,6 +149,7 @@ const RAW: Record<string, string> = {
   'checkjob.ts n(x.room)': '수 도우미 — fmtNum을 감싼 원재의 길이(〃)',
   'checkjob.ts area(x.size)': '수 도우미 — fmtNum으로 적은 길이 × 폭(checkAll area)',
   'checkjob.ts area(x.room)': '수 도우미 — fmtNum으로 적은 길이 × 폭(checkAll area)',
+  'checkjob.ts F(String(unit_.no))': '글 — 가구 번호(〃 — 607차 미닫이와 접는 문의 폭과 틈의 줄)',
   'checkview.ts F(String(x.unit.no))': '글 — 가구 번호(다른 자리의 「가구 {0}」과 같은 글이라 자리 나눔을 넣지 않는다)',
   // 603차 조립 설명서
   'stepview.ts name': '글 — 따로 맞춘 묶음의 글자(A · B)',

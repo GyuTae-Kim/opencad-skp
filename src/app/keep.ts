@@ -12,7 +12,7 @@
  * - 597차: 어느 층에서 셀지 고른 묶음과, 철물의 조각을 부품 목록에 둘지도 둔다. 묶음의 판의 수(Mark.n)는 뺀 철물까지 센 것이다: 빼고 넣는 것으로 묶음을 알아보지 못하게 되지 않는다
  * - 598차: 재료비 셈에서 이 파일에 넣은 값과, 이 파일에만 드는 비용(배송 · 인건비)도 둔다(costview.ts)
  * - 603차: 조립 설명서에서 고친 차례도 가구마다 둔다(stepview.ts). 부품은 GUID의 길의 지문으로 알아보고, 그런 것이 없으면 노드의 번호라 그 파일에서만 쓴다
- * - 605차: 만들기 전 점검에서 문마다 고른 경첩의 쪽도 둔다(checkview.ts). 문을 알아보는 것은 조립 차례와 같고, 표시와 함께 다른 기기로 옮긴다
+ * - 605차: 만들기 전 점검에서 문마다 고른 경첩의 쪽(607차: 미는 문과 이어 접는 문도)도 둔다(checkview.ts). 문을 알아보는 것은 조립 차례와 같고, 표시와 함께 다른 기기로 옮긴다
  * - 605차: 견적서에서 이 파일에 적은 것(가구마다 고친 이름과 값, 더한 줄, 받는 사람)과 낸 견적들도 둔다(quotestore.ts). 다른 기기로 옮기는 파일에는 담지 않는다
  * - 601차: 작업장에서 부품마다 한 표시(잘랐음 · 가공함 · 조립함)도 둔다(shopmarks.ts). 다른 기기로 옮기는 파일은 표시와 부품 번호, 가구 번호만 담는다(workFile)
  * - 602차: 자르기 시작한 원판과 원재의 배치도 그 표시와 함께 두고 함께 옮긴다(laid.ts). 저장할 자리가 모자라면 굳지 않은 장부터 버린다
@@ -108,7 +108,7 @@ export interface KeptSteps {
 }
 /** 다른 파일로 이을 때: 그 파일에서의 자리로만 적은 것은 알아볼 수 없다. 고친 적이 있다는 것만 남겨, 쓰지 않았다고 말하게 한다 */
 export const lasting = (l: readonly KeptSteps[] | undefined): KeptSteps[] | undefined => l?.map((x) => (x.ids.some((id) => id.startsWith('@')) ? { no: x.no, ids: ['@-'], tree: [] } : x));
-export const WAY_KEYS = ['left', 'right', 'up', 'down', 'still'] as const;
+export const WAY_KEYS = ['left', 'right', 'up', 'down', 'still', 'slide', 'tie-left', 'tie-right', 'tie-up', 'tie-down'] as const;
 export type KeptWay = readonly [door: string, way: (typeof WAY_KEYS)[number]];
 /** 다른 파일로 이을 때: 이 파일에서의 자리나 몇째로만 적은 문은 그 파일에서 다른 문일 수 있다 */
 export const lastingWays = (l: readonly KeptWay[] | undefined): KeptWay[] | undefined => { const own = l?.filter(([id]) => !/[@~]/.test(id)); return own?.length ? own : undefined; };
@@ -428,6 +428,7 @@ export class Keep {
   private others(files: Obj, marks: (() => readonly Mark[]) | null, has: (own: string) => boolean): (Found & { hits: number })[] {
     const out: (Found & { hits: number })[] = [];
     const apart: (Found & { hits: number })[] = [];
+    const few: (Found & { hits: number })[] = [];
     for (const [key, e] of Object.entries(files)) {
       const rec = isGuideKey(key) && key !== this.key ? this.keptOf(e) : null;
       if (!rec || !some(rec) || !rec.marks.length) continue;
@@ -435,7 +436,10 @@ export class Keep {
       let hits = own.filter(has).length;
       const known = hits > 0 && 2 * hits >= own.length;
       if (!known) {
-        if (obj(e)!.n !== this.file) continue;
+        if (obj(e)!.n !== this.file) {
+          if (hits) few.push({ rec, exact: false, at: timeOf(e), known: true, hits });
+          continue;
+        }
         if (!hits && marks) hits = pairs(rec.marks, marks(), false).filter((j) => j >= 0).length;
         if (!hits && marks) {
           apart.push({ rec, exact: false, at: timeOf(e), known, hits });
@@ -447,6 +451,15 @@ export class Keep {
     // 606차: 지금 파일과 바로 이어지지 않아도 이어지는 판과 이어지면 그 사이의 판이다. 건너뛰면 더 옛날 표시로 돌아간다. 일의 양은 이름이 같은 파일의 수의 제곱과 묶음의 수의 곱이다
     for (let k = 0, left = apart; k < out.length && left.length; k++) {
       const met = left.filter((x) => pairs(x.rec.marks, out[k]!.rec.marks, false).some((j) => j >= 0));
+      left = left.filter((x) => !met.includes(x));
+      for (const x of met) out.push(x);
+    }
+    // 607차: 가구를 여럿 지워 GUID가 절반도 남지 않은 판도, 이어지는 판과 서로 절반 넘게 같고 더 새것이면 그사이의 판이다(다른 이름으로 저장했다가 되돌아온 것). 한쪽만 절반이면 가구 하나를 베껴 넣은 남의 파일일 수 있다
+    const owns = (x: Found): Set<string> => new Set(x.rec.marks.map((m) => m.own).filter(Boolean));
+    for (let k = 0, left = few; k < out.length && left.length; k++) {
+      const near = out[k]!;
+      const own = owns(near);
+      const met = left.filter((x) => { const l = owns(x); return x.at >= near.at && 2 * [...l].filter((g) => own.has(g)).length >= Math.max(l.size, own.size); });
       left = left.filter((x) => !met.includes(x));
       for (const x of met) out.push(x);
     }

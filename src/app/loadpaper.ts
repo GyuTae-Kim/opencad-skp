@@ -2,6 +2,7 @@
  * 606차: 출고 묶음(loadview.ts)의 종이 — 묶음 이름표와 출고 목록. 셈은 loads.ts의 답 그대로다.
  *
  * - 이름표의 용지와 글자를 줄이는 법은 부품 이름표(labelview.ts)의 것이다. 든 것이 많아 글자가 너무 작아지면 개수만 적고 출고 목록을 보게 한다
+ * - 607차: 현장이나 고객의 이름을 이름표마다와 출고 목록의 쪽마다 적는다. 두 현장의 짐을 한 차에 실어도 섞이지 않게
  * - 무게를 모르면 비워 두고 손으로 적을 자리를 남긴다. 출고 목록에는 실은 것과 현장에서 받은 것을 표시하는 칸이 있다
  */
 import { h } from './dom';
@@ -13,6 +14,8 @@ import type { LabelPaper } from './labelstore';
 
 export interface LoadLine {
   no: number;
+  /** 적을 현장(넣지 않았으면 파일 이름) */
+  site: string;
   name: Mixed;
   /** 든 것. few: 이름표의 칸에 다 들지 않을 때 */
   about: Mixed;
@@ -35,28 +38,29 @@ export function loadLabel(x: LoadLine, of: number, w: number, ht: number): HTMLE
   const no = `${fmtCount(x.no)} / ${fmtCount(of)}`;
   const weight = mixText(x.weight);
   const about = mixText(x.about);
-  const small = fitText(about, W, 0.33 * H, 0.11 * H) < TINY;
+  const small = fitText(about, W, 0.3 * H, 0.1 * H) < TINY;
   return h(
     'div',
     { class: 'label load-label', style: `width:${mmText(w)};height:${mmText(ht)}` },
-    box('label-no', 0, 0, 0.5 * W, 0.28, fitText(no, 0.5 * W, 0.28 * H, 0.24 * H, true), h('b', {}, fmtCount(x.no)), ` / ${fmtCount(of)}`),
-    weight ? box('load-kg', 0.52 * W, 0, 0.48 * W, 0.28, fitText(weight, 0.48 * W, 0.28 * H, 0.17 * H, true), weight) : null,
-    text('label-unit', 0.3, 0.2, 0.14, mixText(x.name)),
-    text('label-size', 0.52, 0.13, 0.11, x.size, true),
-    text('label-mats', 0.67, 0.33, 0.11, small ? mixText(x.few) : about),
+    box('label-no', 0, 0, 0.5 * W, 0.24, fitText(no, 0.5 * W, 0.24 * H, 0.22 * H, true), h('b', {}, fmtCount(x.no)), ` / ${fmtCount(of)}`),
+    weight ? box('load-kg', 0.52 * W, 0, 0.48 * W, 0.24, fitText(weight, 0.48 * W, 0.24 * H, 0.16 * H, true), weight) : null,
+    text('load-site', 0.25, 0.15, 0.13, x.site),
+    text('label-unit', 0.41, 0.16, 0.12, mixText(x.name)),
+    text('label-size', 0.58, 0.11, 0.1, x.size, true),
+    text('label-mats', 0.7, 0.3, 0.1, small ? mixText(x.few) : about),
   );
 }
 export const loadLabels = (l: readonly LoadLine[], of: number, p: LabelPaper): HTMLElement => labelPages(l.map((x) => loadLabel(x, of, p.width, p.height)), p);
 
-/** 출고 목록 */
-export function loadPage(o: { title: Mixed; sums: readonly Mixed[]; notes: readonly Mixed[]; lines: readonly LoadLine[] }): HTMLElement {
+/** 출고 목록. title: 현장과, 그것과 다르면 파일 이름 */
+export function loadPage(o: { title: readonly Mixed[]; sums: readonly Mixed[]; notes: readonly Mixed[]; lines: readonly LoadLine[] }): HTMLElement {
   const p = (m: Mixed, cls = ''): HTMLElement => h('p', cls ? { class: cls } : {}, ...mixNodes(m));
   const td = (cls: string, ...kids: (Node | string)[]): HTMLElement => h('td', cls ? { class: cls } : {}, ...kids);
   return h(
     'div',
     { class: 'print-list print-table load-doc', 'data-i18n-skip': '', translate: 'no' },
     h('h1', {}, uiText('출고 목록')),
-    p(o.title),
+    ...o.title.map((m) => p(m)),
     ...o.sums.map((m) => p(m)),
     h(
       'table',

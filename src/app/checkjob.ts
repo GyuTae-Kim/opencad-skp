@@ -4,10 +4,13 @@
  * - 잘못이라고 적지 않는다. 잰 값과, 어떻게 열거나 빼 보았는지를 적는다. 보지 못한 것은 무엇을 왜 보지 못했는지 적는다(seen)
  * - 부품은 이름표의 번호로 부르고, 한 종류가 여럿이면 몇째인지를 붙인다
  * - 똑같은 부품끼리 같은 값이면(똑같은 가구 여섯) 한 줄에 모으고 자리의 수를 적는다
+ * - 607차: 문짝마다 여는 법은 convert/slides.ts가 정한다. 미는 문은 양옆으로 밀고 접는 문은 접어 보아 걸리는 것을 적고, 겹치는 폭 · 드나드는 폭 · 레일과의 틈 · 접었을 때 나오는 깊이는 잰 대로 적는다(fit). 넣은 하한보다 작을 때만 살필 것이다
  * - 철물로 세는 것은 「철물 목록」의 것 그대로다. 파고든 것으로는 세지 않는다(나사는 판에 박혀 있는 것이 맞다)
  */
 import { type Afloat, type Bite, doorsOver, type Fronts, type FrontAsk, frontsOf, type Hinge, type Hit, type Leaf, meetAll, type Motion, motionOf, nearest, type Open, posed, pullOf, roomsOf, type Sight, sightFor, type Snag, snagsOf, type Solid, swingOf, boxOfTris } from '../convert/clash';
+import { hull } from '../convert/glide';
 import type { V3 } from '../convert/remesh';
+import { actsOf, foldedAt, type Folding, foldingOf, foldOf, openingOf, pullBehind, pushedAt, slideBy, stackOf, type Track, trackOf, type Way } from '../convert/slides';
 import { boxOf, pieceOf } from './apartmesh';
 import { type CutName, type Fault, holesOf, oddThick, unmatched } from './checks';
 import type { SkpDoc } from './doc';
@@ -23,7 +26,7 @@ import { turnOf } from './sizelay';
 import { standOf } from './steplay';
 import { mmPerSceneUnit, plainUnit } from './units';
 
-export type Key = 'bite' | 'floor' | 'wall' | 'mate' | 'hinge' | 'swing' | 'pull' | 'sheet' | 'thick' | 'float';
+export type Key = 'bite' | 'floor' | 'wall' | 'mate' | 'hinge' | 'swing' | 'pull' | 'fit' | 'sheet' | 'thick' | 'float';
 /** 보는 차례와 이름 */
 export const CHECKS: Readonly<Record<Key, string>> = {
   bite: '서로 파고든 부품',
@@ -33,6 +36,7 @@ export const CHECKS: Readonly<Record<Key, string>> = {
   hinge: '경첩에 걸리는 부품',
   swing: '문을 열 때 걸리는 것',
   pull: '서랍을 뺄 때 걸리는 것',
+  fit: '미닫이와 접는 문의 폭과 틈',
   sheet: '원판이나 원재에 들지 않는 부품',
   thick: '두께가 흔한 두께와 다른 판',
   float: '떠 있는 부품',
@@ -45,9 +49,12 @@ export interface Values {
   loose: number;
   angle: number;
   sizes: number[];
+  /** 607차: 하한(0이면 재기만 한다): 미닫이가 겹치는 폭, 드나드는 폭, 레일과의 틈 */
+  lap: number;
+  pass: number;
+  play: number;
 }
-/** 문을 어떻게 볼지: 읽은 대로('')이거나 고른 쪽, 열지 않음 */
-export type Way = Hinge | 'still' | '';
+export type { Way };
 
 /** 함께 옮긴 것들과, 셈의 좌표의 점들을 그 자세로 옮기는 법 */
 export interface Moved {
@@ -80,6 +87,8 @@ export interface Door {
   unit: Unit | null;
   name: Mixed;
   leaf: Leaf;
+  /** 607차: 옆이나 위아래의 문짝과 경첩으로 이어져 있다 */
+  tied: boolean;
 }
 
 /** 모형을 셈에 쓸 꼴로 모은 것 */
@@ -133,7 +142,7 @@ export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'apart
     const sight = sightFor(solids, ask, boxes, mains);
     const fronts = yield* frontsOf(sight, ask);
     units.push({ unit, ask, sight, fronts });
-    for (const leaf of fronts.leaves) doors.push({ key: furn.idOf(model.aparts[leaf.own[0]!]![0]!), unit, name: partsName(model, list, furn, leaf.own), leaf });
+    for (const leaf of fronts.leaves) doors.push({ key: furn.idOf(model.aparts[leaf.own[0]!]![0]!), unit, name: partsName(model, list, furn, leaf.own), leaf, tied: fronts.joints.some((j) => j.a === leaf || j.b === leaf) });
   }
   // 605차: 한 그룹 안에 그린 문 둘은 GUID가 같다: 몇째인지를 붙인다
   const twins = new Map<string, Door[]>();
@@ -154,11 +163,17 @@ function partName(list: PlateList, row: number, nth: number): Mixed {
   const no = F(mixText([`${noOf(list.rows, row)}번`]));
   return r.count > 1 ? mix`${no} ${name}${` [${fmtCount(nth + 1)}/${fmtCount(r.count)}]`}` : mix`${no} ${name}`;
 }
+/** 두 문짝이 나란히 마주 보나 */
+const doorsFace = (a: Leaf, b: Leaf, axis: 0 | 2): boolean => Math.min(a.hi[axis], b.hi[axis]) - Math.max(a.lo[axis], b.lo[axis]) > 0.5 * (a.hi[axis] - a.lo[axis]);
 type Box = readonly [lo: V3, hi: V3];
 /** 철물이 판들 밖으로 나갈 수 있는 거리(mm). 더 나가면 벽이나 바닥이다 */
 const BEYOND = 200;
 /** 세운 판으로 볼 높이(mm) */
 const STAND = 200;
+const FOLDS: Readonly<Record<Hinge, string>> = { left: '왼쪽에 단 접는 문', right: '오른쪽에 단 접는 문', up: '위쪽에 단 접는 문', down: '아래쪽에 단 접는 문' };
+const PLAY = ['위쪽 레일과의 틈', '아래쪽 레일과의 틈', '레일과의 앞뒤 틈'] as const;
+/** 폭이 다른 접는 문이 이만큼 덜 접히면 적는다(도). 폭이 1 mm만 달라도 3°쯤은 덜 접힌다 */
+const SHORT = 10;
 const SIDES: Readonly<Record<Hinge, string>> = { left: '왼쪽 경첩으로 여는 문', right: '오른쪽 경첩으로 여는 문', up: '위쪽 경첩으로 여는 문', down: '아래쪽 경첩으로 여는 문' };
 
 /** 셈에 드는 것 */
@@ -243,7 +258,12 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
   look('float', [`부품 ${fmtCount(whole)}개를 봄`], ['문과 서랍, 바닥에 놓인 것은 떠 있는 것으로 보지 않음']);
 
   // ── 문과 서랍, 경첩 ──
-  const count = { doors: 0, guess: 0, still: 0, hung: 0, drawers: 0 };
+  const count = { doors: 0, guess: 0, still: 0, hung: 0, drawers: 0, slid: 0, folds: 0 };
+  const lost: Mixed[] = [];
+  /** 이름과 길이: 「드나드는 폭 562 mm」 */
+  const long = (name: string, mm: number): Mixed => mix`${F(uiText(name))} ${F(`${fine(mm)} ${unit}`)}`;
+  /** 607차: 잰 치수의 글과, 같은 글의 수 */
+  const sized = new Map<string, number>();
   /** 틀의 좌표 → 셈의 좌표 */
   const out = ({ frame: f }: Sight, p: ArrayLike<number>): V3 => [0, 1, 2].map((c) => f[0][c]! * p[0]! + f[1][c]! * p[1]! + f[2][c]! * p[2]!) as V3;
   const back = (sight: Sight, go: (q: Float64Array) => Float64Array) => (t: Float64Array): Float64Array => {
@@ -255,22 +275,26 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     return r;
   };
   const swung = (sight: Sight, leaf: Leaf, m: Motion, deg: number): Moved => ({ own: [...leaf.own, ...leaf.along], go: back(sight, (q) => posed(q, m, deg)) });
-  for (const { ask, sight, fronts } of model.units) {
+  for (const { unit: unit_, ask, sight, fronts } of model.units) {
+    const acts = actsOf(fronts, (x) => ways.get(keys.get(x)!) ?? '');
     /** 문마다 볼 쪽들과, 그쪽으로 열리는 각 */
     const opens = new Map<Leaf, { m: Motion; deg: number }[]>();
-    const away: Leaf[] = [];
-    for (const leaf of fronts.leaves) {
-      const way = ways.get(keys.get(leaf)!) ?? '';
-      if (way === 'still' || (!way && leaf.still)) {
-        count.still++;
-        // 미는 문은 밀어 비킬 수 있다
-        if (leaf.still === 'slide') away.push(leaf);
-        continue;
+    const away: Leaf[] = [...acts.slides.flat(), ...acts.folds.flatMap((x) => x.runs[0]!.leaves)];
+    count.still += acts.still.length;
+    for (const x of acts.still) if (x.lost) lost.push(partsName(model, list, furn, x.leaf.own));
+    const pinch = function* (leaf: Leaf, read: Hinge | null): Generator<void> {
+      const snags: Snag[] = yield* snagsOf(sight, { ...leaf, read }, fronts.drawers, ask.own, values.thin);
+      if (leaf.irons.length || snags.length || leaf.read) count.hung++;
+      for (const { iron, part, over, cup, left } of snags) {
+        if (left !== undefined) add('hinge', [iron], [part], left > 0 ? [`경첩이 문의 앞면까지 ${fine(left)} ${unit} 남김`] : [`경첩이 문의 앞면으로 ${fine(-left)} ${unit} 나옴`], left, { at: null });
+        else if (cup) add('hinge', leaf.own.slice(0, 1), [part], [`문의 컵 자리와 높이가 ${fine(over!)} ${unit} 겹침`], over!, { at: null });
+        else add('hinge', [iron], [part], [`${fine(over!)} ${unit} 겹침`], over!, { at: null });
       }
+      yield;
+    };
+    for (const { leaf, sides, guess } of acts.swings) {
       count.doors++;
-      const guess = !way && !leaf.read;
       if (guess) count.guess++;
-      const sides = way ? [way] : leaf.read ? [leaf.read] : leaf.maybe;
       const l: { m: Motion; deg: number }[] = [];
       for (const side of sides) {
         const m = motionOf(sight, leaf, side);
@@ -281,24 +305,88 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
         add('swing', leaf.own, [hit.to], joinMixed([[SIDES[side]], [`${fmtNum(hit.at, 1)}° 열렸을 때 걸림`], ...(iron ? [['문에 단 것이 걸림']] : []), ...(guess ? [['경첩을 찾지 못해 그쪽으로도 열어 봄']] : [])]), hit.at, { at: null, moved: [swung(sight, leaf, m, hit.at)] }, true);
       }
       opens.set(leaf, l);
-      const snags: Snag[] = yield* snagsOf(sight, { ...leaf, read: way || leaf.read }, fronts.drawers, ask.own, values.thin);
-      if (leaf.irons.length || snags.length || leaf.read) count.hung++;
-      for (const { iron, part, over, cup, left } of snags) {
-        if (left !== undefined) add('hinge', [iron], [part], left > 0 ? [`경첩이 문의 앞면까지 ${fine(left)} ${unit} 남김`] : [`경첩이 문의 앞면으로 ${fine(-left)} ${unit} 나옴`], left, { at: null });
-        else if (cup) add('hinge', leaf.own.slice(0, 1), [part], [`문의 컵 자리와 높이가 ${fine(over!)} ${unit} 겹침`], over!, { at: null });
-        else add('hinge', [iron], [part], [`${fine(over!)} ${unit} 겹침`], over!, { at: null });
+      yield* pinch(leaf, sides.length === 1 && !guess ? sides[0]! : null);
+    }
+    // ── 607차: 미는 문과 접는 문 ──
+    const flat = (l: readonly Leaf[]): number[] => l.flatMap((x) => x.own);
+    /** 잰 것 한 줄: 「가구 1 · 3, 4번: 겹치는 폭 40 mm · …」 */
+    const tell = (l: readonly Leaf[], what: Mixed[]): void => {
+      const who_ = joinMixed([...(unit_ ? [mix`가구 ${F(String(unit_.no))}`] : []), partsName(model, list, furn, l.map((x) => x.own[0]!))]);
+      const text = mixText(mix`${F(mixText(who_))}: ${F(mixText(joinMixed(what)))}`);
+      sized.set(text, (sized.get(text) ?? 0) + 1);
+    };
+    const under = (a: readonly number[], b: readonly number[] | null, name: string, v: number, least: number, moved: Moved[] = []): void => {
+      if (least > 0 && v < least - 0.01) add('fit', a, b, joinMixed([long(name, v), long('넣은 하한', least)]), v, { at: null, moved });
+    };
+    const posedAt = (l: readonly Open[]): Moved[] => l.map((o) => ({ own: [...o.leaf.own, ...o.leaf.along], go: back(sight, o.go!) }));
+    const tracks: Track[] = [];
+    for (const l of acts.slides) {
+      const t = yield* trackOf(sight, fronts, ask.own, l, rooms);
+      tracks.push(t);
+      count.slid += l.length;
+      const met = new Set<string>();
+      for (const { leaf, dir, at, hit, early } of t.runs) {
+        if (!hit || !early) continue;
+        // 한 손잡이에 두 문짝이 서로 걸리는 것은 한 번만
+        const pair = [hit.by, hit.to].sort((p, q) => p - q).join();
+        if (met.has(pair)) continue;
+        met.add(pair);
+        add('swing', leaf.own, [hit.to], joinMixed([[dir < 0 ? '왼쪽으로 미는 문' : '오른쪽으로 미는 문'], [`${n(at)} ${unit} 밀었을 때 걸림`], ...(model.irons.get(hit.by) ? [['문에 단 것이 걸림']] : [])]), at, { at: null, moved: [{ own: [...leaf.own, ...leaf.along], go: back(sight, slideBy(dir * at)) }] });
       }
+      for (const { a, b, by } of t.laps) under(a.own, b.own, '겹치는 폭', by, values.lap);
+      under(flat(l), null, '드나드는 폭', t.pass, values.pass, posedAt(pushedAt(t, t.pushed.reduce((p, q) => (q.to - q.from > p.to - p.from ? q : p)))));
+      const sides = PLAY.flatMap((name, k) => { const v = t.play[k as 0]; return v === null ? [] : [{ name, v }]; });
+      for (const { name, v } of sides) under(flat(l), null, name, v, values.play);
+      tell(l, [...t.laps.map((x) => long('겹치는 폭', x.by)), long('드나드는 폭', t.pass), ...(sides.length ? sides.map((x) => long(x.name, x.v)) : [['레일과의 틈을 재지 못함']])]);
       yield;
     }
+    /** 접는 문마다 볼 법들과 접힌 자세 */
+    const folded: { f: Folding; deg: number; edge: number; far: number; out: number }[][] = [];
+    for (const { runs, guess } of acts.folds) {
+      count.folds++;
+      if (guess) count.guess++;
+      const l: (typeof folded)[number] = [];
+      for (const run of runs) {
+        const f = foldingOf(sight, run, fronts.joints);
+        const most = Math.min(90, values.angle);
+        const { hit, bound, deg } = yield* foldOf(sight, f, most, rooms);
+        const pose = foldedAt(f, deg);
+        const moved = posedAt(pose);
+        const ask_ = guess ? [['경첩을 찾지 못해 그쪽으로도 열어 봄']] : [];
+        if (hit) add('swing', flat(run.leaves).filter((i) => i !== hit.to), [hit.to], joinMixed([[FOLDS[run.side]], [`${fmtNum(hit.at, 1)}° 접었을 때 걸림`], ...(model.irons.get(hit.by) ? [['문에 단 것이 걸림']] : []), ...ask_]), hit.at, { at: null, moved }, true);
+        else if (bound !== null && bound < most - SHORT) add('swing', flat(run.leaves), null, joinMixed([[FOLDS[run.side]], [`${fmtNum(bound, 1)}°에서 더 접히지 않음`], ['문짝의 폭이 달라 끝이 레일에서 벗어남'], ...ask_]), bound, { at: null, moved }, true);
+        const { edge, out } = stackOf(sight, f, deg);
+        const [box, [o0, o1]] = [hull(run.leaves), openingOf(sight, fronts, ask.own, run.leaves, f.m.a)];
+        l.push({ f, deg, edge: f.m.s > 0 ? Math.max(edge, o0) : Math.min(edge, o1), far: f.m.s > 0 ? Math.min(o1, box.hi[f.m.a]) : Math.max(o0, box.lo[f.m.a]), out });
+        yield;
+      }
+      folded.push(l);
+      for (const leaf of runs[0]!.leaves.slice(0, 1)) yield* pinch(leaf, guess ? null : runs[0]!.side);
+    }
+    // 양쪽에서 접어 여는 것은 사이를 한 폭으로
+    const done = new Set<number>();
+    folded.forEach((l, k) => {
+      if (done.has(k)) return;
+      const [p] = l;
+      const j = l.length > 1 ? -1 : folded.findIndex((q, i) => i > k && !done.has(i) && q.length === 1 && q[0]!.f.m.a === p!.f.m.a && q[0]!.f.m.s !== p!.f.m.s && Math.abs(q[0]!.far - p!.far) < 15 && doorsFace(p!.f.fold.leaves[0]!, q[0]!.f.fold.leaves[0]!, p!.f.m.axis));
+      const two = j < 0 ? null : folded[j]![0]!;
+      if (two) done.add(j);
+      const leaves = [...p!.f.fold.leaves, ...(two?.f.fold.leaves ?? [])];
+      const passes = two ? [Math.abs(two.edge - p!.edge)] : l.map((x) => Math.max(0, x.f.m.s * (x.far - x.edge)));
+      const pass = passes.reduce((m, v) => Math.min(m, v), Infinity);
+      under(flat(leaves), null, '드나드는 폭', pass, values.pass, [p!, ...(two ? [two] : [])].flatMap((x) => posedAt(foldedAt(x.f, x.deg))));
+      const out_ = [...l, ...(two ? [two] : [])].reduce((m, x) => Math.max(m, x.out), 0);
+      tell(leaves, [long('드나드는 폭', pass), long('접었을 때 앞으로 나오는 깊이', out_)]);
+    });
     for (const drawer of fronts.drawers) {
       count.drawers++;
       const over = doorsOver(drawer, fronts.leaves);
       const doors = over.filter((x) => opens.has(x));
-      const told = (hit: Hit, open: Open | null, guess: boolean): void => {
-        const text = joinMixed([hit.at < 0.05 ? ['앞이 막혀 나오지 못함'] : [`앞으로 ${n(hit.at)} ${unit} 나온 뒤 걸림`], ...(open ? [[`문을 ${fmtNum(open.deg, 1)}° 열고 봄`], ...(guess ? [[SIDES[open.m.side]]] : [])] : [])]);
+      const said = (hit: Hit, how: Mixed[], moved: Moved[]): void => {
         const y = sight.frame[1];
-        add('pull', drawer.own, [hit.to], text, hit.at, { at: null, moved: [{ own: [...drawer.own, ...drawer.along], go: (t) => t.map((v, k) => v - hit.at * y[k % 3]!) }, ...(open ? [swung(sight, open.leaf, open.m, open.deg)] : [])] });
+        add('pull', drawer.own, [hit.to], joinMixed([hit.at < 0.05 ? ['앞이 막혀 나오지 못함'] : [`앞으로 ${n(hit.at)} ${unit} 나온 뒤 걸림`], ...how]), hit.at, { at: null, moved: [{ own: [...drawer.own, ...drawer.along], go: (t) => t.map((v, k) => v - hit.at * y[k % 3]!) }, ...moved] });
       };
+      const told = (hit: Hit, open: Open | null, guess: boolean): void => said(hit, open ? [[`문을 ${fmtNum(open.deg, 1)}° 열고 봄`], ...(guess ? [[SIDES[open.m.side]]] : [])] : [], open ? [swung(sight, open.leaf, open.m, open.deg)] : []);
       const first = yield* pullOf(sight, drawer, fronts.leaves, [], rooms, [...doors, ...away]);
       if (first) told(first, null, false);
       for (const leaf of doors) {
@@ -309,10 +397,23 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
           if (hit && (!first || hit.at < first.at)) told(hit, open, l.length > 1);
         }
       }
+      // 607차: 미닫이는 어느 쪽으로 다 밀어도 걸릴 때만, 접는 문은 다 접은 자리에서
+      for (const t of tracks) {
+        if (!t.leaves.some((x) => over.includes(x))) continue;
+        const got = yield* pullBehind(sight, drawer, fronts.leaves, t, rooms);
+        if (got && (!first || got.hit.at < first.at)) said(got.hit, [['미닫이를 끝까지 밀고 봄'], long('서랍의 폭', drawer.hi[0] - drawer.lo[0]), long('열린 폭', got.at.to - got.at.from)], posedAt(pushedAt(t, got.at)));
+      }
+      for (const l of folded) for (const { f, deg } of l) {
+        if (!f.fold.leaves.some((x) => over.includes(x))) continue;
+        const pose = foldedAt(f, deg);
+        const hit = yield* pullOf(sight, drawer, fronts.leaves, pose, rooms, [], true);
+        if (hit && (!first || hit.at < first.at)) said(hit, [[`문을 ${fmtNum(deg, 1)}° 접고 봄`], ...(l.length > 1 ? [[FOLDS[f.fold.side]]] : [])], posedAt(pose));
+      }
       yield;
     }
   }
-  look('swing', ...(count.doors ? [[`문 ${fmtCount(count.doors)}짝을 ${fmtNum(values.angle, 1)}°까지 열어 봄`]] : [['문으로 볼 것이 없음']]), ...(count.guess ? [[`경첩을 찾지 못해 달 수 있는 쪽을 모두 본 문 ${fmtCount(count.guess)}짝`]] : []), ...(count.still ? [[`밀거나 고정된 것으로 보고 열지 않은 것 ${fmtCount(count.still)}개`]] : []));
+  look('swing', ...(count.doors ? [[`문 ${fmtCount(count.doors)}짝을 ${fmtNum(values.angle, 1)}°까지 열어 봄`]] : count.slid || count.folds ? [] : [['문으로 볼 것이 없음']]), ...(count.slid ? [[`미닫이 ${fmtCount(count.slid)}짝을 양옆으로 밀어 봄`]] : []), ...(count.folds ? [[`접는 문 ${fmtCount(count.folds)}벌을 접어 봄`]] : []), ...(count.guess ? [[`경첩을 찾지 못해 달 수 있는 쪽을 모두 본 문 ${fmtCount(count.guess)}짝`]] : []), ...(count.still ? [[`고정된 것으로 보고 열지 않은 것 ${fmtCount(count.still)}개`]] : []), ...(lost.length ? [mix`이어 접는다고 골랐지만 그쪽에 문짝이 없어 열지 않은 것: ${F(lost.map((m) => mixText(m)).join(', '))}`] : []));
+  look('fit', ...(sized.size ? [...sized].map(([text, k]): Mixed => mix`${F(text)}${k > 1 ? ` × ${fmtCount(k)}` : ''}`) : [['미닫이도 접는 문도 찾지 못함']]));
   look('pull', count.drawers ? [`서랍 ${fmtCount(count.drawers)}개를 제 길이만큼 빼 봄`] : ['서랍으로 볼 통이 없음']);
   look('hinge', count.hung ? [`경첩이나 컵 자리가 있는 문 ${fmtCount(count.hung)}짝을 봄`] : ['경첩도 컵 자리도 찾지 못해 보지 못함']);
 

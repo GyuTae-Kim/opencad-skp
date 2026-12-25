@@ -6,10 +6,11 @@ import { gapOf, holesOf, oddThick, unmatched } from '../src/app/checks';
 import type { PlateList, PlateLoop, PlateRow } from '../src/app/protocol';
 import { mmPerSceneUnit } from '../src/app/units';
 import { cupsIn, frontsOf, type Hinge, meetAll, motionOf, nearest, overlap, pullOf, sightFor, snagsOf, type Solid, swingOf } from '../src/convert/clash';
+import { actsOf, foldedAt, foldingOf, foldOf, pullBehind, stackOf, trackOf, type Way } from '../src/convert/slides';
 import { seenIn } from '../src/convert/unmake';
 import { openingScope, sceneToPlates } from '../src/convert/platesjob';
 import { skpToScene } from '../src/index';
-import { type B, type Block, mesh, part, run } from './boxes';
+import { type B, type Block, cut, mesh, part, run } from './boxes';
 import { drilled } from './mateents';
 import { vffOf } from './twowriters';
 
@@ -34,12 +35,31 @@ function look(parts: readonly Block[], iron: readonly { name: string; bits: B[] 
   const at = { right: [Math.cos(t), Math.sin(t), 0] as [number, number, number], front: [Math.sin(t), -Math.cos(t), 0] as [number, number, number] };
   const sight = sightFor(solids, at);
   const own = parts.flatMap((p, i) => (/벽|섬/.test(p.name) ? [] : [i]));
-  const { leaves, drawers } = run(frontsOf(sight, { own, hard: iron.map((_, i) => parts.length + i), paths: new Map(own.map((i) => [i, parts[i]!.path ?? []])), ...at }));
+  const fronts = run(frontsOf(sight, { own, hard: iron.map((_, i) => parts.length + i), paths: new Map(own.map((i) => [i, parts[i]!.path ?? []])), ...at }));
+  const { leaves, drawers } = fronts;
   const none = solids.map(() => false);
+  /** 607차: 문짝을 이름으로 고른 법대로 밀고 접은 것 */
+  const move = (ways: Record<string, Way> = {}): string[] => {
+    const acts = actsOf(fronts, (x) => ways[name(x.own[0]!)] ?? '');
+    const said = (l: readonly { own: number[] }[]): string => l.map((x) => name(x.own[0]!)).join('+');
+    const f = (v: number | null): string => (v === null ? '-' : String(Math.round(10 * v) / 10));
+    const slides = acts.slides.flatMap((l) => {
+      const t = run(trackOf(sight, fronts, own, l, none));
+      const behind = drawers.map((d) => { const got = run(pullBehind(sight, d, leaves, t, none)); return got ? `서랍 ${f(got.hit.at)}` : '서랍 나옴'; });
+      return [[`미닫이 ${said(l)}`, `겹침 ${t.laps.map((x) => f(x.by)).join(' ')}`, `폭 ${f(t.pass)}`, `틈 ${t.play.map(f).join(' ')}`, ...t.runs.flatMap((r) => (r.early ? [`${name(r.leaf.own[0]!)} ${r.dir < 0 ? '왼' : '오른'}쪽 ${f(r.at)} ${name(r.hit!.to)}`] : [])), ...behind].join(' · ')];
+    });
+    const folds = acts.folds.flatMap((x) => x.runs.map((r) => {
+      const g = foldingOf(sight, r, fronts.joints);
+      const { hit, bound, deg } = run(foldOf(sight, g, most, none));
+      const s = stackOf(sight, g, deg);
+      return [`접는 문 ${said(r.leaves)} ${r.side}${x.guess ? '?' : ''}`, `${f(deg)}°`, ...(bound === null ? [] : ['덜 접힘']), ...(hit ? [name(hit.to)] : []), `끝 ${f(s.edge)}`, `깊이 ${f(s.out)}`, ...drawers.map((d) => { const got = run(pullOf(sight, d, leaves, foldedAt(g, deg), none, [], true)); return got ? `서랍 ${f(got.at)}` : '서랍 나옴'; })].join(' · ');
+    }));
+    return [...slides, ...folds, ...acts.swings.map((x) => `여닫이 ${name(x.leaf.own[0]!)} ${x.sides.join('/')}`), ...acts.still.map((x) => `고정 ${name(x.leaf.own[0]!)}${x.lost ? ' 짝 없음' : ''}`)];
+  };
   const swing = (k: number, side: Hinge): string => { const hit = run(swingOf(sight, leaves[k]!, motionOf(sight, leaves[k]!, side), most, none)); return hit ? `${name(hit.to)} ${hit.at.toFixed(1)}` : '열림'; };
   const pull = (k: number, sides: readonly Hinge[] = []): string => { const hit = run(pullOf(sight, drawers[k]!, leaves, sides.map((side, i) => ({ leaf: leaves[i]!, m: motionOf(sight, leaves[i]!, side), deg: most })))); return hit ? `${name(hit.to)} ${hit.at.toFixed(1)}` : '나옴'; };
   const snags = (k: number): string[] => run(snagsOf(sight, leaves[k]!, drawers, own, 2)).map((x) => `${name(x.part)} ${(x.over ?? x.left)!.toFixed(1)}${x.cup ? ' 컵' : x.left === undefined ? '' : ' 남음'}`);
-  return { solids, leaves, drawers, swing, pull, snags, names: (l: readonly { own: number[] }[]) => l.map((x) => x.own.map(name).join('+')) };
+  return { solids, leaves, drawers, swing, pull, snags, move, names: (l: readonly { own: number[] }[]) => l.map((x) => x.own.map(name).join('+')) };
 }
 const door = (b: B): Block => part('문', b);
 const inset: B = [S + 2, 0, S + 2, W - S - 2, 18, H - S - 2];
@@ -125,6 +145,80 @@ describe('604차: 문과 서랍', () => {
     expect([a.leaves[0]!.read, a.snags(0)]).toEqual(['left', ['선반 10.0']]);
     const thin = look([...body(), door([1.5, -17, 1.5, W - 1.5, -2, H - 1.5])], [{ name: '경첩', bits: [[S, -2, 80, S + 12, 60, 120], [6, -16, 83, 41, -2, 117]] }]);
     expect(thin.snags(0)).toEqual(['문 1.0 남음']);
+  });
+});
+
+describe('607차: 미닫이와 접는 문', () => {
+  // 앞 레일의 왼쪽 짝과 뒤 레일의 오른쪽 짝. 옆판의 안쪽은 18 ~ 582, 짝은 저마다 290 넓이로 20 겹친다
+  const [z0, z1] = [S + 2, H - S - 2];
+  const pane = (name: string, x0: number, x1: number, y: number, lo = z0, hi = z1): Block => part(name, [x0, y, lo, x1, y + 18, hi]);
+  const pair = [pane('왼짝', 20, 310, 2), pane('오른짝', 290, 580, 24)];
+  const bar = (x: number, y: number) => ({ name: `봉${x}`, bits: [[x - 5, y - 30, 300, x + 5, y - 20, 400], [x - 4, y - 20, 310, x + 4, y, 320]] as B[] });
+  it('앞뒤로 비켜 선 두 짝은 옆으로 밀고, 한 짝의 폭보다 넓은 서랍만 걸린다. 세 짝 · 레일 셋은 한쪽으로 모인다', () => {
+    expect(look([...body(), ...pair, ...drawer(50)]).move()).toEqual(['미닫이 왼짝+오른짝 · 겹침 20 · 폭 274 · 틈 2 2 - · 서랍 8']);
+    const small = drawer(50).map((x): Block => ({ ...x, boxes: x.boxes.map((b) => [31 + (b[0] - 31) * 0.4, b[1], b[2], 31 + (b[3] - 31) * 0.4, b[4], b[5]]) }));
+    expect(look([...body(), ...pair, ...small]).move()[0]).toMatch(/서랍 나옴$/);
+    // 200씩 셋: 모두 왼쪽으로 밀면 18 + 200까지. 가운데만 앞이면 끝의 둘은 같은 줄이라 저희끼리 막는다
+    const three = (y: number[]): string[] => look([...body(), ...['하나', '둘', '셋'].map((name, k) => pane(name, 20 + 180 * k, 220 + 180 * k, y[k]!))]).move();
+    expect([three([2, 24, 46]), three([24, 2, 24])]).toEqual([['미닫이 하나+둘+셋 · 겹침 20 20 · 폭 364 · 틈 2 2 -'], ['미닫이 하나+둘+셋 · 겹침 20 20 · 폭 164 · 틈 2 2 -']]);
+  });
+  it('위아래가 홈에 꼭 끼었거나 몸통에 닿았어도 문짝이고, 튀어나온 손잡이에 걸리는 데까지만 간다. 앞에 덧댄 것은 옆판의 끝까지 민다', () => {
+    const slot = (y: number): B[] => [[S, y - 1, S - 8, W - S, y + 19, S], [S, y - 1, H - S, W - S, y + 19, H - S + 10]];
+    const deep = pair.map((x) => ({ ...x, boxes: x.boxes.map((b) => [b[0], b[1], S - 8, b[3], b[4], H - S + 6] as unknown as B) }));
+    // 밑판과 윗판에만 홈을 판다
+    const grooved = body().map((x, k) => (k < 2 ? x : part(x.name, x.boxes[0]!, ...slot(2), ...slot(24))));
+    expect(look([...grooved, ...deep]).move()).toEqual(['미닫이 왼짝+오른짝 · 겹침 20 · 폭 274 · 틈 4 0 1']);
+    // 뒤 레일의 짝에 단 봉(x 545 ~ 555)이 앞 짝의 오른 변(310)에: 오른짝은 235, 왼짝도 235에서
+    expect(look([...body(), ...pair], [bar(550, 24)]).move()).toEqual(['미닫이 왼짝+오른짝 · 겹침 20 · 폭 239 · 틈 2 2 - · 왼짝 오른쪽 235 봉550 · 오른짝 왼쪽 235 왼짝']);
+    expect(look([...body(), pane('왼짝', 0, 310, -44, 0, H), pane('오른짝', 290, 600, -22, 0, H)]).move()).toEqual(['미닫이 왼짝+오른짝 · 겹침 20 · 폭 272 · 틈 - - -']);
+  });
+  it('레일을 철물로 그렸으면 경첩으로 보지 않는다. 반만 가린 한 짝이 긴 레일에 매달렸으면 롤러가 위의 경첩 자리에 있어도 민다', () => {
+    // 두 줄 홈: 바닥 2, 앞뒤로 1씩 헐겁다. 문짝의 밑은 바닥에서 6
+    const rail = { name: '레일', bits: cut([S, 0, S, W - S, 56, S + 12], [S, 5, S + 2, W - S, 25, S + 12], [S, 31, S + 2, W - S, 51, S + 12]) };
+    expect(look([...body(), pane('왼짝', 20, 310, 6, S + 8), pane('오른짝', 290, 580, 32, S + 8)], [rail]).move()).toEqual(['미닫이 왼짝+오른짝 · 겹침 20 · 폭 274 · 틈 2 6 1']);
+    // 몸통에서 30 떠 있고 위로 10 ~ 40에 레일. 왼쪽 끝은 레일의 끝(−50)까지, 오른쪽은 650까지
+    const hung = look([...body(), pane('한짝', 0, 310, -48, 10, H - 40)], [{ name: '레일', bits: [[-50, -34, H - 30, 650, -28, H]] }, ...[40, 270].map((x) => ({ name: '롤러', bits: [[x - 15, -30, H - 100, x + 15, 0, H - 32]] as B[] }))]);
+    expect(hung.move()).toEqual(['미닫이 한짝 · 겹침  · 폭 322 · 틈 10 - -']);
+  });
+  it('안문과 겉문, 앞치마에 가린 문, 겹쳐 이은 뒤판은 미닫이가 아니다. 사람이 고르면 민다', () => {
+    const inner = look([...body(), pane('겉문', 20, 580, 2), pane('안문', 22, 578, 40)]);
+    expect(inner.move().map((s) => s.split(' ').slice(0, 2).join(' ')).sort()).toEqual(['여닫이 겉문', '여닫이 안문']);
+    expect(look([...body(), pane('문', 20, 580, 22), part('앞치마', [0, 0, H - 80, W, 18, H - S])]).move()).toEqual(['여닫이 문 left/right']);
+    expect(look([...body(), part('뒤판', [S, D - 12, S, 320, D - 6, H - S]), part('뒤판', [280, D - 6, S, W - S, D, H - S])]).move()).toEqual([]);
+    expect([look([...body(), pane('문', 20, 320, 2)]).move({ 문: 'slide' }), look([...body(), ...pair]).move({ 오른짝: 'still' })]).toEqual([['미닫이 문 · 겹침  · 폭 264 · 틈 2 2 -'], ['미닫이 왼짝 · 겹침  · 폭 274 · 틈 2 2 -', '고정 오른짝']]);
+  });
+  // 덧댄 두 짝(폭 297, 사이 3)과 뒤에서 이은 경첩
+  const leaf = (name: string, x0: number, x1: number): Block => part(name, [x0, -20, 1.5, x1, -2, H - 1.5]);
+  const twin = [leaf('왼짝', 1.5, 298.5), leaf('오른짝', 301.5, 598.5)];
+  const post = [90, 610].map((z) => ({ name: '경첩', bits: [[6, -14, z - 17, 41, -1.5, z + 17], [S, 20, z - 20, S + 9, 60, z + 20], [S + 3, -1.5, z - 8, S + 9, 40, z + 8]] as B[] }));
+  const seam = [90, 610].map((z) => ({ name: '이음', bits: [[275, -2, z - 30, 325, 0, z + 30]] as B[] }));
+  it('문짝끼리만 이은 경첩이 있으면 접는다: 뿌리의 옆에 두 겹으로 서고, 뒤의 서랍이 걸린다', () => {
+    // 90°: 뿌리가 1.5 + 18, 둘째가 그 옆에 18과 사이 3의 절반씩. 앞으로는 이은 축까지(1.5 + 297)와 앞면의 차이. 서랍은 닫힌 문의 뒷면(−2)까지
+    expect(look([...body(), ...twin, ...drawer(30)], [...post, ...seam]).move()).toEqual(['접는 문 왼짝+오른짝 left · 90° · 끝 37.5 · 깊이 279 · 서랍 32']);
+    // 뿌리를 모르면 두 쪽을 모두
+    expect(look([...body(), ...twin], seam).move().map((s) => s.split(' · ')[0])).toEqual(['접는 문 왼짝+오른짝 left?', '접는 문 오른짝+왼짝 right?']);
+    // 가운데의 걸쇠 하나는 이은 것이 아니다
+    expect(look([...body(), ...twin], [{ name: '걸쇠', bits: [[280, -25, 340, 320, -20, 360]] }]).move().sort()).toEqual(['여닫이 오른짝 right', '여닫이 왼짝 left']);
+    // 경첩을 그리지 않았으면 사람이 고른다. 그쪽에 문짝이 없으면 열지 않는다
+    const bare = look([...body(), ...twin]);
+    expect([bare.move({ 오른짝: 'tie-left' }), bare.move({ 왼짝: 'tie-left' })]).toEqual([['접는 문 왼짝+오른짝 left · 90° · 끝 37.5 · 깊이 279'], ['여닫이 오른짝 right', '고정 왼짝 짝 없음']]);
+  });
+  it('폭이 다르면 끝이 줄을 벗어나는 각까지만 접히고, 앞의 섬에 닿으면 거기서 멈춘다. 네 짝은 양쪽으로, 위아래 두 짝은 위로 접힌다', () => {
+    const odd = look([...body(), leaf('왼짝', 1.5, 398.5), leaf('오른짝', 401.5, 598.5)], [...post, ...[90, 610].map((z) => ({ name: '이음', bits: [[375, -2, z - 30, 425, 0, z + 30]] as B[] }))]).move()[0]!;
+    // 이은 축까지 398.5, 끝까지 198.5
+    expect([odd.includes('덜 접힘'), Number(/ ([\d.]+)°/.exec(odd)![1])]).toEqual([true, expect.closeTo((Math.asin(198.5 / 398.5) * 180) / Math.PI, 1)]);
+    // 섬의 앞면은 닫힌 문의 뒷면에서 198 앞: 이은 자리의 앞 모서리(뒷면에서 18 앞)가 닿는 각을 손으로 푼다
+    const isle = look([...body(), ...twin, part('섬', [-200, -318, 0, 800, -200, 900])], [...post, ...seam]).move()[0]!;
+    let want = 0;
+    while (297 * Math.sin((want * Math.PI) / 180) + 18 * Math.cos((want * Math.PI) / 180) < 198) want += 0.01;
+    expect([isle.includes('섬'), Math.abs(Number(/ ([\d.]+)°/.exec(isle)![1]) - want) < 0.5]).toEqual([true, true]);
+    const four = [0, 1, 2, 3].map((k) => leaf(`짝${k}`, 1.5 + 149.5 * k, 148 + 149.5 * k));
+    const mirror = post.map((x) => ({ ...x, bits: x.bits.map(([a, b, c, d, e, f]) => [W - d, b, c, W - a, e, f] as B) }));
+    const at = (x: number) => [90, 610].map((z) => ({ name: '이음', bits: [[x - 20, -2, z - 30, x + 20, 0, z + 30]] as B[] }));
+    expect(look([...body(), ...four], [...post, ...mirror, ...at(149.5), ...at(449.5)]).move().map((s) => s.split(' · ').slice(0, 2).join(' ')).sort()).toEqual(['접는 문 짝0+짝1 left 90°', '접는 문 짝3+짝2 right 90°']);
+    const flap = [part('아랫짝', [1.5, -20, 1.5, W - 1.5, -2, 348.5]), part('윗짝', [1.5, -20, 351.5, W - 1.5, -2, H - 1.5])];
+    const lift = [60, 500].flatMap((x) => [{ name: '경첩', bits: [[x, -14, H - 45, x + 35, 40, H - S]] as B[] }, { name: '이음', bits: [[x, -2, 325, x + 35, 0, 375]] as B[] }]);
+    expect(look([...body(), ...flap], lift).move()[0]).toMatch(/^접는 문 윗짝\+아랫짝 up · 90°/);
   });
 });
 

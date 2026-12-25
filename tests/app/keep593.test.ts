@@ -121,6 +121,22 @@ describe('593차: 고친 것을 파일마다 기억한다', () => {
     // 번호와 앞은 바로 이어지는 판의 것이다
     expect(now.find(() => [mark(p, 0)], () => false)?.at).toBe(1000);
   });
+  it('가구를 여럿 지워 절반이 이어지지 않는 판도 이어지는 판과 이어지고 더 새것이면 그사이의 판이다(607차)', async () => {
+    const mark = (own: string, x: number): Mark => ({ path: '', own, name: '', def: '', n: 6, box: [x, 0, 0, x + 600, 500, 720], sum: 'aaaaaaaa' });
+    const [p, q, r, t, u] = ['11111111', '22222222', '33333333', '44444444', '55555555'];
+    const s = store();
+    const part = (no: number): KeptParts => ({ same: 0.01, list: [{ no, count: 1, at: '', own: '', print: { still: [600, 500, 18, 0, 0, 0, no], mats: ['a', 'a', 'a'], cut: [0, 0], marks: [] } }] });
+    // 첫 판에는 가와 나, 다른 이름으로 저장한 둘째 판에는 가와 나와 다, 지금은 가뿐이다. 넷째는 가를 베껴 넣은 남의 파일, 다섯째는 첫 판보다 옛날의 것
+    for (const [n, name, at, own] of [[1, '장.skp', 1000, [p, q]], [2, '장 고침.skp', 2000, [p, q, r]], [4, '남.skp', 3000, [p, t, u]], [5, '옛.skp', 500, [p, q, r, t]]] as const) {
+      const keep = new Keep(Promise.resolve(print(n)), { id: n, name }, s);
+      await keep.open();
+      keep.put({ marks: own.map((g, i) => mark(g, 600 * i)), parts: part(n), done: { list: [{ no: n, mask: 1, at: `${n}`, path: '', own: '', unit: 1 }] } }, at);
+    }
+    const now = new Keep(Promise.resolve(print(9)), { id: 9, name: '장.skp' }, s);
+    await now.open();
+    const has = (g: string): boolean => g === p;
+    expect([now.work(() => [mark(p, 0)], has)?.rec.done?.list.map((x) => x.no), now.find(() => [mark(p, 0)], has)?.at]).toEqual([[2], 2000]);
+  });
   it('숨겨서 지금 목록에 없는 가구의 번호는 그사이 다른 것을 고쳐도 잃지 않고, 없어졌다고 말하지도 않는다', async () => {
     const s = store();
     const a = await open(row, 1, s);
