@@ -171,6 +171,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['철물 구멍의 틀의 체크 둘(〃 — 613차)', [['setsview.ts', /return h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, name\)\);/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['얹은 선반을 가까운 구멍에 맞추기(〃 — 615차)', [['resizeview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name', \.\.\.SKIP \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['제안서에 넣을 안과 넣을 것(〃 — 615차)', [['proposalview.ts', /return h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name', \.\.\.SKIP \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['현장 벽에 맞추기의 더할 필러(〃 — 616차)', [['fitview.ts', /return h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, label\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['크기를 바꾼 가구의 「새 모양을 옅게 겹쳐 보기」(〃 — 614차)', [['resizeview.ts', /h\('label', \{ class: 'prow opt' \}, check, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['윗단계(누르면 고름 → 상태 막대 고른 것 칸 풀이·고른 것 탭)', [['infotab.ts', /function outlineRow\([\s\S]*?bindPick\(p, item, d, sel\);/], SEL_TITLE]],
   ['찾은 줄(줄 풀이 「이름 — 경로」)', [SEARCH_TITLE]],
@@ -370,6 +371,9 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.finish-color': { row: 129, way: 'none', text: '재질의 색을 고르는 칸' },
   '(pointer: coarse) | .finish-color': { row: 130, way: 'none', text: '〃(손가락)' },
   '.pitch-chip > i': { row: 131, way: 'none', text: '종이의 색 네모' },
+  // 616차: 재질에 넣은 그림의 작은 본 — 글 없음
+  '.finish-pic': { row: 132, way: 'none', text: '재질의 그림(탭)' },
+  '.pitch-chip > img': { row: 133, way: 'none', text: '〃(제안서의 종이)' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -389,7 +393,7 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 131 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 133 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
@@ -444,11 +448,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 47곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 48곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(47);
+    expect(NAME_ROWS.length).toBe(48);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

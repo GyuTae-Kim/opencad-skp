@@ -142,7 +142,7 @@ const VOID_SITES: Record<string, How> = {
   'stockview.ts this.take': { n: 1, inner: [['src/app/stockview.ts', 'take', /await file\.arrayBuffer\(\)[\s\S]*\} catch \(e\) \{/]] },
   'stockview.ts this.open': { n: 1, inner: [['src/app/stockview.ts', 'open', /await file\.text\(\)\.catch\(/]] },
   // 611차: 무늬 잇기의 조각 받기(〃), 앞을 보는 판 찾기와 나눌 데마다의 장수 세기(try·catch — 까닭은 상태 줄, 장수는 적지 않는다), 고른 것 적기(〃)
-  'platesview.ts this.getMatch': { n: 1, inner: [['src/app/platesview.ts', 'getMatch', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.getMatch': { n: 2, inner: [['src/app/platesview.ts', 'getMatch', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 613차 철물 구멍의 틀: 조각을 받지 못하면 host.failed가 알리고, 견주지 못하면 그 묶음에 적는다. 읽을 수 없는 파일은 그렇다고 말한다
   'platesview.ts this.getSets': { n: 1, inner: [['src/app/platesview.ts', 'getSets', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'platesview.ts this.toggleSets': { n: 2, inner: [['src/app/platesview.ts', 'getSets', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
@@ -161,6 +161,18 @@ const VOID_SITES: Record<string, How> = {
   'finishview.ts this.run': { n: 1, inner: [['src/app/finishview.ts', 'run', /await host\.trial\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'finishview.ts this.show': { n: 1, inner: [['src/app/platesview.ts', 'makeAs', /await maker\.make\([\s\S]*\} catch \(e\) \{/]] },
   'finishview.ts this.pitch': { n: 2, inner: [['src/app/finishview.ts', 'pitch', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 616차 재질의 그림(읽기와 적기는 막히면 이 창에서만 쓰고 던지지 않는다)과 현장 벽에 맞추기
+  'finishview.ts loadPics': { n: 1, inner: [['src/app/finishpics.ts', 'loadPics', /await run<unknown>\([\s\S]*\} catch \{/]] },
+  'finishview.ts savePic': { n: 1, inner: [['src/app/finishpics.ts', 'savePic', /await \(pic \? run\([\s\S]*\} catch \{/]] },
+  'finishview.ts this.takePic': { n: 1, inner: [['src/app/finishview.ts', 'takePic', /await takePic\([\s\S]*\} catch \(e\) \{/]] },
+  'platesview.ts this.openInner': { n: 1, inner: [['src/app/platesview.ts', 'openInner', /await make\([\s\S]*\} catch \(e\) \{[\s\S]*host\.notify\(/]] },
+  'platesview.ts this.toggleFit': { n: 2, inner: [['src/app/platesview.ts', 'getFit', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'fitview.ts this.run': { n: 3, inner: [['src/app/fitview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'fitview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'fitview.ts this.doors': { n: 3, inner: [['src/app/fitview.ts', 'doors', /await pace\([\s\S]*\} catch \(e\) \{/]] },
+  'fitview.ts this.load': { n: 1, inner: [['src/app/fitview.ts', 'load', /await file\.text\(\)\);\s*\} catch \(e\) \{/]] },
+  'fitview.ts this.build': { n: 1, inner: [['src/app/fitview.ts', 'build', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
+  'fitview.ts this.dxf': { n: 1, inner: [['src/app/fitview.ts', 'dxf', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   'proposalview.ts this.add': { n: 1, inner: [['src/app/proposalview.ts', 'add', /await this\.host\.finish\.shoot\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'proposalview.ts this.print': { n: 1, inner: [['src/app/proposalview.ts', 'print', /await this\.pitch\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'resizeview.ts this.measure': { n: 3, inner: [['src/app/resizeview.ts', 'measure', /await this\.furn\.ready\(\)[\s\S]*\} catch \(e\) \{/]] },

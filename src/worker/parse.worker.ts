@@ -153,6 +153,8 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
   if (plates && req.scope!.plates!.size) return plates.sizedPlates(read.scene, req.name, req.scope!);
   // 615차: 마감 바꾸기
   if (plates && req.scope!.plates!.finish) return plates.finishedPlates(read.scene, req.name, req.scope!);
+  // 616차: 현장의 벽에 맞춘 가구
+  if (plates && req.scope!.plates!.fit) return plates.fittedPlates(read.scene, req.name, req.scope!);
   if (plates) return plates.sceneToPlates(read.scene, req.name, req.scope!);
   if (outline) return outline.sceneToOutline(read.scene, req.name, req.scope!, cut?.cutScene);
   const { scene, scope, open } = cut ? cut.cutScene(read.scene, req.scope!, req.names?.[3]) : { scene: read.scene, scope: req.scope, open: 0 };

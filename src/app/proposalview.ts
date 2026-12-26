@@ -3,7 +3,7 @@
  * 전에는 3D 보기를 안마다 캡처해 다른 프로그램에서 표지와 금액, 치수를 붙여야 했다.
  *
  * - 무엇이 들고 빠지는지를 내기 전에 보인다. 재료비 · 품 · 이윤 · 부품 번호 · 철물 · 파일의 이름은 고를 수 없이 늘 빠진다
- * - 금액은 고객이 낼 합계뿐이고(견적서의 셈), 치수는 전체와 앞에서 보이는 빈 데뿐이다(안쪽의 치수와 판의 두께는 부품의 크기를 드러낸다). 다 셈하지 못한 안은 적지 않는다. 인쇄하기 전에 어느 안의 금액이 왜 빠지는지 말한다
+ * - 금액은 고객이 낼 합계뿐이고(견적서의 셈), 치수는 전체와 장마다의 폭(616차), 앞에서 보이는 빈 데뿐이다(안쪽의 치수와 판의 두께는 부품의 크기를 드러낸다). 다 셈하지 못한 안은 적지 않는다. 인쇄하기 전에 어느 안의 금액이 왜 빠지는지 말한다
  * - 그림은 고른 방향마다 처음 모형을, 안마다는 첫째 방향에서 찍는다. 첫째 방향은 표지에, 나머지는 「모습」에 놓는다. 지금 숨긴 것은 그림에도 없다
  * - 업체의 이름과 로고, 받는 사람, 날짜, 조건은 「견적서」에 적은 것을 쓴다. 제목과 소개 글, 고객이 볼 재질의 이름, 넣지 않을 것은 이 파일의 것으로 기억한다. 고른 방향은 기억하지 않는다
  */
@@ -27,7 +27,7 @@ import { MARGIN, PAPERS } from './printscale';
 import { type Chip, LEFT_OUT, type Pitch, pitchPages, said } from './proposalpaper';
 import { loadFirm } from './quotestore';
 import type { QuoteView } from './quoteview';
-import { type Plan, planOf, sheetOf } from './sizelay';
+import { type Plan, planOf, sheetOf, turnOf } from './sizelay';
 import { gather, sizeSvg, sizeText } from './sizeview';
 import { plainUnit } from './units';
 import { lotMark } from './neststore';
@@ -219,7 +219,7 @@ export class ProposalView {
   private materials(): string[] {
     return [...new Set(this.table().flatMap((r) => r.cells.flat()))].sort(nameOrder);
   }
-  private chip = (s: string): Chip => { const label = this.kept.labels?.find(([m]) => m === lotMark(s))?.[1]; return { name: label ? [F(label)] : s ? [nameText(s)] : ['칠하지 않은 면'], color: s ? this.host.finish.colorOf(s) : '#ffffff' }; };
+  private chip = (s: string): Chip => { const label = this.kept.labels?.find(([m]) => m === lotMark(s))?.[1]; const pic = this.host.finish.picOf(s); return { ...(pic ? { pic } : {}), name: label ? [F(label)] : s ? [nameText(s)] : ['칠하지 않은 면'], color: s ? this.host.finish.colorOf(s) : '#ffffff' }; };
   private changes(k: number): Pitch['options'][number]['changes'] {
     const { parts, swaps } = this.host.finish.painted();
     if (k < 0) return [];
@@ -233,8 +233,17 @@ export class ProposalView {
     if (!list) return null;
     const got = await pace((function* () {
       const side = yield* furn.facing(furn.units[0] ?? furn.whole);
-      const own = yield* gather(d, list, new Map(visibleParts(d)));
-      return own.bodies.length ? yield* planOf({ ...own, side, align: true }) : null;
+      const own = yield* gather(d, list, new Map(visibleParts(d)), furn.aparts);
+      if (!own.bodies.length) return null;
+      // 장마다의 폭은 같은 쪽을 보는 것만: 옆 벽의 장은 앞에서 보면 깊이다
+      const tilt = turnOf(own.bodies);
+      const unit = new Map<number, number>();
+      for (const u of furn.units) {
+        const mine = new Set(u.own);
+        const bodies = own.bodies.filter((b) => mine.has(b.part!));
+        if (bodies.length && Math.abs(turnOf(bodies) - tilt) < 0.5 && (yield* furn.facing(u)) % 2 === side % 2) for (const i of u.own) unit.set(i, u.no);
+      }
+      return yield* planOf({ ...own, side, align: true, unit: (part) => unit.get(part) ?? 0 });
     })(), alive);
     if (!got) return null;
     const [w, tall] = PAPERS[loadPaper(d.units)]!;
@@ -242,7 +251,9 @@ export class ProposalView {
     const n = (mm: number): string => sizeText(mm, per);
     const sheet = sheetOf(outside(got), [w - 2 * MARGIN, tall - 2 * MARGIN - 45], false, [uiText('앞에서 본 모양'), uiText('위에서 본 모양'), uiText('오른쪽에서 본 모양')], n);
     const [a, b, c] = got.size.map((v, i) => `${got.round[i] ? '≈ ' : ''}${n(v)}`);
-    return { svg: sizeSvg(sheet), size: mix`폭 ${F(a!)} × 깊이 ${F(b!)} × 높이 ${F(c!)} ${F(name)}` };
+    // 좁아서 그림에 적지 못한 폭이 있으면 모두 글로도 적는다
+    const rows = sheet.narrow ? [...(got.units?.low ?? []).map((l) => ['아래쪽 장의 폭(왼쪽부터)', l] as const), ...(got.units?.high ?? []).map((l) => ['위쪽 장의 폭(왼쪽부터)', l] as const)] : [];
+    return { svg: sizeSvg(sheet), size: joinMixed([mix`폭 ${F(a!)} × 깊이 ${F(b!)} × 높이 ${F(c!)} ${F(name)}`, ...rows.map(([say, l]) => mix`${F(uiText(say))}: ${F(`${l.map(([p, q]) => n(q - p)).join(', ')} ${name}`)}`)]) };
   }
   /** 종이에 적을 것 모두. urls: 다 쓴 뒤 놓을 그림의 주소 */
   private async pitch(alive: () => boolean, urls: string[]): Promise<Pitch | null> {

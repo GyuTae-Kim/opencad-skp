@@ -63,6 +63,7 @@ const SITES: Site[] = [
   // 605차 견적서: 낸 견적을 적은 때(앞 견적을 고르는 칸에 보임), 적은 날짜나 오늘, 속셈을 인쇄한 날짜
   { file: 'src/app/quoteview.ts', has: 'now = Date.now()): Promise<Sent>', clock: 'wall', why: '② 낸 견적의 때를 적고 보이기(605차)' },
   { file: 'src/app/proposalview.ts', has: 'const day = quote?.date', clock: 'wall', why: '② 제안서에 적은 날짜 보이기(615차 — 견적서에 적은 날짜, 없으면 오늘)' },
+  { file: 'src/app/fitview.ts', has: "h('p', { class: 'draw-doc' }, ...mixNodes([F(this.d.name)])", clock: 'wall', why: '② 잰 벽의 설치도와 재는 종이에 적는 인쇄한 날(616차)' },
   { file: 'src/app/quoteview.ts', has: 'const day = kept.date', clock: 'wall', why: '② 견적서에 적은 날짜 보이기(605차)' },
   { file: 'src/app/quoteview.ts', has: 'title: joinMixed([[F(this.d.name)]', clock: 'wall', why: '② 속셈을 인쇄한 날짜 보이기(605차)' },
   { file: 'src/app/installview.ts', has: 'const date = ', clock: 'wall', why: '② 설치도를 인쇄한 날짜 보이기(608차)' },
@@ -192,7 +193,7 @@ describe('358차 (A) 시간 재기 — 차이·제한은 단조 시계, 시각 �
     // 565차: 단조 14 → 16(재단 배치를 나눠 셈하는 한 몫의 끝 — 둘)
     // 555차: 단조 13 → 14(시트 높이에 맞춘 카메라로 보기 기록의 지금 칸 고치기 — refitView)
     // 596차: 단조 21 → 23(새로 자를 것을 견주는 첫 몫의 끝 — 둘)
-    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([61, 34, 23, 4]);
+    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([62, 35, 23, 4]);
   });
 
   it('(1) 판정: 벽시계 자리는 모두 ② 보이기·저장, 단조·대체 꼴은 ① 차이·제한 — 대체 꼴은 한 줄 한 꼴(두 시계를 섞어 빼지 않음 ③④)', () => {

@@ -111,6 +111,9 @@ const NONE = new Set([
   '.finish-dot',
   '.finish-color',
   '(pointer: coarse) | .finish-color',
+  // 616차: 넣은 그림의 작은 본(탭과 종이 — 글 없음)
+  '.finish-pic',
+  '.pitch-chip > img',
   "input[type='checkbox'], .prow.opt > input[type='radio']",
   '.tsep',
   '.icon-btn',

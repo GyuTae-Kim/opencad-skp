@@ -161,6 +161,20 @@ export interface PlateAsk {
   size?: SizeAsk;
   /** 615차: 마감을 이렇게 바꾼 목록을 낸다(convert/finish.ts) */
   finish?: FinishAsk;
+  /** 616차: 판을 더하고 구멍을 뚫은 목록을 낸다(convert/fit.ts) */
+  fit?: FitAsk;
+}
+/** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */
+export interface FitAsk {
+  /** 더할 판: 앞면의 고리와 앞이 보는 쪽, 두께(mm). mat: 재질의 이름(빈 글이면 칠하지 않음), color: 파일에 없는 재질의 색 */
+  adds: { name: string; mat: string; color?: [number, number, number, number]; ring: [number, number, number][]; n: [number, number, number]; thick: number }[];
+  /** 뚫을 구멍: 부품(apartsOf의 차례)과 뚫는 쪽, 고리. round: 원을 나눈 것이다 */
+  cuts: { i: number; n: [number, number, number]; ring: [number, number, number][]; round?: true }[];
+}
+/** 뚫지 못한 구멍(cuts의 몇째). miss: 그 자리에 판이 없음, edge: 판의 끝에 걸침, hit: 다른 구멍이나 홈에 걸침 */
+export interface FitStop {
+  cut: number;
+  why: 'miss' | 'edge' | 'hit';
 }
 /** 615차: 마감 바꾸기. own: 그 부품들(apartsOf의 차례 — 찾은 목록 그대로의 것)의 from 재질을 to로. 빈 이름은 재질을 칠하지 않은 면이다. paints: 파일에 없는 재질의 색 */
 export interface FinishAsk {
@@ -886,6 +900,8 @@ export interface MeshResult {
   lays?: PlateLay[][];
   /** 614차: 치수를 바꾼 가구 */
   sized?: SizeMade;
+  /** 616차: 뚫지 못한 구멍들(지은 장면은 made) */
+  fitted?: { stops: FitStop[] };
   /** 615차: 마감을 바꾼 장면 */
   made?: MadeScene;
   /** 572차: 앞 판의 부품과 견준 것. 앞 판을 읽지 못했으면 그 알림만 */

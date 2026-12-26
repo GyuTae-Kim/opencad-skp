@@ -156,6 +156,19 @@ export async function finishedPlates(scene: Scene3d, name: string, scope: MeshSc
   const { tree, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
   return { ...out, made: { meshes, lines, meta: { tree, faceRuns, segmentCurves, materialStats } } };
 }
+/** 616차: 필러와 걸레받이를 더하고 구멍을 뚫은 장면(fit.ts)에서 같은 길로 부품을 다시 찾는다 */
+export async function fittedPlates(scene: Scene3d, name: string, scope: MeshScope): Promise<MeshResult> {
+  const { fitScene } = await import('./fit');
+  const { fit: ask, ...plates } = scope.plates!;
+  checkScope(scene, scope);
+  const was = scenePlates(scene, scope);
+  if (!was) return { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' };
+  const { scene: next, parts, stops } = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), ask!, scope.parts);
+  const out = sceneToPlates(next, name, { ...scope, parts, meshes: next.meshes.length, triangles: next.meshes.reduce((n, m) => n + triCount(m), 0), plates });
+  const { meshes, lines, meta } = next;
+  const { tree, treeInfo, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
+  return { ...out, fitted: { stops }, made: { meshes, lines, meta: { tree, ...(treeInfo ? { treeInfo } : {}), faceRuns, segmentCurves, materialStats } } };
+}
 /** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 표. 목록에 놓인 방향(turns)을 먼저 적어 두어야 한다 */
 function tableOf(scene: Scene3d, { list }: Pick<PlateSheet, 'list'>): PlateGoods {
   const tree = readTree(scene);

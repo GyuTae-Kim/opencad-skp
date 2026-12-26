@@ -69,6 +69,9 @@ const TOUCHES: Record<string, number> = {
   'app/sawstore.ts': 2,
   // 615차: 파일에 없는 재질의 이름과 색 읽기 · 쓰기
   'app/finishstore.ts': 2,
+  // 616차: 이름 붙인 잰 벽 읽기 · 쓰기, 재질의 그림 DB 열기
+  'app/fitstore.ts': 2,
+  'app/finishpics.ts': 1,
   // 613차: 틀을 기억해 두었는지, 틀 읽기·쓰기
   'app/setkey.ts': 1,
   'app/setstore.ts': 2,

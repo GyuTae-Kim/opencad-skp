@@ -4,7 +4,9 @@
  * 저장은 장면과 범위(MeshScope.parts)로 하므로 결과도 그 꼴로 돌려준다: 바뀐 그물만 새 배열로 바꾸고, 어느 삼각형이 어느 그룹 것인지(나무 구간)를 맞춰 적는다.
  * 그래서 STL·OBJ·GLB를 적는 코드는 자른 장면인지 모른다.
  */
+import type { IndexRange } from 'opencad-viewer3d';
 import type { LineSet3d, Mesh3d, Scene3d } from 'opencad-viewer3d/types';
+import { readFaceIndex } from '../app/faces';
 import type { SceneParts } from '../app/protocol';
 import { readTree, runStops, type TreeView } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
@@ -227,6 +229,66 @@ export function rebuild(
   return { scene: out, parts: next };
 }
 
+/** 그물에서 떼어 낸 몫. kind: 표시한 번호, first: 면마다의 첫 삼각형 */
+export interface Off {
+  item: number;
+  kind: number;
+  cut: Mesh3d;
+  runs: Made<Mesh3d>['runs'];
+  first: Uint32Array | null;
+}
+/** 616차(615차의 것을 나눔): 표시한 삼각형을 그물에서 떼어 낸다(표시의 번호마다 그물 하나). 남은 그물과 면의 구간, 일부만 보이던 그물에서 남은 것 가운데 보이던 구간을 준다. 한 면은 통째로 한 번호여야 한다 */
+export function splitOff(scene: Scene3d, parts: SceneParts, marks: ReadonlyMap<number, { of: Uint16Array; kinds: number }>, give: (x: Off) => void): { mesh: Map<number, Made<Mesh3d>>; faceRuns: (Uint32Array | null)[]; left: Map<number, IndexRange[]> } {
+  const shown = new Map(parts);
+  const left = new Map<number, IndexRange[]>();
+  const index = readFaceIndex(scene);
+  const runs = pieces(scene, runTree(scene), [...marks.keys()].map((item): SceneParts[number] => [item, null]));
+  const mesh = new Map<number, Made<Mesh3d>>();
+  const faceRuns: (Uint32Array | null)[] = scene.meshes.map((_, i) => index.faceRuns[i] ?? null);
+  for (const [item, { of, kinds }] of marks) {
+    const m = scene.meshes[item]!;
+    const I = m.indices ?? Uint32Array.from({ length: m.positions.length / 3 }, (_, i) => i);
+    const old = index.faceRuns[item];
+    const starts = old && new Set(old);
+    for (let kind = 0; kind <= kinds; kind++) {
+      const tri: number[] = [];
+      const from: number[] = [];
+      const first: number[] = [];
+      const own: { node: number; count: number }[] = [];
+      for (const { node, start, count } of runs.get(item) ?? []) {
+        let n = 0;
+        for (let t = start; t < start + count; t++) {
+          if (of[t] !== kind) continue;
+          // 면의 첫 삼각형: 한 면은 통째로 한 부품의 것이라 갈라지지 않는다
+          if (!starts || starts.has(t)) first.push(tri.length / 3);
+          tri.push(I[3 * t]!, I[3 * t + 1]!, I[3 * t + 2]!);
+          from.push(t);
+          n++;
+        }
+        if (n) own.push({ node, count: n });
+      }
+      const list = old ? Uint32Array.from(first) : null;
+      if (kind) {
+        if (tri.length) give({ item, kind, cut: compact(m, [{ tri }]), runs: own, first: list });
+        continue;
+      }
+      mesh.set(item, { item: compact(m, [{ tri }]), runs: own });
+      faceRuns[item] = list;
+      // 일부만 보이던 그물이면 남은 것 가운데 보이던 것만
+      const some = shown.get(item);
+      if (!some) continue;
+      const on = new Uint8Array(of.length);
+      for (const { start, count } of some) on.fill(1, start, start + count);
+      const ranges: IndexRange[] = [];
+      from.forEach((t, k) => { if (!on[t]) return; const last = ranges[ranges.length - 1]; if (last && last.start + last.count === k) last.count++; else ranges.push({ start: k, count: 1 }); });
+      left.set(item, ranges);
+    }
+  }
+  return { mesh, faceRuns, left };
+}
+/** splitOff의 left를 새 범위에 맞춘다 */
+export const shownIn = (parts: SceneParts, left: ReadonlyMap<number, IndexRange[]>): SceneParts => parts.flatMap(([item, list]): SceneParts => { const some = left.get(item); return some === undefined ? [[item, list]] : some.length ? [[item, some]] : []; });
+
 /**
  * 615차: 다시 짠 장면(got)의 구간을 처음 나무의 차례로 늘어놓고, 노드마다의 처음과 끝(runFirst · runEnd)도 맞춘다. 저장은 rebuild의 것으로 되지만, 부품을 다시 찾으려면 노드의 구간이 한데 모여 있어야 한다(app/tree.ts nodeRanges)
  */
@@ -235,10 +297,12 @@ export function inOrder(scene: Scene3d, got: Scene3d): Scene3d {
   if (!t) return got;
   const rank = new Map<number, number>();
   t.runNode.forEach((n, r) => { if (!rank.has(n)) rank.set(n, r); });
-  const by = (x: number, y: number): number => (rank.get(x) ?? x) - (rank.get(y) ?? y);
+  // 616차: 새로 더한 노드(fit.ts)는 모든 구간의 뒤다
+  const seat = (n: number): number => rank.get(n) ?? t.runNode.length + n;
+  const by = (x: number, y: number): number => seat(x) - seat(y);
   const made = got.meta!.tree as { runItem: Uint32Array; runStart: Uint32Array; runNode: Int32Array };
   const order = Array.from(made.runNode.keys()).sort((x, y) => by(made.runNode[x]!, made.runNode[y]!) || made.runItem[x]! - made.runItem[y]! || made.runStart[x]! - made.runStart[y]!);
-  const at = order.map((r) => rank.get(made.runNode[r]!)!);
+  const at = order.map((r) => seat(made.runNode[r]!));
   const from = (v: number): number => { let [lo, hi] = [0, at.length]; while (lo < hi) { const m = (lo + hi) >> 1; if (at[m]! < v) lo = m + 1; else hi = m; } return lo; };
   return { ...got, meta: { ...got.meta, tree: { ...made, runItem: Uint32Array.from(order, (r) => made.runItem[r]!), runStart: Uint32Array.from(order, (r) => made.runStart[r]!), runNode: Int32Array.from(order, (r) => made.runNode[r]!), runFirst: Uint32Array.from(t.runFirst, from), runEnd: Uint32Array.from(t.runEnd, from) } } };
 }

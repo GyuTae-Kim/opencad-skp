@@ -25,6 +25,7 @@ import { chunksOf, type Chunk, frontOf, inside, kindsOf, numbersOf, type Side, S
 import { mixNodes, mixText, uiText } from './i18n';
 import { type Found, Keep, type Kept, type KeptTurn, lasting, lastingMatch, lastingWays, type Look, type Mark, pairs, stood, told } from './keep';
 import { carryLaid, cutKeys, type Laid, mergeLaid, renewed, tidy } from './laid';
+import { lastingFit } from './fitstore';
 import { lastingInstall, mergePuts } from './installs';
 import { anyLoaded, carryLoads, mergeLoads, renewLoads } from './loads';
 import { carryMarks, cutCounts, type KeptDone, keyOf, type PieceId, type Pieces, readMarks, writeMarks } from './shopmarks';
@@ -97,7 +98,7 @@ export interface Trimmed {
   cut: Cut | null;
 }
 /** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것, 재료비에 넣은 값(598차), 고친 조립 차례(603차), 고른 경첩의 쪽과 견적서에 적은 것(605차) */
-type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'match' | 'quote' | 'finish' | 'load' | 'install'>;
+type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'match' | 'quote' | 'finish' | 'load' | 'install' | 'fit'>;
 
 /** 다른 기기에서 온 조립 차례와 경첩의 쪽. mine: 이 파일에서 저장한 것인가 */
 const handed = ({ steps, ways, match, load, install }: Kept, mine: boolean): Pick<Kept, 'steps' | 'ways' | 'match' | 'load' | 'install'> => { const [s, w, m, i] = mine ? [steps, ways, match, install] : [lasting(steps), lastingWays(ways), lastingMatch(match), lastingInstall(install)]; return { ...(s ? { steps: s } : {}), ...(w ? { ways: w } : {}), ...(m ? { match: m } : {}), ...(load ? { load } : {}), ...(i ? { install: i } : {}) }; };
@@ -270,7 +271,7 @@ export class FurnView {
         if (!alive()) return false;
         this.done = done ?? null;
       }
-      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs, steps: lasting(found.rec.steps), ways: lastingWays(found.rec.ways), match: lastingMatch(found.rec.match), quote: found.rec.quote, finish: found.rec.finish, load: found.rec.load, install: lastingInstall(found.rec.install) });
+      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs, steps: lasting(found.rec.steps), ways: lastingWays(found.rec.ways), match: lastingMatch(found.rec.match), quote: found.rec.quote, finish: found.rec.finish, load: found.rec.load, install: lastingInstall(found.rec.install), fit: lastingFit(found.rec.fit) });
       else if (given || (shop && !shop.own)) this.save(given ? handed(given.rec, given.mine) : {});
       this.tellKept();
       this.tellShop();
@@ -568,6 +569,7 @@ export class FurnView {
       ...('finish' in part ? { finish: part.finish } : {}),
       ...('load' in part ? { load: part.load } : {}),
       ...('install' in part ? { install: part.install } : {}),
+      ...('fit' in part ? { fit: part.fit } : {}),
       ...(this.parts ? { parts: this.parts.kept } : {}),
       ...(this.done ? { done: (this.done = this.renew(this.done)) } : {}),
     });
@@ -929,7 +931,7 @@ export class FurnView {
     }
     if (!now) return;
     this.take(now.chunks, now.no);
-    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs, steps: wiped.steps, ways: wiped.ways, match: wiped.match, quote: wiped.quote, load: wiped.load, install: wiped.install });
+    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs, steps: wiped.steps, ways: wiped.ways, match: wiped.match, quote: wiped.quote, load: wiped.load, install: wiped.install, fit: wiped.fit });
     // 603차: 되돌린 조립 차례로, 605차: 되돌린 경첩의 쪽으로 다시
     if (wiped.steps || wiped.ways || wiped.match) this.host.changed();
     this.host.show();

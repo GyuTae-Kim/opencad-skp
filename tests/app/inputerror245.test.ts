@@ -143,6 +143,10 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   // 615차
   79: { what: '값을 넣지 않은 재료의 값, 안에서 고객이 낼 금액', handling: '오류 글(묶음의 role=alert — 「값을 읽지 못했습니다. 0이거나 0보다 큰 수를 넣으세요.」, 소수점의 꼴이 다르면 그 까닭)과 aria-invalid · aria-describedby. 친 글은 남겨 두고 그 칸으로 초점을 돌려준다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
   80: { what: '안의 이름 · 재질의 이름 · 제안서의 제목과 소개 글 · 고객이 볼 재질의 이름, 색, 고르는 칸들, 넣을 안과 넣을 것(체크)', handling: '받을 수 없는 값 없음(글 그대로, 고르기, 켬·끔). 빈 이름이나 이미 있는 이름으로 재질을 더하려 하면 오류 글(〃)로 까닭과 할 일을 말한다', verdict: '셈 밖' },
+  // 616차
+  81: { what: '넣은 그림이 덮는 폭과 높이', handling: '못 받은 값(글 · 0 · 음수)은 aria-invalid와 묶음의 오류 글(79번과 같은 칸)에 aria-describedby. 친 글은 남겨 두고 그 칸으로 초점을 돌려준다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
+  82: { what: '현장에서 잰 길이들과 필러의 폭 · 구멍의 여유 · 걸레받이가 들어간 깊이', handling: '오류 글(role=alert — 「길이를 읽지 못했습니다. 재지 않았으면 비워 두세요.」)과 aria-invalid · aria-describedby. 친 글은 남겨 두고 그 칸으로 초점을 돌려준다. 비운 칸은 재지 않은 것으로 보고 무엇을 모르는지 답에 적는다', verdict: '(가)(나)(다) 지킴 — 까닭과 할 일을 글로' },
+  83: { what: '맞출 벽 · 기억한 벽 · 놓는 자리 · 필러의 판 · 무엇 · 어느 벽(select), 잰 벽의 이름, 더할 필러(체크)', handling: '받을 수 없는 값 없음(고르기, 글 그대로, 켬·끔). 이름 없이 기억하려 하면 상태 글로 「잰 벽의 이름을 먼저 넣으세요.」와 그 칸으로 초점', verdict: '셈 밖' },
   // 607차
   62: { what: '포장과 출고의 현장이나 고객의 이름', handling: '적은 그대로 받는다', verdict: '셈 밖' },
   63: { what: '포장과 출고의 부품 옮기기(옮길 묶음 · 부품 · 개수 · 놓을 묶음)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
@@ -175,11 +179,12 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/spares.ts': [['checkbox', 40]],
   'app/costview.ts': [['select', 44], ['text', 45]],
   'app/installview.ts': [['text', 64], ['select', 65], ['select', 65]],
-  'app/poolview.ts': [['select', 66], ['select', 66], ['text', 66], ['text', 67], ['checkbox', 66], ['select', 66], ['text', 68]],
+  'app/poolview.ts': [['select', 66], ['select', 66], ['select', 66], ['text', 66], ['text', 67], ['checkbox', 66], ['select', 66], ['text', 68]],
   'app/matchview.ts': [['select', 71], ['text', 72], ['text', 72]],
   'app/setsview.ts': [['checkbox', 76], ['select', 76], ['text', 76], ['text', 75]],
   'app/resizeview.ts': [['text', 77], ['select', 78], ['select', 78], ['checkbox', 78], ['checkbox', 78]],
-  'app/finishview.ts': [['select', 80], ['text', 80], ['text', 80], ['color', 80], ['color', 80], ['text', 79], ['text', 79]],
+  'app/finishview.ts': [['select', 80], ['text', 80], ['text', 80], ['color', 80], ['color', 80], ['text', 81], ['text', 79], ['text', 79]],
+  'app/fitview.ts': [['select', 83], ['text', 82], ['text', 83], ['checkbox', 83]],
   'app/proposalview.ts': [['text', 80], ['textarea', 80], ['checkbox', 80], ['select', 80], ['text', 80]],
   'app/stockview.ts': [['text', 69], ['text', 69], ['checkbox', 70], ['select', 70], ['date', 70], ['select', 70], ['checkbox', 70], ['select', 70], ['select', 70], ['text', 69], ['checkbox', 70]],
   'app/loadview.ts': [['text', 61], ['text', 62], ['select', 63], ['checkbox', 60], ['select', 60]],
@@ -300,7 +305,7 @@ describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
     // 유입 ④-1: 「주소로 열기」 창의 파일 주소 칸도 오류 글을 칸에 잇는다
     // 561차: 축척 직접 넣기 칸(까닭 글은 칸 바로 아래 알림 줄)
     // 579차: 각재 자르기의 칸 둘(까닭 글은 칸 묶음 바로 아래)
-    expect(invalidAt).toEqual(['app/barview.ts', 'app/checkview.ts', 'app/costview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/finishview.ts', 'app/furnview.ts', 'app/installview.ts', 'app/labelview.ts', 'app/loadview.ts', 'app/matchview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/ordersample.ts', 'app/packview.ts', 'app/poolview.ts', 'app/printscale.ts', 'app/quoteview.ts', 'app/recut.ts', 'app/resizeview.ts', 'app/setsview.ts', 'app/sheetsview.ts', 'app/shopview.ts', 'app/stockview.ts', 'app/vcb.ts']);
+    expect(invalidAt).toEqual(['app/barview.ts', 'app/checkview.ts', 'app/costview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/finishview.ts', 'app/fitview.ts', 'app/furnview.ts', 'app/installview.ts', 'app/labelview.ts', 'app/loadview.ts', 'app/matchview.ts', 'app/nestview.ts', 'app/openurl.ts', 'app/ordersample.ts', 'app/packview.ts', 'app/poolview.ts', 'app/printscale.ts', 'app/quoteview.ts', 'app/recut.ts', 'app/resizeview.ts', 'app/setsview.ts', 'app/sheetsview.ts', 'app/shopview.ts', 'app/stockview.ts', 'app/vcb.ts']);
     // 601차: 작업장 화면의 이름표의 번호(까닭 글은 칸 바로 아래)
     expect(ROWS[FIELDS['app/shopview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     // 565차: 재단 배치의 칸 넷(까닭 글은 칸 묶음 바로 아래)

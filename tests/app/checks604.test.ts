@@ -18,7 +18,9 @@ import { keyOf, writeMarks } from '../../src/app/shopmarks';
 import { mmPerSceneUnit } from '../../src/app/units';
 import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
 import { skpToScene } from '../../src/index';
+import { type Drill, drilled, scene as sceneOf } from '../mateents';
 import { type Board, cabinet, drawer, type Group, suites } from '../suites';
+import { vffOf } from '../twowriters';
 
 type Made = { scene: ReturnType<typeof skpToScene>; out: ReturnType<typeof sceneToPlates> };
 const read = (bytes: Uint8Array): Made => {
@@ -73,7 +75,7 @@ const open = async ({ scene, out }: Made, print?: number) => {
   bars.set(list, out.prints ?? null);
   const calls: string[] = [];
   const boxes: { min: readonly number[]; max: readonly number[] }[] = [];
-  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호'), rehung: () => void calls.push('다시 닮') }, d, furn, nest, bars);
+  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호'), rehung: () => void calls.push('다시 닮'), layAt: (row, nth) => out.lays?.[row]?.[nth] ?? null }, d, furn, nest, bars);
   view.set(list, out.shapes!);
   view.render(root);
   view.open();
@@ -232,9 +234,9 @@ describe('604차: 만들기 전 점검', () => {
     const a = await open(clean);
     expect([a.texts('.check-said'), a.rows(), a.root.querySelector<HTMLDetailsElement>('.check-seen')!.open]).toEqual([['살필 것을 찾지 못했습니다.'], [], true]);
     const seen = a.texts('.check-seen li');
-    // 613차: 철물 구멍의 틀 +1. 기억한 틀이 없으면 보지 않았다고 적는다
-    expect(seen).toHaveLength(12);
-    expect(seen).toEqual(expect.arrayContaining(['철물 구멍의 틀과 다른 묶음: 「철물 구멍의 틀」에 기억한 틀이 없어 보지 않음', '문을 열 때 걸리는 것: 문으로 볼 것이 없음', '경첩에 걸리는 부품: 경첩도 컵 자리도 찾지 못해 보지 못함', '미닫이와 접는 문의 폭과 틈: 미닫이도 접는 문도 찾지 못함', '떠 있는 부품: 부품 5개를 봄 · 문과 서랍, 바닥에 놓인 것은 떠 있는 것으로 보지 않음']));
+    // 613차: 철물 구멍의 틀 +1. 기억한 틀이 없으면 보지 않았다고 적는다. 616차: 선반 구멍 줄 +1
+    expect(seen).toHaveLength(13);
+    expect(seen).toEqual(expect.arrayContaining(['서로 어긋난 선반 구멍 줄: 세운 판에 같은 간격으로 늘어선 구멍 줄이 없음', '철물 구멍의 틀과 다른 묶음: 「철물 구멍의 틀」에 기억한 틀이 없어 보지 않음', '문을 열 때 걸리는 것: 문으로 볼 것이 없음', '경첩에 걸리는 부품: 경첩도 컵 자리도 찾지 못해 보지 못함', '미닫이와 접는 문의 폭과 틈: 미닫이도 접는 문도 찾지 못함', '떠 있는 부품: 부품 5개를 봄 · 문과 서랍, 바닥에 놓인 것은 떠 있는 것으로 보지 않음']));
   });
   it('CSV와 종이: 줄마다 번호와 잰 값, 두 부품의 그림. 네 언어에 한국어가 남지 않는다', async () => {
     const a = await open(made);
@@ -262,5 +264,18 @@ describe('604차: 만들기 전 점검', () => {
       expect([lang, /[가-힣][^\n]{0,30}/.exec(left)?.[0] ?? '']).toEqual([lang, '']);
     }
     history.replaceState(null, '', '/');
+  });
+  it('616차: 오른쪽 옆판의 선반 구멍만 2 mm 높으면 앞뒤 두 줄을 한 가지로 적고 그 구멍으로 간다. 뒷줄의 구멍 하나가 더 빠진 것도 적는다', async () => {
+    const pins = (on: Drill['on'], by: number, skip = -1): Drill[] => Array.from({ length: 8 }, (_, k) => [50, 350].flatMap((y): Drill[] => (k === skip && y === 350 ? [] : [{ on, at: [y, 300 + 32 * k + by], r: 2.5, depth: 11, n: 12 }]))).flat();
+    const model = (by: number, skip = -1): Made => read(vffOf(sceneOf([['왼판', drilled([18, 400, 900], pins('x+', 0)), [0, 0, 0]], ['오른판', drilled([18, 400, 900], pins('x-', by, skip)), [582, 0, 0]], ['밑', drilled([564, 400, 18]), [18, 0, 0]], ['위', drilled([564, 400, 18]), [18, 0, 882]]])));
+    const a = await open(model(2));
+    expect(a.rows().filter((s) => s.includes('인 줄'))).toEqual([`${a.no('오른판')}번 오른판 ↔ ${a.no('왼판')}번 왼판 | 앞 변에서 350 mm인 줄 · 2 mm 높음 · 같은 만큼 어긋난 줄 2개`]);
+    [...a.root.querySelectorAll<HTMLElement>('.check-row')].find((b) => b.textContent!.includes('인 줄'))!.click();
+    const { min, max } = a.boxes.at(-1)!;
+    // 오른판 안쪽 면(x 582)의 뒷줄(y 350)에서 가장 낮은 구멍(높이 302)의 둘레 150 mm. 판의 끝(600 · 400)에서 멈춘다
+    expect([min, max].map((v) => v.map((x) => Math.round(x)))).toEqual([[432, 200, 152], [600, 400, 452]]);
+    document.body.replaceChildren();
+    const b = await open(model(0, 3));
+    expect(b.rows().filter((s) => s.includes('인 줄')).map((s) => s.split(' | ')[1])).toEqual(['앞 변에서 350 mm인 줄 · 상대에 있는 구멍 1개가 없음']);
   });
 });

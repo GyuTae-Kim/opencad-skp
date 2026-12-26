@@ -8,13 +8,11 @@
  * - 그물 하나를 여러 부품이 나눠 쓴다: 바뀐 면만 떼어 새 그물로 두고, 새 재질과 그물의 이음(meta.materialStats)을 적는다. 자리와 모서리, 구성 나무는 그대로다
  * - 일의 양: 면의 수
  */
-import type { IndexRange } from 'opencad-viewer3d';
 import type { Mesh3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
 import type { Apart } from '../app/apartmesh';
-import { readFaceIndex } from '../app/faces';
 import type { FinishAsk, SceneParts } from '../app/protocol';
 import type { SkpMaterialStat } from '../scene';
-import { compact, inOrder, type Made, pieces, rebuild, runTree } from './remesh';
+import { inOrder, type Made, rebuild, shownIn, splitOff } from './remesh';
 
 /** 재질을 칠하지 않은 면에 해석기가 붙인 이름 */
 export const BARE = '기본 재질';
@@ -63,70 +61,27 @@ export function finishScene(scene: Scene3d, aparts: readonly Apart[], ask: Finis
     for (const t of tris) m.of[t] = k + 1;
   }
   if (!marks.size) return { scene, parts };
-  const shown = new Map(parts);
-  const left = new Map<number, IndexRange[] | null>();
-  const index = readFaceIndex(scene);
-  const runs = pieces(scene, runTree(scene), [...marks.keys()].map((item): SceneParts[number] => [item, null]));
-  const mesh = new Map<number, Made<Mesh3d>>();
   const more: Made<Mesh3d>[] = [];
-  const [faceRuns, added]: [(Uint32Array | null)[], (Uint32Array | null)[]] = [scene.meshes.map((_, i) => index.faceRuns[i] ?? null), []];
+  const added: (Uint32Array | null)[] = [];
   /** 재질의 이름 → 새 그물들과, 뒷면에만 칠한 것 */
   const seats = new Map<string, { ids: string[]; behind: string[] }>();
   const seat = (name: string): { ids: string[]; behind: string[] } => { const key = name || BARE; let s = seats.get(key); if (!s) seats.set(key, (s = { ids: [], behind: [] })); return s; };
-  for (const [item, { of, kinds }] of marks) {
+  const { mesh, faceRuns, left } = splitOff(scene, parts, new Map([...marks].map(([item, { of, kinds }]) => [item, { of, kinds: kinds.length }])), ({ item, kind, cut, runs, first }) => {
     const m = scene.meshes[item]!;
-    const I = m.indices ?? Uint32Array.from({ length: m.positions.length / 3 }, (_, i) => i);
-    const old = index.faceRuns[item];
-    const starts = old && new Set(old);
-    for (let kind = 0; kind <= kinds.length; kind++) {
-      const tri: number[] = [];
-      const from: number[] = [];
-      const first: number[] = [];
-      const own: { node: number; count: number }[] = [];
-      for (const { node, start, count } of runs.get(item) ?? []) {
-        let n = 0;
-        for (let t = start; t < start + count; t++) {
-          if (of[t] !== kind) continue;
-          // 면의 첫 삼각형: 한 면은 통째로 한 부품의 것이라 갈라지지 않는다
-          if (!starts || starts.has(t)) first.push(tri.length / 3);
-          tri.push(I[3 * t]!, I[3 * t + 1]!, I[3 * t + 2]!);
-          from.push(t);
-          n++;
-        }
-        if (n) own.push({ node, count: n });
-      }
-      const cut = compact(m, [{ tri }]);
-      const list = old ? Uint32Array.from(first) : null;
-      if (!kind) {
-        mesh.set(item, { item: cut, runs: own });
-        faceRuns[item] = list;
-        // 일부만 보이던 그물이면 남은 것 가운데 보이던 것만
-        const some = shown.get(item);
-        if (some) {
-          const on = new Uint8Array(of.length);
-          for (const { start, count } of some) on.fill(1, start, start + count);
-          const ranges: IndexRange[] = [];
-          from.forEach((t, k) => { if (!on[t]) return; const last = ranges[ranges.length - 1]; if (last && last.start + last.count === k) last.count++; else ranges.push({ start: k, count: 1 }); });
-          left.set(item, ranges);
-        }
-        continue;
-      }
-      if (!tri.length) continue;
-      const [front, back] = kinds[kind - 1]!;
-      const id = `${m.id}~${kind}`;
-      const { edges: _, ...bare } = painted(cut, [fronts.get(m.id) ?? '', backs.get(m.id) ?? ''], [front, back], color);
-      void _;
-      more.push({ item: { ...bare, id }, runs: own });
-      added.push(list);
-      seat(front).ids.push(id);
-      if (back && back !== front) { const s = seat(back); s.ids.push(id); s.behind.push(id); }
-    }
-  }
+    const [front, back] = marks.get(item)!.kinds[kind - 1]!;
+    const id = `${m.id}~${kind}`;
+    const { edges: _, ...bare } = painted(cut, [fronts.get(m.id) ?? '', backs.get(m.id) ?? ''], [front, back], color);
+    void _;
+    more.push({ item: { ...bare, id }, runs });
+    added.push(first);
+    seat(front).ids.push(id);
+    if (back && back !== front) { const s = seat(back); s.ids.push(id); s.behind.push(id); }
+  });
   const got = rebuild(scene, parts, { mesh, more });
   const known = new Set(stats.map((s) => s.name));
   const fresh = [...seats.keys()].filter((name) => !known.has(name)).map((name): SkpMaterialStat => ({ name, color: [...(color(name === BARE ? '' : name) ?? WHITE)] as SkpMaterialStat['color'], textured: false, faces: 0, area: 0, meshIds: [] }));
   const next = [...stats, ...fresh].map((s): SkpMaterialStat => { const x = seats.get(s.name); return x ? { ...s, meshIds: [...s.meshIds, ...x.ids], ...(s.backMeshIds || x.behind.length ? { backMeshIds: [...(s.backMeshIds ?? []), ...x.behind] } : {}) } : s; });
   const out = inOrder(scene, got.scene);
   out.meta = { ...out.meta, materialStats: next, faceRuns: [...faceRuns, ...added] };
-  return { scene: out, parts: got.parts.flatMap(([item, list]): SceneParts => { const some = left.get(item); return some === undefined ? [[item, list]] : some?.length ? [[item, some]] : []; }) };
+  return { scene: out, parts: shownIn(got.parts, left) };
 }

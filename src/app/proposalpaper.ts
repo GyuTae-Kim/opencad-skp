@@ -12,6 +12,8 @@ import { put } from './platetext';
 export interface Chip {
   name: Mixed;
   color: string;
+  /** 616차: 사람이 넣은 그림 */
+  pic?: string;
 }
 /** 안 하나. changes: 무엇이 무엇으로, price: 고객이 낼 합계(적지 않으면 빈 글), more: 처음과의 차 */
 export interface PitchOption {
@@ -41,7 +43,7 @@ export interface Pitch {
 }
 const SKIP = { 'data-i18n-skip': '', translate: 'no' };
 const pic = (src: string, cls: string): HTMLElement => h('div', { class: `pitch-pic pack-keep ${cls}` }, h('img', { src, alt: '' }));
-const chip = ({ name, color }: Chip): HTMLElement => h('span', { class: 'pitch-chip' }, h('i', { style: `background:${color}` }), h('span', {}, ...mixNodes(name)));
+const chip = ({ name, color, pic: src }: Chip): HTMLElement => h('span', { class: 'pitch-chip' }, src ? h('img', { src, alt: '' }) : h('i', { style: `background:${color}` }), h('span', {}, ...mixNodes(name)));
 const lines = (s: string, cls = ''): HTMLElement[] => s.split('\n').filter((x) => x.trim()).map((x) => h('p', cls ? { class: cls } : {}, x));
 
 function tableOf({ heads, rows }: NonNullable<Pitch['table']>): HTMLElement {

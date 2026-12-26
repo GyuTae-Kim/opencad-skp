@@ -256,4 +256,34 @@ describe('609차: 여러 현장 함께 재단', () => {
     }
     expect(korean).toEqual([]);
   });
+  it('616차: 무늬 묶음을 모은 채 묶고 고친다. 고친 것은 그 파일의 기억에 이어지고, 거기서 다시 고치면 따라온다. 다른 현장의 부품은 묶지 않고, 앞에 모은 것은 그렇다고 말한다', async () => {
+    // 앞의 시험이 바꾼 언어를 되돌린다: 현장의 글자가 언어를 따른다
+    document.documentElement.lang = 'ko';
+    const doors = (k: number, site: string): Job => { const j = job(k, site, [[1, '문', [700, 400, 18], '참나무', 2]]); return { ...j, fronts: [0, 1].map((nth) => ({ id: `0000000${nth}`, row: 0, nth, unit: 1, plane: 0, at: [403 * nth, 0] as [number, number], way: 1 as const, seen: true, lead: true as const })) }; };
+    await open();
+    const [HAN, NAM] = [doors(1, '한강'), doors(2, '남산')];
+    await take(parts(HAN));
+    await take(parts(NAM));
+    await take(parts(job(3, '옛것', [[1, '판', [700, 400, 18], '참나무', 1]])));
+    const fold = (): void => { const el = $<HTMLDetailsElement>('.nest-match'); if (!el.open) { el.open = true; el.dispatchEvent(new Event('toggle')); } };
+    fold();
+    const at = (id: string): HTMLInputElement => $<HTMLInputElement>(`[data-match="${id}"]`);
+    expect([texts('[data-pool="match-site"] option'), texts('.match-offer .match-name'), texts('.nest-match .hint').some((x) => x.endsWith('다시 더하면 묶을 수 있습니다: 옛것'))]).toEqual([['가 · 한강', '나 · 남산'], ['부품 번호 가-1, 가-1 · 가구 1'], true]);
+    at('offer-0').click();
+    const kept = async (j: Job): Promise<unknown> => { const k = new Keep(Promise.resolve(Uint8Array.from(j.key.match(/../g)!, (x) => parseInt(x, 16)).buffer), { id: -1, name: j.file }); await k.open(); return k.mineNow?.match?.map((x) => [x.ids, x.join]); };
+    expect([await kept(HAN), texts('[data-pool="match-site"] option')[0]]).toEqual([[[['00000000', '00000001'], 'gap']], '가 · 한강 · 묶음 1개']);
+    at('add-0').value = '나-1';
+    at('plus-0').click();
+    expect(texts('.match-group .nest-error')).toEqual(['나-1번: 다른 현장의 부품입니다. 묶음은 한 현장 안에서만 만듭니다.']);
+    await seat();
+    expect(texts('.nest-run')).toEqual(['무늬 가·A: 1/2 → 가-1번, 2/2 → 가-1번']);
+    // 그 파일에서 다시 고친 것은 모음을 다시 열면 따라온다
+    const k = new Keep(Promise.resolve(Uint8Array.from(HAN.key.match(/../g)!, (x) => parseInt(x, 16)).buffer), { id: -1, name: HAN.file });
+    await k.open();
+    k.put({ ...k.mineNow!, match: [{ ids: ['00000000', '00000001'], grain: 'h', join: 'kerf', line: '', gap: 0 }] });
+    await view.open();
+    root.replaceChildren();
+    view.render(root);
+    expect([at('join-0').value, at('grain-0').value]).toEqual(['kerf', 'h']);
+  });
 });

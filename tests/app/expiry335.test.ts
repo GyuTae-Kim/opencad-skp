@@ -39,6 +39,7 @@ import { QUOTE_KEY } from '../../src/app/quotestore';
 import { SHEETS_KEY } from '../../src/app/sheetstore';
 import { KEEP_KEY } from '../../src/app/keepkey';
 import { FINISH_KEY } from '../../src/app/finishstore';
+import { SITES_KEY } from '../../src/app/fitstore';
 import { SAW_KEY } from '../../src/app/sawstore';
 import { SETS_KEY } from '../../src/app/setkey';
 import { PAPER_KEY } from '../../src/app/paperstore';
@@ -81,6 +82,9 @@ const STORES: [where: string, name: string, limit: string, wipe: string, know: s
   // 612차
   ['localStorage', SAW_KEY, '값마다 40자, 겹칠 수는 20까지(미터와 인치 한 벌씩)', '브라우저 지움', '칸(원판을 켜는 차례 — 조기대의 가장 먼 자리 · 가장 긴 켜기 · 먼저 켤 쪽 · 겹쳐 켤 장수). 여기서 고른 것은 이 브라우저에 기억한다고 칸 아래에 적음'],
   ['localStorage', FINISH_KEY, '200개, 이름은 80자까지', '브라우저 지움', '칸(마감 바꿔 보기의 파일에 없는 재질 — 이름과 색, 615차). 이 브라우저에 기억한다고 칸 위에 적음'],
+  // 616차
+  ['IndexedDB', 'opencad-skp-finishes/pics', '재질마다 그림 하나(긴 쪽 1,024화소까지 줄인 것)', '「그림 빼기」·재질을 지움·브라우저 지움', '「마감 바꿔 보기」의 재질 칸 위 안내(이 기기 밖으로 나가지 않는다고 적음)'],
+  ['localStorage', SITES_KEY, '이름 붙인 벽마다 잰 값(이름 60자). 수의 한도는 없음', '「기억에서 지우기」·브라우저 지움', '칸(현장 벽에 맞추기 — 기억한 벽 쓰기)'],
   // 613차
   ['localStorage', SETS_KEY, '사람이 더한 틀만(이름 60자, 구멍마다 네 수). 수의 한도는 없음', '「이 틀 지우기」 · 브라우저 지움', '칸(철물 구멍의 틀 — 이름과 구멍의 지름 · 깊이 · 자리, 짝, 철물의 종류의 지문). 기억하지 못하면 그렇다고 적고, 파일로 저장해 옮긴다'],
   // 574차
@@ -115,22 +119,23 @@ function srcFiles(): [string, string][] {
 }
 
 describe('335차 (A) (가)·(나) 자료 자리 표 — 열쇠·한도가 소스와 같고, persist()를 저절로 부르지 않는다', () => {
-  it('IndexedDB 셋·localStorage 스물하나·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
+  it('IndexedDB 넷·localStorage 스물둘·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
     const c = checker();
-    c.see(`시험 틀: 자리 ${STORES.length}(스물일곱)`, STORES.length === 27);
+    c.see(`시험 틀: 자리 ${STORES.length}(스물아홉)`, STORES.length === 29);
     // 열쇠·한도(바뀌면 표와 카드 안내를 함께 본다)
     c.see(`최근 문서 DB ${RECENT_DB}/${RECENT_STORE}·${RECENT_DATA_STORE}`, RECENT_DB === 'opencad-skp' && RECENT_STORE === 'recent' && RECENT_DATA_STORE === 'recent-data');
     c.see(`최근 문서 한도 ${RECENT_MAX}개·${RECENT_MAX_BYTES} B·공유 자리 ${SHARED_MAX_AGE_MS} ms`, RECENT_MAX === 8 && RECENT_MAX_BYTES === 60 * MB && SHARED_MAX_AGE_MS === 600_000);
     c.see(`파일별 안내 한도 ${GUIDE_FILES_MAX}개·${GUIDE_STORE_MAX_CHARS}글자`, GUIDE_FILES_MAX === 40 && GUIDE_STORE_MAX_CHARS === 400_000);
-    // localStorage 열쇠: src의 'opencad-skp.…' 글자 모두 = 표의 스물하나(새 열쇠가 생기면 표를 고친다)
+    // localStorage 열쇠: src의 'opencad-skp.…' 글자 모두 = 표의 스물둘(새 열쇠가 생기면 표를 고친다)
     const files = srcFiles();
     const literal = new Set<string>();
     for (const [, t] of files) for (const m of t.matchAll(/'(opencad-skp\.[\w-]+)'/g)) literal.add(m[1]!);
     const table = STORES.filter((s) => s[0] === 'localStorage').map((s) => s[1]);
     c.see(`localStorage 열쇠 — src ${[...literal].sort().join(' ')} · 표 ${[...table].sort().join(' ')}`, JSON.stringify([...literal].sort()) === JSON.stringify([...table].sort()));
-    // IndexedDB를 여는 곳은 recent.ts와 poolstore.ts(609차 — 다른 DB)와 서비스 워커(공유 받기 — recent.ts와 같은 DB 이름·한도)
+    // IndexedDB를 여는 곳은 recent.ts와 poolstore.ts(609차 — 다른 DB), finishpics.ts(616차 — 다른 DB)와 서비스 워커(공유 받기 — recent.ts와 같은 DB 이름·한도)
     const idb = files.filter(([, t]) => /\bindexedDB\b/.test(t.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ''))).map(([f]) => f);
-    c.see(`IndexedDB를 쓰는 src ${idb.join(' ')}(poolstore.ts·recent.ts)`, JSON.stringify([...idb].sort()) === JSON.stringify(['src/app/poolstore.ts', 'src/app/recent.ts']));
+    c.see(`IndexedDB를 쓰는 src ${idb.join(' ')}(finishpics.ts·poolstore.ts·recent.ts)`, JSON.stringify([...idb].sort()) === JSON.stringify(['src/app/finishpics.ts', 'src/app/poolstore.ts', 'src/app/recent.ts']));
+    c.see('재질 그림의 DB 이름이 표와 같지 않음', read('src/app/finishpics.ts').includes("['opencad-skp-finishes', 'pics']"));
     c.see('모음의 DB 이름이 표와 같지 않음', read('src/app/poolstore.ts').includes("['opencad-skp-pool', 'pool', 'now']"));
     const sw = read('tools/sw-template.js');
     for (const line of ["const DB = 'opencad-skp';", "const STORE = 'recent';", "const DATA = 'recent-data';", 'const RECENT_MAX = 8;', 'const RECENT_MAX_BYTES = 60 * 1024 * 1024;', "const PREFIX = 'opencad-skp-';"])

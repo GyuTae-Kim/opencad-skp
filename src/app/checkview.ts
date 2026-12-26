@@ -32,7 +32,7 @@ import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
 import { nameOf, num, save, table, text } from './partscsv';
 import { MARGIN, PAPERS } from './printscale';
-import type { PlateList, PlateLoop } from './protocol';
+import type { PlateLay, PlateList, PlateLoop } from './protocol';
 import type { SetsView } from './setsview';
 import { gather } from './sizeview';
 import { type Fig, figOf, figSvg, viewFor } from './steplay';
@@ -61,6 +61,8 @@ export interface CheckHost {
   /** 613차: 철물 구멍의 틀로 견준 것(기억한 틀이 없으면 null)과, 틀이 달라졌는지 볼 글 */
   sets?(): Promise<Awaited<ReturnType<SetsView['finds']>>>;
   setsSign?(): string;
+  /** 616차: 놓인 판의 자세 */
+  layAt?(row: number, nth: number): PlateLay | null;
 }
 
 // ───────────────────────── 기억하는 값 ─────────────────────────
@@ -245,7 +247,7 @@ export class CheckView {
       const flat = list.rows.some((r) => !r.bar);
       const sets = (await this.host.sets?.()) ?? null;
       if (!alive()) return;
-      const got = await pace(checkAll({ d, list, furn, model: this.model, shapes, values, ways, boards: flat ? this.nest.unfit() : null, bars: list.rows.some((r) => r.bar) ? this.bars.tooLong() : null, sets }), alive);
+      const got = await pace(checkAll({ d, list, furn, model: this.model, shapes, values, ways, boards: flat ? this.nest.unfit() : null, bars: list.rows.some((r) => r.bar) ? this.bars.tooLong() : null, sets, ...(this.host.layAt ? { layAt: (row: number, nth: number) => this.host.layAt!(row, nth) } : {}) }), alive);
       if (!got || !alive()) return;
       [this.busy, this.report] = [false, got];
       this.draw();

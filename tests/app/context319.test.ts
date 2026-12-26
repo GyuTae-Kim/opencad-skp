@@ -91,7 +91,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
    * 591차: 작업 묶음의 「종이」와 「가공 도면을 재는 기준」(packview.ts) — change는 고른 값을 적고 그 아래의 상태 글만 다시 쓴다(인쇄는 단추로)
    */
   /** 593차: 위의 종이들과 돌리기, 재는 기준은 고른 값을 이 브라우저에도 적는다(paperstore.ts · keep.ts). 이름표의 「찍는 차례」 — change는 고른 값을 적고 장수와 첫 이름표의 본만 다시 그린다 */
-  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts', 'furnview.ts', 'costview.ts', 'orderview.ts', 'ordersample.ts', 'sheetsview.ts', 'shopview.ts', 'stepview.ts', 'checkview.ts', 'quoteview.ts', 'loadview.ts', 'installview.ts', 'poolview.ts', 'stockview.ts', 'matchview.ts', 'setsview.ts', 'resizeview.ts', 'finishview.ts', 'proposalview.ts'];
+  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts', 'furnview.ts', 'costview.ts', 'orderview.ts', 'ordersample.ts', 'sheetsview.ts', 'shopview.ts', 'stepview.ts', 'checkview.ts', 'quoteview.ts', 'loadview.ts', 'installview.ts', 'poolview.ts', 'stockview.ts', 'matchview.ts', 'setsview.ts', 'resizeview.ts', 'finishview.ts', 'proposalview.ts', 'fitview.ts'];
   it('(마)·(라) 닫힌 select 0(3.2.2로 판정한 둘 밖), 목록 이동(listKeys)은 초점만 옮기고 누르지 않는다, 장면 탭·패널 탭은 손으로 고르기(APG)', () => {
     const c = checker();
     for (const f of APP_FILES) {
@@ -116,8 +116,11 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
     c.see('setsview.ts: 고르는 칸의 change가 고른 값 적기·다시 견주기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/setsview.ts')) && (read('src/app/setsview.ts').match(/this\.select\(/g) ?? []).length === 5);
     // 614차: 고를 가구는 그 가구의 지금 크기를 다시 재고(3D의 강조가 따라간다), 나누는 법 · 늘릴 부품 · 구멍이 지킬 자리는 고른 값을 적고 다시 짓는다. 앞의 짓기는 차례가 지나 버리고, 같은 칸으로 되돌릴 수 있고 초점이 남는다
     c.see('resizeview.ts: 고르는 칸의 change가 고른 값 적기·다시 재기·다시 짓기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/resizeview.ts')) && (read('src/app/resizeview.ts').match(/this\.select\(/g) ?? []).length === 3);
+    // 616차: 맞출 벽 · 기억한 벽 · 놓는 자리 · 필러의 판 · 무엇 · 어느 벽은 고른 값을 적고 다시 셈한다. 짓는 것은 「이 벽에 맞춘 가구로 보기」를 눌러야 하고, 같은 칸으로 되돌릴 수 있고 초점이 남는다. 기억한 벽을 고르면 그 벽의 값으로 바뀐다(처음 줄은 「고르세요」)
+    c.see('fitview.ts: 고르는 칸의 change가 고른 값 적기·다시 셈하기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/fitview.ts')) && (read('src/app/fitview.ts').match(/this\.select\(/g) ?? []).length === 6);
+    // 616차 +1: 넣은 그림의 결이 가는 쪽
     // 615차: 볼 안 · 무엇으로 바꿀지 · 부품의 갈래 · 3D 보기 · 통화 · 원판의 돌리기는 고른 값을 적고 묶음과 3D 보기만 다시 그린다. 셈은 「셈하기」를 눌러야 하고, 같은 칸으로 되돌릴 수 있고 초점이 남는다
-    c.see('finishview.ts·proposalview.ts: 고르는 칸의 change가 고른 값 적기·다시 그리기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/finishview.ts')) && (read('src/app/finishview.ts').match(/this\.select\(/g) ?? []).length === 6 && /paper\.addEventListener\('change', \(\) => savePaper\(finish\.d\.units, paper\.value\)\);/.test(read('src/app/proposalview.ts')));
+    c.see('finishview.ts·proposalview.ts: 고르는 칸의 change가 고른 값 적기·다시 그리기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/finishview.ts')) && (read('src/app/finishview.ts').match(/this\.select\(/g) ?? []).length === 7 && /paper\.addEventListener\('change', \(\) => savePaper\(finish\.d\.units, paper\.value\)\);/.test(read('src/app/proposalview.ts')));
     // 610차: 발주 목록의 칸은 고른 것을 적고 그 칸으로 초점을 돌려준다(사는 것과 장부의 줄은 단추로). 갈래를 바꾸면 넣을 칸이 바뀐다
     c.see('stockview.ts: 장부의 재료·종이·들고난 까닭·갈래의 change가 고른 값 적기·다시 그리고 초점 돌려주기 밖의 일을 함', /this\.done\(\[\], `link-\$\{id\}`\);/.test(read('src/app/stockview.ts')) && /paper\.addEventListener\('change', \(\) => savePaper\(/.test(read('src/app/stockview.ts')) && /how\.addEventListener\('change', \(\) => \{ const why = [^}]*if \(why\) \[this\.hand\] = why; \}\);/.test(read('src/app/stockview.ts')) && /Object\.assign\(adding, \{ kind: k, off: false \}\); this\.done\(\[\], 'add-kind'\); \}\);/.test(read('src/app/stockview.ts')));
     // 609차: 앉히는 법과 같은 판인지는 고른 것을 적고 앞의 배치를 거둔 뒤 그 칸으로 초점을 돌려준다(배치는 단추로)

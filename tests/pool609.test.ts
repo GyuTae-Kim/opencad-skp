@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { nestSteps, type NestPlan, type NestSetup, ordered, poolSteps, type PoolWay } from '../src/convert/nest';
 import { readNo, setLetters, SITE, siteLetter, noText } from '../src/app/partno';
-import { asksOf, backOf, boardsOf, emptyPool, type Job, jobNo, kinOf, layerIn, lotsOf, type Pool, poolFile, poolList, readPool, jobFile, kitsIn, removeJob, replaceJob, setSets, startedIn, syncJob } from '../src/app/pool';
+import { asksOf, backOf, boardsOf, emptyPool, type Job, jobNo, kinOf, layerIn, lotsOf, type Pool, poolFile, poolList, readPool, jobFile, kitsIn, removeJob, replaceJob, setSets, spreadMatch, startedIn, syncJob, boardsFor } from '../src/app/pool';
 import { mixText } from '../src/app/i18n';
 import { rowSaid, sayFor } from '../src/app/setjob';
 import { DEFAULT_UNITS } from '../src/app/units';
@@ -171,5 +171,26 @@ describe('609차: 표시와 굳은 원판', () => {
     expect([back(one), said(back(one))]).toEqual([one, ['경첩 A / 경첩 B 2/2', '경첩 A 1/2: 빠진 구멍 · 지름 3, 깊이 10 mm 막힌 구멍 · 왼쪽 끝에서 122.5, 아래쪽 끝에서 32 mm']]);
     const broken = [{ ...one, kits: [] }, { ...one, rows: [{ ...one.rows[0]!, draw: { kits: [{ of: [0], face: 1, edge: 0, spots: spots.slice(1) }] } }] }] as Job[];
     expect(broken.map((x) => said(back(x)))).toEqual([[], []]);
+  });
+  it('616차: 앞을 보는 판과 고른 무늬 묶음을 담아 옮긴다. 이미 자른 판은 묶음에서 빠지고 벌마다 따로이며, 고친 파일에 묶음이 없으면 남아 있는 판끼리 잇는다', () => {
+    const made = job(1, [[1, [700, 400, 18], '참나무', 3]], { sets: 2 });
+    made.rows[0]!.pieces[1]!.skip = 1;
+    const fronts: NonNullable<Job['fronts']> = [0, 1, 2].map((nth) => ({ id: `0000000${nth}`, row: 0, nth, unit: 1, plane: 0, at: [403 * nth, 0], way: 1, seen: true, lead: true }));
+    const group = { ids: fronts.map((x) => x.id), grain: '' as const, join: 'gap' as const, line: '' as const, gap: 0 };
+    const pool = poolOf({ ...made, fronts, odd: [[0, 1, 'side']], groups: [group] });
+    expect(readPool(poolFile(pool))).toEqual({ pool });
+    const p = poolList(pool, 'mm');
+    const ask = { name: 'A', grain: 'v' as const, join: 'gap' as const, pieces: fronts.map(({ nth, at, way, seen }) => ({ row: 0, nth, at, way, seen })) };
+    const got = spreadMatch(p.at, pool.jobs[0]!, [ask]);
+    // 첫 벌은 가운데 것을 그 파일에서 잘랐다: 나머지 둘을 부르던 차례(1, 3)대로
+    expect(got.map((x) => [x.name, x.all, x.pieces.map((q) => [p.at[0]!.own[q.nth], q.no])])).toEqual([['가·A·1', 3, [[[0, 0], 1], [[2, 0], 3]]], ['가·A·2', undefined, [[[0, 1], undefined], [[1, 1], undefined], [[2, 1], undefined]]]]);
+    const boards = boardsFor(p, pool.jobs[0]!)!;
+    expect([boards.all.map((b) => [b.id, b.front, b.rect[0], b.unit!.no]), [...boards.odd], boardsFor(p, made)]).toEqual([[['00000000', true, -400, 1], ['00000001', true, 3, 1], ['00000002', true, 406, 1]], [['0 1', 'side']], null]);
+    replaceJob(pool, 1, { ...made, key: '8'.repeat(64), sets: 1, fronts: fronts.slice(1) });
+    expect(pool.jobs[0]!.groups).toEqual([{ ...group, ids: ['00000001', '00000002'] }]);
+    replaceJob(pool, 1, { ...made, fronts, groups: [] });
+    expect(pool.jobs[0]!.groups).toEqual([]);
+    const bad = readPool(poolFile(poolOf({ ...made, fronts: [{ ...fronts[0]!, nth: 9 }, { ...fronts[1]!, id: '<b>' }] }))) as { pool: Pool };
+    expect(bad.pool.jobs[0]!.fronts).toBeUndefined();
   });
 });

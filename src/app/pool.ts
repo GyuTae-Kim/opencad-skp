@@ -13,16 +13,19 @@
  *   앞(609차)에 모은 것에는 없으므로, 그런 현장은 그렇다고 말한다
  * - 611차: 각재도 모은다. 목록에서는 모든 판의 뒤에 온다(파일 하나일 때와 같다). 단면과 재질의 이름이 같은 것만 한 원재에서 자르고(barview.ts), 이름이 다르거나 칠하지 않은 각재는 현장마다 따로다. 앞에 모은 것에는 수만 있어 그렇다고 말한다
  * - 614차: 철물 구멍의 틀을 기억해 두었으면 줄마다 든 묶음(「경첩 A 2/3」과 빠진 자리)도 담는다. 모은 때의 답이라, 틀을 고쳤으면 그 파일을 다시 더한다
+ * - 616차: 앞을 보는 판들의 자리(fronts)와 고른 무늬 묶음(groups)도 담는다. 모은 채 묶음을 고치고 새로 묶을 수 있고, 고친 것은 그 파일의 기억에도 적는다. 앞에 모은 것에는 없으므로 전처럼 그 파일에서 고친다
  * - 길이는 모두 mm이다. 윤곽은 그 파일의 단위로 두고, 목록을 지을 때 모음의 단위로 바꾼다(도면층 이름의 깊이까지)
  * - 일의 양: 부품의 수와 윤곽의 조각 수의 합
  */
 import { type Found, type HoleSet, setsIn } from '../convert/holesets';
-import type { FrontPiece, MatchAsk } from '../convert/match';
+import { type FrontPiece, frontRect, type MatchAsk } from '../convert/match';
 import { nestLots, type TurnPick } from '../convert/nest';
 import { depthName } from '../convert/dxf';
 import { carryLaid, cutKeys, dropped, isHeld, type Laid, type LaidSheet, packLaid, readLaid, type Spot, tidy } from './laid';
 import type { PlateCut } from './edgeview';
 import { fileText as F, joinMixed, type Mixed } from './filetext';
+import type { KeptMatch } from './keep';
+import type { Board, Boards, Odd } from './matchjob';
 import { SITE, siteLetter } from './partno';
 import type { SetsReport } from './setjob';
 import { pack, read } from './setstore';
@@ -57,6 +60,8 @@ export interface JobGood {
 }
 /** 611차: 그 파일에서 고른 무늬를 이을 묶음. row: rows의 몇째 */
 export type JobMatch = Pick<MatchAsk, 'name' | 'grain' | 'join' | 'pieces'>;
+/** 616차: 앞을 보는 판 하나. id: 묶음에 적는 글(KeptMatch.ids), row · nth: rows의 몇째와 그 부품의 몇째, unit: 가구 번호(나누지 않았으면 0), lead: 문이나 서랍의 앞판, plane: 같은 면의 번호, 나머지는 앞에서 본 자리(convert/match.ts FrontPiece) */
+export type JobFront = Pick<FrontPiece, 'row' | 'nth' | 'at' | 'way' | 'seen'> & { id: string; unit: number; plane: number; lead?: true };
 /** 부품 하나: 그 파일에서의 자리와 든 가구. skip: 앉히지 않는다(1 그 파일에서 이미 잘랐다, 2 그 파일에서 자르기 시작한 원판에 들었다) */
 export interface JobPiece extends PieceId {
   unit: number;
@@ -115,6 +120,10 @@ export interface Job {
   goods?: JobGood[];
   /** 611차: 무늬를 이을 묶음들(그 파일에서 고친다) */
   match?: JobMatch[];
+  /** 616차: 앞을 보는 판들과, 비스듬하거나 앞을 보지 않는 판(rows의 몇째 · 몇째 · 까닭), 고른 묶음들. fronts가 없으면 앞에 모은 것이라 match를 그대로 쓴다 */
+  fronts?: JobFront[];
+  odd?: [row: number, nth: number, why: Odd][];
+  groups?: KeptMatch[];
   /** 614차: 줄에 든 묶음의 틀들(JobKit.of) */
   kits?: HoleSet[];
   /** 611차 전에 모아 담지 않은 각재의 수 */
@@ -286,10 +295,7 @@ export function poolList(pool: Pick<Pool, 'jobs' | 'same'>, unit: 'mm' | 'in'): 
   });
   const { at, rows, ...rest } = out;
   const lines = new Map(at.map((x, row) => [`${x.job.id} ${x.row}`, row]));
-  const match = pool.jobs.flatMap((job) => Array.from({ length: job.sets }, (_, c) => (job.match ?? []).map((m): MatchAsk => ({
-    ...m, name: `${siteLetter(job.id)}·${m.name}${job.sets > 1 ? `·${c + 1}` : ''}`,
-    pieces: m.pieces.map((p): FrontPiece => { const row = lines.get(`${job.id} ${p.row}`)!; return { ...p, row, nth: at[row]!.own.findIndex(([nth, copy]) => nth === p.nth && copy === c) }; }),
-  }))).flat());
+  const match = pool.jobs.flatMap((job) => spreadMatch(at, job, (job.match ?? []).map((m) => ({ ...m, pieces: m.pieces.map((p) => ({ ...p, row: lines.get(`${job.id} ${p.row}`)! })) }))));
   return {
     ...rest,
     at,
@@ -306,6 +312,27 @@ export function poolList(pool: Pick<Pool, 'jobs' | 'same'>, unit: 'mm' | 'in'): 
     owner: (row) => units.find((u) => u.no === at[row]?.job.id) ?? null,
     whose: (row, nth) => { const { job, row: r, own } = at[row]!; const { unit: u } = job.rows[r]!.pieces[own[nth]![0]]!; return names.get(`${job.id} ${u}`) ?? names.get(`${job.id} 0`)!; },
   };
+}
+
+/** 그 현장의 묶음들(row: 모은 목록의 줄, nth: 그 파일의 몇째)을 벌마다 앉힐 꼴로. 이미 잘라 앉히지 않는 판은 뺀다: 두 번 자르게 된다. 하나만 남으면 이을 것이 없다 */
+export const spreadMatch = (at: readonly PoolRow[], job: Job, asks: readonly Pick<MatchAsk, 'name' | 'grain' | 'join' | 'pieces'>[]): MatchAsk[] => Array.from({ length: job.sets }, (_, c) => asks.flatMap((m): MatchAsk[] => {
+  const pieces = m.pieces.flatMap((p, k): FrontPiece[] => { const nth = at[p.row]!.own.findIndex(([n, copy]) => n === p.nth && copy === c); return nth < 0 ? [] : [{ ...p, nth, no: k + 1 }]; });
+  if (pieces.length < 2) return [];
+  const whole = pieces.length === m.pieces.length;
+  return [{ ...m, name: `${siteLetter(job.id)}·${m.name}${job.sets > 1 ? `·${c + 1}` : ''}`, ...(whole ? {} : { all: m.pieces.length }), pieces: whole ? pieces.map(({ no: _, ...p }) => (void _, p)) : pieces }];
+})).flat();
+/** 616차: 그 현장의 앞을 보는 판들(row: 모은 목록의 줄, nth: 그 파일의 몇째). 담지 않았으면 null */
+export function boardsFor(p: Pick<PoolList, 'at' | 'list'>, job: Job): Boards | null {
+  if (!job.fronts) return null;
+  const line = new Map(p.at.flatMap((x, row) => (x.job === job ? [[x.row, row] as const] : [])));
+  const units = new Map(job.units.map(([no, name]) => [no, { no, name: name ? [F(name)] : [], own: [] as number[] }]));
+  const all = job.fronts.map(({ id, unit, plane, lead, row: own, ...x }): Board => {
+    const row = line.get(own)!;
+    const [L, W] = job.rows[own]!.size;
+    const piece: FrontPiece = { ...x, row };
+    return { id, row, nth: x.nth, unit: units.get(unit) ?? null, front: !!lead, plane, piece, rect: frontRect(piece, [0, 0, L, W]) };
+  });
+  return { all, odd: new Map((job.odd ?? []).map(([row, nth, why]) => [keyOf(line.get(row)!, nth), why])) };
 }
 
 // ───────────────────────── 표시를 저마다의 파일로 ─────────────────────────
@@ -391,7 +418,10 @@ const same = (a: JobRow, b: JobRow): boolean => !a.bar === !b.bar && near(a.size
 export function replaceJob(pool: Pool, id: number, next: Job): number {
   const k = pool.jobs.findIndex((x) => x.id === id);
   const old = pool.jobs[k]!;
-  const job: Job = { ...next, id, site: old.site, sets: old.sets, ...(old.rush ? { rush: true } : {}) };
+  // 616차: 고친 파일에서 묶은 적이 없으면 모음에서 고른 묶음을 잇는다: 그 파일에 아직 있는 판끼리만
+  const ids = new Set(next.fronts?.map((x) => x.id));
+  const groups = next.groups ?? old.groups?.flatMap((g) => { const own = g.ids.filter((id) => ids.has(id)); return own.length > 1 ? [{ ...g, ids: own }] : []; });
+  const job: Job = { ...next, id, site: old.site, sets: old.sets, ...(old.rush ? { rush: true } : {}), ...(groups?.length || next.groups ? { groups } : {}) };
   const mine = (x: Pick<Spot, 'no'>): boolean => siteOf(x.no) === id;
   const was: KeptDone = { ...pool.done, list: pool.done.list.filter(mine) };
   const cuts = cutKeys(pool.done);
@@ -458,6 +488,9 @@ export function jobOf(o: {
   sums(row: number): [WorkKind, number][]; goods: JobGood[] | null;
   /** 611차 */
   match?: readonly MatchAsk[];
+  /** 616차: 앞을 보는 판들과 고른 묶음들(고른 적이 없으면 undefined) */
+  fronts?: Boards | null;
+  groups?: readonly KeptMatch[] | undefined;
   /** 614차: 철물 구멍의 틀과 찾은 묶음들 */
   sets?: Pick<SetsReport, 'sets' | 'found'> | null;
 }): Job {
@@ -494,7 +527,9 @@ export function jobOf(o: {
   // 개수가 0인 줄은 뺐으므로 줄을 다시 센다
   const line = new Map(l.rows.flatMap((r, row) => (r.count ? [row] : [])).map((row, k) => [row, k]));
   const match = (o.match ?? []).map(({ name, grain, join, pieces }): JobMatch => ({ name, grain, join, pieces: pieces.map((p) => ({ ...p, row: line.get(p.row)! })) }));
-  return { id: 0, key: o.key, file: o.file, site: o.file.replace(/\.[^./\\]+$/, ''), sets: 1, unit: l.unit, rows, units: o.units.map((u) => [u.no, u.name]), tapes: edges.layers().map(([mat, layer]) => [layer, mat, edges.tape(mat)]), ...(o.goods ? { goods: o.goods } : {}), ...(match.length ? { match } : {}), ...(used.length ? { kits: used.map((k) => o.sets!.sets[k]!) } : {}), ...(o.rec ? { rec: o.rec } : {}) };
+  const fronts = o.fronts?.all.flatMap(({ id, unit, plane, front, piece }): JobFront[] => { const row = line.get(piece.row); return row === undefined ? [] : [{ id, row, nth: piece.nth, unit: unit?.no ?? 0, plane, at: [piece.at[0], piece.at[1]], way: piece.way, seen: piece.seen, ...(front ? { lead: true as const } : {}) }]; });
+  const odd = [...(o.fronts?.odd ?? [])].flatMap(([key, why]): NonNullable<Job['odd']> => { const [r, nth] = key.split(' ').map(Number) as [number, number]; const row = line.get(r); return row === undefined ? [] : [[row, nth, why]]; });
+  return { id: 0, key: o.key, file: o.file, site: o.file.replace(/\.[^./\\]+$/, ''), sets: 1, unit: l.unit, rows, units: o.units.map((u) => [u.no, u.name]), tapes: edges.layers().map(([mat, layer]) => [layer, mat, edges.tape(mat)]), ...(o.goods ? { goods: o.goods } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(o.groups ? { groups: o.groups.map((g) => ({ ...g, ids: [...g.ids] })) } : {}) } : {}), ...(used.length ? { kits: used.map((k) => o.sets!.sets[k]!) } : {}), ...(o.rec ? { rec: o.rec } : {}) };
 }
 /** 614차: 그 줄에 든 묶음들을 글로 적을 꼴로(setjob.ts rowSaid) */
 export const kitsIn = (job: Pick<Job, 'kits' | 'rows'>, row: number): Pick<SetsReport, 'sets' | 'found'> => ({
@@ -612,6 +647,13 @@ const matchOf = (rows: readonly (JobRow | null)[]): Read<JobMatch> => rec<JobMat
   name: (v) => (word(v, 20) && /^[A-Z]+$/.test(v) ? v : undefined), grain: one('v', 'h'), join: one('gap', 'kerf'),
   pieces: (v) => { const l = many(rec<FrontPiece>({ row: (x) => (whole(x) && rows[x] && !rows[x]!.bar ? x : undefined), nth: (x) => (whole(x) ? x : undefined), at: (x) => (point(x) ? x : undefined), way: one(0, 1, 2, 3), seen: flag }, {}))(v); return l && l.length > 1 && l.every((p) => p.nth < rows[p.row]!.pieces.length) && new Set(l.map((p) => `${p.row} ${p.nth}`)).size === l.length ? l : undefined; },
 }, {});
+const frontOf = (rows: readonly (JobRow | null)[]): Read<JobFront> => rec<JobFront>({
+  id: (v) => (typeof v === 'string' && ID.test(v) ? v : undefined), row: (v) => (whole(v) && rows[v] && !rows[v]!.bar ? v : undefined), nth: (v) => (whole(v) ? v : undefined),
+  unit: (v) => (whole(v) ? v : undefined), plane: (v) => (whole(v) ? v : undefined), at: (v) => (point(v) ? v : undefined), way: one(0, 1, 2, 3), seen: flag,
+}, { lead: yes });
+/** 616차: 묶음에 적는 부품의 글(keep.ts와 같은 꼴) */
+const ID = /^(?:[0-9a-f]{8}|@[\w/-]{1,60})(?:~\d{1,5})?$/;
+const groupOf = rec<KeptMatch>({ ids: (v) => { const l = many((x) => (typeof x === 'string' && ID.test(x) ? x : undefined))(v); return l?.length ? l : undefined; }, grain: one('', 'v', 'h'), join: one('gap', 'kerf'), line: one('', 'v', 'h'), gap: (v) => (real(v) && v >= 0 && v < 1e5 ? v : undefined) }, {});
 function readJob(v: unknown): Job | null {
   const { id, key, file, site, sets, rush, unit, rows, units, tapes, bars, rec: kept, goods: had } = obj(v);
   const tools = list(obj(v).kits).map(read);
@@ -621,6 +663,10 @@ function readJob(v: unknown): Job | null {
   const match = list(obj(v).match).flatMap((x) => matchOf(own)(x) ?? []);
   if (!whole(id, 0, 900) || !word(key, 64) || !/^(?:[0-9a-f]{64})?$/.test(key) || !word(file) || !word(site) || !whole(sets, 1, 999) || (unit !== 'mm' && unit !== 'in') || own.some((r) => !r)) return null;
   if (new Set(own.map((r) => r!.no)).size < own.length) return null;
+  const seats = many(frontOf(own))(obj(v).fronts)?.filter((x) => x.nth < own[x.row]!.pieces.length);
+  const fronts = seats && new Set(seats.map((x) => x.id)).size === seats.length ? seats : undefined;
+  const odd = list(obj(v).odd).flatMap((x): NonNullable<Job['odd']> => { const [row, nth, why] = list(x); return whole(row) && own[row] && whole(nth) && (why === 'lean' || why === 'side') ? [[row, nth, why]] : []; });
+  const groups = many(groupOf)(obj(v).groups);
   // 틀이 없거나 구멍의 수가 다른 묶음은 버린다: 글에서 틀의 구멍을 차례로 부른다
   for (const r of own) {
     const draw = r!.draw;
@@ -633,7 +679,7 @@ function readJob(v: unknown): Job | null {
     id, key, file, site, sets, unit, rows: own as JobRow[], ...(rush === true ? { rush: true } : {}),
     units: list(units).flatMap((x): [number, string][] => { const [no, name] = list(x); return whole(no, 1) && word(name) ? [[no, name]] : []; }),
     tapes: list(tapes).flatMap((x): Job['tapes'] => { const [layer, mat, thick] = list(x); return word(layer, 20) && word(mat) && real(thick) ? [[layer, mat, thick]] : []; }),
-    ...(goods ? { goods } : {}), ...(match.length ? { match } : {}), ...(whole(bars, 1) ? { bars } : {}), ...(kits.length ? { kits } : {}), ...(kept ? { rec: kept } : {}),
+    ...(goods ? { goods } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(groups ? { groups } : {}) } : {}), ...(whole(bars, 1) ? { bars } : {}), ...(kits.length ? { kits } : {}), ...(kept ? { rec: kept } : {}),
   };
 }
 /** 파일의 글을 읽는다: 모음이거나 부품 목록. new: 이 앱보다 새 판이 적었다 */
