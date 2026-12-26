@@ -23,9 +23,11 @@
  * - 602차: 자르기 시작한 원판은 셈하지 않는다. 적어 둔 자리(app/laid.ts)를 그대로 장으로 만들어 새로 앉힌 것과 합치고(NestSheet.laid), 번호도 적어 둔 것을 쓴다. 굳은 것이 없으면 배치와 번호는 전과 같다
  * - 609차: 여러 현장의 부품을 함께 앉힌다(poolSteps). 현장마다 따로 앉힌 배치를 늘 후보로 넣어 그보다 장수가 많아지지 않는다. 급한 현장을 먼저 앉히거나 현장마다 이어서 앉힐 때는
  *   앞에서 앉힌 장의 남는 네모(rest)를 토막처럼 먼저 채운다: 그 네모는 이미 끝까지 자르는 줄로 떨어져 나온 것이라, 그 안을 또 끝까지 잘라도 온 장이 끝까지 자르는 배치다
+ * - 611차: 무늬를 이을 묶음은 덩이 하나로 앉힌 다음 그 판들로 푼다(match.ts). 여기서는 돌리지 않는 부품 하나일 뿐이다
  * - 셈의 양: 빈 네모마다 한 번만 찾고(부품은 줄기만 하므로 한 번 비면 끝까지 빈다) 찾기는 종류 수의 로그라, 부품 수의 제곱으로 늘지 않는다. 부르는 쪽이 멈출 수 있게 조금씩 셈한다.
  */
 import type { PlateRow } from '../app/protocol';
+import type { Matched } from './match';
 
 export interface NestBoard {
   /** 원판의 길이(결 방향)와 폭 */
@@ -57,6 +59,8 @@ export interface NestPiece {
   dx: number;
   dy: number;
   turned: boolean;
+  /** 611차: 무늬를 이은 묶음의 것(match.ts). 이 판은 어느 부품인지와 뒤집고 돌린 것까지 정해져 있다 */
+  match?: Matched;
 }
 /** 569차: 먼저 쓸 남은 토막(length가 결 방향)과 가진 장수 */
 export interface NestScrap {
@@ -376,6 +380,8 @@ export function nestLots(rows: readonly Pick<PlateRow, 'size' | 'mats' | 'bar' |
 /** 602차: 그 장의 크기(토막이나, 굳은 때의 원판이나, 묶음의 원판)와 뒤집어 놓은 줄 */
 export const sizeOf = ({ board }: Pick<NestGroup, 'board'>, { scrap, laid }: Pick<NestSheet, 'scrap' | 'laid'>): Pick<NestBoard, 'length' | 'width'> => scrap ?? laid?.board ?? board;
 export const overOf = ({ over }: Pick<NestGroup, 'over'>, { laid }: Pick<NestSheet, 'laid'>): ReadonlySet<number> => laid?.over ?? over;
+/** 611차: 그 판을 뒤집어 놓았나. 무늬를 이은 것은 판마다 정해져 있고, 나머지는 줄마다다 */
+export const isOver = (over: ReadonlySet<number>, { row, match }: Pick<NestPiece, 'row' | 'match'>): boolean => match?.over ?? over.has(row);
 /** 602차: 모든 장을 번호의 차례로. g: 묶음의 차례 */
 export function ordered({ groups }: Pick<NestPlan, 'groups'>): { group: NestGroup; g: number; sheet: NestSheet; no: number }[] {
   let k = 0;

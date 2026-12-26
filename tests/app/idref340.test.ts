@@ -66,6 +66,8 @@ const REFS: Record<string, [number, string]> = {
   // 609차
   // 610차
   'stockview.ts': [3, 'describedby 3(발주 목록의 읽지 못한 칸 → 까닭 글: 고치면 바로 적는 칸 · 단추를 누를 때 읽는 칸 · 더하는 칸)'],
+  // 611차
+  'matchview.ts': [1, 'describedby 1(무늬를 이을 묶음의 못 받은 칸 → 까닭 글, 고치면 다시 그리며 없앰)'],
   'poolview.ts': [1, 'describedby 1(여러 현장의 원판 값의 칸 → 그 줄의 이름)'],
   'loadview.ts': [1, 'describedby 1(포장과 출고의 읽지 못한 값의 칸 → 까닭 글, 고치면 뗌)'],
   // 605차
@@ -91,15 +93,16 @@ const REFS: Record<string, [number, string]> = {
   'vcb.ts': [2, 'describedby 1(측정값 칸 → 알림 글) · for 1(측정값 칸 이름표)'],
 };
 /** 속성마다 두는 줄 수(합 30 — 592차 가구 번호 칸 둘 +2,  유입 ④-1 파일 주소 창 +4, 503차 여는 동안 영역 +1, 565차 재단 배치 칸 +1, 571차 이름표 칸 +1, 579차 각재 자르기 칸 +1, 588차 가공 도면의 번호 칸 +1) */
-const BY_ATTR: Record<string, number> = { 'aria-labelledby': 8, 'aria-describedby': 30, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
+const BY_ATTR: Record<string, number> = { 'aria-labelledby': 8, 'aria-describedby': 31, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
 /** 파일마다 [id를 만드는 줄 수, 만드는 id] */
 const MAKES: Record<string, [number, string]> = {
   // 503차: busy-bar(여는 중 덮개의 진행 막대 — 덮개는 늘 하나)
   'app.ts': [6, 'view-tools · measure-log · recent-title · recent-N(차례) · notice-title · busy-bar'],
   'infotab.ts': [2, 'outline-search · defs-N(차례)'],
   'measure.ts': [1, 'measure-lockmenu'],
-  'barview.ts': [1, 'bar-error(판 부품 탭의 각재 자르기 — 하나)'],
-  'drawview.ts': [1, 'draw-error(판 부품 탭의 가공 도면 인쇄 — 하나)'],
+  'barview.ts': [1, 'bar-error · pool-bar-error(판 부품 탭의 각재 자르기와 모은 현장의 각재 — 저마다 하나)'],
+  'matchview.ts': [1, 'match-error-N(무늬를 이을 묶음의 까닭 — 묶음마다 하나)'],
+  'drawview.ts': [1, 'draw-error · pool-draw-error(판 부품 탭의 가공 도면 인쇄와 모은 현장의 가공 도면 — 저마다 하나)'],
   'furnview.ts': [1, 'furn-error(판 부품 탭의 가구 나누기 — 하나)'],
   'packview.ts': [1, 'pack-error(판 부품 탭의 작업 묶음 — 하나)'],
   'recut.ts': [1, 'recut-error(판 부품 탭의 이미 자른 개수 — 하나)'],
@@ -120,12 +123,12 @@ const MAKES: Record<string, [number, string]> = {
   'vcb.ts': [2, 'vcb-N(차례) · vcb-N-msg'],
 };
 /** 앱이 만드는 id 이름(차례 꼴은 앞 조각) — site-kit id와 겹치지 않아야 */
-const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 'notice-title', 'busy-bar', 'outline-search', 'defs-', 'measure-lockmenu', 'load-fail-', 'psec-', 'pbody', 'side-panel', 'ptab-', 'ml-line-', 'sc-title', 'vcb-', 'ou-title', 'ou-hint', 'ou-error', 'nest-error', 'recut-error', 'goods-', 'cost-error', 'cost-', 'bar-error', 'edge-error-', 'label-error', 'label-shape-', 'draw-error', 'furn-error', 'pack-error', 'shop-title', 'shop-no', 'shop-error', 'quote-error', 'load-error', 'put-error'];
+const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 'notice-title', 'busy-bar', 'outline-search', 'defs-', 'measure-lockmenu', 'load-fail-', 'psec-', 'pbody', 'side-panel', 'ptab-', 'ml-line-', 'sc-title', 'vcb-', 'ou-title', 'ou-hint', 'ou-error', 'nest-error', 'recut-error', 'goods-', 'cost-error', 'cost-', 'bar-error', 'edge-error-', 'label-error', 'label-shape-', 'draw-error', 'furn-error', 'pack-error', 'shop-title', 'shop-no', 'shop-error', 'quote-error', 'load-error', 'put-error', 'match-error-'];
 /** site-kit이 만드는 id(언어 메뉴 — 언어 단추 aria-controls, 방문 통계 상자 — 지우고 다시 만듦, 통계 스크립트) */
 const SITE_KIT_IDS = ['language-menu', 'opencad-analytics-choice', 'opencad-ga4'];
 
 describe('340차 (가) id 참조 표', () => {
-  it('속성을 두는 줄 43(21파일)·id를 만드는 줄 39(21파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
+  it('속성을 두는 줄 44(22파일)·id를 만드는 줄 40(22파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
     const c = checker();
     const refs: Record<string, number> = {};
     const makes: Record<string, number> = {};

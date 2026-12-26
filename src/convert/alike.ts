@@ -97,11 +97,23 @@ export function* turnsOf(sa: Spots, sb: Spots, T: number, flip: boolean, tol: nu
     if (fits(t)) yield t;
   }
 }
-/** 두 판이 돌리거나 뒤집어 포개지나. 치수·부피는 미리 견줬다 */
-export function samePlate(a: Twin, b: Twin, sa: Spots, sb: Spots, tol: number): boolean {
-  if (a.mats[2] !== b.mats[2] || a.holes !== b.holes || a.cuts.length !== b.cuts.length) return false;
-  return [false, true].some((flip) => a.mats[0] === b.mats[flip ? 1 : 0] && a.mats[1] === b.mats[flip ? 0 : 1] && !turnsOf(sa, sb, a.size[2], flip, tol).next().done);
+/** 611차: b를 a에 포개는 법: 뒤집고(flipped) 나서 가운데를 두고 도는 각 */
+export interface Over {
+  flip: boolean;
+  turn: number;
 }
+/** 두 판이 돌리거나 뒤집어 포개지나. 치수·부피는 미리 견줬다. 포개지지 않으면 null */
+export function overPlate(a: Twin, b: Twin, sa: Spots, sb: Spots, tol: number): Over | null {
+  if (a.mats[2] !== b.mats[2] || a.holes !== b.holes || a.cuts.length !== b.cuts.length) return null;
+  for (const flip of [false, true]) {
+    if (a.mats[0] !== b.mats[flip ? 1 : 0] || a.mats[1] !== b.mats[flip ? 0 : 1]) continue;
+    const got = turnsOf(sa, sb, a.size[2], flip, tol).next();
+    if (!got.done) return { flip, turn: got.value };
+  }
+  return null;
+}
+
+export const samePlate = (...x: Parameters<typeof overPlate>): boolean => !!overPlate(...x);
 
 /** 돌리거나 뒤집어도 그대로인 값 */
 export const still = (p: Twin): number[] => [...p.size, p.deep, p.spin, ...p.far];
@@ -131,7 +143,10 @@ export class Alike {
   }
   /** near 가운데 포개지는 것 */
   fits(i: number, p: Twin, spots: Spots): boolean {
-    return samePlate(this.reps[i]!.p, p, this.reps[i]!.spots, spots, 1.5 * this.same);
+    return !!this.over(i, p, spots);
+  }
+  over(i: number, p: Twin, spots: Spots): Over | null {
+    return overPlate(this.reps[i]!.p, p, this.reps[i]!.spots, spots, 1.5 * this.same);
   }
   add(p: Twin, spots: Spots): number {
     const me = this.reps.push({ p, spots }) - 1;

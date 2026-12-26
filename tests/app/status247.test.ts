@@ -321,7 +321,7 @@ const LIVE: Record<number, Live> = {
     region: 'role=alert(숨겨 두었다가 까닭이 있을 때 보임)',
     again: '원재 셈하기를 누를 때마다 다시 채움(사용자가 누른 것만), 고쳐 치면 숨김',
     verdict: '지킴',
-    code: /const error = h\('p', \{ class: 'nest-error', id: 'bar-error', role: 'alert', hidden: true \}\);/,
+    code: /const error = h\('p', \{ class: 'nest-error', id: this\.host\.site \? 'pool-bar-error' : 'bar-error', role: 'alert', hidden: true \}\);/,
   },
   36: {
     what: '드는 원재와 자를 각재의 수·자를 것이 없음',
@@ -363,7 +363,7 @@ const LIVE: Record<number, Live> = {
     region: 'role=alert(숨겨 두었다가 까닭이 있을 때 보임)',
     again: '인쇄를 누를 때마다(사용자가 누른 것만), 고쳐 치면 숨김',
     verdict: '지킴',
-    code: /const error = h\('p', \{ class: 'nest-error', id: 'draw-error', role: 'alert', hidden: true \}, /,
+    code: /const error = h\('p', \{ class: 'nest-error', id: site \? 'pool-draw-error' : 'draw-error', role: 'alert', hidden: true \}, /,
   },
   41: {
     what: '도면을 만들 부품의 수',
@@ -707,6 +707,9 @@ const LIVE: Record<number, Live> = {
   92: { what: '발주 목록에서 읽지 못한 칸과 하지 못한 일의 까닭', kinds: ['오류'], region: 'role=alert', again: '못 했을 때 다시 그리며, 고치면 숨김', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', role: 'alert', id: `\$\{id\}-error`, \.\.\.SKIP, hidden: / },
   93: { what: '발주 목록에서 방금 적은 것', kinds: ['결과'], region: 'role=status', again: '다시 그릴 때', verdict: '지킴', code: /^\s*h\('p', \{ class: 'cmp-status stock-said', role: 'status', \.\.\.SKIP \}/ },
   94: { what: '접어 둔 채로 다 자른 원판을 장부에 적은 것', kinds: ['결과'], region: 'role=status', again: '〃', verdict: '지킴', code: /this\.body\.append\(h\('p', \{ class: 'cmp-status stock-said', role: 'status', \.\.\.SKIP \}/ },
+  // 611차 나란한 문짝의 무늬 잇기
+  95: { what: '문짝과 서랍을 찾는 중 · 찾지 못함 · 방금 고친 것', kinds: ['진행', '결과'], region: 'role=status', again: '다시 그릴 때', verdict: '지킴', code: /^\s*h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}, \.\.\.mixNodes\(this\.busy \? / },
+  96: { what: '묶음에 더하지 못한 까닭, 읽지 못한 문짝 사이', kinds: ['오류'], region: 'role=alert', again: '못 했을 때 다시 그리며, 고치면 숨김', verdict: '지킴', code: /const error = h\('p', \{ class: 'nest-error', id: `match-error-\$\{k\}`, role: 'alert', hidden: !bad, / },
   // 603차
   66: {
     what: '조립 설명서의 차례를 정하지 못한 까닭, 그림을 만들지 못한 까닭',
@@ -745,6 +748,7 @@ const FILES: Record<string, number[]> = {
   'app/installview.ts': [82, 83, 84, 85, 86],
   'app/poolview.ts': [89, 90, 91],
   'app/stockview.ts': [92, 93, 94],
+  'app/matchview.ts': [95, 96],
   'app/loadview.ts': [76, 77, 78, 79],
   'app/quoteview.ts': [71, 72, 73, 74, 75],
   'app/app.ts': [1, 2, 3, 4, 5, 6],
@@ -771,7 +775,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 94 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 96 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -837,10 +841,11 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 608차: 82 ~ 88(설치도, 작업장 화면의 설치할 것) 지킴 +7, 결과 +1 · 진행 +1 · 오류 +4 · 수 +1
     // 609차: 89 ~ 91(여러 현장 함께 재단) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
     // 610차: 92 ~ 94(가진 재료와 발주) 지킴 +3, 결과 +2 · 오류 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 89, 0]);
+    // 611차: 95 · 96(나란한 문짝의 무늬 잇기) 지킴 +2, 결과 +1 · 진행 +1 · 오류 +1
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 91, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([52, 21, 37, 15]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([53, 22, 38, 15]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);

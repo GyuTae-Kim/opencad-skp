@@ -129,6 +129,23 @@ const RAW: Record<string, string> = {
   'stockview.ts n(x.wait)': '〃',
   'stockview.ts n(x.want)': '〃',
   'stockview.ts total': '수 도우미 — moneyText를 감싼 금액',
+  // 611차 나란한 문짝의 무늬 잇기: 묶음의 이름과 번호, 틈과 어긋남의 길이
+  'matchview.ts F(nos)': '번호 — 부품 번호들',
+  'matchview.ts F(this.next)': '글자(묶음의 이름 A, B …)',
+  'matchview.ts F(x.name)': '〃',
+  'matchview.ts n(along)': '수 도우미 — fmtNum을 감싼 길이(MatchView.len)',
+  'matchview.ts n(by)': '〃',
+  'matchview.ts n(gap)': '〃',
+  'matchview.ts n(off)': '〃',
+  'matchview.ts n(space)': '〃',
+  'matchview.ts n(tape)': '〃',
+  'matchview.ts this.len(t)': '〃',
+  'matchview.ts this.len(w)': '〃',
+  "matchview.ts this.unit === 'in' ? '0.4 in' : `${NEAR} mm`": '정해 둔 값 하나(권하는 틈의 한도)',
+  'nestview.ts F(`${m.name} ${m.k}/${m.n}`)': '글자와 차례(「A 1/2」 — 한 묶음의 부품 수라 작다)',
+  'nestview.ts F(name)': '글자(묶음의 이름)',
+  'nestview.ts m2(-w.area)': '수 도우미 — fmtNum을 감싼 넓이',
+  'poolview.ts F(name)': '글자(현장과 묶음의 이름 「가·A」)',
   // 608차 설치도: 벽의 글자와 번호, 길이(this.n · this.long · this.area는 fmtNum을 감싼 sizeText)
   // 609차 작업 묶음에 넣을 설치도의 축척, 여러 현장: 두께와 재단 크기(this.size는 fmtNum을 감쌈), 가구 번호들, 원판 값의 합(moneyText)
   'installview.ts scaleName(lay.scale, comma)': '수 도우미 — 축척(scaleName이 언어의 소수점으로)',

@@ -39,7 +39,7 @@ import { type Bore, boresOf, eachEdge, partAt, sheetsOf } from './bores';
 import { angleOf, type CarveAsk, type Cone, conesOf, cornersAt, type Shape, type Trench, trenchesOf } from './carves';
 import { carveLayer, depthName, type DxfLoop, type DxfText, foldLayer, type P2, slotLayer } from './dxf';
 import { areaOf, cached, dot, edgeKey, Faces, fileUnit, type Fit, fitCurve, type Frame, frameOf, gap, guessRounds, linesOf, type Lines, type Net, netOf, off, type Part, push, reachOf, type Ring, rings, rotate, roundOf, segsOf, type Tols, traced, trisOf, Weld, without } from './outline';
-import { Alike, type Mark, mirrored } from './alike';
+import { Alike, type Mark, mirrored, type Over } from './alike';
 import { BAR_LABEL, LOOSE, layPlates, plateNames } from './platelay';
 import { added, linked, met, unread } from './meets';
 import { pieces, runTree, stepOf, type V3 } from './remesh';
@@ -82,6 +82,9 @@ export interface Plate {
   far: [number, number];
   rings: Ring[];
   marks: Mark[];
+  /** 611차(lays.ts): marks의 가운데(rings의 좌표)와, 그 줄의 본에 포개는 법(본이면 없다) */
+  mid: P2;
+  over?: Over;
   /** 겉면(보는 쪽, 반대쪽)과 옆면의 재질 번호 */
   mats: [string, string, string];
   /** 574차: 바깥 윤곽의 토막마다 옆면에 칠한 재질과, 둥글지 않은 관통 구멍의 둘레에 칠한 재질마다의 길이 */
@@ -1095,6 +1098,7 @@ class Board {
         far: away.length ? [away.reduce((s, d) => s + d, 0) / away.length, away.reduce((m, d) => Math.max(m, d), 0)] : [0, 0],
         rings: turned,
         marks,
+        mid: c,
         mats: [matsOf(a.face), matsOf(b.face), matsOf(trim.length ? [...rind, ...trim] : rind)],
         ...this.trimmed(net, whole, turned, { wall: rind, bevel: rims, level, outside, z, lo, flat3: flat4, place, frame, sign }),
         holes: outer.length - 1,
@@ -2016,8 +2020,9 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
     for (const one of [...list].sort((a, b) => a.node - b.node)) {
       // 579차: 정사각 단면은 이웃한 옆면을 앞면으로 삼아 읽은 것도. 묶이면 본과 같은 쪽에서 읽은 것을 둔다
       const ways = bothWays(one).map((p) => ({ p, spots: kinds.spots(p.marks), near: kinds.near(p) }));
-      const hit = ways.flatMap(({ p, spots, near }) => near.filter((i) => kinds.fits(i, p, spots)).slice(0, 1).map((i) => ({ i, p })))[0];
+      const hit = ways.flatMap(({ p, spots, near }) => near.flatMap((i) => { const over = kinds.over(i, p, spots); return over ? [{ i, p, over }] : []; }).slice(0, 1))[0];
       if (hit) {
+        hit.p.over = hit.over;
         groups[first + hit.i]!.all.push(hit.p);
         continue;
       }

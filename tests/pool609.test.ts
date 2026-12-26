@@ -5,7 +5,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { nestSteps, type NestPlan, type NestSetup, ordered, poolSteps, type PoolWay } from '../src/convert/nest';
 import { readNo, setLetters, SITE, siteLetter, noText } from '../src/app/partno';
-import { asksOf, backOf, boardsOf, emptyPool, type Job, jobNo, kinOf, layerIn, lotsOf, type Pool, poolFile, poolList, readPool, removeJob, replaceJob, setSets, syncJob } from '../src/app/pool';
+import { asksOf, backOf, boardsOf, emptyPool, type Job, jobNo, kinOf, layerIn, lotsOf, type Pool, poolFile, poolList, readPool, removeJob, replaceJob, setSets, startedIn, syncJob } from '../src/app/pool';
+import { barGroups } from '../src/convert/lengths';
 import { type LaidSheet } from '../src/app/laid';
 import type { DonePiece } from '../src/app/shopmarks';
 
@@ -135,7 +136,24 @@ describe('609차: 표시와 굳은 원판', () => {
     pool.next = 8;
     const text = poolFile(pool);
     expect(readPool(text)).toEqual({ pool });
-    const broken = [text.replace('"v":1', '"v":2'), text.replace('"kind":"pool"', '"kind":"work"'), text.replace('"sets":1', '"sets":0'), text.replace('"id":2', '"id":1'), text.slice(0, 90)].map((s) => readPool(s));
+    const broken = [text.replace('"v":1', '"v":3'), text.replace('"kind":"pool"', '"kind":"work"'), text.replace('"sets":1', '"sets":0'), text.replace('"id":2', '"id":1'), text.slice(0, 90)].map((s) => readPool(s));
     expect(broken).toEqual(['new', null, null, null, null]);
+  });
+  it('611차: 각재는 판의 뒤에 오고, 이름이 같은 것만 섞는다. 자르기 시작한 원재는 고친 파일로 바꿔도 남고, 두 끝과 가공까지 저장했다 되살린다', () => {
+    const bar = (id: number, no: number, long: number, mat: string, more: Partial<Job['rows'][number]> = {}): Job['rows'][number] => ({ ...job(id, [[no, [long, 40, 30], mat, 1]]).rows[0]!, bar: true, ...more });
+    const miters = { ends: [[{ short: 2, by: 40 }], []], fixed: 'run' } as Job['rows'][number]['miters'];
+    const one = job(1, [[1, [500, 500, 18], '참나무', 1]]);
+    const pool = poolOf({ ...one, rows: [bar(1, 2, 900, '미송', { miters, draw: { works: [{ face: 0, kind: 'miter', at: [0, 0], angle: 45, short: 2 }] } }), ...one.rows, bar(1, 3, 500, '')] }, job(2, [[1, [300, 300, 18], '참나무', 1]], {}));
+    pool.jobs[1]!.rows.push(bar(2, 2, 800, '미송'), bar(2, 3, 500, ''));
+    const { list, pieces } = poolList(pool, 'mm');
+    expect([list.rows.map((r) => [noText(r.no!), !!r.bar]), barGroups(list.rows).map((g) => g.rows)]).toEqual([[['가-1', false], ['나-1', false], ['가-2', true], ['가-3', true], ['나-2', true], ['나-3', true]], [[3], [5], [2, 4]]]);
+    const text = poolFile(pool);
+    expect([JSON.parse(text).v, readPool(text), readPool(text.replace('"by":40', '"by":"40"'))]).toEqual([2, { pool }, null]);
+    // 가-2와 나-2가 든 원재에서 나-2를 잘랐다. 첫 현장의 고친 파일에서 각재가 길어졌다
+    const spot = (row: number, x: number): LaidSheet['spots'][number] => ({ ...pieces.id(row, 0), no: list.rows[row]!.no!, unit: 1, x, y: 0, dx: list.rows[row]!.size[0], dy: 0 });
+    pool.done = { list: [{ no: list.rows[4]!.no!, mask: 1, ...pieces.id(4, 0), unit: 1 }], laid: { sheets: [], bars: [{ no: 1, lot: '', thick: 40, board: { length: 3600, width: 30, kerf: 4, trim: 0 }, spots: [spot(2, 0), spot(4, 904)], cuts: [], rest: [] }] } };
+    replaceJob(pool, 1, { ...pool.jobs[0]!, key: '9'.repeat(64), rows: [bar(1, 2, 950, '미송')] });
+    expect(pool.done.laid!.bars!.map((x) => x.spots.map((s) => [noText(s.no), s.gone ?? '']))).toEqual([[['가-2', 'free'], ['나-2', '']]]);
+    expect([startedIn({ list: [{ no: 5, mask: 1, at: 'a', path: '', own: '', unit: 1 }], laid: { sheets: [], bars: [{ ...pool.done.laid!.bars![0]!, spots: [{ ...spot(2, 0), no: 5, at: 'a' }, { ...spot(2, 0), no: 6, at: 'b' }] }] } })]).toEqual([new Set(['a', 'b'])]);
   });
 });

@@ -10,7 +10,7 @@
  */
 import type { PlateLoop } from '../app/protocol';
 import { depthName, type DxfLoop, type DxfText, dxfSteps, type P2, type Seg, slotLayer, wide } from './dxf';
-import { type NestPiece, type NestPlan, type NestSheet, offcutsOf, ordered, overOf, sizeOf } from './nest';
+import { isOver, type NestPiece, type NestPlan, type NestSheet, offcutsOf, ordered, overOf, sizeOf } from './nest';
 
 export interface NestWords {
   /** 줄마다의 이름(화면 언어로 옮긴 것) */
@@ -25,21 +25,24 @@ export interface NestWords {
   rest?: (length: number, width: number) => string;
   /** 593차: 앉힌 판이 든 가구(번호의 글, 없으면 빈 글). 가구를 나누지 않았으면 없다 */
   owner?: (piece: NestPiece) => string;
+  /** 611차: 무늬를 이은 묶음의 이름과 몇째(아니면 빈 글) */
+  match?: (piece: NestPiece) => string;
   /** 574차: 맨 위에 적을 줄(어느 EDGE 도면층이 어느 재질인지) */
   legend?: readonly string[];
 }
 
 const TURN = Math.PI / 2;
-/** 조각을 뒤집고(좌우를 바꾸고) 90° 돌려 (left, base)로. size: 부품의 길이와 폭 */
-export function moved(s: Seg, over: boolean, turned: boolean, [l, w]: P2, [left, base]: P2): Seg {
+/** 조각을 뒤집고(좌우를 바꾸고) 90° 돌려 (left, base)로. size: 부품의 길이와 폭. half(611차): 거기에서 반 바퀴 더 돌린다 */
+export function moved(s: Seg, over: boolean, turned: boolean, [l, w]: P2, [left, base]: P2, half = false): Seg {
   const at = ([x, y]: P2): P2 => {
     const u = over ? l - x : x;
-    return turned ? [left + w - y, base + u] : [left + u, base + y];
+    const [p, q] = turned ? [w - y, u] : [u, y];
+    return half ? [left + (turned ? w : l) - p, base + (turned ? l : w) - q] : [left + p, base + q];
   };
   if (s.kind === 'line') return { kind: 'line', a: at(s.a), b: at(s.b) };
   if (s.kind === 'circle') return { kind: 'circle', c: at(s.c), r: s.r };
   const [from, to] = over ? [Math.PI - s.to, Math.PI - s.from] : [s.from, s.to];
-  const by = turned ? TURN : 0;
+  const by = (turned ? TURN : 0) + (half ? Math.PI : 0);
   return { kind: 'arc', c: at(s.c), r: s.r, from: from + by, to: to + by };
 }
 /** 뒤집은 부품의 도면층 */
@@ -95,12 +98,14 @@ export function* nestDxfSteps(plan: NestPlan, shapes: readonly (readonly PlateLo
     texts.push({ at: [put(left), put(base - 1.8 * h)], h: put(Math.min(h, Math.max(least, L / wide(said)))), text: said });
     for (const piece of pieces) {
       const { row, x, y, dx, dy, turned } = piece;
+      const down = isOver(over, piece);
       const at: P2 = [put(left + x), put(base + y)];
       const flat: P2 = [put(sizes[row]![0]), put(sizes[row]![1])];
-      for (const l of shapes[row]!) loops.push({ layer: over.has(row) ? under(l, sizes[row]![2] * k, unit) : l.layer, segs: l.segs.map((s) => moved(s, over.has(row), turned, flat, at)) });
+      for (const l of shapes[row]!) loops.push({ layer: down ? under(l, sizes[row]![2] * k, unit) : l.layer, segs: l.segs.map((s) => moved(s, down, turned, flat, at, piece.match?.half)) });
       const part = words.nos?.[row] ?? row + 1;
       const name = `${part}. ${words.names[row]!}`;
-      const owner = words.owner?.(piece);
+      // 611차: 무늬를 이은 것은 묶음의 이름과 몇째인지가 가구보다 먼저다: 같은 번호끼리도 바꾸면 안 된다
+      const owner = [words.match?.(piece), words.owner?.(piece)].filter(Boolean).join(' · ');
       const tall = (s: string): number => Math.min(h, dy / 3, (0.9 * dx) / wide(s));
       // 593차: 이름까지 들지 않으면 번호와 가구만, 그것도 들지 않으면 번호만
       const text = [...(owner ? [`${name} · ${owner}`, `${part} · ${owner}`] : [name]), String(part)].find((s, i, l) => i === l.length - 1 || tall(s) >= least)!;

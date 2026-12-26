@@ -23,6 +23,7 @@
  * - 606차: 「포장과 출고」(loadview.ts — 누를 때 받는 조각)는 현장에 보낼 것을 묶음으로 나누고 묶음 이름표와 출고 목록을 인쇄한다. 작업장 화면의 「실었음」이 같은 묶음을 쓴다
  * - 608차: 「설치도」(installview.ts — 누를 때 받는 조각)는 가구를 현장의 어느 벽 어디에 어떤 차례로 놓는지 그린다. 작업장 화면의 「설치함」이 같은 차례를 쓴다
  * - 609차: 「여러 현장 함께 재단」(poolview.ts — 누를 때 받는 조각)은 여러 파일의 부품을 모아 한 번에 앉히고 이름표와 표시, 재료비를 현장마다 나눈다. 다른 SKP는 화면에 띄우지 않고 이 탭과 같은 길로 읽는다(readJob)
+ * - 611차: 「원판에 앉히기」의 「나란한 문짝의 무늬 잇기」(matchview.ts — 누를 때 받는 조각)는 나란한 문짝과 서랍 앞판을 한 원판에 차례대로 앉히게 묶는다. 묶어 둔 파일이면 배치하기 전에 받는다
  * - 610차: 「가진 재료와 발주」(stockview.ts — 누를 때 받는 조각)는 드는 원판 · 각재 · 엣지 · 철물에서 창고의 장부에 적힌 것을 빼고 살 것을 사는 곳마다 적는다. 장부를 쓰고 있으면 다 자른 원판을 장부에서 뺄지 이 탭에서 묻는다
  * - 605차: 「견적서」(quoteview.ts — 누를 때 받는 조각)는 재료비 셈에 품과 이윤을 얹거나 직접 적은 값으로 고객에게 줄 견적서와 만드는 사람의 속셈을 인쇄한다
  * - 599차: 「재단 의뢰표」(orderview.ts — 누를 때 받는 조각)는 재단 업체마다의 서식으로 부품을 적어 엑셀 파일과 CSV로 낸다
@@ -50,6 +51,8 @@ import type { CostView } from './costview';
 import type { QuoteView } from './quoteview';
 import type { InstallView } from './installview';
 import type { LoadView } from './loadview';
+import type { MatchView } from './matchview';
+import { keyOf } from './shopmarks';
 import type { GoodsView } from './goodsview';
 import type { PackView } from './packview';
 import type { Job } from './pool';
@@ -83,7 +86,7 @@ import { nameOf, num, save, table, text } from './partscsv';
 import { creases } from './plateglow';
 import type { SideCut } from '../convert/sidecuts';
 import { barTexts, boreTexts, carveTexts, CAVITY, lostNote, millTexts, names, rimSaid, rimsShown, rimTexts, rowNotes, type Sawn, sideNote, slopeNote, slotTexts, tieNote, tiltNote, untold } from './platetext';
-import type { GoodsPicks, MeshCut, MeshScope, PartPrints, PlateCarve, PlateList, PlateLoop, PlateMill, PlateRow, PlateVersus, PlateWhy } from './protocol';
+import type { GoodsPicks, MeshCut, MeshScope, PartPrints, PlateCarve, PlateLay, PlateList, PlateLoop, PlateMill, PlateRow, PlateVersus, PlateWhy } from './protocol';
 import { normalizeRanges, subtractRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 import { BarView } from './barview';
@@ -345,6 +348,9 @@ export class PlatesView {
   /** 609차: 여러 현장 함께 재단(누를 때 받는다) */
   private pool: PoolView | null = null;
   private pooling = false;
+  /** 611차: 무늬를 이을 묶음(칸을 펴거나, 묶어 둔 파일에서 앉힐 때 받는다)과 놓인 판마다의 자세(지금 목록의 자리로) */
+  private match: MatchView | null = null;
+  private lays: { of: Cut | null; at: Map<string, PlateLay> } | null = null;
   private quoting = false;
   /** 610차: 가진 재료와 발주(누를 때 받는다). listed: 모은 현장이라 거기서도 센다 */
   private stock: StockView | null = null;
@@ -388,14 +394,14 @@ export class PlatesView {
     }) as PlatesHost & { out(): void; older(v: PlateVersus): Promise<void>; adopt(v: PlateVersus): void; less(): { out: number[]; picks: GoodsPicks } | null };
     const [owners, wait] = [(): FurnView | null => this.furn, (): Promise<unknown> | null => this.soon];
     const kept = (): Promise<unknown> | null => (anyKept() && !this.furn?.blank ? this.soon : null);
-    this.nest = new NestView({ show: () => host.show(), track: (f) => own.track(f), owners, wait: kept, turned: () => void Promise.resolve(this.soon).then(() => this.furn?.remember(() => ({ turns: this.nest.keptTurns() }))) }, d, this.edges, this.recut);
+    this.nest = new NestView({ show: () => host.show(), track: (f) => own.track(f), owners, wait: kept, match: () => this.match, wantMatch: () => void this.getMatch(() => host.show()).then((x) => x && host.show()), turned: () => void Promise.resolve(this.soon).then(() => this.furn?.remember(() => ({ turns: this.nest.keptTurns() }))) }, d, this.edges, this.recut);
     this.bars = new BarView(Object.create(own, { owners: { value: owners }, wait: { value: kept } }) as typeof own & { owners: typeof owners; wait: typeof kept }, d, this.recut);
     this.works = new WorksView({ track: (f) => own.track(f), light: (x) => this.goWork(x) }, d, this.edges, this.recut);
     this.joins = new JoinsView(own, d, () => this.edges.chosen, (l) => this.edges.seen(l));
     this.labels = new LabelView(d, (row) => this.nest.free(row), this.edges, this.recut, owners, wait, out, () => {
       const [board, bar] = [this.nest.fromOf(), this.bars.fromOf()];
       return (row, nth) => board(row, nth) || bar(row, nth);
-    });
+    }, () => this.nest.matchOf());
     this.draws = new DrawView(d, this.edges, this.recut, out);
     this.versus = new VersusView(own, d, this.edges, this.recut);
   }
@@ -430,6 +436,8 @@ export class PlatesView {
     this.orders?.set(null);
     this.shop?.set(null);
     this.checks?.set(null);
+    this.match?.set(null);
+    this.lays = null;
     this.recut.numbers(null);
     this.soon = null;
     this.published = null;
@@ -575,6 +583,7 @@ export class PlatesView {
     this.orders?.set(list, shapes);
     this.shop?.set(list);
     this.checks?.set(list, shapes);
+    this.match?.set(list);
     if (this.checking) this.checks?.open();
     this.restore();
   }
@@ -651,6 +660,7 @@ export class PlatesView {
     this.shop?.set(null);
     this.checks?.close();
     this.checks?.set(null);
+    this.match?.set(null);
     this.at = -1;
     this.list = this.file = this.found = this.cut = null;
     this.next = undefined;
@@ -873,14 +883,16 @@ export class PlatesView {
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.furn) {
       this.furn = new m.FurnView({
-        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.quote, this.orders, this.steps, this.loads, this.installs, this.shop, this.checks].forEach((x) => x?.regroup()),
+        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.quote, this.orders, this.steps, this.loads, this.installs, this.shop, this.checks, this.match].forEach((x) => x?.regroup()),
         show: () => host.show(),
         light: (x) => this.goFurn(x),
+        faced: () => this.match?.regroup(),
         apply: (kept, exact) => {
           this.pack?.apply(kept?.pack ?? null);
           this.goods?.apply(kept?.goods ?? null, kept?.aside ?? null);
           this.cost?.apply(kept?.costs ?? null);
           this.checks?.regroup();
+          this.match?.regroup();
           this.quote?.apply();
           this.loads?.apply();
           const lost = this.nest.revive(kept?.turns ?? null, exact);
@@ -911,7 +923,8 @@ export class PlatesView {
     if (!this.found?.rows.length) return Promise.resolve();
     const furn = this.getFurn(() => void this.wake());
     if (!this.soon) {
-      const soon = (this.soon = furn.then((f) => f?.ready()).finally(() => { if (this.soon === soon) this.soon = null; }));
+      // 611차: 무늬를 이을 묶음을 기억한 파일이면 그것까지 찾은 다음에 앉힌다
+      const soon = (this.soon = furn.then(async (f) => { if (!(await f?.ready())) return; if (f!.kept?.match?.length) await (await this.getMatch(() => {}))?.ready(); }).finally(() => { if (this.soon === soon) this.soon = null; }));
     }
     // 594차: 부품 번호를 정할 때까지
     return furn.then((f) => f?.numbered());
@@ -1218,13 +1231,17 @@ export class PlatesView {
     const furn = await this.getFurn(() => void this.job());
     if (!furn || !(await furn.ready())) return null;
     const { list, shapes, edges, d } = this;
-    if (!list?.rows.some((r) => !r.bar)) return null;
+    if (!list?.rows.length) return null;
     furn.pinParts();
     const [{ jobOf }, { packKept }, { digestHex }, { workItems }, { longWork, workOf }, goods, print] = await Promise.all([import('./pool'), import('./keep'), import('./guidestore'), import('./worksum'), import('./costs'), this.getGoods(() => void this.job()), Promise.resolve(this.host.print?.() ?? null).catch(() => null)]);
     // 610차: 철물도 함께. 세지 못하면 없이 모으고, 모은 쪽에서 그렇다고 말한다
     const counted = await goods?.ready();
     if (this.list !== list) return null;
     const { kept } = furn;
+    // 611차: 무늬를 이을 묶음도 함께
+    const match = kept?.match?.length ? await this.getMatch(() => void this.job()) : null;
+    if (match) await match.ready();
+    if (this.list !== list) return null;
     const sums = new Map<number, Map<WorkKind, number>>();
     for (const x of workItems(edges.seen(list), edges, null).items) {
       const kind = workOf(x);
@@ -1235,6 +1252,7 @@ export class PlatesView {
     return jobOf({
       key: print ? digestHex(new Uint8Array(print)) : '', file: d.name, list: edges.seen(list), shapes, edges, pieces: furn.pieces(), done: furn.marked(), works: (row) => this.draws.works(row), turn: (row) => this.nest.turnOf(row),
       owner: (row, nth) => furn.owner(row, nth), units: furn.units.map((u) => ({ no: u.no, name: mixText(u.name) })),
+      match: match?.asks() ?? [],
       sums: (row) => [...(sums.get(row) ?? [])], goods: counted ? goods!.usage().map(({ key, title, size, mats, n, flip }) => ({ mark: key, name: title, size: [...size], mats: [...mats], n, ...(flip ? { flip } : {}) })) : null,
       ...(kept ? { rec: packKept({ marks: kept.marks, ...(kept.no ? { no: kept.no } : {}), ...(kept.open ? { open: kept.open } : {}), ...(kept.sides ? { sides: kept.sides } : {}), ...(kept.parts ? { parts: kept.parts } : {}) }) } : {}),
     });
@@ -1263,6 +1281,37 @@ export class PlatesView {
       view?.drop();
       client.dispose();
     }
+  }
+  /** 611차: 무늬를 이을 묶음의 조각을 받는다(위와 같다) */
+  private async getMatch(again: () => void): Promise<MatchView | null> {
+    const { d, host } = this;
+    if (this.match) return this.match;
+    const furn = await this.getFurn(again);
+    if (!furn) return null;
+    let m: typeof import('./matchview');
+    try {
+      m = await import('./matchview');
+    } catch (e) {
+      host.failed('무늬 잇기', again, e);
+      return null;
+    }
+    host.loaded('무늬 잇기');
+    if (host.doc() !== d || d.plates !== this) return null;
+    if (!this.match) {
+      this.match = new m.MatchView({ show: () => this.redraw(), goods: () => this.getGoods(() => host.show()), changed: () => this.labels.regroup(), layAt: (row, nth) => this.layAt(row, nth) }, d, furn, this.nest);
+      this.match.set(this.list);
+    }
+    return this.match;
+  }
+  /** 놓인 판의 자세. 철물의 조각을 뺀 목록이면 남은 자리로 옮긴 것이다 */
+  private layAt(row: number, nth: number): PlateLay | null {
+    const { cut } = this;
+    if (!this.lays || this.lays.of !== cut) {
+      const at = new Map<string, PlateLay>();
+      this.file?.lays?.forEach((l, row) => l.forEach((lay, nth) => { const to = cut ? cut.seat(row, nth) : [row, nth]; if (to) at.set(keyOf(to[0]!, to[1]!), lay); }));
+      this.lays = { of: cut, at };
+    }
+    return this.lays.at.get(keyOf(row, nth)) ?? null;
   }
   /** 601차: 작업장의 조각을 받는다(위와 같다) */
   private async getShop(again: () => void): Promise<ShopView | null> {
@@ -1581,7 +1630,7 @@ export class PlatesView {
     furn?.setAttribute('aria-expanded', String(this.furning));
     const goods = list?.rows.length || list?.other.some((x) => x.why !== 'void') ? btn('철물 목록', () => void this.toggleGoods(), 'plate-goods') : null;
     goods?.setAttribute('aria-expanded', String(this.counting));
-    const pool = list?.rows.some((r) => !r.bar) ? btn('여러 현장 함께 재단', () => void this.togglePool(), 'plate-pool') : null;
+    const pool = list?.rows.length ? btn('여러 현장 함께 재단', () => void this.togglePool(), 'plate-pool') : null;
     pool?.setAttribute('aria-expanded', String(this.pooling));
     const cost = goods ? btn('재료비 셈', () => void this.toggleCost(), 'plate-cost') : null;
     cost?.setAttribute('aria-expanded', String(this.costing));

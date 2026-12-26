@@ -97,7 +97,7 @@ export interface LabelText {
   /** 575차: 재단 크기(테이프의 두께를 넣었을 때만) */
   cut?: string;
   mats: string;
-  /** 593차: 든 가구 */
+  /** 593차: 든 가구. 611차: 무늬를 이은 묶음과 몇째가 그 앞에 온다: 같은 번호끼리도 바꾸면 안 된다 */
   unit?: string;
   grain: boolean;
   /** 그림이 될 줄 */
@@ -106,7 +106,7 @@ export interface LabelText {
   site?: true;
 }
 const shapeId = (row: number, site?: true): string => `${site ? 'site' : 'label'}-shape-${row}`;
-export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null, own: { owner(row: number, nth: number): Unit | null; by: boolean; site?: true } | null = null, from: (row: number, nth: number) => string = () => ''): LabelText[] {
+export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null, own: { owner(row: number, nth: number): Unit | null; by: boolean; site?: true } | null = null, from: (row: number, nth: number) => string = () => '', /** 611차: 무늬를 이은 묶음과 몇째 */ run: (row: number, nth: number) => string = () => ''): LabelText[] {
   const { per, name: unit } = plainUnit(u);
   const area = (mm: readonly number[], digits: number): string => `${mm.map((v) => fmtNum(v / per, digits + Math.ceil(Math.log10(per)))).join(' × ')} ${unit}`;
   const plain = (s: string): string => (isAppName(s) ? uiText(s) : isolateText(s));
@@ -123,7 +123,7 @@ export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, f
     return nths.map((k) => {
       const u = own?.owner(row, k) ?? null;
       at.push(u?.no ?? Infinity);
-      return { ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!), mats: [same.mats, from(row, k)].filter(Boolean).join(' · '), ...(own ? { unit: unitOf(u) } : {}), ...(own?.site ? { site: true as const } : {}) };
+      return { ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!), mats: [same.mats, from(row, k)].filter(Boolean).join(' · '), ...(own || run(row, k) ? { unit: [run(row, k), own ? unitOf(u) : ''].filter(Boolean).join(' · ') } : {}), ...(own?.site ? { site: true as const } : {}) };
     });
   });
   // 같은 가구 안에서는 부품 번호의 차례 그대로다
@@ -219,6 +219,7 @@ export class LabelView {
     private readonly out: () => void = () => {},
     /** 595차: 원판 배치에서 어느 남은 부품을 켜서 만들기로 했나 */
     private readonly from: () => (row: number, nth: number) => string = () => () => '',
+    private readonly run: () => (row: number, nth: number) => string = () => () => '',
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -265,7 +266,7 @@ export class LabelView {
     const update = (): void => {
       const furn = this.furn();
       const many = !!furn?.units.length;
-      texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row), this.recut?.picks() ?? null, many && (pick.on || site) ? { owner: (row, nth) => furn!.owner(row, nth), by: pick.by, ...(site ? { site } : {}) } : null, this.from());
+      texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row), this.recut?.picks() ?? null, many && (pick.on || site) ? { owner: (row, nth) => furn!.owner(row, nth), by: pick.by, ...(site ? { site } : {}) } : null, this.from(), this.run());
       split.hidden = !many;
       by.disabled = !pick.on && !site;
       const p = readLabels(v, this.unit, this.comma());

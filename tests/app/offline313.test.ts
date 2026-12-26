@@ -98,6 +98,8 @@ const LATE: Record<string, string> = {
   'src/app/platesview.ts ./keep': '〃',
   'src/app/platesview.ts ./guidestore': '〃',
   'src/app/platesview.ts ./client': '〃',
+  // 611차: 나란한 문짝의 무늬 잇기(〃)
+  'src/app/platesview.ts ./matchview': '나란한 문짝의 무늬 잇기 — loadFailed(앱이 넘긴 failed)',
   // 610차: 가진 재료와 발주(〃). 모은 현장인지 보는 것과 모을 때 세는 가공은 이미 받은 조각들이다
   'src/app/platesview.ts ./stockview': '가진 재료와 발주 — loadFailed(앱이 넘긴 failed)',
   'src/app/platesview.ts ./stockneeds': '〃',

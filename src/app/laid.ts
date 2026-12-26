@@ -10,6 +10,7 @@
  * - 일의 양: 적어 둔 부품의 수와 지금 부품의 수에 비례한다
  */
 import { type NestGroup, type NestPlace, type NestPlan, type NestScrap, type NestSheet, sizeOf, totals } from '../convert/nest';
+import type { Matched } from '../convert/match';
 import type { BarCut } from '../convert/sawing';
 import type { Picks } from './recut';
 import { type Carried, type DonePiece, type KeptDone, keyOf, type PieceId, type Pieces } from './shopmarks';
@@ -21,6 +22,8 @@ export interface Spot extends PieceId, NestPlace {
   over?: true;
   /** 각재의 비스듬한 두 끝 */
   ends?: BarCut['ends'];
+  /** 611차: 무늬를 이은 묶음의 이름과 몇째, 뒤집고 반 바퀴 돌린 것 */
+  match?: Omit<Matched, 'nth'>;
 }
 export interface LaidSheet {
   no: number;
@@ -142,8 +145,8 @@ export function aimOf(picks: Picks | null, again: ReadonlySet<string>, now: Piec
 /** 되살린 장 → 배치의 장. nth: 앉힌 판마다 그 줄의 몇째인지를 적는다 */
 export function sheetOf({ of, pieces, used, free }: Seated, nth: Map<NestSheet['pieces'][number], number>): NestSheet {
   const { no, board, scrap, from, cuts, rest, hand } = of;
-  const list = pieces.map(({ row, nth: k, x, y, dx, dy, turned }) => {
-    const p = { row, x, y, dx, dy, turned: !!turned };
+  const list = pieces.map(({ row, nth: k, x, y, dx, dy, turned, match }) => {
+    const p = { row, x, y, dx, dy, turned: !!turned, ...(match ? { match: { ...match, nth: k } } : {}) };
     nth.set(p, k);
     return p;
   });
@@ -155,7 +158,7 @@ export function sheetOf({ of, pieces, used, free }: Seated, nth: Map<NestSheet['
     cuts: [...cuts],
     area: [...list, ...used].reduce((s, p) => s + p.dx * p.dy, 0),
     rest: [...rest],
-    laid: { board, over: new Set(pieces.flatMap((p) => (p.over ? [p.row] : []))), used, free, ...(from ? { from } : {}) },
+    laid: { board, over: new Set(pieces.flatMap((p) => (p.over && !p.match ? [p.row] : []))), used, free, ...(from ? { from } : {}) },
   };
 }
 
@@ -183,7 +186,7 @@ export function joinLaid(pool: NestPlan, held: readonly { key: string; sheet: Ne
       for (const p of s.pieces) {
         // 앉힌 판은 가구를 정할 때 새 것으로 본다
         sheet.pieces.push({ ...p, x: p.x + x, y: p.y + y });
-        if (g.over.has(p.row) && !had.has(p.row)) sheet.laid.over.add(p.row);
+        if (g.over.has(p.row) && !p.match && !had.has(p.row)) sheet.laid.over.add(p.row);
       }
       for (const [a, b, c, d] of s.cuts) sheet.cuts.push([a + x, b + y, c + x, d + y]);
       for (const [a, b, c, d] of s.rest) sheet.rest.push([a + x, b + y, c, d]);
@@ -334,7 +337,7 @@ const GONE = [undefined, 'cut', 'free', 'bad'] as const;
 const mm = (v: number): number => Math.round(1000 * v) / 1000;
 const packSheet = (x: LaidSheet): unknown[] => [
   x.no, x.lot, mm(x.thick), [x.board.length, x.board.width, x.board.kerf, x.board.trim].map(mm), HANDS.indexOf(x.hand),
-  x.spots.map((s) => [s.no, ...[s.x, s.y, s.dx, s.dy].map(mm), (s.turned ? 1 : 0) + (s.over ? 2 : 0) + 4 * GONE.indexOf(s.gone), s.at, s.path, s.own, s.unit, ...(s.ends ? [s.ends.map((e) => e.map(({ to, by }) => [to, mm(by)]))] : [])]),
+  x.spots.map((s) => [s.no, ...[s.x, s.y, s.dx, s.dy].map(mm), (s.turned ? 1 : 0) + (s.over ? 2 : 0) + 4 * GONE.indexOf(s.gone), s.at, s.path, s.own, s.unit, ...(s.ends ? [s.ends.map((e) => e.map(({ to, by }) => [to, mm(by)]))] : s.match ? [0] : []), ...(s.match ? [[s.match.name, s.match.k, s.match.n, (s.match.over ? 1 : 0) + (s.match.half ? 2 : 0)]] : [])]),
   x.cuts.flat().map(mm), x.rest.flat().map(mm),
   x.scrap ? [mm(x.scrap.length), mm(x.scrap.width), mm(x.scrap.tape ?? 0), ...(x.scrap.room ? [x.scrap.room.map(mm)] : [])] : 0,
   x.from ? [x.from.no, x.from.unit ?? -1, x.from.burnt ? 1 : 0] : 0,
@@ -347,11 +350,13 @@ const reals = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.le
 const whole = (v: unknown, from = 0): v is number => Number.isSafeInteger(v) && (v as number) >= from;
 const isMark = (v: unknown): v is string => typeof v === 'string' && /^(?:[0-9a-f]{8})?$/.test(v);
 function readSpot(v: unknown): Spot | null {
-  const [no, x, y, dx, dy, flags, at, path, own, unit, ends] = list(v);
+  const [no, x, y, dx, dy, flags, at, path, own, unit, ends, tag] = list(v);
+  const [name, k, n, way] = list(tag);
+  const match = typeof name === 'string' && name.length <= 40 && whole(k, 1) && whole(n, k) && whole(way) && way < 4 ? { name, k, n, over: !!(way & 1), half: !!(way & 2) } : null;
   if (!whole(no) || !reals([x, y, dx, dy], 4) || (dx as number) < 0 || (dy as number) < 0 || !whole(flags) || flags > 15 || typeof at !== 'string' || at.length > 60 || !isMark(path) || !isMark(own) || !whole(unit)) return null;
   const lean = list(ends).map((e) => list(e).flatMap((l) => { const [to, by] = list(l); return whole(to) && to < 4 && real(by) ? [{ to: to as 0 | 1 | 2 | 3, by }] : []; }));
   const gone = GONE[flags >> 2];
-  return { no, x: x as number, y: y as number, dx: dx as number, dy: dy as number, at, path, own, unit, ...(flags & 1 ? { turned: true } : {}), ...(flags & 2 ? { over: true } : {}), ...(gone ? { gone } : {}), ...(lean.length === 2 ? { ends: lean as unknown as BarCut['ends'] } : {}) };
+  return { no, x: x as number, y: y as number, dx: dx as number, dy: dy as number, at, path, own, unit, ...(flags & 1 ? { turned: true } : {}), ...(flags & 2 ? { over: true } : {}), ...(gone ? { gone } : {}), ...(lean.length === 2 ? { ends: lean as unknown as BarCut['ends'] } : {}), ...(match ? { match } : {}) };
 }
 /** 네 수씩 */
 const fours = (v: unknown): [number, number, number, number][] | null => {

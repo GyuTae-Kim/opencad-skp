@@ -16,6 +16,7 @@ import { readTree } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
 import { barMiters, barWorks } from './bars';
 import { outlineDxf } from './dxf';
+import { laysOf } from './lays';
 import { matesOf } from './mates';
 import { millRows } from './mills';
 import { triCount } from './meshfile';
@@ -62,7 +63,7 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
   const frames = r.pieces.flatMap((l, row): [number, number[][]][] => (r.reps[row]!.bar && l.length > 1 ? [[row, l.map(frameOf)]] : []));
   if (frames.length) goods.frames = new Map(frames);
   if (mouths.length) goods.mouths = mouths;
-  return { ...said, goods, shapes: plateShapes(r, mmPerSceneUnit(scene.units)), prints: partPrints(r, mmPerSceneUnit(scene.units)), data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
+  return { ...said, goods, shapes: plateShapes(r, mmPerSceneUnit(scene.units)), prints: partPrints(r, mmPerSceneUnit(scene.units)), lays: laysOf(r), data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
 }
 
 /** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 표. 목록에 놓인 방향(turns)을 먼저 적어 두어야 한다 */

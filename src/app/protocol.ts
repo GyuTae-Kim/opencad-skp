@@ -557,6 +557,8 @@ export interface PlateGoods {
   /** 철물로 볼 수 있는 것만 붙어 있는 옆면 구멍이 있는 판마다, 그것을 빼면 붙은 판이 없을 구멍들(by: 붙은 것들. 처음부터 없으면 빈 목록) */
   mouths?: { a: PlatePiece; holes: (PlateLone['holes'][number] & { by: PlatePiece[] })[] }[];
 }
+/** 611차: 놓인 판 하나의 자세(convert/lays.ts — 장면 좌표): 그 줄의 도면(shapes)의 왼쪽 아래가 앞면에서 놓인 자리, 도면의 가로와 세로, 앞면이 보는 쪽(길이 1) */
+export type PlateLay = readonly [ox: number, oy: number, oz: number, ux: number, uy: number, uz: number, vx: number, vy: number, vz: number, nx: number, ny: number, nz: number];
 /** 594차: 부품이 같은지 견주는 데 드는 값(mm — convert/partprint.ts). 이 브라우저에 적어 두는 꼴이기도 하다 */
 export interface PartPrint {
   /** 길이 · 폭 · 두께, 깊이, 도는 반지름, 구멍과 홈이 가운데에서 떨어진 거리 둘 */
@@ -786,6 +788,8 @@ export interface MeshResult {
   prints?: PartPrints;
   /** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 것 */
   goods?: PlateGoods;
+  /** 611차: 줄마다, 놓인 판마다의 자세 */
+  lays?: PlateLay[][];
   /** 572차: 앞 판의 부품과 견준 것. 앞 판을 읽지 못했으면 그 알림만 */
   versus?: PlateVersus | { refused: ParseNotice };
 }

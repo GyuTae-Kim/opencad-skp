@@ -138,6 +138,8 @@ interface State {
   pieces: Pieces;
 }
 
+/** 611차: 무늬를 이은 판이 있을 때 */
+const RUNS = '무늬를 이은 부품은 번호가 같아도 서로 바꾸지 마세요. 차례는 앞에서 보아 왼쪽부터, 위부터입니다.';
 export class ShopView {
   private list: PlateList | null = null;
   private state: State | null = null;
@@ -722,6 +724,7 @@ export class ShopView {
       ...(this.redo ? [h('p', { class: 'shop-warn', role: 'note' }, '잘못 자른 부품을 누르세요. 그 자리는 못 쓰는 것으로 두고, 그 부품은 다시 앉힐 때 다른 데에 놓습니다.')] : []),
       h('ul', { class: 'shop-pieces' }, ...s.pieces.map((p, k) => h('li', {}, this.piece(p, k, sign)))),
       hint(words.tip),
+      ...(s.pieces.some((p) => p.tag) ? [hint(RUNS)] : []),
       ...(bare && kind === 'sheet' && bare > loose ? [hint(`원판에 없는 부품 ${fmtCount(bare - loose)}개는 「부품」에서 표시하세요. 각재이거나, 앉히지 못했거나, 앉힐 것으로 고르지 않은 부품입니다.`)] : []),
     ];
   }
@@ -772,7 +775,7 @@ export class ShopView {
     const on = !did(this.load(true).marks.of.get(keyOf(row, nth)) ?? 0, this.stage);
     this.put([[row, nth]], on, this.stage, on ? plan : undefined);
   }
-  private piece({ row, nth }: ShopSheet['pieces'][number], k: number, sign: string): HTMLElement {
+  private piece({ row, nth, tag }: ShopSheet['pieces'][number], k: number, sign: string): HTMLElement {
     const on = did(this.mask(row, nth), this.stage);
     const none = this.stage === 2 && !this.works(row);
     const b = this.button('shop-piece', '', () => this.toggle(row, nth, sign), on, { 'data-shop': `piece-${k}`, disabled: none && !this.redo });
@@ -782,7 +785,7 @@ export class ShopView {
       h(
         'span',
         {},
-        h('span', SKIP, ...mixNodes(joinMixed([this.title(row), ...(u ? [[F(u.site ? unitText(u) : unitNo(u))]] : []), this.size(row)]))),
+        h('span', SKIP, ...mixNodes(joinMixed([this.title(row), ...(tag ? [[F(tag)]] : []), ...(u ? [[F(u.site ? unitText(u) : unitNo(u))]] : []), this.size(row)]))),
         h('small', {}, ...(none ? ['가공할 것 없음'] : on ? ['✓ ', NAMES[this.stage]] : ['아직'])),
       ),
     );
@@ -828,6 +831,7 @@ export class ShopView {
       ...(list.length ? [ul] : [h('p', { class: 'shop-note' }, this.todo ? '남은 것이 없습니다.' : '부품이 없습니다.')]),
       ...(more ? [more] : []),
       hint(this.host.site ? '같은 번호의 부품은 서로 바꿔도 같습니다. 현장의 글자가 다르면 다른 부품입니다. 줄을 누르면 그 부품의 도면을 봅니다.' : '같은 번호의 부품은 서로 바꿔도 같습니다. 줄을 누르면 가공 도면과 3D 자리를 봅니다.'),
+      ...(this.boards().sheet?.sheets.some((b) => b.pieces.some((p) => p.tag)) ? [hint(RUNS)] : []),
     ];
   }
   /** 「3 / 10」과 하나씩 풀고 표시하는 단추 */

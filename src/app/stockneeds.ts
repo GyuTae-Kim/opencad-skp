@@ -4,7 +4,7 @@
  * - 원판과 각재는 자르지 않은 장만 드는 것이다. 자르기 시작한 장은 이미 창고에서 나왔다: 장부에서 빼지 않았으면 가진 것에서 빼고 센다(begun). 다 자른 장은 장부에서 뺄지 묻는다(stock.ts cutOne)
  * - 엣지와 철물은 이 현장에 드는 것 모두다. 쓴 것은 사람이 「썼음」으로 적고, 그만큼 빠진다
  * - 재질을 칠하지 않은 판과 각재는 무엇을 살지 모른다(bare). 고른 재료는 그 현장에서만 쓴다
- * - 모은 현장(pool.ts)은 모은 배치의 장과, 현장마다의 엣지와 철물에 벌 수를 곱한 것이다. 엣지는 그 파일에서 이미 자른 부품의 것까지다: 자른 판에도 아직 붙이지 않았을 수 있다. 각재는 모으지 않으므로 그렇다고 말한다
+ * - 모은 현장(pool.ts)은 모은 배치의 장과, 현장마다의 엣지와 철물에 벌 수를 곱한 것이다. 엣지는 그 파일에서 이미 자른 부품의 것까지다: 자른 판에도 아직 붙이지 않았을 수 있다. 611차: 각재도 모은 원재에서 센다. 앞에 모아 각재를 담지 않은 현장은 그렇다고 말한다
  */
 import type { BarView } from './barview';
 import { barKey, boardKey, edgeKey, goodsKey, type Run } from './costkey';
@@ -69,7 +69,10 @@ function sheetNeeds(kind: 'board' | 'bar', sheets: readonly StockSheet[], site: 
   }
   return { needs: [...needs.values()].map(({ parts, ...x }) => ({ ...x, ...(parts.size ? { by: [...parts] } : {}) })), cuts };
 }
-const NEST = '원판: 아직 앉히지 않았습니다. 「원판에 앉히기」에서 배치하면 셉니다.';
+/** 611차: 모은 현장의 재료비도 같은 말을 쓴다 */
+export const [NEST, BARS] = ['원판: 아직 앉히지 않았습니다. 「원판에 앉히기」에서 배치하면 셉니다.', '각재: 아직 셈하지 않았습니다. 「각재 자르기」에서 셈하면 셉니다.'];
+/** 611차 전에 모아 각재를 담지 않은 현장들 */
+export const barless = (jobs: Pool['jobs']): Mixed[] => { const l = jobs.filter((x) => x.bars); return l.length ? [mix`각재를 담지 않은 현장입니다. 그 파일을 다시 더하면 셉니다: ${F(mixText(joinMixed(l.map((x) => [F(x.site)]), ', ')))}`] : []; };
 
 export function fileNeeds(o: { site: string; list: PlateList; edges: EdgeView; picks: Picks | null; nest: NestView; bars: BarView; goods: GoodsView | null; run: Run; laid: Laid | undefined }): Gathered {
   const { edges, picks, site, run } = o;
@@ -84,7 +87,7 @@ export function fileNeeds(o: { site: string; list: PlateList; edges: EdgeView; p
   const [nest, bars] = [made(false) ? o.nest.stock() : null, made(true) ? o.bars.stock() : null];
   if (made(false) && !nest) missing.push([NEST]);
   if (nest?.left) missing.push([`원판에 앉히지 못한 부품 ${fmtCount(nest.left)}개의 재료`]);
-  if (made(true) && !bars) missing.push(['각재: 아직 셈하지 않았습니다. 「각재 자르기」에서 셈하면 셉니다.']);
+  if (made(true) && !bars) missing.push([BARS]);
   if (bars?.left) missing.push([`원재보다 긴 각재 ${fmtCount(bars.left)}개의 재료`]);
   take('board', nest);
   take('bar', bars);
@@ -103,16 +106,20 @@ export function fileNeeds(o: { site: string; list: PlateList; edges: EdgeView; p
 /** 이름이 같고 크기나 재질이 다른 철물은 다른 물건이다: 장부의 이름에 크기와 재질까지 적는다 */
 const goodNeed = (mark: string, title: string, size: readonly number[], mats: readonly string[], n: number, flip = 0): Need => ({ kind: 'goods', name: [title, `${size.map((v) => String(Number(v.toFixed(1)))).join(' × ')} mm`, ...(mats.length ? [mats.join(', ')] : [])].join(' · '), dims: [], size: [], n, mark: `goods|${mark}`, cost: goodsKey(mark), ...(flip ? { flip } : {}) });
 
-export function poolNeeds(pool: Pick<Pool, 'jobs' | 'done'>, nest: NestView, site: string, run: Run): Gathered {
-  const got = nest.stock();
-  const { needs, cuts } = sheetNeeds('board', got?.sheets ?? [], site);
+export function poolNeeds(pool: Pick<Pool, 'jobs' | 'done'>, nest: NestView, bars: BarView, site: string, run: Run): Gathered {
+  const has = (bar: boolean): boolean => pool.jobs.some((x) => x.rows.some((r) => !!r.bar === bar));
+  const [got, cut] = [nest.stock(), has(true) ? bars.stock() : null];
+  const both = [sheetNeeds('board', got?.sheets ?? [], site), sheetNeeds('bar', cut?.sheets ?? [], site)];
+  const [needs, cuts] = [both.flatMap((x) => x.needs), both.flatMap((x) => x.cuts)];
   const missing: Mixed[] = [];
-  if (!got) missing.push([NEST]);
+  if (!got && has(false)) missing.push([NEST]);
+  if (!cut && has(true)) missing.push([BARS]);
+  if (cut?.left) missing.push([`원재보다 긴 각재 ${fmtCount(cut.left)}개의 재료`]);
   if (got?.left) missing.push([`원판에 앉히지 못한 부품 ${fmtCount(got.left)}개의 재료`]);
   const { jobs } = pool;
   const names = (l: readonly Pool['jobs'][number][]): Mixed => joinMixed(l.map((x) => [F(x.site)]), ', ');
-  const [bars, old] = [jobs.filter((x) => x.bars), jobs.filter((x) => !x.goods)];
-  if (bars.length) missing.push(mix`각재는 모으지 않아 이 목록에 없습니다. 저마다의 파일에서 세세요: ${F(mixText(names(bars)))}`);
+  const old = jobs.filter((x) => !x.goods);
+  for (const m of barless(jobs)) missing.push(m);
   if (old.length) missing.push(mix`철물을 담지 않은 현장입니다. 그 파일을 다시 더하면 셉니다: ${F(mixText(names(old)))}`);
   const all = new Map<string, Need & { at: Map<number, number> }>();
   const put = (need: Need, id: number, n: number): void => {
@@ -129,5 +136,5 @@ export function poolNeeds(pool: Pick<Pool, 'jobs' | 'done'>, nest: NestView, sit
     for (const [mat, mm] of long) if (mm) { const dims = [thick.get(mat) ?? 0]; put({ kind: 'edge', name: mat, dims, size: [], n: 0, mark: markOf('edge', [mat], dims, site), cost: edgeKey(mat, run) }, job.id, Math.ceil(mm - 1e-6)); }
     for (const g of job.goods ?? []) put(goodNeed(g.mark, g.name, g.size, g.mats, 0, (g.flip ?? 0) * job.sets), job.id, g.n * job.sets);
   }
-  return { needs: [...needs, ...[...all.values()].map(({ at, ...x }) => ({ ...x, by: [...at] }))], boards: boardsOf(nest, site), cuts, missing, notes: [], known: got || !pool.done.laid?.sheets.length ? ['board'] : [] };
+  return { needs: [...needs, ...[...all.values()].map(({ at, ...x }) => ({ ...x, by: [...at] }))], boards: boardsOf(nest, site), cuts, missing, notes: [], known: [...(got || !pool.done.laid?.sheets.length ? ['board' as const] : []), ...(cut || !pool.done.laid?.bars?.length ? ['bar' as const] : [])] };
 }

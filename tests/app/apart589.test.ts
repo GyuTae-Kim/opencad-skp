@@ -1115,6 +1115,39 @@ describe('592차 가구마다', () => {
     await until(() => !!$('[data-stock="site"]'), '펴는 중');
     expect([$('.stock .pool-ask'), have()[0]]).toEqual([null, bought! - 1]);
   });
+  it('611차: 나란한 문 둘을 묶어 앉히면 배치도와 작업장, 이름표에 차례가 나오고, 다시 연 파일에도 묶음이 남는다', async () => {
+    localStorage.clear();
+    const door = (x: number): [string, V, V] => ['문', [x, -20, 2], [398, 18, 716]];
+    const bytes = suites([[{ name: '장', boards: [...cabinet('장', 800, 720), door(1), door(401)] }]], 0, '참나무') as BlobPart;
+    const open = async (): Promise<void> => {
+      void a.openFile(new File([bytes], '무늬.skp'));
+      await until(() => a.doc?.name === '무늬.skp' && !a.busy && !!a.els.busy.hidden, '여는 중');
+      a.plates();
+      await until(() => !!$('.plate-nest') && !$('.plate-off')!.textContent!.includes('취소'), '찾는 중');
+    };
+    const unfold = async (): Promise<void> => {
+      $('.plate-nest')!.click();
+      const box = $('.nest-match') as HTMLDetailsElement;
+      if (!box.open) { box.open = true; box.dispatchEvent(new Event('toggle')); }
+      await until(() => !!$('[data-match="head"]'), '문짝을 찾는 중');
+    };
+    await open();
+    await unfold();
+    expect($('[data-match="head"]')!.textContent).toBe('이을 만한 것 1묶음');
+    $('[data-match="offer-0"]')!.click();
+    ($('.nest-go') as HTMLButtonElement).click();
+    await until(() => !!$('.nest-run'), '앉히는 중');
+    $('.plate-shop')!.click();
+    await until(() => !!$('.shop-pieces'), '작업장을 여는 중');
+    const tags = (): string[] => [...new Set($('.shop')!.textContent!.match(/무늬 A \d\/\d/g) ?? [])].sort();
+    expect(tags()).toEqual(['무늬 A 1/2', '무늬 A 2/2']);
+    $('.shop-close')!.click();
+    // 다시 연 파일: 배치하기 전에 묶음부터 있다
+    await open();
+    await until(() => !!$('.plate-nest'), '여는 중');
+    await unfold();
+    expect(all('.match-group legend').map((x) => x.textContent)).toEqual(['무늬 A · 부품 2개']);
+  });
   it('599차: 재단 의뢰표를 펴면 초점은 단추에 남고, 가구를 나눈 것을 표에 적는다. 다시 찾아도 펴 둔 채다', async () => {
     localStorage.clear();
     void a.openFile(new File([suites([[A], [B, [600, 0, 0]]], 0, '참나무') as BlobPart], '의뢰.skp'));
