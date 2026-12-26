@@ -90,6 +90,8 @@ const LATE: Record<string, string> = {
   // 603차: 조립 설명서(〃)
   // 604차: 만들기 전 점검(〃)
   'src/app/platesview.ts ./checkview': '만들기 전 점검 — loadFailed(앱이 넘긴 failed)',
+  // 608차: 설치도(〃). 탭과 작업장 화면이 함께 쓴다
+  'src/app/platesview.ts ./installview': '설치도 — loadFailed(앱이 넘긴 failed)',
   // 606차: 포장과 출고(〃). 탭과 작업장 화면이 함께 쓴다
   'src/app/platesview.ts ./loadview': '포장과 출고 — loadFailed(앱이 넘긴 failed)',
   // 605차: 견적서(〃). 장면의 그림을 고른 때 받는 둘은 받지 못하면 그 견적을 만들지 않고 「견적서를 만들지 못했습니다.」

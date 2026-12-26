@@ -219,4 +219,10 @@ describe('603차: 작업장에서 차례대로 붙이기', () => {
     expect((document.activeElement as HTMLElement).dataset.shop).toBe('build-2');
     shop.end();
   });
+  it('608차: 눕혀 그린 장의 비켜 선 두 선반은 앞이 밑판으로 막혀 있어 나중에 다는 문이 아니다', async () => {
+    // 등을 바닥에 대고 눕힌 장: 밑판이 앞(y 0), 선반 둘은 옆으로 조금 겹쳐 36 비켜 있다
+    const laid: Board[] = [['옆판', [0, 0, 0], [18, 720, 500]], ['옆판', [582, 0, 0], [18, 720, 500]], ['밑판', [18, 0, 0], [564, 18, 500]], ['윗판', [18, 702, 0], [564, 18, 500]], ['뒤판', [18, 18, 0], [564, 684, 6]], ['왼선반', [18, 300, 6], [302, 18, 480]], ['오른선반', [280, 336, 6], [302, 18, 480]]];
+    const a = await open(read(suites([[{ name: '눕힌장', boards: laid }, [0, 0, 0], I, 1]], 20)));
+    expect([a.order().filter((x) => x.includes('선반')).length > 0, a.texts('.step-card').filter((x) => x.includes('본체를 세운 뒤에'))]).toEqual([true, []]);
+  });
 });

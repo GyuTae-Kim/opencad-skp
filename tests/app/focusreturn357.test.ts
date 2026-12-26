@@ -553,7 +553,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 604차 만들기 전 점검: 3D의 띠에서 「목록으로」면 그 줄로, 「모두 보이기」면 3D 보기로(checkview.ts) +2, 휴대폰에서 패널이 닫히면 띠의 「다음 것」으로 +1, 펴고 접는 단추(platesview.ts) +1(모두 preventScroll)
     // 605차 견적서(quoteview.ts) +4 — 더한 줄의 첫 칸으로(표), 지운 줄의 다음 단추 · 로고를 바꾼 뒤의 단추 · 뺀 뒤의 단추 · 다시 그린 뒤 치던 칸(preventScroll), 그것을 펴고 접는 단추(platesview.ts) +1
     // 606차 포장과 출고: 다시 그린 뒤 고치던 칸(loadview.ts — preventScroll) +1, 그것을 펴고 접는 단추(platesview.ts) +1
-    expect(calls).toBe(120);
+    // 608차 설치도: 다시 그린 뒤 고치던 칸이나 옮긴 단추(installview.ts — preventScroll) +1, 그것을 펴고 접는 단추(platesview.ts) +1
+    expect(calls).toBe(122);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

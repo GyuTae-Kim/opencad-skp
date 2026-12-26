@@ -47,6 +47,8 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/goodsview.ts': { h1: 1 },
   // 598차: 재료비 셈의 갈래들(h4)과 인쇄 쪽의 하나뿐인 h1, 그 아래의 표마다의 h4
   'src/app/costview.ts': { h1: 1, h4: 8 },
+  // 608차: 설치도 — 탭의 묶음 안의 「놓는 차례」, 인쇄하는 표의 제목. 작업장 화면의 「설치할 것」은 shopview.ts +1
+  'src/app/installview.ts': { h1: 1, h4: 1 },
   // 606차: 포장과 출고 — 탭의 묶음 안의 「묶음」, 인쇄하는 출고 목록의 제목. 작업장 화면의 「실을 묶음」은 shopview.ts +1
   'src/app/loadview.ts': { h4: 1 },
   'src/app/loadpaper.ts': { h1: 1 },
@@ -60,7 +62,7 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/sheetlay.ts': { h1: 1 },
   // 601차: 작업장 화면(모달 제목)과 그 아래의 원판 · 부품 · 가구의 이름, 표시를 푼 부품
   // 603차 +1: 차례대로 붙이는 단계의 이름
-  'src/app/shopview.ts': { h2: 1, h3: 6 },
+  'src/app/shopview.ts': { h2: 1, h3: 7 },
   // 604차: 만들기 전 점검 — 찾은 것의 갈래마다(탭의 「만들기 전 점검」 묶음 안), 인쇄하는 쪽의 제목과 그 아래의 본 것 · 그림마다
   'src/app/checkview.ts': { h1: 1, h2: 2, h4: 1 },
   // 603차: 조립 설명서 — 탭의 단계마다(「조립 설명서」 묶음 안), 인쇄하는 쪽의 제목과 그 아래의 철물 · 단계

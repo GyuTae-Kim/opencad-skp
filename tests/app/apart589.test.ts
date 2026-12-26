@@ -521,6 +521,28 @@ describe('591차 작업 묶음 인쇄', () => {
     expect([($('.pack-go') as HTMLButtonElement).disabled, $('.pack .nest-error')!.textContent]).toEqual([true, '넣을 것을 하나 이상 고르세요.']);
     for (const key of ['size', 'apart', 'parts', 'goods', 'draw', 'nest', 'bars', 'sums']) box(key).click();
   });
+  it('608차: 점검은 맨 앞에, 조립 설명서는 조립 그림 다음에. 저마다의 단추로 낸 것과 같은 글과 그림이고, 처음에는 고르지 않은 채다', async () => {
+    const box = (key: string): HTMLInputElement => $(`[data-pack="${key}"]`) as HTMLInputElement;
+    const others = ['size', 'parts', 'goods', 'draw', 'nest', 'bars', 'sums'];
+    expect([box('check').checked, box('steps').checked]).toEqual([false, false]);
+    for (const key of [...others, 'check', 'steps']) box(key).click();
+    const pack = await print('.pack-go');
+    const names = [...pack.querySelectorAll('.pack-top b')].map((x) => x.textContent!.replace(/\d+ \/ \d+$/, '')).filter((x, i, l) => x !== l[i - 1]);
+    expect([names, a.doc!.plates!.watching]).toEqual([['', '만들기 전 점검 · ', '조립 그림 · ', '조립 설명서 · '], false]);
+    // 펴 두지 않은 것도 넣고, 다시 열어도 고른 채다
+    expect([$('.checks'), $('.steps'), localStorage.getItem('opencad-skp.by-file')?.includes('"m":["check","steps"]')]).toEqual([null, null, true]);
+    const own = async (open: string, ready: string, go: string): Promise<string> => {
+      $(open)!.click();
+      await until(() => !!$(ready), `${open} 펴는 중`);
+      const doc = drop(await print(go)).querySelector('.step-doc')!.innerHTML;
+      $(open)!.click();
+      return doc;
+    };
+    const doc = (name: string): string => [...pack.querySelectorAll('.pack-page')].filter((x) => x.querySelector('.pack-top b')!.textContent!.startsWith(name)).map((x) => x.querySelector('.step-doc')!.innerHTML).join('');
+    expect(doc('만들기 전 점검')).toBe(await own('.plate-checks', '.check-print:not(:disabled)', '.check-print'));
+    expect(doc('조립 설명서')).toBe(await own('.plate-steps', '.step-print:not(:disabled)', '.step-print'));
+    for (const key of [...others, 'check', 'steps']) box(key).click();
+  });
   it('만드는 동안 숨긴 것이 있으면 인쇄하지 않고 까닭을 적는다. 취소하거나 접으면 멈춘다', async () => {
     const n = sheets.length;
     const go = (): string => $('.pack-go')!.textContent!;
@@ -956,13 +978,26 @@ describe('592차 가구마다', () => {
     $('.plate-pack')!.click();
     await until(() => !!$('.pack-go'), '펴는 중');
     const boxes = [...document.querySelectorAll<HTMLInputElement>('.pack [data-pack][type="checkbox"]')].filter((x) => !['worked', 'split'].includes(x.dataset.pack!));
-    expect(boxes.filter((x) => !x.checked).map((x) => x.dataset.pack)).toEqual(['cost']);
-    for (const x of boxes) x.click();
+    // 608차: 점검과 조립 설명서도 고른 때만
+    expect(boxes.filter((x) => !x.checked).map((x) => x.dataset.pack)).toEqual(['check', 'steps', 'cost']);
+    for (const x of boxes) if (!['check', 'steps'].includes(x.dataset.pack!)) x.click();
     const pack = await print('.pack-go');
     expect([cells(pack, '.print-cover').map((x) => x[0]), pack.querySelector('.print-cost .draw-size')!.textContent]).toEqual([['재료비'], sum()]);
     // 지우고 처음대로 돌리면 이 파일에 넣은 것만 지운다: 기억한 값은 남는다
     $('.keep-drop')!.click();
     expect([$('.cost-from')!.textContent, sum()]).toEqual([expect.stringContaining('기억한 값'), '값이 있는 것만 더한 합 3,000']);
+  });
+  it('608차: 철물을 아직 세지 않은 파일에서 점검과 조립 설명서만 골라도 첫 인쇄에 나온다', async () => {
+    localStorage.clear();
+    void a.openFile(new File([suites([[B]], 0, '참나무') as BlobPart], '처음.skp'));
+    await until(() => a.doc?.name === '처음.skp' && !a.busy && !!a.els.busy.hidden, '여는 중');
+    a.plates();
+    await until(() => !!$('.plate-pack'), '찾는 중');
+    $('.plate-pack')!.click();
+    await until(() => !!$('.pack-go'), '펴는 중');
+    for (const x of document.querySelectorAll<HTMLInputElement>('.pack [data-pack][type="checkbox"]')) if (!['worked', 'split'].includes(x.dataset.pack!) && x.checked !== ['check', 'steps'].includes(x.dataset.pack!)) x.click();
+    const pack = await print('.pack-go');
+    expect([$('.pack .nest-error')?.textContent ?? '', cells(pack, '.print-cover').map((x) => x[0])]).toEqual(['', ['만들기 전 점검', '조립 설명서']]);
   });
   it('599차: 재단 의뢰표를 펴면 초점은 단추에 남고, 가구를 나눈 것을 표에 적는다. 다시 찾아도 펴 둔 채다', async () => {
     localStorage.clear();

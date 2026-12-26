@@ -180,6 +180,15 @@ describe('607차: 미닫이와 접는 문', () => {
     const hung = look([...body(), pane('한짝', 0, 310, -48, 10, H - 40)], [{ name: '레일', bits: [[-50, -34, H - 30, 650, -28, H]] }, ...[40, 270].map((x) => ({ name: '롤러', bits: [[x - 15, -30, H - 100, x + 15, 0, H - 32]] as B[] }))]);
     expect(hung.move()).toEqual(['미닫이 한짝 · 겹침  · 폭 322 · 틈 10 - -']);
   });
+  it('608차: 이어지는 홈에 혼자 든 한 짝은 민다. 홈이 제 폭에서 끝난 판과 뒤쪽의 판은 몸통이고, 온 폭으로 갇힌 앞판은 열지 않는다', () => {
+    /** 밑판과 윗판에 x a ~ b, 앞에서 y부터 폭 20의 홈을 8 깊이로 */
+    const lone = (y: number, [x0, x1]: [number, number], a = S, b = W - S): string[] => look([...body().map((x, k) => (k < 2 ? x : part(x.name, x.boxes[0]!, [a, y - 1, S - 8, b, y + 19, S], [a, y - 1, H - S, b, y + 19, H - S + 8]))), pane('한짝', x0, x1, y, S - 8, H - S + 6)]).move();
+    expect(lone(6, [20, 320])).toEqual(['미닫이 한짝 · 겹침  · 폭 264 · 틈 2 0 1']);
+    expect([lone(6, [20, 320], 20, 320), lone(300, [20, 320]), lone(6, [S, W - S])]).toEqual([[], [], []]);
+    // 앞뒤로 헐거워 몸통과 닿지 않아도
+    const loose = look([...body().map((x, k) => (k < 2 ? x : part(x.name, x.boxes[0]!, [S, 3, S - 8, W - S, 27, S], [S, 3, H - S, W - S, 27, H - S + 8]))), pane('앞판', S + 2, W - S - 2, 6, S - 6, H - S + 6)]);
+    expect(loose.move()).toEqual(['고정 앞판']);
+  });
   it('안문과 겉문, 앞치마에 가린 문, 겹쳐 이은 뒤판은 미닫이가 아니다. 사람이 고르면 민다', () => {
     const inner = look([...body(), pane('겉문', 20, 580, 2), pane('안문', 22, 578, 40)]);
     expect(inner.move().map((s) => s.split(' ').slice(0, 2).join(' ')).sort()).toEqual(['여닫이 겉문', '여닫이 안문']);

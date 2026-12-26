@@ -60,6 +60,8 @@ export interface KeptDone {
   laid?: Laid;
   /** 606차: 이름표를 뽑거나 실은 묶음들(loads.ts) */
   load?: LoadRec;
+  /** 608차: 현장에 설치한 것들(installs.ts) */
+  put?: LoadRec;
 }
 /** 지금 목록 */
 export interface Pieces {

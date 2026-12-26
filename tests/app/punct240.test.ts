@@ -539,6 +539,18 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/sheetsview.ts': [["pageRule(' sheet-p', 'p'), SHEET_CSS].join(", 'code']],
   // 600차: 견본 CSV의 나눔표
   'convert/tableread.ts': [["const MARKS = [',', ';',", 'code']],
+  // 608차 설치도: 크기의 세 수, 가구와 부품의 번호들(수와 부호), 놓을 것과 살필 것(틀 열쇠), 인쇄한 날짜
+  'app/installview.ts': [
+    ["return `${l.map((v) => this.n(v)).join(' × ')} ${this.unit}`;", 'num'],
+    ["rows.map((r) => noOf(list!.rows, r)))].sort((a, b) => a - b).join(', ')}번`", 'dict'],
+    ["return joinMixed([...(nos.length ? [mix`가구 ${F(nos.join(', '))}`]", 'dict'],
+    ['mix`${F(mixText(this.who(others)))}: ${F(mixText(this.noteText(x)))}`', 'same'],
+    ['mix`먼저 놓을 것: ${', 'dict'],
+    ['mix`놓을 길이 막혀 있습니다. 막는 것: ${', 'dict'],
+    ['mix`설치한 뒤 설계에서 달라졌거나 없어진 부품: ${', 'dict'],
+    ['mix`벽에 등을 대지 않은 것: ${', 'dict'],
+    ["h('p', {}, ...mixNodes([F(this.d.name)]), ` · ${date}`),", 'file'],
+  ],
   // 606차 포장과 출고: 크기의 세 수, 부품의 번호와 개수, 묶음의 번호들(수와 부호), 재질의 이름들(파일 글), 싣지 않은 것과 살필 것(틀 열쇠)
   'app/loadview.ts': [
     ["return mm ? `${mm.map((v) => fmtNum(", 'num'],
@@ -751,7 +763,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 605차 견적서: 사전 +11 · 같음 +2 · 수 +3 · 파일 글 +2
     // 606차 포장과 출고: 사전 +12 · 수 +4 · 글 아님 +1
     // 607차 미닫이와 접는 문, 부품 옮기기: 사전 +3 · 같음 +3
-    expect(counts).toEqual({ dict: 296, same: 50, num: 62, file: 42, code: 27 });
+    // 608차 설치도: 사전 +6 · 같음 +1 · 수 +1 · 파일 글 +1
+    expect(counts).toEqual({ dict: 302, same: 51, num: 63, file: 43, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");
