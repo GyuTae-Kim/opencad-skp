@@ -9,6 +9,7 @@ import { FurnView } from '../../src/app/furnview';
 import type { GoodsView } from '../../src/app/goodsview';
 import { installLocalization } from '../../src/app/i18n';
 import { Keep } from '../../src/app/keep';
+import { KEEP_KEY } from '../../src/app/keepkey';
 import { resetHeavy } from '../../src/app/loadstore';
 import { LoadView } from '../../src/app/loadview';
 import type { PlateList } from '../../src/app/protocol';
@@ -83,12 +84,12 @@ const kg = (W: number): string => `${Math.round(((2 * 18 * 500 * 720 + 2 * (W - 
 describe('606차: 포장과 출고', () => {
   it('묶음마다 든 부품과 크기, 무게를 말하고, 이름표와 출고 목록이 같은 수다. 밀도를 넣지 않으면 무게를 비우고, 한계를 넘으면 말한다', async () => {
     const a = await open(made);
-    expect([a.texts('.load-sum'), a.texts('.load-lacks li')]).toEqual([['모두 4묶음 · 0.53 m³'], ['밀도를 넣지 않아 무게를 모르는 재질: 참나무', '철물의 무게와 철물 상자의 크기는 모형에서 알 수 없어 넣지 않았습니다.']]);
+    expect([a.texts('.load-sum'), a.texts('.load-lacks li')]).toEqual([['모두 4묶음 · 0.53 m³'], ['밀도를 넣지 않아 무게를 모르는 재질: 참나무', '무게를 넣지 않아 묶음의 무게에 들지 않은 철물 1종: 경첩', '철물 상자의 크기는 모형에서 알 수 없어 넣지 않았습니다.']]);
     await a.oak('700');
     await a.type('kg', '18');
     expect(a.texts('.load-line').map((s) => s.replace('이 가구는 부품으로 싸기', ''))).toEqual([
-      `1 / 4 가구 1 · 아래장조립한 채 · 부품 5개: 3, 5 × 2, 6 × 2 · 경첩 × 1 · 600 × 500 × 720 mm · ${kg(600)} + 철물`,
-      `2 / 4 가구 2 · 옆장조립한 채 · 부품 5개: 2, 4 × 2, 5 × 2 · 경첩 × 1 · 800 × 500 × 720 mm · ${kg(800)} + 철물무게가 한계(18 kg)를 넘습니다.`,
+      `1 / 4 가구 1 · 아래장조립한 채 · 부품 5개: 3, 5 × 2, 6 × 2 · 경첩 × 1 · 600 × 500 × 720 mm · ${kg(600)} + 무게 모르는 철물 1종`,
+      `2 / 4 가구 2 · 옆장조립한 채 · 부품 5개: 2, 4 × 2, 5 × 2 · 경첩 × 1 · 800 × 500 × 720 mm · ${kg(800)} + 무게 모르는 철물 1종무게가 한계(18 kg)를 넘습니다.`,
       '3 / 4 어느 가구에도 들지 않음부품으로 · 부품 1개: 1 · 1400 × 600 × 30 mm · 17.6 kg',
       '4 / 4 철물 상자경첩 × 1 · ____ kg',
     ].map((s, i) => (i < 2 ? s.replace(/부품 5개: [^·]+ · /, `부품 5개: ${/부품 5개: ([^·]+) · /.exec(a.texts('.load-line')[i]!)![1]!} · `) : s)));
@@ -114,6 +115,34 @@ describe('606차: 포장과 출고', () => {
     expect([a.texts('.load-lacks li').includes('따로 쌀 것으로 골랐지만 지금 목록에 없는 부품: 99'), a.texts('[data-load="fold-solo"]')]).toEqual([true, ['따로 쌀 것 1종']]);
     await a.type('size-0', '없음');
     expect([a.f('size-0').getAttribute('aria-invalid'), a.texts('#load-error')]).toEqual(['true', ['크기는 0보다 큰 길이로 넣으세요.']]);
+  });
+  it('612차: 철물마다 하나의 무게를 넣으면 묶음과 합, 한계에 든다. 넣지 않은 것은 몇 종인지 말하고, 앞 판에서 실은 묶음의 무게에는 철물이 없다', async () => {
+    const a = await open(made);
+    await a.oak('700');
+    const iron = 'iron-aaaaaaaa';
+    const said = (): string[] => a.texts('.load-line').map((s) => /([\d.]+|____) kg.*$/.exec(s)![0]);
+    // 앞 판(611차까지)에서 실은 것
+    a.furn.tick({ list: [], load: a.view.toggled(1) });
+    const old = JSON.parse(localStorage.getItem(KEEP_KEY)!) as { files: Record<string, { d: { w: [string, unknown[][]] } }> };
+    const saved = Object.values(old.files)[0]!.d.w[1];
+    expect(saved.map((x) => x.slice(8))).toEqual([[[], 1], [[], 1], [], [[], 1]]);
+    // 단위를 붙이지 않으면 g이다. 2 kg짜리 경첩이면 묶음마다 하나씩이라 그만큼 는다
+    await a.type(iron, '2000');
+    const more = (W: number): string => `${Math.round(10 * (Number(kg(W).split(' ')[0]) + 2)) / 10} kg`;
+    expect([said(), a.f(iron).value]).toEqual([[`${kg(600)} + 무게 모르는 철물 1종`, more(800), '17.6 kg', '2 kg'], '2,000']);
+    const sum = said().reduce((n, s) => n + Number(s.split(' ')[0]), 0);
+    expect([a.texts('.load-sum')[0], a.texts('.load-lacks li').some((s) => s.includes('무게를 넣지 않아'))]).toEqual([`모두 4묶음 · 무게를 아는 것만 ${Math.round(10 * sum) / 10} kg · 0.53 m³`, false]);
+    await a.type(iron, '0.11 kg');
+    expect([a.f(iron).value, said()[3], a.texts('[data-load="fold-iron"]')[0]]).toEqual(['110', '0.1 kg', '철물의 무게(1종 가운데 1종을 넣음)']);
+    // 한계도 철물까지 잰 것이다
+    await a.type('kg', String(Number(kg(800).split(' ')[0]) + 1));
+    expect(a.texts('.load-line')[1]).not.toContain('한계');
+    await a.type(iron, '2 kg');
+    expect(a.texts('.load-line')[1]).toContain('한계');
+    await a.type(iron, '무거움');
+    expect([a.f(iron).getAttribute('aria-invalid'), a.texts('#load-error')]).toEqual(['true', ['철물의 무게는 0보다 큰 수로 넣으세요.']]);
+    await a.type(iron, '');
+    expect(said()[3]).toBe('____ kg');
   });
   it('607차: 현장의 이름은 이름표와 출고 목록에 함께 적고, 손으로 옮긴 부품은 고친 파일에서도 그 묶음에 든다. CSV는 묶음마다 한 줄이다', async () => {
     const a = await open(made);

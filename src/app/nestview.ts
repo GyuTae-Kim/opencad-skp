@@ -24,12 +24,16 @@
  *   굳은 것이 하나라도 있으면 온 배치를 적어 두어, 다시 열어도 인쇄한 배치도와 같은 배치가 바로 나온다(restore). 손으로도 굳히고 푼다. 부품이 없어진 자리는 크기와 함께 말하고, 새 부품을 앉힐지는 사람이 고른다
  * - 611차: 나란한 문짝과 서랍 앞판의 무늬를 잇는 묶음(matchview.ts)은 덩이 하나로 앉혀 그 판들로 푼다(convert/match.ts). 묶지 않았을 때보다 새 원판과 버리는 자리가 얼마나 느는지 함께 말하고,
  *   배치도 · CSV · DXF · 이름표 · 작업장에 묶음의 이름과 몇째인지를 적는다. 한 장에 들지 않는 묶음이 있으면 앉히지 않고 나눌 자리를 묻는다
+ * - 612차: 원판마다 켜는 차례를 걸음으로 적는다(셈은 convert/sequence.ts, 글과 그림은 sawview.ts). 톱의 한계와 어느 쪽부터 켤지, 겹쳐 켤 장수를 고르고, 배치도 인쇄와 이름표에도 번호를 넣을 수 있다.
+ *   자르기 시작한 원판은 그때 본 차례를 적어 두고 그대로 쓴다: 화면에 보였거나 인쇄한 차례만이다
  * - 593차: 부품마다 고른 90° 돌리기는 이 파일의 것으로 기억한다(keep.ts). 568차에 기억하지 않은 까닭은 다른 파일의 같은 이름 부품을 돌리게 되어서였다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
 import { freshOf, isOver, misfit, nestLots, nestSteps, OFFCUT, offcutsOf, ordered, overOf, poolSteps, type PoolWay, rankSheets, sizeOf, usable, type NestBoard, type NestLeft, type NestLot, type NestPiece, type NestPlace, type NestPlan, type NestScrap, type NestSetup, type NestSheet } from '../convert/nest';
 import { moved, nestDxfSteps } from '../convert/nestdxf';
 import { MESH_MIME } from '../convert/rules';
+import { marksOf, type SawBoard, type SawBox, sawOrder, type SawPlan, type SawRules } from '../convert/sequence';
+import { pace } from './apartmesh';
 import { safeStorage } from './backdrop';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
@@ -52,6 +56,8 @@ import { nameOf, num, save, table, text } from './partscsv';
 import { inked, rimTexts } from './platetext';
 import type { PartPrints, PlateList, PlateLoop, PlateRow } from './protocol';
 import type { Picks, RecutView, Spare } from './recut';
+import { loadSaw, SAW_FIRST, SAW_LIMITS, type SawLimit, type SawPick, saveSaw, STACK } from './sawstore';
+import { sawCuts, sawNumbers, sawSaid, sawSum, type SawTold, stuckText } from './sawview';
 import { type KeptDone, keyOf, type Pieces, readMarks } from './shopmarks';
 import { facesOf, spareName, Spares } from './spares';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
@@ -179,6 +185,15 @@ export interface ShopSheet {
   no: number;
   held: boolean;
   free: string[];
+  /** 612차: 켜는 차례. 겹쳐 켤 원판들(이것까지)의 번호와 함께. 원재면 없다 */
+  saw?(): ShopSaw;
+}
+/** 612차: 작업장 화면에서 하나씩 넘길 걸음들. pieces: 그 걸음에서 다 나오는 부품(겹친 장의 것까지) */
+export interface ShopSaw {
+  told: SawTold;
+  pieces: readonly (readonly (readonly [row: number, nth: number])[])[];
+  nos: readonly number[];
+  said: Mixed[];
 }
 /** 610차: 발주 목록이 쓸 장 하나(원판이나 원재). 길이는 mm */
 export interface StockSheet {
@@ -349,6 +364,12 @@ export class NestView {
   private body: HTMLElement | null = null;
   /** 593차: 앉힌 판마다의 가구와 그것을 낸 바탕 */
   private seated: { plan: NestPlan; of: Owners['units'] | null; seats: Seats } | null = null;
+  /** 612차: 톱의 한계와 고른 것, 잘못 친 칸, 장마다 지은 차례, 펴 둔 장들 */
+  private pick: SawPick;
+  private readonly sawBad = new Map<SawLimit | 'stack', string>();
+  private readonly saws = new WeakMap<NestSheet, { rules: string; marks: readonly number[] | undefined; board: SawBoard; plan: SawPlan }>();
+  private sawOpen = false;
+  private readonly sawShown = new Set<number>();
   /** 595차: 이 배치에서 남은 부품을 켠 장의 이름과, 그것을 적은 언어의 글 하나 */
   private named: { plan: NestPlan; said: string; of: Map<NestSheet, string> } | null = null;
 
@@ -362,6 +383,7 @@ export class NestView {
     this.saved = loadNest(safeStorage(), this.unit, this.comma());
     this.typed = this.saved.typed;
     this.turn = this.saved.turn;
+    this.pick = loadSaw(safeStorage(), this.unit, this.comma());
   }
 
   private comma(): boolean {
@@ -778,6 +800,14 @@ export class NestView {
     const [plan, at] = [this.now(), new Map<string, string>()];
     for (const { name, pieces } of this.host.match?.()?.asks() ?? []) pieces.forEach((p, k) => at.set(keyOf(p.row, p.nth), matchText({ name, k: k + 1, n: pieces.length })));
     for (const p of plan?.groups.flatMap((g) => g.sheets.flatMap((s) => s.pieces)) ?? []) if (p.match) at.set(keyOf(p.row, p.match.nth), matchText(p.match));
+    // 612차: 몇 번 원판의 몇 번 걸음에서 나오나
+    if (plan && this.pick.print) {
+      const [{ nth }, locks] = [this.seat(plan), this.locks(plan)];
+      for (const { group, sheet, no } of ordered(plan)) {
+        const { when } = this.sequence(plan, group, sheet, locks.has(sheet)).plan;
+        sheet.pieces.forEach((p, i) => { if (when[i]! < 0) return; const key = keyOf(p.row, nth.get(p)!); at.set(key, [at.get(key), mixText([`원판 ${no} 걸음 ${when[i]! + 1}`])].filter(Boolean).join(' · ')); });
+      }
+    }
     return (row, nth) => at.get(keyOf(row, nth)) ?? '';
   }
   /** 묶음을 고친 뒤 아직 앉히지 않았나. 적어 둔 것을 되살린 배치면 어떻게 앉혔는지 모르므로 묶음이 통째로 빠졌는지만 본다 */
@@ -809,6 +839,202 @@ export class NestView {
   /** 번호 아래에 적을 글: 무늬의 묶음, 그다음 가구 */
   private tagOf(seats: Seats | null): ((p: NestPiece) => string) | undefined {
     return (p) => [matchText(p.match), seats ? unitNo(seats.of.get(p) ?? null) : ''].filter(Boolean).join(' · ');
+  }
+
+  // ───────────────────────── 612차: 켜는 차례 ─────────────────────────
+
+  /** 톱으로 켜는 길이의 글. 테이프의 두께는 0.45 같을 수 있어 재단 크기면 한 자리 더 */
+  private get sawDigits(): number {
+    return (this.edges.cutting ? 2 : 1) + Math.ceil(Math.log10(plainUnit(this.d.units).per));
+  }
+  private readonly sawLen = (mm: number): string => fmtNum(mm / plainUnit(this.d.units).per, this.sawDigits);
+  private sawRules(): SawRules {
+    const { first, limit, tidy } = this.pick;
+    const [far, long] = SAW_LIMITS.map((f) => (limit[f] && nestLength('length', limit[f], this.unit, this.comma())) || 0) as [number, number];
+    return { first, far, long, tidy, step: plainUnit(this.d.units).per / 10 ** this.sawDigits };
+  }
+  /** 장 하나를 켜는 차례. held: 굳은 장이면 적어 둔 차례를 따라간다 */
+  private sequence(plan: NestPlan, group: NestPlan['groups'][number], sheet: NestSheet, held: boolean): { board: SawBoard; plan: SawPlan } {
+    const rules = this.sawRules();
+    const [ruled, marks] = [JSON.stringify(rules), held ? sheet.saw : undefined];
+    let made = this.saws.get(sheet);
+    if (made?.rules !== ruled || made.marks !== marks) {
+      const { length, width } = sizeOf(group, sheet);
+      const box = (what: SawBox['what']) => ({ x, y, dx, dy }: Pick<NestPiece, 'x' | 'y' | 'dx' | 'dy'>): SawBox => ({ what, x, y, dx, dy });
+      const board: SawBoard = {
+        size: [length, width], kerf: sheet.laid?.board.kerf ?? group.board.kerf ?? plan.setup.kerf, tape: sheet.scrap?.tape ?? 0,
+        boxes: [...sheet.pieces.map(box('part')), ...(sheet.laid?.used ?? []).map(box('gone')), ...offcutsOf(sheet, this.unit).map((r) => box('rest')({ x: r.x, y: r.y, dx: r.length, dy: r.width }))],
+      };
+      this.saws.set(sheet, (made = { rules: ruled, marks, board, plan: sawOrder(board, rules, marks) }));
+    }
+    return made;
+  }
+  private told(plan: NestPlan, group: NestPlan['groups'][number], sheet: NestSheet, held: boolean): SawTold {
+    const { rows, sawLen: len } = this;
+    const { per, name: unit } = plainUnit(this.d.units);
+    const seats = this.seats(plan);
+    const over = overOf(group, sheet);
+    const { pieces, laid } = sheet;
+    const limit = (f: SawLimit): string => { const v = this.sawRules()[f]; return v ? `${len(v)} ${unit}` : ''; };
+    const no = (i: number): string => (i < pieces.length ? noTextOf(rows, pieces[i]!.row) : noText(laid!.used[i - pieces.length]!.no));
+    return {
+      ...this.sequence(plan, group, sheet, held), step: per / 10 ** this.sawDigits, len, unit, no, far: limit('far'), long: limit('long'),
+      name: (i) => {
+        const p = pieces[i];
+        if (!p) return laid && i < pieces.length + laid.used.length ? [`${no(i)}번이 있던 자리`] : ['자르고 남는 토막'];
+        const u = seats ? unitNo(seats.of.get(p) ?? null) : '';
+        return joinMixed([mix`${F(mixText([`${no(i)}번`]))} ${title(rows[p.row]!)}`, ...(p.match ? [[F(matchText(p.match))]] : []), ...(u ? [[F(u)]] : []), [`${len(p.dx)} × ${len(p.dy)} ${unit}`], [isOver(over, p) ? '앞면이 아래' : '앞면이 위'], ...(p.turned ? [['90° 돌림']] : []), ...(p.match?.half ? [['반 바퀴 돌림']] : [])]);
+      },
+    };
+  }
+  /** 겹쳐 켤 장들: 원판과 톱날, 부품과 자리, 놓은 법, 표시까지 모두 같은 것. 무늬를 이은 것은 저마다 달라 겹치지 않는다. 장마다 함께 켤 장들(저까지) */
+  private stacks(plan: NestPlan): Map<NestSheet, { sheet: NestSheet; no: number }[]> {
+    const { stack } = this.pick;
+    const all = ordered(plan);
+    const out = new Map<NestSheet, { sheet: NestSheet; no: number }[]>(all.map(({ sheet, no }) => [sheet, [{ sheet, no }]]));
+    if (stack < 2) return out;
+    const { nth } = this.seat(plan);
+    const desk = this.desk();
+    const of = desk ? readMarks(desk.done, desk.pieces).of : new Map<string, number>();
+    const by = new Map<string, { sheet: NestSheet; no: number }[]>();
+    for (const { group, sheet, no } of all) {
+      if (sheet.pieces.some((p) => p.match) || sheet.scrap?.part) continue;
+      const over = overOf(group, sheet);
+      const { length, width } = sizeOf(group, sheet);
+      const place = (p: Pick<NestPiece, 'x' | 'y' | 'dx' | 'dy'>, ...more: unknown[]): [x: number, y: number, ...unknown[]] => [Math.round(100 * p.x), Math.round(100 * p.y), Math.round(100 * p.dx), Math.round(100 * p.dy), ...more];
+      const key = JSON.stringify([group.key, length, width, sheet.laid?.board.kerf, ...[...sheet.pieces.map((p) => place(p, p.row, p.turned, isOver(over, p), of.has(keyOf(p.row, nth.get(p)!)))), ...(sheet.laid?.used ?? []).map((p) => place(p, 'used', p.no)), ...(sheet.laid?.free ?? []).map((p) => place(p, 'free'))].sort((a, b) => a[0] - b[0] || a[1] - b[1])]);
+      const l = by.get(key);
+      if (l && l.length < stack) l.push({ sheet, no });
+      else by.set(key, [{ sheet, no }]);
+      out.set(sheet, by.get(key)!);
+    }
+    return out;
+  }
+  private stackSaid(nos: readonly number[]): Mixed {
+    return mix`${F(nos.join(', '))}번 원판은 부품과 자리가 모두 같아 겹쳐 켭니다.`;
+  }
+  /** 걸음들. 화면과 인쇄가 같다 */
+  private sawSteps(told: SawTold): HTMLElement {
+    return h('ol', { class: 'saw-steps', 'data-i18n-skip': '' }, ...told.plan.steps.map((_, k) => {
+      const s = sawSaid(told, k);
+      return h('li', { class: s.moved ? 'saw-moved' : '' },
+        h('p', { class: 'saw-set' }, h('b', {}, `${k + 1}`), ' ', h('strong', {}, ...mixNodes(s.fence)), ' ', h('small', {}, uiText(s.moved ? '옮김' : s.bare ? '그대로' : ''))),
+        h('p', {}, ...mixNodes(joinMixed([s.cut, s.hold]))),
+        h('p', {}, ...mixNodes(s.piece)),
+        h('p', { class: 'saw-out' }, '→ ', ...mixNodes(s.kept), ...(s.left ? [' | ', ...mixNodes(s.left)] : [])),
+        ...s.notes.map((m) => h('p', { class: 'saw-note' }, ...mixNodes(m))),
+      );
+    }));
+  }
+  /** 어느 면이 위인가와 재단 크기인가: 걸음마다 달라지지 않는 것 */
+  private sawFace(group: NestPlan['groups'][number], sheet: NestSheet): Mixed {
+    // 굳은 원판은 그때 놓은 대로다: 묶음의 것이 아니라 놓인 부품에서 낸다
+    const [p] = sheet.pieces;
+    const mats = p ? this.rows[p.row]!.mats : group.mats;
+    const top = p && isOver(overOf(group, sheet), p) ? mats[mats.length - 1] : mats[0];
+    return joinMixed([top !== undefined ? mix`위를 보는 면은 ${nameText(top)}` : ['원판은 처음 놓은 면이 위'], ['뒤집지 말고 돌리기만 하세요'], ['결은 배치도의 가로 방향']]);
+  }
+  private sawForm(plan: NestPlan): HTMLElement {
+    const { pick } = this;
+    const id = this.host.way ? 'pool-saw-error' : 'saw-error';
+    const again = (key: string): void => {
+      if (!saveSaw(safeStorage(), this.unit, this.comma(), pick)) this.said = [['고른 것을 이 브라우저에 기억하지 못했습니다. 이 창에서만 씁니다.']];
+      this.regroup();
+      this.say();
+      this.body?.querySelector<HTMLElement>(`[data-saw="${key}"]`)?.focus({ preventScroll: true });
+    };
+    const cell = (key: SawLimit | 'stack', name: string, value: string, why: string, set: (s: string) => boolean): HTMLElement => {
+      const bad = this.sawBad.get(key);
+      const x = h('input', { type: 'text', class: 'nest-input', 'data-saw': key, inputmode: key === 'stack' ? 'numeric' : 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: '40', ...(bad === undefined ? {} : { 'aria-invalid': 'true', 'aria-describedby': id }) });
+      x.value = bad ?? value;
+      x.addEventListener('change', () => {
+        this.sawBad.delete(key);
+        if (!set(x.value.trim())) this.sawBad.set(key, x.value);
+        again(key);
+      });
+      if (bad !== undefined) whys.push(why);
+      return h('label', { class: 'nest-field' }, h('span', {}, name), x);
+    };
+    const whys: string[] = [];
+    const check = (key: 'tidy' | 'print', name: string): HTMLElement => {
+      const x = h('input', { type: 'checkbox', 'data-saw': key });
+      x.checked = pick[key];
+      x.addEventListener('change', () => { pick[key] = x.checked; again(key); });
+      return h('label', { class: 'prow opt' }, x, h('span', { class: 'name' }, name));
+    };
+    const first = h('select', { class: 'nest-input', 'data-saw': 'first' }, ...SAW_FIRST.map((v) => h('option', { value: v }, { auto: '조기대를 덜 옮기는 쪽', rip: '길이로 켤 것부터(결 따라)', cross: '폭으로 켤 것부터(결을 가로질러)' }[v])));
+    first.value = pick.first;
+    first.addEventListener('change', () => { pick.first = first.value as SawPick['first']; again('first'); });
+    const limit = (f: SawLimit) => (s: string): boolean => { if (s && nestLength('length', s, this.unit, this.comma()) === null) return false; pick.limit[f] = s; return true; };
+    const above = '0보다 큰 길이를 넣으세요. 비우면 한계가 없습니다.';
+    const fields = h('div', { class: 'nest-fields' },
+      h('label', { class: 'nest-field' }, h('span', {}, '먼저 켤 쪽'), first),
+      cell('far', `조기대의 가장 먼 자리(${this.unit})`, pick.limit.far, above, limit('far')),
+      cell('long', `톱의 가장 긴 켜기(${this.unit})`, pick.limit.long, above, limit('long')),
+      cell('stack', '겹쳐 켤 장수', pick.stack > 1 ? String(pick.stack) : '', `1부터 ${fmtCount(STACK)}까지의 정수를 넣으세요. 비우면 겹치지 않습니다.`, (s) => { const v = s ? s.normalize('NFKC') : '1'; if (!/^\d+$/.test(v) || !Number(v) || Number(v) > STACK) return false; pick.stack = Number(v); return true; }),
+    );
+    const sum = h('p', { class: 'hint saw-sum', role: 'status', 'data-i18n-skip': '' });
+    const el = h('details', { class: 'nest-turns nest-saw', open: this.sawOpen }, h('summary', { 'data-saw': 'fold' }, '원판을 켜는 차례'),
+      hint('원판마다 어느 조각을 조기대 몇 mm로 켜면 무엇이 나오는지를 차례대로 적습니다. 조기대가 같은 것은 이어서 켜 덜 옮깁니다. 저마다의 차례는 배치도 아래에 있고, 「작업장」의 원판에서는 한 걸음씩 크게 보며 표시합니다.'),
+      fields, h('p', { class: 'nest-error', id, role: 'alert', hidden: !whys.length }, whys[0] ?? ''),
+      check('tidy', '남는 토막도 가장자리 여유까지 걷기'), check('print', '배치도 인쇄와 이름표에 차례 적기'), sum,
+      hint(this.edges.cutting ? '크기는 모두 엣지를 붙이기 전의 재단 크기입니다.' : '크기는 모두 톱으로 켜는 크기입니다. 엣지의 두께를 뺄 것이면 「옆면 재질과 엣지」에 테이프의 두께를 넣으세요.'),
+      hint('가장자리 여유가 있으면 먼저 두 변을 걷어 곧은 변을 만들고, 늘 그 변을 조기대에 댑니다. 톱날 폭은 이미 뺐으니 적힌 값 그대로 맞추세요. 부품과 자리가 모두 같은 원판만 겹쳐 켭니다. 자르기 시작한 원판은 그때 본 차례가 바뀌지 않습니다. 여기서 고른 것은 이 브라우저에 기억합니다.'),
+    );
+    el.addEventListener('toggle', () => {
+      if (el.open === this.sawOpen) return;
+      this.sawOpen = el.open;
+      if (el.open) void this.sawTotal(plan, sum);
+    });
+    if (this.sawOpen) void this.sawTotal(plan, sum);
+    return el;
+  }
+  /** 모든 원판의 걸음을 더한다(겹쳐 켤 것은 한 번만). 장이 많아도 화면이 멈추지 않게 나눠 셈한다 */
+  private async sawTotal(plan: NestPlan, el: HTMLElement): Promise<void> {
+    const stacks = this.stacks(plan);
+    const locks = this.locks(plan);
+    const { sequence } = this;
+    const all = ordered(plan);
+    const steps = function* (this: NestView): Generator<void, { length: number; moves: number; plain: number; cant: number; stuck: number; sets: number }> {
+      const out = { length: 0, moves: 0, plain: 0, cant: 0, stuck: 0, sets: 0 };
+      for (const { group, sheet } of all) {
+        if (stacks.get(sheet)![0]!.sheet !== sheet) continue;
+        const p = sequence.call(this, plan, group, sheet, locks.has(sheet)).plan;
+        out.sets++;
+        if (p.stuck) out.stuck++;
+        [out.length, out.moves, out.plain, out.cant] = [out.length + p.steps.length, out.moves + p.moves, out.plain + p.plain, out.cant + p.cant];
+        yield;
+      }
+      return out;
+    };
+    const got = await pace(steps.call(this), () => this.plan === plan).catch((e: unknown) => console.error(e));
+    if (!got) return;
+    const said = joinMixed([[`원판 ${fmtCount(all.length)}장`], ...(got.sets < all.length ? [[`겹쳐서 켜는 수 ${fmtCount(got.sets)}번`]] : []), sawSum({ ...got, steps: got }), ...(got.stuck ? [[`차례를 짓지 못한 원판 ${fmtCount(got.stuck)}장`]] : [])]);
+    el.replaceChildren(...mixNodes(said));
+  }
+  /** 배치도 아래의 차례. 펴면 걸음을 적는다 */
+  private sawList(plan: NestPlan, { group, sheet, no }: ReturnType<typeof ordered>[number], held: boolean, stack: readonly { sheet: NestSheet; no: number }[]): HTMLElement {
+    const [first] = stack as [{ sheet: NestSheet; no: number }];
+    if (first.sheet !== sheet) return h('p', { class: 'hint saw-twin', 'data-i18n-skip': '' }, ...mixNodes([`${first.no}번 원판과 겹쳐 켭니다. 차례는 ${first.no}번 원판에 있습니다.`]));
+    const { plan: saw } = this.sequence(plan, group, sheet, held);
+    if (saw.stuck) return h('p', { class: 'hint saw-stuck', 'data-i18n-skip': '' }, ...mixNodes(stuckText(this.told(plan, group, sheet, held))));
+    const head = h('summary', { 'data-i18n-skip': '', 'data-saw': `list-${no}` }, ...mixNodes(saw.steps.length ? joinMixed([['켜는 차례'], sawSum(saw)]) : ['켤 것이 없습니다. 원판이 그대로 부품입니다.']));
+    const el = h('details', { class: 'bar-order saw-order', open: this.sawShown.has(no) }, head);
+    const fill = (): void => {
+      if (el.childElementCount > 1) return;
+      if (stack.length > 1) el.append(h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(this.stackSaid(stack.map((x) => x.no)))));
+      el.append(h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(this.sawFace(group, sheet))), this.sawSteps(this.told(plan, group, sheet, held)));
+    };
+    if (el.open) fill();
+    el.addEventListener('toggle', () => {
+      this.sawShown[el.open ? 'add' : 'delete'](no);
+      if (el.open) fill();
+    });
+    return el;
+  }
+  /** 차례를 적은 배치도와 인쇄에 만든 것이 달라지는 것: 작업 묶음이 다시 만들지 본다 */
+  sawSign(): string {
+    return JSON.stringify([this.pick, this.sawDigits]);
   }
 
   // ───────────────────────── 602차: 굳은 원판 ─────────────────────────
@@ -906,7 +1132,12 @@ export class NestView {
     const { pieces, done } = desk;
     const { nth } = this.seat(plan);
     const whose = this.spares.whose(plan);
+    const [locks, ruled] = [this.locks(plan), JSON.stringify(this.sawRules())];
     const sheets = ordered(plan).map(({ group, sheet, no }): LaidSheet => {
+      // 612차: 지금 톱의 한계로 지어 본 차례만 적는다. 굳은 장은 적어 둔 것 그대로다
+      const seen = this.saws.get(sheet);
+      const saw = seen?.rules === ruled && !seen.plan.stuck ? marksOf(seen.plan) : locks.has(sheet) ? sheet.saw : undefined;
+      if (saw) sheet.saw = saw;
       const { laid, scrap, hand } = sheet;
       const { length, width, kerf = plan.setup.kerf, trim = plan.setup.trim } = group.board;
       const over = overOf(group, sheet);
@@ -921,7 +1152,7 @@ export class NestView {
         no, lot: key.startsWith('~') ? key.slice(1) : lotMark(key), thick: group.thick, board: laid?.board ?? { length, width, kerf, trim },
         ...(scrap ? { scrap: { length: scrap.length, width: scrap.width, ...(scrap.tape ? { tape: scrap.tape } : {}), ...(scrap.room ? { room: scrap.room } : {}) } } : {}),
         ...(from ? { from } : {}), ...(hand ? { hand } : {}),
-        spots: [...spots, ...((laid ? [...laid.used, ...laid.free] : []) as Spot[])], cuts: sheet.cuts, rest: sheet.rest,
+        spots: [...spots, ...((laid ? [...laid.used, ...laid.free] : []) as Spot[])], cuts: sheet.cuts, rest: sheet.rest, ...(saw?.length ? { saw } : {}),
       };
     });
     const { bars, barsOut } = done.laid ?? {};
@@ -1467,6 +1698,7 @@ export class NestView {
       if (more) out.append(more);
     }
     if (!plan.sheets) return out;
+    out.append(this.sawForm(plan));
     const ul = h('ul', { class: 'nest-sheets' });
     const one = this.boards(plan, !!this.desk());
     const add = (k: number): HTMLElement => {
@@ -1565,7 +1797,7 @@ export class NestView {
     };
   }
   /** 원판마다: 몇째·묶음, 그림, 든 부품의 수 */
-  private boards(plan: NestPlan, /** 602차: 굳히는 단추를 둔다(인쇄에는 없다) */ lock = false): (k: number) => HTMLElement {
+  private boards(plan: NestPlan, /** 602차: 굳히는 단추를 둔다(인쇄에는 없다) */ lock = false, /** 612차: 인쇄할 쪽이다 */ paper = false): (k: number) => HTMLElement {
     const { rows, edges } = this;
     const { name: unit } = plainUnit(this.d.units);
     const n = (mm: number): string => this.len(mm);
@@ -1574,6 +1806,7 @@ export class NestView {
     const names = this.from(plan);
     const all = ordered(plan);
     const locks = this.locks(plan);
+    const stacks = this.stacks(plan);
     const per = this.list!.unit === 'in' ? 25.4 : 1;
     const bold = new Map<number, PlateLoop[]>();
     const edgesOf = (row: number): PlateLoop[] => {
@@ -1602,11 +1835,18 @@ export class NestView {
       const taped = edges.chosen.size
         ? sheet.pieces.flatMap((p) => edgesOf(p.row).map((l): PlateLoop => ({ ...l, segs: l.segs.map((s) => moved(s, isOver(turned, p), p.turned, [rows[p.row]!.size[0] / per, rows[p.row]!.size[1] / per], [p.x / per, p.y / per], p.match?.half)) })))
         : [];
+      // 612차: 인쇄에는 점선 대신 켜는 줄과 그 번호
+      const stack = stacks.get(sheet)!;
+      const saw = paper && this.pick.print ? this.told(plan, g, sheet, held) : null;
+      const drawn = saw && !saw.plan.stuck ? { ...sheet, cuts: sawCuts(saw.plan) } : sheet;
+      const plain = sheetSvg(drawn, length, width, rest, { d: outlinePath(taped), per }, this.tagOf(seats), (row) => noTextOf(rows, row), this.host.tint);
+      const pic = saw && !saw.plan.stuck ? plain.replace('</svg>', () => `${sawNumbers(saw.plan, length, width)}</svg>`) : plain;
+      const twin = stack[0]!.sheet !== sheet;
       return h(
         'li',
         {},
         h('h4', { class: 'nest-head', ...skip }, ...mixNodes(joinMixed([[names.has(sheet) ? `${no}번 장` : sheet.scrap ? `${no}번 남은 토막` : `${no}번 원판`], ...(held ? [['굳음']] : []), ...(names.has(sheet) ? [[F(names.get(sheet)!)]] : []), this.what(g), ...this.boardOf(plan, sizeOf(g, sheet)), ...this.sawOf(plan, g, sheet)]))),
-        h('div', { role: 'img', 'aria-label': names.has(sheet) ? `${no}번 장의 배치도` : sheet.scrap ? `${no}번 남은 토막의 배치도` : `${no}번 원판의 배치도`, html: sheetSvg(sheet, length, width, rest, { d: outlinePath(taped), per }, this.tagOf(seats), (row) => noTextOf(rows, row), this.host.tint) }),
+        h('div', { role: 'img', 'aria-label': names.has(sheet) ? `${no}번 장의 배치도` : sheet.scrap ? `${no}번 남은 토막의 배치도` : `${no}번 원판의 배치도`, html: pic }),
         h('p', { class: 'hint' }, `부품 ${fmtCount(sheet.pieces.length)}개 · 쓴 넓이 ${fmtNum((100 * sheet.area) / (length * width), 0)} %`),
         h('p', { class: 'nest-parts', ...skip }, ...mixNodes(joinMixed(parts, ', '))),
         ...[...runs].map(([name, l]) => h('p', { class: 'nest-parts nest-run', ...skip }, ...mixNodes(mix`무늬 ${F(name)}: ${F(l.sort((a, b) => a.match!.k - b.match!.k).map((p) => `${p.match!.k}/${p.match!.n} → ${mixText([`${noTextOf(rows, p.row)}번`])}`).join(', '))}`))),
@@ -1614,6 +1854,13 @@ export class NestView {
         rest.length ? h('p', { class: 'nest-rests', ...skip }, ...mixNodes(mix`자르고 남는 토막: ${joinMixed([...sizes].map(([t, c]): Mixed => [c > 1 ? F(mixText([`${t}(${fmtCount(c)}장)`])) : t]), ', ')} ${unit}`)) : null,
         over.length ? h('p', { class: 'hint nest-over' }, ...mixNodes(mix`뒤집어 놓은 부품: ${F(over.join(', '))}`)) : null,
         flat.length ? h('p', { class: 'hint nest-free' }, `부품이 없어진 자리: ${this.holeSaid(flat)} ${unit}`) : null,
+        ...(paper ? [] : [this.sawList(plan, all[k]!, held, stack)]),
+        ...(!saw ? [] : saw.plan.stuck ? [h('p', { class: 'hint saw-stuck', ...skip }, ...mixNodes(stuckText(saw)))] : twin ? [h('p', { class: 'hint saw-twin', ...skip }, ...mixNodes([`${stack[0]!.no}번 원판과 겹쳐 켭니다. 차례는 ${stack[0]!.no}번 원판에 있습니다.`]))] : [
+          h('p', { class: 'hint saw-sum', ...skip }, ...mixNodes(joinMixed([['켜는 차례'], sawSum(saw.plan)]))),
+          ...(stack.length > 1 ? [h('p', { class: 'hint', ...skip }, ...mixNodes(this.stackSaid(stack.map((x) => x.no))))] : []),
+          h('p', { class: 'hint', ...skip }, ...mixNodes(this.sawFace(g, sheet))),
+          this.sawSteps(saw),
+        ]),
         lock ? this.lockBtn(no, held) : null,
       );
     };
@@ -1650,7 +1897,8 @@ export class NestView {
     const { rows } = this;
     const locks = this.locks(plan);
     const { name: unit } = plainUnit(this.d.units);
-    const sheets = ordered(plan).map(({ group: g, sheet, no }): ShopSheet => {
+    const all = ordered(plan);
+    const sheets = all.map(({ group: g, sheet, no }): ShopSheet => {
       const { length, width } = sizeOf(g, sheet);
       const free = (sheet.laid?.free ?? []).map((p) => ({ x: p.x, y: p.y, length: p.dx, width: p.dy, text: this.holeSaid([p]) }));
       return {
@@ -1662,6 +1910,20 @@ export class NestView {
         size: [length, width],
         svg: () => sheetSvg(sheet, length, width, free, null, this.tagOf(seats), (row) => noTextOf(rows, row), this.host.tint),
         pieces: sheet.pieces.map((p) => ({ row: p.row, nth: nth.get(p) ?? 0, x: p.x, y: p.y, dx: p.dx, dy: p.dy, ...(p.match ? { tag: matchText(p.match) } : {}) })),
+        saw: () => {
+          const stack = this.stacks(plan).get(sheet)!;
+          // 함께 켤 장의 차례도 본 것이 된다
+          const of = stack.map((x) => ({ ...x, group: all.find((y) => y.sheet === x.sheet)!.group }));
+          for (const x of of) this.sequence(plan, x.group, x.sheet, locks.has(x.sheet));
+          const told = this.told(plan, of[0]!.group, of[0]!.sheet, locks.has(of[0]!.sheet));
+          const sorted = of.map((x) => [...x.sheet.pieces].sort((a, b) => a.x - b.x || a.y - b.y));
+          const rank = new Map(sorted[0]!.map((p, i) => [p, i]));
+          return {
+            told, nos: of.map((x) => x.no),
+            pieces: told.plan.steps.map((_, k) => told.plan.when.flatMap((at, i) => { const p = at === k ? of[0]!.sheet.pieces[i] : undefined; return p ? sorted.map((l) => l[rank.get(p)!]!).map((q) => [q.row, nth.get(q) ?? 0] as const) : []; })),
+            said: [...(of.length > 1 ? [this.stackSaid(of.map((x) => x.no))] : []), this.sawFace(g, sheet)],
+          };
+        },
       };
     });
     return { sheets, sign: lotMark(JSON.stringify(sheets.map((s) => s.pieces.map((p) => [p.row, p.x, p.y, p.dx, p.dy])))) };
@@ -1737,7 +1999,7 @@ export class NestView {
     ];
     const offcuts = this.offcuts(plan);
     const ul = h('ul', { class: 'nest-sheets' });
-    const one = this.boards(plan);
+    const one = this.boards(plan, false, true);
     const left = plan.left.length ? this.lefts(plan) : null;
     const out = h(
       'div',
@@ -1749,7 +2011,7 @@ export class NestView {
         ? [
             ...(edges.cutting ? [hint('엣지 테이프의 두께를 뺀 재단 크기로 앉혔습니다.')] : []),
             ...(edges.lost ? [hint('재단 크기를 셈하지 못한 부품은 마감 크기로 앉혔습니다.')] : []),
-            hint('배치도의 번호는 「부품」 목록의 번호이고, 점선은 끝까지 자르는 자리입니다. 결은 배치도의 가로 방향입니다.'),
+            hint(this.pick.print ? '배치도의 큰 번호는 「부품」 목록의 번호이고, 점선 위의 작은 번호는 켜는 차례입니다. 결은 배치도의 가로 방향입니다.' : '배치도의 번호는 「부품」 목록의 번호이고, 점선은 끝까지 자르는 자리입니다. 결은 배치도의 가로 방향입니다.'),
             ...(this.host.way ? [...(this.host.said?.(plan, this.alone) ?? [])] : this.seats(plan) ? [hint(this.runs(plan) ? UNITS_RUN : UNITS)] : []),
             ...(edges.chosen.size ? [hint('굵은 선은 엣지로 고른 재질의 변입니다.')] : []),
             ...(this.from(plan).size ? [hint(this.savedSaid(plan)), hint(DEAD)] : []),

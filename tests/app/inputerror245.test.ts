@@ -131,6 +131,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   // 611차
   71: { what: '무늬를 이을 묶음의 결 · 잇는 법 · 늘어놓는 법(select)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
   72: { what: '무늬를 이을 묶음의 문짝 사이와 더할 부품 번호', handling: '오류 글(그 묶음의 role=alert — 「사이는 0이거나 0보다 큰 길이로 넣으세요.」, 「5번: 이미 이 묶음에 있습니다.」 등)과 aria-invalid · aria-describedby. 친 글은 남겨 두고 그 칸으로 초점을 돌려준다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
+  // 612차
+  73: { what: '원판을 켜는 차례의 조기대의 가장 먼 자리 · 톱의 가장 긴 켜기 · 겹쳐 켤 장수', handling: '오류 글(칸 묶음 바로 아래 role=alert — 「0보다 큰 길이를 넣으세요. 비우면 한계가 없습니다.」 · 「1부터 20까지의 정수를 넣으세요. …」)과 aria-invalid · aria-describedby. 친 글은 남겨 두고 그 칸으로 초점을 돌려준다. 앞의 값으로 셈한 차례는 그대로다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
+  74: { what: '남는 토막도 걷기 · 차례 적기(체크), 먼저 켤 쪽(select)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   // 607차
   62: { what: '포장과 출고의 현장이나 고객의 이름', handling: '적은 그대로 받는다', verdict: '셈 밖' },
   63: { what: '포장과 출고의 부품 옮기기(옮길 묶음 · 부품 · 개수 · 놓을 묶음)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
@@ -157,7 +160,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/printscale.ts': [['select', 17], ['text', 18], ['select', 17]],
   'app/infotab.ts': [['file', 15], ['checkbox', 8], ['search', 2], ['checkbox', 8], ['checkbox', 8]],
   'app/labelview.ts': [['text', 23], ['select', 24], ['checkbox', 38], ['select', 38]],
-  'app/nestview.ts': [['text', 20], ['checkbox', 21], ['checkbox', 53], ['select', 22], ['select', 22]],
+  'app/nestview.ts': [['text', 73], ['checkbox', 74], ['select', 74], ['text', 20], ['checkbox', 21], ['checkbox', 53], ['select', 22], ['select', 22]],
   'app/openurl.ts': [['url', 11]],
   'app/recut.ts': [['checkbox', 27], ['text', 39]],
   'app/spares.ts': [['checkbox', 40]],
@@ -289,6 +292,7 @@ describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
     expect(ROWS[FIELDS['app/shopview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     // 565차: 재단 배치의 칸 넷(까닭 글은 칸 묶음 바로 아래)
     expect(ROWS[FIELDS['app/nestview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
+    expect(ROWS[FIELDS['app/nestview.ts']![3]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/labelview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/edgeview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     expect(ROWS[FIELDS['app/barview.ts']![1]![1]]!.handling).toMatch(/^오류 글/);

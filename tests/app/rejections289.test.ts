@@ -202,6 +202,9 @@ const VOID_SITES: Record<string, How> = {
   'barview.ts this.submit': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'nestview.ts this.start': { n: 1, inner: [['src/app/nestview.ts', 'start', /await this\.run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'nestview.ts this.saveDxf': { n: 1, inner: [['src/app/nestview.ts', 'saveDxf', /await this\.run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.done\(/]] },
+  // 612차: 켜는 차례의 합(셈하지 못하면 합을 비우고 콘솔에 — 원판마다의 차례는 따로 나온다), 치수 도면에서 고른 앞(가구 나누기는 거절하지 않는다)
+  'nestview.ts this.sawTotal': { n: 2, inner: [['src/app/nestview.ts', 'sawTotal', /await pace\([^\n]*\)\.catch\(\(e: unknown\) => console\.error\(e\)\);/]] },
+  'sizeview.ts this.furn.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // P10 파일 지문(풀기만)
   'app.ts res.print?.then': { n: 1, near: /then\(letGo, letGo\)/ },
   // P11 복사(클립보드 API·숨긴 글 칸 둘 다 try — 실패 false). 유입 ④-1: 정보 탭 「링크 복사」(copyLink) +1

@@ -14,6 +14,7 @@
  * - 603차: 조립 설명서에서 고친 차례도 가구마다 둔다(stepview.ts). 부품은 GUID의 길의 지문으로 알아보고, 그런 것이 없으면 노드의 번호라 그 파일에서만 쓴다
  * - 605차: 만들기 전 점검에서 문마다 고른 경첩의 쪽(607차: 미는 문과 이어 접는 문도)도 둔다(checkview.ts). 문을 알아보는 것은 조립 차례와 같고, 표시와 함께 다른 기기로 옮긴다
  * - 605차: 견적서에서 이 파일에 적은 것(가구마다 고친 이름과 값, 더한 줄, 받는 사람)과 낸 견적들도 둔다(quotestore.ts). 다른 기기로 옮기는 파일에는 담지 않는다
+ * - 612차: 가구가 하나뿐이라 나누지 않은 파일의 앞도 둔다(lone). 가구 번호와 따로 적는다: 번호까지 적으면 다음 판에서 더한 장의 번호가 밀린다
  * - 611차: 무늬를 이을 묶음도 둔다(matchjob.ts). 부품을 알아보는 것은 조립 차례와 같다
  * - 608차: 설치도에서 고른 것(installs.ts)도 두고, 설치했다고 표시한 것은 작업장의 표시와 함께 둔다
  * - 601차: 작업장에서 부품마다 한 표시(잘랐음 · 가공함 · 조립함)도 둔다(shopmarks.ts). 다른 기기로 옮기는 파일은 표시와 부품 번호, 가구 번호만 담는다(workFile)
@@ -84,6 +85,8 @@ export interface Kept {
   open?: Mark[];
   /** 사람이 정한 앞: 가구 번호와 쪽 */
   sides?: (readonly [no: number, side: Side, ...look: Look | []])[];
+  /** 612차: 나누지 않은 파일의 앞. mark: 모두를 감싼 묶음(없으면 GUID와 이름이 비었다) */
+  lone?: readonly [mark: Mark, side: Side, ...look: Look | []];
   turns?: KeptTurn[];
   pack?: KeptPack;
   /** 594차: 뽑은 이름표와 도면의 부품 번호(partnos.ts) */
@@ -186,6 +189,9 @@ export function readKept(v: unknown): Kept | null {
     const sides = list(e.s).flatMap((x): NonNullable<Kept['sides']> => { const [n, side, auto, tilt] = list(x); return whole(n, 1e9) && whole(side, 3) ? [[n, side as Side, ...(whole(auto, 3) && typeof tilt === 'number' ? ([auto as Side, tilt] as const) : ([] as const))]] : []; });
     if (sides.length) out.sides = sides;
   }
+  const [body, face, auto, tilt] = list(e.f);
+  const whole_ = body === undefined ? null : readMark(body);
+  if (whole_ && whole(face, 3)) out.lone = [whole_, face as Side, ...(whole(auto, 3) && typeof tilt === 'number' ? ([auto as Side, tilt] as const) : ([] as const))];
   if (turns.length) out.turns = turns;
   const parts = readParts(e.q);
   if (parts) out.parts = parts;
@@ -227,6 +233,7 @@ export const packKept = (k: Kept): Obj => ({
   ...(k.no ? { g: k.no } : {}),
   ...(k.open?.length ? { o: k.open.map(packMark) } : {}),
   ...(k.sides?.length ? { s: k.sides } : {}),
+  ...(k.lone ? { f: [packMark(k.lone[0]), ...k.lone.slice(1)] } : {}),
   ...(k.turns?.length ? { r: k.turns } : {}),
   ...(k.pack ? { p: { x: k.pack.off, ...(k.pack.worked ? { w: true } : {}), ...(k.pack.finish ? { f: true } : {}), ...(k.pack.whole ? { a: true } : {}), ...(k.pack.cost ? { c: true } : {}), ...(k.pack.more?.length ? { m: k.pack.more } : {}) } } : {}),
   ...(k.costs ? { c: { p: k.costs.own, x: k.costs.more } } : {}),
@@ -244,7 +251,7 @@ export const packKept = (k: Kept): Obj => ({
 /** 적어 둘 것이 있는가 */
 export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done || !!k.match;
 /** 처음 값과 다른 것이 있는가 */
-export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.match?.length || k.quote || k.load || k.install);
+export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.match?.length || k.quote || k.load || k.install);
 
 const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
 /** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */
@@ -433,9 +440,9 @@ export class Keep {
   }
   /** 601차: 다른 기기로 옮길 파일의 글. 이름은 담지 않는다 */
   workFile(): string | null {
-    const { marks, no, open, sides, parts, done, steps, ways, match, load, install } = this.mine(obj(this.stored()?.files) ?? {})?.rec ?? { marks: [] };
+    const { marks, no, open, sides, lone, parts, done, steps, ways, match, load, install } = this.mine(obj(this.stored()?.files) ?? {})?.rec ?? { marks: [] };
     if (!done) return null;
-    const rec: Kept = { marks, done, ...(no ? { no } : {}), ...(open ? { open } : {}), ...(sides ? { sides } : {}), ...(parts ? { parts } : {}), ...(steps ? { steps } : {}), ...(ways ? { ways } : {}), ...(match ? { match } : {}), ...(load ? { load } : {}), ...(install ? { install } : {}) };
+    const rec: Kept = { marks, done, ...(no ? { no } : {}), ...(open ? { open } : {}), ...(sides ? { sides } : {}), ...(lone ? { lone } : {}), ...(parts ? { parts } : {}), ...(steps ? { steps } : {}), ...(ways ? { ways } : {}), ...(match ? { match } : {}), ...(load ? { load } : {}), ...(install ? { install } : {}) };
     return `${JSON.stringify({ app: 'opencad-skp', kind: 'work', v: 1, file: this.key ?? '', work: packKept(rec) })}\n`;
   }
   /** 그 글을 읽는다. mine: 이 파일에서 저장한 것인가. new: 이 앱보다 새 판이 적었다 */
@@ -468,7 +475,7 @@ export class Keep {
     for (const [key, e] of Object.entries(files)) {
       const rec = isGuideKey(key) && key !== this.key ? this.keptOf(e) : null;
       if (!rec || !some(rec) || !rec.marks.length) continue;
-      const own = [...new Set(rec.marks.map((m) => m.own).filter(Boolean))];
+      const own = [...new Set([...rec.marks, ...(rec.lone ? [rec.lone[0]] : [])].map((m) => m.own).filter(Boolean))];
       let hits = own.filter(has).length;
       const known = hits > 0 && 2 * hits >= own.length;
       if (!known) {
@@ -528,8 +535,8 @@ export class Keep {
     if (!rec && !Object.hasOwn(files, key)) return;
     /** 새것부터 */
     const keys = Object.keys(others).filter((k) => isGuideKey(k) && obj(others[k])).sort((a, b) => timeOf(others[b]) - timeOf(others[a]));
-    const { m: _m, g, o, s, r, p, q, h, k: _k, c, d, b, y, u, l, i: _i, j: _j, ...rest } = old ?? {};
-    void [_, _m, g, o, s, r, p, q, h, _k, c, d, b, y, u, l, _i, _j];
+    const { m: _m, g, o, s, f, r, p, q, h, k: _k, c, d, b, y, u, l, i: _i, j: _j, ...rest } = old ?? {};
+    void [_, _m, g, o, s, f, r, p, q, h, _k, c, d, b, y, u, l, _i, _j];
     /** 594차: 부품 번호가 저장한 글의 대부분이다. 자리가 모자라면 오래된 파일의 부품 번호(602차: 와 자르기 시작한 배치)부터, 그다음 오래된 파일을 버린다: 새 파일이 앞 판의 번호까지 갖고 있다 */
     const light = (k: string): unknown => { const { q: _q, ...x } = obj(others[k])!; void _q; const { n: laid, ...marks } = obj(x.d) ?? {}; return laid ? { ...x, d: marks } : x; };
     const n = keys.length;

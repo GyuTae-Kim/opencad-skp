@@ -196,6 +196,7 @@ export class SizeView {
   private seen = '';
   private paper: string;
   private hidden = true;
+  /** 나눈 모형을 모두 함께 볼 때의 앞. 기억하지 않는다 */
   private side: Side = 0;
   private align = true;
   /** 592차: 그릴 가구. null이면 모두 함께 */
@@ -251,6 +252,10 @@ export class SizeView {
     this.tell();
   }
 
+  /** 앞을 물을 가구: 고른 가구나, 나누지 않은 모형이면 모두가 든 하나(612차). 나눈 모형을 모두 함께 보면 null */
+  private of(u: Unit | null): Unit | null {
+    return u ?? (this.furn.units.length ? null : this.furn.whole);
+  }
   private start(): void {
     const turn = ++this.turn;
     this.busy = true;
@@ -278,7 +283,8 @@ export class SizeView {
     yield;
     const parts = visibleParts(d);
     keep(JSON.stringify(parts));
-    const side = u ? yield* furn.facing(u) : this.side;
+    const of = this.of(u);
+    const side = of ? yield* furn.facing(of) : this.side;
     const own = yield* gather(d, list, new Map(parts), u?.own.map((i) => furn.aparts[i]!));
     return { plan: own.bodies.length ? yield* planOf({ ...own, side, align }) : null };
   }
@@ -333,7 +339,7 @@ export class SizeView {
     turned.hidden = !plan?.tilt;
     const { unit_: u, furn } = this;
     unitOptions(body.querySelector<HTMLSelectElement>('[data-size="unit"]')!, furn.units, u);
-    body.querySelector<HTMLSelectElement>('[data-size="front"]')!.value = String(u ? furn.sideOf(u) : this.side);
+    body.querySelector<HTMLSelectElement>('[data-size="front"]')!.value = String(this.of(u) ? furn.sideOf(this.of(u)!) : this.side);
   }
 
   render(host: HTMLElement): void {
@@ -347,10 +353,13 @@ export class SizeView {
     const front = h('select', { class: 'nest-input', 'data-size': 'front' }, ...SIDES.map((name, i) => h('option', { value: String(i) }, name)));
     front.addEventListener('change', () => {
       const side = Number(front.value) as Side;
-      // 가구 하나를 보는 중이면 그 가구의 앞이다
-      if (this.unit_) this.furn.face(this.unit_, side);
-      else this.side = side;
-      this.start();
+      // 가구 하나를 보는 중이거나 가구가 하나뿐이면 그 가구의 앞이다. 가구를 나누기 전에 고른 것은 나눈 다음에
+      void this.furn.ready().then(() => {
+        const of = this.of(this.unit_);
+        if (of) this.furn.face(of, side);
+        else this.side = side;
+        this.start();
+      });
     });
     const which = h('select', { class: 'nest-input', 'data-size': 'unit', 'data-i18n-skip': '' });
     which.addEventListener('change', () => {
@@ -385,6 +394,7 @@ export class SizeView {
         h('label', { class: 'nest-field' }, h('span', {}, '앞으로 볼 쪽'), front),
         h('label', { class: 'nest-field' }, h('span', {}, '종이'), paper),
       ),
+      hint('고른 앞은 이 파일의 것으로 기억하고, 무늬 잇기와 만들기 전 점검, 조립 설명서, 견적서의 그림, 포장과 출고, 설치도도 이 앞을 따릅니다.'),
       h('label', { class: 'prow opt' }, under, h('span', { class: 'name' }, '가려진 선도 파선으로')),
       h('label', { class: 'prow opt size-align', hidden: true }, align, h('span', { class: 'name' }, '돌려 놓인 가구를 바로 놓고 그리기')),
       h('p', { class: 'nest-error', role: 'alert', hidden: true }),

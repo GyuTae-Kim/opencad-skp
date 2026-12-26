@@ -3569,6 +3569,16 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   list-style: none;
 }
 
+/* 612차: 종이에서는 걸음 하나를 두세 줄로 줄인다 */
+.print-nest .saw-steps p:not(.saw-set, .saw-note) {
+  display: inline;
+  margin-right: 1.2em;
+}
+
+.print-nest .saw-steps > li {
+  break-inside: avoid;
+}
+
 /* 화면의 높이에 기대지 않는다(재는 때와 인쇄하는 때가 같게) */
 .print-nest .nest-sheets svg,
 .print-bars .nest-sheets svg {
@@ -4504,6 +4514,68 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .shop-sheet {
   overflow: auto;
+}
+
+/* 612차: 켜는 차례의 한 걸음. 톱 앞에서 떨어져 보므로 치수를 가장 크게 */
+.shop-saw-step {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.shop-saw-step p {
+  margin: 4px 0;
+}
+
+.shop-saw-fence strong {
+  font-size: 34px;
+  line-height: 1.15;
+}
+
+@media (min-width: 700px) {
+  .shop-saw-fence strong {
+    font-size: 48px;
+  }
+}
+
+.shop-saw-fence.saw-moved strong {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.saw-pic {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  margin: 8px 0;
+}
+
+.saw-pic .saw-main {
+  flex: 1 1 320px;
+  width: auto;
+  min-width: 0;
+  max-height: min(48vh, 420px);
+}
+
+.saw-pic .saw-map {
+  flex: 0 0 120px;
+  width: 120px;
+}
+
+.saw-told {
+  display: grid;
+  grid-template-columns: fit-content(34%) minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 8px 0;
+  font-size: 17px;
+}
+
+.saw-told > dt {
+  color: var(--text-dim);
+}
+
+.saw-told > dd {
+  margin: 0;
 }
 
 .shop-sheet svg {
@@ -5722,6 +5794,65 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   fill: none;
   stroke: var(--text);
   vector-effect: non-scaling-stroke;
+}
+
+/* 612차: 원판을 켜는 차례. 옮기는 걸음은 색이 아니라 왼쪽의 굵은 줄로 가른다 */
+.saw-steps {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saw-steps > li {
+  margin: 0 0 6px;
+  padding: 2px 0 2px 8px;
+  border-left: 1px solid var(--text-dim);
+}
+
+.saw-steps > .saw-moved {
+  border-left: 4px solid var(--text);
+  padding-left: 5px;
+}
+
+.saw-steps p {
+  margin: 1px 0;
+  overflow-wrap: anywhere;
+}
+
+.saw-note {
+  font-weight: 600;
+}
+
+.nest-sheets .saw-no {
+  fill: var(--text);
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--bg-input);
+  stroke-width: 3px;
+}
+
+.saw-kept {
+  fill: var(--accent-soft);
+}
+
+.saw-main .nest-part {
+  fill: none;
+}
+
+.saw-blade {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 4px;
+  vector-effect: non-scaling-stroke;
+}
+
+.saw-fence,
+.saw-here {
+  fill: var(--text);
+}
+
+.nest-sheets .saw-word {
+  font-weight: 700;
 }
 
 .nest-sheets text {

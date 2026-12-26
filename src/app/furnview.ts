@@ -12,6 +12,7 @@
  * - 593차: 이름표(labelview.ts)와 원판 배치(nestview.ts)가 부품 하나하나의 가구를 여기서 묻는다(owner)
  * - 596차: 그 셈을 조금씩 나눠 한다(compare). 재료로 켜 버린 남은 부품도 여기서 기억한다(spend)
  * - 597차: 철물의 조각은 목록에서 빠져도 가구에는 든다(row가 −1인 부품). 무엇을 뺄지도 파일마다 기억한 것이라, 기억을 읽은 다음 목록을 다시 뺀다(recut → 화면의 trim). 묶음을 알아보는 판의 수에는 뺀 것도 센다
+ * - 612차: 가구가 하나뿐이라 나누지 않은 모형에서도 앞을 고르고 기억한다(whole · seat). 치수 도면에서 고른 앞을 무늬 잇기 · 만들기 전 점검 · 조립 설명서 · 견적서의 그림 · 출고 · 설치도가 모두 따른다
  * - 595차: 기억한 번호와 개수에서 새로 자를 것과 남는 것을 낸다(redo — 고르는 화면은 recut.ts). 남는 부품을 「가구 3」의 것이라고 부르려고 번호를 뽑을 때 부품마다 든 가구의 번호도 적는다
  */
 import { type Apart, apartsOf, pace, runsOf, SLICE, within } from './apartmesh';
@@ -153,6 +154,7 @@ export class FurnView {
   private owners: { of: readonly Unit[]; at: Map<string, Unit> } | null = null;
   private keptAt: HTMLElement | null = null;
   private units_: Unit[] = [];
+  private whole_: (Unit & { of: readonly Apart[] }) | null = null;
   /** 사람이 정한 앞(가구 번호마다)과 셈한 앞 */
   private readonly sides = new Map<number, Side>();
   private readonly fronts = new WeakMap<Unit, Side>();
@@ -199,6 +201,15 @@ export class FurnView {
   /** 608차: 묶음마다 든 부품과 가구 번호(어느 가구에도 들지 않았으면 0). 판이 아닌 것과 벽까지 */
   get groups(): readonly { own: readonly number[]; no: number }[] {
     return this.chunks.map((c, k) => ({ own: c.own, no: this.no[k]! }));
+  }
+  /** 612차: 나누지 않은 모형이면 모두가 든 가구 하나(0번). 나눈 모형에서는 모두 함께 본 것이다 */
+  get whole(): Unit {
+    if (this.whole_?.own.length !== this.aparts.length || this.whole_.of !== this.aparts) this.whole_ = { no: 0, name: [], own: this.aparts.map((_, i) => i), of: this.aparts };
+    return this.whole_;
+  }
+  /** 612차: 앞을 적어 둘 가구 번호. 나누지 않은 모형이면 모든 묶음이 지닌 그 번호다: 다음 판에서 장이 하나 더해지거나, 둘 가운데 하나를 지워도 이어진다 */
+  private seat({ no }: Pick<Unit, 'no'>): number {
+    return no || (this.units_.length ? 0 : (this.no[0] ?? 0));
   }
   /** 어느 가구에도 들지 않은 부품(판이 아닌 것은 빼고) */
   get rest(): number[] {
@@ -415,9 +426,14 @@ export class FurnView {
     const { no } = rec;
     if (no) {
       const from = new Map(to.flatMap((j, i) => (j < 0 ? [] : [[j, i] as const])));
+      // 612차: 가구가 하나뿐인 파일의 묶음은 그 가구 안의 판이다. 장을 더하거나 지워 둘이 되고 하나가 되면 묶음의 층이 달라지므로, GUID로 어느 가구 안의 것인지 본다
+      const nodes = rec.marks.map((m, i) => (to[i]! < 0 && m.own ? (this.ids.get(m.own) ?? -1) : -1));
+      const near = this.around(nodes, chunks, false);
+      near.forEach((l, k) => { if (!from.has(k) && l.length && l.every((i) => no[i] === no[l[0]!])) from.set(k, l[0]!); });
+      const held = new Set(near.flat());
       const gone = new Map<number, Mark[]>();
       rec.marks.forEach((m, i) => {
-        if (to[i]! >= 0) return;
+        if (to[i]! >= 0 || (!exact && held.has(i))) return;
         if (exact || this.unseen(m, chunks)) this.carried.push({ mark: m, no: no[i]! });
         else if (no[i]) gone.set(no[i]!, [...(gone.get(no[i]!) ?? []), m]);
       });
@@ -446,13 +462,13 @@ export class FurnView {
         const own = rec.marks.flatMap((_, i) => (no[i] === n ? [i] : []));
         const parts = chunks.flatMap((c, k) => (l[k] === n ? c.own : []));
         const met = own.filter((i) => to[i]! >= 0);
-        const stand = met.map((i) => stood(rec.marks[i]!, marks[to[i]!]!));
+        const stand = met.length ? met.map((i) => stood(rec.marks[i]!, marks[to[i]!]!)) : own.filter((i) => held.has(i)).map((i) => this.standing(rec.marks[i]!, chunks.flatMap((c, k) => (near[k]!.includes(i) ? c.own : []))));
         const shape = met.map((i) => marks[to[i]!]!.sum === rec.marks[i]!.sum);
         const same = met.length > 0 && met.length === own.length && shape.every((x, k) => x && stand[k] !== false) && l.filter((v) => v === n).length === own.length;
         if (exact || same) this.sides.set(n, side);
         else if (parts.length) {
           // 594차: 고쳤어도 돌리지 않은 가구면 앞도 그대로다
-          const still = known && stand.includes(true) && stand.every((x, k) => x ?? shape[k]!);
+          const still = known && stand.includes(true) && stand.every((x, k) => x ?? shape[k] ?? false);
           const now = still ? facingOf(side, look, yield* this.lookAt(parts)) : null;
           if (now === null) missed.sides.push(n);
           else this.sides.set(n, now);
@@ -460,10 +476,49 @@ export class FurnView {
       }
       now = sorted(chunks, l);
     }
+    const { lone } = rec;
+    if (lone) {
+      const n = exact ? now.no[0]! : this.loneIn(lone[0], now);
+      const parts = now.chunks.flatMap((c, k) => (now.no[k] === n ? c.own : []));
+      const side = exact ? lone[1] : n && this.standing(lone[0], parts) ? facingOf(lone[1], lone.slice(2) as Look | [], yield* this.lookAt(parts)) : null;
+      if (side !== null) this.sides.set(n, side);
+      else missed.sides.push(n || now.no[0]!);
+    }
     missed.turns = this.host.apply?.(rec, exact) ?? 0;
     // 부품 번호만 이어받았으면 되살린 것이 없다
     if (!exact && told({ ...rec, parts: undefined })) this.missed = missed;
     return now;
+  }
+  /** 612차: 나누지 않은 판의 가구가 지금 몇 번인가. 그것을 감싼 묶음을 GUID로 찾고, 여러 가구에 걸쳤거나 찾지 못하면 0. GUID가 없는 파일이면 지금도 하나뿐이고 놓인 꼴이 같을 때만 */
+  private loneIn({ own, sum }: Mark, { chunks, no }: Split): number {
+    const node = own ? (this.ids.get(own) ?? -1) : -1;
+    if (node < 0) return !own && new Set(no).size === 1 && this.loneMark().sum === sum ? no[0]! : 0;
+    const got = new Set(this.around([node], chunks, true).flatMap((l, k) => (l.length ? [no[k]!] : [])));
+    return got.size === 1 ? [...got][0]! : 0;
+  }
+  /** 그 묶음이 그때와 같은 방향으로 놓였나. 방향을 모르면 든 부품(own)이 놓인 꼴로 */
+  private standing(m: Mark, own: readonly number[]): boolean {
+    const [node, { turns }] = [m.own ? (this.ids.get(m.own) ?? -1) : -1, this.list!];
+    return (node >= 0 && turns ? stood(m, { ...m, turn: Array.from(turns.subarray(9 * node, 9 * node + 9)) }) : null) ?? this.shapes.placed(own).sum === m.sum;
+  }
+  /** 612차: 모두를 감싼 가장 안쪽의 묶음. 없으면 놓인 꼴만 적는다 */
+  private loneMark(): Mark {
+    const [first, ...others] = this.aparts.map((a) => a.path);
+    const node = (first ?? []).filter((x, k) => others.every((l) => l[k] === x)).at(-1) ?? -1;
+    const own = this.aparts.map((_, i) => i);
+    const m = this.known({ node, depth: 0, own, boards: own.filter((i) => this.aparts[i]!.row >= 0).length });
+    return node < 0 ? { ...m, path: '', own: '', name: '', def: '', turn: undefined, inner: undefined } : { ...m, inner: undefined };
+  }
+  /** 612차: 묶음마다, 그 안에 들었거나 그것을 품은 노드의 자리들(nodes의 몇째). 일의 양은 묶음과 노드의 수에 깊이를 곱한 것이다 */
+  private around(nodes: readonly number[], chunks: readonly Chunk[], /** 그 묶음 자신도 */ self: boolean): number[][] {
+    const { tree: t } = this.d;
+    const out = chunks.map((): number[] => []);
+    if (!t) return out;
+    const at = new Map(chunks.flatMap((c, k) => (c.node >= 0 ? [[c.node, k] as const] : [])));
+    const seat = new Map(nodes.flatMap((n, i) => (n >= 0 ? [[n, i] as const] : [])));
+    nodes.forEach((n, i) => { if (n >= 0) for (const up of nodePath(t, n).slice(0, self ? undefined : -1)) { const k = at.get(up); if (k !== undefined) out[k]!.push(i); } });
+    chunks.forEach((c, k) => { for (const up of c.node >= 0 ? nodePath(t, c.node).slice(0, -1) : this.aparts[c.own[0]!]!.path) { const i = seat.get(up); if (i !== undefined) out[k]!.push(i); } });
+    return out;
   }
   private *lookAt(own: readonly number[]): Generator<void, Look> {
     const tilt = this.shapes.lean(own);
@@ -472,29 +527,35 @@ export class FurnView {
   }
   /** 적어 둘 앞들. 셈한 앞과 돌린 각은 가구가 바뀌었을 때만 다시 잰다 */
   private sidesNow(): Kept['sides'] {
-    return [...this.sides].map(([no, side]) => {
+    return [...this.sides].filter(([no]) => this.units_.length || no !== this.no[0]).map(([no, side]) => {
       const u = this.units_.find((x) => x.no === no);
-      if (!u) return [no, side] as const;
-      let look = this.looks.get(u);
-      if (!look) {
-        const steps = this.lookAt(u.own);
-        for (let r = steps.next(); !look; r = steps.next()) if (r.done) look = r.value;
-        this.looks.set(u, look);
-      }
-      return [no, side, ...look] as const;
+      return u ? ([no, side, ...this.lookOf(u)] as const) : ([no, side] as const);
     });
+  }
+  private lookOf(u: Unit): Look {
+    let look = this.looks.get(u);
+    if (!look) {
+      const steps = this.lookAt(u.own);
+      for (let r = steps.next(); !look; r = steps.next()) if (r.done) look = r.value;
+      this.looks.set(u, look);
+    }
+    return look;
   }
   /** 고친 것을 적는다. part: 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것 */
   private save(part: Part = {}): void {
     const { home, chunks, no, keep } = this;
     if (!keep || !home) return;
-    const edited = this.pinned || chunks !== home.chunks || no.some((v, k) => v !== home.no[k]) || this.sides.size > 0 || this.carried.length > 0;
+    const sides = this.sidesNow();
+    // 612차: 나누지 않은 파일의 앞
+    const lone = this.units_.length ? undefined : this.sides.get(no[0]!);
+    const edited = this.pinned || chunks !== home.chunks || no.some((v, k) => v !== home.no[k]) || !!sides?.length || this.carried.length > 0;
     const l = [...chunks.map((c, k) => ({ mark: this.known(c), no: no[k]! })), ...this.carried];
     keep.put({
       marks: l.map((x) => x.mark),
       no: edited ? l.map((x) => x.no) : undefined,
       open: edited && this.opened.length ? this.opened : undefined,
-      sides: this.sides.size ? this.sidesNow() : undefined,
+      sides: sides?.length ? sides : undefined,
+      lone: lone === undefined ? undefined : [this.loneMark(), lone, ...this.lookOf(this.whole)],
       ...('turns' in part ? { turns: part.turns } : {}),
       ...('pack' in part ? { pack: part.pack } : {}),
       ...('goods' in part ? { goods: part.goods } : {}),
@@ -910,7 +971,7 @@ export class FurnView {
 
   /** 앞으로 볼 쪽. 사람이 정한 것이 먼저다 */
   *facing(u: Unit): Generator<void, Side> {
-    const set = this.sides.get(u.no);
+    const set = this.sides.get(this.seat(u));
     if (set !== undefined) return set;
     let side = this.fronts.get(u);
     if (side === undefined) this.fronts.set(u, (side = yield* frontOf(u.own, this.shapes, this.list!.rows)));
@@ -918,10 +979,10 @@ export class FurnView {
   }
   /** 이미 아는 앞 */
   sideOf(u: Unit): Side {
-    return this.sides.get(u.no) ?? this.fronts.get(u) ?? 0;
+    return this.sides.get(this.seat(u)) ?? this.fronts.get(u) ?? 0;
   }
   face(u: Unit, side: Side): void {
-    this.sides.set(u.no, side);
+    this.sides.set(this.seat(u), side);
     this.save();
     this.host.faced?.();
   }

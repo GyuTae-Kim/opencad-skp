@@ -145,6 +145,19 @@ const RAW: Record<string, string> = {
   'nestview.ts F(`${m.name} ${m.k}/${m.n}`)': '글자와 차례(「A 1/2」 — 한 묶음의 부품 수라 작다)',
   'nestview.ts F(name)': '글자(묶음의 이름)',
   'nestview.ts m2(-w.area)': '수 도우미 — fmtNum을 감싼 넓이',
+  // 612차 원판을 켜는 차례
+  'nestview.ts no': '원판의 번호(이름표의 「원판 3 걸음 7」 — 배치도의 번호와 같은 꼴)',
+  'nestview.ts when[i]! + 1': '걸음의 번호(〃 — 배치도에 적은 번호와 같은 꼴)',
+  'nestview.ts nameText(top)': FILE_TEXT,
+  'nestview.ts first.no': '원판의 번호(〃)',
+  'nestview.ts stack[0]!.no': '원판의 번호(〃)',
+  'sawview.ts size': '수 도우미 — fmtNum을 감싼 가로 × 세로(areaText)',
+  'sawview.ts fenceText(t, s)': '수 도우미 — fmtNum을 감싼 조기대의 치수',
+  'sawview.ts set': '수 도우미 — fmtNum을 감싼 조기대의 치수(fenceText)',
+  'sawview.ts t.len(s.long)': '수 도우미 — fmtNum을 감싼 켤 길이(nestview.ts sawLen)',
+  'sawview.ts areaText(t, s.room)': '수 도우미 — fmtNum을 감싼 가로 × 세로',
+  'sawview.ts t.far': '수 도우미 — fmtNum을 감싼 톱의 한계와 단위(nestview.ts told)',
+  'sawview.ts t.len(SLIM)': '수 도우미 — fmtNum을 감싼 길이',
   'poolview.ts F(name)': '글자(현장과 묶음의 이름 「가·A」)',
   // 608차 설치도: 벽의 글자와 번호, 길이(this.n · this.long · this.area는 fmtNum을 감싼 sizeText)
   // 609차 작업 묶음에 넣을 설치도의 축척, 여러 현장: 두께와 재단 크기(this.size는 fmtNum을 감쌈), 가구 번호들, 원판 값의 합(moneyText)
