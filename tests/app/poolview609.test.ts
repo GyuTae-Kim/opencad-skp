@@ -158,7 +158,7 @@ describe('609차: 여러 현장 함께 재단', () => {
     const price = (name: string, v: string): void => { const li = [...document.querySelectorAll<HTMLElement>('.pool .cost-line')].find((x) => x.textContent!.startsWith(name))!; const x = li.querySelector('input')!; x.value = v; x.dispatchEvent(new Event('change')); };
     ([['두께', '60000'], ['흰색', '1000'], ['경첩', '900'], ['구멍', '100']] as const).forEach(([a, b]) => price(a, b));
     // 원판 둘을 4 : 1로: 96,000 · 24,000
-    expect([texts('.cost-units li').map((x) => x.replace(/ +/g, ' ')), texts('.pool details .hint').filter((x) => x.startsWith('각재'))]).toEqual([['가 · 한강 · 108,800 원판 96,000 엣지 4,800 철물 7,200 가공 800', '나 · 남산 · 24,900 원판 24,000 철물 900', '모두 133,700'], ['각재는 모으지 않아 이 셈에 들지 않았습니다. 저마다의 파일에서 셈하세요: 남산']]);
+    expect([texts('.cost-units li').map((x) => x.replace(/ +/g, ' ')), texts('.pool details .hint').filter((x) => x.startsWith('각재'))]).toEqual([['가 · 한강 · 108,800 원판 96,000 엣지 4,800 철물 7,200 가공 800', '나 · 남산 · 24,900 원판 24,000 철물 900', '모두 133,700'], ['각재를 담지 않은 현장입니다. 그 파일을 다시 더하면 셉니다: 남산']]);
     const stock = $('[data-pool="fold-stock"]').parentElement as HTMLDetailsElement;
     stock.open = true;
     stock.dispatchEvent(new Event('toggle'));
@@ -173,6 +173,47 @@ describe('609차: 여러 현장 함께 재단', () => {
     const odd = (on: unknown): Job => ({ ...HAN, key: '7'.repeat(64), rows: [{ ...HAN.rows[0]!, draw: { mills: [{ kind: 'pocket', d: 5, depth: 12, on: on as number }] } }] });
     const read = (x: Job): unknown => { const got = readPool(jobFile(x)); return got && got !== 'new' && 'job' in got && got.job.rows[0]!.draw; };
     expect([read(HAN), read(odd('<img onerror=1>'))]).toEqual([HAN.rows[0]!.draw, undefined]);
+  });
+  it('611차: 각재도 한 원재에서 자르고 재료비와 살 것에 넣는다. 칠하지 않은 각재는 섞지 않고, 가공 도면은 현장을 골라 한 번에 인쇄한다', async () => {
+    const outline = (l: number, w: number): PlateLoop => ({ layer: 'OUTLINE', segs: ([[0, 0], [l, 0], [l, w], [0, w]] as [number, number][]).map((a, i, p) => ({ kind: 'line', a, b: p[(i + 1) % 4]! })) });
+    const bar = (no: number, long: number, count: number, mat = '미송'): Job['rows'][number] => ({ ...job(1, 'x', [[no, '다리', [long, 40, 40], mat, count]]).rows[0]!, bar: true, shape: [outline(long, 40)], work: true, draw: { works: [{ face: 4, kind: 'hole', at: [100, 20], d: 8, depth: 12 }] } });
+    const own = (j: Job, rows: Job['rows']): Job => ({ ...j, goods: [], rows: [...j.rows.map((r) => ({ ...r, draw: {} })), ...rows.map((r) => ({ ...r, pieces: r.pieces.map((p) => ({ ...p, at: `${j.key[0]}b${p.at}` })) }))] });
+    await open();
+    await take(parts(own(HAN, [bar(3, 1700, 1), bar(4, 700, 1, '')])));
+    await take(parts(own(NAM, [bar(3, 1800, 1), bar(4, 700, 1, '')])));
+    expect([texts('.pool-said'), texts('.pool-site > .hint')[1], JSON.parse(jobFile(own(HAN, [bar(3, 1700, 1)]))) as unknown]).toEqual([['남산 · 부품 2개를 모았습니다 · 각재 2개를 모았습니다'], '앉힐 부품 2개 · 원재에서 자를 각재 2개', expect.objectContaining({ v: 2 })]);
+    await seat();
+    $('.bar-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    // 1700 + 1800이 3600 하나에, 칠하지 않은 둘은 저마다 하나씩
+    expect([texts('.bar-sum'), texts('.bars .nest-sheets li p').map((x) => x.replace(/, 남는.*/, ''))]).toEqual([['원재 3개에서 각재 4개'], ['가-4. 다리 × 1 (한강)', '나-4. 다리 × 1 (남산)', '나-3. 다리 × 1 (남산), 가-3. 다리 × 1 (한강)']]);
+    const cost = $('[data-pool="fold-cost"]').parentElement as HTMLDetailsElement;
+    cost.open = true;
+    cost.dispatchEvent(new Event('toggle'));
+    const line = [...document.querySelectorAll<HTMLElement>('.pool .cost-line')].find((x) => x.textContent!.includes('미송'))!.querySelector('input')!;
+    line.value = '3500';
+    line.dispatchEvent(new Event('change'));
+    expect(texts('.cost-units li')).toEqual(['가 · 한강 · 1,700', '나 · 남산 · 1,800', '모두 3,500', expect.stringMatching(/^다 된 합이 아닙니다/)]);
+    const stock = $('[data-pool="fold-stock"]').parentElement as HTMLDetailsElement;
+    stock.open = true;
+    stock.dispatchEvent(new Event('toggle'));
+    expect(texts('.stock-line').filter((x) => x.includes('40 × 40')).map((x) => /살 것 \d+개/.exec(x)?.[0])).toEqual(['살 것 2개', '살 것 1개']);
+    // 작업장에서 원재의 각재를 자르면 그 파일에도 이어진다
+    $('[data-pool="shop"]').click();
+    await vi.waitFor(() => $('.shop-tab'), { interval: 5 });
+    [...document.querySelectorAll<HTMLElement>('.shop-tab')].find((x) => x.textContent === '원재')!.click();
+    $('.shop-piece').click();
+    expect([await marks(HAN), await marks(NAM)]).toEqual([[[4, 1]], []]);
+    $('.shop-close').click();
+    const pages: string[][] = [];
+    vi.spyOn(window, 'print').mockImplementation(() => void pages.push(texts('.print-draws .draw-name', document).map((x, i) => `${x} | ${texts('.print-draws .draw-doc', document)[i]!.split(' · ').slice(0, 2).join(' · ')}`)));
+    const draws = $('[data-pool="fold-draws"]').parentElement as HTMLDetailsElement;
+    draws.open = true;
+    draws.dispatchEvent(new Event('toggle'));
+    const ask = (rows: string): void => { const x = $<HTMLInputElement>('[data-draw="rows"]'); x.value = rows; x.dispatchEvent(new Event('input')); $('.draw-form').dispatchEvent(new Event('submit', { cancelable: true })); window.dispatchEvent(new Event('afterprint')); };
+    ask('나');
+    ask('가-3, 나-1~2');
+    ask('3');
+    expect([pages, $('#pool-draw-error').hidden]).toEqual([[['나-1 문 · 부품 1개 | 남산 · 가구 1', '나-2 밑판 · 부품 1개 | 남산 · 가구 1', '나-3 다리 · 부품 1개 | 남산 · 가구 1', '나-4 다리 · 부품 1개 | 남산 · 가구 1'], ['나-1 문 · 부품 1개 | 남산 · 가구 1', '나-2 밑판 · 부품 1개 | 남산 · 가구 1', '가-3 다리 · 부품 1개 | 한강 · 가구 1']], false]);
   });
   it('네 언어의 화면과 종이에 한국어가 남지 않는다. 고치던 칸은 글을 옮긴 뒤에 밀어 보인다(옮긴 글이 길어 칸이 밀려난다)', async () => {
     const was = location.pathname + location.search;

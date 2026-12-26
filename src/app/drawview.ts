@@ -8,6 +8,7 @@
  * - 591차: 각재는 가공이 있는 면마다 그린다(barlay.ts). 전에는 앞쪽 면 하나만 그리고 나머지 면의 구멍과 홈은 글로만 적었다
  * - 601차: 작업장 화면(shopview.ts)도 부품 하나의 도면을 이것으로 그린다. 화면의 폭에 맞추고 축척은 적지 않는다
  * - 번호와 이름, 개수는 목록 · DXF · CSV · 이름표와 같다. 앞 판과 견줘 고른 부품만 쓰는 중이면(recut.ts) 그 부품과 그 개수다
+ * - 611차: 모은 현장(poolview.ts)의 도면도 여기에서 한 번에 인쇄한다(DrawSite). 쪽을 그리는 함수가 같고, 번호는 「가-12」나 「가-3~5」, 현장 하나는 「가」로 친다
  */
 import { barFaces, type FaceDrawing } from './barlay';
 import { h } from './dom';
@@ -20,7 +21,7 @@ import { fmtCount, fmtNum } from './format';
 import { mixNodes, mixText } from './i18n';
 import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
-import { noOf, noText, noTextOf, twinNo } from './partno';
+import { noOf, noText, noTextOf, SITE, siteLetter, twinNo } from './partno';
 import { barTexts, CAVITY, lostNote, names, put, rimsShown, rimTexts, sideNote, slopeNote, tieNote, tiltNote, untold } from './platetext';
 import { MARGIN, PAPERS, scaleName } from './printscale';
 import type { PlateList, PlateLoop, PlateRow } from './protocol';
@@ -41,20 +42,40 @@ export interface Chosen {
   row: number;
   count: number;
 }
-const typed: Partial<Record<'mm' | 'in', Typed>> = {};
+const typed = new Map<string, Typed>();
 /** 처음으로(시험) */
-export const resetDrawings = (): void => (['mm', 'in'] as const).forEach((u) => delete typed[u]);
+export const resetDrawings = (): void => typed.clear();
+/** 611차: 모은 현장의 도면. 줄마다 그 파일의 단위와 자리가 달라 쪽은 모은 쪽이 짓는다 */
+export interface DrawSite {
+  page(x: Chosen, paper: string, sawn: boolean): HTMLElement;
+  /** 쪽의 머리에 적을 현장과 가구 */
+  whose(row: number): Mixed;
+  works(row: number): boolean;
+  /** 그릴 자리를 담지 않은 줄(앞에 모은 현장)인가와, 그런 현장들의 이름 */
+  bare(row: number): boolean;
+  bares(): Mixed | null;
+}
 
 /** 부품 번호의 글 → 줄들(0부터, 차례대로 한 번씩). 비었으면 모두, 읽을 수 없거나 없는 번호면 null. nos(594차): 줄마다의 번호(없으면 차례 + 1). 「3~8」 사이에 없는 번호가 있는 것은 괜찮다 */
 export function readRows(s: string, count: number, nos: readonly number[] = Array.from({ length: count }, (_, i) => i + 1)): number[] | null {
-  const all = s.normalize('NFKC').split(/[,;\s]+/).filter(Boolean).join(',').replace(/,?([~\-–]),?/g, '$1');
+  const all = s.normalize('NFKC').toUpperCase().split(/[,;\s]+/).filter(Boolean).join(',').replace(/,?([~\-–]),?/g, '$1');
   if (!all) return Array.from({ length: count }, (_, i) => i);
   const at = new Map(nos.map((no, row) => [no, row]));
   const most = nos.reduce((m, v) => Math.max(m, v), 0);
+  // 611차: 모은 목록이면 현장의 글자까지. 글자 없이 친 수는 현장이 하나일 때만
+  const sites = [...new Set(nos.map((v) => Math.floor(v / SITE)))];
+  const letters = new Map(sites.flatMap((k) => (k ? [[siteLetter(k), k * SITE] as const] : [])));
   const out = new Set<number>();
   for (const x of all.split(',')) {
-    const m = /^(\d{1,7})(?:[~\-–](\d{1,7}))?$/.exec(x);
-    const [from, to] = m ? [Number(m[1]), Number(m[2] ?? m[1])] : [0, 0];
+    const sited = letters.size ? /^([가-힣A-Z]+)(?:[-–]?(\d{1,6})(?:[~\-–](?:\1[-–]?)?(\d{1,6}))?)?$/.exec(x) : null;
+    const base = sited ? letters.get(sited[1]!) : letters.size ? (sites.length === 1 ? sites[0]! * SITE : undefined) : 0;
+    if (base === undefined) return null;
+    if (sited && !sited[2]) {
+      nos.forEach((v, row) => { if (Math.floor(v / SITE) * SITE === base) out.add(row); });
+      continue;
+    }
+    const m = sited ? [x, sited[2], sited[3]] : /^(\d{1,7})(?:[~\-–](\d{1,7}))?$/.exec(x);
+    const [from, to] = m ? [base + Number(m[1]), base + Number(m[2] ?? m[1])] : [0, 0];
     if (from < 1 || to < from || to > most || (from === to && !at.has(from))) return null;
     for (let k = from; k <= to; k++) if (at.has(k)) out.add(at.get(k)!);
   }
@@ -207,10 +228,12 @@ export class DrawView {
 
   constructor(
     private readonly d: SkpDoc,
-    private readonly edges: EdgeView,
+    private readonly edges: Pick<EdgeView, 'cutting' | 'chosen' | 'seen'> & Partial<DrawEdges>,
     private readonly recut: Pick<RecutView, 'picks' | 'notice'>,
     /** 594차: 부품 번호를 적은 종이를 인쇄했다 */
     private readonly out: () => void = () => {},
+    /** 611차: 모은 현장의 것이면 */
+    private readonly site: DrawSite | null = null,
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -218,10 +241,17 @@ export class DrawView {
   set(list: PlateList | null, shapes: readonly (readonly PlateLoop[])[] = []): void {
     this.list = list;
     this.shapes = shapes;
-    if (typed[this.unit]) typed[this.unit]!.rows = '';
+    const v = typed.get(this.key);
+    // 모은 것은 표시할 때마다 다시 짓는다: 친 번호는 둔다
+    if (v && !this.site) v.rows = '';
+  }
+  private get key(): string {
+    return `${this.unit}${this.site ? ' pool' : ''}`;
   }
   private typed(): Typed {
-    return (typed[this.unit] ??= { paper: loadPaper(this.d.units), sawn: false, worked: false, rows: '' });
+    let v = typed.get(this.key);
+    if (!v) typed.set(this.key, (v = { paper: loadPaper(this.d.units), sawn: false, worked: false, rows: '' }));
+    return v;
   }
   /** 막 폈다: 줄을 골라 둔 채면 그 부품만(칸에 보이므로 지우면 모두다) */
   open(row: number): void {
@@ -238,13 +268,15 @@ export class DrawView {
   chosen(only: boolean, asked: Iterable<number> = this.list!.rows.keys()): { rows: Chosen[]; plain: number } {
     const list = this.list!;
     const picks = this.recut.picks();
-    const all = [...asked].flatMap((row) => { const count = picks ? (picks.get(row)?.length ?? 0) : list.rows[row]!.count; return count ? [{ row, count }] : []; });
-    const rows = only ? all.filter(({ row }) => worked(list.rows[row]!, this.shapes[row] ?? [])) : all;
+    const { site } = this;
+    const all = [...asked].flatMap((row) => { const count = picks ? (picks.get(row)?.length ?? 0) : list.rows[row]!.count; return count && !site?.bare(row) ? [{ row, count }] : []; });
+    const rows = only ? all.filter(({ row }) => (site ? site.works(row) : worked(list.rows[row]!, this.shapes[row] ?? []))) : all;
     return { rows, plain: all.length - rows.length };
   }
   /** 부품 하나의 쪽 */
   page({ row, count }: Chosen, paper: string, sawn: boolean): HTMLElement {
-    return drawingPage({ list: this.edges.seen(this.list!), shapes: this.shapes, edges: this.edges, row, count, units: this.d.units, paper, sawn: sawn && this.edges.cutting });
+    if (this.site) return this.site.page({ row, count }, paper, sawn);
+    return drawingPage({ list: this.edges.seen(this.list!), shapes: this.shapes, edges: this.edges as DrawEdges, row, count, units: this.d.units, paper, sawn: sawn && this.edges.cutting });
   }
   /** 601차: 가공할 것이 있는 부품인가. 엣지로 고른 재질을 붙이는 것도 */
   works(row: number): boolean {
@@ -254,7 +286,7 @@ export class DrawView {
   /** 601차: 작업장 화면에 그릴 부품 하나의 도면. 재단 크기를 셈했으면 자를 때는 그 크기로 */
   screen(row: number, sawn: boolean, room: readonly [w: number, h: number]): HTMLElement {
     const list = this.edges.seen(this.list!);
-    return drawingPage({ list, shapes: this.shapes, edges: this.edges, row, count: list.rows[row]!.count, units: this.d.units, paper: this.typed().paper, sawn: sawn && this.edges.cutting, room });
+    return drawingPage({ list, shapes: this.shapes, edges: this.edges as DrawEdges, row, count: list.rows[row]!.count, units: this.d.units, paper: this.typed().paper, sawn: sawn && this.edges.cutting, room });
   }
   /** 인쇄할 쪽들 */
   private sheet(rows: readonly Chosen[]): HTMLElement {
@@ -263,7 +295,7 @@ export class DrawView {
     const date = new Date().toLocaleDateString(document.documentElement.lang || undefined);
     const pages = rows.map((x) => this.page(x, v.paper, v.sawn));
     // 문서 이름과 날짜는 머리의 오른쪽에(쪽 끝에 두면 그 한 줄 때문에 쪽이 하나 더 나온다)
-    for (const x of pages) x.querySelector('thead td')!.prepend(h('p', { class: 'draw-doc' }, ...mixNodes([F(this.d.name)]), ` · ${date}`));
+    pages.forEach((x, i) => x.querySelector('thead td')!.prepend(h('p', { class: 'draw-doc' }, ...mixNodes(this.site?.whose(rows[i]!.row) ?? [F(this.d.name)]), ` · ${date}`)));
     return h(
       'div',
       { class: 'print-sheet print-draws', 'aria-hidden': 'true', 'data-i18n-skip': '', translate: 'no' },
@@ -273,11 +305,11 @@ export class DrawView {
   }
 
   render(body: HTMLElement): void {
-    const { list, edges } = this;
+    const { list, edges, site } = this;
     if (!list) return;
     const v = this.typed();
     const form = h('form', { class: 'nest-form draw-form', novalidate: true });
-    const error = h('p', { class: 'nest-error', id: 'draw-error', role: 'alert', hidden: true }, '부품 목록에 있는 번호를 「1, 3~5」처럼 넣으세요.');
+    const error = h('p', { class: 'nest-error', id: site ? 'pool-draw-error' : 'draw-error', role: 'alert', hidden: true }, site ? '모은 현장에 있는 번호를 「가-1, 가-3~5」처럼 넣으세요. 현장 하나를 모두 넣으려면 그 글자만 적습니다.' : '부품 목록에 있는 번호를 「1, 3~5」처럼 넣으세요.');
     const sum = h('p', { class: 'cmp-status draw-sum', role: 'status' });
     const input = h('input', { type: 'text', class: 'nest-input', 'data-draw': 'rows', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go' });
     input.value = v.rows;
@@ -343,7 +375,8 @@ export class DrawView {
         h(
           'div',
           { class: 'nest draws' },
-          hint('부품마다 한 쪽에 윤곽과 구멍, 홈을 그리고 자리와 지름, 깊이, 엣지, 재질, 개수를 적습니다. 인쇄 창에서 PDF로 저장할 수도 있습니다. 번호는 「부품」 목록·DXF·CSV·이름표와 같습니다.'),
+          hint(site ? '모은 현장의 부품마다 한 쪽에 윤곽과 구멍, 홈을 그리고 자리와 크기를 적습니다. 그 파일을 열어 인쇄한 것과 같은 도면이고, 쪽마다 어느 현장의 어느 가구에 드는지 적습니다.' : '부품마다 한 쪽에 윤곽과 구멍, 홈을 그리고 자리와 지름, 깊이, 엣지, 재질, 개수를 적습니다. 인쇄 창에서 PDF로 저장할 수도 있습니다. 번호는 「부품」 목록·DXF·CSV·이름표와 같습니다.'),
+          ...(site?.bares() ? [h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(mix`구멍과 홈의 자리를 담지 않은 현장은 인쇄하지 않습니다. 그 파일을 다시 더하면 들어갑니다: ${F(mixText(site.bares()!))}`))] : []),
           hint('앞면은 DXF와 같은 쪽에서 본 모양이고, 뒷면에 판 것은 좌우로 뒤집어 본 도면에 따로 그립니다. 크기를 읽지 못한 구멍이나 홈이 있으면 그 쪽에 적습니다.'),
           ...(list.rows.some((r) => r.bar) ? [hint('각재는 구멍이나 홈이 있는 면마다 그 면을 바로 본 모양으로 그립니다.')] : []),
           ...(edges.cutting ? [hint('마감 크기는 테이프를 붙인 뒤, 재단 크기는 붙이기 전의 크기입니다. 어느 크기로 쟀는지 쪽마다 적습니다.')] : []),

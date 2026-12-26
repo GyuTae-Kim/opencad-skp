@@ -141,7 +141,12 @@ const VOID_SITES: Record<string, How> = {
   'stockview.ts this.saveXlsx': { n: 1, inner: [['src/app/stockview.ts', 'saveXlsx', /await xlsx\([\s\S]*\} catch \(e\) \{[\s\S]*this\.fail\(/]] },
   'stockview.ts this.take': { n: 1, inner: [['src/app/stockview.ts', 'take', /await file\.arrayBuffer\(\)[\s\S]*\} catch \(e\) \{/]] },
   'stockview.ts this.open': { n: 1, inner: [['src/app/stockview.ts', 'open', /await file\.text\(\)\.catch\(/]] },
-  'platesview.ts this.job': { n: 2, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 611차: 무늬 잇기의 조각 받기(〃), 앞을 보는 판 찾기와 나눌 데마다의 장수 세기(try·catch — 까닭은 상태 줄, 장수는 적지 않는다), 고른 것 적기(〃)
+  'platesview.ts this.getMatch': { n: 1, inner: [['src/app/platesview.ts', 'getMatch', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'matchview.ts this.find': { n: 3, inner: [['src/app/matchview.ts', 'find', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true/]] },
+  'matchview.ts this.price': { n: 2, inner: [['src/app/matchview.ts', 'price', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*console\.error/]] },
+  'matchview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'platesview.ts this.job': { n: 3, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'poolview.ts this.addMine': { n: 1, inner: [['src/app/poolview.ts', 'addMine', /this\.host\.mine\(\)\.catch\(/]] },
   'poolview.ts this.take': { n: 2, inner: [['src/app/poolview.ts', 'take', /await file\.text\(\)[\s\S]*\} catch \(e\) \{/]] },
   'poolview.ts this.use': { n: 1, inner: [['src/app/keep.ts', 'open', /await this\.print;[\s\S]*\} catch \{/]] },

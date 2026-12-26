@@ -14,6 +14,7 @@
  * - 603차: 조립 설명서에서 고친 차례도 가구마다 둔다(stepview.ts). 부품은 GUID의 길의 지문으로 알아보고, 그런 것이 없으면 노드의 번호라 그 파일에서만 쓴다
  * - 605차: 만들기 전 점검에서 문마다 고른 경첩의 쪽(607차: 미는 문과 이어 접는 문도)도 둔다(checkview.ts). 문을 알아보는 것은 조립 차례와 같고, 표시와 함께 다른 기기로 옮긴다
  * - 605차: 견적서에서 이 파일에 적은 것(가구마다 고친 이름과 값, 더한 줄, 받는 사람)과 낸 견적들도 둔다(quotestore.ts). 다른 기기로 옮기는 파일에는 담지 않는다
+ * - 611차: 무늬를 이을 묶음도 둔다(matchjob.ts). 부품을 알아보는 것은 조립 차례와 같다
  * - 608차: 설치도에서 고른 것(installs.ts)도 두고, 설치했다고 표시한 것은 작업장의 표시와 함께 둔다
  * - 601차: 작업장에서 부품마다 한 표시(잘랐음 · 가공함 · 조립함)도 둔다(shopmarks.ts). 다른 기기로 옮기는 파일은 표시와 부품 번호, 가구 번호만 담는다(workFile)
  * - 602차: 자르기 시작한 원판과 원재의 배치도 그 표시와 함께 두고 함께 옮긴다(laid.ts). 저장할 자리가 모자라면 굳지 않은 장부터 버린다
@@ -99,6 +100,8 @@ export interface Kept {
   ways?: KeptWay[];
   /** 605차: 견적서에 적은 것과 낸 견적들 */
   quote?: KeptQuote;
+  /** 611차: 무늬를 이을 묶음들 */
+  match?: KeptMatch[];
   /** 606차: 현장에 보낼 묶음을 싸는 법. 싼 묶음과 실은 것은 done.load에 있다 */
   load?: LoadRules;
   /** 608차: 설치도에서 고른 것(벽인지, 고친 차례, 드나드는 문). 설치했다고 표시한 것은 done.put에 있다 */
@@ -118,6 +121,16 @@ export const WAY_KEYS = ['left', 'right', 'up', 'down', 'still', 'slide', 'tie-l
 export type KeptWay = readonly [door: string, way: (typeof WAY_KEYS)[number]];
 /** 다른 파일로 이을 때: 이 파일에서의 자리나 몇째로만 적은 문은 그 파일에서 다른 문일 수 있다 */
 export const lastingWays = (l: readonly KeptWay[] | undefined): KeptWay[] | undefined => { const own = l?.filter(([id]) => !/[@~]/.test(id)); return own?.length ? own : undefined; };
+/** 611차: 무늬를 이을 묶음 하나. ids: 부품들(ways의 문과 같은 꼴), grain: 무늬의 결(빈 글이면 긴 쪽), join: 틈까지 이을지 톱날만 띄울지, line: 한 줄로 세울 쪽(빈 글이면 놓인 대로)과 그 사이(mm) */
+export interface KeptMatch {
+  ids: string[];
+  grain: '' | 'v' | 'h';
+  join: 'gap' | 'kerf';
+  line: '' | 'h' | 'v';
+  gap: number;
+}
+/** 다른 파일로 이을 때(lastingWays와 같다): 알아볼 수 있는 부품만. 하나뿐이면 묶음이 아니다 */
+export const lastingMatch = (l: readonly KeptMatch[] | undefined): KeptMatch[] | undefined => { const own = l?.flatMap((x) => { const ids = x.ids.filter((id) => !/[@~]/.test(id)); return ids.length > 1 ? [{ ...x, ids }] : []; }); return own?.length ? own : undefined; };
 /** own: 값의 열쇠와 값, more: 사람이 적은 이름과 값(읽지 못한 값은 빈 글) */
 export interface KeptCosts {
   own: (readonly [key: string, price: string])[];
@@ -188,6 +201,13 @@ export function readKept(v: unknown): Kept | null {
   if (steps.length) out.steps = steps;
   const ways = list(e.y).flatMap((x): KeptWay[] => { const [id, way] = list(x); const to = WAY_KEYS.find((v) => v === way); return to && typeof id === 'string' && /^(?:[0-9a-f]{8}|@[\w/-]{1,60})(?:~\d{1,5})?$/.test(id) ? [[id, to]] : []; });
   if (ways.length) out.ways = ways;
+  const match = list(e.j).flatMap((x): KeptMatch[] => {
+    const [ids, grain, join, line, gap] = list(x);
+    const l = list(ids);
+    return l.length && l.every((id): id is string => typeof id === 'string' && /^(?:[0-9a-f]{8}|@[\w/-]{1,60})(?:~\d{1,5})?$/.test(id)) && typeof gap === 'number' && gap >= 0 && gap < 1e5 ? [{ ids: l, grain: grain === 'v' || grain === 'h' ? grain : '', join: join === 'kerf' ? 'kerf' : 'gap', line: line === 'v' || line === 'h' ? line : '', gap }] : [];
+  });
+  // 모두 푼 것도 적는다: 앞 판의 묶음을 다시 이어받지 않게
+  if (match.length || (Array.isArray(e.j) && !e.j.length)) out.match = match;
   const quote = readQuote(e.u);
   if (quote && someQuote(quote)) out.quote = quote;
   const done = readDone(e.d);
@@ -215,15 +235,16 @@ export const packKept = (k: Kept): Obj => ({
   ...(k.goods?.length ? { h: k.goods } : {}),
   ...(k.steps?.length ? { b: k.steps.map((x) => [x.no, x.ids, x.tree]) } : {}),
   ...(k.ways?.length ? { y: k.ways } : {}),
+  ...(k.match ? { j: k.match.map((x) => [x.ids, x.grain, x.join, x.line, x.gap]) } : {}),
   ...(k.quote ? { u: packQuote(k.quote) } : {}),
   ...(k.load ? { l: packRules(k.load) } : {}),
   ...(k.install ? { i: packInstall(k.install) } : {}),
   ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
 });
 /** 적어 둘 것이 있는가 */
-export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done;
+export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done || !!k.match;
 /** 처음 값과 다른 것이 있는가 */
-export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.quote || k.load || k.install);
+export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.match?.length || k.quote || k.load || k.install);
 
 const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
 /** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */
@@ -412,9 +433,9 @@ export class Keep {
   }
   /** 601차: 다른 기기로 옮길 파일의 글. 이름은 담지 않는다 */
   workFile(): string | null {
-    const { marks, no, open, sides, parts, done, steps, ways, load, install } = this.mine(obj(this.stored()?.files) ?? {})?.rec ?? { marks: [] };
+    const { marks, no, open, sides, parts, done, steps, ways, match, load, install } = this.mine(obj(this.stored()?.files) ?? {})?.rec ?? { marks: [] };
     if (!done) return null;
-    const rec: Kept = { marks, done, ...(no ? { no } : {}), ...(open ? { open } : {}), ...(sides ? { sides } : {}), ...(parts ? { parts } : {}), ...(steps ? { steps } : {}), ...(ways ? { ways } : {}), ...(load ? { load } : {}), ...(install ? { install } : {}) };
+    const rec: Kept = { marks, done, ...(no ? { no } : {}), ...(open ? { open } : {}), ...(sides ? { sides } : {}), ...(parts ? { parts } : {}), ...(steps ? { steps } : {}), ...(ways ? { ways } : {}), ...(match ? { match } : {}), ...(load ? { load } : {}), ...(install ? { install } : {}) };
     return `${JSON.stringify({ app: 'opencad-skp', kind: 'work', v: 1, file: this.key ?? '', work: packKept(rec) })}\n`;
   }
   /** 그 글을 읽는다. mine: 이 파일에서 저장한 것인가. new: 이 앱보다 새 판이 적었다 */
@@ -507,8 +528,8 @@ export class Keep {
     if (!rec && !Object.hasOwn(files, key)) return;
     /** 새것부터 */
     const keys = Object.keys(others).filter((k) => isGuideKey(k) && obj(others[k])).sort((a, b) => timeOf(others[b]) - timeOf(others[a]));
-    const { m: _m, g, o, s, r, p, q, h, k: _k, c, d, b, y, u, l, i: _i, ...rest } = old ?? {};
-    void [_, _m, g, o, s, r, p, q, h, _k, c, d, b, y, u, l, _i];
+    const { m: _m, g, o, s, r, p, q, h, k: _k, c, d, b, y, u, l, i: _i, j: _j, ...rest } = old ?? {};
+    void [_, _m, g, o, s, r, p, q, h, _k, c, d, b, y, u, l, _i, _j];
     /** 594차: 부품 번호가 저장한 글의 대부분이다. 자리가 모자라면 오래된 파일의 부품 번호(602차: 와 자르기 시작한 배치)부터, 그다음 오래된 파일을 버린다: 새 파일이 앞 판의 번호까지 갖고 있다 */
     const light = (k: string): unknown => { const { q: _q, ...x } = obj(others[k])!; void _q; const { n: laid, ...marks } = obj(x.d) ?? {}; return laid ? { ...x, d: marks } : x; };
     const n = keys.length;

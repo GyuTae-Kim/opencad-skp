@@ -5364,6 +5364,112 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   opacity: 1;
 }
 
+/* 611차 나란한 문짝의 무늬 잇기: 앞에서 본 그림(가는 줄이 결), 차례의 줄, 권할 것 */
+.match-pic svg {
+  display: block;
+  max-width: 100%;
+  margin: 6px auto 2px;
+}
+
+.match-pic .match-part {
+  fill: none;
+  stroke: var(--text);
+  vector-effect: non-scaling-stroke;
+}
+
+.match-pic .match-grain {
+  fill: none;
+  stroke: var(--border-soft);
+  vector-effect: non-scaling-stroke;
+}
+
+.match-pic text {
+  fill: var(--text);
+  stroke: var(--bg-panel);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.match-pic .match-no {
+  fill: var(--text-dim);
+  font-weight: 400;
+}
+
+.match-list,
+.match-offers {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.match-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  padding: 3px 2px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.match-name {
+  flex: 1 1 150px;
+  min-width: 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.match-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.match-add {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 6px 2px 4px;
+}
+
+.match-add > .nest-field {
+  flex: 1 1 100px;
+}
+
+.match-add > .mini-btn {
+  min-height: 30px;
+}
+
+.match-why {
+  margin: 4px 2px;
+  padding: 5px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.match-joints > summary {
+  padding-block: 4px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.match-offer {
+  margin: 8px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+}
+
+.match-offer > .match-name {
+  display: block;
+  margin: 2px 0 4px;
+}
+
 /* 566차 묶음마다 다른 원판, 568차 부품마다 90° 돌리기, 569차 남은 토막부터 쓰기 */
 .nest-own,
 .nest-turns,
@@ -5644,11 +5750,13 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .nest-own > summary,
   .nest-turns > summary,
   .nest-scraps > summary,
+  .match-joints > summary,
   .bar-order > summary {
     padding-block: 13px;
   }
 
-  .nest-scrap-row > .nest-del {
+  .nest-scrap-row > .nest-del,
+  .match-add > .mini-btn {
     min-height: 44px;
   }
 

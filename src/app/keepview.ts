@@ -48,6 +48,7 @@ const sorts = (k: Kept): Mixed => joinMixed([
   ...(k.costs ? [[`재료비에 넣은 값 ${fmtCount(k.costs.own.length + k.costs.more.length)}개`]] : []),
   ...(k.steps?.length ? [[`고친 조립 차례 ${fmtCount(k.steps.length)}벌`]] : []),
   ...(k.ways?.length ? [[`여는 법을 고른 문 ${fmtCount(k.ways.length)}짝`]] : []),
+  ...(k.match?.length ? [[`무늬를 이을 묶음 ${fmtCount(k.match.length)}개`]] : []),
   ...(k.quote ? [['견적서에 적은 것']] : []),
   ...(k.quote?.sent.length ? [[`낸 견적 ${fmtCount(k.quote.sent.length)}개`]] : []),
   ...(k.load ? [['묶음을 싸는 법']] : []),

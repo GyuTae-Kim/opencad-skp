@@ -338,7 +338,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`재질 ${joinMixed(r.mats.map(', 'file'],
     ['`${shown[i]} · `, ...m]', 'same'],
     ["...mixNodes(names(r)), ' · ',", 'file'],
-    ['...mixNodes([F(this.d.name)]), ` · ${date}`', 'same'],
+    ['...mixNodes(this.site?.whose(rows[i]!.row) ?? [F(this.d.name)]), ` · ${date}`', 'same'],
+    ['mix`구멍과 홈의 자리를 담지 않은 현장은', 'dict'],
   ],
   // 589차: 조립 그림의 인쇄 — 크기(수), 문서 이름과 날짜, 그림에 없는 번호(틀 열쇠)
   'app/apartview.ts': [
@@ -372,15 +373,44 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 610차: 철물의 재질들, 셈에 들지 않은 현장들(틀 열쇠 둘에 끼운 파일 글)
     ['say: joinMixed([[nameText(g.name)], [F(this.size(g.size))]', 'dict'],
     ["const names = (l: readonly Job[]): Mixed => joinMixed(l.map((x) => [F(x.site)]), ', ');", 'file'],
-    ['mix`각재는 모으지 않아 이 셈에 들지 않았습니다.', 'dict'],
+    // 611차: 무늬를 이을 묶음의 이름과 번호들(틀 열쇠), 구멍의 자리를 담지 않은 현장들(파일 글)
+    ['land: (name) => view.fail(mix`무늬 ${F(name)}: 묶음이 한 장에', 'dict'],
+    ["render: (el) => el.replaceChildren(hint('무늬를 이을 묶음은", 'dict'],
+    ["return l.length ? [F(l.join(', '))] : null;", 'file'],
     ['mix`철물을 담지 않은 현장입니다.', 'dict'],
     ["return p.title ?? `${uiText('여러 현장')}: ${p.jobs.map(", 'same'],
+  ],
+  // 611차 나란한 문짝의 무늬 잇기: 못 묶는 까닭에 끼운 번호들, 묶음의 이름에 이은 말, 이음마다의 틈과 어긋남, 나눌 데의 차례들(모두 틀 열쇠)
+  'app/matchjob.ts': [
+    ['const nosOf = (l: readonly Board[], rows: readonly PlateRow[]): string =>', 'num'],
+    ['mix`두께나 재질이 다른 판이라 한 원판에서 자를 수 없습니다: ${', 'dict'],
+    ['mix`앞에서 보이는 면의 재질이 다릅니다: ${', 'dict'],
+    ['mix`결이 어긋납니다. 긴 쪽이 위아래인 부품: ${', 'dict'],
+    ['mix`「부품마다 90° 돌리기」에서 결을 지키게 한', 'dict'],
+  ],
+  'app/matchview.ts': [
+    ['mix`${name}: 각재라 원판에서', 'dict'],
+    ['? mix`${name}: 앞에서 보아 비스듬히', 'dict'],
+    ['? mix`${name}: 이미 이 묶음에 있습니다.`', 'dict'],
+    ['mix`무늬 ${F(x.name)}: 앞에서 본 모양`', 'dict'],
+    ['mix`이미 자르기 시작한 원판에 든 것이 있습니다: ${', 'dict'],
+    ['`원판에서 차지하는 자리: ${', 'dict'],
+    ['mix`무늬 ${F(x.name)}: 풀었습니다`', 'dict'],
+    ['return mix`${F(`${Math.min(a, b) + 1}–${', 'dict'],
+    [': `이음 ${fmtCount(l.length)}곳: 어긋남 가장 큰 데 ${', 'dict'],
+    ["sort((p, q) => p - q).join(', '));", 'num'],
+    ['mix`무늬 ${F(x.name)}: 둘로 나눴습니다`', 'dict'],
+    ['`한 장에 들지 않습니다. 묶음의 크기: ${', 'dict'],
+    ['mix`무늬 ${F(this.next)}: 묶었습니다.', 'dict'],
+    ["const nos = l.map((b) => noTextOf(rows, b.row)).join(', ');", 'num'],
+    ['mix`앞에서 본 모양: ${F(nos)}`', 'dict'],
   ],
   // 610차 가진 재료와 발주: 장부에 적는 철물의 이름(이름 · 크기 · 재질 — 언어를 바꿔도 같은 글), 크기의 수들, 재료의 이름들, 사는 곳과 현장마다의 몫, 들고난 줄(재료와 수), 통화
   'app/stockneeds.ts': [
     ["kind: 'goods', name: [title, `${size.map(", 'file'],
     ["const names = (l: readonly Pool['jobs'][number][]): Mixed => joinMixed(l.map((x) => [F(x.site)]), ', ');", 'file'],
-    ['mix`각재는 모으지 않아 이 목록에 없습니다.', 'dict'],
+    // 611차
+    ['mix`각재를 담지 않은 현장입니다.', 'dict'],
     ['mix`철물을 담지 않은 현장입니다.', 'dict'],
   ],
   'app/stockview.ts': [
@@ -451,7 +481,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`재질 ${joinMixed(mats.map(', 'file'],
     ['`남는 길이 ${this.len(x.left)} ${plainUnit(this.d.units).name}`])]], ', 'dict'],
     // 598차: CSV의 가구 번호들, 남은 부품의 이름과 쓰는 데(저마다 옮긴 글), 원재마다의 가구(owners.ts가 옮긴 글을 파일 글처럼 끼운다)
-    ["who.map(({ u }) => u?.no ?? '-').join(', ')", 'num'],
+    ["who.map(({ u }) => (u?.site ? siteLetter(u.no) : (u?.no ?? '-'))).join(', ')", 'num'],
     ["...(partly(x) ? [uiText(partSaid(x, len, unit))] : [])].join(' · ')", 'dict'],
     ["const whose = (row: number): Mixed => (seats ? [' (', F(unitNos(", 'dict'],
     // 581차: 적은 토막의 갈래 수, 놓은 차례의 두 끝, 인쇄 쪽의 파일 이름과 날짜
@@ -497,6 +527,10 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["return l.map((p) => `${this.len(p.dx)} × ${this.len(p.dy)}`).join(', ');", 'num'],
     ['mix`굳은 원판에서 부품이 없어진 자리: ${F(', 'dict'],
     ["`굳은 원판: ${nos.join(', ')}번. ", 'dict'],
+    // 611차: 무늬를 이은 자리의 어긋남, 배치도의 묶음과 가구, 묶음마다의 차례와 번호
+    ['`무늬를 이은 자리의 가장 큰 어긋남: ${', 'dict'],
+    ["return (p) => [matchText(p.match), seats ? unitNo(", 'dict'],
+    ['mix`무늬 ${F(name)}: ${F(l.sort(', 'dict'],
     ['`부품이 없어진 자리: ${this.holeSaid(flat)}', 'dict'],
   ],
   // 595차: 더 뚫기만 하면 되는 번호들과 고친 수, 번호와 크기. 남은 부품의 이름과 번호들
@@ -682,7 +716,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'convert/meshfile.ts': [["return `${out.join('\\n')}\\n`;", 'code']],
   'convert/meshjob.ts': [['`STL은 좌표를 32비트 수로 적어', 'dict']],
   // 593차: 배치 DXF의 부품 글 — 이름과 어느 가구의 것인지(앱이 옮겨 넘긴 글)
-  'convert/nestdxf.ts': [['const text = [...(owner ? [`${name} · ${owner}`', 'dict']],
+  'convert/nestdxf.ts': [['const text = [...(owner ? [`${name} · ${owner}`', 'dict'], ['const owner = [words.match?.(piece), words.owner?.(piece)]', 'dict']],
   // 599차: 이름이 겹친 시트의 차례
   'convert/xlsx.ts': [['const tail = ` (${k})`;', 'num']],
   'convert/rules.ts': [
@@ -814,7 +848,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 608차 설치도: 사전 +6 · 같음 +1 · 수 +1 · 파일 글 +1
     // 609차 여러 현장: 사전 +9 · 같음 +1 · 수 +1 · 파일 글 +3
     // 610차 가진 재료와 발주, 현장마다의 엣지와 철물의 값: 사전 +14 · 같음 +1 · 수 +4 · 파일 글 +5
-    expect(counts).toEqual({ dict: 325, same: 53, num: 68, file: 51, code: 27 });
+    // 611차 나란한 문짝의 무늬 잇기, 모은 현장의 각재와 가공 도면: 사전 +23 · 수 +3 · 파일 글 +1
+    expect(counts).toEqual({ dict: 348, same: 53, num: 71, file: 52, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -121,7 +121,7 @@ function fill(items: readonly Item[], room: number, pick: typeof greedy): { take
   return out;
 }
 
-type Rows = readonly Pick<PlateRow, 'bar' | 'size' | 'mats' | 'count' | 'miters'>[];
+type Rows = readonly Pick<PlateRow, 'bar' | 'size' | 'mats' | 'count' | 'miters' | 'lot'>[];
 export interface BarGroup {
   size: [number, number];
   mats: string[];
@@ -132,7 +132,8 @@ export function barGroups(rows: Rows, count: (row: number) => number = (i) => ro
   const by = new Map<string, number[]>();
   rows.forEach((r, i) => {
     if (!r.bar || !count(i)) return;
-    const key = JSON.stringify([...r.mats].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+    // 611차: 모은 현장에서 재질을 칠하지 않은 각재는 다른 현장의 것과 섞지 않는다
+    const key = JSON.stringify([...r.mats].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) + (r.lot ?? '');
     const l = by.get(key);
     if (l) l.push(i);
     else by.set(key, [i]);

@@ -18,6 +18,8 @@ import { THEME_CHOICES } from '../src/app/theme';
 import { KeyPick } from '../src/app/keypick';
 import type { KeyboardSnapOptions, Viewer3d } from 'opencad-viewer3d';
 import type { KeySnapMessageFn, KeySnapMessageKey } from 'opencad-viewer3d/keysnap';
+/** 611차: 「무늬」가 재질의 그림(texture)이 아니라 나란한 문짝에 잇는 나뭇결인 열쇠들 */
+const WOOD_FIGURE = /무늬(?:를 [이잇]|[는가] 이어|의 결| 잇기)|^무늬 \{0\}(?:$|:)/;
 /** 579차: 「단면」이 부재(각재)를 가로로 자른 모양인 열쇠들 — 단면 평면(Section plane)의 낱말 규칙에서 이것만 뺀다 */
 const BAR_SECTION = /^(?:단면 폭|단면 두께|단면 \{0\} × \{1\} \{2\}|\{0\}개 · 단면 \{1\}|단면과 재질이 같은 각재끼리 .*|단면과 재질이 같은 새 각재가 없음: \{0\}|배치도의 위아래는 단면의 \{0\} \{1\} 쪽|같은 단면을 여러 길이로 살 .*|단면이나 재질에 따라 살 .*|각재가 많은 단면은 .*|판이 아닌 것 가운데 단면이 네모이고 곧은 막대는 .*)$/;
 
@@ -392,7 +394,9 @@ describe('language URLs and UI presentation', () => {
     // [열쇠 정규식, 언어(*는 넷 다), 있어야 할 말(없으면 null), 없어야 할 말, 뺄 열쇠] — 50차에 이 앱 사전에서 찾은 오역의 꼴
     const rules: [RegExp, string, RegExp | null, RegExp, RegExp?][] = [
       // 무늬=텍스처(SketchUp 공식: Texture·Textur·テクスチャ, zh 纹理) — Pattern·Muster·柄·图案은 다른 개념
-      [/무늬/, 'en', /textur/i, /pattern/i], [/무늬/, 'de', /[Tt]extur/, /Muster/], [/무늬/, 'ja', /テクスチャ/, /パターン|柄|模様/], [/무늬/, 'zh-CN', /纹理/, /图案/],
+      [/무늬/, 'en', /textur/i, /pattern/i, WOOD_FIGURE], [/무늬/, 'de', /[Tt]extur/, /Muster/, WOOD_FIGURE], [/무늬/, 'ja', /テクスチャ/, /パターン|柄|模様/, WOOD_FIGURE], [/무늬/, 'zh-CN', /纹理/, /图案/, WOOD_FIGURE],
+      // 611차: 나란한 문짝에 잇는 무늬는 나뭇결이다
+      [WOOD_FIGURE, 'en', /grain|match/i, /textur|pattern/i], [WOOD_FIGURE, 'de', /[Mm]aserung|Faser/, /Textur|Muster/], [WOOD_FIGURE, 'ja', /木目/, /テクスチャ/], [WOOD_FIGURE, 'zh-CN', /对纹|木纹/, /纹理/],
       // 단면=Section(SketchUp Section Plane·Schnittebene·断面平面) — Cross section·Querschnitt·Abschnitt(단락)·截面과 섞지 않는다, 단면(斷面)≠단면(單面)
       [/단면/, 'en', null, /Cross|Single-sided/i, BAR_SECTION], [/단면/, 'de', null, /Querschnitt|Abschnitt|Einseitig/, BAR_SECTION], [/단면/, 'zh-CN', null, /截面|部分|分区/, BAR_SECTION],
       // 579차: 부재의 단면은 거꾸로 — 단면 평면의 낱말(Schnitt·剖面)과 섞지 않는다
@@ -510,7 +514,7 @@ describe('language URLs and UI presentation', () => {
       // 뺀 것: 각재의 단면(부재를 가로로 자른 모양) — 위 50차 규칙이 따로 본다
       [/단면/, [/section/i, /schnitt/i, /断面/, /剖/], [], BAR_SECTION],
       [/그림자/, [/shadow/i, /schatten/i, /影/, /阴影/]],
-      [/무늬/, [/textur/i, /textur/i, /テクスチャ/, /纹理/]],
+      [/무늬/, [/textur/i, /textur/i, /テクスチャ/, /纹理/], [], WOOD_FIGURE],
       [/인스턴스/, [/instance/i, /instanz/i, /インスタンス/, /实例/], [null, /Exemplar/, null, null]],
       [/정점/, [/vert(ex|ices)/i, /eckpunkt/i, /頂点/, /顶点/], [null, /Scheitel|Vertexposition/, null, null]],
       [/폴더/, [/folder/i, /ordner/i, /フォルダ/, /文件夹/], [null, null, /フォルダー/, null]],

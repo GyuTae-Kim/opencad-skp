@@ -562,6 +562,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   // 609차 여러 현장: 단추(도우미) · 원판 값의 CSV click, 앉히는 법 · 종이 · 이름 · 벌 수 · 급함 · 같은 판인지 · 원판 값 change, 접는 머리 둘 toggle(탭을 다시 그리면 칸째 바뀜)
   'app/poolview.ts': { slices: [], rest: { row: 'C11', parts: { C: 11 } } },
   // 610차 가진 재료와 발주: 단추(도우미) click, 칸(도우미) · 몫 · 장부의 재료 · 받을 날 · 종이 · 값도 적기 · 들고난 까닭 · 갈래 · 남은 토막 change, 더하는 칸 input, 접는 묶음 toggle, 묶음의 pointerdown과 창의 pointerup · pointercancel(손을 떼면 둘 다 뗀다)
+  // 611차 나란한 문짝의 무늬 잇기: 단추(도우미) click, 고르는 칸(도우미) · 문짝 사이 change, 더할 번호의 칸 keydown(다시 그리면 칸째 바뀜)
+  'app/matchview.ts': { slices: [], rest: { row: 'C11', parts: { C: 4 } } },
   'app/stockview.ts': { slices: [], rest: { row: 'A23·A24·C11', parts: { A: 2, C: 13 } } },
   'app/loadview.ts': { slices: [], rest: { row: 'C11', parts: { C: 7 } } },
   // 605차 견적서: 글과 값의 칸(도우미) input · change, 고르는 칸(도우미) · 넣을 가구 · 날짜 · 종이 · 달라진 것 change, 여러 줄 글 input · change, 단추(도우미) click(〃)
@@ -578,8 +580,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   // 597차 +4: 세는 층의 단추 · 고른 묶음 click, 소품과 통째로 빼기 change(〃)
   'app/goodsview.ts': { slices: [], rest: { row: 'C11', parts: { C: 9 } } },
   // 565차 재단 배치: 칸 input·체크 change·취소 click·저장 단추 click·폼 submit(탭을 다시 그리면 칸째 바뀜), 567차 「처음 값으로」 click
-  // 602차 +2: 굳은 원판의 빈 자리에도 앉히기 change, 원판마다 굳히기 click
-  'app/nestview.ts': { slices: [], rest: { row: 'C11', parts: { C: 15 } } },
+  // 602차 +2: 굳은 원판의 빈 자리에도 앉히기 change, 원판마다 굳히기 click. 611차 +1: 무늬 잇기의 접는 머리 toggle
+  'app/nestview.ts': { slices: [], rest: { row: 'C11', parts: { C: 16 } } },
   // 571차 맞닿는 판과 구멍 맞춤: 목록 줄 click·CSV click, 이름표 인쇄: 칸 input·종이 change·폼 submit(탭을 다시 그리면 칸째 바뀜)
   'app/joinview.ts': { slices: [], rest: { row: 'C11', parts: { C: 2 } } },
   // 593차 +2 가구 넣기·찍는 차례 change
@@ -733,10 +735,10 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 591차 작업 묶음: 셈 밖 +5(C11)
     // 592차 가구 나누기와 가구 고르기: 셈 밖 +8(C11)
     // 603차 조립 설명서: 셈 밖 +4(C11)
-    // 604차 만들기 전 점검: 셈 밖 +7(C11). 605차 견적서: +10. 606차 포장과 출고: +5. 607차 현장의 이름과 부품 옮기기: +2. 608차 설치도: +5. 609차 여러 현장: +11. 610차 가진 재료와 발주: +13과 창 +2(A23·A24)
+    // 604차 만들기 전 점검: 셈 밖 +7(C11). 605차 견적서: +10. 606차 포장과 출고: +5. 607차 현장의 이름과 부품 옮기기: +2. 608차 설치도: +5. 609차 여러 현장: +11. 610차 가진 재료와 발주: +13과 창 +2(A23·A24). 611차 무늬 잇기: +5
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
     // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([21, 4, 84, 283, 392]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([21, 4, 84, 288, 397]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);
