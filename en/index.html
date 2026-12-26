@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <base href="../">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- localized-metadata:start --><title translate="no">Free SKP Viewer Online for SketchUp Files | OpenCAD</title>
+    <link rel="canonical" href="https://gyutae-kim.github.io/opencad-skp/en/">
+    <link rel="sitemap" type="application/xml" href="https://gyutae-kim.github.io/opencad-skp/sitemap.xml">
+    <meta name="description" content="Open SketchUp 3–2027 SKP files in a free online 3D viewer. Inspect tags, materials, groups and components, measure distances, and save PNG images. No installation; files are processed in your browser without uploading them.">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="author" content="Sean Kim">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Free SKP Viewer Online for SketchUp Files | OpenCAD">
+    <meta name="twitter:description" content="Open SketchUp 3–2027 SKP files in a free online 3D viewer. Inspect tags, materials, groups and components, measure distances, and save PNG images. No installation; files are processed in your browser without uploading them.">
+    <meta name="twitter:image" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta name="twitter:image:alt" content="OpenCAD's DWG·DXF, STEP, SketchUp, NC free viewer screen">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="OpenCAD SketchUp Viewer">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="Free SKP Viewer Online for SketchUp Files | OpenCAD">
+    <meta property="og:description" content="Open SketchUp 3–2027 SKP files in a free online 3D viewer. Inspect tags, materials, groups and components, measure distances, and save PNG images. No installation; files are processed in your browser without uploading them.">
+    <meta property="og:url" content="https://gyutae-kim.github.io/opencad-skp/en/">
+    <meta property="og:image" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta property="og:image:secure_url" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="OpenCAD's DWG·DXF, STEP, SketchUp, NC free viewer screen">
+    <link rel="alternate" hreflang="ko" href="https://gyutae-kim.github.io/opencad-skp/">
+    <link rel="alternate" hreflang="en" href="https://gyutae-kim.github.io/opencad-skp/en/">
+    <link rel="alternate" hreflang="ja" href="https://gyutae-kim.github.io/opencad-skp/ja/">
+    <link rel="alternate" hreflang="zh-CN" href="https://gyutae-kim.github.io/opencad-skp/zh-CN/">
+    <link rel="alternate" hreflang="de" href="https://gyutae-kim.github.io/opencad-skp/de/">
+    <link rel="alternate" hreflang="x-default" href="https://gyutae-kim.github.io/opencad-skp/">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://gyutae-kim.github.io/opencad-skp/en/#app","name":"OpenCAD SketchUp Viewer","alternateName":"OpenCAD Free SKP Viewer","applicationCategory":"DesignApplication","operatingSystem":"Web browser","browserRequirements":"JavaScript and WebGL2 supported browsers","isAccessibleForFree":true,"license":"https://github.com/GyuTae-Kim/opencad-skp/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"featureList":["Open SketchUp 3–2027 SKP files","Check Tags, Materials, Groups, and Components","Standard Views and Perspective/Parallel Projection","Measure two points and save as PNG"],"sameAs":"https://github.com/GyuTae-Kim/opencad-skp","url":"https://gyutae-kim.github.io/opencad-skp/en/","description":"Open SketchUp 3–2027 SKP files in a free online 3D viewer. Inspect tags, materials, groups and components, measure distances, and save PNG images. No installation; files are processed in your browser without uploading them.","inLanguage":"en","image":"https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg","author":{"@type":"Person","name":"Sean Kim","url":"https://gyutae-kim.github.io/en/"},"dateModified":"2026-12-26T15:57:38Z"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Sean Kim","item":"https://gyutae-kim.github.io/en/"},{"@type":"ListItem","position":2,"name":"OpenCAD","item":"https://gyutae-kim.github.io/en/opencad"},{"@type":"ListItem","position":3,"name":"OpenCAD SketchUp Viewer","item":"https://gyutae-kim.github.io/opencad-skp/en/"}]}]}</script><!-- localized-metadata:end -->
+    <meta name="theme-color" content="#1b2027" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="manifest" href="./en/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SKP Viewer" />
+    <script>
+      // 첫 그림 전에 테마를 정한다(깜빡임 방지). 기억한 선택이 없으면 시스템 설정을 따른다.
+      (function () {
+        var t = null;
+        try {
+          t = localStorage.getItem('opencad-skp.theme');
+        } catch (e) {}
+        if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+        // 머리 색(독립 창 상태 표시줄·주소 막대)도 첫 그림부터 그 테마로 — 앱을 세운 뒤 applyTheme가 쓰는 값과 같게(312차, 밝은 테마의 어두운 색 번쩍임)
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#1b2027' : '#f4f5f7');
+      })();
+    </script>
+    <style>
+      .site-intro { max-width: 760px; margin: 0 auto; padding: 32px 16px; font: 16px/1.7 system-ui, sans-serif; }
+      .site-intro h1 { font-size: 26px; line-height: 1.3; }
+      .site-intro h2 { font-size: 20px; line-height: 1.4; margin-top: 32px; }
+      .site-intro h3 { font-size: 17px; margin-top: 24px; }
+      .site-intro figure { margin: 16px 0; }
+      .site-intro img { max-width: 100%; height: auto; border-radius: 8px; }
+      .site-intro figcaption { font-size: 14px; opacity: 0.75; }
+    </style>
+    <script type="module" crossorigin src="./assets/index-PJsPk3Nk.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/dom-DBDAoHkN.js">
+    <link rel="modulepreload" crossorigin href="./assets/client-CTJr1vdu.js">
+    <link rel="modulepreload" crossorigin href="./assets/pages-xRAWqACF.js">
+    <link rel="modulepreload" crossorigin href="./assets/doc-CBuFc0at.js">
+    <link rel="modulepreload" crossorigin href="./assets/backdrop-BATv23F-.js">
+    <link rel="modulepreload" crossorigin href="./assets/keys-rwA5dCfn.js">
+    <link rel="modulepreload" crossorigin href="./assets/flash-nqqhQ9_i.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-CV_Vpqnw.css">
+  </head>
+  <body>
+    <div id="app">
+      <!-- 앱이 준비되면 같은 내용을 안내하는 시작 화면으로 바뀝니다. -->
+      <main class="site-intro"><nav data-static-languages aria-label="Language"><a href="https://gyutae-kim.github.io/opencad-skp/" lang="ko" hreflang="ko">한국어</a> · <a href="https://gyutae-kim.github.io/opencad-skp/en/" lang="en" hreflang="en" aria-current="true">English</a> · <a href="https://gyutae-kim.github.io/opencad-skp/ja/" lang="ja" hreflang="ja">日本語</a> · <a href="https://gyutae-kim.github.io/opencad-skp/zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a> · <a href="https://gyutae-kim.github.io/opencad-skp/de/" lang="de" hreflang="de">Deutsch</a></nav>
+        <h1>OpenCAD SketchUp Viewer</h1>
+        <p>Open .skp files saved in SketchUp 3–2027 in 3D in your browser without installation. You can turn tags on and off, view materials, groups and components, and measure the distance between two points.</p>
+        <p>The file is read entirely within your browser; it is not sent to a server. A modern browser that supports JavaScript and WebGL2 is required.</p>
+        <!-- 시작 페이지 안내(예제로 따라 하기 — src/app/startguide.ts): 빌드가 이 자리에 넣고 앱 시작 화면도 같은 글을 쓴다 -->
+        <section id="start-guide" class="start-guide" aria-labelledby="start-guide-title">
+<h2 id="start-guide-title">Try it with the sample: check what is shown with scenes and tags</h2>
+<p>These steps use the sample house model built into the app to check the scenes, tags and hidden geometry of a SketchUp file. The sample is created and opened in this browser, so there is no file to choose or upload.</p>
+<p class="sg-open"><a href="https://gyutae-kim.github.io/opencad-skp/en/?sample">Open the sample house model</a></p>
+<ol class="sg-steps">
+<li><b>Open sample</b> Select the “Open the sample house model” link or the “Open sample” button on the start screen. The house, the table and chairs and the trees appear in the “Front yard” scene.</li>
+<li><b>Switch scenes</b> In the scene tabs, select “Dining table”. The camera moves above the house and the roof disappears.</li>
+<li><b>Check the tags</b> In the tag list on the “Tags &amp; Materials” tab of the panel, see that “Roof” inside the “Building” folder is unchecked. A scene stores which tags are visible together with the camera.</li>
+<li><b>Check the hidden mark</b> Open the “Structure” tab of the panel. The “Old fence” group row carries the “Hidden” mark: it was saved as hidden in SketchUp, so it is not drawn in the 3D view.</li>
+</ol>
+<figure class="sg-figure"><img src="guide-sample-scenes-720.webp" width="720" height="406" loading="lazy" decoding="async" alt="The “Dining table” scene of the sample house: the roof tag is off, so the table and four chairs are seen from above"><figcaption>The “Dining table” scene selected. In the tag list, “Roof” is unchecked.</figcaption></figure>
+<h3>Reading the result</h3>
+<ul class="sg-list">
+<li>In the “Dining table” scene the roof is left out and the table and four chairs are seen from above. Check “Roof” again and the roof comes back.</li>
+<li>The “Section” scene shows the house cut at x = 4.2 m. If the cut remains after you switch to another scene, select “Turn off all file sections” on the “Tags &amp; Materials” tab.</li>
+<li>The status bar shows the SketchUp version that saved the file, the model unit (mm for the sample) and the number of faces and edges.</li>
+</ul>
+<h3>When an object is not visible: what to check</h3>
+<ol class="sg-list">
+<li><b>Scene</b> Selecting a scene tab applies the tag visibility saved in that scene again. Select another scene and see whether it changes.</li>
+<li><b>Tags and tag folders</b> On the “Tags &amp; Materials” tab, check that the tag and every folder above it are on. “See all” turns them all on at once.</li>
+<li><b>Hidden groups and components</b> On the “Structure” tab, see whether the row of that group or component carries the “Hidden” mark. On the “Tags &amp; Materials” tab, turn on “Show hidden objects” to see hidden groups and components, and “Show hidden geometry” to see hidden faces and edges.</li>
+<li><b>Section</b> When a section plane is active, one side is cut away. Turn the sections off with “Turn off all file sections” and look again.</li>
+</ol>
+<h3>Files it opens and common messages</h3>
+<ul class="sg-list">
+<li>It reads .skp files saved in SketchUp 3–8 and 2013–2027. For very old files saved in SketchUp 1 or 2 it only reports the version.</li>
+<li>“All geometry in the model is hidden” means every piece of geometry is on a tag that is off or is hidden. Turn on “Show hidden geometry” or “Show hidden objects”, or turn the tags on.</li>
+<li>“The file is empty (0 bytes)” means the download or copy did not finish. Download it completely, then open it again.</li>
+</ul>
+<p class="sg-more">Learn more: <a href="https://gyutae-kim.github.io/en/opencad/guides/open-skp">Free Online SketchUp Viewer: Open SKP Files</a> · <a href="https://gyutae-kim.github.io/en/opencad/projects/skp-viewer">OpenCAD SketchUp viewer usage/support range</a></p>
+</section>
+        <p><a href="https://gyutae-kim.github.io/en/opencad">OpenCAD tools list</a> · <a href="https://github.com/GyuTae-Kim/opencad-skp">GitHub source code</a></p>
+        <p><small>SketchUp is a trademark of Trimble Inc. This project is not affiliated with Trimble.</small></p>
+      <p><a href="https://gyutae-kim.github.io/en/opencad/projects/skp-viewer">OpenCAD SketchUp viewer usage/support range</a> · <a href="https://gyutae-kim.github.io/en/">Developer Portfolio</a></p>
+      <p><a href="https://gyutae-kim.github.io/en/opencad/guides/open-skp">Free Online SketchUp Viewer: Open SKP Files</a> · <a href="https://gyutae-kim.github.io/opencad-dwgdxf/en/">OpenCAD free DWG·DXF CAD</a></p>
+        <!-- 앱 안 도구 쪽(site/pages.mjs). 앱 뿌리 기준 주소라 빌드 번역기가 언어 쪽마다 그 언어 도구 주소(skp-stl-converter/en/ …)로 바꾼다 -->
+        <p>Tools: <a href="https://gyutae-kim.github.io/opencad-skp/skp-stl-converter/en/">SKP to STL converter</a></p>
+      </main>
+    </div>
+    <noscript>This viewer requires JavaScript.</noscript>
+  </body>
+</html>
