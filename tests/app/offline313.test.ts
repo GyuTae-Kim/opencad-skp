@@ -20,6 +20,7 @@ import { catalogs, languages } from '../../site/i18n.mjs';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { sampleSkpBytes } from '../../src/app/sample';
 import { rowDoc } from './rowdoc';
+import { decomment } from '../decomment';
 
 /** 미리 담기 규칙(앱 뿌리 기준 경로 하나 — 늦은 조각 목록은 규칙이 보지 않는다) */
 const precache = (f: string): boolean => rule(f, { lazy: new Set() });
@@ -108,6 +109,8 @@ const LATE: Record<string, string> = {
   'src/app/platesview.ts ./finishjob': '안마다의 셈에 쓰는 것(마감 바꿔 보기의 조각이 함께 받는다) — finishview.ts run의 catch(묶음 안 알림)',
   'src/app/finishview.ts ./proposalview': '제안서 — loadFailed(탭이 넘긴 failed)',
   'src/convert/platesjob.ts ./finish': '마감을 바꾼 장면 짓기(해석 워커 안) — 워커의 실패를 finishview.ts가 묶음 안에 알림',
+  'src/app/platesview.ts ./runview': '우리 장으로 벽 채우기 — loadFailed(앱이 넘긴 failed)',
+  'src/worker/parse.worker.ts ../convert/cabs': '가구를 보관할 꼴로 옮기기와 보관한 장으로 짓기(해석 워커 안) — 워커의 실패를 runview.ts가 묶음 안에 알림',
   'src/app/platesview.ts ./fitview': '현장 벽에 맞추기 — loadFailed(앱이 넘긴 failed)',
   'src/convert/platesjob.ts ./fit': '필러를 더하고 구멍을 뚫은 장면 짓기(해석 워커 안) — 워커의 실패를 fitview.ts가 묶음 안에 알림',
   'src/app/platesview.ts ../sha256': '지은 가구의 지문 — 받지 못하면 기억하지 않음(keep.ts open의 catch)',
@@ -177,7 +180,7 @@ describe('313차 (ㄱ) 미리 담기 — 앱이 받는 것을 모두 담는다(�
     if (JSON.stringify([...workers].sort()) !== JSON.stringify(Object.keys(WORKERS).sort())) bad.push(`워커 자리 ${workers.join(' · ')} — 표 ${Object.keys(WORKERS).join(' · ')}`);
     for (const k of workers) if (!precache(builtName(k.split(' ')[1]!))) bad.push(`워커 ${k}를 담지 않음`);
     // 워커 밖 new URL('글', import.meta.url) 자산(글꼴·wasm·그림 등): 빌드가 assets/에 같은 확장자로 낸다(주석 글은 뺀다 — main.ts 주석이 이 꼴을 적어 둠)
-    const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
+    const code = decomment;
     for (const [f, s] of ts)
       for (const m of code(s).matchAll(/(?<!new Worker\()new URL\('([^']+)', import\.meta\.url\)/g)) {
         const ext = m[1]!.split('.').pop()!;

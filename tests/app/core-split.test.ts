@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { decomment } from '../decomment';
 
 const ROOT = resolve(__dirname, '../..');
 const CORE = join(ROOT, 'node_modules/opencad-viewer3d/src');
@@ -35,7 +36,7 @@ const SPLIT_APP = [
 ];
 
 /** 주석을 뺀 글(주석 속 예시를 가져오기로 세지 않게) */
-const stripComments = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
+const stripComments = decomment;
 
 /** 값으로 가져오는(또는 다시 내보내는) 정적 지정자들 — `import type`·`export type`은 뺀다 */
 function staticSpecs(text: string): string[] {

@@ -538,9 +538,35 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 616차: 좁아서 그림에 적지 못한 장마다의 폭(이름은 옮겨 끼우고 수는 쉼표로)
   'app/proposalview.ts': [['mix`${F(this.name(k))}: 금액을 적지 않습니다. ${joinMixed(x.whys)}`', 'dict'], ['...rows.map(([say, l]) => mix`${F(uiText(say))}: ${F(', 'dict']],
+  // 617차 우리 장으로 벽 채우기: 답과 까닭의 줄은 틀 열쇠(장의 이름은 사람이 붙인 글, 나누는 법과 까닭은 옮겨 끼운다), 크기는 곱셈표로 잇는다
+  'app/runview.ts': [
+    ['return `${[w!, tall!, d!].map(this.n).join(\' × \')}', 'num'],
+    ['return joinMixed(own.map((i): Mixed => mix`${F(fmtCount(i + 1))}. ${put(', 'dict'],
+    ['bad.push(mix`${F(c.name)}: ${put([a === 1 ?', 'dict'],
+    ['await this.stored(was, mix`${F(name)}: 고쳤습니다`);', 'dict'],
+    ['mix`${F(added[0]!.name)}: 보관했습니다`', 'dict'],
+    ['return mix`${F(name)}: ${F([...new Set(r.stops.map(', 'dict'],
+    ['mix`${F(ask.items[item]!.name)}: 늘어난 만큼', 'dict'],
+    ['this.input(`form-${a}-${k}`', 'dict'],
+    ['mix`지금 크기: ${F(this.sizeText(size))}`', 'dict'],
+    ['this.button(`cab-${i}-edit`', 'dict'],
+    ['this.button(`cab-${i}-del`', 'dict'],
+    ['mix`${F(c.name)}: 보관함에서 뺐습니다`', 'dict'],
+    ['this.input(`thing-${i}-${k}`', 'dict'],
+    ['const said = (i: number, label: string): string => mixText(', 'dict'],
+    ['...mixNodes(mix`${F(uiText(WAYS[p.way]))}: ${put(this.planText(', 'dict'],
+    ['li(mix`창을 가립니다: ${', 'dict'],
+  ],
+  // 617차: 이미 있는 이름에 붙이는 번호(사람이 붙인 이름 그대로)
+  'app/cabstore.ts': [['to = `${name} (${k})`', 'file'], ['name = `${x.name.slice(0, NAME - 5)} (${k})`', 'file']],
+  // 617차: 필러와 걸레받이가 닿은 장의 이름들(사람이 붙인 이름을 쉼표로)
+  'convert/cabs.ts': [['const who = [...new Set(s.units.flatMap(', 'file']],
   // 616차 현장 벽에 맞추기: 까닭과 답의 줄은 틀 열쇠(가구 · 필러 · 판의 이름은 옮겨 끼운다), 가구 번호와 수는 쉼표로 잇는다
   'app/fitview.ts': [
     ['mix`가구 ${F(nos.join(\', \'))}`', 'dict'],
+    // 617차 귀에서 드는 폭
+    ['가장 많이 드는 것: ${put(who)}, 서랍을', 'dict'],
+    ['return mix`${F(uiText(STRIPS[x.kind]))}(${put(this.units([x.unit]))}): ${', 'dict'],
     ['return mix`${put(this.units(s.units))}: 천장에 ${by} 걸립니다.`', 'dict'],
     ['return mix`${put(this.thing(s.thing!))}: ${put(this.units(s.units))}에', 'dict'],
     ['return mix`폭이 ${by} 모자랍니다. 왼쪽은', 'dict'],
@@ -942,7 +968,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 613차 철물 구멍의 틀: 사전 +7 · 같음 +2 · 파일 글(사람이 붙인 이름) +1
     // 614차 크기를 바꾼 가구: 사전 +7 · 파일 글(부품과 가구의 이름) +3
     // 616차 현장 벽에 맞추기, 모은 현장의 묶음, 선반 구멍 줄, 장마다의 폭: 사전 +26 · 같음 +2 · 수 +1 · 파일 글 +1
-    expect(counts).toEqual({ dict: 401, same: 61, num: 72, file: 57, code: 27 });
+    // 617차 귀에서 드는 폭과 우리 장으로 벽 채우기: 사전 +17 · 수 +1 · 파일 글(사람이 붙인 이름) +3
+    expect(counts).toEqual({ dict: 418, same: 61, num: 73, file: 60, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -85,14 +85,15 @@ function seatsOf(s: readonly V3[], pitch: number, z: number): Row['on'] {
   }
   return on;
 }
-/** 구멍이 몇 안 되면 두 간격으로 읽힌다(101 · 126.4 · 139.1 · 177.2는 38.1로도 25.4로도 셋이 든다): 상대의 간격에 제 간격만큼 들고 빈 자리가 적으면 그 간격으로 읽은 줄 */
+/** 구멍이 몇 안 되면 두 간격으로 읽힌다(101 · 126.4 · 139.1 · 177.2는 38.1로도 25.4로도 셋이 든다): 상대의 간격에 제 간격만큼 들고 빈 자리가 적으면 그 간격으로 읽은 줄.
+ *  617차: 줄 사이에 다른 구멍 하나가 끼어 반으로 나눈 간격으로 읽힌 줄도 그렇다(120 · 145 · 170 · 220은 25로 넷이 들지만 상대가 50이면 145가 낀 것이다) */
 function reread(r: Row, pitch: number): Row | null {
   let best = null as Row | null;
   for (const { 2: z } of r.l) {
     const on = seatsOf(r.l, pitch, z);
     const exact = [...on.values()].filter((x) => Math.abs(x.by) <= SAME).length;
     const [lo, hi] = ends({ on });
-    if (exact >= 3 && 3 * (hi - lo + 1 - on.size) <= on.size && exact >= [...r.on.values()].filter((x) => Math.abs(x.by) <= SAME).length && (!best || on.size > best.on.size)) best = { ...r, pitch, z, on };
+    if (exact >= 3 && 3 * (hi - lo + 1 - on.size) <= on.size && exact + 1 >= [...r.on.values()].filter((x) => Math.abs(x.by) <= SAME).length && (!best || on.size > best.on.size)) best = { ...r, pitch, z, on };
   }
   return best;
 }

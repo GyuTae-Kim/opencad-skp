@@ -20,6 +20,7 @@ import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { LAYOUT_KEY } from '../../src/app/layout';
 import { SkpViewerApp } from '../../src/app/app';
+import { decomment } from '../decomment';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -602,7 +603,7 @@ describe('300차: 실제 앱 — 주 버튼이 아닌 누름·길게 누르기·
 // ───────────────────────── 정적: 버튼 검사 자리(소스 글) ─────────────────────────
 
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — pointercancel248 꼴) */
-const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|\s)\/\/.*$/gm, '$1');
+const code = decomment;
 /** marker(그대로의 글) 뒤 첫 「{」부터 짝 「}」까지의 몸통(없으면 빈 글) */
 const body = (src: string, marker: string): string => {
   const at = src.indexOf(marker);

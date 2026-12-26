@@ -24,6 +24,7 @@ import { LAYOUT_KEY } from '../../src/app/layout';
 import { THEME_KEY } from '../../src/app/theme';
 import { FILE_BACKGROUND_KEY } from '../../src/app/backdrop';
 import { SkpViewerApp } from '../../src/app/app';
+import { decomment } from '../decomment';
 
 const TEN_MIN = 10 * 60_000;
 
@@ -455,7 +456,7 @@ describe('277차: 실제 앱 — 뒤로·앞으로 가기와 페이지 되살림
 
     // 소스 글(주석 뺌): 기록을 쌓는 pushState·popstate·hashchange 0, replaceState는 둘(한 번 쓰는 인자·언어), unload·beforeunload 0, 떠날 때 푸는 자리는 측정 도구 하나
     const SRC = resolve(__dirname, '../../src');
-    const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+    const strip = decomment;
     const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
     const src = files.map((f) => [f, strip(readFileSync(resolve(SRC, f), 'utf8'))] as const);
     const where = (re: RegExp): string[] => src.flatMap(([f, s]) => s.split('\n').filter((l) => re.test(l)).map(() => f));

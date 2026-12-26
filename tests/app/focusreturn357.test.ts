@@ -19,6 +19,7 @@ import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { SkpViewerApp } from '../../src/app/app';
 import { tapeResult } from '../../src/app/measure';
+import { decomment } from '../decomment';
 
 const ROOT = resolve(__dirname, '../..');
 
@@ -502,10 +503,7 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     const bad: string[] = [];
     let calls = 0;
     for (const f of files) {
-      const lines = readFileSync(join(ROOT, 'src', f), 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''))
-        .split('\n')
-        .map((l) => l.replace(/(^|\s)\/\/.*$/, '$1'));
+      const lines = decomment(readFileSync(join(ROOT, 'src', f), 'utf8')).split('\n');
       const bare = lines.filter((l) => /\.focus\(\)/.test(l));
       const want = OPEN[f] ?? [];
       if (bare.length !== want.length) bad.push(`${f}: 인수 없는 .focus() ${bare.length} — 표 ${want.length}(새 자리면 돌려주는 초점인지 보고 preventScroll 또는 표에 까닭)`);
@@ -562,7 +560,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 614차 크기를 바꾼 가구: 단추로 펴고 접으면 첫 칸이나 그 단추, 지은 가구로 옮기면 「처음 모형으로 돌아가기」, 돌아오면 「이 가구로 보기」(platesview.ts), 다시 그린 뒤 고치던 칸 둘(resizeview.ts) +5(모두 preventScroll)
     // 615차 마감 바꿔 보기: 단추로 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 고치던 칸(finishview.ts) +2(모두 preventScroll)
     // 616차 현장 벽에 맞추기: 단추로 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 고치던 칸(fitview.ts) +2(모두 preventScroll)
-    expect(calls).toBe(146);
+    // 617차 우리 장으로 벽 채우기: 펴고 접으면 그 단추, 지은 부엌을 열면 「처음 모형으로 돌아가기」(platesview.ts), 다시 그린 뒤 고치던 칸(runview.ts) +4(모두 preventScroll). 주석 지우기를 고쳐 다시 보인 견적서의 로고 빼기가 그 하나다
+    expect(calls).toBe(150);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

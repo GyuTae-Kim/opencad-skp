@@ -20,6 +20,7 @@ import { skpToScene } from '../../src/index';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { SkpViewerApp } from '../../src/app/app';
+import { decomment } from '../decomment';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -108,7 +109,7 @@ describe('331차 (A) 알림 자리 표 — 띄우는 것·급함·끄는 길(소
     for (const f of files) {
       const text = read(`src/app/${f}`);
       // 주석 밖 assertive(글자 — 쓰는 곳 0)
-      const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+      const code = decomment(text);
       if (/assertive/.test(code)) c.see(`src/app/${f}: aria-live assertive`, false);
       for (const m of code.matchAll(/['"]aria-live['"][,:] *(?:[^'"\n]*\? *)?['"]([a-z]+)['"](?: *: *['"]([a-z]+)['"])?/g))
         for (const v of [m[1], m[2]]) if (v && v !== 'polite' && v !== 'off') c.see(`src/app/${f}: aria-live ${v}`, false);

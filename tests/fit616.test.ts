@@ -3,17 +3,19 @@
  * 답은 손으로 셈한 것이다. 참의 벽에서 지은 무작위 벽과 견주는 것은 저장소에 넣지 않았다
  */
 import { describe, expect, it } from 'vitest';
-import { type FitRules, type FitUnit, fitOf, freshSite, holeIn, type Site, slopeOf } from '../src/app/fitjob';
+import { added, type FitRules, type FitUnit, fitOf, freshSite, holeIn, type Site, slopeOf } from '../src/app/fitjob';
 import { joinSites, packFit, readFit, readSites, sitesFile } from '../src/app/fitstore';
 import { apartsOf } from '../src/app/apartmesh';
+import { cornerNeed } from '../src/app/fitcorner';
+import { type Leaf, Sight } from '../src/convert/clash';
 import type { FitAsk, PlateList } from '../src/app/protocol';
 import { readTree } from '../src/app/tree';
 import { fittedPlates, sceneToPlates } from '../src/convert/platesjob';
 import { pegRows, type Upright } from '../src/convert/pegrows';
 import { painted, scopeOf } from './finishents';
-import { run } from './sizeents';
+import { boxTris, run } from './sizeents';
 
-const RULES: FitRules = { least: 10, most: 100, place: 'mid', room: 5, inset: 50, sides: true, between: true, top: true, kick: true };
+const RULES: FitRules = { least: 10, most: 100, place: 'mid', room: 5, inset: 50, sides: true, between: true, top: true, kick: true, trim: true };
 const unit = (u0: number, u1: number, z0: number, z1: number, more: Partial<FitUnit> = {}): FitUnit => ({ key: 'u1', box: { u0, u1, v0: 0, v1: 600, z0, z1 }, face: 600, how: 'floor', low: 100, kicked: false, ...more });
 const site = (more: Partial<Site> = {}): Site => ({ ...freshSite(), ...more });
 const square = { a: 300, b: 400, c: 500, deep: null, by: null, long: null };
@@ -72,6 +74,32 @@ describe('616차: 잰 벽에 맞추기', () => {
     const parts = [part(0, 0, 18, 0, 600, 0, 820), part(1, 18, 1182, 10, 19, 118, 802), part(2, 18, 1182, 19, 500, 420, 438), part(3, 18, 1182, 60, 500, 440, 458), part(4, 1182, 1200, 0, 600, 0, 820)];
     expect([holeIn(got.holes[0]!, parts), holeIn(got.holes[1]!, parts), holeIn({ ...got.holes[0]!, box: [5, 95, 395, 465] }, parts)]).toEqual([{ cut: 1, off: false, hits: [2] }, { cut: 0, off: false, hits: [] }, { cut: null, off: true, hits: [0, 2] }]);
   });
+  it('617차: 귀에서 옆 벽의 가구와 만나면 벽이 아니라 그 가구의 앞면까지가 필러다. 귀를 비웠으면 왼쪽 귀의 것을 두께만큼 넓히고, 좁거나 넓으면 판으로 넣지 않는다', () => {
+    const wide = [[0, 1900, 20], [2400, 1900, 20]].map(([z, w, l]) => ({ z: z!, w: w!, l: l! }));
+    const level = [0, 1900].map((x) => ({ x, back: 1000, front: 1000 }));
+    // 옆 벽의 가구는 판이 0 ~ 560, 손잡이까지 590. 이 벽의 장은 620에서 시작
+    const guest = (more: Partial<FitUnit> = {}): FitUnit => unit(0, 590, 0, 820, { key: 'u9', guest: true, low: null, edge: [0, 560], ...more });
+    const of = (units: FitUnit[], row: number[], thick = 18): unknown => { const got = fitOf(site({ widths: wide, corners: [square, square], floor: level }), RULES, units, [row], thick); return [got.strips.filter((s) => s.kind.startsWith('in')).map((s) => [s.kind, near(s.sides), s.notes, added(s)]), got.corners.map((c) => [c.kind, c.unit, c.gap])]; };
+    expect(of([guest(), unit(620, 1840, 0, 820)], [0, 1])).toEqual([[['inleft', [60, 60, 820, 820], [], true]], [['inleft', 1, 60]]]);
+    expect(of([guest({ hollow: true }), unit(620, 1840, 0, 820)], [0, 1])).toEqual([[['inleft', [78, 78, 820, 820], ['lap'], true]], [['inleft', 1, 60]]]);
+    // 오른쪽 귀에서는 넓히지 않는다
+    expect(of([unit(0, 1220, 0, 820), guest({ box: { u0: 1250, u1: 1840, v0: 600, v1: 600, z0: 0, z1: 820 }, edge: [1280, 1840], hollow: true })], [0, 1])).toEqual([[['inright', [60, 60, 820, 820], [], true]], [['inright', 0, 60]]]);
+    expect(of([guest({ edge: [0, 615] }), unit(620, 1840, 0, 820)], [0, 1])).toEqual([[['inleft', [5, 5, 820, 820], ['narrow'], false]], [['inleft', 1, 5]]]);
+  });
+  it('617차: 귀에서 드는 폭은 90°까지 연 문과 손잡이, 다 뺀 서랍이 옆 벽의 가구에 닿지 않을 만큼이다', () => {
+    // 폭 600 두께 18의 문(왼쪽 틈 2)과 앞으로 35 나온 손잡이. 옆 가구의 앞면은 왼쪽으로 20 떨어져 앞으로 1000까지 있다
+    const solids = [boxTris([2, -18, 0, 600, 0, 700]), boxTris([540, -53, 300, 552, -18, 420])].map((tris) => ({ tris, board: true, hard: false }));
+    const leaf = { own: [0], along: [1], irons: [], read: null, maybe: [], still: null, lo: [2, -18, 0], hi: [600, 0, 700] } as unknown as Leaf;
+    const still = (u1: number, z1: number) => [{ u0: -600, u1, v0: 0, v1: 1000, z0: 0, z1 }];
+    const need = (z1: number, drawer = false) => run(cornerNeed(new Sight([[1, 0, 0], [0, 1, 0], [0, 0, 1]], solids, [0, 1]), { drawers: drawer ? [{ own: [0], along: [], rails: [], lo: [2, -18, 0], hi: [600, 500, 700] }] : [] }, { swings: drawer ? [] : [{ leaf, sides: ['left'], guess: true }] } as never, still(-20, z1), { u: [1, 0, 0], n: [0, -1, 0], off: 0 }, 1));
+    // 90°에서 문의 앞면이 2, 손잡이의 끝이 2 − 35 = −33: 20으로는 13 모자란다. 손잡이보다 낮은 옆 가구면 문만 본다
+    const [high, low, pull] = [need(700), need(250), need(700, true)];
+    expect([+high!.by.toFixed(2), high!.deg, +low!.by.toFixed(2), +pull!.by.toFixed(2), pull!.deg]).toEqual([13, 90, -22, -22, null]);
+    // 두 걸음 사이에서 가장 많이 드는 것(검토): 손잡이의 끝(축에서 137, 앞으로 44)이 옆 손잡이의 앞뒤 140 ~ 260을 85.54°에서 빠져나간다. 그때 가로는 2 + 137 cos − 26 sin = −13.27, 옆 손잡이의 끝은 8
+    const near2 = [boxTris([2, -18, 0, 338, 0, 700]), boxTris([47, -44, 300, 139, -18, 320])].map((tris) => ({ tris, board: true, hard: false }));
+    const got = run(cornerNeed(new Sight([[1, 0, 0], [0, 1, 0], [0, 0, 1]], near2, [0, 1]), { drawers: [] }, { swings: [{ leaf: { ...leaf, hi: [338, 0, 700] } as Leaf, sides: ['left'], guess: true }] }, [...still(-27, 720), { u0: -27, u1: 8, v0: 140, v1: 260, z0: 100, z1: 600 }], { u: [1, 0, 0], n: [0, -1, 0], off: 0 }, 1))!;
+    expect([Math.abs(got.by - 21.27) < 0.2, Math.abs(got.deg! - 85.54) < 0.3]).toEqual([true, true]);
+  });
   it('적은 값을 그대로 읽고, 재지 않은 칸은 0이 되지 않는다. 가져온 벽은 이름이 같으면 번호를 붙인다', () => {
     const s = site({ widths: [{ z: 0, w: 1240, l: null }], corners: [{ ...square, long: 700 }, square], bow: [{ x: 10, out: -3 }], things: [{ kind: 'pipe', on: 'left', x: 1, z: 2, w: 3, h: null, d: null }] });
     const kept = { walls: [{ key: 'u2', name: '안방', site: s }], rules: { ...RULES, place: 'right' as const, top: false }, mat: '0a1b2c3d', thick: 18 };
@@ -94,6 +122,40 @@ describe('616차: 잰 벽에 맞추기', () => {
     expect([rows, out.fitted!.stops]).toEqual([[['옆판', [820, 560, 18], ['White'], 0, []], ['왼쪽 필러', [824, 30, 18], ['새 재질'], 0, []], ['뒤판', [820, 764, 9], ['White'], 1, [['hole', 90, 70]]]], [{ cut: 1, why: 'edge' }, { cut: 2, why: 'hit' }, { cut: 3, why: 'miss' }]]);
     // 더한 판의 재질은 재질의 목록에도 있고, 처음 장면은 그대로다
     expect([(out.made!.meta.materialStats as { name: string }[]).some((s) => s.name === '새 재질'), (sceneToPlates(scene, 'a.skp', scope).plates as PlateList).rows.length]).toEqual([true, 2]);
+  });
+});
+
+describe('617차: 벽까지 깎은 상판과 눕혀 켠 필러', () => {
+  it('묶음 하나에 판 하나뿐이라 노드와 그물의 수가 같은 모형에서도 판을 더한 다음 부품이 이름을 지킨다', async () => {
+    const scene = painted(() => 'White', [['긴 판', [0, 0, 0], [1200, 600, 18]]]);
+    const scope = scopeOf(scene);
+    expect(readTree(scene)!.count).toBe(scene.meshes.length + scene.lines.length);
+    const out = await fittedPlates(scene, 'a.skp', { ...scope, plates: { ...scope.plates, fit: { cuts: [], adds: [{ name: '왼쪽 필러', mat: '', ring: [[-30, 0, 0], [0, 0, 0], [0, 0, 820], [-30, 0, 820]], n: [0, -1, 0], thick: 18 }] } } });
+    expect((out.plates as PlateList).rows.map((r) => r.names[0]).sort()).toEqual(['긴 판', '왼쪽 필러']);
+  });
+  it('상판의 뒤와 옆이 잰 벽을 따라 꺾이고, 필러의 벽 쪽 변은 뒤가 좁다. 도면의 어느 변을 몇 도 눕히는지 준다. 뒤를 따낸 데가 있는 상판은 그대로 두고 말한다', async () => {
+    const scene = painted(() => 'White', [['상판', [0, 0, 820], [1200, 600, 30]], ['옆판', [0, 0, 0], [18, 560, 820]]]);
+    const scope = scopeOf(scene);
+    const list = sceneToPlates(scene, 'a.skp', scope).plates as PlateList;
+    const tree = readTree(scene)!;
+    const i = apartsOf({ scene, tree }, list).findIndex((a) => tree.definitionNames[tree.definition[a.node]!] === '상판');
+    // 벽은 +y 쪽(y 600)이고 방은 −y: 벽을 보고 오른쪽은 +x
+    const trim = { i, u: [1, 0, 0], n: [0, -1, 0], box: [0, 1200, -600, 0], back: [[0, 8], [500, 0], [1200, 4]], left: null, right: [10, -2] } as NonNullable<FitAsk['trims']>[number];
+    const t = 18 * Math.tan((3 * Math.PI) / 180);
+    const add = { name: '오른쪽 필러', mat: '', ring: [[1300, 0, 0], [1350, 0, 0], [1340, 0, 800], [1300, 0, 800]], back: [[1300, 18, 0], [1350 - t, 18, 0], [1340 - t, 18, 800], [1300, 18, 800]], n: [0, -1, 0], thick: 18, bevel: { at: [1345, 0, 400], deg: 3 } } as FitAsk['adds'][number];
+    const make = (x: FitAsk) => fittedPlates(scene, 'a.skp', { ...scope, plates: { ...scope.plates, fit: x } });
+    const out = await make({ adds: [add], cuts: [], trims: [trim] });
+    const rows = (out.plates as PlateList).rows;
+    const at = (name: string): number => rows.findIndex((r) => r.names[0] === name);
+    const sides = (row: number): string[] => out.shapes![row]!.find((l) => l.layer === 'OUTLINE')!.segs.flatMap((s) => (s.kind === 'line' ? [Math.hypot(s.a[0] - s.b[0], s.a[1] - s.b[1]).toFixed(1)] : [])).sort();
+    // 뒤 두 토막(500 · 710), 왼쪽 608, 오른쪽은 뒤로 10 앞으로 −2
+    expect(sides(at('상판'))).toEqual([Math.hypot(500, 8), Math.hypot(710.06, 4.06), 608, Math.hypot(604.06, 12.08), 1198].map((v) => v.toFixed(1)).sort());
+    // 기운 변이 도면의 위(2)인지 아래(3)인지는 놓인 방향에 달렸다
+    const tilted = out.shapes![at('오른쪽 필러')]!.find((l) => l.layer === 'OUTLINE')!.segs.flatMap((x) => (x.kind === 'line' && Math.abs(x.a[1] - x.b[1]) > 5 && Math.abs(x.a[0] - x.b[0]) > 100 ? [x.a[1] + x.b[1] > 50 ? 2 : 3] : []));
+    expect([rows[at('오른쪽 필러')]!.size, rows[at('오른쪽 필러')]!.slope, tilted, out.fitted]).toEqual([[800, 50, 18], true, [expect.any(Number)], { stops: [], bevels: [{ row: at('오른쪽 필러'), side: tilted[0], deg: 3 }] }]);
+    // 옆으로만 옮기는 것은 그대로 되고, 뒷면이 네모가 아니면 깎지 않는다
+    const odd = await make({ adds: [], cuts: [], trims: [{ ...trim, i: apartsOf({ scene, tree }, list).findIndex((a) => tree.definitionNames[tree.definition[a.node]!] === '옆판'), box: [0, 18, -560, 0], u: [0, 1, 0], n: [0, 0, -1] }] });
+    expect(odd.fitted!.kept ?? []).toEqual([]);
   });
 });
 
@@ -120,6 +182,9 @@ describe('616차: 마주 보는 선반 구멍 줄', () => {
     const drawer: Upright = { board: { row: 2, size: [600, 200, 12], drills: [] }, nth: 0, unit: 1, skip: true, pose: { o: [31, 0, 150], x: [0, 1, 0], y: [0, 0, 1], h: [1, 0, 0] } };
     expect(said([side(true, row(37)), side(false, row(37).slice(1, 5)), drawer])).toEqual([]);
     expect(said([side(true, [...row(37), [37, 248], [37, 280]]), side(false, row(37))])).toEqual([]);
+    // 617차: 구멍 셋의 줄 가운데에 나사 하나가 끼면 25 간격으로 넷이 들어 간격이 다르다고 하던 것. 정말 25 간격인 줄은 그대로 찾는다
+    const [three, five] = [[120, 145, 170, 220], [70, 120, 170, 220, 270]].map((l) => l.map((z) => [37, z] as const)) as [(readonly [number, number])[], (readonly [number, number])[]];
+    expect([said([side(true, three), side(false, five)]), said([side(true, row(37, 0, 6, 25)), side(false, row(37, 0, 6, 50))])]).toEqual([[], [['pitch', 0, 1, 25, 1]]]);
     expect(said([side(true, row(37)), side(false, row(37, 2), { unit: 2 })])).toEqual([]);
     expect(said([side(true, row(37)), side(false, row(37, 2)), drawer])).toEqual([['shift', 1, 0, 2, 1]]);
   });

@@ -22,7 +22,8 @@ export interface FitLayAsk {
   n: (mm: number) => string;
 }
 const [TALL, WORD, PAD] = [2.6, 3.2, 13];
-class Pen {
+/** 617차: 채운 벽의 그림(runview.ts)도 이것으로 그린다 */
+export class Pen {
   readonly out: Lay;
   private readonly taken = new Taken();
   constructor(readonly room: P2, private readonly box: readonly [number, number, number, number], pad = PAD) {

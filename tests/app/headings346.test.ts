@@ -83,7 +83,9 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/proposalview.ts': { h4: 6 },
   'src/app/proposalpaper.ts': { h1: 1, h2: 5, h3: 1 },
   // 616차: 현장 벽에 맞추기 — 필러와 놓는 법 · 셈한 답 · 답의 갈래마다 · 닿는 문 · 뚫지 못한 구멍(묶음 안), 종이의 제목과 표마다의 제목
-  'src/app/fitview.ts': { h1: 1, h4: 10 },
+  'src/app/fitview.ts': { h1: 1, h4: 12 },
+  // 617차 우리 장으로 벽 채우기: 벽 · 줄(도우미) · 필러와 상판 · 나눈 법. 묶음의 이름(h3) 아래 단계
+  'src/app/runview.ts': { h4: 4 },
   // 603차: 조립 설명서 — 탭의 단계마다(「조립 설명서」 묶음 안), 인쇄하는 쪽의 제목과 그 아래의 철물 · 단계
   'src/app/stepview.ts': { h1: 1, h2: 2, h4: 1 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)

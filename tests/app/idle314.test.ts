@@ -26,11 +26,12 @@ import { SkpViewerApp } from '../../src/app/app';
 import { tapeResult } from '../../src/app/measure';
 import { slideDurationMs } from '../../src/app/pages';
 import type { SkpDoc } from '../../src/app/doc';
+import { decomment } from '../decomment';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 /** 주석을 뺀 소스 글(hiddentab286 꼴) */
-const code = (p: string): string => read(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+const code = (p: string): string => decomment(read(p));
 
 /** 일이 끝난 뒤 가라앉히는 시간과 가만히 재는 시간(가짜 시계 ms) */
 const SETTLE_MS = 5_000;

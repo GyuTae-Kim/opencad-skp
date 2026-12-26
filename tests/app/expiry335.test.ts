@@ -45,6 +45,7 @@ import { SETS_KEY } from '../../src/app/setkey';
 import { PAPER_KEY } from '../../src/app/paperstore';
 import { SkpViewerApp } from '../../src/app/app';
 import { installLocalization } from '../../src/app/i18n';
+import { decomment } from '../decomment';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -83,6 +84,7 @@ const STORES: [where: string, name: string, limit: string, wipe: string, know: s
   ['localStorage', SAW_KEY, '값마다 40자, 겹칠 수는 20까지(미터와 인치 한 벌씩)', '브라우저 지움', '칸(원판을 켜는 차례 — 조기대의 가장 먼 자리 · 가장 긴 켜기 · 먼저 켤 쪽 · 겹쳐 켤 장수). 여기서 고른 것은 이 브라우저에 기억한다고 칸 아래에 적음'],
   ['localStorage', FINISH_KEY, '200개, 이름은 80자까지', '브라우저 지움', '칸(마감 바꿔 보기의 파일에 없는 재질 — 이름과 색, 615차). 이 브라우저에 기억한다고 칸 위에 적음'],
   // 616차
+  ['IndexedDB', 'opencad-skp-cabs/cabs', '보관한 장마다 하나(가구의 모양과 이름, 재질의 이름과 색)와 채우던 벽 하나', '「빼기」·브라우저 지움', '「우리 장으로 벽 채우기」의 보관함 안내(이 브라우저에만 있고 파일로 옮긴다고 적음)'],
   ['IndexedDB', 'opencad-skp-finishes/pics', '재질마다 그림 하나(긴 쪽 1,024화소까지 줄인 것)', '「그림 빼기」·재질을 지움·브라우저 지움', '「마감 바꿔 보기」의 재질 칸 위 안내(이 기기 밖으로 나가지 않는다고 적음)'],
   ['localStorage', SITES_KEY, '이름 붙인 벽마다 잰 값(이름 60자). 수의 한도는 없음', '「기억에서 지우기」·브라우저 지움', '칸(현장 벽에 맞추기 — 기억한 벽 쓰기)'],
   // 613차
@@ -119,9 +121,9 @@ function srcFiles(): [string, string][] {
 }
 
 describe('335차 (A) (가)·(나) 자료 자리 표 — 열쇠·한도가 소스와 같고, persist()를 저절로 부르지 않는다', () => {
-  it('IndexedDB 넷·localStorage 스물둘·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
+  it('IndexedDB 다섯·localStorage 스물둘·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
     const c = checker();
-    c.see(`시험 틀: 자리 ${STORES.length}(스물아홉)`, STORES.length === 29);
+    c.see(`시험 틀: 자리 ${STORES.length}(서른)`, STORES.length === 30);
     // 열쇠·한도(바뀌면 표와 카드 안내를 함께 본다)
     c.see(`최근 문서 DB ${RECENT_DB}/${RECENT_STORE}·${RECENT_DATA_STORE}`, RECENT_DB === 'opencad-skp' && RECENT_STORE === 'recent' && RECENT_DATA_STORE === 'recent-data');
     c.see(`최근 문서 한도 ${RECENT_MAX}개·${RECENT_MAX_BYTES} B·공유 자리 ${SHARED_MAX_AGE_MS} ms`, RECENT_MAX === 8 && RECENT_MAX_BYTES === 60 * MB && SHARED_MAX_AGE_MS === 600_000);
@@ -132,9 +134,10 @@ describe('335차 (A) (가)·(나) 자료 자리 표 — 열쇠·한도가 소스
     for (const [, t] of files) for (const m of t.matchAll(/'(opencad-skp\.[\w-]+)'/g)) literal.add(m[1]!);
     const table = STORES.filter((s) => s[0] === 'localStorage').map((s) => s[1]);
     c.see(`localStorage 열쇠 — src ${[...literal].sort().join(' ')} · 표 ${[...table].sort().join(' ')}`, JSON.stringify([...literal].sort()) === JSON.stringify([...table].sort()));
-    // IndexedDB를 여는 곳은 recent.ts와 poolstore.ts(609차 — 다른 DB), finishpics.ts(616차 — 다른 DB)와 서비스 워커(공유 받기 — recent.ts와 같은 DB 이름·한도)
-    const idb = files.filter(([, t]) => /\bindexedDB\b/.test(t.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ''))).map(([f]) => f);
-    c.see(`IndexedDB를 쓰는 src ${idb.join(' ')}(finishpics.ts·poolstore.ts·recent.ts)`, JSON.stringify([...idb].sort()) === JSON.stringify(['src/app/finishpics.ts', 'src/app/poolstore.ts', 'src/app/recent.ts']));
+    // IndexedDB를 여는 곳은 recent.ts와 poolstore.ts(609차 — 다른 DB), finishpics.ts(616차 — 다른 DB), cabstore.ts(617차 — 다른 DB)와 서비스 워커(공유 받기 — recent.ts와 같은 DB 이름·한도)
+    const idb = files.filter(([, t]) => /\bindexedDB\b/.test(decomment(t))).map(([f]) => f);
+    c.see(`IndexedDB를 쓰는 src ${idb.join(' ')}(cabstore.ts·finishpics.ts·poolstore.ts·recent.ts)`, JSON.stringify([...idb].sort()) === JSON.stringify(['src/app/cabstore.ts', 'src/app/finishpics.ts', 'src/app/poolstore.ts', 'src/app/recent.ts']));
+    c.see('장의 보관함의 DB 이름이 표와 같지 않음', read('src/app/cabstore.ts').includes("['opencad-skp-cabs', 'cabs']"));
     c.see('재질 그림의 DB 이름이 표와 같지 않음', read('src/app/finishpics.ts').includes("['opencad-skp-finishes', 'pics']"));
     c.see('모음의 DB 이름이 표와 같지 않음', read('src/app/poolstore.ts').includes("['opencad-skp-pool', 'pool', 'now']"));
     const sw = read('tools/sw-template.js');

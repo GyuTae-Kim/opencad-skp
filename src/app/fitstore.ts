@@ -21,7 +21,7 @@ export interface KeptFit {
   mat: string;
   thick: number;
 }
-export const FIRST_RULES: Readonly<FitRules> = { least: 10, most: 100, place: 'mid', room: 5, inset: 50, sides: true, between: true, top: true, kick: true };
+export const FIRST_RULES: Readonly<FitRules> = { least: 10, most: 100, place: 'mid', room: 5, inset: 50, sides: true, between: true, top: true, kick: true, trim: true };
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : null);
@@ -52,7 +52,7 @@ export function readSite(v: unknown): Site | null {
 /** 하나라도 잰 값이 있나 */
 export const measured = (s: Site): boolean => some([...s.widths.flatMap((x) => [x.w, x.l]), ...s.corners.flatMap(cornerOf), ...s.floor.flatMap((x) => [x.back, x.front]), ...s.ceiling.map((x) => x.h), ...s.bow.map((x) => x.out)]) || s.things.length > 0;
 
-export const packFit = (f: KeptFit): Obj => ({ w: f.walls.map((x) => [x.key, x.name, packSite(x.site)]), r: [f.rules.least, f.rules.most, ['mid', 'left', 'right'].indexOf(f.rules.place), f.rules.room, f.rules.inset, ...[f.rules.sides, f.rules.between, f.rules.top, f.rules.kick].map(Number)], m: f.mat, t: f.thick });
+export const packFit = (f: KeptFit): Obj => ({ w: f.walls.map((x) => [x.key, x.name, packSite(x.site)]), r: [f.rules.least, f.rules.most, ['mid', 'left', 'right'].indexOf(f.rules.place), f.rules.room, f.rules.inset, ...[f.rules.sides, f.rules.between, f.rules.top, f.rules.kick, f.rules.trim].map(Number)], m: f.mat, t: f.thick });
 export function readFit(v: unknown): KeptFit | null {
   const e = obj(v);
   if (!e) return null;
@@ -60,7 +60,7 @@ export function readFit(v: unknown): KeptFit | null {
   const [lo, hi, place, room, inset, ...on] = list(e.r);
   const size = (x: unknown, first: number): number => (real(x) && x >= 0 && x < 1e5 ? x : first);
   const F = FIRST_RULES;
-  const rules: FitRules = { least: size(lo, F.least), most: size(hi, F.most), place: (['mid', 'left', 'right'] as const)[place as number] ?? 'mid', room: size(room, F.room), inset: size(inset, F.inset), sides: on[0] !== 0, between: on[1] !== 0, top: on[2] !== 0, kick: on[3] !== 0 };
+  const rules: FitRules = { least: size(lo, F.least), most: size(hi, F.most), place: (['mid', 'left', 'right'] as const)[place as number] ?? 'mid', room: size(room, F.room), inset: size(inset, F.inset), sides: on[0] !== 0, between: on[1] !== 0, top: on[2] !== 0, kick: on[3] !== 0, trim: on[4] !== 0 };
   return { walls, rules, mat: typeof e.m === 'string' && /^(?:[0-9a-f]{8})?$/.test(e.m) ? e.m : '', thick: real(e.t) && e.t > 0 && e.t < 500 ? e.t : 0 };
 }
 /** 다른 파일로 이을 때: 그 파일에서의 자리로만 적은 벽은 다른 벽일 수 있다 */

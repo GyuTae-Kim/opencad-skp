@@ -529,7 +529,7 @@ export class PoolView {
     const now = this.now!;
     const { job, row: r, own } = now.at[row]!;
     const part = job.rows[r]!;
-    const { twin, sides, sawn: mills, at = [0, 0], loops = [], ...works } = part.draw!;
+    const { twin, sides, sawn: mills, at = [0, 0], loops = [], rips, ...works } = part.draw!;
     const { cut } = part;
     const layers = new Map(now.tapes.map(([layer, mat]) => [mat, layer]));
     const mats = new Map(job.tapes.map(([layer, mat]) => [layer, mat]));
@@ -540,7 +540,7 @@ export class PoolView {
       cut: () => (cut === undefined ? null : typeof cut === 'string' ? { why: cut } : { size: cut, ...(sides ? { sides } : {}), ...(mills ? { mills } : {}) }),
       drawing: (_, on) => (on ? { loops, edges: edge(part.bold ?? part.edge), from: at } : { loops: part.shape, edges: edge(part.edge), from: [0, 0] }),
     };
-    return drawingPage({ list: { rows: [line], other: [], rough: 0, guessed: 0, size: [0, 0], unit: job.unit }, shapes: [part.shape], edges, row: 0, count: own.length, units: this.d.units, paper, sawn, ...(room ? { room } : {}), sets: rowSaid(kitsIn(job, r), 0, sayFor(this.d.units)) });
+    return drawingPage({ list: { rows: [line], other: [], rough: 0, guessed: 0, size: [0, 0], unit: job.unit }, shapes: [part.shape], edges, row: 0, count: own.length, units: this.d.units, paper, sawn, ...(room ? { room } : {}), ...(rips ? { rips } : {}), sets: rowSaid(kitsIn(job, r), 0, sayFor(this.d.units)) });
   }
 
   // ───────────────────────── 탭 ─────────────────────────

@@ -163,13 +163,67 @@ export interface PlateAsk {
   finish?: FinishAsk;
   /** 616차: 판을 더하고 구멍을 뚫은 목록을 낸다(convert/fit.ts) */
   fit?: FitAsk;
+  /** 617차: 가구 하나를 보관할 꼴로 낸다(convert/cabs.ts) */
+  keep?: KeepAsk;
+  /** 617차: 파일 대신 보관한 장들로 지은 장면에서(convert/cabs.ts). size · finish · fit과 함께 주면 지은 다음 그것을 한다 */
+  run?: RunAsk;
+}
+/** 617차: 보관할 가구. own · irons · right · front · kits는 SizeAsk와 같다 */
+export type KeepAsk = Pick<SizeAsk, 'own' | 'irons' | 'right' | 'front' | 'kits'>;
+/** 617차: 보관한 장 하나의 모양: 앞에서 본 자리(x 왼쪽 → 오른쪽, y 앞 → 뒤, z 아래 → 위. 왼쪽 뒤 아래의 귀가 0)의 만 분의 1 mm. 파일의 단위, 태그, 그림, 속성은 담지 않는다 */
+export interface CabBody {
+  /** 윗노드(−1이면 맨 위)의 차례, 갈래, 이름, 정의의 이름. 윗노드가 먼저다 */
+  nodes: [up: number, kind: number, name: string, def: string][];
+  /** 노드마다의 가로 · 세로 · 높이(mm)와, 앞에서 본 세 축(9칸) */
+  size: Float32Array;
+  axes: Float32Array;
+  mats: [name: string, color: [number, number, number, number], textured: boolean][];
+  /** 그물마다의 앞과 뒤의 재질(mats의 몇째. −1이면 칠하지 않음, 뒤가 앞과 같으면 null) */
+  meshes: [front: number, back: number | null][];
+  /** 면마다 그물 · 노드 · 삼각형의 수, 그 삼각형들의 점 */
+  faces: Int32Array;
+  tris: Int32Array;
+  /** 모서리의 묶음마다 갈래(0 보통, 1 부드러움, 2 숨김), 선분마다 묶음 · 노드 · 곡선, 두 끝 */
+  sets: number[];
+  segs: Int32Array;
+  ends: Int32Array;
+  /** 철물마다의 노드들 */
+  irons: number[][];
+  /** 철물 구멍의 틀로 찾은 묶음들(앞에서 본 mm) */
+  kits: SizeAsk['kits'];
+  /** 가장 아래에서 밑판의 밑까지(mm): 바닥까지 온 옆판이나 다리가 있으면 그 높이다 */
+  low: number;
+}
+/** 617차: 보관한 장들로 짓는 줄 */
+export interface RunAsk {
+  /** 지을 좌표의 단위(문서의 장면과 같다) */
+  units: string;
+  cabs: CabBody[];
+  /** 놓을 장: cabs의 몇째, 왼쪽 벽에서 왼쪽 끝까지와 바닥에서 밑까지, 새 폭 · 깊이 · 높이(그대로면 null), 이름 */
+  items: { cab: number; at: [x: number, z: number]; to: SizeAsk['to']; name: string }[];
+  /** 벽과 벽, 벽과 기둥 사이마다 왼쪽부터 놓인 것: items의 몇째이거나, 상판과 걸레받이가 지나가는 빈 자리. open: 그 끝에는 필러를 두지 않는다 */
+  spans: { from: number; to: number; open: [boolean, boolean]; row: (number | [x: number, wide: number])[] }[];
+  /** 필러의 가장 좁고 넓은 폭, 걸레받이가 앞면에서 들어간 거리, 무엇을 넣나 */
+  rules: { least: number; most: number; inset: number; sides: boolean; between: boolean; kick: boolean };
+  panel: { mat: string; color?: [number, number, number, number]; thick: number };
+  /** 상판: 벽을 따라 처음과 끝, 밑면의 높이, 벽에서의 깊이 */
+  top: { mat: string; color?: [number, number, number, number]; thick: number; spans: [from: number, to: number, z: number, deep: number][] } | null;
+  /** 더하는 판의 이름(화면 언어): 필러마다의 틀({0} = 옆 장의 이름)과 상판 */
+  names: { left: string; right: string; between: string; kick: string; top: string };
+}
+/** 617차: 지을 수 없는 장(items의 몇째)과 까닭, 지었지만 살필 것 */
+export interface RunMade {
+  stops: { item: number; report: SizeReport }[];
+  notes: { item: number; report: SizeReport }[];
 }
 /** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */
 export interface FitAsk {
   /** 더할 판: 앞면의 고리와 앞이 보는 쪽, 두께(mm). mat: 재질의 이름(빈 글이면 칠하지 않음), color: 파일에 없는 재질의 색 */
-  adds: { name: string; mat: string; color?: [number, number, number, number]; ring: [number, number, number][]; n: [number, number, number]; thick: number }[];
+  adds: { name: string; mat: string; color?: [number, number, number, number]; ring: [number, number, number][]; n: [number, number, number]; thick: number; /** 617차: 뒷면의 고리(변을 눕혀 켠 것. 앞면과 같은 차례)와, 눕힌 변의 가운데와 각(도) */ back?: [number, number, number][]; bevel?: { at: [number, number, number]; deg: number } }[];
   /** 뚫을 구멍: 부품(apartsOf의 차례)과 뚫는 쪽, 고리. round: 원을 나눈 것이다 */
   cuts: { i: number; n: [number, number, number]; ring: [number, number, number][]; round?: true }[];
+  /** 617차: 벽까지 넓히고 깎을 상판. u · n: 벽을 보고 오른쪽과 벽에서 방 쪽, box: 그 두 쪽으로 처음 차지한 자리(장면의 좌표 × mm), back: 오른쪽의 자리마다 벽 쪽으로 더 갈 만큼, left · right: 뒤와 앞에서 그 옆으로 더 갈 만큼 */
+  trims?: { i: number; u: [number, number, number]; n: [number, number, number]; box: [u0: number, u1: number, v0: number, v1: number]; back: [at: number, by: number][]; left: [number, number] | null; right: [number, number] | null }[];
 }
 /** 뚫지 못한 구멍(cuts의 몇째). miss: 그 자리에 판이 없음, edge: 판의 끝에 걸침, hit: 다른 구멍이나 홈에 걸침 */
 export interface FitStop {
@@ -901,7 +955,11 @@ export interface MeshResult {
   /** 614차: 치수를 바꾼 가구 */
   sized?: SizeMade;
   /** 616차: 뚫지 못한 구멍들(지은 장면은 made) */
-  fitted?: { stops: FitStop[] };
+  /** kept(617차): 모양이 복잡해 깎지 못한 상판(trims의 몇째). bevels: 줄마다 눕혀 켠 변(도면의 왼쪽 · 오른쪽 · 위쪽 · 아래쪽)과 각(도) */
+  fitted?: { stops: FitStop[]; kept?: number[]; bevels?: { row: number; side: 0 | 1 | 2 | 3; deg: number }[] };
+  /** 617차: 보관할 꼴로 옮긴 가구, 장들로 지은 답 */
+  cab?: CabBody;
+  run?: RunMade;
   /** 615차: 마감을 바꾼 장면 */
   made?: MadeScene;
   /** 572차: 앞 판의 부품과 견준 것. 앞 판을 읽지 못했으면 그 알림만 */

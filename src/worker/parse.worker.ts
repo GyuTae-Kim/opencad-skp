@@ -148,7 +148,16 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
     return r;
   }
   const outline = format === 'dxf' && !plates ? await import('../convert/outlinejob') : null;
+  // 617차: 보관한 장들로 지을 때는 파일을 읽지 않는다
+  const run = req.scope?.plates?.run;
+  if (plates && run) {
+    const { runPlates } = await import('../convert/cabs');
+    progress(0.2, '모형 요소 읽는 중');
+    return runPlates(run, req.name, req.scope!, plates);
+  }
   const read = await readScene(await skpSource(req.file), req.name, (f, stage) => progress(f * (1 - WRITE_SHARE), stage), !!(glb || plates), !!(plates || outline));
+  // 617차: 가구 하나를 보관할 꼴로
+  if (plates && req.scope!.plates!.keep) return (await import('../convert/cabs')).keepPlates(read.scene, req.scope!);
   // 614차: 치수를 바꾼 가구
   if (plates && req.scope!.plates!.size) return plates.sizedPlates(read.scene, req.name, req.scope!);
   // 615차: 마감 바꾸기

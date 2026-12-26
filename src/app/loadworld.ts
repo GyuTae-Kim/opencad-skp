@@ -74,6 +74,8 @@ export function* standing(d: SkpDoc, furn: Pick<FurnView, 'aparts' | 'facing'>, 
   return { at, size: lo.map((v, c) => Math.max(0, hi[c]! - v)) };
 }
 
+/** 그 가구에 통째로 든 철물마다의 조각들(크기를 바꿀 때와 보관할 때 늘리지 않는다). goods: 철물 목록이 센 것 */
+export const ironsIn = (goods: readonly { items: readonly { own: readonly number[] }[] }[], unit: Pick<Unit, 'own'>): number[][] => { const own = new Set(unit.own); return goods.flatMap((k) => k.items.flatMap((x) => (x.own.length && x.own.every((i) => own.has(i)) ? [[...x.own]] : []))); };
 /** 나누지 않은 모형이면 모두가 든 가구 하나(0번) */
 export const unitsOf = (furn: Pick<FurnView, 'aparts' | 'units'>): readonly Unit[] => (furn.units.length ? furn.units : [{ no: 0, name: [], own: furn.aparts.map((_, i) => i) }]);
 export interface Gathered extends LoadWorld {

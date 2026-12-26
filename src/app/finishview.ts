@@ -53,6 +53,8 @@ export interface FinishHost {
   goods(): Promise<GoodsView | null>;
   quote(): Promise<QuoteView | null>;
   viewer(): Viewer3d | null;
+  /** 617차: 3D 보기에 놓인 문서(이 목록의 것과 다를 때) */
+  stage?: SkpDoc;
   refresh(): void;
   camera(box: Box3): CameraState | null;
   fly(to: CameraState): void;
@@ -123,7 +125,7 @@ export class FinishView {
     private readonly edges: EdgeView,
   ) {
     this.paints = loadPaints(safeStorage());
-    this.stand = new FinishStand({ viewer: () => host.viewer(), refresh: () => host.refresh() }, d, () => furn.aparts, (i) => {
+    this.stand = new FinishStand({ viewer: () => host.viewer(), refresh: () => host.refresh(), ...(host.stage ? { stage: host.stage } : {}) }, d, () => furn.aparts, (i) => {
       const { row, nth } = furn.aparts[i]!;
       const l = row < 0 ? null : host.layAt(row, nth);
       if (!l) return null;

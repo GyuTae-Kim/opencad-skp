@@ -10,6 +10,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { decomment } from '../decomment';
 
 // ───────────────────────── 감사 표 ─────────────────────────
 
@@ -128,7 +129,7 @@ const DOWN = /(['"`])(?:pointerdown|mousedown|touchstart)\1/;
 /** 사건 속성 꼴(대입·h() 속성·HTML 글) */
 const PROP = /\bon(?:pointerdown|mousedown|touchstart)\b/g;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — status247 꼴) */
-const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|\s)\/\/.*$/gm, '$1');
+const code = decomment;
 const read = (f: string): string => code(readFileSync(resolve(SRC, f), 'utf8'));
 /** marker(그대로의 글) 뒤 첫 「{」부터 짝 「}」까지의 몸통 */
 const body = (src: string, marker: string): string => {

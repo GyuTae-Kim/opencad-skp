@@ -163,11 +163,26 @@ export async function fittedPlates(scene: Scene3d, name: string, scope: MeshScop
   checkScope(scene, scope);
   const was = scenePlates(scene, scope);
   if (!was) return { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' };
-  const { scene: next, parts, stops } = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), ask!, scope.parts);
+  const { scene: next, parts, stops, kept } = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), ask!, scope.parts);
   const out = sceneToPlates(next, name, { ...scope, parts, meshes: next.meshes.length, triangles: next.meshes.reduce((n, m) => n + triCount(m), 0), plates });
   const { meshes, lines, meta } = next;
   const { tree, treeInfo, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
-  return { ...out, fitted: { stops }, made: { meshes, lines, meta: { tree, ...(treeInfo ? { treeInfo } : {}), faceRuns, segmentCurves, materialStats } } };
+  // 617차: 눕혀 켠 변이 그 줄의 도면에서 어느 변인지. 이름이 같은 것이 여럿이면 가장 가까운 것
+  const mm = mmPerSceneUnit(scene.units);
+  const bevels = ask!.adds.flatMap(({ name: own, bevel }): NonNullable<NonNullable<MeshResult['fitted']>['bevels']> => {
+    if (!bevel || typeof out.plates !== 'object') return [];
+    const { rows } = out.plates;
+    const all = rows.flatMap((r, row) => (r.names.includes(own) ? (out.lays?.[row] ?? []).map((l) => ({ row, l: l as readonly number[], size: r.size })) : [])).map(({ row, l, size: [L, W] }) => {
+      const d = [0, 1, 2].map((c) => bevel.at[c]! - l[c]! * mm);
+      const [x, y] = [3, 6].map((o) => d.reduce((s, v, c) => s + v * l[o + c]!, 0)) as [number, number];
+      const off = [Math.abs(x), Math.abs(L - x), Math.abs(W - y), Math.abs(y)];
+      const side = off.reduce((m, v, k) => (v < off[m]! ? k : m), 0) as 0 | 1 | 2 | 3;
+      return { row, side, deg: bevel.deg, off: off[side]! };
+    });
+    const best = all.reduce<(typeof all)[number] | null>((m, x) => (!m || x.off < m.off ? x : m), null);
+    return best ? [{ row: best.row, side: best.side, deg: best.deg }] : [];
+  });
+  return { ...out, fitted: { stops, ...(kept.length ? { kept } : {}), ...(bevels.length ? { bevels } : {}) }, made: { meshes, lines, meta: { tree, ...(treeInfo ? { treeInfo } : {}), faceRuns, segmentCurves, materialStats } } };
 }
 /** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 표. 목록에 놓인 방향(turns)을 먼저 적어 두어야 한다 */
 function tableOf(scene: Scene3d, { list }: Pick<PlateSheet, 'list'>): PlateGoods {

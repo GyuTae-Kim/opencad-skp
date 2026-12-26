@@ -191,6 +191,18 @@ const RAW: Record<string, string> = {
   'resizeview.ts n': '수 도우미 — fmtCount로 적은 것',
   'resizeview.ts put([HEAD[col]])': '옮긴 글(표의 머리 줄의 이름)',
   'resizeview.ts high': '수 도우미 — 받은 단위로 적은 길이(this.len)',
+  // 617차 귀의 필러와 우리 장으로 벽 채우기
+  'drawview.ts deg': '수 도우미 — 부르는 쪽의 fmtNum(각)',
+  'fitview.ts F(fmtNum(got.deg, 1))': '수 도우미 — 각(fmtNum)',
+  'fitview.ts F(this.len(gap))': '수 도우미 — 받은 단위로 적은 길이(this.len · this.n)',
+  'fitview.ts this.len(this.thick)': '수 도우미 — 받은 단위로 적은 길이(this.len · this.n)',
+  'runview.ts F(this.len(to - b.x - b.w))': '수 도우미 — 받은 단위로 적은 길이(this.len · this.n)',
+  'runview.ts F(this.len(z1 - long.tall))': '수 도우미 — 받은 단위로 적은 길이(this.len · this.n)',
+  'runview.ts F(this.n(a))': '수 도우미 — 받은 단위로 적은 길이(this.len · this.n)',
+  'runview.ts F(this.n(a.x - from))': '수 도우미 — 받은 단위로 적은 길이(this.len · this.n)',
+  'runview.ts F(this.n(c.lim[0].lo))': '수 도우미 — 받은 단위로 적은 길이(this.len · this.n)',
+  'runview.ts F(this.n(f.from))': '수 도우미 — 받은 단위로 적은 길이(this.len · this.n)',
+  'runview.ts by': '수 도우미 — 받은 단위로 적은 길이(this.len · this.n)',
   // 616차 선반 구멍 줄(만들기 전 점검)과 현장 벽에 맞추기
   'checkjob.ts n(edge - along(p))': '수 도우미 — 받은 단위로 적은 길이(sizeText)',
   'checkjob.ts fine(x.by)': '수 도우미 — 〃',

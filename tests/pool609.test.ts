@@ -172,6 +172,12 @@ describe('609차: 표시와 굳은 원판', () => {
     const broken = [{ ...one, kits: [] }, { ...one, rows: [{ ...one.rows[0]!, draw: { kits: [{ of: [0], face: 1, edge: 0, spots: spots.slice(1) }] } }] }] as Job[];
     expect(broken.map((x) => said(back(x)))).toEqual([[], []]);
   });
+  it('617차: 현장 벽에 맞춘 필러의 눕혀 켤 변과 각을 담아 파일로 옮긴다. 변이나 각이 아닌 것이 든 도면은 받지 않는다', () => {
+    const made = job(1, [[1, [724, 88, 18], '참나무', 1]]);
+    const with_ = (rips: unknown): Job => ({ ...made, rows: [{ ...made.rows[0]!, draw: { slope: true, rips: rips as [3, number][] } }] });
+    const read = (rips: unknown): unknown => (readPool(jobFile(with_(rips))) as { job: Job }).job.rows[0]!.draw;
+    expect([[[3, 1.1], [0, 4]], [[4, 1]], [[3, '<b>']], [[3, 90]], [[3]]].map(read)).toEqual([{ slope: true, rips: [[3, 1.1], [0, 4]] }, undefined, undefined, undefined, undefined]);
+  });
   it('616차: 앞을 보는 판과 고른 무늬 묶음을 담아 옮긴다. 이미 자른 판은 묶음에서 빠지고 벌마다 따로이며, 고친 파일에 묶음이 없으면 남아 있는 판끼리 잇는다', () => {
     const made = job(1, [[1, [700, 400, 18], '참나무', 3]], { sets: 2 });
     made.rows[0]!.pieces[1]!.skip = 1;

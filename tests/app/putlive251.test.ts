@@ -21,6 +21,7 @@ import { h, putLive } from '../../src/app/dom';
 import type { MeasureTool, MeasureToolResult, MeasureViewer } from '../../src/app/measure';
 import { Overlay } from '../../src/app/overlay';
 import type { Panel } from '../../src/app/panel';
+import { decomment } from '../decomment';
 
 /** 시험에서 부르는 앱 안쪽 */
 interface Inner {
@@ -281,7 +282,7 @@ describe('251차: 실제 앱 틀 — 세 알림 칸은 같은 상태로 다시 �
 describe('251차 고친 자리(소스 글)', () => {
   const read = (f: string): string => readFileSync(resolve(__dirname, '../../src/app', f), 'utf8');
   /** 주석을 뺀 소스 글 */
-  const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+  const code = decomment;
   it('세 알림 칸은 putLive로만 쓰고(옛 replaceChildren·append·innerHTML 없음), 숨으면 마디 없이 불러 비운다 — src에서 putLive를 부르는 칸은 셋뿐', () => {
     const app = read('app.ts');
     const bar = app.slice(app.indexOf('  private refreshMeasureBar('), app.indexOf('  snapshot(): AppSnapshot'));

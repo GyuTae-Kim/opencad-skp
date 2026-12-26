@@ -54,6 +54,8 @@ export interface ApartHost {
   out?(): void;
   /** 615차: 3D 보기에 놓인 문서. 이 묶음의 문서와 다르면(크기를 바꿔 지은 가구) 펴 둔 동안 늘 사본만 보인다 */
   stage?: SkpDoc;
+  /** 617차: 보관한 장으로 지은 부엌이라 처음 모형의 자리에 있지 않다: 펴면 화면에 맞춘다 */
+  fit?: true;
 }
 
 const KEY = 'apart';
@@ -263,6 +265,7 @@ export class ApartView {
     if (turn !== this.turn || !(await pace(this.steps(), () => turn === this.turn))) return;
     this.tell();
     await this.sync();
+    if (this.host.fit && turn === this.turn) await this.settle(true);
   }
 
   /** 진행에서 그 부품이 옮겨 간 거리(장면 단위) */
