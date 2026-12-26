@@ -6,7 +6,7 @@
  * - 철물은 그 모형에 그 종류가 하나라도 있을 때만 견준다: 철물을 그리지 않은 모형에서 모든 구멍에 철물이 없다고 말하지 않는다
  * - 잘못이라고 적지 않는다. 틀과 다른 만큼만 적는다
  */
-import { type Board, findSets, type Found, type HoleSet, onFace, type Pair, pairSets, type Piece, type SetHole, stand, wantsOf } from '../convert/holesets';
+import { type Board, findSets, type Found, type HoleSet, onFace, type Pair, pairSets, type Piece, setAt, type SetHole, setsIn, stand, wantsOf } from '../convert/holesets';
 import type { V3 } from '../convert/remesh';
 import { drillsOf } from './checks';
 import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
@@ -79,7 +79,7 @@ export function* matchSets(sets: readonly HoleSet[], { boards, dim }: ReturnType
     const own = s.goods ? irons.filter((x) => x.key === s.goods) : [];
     if (!own.length) continue;
     counts.set(set, own.length);
-    const asks = pieces.flatMap((p, piece) => found.flatMap((f, k) => (f.set === set && !f.mate && f.row === p.board.row ? [{ found: k, piece, at: f.spots.map((x) => stand(p.pose, x.p)) }] : [])));
+    const asks = pieces.flatMap((p, piece) => found.flatMap((f, k) => (!f.mate && f.row === p.board.row && setAt(f, piece) === set ? [{ found: k, piece, at: f.spots.map((x) => stand(p.pose, x.p)) }] : [])));
     const near: [ask: number, iron: number, d: number][] = [];
     asks.forEach(({ at }, a) => own.forEach(({ lo, hi }, i) => {
       if (!at.some((p) => p.every((v, c) => v > lo[c]! - TOUCH && v < hi[c]! + TOUCH))) return;
@@ -124,9 +124,13 @@ export function faceHoles(f: number, n: number): ReturnType<typeof F> {
   if (f === 4) return put([`아래쪽 옆면 구멍 ${fmtCount(n)}개`]);
   return put([`위쪽 옆면 구멍 ${fmtCount(n)}개`]);
 }
+/** 614차: 틀의 이름. 놓인 자리마다 다른 틀이면 모두 */
+export const nameOf = (sets: readonly HoleSet[], l: readonly number[]): string => l.map((k) => sets[k]!.name).join(' / ');
+/** 614차: 그 묶음이 놓인 판 count개 가운데 이 틀의 것 */
+export const shareOf = (f: Pick<Found, 'set' | 'as'>, set: number, count: number): number => (f.as ? [...f.as.values()].filter((x) => x === set).length : f.set === set ? count : 0);
 /** 묶음의 이름과 있는 구멍의 수: 「경첩 A 2/3」. 짝 쪽이면 그렇다고 */
-export function tagOf({ sets }: Pick<SetsReport, 'sets'>, f: Pick<Found, 'set' | 'mate' | 'spots'>): Mixed {
-  const [name, count] = [F(sets[f.set]!.name), `${f.spots.filter((s) => s.at >= 0).length}/${f.spots.length}`];
+export function tagOf({ sets }: Pick<SetsReport, 'sets'>, f: Pick<Found, 'set' | 'mate' | 'spots' | 'as'>): Mixed {
+  const [name, count] = [F(nameOf(sets, setsIn(f))), `${f.spots.filter((s) => s.at >= 0).length}/${f.spots.length}`];
   return f.mate ? mix`${name} 짝 ${F(count)}` : [name, ` ${count}`];
 }
 /** 틀과 다른 것들. 없으면 빈 목록 */
@@ -174,7 +178,7 @@ export function pairText({ sets }: Pick<SetsReport, 'sets'>, x: Pair, { n, unit 
   return l.length ? { text: joinMixed(l), value: x.by ? Math.hypot(...x.by) : one ? Math.hypot(...one.by!) : 0 } : null;
 }
 /** 부품 한 줄에 든 묶음들의 글(가공 도면과 작업장). 온전한 같은 묶음은 하나로 세고, 다른 것은 무엇이 다른지까지 */
-export function rowSaid(r: SetsReport, row: number, say: Say): Mixed[] {
+export function rowSaid(r: Pick<SetsReport, 'sets' | 'found'>, row: number, say: Say): Mixed[] {
   const whole = new Map<string, { tag: Mixed; n: number }>();
   const out: Mixed[] = [];
   for (const f of r.found) {

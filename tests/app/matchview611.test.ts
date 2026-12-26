@@ -25,7 +25,7 @@ import { type Ents, type Model, type V, vffOf } from '../twowriters';
 
 const G = (k: number): Uint8Array => Uint8Array.from({ length: 16 }, (_, i) => (Math.imul(k + 1, 0x9e3779b1 + i * 40503) >>> 13) & 255);
 /** 803 폭의 장에 400 × 699 문 둘(틈 3 — 오른쪽 문은 왼쪽 문을 반 바퀴 돌린 같은 부품), 그 옆 장에 600 × 231 서랍 앞판 셋. 온 모형은 30° 돌아 있다 */
-function kitchen(): Uint8Array {
+function kitchen(drawers: readonly (readonly [w: number, h: number, x: number, z: number])[] = [0, 234, 468].map((z) => [600, 231, 0, z] as const)): Uint8Array {
   const defs: NonNullable<Model['defs']> = [];
   const [c, s] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)];
   const at = (m: number[], [x, y, z]: V): number[] => [...m, x / 25.4, y / 25.4, z / 25.4, 1];
@@ -41,18 +41,19 @@ function kitchen(): Uint8Array {
   const cups = (x: number): Sink[] => [100, 599].map((y): Sink => ({ on: 'z-', ring: circle(x, y, 17.5), depth: 12, arc: true, soft: true }));
   const body = (x: number, W: number): NonNullable<Ents['insts']> => [box('옆판', [18, 500, 699], [x, 0, 0]), box('옆판', [18, 500, 699], [x + W - 18, 0, 0]), box('밑판', [W - 36, 500, 18], [x + 18, 0, 0]), box('윗판', [W - 36, 500, 18], [x + 18, 0, 681])];
   const unit = (name: string, insts: NonNullable<Ents['insts']>): NonNullable<Ents['insts']>[number] => ({ kind: 'group', def: defs.push({ name, kind: 'group', ents: { insts } }) - 1, m: at([1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0]), guid: G(g++) });
-  const insts = [unit('문 달린 장', [...body(0, 803), front('문', 400, 699, 0, 0, cups(22)), front('문', 400, 699, 403, 0, cups(378))]), unit('서랍장', [...body(806, 600), ...[0, 234, 468].map((z) => front('서랍 앞판', 600, 231, 806, z))])];
+  const insts = [unit('문 달린 장', [...body(0, 803), front('문', 400, 699, 0, 0, cups(22)), front('문', 400, 699, 403, 0, cups(378))]), unit('서랍장', [...body(806, 600), ...drawers.map(([w, h, x, z]) => front('서랍 앞판', w, h, 806 + x, z))])];
   const all = { kind: 'group' as const, def: defs.push({ name: '부엌', kind: 'group', ents: { insts } }) - 1, m: at([c, -s, 0, s, c, 0, 0, 0, 1], [400, 900, 0]), guid: G(g++) };
   return vffOf({ materials: [{ name: '오크', rgb: [190, 140, 90] }, { name: '테이프', rgb: [90, 60, 30] }], defs, root: { insts: [all] }, options: [['UnitsOptions', [['LengthUnit', { i32: 2 }]]]] });
 }
 let out: MeshResult;
 let doc: SkpDoc;
 let ids = 0;
-beforeAll(() => {
-  const scene = skpToScene(kitchen(), { name: 'a.skp', outline: true, extras: true, smooth: true, fine: true });
+const load = (bytes: Uint8Array): void => {
+  const scene = skpToScene(bytes, { name: 'a.skp', outline: true, extras: true, smooth: true, fine: true });
   out = sceneToPlates(scene, 'a.skp', { ...openingScope(scene), plates: { label: '{0}', bar: '{0}', guess: false } });
   doc = createDoc('a.skp', 1, { scene } as never);
-});
+};
+beforeAll(() => load(kitchen()));
 let nest: NestView;
 let match: MatchView | null;
 let furn: FurnView;
@@ -213,6 +214,18 @@ describe('611차: 나란한 문짝의 무늬 잇기', () => {
     expect(new Set(got.match.flatMap((x) => x.pieces.map((p) => keyOf(p.row, p.nth)))).size).toBe(4);
     const broken = readPool(poolFile(pool).replace('"way":1', '"way":7')) as { pool: typeof pool };
     expect(broken.pool.jobs[0]!.match).toBeUndefined();
+  });
+  it('틈 없이 쌓인 앞판에 120 mm보다 좁은 것이 있어도 저마다 앞판으로 권한다. 울거미로 짠 문의 살은 권하지 않는다(614차 검토)', async () => {
+    const was = [out, doc] as const;
+    // 가장 위가 100 mm: 전에는 그것과 닿은 299 mm가 한 문짝으로 묶여 셋을 잇지 못했다
+    load(kitchen([[600, 300, 0, 0], [600, 299, 0, 300], [600, 100, 0, 599]]));
+    await open();
+    const offers = (): string[] => texts('.match-offer .match-name').map((x) => `${x.split('·')[0]!.split(',').length}장`);
+    expect(offers()).toEqual(['2장', '3장']);
+    load(kitchen([[70, 699, 0, 0], [70, 699, 530, 0], [460, 70, 70, 0], [460, 70, 70, 629], [460, 559, 70, 70]]));
+    await open();
+    expect(offers()).toEqual(['2장']);
+    [out, doc] = was;
   });
   it('네 언어의 화면에 한국어가 남지 않는다', async () => {
     const was = location.pathname + location.search;

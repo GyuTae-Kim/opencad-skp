@@ -38,11 +38,12 @@ function readSide(v: unknown): SetSide | null {
   return holes.length && holes.every((x): x is SetHole => !!x) ? { edge: edge === 1, holes } : null;
 }
 const point = (v: unknown): V3 | null => { const l = list(v); return l.length === 3 && l.every(real) ? (l as unknown as V3) : null; };
-const pack = (s: HoleSet): Obj => ({
+/** 614차: 모은 현장(pool.ts)에도 같은 꼴로 담는다 */
+export const pack = (s: HoleSet): Obj => ({
   i: s.id, n: s.name, s: packSide(s.side), ...(s.hand ? { h: 1 } : {}), ...(s.pitch ? { p: s.pitch } : {}),
   ...(s.mate ? { m: [packSide(s.mate.side), s.mate.o, s.mate.u, s.mate.v] } : {}), ...(s.goods ? { g: s.goods } : {}),
 });
-function read(v: unknown): HoleSet | null {
+export function read(v: unknown): HoleSet | null {
   const e = obj(v);
   const side = readSide(e?.s);
   if (!e || !side || typeof e.n !== 'string' || !e.n.trim() || typeof e.i !== 'string' || !e.i) return null;

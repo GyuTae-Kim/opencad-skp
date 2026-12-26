@@ -8,7 +8,7 @@
  * - 줄을 누르면 그 부품을 3D 보기에서 강조한다. 그 자리로 가 보는 것은 「만들기 전 점검」에서 한다
  * - 같은 답을 만들기 전 점검 · 가공 도면 · 가공 합계 · 작업장이 쓴다. 모형을 고치지는 않는다
  */
-import { clusters, type Face, type Found, framesOn, type HoleSet, mateOf, onFace, pitchOf, type SetHole, sideOf, stand } from '../convert/holesets';
+import { clusters, type Face, type Found, framesOn, type HoleSet, mateOf, onFace, pitchOf, setAt, type SetHole, setsIn, sideOf, stand } from '../convert/holesets';
 import { boxOf, pace } from './apartmesh';
 import { safeStorage } from './backdrop';
 import type { SkpDoc } from './doc';
@@ -26,8 +26,8 @@ import { groupSection, hint } from './panel';
 import { noOf } from './partno';
 import { num } from './partscsv';
 import { names, put } from './platetext';
-import type { PlateLay, PlateList, PlateLoop } from './protocol';
-import { boardsOf, faceHoles, type IronBox, lacksOf, matchSets, nearby, pairText, piecesOf, rowSaid, type Say, sayFor, type SetsReport, specsOf, tagOf } from './setjob';
+import type { PlateLay, PlateList, PlateLoop, SizeAsk } from './protocol';
+import { boardsOf, faceHoles, type IronBox, lacksOf, matchSets, nameOf, nearby, pairText, piecesOf, rowSaid, type Say, sayFor, type SetsReport, shareOf, specsOf, tagOf } from './setjob';
 import { freshName, freshSet, joinSets, loadSets, NAME, readSets, saveSets, setsFile } from './setstore';
 import { mmPerSceneUnit, plainUnit, usesDecimalComma } from './units';
 import type { WorkGroup } from './worksum';
@@ -171,17 +171,49 @@ export class SetsView {
   told(row: number): Mixed[] {
     return this.report && this.sets.length ? rowSaid(this.report, row, this.say) : [];
   }
+  /** 614차: 모은 현장에 담을 것: 이 모형에서 쓰인 틀과 줄마다의 묶음(told와 같은 답). 틀이 없거나 견주지 못했으면 null */
+  async given(): Promise<Pick<SetsReport, 'sets' | 'found'> | null> {
+    if (!this.sets.length) return null;
+    await this.ready();
+    return this.report && !this.stale ? { sets: this.report.sets, found: this.report.found } : null;
+  }
+  /** 614차: 찾은 묶음마다 구멍의 자리(모형의 좌표 mm). 두 부품에 걸친 짝은 하나로. 치수를 바꿀 때 함께 옮긴다 */
+  async spots(): Promise<SizeAsk['kits']> {
+    if (!this.sets.length || !(await this.ready())) return [];
+    const { found, pieces, pairs, sets } = this.report!;
+    const at = (piece: number, k: number): number[] => found[k]!.spots.flatMap((s) => (s.at < 0 ? [] : stand(pieces[piece]!.pose, s.p)));
+    const paired = new Set(pairs.flatMap((x) => (x.a && x.b?.found !== undefined ? [`${x.a.piece} ${x.a.found}`, `${x.b.piece} ${x.b.found}`] : [])));
+    return [
+      ...pairs.flatMap((x) => (x.a && x.b?.found !== undefined ? [{ at: [...at(x.a.piece, x.a.found), ...at(x.b.piece, x.b.found)] }] : [])),
+      ...found.flatMap((f, k) => pieces.flatMap((p, piece) => (p.board.row === f.row && !paired.has(`${piece} ${k}`) ? [{ at: at(piece, k), ...(sets[f.set]!.pitch && !f.mate ? { run: true as const } : {}) }] : []))),
+    ];
+  }
   /** 가공 합계에 더할 줄들: 틀마다 묶음의 수(부품의 개수를 곱한 것)와, 어느 틀에도 들지 않은 구멍 */
   sums(count: (row: number) => number): WorkGroup | null {
     const { report, list } = this;
     if (!report || !list || !this.sets.length) return null;
-    const lines = this.sets.flatMap((s, set) => [false, ...(s.mate ? [true] : [])].flatMap((mate) => {
-      const own = report.found.filter((f) => f.set === set && f.mate === mate && count(f.row));
-      const total = own.reduce((n, f) => n + count(f.row), 0);
-      const look = own.reduce((n, f) => n + (lacksOf(report, f, this.say).length ? count(f.row) : 0), 0);
-      const name: Mixed = mate ? mix`${F(s.name)} 짝` : [F(s.name)];
-      return total ? [{ key: `set ${s.id} ${mate}`, say: (): Mixed => joinMixed([[put(name)], ...(s.pitch && !mate ? [] : [[`한 묶음에 구멍 ${fmtCount((mate ? s.mate!.side : s.side).holes.length)}개`]]), ...(look ? [[`틀과 다른 묶음 ${fmtCount(look)}개`]] : [])]), count: total, rows: [...new Set(own.map((f) => f.row))] }] : [];
-    }));
+    // 614차: 놓인 자리마다 다른 틀인 묶음은 틀마다 나눠 센다. 그 부품의 일부만 세는 중이면 어느 것인지 알 수 없어 두 이름으로 둔다
+    const kinds = new Map<string, { sets: number[]; mate: boolean; own: [f: Found, n: number][] }>();
+    this.sets.forEach((s, set) => [false, ...(s.mate ? [true] : [])].forEach((mate) => kinds.set(`${set} ${mate}`, { sets: [set], mate, own: [] })));
+    for (const f of report.found) {
+      const n = count(f.row);
+      const l = setsIn(f);
+      if (!n) continue;
+      const parts: [number[], number][] = l.length > 1 && n === list.rows[f.row]!.count ? l.map((set) => [[set], shareOf(f, set, n)]) : [[l, n]];
+      for (const [sets, k] of parts) {
+        const key = `${sets.join('+')} ${f.mate}`;
+        const had = kinds.get(key) ?? { sets, mate: f.mate, own: [] };
+        kinds.set(key, had);
+        had.own.push([f, k]);
+      }
+    }
+    const lines = [...kinds.values()].flatMap(({ sets, mate, own }) => {
+      const s = this.sets[sets[0]!]!;
+      const total = own.reduce((n, x) => n + x[1], 0);
+      const look = own.reduce((n, [f, k]) => n + (lacksOf(report, f, this.say).length ? k : 0), 0);
+      const name: Mixed = mate ? mix`${F(nameOf(this.sets, sets))} 짝` : [F(nameOf(this.sets, sets))];
+      return total ? [{ key: `set ${sets.map((k) => this.sets[k]!.id).join('+')} ${mate}`, say: (): Mixed => joinMixed([[put(name)], ...(s.pitch && !mate ? [] : [[`한 묶음에 구멍 ${fmtCount((mate ? s.mate!.side : s.side).holes.length)}개`]]), ...(look ? [[`틀과 다른 묶음 ${fmtCount(look)}개`]] : [])]), count: total, rows: [...new Set(own.map(([f]) => f.row))] }] : [];
+    });
     const rest = report.left.flatMap((l, row) => (l.length && count(row) ? [row] : []));
     if (rest.length) lines.push({ key: 'set rest', say: () => ['어느 틀에도 들지 않는 구멍'], count: rest.reduce((n, row) => n + report.left[row]!.length * count(row), 0), rows: rest });
     return lines.length ? { title: '철물 구멍의 묶음', lines } : null;
@@ -211,8 +243,8 @@ export class SetsView {
     return { finds, seen: [[`틀 ${fmtCount(r.sets.length)}개로 부품 ${fmtCount(r.boards.filter((b) => b.drills.length).length)}종의 구멍을 봄`], ...(r.pairs.length ? [[`두 부품에 걸친 짝 ${fmtCount(r.pairs.length)}곳`]] : []), ...(left ? [[`어느 틀에도 들지 않는 구멍 ${fmtCount(left)}개`]] : []), ...(r.dim ? [[`읽지 못한 가공이 있어 다 보지 못한 부품 ${fmtCount(r.dim)}종`]] : [])] };
   }
   /** 짝의 이름: 어느 쪽만 있는지 */
-  private half({ sets }: SetsReport, x: { set: number; a?: unknown; b?: unknown }): Mixed {
-    const name = F(sets[x.set]!.name);
+  private half({ sets }: SetsReport, x: { set: number; a?: unknown; b?: unknown; or?: readonly number[] }): Mixed {
+    const name = F(nameOf(sets, x.or ?? [x.set]));
     return x.a ? [name] : mix`${name} 짝`;
   }
 
@@ -260,10 +292,10 @@ export class SetsView {
   private seat(set: number, id: string): { piece: number; found: Found } | null {
     const { report } = this;
     if (!report) return null;
-    const own = report.found.filter((f) => f.set === set && !f.mate && f.spots.every((s) => s.at >= 0 && !s.by));
+    const own = report.found.filter((f) => setsIn(f).includes(set) && !f.mate && f.spots.every((s) => s.at >= 0 && !s.by));
     const sample = this.samples.get(id);
     const found = own.find((f) => f.row === sample?.row) ?? own[0];
-    const piece = found ? report.pieces.findIndex((p) => p.board.row === found.row) : -1;
+    const piece = found ? report.pieces.findIndex((p, k) => p.board.row === found.row && setAt(found, k) === set) : -1;
     return found && piece >= 0 ? { piece, found } : null;
   }
 
@@ -391,9 +423,9 @@ export class SetsView {
     const { id } = s;
     // 고친 뒤 다시 견주기 전의 답은 앞의 틀의 것이다
     const fresh = this.stale ? null : r;
-    const own = fresh?.found.filter((f) => f.set === set) ?? [];
+    const own = fresh?.found.filter((f) => setsIn(f).includes(set)) ?? [];
     const { rows } = this.list!;
-    const sum = (l: readonly Found[]): number => l.reduce((n, f) => n + rows[f.row]!.count, 0);
+    const sum = (l: readonly Found[]): number => l.reduce((n, f) => n + shareOf(f, set, rows[f.row]!.count), 0);
     const bad = own.filter((f) => lacksOf(fresh!, f, say).length);
     const pairs = fresh?.pairs.flatMap((x) => { const t = x.set === set ? pairText(fresh, x, say) : null; return t ? [{ x, t }] : []; }) ?? [];
     const irons = fresh?.irons.filter((x) => x.set === set) ?? [];
@@ -430,7 +462,7 @@ export class SetsView {
             ...(s.mate ? [h('li', {}, ...mixNodes(joinMixed([[`짝이 맞는 곳 ${fmtCount(fresh.pairs.filter((x) => x.set === set).length - pairs.length)}곳`], ...(pairs.length ? [[`짝이 없거나 어긋난 곳 ${fmtCount(pairs.length)}곳`]] : [])])))] : []),
             ...(fresh.counts.has(set) ? [h('li', {}, ...mixNodes([`모형에 있는 철물 ${fmtCount(fresh.counts.get(set)!)}개`]))] : [])),
           ...(lacks.length + pairs.length + irons.length ? this.rows(`bad-${id}`, lacks.length + pairs.length + irons.length, (k) => {
-            if (k < lacks.length) { const { f, x } = lacks[k]!; return line(f.row, joinMixed([[put(this.partName(f.row))], [put(tagOf(fresh, f))]]), x.text, rows[f.row]!.count > 1 ? `${fmtCount(rows[f.row]!.count)}개` : ''); }
+            if (k < lacks.length) { const { f, x } = lacks[k]!; const n = shareOf(f, set, rows[f.row]!.count); return line(f.row, joinMixed([[put(this.partName(f.row))], [put(tagOf(fresh, f))]]), x.text, n > 1 ? `${fmtCount(n)}개` : ''); }
             const p = pairs[k - lacks.length];
             if (p) { const [a, b] = [p.x.a ?? p.x.b!, p.x.a && p.x.b]; return line(r!.pieces[a.piece]!.board.row, b ? mix`${put(at(a.piece))} ↔ ${put(at(b.piece))}` : at(a.piece), p.t.text); }
             const x = irons[k - lacks.length - pairs.length]!;

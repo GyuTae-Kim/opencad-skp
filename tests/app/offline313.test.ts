@@ -103,6 +103,9 @@ const LATE: Record<string, string> = {
   // 610차: 가진 재료와 발주(〃). 모은 현장인지 보는 것과 모을 때 세는 가공은 이미 받은 조각들이다
   'src/app/platesview.ts ./stockview': '가진 재료와 발주 — loadFailed(앱이 넘긴 failed)',
   'src/app/platesview.ts ./setsview': '철물 구멍의 틀 — loadFailed(앱이 넘긴 failed)',
+  'src/app/platesview.ts ./resizeview': '크기를 바꾼 가구 — loadFailed(앱이 넘긴 failed)',
+  'src/app/platesview.ts ../sha256': '지은 가구의 지문 — 받지 못하면 기억하지 않음(keep.ts open의 catch)',
+  'src/convert/platesjob.ts ./resize': '크기를 바꾼 가구의 셈(워커) — 그 묶음의 까닭 줄(makeSized의 catch)',
   'src/app/platesview.ts ./stockneeds': '〃',
   'src/app/platesview.ts ./stock': '〃',
   'src/app/platesview.ts ./poolstore': '〃',

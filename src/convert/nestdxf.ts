@@ -6,12 +6,19 @@
  * - 602차: 굳은 원판에서 이미 잘라 냈거나 못 쓰는 자리(NestLaid.used)는 테두리와 번호를 USED 도면층에 둔다: 비워 두면 쓸 수 있는 데로 보인다
  * - 570차: 자르고 남는 토막(offcutsOf)은 부품이 아니므로 테두리를 LEFTOVER 도면층에 따로 두고, 크기는 TEXT에 적는다.
  * - 90° 돌린 부품은 반시계로 돌리고, 뒤집은 부품은 좌우를 바꾸면서 앞면과 뒷면의 홈(POCKET과 BACK)을 맞바꾼다.
+ * - 614차: 켜는 차례를 적기로 했으면 켜는 줄마다 톱날의 가운데를 SAW 도면층에 걸음의 차례로 두고, 그 번호를 줄 위에 적는다. 부품의 윤곽이 아니므로 CNC로 자를 때는 끈다
  * - 글(TEXT)은 부품 안의 왼쪽 아래에 번호와 이름, 원판 아래에 몇째 장인지와 두께·재질. 부품보다 긴 이름은 번호만 적는다. 593차: 가구가 여럿인 모형이면 어느 가구의 것인지도 적는다.
  */
 import type { PlateLoop } from '../app/protocol';
 import { depthName, type DxfLoop, type DxfText, dxfSteps, type P2, type Seg, slotLayer, wide } from './dxf';
 import { isOver, type NestPiece, type NestPlan, type NestSheet, offcutsOf, ordered, overOf, sizeOf } from './nest';
 
+/** 614차: 켜는 줄 하나: 톱날의 가운데(mm, 장의 왼쪽 아래에서)와 번호를 적을 자리 */
+export interface SawLine {
+  a: P2;
+  b: P2;
+  no: P2;
+}
 export interface NestWords {
   /** 줄마다의 이름(화면 언어로 옮긴 것) */
   names: readonly string[];
@@ -27,6 +34,8 @@ export interface NestWords {
   owner?: (piece: NestPiece) => string;
   /** 611차: 무늬를 이은 묶음의 이름과 몇째(아니면 빈 글) */
   match?: (piece: NestPiece) => string;
+  /** 614차: 그 장을 켜는 줄들(걸음의 차례). 없으면 적지 않는다 */
+  saw?: (group: NestPlan['groups'][number], sheet: NestSheet) => readonly SawLine[];
   /** 574차: 맨 위에 적을 줄(어느 EDGE 도면층이 어느 재질인지) */
   legend?: readonly string[];
 }
@@ -93,6 +102,11 @@ export function* nestDxfSteps(plan: NestPlan, shapes: readonly (readonly PlateLo
       const text = words.rest!(length, width);
       const size = Math.max(least, Math.min(h, width / 3, (0.9 * length) / wide(text)));
       texts.push({ at: [put(left + x + Math.min(size, 0.05 * length)), put(base + y + size)], h: put(size), text });
+    }
+    for (const [k, { a, b, no: at }] of (words.saw?.(group, sheet) ?? []).entries()) {
+      const p = ([x, y]: P2): P2 => [put(left + x), put(base + y)];
+      loops.push({ layer: 'SAW', segs: [{ kind: 'line', a: p(a), b: p(b) }] });
+      texts.push({ at: p(at), h: put(Math.max(least, 0.6 * h)), text: String(k + 1), mid: true });
     }
     const said = words.sheet(no, g, scrap, sheet);
     texts.push({ at: [put(left), put(base - 1.8 * h)], h: put(Math.min(h, Math.max(least, L / wide(said)))), text: said });

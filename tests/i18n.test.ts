@@ -18,6 +18,12 @@ import { THEME_CHOICES } from '../src/app/theme';
 import { KeyPick } from '../src/app/keypick';
 import type { KeyboardSnapOptions, Viewer3d } from 'opencad-viewer3d';
 import type { KeySnapMessageFn, KeySnapMessageKey } from 'opencad-viewer3d/keysnap';
+
+// 사전의 글마다 expect를 부르면 그것이 시험 시간의 대부분이다: 어긋난 것만 말하고, 멈추지 않아 걸린 글이 한꺼번에 보인다
+const must = (value: string, re: RegExp, why: string): void => void (re.test(value) || expect.soft(value, why).toMatch(re));
+const never = (value: string, re: RegExp, why: string): void => void (!re.test(value) || expect.soft(value, why).not.toMatch(re));
+const contains = (value: string, part: string, why: string): void => void (value.includes(part) || expect.soft(value, why).toContain(part));
+const same = (a: unknown, b: unknown, why: string): void => void (Object.is(a, b) || expect.soft(a, why).toBe(b));
 /** 611차: 「무늬」가 재질의 그림(texture)이 아니라 나란한 문짝에 잇는 나뭇결인 열쇠들 */
 const WOOD_FIGURE = /무늬(?:를 [이잇]|[는가] 이어|의 결| 잇기)|^무늬 \{0\}(?:$|:)/;
 /** 579차: 「단면」이 부재(각재)를 가로로 자른 모양인 열쇠들 — 단면 평면(Section plane)의 낱말 규칙에서 이것만 뺀다 */
@@ -248,7 +254,7 @@ describe('language URLs and UI presentation', () => {
     // 중국어도 207차에 평면 固定·방향 锁定으로 — 아래 207차)
     const word: Record<string, RegExp> = { en: /\block\b/i, de: /\bfixier/, ja: /固定/, 'zh-CN': /固定/ };
     for (const [code, re] of Object.entries(word))
-      for (const k of [LINE, TITLE, HINT]) expect(catalogs[code][k], `${code}: ${k}`).toMatch(re);
+      for (const k of [LINE, TITLE, HINT]) must(catalogs[code][k], re, `${code}: ${k}`);
     // 고친 값: 평면은 fixieren, 방향은 그대로 sperren — 네 사전에서 하나뿐이라 거꾸로 찾기가 제 원문으로(481차: 키 이름 Shift → Umschalt — 독일어 자판 낱말 한 갈래)
     const value = 'Winkelmesser: Mittelpunkt → Bezugsrichtung → Messrichtung (Umschalt = Ebene fixieren oder Richtung sperren) · Esc zum Löschen';
     expect(catalogs.de[TITLE]).toBe(value);
@@ -279,8 +285,8 @@ describe('language URLs and UI presentation', () => {
     const keys = Object.keys(zh).filter((k) => fix.test(k) || lock.test(k));
     expect(keys.length).toBe(64);
     for (const k of keys) {
-      expect(/固定/.test(zh[k]), `固定: ${k}`).toBe(fix.test(k));
-      expect(/锁定/.test(zh[k]), `锁定: ${k}`).toBe(lock.test(k));
+      same(/固定/.test(zh[k]), fix.test(k), `固定: ${k}`);
+      same(/锁定/.test(zh[k]), lock.test(k), `锁定: ${k}`);
     }
     expect(Object.entries(zh).filter(([k, v]) => !keys.includes(k) && /锁定|固定/.test(v))).toEqual([]);
     // 고친 값 넷: 네 사전에서 하나뿐이라 거꾸로 찾기가 제 원문으로
@@ -360,10 +366,10 @@ describe('language URLs and UI presentation', () => {
     ];
     for (const [key, bad] of rules)
       for (const k of Object.keys(catalogs.en).filter(x => key.test(x) && !x.includes('구석')))
-        for (const [code, re] of Object.entries(bad)) expect(catalogs[code][k], `${code}: ${k}`).not.toMatch(re);
+        for (const [code, re] of Object.entries(bad)) never(catalogs[code][k], re, `${code}: ${k}`);
     // 기계 번역이 다음 문장 머리를 줄바꿈 뒤에 덧붙인 것(원문에 없는 줄)
     for (const {code} of languages.filter(item => item.code !== 'ko'))
-      for (const [k, v] of Object.entries(catalogs[code])) expect((v.match(/\n/g) ?? []).length, `${code}: ${k}`).toBe((k.match(/\n/g) ?? []).length);
+      for (const [k, v] of Object.entries(catalogs[code])) same((v.match(/\n/g) ?? []).length, (k.match(/\n/g) ?? []).length, `${code}: ${k}`);
     // 측정 툴팁의 "중심"(호·원의 중심)과 "중간점"을 다른 낱말로(독일어가 Mittelpunkt 하나로 겹쳤다)
     for (const {code} of languages.filter(item => item.code !== 'ko')) expect(translate('중심', code), code).not.toBe(translate('중간점', code));
     expect(translate('건축(피트·인치·분수)', 'ja')).toBe('建築（フィート・インチ・分数）');
@@ -461,19 +467,19 @@ describe('language URLs and UI presentation', () => {
       for (const code of lang === '*' ? codes : [lang])
         for (const [key, value] of Object.entries(catalogs[code])) {
           if (!term.test(key) || skip?.test(key)) continue;
-          if (need) expect(value, `${code}: ${key}`).toMatch(need);
-          expect(value, `${code}: ${key}`).not.toMatch(ban);
+          if (need) must(value, need, `${code}: ${key}`);
+          never(value, ban, `${code}: ${key}`);
         }
     // 232차: 반각 괄호가 남는 열쇠 목록은 지금 사전 그대로(고쳐 반각이 없어진 열쇠는 목록에서 뺀다)
-    for (const key of JA_HALF_KEYS) expect(catalogs.ja[key], `ja: ${key}`).toMatch(JA_HALF);
+    for (const key of JA_HALF_KEYS) must(catalogs.ja[key], JA_HALF, `ja: ${key}`);
     // 열쇠와 상관없이: 구(球)를 구(區)로, 초를 둘째(第二)로, 보이지 않는 글자, 알림의 1인칭(만든 사람 소개·1인칭 시점 걷기는 빼고)
     const firstPerson: Record<string, RegExp> = { en: /\bI\b|\bwe\b/i, de: /\bich\b|\bwir\b/i, ja: /私|僕/, 'zh-CN': /我/ };
     for (const code of codes)
       for (const [key, value] of Object.entries(catalogs[code])) {
-        expect(value, `${code}: ${key}`).not.toMatch(/District|Bezirk|第二$|[​-‍﻿]/);
-        if (!/다룹니다|1인칭/.test(key)) expect(value, `${code}: ${key}`).not.toMatch(firstPerson[code]);
+        never(value, /District|Bezirk|第二$|[​-‍﻿]/, `${code}: ${key}`);
+        if (!/다룹니다|1인칭/.test(key)) never(value, firstPerson[code], `${code}: ${key}`);
         // 형식·코드 이름(STEP·DEFLATE·ZIP·TLV·createImageBitmap 등)은 옮기지 않는다
-        for (const name of key.replace(/\{\d+\}/g, '').match(/\b[A-Z][A-Z0-9_]{2,}\b|\b[a-z]+[A-Z][A-Za-z0-9]+\b/g) ?? []) expect(value, `${code}: ${key}`).toContain(name);
+        for (const name of key.replace(/\{\d+\}/g, '').match(/\b[A-Z][A-Z0-9_]{2,}\b|\b[a-z]+[A-Z][A-Za-z0-9]+\b/g) ?? []) contains(value, name, `${code}: ${key}`);
       }
     expect(codes.map((code) => translate('무늬', code))).toEqual(['Texture', 'Textur', 'テクスチャ', '纹理']);
     expect(codes.map((code) => translate('단면', code))).toEqual(['Section', 'Schnitt', '断面', '剖面']);
@@ -555,7 +561,7 @@ describe('language URLs and UI presentation', () => {
     // 따옴표로 가리키는 단추 글은 그 단추에 보이는 글 그대로(전에는 중국어가 “显示隐藏几何体”라고 해 단추 「显示隐藏的几何体」와 달랐다)
     for (const key of Object.keys(catalogs.en))
       for (const [, name] of key.matchAll(/["「]([^"」]+)["」]/g))
-        if (name! in catalogs.en) for (const code of codes) expect(catalogs[code][key].toLowerCase(), `${code}: ${key}`).toContain(catalogs[code][name!].toLowerCase());
+        if (name! in catalogs.en) for (const code of codes) contains(catalogs[code][key].toLowerCase(), catalogs[code][name!].toLowerCase(), `${code}: ${key}`);
   });
   it('lets the localization layer translate the recent-measurement rows (no data-i18n-skip around measureLine — 31st round) and copies them in the UI language', () => {
     for (const file of ['src/app/app.ts', 'src/app/panel.ts']) {
@@ -902,7 +908,7 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
     for (const k of keys.filter((x) => !keep.includes(x)))
       for (const l of LANGS) {
         const v = catalogs[l][k];
-        expect(v, `${l}: ${k}`).not.toMatch(DEVICE[l]);
+        never(v, DEVICE[l], `${l}: ${k}`);
         expect(all.filter((x) => x === v).length, `${l}: ${v}`).toBe(1);
         expect(sourceMessage(v), v).toBe(k);
       }
@@ -916,7 +922,7 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
         (t ? touch : fine).add(measureHint(mode, n, has, t, edge, guide)!);
     expect([...touch].sort()).toEqual([...TOUCH_ONLY].sort());
     expect(fine.size).toBe(12);
-    for (const k of fine) for (const l of LANGS) expect(translate(k, l), `${l}: ${k}`).not.toMatch(DEVICE[l]);
+    for (const k of fine) for (const l of LANGS) never(translate(k, l), DEVICE[l], `${l}: ${k}`);
     // 화면에 안 쓰이는 옛 열쇠: 앱 원문·코어(뷰 큐브 풀이를 넣는 곳)에 그 글 리터럴이 없다
     const src = ['src/app/app.ts', 'src/app/panel.ts', 'src/app/measure.ts', 'src/app/infotab.ts', 'src/app/shortcuts.ts', 'src/scene.ts', 'node_modules/opencad-viewer3d/src/viewer.ts']
       .map((f) => readFileSync(resolve(__dirname, '..', f), 'utf8'))
@@ -976,8 +982,8 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
     ];
     for (const [key, values] of want)
       for (const l of LANGS) {
-        expect(catalogs[l][key], `${l}: ${key}`).toBe(values[l]);
-        expect(translate(key, l), `${l}: ${key}`).toBe(values[l]);
+        same(catalogs[l][key], values[l], `${l}: ${key}`);
+        same(translate(key, l), values[l], `${l}: ${key}`);
       }
     // 근거 줄: 같은 사전이 버튼·줄·토글의 기기를 가리지 않는 누름을 이 낱말로 부른다(212차 「눌러서 이 결과 복사」·「다시 누르면」, 두 번 누름은 구성 나무 안내·정의 줄 안내)
     const basis: [key: string, lang: Lang, has: string][] = [
@@ -990,7 +996,7 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
       ['줄을 누르면 그 정의의 인스턴스를 모두 고르고, 두 번 누르면 그것들에 맞춰 봅니다.', 'ja', '2回押すと'],
       ['줄을 누르면 그 정의의 인스턴스를 모두 고르고, 두 번 누르면 그것들에 맞춰 봅니다.', 'zh-CN', '按两次'],
     ];
-    for (const [key, lang, has] of basis) expect(catalogs[lang][key], `${lang}: ${key}`).toContain(has);
+    for (const [key, lang, has] of basis) contains(catalogs[lang][key], has, `${lang}: ${key}`);
   });
 
   // 213차 리드 검토: 「누르기」 낱말은 버튼·줄·손잡이·토글(「다시 누르면」)에 두고, 3D에서 자리·대상(점·중심점·끝점·면·모서리)을 가리키는 누름은
@@ -1012,8 +1018,8 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
     ];
     for (const k of POINT)
       for (const l of LANGS) {
-        expect(catalogs[l][k], `${l}: ${k}`).toMatch(SELECT[l]);
-        expect(catalogs[l][k], `${l}: ${k}`).not.toMatch(DEVICE[l]);
+        must(catalogs[l][k], SELECT[l], `${l}: ${k}`);
+        never(catalogs[l][k], DEVICE[l], `${l}: ${k}`);
       }
     // 쓰는 곳: 측정 안내 마우스·키보드 갈래 12 가운데 「다시 누르면 새로 잽니다」 둘(다시 누름 — press again 그대로) 밖은 모두 자리 가리키기
     const fine = new Set<string>();
@@ -1028,7 +1034,7 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
       [PANEL, 'zh-CN', '在 3D 或结构列表中选择'],
       ['3D에서 누를 때 고르는 것', 'de', 'in 3D auswählt'],
     ];
-    for (const [key, lang, has] of basis) expect(catalogs[lang][key], `${lang}: ${key}`).toContain(has);
+    for (const [key, lang, has] of basis) contains(catalogs[lang][key], has, `${lang}: ${key}`);
   });
 
   // 214차: 213차가 독일어 40곳 한도로 남긴 여덟을 213차 근거 낱말로 — 버튼·키·토글·손잡이(장면 카드·장면 재생을 멈추는 3D 누름·패널 가장자리 두 번 누름)는 누르기,
@@ -1089,8 +1095,8 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
     expect(want.map(([k]) => k)).toEqual(LEFT);
     for (const [key, values] of want)
       for (const l of LANGS) {
-        expect(catalogs[l][key], `${l}: ${key}`).toBe(values[l]);
-        expect(values[l], `${l}: ${key}`).not.toMatch(DEVICE[l]);
+        same(catalogs[l][key], values[l], `${l}: ${key}`);
+        never(values[l], DEVICE[l], `${l}: ${key}`);
         expect(sourceMessage(values[l]), values[l]).toBe(key);
       }
     // 쓰는 곳(원문 그대로 — 사전만): 해석기 경고·구성 탭 풀이 둘·바로 가기 안내 둘·장면 재생 버튼·정보 탭 장면 카드·조작 줄
@@ -1113,7 +1119,7 @@ describe('213차: 기기를 가리지 않는 「누르다」 원문의 번역은
       ['안내 두기 켬: 누르면 안내점·안내선을 둡니다', 'zh-CN', '选择位置即放置'],
       ['안내 두기 켬: 누르면 안내점·안내선을 둡니다', 'de', 'Auswählen setzt'],
     ];
-    for (const [key, lang, has] of basis) expect(catalogs[lang][key], `${lang}: ${key}`).toContain(has);
+    for (const [key, lang, has] of basis) contains(catalogs[lang][key], has, `${lang}: ${key}`);
   });
 
   // 215차: 중국어 「노드가 많아 …(그 안을 누르면 {1}단계 항목을 고릅니다)」가 「그 안」(목록에 넣지 않은 깊은 단계 — 3D에서 그 안을 누름)을 목록 줄 列表项으로,

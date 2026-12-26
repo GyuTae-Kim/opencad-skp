@@ -32,7 +32,7 @@
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
 import { freshOf, isOver, misfit, nestLots, nestSteps, OFFCUT, offcutsOf, ordered, overOf, poolSteps, type PoolWay, rankSheets, sizeOf, usable, type NestBoard, type NestLeft, type NestLot, type NestPiece, type NestPlace, type NestPlan, type NestScrap, type NestSetup, type NestSheet } from '../convert/nest';
-import { moved, nestDxfSteps } from '../convert/nestdxf';
+import { moved, nestDxfSteps, type SawLine } from '../convert/nestdxf';
 import { MESH_MIME } from '../convert/rules';
 import { marksOf, type SawBoard, type SawBox, sawOrder, type SawPlan, type SawRules } from '../convert/sequence';
 import { pace } from './apartmesh';
@@ -59,7 +59,7 @@ import { inked, rimTexts } from './platetext';
 import type { PartPrints, PlateList, PlateLoop, PlateRow } from './protocol';
 import type { Picks, RecutView, Spare } from './recut';
 import { loadSaw, SAW_FIRST, SAW_LIMITS, type SawLimit, type SawPick, saveSaw, STACK } from './sawstore';
-import { sawCuts, sawNumbers, sawSaid, sawSum, type SawTold, stuckText } from './sawview';
+import { sawCuts, sawLines, sawNumbers, sawSaid, sawSum, type SawTold, stuckText } from './sawview';
 import { type KeptDone, keyOf, type Pieces, readMarks } from './shopmarks';
 import { facesOf, spareName, Spares } from './spares';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
@@ -251,8 +251,8 @@ const NO_SPARES: readonly Spare[] = [];
 /** 앉히지 못한 까닭 */
 const WHYS = { big: '원판에 들어가지 않음', grain: '돌리면 들어가지만 결 방향을 지켜야 함' } as const;
 
-/** 배치 CSV: 앉힌 부품마다 한 줄(장 번호와 자리), 앉히지 못한 것은 끝에 장 번호 없이. 원판을 따로 준 묶음이 있거나(566차) 남은 토막을 썼으면(569차) 끝 칸에 원판 크기. 570차: 자르고 남는 토막은 맨 끝에, 부품으로 세지 않게 번호와 개수를 비워 적는다. 575차: 엣지로 고른 재질이 있으면 끝 칸에 그 변, 두께까지 넣었으면 가로와 세로는 재단 크기. 593차: 가구를 나눴으면 끝의 두 칸에 가구 번호와 이름. 앉히지 못한 줄은 가구마다 한 줄이다 */
-export function nestCsv(plan: NestPlan, rows: readonly PlateRow[], u: UnitsDisplay, lang: string, unitOf: 'mm' | 'in' = 'mm', { edging = new Set(), cut = () => null, seats = null, from = new Map() }: { edging?: ReadonlySet<string>; cut?: (row: number) => PlateCut | null; seats?: Seats | null; /** 595차: 남은 부품을 켠 장의 이름 */ from?: ReadonlyMap<NestSheet, string> } = {}): string {
+/** 배치 CSV: 앉힌 부품마다 한 줄(장 번호와 자리), 앉히지 못한 것은 끝에 장 번호 없이. 원판을 따로 준 묶음이 있거나(566차) 남은 토막을 썼으면(569차) 끝 칸에 원판 크기. 570차: 자르고 남는 토막은 맨 끝에, 부품으로 세지 않게 번호와 개수를 비워 적는다. 575차: 엣지로 고른 재질이 있으면 끝 칸에 그 변, 두께까지 넣었으면 가로와 세로는 재단 크기. 593차: 가구를 나눴으면 끝의 두 칸에 가구 번호와 이름. 앉히지 못한 줄은 가구마다 한 줄이다. 614차: 켜는 차례를 적기로 했으면 맨 끝에 그것이 다 나오는 걸음(켤 것이 없거나 차례를 짓지 못했으면 비운다) */
+export function nestCsv(plan: NestPlan, rows: readonly PlateRow[], u: UnitsDisplay, lang: string, unitOf: 'mm' | 'in' = 'mm', { edging = new Set(), cut = () => null, seats = null, from = new Map(), saws }: { edging?: ReadonlySet<string>; cut?: (row: number) => PlateCut | null; seats?: Seats | null; /** 595차: 남은 부품을 켠 장의 이름 */ from?: ReadonlyMap<NestSheet, string>; /** 614차: 장마다, 네모(부품 · 잘라 낸 자리 · 남는 토막의 차례)마다 그것이 다 나오는 걸음. 없으면 −1 */ saws?: (at: ReturnType<typeof ordered>[number]) => readonly number[] } = {}): string {
   const comma = usesDecimalComma(lang);
   const { per, name: unit } = plainUnit(u);
   const digits = Math.ceil(2 + Math.log10(per));
@@ -263,19 +263,22 @@ export function nestCsv(plan: NestPlan, rows: readonly PlateRow[], u: UnitsDispl
   const edged = taped.some(Boolean);
   const [cuts, whole] = [rows.map((_, i) => cut(i)), '재단 크기를 셈하지 못해 마감 크기로 앉힘'];
   type Owner = NonNullable<ReturnType<Seats['of']['get']>> | null;
-  const line = (no: string, row: number, count: number, at: string[], notes: string[], board: Pick<NestBoard, 'length' | 'width'>, unit_: Owner = null): string[] => {
+  const stepped = (k: number): string[] => (saws ? [k < 0 ? '' : String(k + 1)] : []);
+  const line = (no: string, row: number, count: number, at: string[], notes: string[], board: Pick<NestBoard, 'length' | 'width'>, unit_: Owner = null, step = -1): string[] => {
     const r = rows[row]!;
     const c = cuts[row];
     if (c && 'why' in c) notes = [...notes, whole];
-    return [no, noOf(rows, row) < SITE ? String(noOf(rows, row)) : text(noTextOf(rows, row)), text(r.names.map(plain).join(' / ')), String(count), ...at, len(r.size[2]), text(unit), text(r.mats.map(plain).join(' / ')), text(notes.map(uiText).join(' · ')), ...(sized ? [text(`${len(board.length)} × ${len(board.width)}`)] : []), ...(edged ? [text(taped[row]!)] : []), ...(seats ? [unit_ ? (unit_.site ? text(siteLetter(unit_.no)) : String(unit_.no)) : '', text(unit_ ? mixText(unit_.name) : '')] : [])];
+    return [no, noOf(rows, row) < SITE ? String(noOf(rows, row)) : text(noTextOf(rows, row)), text(r.names.map(plain).join(' / ')), String(count), ...at, len(r.size[2]), text(unit), text(r.mats.map(plain).join(' / ')), text(notes.map(uiText).join(' · ')), ...(sized ? [text(`${len(board.length)} × ${len(board.width)}`)] : []), ...(edged ? [text(taped[row]!)] : []), ...(seats ? [unit_ ? (unit_.site ? text(siteLetter(unit_.no)) : String(unit_.no)) : '', text(unit_ ? mixText(unit_.name) : '')] : []), ...stepped(step)];
   };
   const lines: string[][] = [];
   const all = ordered(plan);
-  for (const { group, sheet, no } of all) {
+  for (const one of all) {
+    const { group, sheet, no } = one;
     const over = overOf(group, sheet);
-    for (const p of sheet.pieces) {
+    const when = saws?.(one) ?? [];
+    for (const [i, p] of sheet.pieces.entries()) {
       const { row, x, y, dx, dy, turned } = p;
-      lines.push(line(String(no), row, 1, [x, y, dx, dy].map(len), [...(sheet.scrap ? [from.get(sheet) ?? '남은 토막'] : []), ...(turned ? ['90° 돌림'] : []), ...(isOver(over, p) ? ['뒤집어 놓음'] : []), ...(p.match?.half ? ['반 바퀴 돌림'] : []), ...(p.match ? [matchText(p.match)] : [])], sizeOf(group, sheet), seats?.of.get(p)));
+      lines.push(line(String(no), row, 1, [x, y, dx, dy].map(len), [...(sheet.scrap ? [from.get(sheet) ?? '남은 토막'] : []), ...(turned ? ['90° 돌림'] : []), ...(isOver(over, p) ? ['뒤집어 놓음'] : []), ...(p.match?.half ? ['반 바퀴 돌림'] : []), ...(p.match ? [matchText(p.match)] : [])], sizeOf(group, sheet), seats?.of.get(p), when[i]));
     }
   }
   for (const x of plan.left) {
@@ -283,12 +286,15 @@ export function nestCsv(plan: NestPlan, rows: readonly PlateRow[], u: UnitsDispl
     for (const u of seats?.left.get(x) ?? []) by.set(u, (by.get(u) ?? 0) + 1);
     for (const [u, n] of by) lines.push(line('', x.row, n, ['', '', len(rows[x.row]!.size[0]), len(rows[x.row]!.size[1])], ['앉히지 못함', WHYS[x.why]], x.board, u));
   }
-  for (const { group, sheet, no } of all)
-    for (const { x, y, length, width } of offcutsOf(sheet, unitOf)) {
+  for (const one of all) {
+    const { group, sheet, no } = one;
+    const when = saws?.(one) ?? [];
+    for (const [i, { x, y, length, width }] of offcutsOf(sheet, unitOf).entries()) {
       const { length: l, width: w } = sizeOf(group, sheet);
-      lines.push([String(no), '', text(uiText('자르고 남는 토막')), '', ...[x, y, length, width, group.thick].map(len), text(unit), text(group.mats.map(plain).join(' / ')), text(uiText('부품이 아님')), ...(sized ? [text(`${len(l)} × ${len(w)}`)] : []), ...(edged ? [text('')] : []), ...(seats ? ['', ''] : [])]);
+      lines.push([String(no), '', text(uiText('자르고 남는 토막')), '', ...[x, y, length, width, group.thick].map(len), text(unit), text(group.mats.map(plain).join(' / ')), text(uiText('부품이 아님')), ...(sized ? [text(`${len(l)} × ${len(w)}`)] : []), ...(edged ? [text('')] : []), ...(seats ? ['', ''] : []), ...stepped(when[sheet.pieces.length + (sheet.laid?.used.length ?? 0) + i] ?? -1)]);
     }
-  return table(['원판', '번호', '이름', '개수', '왼쪽에서', '아래에서', ...(cuts.some(Boolean) ? ['재단 가로', '재단 세로'] : ['가로', '세로']), '두께', '단위', '재질', '비고', ...(sized ? ['원판 크기'] : []), ...(edged ? ['엣지'] : []), ...(seats ? (site ? ['현장의 글자', '현장'] : ['가구 번호', '가구 이름']) : [])], lines, comma);
+  }
+  return table(['원판', '번호', '이름', '개수', '왼쪽에서', '아래에서', ...(cuts.some(Boolean) ? ['재단 가로', '재단 세로'] : ['가로', '세로']), '두께', '단위', '재질', '비고', ...(sized ? ['원판 크기'] : []), ...(edged ? ['엣지'] : []), ...(seats ? (site ? ['현장의 글자', '현장'] : ['가구 번호', '가구 이름']) : []), ...(saws ? ['켜는 걸음'] : [])], lines, comma);
 }
 
 export class NestView {
@@ -987,7 +993,7 @@ export class NestView {
     const el = h('details', { class: 'nest-turns nest-saw', open: this.sawOpen }, h('summary', { 'data-saw': 'fold' }, '원판을 켜는 차례'),
       hint('원판마다 어느 조각을 조기대 몇 mm로 켜면 무엇이 나오는지를 차례대로 적습니다. 조기대가 같은 것은 이어서 켜 덜 옮깁니다. 저마다의 차례는 배치도 아래에 있고, 「작업장」의 원판에서는 한 걸음씩 크게 보며 표시합니다.'),
       fields, h('p', { class: 'nest-error', id, role: 'alert', hidden: !whys.length }, whys[0] ?? ''),
-      check('tidy', '남는 토막도 가장자리 여유까지 걷기'), check('print', '배치도 인쇄와 이름표에 차례 적기'), sum,
+      check('tidy', '남는 토막도 가장자리 여유까지 걷기'), check('print', '배치도 인쇄, 이름표, 배치 CSV와 DXF에 차례 적기'), sum,
       hint(this.edges.cutting ? '크기는 모두 엣지를 붙이기 전의 재단 크기입니다.' : '크기는 모두 톱으로 켜는 크기입니다. 엣지의 두께를 뺄 것이면 「옆면 재질과 엣지」에 테이프의 두께를 넣으세요.'),
       hint('가장자리 여유가 있으면 먼저 두 변을 걷어 곧은 변을 만들고, 늘 그 변을 조기대에 댑니다. 톱날 폭은 이미 뺐으니 적힌 값 그대로 맞추세요. 부품과 자리가 모두 같은 원판만 겹쳐 켭니다. 자르기 시작한 원판은 그때 본 차례가 바뀌지 않습니다. 여기서 고른 것은 이 브라우저에 기억합니다.'),
     );
@@ -2105,9 +2111,9 @@ export class NestView {
     const [word, offcut, left] = [uiText('원판 {0}/{1} · 두께 {2}'), uiText('남은 토막 {0}/{1} · 두께 {2}'), uiText('자르고 남는 토막 {0}')] as [string, string, string];
     const mm = (v: number): string => num(v / (unit === 'in' ? 25.4 : 1), unit === 'in' ? 4 : 2, false);
     const thick = (g: NestPlan['groups'][number], b: Pick<NestBoard, 'length' | 'width'>): string => [`${mm(g.thick)} ${unit}`, ...g.mats.map(plain), ...(plan.own || plan.scraps ? [`${mm(b.length)} × ${mm(b.width)} ${unit}`] : [])].join(' · ');
-    const names = this.from(plan);
+    const [names, locks] = [this.from(plan), this.locks(plan)];
     const last = ordered(plan).reduce((m, x) => Math.max(m, x.no), plan.sheets);
-    const words = { nos: rows.map((_, i) => noTextOf(rows, i)), no: noText, names: rows.map((r, i) => `${mixText(title(r))}${'why' in (edges.cut(i) ?? {}) ? ` · ${uiText('마감 크기')}` : ''}`), sheet: (no: number, g: number, scrap?: NestSheet['scrap'], sheet?: NestSheet): string => `${names.has(sheet!) ? `${names.get(sheet!)} · ` : ''}${(scrap ? offcut : word).replace('{0}', () => String(no)).replace('{1}', () => String(last)).replace('{2}', () => thick(plan.groups[g]!, sizeOf(plan.groups[g]!, sheet!)))}`, rest: (l: number, w: number): string => left.replace('{0}', () => `${mm(l)} × ${mm(w)} ${unit}`), legend: edges.legend(edges.lost), ...(this.seats(plan) ? { owner: (p: NestSheet['pieces'][number]) => unitNo(this.seats(plan)?.of.get(p) ?? null) } : {}), match: (p: NestSheet['pieces'][number]) => matchText(p.match) };
+    const words = { nos: rows.map((_, i) => noTextOf(rows, i)), no: noText, names: rows.map((r, i) => `${mixText(title(r))}${'why' in (edges.cut(i) ?? {}) ? ` · ${uiText('마감 크기')}` : ''}`), sheet: (no: number, g: number, scrap?: NestSheet['scrap'], sheet?: NestSheet): string => `${names.has(sheet!) ? `${names.get(sheet!)} · ` : ''}${(scrap ? offcut : word).replace('{0}', () => String(no)).replace('{1}', () => String(last)).replace('{2}', () => thick(plan.groups[g]!, sizeOf(plan.groups[g]!, sheet!)))}`, rest: (l: number, w: number): string => left.replace('{0}', () => `${mm(l)} × ${mm(w)} ${unit}`), legend: edges.legend(edges.lost), ...(this.seats(plan) ? { owner: (p: NestSheet['pieces'][number]) => unitNo(this.seats(plan)?.of.get(p) ?? null) } : {}), match: (p: NestSheet['pieces'][number]) => matchText(p.match), ...(this.pick.print ? { saw: (g: NestPlan['groups'][number], sheet: NestSheet): readonly SawLine[] => { const { plan: saw, board } = this.sequence(plan, g, sheet, locks.has(sheet)); return saw.stuck ? [] : sawLines(saw, board.kerf); } } : {}) };
     // 574차: 엣지로 고른 변도 부품과 함께 옮긴다
     const shapes = words.legend.length ? edges.pieces() : this.shapes;
     try {
@@ -2125,9 +2131,14 @@ export class NestView {
     }
   }
 
+  /** 614차: 장마다의 걸음(CSV와 DXF에 적을 것) */
+  private whens(plan: NestPlan): (at: ReturnType<typeof ordered>[number]) => readonly number[] {
+    const locks = this.locks(plan);
+    return ({ group, sheet }) => this.sequence(plan, group, sheet, locks.has(sheet)).plan.when;
+  }
   private saveCsv(plan: NestPlan): void {
     const name = nameOf(this.d.name, this.used!.picks ? '-recut-sheets.csv' : '-sheets.csv');
-    save(nestCsv(plan, this.edges.worn(this.rows), this.d.units, document.documentElement.lang, this.unit, { edging: this.edges.chosen, cut: (row) => this.edges.cut(row), seats: this.seats(plan), from: this.from(plan) }), name);
+    save(nestCsv(plan, this.edges.worn(this.rows), this.d.units, document.documentElement.lang, this.unit, { edging: this.edges.chosen, cut: (row) => this.edges.cut(row), seats: this.seats(plan), from: this.from(plan), ...(this.pick.print ? { saws: this.whens(plan) } : {}) }), name);
     this.host.track('csv');
     this.done([F(name)]);
   }

@@ -91,6 +91,12 @@ describe('610차: 가진 재료와 살 것', () => {
     expect([false, true].map((some) => rowsOf(book, [edge('흰색', 5000)], new Set(['가']), [], some)[0]!.want)).toEqual([0, 5500]);
     undo(book, m.id);
     expect(at('가')).toEqual([0, 44000, 0]);
+    // 614차: 잡아 둔 몫을 다 쓴 다음 적었다 읽어도, 되돌리면 몫이 돌아온다. 전에는 0이 된 몫을 잃어 다른 현장이 덜 샀다
+    hold(book, '가', rowsOf(book, [edge('흰색', 40000)], new Set(['가'])));
+    const used = record(book, { day: DAY, why: 'use', site: '가', lines: [[id, -44000]] })!;
+    const back = readStock(JSON.parse(JSON.stringify(packStock(book))))!;
+    undo(back, used.id);
+    expect([back.holds.get('가')!.get(id), rowsOf(back, [edge('흰색', 40000)], new Set(['나'])).map((x) => x.units)]).toEqual([44000, [1]]);
   });
   it('이름을 고치거나 합쳐도 가진 수가 그대로이고, 적었다 읽어도 같다. 어긋난 장부는 몇 줄만 읽지 않고 거절한다', () => {
     const book = emptyStock();
