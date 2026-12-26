@@ -11,6 +11,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fastClosest } from './fast-closest';
+import { decomment } from '../decomment';
 
 // 366차(시간만 — 시험·단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 하고 같은 DOM 판 동안 답을 기억한다(번역층이 언어를 바꿀 때마다
 // 글 마디마다 부르는 closest의 선택자 다시 풀기 — 275·276·279차 uilang 꼴, tests/app/fast-closest.ts)
@@ -255,7 +256,7 @@ describe('252차: 제목 감시 고리 — 다른 언어 쪽에서 연 처음 �
 describe('252차 소스 글: 제목·html lang을 쓰는 자리', () => {
   const SRC = resolve(__dirname, '../../src');
   /** 주석을 뺀 소스 글(inputlabel250 꼴) */
-  const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+  const code = decomment;
   const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
   const count = (re: RegExp): Record<string, number> =>
     Object.fromEntries(files.map((f) => [f, code(readFileSync(resolve(SRC, f), 'utf8')).match(re)?.length ?? 0]).filter(([, n]) => n));

@@ -21,6 +21,7 @@ import { SkpViewerApp } from '../../src/app/app';
 import { installLocalization } from '../../src/app/i18n';
 import { translate } from '../../site/i18n.mjs';
 import { fastClosest } from './fast-closest';
+import { decomment } from '../decomment';
 
 // 367차(시간만 — 시험·단언 그대로): 이 파일 동안만 jsdom closest를 matches 오르기로 하고 같은 DOM 판 동안 답을 기억한다(영어로 바꿀 때 번역층이
 // 글 마디마다 부르는 closest의 선택자 다시 풀기 — 275·276·279차 uilang 꼴, tests/app/fast-closest.ts)
@@ -124,7 +125,7 @@ describe('332차 (라) 소스 글 — 차례를 바꾸는 CSS 규칙 표, 3D 보
     // .ts가 넣는 차례 바꿈(주석 밖 style.order·flexDirection·-reverse·gridArea)
     const files = (readdirSync(join(ROOT, 'src/app')) as string[]).filter((f) => f.endsWith('.ts'));
     for (const f of files) {
-      const code = read(`src/app/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
+      const code = decomment(read(`src/app/${f}`));
       if (/style\.order|flexDirection|-reverse|gridArea|gridRow|gridColumn/.test(code)) c.see(`src/app/${f}: 차례를 바꾸는 인라인 꼴`, false);
     }
     // stage 자식 차례(app.ts)와 보이는 띠

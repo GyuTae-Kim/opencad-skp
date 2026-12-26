@@ -31,6 +31,7 @@ interface Put extends Copy {
 }
 export const FINISH = 'finish-';
 const NONE: ReadonlyMap<string, string> = new Map();
+const NONE_OF: Look['of'] = new Map();
 
 export class FinishStand {
   private puts: Put[] = [];
@@ -41,7 +42,8 @@ export class FinishStand {
   private readonly stats: Map<string, SkpMaterialStat>;
 
   constructor(
-    private readonly host: { viewer(): Viewer3d | null; refresh(): void },
+    /** stage(617차): 3D 보기에 놓인 문서. 이 묶음의 문서와 다르면(보관한 장으로 지은 부엌) 그것을 가리고 늘 온 가구의 사본을 세운다 */
+    private readonly host: { viewer(): Viewer3d | null; refresh(): void; stage?: SkpDoc },
     private readonly d: SkpDoc,
     private readonly aparts: () => readonly Apart[],
     /** 부품(aparts의 차례)의 왼쪽 아래와, 결이 가는 쪽 · 그 옆쪽(장면의 좌표). 모르면 null */
@@ -50,13 +52,18 @@ export class FinishStand {
     this.stats = new Map(((d.scene.meta?.materialStats ?? []) as SkpMaterialStat[]).map((s) => [s.name, s]));
   }
 
+  private get guest(): boolean {
+    return !!this.host.stage && this.host.stage !== this.d;
+  }
   get on(): boolean {
     return this.puts.length > 0;
   }
   /** 이 안들을 보인다(빈 목록이면 처음 모형만). 앞의 것은 거둔다 */
-  show(looks: readonly Look[]): void {
+  show(asked: readonly Look[]): void {
     const v = this.host.viewer();
     if (!v) return;
+    const here: V3 = [0, 0, 0];
+    const looks = this.guest ? [...(asked.some((x) => !x.at) ? [] : [{ of: NONE_OF, colors: new Map<string, Rgba>(), at: here }]), ...asked.map((x) => (x.at ? x : { ...x, at: here }))] : asked;
     const had = this.on;
     this.clear(v);
     const { meshes } = this.d.scene;
@@ -183,6 +190,11 @@ export class FinishStand {
   cover(hidden: Map<number, IndexRange[]>): void {
     const v = this.host.viewer();
     if (!v || !this.on) return;
+    if (this.guest) {
+      const { scene } = this.host.stage!;
+      for (const x of [...scene.meshes, ...scene.lines, ...(scene.points ?? [])]) v.setItemVisible(x.id, false);
+      return;
+    }
     for (const c of this.puts) {
       v.setItemVisible(c.mesh.id, v.isVisible(this.d.scene.meshes[c.item]!.id));
       const gone = within(c, hidden.get(c.item) ?? []);
@@ -201,6 +213,7 @@ export class FinishStand {
   async shoot(look: Look | null, camera: CameraState, back: { looks: readonly Look[]; theme(): void; relight(): void }, scale: number): Promise<Blob | null> {
     const v = this.host.viewer();
     if (!v) return null;
+    const stood = this.on;
     const [was, sky, grid, axes, style, light] = [v.getCamera(), v.background, v.gridVisible, v.axesVisible, v.axesStyle, v.lighting];
     let shot: Promise<Blob>;
     try {
@@ -226,7 +239,8 @@ export class FinishStand {
       if (grid) v.setGridVisible(true);
       if (sky) v.setBackground(sky);
       back.theme();
-      this.show(back.looks);
+      if (stood || back.looks.length || !this.guest) this.show(back.looks);
+      else this.hide();
       back.relight();
     }
     return shot;

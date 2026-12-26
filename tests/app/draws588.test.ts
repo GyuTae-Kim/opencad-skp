@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetEdges, saveEdge, saveThick } from '../../src/app/edgestore';
 import { EdgeView } from '../../src/app/edgeview';
 import { along, evenly, letter, rowsOf } from '../../src/app/drawlay';
-import { drawingPage, DrawView, readRows, resetDrawings } from '../../src/app/drawview';
+import { drawingPage, DrawView, readRows, resetDrawings, type Rip } from '../../src/app/drawview';
 import { plainText } from '../../src/app/filetext';
 import { installLocalization, mixText } from '../../src/app/i18n';
 import { plateDetails, platesCsv } from '../../src/app/platesview';
@@ -31,13 +31,13 @@ function read(m: Model): { list: PlateList; shapes: PlateLoop[][] } {
   return { list: r.plates as PlateList, shapes: r.shapes! };
 }
 /** 첫 부품의 쪽 */
-function page(m: Model, o: { sawn?: boolean; units?: typeof DEFAULT_UNITS; row?: number } = {}): HTMLElement {
+function page(m: Model, o: { sawn?: boolean; units?: typeof DEFAULT_UNITS; row?: number; rips?: Rip[] } = {}): HTMLElement {
   const { list, shapes } = read(m);
   const units = o.units ?? DEFAULT_UNITS;
   const edges = new EdgeView({ units } as never);
   edges.set(list, shapes);
   const row = o.row ?? 0;
-  return drawingPage({ list, shapes, edges, row, count: list.rows[row]!.count, units, paper: 'a4p', sawn: !!o.sawn });
+  return drawingPage({ list, shapes, edges, row, count: list.rows[row]!.count, units, paper: 'a4p', sawn: !!o.sawn, ...(o.rips ? { rips: o.rips } : {}) });
 }
 /** 가공마다: 글과 자리들(이름은 떼고, 자리는 차례와 상관없이). 뒷면의 것은 앞에 「뒤」 */
 function works(el: HTMLElement): string[] {
@@ -90,6 +90,10 @@ describe('588차: 쪽에 적은 자리', () => {
       expect(want).toContainEqual(works(el));
       expect(texts(el, '.draw-cap')).toEqual(['앞면에서 본 모양 · 축척 1:8', '뒷면에서 본 모양(좌우로 뒤집음) · 축척 1:8']);
     }
+  });
+  it('617차: 현장 벽에 맞춘 필러는 어느 변을 몇 도 눕혀 켜는지 제 줄에 적는다(철물 구멍의 묶음 아래가 아니다)', () => {
+    const el = page(scene([['필러', holed([724, 88, 18], []), T(spin(0))]]), { rips: [[3, 1.14], [0, 4]] });
+    expect([texts(el, '.draw-rip'), texts(el, '.draw-sets')]).toEqual([['아래쪽 변을 뒷면이 좁게 1.1° 눕혀 켬', '왼쪽 변을 뒷면이 좁게 4° 눕혀 켬'], []]);
   });
   it('인치 모형: 인치로 넷째 자리까지 적고, 간격은 끝 자리가 맞을 만큼 적는다', () => {
     const inch = 25.4;

@@ -155,7 +155,9 @@ export function copiesOf(d: Pick<SkpDoc, 'scene'>, a: Apart, piece: number, show
       }
     });
     const n = m.positions.length / 3;
-    const mesh: Mesh3d = { ...m, id: `${APART}${piece}-${k}`, positions: some(m.positions, verts, n), indices };
+    // 617차: 워커가 다시 지은 장면의 좌표는 64비트다. 3D 보기는 32비트만 올린다: 전에는 크기를 바꾼 가구의 조립 그림이 비어 있었다
+    const own = some(m.positions, verts, n);
+    const mesh: Mesh3d = { ...m, id: `${APART}${piece}-${k}`, positions: own.BYTES_PER_ELEMENT > 4 ? Float32Array.from(own) : own, indices };
     for (const f of ['normals', 'colors', 'uvs', 'backUvs'] as const) if (m[f]) (mesh as unknown as Record<string, unknown>)[f] = some(m[f], verts, n);
     // 태그의 켜고 끔은 온 그물을 보고 맞춘다(apartview.ts cover)
     delete mesh.group;

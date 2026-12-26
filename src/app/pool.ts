@@ -22,6 +22,7 @@ import { type FrontPiece, frontRect, type MatchAsk } from '../convert/match';
 import { nestLots, type TurnPick } from '../convert/nest';
 import { depthName } from '../convert/dxf';
 import { carryLaid, cutKeys, dropped, isHeld, type Laid, type LaidSheet, packLaid, readLaid, type Spot, tidy } from './laid';
+import type { Rip } from './drawview';
 import type { PlateCut } from './edgeview';
 import { fileText as F, joinMixed, type Mixed } from './filetext';
 import type { KeptMatch } from './keep';
@@ -46,6 +47,8 @@ export type JobDraw = Pick<PlateRow, 'works' | 'bores' | 'slots' | 'carves' | 's
   loops?: (PlateLoop | null)[];
   /** 614차: 든 철물 구멍의 묶음들 */
   kits?: JobKit[];
+  /** 617차: 눕혀 켤 변들 */
+  rips?: Rip[];
 };
 /** 614차: 철물 구멍의 묶음 하나(convert/holesets.ts Found에서 글에 쓰는 것). of: Job.kits의 몇째 틀인가(놓인 자리마다 달리 본 것이면 여럿) */
 export type JobKit = Pick<Found, 'face' | 'spots' | 'edge'> & { of: number[]; mate?: true; flipped?: true };
@@ -483,7 +486,7 @@ export function countsOf(job: Job): { all: number; bars: number; cut: number; st
 export function jobOf(o: {
   key: string; file: string; list: Pick<PlateList, 'rows' | 'unit'>; shapes: readonly (readonly PlateLoop[])[];
   edges: { chosen: ReadonlySet<string>; cutting: boolean; cut(row: number): PlateCut | null; loops(row: number): PlateLoop[]; bold(row: number): PlateLoop[]; drawing(row: number, sawn: boolean): { loops: readonly (PlateLoop | null)[]; from: readonly [number, number] }; pieces(): PlateLoop[][]; layers(): [mat: string, layer: string][]; tape(mat: string): number };
-  pieces: Pieces; done: KeptDone | null; works: (row: number) => boolean; turn: (row: number) => TurnPick | undefined; owner(row: number, nth: number): { no: number } | null; units: readonly { no: number; name: string }[]; rec?: unknown;
+  pieces: Pieces; done: KeptDone | null; works: (row: number) => boolean; /** 617차 */ rips?(row: number): Rip[]; turn: (row: number) => TurnPick | undefined; owner(row: number, nth: number): { no: number } | null; units: readonly { no: number; name: string }[]; rec?: unknown;
   /** 610차 */
   sums(row: number): [WorkKind, number][]; goods: JobGood[] | null;
   /** 611차 */
@@ -505,10 +508,11 @@ export function jobOf(o: {
   const kitsOf = (row: number): JobKit[] => (o.sets?.found ?? []).flatMap((f) => (f.row === row ? [{ of: setsIn(f).map((k) => used.indexOf(k)), face: f.face, edge: f.edge, spots: f.spots.map((s) => ({ ...s, at: Math.min(s.at, 0) })), ...(f.mate ? { mate: true as const } : {}), ...(f.flipped ? { flipped: true as const } : {}) }] : []));
   const drawn = (r: PlateRow, row: number, cut: PlateCut | null): JobDraw => {
     const kits = kitsOf(row);
+    const rips = o.rips?.(row) ?? [];
     const sized = cut && !('why' in cut) ? cut : null;
     const { loops, from } = edges.drawing(row, true);
     const own = Object.fromEntries((['works', 'bores', 'slots', 'carves', 'seats', 'mills', 'side', 'hidden', 'slope', 'tilt', 'cavity'] as const).flatMap((k) => (r[k] === undefined ? [] : [[k, r[k]]]))) as JobDraw;
-    return { ...own, ...(r.twin === undefined ? {} : { twin: r.twinNo ?? r.twin + 1 }), ...(sized?.sides ? { sides: sized.sides } : {}), ...(sized?.mills ? { sawn: sized.mills } : {}), ...(sized ? { at: [from[0], from[1]], loops: [...loops] } : {}), ...(kits.length ? { kits } : {}) };
+    return { ...own, ...(r.twin === undefined ? {} : { twin: r.twinNo ?? r.twin + 1 }), ...(sized?.sides ? { sides: sized.sides } : {}), ...(sized?.mills ? { sawn: sized.mills } : {}), ...(sized ? { at: [from[0], from[1]], loops: [...loops] } : {}), ...(kits.length ? { kits } : {}), ...(rips.length ? { rips } : {}) };
   };
   const rows = l.rows.flatMap((r, row): JobRow[] => {
     if (!r.count) return [];
@@ -620,6 +624,7 @@ const kitOf = rec<JobKit>({
 }, { mate: yes, flipped: yes });
 const drawing = rec<JobDraw>({}, {
   kits: many(kitOf),
+  rips: many((v) => { const [at, deg, ...more] = list(v); return whole(at, 0, 3) && real(deg) && deg > 0 && deg < 90 && !more.length ? ([at, deg] as Rip) : undefined; }),
   works: many(barWork),
   bores: many(bore), slots: many(slot), carves: many(carve), seats: many(seat), mills: many(mill), side: flag, hidden: flag, slope: flag, tilt: flag, cavity: flag, twin: digit,
   sides: rec({}, { bores: many(or(bore)), slots: many(or(slot)), carves: many(carve) }), sawn: many(mill), at: (v) => (point(v) ? v : undefined),

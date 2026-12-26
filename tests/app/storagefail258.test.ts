@@ -72,6 +72,8 @@ const TOUCHES: Record<string, number> = {
   // 616차: 이름 붙인 잰 벽 읽기 · 쓰기, 재질의 그림 DB 열기
   'app/fitstore.ts': 2,
   'app/finishpics.ts': 1,
+  // 617차: 장의 보관함 DB 열기(여는 줄은 부르는 쪽의 try 안)
+  'app/cabstore.ts': 1,
   // 613차: 틀을 기억해 두었는지, 틀 읽기·쓰기
   'app/setkey.ts': 1,
   'app/setstore.ts': 2,

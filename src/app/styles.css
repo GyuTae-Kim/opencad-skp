@@ -5930,6 +5930,19 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   font-weight: 600;
 }
 
+/* 617차 우리 장으로 벽 채우기: 장의 이름 칸을 넓게 */
+.run-table th:first-child {
+  width: 36%;
+}
+
+.run-table .run-acts .mini-btn + .mini-btn {
+  margin-top: 4px;
+}
+
+.run .run-ways {
+  margin: 0 2px 8px;
+}
+
 /* 615차 제안서: 더한 방향의 작은 그림 */
 .pitch-thumbs {
   display: flex;

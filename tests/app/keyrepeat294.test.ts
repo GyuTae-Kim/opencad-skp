@@ -21,6 +21,7 @@ import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { SkpViewerApp } from '../../src/app/app';
 import { GUIDE_STORE_KEY } from '../../src/app/guidestore';
 import { LAYOUT_KEY } from '../../src/app/layout';
+import { decomment } from '../decomment';
 
 /** 가짜 그림 틀(keyrepeat272 꼴): 쌓아 두고 frame()이 그때 쌓인 것을 한 번씩 돌린다(던진 것은 모아 끝에 본다) */
 const frames = new Map<number, FrameRequestCallback>();
@@ -697,9 +698,7 @@ describe('294차: 실제 앱 — 키를 누르고 있을 때(무거운 일·떼�
     const dir = join(__dirname, '../../src/app');
     // 주석을 뺀 글로 센다(주석 안 낱말을 세지 않게)
     const code = (f: string): string =>
-      readFileSync(join(dir, f), 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '');
+      decomment(readFileSync(join(dir, f), 'utf8'));
     const seen: Record<string, number> = {};
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts')).sort()) {
       const n = (code(f).match(/addEventListener\(\s*'key(?:down|up)'|capture<KeyboardEvent>\(\s*\w+,\s*'keydown'/g) ?? []).length;

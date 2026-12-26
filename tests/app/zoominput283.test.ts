@@ -19,6 +19,7 @@ import { skpToScene } from '../../src/index';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { SkpViewerApp } from '../../src/app/app';
+import { decomment } from '../decomment';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -423,7 +424,7 @@ describe('283차: 소스 글 — 휠 delta·확대 키·휴대폰 확대(정적)
   const SRC = resolve(ROOT, 'src');
   const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => /\.(ts|css)$/.test(f)).map((f) => f.split(sep).join('/'));
   /** 주석을 뺀 글(줄 차례 그대로) */
-  const code = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|\s)\/\/.*$/gm, '$1');
+  const code = decomment;
   const src = Object.fromEntries(files.map((f) => [f, code(readFileSync(resolve(SRC, f), 'utf8'))]));
   const hits = (re: RegExp, only?: RegExp): string[] =>
     files.filter((f) => !only || only.test(f)).flatMap((f) => src[f]!.split('\n').flatMap((l, i) => (re.test(l) ? [`${f}:${i + 1}: ${l.trim()}`] : [])));

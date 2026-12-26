@@ -20,6 +20,7 @@ import { SAMPLE_NAME, sampleSkpBytes } from '../../src/app/sample';
 import { SkpViewerApp } from '../../src/app/app';
 import { tapeResult } from '../../src/app/measure';
 import { slideDurationMs } from '../../src/app/pages';
+import { decomment } from '../decomment';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -491,7 +492,7 @@ describe('286차: 실제 앱 — 탭이 숨었다 돌아옴', () => {
 
 describe('286차: 소스 글 — 숨김 듣기 자리(정적)', () => {
   /** 주석을 뺀 소스 글 */
-  const code = (p: string): string => read(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+  const code = (p: string): string => decomment(read(p));
   it('숨김 듣기는 알림 칸 하나(flash.ts)·조이스틱(joystick.ts)·장면 재생 기다림(app.ts) 한 자리씩이고, 되풀이 시계(setInterval)는 없다', () => {
     const count = (p: string): number => code(p).split("addEventListener('visibilitychange'").length - 1;
     expect([count('src/app/flash.ts'), count('src/app/joystick.ts'), count('src/app/app.ts')], 'flash·joystick·app').toEqual([1, 1, 1]);

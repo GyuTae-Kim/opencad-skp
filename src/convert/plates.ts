@@ -1944,8 +1944,14 @@ export interface PlateSheet {
 }
 
 /** 범위(scope)의 판 부품. 그룹이 너무 많아 나무가 없거나 구간을 버렸으면 null. 그룹이 하나도 없어 나무가 없는 것은 모두 그룹에 넣지 않은 면이다 */
+/** 617차: 크기를 바꾸며 긴 쪽이 바뀐 부품의 노드를 장면이 적어 두었으면(convert/cabs.ts) 그것 */
+function crossOf(scene: Scene3d): ((node: number) => boolean) | undefined {
+  const l = (scene.meta as { crossNodes?: readonly number[] } | undefined)?.crossNodes;
+  const own = l?.length ? new Set(l) : null;
+  return own ? (node) => own.has(node) : undefined;
+}
 /** cross(615차): 결이 짧은 쪽을 따라가는 부품인가(노드와, 노드의 일부이면 그 삼각형들) */
-export function scenePlates(scene: Scene3d, scope: MeshScope, cross?: (node: number, bit: PlateBit | null) => boolean): PlateSheet | null {
+export function scenePlates(scene: Scene3d, scope: MeshScope, cross: ((node: number, bit: PlateBit | null) => boolean) | undefined = crossOf(scene)): PlateSheet | null {
   const t = runTree(scene);
   if (!t && (readTree(scene) || (scene.meta as { outlineSkipped?: number } | undefined)?.outlineSkipped)) return null;
   const mm = mmPerSceneUnit(scene.units);

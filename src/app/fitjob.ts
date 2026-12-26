@@ -6,6 +6,7 @@
  * - 잰 점 사이는 곧게 잇고, 잰 데에서 REACH까지만 이어 본다. 그 밖과 넣지 않은 값은 곧은 것으로 보지 않고 모르는 것(null)이다. 모르는 것이 든 답은 내지 않고 무엇을 재지 않았는지 준다
  * - 가구의 자리는 설치도(install.ts)의 벽의 틀에서 잰 상자다(u는 벽을 보고 오른쪽, v는 벽에서 앞으로). 뒤벽이 배부르면 가장 나온 데에 닿게 가구를 앞으로 민다
  * - 틈은 가구의 앞면의 줄과 뒤의 줄 가운데 좁은 쪽이고, 필러는 앞면(판의 가장 앞)의 줄에서 자른다. 앞이 더 넓은 귀(둔각)면 뒤 모서리가 벽에 걸리지 않게 눕혀 켤 각을 준다
+ * - 617차: 귀에서 옆 벽의 가구와 만나는 쪽은 그 가구의 앞면까지가 필러다(inleft · inright). 옆 벽의 가구가 귀를 비우고 서 있으면(hollow) 두 벽의 필러가 귀에서 만나므로, 왼쪽 귀의 것을 두께만큼 넓혀 옆 벽의 필러가 그 앞에 닿게 한다
  * - 필러의 가장 좁고 넓은 폭은 사람이 넣는다. 벗어나면 그렇다고 말하고, 고르는 것은 사람이다
  * - 일의 양: 가구의 수 × 잰 점의 수, 구멍마다 그 가구의 부품 수
  */
@@ -42,7 +43,8 @@ export interface FitRules {
   /** 필러의 가장 좁은 폭과 가장 넓은 폭 */
   least: number;
   most: number;
-  place: 'mid' | 'left' | 'right';
+  /** still(617차): 놓인 자리 그대로 */
+  place: 'mid' | 'left' | 'right' | 'still';
   /** 구멍의 둘레에 더 낼 여유 */
   room: number;
   /** 걸레받이가 앞면에서 들어간 거리 */
@@ -52,6 +54,8 @@ export interface FitRules {
   between: boolean;
   top: boolean;
   kick: boolean;
+  /** 617차: 상판의 뒤와 옆을 벽까지 넓히고 깎는다 */
+  trim: boolean;
 }
 /** 놓을 가구 하나. face: 판의 가장 앞(v), low: 밑판의 밑(다리나 걸레받이가 드는 높이. 모르면 null), kicked: 모형에 이미 걸레받이가 있다 */
 export interface FitUnit {
@@ -65,8 +69,11 @@ export interface FitUnit {
   feet?: { u0: number; u1: number; runs: P2[] }[];
   /** 얹힌 상판처럼 어느 가구에도 들지 않은 누운 판 */
   slab?: true;
-  /** 귀에서 만나는 옆 벽의 가구: 자리만 차지한다. 그쪽 벽에는 필러를 두지 않는다 */
+  /** 귀에서 만나는 옆 벽의 가구: 자리만 차지한다. 그쪽은 벽이 아니라 이 가구의 앞면까지가 필러다 */
   guest?: true;
+  /** 617차: guest의 판들이 벽을 따라 차지한 폭(손잡이는 빼고)과, 이 벽의 앞줄 너머에서 시작해 귀를 비웠는가 */
+  edge?: P2;
+  hollow?: true;
 }
 /** 잰 데에서 이만큼까지는 이어 본다(mm. 화면에 적는다) */
 export const REACH = 300;
@@ -183,7 +190,7 @@ export class Walls {
   }
 }
 
-export type StripKind = 'left' | 'right' | 'between' | 'top' | 'kick';
+export type StripKind = 'left' | 'right' | 'between' | 'inleft' | 'inright' | 'top' | 'kick';
 /** 필러나 걸레받이 하나: 앞에서 본 고리(X · z, 반시계)와 앞면의 자리(y) */
 export interface Strip {
   kind: StripKind;
@@ -201,9 +208,11 @@ export interface Strip {
   bend: { by: number; at: number } | null;
   /** 벽 쪽 변을 눕혀 켤 각(도). 앞이 좁아 곧게 켜도 되면 0 */
   bevel: number;
-  /** 사람이 정한 가장 좁은 폭보다 좁거나 가장 넓은 폭보다 넓다: 말만 하고 판으로 더하지 않는다. floor: 바닥을 재지 않아 가구의 밑까지만 */
-  notes: ('narrow' | 'wide' | 'floor')[];
+  /** 사람이 정한 가장 좁은 폭보다 좁거나 가장 넓은 폭보다 넓다: 말만 하고 판으로 더하지 않는다. floor: 바닥을 재지 않아 가구의 밑까지만, lap: 옆 벽의 필러가 닿게 두께만큼 넓혔다 */
+  notes: ('narrow' | 'wide' | 'floor' | 'lap')[];
 }
+/** 판으로 더할 것인가 */
+export const added = (s: Strip): boolean => !!s.ring && !s.notes.some((n) => n === 'narrow' || n === 'wide');
 export type Lack = 'width' | 'plumb' | 'reach' | 'left' | 'right' | 'floor' | 'front' | 'ceiling' | 'bow';
 /** 들어가지 않는 데. by: 모자란 만큼 */
 export interface Short {
@@ -234,6 +243,8 @@ export interface FitReport {
   /** 가구의 폭을 모두 이만큼 넓히면(음수면 줄이면) 두 필러가 가장 좁은 폭이 된다 */
   grow: N;
   strips: Strip[];
+  /** 617차: 옆 벽의 가구와 만나는 귀마다 두 가구(units의 몇째)와 그 사이 */
+  corners: { kind: 'inleft' | 'inright'; unit: number; guest: number; gap: number }[];
   shorts: Short[];
   /** 가구마다 네 귀의 다리: 뒤 왼쪽 · 뒤 오른쪽 · 앞 왼쪽 · 앞 오른쪽(바닥에서 밑판까지) */
   legs: { unit: number; at: [N, N, N, N] }[];
@@ -261,13 +272,13 @@ function bendOf(l: readonly P2[], axis: 0 | 1): Strip['bend'] {
 /** 거의 한 줄에 놓인 점과 겹친 점을 뺀다 */
 const tidy = (l: readonly P2[]): P2[] => { const one = l.filter((p, i) => far(p, l[(i + l.length - 1) % l.length]!) > EPS); return one.filter((p, i) => { const [a, b] = [one[(i + one.length - 1) % one.length]!, one[(i + 1) % one.length]!]; return Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) > 1e-3 * far(a, b); }); };
 
-/** rows: 줄마다 왼쪽부터의 가구들(units의 몇째) */
-export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], rows: readonly (readonly number[])[]): FitReport {
+/** rows: 줄마다 왼쪽부터의 가구들(units의 몇째). thick: 필러의 두께 */
+export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], rows: readonly (readonly number[])[], thick = 0): FitReport {
   const w = new Walls(site);
   const lacks = new Set<Lack>();
   const own = units.filter((x) => !x.slab);
   const [u0, u1] = [least(own.map((x) => x.box.u0)), most(own.map((x) => x.box.u1))];
-  const none: FitReport = { dx: null, dy: 0, spare: [], slack: null, grow: null, strips: [], shorts: [], legs: [], tops: [], holes: [], astray: [], lacks: [] };
+  const none: FitReport = { dx: null, dy: 0, spare: [], slack: null, grow: null, strips: [], corners: [], shorts: [], legs: [], tops: [], holes: [], astray: [], lacks: [] };
   if (!own.length) return none;
   if (!w.wide) lacks.add('width');
   else if (!w.plumb) lacks.add('plumb');
@@ -296,7 +307,7 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
   const ends = [...new Set([least(own.map((x) => x.box.z0)), ...w.heights(least(own.map((x) => x.box.z0)), most(own.map((x) => x.box.z1))), most(own.map((x) => x.box.z1))])];
   const spare = ends.map((z) => { const v = w.span(z); return { z, by: v === null ? null : v - (u1 - u0) }; });
   let dx: N = null;
-  if (rules.place === 'left' ? knownL : rules.place === 'right' ? knownR : sure) dx = rules.place === 'left' ? rules.least - gl(tl!) : rules.place === 'right' ? gr(tr!) - rules.least : (gr(tr!) - gl(tl!)) / 2;
+  if (rules.place === 'left' ? knownL : rules.place === 'right' ? knownR : sure) dx = rules.place === 'still' ? 0 : rules.place === 'left' ? rules.least - gl(tl!) : rules.place === 'right' ? gr(tr!) - rules.least : (gr(tr!) - gl(tl!)) / 2;
   const shorts: Short[] = [];
   // 거의 같은 데가 여럿이면 아래와 벽 쪽부터 말한다
   if (slack !== null && slack < 2 * rules.least - EPS) shorts.push({ what: 'width', by: 2 * rules.least - slack, units: [], at: ([[lefts, gl, tl!], [rights, gr, tr!]] as const).map(([l, gap, t]) => l.find((s) => gap(s) < gap(t) + EPS)!).map(({ z, front }) => ({ z, front })) });
@@ -333,11 +344,28 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
     // 아래 변은 벽과 바닥이 만나는 데부터 가구의 옆까지
     return { kind, units: [i], ring: tidy(ring), y, sides: [far(outer[0]!, foot2), far(outer.at(-1)!, top), box.z1 - lowest, length(outer)], low: least(wide), high: most(wide), bend: bendOf(outer, 1), bevel, notes: [...judge(least(wide), most(wide)), ...(ground && at === null ? ['floor' as const] : [])] };
   };
+  const corners: FitReport['corners'] = [];
+  /** 옆 벽의 가구 g의 앞면에서 이 벽의 가구 i까지 */
+  const cornerStrip = (kind: 'inleft' | 'inright', g: number, i: number): Strip | null => {
+    const [a, b] = [units[g]!, units[i]!];
+    const s = kind === 'inleft' ? 1 : -1;
+    const [from, to] = kind === 'inleft' ? [a.edge?.[1] ?? a.box.u1, b.box.u0] : [a.edge?.[0] ?? a.box.u0, b.box.u1];
+    const gap = s * (to - from);
+    corners.push({ kind, unit: i, guest: g, gap });
+    const [z0, z1] = [Math.max(a.box.z0, b.box.z0), Math.min(a.box.z1, b.box.z1)];
+    if (gap < Math.max(1, EPS) || z1 - z0 < 50) return null;
+    const lap = kind === 'inleft' && a.hollow ? thick : 0;
+    const [p, q] = [X(from - lap), X(to)].sort((m, n) => m - n) as P2;
+    const ground = floorOf(a) && floorOf(b);
+    const feet = [p, q].map((x) => (ground ? w.floor(x, 'front') : z0));
+    const [m, n] = feet.map((v) => v ?? z0) as P2;
+    return { kind, units: [i], ring: dx === null ? null : tidy([[q, n], [q, z1], [p, z1], [p, m]]), y: b.face + dy, sides: [Math.hypot(q - p, n - m), q - p, z1 - m, z1 - n], low: gap, high: gap, bend: null, bevel: 0, notes: [...judge(gap, gap), ...(feet.includes(null) ? ['floor' as const] : []), ...(lap > 0 ? ['lap' as const] : [])] };
+  };
   if (w.plumb) for (const row of rows) {
     const l = row.filter((i) => !units[i]!.slab);
     if (!l.length) continue;
     if (rules.sides) for (const [kind, i] of [['left', l[0]!], ['right', l.at(-1)!]] as const) {
-      if (units[i]!.guest) continue;
+      if (units[i]!.guest) { const next = kind === 'left' ? l[1] : l.at(-2); const x = next === undefined || units[next]!.guest ? null : cornerStrip(kind === 'left' ? 'inleft' : 'inright', i, next); if (x) strips.push(x); continue; }
       const x = sideStrip(kind, i); if (!x.ring || x.high > EPS) strips.push(x); }
     if (rules.between) l.slice(1).forEach((i, k) => {
       const [a, b] = [units[l[k]!]!, units[i]!];
@@ -481,7 +509,7 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
     if (unit === undefined) { astray.push({ thing, why: 'none' }); return; }
     holes.push({ thing, unit, on: t.on, round, box });
   });
-  return { dx, dy, spare, slack, grow: slack === null ? null : slack - 2 * rules.least, strips, shorts, legs, tops, holes, astray: astray.filter((a, i) => astray.findIndex((b) => b.thing === a.thing) === i), lacks: [...lacks] };
+  return { dx, dy, spare, slack, grow: slack === null ? null : slack - 2 * rules.least, strips, corners, shorts, legs, tops, holes, astray: astray.filter((a, i) => astray.findIndex((b) => b.thing === a.thing) === i), lacks: [...lacks] };
 }
 
 /** 부품 하나: 벽의 틀에서의 상자. 판이 아니면(철물 · 각재) board가 아니다 */

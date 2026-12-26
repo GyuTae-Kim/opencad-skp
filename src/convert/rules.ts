@@ -73,6 +73,9 @@ export interface MeshFile {
   made?: MeshResult['made'];
   /** 616차: 뚫지 못한 구멍들 */
   fitted?: MeshResult['fitted'];
+  /** 617차: 보관할 가구의 모양과, 보관한 장들로 지은 답 */
+  cab?: MeshResult['cab'];
+  run?: MeshResult['run'];
   /** 572차: 앞 판의 부품과 견준 것 */
   versus?: MeshResult['versus'];
 }

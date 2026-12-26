@@ -47,6 +47,7 @@ import { asideOf } from './goods';
 import type { Keep, Kept, KeptAside } from './keep';
 import type { FinishView, Trial } from './finishview';
 import type { FitView } from './fitview';
+import type { RunView } from './runview';
 import type { FurnView, Trimmed } from './furnview';
 import type { CheckView } from './checkview';
 import type { WorkKind } from './costs';
@@ -76,7 +77,7 @@ import { fileText as F, isAppName, joinMixed, mix, nameText, type Mixed } from '
 import { baseName, fmtCount, fmtNum, formatBytes } from './format';
 import { errorParts, mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
-import { DrawView } from './drawview';
+import { DrawView, type Rip } from './drawview';
 import { JoinsView } from './joinview';
 import { anyKept } from './keepkey';
 import { LabelView } from './labelview';
@@ -91,7 +92,7 @@ import { nameOf, num, save, table, text } from './partscsv';
 import { creases } from './plateglow';
 import type { SideCut } from '../convert/sidecuts';
 import { barTexts, boreTexts, carveTexts, CAVITY, CROSS, lostNote, millTexts, names, put, rimSaid, rimsShown, rimTexts, rowNotes, type Sawn, sideNote, slopeNote, slotTexts, tieNote, tiltNote, untold } from './platetext';
-import type { FinishAsk, FitAsk, GoodsPicks, MadeScene, MeshCut, MeshScope, PartPrints, PlateCarve, PlateLay, PlateList, PlateLoop, PlateMill, PlateRow, PlateVersus, PlateWhy, SizeAsk } from './protocol';
+import type { FinishAsk, FitAsk, GoodsPicks, MadeScene, MeshCut, MeshScope, PartPrints, PlateCarve, PlateLay, PlateList, PlateLoop, PlateMill, PlateRow, PlateVersus, PlateWhy, KeepAsk, RunAsk, SizeAsk } from './protocol';
 import { nodeRanges, normalizeRanges, subtractRanges } from './tree';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 import { BarView } from './barview';
@@ -131,6 +132,8 @@ export interface PlatesHost {
   print?(): PromiseLike<ArrayBuffer | null> | null;
   /** 614차: 파일이 아니라 치수를 바꿔 지은 가구다: 3D 보기에는 처음 모형이 있다 */
   sized?: true;
+  /** 617차: 파일 대신 이 장들로 지은 부엌이다: 크기 바꾸기 · 마감 · 벽에 맞추기는 워커가 부엌을 다시 지은 다음에 한다 */
+  base?: RunAsk;
   /** 615차: 지은 가구의 조립 그림이 쓸 3D 보기 */
   apart?: Omit<ApartHost, 'out'>;
   /** 615차: 처음부터 기억한 것으로 볼 것과, 엣지로 볼 재질과 두께(마감을 바꾼 목록) */
@@ -163,6 +166,7 @@ const NONE: ReadonlySet<string> = new Set();
 const INNER = {
   size: { name: '크기를 바꾼 가구', title: '크기를 바꾼 가구를 보는 중', back: '[data-size="open"]', about: '부품과 도면, 재단, 셈은 모두 새 크기로 지은 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 「조립 그림」을 펴면 지은 가구를 그 자리에 보입니다.' },
   finish: { name: '마감 바꿔 보기', title: '마감을 바꾼 가구를 보는 중', back: '[data-finish="open"]', about: '부품과 도면, 재단, 셈은 모두 이 안의 마감으로 바꾼 가구의 것입니다. 배치의 값과 재료의 값을 여기서 넣으면 안을 견줄 때도 씁니다. 줄을 누르면 3D 보기에서 같은 부품을 강조합니다.' },
+  run: { name: '우리 장으로 벽 채우기', title: '보관한 장으로 지은 부엌을 보는 중', back: '[data-run="open"]', about: '부품과 도면, 재단, 셈은 모두 지은 부엌의 것입니다. 3D 보기에는 지은 부엌이 보이고, 돌아오면 처음 모형이 다시 보입니다. 제안서는 「마감 바꿔 보기」에 있습니다. 모형 파일(SKP)로 저장하지는 않습니다.' },
   fit: { name: '현장 벽에 맞추기', title: '현장 벽에 맞춘 가구를 보는 중', back: '[data-fit="open"]', about: '부품과 도면, 재단, 셈은 모두 필러와 걸레받이를 더하고 구멍을 뚫은 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 더한 판은 「조립 그림」을 펴면 보입니다.' },
 } as const;
 type Inner = keyof typeof INNER;
@@ -400,6 +404,10 @@ export class PlatesView {
   /** 616차: 현장 벽에 맞추기 */
   private fit: FitView | null = null;
   private fitting = false;
+  /** 617차: 우리 장으로 벽 채우기와, 지은 부엌의 3D에서 방금 누른 부품 */
+  private runs: RunView | null = null;
+  private filling = false;
+  private tapped: number[] | null = null;
   private shone: Pick<PlateRow, 'nodes' | 'bits'> | null = null;
   /** 604차: 만들기 전 점검(누를 때 받는다) */
   private checks: CheckView | null = null;
@@ -441,8 +449,14 @@ export class PlatesView {
       const [board, bar] = [this.nest.fromOf(), this.bars.fromOf()];
       return (row, nth) => board(row, nth) || bar(row, nth);
     }, () => this.nest.matchOf());
-    this.draws = new DrawView(d, this.edges, this.recut, out, null, (row) => this.sets?.told(row) ?? []);
+    this.draws = new DrawView(d, this.edges, this.recut, out, null, (row) => this.sets?.told(row) ?? [], (row) => this.rips(row));
     this.versus = new VersusView(own, d, this.edges, this.recut);
+  }
+
+  /** 617차: 현장 벽에 맞춘 필러의 눕혀 켤 변(그 줄의 도면에서)과 각 */
+  private rips(row: number): Rip[] {
+    const at = this.cut ? this.cut.from[row] : row;
+    return (this.ready?.fitted?.bevels ?? []).flatMap((x): Rip[] => (x.row === at ? [[x.side, x.deg]] : []));
   }
 
   /** 찾는다. again: 범위는 그대로 */
@@ -480,6 +494,7 @@ export class PlatesView {
     this.resizer?.set(null);
     this.finish?.set(null);
     this.fit?.set(null);
+    this.runs?.set(null);
     this.match?.set(null);
     this.lays = null;
     this.recut.numbers(null);
@@ -637,6 +652,7 @@ export class PlatesView {
     this.resizer?.set(list);
     this.finish?.set(list);
     this.fit?.set(list);
+    this.runs?.set(list);
     this.restore();
   }
   /** 602차: 자르기 시작한 배치를 되살린다. 번호를 정하는 것과 표시를 읽는 것 가운데 나중에 끝난 쪽에서 된다 */
@@ -718,8 +734,10 @@ export class PlatesView {
     this.resizer?.set(null);
     this.finish?.close(true);
     this.fit?.close();
+    this.runs?.close();
     this.finish?.set(null);
     this.fit?.set(null);
+    this.runs?.set(null);
     this.match?.set(null);
     this.at = -1;
     this.list = this.file = this.found = this.cut = null;
@@ -764,12 +782,16 @@ export class PlatesView {
     if (!this.resizer) {
       this.resizer = new m.ResizeView({
         show: () => host.show(), goods: () => this.getGoods(() => host.show()), overlay: () => host.overlay(),
-        kits: async () => (this.sets || anySets(safeStorage()) ? ((await (await this.getSets(() => {}))?.spots()) ?? []) : []),
+        kits: () => this.kits(),
         make: (ask, step) => this.makeSized(ask, step), light: (own) => this.goOwn(own), open: (x) => void this.openSized(x), gather: (l) => this.gatherSized(l),
       }, d, furn);
       if (this.published) this.resizer.set(this.list);
     }
     return this.resizer;
+  }
+  /** 기억한 철물 구멍의 틀로 찾은 묶음들의 자리 */
+  private async kits(): Promise<SizeAsk['kits']> {
+    return this.sets || anySets(safeStorage()) ? ((await (await this.getSets(() => {}))?.spots()) ?? []) : [];
   }
   private async toggleResize(): Promise<void> {
     if (this.resizing) {
@@ -792,10 +814,11 @@ export class PlatesView {
   private makeSized(ask: SizeAsk, step: (f: number) => void): Promise<MeshFile | { why: Mixed }> {
     return this.makeAs({ size: ask }, step);
   }
-  private async makeAs(ask: { size: SizeAsk } | { finish: FinishAsk } | { fit: FitAsk }, step: (f: number) => void): Promise<MeshFile | { why: Mixed }> {
+  private async makeAs(ask: { size: SizeAsk } | { finish: FinishAsk } | { fit: FitAsk } | { keep: KeepAsk } | { run: RunAsk }, step: (f: number) => void): Promise<MeshFile | { why: Mixed }> {
     const maker = new MeshMaker();
     try {
-      return await maker.make(new File([this.d.source!], this.d.name), { format: 'dxf' }, step, { ...this.scope!, plates: { label: uiText('{0}개 · 두께 {1}'), loose: uiText('모형에 바로 놓인 형상'), bar: uiText('{0}개 · 단면 {1}'), guess: this.guess, ...ask } });
+      const { base } = this.host;
+      return await maker.make(new File(this.d.source ? [this.d.source] : [], this.d.name), { format: 'dxf' }, step, { ...(this.scope ?? exportScope(this.d, { sel: null, pictures: false, edges: false })), plates: { label: uiText('{0}개 · 두께 {1}'), loose: uiText('모형에 바로 놓인 형상'), bar: uiText('{0}개 · 단면 {1}'), guess: this.guess, ...(base ? { run: base } : {}), ...ask } });
     } catch (e) {
       if (!(e instanceof MeshRefused)) console.error(e);
       return { why: e instanceof MeshRefused ? e.failure.text : errorParts(e) };
@@ -860,6 +883,7 @@ export class PlatesView {
       this.fit = new m.FitView({
         show: () => host.show(), installs: () => this.getInstalls(() => host.show()), goods: () => this.getGoods(() => host.show()), make: (fit, step) => this.makeAs({ fit }, step), light: (own) => this.goOwn(own), track: (f) => host.track(f), out: () => this.out(),
         open: (file, name, key) => void this.openInner((inner) => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, inner), joinMixed([[F(name)], ['필러와 구멍을 더한 것']]), 'fit'),
+        gather: (file, name, key) => this.gatherViews([{ view: () => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, {}), name, sets: 1 }]),
       }, d, furn);
       this.fit.set(this.list);
     }
@@ -878,6 +902,67 @@ export class PlatesView {
     this.host.show();
     this.body?.querySelector<HTMLElement>('.plate-fit')?.focus({ preventScroll: true });
     if (this.fitting) this.body?.querySelector('.fit')?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  // ───────────────────────── 617차: 우리 장으로 벽 채우기 ─────────────────────────
+
+  /** 조각을 받는다(위와 같다) */
+  private async getRuns(again: () => void): Promise<RunView | null> {
+    const { d, host } = this;
+    if (this.runs) return this.runs;
+    const furn = await this.getFurn(again);
+    if (!furn) return null;
+    let m: typeof import('./runview');
+    try {
+      m = await import('./runview');
+    } catch (e) {
+      host.failed('우리 장으로 벽 채우기', again, e);
+      return null;
+    }
+    host.loaded('우리 장으로 벽 채우기');
+    if (host.doc() !== d || d.plates !== this) return null;
+    if (!this.runs) {
+      this.runs = new m.RunView({
+        goods: () => this.getGoods(() => host.show()), kits: () => this.kits(), keep: (keep, step) => this.makeAs({ keep }, step), make: (run, step) => this.makeAs({ run }, step),
+        open: (file, name, key, ask) => void this.openRun(file, name, key, ask), gather: (file, name, key) => this.gatherViews([{ view: () => this.runInner(file, name, key, null, {}), name, sets: 1 }]),
+      }, d, furn);
+      this.runs.set(this.list);
+    }
+    return this.runs;
+  }
+  private async toggleRuns(): Promise<void> {
+    if (this.filling) {
+      this.filling = false;
+      this.runs!.close();
+    } else {
+      const runs = await this.getRuns(() => void this.toggleRuns());
+      if (!runs) return;
+      this.filling = true;
+      void runs.open();
+    }
+    this.host.show();
+    this.body?.querySelector<HTMLElement>('.plate-run')?.focus({ preventScroll: true });
+    if (this.filling) this.body?.querySelector('.run')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 지은 부엌의 목록. 처음 문서의 단위만 이어받는다: 태그와 숨긴 것, 재질은 부엌의 것이다 */
+  private async runInner(file: MeshFile, name: string, key: string, base: RunAsk | null, host: Partial<PlatesHost>): Promise<PlatesView> {
+    const { d } = this;
+    const { meshes, lines, meta } = file.made!;
+    const scene = { ...d.scene, meshes, lines, textures: [], points: [], meta: { units: d.scene.meta?.units, lengthUnit: d.scene.meta?.lengthUnit, ...meta } } as unknown as SkpDoc['scene'];
+    const made = Object.assign(createDoc(`${name}.skp`, 0, { scene, ms: 0 } as Parameters<typeof createDoc>[2]), { panelTab: 'plates' as const });
+    const view = await this.innerView(made, file, key, { ...host, ...(base ? { base } : {}) });
+    // 장마다 벽에서 방을 본다
+    const furn = await view.getFurn(() => undefined);
+    if (furn && (await furn.ready())) for (const u of furn.units.length ? furn.units : [furn.whole]) if (furn.sideOf(u) !== 0) furn.face(u, 0);
+    return view;
+  }
+  private async openRun(file: MeshFile, name: string, key: string, ask: RunAsk): Promise<void> {
+    await this.openInner((inner) => this.runInner(file, name, key, ask, { ...inner, ...(inner.apart ? { apart: { ...inner.apart, fit: true } } : {}) }), joinMixed([[F(name)], [`장 ${fmtCount(ask.items.length)}개`]]), 'run');
+    // 처음 모형의 자리에 없으므로 바로 3D에 세운다
+    const { inner } = this;
+    if (inner?.kind === 'run' && !inner.view.aparting) await inner.view.toggleApart();
+    this.body?.querySelector<HTMLElement>('.plate-back')?.focus({ preventScroll: true });
+    this.body?.scrollTo?.({ top: 0 });
   }
 
   // ───────────────────────── 615차: 마감 바꿔 보기 ─────────────────────────
@@ -899,7 +984,7 @@ export class PlatesView {
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.finish) {
       this.finish = new m.FinishView({
-        show: () => host.show(), goods: () => this.getGoods(() => host.show()), quote: () => this.getQuote(() => host.show()), viewer: () => host.viewer(), refresh: () => host.refresh(), camera: (box) => host.camera(box), fly: (to) => host.fly(to), theme: () => host.theme(), relight: () => this.relight(),
+        show: () => host.show(), goods: () => this.getGoods(() => host.show()), quote: () => this.getQuote(() => host.show()), ...(host.base && host.apart ? { ...host.apart } : { viewer: () => host.viewer(), refresh: () => host.refresh(), camera: (box: Box3) => host.camera(box), fly: (to: CameraState) => host.fly(to), theme: () => host.theme(), relight: () => this.relight() }),
         modelled: () => { if (this.aparting) { this.aparting = false; this.apart!.close(); host.show(); } }, make: (ask, step) => this.makeFinish(ask, step), trial: (file, tapes, alive) => this.trial(file, tapes, alive), open: (file, name, tapes, key) => void this.openFinish(file, name, tapes, key), light: (own) => this.goOwn(own), layAt: (row, nth) => this.layAt(row, nth), cross: (row) => this.nest.grainOf(row) === 'cross',
         failed: (name, back, e) => host.failed(name, back, e), loaded: (name) => host.loaded(name),
       }, d, furn, this.edges);
@@ -980,8 +1065,8 @@ export class PlatesView {
     try {
       view = await make({
         show: (open) => host.show(open), notify: (...l) => { if (!quiet) host.notify(...l); }, track: (f) => host.track(f), modal: (back) => host.modal?.(back),
-        select: (sel) => { const v = this.inner?.view; if (!v) return; v.d.selection = sel; this.shine(v.shown_()); },
-        apart: { ...this.apartHost(), stage: d },
+        select: (sel) => { const { inner } = this; const v = inner?.view; if (!v) return; v.d.selection = sel; if (inner.kind === 'run') v.lit_(v.shown_()?.nodes ?? []); else this.shine(v.shown_()); },
+        apart: host.base && host.apart ? host.apart : { ...this.apartHost(), stage: d },
       });
     } catch (e) {
       console.error(e);
@@ -1002,18 +1087,21 @@ export class PlatesView {
   }
   private leave(gone = false): void {
     // 다른 문서를 여는 것이 아니면 3D 보기에 둔 사본을 뺀다
-    if (!gone) this.inner?.view.apart?.close();
+    if (!gone) { this.inner?.view.leave(); this.inner?.view.finish?.close(); this.inner?.view.apart?.close(); }
     this.inner?.view.drop();
     this.inner = null;
     this.shone = null;
   }
   /** 지은 것들을 「여러 현장 함께 재단」에 더한다 */
-  private async gatherSized(l: readonly Built[]): Promise<Mixed | null> {
+  private gatherSized(l: readonly Built[]): Promise<Mixed | null> {
+    return this.gatherViews(l.map((x) => ({ view: () => this.sizedView(x, {}), name: x.name, sets: x.sets })));
+  }
+  private async gatherViews(l: readonly { view(): Promise<PlatesView>; name: string; sets: number }[]): Promise<Mixed | null> {
     const failed: Mixed = ['모으지 못했습니다. 다시 시도하세요.'];
     try {
       const jobs: Job[] = [];
       for (const x of l) {
-        const view = await this.sizedView(x, {});
+        const view = await x.view();
         const job = await view.job();
         view.drop();
         if (!job) return failed;
@@ -1064,7 +1152,9 @@ export class PlatesView {
       this.mark();
       this.apart?.light(selectionIds(d, sel), selectionRanges(d, sel));
       const node = selectedNode(d, sel);
-      this.inner?.view.lit_(node === null ? [] : [node], true);
+      // 617차: 지은 부엌은 처음 모형과 노드가 다르다. 부엌에서 방금 누른 것만
+      this.inner?.view.lit_(this.inner.kind === 'run' ? (this.tapped ?? []) : node === null ? [] : [node], true);
+      this.tapped = null;
       return;
     }
     const v = this.host.viewer();
@@ -1199,7 +1289,7 @@ export class PlatesView {
 
   /** 떨어뜨려 놓은 동안인가(문서의 글 · 치수를 가린다) */
   get raised(): boolean {
-    return !!this.apart?.raised || !!this.checks?.hiding || !!this.inner?.view.raised;
+    return !!this.apart?.raised || !!this.checks?.hiding || (!!this.host.base && !!this.finish?.standing) || !!this.inner?.view.raised;
   }
   /** 590차: 보이기가 바뀌면 알아야 하는가(떨어뜨려 놓았거나 치수 도면을 펴 놓았다) */
   get watching(): boolean {
@@ -1211,9 +1301,14 @@ export class PlatesView {
     if (!inner) return (p && (this.apart?.home(p) ?? this.finish?.home(p))) ?? p;
     // 615차: 지은 가구의 사본이면 처음 모형의 같은 부품으로(노드가 같다)
     const { view } = inner;
-    const q = p && view.apart?.home(p);
+    const q = p && (view.apart?.home(p) ?? (view.host.base ? view.finish?.home(p) : null));
     if (!q) return p;
     const node = pickDeepest(view.d, q);
+    if (inner.kind === 'run') {
+      this.tapped = node === null || node < 0 ? [] : [node];
+      view.lit_(this.tapped, true);
+      return null;
+    }
     const [item, l] = node === null || node < 0 || !d.tree ? [] : [...nodeRanges(d.tree, d.scene, node)].filter(([i]) => i < d.scene.meshes.length)[0] ?? [];
     return item === undefined ? p : { ...q, id: d.scene.meshes[item]!.id, index: l![0]!.start, raw: l![0]!.start };
   }
@@ -1224,8 +1319,14 @@ export class PlatesView {
     this.checks?.cover(hidden);
     this.finish?.cover(hidden);
     this.apart?.cover(hidden);
-    this.inner?.view.apart?.cover(hidden);
+    this.inner?.view.coverStage(hidden);
     this.sizes?.changed();
+  }
+  /** 지은 가구의 사본이 처음 모형을 가린다. 부엌이면 그 안에서 연 것까지 */
+  private coverStage(hidden: Map<number, IndexRange[]>): void {
+    this.apart?.cover(hidden);
+    if (this.host.base) this.finish?.cover(hidden);
+    this.inner?.view.coverStage(hidden);
   }
   /** 재기나 견주기를 켜거나 껐다 */
   hold(): void {
@@ -1262,11 +1363,11 @@ export class PlatesView {
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.furn) {
       this.furn = new m.FurnView({
-        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.quote, this.orders, this.steps, this.loads, this.installs, this.shop, this.checks, this.match, this.resizer, this.finish, this.fit].forEach((x) => x?.regroup()),
+        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.quote, this.orders, this.steps, this.loads, this.installs, this.shop, this.checks, this.match, this.resizer, this.finish, this.fit, this.runs].forEach((x) => x?.regroup()),
         show: () => host.show(),
         light: (x) => this.goFurn(x),
         // 612차: 앞을 쓰는 것은 모두. 전에는 이미 연 점검 · 설명서 · 견적서 · 출고 · 설치도가 고치기 전의 앞에 남았다
-        faced: () => [this.steps, this.loads, this.installs, this.checks, this.quote, this.match, this.resizer, this.finish, this.fit].forEach((x) => x?.regroup()),
+        faced: () => [this.steps, this.loads, this.installs, this.checks, this.quote, this.match, this.resizer, this.finish, this.fit, this.runs].forEach((x) => x?.regroup()),
         apply: (kept, exact) => {
           this.pack?.apply(kept?.pack ?? null);
           this.goods?.apply(kept?.goods ?? null, kept?.aside ?? null);
@@ -1648,7 +1749,7 @@ export class PlatesView {
       sums.set(x.row, by.set(kind, (by.get(kind) ?? 0) + (longWork(kind) ? (x.len ?? 0) : x.count) / list.rows[x.row]!.count));
     }
     return jobOf({
-      key: print ? digestHex(new Uint8Array(print)) : '', file: d.name, list: edges.seen(list), shapes, edges, pieces: furn.pieces(), done: furn.marked(), works: (row) => this.draws.works(row), turn: (row) => this.nest.turnOf(row),
+      key: print ? digestHex(new Uint8Array(print)) : '', file: d.name, list: edges.seen(list), shapes, edges, pieces: furn.pieces(), done: furn.marked(), works: (row) => this.draws.works(row), rips: (row) => this.rips(row), turn: (row) => this.nest.turnOf(row),
       owner: (row, nth) => furn.owner(row, nth), units: furn.units.map((u) => ({ no: u.no, name: mixText(u.name) })),
       match: match?.asks() ?? [], fronts: faces?.boards ?? null, groups: faces?.groups, sets: sets ?? null,
       sums: (row) => [...(sums.get(row) ?? [])], goods: counted ? goods!.usage().map(({ key, title, size, mats, n, flip }) => ({ mark: key, name: title, size: [...size], mats: [...mats], n, ...(flip ? { flip } : {}) })) : null,
@@ -2062,7 +2163,8 @@ export class PlatesView {
     const { notice, warnings = [] } = this.file ?? {};
     const sums = list?.rows.length ? btn('가공 합계', () => this.toggleSums(), 'plate-sums') : null;
     sums?.setAttribute('aria-expanded', String(this.summing));
-    const { sized } = this.host;
+    // 617차: 지은 부엌은 다시 지어 마감도 바꾸고 벽에도 맞춘다
+    const sized = this.host.sized && !this.host.base;
     const apart = list?.rows.length && (!sized || this.host.apart) ? btn('조립 그림', () => void this.toggleApart(), 'plate-apart') : null;
     apart?.setAttribute('aria-expanded', String(this.aparting));
     // 판이 하나도 없어도 가구의 크기는 잰다
@@ -2112,17 +2214,19 @@ export class PlatesView {
     resize?.setAttribute('aria-expanded', String(this.resizing));
     const fit = list?.rows.some((x) => !x.bar) && !sized ? btn('현장 벽에 맞추기', () => void this.toggleFit(), 'plate-fit') : null;
     fit?.setAttribute('aria-expanded', String(this.fitting));
-    const old = list && !sized && btn('앞 판의 부품과 견주기…', () => pickSkp(old as HTMLElement, (file) => void this.versus.start(file, this.picked ? null : this.scope, this.guess)), 'plate-versus');
+    const runs = list?.rows.length && !this.host.sized ? btn('우리 장으로 벽 채우기', () => void this.toggleRuns(), 'plate-run') : null;
+    runs?.setAttribute('aria-expanded', String(this.filling));
+    const old = list && !this.host.sized && btn('앞 판의 부품과 견주기…', () => pickSkp(old as HTMLElement, (file) => void this.versus.start(file, this.picked ? null : this.scope, this.guess)), 'plate-versus');
     body.append(
       section(
         '판 부품',
-        sized ? null : h(
+        this.host.sized ? null : h(
           'div',
           { class: 'plate-scope', role: 'radiogroup', 'aria-label': '담을 것' },
           opt('radio', '화면에 보이는 것만', !this.picked, () => this.pick(false)),
           opt('radio', '고른 것만', this.picked, () => this.pick(true)),
         ),
-        sized ? null : opt('checkbox', '원처럼 그려진 다각형을 원·호로', this.guess, (on) => {
+        this.host.sized ? null : opt('checkbox', '원처럼 그려진 다각형을 원·호로', this.guess, (on) => {
           this.guess = on;
           void this.start(true);
         }),
@@ -2132,7 +2236,7 @@ export class PlatesView {
         ...notes.map((x) => hint(x)),
         ...[...(notice ? [notice.title, notice.text] : []), ...warnings].map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
         acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null, orders),
-        acts('작업', checks, sets, resize, fit, shop, loads),
+        acts('작업', checks, sets, resize, fit, runs, shop, loads),
         acts('인쇄', pack, sizes, steps, apart, draws, tags, puts, furn),
         acts('셈', sums, goods, nest, pool, cut, cost, stock, quote, finish),
         sized ? null : acts('목록', old || null, busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'), btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off')),
@@ -2233,6 +2337,7 @@ export class PlatesView {
       this.finish!.render(el);
     }
     if (fit && this.fitting) piece((el) => this.fit!.render(el));
+    if (runs && this.filling) piece((el) => this.runs!.render(el));
     if (loads && this.loading) piece((el) => this.loads!.render(el));
     if (puts && this.putting) {
       const el = h('div', { class: 'plate-piece' });

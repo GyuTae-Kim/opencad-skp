@@ -18,7 +18,7 @@ import { type FurnView, type Unit, unitOptions } from './furnview';
 import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
-import { standing, unitsOf } from './loadworld';
+import { ironsIn, standing, unitsOf } from './loadworld';
 import { moreBtn } from './more';
 import { nestLength } from './neststore';
 import { type Overlay, screenSegment, svgEl } from './overlay';
@@ -168,9 +168,8 @@ export class ResizeView {
   private async irons(unit: Unit): Promise<number[][]> {
     const goods = await this.host.goods();
     if (!goods || !(await goods.ready())) return [];
-    const own = new Set(unit.own);
     this.kinds = goods.loads().map((k) => ({ name: k.name, own: k.items.flatMap((x) => [...x.own]) }));
-    return goods.loads().flatMap((k) => k.items.flatMap((x) => (x.own.length && x.own.every((i) => own.has(i)) ? [[...x.own]] : [])));
+    return ironsIn(goods.loads(), unit);
   }
 
   // ───────────────────────── 묻기 ─────────────────────────
