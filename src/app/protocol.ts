@@ -157,6 +157,85 @@ export interface PlateAsk {
   was?: { name: string; file: Blob; /** 594차: 앞 판의 내용의 지문도 구한다 */ print?: true; /** 597차: 철물 목록에서 고른 것. 앞 판에서도 같은 것을 뺀다 */ picks?: GoodsPicks };
   /** 597차: 견줄 지금 판의 목록에서 철물이라 뺀 부품들(줄 · 몇째를 이어서) */
   out?: number[];
+  /** 614차: 이 치수로 고친 가구 하나의 목록을 낸다 */
+  size?: SizeAsk;
+}
+/** 614차: 치수를 바꾼 가구(convert/resize.ts). 쪽: 0 폭(왼쪽 → 오른쪽), 1 깊이(앞 → 뒤), 2 높이(아래 → 위) */
+export type SizeAxis = 0 | 1 | 2;
+/** 처음 끝(왼쪽 · 앞 · 아래)에서의 거리를, 맞은 끝에서의 거리를, 가운데를 지킨다. fill: 늘어선 줄의 간격을 지키며 늘어난 만큼 더하거나 뺀다 */
+export type SizeRule = 'lo' | 'hi' | 'mid' | 'fill';
+/** 늘어날 것을 사이마다 나누는 법 */
+export type SizeSplit = { how: 'even' | 'ratio' } | { how: 'one'; k: number } | { how: 'own'; grow: number[] };
+export interface SizeAsk {
+  /** 가구에 든 부품과 철물 하나하나의 조각들: apartsOf의 차례(찾은 목록 그대로의 것) */
+  own: number[];
+  irons: number[][];
+  /** 앞에서 본 오른쪽과, 앞이 보는 쪽(모형의 좌표) */
+  right: [number, number];
+  front: [number, number];
+  /** 새 폭 · 깊이 · 높이(mm). 그대로면 null */
+  to: [number | null, number | null, number | null];
+  split: [SizeSplit, SizeSplit, SizeSplit];
+  /** 「쪽 줄」 → 늘리지 않고 어디에 붙여 둘지 */
+  parts: Record<string, SizeRule>;
+  /** SizeGroup.key → 고른 것 */
+  groups: Record<string, SizeRule>;
+  /** 철물 구멍의 틀로 찾은 묶음들(613차): 구멍의 자리(모형의 좌표 mm, 셋씩). run: 늘어선 줄 */
+  kits: { at: number[]; run?: true }[];
+}
+/** 함께 움직이는 구멍과 홈의 묶음. i: 자리를 잰 부품(apartsOf의 차례), more: 함께 움직이는 다른 부품들 */
+export interface SizeGroup {
+  key: string;
+  axis: SizeAxis;
+  i: number;
+  more?: number[];
+  n: number;
+  /** 부품의 두 끝에서의 거리 */
+  at: [number, number];
+  rule: SizeRule | 'tie';
+  by: number;
+  /** 판의 윤곽에 이어진 것(따낸 자리 · 열린 홈) */
+  main: boolean;
+  irons: number;
+  run?: { pitch: number; n: number; now?: number };
+  /** 앞에서 본 좌표의 네모(작은 쪽 셋, 큰 쪽 셋) */
+  box: number[];
+}
+/** 짓지 못한 까닭. room 늘릴 자리가 없음 · span 사이가 없어짐 · part 부품이 없어짐 · out 구멍이나 홈이 판 밖으로 · hit 서로 겹침 · iron 철물이 판보다 넓음 · skew 비스듬히 놓인 판이 늘릴 자리에 걸침 · dense 휘거나 촘촘한 윤곽이라 늘릴 데를 모름 · curve 원이나 호가 갈림 · bend 면이 평평하지 않게 됨 · lost 지은 뒤 부품으로 읽지 못함 */
+export interface SizeStop {
+  why: 'room' | 'span' | 'part' | 'out' | 'hit' | 'iron' | 'skew' | 'dense' | 'curve' | 'bend' | 'lost';
+  axis: SizeAxis;
+  i?: number;
+  own?: number[];
+  k?: number;
+  by?: number;
+}
+/** 셈의 답과, 지었으면 고친 부품만 든 그물과 모서리(문서의 장면과 차례가 같다) */
+export type SizeMade = SizeReport & { scene?: Pick<Scene3d, 'meshes' | 'lines'> & { meta: Record<string, unknown> } };
+export interface SizeReport {
+  size: [number, number, number];
+  now: [number, number, number];
+  axes: { axis: SizeAxis; from: number; to: number; /** 늘 수 있는 사이: 처음 끝에서의 자리와 늘어난 만큼 */ spans: { lo: number; hi: number; grow: number }[] }[];
+  /** 부품마다 두 끝이 옮겨 간 거리. can: 늘릴지 고를 수 있다 */
+  parts: { i: number; /** 찾은 목록의 줄 */ row: number; axis: SizeAxis; by: [number, number]; can?: true }[];
+  groups: SizeGroup[];
+  /** 칸을 가로지르는데 늘리지 않은 철물과 모자란(줄었으면 남는) 길이 */
+  short: { own: number[]; axis: SizeAxis; by: number }[];
+  /** 늘릴 자리에 걸쳤지만 판이 아니라 늘리지 않은 것 */
+  off: { i: number; axis: SizeAxis }[];
+  /** 넓게 따낸 자리인데 판과 함께 넓어진 것과 그만큼 */
+  opened: { i: number; axis: SizeAxis; by: number }[];
+  /** 다보에 얹은 선반이 새 자리에서 가까운 구멍과 어긋나는 만큼 */
+  perched: { i: number; by: number }[];
+  /** 한 줄에 놓인 같은 구멍들인데 간격이 달라진 것: 레일처럼 함께 뚫는 것이면 틀로 기억하거나 고른다 */
+  parted: { i: number; axis: SizeAxis; n: number }[];
+  stops: SizeStop[];
+  /** 처음에는 맞던 자리가 지은 뒤 달라진 것(부품 둘씩). holes 구멍이 어긋나거나 짝이 없어짐 · apart 떨어짐 · bite 파고듦 */
+  worse: { a: number; b: number; why: 'holes' | 'apart' | 'bite' }[];
+  /** 부품마다 앞에서 본 크기의 앞뒤 */
+  boxes?: { i: number; was: [number, number, number]; now: [number, number, number] }[];
+  /** 새 모양의 모서리(장면의 좌표, 두 점씩) */
+  lines: Float32Array;
 }
 /** 563차: 판이 아닌 까닭: 휜 면, 비스듬한 면(두께가 고르지 않음), 막대·덩어리, 속이 비었거나 꺾인 모양, 닫힌 입체가 아님, 속이 막힌 빈 데의 벽(568차 — 부품이 아니라 바깥 덩이의 일부), 철물이라 뺀 것(597차 — app/aside.ts) */
 export type PlateWhy = 'curved' | 'sloped' | 'block' | 'hollow' | 'open' | 'void' | 'goods';
@@ -790,6 +869,8 @@ export interface MeshResult {
   goods?: PlateGoods;
   /** 611차: 줄마다, 놓인 판마다의 자세 */
   lays?: PlateLay[][];
+  /** 614차: 치수를 바꾼 가구 */
+  sized?: SizeMade;
   /** 572차: 앞 판의 부품과 견준 것. 앞 판을 읽지 못했으면 그 알림만 */
   versus?: PlateVersus | { refused: ParseNotice };
 }

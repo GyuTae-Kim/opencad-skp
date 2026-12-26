@@ -349,7 +349,7 @@ export function readStock(v: unknown): Stock | null {
   out.next = whole(e.n, most + 1) ? e.n : most + 1;
   for (const x of list(e.l)) { const [k, name, dims] = list(x); if (word(k) && word(name) && list(dims).every((y) => typeof y === 'number' && Number.isFinite(y))) out.links.set(word(k), { name: word(name), dims: list(dims) as number[] }); }
   for (const x of list(e.o)) { const [kind, name, dims, to, own] = list(x); const k = KINDS.find((y) => y === kind); const [a, b] = k ? [sizes(dims, SHAPE[k][0]), sizes(own, SHAPE[k][0])] : [null, null]; if (k && a && b && word(name) && word(to)) out.olds.push({ was: { kind: k, name: word(name), dims: a }, to: { name: word(to), dims: b } }); }
-  for (const x of list(e.h)) { const [k, l] = list(x); const own = list(l).map((y) => list(y)).filter(([id, n]) => ids.has(id as number) && whole(n, 1)) as [number, number][]; if (word(k) && own.length) out.holds.set(word(k), new Map(own)); }
+  for (const x of list(e.h)) { const [k, l] = list(x); const own = list(l).map((y) => list(y)).filter(([id, n]) => ids.has(id as number) && whole(n)) as [number, number][]; /* 614차: 다 써서 0이 된 몫도 읽는다. 버리면 쓴 것을 되돌려도 몫이 돌아오지 않는다 */ if (word(k) && own.length) out.holds.set(word(k), new Map(own)); }
   for (const [from, to] of [[e.s, out.sites], [e.t, out.shops]] as const) for (const x of list(from)) { const [k, y] = list(x); if (word(k)) to.set(word(k), word(y)); }
   out.me = word(e.f);
   return out;

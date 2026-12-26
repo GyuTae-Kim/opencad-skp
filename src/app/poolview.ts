@@ -8,6 +8,7 @@
  * - 표시는 저마다의 파일의 기억(keep.ts)으로도 옮겨 적는다. 그 파일을 열면 「잘랐음」이 이어진다. 그 파일에서 그사이 표시한 것도 모음을 펼 때 맞춘다
  * - 같은 판인지는 이름과 두께가 같을 때만 저절로이고, 나머지는 묻는다
  * - 611차: 각재도 모아 한 원재에서 자르고(barview.ts) 재료비와 살 것에 넣는다. 부품마다의 가공 도면도 모은 채 한 번에 인쇄한다(drawview.ts DrawSite)
+ * - 614차: 가공 도면과 작업장에 그 파일에서 찾은 철물 구멍의 묶음도 나온다(pool.ts JobKit)
  * - 일의 양: 부품의 수(목록을 지을 때마다)와 원판에 앉히는 셈
  */
 import type { NestPlan } from '../convert/nest';
@@ -38,10 +39,11 @@ import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
 import { noTextOf, setLetters, siteLetter } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
-import { asksOf, backOf, countsOf, emptyPool, type Job, jobFile, jobNo, joinable, kinOf, leftIn, lotsOf, type Pool, poolFile, poolList, type PoolList, readPool, removeJob, replaceJob, setSets, siteOf, syncJob, tintOf } from './pool';
+import { asksOf, backOf, countsOf, emptyPool, type Job, jobFile, jobNo, joinable, kinOf, kitsIn, leftIn, lotsOf, type Pool, poolFile, poolList, type PoolList, readPool, removeJob, replaceJob, setSets, siteOf, syncJob, tintOf } from './pool';
 import { loadPool, loadSame, savePool, saveSame } from './poolstore';
 import { MARGIN, PAPERS } from './printscale';
 import type { PlateLoop, PlateRow } from './protocol';
+import { rowSaid, sayFor } from './setjob';
 import type { KeptDone } from './shopmarks';
 import { ShopView } from './shopview';
 import { renameSite } from './stock';
@@ -302,6 +304,15 @@ export class PoolView {
     const n = countsOf(made);
     this.done(joinMixed([[F(made.site)], [`부품 ${fmtCount(n.all)}개를 모았습니다`], ...(n.bars ? [[`각재 ${fmtCount(n.bars)}개를 모았습니다`]] : []), ...(n.cut ? [[`이미 자른 부품 ${fmtCount(n.cut)}개는 뺐습니다`]] : []), ...(n.started ? [[`그 파일에서 자르기 시작한 원판에 든 부품 ${fmtCount(n.started)}개는 뺐습니다`]] : []), ...(made.bars ? [[`각재 ${fmtCount(made.bars)}개를 담지 않은 파일입니다`]] : [])]), `site-${made.id}`);
   }
+  /** 614차: 치수를 바꿔 지은 가구들을 한꺼번에. 같은 모형에서 나왔어도 저마다의 현장이다. 이미 모은 것이면 다시 읽는다 */
+  async gather(l: readonly Job[]): Promise<void> {
+    for (const job of l) {
+      const had = this.fresh().jobs.find((x) => x.key && x.key === job.key);
+      await this.add(job, 'apart');
+      if (had) had.sets = job.sets;
+    }
+    if (l.length > 1) this.done([`현장 ${fmtCount(l.length)}곳을 모았습니다`]);
+  }
   private async addMine(): Promise<void> {
     const turn = ++this.turn;
     const job = await this.host.mine().catch((e: unknown) => (console.error(e), null));
@@ -448,7 +459,7 @@ export class PoolView {
       cut: () => (cut === undefined ? null : typeof cut === 'string' ? { why: cut } : { size: cut, ...(sides ? { sides } : {}), ...(mills ? { mills } : {}) }),
       drawing: (_, on) => (on ? { loops, edges: edge(part.bold ?? part.edge), from: at } : { loops: part.shape, edges: edge(part.edge), from: [0, 0] }),
     };
-    return drawingPage({ list: { rows: [line], other: [], rough: 0, guessed: 0, size: [0, 0], unit: job.unit }, shapes: [part.shape], edges, row: 0, count: own.length, units: this.d.units, paper, sawn, ...(room ? { room } : {}) });
+    return drawingPage({ list: { rows: [line], other: [], rough: 0, guessed: 0, size: [0, 0], unit: job.unit }, shapes: [part.shape], edges, row: 0, count: own.length, units: this.d.units, paper, sawn, ...(room ? { room } : {}), sets: rowSaid(kitsIn(job, r), 0, sayFor(this.d.units)) });
   }
 
   // ───────────────────────── 탭 ─────────────────────────

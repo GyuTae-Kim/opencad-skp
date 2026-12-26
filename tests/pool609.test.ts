@@ -5,7 +5,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { nestSteps, type NestPlan, type NestSetup, ordered, poolSteps, type PoolWay } from '../src/convert/nest';
 import { readNo, setLetters, SITE, siteLetter, noText } from '../src/app/partno';
-import { asksOf, backOf, boardsOf, emptyPool, type Job, jobNo, kinOf, layerIn, lotsOf, type Pool, poolFile, poolList, readPool, removeJob, replaceJob, setSets, startedIn, syncJob } from '../src/app/pool';
+import { asksOf, backOf, boardsOf, emptyPool, type Job, jobNo, kinOf, layerIn, lotsOf, type Pool, poolFile, poolList, readPool, jobFile, kitsIn, removeJob, replaceJob, setSets, startedIn, syncJob } from '../src/app/pool';
+import { mixText } from '../src/app/i18n';
+import { rowSaid, sayFor } from '../src/app/setjob';
+import { DEFAULT_UNITS } from '../src/app/units';
+import type { HoleSet } from '../src/convert/holesets';
 import { barGroups } from '../src/convert/lengths';
 import { type LaidSheet } from '../src/app/laid';
 import type { DonePiece } from '../src/app/shopmarks';
@@ -155,5 +159,17 @@ describe('609차: 표시와 굳은 원판', () => {
     replaceJob(pool, 1, { ...pool.jobs[0]!, key: '9'.repeat(64), rows: [bar(1, 2, 950, '미송')] });
     expect(pool.done.laid!.bars!.map((x) => x.spots.map((s) => [noText(s.no), s.gone ?? '']))).toEqual([[['가-2', 'free'], ['나-2', '']]]);
     expect([startedIn({ list: [{ no: 5, mask: 1, at: 'a', path: '', own: '', unit: 1 }], laid: { sheets: [], bars: [{ ...pool.done.laid!.bars![0]!, spots: [{ ...spot(2, 0), no: 5, at: 'a' }, { ...spot(2, 0), no: 6, at: 'b' }] }] } })]).toEqual([new Set(['a', 'b'])]);
+  });
+  it('614차: 줄에 든 철물 구멍의 묶음을 틀과 함께 담아 파일로 옮겨도 같은 글이다. 틀이 없거나 구멍의 수가 틀과 다른 묶음은 버린다', () => {
+    const side = { edge: true, holes: [{ d: 35, depth: 13, u: 22.5, v: 0 }, { d: 3, depth: 10, u: 32, v: 22.5 }] };
+    const kits: HoleSet[] = [{ id: 'a', name: '경첩 A', side, hand: false }, { id: 'b', name: '경첩 B', side, hand: false }];
+    const spots = [{ at: 0, p: [100, 22.5, 0] as [number, number, number] }, { at: -1, p: [122.5, 32, 0] as [number, number, number] }];
+    const made = job(1, [[1, [700, 400, 18], '참나무', 2]]);
+    const one: Job = { ...made, kits, rows: [{ ...made.rows[0]!, draw: { kits: [{ of: [0], face: 1, edge: 0, spots }, { of: [0, 1], face: 1, edge: 0, spots: spots.map((s) => ({ ...s, at: 0 })) }] } }] };
+    const back = (x: Job): Job => (readPool(jobFile(x)) as { job: Job }).job;
+    const said = (x: Job): string[] => rowSaid(kitsIn(x, 0), 0, sayFor({ ...DEFAULT_UNITS, lengthUnit: 'mm' } as never)).map(mixText);
+    expect([back(one), said(back(one))]).toEqual([one, ['경첩 A / 경첩 B 2/2', '경첩 A 1/2: 빠진 구멍 · 지름 3, 깊이 10 mm 막힌 구멍 · 왼쪽 끝에서 122.5, 아래쪽 끝에서 32 mm']]);
+    const broken = [{ ...one, kits: [] }, { ...one, rows: [{ ...one.rows[0]!, draw: { kits: [{ of: [0], face: 1, edge: 0, spots: spots.slice(1) }] } }] }] as Job[];
+    expect(broken.map((x) => said(back(x)))).toEqual([[], []]);
   });
 });

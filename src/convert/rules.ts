@@ -68,6 +68,8 @@ export interface MeshFile {
   goods?: PlateGoods;
   /** 611차: 놓인 판마다의 자세(app/matchjob.ts) */
   lays?: PlateLay[][];
+  /** 614차: 치수를 바꾼 가구 */
+  sized?: MeshResult['sized'];
   /** 572차: 앞 판의 부품과 견준 것 */
   versus?: MeshResult['versus'];
 }

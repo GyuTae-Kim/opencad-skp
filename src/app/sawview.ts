@@ -6,6 +6,7 @@
  * - 조각은 그것을 낸 걸음의 번호로 부른다. 새 이름을 붙이면 무늬의 묶음(A, B)이나 부품 번호와 헷갈린다
  * - 그림은 켤 조각만 크게 그리고, 원판의 어디인지를 옆에 작게 보인다. 조기대와 톱날은 색이 아니라 굵기와 빗금으로 가른다
  */
+import type { SawLine } from '../convert/nestdxf';
 import type { Room, SawBoard, SawOut, SawPlan, SawStep } from '../convert/sequence';
 import { SLIM } from '../convert/sequence';
 import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
@@ -107,6 +108,12 @@ export const stuckText = (t: SawTold): Mixed => mix`끝에서 끝까지 잘라 �
 const n = (v: number): string => String(+v.toFixed(2));
 /** 배치도에 겹칠 켜는 줄(끝까지 가는 두 끝)과, 그 가운데에 적을 차례 번호 */
 export const sawCuts = ({ steps }: SawPlan): [number, number, number, number][] => steps.map(({ axis, at, room: r }) => (axis ? [r[0], at, r[2], at] : [at, r[1], at, r[3]]));
+/** 614차: DXF에 둘 켜는 줄: 톱날의 가운데 */
+export const sawLines = ({ steps }: SawPlan, kerf: number): SawLine[] => steps.map(({ axis, at, room: r }) => {
+  const v = at + kerf / 2;
+  const [a, b] = axis ? [[r[0], v], [r[2], v]] as const : [[v, r[1]], [v, r[3]]] as const;
+  return { a: [...a], b: [...b], no: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+});
 export function sawNumbers({ steps }: SawPlan, length: number, width: number): string {
   const most = Math.max(length, width) / 42;
   return steps.map(({ axis, at, room: r }, k) => {

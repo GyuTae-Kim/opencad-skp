@@ -142,6 +142,22 @@ describe('612차: 켜는 차례의 화면', () => {
     while (!r.done) r = steps.next();
     const li = r.value!.querySelectorAll('.nest-sheets > li')[0]!;
     expect([li.querySelectorAll('.saw-no').length, strip(a.texts('.saw-steps > li', li))]).toEqual([before.length, strip(before)]);
+    // 614차: 배치 CSV와 DXF에도 같은 번호다. 켜는 줄마다 하나씩
+    const blobs: Blob[] = [];
+    const url = URL as { createObjectURL?: unknown; revokeObjectURL?: unknown };
+    Object.assign(url, { createObjectURL: (x: Blob) => (blobs.push(x), 'blob:a.test/1'), revokeObjectURL() {} });
+    off.push(() => { delete url.createObjectURL; delete url.revokeObjectURL; });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const text = (x: Blob): Promise<string> => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.readAsText(x); });
+    a.root.querySelector<HTMLElement>('.nest-csv')!.click();
+    a.root.querySelector<HTMLElement>('.nest-dxf')!.click();
+    await vi.waitFor(() => expect(blobs.length).toBe(2), { interval: 5 });
+    const [head, ...lines] = (await text(blobs[0]!)).trim().split('\r\n').map((x) => x.replaceAll('"', '').split(','));
+    const of = a.nest.matchOf();
+    const told = a.nest.boardsOf()!.sheets.flatMap((s) => s.pieces.map((p) => /걸음 (\d+)/.exec(of(p.row, p.nth))?.[1] ?? '')).sort();
+    expect([head!.at(-1), lines.filter((x) => x[1]).map((x) => x.at(-1)).sort(), lines.filter((x) => !x[1]).every((x) => Number(x.at(-1)) > 0)]).toEqual(['켜는 걸음', told, true]);
+    const dxf = (await text(blobs[1]!)).split('\n').map((x) => x.trim());
+    expect(dxf.filter((x, k) => x === 'SAW' && dxf[k - 1] === '8').length).toBe(a.nest.boardsOf()!.sheets.reduce((n, _, k) => n + a.unfold(k).length, 0));
     const labels = new LabelView(a.d, () => false, a.edges, undefined, () => a.furn, undefined, undefined, undefined, () => a.nest.matchOf());
     labels.set(a.list, []);
     const form = document.body.appendChild(document.createElement('div'));

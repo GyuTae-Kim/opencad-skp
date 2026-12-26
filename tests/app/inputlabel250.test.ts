@@ -216,7 +216,7 @@ const FIELD: Record<number, Row> = {
   130: { what: '묶음에 더할 부품 번호', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름표가 부품 번호라고 말하고, 없는 번호면 까닭', code: /^\s*const add = h\('input', \{ type: 'text', class: 'nest-input', 'data-match': `add-\$\{k\}`, / },
   // 612차 원판을 켜는 차례
   131: { what: '조기대의 가장 먼 자리 · 톱의 가장 긴 켜기 · 겹쳐 켤 장수', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름 끝의 단위(mm·in), 까닭 글이 쓸 수 있는 값과 비웠을 때를 말한다', code: /^\s*const x = h\('input', \{ type: 'text', class: 'nest-input', 'data-saw': key, / },
-  132: { what: '남는 토막도 가장자리 여유까지 걷기 · 배치도 인쇄와 이름표에 차례 적기', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('input', \{ type: 'checkbox', 'data-saw': key \}\);$/ },
+  132: { what: '남는 토막도 가장자리 여유까지 걷기 · 배치도 인쇄, 이름표, 배치 CSV와 DXF에 차례 적기', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('input', \{ type: 'checkbox', 'data-saw': key \}\);$/ },
   133: { what: '먼저 켤 쪽', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const first = h\('select', \{ class: 'nest-input', 'data-saw': 'first' \}, / },
   // 613차 굳은 원판의 남는 토막, 철물 구멍의 틀
   134: { what: '굳은 원판의 남는 토막부터 쓰기 · 토막마다 쓸지', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('input', \{ type: 'checkbox', class: cls \}\);$/ },
@@ -224,6 +224,11 @@ const FIELD: Record<number, Row> = {
   136: { what: '본보기가 있는 부품 · 기준 변 · 다른 부품에 있는 짝 · 이 구멍에 다는 철물', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('select', \{ class: 'nest-input', 'data-sets': key, / },
   137: { what: '틀의 이름', kind: 'text', shown: 'label 감쌈', a: '통과', code: /^\s*const name = h\('input', \{ type: 'text', class: 'nest-input', 'data-sets': `name-\$\{id\}`, / },
   138: { what: '틀의 구멍마다의 지름 · 깊이 · 변에서 · 변을 따라', kind: 'text', shown: '칸 곁 글', a: '통과', format: '이름의 끝에 단위(mm·in), 깊이는 비우면 뚫린 것이라고 머리 줄이 말한다', code: /^\s*const el = h\('input', \{ type: 'text', class: 'nest-input', 'data-sets': key, / },
+  // 614차 크기를 바꾼 가구
+  139: { what: '새 폭 · 높이 · 깊이와 칸마다의 새 너비, 집마다의 표', kind: 'text', shown: 'label 감쌈', a: '통과', format: '이름의 끝에 단위(mm·in). 비우면 그대로라 지금 크기를 자리 글로 보인다. 표는 머리 줄이 이름과 단위를 말한다', code: /^\s*const x = h\('input', \{ type: 'text', class: 'nest-input', 'data-size': key, / },
+  140: { what: '나누는 법 · 늘릴 부품 · 구멍과 홈이 지킬 자리', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('select', \{ class: 'nest-input', 'data-size': key, / },
+  141: { what: '크기를 바꿀 가구', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const pick = h\('select', \{ class: 'nest-input', 'data-size': 'unit', / },
+  142: { what: '3D 보기에 새 모양을 옅게 겹쳐 보기', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const check = h\('input', \{ type: 'checkbox', 'data-size': 'ghost' \}\);$/ },
   // 606차 포장과 출고
   102: { what: '한 묶음의 무게와 크기의 한계, 재질의 밀도', kind: 'text', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('input', \{ type: 'text', class: 'nest-input', 'data-load': id, inputmode: 'decimal', / },
   103: { what: '부품으로(조립한 채) 쌀 가구와 따로 쌀 것', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('input', \{ type: 'checkbox', 'data-load': id \}\);$/ },
@@ -269,6 +274,7 @@ const FILES: Record<string, number[]> = {
   'app/stockview.ts': [117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127],
   'app/matchview.ts': [128, 129, 130],
   'app/setsview.ts': [135, 136, 137, 138],
+  'app/resizeview.ts': [139, 140, 141, 142],
   'app/loadview.ts': [102, 105, 106, 103, 104],
   'app/quoteview.ts': [95, 96, 97, 98, 99, 100, 101],
   'app/exporter.ts': [6, 7],
@@ -285,7 +291,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 138 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 142 }, (_, i) => i + 1);
 /** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
 const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
@@ -345,9 +351,9 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     // 604차: 91~94(만들기 전 점검의 경첩 쪽 · 값 · 볼 것 · 종이) — 통과·감싼 label 각 +4, 받는 꼴 안내 +1
     // 603차: 89·90(조립 설명서의 가구 · 종이) — 통과·감싼 label 각 +2
     // 588차: 42~44(가공 도면의 부품 번호 · 종이와 재는 기준 · 가공이 있는 부품만) — 통과·감싼 label 각 +3, 받는 꼴 안내 +1
-    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138], [1], [12]]);
-    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 65, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137], [12, 18, 84], [11, 13, 14, 25, 26, 27, 61, 66, 138], [1]]);
-    expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35, 38, 40, 42, 60, 61, 64, 70, 84, 92, 113, 116, 117, 118, 126, 129, 130, 131, 138]);
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 65, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 139, 140, 141, 142], [12, 18, 84], [11, 13, 14, 25, 26, 27, 61, 66, 138], [1]]);
+    expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35, 38, 40, 42, 60, 61, 64, 70, 84, 92, 113, 116, 117, 118, 126, 129, 130, 131, 138, 139]);
     // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
     for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);
     expect(SITE.test(`h('label', { class: 'search-label', for: id }, find)`)).toBe(false);
@@ -398,7 +404,8 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     // 599차: 재단 의뢰표의 글 칸(72번) — 이름은 감싼 label이 보이고, 자리 글은 비워 두면 적을 처음 글이다(칸의 이름 · 「이름 없는 서식」 등)
     // 600차: 도면 한 벌의 글 칸(80번) — 이름은 감싼 label이 보이고, 자리 글은 비워 두면 쓸 장면의 이름이다
     // 607차: 현장의 이름(105번) — 이름은 감싼 label이 보이고, 자리 글은 비워 두면 적을 이름(견적서의 받는 사람이나 파일 이름)이다
-    expect(ph).toEqual({ 'app/i18n.ts': 2, 'app/loadview.ts': 2, 'app/nestview.ts': 4, 'app/orderview.ts': 1, 'app/quoteview.ts': 3, 'app/sheetsview.ts': 1, 'app/styles.css': 1 });
+    // 614차: 새 폭 · 높이 · 깊이(139번) — 이름은 감싼 label이 보이고, 자리 글은 비워 두면 그대로인 지금 크기다
+    expect(ph).toEqual({ 'app/i18n.ts': 2, 'app/loadview.ts': 2, 'app/nestview.ts': 4, 'app/orderview.ts': 1, 'app/quoteview.ts': 3, 'app/resizeview.ts': 1, 'app/sheetsview.ts': 1, 'app/styles.css': 1 });
     const nest = read('app/nestview.ts');
     expect([nest.includes('label(f, this.unit), lot === undefined ? null : this.typed[f], value, set);'), nest.includes("return h('label', { class: 'nest-field' }, h('span', {}, name), input);"), nest.includes('x.placeholder = v;')]).toEqual([true, true, true]);
     // (다) 꼭 넣어야 하는 칸: 없음

@@ -134,7 +134,7 @@ const VOID_SITES: Record<string, How> = {
   'installview.ts this.paint': { n: 1, inner: [['src/app/installview.ts', 'paint', /await this\.pictures\([\s\S]*\} catch \(e\) \{/]] },
   'shopview.ts this.getInstalls': { n: 1, inner: [['src/app/platesview.ts', 'getInstalls', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 609차: 여러 현장 함께 재단의 조각 받기(〃), 이 파일과 다른 파일의 부품 모으기(catch — 까닭은 묶음의 까닭 줄), 저장한 모음 열기와 다른 현장으로 더하기(기억은 거절하지 않는다), 인쇄(try·catch — 〃), 브라우저에 두기(거절하지 않고 false). 설치도의 DXF(try·catch — 까닭은 상태 줄)
-  'platesview.ts this.togglePool': { n: 2, inner: [['src/app/platesview.ts', 'togglePool', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.togglePool': { n: 2, inner: [['src/app/platesview.ts', 'getPool', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 610차: 가진 재료와 발주의 조각 받기(〃), 모을 때 철물 목록의 조각 받기(〃 — 앞의 것과 같은 자리), 엑셀 파일 만들기와 장부 CSV 읽기(try·catch — 까닭은 묶음의 까닭 줄), 장부 파일 읽기(글로 읽지 못하면 받지 않은 까닭의 글)
   'platesview.ts this.toggleStock': { n: 2, inner: [['src/app/platesview.ts', 'getStock', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'platesview.ts this.getStock': { n: 1, inner: [['src/app/platesview.ts', 'getStock', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
@@ -149,10 +149,18 @@ const VOID_SITES: Record<string, How> = {
   'setsview.ts this.ready': { n: 1, inner: [['src/app/setsview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed\] = /]] },
   'setsview.ts this.again': { n: 2, inner: [['src/app/setsview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed\] = /]] },
   'setsview.ts this.take': { n: 1, inner: [['src/app/setsview.ts', 'take', /await file\.text\(\)\);\s*\} catch \(e\) \{/]] },
+  // 614차 크기를 바꾼 가구: 조각을 받지 못하면 host.failed가, 가구를 열지 못하면 알림이 말하고, 재거나 짓지 못하면 그 묶음에 적는다
+  'platesview.ts this.toggleResize': { n: 2, inner: [['src/app/platesview.ts', 'getResizer', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.openSized': { n: 1, inner: [['src/app/platesview.ts', 'openSized', /await this\.sizedView\([\s\S]*\} catch \(e\) \{[\s\S]*host\.notify\(/]] },
+  'resizeview.ts this.measure': { n: 3, inner: [['src/app/resizeview.ts', 'measure', /await this\.furn\.ready\(\)[\s\S]*\} catch \(e\) \{/]] },
+  'resizeview.ts this.build': { n: 4, inner: [['src/app/resizeview.ts', 'build', /await this\.host\.make\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed\] = /]] },
+  'resizeview.ts this.gather': { n: 1, inner: [['src/app/platesview.ts', 'gatherSized', /await pool\.gather\([\s\S]*\} catch \(e\) \{/]] },
+  'resizeview.ts this.buildAll': { n: 1, inner: [['src/app/resizeview.ts', 'buildAll', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/], ['src/app/platesview.ts', 'gatherSized', /await pool\.gather\([\s\S]*\} catch \(e\) \{/]] },
+  'resizeview.ts this.load': { n: 1, inner: [['src/app/resizeview.ts', 'load', /await file\.arrayBuffer\(\)[\s\S]*\} catch \(e\) \{/]] },
   'matchview.ts this.find': { n: 3, inner: [['src/app/matchview.ts', 'find', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true/]] },
   'matchview.ts this.price': { n: 2, inner: [['src/app/matchview.ts', 'price', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*console\.error/]] },
   'matchview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
-  'platesview.ts this.job': { n: 3, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.job': { n: 4, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'poolview.ts this.addMine': { n: 1, inner: [['src/app/poolview.ts', 'addMine', /this\.host\.mine\(\)\.catch\(/]] },
   'poolview.ts this.take': { n: 2, inner: [['src/app/poolview.ts', 'take', /await file\.text\(\)[\s\S]*\} catch \(e\) \{/]] },
   'poolview.ts this.use': { n: 1, inner: [['src/app/keep.ts', 'open', /await this\.print;[\s\S]*\} catch \{/]] },

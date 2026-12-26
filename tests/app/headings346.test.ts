@@ -75,6 +75,8 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/checkview.ts': { h1: 1, h2: 2, h4: 1 },
   // 613차: 철물 구멍의 틀 — 틀마다의 찾은 것(「철물 구멍의 틀」 묶음 안)
   'src/app/setsview.ts': { h4: 1 },
+  // 614차: 크기를 바꾼 가구 — 달라진 부품의 표(「크기를 바꾼 가구」 묶음 안)
+  'src/app/resizeview.ts': { h4: 1 },
   // 603차: 조립 설명서 — 탭의 단계마다(「조립 설명서」 묶음 안), 인쇄하는 쪽의 제목과 그 아래의 철물 · 단계
   'src/app/stepview.ts': { h1: 1, h2: 2, h4: 1 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)

@@ -4,10 +4,10 @@
  * 597차: 어느 묶음을 철물로 셀지 고르는 데 드는 표(app/goods.ts)를 목록과 함께 준다. 견줄 때는 철물의 조각을 두 판에서 모두 빼고 견준다: 지금 판은 화면이 뺀 것 그대로, 앞 판은 고른 것을 같은 셈에 넣어
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
-import type { GoodsPicks, MeshResult, MeshScope, PlateGoods, PlatePiece } from '../app/protocol';
+import type { GoodsPicks, MeshResult, MeshScope, PlateGoods, PlateList, PlatePiece, PlateRow } from '../app/protocol';
 import type { SkpTreeInfo } from '../meta';
 import type { SkpMaterialStat } from '../scene';
-import { apartsOf } from '../app/apartmesh';
+import { apartsOf, boxOf } from '../app/apartmesh';
 import { type Cut, cutList, spotsOf } from '../app/aside';
 import { meshMaterials, readTreeInfo } from '../app/doc';
 import { asideOf, goodsTable } from '../app/goods';
@@ -64,6 +64,77 @@ export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): M
   if (frames.length) goods.frames = new Map(frames);
   if (mouths.length) goods.mouths = mouths;
   return { ...said, goods, shapes: plateShapes(r, mmPerSceneUnit(scene.units)), prints: partPrints(r, mmPerSceneUnit(scene.units)), lays: laysOf(r), data: new TextEncoder().encode(outlineDxf(loops, size, r.list.unit, texts)).slice().buffer };
+}
+
+/**
+ * 614차: 가구 하나의 치수를 바꿔 지은 다음(resize.ts) 그 장면에서 같은 길로 부품을 다시 찾는다. 지은 것이 셈한 크기로 읽히는지와, 처음에는 맞던 붙는 자리와 구멍이 그대로 맞는지도 여기서 본다.
+ * 짓지 못했으면 까닭만 준다
+ */
+export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope): Promise<MeshResult> {
+  const { resizeScene } = await import('./resize');
+  const { size: ask, ...plates } = scope.plates!;
+  checkScope(scene, scope);
+  const was = scenePlates(scene, scope);
+  const none: MeshResult = { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: was ? was.list : 'none' };
+  if (!was) return none;
+  const { report, scene: next, parts, before, checks } = resizeScene(scene, was, ask!);
+  if (!next || !parts || !before) return { ...none, sized: report };
+  const mm = mmPerSceneUnit(scene.units);
+  const read = (x: { scene: Scene3d; parts: MeshScope['parts'] }): MeshResult => sceneToPlates(x.scene, name, { ...scope, parts: x.parts, hidden: 0, meshes: x.scene.meshes.length, triangles: x.scene.meshes.reduce((n, m) => n + triCount(m), 0), plates });
+  const [old, out] = [read(before), read({ scene: next, parts })];
+  if (typeof old.plates !== 'object' || typeof out.plates !== 'object') return { ...none, sized: { ...report, stops: [{ why: 'lost', axis: 0 }] } };
+  /** 목록의 부품 하나하나가 처음의 어느 부품인가: 노드이거나, 한 노드에 여럿이면 자리로 */
+  const known = (at: Scene3d, list: PlateList, where: 'was' | 'box'): { at: Map<number, PlateRow>; of: Map<string, number> } => {
+    const l = apartsOf({ scene: at, tree: readTree(at) }, list);
+    const byNode = new Map(l.flatMap((a) => (a.node >= 0 ? [[a.node, a] as const] : [])));
+    const loose = l.flatMap((a) => (a.node >= 0 ? [] : [{ a, b: boxOf({ scene: at }, a) }]));
+    const got = { at: new Map<number, PlateRow>(), of: new Map<string, number>() };
+    for (const x of checks) {
+      const [lo, hi] = x[where];
+      const a = x.node >= 0 ? byNode.get(x.node) : loose.find(({ b }) => b.min.every((v, c) => Math.abs(v - lo[c]!) * mm < 0.05) && b.max.every((v, c) => Math.abs(v - hi[c]!) * mm < 0.05))?.a;
+      if (!a || a.row < 0) continue;
+      got.at.set(x.i, list.rows[a.row]!);
+      got.of.set(`${a.row} ${a.nth}`, x.i);
+    }
+    return got;
+  };
+  const [first, last] = [known(before.scene, old.plates, 'was'), known(next, out.plates, 'box')];
+  // 두께와 가공의 수가 그대로여야 한다. 다보 줄을 더하거나 뺀 부품은 그만큼 다르다
+  const count = (r: PlateRow): number => (r.mills?.length ?? 0) + (r.bores?.length ?? 0) + (r.slots?.length ?? 0) + (r.carves?.length ?? 0) + (r.works?.length ?? 0);
+  for (const { i, filled } of checks) {
+    const [p, q] = [first.at.get(i), last.at.get(i)];
+    if (p && (!q || !!q.bar !== !!p.bar || (!p.bar && Math.abs(q.size[2] - p.size[2]) > 0.05) || (!filled && count(q) !== count(p)) || q.side !== p.side)) report.stops.push({ why: 'lost', axis: report.axes[0]!.axis, i });
+  }
+  if (report.stops.length) return { ...none, sized: report };
+  // 붙는 자리: 처음과 견줘 나빠진 것만
+  const joints = (r: PlateList, of: ReadonlyMap<string, number>): Map<string, { off: number; bite: number; gap: number }> => {
+    const m = new Map<string, { off: number; bite: number; gap: number }>();
+    for (const j of r.joins ?? []) {
+      const [a, b] = [j.a, j.b].map(([row, nth]) => of.get(`${row} ${nth}`));
+      if (a === undefined || b === undefined) continue;
+      const key = `${Math.min(a, b)} ${Math.max(a, b)}`;
+      const had = m.get(key) ?? { off: 0, bite: 0, gap: 0 };
+      m.set(key, { off: had.off + j.pairs.filter((x) => x.what === 'off' || x.what === 'only').length, bite: Math.max(had.bite, j.bite ?? 0), gap: Math.max(had.gap, j.gap ?? 0) });
+    }
+    return m;
+  };
+  const front = new Map(checks.map((x) => [x.i, x.front] as const));
+  /** 처음에도 1 mm쯤 떨어져 있던 것은 소수 끝자리만으로 붙는 자리에 들고 난다: 네모끼리의 사이가 그대로면 떨어진 것이 아니다 */
+  const kept = (a: number, b: number): boolean => {
+    const [p, q] = [front.get(a)!, front.get(b)!];
+    const [was, now] = ([0, 1] as const).map((k) => [0, 1, 2].reduce((m, c) => Math.max(m, p[k][0][c]! - q[k][1][c]!, q[k][0][c]! - p[k][1][c]!), -Infinity)) as [number, number];
+    return was > -0.1 && now < was + 0.1;
+  };
+  const [was2, now2] = [joints(old.plates, first.of), joints(out.plates, last.of)];
+  for (const key of new Set([...was2.keys(), ...now2.keys()])) {
+    const [p, q] = [was2.get(key), now2.get(key)];
+    const [a, b] = key.split(' ').map(Number) as [number, number];
+    const why = !q ? (kept(a, b) ? null : 'apart') : q.off > (p?.off ?? 0) ? 'holes' : q.bite > (p?.bite ?? 0) + 0.1 ? 'bite' : p && q.gap > p.gap + 0.1 ? 'apart' : null;
+    if (why) report.worse.push({ a, b, why });
+  }
+  const { meshes, lines, meta } = next;
+  const { tree, faceRuns, segmentCurves } = meta as Record<string, unknown>;
+  return { ...out, sized: { ...report, scene: { meshes, lines, meta: { tree, faceRuns, segmentCurves } } } };
 }
 
 /** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 표. 목록에 놓인 방향(turns)을 먼저 적어 두어야 한다 */

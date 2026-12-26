@@ -32,6 +32,7 @@ export class MeshMaker {
     if (r.prints) out.prints = r.prints;
     if (r.goods) out.goods = r.goods;
     if (r.lays) out.lays = r.lays;
+    if (r.sized) out.sized = r.sized;
     if (r.versus) out.versus = r.versus;
     return out;
   }

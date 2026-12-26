@@ -515,6 +515,19 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   'app/setsview.ts': [["['', ['짝 없음']], ...(s.mate ? [['had', mix`지금 짝: ${", 'dict']],
   'app/setstore.ts': [['while (names.has(now)) now = `${name.slice(0, NAME - 5)} (${k++})`;', 'file']],
+  // 614차 크기를 바꾼 가구: 까닭과 살필 것은 틀 열쇠, 부품 이름들은 쉼표로 잇고, 이름과 크기는 파일 글이다
+  'app/resizeview.ts': [
+    ['return `${base} ${([0, 2, 1] as const).flatMap(', 'file'],
+    ['const list = (l: readonly number[]): ReturnType<typeof F> => put(joinMixed(', 'file'],
+    ['[mix`긴 쪽이 바뀐 부품: ${list(', 'dict'],
+    ['...r.opened.map(({ i, axis, by }): Mixed => mix`${put(this.part(i))}: 따낸 자리가', 'dict'],
+    ['...r.perched.map(({ i, by }): Mixed => mix`${put(this.part(i))}: 얹은', 'dict'],
+    ['...r.parted.map(({ i, n }): Mixed => mix`${put(this.part(i))}: 한 줄에', 'dict'],
+    ['const [n, where] = [fmtCount(l.length), F(', 'file'],
+    ["return [why === 'holes' ? mix`구멍이 서로 맞지 않게 된 자리", 'dict'],
+    ['mix`함께: ${put(joinMixed(', 'dict'],
+    ['else this.said = [`모음에 더했습니다: ', 'dict'],
+  ],
   // 612차: 끝까지 자를 수 없게 서로 물린 부품들(틀 열쇠에 끼운 이름들)
   'app/sawview.ts': [['mix`끝에서 끝까지 잘라 나눌 수 없게 놓여', 'dict']],
   'app/nestview.ts': [
@@ -873,7 +886,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 611차 나란한 문짝의 무늬 잇기, 모은 현장의 각재와 가공 도면: 사전 +23 · 수 +3 · 파일 글 +1
     // 612차 원판을 켜는 차례와 철물의 무게: 사전 +4 · 같음 +1
     // 613차 철물 구멍의 틀: 사전 +7 · 같음 +2 · 파일 글(사람이 붙인 이름) +1
-    expect(counts).toEqual({ dict: 359, same: 56, num: 71, file: 53, code: 27 });
+    // 614차 크기를 바꾼 가구: 사전 +7 · 파일 글(부품과 가구의 이름) +3
+    expect(counts).toEqual({ dict: 366, same: 56, num: 71, file: 56, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -7,6 +7,7 @@
  * - 찾는 법: 크기와 깊이가 같은 구멍 하나를 맞춰 보고, 나머지 구멍이 놓일 자리마다 가장 가까운 구멍을 본다(REACH까지). 온전한 것부터 가져가고, 한 구멍은 한 묶음에만 든다. 늘어선 틀(pitch)은 개수가 달라도 되고 사이의 빈 자리만 빠진 것으로 본다
  * - 묶음으로 볼 만큼 맞지 않는 구멍은 짐작하지 않고 어느 틀에도 들지 않는다고 남긴다
  * - 짝: 문의 컵과 옆판의 받침처럼 두 부품에 걸친 틀은 모형에 놓인 자리에서 상대의 구멍이 있을 데를 보고, 없으면 변을 따라 떨어진 같은 묶음을 찾는다
+ * - 614차: 겹침이 다른 경첩처럼 제 구멍은 같고 짝의 자리만 다른 틀들은 부품 하나로는 가를 수 없다. 놓인 자리마다 짝이 가장 잘 맞는 틀로 본다(Found.as). 어느 것도 맞지 않으면 가장 덜 벗어난 틀, 짝이 아예 없으면 먼저 적은 틀이다
  * - 일의 양: 부품 종류마다 구멍의 수 × 틀의 구멍의 수, 짝은 놓인 묶음의 수 × 상대 구멍의 수(가까운 칸의 것만)
  */
 import type { V3 } from './remesh';
@@ -82,7 +83,13 @@ export interface Found {
   flipped: boolean;
   /** 똑같이 맞는 놓는 법들(첫째가 고른 것) */
   frames: Frame[];
+  /** 614차: 구멍이 같은 틀이 여럿이라 놓인 판(pieces의 몇째)마다 짝을 보고 정한 틀. 모두 같으면 set이 그것이다(pairSets가 채운다) */
+  as?: Map<number, number>;
 }
+/** 614차: 그 놓인 판에서는 어느 틀인가 */
+export const setAt = (f: Pick<Found, 'set' | 'as'>, piece: number): number => f.as?.get(piece) ?? f.set;
+/** 614차: 그 묶음이 놓인 판마다 갈린 틀들(갈리지 않았으면 하나) */
+export const setsIn = (f: Pick<Found, 'set' | 'as'>): number[] => (f.as ? [...new Set(f.as.values())].sort((a, b) => a - b) : [f.set]);
 
 /** 같은 자리 · 같은 지름 · 같은 깊이로 볼 차이(mm)와, 있어야 할 자리에서 이만큼 떨어진 것까지를 그 구멍으로 본다. 화면에 적는다 */
 export const [NEAR, SAME, REACH] = [0.15, 0.1001, 8];
@@ -145,6 +152,16 @@ export function sideOf(b: Board, face: Face, picked: readonly number[], edge?: n
   const v0 = top[0]!.at[1];
   return { side: { edge: true, holes: [...top, ...rest].map(({ x, at }) => ({ d: tidy(x.d), depth: x.depth === null ? null : tidy(x.depth), u: tidy(at[0]), v: tidy(at[1] - v0) })) }, frame: moved(base, 0, v0) };
 }
+/** 614차: 두 틀의 한쪽이 같은 구멍인가: b의 좌표를 a의 좌표로 옮기는 법들과, b의 구멍마다 a의 몇째인가. 찾는 셈은 거울 모양도 같은 틀로 보므로(좌우가 있는 틀만 빼고) 여기서도 그렇다 */
+export function sameSide(a: SetSide, b: SetSide, hand = false): { du: number; dv: number; s: 1 | -1; to: number[] }[] {
+  if (a.edge !== b.edge || a.holes.length !== b.holes.length) return [];
+  const [t] = b.holes as [SetHole];
+  return ([1, -1] as const).flatMap((s) => (s < 0 && hand ? [] : a.holes.flatMap((x) => {
+    const [du, dv] = [a.edge ? 0 : x.u - t.u, x.v - s * t.v];
+    const to = b.holes.map((y) => a.holes.findIndex((z) => alike(y, z) && Math.hypot(y.u + du - z.u, s * y.v + dv - z.v) <= NEAR));
+    return to.includes(-1) || new Set(to).size < to.length ? [] : [{ du, dv, s, to }];
+  })));
+}
 /** 크기가 같은 셋 넘는 구멍이 한 줄에 같은 간격으로 늘어섰으면 그 간격 */
 export function pitchOf({ holes }: SetSide): number | null {
   if (holes.length < 3 || holes.some((x) => !alike(x, holes[0]!) || Math.abs(x.u - holes[0]!.u) > NEAR)) return null;
@@ -191,7 +208,9 @@ interface Want {
 }
 export function wantsOf(sets: readonly HoleSet[]): Want[] {
   const all = sets.flatMap((s, set) => [{ set, mate: false, side: s.side, hand: s.hand, ...(s.pitch ? { pitch: s.pitch } : {}) }, ...(s.mate ? [{ set, mate: true, side: s.mate.side, hand: false }] : [])]);
-  return all.map((w) => ({ ...w, only: w.side.holes.map((x) => !all.some((y) => y !== w && y.side.holes.some((z) => alike(x, z)))) }));
+  // 614차: 구멍이 모두 같은 틀은 다른 틀로 보지 않는다: 컵이 같은 경첩을 둘 적어 두어도 컵만 남은 것을 안다
+  const twin = (a: (typeof all)[number], b: (typeof all)[number]): boolean => a.mate === b.mate && a.hand === b.hand && !a.pitch === !b.pitch && sameSide(a.side, b.side, a.hand).length > 0;
+  return all.map((w) => ({ ...w, only: w.side.holes.map((x) => !all.some((y) => y !== w && y.side.holes.some((z) => alike(x, z)) && !twin(w, y))) }));
 }
 interface Fit {
   want: Want;
@@ -386,8 +405,10 @@ export interface Pair {
   by?: V3;
   /** 표시할 자리(모형의 좌표) */
   at: V3;
+  /** 614차: 짝이 없어, 구멍이 같은 틀들 가운데 어느 것인지 정하지 못한 것(set까지) */
+  or?: number[];
 }
-/** 틀마다의 짝. found: 부품 종류마다 찾은 묶음들 */
+/** 틀마다의 짝. found: 부품 종류마다 찾은 묶음들. 614차: 구멍이 같은 틀이 여럿이면 그 묶음이 어느 틀인지도 여기서 정해 found에 적는다 */
 export function* pairSets(sets: readonly HoleSet[], pieces: readonly Piece[], found: readonly Found[]): Generator<void, Pair[]> {
   const cells = new Map<string, { piece: number; i: number; p: V3; n: V3 }[]>();
   const size = 2 * REACH;
@@ -400,26 +421,52 @@ export function* pairSets(sets: readonly HoleSet[], pieces: readonly Piece[], fo
   const byRow = new Map<number, number[]>();
   found.forEach((f, k) => byRow.set(f.row, [...(byRow.get(f.row) ?? []), k]));
   const out: Pair[] = [];
-  for (const [set, s] of sets.entries()) {
-    const { mate } = s;
-    if (!mate) continue;
-    const asks: { a: NonNullable<Pair['a']>; frames: { o: V3; u: V3; v: V3; n: V3 }[] }[] = [];
-    const rest = new Map<string, { found: number; piece: number; o: V3; p: V3 }>();
+  /** 구멍이 같아 부품 하나로는 가를 수 없는 틀들: 틀마다 [틀, 그 틀의 좌표를 이 틀의 좌표로 옮기는 법들] */
+  const twins = (side: (s: HoleSet) => SetSide | undefined, plain: boolean): (readonly [number, ReturnType<typeof sameSide>])[][] => sets.map((a, i) => sets.flatMap((b, k) => {
+    const [x, y] = [side(a), side(b)];
+    if (!x || !y || (k !== i && !plain && (a.hand !== b.hand || !a.pitch !== !b.pitch))) return [];
+    const ways = k === i ? [{ du: 0, dv: 0, s: 1 as const, to: x.holes.map((_, j) => j) }] : sameSide(x, y, !plain && a.hand);
+    return ways.length ? [[k, ways] as const] : [];
+  }));
+  const [mains, mates] = [twins((s) => s.side, false), twins((s) => s.mate?.side, true)];
+  /** 제 구멍이나 짝의 구멍이 같아 함께 볼 틀들 */
+  const groups: number[][] = [];
+  const met = new Set<number>();
+  sets.forEach((_, seed) => {
+    if (met.has(seed)) return;
+    const own = [seed];
+    met.add(seed);
+    for (const i of own) for (const [k] of [...mains[i]!, ...mates[i]!]) if (!met.has(k)) { met.add(k); own.push(k); }
+    if (own.some((k) => sets[k]!.mate)) groups.push(own.sort((x, y) => x - y));
+  });
+  /** 정한 틀: 묶음 → 놓인 판 → 틀 */
+  const settled = new Map<number, Map<number, number>>();
+  const settle = (at: { found?: number; piece: number }, set: number): void => { if (at.found === undefined) return; const m = settled.get(at.found) ?? new Map<number, number>(); settled.set(at.found, m.set(at.piece, set)); };
+  type Turned = { o: V3; u: V3; v: V3; n: V3 };
+  for (const group of groups) {
+    const asks: { a: NonNullable<Pair['a']>; at: V3; set: number; ways: { set: number; mate: NonNullable<HoleSet['mate']>; f: Turned }[] }[] = [];
+    const rest = new Map<string, { found: number; piece: number; set: number; o: V3; p: V3 }>();
     pieces.forEach(({ board, pose }, piece) => {
       for (const k of byRow.get(board.row) ?? []) {
         const f = found[k]!;
-        if (f.set !== set) continue;
-        if (f.mate) rest.set(`${k} ${piece}`, { found: k, piece, o: stand(pose, middle(f.spots.map((x) => x.p))), p: stand(pose, f.spots[0]!.p) });
-        else asks.push({ a: { found: k, piece }, frames: f.frames.map((q) => ({ o: stand(pose, q.o), u: aim(pose, q.u), v: aim(pose, q.v), n: aim(pose, q.n) })) });
+        if (!group.includes(f.set)) continue;
+        if (f.mate) { rest.set(`${k} ${piece}`, { found: k, piece, set: f.set, o: stand(pose, middle(f.spots.map((x) => x.p))), p: stand(pose, f.spots[0]!.p) }); continue; }
+        const ways = mains[f.set]!.flatMap(([set, l]) => {
+          const { mate } = sets[set]!;
+          return mate ? f.frames.flatMap((q) => l.map(({ du, dv, s }) => ({ set, mate, f: { o: stand(pose, place(q, du, dv)), u: aim(pose, q.u), v: aim(pose, q.v.map((x) => s * x) as V3), n: aim(pose, q.n) } }))) : [];
+        });
+        if (ways.length) asks.push({ a: { found: k, piece }, at: stand(pose, f.frames[0]!.o), set: f.set, ways });
       }
     });
     yield;
     /** 상대가 있어야 할 자리: 틀의 좌표로 적은 것을 모형으로 */
-    const world = (f: (typeof asks)[number]['frames'][number], [u, v, n]: V3): V3 => add(add(add([0, 0, 0], f.u, u), f.v, v), f.n, n);
+    const world = (f: Turned, [u, v, n]: V3): V3 => add(add(add([0, 0, 0], f.u, u), f.v, v), f.n, n);
+    /** 그 묶음이 이 틀의 짝일 수 있나 */
+    const fits = (set: number, x: { set: number }): boolean => mates[set]!.some(([k]) => k === x.set);
     const late: typeof asks = [];
     for (const [no, ask] of asks.entries()) {
-      let best: { rank: number[]; pair: Pair } | null = null;
-      for (const f of ask.frames) {
+      const bests = new Map<number, { rank: number[]; pair: Pair }>();
+      for (const { set, mate, f } of ask.ways) {
         const [o, u, v] = [add(f.o, world(f, mate.o)), world(f, mate.u), world(f, mate.v)];
         const want = mate.side.holes.map((t) => add(add(o, u, t.u), v, t.v));
         // 상대의 면이 보는 쪽: 거울이면 뒤집힌다
@@ -450,44 +497,69 @@ export function* pairSets(sets: readonly HoleSet[], pieces: readonly Piece[], fo
           // 모두 같은 만큼 벗어났으면 묶음이 통째로 벗어난 것이다
           const [one] = there as [Pair['spots'][number]];
           const together = there.length > 1 && !!one.by && there.every((x) => x.by && Math.hypot(...add(x.by, one.by!, -1)) <= NEAR);
-          const pair: Pair = { set, a: ask.a, b: { piece }, spots: together ? spots.map(({ by: _, ...x }) => x) : spots, ...(together ? { by: one.by! } : {}), at: ask.frames[0]!.o };
+          const pair: Pair = { set, a: ask.a, b: { piece }, spots: together ? spots.map(({ by: _, ...x }) => x) : spots, ...(together ? { by: one.by! } : {}), at: ask.at };
           const rank = [spots.length - there.length, there.filter((x) => x.d !== undefined || x.depth).length, there.reduce((n, x) => n + (x.by ? Math.hypot(...x.by) : 0), 0)];
-          if (!best || less(rank, best.rank) < 0) best = { rank, pair };
+          const had = bests.get(set);
+          if (!had || less(rank, had.rank) < 0) bests.set(set, { rank, pair });
         }
       }
-      // 한 구멍만 우연히 겹친 것이 아니라 온전한 묶음이 통째로 벗어난 것일 수 있다(간격만큼 벗어난 받침)
-      if (best?.pair.spots.some((x) => x.miss)) {
-        const { pair } = best;
-        const there = pair.spots.filter((x) => !x.miss);
-        const whole = [...rest.values()].some((x) => x.piece === pair.b!.piece && found[x.found]!.spots.filter((y) => y.at >= 0).length > there.length && found[x.found]!.spots.some((y) => y.at >= 0 && there.some((z) => Math.hypot(...add(stand(pieces[x.piece]!.pose, y.p), z.p, -1)) <= NEAR + (z.by ? Math.hypot(...z.by) : 0))));
-        if (whole) best = null;
+      let best: { rank: number[]; pair: Pair } | null = null;
+      for (const [set, x] of bests) {
+        const { pair } = x;
+        // 한 구멍만 우연히 겹친 것이 아니라 온전한 묶음이 통째로 벗어난 것일 수 있다(간격만큼 벗어난 받침)
+        const there = pair.spots.filter((y) => !y.miss);
+        if (x.rank[0] && [...rest.values()].some((y) => y.piece === pair.b!.piece && fits(set, y) && found[y.found]!.spots.filter((z) => z.at >= 0).length > there.length && found[y.found]!.spots.some((z) => z.at >= 0 && there.some((w) => Math.hypot(...add(stand(pieces[y.piece]!.pose, z.p), w.p, -1)) <= NEAR + (w.by ? Math.hypot(...w.by) : 0))))) continue;
+        if (!best || less(x.rank, best.rank) < 0) best = x;
       }
       if (best) {
         const { pair } = best;
-        for (const [k, x] of rest) if (x.piece === pair.b!.piece && pair.spots.some((y) => !y.miss && Math.hypot(...add(x.p, y.p, -1)) <= REACH + NEAR + (pair.by ? Math.hypot(...pair.by) : 0))) { pair.b!.found = x.found; rest.delete(k); break; }
+        for (const [k, x] of rest) if (x.piece === pair.b!.piece && fits(pair.set, x) && pair.spots.some((y) => !y.miss && Math.hypot(...add(x.p, y.p, -1)) <= REACH + NEAR + (pair.by ? Math.hypot(...pair.by) : 0))) { pair.b!.found = x.found; rest.delete(k); break; }
+        settle(ask.a, pair.set);
+        settle(pair.b!, pair.set);
         out.push(pair);
       } else late.push(ask);
       if (no % 64 === 63) yield;
     }
     // 가까이에 없으면 변을 따라 떨어진 같은 묶음: 가까운 것부터 하나씩
-    const far = late.flatMap((ask) => [...rest].flatMap(([k, x]) => ask.frames.map((f) => {
+    const far = late.flatMap((ask) => [...rest].flatMap(([k, x]) => ask.ways.flatMap(({ set, mate, f }) => {
+      if (!fits(set, x)) return [];
       // 묶음의 가운데끼리: 받침처럼 앞뒤가 같은 묶음은 어느 구멍이 첫째인지 알 수 없다
       const [o, u, v] = [add(f.o, world(f, mate.o)), world(f, mate.u), world(f, mate.v)];
       const e = add(x.o, middle(mate.side.holes.map((t) => add(add(o, u, t.u), v, t.v))), -1);
       const by: V3 = [dot(e, f.v), dot(e, f.u), dot(e, f.n)];
-      return { ask, k, x, by, d: Math.hypot(...by) };
+      return [{ ask, k, x, set, by, d: Math.hypot(...by) }];
     }))).filter(({ by, x, ask }) => x.piece !== ask.a.piece && Math.abs(by[0]) <= ALONG && Math.abs(by[1]) <= ASIDE && Math.abs(by[2]) <= ASIDE).sort((p, q) => p.d - q.d);
-    const met = new Set<object>();
-    for (const { ask, k, x, by } of far) {
-      if (met.has(ask) || !rest.has(k)) continue;
-      met.add(ask);
+    const done = new Set<object>();
+    for (const { ask, k, x, set, by } of far) {
+      if (done.has(ask) || !rest.has(k)) continue;
+      done.add(ask);
       rest.delete(k);
-      out.push({ set, a: ask.a, b: { found: x.found, piece: x.piece }, spots: [], by, at: ask.frames[0]!.o });
+      settle(ask.a, set);
+      settle(x, set);
+      out.push({ set, a: ask.a, b: { found: x.found, piece: x.piece }, spots: [], by, at: ask.at });
     }
-    for (const ask of late) if (!met.has(ask)) out.push({ set, a: ask.a, spots: [], at: ask.frames[0]!.o });
-    for (const x of rest.values()) out.push({ set, b: { found: x.found, piece: x.piece }, spots: [], at: x.p });
+    const or = (l: readonly number[]): Pick<Pair, 'or'> => (l.length > 1 ? { or: [...l] } : {});
+    for (const ask of late) if (!done.has(ask)) {
+      const l = [...new Set(ask.ways.map((x) => x.set))];
+      // 짝이 없는 틀을 먼저 적었으면 짝을 묻지 않는다
+      if (sets[ask.set]!.mate) out.push({ set: ask.set, a: ask.a, spots: [], at: ask.at, ...or(l) });
+    }
+    for (const x of rest.values()) out.push({ set: x.set, b: { found: x.found, piece: x.piece }, spots: [], at: x.p, ...or(mates[x.set]!.map(([k]) => k)) });
     yield;
   }
+  // 놓인 판마다 정한 틀을 묶음에 적는다. 모두 같으면 그 틀의 것이고, 갈리면 판마다다
+  found.forEach((f, k) => {
+    const got = settled.get(k);
+    if (!got) return;
+    const own = pieces.flatMap((p, piece) => (p.board.row === f.row ? [[piece, got.get(piece) ?? f.set] as const] : []));
+    const kinds = new Set(own.map((x) => x[1]));
+    if (kinds.size > 1) return void (f.as = new Map(own));
+    const set = [...kinds][0];
+    const way = (f.mate ? mates : mains)[f.set]!.find(([i]) => i === set)?.[1][0];
+    if (set === undefined || set === f.set || !way) return;
+    f.set = set;
+    f.spots = way.to.map((j) => f.spots[j]!);
+  });
   return out;
 }
 /** 틀이 놓인 판 하나에서, 다른 부품의 구멍을 짝으로 삼는다 */

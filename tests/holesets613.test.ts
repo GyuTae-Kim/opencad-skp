@@ -1,6 +1,6 @@
-/** 613차: 철물 구멍의 틀의 셈(src/convert/holesets.ts)과 구멍 읽기(checks.ts drillsOf). 화면은 tests/app/setsview613.test.ts */
+/** 613차: 철물 구멍의 틀의 셈(src/convert/holesets.ts)과 구멍 읽기(checks.ts drillsOf). 614차: 컵은 같고 받침의 자리만 다른 틀. 화면은 tests/app/setsview613.test.ts */
 import { describe, expect, it } from 'vitest';
-import { type Board, clusters, type Drill, findSets, framesOn, type HoleSet, mateOf, onFace, type Pair, pairSets, type Piece, pitchOf, sideOf, wantsOf } from '../src/convert/holesets';
+import { type Board, clusters, type Drill, findSets, framesOn, type HoleSet, mateOf, onFace, type Pair, pairSets, type Piece, pitchOf, setAt, sideOf, wantsOf } from '../src/convert/holesets';
 import type { V3 } from '../src/convert/remesh';
 
 const [L, W, T] = [720, 400, 18];
@@ -68,5 +68,23 @@ describe('613차: 틀로 묶음 찾기', () => {
       look([...hinge(100), ...hinge(600)], [...plate(100), ...plate(600)]), look(hinge(100), plate(101)), look(hinge(100), plate(132)), look(hinge(100), plate(100).slice(1)), look(hinge(100), []), look([], plate(100)), look([...hinge(100), ...hinge(600)], [...plate(600), ...plate(300)]),
     ]).toEqual([['맞음', '맞음'], ['1,0,0'], ['32,0,0'], ['1'], ['컵만'], ['받침만'], ['맞음', '받침만', '컵만'].sort()]);
     expect(onFace({ row: 0, size: [L, W, T], drills: [back(10, 20, 5, null)] }, 0)).toEqual([{ i: 0, p: [10, 20, 0], d: 5, depth: null }]);
+  });
+  it('614차: 컵과 나사는 같고 받침의 자리만 다른 틀 둘은 놓인 자리마다 짝이 맞는 쪽으로 본다. 같은 문을 다르게 달았어도 저마다이고, 벗어난 받침도 가까운 틀에서 잰다. 짝이 없으면 어느 것인지 말하지 않는다', () => {
+    const front = (l: Drill[]): Drill[] => l.map((x) => ({ ...x, face: 0, p: [x.p[0], x.p[1], 0] }));
+    const door = (n: number): Piece => ({ board: board(0, ...front(hinge(100))), nth: n, pose: { o: [900 * n, -2, 0], x: [0, 0, 1], y: [1, 0, 0], h: [0, 1, 0] } });
+    const side = (row: number, y: number | null, z = 100): Piece => ({ board: board(row, ...(y === null ? [back(600, 300, 8)] : [-16, 16].map((k): Drill => ({ face: 0, p: [z + k, y, 0], d: 5, depth: 11 })))), nth: 0, pose: { o: [900 * (row - 1), 0, 0], x: [0, 0, 1], y: [0, 1, 0], h: [1, 0, 0] } });
+    const got = sideOf(door(0).board, 0, [0, 1, 2])!;
+    const of = (name: string, y: number): HoleSet => ({ ...A, id: name, name, side: got.side, mate: mateOf(got.frame, door(0).pose, side(1, y), 0, [0, 1])! });
+    const sets = [of('A', 37), of('B', 28)];
+    // 넷째 문에는 받침이 없다
+    const pieces = [door(0), door(1), door(2), door(3), side(1, 37), side(2, 28), side(3, 28, 103), side(4, null)];
+    const found = pieces.filter((_, k) => k === 0 || k > 3).flatMap((p) => findSets(p.board, wantsOf(sets)).found);
+    const g = pairSets(sets, pieces, found);
+    let r = g.next();
+    while (!r.done) r = g.next();
+    expect((r.value as Pair[]).map((x) => [x.a!.piece, x.b?.piece ?? '없음', (x.or ?? [x.set]).map((k) => sets[k]!.name).join('/'), x.by ? Math.round(Math.hypot(...x.by)) : 0])).toEqual([[0, 4, 'A', 0], [1, 5, 'B', 0], [2, 6, 'B', 3], [3, '없음', 'A/B', 0]]);
+    expect([[0, 1, 2, 3].map((k) => sets[setAt(found[0]!, k)]!.name), found.filter((f) => f.mate).map((f) => sets[f.set]!.name)]).toEqual([['A', 'B', 'B', 'A'], ['A', 'B', 'B']]);
+    // 틀이 둘이어도 컵만 남은 것을 안다
+    expect(find(board(1, hinge(200)[0]!), ...sets).found).toEqual(['A 1/3']);
   });
 });

@@ -183,6 +183,13 @@ const RAW: Record<string, string> = {
   'setsview.ts say.n(holes[0]!.u)': '수 도우미 — fmtNum을 감싼 길이(sayFor)',
   'setsview.ts say.n(u)': '〃',
   'setsview.ts put([name])': '옮긴 글(표의 머리 줄의 이름)',
+  // 614차 크기를 바꾼 가구: 길이는 모두 fmtNum을 감싼 것(this.len)이다
+  'resizeview.ts far': '수 도우미 — fmtNum을 감싼 길이(this.len)',
+  'resizeview.ts this.len(by)': '〃',
+  'resizeview.ts this.len(-by)': '〃',
+  'resizeview.ts this.len(Math.abs(by))': '〃',
+  'resizeview.ts n': '수 도우미 — fmtCount로 적은 것',
+  'resizeview.ts put([HEAD[col]])': '옮긴 글(표의 머리 줄의 이름)',
   'poolview.ts F(name)': '글자(현장과 묶음의 이름 「가·A」)',
   // 608차 설치도: 벽의 글자와 번호, 길이(this.n · this.long · this.area는 fmtNum을 감싼 sizeText)
   // 609차 작업 묶음에 넣을 설치도의 축척, 여러 현장: 두께와 재단 크기(this.size는 fmtNum을 감쌈), 가구 번호들, 원판 값의 합(moneyText)
