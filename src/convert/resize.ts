@@ -9,6 +9,7 @@
  *   두 끝이 저마다 판의 두 끝에 가까운 긴 홈은 두 끝에서의 거리를 지키고 늘어난다. 판의 윤곽에 이어진 것(열린 홈 · 따낸 자리 · 둥근 모퉁이)도 같다
  * - 615차: 다보에 얹은 선반은 사람이 고르면 가까운 구멍에 맞춘다(snap). 받친 다보(철물)는 고르지 않아도 선반과 함께 간다. 긴 쪽이 바뀐 판은 flips로 낸다: 앉힐 때 처음의 결을 지킨다
  * - 지킬 수 없으면 짓지 않는다(stops): 구멍이 판 밖으로 나가거나 겹침, 사이가 없어짐, 철물이 판보다 넓음, 휜 데가 늘릴 자리에 걸침
+ * - 619차: 고른 판의 두께를 바꾼다(thick.ts). 두께를 먼저 바꾸고 그다음 치수를 늘린다
  * - 한 쪽씩 차례로 한다. 일의 양: 꼭짓점의 수와, 부품마다 구멍의 수의 제곱
  */
 import type { LineSet3d, Mesh3d, Scene3d } from 'opencad-viewer3d/types';
@@ -22,6 +23,7 @@ import { fillLoops } from './fill';
 import { cross, dot, frameOf, rings, unit, Weld } from './outline';
 import type { PlateSheet } from './plates';
 import { inOrder, kindOf, type Made, pieces, rebuild, runTree, type V3 } from './remesh';
+import { thicken, thinOf } from './thick';
 
 /** 한 기둥으로 볼 틈과, 다른 데가 있으면 늘리지 않을 좁은 사이(mm). 화면에 적는다 */
 export const [NEAR, SLIM] = [60, 150];
@@ -33,7 +35,7 @@ const PERCH = 12;
 const [GRIP, FRAME] = [321, 100];
 const EPS = 0.01;
 type Axis = 0 | 1 | 2;
-type Box = [V3, V3];
+export type Box = [V3, V3];
 
 interface Face {
   item: number;
@@ -52,7 +54,7 @@ interface Line {
   /** 놓인 곡선의 번호: 홀수가 원 · 호, 곡선이 아니면 0이거나 −1 */
   curve: number;
 }
-interface Body {
+export interface Body {
   /** apartsOf의 차례와, 찾은 목록의 줄(판이나 각재가 아니면 −1) */
   i: number;
   row: number;
@@ -72,14 +74,14 @@ interface Body {
   /** 다보를 더하거나 뺐다 */
   filled?: true;
 }
-const boxOf = (l: Iterable<V3>): Box => {
+export const boxOf = (l: Iterable<V3>): Box => {
   const b: Box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
   for (const p of l) for (let c = 0; c < 3; c++) { b[0][c] = Math.min(b[0][c]!, p[c]!); b[1][c] = Math.max(b[1][c]!, p[c]!); }
   return b;
 };
 const hull = (l: readonly Box[]): Box => boxOf(l.flat());
-const meet = (p: Box, q: Box, gap: number): boolean => [0, 1, 2].every((c) => p[0][c]! <= q[1][c]! + gap && q[0][c]! <= p[1][c]! + gap);
-class Sets {
+export const meet = (p: Box, q: Box, gap: number): boolean => [0, 1, 2].every((c) => p[0][c]! <= q[1][c]! + gap && q[0][c]! <= p[1][c]! + gap);
+export class Sets {
   private readonly up: number[];
   constructor(n: number) { this.up = Array.from({ length: n }, (_, i) => i); }
   find(i: number): number { const { up } = this; while (up[i] !== i) i = up[i] = up[up[i]!]!; return i; }
@@ -186,7 +188,7 @@ function readBodies(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk): { bodies: 
   return { bodies, sight };
 }
 /** 면마다의 고리. 늘리는 부품만 */
-function loopsOf(b: Body): void {
+export function loopsOf(b: Body): void {
   for (const f of b.faces) {
     if (f.loops.length || f.raw) continue;
     const { flat } = frameOf(f.n, b.pts[f.tri[0]!]!);
@@ -237,7 +239,7 @@ function weightsOf(wide: readonly number[], how: 'even' | 'ratio', same: readonl
 
 // ───────────────────────── 구멍과 홈 ─────────────────────────
 
-interface Feature {
+export interface Feature {
   body: number;
   ids: number[];
   box: Box;
@@ -253,7 +255,7 @@ interface Feature {
 const mid = (b: Box, a: Axis): number => (b[0][a] + b[1][a]) / 2;
 
 /** 부품 하나의 구멍과 홈. a: 늘리는 쪽 */
-function featuresOf(b: Body, body: number, a: Axis, [lo, hi]: readonly [number, number]): Feature[] {
+export function featuresOf(b: Body, body: number, a: Axis, [lo, hi]: readonly [number, number]): Feature[] {
   const { pts } = b;
   const sets = new Sets(pts.length);
   const used = new Uint8Array(pts.length);
@@ -621,25 +623,7 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
     }
     return out;
   });
-  bodies.forEach((b, k) => {
-    const s = news[k]!;
-    // 원과 호의 점은 함께 움직여야 한다
-    const curves = new Map<string, number>();
-    for (const l of b.lines) if (l.curve > 0 && l.curve % 2) for (const p of [l.a, l.b]) { const key = `${l.item} ${l.curve}`; const had = curves.get(key); if (had === undefined) curves.set(key, s[p]!); else if (Math.abs(had - s[p]!) > EPS) { stops.push({ why: 'curve', axis: a, i: b.i }); curves.set(key, NaN); break; } }
-    b.pts = b.pts.map((p, i) => { const q: V3 = [...p]; q[a] += s[i]!; return q; });
-    for (const f of b.faces) if (f.loops.length && f.loops.some((l) => l.some((i) => Math.abs(s[i]! - s[f.tri[0]!]!) > 1e-9))) {
-      const ids = f.loops.flat();
-      const n = normalOf(f.loops, b.pts) ?? f.n;
-      const o = b.pts[ids[0]!]!;
-      if (ids.some((i) => Math.abs(dot(n, b.pts[i]!) - dot(n, o)) > 0.02)) { stops.push({ why: 'bend', axis: a, i: b.i }); continue; }
-      const { flat } = frameOf(n, o);
-      const q = new Map(ids.map((i) => [i, flat(b.pts[i]!)] as const));
-      const made = fillLoops(f.loops, (i) => q.get(i)!);
-      // 면은 평평한데 채우지 못하는 것은 고리가 서로 닿거나 엇갈린 것이다(꼭 맞닿은 두 홈). 전에는 면이 휜다고 했다
-      if (!made) { if (!stops.length) stops.push({ why: 'hit', axis: a, i: b.i }); continue; }
-      [f.tri, f.n] = [made, n];
-    } else if (f.raw && f.tri.some((i) => Math.abs(s[i]! - s[f.tri[0]!]!) > 1e-9)) stops.push({ why: 'bend', axis: a, i: b.i });
-  });
+  shiftAll(bodies, news, a, stops);
   // 다보 줄을 늘어난 만큼 더하거나 뺀다: 처음 구멍은 그대로, 맞은 끝에서의 거리는 적어도 처음만큼
   if (!stops.length) for (const { pitch, list, g } of fills) {
     const f = features[list[0]!]!;
@@ -659,6 +643,29 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
     report: { axis: a, from, to: from + by, spans: gaps.map(([lo, hi], k) => ({ lo: lo - all[0][a], hi: hi - all[0][a], grow: grow[k]! })) },
     parts: parts.map((k) => ({ i: bodies[k]!.i, row: bodies[k]!.row, axis: a, by: ends[k]!, ...(grows(k) ? { can: true as const } : {}) })),
   };
+}
+/** 꼭짓점들을 그 쪽으로 옮기고 면을 다시 채운다. news: 부품마다 꼭짓점이 옮겨 갈 만큼(그대로면 null) */
+function shiftAll(bodies: Body[], news: readonly (Float64Array | null)[], a: Axis, stops: SizeStop[]): void {
+  bodies.forEach((b, k) => {
+    const s = news[k];
+    if (!s) return;
+    // 원과 호의 점은 함께 움직여야 한다
+    const curves = new Map<string, number>();
+    for (const l of b.lines) if (l.curve > 0 && l.curve % 2) for (const p of [l.a, l.b]) { const key = `${l.item} ${l.curve}`; const had = curves.get(key); if (had === undefined) curves.set(key, s[p]!); else if (Math.abs(had - s[p]!) > EPS) { stops.push({ why: 'curve', axis: a, i: b.i }); curves.set(key, NaN); break; } }
+    b.pts = b.pts.map((p, i) => { const q: V3 = [...p]; q[a] += s[i]!; return q; });
+    for (const f of b.faces) if (f.loops.length && f.loops.some((l) => l.some((i) => Math.abs(s[i]! - s[f.tri[0]!]!) > 1e-9))) {
+      const ids = f.loops.flat();
+      const n = normalOf(f.loops, b.pts) ?? f.n;
+      const o = b.pts[ids[0]!]!;
+      if (ids.some((i) => Math.abs(dot(n, b.pts[i]!) - dot(n, o)) > 0.02)) { stops.push({ why: 'bend', axis: a, i: b.i }); continue; }
+      const { flat } = frameOf(n, o);
+      const q = new Map(ids.map((i) => [i, flat(b.pts[i]!)] as const));
+      const made = fillLoops(f.loops, (i) => q.get(i)!);
+      // 면은 평평한데 채우지 못하는 것은 고리가 서로 닿거나 엇갈린 것이다(꼭 맞닿은 두 홈). 전에는 면이 휜다고 했다
+      if (!made) { if (!stops.length) stops.push({ why: 'hit', axis: a, i: b.i }); continue; }
+      [f.tri, f.n] = [made, n];
+    } else if (f.raw && f.tri.some((i) => Math.abs(s[i]! - s[f.tri[0]!]!) > 1e-9)) stops.push({ why: 'bend', axis: a, i: b.i });
+  });
 }
 /** 구멍이 그 판의 두께 안에 드나(또는 판이 홈 안에) */
 const inside = (f: Box, j: Box, a: Axis): boolean => (f[0][a] >= j[0][a] - 2 && f[1][a] <= j[1][a] + 2) || (j[0][a] >= f[0][a] - 2 && j[1][a] <= f[1][a] + 2);
@@ -718,7 +725,7 @@ export interface Resized {
   /** 고치기 전의 그 가구만 든 장면: 지은 것과 같은 길로 읽어 견준다 */
   before?: { scene: Scene3d; parts: SceneParts };
   /** 견줄 부품들(판과 각재): 처음의 네모와 있어야 할 네모(장면의 좌표와, 앞에서 본 mm), 다보를 더하거나 뺐는가 */
-  checks: { i: number; node: number; was: Box; box: Box; front: readonly [Box, Box]; filled: boolean }[];
+  checks: { i: number; node: number; was: Box; box: Box; front: readonly [Box, Box]; filled: boolean; /** 619차: 두께가 달라진 만큼 */ more: number }[];
 }
 export function resizeScene(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk): Resized {
   const { bodies, sight } = readBodies(scene, sheet, ask);
@@ -732,7 +739,18 @@ export function resizeScene(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk): Re
   const y0 = hull(own.map((x) => boxOf(x.pts)))[1][1];
   // 틀의 구멍의 자리(장면의 좌표 × mm)를 앞에서 본 좌표로. 한 쪽을 늘린 다음에는 다시 찾지 않는다: 가장 가까운 꼭짓점과 함께 옮긴다
   const world = ask.kits.map(({ at }) => Array.from({ length: at.length / 3 }, (_, k) => into(sight, [at[3 * k]! / sight.mm, at[3 * k + 1]! / sight.mm, at[3 * k + 2]! / sight.mm])));
-  for (const a of [0, 1, 2] as const) {
+  // 619차: 두께부터
+  for (const a of ask.thick?.length ? ([0, 1, 2] as const) : []) {
+    const got = thicken(bodies, ask.thick!, a);
+    report.stops = [...report.stops, ...got.stops];
+    report.thick = [...(report.thick ?? []), ...got.told];
+    report.lids = [...(report.lids ?? []), ...got.lids];
+    report.short = [...report.short, ...got.short];
+    if (!report.stops.length) shiftAll(bodies, got.moves, a, report.stops);
+    if (report.stops.length) break;
+  }
+  if (!report.stops.length) for (const i of ask.thick?.flatMap((x) => x.own) ?? []) { const b = bodies.find((x) => x.i === i); if (b && thinOf(b) < 0) report.stops.push({ why: 'tilt', axis: 0, i }); }
+  if (!report.stops.length) for (const a of [0, 1, 2] as const) {
     if (ask.to[a] === null && ask.split[a].how !== 'own') continue;
     const was = bodies.map((b) => b.pts);
     const got = turn(bodies, ask, a, sight, world);
@@ -760,7 +778,7 @@ export function resizeScene(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk): Re
   const seen = new Set<string>();
   report.stops = report.stops.filter((s) => { const k = `${s.why} ${s.axis} ${s.i} ${s.k}`; return !seen.has(k) && seen.add(k); });
   if (report.stops.length) return { report, checks: [] };
-  return { report, before: first, ...sceneOf(scene, bodies, sight), checks: own.flatMap((b) => (b.row < 0 ? [] : [{ i: b.i, node: b.node, was: placed.get(b.i)!, box: boxOf(usedPts(b).map((p) => outof(sight, p))), front: [before.get(b.i)!, boxOf(b.pts)] as const, filled: !!b.filled }])) };
+  return { report, before: first, ...sceneOf(scene, bodies, sight), checks: own.flatMap((b) => (b.row < 0 ? [] : [{ i: b.i, node: b.node, was: placed.get(b.i)!, box: boxOf(usedPts(b).map((p) => outof(sight, p))), front: [before.get(b.i)!, boxOf(b.pts)] as const, filled: !!b.filled, more: (report.thick ?? []).reduce((n, x) => (x.i === b.i ? x.to - x.from : n), 0) }])) };
 }
 /** 고친 부품만 든 장면. 재질과 나무는 그대로이고, 그물과 모서리만 새로 짠다 */
 function sceneOf(scene: Scene3d, bodies: readonly Body[], sight: Sight): { scene: Scene3d; parts: SceneParts } {

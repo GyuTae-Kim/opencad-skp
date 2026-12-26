@@ -34,6 +34,7 @@ import { loadPaper, savePaper } from './paperstore';
 import { noOf, timesText } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { names } from './platetext';
+import { held } from './press';
 import { MARGIN, PAPERS, scaleName } from './printscale';
 import type { PlateList } from './protocol';
 import { type Paper, PAPER_NAMES, SHEET_CSS, sheetPage, slotsOf, type Title } from './sheetlay';
@@ -498,6 +499,7 @@ export class InstallView {
     return b;
   }
   private draw(focus?: string): void {
+    if (held(this, () => this.draw(focus))) return;
     const { body, world, list } = this;
     if (!body || !list) return;
     const old = document.activeElement;

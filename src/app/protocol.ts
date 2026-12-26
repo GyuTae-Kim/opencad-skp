@@ -207,7 +207,7 @@ export interface RunAsk {
   /** 618차: 벽마다의 틀(없으면 곧은 벽 하나): 장면에서 본 오른쪽과 방 쪽, X와 y가 0인 자리, 잰 벽, 장의 뒤를 벽의 줄에서 띄운 만큼. 자리(at · from · to)는 모두 이 틀의 X다 */
   walls?: { u: [number, number]; n: [number, number]; o: [number, number]; site: Site; push: number }[];
   /** 618차: ㄱ자의 귀. at: 첫 벽의 어느 끝인가(0 왼쪽), ends: 벽마다 귀의 X, 줄마다 귀까지 가는 벽과 거기 놓인 ㄱ자 장의 두 다리의 깊이 */
-  corner?: { at: 0 | 1; ends: [number, number]; low: RunCorner | null; high: RunCorner | null };
+  corner?: { at: 0 | 1; ends: [number, number]; low: RunCorner | null; high: RunCorner | null; /** 619차: 귀가 직각보다 좁아진 만큼(runwall.ts Wall.tilt) */ tilt?: number };
   /** 필러의 가장 좁고 넓은 폭, 걸레받이가 앞면에서 들어간 거리, 무엇을 넣나 */
   rules: { least: number; most: number; inset: number; sides: boolean; between: boolean; kick: boolean };
   panel: { mat: string; color?: [number, number, number, number]; thick: number };
@@ -225,7 +225,7 @@ export interface RunMade {
   stops: { item: number; report: SizeReport }[];
   notes: { item: number; report: SizeReport }[];
   /** 618차: 귀마다: 옆 줄의 첫 장의 문과 서랍이 열리는 데 드는 폭(need)과 지금의 폭(gap). blocked: 귀까지 간 줄의 장이 옆 줄의 장에 by만큼 가려 열리지 않는다 */
-  corners?: { high: boolean; item: number; by: number; gap: number; deg: number | null; guess: boolean; blocked?: true }[];
+  corners?: { high: boolean; item: number; by: number; gap: number; deg: number | null; guess: boolean; blocked?: true; /** 619차: 닫은 채로도 드는 폭이다(옆 줄의 손잡이와 이 장의 몸통) */ shut?: true }[];
 }
 /** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */
 export interface FitAsk {
@@ -272,6 +272,14 @@ export interface SizeAsk {
   kits: { at: number[]; run?: true }[];
   /** 615차: 가까운 다보 구멍에 맞출 선반들(apartsOf의 차례) */
   snap?: number[];
+  /** 619차: 두께를 바꿀 판들. 치수보다 먼저 바꾼다 */
+  thick?: Thick[];
+}
+/** 619차: 판들(apartsOf의 차례)과 새 두께(mm). keep: 그대로 둘 면(앞에서 본 왼쪽 · 앞 · 아래가 lo). 없으면 앱이 정한다 */
+export interface Thick {
+  own: number[];
+  to: number;
+  keep?: 'lo' | 'mid' | 'hi';
 }
 /** 함께 움직이는 구멍과 홈의 묶음. i: 자리를 잰 부품(apartsOf의 차례), more: 함께 움직이는 다른 부품들 */
 export interface SizeGroup {
@@ -291,9 +299,9 @@ export interface SizeGroup {
   /** 앞에서 본 좌표의 네모(작은 쪽 셋, 큰 쪽 셋) */
   box: number[];
 }
-/** 짓지 못한 까닭. room 늘릴 자리가 없음 · span 사이가 없어짐 · part 부품이 없어짐 · out 구멍이나 홈이 판 밖으로 · hit 서로 겹침 · iron 철물이 판보다 넓음 · skew 비스듬히 놓인 판이 늘릴 자리에 걸침 · dense 휘거나 촘촘한 윤곽이라 늘릴 데를 모름 · curve 원이나 호가 갈림 · bend 면이 평평하지 않게 됨 · lost 지은 뒤 부품으로 읽지 못함 */
+/** 짓지 못한 까닭. room 늘릴 자리가 없음 · span 사이가 없어짐 · part 부품이 없어짐 · out 구멍이나 홈이 판 밖으로 · hit 서로 겹침 · iron 철물이 판보다 넓음 · skew 비스듬히 놓인 판이 늘릴 자리에 걸침 · dense 휘거나 촘촘한 윤곽이라 늘릴 데를 모름 · curve 원이나 호가 갈림 · bend 면이 평평하지 않게 됨 · lost 지은 뒤 부품으로 읽지 못함 · tilt 비스듬한 판의 두께 · miter 두께가 달라지면 각이 달라지는 면(619차) */
 export interface SizeStop {
-  why: 'room' | 'span' | 'part' | 'out' | 'hit' | 'iron' | 'skew' | 'dense' | 'curve' | 'bend' | 'lost';
+  why: 'room' | 'span' | 'part' | 'out' | 'hit' | 'iron' | 'skew' | 'dense' | 'curve' | 'bend' | 'lost' | 'tilt' | 'miter';
   axis: SizeAxis;
   i?: number;
   own?: number[];
@@ -326,6 +334,9 @@ export interface SizeReport {
   worse: { a: number; b: number; why: 'holes' | 'apart' | 'bite' }[];
   /** 615차: 긴 쪽이 바뀐 판. 처음의 결을 지켜 앉힌다(PlateRow.cross) */
   flips: number[];
+  /** 619차: 두께를 바꾼 판마다의 앞뒤와 그대로 둔 면, 덮는 폭이 달라진 문(by: 옆판, more: 늘어난 만큼) */
+  thick?: { i: number; axis: SizeAxis; from: number; to: number; keep: 'lo' | 'mid' | 'hi' }[];
+  lids?: { i: number; by: number; more: number }[];
   /** 부품마다 앞에서 본 크기의 앞뒤 */
   boxes?: { i: number; was: [number, number, number]; now: [number, number, number] }[];
   /** 새 모양의 모서리(장면의 좌표, 두 점씩) */

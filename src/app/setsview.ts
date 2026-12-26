@@ -26,6 +26,7 @@ import { groupSection, hint } from './panel';
 import { noOf } from './partno';
 import { num } from './partscsv';
 import { names, put } from './platetext';
+import { held } from './press';
 import type { PlateLay, PlateList, PlateLoop, SizeAsk } from './protocol';
 import { boardsOf, faceHoles, type IronBox, lacksOf, matchSets, nameOf, nearby, pairText, piecesOf, rowSaid, type Say, sayFor, type SetsReport, shareOf, specsOf, tagOf } from './setjob';
 import { freshName, freshSet, joinSets, loadSets, NAME, readSets, saveSets, setsFile } from './setstore';
@@ -344,6 +345,7 @@ export class SetsView {
   }
 
   private draw(): void {
+    if (held(this, () => this.draw())) return;
     const { body } = this;
     if (!body) return;
     const old = document.activeElement as HTMLElement | null;

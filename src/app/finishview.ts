@@ -39,6 +39,7 @@ import { loadNest, lotMark, nestLength, NO_BOARD, saveNest } from './neststore';
 import { groupSection, hint } from './panel';
 import { noOf } from './partno';
 import { names, put } from './platetext';
+import { held, pressing } from './press';
 import type { FinishAsk, PlateLay, PlateList } from './protocol';
 import type { ProposalView } from './proposalview';
 import { loadFirm } from './quotestore';
@@ -419,6 +420,7 @@ export class FinishView {
     this.draw();
   }
   private land(key: string): void {
+    if (pressing()) return;
     [...(this.body?.querySelectorAll<HTMLElement>('[data-finish]') ?? [])].find((x) => x.dataset.finish === key)?.focus({ preventScroll: true });
   }
   private button(key: string, name: string, run: () => void, off = false, attrs: Record<string, string> = {}): HTMLButtonElement {
@@ -496,6 +498,7 @@ export class FinishView {
     return [...new Set((this.parts ?? []).flatMap((p) => (p.face.some((s) => targetOf(p, s, list) !== null) ? p.edge.filter((s) => targetOf(p, s, list) === null) : [])))];
   }
   private draw(): void {
+    if (held(this, () => this.draw())) return;
     const { body, parts, busy } = this;
     if (!body || !this.list) return;
     const old = document.activeElement as HTMLElement | null;

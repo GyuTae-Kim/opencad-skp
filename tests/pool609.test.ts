@@ -112,7 +112,12 @@ describe('609차: 표시와 굳은 원판', () => {
   it('표시는 그 파일의 것으로 옮기고 그 파일의 다른 표시는 둔다. 여러 벌이면 모든 벌을 잘라야 자른 것이다', () => {
     const pool = started();
     const had = { list: [{ no: 8, mask: 3, at: '80', path: '', own: '', unit: 0 } as DonePiece], from: true as const };
-    expect(backOf(pool, pool.jobs[0]!, had)).toEqual({ from: true, list: [{ no: 1, mask: 1, at: '10', path: '10010100', own: '', unit: 1 }, had.list[0]] });
+    expect(backOf(pool, pool.jobs[0]!, had)).toEqual({ from: true, list: [{ no: 1, mask: 1, at: '10', path: '10010100', own: '', unit: 1 }, had.list[0]], when: [{ at: '10', path: '10010100', t: [expect.any(Number)] }] });
+    // 619차: 모음에서 더한 단계는 이름으로 잇는다. 그 파일에서 먼저 더한 것의 자리는 그대로다
+    const cut = pool.done;
+    pool.done = { ...cut, extra: [{ id: 4, name: '포장' }], list: cut.list.map((x) => ({ ...x, mask: 9 })) };
+    expect(backOf(pool, pool.jobs[0]!, { ...had, extra: [{ id: 4, name: '엣지' }] })).toMatchObject({ extra: [{ id: 4, name: '엣지' }, { id: 5, name: '포장' }], list: [{ mask: 17 }, had.list[0]] });
+    pool.done = cut;
     expect(backOf(pool, pool.jobs[1]!, null)).toBeNull();
     setSets(pool, pool.jobs[0]!, 2);
     expect(backOf(pool, pool.jobs[0]!, null)).toBeNull();

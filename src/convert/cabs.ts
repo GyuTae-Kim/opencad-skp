@@ -13,10 +13,11 @@ import type { LineSet3d, Mesh3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
 import { apartsOf, eachPoint } from '../app/apartmesh';
 import { countedSize, readTreeInfo, type SkpDoc } from '../app/doc';
 import { readFaceIndex } from '../app/faces';
-import { cornerNeed } from '../app/fitcorner';
+import { type CornerNeed, cornerNeed, type Still } from '../app/fitcorner';
 import { fitOf, type FitUnit, added, type Site, Walls } from '../app/fitjob';
 import { standOf } from '../app/fitunit';
 import { type Box, boxIn, hullOf } from '../app/install';
+import { reach, reachAt } from '../app/runwall';
 import type { CabBody, FitAsk, KeepAsk, MeshResult, MeshScope, RunAsk, RunMade, SizeReport } from '../app/protocol';
 import { readTree, type TreeView } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
@@ -414,6 +415,7 @@ function dressed(scene: Scene3d, puts: readonly Put[], no: readonly Int32Array[]
   const units = puts.map((_, k) => unitIn(k, sides[ask.items[k]!.wall ?? 0]!));
   const adds: FitAsk['adds'] = [];
   const { corner } = ask;
+  const tilt = corner?.tilt ?? 0;
   /** 그 줄의 귀에 가장 가까운 장(items의 몇째). wall: 어느 벽의 */
   const atCorner = (wall: 0 | 1, high: boolean): number[] => ask.spans.flatMap((s) => (s.corner && (s.wall ?? 0) === wall && !!s.high === high ? s.row.filter((x): x is number => typeof x === 'number') : []));
   /** 그 벽의 줄에서 귀에 가장 가까운 장 */
@@ -428,7 +430,8 @@ function dressed(scene: Scene3d, puts: readonly Put[], no: readonly Int32Array[]
     if (ell) return ell.long + push;
     const l = atCorner(own, high);
     const deep = atCorner((1 - own) as 0 | 1, high).reduce((m, k) => Math.max(m, units[k]!.box.v1), 0);
-    const near = l.filter((k) => fromCorner(own, nearEnd(own) ? units[k]!.box.u1 : units[k]!.box.u0) < deep);
+    const span = reach(deep, l.reduce((m, k) => Math.max(m, units[k]!.box.v1), 0), tilt);
+    const near = l.filter((k) => fromCorner(own, nearEnd(own) ? units[k]!.box.u1 : units[k]!.box.u0) < span);
     return (near.length ? near : l).reduce((m, k) => Math.max(m, units[k]!.face), 0);
   };
   for (const { from, to, open, row, wall = 0, high = false, corner: touches, ends = [true, true] as [boolean, boolean] } of ask.spans) {
@@ -462,8 +465,10 @@ function dressed(scene: Scene3d, puts: readonly Put[], no: readonly Int32Array[]
       const face = faceAt(meet.own, high);
       const zs = atCorner(meet.own, high).map((k) => units[k]!.box);
       const e = corner!.ends[wall];
-      const edge: [number, number] = end ? [e - face, e] : [e, e + face];
       const next = end ? l.at(-1)! : l[0]!;
+      // 필러는 이 줄의 앞면에 선다: 거기에서 옆 줄의 앞면까지
+      const out = Math.max(reachAt(face, next.face, tilt), reachAt(face, next.face - ask.panel.thick, tilt));
+      const edge: [number, number] = end ? [e - out, e] : [e, e + out];
       const guest: FitUnit = { key: '', box: { u0: edge[0], u1: edge[1], v0: 0, v1: next.box.v1, z0: zs.reduce((m, b) => Math.min(m, b.z0), Infinity), z1: Math.min(top, zs.reduce((m, b) => Math.max(m, b.z1), 0)) }, face: next.face, how: next.how, low: null, kicked: false, guest: true, edge };
       wide = Math.max(wide, end ? edge[0] - next.box.u1 : next.box.u0 - edge[1]);
       if (zs.length) list.splice(end ? list.length : 0, 0, guest);
@@ -485,7 +490,7 @@ function dressed(scene: Scene3d, puts: readonly Put[], no: readonly Int32Array[]
         const corners = k === null ? null : mine ? units[k]! : unitIn(k, side);
         if (corners) { const seat: FitUnit = { ...corners, face: (mine ? ell.long + ask.walls![own]!.push : ell.side + ask.walls![wall]!.push) }; under = mine ? under.map((o) => (o === corners ? seat : o)) : end ? [...under, seat] : [seat, ...under]; }
       }
-      const hides = mine && !(atCorner(other, high).length || ell) ? 0 : theirs;
+      const hides = mine && !(atCorner(other, high).length || ell) ? 0 : theirs > 0 ? [0, ask.panel.thick].reduce((m, t) => Math.max(m, reachAt(theirs, l.reduce((n, o) => Math.max(n, o.face), 0) - ask.rules.inset - t, tilt)), 0) : theirs;
       if (hides > 0) {
         const limit = corner!.ends[wall] + (end ? -1 : 1) * (hides - (mine ? ask.panel.thick : 0));
         stop[end] = limit;
@@ -501,19 +506,29 @@ function dressed(scene: Scene3d, puts: readonly Put[], no: readonly Int32Array[]
     const other = (1 - meet.own) as 0 | 1;
     const [mine, theirs] = [atCorner(other, high), atCorner(meet.own, high)];
     if (!mine.length || !theirs.length) continue;
-    const need = (k: number, wall: 0 | 1, against: readonly number[]): { by: number; deg: number | null; guess: boolean } | null => {
+    const need = (k: number, wall: 0 | 1, against: readonly number[], carcass = false): CornerNeed | null => {
       const { sight, fronts } = opened(puts[k]!, no[k]!, pieces_[k]!, all, sides[wall]!);
       const { hand } = ask.items[k]!;
-      const still = against.flatMap((j) => pieces_[j]!.map((p) => boxIn(p.tris, sides[wall]!.u, sides[wall]!.n, sides[wall]!.off[1])));
-      const r = cornerNeed(sight, fronts, actsOf(fronts, () => hand ?? ''), still, { u: sides[wall]!.u, n: sides[wall]!.n, off: sides[wall]!.off[1] }, nearEnd(wall) ? -1 : 1);
+      const moving = new Set([...fronts.leaves, ...fronts.drawers].flatMap((x) => [...x.own, ...x.along]));
+      const rest = sight.solids.flatMap((_, i) => (moving.has(i) ? [] : [i]));
+      const [here, there] = [sides[wall]!, sides[1 - wall]!];
+      const still = against.flatMap((j) => pieces_[j]!.map((p): Still => {
+        const b = boxIn(p.tris, here.u, here.n, here.off[1]);
+        if (!tilt) return b;
+        // 옆 벽의 틀에서 잰 네모를 이 벽의 틀로
+        const o = boxIn(p.tris, there.u, there.n, there.off[1]);
+        const to = (x: number, v: number): [number, number] => { const [px, py] = [0, 1].map((c) => x * there.u[c]! + (v + there.off[1]) * there.n[c]!) as [number, number]; return [px * here.u[0] + py * here.u[1], px * here.n[0] + py * here.n[1] - here.off[1]]; };
+        return { ...b, quad: [to(o.u0, o.v0), to(o.u1, o.v0), to(o.u1, o.v1), to(o.u0, o.v1)] };
+      }));
+      const r = cornerNeed(sight, fronts, actsOf(fronts, () => hand ?? ''), still, { u: sides[wall]!.u, n: sides[wall]!.n, off: sides[wall]!.off[1] }, nearEnd(wall) ? -1 : 1, carcass ? rest : []);
       let x = r.next();
       while (!x.done) x = r.next();
       return x.value;
     };
     const first = nextTo(other, high)!;
-    const gap = fromCorner(other, nearEnd(other) ? units[first]!.box.u1 : units[first]!.box.u0) - faceAt(meet.own, high);
-    const got = need(first, other, theirs);
-    (run.corners ??= []).push({ high, item: first, by: got?.by ?? -Infinity, gap, deg: got?.deg ?? null, guess: !!got?.guess });
+    const gap = fromCorner(other, nearEnd(other) ? units[first]!.box.u1 : units[first]!.box.u0) - reach(faceAt(meet.own, high), units[first]!.face, tilt);
+    const got = need(first, other, theirs, true);
+    (run.corners ??= []).push({ high, item: first, by: got?.by ?? -Infinity, gap, deg: got?.deg ?? null, guess: !!got?.guess, ...(got?.shut ? { shut: true as const } : {}) });
     // 귀까지 간 줄: 옆 줄의 장 뒤에 숨은 문과 서랍
     const deep = mine.reduce((m, k) => Math.max(m, units[k]!.box.v1), 0);
     for (const k of theirs) {

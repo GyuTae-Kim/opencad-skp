@@ -47,6 +47,7 @@ import { asideOf } from './goods';
 import type { Keep, Kept, KeptAside } from './keep';
 import type { FinishView, Trial } from './finishview';
 import type { FitView } from './fitview';
+import { held } from './press';
 import type { RunView } from './runview';
 import type { FurnView, Trimmed } from './furnview';
 import type { CheckView } from './checkview';
@@ -428,6 +429,9 @@ export class PlatesView {
     /** 614차: 이미 지어 읽은 목록. 파일을 다시 읽지 않는다 */
     private readonly ready: MeshFile | null = null,
   ) {
+    const host_ = host;
+    // 619차: 누르는 중에는 탭을 다시 그리지 않는다. 누르던 단추가 새것으로 바뀌어 누름이 사라진다
+    this.host = host = Object.create(host, { show: { value: (open?: boolean): void => { if (open || !held(this, () => host_.show())) host_.show(open); } } }) as PlatesHost;
     this.edges = new EdgeView(d, host.tapes);
     this.recut = new RecutView(() => host.show(), () => this.toNest(), () => this.toLabels(), () => this.redraw(), d.units);
     /** 594차: 번호를 적은 파일을 저장하면 그 번호를 기억한다 */
@@ -448,7 +452,7 @@ export class PlatesView {
     this.labels = new LabelView(d, (row) => this.nest.grainOf(row), this.edges, this.recut, owners, wait, out, () => {
       const [board, bar] = [this.nest.fromOf(), this.bars.fromOf()];
       return (row, nth) => board(row, nth) || bar(row, nth);
-    }, () => this.nest.matchOf());
+    }, () => this.nest.matchOf(), () => this.furn?.tagger() ?? null, async () => (await this.getFurn(() => host.show()))?.ready());
     this.draws = new DrawView(d, this.edges, this.recut, out, null, (row) => this.sets?.told(row) ?? [], (row) => this.rips(row));
     this.versus = new VersusView(own, d, this.edges, this.recut);
   }
@@ -806,10 +810,10 @@ export class PlatesView {
     if (this.resizing) this.body?.querySelector('.resize')?.scrollIntoView?.({ block: 'nearest' });
   }
   /** 618차: 「크기를 바꾼 가구」를 펴고 그 가구의 새 폭을 넣어 둔다 */
-  private async widen(no: number, mm: number): Promise<void> {
+  private async widen(no: number, mm: number, /** 619차: 폭이 아니라 이 부품의 두께 */ board?: number): Promise<void> {
     if (!this.resizing) await this.toggleResize();
     if (!this.resizing) return;
-    await this.resizer!.want(no, mm);
+    await (board === undefined ? this.resizer!.want(no, mm) : this.resizer!.thicken(no, board, mm));
     this.body?.querySelector('.resize')?.scrollIntoView?.({ block: 'nearest' });
   }
   /** 부품들(찾은 목록의 차례)을 강조한다 */
@@ -837,8 +841,8 @@ export class PlatesView {
   private async sizedView(x: Built, host: Partial<PlatesHost>): Promise<PlatesView> {
     const info = this.d.scene.meta?.treeInfo as { volume?: Float64Array } | undefined;
     const made = this.docOf(`${x.name}.skp`, x.file.sized!.scene!, info?.volume ? { treeInfo: { ...info, volume: info.volume.slice().fill(NaN) } } : {});
-    const { to, split, parts, groups, snap } = x.ask;
-    const view = await this.innerView(made, x.file, JSON.stringify([x.unit.no, x.file.sized!.now.map((v) => v.toFixed(3)), to, split, parts, groups, ...(snap ? [snap] : [])]), host);
+    const { to, split, parts, groups, snap, thick } = x.ask;
+    const view = await this.innerView(made, x.file, JSON.stringify([x.unit.no, x.file.sized!.now.map((v) => v.toFixed(3)), to, split, parts, groups, ...(snap ? [snap] : []), ...(thick ? [{ thick }] : [])]), host);
     // 앞으로 볼 쪽은 처음 모형에서 고른 것 그대로
     const furn = await view.getFurn(() => undefined);
     if (furn && this.furn && (await furn.ready())) {
@@ -1838,7 +1842,7 @@ export class PlatesView {
     host.loaded('작업장');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.shop) {
-      this.shop = new m.ShopView({ show: () => host.show(), refresh: () => host.refresh(), light: (row) => this.go(row), reveal: () => host.reveal?.(), stage: () => host.stage?.() ?? null, modal: (back) => host.modal?.(back), toNest: (kind) => (kind === 'bar' ? this.toBars() : this.toNest()), steps: () => this.getSteps(() => void this.openShop()), loads: () => this.getLoads(() => void this.openShop()), installs: () => this.getInstalls(() => void this.openShop()) }, d, furn, this.nest, this.draws, this.edges, this.bars);
+      this.shop = new m.ShopView({ show: () => host.show(), refresh: () => host.refresh(), light: (row, nth) => (nth === undefined ? this.go(row) : this.goOwn([furn.aparts.findIndex((a) => a.row === row && a.nth === nth)])), reveal: () => host.reveal?.(), stage: () => host.stage?.() ?? null, modal: (back) => host.modal?.(back), toNest: (kind) => (kind === 'bar' ? this.toBars() : this.toNest()), steps: () => this.getSteps(() => void this.openShop()), loads: () => this.getLoads(() => void this.openShop()), installs: () => this.getInstalls(() => void this.openShop()) }, d, furn, this.nest, this.draws, this.edges, this.bars);
       this.shop.set(this.list);
     }
     return this.shop;
@@ -1999,7 +2003,7 @@ export class PlatesView {
     host.loaded('만들기 전 점검');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.checks) {
-      this.checks = new m.CheckView({ goods: () => this.getGoods(() => host.show()), overlay: () => host.overlay(), stage: () => host.stage?.() ?? null, refresh: () => host.refresh(), fly: (to) => host.fly(to), camera: (box) => host.camera(box), reveal: () => host.reveal?.(), show: () => host.show(true), unlight: () => { if (this.lit()) host.select(null); }, track: (f) => host.track(f), out: () => this.out(), notify: (text) => { if (host.doc() === d) host.notify('info', ['만들기 전 점검'], [text]); }, rehung: () => { this.steps?.regroup(); this.shop?.reorder(); }, sets: async () => (this.sets || anySets(safeStorage()) ? ((await this.getSets(() => this.checks?.again()))?.finds() ?? null) : null), setsSign: () => this.sets?.sign() ?? '', layAt: (row, nth) => this.layAt(row, nth), ...(host.sized ? {} : { widen: (no: number, mm: number) => void this.widen(no, mm) }) }, d, furn, this.nest, this.bars);
+      this.checks = new m.CheckView({ goods: () => this.getGoods(() => host.show()), overlay: () => host.overlay(), stage: () => host.stage?.() ?? null, refresh: () => host.refresh(), fly: (to) => host.fly(to), camera: (box) => host.camera(box), reveal: () => host.reveal?.(), show: () => host.show(true), unlight: () => { if (this.lit()) host.select(null); }, track: (f) => host.track(f), out: () => this.out(), notify: (text) => { if (host.doc() === d) host.notify('info', ['만들기 전 점검'], [text]); }, rehung: () => { this.steps?.regroup(); this.shop?.reorder(); }, sets: async () => (this.sets || anySets(safeStorage()) ? ((await this.getSets(() => this.checks?.again()))?.finds() ?? null) : null), setsSign: () => this.sets?.sign() ?? '', layAt: (row, nth) => this.layAt(row, nth), ...(host.sized ? {} : { widen: (no: number, mm: number, board?: number) => void this.widen(no, mm, board) }) }, d, furn, this.nest, this.bars);
       this.checks.set(this.list, this.shapes);
     }
     return this.checks;

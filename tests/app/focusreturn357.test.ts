@@ -564,7 +564,9 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 616차 현장 벽에 맞추기: 단추로 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 고치던 칸(fitview.ts) +2(모두 preventScroll)
     // 617차 우리 장으로 벽 채우기: 펴고 접으면 그 단추, 지은 부엌을 열면 「처음 모형으로 돌아가기」(platesview.ts), 다시 그린 뒤 고치던 칸(runview.ts) +4(모두 preventScroll). 주석 지우기를 고쳐 다시 보인 견적서의 로고 빼기가 그 하나다
     // 618차 검토: 읽지 못한 칸으로(checkview.ts — 표) +1
-    expect(calls).toBe(151);
+    // 619차 작업장의 QR로 찾기와 단계 더하기(shopview.ts) +6 — 읽는 자리의 제목으로, 그만두면 「QR로 찾기」, 「번호를 치기」면 번호의 칸, 한 장의 「다음 할 일」, 못 받은 이름의 칸, 단계를 더하거나 뺀 다음의 칸. 사진에 이름표가 여럿이면 그 첫째(scan.ts) +1(모두 preventScroll)
+    // 619차 누르는 중에 미룬 그리기(press.ts) +1 — 새로 그린 데의 같은 칸으로(preventScroll)
+    expect(calls).toBe(159);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

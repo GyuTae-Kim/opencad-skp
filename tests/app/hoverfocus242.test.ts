@@ -74,6 +74,8 @@ const LISTEN: Record<string, Record<string, [count: number, rows: number[]]>> = 
   'app/kbd.ts': { focusin: [2, [7]] },
   // 285차: 측정값 칸 focusin — 화면 자판이 가린 만큼 띠·칸을 올릴지 다시 셈(3D 보기 --kb-lift만, 아무것도 띄우지 않음 — 표 7)
   'app/measure.ts': { pointermove: [3, [1, 2, 7]], pointerleave: [1, [1]], blur: [1, [7]], focusin: [1, [7]] },
+  // 619차: 누르던 단추가 떼어졌는지만 본다(아무것도 띄우지 않음, 표 7)
+  'app/press.ts': { pointermove: [1, [7]] },
   'app/picklist.ts': { pointermove: [2, [3, 7]], pointerleave: [1, [7]], focus: [1, [3]] },
   'app/vcb.ts': { focus: [1, [7]], blur: [1, [7]] },
 };

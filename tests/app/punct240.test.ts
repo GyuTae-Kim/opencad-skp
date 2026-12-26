@@ -610,6 +610,12 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 614차 크기를 바꾼 가구: 까닭과 살필 것은 틀 열쇠, 부품 이름들은 쉼표로 잇고, 이름과 크기는 파일 글이다
   'app/resizeview.ts': [
+    // 619차: 두께를 바꾼 판의 줄과 문이 덮는 폭, 칸의 접근 이름(모두 틀 열쇠, 이름은 파일 글)
+    ["...[...by.values()].map(({ x, n }): Mixed => joinMixed([this.part(x.i)", 'dict'],
+    ['...[...doors.values()].map(({ i, more }): Mixed =>', 'dict'],
+    ['[[`가구의 깊이가 달라집니다: ${', 'dict'],
+    ['const input = this.input(`thick-${x.key}`', 'dict'],
+    ['const keep = this.select(`keep-${x.key}`', 'dict'],
     ['return `${base} ${([0, 2, 1] as const).flatMap(', 'file'],
     ['const list = (l: readonly number[]): ReturnType<typeof F> => put(joinMixed(', 'file'],
     ['[mix`긴 쪽이 바뀐 부품: ${list(', 'dict'],
@@ -692,7 +698,25 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 600차 도면 목록의 파일 이름 · 날짜 · 작성자, 종이의 규칙(글 아님)
   'app/sheetlay.ts': [["...mixNodes([F(title.file)]), ` · ${today()}`", 'same']],
   // 601차 작업장 화면: 부품의 크기, 든 가구와 놓인 원판(저마다 옮긴 글을 쉼표로)
+  // 619차 작업장에 남은 것의 표: 몇째들, 머리 글과 단위, 크기, 인쇄한 날짜, 옮긴 머리 글들
+  'app/shoplist.ts': [
+    ["return out.map(([a, b]) => (a === b ? `${a}` : `${a}~${b}`)).join(', ');", 'num'],
+    ['const heads = ({ stages, unit, groups }: ShopList): string[] =>', 'dict'],
+    ['const size = (r: ListRow): string =>', 'num'],
+    ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
+    ["['공정', '모두', '완료', '남은 것'].map((v) =>", 'dict'],
+    ["x.rows.length ? h('div', { class: 'print-list print-table' }", 'dict'],
+  ],
   'app/shopview.ts': [
+    // 619차: 더한 단계의 이름(옮긴 글이나 사람이 붙인 이름)을 틀 열쇠에 끼운 것, 이름표에서 찾은 한 장, 합친 결과, 남은 것의 표의 줄
+    ['if (stage > 3) return !all ? mix`${put(this.nameOf(stage))}: 할 것 없음`', 'dict'],
+    ['mix`모두 표시: ${put(this.nameOf(this.stage))}`', 'dict'],
+    ["b.append(h('b', SKIP, ...mixNodes(this.unitName(u))), ...STAGES.map((s) =>", 'dict'],
+    ["h('h4', { id: 'shop-one-name', ...SKIP }", 'dict'],
+    ["next === null ? h('p', { class: 'shop-note', role: 'status' }", 'dict'],
+    ["return l.length ? joinMixed(l.map((s) => this.nameOf(s)), ', ')", 'dict'],
+    ['this.note = joinMixed([[`표시 ${fmtCount(got.read)}개를 읽었습니다.`]', 'dict'],
+    ['return [{ no: noTextOf(rows, row), name: mixText(this.title(row))', 'file'],
     // 612차: 겹쳐 켤 원판의 번호들(틀 열쇠)
     ["h('h3', SKIP, ...mixNodes(joinMixed([nos.length > 1 ? mix`${", 'dict'],
     ["return [sawn ? `재단 ${", 'num'],
@@ -712,7 +736,9 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['say(mix`${F(mixText(partsName(model, list, furn, [x.k])))}: ${', 'dict'],
     ['const blanks = (l: readonly Sagged[]): Mixed => joinMixed(', 'file'],
     ['mix`탄성 계수를 넣지 않아 셈하지 않은 재질: ${', 'dict'],
-    ["look('tip', mix`${put(who_)}: ${put(joinMixed(", 'dict'],
+    ["look('tip', mix`${put(who_)}: ${put(joinMixed([[F(mass(x.kg))]", 'dict'],
+    // 619차: 벽에 건 장의 걸이가 지는 힘
+    ["look('tip', mix`${put(who_)}: ${put(joinMixed([['벽에 건 장']", 'dict'],
     ['mix`받치는 것을 찾지 못한 판: ${', 'dict'],
     // 616차: 어긋난 선반 구멍 줄의 상대
     ['[mix`견준 줄: ${F(mixText(deep(x.b)))}`]', 'dict'],
@@ -734,6 +760,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["return (k === 'fit' || k === 'sag' || k === 'tip' ? l : [joinMixed(l)]).map((m) => mix`${F(uiText(CHECKS[k]))}: ${", 'same'],
     // 618차
     ['mix`가구의 폭 바꿔 보기: ${', 'dict'],
+    // 619차
+    ['mix`판의 두께 바꿔 보기: ${', 'dict'],
     ["...mixNodes([F(d.name)]), ` · ${date}`", 'same'],
     ["mix`끄고 보지 않은 것: ${", 'dict'],
   ],
@@ -995,7 +1023,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 616차 현장 벽에 맞추기, 모은 현장의 묶음, 선반 구멍 줄, 장마다의 폭: 사전 +26 · 같음 +2 · 수 +1 · 파일 글 +1
     // 617차 귀에서 드는 폭과 우리 장으로 벽 채우기: 사전 +17 · 수 +1 · 파일 글(사람이 붙인 이름) +3
     // 618차 처짐과 넘어짐, 옆 벽과 좌우 뒤집기, 기둥에서 따내기: 사전 +18 · 수 +1 · 파일 글(재질과 철물의 이름) +2
-    expect(counts).toEqual({ dict: 436, same: 61, num: 74, file: 62, code: 27 });
+    // 619차 두께 바꾸기, 이름표의 QR과 작업장의 한 장, 더한 단계, 남은 것의 표: 사전 +17 · 같음 +1 · 수 +2 · 파일 글(부품의 이름) +1
+    expect(counts).toEqual({ dict: 453, same: 62, num: 76, file: 63, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -8,7 +8,7 @@ import { handedIrons } from '../src/app/cabhand';
 import { freshCorner, freshSite, postsIn, type Site } from '../src/app/fitjob';
 import type { CabBody, FitAsk, PlateList, RunAsk } from '../src/app/protocol';
 import { planOf, type Want } from '../src/app/runjob';
-import { ellOf, framesOf, rangeOf, topRing } from '../src/app/runwall';
+import { ellOf, framesOf, rangeOf, reach, reachAt, topRing } from '../src/app/runwall';
 import { readTree } from '../src/app/tree';
 import { keepBody, mirrorBody, runPlates } from '../src/convert/cabs';
 import * as job from '../src/convert/platesjob';
@@ -29,15 +29,23 @@ describe('618차: 귀에서 만나는 두 줄', () => {
     expect([at(1920, [cab(600), cab(600)], [{ from: 0, to: 580, kind: 'face' }], 120, ['own', 'wall'])[0], at(2130, [cab(600), cab(600)], [{ from: 0, to: 900, kind: 'butt' }], 0, ['own', 'wall'])[0]]).toEqual([[700, 600, 1300, 600], [900, 600, 1500, 600]]);
     expect(planOf(1840, [cab(600), cab(600)], [{ from: 0, to: 580, kind: 'face' }], { ...F, corner: 460 }, [], ['own', 'wall']).fail).toMatchObject({ why: 'short', by: 10 });
   });
-  it('잰 벽에서는 장의 높이와 앞줄에서 가장 좁은 데가 폭이다. 옆 벽의 장은 벽이 가장 들어온 데까지 앞으로 나온다', () => {
+  it('잰 벽에서는 장의 높이와 앞줄에서 가장 좁은 데가 폭이다. 옆 벽은 잰 귀의 각대로 돌고(619차), ㄱ자 장이 있으면 직각인 채 장이 벽이 가장 들어온 데까지 앞으로 나온다', () => {
     const corner = (by: number) => ({ ...freshCorner(), deep: 1000, by });
     // 왼쪽 벽은 위로 가며 10 들어오고, 오른쪽 벽은 앞으로 1,000에 5 들어온다. 뒤벽은 가운데가 6 나왔다
     const site: Site = { ...freshSite(), widths: [{ z: 0, w: 3000, l: 0 }, { z: 2000, w: 2990, l: -10 }], corners: [corner(0), corner(-5)], floor: [0, 3000].map((x) => ({ x, back: 9, front: 9 })), bow: [[0, 0], [1500, 6], [3000, 0]].map(([x, out]) => ({ x: x!, out: out! })) };
     const [one] = framesOf([{ site, wide: 2990 }], 1, 1000);
     expect([one!.guessed, one!.frame.push, rangeOf(one!, 100, 800, 594, null)!.map((v) => +v.toFixed(3)), rangeOf(one!, 1000, 2400, 0, null)]).toEqual([[], 6, [4, 2997], null]);
     // 옆 벽(2,000)은 그 귀의 5/1000만큼 비스듬하다: 끝에서 10. 재지 않은 옆 벽은 직각과 평평한 바닥으로 본다
-    const [, two] = framesOf([{ site, wide: 2990 }, { site: null, wide: 2000 }], 1, 1000);
+    const [, two] = framesOf([{ site, wide: 2990 }, { site: null, wide: 2000 }], 1, 1000, true);
     expect([two!.frame.u, two!.frame.n, two!.frame.o.map((v) => +v.toFixed(3)), +two!.frame.push.toFixed(3)]).toEqual([[0, -1], [-1, 0], [3000, 0], 10]);
+    // 돌려 놓으면 벽을 따라간다: 앞으로 1,000에 5 들어온다. 장은 벽에 붙고, 첫 벽도 그 틀에서 같은 만큼 기울어 보인다
+    const [own, lean] = framesOf([{ site, wide: 2990 }, { site: null, wide: 2000 }], 1, 1000);
+    const { u, n, push } = lean!.frame;
+    expect([own!.tilt, lean!.tilt, +(u[0] / u[1]).toFixed(6), +(u[0] * n[0] + u[1] * n[1]).toFixed(9), push, lean!.walls.right(0, 1000)! - lean!.walls.left(0, 1000)!]).toEqual([0.005, 0.005, 0.005, 0, 0, 1995]);
+    // 옆 줄의 앞면(벽에서 580)까지: 그 벽을 따라 앞으로 갈수록 귀에서 멀다. 벌어진 귀에서는 뒤가 가장 멀다
+    expect([reachAt(580, 0, 0.1), reachAt(580, 600, 0.1), reach(580, 600, 0.1), reach(580, 600, -0.1), reach(580, 600, 0)].map((v) => +v.toFixed(2))).toEqual([582.89, 642.89, 642.89, 582.89, 580]);
+    // 맞대는 상판의 끝은 옆 상판의 앞을 따라 비스듬하다
+    expect(topRing(lean!, 585, 2000, [false, false], 600, 0, [], { at: 0, front: 600 }).map((p) => +p[0].toFixed(2))).toEqual([600.01, 2000, 2000, 603.01]);
     expect(framesOf([{ site: { ...site, corners: [freshCorner(), freshCorner()], floor: [] }, wide: 2990 }], 1, 1000)[0]!.guessed).toEqual(['corner', 'floor']);
     // 상판: 뒤는 배부른 데에서 꺾이고, 기둥(500 ~ 700, 깊이 120)만큼 따낸다. 오른쪽 변은 벽을 따라 앞이 3.1 좁다
     expect(topRing(one!, 0, 3000, [false, true], 620, 0, [{ from: 500, to: 700, deep: 120 }]).map((p) => p.map((v) => +v.toFixed(2)))).toEqual([[0, 0], [500, 2], [500, 120], [700, 120], [700, 2.8], [1500, 6], [3000, 0], [2996.9, 620], [0, 620]]);
@@ -86,9 +94,9 @@ describe('618차: 지은 ㄱ자 부엌', () => {
   });
   it('문을 90° 열어 옆 줄의 손잡이에 닿지 않을 만큼을 재고, 옆 줄에 가린 문을 말한다', async () => {
     const [near, away] = [await runPlates(ask(40), 'a.skp', scope, job), await runPlates(ask(40, { flip: true, hand: 'right' }), 'a.skp', scope, job)];
-    // 귀 쪽에 경첩: 연 문은 앞면이 제 폭 안(2)에 서고 손잡이는 25 더 나와 −23이다. 거기는 옆 줄의 문의 앞면이고, 옆 줄의 손잡이(앞면에서 25) 곁에는 손잡이가 없는 데가 선다: 둘 다 23
+    // 귀 쪽에 경첩: 연 문은 앞면이 제 폭 안(2)에 서고 손잡이는 25 더 나와 −23이다. 619차: 옆 줄의 손잡이(앞면에서 25)는 이 장의 옆판(폭의 끝)의 높이에 있어, 닫은 채로도 25가 든다. 전에는 문만 보아 옆판을 2 파고들었다
     const own = near.run!.corners!.find((x) => !x.blocked)!;
-    expect([+(own.gap + own.by).toFixed(1), Math.round(own.deg!)]).toEqual([23, 90]);
+    expect([+(own.gap + own.by).toFixed(1), own.deg, own.shut]).toEqual([25, null, true]);
     // 경첩이 먼 쪽이면 열 때 귀로 가지 않는다: 닫힌 문의 끝이 옆 줄의 손잡이를 지날 만큼만
     const far = away.run!.corners!.find((x) => !x.blocked)!;
     expect(far.gap + far.by).toBeLessThan(40);

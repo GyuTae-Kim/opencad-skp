@@ -34,7 +34,8 @@ import type { PlateBarWork, PlateBore, PlateCarve, PlateList, PlateLoop, PlateMi
 import type { SideCuts } from '../convert/sidecuts';
 import { longWork, WORK_KINDS, type WorkKind } from './costs';
 import type { Unit } from './owners';
-import { carryMarks, type DonePiece, type KeptDone, keyOf, levelOf, type Mask, packDone, type PieceId, type Pieces, readDone, readMarks, writeMarks } from './shopmarks';
+import { fileMark, type Sought, type Tagger } from './piecetag';
+import { carryMarks, type DonePiece, type KeptDone, keyOf, levelOf, type Mask, mergeExtras, packDone, type PieceId, type Pieces, readDone, readMarks, renamed, stamped, writeMarks } from './shopmarks';
 
 /** 610차: 가공 도면(drawview.ts)에 쓸 것. 자리와 고리의 차례는 그 파일의 줄과 같다 */
 export type JobDraw = Pick<PlateRow, 'works' | 'bores' | 'slots' | 'carves' | 'seats' | 'mills' | 'side' | 'hidden' | 'slope' | 'tilt' | 'cavity'> & {
@@ -253,6 +254,29 @@ function markOf(s: string): string {
   for (let i = 0; i < s.length; i++) a = Math.imul(a ^ s.charCodeAt(i), 0x01000193);
   return (a >>> 0).toString(16).padStart(8, '0');
 }
+/** 619차: 모은 목록의 이름표의 QR. 글은 그 부품이 든 파일의 것이라, 모음에서 뽑은 이름표를 그 파일의 작업장에서도 읽는다. 여러 벌이면 몇째 벌인지까지 */
+export function poolTagger({ jobs }: Pick<Pool, 'jobs'>, { at }: Pick<PoolList, 'at'>): Tagger {
+  const pieceOf = (row: number, nth: number): { job: Job; r: number; n: number; copy: number } => { const { job, row: r, own } = at[row]!; const [n, copy] = own[nth]!; return { job, r, n, copy }; };
+  return {
+    of: (row, nth) => { const { job, r, n, copy } = pieceOf(row, nth); const x = job.rows[r]!; return { file: fileMark(job.key), no: x.no, nth: n + 1, count: x.pieces.length, unit: x.pieces[n]!.unit, path: x.pieces[n]!.path, ...(job.sets > 1 ? { set: copy + 1 } : {}) }; },
+    find: (t) => {
+      const mine = jobs.filter((x) => t.file && fileMark(x.key) === t.file);
+      let near: Sought | null = null;
+      for (const [row, { job, row: r, own }] of at.entries()) {
+        const same = mine.includes(job);
+        const x = job.rows[r]!;
+        for (const [nth, [n, copy]] of own.entries()) {
+          const p = x.pieces[n]!;
+          if (t.path ? p.path !== t.path : !same || x.no !== t.no || n !== t.nth - 1) continue;
+          const got: Sought = { row, nth, ...(x.no === t.no ? {} : { was: t.no }), ...(same ? {} : { moved: true as const }), ...(t.set === undefined && job.sets > 1 ? { guess: true as const } : {}) };
+          if (copy === (t.set ?? 1) - 1 && same && n === t.nth - 1) return got;
+          if (copy === (t.set ?? 1) - 1) near ??= got;
+        }
+      }
+      return near ?? { why: mine.length ? 'gone' : 'other' };
+    },
+  };
+}
 /** 현장의 어느 부품인가 */
 const jobAt = (at: string): { job: number; copy: number; at: string } | null => { const m = /^(\d+)\.(\d+):(.*)$/.exec(at); return m && { job: Number(m[1]), copy: Number(m[2]), at: m[3]! }; };
 
@@ -347,21 +371,29 @@ function masksOf({ done }: Pick<Pool, 'done'>, job: Job): Map<string, Mask> {
     const p = jobAt(x.at);
     if (p?.job === job.id) by.set(p.at, [...(by.get(p.at) ?? []), x.mask]);
   }
-  return new Map([...by].flatMap(([at, l]) => (l.length < job.sets ? [] : [[at, l.reduce((a, b) => (levelOf(b) < levelOf(a) ? b : a))] as const])));
+  return new Map([...by].flatMap(([at, l]) => (l.length < job.sets ? [] :
+    // 619차: 더한 단계는 모든 벌에서 한 것만
+    [[at, (l.reduce((a, b) => (levelOf(b) < levelOf(a) ? b : a)) & 7) | (l.reduce((a, b) => a & b) & ~7) || 1] as const])));
 }
 /** 그 파일에 적을 표시. had: 지금 그 파일에 적힌 것. 달라질 것이 없으면 null */
 export function backOf(pool: Pick<Pool, 'done'>, job: Job, had: KeptDone | null | undefined): KeptDone | null {
-  const masks = masksOf(pool, job);
+  // 619차: 단계는 이름으로 잇는다. 모음에서 더한 것과 그 파일에서 더한 것의 차례가 다를 수 있다
+  const { extra, to } = mergeExtras(had?.extra ?? [], pool.done.extra ?? []);
+  const masks = new Map([...masksOf(pool, job)].map(([at, m]) => [at, renamed(m, to)] as const));
   const mine = new Map(job.rows.flatMap((r) => r.pieces.flatMap((p) => (p.skip ? [] : [[p.at, { r, p }] as const]))));
   const rest = (had?.list ?? []).filter((x) => !mine.has(x.at));
   const list: DonePiece[] = [...rest, ...[...masks].flatMap(([at, mask]): DonePiece[] => { const x = mine.get(at); return x ? [{ no: x.r.no, mask, at, path: x.p.path, own: x.p.own, unit: x.p.unit }] : []; })].sort((a, b) => a.no - b.no);
   const was = new Map((had?.list ?? []).map((x) => [x.at, x.mask]));
-  return list.length === was.size && list.every((x) => was.get(x.at) === x.mask) ? null : { ...(had ?? {}), list };
+  if (list.length === was.size && list.every((x) => was.get(x.at) === x.mask)) return null;
+  const when = stamped(had?.when, was, new Map(list.map((x) => [x.at, x.mask])), Math.floor(Date.now() / 1000), (at) => mine.get(at)?.p.path ?? '');
+  return { ...(had ?? {}), list, ...(extra.length ? { extra } : {}), ...(when.length ? { when } : {}) };
 }
 /** 그 파일에서 그사이 표시한 것을 모음에 맞춘다: 모음에서 자른 부품의 표시를 고쳤으면 그대로, 그 파일에서 따로 자른 부품은 앉힐 것에서 뺀다. 여러 벌이면 어느 벌인지 몰라 보지 않는다. 바뀐 것이 없으면 false */
 export function syncJob(pool: Pool, job: Job, done: KeptDone | null | undefined): boolean {
   if (job.sets > 1 || !done) return false;
-  const file = new Map(done.list.map((x) => [x.at, x.mask]));
+  const { extra, to } = mergeExtras(pool.done.extra ?? [], done.extra ?? []);
+  if (extra.length > (pool.done.extra?.length ?? 0)) pool.done = { ...pool.done, extra };
+  const file = new Map(done.list.map((x) => [x.at, renamed(x.mask, to)]));
   const started = startedIn(done);
   const now = new Map(pool.done.list.flatMap((x) => { const p = jobAt(x.at); return p?.job === job.id ? [[p.at, x] as const] : []; }));
   const [masks, out] = [new Map<string, Mask>(), new Set<string>()];

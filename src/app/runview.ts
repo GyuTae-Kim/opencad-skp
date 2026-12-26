@@ -35,7 +35,7 @@ import { nameOf, num } from './partscsv';
 import { put } from './platetext';
 import type { KeepAsk, PlateList, RunAsk, RunMade, SizeAsk, SizeReport, SizeStop } from './protocol';
 import { type Block, type Edge, type Fail, type Limit, type N, type Placed, type Plan, planOf, type Want, type Way, WAYS } from './runjob';
-import { ellOf, framesOf, type Guess, type Post, rangeOf, topRing, type Wall as Framed } from './runwall';
+import { ellOf, framesOf, type Guess, type Post, rangeOf, reach, topRing, type Wall as Framed } from './runwall';
 import { plainUnit, usesDecimalComma } from './units';
 
 export interface RunHost {
@@ -358,7 +358,7 @@ export class RunView {
     const [end, other] = [this.endOf(w), (1 - w) as At];
     const own = this.meets(row) ? corner[row] === w : null;
     const deep = cabs.reduce((m, c) => Math.max(m, this.deepOf(row, c)), 0);
-    const range = z1 > 0 ? rangeOf(frames[w]!, Math.min(z0, z1), z1, deep, own === null ? null : { at: end, push: frames[other]!.frame.push }) : ([...frames[w]!.ends] as [number, number]);
+    const range = z1 > 0 ? rangeOf(frames[w]!, Math.min(z0, z1), z1, deep, own === null ? null : { at: end, push: frames[other]!.frame.push, own }) : ([...frames[w]!.ends] as [number, number]);
     if (!range) return { ...NONE, own, bad: [['가구의 위나 아래가 잰 높이에서 너무 멀어 그 자리의 폭을 모릅니다. 바닥 가까이와 천장 가까이에서도 재세요.']] };
     const [from, wide] = [range[0], range[1] - range[0]];
     const last = end ? items.length - 1 : 0;
@@ -371,13 +371,19 @@ export class RunView {
     const spots = wall.things.flatMap((t) => (t.x === null || t.w === null ? [] : [{ t, x: t.x + frames[w]!.ends[0] - from, w: t.w }]));
     const blocks = spots.flatMap(({ t, x, w: long_ }): Block[] => ((t.z ?? 0) >= (t.kind === 'post' ? z1 : most) - 0.05 || (t.h !== null && (t.z ?? 0) + t.h <= z0 + 0.05) ? [] : [{ from: x, to: x + long_, kind: t.kind === 'post' ? 'post' : 'open' }]));
     let away = 0;
+    // 619차: 직각이 아닌 귀에서는 옆 줄의 앞면까지가 깊이마다 다르다. 옆 벽의 뒷줄(줄의 시작)에서 잰다
+    const { tilt } = frames[w]!;
+    const aside = frames[other]?.frame.push ?? 0;
+    const beyond = (front: number): number => reach(aside + front, frames[w]!.frame.push + deep, tilt) - aside * Math.hypot(1, tilt);
     if (own === false && mate) {
       const l = draft.walls[other][row];
       if (mate.ell >= 0) away = this.cabOf(l[mate.ell]!.cab)!.size[1];
       else if (mate.plan) {
         // 이 줄의 깊이 안에 든 것의 앞면. 빈 자리는 옆의 장과 같은 깊이로 본다
-        const near = mate.plan.list.filter((p) => (this.endOf(other) ? mate.wide - p.x - p.w : p.x) < deep).flatMap((p) => { const c = this.cabOf(l[p.i]!.cab); return c ? [this.deepOf(row, c)] : []; });
+        const span = tilt ? reach(deep, this.cabsIn(other, row).reduce((m, c) => Math.max(m, this.deepOf(row, c)), 0), tilt) : deep;
+        const near = mate.plan.list.filter((p) => (this.endOf(other) ? mate.wide - p.x - p.w : p.x) < span).flatMap((p) => { const c = this.cabOf(l[p.i]!.cab); return c ? [this.deepOf(row, c)] : []; });
         away = near.length ? near.reduce((m, v) => Math.max(m, v), 0) : this.cabsIn(other, row).reduce((m, c) => Math.max(m, this.deepOf(row, c)), 0);
+        if (away) away = beyond(away);
       }
       const [a, b] = far(0, away);
       if (away) blocks.push({ from: a, to: b, kind: mate.ell >= 0 ? 'butt' : 'face' });
@@ -388,7 +394,7 @@ export class RunView {
       for (const p of low[w]!.plan?.list ?? []) if (tall(this.cabOf(wall.low[p.i]!.cab))) blocks.push({ from: p.x + shift, to: p.x + p.w + shift, kind: 'cab' });
       // 옆 벽의 귀에 선 키큰장
       const side = this.draft.two ? low[other]! : NONE;
-      for (const p of side.plan?.list ?? []) { const c = this.cabOf(draft.walls[other].low[p.i]!.cab); const [a, b] = far(0, c ? this.deepOf('low', c) : 0); if (c && tall(c) && (this.endOf(other) ? side.wide - p.x - p.w : p.x) < deep) blocks.push({ from: a, to: b, kind: 'face' }); }
+      for (const p of side.plan?.list ?? []) { const c = this.cabOf(draft.walls[other].low[p.i]!.cab); const [a, b] = far(0, c ? beyond(this.deepOf('low', c)) : 0); if (c && tall(c) && (this.endOf(other) ? side.wide - p.x - p.w : p.x) < deep) blocks.push({ from: a, to: b, kind: 'face' }); }
     }
     const wants = items.map((x, i): Want => { const c = this.cabOf(x.cab); return { cab: x.cab, std: c?.size[0] ?? x.wide!, limit: i === ell ? null : (c?.lim[0] ?? null), wide: x.wide, mid: x.mid === null ? null : x.mid + frames[w]!.ends[0] - from }; });
     const lines = row === 'high' && low[w]!.plan ? [...new Set(low[w]!.plan!.list.flatMap((p) => [p.x, p.x + p.w]).map((v) => v + low[w]!.from - from))] : [];
@@ -402,7 +408,7 @@ export class RunView {
     const { draft, used } = this;
     if (used.some((w) => draft.walls[w].wide === null)) return { frames: [], rows: used.map(() => ({ low: NONE, high: NONE })) };
     const top = used.reduce<number>((m, w) => ROWS_.reduce<number>((n, row) => this.cabsIn(w, row).reduce((k, c) => Math.max(k, this.baseOf(row, c) + this.tallOf(row, c)), n), m), 0);
-    const frames = framesOf(used.map((w) => ({ site: draft.walls[w].site, wide: draft.walls[w].wide! })), draft.corner.at, top || 2000);
+    const frames = framesOf(used.map((w) => ({ site: draft.walls[w].site, wide: draft.walls[w].wide! })), draft.corner.at, top || 2000, this.squared());
     /** 귀까지 가는 줄부터 */
     const both = (row: Row, low: readonly Solved[]): Solved[] => {
       const out: Solved[] = used.map(() => NONE);
@@ -413,6 +419,11 @@ export class RunView {
     const low = both('low', []);
     const high = both('high', low);
     return { frames, rows: used.map((w) => ({ low: low[w]!, high: high[w]! })) };
+  }
+  /** 619차: 귀에 ㄱ자 장을 놓았나: 그 장이 직각이라 옆 벽도 직각으로 놓는다 */
+  private squared(): boolean {
+    const { walls, corner } = this.draft;
+    return ROWS_.some((row) => { const l = walls[corner[row]][row]; const c = this.meets(row) && l.length ? this.cabOf(l[this.endOf(corner[row]) ? l.length - 1 : 0]!.cab) : null; return !!c && !!ellOf(c.body); });
   }
   /** 채울 것이 있고 다 채웠나 */
   private ready({ rows, frames }: Answer): boolean {
@@ -434,7 +445,7 @@ export class RunView {
     return !flip || c.hand === 'none' ? c.hand : c.hand === 'left' ? 'right' : 'left';
   }
   /** 상판이 놓일 자리(그 벽의 X): 높이가 같은 아래장과 지나가는 빈 자리가 이어진 데마다 한 판. 얕은 기둥은 지나가며 따낸다 */
-  private tops({ rows, frames }: Answer): { w: At; from: number; to: number; z: number; deep: number; ends: [boolean, boolean]; posts: Post[] }[] {
+  private tops({ rows, frames }: Answer): { w: At; from: number; to: number; z: number; deep: number; ends: [boolean, boolean]; posts: Post[]; butt?: { at: At; front: number } }[] {
     const { draft } = this;
     const { long, on } = draft;
     if (!on.top) return [];
@@ -493,6 +504,7 @@ export class RunView {
       if (!hit) return;
       const line = frames[w]!.ends[end];
       if (end) x.to = line - hit.deep; else x.from = line + hit.deep;
+      if (frames[w]!.tilt) { x.butt = { at: end, front: hit.deep }; const far_ = reach(hit.deep, 0, frames[w]!.tilt); if (end) x.to = line - far_; else x.from = line + far_; }
     });
     return all.flat();
   }
@@ -530,11 +542,11 @@ export class RunView {
     const name = (k: string): string => mixText(mix`${F(uiText(k))}({0})`);
     // 곧은 벽 하나에 따낼 것이 없으면 네모다
     const plain = !draft.two && !draft.walls[0].site;
-    const rings = tops.filter((x) => !plain || x.posts.length).map((x) => ({ z: x.z, ring: topRing(s.frames[x.w]!, x.from, x.to, x.ends, x.deep, x.z, x.posts), ...(x.w ? { wall: 1 as const } : {}) }));
+    const rings = tops.filter((x) => !plain || x.posts.length).map((x) => ({ z: x.z, ring: topRing(s.frames[x.w]!, x.from, x.to, x.ends, x.deep, x.z, x.posts, x.butt), ...(x.w ? { wall: 1 as const } : {}) }));
     s.frames.forEach((f, w) => { corner.ends[w as At] = f.ends[this.endOf(w as At)]; });
     return {
       units: this.d.scene.units as string, cabs: used.map((c) => c.body), items, spans, rules: { least: Math.max(1, long.least!), most: long.most!, inset: long.inset!, sides: on.sides, between: on.sides, kick: on.kick }, panel: { ...paint(draft.mat), thick: long.thick! },
-      ...(plain ? {} : { walls: s.frames.map((f) => f.frame) }), ...(corner.low || corner.high ? { corner } : {}),
+      ...(plain ? {} : { walls: s.frames.map((f) => f.frame) }), ...(corner.low || corner.high ? { corner: { ...corner, ...(s.frames[0]!.tilt ? { tilt: s.frames[0]!.tilt } : {}) } } : {}),
       top: tops.length ? { ...paint(draft.topMat), thick: long.topT!, spans: tops.filter((x) => plain && !x.posts.length).map((x) => [x.from, x.to, x.z, x.deep]), ...(rings.length ? { rings } : {}) } : null, names: { left: name('왼쪽 필러'), right: name('오른쪽 필러'), between: name('장 사이 필러'), kick: name('걸레받이'), top: uiText('상판'), inleft: name('왼쪽 귀 필러'), inright: name('오른쪽 귀 필러') },
     };
   }
@@ -613,13 +625,13 @@ export class RunView {
     this.land('import');
   }
   private stopText(name: string, r: SizeReport): Mixed {
-    const why: Readonly<Record<SizeStop['why'], string>> = { room: '늘릴 칸을 찾지 못했습니다. 부품이 서로 너무 가깝습니다.', span: '칸 하나가 없어집니다', part: '남는 크기가 없습니다', out: '구멍이나 홈이 판 밖으로 나갑니다', hit: '옮긴 구멍이나 홈이 다른 것과 겹치거나 지나칩니다', iron: '달린 철물보다 좁아집니다', skew: '비스듬히 놓여 늘릴 수 없습니다', dense: '윤곽이 휘거나 촘촘해 늘릴 데를 알 수 없습니다', curve: '둥근 데가 늘릴 자리에 걸칩니다', bend: '면이 평평하지 않게 됩니다', lost: '지은 모양을 부품으로 다시 읽지 못했습니다' };
+    const why: Readonly<Record<SizeStop['why'], string>> = { room: '늘릴 칸을 찾지 못했습니다. 부품이 서로 너무 가깝습니다.', span: '칸 하나가 없어집니다', part: '남는 크기가 없습니다', out: '구멍이나 홈이 판 밖으로 나갑니다', hit: '옮긴 구멍이나 홈이 다른 것과 겹치거나 지나칩니다', iron: '달린 철물보다 좁아집니다', skew: '비스듬히 놓여 늘릴 수 없습니다', dense: '윤곽이 휘거나 촘촘해 늘릴 데를 알 수 없습니다', curve: '둥근 데가 늘릴 자리에 걸칩니다', bend: '면이 평평하지 않게 됩니다', tilt: '비스듬히 놓여 두께를 바꿀 수 없습니다', miter: '두께가 달라지면 비스듬히 켠 면의 각이 달라집니다', lost: '지은 모양을 부품으로 다시 읽지 못했습니다' };
     return mix`${F(name)}: ${F([...new Set(r.stops.map((x) => x.why))].map((w) => uiText(why[w])).join(', '))}`;
   }
   /** 귀마다: 필러의 폭과 그 폭을 정한 것, 가린 것 */
   private cornerText(ask: RunAsk, x: NonNullable<RunMade['corners']>[number]): Mixed {
     const name = F(ask.items[x.item]!.name);
-    const how: Mixed[] = [x.deg === null ? ['서랍을 다 뺄 때'] : mix`문을 ${F(fmtNum(x.deg, 1))}° 열 때`, ...(x.guess ? [['경첩을 찾지 못해 그쪽으로도 열어 봄']] : [])];
+    const how: Mixed[] = [x.shut ? ['닫은 채로 옆 줄의 손잡이와'] : x.deg === null ? ['서랍을 다 뺄 때'] : mix`문을 ${F(fmtNum(x.deg, 1))}° 열 때`, ...(x.guess ? [['경첩을 찾지 못해 그쪽으로도 열어 봄']] : [])];
     if (x.blocked) return mix`${name}: 문이나 서랍이 옆 벽의 장에 ${F(this.len(x.by))} 가립니다`;
     const head = [x.high ? '위 줄의 귀' : '아래 줄의 귀'];
     if (x.gap + x.by < 0.05) return joinMixed([mix`${put(head)}: 필러 ${F(this.len(x.gap))}`, ['열 때 걸리는 것이 없음']]);

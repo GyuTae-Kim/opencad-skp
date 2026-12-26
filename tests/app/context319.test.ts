@@ -115,7 +115,8 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
     // 613차: 본보기의 부품은 권할 묶음만 바꾸고(3D의 강조가 따라간다), 기준 변 · 짝 · 철물은 틀에 적고 다시 견준다. 셋 다 같은 칸으로 되돌릴 수 있고 초점이 남는다
     c.see('setsview.ts: 고르는 칸의 change가 고른 값 적기·다시 견주기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/setsview.ts')) && (read('src/app/setsview.ts').match(/this\.select\(/g) ?? []).length === 5);
     // 614차: 고를 가구는 그 가구의 지금 크기를 다시 재고(3D의 강조가 따라간다), 나누는 법 · 늘릴 부품 · 구멍이 지킬 자리는 고른 값을 적고 다시 짓는다. 앞의 짓기는 차례가 지나 버리고, 같은 칸으로 되돌릴 수 있고 초점이 남는다
-    c.see('resizeview.ts: 고르는 칸의 change가 고른 값 적기·다시 재기·다시 짓기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/resizeview.ts')) && (read('src/app/resizeview.ts').match(/this\.select\(/g) ?? []).length === 3);
+    // 619차 +1: 두께를 바꿀 때 그대로 둘 면(고른 값 적기만)
+    c.see('resizeview.ts: 고르는 칸의 change가 고른 값 적기·다시 재기·다시 짓기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/resizeview.ts')) && (read('src/app/resizeview.ts').match(/this\.select\(/g) ?? []).length === 4);
     // 616차: 맞출 벽 · 기억한 벽 · 놓는 자리 · 필러의 판 · 무엇 · 어느 벽은 고른 값을 적고 다시 셈한다. 짓는 것은 「이 벽에 맞춘 가구로 보기」를 눌러야 하고, 같은 칸으로 되돌릴 수 있고 초점이 남는다. 기억한 벽을 고르면 그 벽의 값으로 바뀐다(처음 줄은 「고르세요」)
     // 618차 +2: 옆 벽이 있는 쪽과 귀까지 가는 벽(고른 값 적기와 다시 나누기). 만들기 전 점검의 「붙인 끝을 보는 법」은 값의 칸과 같은 도우미로 다시 점검하기만 한다
     // 617차: 가구를 고르는 칸은 그 가구의 크기를 다시 재기만, 도우미의 칸은 고른 값 적기와 다시 나누기만 한다(짓기 · 보관은 단추)

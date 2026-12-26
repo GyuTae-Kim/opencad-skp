@@ -12,6 +12,8 @@
  * - 608차: 「설치함」은 놓을 것(installview.ts)마다다. 설치도의 차례대로 보이고, 먼저 놓을 것이 남았거나 아직 싣지 않은 묶음의 것이면 말한다. 부품의 세 단계는 바꾸지 않는다
  * - 612차: 원판마다 켜는 차례(sawview.ts)를 한 걸음씩 크게 넘긴다. 「켰음」을 누르면 그 걸음에서 다 나온 부품을 「잘랐음」으로 표시하고 다음 걸음으로 간다. 겹쳐 켜는 원판이면 겹친 장의 부품까지다.
  *   다시 열면 표시한 부품이 나온 걸음의 다음부터 보인다. 부품이 나오지 않는 걸음까지 했는지는 이 창에서만 기억한다
+ * - 619차: 이름표의 QR(piecetag.ts)을 카메라나 사진에서 읽어(scan.ts) 그 한 장으로 간다. 한 장의 화면에서는 단추 하나로 다음 단계를 표시하고, 같은 부품이 여럿이어도 읽은 한 장만 표시한다. 번호를 「12 (3/4)」처럼 몇째까지 치면 같은 데로 간다
+ * - 619차: 단계를 더할 수 있다(엣지 · 포장 등). 저마다 따로 표시하고, 하나라도 했으면 이미 자른 것이다. 두 기기의 표시는 단계마다 늦게 누른 쪽으로 합치고, 남은 것의 표를 낸다(shoplist.ts)
  * - 일의 양: 한 번 누를 때마다 부품 수에 비례한다
  */
 import type { IndexRange } from 'opencad-viewer3d';
@@ -21,10 +23,10 @@ import { h } from './dom';
 import type { DrawView } from './drawview';
 import type { EdgeView } from './edgeview';
 import { downloadBlob } from './exporter';
-import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
+import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import type { FurnView, Unit } from './furnview';
-import { mixNodes, mixText } from './i18n';
+import { mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
 import { closeWatch } from './kbd';
 import { moreBtn } from './more';
@@ -36,14 +38,18 @@ import { hatched, type ShopSaw, type ShopSheet } from './nestview';
 import { kindName, unitNo, unitText } from './owners';
 import { groupSection, hint } from './panel';
 import { noOf, noText, noTextOf, readNo, timesText } from './partno';
-import { nameOf } from './partscsv';
-import { names } from './platetext';
+import { nameOf, save } from './partscsv';
+import { names, put } from './platetext';
 import { sawPic, sawSaid, sawSum, sawTitle, stuckText } from './sawview';
 import type { PlateList } from './protocol';
 import type { Card, Plan, StepView } from './stepview';
-import { cleared, did, type KeptDone, keyOf, type Left, leftOf, type LostMark, marked, type Marks, type Mask, nextOf, type Pieces, readMarks, type Stage, STAGES, writeMarks } from './shopmarks';
+import { type Lost, readTag, type Sought } from './piecetag';
+import { Scan } from './scan';
+import { type ListRow, type ListStage, listCsv, listXlsx, printList, type ShopList } from './shoplist';
+import { loadPaper } from './paperstore';
+import { cleared, did, EXTRAS, type ExtraStage, type KeptDone, keyOf, type Left, leftExtra, leftOf, levelOf, type LostMark, marked, type Marks, type Mask, nextOf, type Pieces, readMarks, type Stage, STAGE_NAME, STAGES, stamped, writeMarks } from './shopmarks';
 import { normalizeRanges } from './tree';
-import { plainUnit } from './units';
+import { plainUnit, usesDecimalComma } from './units';
 
 /** 602차: 장마다의 배치를 내고 다시 앉히는 것(원판이나 원재) */
 export interface ShopSource {
@@ -68,14 +74,14 @@ export interface ShopSource {
   restsLeft?(): number;
 }
 /** 가구 나누기에서 쓰는 것(609차: 모은 목록은 이만큼만 짓는다 — poolview.ts) */
-export type ShopFurn = Pick<FurnView, 'aparts' | 'lost' | 'marked' | 'owner' | 'pieces' | 'ready' | 'takeWork' | 'tick' | 'units' | 'workText' | 'rest'>;
+export type ShopFurn = Pick<FurnView, 'aparts' | 'lost' | 'marked' | 'owner' | 'pieces' | 'ready' | 'takeWork' | 'tagger' | 'tick' | 'units' | 'workText' | 'rest'>;
 export interface ShopHost {
   /** 탭을 다시 그린다 */
   show(): void;
   /** 3D의 보이기를 다시 맞춘다 */
   refresh(): void;
-  /** 그 줄의 부품을 3D에서 강조한다 */
-  light(row: number): void;
+  /** 그 줄의 부품을 3D에서 강조한다. nth(619차): 그 한 장만 */
+  light(row: number, nth?: number): void;
   /** 휴대폰이면 패널을 닫아 3D가 보이게 */
   reveal(): void;
   /** 3D 보기를 담은 칸 */
@@ -94,17 +100,19 @@ export interface ShopHost {
   site?: true;
 }
 
-const NAMES: Readonly<Record<Stage, string>> = { 1: '잘랐음', 2: '가공함', 3: '조립함' };
-const TODO: Readonly<Record<Stage, (n: number) => string>> = { 1: (n) => `자를 것 ${fmtCount(n)}개 남음`, 2: (n) => `가공할 것 ${fmtCount(n)}개 남음`, 3: (n) => `조립할 것 ${fmtCount(n)}개 남음` };
-const NONE: Readonly<Record<Stage, string>> = { 1: '자를 것 없음', 2: '가공할 것 없음', 3: '조립할 것 없음' };
-const OVER: Readonly<Record<Stage, string>> = { 1: '모두 잘랐음', 2: '모두 가공함', 3: '모두 조립함' };
-const OFF: Readonly<Record<Stage, string>> = { 1: '「잘랐음」 풀기', 2: '「가공함」 풀기', 3: '「조립함」 풀기' };
-const SUMS: Readonly<Record<Stage, (n: number) => string>> = { 1: (n) => `잘랐음 ${fmtCount(n)}개`, 2: (n) => `가공함 ${fmtCount(n)}개`, 3: (n) => `조립함 ${fmtCount(n)}개` };
+/** 사람이 더하지 않은 세 단계 */
+type Base = (typeof STAGES)[number];
+const NAMES: Readonly<Record<Base, string>> = { 1: '잘랐음', 2: '가공함', 3: '조립함' };
+const TODO: Readonly<Record<Base, (n: number) => string>> = { 1: (n) => `자를 것 ${fmtCount(n)}개 남음`, 2: (n) => `가공할 것 ${fmtCount(n)}개 남음`, 3: (n) => `조립할 것 ${fmtCount(n)}개 남음` };
+const NONE: Readonly<Record<Base, string>> = { 1: '자를 것 없음', 2: '가공할 것 없음', 3: '조립할 것 없음' };
+const OVER: Readonly<Record<Base, string>> = { 1: '모두 잘랐음', 2: '모두 가공함', 3: '모두 조립함' };
+const OFF: Readonly<Record<Base, string>> = { 1: '「잘랐음」 풀기', 2: '「가공함」 풀기', 3: '「조립함」 풀기' };
+const SUMS: Readonly<Record<Base, (n: number) => string>> = { 1: (n) => `잘랐음 ${fmtCount(n)}개`, 2: (n) => `가공함 ${fmtCount(n)}개`, 3: (n) => `조립함 ${fmtCount(n)}개` };
 type Kind = 'sheet' | 'bar';
 type Tab = Kind | 'part' | 'unit';
 const TABS: readonly (readonly [Tab, string])[] = [['sheet', '원판'], ['bar', '원재'], ['part', '부품'], ['unit', '가구']];
 /** 원판과 원재에서 다르게 부르는 것 */
-const WORDS: Readonly<Record<Kind, { all: Readonly<Record<Stage, string>>; pick: string; prev: string; next: string; off: string; hold: string; held: string; seat: string; wait: string; none: string; fix: string; bare: string; empty: string; fail: string; tip: string }>> = {
+const WORDS: Readonly<Record<Kind, { all: Readonly<Record<Base, string>>; pick: string; prev: string; next: string; off: string; hold: string; held: string; seat: string; wait: string; none: string; fix: string; bare: string; empty: string; fail: string; tip: string }>> = {
   sheet: {
     all: { 1: '이 장 모두 잘랐음', 2: '이 장 모두 가공함', 3: '이 장 모두 조립함' }, pick: '원판 고르기', prev: '앞 장', next: '다음 장', off: '이 장의 표시 풀기', hold: '이 원판 굳히기', held: '굳은 장입니다. 다시 앉혀도 번호와 자리가 그대로입니다.',
     seat: '원판에 앉히기', wait: '원판에 앉히는 중…', none: '아직 원판에 앉히지 않았습니다. 앉히면 원판마다 남은 부품이 보입니다.', fix: '원판의 크기 고치기', bare: '원판에서 자르는 판 부품이 없습니다.', empty: '원판에 앉힌 부품이 없습니다.', fail: '원판에 앉히지 못했습니다. 「원판에 앉히기」의 칸을 확인하세요.',
@@ -160,6 +168,11 @@ export class ShopView {
   /** 보는 가구(0은 어느 가구에도 들지 않은 것, null이면 모두)와 펴 놓은 부품의 줄 */
   private unit: number | null = null;
   private card = -1;
+  /** 619차: 읽거나 고른 한 장(줄의 몇째). 없으면 −1. 그 위에 말할 것과, 읽는 화면 */
+  private one = -1;
+  private told: Mixed = [];
+  private scan: Scan | null = null;
+  private scanning = false;
   /** 603차: 차례대로 붙이는 화면. no: 가구(나누지 않았으면 0), at: 보는 단계 */
   private build: { no: number; view: StepView; plan: Plan; cards: Card[]; at: number } | null = null;
   private planning = false;
@@ -190,6 +203,8 @@ export class ShopView {
   private awake: 'on' | 'off' | '' = '';
   /** 읽거나 저장한 것을 알리는 글(탭의 구역) */
   private note: Mixed = [];
+  /** 619차: 합칠 때 한쪽에서 풀어 풀린 것들 */
+  private less: { row: number; nth: number; mine: Mask; theirs: Mask; now: Mask }[] = [];
 
   constructor(
     private readonly host: ShopHost,
@@ -197,7 +212,7 @@ export class ShopView {
     private readonly furn: ShopFurn,
     private readonly nest: ShopSource,
     private readonly draws: Pick<DrawView, 'works' | 'screen'>,
-    private readonly edges: Pick<EdgeView, 'cut'>,
+    private readonly edges: Pick<EdgeView, 'cut' | 'loops'>,
     private readonly bars: ShopSource | null = null,
   ) {}
 
@@ -210,6 +225,8 @@ export class ShopView {
     [this.at.sheet, this.at.bar, this.redo, this.sawing] = [0, 0, false, false];
     this.sawAt.clear();
     [this.unit, this.card, this.shown, this.said, this.note, this.build, this.packing, this.putting] = [null, -1, LINES, [], [], null, false, false];
+    [this.one, this.told, this.less] = [-1, [], []];
+    this.stopScan();
     if (!list) this.leave();
     else this.redraw();
   }
@@ -302,6 +319,32 @@ export class ShopView {
   private left(of: Iterable<readonly [number, number]>): Left['n'] {
     return leftOf(this.load().marks.of, of, this.works);
   }
+  // ── 619차: 사람이 더한 단계 ──
+  private get extra(): readonly ExtraStage[] {
+    return this.load().done.extra ?? [];
+  }
+  private get stages(): Stage[] {
+    return [...STAGES, ...this.extra.map((x) => x.id)];
+  }
+  private extraOf(s: Stage): ExtraStage | undefined {
+    return this.extra.find((x) => x.id === s);
+  }
+  private nameOf(s: Stage): Mixed {
+    return s <= 3 ? [NAMES[s as Base]] : [F(this.extraOf(s)?.name ?? '')];
+  }
+  private readonly edged = (row: number): boolean => this.edges.loops(row).length > 0;
+  /** 그 단계에 할 것이 있는 줄인가 */
+  private needs(row: number, s: Stage): boolean {
+    return s === 2 ? this.works(row) : !this.extraOf(s)?.edge || this.edged(row);
+  }
+  private noneText(s: Stage): string {
+    return s === 2 ? '가공할 것 없음' : '해당 없음';
+  }
+  /** 그 단계의 [남은 것, 모두] */
+  private leftAt(of: Iterable<readonly [number, number]>, s: Stage): readonly [number, number] {
+    const x = this.extraOf(s);
+    return x ? leftExtra(this.load().marks.of, of, x, this.edged) : this.left(of)[(s as Base) - 1]!;
+  }
   private *all(rows: Iterable<number> = this.list!.rows.keys()): Generator<readonly [number, number]> {
     for (const row of rows) for (const k of this.scope(row)) yield [row, k];
   }
@@ -314,7 +357,7 @@ export class ShopView {
   // ───────────────────────── 표시하기 ─────────────────────────
 
   /** 표시를 고친다. 달라진 것이 없으면 아무 일도 하지 않는다 */
-  private apply(said: Mixed, change: (of: Map<string, Mask>) => void, meta: Partial<Omit<KeptDone, 'list'>> = {}, rest?: Marks['rest'], /** 표시가 바뀔 때만 */ marks_ = false, load?: number, put?: string): void {
+  private apply(said: Mixed, change: (of: Map<string, Mask>) => void, meta: Partial<Omit<KeptDone, 'list'>> = {}, rest?: Marks['rest'], /** 표시가 바뀔 때만 */ marks_ = false, load?: number, put?: string, /** 619차: 푼 단계 */ off: Stage | null = null): void {
     this.fresh();
     const { done, marks, pieces } = this.load(true);
     const of = new Map(marks.of);
@@ -325,13 +368,19 @@ export class ShopView {
     void _;
     if (!before.size && (marks_ || (!rest && !Object.keys(meta).length))) return;
     this.steps = [...this.steps.slice(1 - UNDO), { said, before, rest: marks.rest, meta: was, ...(load ? { load } : {}), ...(put ? { put } : {}) }];
-    this.write({ ...was, ...meta }, { of, rest: rest ?? marks.rest }, pieces);
+    this.write({ ...was, ...meta }, { of, rest: rest ?? marks.rest }, pieces, off);
     this.said = said;
     this.redraw();
   }
-  private write(meta: Omit<KeptDone, 'list'>, marks: Marks, pieces: Pieces): void {
+  private write(meta: Omit<KeptDone, 'list'>, marks: Marks, pieces: Pieces, off: Stage | null = null): void {
     const list = writeMarks(marks, pieces);
-    this.furn.tick({ ...meta, list, ...(list.length ? {} : { plan: undefined }) });
+    // 619차: 달라진 부품마다 지금 누른 때를. 되돌린 것도 지금 푼 것이다
+    const { marks: old, done } = this.load();
+    const ids = new Map<string, { at: string; path: string }>();
+    const moved = new Set([...old.of.keys(), ...marks.of.keys()].filter((key) => (old.of.get(key) ?? 0) !== (marks.of.get(key) ?? 0)));
+    const at = (of: ReadonlyMap<string, Mask>): Map<string, Mask> => new Map([...moved].map((key) => { const [row, nth] = key.split(' ').map(Number) as [number, number]; const id = pieces.id(row, nth); ids.set(id.at, id); return [id.at, of.get(key) ?? 0]; }));
+    const when = stamped(done.when, at(old.of), at(marks.of), Math.floor(Date.now() / 1000), (x) => ids.get(x)?.path ?? '', off);
+    this.furn.tick({ ...meta, ...(when.length ? { when } : {}), list, ...(list.length ? {} : { plan: undefined }) });
     this.state = null;
     if (this.only) this.host.refresh();
   }
@@ -368,13 +417,13 @@ export class ShopView {
       for (const k of KINDS) this.source(k)?.touch(cut);
     }
     const laid = this.laid();
-    this.apply(joinMixed([what, [on ? NAMES[stage] : OFF[stage]]]), (of) => {
+    this.apply(joinMixed([what, on ? this.nameOf(stage) : stage <= 3 ? [OFF[stage as Base]] : mix`「${put(this.nameOf(stage))}」 풀기`]), (of) => {
       for (const [row, nth] of l) {
         const key = keyOf(row, nth);
         const m = of.get(key) ?? 0;
         of.set(key, on ? (did(m, stage) ? m : marked(m, stage)) : cleared(m, stage));
       }
-    }, { ...(plan ? { plan } : {}), ...(laid ? { laid } : {}) }, undefined, l.length > 0);
+    }, { ...(plan ? { plan } : {}), ...(laid ? { laid } : {}) }, undefined, l.length > 0, undefined, undefined, on ? null : stage);
   }
   private step(row: number, by: 1 | -1, stage = this.stage): void {
     const nth = nextOf(this.load(true).marks.of, row, this.scope(row), stage, by);
@@ -411,7 +460,7 @@ export class ShopView {
     this.shut();
     this.showFloat();
     this.host.reveal();
-    this.host.light(row);
+    this.host.light(row, this.one >= 0 && this.card === row ? this.one : undefined);
     this.float?.querySelector<HTMLElement>('.shop-return')?.focus({ preventScroll: true });
   }
   private showFloat(): void {
@@ -474,18 +523,20 @@ export class ShopView {
     const back = [...document.body.children].filter((el) => !el.hasAttribute('inert'));
     for (const el of back) el.setAttribute('inert', '');
     this.box = box;
+    this.scanning = false;
     box.append(this.side(), h('div', { class: 'shop-body', role: 'group', 'aria-label': '표시할 것', tabindex: '-1' }));
     document.body.append(box);
     const unwatch = closeWatch(() => this.dismiss());
     this.close_ = () => {
       this.box = this.close_ = null;
+      this.stopScan();
       unwatch();
       this.host.modal(null);
       box.remove();
       for (const el of back) el.removeAttribute('inert');
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
-    const esc = (): void => (this.packing || this.putting ? this.dismiss() : this.card >= 0 ? this.leaveCard() : this.build && this.tab === 'unit' ? this.leaveSteps() : this.sawing && this.tab === 'sheet' ? this.leaveSaw() : this.dismiss());
+    const esc = (): void => (this.packing || this.putting ? this.dismiss() : this.scanning ? this.leaveScan() : this.card >= 0 ? this.leaveCard() : this.build && this.tab === 'unit' ? this.leaveSteps() : this.sawing && this.tab === 'sheet' ? this.leaveSaw() : this.dismiss());
     // 앱의 바로 가기 키가 뒤의 3D 보기에 가지 않게(app.ts onKey)
     this.host.modal(esc);
     box.addEventListener('keydown', (e) => {
@@ -544,10 +595,10 @@ export class ShopView {
   }
   private side(): HTMLElement {
     const find = h('form', { class: 'shop-find', novalidate: true });
-    const input = h('input', { type: 'text', inputmode: 'numeric', class: 'shop-input', id: 'shop-no', autocomplete: 'off', enterkeyhint: 'search', maxlength: 7 });
+    const input = h('input', { type: 'text', inputmode: 'numeric', class: 'shop-input', id: 'shop-no', autocomplete: 'off', enterkeyhint: 'search', maxlength: 60 });
     input.value = this.typed;
     // 609차: 「가-12」처럼 현장의 글자까지
-    if (this.host.site) Object.assign(input, { inputMode: 'text', maxLength: 12 });
+    if (this.host.site) input.inputMode = 'text';
     const error = h('p', { class: 'nest-error', id: 'shop-error', role: 'alert', hidden: true }, this.host.site ? '모은 부품에 없는 번호입니다. 「가-12」처럼 현장의 글자까지 넣으세요.' : '「부품」 목록에 없는 번호입니다.');
     input.addEventListener('input', () => {
       this.typed = input.value;
@@ -557,9 +608,13 @@ export class ShopView {
     find.addEventListener('submit', (e) => {
       e.preventDefault();
       // 이름표에는 「12 (3/4)」처럼 몇째도 적혀 있다: 앞의 수만 본다
+      const tag = readTag(input.value);
+      if (tag) return this.sought(input.value);
       const no = readNo(input.value, this.list!.rows);
       const row = this.list!.rows.findIndex((_, i) => noOf(this.list!.rows, i) === no);
-      if (row >= 0) return this.openCard(row);
+      // 619차: 몇째까지 쳤으면 그 한 장
+      const nth = Number(/\(?\s*(\d+)\s*\/\s*\d+\s*\)?\s*$/.exec(input.value.normalize('NFKC'))?.[1] ?? 0) - 1;
+      if (row >= 0) return this.openCard(row, nth >= 0 && nth < this.list!.rows[row]!.count ? nth : -1);
       error.hidden = false;
       input.setAttribute('aria-invalid', 'true');
       input.setAttribute('aria-describedby', error.id);
@@ -567,6 +622,7 @@ export class ShopView {
       input.select();
     });
     find.append(h('label', { class: 'shop-label', for: 'shop-no' }, '이름표의 번호'), input, h('button', { class: 'shop-btn', type: 'submit' }, '찾기'));
+    const scan = this.button('shop-scan', 'QR로 찾기', () => void this.openScan());
     return h(
       'div',
       { class: 'shop-side' },
@@ -575,6 +631,7 @@ export class ShopView {
       h('div', { class: 'shop-tabs', role: 'group', 'aria-label': '보는 방법' }),
       find,
       error,
+      scan,
       h('p', { class: 'shop-said', role: 'status', ...SKIP }),
       h('p', { class: 'hint shop-awake' }),
     );
@@ -590,27 +647,34 @@ export class ShopView {
     this.boards();
     const $ = (q: string): HTMLElement => box.querySelector<HTMLElement>(q)!;
     const n = this.total();
-    $('.shop-stages').replaceChildren(...STAGES.map((s) => {
+    const every = this.list.rows.flatMap((_, row) => this.every(row).map((k) => [row, k] as const));
+    $('.shop-stages').replaceChildren(...this.stages.map((s) => {
       const b = this.button('shop-stage', '', () => {
         [this.stage, this.packing, this.putting] = [s, false, false];
+        this.stopScan();
         if (this.only) this.host.refresh();
         this.redraw();
       }, !this.packing && !this.putting && this.stage === s, { 'data-shop': `stage-${s}` });
-      b.replaceChildren(h('b', {}, NAMES[s]), h('small', {}, !n[s - 1]![1] ? '없음' : n[s - 1]![0] ? `${fmtCount(n[s - 1]![0])}개 남음` : '완료'));
+      const [left, all] = s <= 3 ? n[(s as Base) - 1]! : this.leftAt(every, s);
+      b.replaceChildren(h('b', s <= 3 ? {} : SKIP, ...mixNodes(this.nameOf(s))), h('small', {}, !all ? '없음' : left ? `${fmtCount(left)}개 남음` : '완료'));
       return b;
     }), ...(this.host.loads ? [this.loadStage()] : []), ...(this.host.installs ? [this.putStage()] : []));
     $('.shop-tabs').replaceChildren(...TABS.filter(([tab]) => tab !== 'bar' || (this.bars && this.list!.rows.some((r) => r.bar))).map(([tab, label]) => this.button('shop-tab', tab === 'unit' && this.host.site ? '현장' : label, () => {
       [this.tab, this.card, this.shown, this.build, this.packing, this.putting, this.sawing] = [tab, -1, LINES, null, false, false, false];
+      this.stopScan();
       if (tab !== 'part') this.unit = null;
       this.redraw();
       $('.shop-body').scrollTop = 0;
-    }, !this.packing && !this.putting && this.card < 0 && this.tab === tab, { 'data-shop': tab })));
+    }, !this.packing && !this.putting && !this.scanning && this.card < 0 && this.tab === tab, { 'data-shop': tab })));
     const undo = $('.shop-undo') as HTMLButtonElement;
     undo.disabled = !this.steps.length;
     const said = mixText(this.said);
     if ($('.shop-said').textContent !== said) $('.shop-said').textContent = said;
     const body = $('.shop-body');
-    body.replaceChildren(...this.lostNotice(), ...(this.packing ? this.loadPage() : this.putting ? this.putPage() : this.card >= 0 ? this.cardOf(this.card) : this.tab === 'sheet' || this.tab === 'bar' ? this.sheets(this.tab) : this.tab === 'part' ? this.parts() : this.build ? this.stepPage(this.build) : this.units()));
+    box.querySelector('.shop-scan')?.setAttribute('aria-pressed', String(this.scanning));
+    // 카메라의 그림을 보는 동안에는 화면을 새로 만들지 않는다
+    if (this.scanning && this.scan && body.contains(this.scan.el)) return;
+    body.replaceChildren(...this.lostNotice(), ...(this.scanning && this.scan ? [this.scan.el] : this.packing ? this.loadPage() : this.putting ? this.putPage() : this.card >= 0 ? this.cardOf(this.card) : this.tab === 'sheet' || this.tab === 'bar' ? this.sheets(this.tab) : this.tab === 'part' ? this.parts() : this.build ? this.stepPage(this.build) : this.units()));
     this.drawStep();
     if (had === undefined || (document.activeElement && document.activeElement !== document.body && box.contains(document.activeElement))) return;
     // 칸이 없어졌으면(남은 것만 보는 중에 다 했거나 되돌릴 것이 없다) 표시할 것의 자리로
@@ -620,7 +684,9 @@ export class ShopView {
 
   /** 단계의 남은 수: 「자를 것 3개 남음 · 모두 12개」 */
   private leftText([left, all]: readonly [number, number], stage = this.stage): Mixed {
-    return !all ? [NONE[stage]] : joinMixed([[left ? TODO[stage](left) : OVER[stage]], [`모두 ${fmtCount(all)}개`]]);
+    if (stage > 3) return !all ? mix`${put(this.nameOf(stage))}: 할 것 없음` : joinMixed([left ? mix`${put(this.nameOf(stage))}: ${fmtCount(left)}개 남음` : mix`${put(this.nameOf(stage))}: 모두 함`, [`모두 ${fmtCount(all)}개`]]);
+    const s = stage as Base;
+    return !all ? [NONE[s]] : joinMixed([[left ? TODO[s](left) : OVER[s]], [`모두 ${fmtCount(all)}개`]]);
   }
   private size(row: number): Mixed {
     const { per, name: unit } = plainUnit(this.d.units);
@@ -686,6 +752,7 @@ export class ShopView {
   private sheets(kind: Kind): HTMLElement[] {
     const boards = this.boards()[kind];
     const words = WORDS[kind];
+    const all = this.stage <= 3 ? words.all[this.stage as Base] : mixText(mix`모두 표시: ${put(this.nameOf(this.stage))}`);
     const fix = (): HTMLElement => this.button('shop-tonest', words.fix, () => { this.dismiss(); this.host.toNest(kind); });
     const own = (row: number): boolean => !!this.list!.rows[row]!.bar === (kind === 'bar');
     if (!boards) {
@@ -700,7 +767,7 @@ export class ShopView {
     if (!sheets.length) return [h('p', { class: 'shop-note' }, words.empty)];
     this.at[kind] = Math.min(this.at[kind], sheets.length - 1);
     const at = this.at[kind];
-    const lefts = sheets.map((s) => this.left(s.pieces.map((p) => [p.row, p.nth] as const))[this.stage - 1]!);
+    const lefts = sheets.map((s) => this.leftAt(s.pieces.map((p) => [p.row, p.nth] as const), this.stage));
     const go = (k: number): void => {
       [this.at[kind], this.redo] = [k, false];
       this.redraw();
@@ -722,7 +789,7 @@ export class ShopView {
     }));
     const saw = this.sawing && kind === 'sheet' ? s.saw?.() : null;
     if (saw) return [chips, ...this.sawPage(s, saw, sign)];
-    const pieces = s.pieces.filter((p) => this.stage !== 2 || this.works(p.row)).map((p) => [p.row, p.nth] as const);
+    const pieces = s.pieces.filter((p) => this.needs(p.row, this.stage)).map((p) => [p.row, p.nth] as const);
     const holes = sheets.filter((x) => x.held && x.free.length);
     return [
       chips,
@@ -737,7 +804,7 @@ export class ShopView {
         this.button('shop-next', words.next, () => go(at + 1), undefined, { disabled: at === sheets.length - 1 }),
         this.button('shop-zoom', '두 배로 보기', () => { this.zoom = !this.zoom; this.redraw(); }, this.zoom),
         ...(s.saw ? [this.button('shop-saw', '켜는 차례대로', () => { [this.sawing, this.redo] = [true, false]; this.redraw(); this.toStep(); (this.box!.querySelector<HTMLElement>('.saw-go') ?? this.box!.querySelector<HTMLElement>('.shop-saw-back'))?.focus({ preventScroll: true }); })] : []),
-        ...(pieces.length ? [now[0] ? this.button('shop-all', words.all[this.stage], () => this.put(pieces.filter(([row, k]) => !did(this.mask(row, k), this.stage)), true, this.stage, sign)) : this.button('shop-none', words.off, () => this.put(pieces, false), undefined, { 'data-shop': 'shop-all' })] : []),
+        ...(pieces.length ? [now[0] ? this.button('shop-all', all, () => this.put(pieces.filter(([row, k]) => !did(this.mask(row, k), this.stage)), true, this.stage, sign)) : this.button('shop-none', words.off, () => this.put(pieces, false), undefined, { 'data-shop': 'shop-all' })] : []),
         this.button('shop-lock', words.hold, () => this.setHeld(kind, s), s.held),
         ...(s.held && s.pieces.length ? [this.button('shop-redo', '잘못 자른 것 고르기', () => { this.redo = !this.redo; this.redraw(); }, this.redo)] : []),
       ),
@@ -820,7 +887,7 @@ export class ShopView {
     const laid = this.laid((x, k) => (k === kind ? x.spoilt(row, nth) : x.record()));
     if (!laid) return;
     this.redo = false;
-    this.apply(joinMixed([mix`${F(noTextOf(this.list!.rows, row))}번 ${fmtCount(1)}개`, ['다시 자를 것으로 둠']]), (of) => { of.delete(keyOf(row, nth)); }, { laid });
+    this.apply(joinMixed([mix`${F(noTextOf(this.list!.rows, row))}번 ${fmtCount(1)}개`, ['다시 자를 것으로 둠']]), (of) => { of.delete(keyOf(row, nth)); }, { laid }, undefined, false, undefined, undefined, 1);
     this.follow(laid);
     this.redraw();
   }
@@ -846,8 +913,8 @@ export class ShopView {
   }
   private toggle(row: number, nth: number, plan?: string): void {
     if (this.redo) return this.spoil(row, nth);
-    if (this.stage === 2 && !this.works(row)) {
-      this.said = joinMixed([mix`${F(noTextOf(this.list!.rows, row))}번`, ['가공할 것 없음']]);
+    if (!this.needs(row, this.stage)) {
+      this.said = joinMixed([mix`${F(noTextOf(this.list!.rows, row))}번`, [this.noneText(this.stage)]]);
       return this.redraw();
     }
     const on = !did(this.load(true).marks.of.get(keyOf(row, nth)) ?? 0, this.stage);
@@ -855,7 +922,7 @@ export class ShopView {
   }
   private piece({ row, nth, tag }: ShopSheet['pieces'][number], k: number, sign: string): HTMLElement {
     const on = did(this.mask(row, nth), this.stage);
-    const none = this.stage === 2 && !this.works(row);
+    const none = !this.needs(row, this.stage);
     const b = this.button('shop-piece', '', () => this.toggle(row, nth, sign), on, { 'data-shop': `piece-${k}`, disabled: none && !this.redo });
     const u = this.furn.owner(row, nth);
     b.append(
@@ -864,7 +931,7 @@ export class ShopView {
         'span',
         {},
         h('span', SKIP, ...mixNodes(joinMixed([this.title(row), ...(tag ? [[F(tag)]] : []), ...(u ? [[F(u.site ? unitText(u) : unitNo(u))]] : []), this.size(row)]))),
-        h('small', {}, ...(none ? ['가공할 것 없음'] : on ? ['✓ ', NAMES[this.stage]] : ['아직'])),
+        h('small', this.stage > 3 && on ? SKIP : {}, ...(none ? [this.noneText(this.stage)] : on ? ['✓ ', ...mixNodes(this.nameOf(this.stage))] : ['아직'])),
       ),
     );
     return b;
@@ -877,7 +944,7 @@ export class ShopView {
     const u = this.unit === null ? null : (this.furn.units.find((x) => x.no === this.unit) ?? null);
     const has = [...rows.keys()].map((row) => ({ row, own: this.scope(row) })).filter((x) => x.own.length);
     const lines = has.map(({ row, own }) => {
-      const none = this.stage === 2 && !this.works(row);
+      const none = !this.needs(row, this.stage);
       const n = own.filter((k) => did(this.mask(row, k), this.stage)).length;
       return { row, all: own.length, n, none };
     });
@@ -899,7 +966,7 @@ export class ShopView {
       for (let k = from + 1; k < end; k++) add(k);
       return first;
     });
-    const left = this.left(this.all())[this.stage - 1]!;
+    const left = this.leftAt(this.all(), this.stage);
     return [
       h('div', { class: 'shop-head' }, h('h3', SKIP, ...mixNodes(this.unit === null ? ['모든 부품'] : this.unitName(u))), h('p', SKIP, ...mixNodes(this.leftText(left)))),
       h('div', { class: 'shop-acts' },
@@ -915,8 +982,8 @@ export class ShopView {
   /** 「3 / 10」과 하나씩 풀고 표시하는 단추 */
   private stepper(row: number, n: number, all: number, none: boolean, stage = this.stage): HTMLElement[] {
     const no = F(noTextOf(this.list!.rows, row));
-    if (none) return [h('small', { class: 'shop-n' }, '가공할 것 없음')];
-    const say = (b: HTMLElement, what: Mixed): HTMLElement => (b.setAttribute('aria-label', mixText(joinMixed([what, [NAMES[stage]]]))), b.setAttribute('data-i18n-keep', 'aria-label'), b);
+    if (none) return [h('small', { class: 'shop-n' }, this.noneText(stage))];
+    const say = (b: HTMLElement, what: Mixed): HTMLElement => (b.setAttribute('aria-label', mixText(joinMixed([what, this.nameOf(stage)]))), b.setAttribute('data-i18n-keep', 'aria-label'), b);
     return [
       h('span', { class: 'shop-n', ...SKIP }, `${fmtCount(n)} / ${fmtCount(all)}`),
       say(this.button('shop-less', '−', () => this.step(row, -1, stage), undefined, { 'data-shop': `less-${row}-${stage}`, disabled: n === 0 }), mix`${no}번 하나 풀기`),
@@ -949,7 +1016,7 @@ export class ShopView {
           this.redraw();
           this.box!.querySelector('.shop-body')!.scrollTop = 0;
         }, undefined, { 'data-shop': `unit-${no}` });
-        b.append(h('b', SKIP, ...mixNodes(this.unitName(u))), ...STAGES.map((s) => h('span', { class: s === this.stage ? 'shop-now' : '', ...SKIP }, ...mixNodes(!n[s - 1]![1] ? [NONE[s]] : n[s - 1]![0] ? [TODO[s](n[s - 1]![0])] : [OVER[s]]))));
+        b.append(h('b', SKIP, ...mixNodes(this.unitName(u))), ...STAGES.map((s) => h('span', { class: s === this.stage ? 'shop-now' : '', ...SKIP }, ...mixNodes(!n[s - 1]![1] ? [NONE[s]] : n[s - 1]![0] ? [TODO[s](n[s - 1]![0])] : [OVER[s]]))), ...this.extra.map((x) => { const [left, all] = this.leftAt(own.get(no) ?? [], x.id); return h('span', { class: x.id === this.stage ? 'shop-now' : '', ...SKIP }, ...mixNodes(!all ? mix`${F(x.name)}: 할 것 없음` : left ? mix`${F(x.name)}: ${fmtCount(left)}개 남음` : mix`${F(x.name)}: 모두 함`)); }));
         const go = u ? steps(no) : [];
         for (const x of go) {
           x.setAttribute('aria-label', mixText(joinMixed([this.unitName(u), ['차례대로 붙이기']])));
@@ -1190,18 +1257,101 @@ export class ShopView {
 
   // ── 부품 하나 ──
 
-  private openCard(row: number): void {
+  // ───────────────────────── 619차: QR로 한 장 찾기 ─────────────────────────
+
+  private async openScan(): Promise<void> {
+    if (this.scanning) return this.leaveScan();
+    [this.packing, this.putting, this.scanning, this.said] = [false, false, true, []];
+    const scan = new Scan({
+      known: (texts) => texts.flatMap((text) => { const t = readTag(text); return t ? [{ text, name: t === 'new' ? ['앱의 새 판에서 뽑은 이름표'] : mix`${F(noText(t.no))}번 ${fmtCount(t.nth)}/${fmtCount(t.count)}` }] : []; }),
+      found: (text) => this.sought(text),
+      type: () => { this.leaveScan(); this.box?.querySelector<HTMLElement>('.shop-input')?.focus({ preventScroll: true }); },
+    });
+    this.scan = scan;
+    this.redraw();
+    this.box!.querySelector('.shop-body')!.scrollTop = 0;
+    scan.el.querySelector<HTMLElement>('h3')!.focus({ preventScroll: true });
+    await scan.start();
+  }
+  private stopScan(): void {
+    this.scan?.stop();
+    [this.scan, this.scanning] = [null, false];
+  }
+  private leaveScan(): void {
+    this.stopScan();
+    this.redraw();
+    this.box?.querySelector<HTMLElement>('[data-shop="shop-scan"]')?.focus({ preventScroll: true });
+  }
+  /** 이름표의 글 → 그 한 장. 찾지 못하면 까닭을 말하고 보던 데로 */
+  private sought(text: string): void {
+    const t = readTag(text);
+    const got = t && t !== 'new' ? (this.furn.tagger()?.find(t) ?? null) : null;
+    const lost = (why: Mixed): void => { this.leaveScan(); this.said = why; this.redraw(); };
+    if (!t || t === 'new') return lost([t ? '이 앱의 새 판에서 뽑은 이름표입니다. 앱을 새로 고친 뒤 다시 읽으세요.' : '이 앱의 이름표가 아닌 QR입니다.']);
+    const name = mix`이름표 ${F(noText(t.no))}번 ${fmtCount(t.nth)}/${fmtCount(t.count)}`;
+    if (!got || 'why' in got) return lost(joinMixed([name, [(got as Lost | null)?.why === 'gone' ? '이 모형의 이름표인데 지금 목록에 없는 부품입니다. 3D에서 숨겼거나 목록에서 뺐는지 보세요.' : '이 모형에 없는 부품입니다. 고친 모형에서 없어졌거나 다른 현장의 이름표입니다.']]));
+    this.openCard(got.row, got.nth, this.soughtText(got, noTextOf(this.list!.rows, got.row)));
+  }
+  /** 찾은 것에 덧붙일 말: 앞 판의 이름표와 달라진 부품 */
+  private soughtText({ was, moved, guess }: Sought, now: string): Mixed {
+    if (guess) return ['다른 파일에서 뽑은 이름표라 번호만 맞춰 찾았습니다. 크기를 견준 뒤 표시하세요.'];
+    if (was !== undefined) return moved ? mix`이름표를 뽑은 뒤 달라진 부품입니다(이름표 ${F(noText(was))}번 → 지금 ${F(now)}번). 이미 자른 판이면 크기와 구멍을 견준 뒤 표시하세요.` : mix`두 기기의 부품 번호가 다릅니다(이름표 ${F(noText(was))}번 → 이 기기 ${F(now)}번). 같은 한 장입니다.`;
+    return moved ? ['고치기 전 모형에서 뽑은 이름표입니다. 그대로인 부품이라 같은 한 장으로 이어집니다.'] : [];
+  }
+  /** 다음에 할 단계: 자르고, 엣지를 붙이고, 가공하고, 조립한 다음 나머지 */
+  private nextStage(row: number, m: Mask): Stage | null {
+    const edge = this.extra.filter((x) => x.edge).map((x) => x.id);
+    const more = this.extra.filter((x) => !x.edge).map((x) => x.id);
+    return ([1, ...edge, 2, 3, ...more] as Stage[]).find((s) => this.needs(row, s) && !did(m, s)) ?? null;
+  }
+  /** 한 장의 표시: 같은 부품이 여럿이어도 이것만 */
+  private oneOf(row: number): HTMLElement[] {
+    const { count } = this.list!.rows[row]!;
+    const nth = this.one;
+    if (nth < 0) return count > 1 ? [h('div', { class: 'shop-acts' }, this.button('shop-pick', '한 장씩 표시하기', () => { [this.one, this.told] = [0, []]; this.redraw(); this.box!.querySelector<HTMLElement>('.shop-one-go, .shop-one-stage')?.focus({ preventScroll: true }); }))] : [];
+    const m = this.mask(row, nth);
+    const next = this.nextStage(row, m);
+    const u = this.furn.owner(row, nth);
+    const kind: Kind = this.list!.rows[row]!.bar ? 'bar' : 'sheet';
+    const seat = this.boards()[kind]?.sheets.find((s) => s.pieces.some((p) => p.row === row && p.nth === nth));
+    const chips = count < 2 ? [] : [h('div', { class: 'shop-chips', role: 'group', 'aria-label': '몇째' }, ...this.every(row).map((k) => {
+      const got = this.nextStage(row, this.mask(row, k)) === null ? '✓' : levelOf(this.mask(row, k)) ? '…' : '–';
+      const b = this.button('shop-chip', '', () => { [this.one, this.told] = [k, []]; this.redraw(); }, k === nth, { 'data-shop': `one-${k}`, 'aria-label': mixText(joinMixed([[`${fmtCount(k + 1)}/${fmtCount(count)}`], this.markText(this.mask(row, k))])) });
+      b.setAttribute('data-i18n-keep', 'aria-label');
+      b.append(h('b', {}, fmtCount(k + 1)), h('small', { 'aria-hidden': 'true' }, got));
+      return b;
+    }))];
+    return [
+      h('div', { class: 'shop-one', role: 'group', 'aria-labelledby': 'shop-one-name' },
+        h('h4', { id: 'shop-one-name', ...SKIP }, ...mixNodes(joinMixed([mix`이 한 장: ${F(noTextOf(this.list!.rows, row))}번 ${fmtCount(nth + 1)}/${fmtCount(count)}`, ...(u ? [[F(u.site ? unitText(u) : unitNo(u))]] : []), ...(seat ? [[seat.name]] : [])]))),
+        ...(this.told.length ? [h('p', { class: 'shop-warn', role: 'note', ...SKIP }, ...mixNodes(this.told))] : []),
+        ...chips,
+        next === null ? h('p', { class: 'shop-note', role: 'status' }, '이 한 장은 할 것을 모두 했습니다.') : (() => { const b = this.button('shop-one-go', '', () => this.put([[row, nth]], true, next)); b.setAttribute('data-i18n-skip', ''); b.append(...mixNodes(mix`다음 할 일 표시: ${put(this.nameOf(next))}`)); return b; })(),
+        h('div', { class: 'shop-acts', role: 'group', 'aria-label': '이 한 장의 단계' }, ...this.stages.filter((s) => this.needs(row, s)).map((s) => { const on = did(m, s); const b = this.button('shop-one-stage', '', () => this.put([[row, nth]], !on, s), on, { 'data-shop': `one-stage-${s}` }); b.append(h('span', s > 3 ? SKIP : {}, ...mixNodes(this.nameOf(s)))); return b; })),
+        h('div', { class: 'shop-acts' }, this.button('shop-again', 'QR로 다음 부품 찾기', () => void this.openScan())),
+      ),
+    ];
+  }
+  /** 한 것들의 이름 */
+  private markText(m: Mask): Mixed {
+    const l = this.stages.filter((s) => did(m, s));
+    return l.length ? joinMixed(l.map((s) => this.nameOf(s)), ', ') : ['표시하지 않음'];
+  }
+
+  private openCard(row: number, one = -1, told: Mixed = []): void {
+    this.stopScan();
     this.packing = this.putting = false;
+    [this.one, this.told] = [one, told];
     if (this.card < 0) this.back = this.tab;
     this.card = row;
     this.redraw();
     const body = this.box!.querySelector<HTMLElement>('.shop-body')!;
     body.scrollTop = 0;
-    body.querySelector<HTMLElement>('.shop-list')!.focus({ preventScroll: true });
+    (body.querySelector<HTMLElement>('.shop-one-go') ?? body.querySelector<HTMLElement>('.shop-list')!).focus({ preventScroll: true });
   }
   private leaveCard(): void {
     const { card } = this;
-    [this.card, this.tab] = [-1, this.back];
+    [this.card, this.one, this.told, this.tab] = [-1, -1, [], this.back];
     this.redraw();
     const at = this.box!.querySelector<HTMLElement>(`[data-shop="row-${card}"]`) ?? this.box!.querySelector<HTMLElement>('.shop-input')!;
     at.focus({ preventScroll: true });
@@ -1222,9 +1372,11 @@ export class ShopView {
     return [
       h('div', { class: 'shop-acts' }, this.button('shop-list', '목록으로', () => this.leaveCard()), ...(this.host.site ? [] : [this.button('shop-3d', '3D에서 보기', () => this.toStage(row))])),
       h('div', { class: 'shop-head' }, h('h3', SKIP, ...mixNodes(joinMixed([mix`${F(noTextOf(this.list!.rows, row))}번`, this.title(row)]))), h('p', SKIP, ...mixNodes(this.size(row)))),
-      h('ul', { class: 'shop-rows' }, ...STAGES.map((s) => {
-        const none = s === 2 && !this.works(row);
-        return h('li', { class: 'shop-row' }, h('b', { class: 'shop-name' }, NAMES[s]), ...this.stepper(row, own.filter((k) => did(this.mask(row, k), s)).length, own.length, none, s));
+      ...this.oneOf(row),
+      ...(own.length > 1 ? [h('h4', { class: 'shop-each' }, '같은 부품 모두')] : []),
+      h('ul', { class: 'shop-rows' }, ...this.stages.map((s) => {
+        const none = !this.needs(row, s);
+        return h('li', { class: 'shop-row' }, h('b', { class: 'shop-name', ...(s > 3 ? SKIP : {}) }, ...mixNodes(this.nameOf(s))), ...this.stepper(row, own.filter((k) => did(this.mask(row, k), s)).length, own.length, none, s));
       })),
       ...lines(this.host.site ? '현장' : '든 가구', inUnits.map(([u, n]) => [F(mixText(this.unitName(u))), ` × ${fmtCount(n)}`])),
       ...lines(r.bar ? '놓인 원재' : '놓인 원판', inSheets.map(([k, n]) => [F(mixText([board!.sheets[k]!.name])), ` × ${fmtCount(n)}`])),
@@ -1253,18 +1405,106 @@ export class ShopView {
     // 통째로 받아들이면 목록에 새 번호를 주느라 다시 준다
     if (!this.list || (this.list !== list && typeof got === 'string')) return;
     this.state = null;
+    this.less = [];
     if (typeof got === 'string') this.note = [got === 'new' ? '이 앱의 새 판에서 저장한 파일입니다. 앱을 새로 고친 뒤 다시 여세요.' : got === 'none' ? '이 모형의 부품과 맞는 표시가 없습니다. 같은 설계의 파일에서 저장한 것인지 보세요.' : '작업장의 표시를 저장한 파일이 아닙니다.'];
     else {
       this.steps = [];
+      this.less = got.less ?? [];
       // 602차: 옮겨 온 배치를 보인다. 이 기기의 부품과 맞지 않으면 굳은 것만 두고 다시 앉힌다
       const [{ laid }, now] = [this.load(true).done, this.list];
       for (const k of KINDS) if (laid && (k === 'sheet' ? laid.sheets.length : laid.bars?.length) && !this.source(k)?.follow(laid, false)) await this.source(k)?.begin();
       if (this.list !== now) return;
       this.state = null;
-      this.note = joinMixed([[`표시 ${fmtCount(got.read)}개를 읽었습니다.`], ...(got.whole ? [['부품 번호와 가구 번호도 그 기기의 것을 씁니다.']] : [['이 기기의 표시에 더했습니다. 둘이 다르면 더 나아간 쪽입니다.']]), ...(got.other ? [['두 기기의 부품 번호가 다릅니다. 이름표와 번호가 맞는지 확인하세요.']] : []), ...(got.apart ? [['두 기기에서 자르던 원판의 배치가 다릅니다. 부품이 겹치는 원판은 이 기기의 것을 씁니다.']] : []), ...(got.packed ? [['두 기기에서 싼 묶음이 다릅니다. 실은 묶음은 이 기기의 것을 씁니다.']] : [])], ' ');
+      this.note = joinMixed([[`표시 ${fmtCount(got.read)}개를 읽었습니다.`], ...(got.whole ? [['부품 번호와 가구 번호도 그 기기의 것을 씁니다.']] : [[`이 기기에 새로 더해진 부품 ${fmtCount(got.more ?? 0)}개. 둘이 다르면 단계마다 늦게 누른 쪽입니다.`]]), ...(got.less?.length ? [[`한쪽에서 풀어 풀린 부품 ${fmtCount(got.less.length)}개는 아래에 있습니다.`]] : []), ...(got.full?.length ? [mix`단계를 더할 자리가 없어 옮기지 못한 단계: ${F(got.full.join(', '))}`] : []), ...(got.other ? [['두 기기의 부품 번호가 다릅니다. 이름표와 번호가 맞는지 확인하세요.']] : []), ...(got.apart ? [['두 기기에서 자르던 원판의 배치가 다릅니다. 부품이 겹치는 원판은 이 기기의 것을 씁니다.']] : []), ...(got.packed ? [['두 기기에서 싼 묶음이 다릅니다. 실은 묶음은 이 기기의 것을 씁니다.']] : [])], ' ');
     }
     if (this.only) this.host.refresh();
     this.host.show();
+  }
+  // ───────────────────────── 619차: 단계 더하기와 남은 것의 표 ─────────────────────────
+
+  /** 단계들을 고친다. 없앤 단계의 표시는 지우고, 그것만 했던 부품은 잘랐음으로 남는다 */
+  private setExtra(next: readonly ExtraStage[]): void {
+    const { done, marks, pieces } = this.load(true);
+    const gone = this.extra.filter((x) => !next.some((y) => y.id === x.id)).map((x) => x.id);
+    const trim = (m: Mask): Mask => gone.reduce((v, s) => (did(v, s) ? cleared(v, s) || 1 : v), m);
+    const of = new Map([...marks.of].map(([key, m]) => [key, trim(m)] as const));
+    const { list: _, ...meta } = done;
+    void _;
+    this.steps = [];
+    if (gone.includes(this.stage as never)) this.stage = 1;
+    this.write({ ...meta, extra: next.length ? next : undefined } as Omit<KeptDone, 'list'>, { of, rest: marks.rest.map((x) => ({ ...x, mask: trim(x.mask) })) }, pieces);
+    if (this.only) this.host.refresh();
+    this.host.show();
+  }
+  private stageRows(): HTMLElement {
+    const { extra } = this;
+    const free = EXTRAS.find((id) => !extra.some((x) => x.id === id));
+    const name = h('input', { type: 'text', class: 'nest-input', 'data-stage': 'name', maxlength: STAGE_NAME, autocomplete: 'off', placeholder: uiText('엣지, 포장'), 'data-i18n-skip': '' });
+    const edge = h('input', { type: 'checkbox', 'data-stage': 'edge' });
+    const why = h('p', { class: 'nest-error', role: 'alert', hidden: true, id: 'shop-stage-error' });
+    const form = h('form', { class: 'nest-form', novalidate: true }, h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '단계의 이름'), name)), h('label', { class: 'prow opt' }, edge, h('span', { class: 'name' }, '엣지를 고른 부품만')), why, h('div', { class: 'file-acts' }, h('button', { class: 'mini-btn', type: 'submit', 'data-stage': 'add' }, '단계 더하기')));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const s = name.value.trim();
+      const same = [...extra.map((x) => x.name), ...Object.values(NAMES), ...Object.values(NAMES).map(uiText)].some((x) => x.trim().toLowerCase() === s.toLowerCase());
+      const bad = !s ? '단계의 이름을 넣으세요.' : same ? '같은 이름의 단계가 있습니다.' : '';
+      if (bad) { why.replaceChildren(bad); why.hidden = false; name.setAttribute('aria-invalid', 'true'); name.setAttribute('aria-describedby', why.id); return name.focus({ preventScroll: true }); }
+      this.setExtra([...extra, { id: free!, name: s, ...(edge.checked ? { edge: true as const } : {}) }]);
+      this.body?.querySelector<HTMLElement>('[data-stage="name"], [data-stage="cut"]')?.focus({ preventScroll: true });
+    });
+    const el = h('details', { class: 'nest-turns shop-more-stages', open: this.staged }, h('summary', {}, extra.length ? `더한 단계 ${fmtCount(extra.length)}개` : '단계 더하기: 엣지, 포장 등'),
+      hint('자르고 가공하고 조립하는 것 말고 표시할 일을 더합니다. 앞뒤가 없어 저마다 따로 표시하고, 하나라도 했으면 이미 자른 부품으로 봅니다. 다른 기기로 옮길 때도 이름이 같으면 같은 단계입니다.'),
+      ...(extra.length ? [h('ul', { class: 'nest-lots' }, ...extra.map((x) => {
+        const n = [...this.load().marks.of.values()].filter((m) => did(m, x.id)).length;
+        const sure = (b: HTMLButtonElement): void => { if (!n || b.dataset.sure) return this.setExtra(extra.filter((y) => y !== x)); b.dataset.sure = '1'; b.replaceChildren(`표시 ${fmtCount(n)}개까지 지우기`); };
+        const cut = h('button', { class: 'mini-btn', type: 'button', 'data-stage': 'cut' }, '빼기');
+        cut.addEventListener('click', () => sure(cut));
+        return h('li', {}, h('span', SKIP, ...mixNodes(joinMixed([[F(x.name)], ...(x.edge ? [['엣지를 고른 부품만'] as Mixed] : [])]))), ' ', cut);
+      }))] : []),
+      ...(free ? [form] : [hint('단계는 다섯까지 더할 수 있습니다.')]));
+    el.addEventListener('toggle', () => { this.staged = el.open; });
+    return el;
+  }
+  private staged = false;
+  /** 남은 것의 표: 단계마다 할 것이 남은 부품 번호와 그 몇째 */
+  private listNow(): ShopList {
+    const { rows } = this.list!;
+    const { per, name: unit } = plainUnit(this.d.units);
+    const groups = this.furn.units;
+    const all = rows.map((_, row) => this.every(row));
+    const { stages } = this;
+    const lines = rows.flatMap((r, row): ListRow[] => {
+      const left = stages.map((s) => (this.needs(row, s) ? all[row]!.filter((k) => !did(this.mask(row, k), s)).map((k) => k + 1) : null));
+      if (!left.some((l) => l?.length)) return [];
+      const own = [...new Set(all[row]!.map((k) => this.furn.owner(row, k)))].filter((u) => !!u).sort((a, b) => a.no - b.no);
+      return [{ no: noTextOf(rows, row), name: mixText(this.title(row)), size: r.size, mats: r.mats.map((m) => mixText([nameText(m)])).join(' / '), where: own.map((u) => mixText(this.unitName(u))).join(', '), count: r.count, left }];
+    });
+    const of = (s: Stage): ListStage => {
+      const at = (l: Iterable<readonly [number, number]>): readonly [number, number] => this.leftAt(l, s);
+      const every = all.flatMap((l, row) => l.map((k) => [row, k] as const));
+      return { name: mixText(this.nameOf(s)), all: at(every), by: groups.map((u) => at(every.filter(([row, k]) => this.furn.owner(row, k)?.no === u.no))) };
+    };
+    return { title: mixText([F(this.d.name)]), stages: stages.map(of), groups: groups.map((u) => mixText(this.unitName(u))), rows: lines, unit, per };
+  }
+  private async saveList(how: 'csv' | 'xlsx' | 'print'): Promise<void> {
+    if (!(await this.furn.ready()) || !this.list) return;
+    const x = this.listNow();
+    if (how === 'print') return printList(x, loadPaper(this.d.units));
+    const name = nameOf(this.d.name, how === 'csv' ? '-shop.csv' : '-shop.xlsx');
+    try {
+      if (how === 'csv') save(listCsv(x, usesDecimalComma(document.documentElement.lang)), name);
+      else downloadBlob(await listXlsx(x), name);
+      this.note = [F(name)];
+    } catch (e) {
+      console.error(e);
+      this.note = ['엑셀 파일을 만들지 못했습니다.'];
+    }
+    this.host.show();
+  }
+  /** 합칠 때 한쪽에서 풀어 풀린 것들 */
+  private lessRows(): HTMLElement[] {
+    if (!this.less.length) return [];
+    return [h('details', { class: 'nest-turns shop-less-list', open: true }, h('summary', {}, `한쪽에서 풀어 풀린 부품 ${fmtCount(this.less.length)}개`), h('ul', { class: 'nest-left', ...SKIP }, ...this.less.map(({ row, nth, mine, theirs, now }) => h('li', {}, ...mixNodes(joinMixed([mix`${F(noTextOf(this.list!.rows, row))}번 ${fmtCount(nth + 1)}/${fmtCount(this.list!.rows[row]!.count)}`, mix`이 기기 ${put(this.markText(mine))}`, mix`그 기기 ${put(this.markText(theirs))}`, mix`합친 뒤 ${put(this.markText(now))}`]))))))];
   }
   /** 「판 부품」 탭의 구역 */
   render(host: HTMLElement): void {
@@ -1285,7 +1525,7 @@ export class ShopView {
     const only = h('input', { type: 'checkbox', class: 'shop-hide' });
     only.checked = this.only;
     only.addEventListener('change', () => this.setOnly(only.checked));
-    const pick = h('select', { class: 'nest-input shop-by' }, ...STAGES.map((s) => h('option', { value: s }, NAMES[s])));
+    const pick = h('select', { class: 'nest-input shop-by' }, ...this.stages.map((s) => h('option', { value: s, ...(s > 3 ? SKIP : {}) }, mixText(this.nameOf(s)))));
     pick.value = String(this.stage);
     pick.addEventListener('change', () => {
       this.stage = Number(pick.value) as Stage;
@@ -1297,12 +1537,15 @@ export class ShopView {
       'div',
       { class: 'nest cmp-list' },
       hint('자르고 가공하고 조립한 부품을 큰 단추로 표시합니다. 휴대폰이나 태블릿을 작업대에 두고 쓰세요.'),
-      h('ul', { class: 'nest-lots', ...SKIP }, ...STAGES.map((s) => h('li', {}, ...mixNodes(this.leftText(n[s - 1]!, s)))), ...(done.load ? [h('li', {}, ...mixNodes(this.loadText(done.load.loads.filter((x) => !x.on).length, done.load.loads.length)))] : []), ...(done.put ? [h('li', {}, ...mixNodes([`설치함 ${fmtCount(done.put.loads.length)}개`]))] : [])),
+      h('ul', { class: 'nest-lots', ...SKIP }, ...STAGES.map((s) => h('li', {}, ...mixNodes(this.leftText(n[s - 1]!, s)))), ...this.extra.map((x) => h('li', {}, ...mixNodes(this.leftText(this.leftAt(this.list!.rows.flatMap((_, row) => this.every(row).map((k) => [row, k] as const)), x.id), x.id)))), ...(done.load ? [h('li', {}, ...mixNodes(this.loadText(done.load.loads.filter((x) => !x.on).length, done.load.loads.length)))] : []), ...(done.put ? [h('li', {}, ...mixNodes([`설치함 ${fmtCount(done.put.loads.length)}개`]))] : [])),
       ...(marks.rest.length ? [hint(`지금 목록에 없는 부품의 표시 ${fmtCount(marks.rest.length)}개는 그대로 두고 세지 않았습니다.`)] : []),
       h('div', { class: 'file-acts' }, btn('shop-go', '작업장 화면 열기', () => void this.open()), btn('shop-undo-tab', '되돌리기', keep('shop-undo-tab', () => this.undo()), !this.steps.length)),
       h('div', { class: 'shop-3d-line' }, h('label', { class: 'prow opt' }, only, h('span', { class: 'name' }, '3D에는 남은 것만 보이기')), h('label', { class: 'nest-field' }, h('span', {}, '3D에서 숨길 단계'), pick)),
+      this.stageRows(),
+      ...this.lessRows(),
+      h('div', { class: 'file-acts' }, btn('shop-print', '남은 것 인쇄', () => void this.saveList('print')), btn('shop-csv', '남은 것 CSV 받기', () => void this.saveList('csv')), btn('shop-xlsx', '남은 것 엑셀 파일(XLSX) 받기', () => void this.saveList('xlsx'))),
       ...(done.lost?.length ? [h('details', { class: 'nest-turns shop-gone', open: !done.seen }, h('summary', {}, `파일이 달라져 표시를 푼 부품 ${fmtCount(done.lost.length)}종`), ...this.lostList(), ...(done.seen ? [] : [h('div', { class: 'file-acts' }, btn('shop-seen', '확인했습니다', keep('shop-seen', () => this.sawLost())))]))] : []),
-      h('div', { class: 'file-acts' }, btn('shop-save', '표시를 파일로 저장', () => this.save(), !any && !done.laid && !done.load && !done.put), load, btn('shop-clear', '표시 모두 지우기', keep('shop-undo-tab', () => { this.apply(['표시를 모두 지움'], (of) => of.clear(), { lost: undefined, seen: undefined, plan: undefined, laid: undefined, load: undefined, put: undefined }, []); this.follow(undefined); this.loads?.marked(); this.installs?.marked(); }), !any && !done.lost?.length && !done.laid && !done.load && !done.put)),
+      h('div', { class: 'file-acts' }, btn('shop-save', '표시를 파일로 저장', () => this.save(), !any && !done.laid && !done.load && !done.put), load, btn('shop-clear', '표시 모두 지우기', keep('shop-undo-tab', () => { this.apply(['표시를 모두 지움'], (of) => of.clear(), { lost: undefined, seen: undefined, plan: undefined, laid: undefined, load: undefined, put: undefined }, [], false, undefined, undefined, 1); this.follow(undefined); this.loads?.marked(); this.installs?.marked(); }), !any && !done.lost?.length && !done.laid && !done.load && !done.put)),
       h('div', { class: 'shop-told', role: 'status', ...SKIP }, ...(this.note.length ? [h('p', { class: 'hint' }, ...mixNodes(this.note))] : [])),
       hint(this.furn.lost ? '이 브라우저에 기억하지 못했습니다. 이 파일을 열어 둔 동안만 남으니 「표시를 파일로 저장」으로 남기세요.' : '표시는 이 기기의 이 브라우저에 파일마다 기억합니다. 다른 기기에서 이어 하려면 파일로 저장해 옮기고, 그 기기에서 같은 모형을 연 뒤 읽으세요.'),
       hint('뒤의 단계를 표시한 부품은 앞의 단계도 한 것으로 봅니다. 구멍도 홈도 엣지도 없는 부품은 가공할 것에 세지 않습니다. 고친 파일을 열면 크기와 구멍이 그대로인 부품의 표시만 이어집니다.'),

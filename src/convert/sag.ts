@@ -4,6 +4,7 @@
  * - 얇은 판의 굽힘을 네모 조각으로 나눠 푼다(조각의 네 귀마다 처짐과 두 기울기, 12항). 양 끝만 얹힌 판은 보의 식 5qL⁴ ÷ 384EI, 물린 것은 qL⁴ ÷ 384EI 그대로고, 뒤나 네 변을 함께 받친 판, 다보 넷, 가운데 칸막이, 내민 끝도 같은 셈이다. 식마다 따로 두면 섞인 받침에서 어느 식인지 골라야 한다
  * - 푸아송 비는 0으로 본다: 양 끝만 얹힌 판이 보의 식과 같아지고, 0.3으로 볼 때보다 조금 더 처진다(안전한 쪽). 결이 있는 재료의 비틀림은 두 계수의 기하 평균의 반과 큰 계수의 16분의 1 가운데 작은 것이다(스스로 정함, 안전한 쪽)
  * - 앞 띠처럼 판을 따라 붙인 것은 판과 합친 단면의 굽힘에서 판만의 것을 뺀 만큼 그 줄을 뻣뻣하게 한다. 띠에서 먼 쪽은 띠가 없는 판에 가깝게 처지므로 온 단면이 함께 버틴다고 보는 식보다 더 처진다
+ * - 한 자리에 몰린 무게(619차)는 그 자리에 조각의 귀를 두고 거기에 싣는다. 넓은 물건도 한 점에 실은 것으로 보아 조금 더 처진다(안전한 쪽)
  * - 얹힌 자리는 누르기만 한다: 판이 들리는 자리는 받치지 않는 것으로 하고 다시 푼다
  * - 일의 양: 조각의 수(판마다 몇백) × 짧은 쪽의 조각 수의 제곱
  */
@@ -33,6 +34,8 @@ export interface SagAsk {
   q: number;
   holds: readonly Hold[];
   ribs?: readonly Rib[];
+  /** 619차: 한 자리에 몰린 힘(N) */
+  spots?: readonly { x: number; y: number; n: number }[];
 }
 export interface Sag {
   /** 가장 처진 만큼(mm)과 그 자리 */
@@ -92,9 +95,9 @@ function pieceOf(a: number, b: number, dx: number, dy: number, dk: number): Piec
 }
 
 /** 가장 처진 만큼. 받침이 모자라 판이 떨어지면 null */
-export function sagOf({ size: [L, D, t], e: [ex, ey], q, holds, ribs = [] }: SagAsk): Sag | null {
-  const xs = linesOf(L, [...holds.flatMap((h) => [h.x0, h.x1]), ...ribs.flatMap((r) => [r.x0, r.x1])], FINE[0]);
-  const ys = linesOf(D, [...holds.flatMap((h) => [h.y0, h.y1]), ...ribs.map((r) => r.y)], FINE[1]);
+export function sagOf({ size: [L, D, t], e: [ex, ey], q, holds, ribs = [], spots = [] }: SagAsk): Sag | null {
+  const xs = linesOf(L, [...holds.flatMap((h) => [h.x0, h.x1]), ...ribs.flatMap((r) => [r.x0, r.x1]), ...spots.map((s) => s.x)], FINE[0]);
+  const ys = linesOf(D, [...holds.flatMap((h) => [h.y0, h.y1]), ...ribs.map((r) => r.y), ...spots.map((s) => s.y)], FINE[1]);
   const inertia = t ** 3 / 12;
   const g = ex === ey ? ex / 2 : Math.min(Math.sqrt(ex * ey) / 2, Math.max(ex, ey) / 16);
   // 짧은 쪽을 따라 번호를 매겨 띠를 좁힌다
@@ -118,6 +121,8 @@ export function sagOf({ size: [L, D, t], e: [ex, ey], q, holds, ribs = [] }: Sag
     pieces.push({ at, p, x: (xs[i]! + xs[i + 1]!) / 2, y: (ys[j]! + ys[j + 1]!) / 2 });
   }
   const near = (l: readonly number[], v: number): number => l.reduce((m, x, i) => (Math.abs(x - v) < Math.abs(l[m]! - v) ? i : m), 0);
+  for (const s of spots) load[no(near(xs, s.x), near(ys, s.y))]! += s.n;
+  const all = Math.abs(q) * L * D + spots.reduce((n, s) => n + Math.abs(s.n), 0);
   for (const r of ribs) {
     const j = near(ys, r.y);
     for (let i = near(xs, r.x0); i < near(xs, r.x1); i++) {
@@ -144,7 +149,7 @@ export function sagOf({ size: [L, D, t], e: [ex, ey], q, holds, ribs = [] }: Sag
     if (!solve(a, x, n, band)) return null;
     // 얹힌 자리에서 받치는 힘이 아래로 당기면 거기는 들린다
     const [up, down]: [number[], number[]] = [[], [...off].filter((k) => x[k]! > 1e-9 * L)];
-    for (const [k, loose] of still) if (loose) { let f = 0 - load[k]!; for (let c = Math.max(0, k - band + 1); c < Math.min(n, k + band); c++) f += (c <= k ? base[k * band + (c - k + band - 1)]! : base[c * band + (k - c + band - 1)]!) * x[c]!; if (f > 1e-9 * Math.abs(q) * L * D) up.push(k); }
+    for (const [k, loose] of still) if (loose) { let f = 0 - load[k]!; for (let c = Math.max(0, k - band + 1); c < Math.min(n, k + band); c++) f += (c <= k ? base[k * band + (c - k + band - 1)]! : base[c * band + (k - c + band - 1)]!) * x[c]!; if (f > 1e-9 * all) up.push(k); }
     // 놓은 데가 다시 내려앉으면 도로 받친다
     if ((up.length || down.length) && round < 24 && still.size + down.length - up.length > 2) { for (const k of up) { still.delete(k); off.add(k); } for (const k of down) { still.set(k, true); off.delete(k); } continue; }
     let best: Sag = { most: 0, at: [0, 0] };

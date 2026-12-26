@@ -11,7 +11,7 @@ import { frontsOf, Sight, type Solid } from '../src/convert/clash';
 import { actsOf } from '../src/convert/slides';
 import { footOf, lyingIn, massOf } from '../src/convert/bears';
 import { type Hold, ribOf, sagOf } from '../src/convert/sag';
-import { G, tipOf } from '../src/convert/tip';
+import { G, hooksOf, tipOf } from '../src/convert/tip';
 import { type Box, boxTris, run } from './sizeents';
 
 const [L, D, T, E, Q] = [900, 300, 18, 2500, 0.001];
@@ -49,6 +49,31 @@ describe('618차: 처짐', () => {
     expect(loose).toBeGreaterThan(1.2 * held);
     // 그때는 왼쪽 끝과 800에 얹힌, 오른쪽으로 100 내민 판이다
     expect(near(loose, sag([line(0), line(800)])!, 0.001)).toBe(true);
+  });
+});
+
+describe('619차: 한 자리에 몰린 무게와 벽에 건 장', () => {
+  it('한 자리에 실은 보는 PL³ ÷ 48EI, 치우치면 그 식대로, 네 변을 받친 네모는 0.0116PL² ÷ D다. 고른 하중과 함께면 더한 만큼이다', () => {
+    // 좁은 띠라 한 점에 실은 것과 폭에 걸쳐 실은 것이 같다
+    const [N, thin] = [100, 40];
+    const i = (thin * T ** 3) / 12;
+    const at = (x: number, q = 0): number | null => sag([line(0, { y1: thin }), line(L, { y1: thin })], { size: [L, thin, T], q, spots: [{ x, y: thin / 2, n: N }] });
+    const mid = (N * L ** 3) / 48 / E / i;
+    const [b, z] = [L / 4, Math.sqrt((L ** 2 - (L / 4) ** 2) / 3)];
+    const even = (5 / 384) * ((Q * thin * L ** 4) / E / i);
+    const square = 600;
+    const edges: Hold[] = [{ x0: 0, x1: 0, y0: 0, y1: square }, { x0: square, x1: square, y0: 0, y1: square }, { x0: 0, x1: square, y0: 0, y1: 0 }, { x0: 0, x1: square, y0: square, y1: square }];
+    expect([near(at(L / 2), mid), near(at((3 * L) / 4), (N * b * z * (L ** 2 - b ** 2 - z ** 2)) / 6 / E / i / L), near(at(L / 2, Q), mid + even), near(sag(edges, { size: [square, square, T], q: 0, spots: [{ x: 300, y: 300, n: N }] }), (0.0116 * N * square ** 2) / ((E * T ** 3) / 12), 0.03)]).toEqual([true, true, true, true]);
+  });
+  it('걸이는 지레의 몫만큼 지고, 벽에서 떨어진 거리 ÷ 높이만큼 뽑힌다. 한쪽 문을 연 쪽이 더 진다', () => {
+    // 폭 800의 두 끝, 걸이는 벽에 닿은 아래 끝에서 600 위, 벽은 뒤 350
+    const body = { kg: 20, at: [400, 200, 0] as [number, number, number] };
+    const door = { kg: 5, at: [0, -200, 0] as [number, number, number] };
+    const [one, two] = hooksOf([body, door], null, [0, 800], 600, 350);
+    expect([one.down / G, two.down / G, one.out / G, two.out / G].map((v) => +v.toFixed(6))).toEqual([15, 10, +((10 * 150 + 5 * 550) / 600).toFixed(6), 2.5]);
+    // 문의 끝(앞으로 420)을 100 N으로 누르면 그쪽이 다 진다
+    const [pushed] = hooksOf([body, door], { n: 100, at: [0, -420, 0] }, [0, 800], 600, 350);
+    expect([pushed.down - one.down, pushed.out - one.out].map((v) => +v.toFixed(6))).toEqual([100, +((100 * 770) / 600).toFixed(6)]);
   });
 });
 
@@ -129,5 +154,9 @@ describe('618차: 넘어짐', () => {
     expect([near(square.sag, plain.sag * (2500 / 400), 0.02), near(long.sag, plain.sag, 0.02), square.even, long.even, plain.even]).toEqual([true, true, true, undefined, undefined]);
     const tips = run(tipAll(model, list, furn, ask, v, model.units.map((u) => actsOf(u.fronts, () => ''))));
     expect(tips.map((t) => [t.lack, t.bare, t.poses.map((p) => [p.pose, p.moved.length])])).toEqual([[undefined, 1, [['shut', 0], ['doors', 1], ['one', 2]]], ['hung', 0, []]]);
+    // 619차: 걸이의 자리를 넣으면 건 장의 두 걸이를 셈한다. 놓은 물건은 누운 판마다 100 kg/m²이고, 받치는 것이 없는 판의 것도 든다
+    const hung_ = run(tipAll(model, list, furn, ask, { ...v, hook: 50 }, model.units.map((u) => actsOf(u.fronts, () => '')), sagged))[1]!;
+    const goods = [[564, 500], [564, 500], [400, 300]].reduce((m, [a_, b_]) => m + (100 * a_! * b_!) / 1e6, 0);
+    expect([hung_.lack, hung_.high, +hung_.goods!.toFixed(6), hung_.hung!.map((p) => [p.pose, near(p.plain[0].down + p.plain[1].down, (hung_.kg + goods) * G, 1e-6)])]).toEqual([undefined, 650, +goods.toFixed(6), [['shut', true]]]);
   });
 });
