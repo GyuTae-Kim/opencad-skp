@@ -72,7 +72,7 @@ export interface KeptPack {
   whole?: true;
   /** 598차: 재료비를 넣는다. 다른 것과 달리 처음에는 넣지 않는다: 작업장에 주는 종이에 값이 나가면 안 될 수 있다 */
   cost?: true;
-  /** 608차: 처음에는 넣지 않는 것 가운데 고른 것(만들기 전 점검 · 조립 설명서) */
+  /** 608차: 처음에는 넣지 않는 것 가운데 고른 것(만들기 전 점검 · 조립 설명서, 609차: 설치도) */
   more?: string[];
 }
 export interface Kept {
@@ -157,7 +157,7 @@ function readMark(v: unknown): Mark | null {
   return { path: path!, own: own!, name: name!, def: def!, n: l[4], box: l.slice(5, 11) as number[], sum: sum!, ...(isTurn(turn) ? { turn, inner } : {}) };
 }
 /** 읽은 값은 하나씩 확인한다. 묶음 하나라도 읽지 못하면 번호가 어긋나므로 가구의 것은 모두 버린다 */
-function readKept(v: unknown): Kept | null {
+export function readKept(v: unknown): Kept | null {
   const e = obj(v);
   if (!e) return null;
   const marks = list(e.m).map(readMark);
@@ -202,7 +202,7 @@ function readKept(v: unknown): Kept | null {
   if (p) out.pack = { off: words(p.x), ...(p.w === true ? { worked: true } : {}), ...(p.f === true ? { finish: true } : {}), ...(p.a === true ? { whole: true } : {}), ...(p.c === true ? { cost: true } : {}), ...(words(p.m).length ? { more: words(p.m) } : {}) };
   return out;
 }
-const packKept = (k: Kept): Obj => ({
+export const packKept = (k: Kept): Obj => ({
   m: k.marks.map(packMark),
   ...(k.no ? { g: k.no } : {}),
   ...(k.open?.length ? { o: k.open.map(packMark) } : {}),
@@ -429,6 +429,10 @@ export class Keep {
     if (typeof e.v === 'number' && e.v > 1) return 'new';
     const rec = readKept(e.work);
     return rec?.done && rec.parts ? { rec, mine: !!this.key && e.file === this.key } : null;
+  }
+  /** 609차: 이 파일의 것 그대로(없으면 null). 연 파일이 아니어도 지문만 알면 읽는다(poolview.ts) */
+  get mineNow(): Kept | null {
+    return this.mine(obj(this.stored()?.files) ?? {})?.rec ?? null;
   }
   /** 594차: 되살릴 것이 있을 수 있는가(이 파일의 것이나, GUID가 이어지거나 이름이 같은 파일의 것) */
   may(has: (own: string) => boolean): boolean {

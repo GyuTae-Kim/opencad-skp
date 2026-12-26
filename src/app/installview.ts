@@ -7,20 +7,23 @@
  * - 이 차례가 맞다고 하지 않는다. 놓을 길이 비어 있는지만 본 것이고, 벽의 힘이나 앵커의 규격, 무게, 바닥의 기울기는 보지 않는다고 적는다
  * - 숨긴 것과 상관없이 목록에 든 것을 모형의 제자리로 본다. 문서는 바꾸지 않는다
  * - 작업장 화면(shopview.ts)의 「설치함」이 같은 차례를 쓴다
+ * - 609차: 작업 묶음(packview.ts)에 넣고, 표는 CSV로, 평면과 입면은 실제 크기의 DXF 한 장으로 저장한다(installlay.ts puttingDxf)
  * - 일의 양: 처음에 든 삼각형의 수, 그림은 벽마다 그 벽의 것
  */
+import { dxfSteps } from '../convert/dxf';
 import type { Shape } from '../convert/hide';
 import { shapeOf } from '../convert/hide';
+import { MESH_MIME } from '../convert/rules';
 import { boxOf, pace, pieceOf } from './apartmesh';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
-import { printPages } from './exporter';
+import { downloadBlob, printPages } from './exporter';
 import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import type { FurnView, Unit } from './furnview';
 import { mixNodes, mixText, uiText } from './i18n';
 import { type Chain, type Layout, layOf, loneOf, mergeOrder, type Note, orderOf, passes, type Paths, pathsOf, type Role, ROLES, standUp, type Step, stepsOf, type Thing } from './install';
-import { type Lay, type LayAsk, laySvg, planLay, wallLay } from './installlay';
+import { type Lay, type LayAsk, laySvg, planLay, puttingDxf, wallLay } from './installlay';
 import { freshInstall, type InstallRules, plainInstall, putOf, type Putting, strayPuts, togglePut } from './installs';
 import { freshRules, type LoadRec, wholeUnit } from './loads';
 import { nestLength } from './neststore';
@@ -29,9 +32,9 @@ import { folder } from './packlay';
 import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
 import { noOf, timesText } from './partno';
-import { num } from './partscsv';
+import { nameOf, num, save, table, text } from './partscsv';
 import { names } from './platetext';
-import { MARGIN, PAPERS } from './printscale';
+import { MARGIN, PAPERS, scaleName } from './printscale';
 import type { PlateList } from './protocol';
 import { type Paper, PAPER_NAMES, SHEET_CSS, sheetPage, slotsOf, type Title } from './sheetlay';
 import { turnOf } from './sizelay';
@@ -43,8 +46,10 @@ import { mmPerSceneUnit, plainUnit, usesDecimalComma } from './units';
 export interface InstallHost {
   /** 차례나 놓을 것이 달라졌다(작업장 화면을 다시 그린다) */
   changed(): void;
-  /** 번호를 적은 종이를 인쇄했다 */
+  /** 번호를 적은 종이를 인쇄했거나 파일을 저장했다 */
   out(): void;
+  /** 저장을 마쳤다(방문 통계) */
+  track(format: 'dxf' | 'csv'): void;
 }
 /** 놓을 것 하나에 적을 것(차례대로) */
 export interface PutLine {
@@ -56,6 +61,8 @@ export interface PutLine {
   notes: Mixed[];
   on: boolean;
   put: Putting;
+  /** spots의 몇째 */
+  spot: number;
 }
 const SKIP = { 'data-i18n-skip': '' };
 const FAILED = '설치도를 만들지 못했습니다.';
@@ -70,6 +77,9 @@ const AWAY: readonly ((v: string) => string)[] = [
 const WRONG = '문의 크기는 0보다 큰 길이로 넣으세요.';
 /** 한 화면에 그림이 들 칸(mm) */
 const SCREEN = [180, 130] as const;
+/** 609차: 작업 묶음의 쪽에서 머리와 제목, 적지 못한 치수의 줄이 차지하는 높이. DXF에 둘 그림 하나의 칸: 넓을수록 치수가 겹치지 않는다(mm) */
+const PACK_HEAD = 30;
+const DXF_ROOM = [390, 270] as const;
 const letterOf = (k: number): string => (k < 26 ? '' : letterOf(Math.floor(k / 26) - 1)) + String.fromCharCode(65 + (k % 26));
 
 interface World {
@@ -331,16 +341,22 @@ export class InstallView {
   private assembled(no: number): boolean {
     return wholeUnit(this.furn.kept?.load ?? freshRules(), this.furn.units.length ? no : 0);
   }
+  /** 벽을 따라 왼쪽 귀(corner)나 벽의 왼쪽 끝에서의 거리. 끝을 모르면 null */
+  private fromOf(i: number): { at: number; corner: boolean } | null {
+    const { lay } = this.world!;
+    const s = lay.spots[i]!;
+    const c = s.wall < 0 ? undefined : lay.walls[s.wall]!.chains.find((x) => x.stops.some((y) => y.spot === i && !y.guest));
+    return c?.from ? { at: c.stops.find((x) => x.spot === i)!.a - c.from.at, corner: c.from.kind === 'corner' } : null;
+  }
   /** 놓는 자리: 「벽 A · 왼쪽 귀에서 600 mm · 바닥에서 1,450 ~ 2,150 mm」 */
   private where(i: number): Mixed {
     const { lay } = this.world!;
     const s = lay.spots[i]!;
     const { z } = lay.floor;
-    const c = s.wall < 0 ? undefined : lay.walls[s.wall]!.chains.find((x) => x.stops.some((y) => y.spot === i && !y.guest));
-    const from = c?.from && c.stops.find((x) => x.spot === i)!.a - c.from.at;
+    const from = this.fromOf(i);
     return joinMixed([
       s.wall < 0 ? ['벽에서 떨어짐'] : mix`벽 ${F(letterOf(s.wall))}`,
-      ...(typeof from === 'number' ? [[c!.from!.kind === 'corner' ? `왼쪽 귀에서 ${this.long(from)}` : `벽의 왼쪽 끝에서 ${this.long(from)}`]] : []),
+      ...(from ? [[from.corner ? `왼쪽 귀에서 ${this.long(from.at)}` : `벽의 왼쪽 끝에서 ${this.long(from.at)}`]] : []),
       ...(s.away ? AWAY.flatMap((say, k): Mixed[] => (s.away![k] === null ? [] : [[say(this.long(s.away![k]!))]])) : []),
       ...(s.how === 'over' ? [mix`${F(mixText(this.who(s.on)))} 위에`] : []),
       ...(s.how === 'floor' ? [] : [[`바닥에서 ${this.n(s.box.z0 - z)} ~ ${this.long(s.box.z1 - z)}`]]),
@@ -356,7 +372,7 @@ export class InstallView {
       const s = lay.spots[step.spot]!;
       const { key } = s.thing;
       const had = putOf(rec, s.thing);
-      return { key, step: n + 1, name: this.name(key), where: this.where(step.spot), size: this.area(s.size), notes: [...(had?.gone?.length ? [mix`설치한 뒤 설계에서 달라졌거나 없어진 부품: ${F(had.gone.map((g) => timesText(...g)).join(', '))}`] : []), ...this.notesOf(step, order)], on: !!had, put: this.putting(key) };
+      return { key, step: n + 1, name: this.name(key), where: this.where(step.spot), size: this.area(s.size), notes: [...(had?.gone?.length ? [mix`설치한 뒤 설계에서 달라졌거나 없어진 부품: ${F(had.gone.map((g) => timesText(...g)).join(', '))}`] : []), ...this.notesOf(step, order)], on: !!had, put: this.putting(key), spot: step.spot };
     });
   }
   /** 설치했다고 표시했지만 지금 놓을 것에 없는 것의 수 */
@@ -527,7 +543,7 @@ export class InstallView {
       h('p', { class: 'cmp-status put-sum', role: 'status', ...SKIP }, ...mixNodes(this.sum)),
       h('p', { class: 'hint put-said', role: 'status', hidden: !this.said.length, ...SKIP }, ...mixNodes(this.said)),
       ...(this.assumed().length ? [h('ul', { class: 'nest-left put-notes', ...SKIP }, ...this.assumed().map((m) => h('li', {}, ...mixNodes(m))))] : []),
-      h('div', { class: 'file-acts' }, this.button('print', '인쇄', () => void this.print(), !lay.spots.length), this.button('auto', '처음 차례로', () => { this.said = ['앱이 정한 차례로 돌렸습니다.']; void this.save((r) => { r.order = []; }).then(() => { this.host.changed(); this.draw('print'); }); }, !rules.order.length)),
+      h('div', { class: 'file-acts' }, this.button('print', '인쇄', () => void this.print(), !lay.spots.length), this.button('dxf', 'DXF 저장', () => void this.saveDxf(), !lay.spots.length), this.button('csv', 'CSV 받기', () => this.saveCsv(), !lay.spots.length), this.button('auto', '처음 차례로', () => { this.said = ['앱이 정한 차례로 돌렸습니다.']; void this.save((r) => { r.order = []; }).then(() => { this.host.changed(); this.draw('print'); }); }, !rules.order.length)),
       h('div', { class: 'nest-fields' }, field('w', 0, '드나드는 문의 폭'), field('h', 1, '드나드는 문의 높이'), h('label', { class: 'nest-field' }, h('span', {}, '종이'), paper)),
       h('p', { class: 'nest-error', id: 'put-error', role: 'alert', hidden: !bad }, bad),
       ...(asks.length ? [fold('as', `무엇으로 볼지(${fmtCount(asks.length)}개)`, asks.some((r) => !r.sure), hint('가구가 아닌 것을 벽으로 볼지, 함께 놓을 것으로 볼지 고릅니다. 고른 것은 이 브라우저에 파일마다 기억합니다.'), h('div', { class: 'nest-fields' }, ...asks.map(pick)))] : []),
@@ -536,6 +552,7 @@ export class InstallView {
       ...(lines.length ? [h('ol', { class: 'put-lines', ...SKIP }, ...lines.map((x, i) => { const name = mixText(x.name); const say = (what: string): string => mixText(joinMixed([[F(name)], [what]])); return h('li', { class: x.on ? 'load-on' : '' }, h('p', { class: 'load-name' }, h('b', {}, fmtCount(x.step)), ' ', ...mixNodes(x.name), ...(x.on ? [h('small', {}, uiText('설치함'))] : [])), h('p', { class: 'hint' }, ...mixNodes(joinMixed([x.where, [F(x.size)]]))), ...x.notes.map((m) => h('p', { class: 'load-note' }, ...mixNodes(m))), h('div', { class: 'file-acts' }, this.button(`up-${x.key}`, uiText('앞으로 옮기기'), () => void this.move(x.key, -1), !i, say('앞으로 옮기기')), this.button(`down-${x.key}`, uiText('뒤로 옮기기'), () => void this.move(x.key, 1), i === lines.length - 1, say('뒤로 옮기기')))); }))] : [hint('놓을 가구가 없습니다.')]),
       hint('차례는 앞이나 옆으로 비킬 자리가 비어 있는지만 보고 정했습니다. 벽에 거는 것을 먼저, 얹는 것은 받칠 것 뒤에 둡니다. 벽의 힘과 앵커의 규격, 무게, 바닥의 기울기는 보지 않습니다.'),
       hint('드나드는 문은 가구의 가장 짧은 두 변과 견줍니다. 돌려 넣거나 복도에서 꺾는 것은 보지 않습니다.'),
+      hint('DXF는 실제 크기이고 평면과 입면을 위에서부터 늘어놓습니다. 벽과 가구의 선은 도면층 VISIBLE, 평면에서 파선으로 그린 위쪽 가구는 HIDDEN, 치수선은 DIM, 글과 번호는 TEXT에 둡니다. 치수는 선과 글이라 CAD에서 도형을 고쳐도 따라 바뀌지 않습니다.'),
     );
     const land = at === undefined ? null : [...body.querySelectorAll<HTMLElement>('[data-put]')].find((x) => x.dataset.put === at);
     const to = (land as HTMLButtonElement | null)?.disabled ? land!.parentElement!.querySelector<HTMLElement>('button:not([disabled])') : land;
@@ -586,6 +603,105 @@ export class InstallView {
       this.draw();
     }
   }
+  /** 609차: 놓을 것이 없다(재기 전에는 모른다) */
+  get empty(): boolean {
+    return this.world?.lay.spots.length === 0;
+  }
+  /** 609차: 고른 것과 차례, 설치한 표시, 현장의 이름. 달라지면 만들던 쪽과 맞지 않는다 */
+  get sign(): string {
+    const { kept } = this.furn;
+    return JSON.stringify([kept?.install, kept?.load, this.rec?.loads.map((x) => [x.kind, x.unit, x.goods])]);
+  }
+  /** 609차: 작업 묶음에 넣을 쪽들: 차례의 표, 평면, 벽마다의 입면. 펴지 않았어도 잰다. 놓을 것이 없으면 빈 목록, 멈췄으면 null */
+  async pack(paper: string, alive: () => boolean): Promise<HTMLElement[] | null> {
+    const [w, tall] = PAPERS[paper]!;
+    const comma = usesDecimalComma(document.documentElement.lang || 'ko');
+    for (;;) {
+      const { turn } = this;
+      const live = (): boolean => alive() && turn === this.turn;
+      const ok = await this.ready();
+      if (!alive()) return null;
+      // 그사이 가구를 다시 나눴거나 고른 것이 바뀌었으면 처음부터
+      if (turn !== this.turn) continue;
+      if (!ok) throw new Error(FAILED);
+      if (this.empty) return [];
+      const got = await this.pictures([w - 2 * MARGIN, tall - 2 * MARGIN - PACK_HEAD], live);
+      const page = ({ name, lay }: { name: Mixed; lay: Lay }): HTMLElement => {
+        const title = h('h1', {}, ...mixNodes(joinMixed([['설치도'], name, mix`축척 ${scaleName(lay.scale, comma)}`])));
+        const lost = lay.lost ? h('p', {}, ...mixNodes([`자리가 없어 도면에 적지 못한 치수 ${fmtCount(lay.lost)}개`])) : null;
+        return h('div', { class: 'print-steps' }, h('section', { class: 'step-doc' }, title, h('div', { class: 'step-fig', html: laySvg(lay) }), lost));
+      };
+      if (got) return [this.table(), ...got.map(page)];
+      if (!alive()) return null;
+    }
+  }
+
+  // ───────────────────────── 609차: CSV와 DXF ─────────────────────────
+
+  /** 놓는 차례의 표. 자리는 저마다의 칸에 수로 적는다. 벽에서 떨어진 것은 네 쪽의 거리를 「놓는 자리」의 글에 */
+  csv(): string {
+    const { lay } = this.world!;
+    const comma = usesDecimalComma(document.documentElement.lang || 'ko');
+    const digits = Math.ceil(1 + Math.log10(this.per));
+    const len = (mm: number): string => num(mm / this.per, digits, comma);
+    const { z } = lay.floor;
+    return table(
+      ['차례', '놓을 것', '벽', '놓는 법', '왼쪽 귀에서', '벽의 왼쪽 끝에서', '바닥에서 밑면까지', '바닥에서 윗면까지', '벽에서 앞면까지', '폭', '깊이', '높이', '단위', '놓는 자리', '살필 것', '설치함'],
+      this.lines().map((x) => {
+        const s = lay.spots[x.spot]!;
+        const from = this.fromOf(x.spot);
+        return [
+          String(x.step),
+          text(mixText(x.name)),
+          text(s.wall < 0 ? '' : letterOf(s.wall)),
+          text(uiText(s.how === 'side' ? '가구에 붙음' : ROWS[s.how])),
+          from?.corner ? len(from.at) : '',
+          from && !from.corner ? len(from.at) : '',
+          len(s.box.z0 - z),
+          len(s.box.z1 - z),
+          s.wall < 0 ? '' : len(s.box.v1),
+          ...s.size.map(len),
+          text(this.unit),
+          text(mixText(x.where)),
+          text(x.notes.map(mixText).join(' / ')),
+          x.on ? '1' : '',
+        ];
+      }),
+      comma,
+    );
+  }
+  private saveCsv(): void {
+    const name = nameOf(this.d.name, '-install.csv');
+    save(this.csv(), name);
+    this.saved(name, 'csv');
+  }
+  private async saveDxf(): Promise<void> {
+    const { turn } = this;
+    const live = (): boolean => turn === this.turn;
+    try {
+      const got = await this.pictures(DXF_ROOM, live);
+      if (!got) return;
+      const { unit } = this.list!;
+      const { loops, texts, size, dash } = puttingDxf(got.map(({ name, lay }) => ({ name: mixText(name), lay })), unit === 'in' ? 25.4 : 1);
+      const dxf = await pace(dxfSteps(loops, size, unit, texts, dash), live);
+      if (dxf === undefined) return;
+      const name = nameOf(this.d.name, '-install.dxf');
+      downloadBlob(new Blob([dxf], { type: MESH_MIME.dxf }), name);
+      const lost = got.reduce((n, x) => n + x.lay.lost, 0);
+      this.saved(name, 'dxf', lost ? [[`자리가 없어 도면에 적지 못한 치수 ${fmtCount(lost)}개`]] : []);
+    } catch (e) {
+      console.error(e);
+      this.said = ['DXF를 만들지 못했습니다.'];
+      this.draw();
+    }
+  }
+  private saved(name: string, format: 'dxf' | 'csv', more: Mixed[] = []): void {
+    this.said = joinMixed([[F(name)], ...more]);
+    this.furn.pin();
+    this.host.out();
+    this.host.track(format);
+    this.draw();
+  }
   /** 놓는 차례의 표 */
   private table(): HTMLElement {
     const p = (m: Mixed, cls = ''): HTMLElement => h('p', cls ? { class: cls } : {}, ...mixNodes(m));
@@ -597,7 +713,7 @@ export class InstallView {
       { class: 'print-list print-table load-doc' },
       h('h1', {}, uiText('설치도')),
       ...(site ? [p([F(site)])] : []),
-      h('p', {}, ...mixNodes([F(this.d.name)]), ` · ${date}`),
+      h('p', { class: 'draw-doc' }, ...mixNodes([F(this.d.name)]), ` · ${date}`),
       p(this.sum),
       h('table', {}, h('thead', {}, h('tr', {}, ...['차례', '놓을 것', '놓는 자리', '폭 × 깊이 × 높이', '설치함'].map((x) => h('th', {}, uiText(x))))), h('tbody', {}, ...this.lines().map((x) => h('tr', {}, td('', fmtCount(x.step)), td('is-name', h('b', {}, ...mixNodes(x.name)), ...x.notes.map((m) => p(m, 'draw-how'))), td('is-name', ...mixNodes(x.where)), td('is-size', x.size), td('load-tick', h('span', {}, x.on ? '✓' : '')))))),
       ...this.assumed().map((m) => p(m, 'draw-how')),

@@ -40,7 +40,7 @@ const JOINS: Record<string, [number, string]> = {
   'app/exportmesh.ts': [2, '보임 — 만들기·공유 실패의 까닭(notify → app.ts 알림 「3D 파일을 저장하지 못했습니다」 아래 — 559차)'],
   'app/i18n.ts': [2, '함수 — errorParts(날 영어 글을 lang="en" 조각으로)'],
   'app/infotab.ts': [1, '보임 — 정보 탭 경고 줄(warningParts)'],
-  'app/platesview.ts': [1, '보임 — 판 부품을 찾지 못한 까닭(판 부품 탭 상태 줄, errorParts — 563차)'],
+  'app/platesview.ts': [2, '보임 — 판 부품을 찾지 못한 까닭(판 부품 탭 상태 줄, errorParts — 563차), 더할 파일을 읽지 못한 까닭(여러 현장 함께 재단의 까닭 줄 — 609차)'],
   'app/versusview.ts': [1, '보임 — 앞 판의 부품과 견주지 못한 까닭(판 부품 탭 상태 줄, errorParts — 572차)'],
   'app/protocol.ts': [3, '함수 — errorText(오류 값 → 글)'],
   'app/release.ts': [6, '보이지 않음 — 무늬 다시 손질 실패는 평균색으로 그린다(글 버림)'],
@@ -51,7 +51,7 @@ const JOINS: Record<string, [number, string]> = {
 };
 
 describe('339차 (ㄱ) 소스 글 표', () => {
-  it('오류 값을 글로 잇는 줄은 표의 파일·수 그대로(보이는 자리 18줄 — 572차 +1·563차 +1·561차 +1· 유입 ④-2 +1·558차 +1·559차 +2), app.ts의 errorParts 여덟은 모두 한국어 원문 제목이 앞선 오류 알림', () => {
+  it('오류 값을 글로 잇는 줄은 표의 파일·수 그대로(보이는 자리 19줄 — 609차 +1·572차 +1·563차 +1·561차 +1· 유입 ④-2 +1·558차 +1·559차 +2), app.ts의 errorParts 여덟은 모두 한국어 원문 제목이 앞선 오류 알림', () => {
     const got: Record<string, number> = {};
     for (const dir of ['app', 'worker'])
       for (const f of readdirSync(resolve(SRC, dir)).filter((x) => x.endsWith('.ts'))) {
@@ -64,7 +64,7 @@ describe('339차 (ㄱ) 소스 글 표', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(JOINS)]))
       if (got[k] !== JOINS[k]?.[0]) bad.push(`${k}: ${got[k] ?? 0}줄 — 표 ${JOINS[k]?.[0] ?? 0}줄(${JOINS[k]?.[1] ?? '새 자리 — 보이면 errorParts·warningParts 길로'})`);
     const shown = Object.values(JOINS).filter(([, why]) => why.startsWith('보임')).reduce((s, [n]) => s + n, 0);
-    if (shown !== 18) bad.push(`보이는 자리 ${shown}줄 — 18이어야`);
+    if (shown !== 19) bad.push(`보이는 자리 ${shown}줄 — 19여야`);
     // 원문 없이 날 글만 홀로 뜨는 알림이 없다: 오류 값 앞에 한국어 제목(사전 열쇠 — 화면 언어로 옮긴다)
     const lines = read('app/app.ts').split('\n').filter((l) => /errorParts\(/.test(l));
     for (const l of lines)

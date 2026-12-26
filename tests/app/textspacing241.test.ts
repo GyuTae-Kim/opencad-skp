@@ -155,6 +155,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['부품으로(조립한 채) 쌀 가구와 따로 쌀 것(〃 — 606차)', [['loadview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['견적에 넣을 가구(〃 — 605차)', [['quoteview.ts', /h\('label', \{ class: 'prow opt cost-name' \}, on, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['견적서의 「달라진 것을 견적서에도 적기」(〃)', [['quoteview.ts', /h\('label', \{ class: 'prow opt' \}, tell, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['여러 현장의 「급함」(〃 — 609차)', [['poolview.ts', /h\('label', \{ class: 'prow opt' \}, rush, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['작업 묶음에 넣을 것(〃 — 591차)', [['packview.ts', /h\('label', \{ class: 'prow opt' \}, box, h\('span', \{ class: 'name' \}, NAMES\[key\]\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['작업 묶음의 「가구마다 나눠 넣기」(〃 — 592차)', [['packview.ts', /h\('label', \{ class: 'prow opt' \}, split, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['작업 묶음의 「가공이 있는 부품만」(〃)', [['packview.ts', /h\('label', \{ class: 'prow opt pack-sub' \}, only, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -426,11 +427,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 36곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 37곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(36);
+    expect(NAME_ROWS.length).toBe(37);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

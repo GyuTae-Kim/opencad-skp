@@ -978,16 +978,16 @@ describe('592차 가구마다', () => {
     $('.plate-pack')!.click();
     await until(() => !!$('.pack-go'), '펴는 중');
     const boxes = [...document.querySelectorAll<HTMLInputElement>('.pack [data-pack][type="checkbox"]')].filter((x) => !['worked', 'split'].includes(x.dataset.pack!));
-    // 608차: 점검과 조립 설명서도 고른 때만
-    expect(boxes.filter((x) => !x.checked).map((x) => x.dataset.pack)).toEqual(['check', 'steps', 'cost']);
-    for (const x of boxes) if (!['check', 'steps'].includes(x.dataset.pack!)) x.click();
+    // 608차: 점검과 조립 설명서, 609차: 설치도도 고른 때만
+    expect(boxes.filter((x) => !x.checked).map((x) => x.dataset.pack)).toEqual(['check', 'steps', 'puts', 'cost']);
+    for (const x of boxes) if (!['check', 'steps', 'puts'].includes(x.dataset.pack!)) x.click();
     const pack = await print('.pack-go');
     expect([cells(pack, '.print-cover').map((x) => x[0]), pack.querySelector('.print-cost .draw-size')!.textContent]).toEqual([['재료비'], sum()]);
     // 지우고 처음대로 돌리면 이 파일에 넣은 것만 지운다: 기억한 값은 남는다
     $('.keep-drop')!.click();
     expect([$('.cost-from')!.textContent, sum()]).toEqual([expect.stringContaining('기억한 값'), '값이 있는 것만 더한 합 3,000']);
   });
-  it('608차: 철물을 아직 세지 않은 파일에서 점검과 조립 설명서만 골라도 첫 인쇄에 나온다', async () => {
+  it('608차: 철물을 아직 세지 않은 파일에서 점검과 조립 설명서, 설치도(609차)만 골라도 첫 인쇄에 나온다', async () => {
     localStorage.clear();
     void a.openFile(new File([suites([[B]], 0, '참나무') as BlobPart], '처음.skp'));
     await until(() => a.doc?.name === '처음.skp' && !a.busy && !!a.els.busy.hidden, '여는 중');
@@ -995,9 +995,61 @@ describe('592차 가구마다', () => {
     await until(() => !!$('.plate-pack'), '찾는 중');
     $('.plate-pack')!.click();
     await until(() => !!$('.pack-go'), '펴는 중');
-    for (const x of document.querySelectorAll<HTMLInputElement>('.pack [data-pack][type="checkbox"]')) if (!['worked', 'split'].includes(x.dataset.pack!) && x.checked !== ['check', 'steps'].includes(x.dataset.pack!)) x.click();
+    for (const x of document.querySelectorAll<HTMLInputElement>('.pack [data-pack][type="checkbox"]')) if (!['worked', 'split'].includes(x.dataset.pack!) && x.checked !== ['check', 'steps', 'puts'].includes(x.dataset.pack!)) x.click();
     const pack = await print('.pack-go');
-    expect([$('.pack .nest-error')?.textContent ?? '', cells(pack, '.print-cover').map((x) => x[0])]).toEqual(['', ['만들기 전 점검', '조립 설명서']]);
+    expect([$('.pack .nest-error')?.textContent ?? '', cells(pack, '.print-cover').map((x) => x[0])]).toEqual(['', ['만들기 전 점검', '조립 설명서', '설치도']]);
+    // 차례의 표, 평면, 벽마다의 입면. 온 가구의 것이라고 적는다
+    const own = [...pack.querySelectorAll('.pack-page')].filter((x) => x.querySelector('.pack-top b')!.textContent!.startsWith('설치도'));
+    expect([own.map((x) => x.querySelector('h1')!.textContent!.replace(/1:[\d.]+$/, '1:n')), own.map((x) => x.querySelectorAll('.step-fig svg').length), own[0]!.querySelectorAll('.load-doc tbody tr').length]).toEqual([['설치도', '설치도 · 평면 · 축척 1:n', '설치도 · 벽 A · 입면 · 축척 1:n'], [0, 1, 1], 1]);
+  });
+  it('609차: 다른 SKP를 화면에 띄우지 않고 읽어 모으고, 자른 표시가 연 문서와 그 파일을 열었을 때의 작업장에 이어진다. 연 문서는 그대로다', async () => {
+    localStorage.clear();
+    const bytes = { 한강: suites([[B]], 0, '참나무'), 남산: suites([[{ name: 'C', boards: cabinet('C', 450, 600, 200) }]], 0, '참나무') };
+    const open = async (name: keyof typeof bytes): Promise<void> => {
+      void a.openFile(new File([bytes[name] as BlobPart], `${name}.skp`));
+      await until(() => a.doc?.name === `${name}.skp` && !a.busy && !!a.els.busy.hidden, '여는 중');
+      a.plates();
+      await until(() => !!$('.plate-pool') && !$('.plate-off')!.textContent!.includes('취소'), '찾는 중');
+    };
+    await open('한강');
+    const was = [a.doc, a.doc!.scene.meshes.length];
+    $('.plate-pool')!.click();
+    await until(() => !!$('[data-pool="mine"]'), '펴는 중');
+    $('[data-pool="mine"]')!.click();
+    await until(() => all('.pool-site').length === 1, '넣는 중');
+    $('[data-pool="more"]')!.click();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"][hidden]')!;
+    Object.defineProperty(input, 'files', { value: [new File([bytes.남산 as BlobPart], '남산.skp')] });
+    input.dispatchEvent(new Event('change'));
+    await until(() => all('.pool-site').length === 2, '읽는 중');
+    // C장의 판은 옆판 둘, 밑판, 윗판, 뒤판, 선반이다
+    expect([all('.pool-site legend').map((x) => x.textContent), all('.pool-site > .hint').at(-1)!.textContent, a.doc === was[0], a.doc!.scene.meshes.length]).toEqual([['가 한강.skp', '나 남산.skp'], '앉힐 부품 6개', true, was[1]]);
+    $('.pool .nest-go')!.click();
+    await until(() => !!$('.pool .nest-sheets'), '앉히는 중');
+    $('[data-pool="shop"]')!.click();
+    await until(() => !!$('.shop-pieces'), '작업장을 여는 중');
+    $('.shop-tab:nth-child(2)')!.click();
+    for (const no of ['가-1', '나-1']) all('.shop-row').find((x) => x.querySelector('.shop-open b')!.textContent === no)!.querySelector<HTMLElement>('.shop-plus')!.click();
+    $('.shop-close')!.click();
+    const cut = async (): Promise<string[]> => {
+      $('.plate-shop')!.click();
+      await until(() => !!$('.shop'), '작업장을 여는 중');
+      $('.shop-tab:nth-child(2)')!.click();
+      const got = all('.shop-row').filter((x) => !x.querySelector('.shop-n')!.textContent!.startsWith('0')).map((x) => `${x.querySelector('.shop-open b')!.textContent} ${x.querySelector('.shop-n')!.textContent!.split(' ')[0]}`);
+      $('.shop-close')!.click();
+      return got;
+    };
+    expect(await cut()).toEqual(['1 1']);
+    await open('남산');
+    expect(await cut()).toEqual(['1 1']);
+    // 문서를 바꿔 열어도 모음은 남고, 이 파일을 다시 넣으면 현장이 늘지 않는다
+    $('.plate-pool')!.click();
+    await until(() => all('.pool-site').length === 2, '펴는 중');
+    $('[data-pool="mine"]')!.click();
+    await until(() => $('.pool-said')!.textContent!.startsWith('남산: 이미 모은 파일'), '다시 넣는 중');
+    expect([all('.pool-site').length, all('.pool-site > .hint').at(-1)!.textContent]).toEqual([2, '앉힐 부품 6개']);
+    $('[data-pool="clear"]')!.click();
+    $('.plate-pool')!.click();
   });
   it('599차: 재단 의뢰표를 펴면 초점은 단추에 남고, 가구를 나눈 것을 표에 적는다. 다시 찾아도 펴 둔 채다', async () => {
     localStorage.clear();

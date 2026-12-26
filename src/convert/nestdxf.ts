@@ -16,7 +16,9 @@ export interface NestWords {
   /** 줄마다의 이름(화면 언어로 옮긴 것) */
   names: readonly string[];
   /** 594차: 줄마다의 번호(없으면 차례 + 1) */
-  nos?: readonly number[];
+  nos?: readonly (number | string)[];
+  /** 609차: 잘라 낸 자리의 번호 → 글(없으면 수 그대로) */
+  no?: (no: number) => string;
   /** 원판 아래에 적는 글. scrap: 남은 토막이면 그 크기(569차) */
   sheet: (no: number, group: number, scrap?: NestSheet['scrap'], sheet?: NestSheet) => string;
   /** 570차: 자르고 남는 토막 안에 적는 글(크기는 mm). 없으면 토막을 그리지 않는다 */
@@ -81,7 +83,7 @@ export function* nestDxfSteps(plan: NestPlan, shapes: readonly (readonly PlateLo
     for (const p of sheet.laid?.used ?? []) {
       square('USED', [p.x, p.y, p.dx, p.dy]);
       const size = Math.max(least, Math.min(h, p.dy / 3));
-      texts.push({ at: [put(left + p.x + Math.min(size, 0.05 * p.dx)), put(base + p.y + size)], h: put(size), text: String(p.no) });
+      texts.push({ at: [put(left + p.x + Math.min(size, 0.05 * p.dx)), put(base + p.y + size)], h: put(size), text: words.no?.(p.no) ?? String(p.no) });
     }
     for (const { x, y, length, width } of words.rest ? offcutsOf(sheet, unit) : []) {
       square('LEFTOVER', [x, y, length, width]);

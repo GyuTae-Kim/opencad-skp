@@ -47,7 +47,7 @@ const open = async ({ scene, out }: Made, print = 1) => {
   const at: { view?: InstallView } = {};
   const furn = new FurnView({ changed: () => at.view?.regroup(), show() {}, light() {} }, d, new Keep(Promise.resolve(new Uint8Array(32).fill(print).buffer), d, localStorage));
   furn.set(list, out.prints ?? null);
-  const view = (at.view = new InstallView({ changed: () => shop.reput(), out() {} }, d, furn));
+  const view = (at.view = new InstallView({ changed: () => shop.reput(), out() {}, track() {} }, d, furn));
   const none = { boardsOf: () => null, round: 0, record: () => null, touch() {}, loosen() {}, follow: () => false, restore: () => false };
   const shop: ShopView = new ShopView({ show() {}, refresh() {}, light() {}, reveal() {}, stage: () => null, modal() {}, toNest() {}, installs: async () => view }, d, furn, none as never, { works: () => false } as never, { cut: () => null } as never);
   view.set(list);
@@ -97,6 +97,39 @@ describe('608차: 설치도', () => {
     expect(a.texts('tbody tr td:nth-child(2) b', paper)).toEqual(names);
     expect([paper.querySelectorAll('.sheet-page').length, paper.querySelector('.sheet-strip')!.textContent!.includes('평면'), a.texts('.put-said')]).toEqual([3, true, [expect.stringMatching(/^모두 \d쪽$/)]]);
     expect(sums(paper.querySelectorAll('.sheet-fig svg')[2]!)).toEqual([2900, 2900, 2900]);
+  });
+  it('609차: CSV의 칸마다 놓은 자리의 수이고, DXF는 실제 크기로 치수 도면과 같은 도면층에 둔다', async () => {
+    const a = await open(made);
+    const files = new Map<string, Blob>();
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { files.set((b as Blob).type.split(';')[0]!, b as Blob); return 'blob:a'; });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    a.f('csv').click();
+    a.f('dxf').click();
+    await vi.waitFor(() => expect(files.size).toBe(2), { interval: 5, timeout: 5_000 });
+    const read = (type: string): Promise<string> => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.readAsText(files.get(type)!); });
+    const rows = (await read('text/csv')).trim().split('\r\n').map((l) => l.split(',').map((x) => x.replaceAll('"', '')));
+    const row = (name: string): string[] => rows.find((x) => x[1]?.endsWith(name))!.slice(2, 13);
+    expect([rows[0]!.slice(2, 13), row('옆장'), row('위장'), row('귀장'), row('상판')]).toEqual([
+      ['벽', '놓는 법', '왼쪽 귀에서', '벽의 왼쪽 끝에서', '바닥에서 밑면까지', '바닥에서 윗면까지', '벽에서 앞면까지', '폭', '깊이', '높이', '단위'],
+      ['B', '바닥에 섬', '1112', '', '0', '720', '500', '800', '500', '720', 'mm'], ['B', '벽에 걸림', '600', '', '1450', '2150', '500', '900', '500', '700', 'mm'],
+      ['A', '바닥에 섬', '', '1400', '0', '720', '500', '500', '500', '720', 'mm'], ['B', '위에 얹음', '510', '', '720', '750', '520', '1402', '520', '30', 'mm'],
+    ]);
+    const l = (await read('image/vnd.dxf')).split('\r\n').map((x) => x.trim());
+    const lines: [string, ...number[]][] = [];
+    const words: string[] = [];
+    for (let i = l.indexOf('ENTITIES') + 1, kind = '', at = new Map<string, string[]>(); i + 1 < l.length; i += 2) {
+      if (l[i] !== '0') { at.set(l[i]!, [...(at.get(l[i]!) ?? []), l[i + 1]!]); continue; }
+      if (kind === 'LWPOLYLINE') lines.push([at.get('8')![0]!, ...[0, 1].flatMap((k) => ['10', '20'].map((c) => Number(at.get(c)![k])))]);
+      if (kind === 'TEXT') words.push(at.get('1')![0]!);
+      if (l[i + 1] === 'ENDSEC') break;
+      [kind, at] = [l[i + 1]!, new Map()];
+    }
+    const on = (layer: string): number => lines.filter((x) => x[0] === layer).length;
+    // 바닥의 선(2,900)은 뒤 벽의 입면에 하나, 위장의 앞면 700은 세로로 선 보이는 선
+    const long = (layer: string, mm: number, up: boolean): number => lines.filter(([k, x0, y0, x1, y1]) => k === layer && Math.abs((up ? y1! - y0! : x1! - x0!) ** 2 - mm ** 2) < 1 && Math.abs(up ? x1! - x0! : y1! - y0!) < 0.01).length;
+    expect([[...new Set(lines.map((x) => x[0]))].sort(), on('HIDDEN') > 3, long('VISIBLE', 2900, false) > 0, long('VISIBLE', 700, true) > 1, long('HIDDEN', 900, false) > 0, ['988', '1112', '2900'].map((x) => words.includes(x))]).toEqual([['DIM', 'HIDDEN', 'VISIBLE'], true, true, true, true, [true, false, true]]);
+    expect(a.texts('.put-said')).toEqual(['현장-install.dxf']);
   });
   it('고친 차례와 문의 크기, 무엇으로 볼지를 기억하고, 막힌 것과 들지 않는 것을 말한다. 처음 차례로 돌리면 기억도 지운다', async () => {
     const a = await open(made);

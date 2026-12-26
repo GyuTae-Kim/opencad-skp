@@ -13,6 +13,7 @@
  * - 596차: 철물 목록(goodsview.ts)도 넣는다. 온 모형의 것 한 벌에 가구마다의 수를 적고, 가구마다의 쪽에도 그 가구의 것을 넣는다. 모양이 같은 가구라도 철물의 정의가 다르면 따로 넣는다
  * - 598차: 재료비(costview.ts)도 고르면 끝에 넣는다. 처음에는 고르지 않은 채다
  * - 608차: 만들기 전 점검(checkview.ts)과 조립 설명서(stepview.ts)도 고르면 넣는다. 점검은 자르기 전에 보는 것이라 맨 앞에, 조립 설명서는 조립 그림 다음에(가구마다 나누면 그 가구의 쪽에). 처음에는 고르지 않은 채다
+ * - 609차: 설치도(installview.ts)도 고르면 넣는다. 다 만든 다음의 일이라 재료비 앞의 끝에. 온 모형의 것이라 가구마다 나누지 않는다. 처음에는 고르지 않은 채다
  * - 593차: 넣을 것과 재는 기준, 가구마다 나눠 넣을지는 파일마다 기억한다(keep.ts). 종이는 어디서나 쓴다(paperstore.ts). 넣을 가구 번호는 기억하지 않는다: 다음에 열었을 때 그 가구만 나오면 빠진 것을 모른다
  */
 import type { ApartView } from './apartview';
@@ -32,6 +33,7 @@ import { mixNodes, mixText, uiText } from './i18n';
 import type { CostView } from './costview';
 import type { GoodsView } from './goodsview';
 import type { KeptPack } from './keep';
+import type { InstallView } from './installview';
 import type { NestView } from './nestview';
 import { folder } from './packlay';
 import { groupSection, hint } from './panel';
@@ -55,6 +57,8 @@ export interface PackHost {
   /** 608차 */
   checks(): Promise<CheckView | null>;
   steps(): Promise<StepView | null>;
+  /** 609차 */
+  installs(): Promise<InstallView | null>;
   draws: DrawView;
   nest: NestView;
   bars: BarView;
@@ -62,11 +66,11 @@ export interface PackHost {
   /** 594차: 부품 번호를 적은 종이를 인쇄했다 */
   out?(): void;
 }
-const NAMES = { check: '만들기 전 점검', size: '치수 도면', apart: '조립 그림', steps: '조립 설명서', parts: '부품표', goods: '철물 목록', draw: '가공 도면', nest: '원판 배치', bars: '각재 자르기', sums: '가공 합계', cost: '재료비' } as const;
+const NAMES = { check: '만들기 전 점검', size: '치수 도면', apart: '조립 그림', steps: '조립 설명서', parts: '부품표', goods: '철물 목록', draw: '가공 도면', nest: '원판 배치', bars: '각재 자르기', sums: '가공 합계', puts: '설치도', cost: '재료비' } as const;
 type Key = keyof typeof NAMES;
 const KEYS = Object.keys(NAMES) as Key[];
-/** 고른 때만 넣는 것. 598차: 재료비는 작업장에 주는 종이에 값이 나가면 안 될 수 있다. 608차: 점검과 조립 설명서는 쪽이 많아, 전에 고른 묶음의 종이가 말없이 늘지 않게 */
-const LATER: readonly Key[] = ['check', 'steps', 'cost'];
+/** 고른 때만 넣는 것. 598차: 재료비는 작업장에 주는 종이에 값이 나가면 안 될 수 있다. 608차: 점검과 조립 설명서(609차: 설치도도)는 쪽이 많아, 전에 고른 묶음의 종이가 말없이 늘지 않게 */
+const LATER: readonly Key[] = ['check', 'steps', 'puts', 'cost'];
 const FIRST = KEYS.filter((k) => !LATER.includes(k));
 /** 넣지 못하는 까닭과, 넣으려면 할 일 */
 const WHYS: Partial<Record<Key, readonly [why: string, how: string]>> = {
@@ -80,6 +84,7 @@ const WHYS: Partial<Record<Key, readonly [why: string, how: string]>> = {
   nest: ['원판에 앉히지 않음', '「원판에 앉히기」에서 배치하면 넣습니다.'],
   bars: ['각재를 자르는 셈을 하지 않음', '「각재 자르기」에서 셈하면 넣습니다.'],
   sums: ['고른 부품이 없음', ''],
+  puts: ['놓을 가구가 없음', ''],
   cost: ['넣은 값이 없음', '「재료비 셈」에서 값을 넣으면 넣습니다.'],
 };
 /** 넣지 못한 것과 그 까닭 */
@@ -168,6 +173,8 @@ export class PackView {
     private readonly cost: () => CostView | null = () => null,
     /** 608차: 이미 받은 점검 */
     private readonly checks: () => CheckView | null = () => null,
+    /** 609차: 이미 받은 설치도 */
+    private readonly installs: () => InstallView | null = () => null,
   ) {
     this.paper = loadPaper(d.units);
     this.apply(furn.kept?.pack ?? null);
@@ -227,7 +234,7 @@ export class PackView {
   /** 만들기 전에 이미 아는, 넣을 것이 없는 것 */
   private empty(key: Key): boolean {
     const { nest, bars, draws } = this.host;
-    return key === 'check' ? !!this.checks()?.unread : key === 'goods' ? !!this.goods()?.empty : key === 'cost' ? this.on.has('cost') && !!this.cost()?.empty : key === 'nest' ? !nest.now() : key === 'bars' ? !bars.now() : key === 'draw' ? !draws.chosen(this.worked).rows.length : (key === 'parts' || key === 'sums') && !this.list!.rows.some((_, i) => this.count(i));
+    return key === 'check' ? !!this.checks()?.unread : key === 'puts' ? !!this.installs()?.empty : key === 'goods' ? !!this.goods()?.empty : key === 'cost' ? this.on.has('cost') && !!this.cost()?.empty : key === 'nest' ? !nest.now() : key === 'bars' ? !bars.now() : key === 'draw' ? !draws.chosen(this.worked).rows.length : (key === 'parts' || key === 'sums') && !this.list!.rows.some((_, i) => this.count(i));
   }
   /** 넣을 것들과 적어도 몇 쪽인지(첫 쪽까지) */
   private least(): number {
@@ -242,9 +249,9 @@ export class PackView {
     return [list, this.furn.units, this.goods()?.kinds.map((k) => k.key).join(), this.on.has('cost') ? this.cost()?.sign() : '', recut.picks(), edges.seen(list!), edges.rows(list!.rows), edges.chosen, host.nest.now(), host.bars.now(), document.documentElement.lang, JSON.stringify(visibleParts(this.d)), this.bookSign()];
   }
 
-  /** 608차: 점검에 넣은 값과 여는 법, 고친 조립 차례 */
+  /** 608차: 점검에 넣은 값과 여는 법, 고친 조립 차례. 609차: 설치도에서 고른 것 */
   private bookSign(): string {
-    return `${this.on.has('check') ? (this.checks()?.sign ?? '') : ''} ${this.on.has('steps') ? JSON.stringify([this.furn.kept?.steps, this.furn.kept?.ways]) : ''}`;
+    return `${this.on.has('check') ? (this.checks()?.sign ?? '') : ''} ${this.on.has('steps') ? JSON.stringify([this.furn.kept?.steps, this.furn.kept?.ways]) : ''} ${this.on.has('puts') ? (this.installs()?.sign ?? '') : ''}`;
   }
 
   // ───────────────────────── 만들기 ─────────────────────────
@@ -265,6 +272,10 @@ export class PackView {
     }
     if (key === 'steps') {
       const view = await host.steps();
+      return view && (await view.pack(paper, alive));
+    }
+    if (key === 'puts') {
+      const view = await host.installs();
       return view && (await view.pack(paper, alive));
     }
     if (key === 'parts') {
@@ -302,8 +313,8 @@ export class PackView {
     const on = this.keys().filter((k) => this.on.has(k));
     const parts: Part[] = [];
     const missing: Mixed[] = [];
-    const basis: Record<Key, string> = { check: '마감 크기', size: '마감 크기', apart: '마감 크기', steps: '마감 크기', parts: '마감 크기와 재단 크기', goods: '', draw: this.sawn ? '재단 크기' : '마감 크기', nest: '재단 크기', bars: '', sums: '재단 크기', cost: '' };
-    const put = (key: Key, docs: readonly HTMLElement[], name: Mixed = [NAMES[key]]): void => void (docs.length ? parts.push({ name, basis: basis[key], docs: docs.map((el) => ({ el, whole: ['check', 'size', 'apart', 'steps', 'goods'].includes(key) })) }) : missing.push(left(key)));
+    const basis: Record<Key, string> = { check: '마감 크기', size: '마감 크기', apart: '마감 크기', steps: '마감 크기', parts: '마감 크기와 재단 크기', goods: '', draw: this.sawn ? '재단 크기' : '마감 크기', nest: '재단 크기', bars: '', sums: '재단 크기', puts: '마감 크기', cost: '' };
+    const put = (key: Key, docs: readonly HTMLElement[], name: Mixed = [NAMES[key]]): void => void (docs.length ? parts.push({ name, basis: basis[key], docs: docs.map((el) => ({ el, whole: ['check', 'size', 'apart', 'steps', 'goods', 'puts'].includes(key) })) }) : missing.push(left(key)));
     const view = on.includes('apart') ? await host.apart() : null;
     if (!alive() || (on.includes('apart') && !view)) return null;
     // 592차: 가구마다. 몇째까지 붙이면 번호가, 고른 부품만이면 개수가 가구마다 달라 묶지 않는다
@@ -400,6 +411,7 @@ export class PackView {
     // 608차: 점검과 조립 설명서도 철물을 센다. 만드는 동안 처음 세면 넣을 것이 달라진 것으로 보인다
     if (alive() && (this.on.has('check') || this.on.has('steps'))) await (await this.host.goods())?.ready();
     if (alive() && this.on.has('check')) await this.host.checks();
+    if (alive() && this.on.has('puts')) await this.host.installs();
     this.waiting = false;
     if (!alive()) return;
     if (!counted) {
@@ -628,7 +640,7 @@ export class PackView {
       h('progress', { max: 1, value: 0, 'aria-label': '쪽을 만드는 중…', style: 'width:100%', hidden: true }),
       h('div', { class: 'file-acts' }, go),
       hint('치수 도면과 조립 그림은 저마다의 묶음에서 고른 대로 들어갑니다. 조립 그림은 지금 3D 보기에서 보는 방향이고, 떨어뜨려 놓았으면 떨어뜨린 그림입니다.'),
-      hint('만들기 전 점검은 그 묶음에 넣은 값과 끈 것 그대로이고, 조립 설명서는 거기서 고친 차례 그대로입니다. 펴 두지 않았어도 넣습니다.'),
+      hint('만들기 전 점검은 그 묶음에 넣은 값과 끈 것 그대로이고, 조립 설명서와 설치도는 거기서 고친 차례 그대로입니다. 펴 두지 않았어도 넣습니다.'),
       ...(this.edges.cutting ? [hint('치수 도면과 조립 그림은 완성된 가구라 마감 크기이고, 원판 배치와 가공 합계는 재단 크기입니다. 부품표에는 둘 다 적습니다.')] : []),
       hint('이름표는 용지가 달라 넣지 않습니다. 「이름표 인쇄」에서 따로 인쇄하세요.'),
       hint('인쇄 창에서는 종이와 배율(100%)을 그대로 두세요. 바꾸면 쪽이 어긋납니다.'),

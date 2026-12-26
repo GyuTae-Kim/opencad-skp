@@ -23,7 +23,7 @@ import { uiText } from './i18n';
 import { loadLabels, loadLabelUnits, readLabels, saveLabels, saveLabelUnits, type LabelField, type LabelPaper, type LabelTyped } from './labelstore';
 import { type Owners, type Unit, unitText } from './owners';
 import { groupSection, hint } from './panel';
-import { noOf } from './partno';
+import { noTextOf } from './partno';
 import { PAPERS } from './printscale';
 import type { PlateList, PlateLoop } from './protocol';
 import type { Picks, RecutView } from './recut';
@@ -102,8 +102,11 @@ export interface LabelText {
   grain: boolean;
   /** 그림이 될 줄 */
   row: number;
+  /** 609차: 모은 목록의 것이다. 한 탭에 이 파일의 이름표와 함께 펴 둘 수 있어 그림의 이름을 가른다 */
+  site?: true;
 }
-export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null, own: { owner(row: number, nth: number): Unit | null; by: boolean } | null = null, from: (row: number, nth: number) => string = () => ''): LabelText[] {
+const shapeId = (row: number, site?: true): string => `${site ? 'site' : 'label'}-shape-${row}`;
+export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null, own: { owner(row: number, nth: number): Unit | null; by: boolean; site?: true } | null = null, from: (row: number, nth: number) => string = () => ''): LabelText[] {
   const { per, name: unit } = plainUnit(u);
   const area = (mm: readonly number[], digits: number): string => `${mm.map((v) => fmtNum(v / per, digits + Math.ceil(Math.log10(per)))).join(' × ')} ${unit}`;
   const plain = (s: string): string => (isAppName(s) ? uiText(s) : isolateText(s));
@@ -115,12 +118,12 @@ export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, f
   const all = rows.flatMap((r, row) => {
     const c = cut(row);
     const size = area(r.size, 1);
-    const same = { no: String(noOf(rows, row)), size: c ? uiText(`마감 ${size}`) : size, ...(c ? { cut: uiText('why' in c ? '재단 크기를 셈하지 못함' : `재단 ${area([...c.size, r.size[2]], 2)}`) } : {}), mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !!r.bar || !free(row), row };
+    const same = { no: noTextOf(rows, row), size: c ? uiText(`마감 ${size}`) : size, ...(c ? { cut: uiText('why' in c ? '재단 크기를 셈하지 못함' : `재단 ${area([...c.size, r.size[2]], 2)}`) } : {}), mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !!r.bar || !free(row), row };
     const nths = picks ? (picks.get(row) ?? []) : Array.from({ length: r.count }, (_, k) => k);
     return nths.map((k) => {
       const u = own?.owner(row, k) ?? null;
       at.push(u?.no ?? Infinity);
-      return { ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!), mats: [same.mats, from(row, k)].filter(Boolean).join(' · '), ...(own ? { unit: unitOf(u) } : {}) };
+      return { ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!), mats: [same.mats, from(row, k)].filter(Boolean).join(' · '), ...(own ? { unit: unitOf(u) } : {}), ...(own?.site ? { site: true as const } : {}) };
     });
   });
   // 같은 가구 안에서는 부품 번호의 차례 그대로다
@@ -145,7 +148,7 @@ function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
   const [fx, fy, fw, fh] = flat ? [tw + 0.03 * W, 0, 0.34 * W, H] : [0, th + 0.03 * H, W, 0.39 * H];
   const grain = t.grain ? Math.min(0.17 * fh, 3.2) : 0;
   const pic = box('label-pic', fx, fy, fw, fh - grain, 1);
-  const use = `<svg aria-hidden="true"><use href="#label-shape-${t.row}"/></svg>`;
+  const use = `<svg aria-hidden="true"><use href="#${shapeId(t.row, t.site)}"/></svg>`;
   pic.innerHTML = use;
   return h(
     'div',
@@ -160,7 +163,7 @@ function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
   );
 }
 /** 윤곽 그림을 한 번씩만 적은 것. use로 부른 그림에는 바깥 조상을 적은 CSS 규칙이 닿지 않아 선은 속성으로 적는다 */
-function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly number[], list: Pick<PlateList, 'rows' | 'unit'>, bold?: (row: number) => PlateLoop[]): HTMLElement {
+function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly number[], list: Pick<PlateList, 'rows' | 'unit'>, bold?: (row: number) => PlateLoop[], site?: true): HTMLElement {
   const per = list.unit === 'in' ? 25.4 : 1;
   const el = h('div', { class: 'label-shapes', 'aria-hidden': 'true' });
   const all = rows.map((row) => {
@@ -168,7 +171,7 @@ function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly nu
     const edges = bold?.(row) ?? [];
     const m = (edges.length ? 0.03 : 0.01) * l;
     const thick = edges.length ? `<path fill="none" stroke="#000" stroke-width="3.5" vector-effect="non-scaling-stroke" d="${outlinePath(edges)}"/>` : '';
-    return `<symbol id="label-shape-${row}" viewBox="${[-m, -w - m, l + 2 * m, w + 2 * m].map((v) => +v.toFixed(3)).join(' ')}"><path fill="none" stroke="#000" vector-effect="non-scaling-stroke" d="${outlinePath(shapes[row] ?? [])}"/>${thick}</symbol>`;
+    return `<symbol id="${shapeId(row, site)}" viewBox="${[-m, -w - m, l + 2 * m, w + 2 * m].map((v) => +v.toFixed(3)).join(' ')}"><path fill="none" stroke="#000" vector-effect="non-scaling-stroke" d="${outlinePath(shapes[row] ?? [])}"/>${thick}</symbol>`;
   });
   // 줄 번호와 좌표뿐이다(파일 글 없음)
   const svg = `<svg width="0" height="0">${all.join('')}</svg>`;
@@ -177,7 +180,7 @@ function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly nu
 }
 /** 인쇄할 쪽들. 종이 가운데에 칸을 놓고, 첫 장은 skip칸을 비운다 */
 export const labelSheet = (texts: readonly LabelText[], shapes: readonly (readonly PlateLoop[])[], list: Pick<PlateList, 'rows' | 'unit'>, p: LabelPaper, bold?: (row: number) => PlateLoop[]): HTMLElement =>
-  labelPages(texts.map((t) => labelNode(t, p.width, p.height)), p, shapesNode(shapes, [...new Set(texts.map((t) => t.row))], list, bold));
+  labelPages(texts.map((t) => labelNode(t, p.width, p.height)), p, shapesNode(shapes, [...new Set(texts.map((t) => t.row))], list, bold, texts[0]?.site));
 /** 606차: 이름표들을 용지에 놓는다(부품과 출고 묶음이 함께 쓴다) */
 export function labelPages(labels: readonly HTMLElement[], p: LabelPaper, ...first: HTMLElement[]): HTMLElement {
   const [w, tall] = PAPERS[p.paper]!;
@@ -207,7 +210,7 @@ export class LabelView {
     private readonly d: SkpDoc,
     /** 재단 배치에서 돌려도 되게 한 부품인가 */
     private readonly free: (row: number) => boolean,
-    private readonly edges: EdgeView,
+    private readonly edges: Pick<EdgeView, 'chosen' | 'cut' | 'cutting' | 'loops' | 'seen'>,
     private readonly recut?: Pick<RecutView, 'picks' | 'notice'>,
     /** 593차: 가구를 나눈 것(아직 받지 않았으면 null)과, 나누는 중이면 기다릴 것 */
     private readonly furn: () => Owners | null = () => null,
@@ -242,10 +245,12 @@ export class LabelView {
     const list = this.edges.seen(this.list);
     const v = this.typed();
     const pick = (chosen ??= loadLabelUnits(safeStorage()));
+    // 609차: 모은 목록의 이름표에는 현장의 이름을 늘 적는다
+    const site = this.furn()?.units[0]?.site;
     let texts: LabelText[] = [];
     const bold = (row: number): PlateLoop[] => this.edges.loops(row);
     const form = h('form', { class: 'nest-form label-form', novalidate: true });
-    const error = h('p', { class: 'nest-error', id: 'label-error', role: 'alert', hidden: true });
+    const error = h('p', { class: 'nest-error', id: site ? 'pool-label-error' : 'label-error', role: 'alert', hidden: true });
     const sum = h('p', { class: 'cmp-status label-sum', role: 'status' });
     const show = h('div', { class: 'label-show', 'aria-hidden': 'true', 'data-i18n-skip': '' });
     const calm = (): void => {
@@ -260,9 +265,9 @@ export class LabelView {
     const update = (): void => {
       const furn = this.furn();
       const many = !!furn?.units.length;
-      texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row), this.recut?.picks() ?? null, many && pick.on ? { owner: (row, nth) => furn!.owner(row, nth), by: pick.by } : null, this.from());
+      texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row), this.recut?.picks() ?? null, many && (pick.on || site) ? { owner: (row, nth) => furn!.owner(row, nth), by: pick.by, ...(site ? { site } : {}) } : null, this.from());
       split.hidden = !many;
-      by.disabled = !pick.on;
+      by.disabled = !pick.on && !site;
       const p = readLabels(v, this.unit, this.comma());
       show.replaceChildren();
       const said = 'why' in p ? '' : `이름표 ${fmtCount(texts.length)}장 · 종이 ${fmtCount(Math.ceil((p.skip + texts.length) / (p.cols * p.rows)))}장`;
@@ -274,7 +279,7 @@ export class LabelView {
       const el = labelNode(texts[0]!, p.width, p.height);
       el.style.transform = `scale(${+k.toFixed(4)})`;
       show.style.height = mmText(p.height * k);
-      show.append(shapesNode(this.shapes, [texts[0]!.row], list, bold), el);
+      show.append(shapesNode(this.shapes, [texts[0]!.row], list, bold, site), el);
     };
     const cell = (f: Field, name: string): HTMLElement => {
       const input = h('input', { type: 'text', class: 'nest-input', 'data-label': f, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go' });
@@ -300,7 +305,7 @@ export class LabelView {
       pick.on = on.checked;
       update();
     });
-    const by = h('select', { class: 'nest-input', 'data-label': 'order' }, h('option', { value: '' }, '부품 번호의 차례'), h('option', { value: 'unit' }, '가구마다 모아서'));
+    const by = h('select', { class: 'nest-input', 'data-label': 'order' }, h('option', { value: '' }, '부품 번호의 차례'), h('option', { value: 'unit' }, site ? '현장마다 모아서' : '가구마다 모아서'));
     by.value = pick.by ? 'unit' : '';
     by.addEventListener('change', () => {
       pick.by = by.value === 'unit';
@@ -309,9 +314,9 @@ export class LabelView {
     const split = h(
       'div',
       { class: 'label-units', hidden: true },
-      h('label', { class: 'prow opt' }, on, h('span', { class: 'name' }, '가구 번호와 이름 넣기')),
+      site ? null : h('label', { class: 'prow opt' }, on, h('span', { class: 'name' }, '가구 번호와 이름 넣기')),
       h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '찍는 차례'), by)),
-      hint('자른 판을 가구마다 모을 수 있게 이름표마다 어느 가구의 부품인지 적습니다. 똑같은 가구가 여럿이어도 하나씩 정합니다. 나눈 것은 「가구 나누기」에서 고칩니다.'),
+      hint(site ? '이름표마다 어느 현장의 어느 가구에 드는 부품인지 적습니다. 번호 앞의 글자가 현장입니다.' : '자른 판을 가구마다 모을 수 있게 이름표마다 어느 가구의 부품인지 적습니다. 똑같은 가구가 여럿이어도 하나씩 정합니다. 나눈 것은 「가구 나누기」에서 고칩니다.'),
     );
     form.append(
       h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '종이'), paper), cell('skip', '첫 장에서 비울 칸'), cell('cols', '가로 칸 수'), cell('rows', '세로 칸 수'), cell('width', `이름표 너비(${u})`), cell('height', `이름표 높이(${u})`), cell('gapX', `가로 사이(${u})`), cell('gapY', `세로 사이(${u})`)),

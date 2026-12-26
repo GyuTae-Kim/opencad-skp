@@ -5495,6 +5495,45 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   vector-effect: non-scaling-stroke;
 }
 
+/* 609차 여러 현장: 부품을 현장마다 옅게 칠한다. 번호에도 현장의 글자가 있다. 옅은 바탕이라 글자는 두 테마에서 어둡게 */
+.nest-sheets svg .nest-site ~ .nest-part {
+  fill: none;
+  stroke: #14181d;
+}
+
+.nest-sheets svg .nest-site ~ text:not([class]) {
+  fill: #14181d;
+}
+
+.pool-badge {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 4px;
+  border: 1px solid #14181d;
+  border-radius: 4px;
+  color: #14181d;
+  text-align: center;
+}
+
+.pool-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 2px;
+  padding: 0;
+  font-size: 12.5px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.pool-ask {
+  margin: 8px 0;
+  padding: 6px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
 /* 570차 자르고 남는 토막: 부품처럼 칠하지 않고 점으로 두른다 */
 .nest-rest {
   fill: none;
