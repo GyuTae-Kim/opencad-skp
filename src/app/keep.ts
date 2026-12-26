@@ -106,6 +106,8 @@ export interface Kept {
   steps?: KeptSteps[];
   /** 605차: 만들기 전 점검에서 고른 경첩의 쪽: 문(첫 부품의 GUID의 길의 지문이나 이 파일에서의 자리, 한 그룹에 둘 이상이면 뒤에 「~몇째」)과 쪽 */
   ways?: KeptWay[];
+  /** 618차: 만들기 전 점검에서 판마다 따로 넣은 무게(kg): 부품(ways의 문과 같은 꼴)과 값 */
+  shelves?: KeptShelf[];
   /** 605차: 견적서에 적은 것과 낸 견적들 */
   quote?: KeptQuote;
   /** 611차: 무늬를 이을 묶음들 */
@@ -128,6 +130,7 @@ export interface KeptSteps {
 /** 다른 파일로 이을 때: 그 파일에서의 자리로만 적은 것은 알아볼 수 없다. 고친 적이 있다는 것만 남겨, 쓰지 않았다고 말하게 한다 */
 export const lasting = (l: readonly KeptSteps[] | undefined): KeptSteps[] | undefined => l?.map((x) => (x.ids.some((id) => id.startsWith('@')) ? { no: x.no, ids: ['@-'], tree: [] } : x));
 export const WAY_KEYS = ['left', 'right', 'up', 'down', 'still', 'slide', 'tie-left', 'tie-right', 'tie-up', 'tie-down'] as const;
+export type KeptShelf = readonly [id: string, kg: number];
 export type KeptWay = readonly [door: string, way: (typeof WAY_KEYS)[number]];
 /** 다른 파일로 이을 때: 이 파일에서의 자리나 몇째로만 적은 문은 그 파일에서 다른 문일 수 있다 */
 export const lastingWays = (l: readonly KeptWay[] | undefined): KeptWay[] | undefined => { const own = l?.filter(([id]) => !/[@~]/.test(id)); return own?.length ? own : undefined; };
@@ -225,6 +228,8 @@ export function readKept(v: unknown): Kept | null {
   if (steps.length) out.steps = steps;
   const ways = list(e.y).flatMap((x): KeptWay[] => { const [id, way] = list(x); const to = WAY_KEYS.find((v) => v === way); return to && typeof id === 'string' && /^(?:[0-9a-f]{8}|@[\w/-]{1,60})(?:~\d{1,5})?$/.test(id) ? [[id, to]] : []; });
   if (ways.length) out.ways = ways;
+  const shelves = list(e.a).flatMap((x): KeptShelf[] => { const [id, kg] = list(x); return typeof id === 'string' && /^(?:[0-9a-f]{8}|@[\w/-]{1,60})$/.test(id) && typeof kg === 'number' && kg > 0 && kg < 1e5 ? [[id, kg]] : []; });
+  if (shelves.length) out.shelves = shelves;
   const match = list(e.j).flatMap((x): KeptMatch[] => {
     const [ids, grain, join, line, gap] = list(x);
     const l = list(ids);
@@ -272,6 +277,7 @@ export const packKept = (k: Kept): Obj => ({
   ...(k.goods?.length ? { h: k.goods } : {}),
   ...(k.steps?.length ? { b: k.steps.map((x) => [x.no, x.ids, x.tree]) } : {}),
   ...(k.ways?.length ? { y: k.ways } : {}),
+  ...(k.shelves?.length ? { a: k.shelves } : {}),
   ...(k.match ? { j: k.match.map((x) => [x.ids, x.grain, x.join, x.line, x.gap]) } : {}),
   ...(k.quote ? { u: packQuote(k.quote) } : {}),
   ...(k.finish ? { w: { l: k.finish.list.map((x) => [x.name, x.swaps, ...(x.amount ? [x.amount] : [])]), ...(k.finish.roles.length ? { r: k.finish.roles } : {}), ...(k.finish.title ? { t: k.finish.title } : {}), ...(k.finish.note ? { a: k.finish.note } : {}), ...(k.finish.labels?.length ? { n: k.finish.labels } : {}), ...(k.finish.off?.length ? { x: k.finish.off } : {}) } } : {}),
@@ -283,7 +289,7 @@ export const packKept = (k: Kept): Obj => ({
 /** 적어 둘 것이 있는가 */
 export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done || !!k.match;
 /** 처음 값과 다른 것이 있는가 */
-export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.match?.length || k.quote || k.finish || k.load || k.install || k.fit);
+export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.shelves?.length || k.match?.length || k.quote || k.finish || k.load || k.install || k.fit);
 
 const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
 /** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */

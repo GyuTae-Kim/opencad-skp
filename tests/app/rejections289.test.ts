@@ -162,12 +162,14 @@ const VOID_SITES: Record<string, How> = {
   'finishview.ts this.show': { n: 1, inner: [['src/app/platesview.ts', 'makeAs', /await maker\.make\([\s\S]*\} catch \(e\) \{/]] },
   'finishview.ts this.pitch': { n: 2, inner: [['src/app/finishview.ts', 'pitch', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 617차 우리 장으로 벽 채우기: 보관함과 채우던 벽은 막히면 이 창에서만 쓰고 던지지 않는다
+  // 618차: 크기를 바꾼 가구의 조각을 받지 못하면 그 알림, 재다 잘못되면 그 묶음의 까닭 글
+  'platesview.ts this.widen': { n: 1, inner: [['src/app/platesview.ts', 'getResizer', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/], ['src/app/resizeview.ts', 'measure', /await this\.furn\.ready\(\)[\s\S]*\} catch \(e\) \{/]] },
   'platesview.ts this.toggleRuns': { n: 2, inner: [['src/app/platesview.ts', 'getRuns', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'platesview.ts this.openRun': { n: 1, inner: [['src/app/platesview.ts', 'openInner', /await make\([\s\S]*\} catch \(e\) \{[\s\S]*host\.notify\(/]] },
   'platesview.ts runs.open': { n: 1, inner: [['src/app/cabstore.ts', 'loadCabs', /await run\([\s\S]*\} catch \{/]] },
   'runview.ts this.measure': { n: 6, inner: [['src/app/runview.ts', 'sizing', /await this\.unitNow\([\s\S]*\} catch \(e\) \{/]] },
   'runview.ts saveDraft': { n: 2, inner: [['src/app/cabstore.ts', 'saveDraft', /await run\([\s\S]*\} catch \{/]] },
-  'runview.ts this.make': { n: 2, inner: [['src/app/runview.ts', 'make', /await this\.host\.make\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed\] = /]] },
+  'runview.ts this.make': { n: 2, inner: [['src/app/runview.ts', 'make', /await this\.build\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed\] = /]] },
   'runview.ts this.keep': { n: 1, inner: [['src/app/runview.ts', 'keep', /await this\.host\.keep\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed\] = /]] },
   'runview.ts this.drop': { n: 1, inner: [['src/app/cabstore.ts', 'saveCabs', /await run\([\s\S]*\} catch \{/]] },
   'runview.ts this.load': { n: 1, inner: [['src/app/runview.ts', 'load', /await file\.text\(\)\.catch\(/], ['src/app/cabstore.ts', 'saveCabs', /await run\([\s\S]*\} catch \{/]] },
@@ -215,8 +217,9 @@ const VOID_SITES: Record<string, How> = {
   'quoteview.ts this.info': { n: 1, inner: [['src/app/quoteview.ts', 'line', /this\.info\(r\)\.then\([\s\S]*\}\)\.catch\(/]] },
   'quoteview.ts this.takeLogo': { n: 1, inner: [['src/app/quoteview.ts', 'takeLogo', /await img\.decode\(\)[\s\S]*\} catch \(e\) \{/]] },
   'quoteview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
-  'checkview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
-  'checkview.ts this.run': { n: 5, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed, this\.report\] = /]] },
+  // 618차 +1: 판마다 따로 넣는 무게를 적은 다음 다시 점검한다(run이 안에서 받는다)
+  'checkview.ts this.furn.remember': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'checkview.ts this.run': { n: 6, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed, this\.report\] = /]] },
   'checkview.ts this.print': { n: 1, inner: [['src/app/checkview.ts', 'print', /await this\.page\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'stepview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'stepview.ts this.print': { n: 2, inner: [['src/app/stepview.ts', 'print', /await this\.page\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },

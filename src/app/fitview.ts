@@ -22,7 +22,7 @@ import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { downloadBlob, printPages } from './exporter';
 import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
-import { added, type Corner, type FitPart, type FitReport, type FitRules, type FitUnit, fitOf, freshSite, type HoleAsk, holeIn, type Lack, type N, type P2, REACH, type Short, type Side, type Site, type Strip, type StripKind, type ThingKind, THINGS, Walls } from './fitjob';
+import { added, type Corner, type FitPart, type FitReport, type FitRules, type FitUnit, fitOf, freshSite, type HoleAsk, holeIn, type Lack, type N, type P2, type PostCut, postsIn, REACH, type Short, type Side, type Site, type Strip, type StripKind, type ThingKind, THINGS, Walls } from './fitjob';
 import { frontLay, planLay } from './fitlay';
 import { faces, standOf } from './fitunit';
 import { FIRST_RULES, joinSites, type KeptFit, loadSites, measured, NAME, type NamedSite, readSites, saveSites, sitesFile } from './fitstore';
@@ -99,7 +99,7 @@ const HOW: Readonly<Record<Table, string>> = {
 const CORNER: readonly (readonly [keyof Corner, string])[] = [['a', '뒤벽을 따라'], ['b', '옆벽을 따라'], ['c', '두 점 사이의 대각선'], ['deep', '벽에서 앞으로'], ['by', '그 자리에서 벌어진 거리'], ['long', '옆벽의 길이']];
 const THING: readonly (readonly ['x' | 'z' | 'w' | 'h' | 'd', string])[] = [['x', '벽의 왼쪽 끝이나 뒤 귀에서'], ['z', '바닥에서 밑면까지'], ['w', '폭이나 지름'], ['h', '높이'], ['d', '나온 깊이']];
 const RULES: readonly (readonly ['least' | 'most' | 'room' | 'inset', string])[] = [['least', '필러의 가장 좁은 폭'], ['most', '필러의 가장 넓은 폭'], ['room', '구멍의 여유'], ['inset', '걸레받이가 들어간 깊이']];
-const TAKES: readonly (readonly ['sides' | 'between' | 'top' | 'kick' | 'trim', string])[] = [['sides', '양 끝의 필러'], ['between', '장 사이의 필러'], ['top', '천장 필러'], ['kick', '걸레받이'], ['trim', '상판을 벽까지 넓히고 깎기']];
+const TAKES: readonly (readonly ['sides' | 'between' | 'top' | 'kick' | 'trim' | 'notch', string])[] = [['sides', '양 끝의 필러'], ['between', '장 사이의 필러'], ['top', '천장 필러'], ['kick', '걸레받이'], ['trim', '상판을 벽까지 넓히고 깎기'], ['notch', '기둥에서 상판과 선반을 따내기']];
 
 /** 벽 하나의 가구들 */
 interface World {
@@ -148,6 +148,8 @@ export class FitView {
   private stops: { say: Mixed; why: FitStop['why'] }[] = [];
   /** 617차: 모양이 복잡해 깎을 선을 넣지 못한 상판의 수 */
   private uncut = 0;
+  /** 618차: 기둥만큼 따내지 못한 판 */
+  private whole: { say: Mixed; why: FitStop['why'] }[] = [];
   /** 값을 치면 다시 그리는 데. 칸과 단추는 그대로 둔다 */
   private live: { answer: HTMLElement; touch: HTMLElement; pics: HTMLElement; error: HTMLElement; said: HTMLElement; needs: HTMLButtonElement[]; forget: HTMLButtonElement; heads: Map<string, HTMLElement> } | null = null;
 
@@ -317,7 +319,7 @@ export class FitView {
     void this.doors();
   }
   private remind(said: Mixed): void {
-    [this.said, this.stops, this.touches, this.rooms, this.uncut] = [said, [], null, [], 0];
+    [this.said, this.stops, this.touches, this.rooms, this.uncut, this.whole] = [said, [], null, [], 0, []];
     const { kept } = this;
     void this.furn.remember(() => ({ fit: { ...kept, walls: kept.walls.filter((x) => measured(x.site) || x.name) } }));
   }
@@ -345,7 +347,11 @@ export class FitView {
   }
   private report(): FitReport {
     const { units, rows } = this.here!;
-    return fitOf(this.site, this.kept.rules, units, rows, this.thick);
+    const r = fitOf(this.site, this.kept.rules, units, rows, this.thick);
+    // 618차: 기둥에 걸린 것이 모두 따낼 누운 판이면 들어가지 않는 것이 아니다
+    const posts = this.posts(r);
+    const { parts } = this.here!;
+    return posts.length ? { ...r, shorts: r.shorts.filter((s) => s.what !== 'thing' || !posts.some((p) => p.thing === s.thing && s.units.every((u) => !parts.get(units[u]!.key)?.some((x) => p.hits.includes(x.i))))) } : r;
   }
   private shortText(s: Short): Mixed {
     const by = this.len(s.by);
@@ -389,6 +395,17 @@ export class FitView {
   private holes(r: FitReport): HoleSaid[] {
     const { units, parts } = this.here!;
     return r.holes.map((ask) => ({ ask, ...holeIn(ask, parts.get(units[ask.unit]!.key)!) }));
+  }
+  /** 618차: 기둥마다 따낼 누운 판과 걸리는 다른 부품. 끄면 없다 */
+  private posts(r: FitReport): PostCut[] {
+    if (this.kept.rules.notch === false) return [];
+    return postsIn(this.site, r, this.kept.rules.room, [...this.here!.parts.values()].flat());
+  }
+  private postText({ box, cut, hits }: PostCut): Mixed {
+    const all = new Map([...this.here!.parts.values()].flat().map((p) => [p.i, p.box]));
+    const some = (l: readonly number[]): Mixed => joinMixed([...new Map(l.map((i) => [mixText(this.part(i)), this.part(i)])).values()], ', ');
+    const size = (i: number): Mixed => { const b = all.get(i)!; const [a, e] = [Math.max(b.u0, box.u0), Math.min(b.u1, box.u1)]; return mix`${put(this.part(i))}: 왼쪽 끝에서 ${F(this.len(a - b.u0))}, 폭 ${F(this.n(e - a))} × 깊이 ${F(this.len(box.v1 - b.v0))}`; };
+    return joinMixed([...cut.map(size), ...(hits.length ? [mix`따내지 않는 것: ${put(some(hits))}`] : [])]);
   }
   private part(i: number): Mixed {
     const { list, furn } = this;
@@ -528,7 +545,7 @@ export class FitView {
     const { aparts } = this.furn;
     return aparts.length ? boxOf(this.d, aparts[0]!).min : [0, 0, 0];
   }
-  private ask(r: FitReport): { ask: FitAsk; holes: HoleSaid[] } {
+  private ask(r: FitReport): { ask: FitAsk; holes: HoleSaid[]; notches: { thing: number; i: number }[] } {
     const to = this.toModel(r);
     const mm = mmPerSceneUnit(this.d.scene.units);
     const { base } = this;
@@ -572,17 +589,19 @@ export class FitView {
       const { box } = this.here!.units[ask.unit]!;
       return { i: cut!, n: [...(ask.on === 'back' ? n : u)] as V3, ring: l.map(([a, z]) => (ask.on === 'back' ? world([a + r.dx!, box.v0 + r.dy, z]) : world([box.u0 + r.dx!, a + r.dy, z]))), ...(ask.round ? { round: true as const } : {}) };
     });
-    return { ask: { adds, cuts, ...(trims.length ? { trims } : {}) }, holes };
+    const posts = this.posts(r).flatMap(({ thing, box, cut }) => cut.map((i) => ({ thing, i, box })));
+    const notches = posts.map(({ i, box: b }) => ({ i, ring: ([[b.u0, b.v0], [b.u1, b.v0], [b.u1, b.v1], [b.u0, b.v1]] as const).map(([a, v]) => world([a + r.dx!, v + r.dy, 0])) }));
+    return { ask: { adds, cuts, ...(trims.length ? { trims } : {}), ...(notches.length ? { notches } : {}) }, holes, notches: posts };
   }
   /** gather: 여는 대신 「여러 현장 함께 재단」에 더한다 */
   private async build(gather = false): Promise<void> {
     const r = this.report();
     if (r.dx === null || this.busy) return;
-    const { ask, holes } = this.ask(r);
-    if (!ask.adds.length && !ask.cuts.length && !ask.trims?.length) { this.said = ['더할 필러도 뚫을 구멍도 없습니다.']; return this.draw(); }
+    const { ask, holes, notches } = this.ask(r);
+    if (!ask.adds.length && !ask.cuts.length && !ask.trims?.length && !ask.notches?.length) { this.said = ['더할 필러도 뚫을 구멍도 없습니다.']; return this.draw(); }
     const turn = ++this.turn;
     const alive = (): boolean => turn === this.turn;
-    [this.busy, this.failed, this.stops, this.uncut] = [true, [], [], 0];
+    [this.busy, this.failed, this.stops, this.uncut, this.whole] = [true, [], [], 0, []];
     this.draw();
     try {
       const got = await this.host.make(ask, (f) => { const bar = this.body?.querySelector('progress'); if (bar && alive()) bar.value = f; });
@@ -592,6 +611,7 @@ export class FitView {
       else {
         this.stops = (got.fitted?.stops ?? []).map(({ cut, why }) => ({ say: this.holeText(holes[cut]!), why }));
         this.uncut = got.fitted?.kept?.length ?? 0;
+        this.whole = (got.fitted?.whole ?? []).map(({ notch, why }) => ({ say: joinMixed([this.thing(notches[notch]!.thing), this.part(notches[notch]!.i)]), why }));
         const name = joinMixed([[F(baseName(this.d.name).replace(/\.[^./\\]+$/, ''))], [F(this.kept.walls.find((x) => x.key === this.here!.key)?.name || uiText('현장 벽에 맞춤'))]]);
         if (gather) {
           const why = await this.host.gather(got, mixText(name), JSON.stringify(ask));
@@ -725,7 +745,7 @@ export class FitView {
         ...RULES.map(([k, label]) => this.long(label, this.input(dash('rule', k), rules[k], (v) => { rules[k] = v!; }, uiText(label), { need: true }))),
         this.field('놓는 자리', this.select('place', [['mid', ['두 끝의 틈을 같게']], ['left', ['왼쪽에 붙여']], ['right', ['오른쪽에 붙여']]], rules.place, (v) => { rules.place = v as FitRules['place']; this.edit('place'); })),
         ...(lots.length ? [this.field('필러의 판', mat)] : [])),
-      ...TAKES.map(([k, label]) => { const x = h('input', { type: 'checkbox', 'data-fit': dash('take', k) }); [x.checked, x.disabled] = [rules[k], this.busy]; x.addEventListener('change', () => { rules[k] = x.checked; this.edit(dash('take', k)); }); return h('label', { class: 'prow opt' }, x, h('span', { class: 'name' }, label)); }),
+      ...TAKES.map(([k, label]) => { const x = h('input', { type: 'checkbox', 'data-fit': dash('take', k) }); [x.checked, x.disabled] = [rules[k] ?? true, this.busy]; x.addEventListener('change', () => { rules[k] = x.checked; this.edit(dash('take', k)); }); return h('label', { class: 'prow opt' }, x, h('span', { class: 'name' }, label)); }),
       live.answer,
       live.touch,
       live.pics,
@@ -824,6 +844,7 @@ export class FitView {
       ...(r.slack === null && r.spare.some((x) => x.by !== null) ? [list('fit-spare', r.spare.flatMap((x): Mixed[] => (x.by === null ? [] : [[x.by < 0 ? `높이 ${this.len(x.z)}에서 폭이 ${this.len(0 - x.by)} 모자람` : `높이 ${this.len(x.z)}에서 폭이 ${this.len(x.by)} 남음`]])))] : []),
       ...lines.flatMap(({ title, rows }) => (rows.length ? [h('h4', { class: 'nest-head' }, title), list('', rows.map(({ name, text: t }) => mix`${put(name)}: ${put(t)}`))] : [])),
       ...(this.stops.length ? [h('h4', { class: 'nest-head' }, '뚫지 못한 구멍'), list('fit-stops', this.stops.map(({ say, why }) => mix`${put(say)} · ${F(uiText(STOPS[why]))}`))] : []),
+      ...(this.whole.length ? [h('h4', { class: 'nest-head' }, '기둥만큼 따내지 못한 판'), list('fit-stops', this.whole.map(({ say, why }) => mix`${put(say)} · ${F(uiText(why === 'edge' ? '판이 둘로 갈라지거나 통째로 덮임' : STOPS[why]))}`))] : []),
       ...(this.uncut ? [hint('상판의 벽 쪽 변에 구멍이나 깎은 데가 있어 깎을 선을 판에 넣지 못했습니다. 위에 적은 대로 깎으세요.')] : []),
       ...(lacks.length || held || guests || (long && r.dx !== null) || r.astray.length ? [this.fold('lacks', ['재지 않아 모르는 것'], !fits, list('fit-lacks', [
         ...lacks,
@@ -852,6 +873,7 @@ export class FitView {
           ...(left ? [mix`왼쪽 벽까지 뒤 ${F(known(left[0]))}, 앞 ${F(known(left[1]))}`] : []), ...(right ? [mix`오른쪽 벽까지 뒤 ${F(known(right[0]))}, 앞 ${F(known(right[1]))}`] : []),
         ]) }];
       }) },
+      { title: '기둥에서 따낼 판', rows: this.posts(r).map((x) => ({ name: this.thing(x.thing), text: this.postText(x) })) },
       { title: '콘센트와 배관의 구멍', rows: this.holes(r).map((x) => ({ name: [SIDES[x.ask.on]], text: this.holeText(x) })) },
     ];
   }

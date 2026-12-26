@@ -109,6 +109,24 @@ describe('616차: 잰 벽에 맞춘 가구의 화면', () => {
     await vi.waitFor(() => expect(told()).toBe(true), { interval: 5, timeout: 5000 });
     expect([document.activeElement === next, next.isConnected, f('ceiling-0-h').value, f<HTMLButtonElement>('open') === button, button.disabled, texts('[data-fit="fold-floor"]')]).toEqual([true, true, '23', true, false, ['바닥의 높이 차 · 잰 데 3곳']]);
   });
+  it('618차: 기둥에 걸리는 누운 판은 따낼 자리를 말하고 그만큼 따낸 부품으로 짓는다. 세운 뒤판은 걸린다고만 하고, 끄면 따내지 않는다', async () => {
+    await open();
+    fill(WALL);
+    f('thing-add').click();
+    f<HTMLSelectElement & HTMLInputElement>('thing-0-kind').value = 'post';
+    f('thing-0-kind').dispatchEvent(new Event('change'));
+    fill({ 'thing-0-x': '300', 'thing-0-z': '0', 'thing-0-w': '100', 'thing-0-h': '2300', 'thing-0-d': '60' });
+    const told = texts('.fit .nest-lots li').filter((x) => x.includes('폭 1'));
+    // 기둥의 둘레로 5 mm씩. 선반은 뒤에서 40 물러나 있다(560 − 520)
+    expect(told).toEqual(['튀어나온 기둥이나 보 1: 4번 A밑판 [1/2]: 왼쪽 끝에서 255.4 mm, 폭 110 × 깊이 65 mm · 4번 A윗판 [2/2]: 왼쪽 끝에서 255.4 mm, 폭 110 × 깊이 65 mm · 5번 A선반: 왼쪽 끝에서 255.4 mm, 폭 110 × 깊이 25 mm · 따내지 않는 것: 7번 A뒤판']);
+    f('open').click();
+    await vi.waitFor(() => void $('.plate-back'), { interval: 5, timeout: 5000 });
+    expect([asks.at(-1)!.notches!.length, list().rows.filter((r) => /밑판|윗판/.test(r.names.join())).map((r) => [r.names.join('/'), r.count])]).toEqual([3, [['B밑판/B윗판', 2], ['A밑판/A윗판', 2]]]);
+    $('.plate-back').click();
+    await vi.waitFor(() => void $('[data-fit="open"]'), { interval: 5, timeout: 5000 });
+    f('take-notch').click();
+    expect(texts('.fit .nest-lots li').filter((x) => x.includes('폭 1'))).toEqual([]);
+  });
   it('이름 붙여 기억한 벽을 다른 파일에서 불러 쓰고, 파일로 옮긴다. CSV와 빈 종이에는 재지 않은 칸이 비어 있다', async () => {
     const saved: Blob[] = [];
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => { saved.push(b); return 'blob:x'; }, revokeObjectURL() {} }));

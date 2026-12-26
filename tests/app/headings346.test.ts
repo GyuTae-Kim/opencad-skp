@@ -72,7 +72,8 @@ const MAKES: Record<string, Record<string, number>> = {
   // 612차: 켜는 차례대로 넘기는 화면의 원판 이름 h3 +1
   'src/app/shopview.ts': { h2: 1, h3: 8 },
   // 604차: 만들기 전 점검 — 찾은 것의 갈래마다(탭의 「만들기 전 점검」 묶음 안), 인쇄하는 쪽의 제목과 그 아래의 본 것 · 그림마다
-  'src/app/checkview.ts': { h1: 1, h2: 2, h4: 1 },
+  // 618차 +2: 처짐과 넘어짐에 쓸 값 안의 재질마다의 값 · 판마다 따로 넣는 무게
+  'src/app/checkview.ts': { h1: 1, h2: 2, h4: 3 },
   // 613차: 철물 구멍의 틀 — 틀마다의 찾은 것(「철물 구멍의 틀」 묶음 안)
   'src/app/setsview.ts': { h4: 1 },
   // 614차: 크기를 바꾼 가구 — 달라진 부품의 표(「크기를 바꾼 가구」 묶음 안)
@@ -83,9 +84,11 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/proposalview.ts': { h4: 6 },
   'src/app/proposalpaper.ts': { h1: 1, h2: 5, h3: 1 },
   // 616차: 현장 벽에 맞추기 — 필러와 놓는 법 · 셈한 답 · 답의 갈래마다 · 닿는 문 · 뚫지 못한 구멍(묶음 안), 종이의 제목과 표마다의 제목
-  'src/app/fitview.ts': { h1: 1, h4: 12 },
+  // 618차 +1: 기둥만큼 따내지 못한 판
+  'src/app/fitview.ts': { h1: 1, h4: 13 },
   // 617차 우리 장으로 벽 채우기: 벽 · 줄(도우미) · 필러와 상판 · 나눈 법. 묶음의 이름(h3) 아래 단계
-  'src/app/runview.ts': { h4: 4 },
+  // 618차 +1: ㄱ자로 만나는 옆 벽
+  'src/app/runview.ts': { h4: 5 },
   // 603차: 조립 설명서 — 탭의 단계마다(「조립 설명서」 묶음 안), 인쇄하는 쪽의 제목과 그 아래의 철물 · 단계
   'src/app/stepview.ts': { h1: 1, h2: 2, h4: 1 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)

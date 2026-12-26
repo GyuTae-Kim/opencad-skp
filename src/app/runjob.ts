@@ -7,6 +7,7 @@
  * - 가운데의 자리가 정해진 것은 거기 두고, 그 사이를 저마다 채운다. 기둥이나 창이 사이에 있으면 차례를 어디에서 가를지 모두 대어 본다. 장이 하나도 들지 않는 사이는 비워 둔다(bare)
  * - 나누는 법(WAYS)마다 하나씩 준다: 이룰 수 있는 폭의 합을 모두 셈하고(차례로 더해 가며 합마다 가장 나은 것 하나) 그 가운데 고른다. 그래서 들어가지 않는다고 하면 정말 없는 것이다. 그때는 가장 가까운 나눔이 몇 mm 모자라거나 남는지 준다
  * - 아래 줄에 맞출 때 왼쪽 틈은, 어느 이음 하나가 세로줄에 꼭 놓이는 것을 모두 대어 본다(617차 검토 — 전에는 왼쪽 끝을 맞추는 것과 가장 좁은 필러만 보아, 꼭 맞는 나눔이 있는데 15 mm씩 비낀 것을 주었다)
+ * - 618차: ㄱ자로 만나는 귀에서는 한 벽의 줄이 귀까지 가고(own: 필러 없이 0 ~ 가장 넓은 폭), 다른 벽의 줄은 그 앞면에서 문이 열릴 만큼 띄워(face: 귀의 필러의 폭 이상) 시작한다. 귀에 놓은 ㄱ자 장은 벽에 딱 붙고(butt), 다른 벽의 줄은 그 장의 옆에 이어진다(cab)
  * - 일의 양: 장의 수 × 벽의 폭을 폭들의 공약수로 나눈 칸의 수(걸음이 50 mm면 몇십, 나누어떨어지지 않는 폭이 섞이면 1/100 mm마다 하나) × 장마다의 폭의 수, 사이마다 가르는 자리의 수
  */
 export type N = number | null;
@@ -27,11 +28,13 @@ export interface Want {
 export interface Block {
   from: number;
   to: number;
-  kind: 'post' | 'open' | 'cab';
+  kind: 'post' | 'open' | 'cab' | 'face' | 'butt';
 }
 export interface Fillers {
   least: number;
   most: number;
+  /** 618차: 귀에서 옆 벽의 앞면까지 둘 가장 좁은 폭(문과 서랍이 열리는 데 드는 폭) */
+  corner?: number;
 }
 export const WAYS = { even: '폭을 고르게', same: '같은 장은 같은 폭으로', keep: '보관한 폭에 가깝게', thin: '필러를 가장 좁게', line: '아래 줄과 맞춤' } as const;
 export type Way = keyof typeof WAYS;
@@ -68,17 +71,22 @@ const EPS = 0.005;
 /** 비워 두는 값: 필러를 좁히거나 폭을 고르는 어떤 값보다 크다 */
 const BARE = 1e12;
 const key = (v: number): number => Math.round(100 * v);
-type Edge = 'wall' | 'post' | 'open' | 'cab';
+export type Edge = 'wall' | 'post' | 'open' | 'cab' | 'face' | 'own' | 'butt';
 type Range = readonly [number, number];
+const cornerOf = ({ least, corner }: Fillers): number => Math.max(least, corner ?? 0);
 /** 그 끝에 둘 수 있는 틈 */
-const roomOf = (e: Edge, { least, most }: Fillers): Range[] => (e === 'open' ? [[0, most]] : e === 'cab' ? [[0, 0], [least, most]] : [[least, most]]);
+const roomOf = (e: Edge, f: Fillers): Range[] => { const { least, most } = f; return e === 'butt' ? [[0, 0]] : e === 'open' || e === 'own' ? [[0, most]] : e === 'cab' ? [[0, 0], [least, most]] : e === 'face' ? [[cornerOf(f), Math.max(most, cornerOf(f))]] : [[least, most]]; };
+/** 그 끝에 적어도 둘 틈 */
+const leastOf = (e: Edge, f: Fillers): number => (e === 'face' ? cornerOf(f) : e === 'wall' || e === 'post' ? f.least : 0);
 const within = (l: readonly Range[], v: number): boolean => l.some(([a, b]) => v > a - EPS && v < b + EPS);
 /** 남는 폭을 두 끝에 나눈다. 못 나누면 null. first: 왼쪽에 먼저 대어 볼 틈 */
 export function shareOf(rest: number, [a, b]: readonly [Edge, Edge], f: Fillers, first: readonly number[] = []): [number, number] | null {
   const [p, q] = [roomOf(a, f), roomOf(b, f)];
   const { least, most } = f;
   // 답이 있으면 두 범위의 끝 가운데 하나는 답이다
-  const tries = [...first, ...(a === 'cab' ? [0] : []), ...(b === 'cab' ? [rest] : []), ...(a === 'open' && b !== 'open' ? [rest - least] : []), rest / 2, 0, rest, least, most, rest - least, rest - most];
+  const tight = (e: Edge): boolean => e === 'own' || e === 'butt' || e === 'face';
+  // 귀 쪽은 꼭 드는 만큼만 띄우고 나머지는 맞은 끝으로
+  const tries = [...first, ...(tight(a) ? [leastOf(a, f)] : []), ...(tight(b) ? [rest - leastOf(b, f)] : []), ...(a === 'cab' ? [0] : []), ...(b === 'cab' ? [rest] : []), ...(a === 'open' && b !== 'open' ? [rest - leastOf(b, f)] : []), rest / 2, 0, rest, least, most, rest - least, rest - most, ...[p, q].flatMap((l, k) => l.flat().map((v) => (k ? rest - v : v)))];
   const got = tries.find((g) => g > -EPS && within(p, g) && within(q, rest - g));
   return got === undefined ? null : [Math.max(0, got), Math.max(0, rest - got)];
 }
@@ -108,7 +116,7 @@ function fill(from: number, to: number, own: readonly number[], wants: readonly 
   const long = to - from;
   const opts = own.map((i) => widthsOf(wants[i]!));
   const free = own.filter((_, k) => opts[k]!.length > 1).length;
-  const [g0, g1] = ends.map((e) => (e === 'wall' || e === 'post' ? f.least : 0)) as [number, number];
+  const [g0, g1] = ends.map((e) => leastOf(e, f)) as [number, number];
   const still = own.reduce((s, _, k) => s + (opts[k]!.length > 1 ? 0 : opts[k]![0]!), 0);
   const even = free ? (long - g0 - g1 - still) / free : 0;
   const near = (v: number): number => lines.reduce((m, x) => Math.min(m, Math.abs(x - v)), 200);
@@ -197,13 +205,13 @@ function whyOf(from: number, to: number, own: readonly number[], wants: readonly
   return { why: !more ? 'short' : !less ? 'long' : 'step', by: Math.abs(by), from, to, own: [...own] };
 }
 
-/** wide: 벽의 폭. lines: 아래 줄의 세로줄(있으면 거기에 맞춘 것도 준다) */
-export function planOf(wide: number, wants: readonly Want[], blocks: readonly Block[], f: Fillers, lines: readonly number[] = []): { plans: Plan[]; fail: Fail | null } {
+/** wide: 벽의 폭. lines: 아래 줄의 세로줄(있으면 거기에 맞춘 것도 준다). sides(618차): 두 끝에 있는 것 */
+export function planOf(wide: number, wants: readonly Want[], blocks: readonly Block[], f: Fillers, lines: readonly number[] = [], sides: readonly [Edge, Edge] = ['wall', 'wall']): { plans: Plan[]; fail: Fail | null } {
   /** 피할 데를 왼쪽부터. 겹친 것은 하나로 */
   const hard: Block[] = [];
   for (const b of blocks.map((x) => ({ ...x, from: Math.max(0, x.from), to: Math.min(wide, x.to) })).filter((x) => x.to - x.from > EPS).sort((a, b) => a.from - b.from)) {
     const last = hard.at(-1);
-    if (last && b.from < last.to + EPS) { if (b.to > last.to) last.to = b.to; if (b.kind !== 'open') last.kind = b.kind; }
+    if (last && b.from < last.to + EPS) { if (b.to > last.to) last.to = b.to; if (b.kind !== 'open' && last.kind !== 'face' && last.kind !== 'butt') last.kind = b.kind; }
     else hard.push({ ...b });
   }
   const none = (why: Fail['why'], by: number, from: number, to: number, own: number[]): { plans: Plan[]; fail: Fail } => ({ plans: [], fail: { why, by, from, to, own } });
@@ -232,7 +240,7 @@ export function planOf(wide: number, wants: readonly Want[], blocks: readonly Bl
       /** 피할 데로 가른 사이들 */
       const cells = [...inner, null].map((b, k) => {
         const a = inner[k - 1];
-        return { from: a?.to ?? s.from, to: b?.from ?? s.to, ends: [a ? a.kind : s.a ? 'cab' : 'wall', b ? b.kind : s.b ? 'cab' : 'wall'] as [Edge, Edge] };
+        return { from: a?.to ?? s.from, to: b?.from ?? s.to, ends: [a ? a.kind : s.a ? 'cab' : sides[0], b ? b.kind : s.b ? 'cab' : sides[1]] as [Edge, Edge] };
       });
       // 앞에서부터 사이마다 몇 개까지 넣을지: 차례는 바뀌지 않는다
       const n = s.own.length;
@@ -293,4 +301,4 @@ export function planOf(wide: number, wants: readonly Want[], blocks: readonly Bl
   return { plans, fail: plans.length ? null : fail };
 }
 /** 놓을 것이 없는 사이가 필러 하나로 막히나 */
-const shareEmpty = (long: number, [a, b]: readonly [Edge, Edge], f: Fillers): boolean => (a === 'open' || b === 'open' ? long <= f.most + EPS : long > f.least - EPS && long < f.most + EPS);
+const shareEmpty = (long: number, [a, b]: readonly [Edge, Edge], f: Fillers): boolean => (a === 'open' || b === 'open' || a === 'own' || b === 'own' ? long <= f.most + EPS : long > f.least - EPS && long < f.most + EPS);

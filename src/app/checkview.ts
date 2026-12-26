@@ -4,6 +4,7 @@
  *
  * - 찾고 글로 적는 것은 checkjob.ts다. 여기서는 값과 고른 것을 받고 보인다. 잘못이라고 말하지 않고 잰 값을 적는다. 하나도 없으면 무엇을 보았고 무엇을 보지 못했는지가 답이다
  * - 가까운 정도의 한계 · 문을 여는 각 · 쓰는 두께 · 볼 것은 작업장의 것이라 이 브라우저에 기억한다(파일마다가 아니라 어디서나). 문마다 고른 경첩의 쪽은 이 파일의 것으로 기억하고(605차 — keep.ts), 고친 파일의 같은 문에 잇고, 작업장의 표시와 함께 다른 기기로 옮긴다
+ * - 618차: 하중에 처지는 판과 앞으로 넘어지는 가구(bearjob.ts)에 쓰는 하중 · 봐주는 처짐 · 누르는 힘도 여기에서 받는다. 재질마다의 탄성 계수와 밀도는 이 브라우저에(loadstore.ts — 밀도는 「포장과 출고」와 같은 것이다), 판마다 따로 넣은 무게는 이 파일의 것으로 기억한다. 셈한 판은 3D에 색으로 겹쳐 보인다
  * - 줄을 누르면 그 부품들만 남기고 그 자리로 간다. 3D 위의 띠에서 앞뒤 자리로 옮기고 끝낸다. 문이나 서랍은 걸린 자세를 테두리로 덧그린다. 문서는 바꾸지 않는다
  * - 원판과 원재는 「원판에 앉히기」와 「각재 자르기」에 적은 것을 그대로 쓴다
  */
@@ -15,17 +16,21 @@ import type { V3 } from '../convert/remesh';
 import { boxOf, pace, runsOf } from './apartmesh';
 import { safeStorage } from './backdrop';
 import type { BarView } from './barview';
-import { CHECKS, checkAll, type Door, type Find, type Key, KEYS, type Model, modelOf, type Moved, type Place, type Report, type Values, type Way } from './checkjob';
+import type { BearAsk, BearValues, Sagged } from './bearjob';
+import { CHECKS, checkAll, type Door, type Find, heavyUnits, type Key, LB, LBF, KEYS, type Model, modelOf, type Moved, partsName, type Place, type Report, type Values, type Way } from './checkjob';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { printPages } from './exporter';
-import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
-import { fmtCount } from './format';
+import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
+import { fmtCount, fmtNum } from './format';
 import type { FurnView } from './furnview';
 import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
 import { WAY_KEYS } from './keep';
 import { moreBtn } from './more';
+import { editHeavy, loadHeavy } from './loadstore';
+import { matMark } from './loadworld';
+import { priceTyped, readPrice } from './money';
 import type { NestView } from './nestview';
 import { type Overlay, screenPoint, screenSegment, svgEl } from './overlay';
 import { groupSection, hint } from './panel';
@@ -63,12 +68,18 @@ export interface CheckHost {
   setsSign?(): string;
   /** 616차: 놓인 판의 자세 */
   layAt?(row: number, nth: number): PlateLay | null;
+  /** 618차: 「크기를 바꾼 가구」에 그 가구의 새 폭을 넣는다 */
+  widen?(no: number, mm: number): void;
 }
 
 // ───────────────────────── 기억하는 값 ─────────────────────────
 
 export const CHECK_KEY = 'opencad-skp.checks';
-const FIELDS = ['thin', 'edge', 'loose', 'angle', 'sizes', 'lap', 'pass', 'play'] as const;
+const MAIN = ['thin', 'edge', 'loose', 'angle', 'sizes', 'lap', 'pass', 'play'] as const;
+/** 618차: 처짐과 넘어짐에 쓰는 것. 비우면 그 셈을 하지 않는다 */
+const HEAVY = ['load', 'least', 'creep', 'ends', 'pull', 'push', 'high'] as const;
+/** 적는 차례. 늘리면 뒤에 더한다 */
+const FIELDS = [...MAIN, ...HEAVY] as const;
 /** 607차: 비우면 재기만 하는 하한들 */
 const LEAST: readonly Field[] = ['lap', 'pass', 'play'];
 type Field = (typeof FIELDS)[number];
@@ -79,10 +90,12 @@ interface Kept {
 }
 /** 처음 값: 흔히 쓰는 컵 자리(변에서 3 mm)와 다보 자리가 걸리지 않는 값일 뿐이다 */
 const FIRST: Readonly<Record<Side, Record<Field, string>>> = {
-  mm: { thin: '2', edge: '3', loose: '3', angle: '90', sizes: '', lap: '', pass: '', play: '' },
-  in: { thin: '1/16', edge: '1/8', loose: '1/8', angle: '90', sizes: '', lap: '', pass: '', play: '' },
+  mm: { thin: '2', edge: '3', loose: '3', angle: '90', sizes: '', lap: '', pass: '', play: '', load: '', least: '600', creep: '', ends: '', pull: '', push: '', high: '' },
+  in: { thin: '1/16', edge: '1/8', loose: '1/8', angle: '90', sizes: '', lap: '', pass: '', play: '', load: '', least: '600', creep: '', ends: '', pull: '', push: '', high: '' },
 };
-const LABELS: Readonly<Record<Field, string>> = { thin: '남길 두께', edge: '구멍에서 변까지', loose: '떠 있다고 볼 틈', angle: '문을 여는 각', sizes: '쓰는 두께들', lap: '미닫이가 겹칠 폭의 하한', pass: '드나들 폭의 하한', play: '레일과의 틈의 하한' };
+const LABELS: Readonly<Record<Field, string>> = { thin: '남길 두께', edge: '구멍에서 변까지', loose: '떠 있다고 볼 틈', angle: '문을 여는 각', sizes: '쓰는 두께들', lap: '미닫이가 겹칠 폭의 하한', pass: '드나들 폭의 하한', play: '레일과의 틈의 하한', load: '선반의 하중', least: '봐주는 처짐: 폭의 몇 분의 1', creep: '오래 두어 더 처지는 곱', ends: '붙인 끝을 보는 법', pull: '서랍마다의 물건', push: '열린 문이나 서랍의 끝을 누르는 힘', high: '벽에 거는 높이(바닥에서)' };
+/** 길이가 아닌 칸의 단위 */
+const UNITS: Readonly<Partial<Record<Field, readonly [mm: string, inch: string]>>> = { angle: ['°', '°'], load: ['kg/m²', 'lb/ft²'], pull: ['kg', 'lb'], push: ['N', 'lbf'], least: ['', ''], creep: ['', ''], ends: ['', ''] };
 const LONG = 120;
 const session: Partial<Record<Side, Kept>> = {};
 const sideOf = (u: UnitsDisplay): Side => (['in', 'ft', 'yd'].includes(plainUnit(u).name) ? 'in' : 'mm');
@@ -104,7 +117,11 @@ export function readField(field: Field, s: string, side: Side, comma: boolean): 
     const l = s.split(comma ? /;|,\s+/ : /[;,]/).map((x) => x.trim()).filter(Boolean).map((x) => mmOf(x, side, comma));
     return l.every((v): v is number => v !== null && v > 0) ? l : null;
   }
-  if (LEAST.includes(field) && !s.trim()) return 0;
+  if ((LEAST.includes(field) || (HEAVY as readonly string[]).includes(field)) && !s.trim()) return 0;
+  if (field !== 'high' && (HEAVY as readonly string[]).includes(field)) {
+    const v = Number(readPrice(s, comma) ?? NaN);
+    return v >= (field === 'creep' ? 1 : 0) ? v : null;
+  }
   if (field !== 'angle') return mmOf(s, side, comma);
   const v = Number(s.normalize('NFKC').trim().replace(',', '.'));
   return s.trim() && v > 0 && v <= 180 ? v : null;
@@ -142,6 +159,9 @@ const READ: Readonly<Record<Hinge, string>> = { left: '왼쪽 경첩을 찾음',
 const LINES = 60;
 const FAILED = '점검하지 못했습니다.';
 const MARK = 'checks';
+const TINT = 'sag';
+/** 봐주는 만큼의 절반까지 · 봐주는 만큼까지 · 넘음 · 한계를 넣지 않음 */
+const tintOf = ({ ratio }: Sagged): string => (ratio === null ? '#3b82f6' : ratio <= 0.5 ? '#16a34a' : ratio <= 1 ? '#eab308' : '#dc2626');
 /** 그림의 칸(mm) */
 const [GAP, TALL] = [6, 62];
 /** 돌아가 볼 쪽을 고를 때 볼 삼각형의 수(넘으면 지금 보는 쪽 그대로), 81줄 가운데 이만큼 보이면 보이는 것이다 */
@@ -166,6 +186,10 @@ export class CheckView {
   private marks: SVGGElement | null = null;
   private float: HTMLElement | null = null;
   private body: HTMLElement | null = null;
+  /** 618차: 누운 판을 3D에 색으로 겹쳤나, 판마다의 칸을 몇 줄 보였나, 저장하지 못했나 */
+  private tinted = false;
+  private rows = LINES;
+  private lost = false;
 
   constructor(
     private readonly host: CheckHost,
@@ -185,7 +209,7 @@ export class CheckView {
   }
   private clear(): void {
     this.turn++;
-    [this.model, this.report, this.busy, this.failed, this.shown, this.ways] = [null, null, false, '', LINES, null];
+    [this.model, this.report, this.busy, this.failed, this.shown, this.ways, this.rows] = [null, null, false, '', LINES, null, LINES];
   }
   /** 가구를 나눈 것이나 철물에서 세는 것, 테이프의 두께가 달라졌다 */
   regroup(): void {
@@ -203,6 +227,7 @@ export class CheckView {
   }
   close(): void {
     this.opened = false;
+    this.tint(false);
     this.release();
     this.turn++;
     this.busy = false;
@@ -225,7 +250,22 @@ export class CheckView {
       if (v === null) return k;
       out[k] = v;
     }
-    return out as unknown as Values;
+    // 618차: 넣지 않은 것은 0이 아니라 모르는 것이다
+    const { inch } = heavyUnits(this.d.units);
+    const some = (k: Field, per: number): number | null => ((out[k] as number) > 0 ? (out[k] as number) * per : null);
+    const bear: BearValues = {
+      load: some('load', inch ? LB / 0.3048 ** 2 : 1), least: some('least', 1), creep: (out.creep as number) || 1, fixed: out.ends === 1, pull: some('pull', inch ? LB : 1), push: some('push', inch ? LBF : 1), high: some('high', 1),
+      sizes: out.sizes as number[], steps: inch ? [25.4 / 16, 12.7] : [1, 10],
+    };
+    return { ...(out as unknown as Values), bear };
+  }
+  /** 618차: 재질과 철물, 판마다 넣은 값 */
+  private bearing(goods: GoodsView | null, model: Model): BearAsk {
+    const store = safeStorage();
+    const iron = loadHeavy(store, 'g');
+    const by = new Map((goods?.loads() ?? []).flatMap((k) => k.items.map((x) => [x.own.join(), iron.get(k.key)] as const)));
+    const own = new Map(this.furn.kept?.shelves);
+    return { e: loadHeavy(store, 'e'), x: loadHeavy(store, 'x'), d: loadHeavy(store), iron: (k) => { const v = by.get(model.aparts[k]!.join()); return v === undefined ? null : Number(v); }, own: (i) => (own.size ? (own.get(this.furn.idOf(i)) ?? null) : null), crossed: (row) => this.nest.grainOf(row) === 'cross' };
   }
   private async run(): Promise<void> {
     const turn = ++this.turn;
@@ -247,10 +287,11 @@ export class CheckView {
       const flat = list.rows.some((r) => !r.bar);
       const sets = (await this.host.sets?.()) ?? null;
       if (!alive()) return;
-      const got = await pace(checkAll({ d, list, furn, model: this.model, shapes, values, ways, boards: flat ? this.nest.unfit() : null, bars: list.rows.some((r) => r.bar) ? this.bars.tooLong() : null, sets, ...(this.host.layAt ? { layAt: (row: number, nth: number) => this.host.layAt!(row, nth) } : {}) }), alive);
+      const got = await pace(checkAll({ d, list, furn, model: this.model, shapes, values, ways, boards: flat ? this.nest.unfit() : null, bars: list.rows.some((r) => r.bar) ? this.bars.tooLong() : null, sets, bears: this.bearing(counted ? goods : null, this.model), ...(this.host.layAt ? { layAt: (row: number, nth: number) => this.host.layAt!(row, nth) } : {}) }), alive);
       if (!got || !alive()) return;
       [this.busy, this.report] = [false, got];
       this.draw();
+      if (this.tinted) this.tint(true);
     } catch (e) {
       console.error(e);
       if (!alive()) return;
@@ -393,6 +434,48 @@ export class CheckView {
     this.marks = null;
     this.host.overlay()?.set(MARK, null);
   }
+  /** 618차: 셈한 누운 판을 3D에 색으로 겹친다: 봐주는 만큼의 몇 배인가 */
+  private tint(on: boolean): void {
+    this.tinted = on;
+    const o = this.host.overlay();
+    this.stain?.remove();
+    this.stain = null;
+    o?.set(TINT, null);
+    const b = this.body?.querySelector<HTMLElement>('.check-tint');
+    b?.setAttribute('aria-pressed', String(on));
+    const l = this.report?.sagged.filter((x) => !x.lack) ?? [];
+    if (!on || !o || !this.model || !l.length) return;
+    const { units } = this.model;
+    const g = (this.stain = svgEl('g', { class: 'sag-tint' }));
+    const quads = l.map((x) => {
+      const { lo, size: [w, d, t] } = x.lying;
+      const f = units[x.unit]!.sight.frame;
+      const p = ([[0, 0], [w, 0], [w, d], [0, d]] as const).map(([a, b_]) => this.scene([0, 1, 2].map((c) => f[0][c]! * (lo[0] + a) + f[1][c]! * (lo[1] + b_) + f[2][c]! * (lo[2] + t))));
+      const path = svgEl('path', { fill: tintOf(x), 'fill-opacity': 0.55, stroke: tintOf(x), 'stroke-width': 1.5 });
+      const text = svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'middle', class: 'sag-word' });
+      text.textContent = this.long(x.sag);
+      g.append(path, text);
+      return { p, path, text };
+    });
+    o.svg.append(g);
+    o.set(TINT, (f) => {
+      for (const { p, path, text } of quads) {
+        const s = p.map((q) => screenPoint(f, q));
+        const ok = s.every((q) => q !== null);
+        path.setAttribute('d', ok ? `M${s.map((q) => `${q![0].toFixed(1)} ${q![1].toFixed(1)}`).join('L')}Z` : '');
+        const mid = ok ? s.reduce<[number, number]>((m, q) => [m[0] + q![0] / 4, m[1] + q![1] / 4], [0, 0]) : null;
+        // 좁게 보이면 글을 적지 않는다
+        const wide = ok ? [0, 1, 2, 3].reduce((m, k) => Math.max(m, Math.hypot(s[k]![0] - s[(k + 1) % 4]![0], s[k]![1] - s[(k + 1) % 4]![1])), 0) : 0;
+        text.setAttribute('visibility', mid && wide > 50 ? 'visible' : 'hidden');
+        if (mid) { text.setAttribute('x', mid[0].toFixed(1)); text.setAttribute('y', mid[1].toFixed(1)); }
+      }
+    });
+  }
+  private stain: SVGGElement | null = null;
+  private long(mm: number): string {
+    const { per, name } = plainUnit(this.d.units);
+    return `${fmtNum(mm / per, 2 + Math.ceil(Math.log10(per)))} ${name}`;
+  }
   /** 모두 다시 보인다 */
   release(): void {
     this.wipe();
@@ -466,7 +549,7 @@ export class CheckView {
     const bad = typeof values === 'string' ? values : null;
     for (const el of body.querySelectorAll<HTMLInputElement>('[data-check-field]')) if (el.dataset.checkField === bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
     const error = body.querySelector<HTMLElement>('.nest-error')!;
-    const why = bad ? (bad === 'angle' ? '0보다 크고 180까지인 각을 넣으세요.' : bad === 'sizes' ? '0보다 큰 두께를 쉼표로 나눠 넣으세요.' : '0이거나 0보다 큰 길이를 넣으세요.') : this.failed;
+    const why = bad ? (bad === 'angle' ? '0보다 크고 180까지인 각을 넣으세요.' : bad === 'sizes' ? '0보다 큰 두께를 쉼표로 나눠 넣으세요.' : bad === 'creep' ? '1이거나 1보다 큰 수를 넣으세요.' : (HEAVY as readonly string[]).includes(bad) && bad !== 'high' ? '0이거나 0보다 큰 수를 넣으세요.' : '0이거나 0보다 큰 길이를 넣으세요.') : this.failed;
     error.hidden = !why;
     if (error.textContent !== why) error.textContent = why;
     const { off } = this.kept;
@@ -475,10 +558,12 @@ export class CheckView {
       body.querySelector(`[data-count="${k}"]`)!.textContent = this.busy || !report ? '' : fmtCount(n);
     }
     const status = body.querySelector<HTMLElement>('.check-said')!;
-    const said: Mixed = this.busy ? ['점검하는 중…'] : report && !bad ? this.sum : [];
+    const said: Mixed = this.busy ? ['점검하는 중…'] : report && !bad ? joinMixed([this.sum, ...(this.lost ? [['적은 것을 이 브라우저에 기억하지 못했습니다. 이 창에서만 씁니다.'] as Mixed] : [])]) : [];
     const told = mixText(said);
     if (status.dataset.told !== told) status.replaceChildren(...mixNodes(said));
     status.dataset.told = told;
+    body.querySelector<HTMLButtonElement>('.check-tint')!.disabled = !!bad || (!this.busy && !report?.sagged.some((x) => !x.lack));
+    this.shelves();
     for (const q of ['.check-print', '.check-csv']) body.querySelector<HTMLButtonElement>(q)!.disabled = this.busy || !report || !!bad;
     const doors = this.model?.doors ?? [];
     const box = body.querySelector<HTMLDetailsElement>('.check-doors')!;
@@ -495,7 +580,13 @@ export class CheckView {
       if (!k || finds[k - 1]!.kind !== x.kind) rows.append(h('h4', { class: 'nest-head' }, CHECKS[x.kind]), h('ul', {}));
       const b = h('button', { class: 'cmp-row check-row', type: 'button', 'data-check': k }, h('span', { class: 'cmp-what' }, `${k + 1}`), h('span', { class: 'cmp-name', ...SKIP }, ...mixNodes(this.title(x))), x.places.length > 1 ? h('span', { class: 'count' }, `${fmtCount(x.places.length)}곳`) : null, h('small', SKIP, ...mixNodes(x.text)));
       b.addEventListener('click', () => (this.at?.find === x ? this.release() : this.go(x, 0)));
-      rows.lastElementChild!.append(h('li', {}, b));
+      const wide = x.sagged?.fixes.wide;
+      const unit = x.sagged && this.model!.units[x.sagged.unit]!;
+      const whole = unit ? unit.ask.own.reduce(([lo, hi], i) => { const s = unit.sight.of(i); return [Math.min(lo, s.lo[0]), Math.max(hi, s.hi[0])]; }, [Infinity, -Infinity]) : [0, 0];
+      const to = wide ? whole[1]! - whole[0]! - x.sagged!.lying.size[0] + wide[0] : 0;
+      const go = wide && this.host.widen ? h('button', { class: 'mini-btn check-widen', type: 'button', ...SKIP }, ...mixNodes(mix`가구의 폭 바꿔 보기: ${F(this.long(to))}`)) : null;
+      go?.addEventListener('click', () => this.host.widen!(unit!.unit?.no ?? 0, to));
+      rows.lastElementChild!.append(h('li', {}, b, go));
       return b;
     };
     const to = Math.min(this.shown, finds.length);
@@ -519,7 +610,7 @@ export class CheckView {
   /** 그 갈래에서 본 것. 문의 치수(607차)는 문마다 한 줄이다 */
   private looked(k: Key): Mixed[] {
     const l = this.report!.seen[k];
-    return (k === 'fit' ? l : [joinMixed(l)]).map((m) => mix`${F(uiText(CHECKS[k]))}: ${F(mixText(m))}`);
+    return (k === 'fit' || k === 'sag' || k === 'tip' ? l : [joinMixed(l)]).map((m) => mix`${F(uiText(CHECKS[k]))}: ${F(mixText(m))}`);
   }
   /** 문 하나의 경첩을 고르는 칸 */
   private door(x: Door): HTMLElement {
@@ -542,14 +633,16 @@ export class CheckView {
     if (!this.list) return;
     const { kept } = this;
     const field = (k: Field): HTMLElement => {
-      const el = h('input', { class: 'nest-input', type: 'text', inputmode: k === 'sizes' ? 'text' : 'decimal', autocomplete: 'off', 'data-check-field': k, value: kept.typed[k] });
+      const ends = k === 'ends';
+      const el = ends ? h('select', { class: 'nest-input', 'data-check-field': k }, h('option', { value: '' }, '얹힌 것으로'), h('option', { value: '1' }, '완전히 물린 것으로')) : h('input', { class: 'nest-input', type: 'text', inputmode: k === 'sizes' ? 'text' : 'decimal', autocomplete: 'off', 'data-check-field': k, value: kept.typed[k] });
+      if (ends) el.value = kept.typed[k];
       el.addEventListener('change', () => {
         const now = this.kept;
         now.typed[k] = el.value;
         if (readField(k, el.value, this.side, this.comma()) !== null) saveChecks(this.side, now);
         void this.run();
       });
-      return h('label', { class: 'nest-field' }, h('span', SKIP, `${uiText(LABELS[k])}(${k === 'angle' ? '°' : this.side})`), el);
+      return h('label', { class: 'nest-field' }, h('span', SKIP, this.labelOf(k)), el);
     };
     const pick = (k: Key): HTMLElement => {
       const el = h('input', { type: 'checkbox', 'data-check-on': k });
@@ -576,10 +669,18 @@ export class CheckView {
       'div',
       { class: 'nest checks' },
       hint('자르기 전에 부품과 구멍, 문과 서랍을 재어 살필 것을 모읍니다. 잘못이라는 뜻이 아니라 잰 값입니다. 줄을 누르면 3D 보기에서 그 부품들만 보입니다.'),
-      h('div', { class: 'nest-fields' }, ...FIELDS.map(field), h('label', { class: 'nest-field' }, h('span', {}, '종이'), paper)),
+      h('div', { class: 'nest-fields' }, ...MAIN.map(field), h('label', { class: 'nest-field' }, h('span', {}, '종이'), paper)),
       h('p', { class: 'nest-error', role: 'alert', hidden: true }),
       h('div', { class: 'check-keys', role: 'group', 'aria-label': '볼 것' }, ...KEYS.map(pick)),
       h('details', { class: 'check-doors', hidden: true }, h('summary', SKIP), hint('경첩을 찾지 못한 문은 옆판이 곁에 있는 쪽마다 열어 봅니다. 미닫이는 앞뒤로 비켜 선 문짝에서, 접는 문은 문짝끼리 이은 경첩에서 알아봅니다. 경첩을 그리지 않은 접는 문은 두 짝 여닫이와 구별되지 않으니 여기서 고르세요.'), h('div', { class: 'nest-fields check-ways' })),
+      h('details', { class: 'check-bears' }, h('summary', {}, '처짐과 넘어짐에 쓸 값'),
+        hint('선반이 하중에 얼마나 처지는지와, 문을 열고 서랍을 빼면 가구가 앞으로 넘어지는지를 여기에 넣은 값으로 셈합니다. 셈한 값일 뿐이고 안전하다고 보증하지 않습니다. 비운 칸이 드는 셈은 하지 않습니다.'),
+        h('div', { class: 'nest-fields' }, ...HEAVY.map(field)),
+        hint('책을 꽉 채운 책꽂이는 길이 1 m마다 30 ~ 60 kg이라고 합니다. 봐주는 처짐의 처음 값 600은 1 m에 1.7 mm까지라는 목표이고, 나무 선반은 오래 두면 처음 처짐의 절반쯤 더 처진다고 합니다(곱 1.5). 셋 다 woodbin.com의 Sagulator에서 온 값입니다.'),
+        hint('붙인 선반도 완전히 물린 것은 아니라서 처음에는 얹힌 것으로 셈하고, 완전히 물렸을 때의 값을 함께 적습니다. 실제 처짐은 그 사이입니다.'),
+        h('div', { class: 'check-mats' }), h('div', { class: 'check-shelves' }),
+        h('div', { class: 'file-acts' }, btn('check-tint', '처짐을 3D에 색으로 보이기', () => { this.tint(!this.tinted); if (this.tinted) this.host.reveal(); })),
+        hint('초록은 봐주는 만큼의 절반까지, 노랑은 봐주는 만큼까지, 빨강은 넘은 것입니다. 봐주는 처짐을 비우면 모두 파랑입니다.')),
       h('p', { class: 'cmp-status check-said', role: 'status', ...SKIP }),
       h('div', { class: 'file-acts' }, btn('check-again', '다시 점검', () => this.again()), btn('check-print', '인쇄', () => void this.print()), btn('check-csv', 'CSV 받기', () => this.saveCsv())),
       h('div', { class: 'cmp-list check-finds' }),
@@ -589,7 +690,81 @@ export class CheckView {
       hint('기울이거나 들어 올려 빼는 것은 보지 않습니다. 구멍의 한계와 문을 여는 각은 처음에 넣어 둔 값일 뿐이니 쓰는 철물과 재료에 맞게 고치세요.'),
     );
     host.append(groupSection('만들기 전 점검', this.body));
+    this.materials();
     this.draw();
+  }
+
+  /** 618차: 칸의 이름과 단위 */
+  private labelOf(k: Field): string {
+    const unit = UNITS[k]?.[this.side === 'in' ? 1 : 0] ?? this.side;
+    return unit ? `${uiText(LABELS[k])}(${unit})` : uiText(LABELS[k]);
+  }
+  /** 618차: 재질마다의 탄성 계수와 밀도 */
+  private materials(): void {
+    const host = this.body?.querySelector('.check-mats');
+    if (!host || !this.list) return;
+    const { inch } = heavyUnits(this.d.units);
+    const by = new Map(this.list.rows.map((r) => [matMark(r.mats), r.mats] as const));
+    const lang = document.documentElement.lang || 'ko';
+    const cols = [['e', '결을 따라간 탄성 계수', inch ? 'psi' : 'N/mm²', inch ? 0.006894757 : 1], ['x', '결에 직각인 탄성 계수', inch ? 'psi' : 'N/mm²', inch ? 0.006894757 : 1], ['d', '밀도', inch ? 'lb/ft³' : 'kg/m³', inch ? LB / 0.3048 ** 3 : 1]] as const;
+    host.replaceChildren(h('h4', { class: 'nest-head' }, '재질마다의 값'), hint('재료의 자료에 적힌 값을 넣으세요. 결이 없는 판(파티클보드, MDF)은 결에 직각인 칸을 비워 두면 같은 값으로 봅니다. 밀도는 「포장과 출고」의 것과 같습니다.'),
+      ...[...by].map(([mark, mats]) => {
+        const name: Mixed = mats.length ? joinMixed(mats.map((m) => [nameText(m)]), ' / ') : ['재질 없음'];
+        return h('fieldset', { class: 'nest-lot' }, h('legend', SKIP, ...mixNodes(name)), h('div', { class: 'nest-fields' }, ...cols.map(([part, label, unit, per]) => {
+          const now = loadHeavy(safeStorage(), part).get(mark);
+          const el = h('input', { class: 'nest-input', type: 'text', inputmode: 'decimal', autocomplete: 'off', 'data-check-mat': `${part}-${mark}`, value: now ? priceTyped(num(Number(now) / per, 2, false), lang) : '' });
+          el.addEventListener('change', () => {
+            const s = el.value.trim();
+            const v = s ? readPrice(s, this.comma()) : '';
+            const wrong = v === null || (s !== '' && !(Number(v) > 0));
+            if (wrong) { el.setAttribute('aria-invalid', 'true'); return this.say('0보다 큰 수를 넣으세요.'); }
+            el.removeAttribute('aria-invalid');
+            this.lost = !editHeavy(safeStorage(), mark, v && String(+(Number(v) * per).toFixed(4)), part);
+            void this.run();
+          });
+          return h('label', { class: 'nest-field' }, h('span', SKIP, `${uiText(label)}(${unit})`), el);
+        })));
+      }));
+  }
+  private say(why: string): void {
+    const el = this.body!.querySelector<HTMLElement>('.nest-error')!;
+    el.hidden = false;
+    el.textContent = uiText(why);
+  }
+  /** 618차: 판마다 따로 넣는 무게. 고르던 칸의 초점을 잃지 않게 판이 달라졌을 때만 다시 만든다 */
+  private shelves(): void {
+    const host = this.body?.querySelector<HTMLElement>('.check-shelves');
+    if (!host || this.busy) return;
+    const l = this.report?.sagged ?? [];
+    const sign = `${l.map((x) => x.k).join()} ${this.rows}`;
+    if (host.dataset.told === sign) return;
+    host.dataset.told = sign;
+    if (!l.length || !this.model) return host.replaceChildren();
+    const { inch } = heavyUnits(this.d.units);
+    const per = inch ? LB : 1;
+    const had = new Map(this.furn.kept?.shelves);
+    const { model } = this;
+    const row = (x: Sagged): HTMLElement => {
+      const i = model.aparts[x.k]![0]!;
+      const id = this.furn.idOf(i);
+      const now = had.get(id);
+      const el = h('input', { class: 'nest-input', type: 'text', inputmode: 'decimal', autocomplete: 'off', 'data-check-shelf': x.k, value: now === undefined ? '' : priceTyped(num(now / per, 2, false), document.documentElement.lang || 'ko') });
+      el.addEventListener('change', () => {
+        const s = el.value.trim();
+        const v = s ? Number(readPrice(s, this.comma()) ?? NaN) : 0;
+        const wrong = !(v >= 0);
+        if (wrong) { el.setAttribute('aria-invalid', 'true'); return this.say('0이거나 0보다 큰 수를 넣으세요.'); }
+        el.removeAttribute('aria-invalid');
+        const all = new Map(this.furn.kept?.shelves);
+        if (v) all.set(id, +(v * per).toFixed(4)); else all.delete(id);
+        void this.furn.remember(() => ({ shelves: all.size ? [...all] : undefined })).then(() => this.run());
+      });
+      const u = model.units[x.unit]!.unit;
+      return h('label', { class: 'nest-field' }, h('span', SKIP, ...mixNodes(joinMixed([...(u ? [mix`가구 ${F(String(u.no))}`] : []), partsName(model, this.list!, this.furn, [x.k]), [F(inch ? 'lb' : 'kg')]]))), el);
+    };
+    const to = Math.min(this.rows, l.length);
+    const more = moreBtn(l.length, to, LINES, (_, end) => { this.rows = end; host.dataset.told = ''; this.shelves(); return host.querySelectorAll<HTMLElement>('input')[to]!; });
+    host.replaceChildren(h('h4', { class: 'nest-head' }, '판마다 따로 넣는 무게'), hint('비우면 위의 하중을 넓이에 곱한 만큼입니다. 서랍의 밑판은 서랍마다의 물건을 씁니다.'), h('div', { class: 'nest-fields' }, ...l.slice(0, to).map(row)), ...(more ? [more] : []));
   }
 
   // ───────────────────────── 종이와 CSV ─────────────────────────
@@ -638,7 +813,7 @@ export class CheckView {
     const p = (m: Mixed): HTMLElement => h('p', {}, ...mixNodes(m));
     const cells: HTMLElement[] = [];
     for (const [k, x] of finds.entries()) {
-      if (!x.b && x.kind !== 'float') continue;
+      if (!x.b && x.kind !== 'float' && x.kind !== 'tip') continue;
       const svg = await pace(this.fig(x.places[0]!, [half, TALL]), alive);
       if (svg === undefined) return null;
       cells.push(h('div', { class: 'step-cell' }, h('h2', {}, ...mixNodes(joinMixed([[`${fmtCount(k + 1)}`], this.title(x)]))), h('div', { class: 'step-fig', html: svg }), p(x.text)));
@@ -653,7 +828,8 @@ export class CheckView {
       h('p', { class: 'draw-doc' }, ...mixNodes([F(d.name)]), ` · ${date}`),
       h('h1', {}, uiText('만들기 전 점검')),
       p(this.sum),
-      p(joinMixed(FIELDS.filter((k) => typed[k].trim()).map((k): Mixed => mix`${F(uiText(LABELS[k]))} ${F(typed[k])}${k === 'angle' ? '°' : ` ${this.side}`}`))),
+      p(joinMixed(FIELDS.filter((k) => k !== 'ends' && typed[k].trim()).map((k): Mixed => { const unit = UNITS[k]?.[this.side === 'in' ? 1 : 0] ?? this.side; return mix`${F(uiText(LABELS[k]))} ${F(typed[k])}${unit === '°' ? '°' : unit && ` ${unit}`}`; }))),
+      this.report!.sagged.some((x) => !x.lack) || finds.some((x) => x.kind === 'tip') ? p(joinMixed([[typed.ends ? '붙인 끝은 완전히 물린 것으로 셈함' : '붙인 끝은 얹힌 것으로 셈함'], ['처짐과 넘어짐은 넣은 값으로 셈한 것이고 안전하다고 보증하지 않습니다.']])) : null,
       finds.length ? h('div', { class: 'print-list print-table' }, h('table', {}, h('thead', {}, h('tr', {}, ...['번호', '볼 것', '부품', '잰 것', '개수'].map((x) => h('th', {}, uiText(x))))), h('tbody', {}, ...finds.map((x, k) => h('tr', {}, h('td', {}, `${fmtCount(k + 1)}`), h('td', { class: 'is-name' }, uiText(CHECKS[x.kind])), h('td', { class: 'is-name' }, ...mixNodes(this.title(x))), h('td', { class: 'is-name' }, ...mixNodes(x.text)), h('td', {}, fmtCount(x.places.length))))))) : null,
       h('h2', {}, uiText('본 것과 보지 못한 것')),
       h('ul', {}, ...KEYS.filter((k) => !off.includes(k)).flatMap((k) => this.looked(k)).map((m) => h('li', {}, ...mixNodes(m))), ...(off.length ? [h('li', {}, ...mixNodes(mix`끄고 보지 않은 것: ${F(KEYS.filter((k) => off.includes(k)).map((k) => uiText(CHECKS[k])).join(', '))}`))] : [])),
@@ -679,7 +855,8 @@ export class CheckView {
     }
     const unit = model!.units.find((u) => place.own.some((k) => u.ask.own.includes(k))) ?? model!.units[0];
     const stand = unit ? { right: unit.ask.right, front: unit.ask.front } : { right: [1, 0, 0] as V3, front: [0, -1, 0] as V3 };
-    const words = place.own.slice(0, 2).flatMap((k, i) => { const a = furn.aparts[model!.aparts[k]![0]!]!; return a.row < 0 ? [] : [{ own: [i], text: String(list!.rows[a.row]!.no ?? a.row + 1), on: true }]; });
+    // 가구를 통째로 보이는 것(넘어짐)에는 번호를 붙이지 않는다
+    const words = (place.first > 2 && place.first === place.own.length ? [] : place.own.slice(0, 2)).flatMap((k, i) => { const a = furn.aparts[model!.aparts[k]![0]!]!; return a.row < 0 ? [] : [{ own: [i], text: String(list!.rows[a.row]!.no ?? a.row + 1), on: true }]; });
     // 한 부품이 다른 것에 가려 번호를 붙이지 못했으면 뒤나 왼쪽, 아래에서 본다
     let best = null as Fig | null;
     for (const way of [null, stand.front.map((v) => -v), stand.right.map((v) => -v), [0, 0, -1]]) {
@@ -698,7 +875,7 @@ export class CheckView {
       ['번호', '볼 것', '부품 번호', '몇째', '이름', '상대 부품 번호', '상대의 몇째', '상대의 이름', '측정값', '단위', '곳', '세부'],
       this.finds.map((x, k) => {
         const [a, b] = x.ids;
-        return [String(k + 1), text(uiText(CHECKS[x.kind])), text(a?.[0] ?? ''), a?.[1] ?? '', text(mixText(x.a)), text(b?.[0] ?? ''), b?.[1] ?? '', text(x.b ? mixText(x.b) : ''), x.deg ? num(x.value, 1, comma) : num(x.value / per, digits, comma), text(x.deg ? '°' : unit), String(x.places.length), text(mixText(x.text))];
+        return [String(k + 1), text(uiText(CHECKS[x.kind])), text(a?.[0] ?? ''), a?.[1] ?? '', text(mixText(x.a)), text(b?.[0] ?? ''), b?.[1] ?? '', text(x.b ? mixText(x.b) : ''), x.deg || x.in ? num(x.value, 1, comma) : num(x.value / per, digits, comma), text(x.deg ? '°' : (x.in ?? unit)), String(x.places.length), text(mixText(x.text))];
       }),
       comma,
     );

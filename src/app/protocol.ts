@@ -18,6 +18,7 @@ import type { SkpImages } from '../images';
 import type { SkpTextureInfo } from '../index';
 import type { PackStats } from '../worker/pack';
 import type { Mixed } from './filetext';
+import type { Site } from './fitjob';
 
 export interface ParseRequest {
   id: number;
@@ -200,21 +201,31 @@ export interface RunAsk {
   units: string;
   cabs: CabBody[];
   /** 놓을 장: cabs의 몇째, 왼쪽 벽에서 왼쪽 끝까지와 바닥에서 밑까지, 새 폭 · 깊이 · 높이(그대로면 null), 이름 */
-  items: { cab: number; at: [x: number, z: number]; to: SizeAsk['to']; name: string }[];
+  items: { cab: number; at: [x: number, z: number]; to: SizeAsk['to']; name: string; /** 618차: 옆 벽에 놓음, 좌우를 뒤집음, 문의 경첩이 있는 쪽(뒤집은 다음) */ wall?: 1; flip?: true; hand?: 'left' | 'right' }[];
   /** 벽과 벽, 벽과 기둥 사이마다 왼쪽부터 놓인 것: items의 몇째이거나, 상판과 걸레받이가 지나가는 빈 자리. open: 그 끝에는 필러를 두지 않는다 */
-  spans: { from: number; to: number; open: [boolean, boolean]; row: (number | [x: number, wide: number])[] }[];
+  spans: { from: number; to: number; open: [boolean, boolean]; row: (number | [x: number, wide: number])[]; /** 618차: 옆 벽의 것, 위 줄의 것, 귀에 닿는 것 */ wall?: 1; high?: true; corner?: true; /** 왼쪽과 오른쪽 끝이 벽이다(기둥이나 창이 아니라) */ ends?: [boolean, boolean] }[];
+  /** 618차: 벽마다의 틀(없으면 곧은 벽 하나): 장면에서 본 오른쪽과 방 쪽, X와 y가 0인 자리, 잰 벽, 장의 뒤를 벽의 줄에서 띄운 만큼. 자리(at · from · to)는 모두 이 틀의 X다 */
+  walls?: { u: [number, number]; n: [number, number]; o: [number, number]; site: Site; push: number }[];
+  /** 618차: ㄱ자의 귀. at: 첫 벽의 어느 끝인가(0 왼쪽), ends: 벽마다 귀의 X, 줄마다 귀까지 가는 벽과 거기 놓인 ㄱ자 장의 두 다리의 깊이 */
+  corner?: { at: 0 | 1; ends: [number, number]; low: RunCorner | null; high: RunCorner | null };
   /** 필러의 가장 좁고 넓은 폭, 걸레받이가 앞면에서 들어간 거리, 무엇을 넣나 */
   rules: { least: number; most: number; inset: number; sides: boolean; between: boolean; kick: boolean };
   panel: { mat: string; color?: [number, number, number, number]; thick: number };
   /** 상판: 벽을 따라 처음과 끝, 밑면의 높이, 벽에서의 깊이 */
-  top: { mat: string; color?: [number, number, number, number]; thick: number; spans: [from: number, to: number, z: number, deep: number][] } | null;
+  top: { mat: string; color?: [number, number, number, number]; thick: number; spans: [from: number, to: number, z: number, deep: number][]; /** 618차: 벽을 따라 깎거나 기둥을 따낸 것: 밑면의 높이와 고리(틀의 X · y) */ rings?: { z: number; ring: [number, number][]; wall?: 1 }[] } | null;
   /** 더하는 판의 이름(화면 언어): 필러마다의 틀({0} = 옆 장의 이름)과 상판 */
-  names: { left: string; right: string; between: string; kick: string; top: string };
+  names: { left: string; right: string; between: string; kick: string; top: string; inleft?: string; inright?: string };
+}
+export interface RunCorner {
+  own: 0 | 1;
+  ell: { long: number; side: number } | null;
 }
 /** 617차: 지을 수 없는 장(items의 몇째)과 까닭, 지었지만 살필 것 */
 export interface RunMade {
   stops: { item: number; report: SizeReport }[];
   notes: { item: number; report: SizeReport }[];
+  /** 618차: 귀마다: 옆 줄의 첫 장의 문과 서랍이 열리는 데 드는 폭(need)과 지금의 폭(gap). blocked: 귀까지 간 줄의 장이 옆 줄의 장에 by만큼 가려 열리지 않는다 */
+  corners?: { high: boolean; item: number; by: number; gap: number; deg: number | null; guess: boolean; blocked?: true }[];
 }
 /** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */
 export interface FitAsk {
@@ -224,6 +235,8 @@ export interface FitAsk {
   cuts: { i: number; n: [number, number, number]; ring: [number, number, number][]; round?: true }[];
   /** 617차: 벽까지 넓히고 깎을 상판. u · n: 벽을 보고 오른쪽과 벽에서 방 쪽, box: 그 두 쪽으로 처음 차지한 자리(장면의 좌표 × mm), back: 오른쪽의 자리마다 벽 쪽으로 더 갈 만큼, left · right: 뒤와 앞에서 그 옆으로 더 갈 만큼 */
   trims?: { i: number; u: [number, number, number]; n: [number, number, number]; box: [u0: number, u1: number, v0: number, v1: number]; back: [at: number, by: number][]; left: [number, number] | null; right: [number, number] | null }[];
+  /** 618차: 기둥만큼 따낼 누운 판들: 위에서 본 네모 */
+  notches?: { i: number; ring: [number, number, number][] }[];
 }
 /** 뚫지 못한 구멍(cuts의 몇째). miss: 그 자리에 판이 없음, edge: 판의 끝에 걸침, hit: 다른 구멍이나 홈에 걸침 */
 export interface FitStop {
@@ -956,7 +969,8 @@ export interface MeshResult {
   sized?: SizeMade;
   /** 616차: 뚫지 못한 구멍들(지은 장면은 made) */
   /** kept(617차): 모양이 복잡해 깎지 못한 상판(trims의 몇째). bevels: 줄마다 눕혀 켠 변(도면의 왼쪽 · 오른쪽 · 위쪽 · 아래쪽)과 각(도) */
-  fitted?: { stops: FitStop[]; kept?: number[]; bevels?: { row: number; side: 0 | 1 | 2 | 3; deg: number }[] };
+  /** whole(618차): 기둥만큼 따내지 못한 판(notches의 몇째) */
+  fitted?: { stops: FitStop[]; whole?: { notch: number; why: FitStop['why'] }[]; kept?: number[]; bevels?: { row: number; side: 0 | 1 | 2 | 3; deg: number }[] };
   /** 617차: 보관할 꼴로 옮긴 가구, 장들로 지은 답 */
   cab?: CabBody;
   run?: RunMade;

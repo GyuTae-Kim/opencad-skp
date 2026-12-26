@@ -121,6 +121,17 @@ export class ResizeView {
     this.svg?.remove();
     this.svg = null;
   }
+  /** 618차: 그 가구의 새 폭을 칸에 넣어 둔다(만들기 전 점검이 부른다). 짓는 것은 사람이 누른다 */
+  async want(no: number, mm: number): Promise<void> {
+    if (!this.list) return;
+    this.turn++;
+    [this.no, this.busy, this.size] = [no, '', null];
+    this.reset();
+    await this.measure();
+    const { per } = plainUnit(this.d.units);
+    this.to[0] = num(mm / per, 1 + Math.ceil(Math.log10(per)), usesDecimalComma(document.documentElement.lang || 'ko'));
+    this.draw();
+  }
   /** 가구를 다시 나눴다 */
   regroup(): void {
     if (!this.list) return;

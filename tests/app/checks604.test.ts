@@ -75,7 +75,7 @@ const open = async ({ scene, out }: Made, print?: number) => {
   bars.set(list, out.prints ?? null);
   const calls: string[] = [];
   const boxes: { min: readonly number[]; max: readonly number[] }[] = [];
-  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호'), rehung: () => void calls.push('다시 닮'), layAt: (row, nth) => out.lays?.[row]?.[nth] ?? null }, d, furn, nest, bars);
+  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호'), rehung: () => void calls.push('다시 닮'), layAt: (row, nth) => out.lays?.[row]?.[nth] ?? null, widen: (no, mm) => void calls.push(`폭 ${no} ${mm.toFixed(1)}`) }, d, furn, nest, bars);
   view.set(list, out.shapes!);
   view.render(root);
   view.open();
@@ -221,7 +221,7 @@ describe('604차: 만들기 전 점검', () => {
     await a.set('[data-check-field="sizes"]', '18');
     expect(a.rows().filter((s) => s.includes('쓰는 두께 가운데 가장 가까운 것 18 mm')).length).toBe(a.list.rows.filter((r) => r.size[2] !== 18).length);
     forgetChecks();
-    expect(loadChecks('mm', false)).toEqual({ typed: { thin: '2', edge: '3', loose: '3', angle: '85', sizes: '18', lap: '', pass: '', play: '' }, off: ['pull'] });
+    expect(loadChecks('mm', false)).toEqual({ typed: { thin: '2', edge: '3', loose: '3', angle: '85', sizes: '18', lap: '', pass: '', play: '', load: '', least: '600', creep: '', ends: '', pull: '', push: '', high: '' }, off: ['pull'] });
     expect([readField('sizes', '18; 4,5', 'mm', true), readField('thin', '1/16', 'in', false), readField('sizes', '18, x', 'mm', false)]).toEqual([[18, 4.5], expect.closeTo(1.5875), null]);
   });
   it('원판에 들지 않는 판을 「원판에 앉히기」에 적은 크기로 본다', async () => {
@@ -234,9 +234,9 @@ describe('604차: 만들기 전 점검', () => {
     const a = await open(clean);
     expect([a.texts('.check-said'), a.rows(), a.root.querySelector<HTMLDetailsElement>('.check-seen')!.open]).toEqual([['살필 것을 찾지 못했습니다.'], [], true]);
     const seen = a.texts('.check-seen li');
-    // 613차: 철물 구멍의 틀 +1. 기억한 틀이 없으면 보지 않았다고 적는다. 616차: 선반 구멍 줄 +1
-    expect(seen).toHaveLength(13);
-    expect(seen).toEqual(expect.arrayContaining(['서로 어긋난 선반 구멍 줄: 세운 판에 같은 간격으로 늘어선 구멍 줄이 없음', '철물 구멍의 틀과 다른 묶음: 「철물 구멍의 틀」에 기억한 틀이 없어 보지 않음', '문을 열 때 걸리는 것: 문으로 볼 것이 없음', '경첩에 걸리는 부품: 경첩도 컵 자리도 찾지 못해 보지 못함', '미닫이와 접는 문의 폭과 틈: 미닫이도 접는 문도 찾지 못함', '떠 있는 부품: 부품 5개를 봄 · 문과 서랍, 바닥에 놓인 것은 떠 있는 것으로 보지 않음']));
+    // 613차: 철물 구멍의 틀 +1. 기억한 틀이 없으면 보지 않았다고 적는다. 616차: 선반 구멍 줄 +1. 618차: 처지는 판 +1과 넘어지는 가구 +2(셈하지 않은 까닭과, 홀로 선 것으로 본다는 말)
+    expect(seen).toHaveLength(16);
+    expect(seen).toEqual(expect.arrayContaining(['하중에 처지는 판: 하중을 넣지 않아 셈하지 않은 판 2개', '앞으로 넘어지는 가구: 밀도를 넣지 않은 재질이 있어 셈하지 않은 가구 1개', '서로 어긋난 선반 구멍 줄: 세운 판에 같은 간격으로 늘어선 구멍 줄이 없음', '철물 구멍의 틀과 다른 묶음: 「철물 구멍의 틀」에 기억한 틀이 없어 보지 않음', '문을 열 때 걸리는 것: 문으로 볼 것이 없음', '경첩에 걸리는 부품: 경첩도 컵 자리도 찾지 못해 보지 못함', '미닫이와 접는 문의 폭과 틈: 미닫이도 접는 문도 찾지 못함', '떠 있는 부품: 부품 5개를 봄 · 문과 서랍, 바닥에 놓인 것은 떠 있는 것으로 보지 않음']));
   });
   it('CSV와 종이: 줄마다 번호와 잰 값, 두 부품의 그림. 네 언어에 한국어가 남지 않는다', async () => {
     const a = await open(made);
@@ -260,7 +260,7 @@ describe('604차: 만들기 전 점검', () => {
       await vi.waitFor(() => expect(a.root.querySelectorAll('.check-row').length).toBe(4), { interval: 5, timeout: 5_000 });
       const el = (await a.view.page())!;
       // 번역층이 보지 않는 칸은 앱이 옮겨 넣은 것이다. 부품의 이름은 파일의 글이다
-      const left = `${a.texts('[data-i18n-skip]').join('\n')}${el.textContent}${a.view.csv(lang)}`.replaceAll(/장-[가-힣]+|장\.skp/g, '');
+      const left = `${a.texts('[data-i18n-skip]').join('\n')}${el.textContent}${a.view.csv(lang)}`.replaceAll(/(?:낮은)?장-[가-힣]+|장\.skp/g, '');
       expect([lang, /[가-힣][^\n]{0,30}/.exec(left)?.[0] ?? '']).toEqual([lang, '']);
     }
     history.replaceState(null, '', '/');
@@ -277,5 +277,62 @@ describe('604차: 만들기 전 점검', () => {
     document.body.replaceChildren();
     const b = await open(model(0, 3));
     expect(b.rows().filter((s) => s.includes('인 줄')).map((s) => s.split(' | ')[1])).toEqual(['앞 변에서 350 mm인 줄 · 상대에 있는 구멍 1개가 없음']);
+  });
+  it('618차: 넣은 하중과 탄성 계수로 선반의 처짐과 바꿀 것을, 밀도와 누르는 힘으로 넘어지는 자세와 벽에 거는 힘을 적는다. 값은 기억하고, 셈한 값일 뿐이라고 종이에도 적는다. 네 언어에 한국어가 남지 않는다', async () => {
+    const boards: Board[] = [...cabinet('장', 900, 1800, undefined, 400), ['장-선반', [18, 20, 600], [864, 360, 18]], ['장-문', [2, -20, 2], [896, 18, 1796]]];
+    const model = read(suites([[{ name: '장', boards }, [0, 0, 0], undefined, 1]], 0, '파티클'));
+    const a = await open(model, 5);
+    const only = (kind: string): string[] => a.rows().filter((s) => s.includes(kind));
+    await a.set('[data-check-field="load"]', '100');
+    expect(a.texts('.check-seen li').find((s) => s.includes('탄성 계수'))).toBe('하중에 처지는 판: 탄성 계수를 넣지 않아 셈하지 않은 재질: 파티클');
+    await a.set('[data-check-mat^="e-"]', '2500');
+    // 양 끝이 옆판에 닿은 선반: 5qL⁴ ÷ 384EI. 두께는 세제곱으로, 폭은 처짐 ÷ 폭이 세제곱으로 준다
+    const w = (5 * (100e-6 * 9.80665) * 360 * 864 ** 4) / 384 / 2500 / ((360 * 18 ** 3) / 12);
+    const least = 864 / 600;
+    const [thick, wide] = [Math.ceil(18 * Math.cbrt(w / least)), 10 * Math.floor((864 * Math.cbrt(least / w)) / 10)];
+    const shelf = only('장-선반')[0]!;
+    expect(shelf).toMatch(new RegExp(`폭 864 mm의 ${Math.round(864 / w)}분의 1 · 놓은 무게 31.1 kg · 받침 왼쪽, 오른쪽: 옆판에 닿음 · 끝이 완전히 물렸으면 .* · 밀도를 넣지 않아 제 무게는 빠짐 · 두께 18 → ${thick} mm일 때 .* · 폭 864 → ${wide} mm일 때 `));
+    expect(Math.abs(Number(/\| ([\d.]+) mm 처짐/.exec(shelf)![1]) - w)).toBeLessThan(0.02 * w);
+    [...a.root.querySelectorAll<HTMLElement>('.check-widen')].at(-1)!.click();
+    expect(a.calls.at(-1)).toBe(`폭 0 ${(900 - 864 + wide).toFixed(1)}`);
+    // 판마다 넣은 무게는 이 파일에 기억한다
+    const i = [...a.root.querySelectorAll('.check-shelves label')].findIndex((x) => x.textContent!.includes('장-선반'));
+    const box = a.root.querySelectorAll<HTMLInputElement>('.check-shelves input')[i]!;
+    box.value = '2';
+    box.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(only('장-선반')).toEqual([]), { interval: 5, timeout: 5_000 });
+    expect(a.furn.kept!.shelves).toEqual([[expect.any(String), 2]]);
+    // ── 넘어짐 ──
+    await a.set('[data-check-mat^="d-"]', '700');
+    await a.set('[data-check-field="push"]', '300');
+    const kg = (x: Board): number => (x[2][0] * x[2][1] * x[2][2] * 700) / 1e9;
+    /** 앞(y 0)에서 뒤로 잰 모멘트(N·mm). 문은 앞으로 제 폭만큼 나간다 */
+    const own = boards.reduce((m, x) => m + kg(x) * 9.80665 * (x[0] === '장-문' ? 2 + 448 : 0 - x[1][1] - x[2][1] / 2), 0);
+    const net = own + 300 * (2 + 896);
+    const tip = a.rows().filter((s) => s.startsWith('가구 | '));
+    // 문이 무거워 누르지 않아도 넘어간다
+    expect([own > 0, tip]).toEqual([true, [`가구 | 문을 모두 열었을 때 · 누르지 않아도 앞으로 넘어감 · 벽에 거는 힘 ${Math.round(own / 1800)} N(바닥에서 1800 mm) · 끝을 300 N의 힘으로 누르면 벽에 거는 힘 ${Math.round(net / 1800)} N`]]);
+    expect(a.view.csv('ko').split('\r\n').find((x) => x.includes('넘어감'))!.split(',').slice(8, 10)).toEqual([String(+(net / 1800).toFixed(1)), '"N"']);
+    // 셈한 값일 뿐이다
+    const page = (await a.view.page())!;
+    expect([page.textContent!.includes('안전하다고 보증하지 않습니다.'), page.querySelectorAll('.step-cell').length > 0]).toEqual([true, true]);
+    await a.set('[data-check-field="creep"]', '0.5');
+    expect(a.texts('.nest-error')).toEqual(['1이거나 1보다 큰 수를 넣으세요.']);
+    // 나라마다 소수점이 달라 정수로
+    await a.set('[data-check-field="creep"]', '2');
+    for (const lang of ['en', 'de', 'ja', 'zh-CN']) {
+      i18n?.();
+      history.replaceState(null, '', `/?lang=${lang}`);
+      i18n = await installLocalization(document.body);
+      a.root.replaceChildren();
+      a.view.render(a.root);
+      a.view.regroup();
+      await vi.waitFor(() => expect(a.root.querySelectorAll('.check-row').length).toBeGreaterThan(1), { interval: 5, timeout: 5_000 });
+      const left = `${a.root.textContent}${(await a.view.page())!.textContent}${a.view.csv(lang)}`.replaceAll(/장-[가-힣]+|장\.skp|파티클/g, '');
+      expect([lang, /[가-힣][^\n]{0,30}/.exec(left)?.[0] ?? '']).toEqual([lang, '']);
+    }
+    await a.set('[data-check-mat^="e-"]', '');
+    await vi.waitFor(() => expect(a.texts('.check-seen li').filter((s) => s.includes('파티클')).map((s) => s.replace('파티클', '')).join()).toMatch(/^[^가-힣]+$/), { interval: 5, timeout: 5_000 });
+    history.replaceState(null, '', '/');
   });
 });

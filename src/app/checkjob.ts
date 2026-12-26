@@ -7,6 +7,7 @@
  * - 607차: 문짝마다 여는 법은 convert/slides.ts가 정한다. 미는 문은 양옆으로 밀고 접는 문은 접어 보아 걸리는 것을 적고, 겹치는 폭 · 드나드는 폭 · 레일과의 틈 · 접었을 때 나오는 깊이는 잰 대로 적는다(fit). 넣은 하한보다 작을 때만 살필 것이다
  * - 613차: 기억한 철물 구멍의 틀(setsview.ts)과 다른 묶음 · 짝이 없거나 어긋난 묶음 · 철물과 구멍의 한쪽만 있는 자리도 적는다
  * - 616차: 마주 보는 판과 같은 면의 앞뒤에서 선반 구멍 줄의 높이와 간격이 다른 것, 한 줄에만 빠진 구멍도 적는다(convert/pegrows.ts)
+ * - 618차: 누운 판이 하중에 얼마나 처지는지와, 문을 열고 서랍을 뺐을 때 가구가 앞으로 넘어지는지도 적는다(bearjob.ts). 사람이 넣은 값으로 셈한 것이고 안전하다고 보증하지 않는다
  * - 철물로 세는 것은 「철물 목록」의 것 그대로다. 파고든 것으로는 세지 않는다(나사는 판에 박혀 있는 것이 맞다)
  */
 import { type Afloat, type Bite, doorsOver, type Fronts, type FrontAsk, frontsOf, type Hinge, type Hit, type Leaf, meetAll, type Motion, motionOf, nearest, type Open, posed, pullOf, roomsOf, type Sight, sightFor, type Snag, snagsOf, type Solid, swingOf, boxOfTris } from '../convert/clash';
@@ -15,6 +16,7 @@ import { pegRows, type RowMiss, type RowOf, type Upright } from '../convert/pegr
 import type { V3 } from '../convert/remesh';
 import { actsOf, foldedAt, type Folding, foldingOf, foldOf, openingOf, pullBehind, pushedAt, slideBy, stackOf, type Track, trackOf, type Way } from '../convert/slides';
 import { boxOf, pieceOf } from './apartmesh';
+import { type BearAsk, type BearValues, type Pose, sagAll, type Sagged, tipAll, type Tipped } from './bearjob';
 import { type CutName, type Fault, holesOf, oddThick, unmatched } from './checks';
 import type { SkpDoc } from './doc';
 import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
@@ -29,9 +31,10 @@ import { boardsOf } from './setjob';
 import type { SetsFind } from './setsview';
 import { turnOf } from './sizelay';
 import { standOf } from './steplay';
-import { mmPerSceneUnit, plainUnit } from './units';
+import { mmPerSceneUnit, plainUnit, type UnitsDisplay } from './units';
+import type { Edge, Why as Held } from '../convert/bears';
 
-export type Key = 'bite' | 'floor' | 'wall' | 'mate' | 'set' | 'peg' | 'hinge' | 'swing' | 'pull' | 'fit' | 'sheet' | 'thick' | 'float';
+export type Key = 'bite' | 'floor' | 'wall' | 'mate' | 'set' | 'peg' | 'hinge' | 'swing' | 'pull' | 'fit' | 'sag' | 'tip' | 'sheet' | 'thick' | 'float';
 /** 보는 차례와 이름 */
 export const CHECKS: Readonly<Record<Key, string>> = {
   bite: '서로 파고든 부품',
@@ -44,6 +47,8 @@ export const CHECKS: Readonly<Record<Key, string>> = {
   swing: '문을 열 때 걸리는 것',
   pull: '서랍을 뺄 때 걸리는 것',
   fit: '미닫이와 접는 문의 폭과 틈',
+  sag: '하중에 처지는 판',
+  tip: '앞으로 넘어지는 가구',
   sheet: '원판이나 원재에 들지 않는 부품',
   thick: '두께가 흔한 두께와 다른 판',
   float: '떠 있는 부품',
@@ -60,8 +65,16 @@ export interface Values {
   lap: number;
   pass: number;
   play: number;
+  /** 618차: 처짐과 넘어짐 */
+  bear?: BearValues;
 }
 export type { Way };
+/** 618차: 파운드 하나의 kg과 N. 피트 · 인치로 그린 모형에서는 lb와 lbf로 적는다 */
+export const [LB, LBF] = [0.45359237, 4.4482216152605];
+export const heavyUnits = (u: UnitsDisplay): { inch: boolean } => ({ inch: ['in', 'ft', 'yd'].includes(plainUnit(u).name) });
+const EDGES: Readonly<Record<Edge, string>> = { left: '왼쪽', right: '오른쪽', back: '뒤', front: '앞', mid: '가운데' };
+const HELD: Readonly<Record<Held, string>> = { slot: '홈에 듦', rest: '밑에서 받침', pinned: '구멍을 맞춰 붙임', hung: '위의 판에 붙임', touch: '옆판에 닿음', near: '옆판과 떠 있음(얹힌 것으로 봄)' };
+export const POSES: Readonly<Record<Pose, string>> = { shut: '모두 닫았을 때', doors: '문을 모두 열었을 때', one: '가장 무거운 서랍을 뺐을 때', drawers: '서랍을 모두 뺐을 때', all: '문을 모두 열고 서랍을 모두 뺐을 때' };
 
 /** 함께 옮긴 것들과, 셈의 좌표의 점들을 그 자세로 옮기는 법 */
 export interface Moved {
@@ -84,6 +97,10 @@ export interface Find {
   /** 잰 값: mm이거나 도 */
   value: number;
   deg?: true;
+  /** 618차: mm도 도도 아닌 값의 단위(N) */
+  in?: string;
+  /** 618차: 처진 판이면 셈한 것 */
+  sagged?: Sagged;
   /** CSV: 부품 번호와 몇째, 상대의 것 */
   ids: [no: string, nth: string][];
   places: Place[];
@@ -199,14 +216,18 @@ export interface CheckAsk {
   sets?: { finds: SetsFind[]; seen: Mixed[] } | null;
   /** 616차: 놓인 판의 자세(convert/lays.ts) */
   layAt?: (row: number, nth: number) => PlateLay | null;
+  /** 618차: 재질과 철물, 판마다 넣은 값 */
+  bears?: BearAsk | null;
 }
 export interface Report {
   finds: Find[];
   /** 본 것과 보지 못한 것 */
   seen: Record<Key, Mixed[]>;
+  /** 618차: 셈한 누운 판들(3D의 색) */
+  sagged: Sagged[];
 }
 
-export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, bars, sets, layAt }: CheckAsk): Generator<void, Report> {
+export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, bars, sets, layAt, bears }: CheckAsk): Generator<void, Report> {
   const keys = new Map(model.doors.map((x) => [x.leaf, x.key]));
   const { per, name: unit } = plainUnit(d.units);
   const digits = 1 + Math.ceil(Math.log10(per));
@@ -286,8 +307,10 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     return r;
   };
   const swung = (sight: Sight, leaf: Leaf, m: Motion, deg: number): Moved => ({ own: [...leaf.own, ...leaf.along], go: back(sight, (q) => posed(q, m, deg)) });
+  const every: ReturnType<typeof actsOf>[] = [];
   for (const { unit: unit_, ask, sight, fronts } of model.units) {
     const acts = actsOf(fronts, (x) => ways.get(keys.get(x)!) ?? '');
+    every.push(acts);
     /** 문마다 볼 쪽들과, 그쪽으로 열리는 각 */
     const opens = new Map<Leaf, { m: Motion; deg: number }[]>();
     const away: Leaf[] = [...acts.slides.flat(), ...acts.folds.flatMap((x) => x.runs[0]!.leaves)];
@@ -428,6 +451,59 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
   look('pull', count.drawers ? [`서랍 ${fmtCount(count.drawers)}개를 제 길이만큼 빼 봄`] : ['서랍으로 볼 통이 없음']);
   look('hinge', count.hung ? [`경첩이나 컵 자리가 있는 문 ${fmtCount(count.hung)}짝을 봄`] : ['경첩도 컵 자리도 찾지 못해 보지 못함']);
 
+  // ── 618차: 처짐과 넘어짐 ──
+  let sagged: Sagged[] = [];
+  if (bears && values.bear) {
+    const v = values.bear;
+    const { inch } = heavyUnits(d.units);
+    const [mass, force] = [(kg: number): string => (inch ? `${fmtNum(kg / LB, 1)} lb` : `${fmtNum(kg, 1)} kg`), (N: number): string => (inch ? `${fmtNum(N / LBF, 0)} lbf` : `${fmtNum(N, 0)} N`)];
+    sagged = yield* sagAll(model, list, furn, bears, v);
+    /** 받치는 것: 같은 법끼리 모아 */
+    const propped = ({ lying }: Sagged): Mixed => {
+      const by = new Map<Held, Set<Edge>>();
+      for (const b of lying.bears) by.set(b.why, (by.get(b.why) ?? new Set()).add(b.edge));
+      return joinMixed([...by].map(([why, l]): Mixed => mix`${F([...l].map((e) => uiText(EDGES[e])).join(', '))}: ${F(uiText(HELD[why]))}`), ', ');
+    };
+    const told = (x: Sagged): Mixed[] => [
+      [`${fine(x.sag)} ${unit} 처짐`], mix`폭 ${F(`${n(x.span)} ${unit}`)}의 ${F(fmtNum(x.span / x.sag, 0))}분의 1`, mix`놓은 무게 ${F(mass(x.kg))}`, mix`받침 ${put(propped(x))}`,
+      ...(x.lying.bands.length ? [['앞이나 밑에 붙인 띠까지 셈함']] : []), ...(x.lying.shy ? [['뒤에 닿기만 한 것은 받침으로 보지 않음']] : []),
+      ...(x.other === null ? [] : [v.fixed ? mix`끝이 얹혔을 뿐이면 ${F(`${fine(x.other)} ${unit}`)}` : mix`끝이 완전히 물렸으면 ${F(`${fine(x.other)} ${unit}`)}`]), ...(x.self ? [] : [['밀도를 넣지 않아 제 무게는 빠짐']]),
+    ];
+    const lines = new Map<string, number>();
+    const say = (m: Mixed): void => { lines.set(mixText(m), (lines.get(mixText(m)) ?? 0) + 1); };
+    for (const x of sagged) {
+      if (x.lack) continue;
+      if (x.ratio === null || x.ratio <= 1) { say(mix`${F(mixText(partsName(model, list, furn, [x.k])))}: ${put(joinMixed(told(x)))}`); continue; }
+      const { thick, wide, mid } = x.fixes;
+      const to = (mm: number): string => `${fine(mm)} ${unit}`;
+      add('sag', [x.k], null, joinMixed([...told(x), ...(thick ? [mix`두께 ${F(`${n(x.lying.size[2])} → ${n(thick[0])} ${unit}`)}일 때 ${F(to(thick[1]))}`] : []), ...(wide ? [mix`폭 ${F(`${n(x.lying.size[0])} → ${n(wide[0])} ${unit}`)}일 때 ${F(to(wide[1]))}`] : []), ...(mid === undefined ? [] : [mix`가운데를 받치면 ${F(to(mid))}`])]), x.sag, { at: null });
+      [...finds.values()].at(-1)!.sagged ??= x;
+    }
+    const lacks = (k: Sagged['lack']): Sagged[] => sagged.filter((x) => x.lack === k);
+    const blanks = (l: readonly Sagged[]): Mixed => joinMixed([...new Map(l.map((x) => { const { mats: m } = list.rows[furn.aparts[model.aparts[x.k]![0]!]!.row]!; return [m.join('\n'), m.length ? joinMixed(m.map((q) => [nameText(q)]), ' / ') : (['재질 없음'] as Mixed)] as const; })).values()], ', ');
+    const [load, stiff, hole, free] = (['load', 'e', 'hole', 'free'] as const).map(lacks) as [Sagged[], Sagged[], Sagged[], Sagged[]];
+    look('sag', ...[...lines].map(([text, k]): Mixed => mix`${F(text)}${k > 1 ? ` × ${fmtCount(k)}` : ''}`), ...(sagged.length ? [] : [['누운 판이 없음']]), ...(load.length ? [[`하중을 넣지 않아 셈하지 않은 판 ${fmtCount(load.length)}개`]] : []), ...(stiff.length ? [mix`탄성 계수를 넣지 않아 셈하지 않은 재질: ${put(blanks(stiff))}`] : []),
+      ...(hole.length ? [[`크게 뚫거나 따내 네모로 볼 수 없는 판 ${fmtCount(hole.length)}개는 셈하지 않음`]] : []), ...(free.length ? [mix`받치는 것을 찾지 못한 판: ${put(partsName(model, list, furn, free.map((x) => x.k)))}`] : []), ...(v.least === null && sagged.some((x) => !x.lack) ? [['봐주는 처짐을 넣지 않아 넘는지는 보지 않음']] : []));
+    // ── 넘어짐 ──
+    const blank = { hung: 0, foot: 0, dense: 0 };
+    for (const x of (yield* tipAll(model, list, furn, bears, v, every))) {
+      const { unit: own, ask, sight } = model.units[x.unit]!;
+      if (x.lack) { blank[x.lack]++; continue; }
+      const who_: Mixed = own ? mix`가구 ${F(String(own.no))}` : ['가구'];
+      const high = `${n(x.high)} ${unit}`;
+      for (const { pose, plain, pushed, moved } of x.poses) {
+        if (!(plain.pull > 0) && !(pushed && pushed.pull > 0)) continue;
+        const text = joinMixed([[POSES[pose]], plain.pull > 0 ? ['누르지 않아도 앞으로 넘어감'] : mix`끝을 ${F(force(v.push!))}의 힘으로 누르면 앞으로 넘어감`, ...(plain.pull > 0 ? [mix`벽에 거는 힘 ${F(force(plain.pull))}(바닥에서 ${F(high)})`] : []), ...(pushed && pushed.pull > 0 ? [plain.pull > 0 ? mix`끝을 ${F(force(v.push!))}의 힘으로 누르면 벽에 거는 힘 ${F(force(pushed.pull))}` : mix`벽에 거는 힘 ${F(force(pushed.pull))}(바닥에서 ${F(high)})`] : [])]);
+        const all = [...ask.own, ...ask.hard];
+        finds.set(JSON.stringify(['tip', x.unit, pose]), { kind: 'tip', a: who_, text, value: inch ? Math.max(plain.pull, pushed?.pull ?? 0) / LBF : Math.max(plain.pull, pushed?.pull ?? 0), in: inch ? 'lbf' : 'N', ids: [['', '']], places: [{ own: all, first: all.length, at: null, moved: moved.map((m) => ({ own: m.own, go: back(sight, m.go) })) }] });
+      }
+      const times = (t: Tipped['poses'][number]['plain']): string => (t.over > 0 ? fmtNum(Math.min(99, t.hold / t.over), 1) : '99+');
+      look('tip', mix`${put(who_)}: ${put(joinMixed([[F(mass(x.kg))], mix`딛은 앞 끝에서 무게중심까지 ${F(`${n(x.back)} ${unit}`)}`, ...x.poses.filter((p) => p.pose !== 'shut').map((p): Mixed => mix`${F(uiText(POSES[p.pose]))} 버티는 힘이 넘기는 힘의 ${F(times(p.plain))}배${put(p.pushed ? mix`, 누르면 ${F(times(p.pushed))}배` : [])}`), ...(x.bare ? [[`무게를 넣지 않은 철물 ${fmtCount(x.bare)}개는 빠짐`]] : [])]))}`);
+    }
+    look('tip', ...(blank.dense ? [[`밀도를 넣지 않은 재질이 있어 셈하지 않은 가구 ${fmtCount(blank.dense)}개`]] : []), ...(blank.hung ? [[`바닥에 서지 않은 가구 ${fmtCount(blank.hung)}개는 보지 않음`]] : []), ...(blank.foot ? [[`바닥에 닿은 데를 찾지 못한 가구 ${fmtCount(blank.foot)}개`]] : []), ['벽이나 옆 장에 걸지 않고 홀로 선 것으로 봄']);
+  } else for (const k of ['sag', 'tip'] as const) look(k, ['셈에 드는 값을 넣지 않아 보지 않음']);
+  yield;
+
   // ── 구멍과 홈 ──
   const cut = (c: CutName): Mixed => {
     const one: Mixed = c.long ? [`폭 ${n(c.size)}의 긴 구멍`] : c.round ? [c.side ? `지름 ${n(c.size)}의 옆면 구멍` : `지름 ${n(c.size)}의 구멍`] : [c.side ? `폭 ${n(c.size)}의 옆면 홈` : `폭 ${n(c.size)}의 홈`];
@@ -546,5 +622,5 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     addRow('thick', x.row, joinMixed([[`두께 ${fine(t)} ${unit}`], x.count === undefined ? [`쓰는 두께 가운데 가장 가까운 것 ${fine(x.like!)} ${unit}`] : [`같은 재질의 다른 판 ${fmtCount(x.count)}개는 ${fine(x.like!)} ${unit}`]]), Math.abs(t - x.like!));
   }
   look('thick', [`판 ${fmtCount(list.rows.filter((r) => !r.bar).length)}종을 봄`], ...(values.sizes.length ? [] : [['쓰는 두께를 적지 않아 같은 재질끼리 1 mm 안에서 다른 것만 봄']]));
-  return { finds: KEYS.flatMap((k) => [...finds.values()].filter((x) => x.kind === k)), seen };
+  return { finds: KEYS.flatMap((k) => [...finds.values()].filter((x) => x.kind === k)), seen, sagged };
 }

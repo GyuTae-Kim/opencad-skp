@@ -5,6 +5,7 @@
  * - 더하는 판: 앞면의 고리를 두께만큼 뒤로 민 것이다. 구성 나무의 끝에 새 노드로 두어 이름이 부품표에 그대로 나온다
  * - 구멍: 그 부품에서 구멍의 고리를 통째로 품은 맞은 두 면을 찾아 고리를 더해 다시 채우고, 사이에 벽을 세운다. 홈의 바닥에 들면 그 바닥에서 뚫는다. 고리가 면의 변이나 다른 구멍 · 홈에 걸치거나, 그 사이를 옆면의 구멍이 지나가면 뚫지 않고 까닭을 준다(stops)
  * - 617차: 더하는 판의 뒷면의 고리를 따로 주면(back) 옆 변이 비스듬한 판이다. 상판(trims)은 뒤와 옆의 변에 놓인 점을 벽까지 옮기고, 벽이 꺾이는 데에서 뒷면을 나눈다. 뒷면에 구멍이 있거나 모서리를 깎아 평평한 면이 남지 않으면 그대로 두고 말한다(kept)
+ * - 618차: 기둥에 걸린 누운 판은 기둥만큼 따낸다(notches — notch.ts). 옮기거나 덜어 낸 모서리는 그 노드의 선분에서 고친다
  * - 일의 양: 더한 판의 꼭짓점의 수의 제곱, 뚫을 부품의 삼각형 수 × 구멍의 수
  */
 import type { LineSet3d, Mesh3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
@@ -18,8 +19,11 @@ import type { SkpMaterialStat } from '../scene';
 import type { P2 } from './dxf';
 import { fillLoops } from './fill';
 import { BARE } from './finish';
+import { insideOf, notchOf } from './notch';
 import { inOrder, type Made, type Piece, pieces, rebuild, runTree, shownIn, splitOff, type V3 } from './remesh';
 
+/** 따낼 네모를 넓히는 만큼(mm) */
+const SKIN = 0.002;
 /** 색을 모르는 판 */
 const WHITE = [1, 1, 1, 1] as const;
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
@@ -162,7 +166,7 @@ function split(l: readonly V3[], { on, at, cuts }: ReturnType<typeof trimmer>): 
   });
 }
 
-export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, parts: SceneParts): { scene: Scene3d; parts: SceneParts; stops: FitStop[]; kept: number[] } {
+export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, parts: SceneParts): { scene: Scene3d; parts: SceneParts; stops: FitStop[]; kept: number[]; whole: { notch: number; why: FitStop['why'] }[] } {
   const mm = mmPerSceneUnit(scene.units);
   const stats = (scene.meta?.materialStats ?? []) as SkpMaterialStat[];
   const index = readFaceIndex(scene);
@@ -256,10 +260,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     }
     made.push({ s: holes, id: scene.meshes[source.item]!.id });
     for (const { s, id } of made) {
-      const from = scene.meshes.find((m) => m.id === id)!;
-      const { texture: _1, uvs: _2, uvTransform: _3, backTexture: _4, backUvs: _5, backUvTransform: _6, normals: _7, edges: _8, origin: _9, colors: _10, ...bare } = from;
-      void [_1, _2, _3, _4, _5, _6, _7, _8, _9, _10];
-      more.push({ made: { item: { ...bare, id: `${id}~fit${more.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+      more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
     }
     rule(drawn, node, (k) => arcs[k]!);
   }
@@ -269,7 +270,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
   /** 옮긴 모서리: 선의 그물 → 새 자리 */
   const drawnAt = new Map<number, Float32Array>();
   const all = scene.lines.map((_, i): SceneParts[number] => [scene.meshes.length + i, null]);
-  const runsAt = ask.trims?.length ? pieces(scene, runTree(scene), all) : new Map<number, Piece[]>();
+  const runsAt = ask.trims?.length || ask.notches?.length ? pieces(scene, runTree(scene), all) : new Map<number, Piece[]>();
   ask.trims?.forEach((trim, k) => {
     const part = aparts[trim.i];
     const node = part ? (part.node >= 0 ? part.node : (part.path.at(-1) ?? -1)) : -1;
@@ -309,9 +310,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
       for (const x of tris) m.of[x] = 1;
     }
     for (const [id, s] of made) {
-      const { texture: _1, uvs: _2, uvTransform: _3, backTexture: _4, backUvs: _5, backUvTransform: _6, normals: _7, edges: _8, origin: _9, colors: _10, ...bare } = scene.meshes.find((m) => m.id === id)!;
-      void [_1, _2, _3, _4, _5, _6, _7, _8, _9, _10];
-      more.push({ made: { item: { ...bare, id: `${id}~fit${more.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+      more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
     }
     // 모서리: 그 노드의 선분을 함께 옮긴다. 꺾이는 데가 있으면 첫 토막만 두고 나머지를 더한다
     const extra: number[] = [];
@@ -334,6 +333,66 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     rule(extra, node);
   });
 
+  // ── 618차: 기둥에서 따내기 ──
+  const uncut: { notch: number; why: FitStop['why'] }[] = [];
+  /** 덜어 낸 모서리: 선의 그물 → 선분들 */
+  const gone = new Map<number, Set<number>>();
+  const byBoard = new Map<number, number[]>();
+  ask.notches?.forEach((x, k) => byBoard.set(x.i, [...(byBoard.get(x.i) ?? []), k]));
+  for (const [i, ks] of byBoard) {
+    const part = aparts[i];
+    const node = part ? (part.node >= 0 ? part.node : (part.path.at(-1) ?? -1)) : -1;
+    const up: V3 = [0, 0, 1];
+    const axes = axesOf(up);
+    const found = part ? facesOf(scene, index, part) : null;
+    const loops = found?.map(({ points, m }) => { const [e1, e2] = axesOf(m); return rimOf(points, (p) => [dot(p, e1), dot(p, e2)], true); });
+    if (!found || !loops || loops.some((l) => !l?.length)) { for (const notch of ks) uncut.push({ notch, why: 'hit' }); continue; }
+    /** 지금까지 남은 면들. from: 처음의 어느 면의 재질인가, old: 손대지 않은 처음의 면 */
+    let now = found.map(({ m }, k) => ({ loops: loops[k]!, m, from: k, old: true }));
+    const fresh: [V3, V3][] = [];
+    const rings: P2[][] = [];
+    for (const k of ks) {
+      // 판의 끝과 꼭 맞는 기둥도 그 끝을 덮게 조금(0.002 mm) 넓힌다
+      const own = ask.notches![k]!.ring.map((p) => p.map((v) => v / mm) as V3);
+      const ring = own.map((p, j) => [1, 3].reduce<V3>((q, by) => add(q, unit(add(p, own[(j + by) % 4]!, -1)), SKIN / mm), p));
+      const got = notchOf(now, ring, up, axes);
+      if (typeof got === 'string') { if (got !== 'miss') uncut.push({ notch: k, why: got }); continue; }
+      const by = new Map(got.faces.map((x) => [x.k, x.parts]));
+      now = [...now.flatMap((f, j) => { const l = by.get(j); return l ? l.map((own) => ({ ...f, loops: own, old: false })) : [f]; }), ...got.walls.map((w) => ({ loops: [w.loop], m: w.m, from: now[w.like]!.from, old: false }))];
+      for (const x of got.edges) fresh.push(x);
+      const r = ring.map((p): P2 => [dot(p, axes[0]), dot(p, axes[1])]);
+      rings.push(r.reduce((s, p, j) => { const q = r[(j + 1) % 4]!; return s + p[0] * q[1] - q[0] * p[1]; }, 0) > 0 ? r : [...r].reverse());
+    }
+    if (!rings.length) continue;
+    const made = new Map<string, Solid>();
+    const ok = now.every((f) => { if (f.old) return true; const { id } = scene.meshes[found[f.from]!.item]!; const s = made.get(id) ?? blank(); made.set(id, s); return face(s, f.loops, f.m); });
+    if (!ok) { for (const notch of ks) uncut.push({ notch, why: 'hit' }); continue; }
+    const still = new Set(now.flatMap((f) => (f.old ? [f.from] : [])));
+    found.forEach(({ item, tris }, k) => {
+      if (still.has(k)) return;
+      let m = marks.get(item);
+      if (!m) marks.set(item, (m = { of: new Uint16Array(Math.floor((scene.meshes[item]!.indices?.length ?? scene.meshes[item]!.positions.length / 3) / 3)), kinds: 1 }));
+      for (const x of tris) m.of[x] = 1;
+    });
+    for (const [id, s] of made) more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+    // 모서리: 네모에 든 데를 덜어 내고 새 변을 더한다
+    let left: [V3, V3][] = [];
+    scene.lines.forEach((x, l) => { for (const { node: own, start, count } of runsAt.get(scene.meshes.length + l) ?? []) {
+      if (own !== node) continue;
+      const { origin: o = [0, 0, 0] } = x;
+      for (let s = start; s < start + count; s++) {
+        const [a, b] = [0, 3].map((e) => [0, 1, 2].map((c) => x.positions[6 * s + e + c]! + o[c]!) as V3) as [V3, V3];
+        const cut = trimmed([[a, b]], rings, axes);
+        if (cut.length === 1 && cut[0]![0] === a && cut[0]![1] === b) continue;
+        const had = gone.get(l);
+        if (had) had.add(s); else gone.set(l, new Set([s]));
+        for (const x of cut) left.push(x);
+      }
+    } });
+    left = [...left, ...fresh.filter(([a, b], k) => fresh.findIndex((y) => near(y, [a, b])) === k)];
+    rule(left.flatMap(([a, b]) => [...a, ...b]), node);
+  }
+
   // ── 더하는 판 ──
   const t = readTree(scene);
   const names: string[] = [];
@@ -354,12 +413,21 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     more.push({ made: { item: { id: `skp-fit-${names.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri), color: [...(colors.get(mat || BARE) ?? color ?? WHITE)] as Rgba }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: null, mat: mat || BARE });
     rule([...loopLines(top), ...loopLines(low), ...top.flatMap((p, k) => [...p, ...low[k]!])], node);
   }
-  if (!more.length) return { scene, parts, stops, kept };
+  if (!more.length) return { scene, parts, stops, kept, whole: uncut };
 
   // ── 장면으로 ──
   const { mesh, faceRuns, left } = splitOff(scene, parts, marks, () => undefined);
   const base = t && names.length ? { ...scene, meta: { ...scene.meta, tree: grown(scene.meta!.tree as Tree, names) } } : scene;
-  const line = new Map([...drawnAt].map(([i, positions]): [number, Made<LineSet3d>] => { const item = scene.meshes.length + i; return [item, { item: { ...scene.lines[i]!, positions }, runs: runsAt.get(item)!.map(({ node, count }) => ({ node, count })) }]; }));
+  const line = new Map([...new Set([...drawnAt.keys(), ...gone.keys()])].map((i): [number, Made<LineSet3d>] => {
+    const item = scene.meshes.length + i;
+    const [positions, off] = [drawnAt.get(i) ?? scene.lines[i]!.positions, gone.get(i)];
+    const runs = runsAt.get(item)!;
+    if (!off) return [item, { item: { ...scene.lines[i]!, positions }, runs: runs.map(({ node, count }) => ({ node, count })) }];
+    const kept_ = runs.map(({ node, start, count }) => ({ node, own: Array.from({ length: count }, (_, k) => start + k).filter((s) => !off.has(s)) }));
+    return [item, { item: { ...scene.lines[i]!, positions: (positions.constructor as Float32ArrayConstructor).from(kept_.flatMap((x) => x.own.flatMap((s) => [...positions.subarray(6 * s, 6 * s + 6)]))) }, runs: kept_.map((x) => ({ node: x.node, count: x.own.length })) }];
+  }));
+  /** 덜어 낸 선분의 번호도 뺀다 */
+  const curves = index.segmentCurves.map((c, i) => { const off = gone.get(i); return off && c ? Int32Array.from(runsAt.get(scene.meshes.length + i)!.flatMap(({ start, count }) => Array.from({ length: count }, (_, k) => start + k).filter((s) => !off.has(s)).map((s) => c[s]!))) : c; });
   const got = rebuild(base, parts, { mesh, line, more: more.map((x) => x.made), moreLines: lines.map((x) => x.made) });
   const out = inOrder(base, got.scene);
   const known = new Set(stats.map((s) => s.name));
@@ -369,10 +437,30 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
   const info = scene.meta?.treeInfo as SkpTreeInfo | undefined;
   out.meta = {
     ...out.meta, materialStats: next, faceRuns: [...faceRuns, ...more.map((x) => x.first)],
-    segmentCurves: [...index.segmentCurves, ...lines.map((x) => x.curves)],
+    segmentCurves: [...curves, ...lines.map((x) => x.curves)],
     ...(info && names.length ? { treeInfo: infoOf(info, t!.count, names) } : {}),
   };
-  return { scene: out, parts: shownIn(got.parts, left), stops, kept };
+  return { scene: out, parts: shownIn(got.parts, left), stops, kept, whole: uncut };
+}
+/** 무늬와 법선을 뺀 그물의 꼴 */
+function plain(m: Mesh3d): Mesh3d {
+  const { texture: _1, uvs: _2, uvTransform: _3, backTexture: _4, backUvs: _5, backUvTransform: _6, normals: _7, edges: _8, origin: _9, colors: _10, ...bare } = m;
+  void [_1, _2, _3, _4, _5, _6, _7, _8, _9, _10];
+  return bare as Mesh3d;
+}
+const near = ([a, b]: readonly [V3, V3], [c, d]: readonly [V3, V3]): boolean => { const on = (p: V3, q: V3): boolean => p.every((v, k) => Math.abs(v - q[k]!) < 1e-5); return (on(a, c) && on(b, d)) || (on(a, d) && on(b, c)); };
+/** 네모들에 든 데를 덜어 낸 선분들 */
+function trimmed(l: [V3, V3][], rings: readonly (readonly P2[])[], axes: readonly [V3, V3]): [V3, V3][] {
+  return rings.reduce<[V3, V3][]>((now, r) => now.flatMap((s): [V3, V3][] => {
+    const [a, b] = s;
+    const [p, q] = [a, b].map((x): P2 => [dot(x, axes[0]), dot(x, axes[1])]) as [P2, P2];
+    // 곧게 선 모서리는 점이다
+    if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-6) return r.every((c, k) => { const d = r[(k + 1) % r.length]!; return (d[0] - c[0]) * (p[1] - c[1]) - (d[1] - c[1]) * (p[0] - c[0]) > 0; }) ? [] : [s];
+    const got = insideOf(r, p, q);
+    if (!got) return [s];
+    const at = (t: number): V3 => add(a, add(b, a, -1), t);
+    return [...(got[0] > 1e-7 ? [[a, at(got[0])] as [V3, V3]] : []), ...(got[1] < 1 - 1e-7 ? [[at(got[1]), b] as [V3, V3]] : [])];
+  }), l);
 }
 
 type Tree = Record<string, unknown> & { count: number; names: string[]; definitionNames: string[]; tagNames: string[]; tag: Int32Array; runNode: Int32Array };

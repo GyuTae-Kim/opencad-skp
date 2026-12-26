@@ -111,7 +111,7 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   // 603차
   // 604차
   55: { what: '만들기 전 점검의 문마다의 경첩 쪽 · 종이(select), 볼 것(체크)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
-  56: { what: '만들기 전 점검의 한계 셋과 문을 여는 각, 쓰는 두께', handling: '오류 글(칸 묶음 바로 아래 role=alert — 「0이거나 0보다 큰 길이를 넣으세요.」 · 「0보다 크고 180까지인 각을 넣으세요.」 · 「0보다 큰 두께를 쉼표로 나눠 넣으세요.」)과 aria-invalid. 읽지 못한 동안은 앞의 답을 보이지 않는다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
+  56: { what: '만들기 전 점검의 한계 셋과 문을 여는 각, 쓰는 두께, 처짐과 넘어짐에 쓸 값(618차)', handling: '오류 글(칸 묶음 바로 아래 role=alert — 「0이거나 0보다 큰 길이를 넣으세요.」 · 「0보다 크고 180까지인 각을 넣으세요.」 · 「0보다 큰 두께를 쉼표로 나눠 넣으세요.」)과 aria-invalid. 읽지 못한 동안은 앞의 답을 보이지 않는다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
   // 605차
   57: { what: '견적서의 고르는 칸(하나의 값 · 그림 · 부가세 · 끝수 · 견줄 견적 · 종이)과 켜고 끄는 칸, 날짜', handling: '받을 수 없는 값 없음(고르기, 켬·끔. 날짜는 브라우저가 맞는 날만 준다)', verdict: '셈 밖' },
   58: { what: '견적서의 이름과 재질, 품값 · 이윤 · 시간 · 값 · 세율, 더하는 줄', handling: '오류 글(합의 바로 아래 role=alert — 「값을 읽지 못했습니다. 0이거나 0보다 큰 수를 넣으세요.」)과 aria-invalid. 고칠 때까지 인쇄하지 않는다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
@@ -147,8 +147,10 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   81: { what: '넣은 그림이 덮는 폭과 높이', handling: '못 받은 값(글 · 0 · 음수)은 aria-invalid와 묶음의 오류 글(79번과 같은 칸)에 aria-describedby. 친 글은 남겨 두고 그 칸으로 초점을 돌려준다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
   82: { what: '현장에서 잰 길이들과 필러의 폭 · 구멍의 여유 · 걸레받이가 들어간 깊이', handling: '오류 글(role=alert — 「길이를 읽지 못했습니다. 재지 않았으면 비워 두세요.」)과 aria-invalid · aria-describedby. 친 글은 남겨 두고 그 칸으로 초점을 돌려준다. 비운 칸은 재지 않은 것으로 보고 무엇을 모르는지 답에 적는다', verdict: '(가)(나)(다) 지킴 — 까닭과 할 일을 글로' },
   // 617차
-  84: { what: '벽의 폭과 천장, 필러 · 상판 · 걸레받이의 길이, 기둥과 창, 줄마다의 정한 폭과 자리, 보관할 장의 한계', handling: '오류 글(role=alert — 「길이를 읽지 못했습니다. 0보다 큰 길이를 넣으세요.」)과 aria-invalid · aria-describedby. 친 글은 남겨 둔다. 비워도 되는 칸은 비우면 보관한 크기거나 보지 않는다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
+  84: { what: '벽의 폭과 천장, 필러 · 상판 · 걸레받이의 길이, 기둥과 창, 옆 벽의 것과 귀의 필러의 폭(618차), 줄마다의 정한 폭과 자리, 보관할 장의 한계', handling: '오류 글(role=alert — 「길이를 읽지 못했습니다. 0보다 큰 길이를 넣으세요.」)과 aria-invalid · aria-describedby. 친 글은 남겨 둔다. 비워도 되는 칸은 비우면 보관한 크기거나 보지 않는다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
   85: { what: '보관할 가구 · 장 · 재질 · 기억한 벽(select), 장의 이름, 더할 판(체크), 나누는 법(radio)', handling: '받을 수 없는 값 없음(고르기, 글 그대로, 켬·끔). 이름 없이 보관하거나 가장 크게가 가장 작게보다 작으면 오류 글(〃)로 까닭을 말하고 그 칸으로 초점', verdict: '셈 밖' },
+  // 618차
+  86: { what: '만들기 전 점검의 재질마다의 탄성 계수와 밀도, 판마다 따로 넣는 무게', handling: '오류 글(role=alert — 「0보다 큰 수를 넣으세요.」 · 「0이거나 0보다 큰 수를 넣으세요.」)과 aria-invalid. 친 글은 남겨 두고 앞의 값으로 셈한 답을 그대로 둔다. 비우면 그 셈을 하지 않는다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
   83: { what: '맞출 벽 · 기억한 벽 · 놓는 자리 · 필러의 판 · 무엇 · 어느 벽(select), 잰 벽의 이름, 더할 필러(체크)', handling: '받을 수 없는 값 없음(고르기, 글 그대로, 켬·끔). 이름 없이 기억하려 하면 상태 글로 「잰 벽의 이름을 먼저 넣으세요.」와 그 칸으로 초점', verdict: '셈 밖' },
   // 607차
   62: { what: '포장과 출고의 현장이나 고객의 이름', handling: '적은 그대로 받는다', verdict: '셈 밖' },
@@ -188,7 +190,8 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/resizeview.ts': [['text', 77], ['select', 78], ['select', 78], ['checkbox', 78], ['checkbox', 78]],
   'app/finishview.ts': [['select', 80], ['text', 80], ['text', 80], ['color', 80], ['color', 80], ['text', 81], ['text', 79], ['text', 79]],
   'app/fitview.ts': [['select', 83], ['text', 82], ['text', 83], ['checkbox', 83]],
-  'app/runview.ts': [['select', 85], ['text', 85], ['text', 84], ['checkbox', 85], ['select', 85], ['radio', 85]],
+  // 618차 +1: 줄마다의 좌우 뒤집기(체크)
+  'app/runview.ts': [['select', 85], ['text', 85], ['text', 84], ['checkbox', 85], ['select', 85], ['checkbox', 85], ['radio', 85]],
   'app/proposalview.ts': [['text', 80], ['textarea', 80], ['checkbox', 80], ['select', 80], ['text', 80]],
   'app/stockview.ts': [['text', 69], ['text', 69], ['checkbox', 70], ['select', 70], ['date', 70], ['select', 70], ['checkbox', 70], ['select', 70], ['select', 70], ['text', 69], ['checkbox', 70]],
   'app/loadview.ts': [['text', 61], ['text', 62], ['select', 63], ['checkbox', 60], ['select', 60]],
@@ -197,7 +200,8 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/sheetsview.ts': [['select', 49], ['text', 50], ['checkbox', 49], ['select', 49], ['checkbox', 49]],
   'app/shopview.ts': [['text', 51], ['checkbox', 52], ['select', 52]],
   'app/stepview.ts': [['select', 54], ['select', 54]],
-  'app/checkview.ts': [['select', 55], ['text', 56], ['checkbox', 55], ['select', 55]],
+  // 618차: 붙인 끝을 보는 법(select), 재질마다의 값 · 판마다의 무게
+  'app/checkview.ts': [['select', 55], ['select', 55], ['text', 56], ['checkbox', 55], ['select', 55], ['text', 86], ['text', 86]],
   'app/orderview.ts': [['select', 46], ['text', 47], ['checkbox', 46], ['select', 46], ['select', 46]],
   'app/goodsview.ts': [['checkbox', 41], ['checkbox', 42], ['checkbox', 43]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],
