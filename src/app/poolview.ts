@@ -29,7 +29,7 @@ import { Keep, readKept } from './keep';
 import { LabelView, outlinePath } from './labelview';
 import type { Laid } from './laid';
 import { tidy } from './laid';
-import { amountCell, moneyText, priceTyped, quantityCell, quantityText, readPrice } from './money';
+import { amountCell, markHint, moneyText, priceTyped, quantityCell, quantityText, readPrice } from './money';
 import { lotMark } from './neststore';
 import { type NestEdges, type NestMatch, NestView } from './nestview';
 import type { Owners, Unit } from './owners';
@@ -661,7 +661,7 @@ export class PoolView {
     const out = h('div', { class: 'cost-units' });
     const { lang } = this;
     const { currency } = loadBook(safeStorage());
-    const error = h('p', { class: 'nest-error', id: 'pool-price-error', role: 'alert', hidden: true }, '값을 읽지 못했습니다. 0이거나 0보다 큰 수를 넣으세요.');
+    const error = h('p', { class: 'nest-error', id: 'pool-price-error', role: 'alert', hidden: true });
     const tell = (): void => {
       const { sum } = this.sums()!;
       const money = (v: bigint): string => moneyText(v, currency, lang);
@@ -676,6 +676,7 @@ export class PoolView {
         x.addEventListener('change', () => {
           const v = x.value.trim() ? readPrice(x.value, usesDecimalComma(lang)) : '';
           error.hidden = v !== null;
+          error.replaceChildren(v === null ? markHint(x.value, usesDecimalComma(lang)) || '값을 읽지 못했습니다. 0이거나 0보다 큰 수를 넣으세요.' : '');
           if (v === null) { this.typed.set(key, x.value); x.setAttribute('aria-invalid', 'true'); return; }
           this.typed.delete(key);
           x.removeAttribute('aria-invalid');

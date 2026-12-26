@@ -24,7 +24,7 @@ import { freshRules, type How, HOWS, type Load, type LoadRec, type LoadRules, mo
 import { editHeavy, loadHeavy } from './loadstore';
 import { type Gathered, gatherLoads, type LoadKind, matMark, unitsOf, volumesOf } from './loadworld';
 import { loadLabels as loadLabelPaper, readLabels } from './labelstore';
-import { priceTyped, readPrice } from './money';
+import { markHint, priceTyped, readPrice } from './money';
 import { moreBtn } from './more';
 import { lotMark, nestLength } from './neststore';
 import { kindName, unitNo } from './owners';
@@ -479,7 +479,7 @@ export class LoadView {
     x.value = bad?.text ?? value;
     x.addEventListener('change', () => {
       this.bad.delete(id);
-      if (!set(x.value.trim())) this.bad.set(id, { text: x.value, why });
+      if (!set(x.value.trim())) this.bad.set(id, { text: x.value, why: markHint(x.value, this.comma) || why });
       this.draw();
     });
     return h('label', { class: 'nest-field' }, h('span', SKIP, ...mixNodes(label)), x);

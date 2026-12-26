@@ -32,6 +32,16 @@ export function readPrice(typed: string, comma: boolean, minus = false): string 
   if (whole.length > LONG) return null;
   return `${sign && (whole !== '0' || part) ? '-' : ''}${whole}${part && `.${part}`}`;
 }
+/** 613차: 읽지 못한 까닭이 소수점을 다른 언어의 꼴로 친 것이면 그렇다는 말과 고쳐 칠 글. 아니면 빈 글. 단위나 %는 붙은 그대로 둔다 */
+export function markHint(typed: string, comma: boolean): string {
+  const s = typed.normalize('NFKC').trim();
+  const n = s.replace(/[\s\p{L}%/³]+$/u, '');
+  if (readPrice(n, comma, true) !== null) return '';
+  const v = readPrice(n, !comma, true);
+  if (!v?.includes('.')) return '';
+  const fixed = v.replace('.', comma ? ',' : '.') + s.slice(n.length);
+  return comma ? `지금 언어에서는 소수점이 쉼표입니다. 「${fixed}」처럼 넣으세요.` : `지금 언어에서는 소수점이 점입니다. 「${fixed}」처럼 넣으세요.`;
+}
 /** 저장한 값의 글인가 */
 export const isPrice = (v: unknown, minus = false): v is string => typeof v === 'string' && (minus ? /^-?\d{1,12}(\.\d{1,4})?$/ : /^\d{1,12}(\.\d{1,4})?$/).test(v);
 const scaled = (price: string): bigint => {

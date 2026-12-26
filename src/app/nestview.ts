@@ -26,6 +26,8 @@
  *   배치도 · CSV · DXF · 이름표 · 작업장에 묶음의 이름과 몇째인지를 적는다. 한 장에 들지 않는 묶음이 있으면 앉히지 않고 나눌 자리를 묻는다
  * - 612차: 원판마다 켜는 차례를 걸음으로 적는다(셈은 convert/sequence.ts, 글과 그림은 sawview.ts). 톱의 한계와 어느 쪽부터 켤지, 겹쳐 켤 장수를 고르고, 배치도 인쇄와 이름표에도 번호를 넣을 수 있다.
  *   자르기 시작한 원판은 그때 본 차례를 적어 두고 그대로 쓴다: 화면에 보였거나 인쇄한 차례만이다
+ * - 613차: 다시 앉힐 때 굳은 원판에서 자르고 남는 토막부터 쓸지 고른다. 쓰지 않을 토막은 하나씩 뺀다: 이미 다른 데 썼거나 버렸을 수 있다. 앉힌 부품은 그 원판의 것이 되고, 켜는 차례는 앞에서 본 걸음 다음에 이어진다.
+ *   두 면의 재질이 다른 판이면 굳은 원판에서 위를 보는 면에 맞춰 놓는다(전에는 빈 자리에 앉힌 것이 새 원판의 면을 따라 뒤집혔다)
  * - 593차: 부품마다 고른 90° 돌리기는 이 파일의 것으로 기억한다(keep.ts). 568차에 기억하지 않은 까닭은 다른 파일의 같은 이름 부품을 돌리게 되어서였다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
@@ -48,7 +50,7 @@ import type { EdgeView, PlateCut } from './edgeview';
 import { outlinePath } from './labelview';
 import type { KeptTurn } from './keep';
 import { type Block, blockOf, blockRow, type MatchAsk, type Matched, type Rect, spreadBlocks, worst } from '../convert/match';
-import { aimOf, cutKeys, handed, holesOf, idKey, isHeld, joinLaid, type Laid, type LaidSheet, outOf, type Seated, seatLaid, sheetOf, spoiled, type Spot } from './laid';
+import { aimOf, cutKeys, handed, type HeldRest, holesOf, idKey, isHeld, joinLaid, type Laid, type LaidSheet, outOf, type Seated, seatLaid, sheetOf, sparesOf, spoiled, type Spot } from './laid';
 import { type Owners, seatsOf, type Seats, type Unit, unitNo, unitNos } from './owners';
 import { groupSection, hint } from './panel';
 import { noOf, noText, noTextOf, SITE, siteLetter } from './partno';
@@ -344,6 +346,10 @@ export class NestView {
   private readonly fixed = new WeakMap<NestPlan, ReadonlyMap<NestPiece, number>>();
   private aim: Picks | null = null;
   private fill = false;
+  /** 613차: 굳은 장의 남는 토막부터 쓰나, 그 가운데 쓰지 않기로 한 것(HeldRest.mark) */
+  private spare = false;
+  private readonly unused = new Set<string>();
+  private restsShown = LOTS;
   /** 새로 자를 부품만 앉힐 때 앉히지 않기로 한 것의 자리 */
   private skipped: ReadonlySet<string> = new Set();
   private readonly sawn = new Map<number, { key: string; size: [number, number] }>();
@@ -412,7 +418,8 @@ export class NestView {
     this.plan = this.last = this.matched = null;
     this.failed = this.cleared = false;
     this.said = [];
-    [this.fill, this.shifted] = [false, false];
+    [this.fill, this.spare, this.shifted, this.restsShown] = [false, false, false, LOTS];
+    this.unused.clear();
   }
 
   /** 593차: 기억한 돌리기를 되살린다(null이면 모두 거둔다). 이름과 크기, 재질, 구멍이 모두 같고 그런 줄의 수까지 같은 부품에만. exact: 이 파일의 것이라 없는 부품은 숨긴 것이다. 되살리지 못한 수를 준다 */
@@ -504,7 +511,8 @@ export class NestView {
     this.host.turned?.();
     this.scraps.clear();
     this.spares.clear();
-    this.fill = false;
+    this.fill = this.spare = false;
+    this.unused.clear();
     this.plan = this.last = null;
     this.failed = false;
     this.cleared = true;
@@ -640,7 +648,9 @@ export class NestView {
       this.skipped = desk ? outOf(this.aim, desk.pieces, cutKeys(desk.done), (row) => !used[row]!.bar) : new Set();
       const pool = held || this.aim !== this.used!.picks ? used.map((r, row) => ({ ...r, count: count(row) })) : used;
       const add = (a: ReadonlyMap<string, NestScrap[]>, b: ReadonlyMap<string, NestScrap[]>): Map<string, NestScrap[]> => new Map([...new Set([...a.keys(), ...b.keys()])].map((key) => [key, [...(a.get(key) ?? []), ...(b.get(key) ?? [])]]));
-      const scraps = held && this.fill ? add(v.scraps, holesOf(held.list)) : v.scraps;
+      const holes = held && this.fill ? add(v.scraps, holesOf(held.list)) : v.scraps;
+      const scraps = held && this.spare ? add(holes, sparesOf(held.list, this.unit, (x) => this.usable(x)).stock) : holes;
+      const flip = (g: NestPlan['groups'][number], s: NestSheet): boolean => !!held && this.flipped(g, s, held.list, used);
       const way = this.host.way?.();
       const asks = this.host.match?.()?.asks() ?? [];
       const free = (row: number, nth: number): boolean => (this.aim ? !!this.aim.get(row)?.includes(nth) : nth < used[row]!.count) && !held?.taken.has(keyOf(row, nth));
@@ -669,8 +679,8 @@ export class NestView {
       if (!last) return;
       // 609차: 급한 현장의 부품이 든 장부터 번호를 준다(재질의 묶음을 넘어)
       const rank = way ? (s: NestSheet): number => (s.pieces.some((p) => way.rush(p.row)) ? 0 : 1) : null;
-      const own = made.list.length ? spreadBlocks(last, used.length, made.list, (k) => made.under[k]!) : last;
-      const plan = held ? joinLaid(own, held.list, this.boardsNow(v, held.list), rank) : own;
+      const own = made.list.length ? spreadBlocks(last, used.length, made.list, (k) => made.under[k]!, flip) : last;
+      const plan = held ? joinLaid(own, held.list, this.boardsNow(v, held.list), rank, flip) : own;
       this.matched = asks.length || this.host.match?.() ? { sign: this.matchSign(asks), blocks: made.list, without: bare && this.spent(bare.plan) } : null;
       const now = this.spent(own);
       if (this.matched?.without) this.matched.without = { fresh: this.matched.without.fresh - now.fresh, area: this.matched.without.area - now.area };
@@ -1255,6 +1265,25 @@ export class NestView {
     const cuts = cutKeys(desk.done);
     return this.revived(desk.done.laid.sheets.filter((x) => isHeld(x, cuts)), desk, this.use()).seated.flatMap(({ of, free }) => (free.length ? [{ no: of.no, free }] : []));
   }
+  /** 613차: 굳은 장마다 자르고 남는 토막. 옮겨 적은 장의 것은 이미 「남은 토막부터 쓰기」에 있다 */
+  private rests(): HeldRest[] {
+    const desk = this.desk();
+    if (!desk?.done.laid) return [];
+    const cuts = cutKeys(desk.done);
+    return sparesOf(this.revived(desk.done.laid.sheets.filter((x) => isHeld(x, cuts)), desk, this.use()).list, this.unit, () => false).all.filter((x) => !this.tidied.has(x.no));
+  }
+  private usable({ no, mark }: HeldRest): boolean {
+    return !this.tidied.has(no) && !this.unused.has(mark);
+  }
+  /** 굳은 장의 빈 자리나 남는 토막에 앉힌 장이면, 그 굳은 장에서 위를 보는 면이 새로 앉힌 묶음과 다른가 */
+  private flipped({ mats }: NestPlan['groups'][number], { scrap }: NestSheet, held: readonly { sheet: NestSheet }[], rows: readonly PlateRow[]): boolean {
+    const k = /^[@+](\d+) /.exec(scrap?.part ?? '')?.[1];
+    const { pieces: [p], laid } = k === undefined ? { pieces: [] as NestPiece[], laid: undefined } : held[Number(k)]!.sheet;
+    if (!p) return false;
+    const top = [...rows[p.row]!.mats];
+    if (isOver(laid!.over, p)) top.reverse();
+    return top.some((m, i) => m !== mats[i]);
+  }
   private holeSaid(l: readonly NestPlace[]): string {
     return l.map((p) => `${this.len(p.dx)} × ${this.len(p.dy)}`).join(', ');
   }
@@ -1268,11 +1297,15 @@ export class NestView {
     const all = this.rows.reduce((s, r, row) => s + (r.bar ? 0 : Array.from({ length: desk.pieces.rows[row]!.count }, (_, k) => k).filter((k) => !at.has(keyOf(row, k)) && !of.has(keyOf(row, k)) && !this.skipped.has(desk.pieces.id(row, k).at)).length), 0);
     return Math.max(0, all - plan.left.reduce((s, x) => s + x.count, 0));
   }
-  /** 굳은 원판의 빈 자리에도 앉힌다(이번만) */
-  refill(): Promise<boolean> {
-    const was = this.fill;
-    this.fill = true;
-    return this.begin().finally(() => (this.fill = was));
+  /** 굳은 원판의 빈 자리에도(613차: 또는 남는 토막에) 앉힌다(이번만) */
+  refill(what: 'fill' | 'spare' = 'fill'): Promise<boolean> {
+    const was = this[what];
+    this[what] = true;
+    return this.begin().finally(() => (this[what] = was));
+  }
+  /** 613차: 굳은 원판에 쓸 수 있는 남는 토막의 수 */
+  restsLeft(): number {
+    return this.rests().filter((x) => this.usable(x)).length;
   }
 
   /** 570차: 이 배치대로 자른 뒤의 토막으로 칸을 고친다: 쓴 토막은 빼고, 새로 남는 것은 더한다(칸에 맞게 조금 줄여 적는다) */
@@ -1403,7 +1436,7 @@ export class NestView {
       });
     const first = busy ? null : h('button', { class: 'mini-btn nest-first', type: 'button' }, '처음 값으로');
     first?.addEventListener('click', () => this.reset());
-    form.append(h('div', { class: 'nest-fields' }, ...all), h('label', { class: 'prow opt' }, turn, h('span', { class: 'name' }, '부품을 90° 돌려도 됨(결이 없는 판)')), ...(this.split() ? [this.lotForm(box, busy)] : []), ...(this.keys.length > 1 ? [this.turnForm(busy)] : []), ...this.matchForm(busy), ...(this.lots.length ? [this.scrapForm(cell, busy)] : []), ...this.holeForm(busy), error, h('div', { class: 'file-acts' }, go, first));
+    form.append(h('div', { class: 'nest-fields' }, ...all), h('label', { class: 'prow opt' }, turn, h('span', { class: 'name' }, '부품을 90° 돌려도 됨(결이 없는 판)')), ...(this.split() ? [this.lotForm(box, busy)] : []), ...(this.keys.length > 1 ? [this.turnForm(busy)] : []), ...this.matchForm(busy), ...(this.lots.length ? [this.scrapForm(cell, busy)] : []), ...this.holeForm(busy), ...this.restForm(busy), error, h('div', { class: 'file-acts' }, go, first));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!busy) void this.start(form);
@@ -1443,6 +1476,37 @@ export class NestView {
         h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(mix`굳은 원판에서 부품이 없어진 자리: ${F(holes.map(({ no, free }) => mixText([`${no}번 원판의 빈 자리 ${this.holeSaid(free)} ${unit}`])).join(' · '))}`)),
         h('label', { class: 'prow opt' }, box, h('span', { class: 'name' }, '그 자리에도 새 부품을 앉히기'))),
     ];
+  }
+
+  /** 613차: 굳은 원판에서 자르고 남는 토막부터 쓸지 */
+  private restForm(busy: boolean): HTMLElement[] {
+    const all = this.rests();
+    if (!all.length) return [];
+    const { name: unit } = plainUnit(this.d.units);
+    const check = (cls: string, on: boolean, name: string | Mixed, set: (on: boolean) => void): HTMLElement => {
+      const x = h('input', { type: 'checkbox', class: cls });
+      [x.checked, x.disabled] = [on, busy];
+      x.addEventListener('change', () => set(x.checked));
+      return h('label', { class: 'prow opt' }, x, typeof name === 'string' ? h('span', { class: 'name' }, name) : h('span', { class: 'name', 'data-i18n-skip': '' }, ...mixNodes(name)));
+    };
+    const list = h('div', { class: 'nest-rest-list', hidden: !this.spare });
+    const add = (k: number): HTMLElement => {
+      const { no, size, mark } = all[k]!;
+      const row = check('nest-rest-on', !this.unused.has(mark), [`${no}번 원판에서 남는 토막 ${this.len(size[0])} × ${this.len(size[1])} ${unit}`], (on) => void this.unused[on ? 'delete' : 'add'](mark));
+      list.insertBefore(row, list.querySelector(':scope > .more-btn'));
+      return row;
+    };
+    list.append(hint('이미 다른 데 썼거나 버린 토막은 표시를 푸세요. 앉힌 부품은 그 원판의 것이 되고, 켜는 차례는 앞의 걸음에 이어서 나옵니다.'));
+    const to = Math.min(this.restsShown, all.length);
+    for (let k = 0; k < to; k++) add(k);
+    const more = moreBtn(all.length, to, LOTS, (from, end) => {
+      this.restsShown = end;
+      const first = add(from);
+      for (let k = from + 1; k < end; k++) add(k);
+      return first;
+    });
+    if (more) list.append(more);
+    return [h('div', { class: 'nest-holes nest-rests-on', role: 'group', 'aria-label': '굳은 원판의 남는 토막' }, check('nest-spare', this.spare, `굳은 원판에서 자르고 남는 토막 ${fmtCount(all.length)}장부터 쓰기`, (on) => { this.spare = on; list.hidden = !on; }), list)];
   }
 
   /** 611차: 나란한 문짝의 무늬 잇기 */

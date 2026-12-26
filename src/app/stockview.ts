@@ -19,7 +19,7 @@ import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
 import { fmtCount, fmtNum, nameOrder } from './format';
 import { mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
-import { amountCell, amountOf, moneyText, priceCell, priceTyped, readPrice, split } from './money';
+import { amountCell, amountOf, markHint, moneyText, priceCell, priceTyped, readPrice, split } from './money';
 import { moreBtn } from './more';
 import { nestLength } from './neststore';
 import { groupSection, hint } from './panel';
@@ -250,16 +250,21 @@ export class StockView {
     const x = h('input', { type: 'text', class: 'nest-input', 'data-stock': id, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: '200', ...attrs, ...(wrong ? { 'aria-invalid': 'true', 'aria-describedby': error } : {}) });
     x.value = wrong?.typed ?? value;
     x.addEventListener('change', () => {
-      const why = set(x.value.trim());
+      const bad = set(x.value.trim());
+      const why = bad && this.whyOf(bad, x.value);
       this.wrong = why ? { id, typed: x.value, why } : null;
       this.said = [];
       this.later();
     });
     return h('label', { class: 'nest-field' }, typeof name === 'string' ? h('span', {}, name) : h('span', SKIP, ...mixNodes(name)), x);
   }
+  /** 613차: 소수점을 다른 언어의 꼴로 친 것이면 그렇다고. 개수의 칸은 소수가 아니라 그대로 둔다 */
+  private whyOf(why: string, typed: string): string {
+    return ([BAD.long, BAD.price, BAD.waste] as string[]).includes(why) ? markHint(typed, this.comma) || why : why;
+  }
   /** 단추를 누를 때 읽는 칸: 읽지 못했으면 친 글을 두고 그 칸으로 */
   private refuse(id: string, typed: string, why: string): void {
-    [this.wrong, this.bad, this.said] = [{ id, typed, why }, [], []];
+    [this.wrong, this.bad, this.said] = [{ id, typed, why: this.whyOf(why, typed) }, [], []];
     this.host.show();
     this.land(id);
   }

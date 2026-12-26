@@ -123,6 +123,11 @@ const SITES: [key: string, field: string, file: string, snippet: string, value: 
   ['stock-priced', '가진 재료와 발주 · 값도 적기', 'src/app/stockview.ts', "const priced = h('input', { type: 'checkbox', 'data-stock': 'priced' });", '켬/끔', '자판 없음'],
   ['stock-add', '가진 재료와 발주 · 더할 재료의 이름과 크기, 가진 것', 'src/app/stockview.ts', "const x = h('input', { type: 'text', class: 'nest-input', 'data-stock': `add-${id}`,", '글, 단위를 붙일 수 있는 길이', '지킴'],
   ['stock-off', '가진 재료와 발주 · 더할 재료가 남은 토막인지', 'src/app/stockview.ts', "const off = h('input', { type: 'checkbox', 'data-stock': 'add-off' });", '켬/끔', '자판 없음'],
+  // 613차
+  ['nest-rests', '원판에 앉히기 · 굳은 원판의 남는 토막부터 쓰기와 토막마다', 'src/app/nestview.ts', "const x = h('input', { type: 'checkbox', class: cls });", '켬/끔', '자판 없음'],
+  ['sets-check', '철물 구멍의 틀 · 좌우가 따로 있음 · 늘어선 줄', 'src/app/setsview.ts', "const x = h('input', { type: 'checkbox', 'data-sets': key });", '켬/끔', '자판 없음'],
+  ['sets-name', '철물 구멍의 틀 · 이름', 'src/app/setsview.ts', "const name = h('input', { type: 'text', class: 'nest-input', 'data-sets': `name-${id}`,", '글', '지킴'],
+  ['sets-hole', '철물 구멍의 틀 · 구멍마다의 지름 · 깊이 · 자리', 'src/app/setsview.ts', "const el = h('input', { type: 'text', class: 'nest-input', 'data-sets': key,", '길이(단위를 붙이고 분수와 음수도 됨 — 글 자판)', '지킴'],
   // 612차
   ['saw-limit', '원판을 켜는 차례 · 조기대의 가장 먼 자리 · 가장 긴 켜기 · 겹쳐 켤 장수', 'src/app/nestview.ts', "const x = h('input', { type: 'text', class: 'nest-input', 'data-saw': key, inputmode: key === 'stack' ? 'numeric' : 'text',", '길이(단위를 붙이고 분수도 됨 — 글 자판)와 장수(정수 — 수 자판)', '지킴'],
   ['saw-check', '원판을 켜는 차례 · 남는 토막도 걷기 · 차례 적기', 'src/app/nestview.ts', "const x = h('input', { type: 'checkbox', 'data-saw': key });", '켬/끔', '자판 없음'],
@@ -157,11 +162,11 @@ const SRC = join(ROOT, 'src/app');
 const APP_FILES = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => f.split(sep).join('/'));
 
 describe('337차 소스 글 — (가) 칸 표가 소스에 있고 앱이 만드는 칸 자리가 표와 같다, number·inputmode·contenteditable 0', () => {
-  it('칸 자리 88 = 표, 판정 셈(고침 2·지킴 29·자판 없음 57 — 612차 켜는 차례의 톱의 한계 +1 지킴과 체크 +1·611차 무늬 잇기의 문짝 사이와 더할 번호 +2 지킴·610차 발주 목록 +3 지킴과 체크 셋 · 날짜 +4·609차 여러 현장의 벌 수와 원판 값 +2 지킴과 이름 · 급함 +2·608차 설치도의 문의 크기 +1 지킴·607차 현장의 이름 +1·606차 포장과 출고의 값 +1 지킴과 체크 +1·605차 견적서의 글 +2 지킴과 체크 둘 · 날짜 +3·604차 만들기 전 점검의 값 +1 지킴과 볼 것 +1·602차 굳은 장의 빈 자리에도 앉히기 체크 둘 +2·601차 작업장 화면의 번호 칸 +1 지킴과 체크 +1·600차 업체 견본의 체크 +1과 도면 한 벌의 글 +1 지킴, 체크 +2·599차 재단 의뢰표의 글 +1 지킴과 체크 +1·598차 재료비의 값 +1 지킴·597차 철물의 조각 빼기 +2·596차 철물 목록의 체크 +1·595차 이미 자른 개수 +1 지킴과 재료로 쓸 남은 부품 +1·593차 이름표의 가구 넣기 +1·592차 가구마다 나눠 넣기 +1과 가구 번호 칸 둘 +2 지킴·591차 작업 묶음의 체크 둘 +2·590차 조립 그림의 몇째와 치수 도면의 체크 둘 +3·589차 조립 그림의 번호 보이기와 막대 +2·588차 가공 도면의 번호 칸 +1 지킴과 체크 +1·583차 「그 변 모두」 +1·579차 각재 자르기 칸 +1 지킴·578차 다시 자를 부품의 갈래 +1·575차 테이프 두께 +1 지킴·574차 엣지로 셀 재질 +1·571차 이름표 칸 +1 지킴·565차 재단 배치 +2·563차 원 바꾸기 둘·판 부품 범위 +3· 유입 ④-1 파일 주소 칸 +1 지킴·559차 3D 파일 저장 창 +2 자판 없음·560차 자르기 칸 +1·561차 견주기 둘 +2, 축척 칸 +1 지킴)', () => {
+  it('칸 자리 92 = 표, 판정 셈(고침 2·지킴 31·자판 없음 59 — 613차 철물 구멍의 틀의 이름과 수 +2 지킴과 체크 +1 · 굳은 원판의 남는 토막 +1·612차 켜는 차례의 톱의 한계 +1 지킴과 체크 +1·611차 무늬 잇기의 문짝 사이와 더할 번호 +2 지킴·610차 발주 목록 +3 지킴과 체크 셋 · 날짜 +4·609차 여러 현장의 벌 수와 원판 값 +2 지킴과 이름 · 급함 +2·608차 설치도의 문의 크기 +1 지킴·607차 현장의 이름 +1·606차 포장과 출고의 값 +1 지킴과 체크 +1·605차 견적서의 글 +2 지킴과 체크 둘 · 날짜 +3·604차 만들기 전 점검의 값 +1 지킴과 볼 것 +1·602차 굳은 장의 빈 자리에도 앉히기 체크 둘 +2·601차 작업장 화면의 번호 칸 +1 지킴과 체크 +1·600차 업체 견본의 체크 +1과 도면 한 벌의 글 +1 지킴, 체크 +2·599차 재단 의뢰표의 글 +1 지킴과 체크 +1·598차 재료비의 값 +1 지킴·597차 철물의 조각 빼기 +2·596차 철물 목록의 체크 +1·595차 이미 자른 개수 +1 지킴과 재료로 쓸 남은 부품 +1·593차 이름표의 가구 넣기 +1·592차 가구마다 나눠 넣기 +1과 가구 번호 칸 둘 +2 지킴·591차 작업 묶음의 체크 둘 +2·590차 조립 그림의 몇째와 치수 도면의 체크 둘 +3·589차 조립 그림의 번호 보이기와 막대 +2·588차 가공 도면의 번호 칸 +1 지킴과 체크 +1·583차 「그 변 모두」 +1·579차 각재 자르기 칸 +1 지킴·578차 다시 자를 부품의 갈래 +1·575차 테이프 두께 +1 지킴·574차 엣지로 셀 재질 +1·571차 이름표 칸 +1 지킴·565차 재단 배치 +2·563차 원 바꾸기 둘·판 부품 범위 +3· 유입 ④-1 파일 주소 칸 +1 지킴·559차 3D 파일 저장 창 +2 자판 없음·560차 자르기 칸 +1·561차 견주기 둘 +2, 축척 칸 +1 지킴)', () => {
     const c = checker();
     for (const [key, , file, snippet, , verdict] of SITES) c.see(`표 ${key}(${verdict}) — ${file}에 ${JSON.stringify(snippet)}`, read(file).includes(snippet));
     const counts = (v: Verdict): number => SITES.filter((r) => r[5] === v).length;
-    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 88 && counts('고침') === 2 && counts('지킴') === 29 && counts('자판 없음') === 57);
+    c.see(`표 셈: 칸 ${SITES.length}·고침 ${counts('고침')}·지킴 ${counts('지킴')}·자판 없음 ${counts('자판 없음')}`, SITES.length === 92 && counts('고침') === 2 && counts('지킴') === 31 && counts('자판 없음') === 59);
     // 앱이 칸을 만드는 자리(h('input'·'textarea')·createElement) — 새 칸이 생기면 표에 더하고 꼴을 판정한다
     const made: string[] = [];
     for (const f of APP_FILES) for (const m of read(`src/app/${f}`).matchAll(/\bh\('(input|textarea)'|createElement\('(input|textarea)'\)/g)) made.push(`${f} ${m[1] ?? m[2]}`);

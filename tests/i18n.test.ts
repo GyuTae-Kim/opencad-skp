@@ -277,7 +277,7 @@ describe('language URLs and UI presentation', () => {
     const fix = /고정|굳[은히힌음지]/;
     const lock = /잠[금그글김]/;
     const keys = Object.keys(zh).filter((k) => fix.test(k) || lock.test(k));
-    expect(keys.length).toBe(59);
+    expect(keys.length).toBe(64);
     for (const k of keys) {
       expect(/固定/.test(zh[k]), `固定: ${k}`).toBe(fix.test(k));
       expect(/锁定/.test(zh[k]), `锁定: ${k}`).toBe(lock.test(k));

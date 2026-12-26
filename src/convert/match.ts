@@ -245,8 +245,8 @@ export const blockRow = (b: Block, rows: readonly PlateRow[]): PlateRow => {
   const r = rows[first!.row]!;
   return { names: [b.ask.name], count: 1, size: [b.size[0], b.size[1], r.size[2]], mats: first!.seen || r.mats.length < 2 ? r.mats : [...r.mats].reverse(), edges: [], tags: [], nodes: [], holes: 0, depths: [], no: 0, ...(r.lot ? { lot: r.lot } : {}) };
 };
-/** 배치에서 덩이의 줄(from부터)을 그 판들로 푼다. under: 보이는 면이 아래인 덩이. 준 배치는 그대로 둔다 */
-export function spreadBlocks(plan: NestPlan, from: number, blocks: readonly Block[], under: (k: number) => Block): NestPlan {
+/** 배치에서 덩이의 줄(from부터)을 그 판들로 푼다. under: 보이는 면이 아래인 덩이. flip(613차): 그 장은 묶음과 다른 면이 위다. 준 배치는 그대로 둔다 */
+export function spreadBlocks(plan: NestPlan, from: number, blocks: readonly Block[], under: (k: number) => Block, flip: (g: NestGroup, s: NestSheet) => boolean = () => false): NestPlan {
   const groups = plan.groups.map((g): NestGroup => ({
     ...g,
     over: new Set([...g.over].filter((row) => row < from)),
@@ -258,7 +258,7 @@ export function spreadBlocks(plan: NestPlan, from: number, blocks: readonly Bloc
           out.pieces.push(p);
           continue;
         }
-        const b = g.over.has(p.row) ? under(p.row - from) : blocks[p.row - from]!;
+        const b = g.over.has(p.row) !== flip(g, s) ? under(p.row - from) : blocks[p.row - from]!;
         const { name, pieces, all = pieces.length } = b.ask;
         b.seats.forEach(({ x, y, dx, dy, turned: by, over, half }, k) => out.pieces.push({ row: pieces[k]!.row, x: p.x + x, y: p.y + y, dx, dy, turned: by, match: { name, k: pieces[k]!.no ?? k + 1, n: all, nth: pieces[k]!.nth, over, half } } satisfies NestPiece));
         for (const [x0, y0, x1, y1] of b.cuts) out.cuts.push([p.x + x0, p.y + y0, p.x + x1, p.y + y1]);

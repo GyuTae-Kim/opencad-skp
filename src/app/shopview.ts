@@ -62,8 +62,10 @@ export interface ShopSource {
   touch(keys: ReadonlySet<string>): void;
   /** 사람이 굳힌 것을 모두 푼다 */
   loosen(): void;
-  /** 굳은 장의 빈 자리에도 새 부품을 앉힌다 */
-  refill(): Promise<boolean>;
+  /** 굳은 장의 빈 자리에도 새 부품을 앉힌다. spare(613차): 자르고 남는 토막부터 */
+  refill(what?: 'fill' | 'spare'): Promise<boolean>;
+  /** 613차: 굳은 원판에 쓸 수 있는 남는 토막의 수(원재면 없다) */
+  restsLeft?(): number;
 }
 /** 가구 나누기에서 쓰는 것(609차: 모은 목록은 이만큼만 짓는다 — poolview.ts) */
 export type ShopFurn = Pick<FurnView, 'aparts' | 'lost' | 'marked' | 'owner' | 'pieces' | 'ready' | 'takeWork' | 'tick' | 'units' | 'workText' | 'rest'>;
@@ -659,21 +661,24 @@ export class ShopView {
 
   // ── 원판 ──
 
-  private async seatAll(kind: Kind, fill = false): Promise<void> {
+  private async seatAll(kind: Kind, fill?: 'fill' | 'spare'): Promise<void> {
     if (this.busy) return;
     const source = this.source(kind);
     if (!source) return;
     this.busy = true;
     this.redraw();
     const holes = (): string | undefined => source.boardsOf()?.sheets.map((x) => (x.held ? x.free.join() : '')).join('|');
-    const [had, laid, no] = [fill && holes(), !!this.load().done.laid, source.boardsOf()?.sheets[this.at[kind]]?.no];
-    const ok = await (fill ? source.refill() : source.begin());
+    /** 613차: 굳은 장에 든 부품의 수 */
+    const seated = (): number => source.boardsOf()?.sheets.reduce((n, x) => n + (x.held ? x.pieces.length : 0), 0) ?? 0;
+    const [was, had, laid, no] = [seated(), fill === 'fill' && holes(), !!this.load().done.laid, source.boardsOf()?.sheets[this.at[kind]]?.no];
+    const ok = await (fill ? source.refill(fill) : source.begin());
     this.busy = false;
     [this.redo, this.state] = [false, null];
     if (!this.box) return;
     // 보던 장이 남아 있으면 그 장으로
     this.at[kind] = Math.max(0, source.boardsOf()?.sheets.findIndex((x) => x.no === no) ?? 0);
     if (!ok) this.said = [WORDS[kind].fail];
+    else if (fill === 'spare') this.said = [seated() > was ? `굳은 원판의 남는 토막에 부품 ${fmtCount(seated() - was)}개를 앉혔습니다. 나머지는 새로 앉혔습니다.` : '굳은 원판의 남는 토막에 드는 부품이 없습니다.'];
     else if (fill) this.said = [had === holes() ? '그 자리에 드는 새 부품이 없습니다.' : '빈 자리에 새 부품을 앉혔습니다.'];
     else if (laid) this.said = ['굳은 것은 그대로 두고 나머지를 다시 앉혔습니다.'];
     this.redraw();
@@ -722,8 +727,8 @@ export class ShopView {
     return [
       chips,
       ...(plan && !laid && kind === 'sheet' && plan !== sign ? [h('p', { class: 'shop-warn', role: 'note' }, '표시할 때 본 배치와 지금 배치가 다릅니다. 이미 자른 부품이 다른 원판에 나올 수 있으니, 자르기 전에 원판과 견주세요.')] : []),
-      ...(loose ? [h('div', { class: 'shop-warn', role: 'note' }, h('p', {}, `아직 자리가 없는 부품이 ${fmtCount(loose)}개 있습니다. 다시 앉히면 굳은 것은 그대로 두고 나머지만 새로 놓습니다.`), this.button('shop-reseat', '나머지 다시 앉히기', () => void this.seatAll(kind)))] : []),
-      ...(holes.length ? [h('div', { class: 'shop-warn', role: 'note' }, h('p', SKIP, ...mixNodes(mix`설계나 재단 크기가 바뀌어 부품이 빠진 자리: ${F(holes.map((x) => `${mixText([x.name])} ${x.free.join(', ')}`).join(' · '))}`)), this.button('shop-fill', '그 자리에도 새 부품을 앉히기', () => void this.seatAll(kind, true)))] : []),
+      ...(loose ? [h('div', { class: 'shop-warn', role: 'note' }, h('p', {}, `아직 자리가 없는 부품이 ${fmtCount(loose)}개 있습니다. 다시 앉히면 굳은 것은 그대로 두고 나머지만 새로 놓습니다.`), this.button('shop-reseat', '나머지 다시 앉히기', () => void this.seatAll(kind)), ...(this.source(kind)!.restsLeft?.() ? [this.button('shop-spare', '굳은 원판의 남는 토막부터 쓰기', () => void this.seatAll(kind, 'spare'))] : []))] : []),
+      ...(holes.length ? [h('div', { class: 'shop-warn', role: 'note' }, h('p', SKIP, ...mixNodes(mix`설계나 재단 크기가 바뀌어 부품이 빠진 자리: ${F(holes.map((x) => `${mixText([x.name])} ${x.free.join(', ')}`).join(' · '))}`)), this.button('shop-fill', '그 자리에도 새 부품을 앉히기', () => void this.seatAll(kind, 'fill')))] : []),
       h('div', { class: 'shop-head' }, h('h3', SKIP, ...mixNodes(joinMixed([[s.name], s.what]))), h('p', SKIP, ...mixNodes(this.leftText(now)))),
       ...(s.held ? [h('p', { class: 'hint shop-stay' }, words.held)] : []),
       this.sheetPic(s, sign),

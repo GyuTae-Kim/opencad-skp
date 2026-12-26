@@ -71,6 +71,8 @@ export interface NestScrap {
   part?: string;
   tape?: number;
   room?: readonly [x: number, y: number, length: number, width: number];
+  /** 613차: 굳은 장의 자리면 그 장의 톱날 폭. 지금 톱날보다 넓으면 이만큼 띄운다: 그 장의 켜는 차례는 처음의 톱날로 셈한다 */
+  kerf?: number;
 }
 /** 602차: 적어 둔 배치에서 지금 부품이 없는 자리. no: 거기 있던 부품의 번호. gone — cut: 이미 잘라 냈다(그 부품은 지금 설계에 없다), bad: 잘못 잘라 못 쓴다, free: 자르지 않은 채 부품만 없어졌다. 없으면 숨긴 부품의 자리다 */
 export interface NestPlace {
@@ -277,6 +279,7 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
   /** 한 장을 채운다. from: 앉힐 자리 */
   function* one(from: Room, sheet: NestSheet): Generator<void, void> {
     const [pick, rule] = way();
+    const kerf = Math.max(s.kerf, sheet.scrap?.kerf ?? 0);
     const rooms: Room[] = [from];
     for (let room = rooms.pop(); room; room = rooms.pop()) {
       const [x, y, w, h] = room;
@@ -306,10 +309,10 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
         for (const t of few ? [long, wide, long2, wide2] : [long, wide]) t.drop(best);
       }
       // 남은 자리: 먼저 자르는 쪽이 끝에서 끝까지 간다
-      const [right, up] = [w - dx - s.kerf, h - dy - s.kerf];
+      const [right, up] = [w - dx - kerf, h - dy - kerf];
       const area2 = (a: number, b: number): number => Math.max(0, a) * Math.max(0, b);
       const across = rule === 2 ? Math.max(area2(w, up), area2(right, dy)) >= Math.max(area2(right, h), area2(dx, up)) : rule === 0;
-      const next: Room[] = across ? [[x + dx + s.kerf, y, right, dy], [x, y + dy + s.kerf, w, up]] : [[x, y + dy + s.kerf, dx, up], [x + dx + s.kerf, y, right, h]];
+      const next: Room[] = across ? [[x + dx + kerf, y, right, dy], [x, y + dy + kerf, w, up]] : [[x, y + dy + kerf, dx, up], [x + dx + kerf, y, right, h]];
       const level = (to: number): void => void (h - dy > SLACK && sheet.cuts.push([x, y + dy, x + to, y + dy]));
       const upright = (to: number): void => void (w - dx > SLACK && sheet.cuts.push([x + dx, y, x + dx, y + to]));
       if (across) {
@@ -549,7 +552,7 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
       if (!(b.count > 0) || roomIn(b, s).slice(2).some((v) => v <= 0) || !lot.some((row) => holds(b, row, false) || holds(b, row, true))) continue;
       const same = stock.find((x) => alike(x, b));
       if (same) same.count = Math.min(total, same.count + b.count);
-      else stock.push({ length: b.length, width: b.width, count: Math.min(total, b.count), ...(b.room ? { room: b.room, part: b.part!, ...(b.tape ? { tape: b.tape } : {}) } : {}) });
+      else stock.push({ length: b.length, width: b.width, count: Math.min(total, b.count), ...(b.room ? { room: b.room, part: b.part!, ...(b.tape ? { tape: b.tape } : {}), ...(b.kerf ? { kerf: b.kerf } : {}) } : {}) });
     }
     const area = (b: NestScrap): number => (b.room ? b.room[2] * b.room[3] : b.length * b.width);
     stock.sort((a, b) => area(b) - area(a) || b.length - a.length);

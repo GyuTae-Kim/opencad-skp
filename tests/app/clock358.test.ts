@@ -52,6 +52,7 @@ const SITES: Site[] = [
   { file: 'src/app/versusview.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 앞 판과 견준 부품을 인쇄한 날짜 보이기(572차)' },
   { file: 'src/app/costview.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 재료비를 인쇄한 날짜 보이기(598차)' },
   { file: 'src/app/orderstore.ts', has: 'let n = Date.now();', clock: 'wall', why: '② 재단 의뢰표의 서식마다의 이름표(599차 — 시각으로 읽지 않는다. 다른 창에서 지운 서식의 것과 겹치지 않으면 된다)' },
+  { file: 'src/app/setstore.ts', has: 'let n = Date.now();', clock: 'wall', why: '② 철물 구멍의 틀마다의 이름표(613차 — 시각으로 읽지 않는다. 가져온 틀의 것과 겹치지 않으면 된다)' },
   { file: 'src/app/barview.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 각재 자르기를 인쇄한 날짜 보이기(581차)' },
   { file: 'src/app/drawview.ts', has: 'const date = ', clock: 'wall', why: '② 가공 도면을 인쇄한 날짜 보이기(588차)' },
   { file: 'src/app/apartview.ts', has: 'const date = ', clock: 'wall', why: '② 조립 그림을 인쇄한 날짜 보이기(589차)' },
@@ -190,7 +191,7 @@ describe('358차 (A) 시간 재기 — 차이·제한은 단조 시계, 시각 �
     // 565차: 단조 14 → 16(재단 배치를 나눠 셈하는 한 몫의 끝 — 둘)
     // 555차: 단조 13 → 14(시트 높이에 맞춘 카메라로 보기 기록의 지금 칸 고치기 — refitView)
     // 596차: 단조 21 → 23(새로 자를 것을 견주는 첫 몫의 끝 — 둘)
-    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([59, 32, 23, 4]);
+    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([60, 33, 23, 4]);
   });
 
   it('(1) 판정: 벽시계 자리는 모두 ② 보이기·저장, 단조·대체 꼴은 ① 차이·제한 — 대체 꼴은 한 줄 한 꼴(두 시계를 섞어 빼지 않음 ③④)', () => {

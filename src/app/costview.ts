@@ -25,7 +25,7 @@ import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
 import type { KeptCosts } from './keep';
-import { amountCell, CURRENCIES, type Currency, isCurrency, moneyText, priceCell, priceText, priceTyped, quantityCell, quantityText, readPrice } from './money';
+import { amountCell, CURRENCIES, type Currency, isCurrency, markHint, moneyText, priceCell, priceText, priceTyped, quantityCell, quantityText, readPrice } from './money';
 import type { NestView } from './nestview';
 import { unitText } from './owners';
 import { groupSection, hint } from './panel';
@@ -79,6 +79,8 @@ export class CostView {
   private more: { name: string; typed: string; price: string }[] = [];
   /** 읽지 못한 글이 든 칸: 다시 그려도 남는다. pending: 쳤지만 아직 적지 않은 칸마다 적는 일 */
   private readonly bad = new Map<string, string>();
+  /** 613차: 지금 적힌 까닭 */
+  private wrongSaid = '';
   private readonly pending = new Map<string, () => void>();
   private goods: GoodsView | null = null;
   private goodsFailed = false;
@@ -649,9 +651,12 @@ export class CostView {
     }
     this.more.forEach((x, i) => this.fault(body.querySelector(`[data-cost="more-${i}"]`), !!x.typed.trim() && !x.price, ''));
     const error = body.querySelector<HTMLElement>('#cost-error')!;
-    error.hidden = !body.querySelector('[aria-invalid]');
-    if (error.hidden) error.replaceChildren();
-    else if (!error.textContent) error.replaceChildren(WRONG);
+    const wrong = body.querySelector<HTMLInputElement>('[aria-invalid]');
+    error.hidden = !wrong;
+    // 같은 까닭을 칠 때마다 다시 읽지 않게, 달라졌을 때만 바꾼다
+    const why = wrong ? markHint(wrong.value, usesDecimalComma(this.lang)) || WRONG : '';
+    if (this.wrongSaid !== why || !error.childNodes.length) error.replaceChildren(...(why ? [why] : []));
+    this.wrongSaid = why;
     for (const x of body.querySelectorAll<HTMLButtonElement>('.cost-csv, .cost-print')) x.disabled = !sum.priced;
     body.querySelector<HTMLButtonElement>('.cost-export')!.disabled = !this.book.prices.size;
     body.querySelector<HTMLElement>('.cost-undo')!.hidden = !this.before;

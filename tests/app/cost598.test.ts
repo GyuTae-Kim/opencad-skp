@@ -15,7 +15,7 @@ import { EdgeView } from '../../src/app/edgeview';
 import { FurnView, Keep } from '../../src/app/furnview';
 import { GoodsView } from '../../src/app/goodsview';
 import { installLocalization, mixText } from '../../src/app/i18n';
-import { amountOf, moneyText, priceTyped, readPrice, split } from '../../src/app/money';
+import { amountOf, markHint, moneyText, priceTyped, readPrice, split } from '../../src/app/money';
 import { NestView } from '../../src/app/nestview';
 import type { PlateList } from '../../src/app/protocol';
 import type { Picks } from '../../src/app/recut';
@@ -30,6 +30,10 @@ describe('598차: 돈의 셈', () => {
     const plain: [string, string | null][] = [['62,000', '62000'], ['₩62,000', '62000'], ['62 000원', '62000'], ['６２０００', '62000'], ['1,234.50', '1234.5'], ['0', '0'], ['007', '7'], ['1,5', null], ['1,2345', null], ['1.23456', null], ['-5', null], ['1e5', null], ['', null]];
     expect(plain.map(([s]) => readPrice(s, false))).toEqual(plain.map((x) => x[1]));
     expect([readPrice('62.000', true), readPrice('12,5', true), readPrice('1.5', true), readPrice('-50,000', false, true)]).toEqual(['62000', '12.5', null, '-50000']);
+    // 613차: 소수점을 다른 언어의 꼴로 친 것은 고쳐 칠 글을 준다. 읽은 값이나 수가 아닌 글에는 없다
+    expect([markHint('0.09', true), markHint(' 1.2 kg', true), markHint('0,5%', false), markHint('0,09', true), markHint('1.500', true), markHint('무게', true), markHint('0', false)]).toEqual([
+      '지금 언어에서는 소수점이 쉼표입니다. 「0,09」처럼 넣으세요.', '지금 언어에서는 소수점이 쉼표입니다. 「1,2 kg」처럼 넣으세요.', '지금 언어에서는 소수점이 점입니다. 「0.5%」처럼 넣으세요.', '', '', '', '',
+    ]);
   });
   it('0.5는 올리고, 나눈 것을 더하면 늘 처음의 금액이다. 끝수는 버린 몫이 큰 쪽부터', () => {
     expect([amountOf('350.5', 1235, 100, 'KRW'), amountOf('0.005', 1, 1, 'USD'), amountOf('0.1', 3, 1, 'USD'), amountOf('-50000', 1, 1, 'KRW')]).toEqual([4329n, 1n, 30n, -50000n]);
@@ -219,7 +223,7 @@ describe('598차: 재료비', () => {
     tape.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
     expect(document.activeElement).toBe(hinge);
     t.type(hinge, '1,2');
-    expect([t.line('꼭지').querySelector('.cost-amount')!.textContent, t.$('#cost-error')!.textContent, hinge.getAttribute('aria-invalid'), loadBook(localStorage).prices.size]).toEqual(['값 없음', '값을 읽지 못했습니다. 0이거나 0보다 큰 수를 넣으세요.', 'true', 0]);
+    expect([t.line('꼭지').querySelector('.cost-amount')!.textContent, t.$('#cost-error')!.textContent, hinge.getAttribute('aria-invalid'), loadBook(localStorage).prices.size]).toEqual(['값 없음', '지금 언어에서는 소수점이 점입니다. 「1.2」처럼 넣으세요.', 'true', 0]);
     // 다시 그려도 친 글이 남는다
     t.show();
     const now = t.line('꼭지').querySelector('input')!;
