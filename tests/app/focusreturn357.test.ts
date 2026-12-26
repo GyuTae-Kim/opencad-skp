@@ -561,7 +561,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 613차 철물 구멍의 틀: 단추로 펴면 그 단추(platesview.ts), 더한 틀의 이름 칸 · 지운 뒤 되돌리기 · 뺀 뒤 이웃한 단추 · 다시 그린 뒤 고치던 칸(setsview.ts) +5(모두 preventScroll)
     // 614차 크기를 바꾼 가구: 단추로 펴고 접으면 첫 칸이나 그 단추, 지은 가구로 옮기면 「처음 모형으로 돌아가기」, 돌아오면 「이 가구로 보기」(platesview.ts), 다시 그린 뒤 고치던 칸 둘(resizeview.ts) +5(모두 preventScroll)
     // 615차 마감 바꿔 보기: 단추로 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 고치던 칸(finishview.ts) +2(모두 preventScroll)
-    expect(calls).toBe(144);
+    // 616차 현장 벽에 맞추기: 단추로 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 고치던 칸(fitview.ts) +2(모두 preventScroll)
+    expect(calls).toBe(146);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

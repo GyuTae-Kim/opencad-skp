@@ -9,8 +9,10 @@
  * - 같은 판인지는 이름과 두께가 같을 때만 저절로이고, 나머지는 묻는다
  * - 611차: 각재도 모아 한 원재에서 자르고(barview.ts) 재료비와 살 것에 넣는다. 부품마다의 가공 도면도 모은 채 한 번에 인쇄한다(drawview.ts DrawSite)
  * - 614차: 가공 도면과 작업장에 그 파일에서 찾은 철물 구멍의 묶음도 나온다(pool.ts JobKit)
+ * - 616차: 무늬를 이을 묶음도 모은 채 고치고 새로 묶는다(matchview.ts를 현장마다 하나씩). 고친 것은 그 파일의 기억에도 적어, 그 파일을 열면 이어진다. 앞에 모은 것이면 그 파일에서 고친다
  * - 일의 양: 부품의 수(목록을 지을 때마다)와 원판에 앉히는 셈
  */
+import type { MatchAsk } from '../convert/match';
 import type { NestPlan } from '../convert/nest';
 import { pace } from './apartmesh';
 import { safeStorage } from './backdrop';
@@ -26,7 +28,7 @@ import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext'
 import { baseName, fmtCount, fmtNum } from './format';
 import { mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
-import { Keep, readKept } from './keep';
+import { Keep, type KeptMatch, readKept } from './keep';
 import { LabelView, outlinePath } from './labelview';
 import type { Laid } from './laid';
 import { tidy } from './laid';
@@ -39,8 +41,9 @@ import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
 import { noTextOf, setLetters, siteLetter } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
-import { asksOf, backOf, countsOf, emptyPool, type Job, jobFile, jobNo, joinable, kinOf, kitsIn, leftIn, lotsOf, type Pool, poolFile, poolList, type PoolList, readPool, removeJob, replaceJob, setSets, siteOf, syncJob, tintOf } from './pool';
+import { asksOf, backOf, boardsFor, countsOf, emptyPool, type Job, jobFile, jobNo, joinable, kinOf, kitsIn, leftIn, lotsOf, type Pool, poolFile, poolList, type PoolList, readPool, removeJob, replaceJob, setSets, siteOf, spreadMatch, syncJob, tintOf } from './pool';
 import { loadPool, loadSame, savePool, saveSame } from './poolstore';
+import { MatchView } from './matchview';
 import { MARGIN, PAPERS } from './printscale';
 import type { PlateLoop, PlateRow } from './protocol';
 import { rowSaid, sayFor } from './setjob';
@@ -63,12 +66,15 @@ export interface PoolHost {
   read(file: File, step: (f: number) => void): Promise<Job | { why: Mixed }>;
   /** 표시를 저마다의 파일에 옮겨 적었다(연 문서의 작업장을 다시 그린다) */
   marked(): void;
+  /** 616차: 무늬 묶음을 저마다의 파일에 옮겨 적었다 */
+  matched?(): void;
 }
 const SKIP = { 'data-i18n-skip': '' };
 /** 이 창의 모음 */
 const state: { pool: Pool | null; ready: Promise<void> | null; lost: boolean } = { pool: null, ready: null, lost: false };
 /** 처음으로(시험) */
 export const resetPool = (): void => { Object.assign(state, { pool: null, ready: null, lost: false }); };
+const sameGroups = (a: readonly KeptMatch[], b: readonly KeptMatch[]): boolean => a.length === b.length && a.every((x, i) => { const y = b[i]!; return x.grain === y.grain && x.join === y.join && x.line === y.line && x.gap === y.gap && x.ids.length === y.ids.length && x.ids.every((id, k) => id === y.ids[k]); });
 const inchy = (d: Pick<SkpDoc, 'units'>): boolean => ['in', 'ft', 'yd'].includes(plainUnit(d.units).name);
 
 export class PoolView {
@@ -81,13 +87,17 @@ export class PoolView {
   private readonly shop: ShopView;
   /** 610차: 모은 배치와 현장마다의 엣지 · 철물로 살 것 */
   private readonly stock: StockView;
-  /** 611차: 무늬를 이을 묶음은 저마다의 파일에서 고른 것이다 */
+  /** 611차: 무늬를 이을 묶음. 616차부터 현장마다 고친다. 앞을 보는 판을 담지 않은 현장(앞에 모은 것)의 것은 그 파일에서 고른 그대로다 */
   private readonly runs: NestMatch = ((view: PoolView): NestMatch => ({
-    asks: () => view.now?.match ?? [],
-    get count() { return view.now?.match.length ?? 0; },
-    land: (name) => view.fail(mix`무늬 ${F(name)}: 묶음이 한 장에 들지 않습니다. 그 현장의 파일에서 나눈 뒤 다시 더하거나, 원판의 크기를 고치세요.`),
-    render: (el) => el.replaceChildren(hint('무늬를 이을 묶음은 저마다의 파일에서 고릅니다. 고친 뒤에는 그 파일을 다시 더하세요.'), h('ul', { class: 'nest-lots', ...SKIP }, ...view.now!.match.map(({ name, pieces }) => h('li', {}, ...mixNodes(mix`무늬 ${F(name)}: ${F(pieces.map((p) => noTextOf(view.now!.list.rows, p.row)).join(', '))}`))))),
+    asks: () => view.asks(),
+    get count() { return view.asks().length; },
+    get can() { return view.matches.size > 0; },
+    land: (name) => view.unfit(name),
+    render: (el, wait) => view.matchForm(el, wait),
   }))(this);
+  /** 616차: 현장마다의 묶음 고치기와, 지금 보는 현장 */
+  private readonly matches = new Map<number, MatchView>();
+  private matchSite = 0;
   private readonly keeps = new Map<string, Keep>();
   private said: Mixed = [];
   private bad: Mixed = [];
@@ -196,6 +206,7 @@ export class PoolView {
     setLetters(pool.letters);
     this.now = pool.jobs.length || pool.done.laid ? poolList(pool, this.unit) : null;
     const { now } = this;
+    if (!keep) this.rematch();
     if (!now) return [this.nest, this.labels, this.bars, this.draws, this.shop].forEach((x) => x.set(null));
     if (keep) return [this.nest, this.bars].forEach((x) => x.regroup());
     this.nest.set(now.list, now.shapes);
@@ -205,6 +216,71 @@ export class PoolView {
     this.draws.set(now.list, now.shapes);
     this.shop.set(now.list);
     [this.nest, this.bars].forEach((x) => x.restore());
+  }
+  // ───────────────────────── 616차: 무늬를 이을 묶음 ─────────────────────────
+
+  /** 그 현장의 묶음을 고친다: 이 모음과 그 파일의 기억에 적는다 */
+  private regroup(job: Job, groups: KeptMatch[]): void {
+    job.groups = groups.map((g) => ({ ...g, ids: [...g.ids] }));
+    this.before = '';
+    this.store();
+    const keep = this.keeps.get(job.key);
+    if (!keep) return;
+    keep.put({ ...(keep.mineNow ?? readKept(job.rec) ?? { marks: [] }), match: job.groups });
+    this.host.matched?.();
+  }
+  private rematch(): void {
+    this.matches.clear();
+    const { now } = this;
+    if (!now) return;
+    const { rows } = now.list;
+    for (const job of state.pool!.jobs) {
+      const boards = boardsFor(now, job);
+      if (!boards) continue;
+      const mine = (row: number): boolean => now.at[row]!.job === job;
+      const furn = { units: [...new Set(boards.all.flatMap((b) => b.unit ?? []))], get kept() { return { marks: [], match: job.groups ?? [] }; }, ready: () => Promise.resolve(true), remember: (part: () => { match?: KeptMatch[] }) => { this.regroup(job, part().match ?? []); return Promise.resolve(); } };
+      const view = new MatchView({
+        show: () => this.host.show(), goods: () => Promise.resolve(null), changed: () => this.labels.regroup(), layAt: () => null, boards: () => boards, mine,
+        seat: (row, nth) => now.at[row]!.own.findIndex(([n, copy]) => n === nth && copy === 0), whole: (l) => this.asks(new Map([[job.id, l]])),
+      }, this.d, furn as unknown as ConstructorParameters<typeof MatchView>[2], this.nest);
+      // 여러 벌이어도 묶음은 한 벌의 것이다
+      view.set({ ...now.list, rows: rows.map((r, row) => (mine(row) ? { ...r, count: job.rows[now.at[row]!.row]!.pieces.length } : r)) });
+      this.matches.set(job.id, view);
+    }
+  }
+  /** 앉힐 묶음 모두. swap: 그 현장의 것을 이것으로 바꿔 */
+  private asks(swap?: ReadonlyMap<number, readonly MatchAsk[]>): MatchAsk[] {
+    const { now } = this;
+    if (!now) return [];
+    return state.pool!.jobs.flatMap((job) => { const view = this.matches.get(job.id); return view ? spreadMatch(now.at, job, swap?.get(job.id) ?? view.asks()) : now.match.filter((m) => now.at[m.pieces[0]!.row]!.job === job); });
+  }
+  /** 한 장에 들지 않는 묶음: 나눌 데를 보인다 */
+  private unfit(name: string): void {
+    const own = state.pool!.jobs.find((job) => name.startsWith(`${siteLetter(job.id)}·`));
+    const view = own && this.matches.get(own.id);
+    if (!view) return this.fail(mix`무늬 ${F(name)}: 묶음이 한 장에 들지 않습니다. 그 현장의 파일에서 나눈 뒤 다시 더하거나, 원판의 크기를 고치세요.`);
+    this.matchSite = own.id;
+    this.host.show();
+    view.land(name.split('·')[1]!);
+  }
+  private matchForm(el: HTMLElement, wait: boolean): void {
+    const { jobs } = state.pool!;
+    const some = jobs.filter((x) => this.matches.has(x.id));
+    const old = this.now!.match.filter((m) => !this.matches.has(this.now!.at[m.pieces[0]!.row]!.job.id));
+    const lost = jobs.filter((x) => !this.matches.has(x.id) && x.rows.some((r) => !r.bar));
+    const now = some.find((x) => x.id === this.matchSite) ?? some.find((x) => x.groups?.length) ?? some[0];
+    const own = h('div');
+    const pick = h('select', { class: 'nest-input', 'data-pool': 'match-site', disabled: wait, ...SKIP }, ...some.map((x) => { const n = this.matches.get(x.id)!.count; return h('option', { value: String(x.id) }, mixText(joinMixed([[F(siteLetter(x.id))], [F(x.site)], ...(n ? [[`묶음 ${fmtCount(n)}개`]] : [])]))); }));
+    if (now) pick.value = String(now.id);
+    pick.addEventListener('change', () => { this.matchSite = Number(pick.value); this.host.show(); this.land('match-site'); });
+    el.replaceChildren(
+      ...(some.length > 1 ? [h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '묶음을 고칠 현장'), pick))] : []),
+      ...(some.length ? [hint('고친 묶음은 그 파일에도 이어집니다. 여러 벌이면 벌마다 같은 묶음입니다.')] : []),
+      own,
+      ...(old.length ? [h('ul', { class: 'nest-lots', ...SKIP }, ...old.map(({ name, pieces }) => h('li', {}, ...mixNodes(mix`무늬 ${F(name)}: ${F(pieces.map((p) => noTextOf(this.now!.list.rows, p.row)).join(', '))}`))))] : []),
+      ...(lost.length ? [h('p', { class: 'hint', ...SKIP }, ...mixNodes(mix`앞에 모아 여기서 묶을 수 없는 현장입니다. 그 파일을 다시 더하면 묶을 수 있습니다: ${F(lost.map((x) => x.site).join(', '))}`))] : []),
+    );
+    if (now) this.matches.get(now.id)!.render(own, wait);
   }
   private store(): void {
     const { pool } = state;
@@ -223,7 +299,12 @@ export class PoolView {
     const { pool } = state;
     if (!pool) return;
     let changed = false;
-    for (const job of pool.jobs) if (syncJob(pool, job, (await this.keepOf(job))?.mineNow?.done)) changed = true;
+    for (const job of pool.jobs) {
+      const rec = (await this.keepOf(job))?.mineNow;
+      if (syncJob(pool, job, rec?.done)) changed = true;
+      // 616차: 여기서 고친 묶음은 그 파일의 기억에도 적으므로, 다르면 그 파일에서 그 뒤에 고친 것이다
+      if (rec?.match && job.fronts && !sameGroups(rec.match, job.groups ?? [])) { job.groups = rec.match.map((g) => ({ ...g, ids: [...g.ids] })); changed = true; }
+    }
     if (changed) this.store();
   }
   /** 표시를 적는다: 모음에, 그리고 저마다의 파일의 기억에 */

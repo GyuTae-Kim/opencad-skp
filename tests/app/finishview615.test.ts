@@ -8,6 +8,7 @@ import type { Mesh3d } from 'opencad-viewer3d/types';
 import { editBook, resetBook } from '../../src/app/coststore';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { resetEdges, saveEdge } from '../../src/app/edgestore';
+import { resetPics } from '../../src/app/finishpics';
 import { resetPaints, savePaints } from '../../src/app/finishstore';
 import type { Compared, FinishView } from '../../src/app/finishview';
 import { installLocalization, mixText } from '../../src/app/i18n';
@@ -27,7 +28,7 @@ let native: Scene;
 beforeAll(() => { scene = painted(plain); native = painted(walnut); });
 let view: PlatesView;
 let i18n: (() => void) | null = null;
-afterEach(() => { view.drop(); i18n?.(); i18n = null; document.documentElement.lang = ''; history.replaceState(null, '', '/'); resetBook(); resetEdges(); resetPaints(); resetFirm(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); document.title = ''; document.body.replaceChildren(); });
+afterEach(() => { resetPics(); view.drop(); i18n?.(); i18n = null; document.documentElement.lang = ''; history.replaceState(null, '', '/'); resetBook(); resetEdges(); resetPaints(); resetFirm(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); document.title = ''; document.body.replaceChildren(); });
 const $ = <E extends HTMLElement = HTMLElement>(q: string): E => { const x = document.querySelector<E>(q); if (!x) throw new Error(`없음 ${q}`); return x; };
 const f = <E extends HTMLElement = HTMLInputElement>(key: string): E => $<E>(`[data-finish="${key}"]`);
 const clean = (s: string): string => s.replace(/[\u2066-\u2069]/g, '').replaceAll('\u00a0', ' ');
@@ -155,6 +156,36 @@ describe('615차: 마감 바꿔 보기의 화면', () => {
     const want = told(from.meshes.filter((m) => own.has(m.id)));
     const got = told([...put.values()]);
     expect([got.length, got.filter((x) => !want.includes(x)), new Set([...put.values()].map((m) => m.texture === undefined))]).toEqual([8, [], new Set([false])]);
+  });
+  it('616차: 파일에 없는 재질에 그림을 넣으면 결을 부품의 긴 쪽에 맞춰 입힌다. 짧은 쪽이 결인 부품과 그림의 결을 가로로 고친 것도 따르고, 빼거나 닫으면 문서에 남지 않는다', async () => {
+    savePaints(localStorage, [{ name: '새 무늬', color: '#806040' }]);
+    const src = `data:image/png;base64,${btoa('가짜'.replace(/./g, 'x'))}`;
+    const { viewer, put } = stage();
+    const { d, fin } = await open(scene, { viewer: () => viewer as never });
+    const { setPic } = fin() as unknown as { setPic: (name: string, pic: unknown) => void };
+    const pic = (p: unknown): void => setPic.call(fin(), '새 무늬', p);
+    pick('door', 'Oak', '새 무늬');
+    f<HTMLSelectElement>('mode').value = 'one';
+    f('mode').dispatchEvent(new Event('change'));
+    const had = d.scene.textures?.length ?? 0;
+    pic({ src, w: 200, h: 400 });
+    /** 왼쪽 문(297 × 716, 아래 끝 z 2)의 앞면에서, 아래에서 위까지와 왼쪽에서 오른쪽까지 가는 동안 무늬가 옮겨 간 장수 */
+    const slid = (): number[] => {
+      const spots = [...put.values()].flatMap((m) => Array.from({ length: m.positions.length / 3 }, (_, i) => ({ p: [0, 1, 2].map((c) => m.positions[3 * i + c]! + (m.origin?.[c] ?? 0)), uv: [m.uvs![2 * i]!, m.uvs![2 * i + 1]!] })));
+      const at = (...to: number[]): number[] => spots.find(({ p }) => p.every((v, c) => Math.abs(v - to[c]!) < 0.01))!.uv;
+      const [a, b, c] = [at(2, -18, 2), at(2, -18, 718), at(299, -18, 2)] as [number[], number[], number[]];
+      return [b[0]! - a[0]!, b[1]! - a[1]!, c[0]! - a[0]!, c[1]! - a[1]!].map((v) => Math.abs(+v.toFixed(3)) + 0);
+    };
+    const up = slid();
+    pic({ src, w: 200, h: 400, side: true });
+    const across = slid();
+    (view as unknown as { nest: { grainOf: () => string } }).nest.grainOf = () => 'cross';
+    pic({ src, w: 200, h: 400 });
+    const short = slid();
+    // 716 ÷ 400 = 1.79, 297 ÷ 200 = 1.485 · 가로 결이면 716 ÷ 200, 297 ÷ 400
+    expect([up, across, short, d.scene.textures!.length - had]).toEqual([[0, 1.79, 1.485, 0], [3.58, 0, 0, 0.743], [3.58, 0, 0, 0.743], 1]);
+    pic(null);
+    expect([d.scene.textures!.length - had, [...put.values()].every((m) => m.texture === undefined)]).toEqual([0, true]);
   });
   it('「이 안으로 보기」는 같은 탭에서 새 재질의 목록을 보이고 처음으로 돌아온다. 앞의 엣지 고르기는 새 재질로 이어진다', async () => {
     saveEdge(localStorage, 'ABS White', true);

@@ -125,7 +125,8 @@ const shared = (a0: number, a1: number, b0: number, b1: number): number => Math.
 /** 두 상자가 겹친 만큼(세 쪽 가운데 가장 작은 것) */
 const overOf = (a: Box, b: Box): number => Math.min(shared(a.u0, a.u1, b.u0, b.u1), shared(a.v0, a.v1, b.v0, b.v1), shared(a.z0, a.z1, b.z0, b.z1));
 export const hullOf = (l: readonly Box[]): Box => l.reduce((a, b) => ({ u0: Math.min(a.u0, b.u0), u1: Math.max(a.u1, b.u1), v0: Math.min(a.v0, b.v0), v1: Math.max(a.v1, b.v1), z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1) }), { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity, z0: Infinity, z1: -Infinity });
-function boxIn(t: Float64Array, u: V3, n: V3, off = 0): Box {
+/** 616차: 벽의 틀에서 잰 상자(fitview.ts도 부품마다 쓴다) */
+export function boxIn(t: Float64Array, u: V3, n: V3, off = 0): Box {
   const b = hullOf([]);
   for (let k = 0; k < t.length; k += 3) {
     const [x, y, z] = [t[k]!, t[k + 1]!, t[k + 2]!];

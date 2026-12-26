@@ -6,7 +6,7 @@
  * - 셈은 워커가 그 재질로 다시 칠한 장면에서 부품을 다시 찾고(convert/finish.ts), 이 탭과 같은 길로 앉히고 값을 매긴다(platesview.ts trial). 처음 모형도 같은 자로 다시 셈한다
  * - 값은 앱이 짐작하지 않는다. 값을 넣지 않은 재료가 있거나 다 세지 못했으면 금액을 적지 않고 무엇이 없는지 말한다. 값은 여기서도 넣을 수 있고 작업장의 값으로 기억한다
  * - 원판을 90° 돌려도 되는지는 재질과 두께의 묶음마다다(neststore.ts). 결이 있는 재질로 바꾸면 장수가 달라지므로 여기서도 고른다
- * - 안과 고친 갈래는 이 파일의 것으로(keep.ts), 파일에 없는 재질의 이름과 색은 작업장의 것으로(finishstore.ts) 기억한다. 모형 파일은 고치지 않는다
+ * - 안과 고친 갈래는 이 파일의 것으로(keep.ts), 파일에 없는 재질의 이름과 색은 작업장의 것으로(finishstore.ts), 거기에 넣은 그림은 이 기기의 것으로(finishpics.ts — 616차) 기억한다. 모형 파일은 고치지 않는다
  * - 일의 양: 안마다 파일을 한 번 다시 읽는다(같은 바꾸기면 다시 읽지 않는다)
  */
 import type { Box3, CameraState, Viewer3d } from 'opencad-viewer3d';
@@ -23,21 +23,23 @@ import { h } from './dom';
 import type { EdgeView } from './edgeview';
 import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
 import { askOf, HIGH, type Painted, paintedOf, PICKED, type Role, ROLE_KEYS, ROLES, rolesOf, rowMark, type Swap, tapesOf, targetOf } from './finishjob';
+import { bytesOf, loadPics, type Pic, savePic, takePic } from './finishpics';
 import { FinishStand, type Look } from './finishstand';
 import { hexOf, loadPaints, LONG, type Paint, rgbaOf, savePaints } from './finishstore';
 import { fmtCount } from './format';
 import type { FurnView } from './furnview';
 import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
+import { pickSkp } from './infotab';
 import type { KeptFinish } from './keep';
 import { standing } from './loadworld';
 import { amountOf, CURRENCIES, isCurrency, markHint, moneyText, priceTyped, quantityText, readPrice } from './money';
 import { moreBtn } from './more';
-import { loadNest, lotMark, NO_BOARD, saveNest } from './neststore';
+import { loadNest, lotMark, nestLength, NO_BOARD, saveNest } from './neststore';
 import { groupSection, hint } from './panel';
 import { noOf } from './partno';
 import { names, put } from './platetext';
-import type { FinishAsk, PlateList } from './protocol';
+import type { FinishAsk, PlateLay, PlateList } from './protocol';
 import type { ProposalView } from './proposalview';
 import { loadFirm } from './quotestore';
 import type { QuoteView } from './quoteview';
@@ -63,6 +65,9 @@ export interface FinishHost {
   trial(file: MeshFile | null, tapes: ReadonlyMap<string, number>, alive: () => boolean): Promise<Trial | null>;
   open(file: MeshFile, name: string, tapes: ReadonlyMap<string, number>, key: string): void;
   light(own: readonly number[]): void;
+  /** 616차: 놓인 판의 자세와, 짧은 쪽이 결인가 */
+  layAt(row: number, nth: number): PlateLay | null;
+  cross(row: number): boolean;
   loaded(name: string): void;
   failed(name: string, again: () => void, e: unknown): void;
 }
@@ -92,6 +97,8 @@ export class FinishView {
   private rec: KeptFinish | null = null;
   private at = 0;
   private paints: Paint[];
+  /** 616차: 재질의 이름마다 넣은 그림 */
+  private pics: ReadonlyMap<string, Pic> = new Map();
   private base: Trial | null = null;
   /** 바꾸기의 글 → 다시 칠한 목록과, 안마다의 답 */
   private readonly files = new Map<string, MeshFile>();
@@ -116,7 +123,15 @@ export class FinishView {
     private readonly edges: EdgeView,
   ) {
     this.paints = loadPaints(safeStorage());
-    this.stand = new FinishStand({ viewer: () => host.viewer(), refresh: () => host.refresh() }, d, () => furn.aparts);
+    this.stand = new FinishStand({ viewer: () => host.viewer(), refresh: () => host.refresh() }, d, () => furn.aparts, (i) => {
+      const { row, nth } = furn.aparts[i]!;
+      const l = row < 0 ? null : host.layAt(row, nth);
+      if (!l) return null;
+      const [x, y] = [[l[3], l[4], l[5]], [l[6], l[7], l[8]]] as [[number, number, number], [number, number, number]];
+      const cross = host.cross(row);
+      return { o: [l[0], l[1], l[2]], along: cross ? y : x, across: cross ? x : y };
+    });
+    void loadPics(this.paints.map((x) => x.name)).then((got) => { if (!got.size) return; this.pics = got; this.look(); this.draw(); });
   }
 
   set(list: PlateList | null): void {
@@ -229,6 +244,10 @@ export class FinishView {
     const s = this.stats.find((x) => x.name === name);
     return s ? hexOf(s.color) : (this.paints.find((x) => x.name === name)?.color ?? '#ffffff');
   }
+  /** 616차: 파일에 없는 재질에 넣은 그림의 주소 */
+  picOf(name: string): string | undefined {
+    return this.stats.some((x) => x.name === name) ? undefined : this.pics.get(name)?.src;
+  }
   /** 지문 → 이름 */
   private marks(): Map<string, string> {
     return new Map([...this.paints.map((x) => x.name), ...this.stats.map((s) => s.name)].map((s) => [lotMark(s), s]));
@@ -284,7 +303,7 @@ export class FinishView {
     if (!got) return at ? { of: new Map(), colors: new Map(), at } : null;
     const of = new Map<number, Map<string, string>>();
     for (const { own, from, to } of got.ask.swaps) for (const i of own) of.set(i, (of.get(i) ?? new Map<string, string>()).set(from, to));
-    return { of, colors: new Map(got.ask.paints as [string, Rgba][]), ...(at ? { at } : {}) };
+    return { of, colors: new Map(got.ask.paints as [string, Rgba][]), pics: this.pics, ...(at ? { at } : {}) };
   }
   private looks: Look[] = [];
   private look(): void {
@@ -553,16 +572,77 @@ export class FinishView {
       this.land('paint-name');
     };
     el.append(
-      hint('쓰려는 마감재의 이름과 색을 적습니다. 3D 보기와 제안서의 그림에는 이 색으로 칠합니다. 이 브라우저에 기억해 다른 파일에서도 씁니다.'),
+      hint('쓰려는 마감재의 이름과 색을 적습니다. 3D 보기와 제안서의 그림에는 이 색으로 칠하고, 그림을 넣으면 그 무늬로 칠합니다. 이 브라우저에 기억해 다른 파일에서도 쓰고, 그림은 이 기기 밖으로 나가지 않습니다.'),
       h('div', { class: 'nest-fields' }, this.field('재질의 이름', name), this.field('색', color)),
       h('div', { class: 'file-acts' }, this.button('paint-add', '재질 더하기', add)),
       ...this.rows('paints', this.paints.length, (k) => {
         const x = this.paints[k]!;
         const tint = h('input', { type: 'color', class: 'finish-color', 'data-finish': `paint-${k}`, value: x.color, 'aria-label': mixText(mix`${nameText(x.name)}의 색`), 'data-i18n-keep': 'aria-label' });
         tint.addEventListener('change', () => { x.color = tint.value; this.keepPaints(); this.look(); this.draw(); });
-        return h('li', { class: 'finish-paint' }, tint, h('span', SKIP, ...mixNodes([nameText(x.name)])), this.button(`paint-del-${k}`, '지우기', () => { this.paints.splice(k, 1); this.keepPaints(); this.look(); this.draw(); this.land('paint-name'); }, false, { 'aria-label': mixText(mix`${nameText(x.name)} 지우기`), 'data-i18n-keep': 'aria-label' }));
+        return h('li', { class: 'finish-paint' }, tint, h('span', SKIP, ...mixNodes([nameText(x.name)])), ...this.picForm(x, k), this.button(`paint-del-${k}`, '지우기', () => { this.paints.splice(k, 1); this.setPic(x.name, null); this.keepPaints(); this.look(); this.draw(); this.land('paint-name'); }, false, { 'aria-label': mixText(mix`${nameText(x.name)} 지우기`), 'data-i18n-keep': 'aria-label' }));
       }),
     );
+  }
+  /** 616차: 그 재질의 그림: 넣고 빼고, 한 장이 덮는 크기와 결이 가는 쪽을 고친다 */
+  private picForm(x: Paint, k: number): HTMLElement[] {
+    const pic = this.pics.get(x.name);
+    const say = (what: string): Record<string, string> => ({ 'aria-label': mixText(joinMixed([[nameText(x.name)], [what]])), 'data-i18n-keep': 'aria-label' });
+    const name = pic ? '그림 바꾸기…' : '그림 넣기…';
+    const take = this.button(`pic-${k}`, name, () => pickSkp(take, (f) => void this.takePic(x, k, f), '.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp'), false, say(name));
+    if (!pic) return [take];
+    const { name: unit, per } = plainUnit(this.d.units);
+    const inch = ['in', 'ft', 'yd'].includes(unit);
+    const comma = usesDecimalComma(this.lang);
+    const long = (what: 'w' | 'h', label: string): HTMLElement => {
+      const key = `pic-${what}-${k}`;
+      const el = h('input', { type: 'text', class: 'nest-input', inputmode: 'decimal', 'data-finish': key, maxlength: '40', autocomplete: 'off', ...say(label), ...(this.bad.has(key) ? { 'aria-invalid': 'true', 'aria-describedby': 'finish-error' } : {}) });
+      el.value = this.bad.get(key) ?? String(+(pic[what] / per).toFixed(inch ? 4 : 1)).replace('.', comma ? ',' : '.');
+      el.addEventListener('change', () => {
+        const s = el.value.trim();
+        const v = nestLength('length', inch || !/^[\d.,\s]+$/.test(s) ? s : `${s} ${unit}`, inch ? 'in' : 'mm', comma);
+        this.bad.delete(key);
+        if (v === null || v <= 0) { this.bad.set(key, el.value); this.draw(); return this.land(key); }
+        this.setPic(x.name, { ...pic, [what]: v });
+        this.land(key);
+      });
+      return h('label', { class: 'nest-field' }, h('span', { 'data-i18n-skip': '' }, `${uiText(label)}(${unit})`), el);
+    };
+    const side = this.select(`pic-side-${k}`, [['', uiText('그림의 세로')], ['side', uiText('그림의 가로')]], pic.side ? 'side' : '', (v) => { const { side: _, ...rest } = pic; void _; this.setPic(x.name, v ? { ...rest, side: true } : rest); this.land(`pic-side-${k}`); });
+    return [
+      h('img', { class: 'finish-pic', src: pic.src, alt: '' }), take,
+      this.button(`pic-off-${k}`, '그림 빼기', () => { this.setPic(x.name, null); this.land(`pic-${k}`); }, false, say('그림 빼기')),
+      h('div', { class: 'nest-fields finish-pic-size' }, long('w', '그림이 덮는 폭'), long('h', '그림이 덮는 높이'), this.field('결이 가는 쪽', side)),
+    ];
+  }
+  private setPic(name: string, pic: Pic | null): void {
+    const pics = new Map(this.pics);
+    if (pic) pics.set(name, pic);
+    else if (!pics.delete(name)) return;
+    this.pics = pics;
+    void savePic(name, pic).then((ok) => { if (!ok) { this.said = ['그림을 이 브라우저에 기억하지 못했습니다. 이 창에서만 씁니다.']; this.draw(); } });
+    this.look();
+    this.draw();
+  }
+  private async takePic(x: Paint, k: number, file: File): Promise<void> {
+    const { list } = this;
+    this.failed = [];
+    try {
+      const { pic, color } = await takePic(file);
+      // 그사이 지웠거나 다른 문서로 옮겼으면 넣지 않는다
+      if (this.list !== list || !this.paints.includes(x)) return;
+      // 그림의 바이트를 읽을 수 있는지 먼저 본다
+      bytesOf(pic);
+      const had = this.pics.get(x.name);
+      x.color = color;
+      this.keepPaints();
+      this.setPic(x.name, had ? { ...had, src: pic.src, h: Math.round((had.w * pic.h) / pic.w) } : pic);
+    } catch (e) {
+      console.error(e);
+      if (this.list !== list) return;
+      this.failed = ['그림 파일을 읽지 못했습니다.'];
+      this.draw();
+    }
+    this.land(`pic-${k}`);
   }
   private keepPaints(): void {
     if (!savePaints(safeStorage(), this.paints)) this.said = ['적은 것을 이 브라우저에 기억하지 못했습니다. 이 창에서만 씁니다.'];

@@ -6,6 +6,7 @@
  * - 칸: 모로 선 판(옆판 · 칸막이)과 누운 판(선반 · 밑판), 각재가 앞에서 볼 때 차지하는 네모에서, 서로 닿아 한 덩이인 것끼리 마주 본 두 면 사이를 잰다. 앞을 보는 판(문 · 뒤판)은 벽이 아니다.
  *   서랍처럼 닿지 않는 것은 제 덩이에서 따로 재므로 몸통의 안쪽 폭이 서랍 옆판에서 끊기지 않는다. 3 mm까지의 틈(핀에 얹은 선반)은 닿은 것으로 본다. 바닥에 선 덩이는 바닥에서 첫 판까지의 높이도 재고,
  *   덩이끼리의 사이(아래장과 벽장, 나란히 놓은 두 장)도 잰다. 판이 아니어도 위아래나 좌우로 곧게 뻗은 것(둥근 다리)은 앞에서 보면 꼭 네모라 벽으로 본다
+ * - 616차: 가구를 나눈 것을 주면(Ask.unit) 가구마다의 폭을 앞에서 본 그림의 아래와 위에 한 줄로 이어 적는다(제안서). 바닥에 가까운 것은 아래, 위에 걸린 것은 위다
  * - 같은 두 면 사이는 한 번만 적는다. 그림에 자리가 없으면 적지 않고 그 수를 돌려준다
  * - 셈의 양: 띠(판의 끝에서 나눈 높이)마다 거기 놓인 판의 수. 이름 하나가 보는 자리는 스물 안쪽이다
  */
@@ -18,6 +19,8 @@ type V3 = [number, number, number];
 export interface Body {
   row: number;
   tris: Float64Array;
+  /** 616차: 부품들의 몇째인가(sizeview.ts gather) */
+  part?: number;
 }
 export interface Ask {
   bodies: readonly Body[];
@@ -30,6 +33,8 @@ export interface Ask {
   side: number;
   /** 돌려 놓인 가구를 그 면에 맞춘다 */
   align: boolean;
+  /** 616차: 그 부품이 든 가구의 번호. 폭을 적지 않을 것이면 0 */
+  unit?: (part: number) => number;
 }
 /** 두 면 사이: a에서 b까지, 그 사이가 비어 있는 데는 from에서 to까지 */
 export interface Gap {
@@ -57,6 +62,8 @@ export interface Plan {
   plates: { axis: 0 | 1; thick: number; box: [number, number, number, number] }[];
   /** 보는 방향에 비스듬히 놓여 줄어 보이는 부품의 수 */
   askew: number;
+  /** 616차: 앞에서 본 가구마다의 두 끝(왼쪽부터). low: 바닥에 가까운 줄들, high: 위에 걸린 줄 */
+  units?: { low: P2[][]; high: P2[][] };
 }
 
 const FRONT: Frame = [[1, 0, 0], [0, 0, 1], [0, -1, 0]];
@@ -415,7 +422,29 @@ export function* planOf(ask: Ask): Generator<void, Plan> {
   const held = join(boxes.filter((_, i) => ask.bodies[i]!.row >= 0));
   const most = [0, 1, 2].every((k) => held[k + 3]! - held[k]! >= MOST * size[k]!);
   const alone = [0, 1, 2].map((k): P2 | null => (!most || (held[k]! < SAME && held[k + 3]! > size[k]! - SAME) ? null : [held[k]!, held[k + 3]!])) as Plan['own'];
-  return { tilt, size, round, own: alone, views: views as Plan['views'], widths: once(widths), heights: once(heights), plates, askew };
+  const units = ask.unit && unitsOf(ask.bodies, ask.unit, boxes);
+  return { tilt, size, round, own: alone, views: views as Plan['views'], widths: once(widths), heights: once(heights), plates, askew, ...(units ? { units } : {}) };
+}
+
+/** 이만큼 높이 뜬 것은 걸린 것이고(install.ts와 같다), 앞면이 이만큼 앞뒤로 떨어지면 다른 줄이다(mm) */
+const [HUNG, APART] = [200, 300];
+/** 가구마다의 두 끝을 겹치지 않는 줄로. 하나뿐이면 전체의 폭과 같으므로 없다 */
+function unitsOf(bodies: readonly Body[], unit: (part: number) => number, boxes: readonly Box6[]): Plan['units'] {
+  const by = new Map<number, Box6>();
+  bodies.forEach(({ part }, i) => { const no = part === undefined ? 0 : unit(part); if (no) { const had = by.get(no); by.set(no, had ? join([had, boxes[i]!]) : boxes[i]!); } });
+  if (by.size < 2) return undefined;
+  const lines = (l: readonly Box6[]): P2[][] => {
+    const out: { y: number; row: P2[] }[] = [];
+    // 앞에 놓인 것부터. 앞뒤로 떨어진 것(섬과 벽의 장)은 저마다의 줄이다
+    for (const b of [...l].sort((p, q) => p[1] - q[1] || p[0] - q[0])) {
+      const had = out.find((r) => b[1] - r.y < APART && r.row.every(([x0, x1]) => Math.min(x1, b[3]) - Math.max(x0, b[0]) < 0.5));
+      if (had) had.row.push([b[0], b[3]]);
+      else out.push({ y: b[1], row: [[b[0], b[3]]] });
+    }
+    return out.map((r) => r.row.sort((p, q) => p[0] - q[0]));
+  };
+  const all = [...by.values()];
+  return { low: lines(all.filter((b) => b[2] <= HUNG)), high: lines(all.filter((b) => b[2] > HUNG)) };
 }
 
 // ───────────────────────── 종이 ─────────────────────────
@@ -441,9 +470,11 @@ export interface Sheet {
   unseen: number;
   /** 591차: 자리가 없어 적지 못한 칸의 안쪽 치수(판 두께는 그림 아래에 모두 적으므로 넣지 않는다) */
   missed: { axis: 0 | 1; gap: Gap }[];
+  /** 616차: 자리가 없어 적지 못한 가구의 폭의 수 */
+  narrow: number;
 }
 /** 치수의 글 높이, 그림의 이름, 한 줄의 자리, 그림 사이(mm) */
-const [TALL, CAP, ROW, GAPX, GAPY] = [2.6, 3, 7, 13, 11];
+const [TALL, CAP, ROW, GAPX, BETWEEN] = [2.6, 3, 7, 13, 11];
 const wideOf = (s: string, tall: number): number => 0.62 * tall * s.length;
 
 const lineTo = (l: number[], [a, b]: P2, [c, d]: P2): void => {
@@ -453,11 +484,12 @@ const lineTo = (l: number[], [a, b]: P2, [c, d]: P2): void => {
 /** 종이의 자리(폭 · 높이 mm)에 세 그림을 놓는다. names: 세 그림의 이름, n: 길이의 글 */
 export function sheetOf(p: Plan, [w, h]: P2, hidden: boolean, names: readonly [string, string, string], n: (mm: number) => string): Sheet {
   const [W, D, H] = p.size;
-  const more = [p.own[0] || p.own[1] ? 2 : 1, p.own[2] ? 2 : 1] as const;
+  const more = [Math.max(p.own[1] ? 2 : 1, (p.own[0] ? 2 : 1) + (p.units?.low.length ?? 0)), p.own[2] ? 2 : 1] as const;
+  const GAPY = BETWEEN + ROW * (p.units?.high.length ?? 0);
   const [left, low] = [3 + ROW * more[1], 3 + ROW * more[0]];
   const need = Math.max((W + D) / (w - left - GAPX - 3), (D + H) / (h - low - GAPY - CAP - 4));
   const scale = SCALES.find((s) => s >= need - 1e-9) ?? Math.ceil(need / 1000) * 1000;
-  const [k, sheet]: [number, Sheet] = [1 / scale, { scale, size: [left + (W + D) / scale + GAPX + 3, low + (H + D) / scale + GAPY + CAP + 4], solid: [], dashed: [], dims: [], words: [], lost: 0, unseen: 0, missed: [] }];
+  const [k, sheet]: [number, Sheet] = [1 / scale, { scale, size: [left + (W + D) / scale + GAPX + 3, low + (H + D) / scale + GAPY + CAP + 4], solid: [], dashed: [], dims: [], words: [], lost: 0, unseen: 0, missed: [], narrow: 0 }];
   const at: [P2, P2, P2] = [[left, low], [left, low + H * k + GAPY], [left + W * k + GAPX, low]];
   const drawn = new Taken();
   p.views.forEach((l, i) => {
@@ -526,9 +558,30 @@ export function sheetOf(p: Plan, [w, h]: P2, hidden: boolean, names: readonly [s
     const o = at[view]!;
     const [u, v] = [o[axis], o[1 - axis]!];
     const own = p.own[i];
-    if (own) outer(axis, u + own[0] * k, u + own[1] * k, v - ROW, v, n(own[1] - own[0]));
-    outer(axis, u, u + p.size[i]! * k, v - ROW * (own ? 2 : 1), v, say(p.size[i]!, i));
+    const under = i ? 0 : ROW * (p.units?.low.length ?? 0);
+    if (own) outer(axis, u + own[0] * k, u + own[1] * k, v - under - ROW, v, n(own[1] - own[0]));
+    outer(axis, u, u + p.size[i]! * k, v - under - ROW * (own ? 2 : 1), v, say(p.size[i]!, i));
   }
+  // ── 616차: 가구마다의 폭 ──
+  const each = (row: readonly P2[], v: number, from: number): void => {
+    const u = at[0][0];
+    for (const [a, b] of row) {
+      const [x, y] = [u + a * k, u + b * k];
+      for (const q of [x, y]) stroke([q, from], [q, v + (v < from ? -1 : 1)]);
+      stroke([x, v], [y, v]);
+      tip(0, x, v, 1, y - x < 5);
+      tip(0, y, v, -1, y - x < 5);
+      const text = n(b - a);
+      const wide = wideOf(text, TALL);
+      // 좁은 장은 글을 세워 선 아래에
+      const down: P2 = [(x + y) / 2, v - wide / 2 - 0.7];
+      if (y - x > wide + 0.4) write(over(0, (x + y) / 2, v), text, 0);
+      else if (wide <= ROW - 1 && y - x > TALL && words.hits(boxAt(down, text, 1)) !== null) write(down, text, 1);
+      else sheet.narrow++;
+    }
+  };
+  p.units?.low.forEach((row, i) => each(row, at[0][1] - ROW * (i + 1), at[0][1] - 1));
+  p.units?.high.forEach((row, i) => each(row, at[0][1] + H * k + 1.5 + CAP + ROW * i + 2.6, at[0][1] + H * k + 1));
 
   // ── 앞에서 본 그림의 안쪽 ──
   const [ox, oy] = at[0];

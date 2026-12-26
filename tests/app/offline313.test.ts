@@ -108,6 +108,8 @@ const LATE: Record<string, string> = {
   'src/app/platesview.ts ./finishjob': '안마다의 셈에 쓰는 것(마감 바꿔 보기의 조각이 함께 받는다) — finishview.ts run의 catch(묶음 안 알림)',
   'src/app/finishview.ts ./proposalview': '제안서 — loadFailed(탭이 넘긴 failed)',
   'src/convert/platesjob.ts ./finish': '마감을 바꾼 장면 짓기(해석 워커 안) — 워커의 실패를 finishview.ts가 묶음 안에 알림',
+  'src/app/platesview.ts ./fitview': '현장 벽에 맞추기 — loadFailed(앱이 넘긴 failed)',
+  'src/convert/platesjob.ts ./fit': '필러를 더하고 구멍을 뚫은 장면 짓기(해석 워커 안) — 워커의 실패를 fitview.ts가 묶음 안에 알림',
   'src/app/platesview.ts ../sha256': '지은 가구의 지문 — 받지 못하면 기억하지 않음(keep.ts open의 catch)',
   'src/convert/platesjob.ts ./resize': '크기를 바꾼 가구의 셈(워커) — 그 묶음의 까닭 줄(makeSized의 catch)',
   'src/app/platesview.ts ./stockneeds': '〃',

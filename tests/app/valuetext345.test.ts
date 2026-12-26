@@ -371,8 +371,9 @@ describe('345차 (가) 값 위젯 표', () => {
     // 600차 도면 한 벌의 진행 막대 하나(<progress max=1>, 이름 「도면을 그리는 중…」 — 곁의 상태 줄과 같은 글)
     // 609차 여러 현장의 진행 막대 하나(<progress max=1>, 이름 「파일을 읽는 중…」 — 곁의 상태 줄이 파일의 이름을 말한다)
     // 615차 마감 바꿔 보기의 진행 막대 하나(<progress max=1>, 이름 「셈하는 중…」 — 곁의 상태 줄과 같은 글)
+    // 616차 현장 벽에 맞추기의 진행 막대 하나(<progress max=1>, 이름 「필러를 더해 짓는 중…」 — 곁의 상태 줄과 같은 글)
     // 614차 크기를 바꾼 가구의 진행 막대 하나(<progress max=1>, 이름 「새 크기로 짓는 중…」 — 곁의 상태 줄과 같은 글)
-    expect(got).toEqual({ 'src/app/apartview.ts': 1, 'src/app/app.ts': 3, 'src/app/compareview.ts': 1, 'src/app/exportmesh.ts': 1, 'src/app/finishview.ts': 1, 'src/app/packview.ts': 1, 'src/app/platesview.ts': 1, 'src/app/poolview.ts': 1, 'src/app/resizeview.ts': 1, 'src/app/sheetsview.ts': 1, 'src/app/versusview.ts': 1, 'src/convert/tool.ts': 1 });
+    expect(got).toEqual({ 'src/app/apartview.ts': 1, 'src/app/app.ts': 3, 'src/app/compareview.ts': 1, 'src/app/exportmesh.ts': 1, 'src/app/finishview.ts': 1, 'src/app/fitview.ts': 1, 'src/app/packview.ts': 1, 'src/app/platesview.ts': 1, 'src/app/poolview.ts': 1, 'src/app/resizeview.ts': 1, 'src/app/sheetsview.ts': 1, 'src/app/versusview.ts': 1, 'src/convert/tool.ts': 1 });
   });
 });
 

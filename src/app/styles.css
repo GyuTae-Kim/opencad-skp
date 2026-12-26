@@ -3386,6 +3386,27 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   min-width: 5.5em;
 }
 
+/* 616차 현장에서 재는 종이: 손으로 적을 만큼 칸을 높인다 */
+.print-table .fit-blank {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.print-table .fit-blank th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.print-table .fit-blank td {
+  height: 7mm;
+  vertical-align: middle;
+}
+
+.print-table .fit-blank td:first-child {
+  font-weight: inherit;
+  text-align: left;
+}
+
 /* 615차 제안서: 표지와 그림, 안마다의 금액. 재질의 색은 종이에도 그대로 */
 .pitch-doc {
   font-size: 12px;
@@ -3475,6 +3496,15 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   border-radius: 2px;
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
+}
+
+.pitch-chip > img {
+  flex: none;
+  width: 30px;
+  height: 20px;
+  object-fit: cover;
+  border: 1px solid #555;
+  border-radius: 2px;
 }
 
 .pitch-price {
@@ -5814,13 +5844,59 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .finish-paint {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 6px;
 }
 
+.finish-pic {
+  flex: none;
+  width: 44px;
+  height: 32px;
+  object-fit: cover;
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+}
+
+.finish-pic-size {
+  flex: 1 1 100%;
+}
+
+/* 616차 현장 벽에 맞추기: 세 칸을 고르게 나누고, 칸의 긴 이름은 접는다 */
+.fit-table table {
+  table-layout: fixed;
+}
+
+.fit-table th:first-child {
+  width: auto;
+  min-width: 0;
+}
+
+.fit-table th:last-child {
+  width: 5.6em;
+}
+
+.fit-table .mini-btn {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 2px;
+}
+
+.fit-sum {
+  font-weight: 600;
+}
+
+.fit-sum.fit-no {
+  color: var(--danger);
+}
+
+.fit-shorts {
+  color: var(--danger);
+}
+
 .finish-paint > span {
-  flex: 1 1 0;
+  flex: 1 1 90px;
   min-width: 0;
   overflow-wrap: anywhere;
 }

@@ -6,10 +6,12 @@
  * - 똑같은 부품끼리 같은 값이면(똑같은 가구 여섯) 한 줄에 모으고 자리의 수를 적는다
  * - 607차: 문짝마다 여는 법은 convert/slides.ts가 정한다. 미는 문은 양옆으로 밀고 접는 문은 접어 보아 걸리는 것을 적고, 겹치는 폭 · 드나드는 폭 · 레일과의 틈 · 접었을 때 나오는 깊이는 잰 대로 적는다(fit). 넣은 하한보다 작을 때만 살필 것이다
  * - 613차: 기억한 철물 구멍의 틀(setsview.ts)과 다른 묶음 · 짝이 없거나 어긋난 묶음 · 철물과 구멍의 한쪽만 있는 자리도 적는다
+ * - 616차: 마주 보는 판과 같은 면의 앞뒤에서 선반 구멍 줄의 높이와 간격이 다른 것, 한 줄에만 빠진 구멍도 적는다(convert/pegrows.ts)
  * - 철물로 세는 것은 「철물 목록」의 것 그대로다. 파고든 것으로는 세지 않는다(나사는 판에 박혀 있는 것이 맞다)
  */
 import { type Afloat, type Bite, doorsOver, type Fronts, type FrontAsk, frontsOf, type Hinge, type Hit, type Leaf, meetAll, type Motion, motionOf, nearest, type Open, posed, pullOf, roomsOf, type Sight, sightFor, type Snag, snagsOf, type Solid, swingOf, boxOfTris } from '../convert/clash';
 import { hull } from '../convert/glide';
+import { pegRows, type RowMiss, type RowOf, type Upright } from '../convert/pegrows';
 import type { V3 } from '../convert/remesh';
 import { actsOf, foldedAt, type Folding, foldingOf, foldOf, openingOf, pullBehind, pushedAt, slideBy, stackOf, type Track, trackOf, type Way } from '../convert/slides';
 import { boxOf, pieceOf } from './apartmesh';
@@ -22,13 +24,14 @@ import { mixText, uiText } from './i18n';
 import { joinDetails } from './joinview';
 import { noOf } from './partno';
 import { FACES, names, put } from './platetext';
-import type { PlateList, PlateLoop } from './protocol';
+import type { PlateLay, PlateList, PlateLoop } from './protocol';
+import { boardsOf } from './setjob';
 import type { SetsFind } from './setsview';
 import { turnOf } from './sizelay';
 import { standOf } from './steplay';
 import { mmPerSceneUnit, plainUnit } from './units';
 
-export type Key = 'bite' | 'floor' | 'wall' | 'mate' | 'set' | 'hinge' | 'swing' | 'pull' | 'fit' | 'sheet' | 'thick' | 'float';
+export type Key = 'bite' | 'floor' | 'wall' | 'mate' | 'set' | 'peg' | 'hinge' | 'swing' | 'pull' | 'fit' | 'sheet' | 'thick' | 'float';
 /** 보는 차례와 이름 */
 export const CHECKS: Readonly<Record<Key, string>> = {
   bite: '서로 파고든 부품',
@@ -36,6 +39,7 @@ export const CHECKS: Readonly<Record<Key, string>> = {
   wall: '서로 만나거나 변에 가까운 구멍',
   mate: '짝이 없거나 어긋난 구멍',
   set: '철물 구멍의 틀과 다른 묶음',
+  peg: '서로 어긋난 선반 구멍 줄',
   hinge: '경첩에 걸리는 부품',
   swing: '문을 열 때 걸리는 것',
   pull: '서랍을 뺄 때 걸리는 것',
@@ -153,8 +157,8 @@ export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'apart
   for (const l of twins.values()) if (l.length > 1) l.forEach((x, k) => (x.key += `~${k}`));
   return model;
 }
-/** 부품 여럿의 이름: 하나면 「7번 옆판 [2/4]」, 여럿이면 번호들 */
-function partsName(m: Pick<Model, 'aparts'>, list: PlateList, furn: Pick<FurnView, 'aparts'>, own: readonly number[]): Mixed {
+/** 부품 여럿의 이름(616차: fitview.ts도 서랍을 부르는 데 쓴다): 하나면 「7번 옆판 [2/4]」, 여럿이면 번호들 */
+export function partsName(m: Pick<Model, 'aparts'>, list: PlateList, furn: Pick<FurnView, 'aparts'>, own: readonly number[]): Mixed {
   const l = own.map((k) => furn.aparts[m.aparts[k]![0]!]!);
   if (l.length > 1) return mix`${F(mixText([`${[...new Set(l.flatMap((a) => (a.row < 0 ? [] : [noOf(list.rows, a.row)])))].sort((p, q) => p - q).join(', ')}번`]))}`;
   return partName(list, l[0]!.row, l[0]!.nth);
@@ -193,6 +197,8 @@ export interface CheckAsk {
   bars: { row: number; long: number; room: number }[] | { why: string } | null;
   /** 613차: 철물 구멍의 틀로 견준 것. 기억한 틀이 없으면 null */
   sets?: { finds: SetsFind[]; seen: Mixed[] } | null;
+  /** 616차: 놓인 판의 자세(convert/lays.ts) */
+  layAt?: (row: number, nth: number) => PlateLay | null;
 }
 export interface Report {
   finds: Find[];
@@ -200,7 +206,7 @@ export interface Report {
   seen: Record<Key, Mixed[]>;
 }
 
-export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, bars, sets }: CheckAsk): Generator<void, Report> {
+export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, bars, sets, layAt }: CheckAsk): Generator<void, Report> {
   const keys = new Map(model.doors.map((x) => [x.leaf, x.key]));
   const { per, name: unit } = plainUnit(d.units);
   const digits = 1 + Math.ceil(Math.log10(per));
@@ -483,6 +489,45 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
   }
   look('set', ...(sets?.seen ?? [['「철물 구멍의 틀」에 기억한 틀이 없어 보지 않음']]));
   yield;
+
+  // ── 616차: 마주 보는 선반 구멍 줄 ──
+  if (layAt) {
+    const got = boardsOf(list, shapes).boards;
+    const { mm } = model;
+    const pulled = new Set(model.units.flatMap(({ fronts }) => fronts.drawers.flatMap((x) => x.own)));
+    const uprights: Upright[] = [];
+    const seats: { own: number; front: V3 | null }[] = [];
+    const unitOf = new Map(model.units.flatMap(({ unit: u, ask }, k) => ask.own.map((i) => [i, { no: u?.no ?? 0, k }] as const)));
+    for (const [row, r] of list.rows.entries()) {
+      if (r.bar) continue;
+      for (let nth = 0; nth < r.count; nth++) {
+        const [l, own] = [layAt(row, nth), at.get(`${row} ${nth}`)];
+        if (!l || own === undefined) continue;
+        const u = unitOf.get(own);
+        uprights.push({ board: got[row]!, nth, pose: { o: [l[0] * mm, l[1] * mm, l[2] * mm], x: [l[3], l[4], l[5]], y: [l[6], l[7], l[8]], h: [l[9], l[10], l[11]] }, unit: u?.no ?? 0, ...(pulled.has(own) ? { skip: true as const } : {}) });
+        seats.push({ own, front: u ? model.units[u.k]!.ask.front : null });
+      }
+    }
+    const pegs = yield* pegRows(uprights);
+    /** 판의 앞쪽 변에서 줄까지 */
+    const deep = ({ piece, at: p }: RowOf): Mixed => {
+      const { front } = seats[piece]!;
+      if (!front) return ['선반 구멍 줄'];
+      const { board: { size }, pose } = uprights[piece]!;
+      const along = (q: readonly number[]): number => q[0]! * front[0]! + q[1]! * front[1]!;
+      const edge = [[0, 0], [size[0], 0], [0, size[1]], [size[0], size[1]]].reduce((m, [a, b]) => Math.max(m, along([0, 1].map((c) => pose.o[c]! + a! * pose.x[c]! + b! * pose.y[c]!))), -Infinity);
+      return [`앞 변에서 ${n(edge - along(p))} ${unit}인 줄`];
+    };
+    const say = (x: RowMiss): Mixed => {
+      const same = x.a.piece === x.b.piece;
+      const [off, far] = [fine(Math.abs(x.by)), joinMixed([deep(x.a), ...(same ? [mix`견준 줄: ${F(mixText(deep(x.b)))}`] : [])])];
+      const what: Mixed = x.kind === 'shift' ? [x.by > 0 ? `${off} ${unit} 높음` : `${off} ${unit} 낮음`] : x.kind === 'pitch' ? [`간격 ${fine(x.by)} ↔ ${fine(x.to!)} ${unit}`] : x.kind === 'hole' ? [x.by > 0 ? `구멍 하나가 ${off} ${unit} 높음` : `구멍 하나가 ${off} ${unit} 낮음`] : [`상대에 있는 구멍 ${fmtCount(x.n)}개가 없음`];
+      return joinMixed([far, what, ...(x.kind === 'shift' && x.n > 1 ? [[`같은 만큼 어긋난 줄 ${fmtCount(x.n)}개`]] : [])]);
+    };
+    for (const x of pegs.miss) add('peg', [seats[x.a.piece]!.own], x.a.piece === x.b.piece ? null : [seats[x.b.piece]!.own], say(x), x.kind === 'pitch' ? Math.abs(x.by - x.to!) : x.kind === 'gone' ? x.n : Math.abs(x.by), { at: x.at.map((v, c) => v - model.base[c]! * mm) as V3 });
+    look('peg', pegs.rows ? [`세운 판의 구멍 줄 ${fmtCount(pegs.rows)}개에서 ${fmtCount(pegs.pairs)}쌍을 견줌`] : ['세운 판에 같은 간격으로 늘어선 구멍 줄이 없음'], ...(pegs.lone.length ? [[`마주 보는 판에 짝이 없는 줄 ${fmtCount(pegs.lone.length)}개는 견주지 못함`]] : []));
+    yield;
+  }
 
   // ── 원판과 두께 ──
   const area = (l: readonly number[]): string => l.slice(0, 2).map(n).join(' × ');

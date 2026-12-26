@@ -65,7 +65,7 @@ export function* gather(d: Pick<SkpDoc, 'scene' | 'tree' | 'extras'>, list: Pick
   let first = true;
   const all = own ?? apartsOf(d, list);
   yield;
-  for (const a of all) {
+  for (const [part, a] of all.entries()) {
     if (bodies.length % 32 === 31) yield;
     const from = a.from.flatMap(({ item, tris }) => {
       if (!shown.has(item)) return [];
@@ -78,7 +78,7 @@ export function* gather(d: Pick<SkpDoc, 'scene' | 'tree' | 'extras'>, list: Pick
     const seen = { ...a, from };
     if (first) boxOf(d, seen).min.forEach((v, c) => (base[c] = v));
     first = false;
-    bodies.push({ row: a.row, tris: pieceOf(d, seen, base).tris });
+    bodies.push({ row: a.row, tris: pieceOf(d, seen, base).tris, part });
     if (a.lines) for (const { item, ranges } of a.lines) add(item, ranges);
     else {
       loose.push(seen);

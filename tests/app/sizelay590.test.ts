@@ -128,4 +128,17 @@ describe('590차 치수 도면의 종이', () => {
   it('길이의 글: 32비트 파일의 끝수는 버리고 19.05는 줄이지 않는다', () => {
     expect([763.99, 764.004, 19.05, 0.4, 12.7].map((v) => sizeText(v, 1)).concat([19.05, 762.0004, 380.95].map((v) => sizeText(v, 25.4)))).toEqual(['764', '764', '19.05', '0.4', '12.7', '0.75', '30', '14.998']);
   });
+  it('616차: 가구마다의 폭을 아래와 위에 한 줄로 이어 적는다. 뒤에 가린 가구는 다음 줄이고, 좁아서 적지 못한 것은 그 수를 센다', () => {
+    const box = (x0: number, x1: number, z0: number, z1: number, y0 = 0): Part => part([x0, y0, z0, x1, y0 + 400, z1]);
+    // 아래장 600 · 300 · 40(좁은 것), 위장 450 둘, 앞에 떨어진 섬 500
+    const parts = [box(0, 600, 0, 800), box(600, 900, 0, 800), box(900, 940, 0, 800), box(0, 450, 1400, 2000), box(450, 900, 1400, 2000), box(200, 700, 0, 800, -1500)];
+    const own = run(planOf({ bodies: parts.map(([, b], row) => ({ row, tris: boxTris(b, row), part: row })), edges: Float64Array.from(parts.flatMap(([, b]) => boxEdges(b))), silent: new Float64Array(0), rows: parts.map(([size]) => ({ size: size! })), side: 0, align: true, unit: (i) => i + 1 }));
+    expect([own.units!.low.map((l) => l.map(([a, b]) => b - a)), own.units!.high.map((l) => l.map(([a, b]) => b - a))]).toEqual([[[500], [600, 300, 40]], [[450, 450]]]);
+    const s = sheetOf(own, [190, 200], false, ['앞', '위', '오른쪽'], n);
+    // 아래의 두 줄(섬 · 벽의 장)과 위의 한 줄. 40은 줄에 적지 못하고 센다
+    const at = (lo: number, hi: number): string[] => s.words.filter((w) => w.at[1] > lo && w.at[1] < hi).map((w) => w.text);
+    expect([at(10, 14), at(16, 20).includes('500'), at(97, 102), s.narrow]).toEqual([['600', '300'], true, ['450', '450'], 1]);
+    // 하나뿐이면 전체의 폭과 같아 따로 적지 않는다
+    expect(run(planOf({ bodies: [{ row: 0, tris: boxTris(parts[0]![1], 0), part: 0 }], edges: Float64Array.from(boxEdges(parts[0]![1])), silent: new Float64Array(0), rows: [{ size: parts[0]![0]! }], side: 0, align: true, unit: () => 1 })).units).toBeUndefined();
+  });
 });

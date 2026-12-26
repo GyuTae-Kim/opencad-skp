@@ -143,6 +143,10 @@ export class InstallView {
   get rules(): InstallRules {
     return this.furn.kept?.install ?? freshInstall();
   }
+  /** 616차: 잰 벽에 맞출 때 쓸 자리들(fitview.ts). own: 놓을 것마다 든 부품(aparts의 차례) */
+  get placed(): Pick<World, 'lay' | 'own'> | null {
+    return this.world;
+  }
   get known(): boolean {
     return !!this.world;
   }

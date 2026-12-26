@@ -68,6 +68,8 @@ import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 export type NestEdges = Pick<EdgeView, 'rows' | 'cut' | 'chosen' | 'cutting' | 'lost' | 'bold' | 'worn' | 'legend' | 'pieces'> & { drawing?(row: number, sawn: boolean): { from?: readonly [number, number] } };
 /** 611차: 무늬를 이을 묶음들(matchview.ts. 모은 현장의 것은 poolview.ts) */
 export interface NestMatch {
+  /** 616차: 묶은 것이 없어도 여기서 묶을 수 있다(모은 현장) */
+  readonly can?: boolean;
   /** 앉힐 수 있는 묶음들 */
   asks(): readonly MatchAsk[];
   /** 묶음의 수(앉힐 수 없는 것까지) */
@@ -736,11 +738,11 @@ export class NestView {
     const [list, under, big]: [Block[], Block[], string[]] = [[], [], []];
     const less = new Map<number, number>();
     for (const ask of asks) {
-      const left = ask.pieces.map((p, i) => ({ ...p, no: i + 1 })).filter((p) => free(p.row, p.nth));
+      const left = ask.pieces.map((p, i) => ({ ...p, no: p.no ?? i + 1 })).filter((p) => free(p.row, p.nth));
       // 하나만 남았으면 이을 것이 없다
       if (left.length < 2) continue;
       const s = this.boardFor(left[0]!.row, v);
-      const now = left.length < ask.pieces.length ? { ...ask, pieces: left, all: ask.pieces.length } : ask;
+      const now = left.length < ask.pieces.length ? { ...ask, pieces: left, all: ask.all ?? ask.pieces.length } : ask;
       const boxes = left.map((p) => this.boxesOf(p.row));
       const [b, down] = [false, true].map((d) => blockOf(now, boxes.map((x) => x[0]), boxes.map((x) => x[1]), s.kerf, d)) as [Block | null, Block | null];
       if (!b || !down) continue;
@@ -818,7 +820,7 @@ export class NestView {
   /** 이름표에 적을 것: 지금 배치의 것이 먼저이고, 앉히기 전이면 고른 묶음의 것 */
   matchOf(): (row: number, nth: number) => string {
     const [plan, at] = [this.now(), new Map<string, string>()];
-    for (const { name, pieces } of this.host.match?.()?.asks() ?? []) pieces.forEach((p, k) => at.set(keyOf(p.row, p.nth), matchText({ name, k: k + 1, n: pieces.length })));
+    for (const { name, pieces, all = pieces.length } of this.host.match?.()?.asks() ?? []) pieces.forEach((p, k) => at.set(keyOf(p.row, p.nth), matchText({ name, k: p.no ?? k + 1, n: all })));
     for (const p of plan?.groups.flatMap((g) => g.sheets.flatMap((s) => s.pieces)) ?? []) if (p.match) at.set(keyOf(p.row, p.match.nth), matchText(p.match));
     // 612차: 몇 번 원판의 몇 번 걸음에서 나오나
     if (plan && this.pick.print) {
@@ -1524,7 +1526,7 @@ export class NestView {
     const { host } = this;
     const own = host.match?.();
     // 판이 둘은 있어야 이을 것이 있다
-    if (!host.match || this.list!.rows.reduce((n, r) => n + (r.bar ? 0 : r.count), 0) < 2 || (!host.wantMatch && !own?.count)) return [];
+    if (!host.match || this.list!.rows.reduce((n, r) => n + (r.bar ? 0 : r.count), 0) < 2 || (!host.wantMatch && !own?.count && !own?.can)) return [];
     const box = h('div');
     const el = h('details', { class: 'nest-turns nest-match', open: this.matchOpen }, h('summary', {}, own?.count ? `나란한 문짝의 무늬 잇기 · 묶음 ${fmtCount(own.count)}개` : '나란한 문짝의 무늬 잇기'), box);
     const fill = (): void => {

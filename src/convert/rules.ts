@@ -71,6 +71,8 @@ export interface MeshFile {
   /** 614차: 치수를 바꾼 가구 */
   sized?: MeshResult['sized'];
   made?: MeshResult['made'];
+  /** 616차: 뚫지 못한 구멍들 */
+  fitted?: MeshResult['fitted'];
   /** 572차: 앞 판의 부품과 견준 것 */
   versus?: MeshResult['versus'];
 }

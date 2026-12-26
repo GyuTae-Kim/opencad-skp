@@ -7,6 +7,7 @@
  * - 이웃한 짝마다 틈과 엣지, 원판에서 띄우는 거리, 남는 어긋남을 mm로 적는다. 톱날과 원판은 「원판에 앉히기」의 칸에 적힌 지금 값이다
  * - 한 장에 들지 않으면 나눌 수 있는 데를 모두 보이고, 데마다 새 원판이 몇 장이 되는지 셈해 적는다. 나누면 묶음 둘이 된다: 원판이 바뀌면 무늬는 이어지지 않는다
  * - 고른 것은 이 파일의 것으로 기억한다(keep.ts)
+ * - 616차: 모은 현장(poolview.ts)에서도 현장마다 하나씩 쓴다. 판의 자리는 모을 때 담아 온 것이고(MatchHost.boards), 장수를 셀 때는 다른 현장과 여러 벌까지 함께 앉힌다(whole)
  * - 일의 양: 문을 찾는 것은 만들기 전 점검과 같고, 나눌 데마다 원판에 한 번씩 앉힌다
  */
 import { type Joint, type MatchAsk, type Rect, worst } from '../convert/match';
@@ -41,6 +42,14 @@ export interface MatchHost {
   /** 이름표에 적을 것이 달라졌다 */
   changed(): void;
   layAt(row: number, nth: number): PlateLay | null;
+  /** 616차: 이미 찾아 둔 판들(모은 현장) */
+  boards?(): Boards;
+  /** 그 판이 앉힐 목록의 몇째인가. 이미 잘라 앉히지 않으면 −1 */
+  seat?(row: number, nth: number): number;
+  /** 이 화면의 묶음을, 다른 현장과 여러 벌까지 함께 앉힐 것으로 */
+  whole?(asks: readonly MatchAsk[]): MatchAsk[];
+  /** 그 줄이 이 화면의 것인가 */
+  mine?(row: number): boolean;
 }
 
 export class MatchView implements NestMatch {
@@ -81,6 +90,10 @@ export class MatchView implements NestMatch {
     this.typed.clear();
     this.shown = OFFERS;
     this.regroup();
+    if (list && this.host.boards) {
+      this.boards = this.host.boards();
+      this.at = new Map(this.boards.all.map((b) => [b.id, b]));
+    }
   }
   /** 이 파일에 기억한 것이나 가구를 나눈 것이 달라졌다 */
   regroup(): void {
@@ -120,10 +133,10 @@ export class MatchView implements NestMatch {
     this.failed = false;
     try {
       if (!(await furn.ready()) || !alive()) return;
-      const goods = await this.host.goods();
+      const goods = this.host.boards ? null : await this.host.goods();
       const counted = !!(await goods?.ready());
       if (!alive()) return;
-      const got = await pace(boardsIn(d, list, furn, counted ? goods!.items() : [], (row, nth) => this.host.layAt(row, nth)), alive);
+      const got = this.host.boards ? this.host.boards() : await pace(boardsIn(d, list, furn, counted ? goods!.items() : [], (row, nth) => this.host.layAt(row, nth)), alive);
       if (!got || !alive()) return;
       this.boards = got;
       this.at = new Map(got.all.map((b) => [b.id, b]));
@@ -149,6 +162,11 @@ export class MatchView implements NestMatch {
     const sign = JSON.stringify([this.groups, this.list.rows.map((_, row) => [this.nest.turnOf(row) ?? 0])]);
     if (this.asked?.sign !== sign) this.asked = { sign, asks: this.made().flatMap((x) => x.ask ?? []) };
     return this.asked.asks;
+  }
+
+  /** 616차: 모은 현장에 담을 것: 앞을 보는 판들과 고른 묶음(고른 적이 없으면 undefined). 찾지 못했으면 null */
+  async given(): Promise<{ boards: Boards; groups: KeptMatch[] | undefined } | null> {
+    return (await this.ready()) ? { boards: this.boards!, groups: this.furn.kept?.match && this.groups } : null;
   }
 
   // ───────────────────────── 고치기 ─────────────────────────
@@ -189,6 +207,7 @@ export class MatchView implements NestMatch {
     const fail = (why: Mixed): void => this.fail(k, `add-${k}`, typed, why);
     if (row < 0) return fail(['부품 목록에 없는 번호입니다.']);
     const name = F(mixText([`${noText(no)}번`]));
+    if (this.host.mine && !this.host.mine(row)) return fail(mix`${name}: 다른 현장의 부품입니다. 묶음은 한 현장 안에서만 만듭니다.`);
     if (rows[row]!.bar) return fail(mix`${name}: 각재라 원판에서 자르지 않습니다.`);
     const nth = /[([]\s*(\d+)\s*\//.exec(typed.normalize('NFKC'))?.[1];
     const every = [...this.at.values()].filter((b) => b.row === row && (nth === undefined || b.nth === Number(nth) - 1));
@@ -322,7 +341,8 @@ export class MatchView implements NestMatch {
     const wrong = bad && [add, ...fields.map((x) => x.querySelector('input'))].find((x) => x?.dataset.match === this.bad!.at);
     if (wrong) { wrong.setAttribute('aria-invalid', 'true'); wrong.setAttribute('aria-describedby', error.id); }
     const held = this.nest.taken();
-    const cut = x.own.flatMap((b, i) => (held.has(keyOf(b.row, b.nth)) ? [String(i + 1)] : []));
+    const seat = (b: Board): number => this.host.seat?.(b.row, b.nth) ?? b.nth;
+    const cut = x.own.flatMap((b, i) => (seat(b) < 0 || held.has(keyOf(b.row, seat(b))) ? [String(i + 1)] : []));
     return h('fieldset', { class: 'nest-lot match-group', 'data-group': k },
       h('legend', SKIP, ...mixNodes(joinMixed([mix`무늬 ${F(x.name)}`, [`부품 ${fmtCount(x.own.length)}개`]]))),
       x.own.length ? this.picture(x.ask ? x.ask.pieces.map((p, i) => this.front(p, x.own[i]!)) : x.own.map((b) => b.rect), x.own, x.grain, mixText(mix`무늬 ${F(x.name)}: 앞에서 본 모양`)) : null,
@@ -404,11 +424,12 @@ export class MatchView implements NestMatch {
     const alive = (): boolean => turn === this.turn && this.costs === costs;
     const cuts = cutsOf(ask!, ask!.pieces.map((p) => this.nest.wholeOf(p.row))).slice(0, this.cutsShown);
     const others = asks.filter((x) => x !== ask);
+    const whole = (l: MatchAsk[]): MatchAsk[] => this.host.whole?.(l) ?? l;
     try {
       costs.now = (await pace(this.nest.trial([]), alive)) ?? null;
       for (const { first, rest } of cuts) {
         if (!alive()) return;
-        costs.of.push((await pace(this.nest.trial([...others, ...halves(ask!, first, rest).filter((x) => x.pieces.length > 1)]), alive)) ?? null);
+        costs.of.push((await pace(this.nest.trial(whole([...others, ...halves(ask!, first, rest).filter((x) => x.pieces.length > 1)])), alive)) ?? null);
       }
     } catch (e) {
       // 장수를 세지 못해도 나눌 수는 있다: 수만 적지 않는다

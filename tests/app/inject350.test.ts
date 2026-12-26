@@ -70,6 +70,8 @@ const HTML_LINES: Record<string, number> = {
   'src/app/shortcuts.ts': 1,
   // 590차: 치수 도면의 SVG(sizeSvg — 좌표와 수, 앱이 붙인 그림 이름 셋뿐, 파일 글 없음) — 탭의 미리 보기와 인쇄할 쪽
   'src/app/sizeview.ts': 2,
+  // 616차: 잰 벽의 입면과 평면(fitlay.ts를 installlay.ts의 laySvg로 — 좌표와 수, 가구 번호뿐, 파일 글 없음) — 탭과 인쇄할 쪽
+  'src/app/fitview.ts': 2,
   // 615차: 제안서의 정면도와 평면도(〃)
   'src/app/proposalpaper.ts': 1,
   // 603차: 조립 설명서의 SVG(〃) — 탭의 단계마다와 인쇄할 쪽의 다 된 모양 · 단계
@@ -105,7 +107,7 @@ const REGEXPS: [string, RegExp][] = [
 ];
 
 describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규식', () => {
-  it('HTML 자리 81줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
+  it('HTML 자리 83줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
     const bad: string[] = [];
     const lines: Record<string, number> = {};
     const slots = new Set<string>();
@@ -120,7 +122,7 @@ describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규
         });
     }
     expect(lines, '파일별 HTML 자리 줄(새 자리는 값 출처를 표에 판정한 뒤)').toEqual(HTML_LINES);
-    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(81);
+    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(83);
     expect([...slots].sort(), '끼움 식 이름(파일 글이 HTML 자리에 들 수 있는 새 이름이면 textContent·글 마디로)').toEqual(SLOTS);
     for (const [f, call, ok] of LABEL_CALLS) {
       const args = [...read(f).matchAll(call)].map((m) => m[1]!.trim());
