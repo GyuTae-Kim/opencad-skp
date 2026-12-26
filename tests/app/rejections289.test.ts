@@ -133,6 +133,17 @@ const VOID_SITES: Record<string, How> = {
   'installview.ts this.print': { n: 1, inner: [['src/app/installview.ts', 'print', /await this\.pictures\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   'installview.ts this.paint': { n: 1, inner: [['src/app/installview.ts', 'paint', /await this\.pictures\([\s\S]*\} catch \(e\) \{/]] },
   'shopview.ts this.getInstalls': { n: 1, inner: [['src/app/platesview.ts', 'getInstalls', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 609차: 여러 현장 함께 재단의 조각 받기(〃), 이 파일과 다른 파일의 부품 모으기(catch — 까닭은 묶음의 까닭 줄), 저장한 모음 열기와 다른 현장으로 더하기(기억은 거절하지 않는다), 인쇄(try·catch — 〃), 브라우저에 두기(거절하지 않고 false). 설치도의 DXF(try·catch — 까닭은 상태 줄)
+  'platesview.ts this.togglePool': { n: 2, inner: [['src/app/platesview.ts', 'togglePool', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.job': { n: 1, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'poolview.ts this.addMine': { n: 1, inner: [['src/app/poolview.ts', 'addMine', /this\.host\.mine\(\)\.catch\(/]] },
+  'poolview.ts this.take': { n: 2, inner: [['src/app/poolview.ts', 'take', /await file\.text\(\)[\s\S]*\} catch \(e\) \{/]] },
+  'poolview.ts this.use': { n: 1, inner: [['src/app/keep.ts', 'open', /await this\.print;[\s\S]*\} catch \{/]] },
+  'poolview.ts this.add': { n: 1, inner: [['src/app/keep.ts', 'open', /await this\.print;[\s\S]*\} catch \{/]] },
+  'poolview.ts this.shop.open': { n: 1, inner: [['src/app/nestview.ts', 'start', /await this\.run[\s\S]*\} catch \(e\) \{/]] },
+  'poolview.ts this.print': { n: 1, inner: [['src/app/poolview.ts', 'print', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.bad = /]] },
+  'poolview.ts savePool': { n: 1, inner: [['src/app/poolstore.ts', 'savePool', /await \([\s\S]*\} catch \{/]] },
+  'installview.ts this.saveDxf': { n: 1, inner: [['src/app/installview.ts', 'saveDxf', /await this\.pictures\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   // 606차: 포장과 출고의 조각 받기(〃), 다시 모으기(try·catch — 까닭은 묶음의 자리에), 고른 것 적기(가구 나누기의 ready — 거절하지 않는다), 작업장 화면에서 묶음을 받기(〃)
   'platesview.ts this.toggleLoads': { n: 2, inner: [['src/app/platesview.ts', 'getLoads', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'loadview.ts this.run': { n: 3, inner: [['src/app/loadview.ts', 'gather', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true/]] },

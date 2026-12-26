@@ -552,6 +552,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   // 606차 포장과 출고: 값의 칸(도우미) · 켜고 끄는 칸(도우미) · 싸는 법 change, 단추(도우미) click, 펴고 접는 묶음 toggle(그 칸과 함께 사라진다). 607차: 현장의 이름과 부품을 옮길 칸(도우미) change
   // 608차 설치도: 단추(도우미) click, 문의 크기(도우미) · 종이 · 무엇으로 볼지 change, 펴고 접는 묶음 toggle(그 칸과 함께 사라진다)
   'app/installview.ts': { slices: [], rest: { row: 'C11', parts: { C: 5 } } },
+  // 609차 여러 현장: 단추(도우미) · 원판 값의 CSV click, 앉히는 법 · 종이 · 이름 · 벌 수 · 급함 · 같은 판인지 · 원판 값 change, 접는 머리 둘 toggle(탭을 다시 그리면 칸째 바뀜)
+  'app/poolview.ts': { slices: [], rest: { row: 'C11', parts: { C: 11 } } },
   'app/loadview.ts': { slices: [], rest: { row: 'C11', parts: { C: 7 } } },
   // 605차 견적서: 글과 값의 칸(도우미) input · change, 고르는 칸(도우미) · 넣을 가구 · 날짜 · 종이 · 달라진 것 change, 여러 줄 글 input · change, 단추(도우미) click(〃)
   'app/quoteview.ts': { slices: [], rest: { row: 'C11', parts: { C: 10 } } },
@@ -722,10 +724,10 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 591차 작업 묶음: 셈 밖 +5(C11)
     // 592차 가구 나누기와 가구 고르기: 셈 밖 +8(C11)
     // 603차 조립 설명서: 셈 밖 +4(C11)
-    // 604차 만들기 전 점검: 셈 밖 +7(C11). 605차 견적서: +10. 606차 포장과 출고: +5. 607차 현장의 이름과 부품 옮기기: +2. 608차 설치도: +5
+    // 604차 만들기 전 점검: 셈 밖 +7(C11). 605차 견적서: +10. 606차 포장과 출고: +5. 607차 현장의 이름과 부품 옮기기: +2. 608차 설치도: +5. 609차 여러 현장: +11
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
     // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([19, 4, 84, 259, 366]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([19, 4, 84, 270, 377]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

@@ -1,0 +1,613 @@
+/**
+ * 609차: 「판 부품」 탭의 「여러 현장 함께 재단」(누를 때 받는 조각) — 여러 파일의 부품을 모아 한 번에 원판에 앉히고, 이름표와 작업장의 표시, 재료비를 현장마다 나눈다. 셈은 pool.ts, 앉히는 셈은 convert/nest.ts poolSteps다.
+ * 전에는 파일 하나의 부품만 앉혀, 작은 현장이 서넛이면 저마다 원판의 끝을 남겨 버렸다.
+ *
+ * - 모은 것을 부품 목록 하나로 지어 원판 배치(nestview.ts) · 이름표(labelview.ts) · 작업장 화면(shopview.ts)을 그대로 쓴다. 굳은 원판과 남은 토막, 배치 DXF와 CSV도 파일 하나일 때와 같다
+ * - 모음은 이 창의 것 하나다(문서를 바꿔 열어도 남는다). 이 브라우저에 두고(poolstore.ts), 파일로 저장해 다시 열 수 있다. 어디로도 보내지 않는다
+ * - 다른 SKP는 화면에 띄우지 않고 읽어 지금 문서와 같은 길로 부품을 찾는다(platesview.ts readJob): 뽑은 번호와 뺀 철물, 엣지의 두께가 그 파일을 열었을 때와 같다
+ * - 표시는 저마다의 파일의 기억(keep.ts)으로도 옮겨 적는다. 그 파일을 열면 「잘랐음」이 이어진다. 그 파일에서 그사이 표시한 것도 모음을 펼 때 맞춘다
+ * - 같은 판인지는 이름과 두께가 같을 때만 저절로이고, 나머지는 묻는다
+ * - 일의 양: 부품의 수(목록을 지을 때마다)와 원판에 앉히는 셈
+ */
+import type { NestPlan } from '../convert/nest';
+import { pace } from './apartmesh';
+import { safeStorage } from './backdrop';
+import { boardKey } from './costkey';
+import { type CostLine, type Costed, costed } from './costs';
+import { editBook, loadBook } from './coststore';
+import type { SkpDoc } from './doc';
+import { h } from './dom';
+import { downloadBlob, printPages } from './exporter';
+import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
+import { baseName, fmtCount, fmtNum } from './format';
+import { mixNodes, mixText, uiText } from './i18n';
+import { pickSkp } from './infotab';
+import { Keep, readKept } from './keep';
+import { LabelView, outlinePath } from './labelview';
+import type { Laid } from './laid';
+import { tidy } from './laid';
+import { amountCell, moneyText, priceTyped, readPrice } from './money';
+import { lotMark } from './neststore';
+import { type NestEdges, NestView } from './nestview';
+import type { Owners, Unit } from './owners';
+import { folder } from './packlay';
+import { groupSection, hint } from './panel';
+import { loadPaper, savePaper } from './paperstore';
+import { noTextOf, setLetters, siteLetter } from './partno';
+import { nameOf, num, save, table, text } from './partscsv';
+import { asksOf, backOf, countsOf, emptyPool, type Job, jobFile, joinable, kinOf, leftIn, lotsOf, type Pool, poolFile, poolList, type PoolList, readPool, removeJob, replaceJob, setSets, siteOf, syncJob, tintOf } from './pool';
+import { loadPool, loadSame, savePool, saveSame } from './poolstore';
+import { MARGIN, PAPERS } from './printscale';
+import type { KeptDone } from './shopmarks';
+import { ShopView } from './shopview';
+import { plainUnit, usesDecimalComma } from './units';
+
+export interface PoolHost {
+  /** 탭을 다시 그린다 */
+  show(): void;
+  track(format: 'dxf' | 'csv'): void;
+  modal(back: (() => void) | null): void;
+  /** 연 문서의 부품들. 찾지 못했으면 null */
+  mine(): Promise<Job | null>;
+  /** 다른 SKP를 읽는다. 읽지 못했으면 그 까닭 */
+  read(file: File, step: (f: number) => void): Promise<Job | { why: Mixed }>;
+  /** 표시를 저마다의 파일에 옮겨 적었다(연 문서의 작업장을 다시 그린다) */
+  marked(): void;
+}
+const SKIP = { 'data-i18n-skip': '' };
+/** 이 창의 모음 */
+const state: { pool: Pool | null; ready: Promise<void> | null; lost: boolean } = { pool: null, ready: null, lost: false };
+/** 처음으로(시험) */
+export const resetPool = (): void => { Object.assign(state, { pool: null, ready: null, lost: false }); };
+const inchy = (d: Pick<SkpDoc, 'units'>): boolean => ['in', 'ft', 'yd'].includes(plainUnit(d.units).name);
+
+export class PoolView {
+  private now: PoolList | null = null;
+  private readonly nest: NestView;
+  private readonly labels: LabelView;
+  private readonly shop: ShopView;
+  private readonly keeps = new Map<string, Keep>();
+  private said: Mixed = [];
+  private bad: Mixed = [];
+  /** 읽는 중인 파일의 이름 */
+  private busy = '';
+  private turn = 0;
+  /** 고친 파일로 보이는 것을 바꿀지 묻는 중 */
+  private ask: { old: number; next: Job } | null = null;
+  /** 지금 모음을 버리고 열지 묻는 중 */
+  private other: Pool | null = null;
+  /** 비우거나 빼거나 바꾸기 전의 모음(되돌리기). 그 뒤에 표시하면 없앤다: 표시까지 돌아가지 않게 */
+  private before = '';
+  private body: HTMLElement | null = null;
+  private paper: string;
+  private readonly folds: Record<string, boolean> = {};
+  private readonly typed = new Map<string, string>();
+
+  constructor(
+    private readonly host: PoolHost,
+    private readonly d: SkpDoc,
+  ) {
+    this.paper = loadPaper(d.units);
+    const doc = Object.create(d, { name: { get: () => `${uiText('여러 현장')}.skp` } }) as SkpDoc;
+    const at = (): PoolList => this.now!;
+    const edges = {
+      rows: () => at().sawn, cut: (row: number) => at().cuts[row] ?? null, get chosen() { return at().chosen; }, get cutting() { return at().cuts.some(Boolean); }, get lost() { return at().cuts.some((c) => c && 'why' in c); },
+      bold: (row: number) => at().bolds[row]!, loops: (row: number) => at().edges[row]!, pieces: () => at().saws, worn: (<T>(rows: T): T => rows), seen: (<T>(list: T): T => list),
+      legend: () => at().tapes.map(([layer, mat, thick]) => `${layer} = ${mixText([nameText(mat)])}${thick ? ` · ${num(thick / (inchy(d) ? 25.4 : 1), inchy(d) ? 4 : 2, false)} ${inchy(d) ? 'in' : 'mm'}` : ''}`),
+    } satisfies NestEdges & Record<string, unknown>;
+    const pool = (): Pool => state.pool!;
+    const owners: Owners = {
+      get units() { return at().units; },
+      owner: (row, nth) => at().owner(row, nth),
+      desk: () => (this.now ? { pieces: at().pieces, done: pool().done } : null),
+      lay: (laid: Laid) => this.tick({ ...pool().done, laid }),
+    } as Owners;
+    this.nest = new NestView({
+      show: () => host.show(), track: (f) => host.track(f), owners: () => owners,
+      way: () => ({ job: (row) => at().at[row]!.job.id, rush: (row) => !!at().at[row]!.job.rush, each: !!pool().each }),
+      tint: (row) => tintOf(at().at[row]!.job.id), ghost: (no) => this.ghost(siteOf(no)), said: (plan, alone) => this.told(plan, alone),
+    }, doc, edges);
+    this.labels = new LabelView(doc, (row) => this.nest.free(row), edges, undefined, () => ({ units: at().units, owner: (row, nth) => at().whose(row, nth) }));
+    // 닫으면 탭을 다시 그려 연 단추가 새것이 된다
+    this.shop = new ShopView({ show: () => { host.show(); this.land('shop'); }, refresh() {}, light() {}, reveal() {}, stage: () => null, modal: (back) => host.modal(back), toNest: () => this.body?.querySelector<HTMLElement>('.nest-input[data-nest]')?.focus({ preventScroll: true }), site: true }, doc, {
+      aparts: [], rest: [], get lost() { return state.lost; }, get units() { return at().units; },
+      marked: () => pool().done, owner: (row, nth) => at().owner(row, nth), pieces: () => at().pieces, ready: () => Promise.resolve(true), takeWork: () => Promise.resolve('bad' as const), workText: () => null, tick: (done) => this.tick(done),
+    }, this.nest, { works: (row) => { const { job, row: r } = at().at[row]!; return !!job.rows[r]!.work; }, screen: (row, sawn) => this.card(row, sawn) }, edges);
+  }
+
+  // ───────────────────────── 모음 ─────────────────────────
+
+  private get unit(): 'mm' | 'in' {
+    return inchy(this.d) ? 'in' : 'mm';
+  }
+  /** 적어 둔 모음을 읽고, 그사이 저마다의 파일에서 표시한 것을 맞춘다 */
+  async open(): Promise<void> {
+    await (state.ready ??= (async () => {
+      const got = await loadPool().then((s) => (s ? readPool(s) : null));
+      if (!state.pool && got && got !== 'new' && 'pool' in got) state.pool = got.pool;
+    })());
+    await this.sync();
+    this.rebuild();
+  }
+  /** 다른 문서를 열거나 접었다 */
+  close(): void {
+    this.turn++;
+    this.busy = '';
+    this.nest.stop();
+    this.shop.end();
+  }
+  private fresh(): Pool {
+    if (!state.pool) state.pool = emptyPool((document.documentElement.lang || 'ko').startsWith('ko') ? 'ko' : 'en');
+    setLetters(state.pool.letters);
+    return state.pool;
+  }
+  /** 목록을 다시 짓는다. keep: 배치를 그대로 둔다(이름만 고쳤다) */
+  private rebuild(keep = false): void {
+    const pool = state.pool;
+    if (!pool) return void (this.now = null);
+    setLetters(pool.letters);
+    this.now = pool.jobs.length || pool.done.laid ? poolList(pool, this.unit) : null;
+    const { now } = this;
+    if (!now) return [this.nest, this.labels, this.shop].forEach((x) => x.set(null));
+    if (keep) return this.nest.regroup();
+    this.nest.set(now.list, now.shapes);
+    this.nest.preset((row) => { const { job, row: r } = now.at[row]!; return job.rows[r]!.turn; });
+    this.labels.set(now.list, now.shapes);
+    this.shop.set(now.list);
+    this.nest.restore();
+  }
+  private store(): void {
+    const { pool } = state;
+    void savePool(pool && (pool.jobs.length || pool.done.laid) ? poolFile(pool) : null).then((ok) => { state.lost = !ok; });
+  }
+  private async keepOf(job: Job): Promise<Keep | null> {
+    if (!job.key) return null;
+    let keep = this.keeps.get(job.key);
+    if (!keep) {
+      this.keeps.set(job.key, (keep = new Keep(Promise.resolve(Uint8Array.from(job.key.match(/../g)!, (x) => parseInt(x, 16)).buffer), { id: -1, name: job.file })));
+      await keep.open();
+    }
+    return keep;
+  }
+  private async sync(): Promise<void> {
+    const { pool } = state;
+    if (!pool) return;
+    let changed = false;
+    for (const job of pool.jobs) if (syncJob(pool, job, (await this.keepOf(job))?.mineNow?.done)) changed = true;
+    if (changed) this.store();
+  }
+  /** 표시를 적는다: 모음에, 그리고 저마다의 파일의 기억에 */
+  private tick(done: KeptDone): void {
+    const pool = state.pool!;
+    pool.done = tidy(done);
+    this.before = '';
+    this.store();
+    this.back();
+  }
+  private back(): void {
+    const pool = state.pool!;
+    let any = false;
+    for (const job of pool.jobs) {
+      const keep = this.keeps.get(job.key);
+      if (!keep) continue;
+      const rec = keep.mineNow ?? readKept(job.rec) ?? { marks: [] };
+      const next = backOf(pool, job, rec.done);
+      if (!next) continue;
+      keep.put({ ...rec, done: next });
+      any = true;
+    }
+    if (any) this.host.marked();
+  }
+  private snap(): void {
+    this.before = poolFile(state.pool!);
+  }
+  private undo(): void {
+    const got = readPool(this.before);
+    this.before = '';
+    if (got && got !== 'new' && 'pool' in got) state.pool = got.pool;
+    this.done(['되돌렸습니다'], 'more');
+  }
+  /** 고친 다음: 기억하고 다시 짓고 그린다 */
+  private done(said: Mixed, at?: string, keep = false): void {
+    this.said = said;
+    this.bad = [];
+    this.store();
+    this.rebuild(keep);
+    this.host.show();
+    if (at) this.land(at);
+  }
+  /** 다시 그린 다음 그 칸으로. 열쇠에는 재질의 이름이 들 수 있어 고르개로 찾지 않는다 */
+  private land(id: string): void {
+    const to = [...(this.body?.querySelectorAll<HTMLElement>('[data-pool]') ?? [])].find((x) => x.dataset.pool === id);
+    to?.focus({ preventScroll: true });
+    // 번역층이 글을 옮긴 뒤에: 옮긴 글이 길면 칸이 밀려난다
+    if (to) queueMicrotask(() => to.scrollIntoView?.({ block: 'nearest' }));
+  }
+
+  // ───────────────────────── 더하기 ─────────────────────────
+
+  private async add(job: Job, how: 'ask' | 'apart' = 'ask'): Promise<void> {
+    const pool = this.fresh();
+    await this.keepOf(job);
+    const same = job.key ? pool.jobs.find((x) => x.key === job.key) : undefined;
+    if (same) {
+      replaceJob(pool, same.id, job);
+      return this.done(mix`${F(same.site)}: 이미 모은 파일이라 부품을 다시 읽었습니다. 여러 벌 만들려면 벌 수를 고치세요.`, `sets-${same.id}`);
+    }
+    const old = how === 'ask' ? kinOf(pool, job) : null;
+    if (old) {
+      this.ask = { old: old.id, next: job };
+      [this.said, this.bad] = [[], []];
+      this.host.show();
+      return this.land('swap');
+    }
+    const made: Job = { ...job, id: pool.next++ };
+    const memory = loadSame(safeStorage());
+    const had = pool.jobs.flatMap(lotsOf);
+    pool.jobs.push(made);
+    // 전에 같은 판이라고 고른 짝은 다시 묻지 않는다. 재질을 칠하지 않은 것은 무엇인지 모르므로 기억하지 않는다
+    for (const lot of lotsOf(made)) {
+      const mark = lotMark(lot.key);
+      const to = lot.mats.length ? had.find((x) => x.mats.length && joinable(x, lot) && memory.some(([a, b]) => { const m = lotMark(x.key); return m !== mark && ((a === mark && b === m) || (b === mark && a === m)); })) : undefined;
+      if (to) pool.same.set(lot.id, to.id);
+    }
+    const n = countsOf(made);
+    this.done(joinMixed([[F(made.site)], [`부품 ${fmtCount(n.all)}개를 모았습니다`], ...(n.cut ? [[`이미 자른 부품 ${fmtCount(n.cut)}개는 뺐습니다`]] : []), ...(n.started ? [[`그 파일에서 자르기 시작한 원판에 든 부품 ${fmtCount(n.started)}개는 뺐습니다`]] : []), ...(made.bars ? [[`각재 ${fmtCount(made.bars)}개는 원판에서 자르지 않아 모으지 않았습니다`]] : [])]), `site-${made.id}`);
+  }
+  private async addMine(): Promise<void> {
+    const turn = ++this.turn;
+    const job = await this.host.mine().catch((e: unknown) => (console.error(e), null));
+    if (turn !== this.turn) return;
+    if (!job) return this.fail(['이 파일의 부품을 모으지 못했습니다.']);
+    await this.add(job);
+  }
+  private fail(why: Mixed): void {
+    [this.bad, this.said, this.busy] = [why, [], ''];
+    this.host.show();
+    this.land('more');
+  }
+  /** SKP나 이 앱이 저장한 파일(부품 목록 · 모음). old: 고친 파일로 바꿀 현장 */
+  private async take(file: File, old = 0): Promise<void> {
+    const turn = ++this.turn;
+    const alive = (): boolean => turn === this.turn;
+    [this.busy, this.said, this.bad] = [baseName(file.name), [], []];
+    this.host.show();
+    try {
+      if (/\.json$/i.test(file.name) || file.type === 'application/json') {
+        const got = readPool(await file.text());
+        if (!alive()) return;
+        this.busy = '';
+        if (!got) return this.fail(['부품 목록이나 모음을 저장한 파일이 아닙니다.']);
+        if (got === 'new') return this.fail(['이 앱의 새 판에서 저장한 파일입니다. 앱을 새로 고친 뒤 다시 여세요.']);
+        if ('job' in got) return await this.put(got.job, old);
+        if (old) return this.fail(['부품 목록이나 SKP 파일을 고르세요.']);
+        if (!state.pool?.jobs.length && !state.pool?.done.laid) return await this.use(got.pool);
+        this.other = got.pool;
+        this.host.show();
+        return this.land('take');
+      }
+      const got = await this.host.read(file, (f) => { const bar = this.body?.querySelector('progress'); if (bar && alive()) bar.value = f; });
+      if (!alive()) return;
+      this.busy = '';
+      if ('why' in got) return this.fail(got.why);
+      await this.put(got, old);
+    } catch (e) {
+      console.error(e);
+      if (alive()) this.fail(['파일을 읽지 못했습니다.']);
+    }
+  }
+  private async put(job: Job, old: number): Promise<void> {
+    const pool = state.pool;
+    // 다른 현장으로 이미 모은 파일이면 바꾸지 않는다: 두 번 자르게 된다
+    if (!old || !pool?.jobs.some((x) => x.id === old) || pool.jobs.some((x) => x.id !== old && !!x.key && x.key === job.key)) return this.add(job);
+    await this.keepOf(job);
+    this.swap(old, job);
+  }
+  /** 고친 파일로 바꾼다 */
+  private swap(id: number, next: Job): void {
+    const pool = state.pool!;
+    const { site } = pool.jobs.find((x) => x.id === id)!;
+    this.snap();
+    const lost = replaceJob(pool, id, next);
+    this.done(joinMixed([mix`${F(site)}: 고친 파일로 바꿨습니다`, ...(pool.done.laid ? [['자르기 시작한 원판은 그대로입니다']] : []), ...(lost ? [[`달라지거나 없어져 표시를 푼 부품 ${fmtCount(lost)}개`]] : [])]), `site-${id}`);
+    this.back();
+  }
+  /** 저장한 모음을 연다 */
+  private async use(pool: Pool): Promise<void> {
+    [state.pool, this.other, this.ask, this.before] = [pool, null, null, ''];
+    for (const job of pool.jobs) await this.keepOf(job);
+    // 저장한 뒤에 그 파일에서 표시한 것이 있으면 그것까지. 다른 기기면 표시를 이 기기의 기억에도 적는다
+    const known = pool.jobs.filter((job) => this.keeps.get(job.key)?.mineNow?.done);
+    for (const job of known) syncJob(pool, job, this.keeps.get(job.key)!.mineNow!.done);
+    this.back();
+    this.done([`저장한 모음을 열었습니다. 현장 ${fmtCount(pool.jobs.length)}곳`], 'mode');
+  }
+
+  // ───────────────────────── 말 ─────────────────────────
+
+  private ghost(id: number): Unit | null {
+    const site = state.pool!.gone.find(([x]) => x === id)?.[1];
+    let u = this.ghosts.get(id);
+    if (site !== undefined && !u) this.ghosts.set(id, (u = { no: id, name: joinMixed([[F(site)], ['뺀 현장']]), own: [], site: true }));
+    return this.now!.units.find((x) => x.no === id) ?? u ?? null;
+  }
+  private readonly ghosts = new Map<number, Unit>();
+  /** 배치에 덧붙일 말: 줄어든 장수와 글자마다의 현장 */
+  private told(plan: NestPlan, alone: number | null): HTMLElement[] {
+    const { jobs, gone } = state.pool!;
+    const fresh = plan.groups.reduce((n, g) => n + g.sheets.filter((s) => !s.laid && !s.scrap).length, 0);
+    const extra = plan.groups.some((g) => g.sheets.some((s) => s.laid || s.scrap));
+    const ids = new Set(plan.groups.flatMap((g) => g.sheets.flatMap((s) => [...s.pieces.map((p) => this.now!.at[p.row]!.job.id), ...(s.laid?.used ?? []).map((p) => siteOf(p.no))])));
+    const names = [...jobs.map((x): [number, string, boolean] => [x.id, x.site, !!x.rush]), ...gone.filter(([id]) => !jobs.some((x) => x.id === id)).map(([id, site]): [number, string, boolean] => [id, site, false])].filter(([id]) => ids.has(id));
+    return [
+      ...(alone === null || jobs.length < 2 ? [] : [h('p', { class: 'hint pool-less' }, extra ? `새로 앉힌 부품만 현장마다 따로 앉히면 새 원판 ${fmtCount(alone)}장, 함께 앉히면 ${fmtCount(fresh)}장입니다.` : alone > fresh ? `현장마다 따로 앉히면 원판 ${fmtCount(alone)}장입니다. 함께 앉혀 ${fmtCount(alone - fresh)}장 줄었습니다.` : `현장마다 따로 앉혀도 원판 ${fmtCount(alone)}장입니다.`)]),
+      h('ul', { class: 'pool-key', ...SKIP }, ...names.map(([id, site, rush]) => h('li', {}, this.badge(id), ' ', ...mixNodes(joinMixed([[F(site)], ...(rush ? [['급함']] : [])]))))),
+    ];
+  }
+  private badge(id: number): HTMLElement {
+    return h('b', { class: 'pool-badge', style: `background:${tintOf(id)}` }, siteLetter(id));
+  }
+  private size(mm: readonly number[]): string {
+    const { per, name } = plainUnit(this.d.units);
+    return `${mm.map((v) => fmtNum(v / per, 1 + Math.ceil(Math.log10(per)))).join(' × ')} ${name}`;
+  }
+  private board({ thick, mats }: { thick: number; mats: readonly string[] }): Mixed {
+    return joinMixed([[`두께 ${this.size([thick])}`], mats.length ? mix`재질 ${joinMixed(mats.map((x) => [nameText(x)]), ', ')}` : ['재질 없음']]);
+  }
+  /** 작업장 화면에 보일 부품 하나: 자르는 윤곽과 크기, 어느 현장의 어느 가구인가 */
+  private card(row: number, sawn: boolean): HTMLElement {
+    const now = this.now!;
+    const { job, row: r, own } = now.at[row]!;
+    const part = job.rows[r]!;
+    const per = this.unit === 'in' ? 25.4 : 1;
+    const cut = sawn && Array.isArray(part.cut);
+    const [l, w] = (cut ? (part.cut as number[]) : part.size).map((v) => v / per) as [number, number];
+    const m = 0.02 * l;
+    const path = (loops: Parameters<typeof outlinePath>[0], bold = false): string => `<path fill="none" stroke="#000" stroke-width="${bold ? 3 : 1}" vector-effect="non-scaling-stroke" d="${outlinePath(loops)}"/>`;
+    // 좌표뿐이다(파일 글 없음)
+    const html = `<svg viewBox="${[-m, -w - m, l + 2 * m, w + 2 * m].map((v) => +v.toFixed(3)).join(' ')}" width="100%" style="max-height:60vh">${path(cut ? now.saws[row]! : now.shapes[row]!)}${path(cut ? now.bolds[row]! : now.edges[row]!, true)}</svg>`;
+    const units = [...new Set(own.map(([nth]) => part.pieces[nth]!.unit))].filter(Boolean).sort((a, b) => a - b);
+    return h('div', {}, h('p', { class: 'draw-size' }, ...mixNodes(joinMixed([[F(job.site)], ...(units.length ? [mix`가구 ${F(units.join(', '))}`] : []), [cut ? `재단 ${this.size([...(part.cut as number[]), part.size[2]])}` : this.size(part.size)]]))), h('div', { class: 'draw-fig', html }), h('p', { class: 'draw-how' }, uiText('구멍과 홈의 자리는 그 현장의 파일에서 「가공 도면 인쇄」로 보세요.')));
+  }
+
+  // ───────────────────────── 탭 ─────────────────────────
+
+  render(host: HTMLElement): void {
+    const pool = state.pool;
+    this.body = h('div', { class: 'nest pool' });
+    host.append(groupSection('여러 현장 함께 재단', this.body));
+    const { body, busy } = this;
+    const btn = (id: string, name: string, run: () => void, off = false, label?: string): HTMLButtonElement => {
+      const b = h('button', { class: 'mini-btn', type: 'button', 'data-pool': id, disabled: off || !!busy, ...(label ? { 'aria-label': label, 'data-i18n-keep': 'aria-label' } : {}) }, name);
+      b.addEventListener('click', run);
+      return b;
+    };
+    const some = !!pool && (pool.jobs.length > 0 || !!pool.done.laid);
+    const more = btn('more', '다른 파일 더하기…', () => pickSkp(more, (f) => void this.take(f), '.skp,.json,application/json'));
+    body.append(
+      hint('재질과 두께가 같은 부품을 여러 파일에서 모아 한 번에 앉힙니다. 부품 번호 앞에 현장의 글자를 붙입니다(예: 가-12). 파일은 이 브라우저 밖으로 나가지 않습니다.'),
+      h('div', { class: 'file-acts' }, btn('mine', '이 파일 넣기', () => void this.addMine()), more, btn('save', '모음 저장', () => this.saveFile(), !some), btn('clear', '모두 비우기', () => this.clear(), !some), ...(this.before ? [btn('undo', '되돌리기', () => this.undo())] : [])),
+      h('p', { class: 'nest-error', role: 'alert', hidden: !this.bad.length, ...SKIP }, ...mixNodes(this.bad)),
+      h('p', { class: 'cmp-status pool-said', role: 'status', ...SKIP }, ...mixNodes(busy ? mix`읽는 중: ${F(busy)}` : this.said)),
+      busy ? h('progress', { max: 1, 'aria-label': '파일을 읽는 중…', style: 'width:100%' }) : '',
+      ...this.asking(btn),
+    );
+    if (!some) return;
+    if (state.lost) body.append(hint('이 브라우저에 두지 못했습니다. 창을 닫기 전에 「모음 저장」으로 남기세요.'));
+    body.append(...pool.jobs.map((job) => this.site(job, btn)), ...this.matching(pool));
+    const way = h('select', { class: 'nest-input', 'data-pool': 'mode' }, h('option', { value: '' }, '섞어서 원판을 적게'), h('option', { value: '1' }, '현장마다 되도록 이어서'));
+    way.value = pool.each ? '1' : '';
+    way.addEventListener('change', () => { if (way.value) pool.each = true; else delete pool.each; this.done(['앉히는 법을 바꿨습니다. 「배치하기」를 누르세요.'], 'mode'); });
+    body.append(h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '앉히는 법'), way)), hint('「급함」인 현장의 부품은 앞 번호의 원판에 모읍니다. 이미 자르기 시작한 원판은 현장을 빼거나 고친 파일로 바꿔도 그대로입니다.'));
+    if (!this.now) return;
+    this.nest.render(body);
+    const plan = this.nest.now();
+    const left = [...leftIn(pool, this.now).values()].reduce((n, [x]) => n + x, 0);
+    const paper = h('select', { class: 'nest-input', 'data-pool': 'paper' }, ...Object.entries(PAPERS).map(([value, [, , name]]) => h('option', { value }, name)));
+    paper.value = this.paper;
+    paper.addEventListener('change', () => savePaper(this.d.units, (this.paper = paper.value)));
+    body.append(
+      h('div', { class: 'file-acts' }, btn('shop', '작업장 화면 열기', () => void this.shop.open()), btn('print', '배치도와 부품표 인쇄', () => void this.print(), !plan)),
+      h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '종이'), paper)),
+      hint(`자를 것 ${fmtCount(left)}개 남음`),
+      hint('작업장 화면에서 표시하면 저마다의 파일에도 이어집니다. 여러 벌이면 모든 벌을 자른 부품만 그 파일에서 자른 것이 됩니다.'),
+      ...this.costs(plan),
+      this.fold('labels', '이름표 인쇄', (el) => this.labels.render(el)),
+    );
+  }
+  private fold(id: string, title: string, fill: (el: HTMLElement) => void): HTMLElement {
+    const own = h('div');
+    const el = h('details', { class: 'nest-turns', open: !!this.folds[id] }, h('summary', { 'data-pool': `fold-${id}` }, title), own);
+    if (el.open) fill(own);
+    el.addEventListener('toggle', () => {
+      if (el.open && !own.childNodes.length) fill(own);
+      this.folds[id] = el.open;
+    });
+    return el;
+  }
+  /** 바꿀지 묻는 상자 */
+  private asking(btn: (id: string, name: string, run: () => void) => HTMLButtonElement): HTMLElement[] {
+    const { ask, other } = this;
+    if (other) return [h('div', { class: 'pool-ask', role: 'group', 'aria-label': '저장한 모음 열기' }, h('p', {}, '지금 모아 둔 것을 비우고 저장한 모음을 엽니다. 지금 것을 남기려면 먼저 「모음 저장」을 누르세요.'), h('div', { class: 'file-acts' }, btn('take', '비우고 열기', () => void this.use(other)), btn('leave', '취소', () => { this.other = null; this.done(['저장한 모음을 열지 않았습니다.'], 'more'); })))];
+    if (!ask) return [];
+    const old = state.pool!.jobs.find((x) => x.id === ask.old);
+    if (!old) return [];
+    const go = (how: 'swap' | 'apart'): void => {
+      this.ask = null;
+      if (how === 'apart') return void this.add(ask.next, 'apart');
+      this.swap(old.id, ask.next);
+    };
+    return [h('div', { class: 'pool-ask', role: 'group', 'aria-label': '고친 파일인지 고르기' }, h('p', SKIP, ...mixNodes(mix`${F(ask.next.file)}: 이미 모은 현장 「${F(old.site)}」의 고친 파일로 보입니다. 바꾸면 이미 자른 원판은 그대로 두고 달라진 부품만 새로 앉힙니다.`)), h('div', { class: 'file-acts' }, btn('swap', '그 현장을 이 파일로 바꾸기', () => go('swap')), btn('apart', '다른 현장으로 더하기', () => go('apart')), btn('leave', '취소', () => { this.ask = null; this.done(['더하지 않았습니다.'], 'more'); })))];
+  }
+  /** 현장 하나 */
+  private site(job: Job, btn: (id: string, name: string, run: () => void, off?: boolean, label?: string) => HTMLButtonElement): HTMLElement {
+    const pool = state.pool!;
+    const n = countsOf(job);
+    const name = h('input', { type: 'text', class: 'nest-input', 'data-pool': `site-${job.id}`, maxlength: '80', autocomplete: 'off', spellcheck: 'false' });
+    name.value = job.site;
+    name.addEventListener('change', () => { job.site = name.value.trim() || job.file; this.done([], undefined, true); });
+    const sets = h('input', { type: 'text', inputmode: 'numeric', class: 'nest-input', 'data-pool': `sets-${job.id}`, maxlength: '3', autocomplete: 'off' });
+    sets.value = String(job.sets);
+    sets.addEventListener('change', () => {
+      const v = sets.value.normalize('NFKC').trim();
+      if (!/^\d+$/.test(v) || !Number(v)) {
+        this.bad = ['벌 수는 1 이상의 정수로 넣으세요.'];
+        this.host.show();
+        return this.land(`sets-${job.id}`);
+      }
+      this.snap();
+      setSets(pool, job, Number(v));
+      this.done(mix`${F(job.site)}: ${fmtCount(job.sets)}벌`, `sets-${job.id}`);
+    });
+    const rush = h('input', { type: 'checkbox', 'data-pool': `rush-${job.id}` });
+    rush.checked = !!job.rush;
+    rush.addEventListener('change', () => { if (rush.checked) job.rush = true; else delete job.rush; this.done(['「배치하기」를 누르면 급한 현장부터 앉힙니다.'], `rush-${job.id}`); });
+    const say = (what: string): string => mixText(joinMixed([[F(job.site)], [what]]));
+    // GUID가 없는 파일은 고친 판인지 앱이 알 수 없다: 사람이 고른다
+    const swap = btn(`swap-${job.id}`, '고친 파일로 바꾸기…', () => pickSkp(swap, (f) => void this.take(f, job.id), '.skp,.json,application/json'), false, say('고친 파일로 바꾸기…'));
+    return h('fieldset', { class: 'nest-lot pool-site' },
+      h('legend', SKIP, this.badge(job.id), ' ', ...mixNodes([F(job.file)])),
+      h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '현장의 이름'), name), h('label', { class: 'nest-field' }, h('span', {}, '벌 수'), sets)),
+      h('label', { class: 'prow opt' }, rush, h('span', { class: 'name' }, '급함(먼저 자를 현장)')),
+      h('p', { class: 'hint', ...SKIP }, ...mixNodes(joinMixed([[`앉힐 부품 ${fmtCount(n.all)}개`], ...(n.cut ? [[`그 파일에서 이미 자른 것 ${fmtCount(n.cut)}개 뺌`]] : []), ...(n.started ? [[`그 파일에서 자르기 시작한 원판에 든 것 ${fmtCount(n.started)}개 뺌`]] : []), ...(job.bars ? [[`각재 ${fmtCount(job.bars)}개는 모으지 않음`]] : []), ...(job.key ? [] : [['표시를 그 파일로 이을 수 없음']])]))),
+      h('div', { class: 'file-acts' }, btn(`file-${job.id}`, '부품 목록 저장', () => { const file = nameOf(job.file, '-parts.json'); downloadBlob(new Blob([jobFile(job)], { type: 'application/json' }), file); this.done([F(file)], `file-${job.id}`, true); }, false, say('부품 목록 저장')), swap, btn(`drop-${job.id}`, '빼기', () => { this.snap(); removeJob(pool, job.id); this.done(joinMixed([mix`${F(job.site)}: 뺐습니다`, ...(pool.done.laid ? [['이미 자른 원판은 그대로입니다']] : [])]), 'more'); }, false, say('빼기'))),
+    );
+  }
+  /** 같은 판인지 고르기 */
+  private matching(pool: Pool): HTMLElement[] {
+    // 고르지 않은 것을 위에: 이름이 같아 저절로 함께 앉히는 것까지 함께 보인다
+    const wait = (x: ReturnType<typeof asksOf>[number]): boolean => !x.chosen && x.to === x.lot;
+    const asks = asksOf(pool).sort((a, b) => +wait(b) - +wait(a));
+    if (!asks.length) return [];
+    const open = asks.filter(wait).length;
+    return [h('details', { class: 'nest-turns pool-same', open: this.folds.same ?? open > 0 }, h('summary', { 'data-pool': 'fold-same' }, open ? `같은 판인지 고르기 · ${fmtCount(open)}가지 확인 필요` : '같은 판인지 고르기'),
+      hint('이름과 두께가 같은 판은 함께 앉힙니다. 이름이 다르거나 두께가 조금 다르거나 재질을 칠하지 않은 것은 따로 앉히니, 같은 판이면 고르세요. 이름이 있는 판끼리 고른 것은 다음에도 씁니다.'),
+      h('div', { class: 'nest-fields' }, ...asks.map(({ lot, to, picks }) => {
+        const pick = h('select', { class: 'nest-input', 'data-pool': `same-${lot.id}`, ...SKIP }, h('option', { value: '' }, uiText('따로 앉히기')), ...picks.map((x) => h('option', { value: x.id }, mixText(joinMixed([[F(siteLetter(x.job.id))], this.board(x)])))));
+        pick.value = to === lot ? '' : to.id;
+        pick.addEventListener('change', () => {
+          const next = picks.find((x) => x.id === pick.value);
+          pool.same.set(lot.id, next?.id ?? '');
+          const told = next ?? to;
+          if (lot.mats.length && told.mats.length && told !== lot && lot.key !== told.key) saveSame(safeStorage(), lotMark(lot.key), lotMark(told.key), !!next);
+          this.done([next ? '함께 앉힙니다. 「배치하기」를 누르세요.' : '따로 앉힙니다. 「배치하기」를 누르세요.'], `same-${lot.id}`);
+        });
+        return h('label', { class: 'nest-field' }, h('span', SKIP, this.badge(lot.job.id), ' ', ...mixNodes(joinMixed([this.board(lot), [`${fmtCount(lot.count)}개`]]))), pick);
+      }))) as HTMLDetailsElement].map((el) => { el.addEventListener('toggle', () => { this.folds.same = el.open; }); return el; });
+  }
+  private clear(): void {
+    this.snap();
+    state.pool = null;
+    [this.ask, this.other] = [null, null];
+    this.nest.stop();
+    this.done(['모두 비웠습니다. 저마다의 파일에 이어진 표시는 그대로입니다.'], 'more');
+  }
+  private saveFile(): void {
+    const name = `${uiText('여러 현장')}-pool.json`;
+    downloadBlob(new Blob([poolFile(state.pool!)], { type: 'application/json' }), name);
+    this.done([F(name)], 'save', true);
+  }
+
+  // ───────────────────────── 재료비 ─────────────────────────
+
+  private get lang(): string {
+    return document.documentElement.lang || 'ko';
+  }
+  /** 새로 살 원판의 값을 부품의 넓이로 현장마다 나눈 것 */
+  private sums(): { sum: Costed; lines: CostLine[] } | null {
+    const got = this.nest.usage();
+    if (!got) return null;
+    const lines = got.groups.filter((g) => g.fresh).map((g): CostLine => ({ key: boardKey(g.mats, g.thick, g.board.length, g.board.width), group: 'board', say: g.say, n: g.fresh, per: 'sheet', by: g.by }));
+    const seats = [...new Set(lines.flatMap((x) => [...x.by.keys()]))].flatMap((u) => (u ? [u] : [])).sort((a, b) => a.no - b.no);
+    const { currency, prices } = loadBook(safeStorage());
+    return { lines, sum: costed(lines, (key) => prices.get(key) ?? null, [], seats, currency) };
+  }
+  private costs(plan: NestPlan | null): HTMLElement[] {
+    const got = plan && this.sums();
+    if (!got?.lines.length) return [];
+    const out = h('div', { class: 'cost-units' });
+    const { lang } = this;
+    const { currency } = loadBook(safeStorage());
+    const error = h('p', { class: 'nest-error', id: 'pool-price-error', role: 'alert', hidden: true }, '값을 읽지 못했습니다. 0이거나 0보다 큰 수를 넣으세요.');
+    const tell = (): void => {
+      const { sum } = this.sums()!;
+      const money = (v: bigint): string => moneyText(v, currency, lang);
+      out.replaceChildren(h('ul', { class: 'nest-lots', ...SKIP }, ...sum.units.map(({ unit, total }) => h('li', {}, ...mixNodes(joinMixed([[F(unit ? mixText(joinMixed([[F(siteLetter(unit.no))], unit.name])) : '')], [F(money(total))]])))), h('li', {}, ...mixNodes(mix`모두 ${F(money(sum.total))}`)), ...(sum.blank ? [h('li', {}, ...mixNodes([`값이 없는 원판 ${fmtCount(sum.blank)}갈래는 들지 않았습니다.`]))] : [])));
+    };
+    const el = this.fold('cost', '현장마다의 원판 값', (own) => {
+      own.append(
+        hint('원판 값을 앉힌 부품의 넓이에 비례해 나눕니다. 톱밥과 버리는 자리, 남는 토막의 값도 같은 비로 나눠 들어 있습니다. 나눈 값을 더하면 모두의 값과 같습니다.'),
+        h('ul', { class: 'cost-list' }, ...got.lines.map(({ key, say, n }, i) => {
+          const x = h('input', { type: 'text', inputmode: 'decimal', class: 'nest-input', 'data-pool': `price-${i}`, autocomplete: 'off', 'aria-describedby': `pool-price-${i}` });
+          const had = loadBook(safeStorage()).prices.get(key);
+          x.value = this.typed.get(key) ?? (had === undefined ? '' : priceTyped(had, lang));
+          x.addEventListener('change', () => {
+            const v = x.value.trim() ? readPrice(x.value, usesDecimalComma(lang)) : '';
+            error.hidden = v !== null;
+            if (v === null) { this.typed.set(key, x.value); x.setAttribute('aria-invalid', 'true'); return; }
+            this.typed.delete(key);
+            x.removeAttribute('aria-invalid');
+            editBook(safeStorage(), (b) => { b.prices.delete(key); if (v) b.prices.set(key, v); });
+            tell();
+          });
+          return h('li', { class: 'cost-line' }, h('span', { class: 'cost-name', id: `pool-price-${i}`, ...SKIP }, ...mixNodes(joinMixed([say, [`새 원판 ${fmtCount(n)}장`]]))), h('label', { class: 'nest-field' }, h('span', {}, '한 장 값'), x));
+        })),
+        error, out,
+        h('div', { class: 'file-acts' }, ...[h('button', { class: 'mini-btn', type: 'button', 'data-pool': 'cost-csv' }, 'CSV 받기')].map((b) => { b.addEventListener('click', () => { const file = `${uiText('여러 현장')}-costs.csv`; save(this.costCsv(), file); this.host.track('csv'); this.said = [F(file)]; this.host.show(); this.land('cost-csv'); }); return b; })),
+      );
+      tell();
+    });
+    return [el];
+  }
+  costCsv(): string {
+    const { sum } = this.sums()!;
+    const comma = usesDecimalComma(this.lang);
+    const { currency } = loadBook(safeStorage());
+    const seats = sum.units.map((x) => x.unit);
+    return table(['현장의 글자', '현장', '원판', '새 원판', '부품의 넓이(m²)', '금액', '통화'], [
+      ...sum.lines.flatMap(({ line, amount, shares }) => seats.flatMap((u, i) => (u && line.by.get(u) ? [[text(siteLetter(u.no)), text(mixText(u.name)), text(mixText(line.say)), String(line.n), num(line.by.get(u)! / 1e8, 4, comma), amount === null ? '' : amountCell(shares[i]!, currency, comma), text(currency)]] : []))),
+      ...sum.units.flatMap(({ unit, total }) => (unit ? [[text(siteLetter(unit.no)), text(mixText(unit.name)), text(uiText('합')), '', '', amountCell(total, currency, comma), text(currency)]] : [])),
+      ['', '', text(uiText('합계')), '', '', amountCell(sum.total, currency, comma), text(currency)],
+    ], comma);
+  }
+
+  // ───────────────────────── 종이 ─────────────────────────
+
+  private async print(): Promise<void> {
+    const { paper, turn } = this;
+    const [w, tall] = PAPERS[paper]!;
+    let fold: ReturnType<typeof folder> | null = null;
+    try {
+      const nest = await pace(this.nest.pack(), () => turn === this.turn);
+      if (!nest) return;
+      fold = folder(paper);
+      const date = new Date().toLocaleDateString(this.lang);
+      const head = (): HTMLElement => h('p', { class: 'pack-top' }, h('span', {}, `${uiText('여러 현장 함께 재단')} · ${date}`), h('b', { class: 'pack-no' }, '000 / 000'));
+      const pages = [this.sheet(), nest].flatMap((doc) => fold!.cut(doc, head())).map((x) => h('section', { class: 'pack-page' }, head(), x));
+      pages.forEach((x, i) => (x.querySelector('.pack-no')!.textContent = `${i + 1} / ${pages.length}`));
+      printPages(h('div', { class: 'print-sheet print-pack', 'aria-hidden': 'true', ...SKIP, translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:${MARGIN}mm}`), ...pages));
+      this.said = [`모두 ${fmtCount(pages.length)}쪽`];
+    } catch (e) {
+      console.error(e);
+      this.bad = ['인쇄할 쪽을 만들지 못했습니다.'];
+    } finally {
+      fold?.drop();
+    }
+    this.host.show();
+    this.land('print');
+  }
+  /** 첫 쪽: 현장들과, 현장마다의 부품표 */
+  private sheet(): HTMLElement {
+    const now = this.now!;
+    const th = (l: readonly string[]): HTMLElement => h('thead', {}, h('tr', {}, ...l.map((x) => h('th', {}, uiText(x)))));
+    const td = (cls: string, ...kids: (Node | string)[]): HTMLElement => h('td', cls ? { class: cls } : {}, ...kids);
+    return h('div', { class: 'print-list print-table' },
+      h('h1', {}, uiText('여러 현장 함께 재단')),
+      h('table', {}, th(['현장의 글자', '현장', '파일', '벌 수', '앉힐 부품', '비고']), h('tbody', {}, ...state.pool!.jobs.map((job) => { const n = countsOf(job); return h('tr', {}, td('', siteLetter(job.id)), td('is-name', job.site), td('is-name', job.file), td('', fmtCount(job.sets)), td('', fmtCount(n.all)), td('is-name', job.rush ? uiText('급함') : '')); }))),
+      ...state.pool!.jobs.flatMap((job) => [
+        h('h4', {}, ...mixNodes(joinMixed([[F(siteLetter(job.id))], [F(job.site)], ['부품표']]))),
+        h('table', {}, th(['번호', '이름', '재단 크기', '개수', '재질']), h('tbody', {}, ...now.at.flatMap((x, row) => (x.job === job && x.own.length ? [h('tr', {}, td('', noTextOf(now.list.rows, row)), td('is-name', ...mixNodes(joinMixed(job.rows[x.row]!.names.map((s) => [nameText(s)]), ', '))), td('is-size', this.size(now.sawn[row]!.size)), td('', fmtCount(x.own.length)), td('is-name', ...mixNodes(joinMixed(job.rows[x.row]!.mats.map((s) => [nameText(s)]), ', '))))] : [])))),
+      ]),
+    );
+  }
+}

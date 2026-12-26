@@ -190,6 +190,14 @@ const FIELD: Record<number, Row> = {
   99: { what: '견적서의 날짜', kind: 'date', shown: 'label 감쌈', a: '통과', code: /^\s*const day = h\('input', \{ type: 'date', class: 'nest-input', 'data-quote': 'date', / },
   100: { what: '달라진 것을 견적서에도 적기', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const tell = h\('input', \{ type: 'checkbox', 'data-quote': 'tell' \}\);$/ },
   101: { what: '견적서의 종이', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const size = h\('select', \{ class: 'nest-input', 'data-quote': 'paper' \}, / },
+  // 609차 여러 현장 함께 재단
+  110: { what: '앉히는 법', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const way = h\('select', \{ class: 'nest-input', 'data-pool': 'mode' \}, / },
+  111: { what: '배치도와 부품표의 종이', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const paper = h\('select', \{ class: 'nest-input', 'data-pool': 'paper' \}, / },
+  112: { what: '현장의 이름', kind: 'text', shown: 'label 감쌈', a: '통과', code: /^\s*const name = h\('input', \{ type: 'text', class: 'nest-input', 'data-pool': `site-\$\{job\.id\}`, / },
+  113: { what: '벌 수', kind: 'text', shown: 'label 감쌈', a: '통과', format: '까닭 글이 1 이상의 정수라고 말한다', code: /^\s*const sets = h\('input', \{ type: 'text', inputmode: 'numeric', class: 'nest-input', / },
+  114: { what: '급함', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const rush = h\('input', \{ type: 'checkbox', 'data-pool': `rush-\$\{job\.id\}` \}\);$/ },
+  115: { what: '어느 판과 같은 판인지(판의 두께와 재질이 이름표다)', kind: 'select', shown: 'label 감쌈', a: '통과', code: /^\s*const pick = h\('select', \{ class: 'nest-input', 'data-pool': `same-\$\{lot\.id\}`, / },
+  116: { what: '원판 한 장 값', kind: 'text', shown: 'label 감쌈', a: '통과', format: '까닭 글이 0이거나 0보다 큰 수라고 말한다', code: /^\s*const x = h\('input', \{ type: 'text', inputmode: 'decimal', class: 'nest-input', 'data-pool': `price-\$\{i\}`, / },
   // 606차 포장과 출고
   102: { what: '한 묶음의 무게와 크기의 한계, 재질의 밀도', kind: 'text', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('input', \{ type: 'text', class: 'nest-input', 'data-load': id, inputmode: 'decimal', / },
   103: { what: '부품으로(조립한 채) 쌀 가구와 따로 쌀 것', kind: 'checkbox', shown: 'label 감쌈', a: '통과', code: /^\s*const x = h\('input', \{ type: 'checkbox', 'data-load': id \}\);$/ },
@@ -231,6 +239,7 @@ const FILES: Record<string, number[]> = {
   'app/stepview.ts': [89, 90],
   'app/checkview.ts': [91, 92, 93, 94],
   'app/installview.ts': [107, 108, 109],
+  'app/poolview.ts': [110, 111, 112, 113, 114, 115, 116],
   'app/loadview.ts': [102, 105, 106, 103, 104],
   'app/quoteview.ts': [95, 96, 97, 98, 99, 100, 101],
   'app/exporter.ts': [6, 7],
@@ -247,7 +256,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 109 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 116 }, (_, i) => i + 1);
 /** 입력 칸 자리(지시문 grep 꼴 — 칸을 만드는 h·createElement, 글을 고치는 칸 contenteditable) */
 const SITE = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
 /** 주석을 뺀 소스 글(줄 차례는 그대로 — keytrap249 꼴). CSS는 블록 주석만 */
@@ -304,9 +313,9 @@ describe('250차 감사 표 — 입력 칸 자리(소스 글)', () => {
     // 604차: 91~94(만들기 전 점검의 경첩 쪽 · 값 · 볼 것 · 종이) — 통과·감싼 label 각 +4, 받는 꼴 안내 +1
     // 603차: 89·90(조립 설명서의 가구 · 종이) — 통과·감싼 label 각 +2
     // 588차: 42~44(가공 도면의 부품 번호 · 종이와 재는 기준 · 가공이 있는 부품만) — 통과·감싼 label 각 +3, 받는 꼴 안내 +1
-    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109], [1], [12]]);
-    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 65, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109], [12, 18, 84], [11, 13, 14, 25, 26, 27, 61, 66], [1]]);
-    expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35, 38, 40, 42, 60, 61, 64, 70, 84, 92]);
+    expect([pick((r) => r.a === '통과'), pick((r) => r.a === '실패'), pick((r) => r.a === '고침')]).toEqual([[2, 6, 7, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116], [1], [12]]);
+    expect((['label 감쌈', 'label for', '칸 곁 글', '없음'] as const).map((s) => pick((r) => r.shown === s))).toEqual([[2, 6, 7, 15, 16, 17, 19, 20, 21, 22, 24, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 63, 64, 65, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116], [12, 18, 84], [11, 13, 14, 25, 26, 27, 61, 66], [1]]);
+    expect(pick((r) => !!r.format)).toEqual([18, 19, 26, 31, 35, 38, 40, 42, 60, 61, 64, 70, 84, 92, 113, 116]);
     // 셈이 비지 않는 대조: 칸을 만드는 꼴 셋(h·createElement·contenteditable)은 잡고, 이름표·주석 속 낱말은 잡지 않는다
     for (const s of [`h('select', {`, `h('textarea', {`, `document.createElement('input')`, `'[contenteditable]'`]) expect(SITE.test(s), s).toBe(true);
     expect(SITE.test(`h('label', { class: 'search-label', for: id }, find)`)).toBe(false);

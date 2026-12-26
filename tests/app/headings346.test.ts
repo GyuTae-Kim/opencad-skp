@@ -48,7 +48,10 @@ const MAKES: Record<string, Record<string, number>> = {
   // 598차: 재료비 셈의 갈래들(h4)과 인쇄 쪽의 하나뿐인 h1, 그 아래의 표마다의 h4
   'src/app/costview.ts': { h1: 1, h4: 8 },
   // 608차: 설치도 — 탭의 묶음 안의 「놓는 차례」, 인쇄하는 표의 제목. 작업장 화면의 「설치할 것」은 shopview.ts +1
-  'src/app/installview.ts': { h1: 1, h4: 1 },
+  // 609차 +1: 작업 묶음에 넣을 쪽마다의 하나뿐인 h1
+  'src/app/installview.ts': { h1: 2, h4: 1 },
+  // 609차: 여러 현장 — 인쇄하는 첫 쪽의 제목과 그 아래의 현장마다의 부품표
+  'src/app/poolview.ts': { h1: 1, h4: 1 },
   // 606차: 포장과 출고 — 탭의 묶음 안의 「묶음」, 인쇄하는 출고 목록의 제목. 작업장 화면의 「실을 묶음」은 shopview.ts +1
   'src/app/loadview.ts': { h4: 1 },
   'src/app/loadpaper.ts': { h1: 1 },

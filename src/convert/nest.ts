@@ -21,6 +21,8 @@
  * - 595차: 남은 부품도 토막이다. 어디가 성한지를 네모 하나로 주면(room) 그 안에만 앉히고 가장자리 여유는 빼지 않는다. 자르는 줄은 판의 끝에서 끝까지로 적는다: 성한 네모의 왼쪽과 아래를 먼저 켜고,
  *   오른쪽과 위는 부품이 그 끝까지 차 있을 때만 켠다(아니면 부품을 자르는 줄이 못 쓰는 데까지 지나간다)
  * - 602차: 자르기 시작한 원판은 셈하지 않는다. 적어 둔 자리(app/laid.ts)를 그대로 장으로 만들어 새로 앉힌 것과 합치고(NestSheet.laid), 번호도 적어 둔 것을 쓴다. 굳은 것이 없으면 배치와 번호는 전과 같다
+ * - 609차: 여러 현장의 부품을 함께 앉힌다(poolSteps). 현장마다 따로 앉힌 배치를 늘 후보로 넣어 그보다 장수가 많아지지 않는다. 급한 현장을 먼저 앉히거나 현장마다 이어서 앉힐 때는
+ *   앞에서 앉힌 장의 남는 네모(rest)를 토막처럼 먼저 채운다: 그 네모는 이미 끝까지 자르는 줄로 떨어져 나온 것이라, 그 안을 또 끝까지 잘라도 온 장이 끝까지 자르는 배치다
  * - 셈의 양: 빈 네모마다 한 번만 찾고(부품은 줄기만 하므로 한 번 비면 끝까지 빈다) 찾기는 종류 수의 로그라, 부품 수의 제곱으로 늘지 않는다. 부르는 쪽이 멈출 수 있게 조금씩 셈한다.
  */
 import type { PlateRow } from '../app/protocol';
@@ -341,13 +343,13 @@ function* fill(kinds: readonly Kind[], s: NestSetup, turn: boolean, way: () => W
 }
 
 /** 목록의 줄들 → 같은 원판에 앉힐 묶음들(첫 줄의 차례로) */
-export function nestLots(rows: readonly Pick<PlateRow, 'size' | 'mats' | 'bar'>[]): NestLot[] {
+export function nestLots(rows: readonly Pick<PlateRow, 'size' | 'mats' | 'bar' | 'lot'>[]): NestLot[] {
   // 재질이 같은 줄끼리(앞뒤가 뒤바뀐 것도), 그 안에서 두께가 같은 것끼리
   const by = new Map<string, number[]>();
   rows.forEach((r, i) => {
     // 579차: 각재는 판에서 켜지 않는다(원재 길이로 따로 자른다 — lengths.ts)
     if (r.bar) return;
-    const key = JSON.stringify([...r.mats].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+    const key = JSON.stringify([...r.mats].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) + (r.lot ?? '');
     const l = by.get(key);
     if (l) l.push(i);
     else by.set(key, [i]);
@@ -397,6 +399,8 @@ export const freshOf = (sheets: readonly NestSheet[]): number => sheets.reduce((
 /** 토막을 빼고 앉혀 보는 갈래의 수: 부품이 많으면 줄인다(부품 수 × 갈래의 수가 이쯤을 넘지 않게) */
 const TRIES = 64;
 const WORK = 30000;
+/** 609차: 앞에서 앉힌 장의 남는 네모만 채울 때. 현장마다 되풀이하므로 적게 해 본다 */
+const BRIEF = 2000;
 /** 장마다 법을 바꿔 앉혀 보는 수(갈래의 수에 곱한다) */
 const MIX = 16;
 /** 늘 같은 차례의 난수(mulberry32): n보다 작은 정수 */
@@ -452,7 +456,7 @@ function* onScraps(ways: readonly [Kind[], (readonly [number, number])?][], stoc
     const score = scoreOf(made, kinds);
     if (score[1]! <= base.length && better(score, most)) [best, most] = [made, score];
   }
-  const tries = Math.max(4, Math.min(TRIES, Math.floor(WORK / total)));
+  const tries = stock.every((b) => b.part?.startsWith('^')) ? Math.max(1, Math.min(TRIES, Math.floor(BRIEF / total))) : Math.max(4, Math.min(TRIES, Math.floor(WORK / total)));
   const lists: NestScrap[][] = [];
   const done = (): boolean => !most[0] && most[1]! <= least;
   for (const counts of fewer(stock.map((b) => b.count), tries)) {
@@ -586,4 +590,83 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
     groups.push({ key, thick: rows[lead]!.size[2], mats: rows[lead]!.mats, board, sheets: best!, over: new Set(kinds.filter((k) => faces(k.row) !== top).map((k) => k.row)) });
   }
   return { setup, own: mine, groups, left: left.sort((a, b) => a.row - b.row), ...totals(groups) };
+}
+
+// ───────────────────────── 609차: 여러 현장을 함께 ─────────────────────────
+
+/** 현장마다의 줄을 어떻게 앉히나. job: 줄 → 현장, rush: 먼저 자를 현장의 줄인가, each: 현장마다 되도록 이어서 */
+export interface PoolWay {
+  job(row: number): number;
+  rush(row: number): boolean;
+  each: boolean;
+}
+/** 앞에서 앉힌 장의 몇째 남는 네모인가 */
+const spot = (k: number, i: number): string => `^${k} ${i}`;
+type Asked = Parameters<typeof nestSteps>;
+
+/** 줄들을 차례(phase)대로 앉힌다. 앞의 장에 남는 네모를 먼저 채운다. rooms: 앞의 모든 장(all) · 묶음마다 마지막 장만(last) · 쓰지 않음(none). side: 한 차례에 든 현장이 여럿이면 저마다 따로 앉힌 것도 견준다 */
+function* chain([rows, setup, own, turns, last, scraps = new Map()]: Asked, phase: (row: number) => number, rooms: 'all' | 'last' | 'none', side: ((row: number) => number) | null): Generator<void, NestPlan> {
+  const has = [...rows.keys()].filter((i) => rows[i]!.count > 0 && !rows[i]!.bar);
+  const order = [...new Set(has.map(phase))].sort((a, b) => a - b);
+  const stock = new Map([...scraps].map(([key, l]) => [key, l.map((b) => ({ ...b }))]));
+  const groups = new Map<string, NestGroup>();
+  const left: NestLeft[] = [];
+  let mine = false;
+  for (const p of order) {
+    const now = rows.map((r, i) => (r.count && phase(i) !== p ? { ...r, count: 0 } : r));
+    const all = [...groups.values()].flatMap((g) => g.sheets.map((sheet, i) => ({ key: g.key!, sheet, open: rooms === 'all' || (rooms === 'last' && i === g.sheets.length - 1) })));
+    const more = new Map([...stock].map(([key, l]) => [key, l.filter((b) => b.count > 0)]));
+    all.forEach(({ key, sheet, open }, k) => {
+      if (open) sheet.rest.forEach(([, , w, h], i) => more.set(key, [...(more.get(key) ?? []), { length: w, width: h, count: 1, part: spot(k, i), room: [0, 0, w, h] }]));
+    });
+    const both = side && new Set(has.filter((i) => phase(i) === p).map(side)).size > 1 ? yield* chain([now, setup, own, turns], side, 'none', null) : null;
+    const got: NestPlan = yield* nestSteps(now, setup, own, turns, [both, ...[last ?? null].flat()], more);
+    mine ||= got.own;
+    for (const x of got.left) left.push(x);
+    const filled = new Map<NestSheet, Set<number>>();
+    for (const g of got.groups) {
+      let to = groups.get(g.key!);
+      if (!to) groups.set(g.key!, (to = { ...g, sheets: [], over: new Set() }));
+      for (const s of g.sheets) {
+        const part = s.scrap?.part;
+        if (part?.startsWith('^')) {
+          const [k, i] = part.slice(1).split(' ').map(Number) as [number, number];
+          const { sheet } = all[k]!;
+          const [x, y] = sheet.rest[i]!;
+          for (const q of s.pieces) sheet.pieces.push({ ...q, x: q.x + x, y: q.y + y });
+          for (const [a, b, c, d] of s.cuts) sheet.cuts.push([a + x, b + y, c + x, d + y]);
+          sheet.area += s.area;
+          filled.set(sheet, (filled.get(sheet) ?? new Set()).add(i));
+          // 새로 남는 네모는 채운 것을 뺀 다음에
+          for (const [a, b, c, d] of s.rest) sheet.rest.push([a + x, b + y, c, d]);
+          continue;
+        }
+        const used = s.scrap && stock.get(g.key!)?.find((b) => b.count > 0 && alike(b, s.scrap!));
+        if (used) used.count--;
+        // 배치의 장은 다른 후보와 나눠 가질 수 있다: 고칠 것은 베낀 것이다
+        to.sheets.push({ ...s, pieces: [...s.pieces], cuts: [...s.cuts], rest: [...s.rest] });
+      }
+    }
+    for (const [sheet, own] of filled) sheet.rest = sheet.rest.filter((_, i) => !own.has(i));
+  }
+  // 위로 올 재질은 먼저 앉힌 묶음의 것이다. 앞뒤가 뒤바뀐 줄은 모두 거기에 맞춰 뒤집는다
+  for (const g of groups.values()) {
+    g.over = new Set(g.sheets.flatMap((s) => s.pieces.flatMap((p) => (rows[p.row]!.mats.every((m, i) => m === g.mats[i]) ? [] : [p.row]))));
+  }
+  const at = new Map(nestLots(rows).map((x, i) => [x.key, i]));
+  const l = [...groups.values()].filter((g) => g.sheets.length).sort((a, b) => at.get(a.key!)! - at.get(b.key!)!);
+  return { setup, own: mine, groups: l, left: left.sort((a, b) => a.row - b.row), ...totals(l) };
+}
+/** 여러 현장의 줄을 함께 앉힌다. alone: 현장마다 따로 앉히면(남은 토막 없이) 드는 원판의 수. 셈의 양은 nestSteps를 현장의 수만큼, 그리고 두 번 더 부르는 것이다 */
+export function* poolSteps(asked: Asked, way: PoolWay): Generator<void, { plan: NestPlan; alone: number }> {
+  const [rows, setup, own, turns] = asked;
+  const alone = (yield* chain([rows, setup, own, turns], way.job, 'none', null)).sheets;
+  const plan = way.each
+    ? yield* chain(asked, (row) => (way.rush(row) ? 0 : 1e6) + way.job(row), 'last', null)
+    : yield* chain(asked, (row) => (way.rush(row) ? 0 : 1), 'all', way.job);
+  return { plan, alone };
+}
+/** 장의 번호를 rank가 작은 것부터 매긴다(같으면 놓인 차례). 급한 현장의 부품이 든 장이 묶음을 넘어 앞에 온다 */
+export function rankSheets(plan: Pick<NestPlan, 'groups'>, rank: (sheet: NestSheet) => number): void {
+  plan.groups.flatMap((g) => g.sheets).map((s, i) => ({ s, i, r: rank(s) })).sort((a, b) => a.r - b.r || a.i - b.i).forEach(({ s }, i) => { s.no = i + 1; });
 }

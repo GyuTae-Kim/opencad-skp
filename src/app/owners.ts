@@ -16,14 +16,16 @@ export type Owners = Pick<FurnView, 'units' | 'owner'> & Partial<Pick<FurnView, 
 export type { Unit };
 
 /** 종이와 화면에서 가구를 부르는 글: 「가구 2, 4 · 옷장 × 2」 */
-export const kindName = (k: Kind): Mixed => joinMixed([mix`가구 ${F(k.map((u) => u.no).join(', '))}`, k.length > 1 ? [...k[0].name, ` × ${k.length}`] : k[0].name]);
+export const kindName = (k: Kind): Mixed => (k[0].site ? k[0].name : joinMixed([mix`가구 ${F(k.map((u) => u.no).join(', '))}`, k.length > 1 ? [...k[0].name, ` × ${k.length}`] : k[0].name]));
 const NONE = '어느 가구에도 들지 않음';
-/** 부품 하나의 가구: 「가구 2 · 옷장」 */
+/** 부품 하나의 가구: 「가구 2 · 옷장」. 609차: 모은 목록에서는 현장의 이름 */
 export const unitText = (u: Unit | null): string => mixText(u ? kindName([u]) : [NONE]);
-/** 번호만: 「가구 2」. 어느 가구에도 들지 않았으면 빈 글 */
-export const unitNo = (u: Unit | null): string => (u ? mixText(mix`가구 ${F(String(u.no))}`) : '');
+/** 번호만: 「가구 2」. 어느 가구에도 들지 않았으면 빈 글. 609차: 현장은 부품 번호의 글자로 알아보므로 적지 않는다 */
+export const unitNo = (u: Unit | null): string => (u && !u.site ? mixText(mix`가구 ${F(String(u.no))}`) : '');
 /** 부품 여럿의 가구: 「가구 1, 1, 3」. 번호 하나가 부품 하나다 */
 export function unitNos(l: readonly (Unit | null)[]): string {
+  const sites = [...new Set(l)].filter((u) => u?.site);
+  if (sites.length) return sites.map(unitText).join(', ');
   const nos = l.flatMap((u) => (u ? [u.no] : []));
   return mixText(joinMixed([...(nos.length ? [mix`가구 ${F(nos.join(', '))}`] : []), ...(nos.length < l.length ? [[l.length - nos.length > 1 ? `어느 가구에도 들지 않음 ${fmtCount(l.length - nos.length)}개` : NONE]] : [])]));
 }

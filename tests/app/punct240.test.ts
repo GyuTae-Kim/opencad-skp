@@ -351,6 +351,24 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/owners.ts': [
     ['export const kindName = (k: Kind): Mixed =>', 'dict'],
     ["return mixText(joinMixed([...(nos.length ? [mix`가구 ${F(nos.join(', '))}`]", 'dict'],
+    // 609차: 모은 목록에서는 현장의 이름들(파일 글)
+    ["return sites.map(unitText).join(', ');", 'file'],
+  ],
+  // 609차 여러 현장 함께 재단: 엣지의 도면층마다의 재질(파일 글), 현장의 이름에 이은 말(틀 열쇠), 크기의 세 수, 이름과 재질들, 인쇄한 날짜
+  'app/poolview.ts': [
+    ['legend: () => at().tapes.map(', 'file'],
+    ['mix`${F(same.site)}: 이미 모은 파일이라', 'dict'],
+    ['mix`${F(site)}: 고친 파일로 바꿨습니다`', 'dict'],
+    ["1 + Math.ceil(Math.log10(per)))).join(' × ')} ${name}`", 'num'],
+    ['joinMixed([[`두께 ${this.size([thick])}`], mats.length ? mix`재질 ${', 'dict'],
+    ["mix`가구 ${F(units.join(', '))}`", 'dict'],
+    ['mix`읽는 중: ${F(busy)}`', 'dict'],
+    ['mix`${F(ask.next.file)}: 이미 모은 현장 「${', 'dict'],
+    ['mix`${F(job.site)}: ${fmtCount(job.sets)}벌`', 'dict'],
+    ['mix`${F(job.site)}: 뺐습니다`', 'dict'],
+    ['`같은 판인지 고르기 · ${fmtCount(open)}가지 확인 필요`', 'dict'],
+    ["`${uiText('여러 현장 함께 재단')} · ${date}`", 'same'],
+    ["job.rows[x.row]!.names.map((s) => [nameText(s)]), ', ')", 'file'],
   ],
   // 593차: 앞에 저장한 파일의 것 가운데 되살리지 않은 것 — 저마다 틀 열쇠에 가구 번호와 크기(수)
   'app/keepview.ts': [
@@ -428,7 +446,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["text(r.names.map(plain).join(' / ')), String(count)", 'dict'],
     // 575차: 배치 CSV의 엣지 칸(마디마다 사전), 배치 DXF에서 셈하지 못한 부품의 이름 뒤 「마감 크기」
     ['const taped = rows.map((r) => (r.rims ? rimTexts(', 'dict'],
-    ['const words = { nos: rows.map((_, i) => noOf(rows, i)), names: rows.map((r, i) => `${mixText(title(r))}', 'dict'],
+    ['const words = { nos: rows.map((_, i) => noTextOf(rows, i)), no: noText, names: rows.map((r, i) => `${mixText(title(r))}', 'dict'],
     // 593차: 부품마다의 가구(owners.ts가 옮긴 글을 파일 글처럼 끼운다)
     ["const whose = (row: number): Mixed => (seats ? [' (', F(unitNos(", 'dict'],
     // 566차: 묶음의 이름(두께·재질), 접는 머리의 고친 수, DXF 원판 글의 크기
@@ -439,7 +457,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     // 569차: 적은 토막의 갈래 수
     ['head.textContent = n ? `남은 토막부터 쓰기 · ${', 'dict'],
     ["...mixNodes(joinMixed(parts, ', '))),", 'file'],
-    ["`뒤집어 놓은 부품: ${over.join(', ')}`", 'num'],
+    ["mix`뒤집어 놓은 부품: ${F(over.join(', '))}`", 'num'],
     // 570차: 자르고 남는 토막의 크기들
     ['...mixNodes(mix`자르고 남는 토막: ${joinMixed(', 'dict'],
     ['...g.mats.map(plain), ...(plan.own || plan.scraps ? [`${mm(b.length)}', 'file'],
@@ -549,7 +567,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`놓을 길이 막혀 있습니다. 막는 것: ${', 'dict'],
     ['mix`설치한 뒤 설계에서 달라졌거나 없어진 부품: ${', 'dict'],
     ['mix`벽에 등을 대지 않은 것: ${', 'dict'],
-    ["h('p', {}, ...mixNodes([F(this.d.name)]), ` · ${date}`),", 'file'],
+    ["h('p', { class: 'draw-doc' }, ...mixNodes([F(this.d.name)]), ` · ${date}`),", 'file'],
   ],
   // 606차 포장과 출고: 크기의 세 수, 부품의 번호와 개수, 묶음의 번호들(수와 부호), 재질의 이름들(파일 글), 싣지 않은 것과 살필 것(틀 열쇠)
   'app/loadview.ts': [
@@ -764,7 +782,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 606차 포장과 출고: 사전 +12 · 수 +4 · 글 아님 +1
     // 607차 미닫이와 접는 문, 부품 옮기기: 사전 +3 · 같음 +3
     // 608차 설치도: 사전 +6 · 같음 +1 · 수 +1 · 파일 글 +1
-    expect(counts).toEqual({ dict: 302, same: 51, num: 63, file: 43, code: 27 });
+    // 609차 여러 현장: 사전 +9 · 같음 +1 · 수 +1 · 파일 글 +3
+    expect(counts).toEqual({ dict: 311, same: 52, num: 64, file: 46, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

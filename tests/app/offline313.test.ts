@@ -92,6 +92,12 @@ const LATE: Record<string, string> = {
   'src/app/platesview.ts ./checkview': '만들기 전 점검 — loadFailed(앱이 넘긴 failed)',
   // 608차: 설치도(〃). 탭과 작업장 화면이 함께 쓴다
   'src/app/platesview.ts ./installview': '설치도 — loadFailed(앱이 넘긴 failed)',
+  // 609차: 여러 현장 함께 재단(〃). 그 셈과 기억은 위의 조각들이 이미 받은 것이고, 앱의 해석 워커 손님도 첫 화면이 받은 것이다
+  'src/app/platesview.ts ./poolview': '여러 현장 함께 재단 — loadFailed(앱이 넘긴 failed)',
+  'src/app/platesview.ts ./pool': '여러 현장 함께 재단의 셈 — poolview의 catch(묶음의 까닭 줄)',
+  'src/app/platesview.ts ./keep': '〃',
+  'src/app/platesview.ts ./guidestore': '〃',
+  'src/app/platesview.ts ./client': '〃',
   // 606차: 포장과 출고(〃). 탭과 작업장 화면이 함께 쓴다
   'src/app/platesview.ts ./loadview': '포장과 출고 — loadFailed(앱이 넘긴 failed)',
   // 605차: 견적서(〃). 장면의 그림을 고른 때 받는 둘은 받지 못하면 그 견적을 만들지 않고 「견적서를 만들지 못했습니다.」

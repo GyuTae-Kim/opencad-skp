@@ -356,6 +356,8 @@ export interface PlateRow {
   /** 594차: 이어받은 번호(partnos.ts). 없으면 줄의 차례 + 1이고, 0이면 번호를 붙인 적이 없다(앞 판의 줄). 읽는 것은 partno.ts */
   no?: number;
   twinNo?: number;
+  /** 609차: 여러 현장을 모은 목록에서 재질과 두께가 같아도 따로 앉힐 판이면 그것을 가르는 글(pool.ts) */
+  lot?: string;
 }
 /**
  * 579차: 각재의 가공 하나(mm — convert/bars.ts). face: 긴 쪽을 가로로, 앞면이 보이게 놓은 모양(DXF)에서 본 면 — 0 왼쪽 끝 · 1 오른쪽 끝 · 2 위쪽 면 · 3 아래쪽 면 · 4 앞면 · 5 뒷면 · 6 비스듬한 면

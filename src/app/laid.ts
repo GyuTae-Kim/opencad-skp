@@ -167,8 +167,8 @@ export function holesOf(held: readonly { key: string; sheet: NestSheet }[]): Map
   held.forEach(({ key, sheet }, k) => sheet.laid!.free.forEach(({ dx, dy }, i) => out.set(key, [...(out.get(key) ?? []), { length: dx, width: dy, count: 1, part: hole(k, i), room: [0, 0, dx, dy] }])));
   return out;
 }
-/** 새로 앉힌 배치에 굳은 장들을 합친다. 빈 자리에 앉힌 것은 그 장으로 옮기고, 새 장에는 굳은 장이 쓰지 않는 번호를 작은 것부터 준다. lots: 묶음의 차례와 그 원판(지금 묶음에 없는 굳은 장이면 null) */
-export function joinLaid(pool: NestPlan, held: readonly { key: string; sheet: NestSheet }[], lots: readonly Pick<NestGroup, 'key' | 'thick' | 'mats' | 'board'>[]): NestPlan {
+/** 새로 앉힌 배치에 굳은 장들을 합친다. 빈 자리에 앉힌 것은 그 장으로 옮기고, 새 장에는 굳은 장이 쓰지 않는 번호를 작은 것부터 준다. lots: 묶음의 차례와 그 원판(지금 묶음에 없는 굳은 장이면 null). rank(609차): 작은 것부터 번호를 준다 */
+export function joinLaid(pool: NestPlan, held: readonly { key: string; sheet: NestSheet }[], lots: readonly Pick<NestGroup, 'key' | 'thick' | 'mats' | 'board'>[], rank: ((s: NestSheet) => number) | null = null): NestPlan {
   if (!held.length) return pool;
   const own = held.map(({ key, sheet }) => ({ key, sheet: { ...sheet, pieces: [...sheet.pieces], cuts: [...sheet.cuts], rest: [...sheet.rest], laid: { ...sheet.laid!, over: new Set(sheet.laid!.over), free: [...sheet.laid!.free] } } }));
   const filled = own.map(() => new Set<number>());
@@ -205,7 +205,8 @@ export function joinLaid(pool: NestPlan, held: readonly { key: string; sheet: Ne
   const all = groups.filter((g) => g.sheets.length).sort((a, b) => at.get(a.key)! - at.get(b.key)!);
   const nos = new Set(held.map((x) => x.sheet.no!));
   let next = 0;
-  for (const s of all.flatMap((g) => g.sheets)) {
+  const line = all.flatMap((g) => g.sheets);
+  for (const s of rank ? line.map((s, i) => ({ s, i, r: rank(s) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.s) : line) {
     if (s.laid) continue;
     while (nos.has(++next));
     s.no = next;
@@ -285,6 +286,11 @@ export function carryLaid(laid: Laid, was: Pick<KeptDone, 'list'>, { marks, to, 
   return { sheets: laid.sheets.map(move), ...(laid.bars ? { bars: laid.bars.map(move) } : {}) };
 }
 
+/** 609차: 그 부품들이 모두 없어진 배치(현장 하나를 뺐다). 이미 자른 것은 잘라 낸 자리, 나머지는 빈 자리다. 부품이 하나도 남지 않은, 굳지 않은 장은 없앤다 */
+export function dropped(laid: Laid, cuts: ReadonlySet<string>, mine: (s: Spot) => boolean): Laid {
+  const own = (l: readonly LaidSheet[]): LaidSheet[] => l.flatMap((x) => { const y = { ...x, spots: x.spots.map((s) => (s.gone || !mine(s) ? s : emptied(s, cuts.has(idKey(s)) ? 'cut' : 'free'))) }; return y.spots.some((s) => !s.gone) || isHeld(y, new Set()) ? [y] : []; });
+  return { ...laid, sheets: own(laid.sheets), ...(laid.bars ? { bars: own(laid.bars) } : {}) };
+}
 /** 두 기기의 배치를 더한다. 이 기기에 굳은 장이 없으면 저쪽 것을 그대로 쓰고, 있으면 저쪽에서 굳은 장 가운데 이 기기의 굳은 장과 부품이 겹치지 않는 것만 더한다. other: 더하지 못했거나 번호를 바꾼 장이 있다 */
 export function mergeLaid(mine: Laid | undefined, theirs: Laid | undefined, cuts: ReadonlySet<string>): { laid: Laid | undefined; other: boolean } {
   if (!theirs) return { laid: mine, other: false };

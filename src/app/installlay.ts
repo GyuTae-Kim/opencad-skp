@@ -5,8 +5,10 @@
  * - 평면: 가구가 가장 많은 벽이 위로 오게 돌려 놓는다. 바닥에 서는 것은 진한 선, 위에 있는 것은 파선. 벽마다 글자(A, B)를 붙이고, 앞으로 나온 깊이와 벽에서 떨어진 것의 거리를 적는다
  * - 이어진 치수의 글은 맺은 자리의 차이라 더하면 전체와 같다(install.ts chainOf). 0인 틈은 적지 않는다
  * - 자리가 없어 적지 못한 치수는 그 수를 돌려준다(lost). 표에는 모두 있다
+ * - 609차: 그림들을 실제 크기의 DXF 한 장에(puttingDxf). 도면층은 치수 도면(sizeview.ts)과 같다
  * - 일의 양: 그림마다 든 것의 삼각형과 선의 수
  */
+import type { DxfLoop, DxfText, P2 as At } from '../convert/dxf';
 import { type Shape, sightOf, tolOf } from '../convert/hide';
 import type { V3 } from '../convert/remesh';
 import { type Mark, placeMarks } from './apartmarks';
@@ -297,4 +299,36 @@ export function laySvg({ size: [w, tall], light, dark, dash, dims, words, marks 
   const said = words.map(({ at: [x, y], tall: size, text, deg, left }) => `<text class="put-word" x="${g(x)}" y="${g(y + 0.36 * size)}" font-size="${size}"${deg ? ` transform="rotate(${deg} ${g(x)} ${g(y)})"` : ''}${left ? ' text-anchor="start"' : ''}>${safe(text)}</text>`);
   const box = marks.map((m) => `<g class="${m.on ? 'step-on' : 'step-off'}"><rect x="${g(m.x - m.w / 2)}" y="${g(m.y - m.h / 2)}" width="${g(m.w)}" height="${g(m.h)}" rx="${g(m.h / 2)}"/><text x="${g(m.x)}" y="${g(m.y + 0.36 * WORD)}" font-size="${WORD}">${safe(m.text)}</text></g>`);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${g(w)} ${g(tall)}" width="${g(w)}mm" height="${g(tall)}mm" fill="none" stroke-linecap="round" font-family="system-ui, sans-serif" text-anchor="middle">${path(light, 'step-light')}${path(dash, 'put-dash')}${path(dark, 'put-dark')}${path(dims, 'put-dim')}${path(lead, 'step-lead')}${said.join('')}${box.join('')}</svg>`;
+}
+
+/** 609차: 그림들을 위에서부터 늘어놓은 실제 크기의 DXF. 종이의 mm에 저마다의 축척을 곱한다. file: 파일 단위 하나의 mm */
+export function puttingDxf(all: readonly { name: string; lay: Lay }[], file: number): { loops: DxfLoop[]; texts: DxfText[]; size: At; dash: number } {
+  const loops: DxfLoop[] = [];
+  const texts: DxfText[] = [];
+  const ks = all.map((x) => x.lay.scale / file);
+  /** 그림마다 위에 이름의 줄 */
+  const talls = all.map(({ lay }, i) => (lay.size[1] + 2.5 * LETTER) * ks[i]!);
+  let base = talls.reduce((a, b) => a + b, 0);
+  const tall = base;
+  all.forEach(({ name, lay }, i) => {
+    const k = ks[i]!;
+    base -= talls[i]!;
+    const from = base;
+    const at = (x: number, y: number): At => [x * k, from + (lay.size[1] - y) * k];
+    const line = (layer: string, a: At, b: At): void => { loops.push({ layer, segs: [{ kind: 'line', a, b }] }); };
+    const cut = (l: readonly number[], layer: string): void => { for (let j = 0; j < l.length; j += 4) line(layer, at(l[j]!, l[j + 1]!), at(l[j + 2]!, l[j + 3]!)); };
+    cut(lay.light, 'VISIBLE');
+    cut(lay.dark, 'VISIBLE');
+    cut(lay.dash, 'HIDDEN');
+    cut(lay.dims, 'DIM');
+    for (const { at: [x, y], tall: size, text, deg, left } of lay.words) texts.push(left ? { at: at(x, y + 0.35 * size), h: size * k, text } : { at: at(x, y), h: size * k, text, mid: true, ...(deg ? { turned: true } : {}) });
+    for (const m of lay.marks) {
+      if (m.lead) line('DIM', at(m.x, m.y), at(m.lead[0], m.lead[1]));
+      const [l, r, t, b] = [m.x - m.w / 2, m.x + m.w / 2, m.y - m.h / 2, m.y + m.h / 2];
+      ([[l, t, r, t], [r, t, r, b], [r, b, l, b], [l, b, l, t]] as const).forEach(([ax, ay, bx, by]) => line('DIM', at(ax, ay), at(bx, by)));
+      texts.push({ at: at(m.x, m.y), h: WORD * k, text: m.text, mid: true });
+    }
+    texts.push({ at: at(0, -0.8 * LETTER), h: LETTER * k, text: name });
+  });
+  return { loops, texts, size: [all.reduce((m, { lay }, i) => Math.max(m, lay.size[0] * ks[i]!), 0), tall], dash: 1.6 * ks.reduce((m, k) => Math.max(m, k), 0) };
 }

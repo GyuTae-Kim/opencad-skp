@@ -63,6 +63,8 @@ const REFS: Record<string, [number, string]> = {
   // 606차
   // 608차
   'installview.ts': [1, 'describedby 1(설치도의 읽지 못한 문의 크기 → 까닭 글, 고치면 뗌)'],
+  // 609차
+  'poolview.ts': [1, 'describedby 1(여러 현장의 원판 값의 칸 → 그 줄의 이름)'],
   'loadview.ts': [1, 'describedby 1(포장과 출고의 읽지 못한 값의 칸 → 까닭 글, 고치면 뗌)'],
   // 605차
   'quoteview.ts': [1, 'describedby 1(견적서의 읽지 못한 값의 칸 → 까닭 글, 고치면 뗌)'],
@@ -87,7 +89,7 @@ const REFS: Record<string, [number, string]> = {
   'vcb.ts': [2, 'describedby 1(측정값 칸 → 알림 글) · for 1(측정값 칸 이름표)'],
 };
 /** 속성마다 두는 줄 수(합 30 — 592차 가구 번호 칸 둘 +2,  유입 ④-1 파일 주소 창 +4, 503차 여는 동안 영역 +1, 565차 재단 배치 칸 +1, 571차 이름표 칸 +1, 579차 각재 자르기 칸 +1, 588차 가공 도면의 번호 칸 +1) */
-const BY_ATTR: Record<string, number> = { 'aria-labelledby': 8, 'aria-describedby': 26, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
+const BY_ATTR: Record<string, number> = { 'aria-labelledby': 8, 'aria-describedby': 27, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
 /** 파일마다 [id를 만드는 줄 수, 만드는 id] */
 const MAKES: Record<string, [number, string]> = {
   // 503차: busy-bar(여는 중 덮개의 진행 막대 — 덮개는 늘 하나)
@@ -101,12 +103,13 @@ const MAKES: Record<string, [number, string]> = {
   'recut.ts': [1, 'recut-error(판 부품 탭의 이미 자른 개수 — 하나)'],
   'costview.ts': [2, 'cost-error(재료비의 읽지 못한 값의 까닭), cost-열쇠(줄의 이름 — 줄마다 하나)'],
   'installview.ts': [1, 'put-error(판 부품 탭의 설치도 — 하나)'],
+  'poolview.ts': [2, 'pool-price-error(여러 현장의 원판 값 — 하나) · pool-price-N(줄의 이름 — 차례)'],
   'loadview.ts': [1, 'load-error(판 부품 탭의 포장과 출고 — 하나)'],
   'quoteview.ts': [1, 'quote-error(판 부품 탭의 견적서 — 하나)'],
   'goodsview.ts': [1, 'goods-N(판 부품 탭의 철물 목록의 줄 이름 — 줄마다 하나)'],
   'edgeview.ts': [1, 'edge-error-N(판 부품 탭의 엣지로 고른 재질마다 하나 — 차례)'],
-  'labelview.ts': [1, 'label-error(판 부품 탭의 이름표 인쇄 — 하나. 그림의 label-shape-N은 HTML 글 속)'],
-  'nestview.ts': [1, 'nest-error(판 부품 탭의 재단 배치 — 하나)'],
+  'labelview.ts': [1, 'label-error · pool-label-error(판 부품 탭의 이름표 인쇄와 모은 현장의 이름표 — 저마다 하나. 그림의 label-shape-N은 HTML 글 속)'],
+  'nestview.ts': [1, 'nest-error · pool-nest-error(판 부품 탭의 재단 배치와 모은 현장의 배치 — 저마다 하나)'],
   'shopview.ts': [3, 'shop-title · shop-no · shop-error(작업장 화면 — 한 번에 하나만 열린다)'],
   'openurl.ts': [3, 'ou-title · ou-error · ou-hint(파일 주소 창 — 한 번에 하나만 열린다)'],
   'panel.ts': [6, 'load-fail-N(차례) · psec-N(차례) · pbody · side-panel · ptab-<탭> · ml-line-<줄>'],
@@ -119,7 +122,7 @@ const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 
 const SITE_KIT_IDS = ['language-menu', 'opencad-analytics-choice', 'opencad-ga4'];
 
 describe('340차 (가) id 참조 표', () => {
-  it('속성을 두는 줄 39(19파일)·id를 만드는 줄 34(19파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
+  it('속성을 두는 줄 40(20파일)·id를 만드는 줄 36(20파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
     const c = checker();
     const refs: Record<string, number> = {};
     const makes: Record<string, number> = {};

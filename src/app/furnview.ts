@@ -47,6 +47,8 @@ export interface Unit {
   no: number;
   name: Mixed;
   own: readonly number[];
+  /** 609차: 가구가 아니라 모은 현장 하나다(pool.ts) */
+  site?: true;
 }
 /** 똑같은 가구들. 첫째를 그린다 */
 export type Kind = readonly [Unit, ...Unit[]];
