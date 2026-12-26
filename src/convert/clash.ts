@@ -425,7 +425,9 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   const flat = (c: (typeof comps)[number]): boolean => c.l.every((i) => slab(i)) && c.hi[Y] - c.lo[Y] <= THICK;
   const bodies = comps.filter((c) => !flat(c));
 
-  const drawers: Drawer[] = bodies.filter((c) => (c.l.every((i) => box.has(i)) || ((c.l.length > 2 || c.l.every((i) => sizes.get(i)![1] < 0.6 * [0, 1, 2].reduce((m, a) => m * wide(S(i), a), 1))) && tray(c.l.map(S)))) && bodies.some((b) => b.area > c.area && [X, Z].every((a) => c.lo[a] > b.lo[a] - 1 && c.hi[a] < b.hi[a] + 1) && mid(c) > b.lo[Y] && mid(c) < b.hi[Y])).map((c) => ({ own: [...c.l], along: [], rails: [], lo: c.lo, hi: c.hi }));
+  /** 통이 몸통 안에 사방 5 mm 넘게 들어앉았나: 뒷판 없는 장에 큰 서랍 하나면 통의 판 넓이가 몸통보다 넓다(616차 검토 — 전에는 그 앞판을 문짝으로 봤다) */
+  const seated = (b: (typeof comps)[number], c: (typeof comps)[number]): boolean => b !== c && [X, Z].every((a) => c.lo[a] > b.lo[a] + 5 && c.hi[a] < b.hi[a] - 5);
+  const drawers: Drawer[] = bodies.filter((c) => (c.l.every((i) => box.has(i)) || ((c.l.length > 2 || c.l.every((i) => sizes.get(i)![1] < 0.6 * [0, 1, 2].reduce((m, a) => m * wide(S(i), a), 1))) && tray(c.l.map(S)))) && bodies.some((b) => (b.area > c.area || seated(b, c)) && [X, Z].every((a) => c.lo[a] > b.lo[a] - 1 && c.hi[a] < b.hi[a] + 1) && mid(c) > b.lo[Y] && mid(c) < b.hi[Y])).map((c) => ({ own: [...c.l], along: [], rails: [], lo: c.lo, hi: c.hi }));
   const leaves: Leaf[] = [];
   /** 607차: 문짝마다 막은 몸통의 상자 */
   const rooms = new Map<Leaf, { lo: V3; hi: V3 }>();
