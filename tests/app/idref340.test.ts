@@ -64,6 +64,8 @@ const REFS: Record<string, [number, string]> = {
   // 608차
   'installview.ts': [1, 'describedby 1(설치도의 읽지 못한 문의 크기 → 까닭 글, 고치면 뗌)'],
   // 609차
+  // 610차
+  'stockview.ts': [3, 'describedby 3(발주 목록의 읽지 못한 칸 → 까닭 글: 고치면 바로 적는 칸 · 단추를 누를 때 읽는 칸 · 더하는 칸)'],
   'poolview.ts': [1, 'describedby 1(여러 현장의 원판 값의 칸 → 그 줄의 이름)'],
   'loadview.ts': [1, 'describedby 1(포장과 출고의 읽지 못한 값의 칸 → 까닭 글, 고치면 뗌)'],
   // 605차
@@ -89,7 +91,7 @@ const REFS: Record<string, [number, string]> = {
   'vcb.ts': [2, 'describedby 1(측정값 칸 → 알림 글) · for 1(측정값 칸 이름표)'],
 };
 /** 속성마다 두는 줄 수(합 30 — 592차 가구 번호 칸 둘 +2,  유입 ④-1 파일 주소 창 +4, 503차 여는 동안 영역 +1, 565차 재단 배치 칸 +1, 571차 이름표 칸 +1, 579차 각재 자르기 칸 +1, 588차 가공 도면의 번호 칸 +1) */
-const BY_ATTR: Record<string, number> = { 'aria-labelledby': 8, 'aria-describedby': 27, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
+const BY_ATTR: Record<string, number> = { 'aria-labelledby': 8, 'aria-describedby': 30, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
 /** 파일마다 [id를 만드는 줄 수, 만드는 id] */
 const MAKES: Record<string, [number, string]> = {
   // 503차: busy-bar(여는 중 덮개의 진행 막대 — 덮개는 늘 하나)
@@ -103,6 +105,7 @@ const MAKES: Record<string, [number, string]> = {
   'recut.ts': [1, 'recut-error(판 부품 탭의 이미 자른 개수 — 하나)'],
   'costview.ts': [2, 'cost-error(재료비의 읽지 못한 값의 까닭), cost-열쇠(줄의 이름 — 줄마다 하나)'],
   'installview.ts': [1, 'put-error(판 부품 탭의 설치도 — 하나)'],
+  'stockview.ts': [3, 'stock-error · pool-stock-error(발주 목록의 까닭 — 저마다 하나) · -sites · -shops-열쇠(이름을 골라 넣을 목록 — list가 가리킴)'],
   'poolview.ts': [2, 'pool-price-error(여러 현장의 원판 값 — 하나) · pool-price-N(줄의 이름 — 차례)'],
   'loadview.ts': [1, 'load-error(판 부품 탭의 포장과 출고 — 하나)'],
   'quoteview.ts': [1, 'quote-error(판 부품 탭의 견적서 — 하나)'],
@@ -122,7 +125,7 @@ const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 
 const SITE_KIT_IDS = ['language-menu', 'opencad-analytics-choice', 'opencad-ga4'];
 
 describe('340차 (가) id 참조 표', () => {
-  it('속성을 두는 줄 40(20파일)·id를 만드는 줄 36(20파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
+  it('속성을 두는 줄 43(21파일)·id를 만드는 줄 39(21파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
     const c = checker();
     const refs: Record<string, number> = {};
     const makes: Record<string, number> = {};

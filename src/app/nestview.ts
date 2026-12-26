@@ -41,7 +41,7 @@ import { loadNest, lotMark, NEST_FIELDS as FIELDS, NEST_FIRST, nestLength, NO_BO
 import type { EdgeView, PlateCut } from './edgeview';
 import { outlinePath } from './labelview';
 import type { KeptTurn } from './keep';
-import { aimOf, cutKeys, handed, holesOf, isHeld, joinLaid, type Laid, type LaidSheet, outOf, type Seated, seatLaid, sheetOf, spoiled, type Spot } from './laid';
+import { aimOf, cutKeys, handed, holesOf, idKey, isHeld, joinLaid, type Laid, type LaidSheet, outOf, type Seated, seatLaid, sheetOf, spoiled, type Spot } from './laid';
 import { type Owners, seatsOf, type Seats, type Unit, unitNo, unitNos } from './owners';
 import { groupSection, hint } from './panel';
 import { noOf, noText, noTextOf, SITE, siteLetter } from './partno';
@@ -162,6 +162,31 @@ export interface ShopSheet {
   held: boolean;
   free: string[];
 }
+/** 610차: 발주 목록이 쓸 장 하나(원판이나 원재). 길이는 mm */
+export interface StockSheet {
+  no: number;
+  /** 묶음의 열쇠와 재질, 두께(각재면 단면의 두 변), 장의 크기 */
+  key: string;
+  mats: readonly string[];
+  dims: number[];
+  size: number[];
+  turn: boolean;
+  /** 가진 토막, 설계가 바뀌어 남은 부품을 켠 것(장부의 것이 아니다) */
+  off: boolean;
+  part: boolean;
+  /** 자른 것이 없다 · 자르는 중이다 · 다 잘랐다 */
+  cut: 0 | 1 | 2;
+  /** 다 자르고 남는 쓸 만한 토막 */
+  rest: number[][];
+  /** 가구(모은 것이면 현장)마다의 몫 */
+  by: Map<Unit | null, number>;
+  /** 어느 장인지: 번호와 크기, 자리들의 지문. 이어서 앉히거나 고친 파일로 이어도 그대로다 */
+  mark: string;
+}
+/** 장의 지문 */
+export const sheetMark = (no: number, size: readonly number[], places: readonly (readonly number[])[]): string => `${no}|${size.map((v) => v.toFixed(1)).join('x')}|${lotMark(places.map((p) => p.map((v) => (Math.round(10 * v + 0.137) / 10).toFixed(1)).join(' ')).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join())}`;
+/** 재어 보는 수까지 줄인 토막의 크기: 1 mm, 0.001 in */
+export const offSize = (mm: readonly number[], unit: 'mm' | 'in'): number[] => mm.map((v) => (unit === 'in' ? Number((25.4 * (Math.floor((v / 25.4) * 1000 + 1e-3) / 1000)).toFixed(4)) : Math.floor(v + 1e-3)));
 const SIDES = ['length', 'width'] as const;
 const filled = (o: OwnBoard): boolean => !!(o.turn || FIELDS.some((f) => o[f].trim()));
 /** 569차: 남은 토막 한 갈래의 칸 */
@@ -1443,6 +1468,44 @@ export class NestView {
       }),
       left: plan.left.reduce((s, x) => s + x.count, 0),
     };
+  }
+  /** 610차: 발주 목록(stockneeds.ts)에 쓸 장들과 앉히지 못한 부품의 수. 배치하지 않았으면 null */
+  stock(): { sheets: StockSheet[]; left: number } | null {
+    const [plan, desk] = [this.now(), this.desk()];
+    if (!plan || !desk) return null;
+    const { nth, of } = this.seat(plan);
+    const cuts = cutKeys(desk.done);
+    const marks = readMarks(desk.done, desk.pieces).of;
+    const locks = this.locks(plan);
+    const sheets = ordered(plan).map(({ group: g, sheet, no }): StockSheet => {
+      const { length, width } = sizeOf(g, sheet);
+      const { used = [], free = [] } = sheet.laid ?? {};
+      const cut = [...sheet.pieces.map((p) => marks.has(keyOf(p.row, nth.get(p)!))), ...used.map((s) => !!s.gone || cuts.has(idKey(s as Spot)))];
+      const by = new Map<Unit | null, number>();
+      for (const p of sheet.pieces) { const u = of.get(p) ?? null; by.set(u, (by.get(u) ?? 0) + Math.round(100 * p.dx * p.dy)); }
+      return {
+        no, key: g.key!, mats: g.mats, dims: [g.thick], size: [length, width], turn: g.board.turn ?? plan.setup.turn, off: !!sheet.scrap, part: !!(sheet.scrap?.part || sheet.laid?.from),
+        cut: !locks.has(sheet) || !cut.includes(true) ? 0 : cut.includes(false) ? 1 : 2, rest: offcutsOf(sheet, this.unit).map((r) => offSize([r.length, r.width], this.unit)), by,
+        mark: sheetMark(no, [length, width], [...sheet.pieces, ...used, ...free].map((p) => [p.x, p.y, p.dx, p.dy])),
+      };
+    });
+    return { sheets, left: plan.left.reduce((s, x) => s + x.count, 0) };
+  }
+  /** 610차: 원판의 묶음들(배치하지 않았어도) */
+  kinds(): readonly Pick<NestLot, 'mats' | 'thick'>[] {
+    return this.lots;
+  }
+  /** 610차: 묶음마다의 재질과 두께, 크기가 같은 장부의 토막들을 「남은 토막부터 쓰기」의 칸에 적는다. 같은 크기를 이미 적었으면 그 장수로 고친다. 적은 장수를 준다 */
+  lend(of: (lot: Pick<NestLot, 'key' | 'mats' | 'thick'>) => readonly { size: readonly number[]; n: number }[]): number {
+    let all = 0;
+    for (const lot of this.lots) for (const { size, n } of of(lot)) {
+      const [l, w] = size as [number, number];
+      this.addScrap(lot.key, [l, w], -1e6);
+      this.addScrap(lot.key, [l, w], n);
+      all += n;
+    }
+    if (all) this.scrapsOpen = true;
+    return all;
   }
   /** 작업 묶음에 넣을 쪽: 배치에 쓴 원판과 톱날, 묶음마다의 장수, 앉히지 못한 부품, 원판마다의 그림. 배치하지 않았으면 null */
   *pack(): Generator<void, HTMLElement | null> {

@@ -101,6 +101,13 @@ const PRESS: Record<number, Row> = {
     outside: '없음 — 읽기만 하는 안내(값·입력 칸 없음), 다시 열기(?·앱 설정 메뉴)',
     code: /^\s*backdrop\.addEventListener\('pointerdown', \(e\) => \{$/,
   },
+  // 610차
+  13: {
+    what: '발주 목록(누르는 중인지만 적는다)',
+    does: '없음 — 칸을 고친 뒤의 다시 그리기를 손을 뗄 때까지 미룬다. 끊긴 누름(pointercancel)에도 푼다',
+    pass: ['④'],
+    code: /^\s*body\.addEventListener\('pointerdown', \(\) => \{$/,
+  },
 };
 
 /** src의 누름 사건 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
@@ -111,10 +118,11 @@ const FILES: Record<string, number[]> = {
   'app/measure.ts': [9, 10],
   'app/picklist.ts': [11],
   'app/shortcuts.ts': [12],
+  'app/stockview.ts': [13],
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 12 }, (_, i) => i + 1).filter((n) => n !== 3);
+const ROWS = Array.from({ length: 13 }, (_, i) => i + 1).filter((n) => n !== 3);
 /** 누름 사건 글(따옴표·백틱 안) */
 const DOWN = /(['"`])(?:pointerdown|mousedown|touchstart)\1/;
 /** 사건 속성 꼴(대입·h() 속성·HTML 글) */
@@ -158,11 +166,12 @@ describe('248차 감사 표 — 누름 사건 자리(소스 글)', () => {
         .sort((a, b) => a - b),
     ).toEqual(ROWS);
     for (const [n, r] of Object.entries(PRESS)) expect(!!r.what && !!r.does && (r.pass.length > 0) !== !!r.out, n).toBe(true);
-    // 셈: 자리 11 = 통과 9·셈 밖 2·실패 0(508차 — 3을 4로 합침), 근거 ① 4·② 2·③ 6·④ 5, 바깥 누름 닫기 2(버리는 값 없음)
+    // 610차 +1 통과(누르는 순간 하는 일이 없다 — ④)
+    // 셈: 자리 12 = 통과 10·셈 밖 2·실패 0(508차 — 3을 4로 합침), 근거 ① 4·② 2·③ 6·④ 6, 바깥 누름 닫기 2(버리는 값 없음)
     const rows = Object.values(PRESS);
-    expect([rows.filter((r) => r.pass.length).length, rows.filter((r) => r.out).length]).toEqual([9, 2]);
+    expect([rows.filter((r) => r.pass.length).length, rows.filter((r) => r.out).length]).toEqual([10, 2]);
     const by = (p: Pass): number => rows.filter((r) => r.pass.includes(p)).length;
-    expect([by('①'), by('②'), by('③'), by('④')]).toEqual([4, 2, 6, 5]);
+    expect([by('①'), by('②'), by('③'), by('④')]).toEqual([4, 2, 6, 6]);
     const outside = rows.filter((r) => r.outside);
     expect(outside.length).toBe(2);
     for (const r of outside) expect(r.outside).toMatch(/^없음 — /);

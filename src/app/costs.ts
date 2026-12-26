@@ -9,6 +9,7 @@
 import type { Mixed } from './filetext';
 import { amountOf, type Currency, split } from './money';
 import type { Unit } from './owners';
+import type { WorkItem } from './worksum';
 
 export const GROUPS = { board: '원판', bar: '각재', edge: '엣지', goods: '철물', work: '가공' } as const;
 export type Group = keyof typeof GROUPS;
@@ -17,6 +18,23 @@ export const GROUP_KEYS = Object.keys(GROUPS) as Group[];
 export const PERS = { sheet: ['장', '한 장 값'], each: ['개', '한 개 값'], m: ['m', '1 m 값'], ft: ['ft', '1 ft 값'] } as const;
 export type Per = keyof typeof PERS;
 export const perOf = (p: Per): 1 | 100 => (p === 'm' || p === 'ft' ? 100 : 1);
+
+/** 가공의 갈래: 무엇을 세나(worksum.ts의 갈래), 길이로 세나. contour는 바깥 윤곽과 둥글지 않은 구멍의 둘레만이다(둥근 구멍은 드릴로 뚫는 것으로 이미 세었다). 610차: 모은 현장(pool.ts)도 쓴다 */
+export const WORKS = {
+  hole: ['구멍 뚫기', ['through', 'blind', 'bore', 'barHole']],
+  sink: ['접시 자리', ['sink']],
+  groove: ['홈 파기', ['groove', 'slot', 'barSlot']],
+  pocket: ['네모 자리 파기', ['pocket', 'mortise', 'barPocket', 'odd']],
+  tenon: ['각재의 장부', ['tenon']],
+  miter: ['각재의 비스듬히 자른 끝', ['miter']],
+  contour: ['윤곽을 도는 길이', ['contour']],
+} as const;
+export type WorkKind = keyof typeof WORKS;
+export const WORK_KINDS = Object.keys(WORKS) as WorkKind[];
+export const longWork = (kind: WorkKind): boolean => kind === 'groove' || kind === 'contour';
+export const SAW = '원판을 톱질하는 길이';
+/** 값을 매기는 어느 갈래인가(없으면 undefined) */
+export const workOf = (x: Pick<WorkItem, 'kind' | 'exact'>): WorkKind | undefined => WORK_KINDS.find((k) => (WORKS[k][1] as readonly string[]).includes(x.kind) && !(k === 'contour' && x.exact === '2'));
 
 export interface CostLine {
   key: string;

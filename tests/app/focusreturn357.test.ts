@@ -555,7 +555,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 606차 포장과 출고: 다시 그린 뒤 고치던 칸(loadview.ts — preventScroll) +1, 그것을 펴고 접는 단추(platesview.ts) +1
     // 608차 설치도: 다시 그린 뒤 고치던 칸이나 옮긴 단추(installview.ts — preventScroll) +1, 그것을 펴고 접는 단추(platesview.ts) +1
     // 609차 여러 현장 함께 재단: 다시 그린 뒤 고치던 칸이나 누른 단추(poolview.ts land — preventScroll) +1, 작업장에서 원판의 칸으로 +1, 그것을 펴고 접는 단추(platesview.ts) +1
-    expect(calls).toBe(125);
+    // 610차 가진 재료와 발주: 다시 그린 뒤 고치던 칸이나 누른 단추(stockview.ts land)와 더하는 칸의 잘못 친 칸(preventScroll 뒤 밀어 보임) +2, 그것을 펴고 접는 단추(platesview.ts) +1
+    expect(calls).toBe(128);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

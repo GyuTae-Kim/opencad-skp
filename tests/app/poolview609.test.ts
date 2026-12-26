@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 /**
  * 609차: 「여러 현장 함께 재단」의 화면(src/app/poolview.ts) — 모으고, 같은 판인지 묻고, 앉히고, 작업장에서 표시한 것을 저마다의 파일의 기억으로 옮기고, 이름표와 원판 값, 종이를 현장마다 나눈다.
+ * 610차: 가공 도면과 엣지 · 철물 · 가공의 값, 모은 현장의 살 것도. 도면을 지은 표와 견주는 것은 tests/app/apart589.test.ts
  * 셈은 tests/pool609.test.ts, SKP를 읽어 모으는 것은 tests/app/apart589.test.ts. 현장은 이 앱이 저장하는 「부품 목록 파일」의 꼴로 지었다
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SkpDoc } from '../../src/app/doc';
 import { installLocalization } from '../../src/app/i18n';
 import { Keep } from '../../src/app/keep';
-import type { Job } from '../../src/app/pool';
+import { type Job, type JobGood, jobFile, readPool } from '../../src/app/pool';
 import { PoolView, resetPool } from '../../src/app/poolview';
+import type { PlateLoop } from '../../src/app/protocol';
+import { resetStock } from '../../src/app/stockstore';
 import { DEFAULT_UNITS } from '../../src/app/units';
 
 type Part = readonly [no: number, name: string, size: [number, number, number], mat: string, count: number];
@@ -34,7 +37,7 @@ const open = async (): Promise<void> => {
 const change = (q: string, v: string | boolean): void => { const x = $<HTMLInputElement>(q); if (typeof v === 'boolean') x.checked = v; else x.value = v; x.dispatchEvent(new Event('change')); };
 const seat = async (): Promise<void> => { const was = $('.nest-form'); was.dispatchEvent(new Event('submit', { cancelable: true })); await vi.waitFor(() => { if ($('.nest-form') === was || document.querySelector('.nest-stop')) throw new Error('앉히는 중'); }, { interval: 5 }); };
 const marks = async (j: Job): Promise<[number, number][]> => { const k = new Keep(Promise.resolve(Uint8Array.from(j.key.match(/../g)!, (x) => parseInt(x, 16)).buffer), { id: -1, name: j.file }); await k.open(); return (k.mineNow?.done?.list ?? []).map((x) => [x.no, x.mask]); };
-afterEach(() => { view.close(); resetPool(); vi.restoreAllMocks(); localStorage.clear(); document.body.replaceChildren(); });
+afterEach(() => { view.close(); resetPool(); resetStock(); vi.restoreAllMocks(); localStorage.clear(); document.body.replaceChildren(); });
 
 describe('609차: 여러 현장 함께 재단', () => {
   it('두 현장을 모아 앉히고, 물은 판을 고르면 함께 앉힌다. 고른 것은 다음에도 쓴다. 이름표와 배치 CSV에 현장이 있다', async () => {
@@ -116,7 +119,8 @@ describe('609차: 여러 현장 함께 재단', () => {
     change('[data-pool="price-0"]', '50,000');
     // 두 장 100,000: 한강 1.44 + 0.64, 남산 1.44 (모두 3.52 m²)
     expect(texts('.cost-units li')).toEqual(['가 · 한강 · 59,090.91', '나 · 남산 · 40,909.09', '모두 100,000']);
-    expect(view.costCsv().split('\r\n').slice(1, 4).map((l) => l.replaceAll('"', '').split(',').filter((x) => /^[가-힣\d.]+$/.test(x)))).toEqual([['가', '한강', '2', '2.08', '59090.91'], ['나', '남산', '2', '1.44', '40909.09'], ['가', '한강', '합', '59090.91']]);
+    // 첫 줄은 넣지 않은 것: 이 두 현장은 철물을 담지 않은 앞의 모음이다
+    expect(view.costCsv().split('\r\n').slice(1, 5).map((l) => l.replaceAll('"', '').split(',').filter(Boolean))).toEqual([['넣지 않은 것', '철물을 담지 않은 현장입니다. 그 파일을 다시 더하면 셉니다: 한강', ' 남산'], ['가', '한강', '원판', '두께 18 mm · 재질 참나무 · 2440 × 1220 mm', '1.1818', '2', '장', '2.08', '59090.91'], ['나', '남산', '원판', '두께 18 mm · 재질 참나무 · 2440 × 1220 mm', '0.8182', '2', '장', '1.44', '40909.09'], ['가', '한강', '합', '59090.91']]);
     change('[data-pool="sets-1"]', '0');
     expect([$('.nest-error[role="alert"]').textContent, (document.activeElement as HTMLElement).dataset.pool]).toEqual(['벌 수는 1 이상의 정수로 넣으세요.', 'sets-1']);
     change('[data-pool="sets-1"]', '2');
@@ -128,6 +132,47 @@ describe('609차: 여러 현장 함께 재단', () => {
     expect(texts('.pool-ask p')).toEqual(['한강 고침.skp: 이미 모은 현장 「한강」의 고친 파일로 보입니다. 바꾸면 이미 자른 원판은 그대로 두고 달라진 부품만 새로 앉힙니다.']);
     $('[data-pool="swap"]').click();
     expect([texts('.pool-site legend'), texts('.pool-site > .hint')[0]]).toEqual([['가 한강 고침.skp', '나 남산.skp'], '앉힐 부품 6개']);
+  });
+  it('610차: 구멍의 자리를 담아 와 작업장 화면에 그리고, 엣지와 철물과 가공의 값도 현장마다 나눈다. 저장한 파일로도 같고, 어긋난 자리는 윤곽만 그린다', async () => {
+    // 옆판 둘(18 mm 판, 앞 변에 엣지 1.2 m, 지름 5 구멍 둘)과 경첩 넷이 든 장을 두 벌, 엣지 없는 문과 경첩 하나
+    const hole = (x: number): PlateLoop => ({ layer: 'POCKET_12', segs: [{ kind: 'circle', c: [x, 50], r: 2.5 }] });
+    const outline: PlateLoop = { layer: 'OUTLINE', segs: ([[0, 0], [1200, 0], [1200, 590], [0, 590]] as [number, number][]).map((a, i, l) => ({ kind: 'line', a, b: l[(i + 1) % 4]! })) };
+    const hinge = (n: number): JobGood => ({ mark: 'aaaaaaaa', name: '경첩', size: [100, 35, 12], mats: [], n });
+    const [one, two] = [job(1, '한강', [[1, '옆판', [1200, 590, 18], '참나무', 2]]), job(2, '남산', [[1, '문', [1200, 590, 18], '참나무', 1]])];
+    const HAN: Job = { ...one, sets: 2, tapes: [['EDGE_1', '흰색', 0.45]], goods: [hinge(4)], rows: [{ ...one.rows[0]!, shape: [outline, hole(100), hole(300)], draw: { mills: [100, 300].map((_, i) => ({ kind: 'pocket', d: 5, depth: 12, on: i + 1 })) }, sums: [['hole', 2], ['contour', 3600]], rims: [{ mat: '흰색', len: 1200, all: 2400, spans: [] }], work: true }] };
+    await open();
+    await take(parts(HAN));
+    await take(parts({ ...two, bars: 3, goods: [hinge(1)] }));
+    change('[data-pool="sets-1"]', '2');
+    await seat();
+    $('[data-pool="shop"]').click();
+    await vi.waitFor(() => $('.shop-pieces'), { interval: 5 });
+    const card = (no: string): string[] => { const find = $<HTMLInputElement>('#shop-no'); find.value = no; find.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true })); return texts('.shop-draw .draw-seats li, .shop-draw .draw-name, .shop-draw .draw-fig + p, .shop-draw .draw-how').slice(0, 3); };
+    expect([card('가-1'), document.querySelectorAll('.shop-draw svg circle, .shop-draw svg path').length > 3]).toEqual([['가-1 옆판 · 부품 4개', 'A1 X 100 · Y 50', 'A2 X 300 · Y 50'], true]);
+    $('.shop-close').click();
+    const cost = $('[data-pool="fold-cost"]').parentElement as HTMLDetailsElement;
+    cost.open = true;
+    cost.dispatchEvent(new Event('toggle'));
+    // 엣지 1.2 × 2 × 2 = 4.8 m, 경첩 4 × 2 + 1, 구멍 2 × 4, 윤곽 3.6 × 4 = 14.4 m
+    expect(texts('.pool .cost-name').filter((x) => !x.startsWith('두께') && !x.startsWith('원판'))).toEqual(['흰색 · 4.80 m', '경첩 · 100 × 35 × 12 mm · 9개', '구멍 뚫기 · 8개', '윤곽을 도는 길이 · 14.40 m']);
+    const price = (name: string, v: string): void => { const li = [...document.querySelectorAll<HTMLElement>('.pool .cost-line')].find((x) => x.textContent!.startsWith(name))!; const x = li.querySelector('input')!; x.value = v; x.dispatchEvent(new Event('change')); };
+    ([['두께', '60000'], ['흰색', '1000'], ['경첩', '900'], ['구멍', '100']] as const).forEach(([a, b]) => price(a, b));
+    // 원판 둘을 4 : 1로: 96,000 · 24,000
+    expect([texts('.cost-units li').map((x) => x.replace(/ +/g, ' ')), texts('.pool details .hint').filter((x) => x.startsWith('각재'))]).toEqual([['가 · 한강 · 108,800 원판 96,000 엣지 4,800 철물 7,200 가공 800', '나 · 남산 · 24,900 원판 24,000 철물 900', '모두 133,700'], ['각재는 모으지 않아 이 셈에 들지 않았습니다. 저마다의 파일에서 셈하세요: 남산']]);
+    const stock = $('[data-pool="fold-stock"]').parentElement as HTMLDetailsElement;
+    stock.open = true;
+    stock.dispatchEvent(new Event('toggle'));
+    expect([texts('.stock-buy strong'), texts('.stock .hint').filter((x) => x.startsWith('현장마다')), $<HTMLInputElement>('[data-stock="site"]').value]).toEqual([['살 것 2장', '살 것 4.8 m', '살 것 9개'], ['현장마다: 가 1.6장 · 나 0.4장', '현장마다: 가 4.8 m', '현장마다: 가 8개 · 나 1개'], '여러 현장: 한강 + 남산']);
+    // 든 현장의 이름으로 적으면 그 파일에서 적은 것과 섞인다. 장부에 적은 다음에는 현장을 빼도 이름이 그대로다
+    const named = async (v: string): Promise<string> => { const x = $<HTMLInputElement>('[data-stock="site"]'); x.value = v; x.dispatchEvent(new Event('change')); await vi.waitFor(() => { if (x.isConnected) throw new Error('다시 그리는 중'); }, { interval: 1 }); return $('.stock .nest-error').textContent!; };
+    expect(await named('남산')).toBe('모은 현장과 다른 이름을 넣으세요.');
+    $('[data-stock^="buy-board"]').click();
+    $('[data-pool="drop-2"]').click();
+    expect([$<HTMLInputElement>('[data-stock="site"]').value, (JSON.parse(localStorage.getItem('opencad-skp.stock')!) as { m: string[][] }).m.at(-1)![3]]).toEqual(['여러 현장: 한강 + 남산', '여러 현장: 한강 + 남산']);
+    // 남의 파일: 자리가 수가 아니면 받지 않고, 없는 고리를 가리키면 윤곽만 그린다
+    const odd = (on: unknown): Job => ({ ...HAN, key: '7'.repeat(64), rows: [{ ...HAN.rows[0]!, draw: { mills: [{ kind: 'pocket', d: 5, depth: 12, on: on as number }] } }] });
+    const read = (x: Job): unknown => { const got = readPool(jobFile(x)); return got && got !== 'new' && 'job' in got && got.job.rows[0]!.draw; };
+    expect([read(HAN), read(odd('<img onerror=1>'))]).toEqual([HAN.rows[0]!.draw, undefined]);
   });
   it('네 언어의 화면과 종이에 한국어가 남지 않는다. 고치던 칸은 글을 옮긴 뒤에 밀어 보인다(옮긴 글이 길어 칸이 밀려난다)', async () => {
     const was = location.pathname + location.search;

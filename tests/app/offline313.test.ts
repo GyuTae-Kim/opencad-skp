@@ -98,6 +98,13 @@ const LATE: Record<string, string> = {
   'src/app/platesview.ts ./keep': '〃',
   'src/app/platesview.ts ./guidestore': '〃',
   'src/app/platesview.ts ./client': '〃',
+  // 610차: 가진 재료와 발주(〃). 모은 현장인지 보는 것과 모을 때 세는 가공은 이미 받은 조각들이다
+  'src/app/platesview.ts ./stockview': '가진 재료와 발주 — loadFailed(앱이 넘긴 failed)',
+  'src/app/platesview.ts ./stockneeds': '〃',
+  'src/app/platesview.ts ./stock': '〃',
+  'src/app/platesview.ts ./poolstore': '〃',
+  'src/app/platesview.ts ./worksum': '여러 현장 함께 재단의 셈 — poolview의 catch(묶음의 까닭 줄)',
+  'src/app/platesview.ts ./costs': '〃',
   // 606차: 포장과 출고(〃). 탭과 작업장 화면이 함께 쓴다
   'src/app/platesview.ts ./loadview': '포장과 출고 — loadFailed(앱이 넘긴 failed)',
   // 605차: 견적서(〃). 장면의 그림을 고른 때 받는 둘은 받지 못하면 그 견적을 만들지 않고 「견적서를 만들지 못했습니다.」

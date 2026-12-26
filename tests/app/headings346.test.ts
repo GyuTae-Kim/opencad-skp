@@ -51,7 +51,9 @@ const MAKES: Record<string, Record<string, number>> = {
   // 609차 +1: 작업 묶음에 넣을 쪽마다의 하나뿐인 h1
   'src/app/installview.ts': { h1: 2, h4: 1 },
   // 609차: 여러 현장 — 인쇄하는 첫 쪽의 제목과 그 아래의 현장마다의 부품표
-  'src/app/poolview.ts': { h1: 1, h4: 1 },
+  // 610차 +1: 현장마다의 재료비의 갈래. 발주 목록 — 탭의 묶음 안의 「살 것」 · 「샀고 아직 오지 않은 것」 · 장부의 갈래(h4)와 사는 곳(h5), 발주서의 쪽마다 하나뿐인 h1
+  'src/app/poolview.ts': { h1: 1, h4: 2 },
+  'src/app/stockview.ts': { h1: 1, h4: 3, h5: 1 },
   // 606차: 포장과 출고 — 탭의 묶음 안의 「묶음」, 인쇄하는 출고 목록의 제목. 작업장 화면의 「실을 묶음」은 shopview.ts +1
   'src/app/loadview.ts': { h4: 1 },
   'src/app/loadpaper.ts': { h1: 1 },

@@ -20,7 +20,7 @@ import { fmtCount, fmtNum } from './format';
 import { mixNodes, mixText } from './i18n';
 import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
-import { noOf, twinNo } from './partno';
+import { noOf, noText, noTextOf, twinNo } from './partno';
 import { barTexts, CAVITY, lostNote, names, put, rimsShown, rimTexts, sideNote, slopeNote, tieNote, tiltNote, untold } from './platetext';
 import { MARGIN, PAPERS, scaleName } from './printscale';
 import type { PlateList, PlateLoop, PlateRow } from './protocol';
@@ -73,8 +73,9 @@ const BAR_FACES: Readonly<Record<FaceDrawing['face'], readonly [seen: string, fr
 const worked = (r: PlateRow, loops: readonly PlateLoop[]): boolean =>
   !!(r.mills || r.carves || r.bores || r.slots || r.works || r.side || r.slope || r.tilt || r.cavity) || (loops.find((l) => l.layer === 'OUTLINE')?.segs.length ?? 0) !== 4;
 
+export type DrawEdges = Pick<EdgeView, 'cut' | 'drawing' | 'chosen' | 'layers' | 'cutting'>;
 /** 부품 하나의 쪽. 표 하나로 두어 다음 쪽에도 머리(번호 · 이름 · 크기)가 나온다 */
-export function drawingPage(o: { list: PlateList; shapes: readonly (readonly PlateLoop[])[]; edges: EdgeView; row: number; count: number; units: SkpDoc['units']; paper: string; sawn: boolean; /** 601차: 화면에 그릴 폭과 높이(mm) */ room?: readonly [w: number, h: number] }): HTMLElement {
+export function drawingPage(o: { list: PlateList; shapes: readonly (readonly PlateLoop[])[]; /** 610차: 모은 현장의 부품은 이만큼만 짓는다(poolview.ts) */ edges: DrawEdges; row: number; count: number; units: SkpDoc['units']; paper: string; sawn: boolean; /** 601차: 화면에 그릴 폭과 높이(mm) */ room?: readonly [w: number, h: number] }): HTMLElement {
   const { list, shapes, edges, row, count } = o;
   const r = list.rows[row]!;
   const { per, name: unit } = plainUnit(o.units);
@@ -176,14 +177,14 @@ export function drawingPage(o: { list: PlateList; shapes: readonly (readonly Pla
     ...(r.mats.length ? [p(mix`재질 ${joinMixed(r.mats.map((x) => [nameText(x)]), ', ')}`)] : []),
     ...rims.map((m, i) => p(shown[i] ? [`${shown[i]} · `, ...m] : m)),
     ...(r.rims?.some((x) => chosen.has(x.mat)) ? [p(['굵은 선은 엣지를 붙이는 변입니다.'])] : []),
-    ...(r.twin === undefined ? [] : [p([`${twinNo(r)}번과 거울 모양`])]),
+    ...(r.twin === undefined ? [] : [p([`${noText(twinNo(r))}번과 거울 모양`])]),
     ...(tieNote(r) ? [p([tieNote(r)!])] : []),
   ];
   return h(
     'table',
     { class: 'draw-part' },
     h('thead', {}, h('tr', {}, h('td', {},
-      h('p', { class: 'draw-name' }, h('b', {}, String(noOf(list.rows, row))), ' ', ...mixNodes(names(r)), ' · ', ...mixNodes([count < r.count ? `부품 ${fmtCount(count)}개(모두 ${fmtCount(r.count)}개 가운데)` : `부품 ${fmtCount(count)}개`])),
+      h('p', { class: 'draw-name' }, h('b', {}, noTextOf(list.rows, row)), ' ', ...mixNodes(names(r)), ' · ', ...mixNodes([count < r.count ? `부품 ${fmtCount(count)}개(모두 ${fmtCount(r.count)}개 가운데)` : `부품 ${fmtCount(count)}개`])),
       p(cut ? joinMixed([[`마감 ${area(r.size)}`], ...(sized ? [[`재단 ${area([...sized.size, r.size[2]])}`]] : [])]) : [area(r.size)], 'draw-size'),
     ))),
     h(
