@@ -41,9 +41,10 @@ import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
 import { noTextOf, setLetters, siteLetter } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
-import { asksOf, backOf, boardsFor, countsOf, emptyPool, type Job, jobFile, jobNo, joinable, kinOf, kitsIn, leftIn, lotsOf, type Pool, poolFile, poolList, type PoolList, readPool, removeJob, replaceJob, setSets, siteOf, spreadMatch, syncJob, tintOf } from './pool';
+import { asksOf, backOf, boardsFor, countsOf, emptyPool, type Job, jobFile, jobNo, joinable, kinOf, kitsIn, leftIn, lotsOf, type Pool, poolFile, poolList, type PoolList, poolTagger, readPool, removeJob, replaceJob, setSets, siteOf, spreadMatch, syncJob, tintOf } from './pool';
 import { loadPool, loadSame, savePool, saveSame } from './poolstore';
 import { MatchView } from './matchview';
+import { pressing } from './press';
 import { MARGIN, PAPERS } from './printscale';
 import type { PlateLoop, PlateRow } from './protocol';
 import { rowSaid, sayFor } from './setjob';
@@ -140,7 +141,7 @@ export class PoolView {
       way: () => ({ job: (row) => at().at[row]!.job.id, rush: (row) => !!at().at[row]!.job.rush, each: !!pool().each }),
       tint: (row) => tintOf(at().at[row]!.job.id), ghost: (no) => this.ghost(siteOf(no)), said: (plan, alone) => this.told(plan, alone),
     }, doc, edges);
-    this.labels = new LabelView(doc, (row) => this.nest.grainOf(row), edges, undefined, () => ({ units: at().units, owner: (row, nth) => at().whose(row, nth) }), undefined, undefined, undefined, () => this.nest.matchOf());
+    this.labels = new LabelView(doc, (row) => this.nest.grainOf(row), edges, undefined, () => ({ units: at().units, owner: (row, nth) => at().whose(row, nth) }), undefined, undefined, undefined, () => this.nest.matchOf(), () => (this.now ? poolTagger(pool(), at()) : null));
     this.bars = new BarView({ overlay: () => null, show: () => host.show(), track: (f) => host.track(f), owners: () => owners, site: true }, doc);
     const part = (row: number): Job['rows'][number] => { const { job, row: r } = at().at[row]!; return job.rows[r]!; };
     this.draws = new DrawView(doc, { get chosen() { return edges.chosen; }, get cutting() { return edges.cutting; }, seen: edges.seen }, { picks: () => null, notice: () => [] }, undefined, {
@@ -150,7 +151,7 @@ export class PoolView {
     // 닫으면 탭을 다시 그려 연 단추가 새것이 된다
     this.shop = new ShopView({ show: () => { host.show(); this.land('shop'); }, refresh() {}, light() {}, reveal() {}, stage: () => null, modal: (back) => host.modal(back), toNest: (kind) => this.body?.querySelector<HTMLElement>(kind === 'bar' ? '.nest-input[data-bar]' : '.nest-input[data-nest]')?.focus({ preventScroll: true }), site: true }, doc, {
       aparts: [], rest: [], get lost() { return state.lost; }, get units() { return at().units; },
-      marked: () => pool().done, owner: (row, nth) => at().owner(row, nth), pieces: () => at().pieces, ready: () => Promise.resolve(true), takeWork: () => Promise.resolve('bad' as const), workText: () => null, tick: (done) => this.tick(done),
+      marked: () => pool().done, owner: (row, nth) => at().owner(row, nth), pieces: () => at().pieces, ready: () => Promise.resolve(true), tagger: () => (this.now ? poolTagger(pool(), at()) : null), takeWork: () => Promise.resolve('bad' as const), workText: () => null, tick: (done) => this.tick(done),
     }, this.nest, { works: (row) => { const { job, row: r } = at().at[row]!; return !!job.rows[r]!.work; }, screen: (row, sawn, room) => this.card(row, sawn, room) }, edges, this.bars);
     const key = 'pool';
     /** 장부에 적는 이름: 모은 현장들의 이름을 잇고, 장부에 처음 적을 때 정한다. 현장을 더할 때마다 바뀌면 산 것을 찾지 못한다. 든 현장의 이름과 같으면 그 파일에서 적은 것과 섞이므로 앞에 말을 붙인다 */
@@ -349,6 +350,7 @@ export class PoolView {
   }
   /** 다시 그린 다음 그 칸으로. 열쇠에는 재질의 이름이 들 수 있어 고르개로 찾지 않는다 */
   private land(id: string): void {
+    if (pressing()) return;
     const to = [...(this.body?.querySelectorAll<HTMLElement>('[data-pool]') ?? [])].find((x) => x.dataset.pool === id);
     to?.focus({ preventScroll: true });
     // 번역층이 글을 옮긴 뒤에: 옮긴 글이 길면 칸이 밀려난다

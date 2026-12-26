@@ -738,6 +738,11 @@ const LIVE: Record<number, Live> = {
   115: { what: '보관한 장을 읽는 중', kinds: ['진행'], region: 'role=status', again: '펼 때 한 번, 읽으면 바꿔 끼움', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status', role: 'status' \}, '보관한 장을 읽는 중…'\)/ },
   116: { what: '읽지 못한 길이, 보관하거나 짓지 못한 까닭 · 보관하는 중 · 짓는 중, 보관함 · 더함 · 저장한 파일', kinds: ['진행', '결과', '오류'], region: 'role=alert와 곁의 role=status', again: '못 받았을 때 다시 그리며, 고치면 숨김. 누를 때마다 한 번', verdict: '지킴', code: /error: h\('p', \{ class: 'nest-error', id: 'run-error', role: 'alert', hidden: / },
   117: { what: '들어가지 않는다는 답', kinds: ['결과'], region: 'role=status', again: '칸을 고칠 때마다 한 번(다시 그린다)', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status fit-sum fit-no', role: 'status' \}/ },
+  // 619차 이름표의 QR
+  118: { what: '이름표의 QR의 칸이 작아 읽히지 않을 수 있다는 것', kinds: ['결과'], region: 'role=status', again: '이름표의 칸을 고칠 때 글이 달라지면', verdict: '지킴', code: /const small = h\('p', \{ class: 'hint label-small', role: 'status', hidden: true, 'data-i18n-skip': '' \}\);/ },
+  119: { what: 'QR을 읽는 자리의 말(준비하는 중, 비추세요, 읽지 못한 까닭)', kinds: ['진행', '결과', '오류'], region: 'role=status', again: '글이 달라질 때만(같은 글이면 다시 넣지 않음)', verdict: '지킴', code: /private readonly said = h\('p', \{ class: 'shop-note scan-said', role: 'status' \}\);/ },
+  120: { what: '이름표에서 찾은 한 장은 할 것을 모두 했다', kinds: ['결과'], region: 'role=status', again: '한 장을 열거나 마지막 단계를 표시했을 때', verdict: '지킴', code: /h\('p', \{ class: 'shop-note', role: 'status' \}, '이 한 장은 할 것을 모두 했습니다\.'\)/ },
+  121: { what: '더할 단계의 이름을 받지 못한 까닭', kinds: ['오류'], region: 'role=alert', again: '못 받았을 때 채우며, 더하면 다시 그린다', verdict: '지킴', code: /const why = h\('p', \{ class: 'nest-error', role: 'alert', hidden: true, id: 'shop-stage-error' \}\);/ },
   // 603차
   66: {
     what: '조립 설명서의 차례를 정하지 못한 까닭, 그림을 만들지 못한 까닭',
@@ -770,7 +775,7 @@ const FILES: Record<string, number[]> = {
   'app/orderview.ts': [57, 58],
   'app/ordersample.ts': [59],
   'app/sheetsview.ts': [60, 61],
-  'app/shopview.ts': [62, 63, 64, 99, 100, 80, 81, 87, 88, 65],
+  'app/shopview.ts': [62, 63, 64, 99, 100, 80, 81, 87, 88, 120, 121, 65],
   'app/stepview.ts': [66, 67],
   'app/checkview.ts': [68, 69, 70],
   'app/installview.ts': [82, 83, 84, 85, 86],
@@ -796,7 +801,8 @@ const FILES: Record<string, number[]> = {
   'app/infotab.ts': [9, 10],
   'app/joinview.ts': [26],
   'app/keypick.ts': [11],
-  'app/labelview.ts': [27, 28],
+  'app/labelview.ts': [27, 28, 118],
+  'app/scan.ts': [119],
   'app/measure.ts': [12],
   'app/nestview.ts': [97, 98, 23, 24, 25],
   'app/openurl.ts': [16],
@@ -809,7 +815,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 117 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 121 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -878,10 +884,10 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 617차: 115 ~ 117(우리 장으로 벽 채우기) 지킴 +3, 결과 +2 · 진행 +2 · 오류 +1
     // 616차: 110 ~ 114(현장 벽에 맞추기) 지킴 +5, 결과 +2 · 진행 +2 · 오류 +3 · 수 +1
     // 611차: 95 · 96(나란한 문짝의 무늬 잇기) 지킴 +2, 결과 +1 · 진행 +1 · 오류 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 112, 0]);
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 116, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([63, 31, 48, 20]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([66, 32, 50, 20]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);

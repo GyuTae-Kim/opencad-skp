@@ -641,7 +641,7 @@ describe('300차 감사 표 — 끌기·누르는 순간 하는 일의 버튼 �
     const files = readdirSync(join(ROOT, 'src/app')).filter((f) => f.endsWith('.ts'));
     const count = (re: RegExp): string[] => files.flatMap((f) => code(read(`src/app/${f}`)).split('\n').filter((l) => re.test(l)).map((l) => `${f}: ${l.trim()}`));
     const downs = count(/'pointerdown'/);
-    see(`누름 듣개 ${downs.length}(12이어야):\n  ${downs.join('\n  ')}`, downs.length === 12);
+    see(`누름 듣개 ${downs.length}(13이어야 — 619차 누르는 중인지만 적는 press.ts, 주 버튼만):\n  ${downs.join('\n  ')}`, downs.length === 13);
     const menus = count(/addEventListener\('contextmenu'/);
     see(`contextmenu 듣개 ${menus.length}(겹친 것 목록 둘이어야):\n  ${menus.join('\n  ')}`, menus.length === 2 && menus.every((l) => l.startsWith('picklist.ts')));
     see(`auxclick·mousedown 듣개 0(${count(/'(auxclick|mousedown)'/).join(' | ')})`, count(/'(auxclick|mousedown)'/).length === 0);

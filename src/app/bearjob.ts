@@ -5,6 +5,7 @@
  * - 값은 사람이 넣은 것만 쓴다: 재질마다의 탄성 계수와 밀도, 하중, 봐주는 처짐, 누르는 힘. 넣지 않은 것이 드는 셈은 하지 않고 무엇이 없는지 준다(lack). 0으로 보지 않는다
  * - 물린 끝(홈 · 구멍을 맞춘 자리 · 닿은 옆판)은 처음에는 얹힌 것으로 셈하고 완전히 물린 때의 값을 함께 준다: 실제 선반은 그 사이에 있다
  * - 바꿀 것: 한계에 드는 가장 얇은 두께(쓰는 두께들을 적었으면 그 가운데), 가장 넓은 폭, 가장 처지는 칸의 가운데를 받친 것. 저마다 그것 하나만 바꾼 값이다
+ * - 619차: 판마다 한 자리에 몰린 무게를 따로 넣는다. 벽에 건 장은 걸이의 자리를 넣으면 걸이마다 지는 힘과 빠지게 하는 힘을 낸다. 넘어지는 셈에는 선반의 물건을 넣지 않지만(버티는 쪽이라 빼는 것이 안전하다) 건 장에는 넣는다
  * - 안전하다고 보증하지 않는다. 화면과 종이에 그렇게 적는다
  * - 일의 양: 꼴과 받침이 다른 판마다 처짐의 셈 몇십 번(판 하나에 1 ~ 3 ms), 가구마다 자세 다섯
  */
@@ -13,7 +14,7 @@ import { doorsOver, type Drawer, type Leaf, motionOf, posed } from '../convert/c
 import type { V3 } from '../convert/remesh';
 import { ribOf, type SagAsk, sagOf } from '../convert/sag';
 import { type Acts, foldedAt, foldingOf } from '../convert/slides';
-import { G, type Mass, type Tip, tipOf } from '../convert/tip';
+import { G, type Hook, hooksOf, type Mass, type Tip, tipOf } from '../convert/tip';
 import type { Model } from './checkjob';
 import { matMark } from './loadworld';
 import type { FurnView } from './furnview';
@@ -31,6 +32,8 @@ export interface BearValues {
   pull: number | null;
   push: number | null;
   high: number | null;
+  /** 619차: 벽에 건 장의 위 끝에서 걸이까지(mm) */
+  hook?: number | null;
   /** 쓰는 두께들과, 없을 때 두께를 올려 보는 걸음 · 폭을 줄여 보는 걸음(mm) */
   sizes: readonly number[];
   steps: readonly [thick: number, wide: number];
@@ -44,6 +47,8 @@ export interface BearAsk {
   iron: (k: number) => number | null;
   /** 판마다 따로 넣은 무게(kg): aparts의 차례 */
   own: (i: number) => number | null;
+  /** 619차: 판마다 한 자리에 몰린 무게(kg)와 왼쪽 끝에서의 자리(mm, 가운데면 null): aparts의 차례 */
+  spot?: (i: number) => { kg: number; at: number | null } | null;
   /** 결이 짧은 쪽을 따라가는 줄인가 */
   crossed: (row: number) => boolean;
 }
@@ -59,6 +64,8 @@ export interface Sagged {
   other: number | null;
   span: number;
   kg: number;
+  /** 619차: 그 가운데 한 자리에 몰린 무게와 왼쪽 끝에서의 자리 */
+  spot?: { kg: number; x: number };
   /** 제 무게까지 넣었나 */
   self: boolean;
   /** 정사각형이라 결을 더 처지는 쪽으로 보았다 */
@@ -79,12 +86,15 @@ export interface Tipped {
   back: number;
   high: number;
   poses: { pose: Pose; plain: Tip; pushed: Tip | null; moved: { own: number[]; go: (q: Float64Array) => Float64Array }[] }[];
+  /** 619차: 벽에 건 장이면 자세마다 두 걸이의 힘과, 놓은 물건의 무게(하중을 넣지 않은 판이 있으면 null) */
+  hung?: { pose: Pose; plain: [Hook, Hook]; pushed: [Hook, Hook] | null }[];
+  goods?: number | null;
 }
 const real = (m: ReadonlyMap<string, string>, key: string): number | null => { const v = Number(m.get(key)); return v > 0 ? v : null; };
 
 /** 처짐의 물음 하나: 두께와 폭의 배수를 바꾸고(넓이마다의 하중은 그대로), 물린 것으로 보고, 가운데를 받친다 */
 interface Turn { t: number; f: number; fixed: boolean; mid: number | null }
-function askOf(x: Lying, e: readonly [number, number], dense: number | null, kg: number, { t, f, fixed, mid }: Turn): SagAsk {
+function askOf(x: Lying, e: readonly [number, number], dense: number | null, kg: number, { t, f, fixed, mid }: Turn, spot?: Sagged['spot']): SagAsk {
   const [L, D, T] = x.size;
   // 폭을 줄여도 끝의 받침은 끝에서 그만큼 안쪽이다
   const go = (edge: Bear['edge'], v: number): number => (edge === 'left' ? v : edge === 'right' ? L * f - (L - v) : v * f);
@@ -93,7 +103,7 @@ function askOf(x: Lying, e: readonly [number, number], dense: number | null, kg:
   return {
     size: [L * f, D, t], e, q: ((kg / (L * D)) * G) + (dense ? dense * 1e-9 * t * G : 0),
     holds: [...holds, ...(mid === null ? [] : [{ x0: mid * f, x1: mid * f, y0: 0, y1: D, loose: true as const }])],
-    ribs: x.bands.map((b) => ({ y: b.y, x0: b.x0 * f, x1: b.x1 * f, ei: rib(b) })),
+    ribs: x.bands.map((b) => ({ y: b.y, x0: b.x0 * f, x1: b.x1 * f, ei: rib(b) })), ...(spot ? { spots: [{ x: spot.x * f, y: D / 2, n: spot.kg * G }] } : {}),
   };
 }
 /** 가장 처진 자리를 사이에 둔 두 받침. 한쪽에만 있으면 내민 끝이라 두 배로 본다 */
@@ -128,8 +138,10 @@ export function* sagAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
       const mark = matMark(r.mats);
       const area = (L * D) / 1e6;
       const given = ask.own(model.aparts[k]![0]!);
-      const kg = given ?? (drawer >= 0 && v.pull !== null ? v.pull : v.load === null ? null : v.load * area);
-      const base = { k, unit, lying, sag: 0, other: null, span: 0, kg: kg ?? 0, self: false, ratio: null, fixes: {} };
+      const heap = ask.spot?.(model.aparts[k]![0]!) ?? null;
+      const spot = heap ? { kg: heap.kg, x: Math.max(0, Math.min(L, heap.at ?? L / 2)) } : undefined;
+      const kg = given ?? (drawer >= 0 && v.pull !== null ? v.pull : v.load === null ? (spot ? 0 : null) : v.load * area);
+      const base = { k, unit, lying, sag: 0, other: null, span: 0, kg: kg === null ? 0 : kg + (spot?.kg ?? 0), ...(spot ? { spot } : {}), self: false, ratio: null, fixes: {} };
       const e = real(ask.e, mark);
       const lack: Lack | null = kg === null ? 'load' : e === null ? 'e' : lying.full < 0.85 ? 'hole' : null;
       if (lack) { out.push({ ...base, lack }); continue; }
@@ -140,10 +152,10 @@ export function* sagAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
       const even = Math.abs(L - D) < 0.5 && across !== e;
       let both: [number, number] = grainX || even ? [e!, across] : [across, e!];
       const dense = real(ask.d, mark);
-      const key = JSON.stringify([size.map((x) => x.toFixed(1)), both, dense, kg!.toFixed(3), lying.bears.map(({ why, hold: h }) => [why, ...[h.x0, h.x1, h.y0, h.y1].map((x) => x.toFixed(1)), h.loose]), lying.bands.map((b) => [b.y, b.x0, b.x1, b.wide, b.tall, b.off].map((x) => x.toFixed(1)))]);
+      const key = JSON.stringify([size.map((x) => x.toFixed(1)), both, dense, kg!.toFixed(3), spot ? [spot.kg, spot.x.toFixed(1)] : 0, lying.bears.map(({ why, hold: h }) => [why, ...[h.x0, h.x1, h.y0, h.y1].map((x) => x.toFixed(1)), h.loose]), lying.bands.map((b) => [b.y, b.x0, b.x1, b.wide, b.tall, b.off].map((x) => x.toFixed(1)))]);
       let got = known.get(key);
       if (got === undefined) {
-        const per = (t: Turn): { sag: number; span: number; mid: number } | null => { const a = askOf(lying, both, dense, kg!, t); const s = sagOf(a); if (!s) return null; const holds = a.holds.map((hold) => ({ hold })); return { sag: s.most * v.creep, ...spanOf(a.size, holds, s.at) }; };
+        const per = (t: Turn): { sag: number; span: number; mid: number } | null => { const a = askOf(lying, both, dense, kg!, t, spot); const s = sagOf(a); if (!s) return null; const holds = a.holds.map((hold) => ({ hold })); return { sag: s.most * v.creep, ...spanOf(a.size, holds, s.at) }; };
         const plain: Turn = { t: T, f: 1, fixed: v.fixed, mid: null };
         let now = per(plain);
         if (even && now) { const had = both; both = [across, e!]; const turned = per(plain); if (turned && turned.sag > now.sag) now = turned; else both = had; }
@@ -187,7 +199,7 @@ function* firstOf(n: number, ok: (i: number) => boolean): Generator<void, number
 }
 
 /** 넘어짐. acts: 가구마다의 문의 여는 법(model.units의 차례) */
-export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'aparts'>, ask: BearAsk, v: BearValues, acts: readonly Acts[]): Generator<void, Tipped[]> {
+export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'aparts'>, ask: BearAsk, v: BearValues, acts: readonly Acts[], /** 619차: 건 장에 놓은 물건을 셀 판들 */ sagged: readonly Sagged[] = []): Generator<void, Tipped[]> {
   const out: Tipped[] = [];
   const low = (unit: number): number => { const { ask: { own, hard }, sight } = model.units[unit]!; return [...own, ...hard].reduce((m, i) => Math.min(m, sight.of(i).lo[2]), Infinity); };
   const ground = model.units.reduce((m, _, i) => Math.min(m, low(i)), Infinity);
@@ -195,10 +207,11 @@ export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
     const floor = low(unit);
     const all = [...own, ...hard];
     const none = { unit, kg: 0, bare: 0, back: 0, high: 0, poses: [] };
-    if (floor > ground + 200) { out.push({ ...none, lack: 'hung' }); continue; }
+    const hung = floor > ground + 200;
+    if (hung && v.hook == null) { out.push({ ...none, lack: 'hung' }); continue; }
     const moving = new Set([...fronts.leaves, ...fronts.drawers].flatMap((x) => [...x.own, ...x.along]));
     const foot = footOf(sight, all.filter((i) => !moving.has(i)), floor);
-    if (!foot.length) { out.push({ ...none, lack: 'foot' }); continue; }
+    if (!foot.length && !hung) { out.push({ ...none, lack: 'foot' }); continue; }
     let bare = 0;
     let blind = false;
     const mass = new Map<number, Mass>();
@@ -231,6 +244,17 @@ export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
       ...(first && doors.length > over(fronts.drawers).length ? [['all', doors, fronts.drawers] as [Pose, Move[], Drawer[]]] : []),
     ];
     const told: Tipped['poses'] = [];
+    // ── 619차: 벽에 건 장 ──
+    const shelves = hung ? sagged.filter((x) => x.unit === unit && x.lying.drawer < 0) : [];
+    const goods: Mass[] = shelves.flatMap(({ lying: { lo: [x, y, z], size: [L, D, T] }, kg, spot }) => [{ kg: kg - (spot?.kg ?? 0), at: [x + L / 2, y + D / 2, z + T] as V3 }, ...(spot ? [{ kg: spot.kg, at: [x + spot.x, y + D / 2, z + T] as V3 }] : [])]).filter((m) => m.kg > 0);
+    const hooks: NonNullable<Tipped['hung']> = [];
+    const all_ = all.map((i) => sight.of(i));
+    const wall = all_.reduce((m, s) => Math.max(m, s.hi[1]), -Infinity);
+    /** 두 끝의 세운 판의 가운데. 없으면 장의 두 끝 */
+    const posts = own.map((i) => sight.of(i)).filter((s) => s.hi[0] - s.lo[0] < 50 && s.hi[2] - s.lo[2] > 0.6 * top && s.hi[1] - s.lo[1] > 60).map((s) => (s.lo[0] + s.hi[0]) / 2);
+    const mids: [number, number] = posts.length > 1 ? [posts.reduce((m, x) => Math.min(m, x)), posts.reduce((m, x) => Math.max(m, x))] : [all_.reduce((m, s) => Math.min(m, s.lo[0]), Infinity), all_.reduce((m, s) => Math.max(m, s.hi[0]), -Infinity)];
+    const arm = top - (v.hook ?? 0);
+    if (hung && !(arm > 0)) { out.push({ ...none, lack: 'hung' }); continue; }
     for (const [pose, leaves, drawers] of poses) {
       const moves = [...leaves, ...drawers.map(out_)];
       const at = new Map(moves.flatMap((m) => m.own.map((i) => [i, m.go] as const)));
@@ -238,14 +262,17 @@ export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
       const loads: Mass[] = [...mass].map(([i, m]) => ({ kg: m.kg, at: go(i, m.at) }));
       // 서랍의 물건은 통의 가운데에 있다
       if (v.pull) for (const d of fronts.drawers) { const mid = [0, 1, 2].map((c) => (d.lo[c]! + d.hi[c]!) / 2) as V3; loads.push({ kg: v.pull, at: go(d.own[0]!, mid) }); }
-      const plain = tipOf(foot, loads, null, high);
-      if (!plain) break;
+      const plain = hung ? null : tipOf(foot, loads, null, high);
+      if (!plain && !hung) break;
       // 누르는 자리: 연 문이나 뺀 서랍의 가장 앞
       let tip: V3 | null = null;
       for (const m of moves) for (const i of m.own) { const q = m.go(sight.of(i).q); for (let k = 0; k < q.length; k += 3) if (!tip || q[k + 1]! < tip[1]) tip = [q[k]!, q[k + 1]!, q[k + 2]!]; }
-      told.push({ pose, plain, pushed: v.push && tip ? tipOf(foot, loads, { n: v.push, at: tip }, high) : null, moved: moves });
+      const force = v.push && tip ? { n: v.push, at: tip } : null;
+      if (plain) told.push({ pose, plain, pushed: force && tipOf(foot, loads, force, high), moved: moves });
+      else hooks.push({ pose, plain: hooksOf([...loads, ...goods], null, mids, arm, wall), pushed: force && hooksOf([...loads, ...goods], force, mids, arm, wall) });
       yield;
     }
+    if (hung) { out.push({ ...none, kg: [...mass.values()].reduce((s, m) => s + m.kg, 0), bare, high: arm, hung: hooks, goods: shelves.some((x) => x.lack === 'load') ? null : goods.reduce((s, m) => s + m.kg, 0) + (v.pull ?? 0) * fronts.drawers.length }); continue; }
     if (!told.length) { out.push({ ...none, lack: 'foot' }); continue; }
     const kg = [...mass.values()].reduce((s, m) => s + m.kg, 0) + (v.pull ?? 0) * fronts.drawers.length;
     out.push({ unit, kg, bare, back: kg ? (told[0]!.plain.hold - told[0]!.plain.over) / (kg * G) : 0, high, poses: told });

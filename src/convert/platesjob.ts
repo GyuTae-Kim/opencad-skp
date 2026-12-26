@@ -107,9 +107,9 @@ export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope
   const [first, last] = [known(before.scene, old.plates, 'was'), known(next, out.plates, 'box')];
   // 두께와 가공의 수가 그대로여야 한다. 다보 줄을 더하거나 뺀 부품은 그만큼 다르다
   const count = (r: PlateRow): number => (r.mills?.length ?? 0) + (r.bores?.length ?? 0) + (r.slots?.length ?? 0) + (r.carves?.length ?? 0) + (r.works?.length ?? 0);
-  for (const { i, filled } of checks) {
+  for (const { i, filled, more } of checks) {
     const [p, q] = [first.at.get(i), last.at.get(i)];
-    if (p && (!q || !!q.bar !== !!p.bar || (!p.bar && Math.abs(q.size[2] - p.size[2]) > 0.05) || (!filled && count(q) !== count(p)) || q.side !== p.side)) report.stops.push({ why: 'lost', axis: report.axes[0]!.axis, i });
+    if (p && (!q || !!q.bar !== !!p.bar || (!p.bar && Math.abs(q.size[2] - p.size[2] - more) > 0.05) || (!filled && count(q) !== count(p)) || q.side !== p.side)) report.stops.push({ why: 'lost', axis: report.axes[0]?.axis ?? 0, i });
   }
   if (report.stops.length) return { ...none, sized: report };
   // 붙는 자리: 처음과 견줘 나빠진 것만

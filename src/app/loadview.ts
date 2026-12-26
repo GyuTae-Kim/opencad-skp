@@ -34,6 +34,7 @@ import { loadPaper } from './paperstore';
 import { noOf, timesText } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { names } from './platetext';
+import { held } from './press';
 import { MARGIN, PAPERS } from './printscale';
 import type { PlateList, PlateLoop } from './protocol';
 import { plainUnit, usesDecimalComma } from './units';
@@ -586,6 +587,7 @@ export class LoadView {
     );
   }
   private draw(): void {
+    if (held(this, () => this.draw())) return;
     const { body, list } = this;
     if (!body || !list) return;
     this.tell();

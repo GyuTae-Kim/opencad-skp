@@ -109,6 +109,13 @@ const PRESS: Record<number, Row> = {
     pass: ['④'],
     code: /^\s*body\.addEventListener\('pointerdown', \(\) => \{$/,
   },
+  // 619차
+  14: {
+    what: '「판 부품」 탭의 창들(누르는 중인지만 적는다)',
+    does: '없음 — 칸을 고친 뒤의 다시 그리기를 누른 단추의 일이 끝날 때까지 미룬다. 끊긴 누름(pointercancel)에도, 손을 뗀 것을 다른 창이 가져가도 푼다',
+    pass: ['④'],
+    code: /^\s*\['pointerdown', \(e\) => \{ if \(\(e as PointerEvent\)\.button === 0\) pressed = /,
+  },
 };
 
 /** src의 누름 사건 자리 — 파일(src 기준) → 표 줄(파일 안 차례) */
@@ -120,10 +127,11 @@ const FILES: Record<string, number[]> = {
   'app/picklist.ts': [11],
   'app/shortcuts.ts': [12],
   'app/stockview.ts': [13],
+  'app/press.ts': [14],
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 13 }, (_, i) => i + 1).filter((n) => n !== 3);
+const ROWS = Array.from({ length: 14 }, (_, i) => i + 1).filter((n) => n !== 3);
 /** 누름 사건 글(따옴표·백틱 안) */
 const DOWN = /(['"`])(?:pointerdown|mousedown|touchstart)\1/;
 /** 사건 속성 꼴(대입·h() 속성·HTML 글) */
@@ -170,9 +178,9 @@ describe('248차 감사 표 — 누름 사건 자리(소스 글)', () => {
     // 610차 +1 통과(누르는 순간 하는 일이 없다 — ④)
     // 셈: 자리 12 = 통과 10·셈 밖 2·실패 0(508차 — 3을 4로 합침), 근거 ① 4·② 2·③ 6·④ 6, 바깥 누름 닫기 2(버리는 값 없음)
     const rows = Object.values(PRESS);
-    expect([rows.filter((r) => r.pass.length).length, rows.filter((r) => r.out).length]).toEqual([10, 2]);
+    expect([rows.filter((r) => r.pass.length).length, rows.filter((r) => r.out).length]).toEqual([11, 2]);
     const by = (p: Pass): number => rows.filter((r) => r.pass.includes(p)).length;
-    expect([by('①'), by('②'), by('③'), by('④')]).toEqual([4, 2, 6, 6]);
+    expect([by('①'), by('②'), by('③'), by('④')]).toEqual([4, 2, 6, 7]);
     const outside = rows.filter((r) => r.outside);
     expect(outside.length).toBe(2);
     for (const r of outside) expect(r.outside).toMatch(/^없음 — /);

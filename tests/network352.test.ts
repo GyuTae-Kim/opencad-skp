@@ -74,7 +74,8 @@ describe('352차 (B) 시험 중 바깥 망 요청 0', () => {
     // 524차 openpaths523 +1 → 35 — 공유 받기 서비스 워커 범위·설치 앱 시작 주소의 예약 이름(x.test — twotabs288 꼴, 워커의 fetch는 가짜 망이라 부르지 않음)
     // 558차 partscsv558 +1 → 36 — 정의 이름이 수식(HYPERLINK) 꼴인 글의 예약 이름(a.test), 부르지 않음
     // 561차 printscale561 +1 → 37 — 덧그림 SVG 요소를 만드는 이름공간 글(www.w3.org), 부르지 않음
-    expect(withUrl).toBe(37);
+    // 619차 qr619 · shopview601 +2 → 39 — 이 앱의 이름표가 아닌 QR의 글의 예약 이름(a.test), 부르지 않음
+    expect(withUrl).toBe(39);
   });
 
   it('③ Node 망 모듈·jsdom 자원 받기 0, vite.config 시험 절 environmentOptions 0 · ④ fetch·주소로 열기를 부르는 시험은 fetch 대역', () => {

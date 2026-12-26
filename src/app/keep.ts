@@ -130,7 +130,8 @@ export interface KeptSteps {
 /** 다른 파일로 이을 때: 그 파일에서의 자리로만 적은 것은 알아볼 수 없다. 고친 적이 있다는 것만 남겨, 쓰지 않았다고 말하게 한다 */
 export const lasting = (l: readonly KeptSteps[] | undefined): KeptSteps[] | undefined => l?.map((x) => (x.ids.some((id) => id.startsWith('@')) ? { no: x.no, ids: ['@-'], tree: [] } : x));
 export const WAY_KEYS = ['left', 'right', 'up', 'down', 'still', 'slide', 'tie-left', 'tie-right', 'tie-up', 'tie-down'] as const;
-export type KeptShelf = readonly [id: string, kg: number];
+/** 판마다 고르게 놓은 무게(따로 넣지 않았으면 0). 619차: 한 자리에 몰린 무게와 왼쪽 끝에서의 자리(mm, 가운데면 −1) */
+export type KeptShelf = readonly [id: string, kg: number, spot?: number, at?: number];
 export type KeptWay = readonly [door: string, way: (typeof WAY_KEYS)[number]];
 /** 다른 파일로 이을 때: 이 파일에서의 자리나 몇째로만 적은 문은 그 파일에서 다른 문일 수 있다 */
 export const lastingWays = (l: readonly KeptWay[] | undefined): KeptWay[] | undefined => { const own = l?.filter(([id]) => !/[@~]/.test(id)); return own?.length ? own : undefined; };
@@ -228,7 +229,7 @@ export function readKept(v: unknown): Kept | null {
   if (steps.length) out.steps = steps;
   const ways = list(e.y).flatMap((x): KeptWay[] => { const [id, way] = list(x); const to = WAY_KEYS.find((v) => v === way); return to && typeof id === 'string' && /^(?:[0-9a-f]{8}|@[\w/-]{1,60})(?:~\d{1,5})?$/.test(id) ? [[id, to]] : []; });
   if (ways.length) out.ways = ways;
-  const shelves = list(e.a).flatMap((x): KeptShelf[] => { const [id, kg] = list(x); return typeof id === 'string' && /^(?:[0-9a-f]{8}|@[\w/-]{1,60})$/.test(id) && typeof kg === 'number' && kg > 0 && kg < 1e5 ? [[id, kg]] : []; });
+  const shelves = list(e.a).flatMap((x): KeptShelf[] => { const [id, kg, spot = 0, at = -1] = list(x); const real = (v: unknown, lo: number): v is number => typeof v === 'number' && v >= lo && v < 1e5; return typeof id === 'string' && /^(?:[0-9a-f]{8}|@[\w/-]{1,60})$/.test(id) && real(kg, 0) && real(spot, 0) && real(at, -1) && kg + spot > 0 ? [spot ? [id, kg, spot, at] : [id, kg]] : []; });
   if (shelves.length) out.shelves = shelves;
   const match = list(e.j).flatMap((x): KeptMatch[] => {
     const [ids, grain, join, line, gap] = list(x);
@@ -407,6 +408,10 @@ export class Keep {
         // 지문이 없는 것과 같다
       }
     })());
+  }
+  /** 619차: 파일 내용의 지문(구하지 못했으면 null) */
+  get mark(): string | null {
+    return this.key;
   }
   private get own(): string {
     return this.key ?? `doc ${this.doc.id}`;

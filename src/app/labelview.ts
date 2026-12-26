@@ -10,6 +10,7 @@
  * - 593차: 가구가 여럿인 모형이면(furnview.ts) 부품 하나하나가 어느 가구의 것인지 번호와 이름을 적고, 가구마다 모아 찍을 수 있다. 똑같은 가구가 셋이어도 이름표 하나는 그 가운데 하나의 것이다:
  *   줄의 몇째 부품인지로 정하므로 개수가 가구마다의 부품 수와 같다. 가구를 나누지 않은 모형은 전과 같다
  * - 595차: 원판 배치에서 남은 부품을 켜서 만들기로 한 부품이면 재질 칸에 「남은 부품 7번(가구 3)에서」를 적는다
+ * - 619차: 고르면 부품 한 장마다 다른 QR을 넣는다(piecetag.ts · qr.ts). 작업장 화면에서 읽어 그 한 장을 찾는다. 파일과 부품의 이름은 적지 않는다. 칸 하나가 인쇄 점 넷보다 작아지면 읽히지 않을 수 있어 그렇다고 말하고, 600 dpi에서도 그러면 넣지 않는다(DENSO WAVE의 권고: 칸 하나에 점 넷 이상, 둘레의 여백 네 칸)
  * - 긴 이름은 자르지 않는다: 칸에 들어갈 때까지 줄을 바꾸고 글자를 줄인다(fitText — 글자 폭은 여러 글꼴에서 잰 위끝으로 셈한다)
  */
 import { safeStorage } from './backdrop';
@@ -24,7 +25,10 @@ import { loadLabels, loadLabelUnits, readLabels, saveLabels, saveLabelUnits, typ
 import { type Owners, type Unit, unitText } from './owners';
 import { groupSection, hint } from './panel';
 import { noTextOf } from './partno';
+import type { Tagger } from './piecetag';
+import { tagText } from './piecetag';
 import { PAPERS } from './printscale';
+import { qrOf, qrPath, QUIET, sideOf, versionFor } from './qr';
 import type { Turn } from '../convert/nest';
 import type { PlateList, PlateLoop } from './protocol';
 import type { Picks, RecutView } from './recut';
@@ -104,11 +108,13 @@ export interface LabelText {
   grain: boolean | 'cross';
   /** 그림이 될 줄 */
   row: number;
+  /** 619차: QR에 적을 글 */
+  qr?: string;
   /** 609차: 모은 목록의 것이다. 한 탭에 이 파일의 이름표와 함께 펴 둘 수 있어 그림의 이름을 가른다 */
   site?: true;
 }
 const shapeId = (row: number, site?: true): string => `${site ? 'site' : 'label'}-shape-${row}`;
-export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => Turn, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null, own: { owner(row: number, nth: number): Unit | null; by: boolean; site?: true } | null = null, from: (row: number, nth: number) => string = () => '', /** 611차: 무늬를 이은 묶음과 몇째 */ run: (row: number, nth: number) => string = () => ''): LabelText[] {
+export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => Turn, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null, own: { owner(row: number, nth: number): Unit | null; by: boolean; site?: true } | null = null, from: (row: number, nth: number) => string = () => '', /** 611차: 무늬를 이은 묶음과 몇째 */ run: (row: number, nth: number) => string = () => '', /** 619차 */ tags: Tagger | null = null): LabelText[] {
   const { per, name: unit } = plainUnit(u);
   const area = (mm: readonly number[], digits: number): string => `${mm.map((v) => fmtNum(v / per, digits + Math.ceil(Math.log10(per)))).join(' × ')} ${unit}`;
   const plain = (s: string): string => (isAppName(s) ? uiText(s) : isolateText(s));
@@ -125,12 +131,19 @@ export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, f
     return nths.map((k) => {
       const u = own?.owner(row, k) ?? null;
       at.push(u?.no ?? Infinity);
-      return { ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!), mats: [same.mats, from(row, k)].filter(Boolean).join(' · '), ...(own || run(row, k) ? { unit: [run(row, k), own ? unitOf(u) : ''].filter(Boolean).join(' · ') } : {}), ...(own?.site ? { site: true as const } : {}) };
+      const tag = tags?.of(row, k);
+      return { ...same, nth: `${fmtCount(k + 1)}/${fmtCount(r.count)}`, name: plain(r.names[r.who?.[k] ?? 0]!), mats: [same.mats, from(row, k)].filter(Boolean).join(' · '), ...(own || run(row, k) ? { unit: [run(row, k), own ? unitOf(u) : ''].filter(Boolean).join(' · ') } : {}), ...(tag ? { qr: tagText(tag) } : {}), ...(own?.site ? { site: true as const } : {}) };
     });
   });
   // 같은 가구 안에서는 부품 번호의 차례 그대로다
   return own?.by ? [...all.keys()].sort((a, b) => (at[a] === at[b] ? a - b : at[a]! - at[b]!)).map((i) => all[i]!) : all;
 }
+/** 이름표에 넣을 수 있는 QR의 한 변(mm, 둘레의 여백까지): 그림의 자리를 나눠 쓴다 */
+export const qrSide = (w: number, ht: number): number => { const pad = Math.min(2, 0.07 * Math.min(w, ht)); const [W, H] = [w - 2 * pad, ht - 2 * pad]; return W >= 1.3 * H ? Math.min(0.34 * W, 0.62 * H) : Math.min(0.39 * H, 0.5 * W); };
+/** 칸 하나의 크기(mm). 글이 없거나 너무 길면 0 */
+export const qrCell = (texts: readonly LabelText[], w: number, ht: number): number => { const v = texts.reduce((m, t) => Math.max(m, t.qr ? versionFor(t.qr) : 0), 0); return v ? qrSide(w, ht) / (sideOf(v) + 2 * QUIET) : 0; };
+/** 인쇄 점 넷이 칸 하나가 되는 크기(mm): 600 dpi와 300 dpi */
+export const [DOTS_600, DOTS_300] = [0.17, 0.33];
 /** 이름표 하나: 칸의 크기에 맞춘 상자들. 넓으면 그림이 오른쪽, 높으면 아래 */
 function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
   const pad = Math.min(2, 0.07 * Math.min(w, ht));
@@ -147,7 +160,10 @@ function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
   const [top, y0, high] = t.unit ? [0.23, t.cut ? 0.38 : 0.41, t.cut ? 0.16 : 0.24] : [0.28, 0.3, t.cut ? 0.24 : 0.34];
   const fit = sizes.reduce((m, x) => Math.min(m, fitText(x, tw, share * th, most * th, true)), Infinity);
   const no = fitText(`${t.no} ${t.nth}`, tw, top * th, (top - 0.04) * th, true);
-  const [fx, fy, fw, fh] = flat ? [tw + 0.03 * W, 0, 0.34 * W, H] : [0, th + 0.03 * H, W, 0.39 * H];
+  const code = t.qr && qrCell([t], w, ht) >= DOTS_600 ? qrOf(t.qr) : null;
+  const q = code ? qrSide(w, ht) : 0;
+  // QR은 오른쪽 아래 귀에. 넓은 이름표에서는 그림이 그 위, 높은 이름표에서는 왼쪽으로 줄어든다
+  const [fx, fy, fw, fh] = flat ? [tw + 0.03 * W, 0, 0.34 * W, H - q] : [0, th + 0.03 * H, W - q, 0.39 * H];
   const grain = t.grain ? Math.min(0.17 * fh, 3.2) : 0;
   const pic = box('label-pic', fx, fy, fw, fh - grain, 1);
   const use = `<svg aria-hidden="true"><use href="#${shapeId(t.row, t.site)}"/></svg>`;
@@ -161,8 +177,17 @@ function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
     ...sizes.map((x, k) => box('label-size', 0, (y + 0.14 * k) * th, tw, share * th, fit, x)),
     text('label-mats', 0.83, 0.17, 0.1, t.mats),
     pic,
+    code ? codeNode(code, pad + W - q, pad + H - q, q) : null,
     grain ? box('label-grain', fx, fy + fh - grain, fw, grain, 0.8 * grain, t.grain === 'cross' ? `↑ ${uiText('결')} ↓` : `← ${uiText('결')} →`) : null,
   );
+}
+/** 칸들만의 그림이다(파일 글 없음). 여백은 viewBox에 들었다 */
+function codeNode(code: Parameters<typeof qrPath>[0], x: number, y: number, side: number): HTMLElement {
+  const { d, view } = qrPath(code);
+  const el = h('div', { class: 'label-qr', style: `left:${mmText(x)};top:${mmText(y)};width:${mmText(side)};height:${mmText(side)}` });
+  const svg = `<svg aria-hidden="true" viewBox="${view}" shape-rendering="crispEdges"><path fill="#000" d="${d}"/></svg>`;
+  el.innerHTML = svg;
+  return el;
 }
 /** 윤곽 그림을 한 번씩만 적은 것. use로 부른 그림에는 바깥 조상을 적은 CSS 규칙이 닿지 않아 선은 속성으로 적는다 */
 function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly number[], list: Pick<PlateList, 'rows' | 'unit'>, bold?: (row: number) => PlateLoop[], site?: true): HTMLElement {
@@ -201,6 +226,9 @@ export function labelPages(labels: readonly HTMLElement[], p: LabelPaper, ...fir
   return sheet;
 }
 
+/** 619차: QR의 칸이 작을 때의 말 */
+const tooSmall = (cell: number): string => (!cell || cell >= DOTS_300 ? '' : cell >= DOTS_600 ? `QR의 칸 하나가 ${fmtNum(cell, 2)} mm입니다. 300 dpi 이름표 프린터로 뽑으면 읽히지 않을 수 있습니다. 0.33 mm가 넘게 이름표를 키우거나 600 dpi로 뽑으세요.` : `QR의 칸 하나가 ${fmtNum(cell, 2)} mm라 읽히지 않습니다. QR을 넣지 않았습니다. 이름표를 키우세요.`);
+
 export class LabelView {
   private readonly unit: 'mm' | 'in';
   private list: PlateList | null = null;
@@ -222,6 +250,9 @@ export class LabelView {
     /** 595차: 원판 배치에서 어느 남은 부품을 켜서 만들기로 했나 */
     private readonly from: () => (row: number, nth: number) => string = () => () => '',
     private readonly run: () => (row: number, nth: number) => string = () => () => '',
+    /** 619차: QR에 적을 것(아직 부품을 나누지 않았으면 null)과, 그것을 받기 */
+    private readonly tags: () => Tagger | null = () => null,
+    private readonly want: () => Promise<unknown> = () => Promise.resolve(),
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -256,6 +287,7 @@ export class LabelView {
     const error = h('p', { class: 'nest-error', id: site ? 'pool-label-error' : 'label-error', role: 'alert', hidden: true });
     const sum = h('p', { class: 'cmp-status label-sum', role: 'status' });
     const show = h('div', { class: 'label-show', 'aria-hidden': 'true', 'data-i18n-skip': '' });
+    const small = h('p', { class: 'hint label-small', role: 'status', hidden: true, 'data-i18n-skip': '' });
     const calm = (): void => {
       error.hidden = true;
       for (const x of form.querySelectorAll('[aria-invalid]')) {
@@ -268,10 +300,12 @@ export class LabelView {
     const update = (): void => {
       const furn = this.furn();
       const many = !!furn?.units.length;
-      texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row), this.recut?.picks() ?? null, many && (pick.on || site) ? { owner: (row, nth) => furn!.owner(row, nth), by: pick.by, ...(site ? { site } : {}) } : null, this.from(), this.run());
+      texts = labelTexts(list, this.d.units, this.free, this.edges.chosen, (row) => this.edges.cut(row), this.recut?.picks() ?? null, many && (pick.on || site) ? { owner: (row, nth) => furn!.owner(row, nth), by: pick.by, ...(site ? { site } : {}) } : null, this.from(), this.run(), pick.qr ? this.tags() : null);
       split.hidden = !many;
       by.disabled = !pick.on && !site;
       const p = readLabels(v, this.unit, this.comma());
+      small.textContent = 'why' in p || !pick.qr ? '' : uiText(tooSmall(qrCell(texts, p.width, p.height)));
+      small.hidden = !small.textContent;
       show.replaceChildren();
       const said = 'why' in p ? '' : `이름표 ${fmtCount(texts.length)}장 · 종이 ${fmtCount(Math.ceil((p.skip + texts.length) / (p.cols * p.rows)))}장`;
       // 같은 글을 다시 넣으면 화면 읽기가 거듭 읽는다(칸의 글은 번역층이 바꾸므로 넣은 글과 견준다)
@@ -314,6 +348,16 @@ export class LabelView {
       pick.by = by.value === 'unit';
       update();
     });
+    // 619차: 부품을 알아볼 것은 가구를 나누는 조각이 준다. 고르면 받아 와 본에 넣는다
+    const qr = h('input', { type: 'checkbox', 'data-label': 'qr' });
+    qr.checked = pick.qr;
+    const fetch_ = async (): Promise<void> => { if (!pick.qr || this.tags()) return; await this.want(); if (form.isConnected) update(); };
+    qr.addEventListener('change', () => {
+      pick.qr = qr.checked;
+      update();
+      void fetch_();
+    });
+    const code = h('div', {}, h('label', { class: 'prow opt' }, qr, h('span', { class: 'name' }, 'QR 넣기')), hint('부품 한 장마다 다른 QR입니다. 「작업장」에서 휴대폰의 카메라나 사진으로 읽으면 그 한 장을 찾아 표시합니다. 번호와 몇째인지, 파일과 부품을 알아보는 표시만 들어 있고 이름과 주소는 없습니다.'), small);
     const split = h(
       'div',
       { class: 'label-units', hidden: true },
@@ -324,6 +368,7 @@ export class LabelView {
     form.append(
       h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '종이'), paper), cell('skip', '첫 장에서 비울 칸'), cell('cols', '가로 칸 수'), cell('rows', '세로 칸 수'), cell('width', `이름표 너비(${u})`), cell('height', `이름표 높이(${u})`), cell('gapX', `가로 사이(${u})`), cell('gapY', `세로 사이(${u})`)),
       split,
+      code,
       error,
       sum,
       show,
@@ -342,20 +387,22 @@ export class LabelView {
         input.select();
       } else {
         saveLabels(safeStorage(), this.unit, this.comma(), v);
-        if (this.furn()?.units.length) saveLabelUnits(safeStorage(), pick);
+        if (this.furn()?.units.length || pick.qr || qr.dataset.was) saveLabelUnits(safeStorage(), pick);
+        if (pick.qr) qr.dataset.was = '1';
         const print = (): void => {
           if (texts.some((t) => t.unit)) this.furn()?.pin?.();
           printPages(labelSheet(texts, this.shapes, list, p, bold));
           this.out();
         };
         // 가구를 나누는 중이면 그것까지. 그사이 목록을 다시 찾았거나 접었으면 그만둔다
-        const wait = this.wait();
-        if (wait) void wait.then(() => form.isConnected && print());
+        const wait = this.wait() ?? (pick.qr && !this.tags() ? this.want() : null);
+        if (wait) void wait.then(() => { if (!form.isConnected) return; update(); print(); });
         else print();
       }
     });
     this.again = update;
     update();
+    void fetch_();
     body.append(
       groupSection(
         '이름표 인쇄',

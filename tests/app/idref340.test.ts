@@ -78,7 +78,7 @@ const REFS: Record<string, [number, string]> = {
   'furnview.ts': [1, 'describedby 1(가구 나누기의 잘못 친 번호 칸 → 까닭 글, 고치면 뗌)'],
   'packview.ts': [1, 'describedby 1(작업 묶음에 넣을 가구 번호 칸 → 까닭 글, 고치면 뗌)'],
   // 601차
-  'shopview.ts': [3, 'labelledby 1(작업장 화면의 상자 → 제목) · describedby 1(없는 번호의 칸 → 까닭 글, 고치면 뗌) · for 1(이름표의 번호)'],
+  'shopview.ts': [5, 'labelledby 2(작업장 화면의 상자 → 제목, 619차 이름표에서 찾은 한 장 → 그 이름) · describedby 2(없는 번호의 칸 → 까닭 글, 고치면 뗌 · 619차 더할 단계의 이름 → 까닭 글) · for 1(이름표의 번호)'],
   // 588차
   'drawview.ts': [1, 'describedby 1(가공 도면 인쇄의 잘못 친 부품 번호 칸 → 까닭 글, 고치면 뗌)'],
   // 579차
@@ -99,7 +99,7 @@ const REFS: Record<string, [number, string]> = {
   'vcb.ts': [2, 'describedby 1(측정값 칸 → 알림 글) · for 1(측정값 칸 이름표)'],
 };
 /** 속성마다 두는 줄 수(합 30 — 592차 가구 번호 칸 둘 +2,  유입 ④-1 파일 주소 창 +4, 503차 여는 동안 영역 +1, 565차 재단 배치 칸 +1, 571차 이름표 칸 +1, 579차 각재 자르기 칸 +1, 588차 가공 도면의 번호 칸 +1) */
-const BY_ATTR: Record<string, number> = { 'aria-labelledby': 8, 'aria-describedby': 41, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
+const BY_ATTR: Record<string, number> = { 'aria-labelledby': 9, 'aria-describedby': 42, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
 /** 파일마다 [id를 만드는 줄 수, 만드는 id] */
 const MAKES: Record<string, [number, string]> = {
   // 503차: busy-bar(여는 중 덮개의 진행 막대 — 덮개는 늘 하나)
@@ -127,7 +127,7 @@ const MAKES: Record<string, [number, string]> = {
   'fitview.ts': [1, 'fit-error(현장 벽에 맞추기의 까닭 — 묶음에 하나)'],
   'finishview.ts': [1, 'finish-error(마감 바꿔 보기의 까닭 — 묶음에 하나)'],
   'nestview.ts': [2, 'nest-error · pool-nest-error와 saw-error · pool-saw-error(판 부품 탭의 재단 배치와 모은 현장의 배치 — 저마다 하나)'],
-  'shopview.ts': [3, 'shop-title · shop-no · shop-error(작업장 화면 — 한 번에 하나만 열린다)'],
+  'shopview.ts': [5, 'shop-title · shop-no · shop-error · shop-one-name(작업장 화면 — 한 번에 하나만 열린다) · shop-stage-error(「작업장」 묶음의 단계 더하기 — 탭에 하나)'],
   'openurl.ts': [3, 'ou-title · ou-error · ou-hint(파일 주소 창 — 한 번에 하나만 열린다)'],
   'panel.ts': [6, 'load-fail-N(차례) · psec-N(차례) · pbody · side-panel · ptab-<탭> · ml-line-<줄>'],
   'shortcuts.ts': [1, 'sc-title'],

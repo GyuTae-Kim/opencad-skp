@@ -17,6 +17,7 @@ import type { V3 } from '../convert/remesh';
 import { actsOf, foldedAt, type Folding, foldingOf, foldOf, openingOf, pullBehind, pushedAt, slideBy, stackOf, type Track, trackOf, type Way } from '../convert/slides';
 import { boxOf, pieceOf } from './apartmesh';
 import { type BearAsk, type BearValues, type Pose, sagAll, type Sagged, tipAll, type Tipped } from './bearjob';
+import type { Hook } from '../convert/tip';
 import { type CutName, type Fault, holesOf, oddThick, unmatched } from './checks';
 import type { SkpDoc } from './doc';
 import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
@@ -464,8 +465,11 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
       for (const b of lying.bears) by.set(b.why, (by.get(b.why) ?? new Set()).add(b.edge));
       return joinMixed([...by].map(([why, l]): Mixed => mix`${F([...l].map((e) => uiText(EDGES[e])).join(', '))}: ${F(uiText(HELD[why]))}`), ', ');
     };
+    const heap = (weight: string, from: string): Mixed => mix`그 가운데 한 자리에 몰린 것 ${F(weight)}(왼쪽 끝에서 ${F(from)})`;
     const told = (x: Sagged): Mixed[] => [
-      [`${fine(x.sag)} ${unit} 처짐`], mix`폭 ${F(`${n(x.span)} ${unit}`)}의 ${F(fmtNum(x.span / x.sag, 0))}분의 1`, mix`놓은 무게 ${F(mass(x.kg))}`, mix`받침 ${put(propped(x))}`,
+      [`${fine(x.sag)} ${unit} 처짐`], mix`폭 ${F(`${n(x.span)} ${unit}`)}의 ${F(fmtNum(x.span / x.sag, 0))}분의 1`, mix`놓은 무게 ${F(mass(x.kg))}`,
+      ...(x.spot ? [heap(mass(x.spot.kg), `${n(x.spot.x)} ${unit}`)] : []),
+      mix`받침 ${put(propped(x))}`,
       ...(x.lying.bands.length ? [['앞이나 밑에 붙인 띠까지 셈함']] : []), ...(x.lying.shy ? [['뒤에 닿기만 한 것은 받침으로 보지 않음']] : []),
       ...(x.other === null ? [] : [v.fixed ? mix`끝이 얹혔을 뿐이면 ${F(`${fine(x.other)} ${unit}`)}` : mix`끝이 완전히 물렸으면 ${F(`${fine(x.other)} ${unit}`)}`]), ...(x.self ? [] : [['밀도를 넣지 않아 제 무게는 빠짐']]), ...(x.even ? [['정사각형이라 결을 더 처지는 쪽으로 봄']] : []),
     ];
@@ -486,11 +490,20 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
       ...(hole.length ? [[`크게 뚫거나 따내 네모로 볼 수 없는 판 ${fmtCount(hole.length)}개는 셈하지 않음`]] : []), ...(free.length ? [mix`받치는 것을 찾지 못한 판: ${put(partsName(model, list, furn, free.map((x) => x.k)))}`] : []), ...(v.least === null && sagged.some((x) => !x.lack) ? [['봐주는 처짐을 넣지 않아 넘는지는 보지 않음']] : []));
     // ── 넘어짐 ──
     const blank = { hung: 0, foot: 0, dense: 0 };
-    for (const x of (yield* tipAll(model, list, furn, bears, v, every))) {
+    let hooked = false;
+    for (const x of (yield* tipAll(model, list, furn, bears, v, every, sagged))) {
       const { unit: own, ask, sight } = model.units[x.unit]!;
       if (x.lack) { blank[x.lack]++; continue; }
       const who_: Mixed = own ? mix`가구 ${F(String(own.no))}` : ['가구'];
       const high = `${n(x.high)} ${unit}`;
+      if (x.hung) {
+        // 두 걸이와 자세 가운데 가장 큰 것
+        const most = (of: (h: Hook) => number, how: 'plain' | 'pushed'): { v: number; pose: Pose } | null => x.hung!.reduce<{ v: number; pose: Pose } | null>((m, p) => { const l = p[how]; const top = l && Math.max(of(l[0]), of(l[1])); return top !== null && (!m || top > m.v + 1e-6) ? { v: top, pose: p.pose } : m; }, null);
+        const say2 = (how: 'plain' | 'pushed'): Mixed[] => { const [down, pulled] = [most((h) => h.down, how), most((h) => h.out, how)]; return down && pulled ? [how === 'pushed' ? mix`끝을 ${F(force(v.push!))}의 힘으로 누르면 걸이 하나가 아래로 지는 힘 ${F(force(down.v))}(${F(uiText(POSES[down.pose]))})` : mix`걸이 하나가 아래로 지는 힘 ${F(force(down.v))}(${F(uiText(POSES[down.pose]))})`, mix`벽에서 빠지게 하는 힘 ${F(force(pulled.v))}(${F(uiText(POSES[pulled.pose]))})`] : []; };
+        look('tip', mix`${put(who_)}: ${put(joinMixed([['벽에 건 장'], [F(mass(x.kg))], ...(x.goods === null ? [['하중을 넣지 않아 놓은 물건은 빠짐'] as Mixed] : [mix`놓은 물건 ${F(mass(x.goods!))}`]), ...say2('plain'), ...say2('pushed'), ...(x.bare ? [[`무게를 넣지 않은 철물 ${fmtCount(x.bare)}개는 빠짐`] as Mixed] : [])]))}`);
+        hooked = true;
+        continue;
+      }
       for (const { pose, plain, pushed, moved } of x.poses) {
         if (!(plain.pull > 0) && !(pushed && pushed.pull > 0)) continue;
         const text = joinMixed([[POSES[pose]], plain.pull > 0 ? ['누르지 않아도 앞으로 넘어감'] : mix`끝을 ${F(force(v.push!))}의 힘으로 누르면 앞으로 넘어감`, ...(plain.pull > 0 ? [mix`벽에 거는 힘 ${F(force(plain.pull))}(바닥에서 ${F(high)})`] : []), ...(pushed && pushed.pull > 0 ? [plain.pull > 0 ? mix`끝을 ${F(force(v.push!))}의 힘으로 누르면 벽에 거는 힘 ${F(force(pushed.pull))}` : mix`벽에 거는 힘 ${F(force(pushed.pull))}(바닥에서 ${F(high)})`] : [])]);
@@ -500,7 +513,7 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
       const times = (t: Tipped['poses'][number]['plain']): string => (t.over > 0 ? fmtNum(Math.min(99, t.hold / t.over), 1) : '99+');
       look('tip', mix`${put(who_)}: ${put(joinMixed([[F(mass(x.kg))], mix`딛은 앞 끝에서 무게중심까지 ${F(`${n(x.back)} ${unit}`)}`, ...x.poses.filter((p) => p.pose !== 'shut').map((p): Mixed => mix`${F(uiText(POSES[p.pose]))} 버티는 힘이 넘기는 힘의 ${F(times(p.plain))}배${put(p.pushed ? mix`, 누르면 ${F(times(p.pushed))}배` : [])}`), ...(x.bare ? [[`무게를 넣지 않은 철물 ${fmtCount(x.bare)}개는 빠짐`]] : [])]))}`);
     }
-    look('tip', ...(blank.dense ? [[`밀도를 넣지 않은 재질이 있어 셈하지 않은 가구 ${fmtCount(blank.dense)}개`]] : []), ...(blank.hung ? [[`바닥에 서지 않은 가구 ${fmtCount(blank.hung)}개는 보지 않음`]] : []), ...(blank.foot ? [[`바닥에 닿은 데를 찾지 못한 가구 ${fmtCount(blank.foot)}개`]] : []), ['벽이나 옆 장에 걸지 않고 홀로 선 것으로 봄']);
+    look('tip', ...(blank.dense ? [[`밀도를 넣지 않은 재질이 있어 셈하지 않은 가구 ${fmtCount(blank.dense)}개`]] : []), ...(blank.hung ? [[`바닥에 서지 않은 가구 ${fmtCount(blank.hung)}개는 걸이의 자리를 넣지 않아 보지 않음`]] : []), ...(hooked ? [['벽에 건 장은 두 끝에 걸이가 하나씩 있고 뒤의 아래 끝이 벽에 닿은 것으로 봄'], ['벽과 앵커가 버티는지는 보지 않음']] : []), ...(blank.foot ? [[`바닥에 닿은 데를 찾지 못한 가구 ${fmtCount(blank.foot)}개`]] : []), ['벽이나 옆 장에 걸지 않고 홀로 선 것으로 봄']);
   } else for (const k of ['sag', 'tip'] as const) look(k, ['셈에 드는 값을 넣지 않아 보지 않음']);
   yield;
 

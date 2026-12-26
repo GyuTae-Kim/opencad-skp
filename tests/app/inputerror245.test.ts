@@ -84,7 +84,7 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   36: { what: '작업 묶음에 넣을 가구 번호', handling: '오류 글(칸 묶음 바로 아래 role=alert — 읽지 못한 글·나눈 가구에 없는 번호)', verdict: '(가)(나)(다) 지킴 — 꼴 예시(1, 3~5)를 말하고 aria-invalid·aria-describedby로 칸에 잇고, 고쳐 치면 거둠(apart589)' },
   37: { what: '치수 도면·조립 그림의 가구(select), 작업 묶음의 가구마다 나눠 넣기(체크)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   // 593차
-  38: { what: '이름표에 가구 번호와 이름 넣기(체크), 찍는 차례(select)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
+  38: { what: '이름표에 가구 번호와 이름, QR 넣기(체크), 찍는 차례(select)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   // 595차
   39: { what: '이미 자른 개수 고치기 — 번호마다의 개수', handling: '오류 글(접는 묶음의 머리 아래 role=alert — 0 이상의 정수가 아닌 것)', verdict: '(가)(나)(다) 지킴 — 받는 값을 말하고 aria-invalid·aria-describedby로 칸에 잇고, 치는 대로 보므로 고쳐 치면 거둠. 읽을 수 없는 동안에는 앞의 개수로 셈함(redo595)' },
   40: { what: '재료로 쓸 남은 부품(체크)', handling: '받을 수 없는 값 없음(켬·끔). 쓸 장수는 20번의 칸', verdict: '셈 밖' },
@@ -105,7 +105,7 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   50: { what: '도면 한 벌의 글(건명 · 작성자 · 도면 이름)과 축척 직접 넣기', handling: '축척을 읽지 못하면 그 장면의 상태 줄에 쓸 수 있는 꼴(「축척을 1:25처럼 적으세요.」), aria-invalid, 인쇄와 DXF 단추는 쓰지 못함. 다른 글은 어떤 것이든 그대로 적는다', verdict: '지킴' },
   // 601차
   51: { what: '작업장 화면의 이름표의 번호', handling: '오류 글(칸 바로 아래 role=alert — 「부품」 목록에 없는 번호). 이름표에 적힌 「12 (3/4)」 꼴도 앞의 수만 읽는다', verdict: '(가)(나)(다) 지킴 — 까닭 글이 무엇이 없는지 말하고 aria-invalid·aria-describedby로 칸에 잇고, 고쳐 치면 거둠' },
-  52: { what: '작업장의 「3D에는 남은 것만 보이기」(체크)와 3D에서 숨길 단계(select)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
+  52: { what: '작업장의 「3D에는 남은 것만 보이기」와 더할 단계의 「엣지를 고른 부품만」(체크)와 3D에서 숨길 단계(select)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   // 602차
   53: { what: '굳은 원판과 원재의 빈 자리에도 새 부품을 앉히기(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   // 603차
@@ -150,7 +150,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   84: { what: '벽의 폭과 천장, 필러 · 상판 · 걸레받이의 길이, 기둥과 창, 옆 벽의 것과 귀의 필러의 폭(618차), 줄마다의 정한 폭과 자리, 보관할 장의 한계', handling: '오류 글(role=alert — 「길이를 읽지 못했습니다. 0보다 큰 길이를 넣으세요.」)과 aria-invalid · aria-describedby. 친 글은 남겨 둔다. 비워도 되는 칸은 비우면 보관한 크기거나 보지 않는다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
   85: { what: '보관할 가구 · 장 · 재질 · 기억한 벽(select), 장의 이름, 더할 판(체크), 나누는 법(radio)', handling: '받을 수 없는 값 없음(고르기, 글 그대로, 켬·끔). 이름 없이 보관하거나 가장 크게가 가장 작게보다 작으면 오류 글(〃)로 까닭을 말하고 그 칸으로 초점', verdict: '셈 밖' },
   // 618차
-  86: { what: '만들기 전 점검의 재질마다의 탄성 계수와 밀도, 판마다 따로 넣는 무게', handling: '오류 글(role=alert — 「0보다 큰 수를 넣으세요.」 · 「0이거나 0보다 큰 수를 넣으세요.」)과 aria-invalid. 친 글은 남겨 두고 앞의 값으로 셈한 답을 그대로 둔다. 비우면 그 셈을 하지 않는다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
+  86: { what: '만들기 전 점검의 재질마다의 탄성 계수와 밀도, 판마다 따로 넣는 무게와 한 자리에 몰린 무게, 그 자리(619차)', handling: '오류 글(role=alert — 「0보다 큰 수를 넣으세요.」 · 「0이거나 0보다 큰 수를 넣으세요.」)과 aria-invalid. 친 글은 남겨 두고 앞의 값으로 셈한 답을 그대로 둔다. 비우면 그 셈을 하지 않는다', verdict: '(가)(나)(다) 지킴 — 까닭과 쓸 수 있는 값을 글로' },
+  // 619차
+  87: { what: '작업장에 더할 단계의 이름', handling: '오류 글(role=alert — 이름이 비었거나 같은 이름이 있음)과 aria-invalid, 그 칸으로 초점. 친 글은 남는다', verdict: '(가)(나)(다) 지킴 — 까닭 글이 무엇을 고칠지 말한다' },
   83: { what: '맞출 벽 · 기억한 벽 · 놓는 자리 · 필러의 판 · 무엇 · 어느 벽(select), 잰 벽의 이름, 더할 필러(체크)', handling: '받을 수 없는 값 없음(고르기, 글 그대로, 켬·끔). 이름 없이 기억하려 하면 상태 글로 「잰 벽의 이름을 먼저 넣으세요.」와 그 칸으로 초점', verdict: '셈 밖' },
   // 607차
   62: { what: '포장과 출고의 현장이나 고객의 이름', handling: '적은 그대로 받는다', verdict: '셈 밖' },
@@ -177,7 +179,8 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/platesview.ts': [['radio', 19], ['checkbox', 19]],
   'app/printscale.ts': [['select', 17], ['text', 18], ['select', 17]],
   'app/infotab.ts': [['file', 15], ['checkbox', 8], ['search', 2], ['checkbox', 8], ['checkbox', 8]],
-  'app/labelview.ts': [['text', 23], ['select', 24], ['checkbox', 38], ['select', 38]],
+  // 619차 +1: QR 넣기(체크)
+  'app/labelview.ts': [['text', 23], ['select', 24], ['checkbox', 38], ['select', 38], ['checkbox', 38]],
   'app/nestview.ts': [['text', 73], ['checkbox', 74], ['select', 74], ['text', 20], ['checkbox', 21], ['checkbox', 53], ['checkbox', 76], ['select', 22], ['select', 22]],
   'app/openurl.ts': [['url', 11]],
   'app/recut.ts': [['checkbox', 27], ['text', 39]],
@@ -198,10 +201,11 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/quoteview.ts': [['text', 58], ['select', 57], ['textarea', 59], ['checkbox', 57], ['date', 57], ['checkbox', 57], ['select', 57]],
   'app/ordersample.ts': [['select', 48], ['select', 48], ['select', 48], ['checkbox', 48]],
   'app/sheetsview.ts': [['select', 49], ['text', 50], ['checkbox', 49], ['select', 49], ['checkbox', 49]],
-  'app/shopview.ts': [['text', 51], ['checkbox', 52], ['select', 52]],
+  // 619차: 더할 단계의 이름과 「엣지를 고른 부품만」
+  'app/shopview.ts': [['text', 51], ['text', 87], ['checkbox', 52], ['checkbox', 52], ['select', 52]],
   'app/stepview.ts': [['select', 54], ['select', 54]],
   // 618차: 붙인 끝을 보는 법(select), 재질마다의 값 · 판마다의 무게
-  'app/checkview.ts': [['select', 55], ['select', 55], ['text', 56], ['checkbox', 55], ['select', 55], ['text', 86], ['text', 86]],
+  'app/checkview.ts': [['select', 55], ['select', 55], ['text', 56], ['checkbox', 55], ['select', 55], ['text', 86], ['text', 86], ['text', 86], ['text', 86]],
   'app/orderview.ts': [['select', 46], ['text', 47], ['checkbox', 46], ['select', 46], ['select', 46]],
   'app/goodsview.ts': [['checkbox', 41], ['checkbox', 42], ['checkbox', 43]],
   'app/panel.ts': [['checkbox', 8], ['checkbox', 8], ['checkbox', 8]],

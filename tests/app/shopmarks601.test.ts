@@ -1,14 +1,14 @@
 /**
  * 601차: 작업장의 표시의 셈(src/app/shopmarks.ts)과, 고친 파일 · 다른 기기로 잇는 것(furnview.ts · keep.ts). 답은 지은 표에서 바로 낸다. 무작위 모형과 견준 것은 README가 말한다. 화면은 tests/app/shopview601.test.ts
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDoc } from '../../src/app/doc';
 import { FurnView } from '../../src/app/furnview';
 import { Keep } from '../../src/app/keep';
 import { noOf } from '../../src/app/partno';
 import type { PlateList } from '../../src/app/protocol';
 import { recutPicks } from '../../src/app/recut';
-import { carryMarks, cleared, did, type DonePiece, type KeptDone, keyOf, leftOf, marked, nextOf, packDone, type Pieces, readDone, readMarks, writeMarks } from '../../src/app/shopmarks';
+import { carryMarks, cleared, did, type DonePiece, type KeptDone, keyOf, leftOf, marked, nextOf, packDone, type Pieces, readDone, readMarks, stamped, writeMarks } from '../../src/app/shopmarks';
 import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
 import { skpToScene } from '../../src/index';
 import { cabinet, type Group, type Placed, suites } from '../suites';
@@ -82,7 +82,7 @@ describe('601차: 작업장의 표시', () => {
   it('적은 것은 그대로 읽고, 읽지 못하는 표시는 버린다', () => {
     const d: KeptDone = { list: [{ no: 3, mask: 5, at: '12/0/36', path: 'abcdef01', own: '', unit: 2 }], lost: [{ no: 4, why: 'fewer', size: [1, 2, 3], n: [1, 0, 2] }], seen: true, from: true, plan: '01234567' };
     expect(readDone(JSON.parse(JSON.stringify(packDone(d))))).toEqual(d);
-    expect(readDone({ l: [[0, 1, '1', '', '', 0], [1, 8, '1', '', '', 0], [1, 1, 5, '', '', 0], [1, 1, '1', 'x', '', 0], 7, [2, 1, '9', '', '', 0]], x: [[1, 3, [], [0, 0, 0]]], p: '<b>' })).toEqual({ list: [{ no: 2, mask: 1, at: '9', path: '', own: '', unit: 0 }] });
+    expect(readDone({ l: [[0, 1, '1', '', '', 0], [1, 256, '1', '', '', 0], [1, 1, 5, '', '', 0], [1, 1, '1', 'x', '', 0], 7, [2, 1, '9', '', '', 0]], x: [[1, 3, [], [0, 0, 0]]], p: '<b>' })).toEqual({ list: [{ no: 2, mask: 1, at: '9', path: '', own: '', unit: 0 }] });
     expect(readDone({ s: true })).toBeNull();
   });
   it('같은 파일은 그대로 되살린다. 고친 파일에서는 그대로인 부품만 이어지고, 바뀐 부품은 풀렸다고 번호와 크기로 말하며, 새로 자를 것은 표시한 것만 뺀다', async () => {
@@ -141,7 +141,7 @@ describe('601차: 작업장의 표시', () => {
     const b = await open([[{ name: 'Z', boards: cabinet('Z', 600, 720) }, [-600, 0, 0], I, 9], [A, [0, 0, 0], I, 1], [{ name: '상판', kids: [[['상판', [0, 0, 0], [800, 600, 30]], [0, 0, 0], I, 6]] }, [0, -900, 0], I, 5]], 2, s);
     expect([b.says(), lost(b.v.marked()).map((x) => x.split(' ').slice(1).join(' ')), b.v.marked()!.list.length]).toEqual([['A-옆판 4', 'A-옆판 4'], ['gone 900×600×30 1/0/0'], 2]);
   });
-  it('다른 기기로 옮긴 표시는 이름 없이 담기고, 이미 표시한 기기에서는 더 나아간 쪽으로 더하며, 고친 파일에서도 맞는 부품에만 준다', async () => {
+  it('다른 기기로 옮긴 표시는 이름 없이 담기고, 이미 표시한 기기에서는 합치며, 고친 파일에서도 맞는 부품에만 준다', async () => {
     const [s, t] = [store(), store()];
     const a = await open(row, 1, s);
     a.mark('A-옆판', 1, 2);
@@ -151,11 +151,41 @@ describe('601차: 작업장의 표시', () => {
     const b = await open(row, 1, t);
     b.mark('A-옆판', 2);
     b.mark('C-밑판', 1);
-    expect(await b.v.takeWork(text)).toEqual({ read: 3, whole: false, other: false });
+    expect(await b.v.takeWork(text)).toEqual({ read: 3, whole: false, other: false, more: 2 });
     expect(b.says()).toEqual(['A-옆판 1', 'A-옆판 3', 'B-선반 4', 'C-밑판 1']);
     const other = await open([[group('B', 850, 300), [0, 0, 0], I, 2], [A, [900, 0, 0], I, 1]], 5, store());
     expect([await other.v.takeWork(text), other.says(), lost(other.v.marked()).map((x) => x.split(' ')[1])]).toEqual([{ read: 3, whole: true, other: false }, ['A-옆판 1', 'A-옆판 1'], ['gone']]);
     const far = await open([[{ name: 'Z', boards: cabinet('Z', 333, 900) }, [0, 0, 0], I, 77]], 6, store());
     expect([await far.v.takeWork(text), await far.v.takeWork('{}'), await far.v.takeWork(text.replace('"v":1', '"v":2')), far.v.marked()]).toEqual(['none', 'bad', 'new', null]);
+  });
+  it('619차: 두 기기에서 따로 누른 것을 합치면 늦게 누른 쪽이다: 저쪽에서 푼 것이 되살아나지 않는다. 고친 파일로도 때와 더한 단계가 이어진다', async () => {
+    let clock = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 10_000));
+    const [s, t] = [store(), store()];
+    // 판마다 GUID가 있다. 없으면 고친 파일에서 푼 것이 어느 판인지 몰라 푼 때는 잇지 않는다
+    const placed: Placed[] = [[own(A, 11), [0, 0, 0], I, 1], [own(B, 21), [600, 0, 0], I, 2], [own(C, 31), [1400, 0, 0], I, 3]];
+    const [a, b] = [await open(placed, 1, s), await open(placed, 1, t)];
+    /** 작업장 화면이 적는 꼴로: 이름의 첫 부품에 단계를 더하거나 푼다 */
+    const press = (x: typeof a, name: string, mask: number): void => {
+      const { done, pieces } = x.v.desk()!;
+      const r = x.list.rows.findIndex((q) => q.names.includes(name));
+      const id = pieces.id(r, 0);
+      const was = done.list.find((q) => q.at === id.at)?.mask ?? 0;
+      x.v.tick({ ...done, extra: [{ id: 4, name: '엣지' }], list: [...done.list.filter((q) => q.at !== id.at), ...(mask ? [{ ...id, no: pieces.rows[r]!.no, mask, unit: pieces.unit(r, 0) }] : [])], when: stamped(done.when, new Map([[id.at, was]]), new Map([[id.at, mask]]), Math.floor(Date.now() / 1000), () => id.path, mask ? null : 1) });
+    };
+    press(a, 'A-밑판', 1);
+    press(a, 'C-밑판', 8);
+    expect(await b.v.takeWork(a.v.workText()!)).toMatchObject({ whole: true });
+    // 가에서는 잘못 누른 것을 풀고, 나에서는 다른 것을 더 했다
+    press(a, 'A-밑판', 0);
+    press(b, 'C-밑판', 10);
+    const got = await b.v.takeWork(a.v.workText()!);
+    expect([got, b.says()]).toEqual([{ read: 1, whole: false, other: false, more: 0, less: [{ row: expect.any(Number), nth: 0, mine: 1, theirs: 0, now: 0 }] }, ['C-밑판 10']]);
+    expect([await a.v.takeWork(b.v.workText()!), a.says()]).toEqual([expect.objectContaining({ more: 1 }), ['C-밑판 10']]);
+    // B를 넓힌 파일: A와 C는 그대로라 때까지 이어진다
+    const next = await open([[own(A, 11), [0, 900, 0], I, 1], [own(group('B', 850, 300), 21), [600, 0, 0], I, 2], [own(C, 31), [3000, 0, 0], I, 3]], 2, t);
+    const { extra, when } = next.v.marked()!;
+    expect([next.says(), extra, when!.map((x) => x.t.map(Math.sign))]).toEqual([['C-밑판 10'], [{ id: 4, name: '엣지' }], expect.arrayContaining([[0, 1, 0, 1], [-1]])]);
+    vi.restoreAllMocks();
   });
 });

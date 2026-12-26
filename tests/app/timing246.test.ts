@@ -96,6 +96,9 @@ const TIMED: Record<number, Row> = {
   // 610차
   33: { what: '발주 목록에서 손을 뗀 다음, 누른 단추의 일이 끝나고 미룬 그리기를 하기', verdict: '셈 밖', why: '친 값과 초점이 간 칸이 그대로 남음 — 닫지 않음' },
   34: { what: '발주 목록의 칸을 고친 다음 다시 그리기', verdict: '셈 밖', why: '〃' },
+  35: { what: '카메라에서 QR을 읽는 사이의 쉼', verdict: '셈 밖', why: '읽거나 그만둘 때까지 이어서 읽음 — 닫지 않음(619차)' },
+  37: { what: '손가락을 뗀 다음 click을 기다리기', verdict: '셈 밖', why: '미룬 그리기를 풀 뿐 — 닫지 않음(619차)' },
+  36: { what: '누르는 중에 부른 그리기를 손을 뗀 다음 하기', verdict: '셈 밖', why: '친 값과 초점이 간 칸이 그대로 남음 — 닫지 않음(619차)' },
   30: { what: '판 부품 DXF를 나눠 적는 다음 몫', verdict: '셈 밖', why: '화면에 돌려준 뒤 이어서 적음 — 닫지 않음' },
 };
 
@@ -116,6 +119,8 @@ const CALLS: Record<string, [count: number, rows: number[]]> = {
   'app/apartmesh.ts': [1, [31]],
   'app/apartview.ts': [1, [32]],
   'app/stockview.ts': [2, [34, 33]],
+  'app/scan.ts': [1, [35]],
+  'app/press.ts': [2, [36, 37]],
   'app/printscale.ts': [1, [28]],
   'app/release.ts': [1, [26]],
   'convert/tool.ts': [1, [25]],
@@ -124,7 +129,7 @@ const CALLS: Record<string, [count: number, rows: number[]]> = {
 
 const SRC = resolve(__dirname, '../../src');
 const TIMER = /\b(?:setTimeout|setInterval|requestIdleCallback)\(/g;
-const ROWS = Array.from({ length: 34 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 37 }, (_, i) => i + 1);
 
 describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
   it('src의 시간 함수 부름이 모두 표(CALLS)에 들고 그 줄이 판정을 가진다 — 새 자리는 표에 더해야 통과, 애니메이션·전환 끝으로 닫는 길은 없고 CSS 키프레임은 모름 꼴 막대 하나', () => {
@@ -159,7 +164,7 @@ describe('246차 감사 표 — 시간으로 닫는 자리(소스 글)', () => {
     // 574차: 셈 밖 28(+1 — 판 부품 DXF를 나눠 적기)
     // 565차: 셈 밖 27(+1 — 재단 배치를 나눠 셈하기)
     // 561차: 셈 밖 26(+1 — 축척을 고를 수 있는 보기인지 살피기)
-    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([2, 0, 32]);
+    expect([by('고침'), by('지킴'), by('셈 밖')]).toEqual([2, 0, 35]);
   });
 
   it('앱: 잠깐 알림 칸에는 버튼이 없고(읽기만) 부르는 곳 둘은 기본 1.6초, 동작 버튼이 든 알림 상자(✕·다시 시도)·새 판 띠(새로 고침)에는 시간 닫힘이 없다 — app.ts 타이머 셋은 표 2·3·4', () => {

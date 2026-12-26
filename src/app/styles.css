@@ -4375,6 +4375,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   height: 100%;
 }
 
+.label-qr > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .label-shapes {
   height: 0;
   overflow: hidden;
@@ -4498,6 +4504,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   font-weight: 400;
 }
 
+/* 619차: 이름을 끼운 조각도 그 글과 같은 굵기로 */
+.shop-btn b span,
+.shop-one-go span {
+  font-weight: inherit;
+}
+
 .shop-stages,
 .shop-tabs {
   display: grid;
@@ -4538,6 +4550,60 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .shop-label {
   flex: 0 1 auto;
+}
+
+/* 619차: 더한 단계마다의 이름과 「빼기」 */
+.shop-more-stages li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  margin-block: 4px;
+}
+
+/* 619차: 이름표의 QR로 한 장 찾기 */
+.shop-side > .shop-scan {
+  width: 100%;
+}
+
+.shop-video {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  max-height: 60vh;
+  margin: 8px 0;
+  background: #000;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.shop-video[hidden] {
+  display: none;
+}
+
+.shop-one {
+  margin: 10px 0 14px;
+  padding: 10px 12px 12px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+}
+
+.shop-one > h4 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.shop-one-go {
+  width: 100%;
+  min-height: 72px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.shop-each {
+  margin: 12px 0 4px;
 }
 
 .shop-input {
@@ -5716,6 +5782,26 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 .nest-turn > .nest-input {
   width: auto;
   max-width: 100%;
+}
+
+/* 619차 판의 두께 바꾸기: 새 두께와 그대로 둘 면 */
+.nest-turn.resize-thick {
+  display: block;
+}
+
+.nest-turn > .resize-thick-in {
+  display: flex;
+  gap: 6px;
+}
+
+.resize-thick-in > input {
+  flex: 0 1 80px;
+  min-width: 60px;
+}
+
+.resize-thick-in > select {
+  flex: 1 1 120px;
+  min-width: 0;
 }
 
 /* 613차 굳은 원판의 남는 토막 */

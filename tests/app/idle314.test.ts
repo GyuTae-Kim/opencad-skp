@@ -538,6 +538,10 @@ describe('314차 소스 글 — 고리·시계 자리 표(자리마다 멈춤 �
     'src/app/apartview.ts': [0, 1, 0],
     // 610차 +2 setTimeout: 발주 목록의 칸을 고친 다음 한 번 다시 그림(누르는 중이면 손을 뗀 다음 한 번) — 고리 아님, 칸이 없어졌으면 아무 일 없음
     'src/app/stockview.ts': [0, 2, 0],
+    // 619차 +1 setTimeout: 카메라에서 QR을 읽는 사이의 쉼 — 읽거나 그만두거나 화면을 닫으면 끝나고, 그때 카메라도 끈다
+    'src/app/scan.ts': [0, 1, 0],
+    // 619차 +2 setTimeout: 누르는 중에 부른 그리기를 손을 뗀 다음 한 번(미룬 것이 있을 때만) · 손가락을 뗀 다음 click을 기다리는 한 번
+    'src/app/press.ts': [0, 2, 0],
     // SKP STL 변환 쪽 +1 setTimeout: 내려받기 주소를 4초 뒤 한 번 풀고 끝(앱 exporter.ts와 같은 길 — 고리 아님)
     'src/convert/tool.ts': [0, 1, 0],
     'src/worker/textures.ts': [0, 1, 0],

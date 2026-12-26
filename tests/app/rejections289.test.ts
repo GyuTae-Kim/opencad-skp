@@ -239,6 +239,12 @@ const VOID_SITES: Record<string, How> = {
   // 597차 +1: 철물에서 뺄 것이 달라져 처음부터 나누기와 지운 뒤의 초점(ready는 거절하지 않는다), 고친 것 적기는 부른 쪽이 기다린다
   'furnview.ts this.ready': { n: 3, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'furnview.ts this.back': { n: 1, inner: [['src/app/furnview.ts', 'back', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  // 619차 이름표의 QR: 조각을 받지 못하면 알리고, 나누지 못하면 그 묶음의 까닭 줄 — QR 없이 뽑힌다. 읽는 자리와 남은 것의 표는 못 하면 그 자리에 까닭을 적는다
+  'labelview.ts fetch_': { n: 2, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/], ['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'scan.ts this.photo': { n: 1, inner: [['src/app/scan.ts', 'photo', /await createImageBitmap\(file\)[\s\S]*\} catch \{/]] },
+  'scan.ts this.camera': { n: 1, inner: [['src/app/scan.ts', 'camera', /await navigator\.mediaDevices\.getUserMedia\([\s\S]*\} catch \(e\) \{/]] },
+  'shopview.ts this.openScan': { n: 2, inner: [['src/app/scan.ts', 'camera', /await navigator\.mediaDevices\.getUserMedia\([\s\S]*\} catch \(e\) \{/]] },
+  'shopview.ts this.saveList': { n: 3, inner: [['src/app/shopview.ts', 'saveList', /await listXlsx\(x\)[\s\S]*\} catch \(e\) \{/]] },
   'labelview.ts wait.then': { n: 1, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 594차: 부품 번호를 정하기와 적기(조각을 받지 못하면 알리고, 나누지 못하면 묶음의 까닭 줄 — 번호는 목록의 차례로 남는다)
   // 595차 +1: 고른 부품의 이름표를 펼 때

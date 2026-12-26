@@ -76,7 +76,7 @@ const open = async ({ scene, out }: Made, print?: number) => {
   bars.set(list, out.prints ?? null);
   const calls: string[] = [];
   const boxes: { min: readonly number[]; max: readonly number[] }[] = [];
-  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호'), rehung: () => void calls.push('다시 닮'), layAt: (row, nth) => out.lays?.[row]?.[nth] ?? null, widen: (no, mm) => void calls.push(`폭 ${no} ${mm.toFixed(1)}`), notify: (s) => void calls.push(`알림 ${s}`) }, d, furn, nest, bars);
+  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호'), rehung: () => void calls.push('다시 닮'), layAt: (row, nth) => out.lays?.[row]?.[nth] ?? null, widen: (no, mm, board) => void calls.push(board === undefined ? `폭 ${no} ${mm.toFixed(1)}` : `두께 ${no} ${mm} ${board}`), notify: (s) => void calls.push(`알림 ${s}`) }, d, furn, nest, bars);
   view.set(list, out.shapes!);
   view.render(root);
   view.open();
@@ -222,7 +222,7 @@ describe('604차: 만들기 전 점검', () => {
     await a.set('[data-check-field="sizes"]', '18');
     expect(a.rows().filter((s) => s.includes('쓰는 두께 가운데 가장 가까운 것 18 mm')).length).toBe(a.list.rows.filter((r) => r.size[2] !== 18).length);
     forgetChecks();
-    expect(loadChecks('mm', false)).toEqual({ typed: { thin: '2', edge: '3', loose: '3', angle: '85', sizes: '18', lap: '', pass: '', play: '', load: '', least: '600', creep: '', ends: '', pull: '', push: '', high: '' }, off: ['pull'] });
+    expect(loadChecks('mm', false)).toEqual({ typed: { thin: '2', edge: '3', loose: '3', angle: '85', sizes: '18', lap: '', pass: '', play: '', load: '', least: '600', creep: '', ends: '', pull: '', push: '', high: '', hook: '' }, off: ['pull'] });
     expect([readField('sizes', '18; 4,5', 'mm', true), readField('thin', '1/16', 'in', false), readField('sizes', '18, x', 'mm', false)]).toEqual([[18, 4.5], expect.closeTo(1.5875), null]);
   });
   it('원판에 들지 않는 판을 「원판에 앉히기」에 적은 크기로 본다', async () => {
@@ -296,23 +296,38 @@ describe('604차: 만들기 전 점검', () => {
     expect(Math.abs(Number(/\| ([\d.]+) mm 처짐/.exec(shelf)![1]) - w)).toBeLessThan(0.02 * w);
     [...a.root.querySelectorAll<HTMLElement>('.check-widen')].at(-1)!.click();
     expect(a.calls.at(-1)).toBe(`폭 0 ${(900 - 864 + wide).toFixed(1)}`);
+    // 619차: 말한 두께로 바꿔 짓기
+    [...a.root.querySelectorAll<HTMLElement>('.check-thick')].at(-1)!.click();
+    expect(a.calls.at(-1)).toMatch(new RegExp(`^두께 0 ${thick} \\d+$`));
     // 판마다 넣은 무게는 이 파일에 기억한다
-    const i = [...a.root.querySelectorAll('.check-shelves label')].findIndex((x) => x.textContent!.includes('장-선반'));
-    const box = a.root.querySelectorAll<HTMLInputElement>('.check-shelves input')[i]!;
+    const own = [...a.root.querySelectorAll('.check-shelves fieldset')].find((x) => x.querySelector('legend')!.textContent!.includes('장-선반'))!;
+    const box = own.querySelector<HTMLInputElement>('[data-check-shelf]')!;
     box.value = '2';
     box.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(only('장-선반')).toEqual([]), { interval: 5, timeout: 5_000 });
     expect(a.furn.kept!.shelves).toEqual([[expect.any(String), 2]]);
+    // 619차: 한 자리에 몰린 40 kg을 왼쪽 끝에서 폭의 4분의 1에. 두 하중의 처짐을 자리마다 더한 것 가운데 가장 큰 것이다
+    const put_ = async (at: string, text: string): Promise<void> => { const el = [...a.root.querySelectorAll('.check-shelves fieldset')].find((x) => x.querySelector('legend')!.textContent!.includes('장-선반'))!.querySelector<HTMLInputElement>(`[data-check-${at}]`)!; el.value = text; el.dispatchEvent(new Event('change')); };
+    await put_('heap', '40');
+    await vi.waitFor(() => expect(only('장-선반')).toHaveLength(1), { interval: 5, timeout: 5_000 });
+    await put_('spot', '216');
+    await vi.waitFor(() => expect(only('장-선반')[0]).toContain('그 가운데 한 자리에 몰린 것 40 kg(왼쪽 끝에서 216 mm)'), { interval: 5, timeout: 5_000 });
+    const [EI, L, g] = [2500 * ((360 * 18 ** 3) / 12), 864, 9.80665];
+    const [q, b] = [(2 * g) / L, L - 216];
+    const deep = Math.max(...Array.from({ length: L + 1 }, (_, x) => (q * x * (L ** 3 - 2 * L * x * x + x ** 3)) / 24 / EI + (x <= 216 ? (40 * g * b * x * (L * L - b * b - x * x)) / 6 / L / EI : (40 * g * 216 * (L - x) * (2 * L * x - x * x - 216 ** 2)) / 6 / L / EI)));
+    expect(Math.abs(Number(/\| ([\d.]+) mm 처짐/.exec(only('장-선반')[0]!)![1]) - deep)).toBeLessThan(0.02 * deep);
+    expect(a.furn.kept!.shelves).toEqual([[expect.any(String), 2, 40, 216]]);
+    await put_('heap', '');
     // ── 넘어짐 ──
     await a.set('[data-check-mat^="d-"]', '700');
     await a.set('[data-check-field="push"]', '300');
     const kg = (x: Board): number => (x[2][0] * x[2][1] * x[2][2] * 700) / 1e9;
     /** 앞(y 0)에서 뒤로 잰 모멘트(N·mm). 문은 앞으로 제 폭만큼 나간다 */
-    const own = boards.reduce((m, x) => m + kg(x) * 9.80665 * (x[0] === '장-문' ? 2 + 448 : 0 - x[1][1] - x[2][1] / 2), 0);
-    const net = own + 300 * (2 + 896);
+    const moment = boards.reduce((m, x) => m + kg(x) * 9.80665 * (x[0] === '장-문' ? 2 + 448 : 0 - x[1][1] - x[2][1] / 2), 0);
+    const net = moment + 300 * (2 + 896);
     const tip = a.rows().filter((s) => s.startsWith('가구 | '));
     // 문이 무거워 누르지 않아도 넘어간다
-    expect([own > 0, tip]).toEqual([true, [`가구 | 문을 모두 열었을 때 · 누르지 않아도 앞으로 넘어감 · 벽에 거는 힘 ${Math.round(own / 1800)} N(바닥에서 1800 mm) · 끝을 300 N의 힘으로 누르면 벽에 거는 힘 ${Math.round(net / 1800)} N`]]);
+    expect([moment > 0, tip]).toEqual([true, [`가구 | 문을 모두 열었을 때 · 누르지 않아도 앞으로 넘어감 · 벽에 거는 힘 ${Math.round(moment / 1800)} N(바닥에서 1800 mm) · 끝을 300 N의 힘으로 누르면 벽에 거는 힘 ${Math.round(net / 1800)} N`]]);
     expect(a.view.csv('ko').split('\r\n').find((x) => x.includes('넘어감'))!.split(',').slice(8, 10)).toEqual([String(+(net / 1800).toFixed(1)), '"N"']);
     // 셈한 값일 뿐이다
     const page = (await a.view.page())!;

@@ -8,23 +8,40 @@
  *   같은 번호의 부품은 서로 바꿔도 같지만 조립한 것은 그 가구에 붙어 있으므로, 다른 가구의 것에 줄 때는 조립함을 풀고 그렇다고 말한다
  * - 이을 부품이 없는 표시는 푼 것으로 적어 둔다(번호, 크기, 개수). 이미 자른 판이 남는다는 뜻이라, 사람이 보았다고 할 때까지 보인다
  * - 602차: 자르기 시작한 원판의 배치도 표시와 함께 둔다(laid.ts). 고친 파일로는 표시를 먼저 잇고, 그 답(Carried)으로 배치의 자리를 잇는다
+ * - 619차: 사람이 더한 단계(엣지 · 포장 등)는 4부터다. 앞뒤가 없고 저마다 따로지만, 하나라도 했으면 이미 잘랐다. 이름은 이 파일의 표시와 함께 둔다(extra)
+ * - 619차: 표시하거나 푼 때를 부품과 단계마다 적는다(when). 두 기기에서 따로 표시한 것을 합칠 때 늦게 누른 쪽을 쓴다: 전에는 더 나아간 쪽을 써서, 한쪽에서 잘못 눌러 푼 것이 되살아났다. 때를 적기 전의 표시는 가장 오래된 것으로 본다
  * - 일의 양: 표시한 수와 그 번호의 부품 수에 비례한다
  */
 import type { Laid } from './laid';
 import type { LoadRec } from './loads';
 
-/** 1 잘랐음, 2 가공함, 3 조립함 */
-export type Stage = 1 | 2 | 3;
-export const STAGES: readonly Stage[] = [1, 2, 3];
+/** 1 잘랐음, 2 가공함, 3 조립함. 619차: 4부터는 사람이 더한 단계 */
+export type Stage = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export const STAGES = [1, 2, 3] as const;
+/** 더할 수 있는 단계들 */
+export const EXTRAS = [4, 5, 6, 7, 8] as const;
+export interface ExtraStage {
+  id: (typeof EXTRAS)[number];
+  name: string;
+  /** 엣지를 고른 부품만 센다 */
+  edge?: true;
+}
 /** 누른 단계들(비트 0부터). 0이면 표시하지 않음 */
 export type Mask = number;
 const bit = (s: Stage): Mask => 1 << (s - 1);
 /** 그 단계까지 했는가 */
-export const did = (m: Mask, s: Stage): boolean => m >= bit(s);
+export const did = (m: Mask, s: Stage): boolean => (s === 1 ? m > 0 : s > 3 ? !!(m & bit(s)) : (m & 7) >= bit(s));
 export const marked = (m: Mask, s: Stage): Mask => m | bit(s);
-export const cleared = (m: Mask, s: Stage): Mask => m & (bit(s) - 1);
-/** 가장 뒤의 단계(없으면 0) */
-export const levelOf = (m: Mask): 0 | Stage => (m & 4 ? 3 : m & 2 ? 2 : m & 1 ? 1 : 0);
+/** 자른 것을 풀면 모두 풀린다. 더한 단계는 그것만 */
+export const cleared = (m: Mask, s: Stage): Mask => (s === 1 ? 0 : s > 3 ? m & ~bit(s) : (m & (bit(s) - 1)) | (m & ~7));
+/** 세 단계 가운데 가장 뒤의 것(없으면 0) */
+export const levelOf = (m: Mask): 0 | 1 | 2 | 3 => (m & 4 ? 3 : m & 2 ? 2 : m ? 1 : 0);
+/** 부품 한 장(이 파일에서의 자리와 GUID의 길의 지문)의 단계마다 마지막으로 누른 때(초). 표시한 것은 +, 푼 것은 −, 모르면 0 */
+export interface Timed {
+  at: string;
+  path: string;
+  t: readonly number[];
+}
 
 /** 부품 하나를 알아보는 것. at: 이 파일에서의 자리, path: 맨 위부터의 GUID의 지문, own: 그것의 GUID의 지문(없으면 빈 글) */
 export interface PieceId {
@@ -62,6 +79,9 @@ export interface KeptDone {
   load?: LoadRec;
   /** 608차: 현장에 설치한 것들(installs.ts) */
   put?: LoadRec;
+  /** 619차: 사람이 더한 단계들과, 누른 때 */
+  extra?: readonly ExtraStage[];
+  when?: readonly Timed[];
 }
 /** 지금 목록 */
 export interface Pieces {
@@ -160,7 +180,7 @@ export function carryMarks(was: KeptDone, from: readonly number[], sizes: Readon
   }
   for (const [no, all] of by) {
     const row = rowOf.get(no);
-    let left = [...all].sort((a, b) => b.mask - a.mask);
+    let left = [...all].sort((a, b) => levelOf(b.mask) - levelOf(a.mask) || b.mask - a.mask);
     if (row === undefined) {
       for (const x of left) if (unseen(x)) (hid.add(x), marks.rest.push({ ...x, at: '', unit: Math.max(0, x.unit) }));
       lose(no, 'gone', left.filter((x) => !unseen(x)));
@@ -197,7 +217,7 @@ export function carryMarks(was: KeptDone, from: readonly number[], sizes: Readon
     left = give((x) => (x.unit < 0 ? '' : `${x.unit}`), (k) => `${now.unit(row, k)}`);
     // 같은 번호의 남은 부품에: 자른 판은 그대로 쓰지만 조립함은 그 가구의 것이 아니다
     const moved = left;
-    left = give(() => '-', () => '-', (x) => (did(x.mask, 3) ? 3 : x.mask));
+    left = give(() => '-', () => '-', (x) => (did(x.mask, 3) ? (x.mask & ~7) | 3 : x.mask));
     const stay = new Set(left);
     lose(no, 'apart', moved.filter((x) => !stay.has(x) && did(x.mask, 3)));
     lose(no, 'fewer', left);
@@ -209,6 +229,12 @@ export function carryMarks(was: KeptDone, from: readonly number[], sizes: Readon
 export interface Left {
   /** 단계마다 [남은 것, 모두] */
   n: readonly [readonly [left: number, all: number], readonly [left: number, all: number], readonly [left: number, all: number]];
+}
+/** 619차: 더한 단계 하나의 [남은 것, 모두]. edge: 엣지를 고른 줄인가 */
+export function leftExtra(marks: ReadonlyMap<string, Mask>, of: Iterable<readonly [row: number, nth: number]>, x: ExtraStage, edge: (row: number) => boolean): [left: number, all: number] {
+  const n: [number, number] = [0, 0];
+  for (const [row, nth] of of) if (!x.edge || edge(row)) { n[1]++; if (!did(marks.get(keyOf(row, nth)) ?? 0, x.id)) n[0]++; }
+  return n;
 }
 export function leftOf(marks: ReadonlyMap<string, Mask>, of: Iterable<readonly [row: number, nth: number]>, work: (row: number) => boolean): Left['n'] {
   const n: [[number, number], [number, number], [number, number]] = [[0, 0], [0, 0], [0, 0]];
@@ -239,13 +265,16 @@ export function nextOf(marks: ReadonlyMap<string, Mask>, row: number, order: rea
 
 const isMark = (v: unknown): v is string => typeof v === 'string' && /^(?:[0-9a-f]{8})?$/.test(v);
 const whole = (v: unknown, most = 1e9): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= most;
+const MOST = 2 ** 8 - 1;
 const WHYS: readonly LostMark['why'][] = ['gone', 'fewer', 'apart'];
-export const packDone = ({ list, lost, seen, from, plan }: KeptDone): Record<string, unknown> => ({
+export const packDone = ({ list, lost, seen, from, plan, extra, when }: KeptDone): Record<string, unknown> => ({
   l: list.map((x) => [x.no, x.mask, x.at, x.path, x.own, x.unit]),
   ...(lost?.length ? { x: lost.map((x) => [x.no, WHYS.indexOf(x.why), x.size, x.n]) } : {}),
   ...(seen ? { s: true } : {}),
   ...(from ? { f: true } : {}),
   ...(plan ? { p: plan } : {}),
+  ...(extra?.length ? { e: extra.map((x) => [x.id, x.name, ...(x.edge ? [1] : [])]) } : {}),
+  ...(when?.length ? { t: when.map((x) => [x.at, x.path, ...x.t]) } : {}),
 });
 /** 읽은 값은 하나씩 확인하고, 읽지 못한 표시는 버린다 */
 export function readDone(v: unknown): KeptDone | null {
@@ -253,12 +282,93 @@ export function readDone(v: unknown): KeptDone | null {
   if (!Array.isArray(e.l)) return null;
   const list = (e.l as unknown[]).flatMap((x): DonePiece[] => {
     const [no, mask, at, path, own, unit] = Array.isArray(x) ? (x as unknown[]) : [];
-    return whole(no) && no > 0 && whole(mask, 7) && mask > 0 && typeof at === 'string' && at.length < 60 && isMark(path) && isMark(own) && whole(unit) ? [{ no, mask, at, path, own, unit }] : [];
+    return whole(no) && no > 0 && whole(mask, MOST) && mask > 0 && typeof at === 'string' && at.length < 60 && isMark(path) && isMark(own) && whole(unit) ? [{ no, mask, at, path, own, unit }] : [];
   });
   const nums = (a: unknown, n: number): a is number[] => Array.isArray(a) && a.length === n && a.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0);
   const lost = (Array.isArray(e.x) ? (e.x as unknown[]) : []).flatMap((x): LostMark[] => {
     const [no, why, size, n] = Array.isArray(x) ? (x as unknown[]) : [];
     return whole(no) && whole(why, 2) && (nums(size, 3) || nums(size, 0)) && nums(n, 3) && n.every((c) => whole(c)) ? [{ no, why: WHYS[why]!, size, n: n as unknown as LostMark['n'] }] : [];
   });
-  return { list, ...(lost.length ? { lost } : {}), ...(e.s === true ? { seen: true as const } : {}), ...(e.f === true ? { from: true as const } : {}), ...(isMark(e.p) && e.p ? { plan: e.p } : {}) };
+  const extra = (Array.isArray(e.e) ? (e.e as unknown[]) : []).flatMap((x): ExtraStage[] => { const [id, name, edge] = Array.isArray(x) ? (x as unknown[]) : []; const own = EXTRAS.find((v) => v === id); return own && typeof name === 'string' && name.trim() && name.length <= STAGE_NAME ? [{ id: own, name, ...(edge === 1 ? { edge: true as const } : {}) }] : []; }).filter((x, k, l) => l.findIndex((y) => y.id === x.id) === k);
+  const when = (Array.isArray(e.t) ? (e.t as unknown[]) : []).flatMap((x): Timed[] => { const [at, path, ...t] = Array.isArray(x) ? (x as unknown[]) : []; return typeof at === 'string' && at && at.length < 60 && isMark(path) && t.length <= 8 && t.every((v): v is number => typeof v === 'number' && Number.isInteger(v) && Math.abs(v) < 1e11) ? [{ at, path, t }] : []; });
+  return { list, ...(extra.length ? { extra } : {}), ...(when.length ? { when } : {}), ...(lost.length ? { lost } : {}), ...(e.s === true ? { seen: true as const } : {}), ...(e.f === true ? { from: true as const } : {}), ...(isMark(e.p) && e.p ? { plan: e.p } : {}) };
 }
+
+/** 더한 단계의 이름의 가장 긴 길이 */
+export const STAGE_NAME = 20;
+
+// ───────────────────────── 619차: 누른 때와 합치기 ─────────────────────────
+
+const ALL: readonly Stage[] = [...STAGES, ...EXTRAS];
+/** 표시가 달라진 부품에 때를 적는다. was와 now: 자리(at) → 표시, off: 사람이 푼 단계. 뒤의 단계만 눌러 잘린 것으로 보던 부품은 표시만으로는 무엇을 푼 것인지 모른다: 「엣지」를 푼 것이면 저쪽에서 자른 것까지 풀지 않는다 */
+export function stamped(when: readonly Timed[] | undefined, was: ReadonlyMap<string, Mask>, now: ReadonlyMap<string, Mask>, at: number, pathOf: (at: string) => string, off: Stage | null = null): Timed[] {
+  const out = new Map<string, { path: string; t: number[] }>((when ?? []).map((x) => [x.at, { path: x.path, t: [...x.t] }]));
+  for (const key of new Set([...was.keys(), ...now.keys()])) {
+    const [a, b] = [was.get(key) ?? 0, now.get(key) ?? 0];
+    if (a === b) continue;
+    const { t } = out.get(key) ?? { t: [] as number[] };
+    for (const s of ALL) {
+      const on = !(a & bit(s)) && !!(b & bit(s));
+      const gone = (!!(a & bit(s)) && !(b & bit(s))) || (off === s && did(a, s) && !did(b, s));
+      if (on || gone) { while (t.length < s) t.push(0); t[s - 1] = on ? at : 0 - at; }
+    }
+    out.set(key, { path: pathOf(key), t });
+  }
+  return [...out].map(([k, x]) => ({ at: k, ...x }));
+}
+/** 합칠 한쪽 */
+export interface MarkSide {
+  of: ReadonlyMap<string, Mask>;
+  when: ReadonlyMap<string, readonly number[]>;
+}
+/** 합친 것. more: 이 기기에 새로 더해진 부품의 수, less: 한쪽이 풀어서 풀린 것(그것을 한 쪽과 단계) */
+export interface Merged {
+  of: Map<string, Mask>;
+  when: Map<string, number[]>;
+  more: number;
+  less: { at: string; mine: Mask; theirs: Mask; now: Mask }[];
+}
+/** 두 기기의 표시를 합친다: 단계마다 늦게 누른 쪽. 표시한 것과 푼 것이 같은 때면 표시한 것 */
+export function mergeMarks(mine: MarkSide, theirs: MarkSide): Merged {
+  const out: Merged = { of: new Map(), when: new Map(), more: 0, less: [] };
+  for (const at of new Set([...mine.of.keys(), ...theirs.of.keys(), ...mine.when.keys(), ...theirs.when.keys()])) {
+    const sides = [mine, theirs].map((x) => ({ m: x.of.get(at) ?? 0, t: x.when.get(at) ?? [] }));
+    /** 단계마다 표시한 때와 푼 때(없으면 −1). 때를 모르는 표시는 0이다. 적힌 때와 표시가 어긋나면 표시를 믿는다 */
+    const [on, off] = [ALL.map(() => -1), ALL.map(() => -1)];
+    for (const { m, t } of sides) ALL.forEach((s, k) => {
+      const v = Math.abs(t[k] ?? 0);
+      if (m & bit(s)) on[k] = Math.max(on[k]!, v);
+      else if (v && !did(m, s)) off[k] = Math.max(off[k]!, v);
+    });
+    let now = 0;
+    ALL.forEach((s, k) => {
+      // 뒤에 앞 단계를 풀었으면 이 단계도 풀린 것이다. 더한 단계의 앞은 잘랐음뿐이다
+      const last = ALL.slice(0, k + 1).reduce((v, q, i) => (q === s || q === 1 || (s <= 3 && q <= 3) ? Math.max(v, off[i]!) : v), -1);
+      if (on[k]! >= 0 && on[k]! >= last) now |= bit(s);
+    });
+    const [a, b] = sides.map((x) => x.m) as [Mask, Mask];
+    if (now) out.of.set(at, now);
+    const t = ALL.map((s, k) => (now & bit(s) ? Math.max(0, on[k]!) : off[k]! > 0 ? 0 - off[k]! : 0));
+    while (t.length && !t.at(-1)) t.pop();
+    if (t.length) out.when.set(at, t);
+    if (ALL.some((s) => did(now, s) && !did(a, s))) out.more++;
+    if (ALL.some((s) => !did(now, s) && (did(a, s) || did(b, s)))) out.less.push({ at, mine: a, theirs: b, now });
+  }
+  return out;
+}
+/** 더한 단계들을 합친다: 이름이 같으면 같은 단계. to: 저쪽의 단계 → 이쪽의 단계(자리가 없으면 0) */
+export function mergeExtras(mine: readonly ExtraStage[], theirs: readonly ExtraStage[]): { extra: ExtraStage[]; to: Map<number, number>; full: string[] } {
+  const extra = [...mine];
+  const [to, full] = [new Map<number, number>(), [] as string[]];
+  for (const x of theirs) {
+    const same = extra.find((y) => y.name.trim().toLowerCase() === x.name.trim().toLowerCase());
+    const free = EXTRAS.find((id) => !extra.some((y) => y.id === id));
+    if (same) to.set(x.id, same.id);
+    else if (free) { extra.push({ ...x, id: free }); to.set(x.id, free); }
+    else { full.push(x.name); to.set(x.id, 0); }
+  }
+  return { extra: extra.sort((a, b) => a.id - b.id), to, full };
+}
+/** 저쪽의 표시와 때를 이쪽의 단계로. 자리가 없는 단계만 한 것은 잘랐음으로 남는다 */
+export const renamed = (m: Mask, to: ReadonlyMap<number, number>): Mask => { const low = m & 7; const high = EXTRAS.reduce((v, id) => { const own = m & bit(id) ? (to.get(id) ?? 0) : 0; return own ? v | bit(own as Stage) : v; }, 0); return low | high || (m ? 1 : 0); };
+export const retimed = (t: readonly number[], to: ReadonlyMap<number, number>): number[] => { const out: number[] = Array.from(t.slice(0, 3)); while (out.length < 3) out.push(0); for (const id of EXTRAS) { const own = to.get(id) ?? 0; if (own && t[id - 1]) { while (out.length < own) out.push(0); out[own - 1] = t[id - 1]!; } } return out; };

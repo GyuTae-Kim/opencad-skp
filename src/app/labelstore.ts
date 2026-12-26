@@ -87,16 +87,18 @@ export function loadLabels(storage: Pick<Storage, 'getItem'> | null, unit: 'mm' 
 export interface LabelUnits {
   on: boolean;
   by: boolean;
+  /** 619차: 작업장에서 읽을 QR을 넣는가. 처음에는 넣지 않는다: 그림의 자리를 나눠 쓴다 */
+  qr: boolean;
 }
 export function loadLabelUnits(storage: Pick<Storage, 'getItem'> | null): LabelUnits {
   const u = obj(stored(storage)?.u);
-  return { on: u?.on !== false, by: u?.by === true };
+  return { on: u?.on !== false, by: u?.by === true, qr: u?.qr === true };
 }
-export function saveLabelUnits(storage: Storage | null, { on, by }: LabelUnits): void {
+export function saveLabelUnits(storage: Storage | null, { on, by, qr }: LabelUnits): void {
   const all = stored(storage);
   if (!all) return;
   try {
-    storage?.setItem(LABEL_KEY, JSON.stringify({ ...all, v: 1, u: { on, by } }));
+    storage?.setItem(LABEL_KEY, JSON.stringify({ ...all, v: 1, u: { on, by, ...(qr ? { qr } : {}) } }));
   } catch {
     // 이번 창에서만 쓴다
   }
