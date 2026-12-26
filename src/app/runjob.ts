@@ -6,6 +6,7 @@
  * - 끝마다 둘 수 있는 틈: 벽과 기둥 옆은 필러의 가장 좁은 폭 ~ 가장 넓은 폭, 옆이 다른 장이면 딱 붙이거나 필러만큼, 창 옆은 필러 없이 0 ~ 가장 넓은 폭
  * - 가운데의 자리가 정해진 것은 거기 두고, 그 사이를 저마다 채운다. 기둥이나 창이 사이에 있으면 차례를 어디에서 가를지 모두 대어 본다. 장이 하나도 들지 않는 사이는 비워 둔다(bare)
  * - 나누는 법(WAYS)마다 하나씩 준다: 이룰 수 있는 폭의 합을 모두 셈하고(차례로 더해 가며 합마다 가장 나은 것 하나) 그 가운데 고른다. 그래서 들어가지 않는다고 하면 정말 없는 것이다. 그때는 가장 가까운 나눔이 몇 mm 모자라거나 남는지 준다
+ * - 아래 줄에 맞출 때 왼쪽 틈은, 어느 이음 하나가 세로줄에 꼭 놓이는 것을 모두 대어 본다(617차 검토 — 전에는 왼쪽 끝을 맞추는 것과 가장 좁은 필러만 보아, 꼭 맞는 나눔이 있는데 15 mm씩 비낀 것을 주었다)
  * - 일의 양: 장의 수 × 벽의 폭을 폭들의 공약수로 나눈 칸의 수(걸음이 50 mm면 몇십, 나누어떨어지지 않는 폭이 섞이면 1/100 mm마다 하나) × 장마다의 폭의 수, 사이마다 가르는 자리의 수
  */
 export type N = number | null;
@@ -119,7 +120,7 @@ function fill(from: number, to: number, own: readonly number[], wants: readonly 
   const { cells, unit } = gridOf(long, opts);
   const picks = all.map(() => new Uint16Array(cells + 1));
   // 세로줄에 맞출 때는 왼쪽 틈에 따라 자리가 달라진다
-  const starts = way === 'line' ? [...new Set([g0, 0, f.least, ...lines.map((x) => x - from)])].filter((g) => within(roomOf(ends[0], f), g)) : [null];
+  const starts = way === 'line' ? startsOf([g0, 0, f.least], lines.map((x) => x - from), opts, { cells, unit }, f.most).filter((g) => within(roomOf(ends[0], f), g)) : [null];
   for (const start of starts) {
     let row = new Float64Array(cells + 1).fill(Infinity);
     row[0] = 0;
@@ -157,6 +158,24 @@ function fill(from: number, to: number, own: readonly number[], wants: readonly 
     }
   }
   return best;
+}
+/** 칸을 이만큼까지만 센다: 넘으면 여러 줄이 함께 맞는 틈부터 대어 본다 */
+const WORK = 1.2e7;
+/** 세로줄에 맞출 때 대어 볼 왼쪽 틈들: 왼쪽 끝이나, 앞의 장들이 이룰 수 있는 폭의 합 하나가 어느 줄에 꼭 놓이는 틈. 여러 이음이 함께 맞는 것부터 */
+function startsOf(first: readonly number[], lines: readonly number[], opts: readonly (readonly number[])[], { cells, unit }: { cells: number; unit: number }, most: number): number[] {
+  const votes = new Map<number, number>();
+  let row = new Uint8Array(cells + 1);
+  row[0] = 1;
+  for (let layer = 0; layer <= opts.length; layer++) {
+    for (const x of lines) for (let k = Math.max(0, Math.ceil((100 * (x - most) - 0.5) / unit)); k <= Math.min(cells, (100 * x + 0.5) / unit); k++) { const g = Math.round(100 * x - k * unit) / 100; if (row[k]) votes.set(g, (votes.get(g) ?? 0) + 1); }
+    if (layer === opts.length) break;
+    const next = new Uint8Array(cells + 1);
+    const step = opts[layer]!.map((w) => Math.round(key(w) / unit));
+    for (let k = 0; k <= cells; k++) if (row[k]) for (const by of step) if (k + by <= cells) next[k + by] = 1;
+    row = next;
+  }
+  const room = Math.max(8, Math.floor(WORK / ((cells + 1) * opts.reduce((n, l) => n + l.length, 0) || 1)));
+  return [...new Set([...first, ...[...votes].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, room).map(([g]) => g)])];
 }
 /** 폭의 합을 셈할 칸: 폭들의 가장 큰 공약수(1/100 mm)마다 하나 */
 function gridOf(long: number, opts: readonly (readonly number[])[]): { cells: number; unit: number } {

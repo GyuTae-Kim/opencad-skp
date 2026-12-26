@@ -95,6 +95,10 @@ describe('616차: 잰 벽에 맞추기', () => {
     // 90°에서 문의 앞면이 2, 손잡이의 끝이 2 − 35 = −33: 20으로는 13 모자란다. 손잡이보다 낮은 옆 가구면 문만 본다
     const [high, low, pull] = [need(700), need(250), need(700, true)];
     expect([+high!.by.toFixed(2), high!.deg, +low!.by.toFixed(2), +pull!.by.toFixed(2), pull!.deg]).toEqual([13, 90, -22, -22, null]);
+    // 두 걸음 사이에서 가장 많이 드는 것(검토): 손잡이의 끝(축에서 137, 앞으로 44)이 옆 손잡이의 앞뒤 140 ~ 260을 85.54°에서 빠져나간다. 그때 가로는 2 + 137 cos − 26 sin = −13.27, 옆 손잡이의 끝은 8
+    const near2 = [boxTris([2, -18, 0, 338, 0, 700]), boxTris([47, -44, 300, 139, -18, 320])].map((tris) => ({ tris, board: true, hard: false }));
+    const got = run(cornerNeed(new Sight([[1, 0, 0], [0, 1, 0], [0, 0, 1]], near2, [0, 1]), { drawers: [] }, { swings: [{ leaf: { ...leaf, hi: [338, 0, 700] } as Leaf, sides: ['left'], guess: true }] }, [...still(-27, 720), { u0: -27, u1: 8, v0: 140, v1: 260, z0: 100, z1: 600 }], { u: [1, 0, 0], n: [0, -1, 0], off: 0 }, 1))!;
+    expect([Math.abs(got.by - 21.27) < 0.2, Math.abs(got.deg! - 85.54) < 0.3]).toEqual([true, true]);
   });
   it('적은 값을 그대로 읽고, 재지 않은 칸은 0이 되지 않는다. 가져온 벽은 이름이 같으면 번호를 붙인다', () => {
     const s = site({ widths: [{ z: 0, w: 1240, l: null }], corners: [{ ...square, long: 700 }, square], bow: [{ x: 10, out: -3 }], things: [{ kind: 'pipe', on: 'left', x: 1, z: 2, w: 3, h: null, d: null }] });

@@ -295,8 +295,8 @@ export function* frontOf(own: readonly number[], s: Shapes, rows: Rows): Generat
     // 615차: 옆판만 본다. 문 앞에 달린, 판처럼 납작한 손잡이까지 보아 틈이 없다고 했다
     const sides = [1, 3].flatMap((k) => walls[(wall + k) % 4]!.own.filter((b) => { const c = (wall + k) & 1; return (b[c + 3]! - b[c]!) * (b[5] - b[2]) >= 0.25 * size[c]! * size[2]!; }));
     if (sides.reduce((m, b) => Math.min(m, far(wall, b)), Infinity) - face > SLIT) return wall;
-    // 선반은 여는 쪽에서 더 물러난다
-    const shy = lying.map((b) => far(o, b) - (far(wall, b) - face));
+    // 선반은 여는 쪽에서 더 물러난다. 문보다 앞으로 나온 상판은 선반이 아니다(617차 검토 — 상판이 거꾸로 된 단서가 되어 앞뒤를 짐작으로 정했다)
+    const shy = lying.filter((b) => far(wall, b) > face - SHY).map((b) => far(o, b) - (far(wall, b) - face));
     const [toWall, toOpen] = [shy.some((v) => v > SHY), shy.some((v) => v < -SHY)];
     if (toWall !== toOpen) return toWall ? o : wall;
     // 단서가 없으면 3D 보기의 앞쪽에 있는 쪽을
