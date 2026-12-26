@@ -258,7 +258,9 @@ export function* frontOf(own: readonly number[], s: Shapes, rows: Rows): Generat
   /** 다른 막힌 쪽보다 눈에 띄게 얇은 쪽 */
   const back = [0, 1, 2, 3].find((k) => shut[k] && walls.every((w, j) => j === k || !shut[j] || walls[k]!.thick <= THIN * w.thick));
   /** 옆판의 끝까지 덮었는가: 덧댄 문짝이나 덧댄 뒤판. 옆판 사이에 끼운 뒤판은 아니다 */
-  const full = (k: number): boolean => walls[k]!.to - walls[k]!.from >= size[k & 1]! - COVER;
+  // 615차: 선 판들이 두른 폭과 견준다. 전에는 옆으로 나온 상판까지 넣은 폭이라, 상판이 있는 장의 문짝을 끼운 뒤판으로 보고 앞뒤를 거꾸로 보았다
+  const stand = hull([...standing[0], ...standing[1]]);
+  const full = (k: number): boolean => walls[k]!.to - walls[k]!.from >= stand[(k & 1) + 3]! - stand[k & 1]! - COVER;
   /** 605차: 그런 쪽이 하나뿐이면 그쪽 */
   const only = (of: (k: Side) => boolean): Side | undefined => { const [k, ...more] = ([0, 1, 2, 3] as const).filter(of); return more.length ? undefined : k; };
   /** 걸레받이가 물러난 쪽: 바닥에 선 낮은 판이고, 그 위의 밑판이 그보다 나와 있다 */
@@ -290,7 +292,9 @@ export function* frontOf(own: readonly number[], s: Shapes, rows: Rows): Generat
     if (n > 1) return wall;
     // 605차: 몸통과 틈이 있으면 문이다
     const face = far(wall, panel!, true);
-    if ([...walls[(wall + 1) % 4]!.own, ...walls[(wall + 3) % 4]!.own].reduce((m, b) => Math.min(m, far(wall, b)), Infinity) - face > SLIT) return wall;
+    // 615차: 옆판만 본다. 문 앞에 달린, 판처럼 납작한 손잡이까지 보아 틈이 없다고 했다
+    const sides = [1, 3].flatMap((k) => walls[(wall + k) % 4]!.own.filter((b) => { const c = (wall + k) & 1; return (b[c + 3]! - b[c]!) * (b[5] - b[2]) >= 0.25 * size[c]! * size[2]!; }));
+    if (sides.reduce((m, b) => Math.min(m, far(wall, b)), Infinity) - face > SLIT) return wall;
     // 선반은 여는 쪽에서 더 물러난다
     const shy = lying.map((b) => far(o, b) - (far(wall, b) - face));
     const [toWall, toOpen] = [shy.some((v) => v > SHY), shy.some((v) => v < -SHY)];

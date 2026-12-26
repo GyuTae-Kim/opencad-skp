@@ -9,6 +9,7 @@
  * - 590차: 같은 부품이 여럿이면 몇째인지까지 붙이게 고를 수 있다(「4-3」 — 이름표의 「4 3/6」과 같은 부품). 길어서 자리를 더 쓰므로 처음에는 끈다
  * - 592차: 모형에 가구가 여럿이면(furnview.ts) 하나만 골라 볼 수 있다. 그 가구의 사본만 보이고 그 안에서만 떨어뜨린다: 나란히 붙은 장들을 한 가구처럼 떼지 않는다.
  *   작업 묶음에는 가구마다의 쪽을 차례로 찍어 넣고(packs), 어느 것이 몇 번 가구인지의 그림을 앞에 둔다. 찍는 동안 이 묶음의 칸은 잠근다
+ * - 615차: 크기를 바꿔 지은 가구(resizeview.ts)도 그린다. 3D 보기에는 처음 모형이 있으므로, 펴 둔 동안 그것을 가리고 지은 가구의 사본을 제자리에 둔다
  * - 번호를 누르면 목록의 그 줄로 간다. 카메라를 돌리는 동안에는 놓은 번호를 따라 옮기기만 하고, 멈추면 어느 것이 가렸는지 다시 본다
  */
 import type { Box3, CameraState, IndexRange, Viewer3d } from 'opencad-viewer3d';
@@ -51,6 +52,8 @@ export interface ApartHost {
   why(): string | null;
   /** 594차: 부품 번호를 적은 종이를 인쇄했다 */
   out?(): void;
+  /** 615차: 3D 보기에 놓인 문서. 이 묶음의 문서와 다르면(크기를 바꿔 지은 가구) 펴 둔 동안 늘 사본만 보인다 */
+  stage?: SkpDoc;
 }
 
 const KEY = 'apart';
@@ -151,6 +154,10 @@ export class ApartView {
   private get mm(): number {
     return mmPerSceneUnit(this.d.scene.units);
   }
+  /** 3D 보기에 놓인 것이 이 묶음의 문서가 아니다 */
+  private get guest(): boolean {
+    return !!this.host.stage && this.host.stage !== this.d;
+  }
 
   /** 목록이 바뀌었다. 접힌 채로 돌아간다 */
   set(list: PlateList | null): void {
@@ -245,7 +252,7 @@ export class ApartView {
     const v = this.host.viewer();
     const { meshes } = d.scene;
     const base = this.held[0]?.box.min ?? [0, 0, 0];
-    const shown = (item: number): boolean => !v || v.isVisible(meshes[item]!.id);
+    const shown = (item: number): boolean => !v || this.guest || v.isVisible(meshes[item]!.id);
     this.plan = yield* unmake(this.held.map(({ a }) => pieceOf(d, a, base, shown)));
     return true;
   }
@@ -270,7 +277,7 @@ export class ApartView {
   /** 막대와 까닭(재는 중 등)에 맞춘다 */
   async sync(): Promise<void> {
     // 가구 하나를 볼 때는 제자리에서도 그 사본만 둔다(곁의 것을 가린다)
-    const on = this.opened && !!this.plan && (this.t > 0 || !!this.unit) && !this.host.why();
+    const on = this.opened && !!this.plan && (this.t > 0 || !!this.unit || this.guest) && !this.host.why();
     if (on && !this.raised) return this.raise();
     if (!on && this.raised) this.lower();
     else if (on) this.move();
@@ -307,7 +314,7 @@ export class ApartView {
   }
   private *copying(v: Viewer3d): Generator<void, true> {
     const s = this.d.scene;
-    const shown = (item: number): boolean => v.isVisible((s.meshes[item] ?? s.lines[item - s.meshes.length]!).id);
+    const shown = (item: number): boolean => this.guest || v.isVisible((s.meshes[item] ?? s.lines[item - s.meshes.length]!).id);
     for (const [piece, { a }] of this.held.entries()) {
       for (const c of copiesOf(this.d, a, piece, shown)) {
         this.copies.push(c);
@@ -345,7 +352,7 @@ export class ApartView {
     const v = this.host.viewer();
     if (!v || !this.raised) return;
     const s = this.d.scene;
-    const looks = this.copies.map((c) => {
+    const looks = this.guest ? [] : this.copies.map((c) => {
       const id = s.meshes[c.item]!.id;
       v.setItemVisible(c.mesh.id, v.isVisible(id));
       const gone = within(c, hidden.get(c.item) ?? []);
@@ -354,12 +361,13 @@ export class ApartView {
       return [c.mesh.id, { color: v.itemLook(id)?.color ?? null }] as const;
     });
     v.setItemLooks(looks);
-    for (const x of [...s.meshes, ...s.lines, ...(s.points ?? [])]) v.setItemVisible(x.id, false);
+    const all = (this.host.stage ?? this.d).scene;
+    for (const x of [...all.meshes, ...all.lines, ...(all.points ?? [])]) v.setItemVisible(x.id, false);
   }
 
   /** 막대를 놓았다: 0이면 사본을 빼고, 화면 밖으로 나갔으면 다 보이게 맞춘다. fit: 나가지 않았어도 */
   private async settle(fit = false): Promise<void> {
-    if (!this.t && !this.unit) {
+    if (!this.t && !this.unit && !this.guest) {
       if (this.raised) this.lower();
       return;
     }

@@ -31,7 +31,7 @@
  * - 593차: 부품마다 고른 90° 돌리기는 이 파일의 것으로 기억한다(keep.ts). 568차에 기억하지 않은 까닭은 다른 파일의 같은 이름 부품을 돌리게 되어서였다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
-import { freshOf, isOver, misfit, nestLots, nestSteps, OFFCUT, offcutsOf, ordered, overOf, poolSteps, type PoolWay, rankSheets, sizeOf, usable, type NestBoard, type NestLeft, type NestLot, type NestPiece, type NestPlace, type NestPlan, type NestScrap, type NestSetup, type NestSheet } from '../convert/nest';
+import { freshOf, isOver, misfit, nestLots, nestSteps, OFFCUT, offcutsOf, ordered, overOf, poolSteps, type PoolWay, rankSheets, sizeOf, usable, type NestBoard, type NestLeft, type NestLot, type NestPiece, type NestPlace, type NestPlan, type NestScrap, type NestSetup, type NestSheet, type Turn, type TurnPick } from '../convert/nest';
 import { moved, nestDxfSteps, type SawLine } from '../convert/nestdxf';
 import { MESH_MIME } from '../convert/rules';
 import { marksOf, type SawBoard, type SawBox, sawOrder, type SawPlan, type SawRules } from '../convert/sequence';
@@ -312,7 +312,7 @@ export class NestView {
   private lotsShown = LOTS;
   /** 568차: 줄마다의 열쇠와, 열쇠 → 따로 정한 돌리기 */
   private keys: string[] = [];
-  private readonly turns = new Map<string, '1' | '0'>();
+  private readonly turns = new Map<string, TurnPick>();
   /** 593차: 기억한 돌리기 가운데 지금 목록에 없는 부품의 것(숨겼거나 고른 것만 찾았다) */
   private carried: KeptTurn[] = [];
   /** 줄의 글마다 몇 줄인가(왼쪽과 오른쪽 옆판) */
@@ -494,17 +494,21 @@ export class NestView {
   }
 
   /** 609차: 사람이 정한 그 줄의 돌리기 */
-  turnOf(row: number): '1' | '0' | undefined {
+  turnOf(row: number): TurnPick | undefined {
     return this.turns.get(this.keys[row]!);
   }
   /** 609차: 저마다의 파일에서 부품마다 정해 둔 돌리기. 여기서 고른 것이 먼저다 */
-  preset(turn: (row: number) => '1' | '0' | undefined): void {
+  preset(turn: (row: number) => TurnPick | undefined): void {
     this.keys.forEach((k, row) => { const t = turn(row); if (t && !this.turns.has(k)) this.turns.set(k, t); });
   }
   /** 571차: 지금 고른 대로면 이 줄의 부품은 돌려도 되는가(이름표에 결을 적을지) */
   free(row: number): boolean {
-    const own = this.turns.get(this.keys[row]!) ?? this.own.get(this.lotOf.get(row)!)?.turn;
+    const own = this.turns.get(this.keys[row]!) || this.own.get(this.lotOf.get(row)!)?.turn;
     return own ? own === '1' : this.turn;
+  }
+  /** 615차: 그 줄을 어떻게 놓나. 크기를 바꾸며 긴 쪽이 바뀐 판(cross)은 고르지 않아도 처음의 결을 지킨다 */
+  grainOf(row: number): Turn {
+    return this.free(row) || (!!this.list!.rows[row]!.cross !== (this.turnOf(row) === '2') && 'cross');
   }
 
   /** 567차: 모두의 칸과 이 파일의 묶음을 처음 값으로. 기억한 값은 배치할 때 바뀐다 */
@@ -555,7 +559,7 @@ export class NestView {
   }
 
   /** 칸의 값(mm). 읽지 못했거나 쓸 수 없으면 그 칸과 까닭 */
-  private read(): { setup: NestSetup; own: Map<string, Partial<NestBoard>>; turns: Map<number, boolean>; scraps: Map<string, NestScrap[]>; spares: Map<string, NestScrap[]> } | Wrong {
+  private read(): { setup: NestSetup; own: Map<string, Partial<NestBoard>>; turns: Map<number, Turn>; scraps: Map<string, NestScrap[]>; spares: Map<string, NestScrap[]> } | Wrong {
     const comma = this.comma();
     const setup: NestSetup = { length: 0, width: 0, kerf: 0, trim: 0, turn: this.turn };
     const above = '0보다 큰 길이를 넣으세요.';
@@ -599,7 +603,7 @@ export class NestView {
     }
     const spares = this.spares.stock();
     if ('wrong' in spares) return { field: 'count', lot: this.lots.findIndex(({ key }) => key === spares.lot), spare: spares.wrong, why: '1부터 남은 장수까지의 정수를 넣으세요.' };
-    return { setup, own, scraps, spares, turns: new Map(this.keys.flatMap((k, i): [number, boolean][] => (this.turns.has(k) ? [[i, this.turns.get(k) === '1']] : []))) };
+    return { setup, own, scraps, spares, turns: new Map(this.keys.flatMap((k, i): [number, Turn][] => (this.turns.has(k) || this.list!.rows[i]!.cross ? [[i, this.grainOf(i)]] : []))) };
   }
 
   /** 604차: 지금 적힌 원판에 들지 않는 줄들과 그 원판의 쓸 수 있는 자리(만들기 전 점검). 칸의 값이 잘못됐으면 그 까닭 */
@@ -672,7 +676,7 @@ export class NestView {
       if (made.sign !== this.lastSign) this.last = null;
       this.lastSign = made.sign;
       const [rows, turns, wayOf] = this.withBlocks(pool, made, v.turns, way);
-      const steps = (rows: PlateRow[], turns: ReadonlyMap<number, boolean>, wayOf: PoolWay | undefined, last: NestPlan | null): Generator<void, { plan: NestPlan; alone: number | null }> => (wayOf ? poolSteps([rows, v.setup, v.own, turns, last, scraps], wayOf) : (function* () { return { plan: yield* nestSteps(rows, v.setup, v.own, turns, last, scraps), alone: null }; })());
+      const steps = (rows: PlateRow[], turns: ReadonlyMap<number, Turn>, wayOf: PoolWay | undefined, last: NestPlan | null): Generator<void, { plan: NestPlan; alone: number | null }> => (wayOf ? poolSteps([rows, v.setup, v.own, turns, last, scraps], wayOf) : (function* () { return { plan: yield* nestSteps(rows, v.setup, v.own, turns, last, scraps), alone: null }; })());
       const got = await this.run(steps(rows, turns, wayOf, this.last));
       if (!got) return;
       // 611차: 묶지 않았으면 몇 장이었나
@@ -751,7 +755,7 @@ export class NestView {
     return { list, under, big, less, rows: list.map((b) => blockRow(b, rows)), sign: JSON.stringify(list.map((b) => [b.size, b.ask.pieces.map((p) => [p.row, p.nth])])) };
   }
   /** 덩이까지 넣은 줄들. 덩이는 돌리지 않고, 모은 목록이면 첫 판의 현장의 것이다 */
-  private withBlocks(pool: PlateRow[], made: ReturnType<NestView['blocksOf']>, turns: ReadonlyMap<number, boolean>, way: PoolWay | undefined): [PlateRow[], ReadonlyMap<number, boolean>, PoolWay | undefined] {
+  private withBlocks(pool: PlateRow[], made: ReturnType<NestView['blocksOf']>, turns: ReadonlyMap<number, Turn>, way: PoolWay | undefined): [PlateRow[], ReadonlyMap<number, Turn>, PoolWay | undefined] {
     if (!made.list.length) return [pool, turns, way];
     const from = pool.length;
     const first = (row: number): number => (row < from ? row : made.list[row - from]!.ask.pieces[0]!.row);
@@ -1592,14 +1596,14 @@ export class NestView {
       head.textContent = n ? `부품마다 90° 돌리기 · ${fmtCount(n)}개 고침` : '부품마다 90° 돌리기';
     };
     count();
-    const el = h('details', { class: 'nest-turns', open: this.turnsOpen }, head, hint('결이 상관없는 부품만 돌려도 되게 하거나, 돌리면 안 되는 부품만 결을 지키게 합니다. 여기서 고른 것은 이 파일의 것으로 이 브라우저에 기억합니다.'));
+    const el = h('details', { class: 'nest-turns', open: this.turnsOpen }, head, hint('결이 상관없는 부품만 돌려도 되게 하거나, 돌리면 안 되는 부품만 결을 지키게 합니다. 여기서 고른 것은 이 파일의 것으로 이 브라우저에 기억합니다.'), ...(rows.some((r) => r.cross) ? [hint('크기를 바꾸며 긴 쪽이 바뀐 부품은 처음의 결을 지키게 짧은 쪽을 결에 맞춥니다.')] : []));
     el.addEventListener('toggle', () => (this.turnsOpen = el.open));
     const add = (k: number): HTMLElement => {
-      const pick = h('select', { class: 'nest-input', 'data-nest': `part-${k}` }, ...([['', '위와 같음'], ['1', '돌려도 됨'], ['0', '결을 지킴']] as const).map(([value, name]) => h('option', { value }, name)));
+      const pick = h('select', { class: 'nest-input', 'data-nest': `part-${k}` }, ...([['', '위와 같음'], ['1', '돌려도 됨'], ['0', '결을 지킴'], ['2', rows[k]!.cross ? '긴 쪽을 결에 맞춤' : '짧은 쪽을 결에 맞춤']] as const).map(([value, name]) => h('option', { value }, name)));
       pick.value = turns.get(keys[k]!) ?? '';
       pick.disabled = busy;
       pick.addEventListener('change', () => {
-        if (pick.value) turns.set(keys[k]!, pick.value as '1' | '0');
+        if (pick.value) turns.set(keys[k]!, pick.value as TurnPick);
         else turns.delete(keys[k]!);
         this.host.turned?.();
         count();
@@ -2038,6 +2042,10 @@ export class NestView {
       };
     });
     return { sheets, left: plan.left.reduce((s, x) => s + x.count, 0) };
+  }
+  /** 615차: 원판의 묶음마다의 지문과 이름, 따로 정한 돌리기 */
+  lotsNow(): { mark: string; say: Mixed; turn: OwnBoard['turn'] }[] {
+    return this.lots.map((x) => ({ mark: lotMark(x.key), say: this.what(x), turn: this.own.get(x.key)!.turn }));
   }
   /** 610차: 원판의 묶음들(배치하지 않았어도) */
   kinds(): readonly Pick<NestLot, 'mats' | 'thick'>[] {

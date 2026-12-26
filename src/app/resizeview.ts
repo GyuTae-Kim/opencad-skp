@@ -86,6 +86,8 @@ export class ResizeView {
   private readonly grow: Record<SizeAxis, number[]> = { 0: [], 1: [], 2: [] };
   private parts: Record<string, SizeRule> = {};
   private groups: Record<string, SizeRule> = {};
+  /** 615차: 가까운 다보 구멍에 맞출 선반들 */
+  private readonly snap = new Set<number>();
   private made: Built | null = null;
   private report: SizeReport | null = null;
   private failed: Mixed = [];
@@ -130,6 +132,7 @@ export class ResizeView {
   private reset(): void {
     [this.made, this.report, this.failed, this.said] = [null, null, [], []];
     [this.parts, this.groups] = [{}, {}];
+    this.snap.clear();
     this.split = { 0: { how: 'even' }, 1: { how: 'even' }, 2: { how: 'even' } };
     for (const a of [0, 1, 2] as const) [this.to[a], this.grow[a]] = ['', []];
     this.bad.clear();
@@ -198,7 +201,7 @@ export class ResizeView {
     while (!r.done) r = g.next();
     const { right, front } = r.value.at;
     const split = ([0, 1, 2] as const).map((a): SizeSplit => { const s = this.split[a]; return s.how === 'own' ? (own && this.grow[a].length ? { how: 'own', grow: [...this.grow[a]] } : { how: 'even' }) : { ...s } as SizeSplit; }) as SizeAsk['split'];
-    return { own: wood, irons, right: [right[0]!, right[1]!], front: [front[0]!, front[1]!], to, split, parts: { ...this.parts }, groups: { ...this.groups }, kits: await this.host.kits() };
+    return { own: wood, irons, right: [right[0]!, right[1]!], front: [front[0]!, front[1]!], to, split, parts: { ...this.parts }, groups: { ...this.groups }, kits: await this.host.kits(), ...(this.snap.size ? { snap: [...this.snap] } : {}) };
   }
   /** 이름과 치수: 「장 700 × 720」 */
   private title(unit: Unit, to: SizeAsk['to']): string {
@@ -302,13 +305,12 @@ export class ResizeView {
   }
   /** 지었지만 살필 것 */
   private notes(r: SizeReport): Mixed[] {
-    const flips = (r.boxes ?? []).filter(({ was, now }) => { const long = (s: readonly number[]): number => { const thin = s.indexOf(Math.min(s[0]!, s[1]!, s[2]!)); const [p, q] = [0, 1, 2].filter((c) => c !== thin) as [number, number]; return s[p]! > s[q]! + 0.1 ? p : s[q]! > s[p]! + 0.1 ? q : -1; }; const [p, q] = [long(was), long(now)]; return p >= 0 && q >= 0 && p !== q; });
     const list = (l: readonly number[]): ReturnType<typeof F> => put(joinMixed([...new Map(l.map((i) => [mixText(this.part(i)), this.part(i)])).values()], ', '));
     return [
       ...r.short.map(({ own, axis, by }): Mixed => joinMixed([this.iron(own), [NAME[axis]], [by > 0 ? `철물은 늘리지 않아 ${this.len(by)} 모자랍니다` : `철물은 줄이지 않아 ${this.len(-by)} 남습니다`]])),
-      ...(flips.length ? [mix`긴 쪽이 바뀐 부품: ${list(flips.map((x) => x.i))}. 이 앱은 긴 쪽을 결 방향으로 보므로 재단하기 전에 확인하세요.`] : []),
+      ...(r.flips.length ? [mix`긴 쪽이 바뀐 부품: ${list(r.flips)}. 결이 돌아가지 않게 짧은 쪽을 결에 맞춰 앉힙니다. 「원판에 앉히기」의 「부품마다 90° 돌리기」에서 바꿀 수 있습니다.`] : []),
       ...r.opened.map(({ i, axis, by }): Mixed => mix`${put(this.part(i))}: 따낸 자리가 판과 함께 달라졌습니다(${put([NAME[axis]])} ${this.len(Math.abs(by))}). 그대로 두려면 「구멍과 홈이 지키는 자리」에서 그 두 끝을 「가운데를 지킴」으로 고르세요.`),
-      ...r.perched.map(({ i, by }): Mixed => mix`${put(this.part(i))}: 얹은 다보 구멍과 ${this.len(Math.abs(by))} 어긋나게 됩니다. 「칸마다 직접」으로 칸의 너비를 고쳐 맞추세요.`),
+      ...r.perched.flatMap(({ i, by, at, done }): Mixed[] => (done ? [] : [at === undefined ? mix`${put(this.part(i))}: 얹은 다보 구멍과 ${this.len(Math.abs(by))} 어긋나게 됩니다. 구멍의 줄마다 어긋난 만큼이 달라 저절로 맞출 수 없습니다. 「칸마다 직접」으로 칸의 너비를 고쳐 맞추세요.` : mix`${put(this.part(i))}: 얹은 다보 구멍과 ${this.len(Math.abs(by))} 어긋나게 됩니다. 아래에서 가까운 구멍에 맞출 수 있습니다.`])),
       ...r.parted.map(({ i, n }): Mixed => mix`${put(this.part(i))}: 한 줄에 놓인 같은 구멍 ${fmtCount(n)}개의 간격이 달라졌습니다. 레일처럼 함께 뚫는 구멍이면 「철물 구멍의 틀」에 기억한 뒤 다시 지으세요.`),
       ...(['holes', 'apart', 'bite'] as const).flatMap((why): Mixed[] => {
         const l = r.worse.filter((x) => x.why === why);
@@ -405,7 +407,7 @@ export class ResizeView {
       h('div', { class: 'nest-fields' }, ...AXES.map((a) => this.field(LABEL[a](plainUnit(this.d.units).name), this.input(keyOf('to', a), this.to[a], (v) => { this.to[a] = v; if (this.split[a].how === 'own') this.split[a] = { how: 'even' }; if (this.read(v) === undefined) { this.bad.set(keyOf('to', a), v); this.draw(); } else if (this.bad.size) this.draw(); }, { enterkeyhint: 'go', placeholder: this.size ? num(this.size[a]! / plainUnit(this.d.units).per, 2, this.comma) : '' })))),
       ...this.splits(r),
       h('p', { class: 'nest-error resize-stops', id: 'resize-error', role: 'alert', hidden: !errors.length, ...SKIP }, ...errors.flatMap((m, k) => [...(k ? [h('br')] : []), ...mixNodes(m)])),
-      h('div', { class: 'file-acts' }, this.button('go', '이 크기로 짓기', () => void this.build()), ...(r || Object.keys(this.parts).length + Object.keys(this.groups).length ? [this.button('reset', '처음으로', () => { this.turn++; this.reset(); this.draw(); this.land('to-0'); })] : [])),
+      h('div', { class: 'file-acts' }, this.button('go', '이 크기로 짓기', () => void this.build()), ...(r || Object.keys(this.parts).length + Object.keys(this.groups).length + this.snap.size ? [this.button('reset', '처음으로', () => { this.turn++; this.reset(); this.draw(); this.land('to-0'); })] : [])),
       h('p', { class: 'cmp-status', role: 'status', ...SKIP }, ...mixNodes(status)),
       busy ? h('progress', { max: 1, 'aria-label': '새 크기로 짓는 중…', style: 'width:100%' }) : '',
       ...(stops.length ? [hint('「늘리는 부품」이나 「구멍과 홈이 지키는 자리」에서 고치거나, 나누는 법이나 크기를 바꿔 다시 지으세요.')] : []),
@@ -471,6 +473,15 @@ export class ResizeView {
         }),
         ...(still ? [hint(`크기가 그대로인 부품 ${fmtCount(still)}개`)] : []),
       ] : []),
+      // 615차: 얹은 선반을 가까운 구멍에. 맞춘 높이를 보고 고른다
+      ...(r.perched.some((x) => x.at !== undefined) ? [h('h4', { class: 'nest-head' }, '다보에 얹은 선반'), ...this.rows('perched', r.perched.length, (k) => {
+        const { i, by, at, done } = r.perched[k]!;
+        const x = h('input', { type: 'checkbox', 'data-size': `snap-${i}` });
+        [x.checked, x.disabled] = [this.snap.has(i), at === undefined || !!this.busy];
+        x.addEventListener('change', () => { this.snap[x.checked ? 'add' : 'delete'](i); void this.build(`snap-${i}`); });
+        const [part, high] = [put(this.part(i)), at === undefined ? '' : this.len(at)];
+        return h('li', {}, h('label', { class: 'prow opt' }, x, h('span', { class: 'name', ...SKIP }, ...mixNodes(at === undefined ? mix`${part}: 맞출 수 없음` : done ? mix`${part}: 가까운 구멍에 맞춤(밑이 가구의 아래 끝에서 ${high}, ${this.len(Math.abs(by))} 옮김)` : mix`${part}: 가까운 구멍에 맞추기(밑이 가구의 아래 끝에서 ${high}, ${this.len(Math.abs(by))} 옮김)`))));
+      })] : []),
       ...(grown.length ? [this.fold('parts', [`늘리는 부품 ${fmtCount(grown.length)}`], (el) => el.append(hint('늘리지 않을 부품은 어느 끝에 붙여 둘지 고릅니다. 고치면 다시 짓습니다.'), ...this.rows('parts', grown.length, (k) => {
         const [key, p] = grown[k]!;
         const { axis, i } = p;

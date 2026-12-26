@@ -151,6 +151,8 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
   const read = await readScene(await skpSource(req.file), req.name, (f, stage) => progress(f * (1 - WRITE_SHARE), stage), !!(glb || plates), !!(plates || outline));
   // 614차: 치수를 바꾼 가구
   if (plates && req.scope!.plates!.size) return plates.sizedPlates(read.scene, req.name, req.scope!);
+  // 615차: 마감 바꾸기
+  if (plates && req.scope!.plates!.finish) return plates.finishedPlates(read.scene, req.name, req.scope!);
   if (plates) return plates.sceneToPlates(read.scene, req.name, req.scope!);
   if (outline) return outline.sceneToOutline(read.scene, req.name, req.scope!, cut?.cutScene);
   const { scene, scope, open } = cut ? cut.cutScene(read.scene, req.scope!, req.names?.[3]) : { scene: read.scene, scope: req.scope, open: 0 };

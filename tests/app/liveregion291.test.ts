@@ -383,7 +383,7 @@ describe('291차 (다) role=alert는 오류·경고만(소스 글)', () => {
     }
     const app = code(readFileSync(resolve(dir, 'app.ts'), 'utf8'));
     const bad: string[] = [];
-    if (JSON.stringify(counts) !== JSON.stringify({ 'apartview.ts': 1, 'app.ts': 2, 'attrview.ts': 1, 'barview.ts': 1, 'checkview.ts': 1, 'compareview.ts': 1, 'costview.ts': 1, 'drawview.ts': 1, 'edgeview.ts': 1, 'furnview.ts': 1, 'goodsview.ts': 1, 'installview.ts': 3, 'labelview.ts': 1, 'loadview.ts': 2, 'matchview.ts': 1, 'nestview.ts': 2, 'openurl.ts': 1, 'packview.ts': 1, 'panel.ts': 1, 'platesview.ts': 1, 'poolview.ts': 2, 'quoteview.ts': 2, 'recut.ts': 1, 'resizeview.ts': 1, 'setsview.ts': 1, 'sheetsview.ts': 1, 'shopview.ts': 3, 'sizeview.ts': 1, 'stepview.ts': 1, 'stockview.ts': 1, 'versusview.ts': 1 })) bad.push(`'alert' 자리 ${JSON.stringify(counts)}`);
+    if (JSON.stringify(counts) !== JSON.stringify({ 'apartview.ts': 1, 'app.ts': 2, 'attrview.ts': 1, 'barview.ts': 1, 'checkview.ts': 1, 'compareview.ts': 1, 'costview.ts': 1, 'drawview.ts': 1, 'edgeview.ts': 1, 'finishview.ts': 2, 'furnview.ts': 1, 'goodsview.ts': 1, 'installview.ts': 3, 'labelview.ts': 1, 'loadview.ts': 2, 'matchview.ts': 1, 'nestview.ts': 2, 'openurl.ts': 1, 'packview.ts': 1, 'panel.ts': 1, 'platesview.ts': 1, 'poolview.ts': 2, 'proposalview.ts': 1, 'quoteview.ts': 2, 'recut.ts': 1, 'resizeview.ts': 1, 'setsview.ts': 1, 'sheetsview.ts': 1, 'shopview.ts': 3, 'sizeview.ts': 1, 'stepview.ts': 1, 'stockview.ts': 1, 'versusview.ts': 1 })) bad.push(`'alert' 자리 ${JSON.stringify(counts)}`);
     if (!app.includes("n.setAttribute('role', kind === 'info' ? 'status' : 'alert');")) bad.push('showNotice가 role을 종류로 고르지 않음(안내도 alert)');
     expect(bad).toEqual([]);
   });

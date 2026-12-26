@@ -71,6 +71,17 @@ export interface Shares {
   picked: boolean;
 }
 
+/** 615차: 센 것과 값과 합 */
+export interface Tally {
+  currency: Currency;
+  lines: (Pick<CostLine, 'key' | 'group' | 'say' | 'n' | 'per' | 'some'> & { price: string | null; amount: bigint | null })[];
+  /** 아직 세지 않은 것, 값이 있는 것만 더한 합, 값이 없는 줄과 있는 줄의 수 */
+  missing: Mixed[];
+  total: bigint;
+  blank: number;
+  priced: number;
+}
+
 export class CostView {
   private list: PlateList | null = null;
   private book: Book = { currency: '', prices: new Map() };
@@ -256,6 +267,12 @@ export class CostView {
       apart: sum.more.length ? sum.apart : null,
       picked: !!this.recut.picks(),
     };
+  }
+  /** 615차: 마감의 안을 견줄 때(finishview.ts) 묻는다 */
+  tally(): Tally | null {
+    if (!this.list) return null;
+    const { got, sum } = this.count();
+    return { currency: this.book.currency, lines: sum.lines.map(({ line: { key, group, say, n, per, some }, price, amount }) => ({ key, group, say, n, per, price, amount, ...(some ? { some } : {}) })), missing: got.missing, total: sum.total, blank: sum.blank, priced: sum.priced };
   }
   /** 작업 묶음이 묻는다: 값을 하나도 넣지 않았다 */
   get empty(): boolean {

@@ -41,6 +41,38 @@ describe('측정값 칸 글 읽기(parseLength → mm)', () => {
     expect(parseLength('3/4', ARCH)).toBeCloseTo(19.05, 9);
   });
 
+  // 615차: 붙은 숫자를 나눠 15/16"를 1 5/16", 11/2를 1 1/2로 읽었다
+  it('분수: 1/2 ~ 63/64과, 그 앞에 0 ~ 24를 띄우거나 -로 붙인 것이 모두 적힌 대로다', () => {
+    const wrong: string[] = [];
+    let seen = 0;
+    /** want: 64분의 몇 인치인가 */
+    const see = (t: string, want: number, d = ARCH): void => { seen++; const got = parseLength(t, d); if (got === null || Math.abs(got - (want * 25.4) / 64) > 1e-9) wrong.push(`${t} → ${got === null ? got : got / 25.4}`); };
+    for (const den of [2, 4, 8, 16, 32, 64]) for (let n = 1; n < den; n += 2) {
+      const part = (64 / den) * n;
+      for (const t of [`${n}/${den}`, `${n}/${den}"`, `${n} / ${den} in`, `-0 ${n}/${den}`.slice(1)]) see(t, part);
+      for (let w = 0; w <= 24; w++) {
+        for (const t of [`${w} ${n}/${den}`, `${w}-${n}/${den}"`]) see(t, 64 * w + part);
+        if (w < 12) for (const t of [`5' ${w} ${n}/${den}"`, `5'-${w}-${n}/${den}"`, `5'${w} ${n}/${den}`, `5 ft ${w} ${n}/${den} in`]) see(t, 64 * (60 + w) + part);
+      }
+      see(`5'${n}/${den}"`, 64 * 60 + part);
+      see(`5' ${n}/${den}"`, 64 * 60 + part);
+    }
+    // 위가 아래보다 큰 분수
+    for (const [t, want] of [['11/2', 5.5], ['23/4 in', 5.75], ['5\'11/2"', 65.5], ['35/8', 4.375]] as const) see(t, 64 * want);
+    expect(wrong).toEqual([]);
+    expect(seen).toBe(63 * (4 + 25 * 2 + 12 * 4 + 2) + 4);
+    expect(parseLength('12/3 mm')).toBe(4);
+    // 분수 앞의 소수, 0으로 나눔, 빼기로도 읽히는 것
+    for (const t of ['1.5/2', '1.5 1/2', '1 1/0', '6 - 1/2', '1/2/3', '1/2 3', '3 1 1/2']) expect(parseLength(t, ARCH), t).toBeNull();
+  });
+
+  // 615차: 숫자를 나눠 읽으며 되짚어 길이의 제곱으로 느렸다(2.6초). 붙여 넣으면 화면이 멈췄다
+  it('4만 자의 글도 바로 읽거나 거절한다', () => {
+    const n = 40_000;
+    for (const [t, want] of [['0'.repeat(n), 0], ['0'.repeat(n) + ' mm', 0], ['1'.repeat(n) + '!', null], ['1'.repeat(n) + ' feet', null], ['1'.repeat(n) + '/2', null], [`1${' '.repeat(n)}!`, null], [`1${' '.repeat(n)}mm`, 1], [`5'${' '.repeat(2000)}!`, null], ['.1'.repeat(n / 2), null]] as const) expect(parseLength(t), `${t.slice(0, 4)}… ${t.slice(-4)}`).toBe(want);
+    for (const [t, want] of [['0'.repeat(n), 0], ['1'.repeat(n) + '!', null], [`1${' '.repeat(n)}1`, null], [`1${' '.repeat(n)}°`, 1]] as const) expect(parseAngle(t), `각도 ${t.slice(0, 4)}… ${t.slice(-4)}`).toBe(want);
+  }, 2000);
+
   it('쉼표: 세 자리 묶음은 천 단위 구분, 그 밖은 소수 쉼표 — 소수 쉼표 언어는 늘 소수점', () => {
     expect(parseLength('1,500')).toBe(1500);
     expect(parseLength('1,500 mm')).toBe(1500);

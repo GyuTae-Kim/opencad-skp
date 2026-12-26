@@ -7,6 +7,7 @@
  * - 부품: 두께와 각재의 단면, 판이 아닌 것과 철물은 늘리지 않는다. 비스듬히 놓인 판이 늘릴 자리에 걸치면 짓지 않고 말한다
  * - 구멍과 홈: 고리로 이어진 꼭짓점의 덩이마다 하나로 움직인다. 닿은 판이 있으면 그 판을(다보 · 홈에 끼운 선반), 다른 부품의 같은 높이의 구멍이나 철물이 있으면 그것과 함께, 아니면 가운데 있던 것은 가운데를, 나머지는 가까운 끝에서의 거리를 지킨다. 같은 간격으로 늘어선 줄은 간격을 지킨다. 사람이 고칠 수 있다
  *   두 끝이 저마다 판의 두 끝에 가까운 긴 홈은 두 끝에서의 거리를 지키고 늘어난다. 판의 윤곽에 이어진 것(열린 홈 · 따낸 자리 · 둥근 모퉁이)도 같다
+ * - 615차: 다보에 얹은 선반은 사람이 고르면 가까운 구멍에 맞춘다(snap). 받친 다보(철물)는 고르지 않아도 선반과 함께 간다. 긴 쪽이 바뀐 판은 flips로 낸다: 앉힐 때 처음의 결을 지킨다
  * - 지킬 수 없으면 짓지 않는다(stops): 구멍이 판 밖으로 나가거나 겹침, 사이가 없어짐, 철물이 판보다 넓음, 휜 데가 늘릴 자리에 걸침
  * - 한 쪽씩 차례로 한다. 일의 양: 꼭짓점의 수와, 부품마다 구멍의 수의 제곱
  */
@@ -20,7 +21,7 @@ import type { P2 } from './dxf';
 import { fillLoops } from './fill';
 import { cross, dot, frameOf, rings, unit, Weld } from './outline';
 import type { PlateSheet } from './plates';
-import { kindOf, type Made, pieces, rebuild, runTree, type V3 } from './remesh';
+import { inOrder, kindOf, type Made, pieces, rebuild, runTree, type V3 } from './remesh';
 
 /** 한 기둥으로 볼 틈과, 다른 데가 있으면 늘리지 않을 좁은 사이(mm). 화면에 적는다 */
 export const [NEAR, SLIM] = [60, 150];
@@ -304,7 +305,8 @@ interface Turned {
   opened: SizeReport['opened'];
   perched: SizeReport['perched'];
 }
-function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readonly V3[][]): Turned {
+/** nudge: 다보 구멍에 맞추느라 더 옮길 선반(bodies의 차례)과 그만큼 */
+function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readonly V3[][], nudge: ReadonlyMap<number, number> = new Map()): Turned {
   const boxes = bodies.map((b) => boxOf(b.pts));
   const parts = [...bodies.keys()].filter((k) => bodies[k]!.iron < 0);
   const all = hull(parts.map((k) => boxes[k]!));
@@ -338,6 +340,9 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
   grow.forEach((g) => step.push(step[step.length - 1]! + g));
   // ── 부품의 두 끝 ──
   const ends = bodies.map((b, k): [number, number] => {
+    // 철물로 세지 않은 다보도 받친 선반과 함께
+    const by = nudge.get(k) ?? (b.row < 0 && b.iron < 0 ? [...nudge].find(([j]) => rests(j, boxes[k]!))?.[1] : undefined);
+    if (by) { const s = step[columnAt(boxes[k]![0][a])]! + by; return [s, s]; }
     const [lo, hi] = [boxes[k]![0][a], boxes[k]![1][a]];
     const [s0, s1] = [step[columnAt(lo)]!, step[columnAt(hi)]!];
     const rule = act(b);
@@ -501,6 +506,8 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
     const least = hosts.reduce<number>((m, k) => (m < 0 || wide(k) < wide(m) ? k : m), -1);
     // 함께 움직이는 부품 가운데 하나에서라도 한가운데면 가운데를 지킨 것이다(뒤판만큼 짧은 칸막이와 맞댄 밑판의 가운데 다보)
     const lead = [...new Set(hosts)].find((k) => { const mine = own.filter((i) => features[i]!.body === k).map((i) => features[i]!.box); if (!mine.length || Math.abs(ends[k]![0] - ends[k]![1]) <= EPS) return false; const [m0, m1] = margins({ box: hull(mine), body: k }); return Math.abs(m0 - m1) <= 2; }) ?? least;
+    // 615차: 선반을 받친 다보는 선반과 함께. 구멍이 줄에 든 것이라 위에서 잇지 않았다
+    if (to === null && !own.length) { const j = rigid.find((k) => rests(k, box)); if (j !== undefined) to = ends[j]![0]; }
     if (to === null && lead >= 0) {
       const mine = own.filter((i) => features[i]!.body === lead).map((i) => features[i]!.box);
       const area = mine.length ? hull(mine) : box;
@@ -536,6 +543,8 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
       }
     }
   }
+  /** 선반 k가 그 구멍이나 다보 바로 위에 얹혔나 */
+  function rests(k: number, b: Box): boolean { const d = boxes[k]![0][a] - mid(b, a); return a === 2 && d >= 0 && d <= PERCH && [0, 1].every((c) => b[0][c]! - 5 <= boxes[k]![1][c]! && b[1][c]! + 5 >= boxes[k]![0][c]!); }
   /** 철물이 붙은 부품: 닿은 것 가운데 */
   function hostsOf(b: Box): number[] {
     const near = parts.filter((k) => meet(boxes[k]!, b, 2));
@@ -550,22 +559,26 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
   features.forEach((f, i) => { const j = features.findIndex((g, k) => k > i && g.body === f.body && g.comp === f.comp && !g.main); if (f.main || j < 0) return; const g = features[j]!; const d = shift[j]! - shift[i]!; if (Math.abs(d) > EPS && others.some((c) => Math.min(f.box[1][c]! - f.box[0][c]!, g.box[1][c]! - g.box[0][c]!) > DENSE)) opened.push({ i: bodies[f.body]!.i, axis: a, by: d }); });
   // 다보에 얹은 선반: 줄의 구멍 바로 위에 있던 것이 새 자리에서는 어느 구멍과도 맞지 않으면
   const perched: SizeReport['perched'] = [];
+  const snaps = new Map<number, number>();
   for (const j of a === 2 ? rigid : []) {
-    if (Math.abs(ends[j]![0]) <= EPS || (ofBody.get(j) ?? []).some((i) => mated.has(i)) || features.some((f, i) => f.body !== j && !inRow.has(i) && !f.main && inside(f.box, boxes[j]!, a) && meet(f.box, boxes[j]!, TOUCH))) continue;
+    if ((ofBody.get(j) ?? []).some((i) => mated.has(i)) || features.some((f, i) => f.body !== j && !inRow.has(i) && !f.main && inside(f.box, boxes[j]!, a) && meet(f.box, boxes[j]!, TOUCH))) continue;
     const under = boxes[j]![0][a];
+    const offs: number[] = [];
     for (const [i, { pitch, list }] of rows) {
-      const hole = features[i]!.box;
-      const by = boxes[j]!;
-      if (![0, 1].every((c) => hole[0][c]! - 5 <= by[1][c]! && hole[1][c]! + 5 >= by[0][c]!)) continue;
-      const pin = list.find((k) => { const d = under - mid(features[k]!.box, a); return d >= 0 && d <= PERCH; });
+      const pin = list.find((k) => rests(j, features[k]!.box));
       if (pin === undefined) continue;
       const d = under - mid(features[pin]!.box, a);
       const more = ruled(i) === 'fill';
-      const off = list.reduce((m, k) => { const v = under + ends[j]![0] - d - mid(features[k]!.box, a) - shift[k]!; const w = more ? v - pitch * Math.round(v / pitch) : v; return Math.abs(w) < Math.abs(m) ? w : m; }, Infinity);
-      if (Math.abs(off) > 0.5) perched.push({ i: bodies[j]!.i, by: off });
-      break;
+      offs.push(list.reduce((m, k) => { const v = under + ends[j]![0] - d - mid(features[k]!.box, a) - shift[k]!; const w = more ? v - pitch * Math.round(v / pitch) : v; return Math.abs(w) < Math.abs(m) ? w : m; }, Infinity));
     }
+    const off = offs.reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0);
+    const at = offs.some((v) => Math.abs(v - off) > 0.5) ? {} : { at: under + ends[j]![0] - off - all[0][a] };
+    const by = nudge.get(j);
+    if (by !== undefined) perched.push({ i: bodies[j]!.i, by: -by, ...at, done: true });
+    else if (Math.abs(off) > 0.5) { perched.push({ i: bodies[j]!.i, by: off, ...at }); if ('at' in at && ask.snap?.includes(bodies[j]!.i)) snaps.set(j, -off); }
   }
+  // 맞춘 자리에서 처음부터 다시 셈한다: 선반을 따라가는 것까지 함께 옮긴다. 아직 아무것도 옮기지 않았다
+  if (snaps.size) return turn(bodies, ask, a, sight, world, snaps);
   function ruled(i: number): SizeGroup['rule'] | undefined { return grouped.get(sets.find(i))?.rule; }
   // ── 지킬 수 있나 ──
   const moved = (f: Feature, i: number): [number, number] => [f.box[0][a] + shift[i]!, f.box[1][a] + shift[i]!];
@@ -587,10 +600,12 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
     for (let x = 0; x < sorted.length; x++) for (let y = x + 1; y < sorted.length; y++) {
       const [i, j] = [sorted[x]!, sorted[y]!];
       const [f, g] = [features[i]!, features[j]!];
-      if (Math.abs(shift[i]! - shift[j]!) <= EPS || f.box[1][a] > g.box[0][a] + EPS || !others.every((c) => f.box[0][c] < g.box[1][c] - EPS && g.box[0][c] < f.box[1][c] - EPS)) continue;
-      const [p, q] = [moved(f, i), moved(g, j)];
       // 저마다의 구멍은 서로 지나쳐도 된다. 윤곽에 이어진 홈을 지나치거나, 한 홈의 두 끝이 뒤바뀌면 안 된다
       const whole = f.main || g.main || f.comp === g.comp;
+      // 앞뒤에서 판 두 홈의 바닥이 꼭 만나는 것도 겹친 것이다: 살이 남지 않는다
+      const near = whole ? -EPS : 0.05;
+      if (Math.abs(shift[i]! - shift[j]!) <= EPS || f.box[1][a] > g.box[0][a] + EPS || !others.every((c) => f.box[0][c] < g.box[1][c] + near && g.box[0][c] < f.box[1][c] + near)) continue;
+      const [p, q] = [moved(f, i), moved(g, j)];
       if (whole ? p[1] > q[0] - 0.1 : p[1] > q[0] + EPS && q[1] > p[0] + EPS) stops.push({ why: 'hit', axis: a, i: bodies[k]!.i });
     }
   }
@@ -620,7 +635,8 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
       const { flat } = frameOf(n, o);
       const q = new Map(ids.map((i) => [i, flat(b.pts[i]!)] as const));
       const made = fillLoops(f.loops, (i) => q.get(i)!);
-      if (!made) { if (!stops.length) stops.push({ why: 'bend', axis: a, i: b.i }); continue; }
+      // 면은 평평한데 채우지 못하는 것은 고리가 서로 닿거나 엇갈린 것이다(꼭 맞닿은 두 홈). 전에는 면이 휜다고 했다
+      if (!made) { if (!stops.length) stops.push({ why: 'hit', axis: a, i: b.i }); continue; }
       [f.tri, f.n] = [made, n];
     } else if (f.raw && f.tri.some((i) => Math.abs(s[i]! - s[f.tri[0]!]!) > 1e-9)) stops.push({ why: 'bend', axis: a, i: b.i });
   });
@@ -706,7 +722,7 @@ export interface Resized {
 }
 export function resizeScene(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk): Resized {
   const { bodies, sight } = readBodies(scene, sheet, ask);
-  const report: SizeReport = { size: [0, 0, 0], now: [0, 0, 0], axes: [], parts: [], groups: [], short: [], off: [], parted: [], opened: [], perched: [], worse: [], stops: [], lines: new Float32Array(0) };
+  const report: SizeReport = { size: [0, 0, 0], now: [0, 0, 0], axes: [], parts: [], groups: [], short: [], off: [], parted: [], opened: [], perched: [], flips: [], worse: [], stops: [], lines: new Float32Array(0) };
   const own = bodies.filter((b) => b.iron < 0);
   const sizeNow = (): V3 => { const b = hull(own.map((x) => boxOf(x.pts))); return [b[1][0] - b[0][0], b[1][1] - b[0][1], b[1][2] - b[0][2]]; };
   report.size = sizeNow();
@@ -734,6 +750,10 @@ export function resizeScene(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk): Re
   if (Math.abs(slip) > EPS) for (const b of bodies) b.pts = b.pts.map(([x, y, z]) => [x, y + slip, z]);
   report.now = sizeNow();
   report.boxes = own.map((b) => { const [p, q] = [before.get(b.i)!, boxOf(b.pts)]; return { i: b.i, was: [0, 1, 2].map((c) => p[1][c]! - p[0][c]!) as V3, now: [0, 1, 2].map((c) => q[1][c]! - q[0][c]!) as V3 }; });
+  // 긴 쪽이 바뀐 판. 가장 짧은 쪽이 두께다. 정사각이던 것과 정사각이 된 것은 어느 쪽이 결인지 모형에 없다
+  const long = (s: V3): number => { const thin = s.indexOf(Math.min(s[0], s[1], s[2])); const [p, q] = [0, 1, 2].filter((c) => c !== thin) as [Axis, Axis]; return s[p] > s[q] + 0.1 ? p : s[q] > s[p] + 0.1 ? q : -1; };
+  const flat = new Set(own.flatMap((b) => (b.row >= 0 && !sheet.pieces[b.row]![0]!.bar ? [b.i] : [])));
+  report.flips = report.boxes.flatMap(({ i, was, now }) => { const [p, q] = [long(was), long(now)]; return flat.has(i) && p >= 0 && q >= 0 && p !== q ? [i] : []; });
   // 구멍의 벽을 나눈 부드러운 모서리는 그리지 않는다
   report.lines = Float32Array.from(bodies.flatMap((b) => b.lines.flatMap((l) => scene.lines[l.item]!.id.startsWith('skp-soft-') ? [] : [...outof(sight, b.pts[l.a]!), ...outof(sight, b.pts[l.b]!)])));
   // 같은 자리의 까닭은 한 번만
@@ -786,13 +806,7 @@ function sceneOf(scene: Scene3d, bodies: readonly Body[], sight: Sight): { scene
     line.set(nm + item, { item: { ...x, origin: o, positions } as LineSet3d, runs: runsOf(list.map(({ l }) => ({ node: l.node, count: 1 }))) });
   });
   const got = rebuild(scene, [...scene.meshes.map((_, i): SceneParts[number] => [i, null]), ...scene.lines.map((_, i): SceneParts[number] => [nm + i, null])], { mesh, line });
-  if (t) {
-    const made = got.scene.meta!.tree as { runItem: Uint32Array; runStart: Uint32Array; runNode: Int32Array };
-    const order = Array.from(made.runNode.keys()).sort((x, y) => by(made.runNode[x]!, made.runNode[y]!) || made.runItem[x]! - made.runItem[y]! || made.runStart[x]! - made.runStart[y]!);
-    const at = order.map((r) => rank.get(made.runNode[r]!)!);
-    const from = (v: number): number => { let [lo, hi] = [0, at.length]; while (lo < hi) { const m = (lo + hi) >> 1; if (at[m]! < v) lo = m + 1; else hi = m; } return lo; };
-    got.scene.meta = { ...got.scene.meta, tree: { ...made, runItem: Uint32Array.from(order, (r) => made.runItem[r]!), runStart: Uint32Array.from(order, (r) => made.runStart[r]!), runNode: Int32Array.from(order, (r) => made.runNode[r]!), runFirst: Uint32Array.from(t.runFirst, from), runEnd: Uint32Array.from(t.runEnd, from) } };
-  }
+  got.scene = inOrder(scene, got.scene);
   const info = scene.meta?.treeInfo as { volume?: Float64Array } | undefined;
   got.scene.meta = { ...got.scene.meta, faceRuns, segmentCurves: curves, ...(info ? { treeInfo: { ...info, ...(info.volume ? { volume: info.volume.slice().fill(NaN) } : {}) } } : {}) };
   return got;

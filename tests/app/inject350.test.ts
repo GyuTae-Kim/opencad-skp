@@ -70,6 +70,8 @@ const HTML_LINES: Record<string, number> = {
   'src/app/shortcuts.ts': 1,
   // 590차: 치수 도면의 SVG(sizeSvg — 좌표와 수, 앱이 붙인 그림 이름 셋뿐, 파일 글 없음) — 탭의 미리 보기와 인쇄할 쪽
   'src/app/sizeview.ts': 2,
+  // 615차: 제안서의 정면도와 평면도(〃)
+  'src/app/proposalpaper.ts': 1,
   // 603차: 조립 설명서의 SVG(〃) — 탭의 단계마다와 인쇄할 쪽의 다 된 모양 · 단계
   'src/app/stepview.ts': 3,
   // 605차: 견적서의 가구 그림(〃 — 좌표뿐, 번호도 없다)과 장면의 선 그림(글은 빼고 outerHTML) — 탭의 작은 그림과 인쇄할 쪽
@@ -97,12 +99,13 @@ const LABEL_CALLS: [file: string, call: RegExp, ok: RegExp][] = [
 const REGEXPS: [string, RegExp][] = [
   ['src/materials.ts', /new RegExp\(`<\(\?:\[\\\\w-\]\+:\)\?\$\{tag\}\\\\b\(\[\^>\]\*\)>`\)/],
   ['src/materials.ts', /new RegExp\(XML_TOKEN\.source, 'g'\)/],
-  ['src/app/units.ts', /new RegExp\(`\^\(\$\{NUM\}\)\\\\s\*\(\?:'\|ft\|feet\|foot\)/],
-  ['src/app/units.ts', /new RegExp\(`\^\(\$\{NUM\}\)\?\\\\s\*\(\?:\$\{FRAC\}\)\?/],
+  // 615차: 수와 분수의 식(NUM · MIXED)은 parseLength 안의 고정 상수다
+  ['src/app/units.ts', /new RegExp\(`\^\(\$\{NUM\}\) \?\(\?:'\|ft\|feet\|foot\) \?/],
+  ['src/app/units.ts', /new RegExp\(`\^\$\{MIXED\} \?\(\[a-z\]\+\|"\|'\)\?\$`\)/],
 ];
 
 describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규식', () => {
-  it('HTML 자리 80줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
+  it('HTML 자리 81줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
     const bad: string[] = [];
     const lines: Record<string, number> = {};
     const slots = new Set<string>();
@@ -117,7 +120,7 @@ describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규
         });
     }
     expect(lines, '파일별 HTML 자리 줄(새 자리는 값 출처를 표에 판정한 뒤)').toEqual(HTML_LINES);
-    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(80);
+    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(81);
     expect([...slots].sort(), '끼움 식 이름(파일 글이 HTML 자리에 들 수 있는 새 이름이면 textContent·글 마디로)').toEqual(SLOTS);
     for (const [f, call, ok] of LABEL_CALLS) {
       const args = [...read(f).matchAll(call)].map((m) => m[1]!.trim());

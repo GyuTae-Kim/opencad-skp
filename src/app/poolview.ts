@@ -130,7 +130,7 @@ export class PoolView {
       way: () => ({ job: (row) => at().at[row]!.job.id, rush: (row) => !!at().at[row]!.job.rush, each: !!pool().each }),
       tint: (row) => tintOf(at().at[row]!.job.id), ghost: (no) => this.ghost(siteOf(no)), said: (plan, alone) => this.told(plan, alone),
     }, doc, edges);
-    this.labels = new LabelView(doc, (row) => this.nest.free(row), edges, undefined, () => ({ units: at().units, owner: (row, nth) => at().whose(row, nth) }), undefined, undefined, undefined, () => this.nest.matchOf());
+    this.labels = new LabelView(doc, (row) => this.nest.grainOf(row), edges, undefined, () => ({ units: at().units, owner: (row, nth) => at().whose(row, nth) }), undefined, undefined, undefined, () => this.nest.matchOf());
     this.bars = new BarView({ overlay: () => null, show: () => host.show(), track: (f) => host.track(f), owners: () => owners, site: true }, doc);
     const part = (row: number): Job['rows'][number] => { const { job, row: r } = at().at[row]!; return job.rows[r]!; };
     this.draws = new DrawView(doc, { get chosen() { return edges.chosen; }, get cutting() { return edges.cutting; }, seen: edges.seen }, { picks: () => null, notice: () => [] }, undefined, {

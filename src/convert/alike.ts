@@ -26,6 +26,8 @@ export interface Twin {
   mats: readonly [string, string, string];
   holes: number;
   cuts: { readonly length: number };
+  /** 615차: 결이 짧은 쪽을 따라간다(크기를 바꾸며 긴 쪽이 바뀐 판). 꼴이 같아도 결이 다르면 다른 부품이다 */
+  cross?: true;
 }
 const gap = (a: P2, b: P2): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const push = (m: Map<string, number[]>, k: string, i: number): void => {
@@ -129,8 +131,8 @@ export class Alike {
   spots(marks: readonly Mark[]): Spots {
     return new Spots(marks, 1.5 * this.same);
   }
-  private kind({ mats: [up, down, side], holes, cuts }: Twin): string {
-    return `${up < down ? `${up}|${down}` : `${down}|${up}`}|${side}|${holes}|${cuts.length}|`;
+  private kind({ mats: [up, down, side], holes, cuts, cross }: Twin): string {
+    return `${cross ? 'x' : ''}${up < down ? `${up}|${down}` : `${down}|${up}`}|${side}|${holes}|${cuts.length}|`;
   }
   /** 재질과 구멍·홈의 수, 돌려도 그대로인 값이 맞는 것들 */
   near(p: Twin): number[] {

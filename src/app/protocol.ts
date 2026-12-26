@@ -159,6 +159,13 @@ export interface PlateAsk {
   out?: number[];
   /** 614차: 이 치수로 고친 가구 하나의 목록을 낸다 */
   size?: SizeAsk;
+  /** 615차: 마감을 이렇게 바꾼 목록을 낸다(convert/finish.ts) */
+  finish?: FinishAsk;
+}
+/** 615차: 마감 바꾸기. own: 그 부품들(apartsOf의 차례 — 찾은 목록 그대로의 것)의 from 재질을 to로. 빈 이름은 재질을 칠하지 않은 면이다. paints: 파일에 없는 재질의 색 */
+export interface FinishAsk {
+  swaps: { own: number[]; from: string; to: string }[];
+  paints: [name: string, color: [number, number, number, number]][];
 }
 /** 614차: 치수를 바꾼 가구(convert/resize.ts). 쪽: 0 폭(왼쪽 → 오른쪽), 1 깊이(앞 → 뒤), 2 높이(아래 → 위) */
 export type SizeAxis = 0 | 1 | 2;
@@ -182,6 +189,8 @@ export interface SizeAsk {
   groups: Record<string, SizeRule>;
   /** 철물 구멍의 틀로 찾은 묶음들(613차): 구멍의 자리(모형의 좌표 mm, 셋씩). run: 늘어선 줄 */
   kits: { at: number[]; run?: true }[];
+  /** 615차: 가까운 다보 구멍에 맞출 선반들(apartsOf의 차례) */
+  snap?: number[];
 }
 /** 함께 움직이는 구멍과 홈의 묶음. i: 자리를 잰 부품(apartsOf의 차례), more: 함께 움직이는 다른 부품들 */
 export interface SizeGroup {
@@ -210,8 +219,10 @@ export interface SizeStop {
   k?: number;
   by?: number;
 }
+/** 다시 지은 장면에서 화면으로 보내는 몫 */
+export type MadeScene = Pick<Scene3d, 'meshes' | 'lines'> & { meta: Record<string, unknown> };
 /** 셈의 답과, 지었으면 고친 부품만 든 그물과 모서리(문서의 장면과 차례가 같다) */
-export type SizeMade = SizeReport & { scene?: Pick<Scene3d, 'meshes' | 'lines'> & { meta: Record<string, unknown> } };
+export type SizeMade = SizeReport & { scene?: MadeScene };
 export interface SizeReport {
   size: [number, number, number];
   now: [number, number, number];
@@ -225,13 +236,15 @@ export interface SizeReport {
   off: { i: number; axis: SizeAxis }[];
   /** 넓게 따낸 자리인데 판과 함께 넓어진 것과 그만큼 */
   opened: { i: number; axis: SizeAxis; by: number }[];
-  /** 다보에 얹은 선반이 새 자리에서 가까운 구멍과 어긋나는 만큼 */
-  perched: { i: number; by: number }[];
+  /** 다보에 얹은 선반이 새 자리에서 가까운 구멍과 어긋나는 만큼. 615차 at: 그 구멍에 맞춘(done이면 맞췄다) 선반의 밑이 가구의 아래 끝에서 얼마나 높은가. 앞뒤나 양옆의 줄이 저마다 달라 맞출 수 없으면 없다 */
+  perched: { i: number; by: number; at?: number; done?: true }[];
   /** 한 줄에 놓인 같은 구멍들인데 간격이 달라진 것: 레일처럼 함께 뚫는 것이면 틀로 기억하거나 고른다 */
   parted: { i: number; axis: SizeAxis; n: number }[];
   stops: SizeStop[];
   /** 처음에는 맞던 자리가 지은 뒤 달라진 것(부품 둘씩). holes 구멍이 어긋나거나 짝이 없어짐 · apart 떨어짐 · bite 파고듦 */
   worse: { a: number; b: number; why: 'holes' | 'apart' | 'bite' }[];
+  /** 615차: 긴 쪽이 바뀐 판. 처음의 결을 지켜 앉힌다(PlateRow.cross) */
+  flips: number[];
   /** 부품마다 앞에서 본 크기의 앞뒤 */
   boxes?: { i: number; was: [number, number, number]; now: [number, number, number] }[];
   /** 새 모양의 모서리(장면의 좌표, 두 점씩) */
@@ -399,6 +412,8 @@ export interface PlateRow {
   who?: number[];
   count: number;
   size: [length: number, width: number, thick: number];
+  /** 615차: 결이 짧은 쪽을 따라간다: 크기를 바꾸며 긴 쪽이 바뀐 판이다(convert/resize.ts). 없으면 긴 쪽이 결이다 */
+  cross?: true;
   /** 넓은 두 면의 재질과, 거기에 없는 옆면 재질(재질 없음은 빼고) */
   mats: string[];
   edges: string[];
@@ -871,6 +886,8 @@ export interface MeshResult {
   lays?: PlateLay[][];
   /** 614차: 치수를 바꾼 가구 */
   sized?: SizeMade;
+  /** 615차: 마감을 바꾼 장면 */
+  made?: MadeScene;
   /** 572차: 앞 판의 부품과 견준 것. 앞 판을 읽지 못했으면 그 알림만 */
   versus?: PlateVersus | { refused: ParseNotice };
 }

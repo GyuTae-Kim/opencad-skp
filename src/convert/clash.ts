@@ -401,7 +401,8 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   const sunk = (i: number, j: number): boolean => big(i) && S(i).lo[Y] < S(j).lo[Y] - 3 && S(i).hi[Y] - S(j).lo[Y] < 0.5 * wide(S(i), Y);
   /** j가 문짝 i를 두른 울거미의 살인가: 문의 두께 안에 든 좁은 것 */
   const stile = (i: number, j: number): boolean => slab(j) && !big(j) && S(j).lo[Y] < S(i).hi[Y] && S(j).hi[Y] > S(i).lo[Y] && Math.max(wide(S(j), X), wide(S(j), Z)) <= Math.max(wide(S(i), X), wide(S(i), Z)) + 2 * WIDE;
-  const flush = (i: number, j: number): boolean => big(i) && big(j) && Math.abs(S(i).lo[Y] - S(j).lo[Y]) < 3 && Math.abs(S(i).hi[Y] - S(j).hi[Y]) < 3;
+  /** 나란한 두 앞판: 앞뒤로 어긋난 것이 두께의 4분의 1(18 mm면 4.5 mm)까지다. 615차까지는 3 mm보다 작을 때만이라, 앞면이 3 mm 어긋난 두 장의 앞판이 틈 없이 닿으면 한 문짝이 되었다 */
+  const flush = (i: number, j: number): boolean => { const most = Math.max(3, Math.min(wide(S(i), Y), wide(S(j), Y)) / 4); return big(i) && big(j) && Math.abs(S(i).lo[Y] - S(j).lo[Y]) < most && Math.abs(S(i).hi[Y] - S(j).hi[Y]) < most; };
   const tied = (i: number, j: number, { on, bite, held }: Near): boolean => {
     const [p, q] = [box.get(i), box.get(j)];
     if (p !== undefined && p === q) return true;

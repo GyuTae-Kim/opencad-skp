@@ -56,8 +56,8 @@ describe('613차: 틀로 묶음 찾기', () => {
     const b = { board: board(1, ...plate(100)), nth: 0, pose: side };
     const got = sideOf(a.board, 0, [0, 1, 2])!;
     const set: HoleSet = { ...A, side: got.side, mate: mateOf(got.frame, a.pose, b, 0, [0, 1])! };
-    const look = (doors: Drill[], plates: Drill[]): string[] => {
-      const pieces: Piece[] = [{ ...a, board: board(0, ...front(doors)) }, { ...b, board: board(1, ...plates) }];
+    const look = (doors: Drill[], plates: Drill[], low = 0): string[] => {
+      const pieces: Piece[] = [{ ...a, pose: { ...door, o: [0, -2, -low] }, board: board(0, ...front(doors)) }, { ...b, board: board(1, ...plates) }];
       const found = pieces.flatMap((p) => findSets(p.board, wantsOf([set])).found);
       const g = pairSets([set], pieces, found);
       let r = g.next();
@@ -67,6 +67,8 @@ describe('613차: 틀로 묶음 찾기', () => {
     expect([
       look([...hinge(100), ...hinge(600)], [...plate(100), ...plate(600)]), look(hinge(100), plate(101)), look(hinge(100), plate(132)), look(hinge(100), plate(100).slice(1)), look(hinge(100), []), look([], plate(100)), look([...hinge(100), ...hinge(600)], [...plate(600), ...plate(300)]),
     ]).toEqual([['맞음', '맞음'], ['1,0,0'], ['32,0,0'], ['1'], ['컵만'], ['받침만'], ['맞음', '받침만', '컵만'].sort()]);
+    // 615차: 받침 하나가 512 mm에 있고 문의 자리가 셈의 끝자리만큼 모자란다. 바로 옆 칸을 건너뛰어 빠졌다고 했다
+    expect(look(hinge(496), plate(496), 2 ** -44)).toEqual(['맞음']);
     expect(onFace({ row: 0, size: [L, W, T], drills: [back(10, 20, 5, null)] }, 0)).toEqual([{ i: 0, p: [10, 20, 0], d: 5, depth: null }]);
   });
   it('614차: 컵과 나사는 같고 받침의 자리만 다른 틀 둘은 놓인 자리마다 짝이 맞는 쪽으로 본다. 같은 문을 다르게 달았어도 저마다이고, 벗어난 받침도 가까운 틀에서 잰다. 짝이 없으면 어느 것인지 말하지 않는다', () => {

@@ -96,6 +96,8 @@ export interface Plate {
   depths: number[];
   rough: number;
   guessed: number;
+  /** 615차: 결이 짧은 쪽을 따라간다 */
+  cross?: true;
   /** 자리와 지름·깊이를 아는 옆면 구멍(564차) */
   bores: Bore[];
   /** 자리와 길이·폭·깊이를 아는 옆면의 네모난 홈·구멍(566차) */
@@ -1787,13 +1789,16 @@ const bothWays = (p: Plate): Plate[] => (p.turn ? [p, { ...p.turn, ...(p.bar ? {
 /**
  * 579차: 정사각 단면의 각재에서 앞면으로 삼을 쪽: 읽지 못한 옆면 구멍이 없고, 끝을 비스듬히 자른 것이 윤곽에 보이고, 자리를 윤곽 그대로 그릴 수 있는 앞뒤의 구멍·홈이 많은 쪽
  */
-function faced(p: Plate): Plate {
+function faced(p: Plate, names: readonly string[]): Plate {
   const [one, two] = bothWays(p);
   if (!two) return p;
   const value = (x: Plate): number[] => [x.side ? 1 : 0, x.slope ? 1 : 0, x.tilt ? 1 : 0, -(x.holes + x.cuts.length + x.cones.length + x.trenches.length), -x.rings.reduce((n, r) => n + r.parts.length, 0)];
   const [u, v] = [value(one!), value(two)];
   const k = u.findIndex((x, i) => x !== v[i]);
-  if (k < 0 || u[k]! < v[k]!) return p;
+  // 615차: 가공이 같으면 재질의 이름으로. 전에는 재질을 적어 둔 차례에 따라 달라져, 같은 다리가 재질만 맞바꿔도 다른 면을 앞으로 보았다
+  const by = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  const said = ({ mats }: Plate): string => mats.slice(0, 2).map((l) => l.split(',').map((i) => names[Number(i)] ?? '').sort(by).join()).sort(by).join('|');
+  if (k < 0 ? said(one!) <= said(two) : u[k]! < v[k]!) return p;
   const { turn: _, ...rest } = p;
   return { ...two, turn: rest };
 }
@@ -1939,7 +1944,8 @@ export interface PlateSheet {
 }
 
 /** 범위(scope)의 판 부품. 그룹이 너무 많아 나무가 없거나 구간을 버렸으면 null. 그룹이 하나도 없어 나무가 없는 것은 모두 그룹에 넣지 않은 면이다 */
-export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null {
+/** cross(615차): 결이 짧은 쪽을 따라가는 부품인가(노드와, 노드의 일부이면 그 삼각형들) */
+export function scenePlates(scene: Scene3d, scope: MeshScope, cross?: (node: number, bit: PlateBit | null) => boolean): PlateSheet | null {
   const t = runTree(scene);
   if (!t && (readTree(scene) || (scene.meta as { outlineSkipped?: number } | undefined)?.outlineSkipped)) return null;
   const mm = mmPerSceneUnit(scene.units);
@@ -1989,6 +1995,7 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
         no(p, { node, own });
         continue;
       }
+      if (cross?.(node, own ? bitOf(faces, node, own) : null)) p.cross = true;
       const [, W, T] = p.size;
       if (T > W + SAME_MM / mm || (T * mm > THICK_MM && W < THICK_WIDE * T)) barred(p);
       else if (W < WIDE * T) sticks.push(p);
@@ -2037,7 +2044,7 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
     }
   };
   gather(found, same);
-  gather(bars.map(faced), bars.reduce((m, p) => Math.max(m, noise.get(p.node)!), same));
+  gather(bars.map((p) => faced(p, paint.names)), bars.reduce((m, p) => Math.max(m, noise.get(p.node)!), same));
   // 두꺼운 판부터, 같은 두께는 재질끼리 큰 것부터
   const mats = (s: string): string[] => [...new Set(s.split(/[,/]/).map(Number))].filter(Boolean).map((i) => paint.names[i]!);
   const rough = (a: number, b: number): number => (Math.abs(a - b) <= same ? 0 : b - a);
@@ -2056,7 +2063,7 @@ export function scenePlates(scene: Scene3d, scope: MeshScope): PlateSheet | null
       me,
       all,
       row: {
-        ...(rep.bar ? { bar: true as const } : {}),
+        ...(rep.bar ? { bar: true as const } : rep.cross ? { cross: true as const } : {}),
         names,
         ...(names.length > 1 ? { who: called.map((s) => names.indexOf(s)) } : {}),
         count: all.length,

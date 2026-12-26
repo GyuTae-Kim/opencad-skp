@@ -454,6 +454,8 @@ export const slopeNote = (r: PlateRow): string => (r.bar ? '모서리가 깎이�
 /** 575차: 재단 크기를 셈하지 못한 까닭. 577차: 옆면 구멍이나 홈이 있으면 그 자리도 셈하지 못했다 */
 export const lostNote = (r: Pick<PlateRow, 'bores' | 'slots'>, why: string): Mixed => (r.bores || r.slots ? mix`재단 크기와 옆면 구멍·홈의 자리를 셈하지 못함(${put([why])})` : mix`재단 크기를 셈하지 못함(${put([why])})`);
 export const CAVITY = '속에 막힌 빈 데가 있음(크기는 바깥, 윤곽에 없음)';
+/** 615차: 크기를 바꾸며 긴 쪽이 바뀐 판 */
+export const CROSS = '결은 짧은 쪽을 따라감(크기를 바꾸며 긴 쪽이 바뀜)';
 /** 비고에 적을 것들(지금 언어로). why: 재단 크기를 셈하지 못한 까닭. 591차: CSV와 작업 묶음의 부품표가 같은 글을 쓴다 */
 export const rowNotes = (r: PlateRow, why: string | null): string[] =>
-  [why === null ? '' : mixText(lostNote(r, why)), r.twin === undefined ? '' : `${twinNo(r)}번과 거울 모양`, tieNote(r) ?? '', r.side ? sideNote(r) : '', r.slope ? slopeNote(r) : '', r.tilt ? tiltNote(r) : '', r.cavity ? CAVITY : ''].filter(Boolean).map(uiText);
+  [why === null ? '' : mixText(lostNote(r, why)), r.cross ? CROSS : '', r.twin === undefined ? '' : `${twinNo(r)}번과 거울 모양`, tieNote(r) ?? '', r.side ? sideNote(r) : '', r.slope ? slopeNote(r) : '', r.tilt ? tiltNote(r) : '', r.cavity ? CAVITY : ''].filter(Boolean).map(uiText);

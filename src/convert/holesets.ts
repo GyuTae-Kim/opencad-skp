@@ -225,11 +225,12 @@ type Seen = ReturnType<typeof onFace>[number] & { u: number; v: number };
 /** 평면에서 가까운 것을 찾는 칸 */
 function gridOf(l: readonly Seen[]): (u: number, v: number, within: number, on: (x: Seen) => boolean) => Seen | null {
   const cells = new Map<string, Seen[]>();
-  const key = (u: number, v: number): string => `${Math.floor(u / REACH)} ${Math.floor(v / REACH)}`;
+  // 이웃 칸은 칸의 번호에서 센다: 자리에 칸의 크기를 더하면 23.999…가 32로 반올림되어 바로 옆 칸을 건너뛴다(615차)
+  const key = (u: number, v: number, i = 0, j = 0): string => `${Math.floor(u / REACH) + i} ${Math.floor(v / REACH) + j}`;
   for (const x of l) { const k = key(x.u, x.v); const c = cells.get(k); if (c) c.push(x); else cells.set(k, [x]); }
   return (u, v, within, on) => {
     let best: Seen | null = null, near = within;
-    for (const i of [-REACH, 0, REACH]) for (const j of [-REACH, 0, REACH]) for (const x of cells.get(key(u + i, v + j)) ?? []) {
+    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) for (const x of cells.get(key(u, v, i, j)) ?? []) {
       const d = Math.hypot(x.u - u, x.v - v);
       if (d <= near && on(x)) [best, near] = [x, d];
     }
@@ -412,7 +413,7 @@ export interface Pair {
 export function* pairSets(sets: readonly HoleSet[], pieces: readonly Piece[], found: readonly Found[]): Generator<void, Pair[]> {
   const cells = new Map<string, { piece: number; i: number; p: V3; n: V3 }[]>();
   const size = 2 * REACH;
-  const key = (p: V3): string => p.map((v) => Math.floor(v / size)).join();
+  const key = (p: V3, by: V3 = [0, 0, 0]): string => p.map((v, k) => Math.floor(v / size) + by[k]!).join();
   pieces.forEach(({ board, pose }, piece) => ([0, 1, 2, 3, 4, 5] as const).forEach((face) => {
     const n = aim(pose, NORMALS[face]!);
     for (const x of onFace(board, face)) { const p = stand(pose, x.p); const k = key(p); const l = cells.get(k); const one = { piece, i: x.i, p, n }; if (l) l.push(one); else cells.set(k, [one]); }
@@ -472,7 +473,7 @@ export function* pairSets(sets: readonly HoleSet[], pieces: readonly Piece[], fo
         // 상대의 면이 보는 쪽: 거울이면 뒤집힌다
         const near = new Map<number, ({ x: { i: number; p: V3 }; d: number } | null)[]>();
         want.forEach((p, j) => {
-          for (const a of [-size, 0, size]) for (const b of [-size, 0, size]) for (const c of [-size, 0, size]) for (const x of cells.get(key(add(p, [a, b, c]))) ?? []) {
+          for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const c of [-1, 0, 1]) for (const x of cells.get(key(p, [a, b, c])) ?? []) {
             if (x.piece === ask.a.piece || Math.abs(dot(x.n, u)) > 0.02 || Math.abs(dot(x.n, v)) > 0.02) continue;
             const d = Math.hypot(...add(x.p, p, -1));
             if (d > REACH || !kin(pieces[x.piece]!.board.drills[x.i]!.d, mate.side.holes[j]!.d)) continue;

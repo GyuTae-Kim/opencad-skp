@@ -18,7 +18,7 @@
  */
 import { type Found, type HoleSet, setsIn } from '../convert/holesets';
 import type { FrontPiece, MatchAsk } from '../convert/match';
-import { nestLots } from '../convert/nest';
+import { nestLots, type TurnPick } from '../convert/nest';
 import { depthName } from '../convert/dxf';
 import { carryLaid, cutKeys, dropped, isHeld, type Laid, type LaidSheet, packLaid, readLaid, type Spot, tidy } from './laid';
 import type { PlateCut } from './edgeview';
@@ -81,7 +81,9 @@ export interface JobRow {
   /** 가공할 것이 있다 */
   work?: true;
   /** 그 파일에서 정해 둔 90° 돌리기 */
-  turn?: '1' | '0';
+  turn?: TurnPick;
+  /** 615차: 크기를 바꾸며 긴 쪽이 바뀌어 짧은 쪽이 결이다 */
+  cross?: true;
   /** 마감 윤곽(이름표의 그림), 자르는 윤곽(마감과 같으면 없다), 고른 변(마감 윤곽 위 · 재단 윤곽 위). 그 파일의 단위 */
   shape: PlateLoop[];
   saw?: PlateLoop[];
@@ -268,7 +270,7 @@ export function poolList(pool: Pick<Pool, 'jobs' | 'same'>, unit: 'mm' | 'in'): 
       const alone = !to ? (r.mats.length ? '' : `#${job.id}`) : to.mats.length && pool.same.get(to.id) !== '' ? '' : `#${to.id}`;
       const made: PlateRow = {
         names: r.names, ...(r.who ? { who: list.map(([nth]) => r.who![nth] ?? 0) } : {}), count: list.length, size: to && joined && Math.abs(to.thick - r.size[2]) > 0.1001 ? [r.size[0], r.size[1], to.thick] : r.size,
-        ...(r.bar ? { bar: true as const, ...(r.miters ? { miters: r.miters } : {}) } : {}), mats: to && joined && to.mats.length < 2 ? to.mats : r.mats, edges: [], ...(r.rims ? { rims: r.rims } : {}), tags: [], nodes: [], holes: r.holes, depths: r.depths, no: jobNo(job.id, r.no), ...(alone ? { lot: alone } : {}),
+        ...(r.bar ? { bar: true as const, ...(r.miters ? { miters: r.miters } : {}) } : r.cross ? { cross: true as const } : {}), mats: to && joined && to.mats.length < 2 ? to.mats : r.mats, edges: [], ...(r.rims ? { rims: r.rims } : {}), tags: [], nodes: [], holes: r.holes, depths: r.depths, no: jobNo(job.id, r.no), ...(alone ? { lot: alone } : {}),
       };
       out.rows.push(made);
       out.sawn.push(Array.isArray(r.cut) ? { ...made, size: [r.cut[0], r.cut[1], made.size[2]] } : made);
@@ -451,7 +453,7 @@ export function countsOf(job: Job): { all: number; bars: number; cut: number; st
 export function jobOf(o: {
   key: string; file: string; list: Pick<PlateList, 'rows' | 'unit'>; shapes: readonly (readonly PlateLoop[])[];
   edges: { chosen: ReadonlySet<string>; cutting: boolean; cut(row: number): PlateCut | null; loops(row: number): PlateLoop[]; bold(row: number): PlateLoop[]; drawing(row: number, sawn: boolean): { loops: readonly (PlateLoop | null)[]; from: readonly [number, number] }; pieces(): PlateLoop[][]; layers(): [mat: string, layer: string][]; tape(mat: string): number };
-  pieces: Pieces; done: KeptDone | null; works: (row: number) => boolean; turn: (row: number) => '1' | '0' | undefined; owner(row: number, nth: number): { no: number } | null; units: readonly { no: number; name: string }[]; rec?: unknown;
+  pieces: Pieces; done: KeptDone | null; works: (row: number) => boolean; turn: (row: number) => TurnPick | undefined; owner(row: number, nth: number): { no: number } | null; units: readonly { no: number; name: string }[]; rec?: unknown;
   /** 610차 */
   sums(row: number): [WorkKind, number][]; goods: JobGood[] | null;
   /** 611차 */
@@ -483,7 +485,7 @@ export function jobOf(o: {
     const turn = o.turn(row);
     return [{
       no: pieces.rows[row]!.no, ...(r.bar ? { bar: true as const, ...(r.miters ? { miters: r.miters } : {}) } : {}), names: r.names, ...(r.who ? { who: r.who } : {}), size: r.size, mats: r.mats, holes: r.holes, depths: r.depths, shape: [...(o.shapes[row] ?? [])],
-      ...(cut ? { cut: 'why' in cut ? cut.why : cut.size } : {}), ...(rims.length ? { rims } : {}), ...(o.works(row) ? { work: true } : {}), ...(turn ? { turn } : {}),
+      ...(cut ? { cut: 'why' in cut ? cut.why : cut.size } : {}), ...(rims.length ? { rims } : {}), ...(o.works(row) ? { work: true } : {}), ...(turn ? { turn } : {}), ...(r.cross ? { cross: true as const } : {}),
       ...(edge.length ? { edge } : {}), ...(saws ? { saw: saws[row]!.filter((x) => !taped.has(x.layer)), ...(edge.length ? { bold: edges.bold(row) } : {}) } : {}),
       draw: drawn(r, row, cut), ...(sums.length ? { sums } : {}),
       pieces: Array.from({ length: r.count }, (_, k): JobPiece => { const id = pieces.id(row, k); const skip = cuts.get(keyOf(row, k)) ? 1 : started.has(id.at) ? 2 : undefined; return { ...id, unit: o.owner(row, k)?.no ?? 0, ...(skip ? { skip } : {}) }; }),
@@ -604,7 +606,7 @@ function readRow(v: unknown): JobRow | null {
   // 두 끝을 읽지 못한 각재는 버린다: 맞댄 자리를 모른 채 자르게 된다
   const miters = e.bar === true && e.miters !== undefined ? miterOf(e.miters) : undefined;
   if (e.bar === true && e.miters !== undefined && !miters) return null;
-  return { no, ...(e.bar === true ? { bar: true as const, ...(miters ? { miters } : {}) } : {}), names, mats, holes, depths: list(depths) as number[], size: size as JobRow['size'], shape, pieces: pieces as JobPiece[], ...(cut === undefined ? {} : { cut: cut as NonNullable<JobRow['cut']> }), ...(Array.isArray(who) && who.every((x) => whole(x, 0, names.length - 1)) ? { who: who as number[] } : {}), ...(saw.length ? { saw } : {}), ...(edge.length ? { edge } : {}), ...(bold.length ? { bold } : {}), ...(work === true ? { work: true } : {}), ...(turn === '1' || turn === '0' ? { turn } : {}), ...(rim.length ? { rims: rim } : {}), ...(draw ? { draw } : {}), ...(sums?.length ? { sums } : {}) };
+  return { no, ...(e.bar === true ? { bar: true as const, ...(miters ? { miters } : {}) } : {}), names, mats, holes, depths: list(depths) as number[], size: size as JobRow['size'], shape, pieces: pieces as JobPiece[], ...(cut === undefined ? {} : { cut: cut as NonNullable<JobRow['cut']> }), ...(Array.isArray(who) && who.every((x) => whole(x, 0, names.length - 1)) ? { who: who as number[] } : {}), ...(saw.length ? { saw } : {}), ...(edge.length ? { edge } : {}), ...(bold.length ? { bold } : {}), ...(work === true ? { work: true } : {}), ...(turn === '1' || turn === '0' || turn === '2' ? { turn } : {}), ...(e.cross === true ? { cross: true as const } : {}), ...(rim.length ? { rims: rim } : {}), ...(draw ? { draw } : {}), ...(sums?.length ? { sums } : {}) };
 }
 const matchOf = (rows: readonly (JobRow | null)[]): Read<JobMatch> => rec<JobMatch>({
   name: (v) => (word(v, 20) && /^[A-Z]+$/.test(v) ? v : undefined), grain: one('v', 'h'), join: one('gap', 'kerf'),
