@@ -143,6 +143,12 @@ const VOID_SITES: Record<string, How> = {
   'stockview.ts this.open': { n: 1, inner: [['src/app/stockview.ts', 'open', /await file\.text\(\)\.catch\(/]] },
   // 611차: 무늬 잇기의 조각 받기(〃), 앞을 보는 판 찾기와 나눌 데마다의 장수 세기(try·catch — 까닭은 상태 줄, 장수는 적지 않는다), 고른 것 적기(〃)
   'platesview.ts this.getMatch': { n: 1, inner: [['src/app/platesview.ts', 'getMatch', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 613차 철물 구멍의 틀: 조각을 받지 못하면 host.failed가 알리고, 견주지 못하면 그 묶음에 적는다. 읽을 수 없는 파일은 그렇다고 말한다
+  'platesview.ts this.getSets': { n: 1, inner: [['src/app/platesview.ts', 'getSets', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.toggleSets': { n: 2, inner: [['src/app/platesview.ts', 'getSets', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'setsview.ts this.ready': { n: 1, inner: [['src/app/setsview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed\] = /]] },
+  'setsview.ts this.again': { n: 2, inner: [['src/app/setsview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed\] = /]] },
+  'setsview.ts this.take': { n: 1, inner: [['src/app/setsview.ts', 'take', /await file\.text\(\)\);\s*\} catch \(e\) \{/]] },
   'matchview.ts this.find': { n: 3, inner: [['src/app/matchview.ts', 'find', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true/]] },
   'matchview.ts this.price': { n: 2, inner: [['src/app/matchview.ts', 'price', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*console\.error/]] },
   'matchview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
@@ -178,7 +184,7 @@ const VOID_SITES: Record<string, How> = {
   'shopview.ts this.sleep': { n: 3, inner: [['src/app/shopview.ts', 'sleep', /await lock\?\.release\(\)\.catch\(/]] },
   'shopview.ts lock?.release': { n: 1, near: /\.catch\(\(\) => \{\}\)/ },
   // 602차 +2: 나머지 다시 앉히기 · 빈 자리에 앉히기
-  'shopview.ts this.seatAll': { n: 3, inner: [['src/app/nestview.ts', 'start', /await this\.run\([\s\S]*\} catch \(e\) \{/]] },
+  'shopview.ts this.seatAll': { n: 4, inner: [['src/app/nestview.ts', 'start', /await this\.run\([\s\S]*\} catch \(e\) \{/]] },
   'shopview.ts this.read': { n: 1, inner: [['src/app/shopview.ts', 'read', /await this\.furn\.takeWork\([\s\S]*\} catch \(e\) \{/]] },
   'goodsview.ts this.ready': { n: 1, inner: [['src/app/goodsview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'furnview.ts this.open': { n: 1, inner: [['src/app/furnview.ts', 'open', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },

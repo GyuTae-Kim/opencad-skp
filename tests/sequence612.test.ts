@@ -3,7 +3,9 @@
  * 무작위 배치와 견준 것은 README가 말한다. 화면은 tests/app/sawview612.test.ts
  */
 import { describe, expect, it } from 'vitest';
-import { packLaid, readLaid } from '../src/app/laid';
+import { type HeldRest, holesOf, joinLaid, packLaid, readLaid, sparesOf } from '../src/app/laid';
+import type { PlateRow } from '../src/app/protocol';
+import { nestLots, type NestSheet, nestSteps, offcutsOf } from '../src/convert/nest';
 import { marksOf, type SawBoard, type SawBox, sawOrder, type SawPlan, type SawRules } from '../src/convert/sequence';
 
 type Rect = [number, number, number, number];
@@ -112,5 +114,27 @@ describe('612차: 원판을 켜는 차례', () => {
     const sheet = { no: 1, lot: 'aaaaaaaa', thick: 18, board: { length: 2440, width: 1220, kerf: 4, trim: 10 }, spots: [{ no: 1, x: 10, y: 10, dx: 720, dy: 560, at: '1', path: '', own: '', unit: 0 }], cuts: [], rest: [] };
     const back = (saw: readonly number[]): unknown => readLaid(JSON.parse(JSON.stringify(packLaid({ sheets: [{ ...sheet, saw }] }))))!.sheets[0]!.saw;
     expect([back(marks), back(marks.slice(1)), back([9, 1, 1, 1])]).toEqual([marks, undefined, undefined]);
+  });
+  it('613차: 톱날을 얇게 고친 뒤 굳은 원판의 빈 자리와 남는 토막에 앉혀도 처음의 톱날로 켤 수 있게 띄운다. 쓰지 않기로 한 토막은 두고, 굳은 원판에서 위를 보는 면이 다르면 뒤집어 놓는다', () => {
+    const run = <T,>(g: Generator<void, T>): T => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+    const row = (size: [number, number, number], count: number, mats = ['가', '나']): PlateRow => ({ names: ['판'], count, size, mats, edges: [], tags: [], nodes: [], holes: 0, depths: [] });
+    const setup = { length: 2440, width: 1220, kerf: 2.8, trim: 10, turn: false };
+    const rows = [row([700, 500, 18], 1), row([300, 200, 18], 9)];
+    const board = { length: 2440, width: 1220, kerf: 4, trim: 10 };
+    const seat = (over: boolean, on: (x: HeldRest) => boolean) => {
+      const sheet: NestSheet = { no: 1, pieces: [{ row: 0, x: 10, y: 10, dx: 700, dy: 500, turned: false }], cuts: [], area: 0, rest: [[10, 514, 2420, 210], [10, 728, 2420, 482]], laid: { board, over: new Set(over ? [0] : []), used: [], free: [{ no: 9, x: 714, y: 10, dx: 304, dy: 500 }] } };
+      const held = [{ key: nestLots(rows)[0]!.key, sheet }];
+      const { all, stock } = sparesOf(held, 'mm', on);
+      const scraps = new Map([...holesOf(held)].map(([key, l]) => [key, [...l, ...(stock.get(key) ?? [])]]));
+      const own = joinLaid(run(nestSteps([{ ...rows[0]!, count: 0 }, rows[1]!], setup, new Map(), new Map(), null, scraps)), held, nestLots(rows).map((x) => ({ ...x, board: setup })), null, () => over).groups[0]!.sheets.find((s) => s.no === 1)!;
+      const boxes = [...own.pieces.map((p): SawBox => ({ what: 'part', x: p.x, y: p.y, dx: p.dx, dy: p.dy })), ...offcutsOf(own, 'mm').map((o): SawBox => ({ what: 'rest', x: o.x, y: o.y, dx: o.length, dy: o.width }))];
+      return { all: all.map((x) => x.size), own, saw: sawOrder({ size: [2440, 1220], kerf: 4, tape: 0, boxes }, { first: 'auto', far: 0, long: 0, tidy: false, step: 0.1 }) };
+    };
+    const [a, b] = [seat(false, () => true), seat(true, (x) => x.size[1] !== 482)];
+    expect(a.all).toEqual([[2420, 210], [2420, 482]]);
+    // 새 원판 없이 모두 들어간다. 큰 토막을 쓰지 않으면 빈 자리에 둘, 좁은 토막에 일곱이다
+    expect([a.own.pieces.length, a.saw.stuck, b.own.pieces.length, b.saw.stuck]).toEqual([10, null, 10, null]);
+    expect([a.own.laid!.over.has(1), b.own.laid!.over.has(1), b.own.rest.some((r) => r[3] === 482)]).toEqual([false, true, true]);
+    expect(a.own.pieces.every((p, i) => a.own.pieces.every((q, k) => k <= i || Math.max(Math.max(p.x, q.x) - Math.min(p.x + p.dx, q.x + q.dx), Math.max(p.y, q.y) - Math.min(p.y + p.dy, q.y + q.dy)) > 3.99))).toBe(true);
   });
 });

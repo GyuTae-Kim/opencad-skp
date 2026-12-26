@@ -232,8 +232,9 @@ describe('604차: 만들기 전 점검', () => {
     const a = await open(clean);
     expect([a.texts('.check-said'), a.rows(), a.root.querySelector<HTMLDetailsElement>('.check-seen')!.open]).toEqual([['살필 것을 찾지 못했습니다.'], [], true]);
     const seen = a.texts('.check-seen li');
-    expect(seen).toHaveLength(11);
-    expect(seen).toEqual(expect.arrayContaining(['문을 열 때 걸리는 것: 문으로 볼 것이 없음', '경첩에 걸리는 부품: 경첩도 컵 자리도 찾지 못해 보지 못함', '미닫이와 접는 문의 폭과 틈: 미닫이도 접는 문도 찾지 못함', '떠 있는 부품: 부품 5개를 봄 · 문과 서랍, 바닥에 놓인 것은 떠 있는 것으로 보지 않음']));
+    // 613차: 철물 구멍의 틀 +1. 기억한 틀이 없으면 보지 않았다고 적는다
+    expect(seen).toHaveLength(12);
+    expect(seen).toEqual(expect.arrayContaining(['철물 구멍의 틀과 다른 묶음: 「철물 구멍의 틀」에 기억한 틀이 없어 보지 않음', '문을 열 때 걸리는 것: 문으로 볼 것이 없음', '경첩에 걸리는 부품: 경첩도 컵 자리도 찾지 못해 보지 못함', '미닫이와 접는 문의 폭과 틈: 미닫이도 접는 문도 찾지 못함', '떠 있는 부품: 부품 5개를 봄 · 문과 서랍, 바닥에 놓인 것은 떠 있는 것으로 보지 않음']));
   });
   it('CSV와 종이: 줄마다 번호와 잰 값, 두 부품의 그림. 네 언어에 한국어가 남지 않는다', async () => {
     const a = await open(made);

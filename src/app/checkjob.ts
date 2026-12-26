@@ -5,6 +5,7 @@
  * - 부품은 이름표의 번호로 부르고, 한 종류가 여럿이면 몇째인지를 붙인다
  * - 똑같은 부품끼리 같은 값이면(똑같은 가구 여섯) 한 줄에 모으고 자리의 수를 적는다
  * - 607차: 문짝마다 여는 법은 convert/slides.ts가 정한다. 미는 문은 양옆으로 밀고 접는 문은 접어 보아 걸리는 것을 적고, 겹치는 폭 · 드나드는 폭 · 레일과의 틈 · 접었을 때 나오는 깊이는 잰 대로 적는다(fit). 넣은 하한보다 작을 때만 살필 것이다
+ * - 613차: 기억한 철물 구멍의 틀(setsview.ts)과 다른 묶음 · 짝이 없거나 어긋난 묶음 · 철물과 구멍의 한쪽만 있는 자리도 적는다
  * - 철물로 세는 것은 「철물 목록」의 것 그대로다. 파고든 것으로는 세지 않는다(나사는 판에 박혀 있는 것이 맞다)
  */
 import { type Afloat, type Bite, doorsOver, type Fronts, type FrontAsk, frontsOf, type Hinge, type Hit, type Leaf, meetAll, type Motion, motionOf, nearest, type Open, posed, pullOf, roomsOf, type Sight, sightFor, type Snag, snagsOf, type Solid, swingOf, boxOfTris } from '../convert/clash';
@@ -22,17 +23,19 @@ import { joinDetails } from './joinview';
 import { noOf } from './partno';
 import { FACES, names, put } from './platetext';
 import type { PlateList, PlateLoop } from './protocol';
+import type { SetsFind } from './setsview';
 import { turnOf } from './sizelay';
 import { standOf } from './steplay';
 import { mmPerSceneUnit, plainUnit } from './units';
 
-export type Key = 'bite' | 'floor' | 'wall' | 'mate' | 'hinge' | 'swing' | 'pull' | 'fit' | 'sheet' | 'thick' | 'float';
+export type Key = 'bite' | 'floor' | 'wall' | 'mate' | 'set' | 'hinge' | 'swing' | 'pull' | 'fit' | 'sheet' | 'thick' | 'float';
 /** 보는 차례와 이름 */
 export const CHECKS: Readonly<Record<Key, string>> = {
   bite: '서로 파고든 부품',
   floor: '얇게 남기거나 뚫은 구멍과 홈',
   wall: '서로 만나거나 변에 가까운 구멍',
   mate: '짝이 없거나 어긋난 구멍',
+  set: '철물 구멍의 틀과 다른 묶음',
   hinge: '경첩에 걸리는 부품',
   swing: '문을 열 때 걸리는 것',
   pull: '서랍을 뺄 때 걸리는 것',
@@ -188,6 +191,8 @@ export interface CheckAsk {
   /** 원판과 원재에 들지 않는 줄들, 읽지 못했으면 그 까닭(없으면 물을 것이 없다) */
   boards: { row: number; why: 'big' | 'grain'; size: readonly number[]; room: readonly number[] }[] | { why: string } | null;
   bars: { row: number; long: number; room: number }[] | { why: string } | null;
+  /** 613차: 철물 구멍의 틀로 견준 것. 기억한 틀이 없으면 null */
+  sets?: { finds: SetsFind[]; seen: Mixed[] } | null;
 }
 export interface Report {
   finds: Find[];
@@ -195,7 +200,7 @@ export interface Report {
   seen: Record<Key, Mixed[]>;
 }
 
-export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, bars }: CheckAsk): Generator<void, Report> {
+export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, bars, sets }: CheckAsk): Generator<void, Report> {
   const keys = new Map(model.doors.map((x) => [x.leaf, x.key]));
   const { per, name: unit } = plainUnit(d.units);
   const digits = 1 + Math.ceil(Math.log10(per));
@@ -466,6 +471,17 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
   }
   const mates = (list.joins ?? []).reduce((s, j) => s + j.pairs.length, 0);
   look('mate', [`붙은 자리 ${fmtCount(list.joins?.length ?? 0)}곳의 구멍 ${fmtCount(mates)}쌍을 봄`], ['넓은 면에만 있는 구멍은 핀 자리일 수 있어 보지 않음']);
+  yield;
+
+  // ── 613차: 철물 구멍의 틀 ──
+  for (const x of sets?.finds ?? []) {
+    const own = 'own' in x.a ? solids.findIndex((_, k) => model.aparts[k]!.includes((x.a as { own: readonly number[] }).own[0]!)) : x.a.nth === undefined ? -1 : (at.get(`${x.a.row} ${x.a.nth}`) ?? -1);
+    const b = x.b && at.get(`${x.b.row} ${x.b.nth}`);
+    // 놓인 자세를 모르는 각재는 줄로만 적는다
+    if (own < 0) { if ('row' in x.a) addRow('set', x.a.row, x.text, x.value); continue; }
+    add('set', [own], b === undefined ? null : [b], x.text, x.value, { at: x.at ? (x.at.map((v, c) => v - model.base[c]! * model.mm) as V3) : null });
+  }
+  look('set', ...(sets?.seen ?? [['「철물 구멍의 틀」에 기억한 틀이 없어 보지 않음']]));
   yield;
 
   // ── 원판과 두께 ──

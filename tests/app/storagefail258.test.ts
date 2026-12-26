@@ -67,6 +67,9 @@ const TOUCHES: Record<string, number> = {
   'app/loadstore.ts': 2,
   // 612차: 톱의 한계와 고른 것 읽기·쓰기
   'app/sawstore.ts': 2,
+  // 613차: 틀을 기억해 두었는지, 틀 읽기·쓰기
+  'app/setkey.ts': 1,
+  'app/setstore.ts': 2,
   // 605차: 견적서의 업체와 값을 정하는 법 읽기·쓰기
   'app/quotestore.ts': 2,
   // 604차: 만들기 전 점검의 값과 끈 것 읽기·쓰기

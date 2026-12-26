@@ -5577,6 +5577,73 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   max-width: 100%;
 }
 
+/* 613차 굳은 원판의 남는 토막 */
+.nest-rest-list {
+  margin-inline-start: 22px;
+}
+
+/* 613차 철물 구멍의 틀: 구멍마다의 수. 좁은 패널에서도 네 칸이 한 줄에 */
+.sets-one,
+.sets-new,
+.sets-left {
+  padding: 2px 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+}
+
+.sets > .file-acts {
+  margin-top: 8px;
+}
+
+.sets .nest-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sets-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.sets-table th {
+  padding: 2px;
+  color: var(--text-dim);
+  font-weight: normal;
+  text-align: start;
+  vertical-align: bottom;
+  overflow-wrap: anywhere;
+}
+
+.sets-table td {
+  padding: 2px;
+}
+
+.sets-table th:first-child,
+.sets-table .mini-btn {
+  min-width: max-content;
+}
+
+.sets-table tbody th {
+  vertical-align: middle;
+}
+
+.sets-table th:first-child,
+.sets-table td:last-child {
+  width: 1px;
+}
+
+.sets-table .nest-input {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 4px;
+}
+
+.sets-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* 595차: 이미 자른 개수의 칸 */
 .recut-made > .nest-turn > .nest-input {
   width: 5em;
@@ -5887,6 +5954,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   }
 
   .nest-scrap-row > .nest-del,
+  .sets-list .cmp-row,
   .match-add > .mini-btn {
     min-height: 44px;
   }

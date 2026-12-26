@@ -7,10 +7,12 @@
  * - 고친 설계에 없는 부품의 자리는 자르지 않았으면 빈 자리(free), 이미 잘랐으면 잘라 낸 자리(cut)다. 재단 크기가 달라진(엣지 테이프의 두께를 고친 것 등) 자르지 않은 부품도 자리를 비우고 새로 앉힌다.
  *   빈 자리에 새 부품을 앉히는 것은 사람이 그때마다 고른다. 앉힌 것은 그 장의 것이 된다. 잘못 자른 부품의 자리(bad)는 다시 쓰지 않는다
  * - 숨겨서 목록에 없는 부품의 자리는 비우지 않고 둔다
+ * - 613차: 굳은 장에서 자르고 남는 토막에도 새 부품을 앉힐 수 있다(sparesOf). 사람이 골랐을 때만이고, 앉힌 것은 빈 자리에 앉힌 것처럼 그 장의 것이 된다. 켜는 차례에 따로 떼어 내는 조각으로 적힌
+ *   다시 쓸 만한 토막만이다: 그보다 작은 것은 버리는 자리라 앞의 걸음이 이미 가로질러 켰을 수 있다
  * - 612차: 자르기 시작할 때 본 켜는 차례(saw)도 굳은 장과 함께 둔다. 톱의 한계나 앱이 바뀌어도 자르던 차례의 번호가 달라지지 않는다
  * - 일의 양: 적어 둔 부품의 수와 지금 부품의 수에 비례한다
  */
-import { type NestGroup, type NestPlace, type NestPlan, type NestScrap, type NestSheet, sizeOf, totals } from '../convert/nest';
+import { type NestGroup, type NestPlace, type NestPlan, type NestScrap, type NestSheet, offcutsOf, sizeOf, totals } from '../convert/nest';
 import type { Matched } from '../convert/match';
 import { MARK } from '../convert/sequence';
 import type { BarCut } from '../convert/sawing';
@@ -173,35 +175,57 @@ const hole = (k: number, i: number): string => `@${k} ${i}`;
 /** 굳은 장의 빈 자리들을 새 부품을 앉힐 토막으로. 묶음의 열쇠마다 */
 export function holesOf(held: readonly { key: string; sheet: NestSheet }[]): Map<string, NestScrap[]> {
   const out = new Map<string, NestScrap[]>();
-  held.forEach(({ key, sheet }, k) => sheet.laid!.free.forEach(({ dx, dy }, i) => out.set(key, [...(out.get(key) ?? []), { length: dx, width: dy, count: 1, part: hole(k, i), room: [0, 0, dx, dy] }])));
+  held.forEach(({ key, sheet }, k) => sheet.laid!.free.forEach(({ dx, dy }, i) => out.set(key, [...(out.get(key) ?? []), { length: dx, width: dy, count: 1, part: hole(k, i), room: [0, 0, dx, dy], kerf: sheet.laid!.board.kerf }])));
   return out;
 }
-/** 새로 앉힌 배치에 굳은 장들을 합친다. 빈 자리에 앉힌 것은 그 장으로 옮기고, 새 장에는 굳은 장이 쓰지 않는 번호를 작은 것부터 준다. lots: 묶음의 차례와 그 원판(지금 묶음에 없는 굳은 장이면 null). rank(609차): 작은 것부터 번호를 준다 */
-export function joinLaid(pool: NestPlan, held: readonly { key: string; sheet: NestSheet }[], lots: readonly Pick<NestGroup, 'key' | 'thick' | 'mats' | 'board'>[], rank: ((s: NestSheet) => number) | null = null): NestPlan {
+/** 613차: 남는 토막 하나: 몇 번 장의 어디에 있는 어떤 크기인가 */
+export interface HeldRest {
+  no: number;
+  size: readonly [length: number, width: number];
+  /** 다시 앉혀도 같은 토막이면 같다 */
+  mark: string;
+}
+/** 613차: 굳은 장마다 자르고 남는 토막을 새 부품을 앉힐 토막으로. on: 그 토막을 쓰나 */
+export function sparesOf(held: readonly { key: string; sheet: NestSheet }[], unit: 'mm' | 'in', on: (x: HeldRest) => boolean = () => true): { all: HeldRest[]; stock: Map<string, NestScrap[]> } {
+  const [all, stock]: [HeldRest[], Map<string, NestScrap[]>] = [[], new Map()];
+  held.forEach(({ key, sheet }, k) => sheet.rest.forEach((r, i) => {
+    if (!offcutsOf({ rest: [r] }, unit).length) return;
+    const [, , length, width] = r;
+    const one: HeldRest = { no: sheet.no!, size: [length, width], mark: [sheet.no!, ...r.map((v) => Math.round(10 * v))].join(' ') };
+    all.push(one);
+    if (on(one)) stock.set(key, [...(stock.get(key) ?? []), { length, width, count: 1, part: `+${k} ${i}`, room: [0, 0, length, width], kerf: sheet.laid!.board.kerf }]);
+  }));
+  return { all, stock };
+}
+/** 새로 앉힌 배치에 굳은 장들을 합친다. 빈 자리나 남는 토막(613차)에 앉힌 것은 그 장으로 옮기고, 새 장에는 굳은 장이 쓰지 않는 번호를 작은 것부터 준다. lots: 묶음의 차례와 그 원판(지금 묶음에 없는 굳은 장이면 null). rank(609차): 작은 것부터 번호를 준다. flip(613차): 그 토막이 난 굳은 장은 새로 앉힌 묶음과 다른 면이 위다 */
+export function joinLaid(pool: NestPlan, held: readonly { key: string; sheet: NestSheet }[], lots: readonly Pick<NestGroup, 'key' | 'thick' | 'mats' | 'board'>[], rank: ((s: NestSheet) => number) | null = null, flip: (g: NestGroup, s: NestSheet) => boolean = () => false): NestPlan {
   if (!held.length) return pool;
   const own = held.map(({ key, sheet }) => ({ key, sheet: { ...sheet, pieces: [...sheet.pieces], cuts: [...sheet.cuts], rest: [...sheet.rest], laid: { ...sheet.laid!, over: new Set(sheet.laid!.over), free: [...sheet.laid!.free] } } }));
-  const filled = own.map(() => new Set<number>());
+  const [filled, spent] = [own.map(() => new Set<number>()), own.map(() => new Set<number>())];
   const groups = pool.groups.map((g): NestGroup => ({
     ...g,
     sheets: g.sheets.flatMap((s): NestSheet[] => {
-      if (!s.scrap?.part?.startsWith('@')) return [{ ...s }];
-      const [k, i] = s.scrap.part.slice(1).split(' ').map(Number) as [number, number];
+      const part = s.scrap?.part ?? '';
+      if (!/^[@+]/.test(part)) return [{ ...s }];
+      const [k, i] = part.slice(1).split(' ').map(Number) as [number, number];
       const { sheet } = own[k]!;
-      const { x, y } = held[k]!.sheet.laid!.free[i]!;
+      const free = part.startsWith('@');
+      const [x, y] = free ? [held[k]!.sheet.laid!.free[i]!.x, held[k]!.sheet.laid!.free[i]!.y] : held[k]!.sheet.rest[i]!;
       const had = new Set(sheet.pieces.map((p) => p.row));
       for (const p of s.pieces) {
         // 앉힌 판은 가구를 정할 때 새 것으로 본다
         sheet.pieces.push({ ...p, x: p.x + x, y: p.y + y });
-        if (g.over.has(p.row) && !p.match && !had.has(p.row)) sheet.laid.over.add(p.row);
+        if (g.over.has(p.row) !== flip(g, s) && !p.match && !had.has(p.row)) sheet.laid.over.add(p.row);
       }
       for (const [a, b, c, d] of s.cuts) sheet.cuts.push([a + x, b + y, c + x, d + y]);
       for (const [a, b, c, d] of s.rest) sheet.rest.push([a + x, b + y, c, d]);
       sheet.area += s.area;
-      filled[k]!.add(i);
+      (free ? filled : spent)[k]!.add(i);
       return [];
     }),
   }));
-  own.forEach(({ sheet }, k) => (sheet.laid.free = sheet.laid.free.filter((_, i) => !filled[k]!.has(i))));
+  // 새로 남는 네모는 뒤에 붙였으므로 앞의 차례는 그대로다
+  own.forEach(({ sheet }, k) => { sheet.laid.free = sheet.laid.free.filter((_, i) => !filled[k]!.has(i)); sheet.rest = sheet.rest.filter((_, i) => !spent[k]!.has(i)); });
   for (const { key, sheet } of own) {
     let g = groups.find((x) => x.key === key);
     if (!g) {

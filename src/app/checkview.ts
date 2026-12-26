@@ -33,6 +33,7 @@ import { loadPaper, savePaper } from './paperstore';
 import { nameOf, num, save, table, text } from './partscsv';
 import { MARGIN, PAPERS } from './printscale';
 import type { PlateList, PlateLoop } from './protocol';
+import type { SetsView } from './setsview';
 import { gather } from './sizeview';
 import { type Fig, figOf, figSvg, viewFor } from './steplay';
 import { normalizeRanges, subtractRanges } from './tree';
@@ -57,6 +58,9 @@ export interface CheckHost {
   out(): void;
   /** 607차: 문을 여는 법을 고쳤다(조립 차례가 달라질 수 있다) */
   rehung?(): void;
+  /** 613차: 철물 구멍의 틀로 견준 것(기억한 틀이 없으면 null)과, 틀이 달라졌는지 볼 글 */
+  sets?(): Promise<Awaited<ReturnType<SetsView['finds']>>>;
+  setsSign?(): string;
 }
 
 // ───────────────────────── 기억하는 값 ─────────────────────────
@@ -239,7 +243,9 @@ export class CheckView {
       this.model ??= (await pace(modelOf(d, list, furn, counted ? goods!.items() : []), alive)) ?? null;
       if (!alive() || !this.model) return;
       const flat = list.rows.some((r) => !r.bar);
-      const got = await pace(checkAll({ d, list, furn, model: this.model, shapes, values, ways, boards: flat ? this.nest.unfit() : null, bars: list.rows.some((r) => r.bar) ? this.bars.tooLong() : null }), alive);
+      const sets = (await this.host.sets?.()) ?? null;
+      if (!alive()) return;
+      const got = await pace(checkAll({ d, list, furn, model: this.model, shapes, values, ways, boards: flat ? this.nest.unfit() : null, bars: list.rows.some((r) => r.bar) ? this.bars.tooLong() : null, sets }), alive);
       if (!got || !alive()) return;
       [this.busy, this.report] = [false, got];
       this.draw();
@@ -606,7 +612,7 @@ export class CheckView {
   }
   /** 넣은 값과 볼 것, 고른 여는 법. 달라지면 만들던 쪽과 맞지 않는다 */
   get sign(): string {
-    return JSON.stringify([this.kept, this.furn.kept?.ways]);
+    return JSON.stringify([this.kept, this.furn.kept?.ways, this.host.setsSign?.()]);
   }
   /** 608차: 작업 묶음에 넣을 쪽. 펴지 않았어도 점검한다. 멈췄으면 null */
   async pack(paper: string, alive: () => boolean): Promise<HTMLElement | null> {

@@ -148,6 +148,41 @@ describe('612차: 켜는 차례의 화면', () => {
     labels.render(form);
     expect(a.texts('.label-unit', form)[0]).toMatch(/^원판 \d+ 걸음 \d+/);
   });
+  it('613차: 굳은 원판의 남는 토막부터 쓰면 앞의 부품과 걸음은 그대로이고 새 부품이 그 토막 안에 놓여 걸음이 이어진다. 표시를 푼 토막은 쓰지 않는다', async () => {
+    const a = await open(two);
+    expect(a.root.querySelector('.nest-spare')).toBeNull();
+    await a.seat();
+    // 가장 덜 찬 원판을 자르기 시작한다
+    const sheets = a.nest.boardsOf()!.sheets;
+    const area = (k: number): number => sheets[k]!.pieces.reduce((s, p) => s + p.dx * p.dy, 0);
+    const k = sheets.reduce((m, _, i) => (area(i) < area(m) ? i : m), 0);
+    const { no, pieces } = sheets[k]!;
+    const steps = a.unfold(k);
+    const strip = (l: readonly string[]): string[] => l.map((s) => /^\d+ 조기대 [\d,.]+ mm/.exec(s)?.[0] ?? s);
+    const { row, nth } = pieces[0]!;
+    a.furn.tick({ list: [{ ...a.furn.pieces().id(row, nth), no: a.furn.pieces().rows[row]!.no, unit: 0, mask: 1 }], laid: a.nest.record()! });
+    const rest = a.nest.record()!.sheets.find((x) => x.no === no)!.rest;
+    const draw = (): void => { a.root.replaceChildren(); a.nest.render(a.root); };
+    const tick = (q: string): void => a.root.querySelector<HTMLInputElement>(q)!.click();
+    const now = (): typeof pieces => a.nest.boardsOf()!.sheets.find((x) => x.no === no)!.pieces;
+    draw();
+    expect(a.texts('.nest-rest-list label')[0]).toMatch(new RegExp(`^${no}번 원판에서 남는 토막 [\\d,.]+ × [\\d,.]+ mm$`));
+    // 모두 쓰지 않기로 하면 전과 같다
+    tick('.nest-spare');
+    for (const x of a.root.querySelectorAll<HTMLElement>('.nest-rest-on')) x.click();
+    await a.seat();
+    expect(now().length).toBe(pieces.length);
+    for (const x of a.root.querySelectorAll<HTMLElement>('.nest-rest-on')) x.click();
+    await a.seat();
+    const more = now().slice(pieces.length);
+    expect([now().slice(0, pieces.length).map((p) => [p.row, p.nth, p.x, p.y]), more.length > 0]).toEqual([pieces.map((p) => [p.row, p.nth, p.x, p.y]), true]);
+    expect(more.every((p) => rest.some(([x, y, w, h]) => p.x >= x - 0.01 && p.y >= y - 0.01 && p.x + p.dx <= x + w + 0.03 && p.y + p.dy <= y + h + 0.03))).toBe(true);
+    const at = a.nest.boardsOf()!.sheets.findIndex((x) => x.no === no);
+    const next = a.unfold(at);
+    expect([strip(next.slice(0, steps.length)), next.length > steps.length]).toEqual([strip(steps), true]);
+    expect(work(next, sheets[k]!.size, 4).got).toEqual(placed(a, at));
+    expect(a.nest.boardsOf()!.sheets.reduce((n, s) => n + s.pieces.length, 0)).toBe(sheets.reduce((n, s) => n + s.pieces.length, 0));
+  });
   it('부품과 자리가 모두 같은 원판만 겹쳐 켜고, 한 번에 두 장의 부품을 표시한다', async () => {
     const a = await open(two);
     // 원판 하나에 옆판이 둘만 들게 좁혀 같은 원판을 만든다

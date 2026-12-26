@@ -8,6 +8,7 @@
  * - 일의 양: 부품마다 구멍과 홈의 짝(상자가 한계보다 먼 짝은 건너뜀)과, 구멍 × 윤곽의 토막. 종류(줄)마다 한 번만 본다
  */
 import type { P2 } from '../convert/dxf';
+import type { Drill, Face } from '../convert/holesets';
 import { mouthRow, readMouth } from '../convert/mouths';
 import type { Part } from '../convert/outline';
 import type { V3 } from '../convert/remesh';
@@ -284,6 +285,21 @@ function barCuts(r: PlateRow): Read {
     cuts.push({ name, of: oblong(a, p!, { lo: from, hi: to }, [w.round === true || (end && (w.tipped === 1 || w.open === 2)), w.round === true || (end && (w.tipped === 2 || w.open === 1))]), ...left });
   }
   return { cuts, rims: [], dim };
+}
+/** 613차: 한 줄의 부품에 난 둥근 구멍들(철물 구멍의 틀 — convert/holesets.ts). 긴 홈은 넣지 않는다. dim: 읽지 못한 가공이 있다 */
+export function drillsOf(r: PlateRow, loops: readonly PlateLoop[], unit: PlateList['unit']): { drills: Drill[]; dim: boolean } {
+  const { cuts, dim } = r.bar ? barCuts(r) : plateCuts(r, loops, unit === 'in' ? 25.4 : 1);
+  return { dim, drills: cuts.flatMap(({ name, of }): Drill[] => {
+    const [x] = of as [Prim];
+    if (!name.round || name.long || !isRod(x)) return [];
+    const full = r.size[x.a];
+    const [low, high] = [x.lo <= 0.05, x.hi >= full - 0.05];
+    if (!low && !high) return [];
+    const at: V3 = [0, 0, 0];
+    [at[x.a], at[(x.a + 1) % 3], at[(x.a + 2) % 3]] = [low ? x.lo : x.hi, x.c[0], x.c[1]];
+    // 두께는 앞면에서 안으로 잰 것이라, 앞면에서 바깥으로 잰 좌표로 바꾼다
+    return [{ face: (x.a === 2 ? (low ? 0 : 1) : 2 + 2 * x.a + (low ? 0 : 1)) as Face, p: [at[0], at[1], 0 - at[2]], d: x.r * 2, depth: low && high ? null : x.hi - x.lo }];
+  }) };
 }
 /** 일부러 만나게 한 것인가 */
 function meant(a: Cut, b: Cut): boolean {

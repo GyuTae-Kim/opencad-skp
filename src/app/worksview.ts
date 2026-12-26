@@ -47,7 +47,7 @@ export class WorksView {
 
   constructor(
     /** light: 그것들을 3D 보기에서 강조한다(null이면 푼다) */
-    private readonly host: { track(format: 'csv'): void; light(x: Lit | null): void },
+    private readonly host: { track(format: 'csv'): void; light(x: Lit | null): void; /** 613차: 철물 구멍의 묶음(setsview.ts). count: 줄마다 더할 부품의 수 */ sets?(count: (row: number) => number): WorkGroup | null },
     private readonly d: Pick<SkpDoc, 'units' | 'name'>,
     private readonly edges: EdgeView,
     private readonly recut: RecutView,
@@ -73,7 +73,10 @@ export class WorksView {
     for (const b of this.body?.querySelectorAll<HTMLElement>('.sum-row') ?? []) b.setAttribute('aria-pressed', String(b.dataset.sum === this.at));
   }
   private sums(list: PlateList): WorkSums {
-    return workSums(this.edges.seen(list), this.edges, this.recut.picks());
+    const picks = this.recut.picks();
+    const sums = workSums(this.edges.seen(list), this.edges, picks);
+    const sets = this.host.sets?.((row) => (picks ? (picks.get(row)?.length ?? 0) : list.rows[row]!.count));
+    return sets ? { ...sums, groups: [...sums.groups, sets] } : sums;
   }
   /** 줄에 든 부품들. 고른 부품만 쓰는 중이면 그것만 */
   private held({ rows, others = [] }: Held): Lit {

@@ -165,6 +165,10 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['재단 배치 90° 돌려도 됨(앱 글 — 565차, 보기 켜기와 같은 줄 바꿈)', [['nestview.ts', /h\('label', \{ class: 'prow opt' \}, turn, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   // 612차
   ['원판을 켜는 차례의 체크 둘(〃 — 612차)', [['nestview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, name\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  // 613차
+  ['굳은 원판의 남는 토막부터 쓰기와 토막마다의 체크(〃 — 613차)', [['nestview.ts', /return h\('label', \{ class: 'prow opt' \}, x, typeof name === 'string' \? h\('span', \{ class: 'name' \}, name\) : h\('span', \{ class: 'name', 'data-i18n-skip': '' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['토막마다의 체크(〃 — 원판의 번호와 크기)', [['nestview.ts', /const row = check\('nest-rest-on', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['철물 구멍의 틀의 체크 둘(〃 — 613차)', [['setsview.ts', /return h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, name\)\);/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['윗단계(누르면 고름 → 상태 막대 고른 것 칸 풀이·고른 것 탭)', [['infotab.ts', /function outlineRow\([\s\S]*?bindPick\(p, item, d, sel\);/], SEL_TITLE]],
   ['찾은 줄(줄 풀이 「이름 — 경로」)', [SEARCH_TITLE]],
   ['나무(줄 풀이 「이름 (정의) — 풀이」)', [['infotab.ts', /title: `\$\{uiName\(name\)\}\$\{sub \? ` \(\$\{sub\}\)` : ''\} — \$\{uiText\(hasKids/]]],
@@ -432,11 +436,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 41곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 44곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(41);
+    expect(NAME_ROWS.length).toBe(44);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

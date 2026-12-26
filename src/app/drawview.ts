@@ -96,7 +96,7 @@ const worked = (r: PlateRow, loops: readonly PlateLoop[]): boolean =>
 
 export type DrawEdges = Pick<EdgeView, 'cut' | 'drawing' | 'chosen' | 'layers' | 'cutting'>;
 /** 부품 하나의 쪽. 표 하나로 두어 다음 쪽에도 머리(번호 · 이름 · 크기)가 나온다 */
-export function drawingPage(o: { list: PlateList; shapes: readonly (readonly PlateLoop[])[]; /** 610차: 모은 현장의 부품은 이만큼만 짓는다(poolview.ts) */ edges: DrawEdges; row: number; count: number; units: SkpDoc['units']; paper: string; sawn: boolean; /** 601차: 화면에 그릴 폭과 높이(mm) */ room?: readonly [w: number, h: number] }): HTMLElement {
+export function drawingPage(o: { list: PlateList; shapes: readonly (readonly PlateLoop[])[]; /** 610차: 모은 현장의 부품은 이만큼만 짓는다(poolview.ts) */ edges: DrawEdges; row: number; count: number; units: SkpDoc['units']; paper: string; sawn: boolean; /** 601차: 화면에 그릴 폭과 높이(mm) */ room?: readonly [w: number, h: number]; /** 613차: 철물 구멍의 묶음들(setsview.ts) */ sets?: readonly Mixed[] }): HTMLElement {
   const { list, shapes, edges, row, count } = o;
   const r = list.rows[row]!;
   const { per, name: unit } = plainUnit(o.units);
@@ -200,6 +200,7 @@ export function drawingPage(o: { list: PlateList; shapes: readonly (readonly Pla
     ...(r.rims?.some((x) => chosen.has(x.mat)) ? [p(['굵은 선은 엣지를 붙이는 변입니다.'])] : []),
     ...(r.twin === undefined ? [] : [p([`${noText(twinNo(r))}번과 거울 모양`])]),
     ...(tieNote(r) ? [p([tieNote(r)!])] : []),
+    ...(o.sets?.length ? [p(['철물 구멍의 묶음(자리는 앞면에서 본 것)'], 'draw-sets'), h('ul', { class: 'draw-seats' }, ...o.sets.map((m) => h('li', {}, ...mixNodes(m))))] : []),
   ];
   return h(
     'table',
@@ -234,6 +235,8 @@ export class DrawView {
     private readonly out: () => void = () => {},
     /** 611차: 모은 현장의 것이면 */
     private readonly site: DrawSite | null = null,
+    /** 613차: 그 부품에 든 철물 구멍의 묶음들(없으면 빈 목록) */
+    private readonly sets: (row: number) => readonly Mixed[] = () => [],
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -276,7 +279,7 @@ export class DrawView {
   /** 부품 하나의 쪽 */
   page({ row, count }: Chosen, paper: string, sawn: boolean): HTMLElement {
     if (this.site) return this.site.page({ row, count }, paper, sawn);
-    return drawingPage({ list: this.edges.seen(this.list!), shapes: this.shapes, edges: this.edges as DrawEdges, row, count, units: this.d.units, paper, sawn: sawn && this.edges.cutting });
+    return drawingPage({ list: this.edges.seen(this.list!), shapes: this.shapes, edges: this.edges as DrawEdges, row, count, units: this.d.units, paper, sawn: sawn && this.edges.cutting, sets: this.sets(row) });
   }
   /** 601차: 가공할 것이 있는 부품인가. 엣지로 고른 재질을 붙이는 것도 */
   works(row: number): boolean {
@@ -286,7 +289,7 @@ export class DrawView {
   /** 601차: 작업장 화면에 그릴 부품 하나의 도면. 재단 크기를 셈했으면 자를 때는 그 크기로 */
   screen(row: number, sawn: boolean, room: readonly [w: number, h: number]): HTMLElement {
     const list = this.edges.seen(this.list!);
-    return drawingPage({ list, shapes: this.shapes, edges: this.edges as DrawEdges, row, count: list.rows[row]!.count, units: this.d.units, paper: this.typed().paper, sawn: sawn && this.edges.cutting, room });
+    return drawingPage({ list, shapes: this.shapes, edges: this.edges as DrawEdges, row, count: list.rows[row]!.count, units: this.d.units, paper: this.typed().paper, sawn: sawn && this.edges.cutting, room, sets: this.sets(row) });
   }
   /** 인쇄할 쪽들 */
   private sheet(rows: readonly Chosen[]): HTMLElement {

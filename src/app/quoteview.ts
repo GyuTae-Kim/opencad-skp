@@ -26,7 +26,7 @@ import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
 import { standing } from './loadworld';
-import { moneyText, priceTyped, readPrice } from './money';
+import { markHint, moneyText, priceTyped, readPrice } from './money';
 import { lotMark } from './neststore';
 import { kindName } from './owners';
 import { folder } from './packlay';
@@ -336,7 +336,8 @@ export class QuoteView {
   /** 인쇄할 수 없는 까닭 */
   private why({ rows, q }: ReturnType<QuoteView['now']>): string {
     const { tax, rate } = this.rules;
-    return this.bad.size ? WRONG : !rows.length && !this.extras.length ? '견적에 넣을 것이 없습니다.' : q.lines.some((x) => x.one === null) ? '하나의 값이 없는 가구가 있습니다. 재료비를 셈하거나 값을 직접 적거나 견적에서 빼세요.' : tax !== 'none' && !rate ? '부가세의 비율을 넣으세요.' : '';
+    const [typed] = this.bad.values();
+    return typed !== undefined ? markHint(typed, usesDecimalComma(this.lang)) || WRONG : !rows.length && !this.extras.length ? '견적에 넣을 것이 없습니다.' : q.lines.some((x) => x.one === null) ? '하나의 값이 없는 가구가 있습니다. 재료비를 셈하거나 값을 직접 적거나 견적에서 빼세요.' : tax !== 'none' && !rate ? '부가세의 비율을 넣으세요.' : '';
   }
 
   // ───────────────────────── 앞 견적 ─────────────────────────
