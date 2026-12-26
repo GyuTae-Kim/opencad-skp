@@ -25,6 +25,7 @@ import { type Owners, type Unit, unitText } from './owners';
 import { groupSection, hint } from './panel';
 import { noTextOf } from './partno';
 import { PAPERS } from './printscale';
+import type { Turn } from '../convert/nest';
 import type { PlateList, PlateLoop } from './protocol';
 import type { Picks, RecutView } from './recut';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
@@ -99,14 +100,15 @@ export interface LabelText {
   mats: string;
   /** 593차: 든 가구. 611차: 무늬를 이은 묶음과 몇째가 그 앞에 온다: 같은 번호끼리도 바꾸면 안 된다 */
   unit?: string;
-  grain: boolean;
+  /** 결을 적나. cross(615차): 결이 짧은 쪽이다 */
+  grain: boolean | 'cross';
   /** 그림이 될 줄 */
   row: number;
   /** 609차: 모은 목록의 것이다. 한 탭에 이 파일의 이름표와 함께 펴 둘 수 있어 그림의 이름을 가른다 */
   site?: true;
 }
 const shapeId = (row: number, site?: true): string => `${site ? 'site' : 'label'}-shape-${row}`;
-export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => boolean, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null, own: { owner(row: number, nth: number): Unit | null; by: boolean; site?: true } | null = null, from: (row: number, nth: number) => string = () => '', /** 611차: 무늬를 이은 묶음과 몇째 */ run: (row: number, nth: number) => string = () => ''): LabelText[] {
+export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, free: (row: number) => Turn, edging: ReadonlySet<string> = new Set(), cut: (row: number) => PlateCut | null = () => null, picks: Picks | null = null, own: { owner(row: number, nth: number): Unit | null; by: boolean; site?: true } | null = null, from: (row: number, nth: number) => string = () => '', /** 611차: 무늬를 이은 묶음과 몇째 */ run: (row: number, nth: number) => string = () => ''): LabelText[] {
   const { per, name: unit } = plainUnit(u);
   const area = (mm: readonly number[], digits: number): string => `${mm.map((v) => fmtNum(v / per, digits + Math.ceil(Math.log10(per)))).join(' × ')} ${unit}`;
   const plain = (s: string): string => (isAppName(s) ? uiText(s) : isolateText(s));
@@ -118,7 +120,7 @@ export function labelTexts({ rows }: Pick<PlateList, 'rows'>, u: UnitsDisplay, f
   const all = rows.flatMap((r, row) => {
     const c = cut(row);
     const size = area(r.size, 1);
-    const same = { no: noTextOf(rows, row), size: c ? uiText(`마감 ${size}`) : size, ...(c ? { cut: uiText('why' in c ? '재단 크기를 셈하지 못함' : `재단 ${area([...c.size, r.size[2]], 2)}`) } : {}), mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !!r.bar || !free(row), row };
+    const same = { no: noTextOf(rows, row), size: c ? uiText(`마감 ${size}`) : size, ...(c ? { cut: uiText('why' in c ? '재단 크기를 셈하지 못함' : `재단 ${area([...c.size, r.size[2]], 2)}`) } : {}), mats: [r.mats.map(plain).join(' / '), ...(r.rims ?? []).flatMap(({ mat }) => (edging.has(mat) ? [edge.replace('{0}', () => plain(mat))] : []))].filter(Boolean).join(' · '), grain: !!r.bar || (free(row) === 'cross' ? ('cross' as const) : !free(row)), row };
     const nths = picks ? (picks.get(row) ?? []) : Array.from({ length: r.count }, (_, k) => k);
     return nths.map((k) => {
       const u = own?.owner(row, k) ?? null;
@@ -159,7 +161,7 @@ function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
     ...sizes.map((x, k) => box('label-size', 0, (y + 0.14 * k) * th, tw, share * th, fit, x)),
     text('label-mats', 0.83, 0.17, 0.1, t.mats),
     pic,
-    grain ? box('label-grain', fx, fy + fh - grain, fw, grain, 0.8 * grain, `← ${uiText('결')} →`) : null,
+    grain ? box('label-grain', fx, fy + fh - grain, fw, grain, 0.8 * grain, t.grain === 'cross' ? `↑ ${uiText('결')} ↓` : `← ${uiText('결')} →`) : null,
   );
 }
 /** 윤곽 그림을 한 번씩만 적은 것. use로 부른 그림에는 바깥 조상을 적은 CSS 규칙이 닿지 않아 선은 속성으로 적는다 */
@@ -209,7 +211,7 @@ export class LabelView {
   constructor(
     private readonly d: SkpDoc,
     /** 재단 배치에서 돌려도 되게 한 부품인가 */
-    private readonly free: (row: number) => boolean,
+    private readonly free: (row: number) => Turn,
     private readonly edges: Pick<EdgeView, 'chosen' | 'cut' | 'cutting' | 'loops' | 'seen'>,
     private readonly recut?: Pick<RecutView, 'picks' | 'notice'>,
     /** 593차: 가구를 나눈 것(아직 받지 않았으면 null)과, 나누는 중이면 기다릴 것 */
@@ -361,7 +363,7 @@ export class LabelView {
           'div',
           { class: 'nest labels' },
           hint('부품 하나마다 이름표를 한 장씩 만듭니다. 번호는 「부품」 목록·DXF·CSV·재단 배치와 같고, 그 옆은 같은 부품 가운데 몇째인지입니다. 윤곽은 DXF와 같은 쪽에서 본 모양입니다.'),
-          hint('결은 부품의 긴 쪽으로 적습니다. 「원판에 앉히기」에서 돌려도 되게 한 부품에는 적지 않습니다.'),
+          hint('결은 부품의 긴 쪽으로 적고, 짧은 쪽을 결에 맞춘 부품에는 ↑ ↓로 적습니다. 「원판에 앉히기」에서 돌려도 되게 한 부품에는 적지 않습니다.'),
           ...(this.edges.chosen.size ? [hint('굵은 선은 엣지로 고른 재질의 변입니다.')] : []),
           ...(this.edges.cutting ? [hint('크기는 재단 크기와 마감 크기를 두 줄로 적습니다. 윤곽은 마감 모양입니다.')] : []),
           ...(this.recut?.notice() ?? []),

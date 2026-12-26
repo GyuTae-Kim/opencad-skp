@@ -119,6 +119,10 @@ export interface NestGroup {
   /** 다른 줄과 앞뒤 재질이 뒤바뀐 줄: 같은 재질이 위로 오게 뒤집어 놓는다 */
   over: Set<number>;
 }
+/** 615차: 그 줄을 어떻게 놓나. true: 90° 돌려도 된다, false: 긴 쪽이 결, cross: 짧은 쪽이 결(늘 돌려 놓는다) */
+export type Turn = boolean | 'cross';
+/** 사람이 줄마다 고른 것. 1: 돌려도 됨, 0: 결을 지킴, 2: 다른 쪽이 결(긴 쪽이 결이던 것은 짧은 쪽, 짧은 쪽이 결이던 것은 긴 쪽) */
+export type TurnPick = '1' | '0' | '2';
 /** 앉히지 못한 줄. big: 원판의 쓸 수 있는 자리보다 크다, grain: 돌리면 들지만 결을 지켜야 한다 */
 export interface NestLeft {
   row: number;
@@ -146,7 +150,7 @@ export interface NestPlan {
 const SLACK = 0.02;
 const fits = (part: number, room: number): boolean => part <= room + SLACK;
 /** 604차: 원판의 쓸 수 있는 자리에 들지 않으면 그 까닭(만들기 전 점검도 쓴다) */
-export const misfit = ([l, w]: readonly number[], [long, wide]: readonly number[], free: boolean): NestLeft['why'] | null => (fits(l!, long!) && fits(w!, wide!) ? null : fits(w!, long!) && fits(l!, wide!) ? (free ? null : 'grain') : 'big');
+export const misfit = ([a, b]: readonly number[], [long, wide]: readonly number[], turn: Turn): NestLeft['why'] | null => { const [l, w] = turn === 'cross' ? [b, a] : [a, b]; return fits(l!, long!) && fits(w!, wide!) ? null : fits(w!, long!) && fits(l!, wide!) ? (turn === true ? null : 'grain') : 'big'; };
 /** 같은 두께로 볼 차이(mm) */
 const SAME = 0.1001;
 /** 이만큼 앉힐 때마다 부르는 쪽에 돌려준다 */
@@ -203,7 +207,7 @@ interface Kind {
   l: number;
   w: number;
   n: number;
-  /** 돌려야만 원판에 드는 줄이나 모두 돌려 보는 배치의 줄: l과 w를 바꿔 담았다 */
+  /** 돌려야만 원판에 드는 줄이나 모두 돌려 보는 배치의 줄: l과 w를 바꿔 담았다. 615차: 돌려도 되지 않는데(free가 아닌데) 바꿔 담은 것은 짧은 쪽이 결인 줄이다 */
   over: boolean;
   /** 돌려도 된다(568차 — 줄마다) */
   free: boolean;
@@ -494,7 +498,7 @@ function still({ board, sheets }: NestGroup, setup: NestSetup, now: NestSetup, k
   const was = { ...setup, ...board };
   if (was.length !== now.length || was.width !== now.width || was.kerf !== now.kerf || was.trim !== now.trim) return false;
   const rest = new Map(kinds.map((k) => [k.row, k.n]));
-  const free = new Set(kinds.filter((k) => k.free).map((k) => k.row));
+  const of = new Map(kinds.map((k) => [k.row, k]));
   const have = stock.map((b) => b.count);
   for (const { pieces, scrap } of sheets) {
     if (scrap) {
@@ -502,7 +506,8 @@ function still({ board, sheets }: NestGroup, setup: NestSetup, now: NestSetup, k
       if (i < 0 || --have[i]! < 0) return false;
     }
     for (const p of pieces) {
-      if (p.turned && !free.has(p.row)) return false;
+      const k = of.get(p.row);
+      if (!k || (!k.free && p.turned !== k.over)) return false;
       rest.set(p.row, (rest.get(p.row) ?? 0) - 1);
     }
   }
@@ -512,7 +517,7 @@ function still({ board, sheets }: NestGroup, setup: NestSetup, now: NestSetup, k
 }
 
 /** 목록의 줄들 → 배치. own: 묶음의 열쇠마다 따로 준 원판(없는 값은 setup의 것), turns: 줄마다 따로 정한 돌리기(568차 — 없는 줄은 묶음의 것), last: 같은 목록의 바로 앞 배치(595차: 견줄 배치가 여럿이면 모두), scraps: 묶음의 열쇠마다 먼저 쓸 토막(569차). 셈을 나눠 하도록 조금씩 돌려준다 */
-export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: ReadonlyMap<string, Partial<NestBoard>> = new Map(), turns: ReadonlyMap<number, boolean> = new Map(), last: NestPlan | readonly (NestPlan | null)[] | null = null, scraps: ReadonlyMap<string, readonly NestScrap[]> = new Map()): Generator<void, NestPlan> {
+export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: ReadonlyMap<string, Partial<NestBoard>> = new Map(), turns: ReadonlyMap<number, Turn> = new Map(), last: NestPlan | readonly (NestPlan | null)[] | null = null, scraps: ReadonlyMap<string, readonly NestScrap[]> = new Map()): Generator<void, NestPlan> {
   const left: NestLeft[] = [];
   const groups: NestGroup[] = [];
   let mine = false;
@@ -530,10 +535,9 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
     const kindsIn = (long: number, wide: number, out: (row: number, why: NestLeft['why']) => void): Kind[] =>
       lot.flatMap((row): Kind[] => {
         const { size: [l, w], count: n } = rows[row]!;
-        const free = turns.get(row) ?? board.turn;
-        if (fits(l, long) && fits(w, wide)) return [{ row, l, w, n, over: false, free }];
-        const why = misfit([l, w], [long, wide], free);
-        if (!why) return [{ row, l: w, w: l, n, over: true, free }];
+        const turn = turns.get(row) ?? board.turn;
+        const why = misfit([l, w], [long, wide], turn);
+        if (!why) return [turn !== 'cross' && fits(l, long) && fits(w, wide) ? { row, l, w, n, over: false, free: turn } : { row, l: w, w: l, n, over: true, free: turn === true }];
         out(row, why);
         return [];
       });
@@ -545,7 +549,8 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
     const holds = (b: NestScrap, row: number, over: boolean): boolean => {
       const [, , long, wide] = roomIn(b, s);
       const [l, w] = rows[row]!.size;
-      return over ? (turns.get(row) ?? board.turn) && fits(w, long) && fits(l, wide) : fits(l, long) && fits(w, wide);
+      const turn = turns.get(row) ?? board.turn;
+      return over ? turn !== false && fits(w, long) && fits(l, wide) : turn !== 'cross' && fits(l, long) && fits(w, wide);
     };
     const total = lot.reduce((n, row) => n + rows[row]!.count, 0);
     for (const b of scraps.get(key) ?? []) {
@@ -558,7 +563,7 @@ export function* nestSteps(rows: readonly PlateRow[], setup: NestSetup, own: Rea
     stock.sort((a, b) => area(b) - area(a) || b.length - a.length);
     const odd = outs.flatMap(({ row, count: n }): Kind[] => {
       const { size: [l, w] } = rows[row]!;
-      const free = turns.get(row) ?? board.turn;
+      const free = (turns.get(row) ?? board.turn) === true;
       if (stock.some((b) => holds(b, row, false))) return [{ row, l, w, n, over: false, free, odd: true }];
       return stock.some((b) => holds(b, row, true)) ? [{ row, l: w, w: l, n, over: true, free, odd: true }] : [];
     });

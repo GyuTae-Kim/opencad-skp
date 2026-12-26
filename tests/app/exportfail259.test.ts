@@ -54,6 +54,9 @@ const SITES: Record<string, number> = {
   'app/sheetsview.ts': 2,
   // 605차 견적서의 로고: 고른 그림의 임시 주소 만들기 · 풀기(읽지 못하면 「그림 파일을 읽지 못했습니다.」)
   'app/quoteview.ts': 2,
+  // 615차 제안서: 3D 보기를 찍는 코어 toBlob(실패는 부르는 쪽의 catch — 「제안서를 만들지 못했습니다.」), 더한 방향과 종이의 그림 주소 만들기 · 풀기(빼거나 다시 찾을 때, 인쇄한 뒤나 인쇄하지 못했을 때)
+  'app/finishstand.ts': 1,
+  'app/proposalview.ts': 6,
   // 견본 주소 만들기 되는지·만들기·앞 주소 풀기
   'app/release.ts': 3,
   // SKP STL 변환 쪽(convert/tool.ts): 내려받기 주소 만들기·4초 뒤 풀기(saveBlob — 앱 exporter.ts downloadBlob과 같은 길), 통계 하나(track — 파일 하나·ZIP이 함께, 558차)

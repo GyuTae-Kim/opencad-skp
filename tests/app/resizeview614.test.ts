@@ -4,7 +4,8 @@
  * 워커 대신 같은 함수(platesjob.ts)를 바로 부른다. 장은 옆판 둘(다보 줄) · 밑판 · 윗판 · 문 둘과 가로지르는 봉(판도 각재도 아닌 것)이다
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createDoc, type SkpDoc } from '../../src/app/doc';
+import type { Mesh3d } from 'opencad-viewer3d/types';
+import { createDoc, pickDeepest, type SkpDoc } from '../../src/app/doc';
 import { PlatesView } from '../../src/app/platesview';
 import { joinMixed } from '../../src/app/filetext';
 import { mixText } from '../../src/app/i18n';
@@ -13,7 +14,7 @@ import { resetPool } from '../../src/app/poolview';
 import type { MeshResult, SizeAsk } from '../../src/app/protocol';
 import { rowSaid, sayFor } from '../../src/app/setjob';
 import { resetSets, saveSets } from '../../src/app/setstore';
-import { DEFAULT_UNITS } from '../../src/app/units';
+import { DEFAULT_UNITS, mmPerSceneUnit } from '../../src/app/units';
 import type { MeshFile } from '../../src/convert/rules';
 import { openingScope, sceneToPlates, sizedPlates } from '../../src/convert/platesjob';
 import { skpToScene } from '../../src/index';
@@ -45,13 +46,13 @@ const until = (q: string): Promise<void> => vi.waitFor(() => void $(q), { interv
 const status = (): string => texts('.resize > .cmp-status')[0]!;
 const settled = (): Promise<void> => vi.waitFor(() => { if (document.querySelector('.resize progress')) throw new Error('짓는 중'); }, { interval: 5, timeout: 5000 });
 const asks: SizeAsk[] = [];
-const open = async (): Promise<SkpDoc> => {
+const open = async (more: Partial<ConstructorParameters<typeof PlatesView>[0]> = {}): Promise<SkpDoc> => {
   asks.length = 0;
   const d = createDoc('한강 장.skp', 1, { scene } as never);
   d.panelTab = 'plates';
   const root = document.body.appendChild(document.createElement('div'));
   const none = () => null;
-  view = new PlatesView({ viewer: none, overlay: none, doc: () => d, select: (sel) => { d.selection = sel; view.paint(sel); }, show: () => { root.replaceChildren(); view.render(root); }, notify() {}, track() {}, refresh() {}, fly() {}, camera: none, theme() {}, measuring: () => false, print: () => Promise.resolve(new Uint8Array(32).fill(5).buffer), loaded() {}, failed: (name, _, e) => { throw new Error(name, { cause: e }); } }, d, file(whole));
+  view = new PlatesView({ viewer: none, overlay: none, doc: () => d, select: (sel) => { d.selection = sel; view.paint(sel); }, show: () => { root.replaceChildren(); view.render(root); }, notify() {}, track() {}, refresh() {}, fly() {}, camera: none, theme() {}, measuring: () => false, print: () => Promise.resolve(new Uint8Array(32).fill(5).buffer), loaded() {}, failed: (name, _, e) => { throw new Error(name, { cause: e }); }, ...more }, d, file(whole));
   d.plates = view;
   Object.assign(view, { makeSized: async (ask: SizeAsk) => { asks.push(structuredClone(ask)); return file(await sizedPlates(scene, '한강 장.skp', { ...scope(), plates: { ...scope().plates, size: ask } })); } });
   await view.start();
@@ -74,12 +75,37 @@ describe('614차: 크기를 바꾼 가구의 화면', () => {
     f('open').click();
     await until('.plate-back');
     const sizes = (): string[] => texts('.plate-row small').map((s) => s.split(' · ')[0]!);
-    expect([texts('.cmp-status')[0], sizes().includes('664 × 400 × 18 mm'), document.querySelector('.plate-apart'), document.querySelector('.plate-resize')]).toEqual(['한강 장 700 · 폭 600 → 700 mm', true, null, null]);
+    expect([texts('.cmp-status')[0], sizes().includes('664 × 400 × 18 mm'), document.querySelector('.plate-resize')]).toEqual(['한강 장 700 · 폭 600 → 700 mm', true, null]);
     const row = [...document.querySelectorAll<HTMLElement>('.plate-row')].find((x) => x.textContent!.includes('봉'))!;
     row.click();
     expect(d.selection).toMatchObject({ kind: 'node' });
     $('.plate-back').click();
     expect([sizes().includes('664 × 400 × 18 mm'), sizes().includes('564 × 400 × 18 mm'), status()]).toEqual([false, true, '폭 600 → 700 mm']);
+  });
+  // 615차: 전에는 지은 가구에 조립 그림이 없었다. 3D 보기에는 처음 모형이 있으므로 그것을 가리고 지은 것을 보인다
+  it('지은 가구의 조립 그림을 펴면 3D 보기에서 처음 모형을 가리고 새 크기의 부품을 그 자리에 둔다. 사본을 누르면 처음 모형의 같은 부품이고, 돌아가면 사본이 남지 않는다', async () => {
+    const meshes = new Map<string, Mesh3d>();
+    const seen = new Map<string, boolean>();
+    const off = (): null => null;
+    const v = { isVisible: (id: string) => seen.get(id) ?? true, setItemVisible: (id: string, on: boolean) => void seen.set(id, on), setMesh: (m: Mesh3d) => void meshes.set(m.id, m), removeMesh: (id: string) => void meshes.delete(id), itemLook: off, setItemLooks: off, setItemMatrices: off, setHiddenRanges: off, highlight: off, highlightRanges: off, setHighlightSegments: off };
+    const d = await open({ viewer: () => v as never, refresh: () => { for (const x of [...scene.meshes, ...scene.lines]) v.setItemVisible(x.id, true); view.cover(new Map()); } });
+    type('to-0', '700');
+    f('go').click();
+    await settled();
+    f('open').click();
+    await until('.plate-back');
+    const all = (): boolean[] => [...new Set([...scene.meshes, ...scene.lines].map((x) => v.isVisible(x.id)))];
+    expect([meshes.size, all(), view.raised]).toEqual([0, [true], false]);
+    $('.plate-apart').click();
+    await vi.waitFor(() => expect(view.raised).toBe(true), { interval: 5, timeout: 5000 });
+    const wide = (m: Mesh3d): number => { let [lo, hi] = [Infinity, -Infinity]; for (let k = 0; k < m.positions.length; k += 3) [lo, hi] = [Math.min(lo, m.positions[k]!), Math.max(hi, m.positions[k]!)]; return Math.round(10 * (hi - lo) * mmPerSceneUnit(scene.units)) / 10; };
+    expect([[...meshes.values()].map(wide).sort((a, b) => a - b), all()]).toEqual([[18, 18, 346.5, 346.5, 664, 664, 664], [false]]);
+    const floor = [...meshes.values()].find((m) => wide(m) === 664)!;
+    const home = view.home({ kind: 'mesh', id: floor.id, index: 0, point: [0, 0, 0] } as never)!;
+    const node = pickDeepest(d, home)!;
+    expect([scene.meshes.some((m) => m.id === home.id), ['밑판', '윗판', '봉'].includes(d.tree!.definitionNames[d.tree!.definition[node]!]!)]).toEqual([true, true]);
+    $('.plate-back').click();
+    expect([meshes.size, all(), view.raised]).toEqual([0, [true], false]);
   });
   it('칸 하나만 늘리거나 부품과 구멍이 지킬 자리를 고치면 다시 짓는다. 지을 수 없으면 까닭을 말하고 아무것도 내지 않는다', async () => {
     await open();

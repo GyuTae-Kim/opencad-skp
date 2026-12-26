@@ -323,6 +323,8 @@ export function unitsLabel(d: UnitsDisplay): string {
  * 쉼표: decimalComma(소수 쉼표를 쓰는 언어 — usesDecimalComma)면 소수점이다. 아니면 세 자리 묶음(1,500 · 12,345.5)은 천 단위 구분으로
  * 빼고(1,500을 1.5로 읽어 천 배 짧은 안내점을 찍지 않게), 그 밖의 쉼표(1,5)는 점이 없을 때 소수점으로 읽는다(commas).
  * 271차: 작은따옴표 천 단위(스위스 1'234.5 — 인치 표시 없는 세 자리 인치)는 피트·인치로 읽지 않고 거절한다(전에는 1피트 234.5인치 = 6261.1 mm로 넣었다).
+ * 615차: 수와 분수는 사이를 띄우거나 `-`로 이었을 때만 함께 읽는다(6 1/2" · 6-1/2"). 전에는 붙은 숫자를 나눠 15/16"를 1 5/16", 11/2를 1 1/2로 읽었다. 「6 - 1/2」는 빼기로도 읽혀 받지 않는다.
+ * 분수 앞의 수는 정수다(1.5/2와 1.5 1/2는 못 읽은 값)
  */
 export function parseLength(text: string, d: UnitsDisplay = DEFAULT_UNITS, decimalComma = false): number | null {
   const [sign, rest] = signed(
@@ -336,30 +338,26 @@ export function parseLength(text: string, d: UnitsDisplay = DEFAULT_UNITS, decim
   if (!s || /^\d{1,3}'\d{3}(?:\.\d*)?$/.test(s)) return null;
   // 442차: 지수 꼴(1.5e+01·1e-7 — 정보 탭 값 글이 아주 작은·큰 수를 보이는 꼴)도 읽는다(전에는 「e+01」이 단위 자리에 맞지 않아 못 읽은 값)
   const NUM = String.raw`(?:(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)`;
-  const FRAC = String.raw`(\d+)\s*/\s*(\d+)`;
-  const frac = (n?: string, m?: string): number | null => {
-    if (n === undefined || m === undefined) return 0;
-    const den = Number(m);
-    return den > 0 ? Number(n) / den : null;
-  };
+  // 615차: 분수가 든 것(앞의 정수 · 분자 · 분모)이나 수 하나. 저마다 숫자를 끝까지 읽어, 글이 길어도 걸음은 길이에 비례한다
+  const MIXED = String.raw`(?:(?:(\d+)(?: |-))?(\d+) ?/ ?(\d+)|(${NUM}))`;
+  const mixed = ([whole, n, m, num]: readonly (string | undefined)[]): number | null => (m === undefined ? Number(num ?? 0) : Number(m) > 0 ? Number(whole ?? 0) + Number(n) / Number(m) : null);
   let mm: number | null = null;
-  const fi = new RegExp(`^(${NUM})\\s*(?:'|ft|feet|foot)\\s*(?:-\\s*)?(?:(${NUM})?\\s*(?:${FRAC})?\\s*(?:"|in|inch|inches)?)?$`).exec(s);
+  const fi = new RegExp(`^(${NUM}) ?(?:'|ft|feet|foot) ?(?:- ?)?(?:${MIXED} ?)?(?:"|in|inch|inches)?$`).exec(s);
   if (fi) {
-    const f = frac(fi[3], fi[4]);
-    if (f === null) return null;
-    mm = (Number(fi[1]) * 12 + (fi[2] ? Number(fi[2]) : 0) + f) * 25.4;
+    const inches = mixed(fi.slice(2));
+    if (inches === null) return null;
+    mm = (Number(fi[1]) * 12 + inches) * 25.4;
   } else {
-    const nu = new RegExp(`^(${NUM})?\\s*(?:${FRAC})?\\s*([a-z]+|"|')?$`).exec(s);
-    if (!nu || (nu[1] === undefined && nu[2] === undefined)) return null;
-    const f = frac(nu[2], nu[3]);
-    if (f === null) return null;
+    const nu = new RegExp(`^${MIXED} ?([a-z]+|"|')?$`).exec(s);
+    const value = nu && mixed(nu.slice(1));
+    if (!nu || value === null) return null;
     let unit: LengthUnitName;
-    if (nu[4]) {
-      const u = ALIASES[nu[4]];
+    if (nu[5]) {
+      const u = ALIASES[nu[5]];
       if (!u) return null;
       unit = u;
     } else unit = d.lengthFormat === 'decimal' ? d.lengthUnit : d.lengthFormat === 'engineering' ? 'feet' : 'inch';
-    mm = ((nu[1] !== undefined ? Number(nu[1]) : 0) + f) * MM_PER[unit];
+    mm = value! * MM_PER[unit];
   }
   return Number.isFinite(mm) && Math.abs(mm) < 1e15 && !underflow(s) ? sign * mm : null;
 }
@@ -393,7 +391,8 @@ export function parseAngle(text: string, decimalComma = false): number | null {
 
 /** 442차: 0 아닌 가수가 지수로 0이 되는 수(1e-400 — 배정밀도 밑으로 잦아듦)가 글에 있는지 — 「0」이 아니라 못 읽은 값으로 둔다(295차 기대 그대로) */
 function underflow(s: string): boolean {
-  return (s.match(/(?:\d+(?:\.\d*)?|\.\d+)e[-+]?\d+/g) ?? []).some((t) => Number(t) === 0 && /[1-9]/.test(t.split('e')[0]!));
+  // 615차: 숫자를 한 번에 끝까지 읽는다. 전에는 숫자의 가운데마다 다시 시작해 길이의 제곱으로 느렸다
+  return (s.match(/[\d.]+(?:e[-+]?\d+)?/g) ?? []).some((t) => t.includes('e') && Number(t) === 0 && /[1-9]/.test(t.split('e')[0]!));
 }
 
 /**
@@ -402,7 +401,8 @@ function underflow(s: string): boolean {
  * 295차: 전각 ASCII 꼴(U+FF01~FF5E — 한국어·일본어 입력기의 전각 숫자·마침표·쉼표·빼기·단위 글자·따옴표)은 반각으로 읽는다(전에는 뜻이 분명한 「１２．５」를 못 읽은 값으로 버렸다)
  */
 function signed(s: string): [number, string] {
-  s = s.replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  // 615차: 잇단 띄어쓰기는 하나로. 읽는 식마다 띄어쓰기를 여러 길로 나눠 보아, 긴 빈칸이 든 글에서 화면이 멈췄다
+  s = s.replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\s+/g, ' ');
   const m = /^(?:~\s*)?([-+−]?)\s*(?:~\s*)?/.exec(s)!;
   return [m[1] && m[1] !== '+' ? -1 : 1, s.slice(m[0].length)];
 }

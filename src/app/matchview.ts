@@ -100,7 +100,7 @@ export class MatchView implements NestMatch {
   }
   private get desk(): Desk {
     const { nest } = this;
-    return { rows: this.list!.rows, lot: (row) => nest.lotKey(row), turn: (row) => nest.turnOf(row), free: (row) => nest.free(row) };
+    return { rows: this.list!.rows, lot: (row) => nest.lotKey(row), turn: (row) => nest.turnOf(row), free: (row) => nest.free(row), cross: (row) => nest.grainOf(row) === 'cross' };
   }
 
   // ───────────────────────── 찾기 ─────────────────────────

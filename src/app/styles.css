@@ -3386,6 +3386,101 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   min-width: 5.5em;
 }
 
+/* 615차 제안서: 표지와 그림, 안마다의 금액. 재질의 색은 종이에도 그대로 */
+.pitch-doc {
+  font-size: 12px;
+}
+
+.pitch-doc h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+
+.pitch-doc h3 {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+.pitch-cover > h1 {
+  margin: 14mm 0 4mm;
+  font-size: 28px;
+}
+
+.pitch-to {
+  font-size: 15px;
+  white-space: pre-line;
+}
+
+.pitch-logo {
+  display: block;
+  width: auto;
+  max-width: 70mm;
+  height: 16mm;
+  object-fit: contain;
+  object-position: left;
+}
+
+.pitch-firm {
+  margin-top: 8mm;
+  font-size: 13px;
+}
+
+.pitch-pic {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 8px;
+}
+
+.pitch-pic > img {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.pitch-pic.is-cover > img {
+  max-height: 140mm;
+}
+
+.pitch-pic.is-view > img {
+  max-height: 115mm;
+}
+
+.pitch-pic.is-option > img {
+  max-height: 88mm;
+}
+
+.pitch-doc .pitch-changes {
+  padding: 0;
+  list-style: none;
+}
+
+.pitch-changes > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+}
+
+.pitch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pitch-chip > i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 1px solid #555;
+  border-radius: 2px;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.pitch-price {
+  font-size: 14px;
+}
+
 /* 605차 견적서: 위에 받는 사람과 업체, 줄마다 그림 */
 .quote-top {
   display: flex;
@@ -5684,6 +5779,98 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   stroke-opacity: 0.55;
 }
 
+/* 615차 마감 바꿔 보기: 재질의 색과 이름, 옆이나 아래에 무엇으로 바꿀지 */
+.finish-dot {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--text-dim);
+  border-radius: 50%;
+  vertical-align: -2px;
+}
+
+.finish-swap small {
+  color: var(--text-dim);
+}
+
+.finish-swap > .finish-to {
+  display: flex;
+  flex: 1 1 150px;
+  align-items: center;
+  gap: 6px;
+}
+
+.finish-to > .nest-input {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.finish-color {
+  width: 44px;
+  height: 32px;
+  padding: 2px;
+}
+
+.finish-paint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.finish-paint > span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.finish-table table {
+  table-layout: fixed;
+}
+
+.finish-table th:first-child,
+.finish-table td:last-child {
+  width: auto;
+  min-width: 0;
+}
+
+.finish-table td {
+  padding: 0 2px 6px;
+  font-variant-numeric: tabular-nums;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.finish-table td > small {
+  display: block;
+  color: var(--text-dim);
+}
+
+.finish-table .finish-name > th {
+  padding-top: 6px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* 615차 제안서: 더한 방향의 작은 그림 */
+.pitch-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.pitch-thumbs img {
+  display: block;
+  width: 120px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border-soft);
+}
+
 /* 595차: 이미 자른 개수의 칸 */
 .recut-made > .nest-turn > .nest-input {
   width: 5em;
@@ -5980,6 +6167,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 /* 손가락 기기: 누르기 쉬운 높이, iOS가 칸에 들어갈 때 화면을 키우지 않는 16px 글 */
 @media (pointer: coarse) {
+  .finish-color {
+    height: 44px;
+  }
+
   .nest-input {
     min-height: 44px;
     font-size: 16px;

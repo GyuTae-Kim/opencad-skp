@@ -38,7 +38,7 @@ import { workItems } from './worksum';
 
 /** 탭이 넘기는 몫. out: 부품 번호를 적은 파일을 내보냈다 */
 export interface OrderHost {
-  nest: Pick<NestView, 'free'>;
+  nest: Pick<NestView, 'grainOf'>;
   out(): void;
   track(format: 'csv'): void;
 }
@@ -137,6 +137,7 @@ export class OrderView {
     };
     const parts = list.rows.map((r, row): OrderPart => {
       const cut = edges.cut(row);
+      const turn = !r.bar && this.host.nest.grainOf(row);
       const rims = r.bar ? [] : (r.rims ?? []).filter((x) => edges.chosen.has(x.mat));
       const sides = r.bar ? [[], [], [], []] : this.sides(r, row);
       const notes = [
@@ -150,7 +151,7 @@ export class OrderView {
       ];
       return {
         no: noOf(list.rows, row), names: r.names, mats: r.mats, bar: !!r.bar, size: r.size, cut: !cut ? [r.size[0], r.size[1]] : 'why' in cut ? null : cut.size,
-        grain: !!r.bar || !this.host.nest.free(row), sides, tapes: rims.map((x) => x.mat), holes: Math.round(counts[row]!.holes / r.count), grooves: Math.round(counts[row]!.grooves / r.count), notes,
+        grain: !!r.bar || (turn === 'cross' ? 'cross' : !turn), sides, tapes: rims.map((x) => x.mat), holes: Math.round(counts[row]!.holes / r.count), grooves: Math.round(counts[row]!.grooves / r.count), notes,
         each: [...(picks ? (picks.get(row) ?? []) : Array(r.count).keys())].map((k) => ({ unit: unitOf(furn.owner(row, k)), who: r.who?.[k] ?? 0 })),
       };
     });
@@ -376,7 +377,7 @@ export class OrderView {
           this.input('free', ['돌려도 되는 부품에 적을 글'], form.free, uiText('방향 상관없음'), (f, v) => { f.free = v; }),
         ] : []),
       ),
-      ...(has('grain') ? [hint('결은 부품의 긴 쪽입니다. 돌려도 되는 부품은 「원판에 앉히기」에서 고릅니다.')] : []),
+      ...(has('grain') ? [hint('결은 부품의 긴 쪽이고, 짧은 쪽을 결에 맞춘 부품은 「폭 방향」으로 적습니다. 돌려도 되는 부품은 「원판에 앉히기」에서 고릅니다.')] : []),
     ];
   }
   /** 이 파일의 재질마다 업체가 부르는 이름 */

@@ -190,6 +190,16 @@ const RAW: Record<string, string> = {
   'resizeview.ts this.len(Math.abs(by))': '〃',
   'resizeview.ts n': '수 도우미 — fmtCount로 적은 것',
   'resizeview.ts put([HEAD[col]])': '옮긴 글(표의 머리 줄의 이름)',
+  'resizeview.ts high': '수 도우미 — 받은 단위로 적은 길이(this.len)',
+  // 615차 마감 바꿔 보기와 제안서
+  'finishview.ts k + 1': '한도 아래 셈 수 — 안의 번호(12까지)',
+  'finishview.ts this.at + 1': '한도 아래 셈 수 — 안의 번호(12까지)',
+  'proposalview.ts k + 1': '한도 아래 셈 수 — 그림의 방향의 번호(여섯까지)',
+  'proposalview.ts F(a!)': '수 도우미 — 받은 단위로 적은 길이(sizeText)',
+  'proposalview.ts F(b!)': '수 도우미 — 〃',
+  'proposalview.ts F(c!)': '수 도우미 — 〃',
+  'proposalview.ts F(money(by))': '수 도우미 — 금액을 화면 언어의 꼴로(money.ts moneyText)',
+  'proposalview.ts F(money(-by))': '수 도우미 — 〃',
   'poolview.ts F(name)': '글자(현장과 묶음의 이름 「가·A」)',
   // 608차 설치도: 벽의 글자와 번호, 길이(this.n · this.long · this.area는 fmtNum을 감싼 sizeText)
   // 609차 작업 묶음에 넣을 설치도의 축척, 여러 현장: 두께와 재단 크기(this.size는 fmtNum을 감쌈), 가구 번호들, 원판 값의 합(moneyText)

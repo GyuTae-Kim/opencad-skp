@@ -100,7 +100,8 @@ export class EdgeView {
   private cuts = new Map<number, Cut>();
   private sized: PlateRow[] | null = null;
 
-  constructor(private readonly d: Pick<SkpDoc, 'units'>) {
+  /** lend(615차): 이 목록에서만 엣지로 볼 재질과 테이프의 두께(mm): 마감을 바꾼 목록에서 엣지의 재질을 이어받는다. 기억하지 않는다 */
+  constructor(private readonly d: Pick<SkpDoc, 'units'>, private readonly lend: ReadonlyMap<string, number> = new Map()) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
 
@@ -108,7 +109,8 @@ export class EdgeView {
     this.raw = list;
     this.shapes = shapes;
     this.mats = list ? edgeMats(list.rows) : [];
-    this.chosen = loadEdges(safeStorage(), this.mats.map((x) => x.mat));
+    const names = this.mats.map((x) => x.mat);
+    this.chosen = new Set([...loadEdges(safeStorage(), names), ...names.filter((x) => this.lend.has(x))]);
     this.on = loadWhole(safeStorage());
     this.somesShown = PARTS;
     this.typed.clear();
@@ -157,7 +159,7 @@ export class EdgeView {
   private fresh(): void {
     const had = loadThick(safeStorage(), this.chosen);
     this.thick = new Map([...this.chosen].flatMap((mat): [string, number][] => {
-      const v = this.typed.has(mat) ? this.read(this.typed.get(mat)!) : (had.get(mat) ?? 0);
+      const v = this.typed.has(mat) ? this.read(this.typed.get(mat)!) : (had.get(mat) ?? this.lend.get(mat) ?? 0);
       return v === 0 ? [] : [[mat, v]];
     }));
     this.cuts.clear();

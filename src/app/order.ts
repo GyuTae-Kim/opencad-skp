@@ -101,7 +101,8 @@ export interface OrderPart {
   /** 마감 크기(mm)와 재단한 길이 · 폭(셈하지 못했으면 null) */
   size: readonly [number, number, number];
   cut: readonly [number, number] | null;
-  grain: boolean;
+  /** 결을 지키나. cross(615차): 결이 짧은 쪽(폭 방향)이다 */
+  grain: boolean | 'cross';
   /** 왼쪽 · 오른쪽 · 위쪽 · 아래쪽 */
   sides: readonly (readonly OrderTape[])[];
   /** 엣지로 고른 재질 모두 */
@@ -257,7 +258,7 @@ export function order(form: OrderForm, all: readonly OrderPart[], about: OrderAb
     if (what === 'sawLong' || what === 'sawWide') return p.cut ? len(p.cut[what === 'sawLong' ? 0 : 1]) : '';
     if (what === 'unit') return unit;
     if (what === 'count') return units.length;
-    if (what === 'grain') return p.grain ? form.grain || uiText('길이 방향') : form.free || uiText('방향 상관없음');
+    if (what === 'grain') return p.grain === 'cross' ? uiText('폭 방향') : p.grain ? form.grain || uiText('길이 방향') : form.free || uiText('방향 상관없음');
     if (what === 'longs' || what === 'shorts') return covered(p, what === 'longs' ? [2, 3] : [0, 1]);
     if (what === 'tape') return uniq(p.tapes.map(named)).join(' / ');
     if (what === 'holes' || what === 'grooves') return p[what];

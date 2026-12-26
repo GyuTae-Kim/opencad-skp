@@ -91,7 +91,7 @@ export function apartsOf(d: { readonly scene: SkpDoc['scene']; readonly tree: Sk
 }
 
 /** 삼각형마다 세 꼭짓점의 자리(장면 좌표)를 차례로 부른다 */
-export function eachPoint(d: Pick<SkpDoc, 'scene'>, a: Apart, see: (x: number, y: number, z: number) => void, shown: (item: number) => boolean = () => true): void {
+export function eachPoint(d: Pick<SkpDoc, 'scene'>, a: Pick<Apart, 'from'>, see: (x: number, y: number, z: number) => void, shown: (item: number) => boolean = () => true): void {
   for (const { item, tris } of a.from) {
     if (!shown(item)) continue;
     const { positions: P, indices: I, origin: o } = d.scene.meshes[item]!;
@@ -103,7 +103,7 @@ export function eachPoint(d: Pick<SkpDoc, 'scene'>, a: Apart, see: (x: number, y
       }
   }
 }
-export function boxOf(d: Pick<SkpDoc, 'scene'>, a: Apart): { min: V3; max: V3 } {
+export function boxOf(d: Pick<SkpDoc, 'scene'>, a: Pick<Apart, 'from'>): { min: V3; max: V3 } {
   const [min, max]: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
   eachPoint(d, a, (...p) => {
     for (let c = 0; c < 3; c++) {

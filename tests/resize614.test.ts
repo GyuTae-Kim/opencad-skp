@@ -5,10 +5,11 @@ import type { PlateList, SizeAsk, SizeReport } from '../src/app/protocol';
 import { readTree } from '../src/app/tree';
 import { mmPerSceneUnit } from '../src/app/units';
 import { fillLoops } from '../src/convert/fill';
+import { nestSteps } from '../src/convert/nest';
 import { openingScope, sizedPlates } from '../src/convert/platesjob';
 import { scenePlates } from '../src/convert/plates';
 import { skpToScene } from '../src/index';
-import { type Drill, drilled } from './mateents';
+import { type Drill, drilled, moved } from './mateents';
 import { board, carved, type P2, spin, T } from './plateents';
 import { type Ents, type Model, type V, vffOf } from './twowriters';
 
@@ -128,6 +129,51 @@ describe('614차: 가구의 치수를 바꾼다', () => {
       await whys([L], [100, null, null]), await whys([L, R], [30, null, null]), await whys([L, R, holes(60, 636), pull], [280, null, null]), await whys([L, R, holes(200, 496)], [null, null, 430]), await whys([L, R, holes(60, 636)], [null, null, 600], { groups: far }),
       await whys([L, R, box('비스듬', [60, 60, 300], [480, 200, 18], 20)], [700, null, null]), await whys([L, R, ['둥근 판', [0, 0, 700], board(round, 18, [])]], [700, null, null]),
     ]).toEqual([['room'], ['span'], ['iron 문'], ['hit 문'], ['out 문'], ['skew 비스듬'], ['dense 둥근 판']]);
+  });
+  // 615차: 앞 차수의 시험에 없던 까닭 넷. 뒤의 것은 같은 가구를 탈 없이 바꾸는 크기다
+  it('판이 사라지거나, 면이 휘거나, 호가 갈라지거나, 다시 읽은 것이 달라지면 짓지 않는다. 서로 닿게 된 홈은 겹친다고 말한다', async () => {
+    const box = (name: string, at: V, s: V, bites: Parameters<typeof carved>[1] = []): Part => [name, at, carved(s, bites)];
+    const sides = [box('왼', [0, 0, 0], [18, D, 700]), box('오른', [582, 0, 0], [18, D, 700])];
+    // 뒤로 갈수록 깊어지는 상판의 기운 변에 난 구멍: 폭이 늘면 변의 기울기가 달라진다
+    const slant: Part = ['기운 상판', [18, 0, 400], moved(drilled([564, 200, 18], [{ on: 'y+', at: [150, 9], r: 4, depth: 20, n: 12 }]), ([x, y, z]) => [x, y + ((x / 6) * y) / 200, z])];
+    // 한쪽이 반원인 판: 호의 점들이 저마다 다른 끝을 따라간다
+    const flat = board([[0, 0], [600, 0], ...Array.from({ length: 13 }, (_, k): P2 => [300 + 300 * Math.cos((Math.PI * k) / 12), 150 + 200 * Math.sin((Math.PI * k) / 12)])], 18, []);
+    const bow = (a: number, b: number): boolean => [a, b].every((i) => flat.pts![i]![1] * 25.4 > 149.9) && flat.pts![a]![2] === flat.pts![b]![2] && Math.abs(a - b) < 9;
+    const arch: Part = ['둥근 선반', [0, 0, 700], { ...flat, edge: (a, b) => (bow(a, b) ? { arc: flat.pts![a]![2] > 0 ? 1 : 0 } : {}), arcs: [0, 1].map(() => ({ center: [0, 0, 0] as V, normal: [0, 0, 1] as V, xaxis: [1, 0, 0] as V, start: 0, end: 1 })) }];
+    // 80에서 40이 되면 두께 30의 판이 아니라 각재다
+    const strip = [box('쫄대', [18, 40, 0], [564, 30, 80]), box('위', [18, 0, 682], [564, D, 18])];
+    const groove = (z0: number, z1: number, w0: number, w1: number): Part => box('밑판', [18, 0, 0], [564, D, 18], [[50, 100, z0, 100, 200, z1], [464, 100, w0, 514, 200, w1]]);
+    const low = { split: [EVEN, EVEN, { how: 'one', k: 0 }] } satisfies Partial<SizeAsk>;
+    const got: string[] = [];
+    for (const [part, to, fine, more] of [
+      [[box('선반', [18, 0, 300], [564, D, 18])], [30, null, null], [300, null, null]], [[slant], [700, null, null], [null, null, 760]], [[arch], [700, null, null], [null, null, 800]], [strip, [null, null, 660], [null, null, 690], low],
+      [[groove(10, 19, 10, 19)], [236, null, null], [237, null, null]], [[groove(9, 19, -1, 9)], [220, null, null], [300, null, null]],
+    ] as [Part[], SizeAsk['to'], SizeAsk['to'], Partial<SizeAsk>?][]) for (const [k, x] of [to, fine].entries()) { const { r, names, points } = await size([...sides, ...part], x, more); got.push(`${k ? '탈 없음 ' : ''}${r.stops.map((s) => `${s.why}${s.i === undefined ? '' : ` ${names[s.i]}`}`).join(', ')}${points ? '지음' : ''}`); }
+    expect(got).toEqual(['span, part 선반', 'bend 기운 상판', 'curve 둥근 선반', 'lost 쫄대', 'hit 밑판', 'hit 밑판'].flatMap((x) => [x, '탈 없음 지음']));
+  });
+  it('긴 쪽이 바뀐 문은 처음의 결을 지켜 앉힌다. 크기가 같아도 결이 다른 판과 한 줄로 묶지 않는다', async () => {
+    const box = (name: string, at: V, s: V): Part => [name, at, carved(s, [])];
+    const { r, names, list } = await size([box('왼', [0, 0, 0], [18, D, 700]), box('오른', [582, 0, 0], [18, D, 700]), box('문', [2, -20, 2], [596, 18, 696]), box('날개', [0, -900, 0], [18, 796, 696])], [800, null, null]);
+    expect([r.stops, r.flips.map((i) => names[i]), list.rows.map((x) => [x.names.join(), ...x.size.slice(0, 2).map(Math.round), x.count, !!x.cross])]).toEqual([[], ['문'], expect.arrayContaining([['문', 796, 696, 1, true], ['날개', 796, 696, 1, false]])]);
+    const run = <T,>(g: Generator<void, T>): T => { for (;;) { const x = g.next(); if (x.done) return x.value; } };
+    const lay = (width: number, turn: boolean): unknown[] => { const plan = run(nestSteps(list.rows, { length: 2440, width, kerf: 4, trim: 10, turn }, new Map(), new Map([[list.rows.findIndex((x) => x.cross), 'cross']]))); const on = (n: string): unknown[] => plan.groups.flatMap((g) => g.sheets.flatMap((s) => s.pieces)).filter((p) => list.rows[p.row]!.names[0] === n).map((p) => [Math.round(p.dx), Math.round(p.dy), p.turned]); return [on('문'), on('날개'), plan.left.map((x) => [list.rows[x.row]!.names[0], x.why])]; };
+    // 원판의 길이가 결이다: 문은 처음에 높이던 696이 결 방향으로 간다. 폭이 750인 원판에는 돌려야만 들지만 결을 지켜야 한다
+    expect([lay(1220, false), lay(750, false)]).toEqual([[[[696, 796, true]], [[796, 696, false]], []], [[], [[796, 696, false]], [['문', 'grain']]]]);
+    expect(lay(1220, true)[0]).toEqual([[696, 796, true]]);
+  });
+  it('다보에 얹은 선반을 고르면 가까운 구멍에 맞추고, 맞춘 높이를 말한다. 받친 다보는 늘 선반과 함께 간다', async () => {
+    const box = (name: string, at: V, s: V): Part => [name, at, carved(s, [])];
+    const pins = (x: number, on: 'x+' | 'x-'): Part => [x ? '오른' : '왼', [x, 0, 0], drilled([18, D, 900], Array.from({ length: 9 }, (_, k) => [50, 350].map((y): Drill => ({ on, at: [y, 300 + 32 * k], r: 2.5, depth: 11, n: 12 }))).flat())];
+    const rack = [pins(0, 'x+'), pins(582, 'x-'), box('밑', [18, 0, 0], [564, D, 18]), box('위', [18, 0, 882], [564, D, 18]), box('선반', [19, 0, 430.5], [562, 380, 18]), ...[8, 570].flatMap((x) => [48, 348].map((y): Part => box(`철물다보${x}${y}`, [x, y, 426], [22, 4, 4.5])))];
+    const to: SizeAsk['to'] = [null, null, 1000];
+    const off = await size(rack, to);
+    const [shelf] = off.r.perched;
+    // 구멍은 300 + 32k, 선반의 밑은 구멍의 가운데에서 2.5 위: 480.5는 494.5로
+    expect([off.r.perched.map((x) => [off.names[x.i], +x.by.toFixed(1), +x.at!.toFixed(1), x.done]), off.r.worse.length]).toEqual([[['선반', -14, 494.5, undefined]], 1]);
+    const on = await size(rack, to, { snap: [shelf!.i] });
+    expect([on.r.perched.map((x) => [on.names[x.i], +x.by.toFixed(1), +x.at!.toFixed(1), x.done]), on.r.worse]).toEqual([[['선반', -14, 494.5, true]], []]);
+    const low = ({ points }: typeof on, n: string): number => Math.min(...points!.get(n)!.map((p) => +p.split(' ')[2]!));
+    for (const [x, z] of [[off, 480.5], [on, 494.5]] as const) expect(['선반', '철물다보848', '철물다보570348'].map((n) => low(x, n))).toEqual([z, z - 4.5, z - 4.5]);
   });
   it('구멍이 많은 면과 파인 면을 모두 채우고, 엇갈린 고리는 채우지 않는다', () => {
     const pts: P2[] = [];

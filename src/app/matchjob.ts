@@ -10,6 +10,7 @@
  * - 일의 양: 판의 수와, 같은 면에 놓인 문짝 수의 제곱
  */
 import { breaks, frontRect, type FrontPiece, type Grain, lineUp, type MatchAsk, reading, type Rect } from '../convert/match';
+import type { TurnPick } from '../convert/nest';
 import type { V3 } from '../convert/remesh';
 import { modelOf } from './checkjob';
 import type { SkpDoc } from './doc';
@@ -110,11 +111,13 @@ export function* boardsIn(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'apar
 export interface Desk {
   rows: readonly PlateRow[];
   lot(row: number): string | undefined;
-  turn(row: number): '1' | '0' | undefined;
+  turn(row: number): TurnPick | undefined;
   free(row: number): boolean;
+  /** 615차: 짧은 쪽이 결인가 */
+  cross(row: number): boolean;
 }
-/** 긴 쪽(결)이 앞에서 본 어느 쪽인가. 정사각이면 null */
-const grainOf = ({ rect: [x0, y0, x1, y1] }: Pick<Board, 'rect'>): Grain | null => (Math.abs(x1 - x0 - y1 + y0) < 0.1 ? null : x1 - x0 > y1 - y0 ? 'h' : 'v');
+/** 결(긴 쪽. cross면 짧은 쪽)이 앞에서 본 어느 쪽인가. 정사각이면 null */
+const grainOf = ({ rect: [x0, y0, x1, y1], row }: Pick<Board, 'rect' | 'row'>, desk: Pick<Desk, 'cross'>): Grain | null => (Math.abs(x1 - x0 - y1 + y0) < 0.1 ? null : x1 - x0 > y1 - y0 !== desk.cross(row) ? 'h' : 'v');
 /** 보이는 면의 재질. 앞뒤가 같거나 하나뿐이면 가릴 것이 없다 */
 const faceOf = ({ piece }: Pick<Board, 'piece'>, { mats }: PlateRow): string => (mats.length < 2 ? '' : mats[piece.seen ? 0 : 1]!);
 const between = (p: Rect, q: Rect, k: 0 | 1): number => Math.max(p[k], q[k]) - Math.min(p[k + 2]!, q[k + 2]!);
@@ -136,7 +139,7 @@ export function offers(all: readonly Board[], desk: Desk, taken: ReadonlySet<str
     const left = new Set(l);
     const out: Board[][] = [];
     for (const grain of ['v', 'h'] as const) {
-      const own = (b: Board): boolean => (grainOf(b) ?? grain) === grain;
+      const own = (b: Board): boolean => (grainOf(b, desk) ?? grain) === grain;
       for (const first of l) {
         if (!left.has(first) || !own(first)) continue;
         const near = [first];
@@ -206,11 +209,11 @@ export function madeOf(m: KeptMatch, k: number, at: ReadonlyMap<string, Board>, 
     if (!m.line && !same) whys.push(['한 면에 나란히 놓여 있지 않습니다. 「늘어놓는 법」에서 한 줄로 세울 쪽을 고르고 차례를 정하세요.']);
     else if (!m.line && !order) whys.push(['톱으로 끝에서 끝까지 잘라 나눌 수 없게 놓였습니다(서로 물리거나 겹침). 부품을 빼거나 「늘어놓는 법」에서 한 줄로 세우세요.']);
   }
-  const [up, along] = (['v', 'h'] as const).map((g) => every.filter((b) => grainOf(b) === g)) as [Board[], Board[]];
+  const [up, along] = (['v', 'h'] as const).map((g) => every.filter((b) => grainOf(b, desk) === g)) as [Board[], Board[]];
   const grain: Grain | null = m.grain || (up.length && along.length ? null : along.length ? 'h' : 'v');
-  if (!grain) whys.push(mix`결이 어긋납니다. 긴 쪽이 위아래인 부품: ${F(nosOf(up, rows))} · 옆인 부품: ${F(nosOf(along, rows))}. 「무늬의 결」에서 함께 자를 쪽을 고르세요.`);
+  if (!grain) whys.push(mix`결이 어긋납니다. 결이 위아래인 부품: ${F(nosOf(up, rows))} · 옆인 부품: ${F(nosOf(along, rows))}. 「무늬의 결」에서 함께 자를 쪽을 고르세요.`);
   else {
-    const held = (grain === 'v' ? along : up).filter((b) => desk.turn(b.row) === '0');
+    const held = (grain === 'v' ? along : up).filter((b) => ['0', '2'].includes(desk.turn(b.row) ?? ''));
     if (held.length) whys.push(mix`「부품마다 90° 돌리기」에서 결을 지키게 한 부품이라 그쪽으로 놓을 수 없습니다: ${F(nosOf(held, rows))}`);
   }
   let ask: MatchAsk | null = null;

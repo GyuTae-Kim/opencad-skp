@@ -106,6 +106,11 @@ const FIXED_RE = /(^|[;\s])(max-)?height:\s*[\d.]+px|line-height:\s*[\d.]+px|(^|
 
 /** 글 없는 고정 칸(아이콘·그림·막대·확인 칸·누름 자리 — 글이 커져도 칸 안 글이 없다) */
 const NONE = new Set([
+  // 615차: 재질의 색 점과 색을 고르는 칸, 종이의 색 네모(글 없음)
+  '.pitch-chip > i',
+  '.finish-dot',
+  '.finish-color',
+  '(pointer: coarse) | .finish-color',
   "input[type='checkbox'], .prow.opt > input[type='radio']",
   '.tsep',
   '.icon-btn',

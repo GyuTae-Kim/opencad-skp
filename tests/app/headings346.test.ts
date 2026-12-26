@@ -76,7 +76,12 @@ const MAKES: Record<string, Record<string, number>> = {
   // 613차: 철물 구멍의 틀 — 틀마다의 찾은 것(「철물 구멍의 틀」 묶음 안)
   'src/app/setsview.ts': { h4: 1 },
   // 614차: 크기를 바꾼 가구 — 달라진 부품의 표(「크기를 바꾼 가구」 묶음 안)
-  'src/app/resizeview.ts': { h4: 1 },
+  // 615차 +1: 다보에 얹은 선반
+  'src/app/resizeview.ts': { h4: 2 },
+  // 615차: 마감 바꿔 보기 — 무엇을 무엇으로 · 갈래 · 처음과 견주기 · 값을 넣지 않은 재료 · 새로 드는 원판의 결, 제안서의 칸들(묶음 안), 고객의 종이(표지의 제목 · 부분 다섯 · 안의 이름)
+  'src/app/finishview.ts': { h4: 5 },
+  'src/app/proposalview.ts': { h4: 6 },
+  'src/app/proposalpaper.ts': { h1: 1, h2: 5, h3: 1 },
   // 603차: 조립 설명서 — 탭의 단계마다(「조립 설명서」 묶음 안), 인쇄하는 쪽의 제목과 그 아래의 철물 · 단계
   'src/app/stepview.ts': { h1: 1, h2: 2, h4: 1 },
   // 유입 ④-1: 파일 주소 창(다른 사이트 확인·「주소로 열기」 — 바로 가기 안내 꼴 모달 제목)

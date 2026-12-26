@@ -385,7 +385,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['const nosOf = (l: readonly Board[], rows: readonly PlateRow[]): string =>', 'num'],
     ['mix`두께나 재질이 다른 판이라 한 원판에서 자를 수 없습니다: ${', 'dict'],
     ['mix`앞에서 보이는 면의 재질이 다릅니다: ${', 'dict'],
-    ['mix`결이 어긋납니다. 긴 쪽이 위아래인 부품: ${', 'dict'],
+    ['mix`결이 어긋납니다. 결이 위아래인 부품: ${', 'dict'],
     ['mix`「부품마다 90° 돌리기」에서 결을 지키게 한', 'dict'],
   ],
   'app/matchview.ts': [
@@ -515,13 +515,31 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   'app/setsview.ts': [["['', ['짝 없음']], ...(s.mate ? [['had', mix`지금 짝: ${", 'dict']],
   'app/setstore.ts': [['while (names.has(now)) now = `${name.slice(0, NAME - 5)} (${k++})`;', 'file']],
+  // 615차 마감 바꿔 보기: 까닭과 견준 줄은 틀 열쇠, 재질과 가구의 이름은 쉼표로 잇는다. 괄호의 차는 앞의 수에 붙는 표기다(다섯 언어에서 같다)
+  'app/finishview.ts': [
+    ['...missing.map((m): Mixed => mix`세지 않은 것: ${put(m)}`)', 'dict'],
+    ['mix`값을 직접 적은 가구라 마감이 달라도 값이 그대로입니다: ${put(joinMixed(', 'dict'],
+    ['mix`바꾼 부품의 옆면 재질은 그대로 둡니다: ${put(joinMixed(', 'dict'],
+    ['mixNodes(mix`${F(x.name)}: ${put(m)}`)', 'dict'],
+    ['mix`${F(x.name)}: 원판과 엣지마다`', 'dict'],
+    ["const say = (l: Trial['lines'][number], n: number): Mixed => mix`${put(l.say)}: ${F(", 'dict'],
+    ['...mixNodes([...say((b ?? a)!, n), F(` (${this.diff(', 'same'],
+  ],
+  // 615차 제안서: 고객의 종이. 받는 사람은 견적서와 같은 틀 열쇠, 더한 금액은 괄호로 붙인다
+  'app/proposalpaper.ts': [
+    ['mix`받는 사람: ${F(x.to)}`', 'dict'],
+    ["o.price ? h('p', { class: 'pitch-price' }, h('b', {}, o.price), o.more ? ` (${o.more})`", 'same'],
+    ['export const said = (parts: readonly Mixed[]): Mixed => joinMixed(', 'same'],
+  ],
+  'app/proposalview.ts': [['mix`${F(this.name(k))}: 금액을 적지 않습니다. ${joinMixed(x.whys)}`', 'dict']],
   // 614차 크기를 바꾼 가구: 까닭과 살필 것은 틀 열쇠, 부품 이름들은 쉼표로 잇고, 이름과 크기는 파일 글이다
   'app/resizeview.ts': [
     ['return `${base} ${([0, 2, 1] as const).flatMap(', 'file'],
     ['const list = (l: readonly number[]): ReturnType<typeof F> => put(joinMixed(', 'file'],
     ['[mix`긴 쪽이 바뀐 부품: ${list(', 'dict'],
     ['...r.opened.map(({ i, axis, by }): Mixed => mix`${put(this.part(i))}: 따낸 자리가', 'dict'],
-    ['...r.perched.map(({ i, by }): Mixed => mix`${put(this.part(i))}: 얹은', 'dict'],
+    ['...r.perched.flatMap(({ i, by, at, done }): Mixed[] => (done ? [] : [at === undefined ? mix`${put(this.part(i))}: 얹은', 'dict'],
+    ["return h('li', {}, h('label', { class: 'prow opt' }, x, h('span', { class: 'name', ...SKIP }, ...mixNodes(at === undefined ? mix`${part}: 맞출 수 없음`", 'dict'],
     ['...r.parted.map(({ i, n }): Mixed => mix`${put(this.part(i))}: 한 줄에', 'dict'],
     ['const [n, where] = [fmtCount(l.length), F(', 'file'],
     ["return [why === 'holes' ? mix`구멍이 서로 맞지 않게 된 자리", 'dict'],
@@ -887,7 +905,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 612차 원판을 켜는 차례와 철물의 무게: 사전 +4 · 같음 +1
     // 613차 철물 구멍의 틀: 사전 +7 · 같음 +2 · 파일 글(사람이 붙인 이름) +1
     // 614차 크기를 바꾼 가구: 사전 +7 · 파일 글(부품과 가구의 이름) +3
-    expect(counts).toEqual({ dict: 366, same: 56, num: 71, file: 56, code: 27 });
+    expect(counts).toEqual({ dict: 375, same: 59, num: 71, file: 56, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

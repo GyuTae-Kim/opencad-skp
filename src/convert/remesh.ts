@@ -227,5 +227,21 @@ export function rebuild(
   return { scene: out, parts: next };
 }
 
+/**
+ * 615차: 다시 짠 장면(got)의 구간을 처음 나무의 차례로 늘어놓고, 노드마다의 처음과 끝(runFirst · runEnd)도 맞춘다. 저장은 rebuild의 것으로 되지만, 부품을 다시 찾으려면 노드의 구간이 한데 모여 있어야 한다(app/tree.ts nodeRanges)
+ */
+export function inOrder(scene: Scene3d, got: Scene3d): Scene3d {
+  const t = runTree(scene);
+  if (!t) return got;
+  const rank = new Map<number, number>();
+  t.runNode.forEach((n, r) => { if (!rank.has(n)) rank.set(n, r); });
+  const by = (x: number, y: number): number => (rank.get(x) ?? x) - (rank.get(y) ?? y);
+  const made = got.meta!.tree as { runItem: Uint32Array; runStart: Uint32Array; runNode: Int32Array };
+  const order = Array.from(made.runNode.keys()).sort((x, y) => by(made.runNode[x]!, made.runNode[y]!) || made.runItem[x]! - made.runItem[y]! || made.runStart[x]! - made.runStart[y]!);
+  const at = order.map((r) => rank.get(made.runNode[r]!)!);
+  const from = (v: number): number => { let [lo, hi] = [0, at.length]; while (lo < hi) { const m = (lo + hi) >> 1; if (at[m]! < v) lo = m + 1; else hi = m; } return lo; };
+  return { ...got, meta: { ...got.meta, tree: { ...made, runItem: Uint32Array.from(order, (r) => made.runItem[r]!), runStart: Uint32Array.from(order, (r) => made.runStart[r]!), runNode: Int32Array.from(order, (r) => made.runNode[r]!), runFirst: Uint32Array.from(t.runFirst, from), runEnd: Uint32Array.from(t.runEnd, from) } } };
+}
+
 /** 다시 짠 그물 → rebuild에 줄 항목 */
 export const madeOf = (s: Sheet): Made<Mesh3d> => ({ item: s.done(), runs: s.slices.map((x) => ({ node: x.node, count: x.tri.length / 3 })) });

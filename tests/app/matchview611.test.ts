@@ -133,7 +133,7 @@ describe('611차: 나란한 문짝의 무늬 잇기', () => {
     }
     // 가장 가까운 서랍이 더해지고, 결이 어긋난 것을 묻는다
     add('5 (2/3)');
-    expect([texts('.match-list .match-name').length, whys()]).toEqual([3, ['결이 어긋납니다. 긴 쪽이 위아래인 부품: 4 · 옆인 부품: 5. 「무늬의 결」에서 함께 자를 쪽을 고르세요.']]);
+    expect([texts('.match-list .match-name').length, whys()]).toEqual([3, ['결이 어긋납니다. 결이 위아래인 부품: 4 · 옆인 부품: 5. 「무늬의 결」에서 함께 자를 쪽을 고르세요.']]);
     expect(match!.asks()).toEqual([]);
     choose('[data-match="grain-0"]', 'v');
     expect([whys(), match!.asks()[0]!.pieces.length]).toEqual([[], 3]);

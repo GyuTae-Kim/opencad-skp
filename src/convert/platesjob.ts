@@ -4,7 +4,7 @@
  * 597차: 어느 묶음을 철물로 셀지 고르는 데 드는 표(app/goods.ts)를 목록과 함께 준다. 견줄 때는 철물의 조각을 두 판에서 모두 빼고 견준다: 지금 판은 화면이 뺀 것 그대로, 앞 판은 고른 것을 같은 셈에 넣어
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
-import type { GoodsPicks, MeshResult, MeshScope, PlateGoods, PlateList, PlatePiece, PlateRow } from '../app/protocol';
+import type { GoodsPicks, MeshResult, MeshScope, PlateBit, PlateGoods, PlateList, PlatePiece, PlateRow } from '../app/protocol';
 import type { SkpTreeInfo } from '../meta';
 import type { SkpMaterialStat } from '../scene';
 import { apartsOf, boxOf } from '../app/apartmesh';
@@ -26,11 +26,12 @@ import { partPrints } from './partprint';
 import { carveSeats, type Plate, type PlateSheet, plateShapes, plateSheet, scenePlates } from './plates';
 import type { VersusSide } from './versus';
 
-export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope): MeshResult {
+/** cross(615차): 결이 짧은 쪽을 따라가는 부품인가(plates.ts scenePlates) */
+export function sceneToPlates(scene: Scene3d, name: string, scope: MeshScope, cross?: Parameters<typeof scenePlates>[2]): MeshResult {
   const refused = meshRefusal(scene, name);
   if (refused) return refused;
   checkScope(scene, scope);
-  const r = scenePlates(scene, scope);
+  const r = scenePlates(scene, scope, cross);
   const out: MeshResult = { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: r ? r.list : 'none' };
   if (!r) return out;
   const { notice, warnings } = meshNotes(scene, name, scope);
@@ -80,8 +81,14 @@ export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope
   const { report, scene: next, parts, before, checks } = resizeScene(scene, was, ask!);
   if (!next || !parts || !before) return { ...none, sized: report };
   const mm = mmPerSceneUnit(scene.units);
-  const read = (x: { scene: Scene3d; parts: MeshScope['parts'] }): MeshResult => sceneToPlates(x.scene, name, { ...scope, parts: x.parts, hidden: 0, meshes: x.scene.meshes.length, triangles: x.scene.meshes.reduce((n, m) => n + triCount(m), 0), plates });
-  const [old, out] = [read(before), read({ scene: next, parts })];
+  const read = (x: { scene: Scene3d; parts: MeshScope['parts'] }, cross?: Parameters<typeof scenePlates>[2]): MeshResult => sceneToPlates(x.scene, name, { ...scope, parts: x.parts, hidden: 0, meshes: x.scene.meshes.length, triangles: x.scene.meshes.reduce((n, m) => n + triCount(m), 0), plates }, cross);
+  /** 상자가 셈한 자리에 있나(장면의 좌표) */
+  const sits = (b: ReturnType<typeof boxOf>, [lo, hi]: (typeof checks)[number]['box']): boolean => b.min.every((v, c) => Math.abs(v - lo[c]!) * mm < 0.05) && b.max.every((v, c) => Math.abs(v - hi[c]!) * mm < 0.05);
+  // 615차: 긴 쪽이 바뀐 판은 처음의 결을 지킨다. 같은 크기가 된 다른 판과 한 줄로 묶이지 않는다
+  const flips = checks.filter((x) => report.flips.includes(x.i));
+  const tris = (l: Uint32Array): { item: number; tris: Uint32Array }[] => Array.from({ length: l.length / 3 }, (_, k) => ({ item: l[3 * k]!, tris: Uint32Array.from({ length: l[3 * k + 2]! }, (_, t) => l[3 * k + 1]! + t) }));
+  const crossed = (node: number, bit: PlateBit | null): boolean => { if (!bit) return flips.some((x) => x.node === node); const box = boxOf({ scene: next }, { from: tris(bit.tris) }); return flips.some((x) => x.node < 0 && sits(box, x.box)); };
+  const [old, out] = [read(before), read({ scene: next, parts }, flips.length ? crossed : undefined)];
   if (typeof old.plates !== 'object' || typeof out.plates !== 'object') return { ...none, sized: { ...report, stops: [{ why: 'lost', axis: 0 }] } };
   /** 목록의 부품 하나하나가 처음의 어느 부품인가: 노드이거나, 한 노드에 여럿이면 자리로 */
   const known = (at: Scene3d, list: PlateList, where: 'was' | 'box'): { at: Map<number, PlateRow>; of: Map<string, number> } => {
@@ -90,8 +97,7 @@ export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope
     const loose = l.flatMap((a) => (a.node >= 0 ? [] : [{ a, b: boxOf({ scene: at }, a) }]));
     const got = { at: new Map<number, PlateRow>(), of: new Map<string, number>() };
     for (const x of checks) {
-      const [lo, hi] = x[where];
-      const a = x.node >= 0 ? byNode.get(x.node) : loose.find(({ b }) => b.min.every((v, c) => Math.abs(v - lo[c]!) * mm < 0.05) && b.max.every((v, c) => Math.abs(v - hi[c]!) * mm < 0.05))?.a;
+      const a = x.node >= 0 ? byNode.get(x.node) : loose.find(({ b }) => sits(b, x[where]))?.a;
       if (!a || a.row < 0) continue;
       got.at.set(x.i, list.rows[a.row]!);
       got.of.set(`${a.row} ${a.nth}`, x.i);
@@ -137,6 +143,19 @@ export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope
   return { ...out, sized: { ...report, scene: { meshes, lines, meta: { tree, faceRuns, segmentCurves } } } };
 }
 
+/** 615차: 마감을 바꾼 장면(finish.ts)에서 같은 길로 부품을 다시 찾는다 */
+export async function finishedPlates(scene: Scene3d, name: string, scope: MeshScope): Promise<MeshResult> {
+  const { finishScene } = await import('./finish');
+  const { finish: ask, ...plates } = scope.plates!;
+  checkScope(scene, scope);
+  const was = scenePlates(scene, scope);
+  if (!was) return { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' };
+  const { scene: next, parts } = finishScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), ask!, scope.parts);
+  const out = sceneToPlates(next, name, { ...scope, parts, meshes: next.meshes.length, triangles: next.meshes.reduce((n, m) => n + triCount(m), 0), plates });
+  const { meshes, lines, meta } = next;
+  const { tree, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
+  return { ...out, made: { meshes, lines, meta: { tree, faceRuns, segmentCurves, materialStats } } };
+}
 /** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 표. 목록에 놓인 방향(turns)을 먼저 적어 두어야 한다 */
 function tableOf(scene: Scene3d, { list }: Pick<PlateSheet, 'list'>): PlateGoods {
   const tree = readTree(scene);

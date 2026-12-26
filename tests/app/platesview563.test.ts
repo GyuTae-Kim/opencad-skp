@@ -1312,7 +1312,7 @@ describe('565차 원판에 앉히기 — 실제 앱', () => {
     await openNest(CABINET, '장.skp');
     expect([head(), $('.nest-turns')!.hasAttribute('open')]).toEqual(['부품마다 90° 돌리기', false]);
     expect(texts('.nest-turn > span')).toEqual(['1. 옆판 · 720 × 560 mm', '2. 선반 · 564 × 540 mm', '3. 앞판 · 540 × 140 mm', '4. 밑판 · 520 × 400 mm']);
-    expect([...$('.nest-turn select')!.children].map((o) => o.textContent)).toEqual(['위와 같음', '돌려도 됨', '결을 지킴']);
+    expect([...$('.nest-turn select')!.children].map((o) => o.textContent)).toEqual(['위와 같음', '돌려도 됨', '결을 지킴', '짧은 쪽을 결에 맞춤']);
     // 옆판(720 × 560)과 선반(564 × 540)은 돌려야만 든다: 옆판만 풀어 준다
     type('length', '580');
     type('width', '780');

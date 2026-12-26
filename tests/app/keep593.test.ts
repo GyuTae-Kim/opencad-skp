@@ -201,7 +201,7 @@ describe('593차: 고친 것을 파일마다 기억한다', () => {
   it('돌리기와 작업 묶음에 넣을 것도 함께 적고, 갈래마다 따로 고친다. 읽을 수 없는 값은 버린다', async () => {
     const s = store();
     const a = await open(row, 1, s);
-    const turns: KeptTurn[] = [['abcdef01', '1', 2]];
+    const turns: KeptTurn[] = [['abcdef01', '1', 2], ['abcdef02', '2', 1]];
     a.view.remember(() => ({ turns }));
     a.view.remember(() => ({ pack: { off: ['draw'], finish: true } }));
     await a.view.ready();
@@ -212,7 +212,7 @@ describe('593차: 고친 것을 파일마다 기억한다', () => {
     expect((await open(row, 1, s)).seen[0]).not.toHaveProperty('turns');
     const all = JSON.parse(s.m.get(KEEP_KEY)!) as { files: Record<string, { m: unknown[]; g: unknown; r: unknown; p: unknown }> };
     const e = Object.values(all.files)[0]!;
-    [e.g, e.r, e.p] = [[1, 'x', 3], [['abcdef01', '2', 1], ['nope', '1', 1]], { x: [5, 'nest'], w: 1 }];
+    [e.g, e.r, e.p] = [[1, 'x', 3], [['abcdef01', '3', 1], ['nope', '1', 1]], { x: [5, 'nest'], w: 1 }];
     s.m.set(KEEP_KEY, JSON.stringify(all));
     const c = await open(row, 1, s);
     expect([c.says(), c.view.kept]).toEqual([['1 A', '2 B', '3 C'], { marks: expect.any(Array), pack: { off: ['nest'] } }]);

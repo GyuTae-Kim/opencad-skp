@@ -138,6 +138,14 @@ export class QuoteView {
     this.opened = true;
     void this.run();
   }
+  /** 615차: 화면 없이 고객이 낼 합계만(finishview.ts). why: 낼 수 없는 까닭, typed: 값을 직접 적은 가구의 번호들과 고객이 볼 이름 */
+  async total(): Promise<{ total: bigint; currency: Shares['currency']; why: string; lacks: Mixed[]; typed: { nos: readonly number[]; name: Mixed }[]; tax: Rules['tax'] } | null> {
+    await this.run();
+    if (!this.rows) return null;
+    const now = this.now();
+    const s = this.shares;
+    return { total: now.q.total, currency: this.currency, why: this.why(now), lacks: now.asks.some((a) => a.typed === null) ? [...(s?.missing ?? []), ...now.blank.flat()] : [], typed: now.rows.flatMap((r, i) => (now.asks[i]!.typed === null ? [] : [{ nos: r.nos, name: this.title(r) }])), tax: this.rules.tax };
+  }
   close(): void {
     this.opened = false;
     this.turn++;

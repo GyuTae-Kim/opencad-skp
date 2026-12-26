@@ -46,7 +46,7 @@ const open = (picks: Picks | null = null, free = false, { scene, out } = READ())
   edges.set(out.plates as PlateList, out.shapes!);
   const calls: string[] = [];
   const turn = { free };
-  const view = new OrderView({ nest: { free: () => turn.free }, out: () => calls.push('번호'), track: (f) => calls.push(f) }, d, edges, { picks: () => picks, notice: () => [] }, { units: [], owner: () => null, ready: () => Promise.resolve(false), pin: () => undefined });
+  const view = new OrderView({ nest: { grainOf: () => turn.free }, out: () => calls.push('번호'), track: (f) => calls.push(f) }, d, edges, { picks: () => picks, notice: () => [] }, { units: [], owner: () => null, ready: () => Promise.resolve(false), pin: () => undefined });
   view.set(out.plates as PlateList, out.shapes!);
   const root = document.body.appendChild(document.createElement('div'));
   const show = (): void => { root.replaceChildren(); view.render(root); };

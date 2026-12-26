@@ -15,6 +15,7 @@
  * - 605차: 만들기 전 점검에서 문마다 고른 경첩의 쪽(607차: 미는 문과 이어 접는 문도)도 둔다(checkview.ts). 문을 알아보는 것은 조립 차례와 같고, 표시와 함께 다른 기기로 옮긴다
  * - 605차: 견적서에서 이 파일에 적은 것(가구마다 고친 이름과 값, 더한 줄, 받는 사람)과 낸 견적들도 둔다(quotestore.ts). 다른 기기로 옮기는 파일에는 담지 않는다
  * - 612차: 가구가 하나뿐이라 나누지 않은 파일의 앞도 둔다(lone). 가구 번호와 따로 적는다: 번호까지 적으면 다음 판에서 더한 장의 번호가 밀린다
+ * - 615차: 마감의 안도 둔다(finishview.ts): 안의 이름과, 어느 갈래의 어느 재질을 무엇으로 바꾸는지. 재질은 지문으로 적는다
  * - 611차: 무늬를 이을 묶음도 둔다(matchjob.ts). 부품을 알아보는 것은 조립 차례와 같다
  * - 608차: 설치도에서 고른 것(installs.ts)도 두고, 설치했다고 표시한 것은 작업장의 표시와 함께 둔다
  * - 601차: 작업장에서 부품마다 한 표시(잘랐음 · 가공함 · 조립함)도 둔다(shopmarks.ts). 다른 기기로 옮기는 파일은 표시와 부품 번호, 가구 번호만 담는다(workFile)
@@ -36,6 +37,7 @@ import { type LoadRules, packLoads, packRules, readLoads, readRules } from './lo
 import { type KeptDone, packDone, readDone } from './shopmarks';
 import { Grid } from '../grid';
 import type { Side } from './furniture';
+import type { TurnPick } from '../convert/nest';
 import type { GoodsPicks } from './protocol';
 
 /** 모두의 글이 이보다 길면 오래 쓰지 않은 파일부터 버린다(지금 파일은 버리지 않는다) */
@@ -63,8 +65,8 @@ export interface Mark {
 export type Turn = readonly number[];
 /** 594차: 앞을 정한 때의 셈한 앞과, 도면이 바로 놓으려고 돌린 각(도) */
 export type Look = readonly [auto: Side, tilt: number];
-/** 돌리기: 부품의 지문(이름 · 크기 · 재질 · 구멍), 고른 것, 그런 줄의 수 */
-export type KeptTurn = readonly [mark: string, turn: '1' | '0', twins: number];
+/** 돌리기: 부품의 지문(이름 · 크기 · 재질 · 구멍), 고른 것(convert/nest.ts TurnPick), 그런 줄의 수 */
+export type KeptTurn = readonly [mark: string, turn: TurnPick, twins: number];
 /** 작업 묶음에서 처음 값과 다르게 고른 것 */
 export interface KeptPack {
   /** 넣지 않을 것 */
@@ -89,6 +91,8 @@ export interface Kept {
   lone?: readonly [mark: Mark, side: Side, ...look: Look | []];
   turns?: KeptTurn[];
   pack?: KeptPack;
+  /** 615차: 마감의 안 */
+  finish?: KeptFinish;
   /** 594차: 뽑은 이름표와 도면의 부품 번호(partnos.ts) */
   parts?: KeptParts;
   /** 596차: 철물 목록에서 처음 값과 다르게 고른 종류들의 지문(goods.ts) */
@@ -140,6 +144,17 @@ export interface KeptCosts {
   more: (readonly [name: string, price: string])[];
 }
 export type KeptAside = Omit<GoodsPicks, 'goods'>;
+/** 615차: 마감의 안들. swaps: 갈래(빈 글이면 모든 부품)와 처음 재질 · 새 재질의 지문(빈 글이면 칠하지 않은 면), amount: 직접 적은 고객의 금액, roles: 사람이 고친 부품의 갈래(줄의 지문 — finishjob.ts rowMark) */
+export interface KeptFinish {
+  list: { name: string; swaps: (readonly [role: string, from: string, to: string])[]; amount?: string }[];
+  roles: (readonly [mark: string, role: string])[];
+  /** 제안서(proposalview.ts): 제목과 소개 글, 고객이 볼 재질의 이름(재질의 지문과 글), 넣지 않을 것 */
+  title?: string;
+  note?: string;
+  labels?: (readonly [mark: string, text: string])[];
+  off?: string[];
+}
+const ROLE = /^(?:|door|front|top|body|other)$/;
 export interface Found {
   rec: Kept;
   /** 지금 파일의 것인가(아니면 앞 판의 것) */
@@ -181,7 +196,7 @@ export function readKept(v: unknown): Kept | null {
   const no = list(e.g);
   const open = list(e.o).map(readMark);
   const p = obj(e.p);
-  const turns = list(e.r).flatMap((x): KeptTurn[] => { const [mark, turn, twins] = list(x); return isMark(mark) && (turn === '1' || turn === '0') && whole(twins, 1e9) ? [[mark, turn, twins]] : []; });
+  const turns = list(e.r).flatMap((x): KeptTurn[] => { const [mark, turn, twins] = list(x); return isMark(mark) && (turn === '1' || turn === '0' || turn === '2') && whole(twins, 1e9) ? [[mark, turn, twins]] : []; });
   const out: Kept = { marks: sure ? (marks as Mark[]) : [] };
   if (sure && no.length === marks.length && no.length && no.every((x) => whole(x, 1e9))) {
     out.no = no as number[];
@@ -214,6 +229,16 @@ export function readKept(v: unknown): Kept | null {
   });
   // 모두 푼 것도 적는다: 앞 판의 묶음을 다시 이어받지 않게
   if (match.length || (Array.isArray(e.j) && !e.j.length)) out.match = match;
+  const w = obj(e.w);
+  if (w) {
+    const mark = (v: unknown): v is string => v === '' || isMark(v);
+    const all = list(w.l).flatMap((x): KeptFinish['list'] => { const [name, swaps, amount] = list(x); return typeof name === 'string' && name.length <= 200 ? [{ name, swaps: list(swaps).flatMap((y): [string, string, string][] => { const [role, from, to] = list(y); return typeof role === 'string' && ROLE.test(role) && mark(from) && mark(to) ? [[role, from, to]] : []; }), ...(isPrice(amount) ? { amount } : {}) }] : []; });
+    const roles = list(w.r).flatMap((x): [string, string][] => { const [m, role] = list(x); return isMark(m) && typeof role === 'string' && role && ROLE.test(role) ? [[m, role]] : []; });
+    const word = (v: unknown, most: number): string => (typeof v === 'string' ? v.slice(0, most) : '');
+    const labels = list(w.n).flatMap((x): [string, string][] => { const [m, s] = list(x); return isMark(m) && word(s, 80) ? [[m, word(s, 80)]] : []; });
+    const [title, note, off] = [word(w.t, 120), word(w.a, 2000), words(w.x)];
+    out.finish = { list: all, roles, ...(title ? { title } : {}), ...(note ? { note } : {}), ...(labels.length ? { labels } : {}), ...(off.length ? { off } : {}) };
+  }
   const quote = readQuote(e.u);
   if (quote && someQuote(quote)) out.quote = quote;
   const done = readDone(e.d);
@@ -244,6 +269,7 @@ export const packKept = (k: Kept): Obj => ({
   ...(k.ways?.length ? { y: k.ways } : {}),
   ...(k.match ? { j: k.match.map((x) => [x.ids, x.grain, x.join, x.line, x.gap]) } : {}),
   ...(k.quote ? { u: packQuote(k.quote) } : {}),
+  ...(k.finish ? { w: { l: k.finish.list.map((x) => [x.name, x.swaps, ...(x.amount ? [x.amount] : [])]), ...(k.finish.roles.length ? { r: k.finish.roles } : {}), ...(k.finish.title ? { t: k.finish.title } : {}), ...(k.finish.note ? { a: k.finish.note } : {}), ...(k.finish.labels?.length ? { n: k.finish.labels } : {}), ...(k.finish.off?.length ? { x: k.finish.off } : {}) } } : {}),
   ...(k.load ? { l: packRules(k.load) } : {}),
   ...(k.install ? { i: packInstall(k.install) } : {}),
   ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
@@ -251,7 +277,7 @@ export const packKept = (k: Kept): Obj => ({
 /** 적어 둘 것이 있는가 */
 export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done || !!k.match;
 /** 처음 값과 다른 것이 있는가 */
-export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.match?.length || k.quote || k.load || k.install);
+export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.match?.length || k.quote || k.finish || k.load || k.install);
 
 const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
 /** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */
@@ -458,6 +484,10 @@ export class Keep {
     const rec = readKept(e.work);
     return rec?.done && rec.parts ? { rec, mine: !!this.key && e.file === this.key } : null;
   }
+  /** 615차: 이 창에만 두던 것을 잊는다(화면에 띄우지 않고 셈만 한 목록) */
+  leave(): void {
+    session.delete(this.own);
+  }
   /** 609차: 이 파일의 것 그대로(없으면 null). 연 파일이 아니어도 지문만 알면 읽는다(poolview.ts) */
   get mineNow(): Kept | null {
     return this.mine(obj(this.stored()?.files) ?? {})?.rec ?? null;
@@ -535,7 +565,8 @@ export class Keep {
     if (!rec && !Object.hasOwn(files, key)) return;
     /** 새것부터 */
     const keys = Object.keys(others).filter((k) => isGuideKey(k) && obj(others[k])).sort((a, b) => timeOf(others[b]) - timeOf(others[a]));
-    const { m: _m, g, o, s, f, r, p, q, h, k: _k, c, d, b, y, u, l, i: _i, j: _j, ...rest } = old ?? {};
+    const { m: _m, g, o, s, f, r, p, q, h, k: _k, c, d, b, y, u, l, i: _i, j: _j, w: _w, ...rest } = old ?? {};
+    void _w;
     void [_, _m, g, o, s, f, r, p, q, h, _k, c, d, b, y, u, l, _i, _j];
     /** 594차: 부품 번호가 저장한 글의 대부분이다. 자리가 모자라면 오래된 파일의 부품 번호(602차: 와 자르기 시작한 배치)부터, 그다음 오래된 파일을 버린다: 새 파일이 앞 판의 번호까지 갖고 있다 */
     const light = (k: string): unknown => { const { q: _q, ...x } = obj(others[k])!; void _q; const { n: laid, ...marks } = obj(x.d) ?? {}; return laid ? { ...x, d: marks } : x; };

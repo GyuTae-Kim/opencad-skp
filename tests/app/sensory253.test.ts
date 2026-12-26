@@ -375,6 +375,8 @@ const SENSE_AT: Record<string, number[]> = {
   'app/shortcuts.ts': [11, 12, 13, 14],
   'app/furnview.ts': [132],
   'app/sizeview.ts': [113, 114, 130, 131, 117, 116, 115],
+  // 615차 제안서의 정면도와 평면도: 같은 그림 이름 셋
+  'app/proposalview.ts': [116],
   'app/steplay.ts': [145, 146, 147, 148, 149],
   'app/checkjob.ts': [165, 169, 150, 171, 162],
   'app/checkview.ts': [154, 158, 177],
