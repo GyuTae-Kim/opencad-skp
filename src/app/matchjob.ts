@@ -46,6 +46,8 @@ export interface Boards {
 /** 권할 때 볼 사이(mm)와, 한 면으로 볼 깊이의 차이, 나란한 것으로 볼 차이(0.5°의 코사인) */
 export const NEAR = 10;
 const [DEEP, SAME] = [1.5, 0.99996];
+/** 쌓인 앞판 가운데 이보다 좁은 것은 앞판이 아니라 덧댄 띠로 본다(mm) */
+const STRIP = 60;
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 
 /** 앞을 보는 판들. layAt: 그 줄의 몇째 판의 자세(convert/lays.ts) */
@@ -56,8 +58,19 @@ export function* boardsIn(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'apar
   const planes: { front: V3; right: V3; deep: number }[] = [];
   const ids = new Map<string, number>();
   for (const { unit, ask, sight, fronts } of model.units) {
-    /** 문짝과 서랍마다 가장 앞의 넓은 판 하나. 울거미로 짠 문은 살마다 판이라 권하지 않는다 */
-    const lead = new Set([...fronts.leaves.filter((x) => x.still !== 'low'), ...fronts.drawers].flatMap(({ own, lo, hi }) => own.filter((i) => { const s = sight.of(i); return s.lo[1] <= lo[1] + 1 && (s.hi[0] - s.lo[0]) * (s.hi[2] - s.lo[2]) > 0.6 * (hi[0] - lo[0]) * (hi[2] - lo[2]); })));
+    /**
+     * 문짝과 서랍마다 가장 앞의 넓은 판 하나. 울거미로 짠 문은 살마다 판이라 권하지 않는다.
+     * 틈 없이 쌓인 앞판에 120 mm보다 좁은 것이 있으면 한 문짝으로 묶여 온다: 폭이 같은 것끼리(또는 높이가 같은 것끼리) 쌓여 그 자리를 다 채우면 저마다 앞판이다.
+     * 울거미에는 선 살과 누운 살이 함께 있어 그렇게 되지 않는다(614차 검토)
+     */
+    const lead = new Set([...fronts.leaves.filter((x) => x.still !== 'low'), ...fronts.drawers].flatMap(({ own, lo, hi }) => {
+      const first = own.filter((i) => sight.of(i).lo[1] <= lo[1] + 1);
+      const wide = (i: number): number => (sight.of(i).hi[0] - sight.of(i).lo[0]) * (sight.of(i).hi[2] - sight.of(i).lo[2]);
+      const all = (hi[0] - lo[0]) * (hi[2] - lo[2]);
+      const same = (c: 0 | 2): boolean => first.every((i) => Math.abs(sight.of(i).lo[c] - lo[c]) <= 1 && Math.abs(sight.of(i).hi[c] - hi[c]) <= 1);
+      if (first.length > 1 && first.length === own.length && (same(0) || same(2)) && Math.abs(first.reduce((m, i) => m + wide(i), 0) - all) <= 0.02 * all) return first.filter((i) => Math.min(sight.of(i).hi[0] - sight.of(i).lo[0], sight.of(i).hi[2] - sight.of(i).lo[2]) >= STRIP);
+      return first.filter((i) => wide(i) > 0.6 * all);
+    }));
     for (const k of ask.own) for (const i of model.aparts[k]!) {
       const { row, nth } = furn.aparts[i]!;
       const lay = row < 0 || list.rows[row]!.bar ? null : layAt(row, nth);
