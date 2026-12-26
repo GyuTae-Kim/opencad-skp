@@ -5248,6 +5248,50 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   fill: #000;
 }
 
+/* 608차 설치도: 가구의 선 · 위에 있는 것 · 치수 · 글 */
+.put-dark {
+  stroke: #000;
+  stroke-width: 0.3;
+}
+
+.put-dash {
+  stroke: #000;
+  stroke-width: 0.2;
+  stroke-dasharray: 1.6 1;
+}
+
+.put-dim {
+  stroke: #1657a8;
+  stroke-width: 0.15;
+}
+
+.put-word {
+  fill: #000;
+}
+
+.put-pic {
+  margin: 8px 0;
+}
+
+.put-pic svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.put-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.put-lines > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
 /* 589차 조립 그림: 떨어뜨리는 막대 */
 .apart-row {
   display: flex;

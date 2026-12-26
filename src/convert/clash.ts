@@ -217,7 +217,7 @@ export interface Leaf {
   read: Hinge | null;
   /** 읽지 못했으면 볼 쪽들 */
   maybe: Hinge[];
-  /** 돌지 않는 것으로 본 까닭: 겹쳐 미는 문, 낮고 긴 판(걸레받이) */
+  /** 돌지 않는 것으로 본 까닭: 겹쳐 미는 문, 낮고 긴 판(걸레받이)이나 홈에 갇힌 앞판(608차) */
   still: 'slide' | 'low' | null;
   lo: V3;
   hi: V3;
@@ -415,7 +415,7 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     return !((hung.has(i) && !stile(i, j)) || (hung.has(j) && !stile(j, i)));
   };
   // 607차: 위아래가 홈이나 레일에 들었어도 앞뒤로 비켜 선 두 문짝은 몸통에 붙은 것이 아니다
-  const glide = glidersOf({ slabs: own.filter((i) => slab(i) && !box.has(i)), hard, S, next, tied, grips: (i, j) => clasped(S(i), S(j), Y, true), cups: (i) => cupsIn(S(i)) });
+  const glide = glidersOf({ slabs: own.filter((i) => slab(i) && !box.has(i)), hard, S, next, tied, grips: (i, j) => clasped(S(i), S(j), Y, true), cups: (i) => cupsIn(S(i)), own: own.filter((i) => !box.has(i)), across: (i, x, z) => { const { q } = S(i); return runsAt(q, Array.from({ length: q.length / 9 }, (_, k) => 9 * k), Y, Z, X, z, x); } });
   for (const i of own) for (const x of next.get(i)!) if (x.j > i && !solids[x.j]!.hard && glide.of.get(i) === glide.of.get(x.j) && tied(i, x.j, x)) up.set(top(i), top(x.j));
   yield;
   const sets = new Map<number, number[]>();
@@ -461,7 +461,7 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     /** 바닥에 붙은 낮고 긴 판(걸레받이) */
     const low = !door && h < 150 && w > 2.5 * h && c.lo[Z] < all.lo[Z] + 0.15 * (all.hi[Z] - all.lo[Z]) && !c.l.some((i) => next.get(i)!.some((x) => solids[x.j]!.hard));
     const [first] = [...c.l].sort((p, q) => sizes.get(q)![0] - sizes.get(p)![0]);
-    leaves.push({ own: [first!, ...c.l.filter((i) => i !== first)], along: [], irons: [], read: null, maybe: [], still: slid ? 'slide' : low ? 'low' : null, lo: c.lo, hi: c.hi });
+    leaves.push({ own: [first!, ...c.l.filter((i) => i !== first)], along: [], irons: [], read: null, maybe: [], still: slid ? 'slide' : low || (!door && c.l.some((i) => glide.stuck.has(i))) ? 'low' : null, lo: c.lo, hi: c.hi });
     if (body) rooms.set(leaves.at(-1)!, hull(body.l.map(S)));
   }
   yield;

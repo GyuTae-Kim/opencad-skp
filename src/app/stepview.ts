@@ -13,6 +13,7 @@
  */
 import { assemble, type Group, hardAt, type Item, leavesOf, type Look, lookAt, reachable, type Ties, tiesOf } from '../convert/assemble';
 import { frontsOf, sightFor, type Solid } from '../convert/clash';
+import { facing, hull, wide, X, Y, Z } from '../convert/glide';
 import { type Shape, shapeOf } from '../convert/hide';
 import type { V3 } from '../convert/remesh';
 import { actsOf, hangsOf } from '../convert/slides';
@@ -234,11 +235,15 @@ export class StepView {
     const { furn } = this;
     const solids = tris.map((t, i): Solid => ({ tris: t, board: i < own.length && row[i]! >= 0, hard: i >= own.length }));
     const ask = { own: own.map((_, i) => i), hard: tris.flatMap((_, i) => (i < own.length ? [] : [i])), paths: new Map(own.map((i, k) => [k, furn.aparts[i]!.path])), right: at.right, front: at.front };
-    const fronts = yield* frontsOf(sightFor(solids, ask), ask);
+    const sight = sightFor(solids, ask);
+    const fronts = yield* frontsOf(sight, ask);
     const ways = new Map(furn.kept?.ways);
     const ids = fronts.leaves.map((x) => furn.idOf(own[x.own[0]!]!));
     const keys = new Map(fronts.leaves.map((x, k) => [x, ids.filter((id) => id === ids[k]).length > 1 ? `${ids[k]!}~${ids.slice(0, k).filter((id) => id === ids[k]).length}` : ids[k]!]));
-    return hangsOf(actsOf(fronts, (x) => ways.get(keys.get(x)!) ?? ''));
+    // 608차: 앞이 이 가구의 다른 판으로 막힌 것은 나중에 앞에서 달 수 없다: 눕혀 그린 장의 비켜 선 두 선반도 미닫이와 꼴이 같다
+    const moving = new Set([...fronts.leaves, ...fronts.drawers].flatMap((x) => x.own));
+    const shut = (l: readonly number[]): boolean => { const box = hull(l.map((i) => sight.of(i))); return ask.own.some((i) => { const s = sight.of(i); return !moving.has(i) && s.hi[Y] <= box.lo[Y] + 1 && facing(s, box) > 0.3 * wide(box, X) * wide(box, Z); }); };
+    return hangsOf(actsOf(fronts, (x) => ways.get(keys.get(x)!) ?? '')).filter((x) => !x.leaves.some(shut));
   }
 
   // ───────────────────────── 고친 차례 ─────────────────────────
@@ -688,9 +693,23 @@ export class StepView {
       this.draw();
     }
   }
+  /** 608차: 작업 묶음에 넣을 쪽들: 그 가구들(똑같은 것끼리)의 것, 고르지 않으면 모든 가구의 것. 만드는 동안 차례나 가구가 달라졌으면 처음부터 다시 */
+  async pack(paper: string, alive: () => boolean, one?: Kind): Promise<HTMLElement[] | null> {
+    for (;;) {
+      const same = this.turning();
+      const kinds = await this.sorts(() => alive() && same());
+      const pages: HTMLElement[] = [];
+      for (const kind of one ? [one] : kinds?.length ? kinds : [null]) {
+        const plan = kinds && alive() && same() ? await this.planOf(kind?.[0] ?? null) : null;
+        if (plan && alive() && same()) pages.push(h('div', { class: 'print-steps' }, await this.page(plan, kind, paper)));
+      }
+      if (!alive()) return null;
+      if (same()) return pages;
+    }
+  }
   /** 가구 하나의 설명서: 다 된 모양과 부품 · 철물의 표, 그다음 단계마다 */
-  async page(plan: Plan, kind: Kind | null): Promise<HTMLElement> {
-    const [w] = PAPERS[this.paper]!;
+  async page(plan: Plan, kind: Kind | null, paper = this.paper): Promise<HTMLElement> {
+    const [w] = PAPERS[paper]!;
     const wide = w - 2 * MARGIN;
     const half = (wide - GAP) / 2;
     const cards = this.cards(plan);

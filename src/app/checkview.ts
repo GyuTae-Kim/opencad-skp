@@ -600,10 +600,32 @@ export class CheckView {
       this.draw();
     }
   }
+  /** 608차: 읽지 못한 칸이 있어 점검할 수 없다 */
+  get unread(): boolean {
+    return typeof this.values() === 'string';
+  }
+  /** 넣은 값과 볼 것, 고른 여는 법. 달라지면 만들던 쪽과 맞지 않는다 */
+  get sign(): string {
+    return JSON.stringify([this.kept, this.furn.kept?.ways]);
+  }
+  /** 608차: 작업 묶음에 넣을 쪽. 펴지 않았어도 점검한다. 멈췄으면 null */
+  async pack(paper: string, alive: () => boolean): Promise<HTMLElement | null> {
+    for (;;) {
+      if (!this.report || this.busy) await this.run();
+      if (!alive()) return null;
+      const { turn } = this;
+      // 그사이 다시 점검하기 시작했으면 그 답으로
+      if (this.busy) continue;
+      if (!this.report) throw new Error(FAILED);
+      const page = await this.page(() => alive() && turn === this.turn, paper);
+      if (page) return h('div', { class: 'print-steps print-checks' }, page);
+      if (!alive()) return null;
+    }
+  }
   /** 표와, 부품이 만나는 것마다의 그림 */
-  async page(alive: () => boolean = () => true): Promise<HTMLElement | null> {
+  async page(alive: () => boolean = () => true, paper = this.paper): Promise<HTMLElement | null> {
     const { finds, d } = this;
-    const [w] = PAPERS[this.paper]!;
+    const [w] = PAPERS[paper]!;
     const half = (w - 2 * MARGIN - GAP) / 2;
     const p = (m: Mixed): HTMLElement => h('p', {}, ...mixNodes(m));
     const cells: HTMLElement[] = [];

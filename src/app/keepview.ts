@@ -52,6 +52,8 @@ const sorts = (k: Kept): Mixed => joinMixed([
   ...(k.quote?.sent.length ? [[`낸 견적 ${fmtCount(k.quote.sent.length)}개`]] : []),
   ...(k.load ? [['묶음을 싸는 법']] : []),
   ...(k.done?.load ? [[`적어 둔 묶음 ${fmtCount(k.done.load.loads.length)}개`]] : []),
+  ...(k.install ? [['설치도에서 고른 것']] : []),
+  ...(k.done?.put ? [[`설치했다고 표시한 것 ${fmtCount(k.done.put.loads.length)}개`]] : []),
   ...(k.parts ? [[`뽑은 부품 번호 ${fmtCount(k.parts.list.length)}개`]] : []),
   ...(k.done?.list.length ? [[`작업장의 표시 ${fmtCount(k.done.list.length)}개`]] : []),
 ]);

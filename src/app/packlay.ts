@@ -4,7 +4,7 @@
  * - 브라우저의 인쇄가 쪽을 나누게 두면 모두 몇 쪽인지, 무엇이 몇 쪽부터인지 인쇄하기 전에 알 수 없다. 쪽 번호를 여백에 넣는 CSS는 브라우저마다 되고 안 되고가 달라 쓰지 않는다
  * - 나눌 수 없는 것(표의 줄, 목록의 줄, 문단, 그림)은 통째로 옮긴다. 한 쪽보다 높은 것만 그 안의 것으로, 글뿐이면 낱말로 더 가른다. 버리거나 줄이는 것은 없다
  * - 표가 다음 쪽으로 넘어가면 머리 줄을 되풀이한다. 제목은 쪽의 끝에 홀로 남기지 않는다
- * - 606차: pack-keep을 붙인 묶음(견적서의 조건)은 한 쪽에 들면 가르지 않는다
+ * - 606차: pack-keep을 붙인 묶음(견적서의 조건)은 한 쪽에 들면 가르지 않는다. 608차: 조립 설명서와 점검의 나란한 두 칸도 그렇다
  * - 592차: 두 단의 표(조립 그림)는 쪽마다 왼쪽 단을 채우고 오른쪽 단으로 이어진다. 마지막 쪽은 두 단의 높이를 맞춘다. 전에는 단마다 저마다 이어져 첫 쪽이 1~16과 49~64, 다음 쪽이 17~45와 65~93이었다
  * - 셈의 양: 조각마다 한 번 재고, 쪽마다 남은 조각을 한 번 훑는다(조각 수 × 쪽 수. 부품 하나의 쪽은 많아야 몇 쪽이고, 긴 표도 한 쪽에 서른 줄 남짓 든다)
  */
@@ -104,7 +104,7 @@ export function pagesOf(doc: HTMLElement, room: number, measure: Measure = (el) 
   const walk = (el: Element, head: number): void => {
     if (el.tagName === 'THEAD') return;
     const { top, bottom } = measure(el);
-    const whole = solid(el) || (bottom - top <= room && (el.matches('.apart-tables, .pack-keep') || !(FLOW.test(el.tagName) && el.children.length)));
+    const whole = solid(el) || (bottom - top <= room && (el.matches('.apart-tables, .pack-keep, .step-pair, .step-cell') || !(FLOW.test(el.tagName) && el.children.length)));
     if (!whole) split(el);
     if (whole || !el.children.length) {
       atoms.push({ el, top, bottom, head });

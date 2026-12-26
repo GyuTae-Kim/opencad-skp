@@ -111,6 +111,17 @@ const RAW: Record<string, string> = {
   'nestview.ts this.holeSaid(free)': '수 도우미 — fmtNum을 감싼 빈 자리의 가로 × 세로들(holeSaid)',
   'nestview.ts this.len(laid.board.kerf)': '수 도우미 — fmtNum을 감싼 굳은 때의 톱날 폭(sawOf)',
   'nestview.ts this.len(laid.board.trim)': '수 도우미 — fmtNum을 감싼 굳은 때의 가장자리 여유(sawOf)',
+  // 608차 설치도: 벽의 글자와 번호, 길이(this.n · this.long · this.area는 fmtNum을 감싼 sizeText)
+  'installview.ts F(letterOf(k))': '글자(벽의 이름 A, B …)',
+  'installview.ts F(letterOf(s.wall))': '〃',
+  "installview.ts F(nos.join(', '))": '번호 — 가구 번호들',
+  'installview.ts this.area([a, b])': '수 도우미 — fmtNum을 감싼 두 치수와 단위',
+  'installview.ts this.long(e.tight)': '수 도우미 — fmtNum을 감싼 길이와 단위',
+  'installview.ts this.long(from)': '〃',
+  'installview.ts this.long(s.box.v1)': '〃',
+  'installview.ts this.long(up)': '〃',
+  'installview.ts this.n(s.box.z0 - z)': '〃',
+  'installview.ts v': '〃 — 부르는 쪽이 적은 것',
   // 606차 묶음의 무게의 합과, 정사각 판의 변의 길이
   'loadview.ts F(`${fmtNum(kg, 1)} ${this.mass}`)': '수 도우미 — fmtNum으로 적은 무게와 단위',
   'order.ts l': '수 도우미 — 부르는 쪽이 화면 언어의 꼴로 적은 길이(orderview.ts len)',

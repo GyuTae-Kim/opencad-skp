@@ -2,10 +2,11 @@
  * 607차: 옆으로 미는 문과 접는 문을 형상으로 알아보기(순수 셈) — clash.ts의 frontsOf가 쓴다. 움직이는 셈은 slides.ts.
  *
  * - 미는 문: 앞뒤로 비켜 선 두 문짝이 옆으로 어긋나 있고 높이가 같다. 위아래가 홈이나 레일에 들어 있어 몸통과 닿았어도 문짝이다. 옆 변에 경첩이나 컵 자리가 있으면 아니다
+ * - 608차: 홈에 혼자 든 한 짝: 밑판이나 윗판의 홈에 들었고 그 홈이 문짝의 옆으로 비어서 이어지면 미는 문이다. 홈이 제 폭에서 끝나면 끼운 판이고, 장의 뒤쪽에 있으면 뒤판이나 칸막이다. 전에는 몸통의 판으로 보아 문으로 고를 수도 없었다
  * - 레일: 옆으로 길고 낮은 것이 세운 판들을 제 홈에 물었거나 떠받치는데, 그것이 앞뒤 두 줄이거나 제 길이를 다 채우지 않는다. 울거미의 가로살은 끼운 판이 길이를 다 채운다
  * - 접는 문: 나란한 두 문짝에만 닿은 경첩이 이은 변을 따라 떨어져 있거나 길다. 가운데에 하나뿐인 것은 걸쇠일 수 있어 세지 않는다. 경첩을 그리지 않았으면 두 문짝의 컵 자리가 이은 변을 사이에 두고 마주 보고, 그 뒤에 경첩을 달 판이 없을 때
  * - 어느 쪽도 아니면 짐작하지 않는다: 사람이 고른다(checkview.ts)
- * - 일의 양: 세운 얇은 판의 수의 제곱(상자만 견준다)
+ * - 일의 양: 세운 얇은 판의 수의 제곱(상자만 견준다)과, 홈에 든 문짝마다 그 홈을 판 판의 삼각형을 몇 번
  */
 import type { V3 } from './remesh';
 import type { Seen } from './unmake';
@@ -41,12 +42,17 @@ export interface GlideAsk {
   grips: (i: number, j: number) => boolean;
   /** 뒷면의 컵 자리들의 가운데 */
   cups: (i: number) => readonly { x: number; z: number }[];
+  /** 608차: 서랍이 아닌 부품 모두와, 옆으로 x 높이 z에서 앞뒤로 그은 줄에 i의 살이 든 구간들 */
+  own: readonly number[];
+  across: (i: number, x: number, z: number) => readonly number[];
 }
 /** 문짝으로 볼 가장 좁은 폭과 높이, 레일로 볼 가장 높은 것과 짧은 것, 두 문짝의 앞뒤 틈의 끝, 한 벌의 문짝들의 위아래 끝의 차이(mm) */
 const [DOOR, LOW, LONG, LANE, EVEN] = [200, 120, 300, 40, 12];
+/** 608차: 문짝과 홈의 벽 사이의 틈의 끝, 장으로 볼 깊이(이보다 얕으면 문틀이다) */
+const [PLAY, DEEP] = [6, 250];
 
-/** 미는 문짝에 든 부품 → 문짝의 번호. alone: 짝이 없지만 레일에 든 문짝들 */
-export function glidersOf({ slabs, hard, S, next, tied, grips, cups }: GlideAsk): { of: Map<number, number>; alone: Set<number> } {
+/** 미는 문짝에 든 부품 → 문짝의 번호. alone: 짝이 없지만 레일이나 홈에 든 문짝들, stuck(608차): 위아래의 홈에 갇혀 여닫지도 밀지도 못하는 판의 부품들 */
+export function glidersOf({ slabs, hard, S, next, tied, grips, cups, own, across }: GlideAsk): { of: Map<number, number>; alone: Set<number>; stuck: Set<number> } {
   const is = new Set(slabs);
   const tracks = new Set<number>();
   const loose = new Set<number>();
@@ -82,7 +88,7 @@ export function glidersOf({ slabs, hard, S, next, tied, grips, cups }: GlideAsk)
     c.l.flatMap(cups).filter((p) => nearSide(c, p.x, p.z)).length > 1 ||
     hard.some((h) => { const l = next.get(h)!; const s = S(h); return l.some((x) => c.l.includes(x.j)) && l.some((x) => !c.l.includes(x.j) && !doors.some((d) => d.l.includes(x.j))) && wide(s, X) < 0.5 * wide(c, X) && nearSide(c, (s.lo[X] + s.hi[X]) / 2, (s.lo[Z] + s.hi[Z]) / 2); });
   const of = new Map<number, number>();
-  const alone = new Set<number>();
+  const [alone, stuck] = [new Set<number>(), new Set<number>()];
   const take = (k: number): void => { for (const i of doors[k]!.l) of.set(i, k); };
   const free = doors.map((c) => !hinged(c));
   for (const [k, a] of doors.entries()) {
@@ -90,7 +96,36 @@ export function glidersOf({ slabs, hard, S, next, tied, grips, cups }: GlideAsk)
     for (const [n, b] of doors.entries()) if (n > k && free[n] && beside(a, b)) { take(k); take(n); }
     if (!of.has(a.l[0]!) && a.l.some((i) => next.get(i)!.some((x) => loose.has(x.j) && grips(x.j, i)))) { take(k); alone.add(k); }
   }
-  return { of, alone };
+  // 608차: 홈에 혼자 든 한 짝
+  /** 부품 h의 홈이 x에서 c의 앞뒤를 문 채 비어 있나 */
+  const slot = (h: Span & { i: number }, c: Span, x: number): boolean => {
+    const [low, high] = [Math.max(h.lo[Z], c.lo[Z]), Math.min(h.hi[Z], c.hi[Z])];
+    // 꼭 가운데는 면을 나눈 대각선이 지나는 자리라 살을 두 번 센다
+    const runs = across(h.i, x + 0.37, low + 0.4219 * (high - low));
+    let [fore, back, free] = [false, false, true];
+    for (let k = 0; k + 1 < runs.length; k += 2) {
+      const [a, b] = [runs[k]!, runs[k + 1]!];
+      fore ||= b <= c.lo[Y] + 0.5 && b >= c.lo[Y] - PLAY;
+      back ||= a >= c.hi[Y] - 0.5 && a <= c.hi[Y] + PLAY;
+      free &&= b <= c.lo[Y] + 0.5 || a >= c.hi[Y] - 0.5;
+    }
+    return fore && back && free;
+  };
+  const beds = own.map((i) => ({ i, lo: S(i).lo, hi: S(i).hi })).filter((h) => wide(h, Z) <= LOW && wide(h, X) >= LONG);
+  for (const [k, c] of doors.entries()) {
+    if (!free[k] || of.has(c.l[0]!)) continue;
+    const [mid, w] = [(c.lo[X] + c.hi[X]) / 2, wide(c, X)];
+    const held = beds.filter((h) => !c.l.includes(h.i) && shared(h, c, Z) > 0.5 && shared(h, c, X) > 0.5 * w && (wide(h, Y) <= DEEP || c.lo[Y] + c.hi[Y] < h.lo[Y] + h.hi[Y]) && slot(h, c, mid));
+    /** 그쪽으로 폭의 5분의 1을 갈 수 있나: 홈이 이어지고 같은 줄에 다른 판이 없다 */
+    const open = (side: 1 | -1): boolean => {
+      const edge = side > 0 ? c.hi[X] : c.lo[X];
+      return held.some((h) => [0.05, 0.2].every((v) => slot(h, c, edge + side * v * w))) && !slabs.some((i) => { const s = S(i); return !c.l.includes(i) && shared(s, c, Y) > 0 && shared(s, c, Z) > 0.5 * wide(c, Z) && (side > 0 ? s.lo[X] >= edge - 1 && s.lo[X] < edge + 0.2 * w : s.hi[X] <= edge + 1 && s.hi[X] > edge - 0.2 * w); });
+    };
+    if (held.length && (open(1) || open(-1))) { take(k); alone.add(k); }
+    // 위아래가 모두 홈에 들었는데 옆으로 갈 데가 없으면 여닫이도 아니다(들어 올려 빼는 앞판)
+    else if (held.some((h) => h.lo[Z] < c.lo[Z]) && held.some((h) => h.hi[Z] > c.hi[Z])) for (const i of c.l) stuck.add(i);
+  }
+  return { of, alone, stuck };
 }
 /** 앞뒤로 비켜 옆으로 어긋난, 높이가 같은 두 문짝인가 */
 export function beside(a: Span, b: Span): boolean {

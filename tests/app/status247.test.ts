@@ -691,6 +691,14 @@ const LIVE: Record<number, Live> = {
     verdict: '지킴',
     code: /h\('p', \{ class: 'shop-note', role: 'status' \}, '묶음을 나누는 중…'\)/,
   },
+  // 608차 설치도와 작업장 화면의 설치할 것
+  82: { what: '설치도를 만들지 못한 까닭', kinds: ['오류'], region: 'role=alert', again: '만들지 못했을 때 새로 넣음', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', role: 'alert' \}, this\.failed\) : h\('p', \{ class: 'cmp-status', role: 'status' \}, '놓을 자리를 재는 중…'\)/ },
+  83: { what: '놓을 것과 벽면, 설치할 것의 수', kinds: ['수'], region: 'role=status', again: '다시 그릴 때', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status put-sum', role: 'status', \.\.\.SKIP \}/ },
+  84: { what: '방금 옮기거나 인쇄한 것', kinds: ['결과'], region: 'role=status', again: '다시 그릴 때, 없으면 숨김', verdict: '지킴', code: /h\('p', \{ class: 'hint put-said', role: 'status', hidden: !this\.said\.length, / },
+  85: { what: '설치도의 문의 크기를 읽지 못한 까닭', kinds: ['오류'], region: 'role=alert', again: '읽지 못한 값을 넣어 다시 그릴 때, 고치면 숨김', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', id: 'put-error', role: 'alert', hidden: !bad \}/ },
+  86: { what: '설치도의 그림을 만들지 못한 까닭', kinds: ['오류'], region: 'role=alert', again: '만들지 못했을 때 새로 넣음', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', role: 'alert' \}, uiText\('그림을 만들지 못했습니다'\)\)/ },
+  87: { what: '작업장 화면에서 설치도를 만들지 못한 까닭', kinds: ['오류'], region: 'role=alert', again: '만들지 못했을 때 새로 넣음', verdict: '지킴', code: /h\('p', \{ class: 'shop-note', role: 'alert' \}, '설치도를 만들지 못했습니다\.'\)/ },
+  88: { what: '작업장 화면에서 놓을 자리를 재는 중', kinds: ['진행'], region: 'role=status', again: '재는 동안 한 번', verdict: '지킴', code: /h\('p', \{ class: 'shop-note', role: 'status' \}, '놓을 자리를 재는 중…'\)/ },
   // 603차
   66: {
     what: '조립 설명서의 차례를 정하지 못한 까닭, 그림을 만들지 못한 까닭',
@@ -723,9 +731,10 @@ const FILES: Record<string, number[]> = {
   'app/orderview.ts': [57, 58],
   'app/ordersample.ts': [59],
   'app/sheetsview.ts': [60, 61],
-  'app/shopview.ts': [62, 63, 64, 80, 81, 65],
+  'app/shopview.ts': [62, 63, 64, 80, 81, 87, 88, 65],
   'app/stepview.ts': [66, 67],
   'app/checkview.ts': [68, 69, 70],
+  'app/installview.ts': [82, 83, 84, 85, 86],
   'app/loadview.ts': [76, 77, 78, 79],
   'app/quoteview.ts': [71, 72, 73, 74, 75],
   'app/app.ts': [1, 2, 3, 4, 5, 6],
@@ -752,7 +761,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 81 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 88 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -815,10 +824,11 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 605차: 71 ~ 75(견적서) 지킴 +5, 결과 +3 · 진행 +2 · 오류 +2 · 수 +1
     // 606차: 76 ~ 81(포장과 출고, 작업장 화면의 묶음) 지킴 +6, 결과 +2 · 진행 +2 · 오류 +3 · 수 +1
     // 604차: 68 ~ 70(만들기 전 점검) 지킴 +3, 결과 +2 · 진행 +1 · 오류 +1 · 수 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 76, 0]);
+    // 608차: 82 ~ 88(설치도, 작업장 화면의 설치할 것) 지킴 +7, 결과 +1 · 진행 +1 · 오류 +4 · 수 +1
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 83, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([48, 19, 30, 14]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([49, 20, 34, 15]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);

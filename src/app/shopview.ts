@@ -9,6 +9,7 @@
  * - 화면이 꺼지지 않게 하는 것(Screen Wake Lock)은 브라우저가 되면 켜고, 안 되면 말한다. 다른 앱을 보고 오면 브라우저가 풀므로 다시 켠다
  * - 603차: 가구마다 조립 설명서(stepview.ts)의 단계를 하나씩 보며 그 단계의 부품을 한꺼번에 「조립함」으로 표시한다. 차례를 고치면 여기도 바뀐다
  * - 606차: 「실었음」은 부품이 아니라 묶음(loadview.ts)마다다. 누르면 든 부품을 모두 실은 것이고, 자르거나 가공하거나 조립했다고 표시하지 않은 부품이 들었으면 말한다. 부품의 세 단계는 바꾸지 않는다
+ * - 608차: 「설치함」은 놓을 것(installview.ts)마다다. 설치도의 차례대로 보이고, 먼저 놓을 것이 남았거나 아직 싣지 않은 묶음의 것이면 말한다. 부품의 세 단계는 바꾸지 않는다
  * - 일의 양: 한 번 누를 때마다 부품 수에 비례한다
  */
 import type { IndexRange } from 'opencad-viewer3d';
@@ -26,6 +27,7 @@ import { pickSkp } from './infotab';
 import { closeWatch } from './kbd';
 import { moreBtn } from './more';
 import { bothOf, type Laid } from './laid';
+import type { InstallView, PutLine } from './installview';
 import { anyLoaded, type Load } from './loads';
 import type { LoadView } from './loadview';
 import { hatched, type ShopSheet } from './nestview';
@@ -79,6 +81,8 @@ export interface ShopHost {
   steps?(): Promise<StepView | null>;
   /** 606차: 현장에 보낼 묶음(받지 못했으면 알리고 null) */
   loads?(): Promise<LoadView | null>;
+  /** 608차: 설치도(받지 못했으면 알리고 null) */
+  installs?(): Promise<InstallView | null>;
 }
 
 const NAMES: Readonly<Record<Stage, string>> = { 1: '잘랐음', 2: '가공함', 3: '조립함' };
@@ -121,6 +125,8 @@ interface Step {
   meta: Omit<KeptDone, 'list'>;
   /** 606차: 실었거나 내린 묶음의 번호 */
   load?: number;
+  /** 608차: 설치했거나 푼 것의 열쇠 */
+  put?: string;
 }
 interface State {
   done: KeptDone;
@@ -147,6 +153,9 @@ export class ShopView {
   /** 606차: 실을 묶음을 보는 중인가와 그 묶음들 */
   private packing = false;
   private loads: LoadView | null = null;
+  /** 608차: 설치할 것을 보는 중인가와 그것들 */
+  private putting = false;
+  private installs: InstallView | null = null;
   private waiting = false;
   private back: Tab = 'part';
   /** 남은 것만: 목록에서, 3D에서 */
@@ -183,7 +192,7 @@ export class ShopView {
     if (again) return this.redraw();
     this.steps = [];
     [this.at.sheet, this.at.bar, this.redo] = [0, 0, false];
-    [this.unit, this.card, this.shown, this.said, this.note, this.build, this.packing] = [null, -1, LINES, [], [], null, false];
+    [this.unit, this.card, this.shown, this.said, this.note, this.build, this.packing, this.putting] = [null, -1, LINES, [], [], null, false, false];
     if (!list) this.leave();
     else this.redraw();
   }
@@ -202,12 +211,18 @@ export class ShopView {
   /** 표시한 것이 있는가 */
   get any(): boolean {
     const { done } = this.load();
-    return done.list.length > 0 || !!done.lost?.length || !!done.laid || anyLoaded(done.load);
+    return done.list.length > 0 || !!done.lost?.length || !!done.laid || anyLoaded(done.load) || !!done.put;
   }
   /** 606차: 묶음이 달라졌다 */
   repack(): void {
     this.state = null;
     if (this.packing) this.redraw();
+  }
+
+  /** 608차: 설치할 것이나 그 차례가 달라졌다 */
+  reput(): void {
+    this.state = null;
+    if (this.putting) this.redraw();
   }
 
   // ───────────────────────── 셈 ─────────────────────────
@@ -280,7 +295,7 @@ export class ShopView {
   // ───────────────────────── 표시하기 ─────────────────────────
 
   /** 표시를 고친다. 달라진 것이 없으면 아무 일도 하지 않는다 */
-  private apply(said: Mixed, change: (of: Map<string, Mask>) => void, meta: Partial<Omit<KeptDone, 'list'>> = {}, rest?: Marks['rest'], /** 표시가 바뀔 때만 */ marks_ = false, load?: number): void {
+  private apply(said: Mixed, change: (of: Map<string, Mask>) => void, meta: Partial<Omit<KeptDone, 'list'>> = {}, rest?: Marks['rest'], /** 표시가 바뀔 때만 */ marks_ = false, load?: number, put?: string): void {
     this.fresh();
     const { done, marks, pieces } = this.load(true);
     const of = new Map(marks.of);
@@ -290,7 +305,7 @@ export class ShopView {
     const { list: _, ...was } = done;
     void _;
     if (!before.size && (marks_ || (!rest && !Object.keys(meta).length))) return;
-    this.steps = [...this.steps.slice(1 - UNDO), { said, before, rest: marks.rest, meta: was, ...(load ? { load } : {}) }];
+    this.steps = [...this.steps.slice(1 - UNDO), { said, before, rest: marks.rest, meta: was, ...(load ? { load } : {}), ...(put ? { put } : {}) }];
     this.write({ ...was, ...meta }, { of, rest: rest ?? marks.rest }, pieces);
     this.said = said;
     this.redraw();
@@ -312,8 +327,9 @@ export class ShopView {
       else of.delete(key);
     }
     // 묶음은 그것만 되돌린다: 그 뒤에 이름표를 뽑은 것까지 되돌아가지 않게
-    this.write({ ...step.meta, load: step.load ? this.loads!.toggled(step.load) : step.meta.load && !done.load ? step.meta.load : done.load }, { of, rest: step.rest }, pieces);
+    this.write({ ...step.meta, load: step.load ? this.loads!.toggled(step.load) : step.meta.load && !done.load ? step.meta.load : done.load, put: step.put ? this.installs!.toggled(step.put) : step.meta.put && !done.put ? step.meta.put : done.put }, { of, rest: step.rest }, pieces);
     if (step.load) this.loads!.marked();
+    if (step.put) this.installs!.marked();
     if (step.meta.laid !== done.laid) this.follow(step.meta.laid);
     this.said = joinMixed([['되돌렸습니다'], step.said]);
     this.redraw();
@@ -449,7 +465,7 @@ export class ShopView {
       for (const el of back) el.removeAttribute('inert');
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
-    const esc = (): void => (this.packing ? this.dismiss() : this.card >= 0 ? this.leaveCard() : this.build && this.tab === 'unit' ? this.leaveSteps() : this.dismiss());
+    const esc = (): void => (this.packing || this.putting ? this.dismiss() : this.card >= 0 ? this.leaveCard() : this.build && this.tab === 'unit' ? this.leaveSteps() : this.dismiss());
     // 앱의 바로 가기 키가 뒤의 3D 보기에 가지 않게(app.ts onKey)
     this.host.modal(esc);
     box.addEventListener('keydown', (e) => {
@@ -554,25 +570,25 @@ export class ShopView {
     const n = this.total();
     $('.shop-stages').replaceChildren(...STAGES.map((s) => {
       const b = this.button('shop-stage', '', () => {
-        [this.stage, this.packing] = [s, false];
+        [this.stage, this.packing, this.putting] = [s, false, false];
         if (this.only) this.host.refresh();
         this.redraw();
-      }, !this.packing && this.stage === s, { 'data-shop': `stage-${s}` });
+      }, !this.packing && !this.putting && this.stage === s, { 'data-shop': `stage-${s}` });
       b.replaceChildren(h('b', {}, NAMES[s]), h('small', {}, !n[s - 1]![1] ? '없음' : n[s - 1]![0] ? `${fmtCount(n[s - 1]![0])}개 남음` : '완료'));
       return b;
-    }), ...(this.host.loads ? [this.loadStage()] : []));
+    }), ...(this.host.loads ? [this.loadStage()] : []), ...(this.host.installs ? [this.putStage()] : []));
     $('.shop-tabs').replaceChildren(...TABS.filter(([tab]) => tab !== 'bar' || (this.bars && this.list!.rows.some((r) => r.bar))).map(([tab, label]) => this.button('shop-tab', label, () => {
-      [this.tab, this.card, this.shown, this.build, this.packing] = [tab, -1, LINES, null, false];
+      [this.tab, this.card, this.shown, this.build, this.packing, this.putting] = [tab, -1, LINES, null, false, false];
       if (tab !== 'part') this.unit = null;
       this.redraw();
       $('.shop-body').scrollTop = 0;
-    }, !this.packing && this.card < 0 && this.tab === tab, { 'data-shop': tab })));
+    }, !this.packing && !this.putting && this.card < 0 && this.tab === tab, { 'data-shop': tab })));
     const undo = $('.shop-undo') as HTMLButtonElement;
     undo.disabled = !this.steps.length;
     const said = mixText(this.said);
     if ($('.shop-said').textContent !== said) $('.shop-said').textContent = said;
     const body = $('.shop-body');
-    body.replaceChildren(...this.lostNotice(), ...(this.packing ? this.loadPage() : this.card >= 0 ? this.cardOf(this.card) : this.tab === 'sheet' || this.tab === 'bar' ? this.sheets(this.tab) : this.tab === 'part' ? this.parts() : this.build ? this.stepPage(this.build) : this.units()));
+    body.replaceChildren(...this.lostNotice(), ...(this.packing ? this.loadPage() : this.putting ? this.putPage() : this.card >= 0 ? this.cardOf(this.card) : this.tab === 'sheet' || this.tab === 'bar' ? this.sheets(this.tab) : this.tab === 'part' ? this.parts() : this.build ? this.stepPage(this.build) : this.units()));
     this.drawStep();
     if (had === undefined || (document.activeElement && document.activeElement !== document.body && box.contains(document.activeElement))) return;
     // 칸이 없어졌으면(남은 것만 보는 중에 다 했거나 되돌릴 것이 없다) 표시할 것의 자리로
@@ -938,7 +954,7 @@ export class ShopView {
     const l: readonly { on?: true }[] = this.loads?.known ? this.loads.loads : (this.load().done.load?.loads ?? []);
     const left = l.filter((x) => !x.on).length;
     const b = this.button('shop-stage', '', () => {
-      [this.packing, this.card, this.shown, this.said] = [true, -1, LINES, []];
+      [this.packing, this.putting, this.card, this.shown, this.said] = [true, false, -1, LINES, []];
       this.redraw();
       this.box!.querySelector('.shop-body')!.scrollTop = 0;
     }, this.packing, { 'data-shop': 'stage-load' });
@@ -1013,10 +1029,81 @@ export class ShopView {
     ];
   }
 
+  // ── 608차: 설치할 것 ──
+
+  private putStage(): HTMLElement {
+    const l: readonly { on: boolean }[] = this.installs?.known ? this.installs.lines() : [];
+    const [left, some] = [l.filter((x) => !x.on).length, this.load().done.put?.loads.length ?? 0];
+    const b = this.button('shop-stage', '', () => {
+      [this.putting, this.packing, this.card, this.shown, this.said] = [true, false, -1, LINES, []];
+      this.redraw();
+      this.box!.querySelector('.shop-body')!.scrollTop = 0;
+    }, this.putting, { 'data-shop': 'stage-put' });
+    b.replaceChildren(h('b', {}, '설치함'), h('small', {}, l.length ? (left ? `${fmtCount(left)}개 남음` : '완료') : some ? `${fmtCount(some)}개 설치함` : '차례대로'));
+    return b;
+  }
+  private async getInstalls(): Promise<void> {
+    if (this.waiting) return;
+    this.waiting = true;
+    const { list } = this;
+    this.installs = await this.host.installs!();
+    await this.installs?.ready();
+    this.waiting = false;
+    if (this.list !== list || !this.putting) return;
+    if (!this.installs) this.putting = false;
+    this.redraw();
+  }
+  private togglePut(x: PutLine, all: readonly PutLine[]): void {
+    const on = !x.on;
+    // 차례에서 앞에 있는데 아직 놓지 않은 것
+    const before = on ? all.filter((y) => y.step < x.step && !y.on).length : 0;
+    this.apply(joinMixed([x.name, [on ? '설치함' : '「설치함」 풀기'], ...(before ? [[`차례에서 앞의 것 ${fmtCount(before)}개가 남음`]] : [])]), () => {}, { put: this.installs!.toggled(x.key) }, undefined, false, undefined, x.key);
+    this.installs!.marked();
+  }
+  private putPage(): HTMLElement[] {
+    const { installs: view } = this;
+    if (!view?.known) {
+      if (view?.broken) return [h('p', { class: 'shop-note', role: 'alert' }, '설치도를 만들지 못했습니다.')];
+      void this.getInstalls();
+      return [h('p', { class: 'shop-note', role: 'status' }, '놓을 자리를 재는 중…')];
+    }
+    const lines = view.lines();
+    const left = lines.filter((x) => !x.on);
+    const list = this.todo ? left : lines;
+    /** 싣기 시작한 뒤라면 아직 싣지 않은 묶음에 든 것 */
+    const { load } = this.load().done;
+    const away = anyLoaded(load) ? new Set(load!.loads.flatMap((x) => (x.on ? [] : x.spots.map((s) => s.at)))) : null;
+    const { pieces } = this.load();
+    const unsent = (x: PutLine): boolean => !!away && x.put.own.some(([row, nth]) => away.has(pieces.id(row, nth).at));
+    const ul = h('ul', { class: 'shop-loads' });
+    const add = (k: number): HTMLElement => {
+      const x = list[k]!;
+      const b = this.button('shop-piece', '', () => this.togglePut(x, lines), x.on, { 'data-shop': `put-${x.key}` });
+      b.append(h('b', {}, fmtCount(x.step)), h('span', {}, h('span', SKIP, ...mixNodes(joinMixed([x.name, [F(x.size)]]))), h('small', SKIP, ...mixNodes(x.where)), h('small', {}, ...(x.on ? ['✓ ', '설치함'] : ['아직']))));
+      ul.append(h('li', {}, b, ...[...(!x.on && unsent(x) ? [['아직 싣지 않은 묶음에 든 부품이 있음'] as Mixed] : []), ...x.notes].map((m) => h('p', { class: 'load-note', ...SKIP }, ...mixNodes(m)))));
+      return b;
+    };
+    const to = Math.min(this.shown, list.length);
+    for (let k = 0; k < to; k++) add(k);
+    const more = moreBtn(list.length, to, LINES, (from, end) => {
+      this.shown = end;
+      const first = add(from);
+      for (let k = from + 1; k < end; k++) add(k);
+      return first;
+    });
+    return [
+      h('div', { class: 'shop-head' }, h('h3', {}, '설치할 것'), h('p', SKIP, ...mixNodes(!lines.length ? ['놓을 가구가 없습니다.'] : joinMixed([[left.length ? `설치할 것 ${fmtCount(left.length)}개 남음` : '모두 설치함'], [`모두 ${fmtCount(lines.length)}개`]])))),
+      h('div', { class: 'shop-acts' }, this.button('shop-todo', '남은 것만', () => { [this.todo, this.shown] = [!this.todo, LINES]; this.redraw(); }, this.todo)),
+      ...(list.length ? [ul] : lines.length ? [h('p', { class: 'shop-note' }, '남은 것이 없습니다.')] : []),
+      ...(more ? [more] : []),
+      hint('놓은 가구를 누르면 설치한 것으로 표시하고, 다시 누르면 풉니다. 벽마다의 도면과 차례 고치기는 「판 부품」 탭의 「설치도」에 있습니다.'),
+    ];
+  }
+
   // ── 부품 하나 ──
 
   private openCard(row: number): void {
-    this.packing = false;
+    this.packing = this.putting = false;
     if (this.card < 0) this.back = this.tab;
     this.card = row;
     this.redraw();
@@ -1122,12 +1209,12 @@ export class ShopView {
       'div',
       { class: 'nest cmp-list' },
       hint('자르고 가공하고 조립한 부품을 큰 단추로 표시합니다. 휴대폰이나 태블릿을 작업대에 두고 쓰세요.'),
-      h('ul', { class: 'nest-lots', ...SKIP }, ...STAGES.map((s) => h('li', {}, ...mixNodes(this.leftText(n[s - 1]!, s)))), ...(done.load ? [h('li', {}, ...mixNodes(this.loadText(done.load.loads.filter((x) => !x.on).length, done.load.loads.length)))] : [])),
+      h('ul', { class: 'nest-lots', ...SKIP }, ...STAGES.map((s) => h('li', {}, ...mixNodes(this.leftText(n[s - 1]!, s)))), ...(done.load ? [h('li', {}, ...mixNodes(this.loadText(done.load.loads.filter((x) => !x.on).length, done.load.loads.length)))] : []), ...(done.put ? [h('li', {}, ...mixNodes([`설치함 ${fmtCount(done.put.loads.length)}개`]))] : [])),
       ...(marks.rest.length ? [hint(`지금 목록에 없는 부품의 표시 ${fmtCount(marks.rest.length)}개는 그대로 두고 세지 않았습니다.`)] : []),
       h('div', { class: 'file-acts' }, btn('shop-go', '작업장 화면 열기', () => void this.open()), btn('shop-undo-tab', '되돌리기', keep('shop-undo-tab', () => this.undo()), !this.steps.length)),
       h('div', { class: 'shop-3d-line' }, h('label', { class: 'prow opt' }, only, h('span', { class: 'name' }, '3D에는 남은 것만 보이기')), h('label', { class: 'nest-field' }, h('span', {}, '3D에서 숨길 단계'), pick)),
       ...(done.lost?.length ? [h('details', { class: 'nest-turns shop-gone', open: !done.seen }, h('summary', {}, `파일이 달라져 표시를 푼 부품 ${fmtCount(done.lost.length)}종`), ...this.lostList(), ...(done.seen ? [] : [h('div', { class: 'file-acts' }, btn('shop-seen', '확인했습니다', keep('shop-seen', () => this.sawLost())))]))] : []),
-      h('div', { class: 'file-acts' }, btn('shop-save', '표시를 파일로 저장', () => this.save(), !any && !done.laid && !done.load), load, btn('shop-clear', '표시 모두 지우기', keep('shop-undo-tab', () => { this.apply(['표시를 모두 지움'], (of) => of.clear(), { lost: undefined, seen: undefined, plan: undefined, laid: undefined, load: undefined }, []); this.follow(undefined); this.loads?.marked(); }), !any && !done.lost?.length && !done.laid && !done.load)),
+      h('div', { class: 'file-acts' }, btn('shop-save', '표시를 파일로 저장', () => this.save(), !any && !done.laid && !done.load && !done.put), load, btn('shop-clear', '표시 모두 지우기', keep('shop-undo-tab', () => { this.apply(['표시를 모두 지움'], (of) => of.clear(), { lost: undefined, seen: undefined, plan: undefined, laid: undefined, load: undefined, put: undefined }, []); this.follow(undefined); this.loads?.marked(); this.installs?.marked(); }), !any && !done.lost?.length && !done.laid && !done.load && !done.put)),
       h('div', { class: 'shop-told', role: 'status', ...SKIP }, ...(this.note.length ? [h('p', { class: 'hint' }, ...mixNodes(this.note))] : [])),
       hint(this.furn.lost ? '이 브라우저에 기억하지 못했습니다. 이 파일을 열어 둔 동안만 남으니 「표시를 파일로 저장」으로 남기세요.' : '표시는 이 기기의 이 브라우저에 파일마다 기억합니다. 다른 기기에서 이어 하려면 파일로 저장해 옮기고, 그 기기에서 같은 모형을 연 뒤 읽으세요.'),
       hint('뒤의 단계를 표시한 부품은 앞의 단계도 한 것으로 봅니다. 구멍도 홈도 엣지도 없는 부품은 가공할 것에 세지 않습니다. 고친 파일을 열면 크기와 구멍이 그대로인 부품의 표시만 이어집니다.'),

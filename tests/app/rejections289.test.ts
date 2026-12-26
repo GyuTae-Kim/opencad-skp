@@ -118,13 +118,21 @@ const VOID_SITES: Record<string, How> = {
   'sheetsview.ts this.work': { n: 2, inner: [['src/app/sheetsview.ts', 'work', /await run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.error = failed/]] },
   // 601차: 작업장 조각 받기(〃), 가구를 나눌 때까지(거절하지 않는다), 화면 켜 두기(try·catch — 안 되면 안 된다고 적는다)와 놓기(거절을 받는다), 앉히기(nestview의 try·catch — 실패는 까닭 글), 표시 파일 읽기(try·catch — 까닭은 탭의 상태 줄). 표와 숨길 구간에 적는 것은 약속이 아니다
   'platesview.ts this.getShop': { n: 1, inner: [['src/app/platesview.ts', 'getShop', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
-  // 603차 +1: 조립 설명서의 조각을 받지 못했을 때 작업장 다시 열기
-  'platesview.ts this.openShop': { n: 4, inner: [['src/app/platesview.ts', 'getShop', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 603차 +1: 조립 설명서의 조각을 받지 못했을 때 작업장 다시 열기. 608차 +1: 설치도의 조각
+  'platesview.ts this.openShop': { n: 5, inner: [['src/app/platesview.ts', 'getShop', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 603차: 조립 설명서의 조각 받기(〃), 차례대로 붙이기(try·catch — 까닭은 상태 줄), 고친 차례 적기(ready는 거절하지 않는다), 인쇄(try·catch — 까닭은 묶음의 까닭 줄)
   'platesview.ts this.toggleSteps': { n: 2, inner: [['src/app/platesview.ts', 'getSteps', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'shopview.ts this.openSteps': { n: 2, inner: [['src/app/shopview.ts', 'openSteps', /await view\?\.planOf\([\s\S]*\} catch \(e\) \{/]] },
   // 604차: 만들기 전 점검의 조각 받기(〃), 점검(try·catch — 까닭은 묶음의 까닭 줄), 인쇄(〃)
-  'platesview.ts this.toggleChecks': { n: 3, inner: [['src/app/platesview.ts', 'toggleChecks', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.toggleChecks': { n: 2, inner: [['src/app/platesview.ts', 'getChecks', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 608차: 설치도의 조각 받기(〃), 다시 재기(try·catch — 까닭은 묶음의 자리에), 고른 것과 차례 적기(가구 나누기의 ready — 거절하지 않는다), 인쇄와 그림(try·catch — 까닭은 상태 줄과 그림 자리에), 작업장 화면에서 받기(〃). 나머지 셋은 배열에 더하는 줄이다(약속이 아니다)
+  'platesview.ts this.toggleInstalls': { n: 2, inner: [['src/app/platesview.ts', 'getInstalls', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'installview.ts this.run': { n: 2, inner: [['src/app/installview.ts', 'measure', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'installview.ts this.save': { n: 3, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'installview.ts this.move': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'installview.ts this.print': { n: 1, inner: [['src/app/installview.ts', 'print', /await this\.pictures\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
+  'installview.ts this.paint': { n: 1, inner: [['src/app/installview.ts', 'paint', /await this\.pictures\([\s\S]*\} catch \(e\) \{/]] },
+  'shopview.ts this.getInstalls': { n: 1, inner: [['src/app/platesview.ts', 'getInstalls', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 606차: 포장과 출고의 조각 받기(〃), 다시 모으기(try·catch — 까닭은 묶음의 자리에), 고른 것 적기(가구 나누기의 ready — 거절하지 않는다), 작업장 화면에서 묶음을 받기(〃)
   'platesview.ts this.toggleLoads': { n: 2, inner: [['src/app/platesview.ts', 'getLoads', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'loadview.ts this.run': { n: 3, inner: [['src/app/loadview.ts', 'gather', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true/]] },
