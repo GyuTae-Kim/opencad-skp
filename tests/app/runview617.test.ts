@@ -92,11 +92,35 @@ describe('617차: 보관한 장으로 벽을 채우는 화면', () => {
     await wait(() => root.querySelector('[data-run="long-wide"]'));
     expect([r('long-wide').value, texts('.run-ways label').length]).toEqual(['1930', 2]);
   });
+  it('618차: 옆 벽을 더하면 귀에서 문이 열릴 만큼 띄워 다시 나누고, 옆 줄에 가린 문은 한 번 말한 다음 연다. 장마다 앞은 제 벽에서 방을 본다', async () => {
+    // 2분의 1로 나누던 벽은 그대로 두고, 옆 벽에 뒤집은 장 하나. 앞면까지 580, 필러 10과 10이면 600이 든다
+    r('on-two').checked = true;
+    r('on-two').dispatchEvent(new Event('change'));
+    type('b-long-wide', '1230');
+    r('b-low-add').click();
+    r('b-low-0-flip').checked = true;
+    r('b-low-0-flip').dispatchEvent(new Event('change'));
+    expect(texts('.run-ways').at(-1)).toContain('폭을 고르게: 600 · 왼쪽 끝에 10 · 오른쪽 끝에 40 mm');
+    expect(texts('.run figcaption')).toEqual(['채운 벽의 정면', '옆 벽의 정면', '두 벽을 위에서 본 모양']);
+    const before = asks.length;
+    r('open').click();
+    await wait(() => texts('.run .nest-error').some((s) => s.startsWith('옆 벽의 장에 가려')));
+    // 첫 벽의 끝 장은 문이 온 폭이라 옆 줄 뒤에 숨는다
+    expect(texts('.run .run-notes li').map((s) => s.split(' · ')[0])).toEqual(['아래 줄의 귀: 필러 10 mm', expect.stringMatching(/^기본 아래장 650: 문이나 서랍이 옆 벽의 장에 .* mm 가립니다$/)]);
+    r('open').click();
+    await wait(() => root.querySelector('.plate-back'));
+    const ask = asks.at(-1)!;
+    expect([asks.length > before + 1, ask.items.map((x) => [x.wall ?? 0, !!x.flip]), ask.corner!.low]).toEqual([true, [[0, false], [0, false], [1, true]], { own: 0, ell: null }]);
+    const inner = (view as unknown as { inner: { view: { furn: { units: { own: number[] }[]; sideOf(u: unknown): number } } } }).inner.view;
+    expect(inner.furn.units.map((u) => inner.furn.sideOf(u)).sort()).toEqual([0, 0, 3]);
+    $('.plate-back').click();
+    await wait(() => root.querySelector('[data-run="long-wide"]'));
+  });
   it('다시 열면 보관한 장과 채우던 벽이 남아 있고, 네 언어의 화면에 한국어는 사람이 붙인 이름뿐이다', async () => {
     view.drop();
     await start();
     await wait(() => root.querySelector('[data-run="cab-0-edit"]'));
-    expect([r('long-wide').value, r('low-1-cab').value, texts('.run-ways label').length]).toEqual(['1930', '-', 2]);
+    expect([r('long-wide').value, r('low-1-cab').value, texts('.run-ways label').length, r('b-long-wide').value, r('b-low-0-flip').checked]).toEqual(['1930', '-', 3, '1230', true]);
     r('fold-things').click();
     r('thing-add').click();
     const left = (): string[] => [...new Set([...root.querySelectorAll('.run *')].flatMap((x) => [x.children.length ? '' : x.textContent!, x.getAttribute('aria-label') ?? '']).map((x) => clean(x).replaceAll('기본 아래장', '').replaceAll('본보기', '')))].filter((s) => /[가-힣]/.test(s));

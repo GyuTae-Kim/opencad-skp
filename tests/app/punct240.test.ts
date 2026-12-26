@@ -552,10 +552,21 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['this.button(`cab-${i}-edit`', 'dict'],
     ['this.button(`cab-${i}-del`', 'dict'],
     ['mix`${F(c.name)}: 보관함에서 뺐습니다`', 'dict'],
-    ['this.input(`thing-${i}-${k}`', 'dict'],
+    // 618차 옆 벽과 귀의 필러, 좌우 뒤집기
+    ["${F(fmtCount(i + 1))}: ${put([label])}`), true));", 'dict'],
+    ['mix`${name}: 문이나 서랍이 옆 벽의 장에', 'dict'],
+    ["['열 때 걸리는 것이 없음']", 'dict'],
+    ['mix`가장 많이 드는 것: ${name}`, ...how]', 'dict'],
+    ["const name = [uiText('채운 벽'), this.used.map(", 'num'],
+    ["mixText(mix`${F(uiText('옆 벽'))}: ${put([k])}`)", 'dict'],
+    ['mix`잰 벽 ${F(wall.name)}: 높이마다의 폭대로', 'dict'],
+    ['mix`재지 않아 곧은 것으로 본 것: ${', 'dict'],
+    ['mix`${F(c.name)}: 뒤집으면 거울 모양이', 'file'],
+    ['mix`${F(ell.name)}: 귀에 맞게 좌우를', 'dict'],
+    ['mix`${F(ell!.name)}: 옆에 이어지는 장과', 'dict'],
     ['const said = (i: number, label: string): string => mixText(', 'dict'],
     ['...mixNodes(mix`${F(uiText(WAYS[p.way]))}: ${put(this.planText(', 'dict'],
-    ['li(mix`창을 가립니다: ${', 'dict'],
+    ['mix`창을 가립니다: ${', 'dict'],
   ],
   // 617차: 이미 있는 이름에 붙이는 번호(사람이 붙인 이름 그대로)
   'app/cabstore.ts': [['to = `${name} (${k})`', 'file'], ['name = `${x.name.slice(0, NAME - 5)} (${k})`', 'file']],
@@ -563,6 +574,11 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'convert/cabs.ts': [['const who = [...new Set(s.units.flatMap(', 'file']],
   // 616차 현장 벽에 맞추기: 까닭과 답의 줄은 틀 열쇠(가구 · 필러 · 판의 이름은 옮겨 끼운다), 가구 번호와 수는 쉼표로 잇는다
   'app/fitview.ts': [
+    // 618차 기둥에서 따낼 판
+    ['const some = (l: readonly number[]): Mixed => joinMixed(', 'dict'],
+    ['mix`${put(this.part(i))}: 왼쪽 끝에서 ${', 'dict'],
+    ['mix`따내지 않는 것: ${put(some(hits))}`', 'dict'],
+    ["'판이 둘로 갈라지거나 통째로 덮임'", 'dict'],
     ['mix`가구 ${F(nos.join(\', \'))}`', 'dict'],
     // 617차 귀에서 드는 폭
     ['가장 많이 드는 것: ${put(who)}, 서랍을', 'dict'],
@@ -691,6 +707,13 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 604차 만들기 전 점검: 구멍의 이름(옮긴 글)을 틀 열쇠에 끼운다. 함께 도는 부품의 번호들, 표와 CSV의 번호, 길이 × 폭, 구멍의 자리
   'app/checkjob.ts': [
+    // 618차 처짐과 넘어짐: 받치는 변과 까닭, 넘지 않은 판의 줄, 재질의 이름들, 가구마다의 줄(모두 옮긴 글)
+    ['return joinMixed([...by].map(([why, l]): Mixed => mix`${', 'dict'],
+    ['say(mix`${F(mixText(partsName(model, list, furn, [x.k])))}: ${', 'dict'],
+    ['const blanks = (l: readonly Sagged[]): Mixed => joinMixed(', 'file'],
+    ['mix`탄성 계수를 넣지 않아 셈하지 않은 재질: ${', 'dict'],
+    ["look('tip', mix`${put(who_)}: ${put(joinMixed(", 'dict'],
+    ['mix`받치는 것을 찾지 못한 판: ${', 'dict'],
     // 616차: 어긋난 선반 구멍 줄의 상대
     ['[mix`견준 줄: ${F(mixText(deep(x.b)))}`]', 'dict'],
     ["if (l.length > 1) return mix`${F(mixText([`${[...new Set(", 'num'],
@@ -708,7 +731,9 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 604차: 소수점(글 아님), 점검의 이름과 본 것(둘 다 옮긴 글), 인쇄한 날짜, 끈 것들
   'app/checkview.ts': [
     ["const v = Number(s.normalize('NFKC').trim().replace(',', '.'))", 'code'],
-    ["return (k === 'fit' ? l : [joinMixed(l)]).map((m) => mix`${F(uiText(CHECKS[k]))}: ${", 'same'],
+    ["return (k === 'fit' || k === 'sag' || k === 'tip' ? l : [joinMixed(l)]).map((m) => mix`${F(uiText(CHECKS[k]))}: ${", 'same'],
+    // 618차
+    ['mix`가구의 폭 바꿔 보기: ${', 'dict'],
     ["...mixNodes([F(d.name)]), ` · ${date}`", 'same'],
     ["mix`끄고 보지 않은 것: ${", 'dict'],
   ],
@@ -969,7 +994,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 614차 크기를 바꾼 가구: 사전 +7 · 파일 글(부품과 가구의 이름) +3
     // 616차 현장 벽에 맞추기, 모은 현장의 묶음, 선반 구멍 줄, 장마다의 폭: 사전 +26 · 같음 +2 · 수 +1 · 파일 글 +1
     // 617차 귀에서 드는 폭과 우리 장으로 벽 채우기: 사전 +17 · 수 +1 · 파일 글(사람이 붙인 이름) +3
-    expect(counts).toEqual({ dict: 418, same: 61, num: 73, file: 60, code: 27 });
+    // 618차 처짐과 넘어짐, 옆 벽과 좌우 뒤집기, 기둥에서 따내기: 사전 +18 · 수 +1 · 파일 글(재질과 철물의 이름) +2
+    expect(counts).toEqual({ dict: 436, same: 61, num: 74, file: 62, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

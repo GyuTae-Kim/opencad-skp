@@ -5312,6 +5312,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 
 .check-doors,
+.check-bears,
 .check-seen {
   margin: 6px 2px;
   color: var(--text-dim);
@@ -5319,6 +5320,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 
 .check-doors > summary,
+.check-bears > summary,
 .check-seen > summary {
   min-height: 24px;
   cursor: pointer;
@@ -5327,6 +5329,20 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 .check-seen ul {
   margin: 4px 0;
   padding-left: 16px;
+}
+
+.check-widen {
+  margin: 2px 0 6px 28px;
+}
+
+/* 618차 처진 판을 3D에 겹친 색과 처짐 */
+.sag-word {
+  fill: #111827;
+  stroke: #ffffff;
+  stroke-width: 3px;
+  paint-order: stroke;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .check-list ul {
@@ -5932,7 +5948,18 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 /* 617차 우리 장으로 벽 채우기: 장의 이름 칸을 넓게 */
 .run-table th:first-child {
-  width: 36%;
+  width: 31%;
+}
+
+.run-hit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+}
+
+.run-table th:nth-child(4) {
+  width: 13%;
 }
 
 .run-table .run-acts .mini-btn + .mini-btn {
@@ -6498,6 +6525,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
     .brand-text {
       display: none;
     }
+  }
+
+  .run-hit {
+    min-height: 44px;
   }
 }
 

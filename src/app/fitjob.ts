@@ -56,6 +56,8 @@ export interface FitRules {
   kick: boolean;
   /** 617차: 상판의 뒤와 옆을 벽까지 넓히고 깎는다 */
   trim: boolean;
+  /** 618차: 누운 판에서 기둥만큼 따낸다(없으면 따낸다) */
+  notch?: boolean;
 }
 /** 놓을 가구 하나. face: 판의 가장 앞(v), low: 밑판의 밑(다리나 걸레받이가 드는 높이. 모르면 null), kicked: 모형에 이미 걸레받이가 있다 */
 export interface FitUnit {
@@ -510,6 +512,30 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
     holes.push({ thing, unit, on: t.on, round, box });
   });
   return { dx, dy, spare, slack, grow: slack === null ? null : slack - 2 * rules.least, strips, corners, shorts, legs, tops, holes, astray: astray.filter((a, i) => astray.findIndex((b) => b.thing === a.thing) === i), lacks: [...lacks] };
+}
+
+/** 618차: 기둥 하나가 차지한 자리(모형의 u · v와 바닥에서의 높이, 여유까지)와, 거기 걸린 부품들. cut: 누운 판이라 따낼 것, hits: 그 밖의 것 */
+export interface PostCut {
+  thing: number;
+  box: Box;
+  cut: number[];
+  hits: number[];
+}
+/** 누운 판으로 볼 가장 두꺼운 것(mm) */
+const LYING = 80;
+export function postsIn(site: Site, r: Pick<FitReport, 'dx' | 'dy'>, room: number, parts: readonly FitPart[]): PostCut[] {
+  if (r.dx === null) return [];
+  const w = new Walls(site);
+  return site.things.flatMap((t, thing): PostCut[] => {
+    if (t.kind !== 'post' || t.on !== 'back' || t.x === null || t.z === null || t.w === null || t.h === null || t.d === null) return [];
+    const from = w.inFrom(t.x, t.z + t.h / 2);
+    if (from === null) return [];
+    const out = (w.bow.at(from + t.w / 2) ?? 0) + t.d - r.dy;
+    const box: Box = { u0: from - r.dx! - room, u1: from - r.dx! + t.w + room, v0: -1e4, v1: out + room, z0: t.z, z1: t.z + t.h };
+    const met = parts.filter(({ box: b }) => shared(b.u0, b.u1, box.u0, box.u1) > EPS && shared(b.v0, b.v1, box.v0, box.v1) > EPS && shared(b.z0, b.z1, box.z0, box.z1) > EPS);
+    const lying = (p: FitPart): boolean => p.board && p.box.z1 - p.box.z0 <= LYING && p.box.z1 - p.box.z0 < 0.5 * Math.min(p.box.u1 - p.box.u0, p.box.v1 - p.box.v0);
+    return met.length ? [{ thing, box, cut: met.filter(lying).map((p) => p.i), hits: met.filter((p) => !lying(p)).map((p) => p.i) }] : [];
+  });
 }
 
 /** 부품 하나: 벽의 틀에서의 상자. 판이 아니면(철물 · 각재) board가 아니다 */
