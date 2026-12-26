@@ -165,11 +165,11 @@ export class GoodsView {
     return [...by].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
   };
   /** 598차: 재료비 셈(costview.ts)에 쓸 것. 세는 종류마다의 이름과 크기, 가구마다의 개수 */
-  usage(): { key: string; say: Mixed; n: number; by: Map<Unit | null, number> }[] {
+  usage(): { key: string; say: Mixed; n: number; by: Map<Unit | null, number>; /** 610차: 모은 현장과 장부에 적는 이름(언어를 바꿔도 같게 앱의 말을 섞지 않는다). flip: 뒤집어 놓은 것 */ title: string; size: readonly number[]; mats: readonly string[]; flip: number }[] {
     return this.kinds.map((k) => {
       const by = new Map<Unit | null, number>();
       for (const x of k.items) by.set(this.unitOf(x), (by.get(this.unitOf(x)) ?? 0) + 1);
-      return { key: k.key, say: joinMixed([title(k), [F(this.size(k))], ...(k.mats.length ? [mix`재질 ${joinMixed(k.mats.map((x) => [nameText(x)]), ', ')}`] : [])]), n: k.items.length, by };
+      return { key: k.key, say: joinMixed([title(k), [F(this.size(k))], ...(k.mats.length ? [mix`재질 ${joinMixed(k.mats.map((x) => [nameText(x)]), ', ')}`] : [])]), n: k.items.length, by, title: k.def || `${k.names.slice(0, 3).join(', ')}${k.names.length > 3 ? ` +${k.names.length - 3}` : ''}`, size: k.size, mats: k.mats, flip: flips(k.items) };
     });
   }
   /** 603차: 세는 것 하나하나(조립 설명서). 이름과 든 부품들 */

@@ -670,6 +670,7 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/goodsview.ts title other:call:joinMixed#0', '재료비 셈의 줄 이름 — mixNodes와 mixText로만(cost598 네 언어)'],
   ['src/app/barview.ts this.savedSaid ret:return:notes', '각재 자르기의 안내 줄 — hint와 uiText로만(sparebars598 네 언어)'],
   ['src/app/goodsview.ts title other:call:td#1', '철물 목록의 이름 칸 — mixNodes로만(goods596 네 언어)'],
+  ['src/app/stockview.ts name other:call:joinMixed#0', '다 자른 원판이나 원재의 번호 — mixNodes로만(stockview610 네 언어)'],
   // 592차: 조립 그림의 표의 줄과 가구의 이름 — 앱 글 조각(names·판이 아닌 것)을 이름 칸이나 「가구 {0}」 뒤에
   ['src/app/installview.ts names other:call:joinMixed#0', '어느 가구에도 들지 않은 것(상판)의 이름 — mixNodes와 옮겨 끼운 글로만(installview608 네 언어)'],
   ['src/app/loadview.ts names other:call:joinMixed#0', '따로 싼 부품과 따로 쌀 것의 이름 — mixNodes와 옮겨 끼운 글로만(loadview606 네 언어)'],

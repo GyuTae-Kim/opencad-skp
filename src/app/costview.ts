@@ -12,7 +12,7 @@
 import { safeStorage } from './backdrop';
 import type { BarView } from './barview';
 import { barKey, boardKey, edgeKey, goodsKey, type Run, workKey } from './costkey';
-import { type Costed, costed, type CostLine, type Group, GROUP_KEYS, GROUPS, PERS, perOf } from './costs';
+import { type Costed, costed, type CostLine, type Group, GROUP_KEYS, GROUPS, longWork, PERS, perOf, SAW, WORK_KINDS, workOf, WORKS } from './costs';
 import { type Book, bookFile, editBook, loadBook, readBook } from './coststore';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
@@ -45,20 +45,8 @@ export interface CostHost {
   changed(): void;
 }
 const SKIP = { 'data-i18n-skip': '' };
-/** 가공의 갈래: 무엇을 세나(worksum.ts의 갈래), 길이로 세나. contour는 바깥 윤곽과 둥글지 않은 구멍의 둘레만이다(둥근 구멍은 드릴로 뚫는 것으로 이미 세었다) */
-const WORKS = {
-  hole: ['구멍 뚫기', ['through', 'blind', 'bore', 'barHole']],
-  sink: ['접시 자리', ['sink']],
-  groove: ['홈 파기', ['groove', 'slot', 'barSlot']],
-  pocket: ['네모 자리 파기', ['pocket', 'mortise', 'barPocket', 'odd']],
-  tenon: ['각재의 장부', ['tenon']],
-  miter: ['각재의 비스듬히 자른 끝', ['miter']],
-  contour: ['윤곽을 도는 길이', ['contour']],
-} as const;
 /** 가구 하나에 든 갈래의 금액 */
 const SHARES: Record<Group, (v: FileText) => Mixed> = { board: (v) => mix`원판 ${v}`, bar: (v) => mix`각재 ${v}`, edge: (v) => mix`엣지 ${v}`, goods: (v) => mix`철물 ${v}`, work: (v) => mix`가공 ${v}` };
-const LONG_WORKS: readonly string[] = ['groove', 'contour'];
-const SAW = '원판을 톱질하는 길이';
 const [LOOSE, APART] = ['어느 가구에도 들지 않음', '가구로 나누지 않음'];
 const WRONG = '값을 읽지 못했습니다. 0이거나 0보다 큰 수를 넣으세요.';
 const MOST_MORE = 50;
@@ -219,10 +207,10 @@ export class CostView {
     else if (!this.goods?.known) missing.push(['철물: 세는 중입니다.']);
     else for (const { key, say, n, by } of this.goods.usage()) lines.push({ key: goodsKey(key), group: 'goods', say, n, per: 'each', by });
     // 가공
-    for (const [kind, [name, kinds]] of Object.entries(WORKS) as [keyof typeof WORKS, (typeof WORKS)[keyof typeof WORKS]][]) {
-      const long = LONG_WORKS.includes(kind);
-      const { n, by } = sum((x) => (kinds as readonly string[]).includes(x.kind) && !(kind === 'contour' && x.exact === '2'), long);
-      if (n) lines.push({ key: workKey(kind, long ? run : undefined), group: 'work', say: [name], n, per: long ? run : 'each', by, some: true });
+    for (const kind of WORK_KINDS) {
+      const long = longWork(kind);
+      const { n, by } = sum((x) => workOf(x) === kind, long);
+      if (n) lines.push({ key: workKey(kind, long ? run : undefined), group: 'work', say: [WORKS[kind][0]], n, per: long ? run : 'each', by, some: true });
     }
     if (nest) {
       const by = new Map<Unit | null, number>();

@@ -19,6 +19,7 @@ import { join, resolve, sep } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeGL, fake2d } from '../fakegl/fakegl';
 import { SAME_KEY } from '../../src/app/poolstore';
+import { STOCK_KEY } from '../../src/app/stockstore';
 import { RECENT_DATA_STORE, RECENT_DB, RECENT_MAX, RECENT_MAX_BYTES, RECENT_STORE, RecentStore, SHARED_MAX_AGE_MS, recentId, type RecentBackend, type RecentData, type RecentEntry } from '../../src/app/recent';
 import { THEME_KEY } from '../../src/app/theme';
 import { LAYOUT_KEY, readLayout } from '../../src/app/layout';
@@ -64,6 +65,8 @@ const STORES: [where: string, name: string, limit: string, wipe: string, know: s
   // 609차
   ['IndexedDB', 'opencad-skp-pool/pool', '모음 하나(현장마다의 부품 목록과 윤곽, 자른 표시)', '「모두 비우기」·브라우저 지움', '「여러 현장 함께 재단」 안내(이 브라우저 밖으로 나가지 않음)와 모아 둔 현장들, 두지 못했으면 그렇다고'],
   ['localStorage', SAME_KEY, '같은 판으로 고른 짝 500개(두께·재질 이름은 지문만)', '오래전에 고른 짝부터·따로 앉히기로 고침·브라우저 지움', '「같은 판인지 고르기」 안내(다음에도 씁니다)와 고른 칸'],
+  // 610차
+  ['localStorage', STOCK_KEY, '장부 하나(재료와 사는 곳의 이름, 들어오고 나간 줄, 현장의 이름) — 자르지 않는다', '「장부에서 지우기」·저장한 장부로 바꿈·브라우저 지움', '「가진 재료와 발주」 안내(이 브라우저에만 적어 둠)와 보이는 줄들, 두지 못했으면 그렇다고'],
   ['localStorage', THEME_KEY, '값 하나', '「시스템」 고름·브라우저 지움', '테마 메뉴(기본값으로 보임)'],
   ['localStorage', LAYOUT_KEY, '패널 폭·시트 높이', '브라우저 지움', '보이는 크기(기본값)'],
   ['localStorage', GUIDES_SHOWN_KEY, '0/1', '브라우저 지움', '안내 보이기 칸(기본값)'],
@@ -104,14 +107,14 @@ function srcFiles(): [string, string][] {
 }
 
 describe('335차 (A) (가)·(나) 자료 자리 표 — 열쇠·한도가 소스와 같고, persist()를 저절로 부르지 않는다', () => {
-  it('IndexedDB 셋·localStorage 열아홉·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
+  it('IndexedDB 셋·localStorage 스물·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
     const c = checker();
-    c.see(`시험 틀: 자리 ${STORES.length}(스물셋)`, STORES.length === 23);
+    c.see(`시험 틀: 자리 ${STORES.length}(스물넷)`, STORES.length === 24);
     // 열쇠·한도(바뀌면 표와 카드 안내를 함께 본다)
     c.see(`최근 문서 DB ${RECENT_DB}/${RECENT_STORE}·${RECENT_DATA_STORE}`, RECENT_DB === 'opencad-skp' && RECENT_STORE === 'recent' && RECENT_DATA_STORE === 'recent-data');
     c.see(`최근 문서 한도 ${RECENT_MAX}개·${RECENT_MAX_BYTES} B·공유 자리 ${SHARED_MAX_AGE_MS} ms`, RECENT_MAX === 8 && RECENT_MAX_BYTES === 60 * MB && SHARED_MAX_AGE_MS === 600_000);
     c.see(`파일별 안내 한도 ${GUIDE_FILES_MAX}개·${GUIDE_STORE_MAX_CHARS}글자`, GUIDE_FILES_MAX === 40 && GUIDE_STORE_MAX_CHARS === 400_000);
-    // localStorage 열쇠: src의 'opencad-skp.…' 글자 모두 = 표의 열아홉(새 열쇠가 생기면 표를 고친다)
+    // localStorage 열쇠: src의 'opencad-skp.…' 글자 모두 = 표의 스물(새 열쇠가 생기면 표를 고친다)
     const files = srcFiles();
     const literal = new Set<string>();
     for (const [, t] of files) for (const m of t.matchAll(/'(opencad-skp\.[\w-]+)'/g)) literal.add(m[1]!);

@@ -568,6 +568,7 @@ describe('244차: 보이는 이름표가 이름에 든다(WCAG 2.5.3 — 다섯 
     // 598차: costview.ts 2(「비용 N 지우기」 — 보이는 「지우기」를 품는다, 비용 한 줄의 묶음 이름)
     // 608차: installview.ts 2(차례를 앞뒤로 옮기는 단추들 — 보이는 「앞으로 옮기기」를 뒤에 품고 앞에 놓을 것의 이름을 단다)
     // 609차: poolview.ts 5(현장마다의 단추 — 보이는 글을 뒤에 품고 앞에 현장의 이름을 단다 — 두 자리 · 읽는 중의 막대 · 묻는 상자 둘의 이름)
-    expect(got).toEqual({ 'apartview.ts': 1, 'app.ts': 35, 'attrview.ts': 2, 'barview.ts': 4, 'checkview.ts': 2, 'compareview.ts': 4, 'costview.ts': 2, 'edgeview.ts': 3, 'exporter.ts': 2, 'exportmesh.ts': 3, 'furnview.ts': 1, 'goodsview.ts': 1, 'i18n.ts': 4, 'installview.ts': 2, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'nestview.ts': 5, 'openurl.ts': 1, 'ordersample.ts': 1, 'orderview.ts': 4, 'packview.ts': 2, 'panel.ts': 16, 'picklist.ts': 2, 'platesview.ts': 3, 'poolview.ts': 5, 'printscale.ts': 3, 'quoteview.ts': 2, 'sheetsview.ts': 5, 'shopview.ts': 16, 'shortcuts.ts': 3, 'spares.ts': 2, 'stepview.ts': 2, 'vcb.ts': 4, 'versusview.ts': 1 });
+    // 610차: stockview.ts 4(줄마다의 단추 — 보이는 글을 뒤에 품고 앞에 재료의 이름을 단다 — 와 data-i18n-keep의 속성 이름, 묻는 상자 둘의 이름)
+    expect(got).toEqual({ 'apartview.ts': 1, 'app.ts': 35, 'attrview.ts': 2, 'barview.ts': 4, 'checkview.ts': 2, 'compareview.ts': 4, 'costview.ts': 2, 'edgeview.ts': 3, 'exporter.ts': 2, 'exportmesh.ts': 3, 'furnview.ts': 1, 'goodsview.ts': 1, 'i18n.ts': 4, 'installview.ts': 2, 'infotab.ts': 12,'joystick.ts': 1, 'measure.ts': 6, 'nestview.ts': 5, 'openurl.ts': 1, 'ordersample.ts': 1, 'orderview.ts': 4, 'packview.ts': 2, 'panel.ts': 16, 'picklist.ts': 2, 'platesview.ts': 3, 'poolview.ts': 5, 'printscale.ts': 3, 'quoteview.ts': 2, 'sheetsview.ts': 5, 'shopview.ts': 16, 'shortcuts.ts': 3, 'spares.ts': 2, 'stepview.ts': 2, 'stockview.ts': 4, 'vcb.ts': 4, 'versusview.ts': 1 });
   });
 });

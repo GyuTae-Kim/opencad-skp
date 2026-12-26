@@ -12,11 +12,12 @@
 import type { NestPlan } from '../convert/nest';
 import { pace } from './apartmesh';
 import { safeStorage } from './backdrop';
-import { boardKey } from './costkey';
-import { type CostLine, type Costed, costed } from './costs';
+import { boardKey, edgeKey, goodsKey, type Run, workKey } from './costkey';
+import { type CostLine, type Costed, costed, type Group, GROUP_KEYS, GROUPS, longWork, PERS, perOf, SAW, WORK_KINDS, WORKS } from './costs';
 import { editBook, loadBook } from './coststore';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
+import { type DrawEdges, drawingPage } from './drawview';
 import { downloadBlob, printPages } from './exporter';
 import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
 import { baseName, fmtCount, fmtNum } from './format';
@@ -26,7 +27,7 @@ import { Keep, readKept } from './keep';
 import { LabelView, outlinePath } from './labelview';
 import type { Laid } from './laid';
 import { tidy } from './laid';
-import { amountCell, moneyText, priceTyped, readPrice } from './money';
+import { amountCell, moneyText, priceTyped, quantityCell, quantityText, readPrice } from './money';
 import { lotMark } from './neststore';
 import { type NestEdges, NestView } from './nestview';
 import type { Owners, Unit } from './owners';
@@ -35,11 +36,16 @@ import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
 import { noTextOf, setLetters, siteLetter } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
-import { asksOf, backOf, countsOf, emptyPool, type Job, jobFile, joinable, kinOf, leftIn, lotsOf, type Pool, poolFile, poolList, type PoolList, readPool, removeJob, replaceJob, setSets, siteOf, syncJob, tintOf } from './pool';
+import { asksOf, backOf, countsOf, emptyPool, type Job, jobFile, jobNo, joinable, kinOf, leftIn, lotsOf, type Pool, poolFile, poolList, type PoolList, readPool, removeJob, replaceJob, setSets, siteOf, syncJob, tintOf } from './pool';
 import { loadPool, loadSame, savePool, saveSame } from './poolstore';
 import { MARGIN, PAPERS } from './printscale';
+import type { PlateLoop, PlateRow } from './protocol';
 import type { KeptDone } from './shopmarks';
 import { ShopView } from './shopview';
+import { renameSite } from './stock';
+import { poolNeeds } from './stockneeds';
+import { anyStock } from './stockkey';
+import { StockView } from './stockview';
 import { plainUnit, usesDecimalComma } from './units';
 
 export interface PoolHost {
@@ -66,6 +72,8 @@ export class PoolView {
   private readonly nest: NestView;
   private readonly labels: LabelView;
   private readonly shop: ShopView;
+  /** 610차: 모은 배치와 현장마다의 엣지 · 철물로 살 것 */
+  private readonly stock: StockView;
   private readonly keeps = new Map<string, Keep>();
   private said: Mixed = [];
   private bad: Mixed = [];
@@ -112,7 +120,22 @@ export class PoolView {
     this.shop = new ShopView({ show: () => { host.show(); this.land('shop'); }, refresh() {}, light() {}, reveal() {}, stage: () => null, modal: (back) => host.modal(back), toNest: () => this.body?.querySelector<HTMLElement>('.nest-input[data-nest]')?.focus({ preventScroll: true }), site: true }, doc, {
       aparts: [], rest: [], get lost() { return state.lost; }, get units() { return at().units; },
       marked: () => pool().done, owner: (row, nth) => at().owner(row, nth), pieces: () => at().pieces, ready: () => Promise.resolve(true), takeWork: () => Promise.resolve('bad' as const), workText: () => null, tick: (done) => this.tick(done),
-    }, this.nest, { works: (row) => { const { job, row: r } = at().at[row]!; return !!job.rows[r]!.work; }, screen: (row, sawn) => this.card(row, sawn) }, edges);
+    }, this.nest, { works: (row) => { const { job, row: r } = at().at[row]!; return !!job.rows[r]!.work; }, screen: (row, sawn, room) => this.card(row, sawn, room) }, edges);
+    const key = 'pool';
+    /** 장부에 적는 이름: 모은 현장들의 이름을 잇고, 장부에 처음 적을 때 정한다. 현장을 더할 때마다 바뀌면 산 것을 찾지 못한다. 든 현장의 이름과 같으면 그 파일에서 적은 것과 섞이므로 앞에 말을 붙인다 */
+    const title = (): string => { const p = pool(); return p.title ?? `${uiText('여러 현장')}: ${p.jobs.map((x) => x.site).join(' + ')}`.slice(0, 200); };
+    this.stock = new StockView({
+      id: 'pool-stock', show: () => host.show(), track: (f) => host.track(f), letter: siteLetter,
+      site: () => ({ name: title(), mine: [title(), ...pool().jobs.map((x) => x.site)], key }),
+      rename: (name, book) => {
+        if (pool().jobs.some((x) => x.site === name)) return '모은 현장과 다른 이름을 넣으세요.';
+        renameSite(book, title(), name, key);
+        pool().title = name;
+        return null;
+      },
+      wrote: () => { const p = pool(); if (p.title) return; p.title = title(); this.store(); },
+      gather: (site) => poolNeeds(pool(), this.nest, site, this.run), lend: (of) => this.nest.lend(of),
+    }, doc);
   }
 
   // ───────────────────────── 모음 ─────────────────────────
@@ -128,6 +151,10 @@ export class PoolView {
     })());
     await this.sync();
     this.rebuild();
+  }
+  /** 610차: 이 파일을 모았는가(발주 목록이 묻는다) */
+  has(key: string): boolean {
+    return !!key && !!state.pool?.jobs.some((x) => x.key === key);
   }
   /** 다른 문서를 열거나 접었다 */
   close(): void {
@@ -354,20 +381,48 @@ export class PoolView {
   private board({ thick, mats }: { thick: number; mats: readonly string[] }): Mixed {
     return joinMixed([[`두께 ${this.size([thick])}`], mats.length ? mix`재질 ${joinMixed(mats.map((x) => [nameText(x)]), ', ')}` : ['재질 없음']]);
   }
-  /** 작업장 화면에 보일 부품 하나: 자르는 윤곽과 크기, 어느 현장의 어느 가구인가 */
-  private card(row: number, sawn: boolean): HTMLElement {
+  /** 작업장 화면에 보일 부품 하나: 어느 현장의 어느 가구인가와 가공 도면(610차 — 그 파일을 열어 「가공 도면 인쇄」로 보는 것과 같은 함수다). 앞에 모은 것이면 자르는 윤곽과 크기만 */
+  private card(row: number, sawn: boolean, room: readonly [w: number, h: number]): HTMLElement {
     const now = this.now!;
     const { job, row: r, own } = now.at[row]!;
     const part = job.rows[r]!;
     const per = this.unit === 'in' ? 25.4 : 1;
     const cut = sawn && Array.isArray(part.cut);
+    const units = [...new Set(own.map(([nth]) => part.pieces[nth]!.unit))].filter(Boolean).sort((a, b) => a - b);
+    const whose: Mixed[] = [[F(job.site)], ...(units.length ? [mix`가구 ${F(units.join(', '))}`] : [])];
+    if (part.draw) {
+      try {
+        const page = this.page(row, cut, room);
+        return h('div', {}, h('p', { class: 'draw-size' }, ...mixNodes(joinMixed(whose))), page);
+      } catch (e) {
+        // 남의 파일에서 온 어긋난 자리: 윤곽은 보인다
+        console.error(e);
+      }
+    }
     const [l, w] = (cut ? (part.cut as number[]) : part.size).map((v) => v / per) as [number, number];
     const m = 0.02 * l;
     const path = (loops: Parameters<typeof outlinePath>[0], bold = false): string => `<path fill="none" stroke="#000" stroke-width="${bold ? 3 : 1}" vector-effect="non-scaling-stroke" d="${outlinePath(loops)}"/>`;
     // 좌표뿐이다(파일 글 없음)
     const html = `<svg viewBox="${[-m, -w - m, l + 2 * m, w + 2 * m].map((v) => +v.toFixed(3)).join(' ')}" width="100%" style="max-height:60vh">${path(cut ? now.saws[row]! : now.shapes[row]!)}${path(cut ? now.bolds[row]! : now.edges[row]!, true)}</svg>`;
-    const units = [...new Set(own.map(([nth]) => part.pieces[nth]!.unit))].filter(Boolean).sort((a, b) => a - b);
-    return h('div', {}, h('p', { class: 'draw-size' }, ...mixNodes(joinMixed([[F(job.site)], ...(units.length ? [mix`가구 ${F(units.join(', '))}`] : []), [cut ? `재단 ${this.size([...(part.cut as number[]), part.size[2]])}` : this.size(part.size)]]))), h('div', { class: 'draw-fig', html }), h('p', { class: 'draw-how' }, uiText('구멍과 홈의 자리는 그 현장의 파일에서 「가공 도면 인쇄」로 보세요.')));
+    return h('div', {}, h('p', { class: 'draw-size' }, ...mixNodes(joinMixed([...whose, [cut ? `재단 ${this.size([...(part.cut as number[]), part.size[2]])}` : this.size(part.size)]]))), h('div', { class: 'draw-fig', html }), part.work ? h('p', { class: 'draw-how' }, uiText('구멍과 홈의 자리를 담지 않은 모음입니다. 그 현장의 파일을 다시 더하면 여기에 나옵니다.')) : null);
+  }
+  /** 그 파일의 고리와 자리를 그대로 쓴다. 번호와 엣지의 도면층은 모음의 것이다 */
+  private page(row: number, sawn: boolean, room: readonly [w: number, h: number]): HTMLElement {
+    const now = this.now!;
+    const { job, row: r, own } = now.at[row]!;
+    const part = job.rows[r]!;
+    const { twin, sides, sawn: mills, at = [0, 0], loops = [], ...works } = part.draw!;
+    const { cut } = part;
+    const layers = new Map(now.tapes.map(([layer, mat]) => [mat, layer]));
+    const mats = new Map(job.tapes.map(([layer, mat]) => [layer, mat]));
+    const edge = (l: readonly PlateLoop[] = []): PlateLoop[] => l.map((x) => ({ ...x, layer: layers.get(mats.get(x.layer) ?? '') ?? x.layer }));
+    const line: PlateRow = { ...now.list.rows[row]!, ...works, size: part.size, mats: part.mats, count: own.length, ...(twin === undefined ? {} : { twin: 0, twinNo: jobNo(job.id, twin) }) };
+    const edges: DrawEdges = {
+      chosen: now.chosen, cutting: Array.isArray(cut) || typeof cut === 'string', layers: () => now.tapes.map(([layer, mat]) => [mat, layer]),
+      cut: () => (cut === undefined ? null : typeof cut === 'string' ? { why: cut } : { size: cut, ...(sides ? { sides } : {}), ...(mills ? { mills } : {}) }),
+      drawing: (_, on) => (on ? { loops, edges: edge(part.bold ?? part.edge), from: at } : { loops: part.shape, edges: edge(part.edge), from: [0, 0] }),
+    };
+    return drawingPage({ list: { rows: [line], other: [], rough: 0, guessed: 0, size: [0, 0], unit: job.unit }, shapes: [part.shape], edges, row: 0, count: own.length, units: this.d.units, paper: this.paper, sawn, room });
   }
 
   // ───────────────────────── 탭 ─────────────────────────
@@ -400,6 +455,8 @@ export class PoolView {
     way.addEventListener('change', () => { if (way.value) pool.each = true; else delete pool.each; this.done(['앉히는 법을 바꿨습니다. 「배치하기」를 누르세요.'], 'mode'); });
     body.append(h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '앉히는 법'), way)), hint('「급함」인 현장의 부품은 앞 번호의 원판에 모읍니다. 이미 자르기 시작한 원판은 현장을 빼거나 고친 파일로 바꿔도 그대로입니다.'));
     if (!this.now) return;
+    // 접어 둔 채면 다 자른 원판을 장부에서 뺄지만 묻는다
+    if (!this.folds.stock && pool.jobs.length && anyStock(safeStorage())) this.stock.renderAsk(body);
     this.nest.render(body);
     const plan = this.nest.now();
     const left = [...leftIn(pool, this.now).values()].reduce((n, [x]) => n + x, 0);
@@ -412,6 +469,7 @@ export class PoolView {
       hint(`자를 것 ${fmtCount(left)}개 남음`),
       hint('작업장 화면에서 표시하면 저마다의 파일에도 이어집니다. 여러 벌이면 모든 벌을 자른 부품만 그 파일에서 자른 것이 됩니다.'),
       ...this.costs(plan),
+      ...(pool.jobs.length ? [this.fold('stock', '가진 재료와 발주', (el) => this.stock.render(el, true))] : []),
       this.fold('labels', '이름표 인쇄', (el) => this.labels.render(el)),
     );
   }
@@ -513,14 +571,54 @@ export class PoolView {
   private get lang(): string {
     return document.documentElement.lang || 'ko';
   }
-  /** 새로 살 원판의 값을 부품의 넓이로 현장마다 나눈 것 */
-  private sums(): { sum: Costed; lines: CostLine[] } | null {
+  private get run(): Run {
+    return this.unit === 'in' ? 'ft' : 'm';
+  }
+  /** 현장마다 든 것: 새로 살 원판(앉힌 부품의 넓이로 나눈다)과, 610차: 엣지 · 철물 · 가공 */
+  private lines(): CostLine[] {
+    const now = this.now!;
+    const { run } = this;
+    const runs = (mm: number): number => Math.round(mm / (run === 'ft' ? 3.048 : 10));
     const got = this.nest.usage();
-    if (!got) return null;
-    const lines = got.groups.filter((g) => g.fresh).map((g): CostLine => ({ key: boardKey(g.mats, g.thick, g.board.length, g.board.width), group: 'board', say: g.say, n: g.fresh, per: 'sheet', by: g.by }));
+    const lines = (got?.groups ?? []).filter((g) => g.fresh).map((g): CostLine => ({ key: boardKey(g.mats, g.thick, g.board.length, g.board.width), group: 'board', say: g.say, n: g.fresh, per: 'sheet', by: g.by }));
+    const seats = new Map(now.units.map((u) => [u.no, u]));
+    /** 열쇠마다 현장의 몫을 모은다. 길이의 몫은 0.001 mm의 정수다 */
+    const all = new Map<string, { line: Omit<CostLine, 'n' | 'by'>; sum: number; by: Map<Unit | null, number> }>();
+    const put = (line: Omit<CostLine, 'n' | 'by'>, u: Unit, v: number): void => {
+      let x = all.get(line.key);
+      if (!x) all.set(line.key, (x = { line, sum: 0, by: new Map() }));
+      x.sum += v;
+      x.by.set(u, (x.by.get(u) ?? 0) + (perOf(line.per) === 1 ? v : Math.round(1000 * v)));
+    };
+    for (const { job, row, own } of now.at) {
+      const { rims = [], pieces } = job.rows[row]!;
+      // 낱개마다 다른 것은 고르게 나눈 길이다
+      for (const { mat, all: long } of rims) if (long && own.length) put({ key: edgeKey(mat, run), group: 'edge', say: [nameText(mat)], per: run }, seats.get(job.id)!, (long * own.length) / pieces.length);
+    }
+    for (const { id, sets, goods = [] } of state.pool!.jobs) for (const g of goods) put({ key: goodsKey(g.mark), group: 'goods', say: joinMixed([[nameText(g.name)], [F(this.size(g.size))], ...(g.mats.length ? [mix`재질 ${joinMixed(g.mats.map((x) => [nameText(x)]), ', ')}`] : [])]), per: 'each' }, seats.get(id)!, g.n * sets);
+    for (const kind of WORK_KINDS) for (const { job, row, own } of now.at) for (const [k, n] of job.rows[row]!.sums ?? []) if (k === kind && own.length) put({ key: workKey(kind, longWork(kind) ? run : undefined), group: 'work', say: [WORKS[kind][0]], per: longWork(kind) ? run : 'each', some: true }, seats.get(job.id)!, n * own.length);
+    for (const g of got?.groups ?? []) { const whole = [...g.by.values()].reduce((s, v) => s + v, 0); for (const [u, v] of g.by) if (u && whole) put({ key: workKey('saw', run), group: 'work', say: [SAW], per: run, some: true }, u, (g.cut * v) / whole); }
+    return [...lines, ...[...all.values()].flatMap(({ line, sum, by }): CostLine[] => { const n = perOf(line.per) === 1 ? Math.round(sum) : runs(sum); return n ? [{ ...line, n, by }] : []; }).sort((a, b) => GROUP_KEYS.indexOf(a.group) - GROUP_KEYS.indexOf(b.group))];
+  }
+  private sums(): { sum: Costed; lines: CostLine[] } | null {
+    if (!this.nest.now()) return null;
+    const lines = this.lines();
     const seats = [...new Set(lines.flatMap((x) => [...x.by.keys()]))].flatMap((u) => (u ? [u] : [])).sort((a, b) => a.no - b.no);
     const { currency, prices } = loadBook(safeStorage());
     return { lines, sum: costed(lines, (key) => prices.get(key) ?? null, [], seats, currency) };
+  }
+  /** 셈에 들지 않은 것: 모으지 않은 각재와, 앞에 모아 철물과 가공을 모르는 현장 */
+  private lacks(): Mixed[] {
+    const { jobs } = state.pool!;
+    const names = (l: readonly Job[]): Mixed => joinMixed(l.map((x) => [F(x.site)]), ', ');
+    const [bars, old] = [jobs.filter((x) => x.bars), jobs.filter((x) => !x.goods)];
+    return [
+      ...(bars.length ? [mix`각재는 모으지 않아 이 셈에 들지 않았습니다. 저마다의 파일에서 셈하세요: ${F(mixText(names(bars)))}`] : []),
+      ...(old.length ? [mix`철물을 담지 않은 현장입니다. 그 파일을 다시 더하면 셉니다: ${F(mixText(names(old)))}`] : []),
+    ];
+  }
+  private quantity({ n, per }: Pick<CostLine, 'n' | 'per'>): Mixed {
+    return perOf(per) === 100 ? [F(quantityText(n, 100, this.lang)), ` ${per}`] : [per === 'sheet' ? `새 원판 ${fmtCount(n)}장` : `${fmtCount(n)}개`];
   }
   private costs(plan: NestPlan | null): HTMLElement[] {
     const got = plan && this.sums();
@@ -532,26 +630,31 @@ export class PoolView {
     const tell = (): void => {
       const { sum } = this.sums()!;
       const money = (v: bigint): string => moneyText(v, currency, lang);
-      out.replaceChildren(h('ul', { class: 'nest-lots', ...SKIP }, ...sum.units.map(({ unit, total }) => h('li', {}, ...mixNodes(joinMixed([[F(unit ? mixText(joinMixed([[F(siteLetter(unit.no))], unit.name])) : '')], [F(money(total))]])))), h('li', {}, ...mixNodes(mix`모두 ${F(money(sum.total))}`)), ...(sum.blank ? [h('li', {}, ...mixNodes([`값이 없는 원판 ${fmtCount(sum.blank)}갈래는 들지 않았습니다.`]))] : [])));
+      const parts = (g: ReadonlyMap<Group, bigint>): Mixed[] => (g.size > 1 ? GROUP_KEYS.flatMap((k): Mixed[] => (g.get(k) ? [[F(mixText([GROUPS[k]])), ' ', F(money(g.get(k)!))]] : [])) : []);
+      out.replaceChildren(h('ul', { class: 'nest-lots', ...SKIP }, ...sum.units.map(({ unit, total, groups }) => h('li', {}, ...mixNodes(joinMixed([[F(unit ? mixText(joinMixed([[F(siteLetter(unit.no))], unit.name])) : '')], [F(money(total))]])), ...parts(groups).map((x) => h('small', {}, ' ', ...mixNodes(x))))), h('li', {}, ...mixNodes(mix`모두 ${F(money(sum.total))}`)), ...(sum.blank ? [h('li', {}, ...mixNodes([`다 된 합이 아닙니다. 값이 없는 줄 ${fmtCount(sum.blank)}개는 들지 않았습니다.`]))] : [])));
     };
-    const el = this.fold('cost', '현장마다의 원판 값', (own) => {
+    const el = this.fold('cost', '현장마다의 재료비', (own) => {
+      const line = ({ key, say, n, per }: CostLine, i: number): HTMLElement => {
+        const x = h('input', { type: 'text', inputmode: 'decimal', class: 'nest-input', 'data-pool': `price-${i}`, autocomplete: 'off', 'aria-describedby': `pool-price-${i}` });
+        const had = loadBook(safeStorage()).prices.get(key);
+        x.value = this.typed.get(key) ?? (had === undefined ? '' : priceTyped(had, lang));
+        x.addEventListener('change', () => {
+          const v = x.value.trim() ? readPrice(x.value, usesDecimalComma(lang)) : '';
+          error.hidden = v !== null;
+          if (v === null) { this.typed.set(key, x.value); x.setAttribute('aria-invalid', 'true'); return; }
+          this.typed.delete(key);
+          x.removeAttribute('aria-invalid');
+          editBook(safeStorage(), (b) => { b.prices.delete(key); if (v) b.prices.set(key, v); });
+          tell();
+        });
+        return h('li', { class: 'cost-line' }, h('span', { class: 'cost-name', id: `pool-price-${i}`, ...SKIP }, ...mixNodes(joinMixed([say, this.quantity({ n, per })]))), h('label', { class: 'nest-field' }, h('span', {}, PERS[per][1]), x));
+      };
+      const each = got.lines.map((x, i) => [x.group, line(x, i)] as const);
       own.append(
         hint('원판 값을 앉힌 부품의 넓이에 비례해 나눕니다. 톱밥과 버리는 자리, 남는 토막의 값도 같은 비로 나눠 들어 있습니다. 나눈 값을 더하면 모두의 값과 같습니다.'),
-        h('ul', { class: 'cost-list' }, ...got.lines.map(({ key, say, n }, i) => {
-          const x = h('input', { type: 'text', inputmode: 'decimal', class: 'nest-input', 'data-pool': `price-${i}`, autocomplete: 'off', 'aria-describedby': `pool-price-${i}` });
-          const had = loadBook(safeStorage()).prices.get(key);
-          x.value = this.typed.get(key) ?? (had === undefined ? '' : priceTyped(had, lang));
-          x.addEventListener('change', () => {
-            const v = x.value.trim() ? readPrice(x.value, usesDecimalComma(lang)) : '';
-            error.hidden = v !== null;
-            if (v === null) { this.typed.set(key, x.value); x.setAttribute('aria-invalid', 'true'); return; }
-            this.typed.delete(key);
-            x.removeAttribute('aria-invalid');
-            editBook(safeStorage(), (b) => { b.prices.delete(key); if (v) b.prices.set(key, v); });
-            tell();
-          });
-          return h('li', { class: 'cost-line' }, h('span', { class: 'cost-name', id: `pool-price-${i}`, ...SKIP }, ...mixNodes(joinMixed([say, [`새 원판 ${fmtCount(n)}장`]]))), h('label', { class: 'nest-field' }, h('span', {}, '한 장 값'), x));
-        })),
+        hint('엣지와 가공은 모은 부품에 든 만큼이고, 철물은 그 파일의 것 모두에 벌 수를 곱한 것입니다. 가공은 값을 넣은 것만 더합니다.'),
+        ...this.lacks().map((m) => h('p', { class: 'hint', ...SKIP }, ...mixNodes(m))),
+        ...GROUP_KEYS.flatMap((g) => { const l = each.flatMap(([k, el]) => (k === g ? [el] : [])); return l.length ? [h('h4', { class: 'nest-head' }, GROUPS[g]), h('ul', { class: 'cost-list' }, ...l)] : []; }),
         error, out,
         h('div', { class: 'file-acts' }, ...[h('button', { class: 'mini-btn', type: 'button', 'data-pool': 'cost-csv' }, 'CSV 받기')].map((b) => { b.addEventListener('click', () => { const file = `${uiText('여러 현장')}-costs.csv`; save(this.costCsv(), file); this.host.track('csv'); this.said = [F(file)]; this.host.show(); this.land('cost-csv'); }); return b; })),
       );
@@ -564,10 +667,13 @@ export class PoolView {
     const comma = usesDecimalComma(this.lang);
     const { currency } = loadBook(safeStorage());
     const seats = sum.units.map((x) => x.unit);
-    return table(['현장의 글자', '현장', '원판', '새 원판', '부품의 넓이(m²)', '금액', '통화'], [
-      ...sum.lines.flatMap(({ line, amount, shares }) => seats.flatMap((u, i) => (u && line.by.get(u) ? [[text(siteLetter(u.no)), text(mixText(u.name)), text(mixText(line.say)), String(line.n), num(line.by.get(u)! / 1e8, 4, comma), amount === null ? '' : amountCell(shares[i]!, currency, comma), text(currency)]] : []))),
-      ...sum.units.flatMap(({ unit, total }) => (unit ? [[text(siteLetter(unit.no)), text(mixText(unit.name)), text(uiText('합')), '', '', amountCell(total, currency, comma), text(currency)]] : [])),
-      ['', '', text(uiText('합계')), '', '', amountCell(sum.total, currency, comma), text(currency)],
+    /** 그 현장의 몫: 원판은 넓이의 비로 나눈 장수, 나머지는 든 개수나 길이 */
+    const part = ({ n, per, by }: CostLine, v: number): string => (per === 'sheet' ? num((n * v) / [...by.values()].reduce((s, x) => s + x, 0), 4, comma) : per === 'each' ? num(v, 4, comma) : num(v / (per === 'ft' ? 304800 : 1e6), 2, comma));
+    return table(['현장의 글자', '현장', '갈래', '이름', '현장의 몫', '모두의 수량', '단위', '부품의 넓이(m²)', '금액', '통화'], [
+      ...this.lacks().map((m) => [text(''), text(''), text(uiText('넣지 않은 것')), text(mixText(m)), '', '', '', '', '', '']),
+      ...sum.lines.filter((x) => x.amount !== null || !x.line.some).flatMap(({ line, amount, shares }) => seats.flatMap((u, i) => (u && line.by.get(u) ? [[text(siteLetter(u.no)), text(mixText(u.name)), text(uiText(GROUPS[line.group])), text(mixText(line.say)), part(line, line.by.get(u)!), quantityCell(line.n, perOf(line.per), comma), text(uiText(PERS[line.per][0])), line.per === 'sheet' ? num(line.by.get(u)! / 1e8, 4, comma) : '', amount === null ? '' : amountCell(shares[i]!, currency, comma), text(currency)]] : []))),
+      ...sum.units.flatMap(({ unit, total }) => (unit ? [[text(siteLetter(unit.no)), text(mixText(unit.name)), text(uiText('합')), '', '', '', '', '', amountCell(total, currency, comma), text(currency)]] : [])),
+      ['', '', text(uiText('합계')), '', '', '', '', '', amountCell(sum.total, currency, comma), text(currency)],
     ], comma);
   }
 

@@ -23,6 +23,7 @@
  * - 606차: 「포장과 출고」(loadview.ts — 누를 때 받는 조각)는 현장에 보낼 것을 묶음으로 나누고 묶음 이름표와 출고 목록을 인쇄한다. 작업장 화면의 「실었음」이 같은 묶음을 쓴다
  * - 608차: 「설치도」(installview.ts — 누를 때 받는 조각)는 가구를 현장의 어느 벽 어디에 어떤 차례로 놓는지 그린다. 작업장 화면의 「설치함」이 같은 차례를 쓴다
  * - 609차: 「여러 현장 함께 재단」(poolview.ts — 누를 때 받는 조각)은 여러 파일의 부품을 모아 한 번에 앉히고 이름표와 표시, 재료비를 현장마다 나눈다. 다른 SKP는 화면에 띄우지 않고 이 탭과 같은 길로 읽는다(readJob)
+ * - 610차: 「가진 재료와 발주」(stockview.ts — 누를 때 받는 조각)는 드는 원판 · 각재 · 엣지 · 철물에서 창고의 장부에 적힌 것을 빼고 살 것을 사는 곳마다 적는다. 장부를 쓰고 있으면 다 자른 원판을 장부에서 뺄지 이 탭에서 묻는다
  * - 605차: 「견적서」(quoteview.ts — 누를 때 받는 조각)는 재료비 셈에 품과 이윤을 얹거나 직접 적은 값으로 고객에게 줄 견적서와 만드는 사람의 속셈을 인쇄한다
  * - 599차: 「재단 의뢰표」(orderview.ts — 누를 때 받는 조각)는 재단 업체마다의 서식으로 부품을 적어 엑셀 파일과 CSV로 낸다
  * - 601차: 「작업장」(shopview.ts — 누를 때 받는 조각)은 부품마다 잘랐음 · 가공함 · 조립함을 표시하고 남은 수를 보인다. 표시한 적이 있는 파일이면 구역을 바로 보인다
@@ -44,6 +45,7 @@ import { asideOf } from './goods';
 import type { Kept, KeptAside } from './keep';
 import type { FurnView, Trimmed } from './furnview';
 import type { CheckView } from './checkview';
+import type { WorkKind } from './costs';
 import type { CostView } from './costview';
 import type { QuoteView } from './quoteview';
 import type { InstallView } from './installview';
@@ -55,6 +57,9 @@ import type { PoolView } from './poolview';
 import type { ShopView } from './shopview';
 import type { SizeView } from './sizeview';
 import type { StepView } from './stepview';
+import { anyStock } from './stockkey';
+import type { StockView } from './stockview';
+import { safeStorage } from './backdrop';
 import { createDoc, litIds, litRanges, nodeSelection, selectedNode, selectionIds, selectionRanges, type Selection, type SkpDoc } from './doc';
 import { h } from './dom';
 import { downloadBlob } from './exporter';
@@ -341,6 +346,11 @@ export class PlatesView {
   private pool: PoolView | null = null;
   private pooling = false;
   private quoting = false;
+  /** 610차: 가진 재료와 발주(누를 때 받는다). listed: 모은 현장이라 거기서도 센다 */
+  private stock: StockView | null = null;
+  private stocking = false;
+  private stockAsked = false;
+  private listed = false;
   private loading = false;
   /** 599차: 재단 의뢰표(누를 때 받는다) */
   private orders: OrderView | null = null;
@@ -999,6 +1009,52 @@ export class PlatesView {
     this.body?.querySelector<HTMLElement>('.plate-cost')?.focus({ preventScroll: true });
     if (this.costing) this.body?.querySelector('.cost')?.scrollIntoView?.({ block: 'nearest' });
   }
+  /** 610차: 가진 재료와 발주의 조각을 받는다(위와 같다) */
+  private async getStock(again: () => void): Promise<StockView | null> {
+    const { d, host } = this;
+    if (this.stock) return this.stock;
+    const furn = await this.getFurn(again);
+    if (!furn) return null;
+    let m: [typeof import('./stockview'), typeof import('./stockneeds'), typeof import('./guidestore'), typeof import('./stock')];
+    try {
+      m = await Promise.all([import('./stockview'), import('./stockneeds'), import('./guidestore'), import('./stock')]);
+    } catch (e) {
+      host.failed('가진 재료와 발주', again, e);
+      return null;
+    }
+    host.loaded('가진 재료와 발주');
+    const print = await Promise.resolve(host.print?.() ?? null).catch(() => null);
+    const goods = await this.getGoods(() => host.show());
+    if (!(await furn.ready()) || host.doc() !== d || d.plates !== this) return null;
+    await goods?.ready();
+    const [{ StockView }, { fileNeeds }, { digestHex }, { renameSite, siteFor }] = m;
+    if (!this.stock) {
+      const key = print ? digestHex(new Uint8Array(print)) : '';
+      const stem = d.name.replace(/\.[^./\\]+$/, '');
+      const site: ConstructorParameters<typeof StockView>[0]['site'] = (book) => { const name = siteFor(book, key, stem); return { name, mine: [name], key }; };
+      this.stock = new StockView({
+        id: 'stock', show: () => host.show(), track: (f) => host.track(f), site, rename: (name, book) => { renameSite(book, site(book).name, name, key); return null; },
+        gather: (name) => fileNeeds({ site: name, list: this.list!, edges: this.edges, picks: this.recut.picks(), nest: this.nest, bars: this.bars, goods: this.goods, run: ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'ft' : 'm', laid: furn.marked()?.laid }),
+        lend: (of) => this.nest.lend(of),
+        warn: () => ((this.pool ? this.pool.has(key) : this.listed) ? ['이 파일은 「여러 현장 함께 재단」에 모은 현장입니다. 두 곳에서 세면 같은 것을 두 번 사게 되니 한 곳에서만 세세요.'] : null),
+      }, d);
+    }
+    return this.stock;
+  }
+  /** 가진 재료와 발주를 펴고 접는다 */
+  private async toggleStock(): Promise<void> {
+    if (this.stocking) this.stocking = false;
+    else {
+      if (!(await this.getStock(() => void this.toggleStock()))) return;
+      const [{ loadPool }, { digestHex }, print] = await Promise.all([import('./poolstore'), import('./guidestore'), Promise.resolve(this.host.print?.() ?? null).catch(() => null)]);
+      this.listed = !!print && !!(await loadPool())?.includes(`"key":"${digestHex(new Uint8Array(print))}"`);
+      if (this.host.doc() !== this.d || this.d.plates !== this) return;
+      this.stocking = true;
+    }
+    this.host.show();
+    this.body?.querySelector<HTMLElement>('.plate-stock')?.focus({ preventScroll: true });
+    if (this.stocking) this.body?.querySelector('.stock')?.scrollIntoView?.({ block: 'nearest' });
+  }
   /** 605차: 견적서를 펴고 접는다. 처음이면 조각을 받는다(위와 같다) */
   private async toggleQuote(): Promise<void> {
     const { d, host } = this;
@@ -1164,12 +1220,22 @@ export class PlatesView {
     const { list, shapes, edges, d } = this;
     if (!list?.rows.some((r) => !r.bar)) return null;
     furn.pinParts();
-    const [{ jobOf }, { packKept }, { digestHex }, print] = await Promise.all([import('./pool'), import('./keep'), import('./guidestore'), Promise.resolve(this.host.print?.() ?? null).catch(() => null)]);
+    const [{ jobOf }, { packKept }, { digestHex }, { workItems }, { longWork, workOf }, goods, print] = await Promise.all([import('./pool'), import('./keep'), import('./guidestore'), import('./worksum'), import('./costs'), this.getGoods(() => void this.job()), Promise.resolve(this.host.print?.() ?? null).catch(() => null)]);
+    // 610차: 철물도 함께. 세지 못하면 없이 모으고, 모은 쪽에서 그렇다고 말한다
+    const counted = await goods?.ready();
     if (this.list !== list) return null;
     const { kept } = furn;
+    const sums = new Map<number, Map<WorkKind, number>>();
+    for (const x of workItems(edges.seen(list), edges, null).items) {
+      const kind = workOf(x);
+      if (!kind) continue;
+      const by = sums.get(x.row) ?? new Map<WorkKind, number>();
+      sums.set(x.row, by.set(kind, (by.get(kind) ?? 0) + (longWork(kind) ? (x.len ?? 0) : x.count) / list.rows[x.row]!.count));
+    }
     return jobOf({
       key: print ? digestHex(new Uint8Array(print)) : '', file: d.name, list: edges.seen(list), shapes, edges, pieces: furn.pieces(), done: furn.marked(), works: (row) => this.draws.works(row), turn: (row) => this.nest.turnOf(row),
       owner: (row, nth) => furn.owner(row, nth), units: furn.units.map((u) => ({ no: u.no, name: mixText(u.name) })),
+      sums: (row) => [...(sums.get(row) ?? [])], goods: counted ? goods!.usage().map(({ key, title, size, mats, n, flip }) => ({ mark: key, name: title, size: [...size], mats: [...mats], n, ...(flip ? { flip } : {}) })) : null,
       ...(kept ? { rec: packKept({ marks: kept.marks, ...(kept.no ? { no: kept.no } : {}), ...(kept.open ? { open: kept.open } : {}), ...(kept.sides ? { sides: kept.sides } : {}), ...(kept.parts ? { parts: kept.parts } : {}) }) } : {}),
     });
   }
@@ -1519,6 +1585,8 @@ export class PlatesView {
     pool?.setAttribute('aria-expanded', String(this.pooling));
     const cost = goods ? btn('재료비 셈', () => void this.toggleCost(), 'plate-cost') : null;
     cost?.setAttribute('aria-expanded', String(this.costing));
+    const stock = goods ? btn('가진 재료와 발주', () => void this.toggleStock(), 'plate-stock') : null;
+    stock?.setAttribute('aria-expanded', String(this.stocking));
     const quote = list?.rows.length ? btn('견적서', () => void this.toggleQuote(), 'plate-quote') : null;
     quote?.setAttribute('aria-expanded', String(this.quoting));
     const loads = list?.rows.length ? btn('포장과 출고', () => void this.toggleLoads(), 'plate-loads') : null;
@@ -1555,7 +1623,7 @@ export class PlatesView {
         acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null, orders),
         acts('작업', checks, shop, loads),
         acts('인쇄', pack, sizes, steps, apart, draws, tags, puts, furn),
-        acts('셈', sums, goods, nest, pool, cut, cost, quote),
+        acts('셈', sums, goods, nest, pool, cut, cost, stock, quote),
         acts('목록', old, busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'), btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off')),
         h('div', { class: 'plate-said', role: 'status', 'data-i18n-skip': '' }),
       ),
@@ -1586,6 +1654,14 @@ export class PlatesView {
       const el = h('div', { class: 'plate-piece' });
       body.append(el);
       this.shop.render(el);
+    }
+    // 610차: 장부를 쓰고 있으면, 펴지 않았어도 다 자른 원판을 장부에서 뺄지 묻는다
+    if (shop && this.shop?.any && !this.stocking && anyStock(safeStorage())) {
+      if (this.stock) piece((el) => this.stock!.renderAsk(el));
+      else if (!this.stockAsked) {
+        this.stockAsked = true;
+        void this.getStock(() => this.host.show()).then((x) => x && this.host.show());
+      }
     }
     if (checks && this.checking) {
       const el = h('div', { class: 'plate-piece' });
@@ -1628,6 +1704,7 @@ export class PlatesView {
     }
     if (cut && this.barring) piece((el) => this.bars.render(el));
     if (cost && this.costing) piece((el) => this.cost!.render(el));
+    if (stock && this.stocking) piece((el) => this.stock!.render(el));
     if (quote && this.quoting) piece((el) => this.quote!.render(el));
     if (loads && this.loading) piece((el) => this.loads!.render(el));
     if (puts && this.putting) {

@@ -3514,6 +3514,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 
 /* 598차 재료비: 갈래마다의 표가 여럿이라 폭을 맞추고, 수와 금액은 오른쪽에 */
+/* 610차 발주서: 사는 곳마다 새 쪽 */
+.print-orders > .print-order + .print-order {
+  break-before: page;
+}
+
 .print-cost table {
   table-layout: fixed;
 }
@@ -4801,6 +4806,47 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   align-items: flex-end;
   max-width: 13em;
   text-align: right;
+}
+
+/* 610차 가진 재료와 발주(stockview.ts): 재료마다 이름 · 수 · 살 것, 그 아래에 고치는 칸 */
+.stock-line {
+  padding: 7px 2px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.stock-line > p {
+  margin: 0 0 3px;
+}
+
+.stock-buy {
+  overflow-wrap: anywhere;
+}
+
+.stock-got {
+  align-items: end;
+}
+
+.stock-got > .nest-field {
+  max-width: 11em;
+}
+
+.stock-shop {
+  margin: 10px 2px 2px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.stock-moves > li {
+  overflow-wrap: anywhere;
+}
+
+.stock-moves > li > .mini-btn {
+  margin: 4px 0 4px 8px;
+}
+
+.stock-moves > .is-undone > span {
+  color: var(--text-dim);
+  text-decoration: line-through;
 }
 
 /* 606차 포장과 출고(loadview.ts) */

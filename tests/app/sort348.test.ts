@@ -134,7 +134,8 @@ describe('348차 (A) 목록 정렬·이름 비교', () => {
     // 598차: 재료비의 값의 열쇠에 넣는 재질들(앞뒤 재질의 차례를 없앰 — 지문만 남고 화면에 안 보임)
     // 정렬 안 글자 < 견줌: 안내 저장 열쇠(오래된 것 지우기 — 화면에 안 보임, 코드 점 차례라 환경과 상관없음), 566차 재단 묶음과 579차 각재 묶음의 열쇠(앞뒤 재질의 차례를 없앰 — 화면에 안 보임), 580차 견준 가공의 묶음 열쇠(칸의 차례를 없앰 — 화면에 안 보임), 594차 재질의 지문들(두 파일에서 같은 차례로 — 화면에 안 보임)
     // 595차: 넓은 면과 옆면 재질의 지문들, 견줄 자리의 갈래(차례를 없애 견주는 글 — 화면에 안 보임)
-    expect(charSorts, '정렬 안 글자 < 견줌').toEqual(['app/costkey.ts', 'app/guidestore.ts', 'app/spares.ts', 'convert/alike.ts', 'convert/clear.ts', 'convert/lengths.ts', 'convert/nest.ts', 'convert/partprint.ts', 'convert/versus.ts']);
+    // 610차: 장의 자리들의 지문(nestview), 장부의 재질의 지문(stockneeds — 둘 다 차례를 없애는 글이라 화면에 안 보임), CSV의 현장 칸(stockview — 가 · 나 · 다의 글자라 언어와 상관없음)
+    expect(charSorts, '정렬 안 글자 < 견줌').toEqual(['app/costkey.ts', 'app/guidestore.ts', 'app/nestview.ts', 'app/spares.ts', 'app/stockneeds.ts', 'app/stockview.ts', 'convert/alike.ts', 'convert/clear.ts', 'convert/lengths.ts', 'convert/nest.ts', 'convert/partprint.ts', 'convert/versus.ts']);
     const uses: [file: string, fn: string][] = [
       ['src/app/recent.ts', 'export function sortRecent('],
       ['src/app/doc.ts', 'export function materialRows('],

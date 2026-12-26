@@ -369,6 +369,36 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['`같은 판인지 고르기 · ${fmtCount(open)}가지 확인 필요`', 'dict'],
     ["`${uiText('여러 현장 함께 재단')} · ${date}`", 'same'],
     ["job.rows[x.row]!.names.map((s) => [nameText(s)]), ', ')", 'file'],
+    // 610차: 철물의 재질들, 셈에 들지 않은 현장들(틀 열쇠 둘에 끼운 파일 글)
+    ['say: joinMixed([[nameText(g.name)], [F(this.size(g.size))]', 'dict'],
+    ["const names = (l: readonly Job[]): Mixed => joinMixed(l.map((x) => [F(x.site)]), ', ');", 'file'],
+    ['mix`각재는 모으지 않아 이 셈에 들지 않았습니다.', 'dict'],
+    ['mix`철물을 담지 않은 현장입니다.', 'dict'],
+    ["return p.title ?? `${uiText('여러 현장')}: ${p.jobs.map(", 'same'],
+  ],
+  // 610차 가진 재료와 발주: 장부에 적는 철물의 이름(이름 · 크기 · 재질 — 언어를 바꿔도 같은 글), 크기의 수들, 재료의 이름들, 사는 곳과 현장마다의 몫, 들고난 줄(재료와 수), 통화
+  'app/stockneeds.ts': [
+    ["kind: 'goods', name: [title, `${size.map(", 'file'],
+    ["const names = (l: readonly Pool['jobs'][number][]): Mixed => joinMixed(l.map((x) => [F(x.site)]), ', ');", 'file'],
+    ['mix`각재는 모으지 않아 이 목록에 없습니다.', 'dict'],
+    ['mix`철물을 담지 않은 현장입니다.', 'dict'],
+  ],
+  'app/stockview.ts': [
+    ["const at = (l: readonly number[]): string => `${l.map((v) => this.len(v)).join(' × ')} ${name}`;", 'num'],
+    ["const rest = x.rest.map((v) => `${v.map((y) => this.len(y)).join(' × ')}", 'num'],
+    ['mix`토막 더함: ${F(rest)}`', 'dict'],
+    ["mixNodes([F(m.day), ' · ', F(this.moved(book, m))])", 'file'],
+    ['mix`장부에 같은 재질의 토막이 있습니다: ${', 'dict'],
+    ["const from = joinMixed(x.needs.map((y): Mixed => [F(y.name)]), ', ');", 'file'],
+    ['mix`현장마다: ${', 'dict'],
+    ['mix`모형의 이름: ${from}`', 'dict'],
+    ['mix`장부에 크기가 다른 같은 판이 있습니다. 배치의 원판 크기를 바꾸면 쓸 수 있습니다: ${', 'dict'],
+    ['mix`${F(mixText(say))}: 산 것으로 적었습니다.', 'dict'],
+    ["${n < 0 ? '−' : '+'}${mixText(this.count(x.kind, Math.abs(n)))}`", 'num'],
+    ['mix`받는 사람: ${F(shop)}`', 'dict'],
+    ["currency ? ` (${currency})` : ''", 'num'],
+    ['`길이(${unit}, 결 방향)`', 'dict'],
+    ['mix`읽지 못한 줄이 있어 아무것도 바꾸지 않았습니다. 표의 줄 번호: ${', 'dict'],
   ],
   // 593차: 앞에 저장한 파일의 것 가운데 되살리지 않은 것 — 저마다 틀 열쇠에 가구 번호와 크기(수)
   'app/keepview.ts': [
@@ -783,7 +813,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 607차 미닫이와 접는 문, 부품 옮기기: 사전 +3 · 같음 +3
     // 608차 설치도: 사전 +6 · 같음 +1 · 수 +1 · 파일 글 +1
     // 609차 여러 현장: 사전 +9 · 같음 +1 · 수 +1 · 파일 글 +3
-    expect(counts).toEqual({ dict: 311, same: 52, num: 64, file: 46, code: 27 });
+    // 610차 가진 재료와 발주, 현장마다의 엣지와 철물의 값: 사전 +14 · 같음 +1 · 수 +4 · 파일 글 +5
+    expect(counts).toEqual({ dict: 325, same: 53, num: 68, file: 51, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

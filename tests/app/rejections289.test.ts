@@ -135,7 +135,13 @@ const VOID_SITES: Record<string, How> = {
   'shopview.ts this.getInstalls': { n: 1, inner: [['src/app/platesview.ts', 'getInstalls', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 609차: 여러 현장 함께 재단의 조각 받기(〃), 이 파일과 다른 파일의 부품 모으기(catch — 까닭은 묶음의 까닭 줄), 저장한 모음 열기와 다른 현장으로 더하기(기억은 거절하지 않는다), 인쇄(try·catch — 〃), 브라우저에 두기(거절하지 않고 false). 설치도의 DXF(try·catch — 까닭은 상태 줄)
   'platesview.ts this.togglePool': { n: 2, inner: [['src/app/platesview.ts', 'togglePool', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
-  'platesview.ts this.job': { n: 1, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 610차: 가진 재료와 발주의 조각 받기(〃), 모을 때 철물 목록의 조각 받기(〃 — 앞의 것과 같은 자리), 엑셀 파일 만들기와 장부 CSV 읽기(try·catch — 까닭은 묶음의 까닭 줄), 장부 파일 읽기(글로 읽지 못하면 받지 않은 까닭의 글)
+  'platesview.ts this.toggleStock': { n: 2, inner: [['src/app/platesview.ts', 'getStock', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.getStock': { n: 1, inner: [['src/app/platesview.ts', 'getStock', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'stockview.ts this.saveXlsx': { n: 1, inner: [['src/app/stockview.ts', 'saveXlsx', /await xlsx\([\s\S]*\} catch \(e\) \{[\s\S]*this\.fail\(/]] },
+  'stockview.ts this.take': { n: 1, inner: [['src/app/stockview.ts', 'take', /await file\.arrayBuffer\(\)[\s\S]*\} catch \(e\) \{/]] },
+  'stockview.ts this.open': { n: 1, inner: [['src/app/stockview.ts', 'open', /await file\.text\(\)\.catch\(/]] },
+  'platesview.ts this.job': { n: 2, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'poolview.ts this.addMine': { n: 1, inner: [['src/app/poolview.ts', 'addMine', /this\.host\.mine\(\)\.catch\(/]] },
   'poolview.ts this.take': { n: 2, inner: [['src/app/poolview.ts', 'take', /await file\.text\(\)[\s\S]*\} catch \(e\) \{/]] },
   'poolview.ts this.use': { n: 1, inner: [['src/app/keep.ts', 'open', /await this\.print;[\s\S]*\} catch \{/]] },

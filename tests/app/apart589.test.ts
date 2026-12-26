@@ -1051,6 +1051,70 @@ describe('592차 가구마다', () => {
     $('[data-pool="clear"]')!.click();
     $('.plate-pool')!.click();
   });
+  it('610차: 살 것은 배치한 원판과 철물에서 바로 나오고, 다 자른 원판을 장부에서 뺄지 묻는다. 다시 연 파일에서는 또 묻지 않는다. 모은 현장의 도면은 그 파일의 도면과 같다', async () => {
+    localStorage.clear();
+    const bytes = suites([[B]], 0, '참나무') as BlobPart;
+    const open = async (): Promise<void> => {
+      void a.openFile(new File([bytes], '장부.skp'));
+      await until(() => a.doc?.name === '장부.skp' && !a.busy && !!a.els.busy.hidden, '여는 중');
+      a.plates();
+      await until(() => !!$('.plate-stock') && !$('.plate-off')!.textContent!.includes('취소'), '찾는 중');
+    };
+    const buys = (): string[] => all('.stock-buy strong').map((x) => x.textContent!);
+    const have = (): number[] => { const { i, m } = JSON.parse(localStorage.getItem('opencad-skp.stock')!) as { i: unknown[][]; m: [number, string, string, string, [number, number][], number][] }; return i.map(([id]) => m.reduce((n, x) => n + (x[5] ? 0 : x[4].reduce((k, [y, v]) => k + (y === id ? v : 0), 0)), 0)); };
+    await open();
+    // 모은 현장의 도면: 번호와 머리만 다르다
+    const drawn = async (button: string): Promise<string> => {
+      $(button)!.click();
+      await until(() => !!$('.shop'), '작업장을 여는 중');
+      $('.shop-tab:nth-child(2)')!.click();
+      $('.shop-row .shop-open')!.click();
+      const page = $('.shop-draw .draw-part')!.textContent!;
+      $('.shop-close')!.click();
+      return page.replace(/^(가-)?1 /, '');
+    };
+    const mine = await drawn('.plate-shop');
+    $('.plate-pool')!.click();
+    await until(() => !!$('[data-pool="mine"]'), '펴는 중');
+    $('[data-pool="mine"]')!.click();
+    await until(() => all('.pool-site').length === 1, '넣는 중');
+    expect([mine.includes('× 18 mm'), await drawn('[data-pool="shop"]')]).toEqual([true, mine]);
+    // 두 곳에서 세면 두 번 산다고 말한다
+    $('.plate-stock')!.click();
+    await until(() => !!$('[data-stock="site"]'), '펴는 중');
+    expect($('.stock > .pool-ask')!.textContent).toContain('두 곳에서 세면');
+    $('[data-pool="clear"]')!.click();
+    $('.plate-pool')!.click();
+    expect($('.stock > .pool-ask')).toBeNull();
+    $('.plate-stock')!.click();
+    $('.plate-stock')!.click();
+    await until(() => !!$('[data-stock="site"]'), '펴는 중');
+    expect([($('[data-stock="site"]') as HTMLInputElement).value, $('.stock .nest-left')!.textContent, document.activeElement === $('.plate-stock')]).toEqual(['장부', expect.stringMatching(/^원판: 아직/), true]);
+    const before = buys().length;
+    $('.plate-nest')!.click();
+    ($('.nest-go') as HTMLButtonElement).click();
+    await until(() => !!$('.nest-sheets'), '앉히는 중');
+    const sheets = all('.nest-sheets > li').length;
+    // 두께마다 한 줄이고, 더하면 배치한 장수다
+    expect([$('.stock .nest-left'), buys().slice(0, buys().length - before).reduce((n, x) => n + Number(/(\d+)장/.exec(x)![1]), 0)]).toEqual([null, sheets]);
+    $('[data-stock^="buy-board"]')!.click();
+    $('[data-stock^="came-"]')!.click();
+    const [bought] = have();
+    $('.plate-stock')!.click();
+    $('.plate-shop')!.click();
+    await until(() => !!$('.shop'), '작업장을 여는 중');
+    $('.shop-tab')!.click();
+    for (let k = 0, n = document.querySelectorAll('.shop-piece').length; k < n; k++) document.querySelectorAll<HTMLElement>('.shop-piece')[k]!.click();
+    $('.shop-close')!.click();
+    await until(() => !!$('.pool-ask'), '묻는 중');
+    expect($('.pool-ask li')!.textContent).toMatch(/^1번 원판 · 참나무 · 두께 \d+ mm · 2440 × 1220 mm · 장부에서 하나 뺌/);
+    $('[data-stock="cut-yes"]')!.click();
+    expect([have()[0], $('.pool-ask')]).toEqual([bought! - 1, null]);
+    await open();
+    $('.plate-stock')!.click();
+    await until(() => !!$('[data-stock="site"]'), '펴는 중');
+    expect([$('.stock .pool-ask'), have()[0]]).toEqual([null, bought! - 1]);
+  });
   it('599차: 재단 의뢰표를 펴면 초점은 단추에 남고, 가구를 나눈 것을 표에 적는다. 다시 찾아도 펴 둔 채다', async () => {
     localStorage.clear();
     void a.openFile(new File([suites([[A], [B, [600, 0, 0]]], 0, '참나무') as BlobPart], '의뢰.skp'));

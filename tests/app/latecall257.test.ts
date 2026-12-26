@@ -80,6 +80,7 @@ const ROWS: Record<string, Row> = {
   T30: { what: '엣지를 더한 판 부품 DXF를 나눠 적는 다음 몫(다시 찾기·다른 문서면 그만둠)', guards: ['살아 있음'], verdict: '통과' },
   // 589차: 조립 그림의 셈과 사본 만들기를 조금씩 나눠 함, 카메라가 멈춘 뒤 번호 다시 놓기
   T31: { what: '조립 그림과 치수 도면(590차)을 나눠 셈하는 다음 몫(접기·다시 찾기·다시 그리기·다른 문서면 그만둠)', guards: ['살아 있음'], verdict: '통과' },
+  T33: { what: '발주 목록의 칸을 고친 다음 다시 그리기(탭에서 떼어졌으면 아무 일 없음)', guards: ['살아 있음'], verdict: '통과' },
   T32: { what: '카메라가 멈춘 뒤 번호를 다시 놓기(다음 움직임·접기가 거둠, 번호 층이 없으면 아무 일 없음)', guards: ['거둠', '살아 있음'], verdict: '통과' },
   T29: { what: '재단 배치를 나눠 셈하는 다음 몫(취소·다시 찾기·다른 문서면 그 일이 아니라 그만둠)', guards: ['살아 있음'], verdict: '통과' },
   R1: { what: '창 폭 바뀜 뒤 장면 맞춤(그때의 문서·맞춤을 읽음 — 새 문서는 같은 종횡비로 이미 맞춤)', guards: ['해 없음'], verdict: '통과', alone: true },
@@ -122,6 +123,7 @@ const CALLS: Record<string, string[]> = {
   'app/platesview.ts': ['T30'],
   'app/apartmesh.ts': ['T31'],
   'app/apartview.ts': ['T32'],
+  'app/stockview.ts': ['T33', 'T33'],
   'app/overlay.ts': ['R7'],
   'app/picklist.ts': ['T15'],
   'app/printscale.ts': ['T28'],
@@ -169,9 +171,9 @@ describe('257차 감사 표 — 나중에 도는 부름(소스 글)', () => {
       }
       if (r.verdict === '고침') expect(read(r.fix![0]), id).toMatch(r.fix![1]);
     }
-    // 셈: 시계 32(589차 +2 조립 그림을 나눠 셈하기 · 번호 다시 놓기, 574차 +1 판 부품 DXF 나눠 적기, 565차 +1 재단 배치 나눠 셈하기, 561차 +1 축척을 고를 수 있는 보기인지, 291차 +3·294차 +3·317차 +1·382차 +1·SKP STL 변환 쪽 +1·480차 +1 문맥 할 일 안내·554차 +1 토막 색)·그림 틀 부름 9(자리 일곱), 짝 없는 것 열둘(시계 여덟·그림 틀 넷), 고친 것 둘(R3·R4) — 언어 바꾸기(약속 뒤)는 아래 줄
+    // 셈: 시계 34(610차 +2 발주 목록의 칸을 고친 다음 다시 그리기, 589차 +2 조립 그림을 나눠 셈하기 · 번호 다시 놓기, 574차 +1 판 부품 DXF 나눠 적기, 565차 +1 재단 배치 나눠 셈하기, 561차 +1 축척을 고를 수 있는 보기인지, 291차 +3·294차 +3·317차 +1·382차 +1·SKP STL 변환 쪽 +1·480차 +1 문맥 할 일 안내·554차 +1 토막 색)·그림 틀 부름 9(자리 일곱), 짝 없는 것 열둘(시계 여덟·그림 틀 넷), 고친 것 둘(R3·R4) — 언어 바꾸기(약속 뒤)는 아래 줄
     const ids = Object.values(CALLS).flat();
-    expect([ids.filter((x) => x[0] === 'T').length, ids.filter((x) => x[0] === 'R').length, new Set(ids.filter((x) => x[0] === 'R')).size]).toEqual([32, 9, 7]);
+    expect([ids.filter((x) => x[0] === 'T').length, ids.filter((x) => x[0] === 'R').length, new Set(ids.filter((x) => x[0] === 'R')).size]).toEqual([34, 9, 7]);
     expect(Object.keys(ROWS).filter((id) => ROWS[id]!.alone)).toEqual(['T2', 'T6', 'T7', 'T16', 'T17', 'T23', 'T25', 'T27', 'R1', 'R2', 'R3', 'R4']);
     expect(Object.keys(ROWS).filter((id) => ROWS[id]!.verdict === '고침')).toEqual(['R3', 'R4']);
     // 약속 뒤 P17(언어 바꾸기): 바꾸기 차례 번호 — 늦게 온 앞 사전은 받음·받지 못함 모두 버린다

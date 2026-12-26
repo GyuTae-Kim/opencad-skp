@@ -26,13 +26,13 @@ import { mixNodes, mixText, uiText } from './i18n';
 import { moreBtn } from './more';
 import { type Owners, seater, type Unit, unitNos } from './owners';
 import { lotMark, NEST_FIRST, nestLength } from './neststore';
-import { hatched, sheetSvg, type ShopSheet } from './nestview';
+import { hatched, offSize, sheetMark, sheetSvg, type ShopSheet, type StockSheet } from './nestview';
 import { screenSegment, svgEl, type Overlay } from './overlay';
 import { groupSection, hint } from './panel';
 import { noOf } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { barHoles, barOf, joinBars, numbered, type Numbered, placesOf, rangeOf } from './laidbars';
-import { aimOf, cutKeys, handed, isHeld, type Laid, type LaidSheet, outOf, seatLaid, spoiled, type Spot } from './laid';
+import { aimOf, cutKeys, handed, idKey, isHeld, type Laid, type LaidSheet, outOf, seatLaid, spoiled, type Spot } from './laid';
 import { FACES } from './platetext';
 import type { PartPrints, PlateList, PlateRow } from './protocol';
 import type { RecutView, Spare } from './recut';
@@ -1124,6 +1124,27 @@ export class BarView {
       }),
       over: lots.reduce((s, x) => s + x.over.reduce((m, y) => m + y.n, 0), 0),
     };
+  }
+  /** 610차: 발주 목록에 쓸 원재들과 원재보다 긴 각재의 수(nestview.ts stock과 같다) */
+  stock(): { sheets: StockSheet[]; left: number } | null {
+    const [made, desk] = [this.now(), this.desk()];
+    if (!made || !desk) return null;
+    const cuts = cutKeys(desk.done);
+    const marks = readMarks(desk.done, desk.pieces).of;
+    const locks = this.locks(made);
+    const sheets = this.bars(made).map(({ lot, stock: x, no, own }): StockSheet => {
+      const { used = [], gone = [] } = x.laid ?? {};
+      const cut = [...own.map((c) => marks.has(keyOf(c.row, c.k))), ...used.map((s) => !!s.gone || cuts.has(idKey(s as Spot)))];
+      const by = new Map<Unit | null, number>();
+      for (const c of own) by.set(c.u, (by.get(c.u) ?? 0) + Math.round(1000 * (c.to - c.from)));
+      const size = [wholeOf(x, made.stock)];
+      return {
+        no, key: JSON.stringify([lot.size, lot.mats]), mats: lot.mats, dims: [...lot.size], size, turn: false, off: x.scrap !== undefined, part: x.part !== undefined || !!x.laid?.from,
+        cut: !locks.has(no) || !cut.includes(true) ? 0 : cut.includes(false) ? 1 : 2, rest: x.left >= this.worth ? [offSize([x.left], this.unit)] : [], by,
+        mark: sheetMark(no, size, [...own.map((c) => [c.from, c.to - c.from]), ...[...used, ...gone].map((p) => [p.x, p.dx])]),
+      };
+    });
+    return { sheets, left: made.lots.reduce((s, x) => s + x.over.reduce((m, y) => m + y.n, 0), 0) };
   }
   /** 가구를 나눈 것(나누지 않았으면 null) */
   private owners(): Owners | null {

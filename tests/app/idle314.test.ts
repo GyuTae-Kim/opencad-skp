@@ -535,6 +535,8 @@ describe('314차 소스 글 — 고리·시계 자리 표(자리마다 멈춤 �
     // 590차: 나눠 도는 것은 치수 도면(접거나 다시 그리기 시작하면 끝)도 함께 써 apartmesh.ts로 옮김
     'src/app/apartmesh.ts': [0, 1, 0],
     'src/app/apartview.ts': [0, 1, 0],
+    // 610차 +2 setTimeout: 발주 목록의 칸을 고친 다음 한 번 다시 그림(누르는 중이면 손을 뗀 다음 한 번) — 고리 아님, 칸이 없어졌으면 아무 일 없음
+    'src/app/stockview.ts': [0, 2, 0],
     // SKP STL 변환 쪽 +1 setTimeout: 내려받기 주소를 4초 뒤 한 번 풀고 끝(앱 exporter.ts와 같은 길 — 고리 아님)
     'src/convert/tool.ts': [0, 1, 0],
     'src/worker/textures.ts': [0, 1, 0],
