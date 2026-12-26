@@ -467,7 +467,7 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     const told = (x: Sagged): Mixed[] => [
       [`${fine(x.sag)} ${unit} 처짐`], mix`폭 ${F(`${n(x.span)} ${unit}`)}의 ${F(fmtNum(x.span / x.sag, 0))}분의 1`, mix`놓은 무게 ${F(mass(x.kg))}`, mix`받침 ${put(propped(x))}`,
       ...(x.lying.bands.length ? [['앞이나 밑에 붙인 띠까지 셈함']] : []), ...(x.lying.shy ? [['뒤에 닿기만 한 것은 받침으로 보지 않음']] : []),
-      ...(x.other === null ? [] : [v.fixed ? mix`끝이 얹혔을 뿐이면 ${F(`${fine(x.other)} ${unit}`)}` : mix`끝이 완전히 물렸으면 ${F(`${fine(x.other)} ${unit}`)}`]), ...(x.self ? [] : [['밀도를 넣지 않아 제 무게는 빠짐']]),
+      ...(x.other === null ? [] : [v.fixed ? mix`끝이 얹혔을 뿐이면 ${F(`${fine(x.other)} ${unit}`)}` : mix`끝이 완전히 물렸으면 ${F(`${fine(x.other)} ${unit}`)}`]), ...(x.self ? [] : [['밀도를 넣지 않아 제 무게는 빠짐']]), ...(x.even ? [['정사각형이라 결을 더 처지는 쪽으로 봄']] : []),
     ];
     const lines = new Map<string, number>();
     const say = (m: Mixed): void => { lines.set(mixText(m), (lines.get(mixText(m)) ?? 0) + 1); };

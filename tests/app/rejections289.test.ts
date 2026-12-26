@@ -220,7 +220,9 @@ const VOID_SITES: Record<string, How> = {
   // 618차 +1: 판마다 따로 넣는 무게를 적은 다음 다시 점검한다(run이 안에서 받는다)
   'checkview.ts this.furn.remember': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'checkview.ts this.run': { n: 6, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed, this\.report\] = /]] },
-  'checkview.ts this.print': { n: 1, inner: [['src/app/checkview.ts', 'print', /await this\.page\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  // 618차 검토: 도는 점검을 기다려 저장한다
+  'checkview.ts this.saveCsv': { n: 1, inner: [['src/app/checkview.ts', 'saveCsv', /await this\.settled\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'checkview.ts this.print': { n: 1, inner: [['src/app/checkview.ts', 'print', /await this\.settled\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'stepview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'stepview.ts this.print': { n: 2, inner: [['src/app/stepview.ts', 'print', /await this\.page\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'shopview.ts this.open': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },

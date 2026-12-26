@@ -52,6 +52,7 @@ afterEach(() => {
   i18n?.();
   i18n = null;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.body.replaceChildren();
   localStorage.clear();
   forgetChecks();
@@ -75,7 +76,7 @@ const open = async ({ scene, out }: Made, print?: number) => {
   bars.set(list, out.prints ?? null);
   const calls: string[] = [];
   const boxes: { min: readonly number[]; max: readonly number[] }[] = [];
-  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호'), rehung: () => void calls.push('다시 닮'), layAt: (row, nth) => out.lays?.[row]?.[nth] ?? null, widen: (no, mm) => void calls.push(`폭 ${no} ${mm.toFixed(1)}`) }, d, furn, nest, bars);
+  const view: CheckView = new CheckView({ goods: async () => goods, overlay: () => null, stage: () => stage, refresh: () => void calls.push('다시 맞춤'), fly: () => void calls.push('감'), camera: (b) => { boxes.push(b as never); return {} as never; }, reveal: () => void calls.push('3D로'), show: () => void calls.push('탭으로'), unlight: () => {}, track: (f) => void calls.push(f), out: () => void calls.push('번호'), rehung: () => void calls.push('다시 닮'), layAt: (row, nth) => out.lays?.[row]?.[nth] ?? null, widen: (no, mm) => void calls.push(`폭 ${no} ${mm.toFixed(1)}`), notify: (s) => void calls.push(`알림 ${s}`) }, d, furn, nest, bars);
   view.set(list, out.shapes!);
   view.render(root);
   view.open();
@@ -334,5 +335,49 @@ describe('604차: 만들기 전 점검', () => {
     await a.set('[data-check-mat^="e-"]', '');
     await vi.waitFor(() => expect(a.texts('.check-seen li').filter((s) => s.includes('파티클')).map((s) => s.replace('파티클', '')).join()).toMatch(/^[^가-힣]+$/), { interval: 5, timeout: 5_000 });
     history.replaceState(null, '', '/');
+  });
+  it('618차 검토: 값을 치고 바로 누른 「인쇄」와 「CSV 받기」는 다시 하는 점검을 기다려 새 값으로 낸다. 접거나 잘못 친 칸이 있으면 조용히 끝내지 않는다', async () => {
+    const a = await open(made);
+    const printed: string[] = [];
+    vi.spyOn(window, 'print').mockImplementation(() => { printed.push(document.querySelector('.print-checks')!.textContent!); window.dispatchEvent(new Event('afterprint')); });
+    const saved = vi.fn((_: Blob) => 'blob:x');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: saved, revokeObjectURL() {} }));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const $ = <E extends HTMLElement = HTMLButtonElement>(q: string): E => a.root.querySelector<E>(q)!;
+    /** 브라우저의 차례: 단추를 누르는 순간 칸이 초점을 잃어 change가 나고, 그 다음 click이 온다 */
+    const type = (k: string, v: string): void => { const el = $<HTMLInputElement>(`[data-check-field="${k}"]`); el.value = v; el.dispatchEvent(new Event('change')); };
+    type('load', '130');
+    expect(a.texts('.check-said')).toEqual(['점검하는 중…']);
+    $('.check-print').click();
+    $('.check-print').click();
+    $('.check-csv').click();
+    // 작업 묶음이 같은 때에 쪽을 물어도 서로 다시 시작시키지 않는다
+    const pack = a.view.pack('a4p', () => true);
+    await vi.waitFor(() => expect([printed.length, saved.mock.calls.length]).toEqual([1, 1]), { interval: 5, timeout: 5_000 });
+    expect([printed[0]!.includes('선반의 하중 130 kg/m²'), (await pack)!.textContent!.includes('선반의 하중 130 kg/m²')]).toEqual([true, true]);
+    // 쪽을 만드는 사이 다시 고치면 그 답으로 만든다
+    $('.check-print').click();
+    type('load', '140');
+    await vi.waitFor(() => expect(printed.length).toBe(2), { interval: 5, timeout: 5_000 });
+    expect(printed[1]).toContain('선반의 하중 140 kg/m²');
+    // 잘못 친 칸: 까닭이 보이고 그 칸으로 간다. 멈춘 점검이 도는 것처럼 보이지 않는다
+    type('load', '150');
+    type('angle', '없음');
+    $('.check-print').click();
+    await vi.waitFor(() => expect(document.activeElement).toBe($('[data-check-field="angle"]')), { interval: 5, timeout: 5_000 });
+    expect([a.texts('.nest-error'), a.texts('.check-said')]).toEqual([['0보다 크고 180까지인 각을 넣으세요.'], ['']]);
+    // 기다리는 사이에 접었다
+    type('angle', '90');
+    $('.check-print').click();
+    a.view.close();
+    const halted = '알림 만드는 동안 바뀐 것이 있어 인쇄하지 않았습니다. 다시 누르세요.';
+    await vi.waitFor(() => expect(a.calls.filter((x) => x.startsWith('알림'))).toEqual([halted]), { interval: 5, timeout: 5_000 });
+    // 가구를 나누지 못하면 점검하는 중에 멈추지 않는다
+    const lost = Promise.resolve(false);
+    vi.spyOn(a.furn, 'ready').mockImplementation(() => lost);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    a.view.open();
+    $('.check-print').click();
+    await vi.waitFor(() => expect([a.texts('.nest-error'), a.texts('.check-said'), printed.length]).toEqual([['점검하지 못했습니다.'], [''], 2]), { interval: 5, timeout: 5_000 });
   });
 });

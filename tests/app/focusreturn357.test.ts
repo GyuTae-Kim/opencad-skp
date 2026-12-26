@@ -457,6 +457,8 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
     [/^\s*rows\.lastElementChild!\.querySelector\('input'\)!\.focus\(\);$/, '여는 자리 — 「토막 더하기」로 생긴 줄의 첫 칸'],
   ],
   // 571차: 이름표 인쇄 — 잘못 친 칸으로, 묶음을 펴면 첫 칸으로
+  // 618차 검토: 만들기 전 점검에서 읽지 못한 칸이 있는 채 인쇄나 CSV를 누르면 그 칸으로(까닭은 그 위에 있다)
+  'app/checkview.ts': [[/\?\.focus\(\); return null; \}$/, '고칠 칸으로 — 읽지 못한 값(인쇄를 누른 때)']],
   'app/labelview.ts': [[/^\s*input\.focus\(\);$/, '고칠 칸으로 — 쓸 수 없는 이름표 용지의 값(인쇄를 누른 때)']],
   // 588차: 가공 도면 인쇄 — 잘못 친 칸으로, 묶음을 펴면 첫 칸으로
   'app/drawview.ts': [[/^\s*input\.focus\(\);$/, '고칠 칸으로 — 부품 목록에 없는 번호(인쇄를 누른 때)']],
@@ -561,7 +563,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 615차 마감 바꿔 보기: 단추로 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 고치던 칸(finishview.ts) +2(모두 preventScroll)
     // 616차 현장 벽에 맞추기: 단추로 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 고치던 칸(fitview.ts) +2(모두 preventScroll)
     // 617차 우리 장으로 벽 채우기: 펴고 접으면 그 단추, 지은 부엌을 열면 「처음 모형으로 돌아가기」(platesview.ts), 다시 그린 뒤 고치던 칸(runview.ts) +4(모두 preventScroll). 주석 지우기를 고쳐 다시 보인 견적서의 로고 빼기가 그 하나다
-    expect(calls).toBe(150);
+    // 618차 검토: 읽지 못한 칸으로(checkview.ts — 표) +1
+    expect(calls).toBe(151);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

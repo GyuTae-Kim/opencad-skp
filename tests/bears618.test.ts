@@ -122,6 +122,11 @@ describe('618차: 넘어짐', () => {
     const v: BearValues = { load: 100, least: 300, creep: 1, fixed: false, pull: null, push: 50, high: null, sizes: [], steps: [1, 10] };
     const sagged = run(sagAll(model, list, furn, ask, v));
     expect(sagged.filter((x) => x.lack).map((x) => [x.k, x.lack])).toEqual([[base - 1, 'hole'], [base + 5, 'free']]);
+    // 결에 직각인 값이 다른 재질: 긴 쪽(564)을 따라간 결은 2500, 정사각형은 어느 쪽인지 몰라 더 처지는 400으로 보고 그렇다고 한다
+    const oak: BearAsk = { ...ask, x: new Map([[matMark(['판']), '400']]) };
+    const flat = (d: number, x: BearAsk): { sag: number; even?: true } => { const own = [0, 1, 2]; const it: Solid[] = [...body.slice(0, 2), [18, 0, 400, 582, d, 418] as Box].map((b) => ({ tris: boxTris(b), board: true, hard: false })); const sight = new Sight([[1, 0, 0], [0, 1, 0], [0, 0, 1]], it, own); const one = { ...model, solids: it, aparts: own.map((i) => [i]), units: [{ unit: null, ask: { own, hard: [] }, sight, fronts: { leaves: [], drawers: [] } }] } as unknown as Model; const { sag, even } = run(sagAll(one, { rows: [{ mats: ['판'], size: [564, d, 18] }], joins: [] } as unknown as PlateList, furn, x, v)).find((q) => q.k === 2)!; return { sag, ...(even ? { even } : {}) }; };
+    const [long, square, plain] = [flat(400, oak), flat(564, oak), flat(564, ask)];
+    expect([near(square.sag, plain.sag * (2500 / 400), 0.02), near(long.sag, plain.sag, 0.02), square.even, long.even, plain.even]).toEqual([true, true, true, undefined, undefined]);
     const tips = run(tipAll(model, list, furn, ask, v, model.units.map((u) => actsOf(u.fronts, () => ''))));
     expect(tips.map((t) => [t.lack, t.bare, t.poses.map((p) => [p.pose, p.moved.length])])).toEqual([[undefined, 1, [['shut', 0], ['doors', 1], ['one', 2]]], ['hung', 0, []]]);
   });

@@ -4704,6 +4704,7 @@
   "끝이 얹혔을 뿐이면 {0}": "if the ends only rest: {0}",
   "끝이 완전히 물렸으면 {0}": "if the ends were fully fixed: {0}",
   "밀도를 넣지 않아 제 무게는 빠짐": "own weight left out because no density is entered",
+  "정사각형이라 결을 더 처지는 쪽으로 봄": "square panel, so the grain is taken in the direction that sags more",
   "가운데를 받치면 {0}": "with a support in the middle: {0}",
   "누운 판이 없음": "no horizontal panels",
   "하중을 넣지 않아 셈하지 않은 판 {0}개": "panels not calculated because no load is entered: {0}",

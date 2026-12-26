@@ -4704,6 +4704,7 @@
   "끝이 얹혔을 뿐이면 {0}": "{0}, wenn die Enden nur aufliegen",
   "끝이 완전히 물렸으면 {0}": "{0}, wenn die Enden fest eingespannt wären",
   "밀도를 넣지 않아 제 무게는 빠짐": "ohne Eigengewicht, da keine Dichte eingegeben ist",
+  "정사각형이라 결을 더 처지는 쪽으로 봄": "quadratische Platte, daher Faser in der Richtung mit der größeren Durchbiegung angenommen",
   "가운데를 받치면 {0}": "mit Stütze in der Mitte: {0}",
   "누운 판이 없음": "keine liegenden Platten",
   "하중을 넣지 않아 셈하지 않은 판 {0}개": "mangels Last nicht berechnete Platten: {0}",

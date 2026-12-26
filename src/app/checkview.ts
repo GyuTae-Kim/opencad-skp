@@ -63,6 +63,8 @@ export interface CheckHost {
   out(): void;
   /** 607차: 문을 여는 법을 고쳤다(조립 차례가 달라질 수 있다) */
   rehung?(): void;
+  /** 618차: 묶음이 접혔거나 목록이 바뀌어 여기에 말할 자리가 없을 때 */
+  notify?(text: string): void;
   /** 613차: 철물 구멍의 틀로 견준 것(기억한 틀이 없으면 null)과, 틀이 달라졌는지 볼 글 */
   sets?(): Promise<Awaited<ReturnType<SetsView['finds']>>>;
   setsSign?(): string;
@@ -158,6 +160,7 @@ const READ: Readonly<Record<Hinge, string>> = { left: '왼쪽 경첩을 찾음',
 /** 한 번에 그리는 줄의 수 */
 const LINES = 60;
 const FAILED = '점검하지 못했습니다.';
+const HALTED = '만드는 동안 바뀐 것이 있어 인쇄하지 않았습니다. 다시 누르세요.';
 const MARK = 'checks';
 const TINT = 'sag';
 /** 봐주는 만큼의 절반까지 · 봐주는 만큼까지 · 넘음 · 한계를 넣지 않음 */
@@ -210,6 +213,7 @@ export class CheckView {
   private clear(): void {
     this.turn++;
     [this.model, this.report, this.busy, this.failed, this.shown, this.ways, this.rows] = [null, null, false, '', LINES, null, LINES];
+    this.idle();
   }
   /** 가구를 나눈 것이나 철물에서 세는 것, 테이프의 두께가 달라졌다 */
   regroup(): void {
@@ -231,6 +235,7 @@ export class CheckView {
     this.release();
     this.turn++;
     this.busy = false;
+    this.idle();
   }
 
   // ───────────────────────── 셈 ─────────────────────────
@@ -267,16 +272,32 @@ export class CheckView {
     const own = new Map(this.furn.kept?.shelves);
     return { e: loadHeavy(store, 'e'), x: loadHeavy(store, 'x'), d: loadHeavy(store), iron: (k) => { const v = by.get(model.aparts[k]!.join()); return v === undefined ? null : Number(v); }, own: (i) => (own.size ? (own.get(this.furn.idOf(i)) ?? null) : null), crossed: (row) => this.nest.grainOf(row) === 'cross' };
   }
+  private readonly waits: (() => void)[] = [];
+  /** 도는 점검이 끝날 때까지. 다시 시작했으면 그것까지 */
+  private rest(): Promise<void> {
+    return new Promise((ok) => { this.waits.push(ok); });
+  }
+  private idle(): void {
+    for (const ok of this.waits.splice(0)) ok();
+  }
   private async run(): Promise<void> {
     const turn = ++this.turn;
     const alive = (): boolean => turn === this.turn;
     this.release();
     const values = this.values();
-    if (typeof values === 'string') return this.draw();
+    // 앞의 점검은 버렸으므로 읽지 못한 칸이 있으면 도는 것이 없다
+    if (typeof values === 'string') { this.busy = false; this.draw(); return this.idle(); }
     [this.busy, this.failed] = [true, ''];
     this.draw();
     try {
-      if (!(await this.furn.ready()) || !alive()) return;
+      // 나누는 동안 다시 나누기 시작했으면 그것까지. 나누지 못했으면 점검할 수 없다
+      for (let job = this.furn.ready(); !(await job); ) {
+        if (!alive()) return;
+        const next = this.furn.ready();
+        if (next === job) throw new Error('가구를 나누지 못해 점검하지 않음');
+        job = next;
+      }
+      if (!alive()) return;
       const goods = await this.host.goods();
       const counted = !!(await goods?.ready());
       if (!alive() || !this.list) return;
@@ -297,6 +318,8 @@ export class CheckView {
       if (!alive()) return;
       [this.busy, this.failed, this.report] = [false, FAILED, null];
       this.draw();
+    } finally {
+      if (alive()) this.idle();
     }
   }
   /** 끄지 않은 것들 */
@@ -547,6 +570,9 @@ export class CheckView {
     if (!body) return;
     const values = this.values();
     const bad = typeof values === 'string' ? values : null;
+    // 618차: 점검하는 동안이나 잘못 친 칸이 있어 목록을 비워도 높이를 지킨다. 줄어들면 누르고 있던 단추가 손가락 밑에서 밀려 누름이 사라진다
+    if (!this.busy && !bad) body.style.minHeight = '';
+    else if (!body.style.minHeight) body.style.minHeight = `${body.offsetHeight}px`;
     for (const el of body.querySelectorAll<HTMLInputElement>('[data-check-field]')) if (el.dataset.checkField === bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
     const error = body.querySelector<HTMLElement>('.nest-error')!;
     const why = bad ? (bad === 'angle' ? '0보다 크고 180까지인 각을 넣으세요.' : bad === 'sizes' ? '0보다 큰 두께를 쉼표로 나눠 넣으세요.' : bad === 'creep' ? '1이거나 1보다 큰 수를 넣으세요.' : (HEAVY as readonly string[]).includes(bad) && bad !== 'high' ? '0이거나 0보다 큰 수를 넣으세요.' : '0이거나 0보다 큰 길이를 넣으세요.') : this.failed;
@@ -564,7 +590,8 @@ export class CheckView {
     status.dataset.told = told;
     body.querySelector<HTMLButtonElement>('.check-tint')!.disabled = !!bad || (!this.busy && !report?.sagged.some((x) => !x.lack));
     this.shelves();
-    for (const q of ['.check-print', '.check-csv']) body.querySelector<HTMLButtonElement>(q)!.disabled = this.busy || !report || !!bad;
+    // 618차: 값을 치고 바로 누르면 그 칸의 change가 점검을 다시 시작한다. 그때 끄면 누름이 사라지므로 켜 두고, 누르면 끝난 답을 기다린다
+    for (const q of ['.check-print', '.check-csv']) body.querySelector<HTMLButtonElement>(q)!.disabled = !this.busy && !report && !bad;
     const doors = this.model?.doors ?? [];
     const box = body.querySelector<HTMLDetailsElement>('.check-doors')!;
     box.hidden = !doors.length;
@@ -682,7 +709,7 @@ export class CheckView {
         h('div', { class: 'file-acts' }, btn('check-tint', '처짐을 3D에 색으로 보이기', () => { this.tint(!this.tinted); if (this.tinted) this.host.reveal(); })),
         hint('초록은 봐주는 만큼의 절반까지, 노랑은 봐주는 만큼까지, 빨강은 넘은 것입니다. 봐주는 처짐을 비우면 모두 파랑입니다.')),
       h('p', { class: 'cmp-status check-said', role: 'status', ...SKIP }),
-      h('div', { class: 'file-acts' }, btn('check-again', '다시 점검', () => this.again()), btn('check-print', '인쇄', () => void this.print()), btn('check-csv', 'CSV 받기', () => this.saveCsv())),
+      h('div', { class: 'file-acts' }, btn('check-again', '다시 점검', () => this.again()), btn('check-print', '인쇄', () => void this.print()), btn('check-csv', 'CSV 받기', () => void this.saveCsv())),
       h('div', { class: 'cmp-list check-finds' }),
       h('details', { class: 'check-seen', hidden: true }, h('summary', {}, '본 것과 보지 못한 것'), h('ul', SKIP)),
       hint('컵 경첩은 축이 하나가 아니라서, 문의 경첩 쪽 변이 옆으로 나가지 않게 도는 것으로 보았습니다. 심이 있는 경첩은 그 심에서 돌립니다. 1.5 mm보다 얕게 스치는 것은 세지 않습니다.'),
@@ -769,10 +796,36 @@ export class CheckView {
 
   // ───────────────────────── 종이와 CSV ─────────────────────────
 
-  private async print(): Promise<void> {
-    const { turn } = this;
+  private readonly asked = new Set<string>();
+  /**
+   * 618차: 값을 치고 바로 누른 것이다. 도는 점검이 끝나기를 기다려 그 답으로 한다. 만드는 사이 다시 점검하기 시작했으면 그 답으로 다시 한다.
+   * 읽지 못한 칸이 있으면 그 칸으로 간다(까닭은 이미 화면에 있다). 접었거나 목록이 바뀌었으면 그만두고 그렇다고 말한다
+   */
+  private async settled<T>(what: string, make: (alive: () => boolean) => Promise<T | null>): Promise<T | null> {
+    if (this.asked.has(what)) return null;
+    this.asked.add(what);
+    const { list } = this;
     try {
-      const page = await this.page(() => turn === this.turn);
+      while (this.opened && this.list === list) {
+        if (this.busy) await this.rest();
+        else if (this.unread) { this.body?.querySelector<HTMLElement>('[data-check-field][aria-invalid]')?.focus(); return null; }
+        // 점검하지 못한 까닭은 이미 화면에 있다
+        else if (!this.report) return null;
+        else {
+          const { turn } = this;
+          const got = await make(() => turn === this.turn);
+          if (got !== null) return got;
+        }
+      }
+      this.host.notify?.(HALTED);
+      return null;
+    } finally {
+      this.asked.delete(what);
+    }
+  }
+  private async print(): Promise<void> {
+    try {
+      const page = await this.settled('print', (alive) => this.page(alive));
       if (!page) return;
       const [w, tall] = PAPERS[this.paper]!;
       printPages(h('div', { class: 'print-sheet print-steps print-checks', 'aria-hidden': 'true', ...SKIP, translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:${MARGIN}mm}`), page));
@@ -794,7 +847,8 @@ export class CheckView {
   /** 608차: 작업 묶음에 넣을 쪽. 펴지 않았어도 점검한다. 멈췄으면 null */
   async pack(paper: string, alive: () => boolean): Promise<HTMLElement | null> {
     for (;;) {
-      if (!this.report || this.busy) await this.run();
+      if (this.busy) await this.rest();
+      else if (!this.report) await this.run();
       if (!alive()) return null;
       const { turn } = this;
       // 그사이 다시 점검하기 시작했으면 그 답으로
@@ -880,10 +934,17 @@ export class CheckView {
       comma,
     );
   }
-  private saveCsv(): void {
-    save(this.csv(document.documentElement.lang), nameOf(this.d.name, '-checks.csv'));
-    this.host.track('csv');
-    this.host.out();
+  private async saveCsv(): Promise<void> {
+    try {
+      if ((this.busy || !this.report || this.unread) && !(await this.settled('csv', () => Promise.resolve(true)))) return;
+      save(this.csv(document.documentElement.lang), nameOf(this.d.name, '-checks.csv'));
+      this.host.track('csv');
+      this.host.out();
+    } catch (e) {
+      console.error(e);
+      this.failed = 'CSV를 저장하지 못했습니다';
+      this.draw();
+    }
   }
 }
 const span = ([lo, hi]: readonly [V3, V3]): number => Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);

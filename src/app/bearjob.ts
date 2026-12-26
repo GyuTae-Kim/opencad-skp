@@ -61,6 +61,8 @@ export interface Sagged {
   kg: number;
   /** 제 무게까지 넣었나 */
   self: boolean;
+  /** 정사각형이라 결을 더 처지는 쪽으로 보았다 */
+  even?: true;
   /** 처짐이 봐주는 만큼의 몇 배인가. 한계가 없으면 null */
   ratio: number | null;
   fixes: { thick?: [t: number, sag: number]; wide?: [w: number, sag: number]; mid?: number };
@@ -134,14 +136,17 @@ export function* sagAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
       const across = real(ask.x, mark) ?? e!;
       // 결은 긴 쪽을 따라간다
       const grainX = (Math.abs(r.size[0] - L) <= Math.abs(r.size[0] - D)) !== ask.crossed(row);
-      const both: [number, number] = grainX ? [e!, across] : [across, e!];
+      // 정사각형은 크기로 결의 쪽을 알 수 없다: 두 쪽을 다 셈해 더 처지는 쪽으로
+      const even = Math.abs(L - D) < 0.5 && across !== e;
+      let both: [number, number] = grainX || even ? [e!, across] : [across, e!];
       const dense = real(ask.d, mark);
       const key = JSON.stringify([size.map((x) => x.toFixed(1)), both, dense, kg!.toFixed(3), lying.bears.map(({ why, hold: h }) => [why, ...[h.x0, h.x1, h.y0, h.y1].map((x) => x.toFixed(1)), h.loose]), lying.bands.map((b) => [b.y, b.x0, b.x1, b.wide, b.tall, b.off].map((x) => x.toFixed(1)))]);
       let got = known.get(key);
       if (got === undefined) {
         const per = (t: Turn): { sag: number; span: number; mid: number } | null => { const a = askOf(lying, both, dense, kg!, t); const s = sagOf(a); if (!s) return null; const holds = a.holds.map((hold) => ({ hold })); return { sag: s.most * v.creep, ...spanOf(a.size, holds, s.at) }; };
         const plain: Turn = { t: T, f: 1, fixed: v.fixed, mid: null };
-        const now = per(plain);
+        let now = per(plain);
+        if (even && now) { const had = both; both = [across, e!]; const turned = per(plain); if (turned && turned.sag > now.sag) now = turned; else both = had; }
         yield;
         if (!now) got = null;
         else {
@@ -168,7 +173,7 @@ export function* sagAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
         known.set(key, got);
         yield;
       }
-      out.push(got ? { ...base, ...got, self: dense !== null } : { ...base, lack: 'free' });
+      out.push(got ? { ...base, ...got, self: dense !== null, ...(even ? { even } : {}) } : { ...base, lack: 'free' });
     }
   }
   return out;
