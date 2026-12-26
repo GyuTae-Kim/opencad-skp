@@ -81,7 +81,7 @@ export interface Gathered extends LoadWorld {
   odd: ReadonlyMap<number, number>;
 }
 /** sizes: 가구마다 구한 크기를 두는 곳(든 것이 같으면 다시 재지 않는다), heavy: 재질의 지문 → 밀도(kg/m³), moved: 다른 묶음으로 옮긴 부품들 */
-export function* gatherLoads(d: SkpDoc, furn: Pick<FurnView, 'aparts' | 'units' | 'facing' | 'owner'>, list: PlateList, volumes: readonly number[], kinds: readonly LoadKind[], rules: Pick<LoadRules, 'solo'>, heavy: ReadonlyMap<string, string>, per: number, sizes: Map<string, readonly number[]>, moved: ReadonlySet<string> = new Set()): Generator<void, Gathered> {
+export function* gatherLoads(d: SkpDoc, furn: Pick<FurnView, 'aparts' | 'units' | 'facing' | 'owner'>, list: PlateList, volumes: readonly number[], kinds: readonly LoadKind[], rules: Pick<LoadRules, 'solo'>, heavy: ReadonlyMap<string, string>, per: number, sizes: Map<string, readonly number[]>, moved: ReadonlySet<string> = new Set(), /** 612차: 철물의 종류 → 하나의 무게(kg) */ iron: ReadonlyMap<string, string> = new Map()): Generator<void, Gathered> {
   const { aparts } = furn;
   const units = unitsOf(furn);
   const unitAt = new Map(units.flatMap((u) => u.own.map((i) => [i, u.no] as const)));
@@ -121,5 +121,5 @@ export function* gatherLoads(d: SkpDoc, furn: Pick<FurnView, 'aparts' | 'units' 
     if (own.length && !sizes.has(id)) sizes.set(id, (yield* standing(d, furn, own, u)).size);
     made.push({ no: u.no, size: sizes.get(id) ?? null });
   }
-  return { parts, goods: [...goods.values()], units: made, sizes: new Map(kinds.map((k) => [k.key, k.size])), per, odd };
+  return { parts, goods: [...goods.values()], units: made, sizes: new Map(kinds.map((k) => [k.key, k.size])), weights: new Map(kinds.flatMap(({ key }): [string, number][] => { const kg = iron.get(key); return kg ? [[key, Number(kg)]] : []; })), per, odd };
 }

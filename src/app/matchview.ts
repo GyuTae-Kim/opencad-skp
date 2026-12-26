@@ -193,7 +193,7 @@ export class MatchView implements NestMatch {
     const nth = /[([]\s*(\d+)\s*\//.exec(typed.normalize('NFKC'))?.[1];
     const every = [...this.at.values()].filter((b) => b.row === row && (nth === undefined || b.nth === Number(nth) - 1));
     const odd = [...this.boards!.odd].filter(([key]) => key.startsWith(`${row} `)).map(([, why]) => why);
-    if (!every.length) return fail(odd.includes('lean') ? mix`${name}: 앞에서 보아 비스듬히 놓여 결을 맞출 수 없습니다.` : !odd.length ? mix`${name}: 놓인 자리를 알지 못합니다.` : this.furn.units.length ? mix`${name}: 앞을 보는 판이 아닙니다. 가구의 앞이 잘못 정해졌으면 「치수 도면」에서 그 가구를 고르고 「앞으로 볼 쪽」을 바꾸세요.` : mix`${name}: 앞을 보는 판이 아닙니다.`);
+    if (!every.length) return fail(odd.includes('lean') ? mix`${name}: 앞에서 보아 비스듬히 놓여 결을 맞출 수 없습니다.` : !odd.length ? mix`${name}: 놓인 자리를 알지 못합니다.` : this.furn.units.length ? mix`${name}: 앞을 보는 판이 아닙니다. 가구의 앞이 잘못 정해졌으면 「치수 도면」에서 그 가구를 고르고 「앞으로 볼 쪽」을 바꾸세요.` : mix`${name}: 앞을 보는 판이 아닙니다. 가구의 앞이 잘못 정해졌으면 「치수 도면」에서 「앞으로 볼 쪽」을 바꾸세요.`);
     const own = this.groups[k]!.ids;
     const free = every.filter((b) => !this.groups.some((g) => g.ids.includes(b.id)));
     if (!free.length) {

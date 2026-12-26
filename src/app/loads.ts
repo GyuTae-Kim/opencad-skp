@@ -8,6 +8,7 @@
  * - 크기는 놓는 쪽을 바꿀 수 있으므로 긴 쪽부터 견준다
  * - 이름표를 뽑거나 실으면 묶음들을 적어 둔다(LoadRec). 실은 묶음은 설계를 고쳐도 번호와 든 것이 그대로다. 싣지 않은 묶음은 그 가구에 드는 것이 그대로면 그대로고, 달라졌으면 그 가구의 것만 다시 싸며 번호는 쓰던 것부터 쓴다
  * - 607차: 사람이 다른 묶음으로 옮긴 부품(moved)은 적어 둔 묶음의 번호를 따라간다. 설계를 고쳐 다시 싸도 그 번호의 묶음에 들고, 그 번호를 쓰는 묶음이 없어졌으면 저희끼리 그 번호의 묶음이다. 한계를 넘어도 되돌리지 않고 넘었다고 한다
+ * - 612차: 묶음의 무게에 철물의 무게도 넣는다. 사람이 종류마다 넣은 것만 쓰고, 넣지 않은 것은 몇 가지인지 센다(bare). 앞 판에서 실은 묶음의 무게에는 철물이 들지 않았다
  * - 일의 양: 부품의 수 × 한 묶음에 놓은 줄의 수(똑같은 부품은 앞의 것이 든 묶음부터 본다)
  */
 import { carryMarks, type DonePiece, keyOf, type PieceId, type Pieces } from './shopmarks';
@@ -54,6 +55,8 @@ export interface LoadWorld {
   units: readonly { no: number; size: readonly number[] | null }[];
   /** 철물의 종류마다의 크기(mm) */
   sizes: ReadonlyMap<string, readonly number[]>;
+  /** 612차: 철물의 종류마다 하나의 무게(kg). 넣지 않은 것은 없다 */
+  weights?: ReadonlyMap<string, number>;
   /** 무게를 적는 단위 하나의 kg(kg이면 1). 소수 첫째 자리로 맺은 것을 견주고 더한다 */
   per: number;
 }
@@ -68,6 +71,8 @@ export interface Load {
   goods: readonly (readonly [key: string, n: number])[];
   size: readonly number[] | null;
   kg: number | null;
+  /** 612차: 무게를 넣지 않아 kg에 들지 않은 철물의 종류 수 */
+  bare?: number;
   over: { kg?: true; size?: true };
   /** 실었다. 이 번호와 이 내용으로 이름표를 뽑았다 */
   on?: true;
@@ -294,9 +299,17 @@ export function* planLoads(w: LoadWorld, r: LoadRules, had: readonly Load[] = []
     if (g) put(g, x);
   }
   const kgOf = (l: readonly LoadPart[]): number | null => (l.length && l.every((x) => x.kg !== null) ? l.reduce((n, x) => n + x.kg!, 0) : null);
+  /** 부품과 철물의 무게. 부품 가운데 모르는 것이 있거나 아는 것이 하나도 없으면 null이다 */
+  const mass = (l: readonly LoadPart[], goods: Load['goods']): Pick<Load, 'kg' | 'bare'> => {
+    const own = goods.map(([key, n]) => ({ n, one: w.weights?.get(key) }));
+    const bare = own.filter((x) => x.one === undefined).length;
+    const iron = own.reduce((n, x) => n + x.n * (x.one ?? 0), 0);
+    const kg = l.length ? kgOf(l) : null;
+    return { kg: l.length ? kg === null ? null : kg + iron : bare < own.length ? iron : null, ...(bare ? { bare } : {}) };
+  };
   const load = (g: Group, parts: readonly LoadPart[], order: readonly string[], size: readonly number[] | null): Load => {
-    const kg = kgOf(parts);
-    return { no: 0, kind: g.kind, unit: g.unit, parts: order, goods: g.goods, size, kg, over: overOf(size, kg, r, w.per) };
+    const m = mass(parts, g.goods);
+    return { no: 0, kind: g.kind, unit: g.unit, parts: order, goods: g.goods, size, ...m, over: overOf(size, m.kg, r, w.per) };
   };
   const made: Load[] = [];
   const fresh: { load: Load; nos: number[] }[] = [];
@@ -324,8 +337,10 @@ export function* planLoads(w: LoadWorld, r: LoadRules, had: readonly Load[] = []
   const join = (x: Load, more: readonly LoadPart[]): Load => {
     const all = [...x.parts.map((k) => partOf.get(k)!), ...more];
     const s = x.kind === 'whole' ? null : stackOf(all);
-    const [size, kg] = [s && all.length ? s.size : x.size, kgOf(all)];
-    return { ...x, parts: x.kind === 'flat' ? s!.order() : all.map((p) => p.key), moved: more.map((p) => p.key), size, kg, over: overOf(size, kg, r, w.per) };
+    const { bare: _, ...rest } = x;
+    void _;
+    const [size, m] = [s && all.length ? s.size : x.size, mass(all, x.goods)];
+    return { ...rest, parts: x.kind === 'flat' ? s!.order() : all.map((p) => p.key), moved: more.map((p) => p.key), size, ...m, over: overOf(size, m.kg, r, w.per) };
   };
   const lone = (no: number, l: readonly LoadPart[]): Load => ({ no, kind: 'flat', unit: l.every((p) => p.unit === l[0]!.unit) ? l[0]!.unit : -1, parts: [], goods: [], size: null, kg: null, over: {}, ...(had.some((x) => x.no === no && x.out && x.parts.length === l.length && !x.gone && !x.hid) ? { out: true as const } : {}) });
   return numbered([...held, ...made], fresh, pins, lone, join);
@@ -458,7 +473,7 @@ export function mergeLoads(mine: LoadRec | undefined, theirs: LoadRec | undefine
 
 const KINDS = ['whole', 'flat', 'solo', 'goods'] as const;
 const fine = (v: number): number => Math.round(1000 * v) / 1000;
-export const packLoads = ({ sign, loads, site }: LoadRec): unknown => [sign, loads.map((x) => [x.no, KINDS.indexOf(x.kind), x.unit, (x.on ? 1 : 0) + (x.out ? 2 : 0), x.size?.map(fine) ?? 0, x.kg === null ? 0 : fine(x.kg), x.goods, x.spots.map((s) => [s.no, s.at, s.path, s.own, s.unit, ...(s.by ? [1] : [])]), ...(x.gone ? [x.gone] : [])]), ...(site ? [site] : [])];
+export const packLoads = ({ sign, loads, site }: LoadRec): unknown => [sign, loads.map((x) => [x.no, KINDS.indexOf(x.kind), x.unit, (x.on ? 1 : 0) + (x.out ? 2 : 0), x.size?.map(fine) ?? 0, x.kg === null ? 0 : fine(x.kg), x.goods, x.spots.map((s) => [s.no, s.at, s.path, s.own, s.unit, ...(s.by ? [1] : [])]), ...(x.gone || x.goods.length ? [x.gone ?? []] : []), ...(x.goods.length ? [x.bare ?? 0] : [])]), ...(site ? [site] : [])];
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const whole = (v: unknown, from = 0): v is number => Number.isSafeInteger(v) && (v as number) >= from;
 const isMark = (v: unknown): v is string => typeof v === 'string' && /^(?:[0-9a-f]{8})?$/.test(v);
@@ -468,13 +483,13 @@ export function readLoads(v: unknown): LoadRec | null {
   const [sign, all, site] = list(v);
   const nos = new Set<number>();
   const loads = list(all).map((x): SavedLoad | null => {
-    const [no, kind, unit, flags, size, kg, goods, spots, gone] = list(x);
+    const [no, kind, unit, flags, size, kg, goods, spots, gone, bare] = list(x);
     const g = list(goods).map((y) => list(y));
     const s = list(spots).map((y): LoadSpot | null => { const [n, at, path, own, u, by] = list(y); return whole(n, 1) && typeof at === 'string' && at.length < 60 && isMark(path) && isMark(own) && whole(u) ? { no: n, at, path, own, unit: u, ...(by === 1 ? { by: true as const } : {}) } : null; });
     const lost = list(gone).map((y) => list(y));
-    if (!whole(no, 1) || nos.has(no) || !whole(kind) || !KINDS[kind] || !whole(unit, -2) || !whole(flags) || flags > 3 || (size !== 0 && !(list(size).length === 3 && list(size).every(real))) || !real(kg) || g.some((y) => !isMark(y[0]) || !whole(y[1], 1)) || s.some((y) => !y) || lost.some((y) => !whole(y[0]) || !whole(y[1], 1))) return null;
+    if (!whole(no, 1) || nos.has(no) || !whole(kind) || !KINDS[kind] || !whole(unit, -2) || !whole(flags) || flags > 3 || (size !== 0 && !(list(size).length === 3 && list(size).every(real))) || !real(kg) || g.some((y) => !isMark(y[0]) || !whole(y[1], 1)) || s.some((y) => !y) || lost.some((y) => !whole(y[0]) || !whole(y[1], 1)) || (bare !== undefined && !whole(bare))) return null;
     nos.add(no);
-    return { no, kind: KINDS[kind], unit, spots: s as LoadSpot[], goods: g as [string, number][], size: size === 0 ? null : (size as number[]), kg: kg || null, ...(flags & 1 ? { on: true as const } : {}), ...(flags & 2 ? { out: true as const } : {}), ...(lost.length ? { gone: lost as [number, number][] } : {}) };
+    return { no, kind: KINDS[kind], unit, spots: s as LoadSpot[], goods: g as [string, number][], size: size === 0 ? null : (size as number[]), kg: kg || null, /* 612차 전에 적은 무게에는 철물이 들지 않았다 */ ...((bare ?? g.length) ? { bare: bare ?? g.length } : {}), ...(flags & 1 ? { on: true as const } : {}), ...(flags & 2 ? { out: true as const } : {}), ...(lost.length ? { gone: lost as [number, number][] } : {}) };
   });
   return typeof sign === 'string' && sign.length < 100 && loads.length && loads.every((x) => x) ? { sign, loads: loads as SavedLoad[], ...(site && isMark(site) ? { site } : {}) } : null;
 }

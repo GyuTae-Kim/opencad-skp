@@ -90,6 +90,23 @@ describe('593차: 고친 것을 파일마다 기억한다', () => {
     const again = await open([[A, [0, 0, 0], I, 9], [A, [600, 0, 0], I, 1], [group('새 이름', cabinet('B', 1000)), [1200, 0, 0], I, 2], [A, [3100, 500, 0], spin(180), 4]], 2, s);
     expect([[...again.inner.no].sort(), again.inner.missed, Object.keys((JSON.parse(s.m.get(KEEP_KEY)!) as { files: object }).files).length]).toEqual([[31, 32, 34, 35], null, 2]);
   });
+  it('612차: 가구가 하나뿐인 파일에서도 앞을 고르고 기억한다. 다음 판에서 장이 더해져도, 둘 가운데 하나를 지워 하나만 남아도 그 장의 앞이다', async () => {
+    const s = store();
+    /** 무늬 잇기 · 점검 · 견적서가 묻는 꼴(0번)과 치수 도면이 묻는 꼴 */
+    const asked = (view: FurnView): number[] => [{ no: 0, name: [], own: view.aparts.map((_, i) => i) }, view.whole].map((u) => { const g = view.facing(u); let r = g.next(); while (!r.done) r = g.next(); return r.value; });
+    const one = await open([row[0]!], 1, s);
+    expect([one.view.units.length, asked(one.view)]).toEqual([0, [0, 0]]);
+    one.view.face(one.view.whole, 2);
+    const again = await open([row[0]!], 1, s);
+    expect([asked(one.view), asked(again.view), again.view.sideOf(again.view.whole)]).toEqual([[2, 2], [2, 2], 2]);
+    // 장을 하나 더한 판: 앞의 장만 고른 앞이고, 거기에서 새 장의 앞도 고른다
+    const two = await open(row.slice(0, 2), 2, s);
+    expect(two.view.units.map((u) => { const g = two.view.facing(u); let r = g.next(); while (!r.done) r = g.next(); return r.value; })).toEqual([2, 0]);
+    two.view.face(two.view.units[1]!, 1);
+    // 앞의 장을 지운 판
+    const left = await open([row[1]!], 3, s);
+    expect([left.view.units.length, asked(left.view), left.inner.missed?.sides]).toEqual([0, [1, 1], []]);
+  });
   it('GUID가 없는 파일은 같은 이름의 파일에서만 찾고, 이름과 자리가 다른 것을 가리키거나 같은 것이 둘이면 짝짓지 않는다', () => {
     const mark = (name: string, x: number, sum = 'aaaaaaaa', w = 600, own = ''): Mark => ({ path: own, own, name, def: '', n: 6, box: [x, 0, 0, x + w, 500, 720], sum });
     const [p, q] = ['11111111', '22222222'];

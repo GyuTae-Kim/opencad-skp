@@ -40,7 +40,7 @@ const picked = ({ goods = [], aside: { props = [], open = [], shut = [] } = {} }
 /** 기억한 것의 갈래 */
 const sorts = (k: Kept): Mixed => joinMixed([
   ...(k.no ? [['가구 번호']] : []),
-  ...(k.sides?.length ? [[`앞으로 볼 쪽 ${fmtCount(k.sides.length)}개`]] : []),
+  ...(k.sides?.length || k.lone ? [[`앞으로 볼 쪽 ${fmtCount((k.sides?.length ?? 0) + (k.lone ? 1 : 0))}개`]] : []),
   ...(k.turns?.length ? [[`부품마다 90° 돌리기 ${fmtCount(k.turns.length)}개`]] : []),
   ...(k.pack ? [['작업 묶음에 넣을 것']] : []),
   ...(picked(k) ? [[`철물 목록에서 고른 것 ${fmtCount(picked(k))}종`]] : []),

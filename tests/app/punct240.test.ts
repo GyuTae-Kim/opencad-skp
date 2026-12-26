@@ -502,7 +502,12 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 602차 굳은 원재의 번호들
   'app/laidbars.ts': [["return runs.map(([a, b]) => (a === b ? n(a) : `${n(a)}~${n(b)}`)).join(', ');", 'num']],
   // 565차: 재단 배치 — 이름과 번호 잇기, CSV 칸, DXF 원판 글의 재질(파일 글)
+  // 612차: 끝까지 자를 수 없게 서로 물린 부품들(틀 열쇠에 끼운 이름들)
+  'app/sawview.ts': [['mix`끝에서 끝까지 잘라 나눌 수 없게 놓여', 'dict']],
   'app/nestview.ts': [
+    // 612차: 이름표의 무늬 묶음과 원판 · 걸음(옮긴 글끼리), 겹쳐 켤 원판의 번호들(틀 열쇠)
+    ['at.set(key, [at.get(key), mixText([`원판 ${no} 걸음', 'same'],
+    ['번 원판은 부품과 자리가 모두 같아 겹쳐 켭니다.`;', 'dict'],
     ["text(r.names.map(plain).join(' / ')), String(count)", 'dict'],
     // 575차: 배치 CSV의 엣지 칸(마디마다 사전), 배치 DXF에서 셈하지 못한 부품의 이름 뒤 「마감 크기」
     ['const taped = rows.map((r) => (r.rims ? rimTexts(', 'dict'],
@@ -568,6 +573,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/sheetlay.ts': [["...mixNodes([F(title.file)]), ` · ${today()}`", 'same']],
   // 601차 작업장 화면: 부품의 크기, 든 가구와 놓인 원판(저마다 옮긴 글을 쉼표로)
   'app/shopview.ts': [
+    // 612차: 겹쳐 켤 원판의 번호들(틀 열쇠)
+    ["h('h3', SKIP, ...mixNodes(joinMixed([nos.length > 1 ? mix`${", 'dict'],
     ["return [sawn ? `재단 ${", 'num'],
     ["...(x.size.length ? [[`${x.size.map(n).join(' × ')} ${unit}`]] : [])", 'num'],
     ["h('span', SKIP, ...mixNodes(joinMixed(l.map((m) => [F(mixText(m))]), ', ')))", 'same'],
@@ -635,6 +642,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 606차 포장과 출고: 크기의 세 수, 부품의 번호와 개수, 묶음의 번호들(수와 부호), 재질의 이름들(파일 글), 싣지 않은 것과 살필 것(틀 열쇠)
   'app/loadview.ts': [
+    // 612차: 무게를 넣지 않은 철물의 이름들(틀 열쇠)
+    ['mix`무게를 넣지 않아 묶음의 무게에 들지 않은 철물 ${', 'dict'],
     ["return mm ? `${mm.map((v) => fmtNum(", 'num'],
     ["return [...this.tally(parts)].map((x) => timesText(...x)).join(', ');", 'num'],
     // 607차: 옮긴 부품의 번호와 개수, CSV의 든 것과 비고(옮긴 글끼리), 고를 묶음의 번호와 이름
@@ -849,7 +858,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 609차 여러 현장: 사전 +9 · 같음 +1 · 수 +1 · 파일 글 +3
     // 610차 가진 재료와 발주, 현장마다의 엣지와 철물의 값: 사전 +14 · 같음 +1 · 수 +4 · 파일 글 +5
     // 611차 나란한 문짝의 무늬 잇기, 모은 현장의 각재와 가공 도면: 사전 +23 · 수 +3 · 파일 글 +1
-    expect(counts).toEqual({ dict: 348, same: 53, num: 71, file: 52, code: 27 });
+    // 612차 원판을 켜는 차례와 철물의 무게: 사전 +4 · 같음 +1
+    expect(counts).toEqual({ dict: 352, same: 54, num: 71, file: 52, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

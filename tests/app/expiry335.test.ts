@@ -38,6 +38,7 @@ import { LOAD_KEY } from '../../src/app/loadstore';
 import { QUOTE_KEY } from '../../src/app/quotestore';
 import { SHEETS_KEY } from '../../src/app/sheetstore';
 import { KEEP_KEY } from '../../src/app/keepkey';
+import { SAW_KEY } from '../../src/app/sawstore';
 import { PAPER_KEY } from '../../src/app/paperstore';
 import { SkpViewerApp } from '../../src/app/app';
 import { installLocalization } from '../../src/app/i18n';
@@ -75,6 +76,8 @@ const STORES: [where: string, name: string, limit: string, wipe: string, know: s
   ['localStorage', CHAR_KEYS_KEY, '0/1', '브라우저 지움', '문자 키 칸(기본값)'],
   // 566차
   ['localStorage', NEST_KEY, '단위마다 칸 넷과 돌리기·묶음 100개(두께·재질 이름은 지문만)', '오래전에 쓴 묶음부터·브라우저 지움', '「원판에 앉히기」 안내(이 브라우저에 기억)와 칸에 보이는 값'],
+  // 612차
+  ['localStorage', SAW_KEY, '값마다 40자, 겹칠 수는 20까지(미터와 인치 한 벌씩)', '브라우저 지움', '칸(원판을 켜는 차례 — 조기대의 가장 먼 자리 · 가장 긴 켜기 · 먼저 켤 쪽 · 겹쳐 켤 장수). 여기서 고른 것은 이 브라우저에 기억한다고 칸 아래에 적음'],
   // 574차
   ['localStorage', EDGE_KEY, '재질 100개(이름은 지문만)', '오래전에 고른 재질부터·고르기 끔·브라우저 지움', '「옆면 재질과 엣지」 안내(이 브라우저에 기억)와 체크'],
   ['localStorage', LABEL_KEY, '단위마다 종이와 칸 여섯', '브라우저 지움', '「이름표 인쇄」 안내(이 브라우저에 기억)와 칸에 보이는 값'],
@@ -109,7 +112,7 @@ function srcFiles(): [string, string][] {
 describe('335차 (A) (가)·(나) 자료 자리 표 — 열쇠·한도가 소스와 같고, persist()를 저절로 부르지 않는다', () => {
   it('IndexedDB 셋·localStorage 스물·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
     const c = checker();
-    c.see(`시험 틀: 자리 ${STORES.length}(스물넷)`, STORES.length === 24);
+    c.see(`시험 틀: 자리 ${STORES.length}(스물다섯)`, STORES.length === 25);
     // 열쇠·한도(바뀌면 표와 카드 안내를 함께 본다)
     c.see(`최근 문서 DB ${RECENT_DB}/${RECENT_STORE}·${RECENT_DATA_STORE}`, RECENT_DB === 'opencad-skp' && RECENT_STORE === 'recent' && RECENT_DATA_STORE === 'recent-data');
     c.see(`최근 문서 한도 ${RECENT_MAX}개·${RECENT_MAX_BYTES} B·공유 자리 ${SHARED_MAX_AGE_MS} ms`, RECENT_MAX === 8 && RECENT_MAX_BYTES === 60 * MB && SHARED_MAX_AGE_MS === 600_000);

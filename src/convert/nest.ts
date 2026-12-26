@@ -95,6 +95,8 @@ export interface NestSheet {
   no?: number;
   hand?: 'on' | 'off';
   laid?: NestLaid;
+  /** 612차: 자르기 시작할 때 본 켜는 차례(sequence.ts marksOf). 굳은 장은 이것을 그대로 따라간다 */
+  saw?: readonly number[];
   /** 569차: 새 원판이 아니라 남은 토막이면 그 크기 */
   scrap?: Omit<NestScrap, 'count'>;
   pieces: NestPiece[];

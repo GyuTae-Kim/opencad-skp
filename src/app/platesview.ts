@@ -886,7 +886,8 @@ export class PlatesView {
         changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.quote, this.orders, this.steps, this.loads, this.installs, this.shop, this.checks, this.match].forEach((x) => x?.regroup()),
         show: () => host.show(),
         light: (x) => this.goFurn(x),
-        faced: () => this.match?.regroup(),
+        // 612차: 앞을 쓰는 것은 모두. 전에는 이미 연 점검 · 설명서 · 견적서 · 출고 · 설치도가 고치기 전의 앞에 남았다
+        faced: () => [this.steps, this.loads, this.installs, this.checks, this.quote, this.match].forEach((x) => x?.regroup()),
         apply: (kept, exact) => {
           this.pack?.apply(kept?.pack ?? null);
           this.goods?.apply(kept?.goods ?? null, kept?.aside ?? null);

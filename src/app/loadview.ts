@@ -5,6 +5,7 @@
  * - 이름표나 목록을 인쇄하거나 하나라도 실으면 지금의 묶음을 적어 둔다. 실은 묶음은 설계를 고쳐도 그대로이고, 이름표를 뽑은 뒤 달라진 묶음은 번호로 말한다
  * - 607차: 현장이나 고객의 이름은 이 파일의 것으로 기억한다. 비우면 견적서의 받는 사람의 첫 줄을, 그것도 없으면 파일 이름을 적는다. 견적서의 칸은 주소와 연락처까지 여러 줄을 적는 자리라 한 칸으로 합치지 않는다
  * - 607차: 부품을 다른 묶음으로 손으로 옮긴다. 옮긴 것도 묶음과 함께 적어 두고, 싸는 법을 고르면 모두 제자리로 돌린다
+ * - 612차: 철물도 종류마다 하나의 무게를 넣으면 묶음의 무게에 든다. 재질의 밀도처럼 이 브라우저에 기억하고, 넣지 않은 것은 몇 가지인지 묶음과 종이에 적는다
  * - 작업장 화면(shopview.ts)의 「묶음」이 같은 답을 쓴다: 실었다고 표시하면 여기와 출고 목록에도 나온다
  * - 일의 양: 처음에 부품에 든 삼각형의 수, 그 뒤로는 부품의 수
  */
@@ -48,7 +49,9 @@ const LINES = 60;
 /** 파운드 하나의 kg, 세제곱피트 하나의 세제곱미터 */
 const [LB, FT3] = [0.45359237, 0.3048 ** 3];
 const SIDES: readonly ((unit: string) => string)[] = [(u) => `가장 긴 쪽(${u}까지)`, (u) => `둘째로 긴 쪽(${u}까지)`, (u) => `가장 짧은 쪽(${u}까지)`];
-const WRONG = { kg: '무게는 0보다 큰 수로 넣으세요.', size: '크기는 0보다 큰 길이로 넣으세요.', heavy: '밀도는 0보다 큰 수로 넣으세요.' } as const;
+const WRONG = { kg: '무게는 0보다 큰 수로 넣으세요.', size: '크기는 0보다 큰 길이로 넣으세요.', heavy: '밀도는 0보다 큰 수로 넣으세요.', iron: '철물의 무게는 0보다 큰 수로 넣으세요.' } as const;
+/** 612차: 무게의 단위 하나의 kg */
+const MASS: Readonly<Record<string, number>> = { kg: 1, g: 0.001, lb: LB, lbs: LB, oz: LB / 16 };
 
 export class LoadView {
   private list: PlateList | null = null;
@@ -63,13 +66,15 @@ export class LoadView {
   private readonly sizes = new Map<string, readonly number[]>();
   private rules_: LoadRules | null = null;
   private heavy: Map<string, string>;
+  /** 612차: 철물의 종류 → 하나의 무게(kg) */
+  private iron: Map<string, string>;
   /** 저장하지 못했다 */
   private lost = false;
   private memo: { from: readonly unknown[]; loads: Load[] } | null = null;
   /** 읽지 못한 칸의 글과, 한 번에 보인 줄 */
   private readonly bad = new Map<string, { text: string; why: string }>();
-  private readonly shown = { loads: LINES, solo: LINES, units: LINES };
-  private readonly unfolded: { heavy?: boolean; units?: boolean; solo?: boolean; move?: boolean } = {};
+  private readonly shown = { loads: LINES, solo: LINES, units: LINES, iron: LINES };
+  private readonly unfolded: { heavy?: boolean; iron?: boolean; units?: boolean; solo?: boolean; move?: boolean } = {};
   /** 607차: 옮기려고 고른 것: 어느 묶음의 어느 번호 몇 개를 어디로(0: 새 묶음, −1: 제자리) */
   private hand = { from: 0, no: 0, n: '1', to: 0 };
   private said: Mixed = [];
@@ -83,6 +88,7 @@ export class LoadView {
     private readonly furn: FurnView,
   ) {
     this.heavy = loadHeavy(safeStorage());
+    this.iron = loadHeavy(safeStorage(), 'g');
   }
 
   set(list: PlateList | null, shapes: readonly (readonly PlateLoop[])[] = []): void {
@@ -176,7 +182,7 @@ export class LoadView {
       this.kinds = counted ? goods!.loads() : [];
       this.volumes ??= volumesOf(d, list, this.shapes);
       const moved = new Set(seatLoads(furn.marked()?.load, furn.pieces()).flatMap((x) => x.moved ?? []));
-      const world = await pace(gatherLoads(d, furn, list, this.volumes, this.kinds, this.rules, this.heavy, this.per, this.sizes, moved), alive);
+      const world = await pace(gatherLoads(d, furn, list, this.volumes, this.kinds, this.rules, this.heavy, this.per, this.sizes, moved, this.iron), alive);
       if (!world || !alive()) return false;
       this.world = world;
       this.host.changed();
@@ -288,8 +294,7 @@ export class LoadView {
   }
   /** 무게. 모르면 손으로 적을 자리 */
   weightOf(x: Load): Mixed {
-    const some = x.goods.length > 0;
-    return x.kg === null ? [F(`____ ${this.mass}`)] : some ? mix`${F(this.weight(x.kg))} + 철물` : [F(this.weight(x.kg))];
+    return x.kg === null ? [F(`____ ${this.mass}`)] : x.bare ? mix`${F(this.weight(x.kg))} + 무게 모르는 철물 ${fmtCount(x.bare)}종` : [F(this.weight(x.kg))];
   }
   /** 묶음마다 말할 것 */
   notes(x: Load): Mixed[] {
@@ -310,7 +315,7 @@ export class LoadView {
     const known = l.filter((x) => x.kg !== null);
     const kg = known.reduce((n, x) => n + Math.round(10 * weighed(x.kg!, this.per)), 0) / 10;
     const room = l.reduce((n, x) => n + (x.size ? x.size[0]! * x.size[1]! * x.size[2]! : 0), 0) / 1e9;
-    return joinMixed([[`모두 ${fmtCount(l.length)}묶음`], ...(known.length ? [known.length < l.length ? mix`무게를 아는 것만 ${F(`${fmtNum(kg, 1)} ${this.mass}`)}` : [F(`${fmtNum(kg, 1)} ${this.mass}`)]] : []), ...(room ? [[F(this.inch ? `${fmtNum(room / FT3, 1)} ft³` : `${fmtNum(room, 2)} m³`)]] : [])]);
+    return joinMixed([[`모두 ${fmtCount(l.length)}묶음`], ...(known.length ? [known.length < l.length || l.some((x) => x.bare) ? mix`무게를 아는 것만 ${F(`${fmtNum(kg, 1)} ${this.mass}`)}` : [F(`${fmtNum(kg, 1)} ${this.mass}`)]] : []), ...(room ? [[F(this.inch ? `${fmtNum(room / FT3, 1)} ft³` : `${fmtNum(room, 2)} m³`)]] : [])]);
   }
   /** 모자라거나 살펴야 할 것. paper: 출고 목록에는 줄마다 적은 것과 작업장의 일은 되풀이하지 않는다 */
   lacks(paper = false): Mixed[] {
@@ -327,7 +332,9 @@ export class LoadView {
     const odd = [...(world?.odd ?? [])].reduce((n, [unit, k]) => n + (riding.has(unit) ? 0 : k), 0);
     const used = new Set(loads.map((x) => x.no));
     const gaps = Array.from({ length: this.of }, (_, i) => i + 1).filter((no) => !used.has(no));
-    const box = loads.some((x) => x.goods.length);
+    const box = loads.some((x) => x.kind === 'goods');
+    // 612차: 세는 철물 가운데 무게를 넣지 않은 종류
+    const plain = this.kinds.filter((k) => !this.iron.has(k.key) && loads.some((x) => x.goods.some(([key]) => key === k.key)));
     // 고친 파일에서 크기가 달라진 부품은 번호가 새것이라, 따로 쌀 것으로 고른 것이 풀린다
     const now = new Set(this.list!.rows.map((_, row) => soloPart(noOf(this.list!.rows, row))));
     const lost = rules.solo.filter((key) => key.startsWith('p') && !now.has(key)).map((key) => key.slice(1));
@@ -337,7 +344,8 @@ export class LoadView {
       ...(lost.length && !paper ? [mix`따로 쌀 것으로 골랐지만 지금 목록에 없는 부품: ${F(lost.join(', '))}`] : []),
       ...(stale.length && !paper ? [mix`이름표를 새로 인쇄할 묶음: ${nos(stale)}`] : []),
       ...(blank.length ? [mix`밀도를 넣지 않아 무게를 모르는 재질: ${F(blank.map((x) => mixText(x.name)).join(', '))}`, ...(rules.kg ? [['그 재질이 든 묶음은 무게의 한계를 넘는지 알 수 없습니다.']] : [])] : []),
-      ...(box ? [['철물의 무게와 철물 상자의 크기는 모형에서 알 수 없어 넣지 않았습니다.']] : []),
+      ...(plain.length ? [mix`무게를 넣지 않아 묶음의 무게에 들지 않은 철물 ${fmtCount(plain.length)}종: ${joinMixed(plain.map((k) => k.name), ', ')}`] : []),
+      ...(box ? [['철물 상자의 크기는 모형에서 알 수 없어 넣지 않았습니다.']] : []),
       ...(odd ? [[`판도 각재도 철물도 아닌 것 ${fmtCount(odd)}개는 어느 묶음에도 넣지 않았습니다. 따로 챙기세요.`]] : []),
       ...(gaps.length ? [mix`쓰지 않은 번호: ${F(gaps.join(', '))}`] : []),
     ];
@@ -401,7 +409,7 @@ export class LoadView {
           ...(x.size ? x.size.map((v) => num(v / per, digits, comma)) : ['', '', '']), x.size ? text(unit) : '',
           x.kg === null ? '' : num(weighed(x.kg, this.per), 1, comma), x.kg === null ? '' : text(this.mass),
           room === null ? '' : num(this.inch ? room / FT3 : room, 3, comma), room === null ? '' : text(this.inch ? 'ft³' : 'm³'),
-          x.on ? text(uiText('실었음')) : '', said([...(x.kg !== null && x.goods.length ? [['무게에 철물은 넣지 않음'] as Mixed] : []), ...this.notes(x)]),
+          x.on ? text(uiText('실었음')) : '', said([...(x.bare && x.kg !== null ? [[`무게에 넣지 않은 철물 ${fmtCount(x.bare)}종`] as Mixed] : []), ...this.notes(x)]),
         ];
       }),
       comma,
@@ -457,6 +465,13 @@ export class LoadView {
     this.job = null;
     this.turn++;
     void this.run();
+  }
+  /** 612차: 철물 하나의 무게를 kg의 글로. 단위를 붙이지 않으면 g(피트 · 인치 모형은 lb)이다. 자료에는 「110 g」으로도 「0.11 kg」으로도 적혀 있다 */
+  private readMass(s: string): string | null {
+    const [, n, unit] = /^(.*?)\s*(kg|g|lbs?|oz)?$/i.exec(s.normalize('NFKC'))!;
+    const v = readPrice(n!, this.comma);
+    const kg = v === null ? 0 : Number(v) * MASS[unit?.toLowerCase() ?? (this.inch ? 'lb' : 'g')]!;
+    return kg > 5e-7 ? String(+kg.toFixed(6)) : null;
   }
   private field(id: string, label: Mixed, value: string, why: string, set: (v: string) => boolean): HTMLElement {
     const bad = this.bad.get(id);
@@ -634,6 +649,21 @@ export class LoadView {
           this.again();
           return true;
         })))),
+      ...(this.kinds.length ? [this.fold('iron', `철물의 무게(${fmtCount(this.kinds.length)}종 가운데 ${fmtCount(this.kinds.filter((k) => this.iron.has(k.key)).length)}종을 넣음)`, false,
+        hint(this.inch ? '종류마다 하나의 무게를 넣으면 묶음의 무게에 더합니다. 단위를 붙이지 않으면 파운드(lb)이고, 「3.5 oz」처럼 붙여도 됩니다. 넣지 않은 철물은 몇 종인지 묶음에 적습니다.' : '종류마다 하나의 무게를 넣으면 묶음의 무게에 더합니다. 단위를 붙이지 않으면 그램(g)이고, 「1.2 kg」처럼 붙여도 됩니다. 넣지 않은 철물은 몇 종인지 묶음에 적습니다.'),
+        ...this.rows('iron', 'cost-list load-iron', this.kinds.length, (k) => {
+          const { key, name } = this.kinds[k]!;
+          const kg = this.iron.get(key);
+          return h('li', {}, this.field(`iron-${key}`, joinMixed([name, [F(this.inch ? 'lb' : 'g')]]), kg ? priceTyped(num(Number(kg) / (this.inch ? LB : 0.001), this.inch ? 4 : 2, false), document.documentElement.lang || 'ko') : '', WRONG.iron, (s) => {
+            const v = s ? this.readMass(s) : '';
+            if (v === null) return false;
+            this.lost = !editHeavy(safeStorage(), key, v, 'g');
+            this.iron = loadHeavy(safeStorage(), 'g');
+            this.said = [];
+            this.again();
+            return true;
+          }));
+        }))] : []),
       ...(furn.units.length ? [this.fold('units', first, others > 0, ...this.rows('units', 'cost-list', units.length, (k) => { const u = units[k]!; return this.check(`unit-${u.no}`, kindName([u]), wholeUnit(rules, u.no) !== (rules.how === 'whole'), (on) => { this.save((r) => { r.other = [...r.other.filter((no) => no !== u.no), ...(on ? [u.no] : [])]; }, true); this.draw(); }); }))] : []),
       this.fold('solo', apart ? `따로 쌀 것 ${fmtCount(apart)}종` : '따로 쌀 것', apart > 0, hint('상판이나 유리처럼 따로 가는 부품과 철물을 고르면 하나가 한 묶음입니다. 가구에 든 것이면 그 가구는 그것을 뺀 크기와 무게입니다.'), ...this.rows('solo', 'cost-list', solo.length, (k) => { const x = solo[k]!; return this.check(`solo-${x.key}`, x.name, rules.solo.includes(x.key), (on) => {
         // 607차: 손으로 옮긴 것보다 나중에 고른 것이다

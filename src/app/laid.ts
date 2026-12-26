@@ -7,10 +7,12 @@
  * - 고친 설계에 없는 부품의 자리는 자르지 않았으면 빈 자리(free), 이미 잘랐으면 잘라 낸 자리(cut)다. 재단 크기가 달라진(엣지 테이프의 두께를 고친 것 등) 자르지 않은 부품도 자리를 비우고 새로 앉힌다.
  *   빈 자리에 새 부품을 앉히는 것은 사람이 그때마다 고른다. 앉힌 것은 그 장의 것이 된다. 잘못 자른 부품의 자리(bad)는 다시 쓰지 않는다
  * - 숨겨서 목록에 없는 부품의 자리는 비우지 않고 둔다
+ * - 612차: 자르기 시작할 때 본 켜는 차례(saw)도 굳은 장과 함께 둔다. 톱의 한계나 앱이 바뀌어도 자르던 차례의 번호가 달라지지 않는다
  * - 일의 양: 적어 둔 부품의 수와 지금 부품의 수에 비례한다
  */
 import { type NestGroup, type NestPlace, type NestPlan, type NestScrap, type NestSheet, sizeOf, totals } from '../convert/nest';
 import type { Matched } from '../convert/match';
+import { MARK } from '../convert/sequence';
 import type { BarCut } from '../convert/sawing';
 import type { Picks } from './recut';
 import { type Carried, type DonePiece, type KeptDone, keyOf, type PieceId, type Pieces } from './shopmarks';
@@ -38,6 +40,7 @@ export interface LaidSheet {
   cuts: NestSheet['cuts'];
   rest: NestSheet['rest'];
   hand?: 'on' | 'off';
+  saw?: readonly number[];
 }
 export interface Laid {
   sheets: LaidSheet[];
@@ -71,7 +74,9 @@ export function tidy(done: KeptDone): KeptDone {
   if (!laid) return rest;
   const cuts = cutKeys(done);
   const some = (l: readonly LaidSheet[] = []): boolean => l.some((x) => isHeld(x, cuts));
-  const [sheets, bars] = [some(laid.sheets) ? laid.sheets : [], some(laid.bars) ? laid.bars! : []];
+  // 굳지 않은 장의 켜는 차례는 배치에서 다시 셈하면 같다
+  const lean = (x: LaidSheet): LaidSheet => { if (!x.saw || isHeld(x, cuts)) return x; const { saw: _, ...y } = x; void _; return y; };
+  const [sheets, bars] = [some(laid.sheets) ? laid.sheets.map(lean) : [], some(laid.bars) ? laid.bars! : []];
   return sheets.length || bars.length ? { ...rest, laid: { sheets, ...(bars.length ? { bars } : {}), ...outs(sheets.length ? laid.out : [], bars.length ? laid.barsOut : []) } } : rest;
 }
 
@@ -144,7 +149,7 @@ export function aimOf(picks: Picks | null, again: ReadonlySet<string>, now: Piec
 }
 /** 되살린 장 → 배치의 장. nth: 앉힌 판마다 그 줄의 몇째인지를 적는다 */
 export function sheetOf({ of, pieces, used, free }: Seated, nth: Map<NestSheet['pieces'][number], number>): NestSheet {
-  const { no, board, scrap, from, cuts, rest, hand } = of;
+  const { no, board, scrap, from, cuts, rest, hand, saw } = of;
   const list = pieces.map(({ row, nth: k, x, y, dx, dy, turned, match }) => {
     const p = { row, x, y, dx, dy, turned: !!turned, ...(match ? { match: { ...match, nth: k } } : {}) };
     nth.set(p, k);
@@ -153,6 +158,7 @@ export function sheetOf({ of, pieces, used, free }: Seated, nth: Map<NestSheet['
   return {
     no,
     ...(hand ? { hand } : {}),
+    ...(saw ? { saw } : {}),
     ...(scrap ? { scrap: { ...scrap, ...(from ? { part: String(from.no) } : {}) } } : {}),
     pieces: list,
     cuts: [...cuts],
@@ -341,6 +347,7 @@ const packSheet = (x: LaidSheet): unknown[] => [
   x.cuts.flat().map(mm), x.rest.flat().map(mm),
   x.scrap ? [mm(x.scrap.length), mm(x.scrap.width), mm(x.scrap.tape ?? 0), ...(x.scrap.room ? [x.scrap.room.map(mm)] : [])] : 0,
   x.from ? [x.from.no, x.from.unit ?? -1, x.from.burnt ? 1 : 0] : 0,
+  ...(x.saw?.length ? [x.saw.map(mm)] : []),
 ];
 export const packLaid = ({ sheets, bars, out, barsOut }: Laid): Record<string, unknown> => ({ s: sheets.map(packSheet), ...(bars?.length ? { b: bars.map(packSheet) } : {}), ...(out?.length ? { o: out } : {}), ...(barsOut?.length ? { p: barsOut } : {}) });
 
@@ -364,7 +371,9 @@ const fours = (v: unknown): [number, number, number, number][] | null => {
   return l.length % 4 || !l.every(real) ? null : Array.from({ length: l.length / 4 }, (_, i) => l.slice(4 * i, 4 * i + 4) as [number, number, number, number]);
 };
 function readSheet(v: unknown): LaidSheet | null {
-  const [no, lot, thick, board, hand, spots, cuts, rest, scrap, from] = list(v);
+  const [no, lot, thick, board, hand, spots, cuts, rest, scrap, from, order] = list(v);
+  // 읽지 못한 차례는 버리고 다시 짓는다
+  const saw = list(order);
   const [own, lines, rooms] = [list(spots).map(readSpot), fours(cuts), fours(rest)];
   if (!whole(no, 1) || !isMark(lot) || !real(thick) || !reals(board, 4) || !(board[0]! > 0) || !whole(hand) || hand > 2 || !own.length || own.some((s) => !s) || !lines || !rooms) return null;
   const [length, width, tape, room] = list(scrap);
@@ -376,6 +385,7 @@ function readSheet(v: unknown): LaidSheet | null {
     ...(scrap ? { scrap: { length: length as number, width: width as number, ...(tape ? { tape: tape as number } : {}), ...(room ? { room: room as [number, number, number, number] } : {}) } } : {}),
     ...(from ? { from: { no: part as number, ...((unit as number) >= 0 ? { unit: unit as number } : {}), ...(burnt === 1 ? { burnt: true } : {}) } } : {}),
     ...(HANDS[hand] ? { hand: HANDS[hand] } : {}),
+    ...(saw.length && saw.length % MARK === 0 && saw.every((x, i) => real(x) && (i % MARK > 0 || (whole(x) && x < 8))) ? { saw: saw as number[] } : {}),
   };
 }
 /** 읽지 못한 장은 버린다: 그 부품은 다시 앉힌다. 번호가 겹치면 앞의 것만 */

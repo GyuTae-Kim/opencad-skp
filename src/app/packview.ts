@@ -246,7 +246,7 @@ export class PackView {
   /** 이것이 달라지면 만들던 쪽과 맞지 않는다 */
   private sign(): readonly unknown[] {
     const { list, edges, recut, host } = this;
-    return [list, this.furn.units, this.goods()?.kinds.map((k) => k.key).join(), this.on.has('cost') ? this.cost()?.sign() : '', recut.picks(), edges.seen(list!), edges.rows(list!.rows), edges.chosen, host.nest.now(), host.bars.now(), document.documentElement.lang, JSON.stringify(visibleParts(this.d)), this.bookSign()];
+    return [list, this.furn.units, JSON.stringify(this.furn.kept?.sides), this.goods()?.kinds.map((k) => k.key).join(), this.on.has('cost') ? this.cost()?.sign() : '', recut.picks(), edges.seen(list!), edges.rows(list!.rows), edges.chosen, host.nest.now(), host.nest.sawSign(), host.bars.now(), document.documentElement.lang, JSON.stringify(visibleParts(this.d)), this.bookSign()];
   }
 
   /** 608차: 점검에 넣은 값과 여는 법, 고친 조립 차례. 609차: 설치도에서 고른 것 */
