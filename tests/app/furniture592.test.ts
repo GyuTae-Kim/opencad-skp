@@ -2,14 +2,14 @@
  * 592차: 가구가 여럿인 모형을 가구마다 나누는 셈(src/app/furniture.ts). 답은 지은 표에서 바로 낸다: 판의 이름이 그것이 든 장의 이름으로 시작한다.
  * 무작위 모형과 견준 것은 README가 말한다. 화면과 종이는 tests/app/apart589.test.ts
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { apartsOf } from '../../src/app/apartmesh';
 import { plainText } from '../../src/app/filetext';
 import { modelOf } from '../../src/app/checkjob';
 import { createDoc } from '../../src/app/doc';
 import { rolesOf } from '../../src/app/finishjob';
 import { FurnView } from '../../src/app/furnview';
-import { chunksOf, frontOf, inside, kindsOf, numbersOf, Shapes } from '../../src/app/furniture';
+import { chunksOf, frontOf, inside, kindsOf, lapsOf, numbersOf, Shapes } from '../../src/app/furniture';
 import type { PlateList } from '../../src/app/protocol';
 import { readTree } from '../../src/app/tree';
 import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
@@ -60,6 +60,17 @@ describe('592차: 모형의 묶음이 말하는 대로 가구를 나눈다', () 
     // 장의 묶음 하나뿐이고 그 안에 서랍을 묶어 두었으면 가구 하나다. 묶음의 안은 사람이 나눌 수 있다
     const one = read([[group('B', cabinet('B', 800), [box, [30, 10, 40]], [box, [30, 10, 240]]), [0, 0, 0]], [A, [800, 0, 0]]]);
     expect([said(one), one.chunks.map((c) => inside(one.aparts, c)?.map((x) => x.own.length) ?? null).sort()]).toEqual([['1: B 5 · 서랍 10', '2: A 6'], [expect.arrayContaining([5, 5, 1]), null]]);
+  });
+  it('621차: 겹쳐 놓인 두 장은 한 가구로 세었어도 그렇다고 말한다. 나란한 장과 몸통에 든 서랍은 아니다', async () => {
+    const box = group('서랍', drawer('서랍', 740));
+    const laps = (placed: readonly Placed[]): [number, boolean][] => { const x = read(placed); return run(lapsOf(x.chunks, x.shapes)).map(([p, q, n]) => [n, x.no[p] === x.no[q]]); };
+    const near: Placed[] = [[B], [A, [100, 30, 0]]];
+    expect([laps([[A], [B, [600, 0, 0]], [box, [630, 10, 40]]]), laps([[A], [group('사본', A.boards!)]]), laps([[A], [B, [560, 200, 0], spin(20)]]).map(([, one]) => one), laps(near)]).toEqual([[], [[3, false]], [false], [[3, true]]]);
+    const { d: { scene }, list } = read(near);
+    const furn = new FurnView({ changed() {}, show() {}, light() {} }, createDoc('a.skp', 1, { scene } as never));
+    furn.set(list);
+    await furn.ready();
+    await vi.waitFor(() => expect(furn.lapped().map(plainText)).toEqual([expect.stringMatching(/^겹쳐 놓인 두 묶음을 한 가구로 셌습니다\(가구 1\): /), expect.stringMatching(/^두 장이면/)]), { interval: 1 });
   });
   it('똑같은 가구는 돌려 놓아도 한 갈래이고, 좌우 반대인 것과 선반이 1 mm 다른 것은 아니다. 앞은 뒤판의 맞은쪽이다', () => {
     // A의 선반은 왼쪽으로 치우쳐 좌우가 다르다. 두 부품의 목록은 모두 같다

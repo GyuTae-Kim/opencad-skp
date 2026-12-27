@@ -62,6 +62,7 @@ import type { GoodsView } from './goodsview';
 import type { PackView } from './packview';
 import type { Job } from './pool';
 import type { PoolView } from './poolview';
+import type { RemakeView } from './remakeview';
 import type { ShopView } from './shopview';
 import type { SizeView } from './sizeview';
 import type { StepView } from './stepview';
@@ -394,6 +395,7 @@ export class PlatesView {
   private ordering = false;
   /** 601차: 작업장(누를 때 받는다) */
   private shop: ShopView | null = null;
+  private remake: RemakeView | null = null;
   private shopping = false;
   /** 613차: 철물 구멍의 틀(누를 때나, 기억한 틀이 있으면 목록과 함께 받는다)과, 가공 합계의 자리 */
   private sets: SetsView | null = null;
@@ -497,6 +499,7 @@ export class PlatesView {
     this.installs?.set(null);
     this.orders?.set(null);
     this.shop?.set(null);
+    this.remake?.set(null);
     this.checks?.set(null);
     this.sets?.set(null);
     this.leave();
@@ -652,6 +655,7 @@ export class PlatesView {
     this.installs?.set(list);
     if (this.putting) this.installs?.open();
     this.orders?.set(list, shapes);
+    this.remake?.set(list, shapes);
     this.shop?.set(list);
     this.checks?.set(list, shapes);
     if (again) this.sets?.renumber();
@@ -737,6 +741,7 @@ export class PlatesView {
     this.installs?.set(null);
     this.orders?.set(null);
     this.shop?.set(null);
+    this.remake?.set(null);
     this.checks?.close();
     this.checks?.set(null);
     this.sets?.set(null);
@@ -1551,7 +1556,7 @@ export class PlatesView {
       const site: ConstructorParameters<typeof StockView>[0]['site'] = (book) => { const name = siteFor(book, key, stem); return { name, mine: [name], key }; };
       this.stock = new StockView({
         id: 'stock', show: () => host.show(), track: (f) => host.track(f), site, rename: (name, book) => { renameSite(book, site(book).name, name, key); return null; },
-        gather: (name) => fileNeeds({ site: name, list: this.list!, edges: this.edges, picks: this.recut.picks(), nest: this.nest, bars: this.bars, goods: this.goods, run: ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'ft' : 'm', laid: furn.marked()?.laid }),
+        gather: (name) => fileNeeds({ site: name, list: this.list!, edges: this.edges, picks: this.recut.picks(), nest: this.nest, bars: this.bars, goods: this.goods, run: ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'ft' : 'm', laid: furn.marked()?.laid, redo: { l: furn.marked()?.redo, pieces: furn.pieces() } }),
         lend: (of) => this.nest.lend(of),
         warn: () => ((this.pool ? this.pool.has(key) : this.listed) ? ['이 파일은 「여러 현장 함께 재단」에 모은 현장입니다. 두 곳에서 세면 같은 것을 두 번 사게 되니 한 곳에서만 세세요.'] : null),
       }, d);
@@ -1885,10 +1890,40 @@ export class PlatesView {
     host.loaded('작업장');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.shop) {
-      this.shop = new m.ShopView({ show: () => host.show(), refresh: () => host.refresh(), light: (row, nth) => (nth === undefined ? this.go(row) : this.goOwn([furn.aparts.findIndex((a) => a.row === row && a.nth === nth)])), reveal: () => host.reveal?.(), stage: () => host.stage?.() ?? null, modal: (back) => host.modal?.(back), toNest: (kind) => (kind === 'bar' ? this.toBars() : this.toNest()), steps: () => this.getSteps(() => void this.openShop()), loads: () => this.getLoads(() => void this.openShop()), installs: () => this.getInstalls(() => void this.openShop()) }, d, furn, this.nest, this.draws, this.edges, this.bars);
+      this.shop = new m.ShopView({ show: () => host.show(), refresh: () => host.refresh(), light: (row, nth) => (nth === undefined ? this.go(row) : this.goOwn([furn.aparts.findIndex((a) => a.row === row && a.nth === nth)])), reveal: () => host.reveal?.(), stage: () => host.stage?.() ?? null, modal: (back) => host.modal?.(back), toNest: (kind) => (kind === 'bar' ? this.toBars() : this.toNest()), steps: () => this.getSteps(() => void this.openShop()), loads: () => this.getLoads(() => void this.openShop()), installs: () => this.getInstalls(() => void this.openShop()), remake: () => this.getRemake(() => void this.openShop()), picked: () => this.pickedPart() }, d, furn, this.nest, this.draws, this.edges, this.bars);
       this.shop.set(this.list);
     }
     return this.shop;
+  }
+  /** 621차: 다시 만들기의 조각을 받는다(위와 같다). 장부는 고를 때마다 다시 읽는다 */
+  private async getRemake(again: () => void): Promise<RemakeView | null> {
+    const { d, host, furn } = this;
+    if (this.remake) return this.remake;
+    let m: [typeof import('./remakeview'), typeof import('./stockneeds'), typeof import('./guidestore'), typeof import('./stock'), typeof import('./stockstore')];
+    try {
+      m = await Promise.all([import('./remakeview'), import('./stockneeds'), import('./guidestore'), import('./stock'), import('./stockstore')]);
+    } catch (e) {
+      host.failed('다시 만들기', again, e);
+      return null;
+    }
+    host.loaded('다시 만들기');
+    const print = await Promise.resolve(host.print?.() ?? null).catch(() => null);
+    if (host.doc() !== d || d.plates !== this || !furn) return null;
+    const [{ RemakeView }, { boardNeed }, { digestHex }, { siteFor }, { loadStock }] = m;
+    if (!this.remake) {
+      const key = print ? digestHex(new Uint8Array(print)) : '';
+      const stem = d.name.replace(/\.[^./\\]+$/, '');
+      this.remake = new RemakeView({ goods: () => this.getGoods(() => host.show()), stock: () => Promise.resolve({ book: () => loadStock(safeStorage()).book, site: (book) => siteFor(book, key, stem), need: boardNeed }) }, d, furn, this.nest, this.draws, this.edges);
+      this.remake.set(this.list, this.shapes);
+    }
+    return this.remake;
+  }
+  /** 621차: 3D에서 고른 것이 부품 한 장이면 그것 */
+  private pickedPart(): { row: number; nth: number } | null {
+    const node = selectedNode(this.d, this.d.selection);
+    if (node === null || node < 0) return null;
+    const own = this.furn!.aparts.filter((a) => a.row >= 0 && (a.node === node || a.path.includes(node)));
+    return own.length === 1 ? { row: own[0]!.row, nth: own[0]!.nth } : null;
   }
   /** 작업장 화면을 연다. 처음이면 조각을 받는다 */
   private async openShop(): Promise<void> {

@@ -411,7 +411,24 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   const ended = (i: number, j: number, on: Near['on']): boolean => {
     const [along, across]: (0 | 2)[] = on[X] ? [X, Z] : [Z, X];
     const side = (k: number): boolean => !big(k) && wide(S(k), across!) >= 0.99 * wide(S(k), along!);
-    return slab(i) && slab(j) && !(big(i) && big(j)) && level(i, j) && !side(i) && !side(j);
+    return slab(i) && slab(j) && !(big(i) && big(j)) && level(i, j) && !side(i) && !side(j) && !(big(i) !== big(j) && (woven(big(i) ? j : i, X) || woven(big(i) ? j : i, Z)));
+  };
+  /**
+   * 621차: 좁은 판의 두 끝이 넓은 널에 닿았는데, 그 이음의 바로 뒤에 선 판이 없으면 널로 짠 문의 가로 살이다. 옆 장의 낮은 앞판이면 두 이음의 뒤에 그 장의 옆판이 있다.
+   * 620차에는 끝으로만 닿으면 모두 갈라, 넓은 널 둘을 가로 살로 이은 문이 널마다 한 짝이 되었다. 뒤에 몸통이 없으면 알 수 없으므로 가른 채로 둔다
+   */
+  const wove = new Map<string, boolean>();
+  const woven = (i: number, a: 0 | 2): boolean => {
+    const key = `${i} ${a}`;
+    let yes = wove.get(key);
+    if (yes === undefined) {
+      const [s, c] = [S(i), a === X ? Z : X] as const;
+      const ends = ([['lo', 'hi'], ['hi', 'lo']] as const).map(([k, o]) => next.get(i)!.some(({ j, on, bite }) => !bite && on[a] && big(j) && level(i, j) && Math.abs(S(j)[o][a] - s[k][a]) <= 1));
+      const back = own.filter((j) => j !== i && S(j).hi[Y] > s.hi[Y] + 30 && S(j).lo[c] < s.hi[c] && S(j).hi[c] > s.lo[c]);
+      const stands = (at: number): boolean => back.some((j) => wide(S(j), a) <= THICK && S(j).lo[Y] < s.hi[Y] + 30 && S(j).lo[a] <= at + 3 && S(j).hi[a] >= at - 3 && Math.min(S(j).hi[c], s.hi[c]) - Math.max(S(j).lo[c], s.lo[c]) > 0.5 * wide(s, c));
+      wove.set(key, (yes = ends.every(Boolean) && back.length > 0 && !(stands(s.lo[a]) && stands(s.hi[a]))));
+    }
+    return yes;
   };
   const tied = (i: number, j: number, { on, bite, held }: Near): boolean => {
     const [p, q] = [box.get(i), box.get(j)];
@@ -432,7 +449,8 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   const sets = new Map<number, number[]>();
   for (const i of own) sets.set(top(i), [...(sets.get(top(i)) ?? []), i]);
   const comps = [...sets.values()].map((l) => ({ l, area: l.reduce((s, i) => s + sizes.get(i)![0], 0), ...hull(l.map(S)) })).sort((a, b) => b.area - a.area);
-  const flat = (c: (typeof comps)[number]): boolean => c.l.every((i) => slab(i)) && c.hi[Y] - c.lo[Y] <= THICK;
+  // 621차: 넓은 널의 두께 안에 든 토막은 문의 것이다. 널 사이가 좁아 가로 살이 두께의 두 배보다 짧으면 판으로 보이지 않아, 문이 통째로 몸통의 것이 되었다
+  const flat = (c: (typeof comps)[number]): boolean => c.hi[Y] - c.lo[Y] <= THICK && c.l.every((i) => slab(i) || c.l.some((j) => big(j) && S(i).lo[Y] > S(j).lo[Y] - 1 && S(i).hi[Y] < S(j).hi[Y] + 1));
   const bodies = comps.filter((c) => !flat(c));
 
   /** 통이 몸통 안에 사방 5 mm 넘게 들어앉았나: 뒷판 없는 장에 큰 서랍 하나면 통의 판 넓이가 몸통보다 넓다(616차 검토 — 전에는 그 앞판을 문짝으로 봤다) */

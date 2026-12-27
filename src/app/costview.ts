@@ -8,6 +8,7 @@
  *   그 뒤 다른 파일에서 값이 바뀌어도 이 파일에 넣은 값은 그대로이고, 다르면 그렇다고 적고 바꿀 단추를 둔다. 값 파일을 가져와도 같다
  * - 고른 부품만 쓰는 중이면(recut.ts) 그 부품의 재료만이다. 철물 목록은 새로 살 것과 이미 산 것을 가리지 못하므로 그때는 넣지 않고 그렇다고 적는다
  * - 배송과 인건비는 이름과 값을 직접 적는다. 이 파일의 것으로만 기억한다
+ * - 621차: 다시 만드느라 더 든 엣지와 철물은 합에 섞지 않고 따로 더해 보인다: 고객에게 내는 견적과 마감의 견줌에는 들지 않는다. 새 원판은 배치의 장이라 이미 합에 있다
  */
 import { safeStorage } from './backdrop';
 import type { BarView } from './barview';
@@ -25,13 +26,14 @@ import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
 import { pickSkp } from './infotab';
 import type { KeptCosts } from './keep';
-import { amountCell, CURRENCIES, type Currency, isCurrency, markHint, moneyText, priceCell, priceText, priceTyped, quantityCell, quantityText, readPrice } from './money';
+import { amountCell, amountOf, CURRENCIES, type Currency, isCurrency, markHint, moneyText, priceCell, priceText, priceTyped, quantityCell, quantityText, readPrice } from './money';
 import type { NestView } from './nestview';
 import { unitText } from './owners';
 import { groupSection, hint } from './panel';
 import { nameOf, save, table, text } from './partscsv';
 import type { PlateList } from './protocol';
 import type { RecutView } from './recut';
+import { extrasOf, reasonSums, REASONS } from './remakejob';
 import { plainUnit, usesDecimalComma } from './units';
 import { workItems } from './worksum';
 
@@ -244,6 +246,42 @@ export class CostView {
     }
     return { lines: [...same.values()], missing, notes };
   }
+  /** 621차: 다시 만드느라 더 든 것과 그 값. 없으면 null */
+  private again(total: bigint): { head: Mixed; lines: Mixed[]; sum: Mixed | null } | null {
+    const l = this.furn.marked()?.redo ?? [];
+    if (!l.length || !this.list) return null;
+    const { edges, run } = this;
+    const { currency } = this.book;
+    const x = extrasOf(l, this.furn.pieces(), edges.seen(this.list), edges);
+    let [more, blank] = [0n, 0];
+    const priced = (key: string, n: number, per: 1 | 100): Mixed => {
+      const price = this.price(key);
+      if (price === null) { blank++; return ['값 없음']; }
+      const v = amountOf(price, n, per, currency);
+      more += v;
+      return [F(this.money(v))];
+    };
+    const named = new Map((this.goods?.known ? this.goods.usage() : []).map((y) => [y.key, y.say]));
+    const lines: Mixed[] = [
+      ...(x.fresh ? [[`새 원판 ${fmtCount(x.fresh)}장: 배치에 들어 있어 위의 원판에 이미 셈`] as Mixed] : []),
+      ...[...x.edge].map(([mat, mm]) => { const n = this.runs(mm); return joinMixed([mix`엣지 ${F(mixText([nameText(mat)]))}`, [F(quantityText(n, 100, this.lang)), ` ${run}`], priced(edgeKey(mat, run), n, 100)]); }),
+      ...[...x.goods].map(([key, n]) => joinMixed([named.get(key) ?? ['철물'], [`${fmtCount(n)}개`], priced(goodsKey(key), n, 1)])),
+      ...(x.lost ? [[`지금 목록에 없는 부품 ${fmtCount(x.lost)}장의 엣지는 셈하지 못함`] as Mixed] : []),
+    ];
+    if (!lines.length) lines.push(['더 든 엣지와 철물 없음']);
+    return {
+      head: joinMixed([[`다시 만든 부품 ${fmtCount(l.length)}장`], ...reasonSums(l).flatMap((n, k): Mixed[] => (n ? [[`${uiText(REASONS[k]!)} ${fmtCount(n)}`]] : []))]),
+      lines,
+      sum: more ? joinMixed([mix`다시 만드느라 더 든 값 ${F(this.money(more))}`, mix`재료비와 더하면 ${F(this.money(total + more))}`, ...(blank ? [[`값 없는 것 ${fmtCount(blank)}가지`] as Mixed] : [])]) : null,
+    };
+  }
+  /** cls: 화면이면 화면의 꼴, 비었으면 종이의 꼴 */
+  private againRows(total: bigint, screen: boolean): HTMLElement[] {
+    const x = this.again(total);
+    if (!x) return [];
+    const p = (m: Mixed): HTMLElement => h('p', screen ? { class: 'hint', ...SKIP } : {}, ...mixNodes(m));
+    return [h('h4', screen ? { class: 'nest-head' } : {}, screen ? '다시 만드느라 더 든 것' : uiText('다시 만드느라 더 든 것')), p(x.head), h('ul', screen ? { class: 'nest-lots cost-again', ...SKIP } : {}, ...x.lines.map((m) => h('li', {}, ...mixNodes(m)))), ...(x.sum ? [p(x.sum)] : [])];
+  }
   private count(got = this.gather()): { got: Gathered; sum: Costed } {
     const more = this.more.filter((x) => x.name.trim() || x.typed.trim()).map((x): [string, string] => [x.name.trim(), x.price]);
     return (this.now = { got, sum: costed(got.lines, (key) => this.price(key), more, this.furn.units, this.book.currency) });
@@ -349,6 +387,7 @@ export class CostView {
         h('table', { class: 'cost-shares' }, heads(['가구', '금액', '갈래마다의 금액']), h('tbody', {}, ...sum.units.map((x) => h('tr', {}, td('is-name', this.unitName(x.unit)), td('', [F(this.money(x.total))]), td('is-name', this.unitParts(x)))), sum.more.length ? h('tr', {}, td('is-name', [APART]), td('', [F(this.money(sum.apart))]), td('is-name', ['그 밖의 비용'])) : null)),
         ...this.how().map(said),
       ] : []),
+      ...this.againRows(sum.total, false),
       ...got.notes.map(said),
     );
   }
@@ -478,6 +517,7 @@ export class CostView {
       error,
       ...GROUP_KEYS.flatMap((g) => this.group(g, sum)),
       ...this.others(),
+      ...this.againRows(sum.total, true),
       h('div', { class: 'cost-units' }),
       ...got.notes.map((s) => hint(s)),
       ...this.acts(),

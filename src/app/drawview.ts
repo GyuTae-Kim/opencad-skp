@@ -300,9 +300,9 @@ export class DrawView {
     return worked(r, this.shapes[row] ?? []) || !!r.rims?.some((x) => this.edges.chosen.has(x.mat));
   }
   /** 601차: 작업장 화면에 그릴 부품 하나의 도면. 재단 크기를 셈했으면 자를 때는 그 크기로 */
-  screen(row: number, sawn: boolean, room: readonly [w: number, h: number]): HTMLElement {
+  screen(row: number, sawn: boolean, room: readonly [w: number, h: number], /** 621차: 다시 만들 한 장이면 1 */ count?: number): HTMLElement {
     const list = this.edges.seen(this.list!);
-    return drawingPage({ list, shapes: this.shapes, edges: this.edges as DrawEdges, row, count: list.rows[row]!.count, units: this.d.units, paper: this.typed().paper, sawn: sawn && this.edges.cutting, room, sets: this.sets(row), rips: this.rips(row) });
+    return drawingPage({ list, shapes: this.shapes, edges: this.edges as DrawEdges, row, count: count ?? list.rows[row]!.count, units: this.d.units, paper: this.typed().paper, sawn: sawn && this.edges.cutting, room, sets: this.sets(row), rips: this.rips(row) });
   }
   /** 인쇄할 쪽들 */
   private sheet(rows: readonly Chosen[]): HTMLElement {

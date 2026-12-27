@@ -404,7 +404,7 @@ export class VersusView {
         { ...scope, plates: { label: '', guess, ...(less ? { out: less.out } : {}), was: { name: baseName(file.name), file, ...(anyKept() ? { print: true } : {}), ...(less ? { picks: less.picks } : {}) } } },
       );
       if (!versus) failed = ['모형이 커서 구성 나무가 없어 부품을 나눌 수 없습니다.'];
-      else if ('refused' in versus) failed = joinMixed([versus.refused.title, versus.refused.text], ' ');
+      else if ('refused' in versus) failed = joinMixed([versus.refused.title, versus.refused.text], '\n');
       else result = versus;
     } catch (e) {
       failed = e instanceof MeshRefused ? e.failure.text : errorParts(e);

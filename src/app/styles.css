@@ -3117,6 +3117,63 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   text-align: right;
 }
 
+/* 621차: 다시 만들 한 장의 작업 종이(remakepaper.ts) */
+.redo-page + .redo-page {
+  break-before: page;
+}
+
+.redo-top h1 {
+  margin: 0 0 2px;
+  font-size: 18px;
+}
+
+.redo-top h2 {
+  margin: 6px 0 2px;
+  font-size: 12px;
+}
+
+.redo-top p {
+  margin: 2px 0;
+}
+
+.redo-top ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.redo-top .draw-doc {
+  float: right;
+  max-width: 40%;
+  margin-left: 12px;
+  text-align: right;
+}
+
+.redo-warn {
+  padding: 3px 6px;
+  border: 1px solid #000;
+  font-weight: 600;
+}
+
+.redo-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8mm;
+  align-items: start;
+}
+
+.redo-page .redo-pic svg {
+  display: block;
+  width: 100%;
+  max-height: 60mm;
+}
+
+.redo-label {
+  position: relative;
+  margin: 3mm 0;
+  border: 1px dashed #888;
+  break-inside: avoid;
+}
+
 /* 603차: 조립 설명서(stepview.ts) — 단계를 한 줄에 둘씩, 한 줄은 쪽을 넘지 않게 */
 .print-steps {
   color: #000;
@@ -4615,6 +4672,55 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 
 .shop-each {
   margin: 12px 0 4px;
+}
+
+/* 621차: 한 장 다시 만들기(remakeview.ts) */
+.shop-redo > h3 {
+  margin: 4px 0;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+
+.shop-redo > h4 {
+  margin: 14px 0 0;
+}
+
+.redo-both,
+.redo-goods .opt {
+  min-height: 60px;
+}
+
+.redo-goods li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+}
+
+.redo-goods .opt {
+  flex: 1 1 200px;
+}
+
+.redo-goods .nest-input {
+  box-sizing: border-box;
+  width: 80px;
+  min-height: 60px;
+}
+
+.redo-day {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 12px 0;
+}
+
+.shop-day {
+  max-width: 260px;
+  font-size: 18px;
+}
+
+.shop-redo-list li {
+  margin-block: 4px;
 }
 
 .shop-input {

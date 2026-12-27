@@ -90,7 +90,7 @@ describe('620차: 공정 시간과 납기의 화면', () => {
     const before = shown;
     btn('merge')!.click();
     await until(() => expect(shown).toBeGreaterThan(before));
-    expect(texts('.pool-said')[0]).toMatch(/^표시를 합쳤습니다\. 이 기기에 새로 더해진 부품 1개.*두 기기에서 글자가 다른 현장입니다.*나 남산$/);
+    expect(texts('.pool-said')[0]).toMatch(/^표시를 합쳤습니다\. 이 기기에 새로 더해진 부품 1개.*두 기기에서 글자가 다른 현장입니다.*나 남산$/s);
     expect(texts('.pool .hint').some((s) => s === '자를 것 5개 남음')).toBe(true);
     btn('undo')!.click();
     expect(texts('.pool .hint').some((s) => s === '자를 것 6개 남음')).toBe(true);
