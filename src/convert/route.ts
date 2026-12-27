@@ -30,6 +30,8 @@ export interface RouteTool {
   step: number;
   /** 드릴의 뾰족한 끝의 길이(평평하면 0) */
   tip: number;
+  /** 625차: 끝밀이 비스듬히 들어가는 각(도). 없거나 0이면 곧게 */
+  ramp?: number;
 }
 export interface RouteRules {
   /** 잰 두께, 받침판에 들어가는 깊이 */
@@ -500,7 +502,7 @@ function shareTabs(ops: readonly RouteOp[], tools: readonly RouteTool[], width: 
   });
 }
 /** 길의 s0 ~ s1 */
-function slice(path: readonly Part[], s0: number, s1: number): Part[] {
+export function slice(path: readonly Part[], s0: number, s1: number): Part[] {
   let from = 0;
   return path.flatMap((p) => { const long = lengthOf(p); const [a, b] = [(s0 - from) / long, (s1 - from) / long]; from += long; return b <= 0 || a >= 1 ? [] : [between(p, Math.max(0, a), Math.min(1, b))]; });
 }

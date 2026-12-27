@@ -136,32 +136,35 @@ function facesOf(scene: Scene3d, index: ReturnType<typeof readFaceIndex>, part: 
 }
 type Trim = NonNullable<FitAsk['trims']>[number];
 /** 상판의 점을 벽까지 옮기는 법. 길이는 mm */
-function trimmer({ u, n, box: [u0, u1, v0, v1], back, left, right }: Trim, mm: number): { on: (p: V3) => { back: boolean; side: boolean }; go: (p: V3) => V3; cuts: number[]; at: (p: V3) => P2 } {
+function trimmer({ u, n, box: [u0, u1, v0, v1], back, left, right, bends }: Trim, mm: number): { on: (p: V3) => { back: boolean; side: boolean; which: 0 | 1 }; go: (p: V3) => V3; cuts: number[]; bent: [number[], number[]]; at: (p: V3) => P2 } {
   const NEAR = 0.05;
   const at = (p: V3): P2 => [dot(p, u) * mm, dot(p, n) * mm];
   const line = (l: readonly (readonly [number, number])[], x: number): number => { let k = 1; while (k < l.length - 1 && l[k]![0] < x) k++; const [a, b] = [l[k - 1]!, l[k] ?? l[k - 1]!]; return b[0] === a[0] ? a[1] : a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]); };
-  const wide = (s: readonly [number, number], v: number): number => s[0] + ((s[1] - s[0]) * (v - v0)) / (v1 - v0);
-  const on = (p: V3): { back: boolean; side: boolean } => { const [x, y] = at(p); return { back: Math.abs(y - v0) < NEAR, side: (!!left && Math.abs(x - u0) < NEAR) || (!!right && Math.abs(x - u1) < NEAR) }; };
+  const ends = [left && (bends?.left ?? [[v0, left[0]], [v1, left[1]]]), right && (bends?.right ?? [[v0, right[0]], [v1, right[1]]])] as const;
+  const on = (p: V3): ReturnType<ReturnType<typeof trimmer>['on']> => { const [x, y] = at(p); const which = left && Math.abs(x - u0) < NEAR ? 0 : 1; return { back: Math.abs(y - v0) < NEAR, side: !which || (!!right && Math.abs(x - u1) < NEAR), which }; };
   const go = (p: V3): V3 => {
     const [x, y] = at(p);
-    const { back: b, side } = on(p);
+    const { back: b, side, which } = on(p);
     let [x1, y1] = [x, y];
     // 귀의 점은 두 벽을 번갈아 맞춘다: 벽이 거의 곧아 몇 번이면 그친다
     for (let k = 0; k < (b && side ? 6 : 1); k++) {
-      if (side) x1 = Math.abs(x - u0) < NEAR && left ? u0 - wide(left, y1) : u1 + wide(right!, y1);
+      if (side) x1 = which ? u1 + line(ends[1]!, y1) : u0 - line(ends[0]!, y1);
       if (b) y1 = v0 - line(back, x1);
     }
     return add(add(p, u, (x1 - x) / mm), n, (y1 - y) / mm);
   };
-  return { on, go, at, cuts: back.slice(1, -1).map((x) => x[0]).filter((x) => x > u0 + 1 && x < u1 - 1) };
+  const bent = ends.map((l) => (l ?? []).slice(1, -1).map((x) => x[0]!).filter((y) => y > v0 + 1 && y < v1 - 1)) as [number[], number[]];
+  return { on, go, at, bent, cuts: back.slice(1, -1).map((x) => x[0]).filter((x) => x > u0 + 1 && x < u1 - 1) };
 }
-/** 변이 뒷줄에 놓였으면 벽이 꺾이는 데마다 점을 더한다 */
-function split(l: readonly V3[], { on, at, cuts }: ReturnType<typeof trimmer>): V3[] {
+/** 변이 뒷줄이나 옆 벽의 줄에 놓였으면 벽이 꺾이는 데마다 점을 더한다 */
+function split(l: readonly V3[], { on, at, cuts, bent }: ReturnType<typeof trimmer>): V3[] {
   return l.flatMap((p, k) => {
     const q = l[(k + 1) % l.length]!;
-    if (!on(p).back || !on(q).back) return [p];
-    const [a, b] = [at(p)[0], at(q)[0]];
-    const mid = cuts.filter((c) => (c - a) * (c - b) < 0 && Math.min(Math.abs(c - a), Math.abs(c - b)) > 0.05).sort((x, y) => (a < b ? x - y : y - x));
+    const [s, t] = [on(p), on(q)];
+    const along = s.back && t.back ? 0 : s.side && t.side && s.which === t.which ? 1 : null;
+    if (along === null) return [p];
+    const [a, b] = [at(p)[along], at(q)[along]];
+    const mid = (along ? bent[s.which] : cuts).filter((c) => (c - a) * (c - b) < 0 && Math.min(Math.abs(c - a), Math.abs(c - b)) > 0.05).sort((x, y) => (a < b ? x - y : y - x));
     return [p, ...mid.map((c): V3 => { const t = (c - a) / (b - a); return [0, 1, 2].map((i) => p[i]! + t * (q[i]! - p[i]!)) as V3; })];
   });
 }
@@ -208,7 +211,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     const drawn: number[] = [];
     const arcs: number[] = [];
     for (const k of ks) {
-      const { ring: own, round } = ask.cuts[k]!;
+      const { ring: own, round, arcs: bent } = ask.cuts[k]!;
       const ring = own.map((p) => p.map((v) => v / mm) as V3);
       const r = ring.map(flat);
       const stop = (why: FitStop['why']): void => void stops.push({ cut: k, why });
@@ -238,9 +241,13 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
       low.loops.push(down);
       for (const f of [top, low]) { f.seen.push(r); f.cut = true; }
       walls(holes, up, down, true);
-      const id = round ? 2 * (arcs.reduce((m, v) => Math.max(m, v), 0) + 1) + 1 : 0;
-      for (const l of [up, down]) { for (const v of loopLines(l)) drawn.push(v); for (let j = 0; j < l.length; j++) arcs.push(id && id + 2 * +(l === down)); }
-      if (!round) up.forEach((p, j) => { for (const v of [...p, ...down[j]!]) drawn.push(v); arcs.push(0); });
+      const id = round || bent ? 2 * (arcs.reduce((m, v) => Math.max(m, v), 0) + 1) + 1 : 0;
+      const N = own.length;
+      /** 625차: 돌려 적은 고리의 j째 토막이 처음 고리의 몇째 토막인가 */
+      const seg = (j: number): number => bent![ccw ? j : (2 * N - 2 - j) % N]!;
+      for (const l of [up, down]) { for (const v of loopLines(l)) drawn.push(v); for (let j = 0; j < l.length; j++) { const arc = bent ? seg(j) : 1; arcs.push(id && arc ? id + 4 * (arc - 1) + 2 * +(l === down) : 0); } }
+      // 벽의 모서리: 곧은 두 변이 만나는 귀에만. 둥근 귀는 매끈하게 이어진다
+      if (!round) up.forEach((p, j) => { if (bent && (seg(j) || seg((j + N - 1) % N))) return; for (const v of [...p, ...down[j]!]) drawn.push(v); arcs.push(0); });
     }
     const source = flats.find((f) => f.cut);
     if (!source) continue;
@@ -288,12 +295,13 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
       made.set(id, s);
       touched.push({ item, tris });
       const cut = loops.map((l) => split(l, t));
-      if (cut.flat().every((p) => t.on(p).back)) {
-        // 뒷면: 벽이 꺾이는 데마다 네모 하나씩
+      const lone = cut.flat().every((p) => t.on(p).back) ? 0 : cut.flat().length > loops.flat().length && cut.flat().every((p) => { const x = t.on(p); return x.side && x.which === t.on(cut[0]![0]!).which; }) ? 1 : null;
+      if (lone !== null) {
+        // 뒷면이나 배부른 벽 쪽의 옆면: 벽이 꺾이는 데마다 네모 하나씩
         const ups = [...new Set(cut[0]!.map((p) => Math.round(dot(p, cross(trim.u, trim.n)) * mm * 100)))];
         if (cut.length > 1 || ups.length !== 2) return false;
         const by = new Map<number, V3[]>();
-        for (const p of cut[0]!) { const x = Math.round(t.at(p)[0] * 100); by.set(x, [...(by.get(x) ?? []), p]); }
+        for (const p of cut[0]!) { const x = Math.round(t.at(p)[lone] * 100); by.set(x, [...(by.get(x) ?? []), p]); }
         const cols = [...by].sort((a, b) => a[0] - b[0]).map((x) => x[1].sort((p, q) => dot(p, cross(trim.u, trim.n)) - dot(q, cross(trim.u, trim.n))));
         if (cols.some((x) => x.length !== 2)) return false;
         return cols.slice(1).every((b, j) => { const a = cols[j]!; const quad = [a[0]!, b[0]!, b[1]!, a[1]!].map(t.go); const w = unit(cross(add(quad[1]!, quad[0]!, -1), add(quad[3]!, quad[0]!, -1))); return dot(w, m) > 0 ? face(s, [quad], w) : face(s, [[...quad].reverse()], w.map((v) => 0 - v) as V3); });

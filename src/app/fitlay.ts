@@ -136,7 +136,7 @@ export function planLay(ask: FitLayAsk): Lay {
   // 옆벽은 가구가 선 바닥의 높이에서
   const z = units.reduce((m, x) => Math.min(m, x.box.z0), Infinity);
   const floorZ = Number.isFinite(z) ? z : 0;
-  for (const side of ['left', 'right'] as const) for (const l of chain([0, far].map((y) => [w[side](floorZ, y), 0 - y]))) pen.line(out.light, l);
+  for (const side of ['left', 'right'] as const) for (const l of chain(steps(0, far, w.turns(side === 'left' ? 0 : 1, 0, far)).map((y) => [w[side](floorZ, y), 0 - y]))) pen.line(out.light, l);
   const down = units.map((_, i) => i).filter((i) => !units[i]!.slab);
   for (const i of down) { const { box: b, how } = units[i]!; pen.rect(how === 'floor' ? out.dark : out.dash, X(b.u0), 0 - (b.v1 + report.dy), X(b.u1), 0 - (b.v0 + report.dy)); }
   for (const i of down) { const { box: b, how } = units[i]!; pen.mark([X(b.u0) + (how === 'floor' ? 0.5 : 0.75) * (b.u1 - b.u0), 0 - report.dy - (how === 'floor' ? 0.65 : 0.3) * b.v1], names[i]!); }

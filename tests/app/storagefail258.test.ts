@@ -87,6 +87,8 @@ const TOUCHES: Record<string, number> = {
   'app/hingestore.ts': 2,
   // 624차: 라우터의 공구 읽기·쓰기
   'app/routestore.ts': 2,
+  // 625차: 레일의 표 읽기·쓰기
+  'app/railstore.ts': 2,
   // 604차: 만들기 전 점검의 값과 끈 것 읽기·쓰기
   'app/checkview.ts': 2,
   'app/keep.ts': 2,

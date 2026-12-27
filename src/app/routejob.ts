@@ -138,7 +138,7 @@ export function askOf(book: RouteBook, needs: Needs, real: ReadonlyMap<string, n
     else if (Math.abs(T - thick) > FAR) lacks.push({ why: 'far', what, real: T, drawn: thick });
     else if ((book.hold === 'tabs' && (book.thick ?? 0) >= T - 0.5) || (book.hold === 'skin' && (book.skin ?? 0) >= T - 0.5)) { if (!lacks.some((x) => x.why === 'thin')) lacks.push({ why: 'thin' }); }
   }
-  const tools = book.tools.map((t): RouteTool => ({ kind: t.kind, no: t.no ?? 0, d: t.d ?? 0, flute: t.flute ?? 0, rpm: t.rpm ?? 0, feed: t.feed ?? 1, plunge: t.plunge ?? 1, step: t.step ?? 1, tip: t.kind === 'drill' ? (t.tip ?? 0) : 0 }));
+  const tools = book.tools.map((t): RouteTool => ({ kind: t.kind, no: t.no ?? 0, d: t.d ?? 0, flute: t.flute ?? 0, rpm: t.rpm ?? 0, feed: t.feed ?? 1, plunge: t.plunge ?? 1, step: t.step ?? 1, tip: t.kind === 'drill' ? (t.tip ?? 0) : 0, ...(t.kind === 'mill' && t.ramp ? { ramp: t.ramp } : {}) }));
   return {
     lacks, tools,
     rules: (key) => ({

@@ -81,21 +81,30 @@ const LACKS: Readonly<Record<Lack, string>> = {
   bow: '뒤벽의 배부름을 재지 않아 상판의 깎을 선을 모르고, 가구를 벽에 딱 붙인 것으로 보았습니다.',
 };
 const STOPS: Readonly<Record<FitStop['why'], string>> = { miss: '그 자리에 판이 없음', edge: '판의 끝에 걸침', hit: '다른 구멍이나 홈에 걸침' };
-type Table = 'widths' | 'floor' | 'ceiling' | 'bow';
+type Table = 'widths' | 'floor' | 'ceiling' | 'bow' | 'bowl' | 'bowr';
+/** 화면과 종이에 놓는 차례 */
+const TABLES: readonly Table[] = ['widths', 'floor', 'ceiling', 'bow', 'bowl', 'bowr'];
 /** 표마다의 칸: 열쇠와 이름 */
 const COLS: Readonly<Record<Table, readonly (readonly [string, string])[]>> = {
   widths: [['z', '바닥에서의 높이'], ['w', '벽과 벽 사이'], ['l', '수직 줄에서 왼쪽 벽까지']],
   floor: [['x', '왼쪽 벽에서'], ['back', '수평 줄에서 바닥까지(벽 쪽)'], ['front', '수평 줄에서 바닥까지(가구의 앞줄)']],
   ceiling: [['x', '왼쪽 벽에서'], ['h', '바닥에서 천장까지']],
   bow: [['x', '왼쪽 벽에서'], ['out', '방 쪽으로 나온 거리']],
+  bowl: [['x', '뒤 귀에서'], ['out', '방 쪽으로 나온 거리']],
+  bowr: [['x', '뒤 귀에서'], ['out', '방 쪽으로 나온 거리']],
 };
-const TITLES: Readonly<Record<Table, string>> = { widths: '벽과 벽 사이의 폭', floor: '바닥의 높이 차', ceiling: '천장의 높이', bow: '뒤벽의 배부름' };
+const TITLES: Readonly<Record<Table, string>> = { widths: '벽과 벽 사이의 폭', floor: '바닥의 높이 차', ceiling: '천장의 높이', bow: '뒤벽의 배부름', bowl: '왼쪽 벽의 배부름', bowr: '오른쪽 벽의 배부름' };
+const SIDEBOW = '뒤 귀에서 옆벽의 앞 끝까지 줄을 치고, 줄에서 벽이 나온 만큼을 적습니다. 들어갔으면 앞에 −를 붙입니다. 그쪽 귀의 직각도 재야 씁니다.';
 const HOW: Readonly<Record<Table, string>> = {
   widths: '왼쪽 벽 앞에 수직 줄(레이저나 추)을 세우고, 바닥 가까이와 가운데, 천장 가까이에서 잽니다. 높이는 바닥의 가장 높은 데에서입니다. 뒤벽에 붙여 잽니다.',
   floor: '벽을 가로질러 수평 줄을 띄우고, 줄에서 바닥까지를 벽 쪽과 가구의 앞줄에서 잽니다. 큰 값이 낮은 바닥입니다.',
   ceiling: '벽 쪽에서 바닥부터 천장까지를 여러 자리에서 잽니다.',
   bow: '왼쪽 귀에서 오른쪽 귀까지 줄을 치고, 줄에서 벽이 나온 만큼을 적습니다. 들어갔으면 앞에 −를 붙입니다.',
+  bowl: SIDEBOW,
+  bowr: SIDEBOW,
 };
+/** 표 하나의 줄들. 옆벽의 배부름은 비었으면 없다: 줄을 더할 때 둔다 */
+const rowsOf = (site: Site, t: Table, make = false): Record<string, N>[] => { if (t !== 'bowl' && t !== 'bowr') return site[t] as unknown as Record<string, N>[]; const k = t === 'bowl' ? 0 : 1; if (make) site.beside ??= [[], []]; return (site.beside?.[k] ?? []) as unknown as Record<string, N>[]; };
 const CORNER: readonly (readonly [keyof Corner, string])[] = [['a', '뒤벽을 따라'], ['b', '옆벽을 따라'], ['c', '두 점 사이의 대각선'], ['deep', '벽에서 앞으로'], ['by', '그 자리에서 벌어진 거리'], ['long', '옆벽의 길이']];
 const THING: readonly (readonly ['x' | 'z' | 'w' | 'h' | 'd', string])[] = [['x', '벽의 왼쪽 끝이나 뒤 귀에서'], ['z', '바닥에서 밑면까지'], ['w', '폭이나 지름'], ['h', '높이'], ['d', '나온 깊이']];
 const RULES: readonly (readonly ['least' | 'most' | 'room' | 'inset', string])[] = [['least', '필러의 가장 좁은 폭'], ['most', '필러의 가장 넓은 폭'], ['room', '구멍의 여유'], ['inset', '걸레받이가 들어간 깊이']];
@@ -302,6 +311,8 @@ export class FitView {
     s.floor = [0, wide / 2, wide].map((x) => ({ x: round(x), back: null, front: null }));
     s.ceiling = [0, wide / 2, wide].map((x) => ({ x: round(x), h: null }));
     s.bow = [0, wide / 2, wide].map((x) => ({ x: round(x), out: null }));
+    const deep = here!.units.reduce((m, x) => Math.max(m, x.box.v1), 0);
+    s.beside = [0, 1].map(() => [0, deep / 2, deep].map((x) => ({ x: round(x), out: null }))) as NonNullable<Site['beside']>;
     kept.walls.push({ key: here!.key, name: '', site: s });
     return s;
   }
@@ -481,8 +492,11 @@ export class FitView {
       const out = side === 'left' ? -200 : 200;
       zs.slice(1).forEach((z1, i) => {
         const z0 = zs[i]!;
-        const face = ([[0, z0], [long, z0], [long, z1], [0, z1]] as const).map(([y, z]) => { const x = side === 'left' ? walls.left(z, y) : walls.right(z, y); return x === null ? null : ([x, y, z] as const); });
-        if (face.every((p) => p !== null)) slab(face, face.map((p) => [p[0] + out, p[1], p[2]] as const), [SIDES[side]]);
+        const ys = [0, ...walls.turns(k as 0 | 1, 0, long), long];
+        ys.slice(1).forEach((y1, j) => {
+          const face = ([[ys[j]!, z0], [y1, z0], [y1, z1], [ys[j]!, z1]] as const).map(([y, z]) => { const x = side === 'left' ? walls.left(z, y) : walls.right(z, y); return x === null ? null : ([x, y, z] as const); });
+          if (face.every((p) => p !== null)) slab(face, face.map((p) => [p[0] + out, p[1], p[2]] as const), [SIDES[side]]);
+        });
       });
     }
     for (const s of r.strips) if (s.ring && s.kind !== 'kick') slab(s.ring.map(([x, z]) => [x, s.y, z] as const), s.ring.map(([x, z]) => [x, s.y - this.thick, z] as const), [STRIPS[s.kind]]);
@@ -561,8 +575,8 @@ export class FitView {
       // 617차: 벽 쪽의 점은 뒷면에서 그 깊이의 벽까지
       const side = s.kind;
       const inner = side === 'left' ? ring.reduce((m, p) => Math.max(m, p[0]), -Infinity) : ring.reduce((m, p) => Math.min(m, p[0]), Infinity);
-      const slope = walls.slope[side === 'left' ? 0 : 1]!;
-      const by = (side === 'left' ? -1 : 1) * slope * this.thick;
+      const k = side === 'left' ? 0 : 1;
+      const by = (k ? 1 : -1) * (s.y > this.thick ? walls.into(k, s.y)! - walls.into(k, s.y - this.thick)! : walls.slope[k]! * this.thick);
       const wall = ring.filter((p) => Math.abs(p[0] - inner) > 1e-6);
       const [lo, hi] = [wall.reduce((m, p) => (p[1] < m[1] ? p : m)), wall.reduce((m, p) => (p[1] > m[1] ? p : m))];
       return [{ ...one, back: ring.map(([x, z]) => world([Math.abs(x - inner) > 1e-6 ? x + by : x, s.y - this.thick, z])), bevel: { at: world([(lo[0] + hi[0]) / 2, s.y, (lo[1] + hi[1]) / 2]), deg: s.bevel } }];
@@ -571,15 +585,16 @@ export class FitView {
     const zero = [0, 1, 2].map((c) => base[c]! * mm);
     const shift = (d: V3): number => zero.reduce((sum, v, c) => sum + v * d[c]!, 0);
     const lw = this.world!.lay.walls[this.here!.wall]!;
-    const trims = !this.kept.rules.trim ? [] : r.tops.flatMap(({ unit, back, left, right }): NonNullable<FitAsk['trims']> => {
+    const trims = !this.kept.rules.trim ? [] : r.tops.flatMap(({ unit, back, left, right, bends }): NonNullable<FitAsk['trims']> => {
       const { key, box } = this.here!.units[unit]!;
-      const ends = [left, right].map((l) => (l && l[0] !== null && l[1] !== null && Math.max(Math.abs(l[0]), Math.abs(l[1])) > 0.05 ? ([l[0], l[1]] as [number, number]) : null)) as [[number, number] | null, [number, number] | null];
+      const ends = ([['left', left], ['right', right]] as const).map(([side, l]) => (l && l[0] !== null && l[1] !== null && (Math.max(Math.abs(l[0]), Math.abs(l[1])) > 0.05 || bends?.[side]) ? ([l[0], l[1]] as [number, number]) : null)) as [[number, number] | null, [number, number] | null];
       if (!back || (!ends[0] && !ends[1] && back.every((b) => Math.abs(b.gap) < 0.05))) return [];
       const [su, sv] = [shift([...lw.u] as V3), shift([...lw.n] as V3) + lw.off];
       return this.here!.parts.get(key)!.flatMap((p) => {
         const q = p.box;
         if (!p.board || q.z1 - q.z0 > 80 || Math.abs(q.v0 - box.v0) > 0.5) return [];
-        return [{ i: p.i, u: [...lw.u] as V3, n: [...lw.n] as V3, box: [q.u0 + su, q.u1 + su, q.v0 + sv, q.v1 + sv] as [number, number, number, number], back: back.map((b): [number, number] => [b.x - r.dx! + su, b.gap]), left: Math.abs(q.u0 - box.u0) < 0.5 ? ends[0] : null, right: Math.abs(q.u1 - box.u1) < 0.5 ? ends[1] : null }];
+        const bent = Object.fromEntries((['left', 'right'] as const).flatMap((k) => (bends?.[k] ? [[k, bends[k].map(([v, gap]) => [v + sv, gap])]] : []))) as NonNullable<NonNullable<FitAsk['trims']>[number]['bends']>;
+        return [{ ...(bent.left || bent.right ? { bends: bent } : {}), i: p.i, u: [...lw.u] as V3, n: [...lw.n] as V3, box: [q.u0 + su, q.u1 + su, q.v0 + sv, q.v1 + sv] as [number, number, number, number], back: back.map((b): [number, number] => [b.x - r.dx! + su, b.gap]), left: Math.abs(q.u0 - box.u0) < 0.5 ? ends[0] : null, right: Math.abs(q.u1 - box.u1) < 0.5 ? ends[1] : null }];
       });
     });
     const holes = this.holes(r).filter((x) => x.cut !== null);
@@ -736,7 +751,7 @@ export class FitView {
         this.button('export', '잰 값 저장', () => this.save()),
         this.button('import', '잰 값 열기…', () => pickSkp(this.body!.querySelector<HTMLElement>('[data-fit="import"]')!, (f) => void this.load(f), '.json,application/json')),
         this.button('blank', '재는 종이 인쇄', () => this.blank())),
-      ...(['widths', 'floor', 'ceiling', 'bow'] as const).map((t) => this.table(t, site)),
+      ...TABLES.map((t) => this.table(t, site)),
       this.corners(site),
       this.things(site),
       live.error,
@@ -773,11 +788,11 @@ export class FitView {
     for (const b of live.needs) b.disabled = this.busy || r.dx === null;
     const mine = this.kept.walls.find((x) => x.key === this.here!.key)!;
     live.forget.disabled = this.busy || !loadSites(safeStorage()).some((x) => x.name === mine.name);
-    for (const t of ['widths', 'floor', 'ceiling', 'bow'] as const) live.heads.get(t)?.replaceChildren(...mixNodes(this.tableHead(t, site)));
+    for (const t of TABLES) live.heads.get(t)?.replaceChildren(...mixNodes(this.tableHead(t, site)));
     live.heads.get('corners')?.replaceChildren(...mixNodes(this.cornerHead(site)));
   }
   private tableHead(t: Table, site: Site): Mixed {
-    const filled = (site[t] as unknown as Record<string, N>[]).filter((x) => COLS[t].slice(1).some(([k]) => x[k] !== null)).length;
+    const filled = rowsOf(site, t).filter((x) => COLS[t].slice(1).some(([k]) => x[k] !== null)).length;
     return joinMixed([[TITLES[t]], filled ? [`잰 데 ${fmtCount(filled)}곳`] : ['재지 않음']]);
   }
   private cornerHead(site: Site): Mixed {
@@ -786,14 +801,14 @@ export class FitView {
   }
   /** 잰 값의 표 하나 */
   private table(t: Table, site: Site): HTMLElement {
-    const l = site[t] as unknown as Record<string, N>[];
+    const l = rowsOf(site, t);
     const { name: unit } = plainUnit(this.d.units);
     const cols = COLS[t];
     const cell = (x: Record<string, N>, i: number, [k, label]: readonly [string, string]): HTMLElement => h('td', {}, this.input(dash(t, i, k), x[k]!, (v) => { x[k] = v; }, mixText(mix`${F(uiText(TITLES[t]))} ${F(fmtCount(i + 1))}: ${put([label])}`), { minus: k === 'out' }));
     return this.fold(t, this.tableHead(t, site), t === 'widths',
       hint(HOW[t]),
       h('div', { class: 'sets-table fit-table' }, h('table', {}, h('thead', {}, h('tr', {}, ...cols.map(([, label]) => h('th', { scope: 'col' }, h('span', {}, label), ' ', h('small', SKIP, unit))), h('th', { scope: 'col' }, ''))), h('tbody', {}, ...l.map((x, i) => h('tr', {}, ...cols.map((c) => cell(x, i, c)), h('td', {}, this.button(`${t}-${i}-del`, '빼기', () => { l.splice(i, 1); this.dropBad(t); this.edit(`${t}-add`); }, false, mixText(mix`${F(uiText(TITLES[t]))} ${F(fmtCount(i + 1))}: ${put(['빼기'])}`)))))))),
-      h('div', { class: 'file-acts' }, this.button(`${t}-add`, '줄 더하기', () => { l.push(Object.fromEntries(cols.map(([k]) => [k, null]))); this.edit(dash(t, l.length - 1, cols[0]![0])); })));
+      h('div', { class: 'file-acts' }, this.button(`${t}-add`, '줄 더하기', () => { const own = rowsOf(site, t, true); own.push(Object.fromEntries(cols.map(([k]) => [k, null]))); this.edit(dash(t, own.length - 1, cols[0]![0])); })));
   }
   private dropBad(t: string): void {
     for (const k of [...this.bad.keys()]) if (k.startsWith(`${t}-`)) this.bad.delete(k);
@@ -850,6 +865,7 @@ export class FitView {
         ...lacks,
         ...r.astray.map(({ thing, why }): Mixed => mix`${put(this.thing(thing))}: ${put([why === 'none' ? '앞에 가구가 없어 구멍을 내지 않습니다.' : '자리와 크기를 모두 넣지 않았거나 그 높이의 벽을 몰라 보지 못했습니다.'])}`),
         ...(long && r.dx !== null ? [['옆벽의 길이를 재지 않은 쪽은 문이 벽에 닿는지 보지 않았습니다.']] : []),
+        ...(r.dx !== null && !([0, 1] as const).every((k) => (site.beside?.[k] ?? []).filter((x) => x.x !== null && x.out !== null).length > 1) ? [['옆벽의 배부름을 재지 않은 쪽은 귀에서 앞까지 곧은 벽으로 보았습니다.']] : []),
         ...(guests ? [['귀에서 옆 벽의 가구와 만나는 쪽은 그 가구의 앞면까지를 필러로 봅니다. 두 가구의 사이는 모형 그대로입니다.']] : []),
         ...(held ? [[`어느 가구에도 들지 않고 옆에 붙인 판 ${fmtCount(held)}개는 폭에 넣지 않았습니다.`]] : []),
       ]))] : []),
@@ -863,7 +879,7 @@ export class FitView {
     return [
       { title: '필러와 걸레받이의 네 변', rows: r.strips.map((s) => ({ name: this.stripName(s), text: this.stripText(s) })) },
       { title: '다리의 높이', rows: r.legs.flatMap(({ unit, at }) => (at.some((v) => v !== null) ? [{ name: this.units([unit]), text: joinMixed(at.map((v, k): Mixed => mix`${F(uiText(legs[k]!))} ${F(known(v))}`)) }] : [])) },
-      { title: '상판의 벽 쪽 깎을 선', rows: r.tops.flatMap(({ unit, back, left, right }) => {
+      { title: '상판의 벽 쪽 깎을 선', rows: r.tops.flatMap(({ unit, back, left, right, bends }) => {
         if (!back) return [];
         const most = back.reduce((m, b) => Math.max(m, b.gap), 0);
         const from = back[0]!.x;
@@ -871,6 +887,7 @@ export class FitView {
         return [{ name: this.units([unit]), text: joinMixed([
           most > 0.05 ? mix`뒤 변을 ${this.len(most)} 넓게 켠 뒤 왼쪽 끝에서 깎을 만큼: ${F(cuts)}` : ['뒤 변을 곧게 켜도 됨'],
           ...(left ? [mix`왼쪽 벽까지 뒤 ${F(known(left[0]))}, 앞 ${F(known(left[1]))}`] : []), ...(right ? [mix`오른쪽 벽까지 뒤 ${F(known(right[0]))}, 앞 ${F(known(right[1]))}`] : []),
+          ...([['left', '왼쪽 벽까지 뒤에서 앞으로'], ['right', '오른쪽 벽까지 뒤에서 앞으로']] as const).flatMap(([k, name]) => (bends?.[k] ? [mix`${F(uiText(name))}: ${F(bends[k].map(([v, gap]) => `${this.n(v - bends[k]![0]![0])} → ${this.n(gap)}`).join(', '))}`] : [])),
         ]) }];
       }) },
       { title: '기둥에서 따낼 판', rows: this.posts(r).map((x) => ({ name: this.thing(x.thing), text: this.postText(x) })) },
@@ -985,7 +1002,7 @@ export class FitView {
     const fold = folder(size);
     try {
       const doc = h('div', { class: 'print-list print-table load-doc' }, ...this.head('현장에서 재는 종이'),
-        ...(['widths', 'floor', 'ceiling', 'bow'] as const).flatMap((t) => [h('h4', {}, uiText(TITLES[t])), h('p', { class: 'draw-how' }, uiText(HOW[t])), grid(COLS[t].map(([, label]) => head(label)), pad(site[t] as unknown as Record<string, N>[], 5, (): Record<string, N> => ({})).map((x) => COLS[t].map(([k]) => has(x[k] ?? null))))]),
+        ...TABLES.flatMap((t) => [h('h4', {}, uiText(TITLES[t])), h('p', { class: 'draw-how' }, uiText(HOW[t])), grid(COLS[t].map(([, label]) => head(label)), pad(rowsOf(site, t), t === 'bowl' || t === 'bowr' ? 3 : 5, (): Record<string, N> => ({})).map((x) => COLS[t].map(([k]) => has(x[k] ?? null))))]),
         h('h4', {}, uiText('두 귀의 직각')), grid(['', ...CORNER.map(([, label]) => head(label))], site.corners.map((c, k) => [uiText(k ? '오른쪽 귀' : '왼쪽 귀'), ...CORNER.map(([f]) => has(c[f]))])),
         h('h4', {}, uiText('기둥과 콘센트, 배관')), grid([uiText('무엇'), uiText('어느 벽'), ...THING.map(([, label]) => head(label))], pad(site.things.map((t) => [uiText(THINGS[t.kind]), uiText(SIDES[t.on]), ...THING.map(([k]) => has(t[k]))]), 6, () => Array.from({ length: 7 }, () => ''))));
       const pages = fold.cut(doc).map((x) => h('section', { class: 'pack-page' }, x));

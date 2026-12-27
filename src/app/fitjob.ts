@@ -36,7 +36,7 @@ export interface Site {
   ceiling: CeilAt[];
   bow: BowAt[];
   things: ThingAt[];
-  /** 624차: 왼쪽 벽과 오른쪽 벽의 배부름(x는 귀에서 그 벽을 따라, out은 방 쪽으로). 옆 벽도 잰 ㄱ자에서만 안다. 사람이 넣는 칸은 아니다 */
+  /** 624차: 왼쪽 벽과 오른쪽 벽의 배부름(x는 귀에서 그 벽을 따라, out은 방 쪽으로). 625차: 「현장 벽에 맞추기」에서도 잰 값을 넣는다 */
   beside?: [BowAt[], BowAt[]];
 }
 export const freshCorner = (): Corner => ({ a: null, b: null, c: null, deep: null, by: null, long: null });
@@ -277,7 +277,7 @@ export interface FitReport {
   /** 가구마다 네 귀의 다리: 뒤 왼쪽 · 뒤 오른쪽 · 앞 왼쪽 · 앞 오른쪽(바닥에서 밑판까지) */
   legs: { unit: number; at: [N, N, N, N] }[];
   /** 상판마다: 벽을 따라 X와 그 자리에서 벽까지의 틈, 두 끝의 틈(뒤 · 앞) */
-  tops: { unit: number; back: { x: number; gap: number }[] | null; left: [N, N] | null; right: [N, N] | null }[];
+  tops: { unit: number; back: { x: number; gap: number }[] | null; left: [N, N] | null; right: [N, N] | null; /** 625차: 옆 벽이 배부르면 앞뒤의 자리(v)마다의 틈(뒤에서 앞으로) */ bends?: { left?: P2[]; right?: P2[] } }[];
   holes: HoleAsk[];
   /** 자리를 정할 수 없거나 앞에 가구가 없는 콘센트와 배관 */
   astray: { thing: number; why: 'unknown' | 'none' }[];
@@ -495,11 +495,17 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
     const [p, q] = [X(box.u0), X(box.u1)];
     const back = [p, ...w.bow.within(p, q), q].map((v): { x: number; gap: N } => { const b = w.bow.at(v); return { x: v, gap: b === null ? null : box.v0 + dy - b }; });
     // 옆벽 가까이에서 끝난 것만 그 벽에 맞춘다
-    const end = (side: 'left' | 'right'): [N, N] | null => {
+    const end = (side: 'left' | 'right', ...at: number[]): N[] | null => {
       if (dx === null || (side === 'left' ? box.u0 - u0 : u1 - box.u1) > 50) return null;
-      return [box.v0, box.v1].map((v): N => { const wall = side === 'left' ? w.left(box.z1, Math.max(0, v + dy)) : w.right(box.z1, Math.max(0, v + dy)); return wall === null ? null : side === 'left' ? p - wall : wall - q; }) as [N, N];
+      return [box.v0, ...at, box.v1].map((v): N => { const wall = side === 'left' ? w.left(box.z1, Math.max(0, v + dy)) : w.right(box.z1, Math.max(0, v + dy)); return wall === null ? null : side === 'left' ? p - wall : wall - q; });
     };
-    return [{ unit, back: back.some((b) => b.gap === null) ? null : (back as { x: number; gap: number }[]), left: end('left'), right: end('right') }];
+    const bent = (side: 'left' | 'right'): { [k in typeof side]?: P2[] } => {
+      const at = w.turns(side === 'left' ? 0 : 1, box.v0 + dy, box.v1 + dy).map((y) => y - dy);
+      const l = at.length ? end(side, ...at) : null;
+      return l && all(l) ? { [side]: [box.v0, ...at, box.v1].map((v, i): P2 => [v, l[i]!]) } : {};
+    };
+    const bends = { ...bent('left'), ...bent('right') };
+    return [{ unit, back: back.some((b) => b.gap === null) ? null : (back as { x: number; gap: number }[]), left: end('left') as [N, N] | null, right: end('right') as [N, N] | null, ...(bends.left || bends.right ? { bends } : {}) }];
   });
 
   // ── 튀어나온 것과 뚫린 것 ──

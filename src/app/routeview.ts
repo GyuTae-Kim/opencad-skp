@@ -196,7 +196,7 @@ export class RouteView {
       }, { 'aria-label': mixText(joinMixed([this.toolName(t), [F(uiText('지우기'))]])), 'data-i18n-keep': 'aria-label' });
       return h('fieldset', { class: 'nest-lot route-tool' }, h('legend', SKIP, ...mixNodes([t.kind === 'drill' ? '드릴' : '끝밀'])), h('div', { class: 'nest-fields' },
         this.cell(`tool-${i}-no`, ['공구 번호(T)'], t.no, 'count', TOPS.no, (v) => own((x) => { x.no = v; })),
-        ...fieldsOf(t.kind).map(cell)), h('div', { class: 'file-acts' }, del));
+        ...fieldsOf(t.kind).map(cell), ...(t.kind === 'mill' ? [this.cell(`tool-${i}-ramp`, this.named('비스듬히 들어가는 각', '°'), t.ramp ?? null, 'plain', TOPS.ramp, (v) => own((x) => { if (v === null) delete x.ramp; else x.ramp = v; }))] : [])), h('div', { class: 'file-acts' }, del));
     };
     const add = (kind: BookTool['kind']): void => {
       const no = tools.reduce((m, t) => Math.max(m, t.no ?? 0), 0) + 1;
@@ -208,6 +208,7 @@ export class RouteView {
       ...tools.map(row),
       h('div', { class: 'file-acts' }, this.button('add-mill', '끝밀 더하기', () => add('mill')), this.button('add-drill', '드릴 더하기', () => add('drill'))),
       hint('쓰는 공구의 자료에 적힌 값을 넣으세요. 날 길이는 자루가 판에 닿지 않고 들어가는 깊이이고, 뾰족한 끝의 길이는 드릴의 끝에서 제 지름이 되는 데까지입니다(평평하면 0). 뚫는 구멍은 그만큼 더 내려갑니다.'),
+      hint('들어가는 각을 비우면 끝밀이 곧게 내려갑니다. 넣으면 길의 처음을 오가며 그 각으로 내려갑니다. 지름이 같은 끝밀로 뚫는 구멍은 각이 있어도 곧게 내려갑니다.'),
     ];
   }
   private worksForm(): (Node | string)[] {
@@ -407,6 +408,7 @@ export class RouteView {
       [uiText('공구가 가는 자리'), `${this.span(p.code!)} ${this.unit}`],
       [uiText('안전 높이'), this.long(style.safe)],
       [uiText('받침판에 들어가는 깊이'), this.long(this.book.through ?? 0)],
+      ...((l) => (l.length ? [[uiText('비스듬히 들어가는 각'), l.map((t) => `T${t.no} ${fmtNum(t.ramp!, 1)}°`).join(' · ')] as [string, string]] : []))(this.toolLines(p).map((x) => x.t).filter((t) => t.kind === 'mill' && t.ramp)),
     ];
   }
   private stepsOf(p: Program): Mixed[] {
@@ -470,6 +472,7 @@ export class RouteView {
         pic.innerHTML = this.picture(x, input);
         li.append(pic, h('ul', { class: 'route-key', ...SKIP }, ...this.toolLines(x).map(({ t, look, cut, minutes }) => { const key = h('span', { class: 'route-look', 'aria-hidden': 'true', html: lookSvg(look) }); return h('li', {}, key, ...mixNodes(joinMixed([this.toolName(t), ...(cut > 0 ? [[F(this.meters(cut))]] : []), [F(this.time(minutes))]]))); })),
           p([F(`${this.span(x.code)} ${this.unit}`)]),
+          ...(x.code.steep ? [p([`자리가 짧아 곧게 내려가는 데 ${fmtCount(x.code.steep)}곳`])] : []),
           ...(x.flip ? [p(['왼쪽 끝과 오른쪽 끝이 바뀌게 뒤집고, 여기 보이는 대로 놓습니다.'])] : []));
       } else if (x.got.stops.length) li.append(p(['짓지 않았습니다'], 'nest-error'), ul(x.got.stops.map((s) => this.stopText(x, s, input)), 'nest-lots route-stops'));
       else li.append(p(['깎을 것이 없습니다.']));

@@ -573,7 +573,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 622차 칠하기와 사이에 끼울 공정: 펴고 접으면 그 단추(platesview.ts), 고친 묶음 · 답을 다시 그린 뒤 보던 칸(paintview.ts) 둘, 끼운 공정을 다시 그린 뒤의 칸(leadview.ts) +4(모두 preventScroll)
     // 623차 문의 경첩과 쇼바: 펴고 접으면 그 단추, 구멍의 틀을 열면 그 첫 칸(platesview.ts), 표를 다시 그린 뒤 보던 칸 · 더한 줄의 첫 칸 · 답을 다시 그린 뒤 보던 칸(hingeview.ts) +5(모두 preventScroll)
     // 624차 라우터 프로그램: 공구를 더하면 그 지름 칸(표), 칸 묶음을 다시 그린 뒤 보던 칸 · 공구를 지운 다음의 단추 · 답을 다시 그린 뒤 보던 단추(routeview.ts) +4
-    expect(calls).toBe(182);
+    // 625차 콘센트와 전선 구멍, 서랍과 레일: 펴고 접으면 그 단추 둘(platesview.ts), 다시 그린 뒤 보던 칸(holeview.ts), 표를 다시 그린 뒤 보던 칸 · 더한 줄이나 산 레일의 단추 · 답을 다시 그린 뒤 보던 칸(railview.ts) +6(모두 preventScroll)
+    expect(calls).toBe(188);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

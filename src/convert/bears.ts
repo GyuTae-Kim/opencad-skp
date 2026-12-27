@@ -249,6 +249,8 @@ export function* lyingIn(sight: Sight, own: readonly number[], hard: readonly nu
         const [w, d] = [q[1] - q[0], q[3] - q[2]];
         const wideX = w > d;
         const [cx, cy] = [(q[0] + q[1]) / 2, (q[2] + q[3]) / 2];
+        // 625차: 가운데에 선 속 칸막이는 바닥판에 얹힌 것이지 받치는 것이 아니다. 전에는 거기서도 받친다고 보아 처짐이 몇 분의 1로 나왔다
+        if (wideX ? cy > 0.2 * D && cy < 0.8 * D : cx > 0.2 * L && cx < 0.8 * L) continue;
         // 박은 자리의 안쪽 끝
         const v = wideX ? (cy < D / 2 ? q[3] : q[2]) : cx < L / 2 ? q[1] : q[0];
         bears.push({ edge: wideX ? (cy < D / 2 ? 'front' : 'back') : cx < L / 2 ? 'left' : 'right', why: 'hung', by: [i], hold: wideX ? { x0: q[0], x1: q[1], y0: v, y1: v } : { x0: v, x1: v, y0: q[2], y1: q[3] } });
