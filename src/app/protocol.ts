@@ -213,8 +213,10 @@ export interface RunAsk {
   panel: { mat: string; color?: [number, number, number, number]; thick: number };
   /** 상판: 벽을 따라 처음과 끝, 밑면의 높이, 벽에서의 깊이 */
   top: { mat: string; color?: [number, number, number, number]; thick: number; spans: [from: number, to: number, z: number, deep: number][]; /** 618차: 벽을 따라 깎거나 기둥을 따낸 것: 밑면의 높이와 고리(틀의 X · y) */ rings?: { z: number; ring: [number, number][]; wall?: 1 }[] } | null;
+  /** 623차: 비스듬한 벽과 장의 뒤 사이를 덮는 눕힌 판들: 밑면의 높이와 고리(틀의 X · y) */
+  covers?: { z: number; ring: [number, number][]; wall?: 1 }[];
   /** 더하는 판의 이름(화면 언어): 필러마다의 틀({0} = 옆 장의 이름)과 상판 */
-  names: { left: string; right: string; between: string; kick: string; top: string; inleft?: string; inright?: string };
+  names: { left: string; right: string; between: string; kick: string; top: string; inleft?: string; inright?: string; cover?: string };
 }
 export interface RunCorner {
   own: 0 | 1;

@@ -112,6 +112,10 @@ export class SetsView {
   regroup(): void {
     if (this.list) void this.again();
   }
+  /** 623차: 본보기를 고를 부품을 그 줄로 */
+  look(row: number): void {
+    this.from = row;
+  }
   /** 견준 답. 틀이 없으면 셈하지 않는다 */
   ready(): Promise<boolean> {
     return (this.job ??= this.run());

@@ -108,6 +108,8 @@ const LATE: Record<string, string> = {
   'src/app/platesview.ts ./leadneeds': '공정 시간과 납기에 넣을 부품 모으기 — loadFailed(〃)',
   // 622차
   'src/app/platesview.ts ./paintview': '칠하기 — loadFailed(앱이 넘긴 failed)',
+  // 623차
+  'src/app/platesview.ts ./hingeview': '문의 경첩과 쇼바 — loadFailed(〃)',
   'src/app/platesview.ts ./leadstore': '공정 시간과 납기에 적은 끼울 공정 — loadFailed(〃)',
   // 621차
   'src/app/platesview.ts ./remakeview': '다시 만들기 — loadFailed(앱이 넘긴 failed)',

@@ -548,6 +548,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/proposalview.ts': [['mix`${F(this.name(k))}: 금액을 적지 않습니다. ${joinMixed(x.whys)}`', 'dict'], ['...rows.map(([say, l]) => mix`${F(uiText(say))}: ${F(', 'dict']],
   // 617차 우리 장으로 벽 채우기: 답과 까닭의 줄은 틀 열쇠(장의 이름은 사람이 붙인 글, 나누는 법과 까닭은 옮겨 끼운다), 크기는 곱셈표로 잇는다
   'app/runview.ts': [
+    // 623차 쐐기의 폭(틀 열쇠)
+    ['mix`귀가 직각이 아닌데 ㄱ자 장은 직각이라', 'dict'],
     ['return `${[w!, tall!, d!].map(this.n).join(\' × \')}', 'num'],
     ['return joinMixed(own.map((i): Mixed => mix`${F(fmtCount(i + 1))}. ${put(', 'dict'],
     ['bad.push(mix`${F(c.name)}: ${put([a === 1 ?', 'dict'],
@@ -743,11 +745,32 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
     ["grid([uiText('번호'), uiText('이름'), uiText('몇째')", 'dict'],
   ],
+  // 623차: 문의 경첩과 쇼바 — 인쇄한 날짜, 살필 것의 목록, 줄 번호와 열 머리글(칸의 접근 이름), 자리와 힘(수), 쇼바의 이름과 값, 그 밖은 틀 열쇠
+  'app/paintjob.ts': [['mix`도료 ${called(p)}: 횟수와 칠하는 넓이', 'dict']],
+  'app/hingepaper.ts': [["r.flags.join(' · ')", 'dict'], ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same']],
+  'app/hingestore.ts': [["const plain = comma ? t.replace(", 'code']],
+  'app/hingeview.ts': [
+    ["l.map((s) => this.n(s)).join(', ')} ${this.unit.name}`", 'num'],
+    ['mix`무게중심: 왼쪽에서 ${', 'dict'],
+    ['mix`아래 끝에서 ${', 'dict'],
+    ['mix`왼쪽 끝에서 ${', 'dict'],
+    ['mix`문 끝을 드는 힘: ${', 'dict'],
+    ['하나의 몫 ${F(this.lf(x.share!))}, 표의 폭은', 'dict'],
+    ['mix`더 달 자리: 아래 끝에서 ${', 'dict'],
+    ["if (now) now.value = left.join('\\n');", 'code'],
+    ["const cell = (k: number, key: 'tall' | 'wide' | 'kg', by: number", 'num'],
+    ["this.grid(heads, rules.map((r, k) => [", 'num'],
+    ["const cell = (k: number, key: 'lo' | 'hi', col: number)", 'num'],
+    ['const name = (k: number): HTMLElement => {', 'num'],
+    ["this.grid(heads, stays.map((r, k) => [", 'num'],
+    ['mid: x.mid ? say(mix`왼쪽에서 ${', 'dict'],
+    ["pull: x.pull === null ? '' : this.force(x.pull), lift:", 'num'],
+  ],
   'app/paintview.ts': [
-    ['mix`도료 ${this.called(p)}: 횟수와 칠하는 넓이', 'dict'],
+    // 623차: 도료마다의 이름은 calledPaint(셈하는 데로 옮김)
     ["return l.length && this.parts().some((p) => mine.has(p.k)) ? joinMixed(l, ', ') : null;", 'file'],
     ["const field = (k: number, key: 'coats' | 'cover' | 'loss' | 'can', label: string,", 'dict'],
-    ["'aria-label': mixText(mix`${this.called(p)}: ${F(uiText('빼기'))}`)", 'dict'],
+    ["'aria-label': mixText(mix`${calledPaint(p)}: ${F(uiText('빼기'))}`)", 'dict'],
     ['mix`다른 부품에 붙는 데까지 넣었습니다: ${', 'dict'],
     ["p(mix`한 번 칠할 넓이: ${F(this.area(sum))}`, 'lead-day')", 'dict'],
     ['mix`눕혀 늘어놓을 자리: ${', 'dict'],
@@ -755,6 +778,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['notes: [mix`한 번 칠할 넓이: ${', 'dict'],
   ],
   'app/leadview.ts': [
+    // 623차 칠할 부품을 담지 않은 현장들(틀 열쇠)
+    ['mix`칠하는 시간이 들지 않은 현장입니다. ', 'dict'],
     // 622차 끼울 공정과 걸린 시간의 칸 이름(틀 열쇠)
     ['const own = (label: string): string => mixText(mix`${F(r.name)}: ${', 'dict'],
     ['const own = mixText(mix`${F(this.named(s))}: ${', 'dict'],
@@ -1099,7 +1124,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 620차 공정 시간과 납기, 두 기기의 모음 합치기: 사전 +15 · 같음 +2 · 수 +4 · 파일 글(현장의 이름) +1
     // 621차 다시 만들기와 겹쳐 놓인 묶음: 사전 +8 · 같음 +2 · 수 +2 · 파일 글 +1 · 화면에 적지 않음 +1
     // 622차 칠하기와 사이에 끼울 공정, 각재 다시 만들기: 사전 +12 · 같음 +1 · 수 +2 · 파일 글(도료의 이름) +1
-    expect(counts).toEqual({ dict: 488, same: 67, num: 84, file: 66, code: 28 });
+    // 623차 문의 경첩과 쇼바, 쐐기의 폭과 칠할 부품이 없는 현장: 사전 +10 · 같음 +1 · 수 +7 · 화면에 적지 않음 +2
+    expect(counts).toEqual({ dict: 498, same: 68, num: 91, file: 66, code: 30 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

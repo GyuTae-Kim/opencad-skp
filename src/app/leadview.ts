@@ -204,7 +204,8 @@ export class LeadView {
       ...(needs.loose && book.shop.steps.cut.on && book.shop.steps.cut.rates.sheet ? [[`원판에 앉히지 않은 판 ${fmtCount(needs.loose)}개에는 원판의 시간이 들지 않았습니다.`]] : []),
       ...(needs.unread && book.shop.steps.drill.on ? [[`구멍이나 홈을 다 읽지 못한 부품 ${fmtCount(needs.unread)}개는 그만큼 시간이 적게 들어 있습니다. 「가공 합계」에서 확인하세요.`]] : []),
       ...(needs.lump.length ? [this.host.many ? mix`가구를 나누지 않아 한 가구로 셈한 현장: ${F(needs.lump.map(mixText).join(', '))}` : ['가구를 나누지 않아 모두 한 가구로 셈했습니다. 여럿이면 「가구 나누기」에서 나누세요.']] : []),
-      ...(needs.bare ? [[this.host.many ? '칠하는 시간은 들어 있지 않습니다. 칠할 넓이는 현장마다의 파일에서 고릅니다.' : '칠하는 시간은 들어 있지 않습니다. 「칠하기」에서 칠할 부품을 고르면 듭니다.']] : []),
+      ...(needs.bare ? [['칠하는 시간은 들어 있지 않습니다. 「칠하기」에서 칠할 부품을 고르면 듭니다.']] : []),
+      ...(needs.dry ? [mix`칠하는 시간이 들지 않은 현장입니다. 그 파일의 「칠하기」에서 칠할 부품을 고른 뒤 다시 더하면 듭니다: ${F(needs.dry.map(mixText).join(', '))}`] : []),
       ...(grown.length ? [mix`실제로 걸린 만큼 늘리거나 줄인 공정: ${F(grown.join(', '))}`] : []),
     ];
   }

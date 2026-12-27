@@ -121,10 +121,10 @@ const grainOf = ({ rect: [x0, y0, x1, y1], row }: Pick<Board, 'rect' | 'row'>, d
 /** 보이는 면의 재질. 앞뒤가 같거나 하나뿐이면 가릴 것이 없다 */
 const faceOf = ({ piece }: Pick<Board, 'piece'>, { mats }: PlateRow): string => (mats.length < 2 ? '' : mats[piece.seen ? 0 : 1]!);
 const between = (p: Rect, q: Rect, k: 0 | 1): number => Math.max(p[k], q[k]) - Math.min(p[k + 2]!, q[k + 2]!);
-/** 옆이나 위아래로 바로 이웃했나 */
+/** 옆이나 위아래로 바로 이웃했나. 623차: 꼭 절반만 마주한 두 판(480의 둘을 240씩 어긋나게)은 좌표의 끝자리에 따라 권하기도 하고 빠뜨리기도 했다: 0.05 mm까지는 절반으로 본다 */
 const beside = (p: Rect, q: Rect): boolean => ([0, 1] as const).some((k) => {
   const [gap, other] = [between(p, q, k), (1 - k) as 0 | 1];
-  return gap >= -0.05 && gap <= NEAR + 0.05 && -between(p, q, other) >= 0.5 * Math.min(p[other + 2]! - p[other], q[other + 2]! - q[other]);
+  return gap >= -0.05 && gap <= NEAR + 0.05 && -between(p, q, other) >= 0.5 * Math.min(p[other + 2]! - p[other], q[other + 2]! - q[other]) - 0.05;
 });
 
 /** 묶을 만한 것들(차례대로). taken: 이미 묶음에 든 것 */

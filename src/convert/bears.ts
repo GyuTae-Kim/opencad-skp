@@ -92,8 +92,66 @@ function facing(s: Seen, a: Axis, sign: 1 | -1, lo: number, hi: number, r: Rect)
 }
 const wide = (s: Pick<Seen, 'lo' | 'hi'>, a: Axis): number => s.hi[a] - s.lo[a];
 const PLAIN = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [V3, V3, V3];
-/** 닫힌 입체의 부피와 무게중심. 앞뒤가 뒤집힌 면이 있으면 면으로 셈한 것이 틀리므로, 위에서 내린 줄마다의 살로 셈한 것과 다르면 그것을 쓴다 */
+/**
+ * 623차: 면의 앞뒤를 고르지 않고 부피와 무게중심을 바르게. 이웃한 삼각형은 함께 쓰는 변을 서로 거꾸로 돌아야 하므로, 하나에서 이어 가며 뒤집힌 것을 바로 센다. 변마다 삼각형이 둘이 아니면(닫히지 않았거나 겹침) null.
+ * 전에는 컵 자리의 바닥만 뒤집힌 문에서 자리의 부피를 빼지 않고 더해, 3%까지 무겁게 셌다. 떨어진 껍데기는 다른 것의 속에 들었으면 빈 데다. 일의 양: 삼각형의 수, 껍데기가 여럿이면 껍데기 × 삼각형
+ */
+function shellMass(t: Float64Array): { volume: number; at: V3 } | null {
+  const n = t.length / 9;
+  const ids = new Map<string, number>();
+  const at = (k: number): number => { const key = `${Math.round(t[k]! * 1e3)} ${Math.round(t[k + 1]! * 1e3)} ${Math.round(t[k + 2]! * 1e3)}`; let i = ids.get(key); if (i === undefined) ids.set(key, (i = ids.size)); return i; };
+  const corner = Int32Array.from({ length: 3 * n }, (_, i) => at(3 * i));
+  const flat = (f: number): boolean => { const [a, b, c] = [corner[3 * f]!, corner[3 * f + 1]!, corner[3 * f + 2]!]; return a === b || b === c || a === c; };
+  /** 변 → 거기 닿은 삼각형과 도는 쪽 */
+  const edges = new Map<number, number[]>();
+  for (let f = 0; f < n; f++) if (!flat(f)) for (let e = 0; e < 3; e++) {
+    const [a, b] = [corner[3 * f + e]!, corner[3 * f + ((e + 1) % 3)]!];
+    const key = Math.min(a, b) * ids.size + Math.max(a, b);
+    const l = edges.get(key);
+    const me = 2 * f + +(a < b);
+    if (l) l.push(me); else edges.set(key, [me]);
+  }
+  for (const l of edges.values()) if (l.length !== 2) return null;
+  const [side, shell] = [new Int8Array(n), new Int32Array(n).fill(-1)];
+  const next = Array.from({ length: n }, (): number[] => []);
+  for (const [p, q] of edges.values() as Iterable<[number, number]>) { const same = (p & 1) === (q & 1) ? 1 : 0; next[p >> 1]!.push(2 * (q >> 1) + same); next[q >> 1]!.push(2 * (p >> 1) + same); }
+  const sums: { v: number; m: V3; list: number[] }[] = [];
+  const o = [t[0]!, t[1]!, t[2]!];
+  for (let from = 0; from < n; from++) {
+    if (shell[from]! >= 0 || flat(from)) continue;
+    const one = { v: 0, m: [0, 0, 0] as V3, list: [from] };
+    [shell[from], side[from]] = [sums.length, 1];
+    for (const f of one.list) {
+      const [a, b, c] = [0, 3, 6].map((e) => [0, 1, 2].map((i) => t[9 * f + e + i]! - o[i]!)) as [number[], number[], number[]];
+      const v = (side[f]! * (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) + a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!))) / 6;
+      one.v += v;
+      for (let i = 0; i < 3; i++) one.m[i]! += (v * (a[i]! + b[i]! + c[i]!)) / 4;
+      for (const x of next[f]!) {
+        const [g, want] = [x >> 1, x & 1 ? 0 - side[f]! : side[f]!];
+        if (shell[g]! < 0) { [shell[g], side[g]] = [sums.length, want]; one.list.push(g); } else if (side[g] !== want) return null;
+      }
+    }
+    sums.push(one);
+  }
+  if (!sums.length) return null;
+  let volume = 0;
+  const mid: V3 = [0, 0, 0];
+  for (const x of sums) {
+    // 껍데기의 한 점에서 위로 그은 줄이 다른 껍데기들을 몇 번 지나나
+    const k = 9 * x.list[0]!;
+    const p = [0, 1, 2].map((c) => 0.41 * t[k + c]! + 0.33 * t[k + 3 + c]! + 0.26 * t[k + 6 + c]!);
+    let deep = 0;
+    for (const y of sums) if (y !== x) deep += +(runsAt(t, y.list.map((f) => 9 * f), Z, X, Y, p[0]!, p[1]!).filter((z) => z > p[2]!).length % 2 === 1);
+    const s = Math.sign(x.v) * (deep % 2 ? -1 : 1);
+    volume += s * x.v;
+    for (let i = 0; i < 3; i++) mid[i]! += s * x.m[i]!;
+  }
+  return volume > 0 ? { volume, at: mid.map((v, i) => v / volume + o[i]!) as V3 } : null;
+}
+/** 닫힌 입체의 부피와 무게중심. 닫히지 않은 것은 면으로 셈한 것과 위에서 내린 줄마다의 살로 셈한 것을 견줘, 다르면 살의 것을 쓴다 */
 export function massOf(t: Float64Array): { volume: number; at: V3 } {
+  const whole = shellMass(t);
+  if (whole) return whole;
   let volume = 0;
   const at: V3 = [0, 0, 0];
   const o = [t[0]!, t[1]!, t[2]!];

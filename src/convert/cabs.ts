@@ -544,6 +544,7 @@ function dressed(scene: Scene3d, puts: readonly Put[], no: readonly Int32Array[]
     for (const [a, b, z, deep] of spans) lay(sides[0]!, z, [[a, deep], [b, deep], [b, 0], [a, 0]]);
     for (const { z, ring, wall = 0 } of rings) lay(sides[wall]!, z, ring);
   }
+  for (const { z, ring, wall = 0 } of ask.covers ?? []) adds.push({ name: ask.names.cover!, mat: ask.panel.mat, ...(ask.panel.color ? { color: ask.panel.color } : {}), ring: ring.map(([x, y]) => sides[wall]!.world([x, y, z + ask.panel.thick])), n: [0, 0, 1], thick: ask.panel.thick });
   return adds.length ? fitScene(scene, all, { adds, cuts: [] }, whole(scene).parts).scene : scene;
 }
 /** 장 하나의 문과 서랍을 찾는다(만들기 전 점검과 같은 셈) */
