@@ -10,12 +10,12 @@
  * - 618차: 누운 판이 하중에 얼마나 처지는지와, 문을 열고 서랍을 뺐을 때 가구가 앞으로 넘어지는지도 적는다(bearjob.ts). 사람이 넣은 값으로 셈한 것이고 안전하다고 보증하지 않는다
  * - 철물로 세는 것은 「철물 목록」의 것 그대로다. 파고든 것으로는 세지 않는다(나사는 판에 박혀 있는 것이 맞다)
  */
-import { type Afloat, type Bite, doorsOver, type Fronts, type FrontAsk, frontsOf, type Hinge, type Hit, type Leaf, meetAll, type Motion, motionOf, nearest, type Open, posed, pullOf, roomsOf, type Sight, sightFor, type Snag, snagsOf, type Solid, swingOf, boxOfTris } from '../convert/clash';
+import { type Afloat, type Bite, doorsOver, type Fronts, type FrontAsk, frontsOf, type Hinge, type Hit, type Leaf, lidded, meetAll, type Motion, motionOf, nearest, type Open, posed, pullOf, roomsOf, type Sight, sightFor, type Snag, snagsOf, type Solid, swingOf, boxOfTris } from '../convert/clash';
 import { hull } from '../convert/glide';
 import { pegRows, type RowMiss, type RowOf, type Upright } from '../convert/pegrows';
 import type { V3 } from '../convert/remesh';
 import { actsOf, foldedAt, type Folding, foldingOf, foldOf, openingOf, pullBehind, pushedAt, slideBy, stackOf, type Track, trackOf, type Way } from '../convert/slides';
-import { boxOf, pieceOf } from './apartmesh';
+import { boxOf, pace, pieceOf } from './apartmesh';
 import { type BearAsk, type BearValues, type Pose, sagAll, type Sagged, tipAll, type Tipped } from './bearjob';
 import type { Hook } from '../convert/tip';
 import { type CutName, type Fault, holesOf, oddThick, unmatched } from './checks';
@@ -175,6 +175,17 @@ export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'apart
   for (const l of twins.values()) if (l.length > 1) l.forEach((x, k) => (x.key += `~${k}`));
   return model;
 }
+/** 626차: 같은 부품과 나눔, 철물이면 점검 · 경첩 · 레일 · 벽의 화면이 모형 하나를 나눠 쓴다. 전에는 화면마다 모두 다시 지었다. 여럿이 함께 부르면 저마다 짓고, 다 지은 것만 둔다 */
+const made = new WeakMap<object, { list: PlateList; units: readonly Unit[]; sign: string; model: Model }>();
+export async function modelFor(d: SkpDoc, list: PlateList, furn: FurnView, goods: Goods, alive: () => boolean): Promise<Model | null> {
+  const sign = JSON.stringify([furn.sidesSign, document.documentElement.lang, goods.map((x) => [mixText(x.name), x.own])]);
+  const { units } = furn;
+  const had = made.get(furn);
+  if (had && had.list === list && had.units === units && had.sign === sign) return had.model;
+  const model = (await pace(modelOf(d, list, furn, goods), alive)) ?? null;
+  if (model && alive()) made.set(furn, { list, units, sign, model });
+  return model;
+}
 /** 부품 여럿의 이름(616차: fitview.ts도 서랍을 부르는 데 쓴다): 하나면 「7번 옆판 [2/4]」, 여럿이면 번호들 */
 export function partsName(m: Pick<Model, 'aparts'>, list: PlateList, furn: Pick<FurnView, 'aparts'>, own: readonly number[]): Mixed {
   const l = own.map((k) => furn.aparts[m.aparts[k]![0]!]!);
@@ -203,6 +214,9 @@ const PLAY = ['위쪽 레일과의 틈', '아래쪽 레일과의 틈', '레일�
 const SHORT = 10;
 const SIDES: Readonly<Record<Hinge, string>> = { left: '왼쪽 경첩으로 여는 문', right: '오른쪽 경첩으로 여는 문', up: '위쪽 경첩으로 여는 문', down: '아래쪽 경첩으로 여는 문' };
 
+/** 626차: 문으로 세지 않은 큰 앞판이 있을 때의 말 */
+export const LED = (n: number): string => `경첩이 없는 큰 판 ${fmtCount(n)}짝은 바로 뒤 서랍의 앞판으로 봄: 문이면 「만들기 전 점검」의 문을 여는 법에서 여는 쪽을 고르세요`;
+
 /** 셈에 드는 것 */
 export interface CheckAsk {
   d: SkpDoc;
@@ -228,10 +242,24 @@ export interface Report {
   seen: Record<Key, Mixed[]>;
   /** 618차: 셈한 누운 판들(3D의 색) */
   sagged: Sagged[];
+  /** 626차: 가구마다의 넘어짐(값을 넣지 않아 보지 않았으면 빈 목록)과, 서랍의 앞판으로 본 문짝들 */
+  tipped: Tipped[];
+  led: ReadonlySet<Leaf>;
+  /** 626차: 보지 못했거나 재기만 한 것. own: 그 부품들(solids의 번호). null이면 모형 전체. go: 고칠 칸 */
+  blind: { own: readonly number[] | null; text: Mixed; go: 'nest' | 'bars' | 'lap' | 'ways' | 'edges' }[];
 }
 
-export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, bars, sets, layAt, bears }: CheckAsk): Generator<void, Report> {
+/** 626차: 고른 여는 법에 따라 상자보다 아주 큰 앞판을 그 서랍의 것으로 옮긴 모형(clash.ts lidded). led: 앞판으로 옮긴 문짝들 */
+export function settled(model: Model, way: (key: string) => Way): { model: Model; led: Set<Leaf> } {
   const keys = new Map(model.doors.map((x) => [x.leaf, x.key]));
+  const led = new Set<Leaf>();
+  const units = model.units.map((u) => { const { fronts, lids } = lidded(u, (x) => !!way(keys.get(x) ?? '')); for (const { lid } of lids.values()) if (lid) led.add(lid); return { ...u, fronts }; });
+  return { model: { ...model, units }, led };
+}
+
+export function* checkAll({ d, list, furn, model: drawn, shapes, values, ways, boards, bars, sets, layAt, bears }: CheckAsk): Generator<void, Report> {
+  const keys = new Map(drawn.doors.map((x) => [x.leaf, x.key]));
+  const { model, led } = settled(drawn, (key) => ways.get(key) ?? '');
   const { per, name: unit } = plainUnit(d.units);
   const digits = 1 + Math.ceil(Math.log10(per));
   const [n, fine] = [0, 1].map((k) => (mm: number): string => fmtNum(mm / per, digits + k)) as [(mm: number) => string, (mm: number) => string];
@@ -258,6 +286,7 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
 
   // ── 파고든 부품과 떠 있는 부품 ──
   const moving = new Set(model.units.flatMap(({ fronts: { leaves, drawers } }) => [...leaves, ...drawers].flatMap((x) => x.own)));
+  const blind: Report['blind'] = [];
   const met = yield* meetAll(solids, values.loose, moving);
   const deepest = [...met.bites].sort((p, q) => q.deep - p.deep);
   for (const { a, b, deep, at } of deepest as Bite[]) add('bite', [a, b].sort((p, q) => order(p) - order(q)).slice(0, 1), [a, b].sort((p, q) => order(p) - order(q)).slice(1), [`${fine(deep)} ${unit} 파고듦`], deep, { at });
@@ -327,7 +356,7 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     const opens = new Map<Leaf, { m: Motion; deg: number }[]>();
     const away: Leaf[] = [...acts.slides.flat(), ...acts.folds.flatMap((x) => x.runs[0]!.leaves)];
     count.still += acts.still.length;
-    for (const x of acts.still) if (x.lost) lost.push(partsName(model, list, furn, x.leaf.own));
+    for (const x of acts.still) if (x.lost) { lost.push(partsName(model, list, furn, x.leaf.own)); blind.push({ own: x.leaf.own, text: ['이어 접는다고 골랐지만 그쪽에 문짝이 없어 열어 보지 않음'], go: 'ways' }); }
     const pinch = function* (leaf: Leaf, read: Hinge | null): Generator<void> {
       const snags: Snag[] = yield* snagsOf(sight, { ...leaf, read }, fronts.drawers, ask.own, values.thin);
       if (leaf.irons.length || snags.length || leaf.read) count.hung++;
@@ -368,6 +397,7 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     const tracks: Track[] = [];
     for (const l of acts.slides) {
       const t = yield* trackOf(sight, fronts, ask.own, l, rooms);
+      if (!(values.lap > 0 && values.pass > 0 && values.play > 0)) blind.push({ own: l.flatMap((x) => x.own), text: ['미닫이와 접는 문의 하한을 넣지 않아 폭과 틈은 재기만 함'], go: 'lap' });
       tracks.push(t);
       count.slid += l.length;
       const met = new Set<string>();
@@ -418,6 +448,7 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
       const two = j < 0 ? null : folded[j]![0]!;
       if (two) done.add(j);
       const leaves = [...p!.f.fold.leaves, ...(two?.f.fold.leaves ?? [])];
+      if (!(values.pass > 0)) blind.push({ own: flat(leaves), text: ['미닫이와 접는 문의 하한을 넣지 않아 폭과 틈은 재기만 함'], go: 'lap' });
       const passes = two ? [Math.abs(two.edge - p!.edge)] : l.map((x) => Math.max(0, x.f.m.s * (x.far - x.edge)));
       const pass = passes.reduce((m, v) => Math.min(m, v), Infinity);
       under(flat(leaves), null, '드나드는 폭', pass, values.pass, [p!, ...(two ? [two] : [])].flatMap((x) => posedAt(foldedAt(x.f, x.deg))));
@@ -460,11 +491,11 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
   }
   look('swing', ...(count.doors ? [[`문 ${fmtCount(count.doors)}짝을 ${fmtNum(values.angle, 1)}°까지 열어 봄`]] : count.slid || count.folds ? [] : [['문으로 볼 것이 없음']]), ...(count.slid ? [[`미닫이 ${fmtCount(count.slid)}짝을 양옆으로 밀어 봄`]] : []), ...(count.folds ? [[`접는 문 ${fmtCount(count.folds)}벌을 접어 봄`]] : []), ...(count.guess ? [[`경첩을 찾지 못해 달 수 있는 쪽을 모두 본 문 ${fmtCount(count.guess)}짝`]] : []), ...(count.still ? [[`고정된 것으로 보고 열지 않은 것 ${fmtCount(count.still)}개`]] : []), ...(lost.length ? [mix`이어 접는다고 골랐지만 그쪽에 문짝이 없어 열지 않은 것: ${F(lost.map((m) => mixText(m)).join(', '))}`] : []));
   look('fit', ...(sized.size ? [...sized].map(([text, k]): Mixed => mix`${F(text)}${k > 1 ? ` × ${fmtCount(k)}` : ''}`) : [['미닫이도 접는 문도 찾지 못함']]));
-  look('pull', count.drawers ? [`서랍 ${fmtCount(count.drawers)}개를 제 길이만큼 빼 봄`] : ['서랍으로 볼 통이 없음']);
+  look('pull', count.drawers ? [`서랍 ${fmtCount(count.drawers)}개를 제 길이만큼 빼 봄`] : ['서랍으로 볼 통이 없음'], ...(led.size ? [[LED(led.size)] as Mixed] : []));
   look('hinge', count.hung ? [`경첩이나 컵 자리가 있는 문 ${fmtCount(count.hung)}짝을 봄`] : ['경첩도 컵 자리도 찾지 못해 보지 못함']);
 
   // ── 618차: 처짐과 넘어짐 ──
-  let sagged: Sagged[] = [];
+  let [sagged, tipped]: [Sagged[], Tipped[]] = [[], []];
   if (bears && values.bear) {
     const v = values.bear;
     const { inch } = heavyUnits(d.units);
@@ -502,7 +533,8 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     // ── 넘어짐 ──
     const blank = { hung: 0, foot: 0, dense: 0 };
     let hooked = false;
-    for (const x of (yield* tipAll(model, list, furn, bears, v, every, sagged))) {
+    tipped = yield* tipAll(model, list, furn, bears, v, every, sagged);
+    for (const x of tipped) {
       const { unit: own, ask, sight } = model.units[x.unit]!;
       if (x.lack) { blank[x.lack]++; continue; }
       const who_: Mixed = own ? mix`가구 ${F(String(own.no))}` : ['가구'];
@@ -550,6 +582,7 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     const got = holesOf(r, row, shapes[row] ?? [], list.unit, values);
     holes.seen += got.seen;
     holes.dim += +got.dim;
+    if (got.dim) blind.push({ own: rowPlaces(row).flatMap((x) => x.own), text: ['읽지 못한 가공이 있어 구멍과 홈을 다 보지 못함'], go: 'edges' });
     holes.cams += got.cams;
     for (const f of got.faults) addRow(f.what === 'floor' || f.what === 'skin' ? 'floor' : 'wall', row, joinMixed([said[f.what](f), [`왼쪽 끝에서 ${n(f.at[0])}, 아래쪽 끝에서 ${n(f.at[1])} ${unit}`], ...(f.n > 1 ? [[`같은 것 ${fmtCount(f.n)}군데`]] : [])]), f.left);
     if (row % 16 === 15) yield;
@@ -631,12 +664,12 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
 
   // ── 원판과 두께 ──
   const area = (l: readonly number[]): string => l.slice(0, 2).map(n).join(' × ');
-  if (boards && 'why' in boards) look('sheet', ['「원판에 앉히기」에 적은 원판의 크기를 읽지 못해 보지 못함']);
+  if (boards && 'why' in boards) { look('sheet', ['「원판에 앉히기」에 적은 원판의 크기를 읽지 못해 보지 못함']); blind.push({ own: null, text: ['「원판에 앉히기」에 적은 원판의 크기를 읽지 못해 보지 못함'], go: 'nest' }); }
   else if (boards) {
     for (const x of boards) addRow('sheet', x.row, joinMixed([[`재단 크기 ${area(x.size)} ${unit}`], [`원판의 쓸 수 있는 자리 ${area(x.room)} ${unit}`], ...(x.why === 'grain' ? [['돌리면 들지만 결을 지켜야 함']] : [])]), x.size[0]! - x.room[0]!);
     look('sheet', [`판 ${fmtCount(list.rows.filter((r) => !r.bar).length)}종을 「원판에 앉히기」의 원판과 견줌`]);
   }
-  if (bars && 'why' in bars) look('sheet', ['「각재 자르기」에 적은 원재의 길이를 읽지 못해 보지 못함']);
+  if (bars && 'why' in bars) { look('sheet', ['「각재 자르기」에 적은 원재의 길이를 읽지 못해 보지 못함']); blind.push({ own: null, text: ['「각재 자르기」에 적은 원재의 길이를 읽지 못해 보지 못함'], go: 'bars' }); }
   else if (bars) {
     for (const x of bars) addRow('sheet', x.row, joinMixed([[`길이 ${n(x.long)} ${unit}`], [`가장 긴 원재 ${n(x.room)} ${unit}`]]), x.long - x.room);
     look('sheet', [`각재 ${fmtCount(list.rows.filter((r) => r.bar).length)}종을 「각재 자르기」의 원재와 견줌`]);
@@ -646,5 +679,5 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     addRow('thick', x.row, joinMixed([[`두께 ${fine(t)} ${unit}`], x.count === undefined ? [`쓰는 두께 가운데 가장 가까운 것 ${fine(x.like!)} ${unit}`] : [`같은 재질의 다른 판 ${fmtCount(x.count)}개는 ${fine(x.like!)} ${unit}`]]), Math.abs(t - x.like!));
   }
   look('thick', [`판 ${fmtCount(list.rows.filter((r) => !r.bar).length)}종을 봄`], ...(values.sizes.length ? [] : [['쓰는 두께를 적지 않아 같은 재질끼리 1 mm 안에서 다른 것만 봄']]));
-  return { finds: KEYS.flatMap((k) => [...finds.values()].filter((x) => x.kind === k)), seen, sagged };
+  return { finds: KEYS.flatMap((k) => [...finds.values()].filter((x) => x.kind === k)), seen, sagged, tipped, led, blind };
 }

@@ -675,6 +675,8 @@ const REVIEWED: [key: string, why: string][] = [
   // 598차: 재료비 셈에 줄 철물의 이름과, 남은 각재를 써서 줄어든 것(notes의 한 줄 — hint와 인쇄의 uiText로만)
   ['src/app/goodsview.ts title other:call:joinMixed#0', '재료비 셈의 줄 이름 — mixNodes와 mixText로만(cost598 네 언어)'],
   ['src/app/barview.ts this.savedSaid ret:return:notes', '각재 자르기의 안내 줄 — hint와 uiText로만(sparebars598 네 언어)'],
+  // 626차: 나무 조각인지 철물인지 모르는 작은 것의 이름 — 가구마다 확인의 낱낱에 mixText로만
+  ['src/app/goodsview.ts title other:prop:name', '가구마다 확인의 낱낱에서 무엇이 — mixText로만(survey626 네 언어)'],
   ['src/app/goodsview.ts title other:call:td#1', '철물 목록의 이름 칸 — mixNodes로만(goods596 네 언어)'],
   ['src/app/stockview.ts name other:call:joinMixed#0', '다 자른 원판이나 원재의 번호 — mixNodes로만(stockview610 네 언어)'],
   // 592차: 조립 그림의 표의 줄과 가구의 이름 — 앱 글 조각(names·판이 아닌 것)을 이름 칸이나 「가구 {0}」 뒤에

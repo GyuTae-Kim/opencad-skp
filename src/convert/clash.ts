@@ -3,7 +3,7 @@
  *
  * - 파고든 두께: 두 부품을 저마다의 세 축에서 네모 칸마다 줄을 그어(unmake.ts와 같다) 살이 함께 든 구간의 가장 긴 것을 재고, 축들 가운데 가장 작은 것을 적는다. 홈에 든 판처럼 맞물리기만 한 것은 함께 든 살이 없다
  * - 문: 가구의 앞을 막은 얇은 판이나 그 무리(울거미, 겹판). 옆이나 위아래로 몸통에 붙은 것은 문이 아니다. 뒤에 서랍의 통이 붙었으면 그 서랍의 앞판이다. 경첩(문과 몸통에 함께 닿은 철물)이 있으면 붙은 데가 어디든 문이다
- * - 서랍: 몸통에 붙지 않은, 위가 트인 통. 몸통에 딱 닿아 있으면 SketchUp의 묶음이 통일 때만 안다
+ * - 서랍: 몸통에 붙지 않은, 위가 트인 통. 뒤판에만 딱 닿은 것과 절반 넘게 빼 둔 것도 안다(626차). 옆판이나 바닥에 딱 닿아 있으면 SketchUp의 묶음이 통일 때만 안다
  * - 문의 축: 경첩이 모인 변. 심(둥근 막대)이 있으면 그 가운데에서 돌고, 없으면 컵 경첩처럼 경첩 쪽 모서리가 옆으로도 뒤로도 나가지 않게 돈다. 경첩이 없으면 축을 달 판이 곁에 있는 변마다 본다
  * - 문이 걸리는 각: 축에 수직으로 자른 단면에서, 문의 단면을 조금씩 돌리며 SWING보다 깊이 겹치는 첫 각을 찾고, 거기서 거꾸로 닿기 시작한 각까지 돌아온다
  * - 서랍이 걸리는 거리: 앞으로 가는 줄마다 처음 만나는 것까지의 거리. 문은 열어 놓은 자리에서 보고, 제 레일은 보지 않는다. 경첩은 문과 함께 도는 컵 쪽을 빼고 본다
@@ -288,6 +288,8 @@ export interface Fronts {
 }
 /** 문으로 볼 가장 두꺼운 것, 문짝 하나로 볼 가장 좁은 판(이보다 좁은 것은 울거미의 살일 수 있다), 경첩이 없을 때 문으로 볼 가장 좁은 것, 붙은 것으로 볼 틈(mm) */
 const [THICK, WIDE, NARROW, CLOSE] = [60, 120, 90, 0.4];
+/** 626차: 빼 둔 서랍의 뒤 끝이 이만큼은 몸통 안에 남았다(mm). 전에는 통의 가운데가 몸통 안에 있어야 해서, 절반 넘게 빼 둔 채 그린 서랍을 보지 못했다 */
+const LEFT = 20;
 /** 경첩의 심으로 볼 반지름 */
 const PIN = [2, 12] as const;
 /** 겉넓이와 부피 */
@@ -491,18 +493,29 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   };
   // 607차: 위아래가 홈이나 레일에 들었어도 앞뒤로 비켜 선 두 문짝은 몸통에 붙은 것이 아니다
   const glide = glidersOf({ slabs: own.filter((i) => slab(i) && !box.has(i)), hard, S, next, tied, grips: (i, j) => clasped(S(i), S(j), Y, true), cups: (i) => cupsIn(S(i)), own: own.filter((i) => !box.has(i)), across: (i, x, z) => { const { q } = S(i); return runsAt(q, Array.from({ length: q.length / 9 }, (_, k) => 9 * k), Y, Z, X, z, x); } });
-  for (const i of own) for (const x of next.get(i)!) if (x.j > i && !solids[x.j]!.hard && glide.of.get(i) === glide.of.get(x.j) && tied(i, x.j, x)) up.set(top(i), top(x.j));
+  const bonds = own.flatMap((i) => next.get(i)!.flatMap((x) => (x.j > i && !solids[x.j]!.hard && glide.of.get(i) === glide.of.get(x.j) && tied(i, x.j, x) ? [{ i, ...x }] : [])));
+  const gathered = (l: readonly (typeof bonds)[number][]): number[][] => { for (const i of own) up.set(i, i); for (const { i, j } of l) up.set(top(i), top(j)); const by = new Map<number, number[]>(); for (const i of own) by.set(top(i), [...(by.get(top(i)) ?? []), i]); return [...by.values()]; };
+  // 626차: 뒤 끝이 뒤판에 딱 닿기만 한 통은 서랍이다. 앞뒤로 맞댄 데를 빼고 이어 떨어져 나온 것이 위가 트인 통이고, 뒤로는 선 판에, 앞으로는 앞판에 닿기만 했으면 뒤의 자리를 끊는다. 전에는 통이 몸통의 것이 되어 서랍이 없다고 했다
+  const butt = (b: (typeof bonds)[number]): boolean => !b.bite && !b.held && b.on[Y]! && !b.on[X] && !b.on[Z];
+  const cut = new Set<(typeof bonds)[number]>();
+  if (bonds.some(butt)) for (const l of gathered(bonds.filter((b) => !butt(b)))) {
+    if (l.length < 3 || l.length > own.length - 3 || !tray(l.map(S))) continue;
+    const { lo, hi } = hull(l.map(S));
+    const mine = new Set(l);
+    const off = bonds.filter((b) => mine.has(b.i) !== mine.has(b.j)).map((b) => ({ b, s: S(mine.has(b.i) ? b.j : b.i) }));
+    if (off.every(({ s }) => s.lo[Y] > hi[Y] - 1 || s.hi[Y] < lo[Y] + 1)) for (const { b, s } of off) if (s.lo[Y] > hi[Y] - 1) cut.add(b);
+    yield;
+  }
   yield;
-  const sets = new Map<number, number[]>();
-  for (const i of own) sets.set(top(i), [...(sets.get(top(i)) ?? []), i]);
-  const comps = [...sets.values()].map((l) => ({ l, area: l.reduce((s, i) => s + sizes.get(i)![0], 0), ...hull(l.map(S)) })).sort((a, b) => b.area - a.area);
+  const sets = gathered(bonds.filter((b) => !cut.has(b)));
+  const comps = sets.map((l) => ({ l, area: l.reduce((s, i) => s + sizes.get(i)![0], 0), ...hull(l.map(S)) })).sort((a, b) => b.area - a.area);
   // 621차: 넓은 널의 두께 안에 든 토막은 문의 것이다. 널 사이가 좁아 가로 살이 두께의 두 배보다 짧으면 판으로 보이지 않아, 문이 통째로 몸통의 것이 되었다
   const flat = (c: (typeof comps)[number]): boolean => c.hi[Y] - c.lo[Y] <= THICK && c.l.every((i) => slab(i) || c.l.some((j) => big(j) && S(i).lo[Y] > S(j).lo[Y] - 1 && S(i).hi[Y] < S(j).hi[Y] + 1));
   const bodies = comps.filter((c) => !flat(c));
 
   /** 통이 몸통 안에 사방 5 mm 넘게 들어앉았나: 뒷판 없는 장에 큰 서랍 하나면 통의 판 넓이가 몸통보다 넓다(616차 검토 — 전에는 그 앞판을 문짝으로 봤다) */
   const seated = (b: (typeof comps)[number], c: (typeof comps)[number]): boolean => b !== c && [X, Z].every((a) => c.lo[a] > b.lo[a] + 5 && c.hi[a] < b.hi[a] - 5);
-  const drawers: Drawer[] = bodies.filter((c) => (c.l.every((i) => box.has(i)) || ((c.l.length > 2 || c.l.every((i) => sizes.get(i)![1] < 0.6 * [0, 1, 2].reduce((m, a) => m * wide(S(i), a), 1))) && tray(c.l.map(S)))) && bodies.some((b) => (b.area > c.area || seated(b, c)) && [X, Z].every((a) => c.lo[a] > b.lo[a] - 1 && c.hi[a] < b.hi[a] + 1) && mid(c) > b.lo[Y] && mid(c) < b.hi[Y])).map((c) => ({ own: [...c.l], along: [], rails: [], lo: c.lo, hi: c.hi }));
+  const drawers: Drawer[] = bodies.filter((c) => (c.l.every((i) => box.has(i)) || ((c.l.length > 2 || c.l.every((i) => sizes.get(i)![1] < 0.6 * [0, 1, 2].reduce((m, a) => m * wide(S(i), a), 1))) && tray(c.l.map(S)))) && bodies.some((b) => (b.area > c.area || seated(b, c)) && [X, Z].every((a) => c.lo[a] > b.lo[a] - 1 && c.hi[a] < b.hi[a] + 1) && c.hi[Y] > b.lo[Y] + LEFT && mid(c) < b.hi[Y])).map((c) => ({ own: [...c.l], along: [], rails: [], lo: c.lo, hi: c.hi }));
   const leaves: Leaf[] = [];
   /** 607차: 문짝마다 막은 몸통의 상자 */
   const rooms = new Map<Leaf, { lo: V3; hi: V3 }>();
@@ -886,6 +899,47 @@ export function* pullOf(sight: Sight, d: Drawer, leaves: readonly Leaf[], doors:
 }
 /** 서랍의 앞을 막는 문들(닫힌 자리에서) */
 export const doorsOver = (d: Drawer, leaves: readonly Leaf[]): Leaf[] => leaves.filter((l) => l.hi[Y] <= d.lo[Y] + 1 && facing(l, d) > 1);
+/** 한 판으로 볼 틈(mm) */
+export const SEAM = 3;
+/**
+ * 625차(626차부터 점검과 경첩도 함께 쓴다): 상자보다 아주 큰 앞판은 frontsOf가 문짝으로 본다. 경첩도 컵 자리도 없고, 뒤에 서랍이 하나뿐이고, 그 상자에 닿을 만큼 가까우면 그 서랍의 앞판이다. 몸통에서 떨어지게 빼 둔 서랍의 앞판은 문짝으로도 보이지 않는다: 그 서랍의 바로 앞에 선 판이다.
+ * 전에는 레일의 화면만 그렇게 보아, 같은 판을 점검과 경첩의 화면은 문으로 셌다. chosen: 사람이 여는 법을 고른 문짝은 문이다. lids: 앞판을 받은 서랍 → 받기 전의 것(열쇠를 짓는 데 쓴다)과, 경첩을 그리지 않은 문일 수도 있나(guess)
+ */
+export function lidded({ ask: { own, hard }, sight, fronts }: { ask: Pick<FrontAsk, 'own' | 'hard'>; sight: Sight; fronts: Fronts }, chosen: (x: Leaf) => boolean): { fronts: Fronts; lids: Map<Drawer, { seen: Drawer; lid: Leaf | null }> } {
+  const S = (i: number): Seen => sight.of(i);
+  const lids = new Map<Drawer, { seen: Drawer; lid: Leaf | null }>();
+  if (!fronts.drawers.length) return { fronts, lids };
+  const moving = new Set([...fronts.leaves, ...fronts.drawers].flatMap((x) => [...x.own, ...x.along]));
+  const body = own.filter((i) => !moving.has(i));
+  /** 통의 앞 끝. 앞판의 홈에 든 바닥판은 빼고 */
+  const nose = (d: Drawer): number => d.own.map(S).reduce((m, s) => (wide(s, Z) < Math.min(wide(s, X), wide(s, Y)) ? m : Math.min(m, s.lo[Y])), Infinity);
+  const by = new Map<Drawer, { own: number[]; along: number[]; lo: V3; hi: V3; lid: Leaf | null }>();
+  for (const x of fronts.leaves) {
+    // 하나만 빼 둔 앞판은 앞뒤로 어긋나 미닫이로, 바닥 가까이의 낮은 앞판은 걸레받이로 보인다(still): 바로 뒤가 서랍이면 앞판이다
+    if (x.irons.length || x.read || fronts.joints.some((j) => j.a === x || j.b === x) || chosen(x)) continue;
+    const held = fronts.drawers.filter((d) => Math.min(d.hi[X], x.hi[X]) - Math.max(d.lo[X], x.lo[X]) > 0.5 * wide(d, X) && Math.min(d.hi[Z], x.hi[Z]) - Math.max(d.lo[Z], x.lo[Z]) > 0.5 * wide(d, Z) && nose(d) > x.lo[Y]);
+    const [d] = held;
+    if (held.length === 1 && nose(d!) - x.hi[Y] <= SEAM + 1e-6 && nose(d!) > x.hi[Y] - 1 && x.lo[X] < d!.lo[X] + 5 && x.hi[X] > d!.hi[X] - 5) by.set(d!, { own: x.own, along: x.along, lo: x.lo, hi: x.hi, lid: x });
+  }
+  for (const d of fronts.drawers) if (!by.has(d)) {
+    const i = body.find((k) => { const s = S(k); return wide(s, Y) <= 60 && wide(s, Y) < 0.5 * Math.min(wide(s, X), wide(s, Z)) && nose(d) - s.hi[Y] <= SEAM + 1e-6 && nose(d) > s.hi[Y] - 1 && s.lo[X] < d.lo[X] + 5 && s.hi[X] > d.hi[X] - 5 && Math.min(s.hi[Z], d.hi[Z]) - Math.max(s.lo[Z], d.lo[Z]) > 0.5 * wide(d, Z); });
+    if (i === undefined) continue;
+    const s = S(i);
+    const grips = hard.filter((k) => { const q = S(k); return !moving.has(k) && Math.abs(q.hi[Y] - s.lo[Y]) < 1 && q.lo[X] > s.lo[X] - 1 && q.hi[X] < s.hi[X] + 1 && q.lo[Z] > s.lo[Z] - 1 && q.hi[Z] < s.hi[Z] + 1; });
+    by.set(d, { own: [i], along: grips, lo: s.lo, hi: s.hi, lid: null });
+    body.splice(body.indexOf(i), 1);
+  }
+  if (!by.size) return { fronts, lids };
+  const gone = new Set([...by.values()].map((x) => x.lid));
+  const drawers = fronts.drawers.map((seen): Drawer => {
+    const x = by.get(seen);
+    if (!x) return seen;
+    const d: Drawer = { ...seen, own: [...seen.own, ...x.own], along: [...seen.along, ...x.along], ...hull([seen, x]) };
+    lids.set(d, { seen, lid: x.lid });
+    return d;
+  });
+  return { fronts: { ...fronts, drawers, leaves: fronts.leaves.filter((x) => !gone.has(x)) }, lids };
+}
 
 // ───────────────────────── 경첩과 컵 ─────────────────────────
 

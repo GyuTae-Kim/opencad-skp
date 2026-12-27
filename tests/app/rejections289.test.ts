@@ -178,10 +178,10 @@ const VOID_SITES: Record<string, How> = {
   'finishview.ts savePic': { n: 1, inner: [['src/app/finishpics.ts', 'savePic', /await \(pic \? run\([\s\S]*\} catch \{/]] },
   'finishview.ts this.takePic': { n: 1, inner: [['src/app/finishview.ts', 'takePic', /await takePic\([\s\S]*\} catch \(e\) \{/]] },
   'platesview.ts this.openInner': { n: 2, inner: [['src/app/platesview.ts', 'openInner', /await make\([\s\S]*\} catch \(e\) \{[\s\S]*host\.notify\(/]] },
-  'platesview.ts this.toggleFit': { n: 2, inner: [['src/app/platesview.ts', 'getFit', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.toggleFit': { n: 2, inner: [['src/app/platesview.ts', 'makeFit', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'fitview.ts this.run': { n: 3, inner: [['src/app/fitview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'fitview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
-  'fitview.ts this.doors': { n: 3, inner: [['src/app/fitview.ts', 'doors', /await pace\([\s\S]*\} catch \(e\) \{/]] },
+  'fitview.ts this.doors': { n: 4, inner: [['src/app/fitview.ts', 'doors', /await pace\([\s\S]*\} catch \(e\) \{/]] },
   'fitview.ts this.load': { n: 1, inner: [['src/app/fitview.ts', 'load', /await file\.text\(\)\);\s*\} catch \(e\) \{/]] },
   'fitview.ts this.build': { n: 2, inner: [['src/app/fitview.ts', 'build', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
   'fitview.ts this.dxf': { n: 1, inner: [['src/app/fitview.ts', 'dxf', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
@@ -227,7 +227,7 @@ const VOID_SITES: Record<string, How> = {
   'poolview.ts this.merge': { n: 1, inner: [['src/app/keep.ts', 'open', /catch/]] },
   // 618차 +1: 판마다 따로 넣는 무게를 적은 다음 다시 점검한다(run이 안에서 받는다)
   'checkview.ts this.furn.remember': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
-  'checkview.ts this.run': { n: 6, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed, this\.report\] = /]] },
+  'checkview.ts this.run': { n: 7, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed, this\.report\] = /]] },
   // 618차 검토: 도는 점검을 기다려 저장한다
   'checkview.ts this.saveCsv': { n: 1, inner: [['src/app/checkview.ts', 'saveCsv', /await this\.settled\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'checkview.ts this.print': { n: 1, inner: [['src/app/checkview.ts', 'print', /await this\.settled\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
@@ -261,7 +261,7 @@ const VOID_SITES: Record<string, How> = {
   // 623차: 문의 경첩과 쇼바의 조각 받기와 철물 구멍의 틀 열기(〃), 셈하기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다)
   'platesview.ts this.toggleHinges': { n: 2, inner: [['src/app/platesview.ts', 'getHinges', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'platesview.ts this.openSets': { n: 2, inner: [['src/app/platesview.ts', 'getSets', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
-  'hingeview.ts this.run': { n: 4, inner: [['src/app/hingeview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
+  'hingeview.ts this.run': { n: 5, inner: [['src/app/hingeview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
   'hingeview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // 621차: 다시 만들기의 조각 받기(받지 못하면 앱이 알림), 장부와 철물 읽기(try·catch — 새 원판으로 만들 수 있다), 겹쳐 놓인 묶음 찾기(부르는 줄의 catch)
   'shopview.ts this.remake': { n: 1, inner: [['src/app/platesview.ts', 'getRemake', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
@@ -290,10 +290,14 @@ const VOID_SITES: Record<string, How> = {
   // 625차: 콘센트와 전선 구멍, 서랍과 레일의 조각 받기(〃), 판 찾기와 셈하기 · 짓기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다)
   'platesview.ts this.toggleHoles': { n: 2, inner: [['src/app/platesview.ts', 'getHoles', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'platesview.ts this.toggleRails': { n: 2, inner: [['src/app/platesview.ts', 'getRails', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 626차: 가구마다 확인의 조각 받기(〃), 답 모으기(화면 하나마다 try·catch — 그 갈래를 보지 않은 것으로), 누른 줄로 가기(펴기와 셈은 저마다 안에서 받는다)
+  'platesview.ts this.toggleSurvey': { n: 2, inner: [['src/app/platesview.ts', 'getSurvey', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.goTo': { n: 1, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{/], ['src/app/hingeview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{/], ['src/app/railview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{/]] },
+  'surveyview.ts this.run': { n: 4, inner: [['src/app/surveyview.ts', 'run', /await this\.told\([\s\S]*\} catch \(e\) \{/]] },
   'holeview.ts this.run': { n: 3, inner: [['src/app/holeview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'holeview.ts this.build': { n: 2, inner: [['src/app/holeview.ts', 'build', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
   'holeview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
-  'railview.ts this.run': { n: 4, inner: [['src/app/railview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
+  'railview.ts this.run': { n: 5, inner: [['src/app/railview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
   'railview.ts this.furn.remember': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // 612차: 켜는 차례의 합(셈하지 못하면 합을 비우고 콘솔에 — 원판마다의 차례는 따로 나온다), 치수 도면에서 고른 앞(가구 나누기는 거절하지 않는다)
   'nestview.ts this.sawTotal': { n: 2, inner: [['src/app/nestview.ts', 'sawTotal', /await pace\([^\n]*\)\.catch\(\(e: unknown\) => console\.error\(e\)\);/]] },

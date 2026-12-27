@@ -10,7 +10,7 @@
 import type { V3 } from '../convert/remesh';
 import { pace } from './apartmesh';
 import { safeStorage } from './backdrop';
-import { heavyUnits, LB, LBF, type Model, modelOf, partsName } from './checkjob';
+import { heavyUnits, LB, LBF, LED, type Model, modelFor, partsName, settled } from './checkjob';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { printPages } from './exporter';
@@ -30,6 +30,7 @@ import { lotMark } from './neststore';
 import { type Overlay, screenPoint, screenSegment, svgEl } from './overlay';
 import { unitNos } from './owners';
 import { groupSection, hint } from './panel';
+import type { Goto, Item, Told } from './surveyjob';
 import { loadPaper } from './paperstore';
 import { noOf } from './partno';
 import { nameOf, num, save } from './partscsv';
@@ -47,6 +48,8 @@ export interface HingeHost {
   /** 「철물 구멍의 틀」을 그 줄의 부품으로 연다 */
   sets(row: number): void;
   track(format: 'csv'): void;
+  /** 626차: 답을 새로 냈거나, 다른 화면도 쓰는 무게를 고쳤다 */
+  fresh?(): void;
 }
 const SKIP = { 'data-i18n-skip': '' };
 /** 한 번에 그리는 줄 */
@@ -59,7 +62,7 @@ const LACKS: Readonly<Record<Lack, string>> = {
   none: '경첩을 찾지 못함', long: '긴 경첩(피아노 경첩)이라 수로 세지 않음', many: '세 짝이 넘게 접는 문이라 드는 힘을 셈하지 않음', body: '문이 장의 일부만 막아 장의 높이를 모름: 쇼바의 값에 쓰는 높이를 문의 높이로 고르세요',
 };
 const FLAGS: Readonly<Record<Flag, string>> = {
-  few: '표보다 경첩이 적음', over: '표에 없는 크기나 무게', one: '경첩이 하나뿐임', near: '끝에 너무 가까운 경첩', far: '끝에서 너무 먼 경첩', wide: '경첩 사이가 너무 멂', hit: '선반이나 서랍에 걸리는 경첩', weak: '문에 비해 너무 약한 쇼바', strong: '문에 비해 너무 강한 쇼바',
+  few: '표보다 경첩이 적음', seam: '두 짝을 잇는 경첩이 표보다 적음', over: '표에 없는 크기나 무게', one: '경첩이 하나뿐임', near: '끝에 너무 가까운 경첩', far: '끝에서 너무 먼 경첩', wide: '경첩 사이가 너무 멂', hit: '선반이나 서랍에 걸리는 경첩', weak: '문에 비해 너무 약한 쇼바', strong: '문에 비해 너무 강한 쇼바',
 };
 const KEY = '파란 네모는 찾은 경첩, 주황 빈 네모는 더 달 자리, 초록 십자는 무게중심입니다. 수는 문의 끝에서 잰 것입니다.';
 const PROMISE = '넣은 값으로 셈한 것이고 안전하다고 보증하지 않습니다. 쓰는 철물의 자료와 시험으로 확인하세요.';
@@ -74,6 +77,8 @@ export class HingeView {
   private got: Swing[] | null = null;
   private book: HingeBook = loadHinges(safeStorage());
   private lost = false;
+  /** 626차: 서랍의 앞판으로 보아 세지 않은 판의 수 */
+  private led = 0;
   private readonly bad = new Map<string, string>();
   private readonly folds: Record<string, boolean> = {};
   private shown = LINES;
@@ -110,7 +115,19 @@ export class HingeView {
   }
   open(): void {
     this.opened = true;
-    if (!this.got) void this.run();
+    if (!this.got || this.made !== this.inputs()) void this.run();
+  }
+  /** 626차: 셈에 든 것들의 글. 밀도처럼 다른 화면에서도 고치는 것이 달라졌으면 앞의 답을 쓰지 않는다. 전에는 「서랍과 레일」에서 밀도를 고쳐도 여기에는 앞의 무게가 남았다 */
+  private made = '';
+  private inputs(): string {
+    const store = safeStorage();
+    return JSON.stringify([[...loadHeavy(store)], [...loadHeavy(store, 'g')], loadHinges(store), this.furn.kept?.hung, this.furn.kept?.ways]);
+  }
+  /** 다른 화면에서 고친 값이 여기의 답에 들었으면 다시 셈한다 */
+  recheck(): void {
+    if (!this.opened || !this.got || this.made === this.inputs()) return;
+    this.got = null;
+    void this.run();
   }
   close(): void {
     this.opened = false;
@@ -136,13 +153,15 @@ export class HingeView {
     const { list, d, furn } = this;
     if (!list) return this.idle();
     [this.busy, this.failed] = [true, false];
+    const made = this.inputs();
+    this.book = loadHinges(safeStorage());
     this.redraw();
     try {
       if (!(await furn.ready())) throw new Error('가구를 나누지 못함');
       const goods = await this.host.goods();
       const counted = !!(await goods?.ready());
       if (!alive()) return;
-      this.model ??= (await pace(modelOf(d, list, furn, counted ? goods!.items() : []), alive)) ?? null;
+      this.model ??= await modelFor(d, list, furn, counted ? goods!.items() : [], alive);
       const { model } = this;
       if (!alive() || !model) return;
       const store = safeStorage();
@@ -158,6 +177,8 @@ export class HingeView {
       }), alive);
       if (!alive()) return;
       this.got = got ?? null;
+      this.made = made;
+      this.led = settled(model, (key) => ways.get(key) ?? '').led.size;
     } catch (e) {
       console.error(e);
       if (alive()) this.failed = true;
@@ -166,13 +187,14 @@ export class HingeView {
     this.busy = false;
     this.redraw();
     this.idle();
+    this.host.fresh?.();
   }
   /** 철물(solids의 번호)의 종류의 지문 */
   private grips = new Map<number, string>();
   /** 답이 나올 때까지 */
   async ready(): Promise<boolean> {
     if (this.busy) await new Promise<void>((ok) => { this.waits.push(ok); });
-    else if (!this.got && !this.failed) await this.run();
+    else if (!this.failed && (!this.got || this.made !== this.inputs())) await this.run();
     return !!this.got;
   }
 
@@ -251,13 +273,16 @@ export class HingeView {
       ...(x.ends && flat ? [mix`아래 끝에서 ${F(this.long(x.ends[0]))}, 위 끝에서 ${F(this.long(x.ends[1]))}`] : []),
       ...(x.ends && !flat ? [mix`왼쪽 끝에서 ${F(this.long(x.ends[0]))}, 오른쪽 끝에서 ${F(this.long(x.ends[1]))}`] : []),
       ...(x.gap === null ? [] : [mix`경첩 사이 가장 넓은 데 ${F(this.long(x.gap))}`]),
+      ...(x.seam === null ? [] : [[`두 짝을 잇는 경첩 ${fmtCount(x.seam)}개`]]),
+      ...(x.need !== null && x.wide > x.size[0] + 0.05 ? [mix`표와 견준 폭: 두 옆판의 바깥까지 ${F(this.long(x.wide))}`] : []),
       ...x.hits.map((q) => mix`${F(this.n(x.spots[q.spot]!.at))}의 경첩이 ${F(mixText(row(q.part)))}에 ${F(this.long(q.over))} 걸립니다`),
       ...(x.pull === null ? [] : [mix`맨 위 경첩이 당겨지는 힘 ${F(this.force(x.pull))} = 무게 × 변에서 무게중심까지 ${F(this.long(x.arm!))} ÷ 위아래 경첩의 거리 ${F(this.long(x.spots.at(-1)!.at - x.spots[0]!.at))}`]),
       ...(x.lift.length ? [mix`문 끝을 드는 힘: ${F(x.lift.map((q) => `${fmtNum(q.deg, 0)}° ${this.force(q.n)}`).join(', '))}`] : []),
       ...(x.lf === null ? [] : [mix`쇼바의 값 ${F(this.lf(x.lf))} = 무게 × 높이 ${F(this.long(x.tall!))}`]),
       ...(x.stay ? [mix`${F(x.stay.name)} × ${fmtCount(x.n!)}: 하나의 몫 ${F(this.lf(x.share!))}, 표의 폭은 하나에 ${F(`${x.stay.lo === null ? '–' : this.lf(x.stay.lo / x.stay.n)} ~ ${x.stay.hi === null ? '–' : this.lf(x.stay.hi / x.stay.n)}`)}`] : x.fits.length ? [mix`표에서 맞는 것: ${F(x.fits.map((q) => `${this.book.stays[q.stay]!.name} × ${q.n}`).join(', '))}`] : x.lf !== null && this.book.stays.length ? [['표에 맞는 쇼바가 없습니다']] : []),
       ...(x.stays.length ? [[`모형에서 찾은 쇼바 ${fmtCount(x.stays.length)}개`]] : []),
-      ...(x.more.length ? [mix`더 달 자리: 아래 끝에서 ${F(x.more.map((s) => this.long(s)).join(', '))}`] : []),
+      ...(x.more.length && flat ? [mix`더 달 자리: 아래 끝에서 ${F(x.more.map((s) => this.long(s)).join(', '))}`] : []),
+      ...(x.more.length && !flat ? [mix`더 달 자리: 왼쪽 끝에서 ${F(x.more.map((s) => this.long(s)).join(', '))}`] : []),
       ...(x.tight ? [[`걸리는 것을 비킬 데가 없어 자리를 정하지 못한 경첩 ${fmtCount(x.tight)}개`]] : []),
       ...(x.flags.includes('few') && !x.more.length && !x.tight ? [['더 달 자리는 「문 끝에서 가장 가깝게」를 넣으면 정합니다']] : []),
     ];
@@ -340,22 +365,31 @@ export class HingeView {
     });
     return [area, h('div', { class: 'file-acts' }, go)];
   }
-  private rulesForm(): (Node | string)[] {
-    const { rules, near, far, gap } = this.book;
+  /** 표 하나: 옆으로 여는 문의 것(rules)과 위아래로 여는 문의 것(flaps) */
+  private rulesForm(which: 'rules' | 'flaps'): (Node | string)[] {
+    const { near, far, gap } = this.book;
+    const rules = this.book[which];
+    const flap = which === 'flaps';
+    const id = flap ? 'flap' : 'rule';
     const { per, name } = this.unit;
     const [kg, mass] = this.inch ? [LB, 'lb'] : [1, 'kg'];
     const heads = [`${uiText('높이까지')}(${name})`, `${uiText('폭까지')}(${name})`, `${uiText('무게까지')}(${mass})`, uiText('경첩의 수'), ''];
-    const cell = (k: number, key: 'tall' | 'wide' | 'kg', by: number, most: number, col: number): HTMLElement => this.number(`rule-${k}-${key}`, [], rules[k]![key], by, (v) => this.editBook((b) => { b.rules[k]![key] = v; }), { most, own: `${k + 1}: ${heads[col]!}` });
+    const cell = (k: number, key: 'tall' | 'wide' | 'kg', by: number, most: number, col: number): HTMLElement => this.number(`${id}-${k}-${key}`, [], rules[k]![key], by, (v) => this.editBook((b) => { b[which][k]![key] = v; }), { most, own: `${k + 1}: ${heads[col]!}` });
     const limit = (key: 'near' | 'far' | 'gap', label: string, value: number | null): HTMLElement => this.number(key, [F(`${uiText(label)}(${name})`)], value, per, (v) => this.editBook((b) => { b[key] = v; }), { most: MOST.long });
     return [
-      hint('쓰는 경첩의 자료에 적힌 표를 옮기세요. 줄마다 그 높이와 폭, 무게까지면 몇 개인지입니다. 문이 드는 줄 가운데 가장 적은 수를 씁니다. 옆으로 여는 문에만 견줍니다.'),
+      ...(flap ? [
+        hint('위로 여는 문의 경첩은 쇼바와 함께 문을 받치므로 옆으로 여는 문과 표가 다릅니다. 쓰는 쇼바나 경첩의 자료에서 옮기세요. 넣지 않으면 위아래로 여는 문의 수는 견주지 않습니다.'),
+        hint('문의 폭이 아니라 그 문을 단 두 옆판의 바깥까지의 폭으로 견줍니다. 칸마다 문이 있으면 그 칸 양쪽에 선 판까지 잽니다. 두 짝으로 접는 문은 두 짝을 합친 무게로 보고, 두 짝을 잇는 경첩도 같은 수와 견줍니다. 자료에 「1200부터 3개」라고 적혀 있으면 1199까지 2개로 적으세요.'),
+      ] : [hint('쓰는 경첩의 자료에 적힌 표를 옮기세요. 줄마다 그 높이와 폭, 무게까지면 몇 개인지입니다. 문이 드는 줄 가운데 가장 적은 수를 씁니다. 옆으로 여는 문에만 견줍니다.')]),
       hint('모든 줄에 같은 칸을 채우세요. 높이만 적은 줄과 무게만 적은 줄이 따로 있으면 다른 표로 보고, 저마다 본 수 가운데 많은 쪽을 씁니다.'),
-      ...(rules.length ? [this.grid(heads, rules.map((r, k) => [cell(k, 'tall', per, MOST.long, 0), cell(k, 'wide', per, MOST.long, 1), cell(k, 'kg', kg, MOST.kg, 2), this.number(`rule-${k}-n`, [], r.n || null, 1, (v) => this.editBook((b) => { b.rules[k]!.n = v ?? 0; }), { most: MOST.n, whole: true, own: `${k + 1}: ${heads[3]!}` }), this.button(`rule-${k}-del`, '빼기', () => { this.dropBad('rule-'); this.editBook((b) => { b.rules.splice(k, 1); }, 'rules'); }, { 'aria-label': `${k + 1}: ${uiText('빼기')}`, 'data-i18n-keep': 'aria-label' })]), '경첩의 표')] : []),
-      h('div', { class: 'file-acts' }, this.button('rule-add', '줄 더하기', () => { this.editBook((b) => { b.rules.push({ tall: null, wide: null, kg: null, n: 0 }); }, 'rules'); this.land(`rule-${this.book.rules.length - 1}-tall`); }, { disabled: rules.length >= MOST.rows })),
+      ...(rules.length ? [this.grid(heads, rules.map((r, k) => [cell(k, 'tall', per, MOST.long, 0), cell(k, 'wide', per, MOST.long, 1), cell(k, 'kg', kg, MOST.kg, 2), this.number(`${id}-${k}-n`, [], r.n || null, 1, (v) => this.editBook((b) => { b[which][k]!.n = v ?? 0; }), { most: MOST.n, whole: true, own: `${k + 1}: ${heads[3]!}` }), this.button(`${id}-${k}-del`, '빼기', () => { this.dropBad(`${id}-`); this.editBook((b) => { b[which].splice(k, 1); }, which); }, { 'aria-label': `${k + 1}: ${uiText('빼기')}`, 'data-i18n-keep': 'aria-label' })]), flap ? '위아래로 여는 문의 경첩의 표' : '경첩의 표')] : []),
+      h('div', { class: 'file-acts' }, this.button(`${id}-add`, '줄 더하기', () => { this.editBook((b) => { b[which].push({ tall: null, wide: null, kg: null, n: 0 }); }, which); this.land(`${id}-${this.book[which].length - 1}-${flap ? 'wide' : 'tall'}`); }, { disabled: rules.length >= MOST.rows })),
       hint('표를 붙여넣으려면 높이, 폭, 무게, 수의 차례로 한 줄에 하나씩 적습니다. 칸은 탭이나 쌍반점(;)으로 나누고, 가리지 않는 칸은 비웁니다.'),
-      ...this.paste<Rule>('rules', (c) => { const v = Array.from({ length: 4 }, (_, k) => c[k] ?? null); const [a, b, w, n] = v; return c.length <= 4 && v.every((x) => typeof x !== 'string') && typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= MOST.n && [a, b, w].every((x) => x === null || (x as number) > 0) ? { tall: a === null ? null : (a as number) * per, wide: b === null ? null : (b as number) * per, kg: w === null ? null : (w as number) * kg, n } : null; }, (l) => this.editBook((b) => { b.rules = [...b.rules, ...l].slice(0, MOST.rows); }, 'rules')),
-      h('div', { class: 'nest-fields' }, limit('near', '문 끝에서 가장 가깝게', near), limit('far', '문 끝에서 가장 멀게', far), limit('gap', '두 경첩 사이 가장 멀게', gap)),
-      hint('문 끝에서 경첩의 가운데까지입니다. 비우면 재기만 하고 견주지 않습니다.'),
+      ...this.paste<Rule>(which, (c) => { const v = Array.from({ length: 4 }, (_, k) => c[k] ?? null); const [a, b, w, n] = v; return c.length <= 4 && v.every((x) => typeof x !== 'string') && typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= MOST.n && [a, b, w].every((x) => x === null || (x as number) > 0) ? { tall: a === null ? null : (a as number) * per, wide: b === null ? null : (b as number) * per, kg: w === null ? null : (w as number) * kg, n } : null; }, (l) => this.editBook((b) => { b[which] = [...b[which], ...l].slice(0, MOST.rows); }, which)),
+      ...(flap ? [] : [
+        h('div', { class: 'nest-fields' }, limit('near', '문 끝에서 가장 가깝게', near), limit('far', '문 끝에서 가장 멀게', far), limit('gap', '두 경첩 사이 가장 멀게', gap)),
+        hint('문 끝에서 경첩의 가운데까지입니다. 비우면 재기만 하고 견주지 않습니다.'),
+      ]),
     ];
   }
   private staysForm(): (Node | string)[] {
@@ -395,7 +429,7 @@ export class HingeView {
     }
     const [dense, per] = this.inch ? ['lb/ft³', LB / 0.3048 ** 3] : ['kg/m³', 1];
     const [mass, kg] = this.inch ? ['lb', LB] : ['kg', 1];
-    const cell = (part: 'd' | 'g', key: string, name: Mixed, unit: string, by: number, most: number): HTMLElement => this.number(`${part}-${key}`, mix`${F(mixText(name))}(${F(unit)})`, Number(loadHeavy(safeStorage(), part).get(key) ?? 0) || null, by, (v) => { this.lost = !editHeavy(safeStorage(), key, v === null ? '' : String(+v.toFixed(5)), part); this.rehung(); }, { most });
+    const cell = (part: 'd' | 'g', key: string, name: Mixed, unit: string, by: number, most: number): HTMLElement => this.number(`${part}-${key}`, mix`${F(mixText(name))}(${F(unit)})`, Number(loadHeavy(safeStorage(), part).get(key) ?? 0) || null, by, (v) => { this.lost = !editHeavy(safeStorage(), key, v === null ? '' : String(+v.toFixed(5)), part); this.rehung(); this.host.fresh?.(); }, { most });
     return [
       hint('재질의 밀도와 손잡이 하나의 무게입니다. 「만들기 전 점검」과 「포장과 출고」의 것과 같습니다.'),
       h('div', { class: 'nest-fields' }, ...[...mats].map(([key, name]) => cell('d', key, name, dense, per, 3e4)), ...[...irons].map(([key, name]) => cell('g', key, name, mass, kg, 1e3))),
@@ -489,12 +523,14 @@ export class HingeView {
     const said = h('p', { class: 'cmp-status', role: 'status', ...SKIP }, ...mixNodes(this.said));
     if (this.failed) return [h('p', { class: 'nest-error', role: 'alert' }, FAILED), said];
     if (!this.got) return [h('p', { class: 'cmp-status', role: 'status' }, '문과 경첩을 찾는 중…'), said];
-    if (!this.got.length) return [h('p', { class: 'cmp-status', role: 'status' }, '여닫거나 접는 문을 찾지 못했습니다.'), said];
+    const led = this.led ? [p([LED(this.led)])] : [];
+    if (!this.got.length) return [h('p', { class: 'cmp-status', role: 'status' }, '여닫거나 접는 문을 찾지 못했습니다.'), ...led, said];
     const rows = this.rows();
     const odd = this.got.filter((x) => x.flags.length).length;
     return [
-      h('p', { class: 'cmp-status', role: 'status', ...SKIP }, ...mixNodes(joinMixed([[`여닫거나 접는 문 ${fmtCount(this.got.length)}짝`], odd ? [`살필 문 ${fmtCount(odd)}짝`] : this.book.rules.length || this.book.stays.length ? ['표와 어긋난 문을 찾지 못했습니다'] : ['표를 넣으면 수가 맞는지 견줍니다']]))),
+      h('p', { class: 'cmp-status', role: 'status', ...SKIP }, ...mixNodes(joinMixed([[`여닫거나 접는 문 ${fmtCount(this.got.length)}짝`], odd ? [`살필 문 ${fmtCount(odd)}짝`] : this.book.rules.length || this.book.flaps.length || this.book.stays.length ? ['표와 어긋난 문을 찾지 못했습니다'] : ['표를 넣으면 수가 맞는지 견줍니다']]))),
       this.table(rows),
+      ...led,
       p([PROMISE]),
       h('div', { class: 'file-acts' }, this.button('print', '문마다의 그림과 값 인쇄', () => this.print()), this.button('csv', 'CSV 받기', () => this.csv())),
       said,
@@ -562,6 +598,87 @@ export class HingeView {
       })),
     };
   }
+  // ───────────────────────── 626차: 가구마다 확인 ─────────────────────────
+
+  /** 살필 것 하나와 잰 값 */
+  private flagText(x: Swing, f: Flag): Mixed {
+    const count = (have: number): Mixed => mix`${F(uiText(`${fmtCount(have)}개`))}, 표의 경첩 ${F(this.needText(x))}`;
+    if (f === 'few') return joinMixed([[FLAGS[f]], count(x.spots.length)]);
+    if (f === 'seam') return joinMixed([[FLAGS[f]], count(x.seam!)]);
+    if (f === 'hit') return joinMixed(x.hits.map((q) => mix`${F(this.n(x.spots[q.spot]!.at))}의 경첩이 ${F(mixText(partsName(this.model!, this.list!, this.furn, [q.part])))}에 ${F(this.long(q.over))} 걸립니다`));
+    if (f === 'near' || f === 'far') return joinMixed([[FLAGS[f]], [F(this.long(f === 'near' ? Math.min(x.ends![0], x.ends![1]) : Math.max(x.ends![0], x.ends![1])))]]);
+    if (f === 'wide') return joinMixed([[FLAGS[f]], [F(this.long(x.gap!))]]);
+    if (f === 'weak' || f === 'strong') return joinMixed([[FLAGS[f]], this.stayText(x)]);
+    if (f === 'over') return joinMixed([[FLAGS[f]], [F(`${this.n(x.size[0])} × ${this.long(x.size[1])}`)], ...(x.kg === null ? [] : [[F(this.heavy(x.kg))]])]);
+    return [FLAGS[f]];
+  }
+  /** 문마다의 답을 가구마다의 말로. 새로 셈하지 않는다 */
+  tell(): Told[] {
+    const { got, model, book } = this;
+    if (!got || !model) return [];
+    const go = (key: string): Goto => ({ view: 'hinge', key });
+    const limits = [book.near, book.far, book.gap].every((v) => v === null);
+    return got.flatMap((x): Told[] => {
+      const { unit } = model.units[x.unit]!;
+      const names = [this.name(x)];
+      const item = (text: Mixed, to = go(x.doors[0]!.key)): Item => ({ names, text, go: to });
+      const flat = !x.side || upright(x.side);
+      const rules = (flat ? book.rules : book.flaps).filter((q) => q.n);
+      const byWeight = rules.some((q) => q.kg !== null);
+      const lack = (k: Lack, to?: Goto): Item[] => (x.lacks.includes(k) ? [item([LACKS[k]], to)] : []);
+      const heavy = [...lack('dense', go('fold-weights')), ...lack('odd')];
+      const bare = x.bare ? [item([`무게를 넣지 않은 손잡이 ${fmtCount(x.bare)}개는 들지 않았습니다`], go('fold-weights'))] : [];
+      const out: Told[] = [{
+        unit, kind: 'hinge', n: 1, finds: x.flags.filter((f) => f !== 'weak' && f !== 'strong').map((f) => item(this.flagText(x, f))),
+        blinds: [
+          ...(!x.side ? lack('side', { view: 'check', key: 'ways' }) : [
+            ...(rules.length ? [] : [item([flat ? '경첩의 표를 넣지 않아 수가 맞는지 보지 않음' : '위아래로 여는 문의 경첩의 표를 넣지 않아 수가 맞는지 보지 않음'], go(flat ? 'fold-rules' : 'fold-flaps'))]),
+            ...(byWeight ? [...heavy, ...bare] : []), ...lack('long'),
+            ...(x.lacks.includes('none') ? [item(x.need !== null && Number.isFinite(x.need) ? mix`경첩을 찾지 못함: 표대로면 ${F(this.needText(x))}` : [LACKS.none])] : []),
+          ]),
+        ],
+        notes: limits && x.spots.length ? [['경첩의 자리는 한계를 넣지 않아 재기만 함']] : [],
+      }];
+      if (x.side === 'up') {
+        out.push({
+          unit, kind: 'stay', n: 1,
+          finds: [...x.flags.filter((f) => f === 'weak' || f === 'strong').map((f) => item(this.flagText(x, f))), ...(x.lf !== null && !x.stay && book.stays.length && !x.fits.length ? [item(mix`표에 맞는 쇼바가 없습니다: 값 ${F(this.lf(x.lf))}`)] : [])],
+          blinds: [
+            ...(book.stays.length ? [] : [item(['쇼바의 표를 넣지 않아 맞는지 보지 않음'], go('fold-stays'))]), ...heavy, ...bare, ...lack('many'), ...lack('body', go('fold-stays')),
+            ...(x.lf !== null && !x.stay && x.fits.length ? [item(mix`이 문의 쇼바를 고르지 않음. 표에서 맞는 것: ${F(x.fits.map((q) => `${book.stays[q.stay]!.name} × ${q.n}`).join(', '))}`)] : []),
+            // 표의 줄에 한쪽 값이 비었으면 그쪽은 견주지 않은 것이다
+            ...(x.stay && (x.stay.lo === null || x.stay.hi === null) ? [item(['고른 쇼바의 값이 한쪽만 있어 다른 쪽은 보지 않음'], go('fold-stays'))] : []),
+          ],
+        });
+      } else if (x.side === 'down') out.push({ unit, kind: 'stay', n: 1, blinds: [item(['아래로 여는 문을 붙잡는 철물이 맞는지는 보지 않음'])] });
+      // 위로 여는 문일 수도 있다
+      else if (!x.side) out.push({ unit, kind: 'stay', n: 1, blinds: lack('side', { view: 'check', key: 'ways' }) });
+      // 그리지 않은 경첩은 철물 목록이 세지 않는다
+      if (x.lacks.includes('none') || (!x.side && !x.doors.some((q) => q.leaf.irons.length))) out.push({ unit, kind: 'blank', n: 1, blinds: [item(['경첩을 그리지 않아 철물 목록에 들지 않음'])] });
+      return out;
+    });
+  }
+  /** 무엇을 넣고 보았나: 이름과 값 */
+  values(): [name: Mixed, value: Mixed][] {
+    const { rules, flaps, stays } = this.book;
+    const lines = (l: readonly unknown[]): Mixed => (l.length ? [`줄 ${fmtCount(l.length)}개`] : ['값을 넣지 않음']);
+    return [[['경첩의 표'], lines(rules)], [['위아래로 여는 문의 경첩의 표'], lines(flaps)], [['쇼바의 표'], lines(stays)]];
+  }
+  /** 그 문이나 묶음을 펴고 초점을 둔다 */
+  goTo(key: string): void {
+    const { body } = this;
+    if (key.startsWith('fold-')) { const el = body?.querySelector<HTMLElement>(`[data-hinge="${key}"]`); el?.closest('details')?.setAttribute('open', ''); el?.focus({ preventScroll: true }); el?.scrollIntoView?.({ block: 'center' }); return; }
+    const rows = this.rows();
+    const at = rows.findIndex((q) => q.all.some((x) => x.doors[0]!.key === key));
+    if (at < 0) return;
+    this.open_ = rows[at]!.of.doors[0]!.key;
+    this.shown = Math.max(this.shown, at + 1);
+    this.redraw();
+    this.show3d(rows[at]!.all.find((x) => x.doors[0]!.key === key)!);
+    const el = this.live?.querySelector<HTMLElement>(`[data-hinge="row-${at}"]`);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView?.({ block: 'center' });
+  }
   /** 작업 묶음에 넣을 쪽. 문이 없으면 null */
   async pack(alive: () => boolean): Promise<HTMLElement | null> {
     const ok = await this.ready();
@@ -586,11 +703,12 @@ export class HingeView {
     if (!this.list) return;
     this.book = loadHinges(safeStorage());
     this.bad.clear();
-    const { rules, stays } = this.book;
+    const { rules, flaps, stays } = this.book;
     this.live = h('div', { class: 'paint-live' });
     this.body = h('div', { class: 'nest hinges' },
       hint('문마다 무게와 무게중심, 경첩의 수와 자리를 재고, 넣은 표와 견줍니다. 위아래로 여는 문은 드는 힘과 쇼바의 값도 셈합니다. 표는 비어 있습니다: 쓰는 철물의 자료에서 옮기세요.'),
-      this.fold('rules', '경첩의 표', !rules.length, () => this.rulesForm()),
+      this.fold('rules', '경첩의 표', !rules.length, () => this.rulesForm('rules')),
+      this.fold('flaps', '위아래로 여는 문의 경첩의 표', flaps.length > 0, () => this.rulesForm('flaps')),
       this.fold('stays', '쇼바의 표', stays.length > 0, () => this.staysForm()),
       this.fold('weights', '재질과 철물의 무게', true, () => this.weightsForm()),
       h('p', { class: 'nest-error', id: 'hinge-error', role: 'alert', hidden: true, ...SKIP }),

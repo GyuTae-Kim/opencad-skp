@@ -1048,6 +1048,10 @@ export class FurnView {
     if (side === undefined) this.fronts.set(u, (side = yield* frontOf(u.own, this.shapes, this.list!.rows)));
     return side;
   }
+  /** 626차: 사람이 정한 앞이 달라졌는지 볼 글 */
+  get sidesSign(): string {
+    return JSON.stringify([...this.sides]);
+  }
   /** 이미 아는 앞 */
   sideOf(u: Unit): Side {
     return this.sides.get(this.seat(u)) ?? this.fronts.get(u) ?? 0;

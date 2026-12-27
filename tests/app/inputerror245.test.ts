@@ -172,6 +172,8 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   99: { what: '낼 판, 모양, 재는 끝(select), 같은 판 모두에(체크)', handling: '받을 수 없는 값 없음(고르기, 켬·끔)', verdict: '셈 밖' },
   100: { what: '레일의 표, 봐주는 폭과 처짐, 물건의 밀도와 무게, 재질의 값', handling: '오류 글(role=alert — 「값을 읽지 못했습니다. 0보다 큰 수를 넣으세요.」 · 받는 범위)과 aria-invalid. 친 글은 남고 앞의 답을 둔다', verdict: '(가)(나)(다) 지킴 — 까닭 글이 받는 수의 범위를 말한다' },
   101: { what: '붙여넣을 표(textarea), 레일의 이름, 틈을 재는 데 · 쓸 레일(select), 제 무게도 들어 있음(체크)', handling: '읽지 못한 줄은 칸에 남기고 몇 줄인지 말한다(role=status). 나머지는 받을 수 없는 값 없음', verdict: '셈 밖' },
+  // 626차: 가구마다 확인
+  102: { what: '인쇄에 낱낱의 말도 넣기(체크)', handling: '받을 수 없는 값 없음(켬·끔)', verdict: '셈 밖' },
   91: { what: '다시 만든 날(date), 짝까지 함께 · 다시 살 철물(체크)', handling: '받을 수 없는 값 없음(브라우저의 달력, 켬·끔. 날을 비우면 오늘)', verdict: '셈 밖' },
   83: { what: '맞출 벽 · 기억한 벽 · 놓는 자리 · 필러의 판 · 무엇 · 어느 벽(select), 잰 벽의 이름, 더할 필러(체크)', handling: '받을 수 없는 값 없음(고르기, 글 그대로, 켬·끔). 이름 없이 기억하려 하면 상태 글로 「잰 벽의 이름을 먼저 넣으세요.」와 그 칸으로 초점', verdict: '셈 밖' },
   // 607차
@@ -222,6 +224,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/hingeview.ts': [['text', 94], ['textarea', 95], ['text', 95], ['select', 95], ['checkbox', 95], ['select', 95]],
   'app/routeview.ts': [['text', 96], ['select', 97], ['checkbox', 97]],
   'app/holeview.ts': [['select', 99], ['text', 98], ['checkbox', 99]],
+  'app/surveyview.ts': [['checkbox', 102]],
   'app/railview.ts': [['text', 100], ['select', 101], ['text', 101], ['checkbox', 101], ['textarea', 101]],
   'app/leadview.ts': [['select', 89], ['text', 88], ['date', 89], ['checkbox', 89], ['text', 93], ['select', 93], ['checkbox', 93], ['date', 89], ['checkbox', 89], ['time', 89], ['select', 89]],
   'app/remakeview.ts': [['date', 91], ['checkbox', 91], ['checkbox', 91], ['text', 90]],

@@ -20,6 +20,8 @@ export interface Stay {
 }
 export interface HingeBook {
   rules: Rule[];
+  /** 626차: 위아래로 여는 문의 표. 높이 대신 폭과 무게로 가르는 회사가 많아 따로 둔다 */
+  flaps: Rule[];
   stays: Stay[];
   /** 문 끝에서 경첩의 가운데까지 가장 가깝게 · 가장 멀게, 두 경첩 사이의 가장 먼 거리(mm) */
   near: number | null;
@@ -33,7 +35,7 @@ export interface HingeBook {
 }
 export const HINGE_KEY = 'opencad-skp.hinges';
 export const MOST = { rows: 60, name: 60, long: 1e5, kg: 1e4, lf: 1e8, n: 20, open: 170 } as const;
-export const freshHinges = (): HingeBook => ({ rules: [], stays: [], near: null, far: null, gap: null, tall: 'body', twice: false, open: 90 });
+export const freshHinges = (): HingeBook => ({ rules: [], flaps: [], stays: [], near: null, far: null, gap: null, tall: 'body', twice: false, open: 90 });
 /** 저장이 막혔을 때 이 창의 것 */
 let session: HingeBook | null = null;
 /** 처음으로(시험) */
@@ -52,12 +54,13 @@ function stored(storage: Pick<Storage, 'getItem'> | null): Obj | null {
     return {};
   }
 }
+const rulesOf = (v: unknown): Rule[] => list(v).slice(0, MOST.rows).map((x): Rule => { const [tall, wide, kg, n] = list(x); return { tall: real(tall, MOST.long), wide: real(wide, MOST.long), kg: real(kg, MOST.kg), n: count(n) }; });
 const read = (e: Obj): HingeBook => ({
-  rules: list(e.r).slice(0, MOST.rows).map((x): Rule => { const [tall, wide, kg, n] = list(x); return { tall: real(tall, MOST.long), wide: real(wide, MOST.long), kg: real(kg, MOST.kg), n: count(n) }; }),
+  rules: rulesOf(e.r), flaps: rulesOf(e.f),
   stays: list(e.s).slice(0, MOST.rows).map((x): Stay => { const [name, lo, hi, n] = list(x); return { name: typeof name === 'string' ? name.slice(0, MOST.name) : '', lo: real(lo, MOST.lf), hi: real(hi, MOST.lf), n: count(n) || 1 }; }),
   near: real(e.a, MOST.long), far: real(e.b, MOST.long), gap: real(e.c, MOST.long), tall: e.t === 'door' ? 'door' : 'body', twice: e.w === true, open: real(e.o, MOST.open) ?? 90,
 });
-const pack = (b: HingeBook): Obj => ({ r: b.rules.map((x) => [x.tall, x.wide, x.kg, x.n]), s: b.stays.map((x) => [x.name, x.lo, x.hi, x.n]), a: b.near, b: b.far, c: b.gap, t: b.tall, w: b.twice, o: b.open });
+const pack = (b: HingeBook): Obj => ({ r: b.rules.map((x) => [x.tall, x.wide, x.kg, x.n]), f: b.flaps.map((x) => [x.tall, x.wide, x.kg, x.n]), s: b.stays.map((x) => [x.name, x.lo, x.hi, x.n]), a: b.near, b: b.far, c: b.gap, t: b.tall, w: b.twice, o: b.open });
 export const loadHinges = (storage: Pick<Storage, 'getItem'> | null): HingeBook => read(session ? pack(session) : (stored(storage) ?? {}));
 /** 고친다. 저장하지 못했으면 false */
 export function editHinges(storage: Storage | null, edit: (b: HingeBook) => void): boolean {

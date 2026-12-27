@@ -75,6 +75,8 @@ import type { LeadView } from './leadview';
 import type { HingeView } from './hingeview';
 import type { HoleView } from './holeview';
 import type { RailView } from './railview';
+import type { SurveyView } from './surveyview';
+import type { Goto } from './surveyjob';
 import type { PaintView } from './paintview';
 import { safeStorage } from './backdrop';
 import { createDoc, litIds, litRanges, nodeSelection, pickDeepest, selectedNode, selectionIds, selectionRanges, type Selection, type SkpDoc } from './doc';
@@ -401,6 +403,9 @@ export class PlatesView {
   private hinges: HingeView | null = null;
   private holes: HoleView | null = null;
   private rails: RailView | null = null;
+  /** 626차: 가구마다 확인과, 펴 놓았나 */
+  private survey: SurveyView | null = null;
+  private surveying = false;
   private hinging = false;
   private listed = false;
   private loading = false;
@@ -525,6 +530,7 @@ export class PlatesView {
     this.hinges?.set(null);
     this.holes?.set(null);
     this.rails?.set(null);
+    this.survey?.set(null);
     this.fit?.set(null);
     this.runs?.set(null);
     this.match?.set(null);
@@ -689,6 +695,7 @@ export class PlatesView {
     this.hinges?.set(list);
     this.holes?.set(list);
     this.rails?.set(list);
+    this.survey?.set(list);
     this.fit?.set(list);
     this.runs?.set(list);
     this.restore();
@@ -776,6 +783,7 @@ export class PlatesView {
     this.paints?.close(true);
     this.hinges?.close();
     this.rails?.close();
+    this.survey?.close();
     this.fit?.close();
     this.holes?.close();
     this.runs?.close();
@@ -784,6 +792,7 @@ export class PlatesView {
     this.hinges?.set(null);
     this.holes?.set(null);
     this.rails?.set(null);
+    this.survey?.set(null);
     this.fit?.set(null);
     this.runs?.set(null);
     this.match?.set(null);
@@ -805,6 +814,7 @@ export class PlatesView {
     this.paints?.close();
     this.hinges?.close();
     this.rails?.close();
+    this.survey?.close();
     this.shop?.end();
     this.drop();
     delete d.plates;
@@ -924,8 +934,17 @@ export class PlatesView {
 
   /** 조각을 받는다(위와 같다) */
   private async getFit(again: () => void): Promise<FitView | null> {
-    const { d, host } = this;
     if (this.fit) return this.fit;
+    const made = await this.makeFit(again);
+    if (made && !this.fit) {
+      this.fit = made;
+      this.fit.set(this.list);
+    }
+    return made && this.fit;
+  }
+  /** 626차: 「가구마다 확인」은 화면에 편 것과 따로 하나를 더 쓴다 */
+  private async makeFit(again: () => void): Promise<FitView | null> {
+    const { d, host } = this;
     const furn = await this.getFurn(again);
     if (!furn) return null;
     let m: typeof import('./fitview');
@@ -937,15 +956,11 @@ export class PlatesView {
     }
     host.loaded('현장 벽에 맞추기');
     if (host.doc() !== d || d.plates !== this) return null;
-    if (!this.fit) {
-      this.fit = new m.FitView({
-        show: () => host.show(), installs: () => this.getInstalls(() => host.show()), goods: () => this.getGoods(() => host.show()), make: (fit, step) => this.makeAs({ fit }, step), light: (own) => this.goOwn(own), track: (f) => host.track(f), out: () => this.out(),
+    return new m.FitView({
+        show: () => host.show(), installs: () => this.getInstalls(() => host.show()), goods: () => this.getGoods(() => host.show()), make: (fit, step) => this.makeAs({ fit }, step), light: (own) => this.goOwn(own), track: (f) => host.track(f), out: () => this.out(), fresh: () => this.fresh(),
         open: (file, name, key) => void this.openInner((inner) => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, inner), joinMixed([[F(name)], ['필러와 구멍을 더한 것']]), 'fit'),
         gather: (file, name, key) => this.gatherViews([{ view: () => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, {}), name, sets: 1 }]),
-      }, d, furn);
-      this.fit.set(this.list);
-    }
-    return this.fit;
+    }, d, furn);
   }
   private async toggleFit(): Promise<void> {
     if (this.fitting) {
@@ -1467,11 +1482,11 @@ export class PlatesView {
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.furn) {
       this.furn = new m.FurnView({
-        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.quote, this.lead, this.orders, this.steps, this.loads, this.installs, this.shop, this.checks, this.match, this.resizer, this.finish, this.paints, this.hinges, this.rails, this.holes, this.fit, this.runs].forEach((x) => x?.regroup()),
+        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.quote, this.lead, this.orders, this.steps, this.loads, this.installs, this.shop, this.checks, this.match, this.resizer, this.finish, this.paints, this.hinges, this.rails, this.holes, this.fit, this.runs, this.survey].forEach((x) => x?.regroup()),
         show: () => host.show(),
         light: (x) => this.goFurn(x),
         // 612차: 앞을 쓰는 것은 모두. 전에는 이미 연 점검 · 설명서 · 견적서 · 출고 · 설치도가 고치기 전의 앞에 남았다
-        faced: () => [this.steps, this.loads, this.installs, this.checks, this.hinges, this.rails, this.quote, this.match, this.resizer, this.finish, this.holes, this.fit, this.runs].forEach((x) => x?.regroup()),
+        faced: () => [this.steps, this.loads, this.installs, this.checks, this.hinges, this.rails, this.quote, this.match, this.resizer, this.finish, this.holes, this.fit, this.runs, this.survey].forEach((x) => x?.regroup()),
         apply: (kept, exact) => {
           this.pack?.apply(kept?.pack ?? null);
           this.goods?.apply(kept?.goods ?? null, kept?.aside ?? null);
@@ -1554,7 +1569,7 @@ export class PlatesView {
     host.loaded('철물 목록');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.goods) {
-      this.goods = new m.GoodsView({ track: (f) => host.track(f), light: (x) => this.goFurn(x, true), picked: () => [this.pack, this.cost, this.quote, this.steps, this.loads, this.shop, this.checks, this.sets].forEach((x) => x?.regroup()), recut: (part) => void this.repick(part) }, d, furn);
+      this.goods = new m.GoodsView({ track: (f) => host.track(f), light: (x) => this.goFurn(x, true), picked: (first) => [this.pack, this.cost, this.quote, this.steps, this.loads, this.shop, this.checks, this.sets, ...(first ? [] : [this.hinges, this.rails, this.fit, this.survey])].forEach((x) => x?.regroup()), recut: (part) => void this.repick(part) }, d, furn);
       this.goods.set(this.list, this.file?.goods);
     }
     return this.goods;
@@ -1740,7 +1755,7 @@ export class PlatesView {
     host.loaded('문의 경첩과 쇼바');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.hinges) {
-      this.hinges = new m.HingeView({ goods: () => this.getGoods(() => host.show()), overlay: () => host.overlay(), light: (own) => this.goOwn(own), reveal: () => host.reveal?.(), sets: (row) => void this.openSets(row), track: (f) => host.track(f) }, d, furn);
+      this.hinges = new m.HingeView({ goods: () => this.getGoods(() => host.show()), overlay: () => host.overlay(), light: (own) => this.goOwn(own), reveal: () => host.reveal?.(), sets: (row) => void this.openSets(row), track: (f) => host.track(f), fresh: () => this.fresh() }, d, furn);
       this.hinges.set(this.list);
     }
     return this.hinges;
@@ -1775,7 +1790,7 @@ export class PlatesView {
     host.loaded('서랍과 레일');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.rails) {
-      this.rails = new m.RailView({ goods: () => this.getGoods(() => host.show()), light: (own) => this.goOwn(own), reveal: () => host.reveal?.(), crossed: (row) => this.nest.grainOf(row) === 'cross', bought: () => this.redraw(), track: (f) => host.track(f) }, d, furn);
+      this.rails = new m.RailView({ goods: () => this.getGoods(() => host.show()), light: (own) => this.goOwn(own), reveal: () => host.reveal?.(), crossed: (row) => this.nest.grainOf(row) === 'cross', bought: () => this.redraw(), track: (f) => host.track(f), fresh: () => this.fresh() }, d, furn);
       this.rails.set(this.list);
     }
     return this.rails;
@@ -1793,6 +1808,68 @@ export class PlatesView {
     this.host.show();
     this.body?.querySelector<HTMLElement>('.plate-rails')?.focus({ preventScroll: true });
     if (this.railing) this.body?.querySelector('.rails')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  // ───────────────────────── 626차: 가구마다 확인 ─────────────────────────
+
+  /** 화면 하나가 답을 새로 냈거나 함께 쓰는 값을 고쳤다: 그 값을 쓰는 펴 놓은 화면만 다시 셈한다 */
+  private fresh(): void {
+    this.checks?.recheck();
+    this.hinges?.recheck();
+    this.rails?.recheck();
+    this.survey?.poke();
+  }
+  private async getSurvey(again: () => void): Promise<SurveyView | null> {
+    const { d, host } = this;
+    if (this.survey) return this.survey;
+    const furn = await this.getFurn(again);
+    if (!furn) return null;
+    let m: typeof import('./surveyview');
+    try {
+      m = await import('./surveyview');
+    } catch (e) {
+      host.failed('가구마다 확인', again, e);
+      return null;
+    }
+    host.loaded('가구마다 확인');
+    if (host.doc() !== d || d.plates !== this) return null;
+    if (!this.survey) {
+      const show = (): void => host.show();
+      this.survey = new m.SurveyView({
+        checks: () => this.getChecks(show), hinges: () => this.getHinges(show), rails: () => this.getRails(show), walls: host.sized && !host.base ? null : () => this.makeFit(show), goods: () => this.getGoods(show),
+        go: (to) => void this.goTo(to), light: (own) => this.goOwn(own), reveal: () => host.reveal?.(), out: () => this.out(), track: (f) => host.track(f),
+      }, d, furn, this.edges);
+      this.survey.set(this.list);
+    }
+    return this.survey;
+  }
+  private async toggleSurvey(): Promise<void> {
+    if (this.surveying) {
+      this.surveying = false;
+      this.survey!.close();
+    } else {
+      const view = await this.getSurvey(() => void this.toggleSurvey());
+      if (!view || !(await this.furn!.ready())) return;
+      this.surveying = true;
+      view.open();
+    }
+    this.host.show();
+    this.body?.querySelector<HTMLElement>('.plate-survey')?.focus({ preventScroll: true });
+    if (this.surveying) this.body?.querySelector('.survey')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 그 화면을 펴고 그 줄이나 칸으로 */
+  private async goTo(to: Goto): Promise<void> {
+    const { view, key = '' } = to;
+    if (view === 'edges') { if (key) this.go(Number(key)); return; }
+    const [on, toggle] = ({
+      check: [this.checking, () => this.toggleChecks()], hinge: [this.hinging, () => this.toggleHinges()], rail: [this.railing, () => this.toggleRails()], fit: [this.fitting, () => this.toggleFit()],
+      furn: [this.furning, () => this.toggleFurn()], goods: [this.counting, () => this.toggleGoods()], nest: [this.nesting, async () => this.toggleNest()], bars: [this.barring, async () => this.toggleBars()],
+    } as const satisfies Record<Exclude<Goto['view'], 'edges'>, readonly [boolean, () => Promise<void>]>)[view];
+    if (!on) await toggle();
+    if (view === 'check') { await this.checks?.ready(); this.checks?.goTo(to); }
+    else if (view === 'hinge') { await this.hinges?.ready(); if (key) this.hinges?.goTo(key); }
+    else if (view === 'rail') { await this.rails?.ready(); if (key) this.rails?.goTo(key); }
+    else if (view === 'fit') this.fit?.goTo(key);
+    else if (on) this.body?.querySelector<HTMLElement>(`.plate-${view}`)?.focus({ preventScroll: true });
   }
   /** 철물 구멍의 틀을 그 줄의 부품을 본보기로 연다 */
   private async openSets(row: number): Promise<void> {
@@ -2291,7 +2368,7 @@ export class PlatesView {
     host.loaded('만들기 전 점검');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.checks) {
-      this.checks = new m.CheckView({ goods: () => this.getGoods(() => host.show()), overlay: () => host.overlay(), stage: () => host.stage?.() ?? null, refresh: () => host.refresh(), fly: (to) => host.fly(to), camera: (box) => host.camera(box), reveal: () => host.reveal?.(), show: () => host.show(true), unlight: () => { if (this.lit()) host.select(null); }, track: (f) => host.track(f), out: () => this.out(), notify: (text) => { if (host.doc() === d) host.notify('info', ['만들기 전 점검'], [text]); }, rehung: () => { this.hinges?.rehung(); this.rails?.rehung(); this.steps?.regroup(); this.shop?.reorder(); }, sets: async () => (this.sets || anySets(safeStorage()) ? ((await this.getSets(() => this.checks?.again()))?.finds() ?? null) : null), setsSign: () => this.sets?.sign() ?? '', layAt: (row, nth) => this.layAt(row, nth), ...(host.sized ? {} : { widen: (no: number, mm: number, board?: number) => void this.widen(no, mm, board) }) }, d, furn, this.nest, this.bars);
+      this.checks = new m.CheckView({ goods: () => this.getGoods(() => host.show()), overlay: () => host.overlay(), stage: () => host.stage?.() ?? null, refresh: () => host.refresh(), fly: (to) => host.fly(to), camera: (box) => host.camera(box), reveal: () => host.reveal?.(), show: () => host.show(true), unlight: () => { if (this.lit()) host.select(null); }, track: (f) => host.track(f), out: () => this.out(), notify: (text) => { if (host.doc() === d) host.notify('info', ['만들기 전 점검'], [text]); }, rehung: () => { this.hinges?.rehung(); this.rails?.rehung(); this.steps?.regroup(); this.shop?.reorder(); }, fresh: () => this.fresh(), sets: async () => (this.sets || anySets(safeStorage()) ? ((await this.getSets(() => this.checks?.again()))?.finds() ?? null) : null), setsSign: () => this.sets?.sign() ?? '', layAt: (row, nth) => this.layAt(row, nth), ...(host.sized ? {} : { widen: (no: number, mm: number, board?: number) => void this.widen(no, mm, board) }) }, d, furn, this.nest, this.bars);
       this.checks.set(this.list, this.shapes);
     }
     return this.checks;
@@ -2376,7 +2453,7 @@ export class PlatesView {
         if (host.doc() !== d || d.plates !== this) return;
         const { draws, nest, bars, works } = this;
         const again = (): void => this.pack!.start();
-        this.pack ??= new m.PackView({ sizes: () => this.getSizes(again), apart: () => this.getApart(again), goods: () => this.getGoods(again), cost: () => this.getCost(again), checks: () => this.getChecks(again), steps: () => this.getSteps(again), installs: () => this.getInstalls(again), hinges: () => this.getHinges(again), rails: () => this.getRails(again), out: () => this.out(), draws, nest, bars, works }, d, this.edges, this.recut, furn, () => this.goods, () => this.cost, () => this.checks, () => this.installs, () => this.hinges, () => this.rails);
+        this.pack ??= new m.PackView({ sizes: () => this.getSizes(again), apart: () => this.getApart(again), goods: () => this.getGoods(again), cost: () => this.getCost(again), checks: () => this.getChecks(again), steps: () => this.getSteps(again), installs: () => this.getInstalls(again), hinges: () => this.getHinges(again), rails: () => this.getRails(again), survey: () => this.getSurvey(again), out: () => this.out(), draws, nest, bars, works }, d, this.edges, this.recut, furn, () => this.goods, () => this.cost, () => this.checks, () => this.installs, () => this.hinges, () => this.rails, () => this.survey);
         this.pack.set(this.list);
       }
       this.packing = true;
@@ -2518,6 +2595,8 @@ export class PlatesView {
     shop?.setAttribute('aria-haspopup', 'dialog');
     const checks = list?.rows.length ? btn('만들기 전 점검', () => void this.toggleChecks(), 'plate-checks') : null;
     checks?.setAttribute('aria-expanded', String(this.checking));
+    const survey = list?.rows.length ? btn('가구마다 확인', () => void this.toggleSurvey(), 'plate-survey') : null;
+    survey?.setAttribute('aria-expanded', String(this.surveying));
     /** 하는 일이 같은 단추끼리 */
     const acts = (name: string, ...l: (HTMLElement | null)[]): HTMLElement | null => (l.some(Boolean) ? h('div', { class: 'file-acts plate-acts', role: 'group', 'aria-label': name }, h('span', { class: 'plate-acts-name', 'aria-hidden': 'true' }, name), ...l) : null);
     const resize = list?.rows.length && !sized ? btn('크기를 바꾼 가구', () => void this.toggleResize(), 'plate-resize') : null;
@@ -2548,7 +2627,7 @@ export class PlatesView {
         ...notes.map((x) => hint(x)),
         ...[...(notice ? [notice.title, notice.text] : []), ...warnings].map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
         acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null, orders),
-        acts('작업', checks, sets, resize, fit, hole, runs, shop, loads),
+        acts('작업', survey, checks, sets, resize, fit, hole, runs, shop, loads),
         acts('인쇄', pack, sizes, steps, apart, draws, tags, puts, furn),
         acts('셈', sums, goods, nest, pool, cut, paint, hinge, rail, cost, stock, quote, lead, finish),
         sized ? null : acts('목록', old || null, busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'), btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off')),
@@ -2566,6 +2645,7 @@ export class PlatesView {
       this.settle();
       this.checks?.again();
       again.forEach((f) => f());
+      this.survey?.poke();
     };
     const piece = (draw: (el: HTMLElement) => void): void => {
       const el = h('div', { class: 'plate-piece' });
@@ -2590,6 +2670,7 @@ export class PlatesView {
         void this.getStock(() => this.host.show()).then((x) => x && this.host.show());
       }
     }
+    if (survey && this.surveying) piece((el) => this.survey!.render(el));
     if (checks && this.checking) {
       const el = h('div', { class: 'plate-piece' });
       body.append(el);

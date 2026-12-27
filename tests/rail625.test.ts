@@ -131,3 +131,18 @@ describe('625차: 레일의 표와 서랍마다의 값의 기억', () => {
     expect([readRails({ d: 0, o: [['x y', 3, ''], ['0123abcd', null, '']], b: [['A', 450, 1.5]] }), readRails([])]).toEqual([null, null]);
   });
 });
+
+describe('626차: 뒤판에 딱 닿은 통과 빼 둔 서랍', () => {
+  it('뒤판에 딱 닿은 통도 서랍이다: 뒤에 남는 거리가 0이라고 말한다', () => {
+    const [x, ...rest] = look([...body(), ...drawer({ deep: 494 })]);
+    expect([rest.length, x!.box, x!.behind, x!.flags]).toEqual([0, [438, 494, 149], 0, ['back']]);
+    // 옆판에 딱 닿아 있으면 묶음이 있어야 안다(전과 같다). 위가 막힌 상자는 서랍이 아니다
+    expect(look([...body(), ...drawer({ deep: 494, l: 0 })]).length).toBe(0);
+    expect(look([...body(), ...drawer({ deep: 494 }), ['통덮개', [46, 15, 185, 454, 479, 200]]]).length).toBe(0);
+  });
+  it('절반 넘게 빼 둔 채 그려도 속 폭과 깊이를 닫은 자리에서 잰다. 몸통에 남은 것이 없으면 서랍으로 보지 않는다', () => {
+    const [x] = look([...body(), ...drawer({ out: 400 })]);
+    expect([x!.open, x!.gaps, x!.depth, x!.behind, x!.ajar, x!.longest?.long, x!.flags]).toEqual([464, [13, 13], 494, 44, 400, 450, []]);
+    expect(look([...body(), ...drawer({ out: 460 })]).length).toBe(0);
+  });
+});

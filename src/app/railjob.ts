@@ -8,14 +8,14 @@
  * - 안치수: 바닥판의 윗면에서 옆판의 위 끝까지, 앞뒤와 양옆의 판 사이. 물건의 무게는 거기에 밀도를 곱하거나 직접 넣은 것이다
  * - 무게는 상자와 앞판, 앞판에 단 손잡이의 합이다. 레일의 무게는 넣지 않는다
  * - 레일 하나가 지는 힘: 무게중심에서 두 레일까지의 거리로 나눈다. 다 뺐을 때 레일의 앞 끝을 누르는 힘은 레일의 앞 끝과 뒤 끝에서 받친 것으로 본다: 나사가 그보다 안쪽이면 더 크다
- * - 상자보다 아주 큰 앞판은 clash.ts가 문짝으로 본다. 경첩도 컵 자리도 없고, 뒤에 서랍이 하나뿐이고, 그 상자에 닿을 만큼 가까우면 여기서는 그 서랍의 앞판으로 보고, 문일 수도 있다고 말한다
+ * - 상자보다 아주 큰 앞판을 그 서랍의 것으로 옮기는 것은 clash.ts lidded다(626차부터 점검과 경첩도 함께 쓴다). 그런 앞판은 문일 수도 있다고 말한다
  * - 비스듬히 놓이거나 기울여 놓은 서랍은 폭과 깊이를 잴 축이 달라 셈하지 않고 그렇게 말한다(tilt)
  * - 빼 둔 채 그린 서랍은 앞판이 몸통에 닿을 때까지 밀어 넣은 자리에서 본다
  * - 안전하다고 보증하지 않는다. 화면과 종이에 그렇게 적는다
  * - 일의 양: 서랍마다 그 둘레의 부품의 삼각형 수 × 줄의 수(서른 남짓)
  */
 import { massOf } from '../convert/bears';
-import { doorsOver, type Drawer, type Hit, motionOf, type Open, pullOf, type Sight } from '../convert/clash';
+import { doorsOver, type Drawer, type Hit, lidded, motionOf, type Open, pullOf, SEAM, type Sight } from '../convert/clash';
 import type { V3 } from '../convert/remesh';
 import { actsOf } from '../convert/slides';
 import { G } from '../convert/tip';
@@ -30,8 +30,8 @@ import type { N, Rail, RailBook } from './railstore';
 
 const [X, Y, Z] = [0, 1, 2] as const;
 const EPS = 0.05;
-/** 그린 레일을 표의 길이로 볼 차이, 앞판이 이보다 떠 있으면 빼 둔 것으로 볼 거리, 레일로 볼 가장 짧은 철물, 한 판으로 볼 틈(mm) */
-const [NEAR, AJAR, LEAST, SEAM] = [3, 5, 150, 3];
+/** 그린 레일을 표의 길이로 볼 차이, 앞판이 이보다 떠 있으면 빼 둔 것으로 볼 거리, 레일로 볼 가장 짧은 철물(mm) */
+const [NEAR, AJAR, LEAST] = [3, 5, 150];
 /** 문을 이만큼 열고 서랍을 빼 본다(도. 화면에 적는다) */
 export const OPEN = 90;
 
@@ -151,41 +151,17 @@ export function* railsOf(model: Model, list: PlateList, furn: Pick<FurnView, 'ap
   const laden = new Map<number, { kg: number; x: Pulled }>();
   /** 앞판까지 든 서랍으로 고친 가구들: 바닥판은 앞판의 홈에도 받친다 */
   const units: Model['units'] = [];
-  for (const [unit, { ask: { own, hard }, sight, fronts }] of model.units.entries()) {
+  for (const [unit, one] of model.units.entries()) {
+    const { ask: { own }, sight } = one;
     const S = (i: number): Seen => sight.of(i);
+    const { fronts, lids } = lidded(one, (x) => !!ask.way(doorOf.get(x)?.key ?? ''));
     const moving = new Set([...fronts.leaves, ...fronts.drawers].flatMap((x) => [...x.own, ...x.along]));
     const body = own.filter((i) => !moving.has(i));
     const acts = actsOf(fronts, (x) => ask.way(doorOf.get(x)!.key));
-    /** 서랍 하나만 막은, 경첩이 없는 판 → 그 서랍의 앞판 */
-    const lids = new Map<Drawer, (typeof fronts.leaves)[number]>();
-    /** 통의 앞 끝. 앞판의 홈에 든 바닥판은 빼고 */
-    const nose = (d: Drawer): number => min(d.own.map(S).filter((s) => !lying(s)).map((s) => s.lo[Y]));
-    for (const x of fronts.leaves) {
-      // 하나만 빼 둔 앞판은 앞뒤로 어긋나 미닫이로, 바닥 가까이의 낮은 앞판은 걸레받이로 보인다(still): 바로 뒤가 서랍이면 앞판이다
-      if (x.irons.length || x.read || doorOf.get(x)?.tied || ask.way(doorOf.get(x)?.key ?? '')) continue;
-      const held = fronts.drawers.filter((d) => Math.min(d.hi[X], x.hi[X]) - Math.max(d.lo[X], x.lo[X]) > 0.5 * wide(d, X) && Math.min(d.hi[Z], x.hi[Z]) - Math.max(d.lo[Z], x.lo[Z]) > 0.5 * wide(d, Z) && nose(d) > x.lo[Y]);
-      const [d] = held;
-      if (held.length === 1 && nose(d!) - x.hi[Y] <= SEAM + 1e-6 && nose(d!) > x.hi[Y] - 1 && x.lo[X] < d!.lo[X] + 5 && x.hi[X] > d!.hi[X] - 5) lids.set(d!, x);
-    }
-    /** 몸통에서 떨어지게 빼 둔 서랍의 앞판은 문짝으로도 보이지 않는다: 그 서랍의 바로 앞에 선 판 */
-    const strays = new Map<Drawer, { own: number[]; along: number[]; lo: V3; hi: V3 }>();
-    for (const d of fronts.drawers) if (!lids.has(d)) {
-      const i = body.find((k) => { const s = S(k); return wide(s, Y) <= 60 && wide(s, Y) < 0.5 * Math.min(wide(s, X), wide(s, Z)) && nose(d) - s.hi[Y] <= SEAM + 1e-6 && nose(d) > s.hi[Y] - 1 && s.lo[X] < d.lo[X] + 5 && s.hi[X] > d.hi[X] - 5 && Math.min(s.hi[Z], d.hi[Z]) - Math.max(s.lo[Z], d.lo[Z]) > 0.5 * wide(d, Z); });
-      if (i === undefined) continue;
-      const s = S(i);
-      const grips = hard.filter((k) => { const q = S(k); return !moving.has(k) && Math.abs(q.hi[Y] - s.lo[Y]) < 1 && q.lo[X] > s.lo[X] - 1 && q.hi[X] < s.hi[X] + 1 && q.lo[Z] > s.lo[Z] - 1 && q.hi[Z] < s.hi[Z] + 1; });
-      strays.set(d, { own: [i], along: grips, lo: s.lo, hi: s.hi });
-      body.splice(body.indexOf(i), 1);
-    }
-    /** 앞판으로 본 판들: 다른 서랍의 앞을 막은 문이 아니다 */
-    const fronted = new Set(lids.values());
-    const drawers: Drawer[] = [];
-    units.push({ ...model.units[unit]!, fronts: { ...fronts, drawers, leaves: fronts.leaves.filter((x) => !fronted.has(x)) } });
-    for (const seen of fronts.drawers) {
+    units.push({ ...one, fronts });
+    for (const d of fronts.drawers) {
       yield;
-      const lid = lids.get(seen) ?? strays.get(seen);
-      const d: Drawer = lid ? { ...seen, own: [...seen.own, ...lid.own], along: [...seen.along, ...lid.along], lo: [X, Y, Z].map((c) => Math.min(seen.lo[c]!, lid.lo[c]!)) as V3, hi: [X, Y, Z].map((c) => Math.max(seen.hi[c]!, lid.hi[c]!)) as V3 } : seen;
-      drawers.push(d);
+      const { seen, lid } = lids.get(d) ?? { seen: d, lid: null };
       const [lacks, flags] = [new Set<Lack>(), new Set<Flag>()];
       const id = furn.idOf(model.aparts[seen.own.reduce((m, i) => Math.min(m, i), Infinity)]![0]!);
       const twin = names.get(id) ?? 0;
@@ -201,7 +177,7 @@ export function* railsOf(model: Model, list: PlateList, furn: Pick<FurnView, 'ap
       const mid = [X, Y, Z].map((c) => (lo[c]! + hi[c]!) / 2) as V3;
 
       if (d.own.some((i) => { const row = model.solids[i]!.board ? rowOf(i) : -1; const r = row < 0 ? undefined : list.rows[row]; return !!r && !r.bar && !boardOf(S(i), r.size); })) {
-        out.push({ key, unit, d, front, guess: lids.has(seen), box: size, room: null, self: null, grip: 0, bare: 0, blank: [], goods: null, open: null, gaps: null, depth: null, behind: null, ajar: 0, drawn: null, rail: null, longest: null, holds: null, width: null, spare: null, load: null, forces: null, press: null, sag: null, under: null, hit: null, lacks: ['tilt'], flags: [] });
+        out.push({ key, unit, d, front, guess: !!lid, box: size, room: null, self: null, grip: 0, bare: 0, blank: [], goods: null, open: null, gaps: null, depth: null, behind: null, ajar: 0, drawn: null, rail: null, longest: null, holds: null, width: null, spare: null, load: null, forces: null, press: null, sag: null, under: null, hit: null, lacks: ['tilt'], flags: [] });
         continue;
       }
 
@@ -251,7 +227,10 @@ export function* railsOf(model: Model, list: PlateList, furn: Pick<FurnView, 'ap
       const near = body.filter((i) => { const s = S(i); return s.lo[Z] < hi[Z] && s.hi[Z] > lo[Z] && s.hi[Y] > lo[Y] - 1e3; });
       const walls = near.map(S);
       // 상자는 앞으로 나온다: 상자보다 앞에 선 앞 틀까지 본다
-      const ys = [...new Set([...spots(lo[Y], hi[Y], 6), ...walls.flatMap((s) => (s.lo[Y] > lo[Y] - 60 && s.hi[Y] < lo[Y] + 0.3 * size[1] ? [s.lo[Y] + 0.47 * wide(s, Y)] : []))])];
+      // 626차: 빼 둔 서랍이면 닫은 자리에서 본다. 뒤 끝만 몸통에 남은 것은 상자의 자리에서는 옆판을 만나지 못한다
+      const aside = min(walls.filter((s) => wide(s, X) <= 60 && wide(s, Y) > 0.3 * size[1] && wide(s, Z) > 0.5 * size[2]).map((s) => s.lo[Y]));
+      const shut = Number.isFinite(aside) ? Math.max(0, aside - lo[Y]) : 0;
+      const ys = [...new Set([...spots(lo[Y] + shut, hi[Y] + shut, 6), ...walls.flatMap((s) => (s.lo[Y] > lo[Y] - 60 && s.hi[Y] < lo[Y] + 0.3 * size[1] ? [s.lo[Y] + 0.47 * wide(s, Y)] : []))])];
       const zs = spots(lo[Z], hi[Z], 4);
       let [left, right] = [-Infinity, Infinity];
       /** 양옆의 몸통마다의 앞 끝과 뒤 끝 */
@@ -343,15 +322,15 @@ export function* railsOf(model: Model, list: PlateList, furn: Pick<FurnView, 'ap
       }
 
       // ── 문 뒤의 속서랍 ──
-      const over = doorsOver(d, fronts.leaves).filter((x) => !fronted.has(x));
+      const over = doorsOver(d, fronts.leaves);
       const opened = acts.swings.flatMap(({ leaf, sides }): Open[] => (over.includes(leaf) && sides[0] ? [{ leaf, m: motionOf(sight, leaf, sides[0]), deg: OPEN }] : []));
       let hit: Hit | null = null;
       if (over.length) {
-        const first = yield* pullOf(sight, d, fronts.leaves, opened, model.rooms, [...over.filter((x) => !opened.some((o) => o.leaf === x)), ...fronted]);
+        const first = yield* pullOf(sight, d, fronts.leaves, opened, model.rooms, over.filter((x) => !opened.some((o) => o.leaf === x)));
         const need = rail?.out ?? size[1];
         if (first && first.at < need - 0.5) { hit = first; flags.add('block'); }
       }
-      const x: Pulled = { key, unit, d, front, guess: lids.has(seen), box: size, room, self, grip, bare, blank: [...blank], goods, open, gaps, depth, behind, ajar, drawn, rail, longest, holds, width, spare, load, forces, press, sag: null, under: null, hit, lacks: [...lacks], flags: [...flags] };
+      const x: Pulled = { key, unit, d, front, guess: !!lid, box: size, room, self, grip, bare, blank: [...blank], goods, open, gaps, depth, behind, ajar, drawn, rail, longest, holds, width, spare, load, forces, press, sag: null, under: null, hit, lacks: [...lacks], flags: [...flags] };
       out.push(x);
       // 바닥판: 상자의 폭과 앞뒤를 거의 덮는 가장 낮은 누운 판
       const base = box.filter((i) => model.solids[i]!.board && wide(S(i), Z) <= 60 && wide(S(i), X) > 0.7 * size[0] && wide(S(i), Y) > 0.7 * size[1]).sort((p, q) => S(p).lo[Z] - S(q).lo[Z])[0];

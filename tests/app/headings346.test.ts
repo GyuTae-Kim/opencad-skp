@@ -91,6 +91,9 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/holeview.ts': { h4: 1 },
   'src/app/railpaper.ts': { h1: 1, h2: 2 },
   'src/app/railview.ts': { h4: 1 },
+  // 626차: 가구마다 확인 — 인쇄하는 쪽의 제목, 넣고 본 값과 가구마다, 갈래마다. 탭에서는 먼저 볼 것과 편 가구의 갈래마다
+  'src/app/surveypaper.ts': { h1: 1, h2: 2, h3: 1 },
+  'src/app/surveyview.ts': { h4: 2 },
   // 621차: 다시 만들기 — 작업장 화면의 한 장의 제목과 그 아래의 까닭 · 판 · 엣지 · 철물, 인쇄하는 쪽의 제목과 켜는 법 등
   'src/app/remakeview.ts': { h3: 1, h4: 4 },
   'src/app/remakepaper.ts': { h1: 1, h2: 1 },

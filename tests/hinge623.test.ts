@@ -149,3 +149,41 @@ describe('623차: 뒤집힌 면과 표 읽기', () => {
     expect([l, lastingHung(l), lastingHung([l[1]!])]).toEqual([[['0a1b2c3d', 1.5, '', 0], ['@3/1', 0, '0a1b2c3d', 2]], [['0a1b2c3d', 1.5, '', 0]], undefined]);
   });
 });
+
+describe('626차: 위아래로 여는 문의 표와 상자보다 큰 앞판', () => {
+  const LID: Row = ['덮개', [2, -20, 2, W - 2, -2, 398]];
+  /** 위 끝에 단 경첩 */
+  const top = (x: number, z = 382): readonly [string, B, number | null] => ['경첩', [x - 25, -2, z - 28, x + 25, 45, z], null];
+  const row = (wide: number | null, kg: number | null, n: number) => ({ tall: null, wide, kg, n });
+  it('위로 여는 문은 제 표와만 견주고, 문이 장을 덮으면 장의 폭으로 본다. 더 달 자리는 왼쪽 끝에서 재고 세운 판을 비킨다', () => {
+    const near = { near: 60 };
+    // 문은 596이지만 장은 600이다: 598까지 2개인 표에서 3개다
+    const flaps = [row(598, null, 2), row(900, null, 3)];
+    const [x] = look([LID], [top(80), top(520)], { tall: 400, book: { flaps, ...near } });
+    expect([x!.side, x!.wide, x!.need, x!.flags, r1(x!.more)]).toEqual(['up', 600, 3, ['few'], [298]]);
+    // 가운데에 칸막이가 서 있으면 절반(26)만큼 비킨다. 문의 왼쪽 끝은 2
+    const [y] = look([LID], [top(80), top(520)], { tall: 400, book: { flaps, ...near }, more: [['칸막이', [291, 0, 18, 309, 320, 382]]] });
+    expect(r1(y!.more)).toEqual([263]);
+    // 칸마다 덮개가 있으면 그 칸의 두 판의 바깥까지다: 0 ~ 309와 291 ~ 600. 문은 296.5다
+    const bays: Row[] = [['덮개', [2, -20, 2, 298.5, -2, 398]], ['덮개', [301.5, -20, 2, W - 2, -2, 398]]];
+    expect(look(bays, [top(60), top(250), top(350), top(540)], { tall: 400, book: { flaps: [row(300, null, 2), row(900, null, 3)] }, more: [['칸막이', [291, 0, 18, 309, 320, 382]]] }).map((z) => [z.wide, z.need, z.flags])).toEqual([[309, 3, ['few']], [309, 3, ['few']]]);
+    // 맞대 붙인 옆 장의 옆판(-18 ~ 0)은 이 장의 폭이 아니다
+    expect(look([bays[0]!], [top(60), top(250)], { tall: 400, book: { flaps: [row(300, null, 2), row(900, null, 3)] }, more: [['칸막이', [291, 0, 18, 309, 320, 382]], ['옆장옆판', [-18, 0, 0, 0, 320, 400]]] }).map((z) => z.wide)).toEqual([309]);
+    // 옆으로 여는 문의 표만 넣었으면 견주지 않는다. 반대도 같다
+    expect([look([LID], [top(80), top(520)], { tall: 400, book: { rules: [{ tall: 300, wide: null, kg: null, n: 5 }] } })[0]!.need, look([DOOR], [hinge(102), hinge(1302)], { book: { flaps } })[0]!.need]).toEqual([null, null]);
+    expect(look([LID], [top(80), top(520)], { tall: 400, book: { flaps: [row(599, null, 2)] } })[0]!.flags).toEqual(['over']);
+  });
+  it('두 짝으로 접는 문은 합친 무게로 보고, 두 짝을 잇는 경첩도 같은 수와 견준다', () => {
+    const pair: Row[] = [['위짝', [2, -20, 201, W - 2, -2, 398]], ['아래짝', [2, -20, 2, W - 2, -2, 199]]];
+    const mid = (x: number): readonly [string, B, number | null] => ['이음', [x - 25, -2, 175, x + 25, 4, 225], null];
+    const kg = 2 * 596 * 18 * 197 * 700e-9;
+    const [x] = look(pair, [top(80), top(300), top(520), mid(80), mid(520)], { tall: 400, book: { flaps: [row(null, kg - 0.01, 2), row(null, kg + 0.01, 3)] } });
+    expect([x!.fold, x!.spots.length, x!.seam, x!.need, x!.flags]).toEqual([true, 3, 2, 3, ['seam']]);
+  });
+  it('경첩이 없고 바로 뒤가 서랍 하나인 큰 판은 문으로 세지 않는다. 사람이 여는 쪽을 고르면 문이다', () => {
+    const tray: Row[] = [['통옆', [31, 0, 60, 46, 300, 160]], ['통옆', [W - 46, 0, 60, W - 31, 300, 160]], ['통앞', [46, 0, 60, W - 46, 15, 160]], ['통뒤', [46, 285, 60, W - 46, 300, 160]], ['통밑', [31, 0, 51, W - 31, 300, 60]]];
+    expect([look([DOOR, ...tray]).length, look([DOOR, ...tray], [], { way: 'left' }).map((x) => x.side)]).toEqual([0, ['left']]);
+    // 서랍이 앞판에서 떨어져 있으면 문 뒤의 속서랍이다
+    expect(look([DOOR, ...tray.map(([n, b]): Row => [n, [b[0], b[1] + 20, b[2], b[3], b[4] + 20, b[5]]])]).length).toBe(1);
+  });
+});

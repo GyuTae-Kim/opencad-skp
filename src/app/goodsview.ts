@@ -80,8 +80,8 @@ export class GoodsView {
   private owners: { of: readonly Unit[]; at: Map<number, Unit> } | null = null;
 
   constructor(
-    /** light: 3D 보기에서 강조한다(null이면 푼다). picked: 세는 것이 달라졌다. recut(597차): 고른 것이 달라졌다. 이 파일에 기억하고, 부품 목록에서 빼는 것도 달라졌으면 목록을 다시 준다 */
-    private readonly host: { track(format: 'csv'): void; light(x: Lit | null): void; picked(): void; recut?(part: Pick<Kept, 'goods' | 'aside'>): void },
+    /** light: 3D 보기에서 강조한다(null이면 푼다). picked: 세는 것이 달라졌다(first: 처음 센 것뿐이고 고른 것은 그대로다 — 626차). recut(597차): 고른 것이 달라졌다. 이 파일에 기억하고, 부품 목록에서 빼는 것도 달라졌으면 목록을 다시 준다 */
+    private readonly host: { track(format: 'csv'): void; light(x: Lit | null): void; picked(first?: true): void; recut?(part: Pick<Kept, 'goods' | 'aside'>): void },
     private readonly d: SkpDoc,
     private readonly furn: FurnView,
   ) {
@@ -135,7 +135,7 @@ export class GoodsView {
       this.failed = true;
     }
     this.draw();
-    this.host.picked();
+    this.host.picked(true);
     return !this.failed;
   }
   /** 가구를 나눈 것이 달라졌다 */
@@ -175,6 +175,10 @@ export class GoodsView {
   /** 603차: 세는 것 하나하나(조립 설명서). 이름과 든 부품들 */
   items(): { name: Mixed; own: readonly number[] }[] {
     return this.kinds.flatMap((k) => { const name = joinMixed([title(k), [F(this.size(k))]]); return k.items.map((x) => ({ name, own: x.own })); });
+  }
+  /** 626차: 나무 조각일 수도 있어 세지 않은 작은 것들. 경첩이나 레일이면 문과 서랍이 몸통에 붙은 것으로 보인다 */
+  unsure(): { name: Mixed; unit: Unit | null; own: readonly number[] }[] {
+    return (this.goods?.kinds ?? []).flatMap((k) => (k.board && !this.on(k) ? k.items.map((x) => ({ name: title(k), unit: this.unitOf(x), own: x.own })) : []));
   }
   /** 606차: 세는 종류마다 하나하나가 든 가구(포장과 출고). 가구를 나누지 않았으면 0번이다 */
   loads(): LoadKind[] {
