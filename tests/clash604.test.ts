@@ -119,6 +119,12 @@ describe('604차: 문과 서랍', () => {
     const b = look([...body(), part('앞틀', [0, -20, 0, S + 25, 0, H]), part('앞틀', [W - S - 25, -20, 0, W, 0, H]), ...drawer(4, 13)]);
     expect([b.leaves.length, b.pull(0)]).toEqual([0, '앞틀 4.0']);
   });
+  it('620차 검토: 서랍의 앞판은 닿지 않아도 튀어나온 손잡이가 앞의 섬에 닿으면 거기서 걸린다', () => {
+    // 서랍은 4에서 380까지라 376 나온다. 앞면에서 섬까지는 385이고 손잡이는 30 튀어나왔다: 355에서 닿는다
+    const isle = part('섬', [-200, -399, 0, W + 200, -381, H]);
+    const pull = { name: '손잡이', bits: [[230, -26, 120, 370, 4, 132]] as B[] };
+    expect([look([...body(), ...drawer(4), isle]).pull(0), look([...body(), ...drawer(4), isle], [pull]).pull(0)]).toEqual(['나옴', '섬 355.0']);
+  });
   it('문이 걸리는 각: 손잡이가 옆 벽에, 문이 앞의 섬에 닿는 데서 멈춘다', () => {
     const handle = { name: '손잡이', bits: [[530, -60, 300, 542, -20, 460]] as B[] };
     const wall = (x: number): Block => ({ name: '벽', boxes: [[x - 50, -900, 0, x, D, 900]] });
@@ -144,6 +150,15 @@ describe('604차: 문과 서랍', () => {
     expect(a.leaves.map((x) => [x.read, x.irons.length, x.maybe])).toEqual(expect.arrayContaining([['left', 2, []], [null, 0, ['right']]]));
     const slide = look([...body(), part('미닫이', [S + 2, 2, S + 2, 320, 20, H - S - 2]), part('미닫이', [280, 24, S + 2, W - S - 2, 42, H - S - 2])]);
     expect(slide.leaves.map((x) => x.still)).toEqual(['slide', 'slide']);
+  });
+  it('620차 검토: 틈 없이 닿은 옆 장의 낮은 앞판은 짧은 끝만 닿았으면 한 문짝이 아니다. 울거미로 짠 문은 그대로 한 문짝이다', () => {
+    const next = body().map(({ name, boxes: [[a, b, c, d, e, f]] }) => part(name, [a + W, b, c, d + W, e, f]));
+    // 왼쪽 장은 앞판 둘, 오른쪽 장은 셋이고 맨 위의 것은 높이가 110이다: 전에는 왼쪽 위의 것까지 셋이 한 문짝이었다
+    const [l, r] = [(z0: number, z1: number): B => [0, -20, z0, W, -2, z1], (z0: number, z1: number): B => [W, -20, z0, 2 * W, -2, z1]];
+    const a = look([...body(), ...next, part('왼아래', l(0, 530)), part('왼위', l(530, H)), part('오른아래', r(0, 430)), part('오른가운데', r(430, 590)), part('오른위', r(590, H))]);
+    expect(a.names(a.leaves).map((x) => x.split('+').sort().join('+')).sort()).toEqual(['오른가운데+오른위', '오른아래', '왼아래', '왼위']);
+    const frame = [part('선살', [1.5, -20, 1.5, 61.5, -2, H - 1.5]), part('선살', [W - 61.5, -20, 1.5, W - 1.5, -2, H - 1.5]), part('누운살', [61.5, -20, 1.5, W - 61.5, -2, 61.5]), part('누운살', [61.5, -20, H - 61.5, W - 61.5, -2, H - 1.5]), part('널', [61.5, -14, 61.5, W - 61.5, -8, H - 61.5])];
+    expect(look([...body(), ...frame]).names(look([...body(), ...frame]).leaves).map((x) => x.split('+').sort().join('+'))).toEqual(['널+누운살+누운살+선살+선살']);
   });
   it('경첩에 걸리는 선반은 겹친 두께로, 문을 얇게 남긴 경첩은 남은 두께로 말한다. 옆판에 붙은 받침은 걸리는 것이 아니다', () => {
     const iron = { name: '경첩', bits: [[S, 2, 80, S + 12, 60, 120], [6, -14, 83, 41, 2, 117]] as B[] };

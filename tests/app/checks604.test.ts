@@ -176,6 +176,14 @@ describe('604차: 만들기 전 점검', () => {
     const a = await open(walled);
     expect(a.rows().filter((x) => x.includes('닿는 부품')).map((x) => x.split(' ↔ ')[0])).toEqual([`${a.no('장-조각')}번 장-조각`]);
   });
+  it('620차 검토: 바닥 아래까지 그린 벽에 붙인 장이 있어도 바닥은 장이 선 데다. 전에는 벽의 밑을 바닥으로 보고, 바닥에 선 곁의 장을 떠 있다고 했다', async () => {
+    // 100 mm 다리(판) 위의 장이 50 mm 아래까지 그린 벽에 붙어 있다. 40 mm 곁에 판 셋을 묶지 않고 놓은 낮은 장은 밑판부터 시작한다
+    const legs: Board[] = [0, 582].map((x): Board => ['높은장-다리', [x, 60, 0], [18, 480, 100]]);
+    const high: Board[] = [...cabinet('높은장', 600).map(([n, [x, y, z], size]): Board => [n, [x, y, z + 100], size]), ...legs];
+    const side: Board[] = [['곁장-밑판', [0, 0, 0], [500, 560, 18]], ['곁장-옆판', [0, 0, 18], [18, 560, 160]], ['곁장-옆판', [482, 0, 18], [18, 560, 160]]];
+    const a = await open(read(suites([[{ name: '높은장', boards: high }, [0, 0, 0], undefined, 1], [['벽-판', [0, 0, 0], [100, 2000, 2400]], [-100, -300, -50]], ...side.map((b): [Board, [number, number, number]] => [b, [b[1][0] + 640, b[1][1], b[1][2]]])])));
+    expect(a.rows().filter((x) => x.includes('닿는 부품'))).toEqual([]);
+  });
   it('줄을 누르면 그 두 부품만 남기고 그 자리로 간다. 띠에서 다음 자리로 옮기고 모두 보이게 끝낸다', async () => {
     const a = await open(made);
     const left = (): number[] => {

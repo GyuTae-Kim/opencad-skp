@@ -187,14 +187,14 @@ export function* meetAll(l: readonly Solid[], loose: number, moving: ReadonlySet
   l.forEach((_, i) => { if (!rooms[i]) by.set(top(i), [...(by.get(top(i)) ?? []), i]); });
   return { bites, groups: [...by.values()], pairs: seen };
 }
-/** 그 무리에서 가장 가까운 다른 것까지의 거리 */
-export function nearest(l: readonly Solid[], own: readonly number[]): Omit<Afloat, 'own'> {
+/** 그 무리에서 가장 가까운 다른 것까지의 거리. moving: 문과 서랍은 받치는 것이 아니라 재지 않는다(620차 검토 — 레일에 닿은 서랍까지 0이라고 했다) */
+export function nearest(l: readonly Solid[], own: readonly number[], moving: ReadonlySet<number> = new Set()): Omit<Afloat, 'own'> {
   const mine = new Set(own);
   let best = { to: -1, gap: Infinity };
   const boxes = l.map((s) => boxOfTris(s.tris));
   const rooms = roomsOf(l, boxes);
   for (const i of own) for (const [j, q] of l.entries()) {
-    if (mine.has(j) || q.hard || rooms[j]) continue;
+    if (mine.has(j) || q.hard || rooms[j] || moving.has(j)) continue;
     const apart = Math.hypot(...[0, 1, 2].map((c) => Math.max(0, boxes[i]![0][c]! - boxes[j]![1][c]!, boxes[j]![0][c]! - boxes[i]![1][c]!)));
     if (apart >= best.gap) continue;
     const gap = between(l[i]!.tris, q.tris);
@@ -402,7 +402,17 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   /** j가 문짝 i를 두른 울거미의 살인가: 문의 두께 안에 든 좁은 것 */
   const stile = (i: number, j: number): boolean => slab(j) && !big(j) && S(j).lo[Y] < S(i).hi[Y] && S(j).hi[Y] > S(i).lo[Y] && Math.max(wide(S(j), X), wide(S(j), Z)) <= Math.max(wide(S(i), X), wide(S(i), Z)) + 2 * WIDE;
   /** 나란한 두 앞판: 앞뒤로 어긋난 것이 두께의 4분의 1(18 mm면 4.5 mm)까지다. 615차까지는 3 mm보다 작을 때만이라, 앞면이 3 mm 어긋난 두 장의 앞판이 틈 없이 닿으면 한 문짝이 되었다 */
-  const flush = (i: number, j: number): boolean => { const most = Math.max(3, Math.min(wide(S(i), Y), wide(S(j), Y)) / 4); return big(i) && big(j) && Math.abs(S(i).lo[Y] - S(j).lo[Y]) < most && Math.abs(S(i).hi[Y] - S(j).hi[Y]) < most; };
+  const level = (i: number, j: number): boolean => { const most = Math.max(3, Math.min(wide(S(i), Y), wide(S(j), Y)) / 4); return Math.abs(S(i).lo[Y] - S(j).lo[Y]) < most && Math.abs(S(i).hi[Y] - S(j).hi[Y]) < most; };
+  const flush = (i: number, j: number): boolean => big(i) && big(j) && level(i, j);
+  /**
+   * 620차 검토: 나란한 두 앞판이 좁은 것의 짧은 끝으로만 닿았나. 울거미의 살은 긴 변으로 널에 닿거나, 끝이 다른 살의 긴 변에 닿는다.
+   * 전에는 좁으면(WIDE) 모두 살로 보아, 틈 없이 그린 옆 장의 낮은 서랍 앞판이 이쪽 앞판과 한 문짝이 되었다
+   */
+  const ended = (i: number, j: number, on: Near['on']): boolean => {
+    const [along, across]: (0 | 2)[] = on[X] ? [X, Z] : [Z, X];
+    const side = (k: number): boolean => !big(k) && wide(S(k), across!) >= 0.99 * wide(S(k), along!);
+    return slab(i) && slab(j) && !(big(i) && big(j)) && level(i, j) && !side(i) && !side(j);
+  };
   const tied = (i: number, j: number, { on, bite, held }: Near): boolean => {
     const [p, q] = [box.get(i), box.get(j)];
     if (p !== undefined && p === q) return true;
@@ -411,7 +421,7 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     // 앞뒤로 겹쳐 댄 두 앞판(겹판 문)
     if (!bite && !sides && !held) return on[Y]! && slab(i) && slab(j) && facing(S(i), S(j)) > 0.5 * Math.min(wide(S(i), X) * wide(S(i), Z), wide(S(j), X) * wide(S(j), Z)) && Math.max(S(i).hi[Y], S(j).hi[Y]) - Math.min(S(i).lo[Y], S(j).lo[Y]) <= THICK;
     // 나란히 딱 닿은(겹친) 두 짝
-    if (flush(i, j) && sides < 2) return false;
+    if (sides < 2 && (flush(i, j) || (sides && ended(i, j, on)))) return false;
     // 경첩으로 단 문이 몸통의 사이에 딱 든 것. 문의 울거미는 함께다
     return !((hung.has(i) && !stile(i, j)) || (hung.has(j) && !stile(j, i)));
   };
@@ -786,13 +796,15 @@ export interface Open {
 export function* pullOf(sight: Sight, d: Drawer, leaves: readonly Leaf[], doors: readonly Open[], rooms: readonly boolean[] = [], away: readonly Leaf[] = [], only = false): Generator<void, Hit | null> {
   const mine = [...d.own, ...d.along];
   const long = d.hi[Y] - d.lo[Y];
+  /** 620차 검토: 손잡이까지 감싼 상자. 전에는 통과 앞판만으로 걸러, 튀어나온 손잡이만 닿는 앞의 섬을 보지 않았다 */
+  const span = hull(mine.map((i) => sight.of(i)));
   const skip = new Set([...mine, ...d.rails, ...[...away, ...doors.map((x) => x.leaf)].flatMap((leaf) => [...leaf.own, ...leaf.along])]);
   /** 문의 경첩: 문의 뒷면에서 이만큼 뒤만 멈춰 있다 */
   const cups = new Map(leaves.flatMap((l) => l.irons.map((i) => [i, l.hi[Y] + 3] as const)));
   let best = null as Hit | null;
   let work = 0;
   const see = function* (s: Seen, to: number, behind?: number): Generator<void> {
-    if (s.lo[Y] >= d.hi[Y] || s.hi[Y] <= d.lo[Y] - long || s.lo[X] >= d.hi[X] || s.hi[X] <= d.lo[X] || s.lo[Z] >= d.hi[Z] || s.hi[Z] <= d.lo[Z]) return;
+    if (s.lo[Y] >= span.hi[Y] || s.hi[Y] <= span.lo[Y] - long || s.lo[X] >= span.hi[X] || s.hi[X] <= span.lo[X] || s.lo[Z] >= span.hi[Z] || s.hi[Z] <= span.lo[Z]) return;
     /** 닫힌 때부터 서랍에 파고든 것은 따로 적는다. 둘러싼 방은 그 면에 닿는지만 본다 */
     let free: boolean | undefined;
     for (const i of mine) {
