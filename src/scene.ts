@@ -1478,8 +1478,8 @@ export interface TreeBuild {
   unlisted: boolean;
 }
 
-/** 펼칠 자식 인스턴스(emit과 같은 거르기·차례). anc: 조상(자기 포함) 요소 묶음 */
-function childrenOf(model: SkpModel, ents: SkpEntities, anc: Set<SkpEntities>, depth: number, extras: boolean): { inst: SkpInstance; ents: SkpEntities }[] {
+/** 펼칠 자식 인스턴스(emit과 같은 거르기·차례). anc: 조상(자기 포함) 요소 묶음, most(621차): 이만큼 모으면 그친다 */
+function childrenOf(model: SkpModel, ents: SkpEntities, anc: Set<SkpEntities>, depth: number, extras: boolean, most = Infinity): { inst: SkpInstance; ents: SkpEntities }[] {
   const out: { inst: SkpInstance; ents: SkpEntities }[] = [];
   if (depth >= MAX_DEPTH) return out;
   for (const inst of ents.instances) {
@@ -1487,6 +1487,7 @@ function childrenOf(model: SkpModel, ents: SkpEntities, anc: Set<SkpEntities>, d
     const def = model.definitions.get(inst.definition);
     if (!def || anc.has(def.entities)) continue;
     out.push({ inst, ents: def.entities });
+    if (out.length >= most) break;
   }
   return out;
 }
@@ -1518,9 +1519,11 @@ export function modelTree(model: SkpModel, extras: boolean, maxNodes = MAX_TREE_
     const kids = new Map<number, number>();
     for (const p of level) {
       const ents = p < 0 ? model.root : t.ents[p]!;
-      const ch = childrenOf(model, ents, ancOf(p), d, extras);
+      // 621차: 한도를 넘은 것을 안 다음에는 저마다 안쪽이 있는지만 본다. 전에는 넘는 단계를 모두 지은 뒤 버려, 2만 × 2만으로 품은 파일(인스턴스 4만 개)이 한도에 닿기 전에 메모리를 다 썼다
+      const room = maxNodes - t.n - next.length;
+      const ch = childrenOf(model, ents, ancOf(p), d, extras, Math.max(1, room + 1));
       kids.set(p, ch.length);
-      for (const c of ch) next.push({ p, inst: c.inst, ents: c.ents });
+      if (room >= 0) for (const c of ch) next.push({ p, inst: c.inst, ents: c.ents });
     }
     if (!next.length) break;
     if (t.n + next.length > maxNodes) {

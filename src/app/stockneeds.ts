@@ -19,6 +19,8 @@ import type { Laid } from './laid';
 import type { Pool } from './pool';
 import type { PlateList } from './protocol';
 import type { Picks } from './recut';
+import { extrasOf } from './remakejob';
+import type { KeptDone, Pieces } from './shopmarks';
 import type { Need, Stuff } from './stock';
 import { workItems } from './worksum';
 
@@ -46,7 +48,9 @@ const tenths = (l: readonly number[]): string => l.map((v) => (Math.round(10 * v
 /** 모형의 재질의 지문. 앞뒤의 차례는 보지 않는다 */
 const markOf = (kind: Need['kind'], mats: readonly string[], dims: readonly number[], site: string): string => `${kind}|${kind === 'edge' ? dims.map((v) => v.toFixed(2)).join() : tenths(dims)}|${mats.length ? lotMark(JSON.stringify([...mats].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)))) : `~${lotMark(site)}`}`;
 
-const boardsOf = (nest: NestView, site: string): Gathered['boards'] => nest.kinds().map(({ mats, thick }) => ({ kind: 'board', name: mats.join(' / '), dims: [thick], mark: markOf('board', mats, [thick], site) }));
+/** 그 재질과 두께의 원판을 장부에서 부르는 것 */
+export const boardNeed = (mats: readonly string[], thick: number, site: string): Gathered['boards'][number] => ({ kind: 'board', name: mats.join(' / '), dims: [thick], mark: markOf('board', mats, [thick], site) });
+const boardsOf = (nest: NestView, site: string): Gathered['boards'] => nest.kinds().map(({ mats, thick }) => boardNeed(mats, thick, site));
 /** 장들 → 크기마다 드는 것과, 자르기 시작한 장 */
 function sheetNeeds(kind: 'board' | 'bar', sheets: readonly StockSheet[], site: string): Pick<Gathered, 'needs' | 'cuts'> {
   const [needs, cuts]: [Map<string, Need & { parts: Map<number, number> }>, Cut[]] = [new Map(), []];
@@ -74,7 +78,7 @@ export const [NEST, BARS] = ['원판: 아직 앉히지 않았습니다. 「원�
 /** 611차 전에 모아 각재를 담지 않은 현장들 */
 export const barless = (jobs: Pool['jobs']): Mixed[] => { const l = jobs.filter((x) => x.bars); return l.length ? [mix`각재를 담지 않은 현장입니다. 그 파일을 다시 더하면 셉니다: ${F(mixText(joinMixed(l.map((x) => [F(x.site)]), ', ')))}`] : []; };
 
-export function fileNeeds(o: { site: string; list: PlateList; edges: EdgeView; picks: Picks | null; nest: NestView; bars: BarView; goods: GoodsView | null; run: Run; laid: Laid | undefined }): Gathered {
+export function fileNeeds(o: { site: string; list: PlateList; edges: EdgeView; picks: Picks | null; nest: NestView; bars: BarView; goods: GoodsView | null; run: Run; laid: Laid | undefined; /** 621차: 다시 만든 것들 */ redo?: { l: KeptDone['redo']; pieces: Pieces } }): Gathered {
   const { edges, picks, site, run } = o;
   const list = edges.seen(o.list);
   const made = (bar: boolean): boolean => list.rows.some((r, i) => !!r.bar === bar && (picks ? (picks.get(i)?.length ?? 0) : r.count) > 0);
@@ -94,13 +98,17 @@ export function fileNeeds(o: { site: string; list: PlateList; edges: EdgeView; p
   const { items } = workItems(list, edges, picks);
   const long = new Map<string, number>();
   for (const x of items) if (x.kind === 'edge' && x.exact.startsWith('0|')) { const mat = x.exact.slice(2); long.set(mat, (long.get(mat) ?? 0) + (x.len ?? 0)); }
+  // 621차: 다시 만든 판의 엣지와 철물은 그만큼 더 든다. 원판은 이미 배치에 들어 있다
+  const more = !picks && o.redo?.l?.length ? extrasOf(o.redo.l, o.redo.pieces, list, edges) : null;
+  for (const [mat, mm] of more?.edge ?? []) long.set(mat, (long.get(mat) ?? 0) + mm);
+  if (more) notes.push('다시 만든 부품에 더 드는 엣지와 철물까지 더했습니다.');
   for (const [mat, mm] of long) needs.push({ kind: 'edge', name: mat, dims: [edges.tape(mat)], size: [], n: Math.ceil(mm - 1e-6), mark: markOf('edge', [mat], [edges.tape(mat)], site), cost: edgeKey(mat, run) });
   if (items.some((x) => x.kind === 'edge' && x.exact.startsWith('1|'))) notes.push('엣지에는 안쪽 구멍의 둘레를 넣지 않았습니다. 길이는 「가공 합계」에 있습니다.');
   if (!long.size && list.rows.some((r) => r.rims)) notes.push('엣지는 「옆면 재질과 엣지」에서 엣지로 고른 재질만 더합니다.');
   if (picks) notes.push('고른 부품만 셉니다. 이미 쓴 것은 앞의 부품에 든 것이라 빼지 않습니다.');
   if (picks) missing.push(['철물: 고른 부품만 쓰는 동안에는 넣지 않습니다. 새로 살 것과 이미 산 것을 가릴 수 없습니다.']);
   else if (!o.goods?.known) missing.push(['철물: 세지 못했습니다.']);
-  else for (const { key, title, size, mats, n, flip } of o.goods.usage()) needs.push(goodNeed(key, title, size, mats, n, flip));
+  else for (const { key, title, size, mats, n, flip } of o.goods.usage()) needs.push(goodNeed(key, title, size, mats, n + (more?.goods.get(key) ?? 0), flip));
   return { ...(picks ? { some: true } : {}), needs, boards: boardsOf(o.nest, site), cuts, missing, notes, known: [...(nest || !o.laid?.sheets.length ? ['board' as const] : []), ...(bars || !o.laid?.bars?.length ? ['bar' as const] : [])] };
 }
 /** 이름이 같고 크기나 재질이 다른 철물은 다른 물건이다: 장부의 이름에 크기와 재질까지 적는다 */

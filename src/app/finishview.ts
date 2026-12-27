@@ -519,6 +519,7 @@ export class FinishView {
     const status: Mixed = busy ? [busy] : this.said;
     body.replaceChildren(
       hint('재질을 바꾼 안을 여럿 두고, 원판과 엣지가 얼마나 더 드는지와 금액을 처음과 견줍니다. 모형 파일은 고치지 않습니다.'),
+      ...this.furn.lapped().map((m) => h('p', { class: 'hint fin-lapped', ...SKIP }, ...mixNodes(m))),
       h('div', { class: 'nest-fields' },
         this.field('볼 안', this.select('option', kept.list.map((_, k) => [String(k), this.nameOf(k)]), String(this.at), (v) => { this.at = Number(v); this.look(); this.draw(); this.land('option'); })),
         this.field('안의 이름', name)),

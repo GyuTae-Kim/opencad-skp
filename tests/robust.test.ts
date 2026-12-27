@@ -1,5 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { skpToScene } from '../src/index';
 import { inflateRaw, inflateRawPartial } from '../src/inflate';
 import { readModelDat } from '../src/model';
@@ -227,6 +227,13 @@ describe('순환·불어나는 컴포넌트', () => {
     expect(parts.tree!.unlisted).toBe(true);
     expect(progress.length).toBeGreaterThan(3);
     expect(progress.every((f) => f >= 0 && f <= 1)).toBe(true);
+  });
+
+  it('621차: 나무의 노드 한도를 넘는 단계는 짓지 않는다. 찾는 정의의 수가 품은 수의 곱이 아니라 합과 한도에 비례한다', () => {
+    const wide = (n: number) => readModelDat(modelDat({ definitions: [{ name: 'A', entities: entities(50, { components: Array.from({ length: n }, (_, i) => instance(100 + i, 51, IDENTITY13)) }) }, { name: 'B', entities: entities(51, {}) }], root: entities(undefined, { components: Array.from({ length: n }, (_, i) => instance(100 + i, 50, IDENTITY13)) }) }));
+    const reads = (n: number): [number, unknown] => { const model = wide(n); const get = vi.spyOn(model.definitions, 'get'); const { tree } = buildSceneParts(model, new Map(), 1, { outline: true, maxTreeNodes: 200, maxPlacements: 200 }); return [get.mock.calls.length, [tree!.count, tree!.unlisted, tree!.flags.every((f) => f & 2)]]; };
+    const [[few, a], [many, b]] = [reads(50), reads(150)];
+    expect([a, b, many < 4 * few]).toEqual([[50, true, true], [150, true, true], true]);
   });
 
   it('548차: 배치 한도에서 멈춰 놓지 못한 노드의 크기도 윗단계 배율을 따르고(전에는 제 배율만 — 두 배 늘린 그룹 안 상자가 절반), 비스듬한 것이 든 어림은 어림으로 적는다', () => {

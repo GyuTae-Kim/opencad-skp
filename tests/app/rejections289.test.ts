@@ -119,7 +119,7 @@ const VOID_SITES: Record<string, How> = {
   // 601차: 작업장 조각 받기(〃), 가구를 나눌 때까지(거절하지 않는다), 화면 켜 두기(try·catch — 안 되면 안 된다고 적는다)와 놓기(거절을 받는다), 앉히기(nestview의 try·catch — 실패는 까닭 글), 표시 파일 읽기(try·catch — 까닭은 탭의 상태 줄). 표와 숨길 구간에 적는 것은 약속이 아니다
   'platesview.ts this.getShop': { n: 1, inner: [['src/app/platesview.ts', 'getShop', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 603차 +1: 조립 설명서의 조각을 받지 못했을 때 작업장 다시 열기. 608차 +1: 설치도의 조각
-  'platesview.ts this.openShop': { n: 5, inner: [['src/app/platesview.ts', 'getShop', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.openShop': { n: 6, inner: [['src/app/platesview.ts', 'getShop', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 603차: 조립 설명서의 조각 받기(〃), 차례대로 붙이기(try·catch — 까닭은 상태 줄), 고친 차례 적기(ready는 거절하지 않는다), 인쇄(try·catch — 까닭은 묶음의 까닭 줄)
   'platesview.ts this.toggleSteps': { n: 2, inner: [['src/app/platesview.ts', 'getSteps', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'shopview.ts this.openSteps': { n: 2, inner: [['src/app/shopview.ts', 'openSteps', /await view\?\.planOf\([\s\S]*\} catch \(e\) \{/]] },
@@ -253,6 +253,11 @@ const VOID_SITES: Record<string, How> = {
   'scan.ts this.camera': { n: 1, inner: [['src/app/scan.ts', 'camera', /await navigator\.mediaDevices\.getUserMedia\([\s\S]*\} catch \(e\) \{/]] },
   'shopview.ts this.openScan': { n: 2, inner: [['src/app/scan.ts', 'camera', /await navigator\.mediaDevices\.getUserMedia\([\s\S]*\} catch \(e\) \{/]] },
   'shopview.ts this.saveList': { n: 3, inner: [['src/app/shopview.ts', 'saveList', /await listXlsx\(x\)[\s\S]*\} catch \(e\) \{/]] },
+  // 621차: 다시 만들기의 조각 받기(받지 못하면 앱이 알림), 장부와 철물 읽기(try·catch — 새 원판으로 만들 수 있다), 겹쳐 놓인 묶음 찾기(부르는 줄의 catch)
+  'shopview.ts this.remake': { n: 1, inner: [['src/app/platesview.ts', 'getRemake', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'shopview.ts this.remakePicked': { n: 1, inner: [['src/app/platesview.ts', 'getRemake', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'shopview.ts view.start': { n: 1, inner: [['src/app/remakeview.ts', 'start', /await Promise\.all\([\s\S]*\} catch \(e\) \{[\s\S]*open\.iron = \[\];/]] },
+  'furnview.ts this.lap': { n: 1, inner: [['src/app/furnview.ts', 'lap', /await pace\([\s\S]*\.catch\(/]] },
   'labelview.ts wait.then': { n: 1, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   // 594차: 부품 번호를 정하기와 적기(조각을 받지 못하면 알리고, 나누지 못하면 묶음의 까닭 줄 — 번호는 목록의 차례로 남는다)
   // 595차 +1: 고른 부품의 이름표를 펼 때

@@ -14,6 +14,7 @@ import { type Apart, boxOf, pieceOf } from './apartmesh';
 import type { SkpDoc } from './doc';
 import type { PlateList } from './protocol';
 import { type Body, turnOf } from './sizelay';
+import { overlap } from '../convert/clash';
 import { Weld } from '../convert/hide';
 import { lotMark } from './neststore';
 import { mmPerSceneUnit } from './units';
@@ -156,6 +157,40 @@ function between(boards: readonly Box[], b: Box): boolean {
     const own = boards.filter((p) => sides.every((c) => Math.min(p[c + 3]!, b[c + 3]!) - Math.max(p[c]!, b[c]!) >= 0.5 * (b[c + 3]! - b[c]!)));
     return own.some((p) => p[a + 3]! < mid && p[a]! <= b[a]! + OVER && b[a]! - p[a + 3]! <= NEAR) && own.some((p) => p[a]! > mid && p[a + 3]! >= b[a + 3]! - OVER && p[a]! - b[a + 3]! <= NEAR);
   });
+}
+
+/** 621차: 겹쳐 놓인 두 묶음(chunks의 차례)과, 서로 파고든 판의 짝의 수(FEW까지만 센다) */
+export type Lap = readonly [a: number, b: number, pairs: number];
+/** 이만큼 넘게 파고든 짝이(mm) 이만큼 있으면 겹쳐 놓인 것이다: 레일이나 덧댄 앞판을 조금 겹쳐 그린 것은 한두 자리다 */
+const [DEEP, FEW] = [3, 3];
+/**
+ * 621차: 장으로 볼 묶음 가운데 판끼리 서로 파고든 두 묶음. 겹쳐 놓인 두 장은 하나가 다른 것의 두 판 사이에 든 서랍으로 보여 한 가구가 된다. 갈라놓지 않고 말만 한다: 몸통에 겹치게 그린 서랍도 있다
+ * 일의 양: 상자가 겹치는 묶음의 짝마다 판의 짝. 파고든 짝이 FEW이면 그친다
+ */
+export function* lapsOf(chunks: readonly Chunk[], s: Shapes): Generator<void, Lap[]> {
+  const l = chunks.flatMap((c, k) => { const own = c.node < 0 ? [] : c.own.filter((i) => s.aparts[i]!.row >= 0); return own.length < 3 ? [] : [{ k, own, box: hull(own.map((i) => s.box(i, 0))) }]; });
+  yield;
+  const deep = (p: Box, q: Box): boolean => [0, 1, 2].every((a) => Math.min(p[a + 3]!, q[a + 3]!) - Math.max(p[a]!, q[a]!) > DEEP);
+  const out: Lap[] = [];
+  l.sort((p, q) => p.box[0] - q.box[0]);
+  for (const [n, x] of l.entries())
+    for (let m = n + 1; m < l.length && l[m]!.box[0] < x.box[3]; m++) {
+      const y = l[m]!;
+      if (!deep(x.box, y.box)) continue;
+      let pairs = 0;
+      for (const i of x.own) {
+        if (pairs >= FEW) break;
+        const p = s.box(i, 0);
+        if (!deep(p, y.box)) continue;
+        for (const j of y.own) {
+          if (pairs >= FEW || !deep(p, s.box(j, 0))) continue;
+          if ((overlap(s.body(i).tris, s.body(j).tris)?.deep ?? 0) > DEEP) pairs++;
+          yield;
+        }
+      }
+      if (pairs >= FEW) out.push([Math.min(x.k, y.k), Math.max(x.k, y.k), pairs]);
+    }
+  return out.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
 }
 
 /** 묶음마다의 가구 번호(1부터, 어느 가구에도 들지 않으면 0). 나눌 것이 없으면 모두 1 */

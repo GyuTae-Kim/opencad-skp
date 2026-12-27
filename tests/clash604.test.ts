@@ -160,6 +160,18 @@ describe('604차: 문과 서랍', () => {
     const frame = [part('선살', [1.5, -20, 1.5, 61.5, -2, H - 1.5]), part('선살', [W - 61.5, -20, 1.5, W - 1.5, -2, H - 1.5]), part('누운살', [61.5, -20, 1.5, W - 61.5, -2, 61.5]), part('누운살', [61.5, -20, H - 61.5, W - 61.5, -2, H - 1.5]), part('널', [61.5, -14, 61.5, W - 61.5, -8, H - 61.5])];
     expect(look([...body(), ...frame]).names(look([...body(), ...frame]).leaves).map((x) => x.split('+').sort().join('+'))).toEqual(['널+누운살+누운살+선살+선살']);
   });
+  it('621차: 넓은 널 둘을 좁은 가로 살로 이은 문은 한 문짝이다. 이음의 뒤에 옆판이 서 있으면 옆 장의 낮은 앞판이다', () => {
+    const planks = [part('널', [0, -20, 0, 200, -2, H]), part('널', [W - 200, -20, 0, W, -2, H]), ...[0, 300, 620].map((z) => part('가로살', [200, -20, z, W - 200, -2, z + 80]))];
+    const a = look([...body(), ...planks]);
+    expect(a.names(a.leaves).map((x) => x.split('+').sort().join('+'))).toEqual(['가로살+가로살+가로살+널+널']);
+    // 널 사이가 40 mm라 살이 두께의 두 배보다 짧아도 문이다
+    const tight = look([...body(), part('널', [0, -24, 0, 280, -2, H]), part('널', [320, -24, 0, W, -2, H]), ...[0, 620].map((z) => part('가로살', [280, -24, z, 320, -2, z + 40]))]);
+    expect(tight.names(tight.leaves).map((x) => x.split('+').sort().join('+'))).toEqual(['가로살+가로살+널+널']);
+    // 가운데 장(폭 W)의 낮은 앞판이 두 옆 장의 문 사이에 틈 없이 들었다
+    const at = (dx: number, l: Block[]): Block[] => l.map(({ name, boxes }) => { const [p, q, r, s, t, u] = boxes[0]!; return part(name, [p + dx, q, r, s + dx, t, u]); });
+    const b = look([...body(), ...at(-W, body()), ...at(W, body()), part('왼문', [-W, -20, 0, 0, -2, H]), part('오른문', [W, -20, 0, 2 * W, -2, H]), part('아래앞판', [0, -20, 0, W, -2, 590]), part('낮은앞판', [0, -20, 590, W, -2, 640]), part('낮은앞판', [0, -20, 640, W, -2, H])]);
+    expect(b.names(b.leaves).filter((x) => /문/.test(x)).sort()).toEqual(['오른문', '왼문']);
+  });
   it('경첩에 걸리는 선반은 겹친 두께로, 문을 얇게 남긴 경첩은 남은 두께로 말한다. 옆판에 붙은 받침은 걸리는 것이 아니다', () => {
     const iron = { name: '경첩', bits: [[S, 2, 80, S + 12, 60, 120], [6, -14, 83, 41, 2, 117]] as B[] };
     const a = look([...body(), door(overlay), part('선반', [S, 5, 110, W - S, 390, 128])], [iron]);

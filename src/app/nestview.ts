@@ -58,6 +58,7 @@ import { nameOf, num, save, table, text } from './partscsv';
 import { inked, rimTexts } from './platetext';
 import type { PartPrints, PlateList, PlateLoop, PlateRow } from './protocol';
 import type { Picks, RecutView, Spare } from './recut';
+import type { OneBase } from './remakejob';
 import { loadSaw, SAW_FIRST, SAW_LIMITS, type SawLimit, type SawPick, saveSaw, STACK } from './sawstore';
 import { sawCuts, sawLines, sawNumbers, sawSaid, sawSum, type SawTold, stuckText } from './sawview';
 import { type KeptDone, keyOf, type Pieces, readMarks } from './shopmarks';
@@ -1236,6 +1237,49 @@ export class NestView {
   spoilt(row: number, nth: number): Laid | null {
     const [laid, id] = [this.record(), this.desk()?.pieces.id(row, nth)];
     return laid && { ...laid, sheets: spoiled(laid.sheets, id!.at) };
+  }
+  /** 621차: 부품 한 장만 다시 앉힐 바탕(remakejob.ts). 칸의 값이 잘못됐으면 그 까닭 */
+  oneOf(row: number): OneBase | { why: string } {
+    // 앉히는 중에 적으면 다 앉힌 배치가 덮어써 새 자리를 잃는다
+    if (this.job) return { why: '원판에 앉히는 중입니다. 끝난 뒤 다시 여세요.' };
+    const rows = this.use();
+    // 굳은 장에 쓴 토막을 칸에서 먼저 뺀다
+    this.hold(rows);
+    const v = this.read();
+    if ('why' in v) return { why: v.why };
+    const lot = this.lots.find((x) => x.key === this.lotOf.get(row))!;
+    const { length, width, kerf, trim, turn } = this.boardFor(row, v);
+    const [desk, mark] = [this.desk(), lotMark(lot.key)];
+    const laid = this.record() ?? desk?.done.laid ?? null;
+    const cuts = desk ? cutKeys(desk.done) : new Set<string>();
+    const mine = laid?.sheets.filter((x) => x.lot === mark) ?? [];
+    const top = this.topOf(row, new Set(lot.mats).size > 1 ? desk?.pieces : undefined);
+    return {
+      lot: mark, thick: lot.thick, mats: lot.mats, size: [rows[row]!.size[0], rows[row]!.size[1]], turn: v.turns.get(row) ?? turn, board: { length, width, kerf, trim }, laid,
+      typed: (v.scraps.get(lot.key) ?? []).map((b) => ({ length: b.length, width: b.width, n: b.count, spoken: mine.filter((x) => x.scrap && !x.from && !isHeld(x, cuts) && Math.abs(x.scrap.length - b.length) < SAME && Math.abs(x.scrap.width - b.width) < SAME).length })),
+      rests: mine.filter((x) => isHeld(x, cuts) && !this.tidied.has(x.no)).flatMap((x) => x.rest.flatMap((r, rest) => (offcutsOf({ rest: [r] }, this.unit).length && !this.unused.has([x.no, ...r.map((n) => Math.round(10 * n))].join(' ')) ? [{ no: x.no, rest, length: r[2], width: r[3], kerf: x.board.kerf, over: top(x) }] : []))),
+    };
+  }
+  /** 그 장에서 이 줄의 판은 뒤집어 놓아야 하나: 먼저 놓인 판에서 위를 보는 면과 견준다. pieces가 없으면(앞뒤가 같은 재질) 언제나 아니다 */
+  private topOf(row: number, pieces: Pieces | undefined): (x: LaidSheet) => boolean {
+    if (!pieces) return () => false;
+    const { rows } = this.list!;
+    const at = new Map(pieces.rows.flatMap(({ count }, r) => Array.from({ length: count }, (_, k) => [pieces.id(r, k).at, r] as const)));
+    return ({ spots }) => {
+      const s = spots.find((p) => at.has(p.at));
+      if (!s) return false;
+      const up = [...rows[at.get(s.at)!]!.mats];
+      if (s.match?.over ?? s.over) up.reverse();
+      return up.join('\n') !== rows[row]!.mats.join('\n');
+    };
+  }
+  /** 621차: 다시 만들 장에 쓴 토막이 「남은 토막부터 쓰기」의 것이면 그 칸에서 뺄 수 있게 적어 둔다 */
+  lent(no: number, row: number, size: readonly [number, number]): void {
+    this.typedNos.set(no, { key: this.lotOf.get(row)!, size: [...size] });
+  }
+  /** 621차: 무늬를 이을 묶음들 */
+  asksNow(): readonly MatchAsk[] {
+    return this.host.match?.()?.asks() ?? [];
   }
   /** 방금 자른 부품이 든 장: 사람이 풀어 두었어도 다시 굳는다 */
   touch(keys: ReadonlySet<string>): void {

@@ -557,7 +557,10 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/sheetsview.ts': { slices: [], rest: { row: 'C11', parts: { C: 6 } } },
   // 601차 작업장: 큰 단추 하나(도우미) · 번호 칸 input · 폼 submit · 상자 keydown · 배치도 click(상자와 함께 떼어짐), 탭의 단추 하나(도우미) · 남은 것만 change · 단계 change(〃), 창의 visibilitychange(A22)
   // 619차 +3: 단계 더하기의 submit · 「빼기」 click · 펴고 접기 toggle(〃)
-  'app/shopview.ts': { slices: [], rest: { row: 'A22·C11', parts: { A: 1, C: 11 } } },
+  // 621차 +2: 다시 만든 기록의 단추(도우미)와 3D에서 고른 부품 다시 만들기 click
+  'app/shopview.ts': { slices: [], rest: { row: 'A22·C11', parts: { A: 1, C: 13 } } },
+  // 621차 다시 만들기: 단추(도우미) click, 날 · 짝까지 · 철물의 change와 수의 input(다시 그리면 칸째 바뀜)
+  'app/remakeview.ts': { slices: [], rest: { row: 'C11', parts: { C: 5 } } },
   // 619차 QR을 읽는 자리의 단추 click(〃)
   'app/scan.ts': { slices: [], rest: { row: 'C11', parts: { C: 1 } } },
   // 604차 만들기 전 점검: 띠의 단추(도우미) · 찾은 줄 · 묶음의 단추(도우미) click, 경첩 쪽 · 값 · 볼 것 · 종이 change(〃. 띠는 끝내면 칸째 뗀다)
@@ -768,7 +771,7 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 620차 공정 시간과 납기: 셈 밖 +11, 견적서의 다 되는 날 +1(C11)
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
     // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([22, 4, 84, 372, 482]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([22, 4, 84, 379, 489]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

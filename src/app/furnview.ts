@@ -20,9 +20,9 @@ import { type Apart, apartsOf, pace, runsOf, SLICE, within } from './apartmesh';
 import type { Cut } from './aside';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
-import { isAppName, type Mixed, nameText } from './filetext';
+import { fileText as F, isAppName, joinMixed, mix, type Mixed, nameText } from './filetext';
 import { fmtCount } from './format';
-import { chunksOf, type Chunk, frontOf, inside, kindsOf, numbersOf, type Side, Shapes } from './furniture';
+import { chunksOf, type Chunk, frontOf, inside, kindsOf, type Lap, lapsOf, numbersOf, type Side, Shapes } from './furniture';
 import { mixNodes, mixText, uiText } from './i18n';
 import { type Found, Keep, type Kept, type KeptTurn, lasting, lastingMatch, lastingWays, type Look, type Mark, pairs, stood, told } from './keep';
 import { carryLaid, cutKeys, type Laid, mergeLaid, renewed, tidy } from './laid';
@@ -30,14 +30,14 @@ import { lastingFit } from './fitstore';
 import { lastingInstall, mergePuts } from './installs';
 import { anyLoaded, carryLoads, mergeLoads, renewLoads } from './loads';
 import { held } from './press';
-import { carryMarks, cutCounts, type DonePiece, type KeptDone, keyOf, type Mask, mergeExtras, mergeMarks, type PieceId, type Pieces, readMarks, renamed, retimed, type Timed, writeMarks } from './shopmarks';
+import { carryMarks, cutCounts, type DonePiece, type KeptDone, keyOf, type Mask, mergeExtras, mergeMarks, mergeRedo, type PieceId, type Pieces, readMarks, renamed, retimed, type Timed, writeMarks } from './shopmarks';
 import { type Tagger, taggerOf } from './piecetag';
 import { drawKept, type Missed } from './keepview';
 import { moreBtn } from './more';
 import { lotMark } from './neststore';
 import { kindName } from './owners';
 import { groupSection, hint } from './panel';
-import { names } from './platetext';
+import { names, put } from './platetext';
 import { noOf } from './partno';
 import { burn, cutOnly, diffOf, type KeptParts, type Numbered, numbering, numberingCut, type PartDiff, partsOf, pinned, redoSteps, refit } from './partnos';
 import type { PartPrints, PlateList, PlateVersus } from './protocol';
@@ -335,6 +335,7 @@ export class FurnView {
     return cut?.whole ? numberingCut(cut, old, own) : numbering(list!.rows, prints!, old, own);
   }
   private take(chunks: Chunk[], no: number[]): void {
+    if (chunks !== this.chunks) void this.lap(chunks);
     [this.chunks, this.no] = [chunks, no];
     const by = new Map<number, number[]>();
     no.forEach((n, k) => n && by.set(n, [...(by.get(n) ?? []), k]));
@@ -351,6 +352,28 @@ export class FurnView {
     this.host.changed();
     // 595차: 남는 부품을 부를 가구
     if (this.parts) this.compare();
+  }
+  /** 621차: 겹쳐 놓인 묶음들을 찾는다. 나누는 것은 기다리지 않고, 찾으면 말한다 */
+  private laps: { of: readonly Chunk[]; l: Lap[] } | null = null;
+  private async lap(chunks: Chunk[]): Promise<void> {
+    const { turn } = this;
+    const l = await pace(lapsOf(chunks, this.shapes), () => turn === this.turn && (chunks === this.chunks || !this.chunks.length)).catch((e: unknown) => { console.error(e); return undefined; });
+    if (!l || chunks !== this.chunks) return;
+    this.laps = { of: chunks, l };
+    this.tell();
+    if (l.length) this.host.changed();
+  }
+  /** 621차: 겹쳐 놓인 두 묶음마다의 말(줄마다 한 문장). 한 가구로 센 것을 먼저 말한다 */
+  lapped(): Mixed[] {
+    const { laps, chunks, no } = this;
+    if (!laps || laps.of !== chunks) return [];
+    const two = ([a, b]: Lap): Mixed => mix`${F(mixText(this.name(chunks[a]!)))} · ${F(mixText(this.name(chunks[b]!)))}`;
+    const own = (k: number): Mixed => [no[k] ? `가구 ${fmtCount(no[k]!)}` : '번호 없는 묶음'];
+    const [one, apart] = [laps.l.filter(([a, b]) => no[a] === no[b]), laps.l.filter(([a, b]) => no[a] !== no[b])];
+    return [
+      ...one.flatMap((x): Mixed[] => [mix`겹쳐 놓인 두 묶음을 한 가구로 셌습니다(${put(own(x[0]))}): ${two(x)}`, ['두 장이면 모형에서 하나를 옮긴 뒤 다시 여세요. 겹친 채로는 앞과 문, 갈래가 틀릴 수 있습니다.']]),
+      ...apart.flatMap((x): Mixed[] => [mix`두 묶음이 서로 겹쳐 놓였습니다(${put(joinMixed([own(x[0]), own(x[1])]))}): ${two(x)}`, ['하나가 잘못 붙은 사본이면 부품을 두 번 셉니다.']]),
+    ];
   }
   private name(c: Chunk): Mixed {
     if (c.node >= 0) return [nameText(nodeName(this.d.tree!, c.node))];
@@ -685,8 +708,9 @@ export class FurnView {
       for (const x of times.values()) { const id = x.path ? paths.get(x.path) : null; if (id && !when.has(id.at) && x.t.every((v) => v <= 0)) when.set(id.at, { at: id.at, path: id.path, t: x.t }); }
       yield;
     }
-    const { extra } = rec.done!;
-    return tidy({ list: writeMarks(marks, now), ...(extra?.length ? { extra } : {}), ...(when.size ? { when: [...when.values()] } : {}), ...(lost.length ? { lost } : {}), ...(told ? { seen: true as const } : {}), from: true, ...(next ? { laid: next } : {}), ...(loads ? { load: loads } : {}), ...(puts ? { put: puts } : {}) });
+    const { extra, redo } = rec.done!;
+    // 621차: 다시 만든 기록은 GUID의 길로 잇는다. 자리는 앞 파일의 것이라 비운다
+    return tidy({ list: writeMarks(marks, now), ...(redo?.length ? { redo: redo.map((x) => ({ ...x, at: '' })) } : {}), ...(extra?.length ? { extra } : {}), ...(when.size ? { when: [...when.values()] } : {}), ...(lost.length ? { lost } : {}), ...(told ? { seen: true as const } : {}), from: true, ...(next ? { laid: next } : {}), ...(loads ? { load: loads } : {}), ...(puts ? { put: puts } : {}) });
   }
   /** 지금의 표시. 같은 파일을 연 다른 창이 그사이 적은 것이 있으면 그것 */
   marked(): KeptDone | null {
@@ -768,7 +792,7 @@ export class FurnView {
     const both = mergeLaid(had.laid, from.laid, cutKeys({ list: marks }));
     const packed = mergeLoads(had.load, from.load);
     const put = mergePuts(had.put, from.put);
-    this.tick({ ...had, list: marks, ...(extra.length ? { extra } : {}), ...(when.length ? { when } : {}), ...(lost.length ? { lost } : {}), ...(from.lost?.length ? { seen: undefined } : {}), ...(both.laid ? { laid: both.laid } : {}), ...(packed.load ? { load: packed.load } : {}), ...(put ? { put } : {}) });
+    this.tick({ ...had, list: marks, ...(extra.length ? { extra } : {}), ...(when.length ? { when } : {}), ...(lost.length ? { lost } : {}), ...(from.lost?.length ? { seen: undefined } : {}), ...(both.laid ? { laid: both.laid } : {}), ...(packed.load ? { load: packed.load } : {}), ...(put ? { put } : {}), ...(had.redo?.length || from.redo?.length ? { redo: mergeRedo(had.redo, from.redo) } : {}) });
     // 603차: 이 기기에서 조립 차례를 고친 적이 없으면 그 기기의 것을 쓴다
     const { steps, ways, match, load, install } = handed(rec, mine);
     // 605차: 경첩의 쪽은 문마다 이 기기에서 고른 것이 먼저다
@@ -1125,6 +1149,7 @@ export class FurnView {
     const said: Mixed[] = this.busy || !this.home && !this.failed ? [['가구를 나누는 중…']]
       : units.length ? [[`가구 ${fmtCount(units.length)}개로 나눔`], ...(rest.length ? [[`어느 가구에도 들지 않은 부품 ${fmtCount(rest.length)}개`]] : [])]
       : [[this.chunks.some((c) => c.node >= 0) ? '지금은 모두 가구 하나입니다. 나누려면 번호를 다르게 넣으세요.' : '그룹이나 구성 요소로 묶은 가구가 없어 나눌 것이 없습니다.']];
+    if (!this.busy) for (const m of this.lapped()) said.push(m);
     const told = JSON.stringify(said.map(mixText));
     if (told !== this.told) body.querySelector('.furn-said')!.replaceChildren(...said.map((m) => h('p', { class: 'hint' }, ...mixNodes(m))));
     this.told = told;

@@ -509,7 +509,8 @@ export class PoolView {
       ...(got.spare ? [[`벌 수가 달라 쓰지 못한 표시 ${fmtCount(got.spare)}개`]] : []),
       ...(got.begun ? [[`저쪽 기기의 파일에서 자르기 시작한 원판에 든 부품 ${fmtCount(got.begun)}개가 있습니다. 여기서 또 자르지 않게 그 파일의 표시도 옮기세요.`]] : []),
       ...(got.other ? [['두 기기에서 자르던 원판의 배치가 다릅니다. 부품이 겹치는 원판은 이 기기의 것을 씁니다.']] : []),
-    ], ' '), 'more');
+      // 621차: 문장마다 줄을 바꿔 잇는다(번역층이 줄마다 옮긴다)
+    ], '\n'), 'more');
     this.shop.released(got.less);
   }
 

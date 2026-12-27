@@ -82,7 +82,30 @@ export interface KeptDone {
   /** 619차: 사람이 더한 단계들과, 누른 때 */
   extra?: readonly ExtraStage[];
   when?: readonly Timed[];
+  /** 621차: 다시 만든 것들(remakejob.ts) */
+  redo?: readonly Redo[];
 }
+/** 621차: 한 장을 다시 만든 기록. 이름은 적지 않는다 */
+export interface Redo {
+  /** 이 파일에서의 자리(고친 파일로 이은 것은 비었다)와 GUID의 길의 지문 */
+  at: string;
+  path: string;
+  /** 그때의 번호와 몇째(1부터) */
+  no: number;
+  nth: number;
+  /** 까닭(remakejob.ts REASONS의 차례)과 날(「2026-12-27」), 누른 때(초) */
+  why: number;
+  day: string;
+  t: number;
+  /** 켠 장의 번호와, 온 데(remakejob.ts FROMS의 차례) */
+  sheet: number;
+  from: number;
+  /** 다시 산 철물: 종류의 지문과 수 */
+  goods?: readonly (readonly [key: string, n: number])[];
+}
+const redoKey = (x: Redo): string => `${x.t} ${x.path || x.at} ${x.nth}`;
+/** 두 기기의 기록을 모은다. 같은 것은 한 번만 */
+export const mergeRedo = (a: readonly Redo[] = [], b: readonly Redo[] = []): Redo[] => { const had = new Set(a.map(redoKey)); return [...a, ...b.filter((x) => !had.has(redoKey(x)))].sort((p, q) => p.t - q.t); };
 /** 지금 목록 */
 export interface Pieces {
   /** 줄마다의 번호와 개수 */
@@ -267,7 +290,7 @@ const isMark = (v: unknown): v is string => typeof v === 'string' && /^(?:[0-9a-
 const whole = (v: unknown, most = 1e9): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= most;
 const MOST = 2 ** 8 - 1;
 const WHYS: readonly LostMark['why'][] = ['gone', 'fewer', 'apart'];
-export const packDone = ({ list, lost, seen, from, plan, extra, when }: KeptDone): Record<string, unknown> => ({
+export const packDone = ({ list, lost, seen, from, plan, extra, when, redo }: KeptDone): Record<string, unknown> => ({
   l: list.map((x) => [x.no, x.mask, x.at, x.path, x.own, x.unit]),
   ...(lost?.length ? { x: lost.map((x) => [x.no, WHYS.indexOf(x.why), x.size, x.n]) } : {}),
   ...(seen ? { s: true } : {}),
@@ -275,6 +298,7 @@ export const packDone = ({ list, lost, seen, from, plan, extra, when }: KeptDone
   ...(plan ? { p: plan } : {}),
   ...(extra?.length ? { e: extra.map((x) => [x.id, x.name, ...(x.edge ? [1] : [])]) } : {}),
   ...(when?.length ? { t: when.map((x) => [x.at, x.path, ...x.t]) } : {}),
+  ...(redo?.length ? { r: redo.map((x) => [x.at, x.path, x.no, x.nth, x.why, x.day, x.t, x.sheet, x.from, x.goods ?? []]) } : {}),
 });
 /** 읽은 값은 하나씩 확인하고, 읽지 못한 표시는 버린다 */
 export function readDone(v: unknown): KeptDone | null {
@@ -291,7 +315,13 @@ export function readDone(v: unknown): KeptDone | null {
   });
   const extra = (Array.isArray(e.e) ? (e.e as unknown[]) : []).flatMap((x): ExtraStage[] => { const [id, name, edge] = Array.isArray(x) ? (x as unknown[]) : []; const own = EXTRAS.find((v) => v === id); return own && typeof name === 'string' && name.trim() && name.length <= STAGE_NAME ? [{ id: own, name, ...(edge === 1 ? { edge: true as const } : {}) }] : []; }).filter((x, k, l) => l.findIndex((y) => y.id === x.id) === k);
   const when = (Array.isArray(e.t) ? (e.t as unknown[]) : []).flatMap((x): Timed[] => { const [at, path, ...t] = Array.isArray(x) ? (x as unknown[]) : []; return typeof at === 'string' && at && at.length < 60 && isMark(path) && t.length <= 8 && t.every((v): v is number => typeof v === 'number' && Number.isInteger(v) && Math.abs(v) < 1e11) ? [{ at, path, t }] : []; });
-  return { list, ...(extra.length ? { extra } : {}), ...(when.length ? { when } : {}), ...(lost.length ? { lost } : {}), ...(e.s === true ? { seen: true as const } : {}), ...(e.f === true ? { from: true as const } : {}), ...(isMark(e.p) && e.p ? { plan: e.p } : {}) };
+  const redo = (Array.isArray(e.r) ? (e.r as unknown[]) : []).flatMap((x): Redo[] => {
+    const [at, path, no, nth, why, day, t, sheet, from, goods] = Array.isArray(x) ? (x as unknown[]) : [];
+    if (typeof at !== 'string' || at.length >= 60 || !isMark(path) || !whole(no) || !no || !whole(nth) || !nth || !whole(why, 3) || typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day) || !whole(t, 1e11) || !whole(sheet) || !whole(from, 3)) return [];
+    const own = (Array.isArray(goods) ? (goods as unknown[]) : []).flatMap((y): [string, number][] => { const [key, n] = Array.isArray(y) ? (y as unknown[]) : []; return typeof key === 'string' && /^[\w.|-]{1,80}$/.test(key) && whole(n, 9999) && n > 0 ? [[key, n]] : []; });
+    return [{ at, path, no, nth, why, day, t, sheet, from, ...(own.length ? { goods: own } : {}) }];
+  });
+  return { list, ...(redo.length ? { redo } : {}), ...(extra.length ? { extra } : {}), ...(when.length ? { when } : {}), ...(lost.length ? { lost } : {}), ...(e.s === true ? { seen: true as const } : {}), ...(e.f === true ? { from: true as const } : {}), ...(isMark(e.p) && e.p ? { plan: e.p } : {}) };
 }
 
 /** 더한 단계의 이름의 가장 긴 길이 */
@@ -317,6 +347,11 @@ export function stamped(when: readonly Timed[] | undefined, was: ReadonlyMap<str
     out.set(key, { path: pathOf(key), t });
   }
   return [...out].map(([k, x]) => ({ at: k, ...x }));
+}
+/** 621차: 다시 만들 부품들의 모든 단계를 그때 푼 것으로 적는다. 표시하지 않은 단계에도 적어야, 앞의 판에 다른 기기에서 한 표시가 합칠 때 새 판에 붙지 않는다 */
+export function voided(when: readonly Timed[] | undefined, ids: readonly Pick<PieceId, 'at' | 'path'>[], at: number): Timed[] {
+  const own = new Set(ids.map((x) => x.at));
+  return [...(when ?? []).filter((x) => !own.has(x.at)), ...ids.map(({ at: spot, path }): Timed => ({ at: spot, path, t: ALL.map(() => 0 - at) }))];
 }
 /** 합칠 한쪽 */
 export interface MarkSide {

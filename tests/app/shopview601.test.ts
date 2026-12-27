@@ -181,7 +181,7 @@ describe('601차: 작업장 화면', () => {
     expect(c.view.any).toBe(false);
     const read = async (text: string): Promise<string[]> => { await (c.view as unknown as { read(f: { text(): Promise<string> }): Promise<void> }).read({ text: () => Promise.resolve(text) }); return c.texts('.shop-told p', c.root); };
     expect(await read('{"app":"다른 것"}')).toEqual(['작업장의 표시를 저장한 파일이 아닙니다.']);
-    expect(await read(text)).toEqual(['표시 2개를 읽었습니다. 부품 번호와 가구 번호도 그 기기의 것을 씁니다.']);
+    expect(await read(text)).toEqual(['표시 2개를 읽었습니다.\n부품 번호와 가구 번호도 그 기기의 것을 씁니다.']);
     expect(c.texts('.nest-lots li', c.root)[0]).toBe(`자를 것 ${ALL - 2}개 남음 · 모두 ${ALL}개`);
   });
   it('619차: 이름표를 읽으면 같은 부품 여섯 가운데 그 한 장만 표시하고, 몇째까지 친 번호도 같은 데로 간다. 다른 QR과 없는 부품은 그렇다고 말한다', async () => {

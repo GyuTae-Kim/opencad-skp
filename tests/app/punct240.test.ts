@@ -636,7 +636,30 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 612차: 끝까지 자를 수 없게 서로 물린 부품들(틀 열쇠에 끼운 이름들)
   'app/sawview.ts': [['mix`끝에서 끝까지 잘라 나눌 수 없게 놓여', 'dict']],
+  // 621차: 겹쳐 놓인 묶음의 이름들(파일 글)과 그 말(틀 열쇠)
+  'app/furnview.ts': [
+    ['const two = ([a, b]: Lap): Mixed =>', 'file'],
+    ['...one.flatMap((x): Mixed[] => [mix`', 'dict'],
+    ['...apart.flatMap((x): Mixed[] => [mix`', 'dict'],
+  ],
+  // 621차 다시 만들기: 길이 × 폭과 토막들의 크기(수), 제목과 까닭, 뺀 토막의 까닭들(틀 열쇠), 종이의 문서 이름 · 날과 이름표의 가구
+  'app/remakepaper.ts': [
+    ["unit: [uiText('다시 만든 것'), x.label.unit].filter(Boolean).join(' · ')", 'same'],
+    ["h('p', { class: 'draw-doc' }, ...mixNodes([F(x.doc)]), ` · ${x.day}`),", 'same'],
+    ['mix`다시 만들기: ${', 'dict'],
+  ],
+  'app/remakeview.ts': [
+    ['return `${l.map((v) => this.len(v, digits)).join(', 'num'],
+    ['mix`남는 토막 ${', 'dict'],
+    ['mix`다시 만들기: ${', 'dict'],
+    ['mix`뺀 토막: ${', 'dict'],
+    ['return sheetSvg({ pieces: on,', 'num'],
+    ['mix`까닭: ${', 'dict'],
+    ['[`결 방향으로 ${', 'dict'],
+  ],
   'app/nestview.ts': [
+    // 621차: 앞뒤의 재질이 같은지 견주는 글(화면에 적지 않음)
+    ["return up.join('\\n') !== rows[row]!.mats.join('\\n');", 'code'],
     // 612차: 이름표의 무늬 묶음과 원판 · 걸음(옮긴 글끼리), 겹쳐 켤 원판의 번호들(틀 열쇠)
     ['at.set(key, [at.get(key), mixText([`원판 ${no} 걸음', 'same'],
     ['번 원판은 부품과 자리가 모두 같아 겹쳐 켭니다.`;', 'dict'],
@@ -1053,7 +1076,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 618차 처짐과 넘어짐, 옆 벽과 좌우 뒤집기, 기둥에서 따내기: 사전 +18 · 수 +1 · 파일 글(재질과 철물의 이름) +2
     // 619차 두께 바꾸기, 이름표의 QR과 작업장의 한 장, 더한 단계, 남은 것의 표: 사전 +17 · 같음 +1 · 수 +2 · 파일 글(부품의 이름) +1
     // 620차 공정 시간과 납기, 두 기기의 모음 합치기: 사전 +15 · 같음 +2 · 수 +4 · 파일 글(현장의 이름) +1
-    expect(counts).toEqual({ dict: 468, same: 64, num: 80, file: 64, code: 27 });
+    // 621차 다시 만들기와 겹쳐 놓인 묶음: 사전 +8 · 같음 +2 · 수 +2 · 파일 글 +1 · 화면에 적지 않음 +1
+    expect(counts).toEqual({ dict: 476, same: 66, num: 82, file: 65, code: 28 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

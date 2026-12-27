@@ -283,7 +283,8 @@ describe('language URLs and UI presentation', () => {
     const fix = /고정|굳[은히힌음지]/;
     const lock = /잠[금그글김]/;
     const keys = Object.keys(zh).filter((k) => fix.test(k) || lock.test(k));
-    expect(keys.length).toBe(64);
+    // (621차: 다시 만들 한 장의 새 자리가 굳은 장으로 든다는 안내 — 固定 — 를 더해 65개)
+    expect(keys.length).toBe(65);
     for (const k of keys) {
       same(/固定/.test(zh[k]), fix.test(k), `固定: ${k}`);
       same(/锁定/.test(zh[k]), lock.test(k), `锁定: ${k}`);

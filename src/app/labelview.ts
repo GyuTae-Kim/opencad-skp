@@ -145,7 +145,7 @@ export const qrCell = (texts: readonly LabelText[], w: number, ht: number): numb
 /** 인쇄 점 넷이 칸 하나가 되는 크기(mm): 600 dpi와 300 dpi */
 export const [DOTS_600, DOTS_300] = [0.17, 0.33];
 /** 이름표 하나: 칸의 크기에 맞춘 상자들. 넓으면 그림이 오른쪽, 높으면 아래 */
-function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
+export function labelNode(t: LabelText, w: number, ht: number): HTMLElement {
   const pad = Math.min(2, 0.07 * Math.min(w, ht));
   const [W, H] = [w - 2 * pad, ht - 2 * pad];
   const flat = W >= 1.3 * H;
@@ -190,7 +190,7 @@ function codeNode(code: Parameters<typeof qrPath>[0], x: number, y: number, side
   return el;
 }
 /** 윤곽 그림을 한 번씩만 적은 것. use로 부른 그림에는 바깥 조상을 적은 CSS 규칙이 닿지 않아 선은 속성으로 적는다 */
-function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly number[], list: Pick<PlateList, 'rows' | 'unit'>, bold?: (row: number) => PlateLoop[], site?: true): HTMLElement {
+export function shapesNode(shapes: readonly (readonly PlateLoop[])[], rows: readonly number[], list: Pick<PlateList, 'rows' | 'unit'>, bold?: (row: number) => PlateLoop[], site?: true): HTMLElement {
   const per = list.unit === 'in' ? 25.4 : 1;
   const el = h('div', { class: 'label-shapes', 'aria-hidden': 'true' });
   const all = rows.map((row) => {

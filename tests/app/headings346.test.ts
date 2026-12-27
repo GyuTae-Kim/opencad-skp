@@ -46,7 +46,8 @@ const MAKES: Record<string, Record<string, number>> = {
   // 596차 +1: 가구마다의 부품표 아래의 철물(h4). 철물 목록의 인쇄 쪽의 하나뿐인 h1
   'src/app/goodsview.ts': { h1: 1 },
   // 598차: 재료비 셈의 갈래들(h4)과 인쇄 쪽의 하나뿐인 h1, 그 아래의 표마다의 h4
-  'src/app/costview.ts': { h1: 1, h4: 8 },
+  // 621차 +1: 다시 만드느라 더 든 것
+  'src/app/costview.ts': { h1: 1, h4: 9 },
   // 608차: 설치도 — 탭의 묶음 안의 「놓는 차례」, 인쇄하는 표의 제목. 작업장 화면의 「설치할 것」은 shopview.ts +1
   // 609차 +1: 작업 묶음에 넣을 쪽마다의 하나뿐인 h1
   'src/app/installview.ts': { h1: 2, h4: 1 },
@@ -78,6 +79,9 @@ const MAKES: Record<string, Record<string, number>> = {
   // 620차: 공정 시간과 납기 — 인쇄하는 쪽의 제목과 그 아래의 날마다, 탭의 묶음 안의 날마다의 시간 · 할 일 · 요일 · 날짜와 할 일의 공정마다
   'src/app/leadlist.ts': { h1: 1, h2: 2 },
   'src/app/leadview.ts': { h4: 4, h5: 1 },
+  // 621차: 다시 만들기 — 작업장 화면의 한 장의 제목과 그 아래의 까닭 · 판 · 엣지 · 철물, 인쇄하는 쪽의 제목과 켜는 법 등
+  'src/app/remakeview.ts': { h3: 1, h4: 4 },
+  'src/app/remakepaper.ts': { h1: 1, h2: 1 },
   // 604차: 만들기 전 점검 — 찾은 것의 갈래마다(탭의 「만들기 전 점검」 묶음 안), 인쇄하는 쪽의 제목과 그 아래의 본 것 · 그림마다
   // 618차 +2: 처짐과 넘어짐에 쓸 값 안의 재질마다의 값 · 판마다 따로 넣는 무게
   'src/app/checkview.ts': { h1: 1, h2: 2, h4: 3 },
