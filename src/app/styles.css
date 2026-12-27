@@ -6075,6 +6075,135 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   padding: 0;
 }
 
+/* 622차 사이에 끼울 공정과 칠하기: 부품마다의 넓이, 색과 무늬의 뜻, 칠할 데와 가릴 데의 그림 */
+.lead-added .lead-rule > .nest-field {
+  margin: 8px 2px 4px;
+}
+
+.lead-added select,
+.paint-fixes select {
+  min-width: 0;
+}
+
+.paint-table {
+  margin: 8px 0 4px;
+  overflow-x: auto;
+  container-type: inline-size;
+}
+
+/* 표가 패널보다 넓어도 편 그림은 보이는 폭에 맞춘다 */
+.paint-open > td > div {
+  width: 100%;
+  width: 100cqi;
+}
+
+.paint-table th,
+.paint-table td {
+  padding: 3px 8px 3px 2px;
+  text-align: start;
+}
+
+.paint-table thead th {
+  overflow-wrap: normal;
+}
+
+.paint-table th:first-child {
+  min-width: 8em;
+}
+
+.paint-table td:last-child {
+  width: auto;
+}
+
+.paint-table .paint-row {
+  min-width: 0;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.paint-table small {
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.paint-faces {
+  padding-inline-start: 12px;
+}
+
+.paint-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0;
+  padding: 0;
+  font-size: 12.5px;
+  list-style: none;
+}
+
+.paint-chip {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid #888;
+  background: #fff;
+  vertical-align: -2px;
+  print-color-adjust: exact;
+}
+
+.paint-chip.is-front {
+  background: #8cc0dc;
+}
+
+.paint-chip.is-back {
+  background: #f4d48c;
+}
+
+.paint-chip.is-inner {
+  background: #cc79a7;
+}
+
+.paint-chip.is-off {
+  background: #f0f0f0;
+}
+
+.paint-chip.is-hatch {
+  background: repeating-linear-gradient(135deg, #fff 0 2px, #333 2px 3px);
+}
+
+.paint-chip.is-grid {
+  background: repeating-linear-gradient(0deg, #333 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, #333 0 1px, #fff 1px 4px);
+}
+
+.paint-pic {
+  padding: 6px;
+  background: #fff;
+}
+
+.paint-pic svg {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+}
+
+.paint-pics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6mm;
+}
+
+.paint-pics figure {
+  margin: 0;
+  break-inside: avoid;
+}
+
+.paint-pics svg {
+  display: block;
+  width: 100%;
+  max-height: 105mm;
+  print-color-adjust: exact;
+}
+
 /* 614차 치수를 바꾼 가구: 폭 · 높이 · 깊이 세 칸이 한 줄에. 까닭은 부품마다 한 줄 */
 .resize > .nest-fields:has([data-size='to-0']) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -7108,6 +7237,7 @@ button.def-cell {
   .swatch,
   .mb-lockswatch,
   .cmp-key,
+  .paint-chip,
   .anno-label {
     forced-color-adjust: none;
   }

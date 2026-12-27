@@ -68,6 +68,9 @@ const HTML_LINES: Record<string, number> = {
   // 603차 +1: 조립 설명서의 단계 그림 SVG(steplay.ts의 figSvg — 좌표와 부품 번호, 묶음의 글자뿐, 파일 글 없음)
   // 612차 +1: 켜는 한 걸음의 그림(sawview.ts의 sawPic — 좌표와 부품 번호, 옮긴 「조기대 400 mm」뿐, 파일 글 없음)
   'src/app/shopview.ts': 3,
+  // 622차: 칠할 데와 가릴 데의 그림(paintpaper.ts의 faceSvg — 좌표와 정해 둔 색뿐, 글 없음) — 화면과 종이
+  'src/app/paintview.ts': 1,
+  'src/app/paintpaper.ts': 1,
   // 621차: 다시 만들 한 장의 자리(nestview.ts의 sheetSvg — 좌표와 번호, 옮긴 「다시」뿐, 파일 글 없음) — 화면과 종이
   'src/app/remakeview.ts': 1,
   'src/app/remakepaper.ts': 1,
@@ -113,7 +116,7 @@ const REGEXPS: [string, RegExp][] = [
 ];
 
 describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규식', () => {
-  it('HTML 자리 87줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
+  it('HTML 자리 89줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
     const bad: string[] = [];
     const lines: Record<string, number> = {};
     const slots = new Set<string>();
@@ -128,7 +131,7 @@ describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규
         });
     }
     expect(lines, '파일별 HTML 자리 줄(새 자리는 값 출처를 표에 판정한 뒤)').toEqual(HTML_LINES);
-    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(87);
+    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(89);
     expect([...slots].sort(), '끼움 식 이름(파일 글이 HTML 자리에 들 수 있는 새 이름이면 textContent·글 마디로)').toEqual(SLOTS);
     for (const [f, call, ok] of LABEL_CALLS) {
       const args = [...read(f).matchAll(call)].map((m) => m[1]!.trim());

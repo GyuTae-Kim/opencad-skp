@@ -6,7 +6,7 @@
  */
 import type { BarGroup, BarLot, BarStock } from '../convert/lengths';
 import { type BarCut, type Scrap, SLACK } from '../convert/sawing';
-import type { Seated } from './laid';
+import type { LaidSheet, Seated } from './laid';
 import type { PlateRow } from './protocol';
 
 /** 묶음의 원재마다 번호들. 굳은 원재가 없으면 차례대로다 */
@@ -91,6 +91,18 @@ export function barOf({ of, pieces, used, free }: Seated, nth: Map<BarCut, numbe
     ...(from ? { part: String(from.no) } : {}),
     laid: { long: board.length, kerf: board.kerf, spots, used, free: [], gone: free, ...(from ? { from } : {}) },
   });
+}
+/** 622차: 적은 원재에 남은 데들(왼쪽 끝에서 잰 자리와 길이). 차지한 것과의 사이에는 톱날 폭을 뗀다. 설계가 바뀌어 빈 자리는 남은 데가 아니다: 어느 부품의 것이었는지 배치에 적혀 있다 */
+export function barRests({ spots, board, scrap }: Pick<LaidSheet, 'spots' | 'board' | 'scrap'>): [at: number, long: number][] {
+  const [start, end] = scrap?.room ? [scrap.room[0], scrap.room[0] + scrap.room[2]] : [0, scrap?.length ?? board.length];
+  const out: [number, number][] = [];
+  let at = start;
+  for (const s of [...spots].sort((a, b) => a.x - b.x)) {
+    if (s.x - board.kerf - at > SLACK) out.push([at, s.x - board.kerf - at]);
+    at = Math.max(at, s.x + s.dx + board.kerf);
+  }
+  if (end - at > SLACK) out.push([at, end - at]);
+  return out;
 }
 /** 굳은 원재의 빈 자리들을 새 각재를 앉힐 토막으로 */
 export const barHoles = (held: readonly BarStock[], of: (k: number) => boolean): Scrap[] =>

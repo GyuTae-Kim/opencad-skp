@@ -253,6 +253,11 @@ const VOID_SITES: Record<string, How> = {
   'scan.ts this.camera': { n: 1, inner: [['src/app/scan.ts', 'camera', /await navigator\.mediaDevices\.getUserMedia\([\s\S]*\} catch \(e\) \{/]] },
   'shopview.ts this.openScan': { n: 2, inner: [['src/app/scan.ts', 'camera', /await navigator\.mediaDevices\.getUserMedia\([\s\S]*\} catch \(e\) \{/]] },
   'shopview.ts this.saveList': { n: 3, inner: [['src/app/shopview.ts', 'saveList', /await listXlsx\(x\)[\s\S]*\} catch \(e\) \{/]] },
+  // 622차: 칠하기의 조각 받기(〃), 칠할 면 셈하기(try·catch — 까닭은 답의 자리에), 표 내기(〃 — 묶음 안 알림), 적어 두기(가구 나누기의 ready — 거절하지 않는다)
+  'platesview.ts this.togglePaint': { n: 2, inner: [['src/app/platesview.ts', 'getPaint', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'paintview.ts this.ready': { n: 1, inner: [['src/app/paintview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
+  'paintview.ts this.file': { n: 2, inner: [['src/app/paintview.ts', 'file', /await paintXlsx\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
+  'paintview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // 621차: 다시 만들기의 조각 받기(받지 못하면 앱이 알림), 장부와 철물 읽기(try·catch — 새 원판으로 만들 수 있다), 겹쳐 놓인 묶음 찾기(부르는 줄의 catch)
   'shopview.ts this.remake': { n: 1, inner: [['src/app/platesview.ts', 'getRemake', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'shopview.ts this.remakePicked': { n: 1, inner: [['src/app/platesview.ts', 'getRemake', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },

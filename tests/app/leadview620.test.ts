@@ -71,6 +71,30 @@ describe('620차: 공정 시간과 납기의 화면', () => {
     expect(csv.split('\r\n').slice(0, 3).map((s) => s.replace(/^\ufeff/, ''))).toEqual(['"현장","약속한 날","다 되는 날","늦는 날 수"', '"한강","","2027-01-06",0', '"남산","2027-01-06","2027-01-05",0']);
     expect(csv).toContain('"2027-01-04","조립","남산","책장","나-5 (1, 3)",2,1,"다음 날로 이어짐"');
   });
+  it('622차: 사이에 끼울 공정을 더하면 그 뒤의 차례로 셈하고, 같은 데에 여럿이면 차례를 옮긴다. 모음에는 칠할 넓이가 없어 칠하는 시간이 빠졌다고 말한다', async () => {
+    const steps = (): string[] => texts('.lead-steps tbody th');
+    $('added-new').click();
+    set('x1-name', '사포질');
+    await until(() => expect(texts('.lead-lack')).toEqual(['드는 시간을 넣으면 다 되는 날이 나옵니다. 아직 넣지 않은 공정: 사포질']));
+    set('x1-part', '10');
+    $('added-new').click();
+    set('x2-name', '검사');
+    set('x2-part', '6');
+    await until(() => expect(steps()).toEqual(['재단', '구멍과 홈', '사포질', '검사', '조립']));
+    expect($<HTMLButtonElement>('x1-up').disabled).toBe(true);
+    $('x2-up').click();
+    await until(() => expect(steps()).toEqual(['재단', '구멍과 홈', '검사', '사포질', '조립']));
+    $<HTMLSelectElement>('x1-after').value = 'build';
+    $('x1-after').dispatchEvent(new Event('change'));
+    set('x1-times', '2');
+    // 조립 뒤면 가구마다: 부품 여섯에 10분씩 두 번
+    await until(() => expect(texts('.lead-steps tbody tr').at(-1)).toMatch(/^사포질2시간/));
+    $('added-paint').click();
+    await until(() => expect(texts('.lead-live .hint')).toContain('칠하는 시간은 들어 있지 않습니다. 칠할 넓이는 현장마다의 파일에서 고릅니다.'));
+    for (const id of ['x3', 'x2', 'x1']) $(`${id}-drop`).click();
+    await until(() => expect(steps()).toEqual(['재단', '구멍과 홈', '조립']));
+    expect(JSON.parse(localStorage.getItem(LEAD_KEY)!)).toMatchObject({ a: [] });
+  });
   it('실제로 걸린 시간을 적으면 다음 어림에 쓰고, 이름은 적지 않는다', async () => {
     set('took-cut', '9');
     // 칸을 고친 것만으로는 적지 않는다

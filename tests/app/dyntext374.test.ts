@@ -663,6 +663,9 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/spares.ts spareName ret:return:names', '켤 남은 부품의 이름 — spareName이 uiText로 옮긴 글을 파일 글 조각(F)이나 CSV · DXF · 이름표의 글로(redo595 네 언어)'],
   ['src/app/nestview.ts spareName ret:return:of', '굳은 원판을 켠 남은 부품의 이름(〃 — laid602)'],
   ['src/app/barview.ts spareName ret:return:of', '굳은 원재를 켠 남은 부품의 이름(〃)'],
+  // 622차: 다시 만들 판으로 권한 남은 부품과 켤 남은 부품(〃), 칠할 부품의 그림의 이름
+  ['src/app/remakeview.ts spareName other:call:F#0', '다시 만들기에서 권한 남은 부품의 이름(〃 — remake621)'],
+  ['src/app/paintview.ts title other:prop:name', '인쇄하는 쪽의 그림의 이름 — mixText로 옮긴 부품의 이름을 번호와 몇째 사이에(paintview622)'],
   // 601차: 작업장 화면의 부품 이름(names의 「{0} 외 {1}개」)
   ['src/app/shopview.ts this.title other:call:joinMixed#0', '작업장 화면의 부품의 이름 — mixNodes로만(shopview601)'],
   // 596차: 철물의 이름(그룹이면 names의 「{0} 외 {1}개」)

@@ -496,8 +496,10 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["const whose = (row: number): Mixed => (seats ? [' (', F(unitNos(", 'dict'],
     // 581차: 적은 토막의 갈래 수, 놓은 차례의 두 끝, 인쇄 쪽의 파일 이름과 날짜
     ['head.textContent = n ? `남은 토막부터 쓰기 · ${', 'dict'],
-    ['mix`왼쪽 끝: ${put(', 'dict'],
-    ['mix`오른쪽 끝: ${put(', 'dict'],
+    ['mix`왼쪽 끝: ${put(', 'dict', 2],
+    // 622차: 다시 만들 각재의 두 끝을 자른 꼴(틀 열쇠 둘), 그림의 번호와 몇째
+    ["const no = [noAt(row), more(c)].filter(Boolean).join(' · ');", 'num'],
+    ['mix`오른쪽 끝: ${put(', 'dict', 2],
     ["...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(", 'file'],
     // 582차: 원재 길이를 여럿 적는 법과 되묻는 글의 보기, 따로 적은 묶음의 수, 사는 길이마다의 개수
     ['`같은 단면을 여러 길이로 살 수 있으면 세미콜론(;)으로 나눠 모두 적으세요. 예: ${', 'dict'],
@@ -735,7 +737,27 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
   ],
   'app/leadneeds.ts': [['const tail = job.sets > 1 ? [` (${c + 1}/${job.sets})`] : [];', 'num']],
+  // 622차 칠하기: 표의 머리 글과 단위, 인쇄한 날짜, 붙어서 가려진 넓이(수), 도료의 이름들, 그 밖은 틀 열쇠
+  'app/paintpaper.ts': [
+    ['const columns = (x: PaintSheet): string[] =>', 'dict'],
+    ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
+    ["grid([uiText('번호'), uiText('이름'), uiText('몇째')", 'dict'],
+  ],
+  'app/paintview.ts': [
+    ['mix`도료 ${this.called(p)}: 횟수와 칠하는 넓이', 'dict'],
+    ["return l.length && this.parts().some((p) => mine.has(p.k)) ? joinMixed(l, ', ') : null;", 'file'],
+    ["const field = (k: number, key: 'coats' | 'cover' | 'loss' | 'can', label: string,", 'dict'],
+    ["'aria-label': mixText(mix`${this.called(p)}: ${F(uiText('빼기'))}`)", 'dict'],
+    ['mix`다른 부품에 붙는 데까지 넣었습니다: ${', 'dict'],
+    ["p(mix`한 번 칠할 넓이: ${F(this.area(sum))}`, 'lead-day')", 'dict'],
+    ['mix`눕혀 늘어놓을 자리: ${', 'dict'],
+    ["h('small', {}, ` (${this.n(this.wide(r.hid[k]!), 3)})`)", 'num'],
+    ['notes: [mix`한 번 칠할 넓이: ${', 'dict'],
+  ],
   'app/leadview.ts': [
+    // 622차 끼울 공정과 걸린 시간의 칸 이름(틀 열쇠)
+    ['const own = (label: string): string => mixText(mix`${F(r.name)}: ${', 'dict'],
+    ['const own = mixText(mix`${F(this.named(s))}: ${', 'dict'],
     ['mix`드는 시간을 넣으면 다 되는 날이 나옵니다. 아직 넣지 않은 공정: ${', 'dict'],
     ['mix`준비가 하루의 일하는 시간보다 깁니다: ${', 'dict'],
     ['mix`실제로 걸린 만큼 늘리거나 줄인 공정: ${', 'dict'],
@@ -744,7 +766,6 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['`${this.step(k)} · ${this.hm(s.secs)}`', 'same'],
     ["mix`부품 ${F(c.nos.join(', '))}`", 'dict'],
     ['const own = (label: string): string => `${name}: ${uiText(label)}`;', 'dict'],
-    ["const own = mixText(mix`${F(this.step(k))}: ${", 'dict'],
     ['mix`지난 ${fmtCount(l.length)}번: 어림 ${', 'dict'],
     ['this.told = mix`${F(this.step(k))}: 어림 ${', 'dict'],
     ["`${name}: ${uiText('일하는 시간')}`", 'dict'],
@@ -1077,7 +1098,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 619차 두께 바꾸기, 이름표의 QR과 작업장의 한 장, 더한 단계, 남은 것의 표: 사전 +17 · 같음 +1 · 수 +2 · 파일 글(부품의 이름) +1
     // 620차 공정 시간과 납기, 두 기기의 모음 합치기: 사전 +15 · 같음 +2 · 수 +4 · 파일 글(현장의 이름) +1
     // 621차 다시 만들기와 겹쳐 놓인 묶음: 사전 +8 · 같음 +2 · 수 +2 · 파일 글 +1 · 화면에 적지 않음 +1
-    expect(counts).toEqual({ dict: 476, same: 66, num: 82, file: 65, code: 28 });
+    // 622차 칠하기와 사이에 끼울 공정, 각재 다시 만들기: 사전 +12 · 같음 +1 · 수 +2 · 파일 글(도료의 이름) +1
+    expect(counts).toEqual({ dict: 488, same: 67, num: 84, file: 66, code: 28 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

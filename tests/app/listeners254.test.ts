@@ -581,7 +581,10 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/loadview.ts': { slices: [], rest: { row: 'C11', parts: { C: 7 } } },
   // 605차 견적서: 글과 값의 칸(도우미) input · change, 고르는 칸(도우미) · 넣을 가구 · 날짜 · 종이 · 달라진 것 change, 여러 줄 글 input · change, 단추(도우미) click(〃)
   // 620차 공정 시간과 납기: 단추(도우미) click, 수와 날짜의 칸(도우미) · 볼 날 · 하는 공정 · 날짜마다의 날 · 늘리기 · 시각 · 현장의 차례의 change, 걸린 시간의 submit, 접는 묶음(도우미) toggle(다시 그리면 칸째 바뀜)
-  'app/leadview.ts': { slices: [], rest: { row: 'C11', parts: { C: 11 } } },
+  // 622차 +3: 끼울 공정의 이름 · 어디에 끼우나 · 체크(도우미)의 change
+  'app/leadview.ts': { slices: [], rest: { row: 'C11', parts: { C: 14 } } },
+  // 622차 칠하기: 단추(도우미) click, 체크와 수의 칸(도우미) · 가구 · 부품마다 고치기 · 도료의 이름의 change, 접는 묶음 toggle(다시 그리면 칸째 바뀜)
+  'app/paintview.ts': { slices: [], rest: { row: 'C11', parts: { C: 7 } } },
   // 620차 +1: 다 되는 날도 적기 change
   'app/quoteview.ts': { slices: [], rest: { row: 'C11', parts: { C: 11 } } },
   // 603차 조립 설명서: 단계의 단추(도우미) click · 가구와 종이 change · 묶음의 단추(도우미) click(탭이나 단계를 다시 그리면 칸째 바뀜)
@@ -768,10 +771,11 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 592차 가구 나누기와 가구 고르기: 셈 밖 +8(C11)
     // 603차 조립 설명서: 셈 밖 +4(C11)
     // 604차 만들기 전 점검: 셈 밖 +7(C11). 605차 견적서: +10. 606차 포장과 출고: +5. 607차 현장의 이름과 부품 옮기기: +2. 608차 설치도: +5. 609차 여러 현장: +11. 610차 가진 재료와 발주: +13과 창 +2(A23·A24). 611차 무늬 잇기: +5. 612차 켜는 차례: +5. 613차 철물 구멍의 틀: +11과 남는 토막 +1. 614차 크기를 바꾼 가구: +8. 615차 마감 바꿔 보기와 제안서, 얹은 선반: +19. 616차 현장 벽에 맞추기: +6과 모은 현장의 묶음 +1, 재질의 그림 +1. 617차 우리 장으로 벽 채우기: +8. 618차 처짐과 넘어짐, 좌우 뒤집기: +4. 619차 이름표의 QR과 단계 더하기, 몰린 무게: +8
+    // 622차 칠하기와 사이에 끼울 공정: 셈 밖 +10(C11)
     // 620차 공정 시간과 납기: 셈 밖 +11, 견적서의 다 되는 날 +1(C11)
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
     // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([22, 4, 84, 379, 489]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([22, 4, 84, 389, 499]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

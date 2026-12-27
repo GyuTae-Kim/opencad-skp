@@ -12,6 +12,7 @@ import { openingScope, sceneToPlates } from '../src/convert/platesjob';
 import { skpToScene } from '../src/index';
 import { type B, type Block, cut, mesh, part, run } from './boxes';
 import { drilled } from './mateents';
+import { boxTris } from './sizeents';
 import { vffOf } from './twowriters';
 
 const [W, D, H, S] = [600, 400, 700, 18];
@@ -82,6 +83,22 @@ describe('604차: 파고든 부품과 떠 있는 부품', () => {
     const disc = Float64Array.from(ring.flatMap(([x, y], k) => { const [u, v] = ring[(k + 1) % 24]!; return [x, y, 0, u, v, 0, u, v, 20, x, y, 0, u, v, 20, x, y, 20, 0, 0, 20, x, y, 20, u, v, 20, 0, 0, 0, u, v, 0, x, y, 0]; }));
     const box = (x: number): Float64Array => mesh({ boxes: [[x, -40, 0, x + 60, 40, 20]] });
     expect([overlap(disc, box(49))?.deep.toFixed(1), overlap(disc, box(50.1))]).toEqual(['1.0', null]);
+  });
+  it('622차: 비스듬히 선 판이 다른 판의 귀를 스친 자리도 놓치지 않는다. 앞에서 비켜 서면 파고든 것이 아니다', () => {
+    const shelf = boxTris([0, 0, 0, 700, 500, 18]);
+    // 두께 18인 판을 deg만큼 돌려, 귀(0, 0)의 이등분선에 직각인 면이 귀에서 into만큼 들어가게 세운다
+    const upright = (deg: number, into: number, along: number): Float64Array => {
+      const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+      const t = boxTris([-along, -18, -300, 900 - along, 0, 400]);
+      for (let k = 0; k < t.length; k += 3) { const [x, y] = [t[k]!, t[k + 1]! + into]; t[k] = c * x + s * y; t[k + 1] = c * y - s * x; }
+      return t;
+    };
+    const missed: string[] = [];
+    for (let deg = 20; deg <= 70; deg += 5) for (const along of [120, 333, 610, 790]) {
+      if (!((overlap(shelf, upright(deg, 14, along))?.deep ?? 0) > 5)) missed.push(`${deg}° ${along}`);
+      if (overlap(shelf, upright(deg, -0.5, along))) missed.push(`${deg}° ${along} 떨어짐`);
+    }
+    expect(missed).toEqual([]);
   });
   it('어디에도 닿지 않은 것만 떠 있고, 가장 가까운 것까지의 거리를 잰다', () => {
     const parts = [...body(), part('뜬 선반', [S + 6, 10, 300, W - S - 9, 390, 318]), part('핀 위의 선반', [S + 1, 10, 500, W - S - 1, 390, 518])];

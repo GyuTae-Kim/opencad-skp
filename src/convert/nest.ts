@@ -234,7 +234,7 @@ const roomIn = (b: Pick<NestScrap, 'length' | 'width' | 'room'>, s: Pick<NestSet
 /** 같은 갈래의 토막인가 */
 const alike = (a: Omit<NestScrap, 'count'>, b: Omit<NestScrap, 'count'>): boolean => a.length === b.length && a.width === b.width && a.part === b.part;
 /** 595차: 성한 네모 안에서 자른 줄들을 남은 부품의 끝에서 끝까지로. 톱날은 줄의 오른쪽과 위로 지나간다(왼쪽과 아래에 톱날 폭이 들지 않는 얇은 끝은 부품의 변에 적는다). 엣지 테이프뿐인 끝은 켜지 않는다 */
-function across({ length: L, width: W, tape = 0 }: Omit<NestScrap, 'count'>, [x, y, l, w]: Room, { pieces, cuts }: NestSheet, kerf: number): NestSheet['cuts'] {
+function across({ length: L, width: W, tape = 0 }: Omit<NestScrap, 'count'>, [x, y, l, w]: Room, { pieces, cuts }: { pieces: readonly Pick<NestPiece, 'x' | 'y' | 'dx' | 'dy'>[]; cuts: NestSheet['cuts'] }, kerf: number): NestSheet['cuts'] {
   const [right, top] = [x + l, y + w];
   // 그 끝까지 찬 부품이 있으면 거기도 켜야 한다
   const cut = (v: number): boolean => v > tape + SLACK;
@@ -252,6 +252,8 @@ function across({ length: L, width: W, tape = 0 }: Omit<NestScrap, 'count'>, [x,
   for (const [a, b, c, d] of cuts) out.push([end(a, x, right, x0, x1), end(b, y, top, y0, y1), end(c, x, right, x0, x1), end(d, y, top, y0, y1)]);
   return out;
 }
+/** 622차: 남은 부품 하나에 바로 앉힌 것(app/remakejob.ts)의 자르는 줄. 배치에서 앉힌 것과 같은 꼴이다 */
+export const crossed = (b: Omit<NestScrap, 'count'> & { room: Room | readonly [number, number, number, number] }, pieces: readonly Pick<NestPiece, 'x' | 'y' | 'dx' | 'dy'>[], cuts: NestSheet['cuts'], kerf: number): NestSheet['cuts'] => across(b, [...b.room] as Room, { pieces, cuts }, kerf);
 /** 고르는 법(값이 큰 것): 넓은 것 · 한쪽이 꼭 맞는 것 · 긴 것. 값이 같으면 넓은 것 */
 const PICKS: readonly ((dx: number, dy: number, w: number, h: number) => number)[] = [(dx, dy) => dx * dy, (dx, dy, w, h) => -Math.min(w - dx, h - dy), (dx, dy) => Math.max(dx, dy)];
 /** 나누는 법: 가로로 먼저 · 세로로 먼저 · 더 넓은 자리가 남는 쪽으로 */

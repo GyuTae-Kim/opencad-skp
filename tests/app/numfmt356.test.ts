@@ -126,6 +126,12 @@ const RAW: Record<string, string> = {
   'leadview.ts F(this.hm(act))': '수 도우미 — fmtCount를 감싼 시간',
   'leadview.ts F(this.hm(est))': '〃',
   'leadview.ts F(this.hm(3600 * v))': '〃',
+  // 622차: 칠하기와 각재 다시 만들기
+  'paintview.ts this.called(p)': '글자(도료의 이름 — 비었으면 「도료 N」)',
+  'quoteview.ts put(coat)': '글자(도료의 이름)',
+  'remakeview.ts F(this.span(spot.x, spot.dx))': '수 도우미 — fmtNum으로 적은 자리와 단위',
+  'remakeview.ts F(size)': '수 도우미 — fmtNum으로 적은 길이 × 폭과 단위',
+  'remakeview.ts F(this.area([seat.spare]))': '〃',
   // 621차: 다시 만들기와 재료비의 더 든 것
   'costview.ts F(mixText([nameText(mat)]))': '글자(재질의 이름)',
   'costview.ts F(this.money(more))': '수 도우미 — 돈의 글(money.ts)',

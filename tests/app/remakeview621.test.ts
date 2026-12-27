@@ -19,7 +19,7 @@ import type { PlateList } from '../../src/app/protocol';
 import { RemakeView } from '../../src/app/remakeview';
 import { ShopView } from '../../src/app/shopview';
 import { emptyStock, ensure, record, type Stock } from '../../src/app/stock';
-import { boardNeed } from '../../src/app/stockneeds';
+import { barNeed, boardNeed } from '../../src/app/stockneeds';
 import type { MatchAsk } from '../../src/convert/match';
 import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
 import { skpToScene } from '../../src/index';
@@ -55,7 +55,7 @@ const open = async (book: Stock = emptyStock(), asks: readonly MatchAsk[] = [], 
   nest.set(list, out.shapes!, out.prints ?? null);
   furn.set(list, out.prints ?? null);
   await furn.ready();
-  const remake = new RemakeView({ goods: () => Promise.resolve(goods && goods(furn.aparts, list)), stock: () => Promise.resolve({ book: () => book, site: () => '한강', need: boardNeed }) }, d, furn, nest, draws, edges);
+  const remake = new RemakeView({ goods: () => Promise.resolve(goods && goods(furn.aparts, list)), stock: () => Promise.resolve({ book: () => book, site: () => '한강', need: boardNeed, bar: barNeed }) }, d, furn, nest, draws, edges);
   remake.set(list, out.shapes!);
   const picked = { at: null as { row: number; nth: number } | null };
   const view: ShopView = new ShopView({ show: () => { root.replaceChildren(); view.render(root); }, refresh() {}, light() {}, reveal() {}, stage: () => null, modal() {}, toNest() {}, remake: () => Promise.resolve(remake), picked: () => picked.at }, d, furn, nest, draws, edges);

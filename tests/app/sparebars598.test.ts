@@ -10,6 +10,7 @@ import { installLocalization } from '../../src/app/i18n';
 import { burn, type KeptParts, type Numbered, numbering, packParts, pinned, readParts, redoOf } from '../../src/app/partnos';
 import type { PartPrints, PlateList } from '../../src/app/protocol';
 import { RecutView } from '../../src/app/recut';
+import { boardsFor, fitsOf } from '../../src/app/remakejob';
 import { DEFAULT_UNITS } from '../../src/app/units';
 import { openingScope, sceneToPlates } from '../../src/convert/platesjob';
 import { skpToScene } from '../../src/index';
@@ -112,6 +113,26 @@ describe('598차: 남은 각재를 원재로', () => {
     expect([[0, 1, 2, 3].map((k) => of(row('다리'), k)).sort(), of(row('쪽대'), 1), of(row('보'), 0)]).toEqual([legs, `남은 부품 ${no('보')}번에서`, '']);
     // 인쇄할 쪽도 같은 이름과 자리
     expect([...t.bars.pack()!.querySelectorAll('h4')].map((x) => x.textContent)).toEqual(heads);
+  });
+  it('622차: 부품 하나만 다시 만들 때도 남은 각재를 권한다. 고른 부품만 쓰는 중이 아니어도 보이고, 쓸 수 있는 데의 길이로 고르며, 켰다고 기억한 것은 뺀다', () => {
+    const t = setup();
+    const { no, $ } = t;
+    const row = (name: string): number => t.b.list.rows.findIndex((r) => r.names[0] === name);
+    const offers = (name: string): unknown[] => { const x = t.bars.oneOf(row(name)); return 'why' in x ? [x.why] : fitsOf(boardsFor(x, null, 'mm').boards, x.size, x.turn, 'mm').map(({ board: b, seat }) => [b.from, b.part?.no ?? 0, b.n, b.length, seat.spare]); };
+    const want = [['part', no('빗장'), 1, 655, 0], ['part', no('보'), 1, 1100, 596], ['new', 0, 1, 3600, 3096]];
+    const near = (l: unknown[]): unknown[] => (l as (string | number)[][]).map((x) => x.map((v) => (typeof v === 'number' ? Math.round(v) : v)));
+    expect([near(offers('쪽대')), near(offers('다리'))]).toEqual([want, [['part', no('다리'), 4, 615, 0], ['new', 0, 1, 3600, 2996]]]);
+    (t.recut as unknown as { on: boolean }).on = false;
+    expect(near(offers('쪽대'))).toEqual(want);
+    (t.recut as unknown as { on: boolean }).on = true;
+    t.draw();
+    const box = $<HTMLInputElement>(`[data-spare="${no('다리')}"]`)!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    t.saw();
+    // 넷을 모두 이 배치에 쓴다: 켰다고 하기 전이라도 쓰기로 한 것이다
+    $('.bar-burn')!.click();
+    expect(near(offers('다리'))).toEqual([['new', 0, 1, 3600, 2996]]);
   });
   it('켰다고 하면 쓴 만큼 기억해 다시 고를 수 없고, 되돌릴 수 있다. 토막을 함께 적으면 따로 센다', () => {
     const t = setup();

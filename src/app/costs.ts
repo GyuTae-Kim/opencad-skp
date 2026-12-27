@@ -11,11 +11,11 @@ import { amountOf, type Currency, split } from './money';
 import type { Unit } from './owners';
 import type { WorkItem } from './worksum';
 
-export const GROUPS = { board: '원판', bar: '각재', edge: '엣지', goods: '철물', work: '가공' } as const;
+export const GROUPS = { board: '원판', bar: '각재', edge: '엣지', goods: '철물', paint: '도료', work: '가공' } as const;
 export type Group = keyof typeof GROUPS;
 export const GROUP_KEYS = Object.keys(GROUPS) as Group[];
 /** 수량을 세는 말과 값의 이름 */
-export const PERS = { sheet: ['장', '한 장 값'], each: ['개', '한 개 값'], m: ['m', '1 m 값'], ft: ['ft', '1 ft 값'] } as const;
+export const PERS = { sheet: ['장', '한 장 값'], each: ['개', '한 개 값'], can: ['통', '한 통 값'], m: ['m', '1 m 값'], ft: ['ft', '1 ft 값'] } as const;
 export type Per = keyof typeof PERS;
 export const perOf = (p: Per): 1 | 100 => (p === 'm' || p === 'ft' ? 100 : 1);
 

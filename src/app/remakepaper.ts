@@ -27,6 +27,8 @@ export interface Paper {
   pic: string | null;
   edges: Mixed[];
   goods: Mixed[];
+  /** 622차: 각재다 */
+  bar: boolean;
   warn: string[];
   label: LabelText;
   draw(room: readonly [w: number, h: number]): HTMLElement;
@@ -52,8 +54,8 @@ export function remakePages(l: readonly Paper[], { list, shapes, bold }: { list:
         ...x.about.map((m) => p(m)),
         ...x.warn.map((s) => p([s], 'redo-warn')),
         h('div', { class: 'redo-two' },
-          h('div', {}, ...lines('켜는 법', x.cut), ...lines('엣지', x.edges), ...lines('다시 산 철물', x.goods)),
-          h('div', {}, ...(x.pic ? [pic, p(['빗금 친 데는 쓰지 못하는 자리이고, 점선은 톱으로 켜는 줄입니다. 결은 배치도의 가로 방향입니다.'], 'draw-how')] : [p(['켤 자리가 지금 배치에 없습니다. 작업장에서 이 한 장을 다시 고르세요.'], 'redo-warn')]))),
+          h('div', {}, ...lines(x.bar ? '자르는 법' : '켜는 법', x.cut), ...lines('엣지', x.edges), ...lines('다시 산 철물', x.goods)),
+          h('div', {}, ...(x.pic ? [pic, p([x.bar ? '빗금 친 데는 쓰지 못하는 자리입니다. 그림의 높이는 실제보다 크게 그렸습니다.' : '빗금 친 데는 쓰지 못하는 자리이고, 점선은 톱으로 켜는 줄입니다. 결은 배치도의 가로 방향입니다.'], 'draw-how')] : [p(['켤 자리가 지금 배치에 없습니다. 작업장에서 이 한 장을 다시 고르세요.'], 'redo-warn')]))),
         h('div', { class: 'redo-label', style: `width:${LABEL_W}mm;height:${LABEL_H}mm` }, label),
       );
       return h('div', { class: 'redo-page' }, head, page);

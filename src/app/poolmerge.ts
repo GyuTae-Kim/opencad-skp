@@ -12,7 +12,7 @@ import { siteLetter } from './partno';
 import { readKept } from './keep';
 import { cutKeys, dropped, isHeld, type Laid, type LaidSheet, mergeLaid, type Spot, tidy } from './laid';
 import { type Job, jobAt, jobNo, kinOf, pieceAt, type Pool, siteOf } from './pool';
-import { type DonePiece, type KeptDone, type Mask, mergeExtras, mergeMarks, renamed, retimed, type Timed } from './shopmarks';
+import { type DonePiece, type KeptDone, type Mask, mergeExtras, mergeMarks, mergeRedo, renamed, retimed, type Redo, type Timed, type Unredo } from './shopmarks';
 
 export interface PoolMerged {
   /** 이 기기에 새로 더해진 부품의 수와, 한쪽에서 풀어 풀린 부품의 자리(PieceId.at) */
@@ -133,6 +133,9 @@ export function mergePools(mine: Pool, theirs: Pool, kept: (job: Job) => KeptDon
   out.other = both.other;
   for (const [id, site] of theirs.gone) if (!mine.gone.some(([x]) => x === id) && !mine.jobs.some((x) => x.id === id)) mine.gone.push([id, site]);
   mine.next = mine.gone.reduce((m, [id]) => Math.max(m, id + 1), mine.next);
-  mine.done = tidy({ ...mine.done, list, ...(extra.length ? { extra } : {}), ...(times.length ? { when: times } : {}), ...(both.laid ? { laid: both.laid } : {}) });
+  // 622차: 다시 만든 기록과 뺀 것. 번호와 자리를 이쪽 현장의 것으로
+  const [redo, unredo] = [theirs.done.redo ?? [], theirs.done.unredo ?? []].map((l) => l.flatMap((x) => { const job = to.get(siteOf(x.no)); return job ? [{ ...x, no: jobNo(job.id, x.no - jobNo(siteOf(x.no), 0)) }] : []; })) as [Redo[], Unredo[]];
+  const redone = mergeRedo(mine.done, { redo: redo.map((x) => { const p = spots.get(x.at); return { ...x, at: p?.at ?? '', path: p?.path ?? x.path }; }), unredo });
+  mine.done = tidy({ ...mine.done, redo: undefined, unredo: undefined, ...redone, list, ...(extra.length ? { extra } : {}), ...(times.length ? { when: times } : {}), ...(both.laid ? { laid: both.laid } : {}) });
   return out;
 }

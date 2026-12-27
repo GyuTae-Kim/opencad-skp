@@ -3,7 +3,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { boardsFor, extrasOf, fitsOf, type OneBase, redoAt, relaid, seatOne } from '../src/app/remakejob';
-import { mergeMarks, mergeRedo, packDone, type Pieces, readDone, type Redo, voided } from '../src/app/shopmarks';
+import { mergeMarks, mergeRedo, packDone, type Pieces, readDone, type Redo, settledRedo, voided } from '../src/app/shopmarks';
+import { barRests } from '../src/app/laidbars';
 import { sheetMark } from '../src/app/nestview';
 import { emptyStock, ensure, record, type Stock } from '../src/app/stock';
 
@@ -53,13 +54,62 @@ describe('621차: 어느 판에서 다시 켜나', () => {
   });
 });
 
+describe('622차: 각재와 설계가 바뀌어 남은 부품', () => {
+  const bar = (o: Partial<OneBase> = {}): OneBase => ({ lot: 'B', thick: 45, mats: ['미송'], size: [700, 0], turn: false, board: { length: 3600, width: 0, kerf: 4, trim: 0 }, bar: { ends: [[], []], side: 30 }, typed: [], laid: null, rests: [], ...o });
+  const needs = { kind: 'bar' as const, name: '미송', dims: [45, 30], mark: 'b' };
+  const stick = (stock: Stock, long: number, n = 1, dims = [45, 30]): number => { const { id } = ensure(stock, { kind: 'bar', name: '미송', dims, size: [long], off: true }); record(stock, { day: '2026-12-01', why: 'count', site: '', lines: [[id, n]] }); return id; };
+  it('각재는 드는 토막 가운데 가장 짧은 것부터다. 길이가 꼭 맞으면 톱날 폭이 없어도 든다. 단면이 다르거나 배치에 든 것은 뺀다', () => {
+    const stock = emptyStock();
+    for (const long of [1500, 700, 699, 2400]) stick(stock, long);
+    stick(stock, 900, 2, [45, 45]);
+    const laid = { sheets: [], bars: [{ no: 2, lot: 'B', thick: 45, board: { length: 2400, width: 30, kerf: 4, trim: 0 }, scrap: { length: 2400, width: 0 }, spots: [], cuts: [], rest: [] }] };
+    const { boards, passed } = boardsFor(bar({ laid }), { stock, site: '한강', need: needs }, 'mm');
+    const fits = fitsOf(boards, [700, 0], false, 'mm');
+    expect([fits.map(({ board: b, seat }) => [b.from, b.length, seat.spare]), passed]).toEqual([[['book', 700, 0], ['book', 1500, 796], ['new', 3600, 2896]], { thick: 2, spoken: 1, tight: 0, small: 1 }]);
+  });
+  it('각재의 새 자리는 배치의 원재 쪽에 굳은 원재로 들고 원판은 그대로다. 자르던 원재에 남은 데면 톱날 폭 뒤에 놓는다', () => {
+    const sheets = [{ no: 1, lot: 'A', thick: 18, board: BOARD, spots: [], cuts: [], rest: [] }];
+    const old = { no: 5, lot: 'B', thick: 45, board: { length: 3600, width: 30, kerf: 4, trim: 0 }, spots: [{ at: 'a0', path: '', own: '', no: 7, unit: 3, x: 0, y: 0, dx: 700, dy: 0 }], cuts: [], rest: [] };
+    const b = bar({ laid: { sheets, bars: [old], barsOut: ['a0', 'z'] }, rests: [{ no: 5, rest: 0, x: 704, length: 2896, width: 0, kerf: 4, over: false }] });
+    const [desk, fresh] = fitsOf(boardsFor(b, null, 'mm').boards, b.size, b.turn, 'mm').map((f) => relaid(b, f, [{ row: 0, nth: 0 }], pieces));
+    expect([desk!.no, desk!.laid.bars!.map((x) => x.spots.map((s) => [s.gone ?? '', s.x, s.dx])), desk!.laid.barsOut, desk!.laid.sheets]).toEqual([5, [[['bad', 0, 700], ['', 704, 700]]], ['z'], sheets]);
+    expect([fresh!.no, fresh!.laid.bars!.map((x) => [x.no, x.hand ?? '', x.board.length, x.spots.map((s) => [s.gone ?? '', s.x])])]).toEqual([6, [[5, '', 3600, [['bad', 0]]], [6, 'on', 3600, [['', 0]]]]]);
+    expect(barRests({ ...old, spots: [...old.spots, { ...old.spots[0]!, x: 1500, dx: 500 }, { ...old.spots[0]!, x: 2100, dx: 700, gone: 'free' }] })).toEqual([[704, 792], [2004, 92], [2804, 796]]);
+  });
+  it('남은 부품은 성한 네모에만 앉히고 여유를 빼지 않는다. 몇 번의 것인지 배치에 적어 다시 고르지 않게 한다', () => {
+    const part = { no: 12, unit: 2, size: [900, 500, 18], room: [100, 0, 760, 500] as const, tape: 0, n: 2, spoken: 1 };
+    const b = base({ parts: [part], size: [760, 300] });
+    const { boards, passed } = boardsFor(b, null, 'mm');
+    const [fit] = fitsOf(boards, b.size, b.turn, 'mm');
+    const { laid } = relaid(b, fit!, [{ row: 0, nth: 1 }], pieces);
+    expect([fit!.board.from, passed.spoken, laid.sheets.map((x) => [x.scrap, x.from, x.spots.map((s) => [s.at, s.x, s.y]), x.rest])]).toEqual(['part', 1, [[{ length: 900, width: 500, room: [100, 0, 760, 500] }, { no: 12, unit: 2 }, [['a1', 100, 0]], [[100, 304, 760, 196]]]]]);
+    // 왼쪽 끝에서 오른쪽 끝까지 켜는 줄까지: 성한 네모의 두 옆과 부품의 위
+    expect(laid.sheets[0]!.cuts).toEqual([[96, 0, 96, 500], [860, 0, 860, 500], [100, 300, 860, 300]]);
+  });
+});
+
 describe('621차: 다시 만든 기록', () => {
+  it('622차: 한쪽에서 뺀 기록은 합쳐도 되살아나지 않는다. 그 뒤에 되돌렸으면 남고, 고친 파일로 이어 자리를 비운 것도 같은 기록이다', () => {
+    const [a, b] = [redo(), redo({ t: 200, nth: 2, at: 'a1', path: '00000001' })];
+    const both = { redo: [a, b] };
+    const less = settledRedo(both, { redo: [b] }, 300);
+    expect(less).toEqual({ redo: [b], unredo: [{ t: 100, no: 7, nth: 1, off: 300 }] });
+    for (const got of [mergeRedo(less, both), mergeRedo(both, less), mergeRedo({ redo: [{ ...a, at: '' }, b] }, less)]) expect(got).toEqual(less);
+    const back = settledRedo(less, both, 300);
+    expect([back, mergeRedo(less, back), mergeRedo(back, less)]).toEqual([{ redo: [{ ...a, back: 301 }, b] }, { redo: [{ ...a, back: 301 }, b] }, { redo: [{ ...a, back: 301 }, b] }]);
+    // 되돌린 것을 다시 뺀다
+    expect(mergeRedo(back, settledRedo(back, {}, 290)).redo).toBeUndefined();
+    // 만들자마자 같은 때에 되돌린 것도 뺀 것이다
+    expect(mergeRedo({ redo: [a] }, settledRedo({ redo: [a] }, {}, 100))).toEqual({ unredo: [{ t: 100, no: 7, nth: 1, off: 100 }] });
+    const file = JSON.parse(JSON.stringify(packDone({ list: [], ...back, unredo: less.unredo! }))) as unknown;
+    expect([readDone(file)!.redo, readDone(file)!.unredo]).toEqual([back.redo, less.unredo]);
+  });
   it('적었다 읽어도 그대로이고 못 읽을 줄은 버린다. 두 기기의 것은 한 번씩만 모은다. 고친 파일에서는 GUID의 길로 찾는다', () => {
     const l = [redo({ goods: [['abc', 2]] }), redo({ t: 200, nth: 2, at: 'a1', path: '00000001', why: 3 })];
     const file = JSON.parse(JSON.stringify(packDone({ list: [], redo: l }))) as { r: unknown[] };
     expect(readDone(file)!.redo).toEqual(l);
     expect(readDone({ ...file, r: [...file.r, ['a', '', 7, 1, 9, '2026-12-27', 1, 1, 1, []], ['a', '', 7, 1, 1, '어제', 1, 1, 1, []], 3] })!.redo).toEqual(l);
-    expect(mergeRedo([l[1]!], [l[0]!, l[1]!]).map((x) => x.t)).toEqual([100, 200]);
+    expect(mergeRedo({ redo: [l[1]!] }, { redo: [l[0]!, l[1]!] }).redo!.map((x) => x.t)).toEqual([100, 200]);
     expect(redoAt([redo({ at: '' }), redo({ at: '', path: '0000000f' })], pieces)).toEqual([{ row: 0, nth: 0 }, null]);
   });
   it('다른 기기에서 앞의 판에 한 표시는 합쳐도 새 판에 붙지 않는다. 다시 만든 뒤에 한 표시는 남는다', () => {
