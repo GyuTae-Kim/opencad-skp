@@ -283,6 +283,10 @@ const VOID_SITES: Record<string, How> = {
   'barview.ts this.submit': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'nestview.ts this.start': { n: 1, inner: [['src/app/nestview.ts', 'start', /await this\.run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'nestview.ts this.saveDxf': { n: 1, inner: [['src/app/nestview.ts', 'saveDxf', /await this\.run\([\s\S]*\} catch \(e\) \{[\s\S]*this\.done\(/]] },
+  // 624차: 라우터 프로그램의 조각 받기(펼친 자리에 까닭과 「다시 시도」), 짓기와 묶어 받기(try·catch — 까닭은 답의 자리와 알림 칸에)
+  'nestview.ts fill': { n: 3, inner: [['src/app/nestview.ts', 'routeForm', /await import\('\.\/routeview'\);[\s\S]*\} catch \(e\) \{[\s\S]*라우터 프로그램을 받지 못했습니다/]] },
+  'routeview.ts this.run': { n: 1, inner: [['src/app/routeview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
+  'routeview.ts this.saveAll': { n: 1, inner: [['src/app/routeview.ts', 'saveAll', /await buildZip\(list\);[\s\S]*\} catch \(e\) \{[\s\S]*프로그램을 묶지 못했습니다/]] },
   // 612차: 켜는 차례의 합(셈하지 못하면 합을 비우고 콘솔에 — 원판마다의 차례는 따로 나온다), 치수 도면에서 고른 앞(가구 나누기는 거절하지 않는다)
   'nestview.ts this.sawTotal': { n: 2, inner: [['src/app/nestview.ts', 'sawTotal', /await pace\([^\n]*\)\.catch\(\(e: unknown\) => console\.error\(e\)\);/]] },
   'sizeview.ts this.furn.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },

@@ -40,8 +40,8 @@ const lengthOf = ({ a, b, round }: Part): number => (round ? round.r * Math.abs(
 /** 고리의 넓이(호의 활꼴까지, 반시계면 +) */
 const areaOf = (parts: readonly Part[]): number => parts.reduce((s, { a, b, round }) => s + cross(a, b) / 2 + (round ? (round.r ** 2 * (round.sweep - Math.sin(round.sweep))) / 2 : 0), 0);
 
-/** 도형들 → 이어진 토막. 호는 늘 반시계로 적혀 있으므로 앞뒤 토막에 이어지는 쪽으로 돌린다. way: 도는 쪽(+1 반시계). 이어지지 않으면 null */
-export function chain(segs: readonly Seg[], way: 1 | -1): Part[] | null {
+/** 도형들 → 이어진 토막. 호는 늘 반시계로 적혀 있으므로 앞뒤 토막에 이어지는 쪽으로 돌린다. way: 도는 쪽(+1 반시계). 이어지지 않으면 null. slack: 이어진 것으로 볼 틈(없으면 좌표의 끝자리만큼) */
+export function chain(segs: readonly Seg[], way: 1 | -1, slack?: number): Part[] | null {
   const n = segs.length;
   if (n === 1 && segs[0]!.kind === 'circle') {
     const { c, r } = segs[0]!;
@@ -52,6 +52,7 @@ export function chain(segs: readonly Seg[], way: 1 | -1): Part[] | null {
   const ends = segs.map((s): [P2, P2] => (s.kind === 'arc' ? ([s.from, s.to].map((t): P2 => [s.c[0] + s.r * Math.cos(t), s.c[1] + s.r * Math.sin(t)]) as [P2, P2]) : s.kind === 'line' ? [s.a, s.b] : [s.c, s.c]));
   const first = Math.max(0, segs.findIndex((s) => s.kind === 'line'));
   const reach = ends.reduce((m, [p, q]) => Math.max(m, ...p.map(Math.abs), ...q.map(Math.abs)), 0);
+  const near = slack ?? 1e-6 * reach + 1e-9;
   const from = (back: boolean): Part[] | null => {
     const out: Part[] = [];
     let at = ends[first]![back ? 1 : 0];
@@ -61,11 +62,11 @@ export function chain(segs: readonly Seg[], way: 1 | -1): Part[] | null {
       const [p, q] = ends[i]!;
       const turned = s.kind === 'arc' && (k ? gap(q, at) < gap(p, at) : back);
       const [a, b] = turned ? [q, p] : [p, q];
-      if (!(gap(a, at) <= 1e-6 * reach + 1e-9)) return null;
+      if (!(gap(a, at) <= near)) return null;
       out[i] = s.kind === 'arc' ? { a, b, round: { c: s.c, r: s.r, sweep: (turned ? -1 : 1) * ((((s.to - s.from) % FULL) + FULL) % FULL) } } : { a, b };
       at = b;
     }
-    return gap(at, ends[first]![back ? 1 : 0]) <= 1e-6 * reach + 1e-9 ? out : null;
+    return gap(at, ends[first]![back ? 1 : 0]) <= near ? out : null;
   };
   // 호뿐인 고리는 두 쪽으로 다 이어질 수 있다: 도는 쪽이 맞는 것
   const all = [from(false), ...(segs[first]!.kind === 'arc' ? [from(true)] : [])].filter((x) => x !== null);

@@ -74,6 +74,9 @@ const HTML_LINES: Record<string, number> = {
   // 623차: 문의 앞모습(hingepaper.ts의 doorSvg — 좌표와 수뿐, 이름은 넣지 않는다) — 화면과 종이
   'src/app/hingeview.ts': 1,
   'src/app/hingepaper.ts': 1,
+  // 624차: 라우터의 길(routepaper.ts의 routeSvg — 좌표와 부품 번호, X · Y뿐) — 화면과 종이, 선의 본(공구의 차례로 정한 색과 점선)
+  'src/app/routeview.ts': 2,
+  'src/app/routepaper.ts': 1,
   // 621차: 다시 만들 한 장의 자리(nestview.ts의 sheetSvg — 좌표와 번호, 옮긴 「다시」뿐, 파일 글 없음) — 화면과 종이
   'src/app/remakeview.ts': 1,
   'src/app/remakepaper.ts': 1,
@@ -119,7 +122,7 @@ const REGEXPS: [string, RegExp][] = [
 ];
 
 describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규식', () => {
-  it('HTML 자리 91줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
+  it('HTML 자리 94줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
     const bad: string[] = [];
     const lines: Record<string, number> = {};
     const slots = new Set<string>();
@@ -134,7 +137,7 @@ describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규
         });
     }
     expect(lines, '파일별 HTML 자리 줄(새 자리는 값 출처를 표에 판정한 뒤)').toEqual(HTML_LINES);
-    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(91);
+    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(94);
     expect([...slots].sort(), '끼움 식 이름(파일 글이 HTML 자리에 들 수 있는 새 이름이면 textContent·글 마디로)').toEqual(SLOTS);
     for (const [f, call, ok] of LABEL_CALLS) {
       const args = [...read(f).matchAll(call)].map((m) => m[1]!.trim());

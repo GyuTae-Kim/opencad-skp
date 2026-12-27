@@ -5,10 +5,10 @@
  * - X는 벽마다 잰 자리(fitjob.ts Walls의 수직 줄에서 오른쪽으로), y는 벽의 줄에서 방 쪽, 장면은 첫 벽의 X와 −y다. 옆 벽은 잰 귀의 각대로 돌려 놓는다(619차 — 그 벽의 장도 벽과 나란하다). 귀에서 옆 줄의 앞까지의 폭은 앞뒤의 깊이에 따라 달라 가장 넓은 데로 본다(reach). 귀에 ㄱ자 장을 놓으면 그 장이 직각이라 옆 벽을 직각으로 놓고, 옆 벽의 장을 벽이 가장 들어온 데까지 앞으로 민다
  * - 623차: 직각으로 놓은 옆 벽의 장은 뒤가 벽과 나란하지 않아 그 사이가 쐐기 모양으로 빈다. 그 폭을 자리마다 잰다(behind). 상판은 참 벽을 따라 깎아 그 위를 덮고, 상판이 없는 줄은 사람이 고르면 덮는 판을 더한다(coverRing)
  * - 재지 않은 귀의 각과 바닥은 곧은 것으로 보고 그렇다고 준다(guessed). 폭을 잰 높이에서 너무 먼 데는 모르는 것이라 폭을 주지 않는다
- * - 상판은 벽의 줄(배부름과 기움)을 따라 뒤와 옆을 깎은 고리다. 귀에서는 귀까지 가는 줄의 상판이 벽까지 가고 다른 줄의 것이 그 앞에 맞댄다
+ * - 상판은 벽의 줄(배부름과 기움)을 따라 뒤와 옆을 깎은 고리다. 624차: 귀에서 만나는 벽은 그 벽의 배부름까지 따른다(lined — 전에는 기움만 따라, 배부른 옆 벽에서 상판과 필러가 걸리거나 떴다). 귀에서는 귀까지 가는 줄의 상판이 벽까지 가고 다른 줄의 것이 그 앞에 맞댄다
  * - 일의 양: 잰 점의 수, 장의 삼각형 수 × 꼭짓점의 수(ㄱ자인가)
  */
-import { type Corner, freshCorner, type N, type P2, type Site, Walls } from './fitjob';
+import { type BowAt, type Corner, freshCorner, Line, type N, type P2, type Site, Walls } from './fitjob';
 import type { CabBody, RunAsk } from './protocol';
 
 /** 벽 하나를 어떤 틀에 놓나: 장면의 오른쪽 · 방 쪽 · X와 y가 0인 자리, 장의 뒤를 벽의 줄에서 띄운 만큼 */
@@ -79,16 +79,24 @@ export function framesOf(asks: readonly WallAsk[], at: 0 | 1, top: number, squar
   /** 옆 벽이 위로 가며 방 쪽으로 들어온 만큼 */
   const lean = (w: Walls, k: 0 | 1, x0: number): number => heights(w, 0, top).reduce((m, z) => { const x = k ? w.right(z, 0) : w.left(z, 0); return x === null ? m : Math.max(m, k ? x0 - x : x - x0); }, 0);
   main.frame.push += lean(two, far, ys[far]);
+  // 귀에서 만나는 벽의 배부름을 서로 싣는다. 장이 앞으로 나온 만큼(push)은 가장 나온 데로 이미 셈했다
+  const beside = lined(one, at, fromCorner(b.site, far, (ys[1] - ys[0]) / long));
+  Object.assign(main, { walls: beside, frame: { ...main.frame, site: beside.site } });
+  const other = lined(two, far, fromCorner(a.site, at, xs[1] - xs[0]));
   const push = lean(one, at, xs[at]) + (Math.max(0, skew) * (ys[1] - ys[0])) / (long * Math.hypot(1, skew)) + bowOf(two);
   if (t) {
     const [sin, cos] = [t / Math.hypot(1, t), 1 / Math.hypot(1, t)];
     const u: [number, number] = [0 - sin, at ? 0 - cos : cos];
-    const frame: Frame = { u, n: at ? [0 - cos, sin] : [cos, sin], o: [xs[at] - ys[far] * u[0], 0 - ys[far] * u[1]], site: second.site, push };
-    return [main, { frame, walls: two, ends: ys, guessed: second.guessed, tilt: t }];
+    const frame: Frame = { u, n: at ? [0 - cos, sin] : [cos, sin], o: [xs[at] - ys[far] * u[0], 0 - ys[far] * u[1]], site: other.site, push };
+    return [main, { frame, walls: other, ends: ys, guessed: second.guessed, tilt: t }];
   }
-  const frame: Frame = at ? { u: [0, -1], n: [-1, 0], o: [xs[1], ys[0]], site: second.site, push } : { u: [0, 1], n: [1, 0], o: [xs[0], 0 - ys[1]], site: second.site, push };
-  return [main, { frame, walls: two, ends: ys, guessed: second.guessed, tilt: 0, ...(skew ? { skew: { at: ys[far], by: skew } } : {}) }];
+  const frame: Frame = at ? { u: [0, -1], n: [-1, 0], o: [xs[1], ys[0]], site: other.site, push } : { u: [0, 1], n: [1, 0], o: [xs[0], 0 - ys[1]], site: other.site, push };
+  return [main, { frame, walls: other, ends: ys, guessed: second.guessed, tilt: 0, ...(skew ? { skew: { at: ys[far], by: skew } } : {}) }];
 }
+/** 배부름을 귀에서 잰 거리로. end: 그 벽의 어느 끝이 귀인가, wide: 그 벽의 폭 */
+const fromCorner = (site: Site | null, end: 0 | 1, wide: number): BowAt[] => (site?.bow ?? []).map(({ x, out }) => ({ x: x === null ? null : end ? wide - x : x, out }));
+/** 벽의 틀에 귀에서 만나는 벽의 배부름을 싣는다. at: 귀가 이 벽의 어느 끝인가 */
+const lined = (w: Walls, at: 0 | 1, bow: BowAt[]): Walls => (new Line(bow.map((x) => [x.x, x.out])).known ? new Walls({ ...w.site, beside: at ? [[], bow] : [bow, []] }) : w);
 const low = (w: Walls): number => least(w.site.widths.flatMap((x) => (x.z === null || x.w === null || x.l === null ? [] : [x.z])));
 
 /** 높이 z0 ~ z1에 깊이 deep인 장이 놓일 수 있는 X. corner: 그 끝은 옆 벽의 장의 뒷줄까지다(own: 그 끝까지 가는 줄이라 깊은 데까지 비켜야 한다). 재지 않은 데에 걸리면 null */
@@ -96,7 +104,7 @@ export function rangeOf(wall: Wall, z0: number, z1: number, deep: number, corner
   const { walls, ends, frame } = wall;
   const side = (k: 0 | 1): number | null => {
     if (corner?.at === k) { const by = corner.push * Math.hypot(1, wall.tilt) + (corner.own ? Math.max(0, wall.tilt) * (frame.push + deep) : 0); return k ? ends[1] - by : ends[0] + by; }
-    const l = heights(walls, z0, z1).flatMap((z) => [0, frame.push + deep].map((y) => (k ? walls.right(z, y) : walls.left(z, y))));
+    const l = heights(walls, z0, z1).flatMap((z) => [0, ...walls.turns(k, 0, frame.push + deep), frame.push + deep].map((y) => (k ? walls.right(z, y) : walls.left(z, y))));
     return l.some((v) => v === null) ? null : k ? least(l as number[]) : most(l as number[]);
   };
   const [p, q] = [side(0), side(1)];
@@ -135,7 +143,7 @@ export function topRing(wall: Wall, from: number, to: number, wallward: readonly
   const { walls } = wall;
   const end = (k: 0 | 1, y: number): number => (butt?.at === k ? (k ? wall.ends[1] - reachAt(butt.front, Math.max(0, y), wall.tilt) : wall.ends[0] + reachAt(butt.front, Math.max(0, y), wall.tilt)) : wallward[k] ? ((k ? walls.right(z, Math.max(0, y)) : walls.left(z, Math.max(0, y))) ?? (k ? to : from)) : k ? to : from);
   /** 뒤의 귀: 벽이 비스듬하면 끝의 벽을 따라간 자리다 */
-  const rear = (k: 0 | 1): number => { let x = end(k, 0); if (!wall.skew || !wallward[k]) return x; const by = (end(k, 1000) - x) / 1000; const x0 = x; for (let i = 0; i < 8; i++) x = x0 + by * backAt(wall, x); return x; };
+  const rear = (k: 0 | 1): number => { let x = end(k, 0); if (!wall.skew || !wallward[k]) return x; const [x0, by] = [x, end(k, 1) - x]; for (let i = 0; i < 8; i++) { const y = backAt(wall, x); x = y > 1 ? end(k, y) : x0 + by * y; } return x; };
   const [p, q] = [rear(0), rear(1)];
   const back: P2[] = [p, ...walls.bow.within(p, q), q].map((x) => [x, backAt(wall, x)]);
   // 기둥은 뒤의 변에서 네모로 따낸다. 끝에 걸친 것은 귀에서 따낸다
@@ -149,7 +157,9 @@ export function topRing(wall: Wall, from: number, to: number, wallward: readonly
     const right = line.filter(([x]) => x > b + 0.05);
     line = [...left, ...(a > p + 0.05 ? [[a, backAt(wall, a)] as P2] : []), [a, deep], [b, deep], ...(b < q - 0.05 ? [[b, backAt(wall, b)] as P2] : []), ...right];
   }
-  return [...line, [end(1, deep), deep], [end(0, deep), deep]];
+  /** 옆 벽이 꺾이는 데: 뒤의 변보다 앞의 것만 */
+  const bends = (k: 0 | 1, y: number): P2[] => (wallward[k] && butt?.at !== k ? walls.turns(k, Math.max(0, y), deep).map((v): P2 => [end(k, v), v]) : []);
+  return [...line, ...bends(1, line.at(-1)![1]), [end(1, deep), deep], [end(0, deep), deep], ...bends(0, line[0]![1]).reverse()];
 }
 
 /** 앞의 한쪽 귀를 비운 ㄱ자 장: 방의 귀에 닿는 쪽(0 왼쪽, 1 오른쪽)과, 그 장이 벽을 따라 낸 두 다리의 깊이(long: 이 벽을 따라간 쪽의 깊이, side: 옆 벽을 따라간 쪽의 깊이) */

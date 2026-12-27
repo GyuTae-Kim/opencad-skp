@@ -393,6 +393,7 @@ function wallsOf({ site }: Side, [from, to]: readonly [number, number], ends: re
   return {
     widths, corners: ([0, 1] as const).map((k) => ({ a: null, b: null, c: null, deep: 1000, by: (0 - slope(k)) * 1000, long: null })) as Site['corners'],
     floor: site ? site.floor.map((x) => ({ ...x, x: x.x === null ? null : x.x + base - x0 })) : [0, to - from].map((x) => ({ x, back: 0, front: 0 })), ceiling: [], bow: [], things: [],
+    ...(site?.beside ? { beside: site.beside.map((l, k) => (ends[k as 0 | 1] ? l : [])) as Site['beside'] & {} } : {}),
   };
 }
 

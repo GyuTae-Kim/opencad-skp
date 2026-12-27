@@ -439,6 +439,8 @@ const OPEN: Record<string, [code: RegExp, why: string][]> = {
   ],
   'app/attrview.ts': [[/^\s*box\.focus\(\);$/, '여는 자리 — 「전체 값 보기」가 연 글 칸'] ],
   'app/exporter.ts': [[/el\.querySelector<HTMLElement>\('button\.primary'\)\?\.focus\(\);/, '여는 자리 — 그림 저장 창의 PNG 저장']],
+  // 624차: 공구를 더하면 그 첫 칸으로
+  'app/routeview.ts': [[/-d"\]`\)\?\.focus\(\);$/, '여는 자리 — 더한 공구의 지름 칸(누른 단추의 바로 위에 생긴다)']],
   // 559차: 3D 파일 저장 창 — 만들기·취소 뒤 옮기는 초점은 preventScroll
   'app/exportmesh.ts': [[/^\s*save\.focus\(\);$/, '여는 자리 — 3D 파일 저장 창의 「저장」']],
   // 561차: 축척 글을 읽지 못한 채 「인쇄」를 누르면 고칠 칸으로(3.3.1 — 칸이 보이게 굴린다)
@@ -570,7 +572,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 621차 다시 만들기: 다시 그린 뒤 보던 칸 · 잘못된 칸 · 다 된 다음의 인쇄 단추(remakeview.ts), 여는 제목과 돌아온 단추 · 기록을 뺀 다음(shopview.ts) +6(모두 preventScroll)
     // 622차 칠하기와 사이에 끼울 공정: 펴고 접으면 그 단추(platesview.ts), 고친 묶음 · 답을 다시 그린 뒤 보던 칸(paintview.ts) 둘, 끼운 공정을 다시 그린 뒤의 칸(leadview.ts) +4(모두 preventScroll)
     // 623차 문의 경첩과 쇼바: 펴고 접으면 그 단추, 구멍의 틀을 열면 그 첫 칸(platesview.ts), 표를 다시 그린 뒤 보던 칸 · 더한 줄의 첫 칸 · 답을 다시 그린 뒤 보던 칸(hingeview.ts) +5(모두 preventScroll)
-    expect(calls).toBe(178);
+    // 624차 라우터 프로그램: 공구를 더하면 그 지름 칸(표), 칸 묶음을 다시 그린 뒤 보던 칸 · 공구를 지운 다음의 단추 · 답을 다시 그린 뒤 보던 단추(routeview.ts) +4
+    expect(calls).toBe(182);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

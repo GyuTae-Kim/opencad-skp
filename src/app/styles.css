@@ -3253,6 +3253,38 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin: 0;
 }
 
+/* 624차: 프로그램마다 새 쪽에 */
+.print-route .route-card + .route-card {
+  break-before: page;
+}
+
+.print-route .route-pic {
+  margin: 3mm 0;
+  padding: 0;
+  border: 0;
+  break-inside: avoid;
+}
+
+.print-route .route-pic svg {
+  max-height: 120mm;
+}
+
+.print-route dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 1mm 4mm;
+  margin: 0 0 3mm;
+}
+
+.print-route dd {
+  margin: 0;
+}
+
+.print-route .route-files {
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
 .lead-print .lead-bar {
   border-color: #000;
   background: linear-gradient(to right, #777 var(--part), #fff var(--part));
@@ -6285,6 +6317,124 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   width: 100%;
   max-height: 300px;
   print-color-adjust: exact;
+}
+
+/* 624차 라우터 프로그램: 그림은 종이처럼 흰 바탕에. 길은 공구마다 색과 선의 꼴이 다르다(routepaper.ts) */
+.route-slot > .route {
+  margin-top: 6px;
+}
+
+.route-tool {
+  margin-top: 8px;
+}
+
+.route-tool > .file-acts {
+  margin: 4px 0 0;
+}
+
+.route-lots,
+.route-holes {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.route-lots > .nest-field > span,
+.route-holes > .nest-field > span {
+  overflow-wrap: anywhere;
+}
+
+.route-pic {
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.route-pic svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  print-color-adjust: exact;
+}
+
+.route-pic .nest-board {
+  fill: #fff;
+  stroke: #555;
+}
+
+.route-pic .nest-part {
+  fill: #f1f5f9;
+  stroke: #94a3b8;
+}
+
+.route-pic svg text {
+  fill: #334155;
+  text-anchor: middle;
+}
+
+.route-path {
+  fill: none;
+  stroke-width: 1.3px;
+  vector-effect: non-scaling-stroke;
+}
+
+.route-path circle {
+  vector-effect: non-scaling-stroke;
+}
+
+.route-tab {
+  fill: none;
+  stroke: #dc2626;
+  stroke-width: 4px;
+  vector-effect: non-scaling-stroke;
+}
+
+.route-zero path {
+  fill: none;
+  stroke: #111;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.route-zero circle,
+.route-pic svg .route-zero text {
+  fill: #111;
+}
+
+.route-key {
+  margin: 6px 0 2px;
+  padding: 0;
+  font-size: 12.5px;
+  list-style: none;
+}
+
+.route-key > li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.route-look {
+  flex: 0 0 30px;
+  padding: 3px;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.route-look svg {
+  display: block;
+  width: 100%;
+  height: 6px;
+}
+
+.route-look path {
+  fill: none;
+  stroke-width: 2.5px;
+}
+
+.route-undone {
+  margin-bottom: 0;
 }
 
 /* 614차 치수를 바꾼 가구: 폭 · 높이 · 깊이 세 칸이 한 줄에. 까닭은 부품마다 한 줄 */

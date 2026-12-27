@@ -748,6 +748,16 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 623차: 문의 경첩과 쇼바 — 인쇄한 날짜, 살필 것의 목록, 줄 번호와 열 머리글(칸의 접근 이름), 자리와 힘(수), 쇼바의 이름과 값, 그 밖은 틀 열쇠
   'app/paintjob.ts': [['mix`도료 ${called(p)}: 횟수와 칠하는 넓이', 'dict']],
   'app/hingepaper.ts': [["r.flags.join(' · ')", 'dict'], ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same']],
+  // 624차: 라우터 프로그램 — 인쇄한 날짜와 파일의 이름들, 「무엇: 까닭 (수)」의 틀, 빈 칸의 이름들, 자리의 폭, 받은 파일들
+  'app/routepaper.ts': [["h('p', { class: 'draw-doc' }, `${doc} · ${", 'same'], ["s.files.join(' · ')", 'file']],
+  'app/routeview.ts': [
+    ["F(l.map((m) => mixText(m)).join(' · '));", 'dict'],
+    ['mix`${listed(head)}: ${F(uiText(why))}`', 'dict'],
+    ['mix`${said} (${F(value)})`', 'dict'],
+    ["l.fields.map((f) => uiText(FIELD_NAMES[f])).join(', ')", 'dict'],
+    ['return `X ${this.n(x0)} ~ ${', 'num'],
+    ["this.say([F(names.join(', '))]);", 'file'],
+  ],
   'app/hingestore.ts': [["const plain = comma ? t.replace(", 'code']],
   'app/hingeview.ts': [
     ["l.map((s) => this.n(s)).join(', ')} ${this.unit.name}`", 'num'],
@@ -1125,7 +1135,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 621차 다시 만들기와 겹쳐 놓인 묶음: 사전 +8 · 같음 +2 · 수 +2 · 파일 글 +1 · 화면에 적지 않음 +1
     // 622차 칠하기와 사이에 끼울 공정, 각재 다시 만들기: 사전 +12 · 같음 +1 · 수 +2 · 파일 글(도료의 이름) +1
     // 623차 문의 경첩과 쇼바, 쐐기의 폭과 칠할 부품이 없는 현장: 사전 +10 · 같음 +1 · 수 +7 · 화면에 적지 않음 +2
-    expect(counts).toEqual({ dict: 498, same: 68, num: 91, file: 66, code: 30 });
+    // 624차 라우터 프로그램: 사전 +4 · 같음 +1 · 수 +1 · 파일 글(받은 파일의 이름) +2
+    expect(counts).toEqual({ dict: 502, same: 69, num: 92, file: 68, code: 30 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -27,6 +27,13 @@ describe('617차: 벽의 폭을 장들에 나누기', () => {
     const small = cab(400);
     expect(plans(3600, [small, small, small, small], [{ from: 900, to: 1700, kind: 'open' }, { from: 2975, to: 3600, kind: 'cab' }], [25, 775, 1375, 2175, 2975]).line!.slice(2)).toEqual([1725, 450, 2175, 400, 2575, 400]);
   });
+  it('624차: 폭이 나누어떨어지지 않는 장이 섞여도 왼쪽 틈을 모두 대어 가장 가까운 이음을 준다', () => {
+    // 750 · 562.5 · 525의 이음은 왼쪽 틈에서 750 · 1312.5 · 1837.5이고, 세로줄 852 · 1413 · 1926에 맞는 틈은 102 · 100.5 · 88.5다. 고른 97에서 필러가 넓은 만큼 조금 당긴다. 전에는 813 · 1413 · 1938(39와 12가 비낌)을 주었다
+    const own = cab(603.27, { limit: { lo: 450, hi: 750, step: 37.5 } });
+    const line = plans(1948, [own, own, own], [], [329, 852, 1413, 1926]).line!;
+    expect([line[1], line[3], line[5]]).toEqual([750, 562.5, 525]);
+    expect(Math.abs(line[0]! - 97)).toBeLessThan(2);
+  });
   it('자리가 정해진 것은 거기 두고 양쪽을 저마다 채운다. 기둥 옆에는 필러를 두고 창 옆에는 두지 않으며, 놓을 것이 없는 데는 비운다', () => {
     const sink = cab(800, { cab: 's', limit: null, mid: 1600 });
     expect(plans(2600, [cab(600), cab(600), sink, cab(600)]).even).toEqual([50, 550, 600, 600, 1200, 800, 2000, 550]);
