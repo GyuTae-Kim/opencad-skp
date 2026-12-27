@@ -6,7 +6,9 @@
  * - 무게는 함께 도는 부품(틀 · 유리 · 널)과 손잡이의 합이다. 부피는 그린 입체에서 잰다: 늘인 컴포넌트는 늘어난 채다. 판이 아니라 무게를 모르는 것이 있으면 사람이 따로 넣을 때까지 무게를 말하지 않는다
  * - 문의 앞에 덧댄 것(몰딩, 철물로 세지 않은 손잡이)도 무게에 넣는다: 문의 네모 안에서 앞에 닿았고 장의 앞면보다 뒤로 가지 않는 것이다
  * - 경첩 하나: 문의 경첩 쪽 변에 있는 철물과 컵 자리 가운데 축을 따라 겹치는 것들. 컵과 팔과 받침을 따로 그렸어도 하나다. 문의 절반이 넘게 긴 것(피아노 경첩)은 수로 세지 않는다. 변에서 먼 것은 경첩이 아니다(위로 여는 문이면 쇼바)
- * - 표: 높이 · 폭 · 무게까지면 몇 개(needOf). 어느 줄에도 들지 않으면 표에 없는 크기라고 준다. 옆으로 여는 문에만 쓴다: 위아래로 여는 문의 경첩은 무게를 다르게 받는다
+ * - 표: 높이 · 폭 · 무게까지면 몇 개(needOf). 어느 줄에도 들지 않으면 표에 없는 크기라고 준다. 옆으로 여는 문의 표와 위아래로 여는 문의 표(626차)는 따로다: 뒤의 것은 쇼바가 무게를 들고 경첩은 폭을 따라 는다. 한쪽 표만 넣었으면 다른 쪽 문은 견주지 않는다
+ * - 626차: 위아래로 여는 문의 폭은 문의 두 끝에 선 판의 바깥까지다(없으면 문의 폭). 회사의 표는 장의 폭으로 적고, 문은 그보다 2 ~ 4 mm 좁아 경계의 문을 모자라게 말할 수 있다. 두 짝으로 접는 문은 두 짝을 합친 무게로 보고, 두 짝을 잇는 경첩도 같은 수와 견준다
+ * - 626차: 상자보다 아주 큰 앞판은 문이 아니라 그 뒤 서랍의 앞판이다(clash.ts lidded). 문이면 「만들기 전 점검」에서 여는 쪽을 고른다
  * - 접는 문은 두 짝을 함께 본다: 옆으로 접으면 몸통에 단 짝의 경첩이 모두를 지고(펴서 닫은 때가 가장 멀다), 위로 접으면 쇼바가 둘을 든다
  * - 맨 위 경첩이 당겨지는 힘 = 무게 × 변에서 무게중심까지 ÷ 맨 위와 맨 아래 경첩의 거리. 사이의 경첩이 나눠 지는 몫은 빼지 않는다
  * - 드는 힘: 문 끝을 잡아 그 각에 세워 두는 힘. 문은 경첩 쪽 뒤 모서리에서 도는 것으로 본다. 위로 접는 문은 둘째 짝의 끝이 곧게 오르는 것으로 본다
@@ -16,7 +18,7 @@
  * - 일의 양: 문에 든 삼각형의 수, 문 × 그 가구의 부품의 수
  */
 import { massOf } from '../convert/bears';
-import { cupsIn, type Hinge, type Leaf, type Sight, snagsOf } from '../convert/clash';
+import { cupsIn, type Hinge, type Leaf, lidded, type Sight, snagsOf } from '../convert/clash';
 import type { V3 } from '../convert/remesh';
 import { actsOf } from '../convert/slides';
 import { G } from '../convert/tip';
@@ -33,11 +35,13 @@ const [DEEP, OFF, LONG, CUP] = [130, 40, 160, 90];
 const PIANO = 0.5;
 /** 경첩을 다는 옆판 쪽으로 볼 깊이(mm): 문의 뒤로, 변에서 안으로 */
 const [ARM, REACH] = [60, 60];
+/** 626차: 문의 두 끝을 받는 세운 판으로 볼 두께와, 문의 끝에서 떨어진 거리(mm) */
+const [POST, SIDE] = [60, 25];
 /** 새 경첩의 높이의 절반(mm): 지름 35 mm 컵에 나사 자리까지. 그린 것이 더 크면 그것 */
 const HALF = 26;
 
 export type Lack = 'dense' | 'odd' | 'side' | 'none' | 'long' | 'many' | 'body';
-export type Flag = 'few' | 'over' | 'one' | 'near' | 'far' | 'wide' | 'hit' | 'weak' | 'strong';
+export type Flag = 'few' | 'seam' | 'over' | 'one' | 'near' | 'far' | 'wide' | 'hit' | 'weak' | 'strong';
 /** 경첩 하나: 축을 따라 문의 낮은 끝(아래나 왼쪽)에서 가운데까지, 든 철물(solids의 번호), 축을 따라간 절반 */
 export interface Spot {
   at: number;
@@ -80,6 +84,9 @@ export interface Swing {
   /** 걸리는 부품들(solids의 번호)과 그 높이의 경첩(spots의 몇째) */
   hits: { spot: number; part: number; over: number }[];
   need: number | null;
+  /** 626차: 표와 견준 폭(위아래로 여는 문이면 두 옆판의 바깥까지)과, 접는 문의 두 짝을 이은 경첩의 수(다른 문은 null) */
+  wide: number;
+  seam: number | null;
   /** 맨 위 경첩이 당겨지는 힘(N) */
   pull: number | null;
   /** 여는 각마다 문 끝을 드는 힘(N) */
@@ -221,7 +228,9 @@ export function* hingesOf(model: Model, list: PlateList, furn: Pick<FurnView, 'a
   const { book } = ask;
   const doorOf = new Map(model.doors.map((x) => [x.leaf, x]));
   const rowOf = (k: number): number => furn.aparts[model.aparts[k]![0]!]!.row;
-  for (const [unit, { ask: { own, hard }, sight, fronts }] of model.units.entries()) {
+  for (const [unit, one] of model.units.entries()) {
+    const { ask: { own, hard }, sight } = one;
+    const { fronts } = lidded(one, (x) => !!ask.way(doorOf.get(x)?.key ?? ''));
     const acts = actsOf(fronts, (x) => ask.way(doorOf.get(x)!.key));
     const joined = new Set(fronts.joints.flatMap((j) => j.irons));
     const jobs: { leaves: Leaf[]; side: Hinge | null; maybe: readonly Hinge[]; fold: boolean }[] = [
@@ -276,9 +285,24 @@ export function* hingesOf(model: Model, list: PlateList, furn: Pick<FurnView, 'a
       const known = !lacks.size;
       const kg = known ? mass.reduce((s, m) => s + m.kg, 0) : null;
       const c = kg ? ([X, Y, Z].map((k) => mass.reduce((s, m) => s + m.kg * m.at[k]!, 0) / kg) as V3) : null;
-      const base: Swing = { doors, unit, side, fold, size, kg, grip, add, bare, odd, blank: [...blank], load, mid: c && [c[X] - lo[X], c[Z] - lo[Z], c[Y] - lo[Y]], arm: null, spots: [], ends: null, gap: null, hits: [], need: null, pull: null, lift: [], lf: null, tall: null, stay: null, n: null, share: null, stays: [], fits: [], more: [], tight: 0, lacks: [], flags: [] };
+      const base: Swing = { doors, unit, side, fold, size, kg, grip, add, bare, odd, blank: [...blank], load, mid: c && [c[X] - lo[X], c[Z] - lo[Z], c[Y] - lo[Y]], arm: null, spots: [], ends: null, gap: null, hits: [], need: null, wide: size[0], seam: null, pull: null, lift: [], lf: null, tall: null, stay: null, n: null, share: null, stays: [], fits: [], more: [], tight: 0, lacks: [], flags: [] };
       const flat = side ? upright(side) : maybe.every(upright);
-      if (flat) base.need = needOf(book.rules, root.hi[Z] - root.lo[Z], size[0], kg);
+      if (!flat && maybe.length && !maybe.some(upright)) {
+        // 두 끝에 선 판의 바깥까지. 옆 칸과 나눠 쓰는 칸막이도 두께를 모두 넣는다: 그 칸만 따로 짠 장의 폭이다.
+        // 맞대 붙인 옆 장의 판은 넣지 않는다: 문이 덮은 판만 보고, 안으로 들어앉은 문이면 가장 가까운 판이다
+        const posts = body.map((i) => sight.of(i)).filter((s) => s.hi[X] - s.lo[X] <= POST && s.hi[Y] > hi[Y] + 1 && Math.min(s.hi[Z], hi[Z]) - Math.max(s.lo[Z], lo[Z]) > 0.5 * size[1]);
+        /** 왼쪽 끝(way 1)이나 오른쪽 끝(way -1)을 받는 판의 바깥. 오른쪽은 뒤집어 왼쪽처럼 본다 */
+        const outer = (x: number, way: 1 | -1): number | null => {
+          const near = posts.map((s) => (way > 0 ? [s.lo[X], s.hi[X]] : [-s.hi[X], -s.lo[X]])).filter(([a, b]) => a! < x * way + SIDE && b! > x * way - SIDE);
+          const over = near.filter(([, b]) => b! > x * way + 0.05);
+          if (over.length) return over.reduce((m, [a]) => Math.min(m, a!), Infinity) * way;
+          return near.length ? near.reduce((m, s) => (s[1]! > m[1]! ? s : m))[0]! * way : null;
+        };
+        const [x0, x1] = [outer(lo[X], 1), outer(hi[X], -1)];
+        if (x0 !== null && x1 !== null) base.wide = Math.max(size[0], x1 - x0);
+      }
+      // 옆으로도 위로도 열 수 있는 것은 어느 표인지 모른다
+      if (flat || !maybe.some(upright)) base.need = needOf(flat ? book.rules : book.flaps, flat ? root.hi[Z] - root.lo[Z] : size[1], base.wide, kg);
       if (!side) { lacks.add('side'); out.push({ ...base, lacks: [...lacks] }); continue; }
       // ── 경첩의 수와 자리 ──
       const [axis, a] = flat ? ([Z, X] as const) : ([X, Z] as const);
@@ -307,21 +331,31 @@ export function* hingesOf(model: Model, list: PlateList, furn: Pick<FurnView, 'a
         }
         if (base.hits.length) flags.add('hit');
       }
-      if (flat) {
-        if (base.need === Infinity) flags.add('over');
-        if (spots.length > 1 && !long.length && kg && base.arm !== null) base.pull = (kg * G * Math.max(0, base.arm)) / (spots.at(-1)!.at - spots[0]!.at);
-        const short = base.need !== null && Number.isFinite(base.need) && !long.length ? base.need - spots.length : 0;
-        if (short > 0) {
-          if (spots.length) flags.add('few');
-          // 끝에서의 거리를 넣지 않았으면 있는 경첩의 두 끝 사이에서만 정한다
-          const [from, to] = book.near !== null ? [book.near, span - book.near] : spots.length > 1 ? [spots[0]!.at, spots.at(-1)!.at] : [1, 0];
-          if (to > from) {
-            const zone = (i: number): boolean => { const b = sight.of(i); const [p, q] = [inward * (b.lo[X] - edge), inward * (b.hi[X] - edge)]; return b.hi[Y] > root.hi[Y] && b.lo[Y] < root.hi[Y] + ARM && Math.min(p, q) < REACH && Math.max(p, q) > 0 && b.hi[Z] - b.lo[Z] < 0.5 * span; };
-            const block = [...body, ...fronts.drawers.flatMap((d) => [...d.own, ...d.rails])].filter(zone).map((i): [number, number] => [sight.of(i).lo[Z] - root.lo[Z], sight.of(i).hi[Z] - root.lo[Z]]);
-            const got = moreSpots(spots.map((s) => s.at), short, from, to, block, spots.reduce((m, s) => Math.max(m, s.half), HALF));
-            [base.more, base.tight] = [got.at, got.tight];
-          }
+      if (base.need === Infinity) flags.add('over');
+      const short = base.need !== null && Number.isFinite(base.need) && !long.length ? base.need - spots.length : 0;
+      if (short > 0) {
+        if (spots.length) flags.add('few');
+        // 끝에서의 거리를 넣지 않았으면 있는 경첩의 두 끝 사이에서만 정한다
+        const [from, to] = book.near !== null ? [book.near, span - book.near] : spots.length > 1 ? [spots[0]!.at, spots.at(-1)!.at] : [1, 0];
+        if (to > from) {
+          const zone = (i: number): boolean => { const b = sight.of(i); const [p, q] = [inward * (b.lo[a] - edge), inward * (b.hi[a] - edge)]; return b.hi[Y] > root.hi[Y] && b.lo[Y] < root.hi[Y] + ARM && Math.min(p, q) < REACH && Math.max(p, q) > 0 && b.hi[axis] - b.lo[axis] < 0.5 * span; };
+          const block = [...body, ...rest, ...fronts.drawers.flatMap((d) => [...d.own, ...d.rails])].filter(zone).map((i): [number, number] => [sight.of(i).lo[axis] - root.lo[axis], sight.of(i).hi[axis] - root.lo[axis]]);
+          const got = moreSpots(spots.map((s) => s.at), short, from, to, block, spots.reduce((m, s) => Math.max(m, s.half), HALF));
+          [base.more, base.tight] = [got.at, got.tight];
         }
+      }
+      // 접는 문의 두 짝을 이은 경첩
+      if (!flat && leaves.length === 2) {
+        const joint = fronts.joints.find((j) => leaves.includes(j.a) && leaves.includes(j.b));
+        const next = leaves[1]!;
+        const seen = spotsIn(sight, { own: next.own, irons: joint?.irons ?? [], lo: next.lo, hi: next.hi }, side);
+        if (!seen.long.length) {
+          base.seam = seen.spots.length;
+          if (base.seam && base.need !== null && Number.isFinite(base.need) && base.seam < base.need) flags.add('seam');
+        }
+      }
+      if (flat) {
+        if (spots.length > 1 && !long.length && kg && base.arm !== null) base.pull = (kg * G * Math.max(0, base.arm)) / (spots.at(-1)!.at - spots[0]!.at);
       } else {
         // ── 위아래로 여는 문 ──
         base.stays = rest;
@@ -372,7 +406,7 @@ export function rowsOf(l: readonly Swing[], nameOf: (x: Swing) => string): { of:
   const near = (a: number | null, b: number | null, by_: number): boolean => (a === null || b === null ? a === b : Math.abs(a - b) <= by_);
   const longs = (x: Swing): number[] => [...x.size, ...(x.mid ?? []), ...x.spots.map((s) => s.at), ...x.hits.map((q) => q.over), ...x.more];
   for (const x of l) {
-    const key = JSON.stringify([nameOf(x), x.side, x.fold, x.spots.length, x.need, x.hits.map((q) => q.spot), x.more.length, x.tight, x.stay?.name, x.n, x.bare, x.odd, x.lacks, x.flags]);
+    const key = JSON.stringify([nameOf(x), x.side, x.fold, x.spots.length, x.need, x.seam, x.hits.map((q) => q.spot), x.more.length, x.tight, x.stay?.name, x.n, x.bare, x.odd, x.lacks, x.flags]);
     const kin = by.get(key) ?? [];
     by.set(key, kin);
     const mine = longs(x);

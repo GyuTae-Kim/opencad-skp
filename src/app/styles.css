@@ -3253,6 +3253,50 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin: 0;
 }
 
+/* 626차: 가구마다의 답. 갈래가 여덟이라 글을 조금 줄이고, 가구 하나의 낱낱은 되도록 한 쪽에 */
+.print-survey table {
+  table-layout: fixed;
+  font-size: 9.5px;
+}
+
+.print-survey table th {
+  hyphens: auto;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+.print-survey th:first-child {
+  width: 12%;
+}
+
+.print-survey .survey-look {
+  font-weight: 700;
+}
+
+.print-survey h3 {
+  margin: 4px 0 2px;
+  font-size: 11px;
+}
+
+.print-survey .survey-kind {
+  break-inside: avoid;
+}
+
+.print-survey .survey-unit {
+  margin-top: 5mm;
+}
+
+.print-survey .survey-given {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 1px 6mm;
+  margin: 0;
+}
+
+.print-survey .survey-given dd {
+  margin: 0;
+}
+
 /* 624차: 프로그램마다 새 쪽에 */
 .print-route .route-card + .route-card {
   break-before: page;
@@ -6188,6 +6232,52 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 .paint-table small {
   color: var(--text-dim);
   white-space: nowrap;
+}
+
+/* 626차: 가구마다의 답은 기호와 수로. 색만으로 가르지 않는다. 표는 옆으로 굴리므로 줄을 나누지 않는다 */
+.survey-table th,
+.survey-table td {
+  padding-inline: 2px 5px;
+  white-space: nowrap;
+}
+
+.survey-table .paint-open td {
+  padding-inline: 0;
+  white-space: normal;
+}
+
+.survey-table .survey-look,
+.survey-head.survey-look {
+  color: var(--danger);
+}
+
+.survey-table .survey-none,
+.survey-table .survey-wait {
+  color: var(--text-dim);
+}
+
+.survey-card section + section {
+  margin-top: 8px;
+}
+
+.survey-card .nest-lots,
+.survey-first {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.survey .paint-row {
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.survey-head {
+  margin: 4px 0 0;
+  font-size: 12.5px;
 }
 
 .paint-faces {

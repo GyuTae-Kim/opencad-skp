@@ -10,7 +10,7 @@
  */
 import { pace } from './apartmesh';
 import { safeStorage } from './backdrop';
-import { heavyUnits, LB, LBF, type Model, modelOf, partsName } from './checkjob';
+import { heavyUnits, LB, LBF, type Model, modelFor, partsName } from './checkjob';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { printPages } from './exporter';
@@ -34,6 +34,7 @@ import { put } from './platetext';
 import { PAPERS } from './printscale';
 import type { PlateList } from './protocol';
 import { alikeOf, type Flag, type Lack, OPEN, type Pulled, railsOf, toBuy } from './railjob';
+import type { Goto, Item, Told } from './surveyjob';
 import { drawerSvg, railCsv, type RailLine, railPage, type RailSheet, railStyle } from './railpaper';
 import { editRails, freshKept, type KeptRails, loadRails, MOST, type N, type Rail, type RailBook, someRails } from './railstore';
 import { usesDecimalComma } from './units';
@@ -49,6 +50,8 @@ export interface RailHost {
   /** 살 레일이 달라졌다 */
   bought(): void;
   track(format: 'csv'): void;
+  /** 626차: 답을 새로 냈거나, 다른 화면도 쓰는 무게를 고쳤다 */
+  fresh?(): void;
 }
 const SKIP = { 'data-i18n-skip': '' };
 /** 한 번에 그리는 줄 */
@@ -110,7 +113,21 @@ export class RailView {
   }
   open(): void {
     this.opened = true;
-    if (!this.got) void this.run();
+    if (!this.got || this.made !== this.inputs()) void this.run();
+  }
+  /** 626차: 셈에 든 것들의 글(hingeview.ts와 같다) */
+  private made = '';
+  private inputs(): string {
+    const store = safeStorage();
+    const crossed = this.list?.rows.map((_, row) => +this.host.crossed(row)).join('') ?? '';
+    const { own, pick, dense } = this.kept;
+    return JSON.stringify([...(['d', 'e', 'x', 'g'] as const).map((k) => [...loadHeavy(store, k)]), loadRails(store), own, pick, dense, this.furn.kept?.ways, crossed]);
+  }
+  /** 다른 화면에서 고친 값이 여기의 답에 들었으면 다시 셈한다 */
+  recheck(): void {
+    if (!this.opened || !this.got || this.made === this.inputs()) return;
+    this.got = null;
+    void this.run();
   }
   close(): void {
     this.opened = false;
@@ -142,13 +159,15 @@ export class RailView {
     const { list, d, furn } = this;
     if (!list) return this.idle();
     [this.busy, this.failed] = [true, false];
+    const made = this.inputs();
+    this.book = loadRails(safeStorage());
     this.redraw();
     try {
       if (!(await furn.ready())) throw new Error('가구를 나누지 못함');
       const goods = await this.host.goods();
       const counted = !!(await goods?.ready());
       if (!alive()) return;
-      this.model ??= (await pace(modelOf(d, list, furn, counted ? goods!.items() : []), alive)) ?? null;
+      this.model ??= await modelFor(d, list, furn, counted ? goods!.items() : [], alive);
       const { model } = this;
       if (!alive() || !model) return;
       const store = safeStorage();
@@ -166,6 +185,7 @@ export class RailView {
       }), alive);
       if (!alive()) return;
       this.got = got ?? null;
+      this.made = made;
     } catch (e) {
       console.error(e);
       if (alive()) this.failed = true;
@@ -174,11 +194,12 @@ export class RailView {
     this.busy = false;
     this.redraw();
     this.idle();
+    this.host.fresh?.();
   }
   /** 답이 나올 때까지 */
   async ready(): Promise<boolean> {
     if (this.busy) await new Promise<void>((ok) => { this.waits.push(ok); });
-    else if (!this.got && !this.failed) await this.run();
+    else if (!this.failed && (!this.got || this.made !== this.inputs())) await this.run();
     return !!this.got;
   }
 
@@ -414,7 +435,7 @@ export class RailView {
     const [dense, per] = this.inch ? ['lb/ft³', LB / 0.3048 ** 3] : ['kg/m³', 1];
     const [mass, kg] = this.inch ? ['lb', LB] : ['kg', 1];
     const [stiff, e] = this.inch ? ['psi', 0.006894757] : ['N/mm²', 1];
-    const cell = (part: 'd' | 'g' | 'e', key: string, name: Mixed, unit: string, by: number, most: number): HTMLElement => this.number(`${part}-${key}`, mix`${F(mixText(name))}(${F(unit)})`, Number(loadHeavy(safeStorage(), part).get(key) ?? 0) || null, by, (v) => { this.lost = !editHeavy(safeStorage(), key, v === null ? '' : String(+v.toFixed(5)), part); this.rehung(); }, { most });
+    const cell = (part: 'd' | 'g' | 'e', key: string, name: Mixed, unit: string, by: number, most: number): HTMLElement => this.number(`${part}-${key}`, mix`${F(mixText(name))}(${F(unit)})`, Number(loadHeavy(safeStorage(), part).get(key) ?? 0) || null, by, (v) => { this.lost = !editHeavy(safeStorage(), key, v === null ? '' : String(+v.toFixed(5)), part); this.rehung(); this.host.fresh?.(); }, { most });
     return [
       hint('재질의 밀도와 손잡이 하나의 무게, 바닥판의 처짐에 쓰는 결을 따라간 탄성 계수입니다. 「만들기 전 점검」과 「포장과 출고」의 것과 같습니다.'),
       h('div', { class: 'nest-fields' }, ...[...mats].flatMap(([key, name]) => [cell('d', key, joinMixed([name, ['밀도']]), dense, per, 3e4), cell('e', key, joinMixed([name, ['탄성 계수']]), stiff, e, 1e6)]), ...[...irons].map(([key, name]) => cell('g', key, name, mass, kg, 1e3))),
@@ -457,7 +478,7 @@ export class RailView {
     const said = h('p', { class: 'cmp-status', role: 'status', ...SKIP }, ...mixNodes(this.said));
     if (this.failed) return [h('p', { class: 'nest-error', role: 'alert' }, FAILED), said];
     if (!this.got) return [h('p', { class: 'cmp-status', role: 'status' }, '서랍과 레일을 찾는 중…'), said];
-    if (!this.got.length) return [h('p', { class: 'cmp-status', role: 'status' }, '서랍을 찾지 못했습니다.'), hint('레일이 판으로 읽혔으면 「철물 목록」에서 철물로 고르세요. 몸통에 딱 닿게 그린 통은 서랍끼리 그룹으로 묶여 있어야 합니다.'), said];
+    if (!this.got.length) return [h('p', { class: 'cmp-status', role: 'status' }, '서랍을 찾지 못했습니다.'), hint('레일이 판으로 읽혔으면 「철물 목록」에서 철물로 고르세요. 옆판이나 바닥에 딱 닿게 그린 통은 서랍끼리 그룹으로 묶여 있어야 합니다.'), said];
     const rows = this.rows();
     const odd = this.got.filter((x) => x.flags.length).length;
     const buys = this.buys();
@@ -466,7 +487,7 @@ export class RailView {
     return [
       h('p', { class: 'cmp-status', role: 'status', ...SKIP }, ...mixNodes(joinMixed([[`서랍 ${fmtCount(this.got.length)}개`], odd ? [`살필 서랍 ${fmtCount(odd)}개`] : this.book.rails.length ? ['표와 어긋난 서랍을 찾지 못했습니다'] : ['표를 넣으면 레일이 맞는지 견줍니다']]))),
       this.table(rows),
-      hint('빠진 서랍이 있으면 레일이 판으로 읽혀 서랍이 몸통에 붙은 것으로 보인 것일 수 있습니다. 「철물 목록」에서 그 레일을 철물로 고르세요. 몸통에 딱 닿게 그린 통은 서랍끼리 그룹으로 묶여 있어야 합니다.'),
+      hint('빠진 서랍이 있으면 레일이 판으로 읽혀 서랍이 몸통에 붙은 것으로 보인 것일 수 있습니다. 「철물 목록」에서 그 레일을 철물로 고르세요. 옆판이나 바닥에 딱 닿게 그린 통은 서랍끼리 그룹으로 묶여 있어야 합니다.'),
       ...(buys.length || had.length ? [
         h('h4', { class: 'nest-head' }, '살 레일'),
         ...(buys.length ? [h('ul', { class: 'nest-lots rail-buy', ...SKIP }, ...buys.map((x) => h('li', {}, ...mixNodes(this.buyText(x)))))] : []),
@@ -541,6 +562,72 @@ export class RailView {
         flags: [...x.flags.map((f) => uiText(FLAGS[f])), ...x.lacks.map((k) => uiText(LACKS[k]))], svg: x.lacks.includes('tilt') ? '' : drawerSvg(x, (mm) => this.n(mm)),
       })),
     };
+  }
+  // ───────────────────────── 626차: 가구마다 확인 ─────────────────────────
+
+  /** 살필 것 하나와 잰 값 */
+  private flagText(x: Pulled, f: Flag): Mixed {
+    const by = (more: Mixed): Mixed => joinMixed([[FLAGS[f]], more]);
+    if (f === 'heavy') return by(mix`표의 하중 ${F(this.heavy(x.rail!.kg!))}, 견준 무게 ${F(this.heavy(x.load!))}`);
+    if (f === 'wide' || f === 'narrow') return by(this.spareText(x));
+    if (f === 'off') return by(mix`왼쪽 틈 ${F(this.long(x.gaps![0]))}, 오른쪽 틈 ${F(this.long(x.gaps![1]))}`);
+    if (f === 'back') return by(mix`레일이 들어갈 깊이 ${F(this.long(x.depth!))}, 상자의 뒤에 남는 거리 ${F(this.long(x.behind!))}`);
+    if (f === 'length') return by(mix`그린 레일의 길이 ${F(this.long(x.drawn!))}`);
+    if (f === 'none') return by(mix`레일이 들어갈 깊이 ${F(this.long(x.depth!))}`);
+    if (f === 'block') return by(mix`문을 ${F(fmtNum(OPEN, 0))}° 열고 빼면 ${F(this.long(x.hit!.at))} 나온 뒤 ${put(this.model!.irons.get(x.hit!.to) ?? partsName(this.model!, this.list!, this.furn, [x.hit!.to]))}에 걸림`);
+    if (f === 'sag') return by(mix`바닥판의 처짐 ${F(this.sagText(x))}`);
+    return [FLAGS[f]];
+  }
+  /** 서랍마다의 답을 가구마다의 말로. 새로 셈하지 않는다. pull: 「만들기 전 점검」에 넣은 서랍마다의 물건(kg) */
+  tell(pull: number | null): Told[] {
+    const { got, model, book } = this;
+    if (!got || !model) return [];
+    const go = (key: string): Goto => ({ view: 'rail', key });
+    const buys = this.kept.buy.length > 0;
+    return got.flatMap((x): Told[] => {
+      const { unit } = model.units[x.unit]!;
+      const names = [this.name(x)];
+      const item = (text: Mixed, to = go(x.key)): Item => ({ names, text, go: to });
+      const TO: Partial<Record<Lack, string>> = { dense: 'fold-weights', goods: 'fold-load', table: 'fold-rails' };
+      const tilt = x.lacks.includes('tilt');
+      const { rail } = x;
+      return [{
+        unit, kind: 'rail', n: 1, finds: x.flags.map((f) => item(this.flagText(x, f))),
+        blinds: [
+          ...x.lacks.map((k) => item([LACKS[k]], go(TO[k] ?? x.key))),
+          ...(rail && rail.kg === null ? [item(['고른 레일의 하중을 넣지 않아 견디는지 보지 않음'], go('fold-rails'))] : []),
+          ...(rail && rail.gap === null ? [item(['고른 레일의 틈을 넣지 않아 상자의 폭이 맞는지 보지 않음'], go('fold-rails'))] : []),
+          ...(x.bare && book.gross ? [item([`무게를 넣지 않은 손잡이 ${fmtCount(x.bare)}개는 들지 않았습니다`], go('fold-weights'))] : []),
+          ...(tilt || x.goods === null || x.goods === 0 ? [] : !x.sag ? [item(['바닥판의 탄성 계수를 넣지 않았거나 받치는 것을 찾지 못해 처짐을 보지 않음'], go('fold-weights'))] : x.sag.ratio === null ? [item(['봐주는 처짐을 넣지 않아 바닥판이 넘는지 보지 않음'], go('fold-rails'))] : []),
+        ],
+        notes: x.guess ? [['앞판이 상자보다 아주 커서, 경첩을 그리지 않은 문일 수도 있음']] : [],
+      }, ...(pull !== null && x.goods !== null && Math.abs(pull - x.goods) > Math.max(0.5, 0.05 * x.goods) ? [{ unit, kind: 'rail' as const, finds: [item(mix`실은 물건을 두 화면에 다르게 넣음: 「서랍과 레일」 ${F(this.heavy(x.goods))}, 「만들기 전 점검」 ${F(this.heavy(pull))}`)] }] : []),
+      ...(tilt ? [] : [{ unit, kind: 'blank' as const, n: 1, blinds: x.drawn === null && !buys ? [item(['레일을 그리지 않았고 발주 목록에도 넣지 않음'])] : [] }])];
+    });
+  }
+  /** 무엇을 넣고 보았나: 이름과 값 */
+  values(): [name: Mixed, value: Mixed][] {
+    const { rails, least } = this.book;
+    const { dense } = this.kept;
+    return [[['레일의 표'], rails.length ? [`줄 ${fmtCount(rails.length)}개`] : ['값을 넣지 않음']], [['실을 물건의 밀도'], dense === null ? ['값을 넣지 않음'] : [F(this.inch ? `${fmtNum((dense * 28.316846592) / LB, 1)} lb/ft³` : `${fmtNum(dense, 2)} kg/L`)]], [['바닥판의 봐주는 처짐'], least === null ? ['값을 넣지 않음'] : mix`폭의 ${F(fmtNum(least, 0))}분의 1`]];
+  }
+  /** 그 서랍이나 묶음을 펴고 초점을 둔다 */
+  goTo(key: string): void {
+    const { body } = this;
+    if (key.startsWith('fold-')) { const el = body?.querySelector<HTMLElement>(`[data-rail="${key}"]`); el?.closest('details')?.setAttribute('open', ''); el?.focus({ preventScroll: true }); el?.scrollIntoView?.({ block: 'center' }); return; }
+    const rows = this.rows();
+    const at = rows.findIndex((q) => q.all.some((x) => x.key === key));
+    if (at < 0) return;
+    this.open_ = rows[at]!.of.key;
+    this.shown = Math.max(this.shown, at + 1);
+    this.redraw();
+    this.show3d(rows[at]!.all.find((x) => x.key === key)!);
+    const el = this.live?.querySelector<HTMLElement>(`[data-rail="row${at}"]`);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView?.({ block: 'center' });
+  }
+  private sagText(x: Pulled): string {
+    return this.inch ? `${fmtNum(x.sag!.mm / 25.4, 3)} in` : `${fmtNum(x.sag!.mm, 1)} mm`;
   }
   /** 작업 묶음에 넣을 쪽. 서랍이 없으면 null */
   async pack(alive: () => boolean): Promise<HTMLElement | null> {

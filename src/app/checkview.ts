@@ -17,7 +17,7 @@ import { boxOf, pace, runsOf } from './apartmesh';
 import { safeStorage } from './backdrop';
 import type { BarView } from './barview';
 import type { BearAsk, BearValues, Sagged } from './bearjob';
-import { CHECKS, checkAll, type Door, type Find, heavyUnits, type Key, LB, LBF, KEYS, type Model, modelOf, type Moved, partsName, type Place, type Report, type Values, type Way } from './checkjob';
+import { CHECKS, checkAll, type Door, type Find, heavyUnits, type Key, LB, LBF, KEYS, type Model, modelFor, type Moved, partsName, type Place, type Report, type Values, type Way } from './checkjob';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { printPages } from './exporter';
@@ -39,6 +39,7 @@ import { nameOf, num, save, table, text } from './partscsv';
 import { MARGIN, PAPERS } from './printscale';
 import type { PlateLay, PlateList, PlateLoop } from './protocol';
 import type { SetsView } from './setsview';
+import type { Goto, Item, Kind, Told } from './surveyjob';
 import { gather } from './sizeview';
 import { type Fig, figOf, figSvg, viewFor } from './steplay';
 import { normalizeRanges, subtractRanges } from './tree';
@@ -63,6 +64,8 @@ export interface CheckHost {
   out(): void;
   /** 607차: 문을 여는 법을 고쳤다(조립 차례가 달라질 수 있다) */
   rehung?(): void;
+  /** 626차: 답을 새로 냈거나, 다른 화면도 쓰는 밀도를 고쳤다 */
+  fresh?(): void;
   /** 618차: 묶음이 접혔거나 목록이 바뀌어 여기에 말할 자리가 없을 때 */
   notify?(text: string): void;
   /** 613차: 철물 구멍의 틀로 견준 것(기억한 틀이 없으면 null)과, 틀이 달라졌는지 볼 글 */
@@ -227,7 +230,32 @@ export class CheckView {
   }
   open(): void {
     this.opened = true;
-    void this.run();
+    // 626차: 지금의 값으로 낸 답이 있으면 그대로 쓴다. 「가구마다 확인」에서 누른 줄로 가는데 답을 새로 내면 그 줄이 사라진다
+    if (this.report && !this.busy && this.made === this.inputs()) this.draw();
+    else void this.run();
+  }
+  /** 626차: 셈에 든 것들의 글(hingeview.ts와 같다). 끈 갈래는 보이는 것만 가리므로 넣지 않는다 */
+  private made = '';
+  private inputs(): string {
+    const store = safeStorage();
+    const flat = this.list?.rows.some((r) => !r.bar);
+    const crossed = this.list?.rows.map((_, row) => +(this.nest.grainOf(row) === 'cross')).join('');
+    return JSON.stringify([this.kept.typed, this.furn.kept?.ways, this.furn.kept?.shelves, this.host.setsSign?.(), ...(['d', 'e', 'x', 'g'] as const).map((k) => [...loadHeavy(store, k)]), flat ? this.nest.unfit() : null, this.list?.rows.some((r) => r.bar) ? this.bars.tooLong() : null, crossed]);
+  }
+  /** 다른 화면에서 고친 값이 여기의 답에 들었으면 다시 셈한다 */
+  recheck(): void {
+    if (this.opened && this.report && !this.busy && this.made !== this.inputs()) void this.run();
+  }
+  /** 지금의 값으로 낸 답이 나올 때까지. 읽지 못한 칸이 있거나 셈하지 못했으면 false */
+  async ready(): Promise<boolean> {
+    const { list } = this;
+    for (let n = 0; n < 9 && list && this.list === list && !this.unread; n++) {
+      if (this.busy) await this.rest();
+      else if (this.failed) return false;
+      else if (this.report && this.made === this.inputs()) return true;
+      else await this.run();
+    }
+    return false;
   }
   close(): void {
     this.opened = false;
@@ -288,6 +316,7 @@ export class CheckView {
     // 앞의 점검은 버렸으므로 읽지 못한 칸이 있으면 도는 것이 없다
     if (typeof values === 'string') { this.busy = false; this.draw(); return this.idle(); }
     [this.busy, this.failed] = [true, ''];
+    const made = this.inputs();
     this.draw();
     try {
       // 나누는 동안 다시 나누기 시작했으면 그것까지. 나누지 못했으면 점검할 수 없다
@@ -303,14 +332,14 @@ export class CheckView {
       if (!alive() || !this.list) return;
       const { d, list, furn, shapes } = this;
       const ways = (this.ways ??= new Map(furn.kept?.ways));
-      this.model ??= (await pace(modelOf(d, list, furn, counted ? goods!.items() : []), alive)) ?? null;
+      this.model ??= await modelFor(d, list, furn, counted ? goods!.items() : [], alive);
       if (!alive() || !this.model) return;
       const flat = list.rows.some((r) => !r.bar);
       const sets = (await this.host.sets?.()) ?? null;
       if (!alive()) return;
       const got = await pace(checkAll({ d, list, furn, model: this.model, shapes, values, ways, boards: flat ? this.nest.unfit() : null, bars: list.rows.some((r) => r.bar) ? this.bars.tooLong() : null, sets, bears: this.bearing(counted ? goods : null, this.model), ...(this.host.layAt ? { layAt: (row: number, nth: number) => this.host.layAt!(row, nth) } : {}) }), alive);
       if (!got || !alive()) return;
-      [this.busy, this.report] = [false, got];
+      [this.busy, this.report, this.made] = [false, got, made];
       this.draw();
       if (this.tinted) this.tint(true);
     } catch (e) {
@@ -319,7 +348,7 @@ export class CheckView {
       [this.busy, this.failed, this.report] = [false, FAILED, null];
       this.draw();
     } finally {
-      if (alive()) this.idle();
+      if (alive()) { this.idle(); this.host.fresh?.(); }
     }
   }
   /** 끄지 않은 것들 */
@@ -597,7 +626,7 @@ export class CheckView {
     box.hidden = !doors.length;
     box.querySelector('summary')!.textContent = uiText(`문으로 본 것 ${fmtCount(doors.length)}짝을 여는 법`);
     // 고르던 칸의 초점을 잃지 않게 문이 달라졌을 때만 다시 만든다
-    const keys = doors.map((x) => x.key).join();
+    const keys = `${doors.map((x) => x.key).join()} ${doors.map((x) => +!!report?.led.has(x.leaf)).join('')}`;
     if (box.dataset.doors !== keys) box.querySelector('.check-ways')!.replaceChildren(...doors.map((x) => this.door(x)));
     box.dataset.doors = keys;
     const finds = bad || this.busy ? [] : this.finds;
@@ -657,7 +686,7 @@ export class CheckView {
       void this.furn.remember(() => ({ ways: [...ways].flatMap(([k, v]) => (v ? [[k, v] as const] : [])) })).then(() => this.host.rehung?.());
       void this.run();
     });
-    const how = leaf.still === 'slide' ? '옆으로 미는 문으로 봄' : leaf.still ? '고정된 것으로 보아 열지 않음' : x.tied ? '옆이나 위아래의 문짝에 이어 접는 문으로 봄' : leaf.read ? READ[leaf.read] : '경첩을 찾지 못함';
+    const how = this.report?.led.has(leaf) ? '서랍의 앞판으로 봄' : leaf.still === 'slide' ? '옆으로 미는 문으로 봄' : leaf.still ? '고정된 것으로 보아 열지 않음' : x.tied ? '옆이나 위아래의 문짝에 이어 접는 문으로 봄' : leaf.read ? READ[leaf.read] : '경첩을 찾지 못함';
     return h('label', { class: 'nest-field' }, h('span', SKIP, ...mixNodes(joinMixed([...(x.unit ? [mix`가구 ${F(String(x.unit.no))}`] : []), x.name, [how]]))), el);
   }
 
@@ -753,6 +782,7 @@ export class CheckView {
             el.removeAttribute('aria-invalid');
             this.lost = !editHeavy(safeStorage(), mark, v && String(+(Number(v) * per).toFixed(4)), part);
             void this.run();
+            this.host.fresh?.();
           });
           return h('label', { class: 'nest-field' }, h('span', SKIP, `${uiText(label)}(${unit})`), el);
         })));
@@ -811,6 +841,117 @@ export class CheckView {
     const to = Math.min(this.rows, l.length);
     const more = moreBtn(l.length, to, LINES, (_, end) => { this.rows = end; host.dataset.told = ''; this.shelves(); return host.querySelectorAll<HTMLElement>('input')[to]!; });
     host.replaceChildren(h('h4', { class: 'nest-head' }, '판마다 따로 넣는 무게'), hint('비우면 위의 하중을 넓이에 곱한 만큼입니다. 서랍의 밑판은 서랍마다의 물건을 씁니다.'), hint('전자레인지나 화분처럼 무거운 것 하나를 놓을 판은 한 자리에 몰린 무게와 그 가운데의 자리를 넣으세요. 고르게 놓은 하중에 더해 셈합니다.'), ...l.slice(0, to).map(row), ...(more ? [more] : []));
+  }
+
+  // ───────────────────────── 626차: 가구마다 확인 ─────────────────────────
+
+  /** 「만들기 전 점검」에 넣은 서랍마다의 물건(kg). 넣지 않았으면 null */
+  get pull(): number | null {
+    const v = this.values();
+    return typeof v === 'string' ? null : (v.bear?.pull ?? null);
+  }
+  /** 가구마다의 말. 새로 셈하지 않는다. 떠 있거나 파고든 것처럼 두 가구에 걸친 것은 두 가구에 모두 적는다 */
+  tell(): Told[] {
+    const { report, model, list, furn } = this;
+    if (!report || !model || !list) return [];
+    const { off } = this.kept;
+    const units = furn.units;
+    const by = new Map(units.flatMap((u) => u.own.map((i) => [i, u] as const)));
+    /** solids의 번호 → 가구. 철물은 든 조각의 것이다 */
+    const unitOf = (k: number): Told['unit'] => (units.length ? (model.aparts[k]!.map((i) => by.get(i)).find(Boolean) ?? 'loose') : null);
+    const unitsOf = (own: readonly number[]): Told['unit'][] => [...new Set(own.map(unitOf))];
+    const go = (key: string): Goto => ({ view: 'check', key });
+    const plain = (text: Mixed, to: Goto, names: readonly Mixed[] = []): Item => ({ names, text, go: to });
+    const out: Told[] = [];
+    const kindOf = (k: Key): Kind => (k === 'sag' ? 'sag' : k === 'tip' ? 'tip' : 'check');
+    // ── 살필 것: 자리마다 그 가구에 ──
+    for (const find of report.finds) {
+      if (off.includes(find.kind)) continue;
+      const places = new Map<Told['unit'], number>();
+      find.places.forEach((p, i) => { for (const u of unitsOf(p.own)) if (!places.has(u)) places.set(u, i); });
+      const kind = kindOf(find.kind);
+      // 자리를 모르는 것도 잃지 않는다
+      if (!find.places.length) places.set('loose', 0);
+      for (const [unit, place] of places) out.push({ unit, kind, finds: [plain(kind === 'check' ? mix`${F(uiText(CHECKS[find.kind]))}: ${F(mixText(find.text))}` : find.text, { view: 'check', find, place }, kind === 'tip' ? [] : [this.title(find)])] });
+    }
+    // ── 본 것과 보지 못한 것 ──
+    const seen = new Map(model.units.map((u) => [u.unit, u]));
+    for (const u of units.length ? units : [null]) {
+      const got = seen.get(u);
+      out.push({ unit: u, kind: 'check', n: 1, ...(got ? {} : { blinds: [plain(['판이 모자라 문과 서랍, 넘어짐을 보지 않음'], { view: 'furn' })] }) });
+      if (!got) out.push({ unit: u, kind: 'tip', n: 1, blinds: [plain(['판이 모자라 문과 서랍, 넘어짐을 보지 않음'], { view: 'furn' })] });
+    }
+    const hidden = off.filter((k) => kindOf(k) === 'check');
+    if (hidden.length) out.push({ unit: undefined, kind: 'check', blinds: [plain(mix`점검에서 끈 것: ${F(hidden.map((k) => uiText(CHECKS[k])).join(', '))}`, go(`on-${hidden[0]!}`))] });
+    for (const k of ['sag', 'tip'] as const) if (off.includes(k)) out.push({ unit: undefined, kind: k, blinds: [plain(mix`점검에서 끈 것: ${F(uiText(CHECKS[k]))}`, go(`on-${k}`))] });
+    const TO = { nest: { view: 'nest' }, bars: { view: 'bars' }, lap: go('field-lap'), ways: go('ways') } as const satisfies Record<string, Goto>;
+    for (const x of report.blind) {
+      if (!x.own) { out.push({ unit: undefined, kind: 'check', blinds: [plain(x.text, TO[x.go as 'ways'])] }); continue; }
+      for (const unit of unitsOf(x.own)) { const mine = x.own.filter((k) => unitOf(k) === unit); out.push({ unit, kind: 'check', blinds: [plain(x.text, x.go === 'edges' ? { view: 'edges', key: String(furn.aparts[model.aparts[mine[0]!]![0]!]!.row) } : TO[x.go as 'ways'], [partsName(model, list, furn, mine)])] }); }
+    }
+    // ── 처짐 ──
+    const values = this.values();
+    const bear = typeof values === 'string' ? undefined : values.bear;
+    if (!off.includes('sag')) for (const x of report.sagged) {
+      const names = [partsName(model, list, furn, [x.k])];
+      const { mats } = list.rows[furn.aparts[model.aparts[x.k]![0]!]!.row]!;
+      const mat = go(`mat-e-${matMark(mats)}`);
+      const why: Item[] = x.lack === 'load' ? [plain(['하중을 넣지 않아 셈하지 않음'], go('field-load'), names)]
+        : x.lack === 'e' ? [plain(['탄성 계수를 넣지 않아 셈하지 않음'], mat, names)]
+          : x.lack === 'hole' ? [plain(['크게 뚫거나 따내 네모로 볼 수 없어 셈하지 않음'], go('seen'), names)]
+            : x.lack === 'free' ? [plain(['받치는 것을 찾지 못해 셈하지 않음'], go('seen'), names)]
+              : [...(x.ratio === null ? [plain(['봐주는 처짐을 넣지 않아 넘는지는 보지 않음'], go('field-least'), names)] : []), ...(x.self ? [] : [plain(['밀도를 넣지 않아 제 무게는 빠짐'], go(`mat-d-${matMark(mats)}`), names)])];
+      out.push({ unit: model.units[x.unit]!.unit, kind: 'sag', n: 1, blinds: why, notes: bear && bear.creep === 1 && !x.lack ? [['오래 두어 더 처지는 만큼은 넣지 않음']] : [] });
+    }
+    // ── 넘어짐 ──
+    if (!off.includes('tip')) for (const x of report.tipped) {
+      const { unit, fronts } = model.units[x.unit]!;
+      const blinds: Item[] = [];
+      if (x.lack === 'dense') blinds.push(plain(['밀도를 넣지 않은 재질이 있어 셈하지 않음'], go('mat-d-')));
+      else if (x.lack === 'hung') blinds.push(plain(['바닥에 서지 않은 가구: 걸이의 자리를 넣지 않아 보지 않음'], go('field-hook')));
+      else if (x.lack === 'foot') blinds.push(plain(['바닥에 닿은 데를 찾지 못해 셈하지 않음'], go('seen')));
+      else {
+        if (x.hung) blinds.push(plain(['벽에 건 장: 벽과 앵커가 버티는지는 보지 않음'], go('seen')));
+        else if (x.poses.length > 1 && !bear?.push) blinds.push(plain(['누르는 힘을 넣지 않아 열린 문이나 서랍을 누를 때는 보지 않음'], go('field-push')));
+        if (fronts.drawers.length && !bear?.pull) blinds.push(plain(['서랍마다의 물건을 넣지 않아 빈 서랍으로 셈함'], go('field-pull')));
+        if (x.bare) blinds.push(plain([`무게를 넣지 않은 철물 ${fmtCount(x.bare)}개는 빠짐`], { view: 'goods' }));
+      }
+      out.push({ unit, kind: 'tip', n: 1, blinds, ...(x.lack || x.hung ? {} : { notes: [['홀로 선 것으로 봄']] }) });
+    }
+    return out;
+  }
+  /** 무엇을 넣고 보았나: 칸의 이름과 친 글, 재질마다의 밀도와 탄성 계수 */
+  given(): [name: Mixed, value: Mixed][] {
+    const { typed } = this.kept;
+    const { inch } = heavyUnits(this.d.units);
+    const store = safeStorage();
+    const [dense, stiff] = [loadHeavy(store), loadHeavy(store, 'e')];
+    const cell = (v: string | undefined, per: number, unit: string): string => (v ? `${fmtNum(Number(v) / per, 1)} ${unit}` : uiText('값을 넣지 않음'));
+    const mats = [...new Map((this.list?.rows ?? []).map((r) => [matMark(r.mats), r.mats] as const))].map(([mark, l]): [Mixed, Mixed] => [l.length ? joinMixed(l.map((m) => [nameText(m)]), ' / ') : ['재질 없음'], mix`${F(uiText('밀도'))} ${F(cell(dense.get(mark), inch ? LB / 0.3048 ** 3 : 1, inch ? 'lb/ft³' : 'kg/m³'))}, ${F(uiText('탄성 계수'))} ${F(cell(stiff.get(mark), inch ? 0.006894757 : 1, inch ? 'psi' : 'N/mm²'))}`]);
+    return [...FIELDS.map((k): [Mixed, Mixed] => [[F(this.labelOf(k))], k === 'ends' ? [typed[k] ? '완전히 물린 것으로' : '얹힌 것으로'] : typed[k].trim() ? [F(typed[k].trim())] : ['값을 넣지 않음']]), ...mats];
+  }
+  /** 그 줄이나 칸으로 */
+  goTo({ find, place = 0, key = '' }: Goto): void {
+    const { body } = this;
+    if (find) {
+      const same = (x: Find): string => mixText(joinMixed([[x.kind], this.title(x), x.text]));
+      let at = this.finds.indexOf(find);
+      // 그사이 다시 점검했으면 같은 말의 줄
+      if (at < 0) at = this.finds.findIndex((x) => same(x) === same(find));
+      if (at < 0) return;
+      if (at >= this.shown) { this.shown = at + 1; this.draw(); }
+      const row = body?.querySelector<HTMLElement>(`[data-check="${at}"]`);
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView?.({ block: 'center' });
+      this.go(this.finds[at]!, Math.min(place, this.finds[at]!.places.length - 1));
+      return;
+    }
+    const [what, rest = ''] = [key.slice(0, key.indexOf('-')), key.slice(key.indexOf('-') + 1)];
+    const el = body?.querySelector<HTMLElement>(key === 'ways' ? '.check-doors summary' : key === 'seen' ? '.check-seen summary' : what === 'field' ? `[data-check-field="${rest}"]` : what === 'on' ? `[data-check-on="${rest}"]` : `[data-check-mat^="${rest}"]`);
+    if (key === 'ways' || key === 'seen') el?.closest('details')?.setAttribute('open', '');
+    for (let up = el?.parentElement?.closest('details'); up; up = up.parentElement?.closest('details')) up.setAttribute('open', '');
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView?.({ block: 'center' });
   }
 
   // ───────────────────────── 종이와 CSV ─────────────────────────

@@ -162,6 +162,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['라우터 프로그램의 체크 둘(〃 — 624차)', [['routeview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, name\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['콘센트와 전선 구멍의 「같은 판 모두에」(〃 — 625차)', [['holeview.ts', /h\('label', \{ class: 'prow opt' \}, all, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['레일의 하중에 제 무게도 들어 있음(〃 — 625차)', [['railview.ts', /h\('label', \{ class: 'prow opt' \}, heavy, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['가구마다 확인의 「인쇄에 낱낱의 말도 넣기」(〃 — 626차)', [['surveyview.ts', /h\('label', \{ class: 'prow opt' \}, each, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['공정 시간과 납기의 하는 공정(〃 — 620차)', [['leadview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name' \}, NAMES\[STEPS\.indexOf\(s\)\]!\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['공정 시간과 납기의 「실제로 걸린 만큼 늘리거나 줄여 어림하기」(〃)', [['leadview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name' \}, '실제로/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['다시 만들기의 「짝까지 함께」(〃 — 621차)', [['remakeview.ts', /h\('label', \{ class: 'prow opt redo-both' \}, both, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -400,6 +401,8 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.hinge-pic svg': { row: 139, way: 'none', text: '문의 앞모습과 경첩의 자리' },
   // 624차: 라우터의 길을 그은 선의 본(글이 없다)
   '.route-look svg': { row: 140, way: 'none', text: '공구마다의 색과 선의 꼴' },
+  // 626차: 가구마다의 답(기호와 수)과 갈래의 짧은 이름 — 표가 옆으로 굴러 잘리지 않는다
+  '.survey-table th, .survey-table td': { row: 141, way: 'grows', text: '갈래의 짧은 이름과 가구의 이름, 답의 기호와 수' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -419,7 +422,7 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 140 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 141 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
@@ -474,11 +477,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 63곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 64곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(63);
+    expect(NAME_ROWS.length).toBe(64);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

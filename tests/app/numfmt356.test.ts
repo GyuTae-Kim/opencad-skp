@@ -134,6 +134,18 @@ const RAW: Record<string, string> = {
   'runview.ts F(this.len(Math.max(0, far)))': '〃',
   "hingeview.ts F(`${x.stay.lo === null ? '–' : this.lf(x.stay.lo / x.stay.n)} ~ ${x.stay.hi === null ? '–' : this.lf(x.stay.hi / x.stay.n)}`)": '수 도우미 — fmtNum으로 적은 값과 단위(this.lf)',
   'hingeview.ts F(mixText(row(q.part)))': '글자(부품의 이름)',
+  // 626차: 가구마다 확인의 낱낱과 위아래로 여는 문
+  'hingeview.ts F(mixText(partsName(this.model!, this.list!, this.furn, [q.part])))': '글자(부품의 이름)',
+  'hingeview.ts F(this.long(x.wide))': '수 도우미 — fmtNum으로 적은 길이와 단위',
+  'hingeview.ts F(this.needText(x))': '수 도우미 — fmtCount로 적은 경첩의 수(this.needText)',
+  'railview.ts F(fmtNum(least, 0))': '수 도우미 — fmtNum',
+  'railview.ts F(this.heavy(x.load!))': '수 도우미 — fmtNum으로 적은 무게와 단위(this.heavy)',
+  'railview.ts F(this.heavy(x.rail!.kg!))': '수 도우미 — fmtNum으로 적은 무게와 단위(this.heavy)',
+  'railview.ts F(this.long(x.depth!))': '수 도우미 — fmtNum으로 적은 길이와 단위',
+  'railview.ts F(this.long(x.drawn!))': '수 도우미 — fmtNum으로 적은 길이와 단위',
+  'railview.ts F(this.long(x.hit!.at))': '수 도우미 — fmtNum으로 적은 길이와 단위',
+  'railview.ts F(this.sagText(x))': '수 도우미 — fmtNum(this.sagText)',
+  'railview.ts put(this.model!.irons.get(x.hit!.to) ?? partsName(this.model!, this.list!, this.furn, [x.hit!.to]))': '글자(부품의 이름)',
   // 625차: 콘센트와 전선 구멍, 서랍과 레일
   'holeview.ts this.len(CLEAR)': '수 도우미 — fmtNum으로 적은 길이와 단위',
   'holeview.ts this.len(hole.r!)': '수 도우미 — fmtNum으로 적은 길이와 단위',
