@@ -442,7 +442,12 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   /** 앞판이 몸통의 앞면으로 조금 들어가 그려졌다: 붙은 것이 아니라 덧댄 것이다 */
   const sunk = (i: number, j: number): boolean => big(i) && S(i).lo[Y] < S(j).lo[Y] - 3 && S(i).hi[Y] - S(j).lo[Y] < 0.5 * wide(S(i), Y);
   /** j가 문짝 i를 두른 울거미의 살인가: 문의 두께 안에 든 좁은 것 */
-  const stile = (i: number, j: number): boolean => slab(j) && !big(j) && S(j).lo[Y] < S(i).hi[Y] && S(j).hi[Y] > S(i).lo[Y] && Math.max(wide(S(j), X), wide(S(j), Z)) <= Math.max(wide(S(i), X), wide(S(i), Z)) + 2 * WIDE;
+  const stile = (i: number, j: number): boolean => slab(j) && !big(j) && S(j).lo[Y] < S(i).hi[Y] && S(j).hi[Y] > S(i).lo[Y] && Math.max(wide(S(j), X), wide(S(j), Z)) <= spread(i) + 2 * WIDE;
+  /** 문짝의 긴 쪽. 623차: 경첩이 세로 살에만 닿은 넓고 낮은 문이면 그 살이 끼운 널이나 유리의 긴 쪽이다. 전에는 살의 길이로 견줘, 위로 여는 유리문의 긴 가로 살이 몸통의 것이 되고 문이 살 하나와 나머지로 갈렸다 */
+  const spread = (i: number): number => {
+    const long = (k: number): number => Math.max(wide(S(k), X), wide(S(k), Z));
+    return big(i) ? long(i) : next.get(i)!.reduce((m, { j }) => (big(j) && S(j).lo[Y] > S(i).lo[Y] - 1 && S(j).hi[Y] < S(i).hi[Y] + 1 ? Math.max(m, long(j)) : m), long(i));
+  };
   /** 나란한 두 앞판: 앞뒤로 어긋난 것이 두께의 4분의 1(18 mm면 4.5 mm)까지다. 615차까지는 3 mm보다 작을 때만이라, 앞면이 3 mm 어긋난 두 장의 앞판이 틈 없이 닿으면 한 문짝이 되었다 */
   const level = (i: number, j: number): boolean => { const most = Math.max(3, Math.min(wide(S(i), Y), wide(S(j), Y)) / 4); return Math.abs(S(i).lo[Y] - S(j).lo[Y]) < most && Math.abs(S(i).hi[Y] - S(j).hi[Y]) < most; };
   const flush = (i: number, j: number): boolean => big(i) && big(j) && level(i, j);

@@ -35,7 +35,7 @@ import { nameOf, num } from './partscsv';
 import { put } from './platetext';
 import type { KeepAsk, PlateList, RunAsk, RunMade, SizeAsk, SizeReport, SizeStop } from './protocol';
 import { type Block, type Edge, type Fail, type Limit, type N, type Placed, type Plan, planOf, type Want, type Way, WAYS } from './runjob';
-import { ellOf, framesOf, type Guess, type Post, rangeOf, reach, topRing, type Wall as Framed } from './runwall';
+import { behind, coverRing, ellOf, framesOf, type Guess, type Post, rangeOf, reach, topRing, type Wall as Framed } from './runwall';
 import { plainUnit, usesDecimalComma } from './units';
 
 export interface RunHost {
@@ -90,7 +90,7 @@ interface Draft {
   two: boolean;
   /** 이 벽의 어느 끝에서 옆 벽을 만나나, 줄마다 귀까지 가는 벽, 귀의 필러의 폭(null이면 문이 열리는 만큼) */
   corner: { at: At; low: At; high: At; gap: N };
-  on: { top: boolean; kick: boolean; sides: boolean };
+  on: { top: boolean; kick: boolean; sides: boolean; /** 623차: 비스듬한 벽과 장의 뒤 사이를 판으로 덮는다 */ cover: boolean };
   /** 상판과, 필러 · 걸레받이의 재질의 이름 */
   topMat: string;
   mat: string;
@@ -98,7 +98,7 @@ interface Draft {
 const freshWall = (): WallDraft => ({ wide: null, tall: null, things: [], low: [], high: [], way: { low: 'even', high: 'even' }, site: null, name: '' });
 const fresh = (inch: boolean): Draft => ({
   long: { least: inch ? 12.7 : 10, most: inch ? 101.6 : 100, legs: inch ? 101.6 : 100, lowH: null, lowD: null, hang: inch ? 1371.6 : 1400, highH: null, highD: null, topT: inch ? 38.1 : 30, out: inch ? 25.4 : 20, room: inch ? 3.175 : 5, inset: inch ? 50.8 : 50, thick: inch ? 19.05 : 18 },
-  walls: [freshWall(), freshWall()], two: false, corner: { at: 1, low: 0, high: 0, gap: null }, on: { top: true, kick: true, sides: true }, topMat: '', mat: '',
+  walls: [freshWall(), freshWall()], two: false, corner: { at: 1, low: 0, high: 0, gap: null }, on: { top: true, kick: true, sides: true, cover: false }, topMat: '', mat: '',
 });
 /** 기억한 것을 하나씩 확인한다. 617차에 적은 것은 벽 하나다 */
 function readDraft(v: unknown, first: Draft): Draft {
@@ -122,7 +122,7 @@ function readDraft(v: unknown, first: Draft): Draft {
   return {
     long: Object.fromEntries(Object.entries(first.long).map(([k, was]) => { const got = real(long[k]); return [k, got === null && !MAY.has(k as Long) ? was : got]; })) as Draft['long'],
     walls: [wallOf(one, long), wallOf(two)], two: e.two === true, corner: { at: at(corner.at, 1), low: at(corner.low, 0), high: at(corner.high, 0), gap: real(corner.gap) },
-    on: { top: on.top !== false, kick: on.kick !== false, sides: on.sides !== false }, topMat: typeof e.topMat === 'string' ? e.topMat : '', mat: typeof e.mat === 'string' ? e.mat : '',
+    on: { top: on.top !== false, kick: on.kick !== false, sides: on.sides !== false, cover: on.cover === true }, topMat: typeof e.topMat === 'string' ? e.topMat : '', mat: typeof e.mat === 'string' ? e.mat : '',
   };
 }
 /** 적어 둘 꼴: 잰 벽은 fitstore.ts의 꼴로 */
@@ -508,6 +508,44 @@ export class RunView {
     });
     return all.flat();
   }
+  /** 623차: 귀가 직각이 아닌데 ㄱ자 장을 놓은 옆 벽에서 줄마다 장이 선 데(그 벽의 X). 붙어 선 장은 한 데로 */
+  private wedges({ rows, frames }: Answer): { row: Row; from: number; to: number; z0: number; z1: number }[] {
+    if (!frames[1]?.skew) return [];
+    const { walls, long } = this.draft;
+    const end = this.endOf(1);
+    return ROWS_.flatMap((row) => {
+      const [mate, one] = [rows[0]![row], rows[1]![row]];
+      const box = (c: Cab, from: number, to: number): { row: Row; from: number; to: number; z0: number; z1: number } => ({ row, from, to, z0: this.baseOf(row, c), z1: this.baseOf(row, c) + this.tallOf(row, c) });
+      const out = (one.plan?.list ?? []).flatMap((p) => { const c = this.cabOf(walls[1][row][p.i]!.cab); return c ? [box(c, one.from + p.x, one.from + p.x + p.w)] : []; });
+      // 이 벽의 줄에 놓은 ㄱ자 장의 옆 다리도 옆 벽을 따라간다
+      const ell = mate.plan && mate.own && mate.ell >= 0 ? this.cabOf(walls[0][row][mate.ell]!.cab) : null;
+      const at = frames[1]!.ends[end] + (end ? -1 : 1) * frames[0]!.frame.push;
+      if (ell) out.push(end ? box(ell, at - ell.size[1], at) : box(ell, at, at + ell.size[1]));
+      out.sort((a, b) => a.from - b.from);
+      return out.reduce<typeof out>((l, x) => { const last = l.at(-1); if (last && x.from - last.to <= long.most! + 0.05 && Math.abs(x.z0 - last.z0) < 0.5 && Math.abs(x.z1 - last.z1) < 0.5) last.to = x.to; else l.push({ ...x }); return l; }, []);
+    });
+  }
+  /** 덮는 판들: 위장은 밑에서, 상판이 없는 아래 줄은 위에서 보인다 */
+  private covers(s: Answer): NonNullable<RunAsk['covers']> {
+    const { on, long } = this.draft;
+    if (!on.cover) return [];
+    return this.wedges(s).flatMap(({ row, from, to, z0, z1 }) => { const tall = row === 'low' && !this.tops(s).some((x) => x.w === 1 && Math.abs(x.z - z1) < 0.5); const ring = row === 'high' || tall ? coverRing(s.frames[1]!, from, to) : null; return ring ? [{ z: row === 'high' ? z0 : z1 - long.thick!, ring, wall: 1 as const }] : []; });
+  }
+  private wedgeText(s: Answer): Mixed[] {
+    const l = this.wedges(s);
+    if (!l.length) return [];
+    const { at } = s.frames[1]!.skew!;
+    const xs = l.flatMap((x) => [x.from, x.to]).sort((a, b) => Math.abs(a - at) - Math.abs(b - at));
+    const [near, far] = [behind(s.frames[1]!, xs[0]!), behind(s.frames[1]!, xs.at(-1)!)];
+    if (Math.max(near, far) < 1) return [];
+    const tops = this.tops(s).some((x) => x.w === 1);
+    const n = this.covers(s).length;
+    return [
+      mix`귀가 직각이 아닌데 ㄱ자 장은 직각이라, 옆 벽의 장 뒤가 벽에서 쐐기 모양으로 떨어집니다: 귀 쪽 ${F(this.len(Math.max(0, near)))}, 먼 쪽 ${F(this.len(Math.max(0, far)))}`,
+      ...(tops ? [['상판의 뒤는 벽을 따라 비스듬히 깎아 그 위를 덮습니다.']] : []),
+      ...(n ? [[`덮는 판 ${fmtCount(n)}장을 더합니다.`]] : l.some((x) => x.row === 'high') || !tops ? [['상판이 덮지 않는 데는 비어 있습니다. 「장 뒤의 빈 데를 판으로 덮기」를 고르면 판을 더합니다.']] : []),
+    ];
+  }
   private runAsk(s: Answer): RunAsk {
     const { draft } = this;
     const { long, on } = draft;
@@ -540,6 +578,7 @@ export class RunView {
     const paint = (name: string): { mat: string; color?: [number, number, number, number] } => { const c = mats.get(name); return { mat: name, ...(c ? { color: [...c] as [number, number, number, number] } : {}) }; };
     const tops = this.tops(s);
     const name = (k: string): string => mixText(mix`${F(uiText(k))}({0})`);
+    const covers = this.covers(s);
     // 곧은 벽 하나에 따낼 것이 없으면 네모다
     const plain = !draft.two && !draft.walls[0].site;
     const rings = tops.filter((x) => !plain || x.posts.length).map((x) => ({ z: x.z, ring: topRing(s.frames[x.w]!, x.from, x.to, x.ends, x.deep, x.z, x.posts, x.butt), ...(x.w ? { wall: 1 as const } : {}) }));
@@ -547,7 +586,7 @@ export class RunView {
     return {
       units: this.d.scene.units as string, cabs: used.map((c) => c.body), items, spans, rules: { least: Math.max(1, long.least!), most: long.most!, inset: long.inset!, sides: on.sides, between: on.sides, kick: on.kick }, panel: { ...paint(draft.mat), thick: long.thick! },
       ...(plain ? {} : { walls: s.frames.map((f) => f.frame) }), ...(corner.low || corner.high ? { corner: { ...corner, ...(s.frames[0]!.tilt ? { tilt: s.frames[0]!.tilt } : {}) } } : {}),
-      top: tops.length ? { ...paint(draft.topMat), thick: long.topT!, spans: tops.filter((x) => plain && !x.posts.length).map((x) => [x.from, x.to, x.z, x.deep]), ...(rings.length ? { rings } : {}) } : null, names: { left: name('왼쪽 필러'), right: name('오른쪽 필러'), between: name('장 사이 필러'), kick: name('걸레받이'), top: uiText('상판'), inleft: name('왼쪽 귀 필러'), inright: name('오른쪽 귀 필러') },
+      top: tops.length ? { ...paint(draft.topMat), thick: long.topT!, spans: tops.filter((x) => plain && !x.posts.length).map((x) => [x.from, x.to, x.z, x.deep]), ...(rings.length ? { rings } : {}) } : null, ...(covers.length ? { covers } : {}), names: { left: name('왼쪽 필러'), right: name('오른쪽 필러'), between: name('장 사이 필러'), kick: name('걸레받이'), top: uiText('상판'), inleft: name('왼쪽 귀 필러'), inright: name('오른쪽 귀 필러'), ...(covers.length ? { cover: uiText('덮는 판') } : {}) },
     };
   }
 
@@ -814,6 +853,7 @@ export class RunView {
           ...(['low', 'high'] as const).map((row) => this.field(row === 'low' ? '아래 줄의 귀까지 가는 벽' : '위 줄의 귀까지 가는 벽', this.select(`corner-${row}`, [['0', ['이 벽']], ['1', ['옆 벽']]], String(corner[row]), (v) => { corner[row] = Number(v) as At; this.edit(`corner-${row}`); }))),
           this.longField('귀의 필러의 폭', this.input('corner-gap', corner.gap, (v) => { corner.gap = v; }, uiText('귀의 필러의 폭'), true))),
         hint('귀의 필러의 폭을 비우면 문을 90°까지 열고 서랍을 끝까지 빼도 옆 벽의 장과 손잡이에 닿지 않는 폭으로 정합니다. 귀까지 가는 줄의 끝에 ㄱ자 장을 놓으면 두 줄이 그 양옆에 이어집니다.'),
+        check('cover', '장 뒤의 빈 데를 판으로 덮기'), hint('귀가 직각이 아닌데 ㄱ자 장을 놓으면 옆 벽의 장 뒤가 쐐기 모양으로 빕니다. 위장은 밑에서, 상판이 없는 아래장은 위에서 덮습니다.'),
         this.wall(1), this.things(1), this.row(1, 'low', cabs), this.row(1, 'high', cabs)] : []),
       h('h4', { class: 'nest-head' }, '필러와 걸레받이, 상판'),
       check('sides', '필러를 판으로 넣기'), check('kick', '걸레받이를 판으로 넣기'), check('top', '상판을 판으로 넣기'),
@@ -981,6 +1021,8 @@ export class RunView {
     }
     const guessed = [...new Set(s.frames.flatMap((f) => f.guessed))];
     if (guessed.length) out.push(h('ul', { class: 'nest-lots fit-advice', ...SKIP }, li(mix`재지 않아 곧은 것으로 본 것: ${F(guessed.map((g) => uiText(GUESSED[g])).join(', '))}`)));
+    const wedge = this.wedgeText(s);
+    if (wedge.length) out.push(h('ul', { class: 'nest-lots fit-advice', ...SKIP }, ...wedge.map(li)));
     if (notes.length) out.push(h('ul', { class: 'nest-lots fit-advice run-notes', ...SKIP }, ...notes.map(li)));
     return out;
   }

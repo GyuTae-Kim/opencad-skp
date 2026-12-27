@@ -11,6 +11,7 @@ import { FurnView } from '../../src/app/furnview';
 import { installLocalization } from '../../src/app/i18n';
 import { Keep } from '../../src/app/keep';
 import { session } from '../../src/app/keepkey';
+import { type Board, offers } from '../../src/app/matchjob';
 import { MatchView } from '../../src/app/matchview';
 import { nestCsv, NestView } from '../../src/app/nestview';
 import { jobOf, poolFile, poolList, readPool } from '../../src/app/pool';
@@ -230,6 +231,12 @@ describe('611차: 나란한 문짝의 무늬 잇기', () => {
     await open();
     expect(offers()).toEqual(['2장']);
     [out, doc] = was;
+  });
+  it('623차: 꼭 절반만 마주한 이웃은 좌표의 끝자리가 조금 모자라도 권하고, 절반에서 0.1 mm 모자라면 권하지 않는다', () => {
+    const board = (id: string, x: number, z: number): Board => ({ id, row: 0, nth: 0, unit: null, front: true, plane: 0, piece: { seen: true } as Board['piece'], rect: [x, z, x + 300, z + 480] });
+    const desk = { rows: [{ mats: ['오크'] }], lot: () => 'a', turn: () => undefined, free: () => false, cross: () => false } as unknown as Parameters<typeof offers>[1];
+    const at = (z: number): number[] => offers([board('a', 0, 0), board('b', 300, z)], desk, new Set()).map((l) => l.length);
+    expect([at(240), at(240 + 1e-9), at(240.1)]).toEqual([[2], [2], []]);
   });
   it('네 언어의 화면에 한국어가 남지 않는다', async () => {
     const was = location.pathname + location.search;

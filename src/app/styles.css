@@ -3222,6 +3222,37 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin-top: 10px;
 }
 
+/* 623차: 문 하나가 두 쪽으로 갈리지 않게 */
+.print-hinges .hinge-card {
+  margin-top: 5mm;
+  break-inside: avoid;
+}
+
+.print-hinges .hinge-body {
+  flex-wrap: nowrap;
+  gap: 6mm;
+}
+
+.print-hinges .hinge-pic {
+  flex: 0 0 55mm;
+  padding: 0;
+}
+
+.print-hinges .hinge-pic svg {
+  max-height: 80mm;
+}
+
+.print-hinges dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 1mm 4mm;
+  margin: 0;
+}
+
+.print-hinges dd {
+  margin: 0;
+}
+
 .lead-print .lead-bar {
   border-color: #000;
   background: linear-gradient(to right, #777 var(--part), #fff var(--part));
@@ -6201,6 +6232,58 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   display: block;
   width: 100%;
   max-height: 105mm;
+  print-color-adjust: exact;
+}
+
+/* 623차 문의 경첩과 쇼바: 넣는 표와, 문마다의 그림과 값 */
+.hinge-table {
+  margin: 6px 0;
+  overflow-x: auto;
+}
+
+.hinge-table .nest-input {
+  min-width: 4.5em;
+}
+
+.hinge-table td:first-child .nest-input {
+  min-width: 6em;
+}
+
+.hinges textarea.nest-input {
+  width: 100%;
+  min-height: 60px;
+  resize: vertical;
+}
+
+.hinges .hinge-odd {
+  display: block;
+  color: var(--danger);
+  font-weight: 400;
+}
+
+.hinge-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: flex-start;
+}
+
+.hinge-body > ul,
+.hinge-body > dl {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.hinge-pic {
+  flex: 0 1 200px;
+  padding: 6px;
+  background: #fff;
+}
+
+.hinge-pic svg {
+  display: block;
+  width: 100%;
+  max-height: 300px;
   print-color-adjust: exact;
 }
 

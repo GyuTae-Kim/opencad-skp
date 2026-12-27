@@ -8,7 +8,7 @@ import { handedIrons } from '../src/app/cabhand';
 import { freshCorner, freshSite, postsIn, type Site } from '../src/app/fitjob';
 import type { CabBody, FitAsk, PlateList, RunAsk } from '../src/app/protocol';
 import { planOf, type Want } from '../src/app/runjob';
-import { ellOf, framesOf, rangeOf, reach, reachAt, topRing } from '../src/app/runwall';
+import { behind, coverRing, ellOf, framesOf, rangeOf, reach, reachAt, topRing } from '../src/app/runwall';
 import { readTree } from '../src/app/tree';
 import { keepBody, mirrorBody, runPlates } from '../src/convert/cabs';
 import * as job from '../src/convert/platesjob';
@@ -51,6 +51,28 @@ describe('618차: 귀에서 만나는 두 줄', () => {
     expect(topRing(one!, 0, 3000, [false, true], 620, 0, [{ from: 500, to: 700, deep: 120 }]).map((p) => p.map((v) => +v.toFixed(2)))).toEqual([[0, 0], [500, 2], [500, 120], [700, 120], [700, 2.8], [1500, 6], [3000, 0], [2996.9, 620], [0, 620]]);
     // 왼쪽 벽에 붙은 기둥은 귀를 따낸다
     expect(topRing(one!, 0, 2000, [false, false], 620, 0, [{ from: -5, to: 100, deep: 200 }])).toEqual([[0, 200], [100, 200], [100, expect.closeTo(0.4)], [1500, 6], [2000, 4], [2000, 620], [0, 620]]);
+  });
+});
+describe('623차: 직각이 아닌 귀의 ㄱ자 장', () => {
+  const corner = (by: number) => ({ ...freshCorner(), deep: 1000, by });
+  const wall = (w: number, right: number): Site => ({ ...freshSite(), widths: [0, 2000].map((z) => ({ z, w, l: 0 })), corners: [corner(0), corner(right)], floor: [0, w].map((x) => ({ x, back: 0, front: 0 })) });
+  const round = (l: readonly (readonly number[])[]): number[][] => l.map((p) => p.map((v) => +v.toFixed(1) + 0));
+  it('옆 벽의 장 뒤가 벽에서 떨어진 만큼을 재고, 상판의 뒤는 벽을 따라간다. 덮는 판은 그 사이의 쐐기다', () => {
+    // 오른쪽 귀가 1000에 50 좁다. 옆 벽 2,000을 직각인 틀에서 보면 X 0의 줄에서 2,000 × √(1 + 0.05²)이고, 벽의 끝은 99.9 들어온다
+    const [, two] = framesOf([{ site: wall(3000, -50), wide: 3000 }, { site: null, wide: 2000 }], 1, 1000, true);
+    const far = 2000 * Math.hypot(1, 0.05);
+    expect([two!.tilt, two!.ends.map((v) => +v.toFixed(3)), +two!.frame.push.toFixed(2)]).toEqual([0, [0, +far.toFixed(3)], 99.88]);
+    expect([0, 1000, 1995].map((x) => +behind(two!, x).toFixed(2))).toEqual([99.88, 49.88, 0.13]);
+    // 맞은 벽은 옆 벽과 직각이라 틀에서는 앞으로 1000에 50 들어온다: 뒤의 귀는 (1997.5, 99.9), 앞은 700에서 35 좁다
+    expect(round(topRing(two!, 0, far, [false, true], 700, 0))).toEqual([[0, 0], [1997.5, 99.9], [far - 35, 700], [0, 700]].map((p) => p.map((v) => +v.toFixed(1))));
+    // 3 mm보다 좁은 데는 덮지 않는다: 99.88 − 0.05x = 3
+    expect(round(coverRing(two!, 0, 1995)!)).toEqual([[0, 0], [1937.5, 96.9], [1937.5, 99.9], [0, 99.9]]);
+    expect(coverRing(two!, 1950, 1995)).toBe(null);
+    // 벌어진 귀에서는 먼 쪽이 넓다. 직각이면 빌 데가 없다
+    const [, open] = framesOf([{ site: wall(3000, 50), wide: 3000 }, { site: null, wide: 2000 }], 1, 1000, true);
+    expect([open!.frame.push, +behind(open!, 1000).toFixed(2)]).toEqual([0, 50]);
+    const [, flat] = framesOf([{ site: wall(3000, 0), wide: 3000 }, { site: null, wide: 2000 }], 1, 1000, true);
+    expect([flat!.skew, coverRing(flat!, 0, 2000)]).toEqual([undefined, null]);
   });
 });
 

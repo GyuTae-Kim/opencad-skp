@@ -71,7 +71,7 @@ describe('620차: 공정 시간과 납기의 화면', () => {
     expect(csv.split('\r\n').slice(0, 3).map((s) => s.replace(/^\ufeff/, ''))).toEqual(['"현장","약속한 날","다 되는 날","늦는 날 수"', '"한강","","2027-01-06",0', '"남산","2027-01-06","2027-01-05",0']);
     expect(csv).toContain('"2027-01-04","조립","남산","책장","나-5 (1, 3)",2,1,"다음 날로 이어짐"');
   });
-  it('622차: 사이에 끼울 공정을 더하면 그 뒤의 차례로 셈하고, 같은 데에 여럿이면 차례를 옮긴다. 모음에는 칠할 넓이가 없어 칠하는 시간이 빠졌다고 말한다', async () => {
+  it('622차: 사이에 끼울 공정을 더하면 그 뒤의 차례로 셈하고, 같은 데에 여럿이면 차례를 옮긴다. 모음에서는 칠할 부품을 담지 않은 현장을 말하고, 다시 더하면 넓이대로 든다(623차)', async () => {
     const steps = (): string[] => texts('.lead-steps tbody th');
     $('added-new').click();
     set('x1-name', '사포질');
@@ -90,7 +90,14 @@ describe('620차: 공정 시간과 납기의 화면', () => {
     // 조립 뒤면 가구마다: 부품 여섯에 10분씩 두 번
     await until(() => expect(texts('.lead-steps tbody tr').at(-1)).toMatch(/^사포질2시간/));
     $('added-paint').click();
-    await until(() => expect(texts('.lead-live .hint')).toContain('칠하는 시간은 들어 있지 않습니다. 칠할 넓이는 현장마다의 파일에서 고릅니다.'));
+    const dry = '칠하는 시간이 들지 않은 현장입니다. 그 파일의 「칠하기」에서 칠할 부품을 고른 뒤 다시 더하면 듭니다: ';
+    await until(() => expect(texts('.lead-live .hint')).toContain(`${dry}한강, 남산`));
+    // 남산의 넷에 2 m²씩: 1 m²에 3분이면 24분. 넷째는 뒤집어 두 번이지만 넓이는 그대로다
+    const south = job(2, '남산', 4);
+    south.rows[0]!.pieces.forEach((p, k) => Object.assign(p, { coat: 2e6, ...(k === 3 ? { flip: true } : {}) }));
+    await take(jobFile(south));
+    set('x3-m2', '3');
+    await until(() => { expect(texts('.lead-live .hint')).toContain(`${dry}한강`); expect(texts('.lead-steps tbody tr').find((x) => x.startsWith('칠하기'))).toMatch(/^칠하기24분/); });
     for (const id of ['x3', 'x2', 'x1']) $(`${id}-drop`).click();
     await until(() => expect(steps()).toEqual(['재단', '구멍과 홈', '조립']));
     expect(JSON.parse(localStorage.getItem(LEAD_KEY)!)).toMatchObject({ a: [] });

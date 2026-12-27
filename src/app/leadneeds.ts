@@ -3,7 +3,7 @@
  *
  * - 세는 것은 가공 합계(worksum.ts)와 같은 것이다. 네모 자리와 접시 자리, 장부는 넣은 시간으로 셀 것이 없어 「부품 1개」의 시간만 든다
  * - 작업장의 「가공함」은 엣지까지 한 것이다(shopmarks.ts와 같은 뜻). 사람이 더한 단계는 엣지를 고른 부품만의 것이면 엣지, 이름이 「포장」이면 포장이다. 「실었음」은 포장까지, 「설치함」은 모두 한 것이다
- * - 622차: 사이에 끼운 공정은 작업장에 더한 단계의 이름이 같으면 그것으로 한 것을 안다. 그 뒤의 공정을 했으면 한 것이다. 칠할 넓이는 「칠하기」(paintview.ts)에서 받는다. 모음에는 없다
+ * - 622차: 사이에 끼운 공정은 작업장에 더한 단계의 이름이 같으면 그것으로 한 것을 안다. 그 뒤의 공정을 했으면 한 것이다. 칠할 넓이는 「칠하기」(paintview.ts)에서 받는다. 623차: 모음에서는 모을 때 담은 것(pool.ts coat)이다
  * - 모음에서 그 파일에서 이미 잘라 앉히지 않은 부품도 넣는다: 잘랐어도 붙이고 조립할 것은 남아 있다
  * - 일의 양: 부품의 수에 비례한다
  */
@@ -14,7 +14,7 @@ import { uiText } from './i18n';
 import type { LeadDates } from './leaddates';
 import { type Added, type LeadPart, STEPS } from './leadjob';
 import type { ShopSheet } from './nestview';
-import type { Job, Pool, PoolList } from './pool';
+import { coatOf, type Job, type Pool, type PoolList } from './pool';
 import type { PlateList } from './protocol';
 import type { Picks } from './recut';
 import { did, type ExtraStage, type KeptDone, keyOf, type Mask, readMarks } from './shopmarks';
@@ -39,6 +39,8 @@ export interface LeadNeeds {
   lump: Mixed[];
   /** 622차: 칠하는 공정이 있는데 칠할 부품을 모른다 */
   bare?: true;
+  /** 623차: 칠하는 공정이 있는데 칠할 부품을 담지 않은 현장들 */
+  dry?: Mixed[];
 }
 const HOLES = new Set(['through', 'blind', 'bore', 'barHole']);
 const RUNS = new Set(['groove', 'slot', 'barSlot']);
@@ -151,12 +153,13 @@ export function poolNeeds({ pool, now, boards, kept, added = [] }: { added?: rea
           const [mask, extra] = [key ? (of.get(key) ?? 0) : p.skip === 1 ? (mine.get(p.at) ?? 1) : 0, key ? pool.done.extra : file?.extra];
           const bits = doneWith(doneOf(mask, extra) | (sent.has(p.at) ? 0b11111 : 0) | (fixed.has(p.at) ? 0b111111 : 0), mask, extra, added);
           if (!r.bar && sheet === undefined && boards && !(bits & 1)) loose++;
-          site.parts.push({ unit: nos.length ? (p.unit ? base + nos.indexOf(p.unit) : -1) : base, edge, run, holes, done: bits, ...(odd ? { odd: true } : {}), ...(sheet === undefined ? {} : { sheet }), ...(r.bar || (boards && sheet === undefined) ? { bar: true } : {}) });
+          site.parts.push({ unit: nos.length ? (p.unit ? base + nos.indexOf(p.unit) : -1) : base, edge, run, holes, done: bits, ...(odd ? { odd: true } : {}), ...(sheet === undefined ? {} : { sheet }), ...(r.bar || (boards && sheet === undefined) ? { bar: true } : {}), ...(p.coat ? { area: p.coat, flip: !!p.flip } : {}) });
           site.tags.push({ row, nth: nth === undefined ? 0 : nth + 1 });
         });
       });
     }
     return site;
   });
-  return { sites, sheets: names, loose, unread, lump, ...(added.some((x) => x.paint && x.on) ? { bare: true as const } : {}) };
+  const dry = added.some((x) => x.paint && x.on) ? pool.jobs.filter((job) => !coatOf(job)).map((job): Mixed => [F(job.site)]) : [];
+  return { sites, sheets: names, loose, unread, lump, ...(dry.length ? { dry } : {}) };
 }

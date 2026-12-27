@@ -10,14 +10,25 @@
  */
 import { type Coat, COAT_SIDES, type CoatPiece } from '../convert/coats';
 import { type Apart, boxOf, pieceOf } from './apartmesh';
+import { paintKey } from './costkey';
+import type { CostLine } from './costs';
 import type { SkpDoc } from './doc';
+import { fileText as F, type FileText, joinMixed, mix, type Mixed } from './filetext';
 import { rowMark } from './finishjob';
+import { fmtNum } from './format';
+import { uiText } from './i18n';
+import type { Unit } from './owners';
 import type { Faces, Paint } from './paintstore';
 import { noOf } from './partno';
 import type { PlateLay, PlateList } from './protocol';
 import { mmPerSceneUnit } from './units';
 
 export const has = (f: Faces, k: number): boolean => !!(f & (1 << k));
+/** 1 ft²의 m²와 1 갤런의 L */
+export const [FT2, GAL] = [0.09290304, 3.785411784] as const;
+/** 넓이(mm²)와 통의 크기(L)를 글로: 인치 모형은 ft²와 갤런 */
+export const areaText = (mm2: number, inch: boolean): string => `${fmtNum(mm2 / 1e6 / (inch ? FT2 : 1), 3)} ${inch ? 'ft²' : 'm²'}`;
+export const volText = (litres: number, inch: boolean): string => `${fmtNum(litres / (inch ? GAL : 1), 3)} ${inch ? 'gal' : 'L'}`;
 
 /** 셈에 줄 부품들(aparts의 차례)과, 저마다 aparts의 몇째인가. 철물은 떼고 칠하므로 주지 않는다. 목록에 없는 것(벽 · 휜 판)은 가리는 것으로만 쓴다 */
 export function coatPieces(d: SkpDoc, list: Pick<PlateList, 'rows'>, aparts: readonly Apart[], layAt: (row: number, nth: number) => PlateLay | null, iron: ReadonlySet<number>): { pieces: CoatPiece[]; at: number[] } {
@@ -107,6 +118,21 @@ export function neededOf(area: number, { coats, cover, loss, can }: Paint): Need
   return { litres, cans: can ? Math.ceil(litres / can - 1e-9) : null };
 }
 
+/** 도료마다 살 통의 줄(재료비 셈)과 세지 못한 것. by: 가구나 현장마다의 넓이(mm²), called: 도료의 이름, size: 통의 크기를 글로. 623차: 여러 현장의 모음도 쓴다 */
+export function paintLines(paints: readonly Paint[], by: ReadonlyMap<Unit | null, number>, called: (p: Paint) => FileText, size: (litres: number) => string): { lines: CostLine[]; missing: Mixed[] } {
+  const area = [...by.values()].reduce((s, v) => s + v, 0);
+  const [lines, missing]: [CostLine[], Mixed[]] = [[], []];
+  if (!paints.length) missing.push(['도료: 칠할 부품은 골랐지만 도료를 적지 않았습니다. 「칠하기」에서 적으면 셉니다.']);
+  for (const p of paints) {
+    const { cans } = neededOf(area, p);
+    if (cans === null) missing.push(mix`도료 ${called(p)}: 횟수와 칠하는 넓이, 버리는 몫, 통의 크기를 모두 넣으면 셉니다.`);
+    else if (cans) lines.push({ key: paintKey(p.name, p.can!), group: 'paint', say: joinMixed([[called(p)], [F(size(p.can!))]]), n: cans, per: 'can', by });
+  }
+  return { lines, missing };
+}
+/** 이름을 적지 않은 도료의 이름 */
+export const calledPaint = (p: Pick<Paint, 'name'>): FileText => F(p.name.trim() || uiText('이름 없는 도료'));
+
 /** 한 번에 늘어놓을 수 있는 자리(mm²)로 나눈 것: 넓은 것부터 들어가는 데에. least: 이보다 적을 수는 없다, over: 하나가 그 자리보다 큰 것의 수 */
 export function roundsOf(lays: readonly number[], room: number): { n: number; least: number; over: number } {
   const left: number[] = [];
@@ -126,13 +152,20 @@ export interface PaintRow extends Omit<PaintPart, 'k' | 'nth' | 'unit'> {
   parts: PaintPart[];
 }
 export function rowsOf(parts: readonly PaintPart[]): PaintRow[] {
-  const by = new Map<string, PaintRow>();
+  const out: PaintRow[] = [];
+  const by = new Map<string, PaintRow[]>();
   for (const p of parts) {
-    // 가려진 넓이의 끝자리는 놓인 자세마다 조금 다르다
-    const key = JSON.stringify([p.row, p.faces, ...p.own.map((v) => Math.round(v / 10))]);
-    const had = by.get(key);
-    if (had) had.parts.push(p);
-    else { const { k: _, nth: __, unit: ___, ...rest } = p; void _; void __; void ___; by.set(key, { ...rest, parts: [p] }); }
+    // 가려진 넓이의 끝자리는 놓인 자세마다 조금 다르다. 623차: 10 mm²로 반올림한 글로 묶으면 경계에 걸린 같은 부품이 두 줄로 갈린다
+    const key = `${p.row} ${p.faces}`;
+    const kin = by.get(key) ?? [];
+    by.set(key, kin);
+    const had = kin.find((x) => x.own.every((v, s) => Math.abs(v - p.own[s]!) <= 10));
+    if (had) { had.parts.push(p); continue; }
+    const { k: _, nth: __, unit: ___, ...rest } = p;
+    void _; void __; void ___;
+    const one = { ...rest, parts: [p] };
+    kin.push(one);
+    out.push(one);
   }
-  return [...by.values()];
+  return out;
 }

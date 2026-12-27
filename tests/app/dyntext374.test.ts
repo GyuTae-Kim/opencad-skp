@@ -666,6 +666,9 @@ const REVIEWED: [key: string, why: string][] = [
   // 622차: 다시 만들 판으로 권한 남은 부품과 켤 남은 부품(〃), 칠할 부품의 그림의 이름
   ['src/app/remakeview.ts spareName other:call:F#0', '다시 만들기에서 권한 남은 부품의 이름(〃 — remake621)'],
   ['src/app/paintview.ts title other:prop:name', '인쇄하는 쪽의 그림의 이름 — mixText로 옮긴 부품의 이름을 번호와 몇째 사이에(paintview622)'],
+  // 623차: 표에 드는 경첩의 수(「3개」 · 「표에 없음」) — uiText로 옮긴 글
+  ['src/app/hingeview.ts this.needText other:call:td#0', '표의 칸 — uiText로 옮긴 글(hingeview623)'],
+  ['src/app/hingeview.ts this.needText other:prop:need', '종이와 CSV의 칸(〃)'],
   // 601차: 작업장 화면의 부품 이름(names의 「{0} 외 {1}개」)
   ['src/app/shopview.ts this.title other:call:joinMixed#0', '작업장 화면의 부품의 이름 — mixNodes로만(shopview601)'],
   // 596차: 철물의 이름(그룹이면 names의 「{0} 외 {1}개」)

@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { nestSteps, type NestPlan, type NestSetup, ordered, poolSteps, type PoolWay } from '../src/convert/nest';
 import { readNo, setLetters, SITE, siteLetter, noText } from '../src/app/partno';
-import { asksOf, backOf, boardsOf, emptyPool, type Job, jobNo, kinOf, layerIn, lotsOf, type Pool, poolFile, poolList, readPool, jobFile, kitsIn, removeJob, replaceJob, setSets, spreadMatch, startedIn, syncJob, boardsFor } from '../src/app/pool';
+import { asksOf, backOf, boardsOf, coatOf, emptyPool, type Job, jobNo, kinOf, layerIn, lotsOf, type Pool, poolFile, poolList, readPool, jobFile, kitsIn, removeJob, replaceJob, setSets, spreadMatch, startedIn, syncJob, boardsFor } from '../src/app/pool';
 import { mixText } from '../src/app/i18n';
 import { rowSaid, sayFor } from '../src/app/setjob';
 import { DEFAULT_UNITS } from '../src/app/units';
@@ -31,6 +31,12 @@ const nest = (pool: Pool): { plan: NestPlan; alone: number; at: (row: number) =>
 afterEach(() => setLetters('ko'));
 
 describe('609차: 모으기', () => {
+  it('623차: 칠할 부품의 넓이와 뒤집는지를 담아 저장하고 다시 읽는다. 어긋난 값은 버리고, 벌 수만큼 센다', () => {
+    const one = job(1, [[1, [500, 500, 18], '참나무', 3]], { sets: 2 });
+    [{ coat: 250000, flip: true as const }, { coat: 1000 }, { coat: -5 }].forEach((v, k) => Object.assign(one.rows[0]!.pieces[k]!, v));
+    const got = readPool(jobFile(one)) as { job: Job };
+    expect([got.job.rows[0]!.pieces.map((p) => [p.coat, p.flip]), coatOf(got.job), coatOf(job(2, [[1, [1, 1, 1], '', 1]]))]).toEqual([[[250000, true], [1000, undefined], [undefined, undefined]], 502000, 0]);
+  });
   it('두 현장의 반 장짜리를 한 장에 앉히고, 따로 앉히면 몇 장인지 말한다. 저마다 앉힌 것보다 많아지지 않는다', () => {
     const pool = poolOf(job(1, [[1, [500, 500, 18], '참나무', 1]]), job(2, [[1, [500, 500, 18], '참나무', 2]]));
     const got = nest(pool);

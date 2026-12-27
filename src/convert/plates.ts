@@ -2039,7 +2039,9 @@ export function scenePlates(scene: Scene3d, scope: MeshScope, cross: ((node: num
         no(p, { node, own });
         continue;
       }
+      // 623차: 옮겨 놓기만 한 부품은 먼저 읽은 것을 베껴 오므로(repeats.ts) 결의 표시가 딸려 온다. 노드마다 다시 정한다
       if (cross?.(node, own ? bitOf(faces, node, own) : null)) p.cross = true;
+      else delete p.cross;
       const [, W, T] = p.size;
       if (T > W + SAME_MM / mm || (T * mm > THICK_MM && W < THICK_WIDE * T)) barred(p);
       else if (W < WIDE * T) sticks.push(p);

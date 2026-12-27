@@ -14,6 +14,7 @@
  * - 611차: 각재도 모은다. 목록에서는 모든 판의 뒤에 온다(파일 하나일 때와 같다). 단면과 재질의 이름이 같은 것만 한 원재에서 자르고(barview.ts), 이름이 다르거나 칠하지 않은 각재는 현장마다 따로다. 앞에 모은 것에는 수만 있어 그렇다고 말한다
  * - 614차: 철물 구멍의 틀을 기억해 두었으면 줄마다 든 묶음(「경첩 A 2/3」과 빠진 자리)도 담는다. 모은 때의 답이라, 틀을 고쳤으면 그 파일을 다시 더한다
  * - 616차: 앞을 보는 판들의 자리(fronts)와 고른 무늬 묶음(groups)도 담는다. 모은 채 묶음을 고치고 새로 묶을 수 있고, 고친 것은 그 파일의 기억에도 적는다. 앞에 모은 것에는 없으므로 전처럼 그 파일에서 고친다
+ * - 623차: 그 파일의 「칠하기」에서 고른 부품마다 한 번 칠할 넓이와 뒤집는지도 담는다(coat · flip). 모은 채 칠하는 시간과 도료를 셈한다. 고르지 않은 현장과 앞에 모은 것에는 없으므로 그렇다고 말한다
  * - 길이는 모두 mm이다. 윤곽은 그 파일의 단위로 두고, 목록을 지을 때 모음의 단위로 바꾼다(도면층 이름의 깊이까지)
  * - 일의 양: 부품의 수와 윤곽의 조각 수의 합
  */
@@ -71,6 +72,9 @@ export type JobFront = Pick<FrontPiece, 'row' | 'nth' | 'at' | 'way' | 'seen'> &
 export interface JobPiece extends PieceId {
   unit: number;
   skip?: 1 | 2;
+  /** 623차: 한 번 칠할 넓이(mm²)와, 앞뒤를 모두 칠해 뒤집나 */
+  coat?: number;
+  flip?: true;
 }
 export interface JobRow {
   no: number;
@@ -514,6 +518,8 @@ export function kinOf(pool: Pick<Pool, 'jobs'>, next: Pick<Job, 'key' | 'rows'>)
   return best;
 }
 
+/** 623차: 그 현장에서 칠할 넓이(mm², 모든 벌). 칠할 부품을 담지 않았으면 0 */
+export const coatOf = ({ rows, sets }: Pick<Job, 'rows' | 'sets'>): number => sets * rows.reduce((s, r) => r.pieces.reduce((n, p) => n + (p.coat ?? 0), s), 0);
 /** 현장마다 앉힐 판과 원재에서 자를 각재, 뺀 부품의 수 */
 export function countsOf(job: Job): { all: number; bars: number; cut: number; started: number } {
   const of = (bar: boolean): JobPiece[] => job.rows.flatMap((r) => (!!r.bar === bar ? r.pieces : []));
@@ -536,6 +542,8 @@ export function jobOf(o: {
   groups?: readonly KeptMatch[] | undefined;
   /** 614차: 철물 구멍의 틀과 찾은 묶음들 */
   sets?: Pick<SetsReport, 'sets' | 'found'> | null;
+  /** 623차: 부품마다(shopmarks.ts keyOf) 한 번 칠할 넓이 */
+  coats?: ReadonlyMap<string, { area: number; flip: boolean }> | null;
 }): Job {
   const { list: l, edges, pieces, done } = o;
   const cuts = readMarks(done ?? { list: [] }, pieces).of;
@@ -565,7 +573,7 @@ export function jobOf(o: {
       ...(cut ? { cut: 'why' in cut ? cut.why : cut.size } : {}), ...(rims.length ? { rims } : {}), ...(o.works(row) ? { work: true } : {}), ...(turn ? { turn } : {}), ...(r.cross ? { cross: true as const } : {}),
       ...(edge.length ? { edge } : {}), ...(saws ? { saw: saws[row]!.filter((x) => !taped.has(x.layer)), ...(edge.length ? { bold: edges.bold(row) } : {}) } : {}),
       draw: drawn(r, row, cut), ...(sums.length ? { sums } : {}),
-      pieces: Array.from({ length: r.count }, (_, k): JobPiece => { const id = pieces.id(row, k); const skip = cuts.get(keyOf(row, k)) ? 1 : started.has(id.at) ? 2 : undefined; return { ...id, unit: o.owner(row, k)?.no ?? 0, ...(skip ? { skip } : {}) }; }),
+      pieces: Array.from({ length: r.count }, (_, k): JobPiece => { const id = pieces.id(row, k); const skip = cuts.get(keyOf(row, k)) ? 1 : started.has(id.at) ? 2 : undefined; const coat = o.coats?.get(keyOf(row, k)); return { ...id, unit: o.owner(row, k)?.no ?? 0, ...(skip ? { skip } : {}), ...(coat ? { coat: Math.round(coat.area), ...(coat.flip ? { flip: true as const } : {}) } : {}) }; }),
     }];
   });
   // 개수가 0인 줄은 뺐으므로 줄을 다시 센다
@@ -678,7 +686,7 @@ function readRow(v: unknown): JobRow | null {
   const { no, size, cut, holes, depths, who, work, turn, rims } = e;
   if (!whole(no, 1) || !names?.length || !mats || !shape || !saw || !edge || !bold || !whole(holes) || !list(depths).every(real)) return null;
   if (!Array.isArray(size) || size.length !== 3 || !size.every((x) => real(x) && x > 0) || !(cut === undefined || word(cut, 200) || (point(cut) && cut.every((x) => x > 0)))) return null;
-  const pieces = list(e.pieces).map((x): JobPiece | null => { const { at, path, own, unit, skip } = obj(x); return word(at, 40) && isMark(path) && isMark(own) && whole(unit) ? { at, path, own, unit, ...(skip === 1 || skip === 2 ? { skip } : {}) } : null; });
+  const pieces = list(e.pieces).map((x): JobPiece | null => { const { at, path, own, unit, skip, coat, flip } = obj(x); return word(at, 40) && isMark(path) && isMark(own) && whole(unit) ? { at, path, own, unit, ...(skip === 1 || skip === 2 ? { skip } : {}), ...(real(coat) && coat > 0 ? { coat, ...(flip === true ? { flip: true as const } : {}) } : {}) } : null; });
   if (!pieces.length || pieces.some((p) => !p)) return null;
   // 엣지는 이름과 길이의 글에만 쓴다. 윤곽은 edge와 bold에 있다
   const rim = list(rims).flatMap((x): PlateRim[] => { const { mat, len, all } = obj(x); return word(mat) && real(len) && real(all) && list(obj(x).spans).every((s) => { const { side, edge, len: l, segs } = obj(s); return whole(side, 0, 5) && real(edge) && real(l) && Array.isArray(segs); }) && Array.isArray(obj(x).spans) ? [x as PlateRim] : []; });

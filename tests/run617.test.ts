@@ -77,6 +77,16 @@ describe('617차: 보관한 장으로 지은 부엌', () => {
     const tree = readTree(made)!;
     expect([tree.names.slice(0, 2), body.nodes.map((n) => n[3]), body.low, (got.plates as PlateList).rows.filter((r) => r.cross).map((r) => r.names[0]).sort()]).toEqual([['아래장 600', '아래장 750'], ['장', '옆판', '옆판', '밑판', '윗판', '뒤판', '선반', '문'], 0, ['뒤판', '문']]);
   });
+  it('623차: 긴 쪽이 바뀐 부품과 크기가 같아진 옆 장의 부품은 저마다의 결을 지킨다', async () => {
+    // 폭 650의 밑판은 614 × 560이 564 × 560이 되어 긴 쪽이 그대로이고, 폭 580의 것(544 × 560)은 564 × 560이 되며 긴 쪽이 바뀐다
+    const two = [650, 580].map((w) => keep(painted(coat, parts(w))));
+    const got = await runPlates({
+      units: 'mm', cabs: two, items: [{ cab: 1, at: [0, 100], to: [600, null, null], name: '가' }, { cab: 0, at: [600, 100], to: [600, null, null], name: '나' }], spans: [],
+      rules: { ...F, inset: 50, sides: false, between: false, kick: false }, panel: { mat: 'White', thick: 18 }, top: null, names: { left: '', right: '', between: '', kick: '', top: '' },
+    }, 'a.skp', { parts: [], hidden: 0, meshes: 0, triangles: 0, plates: { label: '{0}', bar: '{0}', guess: false } }, job);
+    const rows = (got.plates as PlateList).rows.filter((r) => /밑판|윗판/.test(r.names.join()));
+    expect(rows.map((r) => [r.size.map(Math.round), r.count, !!r.cross]).sort()).toEqual([[[564, 560, 18], 2, false], [[564, 560, 18], 2, true]]);
+  });
   it('지을 수 없는 폭이면 어느 장이 왜 안 되는지 주고 아무것도 내지 않는다', async () => {
     const got = await runPlates({ units: 'mm', cabs: [body], items: [{ cab: 0, at: [0, 0], to: [30, null, null], name: '아래장 30' }], spans: [], rules: { ...F, inset: 50, sides: true, between: true, kick: true }, panel: { mat: '', thick: 18 }, top: null, names: { left: '', right: '', between: '', kick: '', top: '' } }, 'a', { parts: [], hidden: 0, meshes: 0, triangles: 0, plates: { label: '', guess: false } }, job);
     expect([got.plates, got.made, got.run!.stops.map((x) => [x.item, x.report.stops[0]!.why])]).toEqual(['none', undefined, [[0, 'span']]]);

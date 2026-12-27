@@ -195,7 +195,7 @@ const VOID_SITES: Record<string, How> = {
   'matchview.ts this.find': { n: 3, inner: [['src/app/matchview.ts', 'find', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true/]] },
   'matchview.ts this.price': { n: 2, inner: [['src/app/matchview.ts', 'price', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*console\.error/]] },
   'matchview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
-  'platesview.ts this.job': { n: 4, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.job': { n: 5, inner: [['src/app/platesview.ts', 'getFurn', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'poolview.ts this.addMine': { n: 1, inner: [['src/app/poolview.ts', 'addMine', /this\.host\.mine\(\)\.catch\(/]] },
   'poolview.ts this.take': { n: 2, inner: [['src/app/poolview.ts', 'take', /await file\.text\(\)[\s\S]*\} catch \(e\) \{/]] },
   'poolview.ts this.use': { n: 1, inner: [['src/app/keep.ts', 'open', /await this\.print;[\s\S]*\} catch \{/]] },
@@ -258,6 +258,11 @@ const VOID_SITES: Record<string, How> = {
   'paintview.ts this.ready': { n: 1, inner: [['src/app/paintview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
   'paintview.ts this.file': { n: 2, inner: [['src/app/paintview.ts', 'file', /await paintXlsx\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
   'paintview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  // 623차: 문의 경첩과 쇼바의 조각 받기와 철물 구멍의 틀 열기(〃), 셈하기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다)
+  'platesview.ts this.toggleHinges': { n: 2, inner: [['src/app/platesview.ts', 'getHinges', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.openSets': { n: 2, inner: [['src/app/platesview.ts', 'getSets', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'hingeview.ts this.run': { n: 4, inner: [['src/app/hingeview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
+  'hingeview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // 621차: 다시 만들기의 조각 받기(받지 못하면 앱이 알림), 장부와 철물 읽기(try·catch — 새 원판으로 만들 수 있다), 겹쳐 놓인 묶음 찾기(부르는 줄의 catch)
   'shopview.ts this.remake': { n: 1, inner: [['src/app/platesview.ts', 'getRemake', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'shopview.ts this.remakePicked': { n: 1, inner: [['src/app/platesview.ts', 'getRemake', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },

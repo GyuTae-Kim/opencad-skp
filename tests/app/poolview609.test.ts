@@ -9,6 +9,7 @@ import type { SkpDoc } from '../../src/app/doc';
 import { installLocalization } from '../../src/app/i18n';
 import { Keep } from '../../src/app/keep';
 import { type Job, type JobGood, jobFile, readPool } from '../../src/app/pool';
+import { PAINT_KEY } from '../../src/app/paintstore';
 import { PoolView, resetPool } from '../../src/app/poolview';
 import type { PlateLoop } from '../../src/app/protocol';
 import { type KeptDone, mergeRedo } from '../../src/app/shopmarks';
@@ -174,6 +175,26 @@ describe('609차: 여러 현장 함께 재단', () => {
     const odd = (on: unknown): Job => ({ ...HAN, key: '7'.repeat(64), rows: [{ ...HAN.rows[0]!, draw: { mills: [{ kind: 'pocket', d: 5, depth: 12, on: on as number }] } }] });
     const read = (x: Job): unknown => { const got = readPool(jobFile(x)); return got && got !== 'new' && 'job' in got && got.job.rows[0]!.draw; };
     expect([read(HAN), read(odd('<img onerror=1>'))]).toEqual([HAN.rows[0]!.draw, undefined]);
+  });
+  it('623차: 칠할 넓이를 담은 현장은 넓이를 보이고, 도료의 통과 값을 넓이대로 나눈다', async () => {
+    const coated = (j: Job, mm2: number): Job => ({ ...j, rows: j.rows.map((r, i) => ({ ...r, pieces: r.pieces.map((p, k) => ({ ...p, ...(i || k ? {} : { coat: mm2 }) })) })) });
+    localStorage.setItem(PAINT_KEY, JSON.stringify({ v: 1, l: [['상도', 2, 10, 20, 1]], r: null }));
+    await open();
+    await take(parts(coated(HAN, 9e6)));
+    await take(parts(coated(NAM, 3e6)));
+    expect(texts('.pool-site > p').map((s) => s.split(' · ').at(-1))).toEqual(['칠할 넓이 9 m²', '칠할 넓이 3 m²']);
+    await seat();
+    const cost = $('[data-pool="fold-cost"]').parentElement as HTMLDetailsElement;
+    cost.open = true;
+    cost.dispatchEvent(new Event('toggle'));
+    // 12 m² × 2 ÷ 10 ÷ 0.8 = 3 L: 1 L 통 셋
+    expect(texts('.pool .cost-name')).toContain('상도 · 1 L · 3통');
+    const li = [...document.querySelectorAll<HTMLElement>('.pool .cost-line')].find((x) => x.textContent!.startsWith('상도'))!;
+    const x = li.querySelector('input')!;
+    x.value = '4000';
+    x.dispatchEvent(new Event('change'));
+    expect(texts('.cost-units li').slice(0, 3)).toEqual(['가 · 한강 · 9,000', '나 · 남산 · 3,000', '모두 12,000']);
+    expect(view.costCsv().replaceAll('"', '')).toMatch(/나,남산,도료,상도 · 1 L,0\.75,3,통,3,3000/);
   });
   it('622차: 모은 작업장에서도 한 장만 다시 만든다. 판은 원판에서, 각재는 원재에서 고르고 엣지는 살 것에 더 든다. 다른 기기의 모음과 합쳐도 뺀 기록은 되살아나지 않는다', async () => {
     const [HAN, NAM] = [job(1, '한강', [[1, '옆판', [800, 400, 18], '참나무', 2], [3, '다리', [1700, 40, 40], '미송', 1]]), job(2, '남산', [[1, '문', [600, 400, 18], '참나무', 1]])];

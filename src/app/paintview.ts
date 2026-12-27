@@ -10,8 +10,6 @@ import type { Viewer3d } from 'opencad-viewer3d';
 import { type Coat, type CoatPiece, coatsOf } from '../convert/coats';
 import { pace } from './apartmesh';
 import { safeStorage } from './backdrop';
-import { paintKey } from './costkey';
-import type { CostLine } from './costs';
 import type { Bought } from './costview';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
@@ -25,10 +23,10 @@ import { readPrice } from './money';
 import { moreBtn } from './more';
 import { lotMark } from './neststore';
 import { kindName, unitNos } from './owners';
-import { coatPieces, facesFor, has, marksOf, neededOf, type PaintPart, type PaintPick, type PaintRow, partsOf, roundsOf, rowsOf } from './paintjob';
+import { areaText, calledPaint, coatPieces, facesFor, FT2, GAL, has, marksOf, neededOf, type PaintPart, type PaintPick, type PaintRow, paintLines, partsOf, roundsOf, rowsOf, volText } from './paintjob';
 import { faceSvg, legend, paintCsv, type PaintSheet, paintXlsx, printPaint, SIDE_NAMES } from './paintpaper';
 import { COLORS, PaintStand } from './paintstand';
-import { editPaints, type Faces, FIRST, type KeptPaint, loadPaints, MOST, type Paint, type PaintBook } from './paintstore';
+import { editPaints, type Faces, FIRST, type KeptPaint, loadPaints, MOST, type PaintBook } from './paintstore';
 import { groupSection, hint } from './panel';
 import { loadPaper } from './paperstore';
 import { noOf, noTextOf } from './partno';
@@ -61,7 +59,6 @@ export interface PaintHost {
 const SKIP = { 'data-i18n-skip': '' };
 /** 한 번에 그리는 줄 */
 const LINES = 30;
-const [FT2, GAL] = [0.09290304, 3.785411784];
 const WRONG = '값을 읽지 못했습니다. 0보다 큰 수를 넣으세요.';
 const FACE_TIPS = ['앞면', '뒷면', '옆면(둘레)', '구멍과 홈의 안쪽'] as const;
 
@@ -157,10 +154,11 @@ export class PaintView {
   private mats(): string[] {
     return [...new Set(this.list!.rows.flatMap((r) => (r.mats.length ? r.mats : [''])))].sort((a, b) => +!a - +!b || nameOrder(a, b));
   }
-  private parts(): PaintPart[] {
+  /** all: 새로 자를 것만 고른 때에도 모두 */
+  private parts(all = false): PaintPart[] {
     const { got, list } = this;
     if (!got || !list) return [];
-    const picks = this.host.picks();
+    const picks = all ? null : this.host.picks();
     return partsOf({ list, aparts: this.furn.aparts, coats: got.coats, at: got.at, pick: this.pick, unitOf: (row, nth) => this.furn.owner(row, nth)?.no ?? 0, taken: (row, nth) => !picks || !!picks.get(row)?.includes(nth) });
   }
   private rows(parts = this.parts()): PaintRow[] {
@@ -175,15 +173,7 @@ export class PaintView {
     if (!parts.length) return null;
     const by = new Map<Unit | null, number>();
     for (const p of parts) { const u = this.furn.units.length ? this.furn.owner(p.row, p.nth) : null; by.set(u, (by.get(u) ?? 0) + Math.round(p.sum)); }
-    const area = parts.reduce((s, p) => s + p.sum, 0);
-    const [lines, missing]: [CostLine[], Mixed[]] = [[], []];
-    if (!this.book.paints.length) missing.push(['도료: 칠할 부품은 골랐지만 도료를 적지 않았습니다. 「칠하기」에서 적으면 셉니다.']);
-    for (const p of this.book.paints) {
-      const { cans } = neededOf(area, p);
-      if (cans === null) missing.push(mix`도료 ${this.called(p)}: 횟수와 칠하는 넓이, 버리는 몫, 통의 크기를 모두 넣으면 셉니다.`);
-      else if (cans) lines.push({ key: paintKey(p.name, p.can!), group: 'paint', say: joinMixed([[this.called(p)], [F(`${this.n(p.can! / this.litre, 3)} ${this.vol}`)]]), n: cans, per: 'can', by });
-    }
-    return { lines, missing };
+    return paintLines(this.book.paints, by, calledPaint, (litres) => volText(litres, this.inch));
   }
   /** 그 부품들(aparts의 번호)에 칠하는 도료의 이름들(견적서). 칠하지 않거나 이름을 적지 않았으면 null */
   finishOf(own: readonly number[]): Mixed | null {
@@ -191,15 +181,12 @@ export class PaintView {
     const l = this.book.paints.flatMap((p) => (p.name.trim() ? [[F(p.name.trim())] as Mixed] : []));
     return l.length && this.parts().some((p) => mine.has(p.k)) ? joinMixed(l, ', ') : null;
   }
-  /** 부품마다 한 번 칠할 넓이(공정 시간과 납기) */
-  areas(): Map<string, { area: number; flip: boolean }> {
-    return new Map(this.parts().map((p) => [keyOf(p.row, p.nth), { area: p.sum, flip: p.flip }]));
+  /** 부품마다 한 번 칠할 넓이(공정 시간과 납기). all: 모음에 담을 때는 모두 */
+  areas(all = false): Map<string, { area: number; flip: boolean }> {
+    return new Map(this.parts(all).map((p) => [keyOf(p.row, p.nth), { area: p.sum, flip: p.flip }]));
   }
   private tell(): void {
     this.host.changed(this.bought());
-  }
-  private called(p: Paint): ReturnType<typeof F> {
-    return p.name.trim() ? F(p.name.trim()) : F(uiText('이름 없는 도료'));
   }
 
   // ───────────────────────── 글 ─────────────────────────
@@ -227,7 +214,7 @@ export class PaintView {
     return fmtNum(v, digits);
   }
   private area(mm2: number): string {
-    return `${this.n(this.wide(mm2), 3)} ${this.areaUnit}`;
+    return areaText(mm2, this.inch);
   }
 
   // ───────────────────────── 고치기 ─────────────────────────
@@ -357,15 +344,15 @@ export class PaintView {
     const [cover, can] = this.inch ? ['1 gal로 한 번 칠하는 넓이 (ft²)', '한 통의 크기 (gal)'] : ['1 L로 한 번 칠하는 넓이 (m²)', '한 통의 크기 (L)'];
     const per = this.inch ? FT2 / GAL : 1;
     const back = (v: number | null, by: number): number | null => (v === null ? null : Math.round((v / by) * 1e4) / 1e4);
-    const field = (k: number, key: 'coats' | 'cover' | 'loss' | 'can', label: string, by: number, o: { most: number; whole?: boolean; zero?: boolean }): HTMLElement => this.number(`${key}-${k}`, label, back(paints[k]![key], by), (v) => this.editBook((b) => { b.paints[k]![key] = v === null ? null : v * by; }), { ...o, most: o.most / by }, mixText(mix`${this.called(paints[k]!)}: ${F(uiText(label))}`));
+    const field = (k: number, key: 'coats' | 'cover' | 'loss' | 'can', label: string, by: number, o: { most: number; whole?: boolean; zero?: boolean }): HTMLElement => this.number(`${key}-${k}`, label, back(paints[k]![key], by), (v) => this.editBook((b) => { b.paints[k]![key] = v === null ? null : v * by; }), { ...o, most: o.most / by }, mixText(mix`${calledPaint(paints[k]!)}: ${F(uiText(label))}`));
     const add = this.button('add', '도료 더하기', () => { this.editBook((b) => { b.paints.push({ name: '', coats: null, cover: null, loss: null, can: null }); }); this.again('paints', `name-${this.book.paints.length - 1}`); }, { disabled: paints.length >= MOST.paints });
     return h('div', { 'data-paint-part': 'paints' },
       ...(paints.length ? [] : [hint('하도, 중도, 상도처럼 바르는 것마다 하나씩 더하세요. 칸은 비어 있습니다. 1 L로 칠하는 넓이는 도료의 설명서에 있습니다.')]),
       ...paints.map((p, k) => {
         const name = h('input', { type: 'text', class: 'nest-input', 'data-paint': `name-${k}`, maxlength: MOST.name, autocomplete: 'off', value: p.name });
         name.addEventListener('change', () => { this.editBook((b) => { b.paints[k]!.name = name.value.trim(); }); this.again('paints'); });
-        const drop = this.button(`drop-${k}`, '빼기', () => { this.bad.clear(); this.editBook((b) => { b.paints.splice(k, 1); }); this.again('paints', 'add'); }, { 'aria-label': mixText(mix`${this.called(p)}: ${F(uiText('빼기'))}`), 'data-i18n-keep': 'aria-label' });
-        return h('fieldset', { class: 'nest-lot' }, h('legend', SKIP, ...mixNodes([this.called(p)])),
+        const drop = this.button(`drop-${k}`, '빼기', () => { this.bad.clear(); this.editBook((b) => { b.paints.splice(k, 1); }); this.again('paints', 'add'); }, { 'aria-label': mixText(mix`${calledPaint(p)}: ${F(uiText('빼기'))}`), 'data-i18n-keep': 'aria-label' });
+        return h('fieldset', { class: 'nest-lot' }, h('legend', SKIP, ...mixNodes([calledPaint(p)])),
           h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '도료의 이름'), name), field(k, 'coats', '바르는 횟수', 1, { most: MOST.coats, whole: true }), field(k, 'cover', cover, per, { most: MOST.cover }), field(k, 'loss', '버리는 몫 (%)', 1, { most: 99, zero: true }), field(k, 'can', can, this.litre, { most: MOST.can })),
           h('div', { class: 'file-acts' }, drop));
       }),
@@ -425,7 +412,7 @@ export class PaintView {
     if (!paints.length) return [h('p', { class: 'hint' }, '「도료」에 도료를 더하면 드는 양과 살 통이 나옵니다.')];
     return [h('ul', { class: 'nest-lots paint-needs', ...SKIP }, ...paints.map((p) => {
       const { litres, cans } = neededOf(sum, p);
-      return h('li', {}, ...mixNodes(joinMixed([[this.called(p)], litres === null ? ['횟수와 칠하는 넓이, 버리는 몫을 넣으면 셉니다'] : mix`${F(this.n(litres / this.litre, 2))} ${F(this.vol)}`, ...(litres === null ? [] : cans === null ? [['통의 크기를 넣으면 몇 통인지 셉니다'] as Mixed] : [mix`${F(`${this.n(p.can! / this.litre, 3)} ${this.vol}`)} 통으로 ${fmtCount(cans)}통`])])));
+      return h('li', {}, ...mixNodes(joinMixed([[calledPaint(p)], litres === null ? ['횟수와 칠하는 넓이, 버리는 몫을 넣으면 셉니다'] : mix`${F(this.n(litres / this.litre, 2))} ${F(this.vol)}`, ...(litres === null ? [] : cans === null ? [['통의 크기를 넣으면 몇 통인지 셉니다'] as Mixed] : [mix`${F(`${this.n(p.can! / this.litre, 3)} ${this.vol}`)} 통으로 ${fmtCount(cans)}통`])])));
     }))];
   }
   /** 말릴 자리와 나눠 칠하는 횟수 */
@@ -493,7 +480,7 @@ export class PaintView {
     return {
       title: this.d.name, area: this.areaUnit, vol: this.vol, sum: this.wide(sum), lay: this.wide(parts.reduce((s, x) => s + x.lay, 0)),
       lines: rows.map((r) => ({ no: noTextOf(all, r.row), name: mixText(names(all[r.row]!)), mats: all[r.row]!.mats.map((m) => mixText([nameText(m)])).join(' / '), nths: all[r.row]!.count > 1 ? spans(r.parts.map((p) => p.nth + 1)) : '', count: r.parts.length, own: r.own.map((v, k) => (has(r.faces, k) && v + r.hid[k]! >= 1 ? this.wide(v) : null)), hid: r.hid.map((v) => this.wide(v)), one: this.wide(r.sum), flip: r.flip, where: this.furn.units.length ? unitNos([...new Set(r.parts.map((p) => this.furn.owner(p.row, p.nth)))]) : '' })),
-      paints: this.book.paints.map((p) => { const { litres, cans } = neededOf(sum, p); return { name: mixText([this.called(p)]), coats: p.coats, litres: litres === null ? null : litres / this.litre, can: p.can === null ? null : p.can / this.litre, cans }; }),
+      paints: this.book.paints.map((p) => { const { litres, cans } = neededOf(sum, p); return { name: mixText([calledPaint(p)]), coats: p.coats, litres: litres === null ? null : litres / this.litre, can: p.can === null ? null : p.can / this.litre, cans }; }),
       notes: [mix`한 번 칠할 넓이: ${F(this.area(sum))}`, ...this.notes(parts)].map(mixText),
       pics: rows.flatMap((r) => { const svg = this.svg(r); return svg ? [{ name: title(r), svg }] : []; }),
     };

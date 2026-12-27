@@ -3,6 +3,7 @@
  * 전에는 벽을 하나씩 가장 좁은 폭의 곧은 것으로 채워 모음에서 합쳤고, 귀의 필러와 상판의 이음은 사람이 정했다.
  *
  * - X는 벽마다 잰 자리(fitjob.ts Walls의 수직 줄에서 오른쪽으로), y는 벽의 줄에서 방 쪽, 장면은 첫 벽의 X와 −y다. 옆 벽은 잰 귀의 각대로 돌려 놓는다(619차 — 그 벽의 장도 벽과 나란하다). 귀에서 옆 줄의 앞까지의 폭은 앞뒤의 깊이에 따라 달라 가장 넓은 데로 본다(reach). 귀에 ㄱ자 장을 놓으면 그 장이 직각이라 옆 벽을 직각으로 놓고, 옆 벽의 장을 벽이 가장 들어온 데까지 앞으로 민다
+ * - 623차: 직각으로 놓은 옆 벽의 장은 뒤가 벽과 나란하지 않아 그 사이가 쐐기 모양으로 빈다. 그 폭을 자리마다 잰다(behind). 상판은 참 벽을 따라 깎아 그 위를 덮고, 상판이 없는 줄은 사람이 고르면 덮는 판을 더한다(coverRing)
  * - 재지 않은 귀의 각과 바닥은 곧은 것으로 보고 그렇다고 준다(guessed). 폭을 잰 높이에서 너무 먼 데는 모르는 것이라 폭을 주지 않는다
  * - 상판은 벽의 줄(배부름과 기움)을 따라 뒤와 옆을 깎은 고리다. 귀에서는 귀까지 가는 줄의 상판이 벽까지 가고 다른 줄의 것이 그 앞에 맞댄다
  * - 일의 양: 잰 점의 수, 장의 삼각형 수 × 꼭짓점의 수(ㄱ자인가)
@@ -21,6 +22,8 @@ export interface Wall {
   guessed: Guess[];
   /** 619차: 귀가 직각보다 좁아진 만큼(방 쪽으로 1 갈 때 옆 벽이 들어온 만큼). 직각이거나 직각으로 놓았으면 0 */
   tilt: number;
+  /** 623차: 직각으로 놓은 틀에서 이 벽이 기운 것: 귀의 X(at)에서 1 갈 때마다 방 쪽으로 by */
+  skew?: { at: number; by: number };
 }
 /** 귀에서 이 벽을 따라, 옆 벽의 줄에서 front만큼 나온 앞면까지: 이 벽에서 deep만큼 나온 자리에서 */
 export const reachAt = (front: number, deep: number, tilt: number): number => front * Math.hypot(1, tilt) + deep * tilt;
@@ -65,13 +68,18 @@ export function framesOf(asks: readonly WallAsk[], at: 0 | 1, top: number, squar
   main.tilt = t;
   // 옆 벽의 맞은 끝의 귀는 기운 옆 벽에서 잰 것이다: 직각으로 놓은 틀에서는 그만큼 더 기운다. 첫 벽과 만나는 귀는 그때 틀에서 직각이고, 돌려 놓으면 첫 벽도 같은 만큼 기울어 보인다
   const own = slope(b, at);
-  const second = settled(b, top, both(far, own === null ? null : own + (square ? (tilt ?? 0) : 0), t));
+  // 재지 않은 귀는 옆 벽과 직각인 것으로 본다. 틀에서 본 맞은 벽은 귀의 각만큼 더 기울고, 벽의 줄이 비스듬해 X 0의 줄에서는 그만큼 멀다
+  const skew = square ? (tilt ?? 0) : 0;
+  const turned = skew ? ((own ?? 0) + skew) / (1 - (own ?? 0) * skew) : own;
+  const long = (1 + (turned ?? 0) * skew) / Math.hypot(1, skew);
+  const second = settled(skew ? { site: b.site && { ...b.site, widths: b.site.widths.map((x) => ({ ...x, w: x.w === null ? null : x.w * long })) }, wide: b.wide * long } : b, top, both(far, turned, t));
+  if (skew && b.site && own === null && !second.guessed.includes('corner')) second.guessed.push('corner');
   const two = new Walls(second.site);
   const ys = [two.left(low(two), 0)!, two.right(low(two), 0)!] as [number, number];
   /** 옆 벽이 위로 가며 방 쪽으로 들어온 만큼 */
   const lean = (w: Walls, k: 0 | 1, x0: number): number => heights(w, 0, top).reduce((m, z) => { const x = k ? w.right(z, 0) : w.left(z, 0); return x === null ? m : Math.max(m, k ? x0 - x : x - x0); }, 0);
   main.frame.push += lean(two, far, ys[far]);
-  const push = lean(one, at, xs[at]) + (square ? Math.max(0, tilt ?? 0) * (ys[1] - ys[0]) : 0) + bowOf(two);
+  const push = lean(one, at, xs[at]) + (Math.max(0, skew) * (ys[1] - ys[0])) / (long * Math.hypot(1, skew)) + bowOf(two);
   if (t) {
     const [sin, cos] = [t / Math.hypot(1, t), 1 / Math.hypot(1, t)];
     const u: [number, number] = [0 - sin, at ? 0 - cos : cos];
@@ -79,7 +87,7 @@ export function framesOf(asks: readonly WallAsk[], at: 0 | 1, top: number, squar
     return [main, { frame, walls: two, ends: ys, guessed: second.guessed, tilt: t }];
   }
   const frame: Frame = at ? { u: [0, -1], n: [-1, 0], o: [xs[1], ys[0]], site: second.site, push } : { u: [0, 1], n: [1, 0], o: [xs[0], 0 - ys[1]], site: second.site, push };
-  return [main, { frame, walls: two, ends: ys, guessed: second.guessed, tilt: 0 }];
+  return [main, { frame, walls: two, ends: ys, guessed: second.guessed, tilt: 0, ...(skew ? { skew: { at: ys[far], by: skew } } : {}) }];
 }
 const low = (w: Walls): number => least(w.site.widths.flatMap((x) => (x.z === null || x.w === null || x.l === null ? [] : [x.z])));
 
@@ -95,7 +103,30 @@ export function rangeOf(wall: Wall, z0: number, z1: number, deep: number, corner
   return p === null || q === null ? null : [p, q];
 }
 /** 뒤벽의 줄에서 그 X의 벽까지(방 쪽이 +) */
-const backAt = ({ walls }: Wall, x: number): number => walls.bow.at(x) ?? 0;
+const backAt = ({ walls, skew }: Wall, x: number): number => (walls.bow.at(x) ?? 0) + (skew ? skew.by * Math.abs(x - skew.at) : 0);
+/** 623차: 그 X에서 장의 뒤가 벽에서 떨어진 거리 */
+export const behind = (wall: Wall, x: number): number => wall.frame.push - backAt(wall, x);
+/** 이보다 좁은 데는 덮는 판을 두지 않는다(mm): 끝이 바늘처럼 뾰족해진다 */
+const TIP = 3;
+/** 장의 뒤와 벽 사이를 덮는 판의 고리(X · y, 뒤 왼쪽부터). 덮을 것이 없으면 null */
+export function coverRing(wall: Wall, from: number, to: number): P2[] | null {
+  const own = [from, ...wall.walls.bow.within(from, to), to].map((x) => [x, behind(wall, x)] as const);
+  // 가장 넓은 데에서 두 쪽으로, 너무 좁아지는 데까지
+  const top = own.reduce((m, p, i) => (p[1] > own[m]![1] ? i : m), 0);
+  if (own[top]![1] < TIP) return null;
+  const run = (step: 1 | -1): P2[] => {
+    const out: P2[] = [];
+    for (let i = top + step; i >= 0 && i < own.length; i += step) {
+      const [p, q] = [own[i - step]!, own[i]!];
+      if (q[1] >= TIP) { out.push([q[0], backAt(wall, q[0])]); continue; }
+      if (p[1] > TIP) { const x = p[0] + ((q[0] - p[0]) * (p[1] - TIP)) / (p[1] - q[1]); out.push([x, backAt(wall, x)]); }
+      break;
+    }
+    return out;
+  };
+  const back = [...run(-1).reverse(), [own[top]![0], backAt(wall, own[top]![0])] as P2, ...run(1)];
+  return back.length < 2 || back.at(-1)![0] - back[0]![0] < 50 ? null : [...back, [back.at(-1)![0], wall.frame.push], [back[0]![0], wall.frame.push]];
+}
 
 /** 상판에서 따낼 기둥: 왼쪽 · 오른쪽 · 나온 깊이(여유까지 넣은 것) */
 export interface Post { from: number; to: number; deep: number }
@@ -103,16 +134,20 @@ export interface Post { from: number; to: number; deep: number }
 export function topRing(wall: Wall, from: number, to: number, wallward: readonly [boolean, boolean], deep: number, z: number, posts: readonly Post[] = [], /** 619차: 옆 상판의 앞에 맞대는 끝: 어느 끝이고, 그 앞이 옆 벽에서 얼마나 나왔나 */ butt: { at: 0 | 1; front: number } | null = null): P2[] {
   const { walls } = wall;
   const end = (k: 0 | 1, y: number): number => (butt?.at === k ? (k ? wall.ends[1] - reachAt(butt.front, Math.max(0, y), wall.tilt) : wall.ends[0] + reachAt(butt.front, Math.max(0, y), wall.tilt)) : wallward[k] ? ((k ? walls.right(z, Math.max(0, y)) : walls.left(z, Math.max(0, y))) ?? (k ? to : from)) : k ? to : from);
-  const [p, q] = [end(0, 0), end(1, 0)];
+  /** 뒤의 귀: 벽이 비스듬하면 끝의 벽을 따라간 자리다 */
+  const rear = (k: 0 | 1): number => { let x = end(k, 0); if (!wall.skew || !wallward[k]) return x; const by = (end(k, 1000) - x) / 1000; const x0 = x; for (let i = 0; i < 8; i++) x = x0 + by * backAt(wall, x); return x; };
+  const [p, q] = [rear(0), rear(1)];
   const back: P2[] = [p, ...walls.bow.within(p, q), q].map((x) => [x, backAt(wall, x)]);
   // 기둥은 뒤의 변에서 네모로 따낸다. 끝에 걸친 것은 귀에서 따낸다
   let line = back;
   for (const post of [...posts].sort((a, b) => a.from - b.from)) {
     const [a, b] = [Math.max(p, post.from), Math.min(q, post.to)];
-    if (b - a <= 0.05 || post.deep <= Math.max(backAt(wall, a), backAt(wall, b)) + 0.05) continue;
+    // 기둥의 깊이는 벽에서 잰 것이다
+    const deep = post.deep + (wall.skew ? wall.skew.by * (wall.skew.by > 0 ? Math.max : Math.min)(Math.abs(a - wall.skew.at), Math.abs(b - wall.skew.at)) : 0);
+    if (b - a <= 0.05 || deep <= Math.max(backAt(wall, a), backAt(wall, b)) + 0.05) continue;
     const left = line.filter(([x]) => x < a - 0.05);
     const right = line.filter(([x]) => x > b + 0.05);
-    line = [...left, ...(a > p + 0.05 ? [[a, backAt(wall, a)] as P2] : []), [a, post.deep], [b, post.deep], ...(b < q - 0.05 ? [[b, backAt(wall, b)] as P2] : []), ...right];
+    line = [...left, ...(a > p + 0.05 ? [[a, backAt(wall, a)] as P2] : []), [a, deep], [b, deep], ...(b < q - 0.05 ? [[b, backAt(wall, b)] as P2] : []), ...right];
   }
   return [...line, [end(1, deep), deep], [end(0, deep), deep]];
 }
