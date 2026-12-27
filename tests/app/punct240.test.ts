@@ -759,6 +759,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['text: mix`${put(this.name(i))}: ${put(said)}`', 'dict'],
     ['mix`그 자리에 걸리는 것: ${', 'dict'],
     ['mix`뚫지 못함: ${', 'dict'],
+    ['떨어짐`))})`;', 'dict'],
     ["this.button(key('del'), '빼기'", 'dict'],
     ["this.button(key('see'), '3D에서 보기'", 'dict'],
   ],
@@ -1171,7 +1172,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 623차 문의 경첩과 쇼바, 쐐기의 폭과 칠할 부품이 없는 현장: 사전 +10 · 같음 +1 · 수 +7 · 화면에 적지 않음 +2
     // 624차 라우터 프로그램: 사전 +4 · 같음 +1 · 수 +1 · 파일 글(받은 파일의 이름) +2
     // 625차 옆벽의 배부름, 콘센트와 전선 구멍, 서랍과 레일: 사전 +17 · 같음 +1 · 수 +7 · 파일 글(레일의 이름) +1 · 화면에 적지 않음 +1
-    expect(counts).toEqual({ dict: 519, same: 70, num: 99, file: 69, code: 31 });
+    // 625차 구멍에 걸리는 것이 어느 쪽으로 얼마나 떨어졌는지: 사전 +1
+    expect(counts).toEqual({ dict: 520, same: 70, num: 99, file: 69, code: 31 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

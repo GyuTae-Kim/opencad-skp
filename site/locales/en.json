@@ -5638,7 +5638,7 @@
   "빠진 서랍이 있으면 레일이 판으로 읽혀 서랍이 몸통에 붙은 것으로 보인 것일 수 있습니다. 「철물 목록」에서 그 레일을 철물로 고르세요. 몸통에 딱 닿게 그린 통은 서랍끼리 그룹으로 묶여 있어야 합니다.": "If a drawer is missing, its slides may have been read as panels, so the drawer looks attached to the cabinet. Mark those slides as hardware in “Hardware list”. A box drawn touching the cabinet must have its parts grouped together.",
   "오른쪽에서 봄: 왼쪽이 앞": "Viewed from the right: the front is on the left",
   "위에서 봄: 위가 뒤": "Viewed from above: the back is at the top",
-  "{0} {1} 떨어짐": "{1} away, {0}",
+  "{0}: {1} 떨어짐": "{1} away, {0}",
   "바닥판과 네 옆을 찾지 못해 상자의 안을 재지 못함": "Inside of the box could not be measured because the bottom and four sides were not found",
   "위에서 본 모습이고 아래가 앞입니다. 굵은 선은 장의 옆판과 뒤판, 옆의 막대는 레일(점선은 그리지 않은 것)입니다.": "Seen from above with the front at the bottom. The thick lines are the cabinet sides and back, and the bars at the sides are the slides (dashed if not drawn in the model).",
   "표의 하중 {0}, 견준 무게 {1}": "Load in the table {0}, compared weight {1}",

@@ -5638,7 +5638,7 @@
   "빠진 서랍이 있으면 레일이 판으로 읽혀 서랍이 몸통에 붙은 것으로 보인 것일 수 있습니다. 「철물 목록」에서 그 레일을 철물로 고르세요. 몸통에 딱 닿게 그린 통은 서랍끼리 그룹으로 묶여 있어야 합니다.": "Fehlt eine Schublade, wurden ihre Auszüge vielleicht als Platten gelesen, sodass sie mit dem Schrank verbunden scheint. Wählen Sie diese Auszüge in der „Beschlagliste“ als Beschlag. Berührt ein Kasten den Schrank, müssen seine Teile in einer Gruppe liegen.",
   "오른쪽에서 봄: 왼쪽이 앞": "Blick von rechts: vorn ist links",
   "위에서 봄: 위가 뒤": "Blick von oben: hinten ist oben",
-  "{0} {1} 떨어짐": "{1} entfernt, {0}",
+  "{0}: {1} 떨어짐": "{1} entfernt, {0}",
   "바닥판과 네 옆을 찾지 못해 상자의 안을 재지 못함": "Das Kasteninnere ist nicht messbar, weil Boden und vier Seiten nicht gefunden wurden",
   "위에서 본 모습이고 아래가 앞입니다. 굵은 선은 장의 옆판과 뒤판, 옆의 막대는 레일(점선은 그리지 않은 것)입니다.": "Von oben gesehen, vorn ist unten. Die dicken Linien sind Seiten und Rückwand des Schranks, die Balken an den Seiten die Auszüge (gestrichelt, wenn sie im Modell fehlen).",
   "표의 하중 {0}, 견준 무게 {1}": "Belastung laut Tabelle {0}, verglichenes Gewicht {1}",

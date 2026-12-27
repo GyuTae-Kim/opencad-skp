@@ -209,7 +209,7 @@ export class HoleView {
   }
   private blockText({ plank: { board }, hit }: Seated['blocks'][number]): Mixed {
     const side = uiText(FACES[board.a][hit.near ? 0 : 1]);
-    return mix`${put(this.part(hit.k))}(${F(hit.gap < 0.05 ? mixText(mix`${F(side)}에 닿음`) : mixText(mix`${F(side)} ${F(this.len(hit.gap))} 떨어짐`))})`;
+    return mix`${put(this.part(hit.k))}(${F(hit.gap < 0.05 ? mixText(mix`${F(side)}에 닿음`) : mixText(mix`${F(side)}: ${F(this.len(hit.gap))} 떨어짐`))})`;
   }
   /** 구멍 하나의 말: 낼 판과 걸리는 것 */
   private lines({ hole, lack, planks, blocks }: Seated, i: number): { text: Mixed; bad: boolean }[] {
