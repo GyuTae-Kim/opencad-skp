@@ -453,6 +453,7 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
       if (tied.has(`${Math.min(x, y)} ${Math.max(x, y)}`) && g.box[0][a] - f.box[1][a] < Math.min(margins(f)[0], margins(g)[1]) && !held(f) && !held(g)) sets.join(x, y);
     }
   }
+  const kitted = new Set(kits.flatMap((k) => (k.run ? [] : k.hits)));
   for (const { hits } of kits) hits.forEach((i) => lined.add(i));
   for (const { hits } of kits) { const by = new Map<number, number[]>(); for (const i of hits) by.set(features[i]!.body, [...(by.get(features[i]!.body) ?? []), i]); for (const l of by.values()) l.forEach((i) => sets.join(l[0]!, i)); if (hits.length && !kits.find((k) => k.hits === hits)!.run) hits.forEach((i) => sets.join(hits[0]!, i)); }
   function held(q: Feature): boolean { return parts.some((j) => j !== q.body && Math.abs(ends[j]![0] - ends[j]![1]) <= EPS && wide(j) <= SLIM && inside(q.box, boxes[j]!, a) && meet(q.box, boxes[j]!, TOUCH)); }
@@ -535,7 +536,9 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
       const [m0, m1] = margins({ box: area, body: lead });
       const [s0, s1] = ends[lead]!;
       const key = `${a} ${bodies[lead]!.row} ${own.length ? '' : '+'}${m0.toFixed(1)} ${m1.toFixed(1)} ${others.map((c) => Math.abs(mid(area, c) - boxes[lead]![0][c]).toFixed(1)).join(' ')}`;
-      const auto: SizeRule = Math.abs(m0 - m1) <= 2 ? 'mid' : m0 < m1 ? 'lo' : 'hi';
+      // 625차: 레일은 앞에서의 거리로 단다. 서랍 통의 옆에서는 앞뒤의 여유가 거의 같아, 가운데나 뒤를 따르면 레일이 앞에서 멀어지거나 앞으로 튀어나온다
+      const rail = a === 1 && area[1][1] - area[0][1] >= REACH && own.some((i) => kitted.has(i)) && own.every((i) => /^-?1\.00,/.test(features[i]!.mouth));
+      const auto: SizeRule = rail ? 'lo' : Math.abs(m0 - m1) <= 2 ? 'mid' : m0 < m1 ? 'lo' : 'hi';
       const asked = ask.groups[key];
       const pick = asked === 'fill' && !run ? auto : (asked ?? (run && auto === 'mid' ? 'lo' : auto));
       rule = pick;

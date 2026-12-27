@@ -37,20 +37,23 @@ const cornerOf = ({ a, b, c, deep, by, long }: Corner): N[] => [a, b, c, deep, b
 export const packSite = (s: Site): Obj => ({
   w: s.widths.map((x) => [x.z, x.w, x.l]), c: s.corners.map(cornerOf), f: s.floor.map((x) => [x.x, x.back, x.front]), h: s.ceiling.map((x) => [x.x, x.h]), b: s.bow.map((x) => [x.x, x.out]),
   t: s.things.map((x) => [KINDS.indexOf(x.kind), SIDES.indexOf(x.on), x.x, x.z, x.w, x.h, x.d]),
+  ...(s.beside?.some((l) => l.length) ? { e: s.beside.map((l) => l.map((x) => [x.x, x.out])) } : {}),
 });
 export function readSite(v: unknown): Site | null {
   const e = obj(v);
   if (!e) return null;
   const rows = (k: string, n: number): N[][] => list(e[k]).map((x) => row(x, n)).filter(some);
+  const beside = [0, 1].map((k) => list(list(e.e)[k]).map((x) => row(x, 2)).filter(some).map(([x, out]) => ({ x: x!, out: out! }))) as NonNullable<Site['beside']>;
   const corner = (k: number): Corner => { const [a, b, c, deep, by, long] = row(list(e.c)[k], 6) as [N, N, N, N, N, N]; return { a, b, c, deep, by, long }; };
   return {
     widths: rows('w', 3).map(([z, w, l]) => ({ z: z!, w: w!, l: l! })), corners: [corner(0), corner(1)],
     floor: rows('f', 3).map(([x, back, front]) => ({ x: x!, back: back!, front: front! })), ceiling: rows('h', 2).map(([x, h]) => ({ x: x!, h: h! })), bow: rows('b', 2).map(([x, out]) => ({ x: x!, out: out! })),
     things: list(e.t).flatMap((x) => { const [k, on, ...l] = list(x); const [kind, side] = [KINDS[k as number], SIDES[on as number]]; const [a, z, w, h, d] = row(l, 5) as [N, N, N, N, N]; return kind && side ? [{ kind, on: side, x: a, z, w, h, d }] : []; }),
+    ...(beside.some((l) => l.length) ? { beside } : {}),
   };
 }
 /** 하나라도 잰 값이 있나 */
-export const measured = (s: Site): boolean => some([...s.widths.flatMap((x) => [x.w, x.l]), ...s.corners.flatMap(cornerOf), ...s.floor.flatMap((x) => [x.back, x.front]), ...s.ceiling.map((x) => x.h), ...s.bow.map((x) => x.out)]) || s.things.length > 0;
+export const measured = (s: Site): boolean => some([...s.widths.flatMap((x) => [x.w, x.l]), ...s.corners.flatMap(cornerOf), ...s.floor.flatMap((x) => [x.back, x.front]), ...s.ceiling.map((x) => x.h), ...s.bow.map((x) => x.out), ...(s.beside ?? []).flat().map((x) => x.out)]) || s.things.length > 0;
 
 export const packFit = (f: KeptFit): Obj => ({ w: f.walls.map((x) => [x.key, x.name, packSite(x.site)]), r: [f.rules.least, f.rules.most, ['mid', 'left', 'right'].indexOf(f.rules.place), f.rules.room, f.rules.inset, ...[f.rules.sides, f.rules.between, f.rules.top, f.rules.kick, f.rules.trim, f.rules.notch ?? true].map(Number)], m: f.mat, t: f.thick });
 export function readFit(v: unknown): KeptFit | null {

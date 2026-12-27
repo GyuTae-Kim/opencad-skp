@@ -45,7 +45,7 @@ function settled({ site, wide }: WallAsk, top: number, slopes: readonly [N, N]):
   const level = !!real && real.floor(real.site.floor[0]?.x ?? 0, 'front') !== null && real.along('front', -Infinity, Infinity).length > 1;
   const guessed: Guess[] = site ? [...(leans ? [] : ['plumb' as const]), ...(slopes.includes(null) ? ['corner' as const] : []), ...(level ? [] : ['floor' as const])] : [];
   const widths = leans ? site!.widths : [0, top].map((z) => ({ z, w: wide, l: 0 }));
-  return { site: { widths, corners: slopes.map((s) => flat(s ?? 0)) as [Corner, Corner], floor: level ? site!.floor : [0, wide].map((x) => ({ x, back: 0, front: 0 })), ceiling: site?.ceiling ?? [], bow: site?.bow ?? [], things: [] }, guessed };
+  return { site: { widths, corners: slopes.map((s) => flat(s ?? 0)) as [Corner, Corner], floor: level ? site!.floor : [0, wide].map((x) => ({ x, back: 0, front: 0 })), ceiling: site?.ceiling ?? [], bow: site?.bow ?? [], things: [], ...(site?.beside ? { beside: site.beside } : {}) }, guessed };
 }
 const heights = (w: Walls, z0: number, z1: number): number[] => [z0, ...w.heights(z0, z1), z1];
 /** 벽의 줄에서 방 쪽으로 가장 나온 만큼 */
@@ -96,7 +96,7 @@ export function framesOf(asks: readonly WallAsk[], at: 0 | 1, top: number, squar
 /** 배부름을 귀에서 잰 거리로. end: 그 벽의 어느 끝이 귀인가, wide: 그 벽의 폭 */
 const fromCorner = (site: Site | null, end: 0 | 1, wide: number): BowAt[] => (site?.bow ?? []).map(({ x, out }) => ({ x: x === null ? null : end ? wide - x : x, out }));
 /** 벽의 틀에 귀에서 만나는 벽의 배부름을 싣는다. at: 귀가 이 벽의 어느 끝인가 */
-const lined = (w: Walls, at: 0 | 1, bow: BowAt[]): Walls => (new Line(bow.map((x) => [x.x, x.out])).known ? new Walls({ ...w.site, beside: at ? [[], bow] : [bow, []] }) : w);
+const lined = (w: Walls, at: 0 | 1, bow: BowAt[]): Walls => (new Line(bow.map((x) => [x.x, x.out])).known ? new Walls({ ...w.site, beside: at ? [w.site.beside?.[0] ?? [], bow] : [bow, w.site.beside?.[1] ?? []] }) : w);
 const low = (w: Walls): number => least(w.site.widths.flatMap((x) => (x.z === null || x.w === null || x.l === null ? [] : [x.z])));
 
 /** 높이 z0 ~ z1에 깊이 deep인 장이 놓일 수 있는 X. corner: 그 끝은 옆 벽의 장의 뒷줄까지다(own: 그 끝까지 가는 줄이라 깊은 데까지 비켜야 한다). 재지 않은 데에 걸리면 null */

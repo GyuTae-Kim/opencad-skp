@@ -177,7 +177,7 @@ const VOID_SITES: Record<string, How> = {
   'finishview.ts loadPics': { n: 1, inner: [['src/app/finishpics.ts', 'loadPics', /await run<unknown>\([\s\S]*\} catch \{/]] },
   'finishview.ts savePic': { n: 1, inner: [['src/app/finishpics.ts', 'savePic', /await \(pic \? run\([\s\S]*\} catch \{/]] },
   'finishview.ts this.takePic': { n: 1, inner: [['src/app/finishview.ts', 'takePic', /await takePic\([\s\S]*\} catch \(e\) \{/]] },
-  'platesview.ts this.openInner': { n: 1, inner: [['src/app/platesview.ts', 'openInner', /await make\([\s\S]*\} catch \(e\) \{[\s\S]*host\.notify\(/]] },
+  'platesview.ts this.openInner': { n: 2, inner: [['src/app/platesview.ts', 'openInner', /await make\([\s\S]*\} catch \(e\) \{[\s\S]*host\.notify\(/]] },
   'platesview.ts this.toggleFit': { n: 2, inner: [['src/app/platesview.ts', 'getFit', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'fitview.ts this.run': { n: 3, inner: [['src/app/fitview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'fitview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
@@ -287,6 +287,14 @@ const VOID_SITES: Record<string, How> = {
   'nestview.ts fill': { n: 3, inner: [['src/app/nestview.ts', 'routeForm', /await import\('\.\/routeview'\);[\s\S]*\} catch \(e\) \{[\s\S]*라우터 프로그램을 받지 못했습니다/]] },
   'routeview.ts this.run': { n: 1, inner: [['src/app/routeview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
   'routeview.ts this.saveAll': { n: 1, inner: [['src/app/routeview.ts', 'saveAll', /await buildZip\(list\);[\s\S]*\} catch \(e\) \{[\s\S]*프로그램을 묶지 못했습니다/]] },
+  // 625차: 콘센트와 전선 구멍, 서랍과 레일의 조각 받기(〃), 판 찾기와 셈하기 · 짓기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다)
+  'platesview.ts this.toggleHoles': { n: 2, inner: [['src/app/platesview.ts', 'getHoles', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts this.toggleRails': { n: 2, inner: [['src/app/platesview.ts', 'getRails', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'holeview.ts this.run': { n: 3, inner: [['src/app/holeview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'holeview.ts this.build': { n: 2, inner: [['src/app/holeview.ts', 'build', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
+  'holeview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'railview.ts this.run': { n: 4, inner: [['src/app/railview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
+  'railview.ts this.furn.remember': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // 612차: 켜는 차례의 합(셈하지 못하면 합을 비우고 콘솔에 — 원판마다의 차례는 따로 나온다), 치수 도면에서 고른 앞(가구 나누기는 거절하지 않는다)
   'nestview.ts this.sawTotal': { n: 2, inner: [['src/app/nestview.ts', 'sawTotal', /await pace\([^\n]*\)\.catch\(\(e: unknown\) => console\.error\(e\)\);/]] },
   'sizeview.ts this.furn.ready': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },

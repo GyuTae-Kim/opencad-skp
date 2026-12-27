@@ -87,6 +87,10 @@ const MAKES: Record<string, Record<string, number>> = {
   // 624차: 라우터 프로그램 — 세팅 종이의 제목과 묶음, 프로그램마다
   'src/app/routepaper.ts': { h1: 1, h2: 1 },
   'src/app/routeview.ts': { h4: 1 },
+  // 625차: 콘센트와 전선 구멍의 낼 구멍, 서랍과 레일의 살 레일 — 인쇄하는 쪽의 제목, 살 레일과 서랍마다
+  'src/app/holeview.ts': { h4: 1 },
+  'src/app/railpaper.ts': { h1: 1, h2: 2 },
+  'src/app/railview.ts': { h4: 1 },
   // 621차: 다시 만들기 — 작업장 화면의 한 장의 제목과 그 아래의 까닭 · 판 · 엣지 · 철물, 인쇄하는 쪽의 제목과 켜는 법 등
   'src/app/remakeview.ts': { h3: 1, h4: 4 },
   'src/app/remakepaper.ts': { h1: 1, h2: 1 },

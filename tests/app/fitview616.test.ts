@@ -156,8 +156,8 @@ describe('616차: 잰 벽에 맞춘 가구의 화면', () => {
     f('blank').click();
     await vi.waitFor(() => expect(page).not.toBeNull(), { interval: 5 });
     const cells = [...page!.querySelectorAll('.fit-blank')].map((t) => [t.querySelectorAll('tbody tr').length, [...t.querySelectorAll('tbody td')].filter((x) => !x.textContent).length]);
-    // 표마다 줄 수와 빈 칸: 폭과 바닥은 다섯 줄에 세 줄을 쟀고, 천장과 배부름은 자리만 적혀 있고, 귀는 한쪽마다 세 칸과 두 칸을 쟀다
-    expect(cells).toEqual([[5, 6], [5, 6], [5, 7], [5, 7], [2, 7], [6, 42]]);
+    // 표마다 줄 수와 빈 칸: 폭과 바닥은 다섯 줄에 세 줄을 쟀고, 천장과 뒤벽 · 두 옆벽의 배부름(옆벽은 세 줄 — 625차)은 자리만 적혀 있고, 귀는 한쪽마다 세 칸과 두 칸을 쟀다
+    expect(cells).toEqual([[5, 6], [5, 6], [5, 7], [5, 7], [3, 3], [3, 3], [2, 7], [6, 42]]);
   });
   it('네 언어의 화면과 종이, 맞춘 가구의 이름에 한국어가 남지 않는다', async () => {
     const korean: string[] = [];

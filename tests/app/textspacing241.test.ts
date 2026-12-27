@@ -160,6 +160,8 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['칠하기의 재질과 면(〃 — 622차)', [['paintview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['쇼바의 값에서 손잡이를 두 번 세기(〃 — 623차)', [['hingeview.ts', /h\('label', \{ class: 'prow opt' \}, two, h\('span', \{ class: 'name' \}/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['라우터 프로그램의 체크 둘(〃 — 624차)', [['routeview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, name\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['콘센트와 전선 구멍의 「같은 판 모두에」(〃 — 625차)', [['holeview.ts', /h\('label', \{ class: 'prow opt' \}, all, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['레일의 하중에 제 무게도 들어 있음(〃 — 625차)', [['railview.ts', /h\('label', \{ class: 'prow opt' \}, heavy, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['공정 시간과 납기의 하는 공정(〃 — 620차)', [['leadview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name' \}, NAMES\[STEPS\.indexOf\(s\)\]!\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['공정 시간과 납기의 「실제로 걸린 만큼 늘리거나 줄여 어림하기」(〃)', [['leadview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name' \}, '실제로/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['다시 만들기의 「짝까지 함께」(〃 — 621차)', [['remakeview.ts', /h\('label', \{ class: 'prow opt redo-both' \}, both, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -472,11 +474,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 61곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 63곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(61);
+    expect(NAME_ROWS.length).toBe(63);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

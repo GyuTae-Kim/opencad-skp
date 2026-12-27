@@ -417,6 +417,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 610차 가진 재료와 발주: 장부에 적는 철물의 이름(이름 · 크기 · 재질 — 언어를 바꿔도 같은 글), 크기의 수들, 재료의 이름들, 사는 곳과 현장마다의 몫, 들고난 줄(재료와 수), 통화
   'app/stockneeds.ts': [
+    // 625차: 살 레일의 이름과 길이
+    ['export const railNeed = ', 'file'],
     ["kind: 'goods', name: [title, `${size.map(", 'file'],
     ["const names = (l: readonly Pool['jobs'][number][]): Mixed => joinMixed(l.map((x) => [F(x.site)]), ', ');", 'file'],
     // 611차
@@ -584,6 +586,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'convert/cabs.ts': [['const who = [...new Set(s.units.flatMap(', 'file']],
   // 616차 현장 벽에 맞추기: 까닭과 답의 줄은 틀 열쇠(가구 · 필러 · 판의 이름은 옮겨 끼운다), 가구 번호와 수는 쉼표로 잇는다
   'app/fitview.ts': [
+    // 625차: 옆벽까지 뒤에서 앞으로(자리와 거리)
+    ["['left', '왼쪽 벽까지 뒤에서 앞으로']", 'num'],
     // 618차 기둥에서 따낼 판
     ['const some = (l: readonly number[]): Mixed => joinMixed(', 'dict'],
     ['mix`${put(this.part(i))}: 왼쪽 끝에서 ${', 'dict'],
@@ -748,9 +752,40 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 623차: 문의 경첩과 쇼바 — 인쇄한 날짜, 살필 것의 목록, 줄 번호와 열 머리글(칸의 접근 이름), 자리와 힘(수), 쇼바의 이름과 값, 그 밖은 틀 열쇠
   'app/paintjob.ts': [['mix`도료 ${called(p)}: 횟수와 칠하는 넓이', 'dict']],
   'app/hingepaper.ts': [["r.flags.join(' · ')", 'dict'], ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same']],
+  // 625차: 옆벽까지 뒤에서 앞으로 잰 거리, 구멍마다의 틀 열쇠, 서랍의 틀 열쇠와 치수(수), 줄 번호와 열 머리글(칸의 접근 이름), 인쇄한 날짜와 살필 것의 목록, 공구마다의 들어가는 각, 살 레일의 이름
+  'app/holeview.ts': [
+    ["text: mix`${put(this.name(i))}: ${put(['낼 판을", 'dict'],
+    ['text: mix`${put(this.name(i))}: ${F(uiText(LACKS', 'dict'],
+    ['text: mix`${put(this.name(i))}: ${put(said)}`', 'dict'],
+    ['mix`그 자리에 걸리는 것: ${', 'dict'],
+    ['mix`뚫지 못함: ${', 'dict'],
+    ['떨어짐`))})`;', 'dict'],
+    ["this.button(key('del'), '빼기'", 'dict'],
+    ["this.button(key('see'), '3D에서 보기'", 'dict'],
+  ],
+  'app/railpaper.ts': [["r.sag, r.flags.join(' · ')]", 'dict'], ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same']],
+  'app/railview.ts': [
+    ['mix`들어가는 가장 긴 것 ${', 'dict'],
+    ['mix`${F(this.long(x.width))}: 지금과 같음`', 'dict'],
+    ['const size = (l: readonly number[]): string', 'num'],
+    ['mix`상자의 안 ${', 'dict'],
+    ['mix`장의 속 폭 ${', 'dict'],
+    ['mix`레일이 들어갈 깊이 ${', 'dict'],
+    ['mix`맞는 레일: ${', 'dict'],
+    ['mix`표의 하중 ${', 'dict'],
+    ['mix`레일 하나가 지는 힘: 왼쪽 ${', 'dict'],
+    ['다 뺐을 때 더 무거운 쪽 레일의 앞 끝을 누르는 힘 ${', 'dict'],
+    ['const own = (k: number, col: number): string =>', 'num'],
+    ["this.button(`row-${k}-del`, '빼기'", 'num'],
+    ["if (now) now.value = left.join('\\n');", 'code'],
+    ["x.box.map((v) => this.n(v)).join(' × ')), td(total", 'num'],
+    ['const size = (l: readonly number[] | null): string', 'num'],
+  ],
   // 624차: 라우터 프로그램 — 인쇄한 날짜와 파일의 이름들, 「무엇: 까닭 (수)」의 틀, 빈 칸의 이름들, 자리의 폭, 받은 파일들
   'app/routepaper.ts': [["h('p', { class: 'draw-doc' }, `${doc} · ${", 'same'], ["s.files.join(' · ')", 'file']],
   'app/routeview.ts': [
+    // 625차: 공구의 번호와 들어가는 각
+    ["[[uiText('비스듬히 들어가는 각'), l.map(", 'num'],
     ["F(l.map((m) => mixText(m)).join(' · '));", 'dict'],
     ['mix`${listed(head)}: ${F(uiText(why))}`', 'dict'],
     ['mix`${said} (${F(value)})`', 'dict'],
@@ -1136,7 +1171,9 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 622차 칠하기와 사이에 끼울 공정, 각재 다시 만들기: 사전 +12 · 같음 +1 · 수 +2 · 파일 글(도료의 이름) +1
     // 623차 문의 경첩과 쇼바, 쐐기의 폭과 칠할 부품이 없는 현장: 사전 +10 · 같음 +1 · 수 +7 · 화면에 적지 않음 +2
     // 624차 라우터 프로그램: 사전 +4 · 같음 +1 · 수 +1 · 파일 글(받은 파일의 이름) +2
-    expect(counts).toEqual({ dict: 502, same: 69, num: 92, file: 68, code: 30 });
+    // 625차 옆벽의 배부름, 콘센트와 전선 구멍, 서랍과 레일: 사전 +17 · 같음 +1 · 수 +7 · 파일 글(레일의 이름) +1 · 화면에 적지 않음 +1
+    // 625차 구멍에 걸리는 것이 어느 쪽으로 얼마나 떨어졌는지: 사전 +1
+    expect(counts).toEqual({ dict: 520, same: 70, num: 99, file: 69, code: 31 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

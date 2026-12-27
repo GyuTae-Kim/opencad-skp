@@ -12,7 +12,7 @@ import type { EdgeView } from './edgeview';
 import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
 import { fmtCount } from './format';
 import type { GoodsView } from './goodsview';
-import { mixText } from './i18n';
+import { mixText, uiText } from './i18n';
 import { lotMark } from './neststore';
 import type { NestView, StockSheet } from './nestview';
 import type { Laid } from './laid';
@@ -80,7 +80,7 @@ export const [NEST, BARS] = ['원판: 아직 앉히지 않았습니다. 「원�
 /** 611차 전에 모아 각재를 담지 않은 현장들 */
 export const barless = (jobs: Pool['jobs']): Mixed[] => { const l = jobs.filter((x) => x.bars); return l.length ? [mix`각재를 담지 않은 현장입니다. 그 파일을 다시 더하면 셉니다: ${F(mixText(joinMixed(l.map((x) => [F(x.site)]), ', ')))}`] : []; };
 
-export function fileNeeds(o: { site: string; list: PlateList; edges: EdgeView; picks: Picks | null; nest: NestView; bars: BarView; goods: GoodsView | null; run: Run; laid: Laid | undefined; /** 621차: 다시 만든 것들 */ redo?: { l: KeptDone['redo']; pieces: Pieces } }): Gathered {
+export function fileNeeds(o: { site: string; list: PlateList; edges: EdgeView; picks: Picks | null; nest: NestView; bars: BarView; goods: GoodsView | null; run: Run; laid: Laid | undefined; /** 621차: 다시 만든 것들 */ redo?: { l: KeptDone['redo']; pieces: Pieces }; /** 625차: 「서랍과 레일」에서 넣은 레일: 이름, 길이, 조의 수 */ rails?: readonly (readonly [name: string, long: number, sets: number])[] | undefined }): Gathered {
   const { edges, picks, site, run } = o;
   const list = edges.seen(o.list);
   const made = (bar: boolean): boolean => list.rows.some((r, i) => !!r.bar === bar && (picks ? (picks.get(i)?.length ?? 0) : r.count) > 0);
@@ -111,10 +111,15 @@ export function fileNeeds(o: { site: string; list: PlateList; edges: EdgeView; p
   if (picks) missing.push(['철물: 고른 부품만 쓰는 동안에는 넣지 않습니다. 새로 살 것과 이미 산 것을 가릴 수 없습니다.']);
   else if (!o.goods?.known) missing.push(['철물: 세지 못했습니다.']);
   else for (const { key, title, size, mats, n, flip } of o.goods.usage()) needs.push(goodNeed(key, title, size, mats, n + (more?.goods.get(key) ?? 0), flip));
+  // 625차: 모형에 그리지 않은 레일. 그린 것은 위에서 철물로 셌다
+  if (!picks) for (const [name, long, sets] of o.rails ?? []) needs.push(railNeed(name, long, sets));
   return { ...(picks ? { some: true } : {}), needs, boards: boardsOf(o.nest, site), cuts, missing, notes, known: [...(nest || !o.laid?.sheets.length ? ['board' as const] : []), ...(bars || !o.laid?.bars?.length ? ['bar' as const] : [])] };
 }
 /** 이름이 같고 크기나 재질이 다른 철물은 다른 물건이다: 장부의 이름에 크기와 재질까지 적는다 */
 const goodNeed = (mark: string, title: string, size: readonly number[], mats: readonly string[], n: number, flip = 0): Need => ({ kind: 'goods', name: [title, `${size.map((v) => String(Number(v.toFixed(1)))).join(' × ')} mm`, ...(mats.length ? [mats.join(', ')] : [])].join(' · '), dims: [], size: [], n, mark: `goods|${mark}`, cost: goodsKey(mark), ...(flip ? { flip } : {}) });
+
+/** 레일 한 조. 이름과 길이가 같으면 다른 파일에서도 같은 물건이다 */
+export const railNeed = (name: string, long: number, sets: number): Need => { const mark = lotMark(JSON.stringify(['rail', name, long.toFixed(1)])); return { kind: 'goods', name: [name || uiText('레일'), `${Number(long.toFixed(1))} mm`, uiText('한 조')].join(' · '), dims: [], size: [], n: sets, mark: `goods|${mark}`, cost: goodsKey(mark) }; };
 
 export function poolNeeds(pool: Pick<Pool, 'jobs' | 'done'>, nest: NestView, bars: BarView, site: string, run: Run, /** 622차: 그 현장에서 다시 만든 부품들에 더 드는 엣지(mm) */ again: (id: number) => ReadonlyMap<string, number> | null = () => null): Gathered {
   const has = (bar: boolean): boolean => pool.jobs.some((x) => x.rows.some((r) => !!r.bar === bar));

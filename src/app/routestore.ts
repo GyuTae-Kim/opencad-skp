@@ -20,6 +20,8 @@ export interface BookTool {
   plunge: N;
   step: N;
   tip: N;
+  /** 625차: 끝밀이 비스듬히 들어가는 각(도). 비우면 곧게 내려간다 */
+  ramp?: N;
 }
 /** 구멍 하나의 고른 것. no: 공구의 번호, 0이면 뚫지 않는다 */
 export interface BookHole {
@@ -56,7 +58,7 @@ export interface RouteBook {
 }
 export const ROUTE_KEY = 'opencad-skp.route';
 /** 칸마다의 가장 큰 값 */
-export const TOPS = { no: 999, d: 200, flute: 500, rpm: 1e5, feed: 1e5, plunge: 1e5, step: 500, tip: 100, aside: 200, through: 20, safe: 500, count: 40, width: 200, thick: 100, under: 1e4, skin: 20, tools: 60, holes: 200 } as const;
+export const TOPS = { no: 999, d: 200, flute: 500, rpm: 1e5, feed: 1e5, plunge: 1e5, step: 500, tip: 100, ramp: 45, aside: 200, through: 20, safe: 500, count: 40, width: 200, thick: 100, under: 1e4, skin: 20, tools: 60, holes: 200 } as const;
 const HOLDS = ['tabs', 'skin', 'none'] as const;
 const SHARPS = ['stop', 'leave', 'bone'] as const;
 export const freshTool = (kind: BookTool['kind'], no: number): BookTool => ({ kind, no, d: null, flute: null, rpm: null, feed: null, plunge: null, step: null, tip: null });
@@ -85,7 +87,7 @@ export function readRoute(v: unknown): RouteBook {
   const e = obj(v);
   const was = freshRoute();
   return {
-    tools: list(e.tools).slice(0, TOPS.tools).map((x): BookTool => { const t = obj(x); return { kind: t.kind === 'drill' ? 'drill' : 'mill', no: whole(t.no, TOPS.no), ...(Object.fromEntries(FIELDS.map((f) => [f, real(t[f], TOPS[f], f === 'tip')])) as Pick<BookTool, (typeof FIELDS)[number]>) }; }),
+    tools: list(e.tools).slice(0, TOPS.tools).map((x): BookTool => { const t = obj(x); return { kind: t.kind === 'drill' ? 'drill' : 'mill', no: whole(t.no, TOPS.no), ...(Object.fromEntries(FIELDS.map((f) => [f, real(t[f], TOPS[f], f === 'tip')])) as Pick<BookTool, (typeof FIELDS)[number]>), ...(real(t.ramp, TOPS.ramp) === null ? {} : { ramp: real(t.ramp, TOPS.ramp) }) }; }),
     holes: list(e.holes).slice(0, TOPS.holes).flatMap((x): BookHole[] => { const [d, through, no] = list(x); const [size, pick] = [real(d, 1e4), no === 0 ? 0 : whole(no, TOPS.no)]; return size === null || pick === null ? [] : [{ d: size, through: through === 1, no: pick }]; }),
     pocket: whole(e.pocket, TOPS.no), cut: whole(e.cut, TOPS.no), aside: real(e.aside, TOPS.aside), through: real(e.through, TOPS.through, true), safe: real(e.safe, TOPS.safe),
     hold: one(HOLDS, e.hold, was.hold), count: whole(e.count, TOPS.count), width: real(e.width, TOPS.width), thick: real(e.thick, TOPS.thick), under: real(e.under, TOPS.under), skin: real(e.skin, TOPS.skin),

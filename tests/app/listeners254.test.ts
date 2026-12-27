@@ -589,6 +589,9 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/hingeview.ts': { slices: [], rest: { row: 'C11', parts: { C: 7 } } },
   // 624차 라우터 프로그램: 단추 · 값의 칸 · 고르는 칸 · 체크(도우미)와 접는 묶음(다시 그리면 칸째 바뀜)
   'app/routeview.ts': { slices: [], rest: { row: 'C11', parts: { C: 5 } } },
+  // 625차 콘센트와 전선 구멍: 단추 · 고르는 칸 · 길이의 칸(도우미)과 체크. 서랍과 레일: 단추 · 수의 칸 · 고르는 칸(도우미) · 레일의 이름 · 체크와 접는 묶음(다시 그리면 칸째 바뀜)
+  'app/holeview.ts': { slices: [], rest: { row: 'C11', parts: { C: 4 } } },
+  'app/railview.ts': { slices: [], rest: { row: 'C11', parts: { C: 6 } } },
   // 620차 +1: 다 되는 날도 적기 change
   'app/quoteview.ts': { slices: [], rest: { row: 'C11', parts: { C: 11 } } },
   // 603차 조립 설명서: 단계의 단추(도우미) click · 가구와 종이 change · 묶음의 단추(도우미) click(탭이나 단계를 다시 그리면 칸째 바뀜)
@@ -775,11 +778,11 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 592차 가구 나누기와 가구 고르기: 셈 밖 +8(C11)
     // 603차 조립 설명서: 셈 밖 +4(C11)
     // 604차 만들기 전 점검: 셈 밖 +7(C11). 605차 견적서: +10. 606차 포장과 출고: +5. 607차 현장의 이름과 부품 옮기기: +2. 608차 설치도: +5. 609차 여러 현장: +11. 610차 가진 재료와 발주: +13과 창 +2(A23·A24). 611차 무늬 잇기: +5. 612차 켜는 차례: +5. 613차 철물 구멍의 틀: +11과 남는 토막 +1. 614차 크기를 바꾼 가구: +8. 615차 마감 바꿔 보기와 제안서, 얹은 선반: +19. 616차 현장 벽에 맞추기: +6과 모은 현장의 묶음 +1, 재질의 그림 +1. 617차 우리 장으로 벽 채우기: +8. 618차 처짐과 넘어짐, 좌우 뒤집기: +4. 619차 이름표의 QR과 단계 더하기, 몰린 무게: +8
-    // 622차 칠하기와 사이에 끼울 공정: 셈 밖 +10(C11) · 623차 문의 경첩과 쇼바: +7(C11) · 624차 라우터 프로그램: +7(C11 — 조각을 받지 못했을 때의 단추와 접기까지)
+    // 622차 칠하기와 사이에 끼울 공정: 셈 밖 +10(C11) · 623차 문의 경첩과 쇼바: +7(C11) · 624차 라우터 프로그램: +7(C11 — 조각을 받지 못했을 때의 단추와 접기까지) · 625차 구멍과 서랍: +10(C11)
     // 620차 공정 시간과 납기: 셈 밖 +11, 견적서의 다 되는 날 +1(C11)
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
     // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([22, 4, 84, 403, 513]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([22, 4, 84, 413, 523]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

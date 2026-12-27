@@ -6,12 +6,13 @@
  * - 수에는 늘 소수점을 적는다: 소수점이 없으면 0.001 mm로 읽는 컨트롤러가 있다. 원호는 120°까지로 나눠 적고, 끝자리로 줄이면 두 끝이 같아지는 원호는 뺀다(한 바퀴로 읽는다)
  * - 설명은 아스키로만 적는다. 한글과 겹친 괄호에서 멈추는 컨트롤러가 있다
  * - 컨트롤러마다 다른 것은 고르게 한다: 공구 바꾸기 · 설명의 꼴 · 앞뒤의 % · 원호 대신 짧은 줄
+ * - 625차: 끝밀에 들어가는 각(RouteTool.ramp)을 넣으면, 걸음마다 길의 처음을 오가며 그 각으로 내려가 처음 자리로 돌아온 다음 돈다. 이미 깎은 깊이까지는 곧게 간다. 각이 없으면 전과 같이 곧게 내려간다
  * - 일의 양: 길의 토막 수 × 걸음의 수
  */
 import type { P2 } from './dxf';
 import { between, lengthOf, pointAt, reversed } from './offset';
 import { gap, type Part } from './outline';
-import type { RouteOp, RouteTool, RouteWhat } from './route';
+import { type RouteOp, type RouteTool, type RouteWhat, slice } from './route';
 
 /** 원점의 귀: 사람이 보는 쪽에서 왼쪽 앞 · 오른쪽 앞 · 왼쪽 뒤 · 오른쪽 뒤 */
 export const CORNERS = ['fl', 'fr', 'bl', 'br'] as const;
@@ -54,10 +55,14 @@ export interface Gcode {
   /** 공구의 가운데가 가는 자리(프로그램의 좌표, mm)와 가장 낮은 Z */
   box: [x0: number, y0: number, x1: number, y1: number];
   low: number;
+  /** 625차: 들어가는 각을 넣었는데 오갈 자리가 짧아 곧게 내려간 수 */
+  steep: number;
   tools: GcodeTool[];
 }
 /** 짧은 줄로 적을 때 원호에서 벗어나는 만큼(mm) */
 const CHORD = 0.01;
+/** 비스듬히 들어가려면 길이 적어도 이만큼은 있어야 한다(mm) */
+const LEG = 1;
 const WHAT: Readonly<Record<RouteWhat, string>> = { hole: 'HOLE', pocket: 'POCKET', inner: 'CUTOUT', outer: 'OUTLINE' };
 
 /** 원판의 자리 → 프로그램의 자리 */
@@ -81,7 +86,8 @@ export function gcodeOf({ board, ops, tools, style, head, part }: GcodeAsk): Gco
   const box: Gcode['box'] = [Infinity, Infinity, -Infinity, -Infinity];
   let low = up;
   const sums = new Map<number, GcodeTool>();
-  const said = (t: RouteTool): string => `T${t.no} ${t.kind === 'drill' ? 'DRILL' : 'END MILL'} D${num(t.d)} S${Math.round(t.rpm)}`;
+  let steep = 0;
+  const said = (t: RouteTool): string => `T${t.no} ${t.kind === 'drill' ? 'DRILL' : 'END MILL'} D${num(t.d)} S${Math.round(t.rpm)}${t.ramp ? ` RAMP ${+t.ramp.toFixed(2)} DEG` : ''}`;
 
   const top = (own: readonly number[]): string[] => [
     ...(style.percent ? ['%'] : []),
@@ -133,6 +139,38 @@ export function gcodeOf({ board, ops, tools, style, head, part }: GcodeAsk): Gco
         to(q, gap(a, b) < 0.02 ? 'G1' : round.sweep < 0 ? 'G2' : 'G3', gap(a, b) < 0.02 ? '' : ` I${num(mid[0] - a[0])} J${num(mid[1] - a[1])}`);
       }
     };
+    /** 넣은 각의 기울기와, 그 각으로 내려갈 때의 이송: 아래로 가는 빠르기가 내려가는 이송을 넘지 않게 */
+    const slant = t.kind === 'mill' && t.ramp ? Math.tan((t.ramp * Math.PI) / 180) : 0;
+    const slow = slant ? Math.min(t.feed, t.plunge / Math.sin(Math.atan(slant))) : 0;
+    const slide = (parts: readonly Part[], z1: number): void => {
+      const [z0, all] = [Z, parts.reduce((n, p) => n + lengthOf(p), 0)];
+      let gone = 0;
+      for (const p of parts) {
+        const long = lengthOf(p);
+        const n = p.round ? Math.max(1, Math.ceil(Math.abs(p.round.sweep) / (2 * Math.acos(Math.max(0, 1 - CHORD / p.round.r))))) : 1;
+        for (let i = 1; i <= n; i++) {
+          const s = xy(i === n ? p.b : pointAt(p, i / n));
+          Z = z0 + ((z1 - z0) * (gone + (long * i) / n)) / all;
+          out.push(`G1 ${s} Z${num(Z)}${feed(slow)}`);
+          at = s;
+        }
+        gone += long;
+      }
+      Z = z1;
+      low = Math.min(low, z1);
+      sum.cut += all;
+      sum.minutes += all / slow;
+    };
+    /** 길의 s0에서 깊이 z까지. had: 거기에서 이미 깎은 깊이 */
+    const enter = (path: readonly Part[], s0: number, s1: number, had: number, z: number): void => {
+      if (!slant || z - had < 1e-6) return down(high(z));
+      if (s1 - s0 < LEG) { steep++; return down(high(z)); }
+      down(high(had));
+      const trips = Math.ceil((z - had) / slant / 2 / (s1 - s0) - 1e-9);
+      const way = slice(path, s0, s0 + (z - had) / slant / 2 / trips).filter((p) => lengthOf(p) > 1e-6);
+      const back = reversed(way);
+      for (let i = 1; i <= 2 * trips; i++) slide(i % 2 ? way : back, high(had + ((z - had) * i) / (2 * trips)));
+    };
     let last = '';
     for (const op of own) {
       const name = `PART ${part(op.seat)} ${WHAT[op.what]}`;
@@ -145,7 +183,21 @@ export function gcodeOf({ board, ops, tools, style, head, part }: GcodeAsk): Gco
         const path = both && i % 2 ? reversed(op.path) : op.path;
         if (!i || (!op.closed && !both)) { lift(); go(path[0]!.a); }
         const { tabs } = op;
-        if (!tabs || z <= tabs.z + 1e-6) { down(high(z)); for (const p of path) cut(p); return; }
+        const [had, whole] = [i ? op.zs[i - 1]! : 0, slant ? path.reduce((n, p) => n + lengthOf(p), 0) : 0];
+        if (!tabs || z <= tabs.z + 1e-6) { enter(path, 0, whole, had, z); for (const p of path) cut(p); return; }
+        if (slant) {
+          const marks = [0, ...tabs.at.flat().filter((s) => s > 1e-6 && s < whole - 1e-6).sort((a, b) => a - b), whole];
+          marks.slice(1).forEach((b, j) => {
+            const a = marks[j]!;
+            if (b - a < 1e-6) return;
+            const on = tabs.at.some(([u, v]) => (a + b) / 2 > u && (a + b) / 2 < v);
+            // 다리에서 나온 데는 다리의 높이까지, 앞 걸음이 더 깊었으면 거기까지 이미 깎였다
+            if (on && j) down(high(tabs.z));
+            else enter(path, a, b, on ? Math.min(had, tabs.z) : j ? Math.max(had, tabs.z) : had, on ? tabs.z : z);
+            for (const p of slice(path, a, b)) if (lengthOf(p) > 1e-6) cut(p);
+          });
+          return;
+        }
         // 다리: 구간에 들면 들고, 나오면 내려간다. 이웃의 다리가 시작점에 걸릴 수도 있다
         let from = 0;
         for (const p of path) {
@@ -172,5 +224,5 @@ export function gcodeOf({ board, ops, tools, style, head, part }: GcodeAsk): Gco
   const files = style.change === 'split'
     ? runs.map(({ tool, ops: own }) => ({ tool, text: [...top([tool]), ...run(tool, own, true), ...tail()].join('\r\n') + '\r\n' }))
     : runs.length ? [{ tool: null, text: [...top([...new Set(runs.map((r) => r.tool))]), ...runs.flatMap((r, i) => run(r.tool, r.ops, !i)), ...tail()].join('\r\n') + '\r\n' }] : [];
-  return { files, box, low, tools: [...sums.values()] };
+  return { files, box, low, steep, tools: [...sums.values()] };
 }

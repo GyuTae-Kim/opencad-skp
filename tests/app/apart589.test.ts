@@ -978,8 +978,8 @@ describe('592차 가구마다', () => {
     $('.plate-pack')!.click();
     await until(() => !!$('.pack-go'), '펴는 중');
     const boxes = [...document.querySelectorAll<HTMLInputElement>('.pack [data-pack][type="checkbox"]')].filter((x) => !['worked', 'split'].includes(x.dataset.pack!));
-    // 608차: 점검과 조립 설명서, 609차: 설치도, 623차: 문의 경첩과 쇼바도 고른 때만
-    expect(boxes.filter((x) => !x.checked).map((x) => x.dataset.pack)).toEqual(['check', 'hinge', 'steps', 'puts', 'cost']);
+    // 608차: 점검과 조립 설명서, 609차: 설치도, 623차: 문의 경첩과 쇼바, 625차: 서랍과 레일도 고른 때만
+    expect(boxes.filter((x) => !x.checked).map((x) => x.dataset.pack)).toEqual(['check', 'hinge', 'rail', 'steps', 'puts', 'cost']);
     for (const x of boxes) if (!['check', 'hinge', 'steps', 'puts'].includes(x.dataset.pack!)) x.click();
     const pack = await print('.pack-go');
     expect([cells(pack, '.print-cover').map((x) => x[0]), pack.querySelector('.print-cost .draw-size')!.textContent]).toEqual([['재료비'], sum()]);

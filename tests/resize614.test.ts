@@ -205,4 +205,13 @@ describe('620차: 두 쪽에서 판 구멍', () => {
     // 자리가 다르거나 크기가 다른 둘은 하나로 보지 않고, 모르는 구멍이 있다고 말한다
     expect((told([two(2.5, 11)[0]!, two(4, 11)[1]!]) as unknown[])[2]).toBe(true);
   });
+  it('625차: 틀로 기억한 레일은 깊이를 바꿔도 앞에서의 거리를 지킨다. 서랍 통의 옆에서 앞뒤의 여유가 같거나 뒤가 더 좁아도', async () => {
+    // 옆판 430과 통의 옆 370: 구멍 셋(40 · 200 · 330)의 여유가 38 · 38이라 전에는 가운데를 지켜 레일이 40 밀렸다
+    const side = (d: number, at: readonly number[], on: 'x+' | 'x-'): Ents => drilled([18, d, 200], at.map((y): Drill => ({ on, at: [y, 100], r: 2, depth: 9, n: 12 })));
+    const rail = async (at: readonly number[], deep: number): Promise<unknown[]> => {
+      const { r } = await size([['옆판', [0, 0, 0], side(430, at, 'x+')], ['통옆', [31, 0, 0], side(deep, at, 'x-')]], [null, 510, null], { kits: [{ at: at.flatMap((y) => [18, y, 100]) }, { at: at.flatMap((y) => [31, y, 100]) }] });
+      return [r.stops, r.groups.map((g) => [g.n, g.rule, g.by])];
+    };
+    expect([await rail([40, 200, 330], 370), await rail([40, 200, 330], 350)]).toEqual([[[], [[6, 'lo', 0]]], [[], [[6, 'lo', 0]]]]);
+  });
 });

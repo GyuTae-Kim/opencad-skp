@@ -78,6 +78,9 @@ const REFS: Record<string, [number, string]> = {
   'hingeview.ts': [1, 'describedby 1(문의 경첩과 쇼바의 읽지 못한 수의 칸 → 까닭 글, 고치면 뗌)'],
   // 624차
   'routeview.ts': [2, 'describedby 2(라우터 프로그램의 읽지 못한 값의 칸 → 까닭 글: 다시 그릴 때와 칠 때, 고치면 뗌)'],
+  // 625차
+  'holeview.ts': [2, 'describedby 2(콘센트와 전선 구멍의 읽지 못한 길이의 칸 → 까닭 글: 다시 그릴 때와 칠 때, 고치면 뗌)'],
+  'railview.ts': [1, 'describedby 1(서랍과 레일의 읽지 못한 수의 칸 → 까닭 글, 고치면 뗌)'],
   // 621차: 다시 만들기
   'remakeview.ts': [2, 'for 1(다시 만든 날의 칸) · describedby 1(잘못된 칸 → 까닭 글, 다시 그리면 뗌)'],
   'quoteview.ts': [1, 'describedby 1(견적서의 읽지 못한 값의 칸 → 까닭 글, 고치면 뗌)'],
@@ -108,7 +111,7 @@ const REFS: Record<string, [number, string]> = {
   'vcb.ts': [2, 'describedby 1(측정값 칸 → 알림 글) · for 1(측정값 칸 이름표)'],
 };
 /** 속성마다 두는 줄 수(합 30 — 592차 가구 번호 칸 둘 +2,  유입 ④-1 파일 주소 창 +4, 503차 여는 동안 영역 +1, 565차 재단 배치 칸 +1, 571차 이름표 칸 +1, 579차 각재 자르기 칸 +1, 588차 가공 도면의 번호 칸 +1) */
-const BY_ATTR: Record<string, number> = { 'aria-labelledby': 9, 'aria-describedby': 48, 'aria-controls': 4, 'aria-owns': 1, for: 4 };
+const BY_ATTR: Record<string, number> = { 'aria-labelledby': 9, 'aria-describedby': 51, 'aria-controls': 4, 'aria-owns': 1, for: 4 };
 /** 파일마다 [id를 만드는 줄 수, 만드는 id] */
 const MAKES: Record<string, [number, string]> = {
   // 503차: busy-bar(여는 중 덮개의 진행 막대 — 덮개는 늘 하나)
@@ -130,6 +133,8 @@ const MAKES: Record<string, [number, string]> = {
   'paintview.ts': [1, 'paint-error(칠하기의 까닭 — 묶음에 하나)'],
   'hingeview.ts': [1, 'hinge-error(문의 경첩과 쇼바의 까닭 — 묶음에 하나)'],
   'routeview.ts': [1, 'route-error와 pool-route-error(라우터 프로그램의 까닭 — 판 부품 탭과 모은 현장에 저마다 하나)'],
+  'holeview.ts': [1, 'hole-error(콘센트와 전선 구멍의 까닭 — 묶음에 하나)'],
+  'railview.ts': [1, 'rail-error(서랍과 레일의 까닭 — 묶음에 하나)'],
   'remakeview.ts': [2, 'redo-day · redo-error(작업장 화면의 다시 만들기 — 한 번에 하나만 열린다)'],
   'quoteview.ts': [1, 'quote-error(판 부품 탭의 견적서 — 하나)'],
   'goodsview.ts': [1, 'goods-N(판 부품 탭의 철물 목록의 줄 이름 — 줄마다 하나)'],
@@ -153,7 +158,7 @@ const APP_IDS = ['app', 'view-tools', 'measure-log', 'recent-title', 'recent-', 
 const SITE_KIT_IDS = ['language-menu', 'opencad-analytics-choice', 'opencad-ga4'];
 
 describe('340차 (가) id 참조 표', () => {
-  it('속성을 두는 줄 60(31파일)·id를 만드는 줄 51(31파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
+  it('속성을 두는 줄 63(33파일)·id를 만드는 줄 53(33파일)이 표 그대로, site-kit id와 앱 id가 겹치지 않음', () => {
     const c = checker();
     const refs: Record<string, number> = {};
     const makes: Record<string, number> = {};
