@@ -84,6 +84,9 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/paintview.ts': { h4: 1 },
   // 623차: 문의 경첩과 쇼바 — 인쇄하는 쪽의 제목과 문마다
   'src/app/hingepaper.ts': { h1: 1, h2: 1 },
+  // 624차: 라우터 프로그램 — 세팅 종이의 제목과 묶음, 프로그램마다
+  'src/app/routepaper.ts': { h1: 1, h2: 1 },
+  'src/app/routeview.ts': { h4: 1 },
   // 621차: 다시 만들기 — 작업장 화면의 한 장의 제목과 그 아래의 까닭 · 판 · 엣지 · 철물, 인쇄하는 쪽의 제목과 켜는 법 등
   'src/app/remakeview.ts': { h3: 1, h4: 4 },
   'src/app/remakepaper.ts': { h1: 1, h2: 1 },

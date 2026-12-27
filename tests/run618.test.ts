@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { apartsOf, boxOf } from '../src/app/apartmesh';
 import { handedIrons } from '../src/app/cabhand';
-import { freshCorner, freshSite, postsIn, type Site } from '../src/app/fitjob';
+import { fitOf, freshCorner, freshSite, type P2, postsIn, type Site } from '../src/app/fitjob';
 import type { CabBody, FitAsk, PlateList, RunAsk } from '../src/app/protocol';
 import { planOf, type Want } from '../src/app/runjob';
 import { behind, coverRing, ellOf, framesOf, rangeOf, reach, reachAt, topRing } from '../src/app/runwall';
@@ -38,10 +38,10 @@ describe('618차: 귀에서 만나는 두 줄', () => {
     // 옆 벽(2,000)은 그 귀의 5/1000만큼 비스듬하다: 끝에서 10. 재지 않은 옆 벽은 직각과 평평한 바닥으로 본다
     const [, two] = framesOf([{ site, wide: 2990 }, { site: null, wide: 2000 }], 1, 1000, true);
     expect([two!.frame.u, two!.frame.n, two!.frame.o.map((v) => +v.toFixed(3)), +two!.frame.push.toFixed(3)]).toEqual([[0, -1], [-1, 0], [3000, 0], 10]);
-    // 돌려 놓으면 벽을 따라간다: 앞으로 1,000에 5 들어온다. 장은 벽에 붙고, 첫 벽도 그 틀에서 같은 만큼 기울어 보인다
+    // 돌려 놓으면 벽을 따라간다: 앞으로 1,000에 5 들어온다. 장은 벽에 붙고, 첫 벽도 그 틀에서 같은 만큼 기울어 보인다. 624차: 첫 벽이 귀에서 1,000인 데서 4 나온 것까지 따른다
     const [own, lean] = framesOf([{ site, wide: 2990 }, { site: null, wide: 2000 }], 1, 1000);
     const { u, n, push } = lean!.frame;
-    expect([own!.tilt, lean!.tilt, +(u[0] / u[1]).toFixed(6), +(u[0] * n[0] + u[1] * n[1]).toFixed(9), push, lean!.walls.right(0, 1000)! - lean!.walls.left(0, 1000)!]).toEqual([0.005, 0.005, 0.005, 0, 0, 1995]);
+    expect([own!.tilt, lean!.tilt, +(u[0] / u[1]).toFixed(6), +(u[0] * n[0] + u[1] * n[1]).toFixed(9), push, +(lean!.walls.right(0, 1000)! - lean!.walls.left(0, 1000)!).toFixed(3)]).toEqual([0.005, 0.005, 0.005, 0, 0, 1991]);
     // 옆 줄의 앞면(벽에서 580)까지: 그 벽을 따라 앞으로 갈수록 귀에서 멀다. 벌어진 귀에서는 뒤가 가장 멀다
     expect([reachAt(580, 0, 0.1), reachAt(580, 600, 0.1), reach(580, 600, 0.1), reach(580, 600, -0.1), reach(580, 600, 0)].map((v) => +v.toFixed(2))).toEqual([582.89, 642.89, 642.89, 582.89, 580]);
     // 맞대는 상판의 끝은 옆 상판의 앞을 따라 비스듬하다
@@ -51,6 +51,26 @@ describe('618차: 귀에서 만나는 두 줄', () => {
     expect(topRing(one!, 0, 3000, [false, true], 620, 0, [{ from: 500, to: 700, deep: 120 }]).map((p) => p.map((v) => +v.toFixed(2)))).toEqual([[0, 0], [500, 2], [500, 120], [700, 120], [700, 2.8], [1500, 6], [3000, 0], [2996.9, 620], [0, 620]]);
     // 왼쪽 벽에 붙은 기둥은 귀를 따낸다
     expect(topRing(one!, 0, 2000, [false, false], 620, 0, [{ from: -5, to: 100, deep: 200 }])).toEqual([[0, 200], [100, 200], [100, expect.closeTo(0.4)], [1500, 6], [2000, 4], [2000, 620], [0, 620]]);
+  });
+});
+describe('624차: 배부른 옆 벽', () => {
+  const corner = (by: number) => ({ ...freshCorner(), deep: 1000, by });
+  const wall = (w: number, by: number, bow: P2[]): Site => ({ ...freshSite(), widths: [0, 2000].map((z) => ({ z, w, l: 0 })), corners: [corner(by), corner(by)], floor: [0, w].map((x) => ({ x, back: 0, front: 0 })), bow: bow.map(([x, out]) => ({ x, out })) });
+  const round = (l: readonly (readonly number[])[]): number[][] => l.map((p) => p.map((v) => +v.toFixed(2) + 0));
+  it('귀까지 가는 상판의 끝과 장이 놓이는 폭, 필러가 옆 벽이 나온 데를 따라간다. 옆 벽의 어느 끝이 귀인지에 따라 뒤집어 읽는다', () => {
+    // 옆 벽은 2,000이고 귀에서 300인 데가 6 나왔다: 귀에서 620이면 6 × 1,380 ÷ 1,700 = 4.87
+    const [left] = framesOf([{ site: wall(3000, 0, []), wide: 3000 }, { site: wall(2000, 0, [[0, 0], [1700, 6], [2000, 0]]), wide: 2000 }], 0, 1000);
+    const [right] = framesOf([{ site: wall(3000, 0, []), wide: 3000 }, { site: wall(2000, 0, [[0, 0], [300, 6], [2000, 0]]), wide: 2000 }], 1, 1000);
+    expect([topRing(left!, 0, 3000, [true, true], 620, 0), topRing(right!, 0, 3000, [true, true], 620, 0)].map(round)).toEqual([[[0, 0], [3000, 0], [3000, 620], [4.87, 620], [6, 300]], [[0, 0], [3000, 0], [2994, 300], [2995.13, 620], [0, 620]]]);
+    // 가운데가 가장 나왔으니 두 끝만 보면 안 된다
+    expect([rangeOf(left!, 0, 1000, 580, null), rangeOf(right!, 0, 1000, 580, null)]).toEqual([[6, 3000], [0, 2994]]);
+    // 앞으로 1,000에 10 들어오는 귀에서는 기움에 더한다: 300에서 3 + 6, 620에서 6.2 + 4.87. 맞은 벽은 기움만
+    const [both] = framesOf([{ site: wall(3000, -10, []), wide: 3000 }, { site: wall(2000, -10, [[0, 0], [1700, 6], [2000, 0]]), wide: 2000 }], 0, 1000);
+    expect(round(topRing(both!, 0, 3000, [true, true], 620, 0))).toEqual([[0, 0], [3000, 0], [2993.8, 620], [11.07, 620], [9, 299.93]]);
+    // 위장이 이 벽에만 있으면 그 필러가 옆 벽에 닿는다: 앞면(300)에서 6 나온 만큼 좁고, 뒤로 갈수록 벽이 물러나 눕혀 켜지 않는다
+    const unit = { key: 'a', box: { u0: 40, u1: 640, v0: 0, v1: 300, z0: 1400, z1: 2000 }, face: 300, how: 'hung' as const, low: null, kicked: true };
+    const r = fitOf(left!.frame.site!, { least: 10, most: 100, place: 'still', room: 0, inset: 50, sides: true, between: false, top: false, kick: false, trim: false }, [unit], [[0]], 18);
+    expect(r.strips.filter((x) => x.kind === 'left').map((x) => [round(x.ring!), x.bevel])).toEqual([[[[40, 1400], [40, 2000], [6, 2000], [6, 1400]], 0]]);
   });
 });
 describe('623차: 직각이 아닌 귀의 ㄱ자 장', () => {

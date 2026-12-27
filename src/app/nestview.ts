@@ -28,6 +28,7 @@
  *   자르기 시작한 원판은 그때 본 차례를 적어 두고 그대로 쓴다: 화면에 보였거나 인쇄한 차례만이다
  * - 613차: 다시 앉힐 때 굳은 원판에서 자르고 남는 토막부터 쓸지 고른다. 쓰지 않을 토막은 하나씩 뺀다: 이미 다른 데 썼거나 버렸을 수 있다. 앉힌 부품은 그 원판의 것이 되고, 켜는 차례는 앞에서 본 걸음 다음에 이어진다.
  *   두 면의 재질이 다른 판이면 굳은 원판에서 위를 보는 면에 맞춰 놓는다(전에는 빈 자리에 앉힌 것이 새 원판의 면을 따라 뒤집혔다)
+ * - 624차: 「라우터 프로그램」을 펴면 배치한 원판마다 G코드를 짓는다(routeview.ts — 누를 때 받는 조각). 여기서는 앉힌 자리와 자르는 윤곽, 구멍과 홈, 이미 자른 부품을 넘기기만 한다(routed)
  * - 593차: 부품마다 고른 90° 돌리기는 이 파일의 것으로 기억한다(keep.ts). 568차에 기억하지 않은 까닭은 다른 파일의 같은 이름 부품을 돌리게 되어서였다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
@@ -58,10 +59,12 @@ import { nameOf, num, save, table, text } from './partscsv';
 import { inked, rimTexts } from './platetext';
 import type { PartPrints, PlateList, PlateLoop, PlateRow } from './protocol';
 import type { Picks, RecutView, Spare } from './recut';
+import type { RouteInput, RouteWorks } from './routejob';
+import type { RouteView } from './routeview';
 import type { OneBase } from './remakejob';
 import { loadSaw, SAW_FIRST, SAW_LIMITS, type SawLimit, type SawPick, saveSaw, STACK } from './sawstore';
 import { sawCuts, sawLines, sawNumbers, sawSaid, sawSum, type SawTold, stuckText } from './sawview';
-import { type KeptDone, keyOf, type Pieces, readMarks } from './shopmarks';
+import { type KeptDone, keyOf, levelOf, type Pieces, readMarks } from './shopmarks';
 import { facesOf, type SpareLot, spareName, Spares } from './spares';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
@@ -97,6 +100,8 @@ export interface NestHost {
   /** 611차: 무늬를 이을 묶음(아직 받지 않았으면 null)과, 그 칸을 처음 폈을 때 할 일 */
   match?(): NestMatch | null;
   wantMatch?(): void;
+  /** 624차: 모은 현장의 구멍과 홈(이 파일의 목록이면 없다). 담지 않은 모음이면 null */
+  bored?(row: number): RouteWorks | null;
 }
 /** 칸의 이름({0}은 단위) */
 const label = (f: Field, unit: string): string =>
@@ -384,6 +389,10 @@ export class NestView {
   private readonly sawBad = new Map<SawLimit | 'stack', string>();
   private readonly saws = new WeakMap<NestSheet, { rules: string; marks: readonly number[] | undefined; board: SawBoard; plan: SawPlan }>();
   private sawOpen = false;
+  /** 624차: 라우터 프로그램의 조각과, 폈는가, 받지 못했는가 */
+  private router: RouteView | null = null;
+  private routeOpen = false;
+  private routed_: { plan: NestPlan; cuts: string; input: RouteInput } | null = null;
   private readonly sawShown = new Set<number>();
   /** 595차: 이 배치에서 남은 부품을 켠 장의 이름과, 그것을 적은 언어의 글 하나 */
   private named: { plan: NestPlan; said: string; of: Map<NestSheet, string> } | null = null;
@@ -1824,7 +1833,7 @@ export class NestView {
       if (more) out.append(more);
     }
     if (!plan.sheets) return out;
-    out.append(this.sawForm(plan));
+    out.append(this.sawForm(plan), this.routeForm());
     const ul = h('ul', { class: 'nest-sheets' });
     const one = this.boards(plan, !!this.desk());
     const add = (k: number): HTMLElement => {
@@ -2009,6 +2018,57 @@ export class NestView {
       this.body?.querySelector<HTMLElement>(`[data-lock="${no}"]`)?.focus({ preventScroll: true });
     });
     return h('div', { class: 'file-acts' }, b);
+  }
+  /** 624차: 라우터 프로그램에 넘길 것. 배치와 표시가 그대로면 같은 것을 준다. 이미 자른 부품은 따로 넘긴다: 뒤집어 놓고 팔 것이 남았을 수 있다 */
+  routed(): RouteInput | null {
+    const plan = this.now();
+    if (!plan) return null;
+    const desk = this.desk();
+    const { nth } = this.seat(plan);
+    const marks = desk ? readMarks(desk.done, desk.pieces).of : null;
+    /** 0 아직, 1 잘랐음, 2 가공까지 함 */
+    const cut = (p: NestPiece): number => Math.min(2, levelOf(marks?.get(keyOf(p.row, nth.get(p)!)) ?? 0));
+    const cuts = plan.groups.flatMap((g) => g.sheets.flatMap((s) => s.pieces.map(cut))).join('');
+    if (this.routed_?.plan === plan && this.routed_.cuts === cuts) return this.routed_.input;
+    const names = this.from(plan);
+    const input: RouteInput = {
+      unit: this.list!.unit, rows: this.rows, loops: this.edges.pieces(), works: (row) => (this.host.bored ? this.host.bored(row) : this.list!.rows[row]!),
+      boards: ordered(plan).map(({ group: g, sheet, no }) => {
+        const { length, width } = sizeOf(g, sheet);
+        const over = overOf(g, sheet);
+        const seated = (level: number): RouteInput['boards'][number]['cut'] => sheet.pieces.flatMap((p) => (cut(p) === level ? [{ row: p.row, x: p.x, y: p.y, turned: p.turned, over: isOver(over, p), half: !!p.match?.half }] : []));
+        return { no, key: g.key ?? '', name: [names.has(sheet) ? `${no}번 장` : sheet.scrap ? `${no}번 남은 토막` : `${no}번 원판`], what: this.what(g), size: [length, width] as const, thick: g.thick, seats: seated(0), cut: seated(1) };
+      }),
+    };
+    this.routed_ = { plan, cuts, input };
+    return input;
+  }
+  private routeForm(): HTMLElement {
+    const own = h('div', { class: 'route-slot' });
+    const el = h('details', { class: 'nest-turns nest-route', open: this.routeOpen }, h('summary', { 'data-saw': 'route' }, '라우터 프로그램(G코드)'), own);
+    const fill = async (): Promise<void> => {
+      if (!this.router) {
+        own.replaceChildren(h('p', { class: 'cmp-status', role: 'status' }, '받는 중…'));
+        try {
+          const { RouteView } = await import('./routeview');
+          this.router ??= new RouteView({ input: () => this.routed(), track: () => this.host.track('dxf'), pool: !!this.host.way }, this.d, this.unit);
+        } catch (e) {
+          console.error(e);
+          const again = h('button', { class: 'mini-btn', type: 'button' }, '다시 시도');
+          again.addEventListener('click', () => void fill());
+          own.replaceChildren(h('p', { class: 'nest-error', role: 'alert' }, '라우터 프로그램을 받지 못했습니다.'), again);
+          return;
+        }
+      }
+      if (own.isConnected || !this.body) this.router.render(own);
+    };
+    if (this.routeOpen) { if (this.router) this.router.render(own); else void fill(); }
+    el.addEventListener('toggle', () => {
+      if (el.open === this.routeOpen) return;
+      this.routeOpen = el.open;
+      if (el.open) void fill();
+    });
+    return el;
   }
   /** 작업 묶음이 쓸 배치: 재단 크기나 고른 부품이 그 뒤로 바뀌었으면 null */
   now(): NestPlan | null {

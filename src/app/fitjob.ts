@@ -36,6 +36,8 @@ export interface Site {
   ceiling: CeilAt[];
   bow: BowAt[];
   things: ThingAt[];
+  /** 624차: 왼쪽 벽과 오른쪽 벽의 배부름(x는 귀에서 그 벽을 따라, out은 방 쪽으로). 옆 벽도 잰 ㄱ자에서만 안다. 사람이 넣는 칸은 아니다 */
+  beside?: [BowAt[], BowAt[]];
 }
 export const freshCorner = (): Corner => ({ a: null, b: null, c: null, deep: null, by: null, long: null });
 export const freshSite = (): Site => ({ widths: [], corners: [freshCorner(), freshCorner()], floor: [], ceiling: [], bow: [], things: [] });
@@ -117,6 +119,14 @@ export function slopeOf({ a, b, c, deep, by }: Corner): N {
   }
   return deep !== null && by !== null && deep > 0 ? 0 - by / deep : null;
 }
+/** 배부른 옆벽의 줄: 귀에서 벽을 따라 잰 자리와 나온 만큼을, 뒤벽에서 앞으로 간 거리와 방 안으로 들어온 만큼으로 옮긴다. 잰 데의 밖은 REACH까지 잇고 그 뒤로는 그대로 둔다 */
+function sideLine(bow: readonly BowAt[], slope: N): P2[] {
+  const l = new Line(bow.map((x) => [x.x, x.out]));
+  if (!l.known || slope === null) return [];
+  const [a, b] = [l.pts[0]![0], l.pts.at(-1)![0]];
+  const h = Math.hypot(1, slope);
+  return [...(a > EPS ? [Math.max(0, a - REACH)] : []), ...l.pts.map((p) => p[0]), b + REACH].map((t): P2 => { const out = l.at(t)!; return [(t - slope * out) / h, (slope * t + out) / h]; });
+}
 
 /** 잰 벽들. 모르는 것은 null */
 export class Walls {
@@ -127,6 +137,8 @@ export class Walls {
   private readonly high: Line;
   readonly bow: Line;
   readonly slope: [N, N];
+  /** 624차: 두 옆벽이 앞으로 가며 방 안으로 들어온 만큼([y, 들어온 만큼], 가까운 것부터). 배부름을 모르면 비었다: 기움만 따라간다 */
+  private readonly sides: [P2[], P2[]];
   /** 왼쪽 벽에서 잰 거리의 시작 */
   private readonly from: number;
   constructor(readonly site: Site) {
@@ -141,6 +153,7 @@ export class Walls {
     this.front = new Line(floor.map((x) => [at(x.x), down(x.front)]));
     this.bow = new Line(bow.map((x) => [at(x.x), x.out]));
     this.slope = [slopeOf(corners[0]), slopeOf(corners[1])];
+    this.sides = this.slope.map((s, k) => sideLine(site.beside?.[k] ?? [], s)) as [P2[], P2[]];
     this.high = new Line(ceiling.map((x) => { const p = at(x.x); const z = p === null ? null : this.back.at(p); return [p, x.h === null || z === null ? null : x.h + z]; }));
   }
   /** 왼쪽 벽이 수직 줄에서 얼마나 기울었는지 재었나 */
@@ -161,13 +174,26 @@ export class Walls {
   }
   left(z: number, y: number): N {
     const x = this.l.at(z);
-    const s = y > EPS ? this.slope[0] : 0;
-    return x === null || s === null ? null : x + s * y;
+    const s = this.into(0, y);
+    return x === null || s === null ? null : x + s;
+  }
+  /** 옆벽이 뒤벽의 줄에서 y만큼 앞에서 방 안으로 들어온 만큼. side: 0 왼쪽, 1 오른쪽 */
+  into(side: 0 | 1, y: number): N {
+    const [l, s] = [this.sides[side], this.slope[side]];
+    if (!l.length) return y > EPS ? (s === null ? null : s * y) : 0;
+    const k = l.findIndex((p) => p[0] >= y);
+    if (k <= 0) return k ? l.at(-1)![1] + s! * (y - l.at(-1)![0]) : l[0]![1];
+    const [a, b] = [l[k - 1]!, l[k]!];
+    return a[1] + ((b[1] - a[1]) * (y - a[0])) / (b[0] - a[0]);
+  }
+  /** 옆벽이 lo와 hi 사이에서 꺾이는 데(뒤벽의 줄에서 앞으로) */
+  turns(side: 0 | 1, lo: number, hi: number): number[] {
+    return this.sides[side].flatMap(([y]) => (y > lo + EPS && y < hi - EPS ? [y] : []));
   }
   right(z: number, y: number): N {
     const [x, w] = [this.l.at(z), this.w.at(z)];
-    const s = y > EPS ? this.slope[1] : 0;
-    return x === null || w === null || s === null ? null : x + w - s * y;
+    const s = this.into(1, y);
+    return x === null || w === null || s === null ? null : x + w - s;
   }
   floor(x: number, at: 'back' | 'front'): N {
     return this[at].at(x);
@@ -291,7 +317,7 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
   const dy = bows.length ? most(bows) : 0;
   // ── 좌우 ──
   /** 가구마다 볼 높이들과 앞뒤 */
-  const spots = own.flatMap((x) => [...new Set([x.box.z0, ...w.heights(x.box.z0, x.box.z1), x.box.z1])].flatMap((z) => [x.box.v0 + dy, x.box.v1 + dy].map((y, front) => ({ x, z, y: Math.max(0, y), front: !!front }))));
+  const spots = own.flatMap((x) => [...new Set([x.box.z0, ...w.heights(x.box.z0, x.box.z1), x.box.z1])].flatMap((z) => [x.box.v0 + dy, ...([0, 1] as const).flatMap((k) => w.turns(k, x.box.v0 + dy, x.box.v1 + dy)), x.box.v1 + dy].map((y, front) => ({ x, z, y: Math.max(0, y), front: !!front }))));
   const lefts = spots.map((s) => ({ ...s, wall: w.left(s.z, s.y) }));
   const rights = spots.map((s) => ({ ...s, wall: w.right(s.z, s.y) }));
   const tight = (l: typeof lefts, gap: (s: (typeof lefts)[number]) => number): (typeof lefts)[number] | null => l.reduce<(typeof lefts)[number] | null>((m, s) => (s.wall === null ? m : !m || gap(s) < gap(m) - 1e-9 ? s : m), null);
@@ -336,7 +362,10 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
     const near = wall(lowest);
     const foot = near === null ? null : (under(near) ?? box.z0);
     const line = dx === null || foot === null ? null : [foot, ...w.heights(foot, box.z1), box.z1].map((z): [N, number] => [wall(z), z]);
-    const slope = w.slope[kind === 'left' ? 0 : 1];
+    /** 필러의 두께만큼 뒤에서 앞면까지 벽이 들어온 기울기 */
+    const side = kind === 'left' ? 0 : 1;
+    const back = thick > 0 && y > thick ? thick : 0;
+    const slope = w.slope[side] === null || !back ? w.slope[side] : (w.into(side, y)! - w.into(side, y - back)!) / back;
     const bevel = slope === null || slope >= 0 ? 0 : (Math.atan(0 - slope) * 180) / Math.PI;
     if (!line || line.some(([x]) => x === null)) return { kind, units: [i], ring: null, y, sides: [0, 0, 0, 0], low: 0, high: 0, bend: null, bevel, notes: [] };
     const outer = line as P2[];

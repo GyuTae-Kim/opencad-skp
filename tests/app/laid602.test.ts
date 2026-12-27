@@ -99,6 +99,13 @@ describe('602차: 자르기 시작한 원판', () => {
     const second = a.look()[1]!;
     a.press('.shop-piece');
     expect([a.look()[1], a.texts('.shop-stay'), a.box().querySelectorAll('.shop-held').length]).toEqual([second.replace('2 ', '2 굳음 '), ['굳은 장입니다. 다시 앉혀도 번호와 자리가 그대로입니다.'], 1]);
+    // 624차: 라우터 프로그램에는 자른 부품을 따로 넘긴다. 가공까지 했으면 넘기지 않는다
+    const routed = (): number[] => { const b = a.nest.routed()!.boards; return [b.reduce((n, x) => n + x.seats.length, 0), b.reduce((n, x) => n + x.cut.length, 0)]; };
+    expect(routed()).toEqual([all - 1, 1]);
+    const done = a.furn.marked()!;
+    a.furn.tick({ ...done, list: done.list.map((x) => ({ ...x, mask: 3 })) });
+    expect(routed()).toEqual([all - 1, 0]);
+    a.furn.tick(done);
     a.press('.shop-close');
     a.show();
     const was = a.look();

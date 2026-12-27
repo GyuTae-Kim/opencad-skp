@@ -153,7 +153,7 @@ export class PoolView {
     this.nest = new NestView({
       show: () => host.show(), track: (f) => host.track(f), owners: () => owners, match: () => this.runs,
       way: () => ({ job: (row) => at().at[row]!.job.id, rush: (row) => !!at().at[row]!.job.rush, each: !!pool().each }),
-      tint: (row) => tintOf(at().at[row]!.job.id), ghost: (no) => this.ghost(siteOf(no)), said: (plan, alone) => this.told(plan, alone),
+      tint: (row) => tintOf(at().at[row]!.job.id), ghost: (no) => this.ghost(siteOf(no)), bored: (row) => { const { job, row: r } = at().at[row]!; const x = job.rows[r]!; return x.draw ?? (x.work ? null : {}); }, said: (plan, alone) => this.told(plan, alone),
     }, doc, edges);
     this.labels = new LabelView(doc, (row) => this.nest.grainOf(row), edges, undefined, () => ({ units: at().units, owner: (row, nth) => at().whose(row, nth) }), undefined, undefined, undefined, () => this.nest.matchOf(), () => (this.now ? poolTagger(pool(), at()) : null));
     this.bars = new BarView({ overlay: () => null, show: () => host.show(), track: (f) => host.track(f), owners: () => owners, site: true }, doc);

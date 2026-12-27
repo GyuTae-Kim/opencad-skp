@@ -6,7 +6,7 @@
  * - 끝마다 둘 수 있는 틈: 벽과 기둥 옆은 필러의 가장 좁은 폭 ~ 가장 넓은 폭, 옆이 다른 장이면 딱 붙이거나 필러만큼, 창 옆은 필러 없이 0 ~ 가장 넓은 폭
  * - 가운데의 자리가 정해진 것은 거기 두고, 그 사이를 저마다 채운다. 기둥이나 창이 사이에 있으면 차례를 어디에서 가를지 모두 대어 본다. 장이 하나도 들지 않는 사이는 비워 둔다(bare)
  * - 나누는 법(WAYS)마다 하나씩 준다: 이룰 수 있는 폭의 합을 모두 셈하고(차례로 더해 가며 합마다 가장 나은 것 하나) 그 가운데 고른다. 그래서 들어가지 않는다고 하면 정말 없는 것이다. 그때는 가장 가까운 나눔이 몇 mm 모자라거나 남는지 준다
- * - 아래 줄에 맞출 때 왼쪽 틈은, 어느 이음 하나가 세로줄에 꼭 놓이는 것을 모두 대어 본다(617차 검토 — 전에는 왼쪽 끝을 맞추는 것과 가장 좁은 필러만 보아, 꼭 맞는 나눔이 있는데 15 mm씩 비낀 것을 주었다)
+ * - 아래 줄에 맞출 때는 왼쪽 틈까지 함께 고른다: 이음의 자리(폭 · 줄 · 틈의 공약수마다, 1 mm보다 성기지 않게)를 하나씩 옮겨 가며 셈하므로 모든 틈과 모든 폭을 대어 본 것과 같다(624차 — 전에는 셈이 길어지면 왼쪽 틈을 여덟 개까지만 대어 보아, 폭이 나누어떨어지지 않는 장이 섞이면 더 가까운 나눔을 두고 다른 것을 주었다)
  * - 618차: ㄱ자로 만나는 귀에서는 한 벽의 줄이 귀까지 가고(own: 필러 없이 0 ~ 가장 넓은 폭), 다른 벽의 줄은 그 앞면에서 문이 열릴 만큼 띄워(face: 귀의 필러의 폭 이상) 시작한다. 귀에 놓은 ㄱ자 장은 벽에 딱 붙고(butt), 다른 벽의 줄은 그 장의 옆에 이어진다(cab)
  * - 일의 양: 장의 수 × 벽의 폭을 폭들의 공약수로 나눈 칸의 수(걸음이 50 mm면 몇십, 나누어떨어지지 않는 폭이 섞이면 1/100 mm마다 하나) × 장마다의 폭의 수, 사이마다 가르는 자리의 수
  */
@@ -79,14 +79,14 @@ const roomOf = (e: Edge, f: Fillers): Range[] => { const { least, most } = f; re
 /** 그 끝에 적어도 둘 틈 */
 const leastOf = (e: Edge, f: Fillers): number => (e === 'face' ? cornerOf(f) : e === 'wall' || e === 'post' ? f.least : 0);
 const within = (l: readonly Range[], v: number): boolean => l.some(([a, b]) => v > a - EPS && v < b + EPS);
-/** 남는 폭을 두 끝에 나눈다. 못 나누면 null. first: 왼쪽에 먼저 대어 볼 틈 */
-export function shareOf(rest: number, [a, b]: readonly [Edge, Edge], f: Fillers, first: readonly number[] = []): [number, number] | null {
+/** 남는 폭을 두 끝에 나눈다. 못 나누면 null */
+export function shareOf(rest: number, [a, b]: readonly [Edge, Edge], f: Fillers): [number, number] | null {
   const [p, q] = [roomOf(a, f), roomOf(b, f)];
   const { least, most } = f;
   // 답이 있으면 두 범위의 끝 가운데 하나는 답이다
   const tight = (e: Edge): boolean => e === 'own' || e === 'butt' || e === 'face';
   // 귀 쪽은 꼭 드는 만큼만 띄우고 나머지는 맞은 끝으로
-  const tries = [...first, ...(tight(a) ? [leastOf(a, f)] : []), ...(tight(b) ? [rest - leastOf(b, f)] : []), ...(a === 'cab' ? [0] : []), ...(b === 'cab' ? [rest] : []), ...(a === 'open' && b !== 'open' ? [rest - leastOf(b, f)] : []), rest / 2, 0, rest, least, most, rest - least, rest - most, ...[p, q].flatMap((l, k) => l.flat().map((v) => (k ? rest - v : v)))];
+  const tries = [...(tight(a) ? [leastOf(a, f)] : []), ...(tight(b) ? [rest - leastOf(b, f)] : []), ...(a === 'cab' ? [0] : []), ...(b === 'cab' ? [rest] : []), ...(a === 'open' && b !== 'open' ? [rest - leastOf(b, f)] : []), rest / 2, 0, rest, least, most, rest - least, rest - most, ...[p, q].flatMap((l, k) => l.flat().map((v) => (k ? rest - v : v)))];
   const got = tries.find((g) => g > -EPS && within(p, g) && within(q, rest - g));
   return got === undefined ? null : [Math.max(0, got), Math.max(0, rest - got)];
 }
@@ -111,15 +111,18 @@ interface Fit {
   gaps: [number, number];
   cost: number;
 }
-/** 벽 사이 하나를 채운다. lines: 맞출 세로줄(line일 때만), start: 왼쪽 틈으로 먼저 대어 볼 것 */
+/** 벽 사이 하나를 채운다. lines: 맞출 세로줄(line일 때만) */
 function fill(from: number, to: number, own: readonly number[], wants: readonly Want[], ends: readonly [Edge, Edge], f: Fillers, way: Way, lines: readonly number[]): Fit | null {
   const long = to - from;
   const opts = own.map((i) => widthsOf(wants[i]!));
+  // 가장 좁게 해도 넘치거나 가장 넓게 해도 남으면 셈하지 않는다(가르는 자리를 모두 대어 볼 때 대부분이 이렇다)
+  const spare = 0.01 * own.length + EPS;
+  if (opts.reduce((s, l) => s + l[0]!, 0) > long + spare || long - opts.reduce((s, l) => s + l.at(-1)!, 0) > ends.reduce((s, e) => s + roomOf(e, f).at(-1)![1], 0) + spare) return null;
   const free = own.filter((_, k) => opts[k]!.length > 1).length;
   const [g0, g1] = ends.map((e) => leastOf(e, f)) as [number, number];
   const still = own.reduce((s, _, k) => s + (opts[k]!.length > 1 ? 0 : opts[k]![0]!), 0);
   const even = free ? (long - g0 - g1 - still) / free : 0;
-  const near = (v: number): number => lines.reduce((m, x) => Math.min(m, Math.abs(x - v)), 200);
+  if (way === 'line') return align(long, opts, even, ends, f, lines.map((x) => x - from));
   /** 함께 정하는 것들: 같은 장은 같은 폭으로면 장마다 하나 */
   const groups = new Map<string, number[]>();
   own.forEach((i, k) => { const id = way === 'same' && opts[k]!.length > 1 ? wants[i]!.cab : `#${k}`; groups.set(id, [...(groups.get(id) ?? []), k]); });
@@ -127,75 +130,99 @@ function fill(from: number, to: number, own: readonly number[], wants: readonly 
   const all = [...groups.values()];
   const { cells, unit } = gridOf(long, opts);
   const picks = all.map(() => new Uint16Array(cells + 1));
-  // 세로줄에 맞출 때는 왼쪽 틈에 따라 자리가 달라진다
-  const starts = way === 'line' ? startsOf([g0, 0, f.least], lines.map((x) => x - from), opts, { cells, unit }, f.most).filter((g) => within(roomOf(ends[0], f), g)) : [null];
-  for (const start of starts) {
-    let row = new Float64Array(cells + 1).fill(Infinity);
-    row[0] = 0;
-    all.forEach((l, layer) => {
-      const next = new Float64Array(cells + 1).fill(Infinity);
-      const pick = picks[layer]!.fill(0);
-      const { std } = wants[own[l[0]!]!]!;
-      const list = opts[l[0]!]!;
-      const by = list.map((w) => l.length * (way === 'keep' ? (w - std) ** 2 : (w - even) ** 2));
-      const step = list.map((w) => Math.round((l.length * key(w)) / unit));
-      for (let k = 0; k <= cells; k++) {
-        const was = row[k]!;
-        if (was === Infinity) continue;
-        for (let q = 0; q < list.length; q++) {
-          const at = k + step[q]!;
-          if (at > cells) break;
-          const cost = was + (way === 'line' ? near(from + start! + (at * unit) / 100) ** 2 + 1e-3 * by[q]! : by[q]!);
-          if (cost < next[at]! - 1e-9) { next[at] = cost; pick[at] = q + 1; }
-        }
+  let row = new Float64Array(cells + 1).fill(Infinity);
+  row[0] = 0;
+  /** 이룬 합이 있는 칸의 처음과 끝 */
+  let [lo, hi] = [0, 0];
+  all.forEach((l, layer) => {
+    const next = new Float64Array(cells + 1).fill(Infinity);
+    const pick = picks[layer]!;
+    const { std } = wants[own[l[0]!]!]!;
+    const list = opts[l[0]!]!;
+    const by = list.map((w) => l.length * (way === 'keep' ? (w - std) ** 2 : (w - even) ** 2));
+    const step = list.map((w) => Math.round((l.length * key(w)) / unit));
+    for (let k = lo; k <= hi; k++) {
+      const was = row[k]!;
+      if (was === Infinity) continue;
+      for (let q = 0; q < list.length; q++) {
+        const at = k + step[q]!;
+        if (at > cells) break;
+        const cost = was + by[q]!;
+        if (cost < next[at]! - 1e-9) { next[at] = cost; pick[at] = q + 1; }
       }
-      row = next;
-    });
-    for (let at = 0; at <= cells; at++) {
-      if (row[at] === Infinity) continue;
-      const rest = long - (at * unit) / 100;
-      const cost = row[at]! + (way === 'thin' ? 1e6 : 0.05) * (rest - g0 - g1) ** (way === 'thin' ? 1 : 2);
-      if (best && cost >= best.cost - 1e-9) continue;
-      const gaps = shareOf(rest, ends, f, start === null ? [] : [start]);
-      if (!gaps || (start !== null && Math.abs(gaps[0] - start) > EPS)) continue;
-      const widths = own.map(() => 0);
-      let k = at;
-      for (let layer = all.length - 1; layer >= 0; layer--) { const l = all[layer]!; const w = opts[l[0]!]![picks[layer]![k]! - 1]!; for (const q of l) widths[q] = w; k -= Math.round((l.length * key(w)) / unit); }
-      // 1/100 mm로 어림한 만큼은 오른쪽 틈에
-      best = { widths, gaps: [gaps[0], Math.max(0, long - gaps[0] - widths.reduce((m, w) => m + w, 0))], cost };
     }
+    [lo, hi] = [Math.min(cells, lo + step[0]!), Math.min(cells, hi + step.at(-1)!)];
+    row = next;
+  });
+  for (let at = lo; at <= hi; at++) {
+    if (row[at] === Infinity) continue;
+    const rest = long - (at * unit) / 100;
+    const cost = row[at]! + (way === 'thin' ? 1e6 : 0.05) * (rest - g0 - g1) ** (way === 'thin' ? 1 : 2);
+    if (best && cost >= best.cost - 1e-9) continue;
+    const gaps = shareOf(rest, ends, f);
+    if (!gaps) continue;
+    const widths = own.map(() => 0);
+    let k = at;
+    for (let layer = all.length - 1; layer >= 0; layer--) { const l = all[layer]!; const w = opts[l[0]!]![picks[layer]![k]! - 1]!; for (const q of l) widths[q] = w; k -= Math.round((l.length * key(w)) / unit); }
+    // 1/100 mm로 어림한 만큼은 오른쪽 틈에
+    best = { widths, gaps: [gaps[0], Math.max(0, long - gaps[0] - widths.reduce((m, w) => m + w, 0))], cost };
   }
   return best;
 }
-/** 칸을 이만큼까지만 센다: 넘으면 여러 줄이 함께 맞는 틈부터 대어 본다 */
-const WORK = 1.2e7;
-/** 세로줄에 맞출 때 대어 볼 왼쪽 틈들: 왼쪽 끝이나, 앞의 장들이 이룰 수 있는 폭의 합 하나가 어느 줄에 꼭 놓이는 틈. 여러 이음이 함께 맞는 것부터 */
-function startsOf(first: readonly number[], lines: readonly number[], opts: readonly (readonly number[])[], { cells, unit }: { cells: number; unit: number }, most: number): number[] {
-  const votes = new Map<number, number>();
-  let row = new Uint8Array(cells + 1);
-  row[0] = 1;
-  for (let layer = 0; layer <= opts.length; layer++) {
-    for (const x of lines) for (let k = Math.max(0, Math.ceil((100 * (x - most) - 0.5) / unit)); k <= Math.min(cells, (100 * x + 0.5) / unit); k++) { const g = Math.round(100 * x - k * unit) / 100; if (row[k]) votes.set(g, (votes.get(g) ?? 0) + 1); }
-    if (layer === opts.length) break;
-    const next = new Uint8Array(cells + 1);
-    const step = opts[layer]!.map((w) => Math.round(key(w) / unit));
-    for (let k = 0; k <= cells; k++) if (row[k]) for (const by of step) if (k + by <= cells) next[k + by] = 1;
+/** 세로줄에서 이보다 멀면 더 멀어도 같게 본다(mm) */
+const FAR = 200;
+/** 장마다의 오른쪽 끝이 세로줄에 가장 가깝게 채운다. lines: 이 사이의 왼쪽 끝에서 잰 세로줄. 일의 양: 자리의 수(사이의 폭 ÷ 공약수) × 장마다의 폭의 수 */
+function align(long: number, opts: readonly (readonly number[])[], even: number, ends: readonly [Edge, Edge], f: Fillers, lines: readonly number[]): Fit | null {
+  const [g0, g1] = ends.map((e) => leastOf(e, f)) as [number, number];
+  const keys = opts.map((l) => l.map(key));
+  const unit = [long, g0, g1, f.least, ...lines].reduce((m, v) => common(m, Math.abs(key(v))), keys.reduce((m, l) => l.reduce(common, m), 100));
+  const cells = Math.floor((100 * long + 0.5) / unit);
+  const mm = unit / 100;
+  // 자리마다 가장 가까운 세로줄까지
+  const off = new Float64Array(cells + 1).fill(FAR);
+  for (const x of lines) for (let k = Math.max(0, Math.ceil((x - FAR) / mm)); k <= Math.min(cells, (x + FAR) / mm); k++) { const d = Math.abs(k * mm - x); if (d < off[k]!) off[k] = d; }
+  for (let k = 0; k <= cells; k++) off[k] = off[k]! ** 2;
+  const [first, last] = ends.map((e) => roomOf(e, f)) as [Range[], Range[]];
+  let row = new Float64Array(cells + 1).fill(Infinity);
+  let [lo, hi] = [cells, 0];
+  for (let k = 0; k <= cells && k * mm < first.at(-1)![1] + EPS; k++) if (within(first, k * mm)) { row[k] = 0.05 * (k * mm - g0) ** 2; lo = Math.min(lo, k); hi = k; }
+  const picks = keys.map((l, layer) => {
+    const pick = new Uint16Array(cells + 1);
+    const next = new Float64Array(cells + 1).fill(Infinity);
+    const step = l.map((w) => w / unit);
+    const by = opts[layer]!.map((w) => 1e-3 * (w - even) ** 2);
+    for (let q = 0; q < step.length; q++) {
+      const go = step[q]!;
+      for (let k = lo; k <= Math.min(hi, cells - go); k++) { const cost = row[k]! + by[q]! + off[k + go]!; if (cost < next[k + go]! - 1e-9) { next[k + go] = cost; pick[k + go] = q + 1; } }
+    }
+    [lo, hi] = [Math.min(cells, lo + step[0]!), Math.min(cells, hi + step.at(-1)!)];
     row = next;
-  }
-  const room = Math.max(8, Math.floor(WORK / ((cells + 1) * opts.reduce((n, l) => n + l.length, 0) || 1)));
-  return [...new Set([...first, ...[...votes].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, room).map(([g]) => g)])];
+    return pick;
+  });
+  let [at, cost] = [-1, Infinity];
+  for (let k = lo; k <= hi; k++) { const rest = long - k * mm; const all = row[k]! + 0.05 * (rest - g1) ** 2; if (all < cost - 1e-9 && within(last, rest)) [at, cost] = [k, all]; }
+  if (at < 0) return null;
+  const widths: number[] = [];
+  for (let layer = opts.length - 1; layer >= 0; layer--) { const q = picks[layer]![at]! - 1; widths.unshift(opts[layer]![q]!); at -= keys[layer]![q]! / unit; }
+  // 1/100 mm로 어림한 만큼은 오른쪽 틈에
+  return { widths, gaps: [at * mm, Math.max(0, long - at * mm - widths.reduce((m, w) => m + w, 0))], cost };
 }
+const common = (a: number, b: number): number => { while (b) [a, b] = [b, a % b]; return a; };
 /** 폭의 합을 셈할 칸: 폭들의 가장 큰 공약수(1/100 mm)마다 하나 */
 function gridOf(long: number, opts: readonly (readonly number[])[]): { cells: number; unit: number } {
-  const gcd = (a: number, b: number): number => { while (b) [a, b] = [b, a % b]; return a; };
-  const unit = opts.reduce((m, l) => l.reduce((n, w) => gcd(n, key(w)), m), 0) || 1;
+  const unit = opts.reduce((m, l) => l.reduce((n, w) => common(n, key(w)), m), 0) || 1;
   return { cells: Math.max(0, Math.floor((100 * long + 0.5) / unit)), unit };
 }
 /** 채우지 못한 까닭: 이룰 수 있는 합 가운데 가장 가까운 것 */
 function whyOf(from: number, to: number, own: readonly number[], wants: readonly Want[], ends: readonly [Edge, Edge], f: Fillers): Fail {
   const long = to - from;
   const opts = own.map((i) => widthsOf(wants[i]!));
-  const most = opts.reduce((s, l) => s + l.at(-1)!, 0);
+  const [thin, most] = [opts.reduce((s, l) => s + l[0]!, 0), opts.reduce((s, l) => s + l.at(-1)!, 0)];
+  // 가장 좁게 해도 넘치거나 가장 넓게 해도 남으면 합을 모두 이뤄 볼 것도 없다
+  const spare = 0.01 * own.length + EPS;
+  const [over, under] = [offOf(long - thin, ends, f), offOf(long - most, ends, f)];
+  if (over < -spare) return { why: 'short', by: 0 - offOf(long - opts.reduce((s, l) => s + key(l[0]!), 0) / 100, ends, f), from, to, own: [...own] };
+  if (under > spare) return { why: 'long', by: offOf(long - opts.reduce((s, l) => s + key(l.at(-1)!), 0) / 100, ends, f), from, to, own: [...own] };
   const { cells, unit } = gridOf(most + 1, opts);
   let row = new Uint8Array(cells + 1);
   row[0] = 1;
@@ -246,7 +273,8 @@ export function planOf(wide: number, wants: readonly Want[], blocks: readonly Bl
       const n = s.own.length;
       type Step = { cost: number; fits: (Fit | null)[]; at: number[] };
       let reach: (Step | null)[] = Array.from({ length: n + 1 }, (_, k) => (k ? null : { cost: 0, fits: [], at: [0] }));
-      const tried: Fail[] = [];
+      /** 채우지 못한 것들. 까닭은 다른 가름도 모두 안 될 때만 셈한다 */
+      const tried: (() => Fail)[] = [];
       cells.forEach((c, k) => {
         const next: typeof reach = reach.map(() => null);
         reach.forEach((x, i) => {
@@ -259,11 +287,11 @@ export function planOf(wide: number, wants: readonly Want[], blocks: readonly Bl
             let cost = 0;
             if (own.length) {
               fit = fill(c.from, c.to, own, wants, c.ends, f, way, lines);
-              if (!fit) { tried.push(whyOf(c.from, c.to, own, wants, c.ends, f)); continue; }
+              if (!fit) { tried.push(() => whyOf(c.from, c.to, own, wants, c.ends, f)); continue; }
               cost = fit.cost;
             } else if (long > EPS && !shareEmpty(long, c.ends, f)) {
               // 정한 것과 벽 사이에 놓을 것이 없으면 비운다. 기둥이나 창으로 갈린 데도 그렇다. 되도록 비우지 않는다
-              if (cells.length === 1 && n === 0 && s.a && s.b && long < f.least - EPS) { tried.push({ why: 'step', by: Math.min(long, f.least - long), from: c.from, to: c.to, own: [s.a.i, s.b.i] }); continue; }
+              if (cells.length === 1 && n === 0 && s.a && s.b && long < f.least - EPS) { const [a, b] = [s.a.i, s.b.i]; tried.push(() => ({ why: 'step', by: Math.min(long, f.least - long), from: c.from, to: c.to, own: [a, b] })); continue; }
               cost = BARE + long;
             }
             const all = x.cost + cost;
@@ -276,7 +304,7 @@ export function planOf(wide: number, wants: readonly Want[], blocks: readonly Bl
       if (!got) {
         ok = false;
         // 가르는 법이 여럿이면 가장 적게 어긋난 것을 말한다
-        const near = tried.reduce<Fail | null>((m, x) => (!m || x.by < m.by - 1e-9 || (Math.abs(x.by - m.by) < 1e-9 && x.own.length > m.own.length) ? x : m), null);
+        const near: Fail | null = fail ? null : tried.map((why) => why()).reduce<Fail | null>((m, x) => (!m || x.by < m.by - 1e-9 || (Math.abs(x.by - m.by) < 1e-9 && x.own.length > m.own.length) ? x : m), null);
         fail ??= near ?? { why: 'short', by: 0, from: s.from, to: s.to, own: s.own };
         break;
       }
