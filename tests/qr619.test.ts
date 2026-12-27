@@ -100,7 +100,9 @@ describe('619차: 두 기기의 표시 합치기', () => {
     const got = mergeExtras([{ id: 4, name: '엣지' }], [{ id: 4, name: '포장' }, { id: 5, name: '엣지', edge: true }]);
     expect([got.extra.map((x) => `${x.id}${x.name}`), renamed(8 | 1, got.to), renamed(16, got.to)]).toEqual([['4엣지', '5포장'], 17, 8]);
     const [was, now] = [new Map([['가', 8]]), new Map([['가', 0]])];
-    expect([stamped([], was, now, 50, () => A), stamped([], was, now, 50, () => A, 1)]).toEqual([[{ at: '가', path: A, t: [0, 0, 0, -50] }], [{ at: '가', path: A, t: [-50, 0, 0, -50] }]]);
+    // 620차: 「잘랐음」을 푼 때는 뒤 단계에도 모두 적는다(lead620). 더한 단계만 풀었으면 그것에만
+    const [one, all] = [stamped([], was, now, 50, () => A), stamped([], was, now, 50, () => A, 1)];
+    expect([one, all.map((x) => [x.at, new Set(x.t), x.t.length > 4])]).toEqual([[{ at: '가', path: A, t: [0, 0, 0, -50] }], [['가', new Set([-50]), true]]]);
     expect(mergeMarks(side([], [['가', [0, 0, 0, -50]]]), side([['가', 1]], [['가', [40]]])).of.get('가')).toBe(1);
   });
 });
