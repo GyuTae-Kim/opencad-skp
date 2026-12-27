@@ -201,6 +201,10 @@ export class RecutView {
   spares(): readonly Spare[] {
     return this.on ? (this.left ??= sparesOf(this.now.items, this.now.old, this.kinds)) : [];
   }
+  /** 622차: 이미 자른 판 가운데 남는 것들(부품 하나만 다시 만들기 — remakejob.ts). 모든 부품을 쓰는 중이어도 이미 뽑은 번호의 것은 남아 있다. 앞 판의 파일과 견주기만 한 것은 자른 것인지 모르므로 고른 때만이다 */
+  leftovers(): readonly Spare[] {
+    return this.on || this.versus.rows.length ? this.spares() : sparesOf(this.now.items, this.now.old, this.kinds);
+  }
   private all(): HTMLElement {
     const b = h('button', { class: 'mini-btn recut-all', type: 'button' }, '모든 부품으로 바꾸기');
     b.addEventListener('click', () => {

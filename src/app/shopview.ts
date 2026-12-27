@@ -45,12 +45,12 @@ import { sawPic, sawSaid, sawSum, sawTitle, stuckText } from './sawview';
 import type { PlateList } from './protocol';
 import type { Card, Plan, StepView } from './stepview';
 import { type Lost, readTag, type Sought } from './piecetag';
-import { type Again, REASONS, reasonSums, redoAt } from './remakejob';
+import { type Again, REASONS, reasonSums, redoAt, seatIn } from './remakejob';
 import type { Made, RemakeView } from './remakeview';
 import { Scan } from './scan';
 import { type ListRow, type ListStage, listCsv, listXlsx, printList, type ShopList } from './shoplist';
 import { loadPaper } from './paperstore';
-import { cleared, did, EXTRAS, type ExtraStage, type KeptDone, keyOf, type Left, leftExtra, leftOf, levelOf, type LostMark, marked, type Marks, type Mask, nextOf, type Pieces, readMarks, type Redo, type Stage, STAGE_NAME, STAGES, stamped, voided, writeMarks } from './shopmarks';
+import { cleared, did, EXTRAS, type ExtraStage, type KeptDone, keyOf, type Left, leftExtra, leftOf, levelOf, type LostMark, marked, type Marks, type Mask, nextOf, type Pieces, readMarks, type Redo, settledRedo, type Stage, STAGE_NAME, STAGES, stamped, voided, writeMarks } from './shopmarks';
 import { normalizeRanges } from './tree';
 import { plainUnit, usesDecimalComma } from './units';
 
@@ -150,6 +150,8 @@ interface Step {
   load?: number;
   /** 608차: 설치했거나 푼 것의 열쇠 */
   put?: string;
+  /** 622차: 다시 만들기 전의 배치. 굳은 장이 없는 쪽은 적어 두지 않으므로 meta.laid에 없다. 되돌리면 이것으로 돌아간다: 전에는 새 장과 못 쓰는 자리가 화면의 배치에 남았다 */
+  plan?: Laid;
   /** 612차: 켜는 차례에서 표시했으면 그 원판들과 걸음 */
   saw?: { nos: readonly number[]; at: number };
 }
@@ -388,7 +390,7 @@ export class ShopView {
     const moved = new Set([...old.of.keys(), ...marks.of.keys()].filter((key) => (old.of.get(key) ?? 0) !== (marks.of.get(key) ?? 0)));
     const at = (of: ReadonlyMap<string, Mask>): Map<string, Mask> => new Map([...moved].map((key) => { const [row, nth] = key.split(' ').map(Number) as [number, number]; const id = pieces.id(row, nth); ids.set(id.at, id); return [id.at, of.get(key) ?? 0]; }));
     const when = stamped(done.when, at(old.of), at(marks.of), Math.floor(Date.now() / 1000), (x) => ids.get(x)?.path ?? '', off);
-    this.furn.tick({ ...meta, ...(when.length ? { when } : {}), list, ...(list.length ? {} : { plan: undefined }) });
+    this.furn.tick({ ...meta, ...(when.length ? { when } : {}), redo: undefined, unredo: undefined, ...settledRedo(done, meta, Math.floor(Date.now() / 1000)), list, ...(list.length ? {} : { plan: undefined }) });
     this.state = null;
     if (this.only) this.host.refresh();
   }
@@ -408,7 +410,7 @@ export class ShopView {
     this.write({ ...step.meta, load: step.load ? this.loads!.toggled(step.load) : step.meta.load && !done.load ? step.meta.load : done.load, put: step.put ? this.installs!.toggled(step.put) : step.meta.put && !done.put ? step.meta.put : done.put }, { of, rest: step.rest }, pieces);
     if (step.load) this.loads!.marked();
     if (step.put) this.installs!.marked();
-    if (step.meta.laid !== done.laid) this.follow(step.meta.laid);
+    if (step.meta.laid !== done.laid) this.follow(step.plan ?? step.meta.laid);
     for (const no of step.saw?.nos ?? []) this.sawAt.set(no, step.saw!.at);
     this.said = joinMixed([['되돌렸습니다'], step.said]);
     this.redraw();
@@ -1348,7 +1350,7 @@ export class ShopView {
   // ───────────────────────── 621차: 다시 만들기 ─────────────────────────
 
   private canRemake(row: number): boolean {
-    return !!this.host.remake && !this.list!.rows[row]!.bar;
+    return !!this.host.remake && (!this.list!.rows[row]!.bar || !!this.bars);
   }
   private remakeButton(row: number, nth: number): HTMLButtonElement {
     return this.button('shop-redo-go', '이 한 장 다시 만들기', () => void this.remake({ row, nth }));
@@ -1374,11 +1376,13 @@ export class ShopView {
     this.box?.querySelector<HTMLElement>('.shop-redo-go')?.focus({ preventScroll: true });
   }
   /** 다시 만든다: 표시를 처음으로, 앞의 자리는 못 쓰게, 새 자리는 굳은 장으로 */
-  private remade({ keys, laid, redo, said }: Made): void {
-    const seated = !!this.nest.boardsOf();
+  private remade({ keys, laid, redo, said, bar }: Made): void {
+    const seated = !!(bar ? this.bars! : this.nest).boardsOf();
     const { done, pieces } = this.load(true);
-    const all = bothOf(laid, this.bars?.record() ?? null, done.laid);
+    const was = this.laid();
+    const all = bar ? bothOf(this.nest.record(), laid, done.laid) : bothOf(laid, this.bars?.record() ?? null, done.laid);
     this.apply(said, (of) => { for (const { row, nth } of keys) of.delete(keyOf(row, nth)); }, { ...(all ? { laid: all } : {}), redo: [...(done.redo ?? []), ...redo] }, undefined, false, undefined, undefined, 1);
+    if (was) this.steps.at(-1)!.plan = was;
     const now = this.load(true).done;
     this.furn.tick({ ...now, when: voided(now.when, keys.map(({ row, nth }) => pieces.id(row, nth)), redo[0]!.t) });
     this.state = null;
@@ -1387,7 +1391,7 @@ export class ShopView {
     this.redraw();
   }
   /** 탭의 기록: 까닭마다의 수와 줄마다의 종이 */
-  private redoRows(): HTMLElement[] {
+  redoRows(): HTMLElement[] {
     const { done, pieces } = this.load();
     const l = done.redo ?? [];
     const three = h('button', { class: 'mini-btn shop-redo-3d', type: 'button' }, '3D에서 고른 부품 다시 만들기');
@@ -1395,11 +1399,14 @@ export class ShopView {
     const acts = this.host.remake && this.host.picked ? [h('div', { class: 'file-acts' }, three)] : [];
     if (!l.length) return acts;
     const at = redoAt(l, pieces);
+    // 두 기기의 배치를 합치면 장의 번호가 바뀔 수 있다: 그 부품을 마지막으로 다시 만든 것이면 지금 앉은 장의 번호다
+    const last = new Map(l.flatMap((_, k) => { const p = at[k]; return p ? [[keyOf(p.row, p.nth), k] as const] : []; }));
+    const seatOf = (k: number): number => { const p = at[k]; return (p && last.get(keyOf(p.row, p.nth)) === k && seatIn(done.laid, pieces.id(p.row, p.nth).at)?.sheet.no) || l[k]!.sheet; };
     const sums = reasonSums(l).flatMap((n, k): Mixed[] => (n ? [[`${uiText(REASONS[k]!)} ${fmtCount(n)}`]] : []));
     const ul = h('ul', { class: 'nest-lots shop-redo-list' }, ...l.map((x, k) => ({ x, k })).reverse().slice(0, LINES).map(({ x, k }) => {
       const now = at[k];
       const act = (label: string, id: string, run: () => void): HTMLButtonElement => { const b = h('button', { class: 'mini-btn', type: 'button', 'data-redo-row': `${id}-${k}` }, label); b.addEventListener('click', run); return b; };
-      return h('li', {}, h('span', SKIP, ...mixNodes(joinMixed([[F(x.day)], now ? mix`${F(noTextOf(this.list!.rows, now.row))}번 ${fmtCount(now.nth + 1)}/${fmtCount(this.list!.rows[now.row]!.count)}` : mix`${F(noText(x.no))}번: 지금 목록에 없음`, [REASONS[x.why]!], [`${x.sheet}번 장`]]))), ' ', ...(now ? [act('작업 종이', 'paper', () => void this.host.remake!().then((v) => v?.print([x])))] : []), ' ', act('기록 빼기', 'drop', () => this.dropRedo(x)));
+      return h('li', {}, h('span', SKIP, ...mixNodes(joinMixed([[F(x.day)], now ? mix`${F(noTextOf(this.list!.rows, now.row))}번 ${fmtCount(now.nth + 1)}/${fmtCount(this.list!.rows[now.row]!.count)}` : mix`${F(noText(x.no))}번: 지금 목록에 없음`, [REASONS[x.why]!], [now && this.list!.rows[now.row]!.bar ? `${seatOf(k)}번 원재` : `${seatOf(k)}번 장`]]))), ' ', ...(now ? [act('작업 종이', 'paper', () => void this.host.remake!().then((v) => v?.print([x])))] : []), ' ', act('기록 빼기', 'drop', () => this.dropRedo(x)));
     }));
     return [h('details', { class: 'nest-turns shop-redos', open: true }, h('summary', SKIP, ...mixNodes(joinMixed([[`다시 만든 부품 ${fmtCount(l.length)}장`], ...sums]))), ul, hint('기록을 빼도 배치와 표시는 그대로입니다. 함께 되돌리려면 「되돌리기」를 누르세요.')), ...acts];
   }
@@ -1412,7 +1419,7 @@ export class ShopView {
   private async remakePicked(): Promise<void> {
     const one = this.host.picked!();
     if (!one || !this.canRemake(one.row)) {
-      this.note = [one ? '각재는 여기서 다시 만들 수 없습니다. 「각재 자르기」를 쓰세요.' : '3D에서 부품 하나를 먼저 고르세요.'];
+      this.note = ['3D에서 부품 하나를 먼저 고르세요.'];
       return this.host.show();
     }
     await this.open();

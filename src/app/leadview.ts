@@ -4,6 +4,7 @@
  * - 공정의 시간은 비어 있다. 할 것이 있는 공정에 하나도 넣지 않았으면 다 되는 날 대신 무엇을 넣어야 하는지 적는다
  * - 답의 곁에는 늘 약속한 날이 아니라 넣은 값으로 셈한 것이라고 적는다(화면 · 종이 · 견적서)
  * - 칸을 고치면 답만 다시 그린다. 칸까지 다시 그리면 다음 칸으로 옮기던 초점과 누르던 단추를 잃는다(press.ts)
+ * - 622차: 칠하기처럼 사이에 끼울 공정을 더한다. 어느 공정 뒤인지와 몇 번 되풀이하는지를 정하고, 같은 데에 여럿이면 차례를 옮긴다
  * - 시작하는 날을 비우면 오늘이고, 오늘이면 지금부터 남은 시간만 쓴다(15분 단위로 올림). 지난 날을 적어 두었으면 오늘부터다
  */
 import { pace } from './apartmesh';
@@ -15,10 +16,10 @@ import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import { mixNodes, mixText, uiText } from './i18n';
 import { dayName, type LeadDates } from './leaddates';
-import { dayOf, type DayRule, dayText, type Lack, latestOf, type Lead, leadOf, RATES, type Rate, readDay, slowest, type Step, STEPS, tasksOf } from './leadjob';
-import { bar, daysOf, type DayPlan, type LeadSheet, leadCsv, leadXlsx, NAMES, printLead, remark } from './leadlist';
+import { type Added, ADDED_RATES, AFTER, dayOf, type DayRule, dayText, type Lack, latestOf, type Lead, leadOf, RATES, type Rate, readDay, slowest, slotsOf, type Step, STEPS, tasksOf } from './leadjob';
+import { bar, daysOf, type DayPlan, type LeadSheet, leadCsv, leadXlsx, NAMES, namesOf, printLead, remark } from './leadlist';
 import type { LeadNeeds } from './leadneeds';
-import { editLead, factorsOf, type LeadBook, loadLead, MOST, RUNS } from './leadstore';
+import { editLead, factorsOf, freshRule, type LeadBook, loadLead, MOST, RUNS } from './leadstore';
 import { readPrice } from './money';
 import { groupSection, hint } from './panel';
 import { loadPaper } from './paperstore';
@@ -49,7 +50,12 @@ const RATE: Readonly<Record<Step, Partial<Record<Rate, string>>>> = {
   cut: { part: '부품 1개에 (분)', sheet: '원판 1장에 (분)' }, edge: { part: '붙이는 부품 1개에 (분)', m: '엣지 1 m에 (분)' }, drill: { part: '부품 1개에 (분)', hole: '구멍 1개에 (분)', m: '홈 1 m에 (분)' },
   build: { part: '부품 1개에 (분)', unit: '가구 1개에 (분)' }, pack: { part: '부품 1개에 (분)', unit: '가구 1개에 (분)' }, put: { unit: '가구 1개에 (분)' },
 };
-const FEET: Readonly<Record<string, string>> = { '엣지 1 m에 (분)': '엣지 1 ft에 (분)', '홈 1 m에 (분)': '홈 1 ft에 (분)' };
+/** 끼운 공정의 칸. 넓이는 한 번 칠할 때의 것이다 */
+const ADDED_RATE: Readonly<Record<(typeof ADDED_RATES)[number], string>> = { part: '부품 1개에 한 번 (분)', m2: '칠할 넓이 1 m²에 한 번 (분)', unit: '가구 1개에 한 번 (분)' };
+/** 피트 · 인치 모형의 이름 */
+const FEET: Readonly<Record<string, string>> = { '엣지 1 m에 (분)': '엣지 1 ft에 (분)', '홈 1 m에 (분)': '홈 1 ft에 (분)', '칠할 넓이 1 m²에 한 번 (분)': '칠할 넓이 1 ft²에 한 번 (분)' };
+/** 끼울 데 */
+const PLACES: Readonly<Record<(typeof AFTER)[number], string>> = { cut: '재단 뒤, 엣지 앞', edge: '엣지 뒤, 구멍과 홈 앞', drill: '구멍과 홈 뒤, 조립 앞', build: '조립 뒤, 포장 앞', pack: '포장 뒤, 설치 앞' };
 const WRONG = '값을 읽지 못했습니다. 0이거나 0보다 큰 수를 넣으세요.';
 const PROMISE = '약속한 날이 아니라 넣은 시간으로 셈한 것입니다. 공정마다 넣은 시간과 자리, 쉬는 날이 다르면 달라집니다.';
 /** 지금을 올릴 단위(초) */
@@ -169,12 +175,16 @@ export class LeadView {
   private date(day: number): string {
     return dayName(day, this.lang);
   }
+  /** 끼운 것까지 k째 공정의 이름 */
   private step(k: number): string {
-    return uiText(NAMES[k]!);
+    return namesOf(this.book.shop)[k]!;
+  }
+  private named(key: string): string {
+    return this.step(slotsOf(this.book.shop).findIndex((x) => x.key === key));
   }
   private lackText(l: readonly Lack[]): Mixed[] {
-    const blank = l.flatMap((x) => (x.why === 'rate' ? [this.step(STEPS.indexOf(x.step))] : []));
-    const long = l.flatMap((x) => (x.why === 'setup' ? [this.step(STEPS.indexOf(x.step))] : []));
+    const blank = l.flatMap((x) => (x.why === 'rate' ? [this.named(x.step)] : []));
+    const long = l.flatMap((x) => (x.why === 'setup' ? [this.named(x.step)] : []));
     if (l.some((x) => x.why === 'none')) return [['남은 것이 없습니다. 작업장에서 모두 표시했거나, 할 공정을 모두 껐습니다.']];
     return [
       ...(blank.length ? [mix`드는 시간을 넣으면 다 되는 날이 나옵니다. 아직 넣지 않은 공정: ${F(blank.join(', '))}`] : []),
@@ -188,12 +198,13 @@ export class LeadView {
   }
   private notes({ needs, got, gone, book }: Answer): Mixed[] {
     const f = factorsOf(book);
-    const grown = STEPS.flatMap((s, k) => (f[s] !== undefined && 'lead' in got && got.lead.load[k] ? [`${this.step(k)} × ${fmtNum(f[s], 2)}`] : []));
+    const grown = slotsOf(book.shop).flatMap(({ key }, k) => { const s = key as Step; return f[s] !== undefined && 'lead' in got && got.lead.load[k] ? [`${this.step(k)} × ${fmtNum(f[s], 2)}`] : []; });
     return [
       ...(gone ? [['시작하는 날이 지나 오늘부터 셈했습니다.']] : []),
       ...(needs.loose && book.shop.steps.cut.on && book.shop.steps.cut.rates.sheet ? [[`원판에 앉히지 않은 판 ${fmtCount(needs.loose)}개에는 원판의 시간이 들지 않았습니다.`]] : []),
       ...(needs.unread && book.shop.steps.drill.on ? [[`구멍이나 홈을 다 읽지 못한 부품 ${fmtCount(needs.unread)}개는 그만큼 시간이 적게 들어 있습니다. 「가공 합계」에서 확인하세요.`]] : []),
       ...(needs.lump.length ? [this.host.many ? mix`가구를 나누지 않아 한 가구로 셈한 현장: ${F(needs.lump.map(mixText).join(', '))}` : ['가구를 나누지 않아 모두 한 가구로 셈했습니다. 여럿이면 「가구 나누기」에서 나누세요.']] : []),
+      ...(needs.bare ? [[this.host.many ? '칠하는 시간은 들어 있지 않습니다. 칠할 넓이는 현장마다의 파일에서 고릅니다.' : '칠하는 시간은 들어 있지 않습니다. 「칠하기」에서 칠할 부품을 고르면 듭니다.']] : []),
       ...(grown.length ? [mix`실제로 걸린 만큼 늘리거나 줄인 공정: ${F(grown.join(', '))}`] : []),
     ];
   }
@@ -257,8 +268,8 @@ export class LeadView {
       h('p', { class: 'hint' }, `늦는 현장은 급한 것부터 하면 ${fmtCount(late(due))}곳, 받은 차례대로 하면 ${fmtCount(late(line))}곳입니다.`));
   }
   private stepTable(lead: Lead): HTMLElement {
-    const { steps } = this.book.shop;
-    return this.table('lead-steps', '공정마다 드는 시간', ['공정', '드는 시간', '자리의 수', '자리와 사람을 하나 더하면'], STEPS.flatMap((s, k) => { if (!lead.load[k]) return []; const more = lead.more![k]!; return [h('tr', {}, h('th', { scope: 'row' }, NAMES[k]!), h('td', SKIP, this.hm(lead.load[k]!)), h('td', SKIP, fmtCount(steps[s].seats)), h('td', SKIP, more.days ? uiText(`${fmtCount(more.days)}일 당겨짐`) : more.secs ? uiText('같은 날') : uiText('그대로')))]; }));
+    const slots = slotsOf(this.book.shop);
+    return this.table('lead-steps', '공정마다 드는 시간', ['공정', '드는 시간', '자리의 수', '자리와 사람을 하나 더하면'], slots.flatMap(({ rule }, k) => { if (!lead.load[k]) return []; const more = lead.more![k]!; return [h('tr', {}, h('th', { scope: 'row', ...SKIP }, this.step(k)), h('td', SKIP, this.hm(lead.load[k]!)), h('td', SKIP, fmtCount(rule.seats)), h('td', SKIP, more.days ? uiText(`${fmtCount(more.days)}일 당겨짐`) : more.secs ? uiText('같은 날') : uiText('그대로')))]; }));
   }
   /** 날마다의 막대 */
   private chart({ days, book }: Answer, lead: Lead): HTMLElement {
@@ -266,7 +277,7 @@ export class LeadView {
     const week = (d: number): string => dayName(d, this.lang, { weekday: 'short' });
     return h('div', {},
       h('h4', { class: 'nest-head' }, '날마다의 시간'),
-      this.table('lead-chart', '날마다의 시간', ['공정', ...days.map((d) => h('th', { scope: 'col', ...SKIP, ...(d.room ? {} : { class: 'is-off' }) }, short(d.day), h('small', {}, ` ${week(d.day)}`)))], STEPS.flatMap((s, k) => (lead.load[k] ? [h('tr', {}, h('th', { scope: 'row' }, NAMES[k]!), ...days.map((d) => h('td', { ...SKIP, ...(d.room ? {} : { class: 'is-off' }) }, ...(d.steps[k]!.secs ? [bar(d, k, book.shop.steps[s].seats), this.hm(d.steps[k]!.secs)] : [d.room ? '–' : uiText('쉼')]))))] : []))),
+      this.table('lead-chart', '날마다의 시간', ['공정', ...days.map((d) => h('th', { scope: 'col', ...SKIP, ...(d.room ? {} : { class: 'is-off' }) }, short(d.day), h('small', {}, ` ${week(d.day)}`)))], slotsOf(book.shop).flatMap(({ rule }, k) => (lead.load[k] ? [h('tr', {}, h('th', { scope: 'row', ...SKIP }, this.step(k)), ...days.map((d) => h('td', { ...SKIP, ...(d.room ? {} : { class: 'is-off' }) }, ...(d.steps[k]!.secs ? [bar(d, k, rule.seats), this.hm(d.steps[k]!.secs)] : [d.room ? '–' : uiText('쉼')]))))] : []))),
       hint('막대는 그날 그 공정의 자리가 일하는 몫입니다. 그 시간에는 준비가 들어 있고, 할 일 한 줄마다의 시간에는 들어 있지 않습니다. 빗금은 쉬는 날입니다.'));
   }
   private todo({ days, needs }: Answer): HTMLElement {
@@ -294,7 +305,7 @@ export class LeadView {
     if (!x || !('lead' in x.got)) return null;
     const { lead } = x.got;
     return {
-      title: this.host.title(), days: x.days, load: lead.load, seats: STEPS.map((s) => x.book.shop.steps[s].seats), lang: this.lang, notes: [[PROMISE], ...this.notes(x)].map(mixText),
+      title: this.host.title(), days: x.days, names: namesOf(x.book.shop), load: lead.load, seats: slotsOf(x.book.shop).map(({ rule }) => rule.seats), lang: this.lang, notes: [[PROMISE], ...this.notes(x)].map(mixText),
       sites: x.needs.sites.map((s, i) => ({ name: mixText(s.name), due: this.host.dates(i).due ?? null, end: lead.days[i] ?? null, late: lead.late[i]! })),
     };
   }
@@ -352,11 +363,11 @@ export class LeadView {
     el.addEventListener('toggle', () => { this.folds[id] = el.open; });
     return el;
   }
-  private rule(s: Step, k: number): HTMLElement {
+  private rule(s: Step): HTMLElement {
     const r = this.book.shop.steps[s];
     const on = h('input', { type: 'checkbox', 'data-lead': `on-${s}` });
     on.checked = r.on;
-    const name = this.step(k);
+    const name = this.named(s);
     const own = (label: string): string => `${name}: ${uiText(label)}`;
     const fields = h('div', { class: 'nest-fields', hidden: !r.on },
       ...(RATES[s] as readonly Rate[]).map((v) => { const foot = v === 'm' && this.feet; const per = foot ? 0.3048 : 1; const label = foot ? FEET[RATE[s][v]!]! : RATE[s][v]!; const now = r.rates[v]; return this.number(`${s}-${v}`, label, now === undefined ? null : Math.round(1000 * now * per) / 1000, (x) => this.edit((b) => { if (x === null) delete b.shop.steps[s].rates[v]; else b.shop.steps[s].rates[v] = x / per; }), { may: true, most: MOST.rate }, own(label)); }),
@@ -364,7 +375,51 @@ export class LeadView {
       this.number(`${s}-seats`, '자리(기계나 사람)의 수', r.seats, (x) => this.edit((b) => { b.shop.steps[s].seats = x!; }), { least: 1, most: MOST.seats, whole: true }, own('자리(기계나 사람)의 수')),
       ...(s === 'put' ? [] : [this.number(`${s}-wait`, '끝난 뒤 마르는 시간 (시간)', r.wait, (x) => this.edit((b) => { b.shop.steps[s].wait = x!; }), { most: MOST.wait }, own('끝난 뒤 마르는 시간 (시간)'))]));
     on.addEventListener('change', () => { fields.hidden = !on.checked; this.edit((b) => { b.shop.steps[s].on = on.checked; }); });
-    return h('fieldset', { class: 'nest-lot lead-rule' }, h('legend', {}, h('label', { class: 'prow opt' }, on, h('span', { class: 'name' }, NAMES[k]!))), fields);
+    return h('fieldset', { class: 'nest-lot lead-rule' }, h('legend', {}, h('label', { class: 'prow opt' }, on, h('span', { class: 'name' }, NAMES[STEPS.indexOf(s)]!))), fields);
+  }
+  /** 622차: 사이에 끼울 공정들 */
+  private addedRules(): HTMLElement {
+    const el = h('div', { class: 'lead-added' });
+    const draw = (at?: string): void => {
+      const all = this.book.shop.added ?? [];
+      const put = (id: string, f: (x: Added) => Added): void => this.edit((b) => { b.shop.added = (b.shop.added ?? []).map((x) => (x.id === id ? f(x) : x)); });
+      const one = (r: Added): HTMLElement => {
+        const own = (label: string): string => mixText(mix`${F(r.name)}: ${F(uiText(label))}`);
+        const named = h('input', { type: 'text', class: 'nest-input', 'data-lead': `${r.id}-name`, maxlength: MOST.name, autocomplete: 'off', value: r.name });
+        named.addEventListener('change', () => { const name = named.value.trim() || r.name; named.value = name; put(r.id, (x) => ({ ...x, name })); draw(`${r.id}-name`); });
+        const after = h('select', { class: 'nest-input', 'data-lead': `${r.id}-after`, 'aria-label': own('어디에 끼우나'), 'data-i18n-keep': 'aria-label' }, ...AFTER.map((s) => h('option', { value: s }, PLACES[s])));
+        after.value = r.after;
+        after.addEventListener('change', () => { put(r.id, (x) => ({ ...x, after: AFTER.find((s) => s === after.value)! })); draw(`${r.id}-after`); });
+        const tick = (key: string, label: string, on: boolean, set: (on: boolean) => void): HTMLElement => { const x = h('input', { type: 'checkbox', 'data-lead': `${r.id}-${key}` }); x.checked = on; x.addEventListener('change', () => set(x.checked)); return h('label', { class: 'prow opt' }, x, h('span', { class: 'name' }, label)); };
+        const rate = (v: (typeof ADDED_RATES)[number]): HTMLElement => { const foot = v === 'm2' && this.feet; const per = foot ? 0.09290304 : 1; const label = foot ? FEET[ADDED_RATE[v]]! : ADDED_RATE[v]; const now = r.rates[v]; return this.number(`${r.id}-${v}`, label, now === undefined ? null : Math.round(1000 * now * per) / 1000, (x) => put(r.id, (y) => { const { [v]: _, ...rates } = y.rates; void _; return { ...y, rates: x === null ? rates : { ...rates, [v]: x / per } }; }), { may: true, most: MOST.rate }, own(label)); };
+        const field = (key: 'setup' | 'seats' | 'wait' | 'times', label: string, o: Parameters<LeadView['number']>[4]): HTMLElement => this.number(`${r.id}-${key}`, label, r[key], (x) => put(r.id, (y) => ({ ...y, [key]: x! })), o, own(label));
+        const same = all.filter((x) => x.after === r.after);
+        const up = this.button(`${r.id}-up`, '앞으로 옮기기', () => { this.edit((b) => { const l = [...b.shop.added!]; const [i, j] = [l.findIndex((x) => x.id === r.id), l.findIndex((x) => x.id === same[same.indexOf(r) - 1]!.id)]; [l[i], l[j]] = [l[j]!, l[i]!]; b.shop.added = l; }); draw(`${r.id}-name`); }, same[0] === r);
+        const drop = this.button(`${r.id}-drop`, '빼기', () => { this.edit((b) => { const l = b.shop.added!.filter((x) => x.id !== r.id); if (l.length) b.shop.added = l; else delete b.shop.added; }); draw('added-new'); });
+        for (const [b, label] of [[up, '앞으로 옮기기'], [drop, '빼기']] as const) { b.setAttribute('aria-label', own(label)); b.setAttribute('data-i18n-keep', 'aria-label'); }
+        return h('fieldset', { class: 'nest-lot lead-rule' }, h('legend', SKIP, r.name),
+          tick('on', '이 공정을 함', r.on, (on) => put(r.id, (x) => ({ ...x, on }))),
+          h('div', { class: 'nest-fields' }, h('label', { class: 'nest-field' }, h('span', {}, '이름'), named), field('times', '되풀이하는 횟수', { least: 1, most: MOST.times, whole: true })),
+          // 끼울 데의 이름이 길어 한 줄을 다 쓴다
+          h('label', { class: 'nest-field' }, h('span', {}, '어디에 끼우나'), after),
+          tick('paint', '「칠하기」에서 고른 부품만', r.paint, (paint) => put(r.id, (x) => ({ ...x, paint }))),
+          h('div', { class: 'nest-fields' }, rate('part'), rate('m2'), rate('unit'), field('setup', '준비, 하는 날마다 (분)', { most: MOST.setup }), field('seats', '자리(기계나 사람)의 수', { least: 1, most: MOST.seats, whole: true }), field('wait', '한 번 끝날 때마다 마르는 시간 (시간)', { most: MOST.wait })),
+          h('div', { class: 'file-acts' }, up, drop));
+      };
+      const add = (key: string, label: string, name: () => string, paint: boolean): HTMLButtonElement => this.button(key, label, () => {
+        const id = `x${all.reduce((m, x) => Math.max(m, Number(x.id.slice(1))), 0) + 1}`;
+        this.edit((b) => { b.shop.added = [...(b.shop.added ?? []), { ...freshRule(), id, name: name().slice(0, MOST.name), after: 'drill', times: 1, paint }]; });
+        draw(`${id}-name`);
+      }, all.length >= MOST.added);
+      el.replaceChildren(
+        hint('칠하기나 사포질처럼 사이에 끼울 공정입니다. 조립 앞이면 부품마다, 조립 뒤면 가구마다 한 가지 일입니다. 되풀이하면 한 번 끝날 때마다 마르기를 기다립니다. 뒤집어 앞뒤를 칠하는 부품은 조립 앞에서 한 번을 앞과 뒤로 나눠 두 번 합니다.'),
+        ...all.map(one),
+        h('div', { class: 'file-acts' }, add('added-paint', '칠하기 더하기', () => uiText('칠하기'), true), add('added-new', '다른 공정 더하기', () => uiText('끼운 공정'), false)),
+        hint('작업장에 이름이 같은 단계를 더해 표시하면 한 것으로 셉니다.'));
+      if (at) el.querySelector<HTMLElement>(`[data-lead="${at}"]`)?.focus({ preventScroll: true });
+    };
+    draw();
+    return el;
   }
   /** 날짜마다 다른 시간 */
   private dayRules(): HTMLElement {
@@ -398,7 +453,7 @@ export class LeadView {
           const l = taken[s];
           const [est, act] = l.reduce(([a, b], x) => [a + x[1], b + x[2]], [0, 0]);
           let now: number | null = null;
-          const own = mixText(mix`${F(this.step(k))}: ${F(uiText('실제로 걸린 시간 (시간)'))}`);
+          const own = mixText(mix`${F(this.named(s))}: ${F(uiText('실제로 걸린 시간 (시간)'))}`);
           // 칸을 떠나는 것만으로 적지 않는다: 고쳐 치는 동안의 값까지 쌓인다
           const form = h('form', { class: 'nest-fields', novalidate: true },
             this.number(`took-${s}`, NAMES[k]!, null, (v) => { now = v; }, { may: true, most: 1e4 }, own),
@@ -419,7 +474,7 @@ export class LeadView {
   /** 처음부터 모두 하는 데 드는 어림과 견줘 적는다 */
   private async took(s: Step, v: number): Promise<void> {
     const needs = await this.host.needs();
-    const k = STEPS.indexOf(s);
+    const k = slotsOf(this.book.shop).findIndex((x) => x.key === s);
     const { tasks } = tasksOf((needs?.sites ?? []).map((x) => ({ parts: x.parts.map((p) => ({ ...p, done: 0 })), units: x.units.length })), this.book.shop);
     const est = tasks.reduce((n, x) => (x.step === k ? n + x.secs : n), 0);
     if (!est) return void (this.told = ['이 공정의 시간을 먼저 넣으세요. 어림이 없으면 견줄 것이 없습니다.']);
@@ -451,7 +506,8 @@ export class LeadView {
       host.many ? sites : null,
       h('div', { class: 'nest-fields' }, ...(host.many ? [] : own(0)), from),
       ...(host.many ? [this.order()] : []),
-      this.fold('steps', '공정마다 드는 시간과 자리', fresh, hint('시간은 비어 있습니다. 앱이 짐작하지 않으니 공방에서 잰 것을 넣으세요. 한 공정에 여러 칸을 넣으면 더합니다. 하지 않는 공정은 끄세요.'), ...STEPS.map((s, k) => this.rule(s, k))),
+      this.fold('steps', '공정마다 드는 시간과 자리', fresh, hint('시간은 비어 있습니다. 앱이 짐작하지 않으니 공방에서 잰 것을 넣으세요. 한 공정에 여러 칸을 넣으면 더합니다. 하지 않는 공정은 끄세요.'), ...STEPS.map((s) => this.rule(s))),
+      this.fold('added', '사이에 끼울 공정', !!shop.added?.length, this.addedRules()),
       this.fold('days', '일하는 시간과 쉬는 날', false, hint('처음 값(월요일부터 금요일까지 8시간, 9시 시작)은 앱이 정한 것입니다. 쉬는 시간을 뺀 시간을 넣고, 공휴일은 날짜를 더해 넣으세요.'),
         h('div', { class: 'nest-fields' }, this.number('people', '모두 몇 명인가(비우면 자리의 수대로)', shop.people, (v) => this.edit((b) => { b.shop.people = v; }), { may: true, least: 1, most: MOST.seats, whole: true }), h('label', { class: 'nest-field' }, h('span', {}, '일을 시작하는 시각'), open)),
         h('h4', { class: 'nest-head' }, '요일마다 일하는 시간'), h('div', { class: 'nest-fields' }, ...week),

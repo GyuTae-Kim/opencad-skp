@@ -82,16 +82,29 @@ export class Spares<P extends object = NestPlan, S extends object = NestSheet> {
   /** 남는 부품이 바뀌었으면 다시 가른다. faces: 줄의 넓은 면의 재질, tape: 재질의 지문 → 테이프의 두께 */
   set(spares: readonly Spare[], lots: readonly SpareLot[], count: (row: number) => number, faces: (row: number) => string, tape: (mark: string) => number): void {
     this.of = spares;
-    this.lines = spares.map((spare, i): Line => {
+    this.lines = this.linesOf(spares, lots, count, faces, tape);
+    // 남는 것이 달라졌으면 고른 것도 처음으로: 다른 부품을 넣게 된다
+    const sign = this.lines.map((x) => `${x.key}×${x.spare.n}`).join();
+    if (sign !== this.sign) this.picked.clear();
+    this.sign = sign;
+  }
+  private linesOf(spares: readonly Spare[], lots: readonly SpareLot[], count: (row: number) => number, faces: (row: number) => string, tape: (mark: string) => number): Line[] {
+    return spares.map((spare, i): Line => {
       const { print, no } = spare;
       const lot = lots.find(({ rows, like }) => like(print.still) && rows.some((row) => count(row) && faces(row) === facesOf(print)));
       const room = roomOf(print, tape);
       return { key: no ? String(no) : `x${i}`, spare, at: !lot ? 'lot' : !room ? 'blind' : room.room[2] <= 0 || room.room[3] <= 0 ? 'full' : { lot: lot.key, ...room } };
     }).filter((x) => !!x.spare.print.bar === this.use.bar);
-    // 남는 것이 달라졌으면 고른 것도 처음으로: 다른 부품을 넣게 된다
-    const sign = this.lines.map((x) => `${x.key}×${x.spare.n}`).join();
-    if (sign !== this.sign) this.picked.clear();
-    this.sign = sign;
+  }
+  /** 622차: 그 묶음의 한 장을 다시 켤 수 있는 남는 부품들(remakejob.ts). 고르지 않았어도 보인다. used: 그 번호의 것 가운데 굳지 않은 장에 이미 쓰기로 한 수. 번호가 없는 것은 어느 것을 썼는지 알 수 없어 뺀다 */
+  offers(spares: readonly Spare[], lots: readonly SpareLot[], faces: (row: number) => string, tape: (mark: string) => number, lot: string, used: (no: number) => number): { no: number; unit?: number; size: readonly number[]; room: readonly [number, number, number, number]; tape: number; n: number; spoken: number }[] {
+    return this.linesOf(spares, lots, () => 1, faces, tape).flatMap((x) => {
+      const { at, spare: { no, units, print } } = x;
+      if (typeof at !== 'object' || at.lot !== lot || !no) return [];
+      const [has, spoken] = [this.has(x), used(no)];
+      const unit = units?.[this.gone(x) + spoken];
+      return has > 0 ? [{ no, ...(unit === undefined ? {} : { unit }), size: print.still, room: at.room, tape: at.tape, n: Math.max(0, has - spoken), spoken: Math.min(has, spoken) }] : [];
+    });
   }
   get list(): readonly Spare[] | null {
     return this.of;

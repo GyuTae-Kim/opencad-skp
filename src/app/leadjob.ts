@@ -8,6 +8,8 @@
  * - 공정마다 한꺼번에 할 수 있는 자리(기계나 사람)와 모두 몇 명인지를 지킨다. 한 일을 둘이 나누지 않는다. 준비는 그 공정을 하는 날마다 자리마다 한 번이고, 남은 시간이 준비보다 짧으면 다음 날 시작한다.
  *   하루에 끝나지 않은 일은 다음 일하는 날에 같은 자리에서 잇는다. 마르는 시간은 밤과 쉬는 날에도 간다
  * - 차례: 앞선 현장의 것부터 놓되 자리를 비워 두지 않는다. 뒤 공정부터 · 앞 공정부터 · 일이 많은 공정부터 · 그 뒤에 남은 일이 긴 것부터의 네 가지로 놓아 보고 먼저 끝나는 것을 쓴다. 모든 차례를 대어 본 것은 아니라 가장 빠른 답이라고 말하지 않는다
+ * - 622차: 사이에 끼운 공정(칠하기 등 — Shop.added)은 정한 공정의 바로 뒤에 온다. 조립 앞이면 부품마다, 조립이나 포장 뒤면 가구마다다. 여러 번 하는 것은 한 번 할 때마다 마르기를 기다리고, 칠하는 공정은 칠할 것으로 고른 부품만의 것이다.
+ *   뒤집어 칠하는 부품은 조립 앞에서는 한 번 바를 때 앞과 뒤를 나눠 두 번 한다
  * - 시간은 1초의 정수다. 날은 1970년부터의 번호로 세어 시간대와 일광절약시간이 들지 않는다. 일하는 시간만 이은 자(τ)에서 셈하고 날짜로 바꾼다
  * - 일의 양: 일의 수 N에 N·log N, 네 가지 차례 × (답 하나 + 공정마다 한 사람을 더한 것)
  */
@@ -15,7 +17,11 @@ export const STEPS = ['cut', 'edge', 'drill', 'build', 'pack', 'put'] as const;
 export type Step = (typeof STEPS)[number];
 /** 공정마다 시간을 매길 수 있는 것 */
 export const RATES = { cut: ['part', 'sheet'], edge: ['part', 'm'], drill: ['part', 'hole', 'm'], build: ['part', 'unit'], pack: ['part', 'unit'], put: ['unit'] } as const satisfies Record<Step, readonly string[]>;
-export type Rate = 'part' | 'sheet' | 'm' | 'hole' | 'unit';
+export type Rate = 'part' | 'sheet' | 'm' | 'hole' | 'unit' | 'm2';
+/** 끼운 공정에 매길 수 있는 것(m2: 한 번 칠할 넓이) */
+export const ADDED_RATES = ['part', 'm2', 'unit'] as const;
+/** 그 바로 뒤에 끼울 수 있는 공정 */
+export const AFTER = ['cut', 'edge', 'drill', 'build', 'pack'] as const;
 export interface StepRule {
   /** 하지 않는 공정이면 false */
   on: boolean;
@@ -28,10 +34,22 @@ export interface StepRule {
   /** 다음 공정까지 기다릴 시간(시간): 풀이나 칠이 마르는 데 */
   wait: number;
 }
+/** 622차: 사이에 끼운 공정 */
+export interface Added extends StepRule {
+  /** 「x1」 꼴 */
+  id: string;
+  name: string;
+  after: (typeof AFTER)[number];
+  /** 되풀이하는 횟수(하도 한 번 · 상도 두 번이면 셋) */
+  times: number;
+  /** 칠하기에서 고른 부품만 */
+  paint: boolean;
+}
 /** 날짜마다 다른 시간: 처음 날부터 끝 날까지 */
 export type DayRule = readonly [from: number, to: number, hours: number];
 export interface Shop {
   steps: Record<Step, StepRule>;
+  added?: readonly Added[];
   /** 모두 몇 명인가. null이면 자리의 수대로 */
   people: number | null;
   /** 일을 시작하는 시각(자정에서 초)과 요일마다의 시간(일요일부터) */
@@ -48,7 +66,10 @@ export interface LeadPart {
   holes: number;
   /** 구멍도 홈도 아닌 가공(네모 자리 · 장부)이 있다 */
   odd?: boolean;
-  /** 한 공정들(비트: STEPS의 차례) */
+  /** 622차: 한 번 칠할 넓이(mm²)와, 뒤집어 앞뒤를 칠하나. 칠하지 않으면 없다 */
+  area?: number;
+  flip?: boolean;
+  /** 한 공정들(비트: STEPS의 차례, 그다음 끼운 공정의 차례) */
   done: number;
   /** 앉힌 원판(여러 현장이 나눠 쓸 수 있다). 앉히지 않았거나 각재면 없다 */
   sheet?: string;
@@ -64,7 +85,20 @@ export interface LeadSite {
   ready?: number;
 }
 /** 셈하지 못하는 까닭: 시간을 넣지 않은 공정, 원판에 앉히지 않은 것, 일하는 날이 없음, 준비가 하루보다 김, 남은 것이 없음 */
-export type Lack = { why: 'rate'; step: Step } | { why: 'sheet' | 'closed' | 'none' } | { why: 'setup'; step: Step };
+export type Lack = { why: 'rate' | 'setup'; step: string } | { why: 'sheet' | 'closed' | 'none' };
+
+/** 622차: 차례대로 놓은 공정 하나. key: STEPS의 이름이나 끼운 공정의 id, bit: 한 것을 적는 비트, whole: 가구마다 하나 */
+export interface Slot {
+  key: string;
+  rule: StepRule;
+  rates: readonly Rate[];
+  bit: number;
+  whole: boolean;
+  added?: Added;
+}
+export function slotsOf({ steps, added = [] }: Pick<Shop, 'steps' | 'added'>): Slot[] {
+  return STEPS.flatMap((s, k): Slot[] => [{ key: s, rule: steps[s], rates: RATES[s], bit: k, whole: k > 2 }, ...added.flatMap((x, i): Slot[] => (x.after === s ? [{ key: x.id, rule: x, rates: ADDED_RATES, bit: STEPS.length + i, whole: k > 2, added: x }] : []))]);
+}
 
 export const DAY = 86400;
 export const dayOf = (y: number, m: number, d: number): number => Math.round(Date.UTC(y, m - 1, d) / 864e5);
@@ -132,16 +166,20 @@ export interface Task {
 }
 const has = (done: number, k: number): boolean => !!(done & (1 << k));
 /** factor: 공정마다 실제로 걸린 만큼 늘리는 곱 */
-export function tasksOf(sites: readonly LeadSite[], shop: Shop, factor: Partial<Record<Step, number>> = {}): { tasks: Task[]; lack: Lack[] } {
+export function tasksOf(sites: readonly LeadSite[], shop: Shop, factor: Partial<Record<string, number>> = {}): { tasks: Task[]; lack: Lack[] } {
   const tasks: Task[] = [];
   const lack: Lack[] = [];
   const miss = (x: Lack): void => { if (!lack.some((y) => y.why === x.why && ('step' in y ? y.step : '') === ('step' in x ? x.step : ''))) lack.push(x); };
+  const slots = slotsOf(shop);
   const rule = STEPS.map((s) => shop.steps[s]);
-  const time = (k: number, n: Partial<Record<Rate, number>>): number => {
-    const { rates } = rule[k]!;
-    const known = RATES[STEPS[k]!].filter((r) => rates[r] !== undefined);
-    if (!known.length) miss({ why: 'rate', step: STEPS[k]! });
-    return Math.round(60 * (factor[STEPS[k]!] ?? 1) * known.reduce((s, r) => s + rates[r]! * (n[r] ?? 0), 0));
+  /** STEPS의 차례 → 끼운 것까지의 차례 */
+  const seat = STEPS.map((s) => slots.findIndex((x) => x.key === s));
+  const extras = STEPS.map((s) => slots.flatMap((x, k) => (x.added?.after === s && x.rule.on ? [k] : [])));
+  const time = (at: number, n: Partial<Record<Rate, number>>): number => {
+    const { key, rule: { rates }, rates: able } = slots[at]!;
+    const known = able.filter((r) => rates[r] !== undefined);
+    if (!known.length) miss({ why: 'rate', step: key });
+    return Math.round(60 * (factor[key] ?? 1) * known.reduce((s, r) => s + rates[r]! * (n[r] ?? 0), 0));
   };
   const add = (x: Omit<Task, 'need' | 'next'>, from: readonly number[]): number => {
     const id = tasks.push({ ...x, need: 0, next: [] }) - 1;
@@ -156,6 +194,15 @@ export function tasksOf(sites: readonly LeadSite[], shop: Shop, factor: Partial<
     const { parts, units, ready } = site;
     const last = parts.map((): number => -1);
     const wait = (i: number): number[] => (last[i]! < 0 ? [] : [last[i]!]);
+    /** 그 공정 바로 뒤에 끼운 것들을 부품 하나에 */
+    const between = (p: LeadPart, i: number, after: number): void => {
+      for (const at of extras[after]!) {
+        const { added, bit } = slots[at]!;
+        if (has(p.done, bit) || (added!.paint && !(p.area! > 0))) continue;
+        const turns = added!.paint && p.flip ? 2 : 1;
+        for (let k = added!.times * turns; k > 0; k--) last[i] = add({ step: at, site: s, secs: time(at, { part: 1 / turns, m2: (p.area ?? 0) / 1e6 / turns }), parts: [[s, i]], unit: p.unit }, wait(i));
+      }
+    };
     parts.forEach((p, i) => {
       if (rule[0]!.on && !has(p.done, 0)) {
         const sheet = p.sheet === undefined ? undefined : sheets.get(p.sheet)!;
@@ -163,16 +210,19 @@ export function tasksOf(sites: readonly LeadSite[], shop: Shop, factor: Partial<
           let id = cutBy.get(p.sheet!);
           if (id === undefined) {
             const since = sheet.left.reduce((m, [q]) => Math.max(m, sites[q]!.ready ?? -Infinity), -Infinity);
-            cutBy.set(p.sheet!, (id = add({ step: 0, site: s, secs: time(0, { part: sheet.left.length, sheet: sheet.left.length / sheet.all }), parts: sheet.left, unit: -1, sheet: p.sheet!, ...(Number.isFinite(since) ? { since } : {}) }, [])));
+            cutBy.set(p.sheet!, (id = add({ step: seat[0]!, site: s, secs: time(seat[0]!, { part: sheet.left.length, sheet: sheet.left.length / sheet.all }), parts: sheet.left, unit: -1, sheet: p.sheet!, ...(Number.isFinite(since) ? { since } : {}) }, [])));
           }
           last[i] = id;
         } else {
           if (!p.bar && rule[0]!.rates.sheet) miss({ why: 'sheet' });
-          last[i] = add({ step: 0, site: s, secs: time(0, { part: 1 }), parts: [[s, i]], unit: p.unit, ...(ready === undefined ? {} : { since: ready }) }, []);
+          last[i] = add({ step: seat[0]!, site: s, secs: time(seat[0]!, { part: 1 }), parts: [[s, i]], unit: p.unit, ...(ready === undefined ? {} : { since: ready }) }, []);
         }
       }
-      if (rule[1]!.on && p.edge > 0 && !has(p.done, 1)) last[i] = add({ step: 1, site: s, secs: time(1, { part: 1, m: p.edge / 1000 }), parts: [[s, i]], unit: p.unit }, wait(i));
-      if (rule[2]!.on && (p.holes > 0 || p.run > 0 || p.odd) && !has(p.done, 2)) last[i] = add({ step: 2, site: s, secs: time(2, { part: 1, hole: p.holes, m: p.run / 1000 }), parts: [[s, i]], unit: p.unit }, wait(i));
+      between(p, i, 0);
+      if (rule[1]!.on && p.edge > 0 && !has(p.done, 1)) last[i] = add({ step: seat[1]!, site: s, secs: time(seat[1]!, { part: 1, m: p.edge / 1000 }), parts: [[s, i]], unit: p.unit }, wait(i));
+      between(p, i, 1);
+      if (rule[2]!.on && (p.holes > 0 || p.run > 0 || p.odd) && !has(p.done, 2)) last[i] = add({ step: seat[2]!, site: s, secs: time(seat[2]!, { part: 1, hole: p.holes, m: p.run / 1000 }), parts: [[s, i]], unit: p.unit }, wait(i));
+      between(p, i, 2);
     });
     const by: number[][] = Array.from({ length: units + 1 }, () => []);
     parts.forEach((p, i) => by[p.unit < 0 ? units : p.unit]!.push(i));
@@ -183,21 +233,31 @@ export function tasksOf(sites: readonly LeadSite[], shop: Shop, factor: Partial<
       const all = own.map((i): [number, number] => [s, i]);
       let from = own.flatMap(wait);
       const raw = all.filter(([, i]) => !has(parts[i]!.done, 3));
-      if (unit >= 0 && rule[3]!.on && raw.length) from = [add({ step: 3, site: s, secs: time(3, { part: raw.length, unit: raw.length / own.length }), parts: raw, unit }, from)];
+      if (unit >= 0 && rule[3]!.on && raw.length) from = [add({ step: seat[3]!, site: s, secs: time(seat[3]!, { part: raw.length, unit: raw.length / own.length }), parts: raw, unit }, from)];
+      const over = (after: number): void => {
+        for (const at of extras[after]!) {
+          const { added, bit } = slots[at]!;
+          const able = all.filter(([, i]) => !added!.paint || parts[i]!.area! > 0);
+          const left = able.filter(([, i]) => !has(parts[i]!.done, bit));
+          if (left.length) for (let k = added!.times; k > 0; k--) from = [add({ step: at, site: s, secs: time(at, { part: left.length, m2: left.reduce((n, [, i]) => n + (parts[i]!.area ?? 0), 0) / 1e6, unit: unit < 0 ? 0 : left.length / able.length }), parts: left, unit }, from)];
+        }
+      };
+      over(3);
       const bare = all.filter(([, i]) => !has(parts[i]!.done, 4));
-      if (rule[4]!.on && bare.length) from = [add({ step: 4, site: s, secs: time(4, { part: bare.length, unit: unit < 0 ? 0 : bare.length / own.length }), parts: bare, unit }, from)];
+      if (rule[4]!.on && bare.length) from = [add({ step: seat[4]!, site: s, secs: time(seat[4]!, { part: bare.length, unit: unit < 0 ? 0 : bare.length / own.length }), parts: bare, unit }, from)];
+      over(4);
       for (const id of from) packed.push(id);
       if (unit >= 0 && rule[5]!.on && all.some(([, i]) => !has(parts[i]!.done, 5))) lefts.push(u);
     });
     if (lefts.length) {
       const gate = packed.length ? [add({ step: -1, site: s, secs: 0, parts: [], unit: -1 }, packed)] : [];
-      for (const u of lefts) { const own = by[u]!.map((i): [number, number] => [s, i]).filter(([, i]) => !has(parts[i]!.done, 5)); add({ step: 5, site: s, secs: time(5, { unit: own.length / by[u]!.length }), parts: own, unit: u }, gate); }
+      for (const u of lefts) { const own = by[u]!.map((i): [number, number] => [s, i]).filter(([, i]) => !has(parts[i]!.done, 5)); add({ step: seat[5]!, site: s, secs: time(seat[5]!, { unit: own.length / by[u]!.length }), parts: own, unit: u }, gate); }
     }
   });
   if (!tasks.some((x) => x.step >= 0)) lack.push({ why: 'none' });
   const longest = [0, 1, 2, 3, 4, 5, 6].reduce((m, d) => Math.max(m, Math.round(3600 * shop.week[d]!)), 0);
   if (!longest) lack.push({ why: 'closed' });
-  else STEPS.forEach((step, k) => { if (tasks.some((x) => x.step === k) && Math.round(60 * rule[k]!.setup) >= longest) lack.push({ why: 'setup', step }); });
+  else slots.forEach(({ key, rule: { setup } }, k) => { if (tasks.some((x) => x.step === k) && Math.round(60 * setup) >= longest) lack.push({ why: 'setup', step: key }); });
   return { tasks, lack };
 }
 
@@ -243,10 +303,10 @@ export interface Run {
 }
 /** rank: 현장마다의 차례(작은 것부터), key: 같은 현장에서 일마다의 차례(작은 것부터, 같으면 적힌 차례) */
 export function* runOf(tasks: readonly Task[], shop: Shop, clock: Clock, rank: readonly number[], key: readonly number[], sites: number): Generator<void, Run> {
-  const rule = STEPS.map((s) => ({ ...shop.steps[s], setup: Math.round(60 * shop.steps[s].setup), wait: Math.round(3600 * shop.steps[s].wait) }));
+  const rule = slotsOf(shop).map(({ rule: r }) => ({ ...r, setup: Math.round(60 * r.setup), wait: Math.round(3600 * r.wait) }));
   /** 원판 한 장에 여러 현장이 들었으면 가장 앞선 현장의 것이다 */
   const front = tasks.map((x) => x.parts.reduce((m, [s]) => Math.min(m, rank[s]!), rank[x.site]!));
-  const ready = STEPS.map(() => new Heap<number>((a, b) => (front[a]! - front[b]! || key[a]! - key[b]! || a - b) < 0));
+  const ready = rule.map(() => new Heap<number>((a, b) => (front[a]! - front[b]! || key[a]! - key[b]! || a - b) < 0));
   const seats = rule.map((r) => Array.from({ length: r.seats }, () => ({ day: -1, busy: false })));
   const events = new Heap<{ t: number; go: number; end: boolean; seat: number }>((a, b) => a.t < b.t);
   const need = tasks.map((x) => x.need);
@@ -338,8 +398,9 @@ export const rankOf = (sites: readonly Pick<LeadSite, 'due'>[], how: 'due' | 'qu
 
 /** 네 가지로 놓아 보고 나은 것: 뒤 공정부터, 앞 공정부터, 일이 많은 공정부터, 그 뒤에 남은 일이 긴 것부터 */
 export function* planOf(tasks: Task[], sites: readonly LeadSite[], shop: Shop, clock: Clock, rank: readonly number[]): Generator<void, Lead> {
-  const load = STEPS.map((_, k) => tasks.reduce((s, x) => (x.step === k ? s + x.secs : s), 0));
-  const heavy = STEPS.map((s, k) => ({ k, v: load[k]! / shop.steps[s].seats })).sort((a, b) => b.v - a.v || b.k - a.k);
+  const slots = slotsOf(shop);
+  const load = slots.map((_, k) => tasks.reduce((s, x) => (x.step === k ? s + x.secs : s), 0));
+  const heavy = slots.map(({ rule }, k) => ({ k, v: load[k]! / rule.seats })).sort((a, b) => b.v - a.v || b.k - a.k);
   // 앞의 일이 늘 먼저 적혀 있으므로 뒤에서부터 한 번 훑는다
   const tail = tasks.map((x) => x.secs);
   for (let i = tasks.length - 1; i >= 0; i--) tail[i]! += tasks[i]!.next.reduce((m, n) => Math.max(m, tail[n]!), 0);
@@ -348,7 +409,7 @@ export function* planOf(tasks: Task[], sites: readonly LeadSite[], shop: Shop, c
   let best: Lead | null = null;
   let top: number[] = [];
   // 사람이 넉넉하면 공정끼리 다투지 않아 앞의 셋이 같다
-  for (const way of shop.people === null || shop.people >= STEPS.reduce((s, x) => s + (shop.steps[x].on ? shop.steps[x].seats : 0), 0) ? [ways[0]!, ways[3]!] : ways) {
+  for (const way of shop.people === null || shop.people >= slots.reduce((s, { rule }) => s + (rule.on ? rule.seats : 0), 0) ? [ways[0]!, ways[3]!] : ways) {
     const run = yield* runOf(tasks, shop, clock, rank, way, sites.length);
     const days = run.ends.map((t) => (t >= 0 ? clock.from + clock.dayAt(t, true) : null));
     const score = scoreOf(run, days, sites);
@@ -360,7 +421,7 @@ export function* planOf(tasks: Task[], sites: readonly LeadSite[], shop: Shop, c
 export interface LeadAsk {
   sites: readonly LeadSite[];
   shop: Shop;
-  factor?: Partial<Record<Step, number>>;
+  factor?: Partial<Record<string, number>>;
   from: number;
   /** 그날 이미 지난 시간(초, 일을 시작하는 시각부터) */
   late?: number;
@@ -376,9 +437,9 @@ export function* leadOf({ sites, shop, factor, from, late = 0, how }: LeadAsk): 
   const end = (x: Lead): number => x.run.ends.reduce((m, v) => Math.max(m, v), 0);
   const last = (x: Lead): number => x.days.reduce<number>((m, v) => Math.max(m, v ?? 0), 0);
   lead.more = [];
-  for (const [k, s] of STEPS.entries()) {
+  for (const [k, { key, rule, added }] of slotsOf(shop).entries()) {
     if (!lead.load[k]) { lead.more.push({ secs: 0, days: 0 }); continue; }
-    const wide: Shop = { ...shop, people: shop.people === null ? null : shop.people + 1, steps: { ...shop.steps, [s]: { ...shop.steps[s], seats: shop.steps[s].seats + 1 } } };
+    const wide: Shop = { ...shop, people: shop.people === null ? null : shop.people + 1, ...(added ? { added: shop.added!.map((x) => (x.id === key ? { ...x, seats: rule.seats + 1 } : x)) } : { steps: { ...shop.steps, [key]: { ...rule, seats: rule.seats + 1 } } }) };
     const got = yield* planOf(tasks, sites, wide, clock, rank);
     lead.more.push({ secs: Math.max(0, end(lead) - end(got)), days: Math.max(0, last(lead) - last(got)) });
   }
@@ -398,7 +459,7 @@ export function* latestOf({ sites, shop, factor, how }: Omit<LeadAsk, 'from' | '
   const [first, last] = [dues.reduce((a, b) => Math.min(a, b)), dues.reduce((a, b) => Math.max(a, b))];
   // 이보다 짧을 수는 없다: 공정마다 그 자리들이 쉬지 않고 해도 드는 시간. 약속이 있는 현장의 것만
   const held = tasks.filter((x) => x.step >= 0 && x.parts.every(([s]) => sites[s]!.due !== undefined));
-  const least = STEPS.reduce((m, s, k) => Math.max(m, held.reduce((n, x) => (x.step === k ? n + x.secs : n), 0) / shop.steps[s].seats), 0);
+  const least = slotsOf(shop).reduce((m, { rule }, k) => Math.max(m, held.reduce((n, x) => (x.step === k ? n + x.secs : n), 0) / rule.seats), 0);
   let [day, room] = [last, 0];
   while (last - day < MOST && (room += hoursOn(shop, day)) < least) day--;
   day = Math.min(day, first);

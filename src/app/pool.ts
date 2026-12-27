@@ -36,7 +36,7 @@ import type { SideCuts } from '../convert/sidecuts';
 import { longWork, WORK_KINDS, type WorkKind } from './costs';
 import type { Unit } from './owners';
 import { fileMark, type Sought, type Tagger } from './piecetag';
-import { carryMarks, type DonePiece, type KeptDone, keyOf, levelOf, type Mask, mergeExtras, packDone, type PieceId, type Pieces, readDone, readMarks, renamed, stamped, writeMarks } from './shopmarks';
+import { carryMarks, type DonePiece, type KeptDone, keyOf, levelOf, type Mask, mergeExtras, packDone, type PieceId, type Pieces, readDone, readMarks, type Redo, renamed, stamped, writeMarks } from './shopmarks';
 
 /** 610차: 가공 도면(drawview.ts)에 쓸 것. 자리와 고리의 차례는 그 파일의 줄과 같다 */
 export type JobDraw = Pick<PlateRow, 'works' | 'bores' | 'slots' | 'carves' | 'seats' | 'mills' | 'side' | 'hidden' | 'slope' | 'tilt' | 'cavity'> & {
@@ -430,6 +430,8 @@ export function startedIn(done: KeptDone | null | undefined): Set<string> {
 
 // ───────────────────────── 빼고 바꾸기 ─────────────────────────
 
+/** 622차: 뺀 현장이나 없앤 벌의 것을 뺀, 다시 만든 기록들 */
+const redosBut = ({ done: { redo } }: Pick<Pool, 'done'>, mine: (x: Redo) => boolean): Pick<KeptDone, 'redo'> => (redo ? { redo: redo.filter((x) => !mine(x)) } : {});
 /** 현장을 뺀다. 이미 자른 원판은 그대로이고, 그 현장의 부품은 자른 자리나 빈 자리가 된다 */
 export function removeJob(pool: Pool, id: number): void {
   const job = pool.jobs.find((x) => x.id === id);
@@ -438,7 +440,7 @@ export function removeJob(pool: Pool, id: number): void {
   const { laid } = pool.done;
   const list = pool.done.list.filter((x) => !mine(x.at));
   // 잘라 낸 자리로 굳는 원판이 있으므로 표시를 거두기 전의 것으로 센다
-  pool.done = tidy({ ...pool.done, list, ...(laid ? { laid: dropped(laid, cutKeys(pool.done), (s) => mine(s.at)) } : {}) });
+  pool.done = tidy({ ...pool.done, list, ...redosBut(pool, (x) => siteOf(x.no) === id), ...(laid ? { laid: dropped(laid, cutKeys(pool.done), (s) => mine(s.at)) } : {}) });
   pool.jobs = pool.jobs.filter((x) => x !== job);
   for (const [a, b] of [...pool.same]) if (a.startsWith(`${id}|`) || b.startsWith(`${id}|`)) pool.same.delete(a);
   if (pool.done.laid && !pool.gone.some(([x]) => x === id)) pool.gone.push([id, job.site]);
@@ -448,7 +450,7 @@ export function setSets(pool: Pool, job: Job, sets: number): void {
   const mine = (at: string): boolean => { const p = jobAt(at); return p?.job === job.id && p.copy >= sets; };
   if (sets < job.sets) {
     const { laid } = pool.done;
-    pool.done = tidy({ ...pool.done, list: pool.done.list.filter((x) => !mine(x.at)), ...(laid ? { laid: dropped(laid, cutKeys(pool.done), (s) => mine(s.at)) } : {}) });
+    pool.done = tidy({ ...pool.done, list: pool.done.list.filter((x) => !mine(x.at)), ...redosBut(pool, (x) => mine(x.at)), ...(laid ? { laid: dropped(laid, cutKeys(pool.done), (s) => mine(s.at)) } : {}) });
   }
   job.sets = sets;
 }
@@ -495,7 +497,7 @@ export function replaceJob(pool: Pool, id: number, next: Job): number {
   }
   pool.jobs = jobs;
   const list = writeMarks(got.marks, now);
-  pool.done = tidy({ ...pool.done, list: [...others, ...list].sort((a, b) => a.no - b.no), ...(got.lost.length ? { lost: [...(pool.done.lost ?? []).filter((x) => siteOf(x.no) !== id), ...got.lost], seen: undefined } : {}), ...(next_ ? { laid: next_ } : {}) });
+  pool.done = tidy({ ...pool.done, list: [...others, ...list].sort((a, b) => a.no - b.no), ...(got.lost.length ? { lost: [...(pool.done.lost ?? []).filter((x) => siteOf(x.no) !== id), ...got.lost], seen: undefined } : {}), ...(pool.done.redo ? { redo: pool.done.redo.map((x) => (mine(x) ? { ...x, at: '' } : x)) } : {}), ...(next_ ? { laid: next_ } : {}) });
   for (const [a, b] of [...pool.same]) { const has = (l: LotId): boolean => !l || jobs.some((j) => lotsOf(j).some((x) => x.id === l)); if (!has(a) || !has(b)) pool.same.delete(a); }
   return got.lost.reduce((n, x) => n + x.n[0] + x.n[1] + x.n[2], 0);
 }

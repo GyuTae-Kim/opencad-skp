@@ -42,13 +42,15 @@ export interface CostHost {
   nest: NestView;
   bars: BarView;
   goods(): Promise<GoodsView | null>;
+  /** 622차: 살 도료(paintview.ts). 칠할 것을 고른 적이 없으면 null */
+  paint?(): Promise<Bought | null>;
   track(format: 'csv'): void;
   /** 작업 묶음에 넣을 것이 달라졌다 */
   changed(): void;
 }
 const SKIP = { 'data-i18n-skip': '' };
 /** 가구 하나에 든 갈래의 금액 */
-const SHARES: Record<Group, (v: FileText) => Mixed> = { board: (v) => mix`원판 ${v}`, bar: (v) => mix`각재 ${v}`, edge: (v) => mix`엣지 ${v}`, goods: (v) => mix`철물 ${v}`, work: (v) => mix`가공 ${v}` };
+const SHARES: Record<Group, (v: FileText) => Mixed> = { board: (v) => mix`원판 ${v}`, bar: (v) => mix`각재 ${v}`, edge: (v) => mix`엣지 ${v}`, goods: (v) => mix`철물 ${v}`, paint: (v) => mix`도료 ${v}`, work: (v) => mix`가공 ${v}` };
 const [LOOSE, APART] = ['어느 가구에도 들지 않음', '가구로 나누지 않음'];
 const WRONG = '값을 읽지 못했습니다. 0이거나 0보다 큰 수를 넣으세요.';
 const MOST_MORE = 50;
@@ -60,6 +62,11 @@ interface Gathered {
   notes: string[];
 }
 
+/** 622차: 살 도료의 줄과, 아직 세지 못한 것 */
+export interface Bought {
+  lines: CostLine[];
+  missing: Mixed[];
+}
 /** 가구마다의 재료비와 거기 들지 않은 것 */
 export interface Shares {
   currency: Currency;
@@ -97,6 +104,7 @@ export class CostView {
   private readonly pending = new Map<string, () => void>();
   private goods: GoodsView | null = null;
   private goodsFailed = false;
+  private paints: Bought | null = null;
   private turn = 0;
   private ready_: Promise<void> | null = null;
   private failed = false;
@@ -133,6 +141,12 @@ export class CostView {
   regroup(): void {
     this.draw();
   }
+  /** 622차: 칠하기에서 고른 것이나 도료가 달라졌다 */
+  painted(x: Bought | null): void {
+    this.paints = x;
+    this.draw();
+    this.host.changed();
+  }
   /** 가구를 나누고 철물을 셀 때까지 */
   ready(): Promise<void> {
     return (this.ready_ ??= this.start());
@@ -145,6 +159,8 @@ export class CostView {
     const ok = !!(await this.goods?.ready());
     if (turn !== this.turn) return;
     this.goodsFailed = !ok;
+    this.paints = (await this.host.paint?.()) ?? null;
+    if (turn !== this.turn) return;
     this.draw();
     this.host.changed();
   }
@@ -221,6 +237,9 @@ export class CostView {
     else if (this.goodsFailed) missing.push(['철물: 세지 못했습니다.']);
     else if (!this.goods?.known) missing.push(['철물: 세는 중입니다.']);
     else for (const { key, say, n, by } of this.goods.usage()) lines.push({ key: goodsKey(key), group: 'goods', say, n, per: 'each', by });
+    // 622차: 도료
+    for (const x of this.paints?.lines ?? []) lines.push(x);
+    for (const x of this.paints?.missing ?? []) missing.push(x);
     // 가공
     for (const kind of WORK_KINDS) {
       const long = longWork(kind);

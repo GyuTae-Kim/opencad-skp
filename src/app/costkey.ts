@@ -16,4 +16,6 @@ export const edgeKey = (mat: string, run: Run): string => `e|${run}|${lotMark(ma
 /** mark: 철물의 종류의 지문(goods.ts GoodKind.key) */
 export const goodsKey = (mark: string): string => `g|${mark}`;
 export const workKey = (kind: string, run?: Run): string => `w|${kind}${run ? `|${run}` : ''}`;
-export const isCostKey = (v: unknown): v is string => typeof v === 'string' && v.length < 80 && /^[bregw]\|[\w.|]+$/.test(v);
+/** 622차: 도료 한 통. 이름의 지문과 통의 크기(L) */
+export const paintKey = (name: string, can: number): string => `p|${lotMark(name.trim().toLowerCase())}|${Number(can.toFixed(4))}`;
+export const isCostKey = (v: unknown): v is string => typeof v === 'string' && v.length < 80 && /^[bregwp]\|[\w.|]+$/.test(v);

@@ -156,7 +156,9 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['견적에 넣을 가구(〃 — 605차)', [['quoteview.ts', /h\('label', \{ class: 'prow opt cost-name' \}, on, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['견적서의 「달라진 것을 견적서에도 적기」(〃)', [['quoteview.ts', /h\('label', \{ class: 'prow opt' \}, tell, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['견적서의 「다 되는 날도 적기」(〃 — 620차)', [['quoteview.ts', /h\('label', \{ class: 'prow opt' \}, ready, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
-  ['공정 시간과 납기의 하는 공정(〃 — 620차)', [['leadview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name' \}, NAMES\[k\]!\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['공정 시간과 납기의 끼울 공정의 체크(〃 — 622차)', [['leadview.ts', /return h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, label\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['칠하기의 재질과 면(〃 — 622차)', [['paintview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['공정 시간과 납기의 하는 공정(〃 — 620차)', [['leadview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name' \}, NAMES\[STEPS\.indexOf\(s\)\]!\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['공정 시간과 납기의 「실제로 걸린 만큼 늘리거나 줄여 어림하기」(〃)', [['leadview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name' \}, '실제로/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['다시 만들기의 「짝까지 함께」(〃 — 621차)', [['remakeview.ts', /h\('label', \{ class: 'prow opt redo-both' \}, both, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['다시 만들기의 함께 다시 살 철물(〃)', [['remakeview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -386,6 +388,10 @@ const SPACING: Readonly<Record<string, Cell>> = {
   // 620차 공정 시간과 납기: 막대는 글이 없고(시간은 그 아래에), 요일은 칸이 글만큼 넓어진다(표가 굴러간다)
   '.lead-bar': { row: 134, way: 'none', text: '그날 그 공정의 자리가 일하는 몫의 막대' },
   '.lead-chart small': { row: 135, way: 'grows', text: '날마다의 막대의 요일' },
+  // 622차 칠하기: 색 네모와 그림에는 글이 없고, 가려진 넓이는 칸이 글만큼 넓어진다(표가 굴러간다)
+  '.paint-chip': { row: 136, way: 'none', text: '칠하는 면의 색 네모' },
+  '.paint-pic svg': { row: 137, way: 'none', text: '칠할 데와 가릴 데의 그림' },
+  '.paint-table small': { row: 138, way: 'grows', text: '붙어서 가려지는 넓이와 부품의 몇째' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -405,7 +411,7 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 135 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 138 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
@@ -460,11 +466,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 57곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 59곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(57);
+    expect(NAME_ROWS.length).toBe(59);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

@@ -62,7 +62,7 @@ import type { OneBase } from './remakejob';
 import { loadSaw, SAW_FIRST, SAW_LIMITS, type SawLimit, type SawPick, saveSaw, STACK } from './sawstore';
 import { sawCuts, sawLines, sawNumbers, sawSaid, sawSum, type SawTold, stuckText } from './sawview';
 import { type KeptDone, keyOf, type Pieces, readMarks } from './shopmarks';
-import { facesOf, spareName, Spares } from './spares';
+import { facesOf, type SpareLot, spareName, Spares } from './spares';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
 /** 엣지에서 쓰는 것(609차: 모은 목록은 이만큼만 짓는다 — poolview.ts) */
@@ -392,7 +392,7 @@ export class NestView {
     private readonly host: NestHost,
     private readonly d: SkpDoc,
     private readonly edges: NestEdges,
-    private readonly recut?: Pick<RecutView, 'picks' | 'notice'> & Partial<Pick<RecutView, 'spares' | 'had'>>,
+    private readonly recut?: Pick<RecutView, 'picks' | 'notice'> & Partial<Pick<RecutView, 'spares' | 'had' | 'leftovers'>>,
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
     this.saved = loadNest(safeStorage(), this.unit, this.comma());
@@ -489,13 +489,16 @@ export class NestView {
     if (this.used?.rows !== rows || this.used.picks !== picks || (this.used.spares !== spares && (spares.length || this.used.spares.length))) {
       this.used = { rows, picks, spares, now: picks ? rows.map((r, i) => ({ ...r, count: picks.get(i)?.length ?? 0 })) : rows };
       const { now } = this.used;
-      this.spares.set(spares, this.lots.map(({ key, rows, thick }) => ({ key, rows, like: ([, , t]) => Math.abs(thick - t!) <= SAME })), (row) => now[row]!.count, (row) => { const p = this.prints?.rows[row]; return p ? facesOf(p.one) : '?'; }, loadTapes(safeStorage()));
+      this.spares.set(spares, this.spareLots(), (row) => now[row]!.count, (row) => { const p = this.prints?.rows[row]; return p ? facesOf(p.one) : '?'; }, loadTapes(safeStorage()));
       // 595차: 남는 부품이 있으면 고르는 칸을 펴 둔다
       if (this.spares.any) this.scrapsOpen = true;
     }
     return this.used!.now;
   }
 
+  private spareLots(): SpareLot[] {
+    return this.lots.map(({ key, rows, thick }) => ({ key, rows, like: ([, , t]) => Math.abs(thick - t!) <= SAME }));
+  }
   /** 609차: 사람이 정한 그 줄의 돌리기 */
   turnOf(row: number): TurnPick | undefined {
     return this.turns.get(this.keys[row]!);
@@ -1254,7 +1257,10 @@ export class NestView {
     const cuts = desk ? cutKeys(desk.done) : new Set<string>();
     const mine = laid?.sheets.filter((x) => x.lot === mark) ?? [];
     const top = this.topOf(row, new Set(lot.mats).size > 1 ? desk?.pieces : undefined);
+    // 622차: 굳은 장에 쓴 남은 부품은 hold가 이미 뺐고, 켰다고 기억한 것과 옮겨 적은 것도 뺀 것이다
+    const loose = (no: number): number => (this.kept ? 0 : mine.filter((x) => x.from?.no === no && !x.from.burnt && !isHeld(x, cuts)).length);
     return {
+      parts: this.spares.offers(this.recut?.leftovers?.() ?? NO_SPARES, this.spareLots(), (r) => { const p = this.prints?.rows[r]; return p ? facesOf(p.one) : '?'; }, loadTapes(safeStorage()), lot.key, loose),
       lot: mark, thick: lot.thick, mats: lot.mats, size: [rows[row]!.size[0], rows[row]!.size[1]], turn: v.turns.get(row) ?? turn, board: { length, width, kerf, trim }, laid,
       typed: (v.scraps.get(lot.key) ?? []).map((b) => ({ length: b.length, width: b.width, n: b.count, spoken: mine.filter((x) => x.scrap && !x.from && !isHeld(x, cuts) && Math.abs(x.scrap.length - b.length) < SAME && Math.abs(x.scrap.width - b.width) < SAME).length })),
       rests: mine.filter((x) => isHeld(x, cuts) && !this.tidied.has(x.no)).flatMap((x) => x.rest.flatMap((r, rest) => (offcutsOf({ rest: [r] }, this.unit).length && !this.unused.has([x.no, ...r.map((n) => Math.round(10 * n))].join(' ')) ? [{ no: x.no, rest, length: r[2], width: r[3], kerf: x.board.kerf, over: top(x) }] : []))),

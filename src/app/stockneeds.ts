@@ -50,6 +50,8 @@ const markOf = (kind: Need['kind'], mats: readonly string[], dims: readonly numb
 
 /** 그 재질과 두께의 원판을 장부에서 부르는 것 */
 export const boardNeed = (mats: readonly string[], thick: number, site: string): Gathered['boards'][number] => ({ kind: 'board', name: mats.join(' / '), dims: [thick], mark: markOf('board', mats, [thick], site) });
+/** 622차: 그 재질과 단면의 원재를 장부에서 부르는 것 */
+export const barNeed = (mats: readonly string[], dims: readonly number[], site: string): Pick<Need, 'kind' | 'name' | 'dims' | 'mark'> => ({ kind: 'bar', name: mats.join(' / '), dims: [...dims], mark: markOf('bar', mats, dims, site) });
 const boardsOf = (nest: NestView, site: string): Gathered['boards'] => nest.kinds().map(({ mats, thick }) => boardNeed(mats, thick, site));
 /** 장들 → 크기마다 드는 것과, 자르기 시작한 장 */
 function sheetNeeds(kind: 'board' | 'bar', sheets: readonly StockSheet[], site: string): Pick<Gathered, 'needs' | 'cuts'> {
@@ -114,7 +116,7 @@ export function fileNeeds(o: { site: string; list: PlateList; edges: EdgeView; p
 /** 이름이 같고 크기나 재질이 다른 철물은 다른 물건이다: 장부의 이름에 크기와 재질까지 적는다 */
 const goodNeed = (mark: string, title: string, size: readonly number[], mats: readonly string[], n: number, flip = 0): Need => ({ kind: 'goods', name: [title, `${size.map((v) => String(Number(v.toFixed(1)))).join(' × ')} mm`, ...(mats.length ? [mats.join(', ')] : [])].join(' · '), dims: [], size: [], n, mark: `goods|${mark}`, cost: goodsKey(mark), ...(flip ? { flip } : {}) });
 
-export function poolNeeds(pool: Pick<Pool, 'jobs' | 'done'>, nest: NestView, bars: BarView, site: string, run: Run): Gathered {
+export function poolNeeds(pool: Pick<Pool, 'jobs' | 'done'>, nest: NestView, bars: BarView, site: string, run: Run, /** 622차: 그 현장에서 다시 만든 부품들에 더 드는 엣지(mm) */ again: (id: number) => ReadonlyMap<string, number> | null = () => null): Gathered {
   const has = (bar: boolean): boolean => pool.jobs.some((x) => x.rows.some((r) => !!r.bar === bar));
   const [got, cut] = [nest.stock(), has(true) ? bars.stock() : null];
   const both = [sheetNeeds('board', got?.sheets ?? [], site), sheetNeeds('bar', cut?.sheets ?? [], site)];
@@ -137,12 +139,16 @@ export function poolNeeds(pool: Pick<Pool, 'jobs' | 'done'>, nest: NestView, bar
     x.n += n;
     x.at.set(id, (x.at.get(id) ?? 0) + n);
   };
+  let notes: string[] = [];
   for (const job of jobs) {
     const thick = new Map(job.tapes.map(([, mat, mm]) => [mat, mm]));
     const long = new Map<string, number>();
     for (const r of job.rows) for (const { mat, all: mm } of r.rims ?? []) long.set(mat, (long.get(mat) ?? 0) + mm * job.sets);
+    const more = again(job.id);
+    for (const [mat, mm] of more ?? []) long.set(mat, (long.get(mat) ?? 0) + mm);
+    if (more?.size) notes = ['다시 만든 부품에 더 드는 엣지까지 더했습니다.'];
     for (const [mat, mm] of long) if (mm) { const dims = [thick.get(mat) ?? 0]; put({ kind: 'edge', name: mat, dims, size: [], n: 0, mark: markOf('edge', [mat], dims, site), cost: edgeKey(mat, run) }, job.id, Math.ceil(mm - 1e-6)); }
     for (const g of job.goods ?? []) put(goodNeed(g.mark, g.name, g.size, g.mats, 0, (g.flip ?? 0) * job.sets), job.id, g.n * job.sets);
   }
-  return { needs: [...needs, ...[...all.values()].map(({ at, ...x }) => ({ ...x, by: [...at] }))], boards: boardsOf(nest, site), cuts, missing, notes: [], known: [...(got || !pool.done.laid?.sheets.length ? ['board' as const] : []), ...(cut || !pool.done.laid?.bars?.length ? ['bar' as const] : [])] };
+  return { needs: [...needs, ...[...all.values()].map(({ at, ...x }) => ({ ...x, by: [...at] }))], boards: boardsOf(nest, site), cuts, missing, notes, known: [...(got || !pool.done.laid?.sheets.length ? ['board' as const] : []), ...(cut || !pool.done.laid?.bars?.length ? ['bar' as const] : [])] };
 }

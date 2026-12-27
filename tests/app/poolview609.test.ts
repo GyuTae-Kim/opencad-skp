@@ -11,6 +11,7 @@ import { Keep } from '../../src/app/keep';
 import { type Job, type JobGood, jobFile, readPool } from '../../src/app/pool';
 import { PoolView, resetPool } from '../../src/app/poolview';
 import type { PlateLoop } from '../../src/app/protocol';
+import { type KeptDone, mergeRedo } from '../../src/app/shopmarks';
 import { resetStock } from '../../src/app/stockstore';
 import { DEFAULT_UNITS } from '../../src/app/units';
 
@@ -173,6 +174,56 @@ describe('609차: 여러 현장 함께 재단', () => {
     const odd = (on: unknown): Job => ({ ...HAN, key: '7'.repeat(64), rows: [{ ...HAN.rows[0]!, draw: { mills: [{ kind: 'pocket', d: 5, depth: 12, on: on as number }] } }] });
     const read = (x: Job): unknown => { const got = readPool(jobFile(x)); return got && got !== 'new' && 'job' in got && got.job.rows[0]!.draw; };
     expect([read(HAN), read(odd('<img onerror=1>'))]).toEqual([HAN.rows[0]!.draw, undefined]);
+  });
+  it('622차: 모은 작업장에서도 한 장만 다시 만든다. 판은 원판에서, 각재는 원재에서 고르고 엣지는 살 것에 더 든다. 다른 기기의 모음과 합쳐도 뺀 기록은 되살아나지 않는다', async () => {
+    const [HAN, NAM] = [job(1, '한강', [[1, '옆판', [800, 400, 18], '참나무', 2], [3, '다리', [1700, 40, 40], '미송', 1]]), job(2, '남산', [[1, '문', [600, 400, 18], '참나무', 1]])];
+    HAN.rows[1]!.bar = true;
+    HAN.tapes = [['EDGE_1', '흰 테이프', 0]];
+    HAN.rows[0]!.rims = [{ mat: '흰 테이프', len: 1200, all: 2400, spans: [] }];
+    HAN.goods = NAM.goods = [];
+    await open();
+    await take(parts(HAN));
+    await take(parts(NAM));
+    await seat();
+    $('.bar-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    const pool = () => ((view as unknown as { shop: { furn: { marked(): Pick<KeptDone, 'redo' | 'unredo'> & { laid?: { sheets: { no: number; spots: { gone?: string }[] }[]; bars?: { no: number; hand?: string; spots: { gone?: string; dx: number }[] }[] } } } } }).shop.furn.marked());
+    const again = async (no: string): Promise<void> => {
+      $<HTMLInputElement>('.shop-input').value = no;
+      $('.shop-find').dispatchEvent(new Event('submit', { cancelable: true }));
+      $('.shop-redo-go').click();
+      await vi.waitFor(() => { if (!document.querySelector('.shop-redo [data-redo="go"]')) throw new Error('여는 중'); }, { interval: 1 });
+      $('[data-redo="why-1"]').click();
+    };
+    $('[data-pool="shop"]').click();
+    await vi.waitFor(() => $('.shop-tab'), { interval: 5 });
+    await again('가-1 (2/2)');
+    expect(texts('.shop-redo .shop-piece > span > span')).toEqual(['새 원판 · 2440 × 1220 mm']);
+    $('[data-redo="go"]').click();
+    expect([pool().redo!.map((x) => [x.no % 1e6, x.sheet, x.from]), pool().laid!.sheets.map((x) => x.spots.map((s) => s.gone ?? ''))]).toEqual([[[1, 2, 0]], [expect.arrayContaining(['bad']), ['']]]);
+    $('.shop-undo').click();
+    // 되돌리면 화면의 배치도 앞의 것이다: 새 장과 못 쓰는 자리가 남지 않는다
+    expect((view as unknown as { nest: { boardsOf(): { sheets: { pieces: unknown[] }[] } } }).nest.boardsOf().sheets.map((x) => x.pieces.length)).toEqual([3]);
+    await again('가-1 (2/2)');
+    $('[data-redo="go"]').click();
+    // 작업 종이도 모은 판에서 낸다
+    const paper = (): (string | number)[] => { const p = vi.fn(); window.print = p; $('[data-redo="print"]').click(); const out = [p.mock.calls.length, ...texts('.print-redo h1')]; window.dispatchEvent(new Event('afterprint')); return out; };
+    expect(paper()).toEqual([1, '다시 만들기: 가-1번 2/2 · 옆판']);
+    await again('가-3 (1/1)');
+    expect([texts('.shop-redo .shop-piece > span > span'), texts('.shop-redo h4'), texts('.redo-pic text')]).toEqual([['새 원재 · 3600 mm'], ['까닭', '어디에서 자를까요'], ['가-3 · 다시']]);
+    $('[data-redo="go"]').click();
+    expect(paper()).toEqual([1, '다시 만들기: 가-3번 1/1 · 다리']);
+    expect(pool().laid!.bars!.map((x) => [x.no, x.hand ?? '', x.spots.map((s) => [s.gone ?? '', s.dx])])).toEqual([[1, '', [['bad', 1700]]], [2, 'on', [['', 1700]]]]);
+    const other = JSON.parse(JSON.stringify(pool())) as object;
+    $('.shop-close').click();
+    const stock = $('[data-pool="fold-stock"]').parentElement as HTMLDetailsElement;
+    stock.open = true;
+    stock.dispatchEvent(new Event('toggle'));
+    // 엣지: 두 장의 2,400에 다시 만든 한 장의 1,200
+    expect(texts('.stock-line').filter((x) => x.includes('흰 테이프')).map((x) => /3\.6|3,600/.test(x))).toEqual([true]);
+    const [first] = texts('.shop-redo-list li');
+    expect(first).toMatch(/가-3번 1\/1 · 잘못 자름 · 2번 원재/);
+    $('[data-redo-row^="drop"]').click();
+    expect(mergeRedo(pool(), other).redo!.map((x) => x.no % 1e6)).toEqual([1]);
   });
   it('611차: 각재도 한 원재에서 자르고 재료비와 살 것에 넣는다. 칠하지 않은 각재는 섞지 않고, 가공 도면은 현장을 골라 한 번에 인쇄한다', async () => {
     const outline = (l: number, w: number): PlateLoop => ({ layer: 'OUTLINE', segs: ([[0, 0], [l, 0], [l, w], [0, w]] as [number, number][]).map((a, i, p) => ({ kind: 'line', a, b: p[(i + 1) % 4]! })) });

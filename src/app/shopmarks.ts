@@ -82,9 +82,12 @@ export interface KeptDone {
   /** 619차: 사람이 더한 단계들과, 누른 때 */
   extra?: readonly ExtraStage[];
   when?: readonly Timed[];
-  /** 621차: 다시 만든 것들(remakejob.ts) */
+  /** 621차: 다시 만든 것들(remakejob.ts). 622차: 뺀 기록이 무엇이고 언제 뺐는지도 둔다 — 전에는 두 기기의 것을 합치면 한쪽에서 뺀 기록이 되살아났다 */
   redo?: readonly Redo[];
+  unredo?: readonly Unredo[];
 }
+/** 622차: 뺀 기록. 앞의 셋은 기록의 것이고(redoKey), off는 뺀 때(초) */
+export type Unredo = Pick<Redo, 't' | 'no' | 'nth'> & { off: number };
 /** 621차: 한 장을 다시 만든 기록. 이름은 적지 않는다 */
 export interface Redo {
   /** 이 파일에서의 자리(고친 파일로 이은 것은 비었다)와 GUID의 길의 지문 */
@@ -102,10 +105,32 @@ export interface Redo {
   from: number;
   /** 다시 산 철물: 종류의 지문과 수 */
   goods?: readonly (readonly [key: string, n: number])[];
+  /** 622차: 뺐다가 되돌린 때(초) */
+  back?: number;
 }
-const redoKey = (x: Redo): string => `${x.t} ${x.path || x.at} ${x.nth}`;
-/** 두 기기의 기록을 모은다. 같은 것은 한 번만 */
-export const mergeRedo = (a: readonly Redo[] = [], b: readonly Redo[] = []): Redo[] => { const had = new Set(a.map(redoKey)); return [...a, ...b.filter((x) => !had.has(redoKey(x)))].sort((p, q) => p.t - q.t); };
+type Redone = Pick<KeptDone, 'redo' | 'unredo'>;
+const redoKey = (x: Pick<Redo, 't' | 'no' | 'nth'>): string => `${x.t} ${x.no} ${x.nth}`;
+/** 그 기록을 마지막으로 적거나 되돌린 때 */
+const keptAt = (x: Redo): number => Math.max(x.t, x.back ?? 0);
+const packed = (redo: readonly Redo[], unredo: readonly Unredo[]): Redone => ({ ...(redo.length ? { redo: [...redo].sort((p, q) => p.t - q.t) } : {}), ...(unredo.length ? { unredo } : {}) });
+/** 두 기기의 기록을 모은다. 같은 것은 한 번만. 622차: 한쪽에서 뺀 것은 다른 쪽에서 그 뒤에 되돌리지 않았으면 빠진다. 같은 때면 뺀 것이 뒤다 */
+export function mergeRedo(...sides: readonly Redone[]): Redone {
+  const [live, off] = [new Map<string, Redo>(), new Map<string, Unredo>()];
+  for (const { redo = [], unredo = [] } of sides) {
+    for (const x of redo) { const had = live.get(redoKey(x)); if (!had) live.set(redoKey(x), x); else if (keptAt(x) > keptAt(had)) live.set(redoKey(x), { ...had, back: x.back! }); }
+    for (const x of unredo) if (!(off.get(redoKey(x))!?.off >= x.off)) off.set(redoKey(x), x);
+  }
+  for (const [key, { off: at }] of off) { const x = live.get(key); if (x && keptAt(x) > at) off.delete(key); else live.delete(key); }
+  return packed([...live.values()], [...off.values()]);
+}
+/** 622차: 누르거나 되돌려 달라진 기록에 때를 적는다. was: 누르기 전, now: 누른 뒤의 기록(뺀 것의 때는 보지 않는다) */
+export function settledRedo(was: Redone, now: Redone, at: number): Redone {
+  const off = new Map([...(was.unredo ?? []), ...(now.unredo ?? [])].map((x) => [redoKey(x), x] as const));
+  const redo = (now.redo ?? []).map((x) => { const gone = off.get(redoKey(x)); if (!gone) return x; off.delete(redoKey(x)); return keptAt(x) > gone.off ? x : { ...x, back: Math.max(at, gone.off + 1) }; });
+  const own = new Set(redo.map(redoKey));
+  for (const x of was.redo ?? []) if (!own.has(redoKey(x))) { const { t, no, nth } = x; off.set(redoKey(x), { t, no, nth, off: Math.max(at, keptAt(x)) }); }
+  return packed(redo, [...off.values()]);
+}
 /** 지금 목록 */
 export interface Pieces {
   /** 줄마다의 번호와 개수 */
@@ -290,7 +315,7 @@ const isMark = (v: unknown): v is string => typeof v === 'string' && /^(?:[0-9a-
 const whole = (v: unknown, most = 1e9): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= most;
 const MOST = 2 ** 8 - 1;
 const WHYS: readonly LostMark['why'][] = ['gone', 'fewer', 'apart'];
-export const packDone = ({ list, lost, seen, from, plan, extra, when, redo }: KeptDone): Record<string, unknown> => ({
+export const packDone = ({ list, lost, seen, from, plan, extra, when, redo, unredo }: KeptDone): Record<string, unknown> => ({
   l: list.map((x) => [x.no, x.mask, x.at, x.path, x.own, x.unit]),
   ...(lost?.length ? { x: lost.map((x) => [x.no, WHYS.indexOf(x.why), x.size, x.n]) } : {}),
   ...(seen ? { s: true } : {}),
@@ -298,7 +323,8 @@ export const packDone = ({ list, lost, seen, from, plan, extra, when, redo }: Ke
   ...(plan ? { p: plan } : {}),
   ...(extra?.length ? { e: extra.map((x) => [x.id, x.name, ...(x.edge ? [1] : [])]) } : {}),
   ...(when?.length ? { t: when.map((x) => [x.at, x.path, ...x.t]) } : {}),
-  ...(redo?.length ? { r: redo.map((x) => [x.at, x.path, x.no, x.nth, x.why, x.day, x.t, x.sheet, x.from, x.goods ?? []]) } : {}),
+  ...(redo?.length ? { r: redo.map((x) => [x.at, x.path, x.no, x.nth, x.why, x.day, x.t, x.sheet, x.from, x.goods ?? [], ...(x.back ? [x.back] : [])]) } : {}),
+  ...(unredo?.length ? { u: unredo.map((x) => [x.t, x.no, x.nth, x.off]) } : {}),
 });
 /** 읽은 값은 하나씩 확인하고, 읽지 못한 표시는 버린다 */
 export function readDone(v: unknown): KeptDone | null {
@@ -316,12 +342,13 @@ export function readDone(v: unknown): KeptDone | null {
   const extra = (Array.isArray(e.e) ? (e.e as unknown[]) : []).flatMap((x): ExtraStage[] => { const [id, name, edge] = Array.isArray(x) ? (x as unknown[]) : []; const own = EXTRAS.find((v) => v === id); return own && typeof name === 'string' && name.trim() && name.length <= STAGE_NAME ? [{ id: own, name, ...(edge === 1 ? { edge: true as const } : {}) }] : []; }).filter((x, k, l) => l.findIndex((y) => y.id === x.id) === k);
   const when = (Array.isArray(e.t) ? (e.t as unknown[]) : []).flatMap((x): Timed[] => { const [at, path, ...t] = Array.isArray(x) ? (x as unknown[]) : []; return typeof at === 'string' && at && at.length < 60 && isMark(path) && t.length <= 8 && t.every((v): v is number => typeof v === 'number' && Number.isInteger(v) && Math.abs(v) < 1e11) ? [{ at, path, t }] : []; });
   const redo = (Array.isArray(e.r) ? (e.r as unknown[]) : []).flatMap((x): Redo[] => {
-    const [at, path, no, nth, why, day, t, sheet, from, goods] = Array.isArray(x) ? (x as unknown[]) : [];
-    if (typeof at !== 'string' || at.length >= 60 || !isMark(path) || !whole(no) || !no || !whole(nth) || !nth || !whole(why, 3) || typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day) || !whole(t, 1e11) || !whole(sheet) || !whole(from, 3)) return [];
+    const [at, path, no, nth, why, day, t, sheet, from, goods, back] = Array.isArray(x) ? (x as unknown[]) : [];
+    if (typeof at !== 'string' || at.length >= 60 || !isMark(path) || !whole(no) || !no || !whole(nth) || !nth || !whole(why, 3) || typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day) || !whole(t, 1e11) || !whole(sheet) || !whole(from, 4)) return [];
     const own = (Array.isArray(goods) ? (goods as unknown[]) : []).flatMap((y): [string, number][] => { const [key, n] = Array.isArray(y) ? (y as unknown[]) : []; return typeof key === 'string' && /^[\w.|-]{1,80}$/.test(key) && whole(n, 9999) && n > 0 ? [[key, n]] : []; });
-    return [{ at, path, no, nth, why, day, t, sheet, from, ...(own.length ? { goods: own } : {}) }];
+    return [{ at, path, no, nth, why, day, t, sheet, from, ...(own.length ? { goods: own } : {}), ...(whole(back, 1e11) && back ? { back } : {}) }];
   });
-  return { list, ...(redo.length ? { redo } : {}), ...(extra.length ? { extra } : {}), ...(when.length ? { when } : {}), ...(lost.length ? { lost } : {}), ...(e.s === true ? { seen: true as const } : {}), ...(e.f === true ? { from: true as const } : {}), ...(isMark(e.p) && e.p ? { plan: e.p } : {}) };
+  const unredo = (Array.isArray(e.u) ? (e.u as unknown[]) : []).flatMap((x): Unredo[] => { const [t, no, nth, off] = Array.isArray(x) ? (x as unknown[]) : []; return whole(t, 1e11) && whole(no) && no > 0 && whole(nth) && nth > 0 && whole(off, 1e11) ? [{ t, no, nth, off }] : []; });
+  return { list, ...(redo.length ? { redo } : {}), ...(unredo.length ? { unredo } : {}), ...(extra.length ? { extra } : {}), ...(when.length ? { when } : {}), ...(lost.length ? { lost } : {}), ...(e.s === true ? { seen: true as const } : {}), ...(e.f === true ? { from: true as const } : {}), ...(isMark(e.p) && e.p ? { plan: e.p } : {}) };
 }
 
 /** 더한 단계의 이름의 가장 긴 길이 */

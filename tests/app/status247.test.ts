@@ -750,12 +750,18 @@ const LIVE: Record<number, Live> = {
   125: { what: '저장한 파일, 엑셀 파일을 만들지 못함', kinds: ['결과', '오류'], region: 'role=status', again: '누를 때마다 한 번(다시 그린다)', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}, \.\.\.mixNodes\(this\.said\)\)/ },
   126: { what: '적은 어림과 실제로 걸린 시간, 견줄 어림이 없음', kinds: ['결과', '오류'], region: 'role=status', again: '적을 때마다 한 번(다시 그린다)', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}, \.\.\.mixNodes\(this\.told\)\)/ },
   127: { what: '읽지 못했거나 범위를 벗어난 수', kinds: ['오류'], region: 'role=alert', again: '못 받았을 때 채우며, 고치면 숨김', verdict: '지킴', code: /this\.error = h\('p', \{ class: 'nest-error', id: 'lead-error', role: 'alert', hidden: true/ },
+  // 622차: 칠하기
+  133: { what: '칠할 면을 재는 중이거나 셈하지 못함', kinds: ['진행', '오류'], region: 'role=status', again: '처음 펼 때 한 번, 재면 바꿔 끼움', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status', role: 'status' \}, this\.failed \? / },
+  134: { what: '무엇을 고르면 넓이가 나오는지', kinds: ['결과'], region: 'role=status', again: '칸을 고칠 때마다 한 번(다시 그린다)', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status', role: 'status' \}, '칠할 재질을 고르거나/ },
+  135: { what: '한 번 칠할 넓이와 부품의 수', kinds: ['결과'], region: 'role=status', again: '〃', verdict: '지킴', code: /h\('div', \{ role: 'status' \}, p\(mix`한 번 칠할 넓이: / },
+  136: { what: '저장한 파일, 엑셀 파일을 만들지 못함', kinds: ['결과', '오류'], region: 'role=status', again: '누를 때마다 한 번(다시 그린다)', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}, \.\.\.mixNodes\(this\.said\)\)/ },
+  137: { what: '읽지 못했거나 범위를 벗어난 수', kinds: ['오류'], region: 'role=alert', again: '못 받았을 때 채우며, 고치면 숨김', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', id: 'paint-error', role: 'alert', hidden: true/ },
   // 621차: 다시 만들기
   128: { what: '원판의 칸이 잘못되어 고를 수 없음', kinds: ['오류'], region: 'role=alert', again: '열 때 한 번', verdict: '지킴', code: /h\('p', \{ class: 'shop-note', role: 'alert' \}, base\.why\)/ },
   129: { what: '왜 다시 만드는지 고르지 않음, 다시 살 수를 읽지 못함', kinds: ['오류'], region: 'role=alert', again: '누를 때마다 한 번(다시 그린다)', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', id: 'redo-error', role: 'alert', hidden: / },
-  130: { what: '새 원판에도 들지 않는 크기', kinds: ['오류'], region: 'role=alert', again: '열 때나 짝까지 고를 때 한 번', verdict: '지킴', code: /h\('p', \{ class: 'shop-note', role: 'alert' \}, '새 원판에도/ },
-  131: { what: '닿은 철물을 찾는 중', kinds: ['진행'], region: 'role=status', again: '열 때 한 번, 찾으면 바꿔 끼움', verdict: '지킴', code: /h\('p', \{ class: 'hint', role: 'status' \}, '이 판에 닿은 철물을 찾는 중…'\)/ },
-  132: { what: '몇 번 장에서 켜는지', kinds: ['결과'], region: 'role=status', again: '다시 만들 때 한 번', verdict: '지킴', code: /h\('p', \{ class: 'shop-note', role: 'status' \}, `\$\{l\[0\]!\.sheet\}/ },
+  130: { what: '새 원판에도 들지 않는 크기', kinds: ['오류'], region: 'role=alert', again: '열 때나 짝까지 고를 때 한 번', verdict: '지킴', code: /h\('p', \{ class: 'shop-note', role: 'alert' \}, bar \? '새 원재/ },
+  131: { what: '닿은 철물을 찾는 중', kinds: ['진행'], region: 'role=status', again: '열 때 한 번, 찾으면 바꿔 끼움', verdict: '지킴', code: /h\('p', \{ class: 'hint', role: 'status' \}, '이 부품에 닿은 철물을 찾는 중…'\)/ },
+  132: { what: '몇 번 장에서 켜는지', kinds: ['결과'], region: 'role=status', again: '다시 만들 때 한 번', verdict: '지킴', code: /h\('p', \{ class: 'shop-note', role: 'status' \}, this\.isBar\(/ },
   // 603차
   66: {
     what: '조립 설명서의 차례를 정하지 못한 까닭, 그림을 만들지 못한 까닭',
@@ -804,6 +810,7 @@ const FILES: Record<string, number[]> = {
   'app/runview.ts': [115, 116, 117],
   'app/loadview.ts': [76, 77, 78, 79],
   'app/leadview.ts': [122, 123, 124, 125, 126, 127],
+  'app/paintview.ts': [133, 134, 135, 136, 137],
   'app/quoteview.ts': [71, 72, 73, 74, 75],
   'app/app.ts': [1, 2, 3, 4, 5, 6],
   'app/attrview.ts': [7],
@@ -830,7 +837,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 132 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 137 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -900,11 +907,12 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 617차: 115 ~ 117(우리 장으로 벽 채우기) 지킴 +3, 결과 +2 · 진행 +2 · 오류 +1
     // 616차: 110 ~ 114(현장 벽에 맞추기) 지킴 +5, 결과 +2 · 진행 +2 · 오류 +3 · 수 +1
     // 611차: 95 · 96(나란한 문짝의 무늬 잇기) 지킴 +2, 결과 +1 · 진행 +1 · 오류 +1
+    // 622차: 133 ~ 137(칠하기) 지킴 +5, 결과 +3 · 진행 +1 · 오류 +3
     // 621차: 128 ~ 132(다시 만들기) 지킴 +5, 결과 +1 · 진행 +1 · 오류 +3
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 127, 0]);
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 132, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([71, 34, 57, 20]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([74, 35, 60, 20]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);

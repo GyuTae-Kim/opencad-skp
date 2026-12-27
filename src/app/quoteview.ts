@@ -33,7 +33,7 @@ import { folder } from './packlay';
 import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
 import { nameOf, save } from './partscsv';
-import { names } from './platetext';
+import { names, put } from './platetext';
 import { MARGIN, PAPERS } from './printscale';
 import type { MeshCut, PlateList } from './protocol';
 import { type Ask, type Change, changesOf, type Extra, inside, type Quoted, quoted, ROUNDS, type Rules, sameSent, type Sent, STEPS, partText, TAXES } from './quote';
@@ -54,6 +54,8 @@ export interface QuoteHost {
   track(format: 'csv'): void;
   /** 620차: 공정 시간과 납기에서 셈한 다 되는 날. 셈할 수 없으면 null */
   finish(): Promise<number | null>;
+  /** 622차: 그 부품들(aparts의 번호)에 칠하는 도료의 이름들. 칠하지 않으면 null */
+  paint?(own: readonly number[]): Mixed | null;
 }
 /** 견적의 한 줄이 될 것. nos: 가구 번호(0: 나누지 않음, −1: 어느 가구에도 들지 않은 것) */
 interface Row {
@@ -138,6 +140,12 @@ export class QuoteView {
   recost(): void {
     this.shares = null;
     this.tell();
+  }
+  /** 622차: 칠하는 것이 달라졌다: 재질의 칸에 적는 도료도 */
+  repaint(): void {
+    this.infos.clear();
+    this.recost();
+    if (this.opened) this.draw();
   }
   open(): void {
     this.opened = true;
@@ -235,7 +243,8 @@ export class QuoteView {
     // 넓게 쓴 재질부터 셋까지
     const areas = new Map<string, number>();
     for (const i of own) { const r = list.rows[aparts[i]!.row]; for (const m of r?.mats ?? []) if (!isAppName(m)) areas.set(m, (areas.get(m) ?? 0) + r!.size[0] * r!.size[1]); }
-    const mat = joinMixed([...areas].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => [nameText(m)]), ', ');
+    const coat = this.host.paint?.(own);
+    const mat = joinMixed([joinMixed([...areas].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => [nameText(m)]), ', '), ...(coat ? [mix`칠 ${put(coat)}`] : [])].filter((m) => m.length));
     const mm = mmPerSceneUnit(d.scene.units);
     const base = boxOf(d, aparts[own[0]!]!).min;
     const { at, size } = yield* standing(d, furn, own, units[0] ?? { no: 0, name: [], own });

@@ -568,7 +568,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 619차 누르는 중에 미룬 그리기(press.ts) +1 — 새로 그린 데의 같은 칸으로(preventScroll)
     // 620차 공정 시간과 납기: 펴고 접으면 그 단추(platesview.ts), 답을 다시 그린 뒤 보던 단추나 날 · 날짜의 줄을 더하거나 뺀 다음의 칸 · 걸린 시간을 적은 다음의 칸(leadview.ts) +4(모두 preventScroll)
     // 621차 다시 만들기: 다시 그린 뒤 보던 칸 · 잘못된 칸 · 다 된 다음의 인쇄 단추(remakeview.ts), 여는 제목과 돌아온 단추 · 기록을 뺀 다음(shopview.ts) +6(모두 preventScroll)
-    expect(calls).toBe(169);
+    // 622차 칠하기와 사이에 끼울 공정: 펴고 접으면 그 단추(platesview.ts), 고친 묶음 · 답을 다시 그린 뒤 보던 칸(paintview.ts) 둘, 끼운 공정을 다시 그린 뒤의 칸(leadview.ts) +4(모두 preventScroll)
+    expect(calls).toBe(173);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

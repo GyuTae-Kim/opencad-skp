@@ -32,10 +32,50 @@ export interface Solid {
 
 // ───────────────────────── 두 부품의 사이 ─────────────────────────
 
-/** 겹쳐 보이는 칸마다 두 부품의 살이 차지한 구간을 준다 */
-export function eachRun(i: Seen, j: Seen, a: number, see: (r: readonly number[], s: readonly number[], x: number, y: number) => void): void {
+/** 상자(lo ~ hi)에 든 그 부품의 살을 두른 상자. 살이 없으면 null */
+function fleshIn({ q }: Seen, lo: V3, hi: V3): [V3, V3] | null {
+  const [low, high]: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  const see = (p: readonly number[]): void => { for (let c = 0; c < 3; c++) { if (p[c]! < low[c]!) low[c] = p[c]!; if (p[c]! > high[c]!) high[c] = p[c]!; } };
+  const near: number[] = [];
+  for (let k = 0; k < q.length; k += 9) {
+    if ([0, 1, 2].some((c) => Math.max(q[k + c]!, q[k + 3 + c]!, q[k + 6 + c]!) < lo[c]! || Math.min(q[k + c]!, q[k + 3 + c]!, q[k + 6 + c]!) > hi[c]!)) continue;
+    near.push(k);
+    // 면을 상자의 여섯 면으로 자른다
+    let l: number[][] = [0, 3, 6].map((v) => [q[k + v]!, q[k + v + 1]!, q[k + v + 2]!]);
+    for (let c = 0; c < 3 && l.length; c++) for (const [at, way] of [[lo[c]!, 1], [hi[c]!, -1]] as const) {
+      const next: number[][] = [];
+      l.forEach((p, n) => {
+        const r = l[(n + 1) % l.length]!;
+        const [s, t] = [way * (p[c]! - at), way * (r[c]! - at)];
+        if (s >= 0) next.push(p);
+        if (s * t < 0) next.push(p.map((v, m) => v + ((r[m]! - v) * s) / (s - t)));
+      });
+      l = next;
+    }
+    l.forEach(see);
+  }
+  // 살이 상자의 모퉁이를 품었으면 거기까지다
+  const all = Array.from({ length: q.length / 9 }, (_, k) => 9 * k);
+  for (let m = 0; m < 8; m++) {
+    const p = [0, 1, 2].map((c) => { const by = Math.min(0.01, (hi[c]! - lo[c]!) / 4); return m & (1 << c) ? hi[c]! - by : lo[c]! + by; });
+    const r = runsAt(q, all, X, Y, Z, p[Y]!, p[Z]!);
+    for (let k = 0; k + 1 < r.length; k += 2) if (r[k]! <= p[X]! && r[k + 1]! >= p[X]!) see([0, 1, 2].map((c) => (m & (1 << c) ? hi[c]! : lo[c]!)));
+  }
+  return low[0] > high[0] ? null : [low, high];
+}
+/**
+ * 622차: 두 부품의 살이 함께 들 수 있는 상자. 기운 것은 두른 상자가 커서, 칸(가장 촘촘해도 그 폭의 1/12쯤)이 귀에서 비스듬히 스친 좁은 자리를 건너뛰었다: 47°로 놓인 판이 밑판의 귀를 15 mm 파고든 것을 보지 못했다.
+ * 네모로만 된 것은 변의 자리에서 칸을 나누므로 그대로 둔다
+ */
+function sharedBox(i: Seen, j: Seen): [V3, V3] | null {
+  let box: [V3, V3] | null = [[0, 1, 2].map((c) => Math.max(i.lo[c]!, j.lo[c]!)) as V3, [0, 1, 2].map((c) => Math.min(i.hi[c]!, j.hi[c]!)) as V3];
+  for (const s of [i, j, i, j]) if (!s.square && box && [0, 1, 2].every((c) => box![0][c]! < box![1][c]!)) box = fleshIn(s, ...box);
+  return box;
+}
+/** 겹쳐 보이는 칸마다 두 부품의 살이 차지한 구간을 준다. box: 이 안에서만 본다 */
+export function eachRun(i: Seen, j: Seen, a: number, see: (r: readonly number[], s: readonly number[], x: number, y: number) => void, box?: readonly [V3, V3]): void {
   const [b, c] = [(a + 1) % 3, (a + 2) % 3];
-  const [b0, b1, c0, c1] = [Math.max(i.lo[b]!, j.lo[b]!), Math.min(i.hi[b]!, j.hi[b]!), Math.max(i.lo[c]!, j.lo[c]!), Math.min(i.hi[c]!, j.hi[c]!)];
+  const [b0, b1, c0, c1] = box ? [box[0][b]!, box[1][b]!, box[0][c]!, box[1][c]!] : [Math.max(i.lo[b]!, j.lo[b]!), Math.min(i.hi[b]!, j.hi[b]!), Math.max(i.lo[c]!, j.lo[c]!), Math.min(i.hi[c]!, j.hi[c]!)];
   if (b1 - b0 <= EPS || c1 - c0 <= EPS) return;
   const fine = !i.square || !j.square;
   const near = ({ q }: Seen): number[] => {
@@ -59,6 +99,8 @@ export function eachRun(i: Seen, j: Seen, a: number, see: (r: readonly number[],
 }
 /** 한 틀에서 두 부품의 살이 함께 든 두께(세 축 가운데 가장 작은 것)와 그 가운데. 겹치지 않으면 null */
 function overIn(f: Frame, i: Seen, j: Seen): { deep: number; at: V3 } | null {
+  const box = i.square && j.square ? undefined : sharedBox(i, j);
+  if (box === null) return null;
   let best = null as { deep: number; at: V3 } | null;
   for (const a of [X, Y, Z]) {
     let [deep, spot]: [number, number[]] = [0, []];
@@ -68,7 +110,7 @@ function overIn(f: Frame, i: Seen, j: Seen): { deep: number; at: V3 } | null {
         if (to - from > deep) [deep, spot] = [to - from, [(from + to) / 2, x, y]];
       }
     };
-    eachRun(i, j, a, see);
+    eachRun(i, j, a, see, box);
     if (deep && !(i.square && j.square)) {
       // 둥글거나 기운 것은 칸의 가운데가 가장 깊은 데가 아니다: 가장 깊은 줄의 둘레를 반씩 좁혀 본다
       const [b, c] = [(a + 1) % 3, (a + 2) % 3];

@@ -81,6 +81,8 @@ const TOUCHES: Record<string, number> = {
   'app/quotestore.ts': 2,
   // 620차: 공정마다의 시간과 일하는 날 읽기·쓰기
   'app/leadstore.ts': 2,
+  // 622차: 도료와 말릴 자리 읽기·쓰기
+  'app/paintstore.ts': 2,
   // 604차: 만들기 전 점검의 값과 끈 것 읽기·쓰기
   'app/checkview.ts': 2,
   'app/keep.ts': 2,

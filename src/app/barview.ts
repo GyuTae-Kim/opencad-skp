@@ -32,13 +32,14 @@ import { screenSegment, svgEl, type Overlay } from './overlay';
 import { groupSection, hint } from './panel';
 import { noOf, noText, noTextOf, SITE, siteLetter } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
-import { barHoles, barOf, joinBars, numbered, type Numbered, placesOf, rangeOf } from './laidbars';
+import { barHoles, barOf, barRests, joinBars, numbered, type Numbered, placesOf, rangeOf } from './laidbars';
 import { aimOf, cutKeys, handed, idKey, isHeld, type Laid, type LaidSheet, outOf, seatLaid, spoiled, type Spot } from './laid';
 import { FACES } from './platetext';
 import type { PartPrints, PlateList, PlateRow } from './protocol';
 import type { RecutView, Spare } from './recut';
 import { type KeptDone, keyOf, type Pieces, readMarks } from './shopmarks';
-import { facesOf, spareName, Spares } from './spares';
+import type { OneBase } from './remakejob';
+import { facesOf, type SpareLot, spareName, Spares } from './spares';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 
 type Field = 'length' | 'kerf';
@@ -141,14 +142,15 @@ export function barsCsv(lots: readonly BarLot[], rows: readonly PlateRow[], u: U
  * 581차: 비스듬한 끝이 들었거나 가진 토막인 원재의 그림. 토막도 새 원재와 같은 축척으로 그린다
  * 높이는 실제보다 크게 그리므로(전과 같다) 비스듬한 끝도 알아볼 만큼은 기울인다: 맞댄 두 끝은 가운데를, 나머지는 가장 긴 데를 제자리에 두고 짧은 쪽만 더 짧게
  */
-function barSvg(cuts: readonly BarCut[], long: number, view: number, scrap: boolean, noAt: (row: number) => number | string, /** 598차: 쓸 수 있는 데(왼쪽 끝과 길이) */ room: readonly [number, number] | null = null, /** 602차: 굳은 원재의 못 쓰는 자리와 빈 자리, 그 길이의 글 */ laid: Pick<BarLaid, 'used' | 'free'> | null = null, say: (mm: number) => string = String): string {
+function barSvg(cuts: readonly BarCut[], long: number, view: number, scrap: boolean, noAt: (row: number) => number | string, /** 598차: 쓸 수 있는 데(왼쪽 끝과 길이) */ room: readonly [number, number] | null = null, /** 602차: 굳은 원재의 못 쓰는 자리와 빈 자리, 그 길이의 글 */ laid: Pick<BarLaid, 'used' | 'free'> | null = null, say: (mm: number) => string = String, /** 622차: 번호 뒤에 더할 말 */ more: (c: BarCut) => string = () => ''): string {
   const n = (v: number): string => String(+v.toFixed(2));
   const [tall, most] = [view / 16, view / 27];
   const [parts, lines, out]: [string[], string[], string[]] = [[], [], []];
   const shown = view / 50;
   const met = (k: number): boolean => k > 0 && k < cuts.length && cuts[k]!.from < cuts[k - 1]!.to;
   const near = (k: number): number => (cuts[k] ? 0.4 * (cuts[k]!.to - cuts[k]!.from) : Infinity);
-  cuts.forEach(({ row, from, to, ends }, k) => {
+  cuts.forEach((c, k) => {
+    const { row, from, to, ends } = c;
     // 왼쪽 끝과 오른쪽 끝의 위 · 아래 모퉁이
     const x = [from, to].map((at, e) => {
       const way = e ? -1 : 1;
@@ -163,7 +165,7 @@ function barSvg(cuts: readonly BarCut[], long: number, view: number, scrap: bool
       return [top, low] as const;
     }) as [readonly [number, number], readonly [number, number]];
     parts.push(`M${n(x[0][0])} 0L${n(x[1][0])} 0L${n(x[1][1])} ${n(tall)}L${n(x[0][1])} ${n(tall)}z`);
-    const no = String(noAt(row));
+    const no = [noAt(row), more(c)].filter(Boolean).join(' · ');
     const size = Math.min(most, 0.8 * tall, (1.4 * (to - from)) / no.length);
     if (size > 0.45 * most) out.push(`<text x="${n((from + to) / 2)}" y="${n(tall / 2 + 0.36 * size)}" font-size="${n(size)}">${no}</text>`);
   });
@@ -229,7 +231,7 @@ export class BarView {
   constructor(
     private readonly host: { overlay(): Overlay | null; show(): void; track(format: 'csv'): void; /** 594차: 부품 번호를 적은 종이를 인쇄했다 */ out?(): void; /** 598차: 가구를 나눈 것과 켠 남은 부품을 기억하는 데(아직 받지 않았으면 null) */ owners?(): Owners | null; /** 602차: 이 파일에 기억한 것을 되살리는 중이면 기다릴 것 */ wait?(): Promise<unknown> | null; /** 611차: 여러 현장을 모은 목록이다 */ site?: true },
     private readonly d: SkpDoc,
-    private readonly recut?: Pick<RecutView, 'picks' | 'notice'> & Partial<Pick<RecutView, 'spares' | 'had'>>,
+    private readonly recut?: Pick<RecutView, 'picks' | 'notice'> & Partial<Pick<RecutView, 'spares' | 'had' | 'leftovers'>>,
   ) {
     this.unit = ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'in' : 'mm';
   }
@@ -304,11 +306,13 @@ export class BarView {
     const [picks, spares] = [this.recut?.picks() ?? null, this.recut?.spares?.() ?? NO_SPARES];
     if (this.used?.rows !== rows || this.used.picks !== picks || (this.used.spares !== spares && (spares.length || this.used.spares.length))) {
       this.used = { rows, picks, spares };
-      const lots = this.groups.map(({ key, rows, size: [w, t] }) => ({ key, rows, like: ([, a, b]: readonly number[]) => Math.abs(Math.max(a!, b!) - w) <= SAME && Math.abs(Math.min(a!, b!) - t) <= SAME }));
-      this.spares.set(spares, lots, (row) => this.count(row), (row) => { const p = this.prints?.rows[row]; return p ? facesOf(p.one) : '?'; }, () => 0);
+      this.spares.set(spares, this.spareLots(), (row) => this.count(row), (row) => { const p = this.prints?.rows[row]; return p ? facesOf(p.one) : '?'; }, () => 0);
       if (this.spares.any) this.scrapsOpen = true;
     }
     return this.used;
+  }
+  private spareLots(): SpareLot[] {
+    return this.groups.map(({ key, rows, size: [w, t] }) => ({ key, rows, like: ([, a, b]: readonly number[]) => Math.abs(Math.max(a!, b!) - w) <= SAME && Math.abs(Math.min(a!, b!) - t) <= SAME }));
   }
   /** 자를 개수 */
   private count(row: number): number {
@@ -644,6 +648,49 @@ export class BarView {
   spoilt(row: number, nth: number): Laid | null {
     const [laid, id] = [this.record(), this.desk()?.pieces.id(row, nth)];
     return laid && { ...laid, bars: spoiled(laid.bars ?? [], id!.at) };
+  }
+  /** 622차: 각재 하나만 다시 켤 바탕(remakejob.ts — nestview.ts oneOf와 같다) */
+  oneOf(row: number): OneBase | { why: string } {
+    // 굳은 원재에 쓴 토막을 칸에서 먼저 뺀다
+    this.hold();
+    const v = this.entered();
+    if ('field' in v) return { why: v.why };
+    const { rows } = this.list!;
+    const [group, long] = [this.groupOf(row)!, rows[row]!.size[0]];
+    const [desk, mark] = [this.desk(), lotMark(group.key)];
+    const laid = this.record() ?? desk?.done.laid ?? null;
+    const cuts = desk ? cutKeys(desk.done) : new Set<string>();
+    const mine = laid?.bars?.filter((x) => x.lot === mark) ?? [];
+    const { from, list } = v.own.get(row)!;
+    const alone = barLots(rows, long, v.kerf, (r) => (r === row ? 1 : 0))[0]?.stocks[0]?.order?.[0];
+    const loose = (no: number): number => mine.filter((x) => x.from?.no === no && !x.from.burnt && !isHeld(x, cuts)).length;
+    return {
+      lot: mark, thick: group.size[0], mats: group.mats, size: [long, 0], turn: false, laid, bar: { ends: alone?.ends ?? [[], []], side: group.size[1] },
+      board: { length: from.find((x) => x >= long - SLACK) ?? from.at(-1)!, width: 0, kerf: v.kerf, trim: 0 },
+      typed: list.map((b) => ({ length: b.long, width: 0, n: b.n, spoken: mine.filter((x) => x.scrap && !x.from && !isHeld(x, cuts) && Math.abs(x.scrap.length - b.long) < SAME).length })),
+      rests: mine.filter((x) => isHeld(x, cuts)).flatMap((x) => barRests(x).flatMap(([at, l], rest) => (l >= this.worth - SLACK ? [{ no: x.no, rest, x: at, length: l, width: 0, kerf: x.board.kerf, over: false }] : []))),
+      parts: this.spares.offers(this.recut?.leftovers?.() ?? NO_SPARES, this.spareLots(), (r) => { const p = this.prints?.rows[r]; return p ? facesOf(p.one) : '?'; }, () => 0, group.key, loose),
+    };
+  }
+  /** 622차: 다시 켤 원재에 쓴 토막이 「남은 토막부터 쓰기」의 것이면 그 칸에서 뺄 수 있게 */
+  lent(no: number, row: number, [long]: readonly number[]): void {
+    this.typedNos.set(no, { key: this.groupOf(row)!.key, long: long! });
+  }
+  /** 622차: 적은 원재 하나의 그림. mine: 다시 만들 것의 자리(PieceId.at) */
+  picOf(x: LaidSheet, mine: ReadonlySet<string>, again: string): string {
+    const desk = this.desk()!;
+    const { list: [one] } = seatLaid([x], desk.pieces, new Set(x.spots.map((s) => idKey(s))), () => true);
+    const stock = barOf(one!, new Map(), true);
+    const { long, spots } = stock.laid!;
+    const own = new Set(one!.pieces.flatMap((p) => (mine.has(p.at) ? [p.x] : [])));
+    return barSvg(spots, long, long, !!x.scrap, (row) => noTextOf(this.list!.rows, row), stock.at ? [stock.at[0], stock.scrap!] : null, stock.laid, (mm) => this.len(mm), (c) => (own.has(c.from) ? again : ''));
+  }
+  /** 622차: 두 끝을 어떻게 자르나. 두 끝이 모두 직각이면 빈 목록 */
+  endsOf({ ends }: Pick<Spot, 'ends'>, row: number): Mixed[] {
+    const { size: [w, t] } = this.groupOf(row)!;
+    if (!ends?.some((e) => e.length)) return [];
+    const left = mix`왼쪽 끝: ${put(cutSaid(ends[0], [w, t]))}`;
+    return [left, mix`오른쪽 끝: ${put(cutSaid(ends[1], [w, t]))}`];
   }
   touch(keys: ReadonlySet<string>): void {
     const made = this.now();

@@ -101,7 +101,7 @@ export interface Trimmed {
   cut: Cut | null;
 }
 /** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것, 재료비에 넣은 값(598차), 고친 조립 차례(603차), 고른 경첩의 쪽과 견적서에 적은 것(605차) */
-type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'shelves' | 'match' | 'quote' | 'finish' | 'load' | 'install' | 'fit' | 'lead'>;
+type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'shelves' | 'match' | 'quote' | 'finish' | 'load' | 'install' | 'fit' | 'lead' | 'paint'>;
 
 /** 다른 기기에서 온 조립 차례와 경첩의 쪽. mine: 이 파일에서 저장한 것인가 */
 const handed = ({ steps, ways, match, load, install }: Kept, mine: boolean): Pick<Kept, 'steps' | 'ways' | 'match' | 'load' | 'install'> => { const [s, w, m, i] = mine ? [steps, ways, match, install] : [lasting(steps), lastingWays(ways), lastingMatch(match), lastingInstall(install)]; return { ...(s ? { steps: s } : {}), ...(w ? { ways: w } : {}), ...(m ? { match: m } : {}), ...(load ? { load } : {}), ...(i ? { install: i } : {}) }; };
@@ -274,7 +274,7 @@ export class FurnView {
         if (!alive()) return false;
         this.done = done ?? null;
       }
-      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs, steps: lasting(found.rec.steps), ways: lastingWays(found.rec.ways), shelves: found.rec.shelves?.filter(([id]) => !id.startsWith('@')), match: lastingMatch(found.rec.match), quote: found.rec.quote, finish: found.rec.finish, load: found.rec.load, install: lastingInstall(found.rec.install), fit: lastingFit(found.rec.fit), lead: found.rec.lead });
+      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs, steps: lasting(found.rec.steps), ways: lastingWays(found.rec.ways), shelves: found.rec.shelves?.filter(([id]) => !id.startsWith('@')), match: lastingMatch(found.rec.match), quote: found.rec.quote, finish: found.rec.finish, load: found.rec.load, install: lastingInstall(found.rec.install), fit: lastingFit(found.rec.fit), lead: found.rec.lead, paint: found.rec.paint });
       else if (given || (shop && !shop.own)) this.save(given ? handed(given.rec, given.mine) : {});
       this.tellKept();
       this.tellShop();
@@ -598,6 +598,7 @@ export class FurnView {
       ...('install' in part ? { install: part.install } : {}),
       ...('fit' in part ? { fit: part.fit } : {}),
       ...('lead' in part ? { lead: part.lead } : {}),
+      ...('paint' in part ? { paint: part.paint } : {}),
       ...(this.parts ? { parts: this.parts.kept } : {}),
       ...(this.done ? { done: (this.done = this.renew(this.done)) } : {}),
     });
@@ -708,9 +709,9 @@ export class FurnView {
       for (const x of times.values()) { const id = x.path ? paths.get(x.path) : null; if (id && !when.has(id.at) && x.t.every((v) => v <= 0)) when.set(id.at, { at: id.at, path: id.path, t: x.t }); }
       yield;
     }
-    const { extra, redo } = rec.done!;
+    const { extra, redo, unredo } = rec.done!;
     // 621차: 다시 만든 기록은 GUID의 길로 잇는다. 자리는 앞 파일의 것이라 비운다
-    return tidy({ list: writeMarks(marks, now), ...(redo?.length ? { redo: redo.map((x) => ({ ...x, at: '' })) } : {}), ...(extra?.length ? { extra } : {}), ...(when.size ? { when: [...when.values()] } : {}), ...(lost.length ? { lost } : {}), ...(told ? { seen: true as const } : {}), from: true, ...(next ? { laid: next } : {}), ...(loads ? { load: loads } : {}), ...(puts ? { put: puts } : {}) });
+    return tidy({ list: writeMarks(marks, now), ...(redo?.length ? { redo: redo.map((x) => ({ ...x, at: '' })) } : {}), ...(unredo?.length ? { unredo } : {}), ...(extra?.length ? { extra } : {}), ...(when.size ? { when: [...when.values()] } : {}), ...(lost.length ? { lost } : {}), ...(told ? { seen: true as const } : {}), from: true, ...(next ? { laid: next } : {}), ...(loads ? { load: loads } : {}), ...(puts ? { put: puts } : {}) });
   }
   /** 지금의 표시. 같은 파일을 연 다른 창이 그사이 적은 것이 있으면 그것 */
   marked(): KeptDone | null {
@@ -792,7 +793,7 @@ export class FurnView {
     const both = mergeLaid(had.laid, from.laid, cutKeys({ list: marks }));
     const packed = mergeLoads(had.load, from.load);
     const put = mergePuts(had.put, from.put);
-    this.tick({ ...had, list: marks, ...(extra.length ? { extra } : {}), ...(when.length ? { when } : {}), ...(lost.length ? { lost } : {}), ...(from.lost?.length ? { seen: undefined } : {}), ...(both.laid ? { laid: both.laid } : {}), ...(packed.load ? { load: packed.load } : {}), ...(put ? { put } : {}), ...(had.redo?.length || from.redo?.length ? { redo: mergeRedo(had.redo, from.redo) } : {}) });
+    this.tick({ ...had, list: marks, ...(extra.length ? { extra } : {}), ...(when.length ? { when } : {}), ...(lost.length ? { lost } : {}), ...(from.lost?.length ? { seen: undefined } : {}), ...(both.laid ? { laid: both.laid } : {}), ...(packed.load ? { load: packed.load } : {}), ...(put ? { put } : {}), redo: undefined, unredo: undefined, ...mergeRedo(had, from) });
     // 603차: 이 기기에서 조립 차례를 고친 적이 없으면 그 기기의 것을 쓴다
     const { steps, ways, match, load, install } = handed(rec, mine);
     // 605차: 경첩의 쪽은 문마다 이 기기에서 고른 것이 먼저다
@@ -990,7 +991,7 @@ export class FurnView {
     }
     if (!now) return;
     this.take(now.chunks, now.no);
-    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs, steps: wiped.steps, ways: wiped.ways, shelves: wiped.shelves, match: wiped.match, quote: wiped.quote, load: wiped.load, install: wiped.install, fit: wiped.fit, lead: wiped.lead });
+    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs, steps: wiped.steps, ways: wiped.ways, shelves: wiped.shelves, match: wiped.match, quote: wiped.quote, load: wiped.load, install: wiped.install, fit: wiped.fit, lead: wiped.lead, paint: wiped.paint });
     // 603차: 되돌린 조립 차례로, 605차: 되돌린 경첩의 쪽으로 다시
     if (wiped.steps || wiped.ways || wiped.match) this.host.changed();
     this.host.show();
