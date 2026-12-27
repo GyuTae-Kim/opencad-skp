@@ -5,6 +5,10 @@
 /** 열기 상자 accept(대소문자 확장자 모두) */
 export const SKP_ACCEPT = '.skp,.SKP';
 
+/** 자릿수마다의 셈틀(620차): `toLocaleString`에 옵션을 주면 수 하나마다 새로 만들어, 표와 CSV를 크게 낼 때 그 시간이 대부분이었다 */
+const plain: Intl.NumberFormat[] = [];
+const grouped: Intl.NumberFormat[] = [];
+
 /** 바이트 수 → "12.3 KB" */
 export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return '—';
@@ -18,7 +22,7 @@ export function formatBytes(n: number): string {
     i++;
   }
   const digits = v >= 100 ? 0 : v >= 10 ? 1 : 2;
-  return `${Number(v.toFixed(digits)).toLocaleString('ko-KR', { maximumFractionDigits: digits })} ${units[i]}`;
+  return `${(grouped[digits] ??= new Intl.NumberFormat('ko-KR', { maximumFractionDigits: digits })).format(Number(v.toFixed(digits)))} ${units[i]}`;
 }
 
 /** 밀리초 → "45 ms" · "1.2초" · "1분 5초" */
@@ -40,7 +44,7 @@ export function formatMs(ms: number): string {
 export function fmtNum(v: number | undefined | null, digits = 3): string {
   if (v === undefined || v === null || !Number.isFinite(v)) return '—';
   const r = Number(v.toFixed(digits));
-  return Object.is(r, -0) ? '0' : r.toLocaleString('ko-KR', { maximumFractionDigits: digits, useGrouping: false });
+  return Object.is(r, -0) ? '0' : (plain[digits] ??= new Intl.NumberFormat('ko-KR', { maximumFractionDigits: digits, useGrouping: false })).format(r);
 }
 
 /**

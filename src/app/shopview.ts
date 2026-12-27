@@ -1420,6 +1420,14 @@ export class ShopView {
     if (this.only) this.host.refresh();
     this.host.show();
   }
+  /** 620차: 모음끼리 합치며 한쪽에서 풀어 풀린 것들. at: 부품의 자리(PieceId.at) */
+  released(l: readonly { at: string; mine: Mask; theirs: Mask; now: Mask }[]): void {
+    if (!this.list) return;
+    const { pieces } = this.load(true);
+    const at = new Map(this.list.rows.flatMap((_, row) => this.every(row).map((nth) => [pieces.id(row, nth).at, { row, nth }] as const)));
+    this.less = l.flatMap(({ at: own, ...x }) => { const p = at.get(own); return p ? [{ ...p, ...x }] : []; });
+    this.host.show();
+  }
   // ───────────────────────── 619차: 단계 더하기와 남은 것의 표 ─────────────────────────
 
   /** 단계들을 고친다. 없앤 단계의 표시는 지우고, 그것만 했던 부품은 잘랐음으로 남는다 */
@@ -1502,7 +1510,7 @@ export class ShopView {
     this.host.show();
   }
   /** 합칠 때 한쪽에서 풀어 풀린 것들 */
-  private lessRows(): HTMLElement[] {
+  lessRows(): HTMLElement[] {
     if (!this.less.length) return [];
     return [h('details', { class: 'nest-turns shop-less-list', open: true }, h('summary', {}, `한쪽에서 풀어 풀린 부품 ${fmtCount(this.less.length)}개`), h('ul', { class: 'nest-left', ...SKIP }, ...this.less.map(({ row, nth, mine, theirs, now }) => h('li', {}, ...mixNodes(joinMixed([mix`${F(noTextOf(this.list!.rows, row))}번 ${fmtCount(nth + 1)}/${fmtCount(this.list!.rows[row]!.count)}`, mix`이 기기 ${put(this.markText(mine))}`, mix`그 기기 ${put(this.markText(theirs))}`, mix`합친 뒤 ${put(this.markText(now))}`]))))))];
   }

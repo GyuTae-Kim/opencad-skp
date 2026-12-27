@@ -427,10 +427,12 @@ class Board {
     /** k째 방향이 두께인 판으로 읽은 것 */
     const readAlong = (k: number): Plate | PlateWhy => {
       const n = seen[k]!;
-      let r = this.along(node, net, list, sign, n, voids);
+      const left = this.pierced(net, list, sign, n);
+      const own = left === list ? net : among(net, left);
+      let r = this.along(node, own, left, sign, n, voids);
       // 579차: 서로 자르지 않고 겹친 구멍이 있으면 갈라서 읽고 다시 모은다. 그래도 읽지 못한 것이 있으면 그대로 읽은 것을 둔다(그것이 더 읽었을 수 있다)
       if (typeof r === 'string' || r.side) {
-        const alone = this.alone(node, net, sign, n, voids, (apart ??= this.apart(net, list, seen))(k));
+        const alone = this.alone(node, own, sign, n, voids, (left === list ? (apart ??= this.apart(net, list, seen)) : this.apart(own, left, seen))(k));
         if (alone && (typeof r === 'string' || !alone.side)) r = alone;
       }
       return r;
@@ -478,6 +480,42 @@ class Board {
       }
     }
     return out;
+  }
+
+  /**
+   * 620차: 마주 보는 두 겉면에서 같은 자리에 판 막힌 구멍이 판 속에서 서로를 지나친 것(칸막이의 두 쪽에 같은 높이로 단 경첩의 받침: 18 mm에 11 mm씩)은 뚫린 구멍이다. 그 두 바닥을 뺀 면들.
+   * 면을 서로 자르지 않은 채라 어느 쪽에서 보아도 바닥이 맞은편의 바닥에 가려, 구멍이 없는 판으로 읽거나 부피가 맞지 않아 판이 아니라고 했다. 크기나 자리가 다른 둘은 그대로 둔다(모르는 구멍이 있다고 말한다)
+   */
+  private pierced(net: Net, list: readonly number[], sign: ReadonlyMap<number, number>, n: V3): readonly number[] {
+    const { faces } = this;
+    const near = SAME_MM / this.mm;
+    const flat = list.filter((f) => Math.abs(dot(n, faces.n[f]!)) > 0.9999);
+    const high = (f: number): number => dot(n, faces.c[f]!);
+    const [lo, hi] = flat.reduce(([a, b], f) => [Math.min(a, high(f)), Math.max(b, high(f))], [Infinity, -Infinity]);
+    const deep = flat.filter((f) => high(f) > lo + near && high(f) < hi - near);
+    if (deep.length < 2) return list;
+    const { flat: lay } = frameOf(n, faces.c[list[0]!]!);
+    const see = (f: number): { f: number; z: number; box: readonly number[]; area: number } => ({ f, z: high(f), box: boxOf(net.rim.get(f)!.map((v) => lay(net.weld.p[v]!))).flat(), area: faces.area[f]! });
+    // 바닥은 제 입구 쪽을 본다. 자리가 같은 것만 견주게 왼쪽부터 훑는다
+    /** 바닥 f의 둘레에 선 벽이 모두 높이 z를 넘어 제 입구 쪽으로 간다. 옆면에서 판 홈의 위아래 벽은 그 사이에서 그친다 */
+    const past = (f: number, z: number, way: 1 | -1): boolean => {
+      let yes = true;
+      eachEdge(net, f, (_i, _j, _key, g) => { if (!yes || g < 0) return; let far = -Infinity; for (const v of net.rim.get(g)!) far = Math.max(far, way * dot(n, net.weld.p[v]!)); yes = far > way * z + near; });
+      return yes;
+    };
+    const [ups, downs] = [1, -1].map((way) => deep.filter((f) => sign.get(f)! * dot(n, faces.n[f]!) * way > 0).map(see).sort((p, q) => p.box[0]! - q.box[0]!)) as [ReturnType<typeof see>[], ReturnType<typeof see>[]];
+    const gone = new Set<number>();
+    const wide = near + 0.01 * ups.reduce((m, p) => Math.max(m, p.box[2]! - p.box[0]!), 0);
+    let from = 0;
+    for (const p of ups) {
+      const slack = near + 0.01 * (p.box[2]! - p.box[0]!);
+      while (from < downs.length && downs[from]!.box[0]! < p.box[0]! - wide) from++;
+      for (let k = from; k < downs.length && downs[k]!.box[0]! <= p.box[0]! + slack; k++) {
+        const q = downs[k]!;
+        if (p.z < q.z + near && Math.abs(p.area - q.area) <= 0.02 * p.area && p.box.every((v, i) => Math.abs(v - q.box[i]!) <= slack) && past(p.f, q.z, 1) && past(q.f, p.z, -1)) gone.add(p.f).add(q.f);
+      }
+    }
+    return gone.size ? list.filter((f) => !gone.has(f)) : list;
   }
 
   /**

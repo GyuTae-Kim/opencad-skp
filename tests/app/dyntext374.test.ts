@@ -675,6 +675,7 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/installview.ts names other:call:joinMixed#0', '어느 가구에도 들지 않은 것(상판)의 이름 — mixNodes와 옮겨 끼운 글로만(installview608 네 언어)'],
   ['src/app/loadview.ts names other:call:joinMixed#0', '따로 싼 부품과 따로 쌀 것의 이름 — mixNodes와 옮겨 끼운 글로만(loadview606 네 언어)'],
   ['src/app/quoteview.ts names ret:return:more', '견적서에서 어느 가구에도 들지 않은 부품의 이름 — mixNodes와 옮겨 끼운 글로만(quoteview605 네 언어)'],
+  ['src/app/leadview.ts this.hm other:call:F#0', '620차 공정에 드는 시간 — hm이 uiText로 옮긴 글을 파일 글 조각(F)으로(leadview620, 네 언어의 화면은 사진으로)'],
   ['src/app/apartview.ts names ret:return:rows', '조립 그림의 표의 이름 칸 — mixNodes로만(apart589 네 언어)'],
   ['src/app/furnview.ts this.name other:prop:name', '가구의 이름 — mixNodes·mixText로만(apart589 네 언어)'],
   ['src/app/endsview.ts barWork other:what→row→call:put#0', '거리가 달라진 각재의 구멍·홈 — put(mixText)으로 옮겨 줄에 이음(ends580 네 언어)'],

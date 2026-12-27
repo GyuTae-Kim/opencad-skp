@@ -358,6 +358,12 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 609차 여러 현장 함께 재단: 엣지의 도면층마다의 재질(파일 글), 현장의 이름에 이은 말(틀 열쇠), 크기의 세 수, 이름과 재질들, 인쇄한 날짜
   'app/poolview.ts': [
     ['legend: () => at().tapes.map(', 'file'],
+    // 620차: 두 기기의 모음을 합친 결과(현장의 이름들은 파일 글)
+    ["l.map((x) => `${siteLetter(x.id)} ${x.site}`).join(', ');", 'file'],
+    ['mix`새로 든 현장: ${', 'dict'],
+    ['mix`두 기기에서 글자가 다른 현장입니다. 저쪽에서 뽑은 이름표의 글자와 다릅니다: ${', 'dict'],
+    ['mix`한쪽에서 고친 파일로 바꿔 합치지 못한 현장입니다. 같은 파일로 바꾼 뒤 다시 합치세요: ${', 'dict'],
+    ['mix`단계를 더할 자리가 없어 옮기지 못한 단계: ${', 'dict'],
     ['mix`${F(same.site)}: 이미 모은 파일이라', 'dict'],
     ['mix`${F(site)}: 고친 파일로 바꿨습니다`', 'dict'],
     ["1 + Math.ceil(Math.log10(per)))).join(' × ')} ${name}`", 'num'],
@@ -698,6 +704,28 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 600차 도면 목록의 파일 이름 · 날짜 · 작성자, 종이의 규칙(글 아님)
   'app/sheetlay.ts': [["...mixNodes([F(title.file)]), ` · ${today()}`", 'same']],
   // 601차 작업장 화면: 부품의 크기, 든 가구와 놓인 원판(저마다 옮긴 글을 쉼표로)
+  // 620차 공정 시간과 납기: 번호와 몇째들, 표의 칸, 인쇄한 날짜, 몇째 벌, 공정의 이름들과 비율, 공정마다의 시간, 칸의 접근 이름, 날과 답(틀 열쇠)
+  'app/leadlist.ts': [
+    ['chore.nos = l.map(([row, x]) =>', 'num'],
+    ["c.nos.join(', '), c.count, hours(c.secs), remark(c)])", 'num'],
+    ["return l.length ? [h('h2', {}, dayName(d.day, x.lang))", 'num'],
+    ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
+  ],
+  'app/leadneeds.ts': [['const tail = job.sets > 1 ? [` (${c + 1}/${job.sets})`] : [];', 'num']],
+  'app/leadview.ts': [
+    ['mix`드는 시간을 넣으면 다 되는 날이 나옵니다. 아직 넣지 않은 공정: ${', 'dict'],
+    ['mix`준비가 하루의 일하는 시간보다 깁니다: ${', 'dict'],
+    ['mix`실제로 걸린 만큼 늘리거나 줄인 공정: ${', 'dict'],
+    ['mix`가구를 나누지 않아 한 가구로 셈한 현장: ${', 'dict'],
+    ['mix`다 되는 날: ${', 'dict'],
+    ['`${this.step(k)} · ${this.hm(s.secs)}`', 'same'],
+    ["mix`부품 ${F(c.nos.join(', '))}`", 'dict'],
+    ['const own = (label: string): string => `${name}: ${uiText(label)}`;', 'dict'],
+    ["const own = mixText(mix`${F(this.step(k))}: ${", 'dict'],
+    ['mix`지난 ${fmtCount(l.length)}번: 어림 ${', 'dict'],
+    ['this.told = mix`${F(this.step(k))}: 어림 ${', 'dict'],
+    ["`${name}: ${uiText('일하는 시간')}`", 'dict'],
+  ],
   // 619차 작업장에 남은 것의 표: 몇째들, 머리 글과 단위, 크기, 인쇄한 날짜, 옮긴 머리 글들
   'app/shoplist.ts': [
     ["return out.map(([a, b]) => (a === b ? `${a}` : `${a}~${b}`)).join(', ');", 'num'],
@@ -1024,7 +1052,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 617차 귀에서 드는 폭과 우리 장으로 벽 채우기: 사전 +17 · 수 +1 · 파일 글(사람이 붙인 이름) +3
     // 618차 처짐과 넘어짐, 옆 벽과 좌우 뒤집기, 기둥에서 따내기: 사전 +18 · 수 +1 · 파일 글(재질과 철물의 이름) +2
     // 619차 두께 바꾸기, 이름표의 QR과 작업장의 한 장, 더한 단계, 남은 것의 표: 사전 +17 · 같음 +1 · 수 +2 · 파일 글(부품의 이름) +1
-    expect(counts).toEqual({ dict: 453, same: 62, num: 76, file: 63, code: 27 });
+    // 620차 공정 시간과 납기, 두 기기의 모음 합치기: 사전 +15 · 같음 +2 · 수 +4 · 파일 글(현장의 이름) +1
+    expect(counts).toEqual({ dict: 468, same: 64, num: 80, file: 64, code: 27 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

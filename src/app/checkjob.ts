@@ -195,6 +195,8 @@ type Box = readonly [lo: V3, hi: V3];
 const BEYOND = 200;
 /** 세운 판으로 볼 높이(mm) */
 const STAND = 200;
+/** 벽이나 슬래브로 볼 판: 두께와 폭(mm) */
+const WALL = [60, 600] as const;
 const FOLDS: Readonly<Record<Hinge, string>> = { left: '왼쪽에 단 접는 문', right: '오른쪽에 단 접는 문', up: '위쪽에 단 접는 문', down: '아래쪽에 단 접는 문' };
 const PLAY = ['위쪽 레일과의 틈', '아래쪽 레일과의 틈', '레일과의 앞뒤 틈'] as const;
 /** 폭이 다른 접는 문이 이만큼 덜 접히면 적는다(도). 폭이 1 mm만 달라도 3°쯤은 덜 접힌다 */
@@ -272,7 +274,16 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     if (most?.k) main.add(most.g);
   }
   const lowOf = (g: readonly number[]): number => g.reduce((m, i) => Math.min(m, lows[i]!), Infinity);
-  const floor = [...(main.size ? main : met.groups)].reduce((m, g) => Math.min(m, lowOf(g)), Infinity);
+  /** 620차 검토: 벽이나 슬래브(두껍고 넓은 판, 두께 없이 그린 면)의 밑은 바닥이 아니다. 전에는 바닥 아래까지 그린 벽에 붙은 장이 있으면 벽의 밑을 바닥으로 보고, 바닥에 선 곁의 장을 떠 있다고 했다 */
+  const built = (i: number): boolean => {
+    const { size } = list.rows[furn.aparts[model.aparts[i]![0]!]!.row] ?? {};
+    if (size) return size[2] >= WALL[0] && size[1] >= WALL[1];
+    const [low, , high] = [0, 1, 2].map((c) => boxes[i]![1][c]! - boxes[i]![0][c]!).sort((p, q) => p - q) as [number, number, number];
+    return !solids[i]!.hard && low < 0.5 && high >= WALL[1];
+  };
+  const bases = [...(main.size ? main : met.groups)];
+  const stood = bases.flatMap((g) => { const l = g.filter((i) => !built(i)); return l.length ? [l] : []; });
+  const floor = (stood.length ? stood : bases).reduce((m, g) => Math.min(m, lowOf(g)), Infinity);
   /** 바닥에 놓였나: 가장 낮은 가구의 바닥이나 그 아래에서 시작하거나(벽은 바닥보다 아래까지 그리기도 한다), 다른 무리의 세운 판과 같은 높이에서 시작한다 */
   const stands = (g: readonly number[]): boolean => {
     const [mine, low] = [new Set(g), lowOf(g)];
@@ -283,7 +294,7 @@ export function* checkAll({ d, list, furn, model, shapes, values, ways, boards, 
     const own = g.filter((i) => solids[i]!.board && !moving.has(i));
     whole += own.length;
     if (!own.length || main.has(g) || stands(g)) continue;
-    const near: Omit<Afloat, 'own'> = nearest(solids, g);
+    const near: Omit<Afloat, 'own'> = nearest(solids, g, moving);
     yield;
     const text = near.to < 0 || !Number.isFinite(near.gap) ? ['닿는 부품도 마주 보는 부품도 없음'] : joinMixed([['닿는 부품이 없음'], [`가장 가까운 것까지 ${fine(near.gap)} ${unit}`]]);
     add('float', own, near.to < 0 || !Number.isFinite(near.gap) ? null : [near.to], text, Number.isFinite(near.gap) ? near.gap : 0, { at: null });

@@ -217,6 +217,14 @@ const VOID_SITES: Record<string, How> = {
   'quoteview.ts this.info': { n: 1, inner: [['src/app/quoteview.ts', 'line', /this\.info\(r\)\.then\([\s\S]*\}\)\.catch\(/]] },
   'quoteview.ts this.takeLogo': { n: 1, inner: [['src/app/quoteview.ts', 'takeLogo', /await img\.decode\(\)[\s\S]*\} catch \(e\) \{/]] },
   'quoteview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  // 620차: 공정 시간과 납기의 조각 받기(〃), 셈하기(try·catch — 까닭은 답의 자리에), 표 내기(〃 — 묶음 안 알림), 걸린 시간 적기(부르는 줄의 catch), 현장마다의 날의 칸(〃), 적어 두기(가구 나누기의 ready — 거절하지 않는다), 모음 합치기(파일의 기억 읽기 — 거절하지 않는다)
+  'platesview.ts this.toggleLead': { n: 2, inner: [['src/app/platesview.ts', 'getLead', /await Promise\.all\(\[import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'platesview.ts furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'leadview.ts this.compute': { n: 3, inner: [['src/app/leadview.ts', 'compute', /await this\.solve\([\s\S]*\} catch \(e\) \{[\s\S]*this\.stuck\] = /]] },
+  'leadview.ts this.file': { n: 2, inner: [['src/app/leadview.ts', 'file', /await leadXlsx\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },
+  'leadview.ts this.took': { n: 1, inner: [['src/app/leadview.ts', 'past', /this\.took\(s, now\)\.catch\(/]] },
+  'leadview.ts Promise.resolve': { n: 1, inner: [['src/app/leadview.ts', 'render', /Promise\.resolve\(host\.needs\(\)\)\.catch\(/]] },
+  'poolview.ts this.merge': { n: 1, inner: [['src/app/keep.ts', 'open', /catch/]] },
   // 618차 +1: 판마다 따로 넣는 무게를 적은 다음 다시 점검한다(run이 안에서 받는다)
   'checkview.ts this.furn.remember': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'checkview.ts this.run': { n: 6, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed, this\.report\] = /]] },

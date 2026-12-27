@@ -35,6 +35,7 @@ import { COST_KEY } from '../../src/app/coststore';
 import { ORDER_KEY } from '../../src/app/orderstore';
 import { CHECK_KEY } from '../../src/app/checkview';
 import { LOAD_KEY } from '../../src/app/loadstore';
+import { LEAD_KEY } from '../../src/app/leadstore';
 import { QUOTE_KEY } from '../../src/app/quotestore';
 import { SHEETS_KEY } from '../../src/app/sheetstore';
 import { KEEP_KEY } from '../../src/app/keepkey';
@@ -99,6 +100,8 @@ const STORES: [where: string, name: string, limit: string, wipe: string, know: s
   ['localStorage', ORDER_KEY, '서식마다 칸과 적는 법, 업체가 부르는 재질의 이름(모형의 재질 이름은 지문만)', '「서식 지우기」·브라우저 지움', '「재단 의뢰표」 안내(이 브라우저에 기억)와 고르는 서식의 목록'],
   // 606차
   ['localStorage', LOAD_KEY, '재질의 밀도 500개까지(이름 없이 지문만)', '브라우저 지움', '「포장과 출고」의 밀도 칸에 보이는 값'],
+  // 620차
+  ['localStorage', LEAD_KEY, '공정마다의 시간과 자리, 일하는 시간, 날짜마다의 시간 100줄, 실제로 걸린 시간 공정마다 10번(파일과 고객의 이름은 두지 않는다)', '브라우저 지움', '「공정 시간과 납기」의 칸에 보이는 값'],
   // 605차
   ['localStorage', QUOTE_KEY, '업체 하나(이름 · 연락처 · 조건 글 저마다 4,000자까지, 줄인 로고 하나)와 값을 정하는 법(파일의 것은 두지 않는다)', '브라우저 지움', '「견적서」의 칸에 보이는 업체의 것과 값'],
   // 604차
@@ -121,9 +124,9 @@ function srcFiles(): [string, string][] {
 }
 
 describe('335차 (A) (가)·(나) 자료 자리 표 — 열쇠·한도가 소스와 같고, persist()를 저절로 부르지 않는다', () => {
-  it('IndexedDB 다섯·localStorage 스물둘·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
+  it('IndexedDB 다섯·localStorage 스물셋·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
     const c = checker();
-    c.see(`시험 틀: 자리 ${STORES.length}(서른)`, STORES.length === 30);
+    c.see(`시험 틀: 자리 ${STORES.length}(서른하나)`, STORES.length === 31);
     // 열쇠·한도(바뀌면 표와 카드 안내를 함께 본다)
     c.see(`최근 문서 DB ${RECENT_DB}/${RECENT_STORE}·${RECENT_DATA_STORE}`, RECENT_DB === 'opencad-skp' && RECENT_STORE === 'recent' && RECENT_DATA_STORE === 'recent-data');
     c.see(`최근 문서 한도 ${RECENT_MAX}개·${RECENT_MAX_BYTES} B·공유 자리 ${SHARED_MAX_AGE_MS} ms`, RECENT_MAX === 8 && RECENT_MAX_BYTES === 60 * MB && SHARED_MAX_AGE_MS === 600_000);

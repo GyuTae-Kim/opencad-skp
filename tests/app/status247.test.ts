@@ -743,6 +743,13 @@ const LIVE: Record<number, Live> = {
   119: { what: 'QR을 읽는 자리의 말(준비하는 중, 비추세요, 읽지 못한 까닭)', kinds: ['진행', '결과', '오류'], region: 'role=status', again: '글이 달라질 때만(같은 글이면 다시 넣지 않음)', verdict: '지킴', code: /private readonly said = h\('p', \{ class: 'shop-note scan-said', role: 'status' \}\);/ },
   120: { what: '이름표에서 찾은 한 장은 할 것을 모두 했다', kinds: ['결과'], region: 'role=status', again: '한 장을 열거나 마지막 단계를 표시했을 때', verdict: '지킴', code: /h\('p', \{ class: 'shop-note', role: 'status' \}, '이 한 장은 할 것을 모두 했습니다\.'\)/ },
   121: { what: '더할 단계의 이름을 받지 못한 까닭', kinds: ['오류'], region: 'role=alert', again: '못 받았을 때 채우며, 더하면 다시 그린다', verdict: '지킴', code: /const why = h\('p', \{ class: 'nest-error', role: 'alert', hidden: true, id: 'shop-stage-error' \}\);/ },
+  // 620차: 공정 시간과 납기
+  122: { what: '셈하는 중이거나 셈하지 못함', kinds: ['진행', '오류'], region: 'role=status', again: '처음 펼 때 한 번, 셈하면 바꿔 끼움', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status', role: 'status' \}, this\.stuck \? / },
+  123: { what: '다 되는 날을 셈하려면 무엇이 없는지', kinds: ['결과'], region: 'role=status', again: '칸을 고칠 때마다 한 번(다시 그린다)', verdict: '지킴', code: /h\('div', \{ role: 'status' \}, \.\.\.this\.lackText\(/ },
+  124: { what: '다 되는 날과 약속한 날보다 늦는가', kinds: ['결과'], region: 'role=status', again: '〃', verdict: '지킴', code: /^\s*h\('div', \{ role: 'status' \},$/ },
+  125: { what: '저장한 파일, 엑셀 파일을 만들지 못함', kinds: ['결과', '오류'], region: 'role=status', again: '누를 때마다 한 번(다시 그린다)', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}, \.\.\.mixNodes\(this\.said\)\)/ },
+  126: { what: '적은 어림과 실제로 걸린 시간, 견줄 어림이 없음', kinds: ['결과', '오류'], region: 'role=status', again: '적을 때마다 한 번(다시 그린다)', verdict: '지킴', code: /h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}, \.\.\.mixNodes\(this\.told\)\)/ },
+  127: { what: '읽지 못했거나 범위를 벗어난 수', kinds: ['오류'], region: 'role=alert', again: '못 받았을 때 채우며, 고치면 숨김', verdict: '지킴', code: /this\.error = h\('p', \{ class: 'nest-error', id: 'lead-error', role: 'alert', hidden: true/ },
   // 603차
   66: {
     what: '조립 설명서의 차례를 정하지 못한 까닭, 그림을 만들지 못한 까닭',
@@ -789,6 +796,7 @@ const FILES: Record<string, number[]> = {
   'app/fitview.ts': [110, 111, 112, 113, 114],
   'app/runview.ts': [115, 116, 117],
   'app/loadview.ts': [76, 77, 78, 79],
+  'app/leadview.ts': [122, 123, 124, 125, 126, 127],
   'app/quoteview.ts': [71, 72, 73, 74, 75],
   'app/app.ts': [1, 2, 3, 4, 5, 6],
   'app/attrview.ts': [7],
@@ -815,7 +823,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 121 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 127 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -881,13 +889,14 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 608차: 82 ~ 88(설치도, 작업장 화면의 설치할 것) 지킴 +7, 결과 +1 · 진행 +1 · 오류 +4 · 수 +1
     // 609차: 89 ~ 91(여러 현장 함께 재단) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
     // 610차: 92 ~ 94(가진 재료와 발주) 지킴 +3, 결과 +2 · 오류 +1
+    // 620차: 122 ~ 127(공정 시간과 납기) 지킴 +6, 결과 +4 · 진행 +1 · 오류 +4
     // 617차: 115 ~ 117(우리 장으로 벽 채우기) 지킴 +3, 결과 +2 · 진행 +2 · 오류 +1
     // 616차: 110 ~ 114(현장 벽에 맞추기) 지킴 +5, 결과 +2 · 진행 +2 · 오류 +3 · 수 +1
     // 611차: 95 · 96(나란한 문짝의 무늬 잇기) 지킴 +2, 결과 +1 · 진행 +1 · 오류 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 116, 0]);
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 122, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([66, 32, 50, 20]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([70, 33, 54, 20]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);

@@ -137,4 +137,10 @@ describe('612차: 원판을 켜는 차례', () => {
     expect([a.own.laid!.over.has(1), b.own.laid!.over.has(1), b.own.rest.some((r) => r[3] === 482)]).toEqual([false, true, true]);
     expect(a.own.pieces.every((p, i) => a.own.pieces.every((q, k) => k <= i || Math.max(Math.max(p.x, q.x) - Math.min(p.x + p.dx, q.x + q.dx), Math.max(p.y, q.y) - Math.min(p.y + p.dy, q.y + q.dy)) > 3.99))).toBe(true);
   });
+  it('620차: 하나씩 끝까지 켤 때보다 조기대를 많이 옮기지 않는다', () => {
+    // 640과 578, 376을 번갈아 켜게 되는 판: 전에는 아홉 번 옮겼고 하나씩이면 여덟 번이다
+    const b: SawBoard = { size: [2440, 1220], kerf: 0, tape: 0, boxes: [part(0, 0, 411, 598), part(414, 0, 411, 598), ...[0, 640, 1280].map((x) => part(x, 598, 640, 578)), part(1920, 598, 459, 376), part(825, 0, 640, 578), part(1465, 0, 640, 578), part(2105, 0, 335, 578, 'rest'), part(1920, 974, 520, 202, 'rest')] };
+    const p = sawOrder(b, { first: 'cross', far: 700, long: 1900, tidy: true, step: 0.01 });
+    expect([p.moves, p.plain, wrong(b, p)]).toEqual([8, 8, []]);
+  });
 });

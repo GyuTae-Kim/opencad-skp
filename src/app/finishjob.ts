@@ -8,7 +8,7 @@
  * - 재질은 이름으로 안다. 빈 이름은 칠하지 않은 면이다. 기억할 때는 지문만 둔다(keep.ts)
  * - 일의 양: 상판을 찾는 것이 누운 판의 수 × 부품의 수, 그 밖은 부품의 수
  */
-import { type Sight, sightFor } from '../convert/clash';
+import { between, type Sight, sightFor } from '../convert/clash';
 import { BARE } from '../convert/finish';
 import type { Model } from './checkjob';
 import type { Apart } from './apartmesh';
@@ -66,8 +66,14 @@ export function* rolesOf(list: Pick<PlateList, 'rows'>, aparts: readonly Apart[]
       const o = sight.of(j);
       const [x, y] = [0, 1].map((c) => Math.min(s.hi[c]!, o.hi[c]!) - Math.max(s.lo[c]!, o.lo[c]!)) as [number, number];
       if (x > TOUCH && y > TOUCH) {
-        if (Math.abs(o.hi[2] - s.lo[2]) <= TOUCH) under = true;
-        if (Math.abs(o.lo[2] - s.hi[2]) <= TOUCH) over = true;
+        // 620차 검토: 비스듬히 선 판은 이 틀의 상자가 부풀어 겹쳐 보인다. 정말 닿았는지까지 본다: 전에는 다른 각으로 선 옆 장의 서랍이 선반을 받치거나 상판의 위를 막은 것이 되었다
+        const [low, high] = [Math.abs(o.hi[2] - s.lo[2]) <= TOUCH, Math.abs(o.lo[2] - s.hi[2]) <= TOUCH];
+        if (((low && !under) || (high && !over)) && between(solids[k]!.tris, solids[j]!.tris) <= TOUCH) [under, over] = [under || low, over || high];
+        // 620차 검토: 두 끝이 옆판이나 칸막이의 홈에 든 것도 양옆이 막힌 선반이다. 전에는 맞댄 것만 보아, 홈에 끼운 선반이 칸막이 위에 얹혔으면 상판이라고 했다
+        if (mine.has(j) && y > d / 2 && o.hi[0] - o.lo[0] <= THICK && o.lo[2] < s.lo[2] && o.hi[2] > s.hi[2]) {
+          if (s.lo[0] > o.lo[0] && s.lo[0] < o.hi[0]) left = true;
+          if (s.hi[0] > o.lo[0] && s.hi[0] < o.hi[0]) right = true;
+        }
       } else if (y > d / 2 && Math.abs(x) <= TOUCH && (Math.abs(o.hi[2] - s.hi[2]) <= LEVEL ? o.lo[2] < s.lo[2] - LEVEL : mine.has(j) && o.hi[2] > s.hi[2] && o.lo[2] < s.hi[2])) {
         if (o.lo[0] < s.lo[0]) left = true;
         else right = true;

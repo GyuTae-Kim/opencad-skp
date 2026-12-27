@@ -185,7 +185,8 @@ describe('601차: 작업장의 표시', () => {
     // B를 넓힌 파일: A와 C는 그대로라 때까지 이어진다
     const next = await open([[own(A, 11), [0, 900, 0], I, 1], [own(group('B', 850, 300), 21), [600, 0, 0], I, 2], [own(C, 31), [3000, 0, 0], I, 3]], 2, t);
     const { extra, when } = next.v.marked()!;
-    expect([next.says(), extra, when!.map((x) => x.t.map(Math.sign))]).toEqual([['C-밑판 10'], [{ id: 4, name: '엣지' }], expect.arrayContaining([[0, 1, 0, 1], [-1]])]);
+    // 620차: 「잘랐음」을 푼 때는 뒤 단계(조립까지 셋과 더한 「엣지」)에도 적힌다. 전에는 첫 단계에만 적혀, 다시 누른 뒤에 저쪽의 앞선 표시가 되살아났다(lead620)
+    expect([next.says(), extra, when!.map((x) => x.t.map(Math.sign))]).toEqual([['C-밑판 10'], [{ id: 4, name: '엣지' }], expect.arrayContaining([[0, 1, 0, 1], [-1, -1, -1, -1]])]);
     vi.restoreAllMocks();
   });
 });

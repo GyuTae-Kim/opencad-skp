@@ -13,7 +13,7 @@ import { type Band, type Bear, footOf, type Lying, lyingIn, massOf } from '../co
 import { doorsOver, type Drawer, type Leaf, motionOf, posed } from '../convert/clash';
 import type { V3 } from '../convert/remesh';
 import { ribOf, type SagAsk, sagOf } from '../convert/sag';
-import { type Acts, foldedAt, foldingOf } from '../convert/slides';
+import { type Acts, boundOf, foldedAt, foldingOf } from '../convert/slides';
 import { G, type Hook, hooksOf, type Mass, type Tip, tipOf } from '../convert/tip';
 import type { Model } from './checkjob';
 import { matMark } from './loadworld';
@@ -232,7 +232,7 @@ export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
     const { swings, folds } = acts[unit]!;
     const opened = new Map<Leaf, Move>();
     for (const { leaf, sides } of swings) { const m = motionOf(sight, leaf, sides[0]!); opened.set(leaf, { own: [...leaf.own, ...leaf.along], go: (q) => posed(q, m, 90) }); }
-    for (const { runs } of folds) { const f = foldingOf(sight, runs[0]!, fronts.joints); for (const o of foldedAt(f, 90)) opened.set(o.leaf, { own: [...o.leaf.own, ...o.leaf.along], go: o.go! }); }
+    for (const { runs } of folds) { const f = foldingOf(sight, runs[0]!, fronts.joints); /* 620차: 폭이 1 mm만 달라도 90°까지 접히지 않는다. 전에는 그런 문의 둘째 짝을 닫힌 채로 세어 덜 넘어간다고 했다 */ for (const o of foldedAt(f, boundOf(f, 90) ?? 90)) opened.set(o.leaf, { own: [...o.leaf.own, ...o.leaf.along], go: o.go! }); }
     const out_ = (d: Drawer): Move => ({ own: [...d.own, ...d.along], go: (q) => q.map((x, i) => (i % 3 === 1 ? x - (d.hi[1] - d.lo[1]) : x)) });
     const heavy = (d: Drawer): number => [...d.own, ...d.along].reduce((s, i) => s + (mass.get(i)?.kg ?? 0), 0) * (d.hi[1] - d.lo[1]);
     const [first] = [...fronts.drawers].sort((a, b) => heavy(b) - heavy(a));

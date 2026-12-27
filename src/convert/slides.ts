@@ -333,17 +333,19 @@ export function foldingOf(sight: Sight, fold: Fold, joints: readonly Joint[]): F
   }
   return { fold, m, poses };
 }
+/** 폭이 달라 더 접히지 않는 각. most까지 접히면 null */
+export function boundOf({ poses }: Folding, most: number): number | null {
+  const last = poses.at(-1)!;
+  if (last(most)) return null;
+  let [lo, hi] = [0, most];
+  for (let k = 0; k < 24; k++) { const mid = (lo + hi) / 2; if (last(mid)) lo = mid; else hi = mid; }
+  return lo;
+}
 /** 접다가 처음 걸리는 것. bound: 폭이 달라 더 접히지 않는 각 */
 export function* foldOf(sight: Sight, f: Folding, most: number, rooms: readonly boolean[]): Generator<void, { hit: Hit | null; bound: number | null; deg: number }> {
   const { fold, m, poses } = f;
   const mine = (x: Leaf): number[] => [...x.own, ...x.along];
-  const last = poses.at(-1)!;
-  let bound: number | null = null;
-  if (!last(most)) {
-    let [lo, hi] = [0, most];
-    for (let k = 0; k < 24; k++) { const mid = (lo + hi) / 2; if (last(mid)) lo = mid; else hi = mid; }
-    bound = lo;
-  }
+  const bound = boundOf(f, most);
   const movers = fold.leaves.map((x, k) => mine(x).map((i): Mover => ({ i, go: poses[k]! })));
   const spans = fold.leaves.flatMap(mine).map((i) => spanIn(sight, m, i));
   const [u0, u1, front] = [spans.reduce((a, s) => Math.min(a, s[0]), 0), spans.reduce((a, s) => Math.max(a, s[2]), 0), spans.reduce((a, s) => Math.min(a, s[1]), 0)];

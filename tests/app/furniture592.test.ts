@@ -5,6 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { apartsOf } from '../../src/app/apartmesh';
 import { plainText } from '../../src/app/filetext';
+import { modelOf } from '../../src/app/checkjob';
+import { createDoc } from '../../src/app/doc';
+import { rolesOf } from '../../src/app/finishjob';
 import { FurnView } from '../../src/app/furnview';
 import { chunksOf, frontOf, inside, kindsOf, numbersOf, Shapes } from '../../src/app/furniture';
 import type { PlateList } from '../../src/app/protocol';
@@ -99,6 +102,23 @@ describe('592차: 모형의 묶음이 말하는 대로 가구를 나눈다', () 
       // 617차 검토: 문보다 20 나온 상판은 선반의 단서가 아니다
       ['그 위에 문보다 나온 상판', front([...body, tight!, shy, ['A-상판', [0, -38, 720], [600, 538, 30]]])],
     ].filter(([, side]) => side !== 2)).toEqual([]);
+  });
+  it('620차 검토: 홈에 끼운 선반은 칸막이 위에 얹혀도 상판이 아니고, 비스듬히 선 옆 장은 닿지 않았으면 상판의 위를 막은 것이 아니다', async () => {
+    const roles = async (placed: readonly Placed[]): Promise<Record<string, string>> => {
+      const { d: { scene }, list, rows, aparts } = read(placed);
+      const d = createDoc('a.skp', 1, { scene } as never);
+      const furn = new FurnView({ changed() {}, show() {}, light() {} }, d);
+      furn.set(list);
+      await furn.ready();
+      const got = run(rolesOf(list, aparts, run(modelOf(d, list, furn, []))));
+      return Object.fromEntries(aparts.map(({ row, nth }, i) => [rows[row]!.names[rows[row]!.who?.[nth] ?? 0]!, got[i]!]));
+    };
+    // 선반의 두 끝이 옆판에 6 mm씩 들어가고, 그 밑에 칸막이가 섰다
+    const held = group('A', [...cabinet('A', 600), ['A-칸막이', [291, 20, 18], [18, 460, 324]], ['A-선반', [12, 20, 342], [576, 460, 18]], ['A-상판', [0, -20, 720], [600, 520, 30]]]);
+    expect(await roles([[held]])).toMatchObject({ 'A-선반': 'body', 'A-상판': 'top', 'A-윗판': 'body', 'A-밑판': 'body' });
+    // 30° 돌려 상판의 귀 곁에 세운 장: 밑의 높이가 상판의 윗면과 같고, 바로 놓은 상자로만 겹친다
+    const low = group('A', [...cabinet('A', 600), ['A-상판', [0, 0, 720], [600, 500, 30]]]);
+    expect(await roles([[low], [group('B', cabinet('B', 400, 700, undefined, 300)), [560, -150, 750], spin(30)]])).toMatchObject({ 'A-상판': 'top', 'B-윗판': 'body' });
   });
   it('묶음 안에 가구가 여럿이면 「안을 나누기」로 가르고 번호는 이어 붙인다. 나눠도 어느 부품도 빠지거나 겹치지 않는다', async () => {
     // 아래장 묶음(장 둘과 상판) · 위장 묶음(장 하나와 서랍)

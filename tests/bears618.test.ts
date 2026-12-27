@@ -159,4 +159,21 @@ describe('618차: 넘어짐', () => {
     const goods = [[564, 500], [564, 500], [400, 300]].reduce((m, [a_, b_]) => m + (100 * a_! * b_!) / 1e6, 0);
     expect([hung_.lack, hung_.high, +hung_.goods!.toFixed(6), hung_.hung!.map((p) => [p.pose, near(p.plain[0].down + p.plain[1].down, (hung_.kg + goods) * G, 1e-6)])]).toEqual([undefined, 650, +goods.toFixed(6), [['shut', true]]]);
   });
+  it('620차: 폭이 5 mm 다른 접는 문도 접히는 데까지 접은 것으로 본다. 전에는 둘째 짝을 닫힌 채로 세어 덜 넘어간다고 했다', () => {
+    const boards: Box[] = [[0, 0, 0, 18, 300, 1800], [782, 0, 0, 800, 300, 1800], [18, 0, 0, 782, 300, 18], [18, 0, 1782, 782, 300, 1800], [2, -20, 2, 401, -2, 1798], [404, -20, 2, 798, -2, 1798]];
+    const own = boards.map((_, i) => i);
+    const s = sight(boards);
+    const ask = { own, hard: [], paths: new Map(own.map((i) => [i, []])), right: [1, 0, 0], front: [0, -1, 0] } as never;
+    const fronts = run(frontsOf(s, ask));
+    const leaves = [...fronts.leaves].sort((a, b) => a.lo[0]! - b.lo[0]!);
+    expect(leaves.length).toBe(2);
+    const acts = { slides: [], swings: [], folds: [{ runs: [{ leaves, side: 'left' }], guess: false }] } as never;
+    const model = { solids: s.solids, aparts: own.map((i) => [i]), units: [{ unit: null, ask, sight: s, fronts }] } as unknown as Model;
+    const of = { e: new Map(), x: new Map(), d: new Map([[matMark(['판']), '700']]), iron: () => null, own: () => null, crossed: () => false } as BearAsk;
+    const [got] = run(tipAll(model, { rows: [{ mats: ['판'], size: [1, 1, 1] }] } as unknown as PlateList, { aparts: own.map((nth) => ({ row: 0, nth })) } as never, of, { load: null, least: null, creep: 1, fixed: false, pull: null, push: null, high: null, sizes: [], steps: [1, 10] }, [acts]));
+    const { over, hold } = got!.poses.find((p) => p.pose === 'doors')!.plain;
+    // 두 짝 모두 짧은 짝(394)의 절반만큼 나온다: 문 17.95 kg × 199 mm, 몸통은 앞면에서 150 뒤다
+    const kg = (l: Box[]): number => l.reduce((m, [a, b, c, d, e, f]) => m + (d - a) * (e - b) * (f - c) * 700e-9, 0);
+    expect((over - hold) / G / (kg(boards.slice(4)) * 199 - kg(boards.slice(0, 4)) * 150)).toBeCloseTo(1, 1);
+  });
 });

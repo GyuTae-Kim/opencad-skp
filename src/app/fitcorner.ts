@@ -19,6 +19,7 @@ const FINE = 0.05;
 const SKIM = 0.02;
 /** 이만큼 넘게 더 들 수 있는 데만 갈라 본다(mm) */
 const SLACK = 0.1;
+const EVEN = 1e-9;
 /** 옆 벽의 부품 하나: 이 벽의 틀에서의 상자와, 비스듬하면 위에서 본 네모(폭 · 앞뒤) */
 export type Still = Box & { quad?: readonly (readonly [u: number, v: number])[] };
 export interface CornerNeed {
@@ -54,14 +55,21 @@ export function* cornerNeed(sight: Sight, fronts: Pick<Fronts, 'drawers'>, { swi
     if (bound) return far.reduce((m, x) => Math.max(m, x), -Infinity) - flat + pad;
     return at.reduce((m, v, i) => { const near = slice(tri, v).reduce((n, x) => Math.min(n, x), Infinity); return Number.isFinite(near) ? Math.max(m, far[i]! - near) : m; }, -Infinity);
   };
-  /** 그 자리에서 드는 폭. pad: 거기에서 그만큼까지 움직인 자리의 것도 넘지 못할 값을 준다 */
-  const most = (q: Float64Array, slide: number, pad: number): number => {
-    let top = -Infinity;
+  /** 부품마다 귀 쪽에서 가장 나온 자리 */
+  const reach = still.map((s) => (s.quad ? s.quad.reduce((m, [x]) => Math.max(m, side * x), -Infinity) : side > 0 ? s.u1 : 0 - s.u0));
+  /**
+   * 그 자리에서 드는 폭. pad: 거기에서 그만큼까지 움직인 자리의 것도 넘지 못할 값을 준다. floor: 이보다 크지 않으면 floor를 준다(부르는 쪽이 넘는 것만 본다).
+   * 620차: 부품이 가장 나온 자리에서 삼각형의 가장 귀 쪽을 뺀 것이 앞의 답을 넘지 못하면 자르지 않는다: 자른 자리는 모두 두 변의 사이라 그보다 클 수 없다(EVEN은 셈의 끝자리)
+   */
+  const most = (q: Float64Array, slide: number, pad: number, floor = -Infinity): number => {
+    let top = floor;
     for (let k = 0; k < q.length; k += 9) {
       const l = [0, 3, 6].map((o): [number, number, number] => { const [x, y, z] = [q[k + o]!, q[k + o + 1]!, q[k + o + 2]!]; return [side * (x * u[0] + y * u[1] + z * u[2]), x * n[0] + y * n[1] + z * n[2] - wall.off, z]; });
       const span = (c: 0 | 1 | 2): [number, number] => l.reduce<[number, number]>(([a, b], p) => [Math.min(a, p[c]), Math.max(b, p[c])], [Infinity, -Infinity]);
       const [[v0, v1], [z0, z1]] = [span(1), span(2)];
-      for (const s of still) {
+      const ahead = Math.min(l[0]![0], l[1]![0], l[2]![0]) - pad - EVEN;
+      for (const [i, s] of still.entries()) {
+        if (reach[i]! - ahead <= top) continue;
         if (pad ? z1 < s.z0 - pad || z0 > s.z1 + pad || v1 + slide < s.v0 - pad || v0 > s.v1 + pad : Math.min(z1, s.z1) - Math.max(z0, s.z0) < (z1 - z0 > SKIM ? SKIM : 0) || z1 < s.z0 + SKIM || z0 > s.z1 - SKIM || v1 + slide < s.v0 + SKIM || v0 > s.v1 - SKIM) continue;
         if (s.quad) { top = Math.max(top, over(s.quad, l, slide, pad)); continue; }
         // 앞뒤가 겹치는 데에서 가장 귀 쪽
@@ -75,8 +83,8 @@ export function* cornerNeed(sight: Sight, fronts: Pick<Fronts, 'drawers'>, { swi
     return top;
   };
   const top = (): number => best?.by ?? -Infinity;
-  const see = (q: Float64Array, own: number[], deg: number | null, guess: boolean, slide = 0): void => { const by = most(q, slide, 0); if (by > top() + 1e-6) best = { by, own, deg, guess }; };
-  for (const i of body) { const by = most(sight.of(i).q, 0, 0); if (by > top() + 1e-6) best = { by, own: [i], deg: null, guess: false, shut: true }; }
+  const see = (q: Float64Array, own: number[], deg: number | null, guess: boolean, slide = 0): void => { const by = most(q, slide, 0, top()); if (by > top() + 1e-6) best = { by, own, deg, guess }; };
+  for (const i of body) { const by = most(sight.of(i).q, 0, 0, top()); if (by > top() + 1e-6) best = { by, own: [i], deg: null, guess: false, shut: true }; }
   yield;
   for (const x of fronts.drawers) {
     const own = [...x.own, ...x.along];
@@ -99,7 +107,7 @@ export function* cornerNeed(sight: Sight, fronts: Pick<Fronts, 'drawers'>, { swi
         const [a, b] = halves.pop()!;
         const mid = (a + b) / 2;
         const at = posed(q, m, mid);
-        if (!(most(at, 0, (speed * (b - a)) / 2) > top() + SLACK)) continue;
+        if (!(most(at, 0, (speed * (b - a)) / 2, top() + SLACK) > top() + SLACK)) continue;
         see(at, leaf.own, mid, guess);
         if (b - a > FINE) halves.push([a, mid], [mid, b]);
         if (k % 16 === 15) yield;

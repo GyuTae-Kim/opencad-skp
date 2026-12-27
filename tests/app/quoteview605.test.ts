@@ -50,7 +50,7 @@ const open = async ({ scene, out }: Made, print = 1, shares?: Partial<Shares>) =
   const furn = new FurnView({ changed: () => view?.regroup(), show() {}, light() {}, apply: () => (view?.apply(), 0) }, d, new Keep(Promise.resolve(new Uint8Array(32).fill(print).buffer), d, localStorage));
   furn.set(list, out.prints ?? null);
   const cost = { ready: async () => undefined, forQuote: (): Shares => ({ currency: 'KRW', of: (u) => (!u ? { cost: null, blank: [] } : u.no > 2 ? { cost: 200_000n, blank: [[{ file: '경첩 네 개' }]] } : { cost: 100_000n, blank: [] }), missing: [['원판에 앉히지 못한 부품 1개의 재료']], apart: null, picked: false, ...shares }) } as unknown as CostView;
-  const view: QuoteView = new QuoteView({ cost: async () => cost, goods: async () => null, camera: () => null, cuts: () => [], track() {} }, d, furn);
+  const view: QuoteView = new QuoteView({ cost: async () => cost, goods: async () => null, camera: () => null, cuts: () => [], track() {}, finish: () => Promise.resolve(null) }, d, furn);
   const root = document.body.appendChild(document.createElement('div'));
   view.set(list);
   view.open();

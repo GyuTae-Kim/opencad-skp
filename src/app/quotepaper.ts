@@ -30,6 +30,8 @@ export interface Paper {
   no: string;
   date: string;
   until: string;
+  /** 620차: 다 되는 날(예정). 적지 않으면 빈 글 */
+  ready: string;
   terms: string;
   currency: Currency;
   tax: Tax;
@@ -85,7 +87,7 @@ export function clientPage(x: Paper): HTMLElement {
   const cols = 5 + (pics ? 1 : 0);
   const about = ({ name, size, mat }: PaperLine): HTMLElement => h('td', { class: 'is-name' }, h('b', {}, ...mixNodes(name)), ...[...(size ? [mix`폭 × 깊이 × 높이 ${F(`${x.size(size)} ${x.unit}`)}`] : []), ...(mat.length ? [mat] : [])].map((m) => p(m)));
   const taxed = x.tax !== 'none';
-  const facts: Mixed[] = [...(x.no ? [mix`견적 번호 ${F(x.no)}`] : []), mix`날짜 ${F(x.date)}`, ...(x.until ? [mix`유효 기간 ${F(x.until)}`] : [])];
+  const facts: Mixed[] = [...(x.no ? [mix`견적 번호 ${F(x.no)}`] : []), mix`날짜 ${F(x.date)}`, ...(x.until ? [mix`유효 기간 ${F(x.until)}`] : []), ...(x.ready ? [mix`다 되는 날(예정) ${F(x.ready)}`] : [])];
   return h(
     'div',
     { class: 'print-list print-table quote-doc', ...SKIP },
@@ -113,6 +115,7 @@ export function clientPage(x: Paper): HTMLElement {
       ),
     ),
     taxed ? p([x.tax === 'within' ? '줄마다의 단가와 금액은 부가세가 든 값입니다.' : '줄마다의 단가와 금액에는 부가세가 들어 있지 않습니다.'], 'draw-how') : null,
+    x.ready ? p(['다 되는 날은 지금 넣은 시간으로 셈한 예정이고, 약속한 날이 아닙니다.'], 'draw-how') : null,
     x.sum.extras.some((e) => e.amount === null) ? p(['「별도」로 적은 것은 합계에 들어 있지 않습니다.'], 'draw-how') : null,
     ...(x.changes.length ? [h('h4', {}, uiText('앞 견적과 달라진 것')), h('ul', {}, ...x.changes.map((m) => h('li', {}, ...mixNodes(m))))] : []),
     x.terms ? h('div', { class: 'pack-keep' }, h('h4', {}, uiText('조건')), ...x.terms.split('\n').map((s) => h('p', { class: 'quote-terms' }, s))) : null,

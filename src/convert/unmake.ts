@@ -144,15 +144,21 @@ export function cellsOf(lo: number, hi: number, cuts: readonly (readonly number[
 /** 줄 하나가 부품의 살을 지나는 구간들. 닫히지 않은 것은 처음부터 끝까지 */
 export function runsAt(q: Float64Array, l: readonly number[], a: number, b: number, c: number, x: number, y: number): number[] {
   const out: number[] = [];
-  for (const k of l) {
-    const [x0, y0, x1, y1, x2, y2] = [q[k + b]!, q[k + c]!, q[k + 3 + b]!, q[k + 3 + c]!, q[k + 6 + b]!, q[k + 6 + c]!];
-    const [e0, e1, e2] = [(x1 - x0) * (y - y0) - (y1 - y0) * (x - x0), (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1), (x0 - x2) * (y - y2) - (y0 - y2) * (x - x2)];
+  for (let t = 0; t < l.length; t++) {
+    const k = l[t]!;
+    const y0 = q[k + c]!, y1 = q[k + 3 + c]!, y2 = q[k + 6 + c]!;
+    if (y0 < y ? y1 < y && y2 < y : y0 > y && y1 > y && y2 > y) continue;
+    const x0 = q[k + b]!, x1 = q[k + 3 + b]!, x2 = q[k + 6 + b]!;
+    if (x0 < x ? x1 < x && x2 < x : x0 > x && x1 > x && x2 > x) continue;
+    const e0 = (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0), e1 = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1), e2 = (x0 - x2) * (y - y2) - (y0 - y2) * (x - x2);
     const s = e0 + e1 + e2;
+    if (!s) continue;
     // 603차: 두 삼각형이 나눠 가진 변 위의 점은 한쪽만 센다. 둘 다 세면 짝이 어긋나 살이 없는 것이 된다
-    const on = (e: number, ax: number, ay: number, bx: number, by: number): boolean => (e ? e > 0 === s > 0 : (by > ay || (by === ay && bx < ax)) === s > 0);
-    if (s && on(e0, x0, y0, x1, y1) && on(e1, x1, y1, x2, y2) && on(e2, x2, y2, x0, y0)) out.push((e1 * q[k + a]! + e2 * q[k + 3 + a]! + e0 * q[k + 6 + a]!) / s);
+    const up = s > 0;
+    if ((e0 ? e0 > 0 : y1 > y0 || (y1 === y0 && x1 < x0)) !== up || (e1 ? e1 > 0 : y2 > y1 || (y2 === y1 && x2 < x1)) !== up || (e2 ? e2 > 0 : y0 > y2 || (y0 === y2 && x0 < x2)) !== up) continue;
+    out.push((e1 * q[k + a]! + e2 * q[k + 3 + a]! + e0 * q[k + 6 + a]!) / s);
   }
-  out.sort((p, r) => p - r);
+  if (out.length > 1) out.sort((p, r) => p - r);
   return out.length % 2 ? [out[0]!, out.at(-1)!] : out;
 }
 export function lookAlong(i: Seen, j: Seen, a: number, near: number): Look | null {

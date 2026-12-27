@@ -253,6 +253,25 @@ export interface Feature {
   mouth: string;
 }
 const mid = (b: Box, a: Axis): number => (b[0][a] + b[1][a]) / 2;
+/** 축 k로 뚫은 둥근 구멍: 가운데와 가장 큰 반지름. 둥글지 않으면 null */
+interface Disc {
+  k: Axis;
+  c: V3;
+  r: number;
+}
+function discOf(f: Feature, pts: readonly V3[]): Disc | null {
+  if (f.main || f.ids.length < 12) return null;
+  const c = ([0, 1, 2] as const).map((x) => mid(f.box, x)) as V3;
+  for (const k of [0, 1, 2] as const) {
+    const [u, v] = ([0, 1, 2] as const).filter((x) => x !== k) as [Axis, Axis];
+    const r = f.ids.reduce((m, i) => Math.max(m, Math.hypot(pts[i]![u] - c[u], pts[i]![v] - c[v])), 0);
+    // 점이 모두 가운데가 같은 원 위에 있다(층이 진 구멍이면 원마다 여섯 넘게)
+    const rings = new Map<number, number>();
+    for (const i of f.ids) { const d = Math.round(20 * Math.hypot(pts[i]![u] - c[u], pts[i]![v] - c[v])); rings.set(d, (rings.get(d) ?? 0) + 1); }
+    if (rings.size < 4 && [...rings.values()].every((n) => n >= 6)) return { k, c, r };
+  }
+  return null;
+}
 
 /** 부품 하나의 구멍과 홈. a: 늘리는 쪽 */
 export function featuresOf(b: Body, body: number, a: Axis, [lo, hi]: readonly [number, number]): Feature[] {
@@ -598,6 +617,22 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
       if (p - lo < Math.min(m0, 1) - EPS || hi - q < Math.min(m1, 1) - EPS) stops.push({ why: 'out', axis: a, i: bodies[k]!.i, by: Math.max(lo - p, q - hi) });
     }
     if (stops.some((x) => x.why === 'out' && x.i === bodies[k]!.i)) continue;
+    // 620차: 둥근 구멍은 두른 네모가 아니라 원으로 견준다. 대각선으로 놓인 두 구멍은 네모의 귀만 겹친다(반지름 2와 2.5가 5.0 떨어진 레일과 경첩의 구멍을 겹친다며 짓지 않았다)
+    const disc = own.map((i) => features[i]!).reduce((m, f) => m.set(f, discOf(f, bodies[k]!.pts)), new Map<Feature, Disc | null>());
+    /** 두 구멍이 늘리는 쪽으로 by만큼 어긋난 자리에서 겹치나. 판의 두께 쪽으로 겹치는 것은 위에서 보았다 */
+    const crossed = (f: Feature, g: Feature, by: number, near: number): boolean => {
+      const [p, q] = [disc.get(f), disc.get(g)];
+      if (p && q && p.k !== q.k) return true;
+      const c = p?.k ?? q?.k;
+      if (c === undefined) return true;
+      let far = 0;
+      for (const x of [0, 1, 2] as const) if (x !== c) {
+        const [[u0, u1], [v0, v1]] = [p ? [p.c[x]!, p.c[x]!] : [f.box[0][x], f.box[1][x]], q ? [q.c[x]!, q.c[x]!] : [g.box[0][x], g.box[1][x]]].map(([a0, a1]) => [a0!, a1!] as const) as [readonly [number, number], readonly [number, number]];
+        const d = x === a ? by : 0;
+        far = Math.hypot(far, Math.max(0, v0 + d - u1, u0 - v1 - d));
+      }
+      return far < (p?.r ?? 0) + (q?.r ?? 0) + near;
+    };
     const sorted = own.filter((i) => !filled.has(i)).sort((x, y) => mid(features[x]!.box, a) - mid(features[y]!.box, a));
     for (let x = 0; x < sorted.length; x++) for (let y = x + 1; y < sorted.length; y++) {
       const [i, j] = [sorted[x]!, sorted[y]!];
@@ -606,9 +641,10 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
       const whole = f.main || g.main || f.comp === g.comp;
       // 앞뒤에서 판 두 홈의 바닥이 꼭 만나는 것도 겹친 것이다: 살이 남지 않는다
       const near = whole ? -EPS : 0.05;
-      if (Math.abs(shift[i]! - shift[j]!) <= EPS || f.box[1][a] > g.box[0][a] + EPS || !others.every((c) => f.box[0][c] < g.box[1][c] + near && g.box[0][c] < f.box[1][c] + near)) continue;
+      const by = shift[j]! - shift[i]!;
+      if (Math.abs(by) <= EPS || (f.box[1][a] > g.box[0][a] + EPS && (whole || crossed(f, g, 0, near))) || !others.every((c) => f.box[0][c] < g.box[1][c] + near && g.box[0][c] < f.box[1][c] + near)) continue;
       const [p, q] = [moved(f, i), moved(g, j)];
-      if (whole ? p[1] > q[0] - 0.1 : p[1] > q[0] + EPS && q[1] > p[0] + EPS) stops.push({ why: 'hit', axis: a, i: bodies[k]!.i });
+      if (whole ? p[1] > q[0] - 0.1 : p[1] > q[0] + EPS && q[1] > p[0] + EPS && crossed(f, g, by, -EPS)) stops.push({ why: 'hit', axis: a, i: bodies[k]!.i });
     }
   }
   // ── 옮기기 ──

@@ -71,6 +71,7 @@ const REFS: Record<string, [number, string]> = {
   'poolview.ts': [1, 'describedby 1(여러 현장의 원판 값의 칸 → 그 줄의 이름)'],
   'loadview.ts': [1, 'describedby 1(포장과 출고의 읽지 못한 값의 칸 → 까닭 글, 고치면 뗌)'],
   // 605차
+  'leadview.ts': [1, 'describedby 1(공정 시간과 납기의 읽지 못한 수의 칸 → 까닭 글, 고치면 뗌)'],
   'quoteview.ts': [1, 'describedby 1(견적서의 읽지 못한 값의 칸 → 까닭 글, 고치면 뗌)'],
   'goodsview.ts': [3, 'describedby 3(철물 목록의 줄마다 셀지 고르는 칸, 597차 세는 층의 머리와 소품의 칸 → 그 줄의 이름)'],
   'labelview.ts': [1, 'describedby 1(이름표 인쇄의 잘못 친 칸 → 까닭 글, 고치면 뗌)'],
@@ -99,7 +100,7 @@ const REFS: Record<string, [number, string]> = {
   'vcb.ts': [2, 'describedby 1(측정값 칸 → 알림 글) · for 1(측정값 칸 이름표)'],
 };
 /** 속성마다 두는 줄 수(합 30 — 592차 가구 번호 칸 둘 +2,  유입 ④-1 파일 주소 창 +4, 503차 여는 동안 영역 +1, 565차 재단 배치 칸 +1, 571차 이름표 칸 +1, 579차 각재 자르기 칸 +1, 588차 가공 도면의 번호 칸 +1) */
-const BY_ATTR: Record<string, number> = { 'aria-labelledby': 9, 'aria-describedby': 42, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
+const BY_ATTR: Record<string, number> = { 'aria-labelledby': 9, 'aria-describedby': 43, 'aria-controls': 4, 'aria-owns': 1, for: 3 };
 /** 파일마다 [id를 만드는 줄 수, 만드는 id] */
 const MAKES: Record<string, [number, string]> = {
   // 503차: busy-bar(여는 중 덮개의 진행 막대 — 덮개는 늘 하나)
@@ -117,6 +118,7 @@ const MAKES: Record<string, [number, string]> = {
   'stockview.ts': [3, 'stock-error · pool-stock-error(발주 목록의 까닭 — 저마다 하나) · -sites · -shops-열쇠(이름을 골라 넣을 목록 — list가 가리킴)'],
   'poolview.ts': [2, 'pool-price-error(여러 현장의 원판 값 — 하나) · pool-price-N(줄의 이름 — 차례)'],
   'loadview.ts': [1, 'load-error(판 부품 탭의 포장과 출고 — 하나)'],
+  'leadview.ts': [1, 'lead-error(공정 시간과 납기의 까닭 — 묶음에 하나)'],
   'quoteview.ts': [1, 'quote-error(판 부품 탭의 견적서 — 하나)'],
   'goodsview.ts': [1, 'goods-N(판 부품 탭의 철물 목록의 줄 이름 — 줄마다 하나)'],
   'edgeview.ts': [1, 'edge-error-N(판 부품 탭의 엣지로 고른 재질마다 하나 — 차례)'],

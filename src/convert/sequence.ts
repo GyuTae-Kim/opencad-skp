@@ -7,6 +7,7 @@
  * - 남는 토막도 부품처럼 떼어 낸다. 가장자리에 붙은 여유까지 걷을지는 고른다(tidy)
  * - 나누는 줄은 자리에서 다시 찾는다. 길이로 켤 것과 폭으로 켤 것 가운데 고른 쪽을 먼저 보고, 톱이 못 하는 켜기면 할 수 있는 쪽을 먼저 본다. auto면 두 가지를 모두 지어 못 하는 켜기 · 조기대를 옮기는 수 · 켜는 수가 적은 것을 쓴다.
  *   끝까지 자를 수 있게 놓인 네모들은 어느 줄로 먼저 나눠도 나머지가 여전히 끝까지 잘리므로, 되돌아가 다시 찾지 않는다
+ * - 620차: 그렇게 놓은 것이 조각을 하나씩 끝까지 켤 때보다 많이 옮기면 하나씩 켠다
  * - 조기대를 덜 옮기기: 지금 켤 수 있는 것 가운데 조기대가 그대로인 것을 먼저 켠다. 옮겨야 하면 그 치수로 켤 것이 지금 모두 끝나는 치수를, 없으면 지금 가장 많이 켤 수 있는 치수를 고른다. 같으면 큰 조각부터다
  * - 같은 치수인지는 적히는 자릿수까지로 본다(step): 글이 같으면 옮기지 않고, 글이 다르면 옮긴다
  * - 끝까지 자를 수 없게 놓였으면 짓지 않고 서로 물린 것들을 준다(stuck)
@@ -247,8 +248,8 @@ interface Piece {
   from: number;
   side: SawStep['side'];
 }
-/** 조각들에서 이어지는 켜기를 차례로 놓는다. steps에 이어 적는다 */
-function arrange(saw: Saw, kerf: number, open: Piece[], steps: SawStep[], now: number | null): void {
+/** 조각들에서 이어지는 켜기를 차례로 놓는다. steps에 이어 적는다. one: 조각을 하나씩 끝까지(plainMoves의 차례) */
+function arrange(saw: Saw, kerf: number, open: Piece[], steps: SawStep[], now: number | null, one = false): void {
   /** 치수마다 아직 켤 것의 수 */
   const left = new Map<number, number>();
   const count = (n: Node | null): void => {
@@ -265,7 +266,7 @@ function arrange(saw: Saw, kerf: number, open: Piece[], steps: SawStep[], now: n
   const free = (c: Cut, p: Piece): boolean => c.lead && saw.flags(c, p.room).far;
   while (list.length) {
     const all = list.flatMap((p) => p.cuts.map((cut) => ({ p, cut, key: free(cut, p) ? null : saw.key(cut, p.room) })));
-    let some = all.filter((x) => x.key === null || x.key === now);
+    let some = one ? all.slice(0, 1) : all.filter((x) => x.key === null || x.key === now);
     if (!some.length) {
       const by = new Map<number, { run: number; area: number }>();
       for (const { p, key } of all) {
@@ -297,9 +298,11 @@ function arrange(saw: Saw, kerf: number, open: Piece[], steps: SawStep[], now: n
       return { room, ids, done: ids.length > 0 && !cuts.length };
     };
     list = list.filter((x) => x !== p);
+    const rest_ = list.length;
     last = null;
     const kept = out(a, p.node.kept, 'kept')!;
     const rest = out(b, p.node.left, 'left');
+    if (one) list = [...list.slice(rest_), ...list.slice(0, rest_)];
     steps.push({ axis: cut.axis, at: cut.at, low: cut.low, room: p.room, from: p.from, side: p.side, ...saw.flags(cut, p.room), moved, lead: cut.lead, kept, left: rest });
   }
 }
@@ -368,7 +371,13 @@ function orderOf(b: SawBoard, r: SawRules, first: 'rip' | 'cross', marks: readon
   // 따라간 원판도 처음부터 하나씩 켰을 때와 견준다
   const whole = had && saw.tree([0, 0, ...b.size], b.boxes.map((_, i) => i), AXES[first]);
   const plain = whole && !('stuck' in whole) ? plainMoves(saw, [whole], null) : before + plainMoves(saw, pieces.map((p) => p.node), had?.now ?? null);
+  // 620차: 지금 가장 많이 켤 치수부터 고른 것이 드물게는 하나씩 끝까지 켜는 것보다 많이 옮긴다(9 대 8). 그러면 하나씩 켠다
+  const known = steps.length;
   arrange(saw, b.kerf, pieces, steps, had?.now ?? null);
+  if (steps.slice(known).reduce((n, s) => n + Number(s.moved), 0) > plainMoves(saw, pieces.map((p) => p.node), had?.now ?? null)) {
+    steps.length = known;
+    arrange(saw, b.kerf, pieces, steps, had?.now ?? null, true);
+  }
   steps.forEach((s, k) => { for (const o of [s.kept, s.left]) if (o?.done) for (const i of o.ids) when[i] = k; });
   return { steps, moves: steps.reduce((n, s) => n + Number(s.moved), 0), plain, cant: steps.filter((s) => s.over || (s.far && !s.lead)).length, first, when, stuck: null };
 }

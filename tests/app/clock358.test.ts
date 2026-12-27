@@ -74,6 +74,8 @@ const SITES: Site[] = [
   { file: 'src/app/pool.ts', has: 'const when = stamped(', clock: 'wall', why: '② 모음에서 그 파일로 옮긴 표시를 누른 때 적기(초 — 다른 기기의 표시와 합칠 때 늦게 누른 쪽을 가린다, 619차)' },
   { file: 'src/app/shopview.ts', has: 'const when = stamped(', clock: 'wall', why: '② 작업장의 표시를 누른 때 적기(〃)' },
   { file: 'src/app/shoplist.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 작업장에 남은 것을 인쇄한 날짜 보이기(619차)' },
+  { file: 'src/app/leadlist.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 공정 시간과 납기를 인쇄한 날짜 보이기(620차)' },
+  { file: 'src/app/leadview.ts', has: 'const t = new Date();', clock: 'wall', why: '② 오늘이 며칠이고 지금 몇 시인가(620차 — 시작하는 날을 비우면 오늘 남은 시간부터. 날은 이 기기의 시간대로 읽어 번호로만 셈한다)' },
   { file: 'src/app/stepview.ts', has: 'const date = ', clock: 'wall', why: '② 조립 설명서를 인쇄한 날짜 보이기(603차)' },
   { file: 'src/app/keep.ts', has: 'now = Date.now()', clock: 'wall', why: '② 파일마다 고친 것을 적은 때 저장(593차 — 다시 연 날의 날짜로 보이고, 자리가 모자라면 오래된 파일부터 버린다)' },
   { file: 'src/app/sheetlay.ts', has: 'const today = ', clock: 'wall', why: '② 도면 한 벌을 인쇄한 날짜 보이기 — 표제란과 도면 목록(600차)' },
@@ -130,6 +132,7 @@ function scan(): { file: string; line: number; text: string; clock: Clock }[] {
  * 열쇠 「파일:가짜인 시계」, 값 [자리 수, 까닭]. 타이머만 가짜(시계 둘 다 진짜)인 자리는 시계를 한쪽만 옮기지 않아 셈 밖
  */
 const ONE_SIDED: Record<string, [sites: number, why: string]> = {
+  'tests/app/leadview620.test.ts:Date': [1, '오늘이 며칠인지(벽시계)만 정한다 — 기다림과 조각 나누기는 진짜 시계로'],
   'tests/app/bfcache277.test.ts:Date': [1, '최근 문서 시각 — 앱이 벽시계로 저장하고 다른 탭이 쓴 시각과 차례를 견줌'],
   'tests/app/extreme267.test.ts:Date': [1, '장면 하나 재생(369차) — 앱 길은 시계를 읽지 않고 넘기기 시계(가짜)만 걸며, 시험 마감 3초는 가짜 Date로 잼'],
   'tests/app/hiddentab286.test.ts:performance': [1, '걷기 걸음 — 코어 그림 틀 시각(단조)만 읽음'],
@@ -196,7 +199,7 @@ describe('358차 (A) 시간 재기 — 차이·제한은 단조 시계, 시각 �
     // 565차: 단조 14 → 16(재단 배치를 나눠 셈하는 한 몫의 끝 — 둘)
     // 555차: 단조 13 → 14(시트 높이에 맞춘 카메라로 보기 기록의 지금 칸 고치기 — refitView)
     // 596차: 단조 21 → 23(새로 자를 것을 견주는 첫 몫의 끝 — 둘)
-    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([65, 38, 23, 4]);
+    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([67, 40, 23, 4]);
   });
 
   it('(1) 판정: 벽시계 자리는 모두 ② 보이기·저장, 단조·대체 꼴은 ① 차이·제한 — 대체 꼴은 한 줄 한 꼴(두 시계를 섞어 빼지 않음 ③④)', () => {
