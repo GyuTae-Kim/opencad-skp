@@ -46,6 +46,8 @@ export interface KeptQuote {
   terms?: string;
   /** 앞 견적과 달라진 것을 견적서에도 적는다 */
   tell?: true;
+  /** 620차: 다 되는 날(공정 시간과 납기에서 셈한 예정)도 적는다 */
+  ready?: true;
   sent: Sent[];
 }
 export const freshQuote = (): KeptQuote => ({ lines: [], more: [], to: '', no: '', date: '', until: '', sent: [] });
@@ -89,7 +91,7 @@ export function readQuote(v: unknown): KeptQuote | null {
     more: list(x.m).flatMap((l): Extra[] => { const [name, n, per, cost, part] = list(l); return typeof name === 'string' ? [{ name: str(name), n: price(n), per: str(per, 40), price: price(cost, true), part: part === true }] : []; }),
     ...(rules ? { rules } : {}),
     to: str(x.to, TEXT), no: str(x.no), date: typeof x.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.d) ? x.d : '', until: str(x.u),
-    ...(typeof x.c === 'string' ? { terms: str(x.c, TEXT) } : {}), ...(x.w === true ? { tell: true as const } : {}),
+    ...(typeof x.c === 'string' ? { terms: str(x.c, TEXT) } : {}), ...(x.w === true ? { tell: true as const } : {}), ...(x.e === true ? { ready: true as const } : {}),
     sent: list(x.s).flatMap(readSent).slice(0, SENT),
   };
 }
@@ -97,11 +99,11 @@ export const packQuote = (q: KeptQuote): Obj => ({
   l: q.lines.map((x) => ({ n: x.nos, ...(x.name ? { a: x.name } : {}), ...(x.mat ? { m: x.mat } : {}), ...(x.price !== undefined ? { c: x.price } : {}), ...(x.hours ? { h: x.hours } : {}), ...(x.gain ? { g: x.gain } : {}), ...(x.off ? { o: true } : {}), ...(x.pic ? { p: x.pic } : {}) })),
   m: q.more.map((x) => [x.name, x.n, x.per, x.price, x.part]),
   ...(q.rules ? { r: packRules(q.rules) } : {}),
-  to: q.to, no: q.no, d: q.date, u: q.until, ...(q.terms !== undefined ? { c: q.terms } : {}), ...(q.tell ? { w: true } : {}),
+  to: q.to, no: q.no, d: q.date, u: q.until, ...(q.terms !== undefined ? { c: q.terms } : {}), ...(q.tell ? { w: true } : {}), ...(q.ready ? { e: true } : {}),
   s: q.sent.slice(0, SENT).map((x) => ({ t: x.at, n: x.no, s: x.currency, x: x.tax, l: x.lines.map(({ nos, name, size, one }) => [nos, name, size, one]), m: x.extras.map(({ name, amount }) => [name, amount]), a: x.total })),
 });
 /** 적어 둘 것이 있는가 */
-export const someQuote = (q: KeptQuote): boolean => !!(q.lines.length || q.more.length || q.rules || q.to || q.no || q.date || q.until || q.terms !== undefined || q.tell || q.sent.length);
+export const someQuote = (q: KeptQuote): boolean => !!(q.lines.length || q.more.length || q.rules || q.to || q.no || q.date || q.until || q.terms !== undefined || q.tell || q.ready || q.sent.length);
 
 /** 저장이 막혔을 때 이 창의 것 */
 let session: Firm | null = null;

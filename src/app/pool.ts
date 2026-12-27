@@ -24,6 +24,7 @@ import { depthName } from '../convert/dxf';
 import { carryLaid, cutKeys, dropped, isHeld, type Laid, type LaidSheet, packLaid, readLaid, type Spot, tidy } from './laid';
 import type { Rip } from './drawview';
 import type { PlateCut } from './edgeview';
+import { isDay } from './leaddates';
 import { fileText as F, joinMixed, type Mixed } from './filetext';
 import type { KeptMatch } from './keep';
 import type { Board, Boards, Odd } from './matchjob';
@@ -114,6 +115,9 @@ export interface Job {
   site: string;
   sets: number;
   rush?: true;
+  /** 620차: 약속한 날과 재료가 들어오는 날(날의 번호 — leaddates.ts) */
+  due?: number;
+  ready?: number;
   unit: 'mm' | 'in';
   rows: JobRow[];
   /** 가구 번호와 이름 */
@@ -151,6 +155,8 @@ export interface Pool {
   letters: 'ko' | 'en';
   /** 610차: 장부(stock.ts)에 적는 이 모음의 이름 */
   title?: string;
+  /** 620차: 공정 시간과 납기의 시작하는 날(없으면 오늘)과, 받은 차례대로 하는가(없으면 약속한 날이 급한 것부터) */
+  lead?: { from?: number; queue?: true };
 }
 export const emptyPool = (letters: Pool['letters']): Pool => ({ jobs: [], next: 1, same: new Map(), done: { list: [] }, gone: [], letters });
 export const jobNo = (id: number, no: number): number => id * SITE + no;
@@ -248,7 +254,7 @@ export interface PoolList {
   owner(row: number, nth: number): Unit | null;
   whose(row: number, nth: number): Unit | null;
 }
-const pieceAt = (job: Job, copy: number, p: PieceId): PieceId => ({ at: `${job.id}.${copy}:${p.at}`, path: p.path && markOf(`${job.id}.${copy} ${p.path}`), own: p.own && markOf(`${job.id}.${copy} ${p.own}`) });
+export const pieceAt = (job: Pick<Job, 'id'>, copy: number, p: PieceId): PieceId => ({ at: `${job.id}.${copy}:${p.at}`, path: p.path && markOf(`${job.id}.${copy} ${p.path}`), own: p.own && markOf(`${job.id}.${copy} ${p.own}`) });
 function markOf(s: string): string {
   let a = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) a = Math.imul(a ^ s.charCodeAt(i), 0x01000193);
@@ -278,7 +284,7 @@ export function poolTagger({ jobs }: Pick<Pool, 'jobs'>, { at }: Pick<PoolList, 
   };
 }
 /** 현장의 어느 부품인가 */
-const jobAt = (at: string): { job: number; copy: number; at: string } | null => { const m = /^(\d+)\.(\d+):(.*)$/.exec(at); return m && { job: Number(m[1]), copy: Number(m[2]), at: m[3]! }; };
+export const jobAt = (at: string): { job: number; copy: number; at: string } | null => { const m = /^(\d+)\.(\d+):(.*)$/.exec(at); return m && { job: Number(m[1]), copy: Number(m[2]), at: m[3]! }; };
 
 export function poolList(pool: Pick<Pool, 'jobs' | 'same'>, unit: 'mm' | 'in'): PoolList {
   const boards = boardsOf(pool);
@@ -456,7 +462,7 @@ export function replaceJob(pool: Pool, id: number, next: Job): number {
   // 616차: 고친 파일에서 묶은 적이 없으면 모음에서 고른 묶음을 잇는다: 그 파일에 아직 있는 판끼리만
   const ids = new Set(next.fronts?.map((x) => x.id));
   const groups = next.groups ?? old.groups?.flatMap((g) => { const own = g.ids.filter((id) => ids.has(id)); return own.length > 1 ? [{ ...g, ids: own }] : []; });
-  const job: Job = { ...next, id, site: old.site, sets: old.sets, ...(old.rush ? { rush: true } : {}), ...(groups?.length || next.groups ? { groups } : {}) };
+  const job: Job = { ...next, id, site: old.site, sets: old.sets, ...(old.rush ? { rush: true } : {}), ...(old.due ? { due: old.due } : {}), ...(old.ready ? { ready: old.ready } : {}), ...(groups?.length || next.groups ? { groups } : {}) };
   const mine = (x: Pick<Spot, 'no'>): boolean => siteOf(x.no) === id;
   const was: KeptDone = { ...pool.done, list: pool.done.list.filter(mine) };
   const cuts = cutKeys(pool.done);
@@ -593,7 +599,7 @@ const formOf = (jobs: readonly Job[]): 1 | 2 => (jobs.some((x) => x.rows.some((r
 const flat = ({ kits, ...job }: Job): Record<string, unknown> => ({ ...job, ...(kits ? { kits: kits.map(pack) } : {}) });
 export const jobFile = (job: Job): string => `${JSON.stringify({ app: APP, kind: 'parts', v: formOf([job]), job: flat(job) })}\n`;
 export const poolFile = (pool: Pool): string => `${JSON.stringify({ app: APP, kind: 'pool', v: formOf(pool.jobs), ...packPool(pool) })}\n`;
-const packPool = ({ jobs, next, each, same, done, gone, letters, title }: Pool): Record<string, unknown> => ({ jobs: jobs.map(flat), next, ...(each ? { each } : {}), ...(title ? { title } : {}), same: [...same], done: { ...packDone(done), ...(done.laid ? { n: packLaid(done.laid) } : {}) }, gone, letters });
+const packPool = ({ jobs, next, each, same, done, gone, letters, title, lead }: Pool): Record<string, unknown> => ({ jobs: jobs.map(flat), next, ...(each ? { each } : {}), ...(title ? { title } : {}), ...(lead ? { lead } : {}), same: [...same], done: { ...packDone(done), ...(done.laid ? { n: packLaid(done.laid) } : {}) }, gone, letters });
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : {});
@@ -692,7 +698,7 @@ const frontOf = (rows: readonly (JobRow | null)[]): Read<JobFront> => rec<JobFro
 const ID = /^(?:[0-9a-f]{8}|@[\w/-]{1,60})(?:~\d{1,5})?$/;
 const groupOf = rec<KeptMatch>({ ids: (v) => { const l = many((x) => (typeof x === 'string' && ID.test(x) ? x : undefined))(v); return l?.length ? l : undefined; }, grain: one('', 'v', 'h'), join: one('gap', 'kerf'), line: one('', 'v', 'h'), gap: (v) => (real(v) && v >= 0 && v < 1e5 ? v : undefined) }, {});
 function readJob(v: unknown): Job | null {
-  const { id, key, file, site, sets, rush, unit, rows, units, tapes, bars, rec: kept, goods: had } = obj(v);
+  const { id, key, file, site, sets, rush, due, ready, unit, rows, units, tapes, bars, rec: kept, goods: had } = obj(v);
   const tools = list(obj(v).kits).map(read);
   const kits = tools.every((s): s is HoleSet => !!s) ? tools : [];
   const goods = many(goodOf)(had);
@@ -713,7 +719,7 @@ function readJob(v: unknown): Job | null {
     else delete draw.kits;
   }
   return {
-    id, key, file, site, sets, unit, rows: own as JobRow[], ...(rush === true ? { rush: true } : {}),
+    id, key, file, site, sets, unit, rows: own as JobRow[], ...(rush === true ? { rush: true } : {}), ...(isDay(due) ? { due } : {}), ...(isDay(ready) ? { ready } : {}),
     units: list(units).flatMap((x): [number, string][] => { const [no, name] = list(x); return whole(no, 1) && word(name) ? [[no, name]] : []; }),
     tapes: list(tapes).flatMap((x): Job['tapes'] => { const [layer, mat, thick] = list(x); return word(layer, 20) && word(mat) && real(thick) ? [[layer, mat, thick]] : []; }),
     ...(goods ? { goods } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(groups ? { groups } : {}) } : {}), ...(whole(bars, 1) ? { bars } : {}), ...(kits.length ? { kits } : {}), ...(kept ? { rec: kept } : {}),
@@ -736,7 +742,7 @@ export function readPool(text: string): { pool: Pool } | { job: Job } | 'new' | 
   const laid = readLaid(obj(e.done).n);
   const most = jobs.reduce((m, x) => Math.max(m, x!.id), 0);
   return { pool: {
-    jobs: jobs as Job[], next: whole(e.next, most + 1, 901) ? e.next : most + 1, ...(e.each === true ? { each: true } : {}), letters: e.letters === 'en' ? 'en' : 'ko', ...(word(e.title, 500) && e.title ? { title: e.title } : {}),
+    jobs: jobs as Job[], next: whole(e.next, most + 1, 901) ? e.next : most + 1, ...(e.each === true ? { each: true } : {}), letters: e.letters === 'en' ? 'en' : 'ko', ...(word(e.title, 500) && e.title ? { title: e.title } : {}), ...((({ from, queue }): Pick<Pool, 'lead'> => (isDay(from) || queue === true ? { lead: { ...(isDay(from) ? { from } : {}), ...(queue === true ? { queue: true } : {}) } } : {}))(obj(e.lead))),
     same: new Map(list(e.same).flatMap((x): [string, string][] => { const [a, b] = list(x); return word(a, 2000) && word(b, 2000) ? [[a, b]] : []; })),
     gone: list(e.gone).flatMap((x): Pool['gone'] => { const [id, site] = list(x); return whole(id, 1, 900) && word(site) ? [[id, site]] : []; }),
     done: tidy({ ...done, ...(laid ? { laid } : {}) }),

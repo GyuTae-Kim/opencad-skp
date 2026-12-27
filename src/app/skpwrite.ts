@@ -9,30 +9,42 @@
 const enc = new TextEncoder();
 
 export function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const n = parts.reduce((a, p) => a + p.length, 0);
+  let n = 0;
+  for (let i = 0; i < parts.length; i++) n += parts[i]!.length;
   const out = new Uint8Array(n);
-  let o = 0;
-  for (const p of parts) {
-    out.set(p, o);
-    o += p.length;
-  }
+  join(out, 0, parts);
   return out;
+}
+/** 조각들을 o부터 잇는다. 짧은 조각은 하나씩 적는 편이 set보다 빠르다 */
+function join(out: Uint8Array, o: number, parts: readonly Uint8Array[]): void {
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]!;
+    const n = p.length;
+    if (n > 32) out.set(p, o);
+    else for (let k = 0; k < n; k++) out[o + k] = p[k]!;
+    o += n;
+  }
 }
 
 export function u16(v: number): Uint8Array {
   return new Uint8Array([v & 0xff, (v >> 8) & 0xff]);
 }
 
+function put32(b: Uint8Array, o: number, v: number): void {
+  b[o] = v;
+  b[o + 1] = v >>> 8;
+  b[o + 2] = v >>> 16;
+  b[o + 3] = v >>> 24;
+}
+
 export function u32(v: number): Uint8Array {
   const b = new Uint8Array(4);
-  new DataView(b.buffer).setUint32(0, v >>> 0, true);
+  put32(b, 0, v);
   return b;
 }
 
 export function i32(v: number): Uint8Array {
-  const b = new Uint8Array(4);
-  new DataView(b.buffer).setInt32(0, v, true);
-  return b;
+  return u32(v);
 }
 
 /** 가장 짧은 리틀 엔디언 정수(번호 꼴) */
@@ -79,8 +91,14 @@ export const packedIds = (ids: readonly number[]): Uint8Array =>
 
 /** [u16 꼬리표][u32 길이][내용] */
 export function tlv(tag: number, ...payload: Uint8Array[]): Uint8Array {
-  const body = concat(payload);
-  return concat([u16(tag), u32(body.length), body]);
+  let n = 0;
+  for (let i = 0; i < payload.length; i++) n += payload[i]!.length;
+  const out = new Uint8Array(6 + n);
+  out[0] = tag;
+  out[1] = tag >> 8;
+  put32(out, 2, n);
+  join(out, 6, payload);
+  return out;
 }
 
 export const idBox = (id: number): Uint8Array => tlv(0x05dc, tlv(0x05de, uintLE(id)));

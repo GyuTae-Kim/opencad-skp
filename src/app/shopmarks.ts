@@ -307,9 +307,11 @@ export function stamped(when: readonly Timed[] | undefined, was: ReadonlyMap<str
     const [a, b] = [was.get(key) ?? 0, now.get(key) ?? 0];
     if (a === b) continue;
     const { t } = out.get(key) ?? { t: [] as number[] };
+    // 620차: 앞 단계를 푼 것은 뒤 단계까지 푼 것이다. 이 기기에서 하지 않은 단계에도 적어야, 앞 단계를 다시 누른 뒤에도 저쪽의 앞선 표시가 되살아나지 않는다
+    const undone = off !== null && did(a, off) && !did(b, off);
     for (const s of ALL) {
       const on = !(a & bit(s)) && !!(b & bit(s));
-      const gone = (!!(a & bit(s)) && !(b & bit(s))) || (off === s && did(a, s) && !did(b, s));
+      const gone = (!!(a & bit(s)) && !(b & bit(s))) || (undone && !(b & bit(s)) && (s === off || off === 1 || (s <= 3 && s > off!)));
       if (on || gone) { while (t.length < s) t.push(0); t[s - 1] = on ? at : 0 - at; }
     }
     out.set(key, { path: pathOf(key), t });
@@ -338,7 +340,8 @@ export function mergeMarks(mine: MarkSide, theirs: MarkSide): Merged {
     for (const { m, t } of sides) ALL.forEach((s, k) => {
       const v = Math.abs(t[k] ?? 0);
       if (m & bit(s)) on[k] = Math.max(on[k]!, v);
-      else if (v && !did(m, s)) off[k] = Math.max(off[k]!, v);
+      // 620차: 「잘랐음」을 푼 뒤 더한 단계만 다시 눌렀으면 잘린 것으로 보이지만, 푼 것은 푼 것이다: 그 앞에 저쪽에서 한 단계까지 되살아났다
+      else if (v && (t[k]! < 0 || !did(m, s))) off[k] = Math.max(off[k]!, v);
     });
     let now = 0;
     ALL.forEach((s, k) => {

@@ -187,3 +187,22 @@ describe('614차: 가구의 치수를 바꾼다', () => {
     expect(fillLoops([loops[0]!, ring(2, 40, 10)], (i) => pts[i]!)).toBeNull();
   });
 });
+
+describe('620차: 두 쪽에서 판 구멍', () => {
+  const pair = (y: number, z: number, depth = 11): Drill[] => [{ on: 'x+', at: [37, 300], r: 2.5, depth, n: 24 }, { on: 'x-', at: [y, z], r: 2, depth: 9, n: 24 }];
+  it('반대쪽에서 판 두 둥근 구멍은 두른 네모가 아니라 원으로 견준다: 5.0 떨어지면 짓고, 4.2면 짓지 않는다', async () => {
+    // 위의 구멍은 위 끝에서의 거리를 지키므로 줄인 만큼 내려온다: (3, 4)와 (3, 3)
+    const go = async (h: number): Promise<string[]> => (await size([['판', [0, 0, 0], drilled([18, 400, 700], pair(40, 420))]], [null, null, h])).r.stops.map((s) => s.why);
+    expect([await go(584), await go(583)]).toEqual([[], ['hit']]);
+    // 앞뒤로 먼저 겹쳐 있던 것도 본다: 네모끼리는 처음부터 겹치지만 원은 5.7 떨어져 있었다
+    const near = async (h: number): Promise<string[]> => (await size([['판', [0, 0, 0], drilled([18, 400, 700], [{ on: 'x+', at: [37, 347], r: 3, depth: 11, n: 24 }, { on: 'x-', at: [41, 351], r: 2.5, depth: 9, n: 24 }])]], [null, null, h])).r.stops.map((s) => s.why);
+    expect([await near(701), await near(697)]).toEqual([[], ['hit']]);
+  });
+  it('같은 자리에 두 쪽에서 판 막힌 구멍이 판 속에서 지나치면 뚫린 구멍이다. 전에는 구멍이 없는 판이거나 판이 아니라고 했다', () => {
+    const told = (drills: Drill[]): unknown => { const scene = read([['칸막이', [0, 0, 0], drilled([18, 450, 340], drills), 30]]); const { rows, other } = scenePlates(scene, scopeOf(scene))!.list; return rows.length ? [rows[0]!.holes, rows[0]!.depths, !!rows[0]!.side] : other.map((x) => x.why); };
+    const two = (r: number, depth: number, n = [24, 24]): Drill[] => (['x+', 'x-'] as const).map((on, k) => ({ on, at: [60, 100], r, depth, n: n[k]! }));
+    expect([told(two(2.5, 11)), told(two(17.5, 12.5)), told(two(2.5, 7))]).toEqual([[1, [], false], [1, [], false], [0, [7], false]]);
+    // 자리가 다르거나 크기가 다른 둘은 하나로 보지 않고, 모르는 구멍이 있다고 말한다
+    expect((told([two(2.5, 11)[0]!, two(4, 11)[1]!]) as unknown[])[2]).toBe(true);
+  });
+});

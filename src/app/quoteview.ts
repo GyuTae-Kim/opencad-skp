@@ -37,6 +37,7 @@ import { names } from './platetext';
 import { MARGIN, PAPERS } from './printscale';
 import type { MeshCut, PlateList } from './protocol';
 import { type Ask, type Change, changesOf, type Extra, inside, type Quoted, quoted, ROUNDS, type Rules, sameSent, type Sent, STEPS, partText, TAXES } from './quote';
+import { dayName } from './leaddates';
 import { clientCsv, clientPages, type Maker, makerCsv, makerPage, type Paper, partOf } from './quotepaper';
 import { editFirm, type Firm, freshQuote, type KeptLine, type KeptQuote, loadFirm, packQuote, someQuote } from './quotestore';
 import { gather } from './sizeview';
@@ -51,6 +52,8 @@ export interface QuoteHost {
   camera(): CameraState | null;
   cuts(): MeshCut[];
   track(format: 'csv'): void;
+  /** 620차: 공정 시간과 납기에서 셈한 다 되는 날. 셈할 수 없으면 null */
+  finish(): Promise<number | null>;
 }
 /** 견적의 한 줄이 될 것. nos: 가구 번호(0: 나누지 않음, −1: 어느 가구에도 들지 않은 것) */
 interface Row {
@@ -98,6 +101,8 @@ export class QuoteView {
   /** 쳤지만 아직 적지 않은 것이 있다: 다시 그려 칸이 없어지기 전에 적는다 */
   private dirty = false;
   private printing = false;
+  /** 620차: 다 되는 날을 적으라고 했는데 셈하지 못했다 */
+  private unready = false;
   private said: Mixed[] = [];
   /** 견줄 앞 견적(sent의 몇째) */
   private against = 0;
@@ -402,8 +407,10 @@ export class QuoteView {
       lines.push({ name: this.title(r), size: info?.size ?? null, mat: mat ? [F(mat)] : (info?.mat ?? []), count: r.nos.length, one: q.lines[i]!.one!, amount: q.lines[i]!.amount!, svg: await this.pic(r) });
     }
     const day = kept.date ? new Date(`${kept.date}T12:00:00`) : new Date();
+    const end = kept.ready ? await this.host.finish() : null;
+    this.unready = !!kept.ready && end === null;
     return {
-      firm, to: kept.to, no: kept.no, date: day.toLocaleDateString(lang), until: kept.until, terms: kept.terms ?? firm.terms, currency: this.currency, tax: this.rules.tax, rate: this.rules.rate,
+      firm, to: kept.to, no: kept.no, date: day.toLocaleDateString(lang), until: kept.until, ready: end === null ? '' : dayName(end, lang, { dateStyle: 'long' }), terms: kept.terms ?? firm.terms, currency: this.currency, tax: this.rules.tax, rate: this.rules.rate,
       lines, extras: this.extras, sum: { extras: q.extras, net: q.net, tax: q.tax, total: q.total }, changes: (kept.tell && (await this.changes(now))) || [], unit, digits, lang, size: (s) => s.map((v) => fmtNum(v / per, digits)).join(' × '),
     };
   }
@@ -474,7 +481,7 @@ export class QuoteView {
         const sheet = h('div', { class: 'print-sheet print-pack print-quote', 'aria-hidden': 'true', ...SKIP, translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:${MARGIN}mm}`), ...pages);
         // 앱이 정하는 제목의 원문으로 되돌린다(app.ts setDoc — 번역층이 화면 언어로 옮긴다). 그사이 다른 문서를 열었으면 제목은 그 문서의 것이다
         printPages(sheet, sheet.querySelector('img') ?? undefined, () => { if (this.list === list) document.title = `${isolateText(d.name)} - ${metadataForLanguage('ko').siteName}`; });
-        this.said = [[`모두 ${fmtCount(pages.length)}쪽`]];
+        this.said = [[`모두 ${fmtCount(pages.length)}쪽`], ...(this.unready ? [['다 되는 날은 셈하지 못해 적지 않았습니다. 「공정 시간과 납기」에서 드는 시간을 넣으세요.']] : [])];
       }
       this.record(sent);
     } catch (e) {
@@ -698,6 +705,9 @@ export class QuoteView {
     const tell = h('input', { type: 'checkbox', 'data-quote': 'tell' });
     tell.checked = !!kept.tell;
     tell.addEventListener('change', () => { if (tell.checked) kept.tell = true; else delete kept.tell; this.save(); this.said = []; });
+    const ready = h('input', { type: 'checkbox', 'data-quote': 'ready' });
+    ready.checked = !!kept.ready;
+    ready.addEventListener('change', () => { if (ready.checked) kept.ready = true; else delete kept.ready; this.save(); this.said = []; });
     const text = (id: 'no' | 'until', label: string): HTMLElement => this.input(id, label, kept[id], [], (v, done) => { kept[id] = v; if (done) this.save(); });
     const steps = STEPS.map((n) => [String(n), this.money(BigInt(n))] as const);
     const size = h('select', { class: 'nest-input', 'data-quote': 'paper' }, ...Object.entries(PAPERS).map(([value, [, , name]]) => h('option', { value }, name)));
@@ -731,6 +741,7 @@ export class QuoteView {
       h('div', { class: 'file-acts' }, plus),
       h('h4', { class: 'nest-head' }, '받는 사람과 업체'),
       h('div', { class: 'nest-fields' }, this.input('to', '받는 사람', kept.to, [], (v, done) => { kept.to = v; if (done) this.save(); }), text('no', '견적 번호'), h('label', { class: 'nest-field' }, h('span', {}, '날짜(비우면 오늘)'), day), text('until', '유효 기간'), this.input('firm', '업체 이름', firm.name, [], (v, done) => this.setFirm({ name: v }, done))),
+      h('label', { class: 'prow opt' }, ready, h('span', { class: 'name' }, '다 되는 날도 적기(「공정 시간과 납기」에서 셈한 예정)')),
       this.area('contact', '업체의 연락처', firm.contact, (v, done) => this.setFirm({ contact: v }, done)),
       this.logo(),
       this.area('terms', '조건', kept.terms ?? firm.terms, (v, done) => { kept.terms = v; this.setFirm({ terms: v }, done); if (done) this.save(); }),

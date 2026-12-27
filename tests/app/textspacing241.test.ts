@@ -155,6 +155,9 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['부품으로(조립한 채) 쌀 가구와 따로 쌀 것(〃 — 606차)', [['loadview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['견적에 넣을 가구(〃 — 605차)', [['quoteview.ts', /h\('label', \{ class: 'prow opt cost-name' \}, on, h\('span', \{ class: 'name', /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['견적서의 「달라진 것을 견적서에도 적기」(〃)', [['quoteview.ts', /h\('label', \{ class: 'prow opt' \}, tell, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['견적서의 「다 되는 날도 적기」(〃 — 620차)', [['quoteview.ts', /h\('label', \{ class: 'prow opt' \}, ready, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['공정 시간과 납기의 하는 공정(〃 — 620차)', [['leadview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name' \}, NAMES\[k\]!\)\)/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['공정 시간과 납기의 「실제로 걸린 만큼 늘리거나 줄여 어림하기」(〃)', [['leadview.ts', /h\('label', \{ class: 'prow opt' \}, on, h\('span', \{ class: 'name' \}, '실제로/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['여러 현장의 「급함」(〃 — 609차)', [['poolview.ts', /h\('label', \{ class: 'prow opt' \}, rush, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['발주 목록의 「이 현장의 몫으로 잡아 두기」(〃 — 610차)', [['stockview.ts', /h\('label', \{ class: 'prow opt' \}, mine, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['발주서에 「값도 적기」(〃 — 610차)', [['stockview.ts', /h\('label', \{ class: 'prow opt' \}, priced, h\('span', \{ class: 'name' \}, /], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -378,6 +381,9 @@ const SPACING: Readonly<Record<string, Cell>> = {
   // 616차: 재질에 넣은 그림의 작은 본 — 글 없음
   '.finish-pic': { row: 132, way: 'none', text: '재질의 그림(탭)' },
   '.pitch-chip > img': { row: 133, way: 'none', text: '〃(제안서의 종이)' },
+  // 620차 공정 시간과 납기: 막대는 글이 없고(시간은 그 아래에), 요일은 칸이 글만큼 넓어진다(표가 굴러간다)
+  '.lead-bar': { row: 134, way: 'none', text: '그날 그 공정의 자리가 일하는 몫의 막대' },
+  '.lead-chart small': { row: 135, way: 'grows', text: '날마다의 막대의 요일' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -397,7 +403,7 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 133 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 135 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
@@ -452,11 +458,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 52곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 55곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(52);
+    expect(NAME_ROWS.length).toBe(55);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

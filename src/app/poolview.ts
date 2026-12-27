@@ -42,6 +42,9 @@ import { loadPaper, savePaper } from './paperstore';
 import { noTextOf, setLetters, siteLetter } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { asksOf, backOf, boardsFor, countsOf, emptyPool, type Job, jobFile, jobNo, joinable, kinOf, kitsIn, leftIn, lotsOf, type Pool, poolFile, poolList, type PoolList, poolTagger, readPool, removeJob, replaceJob, setSets, siteOf, spreadMatch, syncJob, tintOf } from './pool';
+import { poolNeeds as leadNeeds } from './leadneeds';
+import { LeadView } from './leadview';
+import { mergePools, shared } from './poolmerge';
 import { loadPool, loadSame, savePool, saveSame } from './poolstore';
 import { MatchView } from './matchview';
 import { pressing } from './press';
@@ -88,6 +91,8 @@ export class PoolView {
   private readonly shop: ShopView;
   /** 610차: 모은 배치와 현장마다의 엣지 · 철물로 살 것 */
   private readonly stock: StockView;
+  /** 620차: 모은 현장들의 공정 시간과 납기 */
+  private readonly lead: LeadView;
   /** 611차: 무늬를 이을 묶음. 616차부터 현장마다 고친다. 앞을 보는 판을 담지 않은 현장(앞에 모은 것)의 것은 그 파일에서 고른 그대로다 */
   private readonly runs: NestMatch = ((view: PoolView): NestMatch => ({
     asks: () => view.asks(),
@@ -168,10 +173,21 @@ export class PoolView {
       wrote: () => { const p = pool(); if (p.title) return; p.title = title(); this.store(); },
       gather: (site) => poolNeeds(pool(), this.nest, this.bars, site, this.run), lend: (of) => this.nest.lend(of),
     }, doc);
+    this.lead = this.leads();
   }
 
   // ───────────────────────── 모음 ─────────────────────────
 
+  private leads(): LeadView {
+    const pool = (): Pool => state.pool!;
+    return new LeadView({
+      many: true, rows: () => this.now?.list.rows ?? [], title: () => uiText('여러 현장'), track: (f) => this.host.track(f), changed: () => {},
+      needs: async () => { if (!this.now || !state.pool?.jobs.length) return null; for (const job of pool().jobs) await this.keepOf(job); return this.now ? leadNeeds({ pool: pool(), now: this.now, boards: this.nest.boardsOf()?.sheets ?? null, kept: (job) => this.keeps.get(job.key)?.mineNow?.done }) : null; },
+      plan: () => pool().lead ?? {}, setPlan: ({ from, queue }) => { const p = pool(); if (from === undefined && !queue) delete p.lead; else p.lead = { ...(from === undefined ? {} : { from }), ...(queue ? { queue: true } : {}) }; this.store(); },
+      dates: (i) => { const { due, ready } = pool().jobs[i] ?? {}; return { due, ready }; },
+      setDates: (i, { due, ready }) => { const job = pool().jobs[i]!; if (due === undefined) delete job.due; else job.due = due; if (ready === undefined) delete job.ready; else job.ready = ready; this.store(); },
+    }, this.d);
+  }
   private get unit(): 'mm' | 'in' {
     return inchy(this.d) ? 'in' : 'mm';
   }
@@ -206,6 +222,7 @@ export class PoolView {
     if (!pool) return void (this.now = null);
     setLetters(pool.letters);
     this.now = pool.jobs.length || pool.done.laid ? poolList(pool, this.unit) : null;
+    this.lead.set();
     const { now } = this;
     if (!keep) this.rematch();
     if (!now) return [this.nest, this.labels, this.bars, this.draws, this.shop].forEach((x) => x.set(null));
@@ -337,6 +354,8 @@ export class PoolView {
     const got = readPool(this.before);
     this.before = '';
     if (got && got !== 'new' && 'pool' in got) state.pool = got.pool;
+    // 620차: 합친 표시는 저마다의 파일에도 적혔다: 그것도 되돌리지 않으면 다음에 열 때 다시 이어진다
+    if (state.pool) this.back();
     this.done(['되돌렸습니다'], 'more');
   }
   /** 고친 다음: 기억하고 다시 짓고 그린다 */
@@ -426,7 +445,8 @@ export class PoolView {
         if (!state.pool?.jobs.length && !state.pool?.done.laid) return await this.use(got.pool);
         this.other = got.pool;
         this.host.show();
-        return this.land('take');
+        // 비우는 단추에 먼저 닿지 않게
+        return this.land(shared(state.pool!, got.pool).length ? 'merge' : 'take');
       }
       const got = await this.host.read(file, (f) => { const bar = this.body?.querySelector('progress'); if (bar && alive()) bar.value = f; });
       if (!alive()) return;
@@ -463,6 +483,34 @@ export class PoolView {
     for (const job of known) syncJob(pool, job, this.keeps.get(job.key)!.mineNow!.done);
     this.back();
     this.done([`저장한 모음을 열었습니다. 현장 ${fmtCount(pool.jobs.length)}곳`], 'mode');
+  }
+
+  /** 620차: 다른 기기의 모음에서 표시와 자르기 시작한 원판을 이 모음에 */
+  private async merge(theirs: Pool): Promise<void> {
+    const pool = state.pool!;
+    const turn = ++this.turn;
+    for (const job of [...pool.jobs, ...theirs.jobs]) await this.keepOf(job);
+    if (turn !== this.turn || state.pool !== pool) return;
+    this.other = null;
+    this.snap();
+    const back = this.before;
+    const got = mergePools(pool, theirs, (job) => this.keeps.get(job.key)?.mineNow?.done);
+    for (const job of got.added) syncJob(pool, job, this.keeps.get(job.key)?.mineNow?.done);
+    this.back();
+    this.before = back;
+    const sites = (l: readonly Job[]): string => l.map((x) => `${siteLetter(x.id)} ${x.site}`).join(', ');
+    this.done(joinMixed([
+      [`표시를 합쳤습니다. 이 기기에 새로 더해진 부품 ${fmtCount(got.more)}개. 둘이 다르면 단계마다 늦게 누른 쪽입니다.`],
+      ...(got.less.length ? [[`한쪽에서 풀어 풀린 부품 ${fmtCount(got.less.length)}개는 아래에 있습니다.`]] : []),
+      ...(got.added.length ? [mix`새로 든 현장: ${F(sites(got.added))}`] : []),
+      ...(got.moved.length ? [mix`두 기기에서 글자가 다른 현장입니다. 저쪽에서 뽑은 이름표의 글자와 다릅니다: ${F(sites(got.moved))}`] : []),
+      ...(got.apart.length ? [mix`한쪽에서 고친 파일로 바꿔 합치지 못한 현장입니다. 같은 파일로 바꾼 뒤 다시 합치세요: ${F(got.apart.map((x) => x.site).join(', '))}`] : []),
+      ...(got.full.length ? [mix`단계를 더할 자리가 없어 옮기지 못한 단계: ${F(got.full.join(', '))}`] : []),
+      ...(got.spare ? [[`벌 수가 달라 쓰지 못한 표시 ${fmtCount(got.spare)}개`]] : []),
+      ...(got.begun ? [[`저쪽 기기의 파일에서 자르기 시작한 원판에 든 부품 ${fmtCount(got.begun)}개가 있습니다. 여기서 또 자르지 않게 그 파일의 표시도 옮기세요.`]] : []),
+      ...(got.other ? [['두 기기에서 자르던 원판의 배치가 다릅니다. 부품이 겹치는 원판은 이 기기의 것을 씁니다.']] : []),
+    ], ' '), 'more');
+    this.shop.released(got.less);
   }
 
   // ───────────────────────── 말 ─────────────────────────
@@ -566,6 +614,7 @@ export class PoolView {
       h('p', { class: 'cmp-status pool-said', role: 'status', ...SKIP }, ...mixNodes(busy ? mix`읽는 중: ${F(busy)}` : this.said)),
       busy ? h('progress', { max: 1, 'aria-label': '파일을 읽는 중…', style: 'width:100%' }) : '',
       ...this.asking(btn),
+      ...(some ? this.shop.lessRows() : []),
     );
     if (!some) return;
     if (state.lost) body.append(hint('이 브라우저에 두지 못했습니다. 창을 닫기 전에 「모음 저장」으로 남기세요.'));
@@ -591,7 +640,7 @@ export class PoolView {
       hint(`자를 것 ${fmtCount(left)}개 남음`),
       hint('작업장 화면에서 표시하면 저마다의 파일에도 이어집니다. 여러 벌이면 모든 벌을 자른 부품만 그 파일에서 자른 것이 됩니다.'),
       ...this.costs(),
-      ...(pool.jobs.length ? [this.fold('stock', '가진 재료와 발주', (el) => this.stock.render(el, true))] : []),
+      ...(pool.jobs.length ? [this.fold('stock', '가진 재료와 발주', (el) => this.stock.render(el, true)), this.fold('lead', '공정 시간과 납기', (el) => this.lead.render(el, true))] : []),
       this.fold('draws', '가공 도면 인쇄', (el) => this.draws.render(el)),
       this.fold('labels', '이름표 인쇄', (el) => this.labels.render(el)),
     );
@@ -609,7 +658,8 @@ export class PoolView {
   /** 바꿀지 묻는 상자 */
   private asking(btn: (id: string, name: string, run: () => void) => HTMLButtonElement): HTMLElement[] {
     const { ask, other } = this;
-    if (other) return [h('div', { class: 'pool-ask', role: 'group', 'aria-label': '저장한 모음 열기' }, h('p', {}, '지금 모아 둔 것을 비우고 저장한 모음을 엽니다. 지금 것을 남기려면 먼저 「모음 저장」을 누르세요.'), h('div', { class: 'file-acts' }, btn('take', '비우고 열기', () => void this.use(other)), btn('leave', '취소', () => { this.other = null; this.done(['저장한 모음을 열지 않았습니다.'], 'more'); })))];
+    const both = other ? shared(state.pool!, other).length : 0;
+    if (other) return [h('div', { class: 'pool-ask', role: 'group', 'aria-label': '저장한 모음 열기' }, ...(both ? [h('p', SKIP, uiText(`지금 모음과 같은 현장 ${fmtCount(both)}곳이 들었습니다. 합치면 두 기기의 표시를 단계마다 늦게 누른 쪽으로 잇고, 저쪽에만 있는 현장을 더합니다.`))] : []), h('p', {}, both ? '비우고 열면 지금 모아 둔 것은 없어집니다. 남기려면 먼저 「모음 저장」을 누르세요.' : '지금 모아 둔 것을 비우고 저장한 모음을 엽니다. 지금 것을 남기려면 먼저 「모음 저장」을 누르세요.'), h('div', { class: 'file-acts' }, ...(both ? [btn('merge', '표시 합치기', () => void this.merge(other))] : []), btn('take', '비우고 열기', () => void this.use(other)), btn('leave', '취소', () => { this.other = null; this.done(['저장한 모음을 열지 않았습니다.'], 'more'); })))];
     if (!ask) return [];
     const old = state.pool!.jobs.find((x) => x.id === ask.old);
     if (!old) return [];
