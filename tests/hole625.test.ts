@@ -57,7 +57,8 @@ describe('625차: 콘센트와 전선 구멍', () => {
   it('기억은 넣지 않은 칸을 비운 채로 읽고, 알아볼 수 없는 것만 버린다', () => {
     const l = [hole({ y: null, far: [false, true], all: true }), hole({ id: '@3/1/0~2', shape: 'soft', h: 40, r: 5, x: 0 })];
     expect(readHoles(JSON.parse(JSON.stringify(packHoles(l))))).toEqual(l);
-    expect([readHoles([['x y', 0, 1, 2, 3, 4, 5, 0], ['0123abcd', 9], ['0123abcd', 0, -5, 1e9, 'a']]).map((x) => [x.x, x.y, x.w]), lastingHoles(l)!.length]).toEqual([[[null, null, null]], 1]);
+    // 628차: 자리는 처음 모형의 끝에서 잰 것이라, 벽에 맞춰 끝이 나간 판에서 넣었으면 0보다 작을 수 있다
+    expect([readHoles([['x y', 0, 1, 2, 3, 4, 5, 0], ['0123abcd', 9], ['0123abcd', 0, -5, 1e9, 'a']]).map((x) => [x.x, x.y, x.w]), lastingHoles(l)!.length]).toEqual([[[-5, null, null]], 1]);
   });
 });
 

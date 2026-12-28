@@ -25,6 +25,7 @@
  */
 import { safeStorage } from './backdrop';
 import { isCostKey } from './costkey';
+import { type Deed, DEEDS } from './deeds';
 import { type KeptFit, packFit, readFit } from './fitstore';
 import { digestHex, isGuideKey } from './guidestore';
 import { KEEP_KEY, session } from './keepkey';
@@ -130,6 +131,8 @@ export interface Kept {
   tops?: KeptTop[];
   /** 625차: 판에 낼 콘센트와 전선 구멍(holestore.ts) */
   holes?: KeptHole[];
+  /** 628차: 함께 하는 고침(벽에 맞추기 · 구멍 · 상판 나누기 — deeds.ts). 차례는 늘 정한 대로라 적지 않는다 */
+  deeds?: Deed[];
   /** 625차: 서랍마다 실을 무게와 고른 레일, 발주 목록에 넣은 레일(railstore.ts) */
   rails?: KeptRails;
   /** 606차: 현장에 보낼 묶음을 싸는 법. 싼 묶음과 실은 것은 done.load에 있다 */
@@ -194,7 +197,12 @@ export interface Found {
 }
 
 type Obj = Record<string, unknown>;
-const timeOf = (e: unknown): number => { const t = obj(e)?.t; return typeof t === 'number' && Number.isFinite(t) ? t : 0; };
+/** 628차: 마지막으로 쓴 때와 파일 이름의 지문은 「@」에 적는다. 전에 적던 t와 n은 약속한 날(620차)과 레일(625차)도 써서, 그것이 있는 파일은 가장 오래된 것이 되고 이름으로 이어지지 않았다 */
+const headOf = (e: unknown): unknown[] => list(obj(e)?.['@']);
+const timeOf = (e: unknown): number => { const t = headOf(e)[0] ?? obj(e)?.t; return typeof t === 'number' && Number.isFinite(t) ? t : 0; };
+const fileOf = (e: unknown): unknown => headOf(e)[1] ?? obj(e)?.n;
+/** 이 판이 아는 칸들. 628차: 다시 쓸 때 그대로 두는 것은 이 밖의 칸뿐이다. 전에는 623차부터 더한 칸이 빠져, 마지막 구멍이나 이음을 지워도 다시 열면 되살아났다 */
+const KNOWN: ReadonlySet<string> = new Set([...'mgosfrpqhkcdbyuliajwvtxz$en+@']);
 const obj = (v: unknown): Obj | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : null);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const whole = (v: unknown, most: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= most;
@@ -294,6 +302,8 @@ export function readKept(v: unknown): Kept | null {
   if (holes.length) out.holes = holes;
   const rails = readRails(e.n);
   if (rails) out.rails = rails;
+  const deeds = DEEDS.filter((k) => list(e['+']).includes(k));
+  if (deeds.length) out.deeds = deeds;
   if (p) out.pack = { off: words(p.x), ...(p.w === true ? { worked: true } : {}), ...(p.f === true ? { finish: true } : {}), ...(p.a === true ? { whole: true } : {}), ...(p.c === true ? { cost: true } : {}), ...(words(p.m).length ? { more: words(p.m) } : {}) };
   return out;
 }
@@ -324,6 +334,7 @@ export const packKept = (k: Kept): Obj => ({
   ...(k.tops?.length ? { $: packTops(k.tops) } : {}),
   ...(k.holes?.length ? { e: packHoles(k.holes) } : {}),
   ...(k.rails ? { n: packRails(k.rails) } : {}),
+  ...(k.deeds?.length ? { '+': k.deeds } : {}),
   ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.wood ? { t: k.aside.wood } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
 });
 /** 적어 둘 것이 있는가 */
@@ -565,7 +576,7 @@ export class Keep {
       let hits = own.filter(has).length;
       const known = hits > 0 && 2 * hits >= own.length;
       if (!known) {
-        if (obj(e)!.n !== this.file) {
+        if (fileOf(e) !== this.file) {
           if (hits) few.push({ rec, exact: false, at: timeOf(e), known: true, hits });
           continue;
         }
@@ -621,14 +632,13 @@ export class Keep {
     if (!rec && !Object.hasOwn(files, key)) return;
     /** 새것부터 */
     const keys = Object.keys(others).filter((k) => isGuideKey(k) && obj(others[k])).sort((a, b) => timeOf(others[b]) - timeOf(others[a]));
-    const { m: _m, g, o, s, f, r, p, q, h, k: _k, c, d, b, y, u, l, i: _i, j: _j, w: _w, ...rest } = old ?? {};
-    void _w;
-    void [_, _m, g, o, s, f, r, p, q, h, _k, c, d, b, y, u, l, _i, _j];
+    const rest = Object.fromEntries(Object.entries(old ?? {}).filter(([k]) => !KNOWN.has(k)));
+    void _;
     /** 594차: 부품 번호가 저장한 글의 대부분이다. 자리가 모자라면 오래된 파일의 부품 번호(602차: 와 자르기 시작한 배치)부터, 그다음 오래된 파일을 버린다: 새 파일이 앞 판의 번호까지 갖고 있다 */
     const light = (k: string): unknown => { const { q: _q, ...x } = obj(others[k])!; void _q; const { n: laid, ...marks } = obj(x.d) ?? {}; return laid ? { ...x, d: marks } : x; };
     const n = keys.length;
     const sizes = keys.map((k) => [others[k], light(k)].map((x) => JSON.stringify(x).length + k.length + 4));
-    const mine = rec ? { [key]: { ...rest, t: now, n: this.file, ...packKept(rec) } } : {};
+    const mine = rec ? { [key]: { ...rest, t: now, n: this.file, '@': [now, this.file], ...packKept(rec) } } : {};
     let cut = 0;
     for (let sum = JSON.stringify(mine).length + sizes.reduce((v, x) => v + x[0]!, 0); cut < 2 * n && sum > CHARS; cut++) sum -= cut < n ? sizes[n - 1 - cut]![0]! - sizes[n - 1 - cut]![1]! : sizes[2 * n - 1 - cut]![1]!;
     const put = (own: Obj): boolean => {
@@ -655,10 +665,10 @@ export class Keep {
       const cuts = cutKeys(done);
       const own = (l: Laid['sheets']): Laid['sheets'] => l.filter((x) => isHeld(x, cuts));
       this.failed = true;
-      for (const slim of [{ ...done, laid: { ...laid, sheets: own(laid.sheets), ...(laid.bars ? { bars: own(laid.bars) } : {}) } }, done]) if (put({ [key]: { ...rest, t: now, n: this.file, ...packKept({ ...rec, done: slim }) } })) return;
+      for (const slim of [{ ...done, laid: { ...laid, sheets: own(laid.sheets), ...(laid.bars ? { bars: own(laid.bars) } : {}) } }, done]) if (put({ [key]: { ...rest, t: now, n: this.file, '@': [now, this.file], ...packKept({ ...rec, done: slim }) } })) return;
     }
     // 이 파일의 부품 번호만으로도 넘치면 가구의 것이라도 둔다
-    if (rec?.parts) put({ [key]: { ...rest, t: now, n: this.file, ...packKept({ ...rec, parts: undefined }) } });
+    if (rec?.parts) put({ [key]: { ...rest, t: now, n: this.file, '@': [now, this.file], ...packKept({ ...rec, parts: undefined }) } });
     this.failed = !!rec;
   }
 }

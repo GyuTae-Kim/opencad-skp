@@ -4,7 +4,7 @@
  * 597차: 어느 묶음을 철물로 셀지 고르는 데 드는 표(app/goods.ts)를 목록과 함께 준다. 견줄 때는 철물의 조각을 두 판에서 모두 빼고 견준다: 지금 판은 화면이 뺀 것 그대로, 앞 판은 고른 것을 같은 셈에 넣어
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
-import type { GoodsPicks, MeshResult, MeshScope, PlateBit, PlateGoods, PlateList, PlatePiece, PlateRow } from '../app/protocol';
+import type { FitAsk, GoodsPicks, MeshResult, MeshScope, PlateBit, PlateGoods, PlateList, PlatePiece, PlateRow } from '../app/protocol';
 import type { SkpTreeInfo } from '../meta';
 import type { SkpMaterialStat } from '../scene';
 import { apartsOf, boxOf } from '../app/apartmesh';
@@ -156,20 +156,32 @@ export async function finishedPlates(scene: Scene3d, name: string, scope: MeshSc
   const { tree, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
   return { ...out, made: { meshes, lines, meta: { tree, faceRuns, segmentCurves, materialStats } } };
 }
-/** 616차: 필러와 걸레받이를 더하고 구멍을 뚫은 장면(fit.ts)에서 같은 길로 부품을 다시 찾는다 */
-export async function fittedPlates(scene: Scene3d, name: string, scope: MeshScope): Promise<MeshResult> {
+/** 616차: 필러와 걸레받이를 더하고 구멍을 뚫은 장면(fit.ts)에서 같은 길로 부품을 다시 찾는다. 628차: 앞에 한 고침(past)이 있으면 처음 장면에서 차례로 한 다음에 한다. 저마다 앞의 것까지 고친 장면에서 부품을 다시 찾으므로, 깎인 상판의 구멍과 이음도 한 번 고칠 때와 같은 길이다 */
+export async function fittedPlates(first: Scene3d, name: string, scope: MeshScope): Promise<MeshResult> {
   const { fitScene } = await import('./fit');
-  const { fit: ask, ...plates } = scope.plates!;
-  checkScope(scene, scope);
-  const was = scenePlates(scene, scope);
-  if (!was) return { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' };
-  const { scene: next, parts, stops, kept, whole, unsplit } = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), ask!, scope.parts);
-  const out = sceneToPlates(next, name, { ...scope, parts, meshes: next.meshes.length, triangles: next.meshes.reduce((n, m) => n + triCount(m), 0), plates });
+  const { fit: ask, past = [], ...plates } = scope.plates!;
+  checkScope(first, scope);
+  const none: MeshResult = { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' };
+  let [scene, at] = [first, scope];
+  const step = (own: FitAsk): ReturnType<typeof fitScene> | null => {
+    const was = scenePlates(scene, at);
+    if (!was) return null;
+    const got = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), own, at.parts);
+    [scene, at] = [got.scene, { ...scope, parts: got.parts, meshes: got.scene.meshes.length, triangles: got.scene.meshes.reduce((n, m) => n + triCount(m), 0), plates }];
+    return got;
+  };
+  // 앞의 것은 화면이 이미 되는 것을 보고 넘겼다
+  for (const own of past) if (!step(own)) return none;
+  const last = step(ask!);
+  if (!last) return none;
+  const { stops, kept, whole, unsplit } = last;
+  const next = scene;
+  const out = sceneToPlates(next, name, at);
   const { meshes, lines, meta } = next;
   const { tree, treeInfo, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
   // 617차: 눕혀 켠 변이 그 줄의 도면에서 어느 변인지. 이름이 같은 것이 여럿이면 가장 가까운 것
   const mm = mmPerSceneUnit(scene.units);
-  const bevels = ask!.adds.flatMap(({ name: own, bevel }): NonNullable<NonNullable<MeshResult['fitted']>['bevels']> => {
+  const bevels = [...past, ask!].flatMap((x) => x.adds).flatMap(({ name: own, bevel }): NonNullable<NonNullable<MeshResult['fitted']>['bevels']> => {
     if (!bevel || typeof out.plates !== 'object') return [];
     const { rows } = out.plates;
     const all = rows.flatMap((r, row) => (r.names.includes(own) ? (out.lays?.[row] ?? []).map((l) => ({ row, l: l as readonly number[], size: r.size })) : [])).map(({ row, l, size: [L, W] }) => {

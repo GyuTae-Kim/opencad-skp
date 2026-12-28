@@ -177,6 +177,9 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   // 563차: 판 부품 목록 — 이름·재질·태그 잇기(파일 글), 크기(수), 세부(틀 열쇠), CSV 비고(조각마다 사전)
   'app/platesview.ts': [
     ["joinMixed(l.map((x) => [nameText(x)]), ', ');", 'file'],
+    // 628차: 먼저 할 고침들의 이름(앱 글), 함께 고치는 것의 단추의 접근 이름(무엇: 무엇을)
+    ['note: () => (rest(false).length ? mix`', 'same'],
+    ['const btn = (label: string, k: Deed', 'same'],
     // 575차: 두께를 넣었으면 마감 크기와 재단 크기(저마다 틀 열쇠)
     ['...(cut ? [[`마감 ${r.size.map(n)', 'dict'],
     ['`홈 깊이 ${rest.depths', 'dict'],
@@ -598,6 +601,9 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`${put(this.part(i))}: 왼쪽 끝에서 ${', 'dict'],
     ['mix`따내지 않는 것: ${put(some(hits))}`', 'dict'],
     ["'판이 둘로 갈라지거나 통째로 덮임'", 'dict'],
+    // 628차: 맞춘 가구에 하지 못한 것(고친 가구의 머리에 적는다)
+    ["mix`${F(uiText('뚫지 못한 구멍'))}: ${", 'dict'],
+    ["mix`${F(uiText('기둥만큼 따내지 못한 판'))}: ${", 'dict'],
     ['mix`가구 ${F(nos.join(\', \'))}`', 'dict'],
     // 617차 귀에서 드는 폭
     ['가장 많이 드는 것: ${put(who)}, 서랍을', 'dict'],
@@ -787,7 +793,9 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   'app/toppaper.ts': [["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'], ["l.filter(Boolean).join(' · ')", 'same']],
   'app/holeview.ts': [
-    ["text: mix`${put(this.name(i))}: ${put(['낼 판을", 'dict'],
+    ["text: mix`${put(this.name(i))}: ${put([hole.id ? '적어 둔 판이", 'dict'],
+    // 628차: 비스듬하거나 ㄱ자인 판에서 구멍과 같은 줄의 거리
+    ['mix`가장 나온 끝이 아니라 구멍과 같은 줄에서 재면: ${', 'dict'],
     ['text: mix`${put(this.name(i))}: ${F(uiText(LACKS', 'dict'],
     ['text: mix`${put(this.name(i))}: ${put(said)}`', 'dict'],
     ['mix`그 자리에 걸리는 것: ${', 'dict'],
@@ -1220,7 +1228,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 625차 옆벽의 배부름, 콘센트와 전선 구멍, 서랍과 레일: 사전 +17 · 같음 +1 · 수 +7 · 파일 글(레일의 이름) +1 · 화면에 적지 않음 +1
     // 625차 구멍에 걸리는 것이 어느 쪽으로 얼마나 떨어졌는지: 사전 +1
     // 626차 가구마다 확인의 낱낱과 위아래로 여는 문의 자리: 사전 +11 · 같음 +6
-    expect(counts).toEqual({ dict: 539, same: 89, num: 100, file: 69, code: 32 });
+    // 628차 함께 고치는 것과, 구멍과 같은 줄의 거리, 맞춘 가구에 하지 못한 것: 사전 +3 · 같음 +2
+    expect(counts).toEqual({ dict: 542, same: 91, num: 100, file: 69, code: 32 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

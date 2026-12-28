@@ -5846,5 +5846,19 @@
   ", 구멍 {0}개": ", cutouts: {0}",
   "받침에서 떨어질 거리": "clearance from supports",
   "줄 {0}: 곧게 가로지름": "Straight across leg {0}",
-  "적어 둔 이음이 지금의 상판을 벗어납니다. 앱이 찾은 자리로 되돌리거나 이음을 다시 넣으세요": "The saved joints are outside the current worktop. Go back to the positions found by the app or enter the joints again"
+  "적어 둔 이음이 지금의 상판을 벗어납니다. 앱이 찾은 자리로 되돌리거나 이음을 다시 넣으세요": "The saved joints are outside the current worktop. Go back to the positions found by the app or enter the joints again",
+  "적어 둔 판이 지금의 가구에 없습니다. 낼 판을 다시 고르거나 이 구멍을 빼세요": "the saved panel is not in the current furniture. Choose the panel again or remove this hole",
+  "이것을 먼저 한 다음 여기의 것을 다시 셈합니다. 지금 보이는 자리는 그 전의 것입니다": "These are applied first, then the values here are recalculated. The positions shown now are from before that",
+  "함께 고치는 것": "Combined changes",
+  "하는 중…": "In progress…",
+  "하지 못함": "Could not be done",
+  "아직 하지 않음": "Not done yet",
+  "차례로 짓는 중…": "Building step by step…",
+  "차례로 고친 가구로 보기": "View furniture with all changes",
+  "차례로 고친 가구를 보는 중": "Furniture with all changes",
+  "깎을 선을 넣지 못한 상판: 벽 쪽 변에 구멍이나 깎은 데가 있음": "Worktops without a scribe line: the wall-side edge has a hole or a cut",
+  "어느 가구에도 들지 않은 판": "Panels not in any furniture",
+  "하지 못한 것이 있어 그 앞까지만 지었습니다. 까닭은 펴 둔 그 절에 있습니다. 고친 다음 그 절의 단추를 누르면 나머지까지 이어서 합니다.": "One change could not be done, so the furniture was built only up to that point. The reason is in the opened section. Fix it and press the button in that section to continue with the rest.",
+  "부품과 도면, 재단, 셈은 모두 「함께 고치는 것」을 차례로 한 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 고친 모양은 「조립 그림」을 펴면 보입니다.": "Parts, drawings, cutting and calculations all belong to the furniture with the “Combined changes” applied in order. The 3D view still shows the original model. Open “Assembly view” to see the changed shape.",
+  "가장 나온 끝이 아니라 구멍과 같은 줄에서 재면: {0}": "Measured in line with the hole instead of from the outermost end: {0}"
 }

@@ -52,11 +52,13 @@ export interface FitHost {
   installs(): Promise<InstallView | null>;
   goods(): Promise<GoodsView | null>;
   make(ask: FitAsk, step: (f: number) => void): Promise<MeshFile | { why: Mixed }>;
-  open(file: MeshFile, name: string, key: string): void;
+  open(file: MeshFile, name: string, key: string, ask: FitAsk): void;
   light(own: readonly number[]): void;
   track(format: 'dxf' | 'csv'): void;
   /** 617차: 「여러 현장 함께 재단」에 더한다. 못 더했으면 까닭 */
-  gather(file: MeshFile, name: string, key: string): Promise<Mixed | null>;
+  gather(file: MeshFile, name: string, key: string, ask: FitAsk): Promise<Mixed | null>;
+  /** 628차: 함께 고칠 것이 더 있으면 그것까지 차례로 짓는 일을 맡고 true */
+  chain?(gather: boolean): boolean;
   /** 부품 번호를 적은 종이를 인쇄했거나 파일을 저장했다 */
   out(): void;
   /** 626차: 잰 값을 고쳤다 */
@@ -688,19 +690,42 @@ export class FitView {
     const notches = posts.map(({ i, box: b }) => ({ i, ring: ([[b.u0, b.v0], [b.u1, b.v0], [b.u1, b.v1], [b.u0, b.v1]] as const).map(([a, v]) => world([a + r.dx!, v + r.dy, 0])) }));
     return { ask: { adds, cuts, ...(trims.length ? { trims } : {}), ...(notches.length ? { notches } : {}) }, holes, notches: posts };
   }
-  /** gather: 여는 대신 「여러 현장 함께 재단」에 더한다 */
-  private async build(gather = false): Promise<void> {
+  /** 628차: 맞춰 본 벽에 다시 맞춘다(다른 고침과 차례로). 열었으면 true */
+  async redo(): Promise<boolean> {
+    this.opened = true;
+    if (!this.world) await this.run();
+    const at = this.world?.walls.findIndex((x) => x.key === this.kept.on) ?? -1;
+    if (at < 0) return false;
+    if (at !== this.at) { this.at = at; this.bad.clear(); }
+    return this.build(false, true);
+  }
+  /** 628차: 맞춘 가구에 하지 못한 것(뚫지 못한 구멍, 따내지 못한 판, 깎을 선을 넣지 못한 상판) */
+  lost(): Mixed[] {
+    return [
+      ...this.stops.map(({ say, why }) => mix`${F(uiText('뚫지 못한 구멍'))}: ${put(say)} · ${F(uiText(STOPS[why]))}`),
+      ...this.whole.map((x) => mix`${F(uiText('기둥만큼 따내지 못한 판'))}: ${put(this.uncutText(x))}`),
+      ...(this.uncut ? [['깎을 선을 넣지 못한 상판: 벽 쪽 변에 구멍이나 깎은 데가 있음'] as Mixed] : []),
+    ];
+  }
+  private uncutText({ say, why }: FitView['whole'][number]): Mixed {
+    return mix`${put(say)} · ${F(uiText(why === 'edge' ? '판이 둘로 갈라지거나 통째로 덮임' : STOPS[why]))}`;
+  }
+  /** gather: 여는 대신 「여러 현장 함께 재단」에 더한다. 열었으면 true. linked: 차례로 짓는 중이라 다른 고침을 다시 부르지 않는다 */
+  private async build(gather = false, linked = false): Promise<boolean> {
     const r = this.report();
-    if (r.dx === null || this.busy) return;
+    if (r.dx === null || this.busy) return false;
     const { ask, holes, notches } = this.ask(r);
-    if (!ask.adds.length && !ask.cuts.length && !ask.trims?.length && !ask.notches?.length) { this.said = ['더할 필러도 뚫을 구멍도 없습니다.']; return this.draw(); }
+    if (!ask.adds.length && !ask.cuts.length && !ask.trims?.length && !ask.notches?.length) { this.said = ['더할 필러도 뚫을 구멍도 없습니다.']; this.draw(); return false; }
+    this.keepWall();
+    if (!linked && this.host.chain?.(gather)) return false;
+    let ok = false;
     const turn = ++this.turn;
     const alive = (): boolean => turn === this.turn;
     [this.busy, this.failed, this.stops, this.uncut, this.whole] = [true, [], [], 0, []];
     this.draw();
     try {
       const got = await this.host.make(ask, (f) => { const bar = this.body?.querySelector('progress'); if (bar && alive()) bar.value = f; });
-      if (!alive()) return;
+      if (!alive()) return false;
       this.busy = false;
       if ('why' in got) this.failed = got.why;
       else {
@@ -709,20 +734,29 @@ export class FitView {
         this.whole = (got.fitted?.whole ?? []).map(({ notch, why }) => ({ say: joinMixed([this.thing(notches[notch]!.thing), this.part(notches[notch]!.i)]), why }));
         const name = joinMixed([[F(baseName(this.d.name).replace(/\.[^./\\]+$/, ''))], [F(this.kept.walls.find((x) => x.key === this.here!.key)?.name || uiText('현장 벽에 맞춤'))]]);
         if (gather) {
-          const why = await this.host.gather(got, mixText(name), JSON.stringify(ask));
-          if (!alive()) return;
+          const why = await this.host.gather(got, mixText(name), JSON.stringify(ask), ask);
+          if (!alive()) return false;
           if (why) this.failed = why;
           else this.said = ['「여러 현장 함께 재단」에 더했습니다'];
-        } else this.host.open(got, mixText(name), JSON.stringify(ask));
+        } else { this.host.open(got, mixText(name), JSON.stringify(ask), ask); ok = true; }
       }
     } catch (e) {
       console.error(e);
-      if (!alive()) return;
+      if (!alive()) return false;
       [this.busy, this.failed] = [false, ['가구를 짓지 못했습니다.']];
     }
     this.draw();
     // 문을 열어 보던 셈을 짓느라 끊었으면 다시 한다
     if (!this.touches) void this.doors();
+    return ok;
+  }
+  /** 628차: 맞춰 본 벽을 기억한다 */
+  private keepWall(): void {
+    const { key } = this.here!;
+    if (this.kept.on === key) return;
+    this.kept.on = key;
+    const l = { ...structuredClone(this.kept), walls: this.kept.walls.filter((x) => measured(x.site) || x.name) };
+    void this.furn.remember(() => ({ fit: l }));
   }
 
   // ───────────────────────── 화면 ─────────────────────────
@@ -939,7 +973,7 @@ export class FitView {
       ...(r.slack === null && r.spare.some((x) => x.by !== null) ? [list('fit-spare', r.spare.flatMap((x): Mixed[] => (x.by === null ? [] : [[x.by < 0 ? `높이 ${this.len(x.z)}에서 폭이 ${this.len(0 - x.by)} 모자람` : `높이 ${this.len(x.z)}에서 폭이 ${this.len(x.by)} 남음`]])))] : []),
       ...lines.flatMap(({ title, rows }) => (rows.length ? [h('h4', { class: 'nest-head' }, title), list('', rows.map(({ name, text: t }) => mix`${put(name)}: ${put(t)}`))] : [])),
       ...(this.stops.length ? [h('h4', { class: 'nest-head' }, '뚫지 못한 구멍'), list('fit-stops', this.stops.map(({ say, why }) => mix`${put(say)} · ${F(uiText(STOPS[why]))}`))] : []),
-      ...(this.whole.length ? [h('h4', { class: 'nest-head' }, '기둥만큼 따내지 못한 판'), list('fit-stops', this.whole.map(({ say, why }) => mix`${put(say)} · ${F(uiText(why === 'edge' ? '판이 둘로 갈라지거나 통째로 덮임' : STOPS[why]))}`))] : []),
+      ...(this.whole.length ? [h('h4', { class: 'nest-head' }, '기둥만큼 따내지 못한 판'), list('fit-stops', this.whole.map((x) => this.uncutText(x)))] : []),
       ...(this.uncut ? [hint('상판의 벽 쪽 변에 구멍이나 깎은 데가 있어 깎을 선을 판에 넣지 못했습니다. 위에 적은 대로 깎으세요.')] : []),
       ...(lacks.length || held || guests || (long && r.dx !== null) || r.astray.length ? [this.fold('lacks', ['재지 않아 모르는 것'], !fits, list('fit-lacks', [
         ...lacks,

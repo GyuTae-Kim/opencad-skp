@@ -129,6 +129,12 @@ export function shapeOf(top: Pick<Top, 'ring'>, face: P2 | null = null): Shape |
   if (!corners.length) { const { p, d, long, wide } = legs[0]!; if (ring.some((q) => { const v = dot(sub(q, p), d); return v < 0 - wide || v > long + wide; })) return 'shape'; }
   return legs.some((l) => !(l.wide > 1) || !(l.hi > l.lo)) ? 'shape' : { ring, legs, corners, nicks };
 }
+/** 628차: 줄마다 앞 변의 시작점이 처음 모형(old)보다 밖으로 나간 만큼(깎였으면 0보다 작다). 줄의 수가 다르면 0이다 */
+export function outsOf(old: Shape | null, { legs }: Shape): number[] {
+  return legs.map((leg, k) => { const from = old?.legs.length === legs.length ? old.legs[k]! : null; const v = from ? dot(sub(from.p, leg.p), leg.d) : 0; return Math.abs(v) < 0.01 ? 0 : v; });
+}
+/** 기억하는 이음(처음 모형의 앞 변에서 잰 것) → 지금의 앞 변에서 잰 것(by 1), 거꾸로(by −1) */
+export const movedBy = (l: readonly Seam[], out: readonly number[], by: 1 | -1): Seam[] => l.map((x) => ('leg' in x ? { leg: x.leg, s: x.s + by * (out[x.leg] ?? 0) } : x));
 /** 변 i의 시작점에서 along만큼 간 데서 안으로 n 쪽으로 그은 줄이 처음 만나는 둘레 */
 interface Spot {
   /** 둘레의 자리: 변의 번호와 그 안의 비 */

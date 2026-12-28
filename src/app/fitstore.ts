@@ -20,6 +20,8 @@ export interface KeptFit {
   rules: FitRules;
   mat: string;
   thick: number;
+  /** 628차: 맞춰 본 벽(walls의 key). 다른 고침과 이어서 할 때 이 벽에 맞춘다 */
+  on?: string;
 }
 export const FIRST_RULES: Readonly<FitRules> = { least: 10, most: 100, place: 'mid', room: 5, inset: 50, sides: true, between: true, top: true, kick: true, trim: true };
 
@@ -55,16 +57,17 @@ export function readSite(v: unknown): Site | null {
 /** 하나라도 잰 값이 있나 */
 export const measured = (s: Site): boolean => some([...s.widths.flatMap((x) => [x.w, x.l]), ...s.corners.flatMap(cornerOf), ...s.floor.flatMap((x) => [x.back, x.front]), ...s.ceiling.map((x) => x.h), ...s.bow.map((x) => x.out), ...(s.beside ?? []).flat().map((x) => x.out)]) || s.things.length > 0;
 
-export const packFit = (f: KeptFit): Obj => ({ w: f.walls.map((x) => [x.key, x.name, packSite(x.site)]), r: [f.rules.least, f.rules.most, ['mid', 'left', 'right'].indexOf(f.rules.place), f.rules.room, f.rules.inset, ...[f.rules.sides, f.rules.between, f.rules.top, f.rules.kick, f.rules.trim, f.rules.notch ?? true].map(Number)], m: f.mat, t: f.thick });
+export const packFit = (f: KeptFit): Obj => ({ w: f.walls.map((x) => [x.key, x.name, packSite(x.site)]), r: [f.rules.least, f.rules.most, ['mid', 'left', 'right'].indexOf(f.rules.place), f.rules.room, f.rules.inset, ...[f.rules.sides, f.rules.between, f.rules.top, f.rules.kick, f.rules.trim, f.rules.notch ?? true].map(Number)], m: f.mat, t: f.thick, ...(f.on ? { o: f.on } : {}) });
+const isWall = (v: unknown): v is string => typeof v === 'string' && /^(?:u\d{1,9}|p(?:[0-9a-f]{8}|@[\w/-]{1,60}))$/.test(v);
 export function readFit(v: unknown): KeptFit | null {
   const e = obj(v);
   if (!e) return null;
-  const walls = list(e.w).flatMap((x): KeptFit['walls'] => { const [key, name, site] = list(x); const got = readSite(site); return typeof key === 'string' && /^(?:u\d{1,9}|p(?:[0-9a-f]{8}|@[\w/-]{1,60}))$/.test(key) && typeof name === 'string' && got ? [{ key, name: name.slice(0, NAME), site: got }] : []; });
+  const walls = list(e.w).flatMap((x): KeptFit['walls'] => { const [key, name, site] = list(x); const got = readSite(site); return isWall(key) && typeof name === 'string' && got ? [{ key, name: name.slice(0, NAME), site: got }] : []; });
   const [lo, hi, place, room, inset, ...on] = list(e.r);
   const size = (x: unknown, first: number): number => (real(x) && x >= 0 && x < 1e5 ? x : first);
   const F = FIRST_RULES;
   const rules: FitRules = { least: size(lo, F.least), most: size(hi, F.most), place: (['mid', 'left', 'right'] as const)[place as number] ?? 'mid', room: size(room, F.room), inset: size(inset, F.inset), sides: on[0] !== 0, between: on[1] !== 0, top: on[2] !== 0, kick: on[3] !== 0, trim: on[4] !== 0, ...(on[5] === 0 ? { notch: false } : {}) };
-  return { walls, rules, mat: typeof e.m === 'string' && /^(?:[0-9a-f]{8})?$/.test(e.m) ? e.m : '', thick: real(e.t) && e.t > 0 && e.t < 500 ? e.t : 0 };
+  return { walls, rules, mat: typeof e.m === 'string' && /^(?:[0-9a-f]{8})?$/.test(e.m) ? e.m : '', thick: real(e.t) && e.t > 0 && e.t < 500 ? e.t : 0, ...(isWall(e.o) && walls.some((x) => x.key === e.o) ? { on: e.o } : {}) };
 }
 /** 다른 파일로 이을 때: 그 파일에서의 자리로만 적은 벽은 다른 벽일 수 있다 */
 export const lastingFit = (f: KeptFit | undefined): KeptFit | undefined => { const walls = f?.walls.filter((x) => !x.key.includes('@')) ?? []; return f && walls.length ? { ...f, walls } : undefined; };

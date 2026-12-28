@@ -1,0 +1,6 @@
+/**
+ * 628차: 한 가구에 함께 할 수 있는 고침과 하는 차례(platesview.ts) — 벽에 맞추기 → 콘센트와 전선 구멍 → 상판 나누기. 구멍의 자리는 벽에 맞춰 옮겨진 끝에서 재고, 이음은 낸 구멍을 피하므로 늘 이 차례다: 어느 것을 먼저 눌러도 답이 같다.
+ */
+export const DEEDS = ['fit', 'hole', 'top'] as const;
+export type Deed = (typeof DEEDS)[number];
+export const rank = (k: Deed): number => DEEDS.indexOf(k);

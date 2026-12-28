@@ -49,7 +49,8 @@ import type { FinishView, Trial } from './finishview';
 import type { FitView } from './fitview';
 import { held } from './press';
 import type { RunView } from './runview';
-import type { FurnView, Trimmed } from './furnview';
+import { type Deed, DEEDS, rank } from './deeds';
+import type { FurnView, Past, Trimmed } from './furnview';
 import type { CheckView } from './checkview';
 import type { WorkKind } from './costs';
 import type { CostView } from './costview';
@@ -145,6 +146,8 @@ export interface PlatesHost {
   sized?: true;
   /** 617차: 파일 대신 이 장들로 지은 부엌이다: 크기 바꾸기 · 마감 · 벽에 맞추기는 워커가 부엌을 다시 지은 다음에 한다 */
   base?: RunAsk;
+  /** 628차: 처음 모형이나 지은 부엌을 고친 가구다(벽에 맞춤 · 구멍 · 상판을 나눔): 그 처음 화면과, 여기까지 한 고침들, 마지막 고침과 그 앞의 가구 */
+  step?: { root: PlatesView; kind: Deed; past: readonly FitAsk[]; before: Past };
   /** 615차: 지은 가구의 조립 그림이 쓸 3D 보기 */
   apart?: Omit<ApartHost, 'out'>;
   /** 615차: 처음부터 기억한 것으로 볼 것과, 엣지로 볼 재질과 두께(마감을 바꾼 목록) */
@@ -427,6 +430,14 @@ export class PlatesView {
   private resizer: ResizeView | null = null;
   private resizing = false;
   private inner: { view: PlatesView; title: Mixed; kind: Inner } | null = null;
+  /** 628차: 차례로 고친 가구들(마지막이 inner), 함께 할 고침(기억한 것을 읽기 전이면 null), 지금 짓는 것과 하지 못해 멈춘 것, 짓는 일의 차례 */
+  private chain: { kind: Deed; view: PlatesView; title: Mixed }[] = [];
+  private deeds_: Set<Deed> | null = null;
+  private linking: Deed | null = null;
+  private stuck: Deed | null = null;
+  private links = 0;
+  /** 고친 가구를 여는 중인 일 */
+  private opening: Promise<boolean> | null = null;
   /** 615차: 마감 바꿔 보기(누를 때 받는다) */
   private finish: FinishView | null = null;
   private finishing = false;
@@ -890,7 +901,10 @@ export class PlatesView {
   private makeSized(ask: SizeAsk, step: (f: number) => void): Promise<MeshFile | { why: Mixed }> {
     return this.makeAs({ size: ask }, step);
   }
-  private async makeAs(ask: { size: SizeAsk } | { finish: FinishAsk } | { fit: FitAsk } | { keep: KeepAsk } | { run: RunAsk }, step: (f: number) => void): Promise<MeshFile | { why: Mixed }> {
+  private async makeAs(ask: { size: SizeAsk } | { finish: FinishAsk } | { fit: FitAsk; past?: FitAsk[] } | { keep: KeepAsk } | { run: RunAsk }, step: (f: number) => void): Promise<MeshFile | { why: Mixed }> {
+    // 628차: 고친 가구를 또 고칠 때는 처음 파일에서 차례로 다시 한다. 찾는 범위도 처음 화면의 것이다
+    const { step: at } = this.host;
+    if (at && 'fit' in ask) return at.root.makeAs({ fit: ask.fit, past: [...at.past] }, step);
     const maker = new MeshMaker();
     try {
       const { base } = this.host;
@@ -966,8 +980,7 @@ export class PlatesView {
     if (host.doc() !== d || d.plates !== this) return null;
     return new m.FitView({
         show: () => host.show(), installs: () => this.getInstalls(() => host.show()), goods: () => this.getGoods(() => host.show()), make: (fit, step) => this.makeAs({ fit }, step), light: (own) => this.goOwn(own), track: (f) => host.track(f), out: () => this.out(), fresh: () => this.fresh(),
-        open: (file, name, key) => void this.openInner((inner) => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, inner), joinMixed([[F(name)], ['필러와 구멍을 더한 것']]), 'fit'),
-        gather: (file, name, key) => this.gatherViews([{ view: () => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, {}), name, sets: 1 }]),
+        ...this.deedHost('fit', (name) => joinMixed([[F(name)], ['필러와 구멍을 더한 것']])),
     }, d, furn);
   }
   private async toggleFit(): Promise<void> {
@@ -983,6 +996,137 @@ export class PlatesView {
     this.host.show();
     this.body?.querySelector<HTMLElement>('.plate-fit')?.focus({ preventScroll: true });
     if (this.fitting) this.body?.querySelector('.fit')?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  // ───────────────────────── 628차: 고친 가구를 한 번 더 고치기 ─────────────────────────
+  // 벽에 맞추기 → 구멍 → 상판 나누기를 늘 이 차례로 한다: 구멍은 벽에 맞춰 옮겨진 끝에서 재고, 이음은 낸 구멍을 피한다. 그래서 어느 것을 먼저 눌러도 답이 같다.
+  // 넣은 것은 모두 처음 모형의 기억에 있다. 앞의 것을 고쳐 다시 지으면 뒤의 것도 그 가구에서 다시 셈하고, 하지 못하면 그 앞까지만 보이며 까닭을 말한다
+
+  /** 함께 할 고침. 적어 둔 벽이나 구멍이 없으면 할 것이 없다 */
+  private get deeds(): Set<Deed> {
+    const kept = this.furn?.kept;
+    this.deeds_ ??= new Set(kept?.deeds ?? []);
+    return new Set([...this.deeds_].filter((k) => (k === 'fit' ? !!kept?.fit?.on : k === 'hole' ? !!kept?.holes?.length : true)));
+  }
+  private turnDeed(k: Deed, on: boolean): void {
+    const now = this.deeds;
+    if (now.has(k) === on && this.deeds_?.has(k) === on) return;
+    if (on) now.add(k); else now.delete(k);
+    this.deeds_ = now;
+    void this.furn?.remember(() => ({ deeds: now.size ? DEEDS.filter((x) => now.has(x)) : undefined }));
+  }
+  /** 고치는 절마다 같은 것: 지은 가구를 열고, 모으고, 함께 할 것이 더 있으면 차례로 짓는다 */
+  private deedHost(kind: Deed, title: (name: string) => Mixed): { open(file: MeshFile, name: string, key: string, ask: FitAsk): void; gather(file: MeshFile, name: string, key: string, ask: FitAsk): Promise<Mixed | null>; chain(gather: boolean): boolean; note(): Mixed } {
+    const root = this.host.step?.root ?? this;
+    const view = (file: MeshFile, name: string, key: string, ask: FitAsk, inner: Partial<PlatesHost>): Promise<PlatesView> => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, {
+      ...inner, step: { root, kind, past: [...(this.host.step?.past ?? []), ask], before: { furn: this.furn!, pieces: [...(ask.splits ?? []).flatMap((x) => x.pieces.map(() => x.i)), ...ask.adds.map(() => -1)] } },
+    });
+    /** 이 앞에 해야 하는데 아직 하지 않은 것, 뒤에 이어서 할 것 */
+    const rest = (after: boolean): Deed[] => DEEDS.filter((k) => root.deeds.has(k) && (after ? rank(k) > rank(kind) : rank(k) < rank(kind) && !root.chain.some((x) => x.kind === k)));
+    return {
+      open: (file, name, key, ask) => {
+        const at = root.chain.findIndex((x) => x.view === this) + 1;
+        root.opening = root.openInner((inner) => view(file, name, key, ask, inner), title(name), kind, at).then((ok) => {
+          if (!ok) return false;
+          root.turnDeed(kind, true);
+          if (!root.linking) void root.link(at + 1);
+          return true;
+        });
+      },
+      gather: (file, name, key, ask) => this.gatherViews([{ view: () => view(file, name, key, ask, {}), name, sets: 1 }]),
+      chain: (gather) => {
+        if (!rest(false).length && !(gather && rest(true).length)) return false;
+        root.turnDeed(kind, true);
+        void root.link(0, null, gather);
+        return true;
+      },
+      note: () => (rest(false).length ? mix`${F(uiText('이것을 먼저 한 다음 여기의 것을 다시 셈합니다. 지금 보이는 자리는 그 전의 것입니다'))}: ${F(rest(false).map((k) => uiText(INNER[k].name)).join(', '))}` : []),
+    };
+  }
+  /** 켜 둔 고침을 차례로 짓는다. from: 지은 것 가운데 앞의 몇을 그대로 둘지, until: 이것의 앞까지만 짓고 그 절을 편다, gather: 다 지은 다음 「여러 현장 함께 재단」에 더한다 */
+  private async link(from: number, until: Deed | null = null, gather = false): Promise<void> {
+    if (from < this.chain.length || (!from && this.inner)) this.stepBack(from);
+    const turn = ++this.links;
+    [this.linking, this.stuck] = [null, null];
+    // 방금 고친 것을 기억에 적은 다음에 본다
+    if (!(await this.furn?.ready()) || turn !== this.links) return;
+    for (const k of DEEDS) {
+      if (until && rank(k) >= rank(until)) break;
+      if (!this.deeds.has(k) || this.chain.some((x) => x.kind === k) || (this.chain.length && rank(k) < rank(this.chain.at(-1)!.kind))) continue;
+      [this.linking, this.stuck, this.opening] = [k, null, null];
+      this.host.show();
+      const view = this.last;
+      const tool = await view.openTool(k);
+      if (turn !== this.links) return;
+      const ok = !!tool && (await tool.redo()) && !!(await this.opening);
+      if (turn !== this.links) return;
+      if (ok) continue;
+      [this.linking, this.stuck] = [null, k];
+      this.host.show();
+      return this.toTool(k);
+    }
+    this.linking = null;
+    if (until) { await this.last.openTool(until); if (turn !== this.links) return; this.host.show(); return this.toTool(until); }
+    this.host.show();
+    if (!gather || !this.chain.length) return;
+    const { view, title } = this.chain.at(-1)!;
+    const why = await view.gatherViews([{ view: () => Promise.resolve(view), name: mixText(title), sets: 1 }], true);
+    if (turn !== this.links) return;
+    if (why) this.host.notify('error', ['여러 현장 함께 재단'], why);
+    else this.body?.querySelector('.pool')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 마지막으로 지은 가구의 화면. 없으면 처음 모형 */
+  private get last(): PlatesView {
+    return this.chain.at(-1)?.view ?? this;
+  }
+  /** 그 고침의 절을 편다 */
+  private async openTool(k: Deed): Promise<FitView | HoleView | TopView | null> {
+    const show = (): void => this.host.show();
+    const tool = k === 'fit' ? await this.getFit(show) : k === 'hole' ? await this.getHoles(show) : await this.getTops(show);
+    if (!tool) return null;
+    if (k === 'fit') this.fitting = true; else if (k === 'hole') this.holing = true; else this.topping = true;
+    tool.open();
+    return tool;
+  }
+  private toTool(k: Deed): void {
+    const el = this.body?.querySelector<HTMLElement>(`.plate-${k}`);
+    el?.focus({ preventScroll: true });
+    this.body?.querySelector(k === 'fit' ? '.fit' : k === 'hole' ? '.holes' : '.tops')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 지은 것 가운데 앞의 n까지로 돌아간다 */
+  private stepBack(n: number): void {
+    const to = this.chain[n - 1];
+    this.leave(false, n);
+    if (to) this.inner = { view: to.view, title: to.title, kind: to.kind };
+    this.host.select(null);
+  }
+  /** 고치거나 더할 고침의 절로: 그 앞까지 지은 가구에서 편다 */
+  private editDeed(k: Deed): void {
+    void this.link(this.chain.filter((x) => rank(x.kind) < rank(k)).length, k);
+  }
+  /** 하나만 되돌린다: 나머지는 그대로 다시 한다 */
+  private undoDeed(k: Deed): void {
+    this.turnDeed(k, false);
+    if (this.stuck === k) this.stuck = null;
+    if (!this.inner) return this.host.show();
+    void this.link(this.chain.filter((x) => rank(x.kind) < rank(k)).length).then(() => this.body?.querySelector<HTMLElement>('.deeds button')?.focus({ preventScroll: true }));
+  }
+  /** 함께 고친 것의 목록: 저마다 고치고 빼고, 아직 하지 않은 것을 더한다 */
+  private deedList(): HTMLElement | null {
+    const { deeds, linking, stuck, chain } = this;
+    if (!deeds.size && !chain.length) return null;
+    const btn = (label: string, k: Deed, run: () => void): HTMLButtonElement => { const b = h('button', { class: 'mini-btn', type: 'button', 'data-deed': `${label} ${k}`, disabled: !!linking, 'aria-label': mixText(mix`${F(uiText(INNER[k].name))}: ${F(uiText(label))}`), 'data-i18n-keep': 'aria-label' }, label); b.addEventListener('click', run); return b; };
+    const state = (k: Deed): string => (linking === k ? '하는 중…' : stuck === k ? '하지 못함' : chain.some((x) => x.kind === k) ? '완료' : '아직 하지 않음');
+    const lost = chain.some((x) => x.kind === 'fit') ? (this.fit?.lost() ?? []) : [];
+    const all = h('button', { class: 'mini-btn', type: 'button', 'data-deed': 'all' }, '차례로 고친 가구로 보기');
+    all.addEventListener('click', () => void this.link(0));
+    return h('div', { class: 'deeds' },
+      h('h4', { class: 'nest-head' }, '함께 고치는 것'),
+      h('ol', {}, ...DEEDS.map((k) => { const on = deeds.has(k) || chain.some((x) => x.kind === k); return h('li', {}, h('span', { class: 'deed-name' }, INNER[k].name), h('small', stuck === k ? { class: 'fit-no' } : {}, on || linking === k ? state(k) : ''), ...(on ? [btn('고치기', k, () => this.editDeed(k)), btn('빼기', k, () => this.undoDeed(k))] : [btn('더하기', k, () => this.editDeed(k))])); })),
+      h('p', { class: 'cmp-status', role: 'status' }, linking ? '차례로 짓는 중…' : ''),
+      ...(stuck ? [h('p', { class: 'nest-error', role: 'alert' }, '하지 못한 것이 있어 그 앞까지만 지었습니다. 까닭은 펴 둔 그 절에 있습니다. 고친 다음 그 절의 단추를 누르면 나머지까지 이어서 합니다.')] : []),
+      ...lost.map((m) => h('p', { class: 'nest-error', 'data-i18n-skip': '' }, ...mixNodes(m))),
+      this.inner || linking ? null : h('div', { class: 'file-acts' }, all));
   }
 
   // ───────────────────────── 625차: 콘센트와 전선 구멍 ─────────────────────────
@@ -1005,9 +1149,8 @@ export class PlatesView {
     if (!this.holes) {
       this.holes = new m.HoleView({
         goods: () => this.getGoods(() => host.show()), make: (fit, step) => this.makeAs({ fit }, step), light: (own) => this.goOwn(own),
-        open: (file, name, key) => void this.openInner((inner) => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, inner), [F(name)], 'hole'),
-        gather: (file, name, key) => this.gatherViews([{ view: () => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, {}), name, sets: 1 }]),
-      }, d, furn);
+        ...this.deedHost('hole', (name) => [F(name)]),
+      }, d, furn, host.step?.root.furn ?? furn);
       this.holes.set(this.list);
     }
     return this.holes;
@@ -1047,9 +1190,8 @@ export class PlatesView {
     if (!this.tops) {
       this.tops = new m.TopView({
         goods: () => this.getGoods(() => host.show()), overlay: () => host.overlay(), make: (fit, step) => this.makeAs({ fit }, step), light: (own) => this.goOwn(own), track: (f) => host.track(f),
-        open: (file, name, key) => void this.openInner((inner) => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, inner), [F(name)], 'top'),
-        gather: (file, name, key) => this.gatherViews([{ view: () => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, {}), name, sets: 1 }]),
-      }, d, furn);
+        ...this.deedHost('top', (name) => [F(name)]),
+      }, d, furn, host.step?.root.furn ?? furn);
       this.tops.set(this.list);
     }
     return this.tops;
@@ -1214,8 +1356,8 @@ export class PlatesView {
     }
   }
   /** 마감을 바꾼 목록을 이 탭에서 본다. 표시와 번호의 기억은 파일과 안마다 따로다 */
-  private openFinish(file: MeshFile, name: string, tapes: ReadonlyMap<string, number>, key: string): Promise<void> {
-    return this.openInner((host) => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, { ...host, tapes }), joinMixed([[F(name)], ['마감을 바꾼 것']]), 'finish');
+  private async openFinish(file: MeshFile, name: string, tapes: ReadonlyMap<string, number>, key: string): Promise<void> {
+    await this.openInner((host) => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, { ...host, tapes }), joinMixed([[F(name)], ['마감을 바꾼 것']]), 'finish');
   }
   /** 지은 가구를 이 탭에서 본다 */
   private async openSized(x: Built): Promise<void> {
@@ -1225,9 +1367,10 @@ export class PlatesView {
     await this.openInner((host) => this.sizedView(x, host), joinMixed([[F(x.name)], ...([[0, '폭'], [2, '높이'], [1, '깊이']] as const).flatMap(([a, name]): Mixed[] => (Math.abs(sized!.now[a] - sized!.size[a]) > 0.05 ? [mix`${put([name])} ${n(sized!.size[a])} → ${n(sized!.now[a])} ${unit}`] : []))]), 'size');
   }
   /** 다시 지은 것을 이 탭에서 본다 */
-  private async openInner(make: (host: Partial<PlatesHost>) => Promise<PlatesView>, title: Mixed, kind: Inner): Promise<void> {
+  private async openInner(make: (host: Partial<PlatesHost>) => Promise<PlatesView>, title: Mixed, kind: Inner, /** 628차: 차례로 고친 가구 가운데 앞의 몇을 그대로 두고 그 뒤에 잇나 */ after?: number): Promise<boolean> {
     const { d, host } = this;
     let view: PlatesView;
+    const { links } = this;
     // 여는 동안의 알림(찾은 부품의 수)은 이 탭에 이미 보이므로 띄우지 않는다
     let quiet = true;
     try {
@@ -1238,25 +1381,32 @@ export class PlatesView {
       });
     } catch (e) {
       console.error(e);
-      return host.notify('error', [INNER[kind].name], ['가구를 열지 못했습니다.']);
+      host.notify('error', [INNER[kind].name], ['가구를 열지 못했습니다.']);
+      return false;
     }
-    if (host.doc() !== d || d.plates !== this) return view.drop();
+    if (host.doc() !== d || d.plates !== this || (after !== undefined && links !== this.links)) { view.drop(); return false; }
     quiet = false;
-    this.leave();
+    this.leave(false, after ?? 0, after !== undefined);
     if (this.aparting) { this.aparting = false; this.apart!.close(); }
     this.inner = { view, title, kind };
+    if (after !== undefined) this.chain.push({ kind: kind as Deed, view, title });
     host.show(true);
     this.body?.querySelector<HTMLElement>('.plate-back')?.focus({ preventScroll: true });
     this.body?.scrollTo?.({ top: 0 });
+    return true;
   }
   /** 지금 줄에서 고른 부품들 */
   private shown_(): Pick<PlateRow, 'nodes' | 'bits'> | null {
     return this.works.now() ?? this.furn?.now() ?? this.goods?.now() ?? (this.joins.at < 0 ? (this.lines()[this.at] ?? null) : this.joins.parts(this.joins.at));
   }
-  private leave(gone = false): void {
+  private leave(gone = false, /** 628차: 차례로 고친 가구 가운데 그대로 둘 앞의 수 */ keep = 0, /** 차례로 짓는 일을 이어 간다 */ on = false): void {
+    if (!on) [this.links, this.linking, this.stuck] = [this.links + 1, null, null];
+    const { inner } = this;
     // 다른 문서를 여는 것이 아니면 3D 보기에 둔 사본을 뺀다
-    if (!gone) { this.inner?.view.leave(); this.inner?.view.finish?.close(); this.inner?.view.apart?.close(); }
-    this.inner?.view.drop();
+    if (!gone && inner) { inner.view.leave(); inner.view.finish?.close(); inner.view.apart?.close(); inner.view.aparting = false; }
+    const out = this.chain.splice(keep).map((x) => x.view);
+    if (inner && !out.includes(inner.view) && !this.chain.some((x) => x.view === inner.view)) out.push(inner.view);
+    for (const x of out) x.drop();
     this.inner = null;
     this.shone = null;
   }
@@ -1264,14 +1414,14 @@ export class PlatesView {
   private gatherSized(l: readonly Built[]): Promise<Mixed | null> {
     return this.gatherViews(l.map((x) => ({ view: () => this.sizedView(x, {}), name: x.name, sets: x.sets })));
   }
-  private async gatherViews(l: readonly { view(): Promise<PlatesView>; name: string; sets: number }[]): Promise<Mixed | null> {
+  private async gatherViews(l: readonly { view(): Promise<PlatesView>; name: string; sets: number }[], /** 628차: 화면에 보이는 것이라 놓지 않는다 */ shown = false): Promise<Mixed | null> {
     const failed: Mixed = ['모으지 못했습니다. 다시 시도하세요.'];
     try {
       const jobs: Job[] = [];
       for (const x of l) {
         const view = await x.view();
         const job = await view.job();
-        view.drop();
+        if (!shown) view.drop();
         if (!job) return failed;
         jobs.push({ ...job, file: x.name, site: x.name, sets: x.sets });
       }
@@ -1538,6 +1688,7 @@ export class PlatesView {
         // 612차: 앞을 쓰는 것은 모두. 전에는 이미 연 점검 · 설명서 · 견적서 · 출고 · 설치도가 고치기 전의 앞에 남았다
         faced: () => [this.steps, this.loads, this.installs, this.checks, this.hinges, this.rails, this.quote, this.match, this.resizer, this.finish, this.holes, this.tops, this.fit, this.runs, this.survey].forEach((x) => x?.regroup()),
         apply: (kept, exact) => {
+          this.deeds_ = null;
           this.pack?.apply(kept?.pack ?? null);
           this.goods?.apply(kept?.goods ?? null, kept?.aside ?? null);
           this.cost?.apply(kept?.costs ?? null);
@@ -1562,6 +1713,7 @@ export class PlatesView {
           if (this.shop) this.shop.regroup();
           else void this.getShop(() => host.show()).then((x) => x && host.show());
         },
+        ...(host.step ? { past: host.step.before } : {}),
       }, d, (this.keep = new m.Keep(host.print?.() ?? null, d)));
       if (host.seed) this.keep.put(host.seed);
       this.furn.set(this.list, this.prints, this.picked, this.cut);
@@ -2560,8 +2712,10 @@ export class PlatesView {
     const { inner } = this;
     if (inner) {
       const back = h('button', { class: 'mini-btn plate-back', type: 'button' }, '처음 모형으로 돌아가기');
-      back.addEventListener('click', () => { this.leave(); this.host.select(null); this.host.show(); this.body?.querySelector<HTMLElement>(INNER[inner.kind].back)?.focus({ preventScroll: true }); });
-      body.append(section(INNER[inner.kind].title, h('p', { class: 'cmp-status', 'data-i18n-skip': '' }, ...mixNodes(inner.title)), hint(INNER[inner.kind].about), h('div', { class: 'file-acts' }, back)));
+      const { chain } = this;
+      back.addEventListener('click', () => { this.leave(); this.host.select(null); this.host.show(); (this.body?.querySelector<HTMLElement>(INNER[chain[0]?.kind ?? inner.kind].back) ?? this.body?.querySelector<HTMLElement>('.deeds button'))?.focus({ preventScroll: true }); });
+      const many = chain.length > 1;
+      body.append(section(many ? '차례로 고친 가구를 보는 중' : INNER[inner.kind].title, h('p', { class: 'cmp-status', 'data-i18n-skip': '' }, ...mixNodes(inner.title)), hint(many ? '부품과 도면, 재단, 셈은 모두 「함께 고치는 것」을 차례로 한 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 고친 모양은 「조립 그림」을 펴면 보입니다.' : INNER[inner.kind].about), chain.length ? this.deedList() : null, h('div', { class: 'file-acts' }, back)));
       return inner.view.render(body);
     }
     // 583차: 고른 엣지에 따라 견준 줄의 갈래가 바뀐다. 배치가 그 줄에서 고른 부품을 쓰므로 먼저
@@ -2598,6 +2752,8 @@ export class PlatesView {
     sums?.setAttribute('aria-expanded', String(this.summing));
     // 617차: 지은 부엌은 다시 지어 마감도 바꾸고 벽에도 맞춘다
     const sized = this.host.sized && !this.host.base;
+    /** 628차: 고친 가구에서는 그 뒤에 할 고침만 */
+    const more = (k: Deed): boolean => !sized || (!!this.host.step && rank(k) > rank(this.host.step.kind));
     const apart = list?.rows.length && (!sized || this.host.apart) ? btn('조립 그림', () => void this.toggleApart(), 'plate-apart') : null;
     apart?.setAttribute('aria-expanded', String(this.aparting));
     // 판이 하나도 없어도 가구의 크기는 잰다
@@ -2657,9 +2813,9 @@ export class PlatesView {
     resize?.setAttribute('aria-expanded', String(this.resizing));
     const fit = list?.rows.some((x) => !x.bar) && !sized ? btn('현장 벽에 맞추기', () => void this.toggleFit(), 'plate-fit') : null;
     fit?.setAttribute('aria-expanded', String(this.fitting));
-    const hole = list?.rows.some((x) => !x.bar) && !sized ? btn('콘센트와 전선 구멍', () => void this.toggleHoles(), 'plate-hole') : null;
+    const hole = list?.rows.some((x) => !x.bar) && more('hole') ? btn('콘센트와 전선 구멍', () => void this.toggleHoles(), 'plate-hole') : null;
     hole?.setAttribute('aria-expanded', String(this.holing));
-    const tops = list?.rows.some((x) => !x.bar) && !sized ? btn('상판을 나누고 잇기', () => void this.toggleTops(), 'plate-top') : null;
+    const tops = list?.rows.some((x) => !x.bar) && more('top') ? btn('상판을 나누고 잇기', () => void this.toggleTops(), 'plate-top') : null;
     tops?.setAttribute('aria-expanded', String(this.topping));
     const runs = list?.rows.length && !this.host.sized ? btn('우리 장으로 벽 채우기', () => void this.toggleRuns(), 'plate-run') : null;
     runs?.setAttribute('aria-expanded', String(this.filling));
@@ -2687,6 +2843,7 @@ export class PlatesView {
         acts('인쇄', pack, sizes, steps, apart, draws, tags, puts, furn),
         acts('셈', sums, goods, nest, pool, cut, paint, hinge, rail, cost, stock, quote, lead, finish),
         sized ? null : acts('목록', old || null, busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'), btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off')),
+        this.host.step || !list ? null : this.deedList(),
         h('div', { class: 'plate-said', role: 'status', 'data-i18n-skip': '' }),
       ),
     );

@@ -12,7 +12,7 @@ export interface TopBook extends TopRules {
   /** 사람이 고친 칸들 */
   own: string[];
 }
-/** 사람이 정한 것: 상판마다의 이음(null이면 앱이 찾은 자리), 나누지 않는다 */
+/** 사람이 정한 것: 상판마다의 이음(null이면 앱이 찾은 자리), 나누지 않는다. 628차: 이음의 자리는 처음 모형의 앞 변에서 잰 것이다. 벽에 맞춰 끝이 나간 상판에서 넣었으면 0보다 작을 수 있다 */
 export interface KeptTop {
   id: string;
   seams: Seam[] | null;
@@ -83,7 +83,7 @@ export const packTops = (l: readonly KeptTop[]): unknown[] => l.map((x) => [x.id
 export const readTops = (v: unknown): KeptTop[] => list(v).flatMap((e): KeptTop[] => {
   const [id, seams, off] = list(e);
   if (typeof id !== 'string' || !/^(?:[0-9a-f]{8}|@[\w/-]{1,60})(?:~\d{1,5})?$/.test(id)) return [];
-  const own = Array.isArray(seams) ? (seams as unknown[]).slice(0, MOST.seams).flatMap((x): Seam[] => { const [kind, k, w] = list(x); const at = Number.isInteger(k) && (k as number) >= 0 && (k as number) < 3 ? (k as number) : null; const s = real(w, MOST.long, true); const how = HOWS[w as number]; return at === null ? [] : kind === 0 && s !== null ? [{ leg: at, s }] : kind === 1 && how && at < 2 ? [{ at, how }] : []; }) : null;
+  const own = Array.isArray(seams) ? (seams as unknown[]).slice(0, MOST.seams).flatMap((x): Seam[] => { const [kind, k, w] = list(x); const at = Number.isInteger(k) && (k as number) >= 0 && (k as number) < 3 ? (k as number) : null; const s = typeof w === 'number' && Math.abs(w) <= MOST.long ? w : null; const how = HOWS[w as number]; return at === null ? [] : kind === 0 && s !== null ? [{ leg: at, s }] : kind === 1 && how && at < 2 ? [{ at, how }] : []; }) : null;
   return [{ id, seams: own, off: off === 1 }];
 });
 /** 다른 파일로 이을 때: 그 파일에서의 자리로만 아는 판은 뺀다 */

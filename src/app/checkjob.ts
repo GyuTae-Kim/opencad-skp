@@ -130,7 +130,7 @@ export interface Model {
 }
 type Goods = readonly { name: Mixed; own: readonly number[] }[];
 
-export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'aparts' | 'units' | 'facing' | 'idOf'>, goods: Goods): Generator<void, Model> {
+export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'aparts' | 'units' | 'facing' | 'idOf'> & Partial<Pick<FurnView, 'tiltOf'>>, goods: Goods): Generator<void, Model> {
   const { aparts } = furn;
   const base = aparts.length ? boxOf(d, aparts[0]!).min : [0, 0, 0];
   const mm = mmPerSceneUnit(d.scene.units);
@@ -161,8 +161,9 @@ export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'apart
     const held = (k: number): boolean => boxes[k]![0].every((v, c) => v > lo[c]! - 5) && boxes[k]![1].every((v, c) => v < hi[c]! + 5);
     const mains = inside.filter((k) => solids[k]!.board || held(k));
     if (mains.length < 2) continue;
-    const side = yield* furn.facing(unit ?? { no: 0, name: [], own });
-    const stand = standOf(turnOf(own.map((i) => ({ row: aparts[i]!.row, tris: tris[i]! }))), side);
+    const all = unit ?? { no: 0, name: [], own };
+    const side = yield* furn.facing(all);
+    const stand = standOf(furn.tiltOf?.(all) ?? turnOf(own.map((i) => ({ row: aparts[i]!.row, tris: tris[i]! }))), side);
     const ask: FrontAsk = { own: mains, hard: hard.flatMap((x, k) => (x.own.some((i) => mine.has(i)) && solids[parts.length + k]!.hard ? [parts.length + k] : [])), paths: new Map(mains.map((k) => [k, aparts[model.aparts[k]![0]!]!.path])), ...stand };
     const sight = sightFor(solids, ask, boxes, mains);
     const fronts = yield* frontsOf(sight, ask);

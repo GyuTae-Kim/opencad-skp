@@ -9,7 +9,7 @@
  * - 일의 양: 세운 얇은 판의 수의 제곱(상자만 견준다)과, 홈에 든 문짝마다 그 홈을 판 판의 삼각형을 몇 번
  */
 import type { V3 } from './remesh';
-import type { Seen } from './unmake';
+import { type Seen, TOUCH } from './unmake';
 
 export const [X, Y, Z] = [0, 1, 2] as const;
 export type Span = Pick<Seen, 'lo' | 'hi'>;
@@ -90,7 +90,15 @@ export function glidersOf({ slabs, hard, S, next, tied, grips, cups, own, across
   const of = new Map<number, number>();
   const [alone, stuck] = [new Set<number>(), new Set<number>()];
   const take = (k: number): void => { for (const i of doors[k]!.l) of.set(i, k); };
-  const free = doors.map((c) => !hinged(c));
+  /**
+   * 628차: 다른 문짝의 앞이나 뒤에 덧댄 것인가(두른 몰딩, 겹판): 그 문짝의 둘레 안에서 TOUCH까지 붙어 있고, 가운데가 비었거나 그보다 얇다.
+   * 전에는 1 mm 띄워 그린 몰딩이 저 혼자 문짝이 되어, 옆 문짝과 앞뒤로 비켜 선 미닫이로 읽혔다. 두께가 같은 두 짝이 포개진 것은 밀어 연 미닫이일 수 있어 그대로 본다
+   */
+  const laid = (c: (typeof doors)[number]): boolean => doors.some((d) => {
+    const lane = behind(c, d);
+    return d !== c && lane > -0.5 && lane <= TOUCH && [X, Z].every((a) => c.lo[a] > d.lo[a] - 1 && c.hi[a] < d.hi[a] + 1) && facing(c, d) <= facing(d, d) + 1 && (wide(c, Y) < 0.75 * wide(d, Y) || c.l.reduce((n, i) => n + facing(S(i), S(i)), 0) < 0.6 * facing(c, c));
+  });
+  const free = doors.map((c) => !hinged(c) && !laid(c));
   for (const [k, a] of doors.entries()) {
     if (!free[k]) continue;
     for (const [n, b] of doors.entries()) if (n > k && free[n] && beside(a, b)) { take(k); take(n); }

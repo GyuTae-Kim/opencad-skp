@@ -5846,5 +5846,19 @@
   ", 구멍 {0}개": ", Ausschnitte: {0}",
   "받침에서 떨어질 거리": "Abstand zu Auflagen",
   "줄 {0}: 곧게 가로지름": "Quer zu Schenkel {0}",
-  "적어 둔 이음이 지금의 상판을 벗어납니다. 앱이 찾은 자리로 되돌리거나 이음을 다시 넣으세요": "Die gespeicherten Stöße liegen außerhalb der aktuellen Arbeitsplatte. Verwenden Sie die von der App gefundenen Positionen oder geben Sie die Stöße neu ein"
+  "적어 둔 이음이 지금의 상판을 벗어납니다. 앱이 찾은 자리로 되돌리거나 이음을 다시 넣으세요": "Die gespeicherten Stöße liegen außerhalb der aktuellen Arbeitsplatte. Verwenden Sie die von der App gefundenen Positionen oder geben Sie die Stöße neu ein",
+  "적어 둔 판이 지금의 가구에 없습니다. 낼 판을 다시 고르거나 이 구멍을 빼세요": "die gespeicherte Platte ist in den aktuellen Möbeln nicht vorhanden. Wählen Sie die Platte neu oder entfernen Sie diese Öffnung",
+  "이것을 먼저 한 다음 여기의 것을 다시 셈합니다. 지금 보이는 자리는 그 전의 것입니다": "Dies wird zuerst ausgeführt, danach werden die Werte hier neu berechnet. Die jetzt gezeigten Positionen sind noch die vorherigen",
+  "함께 고치는 것": "Kombinierte Änderungen",
+  "하는 중…": "Läuft…",
+  "하지 못함": "Nicht ausgeführt",
+  "아직 하지 않음": "Noch nicht erledigt",
+  "차례로 짓는 중…": "Wird Schritt für Schritt erstellt…",
+  "차례로 고친 가구로 보기": "Möbel mit allen Änderungen anzeigen",
+  "차례로 고친 가구를 보는 중": "Möbel mit allen Änderungen",
+  "깎을 선을 넣지 못한 상판: 벽 쪽 변에 구멍이나 깎은 데가 있음": "Arbeitsplatten ohne Anpasslinie: An der Wandkante ist eine Öffnung oder ein Ausschnitt",
+  "어느 가구에도 들지 않은 판": "Platten ohne Möbel",
+  "하지 못한 것이 있어 그 앞까지만 지었습니다. 까닭은 펴 둔 그 절에 있습니다. 고친 다음 그 절의 단추를 누르면 나머지까지 이어서 합니다.": "Eine Änderung war nicht möglich, daher wurden die Möbel nur bis dahin erstellt. Der Grund steht im geöffneten Abschnitt. Beheben Sie ihn und drücken Sie dort die Schaltfläche, um mit dem Rest fortzufahren.",
+  "부품과 도면, 재단, 셈은 모두 「함께 고치는 것」을 차례로 한 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 고친 모양은 「조립 그림」을 펴면 보입니다.": "Teile, Zeichnungen, Zuschnitt und Berechnungen gelten alle für die Möbel, auf die „Kombinierte Änderungen“ nacheinander angewendet wurden. Die 3D-Ansicht zeigt weiterhin das ursprüngliche Modell. Öffnen Sie „Montageansicht“, um die geänderte Form zu sehen.",
+  "가장 나온 끝이 아니라 구멍과 같은 줄에서 재면: {0}": "Auf Höhe der Öffnung gemessen statt vom äußersten Ende: {0}"
 }

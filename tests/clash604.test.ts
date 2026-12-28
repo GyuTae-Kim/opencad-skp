@@ -251,6 +251,20 @@ describe('627차: 문과 앞판에 붙인 것', () => {
     const x = look(strip, cups);
     expect([x.names(x.leaves), on(x.leaves, x), adrift(x, strip)]).toEqual([['문'], [''], ['각재']]);
   });
+  it('628차: 문에서 1 mm 띄워 두른 몰딩과 얇은 겹판도 그 문의 것이고, 옆 문짝과 미닫이가 아니다. 두께가 같은 두 짝이 1 mm로 비켜 선 것은 미닫이다. 몰딩의 살이 벽에 먼저 닿는 각을 말한다', () => {
+    const two = [part('왼문', [1.5, -20, 1.5, 298.5, -2, H - 1.5]), part('오른문', [301.5, -20, 1.5, W - 1.5, -2, H - 1.5])];
+    const ring = (x0: number, x1: number, e: number, m = 25): Block[] => ([['살', [x0 + e, -30, e, x0 + e + m, -21, H - e]], ['살', [x1 - e - m, -30, e, x1 - e, -21, H - e]], ['살', [x0 + e + m, -30, e, x1 - e - m, -21, e + m]], ['살', [x0 + e + m, -30, H - e - m, x1 - e - m, -21, H - e]]] as [string, B][]).map(([n, b]) => part(n, b));
+    const told = (l: Block[]): unknown[] => { const x = look([...body(), ...l]); return [x.leaves.map((d, k) => `${x.names([d])[0]}:${on([d], x)[0]!.split('+').filter(Boolean).length}:${x.leaves[k]!.still}`).sort(), adrift(x, [...body(), ...l])]; };
+    expect(told([...two, ...ring(1.5, 298.5, 1.5)])).toEqual([['오른문:0:null', '왼문:4:null'], []]);
+    // 몸통에서 2 mm 뜬 문에 같은 크기의 6 mm 겹판: 서로가 서로에게 딸려 문이 없다고 했다
+    expect(told([...two, part('겹판', [1.5, -27, 1.5, 298.5, -21, H - 1.5])])).toEqual([['오른문:0:null', '왼문:1:null'], []]);
+    expect(look([...body(), part('가', [20, 10, 20, 320, 28, H - 20]), part('나', [280, 29, 20, W - 20, 47, H - 20])]).leaves.map((d) => d.still)).toEqual(['slide', 'slide']);
+    // 살의 귀(문의 변에서 40, 앞면에서 9)가 3 mm 떨어진 벽에: 40·cos a − 9·sin a = −4.5
+    const a = look([...body(), door([1.5, -18, 1.5, W - 1.5, 0, H - 1.5]), ...ring(1.5, W - 1.5, 40).map((x) => ({ ...x, boxes: x.boxes.map(([p, , q, r, , t]): B => [p, -27, q, r, -18, t]) })), { name: '벽', boxes: [[-70, -900, 0, -3, D, 900]] as B[] }]);
+    const [who, at] = a.swing(0, 'left').split(' ');
+    const deg = (Number(at) * Math.PI) / 180;
+    expect([who, Math.abs(40 * Math.cos(deg) - 9 * Math.sin(deg) + 4.5) < 0.1]).toEqual(['벽', true]);
+  });
   it('문에 붙여 그린 넓은 손잡이는 문의 두께가 아니다: 축을 단 변의 두께로 돈다', () => {
     const parts = [...body(), door(overlay), part('손잡이', [430, -55, 300, 560, -20, 330])];
     const { leaves, solids } = look(parts);

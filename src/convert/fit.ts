@@ -7,6 +7,7 @@
  * - 617차: 더하는 판의 뒷면의 고리를 따로 주면(back) 옆 변이 비스듬한 판이다. 상판(trims)은 뒤와 옆의 변에 놓인 점을 벽까지 옮기고, 벽이 꺾이는 데에서 뒷면을 나눈다. 뒷면에 구멍이 있거나 모서리를 깎아 평평한 면이 남지 않으면 그대로 두고 말한다(kept)
  * - 618차: 기둥에 걸린 누운 판은 기둥만큼 따낸다(notches — notch.ts). 옮기거나 덜어 낸 모서리는 그 노드의 선분에서 고친다
  * - 627차: 상판을 이음에서 나눈 토막(splits — sever.ts)은 저마다 새 노드의 부품이고, 처음의 판의 면과 모서리는 뺀다. 나누지 못하면 그대로 두고 말한다(unsplit)
+ * - 628차: 안팎이 뒤집혀 그려진 면(부품 전체나 몇 면)은 밖을 보게 돌려 셈하고, 적을 때 그린 쪽으로 되돌린다: 보이는 재질이 그대로다. 전에는 뒤집힌 판에 구멍을 내지 못하면서 다른 구멍에 걸친다고 했다. 윗면이 여러 면으로 나뉜 상판도 벽까지 깎는다
  * - 일의 양: 더한 판의 꼭짓점의 수의 제곱, 뚫을 부품의 삼각형 수 × 구멍의 수
  */
 import type { LineSet3d, Mesh3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
@@ -54,8 +55,8 @@ interface Solid {
 }
 const blank = (): Solid => ({ pos: [], tri: [], first: [] });
 const put = (s: Solid, p: V3): number => { s.pos.push(p[0], p[1], p[2]); return s.pos.length / 3 - 1; };
-/** 고리들로 두른 평평한 면. 채우지 못하면 false */
-function face(s: Solid, loops: readonly (readonly V3[])[], n: V3): boolean {
+/** 고리들로 두른 평평한 면. 채우지 못하면 false. back: 안팎이 뒤집혀 그려진 면이다 */
+function face(s: Solid, loops: readonly (readonly V3[])[], n: V3, back = false): boolean {
   const [e1, e2] = axesOf(n);
   const from = s.pos.length / 3;
   const ids = loops.map((l) => l.map((p) => put(s, p)));
@@ -63,7 +64,7 @@ function face(s: Solid, loops: readonly (readonly V3[])[], n: V3): boolean {
   const got = fillLoops(ids, (i) => flat[i - from]!);
   if (!got) return false;
   s.first.push(s.tri.length / 3);
-  for (const i of got) s.tri.push(i);
+  for (let k = 0; k < got.length; k += 3) s.tri.push(got[k]!, got[k + (back ? 2 : 1)]!, got[k + (back ? 1 : 2)]!);
   return true;
 }
 /** 고리 두 줄 사이의 벽들. 앞의 고리를 밖에서 보아 반시계로 돌 때 밖을 본다(hole이면 안을) */
@@ -82,6 +83,7 @@ const loopLines = (l: readonly V3[]): number[] => l.flatMap((p, k) => [...p, ...
 interface Flat {
   item: number;
   tris: number[];
+  back: boolean;
   /** 뚫는 쪽을 보나(아니면 맞은쪽) */
   up: boolean;
   h: number;
@@ -118,9 +120,17 @@ function rimOf(l: readonly [V3, V3, V3][], flat: (p: V3) => P2, up: boolean): V3
   return out;
 }
 
+/** 면 하나: 든 그물과 삼각형, 밖을 보게 돌린 꼭짓점과 그 쪽. back: 안팎이 뒤집혀 그려졌다 */
+interface Side {
+  item: number;
+  tris: number[];
+  points: [V3, V3, V3][];
+  m: V3;
+  back: boolean;
+}
 /** 부품의 면들: 그물마다 면 구간으로 나눈 삼각형. 면을 모르는 그물이 있으면 null */
-function facesOf(scene: Scene3d, index: ReturnType<typeof readFaceIndex>, part: Apart): { item: number; tris: number[]; points: [V3, V3, V3][]; m: V3 }[] | null {
-  const out: { item: number; tris: number[]; points: [V3, V3, V3][]; m: V3 }[] = [];
+function facesOf(scene: Scene3d, index: ReturnType<typeof readFaceIndex>, part: Apart): Side[] | null {
+  const out: Side[] = [];
   for (const { item, tris } of part.from) {
     const { positions: P, indices: I, origin: o = [0, 0, 0] } = scene.meshes[item]!;
     const runs = index.faceRuns[item];
@@ -131,11 +141,69 @@ function facesOf(scene: Scene3d, index: ReturnType<typeof readFaceIndex>, part: 
     for (const t of [...tris].sort((a, b) => a - b)) { while (k + 1 < runs.length && runs[k + 1]! <= t) k++; const had = by.get(k); if (had) had.push(t); else by.set(k, [t]); }
     for (const own of by.values()) {
       const points = own.map((t): [V3, V3, V3] => [at(3 * t), at(3 * t + 1), at(3 * t + 2)]);
-      out.push({ item, tris: own, points, m: unit(points.reduce<V3>((s, [a, b, c]) => add(s, cross(add(b, a, -1), add(c, a, -1)), 1), [0, 0, 0])) });
+      out.push({ item, tris: own, points, m: unit(points.reduce<V3>((s, [a, b, c]) => add(s, cross(add(b, a, -1), add(c, a, -1)), 1), [0, 0, 0])), back: false });
     }
   }
+  outward(out);
   return out;
 }
+/**
+ * 면마다 밖을 보는지 가려, 뒤집힌 것을 돌리고 적어 둔다. 변을 함께 쓰는 두 면은 그 변을 서로 거꾸로 지나면 같은 쪽을 본다: 그렇게 이어진 무리마다 가장 넓은 삼각형 하나의 앞에서 줄을 그어, 거기가 살 속이면 뒤집힌 것이다
+ * 일의 양: 삼각형의 수 + 이어지지 않은 무리의 수 × 삼각형의 수(닫힌 판은 무리가 하나다)
+ */
+function outward(l: Side[]): void {
+  const name = (p: V3): string => p.map((v) => Math.round(v * 1e4)).join();
+  /** 변마다 그것을 지나는 면과, 이름의 차례대로 지나는가 */
+  const edges = new Map<string, [face: number, along: boolean][]>();
+  l.forEach(({ points }, i) => { for (const t of points) { const n = t.map(name); for (let e = 0; e < 3; e++) { const [p, q] = [n[e]!, n[(e + 1) % 3]!]; if (p === q) continue; const key = p < q ? `${p} ${q}` : `${q} ${p}`; const had = edges.get(key); if (had) had.push([i, p < q]); else edges.set(key, [[i, p < q]]); } } });
+  const next = l.map((): [number, boolean][] => []);
+  for (const own of edges.values()) { const [a, b] = own; if (own.length !== 2 || a![0] === b![0]) continue; const turned = a![1] === b![1]; next[a![0]]!.push([b![0], turned]); next[b![0]]!.push([a![0], turned]); }
+  /** 어느 축과도, 흔한 비스듬한 변과도 나란하지 않은 쪽 */
+  const way = unit([0.4273, 0.2719, 0.8623]);
+  const buried = (p: V3): boolean => {
+    let n = 0;
+    for (const { points } of l) for (const [a, b, c] of points) {
+      const [e, f] = [add(b, a, -1), add(c, a, -1)];
+      const h = cross(way, f);
+      const det = dot(e, h);
+      if (Math.abs(det) < 1e-14) continue;
+      const s = add(p, a, -1);
+      const u = dot(s, h) / det;
+      if (u < 0 || u > 1) continue;
+      const q = cross(s, e);
+      const v = dot(way, q) / det;
+      if (v >= 0 && u + v <= 1 && dot(f, q) / det > 0) n++;
+    }
+    return n % 2 === 1;
+  };
+  const back: (boolean | undefined)[] = l.map(() => undefined);
+  l.forEach((_, start) => {
+    if (back[start] !== undefined) return;
+    back[start] = false;
+    const group = [start];
+    for (const i of group) for (const [j, turned] of next[i]!) if (back[j] === undefined) { back[j] = back[i] !== turned; group.push(j); }
+    let [most, at, tri]: [number, number, [V3, V3, V3] | null] = [0, start, null];
+    for (const i of group) for (const t of l[i]!.points) { const v = size2(t); if (v > most) [most, at, tri] = [v, i, t]; }
+    if (!tri) return;
+    const [a, b, c] = tri;
+    const front = add(add(add(a, add(b, a, -1), 0.37), add(c, a, -1), 0.29), l[at]!.m, 1e-4 * Math.sqrt(Math.sqrt(most)));
+    if (buried(front) !== back[at]) for (const i of group) back[i] = !back[i];
+  });
+  l.forEach((f, i) => { if (!back[i]) return; f.back = true; f.m = f.m.map((v) => 0 - v) as V3; f.points = f.points.map(([p, q, r]) => [p, r, q]); });
+}
+/** 628차: 한 평면에서 변을 함께 쓰는 같은 그물의 면들을 하나로 묶는다: 나눠 그린 금 위에도 구멍을 낸다. 전에는 금에 걸친 구멍을 다른 구멍에 걸친다고 했다 */
+function merged(l: Side[] | null): Side[] | null {
+  if (!l || l.length < 2) return l;
+  const name = (p: V3): string => p.map((v) => Math.round(v * 1e4)).join();
+  const up = l.map((_, i) => i);
+  const top = (i: number): number => { while (up[i] !== i) i = up[i]!; return i; };
+  const at = new Map<string, number>();
+  l.forEach(({ points }, i) => { for (const t of points) { const n = t.map(name); for (let e = 0; e < 3; e++) { const [p, q] = [n[e]!, n[(e + 1) % 3]!]; if (p === q) continue; const key = `${q} ${p}`; const j = at.get(key); if (j === undefined) { at.set(`${p} ${q}`, i); continue; } const [a, b] = [l[i]!, l[j]!]; if (i !== j && a.item === b.item && a.back === b.back && dot(a.m, b.m) > 1 - 1e-9) up[top(i)] = top(j); } } });
+  const by = new Map<number, Side>();
+  l.forEach((f, i) => { const k = top(i); const had = by.get(k); if (had) { for (const t of f.tris) had.tris.push(t); for (const t of f.points) had.points.push(t); } else by.set(k, { ...f, tris: [...f.tris], points: [...f.points] }); });
+  return by.size === l.length ? l : [...by.values()];
+}
+const size2 = ([a, b, c]: readonly [V3, V3, V3]): number => { const n = cross(add(b, a, -1), add(c, a, -1)); return dot(n, n); };
 type Trim = NonNullable<FitAsk['trims']>[number];
 /** 상판의 점을 벽까지 옮기는 법. 길이는 mm */
 function trimmer({ u, n, box: [u0, u1, v0, v1], back, left, right, bends }: Trim, mm: number): { on: (p: V3) => { back: boolean; side: boolean; which: 0 | 1 }; go: (p: V3) => V3; cuts: number[]; bent: [number[], number[]]; at: (p: V3) => P2 } {
@@ -199,13 +267,13 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     const flat = (p: V3): P2 => [dot(p, e1), dot(p, e2)];
     const flats: Flat[] = [];
     const rest: [V3, V3, V3][] = [];
-    const all = part ? facesOf(scene, index, part) : null;
+    const all = part ? merged(facesOf(scene, index, part)) : null;
     let whole = !!all;
-    for (const { item, tris, points, m } of all ?? []) {
+    for (const { item, tris, points, m, back } of all ?? []) {
       const d = dot(m, n);
       const loops = Math.abs(d) > 0.9999 ? rimOf(points, flat, d > 0) : [];
       if (!loops) { whole = false; break; }
-      if (loops.length) flats.push({ item, tris, up: d > 0, h: dot(points[0]![0], n), loops, seen: loops.map((r) => r.map(flat)) });
+      if (loops.length) flats.push({ item, tris, back, up: d > 0, h: dot(points[0]![0], n), loops, seen: loops.map((r) => r.map(flat)) });
       else for (const x of points) rest.push(x);
     }
     const widest = flats.reduce((m, f) => f.seen.reduce((n, l) => Math.max(n, wide(l)), m), 0);
@@ -242,7 +310,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
       top.loops.push([...up].reverse());
       low.loops.push(down);
       for (const f of [top, low]) { f.seen.push(r); f.cut = true; }
-      walls(holes, up, down, true);
+      walls(holes, up, down, !top.back);
       const id = round || bent ? 2 * (arcs.reduce((m, v) => Math.max(m, v), 0) + 1) + 1 : 0;
       const N = own.length;
       /** 625차: 돌려 적은 고리의 j째 토막이 처음 고리의 몇째 토막인가 */
@@ -258,7 +326,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     for (const f of flats) {
       if (!f.cut) continue;
       const s = blank();
-      ok &&= face(s, f.loops, f.up ? n : (n.map((v) => 0 - v) as V3));
+      ok &&= face(s, f.loops, f.up ? n : (n.map((v) => 0 - v) as V3), f.back);
       made.push({ s, id: scene.meshes[f.item]!.id });
     }
     if (!ok) { for (const k of ks) if (!stops.some((x) => x.cut === k)) stops.push({ cut: k, why: 'hit' }); continue; }
@@ -287,7 +355,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     const made = new Map<string, Solid>();
     const list = part ? facesOf(scene, index, part) : null;
     const touched: { item: number; tris: number[] }[] = [];
-    const ok = !!list && list.every(({ item, tris, points, m }) => {
+    const ok = !!list && list.every(({ item, tris, points, m, back: turned }) => {
       if (!points.some((x) => x.some((p) => { const { back, side } = t.on(p); return back || side; }))) return true;
       const [e1, e2] = axesOf(m);
       const loops = rimOf(points, (p) => [dot(p, e1), dot(p, e2)], true);
@@ -299,19 +367,27 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
       const cut = loops.map((l) => split(l, t));
       const lone = cut.flat().every((p) => t.on(p).back) ? 0 : cut.flat().length > loops.flat().length && cut.flat().every((p) => { const x = t.on(p); return x.side && x.which === t.on(cut[0]![0]!).which; }) ? 1 : null;
       if (lone !== null) {
-        // 뒷면이나 배부른 벽 쪽의 옆면: 벽이 꺾이는 데마다 네모 하나씩
-        const ups = [...new Set(cut[0]!.map((p) => Math.round(dot(p, cross(trim.u, trim.n)) * mm * 100)))];
+        // 뒷면이나 배부른 벽 쪽의 옆면: 벽이 꺾이는 데마다 네모 하나씩. 윗면이나 밑면만 나뉘어 한쪽에만 있는 점은 그 네모의 변에 끼운다
+        const high = cross(trim.u, trim.n);
+        const ups = [...new Set(cut[0]!.map((p) => Math.round(dot(p, high) * mm * 100)))].sort((a, b) => a - b);
         if (cut.length > 1 || ups.length !== 2) return false;
         const by = new Map<number, V3[]>();
         for (const p of cut[0]!) { const x = Math.round(t.at(p)[lone] * 100); by.set(x, [...(by.get(x) ?? []), p]); }
-        const cols = [...by].sort((a, b) => a[0] - b[0]).map((x) => x[1].sort((p, q) => dot(p, cross(trim.u, trim.n)) - dot(q, cross(trim.u, trim.n))));
-        if (cols.some((x) => x.length !== 2)) return false;
-        return cols.slice(1).every((b, j) => { const a = cols[j]!; const quad = [a[0]!, b[0]!, b[1]!, a[1]!].map(t.go); const w = unit(cross(add(quad[1]!, quad[0]!, -1), add(quad[3]!, quad[0]!, -1))); return dot(w, m) > 0 ? face(s, [quad], w) : face(s, [[...quad].reverse()], w.map((v) => 0 - v) as V3); });
+        const cols = [...by].sort((a, b) => a[0] - b[0]).map((x) => x[1].sort((p, q) => dot(p, high) - dot(q, high)));
+        if (cols.some((x) => x.length > 2) || cols[0]!.length !== 2 || cols.at(-1)!.length !== 2) return false;
+        const low = (p: V3): boolean => Math.abs(dot(p, high) * mm * 100 - ups[0]!) < Math.abs(dot(p, high) * mm * 100 - ups[1]!);
+        const full = cols.flatMap((x, j) => (x.length === 2 ? [j] : []));
+        return full.slice(1).every((to, n) => {
+          const [a, b, mid] = [cols[full[n]!]!, cols[to]!, cols.slice(full[n]! + 1, to).map((x) => x[0]!)];
+          const ring = [a[0]!, ...mid.filter(low), b[0]!, b[1]!, ...mid.filter((p) => !low(p)).reverse(), a[1]!].map(t.go);
+          const w = unit(ring.reduce<V3>((q, p, j) => add(q, cross(add(p, ring[0]!, -1), add(ring[(j + 1) % ring.length]!, ring[0]!, -1)), 1), [0, 0, 0]));
+          return dot(w, m) > 0 ? face(s, [ring], w, turned) : face(s, [[...ring].reverse()], w.map((v) => 0 - v) as V3, turned);
+        });
       }
       const moved = cut.map((l) => l.map(t.go));
       const w = unit(moved.reduce<V3>((sum, l) => l.reduce<V3>((q, p, j) => add(q, cross(p, l[(j + 1) % l.length]!), 1), sum), [0, 0, 0]));
       const h = dot(moved[0]![0]!, w);
-      return dot(w, m) > 0.5 && moved.every((l) => l.every((p) => Math.abs(dot(p, w) - h) * mm < 0.01)) && face(s, moved, w);
+      return dot(w, m) > 0.5 && moved.every((l) => l.every((p) => Math.abs(dot(p, w) - h) * mm < 0.01)) && face(s, moved, w, turned);
     });
     if (!ok) { kept.push(k); return; }
     for (const { item, tris } of touched) {
@@ -375,7 +451,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     }
     if (!rings.length) continue;
     const made = new Map<string, Solid>();
-    const ok = now.every((f) => { if (f.old) return true; const { id } = scene.meshes[found[f.from]!.item]!; const s = made.get(id) ?? blank(); made.set(id, s); return face(s, f.loops, f.m); });
+    const ok = now.every((f) => { if (f.old) return true; const { id } = scene.meshes[found[f.from]!.item]!; const s = made.get(id) ?? blank(); made.set(id, s); return face(s, f.loops, f.m, found[f.from]!.back); });
     if (!ok) { for (const notch of ks) uncut.push({ notch, why: 'hit' }); continue; }
     const still = new Set(now.flatMap((f) => (f.old ? [f.from] : [])));
     found.forEach(({ item, tris }, k) => {
@@ -432,7 +508,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     const flat = (p: ArrayLike<number>): P2 => [dot(p, axes[0]), dot(p, axes[1])];
     const got = severOf(found.map(({ m }, f) => ({ loops: loops![f]!, m, from: f })), mine.map((x) => x.edge), chords.map(([a, b]) => [flat(a), flat(b)] as const), own.map((x) => x.ring.map(flat)), axes);
     if (got === 'hit') { unsplit.push(k); return; }
-    const made = got.map(({ faces }) => { const by = new Map<string, Solid>(); const ok = faces.every((f) => { const { id } = scene.meshes[found[f.from]!.item]!; const s = by.get(id) ?? blank(); by.set(id, s); return face(s, f.loops.map((l) => l.map((p) => p.map((v) => v / mm) as V3)), f.m); }); return ok ? by : null; });
+    const made = got.map(({ faces }) => { const by = new Map<string, Solid>(); const ok = faces.every((f) => { const { id } = scene.meshes[found[f.from]!.item]!; const s = by.get(id) ?? blank(); by.set(id, s); return face(s, f.loops.map((l) => l.map((p) => p.map((v) => v / mm) as V3)), f.m, found[f.from]!.back); }); return ok ? by : null; });
     if (made.some((x) => !x)) { unsplit.push(k); return; }
     for (const { item, tris } of found) {
       let m = marks.get(item);
