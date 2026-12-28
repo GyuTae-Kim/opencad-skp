@@ -54,6 +54,14 @@ export interface Row {
   unit: Unit | null | 'loose';
   cells: Record<Kind, Cell>;
 }
+/** 627차: 모은 현장(pool.ts)에 담는 꼴: 가구 번호(나누지 않았으면 0, 어느 가구에도 들지 않은 부품이면 −1)와, 갈래마다(ALL의 차례) 살필 것과 보지 않은 것의 수, 볼 것이 있었나. 말은 언어마다 다르므로 담지 않는다 */
+export type Brief = [unit: number, cells: [look: number, blind: number, any: 0 | 1][]];
+export const briefOf = (rows: readonly Row[]): Brief[] => rows.map((r) => [r.unit === 'loose' ? -1 : (r.unit?.no ?? 0), ALL.map((k) => { const c = r.cells[k]; return [c.finds.length, c.blinds.length, c.n ? 1 : 0]; })]);
+/** 표의 짧은 이름과 기호의 뜻 */
+export const SHORT: Readonly<Record<Kind, string>> = { check: '점검', hinge: '경첩', stay: '쇼바', rail: '레일', sag: '휨', tip: '넘어짐', wall: '벽', blank: '빠진 값' };
+export const LEGEND = '●는 살필 것, ?는 보지 않은 것이 있음, ✓는 넣은 값에서 살필 것이 없음, –는 해당하는 것이 없음입니다.';
+export const LOOSE = '어느 가구에도 들지 않은 부품';
+export const signOf = (look: number, blind: number, s: State): string => (s === 'ok' ? '✓' : s === 'none' ? '–' : [look ? `●${fmtCount(look)}` : '', blind ? `?${fmtCount(blind)}` : ''].filter(Boolean).join('\u00a0'));
 export const stateOf = (c: Cell): State => (c.finds.length ? 'look' : c.blinds.length ? 'blind' : c.n ? 'ok' : 'none');
 const sameGo = (a: Goto, b: Goto): boolean => a.view === b.view && a.find === b.find;
 /** 모은 말과, 이미 이은 이름들: 재질이 없는 판 수천 장도 한 말이라 이름마다 다시 훑지 않는다 */
@@ -109,10 +117,10 @@ export function missing(rows: readonly Row[]): { kind: Kind; text: Mixed; go: Go
 const NAMED = 3;
 export const itemText = ({ names, text }: Item): Mixed => (names.length ? mix`${F(mixText(joinMixed([...names.slice(0, NAMED), ...(names.length > NAMED ? [[`외 ${fmtCount(names.length - NAMED)}개`]] : [])], ', ')))}: ${F(mixText(text))}` : text);
 /** 칸 하나의 답: 「살필 것 2 · 보지 않은 것 1」 */
-export const cellText = (c: Cell): Mixed => {
-  const s = stateOf(c);
-  const dark: Mixed = [`보지 않은 것 ${fmtCount(c.blinds.length)}가지`];
-  return s === 'look' ? joinMixed([[`살필 것 ${fmtCount(c.finds.length)}가지`], ...(c.blinds.length ? [dark] : [])]) : s === 'blind' ? dark : [PLAIN[s]];
+export const cellText = (c: Cell): Mixed => sayOf(c.finds.length, c.blinds.length, stateOf(c));
+export const sayOf = (look: number, blind: number, s: State): Mixed => {
+  const dark: Mixed = [`보지 않은 것 ${fmtCount(blind)}가지`];
+  return s === 'look' ? joinMixed([[`살필 것 ${fmtCount(look)}가지`], ...(blind ? [dark] : [])]) : s === 'blind' ? dark : [PLAIN[s]];
 };
 /** 모두의 수: 살필 것이 있는 줄, 보지 않은 것이 있는 줄, 둘 다 없는 줄 */
 export function sumOf(rows: readonly Row[]): { look: number; blind: number; ok: number } {

@@ -8,6 +8,7 @@
  * - 문이 걸리는 각: 축에 수직으로 자른 단면에서, 문의 단면을 조금씩 돌리며 SWING보다 깊이 겹치는 첫 각을 찾고, 거기서 거꾸로 닿기 시작한 각까지 돌아온다
  * - 서랍이 걸리는 거리: 앞으로 가는 줄마다 처음 만나는 것까지의 거리. 문은 열어 놓은 자리에서 보고, 제 레일은 보지 않는다. 경첩은 문과 함께 도는 컵 쪽을 빼고 본다
  * - 607차: 옆으로 미는 문과 접는 문은 glide.ts가 알아보고 slides.ts가 움직인다. 여기서는 문짝으로 나누고(leaves의 still, joints), 문의 단면이 지나는 자리를 보는 셈(sweepOf)을 함께 쓴다
+ * - 627차: 문짝이나 서랍 앞판에만 닿은 것(상자로 그린 긴 손잡이, 덧댄 몰딩, 거울)은 철물이 아니어도 그 문과 함께 돈다. 몸통이나 다른 문짝에도 닿은 것은 딸리지 않는다
  * - 넓이나 부피가 없는 것(두께 없는 벽, 방을 통째로 그린 상자)은 그 면에 닿는지만 본다
  * - 일의 양: 상자가 겹치는 짝마다 축 × 칸 × 그 자리의 삼각형. 문은 그 문이 쓰는 자리에 든 것마다 단면(24까지) × 각(1° 이하) × 두 단면의 변의 곱
  */
@@ -252,7 +253,7 @@ export type Hinge = 'left' | 'right' | 'up' | 'down';
 export interface Leaf {
   /** 든 부품. 첫째가 가장 넓은 판 */
   own: number[];
-  /** 함께 도는 철물(손잡이)과, 몸통에 단 경첩 */
+  /** 함께 도는 것(손잡이 같은 철물과, 627차부터 문에만 닿은 부품)과, 몸통에 단 경첩 */
   along: number[];
   irons: number[];
   /** 경첩이나 컵 자리에서 읽은 축의 쪽 */
@@ -288,6 +289,8 @@ export interface Fronts {
 }
 /** 문으로 볼 가장 두꺼운 것, 문짝 하나로 볼 가장 좁은 판(이보다 좁은 것은 울거미의 살일 수 있다), 경첩이 없을 때 문으로 볼 가장 좁은 것, 붙은 것으로 볼 틈(mm) */
 const [THICK, WIDE, NARROW, CLOSE] = [60, 120, 90, 0.4];
+/** 627차: 문에 붙은 것으로 볼 끝(mm): 앞면에서 튀어나온 것, 뒷면에서 들어간 것, 문의 변 밖으로 나간 것, 뒷면의 것이 옆의 몸통과 떨어져야 하는 것 */
+const [JUT, SINK, PAST, SHY] = [120, 60, 30, 10];
 /** 626차: 빼 둔 서랍의 뒤 끝이 이만큼은 몸통 안에 남았다(mm). 전에는 통의 가운데가 몸통 안에 있어야 해서, 절반 넘게 빼 둔 채 그린 서랍을 보지 못했다 */
 const LEFT = 20;
 /** 경첩의 심으로 볼 반지름 */
@@ -443,6 +446,8 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   const top = (i: number): number => { while (up.get(i) !== i) i = up.get(i)!; return i; };
   /** 앞판이 몸통의 앞면으로 조금 들어가 그려졌다: 붙은 것이 아니라 덧댄 것이다 */
   const sunk = (i: number, j: number): boolean => big(i) && S(i).lo[Y] < S(j).lo[Y] - 3 && S(i).hi[Y] - S(j).lo[Y] < 0.5 * wide(S(i), Y);
+  /** 627차: 작은 것이 넓은 판의 앞면에 조금 박혀 그려졌다(손잡이 · 몰딩). 전에는 한 덩이가 되어, 얇지 않다고 문이 몸통의 것이 되었다 */
+  const nailed = (i: number, j: number): boolean => !big(i) && big(j) && S(i).lo[Y] < S(j).lo[Y] - 3 && S(i).lo[Y] > S(j).lo[Y] - JUT && S(i).hi[Y] < mid(S(j)) && facing(S(i), S(j)) > 0.9 * wide(S(i), X) * wide(S(i), Z);
   /** j가 문짝 i를 두른 울거미의 살인가: 문의 두께 안에 든 좁은 것 */
   const stile = (i: number, j: number): boolean => slab(j) && !big(j) && S(j).lo[Y] < S(i).hi[Y] && S(j).hi[Y] > S(i).lo[Y] && Math.max(wide(S(j), X), wide(S(j), Z)) <= spread(i) + 2 * WIDE;
   /** 문짝의 긴 쪽. 623차: 경첩이 세로 살에만 닿은 넓고 낮은 문이면 그 살이 끼운 널이나 유리의 긴 쪽이다. 전에는 살의 길이로 견줘, 위로 여는 유리문의 긴 가로 살이 몸통의 것이 되고 문이 살 하나와 나머지로 갈렸다 */
@@ -479,12 +484,15 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     }
     return yes;
   };
+  /** 문의 뒤에 있고 옆판 사이에 거의 꼭 맞나: 붙인 거울이나 겹판이 아니라 떠 있는 가로대나 선반이다(627차). face: 문의 뒷면 */
+  const snug = ({ lo, hi }: Pick<Seen, 'lo' | 'hi'>, face: number, not: (k: number) => boolean): boolean => hi[Y] > face + 1 && own.some((k) => { if (not(k)) return false; const s = S(k); return s.lo[Y] < hi[Y] && s.hi[Y] > face + 1 && [X, Z].every((a) => s.lo[a] < hi[a] + SHY && s.hi[a] > lo[a] - SHY); });
   const tied = (i: number, j: number, { on, bite, held }: Near): boolean => {
     const [p, q] = [box.get(i), box.get(j)];
     if (p !== undefined && p === q) return true;
-    if (p !== undefined || q !== undefined || (bite && (sunk(i, j) || sunk(j, i)))) return false;
+    if (p !== undefined || q !== undefined || (bite && (sunk(i, j) || sunk(j, i) || nailed(i, j) || nailed(j, i)))) return false;
     const sides = +on[X]! + +on[Z]!;
     // 앞뒤로 겹쳐 댄 두 앞판(겹판 문)
+    if (!bite && !sides && !held) { const [f, b] = mid(S(i)) < mid(S(j)) ? [i, j] : [j, i]; if (on[Y] && slab(b) && big(f) && facing(S(f), S(b)) < 0.5 * wide(S(f), X) * wide(S(f), Z) && snug(S(b), S(f).hi[Y], (k) => k === i || k === j)) return false; }
     if (!bite && !sides && !held) return on[Y]! && slab(i) && slab(j) && facing(S(i), S(j)) > 0.5 * Math.min(wide(S(i), X) * wide(S(i), Z), wide(S(j), X) * wide(S(j), Z)) && Math.max(S(i).hi[Y], S(j).hi[Y]) - Math.min(S(i).lo[Y], S(j).lo[Y]) <= THICK;
     // 나란히 딱 닿은(겹친) 두 짝
     if (sides < 2 && (flush(i, j) || (sides && ended(i, j, on)))) return false;
@@ -515,20 +523,77 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
 
   /** 통이 몸통 안에 사방 5 mm 넘게 들어앉았나: 뒷판 없는 장에 큰 서랍 하나면 통의 판 넓이가 몸통보다 넓다(616차 검토 — 전에는 그 앞판을 문짝으로 봤다) */
   const seated = (b: (typeof comps)[number], c: (typeof comps)[number]): boolean => b !== c && [X, Z].every((a) => c.lo[a] > b.lo[a] + 5 && c.hi[a] < b.hi[a] - 5);
-  const drawers: Drawer[] = bodies.filter((c) => (c.l.every((i) => box.has(i)) || ((c.l.length > 2 || c.l.every((i) => sizes.get(i)![1] < 0.6 * [0, 1, 2].reduce((m, a) => m * wide(S(i), a), 1))) && tray(c.l.map(S)))) && bodies.some((b) => (b.area > c.area || seated(b, c)) && [X, Z].every((a) => c.lo[a] > b.lo[a] - 1 && c.hi[a] < b.hi[a] + 1) && c.hi[Y] > b.lo[Y] + LEFT && mid(c) < b.hi[Y])).map((c) => ({ own: [...c.l], along: [], rails: [], lo: c.lo, hi: c.hi }));
+  const trays = bodies.filter((c) => (c.l.every((i) => box.has(i)) || ((c.l.length > 2 || c.l.every((i) => sizes.get(i)![1] < 0.6 * [0, 1, 2].reduce((m, a) => m * wide(S(i), a), 1))) && tray(c.l.map(S)))) && bodies.some((b) => (b.area > c.area || seated(b, c)) && [X, Z].every((a) => c.lo[a] > b.lo[a] - 1 && c.hi[a] < b.hi[a] + 1) && c.hi[Y] > b.lo[Y] + LEFT && mid(c) < b.hi[Y]));
+  const drawers: Drawer[] = trays.map((c) => ({ own: [...c.l], along: [], rails: [], lo: c.lo, hi: c.hi }));
+
+  // ── 627차: 문짝이나 앞판에만 닿은 것(상자로 그린 손잡이, 덧댄 몰딩, 거울) ──
+  // 전에는 철물로 읽은 것만 문과 함께 돌아, 판으로 읽힌 손잡이가 떠 있는 부품이면서 문을 0°에서 막는 것이 되었다. 손잡이의 두 발만 철물이면 그 발을 경첩으로 세었다
+  const home = new Map(comps.flatMap((c) => c.l.map((i) => [i, c] as const)));
+  /** r에서 c를 지나지 않고 이어지는 것들. 문의 둘레를 벗어나면(몸통, 옆 문짝) 딸린 것이 아니다 */
+  const hangers = (c: (typeof comps)[number], r: number, drawn: boolean): number[] | null => {
+    const mine = new Set(c.l);
+    const got = new Set([r]);
+    for (const i of got) {
+      const s = S(i);
+      if (s.lo[Y] < c.lo[Y] - JUT || s.hi[Y] > (drawn ? c.lo[Y] : c.hi[Y]) + SINK || [X, Z].some((a) => s.lo[a] < c.lo[a] - PAST || s.hi[a] > c.hi[a] + PAST)) return null;
+      for (const j of home.get(i)?.l ?? []) got.add(j);
+      // 문에 단 경첩은 거울에 닿아도 문의 것이다
+      for (const { j } of next.get(i)!) if (!mine.has(j) && !(solids[j]!.hard && !solids[r]!.hard && next.get(j)!.some((x) => mine.has(x.j)))) got.add(j);
+    }
+    const l = [...got];
+    // 앞뒤로 마주 닿은 것만: 문의 옆에 닿은 필러는 문과 돌지 않는다
+    if (l.every((i) => solids[i]!.hard) || !l.some((i) => next.get(i)!.some((x) => mine.has(x.j) && facing(S(i), S(x.j)) > 1))) return null;
+    const { lo, hi } = hull(l.map(S));
+    return !drawn && snug({ lo, hi }, c.hi[Y], (k) => mine.has(k) || got.has(k)) ? null : l;
+  };
+  const rides = new Map<(typeof comps)[number], Set<number>>();
+  for (const c of comps) {
+    const drawn = trays.includes(c);
+    if (!drawn && !flat(c)) continue;
+    const on = new Set<number>();
+    const seen = new Set<number>();
+    for (const { j } of c.l.flatMap((i) => next.get(i)!)) {
+      if (seen.has(j) || on.has(j) || home.get(j) === c) continue;
+      seen.add(j);
+      for (const i of hangers(c, j, drawn) ?? []) on.add(i);
+    }
+    if (on.size) rides.set(c, on);
+    yield;
+  }
+  // 두 문짝에 걸쳐 앞에 덧댄 것(틈막이): 한쪽 문과 한 묶음이면 그 문에, 아니면 더 넓게 닿은 문에 딸린다. 똑같으면 어느 문의 것인지 모르므로 딸리지 않은 채로 두되, 두 문은 그대로 문이다. 전에는 앞에 무엇이 닿았다고 두 짝 모두 문으로 보지 않았다
+  const astride = new Set<number>();
+  for (const c of comps) {
+    if (rides.has(c) || c.l.some((i) => big(i))) continue;
+    const near = c.l.flatMap((i) => next.get(i)!.filter(({ j }) => home.get(j) !== c).map(({ j }) => j));
+    const [a, b, ...rest] = new Set(near.map((j) => home.get(j)));
+    if (!a || !b || rest.length || near.some((j) => solids[j]!.hard) || ![a, b].every((x) => flat(x) && x.l.some(big) && c.hi[Y] < mid(x) && c.lo[Y] > x.lo[Y] - JUT && facing(c, x) > 1)) continue;
+    for (const i of c.l) astride.add(i);
+    const kin = (x: typeof c): number => c.l.reduce((m, i) => Math.max(m, x.l.reduce((n, j) => { const [p, q] = [paths.get(i) ?? [], paths.get(j) ?? []]; let k = 0; while (k < p.length && p[k] === q[k]) k++; return Math.max(n, k); }, 0)), 0);
+    const by = kin(a) - kin(b) || (Math.abs(facing(c, a) - facing(c, b)) > 0.02 * facing(c, c) ? facing(c, a) - facing(c, b) : 0);
+    if (by) { const to = by > 0 ? a : b; rides.set(to, new Set([...(rides.get(to) ?? []), ...c.l])); }
+  }
+  /** 나란한 옆 문짝에 붙어 이쪽까지 걸친 것인가 */
+  const coplanar = (c: (typeof comps)[number], j: number): boolean => { const o = home.get(j)!; return flat(o) && o.l.some((i) => big(i) && Math.min(S(i).hi[Y], c.hi[Y]) - Math.max(S(i).lo[Y], c.lo[Y]) > 0.5 * wide(S(i), Y)); };
+  /** 문짝이나 앞판이 된 것에 딸린 것들 */
+  const ridden = new Set<number>();
+  const carry = (c: (typeof comps)[number]): number[] => { const l = [...(rides.get(c) ?? [])]; for (const i of l) ridden.add(i); return l; };
+  trays.forEach((c, k) => { drawers[k]!.along = carry(c); });
+  /** 다른 문짝에 딸린 것은 문짝이 아니다 */
+  const guests = new Set([...rides.values()].flatMap((l) => [...l]));
   const leaves: Leaf[] = [];
   /** 607차: 문짝마다 막은 몸통의 상자 */
   const rooms = new Map<Leaf, { lo: V3; hi: V3 }>();
   /** 607차: 제 폭보다 긴 레일의 끝에 매달렸거나 얹힌 판이면 그 레일들 */
   const barsOf = (x: { lo: V3; hi: V3 }): Seen[] => hard.map(S).filter((s) => wide(s, X) >= 1.5 * wide(x, X) && wide(s, Z) <= 120 && s.lo[X] < x.lo[X] + 30 && s.hi[X] > x.hi[X] - 30 && s.lo[Y] < x.hi[Y] + 60 && s.hi[Y] > x.lo[Y] - 60 && Math.min(Math.abs((s.lo[Z] + s.hi[Z]) / 2 - x.hi[Z]), Math.abs((s.lo[Z] + s.hi[Z]) / 2 - x.lo[Z])) < 90);
   for (const c of comps) {
-    if (!flat(c)) continue;
+    if (!flat(c) || guests.has(c.l[0]!)) continue;
     const [w, h] = [c.hi[X] - c.lo[X], c.hi[Z] - c.lo[Z]];
     const door = c.l.some((i) => hung.has(i));
     /** 바로 뒤의 서랍 통에 붙은 앞판 */
     const back = door ? undefined : drawers.filter((d) => d.lo[Y] > c.lo[Y] && d.lo[Y] - c.hi[Y] <= 3 && facing(d, c) >= 0.6 * (d.hi[X] - d.lo[X]) * (d.hi[Z] - d.lo[Z]) && w * h < 2.2 * (d.hi[X] - d.lo[X]) * (d.hi[Z] - d.lo[Z])).sort((p, q) => facing(q, c) - facing(p, c))[0];
     if (back) {
       back.own = [...back.own, ...c.l];
+      back.along = [...back.along, ...carry(c)];
       Object.assign(back, hull([back, c]));
       continue;
     }
@@ -548,11 +613,11 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     if (!body && !door && !round) continue;
     if (slid && body && mid(c) > mid(body) && wide(body, Y) > FRAME) continue;
     // 바로 앞에 다른 몸통이 있거나 앞에서 무엇이 닿아 있으면 문이 아니다(속의 칸막이, 섬의 옆판). 떨어져 있는 것은 옆 벽으로 이어졌을 뿐인 앞의 섬이다. 607차: 미닫이의 앞에 닿은 것은 홈의 벽이나 앞 줄의 문짝이다
-    if (!door && ((body ?? round)!.l.some((i) => S(i).lo[Y] < c.lo[Y] - 1 && S(i).hi[Y] > c.lo[Y] - AISLE && facing(S(i), c) > 0.1 * w * h) || (!slid && c.l.some((i) => next.get(i)!.some(({ j, on }) => on[Y] && !c.l.includes(j) && !solids[j]!.hard && mid(S(j)) < mid(c)))))) continue;
+    if (!door && ((body ?? round)!.l.some((i) => S(i).lo[Y] < c.lo[Y] - 1 && S(i).hi[Y] > c.lo[Y] - AISLE && facing(S(i), c) > 0.1 * w * h) || (!slid && c.l.some((i) => next.get(i)!.some(({ j, on }) => on[Y] && !c.l.includes(j) && !solids[j]!.hard && !rides.get(c)?.has(j) && !astride.has(j) && !coplanar(c, j) && mid(S(j)) < mid(c)))))) continue;
     /** 바닥에 붙은 낮고 긴 판(걸레받이) */
     const low = !door && h < 150 && w > 2.5 * h && c.lo[Z] < all.lo[Z] + 0.15 * (all.hi[Z] - all.lo[Z]) && !c.l.some((i) => next.get(i)!.some((x) => solids[x.j]!.hard));
     const [first] = [...c.l].sort((p, q) => sizes.get(q)![0] - sizes.get(p)![0]);
-    leaves.push({ own: [first!, ...c.l.filter((i) => i !== first)], along: [], irons: [], read: null, maybe: [], still: slid ? 'slide' : low || (!door && c.l.some((i) => glide.stuck.has(i))) ? 'low' : null, lo: c.lo, hi: c.hi });
+    leaves.push({ own: [first!, ...c.l.filter((i) => i !== first)], along: carry(c), irons: [], read: null, maybe: [], still: slid ? 'slide' : low || (!door && c.l.some((i) => glide.stuck.has(i))) ? 'low' : null, lo: c.lo, hi: c.hi });
     if (body) rooms.set(leaves.at(-1)!, hull(body.l.map(S)));
   }
   yield;
@@ -571,14 +636,14 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   // ── 철물이 어디에 붙었나 ──
   for (const h of hard) {
     const l = next.get(h)!.map((x) => x.j);
-    if (!l.length) continue;
+    if (!l.length || ridden.has(h)) continue;
     const at = leaves.filter((x) => x.own.some((i) => l.includes(i)));
     const [leaf] = at;
     const out = drawers.find((d) => d.own.some((i) => l.includes(i)));
-    if (leaf && l.every((i) => leaf.own.includes(i))) leaf.along.push(h);
+    if (leaf && l.every((i) => leaf.own.includes(i) || leaf.along.includes(i))) leaf.along.push(h);
     // 서랍의 레일은 앞뒤로 길다. 곁의 서랍에 닿을 만큼 가까운 경첩은 경첩이다
     else if (leaf && at.length === 1 && !(out && wide(S(h), Y) > 150)) leaf.irons.push(h);
-    else if (out) (l.every((i) => out.own.includes(i)) ? out.along : out.rails).push(h);
+    else if (out) (l.every((i) => out.own.includes(i) || out.along.includes(i)) ? out.along : out.rails).push(h);
   }
   // 607차: 반쯤만 막은 한 짝이 제 폭보다 긴 레일의 끝에 매달렸으면 미닫이다
   for (const x of leaves) {
@@ -598,7 +663,7 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     const { a, b, axis, at } = seam;
     /** 이은 변의 뒤에 선 판인가: 거기에 단 경첩은 문짝끼리 이은 것이 아니다 */
     const across = axis === X ? Z : X;
-    const stands = (i: number): boolean => { const s = S(i); return !a.own.includes(i) && !b.own.includes(i) && s.lo[axis] < at + 25 && s.hi[axis] > at - 25 && wide(s, axis) <= THICK && Math.min(s.hi[across], a.hi[across]) - Math.max(s.lo[across], a.lo[across]) > 0.5 * wide(a, across); };
+    const stands = (i: number): boolean => { const s = S(i); return !ridden.has(i) && !a.own.includes(i) && !b.own.includes(i) && s.lo[axis] < at + 25 && s.hi[axis] > at - 25 && wide(s, axis) <= THICK && Math.min(s.hi[across], a.hi[across]) - Math.max(s.lo[across], a.lo[across]) > 0.5 * wide(a, across); };
     const irons = hard.filter((h) => { const l = next.get(h)!.map((x) => x.j); return l.some((i) => a.own.includes(i)) && l.some((i) => b.own.includes(i)) && !l.some(stands); });
     const other = axis === X ? 'z' : 'x';
     const near = (x: Leaf): Cup[] => cupped.get(x)!.filter((c) => Math.abs((axis === X ? c.x : c.z) - at) < 60);
@@ -629,7 +694,7 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
       /** 그쪽 변의 뒤나 곁에 축을 달 세운 판이 있나 */
       const carried = (edge: number): boolean => own.some((i) => {
         const s = S(i);
-        return !x.own.includes(i) && !drawers.some((d) => d.own.includes(i)) && wide(s, X) <= THICK && s.lo[X] < edge + 25 && s.hi[X] > edge - 25 && Math.min(s.hi[Z], x.hi[Z]) - Math.max(s.lo[Z], x.lo[Z]) > 0.5 * h && s.hi[Y] > x.lo[Y] + 1 && !leaves.some((y) => y.own.includes(i));
+        return !ridden.has(i) && !x.own.includes(i) && !drawers.some((d) => d.own.includes(i)) && wide(s, X) <= THICK && s.lo[X] < edge + 25 && s.hi[X] > edge - 25 && Math.min(s.hi[Z], x.hi[Z]) - Math.max(s.lo[Z], x.lo[Z]) > 0.5 * h && s.hi[Y] > x.lo[Y] + 1 && !leaves.some((y) => y.own.includes(i));
       });
       const l = ([['left', x.lo[X]], ['right', x.hi[X]]] as const).filter(([, e]) => carried(e)).map(([s]): Hinge => s);
       x.maybe = l.length ? l : ['left', 'right'];
@@ -663,13 +728,15 @@ export function motionOf(sight: Sight, x: Leaf, side: Hinge): Motion {
   const [axis, a] = flat ? ([Z, X] as const) : ([X, Z] as const);
   const s = side === 'left' || side === 'down' ? 1 : -1;
   const u0 = s > 0 ? x.lo[a] : x.hi[a];
+  // 627차: 두께는 축을 단 변의 것이다: 문의 널과, 그 변을 따라 덧댄 몰딩. 전에는 가운데에 붙여 그린 손잡이까지 두께로 보아, 18 mm 문이 53 mm인 것처럼 옆으로 비켜 돌았다
+  const { lo: [, front], hi: [, back] } = hull([...x.own, ...x.along.filter((i) => !sight.solids[i]!.hard)].flatMap((i, k) => { const q = sight.of(i); return !k || (Math.abs((s > 0 ? q.lo[a] : q.hi[a]) - u0) < 3 && wide(q, axis) > 0.5 * wide(x, axis)) ? [q] : []; }));
   let pin: P2 | null = null;
   for (const i of side === x.read ? x.irons : []) for (const t of sight.solids[i]!.bits ?? [sight.solids[i]!.tris]) {
     const rod = rodOf(t, sight.frame, axis);
     // 문의 변에 가까이 있는 것만
-    if (rod && Math.abs(rod.p[0] - u0) < 40) pin ??= [s * (rod.p[0] - u0), rod.p[1] - x.hi[Y]];
+    if (rod && Math.abs(rod.p[0] - u0) < 40) pin ??= [s * (rod.p[0] - u0), rod.p[1] - back];
   }
-  return { side, axis, a, s, u0, v0: x.hi[Y], thick: x.hi[Y] - x.lo[Y], pin };
+  return { side, axis, a, s, u0, v0: back, thick: back - front, pin };
 }
 /** 단면의 점이 deg만큼 열었을 때 놓이는 데 */
 export function swung({ pin, thick }: Motion, deg: number): (u: number, v: number) => P2 {
@@ -785,7 +852,10 @@ export function* swingOf(sight: Sight, x: Leaf, m: Motion, most: number, rooms: 
   const pv = m.pin ? m.pin[1] : 0;
   const reach = mine.reduce((r, i) => { const [u0, v0, u1, v1] = spanIn(sight, m, i); return Math.max(r, Math.hypot(Math.max(Math.abs(u0 - pu), Math.abs(u1 - pu)), Math.max(Math.abs(v0 - pv), Math.abs(v1 - pv)))); }, 1) + (m.pin ? 0 : m.thick);
   // 문이 지나는 데(앞쪽의 부채꼴)에 들지 않는 것
-  const off = ([u0, v0, u1, v1]: Range): boolean => v0 > -SWING || u1 < pu - reach || u0 > pu + reach || Math.hypot(Math.max(0, u0 - pu, pu - u1), Math.max(0, v0 - pv, pv - v1)) > reach;
+  // 문의 뒷면보다 뒤로 넘어가는 만큼: 경첩 쪽 변에 덧댄 몰딩은 90°를 넘기면 옆 장의 앞을 친다(627차)
+  let back = 0;
+  for (let deg = 90; deg <= most; deg++) { const go = swung(m, deg); for (const i of mine) { const [u0, v0, u1, v1] = spanIn(sight, m, i); for (const [u, v] of [[u0, v0], [u1, v0], [u0, v1], [u1, v1]] as const) back = Math.max(back, go(u, v)[1]); } }
+  const off = ([u0, v0, u1, v1]: Range): boolean => v0 > back - SWING || u1 < pu - reach || u0 > pu + reach || Math.hypot(Math.max(0, u0 - pu, pu - u1), Math.max(0, v0 - pv, pv - v1)) > reach;
   return yield* sweepOf(sight, m, mine.map((i): Mover => ({ i, go: (deg) => swung(m, deg) })), { skip: new Set([...mine, ...x.irons]), off, step: Math.min(1, (90 * m.thick) / (Math.PI * reach)), most, rooms });
 }
 type Range = readonly [u0: number, v0: number, u1: number, v1: number];
@@ -998,6 +1068,7 @@ export function* snagsOf(sight: Sight, x: Leaf, drawers: readonly Drawer[], own:
   const { solids } = sight;
   const out: Snag[] = [];
   const mine = new Set(x.own);
+  const rides = new Set(x.along);
   const inner = new Set(drawers.flatMap((d) => d.own));
   const [flat, tall] = x.read === 'up' || x.read === 'down' ? [Z, X] : [X, Z];
   /** 문의 축을 따라 선 판 */
@@ -1008,7 +1079,7 @@ export function* snagsOf(sight: Sight, x: Leaf, drawers: readonly Drawer[], own:
     let [holder, least] = [-1, Infinity];
     for (const i of own) {
       const b = sight.of(i);
-      if (mine.has(i) || inner.has(i) || !stands(i) || b.lo[tall] > s.hi[tall] || b.hi[tall] < s.lo[tall]) continue;
+      if (mine.has(i) || rides.has(i) || inner.has(i) || !stands(i) || b.lo[tall] > s.hi[tall] || b.hi[tall] < s.lo[tall]) continue;
       const d = Math.max(0, b.lo[flat] - s.hi[flat], s.lo[flat] - b.hi[flat]) + Math.max(0, b.lo[Y] - s.hi[Y]);
       if (d < least) [holder, least] = [i, d];
     }
@@ -1029,7 +1100,7 @@ export function* snagsOf(sight: Sight, x: Leaf, drawers: readonly Drawer[], own:
     // 경첩을 그렸으면 그것으로 보았다
     if (x.irons.some((h) => { const s = sight.of(h); return s.lo[X] < c.x + c.r && s.hi[X] > c.x - c.r && s.lo[Z] < c.z + c.r && s.hi[Z] > c.z - c.r; })) continue;
     for (const i of own) {
-      if (mine.has(i) || !solids[i]!.board) continue;
+      if (mine.has(i) || rides.has(i) || !solids[i]!.board) continue;
       const b = sight.of(i);
       // 문의 뒤에 가로로 놓인 것만: 세운 판은 경첩을 다는 판이다
       if (stands(i) || b.lo[Y] > x.hi[Y] + ARM || b.hi[Y] <= x.hi[Y] || b.lo[X] > c.x + c.r || b.hi[X] < c.x - c.r) continue;

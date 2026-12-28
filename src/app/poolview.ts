@@ -38,6 +38,7 @@ import { lotMark } from './neststore';
 import { type NestEdges, type NestMatch, NestView } from './nestview';
 import type { Owners, Unit } from './owners';
 import { folder } from './packlay';
+import { moreBtn } from './more';
 import { groupSection, hint } from './panel';
 import { loadPaper, savePaper } from './paperstore';
 import { noTextOf, setLetters, siteLetter } from './partno';
@@ -62,6 +63,7 @@ import { type ShopFurn, ShopView } from './shopview';
 import { renameSite } from './stock';
 import { loadStock } from './stockstore';
 import { barless, barNeed, BARS, boardNeed, NEST, poolNeeds } from './stockneeds';
+import { ALL, type Brief, KINDS, LEGEND, LOOSE as REST, sayOf, SHORT, signOf } from './surveyjob';
 import { anyStock } from './stockkey';
 import { StockView } from './stockview';
 import { plainUnit, usesDecimalComma } from './units';
@@ -81,6 +83,8 @@ export interface PoolHost {
   matched?(): void;
 }
 const SKIP = { 'data-i18n-skip': '' };
+/** 가구마다의 답을 한 번에 그리는 줄의 수 */
+const LINES = 40;
 /** 이 창의 모음 */
 const state: { pool: Pool | null; ready: Promise<void> | null; lost: boolean } = { pool: null, ready: null, lost: false };
 /** 처음으로(시험) */
@@ -654,10 +658,31 @@ export class PoolView {
       hint(`자를 것 ${fmtCount(left)}개 남음`),
       hint('작업장 화면에서 표시하면 저마다의 파일에도 이어집니다. 여러 벌이면 모든 벌을 자른 부품만 그 파일에서 자른 것이 됩니다.'),
       ...this.costs(),
-      ...(pool.jobs.length ? [this.fold('stock', '가진 재료와 발주', (el) => this.stock.render(el, true)), this.fold('lead', '공정 시간과 납기', (el) => this.lead.render(el, true))] : []),
+      ...(pool.jobs.length ? [this.fold('survey', '가구마다 확인', (el) => el.append(...this.surveys())), this.fold('stock', '가진 재료와 발주', (el) => this.stock.render(el, true)), this.fold('lead', '공정 시간과 납기', (el) => this.lead.render(el, true))] : []),
       this.fold('draws', '가공 도면 인쇄', (el) => this.draws.render(el)),
       this.fold('labels', '이름표 인쇄', (el) => this.labels.render(el)),
     );
+  }
+  /** 627차: 현장마다 담아 온 「가구마다 확인」의 답 */
+  private surveys(): HTMLElement[] {
+    const { jobs } = state.pool!;
+    const [had, none] = [jobs.filter((x) => x.survey), jobs.filter((x) => !x.survey)];
+    const rows = had.flatMap((job) => { const names = new Map(job.units); return job.survey!.map(([no, cells]) => ({ cells, name: joinMixed([[F(job.site)], no < 0 ? [REST] : no ? [`가구 ${no}`] : ['모형 전체'], ...(names.get(no) ? [[F(names.get(no)!)]] : [])]) })); });
+    const cell = ([look, blind, any]: Brief[1][number]): HTMLElement => {
+      const s = look ? 'look' : blind ? 'blind' : any ? 'ok' : 'none';
+      const say = mixText(sayOf(look, blind, s));
+      return h('td', { class: `survey-${s}`, ...SKIP }, h('span', { role: 'img', title: say, 'aria-label': say, 'data-i18n-keep': 'title aria-label' }, signOf(look, blind, s)));
+    };
+    const tbody = h('tbody');
+    const add = (i: number): HTMLElement => { const r = rows[i]!; const th = h('th', { scope: 'row', tabindex: '-1', ...SKIP }, ...mixNodes(r.name)); tbody.append(h('tr', {}, th, ...r.cells.map(cell))); return th; };
+    const to = Math.min(LINES, rows.length);
+    for (let i = 0; i < to; i++) add(i);
+    const more = moreBtn(rows.length, to, LINES, (from, end) => { const first = add(from); for (let i = from + 1; i < end; i++) add(i); return first; });
+    return [
+      hint('현장을 모은 때의 답입니다. 그 뒤에 값이나 모형을 고쳤으면 그 파일에서 「가구마다 확인」을 편 채 다시 넣으세요. 낱낱의 말은 그 파일에서 봅니다.'),
+      ...(rows.length ? [h('div', { class: 'survey' }, h('div', { class: 'sets-table paint-table survey-table', role: 'group', tabindex: '0', 'aria-label': '가구마다의 답' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, '가구'), ...ALL.map((k) => h('th', { scope: 'col', title: KINDS[k] }, SHORT[k])))), tbody)), ...(more ? [more] : [])), hint(LEGEND)] : []),
+      ...(none.length ? [h('p', { class: 'hint', ...SKIP }, ...mixNodes(mix`가구마다의 답을 담지 않은 현장입니다. 그 파일을 열어 「가구마다 확인」을 편 뒤 다시 넣으면 나옵니다: ${F(mixText(joinMixed(none.map((x) => [F(x.site)]), ', ')))}`))] : []),
+    ];
   }
   private fold(id: string, title: string, fill: (el: HTMLElement) => void): HTMLElement {
     const own = h('div');

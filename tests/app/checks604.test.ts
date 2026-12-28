@@ -111,6 +111,14 @@ describe('604차: 만들기 전 점검', () => {
     expect([a.texts('.check-said'), a.texts('.check-row .count')]).toEqual([['살필 것 4가지, 모두 5곳'], ['2곳']]);
     expect(a.texts('.check-doors summary')).toEqual(['문으로 본 것 1짝을 여는 법']);
   });
+  it('627차: 상자로 그린 손잡이는 떠 있거나 문을 막는 것이 아니다. 문을 열어 그것이 곁의 장에 걸리면 문에 단 것이 걸린다고 적는다', async () => {
+    const closet = (...more: Board[]): Board[] => [...cabinet('장', 600), ['장-문', [1, -20, 1], [598, 18, 718]], ['장-손잡이', [530, -60, 300], [12, 40, 160]], ...more];
+    const a = await open(read(suites([[{ name: '장', boards: closet() }]])));
+    expect(a.rows()).toEqual([]);
+    // 옆 장은 20 mm 곁에서 앞으로 700 나온다. 90°로 연 문의 손잡이는 앞면에서 40 나온다
+    const b = await open(read(suites([[{ name: '장', boards: closet() }], [{ name: '깊은장', boards: cabinet('깊은장', 500, 1200) }, [-520, -700, 0], undefined, 2]])));
+    expect(b.rows().map((s) => s.replace(/^\S+번 |\d+번 /g, '').replace(/[\d.]+°/, '°'))).toEqual(['장-문 ↔ 깊은장-옆판 [2/2] | 왼쪽 경첩으로 여는 문 · ° 열렸을 때 걸림 · 문에 단 것이 걸림 · 경첩을 찾지 못해 그쪽으로도 열어 봄']);
+  });
   it('605차: 문마다 고른 경첩의 쪽을 이 파일에 기억하고, 고친 파일의 같은 문에 잇고, 표시와 함께 다른 기기로 옮긴다', async () => {
     const ways = (x: Awaited<ReturnType<typeof open>>): string[] => [...x.root.querySelectorAll<HTMLElement>('.check-ways .nest-field')].map((l) => `${/[왼오]\S*장-문/.exec(l.textContent!)![0]} ${l.querySelector('select')!.value || '자동'}`).sort();
     const a = await open(hung[0]!, 1);

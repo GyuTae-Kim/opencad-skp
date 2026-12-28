@@ -83,6 +83,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
    * 600차: 업체 견본의 시트 · 머리 줄 · 칸마다의 넣을 것(ordersample.ts)과 도면 한 벌의 종이 · 놓을 수 · 그림 · 축척 · 방향(sheetsview.ts) — change는 고른 값을 적고 그 묶음을 다시 쓴 뒤 그 칸에 초점을 되돌린다. 서식을 만드는 것과 인쇄는 단추로
    * 601차: 작업장의 「3D에서 숨길 단계」(shopview.ts) — change는 고른 단계를 적고, 숨기는 중이면 3D의 보이기만 다시 맞춘다
    * 608차: 설치도의 「무엇으로 볼지」와 「종이」(installview.ts) — 고르면 벽과 놓을 것을 다시 재어 그림과 차례를 바꾸고, 초점은 그 칸에 그대로다. 종이는 고른 값을 적기만 한다(인쇄는 단추로)
+   * 627차: 상판을 나누고 잇기의 결의 쪽 · 귀를 맞대는 법 · 이음의 자리(topview.ts) — 고르면 그 값을 적고 그 아래의 답만 다시 그리며 초점은 그 칸에 그대로다. 「그래도 나눌 판」은 고른 판의 칸을 아래에 더하고 그 첫 단추로 간다(고르기 전까지는 빈 값이라 화살표로 지나가지 않게 한 번에 하나만 더한다)
    * 606차: 포장과 출고의 싸는 법(loadview.ts) — 고르면 묶음을 다시 나눠 그 아래의 목록만 바뀌고, 초점은 그 칸에 그대로다. 607차: 손으로 옮긴 부품이 있으면 제자리로 돌리고 그렇다고 말한다. 옮길 묶음 · 부품 · 개수 · 놓을 묶음은 고른 것을 적고 나머지 칸의 고를 것만 바꾼다(옮기는 것은 단추로)
    * 605차: 견적서의 고르는 칸들(quoteview.ts) — 고른 값을 적고 금액을 다시 쓴다. 「하나의 값」과 「부가세」는 그 칸에 딸린 값의 칸이 생기거나 없어져 다시 그리지만 초점은 그 칸에 그대로다
    * 604차: 만들기 전 점검의 문마다의 「경첩 쪽」과 「종이」(checkview.ts) — change는 고른 쪽으로 다시 점검해 그 아래의 줄만 바꾸고(칸은 그대로다), 종이는 고른 값을 적기만 한다
@@ -91,7 +92,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
    * 591차: 작업 묶음의 「종이」와 「가공 도면을 재는 기준」(packview.ts) — change는 고른 값을 적고 그 아래의 상태 글만 다시 쓴다(인쇄는 단추로)
    */
   /** 593차: 위의 종이들과 돌리기, 재는 기준은 고른 값을 이 브라우저에도 적는다(paperstore.ts · keep.ts). 이름표의 「찍는 차례」 — change는 고른 값을 적고 장수와 첫 이름표의 본만 다시 그린다 */
-  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts', 'furnview.ts', 'costview.ts', 'orderview.ts', 'ordersample.ts', 'sheetsview.ts', 'shopview.ts', 'stepview.ts', 'checkview.ts', 'quoteview.ts', 'loadview.ts', 'installview.ts', 'poolview.ts', 'stockview.ts', 'matchview.ts', 'setsview.ts', 'resizeview.ts', 'finishview.ts', 'runview.ts', 'proposalview.ts', 'fitview.ts', 'leadview.ts', 'paintview.ts', 'hingeview.ts', 'routeview.ts', 'holeview.ts', 'railview.ts'];
+  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts', 'furnview.ts', 'costview.ts', 'orderview.ts', 'ordersample.ts', 'sheetsview.ts', 'shopview.ts', 'stepview.ts', 'checkview.ts', 'quoteview.ts', 'loadview.ts', 'installview.ts', 'poolview.ts', 'stockview.ts', 'matchview.ts', 'setsview.ts', 'resizeview.ts', 'finishview.ts', 'runview.ts', 'proposalview.ts', 'fitview.ts', 'leadview.ts', 'paintview.ts', 'hingeview.ts', 'routeview.ts', 'holeview.ts', 'railview.ts', 'topview.ts'];
   it('(마)·(라) 닫힌 select 0(3.2.2로 판정한 둘 밖), 목록 이동(listKeys)은 초점만 옮기고 누르지 않는다, 장면 탭·패널 탭은 손으로 고르기(APG)', () => {
     const c = checker();
     for (const f of APP_FILES) {
@@ -141,6 +142,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
     // 624차: 라우터의 공구와 원점, 남길 것은 고른 값을 적고 답만 다시 짓는다. 칸을 다시 그리면 초점을 같은 칸에 돌려준다
     c.see('routeview.ts: 고르는 칸의 change가 고른 값 적기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/routeview.ts')) && !/this\.select\([^\n]*(?:open\(|print\(|save)/.test(read('src/app/routeview.ts')));
     // 625차: 구멍의 판과 모양, 재는 끝은 고른 값을 적고 그 칸으로 초점을 돌려준다(가구를 짓는 것은 단추만). 레일을 재는 데와 고른 레일은 적고 답만 다시 셈한다
+    c.see('topview.ts: 고르는 칸의 change가 고른 값 적기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/topview.ts')) && !/this\.select\([^\n]*(?:open\(|make\(|build\()/.test(read('src/app/topview.ts')));
     c.see('holeview.ts: 고르는 칸의 change가 고른 값 적기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/holeview.ts')) && !/this\.select\([^\n]*(?:open\(|make\(|build\()/.test(read('src/app/holeview.ts')));
     c.see('railview.ts: 고르는 칸의 change가 고른 값 적기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/railview.ts')) && !/this\.select\([^\n]*(?:open\(|print\(|save|this\.buy\()/.test(read('src/app/railview.ts')));
     c.see('quoteview.ts: select의 change가 고른 값 적기·그 아래의 금액 다시 쓰기 밖의 일을 함', /x\.addEventListener\('change', \(\) => \{ set\(x\.value as T\); this\.said = \[\]; this\.tell\(\); \}\);/.test(read('src/app/quoteview.ts')) && /size\.addEventListener\('change', \(\) => savePaper\(this\.d\.units, size\.value\)\);/.test(read('src/app/quoteview.ts')));

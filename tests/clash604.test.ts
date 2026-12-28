@@ -198,6 +198,68 @@ describe('604차: 문과 서랍', () => {
   });
 });
 
+describe('627차: 문과 앞판에 붙인 것', () => {
+  type Look = ReturnType<typeof look>;
+  const on = (l: Look['leaves'] | Look['drawers'], { names }: Look): string[] => names(l.map((x) => ({ own: x.along })));
+  /** 떠 있다고 할 부품들 */
+  const adrift = ({ solids, leaves, drawers }: Look, parts: readonly Block[]): string[] => {
+    const moving = new Set([...leaves, ...drawers].flatMap((x) => [...x.own, ...x.along]));
+    return run(meetAll(solids, 1.5, moving)).groups.filter((g) => !g.includes(0)).flatMap((g) => g.filter((i) => solids[i]!.board && !moving.has(i)).map((i) => parts[i]!.name));
+  };
+  it('상자로 그린 손잡이와 몰딩, 문 안쪽의 거울은 문과 함께 돌고 떠 있지 않다. 돌 때 그것이 벽에 걸리는 것도 본다', () => {
+    const grip = part('손잡이', [530, -60, 300, 542, -20, 460]);
+    const parts = [...body(), door(overlay), grip, part('몰딩', [40, -29, 100, 480, -20, 112]), part('거울', [80, -2, 80, W - 80, 2, H - 80]), { name: '벽', boxes: [[-70, -900, 0, -20, D, 900]] as B[] }];
+    const a = look(parts);
+    expect([a.leaves.length, on(a.leaves, a)[0]!.split('+').filter((x) => x !== '거울').sort(), adrift(a, parts).filter((x) => x !== '벽'), a.swing(0, 'right')]).toEqual([1, ['몰딩', '손잡이'], [], '열림']);
+    // 604차의 철물로 그린 손잡이와 같은 각이다
+    const iron = look(parts.filter((x) => x !== grip), [{ name: '손잡이', bits: grip.boxes }]);
+    expect([a.swing(0, 'left').split(' ')[0], a.swing(0, 'left')]).toEqual(['벽', iron.swing(0, 'left')]);
+  });
+  it('두 발만 철물인 손잡이의 발을 경첩으로 세지 않고, 문에 2 mm 박아 그린 손잡이도 문의 것이다. 앞판의 것은 서랍과 함께 나온다', () => {
+    const feet = [340, 480].map((z) => ({ name: '발', bits: [[560, -42, z, 572, -20, z + 12]] as B[] }));
+    const a = look([...body(), door(overlay), part('봉', [560, -52, 330, 572, -42, 502])], feet);
+    expect([a.leaves[0]!.irons.length, a.leaves[0]!.read, on(a.leaves, a)[0]!.split('+').sort()]).toEqual([0, null, ['발', '발', '봉']]);
+    const b = look([...body(), door(overlay), part('손잡이', [540, -50, 300, 552, -18, 460])]);
+    expect([b.names(b.leaves), on(b.leaves, b)]).toEqual([['문'], ['손잡이']]);
+    const c = look([...body(), ...drawer(0), part('서랍앞판', [1.5, -18, 52, W - 1.5, 0, 208]), part('손잡이', [220, -50, 120, 380, -18, 132])]);
+    expect([c.leaves.length, on(c.drawers, c)]).toEqual([0, ['손잡이']]);
+  });
+  it('몸통에도 닿은 것, 문에 닿기만 한 뜬 선반은 딸리지 않는다. 두 문에 걸친 틈막이는 더 넓게 닿은 문의 것이고, 똑같으면 정하지 않되 두 문은 그대로 문이다', () => {
+    const shelf = part('뜬 선반', [S + 3, -2, 300, W - S - 3, 360, 318]);
+    const hook = part('걸친 것', [-20, -30, 200, 30, -20, 220]);
+    const parts = [...body(), door(overlay), shelf, { ...hook, boxes: [...hook.boxes, [-20, -20, 200, 0, 40, 220]] as B[] }];
+    const a = look(parts);
+    expect([on(a.leaves, a), adrift(a, parts)]).toEqual([[''], ['뜬 선반']]);
+    // 문의 뒷면에 온 면이 닿은 가로대도 옆판 사이에 거의 꼭 맞으면 떠 있는 것이다. 사이가 넓으면 문에 붙인 것이다
+    const bar = (x0: number): unknown[] => { const l = [...body(), door(inset), part('가로대', [x0, 18, 560, W - x0, 36, 640])]; const x = look(l); return [x.names(x.leaves).join().includes('가로대') || on(x.leaves, x)[0] === '가로대', adrift(x, l)]; };
+    expect([bar(S + 4), bar(S + 60)]).toEqual([[false, ['가로대']], [true, []]]);
+    const two = (dx: number): (string | null)[] => {
+      const l = [...body(), part('왼문', [1.5, -20, 1.5, 298.5, -2, H - 1.5]), part('오른문', [301.5, -20, 1.5, W - 1.5, -2, H - 1.5]), part('틈막이', [291 + dx, -30, 20, 309 + dx, -20, H - 20])];
+      const x = look(l);
+      const by = x.leaves.map((d, k) => [x.names([d])[0]!, on([d], x)[0]!, k] as const).sort((p, q) => p[0].localeCompare(q[0]));
+      return [...by.map(([n, w]) => `${n}:${w}`), adrift(x, l).join()];
+    };
+    expect([two(4), two(-4), two(0)]).toEqual([['오른문:틈막이', '왼문:', ''], ['오른문:', '왼문:틈막이', ''], ['오른문:', '왼문:', '틈막이']]);
+  });
+  it('경첩 쪽 변에 덧댄 몰딩은 문을 90° 넘게 열면 옆 장의 앞을 친다. 경첩을 단 문의 옆 변에 닿기만 한 각재는 딸리지 않는다', () => {
+    // 문은 앞면에서 18, 몰딩은 거기서 10 더 나왔다. 90°를 넘긴 각 a에서 몰딩의 귀는 뒷면보다 10·sin(a − 90°)만큼 뒤로 간다: 1.5 mm는 98.6°, 닿기 시작하는 것은 90°
+    const near = [...body(), door([1.5, -18, 1.5, W - 1.5, 0, H - 1.5]), part('몰딩', [1.5, -28, 300, W - 1.5, -18, 316]), part('옆 장', [W + 3, 0, 0, W + 400, 350, H])];
+    const [who, at] = look(near, [], 110).swing(0, 'right').split(/ (?=[\d.]+$)/);
+    expect([who, Math.abs(Number(at) - 90) < 0.3, look(near.filter((x) => x.name !== '몰딩'), [], 110).swing(0, 'right'), look(near).swing(0, 'right')]).toEqual(['옆 장', true, '열림', '열림']);
+    const strip = [...body(), door([1.5, -18, 1.5, W - 1.5, 0, H - 1.5]), part('각재', [W - 1.5, -18, 200, W + 13.5, -3, 500])];
+    const cups = [200, 520].map((z) => ({ name: '경첩', bits: [[S, -10, z, S + 45, 60, z + 40]] as B[] }));
+    const x = look(strip, cups);
+    expect([x.names(x.leaves), on(x.leaves, x), adrift(x, strip)]).toEqual([['문'], [''], ['각재']]);
+  });
+  it('문에 붙여 그린 넓은 손잡이는 문의 두께가 아니다: 축을 단 변의 두께로 돈다', () => {
+    const parts = [...body(), door(overlay), part('손잡이', [430, -55, 300, 560, -20, 330])];
+    const { leaves, solids } = look(parts);
+    const t = (DEG * Math.PI) / 180;
+    const sight = sightFor(solids, { right: [Math.cos(t), Math.sin(t), 0], front: [Math.sin(t), -Math.cos(t), 0] });
+    expect([leaves.length, motionOf(sight, leaves[0]!, 'left').thick]).toEqual([1, expect.closeTo(18, 6)]);
+  });
+});
+
 describe('607차: 미닫이와 접는 문', () => {
   // 앞 레일의 왼쪽 짝과 뒤 레일의 오른쪽 짝. 옆판의 안쪽은 18 ~ 582, 짝은 저마다 290 넓이로 20 겹친다
   const [z0, z1] = [S + 2, H - S - 2];

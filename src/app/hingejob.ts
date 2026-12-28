@@ -263,8 +263,8 @@ export function* hingesOf(model: Model, list: PlateList, furn: Pick<FurnView, 'a
       let [grip, bare, odd] = [0, 0, 0];
       const load = leaves.flatMap((x) => [...x.own, ...x.along, ...(riders.get(x) ?? [])]);
       for (const [n, x] of leaves.entries()) {
-        const more = riders.get(x) ?? [];
-        for (const i of [...x.own, ...more.filter((k) => !model.solids[k]!.hard)]) {
+        const [more, irons] = [false, true].map((h) => [...x.along, ...(riders.get(x) ?? [])].filter((k) => model.solids[k]!.hard === h)) as [number[], number[]];
+        for (const i of [...x.own, ...more]) {
           const row = model.solids[i]!.board ? rowOf(i) : -1;
           if (row < 0) { odd++; continue; }
           const mark = matMark(list.rows[row]!.mats);
@@ -273,7 +273,7 @@ export function* hingesOf(model: Model, list: PlateList, furn: Pick<FurnView, 'a
           const { volume, at } = massOf(sight.of(i).q);
           mass.push({ kg: volume * 1e-9 * dense, at, leaf: n });
         }
-        for (const i of [...x.along, ...more.filter((k) => model.solids[k]!.hard)]) { const kg = ask.iron(i); if (kg === null) { bare++; continue; } grip += kg; mass.push({ kg, at: massOf(sight.of(i).q).at, leaf: n }); }
+        for (const i of irons) { const kg = ask.iron(i); if (kg === null) { bare++; continue; } grip += kg; mass.push({ kg, at: massOf(sight.of(i).q).at, leaf: n }); }
         yield;
       }
       const extra = ask.extra(doors[0]!.key);

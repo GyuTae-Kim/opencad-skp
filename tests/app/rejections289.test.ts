@@ -177,7 +177,7 @@ const VOID_SITES: Record<string, How> = {
   'finishview.ts loadPics': { n: 1, inner: [['src/app/finishpics.ts', 'loadPics', /await run<unknown>\([\s\S]*\} catch \{/]] },
   'finishview.ts savePic': { n: 1, inner: [['src/app/finishpics.ts', 'savePic', /await \(pic \? run\([\s\S]*\} catch \{/]] },
   'finishview.ts this.takePic': { n: 1, inner: [['src/app/finishview.ts', 'takePic', /await takePic\([\s\S]*\} catch \(e\) \{/]] },
-  'platesview.ts this.openInner': { n: 2, inner: [['src/app/platesview.ts', 'openInner', /await make\([\s\S]*\} catch \(e\) \{[\s\S]*host\.notify\(/]] },
+  'platesview.ts this.openInner': { n: 3, inner: [['src/app/platesview.ts', 'openInner', /await make\([\s\S]*\} catch \(e\) \{[\s\S]*host\.notify\(/]] },
   'platesview.ts this.toggleFit': { n: 2, inner: [['src/app/platesview.ts', 'makeFit', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'fitview.ts this.run': { n: 3, inner: [['src/app/fitview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'fitview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
@@ -290,6 +290,12 @@ const VOID_SITES: Record<string, How> = {
   // 625차: 콘센트와 전선 구멍, 서랍과 레일의 조각 받기(〃), 판 찾기와 셈하기 · 짓기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다)
   'platesview.ts this.toggleHoles': { n: 2, inner: [['src/app/platesview.ts', 'getHoles', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'platesview.ts this.toggleRails': { n: 2, inner: [['src/app/platesview.ts', 'getRails', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  // 627차: 상판을 나누고 잇기의 조각 받기(〃), 상판 찾기 · 자리 찾기 · 짓기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다)
+  'platesview.ts this.toggleTops': { n: 2, inner: [['src/app/platesview.ts', 'getTops', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'topview.ts this.run': { n: 3, inner: [['src/app/topview.ts', 'run', /await modelFor\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed\] = /]] },
+  'topview.ts this.plan': { n: 3, inner: [['src/app/topview.ts', 'plan', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'topview.ts this.build': { n: 2, inner: [['src/app/topview.ts', 'build', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
+  'topview.ts this.furn.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   // 626차: 가구마다 확인의 조각 받기(〃), 답 모으기(화면 하나마다 try·catch — 그 갈래를 보지 않은 것으로), 누른 줄로 가기(펴기와 셈은 저마다 안에서 받는다)
   'platesview.ts this.toggleSurvey': { n: 2, inner: [['src/app/platesview.ts', 'getSurvey', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'platesview.ts this.goTo': { n: 1, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{/], ['src/app/hingeview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{/], ['src/app/railview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{/]] },

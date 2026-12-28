@@ -117,6 +117,8 @@ const LATE: Record<string, string> = {
   'src/app/platesview.ts ./railview': '서랍과 레일 — loadFailed(〃)',
   // 626차
   'src/app/platesview.ts ./surveyview': '가구마다 확인 — loadFailed(〃)',
+  // 627차
+  'src/app/platesview.ts ./topview': '상판을 나누고 잇기 — loadFailed(〃)',
   'src/app/platesview.ts ./leadstore': '공정 시간과 납기에 적은 끼울 공정 — loadFailed(〃)',
   // 621차
   'src/app/platesview.ts ./remakeview': '다시 만들기 — loadFailed(앱이 넘긴 failed)',

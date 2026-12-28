@@ -103,6 +103,29 @@ describe('596차: 판도 각재도 아닌 것을 종류마다 · 가구마다 �
       [`발굽 | 4개 | 30 × 30 × 10 mm · 부품 ${nos(['발굽'])}번으로도 셈 · 가구 3에 4개`], false, '철물 7종, 모두 12개', '그룹이나 구성 요소로 묶지 않은 형상 1개는 세지 않았습니다. SketchUp에서 묶어 저장하면 셉니다.',
     ]);
   });
+  it('627차: 나무 조각인지 모르는 작은 것을 나무 조각으로 정하면 모르는 것에서 빠지고 다시 열어도 그대로다. 철물로 켜거나 풀면 되돌아간다', async () => {
+    const b = await open(kitchen(), 7);
+    const wood = ({ host }: Got): HTMLInputElement => host.querySelector<HTMLInputElement>('.goods-wood > input')!;
+    const said = ({ host, view: v }: Got): unknown[] => [v.unsure().length, host.querySelector('.goods-maybe > summary')!.textContent, host.querySelector('.goods-woods')!.textContent];
+    const was = said(b);
+    expect(was).toEqual([4, '판이나 각재로 센 작은 것 1종, 정하지 않은 것 1종', '남은 것을 모두 나무 조각으로 정하기']);
+    click(wood(b));
+    const now = [0, '판이나 각재로 센 작은 것 1종, 정하지 않은 것 0종', '나무 조각으로 정한 것 모두 풀기'];
+    expect([said(b), b.view.kinds.length]).toEqual([now, 7]);
+    await b.furn.ready();
+    const again = await open(kitchen(), 7);
+    expect([said(again), wood(again).checked]).toEqual([now, true]);
+    // 철물로 세면 나무 조각이 아니다. 끄면 다시 모르는 것이다
+    click(boxOf(again, '발굽'));
+    expect([wood(again).checked, wood(again).parentElement!.hidden]).toEqual([false, true]);
+    click(boxOf(again, '발굽'));
+    expect(said(again)).toEqual(was);
+    click(again.host.querySelector<HTMLElement>('.goods-woods')!);
+    expect(said(again)).toEqual(now);
+    click(again.host.querySelector<HTMLElement>('.goods-woods')!);
+    expect(said(again)).toEqual(was);
+    for (const x of [b, again]) x.host.remove();
+  });
   it('줄을 누르면 그 종류를 모두 강조하고 다시 누르면 푼다. 가구 번호를 고치면 가구마다의 수가 따라 바뀐다', () => {
     const row = a.host.querySelector<HTMLElement>('.goods-row')!;
     row.click();

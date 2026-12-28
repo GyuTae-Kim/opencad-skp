@@ -62,6 +62,10 @@ describe('625차: 서랍과 레일', () => {
     expect(look([...body(), ...drawer()], { goods: 22, book: { gross: false } })[0]!.flags).toEqual([]);
     expect(toBuy([x!, heavy]).map((b) => [b.rail.long, b.sets, b.sure])).toEqual([[450, 1, true], [400, 1, true]]);
   });
+  it('627차: 앞판에 붙은 판으로 그린 손잡이도 서랍의 무게에 든다', () => {
+    const [x] = look([...body(), ...drawer(), ['손잡이', [170, -50, 180, 330, -20, 192]]]);
+    expect([x!.self, x!.bare, x!.d.along.length]).toEqual([expect.closeTo(SELF + 160 * 30 * 12 * DENSE, 6), 0, 1]);
+  });
   it('상자가 넓거나 좁은 것, 한쪽으로 쏠린 것, 옆판이 낮은 것을 말하고 봐줄 만큼은 넘어간다. 안쪽에서 재는 레일은 옆판의 두께까지 셈한다', () => {
     const said = (o: Parameters<typeof drawer>[0], more: Parameters<typeof look>[1] = {}): unknown[] => { const [x] = look([...body(), ...drawer(o)], more); return [x!.spare === null ? null : +x!.spare.toFixed(2), x!.flags]; };
     expect([said({ l: 10, r: 10 }), said({ l: 16, r: 13 }), said({ l: 20, r: 6 }), said({ l: 13.5, r: 13 }, { book: { play: 1 } })]).toEqual([[-6, ['wide']], [3, ['narrow']], [0, ['off']], [0.5, []]]);
