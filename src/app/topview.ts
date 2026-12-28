@@ -4,6 +4,7 @@
  *
  * - 한도를 모두 지키는 나눔이 없으면 짐작한 자리를 보이지 않고 어느 한도 때문인지 말한다. 넣지 않은 한도는 보지 않았다고 말하고, 고치지 않은 처음 값은 앱이 정한 것이라고 적는다
  * - 사람이 이음을 옮기거나 더하면 그 자리로 다시 본다. 한도를 어긴 것도 그대로 두고 말한다: 정하는 것은 사람이다. 구멍을 지나가는 이음만은 나누지 않는다
+ * - 628차: 벽에 맞추고 구멍을 낸 가구에서도 같은 이음을 쓴다. 기억은 처음 모형의 것 하나이고(keep), 앞 변의 끝이 벽에 맞춰 옮겨졌으면 지금의 끝에서 잰 자리를 보인다. 다른 고침과 이어서 하는 것은 platesview.ts다
  * - 이음을 붙이는 접착제와 철물은 말하지 않는다. 모형 파일은 고치지 않는다
  * - 일의 양: 상판마다 topjob.ts의 셈. 한도를 고칠 때마다 다시 한다
  */
@@ -31,7 +32,7 @@ import { nameOf, num, save } from './partscsv';
 import { put } from './platetext';
 import { PAPERS } from './printscale';
 import type { FitAsk, PlateList } from './protocol';
-import { chordOf, findPlan, type Found, hullOf, judge, type N, type Plan, type Seam, type Shape, shapeOf, sorted, type Top, topRings, type Why } from './topjob';
+import { chordOf, findPlan, type Found, hullOf, judge, movedBy, type N, outsOf, type Plan, type Seam, type Shape, shapeOf, sorted, type Top, topRings, type Why } from './topjob';
 import { topCsv, topPage, type TopSaid, type TopSheet, topStyle, topSvg } from './toppaper';
 import { CORNERS, editTops, type Field, GRAINS, type KeptTop, loadTops, MOST, type TopBook } from './topstore';
 import { plainUnit, usesDecimalComma } from './units';
@@ -40,10 +41,14 @@ export interface TopHost {
   goods(): Promise<GoodsView | null>;
   overlay(): Overlay | null;
   make(ask: FitAsk, step: (f: number) => void): Promise<MeshFile | { why: Mixed }>;
-  open(file: MeshFile, name: string, key: string): void;
-  gather(file: MeshFile, name: string, key: string): Promise<Mixed | null>;
+  open(file: MeshFile, name: string, key: string, ask: FitAsk): void;
+  gather(file: MeshFile, name: string, key: string, ask: FitAsk): Promise<Mixed | null>;
   light(own: readonly number[]): void;
   track(format: 'csv'): void;
+  /** 628차: 함께 고칠 것이 더 있으면 그것까지 차례로 짓는 일을 맡고 true */
+  chain?(gather: boolean): boolean;
+  /** 628차: 함께 고칠 것이 있을 때 이 절에 적을 말 */
+  note?(): Mixed;
 }
 const SKIP = { 'data-i18n-skip': '' };
 const MARK = 'tops';
@@ -89,6 +94,8 @@ interface Board {
   inner: boolean;
   /** 앱이 찾은 것. 셈하기 전이면 null */
   found: Found | null;
+  /** 628차: 줄마다 앞 변의 시작점이 처음 모형보다 밖으로 나간 만큼 */
+  out: number[];
 }
 
 export class TopView {
@@ -107,7 +114,7 @@ export class TopView {
   private body: HTMLElement | null = null;
   private live: { answer: HTMLElement; error: HTMLElement; said: HTMLElement } | null = null;
 
-  constructor(private readonly host: TopHost, private readonly d: SkpDoc, private readonly furn: FurnView) {}
+  constructor(private readonly host: TopHost, private readonly d: SkpDoc, private readonly furn: FurnView, private readonly keep: FurnView = furn) {}
 
   set(list: PlateList | null): void {
     this.list = list;
@@ -178,12 +185,13 @@ export class TopView {
     const upright = (j: number): boolean => { const l = hull(j); return l.reduce((m, p, e) => { const n = l[(e + 1) % l.length]!; const [x, y] = [n[0] - p[0], n[1] - p[1]]; const long = Math.hypot(x, y); return long < 1 ? m : Math.min(m, l.reduce((w, c) => Math.max(w, Math.abs((c[0] - p[0]) * y - (c[1] - p[1]) * x) / long), 0)); }, Infinity) <= THIN; };
     const ids = new Map<string, number>();
     this.boards = [];
-    for (const [k, s] of solids.entries()) {
-      if (!s.board || rooms[k]) continue;
+    // 이름이 같은 것의 몇째는 처음 모형의 차례다
+    const order = solids.flatMap((s, k) => { if (!s.board || rooms[k]) return []; const was = furn.before(model!.aparts[k]![0]!, model!.base); return [{ s, k, was, at: was?.at ?? 1e9 + k }]; }).sort((p, q) => p.at - q.at);
+    for (const { s, k, was } of order) {
       const i = model!.aparts[k]![0]!;
       const { row, nth } = furn.aparts[i]!;
       const r = list!.rows[row]!;
-      const own = furn.idOf(i);
+      const own = furn.markOf(i);
       const twin = ids.get(own) ?? 0;
       ids.set(own, twin + 1);
       const b = boxes[k]!;
@@ -202,9 +210,12 @@ export class TopView {
       // 앞: 밑에 있는 가구의 앞이 보는 쪽(여럿이면 가장 많이 겹친 가구)
       const under = model!.units.map(({ ask }) => ({ front: ask.front, n: ask.own.reduce((n, j) => { const q = boxes[j]!; return n + (j === k ? 1e3 : q[0] < b[3] && q[3] > b[0] && q[1] < b[4] && q[4] > b[1] && q[2] < b[2] ? 1 : 0); }, 0) })).reduce<{ front: V3; n: number } | null>((m, x) => (x.n > (m?.n ?? 0) ? x : m), null);
       const top: Top = { ring: rings[0]!, holes: rings.slice(1), dense: null, posts };
-      const shape = shapeOf(top, under && [under.front[0], under.front[1]]);
+      const face: P2 | null = under && [under.front[0], under.front[1]];
+      const shape = shapeOf(top, face);
+      const old = was && shape !== 'shape' ? shapeOf({ ring: topRings(was.tris)?.[0] ?? [] }, face) : null;
+      const out = shape === 'shape' ? [] : outsOf(old === 'shape' ? null : old, shape);
       const file = r.names[r.who?.[nth] ?? 0] ?? '';
-      this.boards.push({ k, id: twin ? `${own}~${twin}` : own, row, name: r.count > 1 ? mix`${put([nameText(file)])}${` [${fmtCount(nth + 1)}/${fmtCount(r.count)}]`}` : [nameText(file)], label: file || uiText('상판'), size: r.size, top, shape: shape === 'shape' ? null : shape, z: b[5], inner: roof, found: null });
+      this.boards.push({ k, id: twin ? `${own}~${twin}` : own, row, name: r.count > 1 ? mix`${put([nameText(file)])}${` [${fmtCount(nth + 1)}/${fmtCount(r.count)}]`}` : [nameText(file)], label: file || uiText('상판'), size: r.size, top, shape: shape === 'shape' ? null : shape, z: b[5], inner: roof, found: null, out });
     }
     this.boards.sort((p, q) => q.size[0]! - p.size[0]!);
     this.weigh();
@@ -250,7 +261,7 @@ export class TopView {
   // ───────────────────────── 고른 것 ─────────────────────────
 
   private get kept(): KeptTop[] {
-    return (this.kept_ ??= structuredClone(this.furn.kept?.tops ?? []));
+    return (this.kept_ ??= structuredClone(this.keep.kept?.tops ?? []));
   }
   private own(b: Board): KeptTop | undefined {
     return this.kept.find((x) => x.id === b.id);
@@ -262,7 +273,7 @@ export class TopView {
   /** 지금의 나눔: 사람이 정한 이음이 있으면 그것, 없으면 앱이 찾은 것 */
   private now(b: Board): Plan | null {
     const seams = this.own(b)?.seams;
-    return seams && b.shape ? judge(b.top, b.shape, this.book, seams) : (b.found?.plan ?? null);
+    return seams && b.shape ? judge(b.top, b.shape, this.book, movedBy(seams, b.out, 1)) : (b.found?.plan ?? null);
   }
   private edit(b: Board, at: string, change: (x: KeptTop) => void): void {
     let x = this.own(b);
@@ -271,7 +282,7 @@ export class TopView {
     if (x.seams) x.seams = sorted(x.seams);
     [this.said, this.failed] = [[], []];
     const l = structuredClone(this.kept);
-    void this.furn.remember(() => ({ tops: l.length ? l : undefined }));
+    void this.keep.remember(() => ({ tops: l.length ? l : undefined }));
     this.wipe();
     if (!b.found) return;
     this.draw();
@@ -392,44 +403,56 @@ export class TopView {
   private ready(): { b: Board; plan: Plan }[] {
     return this.shown.flatMap((b) => { const plan = this.own(b)?.off ? null : this.now(b); return plan?.seams.length ? [{ b, plan }] : []; });
   }
-  private async build(gather = false): Promise<void> {
-    if (this.busy || !this.model) return;
+  /** 628차: 앞의 고침을 지은 가구에서 이음을 다시 찾고 나눈다. 열었으면 true */
+  async redo(): Promise<boolean> {
+    this.opened = true;
+    if (this.model) await this.plan();
+    else await this.run();
+    return this.build(false, true);
+  }
+  /** 열었으면 true. linked: 차례로 짓는 중이라 다른 고침을 다시 부르지 않는다 */
+  private async build(gather = false, linked = false): Promise<boolean> {
+    if (this.busy || !this.model) return false;
+    if (!linked && this.host.chain?.(gather)) return false;
     const all = this.ready();
     const open = this.shown.filter((b) => !this.own(b)?.off && !this.now(b));
     const cross = all.find(({ plan }) => plan.seams.some((x) => x.why.includes('cross') || x.why.includes('twice')));
     if (open.length || cross || !all.length) {
       this.failed = cross ? mix`${put(cross.b.name)}: ${F(uiText('구멍을 지나거나 귀 하나에 둘인 이음이 있어 나눌 수 없습니다. 이음을 옮기세요'))}` : open.length ? mix`${put(open[0]!.name)}: ${F(uiText('나눌 자리를 정하지 못했습니다. 한도를 고치거나 이음을 넣거나, 이 상판을 나누지 않게 고르세요'))}` : ['나눌 상판이 없습니다.'];
-      return this.refresh();
+      this.refresh();
+      return false;
     }
     const { base, mm, aparts } = this.model;
     const at = ([x, y]: P2, z: number): V3 => [base[0]! * mm + x, base[1]! * mm + y, base[2]! * mm + z];
     const ask: FitAsk = { adds: [], cuts: [], splits: all.map(({ b, plan }) => ({ i: aparts[b.k]![0]!, chords: plan.seams.map(({ line: [p, q] }): [V3, V3] => [at(p, b.z), at(q, b.z)]), pieces: plan.pieces.map((x, k) => ({ name: `${b.label} ${k + 1}/${plan.pieces.length}`, ring: x.ring.map((p) => at(p, b.z)) })) })) };
     const turn = ++this.turn;
     const alive = (): boolean => turn === this.turn;
+    let ok = false;
     [this.busy, this.failed, this.said] = ['make', [], []];
     this.draw();
     try {
       const got = await this.host.make(ask, (f) => { const bar = this.body?.querySelector('progress'); if (bar && alive()) bar.value = f; });
-      if (!alive()) return;
+      if (!alive()) return false;
       this.busy = '';
       if ('why' in got) this.failed = got.why;
       else if (got.fitted?.unsplit?.length) this.failed = mix`${put(joinMixed(got.fitted.unsplit.map((k) => all[k]!.b.name), ', '))}: ${F(uiText('이음이 옆면의 구멍이나 홈의 끝에 걸쳐 나누지 못해 열지 않았습니다. 이음을 옮기세요'))}`;
       else {
         const name = mixText(joinMixed([[F(baseName(this.d.name).replace(/\.[^./\\]+$/, ''))], ['상판을 나눈 것']]));
         if (gather) {
-          const why = await this.host.gather(got, name, JSON.stringify(ask));
-          if (!alive()) return;
+          const why = await this.host.gather(got, name, JSON.stringify(ask), ask);
+          if (!alive()) return false;
           if (why) this.failed = why;
           else this.said = ['「여러 현장 함께 재단」에 더했습니다'];
-        } else this.host.open(got, name, JSON.stringify(ask));
+        } else { this.host.open(got, name, JSON.stringify(ask), ask); ok = true; }
       }
     } catch (e) {
       console.error(e);
-      if (!alive()) return;
+      if (!alive()) return false;
       [this.busy, this.failed] = ['', ['가구를 짓지 못했습니다.']];
     }
     this.draw();
     this.land(gather ? 'gather' : 'open');
+    return ok;
   }
 
   // ───────────────────────── 내기 ─────────────────────────
@@ -538,7 +561,7 @@ export class TopView {
     if (!shape) return [];
     const list = plan?.seams.map((x) => x.seam) ?? [];
     const key = (s: string): string => `${n}-${s}`;
-    const set = (at: string, change: (l: Seam[]) => void): void => this.edit(b, key(at), (x) => { const l = [...list]; change(l); x.seams = l; });
+    const set = (at: string, change: (l: Seam[]) => void): void => this.edit(b, key(at), (x) => { const l = [...list]; change(l); x.seams = movedBy(l, b.out, -1); });
     const seats: [string, Mixed][] = [...shape.legs.map((_, k): [string, Mixed] => [`l${k}`, [`줄 ${fmtCount(k + 1)}: 곧게 가로지름`]]), ...shape.corners.flatMap((_, k) => (['mitre', 'first', 'last'] as const).map((how): [string, Mixed] => [`c${k}${how}`, this.seamAt(b, { at: k, how })]))];
     const form = (x: Seam, i: number): HTMLElement => {
       const where = 'leg' in x ? `l${x.leg}` : `c${x.at}${x.how}`;
@@ -601,7 +624,8 @@ export class TopView {
         ...(shown.length ? [hint(KEY), hint(PROMISE)] : []),
         h('div', { class: 'file-acts' }, this.button('open', '나눈 토막으로 보기', () => void this.build(), undefined, !shown.length), this.button('gather', '여러 현장 함께 재단에 더하기', () => void this.build(true), undefined, !shown.length), this.button('print', '나눈 상판 인쇄', () => this.print(), undefined, !some), this.button('csv', 'CSV 받기', () => this.csv(), undefined, !some)));
     }
-    body.replaceChildren(about, this.rules(), live.error, live.answer, live.said, busy === 'make' ? h('progress', { max: 1, 'aria-label': '상판을 나누는 중…', style: 'width:100%' }) : '');
+    const note = this.host.note?.() ?? [];
+    body.replaceChildren(about, note.length ? h('p', { class: 'hint', ...SKIP }, ...mixNodes(note)) : '', this.rules(), live.error, live.answer, live.said, busy === 'make' ? h('progress', { max: 1, 'aria-label': '상판을 나누는 중…', style: 'width:100%' }) : '');
     this.refresh();
     if (at !== undefined && document.activeElement !== old) this.land(at);
   }

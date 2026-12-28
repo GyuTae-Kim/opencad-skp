@@ -164,6 +164,8 @@ export interface PlateAsk {
   finish?: FinishAsk;
   /** 616차: 판을 더하고 구멍을 뚫은 목록을 낸다(convert/fit.ts) */
   fit?: FitAsk;
+  /** 628차: fit보다 먼저 차례로 할 고침들. 부품의 번호는 저마다 그 앞까지 고친 목록의 것이다 */
+  past?: FitAsk[];
   /** 617차: 가구 하나를 보관할 꼴로 낸다(convert/cabs.ts) */
   keep?: KeepAsk;
   /** 617차: 파일 대신 보관한 장들로 지은 장면에서(convert/cabs.ts). size · finish · fit과 함께 주면 지은 다음 그것을 한다 */

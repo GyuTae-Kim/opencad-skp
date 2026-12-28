@@ -576,7 +576,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 625차 콘센트와 전선 구멍, 서랍과 레일: 펴고 접으면 그 단추 둘(platesview.ts), 다시 그린 뒤 보던 칸(holeview.ts), 표를 다시 그린 뒤 보던 칸 · 더한 줄이나 산 레일의 단추 · 답을 다시 그린 뒤 보던 칸(railview.ts) +6(모두 preventScroll)
     // 626차 가구마다 확인: 펴고 접으면 그 단추와 눌러 간 화면의 단추(platesview.ts), 눌러 간 줄이나 칸(checkview.ts 둘 · hingeview.ts 둘 · railview.ts 둘 · fitview.ts), 다시 그린 뒤 보던 단추(surveyview.ts) +10(모두 preventScroll)
     // 627차 상판을 나누고 잇기: 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 보던 칸(topview.ts) +2(모두 preventScroll)
-    expect(calls).toBe(200);
+    // 628차 고친 가구를 한 번 더 고치기: 하나를 뺀 다음의 단추, 고칠 절을 연 그 단추(platesview.ts) +2(모두 preventScroll)
+    expect(calls).toBe(202);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

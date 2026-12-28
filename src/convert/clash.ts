@@ -530,13 +530,17 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   // 전에는 철물로 읽은 것만 문과 함께 돌아, 판으로 읽힌 손잡이가 떠 있는 부품이면서 문을 0°에서 막는 것이 되었다. 손잡이의 두 발만 철물이면 그 발을 경첩으로 세었다
   const home = new Map(comps.flatMap((c) => c.l.map((i) => [i, c] as const)));
   /** r에서 c를 지나지 않고 이어지는 것들. 문의 둘레를 벗어나면(몸통, 옆 문짝) 딸린 것이 아니다 */
+  const rank = new Map(comps.map((c, k) => [c, k] as const));
   const hangers = (c: (typeof comps)[number], r: number, drawn: boolean): number[] | null => {
     const mine = new Set(c.l);
     const got = new Set([r]);
     for (const i of got) {
       const s = S(i);
       if (s.lo[Y] < c.lo[Y] - JUT || s.hi[Y] > (drawn ? c.lo[Y] : c.hi[Y]) + SINK || [X, Z].some((a) => s.lo[a] < c.lo[a] - PAST || s.hi[a] > c.hi[a] + PAST)) return null;
-      for (const j of home.get(i)?.l ?? []) got.add(j);
+      const own = home.get(i);
+      // 628차: 넓은 것이 문이다. 몸통에서 2 mm 띄운 문에 얇은 겹판을 1 mm 띄워 덧대면 서로가 서로에게 딸려, 문이 없다고 했다
+      if (!drawn && own && rank.get(own)! < rank.get(c)!) return null;
+      for (const j of own?.l ?? []) got.add(j);
       // 문에 단 경첩은 거울에 닿아도 문의 것이다
       for (const { j } of next.get(i)!) if (!mine.has(j) && !(solids[j]!.hard && !solids[r]!.hard && next.get(j)!.some((x) => mine.has(x.j)))) got.add(j);
     }
@@ -560,13 +564,13 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     if (on.size) rides.set(c, on);
     yield;
   }
-  // 두 문짝에 걸쳐 앞에 덧댄 것(틈막이): 한쪽 문과 한 묶음이면 그 문에, 아니면 더 넓게 닿은 문에 딸린다. 똑같으면 어느 문의 것인지 모르므로 딸리지 않은 채로 두되, 두 문은 그대로 문이다. 전에는 앞에 무엇이 닿았다고 두 짝 모두 문으로 보지 않았다
+  // 두 문짝에 걸쳐 앞에 덧댄 것(틈막이): 한쪽 문과 한 묶음이면 그 문에, 아니면 더 넓게 닿은 문에 딸린다. 똑같으면 어느 문의 것인지 모르므로 딸리지 않은 채로 두되, 두 문은 그대로 문이다. 전에는 앞에 무엇이 닿았다고 두 짝 모두 문으로 보지 않았다. 628차: 앞뒤는 문짝의 널에서 본다. 두꺼운 손잡이까지 든 덩이의 가운데로 보아, 틈막이가 문의 앞에 있지 않다고 했다
   const astride = new Set<number>();
   for (const c of comps) {
     if (rides.has(c) || c.l.some((i) => big(i))) continue;
     const near = c.l.flatMap((i) => next.get(i)!.filter(({ j }) => home.get(j) !== c).map(({ j }) => j));
     const [a, b, ...rest] = new Set(near.map((j) => home.get(j)));
-    if (!a || !b || rest.length || near.some((j) => solids[j]!.hard) || ![a, b].every((x) => flat(x) && x.l.some(big) && c.hi[Y] < mid(x) && c.lo[Y] > x.lo[Y] - JUT && facing(c, x) > 1)) continue;
+    if (!a || !b || rest.length || near.some((j) => solids[j]!.hard) || ![a, b].every((x) => flat(x) && x.l.some((i) => big(i) && c.hi[Y] < mid(S(i))) && c.lo[Y] > x.lo[Y] - JUT && facing(c, x) > 1)) continue;
     for (const i of c.l) astride.add(i);
     const kin = (x: typeof c): number => c.l.reduce((m, i) => Math.max(m, x.l.reduce((n, j) => { const [p, q] = [paths.get(i) ?? [], paths.get(j) ?? []]; let k = 0; while (k < p.length && p[k] === q[k]) k++; return Math.max(n, k); }, 0)), 0);
     const by = kin(a) - kin(b) || (Math.abs(facing(c, a) - facing(c, b)) > 0.02 * facing(c, c) ? facing(c, a) - facing(c, b) : 0);
@@ -870,6 +874,8 @@ export function* sweepOf(sight: Sight, m: Motion, movers: readonly Mover[], o: {
   const { solids } = sight;
   const { step, most, rooms } = o;
   let best = null as Hit | null;
+  /** 628차: 지금까지 찾은 것이 SWING보다 깊이 든 각. 그 앞까지는 다른 것도 본다: 먼저 닿았지만 천천히 드는 귀(문에 두른 몰딩의 세로 살)를, 늦게 닿은 것의 닿은 각에서 그쳐 놓쳤다 */
+  let deep = most;
   let work = 0;
   const pairs = function* (): Generator<readonly [Mover, number, Mover['go'] | null]> {
     for (const j of sight.near) if (!o.skip.has(j) && !o.off(spanIn(sight, m, j))) for (const x of movers) yield [x, j, null];
@@ -893,15 +899,15 @@ export function* sweepOf(sight: Sight, m: Motion, movers: readonly Mover[], o: {
       if (++work % 4 === 0) yield;
       // 처음부터 파고든 것은 따로 적는다
       if (hit(0, SWING)) continue;
-      const end = Math.min(most, best?.at ?? Infinity);
-      for (let deg = 0; deg < end; ) {
-        const to = Math.min(end, deg + step);
+      for (let deg = 0; deg < deep; ) {
+        const to = Math.min(deep, deg + step);
         if (!hit(to, SWING)) { deg = to; continue; }
         // 닿기 시작한 각까지 되돌아간다
         let [lo, hi] = [0, to];
         for (let back = to; back > 0; back -= step / 4) if (!hit(back, 0.02)) { [lo, hi] = [back, Math.min(to, back + step / 4)]; break; }
         for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (hit(mid, 0.02)) hi = mid; else lo = mid; }
         if (!best || hi < best.at) best = { to: j, by: i, at: hi };
+        deep = to;
         break;
       }
     }

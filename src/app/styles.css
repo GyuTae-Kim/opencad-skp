@@ -6435,6 +6435,29 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   font-weight: 600;
 }
 
+/* 628차 함께 고치는 것: 이름과 상태를 앞에, 단추는 그 줄의 끝에. 좁으면 단추가 아랫줄로 간다 */
+.deeds ol {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deeds li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 2px 0;
+}
+
+.deeds .deed-name {
+  flex: 1 1 7em;
+}
+
+.deeds small.fit-no {
+  font-weight: 600;
+}
+
 /* 624차 라우터 프로그램: 그림은 종이처럼 흰 바탕에. 길은 공구마다 색과 선의 꼴이 다르다(routepaper.ts) */
 .route-slot > .route {
   margin-top: 6px;
