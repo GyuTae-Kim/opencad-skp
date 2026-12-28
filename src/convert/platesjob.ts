@@ -163,7 +163,7 @@ export async function fittedPlates(scene: Scene3d, name: string, scope: MeshScop
   checkScope(scene, scope);
   const was = scenePlates(scene, scope);
   if (!was) return { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' };
-  const { scene: next, parts, stops, kept, whole } = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), ask!, scope.parts);
+  const { scene: next, parts, stops, kept, whole, unsplit } = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), ask!, scope.parts);
   const out = sceneToPlates(next, name, { ...scope, parts, meshes: next.meshes.length, triangles: next.meshes.reduce((n, m) => n + triCount(m), 0), plates });
   const { meshes, lines, meta } = next;
   const { tree, treeInfo, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
@@ -182,7 +182,7 @@ export async function fittedPlates(scene: Scene3d, name: string, scope: MeshScop
     const best = all.reduce<(typeof all)[number] | null>((m, x) => (!m || x.off < m.off ? x : m), null);
     return best ? [{ row: best.row, side: best.side, deg: best.deg }] : [];
   });
-  return { ...out, fitted: { stops, ...(whole.length ? { whole } : {}), ...(kept.length ? { kept } : {}), ...(bevels.length ? { bevels } : {}) }, made: { meshes, lines, meta: { tree, ...(treeInfo ? { treeInfo } : {}), faceRuns, segmentCurves, materialStats } } };
+  return { ...out, fitted: { stops, ...(whole.length ? { whole } : {}), ...(kept.length ? { kept } : {}), ...(unsplit.length ? { unsplit } : {}), ...(bevels.length ? { bevels } : {}) }, made: { meshes, lines, meta: { tree, ...(treeInfo ? { treeInfo } : {}), faceRuns, segmentCurves, materialStats } } };
 }
 /** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 표. 목록에 놓인 방향(turns)을 먼저 적어 두어야 한다 */
 function tableOf(scene: Scene3d, { list }: Pick<PlateSheet, 'list'>): PlateGoods {

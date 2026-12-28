@@ -3233,6 +3233,11 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   gap: 6mm;
 }
 
+.print-tops .top-pic {
+  width: 100%;
+  margin: 0 0 3mm;
+}
+
 .print-hinges .hinge-pic {
   flex: 0 0 55mm;
   padding: 0;
@@ -6411,6 +6416,23 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   width: 100%;
   max-height: 300px;
   print-color-adjust: exact;
+}
+
+/* 627차 나눈 상판: 옆으로 긴 그림이라 온 폭에. 살필 것은 줄의 끝에 */
+.top-pic {
+  margin: 8px 0;
+}
+
+.tops .nest-fields > .mini-btn {
+  align-self: end;
+}
+
+.top-said > li {
+  margin: 2px 0;
+}
+
+.top-said .fit-no {
+  font-weight: 600;
 }
 
 /* 624차 라우터 프로그램: 그림은 종이처럼 흰 바탕에. 길은 공구마다 색과 선의 꼴이 다르다(routepaper.ts) */

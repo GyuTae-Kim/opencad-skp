@@ -357,6 +357,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 609차 여러 현장 함께 재단: 엣지의 도면층마다의 재질(파일 글), 현장의 이름에 이은 말(틀 열쇠), 크기의 세 수, 이름과 재질들, 인쇄한 날짜
   'app/poolview.ts': [
+    // 627차: 가구마다의 답을 담지 않은 현장들
+    ['...(none.length ? [h(', 'dict'],
     ['legend: () => at().tapes.map(', 'file'],
     // 620차: 두 기기의 모음을 합친 결과(현장의 이름들은 파일 글)
     ["l.map((x) => `${siteLetter(x.id)} ${x.site}`).join(', ');", 'file'],
@@ -760,6 +762,30 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/surveypaper.ts': [["h('h3', {}, `${x.kinds[k]!}: ${c.state}`)", 'same'], ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same']],
   'app/surveyview.ts': [['mix`${F(uiText(KINDS[x.kind]))}: ${', 'same'], ['mix`${F(uiText(KINDS[k]))}: ${', 'same']],
   // 625차: 옆벽까지 뒤에서 앞으로 잰 거리, 구멍마다의 틀 열쇠, 서랍의 틀 열쇠와 치수(수), 줄 번호와 열 머리글(칸의 접근 이름), 인쇄한 날짜와 살필 것의 목록, 공구마다의 들어가는 각, 살 레일의 이름
+  // 627차: 상판을 나누고 잇기 — 귀와 줄의 이름, 한도와 까닭의 목록, 칸의 이름과 단위, 어느 원판과 이음인지(칸의 접근 이름), 인쇄한 날짜와 이음마다의 말
+  'app/topview.ts': [
+    ["if ('at' in x) return b.shape!", 'same'],
+    ['return many ? mix`', 'same'],
+    ['return (plan.sheets ?? []).map(', 'same'],
+    ["...(count ?? [least === 'proved'", 'same'],
+    ["return [...(l.length ? [mix`${F(uiText('한도를", 'same'],
+    ['return blocks.length ? mix`', 'same'],
+    ['this.failed = cross ? mix`', 'same'],
+    ['else if (got.fitted?.unsplit?.length)', 'same'],
+    ["...(kept.length ? [h('p',", 'same'],
+    ['this.button(`out-${k}`', 'dict'],
+    ['this.button(key(`del-${i}`)', 'dict'],
+    ["const list = (name: string, l: readonly [Mixed", 'same'],
+    ["const mark = (k: Field): string =>", 'same'],
+    ["[uiText('원판'), `${rules.sheets.map(", 'num'],
+    ["const plain = Number(this.comma ? own.replace(", 'code'],
+    ['this.field(`l-${k}`', 'dict'],
+    ['this.field(`w-${k}`', 'dict'],
+    ['const seats: [string, Mixed][] =', 'dict'],
+    ['? `이음 ${fmtCount(i + 1)}: 안쪽 귀에서`', 'dict'],
+    [': `이음 ${fmtCount(i + 1)}: 앞 변의', 'dict'],
+  ],
+  'app/toppaper.ts': [["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'], ["l.filter(Boolean).join(' · ')", 'same']],
   'app/holeview.ts': [
     ["text: mix`${put(this.name(i))}: ${put(['낼 판을", 'dict'],
     ['text: mix`${put(this.name(i))}: ${F(uiText(LACKS', 'dict'],
@@ -1194,7 +1220,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 625차 옆벽의 배부름, 콘센트와 전선 구멍, 서랍과 레일: 사전 +17 · 같음 +1 · 수 +7 · 파일 글(레일의 이름) +1 · 화면에 적지 않음 +1
     // 625차 구멍에 걸리는 것이 어느 쪽으로 얼마나 떨어졌는지: 사전 +1
     // 626차 가구마다 확인의 낱낱과 위아래로 여는 문의 자리: 사전 +11 · 같음 +6
-    expect(counts).toEqual({ dict: 531, same: 76, num: 99, file: 69, code: 31 });
+    expect(counts).toEqual({ dict: 539, same: 89, num: 100, file: 69, code: 32 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

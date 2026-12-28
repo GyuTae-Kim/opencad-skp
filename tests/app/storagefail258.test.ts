@@ -89,6 +89,8 @@ const TOUCHES: Record<string, number> = {
   'app/routestore.ts': 2,
   // 625차: 레일의 표 읽기·쓰기
   'app/railstore.ts': 2,
+  // 627차: 원판과 이음의 한도 읽기·쓰기
+  'app/topstore.ts': 2,
   // 604차: 만들기 전 점검의 값과 끈 것 읽기·쓰기
   'app/checkview.ts': 2,
   'app/keep.ts': 2,

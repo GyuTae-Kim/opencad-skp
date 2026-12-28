@@ -45,6 +45,7 @@ import { Grid } from '../grid';
 import type { Side } from './furniture';
 import type { TurnPick } from '../convert/nest';
 import type { GoodsPicks } from './protocol';
+import { type KeptTop, packTops, readTops } from './topstore';
 
 /** 모두의 글이 이보다 길면 오래 쓰지 않은 파일부터 버린다(지금 파일은 버리지 않는다) */
 const CHARS = 1_000_000;
@@ -125,6 +126,8 @@ export interface Kept {
   paint?: KeptPaint;
   /** 623차: 문마다 따로 붙는 무게와 고른 쇼바(hingestore.ts) */
   hung?: KeptHung[];
+  /** 627차: 상판마다 사람이 정한 이음(topstore.ts) */
+  tops?: KeptTop[];
   /** 625차: 판에 낼 콘센트와 전선 구멍(holestore.ts) */
   holes?: KeptHole[];
   /** 625차: 서랍마다 실을 무게와 고른 레일, 발주 목록에 넣은 레일(railstore.ts) */
@@ -285,6 +288,8 @@ export function readKept(v: unknown): Kept | null {
   if (paint) out.paint = paint;
   const hung = readHung(e.z);
   if (hung.length) out.hung = hung;
+  const tops = readTops(e.$);
+  if (tops.length) out.tops = tops;
   const holes = readHoles(e.e);
   if (holes.length) out.holes = holes;
   const rails = readRails(e.n);
@@ -316,6 +321,7 @@ export const packKept = (k: Kept): Obj => ({
   ...(k.lead ? { t: packDates(k.lead) } : {}),
   ...(k.paint ? { x: packPaint(k.paint) } : {}),
   ...(k.hung?.length ? { z: k.hung } : {}),
+  ...(k.tops?.length ? { $: packTops(k.tops) } : {}),
   ...(k.holes?.length ? { e: packHoles(k.holes) } : {}),
   ...(k.rails ? { n: packRails(k.rails) } : {}),
   ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.wood ? { t: k.aside.wood } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
@@ -323,7 +329,7 @@ export const packKept = (k: Kept): Obj => ({
 /** 적어 둘 것이 있는가 */
 export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done || !!k.match;
 /** 처음 값과 다른 것이 있는가 */
-export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.shelves?.length || k.match?.length || k.quote || k.finish || k.load || k.install || k.fit || k.lead || k.paint || k.hung?.length || k.holes?.length || k.rails);
+export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.shelves?.length || k.match?.length || k.quote || k.finish || k.load || k.install || k.fit || k.lead || k.paint || k.hung?.length || k.holes?.length || k.tops?.length || k.rails);
 
 const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
 /** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */

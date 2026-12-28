@@ -784,6 +784,10 @@ const LIVE: Record<number, Live> = {
   160: { what: '읽지 못했거나 범위를 벗어난 수', kinds: ['오류'], region: 'role=alert', again: '못 받았을 때 채우며, 고치면 숨김', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', id: 'rail-error', role: 'alert', hidden: true/ },
   // 626차: 가구마다 확인
   161: { what: '저마다의 화면에서 답을 모으는 중, 저장한 파일', kinds: ['진행', '결과'], region: 'role=status', again: '펼 때와 값을 고칠 때 한 번, 다 모으면 비움. 저장할 때마다 한 번', verdict: '지킴', code: /const said = h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}, \.\.\.mixNodes\(this\.busy \? / },
+  // 627차: 상판을 나누고 잇기
+  162: { what: '상판을 찾는 중, 찾지 못함', kinds: ['진행', '오류'], region: 'role=status(까닭은 role=alert)', again: '펼 때 한 번, 찾으면 바꿔 끼움', verdict: '지킴', code: /role: 'alert', \.\.\.SKIP \}, \.\.\.mixNodes\(this\.failed\)\) : h\('p', \{ class: 'cmp-status', role: 'status' \}, '상판을 찾는 중…'\)/ },
+  163: { what: '누운 판 가운데 긴 것이 없음', kinds: ['결과'], region: 'role=status', again: '펼 때 한 번', verdict: '지킴', code: /`누운 판 가운데 \$\{this\.len\(LONG\)\}보다 긴 것이 없습니다\.`\)\)/ },
+  164: { what: '읽지 못한 수와 나누지 못한 까닭, 자리를 찾는 중 · 나누는 중 · 저장한 파일', kinds: ['오류', '진행', '결과'], region: 'role=alert(진행과 결과는 role=status)', again: '못 받았을 때와 누를 때마다 채우며, 고치면 숨김', verdict: '지킴', code: /error: h\('p', \{ class: 'nest-error', id: 'top-error', role: 'alert', hidden: true, \.\.\.SKIP \}\), said: h\('p', \{ class: 'cmp-status', role: 'status'/ },
   // 621차: 다시 만들기
   128: { what: '원판의 칸이 잘못되어 고를 수 없음', kinds: ['오류'], region: 'role=alert', again: '열 때 한 번', verdict: '지킴', code: /h\('p', \{ class: 'shop-note', role: 'alert' \}, base\.why\)/ },
   129: { what: '왜 다시 만드는지 고르지 않음, 다시 살 수를 읽지 못함', kinds: ['오류'], region: 'role=alert', again: '누를 때마다 한 번(다시 그린다)', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', id: 'redo-error', role: 'alert', hidden: / },
@@ -844,6 +848,7 @@ const FILES: Record<string, number[]> = {
   'app/holeview.ts': [152, 153, 154],
   'app/railview.ts': [155, 156, 157, 158, 159, 160],
   'app/surveyview.ts': [161],
+  'app/topview.ts': [162, 163, 164],
   'app/quoteview.ts': [71, 72, 73, 74, 75],
   'app/app.ts': [1, 2, 3, 4, 5, 6],
   'app/attrview.ts': [7],
@@ -870,7 +875,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 161 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 164 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -946,10 +951,11 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 625차: 152 ~ 160(콘센트와 전선 구멍, 서랍과 레일) 지킴 +9, 결과 +5 · 진행 +2 · 오류 +4
     // 621차: 128 ~ 132(다시 만들기) 지킴 +5, 결과 +1 · 진행 +1 · 오류 +3
     // 626차: 161(가구마다 확인) 지킴 +1, 결과 +1 · 진행 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 156, 0]);
+    // 627차: 162 ~ 164(상판을 나누고 잇기) 지킴 +3, 결과 +2 · 진행 +2 · 오류 +2
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 159, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([86, 41, 69, 20]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([88, 43, 71, 20]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);
