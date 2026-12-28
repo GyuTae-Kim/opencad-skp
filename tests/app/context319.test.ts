@@ -122,7 +122,8 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
     // 618차 +2: 옆 벽이 있는 쪽과 귀까지 가는 벽(고른 값 적기와 다시 나누기). 만들기 전 점검의 「붙인 끝을 보는 법」은 값의 칸과 같은 도우미로 다시 점검하기만 한다
     // 617차: 가구를 고르는 칸은 그 가구의 크기를 다시 재기만, 도우미의 칸은 고른 값 적기와 다시 나누기만 한다(짓기 · 보관은 단추)
     c.see('runview.ts: 고르는 칸의 change가 고른 값 적기·다시 셈하기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/runview.ts')) && /pick\.addEventListener\('change', \(\) => \{ \[this\.no, this\.form\] = \[Number\(pick\.value\), null\]; this\.turn\+\+; void this\.measure\(\); \}\);/.test(read('src/app/runview.ts')) && (read('src/app/runview.ts').match(/this\.select\(/g) ?? []).length === 9);
-    c.see('fitview.ts: 고르는 칸의 change가 고른 값 적기·다시 셈하기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/fitview.ts')) && (read('src/app/fitview.ts').match(/this\.select\(/g) ?? []).length === 6);
+    // 629차 +2: 나란히 놓을 벽과 귀의 장의 벽 — 고른 값을 적고 답만 다시 셈하고, 초점은 그 칸에 돌려준다
+    c.see('fitview.ts: 고르는 칸의 change가 고른 값 적기·다시 셈하기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/fitview.ts')) && (read('src/app/fitview.ts').match(/this\.select\(/g) ?? []).length === 8);
     // 616차 +1: 넣은 그림의 결이 가는 쪽
     // 615차: 볼 안 · 무엇으로 바꿀지 · 부품의 갈래 · 3D 보기 · 통화 · 원판의 돌리기는 고른 값을 적고 묶음과 3D 보기만 다시 그린다. 셈은 「셈하기」를 눌러야 하고, 같은 칸으로 되돌릴 수 있고 초점이 남는다
     c.see('finishview.ts·proposalview.ts: 고르는 칸의 change가 고른 값 적기·다시 그리기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/finishview.ts')) && (read('src/app/finishview.ts').match(/this\.select\(/g) ?? []).length === 7 && /paper\.addEventListener\('change', \(\) => savePaper\(finish\.d\.units, paper\.value\)\);/.test(read('src/app/proposalview.ts')));

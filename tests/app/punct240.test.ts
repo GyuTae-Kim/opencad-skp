@@ -591,6 +591,17 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'convert/cabs.ts': [['const who = [...new Set(s.units.flatMap(', 'file']],
   // 616차 현장 벽에 맞추기: 까닭과 답의 줄은 틀 열쇠(가구 · 필러 · 판의 이름은 옮겨 끼운다), 가구 번호와 수는 쉼표로 잇는다
   'app/fitview.ts': [
+    // 629차 함께 맞추는 벽: 벽의 이름과 까닭 · 잰 것(틀 열쇠), 단추의 접근 이름(어느 벽: 무엇을)
+    ['...room.lacks.map(({ wall, lack }) => mix`', 'dict'],
+    ['...room.clash.map(({ a, b, own }) => mix`', 'dict'],
+    ['...room.bare.map((k) => mix`', 'dict'],
+    ['return mix`${put(this.wallName(a))} · ${put(this.wallName(b))}`;', 'same'],
+    ['mix`나란히 놓은 벽: ${', 'dict'],
+    ['...room.meets.map(({ a, b, deg: v, own }) =>', 'num'],
+    ['...room.differ.map(({ wall, at, by }) =>', 'dict'],
+    ['this.joint ? this.apart() : [mix`', 'dict'],
+    ['const btn = (label: string, k: number, run', 'same'],
+    ['...this.joints().map(({ name, text: t }) => h(', 'same'],
     // 626차
     ["finds.push(plain(mix`${put(this.stripName(s))}: ${", 'dict'],
     ["plain(mix`${put(this.thing(x.thing))}: ${", 'dict'],
@@ -630,7 +641,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['mix`뒤 변을 ${this.len(most)} 넓게 켠 뒤', 'dict'],
     ['[mix`왼쪽 벽까지 뒤 ${', 'dict'],
     ['mix`${F(mine.name)}: 기억했습니다`', 'dict'],
-    ['return [h(\'h1\', {}, uiText(title)), p(joinMixed([mix`벽', 'same'],
+    ['return [h(\'h1\', next ? { style: \'margin-top:8mm\' } : {}, uiText(title)), p(joinMixed([mix`벽', 'same'],
     ['...this.touches.map((t) => li(mix`', 'dict'],
   ],
   // 614차 크기를 바꾼 가구: 까닭과 살필 것은 틀 열쇠, 부품 이름들은 쉼표로 잇고, 이름과 크기는 파일 글이다
@@ -1229,7 +1240,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 625차 구멍에 걸리는 것이 어느 쪽으로 얼마나 떨어졌는지: 사전 +1
     // 626차 가구마다 확인의 낱낱과 위아래로 여는 문의 자리: 사전 +11 · 같음 +6
     // 628차 함께 고치는 것과, 구멍과 같은 줄의 거리, 맞춘 가구에 하지 못한 것: 사전 +3 · 같음 +2
-    expect(counts).toEqual({ dict: 542, same: 91, num: 100, file: 69, code: 32 });
+    // 629차 함께 맞추는 벽: 사전 +6 · 같음 +3 · 수 +1
+    expect(counts).toEqual({ dict: 548, same: 94, num: 101, file: 69, code: 32 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

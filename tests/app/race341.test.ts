@@ -84,7 +84,8 @@ const WAITS: Record<string, number> = {
   // 611차 +1: 무늬를 잇지 않았을 때의 장수(그사이 다시 배치하면 버린다) — 565차 줄
   // 612차 +1: 모든 원판의 걸음을 나눠 더하기(그사이 다시 배치했으면 버린다 — this.plan === plan). 칸은 그대로 쓰고 합만 바뀐다 — 565차 줄
   // 624차 +1: 라우터 프로그램의 조각 받기 — 624차 줄(다시 그렸으면 새 자리가 이어 그린다)
-  'nestview.ts': 9,
+  // 629차 +1: 맞물려 앉혀 보기(그사이 다시 배치하면 버린다 — run이 제 일감인지 본다) — 565차 줄
+  'nestview.ts': 10,
   // 624차: 프로그램 짓기(차례가 지났으면 버린다)와 묶어 받기
   'routeview.ts': 2,
   // 625차: 가구와 철물을 기다리기 · 판 찾기 · 짓기와 모으기(차례가 지났으면 버린다). 서랍: 가구와 철물을 기다리기 · 서랍을 찾기와 셈하기(〃) — 625차 줄
@@ -136,7 +137,8 @@ const WAITS: Record<string, number> = {
   // 625차 +7: 콘센트와 전선 구멍, 서랍과 레일의 조각 받기와 가구를 나눌 때까지 — 625차 줄(〃)
   // 626차 +9: 가구마다 확인의 조각 받기와 가구를 나눌 때까지, 누른 줄의 화면을 펴고 답을 기다리기 — 626차 줄(그사이 다른 문서를 열거나 다시 찾았으면 그만둔다)
   // 627차 +4: 상판을 나누고 잇기의 조각 받기와 가구를 나눌 때까지, 모음에 담을 가구마다의 답(그사이 목록이 바뀌었으면 그만둔다) — 627차 줄
-  'platesview.ts': 182,
+  // 629차 +1: 차례로 짓는 일을 나눈 것(기다린 다음 다른 차례가 시작했으면 쥔 장면을 놓지 않는다) — 628차 줄
+  'platesview.ts': 183,
   // 613차: 견주기(가구 나누기 · 철물 목록 · 나눠 셈하기마다 차례가 지났으면 버린다 — turn === this.turn)와 가져온 파일 읽기, 점검이 답을 기다리기
   // 614차 +2: 모을 때와 크기를 바꿀 때 견준 답을 기다리기
   'setsview.ts': 8,
@@ -321,7 +323,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
   // 616차: 칸을 고치면 문을 열어 보던 셈을 버리고 다시 한다. 짓는 동안에는 칸과 단추를 끈다. 읽던 파일은 그사이 다른 벽으로 옮겼으면 넣지 않는다
   // 617차: 보관하거나 짓는 동안에는 칸과 단추를 끈다. 다시 찾거나 접으면 차례가 지나 답을 버린다. 지은 부엌은 처음 물음(RunAsk)을 쥐어, 그사이 보관함을 고쳐도 같은 부엌에서 마감과 벽 맞추기를 한다
   ['우리 장으로 벽 채우기(조각 받기·가구의 크기 재기·보관함 읽기와 쓰기·새 해석 워커에서 옮기고 짓기·보관함 파일 읽기 — 617차)', '칸 고치기·다른 가구 고르기·거듭 누르기·접기·다시 찾기·다른 문서 열기', [['runview.ts', 'await this.measuring;\n    const { form } = this;\n    if (!form || this.busy || !this.cabs) return;'], ['runview.ts', 'if (!alive()) return;\n      this.busy = \'\';'], ['runview.ts', 'if (turn !== this.turn || !unit) return this.draw();'], ['platesview.ts', "if (inner?.kind === 'run' && !inner.view.aparting) await inner.view.toggleApart();"]], '막음'],
-  ['현장 벽에 맞추기(조각 받기·설치도와 철물을 잴 때까지·가구와 벽 모으기·문 열어 보기·새 해석 워커에서 짓기·잰 벽의 파일 읽기 — 616차)', '칸 고치기·다른 벽 고르기·거듭 누르기·접기·다시 찾기·다른 문서 열기', [['fitview.ts', 'if (!got || !alive()) return;\n      [this.touches, this.rooms] = [got.touches, got.rooms];'], ['fitview.ts', 'if (!alive()) return false;\n      this.busy = false;'], ['fitview.ts', 'if (here !== this.here || !here) return;'], ['finishview.ts', 'if (this.list !== list || !this.paints.includes(x)) return;']], '막음'],
+  ['현장 벽에 맞추기(조각 받기·설치도와 철물을 잴 때까지·가구와 벽 모으기·문 열어 보기·새 해석 워커에서 짓기·잰 벽의 파일 읽기 — 616차)', '칸 고치기·다른 벽 고르기·거듭 누르기·접기·다시 찾기·다른 문서 열기', [['fitview.ts', 'if (!got || !alive()) return;\n        this.seen.set(k, got);'], ['fitview.ts', 'if (!alive()) return false;\n      this.busy = false;'], ['fitview.ts', 'if (here !== this.here || !here) return;'], ['finishview.ts', 'if (this.list !== list || !this.paints.includes(x)) return;']], '막음'],
   // 614차: 크기를 고치거나 가구를 바꾸거나 목록이 바뀌면 차례(turn)가 지나 앞의 짓기를 버린다. 보고 있던 지은 가구는 다시 찾거나 문서를 닫으면 함께 버린다
   ['크기를 바꾼 가구(조각 받기·지금 크기 재기·새 해석 워커에서 짓기·벌마다 짓기·표 읽기 — 614차)', '다른 가구 고르기·크기와 자리 고치기·처음으로·접기·다시 찾기·다른 문서 열기', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n    if (!this.resizer) {'], ['resizeview.ts', 'if (!alive()) return;\n    this.busy = '], ['resizeview.ts', 'if (turn !== this.turn) return;\n    this.results.clear();']], '막음'],
   ['여러 현장 함께 재단(조각 받기·적어 둔 모음 읽기·다른 SKP 읽기·저마다의 파일의 기억·인쇄 — 609차)', '다른 파일 더 고르기·접기·다시 찾기·다른 문서 열기·거듭 표시하기·같은 파일을 연 다른 창', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this) return null;\n      this.pool ??= new m.PoolView('], ['poolview.ts', 'if (!alive()) return;\n        this.busy = '], ['poolview.ts', 'if (turn !== this.turn) return;\n    if (!job)'], ['poolstore.ts', 'if (!idle) return line;']], '막음'],
@@ -366,7 +368,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
 ];
 
 describe('341차 (가) 겹치는 일 표(소스 글)', () => {
-  it('기다림 줄은 표의 파일·수 그대로(782줄 62파일 — 628차 +14·627차 +14·626차 +39·625차 +26·624차 +3·623차 +19·622차 +14·621차 +9·620차 +18·619차 +15·618차 +9·617차 +37·616차 +26·615차 +36·614차 +33·613차 +11·612차 +2·611차 +12·610차 +14·609차 +40·608차 +31·607차 +1·606차 +11·605차 +22·604차 +9·603차 +20·602차 +2·601차 +18·600차 +12·599차 +6·598차 +8·597차 +9·596차 +7·595차 +1·594차 +13·593차 +9·592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 70마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+  it('기다림 줄은 표의 파일·수 그대로(784줄 62파일 — 629차 +2·628차 +14·627차 +14·626차 +39·625차 +26·624차 +3·623차 +19·622차 +14·621차 +9·620차 +18·619차 +15·618차 +9·617차 +37·616차 +26·615차 +36·614차 +33·613차 +11·612차 +2·611차 +12·610차 +14·609차 +40·608차 +31·607차 +1·606차 +11·605차 +22·604차 +9·603차 +20·602차 +2·601차 +18·600차 +12·599차 +6·598차 +8·597차 +9·596차 +7·595차 +1·594차 +13·593차 +9·592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 70마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
     const bad: string[] = [];
     const got: Record<string, number> = {};
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
@@ -378,7 +380,7 @@ describe('341차 (가) 겹치는 일 표(소스 글)', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
       if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
     const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
-    see(bad, `기다림 줄 합 ${total} — 782`, total === 782);
+    see(bad, `기다림 줄 합 ${total} — 784`, total === 784);
     see(bad, `자리 ${SITES.length} — 80`, SITES.length === 80);
     for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
     const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;

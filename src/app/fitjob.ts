@@ -8,6 +8,7 @@
  * - 틈은 가구의 앞면의 줄과 뒤의 줄 가운데 좁은 쪽이고, 필러는 앞면(판의 가장 앞)의 줄에서 자른다. 앞이 더 넓은 귀(둔각)면 뒤 모서리가 벽에 걸리지 않게 눕혀 켤 각을 준다
  * - 617차: 귀에서 옆 벽의 가구와 만나는 쪽은 그 가구의 앞면까지가 필러다(inleft · inright). 옆 벽의 가구가 귀를 비우고 서 있으면(hollow) 두 벽의 필러가 귀에서 만나므로, 왼쪽 귀의 것을 두께만큼 넓혀 옆 벽의 필러가 그 앞에 닿게 한다
  * - 필러의 가장 좁고 넓은 폭은 사람이 넣는다. 벗어나면 그렇다고 말하고, 고르는 것은 사람이다
+ * - 629차: 귀에서 만나는 벽들에 함께 맞출 때는 놓이는 자리와 벽의 줄을 fitwalls.ts가 정해 준다(posed): 벽은 가구와 나란하지 않을 수 있고, 귀에서 만나는 쪽은 옆 벽의 줄이다
  * - 일의 양: 가구의 수 × 잰 점의 수, 구멍마다 그 가구의 부품 수
  */
 import type { Box } from './install';
@@ -78,6 +79,22 @@ export interface FitUnit {
   /** 617차: guest의 판들이 벽을 따라 차지한 폭(손잡이는 빼고)과, 이 벽의 앞줄 너머에서 시작해 귀를 비웠는가 */
   edge?: P2;
   hollow?: true;
+  /** 629차: 귀에 놓여 두 벽에 모두 닿는 장(ㄱ자). side: 귀가 있는 쪽, inner: 옆 벽을 따라간 다리의 앞줄(u). guest면 이 벽을 따라간 다리가 차지한 폭이 [inner, 먼 끝]이고, 그 앞면은 leg */
+  ell?: { side: 0 | 1; inner: number; leg: number; low: N; kicked: boolean };
+  /** 629차: 누운 판에서 이 벽을 보는 변의 두 끝(u)과, 그 두 끝에서 벽과 직각으로 선 변이 앞으로 간 데(v). 비스듬한 끝이면 null */
+  rim?: { lo: number; hi: number; ends: [N, N] };
+}
+/** 벽의 줄에 물을 것. 하나만 맞출 때는 Walls, 함께 맞출 때는 fitwalls.ts의 것이다 */
+export type Lines = Pick<Walls, 'site' | 'slope' | 'plumb' | 'wide' | 'leveled' | 'ceiled' | 'bowed' | 'span' | 'left' | 'right' | 'into' | 'turns' | 'floor' | 'ceil' | 'inFrom' | 'away' | 'heights' | 'along' | 'rear' | 'rears' | 'sideAt'> & { /** 벽이 가구와 나란하지 않으면: 벽에서 잰 네모(왼쪽 · 오른쪽 X와 나온 깊이)의 네 귀 */ quad?(x0: number, x1: number, deep: number, z: number): P2[] | null };
+/** 629차: 벽들에 함께 맞춰 정한 자리 */
+export interface Posed {
+  walls: Lines;
+  dx: number;
+  dy: number;
+  /** 왼쪽 귀와 오른쪽 귀에서 함께 맞추는 옆 벽을 만나나. 만나면 거기 놓인 가구들의 높이의 구간 */
+  joined: readonly [readonly P2[] | null, readonly P2[] | null];
+  /** 이 벽에서 잰 바닥의 가장 높은 데가 함께 맞추는 벽들의 가장 높은 데보다 낮은 만큼(0보다 작거나 같다). 가구는 가장 높은 데에 수평으로 놓는다 */
+  drop: number;
 }
 /** 잰 데에서 이만큼까지는 이어 본다(mm. 화면에 적는다) */
 export const REACH = 300;
@@ -169,6 +186,21 @@ export class Walls {
   get ceiled(): boolean {
     return this.high.known;
   }
+  get bowed(): boolean {
+    return this.bow.known;
+  }
+  /** 뒤벽의 두 귀를 이은 줄에서 그 X의 벽이 나온 만큼. 높이 z는 함께 맞출 때만 쓴다 */
+  rear(x: number, _z = 0): N {
+    return this.bow.at(x);
+  }
+  /** 뒤벽이 꺾이는 데 */
+  rears(lo: number, hi: number, _z = 0): number[] {
+    return this.bow.within(lo, hi);
+  }
+  /** 옆벽을 따라 귀에서 x만큼 간 데가 뒤벽의 줄에서 앞으로 간 거리 */
+  sideAt(_side: 0 | 1, x: number, _z: number): N {
+    return x;
+  }
   span(z: number): N {
     return this.w.at(z);
   }
@@ -241,11 +273,13 @@ export interface Strip {
 }
 /** 판으로 더할 것인가 */
 export const added = (s: Strip): boolean => !!s.ring && !s.notes.some((n) => n === 'narrow' || n === 'wide');
-export type Lack = 'width' | 'plumb' | 'reach' | 'left' | 'right' | 'floor' | 'front' | 'ceiling' | 'bow';
+export type Lack = 'width' | 'plumb' | 'reach' | 'left' | 'right' | 'floor' | 'front' | 'ceiling' | 'bow' | 'along';
 /** 들어가지 않는 데. by: 모자란 만큼 */
 export interface Short {
-  what: 'width' | 'top' | 'thing';
+  /** end(629차): 함께 맞출 때 벽을 만나는 먼 끝 하나 */
+  what: 'width' | 'top' | 'thing' | 'end';
   by: number;
+  side?: 0 | 1;
   units: number[];
   /** 폭: 왼쪽이 가장 좁은 높이와 오른쪽이 가장 좁은 높이, 앞줄인가 */
   at?: { z: number; front: boolean }[];
@@ -301,20 +335,19 @@ function bendOf(l: readonly P2[], axis: 0 | 1): Strip['bend'] {
 const tidy = (l: readonly P2[]): P2[] => { const one = l.filter((p, i) => far(p, l[(i + l.length - 1) % l.length]!) > EPS); return one.filter((p, i) => { const [a, b] = [one[(i + one.length - 1) % one.length]!, one[(i + 1) % one.length]!]; return Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) > 1e-3 * far(a, b); }); };
 
 /** rows: 줄마다 왼쪽부터의 가구들(units의 몇째). thick: 필러의 두께 */
-export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], rows: readonly (readonly number[])[], thick = 0): FitReport {
-  const w = new Walls(site);
+export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], rows: readonly (readonly number[])[], thick = 0, posed: Posed | null = null): FitReport {
+  const w: Lines = posed?.walls ?? new Walls(site);
   const lacks = new Set<Lack>();
   const own = units.filter((x) => !x.slab);
   const [u0, u1] = [least(own.map((x) => x.box.u0)), most(own.map((x) => x.box.u1))];
   const none: FitReport = { dx: null, dy: 0, spare: [], slack: null, grow: null, strips: [], corners: [], shorts: [], legs: [], tops: [], holes: [], astray: [], lacks: [] };
   if (!own.length) return none;
-  if (!w.wide) lacks.add('width');
-  else if (!w.plumb) lacks.add('plumb');
+  // 함께 맞추면 자리는 귀에서 만나는 벽이 정한다: 먼 끝에 벽이 없을 수 있다
+  if (!posed) { if (!w.wide) lacks.add('width'); else if (!w.plumb) lacks.add('plumb'); }
   // ── 앞뒤: 배부른 벽의 가장 나온 데에 닿게 ──
   /** 두 귀 사이 어디에 놓일지 아직 모르므로 가구의 폭 둘레까지 본다 */
-  const bows = w.bow.known ? [...w.bow.pts.map((p) => p[1]), 0] : [];
-  if (!w.bow.known) lacks.add('bow');
-  const dy = bows.length ? most(bows) : 0;
+  if (!w.bowed) lacks.add('bow');
+  const dy = posed ? posed.dy : w.bowed ? most([...(w as Walls).bow.pts.map((p) => p[1]), 0]) : 0;
   // ── 좌우 ──
   /** 가구마다 볼 높이들과 앞뒤 */
   const spots = own.flatMap((x) => [...new Set([x.box.z0, ...w.heights(x.box.z0, x.box.z1), x.box.z1])].flatMap((z) => [x.box.v0 + dy, ...([0, 1] as const).flatMap((k) => w.turns(k, x.box.v0 + dy, x.box.v1 + dy)), x.box.v1 + dy].map((y, front) => ({ x, z, y: Math.max(0, y), front: !!front }))));
@@ -323,22 +356,30 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
   const tight = (l: typeof lefts, gap: (s: (typeof lefts)[number]) => number): (typeof lefts)[number] | null => l.reduce<(typeof lefts)[number] | null>((m, s) => (s.wall === null ? m : !m || gap(s) < gap(m) - 1e-9 ? s : m), null);
   const [gl, gr] = [(s: { x: FitUnit; wall: N }): number => s.x.box.u0 - s.wall!, (s: { x: FitUnit; wall: N }): number => s.wall! - s.x.box.u1];
   const [tl, tr] = [tight(lefts, gl), tight(rights, gr)];
-  if (w.plumb && [...lefts, ...rights].some((s) => s.wall === null)) {
-    if (w.slope[0] === null) lacks.add('left');
-    if (w.slope[1] === null) lacks.add('right');
+  if ((posed ? w.wide : w.plumb) && [...(posed?.joined[0] ? [] : lefts), ...(posed?.joined[1] ? [] : rights)].some((s) => s.wall === null)) {
+    if (w.slope[0] === null && !posed?.joined[0]) lacks.add('left');
+    if (w.slope[1] === null && !posed?.joined[1]) lacks.add('right');
     if (spots.some((s) => w.left(s.z, 0) === null || w.right(s.z, 0) === null)) lacks.add('reach');
   }
   // 한 데라도 모르면 거기가 가장 좁을 수 있다: 자리도 틈도 정하지 않는다
   const [knownL, knownR] = [lefts, rights].map((l) => w.plumb && l.every((s) => s.wall !== null)) as [boolean, boolean];
   const sure = knownL && knownR;
-  const slack = sure ? gl(tl!) + gr(tr!) : null;
+  const slack = sure && !posed ? gl(tl!) + gr(tr!) : null;
   const ends = [...new Set([least(own.map((x) => x.box.z0)), ...w.heights(least(own.map((x) => x.box.z0)), most(own.map((x) => x.box.z1))), most(own.map((x) => x.box.z1))])];
-  const spare = ends.map((z) => { const v = w.span(z); return { z, by: v === null ? null : v - (u1 - u0) }; });
-  let dx: N = null;
-  if (rules.place === 'left' ? knownL : rules.place === 'right' ? knownR : sure) dx = rules.place === 'still' ? 0 : rules.place === 'left' ? rules.least - gl(tl!) : rules.place === 'right' ? gr(tr!) - rules.least : (gr(tr!) - gl(tl!)) / 2;
+  const spare = posed ? [] : ends.map((z) => { const v = w.span(z); return { z, by: v === null ? null : v - (u1 - u0) }; });
+  let dx: N = posed?.dx ?? null;
+  if (posed) void 0;
+  else if (rules.place === 'left' ? knownL : rules.place === 'right' ? knownR : sure) dx = rules.place === 'still' ? 0 : rules.place === 'left' ? rules.least - gl(tl!) : rules.place === 'right' ? gr(tr!) - rules.least : (gr(tr!) - gl(tl!)) / 2;
   const shorts: Short[] = [];
   // 거의 같은 데가 여럿이면 아래와 벽 쪽부터 말한다
   if (slack !== null && slack < 2 * rules.least - EPS) shorts.push({ what: 'width', by: 2 * rules.least - slack, units: [], at: ([[lefts, gl, tl!], [rights, gr, tr!]] as const).map(([l, gap, t]) => l.find((s) => gap(s) < gap(t) + EPS)!).map(({ z, front }) => ({ z, front })) });
+  // 함께 맞출 때: 귀가 아닌 끝에 벽이 있으면 필러가 들 만큼 남아야 한다
+  if (posed) ([[lefts, gl, tl, 1], [rights, gr, tr, -1]] as const).forEach(([l, gap, t, s], side) => {
+    if (posed.joined[side] || !t || l.some((x) => x.wall === null)) return;
+    const left = gap(t) + s * posed.dx;
+    const { z, front } = l.find((x) => gap(x) < gap(t) + EPS)!;
+    if (left < rules.least - EPS) shorts.push({ what: 'end', side: side as 0 | 1, by: rules.least - left, units: [], at: [{ z, front }] });
+  });
   // 어디에 놓일지 모르면 바닥과 천장은 왼쪽 벽에서의 자리로 어림한다
   const off = dx ?? ((w.span(ends[0]!) ?? w.site.widths.find((x) => x.w !== null)?.w ?? u1 - u0) - u1 - u0) / 2;
   const X = (u: number): number => u + off;
@@ -392,11 +433,14 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
     const [m, n] = feet.map((v) => v ?? z0) as P2;
     return { kind, units: [i], ring: dx === null ? null : tidy([[q, n], [q, z1], [p, z1], [p, m]]), y: b.face + dy, sides: [Math.hypot(q - p, n - m), q - p, z1 - m, z1 - n], low: gap, high: gap, bend: null, bevel: 0, notes: [...judge(gap, gap), ...(feet.includes(null) ? ['floor' as const] : []), ...(lap > 0 ? ['lap' as const] : [])] };
   };
-  if (w.plumb) for (const row of rows) {
+  /** 함께 맞추는 옆 벽의 가구가 그 앞을 가린다: 거기에는 필러가 들지 않는다. 먼 끝에 벽이 없으면 그쪽도 */
+  const covered = (k: 0 | 1, { box }: FitUnit): boolean => !!posed && (posed.joined[k] ? posed.joined[k]!.some(([a, b]) => shared(a, b, box.z0, box.z1) >= 50) : !w.wide);
+  if (w.plumb || posed) for (const row of rows) {
     const l = row.filter((i) => !units[i]!.slab);
     if (!l.length) continue;
     if (rules.sides) for (const [kind, i] of [['left', l[0]!], ['right', l.at(-1)!]] as const) {
       if (units[i]!.guest) { const next = kind === 'left' ? l[1] : l.at(-2); const x = next === undefined || units[next]!.guest ? null : cornerStrip(kind === 'left' ? 'inleft' : 'inright', i, next); if (x) strips.push(x); continue; }
+      if (covered(kind === 'left' ? 0 : 1, units[i]!)) continue;
       const x = sideStrip(kind, i); if (!x.ring || x.high > EPS) strips.push(x); }
     if (rules.between) l.slice(1).forEach((i, k) => {
       const [a, b] = [units[l[k]!]!, units[i]!];
@@ -447,7 +491,8 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
 
   // ── 걸레받이와 다리 ──
   const legs: FitReport['legs'] = [];
-  const base = units.map((_, i) => i).filter((i) => floorOf(units[i]!) && !units[i]!.slab && units[i]!.low !== null && units[i]!.low! > 20).sort((a, b) => units[a]!.box.u0 - units[b]!.box.u0);
+  const stands = (x: FitUnit): boolean => floorOf(x) && !x.slab && x.low !== null && x.low > 20;
+  const base = units.map((_, i) => i).filter((i) => stands(units[i]!)).sort((a, b) => units[a]!.box.u0 - units[b]!.box.u0);
   for (const i of base) {
     const { box, low } = units[i]!;
     const on = (u: number, at: 'back' | 'front'): N => { const f = w.floor(X(u), at); return f === null ? null : low! - f; };
@@ -460,22 +505,41 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
     if (o && Math.abs(o.low! - units[i]!.low!) <= 0.5 && Math.abs(o.face - units[i]!.face) <= 0.5 && units[i]!.box.u0 - o.box.u1 <= rules.most + EPS) last!.push(i);
     else runs.push([i]);
   }
+  /**
+   * 629차: 귀에서 만나는 두 걸레받이의 끝. 이 벽의 것은 옆 벽의 걸레받이의 앞까지 가고, 왼쪽 귀에서는 두께만큼 더 가서 그 끝을 덮는다. 귀의 ㄱ자 장은 제 다리의 앞줄까지다. 바닥까지 온 귀의 필러가 막은 데에는 두지 않는다
+   * side: 어느 귀인가, i: 그 끝의 가구, corner: 옆 벽의 것인 귀의 ㄱ자 장. 옆 벽의 가구와 만나지 않으면 null
+   */
+  const meet = (side: 0 | 1, i: number): { x: number; corner: number[] } | null => {
+    if (!posed?.joined[side]) return null;
+    const s = side ? 1 : -1;
+    const own = units[i]!.ell;
+    if (own?.side === side) return { x: X(own.inner + s * rules.inset) - (side ? 0 : thick), corner: [] };
+    const row = rows.find((l) => l.includes(i));
+    const next = row?.[row.indexOf(i) + s];
+    const o = next === undefined ? null : units[next]!;
+    if (!o?.guest || !floorOf(o) || strips.some((x) => x.kind === (side ? 'inright' : 'inleft') && x.units[0] === i && added(x))) return null;
+    if (o.ell) return o.ell.kicked ? null : { x: X(o.ell.inner + s * rules.inset) - (side ? 0 : thick), corner: [next!] };
+    const edge = side ? (o.edge?.[0] ?? o.box.u0) : (o.edge?.[1] ?? o.box.u1);
+    return Math.abs(edge - (side ? units[i]!.box.u1 : units[i]!.box.u0)) > rules.most + EPS ? null : { x: X(edge + s * rules.inset) - (side || !o.hollow ? 0 : thick), corner: [] };
+  };
   if (rules.kick) for (const g of runs) {
     if (g.some((i) => units[i]!.kicked)) continue;
     const [a, b] = [units[g[0]!]!, units[g.at(-1)!]!];
     const z = a.low!;
     const y = a.face + dy - rules.inset;
     const [lw, rw] = [wallward('left', g[0]!) ? w.left(0, Math.max(0, y)) : null, wallward('right', g.at(-1)!) ? w.right(0, Math.max(0, y)) : null];
-    const [p, q] = [lw ?? X(a.box.u0), rw ?? X(b.box.u1)];
+    const [ml, mr] = [lw === null ? meet(0, g[0]!) : null, rw === null ? meet(1, g.at(-1)!) : null];
+    const [p, q] = [lw ?? ml?.x ?? X(a.box.u0), rw ?? mr?.x ?? X(b.box.u1)];
+    const sharing = [...g, ...(ml?.corner ?? []), ...(mr?.corner ?? [])];
     // 바닥까지 온 옆판이 있으면 그 사이마다 하나씩
-    const feet = g.flatMap((i) => (units[i]!.feet ?? []).flatMap((x): P2[] => (x.runs.some(([v0, v1]) => shared(v0, v1, y - dy - BACK, y - dy) > EPS) ? [[X(x.u0), X(x.u1)]] : []))).sort((m, n) => m[0] - n[0]);
+    const feet = sharing.flatMap((i) => (units[i]!.feet ?? []).flatMap((x): P2[] => (x.runs.some(([v0, v1]) => shared(v0, v1, y - dy - BACK, y - dy) > EPS) ? [[X(x.u0), X(x.u1)]] : []))).sort((m, n) => m[0] - n[0]);
     const spans: P2[] = [];
     let from = p;
     for (const [m, n] of feet) { spans.push([from, m]); from = Math.max(from, n); }
     spans.push([from, q]);
     for (const [s0, s1] of spans) {
       if (s1 - s0 < SCRAP) continue;
-      const under = g.filter((i) => shared(X(units[i]!.box.u0), X(units[i]!.box.u1), s0, s1) > EPS);
+      const under = sharing.filter((i) => shared(X(units[i]!.box.u0), X(units[i]!.box.u1), s0, s1) > EPS);
       // 벽과 옆판 사이는 바닥까지 온 필러가 막는다
       if (!under.length) continue;
       const ground = [s0, ...w.along('front', s0, s1), s1].map((x): [number, N] => [x, w.floor(x, 'front')]);
@@ -491,20 +555,24 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
   // ── 상판 ──
   const tops = units.flatMap((x, unit): FitReport['tops'] => {
     if (!x.slab) return [];
-    const { box } = x;
-    const [p, q] = [X(box.u0), X(box.u1)];
-    const back = [p, ...w.bow.within(p, q), q].map((v): { x: number; gap: N } => { const b = w.bow.at(v); return { x: v, gap: b === null ? null : box.v0 + dy - b }; });
+    const { box, rim = { lo: x.box.u0, hi: x.box.u1, ends: [x.box.v1, x.box.v1] } } = x;
+    const [p, q] = [X(rim.lo), X(rim.hi)];
+    const back = [p, ...w.rears(p, q, box.z1), q].map((v): { x: number; gap: N } => { const b = w.rear(v, box.z1); return { x: v, gap: b === null || !w.bowed ? null : box.v0 + dy - b }; });
     // 옆벽 가까이에서 끝난 것만 그 벽에 맞춘다
     const end = (side: 'left' | 'right', ...at: number[]): N[] | null => {
-      if (dx === null || (side === 'left' ? box.u0 - u0 : u1 - box.u1) > 50) return null;
-      return [box.v0, ...at, box.v1].map((v): N => { const wall = side === 'left' ? w.left(box.z1, Math.max(0, v + dy)) : w.right(box.z1, Math.max(0, v + dy)); return wall === null ? null : side === 'left' ? p - wall : wall - q; });
+      const k = side === 'left' ? 0 : 1;
+      if (dx === null || (k ? u1 - rim.hi : rim.lo - u0) > 50 || rim.ends[k] === null || posed?.joined[k]) return null;
+      return [box.v0, ...at, rim.ends[k]].map((v): N => { const wall = side === 'left' ? w.left(box.z1, Math.max(0, v + dy)) : w.right(box.z1, Math.max(0, v + dy)); return wall === null ? null : side === 'left' ? p - wall : wall - q; });
     };
     const bent = (side: 'left' | 'right'): { [k in typeof side]?: P2[] } => {
-      const at = w.turns(side === 'left' ? 0 : 1, box.v0 + dy, box.v1 + dy).map((y) => y - dy);
+      const far = rim.ends[side === 'left' ? 0 : 1];
+      if (far === null) return {};
+      const at = w.turns(side === 'left' ? 0 : 1, box.v0 + dy, far + dy).map((y) => y - dy);
       const l = at.length ? end(side, ...at) : null;
-      return l && all(l) ? { [side]: [box.v0, ...at, box.v1].map((v, i): P2 => [v, l[i]!]) } : {};
+      return l && all(l) ? { [side]: [box.v0, ...at, far].map((v, i): P2 => [v, l[i]!]) } : {};
     };
     const bends = { ...bent('left'), ...bent('right') };
+    if (w.bowed && back.some((b) => b.gap === null)) lacks.add('along');
     return [{ unit, back: back.some((b) => b.gap === null) ? null : (back as { x: number; gap: number }[]), left: end('left') as [N, N] | null, right: end('right') as [N, N] | null, ...(bends.left || bends.right ? { bends } : {}) }];
   });
 
@@ -513,25 +581,28 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
   const astray: FitReport['astray'] = [];
   site.things.forEach((t, thing) => {
     const round = t.kind === 'pipe';
-    const [x, z, wide] = [t.x, t.z, t.w];
+    const [x, z, wide] = [t.x, t.z === null ? null : t.z + (posed?.drop ?? 0), t.w];
     const tall = round ? wide : t.h;
     if (x === null || z === null || wide === null || tall === null) { astray.push({ thing, why: 'unknown' }); return; }
-    const from = t.on === 'back' ? w.inFrom(x, z + tall / 2) : x;
-    if (dx === null || from === null || (t.on !== 'back' && !w.plumb)) { astray.push({ thing, why: 'unknown' }); return; }
+    const mid_ = t.on === 'back' ? w.inFrom(x + wide / 2, z + tall / 2) : w.sideAt(t.on === 'left' ? 0 : 1, x + wide / 2, z + tall / 2);
+    const from = posed ? (mid_ === null ? null : mid_ - wide / 2) : t.on === 'back' ? w.inFrom(x, z + tall / 2) : x;
+    if (dx === null || from === null || (t.on !== 'back' && !w.plumb && !posed)) { astray.push({ thing, why: 'unknown' }); return; }
     if (t.kind === 'post') {
       if (t.d === null) { astray.push({ thing, why: 'unknown' }); return; }
       const hit = units.flatMap((o, i): Short[] => {
         const { box } = o;
         const tallest = shared(z, z + tall, box.z0, box.z1);
         if (t.on === 'back') {
-          const bow = w.bow.at(from + wide / 2) ?? 0;
+          const bow = w.rear(from + wide / 2, z + tall / 2) ?? 0;
+          const four = w.quad?.(from, from + wide, t.d!, z + tall / 2);
+          if (four) { const l = clipped(four, X(box.u0), X(box.u1), box.v0 + dy, box.v1 + dy); const wideOf = (k: 0 | 1): number => most(l.map((p) => p[k])) - least(l.map((p) => p[k])); const by = l.length > 2 ? Math.min(wideOf(0), wideOf(1)) : 0; return Math.min(by, tallest) > EPS ? [{ what: 'thing', by, units: [i], thing }] : []; }
           const by = [shared(from, from + wide, X(box.u0), X(box.u1)), bow + t.d! - (box.v0 + dy), tallest];
           return least(by) > EPS ? [{ what: 'thing', by: Math.min(by[0]!, by[1]!), units: [i], thing }] : [];
         }
-        const wall = t.on === 'left' ? w.left(z + tall / 2, x + wide / 2) : w.right(z + tall / 2, x + wide / 2);
+        const wall = t.on === 'left' ? w.left(z + tall / 2, from + wide / 2) : w.right(z + tall / 2, from + wide / 2);
         if (wall === null) { astray.push({ thing, why: 'unknown' }); return []; }
         const into = t.on === 'left' ? wall + t.d! - X(box.u0) : X(box.u1) - (wall - t.d!);
-        const by = [into, shared(x, x + wide, box.v0 + dy, box.v1 + dy), tallest];
+        const by = [into, shared(from, from + wide, box.v0 + dy, box.v1 + dy), tallest];
         return least(by) > EPS ? [{ what: 'thing', by: into, units: [i], thing }] : [];
       });
       // 가장 많이 겹친 가구부터
@@ -539,11 +610,14 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
       return;
     }
     const r = rules.room;
-    const box: HoleAsk['box'] = t.on === 'back' ? [from - dx - r, from - dx + wide + r, z - r, z + tall + r] : [x - dy - r, x - dy + wide + r, z - r, z + tall + r];
+    const box: HoleAsk['box'] = t.on === 'back' ? [from - dx - r, from - dx + wide + r, z - r, z + tall + r] : [from - dy - r, from - dy + wide + r, z - r, z + tall + r];
     const mid = [(box[0] + box[1]) / 2, z + tall / 2] as const;
     const fits = units.map((_, i) => i).filter((i) => { const { box: b, slab, guest } = units[i]!; return !slab && !guest && mid[1] > b.z0 && mid[1] < b.z1 && (t.on === 'back' ? mid[0] > b.u0 && mid[0] < b.u1 : mid[0] > b.v0 && mid[0] < b.v1); });
     const unit = t.on === 'back' ? fits[0] : fits.sort((p, q) => (t.on === 'left' ? units[p]!.box.u0 - units[q]!.box.u0 : units[q]!.box.u1 - units[p]!.box.u1))[0];
-    if (unit === undefined) { astray.push({ thing, why: 'none' }); return; }
+    // 귀에서 만나는 벽의 것은 그 벽에 붙은 가구에만 낸다: 사이에 옆 벽의 가구가 있으면 그 벽에서 본다
+    const side = t.on === 'left' ? 0 : 1;
+    const wall = unit === undefined || t.on === 'back' || !posed?.joined[side] ? null : side ? w.right(z + tall / 2, from + wide / 2) : w.left(z + tall / 2, from + wide / 2);
+    if (unit === undefined || (wall !== null && Math.abs(wall - X(side ? units[unit]!.box.u1 : units[unit]!.box.u0)) > rules.most + EPS)) { astray.push({ thing, why: 'none' }); return; }
     holes.push({ thing, unit, on: t.on, round, box });
   });
   return { dx, dy, spare, slack, grow: slack === null ? null : slack - 2 * rules.least, strips, corners, shorts, legs, tops, holes, astray: astray.filter((a, i) => astray.findIndex((b) => b.thing === a.thing) === i), lacks: [...lacks] };
@@ -555,21 +629,30 @@ export interface PostCut {
   box: Box;
   cut: number[];
   hits: number[];
+  /** 629차: 벽이 가구와 나란하지 않으면 기둥의 네 귀(u · v, 여유까지). box는 그것을 두른 네모다 */
+  quad?: P2[];
+}
+/** 볼록한 고리에서 네모 안의 몫 */
+export function clipped(l: readonly P2[], u0: number, u1: number, v0: number, v1: number): P2[] {
+  let out = [...l];
+  for (const [c, at, s] of [[0, u0, 1], [0, u1, -1], [1, v0, 1], [1, v1, -1]] as const) out = out.flatMap((p, i): P2[] => { const q = out[(i + 1) % out.length]!; const [a, b] = [s * (p[c] - at), s * (q[c] - at)]; const t = a / (a - b); return [...(a >= 0 ? [p] : []), ...((a > 0 && b < 0) || (a < 0 && b > 0) ? [[p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])] as P2] : [])]; });
+  return out;
 }
 /** 누운 판으로 볼 가장 두꺼운 것(mm) */
 const LYING = 80;
-export function postsIn(site: Site, r: Pick<FitReport, 'dx' | 'dy'>, room: number, parts: readonly FitPart[]): PostCut[] {
+export function postsIn(site: Site, r: Pick<FitReport, 'dx' | 'dy'>, room: number, parts: readonly FitPart[], w: Lines = new Walls(site)): PostCut[] {
   if (r.dx === null) return [];
-  const w = new Walls(site);
   return site.things.flatMap((t, thing): PostCut[] => {
     if (t.kind !== 'post' || t.on !== 'back' || t.x === null || t.z === null || t.w === null || t.h === null || t.d === null) return [];
-    const from = w.inFrom(t.x, t.z + t.h / 2);
+    const from = w.inFrom(w.quad ? t.x + t.w / 2 : t.x, t.z + t.h / 2);
     if (from === null) return [];
-    const out = (w.bow.at(from + t.w / 2) ?? 0) + t.d - r.dy;
-    const box: Box = { u0: from - r.dx! - room, u1: from - r.dx! + t.w + room, v0: -1e4, v1: out + room, z0: t.z, z1: t.z + t.h };
-    const met = parts.filter(({ box: b }) => shared(b.u0, b.u1, box.u0, box.u1) > EPS && shared(b.v0, b.v1, box.v0, box.v1) > EPS && shared(b.z0, b.z1, box.z0, box.z1) > EPS);
+    const four = w.quad?.(from - t.w / 2 - room, from + t.w / 2 + room, t.d + room, t.z + t.h / 2)?.map(([u, v]): P2 => [u - r.dx!, v - r.dy]);
+    if (w.quad && !four) return [];
+    const out = (w.rear(from + t.w / 2, t.z + t.h / 2) ?? 0) + t.d - r.dy;
+    const box: Box = four ? { u0: least(four.map((p) => p[0])), u1: most(four.map((p) => p[0])), v0: -1e4, v1: most(four.map((p) => p[1])), z0: t.z, z1: t.z + t.h } : { u0: from - r.dx! - room, u1: from - r.dx! + t.w + room, v0: -1e4, v1: out + room, z0: t.z, z1: t.z + t.h };
+    const met = parts.filter(({ box: b }) => shared(b.u0, b.u1, box.u0, box.u1) > EPS && shared(b.v0, b.v1, box.v0, box.v1) > EPS && shared(b.z0, b.z1, box.z0, box.z1) > EPS && (!four || (() => { const l = clipped(four, b.u0, b.u1, b.v0, b.v1); return l.length > 2 && Math.min(most(l.map((p) => p[0])) - least(l.map((p) => p[0])), most(l.map((p) => p[1])) - least(l.map((p) => p[1]))) > EPS; })()));
     const lying = (p: FitPart): boolean => p.board && p.box.z1 - p.box.z0 <= LYING && p.box.z1 - p.box.z0 < 0.5 * Math.min(p.box.u1 - p.box.u0, p.box.v1 - p.box.v0);
-    return met.length ? [{ thing, box, cut: met.filter(lying).map((p) => p.i), hits: met.filter((p) => !lying(p)).map((p) => p.i) }] : [];
+    return met.length ? [{ thing, box, ...(four ? { quad: four } : {}), cut: met.filter(lying).map((p) => p.i), hits: met.filter((p) => !lying(p)).map((p) => p.i) }] : [];
   });
 }
 

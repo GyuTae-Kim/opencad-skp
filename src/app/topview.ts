@@ -58,7 +58,7 @@ const [LONG, WIDE, TALL, THIN, UNDER] = [900, 250, 150, 60, 30];
 const [RISE, ROOF, COVER] = [100, 1000, 0.4];
 /** 이음 아래가 비었다고 말할 거리(mm. 화면에 적는다) */
 const BARE = 100;
-const PROMISE = '토막을 두른 네모로, 원판을 끝에서 끝까지 잘라 앉히는 것으로 셉니다. 넣은 값으로 본 것이고 이음이 버티는지는 보지 않습니다.';
+const PROMISE = '토막을 두른 네모로, 원판을 끝에서 끝까지 잘라 앉히는 것으로 셉니다. 45°로 나눈 두 토막은 마주 대면 원판이 줄 때만 그렇게 앉힙니다. 넣은 값으로 본 것이고 이음이 버티는지는 보지 않습니다.';
 const KEY = '위에서 본 모습이고 아래가 앞입니다. 굵은 선이 앞 변, 붉은 선이 이음(동그라미의 수, 곁은 앞 변의 왼쪽 끝에서 잰 거리), 점선이 밑에서 받치는 선 판, 흰 데가 구멍, 가운데의 수가 토막의 번호입니다.';
 const SAYS: Readonly<Record<Why, string>> = {
   cross: '이음이 구멍이나 따낸 자리를 지나감', hole: '구멍이나 따낸 자리에 한도보다 가까움', end: '끝이나 귀, 다른 이음에 한도보다 가까움', near: '받침이 한도보다 멂', off: '받침에 한도보다 가까움',
@@ -341,7 +341,7 @@ export class TopView {
     return plan.pieces.map(({ size: [l, w], kg, why, holes }) => [mix`${F(`${this.n(l)} × ${this.len(w)}`)}${put(holes.length ? [`, 구멍 ${fmtCount(holes.length)}개`] : [])}`, kg === null ? ['무게를 모름: 재질의 밀도를 넣으세요'] : [F(this.mass(kg))], this.whys(why)]);
   }
   private sheetSaid(plan: Plan, rules: TopBook): Mixed[] {
-    return (plan.sheets ?? []).map(({ of, own }) => { const s = rules.sheets[of]!; return mix`${F(`${this.n(s.l)} × ${this.len(s.w)}`)}: ${put([`토막 ${own.map((k) => fmtCount(k + 1)).join(', ')}`])}`; });
+    return (plan.sheets ?? []).map(({ of, own, mates = [] }) => { const s = rules.sheets[of]!; return joinMixed([mix`${F(`${this.n(s.l)} × ${this.len(s.w)}`)}: ${put([`나눈 토막 ${own.map((k) => fmtCount(k + 1)).join(', ')}`])}`, ...mates.map(([a, b]): Mixed => [`45° 끝을 마주 대어 앉힌 토막 ${fmtCount(a + 1)}, ${fmtCount(b + 1)}`])]); });
   }
   /** 이음과 원판의 수가 가장 적은지 */
   private claims(b: Board, plan: Plan): Mixed[] {

@@ -166,6 +166,8 @@ export interface PlateAsk {
   fit?: FitAsk;
   /** 628차: fit보다 먼저 차례로 할 고침들. 부품의 번호는 저마다 그 앞까지 고친 목록의 것이다 */
   past?: FitAsk[];
+  /** 629차: 다음 고침도 이 파일의 것이다: 워커가 읽은 장면과 앞의 고침까지 한 장면을 쥐고 있는다 */
+  hold?: true;
   /** 617차: 가구 하나를 보관할 꼴로 낸다(convert/cabs.ts) */
   keep?: KeepAsk;
   /** 617차: 파일 대신 보관한 장들로 지은 장면에서(convert/cabs.ts). size · finish · fit과 함께 주면 지은 다음 그것을 한다 */
@@ -238,11 +240,21 @@ export interface FitAsk {
   /** 뚫을 구멍: 부품(apartsOf의 차례)과 뚫는 쪽, 고리. round: 원을 나눈 것이다. 625차 arcs: 고리의 토막(그 점에서 다음 점까지)마다 든 호의 번호(1부터, 곧은 변이면 0) */
   cuts: { i: number; n: [number, number, number]; ring: [number, number, number][]; round?: true; arcs?: number[] }[];
   /** 617차: 벽까지 넓히고 깎을 상판. u · n: 벽을 보고 오른쪽과 벽에서 방 쪽, box: 그 두 쪽으로 처음 차지한 자리(장면의 좌표 × mm), back: 오른쪽의 자리마다 벽 쪽으로 더 갈 만큼, left · right: 뒤와 앞에서 그 옆으로 더 갈 만큼 */
-  trims?: { i: number; u: [number, number, number]; n: [number, number, number]; box: [u0: number, u1: number, v0: number, v1: number]; back: [at: number, by: number][]; left: [number, number] | null; right: [number, number] | null; /** 625차: 옆 벽이 배부르면 그 옆으로 더 갈 만큼을 자리마다(뒤에서 앞으로) */ bends?: { left?: [at: number, by: number][]; right?: [at: number, by: number][] } }[];
+  trims?: { i: number; u: [number, number, number]; n: [number, number, number]; box: [u0: number, u1: number, v0: number, v1: number]; back: [at: number, by: number][]; left: [number, number] | null; right: [number, number] | null; /** 625차: 옆 벽이 배부르면 그 옆으로 더 갈 만큼을 자리마다(뒤에서 앞으로) */ bends?: { left?: [at: number, by: number][]; right?: [at: number, by: number][] }; /** 629차: 두 벽 넘게 보는 상판이면 벽마다의 변. 있으면 위의 것 대신 이것을 쓴다 */ sides?: TrimSide[] }[];
   /** 618차: 기둥만큼 따낼 누운 판들: 위에서 본 네모 */
   notches?: { i: number; ring: [number, number, number][] }[];
   /** 627차: 이음에서 나눌 누운 판들: 이음의 줄(앞과 뒤의 두 끝)과, 토막마다의 이름과 위에서 본 윤곽. 처음의 판은 없어지고 토막이 새 부품이 된다 */
   splits?: { i: number; chords: [[number, number, number], [number, number, number]][]; pieces: { name: string; ring: [number, number, number][] }[] }[];
+}
+/** 629차: 상판의 한 변이 보는 벽. u: 변을 따라가는 쪽, n: 벽 쪽(둘 다 위에서 본 길이 1), at: 처음 변의 자리(n 쪽), lo · hi: 처음 변의 두 끝(u 쪽) — 모두 장면의 좌표 × mm. gaps: u의 자리마다 벽까지 더 갈 만큼(벽이 꺾이는 데마다, 처음과 끝은 넉넉히). ends: 그 끝에서 이어지는 변이 벽과 직각이 아니면 그 변의 쪽(그 변을 따라 옮긴다) */
+export interface TrimSide {
+  u: [number, number, number];
+  n: [number, number, number];
+  at: number;
+  lo: number;
+  hi: number;
+  gaps: [at: number, by: number][];
+  ends: [[number, number, number] | null, [number, number, number] | null];
 }
 /** 뚫지 못한 구멍(cuts의 몇째). miss: 그 자리에 판이 없음, edge: 판의 끝에 걸침, hit: 다른 구멍이나 홈에 걸침 */
 export interface FitStop {

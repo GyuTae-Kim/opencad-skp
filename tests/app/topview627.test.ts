@@ -111,7 +111,7 @@ describe('627차: 상판을 나누고 잇는 화면', () => {
     vi.stubGlobal('Blob', class { constructor(l: string[]) { csv = l.join('').replaceAll('"', ''); } });
     a.$('csv').click();
     vi.unstubAllGlobals();
-    expect([csv.includes('이음,1,앞 변의 왼쪽 끝에서 1500 mm') || csv.includes('이음,1,앞 변의 왼쪽 끝에서 1,500 mm'), /원판,2,2,?440 × 1,?220 mm: 토막 2/.test(csv)]).toEqual([true, true]);
+    expect([csv.includes('이음,1,앞 변의 왼쪽 끝에서 1500 mm') || csv.includes('이음,1,앞 변의 왼쪽 끝에서 1,500 mm'), /원판,2,2,?440 × 1,?220 mm: 나눈 토막 2/.test(csv)]).toEqual([true, true]);
   });
   it('네 언어의 화면과 종이에 부품의 이름 말고 한국어가 남지 않는다', async () => {
     const path = location.href;
