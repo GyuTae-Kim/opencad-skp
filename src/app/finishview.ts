@@ -71,6 +71,8 @@ export interface FinishHost {
   /** 616차: 놓인 판의 자세와, 짧은 쪽이 결인가 */
   layAt(row: number, nth: number): PlateLay | null;
   cross(row: number): boolean;
+  /** 630차: 칸에 넣을 가전의 표(정하지 않았으면 null) */
+  niches?(cls: string): Promise<HTMLElement | null>;
   loaded(name: string): void;
   failed(name: string, again: () => void, e: unknown): void;
 }
@@ -119,6 +121,10 @@ export class FinishView {
   private proposal: ProposalView | null = null;
   private pitching = false;
 
+  /** 630차: 칸에 넣을 가전을 정했나 */
+  get seated(): boolean {
+    return !!this.host.niches && !!this.furn.kept?.niches?.length;
+  }
   constructor(
     private readonly host: FinishHost,
     readonly d: SkpDoc,
@@ -696,7 +702,7 @@ export class FinishView {
       }
       this.host.loaded('제안서');
       if (!this.list) return;
-      this.proposal ??= new m.ProposalView({ finish: this, quote: () => this.host.quote(), viewer: () => this.host.viewer(), camera: (box) => this.host.camera(box), draw: () => this.draw() });
+      this.proposal ??= new m.ProposalView({ finish: this, quote: () => this.host.quote(), viewer: () => this.host.viewer(), camera: (box) => this.host.camera(box), draw: () => this.draw(), niches: (cls) => this.host.niches?.(cls) ?? Promise.resolve(null) });
     }
     this.pitching = !this.pitching;
     this.draw();

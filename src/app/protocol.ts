@@ -165,7 +165,7 @@ export interface PlateAsk {
   /** 616차: 판을 더하고 구멍을 뚫은 목록을 낸다(convert/fit.ts) */
   fit?: FitAsk;
   /** 628차: fit보다 먼저 차례로 할 고침들. 부품의 번호는 저마다 그 앞까지 고친 목록의 것이다 */
-  past?: FitAsk[];
+  past?: PastAsk[];
   /** 629차: 다음 고침도 이 파일의 것이다: 워커가 읽은 장면과 앞의 고침까지 한 장면을 쥐고 있는다 */
   hold?: true;
   /** 617차: 가구 하나를 보관할 꼴로 낸다(convert/cabs.ts) */
@@ -233,6 +233,8 @@ export interface RunMade {
   /** 618차: 귀마다: 옆 줄의 첫 장의 문과 서랍이 열리는 데 드는 폭(need)과 지금의 폭(gap). blocked: 귀까지 간 줄의 장이 옆 줄의 장에 by만큼 가려 열리지 않는다 */
   corners?: { high: boolean; item: number; by: number; gap: number; deg: number | null; guess: boolean; blocked?: true; /** 619차: 닫은 채로도 드는 폭이다(옆 줄의 손잡이와 이 장의 몸통) */ shut?: true }[];
 }
+/** 628차: 앞에 한 고침 하나. 630차: 맨 앞은 크기를 바꾼 것일 수 있다 */
+export type PastAsk = FitAsk | { size: SizeAsk };
 /** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */
 export interface FitAsk {
   /** 더할 판: 앞면의 고리와 앞이 보는 쪽, 두께(mm). mat: 재질의 이름(빈 글이면 칠하지 않음), color: 파일에 없는 재질의 색 */

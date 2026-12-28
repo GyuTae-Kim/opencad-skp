@@ -78,6 +78,7 @@ const SITES: Site[] = [
   { file: 'src/app/hingepaper.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 문의 경첩과 쇼바를 인쇄한 날짜 보이기(623차)' },
   { file: 'src/app/routepaper.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 라우터의 세팅 종이를 인쇄한 날짜 보이기(624차)' },
   { file: 'src/app/railpaper.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 서랍과 레일을 인쇄한 날짜 보이기(625차)' },
+  { file: 'src/app/nichepaper.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 가전마다의 그림과 값을 인쇄한 날짜 보이기(630차)' },
   { file: 'src/app/surveypaper.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 가구마다 확인한 표를 인쇄한 날짜 보이기(626차)' },
   { file: 'src/app/toppaper.ts', has: 'toLocaleDateString(', clock: 'wall', why: '② 나눈 상판을 인쇄한 날짜 보이기(627차)' },
   { file: 'src/app/shopview.ts', has: '...settledRedo(done, meta, Math.floor(Date.now() / 1000))', clock: 'wall', why: '② 다시 만든 기록을 뺀 때 적기(622차 — 두 기기의 기록을 합칠 때 뺀 것이 되살아나지 않게 늦은 쪽을 가린다)' },
@@ -208,7 +209,7 @@ describe('358차 (A) 시간 재기 — 차이·제한은 단조 시계, 시각 �
     // 565차: 단조 14 → 16(재단 배치를 나눠 셈하는 한 몫의 끝 — 둘)
     // 555차: 단조 13 → 14(시트 높이에 맞춘 카메라로 보기 기록의 지금 칸 고치기 — refitView)
     // 596차: 단조 21 → 23(새로 자를 것을 견주는 첫 몫의 끝 — 둘)
-    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([76, 49, 23, 4]);
+    expect([found.length, n('wall'), n('mono'), n('fallback')], '읽는 줄 · 벽 · 단조 · 대체 꼴').toEqual([77, 50, 23, 4]);
   });
 
   it('(1) 판정: 벽시계 자리는 모두 ② 보이기·저장, 단조·대체 꼴은 ① 차이·제한 — 대체 꼴은 한 줄 한 꼴(두 시계를 섞어 빼지 않음 ③④)', () => {

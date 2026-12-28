@@ -39,6 +39,8 @@ export interface Pitch {
   tax: string;
   /** 갈래마다, 안마다의 마감재 */
   table: { heads: string[]; rows: { role: string; cells: Chip[][] }[] } | null;
+  /** 630차: 가전마다의 칸과 크기, 남는 틈 */
+  seats?: HTMLElement | null;
   terms: string;
 }
 const SKIP = { 'data-i18n-skip': '', translate: 'no' };
@@ -72,6 +74,7 @@ export function pitchPages(x: Pitch): HTMLElement[] {
       o.changes.length ? h('ul', { class: 'pitch-changes' }, ...o.changes.map(({ what, from, to }) => h('li', {}, h('b', {}, uiText(what)), ' ', chip(from), h('span', {}, ' → '), chip(to)))) : null,
       o.price ? h('p', { class: 'pitch-price' }, h('b', {}, o.price), o.more ? ` (${o.more})` : '', x.tax ? h('small', {}, ` ${uiText(x.tax)}`) : null) : null)))),
     ...(table ? [page('pitch-table print-table', h('h2', {}, uiText('마감재')), tableOf(table), h('p', { class: 'draw-how' }, uiText('화면과 종이의 색은 실제 마감재와 다를 수 있습니다. 견본으로 확인하세요.')))] : []),
+    ...(x.seats ? [x.seats] : []),
     ...(x.terms ? [page('pitch-terms', h('h2', {}, uiText('조건')), ...lines(x.terms))] : []),
   ];
 }

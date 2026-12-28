@@ -97,6 +97,9 @@ const MAKES: Record<string, Record<string, number>> = {
   // 627차: 나눈 상판 — 인쇄하는 쪽의 제목, 상판마다와 넣은 값, 이음 · 토막 · 원판. 탭에서는 상판마다 이음과 토막
   'src/app/toppaper.ts': { h1: 1, h2: 2, h3: 1 },
   'src/app/topview.ts': { h4: 1 },
+  // 630차: 가전이 들어갈 자리 — 인쇄하는 쪽의 제목, 가전마다와 넣은 값. 탭에서는 편 가전의 살필 것과 보지 않은 것
+  'src/app/nichepaper.ts': { h1: 1, h2: 2 },
+  'src/app/nicheview.ts': { h4: 1 },
   // 628차: 함께 고치는 것의 목록 — 「판 부품」 묶음과 고친 가구의 머리 안
   'src/app/platesview.ts': { h4: 1 },
   // 621차: 다시 만들기 — 작업장 화면의 한 장의 제목과 그 아래의 까닭 · 판 · 엣지 · 철물, 인쇄하는 쪽의 제목과 켜는 법 등

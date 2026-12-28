@@ -51,6 +51,8 @@ export interface InstallHost {
   out(): void;
   /** 저장을 마쳤다(방문 통계) */
   track(format: 'dxf' | 'csv'): void;
+  /** 630차: 칸에 넣을 가전의 표(정하지 않았으면 null) */
+  niches?(cls: string): Promise<HTMLElement | null>;
 }
 /** 놓을 것 하나에 적을 것(차례대로) */
 export interface PutLine {
@@ -84,6 +86,10 @@ const DXF_ROOM = [390, 270] as const;
 const letterOf = (k: number): string => (k < 26 ? '' : letterOf(Math.floor(k / 26) - 1)) + String.fromCharCode(65 + (k % 26));
 
 interface World {
+  /** 놓을 것들. 630차: 「현장 벽에 맞추기」가 가구에 든 상판을 떼어 다시 놓아 본다 */
+  things: readonly Thing[];
+  /** 사람이 정한 것: 벽인가 놓을 것인가 */
+  as: ReadonlyMap<string, Role>;
   lay: Layout;
   paths: Paths;
   auto: number[];
@@ -145,7 +151,7 @@ export class InstallView {
     return this.furn.kept?.install ?? freshInstall();
   }
   /** 616차: 잰 벽에 맞출 때 쓸 자리들(fitview.ts). own: 놓을 것마다 든 부품(aparts의 차례) */
-  get placed(): Pick<World, 'lay' | 'own'> | null {
+  get placed(): Pick<World, 'lay' | 'own' | 'things' | 'as'> | null {
     return this.world;
   }
   get known(): boolean {
@@ -225,9 +231,10 @@ export class InstallView {
       things.push(yield* unit({ no: 0, name: [], own: mine }, 1));
       for (const t of rest) { things.push(t); own.set(t.key, furn.groups.find((g) => t.key === `p${furn.idOf(g.own[0]!)}` || t.key === `p@${g.own[0]}`)!.own); }
     }
-    const lay = yield* layOf(things, new Map(this.rules.as));
+    const as = new Map(this.rules.as);
+    const lay = yield* layOf(things, as);
     const paths = yield* pathsOf(lay);
-    return { lay, paths, auto: orderOf(lay, paths), own, units: named, shapes: null };
+    return { things, as, lay, paths, auto: orderOf(lay, paths), own, units: named, shapes: null };
   }
   /** 지금의 차례(spots의 몇째) */
   private get order(): number[] {
@@ -592,7 +599,9 @@ export class InstallView {
       const fold = folder(`${paper}l`);
       const [w, tall] = PAPERS[`${paper}l`]!;
       try {
-        const front = fold.cut(this.table()).map((x) => h('section', { class: 'sheet-list is-l' }, x));
+        const seats = await this.host.niches?.('print-list print-table load-doc');
+        if (turn !== this.turn) return;
+        const front = [...fold.cut(this.table()), ...(seats ? fold.cut(seats) : [])].map((x) => h('section', { class: 'sheet-list is-l' }, x));
         const all = [...front, ...pages.map((x, i) => sheetPage({ paper, turn: 'l', per: 1, own: [x], title, page: front.length + i + 1, pages: front.length + pages.length }))];
         printPages(h('div', { class: 'print-sheet print-sheets print-puts', 'aria-hidden': 'true', ...SKIP, translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:${MARGIN}mm}\n${SHEET_CSS}`), ...all));
         const lost = got.reduce((n, x) => n + x.lay.lost, 0);
@@ -637,7 +646,8 @@ export class InstallView {
         const lost = lay.lost ? h('p', {}, ...mixNodes([`자리가 없어 도면에 적지 못한 치수 ${fmtCount(lay.lost)}개`])) : null;
         return h('div', { class: 'print-steps' }, h('section', { class: 'step-doc' }, title, h('div', { class: 'step-fig', html: laySvg(lay) }), lost));
       };
-      if (got) return [this.table(), ...got.map(page)];
+      const seats = got && (await this.host.niches?.('print-list print-table load-doc'));
+      if (got && turn === this.turn) return [this.table(), ...(seats ? [seats] : []), ...got.map(page)];
       if (!alive()) return null;
     }
   }

@@ -27,6 +27,7 @@ import { loadPaper } from './paperstore';
 import { nameOf, save } from './partscsv';
 import { PAPERS } from './printscale';
 import type { PlateList } from './protocol';
+import type { NicheView } from './nicheview';
 import type { RailView } from './railview';
 import { ALL, type Brief, briefOf, type Cell, cellText, type Goto, type Item, itemText, type Kind, KINDS, LEGEND, LOOSE, missing, type Row, rowsOf, SHORT, signOf, stateOf, sumOf, type Told } from './surveyjob';
 import { surveyCsv, surveyPage, type SurveySheet, surveyStyle } from './surveypaper';
@@ -36,6 +37,8 @@ export interface SurveyHost {
   checks(): Promise<CheckView | null>;
   hinges(): Promise<HingeView | null>;
   rails(): Promise<RailView | null>;
+  /** 630차 */
+  niches(): Promise<NicheView | null>;
   /** 화면에 그린 것이 아니라 따로 만든 것. 지은 가구라 벽에 맞추지 못하면 null */
   walls: (() => Promise<FitView | null>) | null;
   goods(): Promise<GoodsView | null>;
@@ -51,7 +54,7 @@ const SKIP = { 'data-i18n-skip': '' };
 /** 한 번에 그리는 줄, 한 칸에서 한 번에 보이는 말, 먼저 넣을 값의 수 */
 const [LINES, SAID, FIRST] = [40, 8, 5];
 /** 셈하는 묶음들과 그것이 채우는 갈래 */
-const JOBS = { check: ['check', 'sag', 'tip'], hinge: ['hinge', 'stay'], rail: ['rail'], wall: ['wall'], blank: ['blank'] } as const satisfies Record<string, readonly Kind[]>;
+const JOBS = { check: ['check', 'sag', 'tip'], hinge: ['hinge', 'stay'], rail: ['rail'], wall: ['wall'], blank: ['blank'], seat: ['seat'] } as const satisfies Record<string, readonly Kind[]>;
 type Job = keyof typeof JOBS;
 const NAMES = Object.keys(JOBS) as Job[];
 const PROMISE = '저마다의 화면에 넣은 값으로 본 것을 모은 것이고 안전하다고 보증하지 않습니다. 「보지 않은 것」은 괜찮다는 뜻이 아닙니다.';
@@ -79,7 +82,7 @@ export class SurveyView {
   private live: HTMLElement | null = null;
   private waits: (() => void)[] = [];
 
-  constructor(private readonly host: SurveyHost, private readonly d: SkpDoc, private readonly furn: FurnView, private readonly edges: Pick<EdgeView, 'cut'>) {}
+  constructor(private readonly host: SurveyHost, private readonly d: SkpDoc, private readonly furn: FurnView, private readonly edges: Pick<EdgeView, 'cut'>, /** 630차: 넣을 가전을 기억하는 곳(고친 가구에서는 처음 모형의 것) */ private readonly keep: FurnView = furn) {}
 
   set(list: PlateList | null): void {
     this.list = list;
@@ -147,6 +150,12 @@ export class SurveyView {
       const got = view && (await view.tell(alive));
       if (got) this.wallSign = sign;
       return got ?? lost(FAILED.text, { view: 'fit' });
+    }
+    if (job === 'seat') {
+      // 넣을 가전을 정하지 않았으면 조각을 받지 않는다
+      if (!this.keep.kept?.niches?.length) return [];
+      const view = await host.niches();
+      return view && (await view.ready()) ? view.tell() : lost(FAILED.text, { view: 'niche' });
     }
     const goods = await host.goods();
     return this.blanks(goods && (await goods.ready()) ? goods : null);
@@ -359,7 +368,7 @@ export class SurveyView {
     each.checked = this.each;
     each.addEventListener('change', () => { this.each = each.checked; });
     this.body = h('div', { class: 'nest hinges survey' },
-      hint('가구마다 점검 · 경첩 · 쇼바 · 레일 · 선반의 휨 · 넘어짐 · 벽 · 빠진 값의 답을 한 줄로 모읍니다. 답은 저마다의 화면이 낸 것이고, 가구를 누르면 낱낱이 나오고 낱낱을 누르면 그 화면의 그 자리로 갑니다.'),
+      hint('가구마다 점검 · 경첩 · 쇼바 · 레일 · 선반의 휨 · 넘어짐 · 벽 · 빠진 값 · 가전의 자리의 답을 한 줄로 모읍니다. 답은 저마다의 화면이 낸 것이고, 가구를 누르면 낱낱이 나오고 낱낱을 누르면 그 화면의 그 자리로 갑니다.'),
       this.live,
       h('label', { class: 'prow opt' }, each, h('span', { class: 'name' }, '인쇄에 낱낱의 말도 넣기')));
     el.append(groupSection('가구마다 확인', this.body));

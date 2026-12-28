@@ -30,6 +30,7 @@ import { carryLaid, cutKeys, type Laid, mergeLaid, renewed, tidy } from './laid'
 import { lastingFit } from './fitstore';
 import { lastingHung } from './hingestore';
 import { lastingHoles } from './holestore';
+import { lastingSeats } from './nichestore';
 import { lastingTops } from './topstore';
 import { lastingRails } from './railstore';
 import { lastingInstall, mergePuts } from './installs';
@@ -107,7 +108,7 @@ export interface Trimmed {
   cut: Cut | null;
 }
 /** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것, 재료비에 넣은 값(598차), 고친 조립 차례(603차), 고른 경첩의 쪽과 견적서에 적은 것(605차) */
-type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'shelves' | 'match' | 'quote' | 'finish' | 'load' | 'install' | 'fit' | 'lead' | 'paint' | 'hung' | 'holes' | 'tops' | 'rails' | 'deeds'>;
+type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'shelves' | 'match' | 'quote' | 'finish' | 'load' | 'install' | 'fit' | 'lead' | 'paint' | 'hung' | 'holes' | 'tops' | 'rails' | 'deeds' | 'size' | 'niches'>;
 
 /** 다른 기기에서 온 조립 차례와 경첩의 쪽. mine: 이 파일에서 저장한 것인가 */
 const handed = ({ steps, ways, match, load, install, hung, holes, tops, rails }: Kept, mine: boolean): Pick<Kept, 'steps' | 'ways' | 'match' | 'load' | 'install' | 'hung' | 'holes' | 'tops' | 'rails'> => { const [s, w, m, i, g, o, t, r] = mine ? [steps, ways, match, install, hung, holes, tops, rails] : [lasting(steps), lastingWays(ways), lastingMatch(match), lastingInstall(install), lastingHung(hung), lastingHoles(holes), lastingTops(tops), lastingRails(rails)]; return { ...(g ? { hung: g } : {}), ...(o ? { holes: o } : {}), ...(t ? { tops: t } : {}), ...(r ? { rails: r } : {}), ...(s ? { steps: s } : {}), ...(w ? { ways: w } : {}), ...(m ? { match: m } : {}), ...(load ? { load } : {}), ...(i ? { install: i } : {}) }; };
@@ -125,6 +126,8 @@ function spread({ chunks, no }: Split, k: number, own: readonly Chunk[], got: re
 export interface Past {
   furn: FurnView;
   pieces: readonly number[];
+  /** 630차: 크기를 바꾼 것이다: 구멍과 이음의 자리는 바꾼 뒤의 끝에서 잰다 */
+  sized?: true;
 }
 export class FurnView {
   private list: PlateList | null = null;
@@ -288,7 +291,7 @@ export class FurnView {
         if (!alive()) return false;
         this.done = done ?? null;
       }
-      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs, steps: lasting(found.rec.steps), ways: lastingWays(found.rec.ways), shelves: found.rec.shelves?.filter(([id]) => !id.startsWith('@')), match: lastingMatch(found.rec.match), quote: found.rec.quote, finish: found.rec.finish, load: found.rec.load, install: lastingInstall(found.rec.install), fit: lastingFit(found.rec.fit), lead: found.rec.lead, paint: found.rec.paint, hung: lastingHung(found.rec.hung), holes: lastingHoles(found.rec.holes), tops: lastingTops(found.rec.tops), rails: lastingRails(found.rec.rails), deeds: this.host.past ? undefined : found.rec.deeds });
+      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs, steps: lasting(found.rec.steps), ways: lastingWays(found.rec.ways), shelves: found.rec.shelves?.filter(([id]) => !id.startsWith('@')), match: lastingMatch(found.rec.match), quote: found.rec.quote, finish: found.rec.finish, load: found.rec.load, install: lastingInstall(found.rec.install), fit: lastingFit(found.rec.fit), lead: found.rec.lead, paint: found.rec.paint, hung: lastingHung(found.rec.hung), holes: lastingHoles(found.rec.holes), tops: lastingTops(found.rec.tops), rails: lastingRails(found.rec.rails), niches: lastingSeats(found.rec.niches), deeds: this.host.past ? undefined : found.rec.deeds?.filter((k) => k !== 'size') });
       else if (given || (shop && !shop.own)) this.save(given ? handed(given.rec, given.mine) : {});
       this.tellKept();
       this.tellShop();
@@ -376,18 +379,21 @@ export class FurnView {
     const [was, past] = [this.elder(u), this.host.past?.furn];
     return was && past ? (past.tiltOf(was) ?? past.shapes.lean(was.own)) : null;
   }
-  /** 맨 처음 모형의 그 부품: 알아볼 글과 줄, 크기, base에서 잰 삼각형. 이 가구가 처음 모형이거나 더한 판과 토막이면 null */
+  /** 맨 처음 모형의 그 부품: 알아볼 글과 줄, 크기, base에서 잰 삼각형. 630차: 크기를 바꾼 가구면 크기와 삼각형은 바꾼 다음의 것이다. 이 가구가 처음 모형이거나 더한 판과 토막이면 null */
   before(i: number, base: readonly number[]): { id: string; at: number; row: number; size: readonly number[]; tris: Float64Array } | null {
     let [furn, k]: [FurnView, number] = [this, i];
+    let seat: [FurnView, number] | null = null;
     while (furn.host.past) {
-      k = furn.origins?.of[k] ?? -1;
-      if (k < 0) return null;
-      furn = furn.host.past.furn;
+      const to = furn.origins?.of[k] ?? -1;
+      if (to < 0) return null;
+      if (furn.host.past.sized) seat = [furn, k];
+      [furn, k] = [furn.host.past.furn, to];
     }
     if (furn === this) return null;
-    const a = furn.aparts[k];
-    const r = a && furn.list?.rows[a.row];
-    return r ? { id: furn.idOf(k), at: k, row: a.row, size: r.size, tris: pieceOf(furn.d, a, base).tris } : null;
+    const [own, j] = seat ?? [furn, k];
+    const a = own.aparts[j];
+    const r = a && own.list?.rows[a.row];
+    return r ? { id: furn.idOf(k), at: k, row: furn.aparts[k]!.row, size: r.size, tris: pieceOf(own.d, a, base).tris } : null;
   }
   /** 고치기를 거듭해도 같은 글: 처음 모형의 것이면 거기서의 글, 더한 판과 토막이면 이름으로 지은 글 */
   markOf(i: number): string {
@@ -700,6 +706,8 @@ export class FurnView {
       ...('tops' in part ? { tops: part.tops } : {}),
       ...('rails' in part ? { rails: part.rails } : {}),
       ...('deeds' in part ? { deeds: part.deeds } : {}),
+      ...('size' in part ? { size: part.size } : {}),
+      ...('niches' in part ? { niches: part.niches } : {}),
       ...(this.parts ? { parts: this.parts.kept } : {}),
       ...(this.done ? { done: (this.done = this.renew(this.done)) } : {}),
     });
@@ -1092,7 +1100,7 @@ export class FurnView {
     }
     if (!now) return;
     this.take(now.chunks, now.no);
-    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs, steps: wiped.steps, ways: wiped.ways, shelves: wiped.shelves, match: wiped.match, quote: wiped.quote, load: wiped.load, install: wiped.install, fit: wiped.fit, lead: wiped.lead, paint: wiped.paint, hung: wiped.hung, holes: wiped.holes, tops: wiped.tops, rails: wiped.rails, deeds: wiped.deeds });
+    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs, steps: wiped.steps, ways: wiped.ways, shelves: wiped.shelves, match: wiped.match, quote: wiped.quote, load: wiped.load, install: wiped.install, fit: wiped.fit, lead: wiped.lead, paint: wiped.paint, hung: wiped.hung, holes: wiped.holes, tops: wiped.tops, rails: wiped.rails, deeds: wiped.deeds, size: wiped.size, niches: wiped.niches });
     // 603차: 되돌린 조립 차례로, 605차: 되돌린 경첩의 쪽으로 다시
     if (wiped.steps || wiped.ways || wiped.match) this.host.changed();
     this.host.show();

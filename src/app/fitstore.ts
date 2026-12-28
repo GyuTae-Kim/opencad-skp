@@ -25,6 +25,8 @@ export interface KeptFit {
   /** 629차: 가구를 나란히 놓을 벽(고르지 않았으면 없다)과, 귀의 장마다 사람이 고른 벽 */
   base?: string;
   corners?: [unit: string, wall: string][];
+  /** 630차: 가구에 든 판마다 사람이 고른 것: 상판으로 보고 벽까지 깎나 */
+  tops?: [id: string, on: boolean][];
 }
 export const FIRST_RULES: Readonly<FitRules> = { least: 10, most: 100, place: 'mid', room: 5, inset: 50, sides: true, between: true, top: true, kick: true, trim: true };
 
@@ -60,7 +62,7 @@ export function readSite(v: unknown): Site | null {
 /** 하나라도 잰 값이 있나 */
 export const measured = (s: Site): boolean => some([...s.widths.flatMap((x) => [x.w, x.l]), ...s.corners.flatMap(cornerOf), ...s.floor.flatMap((x) => [x.back, x.front]), ...s.ceiling.map((x) => x.h), ...s.bow.map((x) => x.out), ...(s.beside ?? []).flat().map((x) => x.out)]) || s.things.length > 0;
 
-export const packFit = (f: KeptFit): Obj => ({ w: f.walls.map((x) => [x.key, x.name, packSite(x.site)]), r: [f.rules.least, f.rules.most, ['mid', 'left', 'right'].indexOf(f.rules.place), f.rules.room, f.rules.inset, ...[f.rules.sides, f.rules.between, f.rules.top, f.rules.kick, f.rules.trim, f.rules.notch ?? true].map(Number)], m: f.mat, t: f.thick, ...(f.on?.length ? { o: f.on.length > 1 ? f.on : f.on[0]! } : {}), ...(f.base ? { b: f.base } : {}), ...(f.corners?.length ? { c: f.corners } : {}) });
+export const packFit = (f: KeptFit): Obj => ({ w: f.walls.map((x) => [x.key, x.name, packSite(x.site)]), r: [f.rules.least, f.rules.most, ['mid', 'left', 'right'].indexOf(f.rules.place), f.rules.room, f.rules.inset, ...[f.rules.sides, f.rules.between, f.rules.top, f.rules.kick, f.rules.trim, f.rules.notch ?? true].map(Number)], m: f.mat, t: f.thick, ...(f.on?.length ? { o: f.on.length > 1 ? f.on : f.on[0]! } : {}), ...(f.base ? { b: f.base } : {}), ...(f.corners?.length ? { c: f.corners } : {}), ...(f.tops?.length ? { p: f.tops.map(([id, on]) => [id, +on]) } : {}) });
 const isWall = (v: unknown): v is string => typeof v === 'string' && /^(?:u\d{1,9}|p(?:[0-9a-f]{8}|@[\w/-]{1,60}))$/.test(v);
 export function readFit(v: unknown): KeptFit | null {
   const e = obj(v);
@@ -72,10 +74,11 @@ export function readFit(v: unknown): KeptFit | null {
   const rules: FitRules = { least: size(lo, F.least), most: size(hi, F.most), place: (['mid', 'left', 'right'] as const)[place as number] ?? 'mid', room: size(room, F.room), inset: size(inset, F.inset), sides: takes[0] !== 0, between: takes[1] !== 0, top: takes[2] !== 0, kick: takes[3] !== 0, trim: takes[4] !== 0, ...(takes[5] === 0 ? { notch: false } : {}) };
   const on = [e.o].flat().filter((x, k, l): x is string => isWall(x) && walls.some((y) => y.key === x) && l.indexOf(x) === k);
   const corners = list(e.c).flatMap((x): [string, string][] => { const [a, b] = list(x); return isWall(a) && isWall(b) ? [[a, b]] : []; });
-  return { walls, rules, mat: typeof e.m === 'string' && /^(?:[0-9a-f]{8})?$/.test(e.m) ? e.m : '', thick: real(e.t) && e.t > 0 && e.t < 500 ? e.t : 0, ...(on.length ? { on } : {}), ...(isWall(e.b) && walls.some((x) => x.key === e.b) ? { base: e.b } : {}), ...(corners.length ? { corners } : {}) };
+  const tops = list(e.p).flatMap((x): [string, boolean][] => { const [id, v] = list(x); return typeof id === 'string' && /^(?:[0-9a-f]{8}|@[\w/-]{1,60})(?:~\d{1,5})?$/.test(id) && (v === 0 || v === 1) ? [[id, v === 1]] : []; });
+  return { walls, rules, mat: typeof e.m === 'string' && /^(?:[0-9a-f]{8})?$/.test(e.m) ? e.m : '', thick: real(e.t) && e.t > 0 && e.t < 500 ? e.t : 0, ...(on.length ? { on } : {}), ...(isWall(e.b) && walls.some((x) => x.key === e.b) ? { base: e.b } : {}), ...(corners.length ? { corners } : {}), ...(tops.length ? { tops } : {}) };
 }
 /** 다른 파일로 이을 때: 그 파일에서의 자리로만 적은 벽은 다른 벽일 수 있다 */
-export const lastingFit = (f: KeptFit | undefined): KeptFit | undefined => { const walls = f?.walls.filter((x) => !x.key.includes('@')) ?? []; const on = f?.on?.filter((k) => !k.includes('@')); return f && walls.length ? { ...f, walls, ...(f.on ? { on } : {}) } : undefined; };
+export const lastingFit = (f: KeptFit | undefined): KeptFit | undefined => { const walls = f?.walls.filter((x) => !x.key.includes('@')) ?? []; const on = f?.on?.filter((k) => !k.includes('@')); const tops = f?.tops?.filter(([id]) => !/[@~]/.test(id)); return f && walls.length ? { ...f, walls, ...(f.on ? { on } : {}), ...(f.tops ? { tops } : {}) } : undefined; };
 
 // ───────────────────────── 이름 붙여 기억하기 ─────────────────────────
 

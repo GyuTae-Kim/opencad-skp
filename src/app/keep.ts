@@ -46,6 +46,8 @@ import { Grid } from '../grid';
 import type { Side } from './furniture';
 import type { TurnPick } from '../convert/nest';
 import type { GoodsPicks } from './protocol';
+import { type KeptNiche, packSeats, readSeats } from './nichestore';
+import { type KeptSize, packSize, readSize } from './sizestore';
 import { type KeptTop, packTops, readTops } from './topstore';
 
 /** 모두의 글이 이보다 길면 오래 쓰지 않은 파일부터 버린다(지금 파일은 버리지 않는다) */
@@ -131,7 +133,11 @@ export interface Kept {
   tops?: KeptTop[];
   /** 625차: 판에 낼 콘센트와 전선 구멍(holestore.ts) */
   holes?: KeptHole[];
-  /** 628차: 함께 하는 고침(벽에 맞추기 · 구멍 · 상판 나누기 — deeds.ts). 차례는 늘 정한 대로라 적지 않는다 */
+  /** 630차: 가전을 넣을 칸들(nichestore.ts) */
+  niches?: KeptNiche[];
+  /** 630차: 크기를 바꾼 가구에 넣은 것(sizestore.ts). 이 파일에서만 맞는다 */
+  size?: KeptSize;
+  /** 628차: 함께 하는 고침(크기 · 벽에 맞추기 · 구멍 · 상판 나누기 — deeds.ts). 차례는 늘 정한 대로라 적지 않는다 */
   deeds?: Deed[];
   /** 625차: 서랍마다 실을 무게와 고른 레일, 발주 목록에 넣은 레일(railstore.ts) */
   rails?: KeptRails;
@@ -302,6 +308,10 @@ export function readKept(v: unknown): Kept | null {
   if (holes.length) out.holes = holes;
   const rails = readRails(e.n);
   if (rails) out.rails = rails;
+  const niches = readSeats(e['*']);
+  if (niches.length) out.niches = niches;
+  const size = readSize(e['=']);
+  if (size) out.size = size;
   const deeds = DEEDS.filter((k) => list(e['+']).includes(k));
   if (deeds.length) out.deeds = deeds;
   if (p) out.pack = { off: words(p.x), ...(p.w === true ? { worked: true } : {}), ...(p.f === true ? { finish: true } : {}), ...(p.a === true ? { whole: true } : {}), ...(p.c === true ? { cost: true } : {}), ...(words(p.m).length ? { more: words(p.m) } : {}) };
@@ -334,13 +344,15 @@ export const packKept = (k: Kept): Obj => ({
   ...(k.tops?.length ? { $: packTops(k.tops) } : {}),
   ...(k.holes?.length ? { e: packHoles(k.holes) } : {}),
   ...(k.rails ? { n: packRails(k.rails) } : {}),
+  ...(k.niches?.length ? { '*': packSeats(k.niches) } : {}),
+  ...(k.size ? { '=': packSize(k.size) } : {}),
   ...(k.deeds?.length ? { '+': k.deeds } : {}),
   ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.wood ? { t: k.aside.wood } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
 });
 /** 적어 둘 것이 있는가 */
 export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done || !!k.match;
 /** 처음 값과 다른 것이 있는가 */
-export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.shelves?.length || k.match?.length || k.quote || k.finish || k.load || k.install || k.fit || k.lead || k.paint || k.hung?.length || k.holes?.length || k.tops?.length || k.rails);
+export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.shelves?.length || k.match?.length || k.quote || k.finish || k.load || k.install || k.fit || k.lead || k.paint || k.hung?.length || k.holes?.length || k.tops?.length || k.rails || k.size || k.niches?.length);
 
 const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
 /** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */
