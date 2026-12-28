@@ -285,7 +285,7 @@ export function* checkAll({ d, list, furn, model: drawn, shapes, values, ways, b
   };
 
   // ── 파고든 부품과 떠 있는 부품 ──
-  const moving = new Set(model.units.flatMap(({ fronts: { leaves, drawers } }) => [...leaves, ...drawers].flatMap((x) => x.own)));
+  const moving = new Set(model.units.flatMap(({ fronts: { leaves, drawers } }) => [...leaves, ...drawers].flatMap((x) => [...x.own, ...x.along])));
   const blind: Report['blind'] = [];
   const met = yield* meetAll(solids, values.loose, moving);
   const deepest = [...met.bites].sort((p, q) => q.deep - p.deep);
@@ -376,8 +376,7 @@ export function* checkAll({ d, list, furn, model: drawn, shapes, values, ways, b
         const hit = yield* swingOf(sight, leaf, m, values.angle, rooms);
         l.push({ m, deg: Math.min(values.angle, hit?.at ?? values.angle) });
         if (!hit) continue;
-        const iron = model.irons.get(hit.by);
-        add('swing', leaf.own, [hit.to], joinMixed([[SIDES[side]], [`${fmtNum(hit.at, 1)}° 열렸을 때 걸림`], ...(iron ? [['문에 단 것이 걸림']] : []), ...(guess ? [['경첩을 찾지 못해 그쪽으로도 열어 봄']] : [])]), hit.at, { at: null, moved: [swung(sight, leaf, m, hit.at)] }, true);
+        add('swing', leaf.own, [hit.to], joinMixed([[SIDES[side]], [`${fmtNum(hit.at, 1)}° 열렸을 때 걸림`], ...(leaf.along.includes(hit.by) ? [['문에 단 것이 걸림']] : []), ...(guess ? [['경첩을 찾지 못해 그쪽으로도 열어 봄']] : [])]), hit.at, { at: null, moved: [swung(sight, leaf, m, hit.at)] }, true);
       }
       opens.set(leaf, l);
       yield* pinch(leaf, sides.length === 1 && !guess ? sides[0]! : null);
@@ -407,7 +406,7 @@ export function* checkAll({ d, list, furn, model: drawn, shapes, values, ways, b
         const pair = [hit.by, hit.to].sort((p, q) => p - q).join();
         if (met.has(pair)) continue;
         met.add(pair);
-        add('swing', leaf.own, [hit.to], joinMixed([[dir < 0 ? '왼쪽으로 미는 문' : '오른쪽으로 미는 문'], [`${n(at)} ${unit} 밀었을 때 걸림`], ...(model.irons.get(hit.by) ? [['문에 단 것이 걸림']] : [])]), at, { at: null, moved: [{ own: [...leaf.own, ...leaf.along], go: back(sight, slideBy(dir * at)) }] });
+        add('swing', leaf.own, [hit.to], joinMixed([[dir < 0 ? '왼쪽으로 미는 문' : '오른쪽으로 미는 문'], [`${n(at)} ${unit} 밀었을 때 걸림`], ...(leaf.along.includes(hit.by) ? [['문에 단 것이 걸림']] : [])]), at, { at: null, moved: [{ own: [...leaf.own, ...leaf.along], go: back(sight, slideBy(dir * at)) }] });
       }
       for (const { a, b, by } of t.laps) under(a.own, b.own, '겹치는 폭', by, values.lap);
       under(flat(l), null, '드나드는 폭', t.pass, values.pass, posedAt(pushedAt(t, t.pushed.reduce((p, q) => (q.to - q.from > p.to - p.from ? q : p)))));
@@ -429,7 +428,7 @@ export function* checkAll({ d, list, furn, model: drawn, shapes, values, ways, b
         const pose = foldedAt(f, deg);
         const moved = posedAt(pose);
         const ask_ = guess ? [['경첩을 찾지 못해 그쪽으로도 열어 봄']] : [];
-        if (hit) add('swing', flat(run.leaves).filter((i) => i !== hit.to), [hit.to], joinMixed([[FOLDS[run.side]], [`${fmtNum(hit.at, 1)}° 접었을 때 걸림`], ...(model.irons.get(hit.by) ? [['문에 단 것이 걸림']] : []), ...ask_]), hit.at, { at: null, moved }, true);
+        if (hit) add('swing', flat(run.leaves).filter((i) => i !== hit.to), [hit.to], joinMixed([[FOLDS[run.side]], [`${fmtNum(hit.at, 1)}° 접었을 때 걸림`], ...(run.leaves.some((x) => x.along.includes(hit.by)) ? [['문에 단 것이 걸림']] : []), ...ask_]), hit.at, { at: null, moved }, true);
         else if (bound !== null && bound < most - SHORT) add('swing', flat(run.leaves), null, joinMixed([[FOLDS[run.side]], [`${fmtNum(bound, 1)}°에서 더 접히지 않음`], ['문짝의 폭이 달라 끝이 레일에서 벗어남'], ...ask_]), bound, { at: null, moved }, true);
         const { edge, out } = stackOf(sight, f, deg);
         const [box, [o0, o1]] = [hull(run.leaves), openingOf(sight, fronts, ask.own, run.leaves, f.m.a)];

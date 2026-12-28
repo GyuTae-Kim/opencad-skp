@@ -205,7 +205,9 @@ export function* railsOf(model: Model, list: PlateList, furn: Pick<FurnView, 'ap
       const mass: { kg: number; at: V3 }[] = [];
       const blank = new Set<string>();
       let [grip, bare, odd] = [0, 0, 0];
-      for (const i of d.own) {
+      // 627차: 앞판에 붙은 판으로 그린 손잡이와 몰딩은 재질로 무게를 낸다
+      const [trims, irons] = [true, false].map((v) => d.along.filter((k) => model.solids[k]!.board === v)) as [number[], number[]];
+      for (const i of [...d.own, ...trims]) {
         const row = model.solids[i]!.board ? rowOf(i) : -1;
         if (row < 0) { odd++; continue; }
         const mark = matMark(list.rows[row]!.mats);
@@ -214,7 +216,7 @@ export function* railsOf(model: Model, list: PlateList, furn: Pick<FurnView, 'ap
         const { volume, at } = massOf(S(i).q);
         mass.push({ kg: volume * 1e-9 * dense, at });
       }
-      for (const i of d.along) { const kg = ask.iron(i); if (kg === null) { bare++; continue; } grip += kg; mass.push({ kg, at: massOf(S(i).q).at }); }
+      for (const i of irons) { const kg = ask.iron(i); if (kg === null) { bare++; continue; } grip += kg; mass.push({ kg, at: massOf(S(i).q).at }); }
       if (blank.size) lacks.add('dense');
       if (odd) lacks.add('odd');
       const self = blank.size || odd ? null : mass.reduce((s, m) => s + m.kg, 0);
