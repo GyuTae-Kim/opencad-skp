@@ -591,6 +591,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'convert/cabs.ts': [['const who = [...new Set(s.units.flatMap(', 'file']],
   // 616차 현장 벽에 맞추기: 까닭과 답의 줄은 틀 열쇠(가구 · 필러 · 판의 이름은 옮겨 끼운다), 가구 번호와 수는 쉼표로 잇는다
   'app/fitview.ts': [
+    // 630차: 벽까지 깎지 않은 상판과 그 까닭(가구마다 확인의 덧붙임)
+    ["out.push({ unit: unitOf(i), kind: 'wall', n: 1, finds, blinds, notes: ", 'dict'],
     // 629차 함께 맞추는 벽: 벽의 이름과 까닭 · 잰 것(틀 열쇠), 단추의 접근 이름(어느 벽: 무엇을)
     ['...room.lacks.map(({ wall, lack }) => mix`', 'dict'],
     ['...room.clash.map(({ a, b, own }) => mix`', 'dict'],
@@ -816,6 +818,33 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["this.button(key('see'), '3D에서 보기'", 'dict'],
   ],
   'app/railpaper.ts': [["r.sag, r.flags.join(' · ')]", 'dict'], ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same']],
+  // 630차 가전이 들어갈 자리 — 무엇: 말(가구와 부품, 가전의 이름은 파일이나 사람이 적은 글), 크기(폭 × 높이 × 깊이)
+  'app/nichepaper.ts': [
+    ['const cells = (x: NicheLine): string[] =>', 'same'],
+    ['export const nicheCsv = ', 'same'],
+    ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
+  ],
+  'app/nicheview.ts': [
+    ["return `${l.map((v) => this.n(v)).join(' × ')}", 'num'],
+    ["one(hi[0] - lo[0], 'left', 'right')", 'num'],
+    ['return joinMixed([...new Map(l.map((k) =>', 'same'],
+    ['mix`${put(this.unitName(n.unit))}: 그린 가전의 둘레`', 'dict'],
+    ['mix`두 가구의 사이: ${', 'dict'],
+    ['mix`${put(this.unitName(n.unit))}: ${put([`칸 ${', 'same'],
+    ['const lack = (what: string): Mixed =>', 'dict'],
+    ["case 'path': return", 'dict'],
+    ["case 'shut': return", 'dict'],
+    ["case 'swing': return", 'dict'],
+    ["case 'beside': {", 'dict'],
+    ["case 'sag': return", 'dict'],
+    ["case 'lip': return", 'dict'],
+    ["return joinMixed(([['left', '왼쪽'], ['right', '오른쪽'], ['top', '위'], ['back', '뒤']]", 'same'],
+    ['mix`칸을 막은 것: ${', 'dict'],
+    ['mix`남는 틈: ${', 'dict'],
+    ['...x.swing.map((s): Mixed =>', 'same'],
+    ['out = `${name.slice(0, MOST.name - 5)} (${k})`', 'file'],
+    ['this.button(`seat-${i}-del`', 'same'],
+  ],
   'app/railview.ts': [
     // 626차
     ['mix`왼쪽 틈 ${', 'dict'],
@@ -1241,7 +1270,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 626차 가구마다 확인의 낱낱과 위아래로 여는 문의 자리: 사전 +11 · 같음 +6
     // 628차 함께 고치는 것과, 구멍과 같은 줄의 거리, 맞춘 가구에 하지 못한 것: 사전 +3 · 같음 +2
     // 629차 함께 맞추는 벽: 사전 +6 · 같음 +3 · 수 +1
-    expect(counts).toEqual({ dict: 548, same: 94, num: 101, file: 69, code: 32 });
+    // 630차 가전이 들어갈 자리와 묶음에 든 상판: 사전 +12 · 같음 +8 · 수 +2 · 파일 글 +1
+    expect(counts).toEqual({ dict: 560, same: 102, num: 103, file: 70, code: 32 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

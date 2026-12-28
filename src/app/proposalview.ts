@@ -38,9 +38,11 @@ export interface ProposalHost {
   viewer(): Viewer3d | null;
   camera(box: Box3): CameraState | null;
   draw(): void;
+  /** 630차: 칸에 넣을 가전의 표(정하지 않았으면 null) */
+  niches(cls: string): Promise<HTMLElement | null>;
 }
 /** 넣을 것들 */
-const PARTS = { views: '고른 방향의 그림', plan: '치수가 든 정면도와 평면도', options: '안마다의 그림', price: '안마다의 금액', table: '마감재 표', terms: '조건' } as const;
+const PARTS = { views: '고른 방향의 그림', plan: '치수가 든 정면도와 평면도', options: '안마다의 그림', price: '안마다의 금액', table: '마감재 표', seats: '가전이 들어갈 자리', terms: '조건' } as const;
 type Part = keyof typeof PARTS;
 const VIEWS = 6;
 /** 그림의 화소: 종이의 폭에서 200 dpi쯤 */
@@ -125,7 +127,7 @@ export class ProposalView {
       h('h4', { class: 'nest-head' }, '넣을 안'),
       ...all.map((name, i) => check(`pitch-option-${i}`, !this.skip.has(i - 1), [F(name)], (on) => { this.skip[on ? 'delete' : 'add'](i - 1); })),
       h('h4', { class: 'nest-head' }, '넣을 것'),
-      ...(Object.keys(PARTS) as Part[]).map((p) => check(`pitch-${p}`, this.on(p), [PARTS[p]], (on) => finish.keepPitch({ off: [...(kept.off ?? []).filter((x) => x !== p), ...(on ? [] : [p])] }))),
+      ...(Object.keys(PARTS) as Part[]).filter((p) => p !== 'seats' || finish.seated).map((p) => check(`pitch-${p}`, this.on(p), [PARTS[p]], (on) => finish.keepPitch({ off: [...(kept.off ?? []).filter((x) => x !== p), ...(on ? [] : [p])] }))),
       ...(mats.length ? [this.labels(mats)] : []),
       h('h4', { class: 'nest-head' }, '종이에 드는 것'),
       h('p', { class: 'hint pitch-in', ...SKIP }, ...mixNodes(said(inside))),
@@ -202,8 +204,8 @@ export class ProposalView {
   private contents(): { inside: Mixed[]; gone: Mixed[] } {
     const { picked } = this;
     const n = Math.max(1, this.views.length);
-    const has: Record<Part, Mixed> = { views: [`${uiText(PARTS.views)} ${fmtCount(n)}`], plan: [PARTS.plan], options: [F(`${uiText(PARTS.options)} ${fmtCount(picked.length)}`)], price: [PARTS.price], table: [PARTS.table], terms: [PARTS.terms] };
-    const keys = (Object.keys(PARTS) as Part[]).filter((p) => p !== 'price' || this.on('options'));
+    const has: Record<Part, Mixed> = { views: [`${uiText(PARTS.views)} ${fmtCount(n)}`], plan: [PARTS.plan], options: [F(`${uiText(PARTS.options)} ${fmtCount(picked.length)}`)], price: [PARTS.price], table: [PARTS.table], seats: [PARTS.seats], terms: [PARTS.terms] };
+    const keys = (Object.keys(PARTS) as Part[]).filter((p) => (p !== 'price' || this.on('options')) && (p !== 'seats' || this.host.finish.seated));
     return { inside: [['표지(제목, 받는 사람, 날짜, 업체, 로고)'], ...keys.filter((p) => this.on(p)).map((p) => (p === 'views' ? [F(mixText(has[p]))] : has[p]))], gone: [...LEFT_OUT.map((s): Mixed => [s]), ...keys.filter((p) => !this.on(p)).map((p): Mixed => [PARTS[p]])] };
   }
   /** 갈래마다, 고른 안마다의 재질 */
@@ -290,6 +292,7 @@ export class ProposalView {
       firm: { name: firm.name, contact: firm.contact, logo: firm.logo }, cover: views[0] ?? '', views: this.on('views') ? views.slice(1) : [], plan, options,
       tax: got?.[0]?.trial?.quote?.tax !== undefined && got[0].trial.quote.tax !== 'none' ? '부가세 포함' : '',
       table: rows.length ? { heads: this.picked.map((k) => this.name(k)), rows: rows.map((r) => ({ role: ROLES[r.role], cells: r.cells.map((l) => l.map(this.chip)) })) } : null,
+      seats: this.on('seats') ? await this.host.niches('print-list pitch-doc pitch-table print-table') : null,
       terms: this.on('terms') ? (quote?.terms ?? firm.terms) : '',
     };
   }

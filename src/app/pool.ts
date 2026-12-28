@@ -689,7 +689,9 @@ const drawing = rec<JobDraw>({}, {
 });
 const goodOf = rec<JobGood>({ mark: (v) => (word(v, 40) && /^[0-9a-f]{8}$/.test(v) ? v : undefined), name: (v) => (word(v) ? v : undefined), size: seat, mats: (v) => words(v) ?? undefined, n: (v) => (whole(v, 1) ? v : undefined) }, { flip: (v) => (whole(v) ? v : undefined) });
 const railOf: Read<NonNullable<Job['rails']>[number]> = (v) => { const [name, long, sets, ...more] = list(v); return word(name, 200) && real(long) && long > 0 && whole(sets, 1) && !more.length ? [name, long, sets] : undefined; };
-const briefLine: Read<Brief> = (v) => { const [unit, cells] = list(v); const l = many((x): Brief[1][number] | undefined => { const [look, blind, any] = list(x); return whole(look) && whole(blind) && (any === 0 || any === 1) ? [look, blind, any] : undefined; })(cells); return whole(unit, -1) && l?.length === ALL.length ? [unit, l] : undefined; };
+/** 627차의 갈래의 수. 630차에 가전의 자리를 뒤에 더했다: 전에 저장한 모음에는 그 답이 없다 */
+const OLD = 8;
+const briefLine: Read<Brief> = (v) => { const [unit, cells] = list(v); const l = many((x): Brief[1][number] | undefined => { const [look, blind, any] = list(x); return whole(look) && whole(blind) && (any === 0 || any === 1) ? [look, blind, any] : undefined; })(cells); return whole(unit, -1) && l && l.length >= OLD && l.length <= ALL.length ? [unit, [...l, ...ALL.slice(l.length).map((): Brief[1][number] => [0, 0, 0])]] : undefined; };
 const sumOf: Read<[WorkKind, number]> = (v) => { const [k, n] = list(v); const kind = WORK_KINDS.find((x) => x === k); return kind && real(n) && n > 0 && (longWork(kind) || Number.isInteger(n)) ? [kind, n] : undefined; };
 function readRow(v: unknown): JobRow | null {
   const e = obj(v);

@@ -162,12 +162,15 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
     progress(0.2, '모형 요소 읽는 중');
     return runPlates(run, req.name, req.scope!, plates, held ?? undefined);
   }
-  if (held?.scene) return plates!.fittedPlates(held.scene, req.name, req.scope!, held.memo);
+  if (held?.scene) return req.scope!.plates!.size ? plates!.sizedPlates(held.scene, req.name, req.scope!) : plates!.fittedPlates(held.scene, req.name, req.scope!, held.memo);
   const read = await readScene(await skpSource(req.file), req.name, (f, stage) => progress(f * (1 - WRITE_SHARE), stage), !!(glb || plates), !!(plates || outline));
   // 617차: 가구 하나를 보관할 꼴로
   if (plates && req.scope!.plates!.keep) return (await import('../convert/cabs')).keepPlates(read.scene, req.scope!);
   // 614차: 치수를 바꾼 가구
-  if (plates && req.scope!.plates!.size) return plates.sizedPlates(read.scene, req.name, req.scope!);
+  if (plates && req.scope!.plates!.size) {
+    if (held) held.scene = read.scene;
+    return plates.sizedPlates(read.scene, req.name, req.scope!);
+  }
   // 615차: 마감 바꾸기
   if (plates && req.scope!.plates!.finish) return plates.finishedPlates(read.scene, req.name, req.scope!);
   // 616차: 현장의 벽에 맞춘 가구

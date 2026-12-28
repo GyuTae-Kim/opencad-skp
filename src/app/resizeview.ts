@@ -7,6 +7,7 @@
  * - 지을 수 없으면 까닭을 부품과 함께 말하고 아무것도 내지 않는다
  * - 지은 것은 이 탭에서 그대로 열거나(platesview.ts openSized) 모아서 함께 재단한다(poolview.ts). 새 모양은 3D 보기에 옅은 선으로 겹친다
  * - 619차: 고른 판의 두께를 바꾼다. 이웃 판의 폭과 홈, 맞댄 구멍을 함께 맞추고, 철물이라 맞출 수 없는 것(경첩이 덮는 폭)은 어느 문인지 말한다. 만들기 전 점검이 말한 두께를 바로 넣을 수 있다
+ * - 630차: 지은 크기는 이 파일에 기억한다. 지은 가구를 벽에 맞추고 구멍을 내고 상판을 나눌 수 있고(platesview.ts 「함께 고치는 것」), 크기를 고치면 뒤의 것을 다시 셈한다
  * - 여러 벌: 집마다의 치수를 표에 적으면(CSV로도) 벌마다 지어 모은다. 지을 수 없는 줄은 그 줄에 까닭을 적고 나머지는 모은다
  */
 import type { MeshFile } from '../convert/rules';
@@ -28,6 +29,7 @@ import { noOf } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { names, put } from './platetext';
 import type { PlateList, SizeAsk, SizeAxis, SizeGroup, SizeReport, SizeRule, SizeSplit, SizeStop, Thick } from './protocol';
+import type { KeptSize } from './sizestore';
 import { plainUnit, usesDecimalComma } from './units';
 
 /** 지은 가구 하나 */
@@ -50,6 +52,9 @@ export interface ResizeHost {
   /** 그 부품(aparts의 차례)을 3D 보기에서 강조한다 */
   light(own: readonly number[]): void;
   open(made: Built): void;
+  /** 630차: 기억한 크기(sizestore.ts)와, 새로 지은 크기를 기억하기 */
+  kept?(): KeptSize | undefined;
+  keep?(size: KeptSize | undefined): void;
   /** 지은 것들을 모음에 더한다. 더하지 못했으면 까닭 */
   gather(l: readonly Built[]): Promise<Mixed | null>;
 }
@@ -114,7 +119,7 @@ export class ResizeView {
   set(list: PlateList | null): void {
     if (list && list === this.list) return this.draw();
     this.turn++;
-    [this.list, this.busy, this.no, this.size] = [list, '', 0, null];
+    [this.list, this.busy, this.no, this.size, this.fresh] = [list, '', 0, null, true];
     this.reset();
     this.results.clear();
     if (list) void this.measure();
@@ -130,7 +135,7 @@ export class ResizeView {
   async want(no: number, mm: number): Promise<void> {
     if (!this.list) return;
     this.turn++;
-    [this.no, this.busy, this.size] = [no, '', null];
+    [this.no, this.busy, this.size, this.fresh] = [no, '', null, false];
     this.reset();
     await this.measure();
     const { per } = plainUnit(this.d.units);
@@ -141,7 +146,7 @@ export class ResizeView {
   async thicken(no: number, i: number, mm: number): Promise<void> {
     if (!this.list) return;
     this.turn++;
-    [this.no, this.busy, this.size] = [no, '', null];
+    [this.no, this.busy, this.size, this.fresh] = [no, '', null, false];
     this.reset();
     await this.measure();
     const { per } = plainUnit(this.d.units);
@@ -167,6 +172,45 @@ export class ResizeView {
     this.bad.clear();
     this.paint();
   }
+  /** 630차: 이 창에서 아직 고치지 않았다: 기억한 크기를 칸에 넣는다 */
+  private fresh = true;
+  /** 기억한 것을 칸에. 없거나 그 가구가 없으면 false */
+  private recall(): boolean {
+    this.fresh = false;
+    const k = this.host.kept?.();
+    const units = unitsOf(this.furn);
+    if (!k || !units.some((u) => u.no === k.no)) return false;
+    this.reset();
+    const { per } = plainUnit(this.d.units);
+    const show = (mm: number): string => num(mm / per, 2 + Math.ceil(Math.log10(per)), this.comma);
+    this.no = k.no;
+    for (const a of [0, 1, 2] as const) {
+      const s = k.split[a];
+      [this.to[a], this.grow[a]] = [k.to[a] === null ? '' : show(k.to[a]!), s.how === 'own' ? [...s.grow] : []];
+      this.split[a] = s.how === 'own' ? { how: 'own' } : { ...s };
+    }
+    [this.parts, this.groups] = [{ ...k.parts }, { ...k.groups }];
+    for (const i of k.snap) this.snap.add(i);
+    for (const [key, mm, keep] of k.thick) this.thick.set(key, { to: show(mm), keep });
+    return true;
+  }
+  /** 지금 칸에 넣은 것 */
+  private snapshot(no: number, to: SizeAsk['to']): KeptSize {
+    return {
+      no, to: [...to], split: ([0, 1, 2] as const).map((a): SizeSplit => { const s = this.split[a]; return s.how === 'own' ? { how: 'own', grow: [...this.grow[a]] } : ({ ...s } as SizeSplit); }) as KeptSize['split'], parts: { ...this.parts }, groups: { ...this.groups }, snap: [...this.snap],
+      thick: [...this.thick].flatMap(([key, x]): KeptSize['thick'] => { const mm = this.read(x.to); return mm ? [[key, mm, x.keep]] : []; }),
+    };
+  }
+  /** 630차: 기억한 크기로 다시 짓고 연다(다른 고침과 차례로). 열었으면 true */
+  async redo(): Promise<boolean> {
+    if (!(await this.furn.ready()) || !this.recall()) return false;
+    this.size = null;
+    await this.measure();
+    await this.build();
+    if (!this.made) return false;
+    this.host.open(this.made);
+    return true;
+  }
   private get unit(): Unit | null {
     const l = unitsOf(this.furn);
     return l.find((u) => u.no === this.no) ?? l[0] ?? null;
@@ -176,6 +220,7 @@ export class ResizeView {
     const { turn } = this;
     try {
       if (!(await this.furn.ready()) || turn !== this.turn) return this.draw();
+      if (this.fresh) this.recall();
       const { unit } = this;
       if (!unit?.own.length) return this.draw();
       this.no = unit.no;
@@ -293,6 +338,7 @@ export class ResizeView {
     this.report = got.sized;
     if (got.sized.scene) {
       const now = got.sized.now;
+      this.host.keep?.(this.snapshot(unit.no, to as SizeAsk['to']));
       this.made = { file: got, ask, unit, sets: 1, name: this.title(unit, ([0, 1, 2] as const).map((a) => (Math.abs(now[a] - got.sized!.size[a]) > 0.05 ? now[a] : null)) as SizeAsk['to'], got.sized.thick) };
     }
     this.paint();
@@ -470,7 +516,7 @@ export class ResizeView {
       ...this.splits(r),
       ...(unit ? [this.fold('thick', this.thick.size ? [`판의 두께 바꾸기 ${fmtCount(this.thick.size)}`] : ['판의 두께 바꾸기'], (el) => this.thickRows(el, unit))] : []),
       h('p', { class: 'nest-error resize-stops', id: 'resize-error', role: 'alert', hidden: !errors.length, ...SKIP }, ...errors.flatMap((m, k) => [...(k ? [h('br')] : []), ...mixNodes(m)])),
-      h('div', { class: 'file-acts' }, this.button('go', '이 크기로 짓기', () => void this.build()), ...(r || Object.keys(this.parts).length + Object.keys(this.groups).length + this.snap.size + this.thick.size ? [this.button('reset', '처음으로', () => { this.turn++; this.reset(); this.draw(); this.land('to-0'); })] : [])),
+      h('div', { class: 'file-acts' }, this.button('go', '이 크기로 짓기', () => void this.build()), ...(r || Object.keys(this.parts).length + Object.keys(this.groups).length + this.snap.size + this.thick.size ? [this.button('reset', '처음으로', () => { this.turn++; this.reset(); this.host.keep?.(undefined); this.draw(); this.land('to-0'); })] : [])),
       h('p', { class: 'cmp-status', role: 'status', ...SKIP }, ...mixNodes(status)),
       busy ? h('progress', { max: 1, 'aria-label': '새 크기로 짓는 중…', style: 'width:100%' }) : '',
       ...(stops.length ? [hint('「늘리는 부품」이나 「구멍과 홈이 지키는 자리」에서 고치거나, 나누는 법이나 크기를 바꿔 다시 지으세요.')] : []),
