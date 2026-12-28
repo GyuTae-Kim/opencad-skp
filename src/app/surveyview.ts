@@ -28,7 +28,7 @@ import { nameOf, save } from './partscsv';
 import { PAPERS } from './printscale';
 import type { PlateList } from './protocol';
 import type { RailView } from './railview';
-import { ALL, type Cell, cellText, type Goto, type Item, itemText, type Kind, KINDS, missing, type Row, rowsOf, stateOf, sumOf, type Told } from './surveyjob';
+import { ALL, type Brief, briefOf, type Cell, cellText, type Goto, type Item, itemText, type Kind, KINDS, LEGEND, LOOSE, missing, type Row, rowsOf, SHORT, signOf, stateOf, sumOf, type Told } from './surveyjob';
 import { surveyCsv, surveyPage, type SurveySheet, surveyStyle } from './surveypaper';
 import { usesDecimalComma } from './units';
 
@@ -50,15 +50,11 @@ export interface SurveyHost {
 const SKIP = { 'data-i18n-skip': '' };
 /** 한 번에 그리는 줄, 한 칸에서 한 번에 보이는 말, 먼저 넣을 값의 수 */
 const [LINES, SAID, FIRST] = [40, 8, 5];
-/** 표의 짧은 이름 */
-const SHORT: Readonly<Record<Kind, string>> = { check: '점검', hinge: '경첩', stay: '쇼바', rail: '레일', sag: '휨', tip: '넘어짐', wall: '벽', blank: '빠진 값' };
 /** 셈하는 묶음들과 그것이 채우는 갈래 */
 const JOBS = { check: ['check', 'sag', 'tip'], hinge: ['hinge', 'stay'], rail: ['rail'], wall: ['wall'], blank: ['blank'] } as const satisfies Record<string, readonly Kind[]>;
 type Job = keyof typeof JOBS;
 const NAMES = Object.keys(JOBS) as Job[];
 const PROMISE = '저마다의 화면에 넣은 값으로 본 것을 모은 것이고 안전하다고 보증하지 않습니다. 「보지 않은 것」은 괜찮다는 뜻이 아닙니다.';
-const LEGEND = '●는 살필 것, ?는 보지 않은 것이 있음, ✓는 넣은 값에서 살필 것이 없음, –는 해당하는 것이 없음입니다.';
-const LOOSE = '어느 가구에도 들지 않은 부품';
 const FAILED: Item = { names: [], text: ['셈하지 못해 보지 않음: 그 화면을 열어 까닭을 보세요'], go: { view: 'check' } };
 
 export class SurveyView {
@@ -234,6 +230,10 @@ export class SurveyView {
   get sign(): string {
     return `${this.each} ${JSON.stringify(this.rows().map((r) => ALL.map((k) => { const c = r.cells[k]; return [stateOf(c), c.finds.map((x) => mixText(itemText(x))), c.blinds.map((x) => mixText(itemText(x)))]; })))}`;
   }
+  /** 627차: 모은 현장에 담을 답. 모두 모으지 못했으면 null */
+  async brief(): Promise<Brief[] | null> {
+    return (await this.ready()) ? briefOf(this.rows()) : null;
+  }
   /** 지금까지 받은 줄들 */
   rows(): Row[] {
     return rowsOf(this.furn.units, [...this.parts.values()].flat());
@@ -291,8 +291,7 @@ export class SurveyView {
     if (wait) return h('td', { class: 'survey-wait' }, '…');
     const s = stateOf(c);
     const say = mixText(cellText(c));
-    const [look, dark] = [c.finds.length ? `●${fmtCount(c.finds.length)}` : '', c.blinds.length ? `?${fmtCount(c.blinds.length)}` : ''];
-    return h('td', { class: `survey-${s}`, ...SKIP }, h('span', { role: 'img', title: say, 'aria-label': say, 'data-i18n-keep': 'title aria-label' }, s === 'ok' ? '✓' : s === 'none' ? '–' : [look, dark].filter(Boolean).join('\u00a0')));
+    return h('td', { class: `survey-${s}`, ...SKIP }, h('span', { role: 'img', title: say, 'aria-label': say, 'data-i18n-keep': 'title aria-label' }, signOf(c.finds.length, c.blinds.length, s)));
   }
   private table(rows: readonly Row[]): HTMLElement {
     const tbody = h('tbody');

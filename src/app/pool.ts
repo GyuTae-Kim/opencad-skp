@@ -15,6 +15,7 @@
  * - 614차: 철물 구멍의 틀을 기억해 두었으면 줄마다 든 묶음(「경첩 A 2/3」과 빠진 자리)도 담는다. 모은 때의 답이라, 틀을 고쳤으면 그 파일을 다시 더한다
  * - 616차: 앞을 보는 판들의 자리(fronts)와 고른 무늬 묶음(groups)도 담는다. 모은 채 묶음을 고치고 새로 묶을 수 있고, 고친 것은 그 파일의 기억에도 적는다. 앞에 모은 것에는 없으므로 전처럼 그 파일에서 고친다
  * - 623차: 그 파일의 「칠하기」에서 고른 부품마다 한 번 칠할 넓이와 뒤집는지도 담는다(coat · flip). 모은 채 칠하는 시간과 도료를 셈한다. 고르지 않은 현장과 앞에 모은 것에는 없으므로 그렇다고 말한다
+ * - 627차: 그 파일의 「서랍과 레일」에서 발주에 넣은 레일(rails)과, 그 파일에서 펴 본 「가구마다 확인」의 답(survey)도 담는다. 답은 모은 때의 것이고 갈래마다의 수뿐이다: 낱낱은 그 파일에서 본다
  * - 길이는 모두 mm이다. 윤곽은 그 파일의 단위로 두고, 목록을 지을 때 모음의 단위로 바꾼다(도면층 이름의 깊이까지)
  * - 일의 양: 부품의 수와 윤곽의 조각 수의 합
  */
@@ -32,6 +33,7 @@ import type { Board, Boards, Odd } from './matchjob';
 import { SITE, siteLetter } from './partno';
 import type { SetsReport } from './setjob';
 import { pack, read } from './setstore';
+import { ALL, type Brief } from './surveyjob';
 import type { PlateBarWork, PlateBore, PlateCarve, PlateList, PlateLoop, PlateMill, PlateMiters, PlateRim, PlateRow, PlateShape, PlateSlot } from './protocol';
 import type { SideCuts } from '../convert/sidecuts';
 import { longWork, WORK_KINDS, type WorkKind } from './costs';
@@ -130,6 +132,10 @@ export interface Job {
   tapes: [layer: string, mat: string, thick: number][];
   /** 610차: 철물. 없으면 앞에 모은 것이거나 세지 못한 것이다 */
   goods?: JobGood[];
+  /** 627차: 그리지 않아 살 레일: 이름, 닫은 길이(mm), 조의 수 */
+  rails?: [name: string, long: number, sets: number][];
+  /** 627차: 가구마다 확인한 답(surveyjob.ts Brief). 그 파일에서 펴 보지 않았으면 없다 */
+  survey?: Brief[];
   /** 611차: 무늬를 이을 묶음들(그 파일에서 고친다) */
   match?: JobMatch[];
   /** 616차: 앞을 보는 판들과, 비스듬하거나 앞을 보지 않는 판(rows의 몇째 · 몇째 · 까닭), 고른 묶음들. fronts가 없으면 앞에 모은 것이라 match를 그대로 쓴다 */
@@ -542,6 +548,9 @@ export function jobOf(o: {
   groups?: readonly KeptMatch[] | undefined;
   /** 614차: 철물 구멍의 틀과 찾은 묶음들 */
   sets?: Pick<SetsReport, 'sets' | 'found'> | null;
+  /** 627차 */
+  rails?: readonly (readonly [string, number, number])[] | undefined;
+  survey?: Brief[] | null;
   /** 623차: 부품마다(shopmarks.ts keyOf) 한 번 칠할 넓이 */
   coats?: ReadonlyMap<string, { area: number; flip: boolean }> | null;
 }): Job {
@@ -581,7 +590,7 @@ export function jobOf(o: {
   const match = (o.match ?? []).map(({ name, grain, join, pieces }): JobMatch => ({ name, grain, join, pieces: pieces.map((p) => ({ ...p, row: line.get(p.row)! })) }));
   const fronts = o.fronts?.all.flatMap(({ id, unit, plane, front, piece }): JobFront[] => { const row = line.get(piece.row); return row === undefined ? [] : [{ id, row, nth: piece.nth, unit: unit?.no ?? 0, plane, at: [piece.at[0], piece.at[1]], way: piece.way, seen: piece.seen, ...(front ? { lead: true as const } : {}) }]; });
   const odd = [...(o.fronts?.odd ?? [])].flatMap(([key, why]): NonNullable<Job['odd']> => { const [r, nth] = key.split(' ').map(Number) as [number, number]; const row = line.get(r); return row === undefined ? [] : [[row, nth, why]]; });
-  return { id: 0, key: o.key, file: o.file, site: o.file.replace(/\.[^./\\]+$/, ''), sets: 1, unit: l.unit, rows, units: o.units.map((u) => [u.no, u.name]), tapes: edges.layers().map(([mat, layer]) => [layer, mat, edges.tape(mat)]), ...(o.goods ? { goods: o.goods } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(o.groups ? { groups: o.groups.map((g) => ({ ...g, ids: [...g.ids] })) } : {}) } : {}), ...(used.length ? { kits: used.map((k) => o.sets!.sets[k]!) } : {}), ...(o.rec ? { rec: o.rec } : {}) };
+  return { id: 0, key: o.key, file: o.file, site: o.file.replace(/\.[^./\\]+$/, ''), sets: 1, unit: l.unit, rows, units: o.units.map((u) => [u.no, u.name]), tapes: edges.layers().map(([mat, layer]) => [layer, mat, edges.tape(mat)]), ...(o.goods ? { goods: o.goods } : {}), ...(o.rails?.length ? { rails: o.rails.map((x) => [...x]) } : {}), ...(o.survey?.length ? { survey: o.survey } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(o.groups ? { groups: o.groups.map((g) => ({ ...g, ids: [...g.ids] })) } : {}) } : {}), ...(used.length ? { kits: used.map((k) => o.sets!.sets[k]!) } : {}), ...(o.rec ? { rec: o.rec } : {}) };
 }
 /** 614차: 그 줄에 든 묶음들을 글로 적을 꼴로(setjob.ts rowSaid) */
 export const kitsIn = (job: Pick<Job, 'kits' | 'rows'>, row: number): Pick<SetsReport, 'sets' | 'found'> => ({
@@ -679,6 +688,8 @@ const drawing = rec<JobDraw>({}, {
   loops: (v) => { const l = Array.isArray(v) ? (v as unknown[]).map((x) => (x === null ? null : readLoops([x])?.[0])) : [undefined]; return l.includes(undefined) ? undefined : l; },
 });
 const goodOf = rec<JobGood>({ mark: (v) => (word(v, 40) && /^[0-9a-f]{8}$/.test(v) ? v : undefined), name: (v) => (word(v) ? v : undefined), size: seat, mats: (v) => words(v) ?? undefined, n: (v) => (whole(v, 1) ? v : undefined) }, { flip: (v) => (whole(v) ? v : undefined) });
+const railOf: Read<NonNullable<Job['rails']>[number]> = (v) => { const [name, long, sets, ...more] = list(v); return word(name, 200) && real(long) && long > 0 && whole(sets, 1) && !more.length ? [name, long, sets] : undefined; };
+const briefLine: Read<Brief> = (v) => { const [unit, cells] = list(v); const l = many((x): Brief[1][number] | undefined => { const [look, blind, any] = list(x); return whole(look) && whole(blind) && (any === 0 || any === 1) ? [look, blind, any] : undefined; })(cells); return whole(unit, -1) && l?.length === ALL.length ? [unit, l] : undefined; };
 const sumOf: Read<[WorkKind, number]> = (v) => { const [k, n] = list(v); const kind = WORK_KINDS.find((x) => x === k); return kind && real(n) && n > 0 && (longWork(kind) || Number.isInteger(n)) ? [kind, n] : undefined; };
 function readRow(v: unknown): JobRow | null {
   const e = obj(v);
@@ -712,6 +723,7 @@ function readJob(v: unknown): Job | null {
   const tools = list(obj(v).kits).map(read);
   const kits = tools.every((s): s is HoleSet => !!s) ? tools : [];
   const goods = many(goodOf)(had);
+  const [rails, survey] = [many(railOf)(obj(v).rails), many(briefLine)(obj(v).survey)];
   const own = list(rows).map(readRow);
   const match = list(obj(v).match).flatMap((x) => matchOf(own)(x) ?? []);
   if (!whole(id, 0, 900) || !word(key, 64) || !/^(?:[0-9a-f]{64})?$/.test(key) || !word(file) || !word(site) || !whole(sets, 1, 999) || (unit !== 'mm' && unit !== 'in') || own.some((r) => !r)) return null;
@@ -732,7 +744,7 @@ function readJob(v: unknown): Job | null {
     id, key, file, site, sets, unit, rows: own as JobRow[], ...(rush === true ? { rush: true } : {}), ...(isDay(due) ? { due } : {}), ...(isDay(ready) ? { ready } : {}),
     units: list(units).flatMap((x): [number, string][] => { const [no, name] = list(x); return whole(no, 1) && word(name) ? [[no, name]] : []; }),
     tapes: list(tapes).flatMap((x): Job['tapes'] => { const [layer, mat, thick] = list(x); return word(layer, 20) && word(mat) && real(thick) ? [[layer, mat, thick]] : []; }),
-    ...(goods ? { goods } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(groups ? { groups } : {}) } : {}), ...(whole(bars, 1) ? { bars } : {}), ...(kits.length ? { kits } : {}), ...(kept ? { rec: kept } : {}),
+    ...(goods ? { goods } : {}), ...(rails?.length ? { rails } : {}), ...(survey?.length ? { survey } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(groups ? { groups } : {}) } : {}), ...(whole(bars, 1) ? { bars } : {}), ...(kits.length ? { kits } : {}), ...(kept ? { rec: kept } : {}),
   };
 }
 /** 파일의 글을 읽는다: 모음이거나 부품 목록. new: 이 앱보다 새 판이 적었다 */

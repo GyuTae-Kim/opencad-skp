@@ -1561,8 +1561,6 @@
   "부품 {0}번으로도 셈": "auch als Teil Nr. {0} gezählt",
   "가구 {0}에 {1}개": "Möbel {0}: {1}",
   "이름 {0}": "Name {0}",
-  "판이나 각재로 센 작은 것 {0}종": "Kleine Teile, die als Platten oder Kanthölzer zählen: {0}",
-  "상자 하나로 그린 손잡이나 발굽처럼, 나무 조각인지 철물인지 모양으로는 알 수 없는 것입니다. 철물이면 켜세요. 켜면 「부품」 목록과 원판 배치에서 빠집니다.": "An der Form allein ist nicht zu erkennen, ob dies Holzstücke oder Beschläge sind, etwa ein als einzelner Quader gezeichneter Griff oder Fuß. Wählen Sie aus, was ein Beschlag ist. Es entfällt dann in der Liste „Teile“ und im Zuschnittplan.",
   "판이나 각재로 세지 않은 그룹과 구성 요소를 종류마다 셉니다. 무엇이 철물인지는 파일에 없으니 소품이나 사람, 가전처럼 셀 것이 아닌 것은 끄세요. 고른 것은 이 파일의 것으로 이 브라우저에 기억합니다.": "Zählt je Art die Gruppen und Komponenten, die weder Platte noch Kantholz sind. Welche davon Beschläge sind, steht nicht in der Datei. Wählen Sie Dekoration, Personen, Geräte und anderes ab, was nicht zählen soll. Ihre Auswahl wird für diese Datei in diesem Browser gemerkt.",
   "줄을 누르면 3D 보기에서 모두 강조합니다. 다시 누르면 강조를 풉니다.": "Drücken Sie auf eine Zeile, um alle in der 3D-Ansicht hervorzuheben. Drücken Sie erneut darauf, um die Hervorhebung aufzuheben.",
   "여러 조각으로 그린 철물은 바깥 묶음 하나로 셉니다. 서로 떨어진 것들을 모아 두기만 한 묶음은 그 안의 것을 저마다 셉니다. 크기는 묶음의 축으로 잰 것이고, 늘인 것과 재질을 달리 칠한 것은 다른 줄입니다.": "Beschläge aus mehreren Stücken zählen einmal, als äußerste Gruppe. Fasst eine Gruppe nur getrennte Dinge zusammen, zählt jedes darin einzeln. Die Größe ist entlang der Achsen der Gruppe gemessen. Gestreckte Kopien und Kopien mit anderem Material stehen in einer eigenen Zeile.",
@@ -5737,5 +5735,12 @@
   "저마다의 화면에서 답을 모으는 중…": "Ergebnisse aus den einzelnen Bereichen werden gesammelt…",
   "보지 않은 것이 있는 줄 {0}개": "Zeilen mit nicht Geprüftem: {0}",
   "표와 견준 폭: 두 옆판의 바깥까지 {0}": "Mit der Tabelle verglichene Breite: über die Außenseiten der beiden Seitenwände {0}",
-  "문의 폭이 아니라 그 문을 단 두 옆판의 바깥까지의 폭으로 견줍니다. 칸마다 문이 있으면 그 칸 양쪽에 선 판까지 잽니다. 두 짝으로 접는 문은 두 짝을 합친 무게로 보고, 두 짝을 잇는 경첩도 같은 수와 견줍니다. 자료에 「1200부터 3개」라고 적혀 있으면 1199까지 2개로 적으세요.": "Verglichen wird nicht die Türbreite, sondern die Breite über die Außenseiten der beiden Seitenwände, an denen die Klappe sitzt. Hat jedes Fach eine eigene Klappe, sind es die beiden Wände dieses Fachs. Bei zweiteiligen Faltklappen zählt das Gewicht beider Flügel, und die Scharniere dazwischen werden mit derselben Anzahl verglichen. Steht in den Angaben „3 ab 1200“, tragen Sie 2 bis 1199 ein."
+  "문의 폭이 아니라 그 문을 단 두 옆판의 바깥까지의 폭으로 견줍니다. 칸마다 문이 있으면 그 칸 양쪽에 선 판까지 잽니다. 두 짝으로 접는 문은 두 짝을 합친 무게로 보고, 두 짝을 잇는 경첩도 같은 수와 견줍니다. 자료에 「1200부터 3개」라고 적혀 있으면 1199까지 2개로 적으세요.": "Verglichen wird nicht die Türbreite, sondern die Breite über die Außenseiten der beiden Seitenwände, an denen die Klappe sitzt. Hat jedes Fach eine eigene Klappe, sind es die beiden Wände dieses Fachs. Bei zweiteiligen Faltklappen zählt das Gewicht beider Flügel, und die Scharniere dazwischen werden mit derselben Anzahl verglichen. Steht in den Angaben „3 ab 1200“, tragen Sie 2 bis 1199 ein.",
+  "판이나 각재로 센 작은 것 {0}종, 정하지 않은 것 {1}종": "Kleine Teile, die als Platten oder Kanthölzer zählen: {0}, davon nicht festgelegt: {1}",
+  "상자 하나로 그린 손잡이나 발굽처럼, 나무 조각인지 철물인지 모양으로는 알 수 없는 것입니다. 철물이면 켜세요. 켜면 「부품」 목록과 원판 배치에서 빠집니다. 나무 조각이면 그렇게 정해 두세요: 「가구마다 확인」에서 모르는 것으로 남지 않습니다.": "An der Form allein ist nicht zu erkennen, ob dies Holzstücke oder Beschläge sind, etwa ein als einzelner Quader gezeichneter Griff oder Fuß. Wählen Sie aus, was ein Beschlag ist. Es entfällt dann in der Liste „Teile“ und im Zuschnittplan. Legen Sie Holzstücke als Holz fest, damit „Prüfung je Möbel“ sie nicht mehr als unbekannt meldet.",
+  "철물이 아니라 나무 조각": "Holz, kein Beschlag",
+  "남은 것을 모두 나무 조각으로 정하기": "Alle übrigen als Holz festlegen",
+  "나무 조각으로 정한 것 모두 풀기": "Festlegung als Holz für alle aufheben",
+  "현장을 모은 때의 답입니다. 그 뒤에 값이나 모형을 고쳤으면 그 파일에서 「가구마다 확인」을 편 채 다시 넣으세요. 낱낱의 말은 그 파일에서 봅니다.": "Dies sind die Ergebnisse vom Zeitpunkt des Hinzufügens. Wurden danach Werte oder das Modell geändert, öffnen Sie in der Datei „Prüfung je Möbel“ und fügen Sie sie erneut hinzu. Die Einzelheiten stehen in der Datei.",
+  "가구마다의 답을 담지 않은 현장입니다. 그 파일을 열어 「가구마다 확인」을 편 뒤 다시 넣으면 나옵니다: {0}": "Diese Baustellen wurden ohne Ergebnisse je Möbel hinzugefügt. Öffnen Sie die Datei und darin „Prüfung je Möbel“ und fügen Sie sie dann erneut hinzu: {0}"
 }

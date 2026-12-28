@@ -5229,14 +5229,18 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   cursor: pointer;
 }
 
-.goods-prop {
+.goods-prop,
+
+.goods-wood {
   display: flex;
   gap: 6px;
   align-items: center;
   cursor: pointer;
 }
 
-.goods-prop[hidden] {
+.goods-prop[hidden],
+
+.goods-wood[hidden] {
   display: none;
 }
 
@@ -7061,7 +7065,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
     padding-left: 50px;
   }
 
-  .goods-prop {
+  .goods-prop,
+
+  .goods-wood {
     min-height: 44px;
   }
 

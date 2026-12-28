@@ -2087,6 +2087,9 @@ export class PlatesView {
     const paint = kept?.paint ? await this.getPaint(() => void this.job()) : null;
     await paint?.ready();
     if (this.list !== list) return null;
+    // 627차: 「가구마다 확인」을 펴 본 파일이면 그 답도. 펴지 않은 것을 여기서 셈하지는 않는다
+    const survey = (await this.survey?.brief()) ?? null;
+    if (this.list !== list) return null;
     const sums = new Map<number, Map<WorkKind, number>>();
     for (const x of workItems(edges.seen(list), edges, null).items) {
       const kind = workOf(x);
@@ -2097,7 +2100,7 @@ export class PlatesView {
     return jobOf({
       key: print ? digestHex(new Uint8Array(print)) : '', file: d.name, list: edges.seen(list), shapes, edges, pieces: furn.pieces(), done: furn.marked(), works: (row) => this.draws.works(row), rips: (row) => this.rips(row), turn: (row) => this.nest.turnOf(row),
       owner: (row, nth) => furn.owner(row, nth), units: furn.units.map((u) => ({ no: u.no, name: mixText(u.name) })),
-      match: match?.asks() ?? [], fronts: faces?.boards ?? null, groups: faces?.groups, sets: sets ?? null, coats: paint?.areas(true) ?? null,
+      match: match?.asks() ?? [], fronts: faces?.boards ?? null, groups: faces?.groups, sets: sets ?? null, coats: paint?.areas(true) ?? null, rails: kept?.rails?.buy, survey,
       sums: (row) => [...(sums.get(row) ?? [])], goods: counted ? goods!.usage().map(({ key, title, size, mats, n, flip }) => ({ mark: key, name: title, size: [...size], mats: [...mats], n, ...(flip ? { flip } : {}) })) : null,
       ...(kept ? { rec: packKept({ marks: kept.marks, ...(kept.no ? { no: kept.no } : {}), ...(kept.open ? { open: kept.open } : {}), ...(kept.sides ? { sides: kept.sides } : {}), ...(kept.parts ? { parts: kept.parts } : {}) }) } : {}),
     });

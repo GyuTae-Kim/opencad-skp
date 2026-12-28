@@ -1561,8 +1561,6 @@
   "부품 {0}번으로도 셈": "also counted as part no. {0}",
   "가구 {0}에 {1}개": "furniture {0}: {1}",
   "이름 {0}": "Name {0}",
-  "판이나 각재로 센 작은 것 {0}종": "Small pieces counted as panels or bars: {0}",
-  "상자 하나로 그린 손잡이나 발굽처럼, 나무 조각인지 철물인지 모양으로는 알 수 없는 것입니다. 철물이면 켜세요. 켜면 「부품」 목록과 원판 배치에서 빠집니다.": "The shape alone does not tell whether these are pieces of wood or hardware, such as a handle or foot drawn as a single box. Select the ones that are hardware. They are then left out of the “Parts” list and the sheet layout.",
   "판이나 각재로 세지 않은 그룹과 구성 요소를 종류마다 셉니다. 무엇이 철물인지는 파일에 없으니 소품이나 사람, 가전처럼 셀 것이 아닌 것은 끄세요. 고른 것은 이 파일의 것으로 이 브라우저에 기억합니다.": "Counts each type of group and component that is not a panel or bar. The file does not say which ones are hardware, so deselect props, people, appliances and anything else that should not be counted. Your choices are remembered for this file in this browser.",
   "줄을 누르면 3D 보기에서 모두 강조합니다. 다시 누르면 강조를 풉니다.": "Press a row to highlight all of them in the 3D view. Press it again to clear the highlight.",
   "여러 조각으로 그린 철물은 바깥 묶음 하나로 셉니다. 서로 떨어진 것들을 모아 두기만 한 묶음은 그 안의 것을 저마다 셉니다. 크기는 묶음의 축으로 잰 것이고, 늘인 것과 재질을 달리 칠한 것은 다른 줄입니다.": "Hardware drawn in several pieces counts once, as its outermost group. If a group only collects separate items, each item inside is counted. Sizes are measured along the axes of the group. Stretched copies and copies with a different material get their own row.",
@@ -5737,5 +5735,12 @@
   "저마다의 화면에서 답을 모으는 중…": "Collecting results from each section…",
   "보지 않은 것이 있는 줄 {0}개": "Rows with something not checked: {0}",
   "표와 견준 폭: 두 옆판의 바깥까지 {0}": "Width compared with the table: across the outer faces of the two sides, {0}",
-  "문의 폭이 아니라 그 문을 단 두 옆판의 바깥까지의 폭으로 견줍니다. 칸마다 문이 있으면 그 칸 양쪽에 선 판까지 잽니다. 두 짝으로 접는 문은 두 짝을 합친 무게로 보고, 두 짝을 잇는 경첩도 같은 수와 견줍니다. 자료에 「1200부터 3개」라고 적혀 있으면 1199까지 2개로 적으세요.": "The width compared is not the door width but the width across the outer faces of the two side panels that carry the door. If each bay has its own door, these are the two panels of that bay. For a door that folds in two, the weight of both panels is used, and the hinges between them are compared with the same number. If the data says “3 from 1200”, enter 2 up to 1199."
+  "문의 폭이 아니라 그 문을 단 두 옆판의 바깥까지의 폭으로 견줍니다. 칸마다 문이 있으면 그 칸 양쪽에 선 판까지 잽니다. 두 짝으로 접는 문은 두 짝을 합친 무게로 보고, 두 짝을 잇는 경첩도 같은 수와 견줍니다. 자료에 「1200부터 3개」라고 적혀 있으면 1199까지 2개로 적으세요.": "The width compared is not the door width but the width across the outer faces of the two side panels that carry the door. If each bay has its own door, these are the two panels of that bay. For a door that folds in two, the weight of both panels is used, and the hinges between them are compared with the same number. If the data says “3 from 1200”, enter 2 up to 1199.",
+  "판이나 각재로 센 작은 것 {0}종, 정하지 않은 것 {1}종": "Small pieces counted as panels or bars: {0}, undecided: {1}",
+  "상자 하나로 그린 손잡이나 발굽처럼, 나무 조각인지 철물인지 모양으로는 알 수 없는 것입니다. 철물이면 켜세요. 켜면 「부품」 목록과 원판 배치에서 빠집니다. 나무 조각이면 그렇게 정해 두세요: 「가구마다 확인」에서 모르는 것으로 남지 않습니다.": "The shape alone does not tell whether these are pieces of wood or hardware, such as a handle or foot drawn as a single box. Select the ones that are hardware. They are then left out of the “Parts” list and the sheet layout. If a piece is wood, set it as wood so that “Check by furniture” no longer reports it as unknown.",
+  "철물이 아니라 나무 조각": "Wood, not hardware",
+  "남은 것을 모두 나무 조각으로 정하기": "Set all undecided pieces as wood",
+  "나무 조각으로 정한 것 모두 풀기": "Clear all pieces set as wood",
+  "현장을 모은 때의 답입니다. 그 뒤에 값이나 모형을 고쳤으면 그 파일에서 「가구마다 확인」을 편 채 다시 넣으세요. 낱낱의 말은 그 파일에서 봅니다.": "These are the results from when each site was added. If you have changed values or the model since then, open “Check by furniture” in that file and add it again. See the details in that file.",
+  "가구마다의 답을 담지 않은 현장입니다. 그 파일을 열어 「가구마다 확인」을 편 뒤 다시 넣으면 나옵니다: {0}": "These sites were added without results by furniture. Open the file, open “Check by furniture”, then add it again to see them: {0}"
 }

@@ -196,6 +196,17 @@ describe('609차: 여러 현장 함께 재단', () => {
     expect(texts('.cost-units li').slice(0, 3)).toEqual(['가 · 한강 · 9,000', '나 · 남산 · 3,000', '모두 12,000']);
     expect(view.costCsv().replaceAll('"', '')).toMatch(/나,남산,도료,상도 · 1 L,0\.75,3,통,3,3000/);
   });
+  it('627차: 모은 현장의 가구마다 확인한 답을 한 표로 보이고, 담지 않은 현장을 말한다', async () => {
+    const cells = Array.from({ length: 8 }, (_, k): [number, number, 0 | 1] => (k ? (k === 1 ? [0, 1, 1] : [0, 0, k === 2 ? 0 : 1]) : [2, 3, 1]));
+    await open();
+    await take(parts({ ...HAN, survey: [[1, cells], [-1, cells]] }));
+    await take(parts(NAM));
+    const fold = $('[data-pool="fold-survey"]').parentElement as HTMLDetailsElement;
+    fold.open = true;
+    fold.dispatchEvent(new Event('toggle'));
+    expect(texts('tbody tr', fold).map((s) => s.replace(/[\u2066-\u2069]/g, ''))).toEqual(['한강 · 가구 1 · 장●2 ?3?1–✓✓✓✓✓', '한강 · 어느 가구에도 들지 않은 부품●2 ?3?1–✓✓✓✓✓']);
+    expect([[...fold.querySelectorAll('tbody tr:first-child td span')].slice(0, 3).map((x) => x.getAttribute('aria-label')), texts('p', fold).at(-1)!.replace(/[\u2066-\u2069]/g, '')]).toEqual([['살필 것 2가지 · 보지 않은 것 3가지', '보지 않은 것 1가지', '해당 없음'], expect.stringMatching(/: 남산$/)]);
+  });
   it('622차: 모은 작업장에서도 한 장만 다시 만든다. 판은 원판에서, 각재는 원재에서 고르고 엣지는 살 것에 더 든다. 다른 기기의 모음과 합쳐도 뺀 기록은 되살아나지 않는다', async () => {
     const [HAN, NAM] = [job(1, '한강', [[1, '옆판', [800, 400, 18], '참나무', 2], [3, '다리', [1700, 40, 40], '미송', 1]]), job(2, '남산', [[1, '문', [600, 400, 18], '참나무', 1]])];
     HAN.rows[1]!.bar = true;

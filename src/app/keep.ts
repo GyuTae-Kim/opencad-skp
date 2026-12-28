@@ -165,7 +165,10 @@ export interface KeptCosts {
   own: (readonly [key: string, price: string])[];
   more: (readonly [name: string, price: string])[];
 }
-export type KeptAside = Omit<GoodsPicks, 'goods'>;
+export type KeptAside = Omit<GoodsPicks, 'goods'> & {
+  /** 627차: 철물이 아니라 나무 조각이라고 정한 작은 것들의 지문. 세는 것도 부품 목록도 달라지지 않는다 */
+  wood?: readonly string[];
+};
 /** 615차: 마감의 안들. swaps: 갈래(빈 글이면 모든 부품)와 처음 재질 · 새 재질의 지문(빈 글이면 칠하지 않은 면), amount: 직접 적은 고객의 금액, roles: 사람이 고친 부품의 갈래(줄의 지문 — finishjob.ts rowMark) */
 export interface KeptFinish {
   list: { name: string; swaps: (readonly [role: string, from: string, to: string])[]; amount?: string }[];
@@ -235,8 +238,8 @@ export function readKept(v: unknown): Kept | null {
   const goods = list(e.h).filter(isMark);
   if (goods.length) out.goods = goods;
   const k = obj(e.k);
-  const [props, open_, shut] = [k?.p, k?.o, k?.w].map((x) => list(x).filter(isMark)) as [string[], string[], string[]];
-  if (k) out.aside = { ...(props.length ? { props } : {}), ...(open_.length ? { open: open_ } : {}), ...(shut.length ? { shut } : {}), ...(k.b === true ? { bare: true as const } : {}) };
+  const [props, open_, shut, wood] = [k?.p, k?.o, k?.w, k?.t].map((x) => list(x).filter(isMark)) as [string[], string[], string[], string[]];
+  if (k) out.aside = { ...(props.length ? { props } : {}), ...(open_.length ? { open: open_ } : {}), ...(shut.length ? { shut } : {}), ...(wood.length ? { wood } : {}), ...(k.b === true ? { bare: true as const } : {}) };
   const c = obj(e.c);
   const [own, more] = [list(c?.p).flatMap((x): KeptCosts['own'] => { const [key, price] = list(x); return isCostKey(key) && isPrice(price) ? [[key, price]] : []; }), list(c?.x).flatMap((x): KeptCosts['more'] => { const [name, price] = list(x); return typeof name === 'string' && name.length <= 200 && (price === '' || isPrice(price, true)) ? [[name, price]] : []; })];
   if (own.length || more.length) out.costs = { own, more };
@@ -315,7 +318,7 @@ export const packKept = (k: Kept): Obj => ({
   ...(k.hung?.length ? { z: k.hung } : {}),
   ...(k.holes?.length ? { e: packHoles(k.holes) } : {}),
   ...(k.rails ? { n: packRails(k.rails) } : {}),
-  ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
+  ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.wood ? { t: k.aside.wood } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
 });
 /** 적어 둘 것이 있는가 */
 export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done || !!k.match;

@@ -153,6 +153,8 @@ export function poolNeeds(pool: Pick<Pool, 'jobs' | 'done'>, nest: NestView, bar
     for (const [mat, mm] of more ?? []) long.set(mat, (long.get(mat) ?? 0) + mm);
     if (more?.size) notes = ['다시 만든 부품에 더 드는 엣지까지 더했습니다.'];
     for (const [mat, mm] of long) if (mm) { const dims = [thick.get(mat) ?? 0]; put({ kind: 'edge', name: mat, dims, size: [], n: 0, mark: markOf('edge', [mat], dims, site), cost: edgeKey(mat, run) }, job.id, Math.ceil(mm - 1e-6)); }
+    // 627차: 그 파일에서 발주에 넣은, 그리지 않은 레일
+    for (const [name, long_, sets] of job.rails ?? []) put({ ...railNeed(name, long_, sets), n: 0 }, job.id, sets * job.sets);
     for (const g of job.goods ?? []) put(goodNeed(g.mark, g.name, g.size, g.mats, 0, (g.flip ?? 0) * job.sets), job.id, g.n * job.sets);
   }
   return { needs: [...needs, ...[...all.values()].map(({ at, ...x }) => ({ ...x, by: [...at] }))], boards: boardsOf(nest, site), cuts, missing, notes, known: [...(got || !pool.done.laid?.sheets.length ? ['board' as const] : []), ...(cut || !pool.done.laid?.bars?.length ? ['bar' as const] : [])] };

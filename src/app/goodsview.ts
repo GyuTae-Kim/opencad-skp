@@ -7,6 +7,7 @@
  * - 줄을 누르면 3D 보기에서 모두 강조하고 다시 누르면 푼다
  * - 597차: 철물로 센 것에 든 판과 각재는 부품 목록에서 빠진다(aside.ts). 끈 것의 조각은 나무 조각일 수 있어 목록으로 돌아오고, 소품이면 거기서도 뺄 수 있다. 빼는 것은 통째로 끌 수도 있다
  * - 597차: 줄마다 세는 층을 고른다: 안의 것마다, 이 묶음 하나로, 바깥 묶음 하나로. 큰 판만으로 된 가전처럼 줄에 나오지 않는 것은 3D 보기나 구성 탭에서 골라 하나로 센다
+ * - 627차: 나무 조각인지 철물인지 모르는 작은 것을 「나무 조각」으로 정해 둔다. 세는 것은 그대로이고, 「가구마다 확인」에서 모르는 것으로 말하지 않는다. 철물로 켜면 정한 것은 풀린다
  * - 597차: 묶음마다의 크기와 처음의 층은 목록과 함께 온 표(PlateGoods)에서 읽는다. 없으면 여기서 짓는다
  */
 import { apartsOf, pace } from './apartmesh';
@@ -69,9 +70,11 @@ export class GoodsView {
   private split = new Set<string>();
   private whole = new Set<string>();
   private bare = false;
+  /** 627차: 나무 조각으로 정한 것들의 지문 */
+  private timber = new Set<string>();
   /** 목록과 함께 온 표나 여기서 지은 것과, 초점을 되돌릴 칸 */
   private table: PlateGoods | null = null;
-  private focus: { key: string; what: 'on' | 'prop' | 'level' } | { what: 'bare' | 'one' } | null = null;
+  private focus: { key: string; what: 'on' | 'prop' | 'level' | 'wood' } | { what: 'bare' | 'one' | 'woods' } | null = null;
   private open = false;
   private shown = [LINES, LINES];
   private at: GoodKind | null = null;
@@ -98,7 +101,7 @@ export class GoodsView {
   /** 이 파일에 기억한 대로(null이면 처음대로) */
   apply(keys: readonly string[] | null, aside: KeptAside | null = null): void {
     this.changed = new Set(keys);
-    [this.props, this.split, this.whole, this.bare] = [new Set(aside?.props), new Set(aside?.open), new Set(aside?.shut), !!aside?.bare];
+    [this.props, this.split, this.whole, this.bare, this.timber] = [new Set(aside?.props), new Set(aside?.open), new Set(aside?.shut), !!aside?.bare, new Set(aside?.wood)];
     this.count();
     this.draw();
   }
@@ -145,6 +148,10 @@ export class GoodsView {
   private on(k: GoodKind): boolean {
     return k.board === this.changed.has(k.key);
   }
+  /** 627차: 나무 조각인지 철물인지 아직 정하지 않은 것 */
+  private unset(k: GoodKind): boolean {
+    return k.board && !this.on(k) && !this.timber.has(k.key);
+  }
   /** 세는 종류들. 아직 세지 않았으면 빈 목록 */
   get kinds(): GoodKind[] {
     return this.goods?.kinds.filter((k) => this.on(k)) ?? [];
@@ -176,9 +183,9 @@ export class GoodsView {
   items(): { name: Mixed; own: readonly number[] }[] {
     return this.kinds.flatMap((k) => { const name = joinMixed([title(k), [F(this.size(k))]]); return k.items.map((x) => ({ name, own: x.own })); });
   }
-  /** 626차: 나무 조각일 수도 있어 세지 않은 작은 것들. 경첩이나 레일이면 문과 서랍이 몸통에 붙은 것으로 보인다 */
+  /** 626차: 나무 조각일 수도 있어 세지 않은 작은 것들. 경첩이나 레일이면 문과 서랍이 몸통에 붙은 것으로 보인다. 나무 조각으로 정한 것은 빼고(627차) */
   unsure(): { name: Mixed; unit: Unit | null; own: readonly number[] }[] {
-    return (this.goods?.kinds ?? []).flatMap((k) => (k.board && !this.on(k) ? k.items.map((x) => ({ name: title(k), unit: this.unitOf(x), own: x.own })) : []));
+    return (this.goods?.kinds ?? []).flatMap((k) => (this.unset(k) ? k.items.map((x) => ({ name: title(k), unit: this.unitOf(x), own: x.own })) : []));
   }
   /** 606차: 세는 종류마다 하나하나가 든 가구(포장과 출고). 가구를 나누지 않았으면 0번이다 */
   loads(): LoadKind[] {
@@ -266,15 +273,22 @@ export class GoodsView {
 
   /** 세는 것을 고쳤다: 적고, 상태만 다시 쓴다(칸의 초점은 그대로) */
   private pick(l: readonly GoodKind[], on: boolean): void {
-    for (const k of l) if (this.on(k) !== on) { if (!this.changed.delete(k.key)) this.changed.add(k.key); }
+    for (const k of l) if (this.on(k) !== on) { if (!this.changed.delete(k.key)) this.changed.add(k.key); if (on) this.timber.delete(k.key); }
+    this.said = null;
+    this.tell();
+    this.put();
+  }
+  /** 627차: 나무 조각으로 정하거나 푼다. 부품 목록은 그대로다 */
+  private settle(l: readonly GoodKind[], on: boolean): void {
+    for (const k of l) if (on) this.timber.add(k.key); else this.timber.delete(k.key);
     this.said = null;
     this.tell();
     this.put();
   }
   /** 고른 것을 적고, 쓰는 쪽에 알린다 */
   private put(): void {
-    const { goods, ...aside } = this.picks();
-    const part = { goods: goods && [...goods], aside };
+    const { goods, ...picks } = this.picks();
+    const part = { goods: goods && [...goods], aside: { ...picks, ...(this.timber.size ? { wood: [...this.timber] } : {}) } };
     this.host.picked();
     if (this.host.recut) this.host.recut(part);
     else void this.furn.remember(() => part);
@@ -313,7 +327,7 @@ export class GoodsView {
   refocus(): void {
     const { focus: f, body } = this;
     if (!f || !body?.isConnected) return;
-    const q = 'key' in f ? [...body.querySelectorAll<HTMLElement>(`[data-what="${f.what}"]`)].find((x) => x.dataset.key === f.key) : body.querySelector<HTMLElement>(f.what === 'bare' ? '.goods-bare input' : '.goods-one');
+    const q = 'key' in f ? [...body.querySelectorAll<HTMLElement>(`[data-what="${f.what}"]`)].find((x) => x.dataset.key === f.key) : body.querySelector<HTMLElement>(f.what === 'bare' ? '.goods-bare input' : f.what === 'one' ? '.goods-one' : '.goods-woods');
     q?.focus({ preventScroll: true });
     // 묶은 줄은 다른 자리로 간다(많은 것부터)
     q?.scrollIntoView?.({ block: 'nearest' });
@@ -334,6 +348,15 @@ export class GoodsView {
     const csv = body.querySelector<HTMLButtonElement>('.goods-csv');
     if (csv) csv.disabled = !this.kinds.length;
     for (const x of body.querySelectorAll<HTMLInputElement>('.goods-pick > input')) x.checked = this.on(goods.kinds[Number(x.dataset.k)]!);
+    for (const x of body.querySelectorAll<HTMLInputElement>('.goods-wood > input')) {
+      const k = goods.kinds[Number(x.dataset.k)]!;
+      x.checked = this.timber.has(k.key);
+      x.parentElement!.hidden = this.on(k);
+    }
+    const small = goods.kinds.filter((k) => k.board);
+    const [open, woods] = [small.filter((k) => this.unset(k)).length, body.querySelector<HTMLButtonElement>('.goods-woods')];
+    put('.goods-maybe > summary', [`판이나 각재로 센 작은 것 ${fmtCount(small.length)}종, 정하지 않은 것 ${fmtCount(open)}종`]);
+    if (woods) woods.textContent = open ? '남은 것을 모두 나무 조각으로 정하기' : '나무 조각으로 정한 것 모두 풀기';
     // 철물로 세면 그 조각은 늘 빠지므로 묻지 않는다
     for (const x of body.querySelectorAll<HTMLInputElement>('.goods-prop > input')) {
       const k = goods.kinds[Number(x.dataset.k)]!;
@@ -400,6 +423,11 @@ export class GoodsView {
       if (more) acts.append(more);
       parts.push(h('details', { class: 'goods-level' }, h('summary', { 'data-key': k.key, 'data-what': 'level', 'aria-describedby': `goods-${i}` }, '세는 층 바꾸기'), acts));
     }
+    if (k.board) {
+      const box = h('input', { type: 'checkbox', 'data-k': i, 'data-key': k.key, 'data-what': 'wood', 'aria-describedby': `goods-${i}` });
+      box.addEventListener('change', () => { this.focus = { key: k.key, what: 'wood' }; this.settle([k], box.checked); });
+      parts.push(h('label', { class: 'goods-wood' }, box, h('span', {}, '철물이 아니라 나무 조각')));
+    }
     if (k.wood) {
       const box = h('input', { type: 'checkbox', 'data-k': i, 'data-key': k.key, 'data-what': 'prop', 'aria-describedby': `goods-${i}` });
       box.addEventListener('change', () => {
@@ -430,7 +458,13 @@ export class GoodsView {
       if (this.furn.units.length) this.furn.pin();
       this.host.track('csv');
     });
-    const small = h('details', { class: 'nest-turns goods-maybe', open: this.open }, h('summary', {}, `판이나 각재로 센 작은 것 ${fmtCount(maybe.length)}종`), hint('상자 하나로 그린 손잡이나 발굽처럼, 나무 조각인지 철물인지 모양으로는 알 수 없는 것입니다. 철물이면 켜세요. 켜면 「부품」 목록과 원판 배치에서 빠집니다.'), ...(maybe.length ? this.rows(1) : []));
+    const woods = h('button', { class: 'mini-btn goods-woods', type: 'button' });
+    woods.addEventListener('click', () => {
+      this.focus = { what: 'woods' };
+      const left = maybe.filter((k) => this.unset(k));
+      this.settle(left.length ? left : maybe, left.length > 0);
+    });
+    const small = h('details', { class: 'nest-turns goods-maybe', open: this.open }, h('summary', SKIP), hint('상자 하나로 그린 손잡이나 발굽처럼, 나무 조각인지 철물인지 모양으로는 알 수 없는 것입니다. 철물이면 켜세요. 켜면 「부품」 목록과 원판 배치에서 빠집니다. 나무 조각이면 그렇게 정해 두세요: 「가구마다 확인」에서 모르는 것으로 남지 않습니다.'), ...(maybe.length ? [...this.rows(1), h('div', { class: 'file-acts' }, woods)] : []));
     small.addEventListener('toggle', () => (this.open = small.open));
     const bare = h('input', { type: 'checkbox' });
     bare.checked = !this.bare;

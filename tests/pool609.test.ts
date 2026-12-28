@@ -13,6 +13,7 @@ import type { HoleSet } from '../src/convert/holesets';
 import { barGroups } from '../src/convert/lengths';
 import { type LaidSheet } from '../src/app/laid';
 import type { DonePiece } from '../src/app/shopmarks';
+import { poolNeeds } from '../src/app/stockneeds';
 
 const run = <T,>(g: Generator<void, T>): T => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
 type Part = readonly [no: number, size: [number, number, number], mat: string, count: number];
@@ -36,6 +37,17 @@ describe('609차: 모으기', () => {
     [{ coat: 250000, flip: true as const }, { coat: 1000 }, { coat: -5 }].forEach((v, k) => Object.assign(one.rows[0]!.pieces[k]!, v));
     const got = readPool(jobFile(one)) as { job: Job };
     expect([got.job.rows[0]!.pieces.map((p) => [p.coat, p.flip]), coatOf(got.job), coatOf(job(2, [[1, [1, 1, 1], '', 1]]))]).toEqual([[[250000, true], [1000, undefined], [undefined, undefined]], 502000, 0]);
+  });
+  it('627차: 살 레일과 가구마다 확인한 답을 담아 옮긴다. 어긋난 줄이 있으면 그 묶음을 버린다. 레일은 벌 수만큼 현장마다 센다', () => {
+    const cells = Array.from({ length: 8 }, (_, k): [number, number, 0 | 1] => [k === 1 ? 2 : 0, k === 2 ? 1 : 0, 1]);
+    const one = job(1, [[1, [500, 500, 18], '참나무', 1]], { sets: 2, goods: [], rails: [['A', 450, 3]], survey: [[1, cells], [-1, cells]] });
+    const back = (x: Job): Pick<Job, 'rails' | 'survey'> => { const { job: got } = readPool(jobFile(x)) as { job: Job }; return { ...(got.rails ? { rails: got.rails } : {}), ...(got.survey ? { survey: got.survey } : {}) }; };
+    expect(back(one)).toEqual({ rails: [['A', 450, 3]], survey: [[1, cells], [-1, cells]] });
+    expect(back({ ...one, rails: [['A', -1, 3]], survey: [[1, cells.slice(1)]] })).toEqual({});
+    const none = { stock: () => null, kinds: () => [] } as unknown as Parameters<typeof poolNeeds>[1];
+    const two = job(2, [[1, [500, 500, 18], '참나무', 1]], { goods: [], rails: [['A', 450, 1], ['A', 500, 1]] });
+    const { needs } = poolNeeds(poolOf(one, two), none, none as never, '', 'm');
+    expect(needs.map((x) => [x.name, x.n, x.by])).toEqual([['A · 450 mm · 한 조', 7, [[1, 6], [2, 1]]], ['A · 500 mm · 한 조', 1, [[2, 1]]]]);
   });
   it('두 현장의 반 장짜리를 한 장에 앉히고, 따로 앉히면 몇 장인지 말한다. 저마다 앉힌 것보다 많아지지 않는다', () => {
     const pool = poolOf(job(1, [[1, [500, 500, 18], '참나무', 1]]), job(2, [[1, [500, 500, 18], '참나무', 2]]));
