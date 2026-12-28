@@ -6,7 +6,7 @@
  * - 구멍과 기둥도 그 자리에 그린다
  * - 일의 양: 가구와 잰 점의 수
  */
-import type { FitReport, FitUnit, P2 as Pt, Site } from './fitjob';
+import type { FitReport, FitUnit, Lines, P2 as Pt, Site } from './fitjob';
 import { Walls } from './fitjob';
 import { type Lay, wideOf } from './installlay';
 import { SCALES, Taken } from './drawlay';
@@ -14,6 +14,8 @@ import { SCALES, Taken } from './drawlay';
 type P2 = readonly [number, number];
 export interface FitLayAsk {
   site: Site;
+  /** 629차: 함께 맞출 때 이 벽의 줄(없으면 잰 그대로) */
+  walls?: Lines;
   report: FitReport;
   units: readonly FitUnit[];
   names: readonly { text: string; on: boolean }[];
@@ -71,8 +73,8 @@ const chain = (l: readonly (readonly [number | null, number | null])[]): Pt[][] 
 const steps = (lo: number, hi: number, more: readonly number[]): number[] => [...new Set([lo, ...more.filter((v) => v > lo && v < hi), hi])].sort((a, b) => a - b);
 
 /** 두 그림에 함께 드는 것 */
-function setting({ site, report, units }: FitLayAsk): { w: Walls; X: (u: number) => number; box: [number, number, number, number]; deep: number } {
-  const w = new Walls(site);
+function setting({ site, report, units, walls }: FitLayAsk): { w: Lines; X: (u: number) => number; box: [number, number, number, number]; deep: number } {
+  const w: Lines = walls ?? new Walls(site);
   const dx = report.dx ?? 0;
   const X = (u: number): number => u + dx;
   const top = units.reduce((m, x) => Math.max(m, x.box.z1), 0);
@@ -125,17 +127,16 @@ export function planLay(ask: FitLayAsk): Lay {
   const { w, X, box, deep } = setting(ask);
   const [x0, , x1] = box;
   const far = site.corners.reduce((m, c) => Math.max(m, Math.min(c.long ?? 0, deep + 600)), deep);
-  const bows = w.bow.pts.map((p) => p[1]);
-  const back = bows.reduce((m, v) => Math.min(m, v), 0);
-  // 벽이 위로 가게: 앞이 아래다
-  const pen = new Pen(ask.room, [x0, 0 - far, x1, 0 - back]);
-  const { out } = pen;
-  const wall = steps(x0, x1, w.bow.within(x0, x1)).map((x) => [x, w.bow.at(x)] as const);
-  for (const l of chain(wall.map(([x, y]) => [x, y === null ? null : 0 - y]))) pen.line(out.light, l);
-  if (!w.bow.known) pen.line(out.light, [[x0, 0], [x1, 0]]);
   // 옆벽은 가구가 선 바닥의 높이에서
   const z = units.reduce((m, x) => Math.min(m, x.box.z0), Infinity);
   const floorZ = Number.isFinite(z) ? z : 0;
+  const wall = steps(x0, x1, w.rears(x0, x1, floorZ)).map((x) => [x, w.bowed ? w.rear(x, floorZ) : null] as const);
+  const back = wall.reduce((m, [, y]) => Math.min(m, y ?? 0), 0);
+  // 벽이 위로 가게: 앞이 아래다
+  const pen = new Pen(ask.room, [x0, 0 - far, x1, 0 - back]);
+  const { out } = pen;
+  for (const l of chain(wall.map(([x, y]) => [x, y === null ? null : 0 - y]))) pen.line(out.light, l);
+  if (!w.bowed) pen.line(out.light, [[x0, 0], [x1, 0]]);
   for (const side of ['left', 'right'] as const) for (const l of chain(steps(0, far, w.turns(side === 'left' ? 0 : 1, 0, far)).map((y) => [w[side](floorZ, y), 0 - y]))) pen.line(out.light, l);
   const down = units.map((_, i) => i).filter((i) => !units[i]!.slab);
   for (const i of down) { const { box: b, how } = units[i]!; pen.rect(how === 'floor' ? out.dark : out.dash, X(b.u0), 0 - (b.v1 + report.dy), X(b.u1), 0 - (b.v0 + report.dy)); }

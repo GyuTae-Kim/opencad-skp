@@ -29,7 +29,9 @@ import { splitLongAttrs } from './attrlong';
 import { progressFor } from './progress';
 import { pipeInflate } from '../inflatepipe';
 import { pumpInflate } from '../modelstream';
+import type { Scene3d } from 'opencad-viewer3d/types';
 import type { CmpSide } from '../compare';
+import type { FitMemo } from '../convert/platesjob';
 import type { SkpAttrDictsMeta } from '../meta';
 import { isOutOfMemory } from '../oom';
 
@@ -127,6 +129,8 @@ async function open(req: ParseRequest): Promise<ParseResult> {
  * 파일을 막 열었을 때 보이는 그물(559차: 앱의 「3D 파일 저장」이면 화면에서 고른 범위 req.scope) → STL·OBJ 바이트(좌표 mm) 또는 GLB(m — 재질·무늬까지). 알림은 앱 열기와 같은 것(옛 판·그릴 것 없음·일부만 읽음)
  * 560차: 단면으로 자른 모양을 고른 때(req.scope.cuts)만 자르는 조각(convert/cut.ts)을 받아 장면을 자른 뒤 같은 쓰기에 넘긴다
  */
+/** 629차: 함께 고치기에서 다음 고침이 나눠 쓰는 장면 */
+let held: { key: string; scene?: Scene3d; built?: Awaited<ReturnType<typeof import('../convert/cabs').runScene>>; memo: FitMemo } | null = null;
 async function mesh(req: MeshRequest): Promise<MeshResult> {
   const progress = progressFor((fraction, stage) => post({ id: req.id, type: 'progress', fraction, stage }));
   // 558차: GLB 쓰기는 고른 때만 받는다(앱 열기의 워커를 늘리지 않게). 받지 못하면 해석하기 전에 끝난다
@@ -150,11 +154,15 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
   const outline = format === 'dxf' && !plates ? await import('../convert/outlinejob') : null;
   // 617차: 보관한 장들로 지을 때는 파일을 읽지 않는다
   const run = req.scope?.plates?.run;
+  // 629차: 함께 고치기의 다음 고침이면 앞에서 읽은 장면을 그대로 쓴다. 다른 일이면 쥔 것을 놓는다
+  const key = req.scope?.plates?.hold ? JSON.stringify([req.name, req.file.size, run ?? null]) : '';
+  if (held?.key !== key) held = key ? { key, memo: { sign: '', asks: [], made: [] } } : null;
   if (plates && run) {
     const { runPlates } = await import('../convert/cabs');
     progress(0.2, '모형 요소 읽는 중');
-    return runPlates(run, req.name, req.scope!, plates);
+    return runPlates(run, req.name, req.scope!, plates, held ?? undefined);
   }
+  if (held?.scene) return plates!.fittedPlates(held.scene, req.name, req.scope!, held.memo);
   const read = await readScene(await skpSource(req.file), req.name, (f, stage) => progress(f * (1 - WRITE_SHARE), stage), !!(glb || plates), !!(plates || outline));
   // 617차: 가구 하나를 보관할 꼴로
   if (plates && req.scope!.plates!.keep) return (await import('../convert/cabs')).keepPlates(read.scene, req.scope!);
@@ -163,7 +171,10 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
   // 615차: 마감 바꾸기
   if (plates && req.scope!.plates!.finish) return plates.finishedPlates(read.scene, req.name, req.scope!);
   // 616차: 현장의 벽에 맞춘 가구
-  if (plates && req.scope!.plates!.fit) return plates.fittedPlates(read.scene, req.name, req.scope!);
+  if (plates && req.scope!.plates!.fit) {
+    if (held) held.scene = read.scene;
+    return plates.fittedPlates(read.scene, req.name, req.scope!, held?.memo);
+  }
   if (plates) return plates.sceneToPlates(read.scene, req.name, req.scope!);
   if (outline) return outline.sceneToOutline(read.scene, req.name, req.scope!, cut?.cutScene);
   const { scene, scope, open } = cut ? cut.cutScene(read.scene, req.scope!, req.names?.[3]) : { scene: read.scene, scope: req.scope, open: 0 };

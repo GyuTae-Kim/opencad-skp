@@ -920,7 +920,9 @@ export class ShopView {
       const by = Math.min(r.width / length, r.height / width);
       if (!by) return;
       const [x, y] = [(e.clientX - r.left - (r.width - length * by) / 2) / by, width - (e.clientY - r.top - (r.height - width * by) / 2) / by];
-      const p = s.pieces.find((q) => x >= q.x && x <= q.x + q.dx && y >= q.y && y <= q.y + q.dy);
+      // 629차: 맞물려 앉힌 짝은 두른 네모가 겹친다: 가운데가 가까운 것
+      const from = (q: ShopSheet['pieces'][number]): number => Math.abs(q.x + q.dx / 2 - x) / q.dx + Math.abs(q.y + q.dy / 2 - y) / q.dy;
+      const p = s.pieces.filter((q) => x >= q.x && x <= q.x + q.dx && y >= q.y && y <= q.y + q.dy).reduce<ShopSheet['pieces'][number] | null>((m, q) => (m && from(m) <= from(q) ? m : q), null);
       if (p) this.toggle(p.row, p.nth, sign);
     });
     return pic;

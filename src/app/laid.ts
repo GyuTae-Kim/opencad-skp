@@ -14,6 +14,7 @@
  */
 import { type NestGroup, type NestPlace, type NestPlan, type NestScrap, type NestSheet, offcutsOf, sizeOf, totals } from '../convert/nest';
 import type { Matched } from '../convert/match';
+import { clumps, paired } from '../convert/mitre';
 import { MARK } from '../convert/sequence';
 import type { BarCut } from '../convert/sawing';
 import type { Picks } from './recut';
@@ -130,6 +131,8 @@ export function seatLaid(sheets: readonly LaidSheet[], now: Pieces, cuts: Readon
         out.pieces.push({ ...s, row, nth });
       }
     }
+    // 629차: 맞물려 앉힌 짝의 자리는 두른 네모가 짝과 겹친다: 하나가 없어져도 거기에 새 부품을 앉히지 않는다
+    if (of.spots.some((s) => paired(s.match))) out.free = out.free.filter((s) => { if (!paired(s.match)) return true; out.used.push(s); return false; });
     return out;
   });
   for (const key of taken) again.delete(key);
@@ -164,7 +167,7 @@ export function sheetOf({ of, pieces, used, free }: Seated, nth: Map<NestSheet['
     ...(scrap ? { scrap: { ...scrap, ...(from ? { part: String(from.no) } : {}) } } : {}),
     pieces: list,
     cuts: [...cuts],
-    area: [...list, ...used].reduce((s, p) => s + p.dx * p.dy, 0),
+    area: (list.some((p) => paired(p.match)) ? clumps([...list, ...used]).map((x) => x.box) : [...list, ...used]).reduce((s, p) => s + p.dx * p.dy, 0),
     rest: [...rest],
     laid: { board, over: new Set(pieces.flatMap((p) => (p.over && !p.match ? [p.row] : []))), used, free, ...(from ? { from } : {}) },
   };

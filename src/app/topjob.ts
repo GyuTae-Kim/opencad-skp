@@ -4,11 +4,13 @@
  * - 상판은 곧은 줄(일자), 안쪽 귀가 하나(ㄱ자)나 둘(ㄷ자)인 줄로 본다. 이음은 줄에 직각으로 가로지르거나 안쪽 귀에서 시작한다. 귀마다 하나다: 앞의 줄이 지나가거나(곧게) 뒤의 줄이 지나가거나(곧게) 귀를 반으로 나눈다(45°)
  * - 자리는 줄의 앞 변을 따라 잰다. 되는 자리는 구간으로 구한다(걸음으로 찾지 않는다): 이음의 수는 이 구간들을 끝에서 끝까지 이어 가며 구하므로 가장 적은 것이다
  * - 토막이 원판에 드는지는 그 토막을 두른 네모로 본다: 결의 쪽의 길이와 직각의 폭. 이음의 여유를 더하고 원판에서 다듬을 테두리를 뺀다. 무게는 구멍을 뺀 넓이 × 두께 × 밀도다
+ * - 629차: 45°로 나눈 두 토막은 반 바퀴 돌려 비스듬한 끝을 마주 댄 네모 하나로도 앉혀 본다(convert/mitre.ts). 원판이 그만큼 줄 때만 그렇게 센다
  * - 이음이 가장 적은 것 가운데 원판이 가장 적은 것은 자리를 걸음마다 대어 본다. 토막 여섯까지는 한 장에 앉히는 법을 모두 본다(끝에서 끝까지 자르는 재단). 모두 대어 보지 못했으면 그렇다고 말한다(sure)
  * - 받침까지의 거리: 이음의 앞에서 20 · 50 · 80% 되는 세 점이 모두 그만큼 안에 있는 것. 뒤판은 이음의 한 끝에만 닿으므로 받침이 아니다
  * - 일의 양: 되는 자리의 수의 (이음의 수)제곱까지(TRIES에서 걸음을 넓힌다) × 토막 수의 3제곱승
  */
 import type { P2 } from '../convert/dxf';
+import { mateOf } from '../convert/mitre';
 
 export type N = number | null;
 export type Corner = 'butt' | 'mitre' | 'both';
@@ -221,6 +223,8 @@ export interface Piece {
   size: [number, number];
   kg: N;
   why: Why[];
+  /** 629차: 45°로 끝난 토막이면 결을 가로로 놓은 윤곽 */
+  flat?: P2[];
 }
 export interface SeamSaid {
   seam: Seam;
@@ -235,7 +239,7 @@ export interface Plan {
   seams: SeamSaid[];
   pieces: Piece[];
   /** 원판마다 든 토막과 그 원판. 앉히지 못한 토막이 있으면 null */
-  sheets: { of: number; own: number[] }[] | null;
+  sheets: { of: number; own: number[]; /** 629차: 마주 대어 앉힌 짝(own의 두 토막) */ mates?: [number, number][] }[] | null;
   /** 원판의 수를 앉히는 법을 모두 보고 셈했다 */
   exact: boolean;
 }
@@ -353,26 +357,39 @@ function fitPiece(top: Top, shape: Shape, rules: TopRules, from: Seam | null, to
   const kg = top.dense === null ? null : (areaOf(ring) - holes.reduce((s, k) => s + Math.abs(areaOf(top.holes[k]!)), 0)) * top.dense;
   if (rules.long !== null && Math.max(own[0], own[1]) > rules.long + EPS) why.push('long');
   if (rules.kg !== null && kg !== null && kg > rules.kg + EPS) why.push('kg');
-  return { ring, holes, size: size_, kg, why };
+  const lean = [from, to].some((x) => x && 'at' in x && x.how === 'mitre');
+  return { ring, holes, size: size_, kg, why, ...(lean ? { flat: ring.map((p): P2 => (size_ === cut ? [dot(p, d), dot(p, n)] : [dot(p, n), 0 - dot(p, d)])) } : {}) };
 }
 
 // ───────────────────────── 원판에 앉히기 ─────────────────────────
 
 type Size = readonly [number, number];
+/** 마주 대어 네모 하나가 되는 두 토막과 그 크기(이음의 여유까지) */
+interface Pair { a: number; b: number; size: Size }
+function pairsOf(pieces: readonly Pick<Piece, 'size' | 'flat'>[], kerf: number): Pair[] {
+  return pieces.flatMap((p, a) => pieces.slice(a + 1).flatMap((q, k): Pair[] => {
+    const got = p.flat && q.flat ? mateOf(p.flat, q.flat, kerf) : null;
+    if (!got) return [];
+    const more = (x: typeof p): [number, number] => [0, 1].map((c) => x.size[c]! - x.flat!.reduce((m, v) => Math.max(m, v[c]!), -Infinity) + x.flat!.reduce((m, v) => Math.min(m, v[c]!), Infinity)) as [number, number];
+    const [s, t] = [more(p), more(q)];
+    return [{ a, b: a + 1 + k, size: [got.size[0] + s[0] + t[0], got.size[1] + Math.max(s[1], t[1])] }];
+  }));
+}
 /** 한 장에 끝에서 끝까지 잘라 앉히는 법을 모두 본 네모들(더 작은 것이 있으면 뺀다) */
-function shapesOf(l: readonly Size[], kerf: number, free: boolean): Size[][] {
+function shapesOf(l: readonly Size[], kerf: number, free: boolean, pairs: readonly Pair[] = []): Size[][] {
   const out: Size[][] = [];
   const keep = (a: Size[]): Size[] => { const s = [...a].sort((p, q) => p[0] - q[0] || p[1] - q[1]); const r: Size[] = []; for (const x of s) if (!r.length || x[1] < r.at(-1)![1] - EPS) r.push(x); return r; };
   for (let set = 1; set < 1 << l.length; set++) {
     if (!(set & (set - 1))) { const [a, b] = l[31 - Math.clz32(set)]!; out[set] = keep(free ? [[a, b], [b, a]] : [[a, b]]); continue; }
     const all: Size[] = [];
     for (let p = (set - 1) & set; p; p = (p - 1) & set) { if (p < (set ^ p)) continue; for (const [a, b] of out[p]!) for (const [c, d] of out[set ^ p]!) all.push([a + kerf + c, Math.max(b, d)], [Math.max(a, c), b + kerf + d]); }
+    for (const { a, b, size: [x, y] } of pairs) if (set === ((1 << a) | (1 << b))) all.push([x, y], ...(free ? [[y, x] as Size] : []));
     out[set] = keep(all);
   }
   return out;
 }
 /** 원판의 수. 토막이 여섯까지면 모두 대어 보고, 많으면 큰 것부터 드는 장에 넣는다 */
-export function packAll(pieces: readonly Pick<Piece, 'size' | 'why'>[], { sheets, trim, kerf, grain }: Pick<TopRules, 'sheets' | 'trim' | 'kerf' | 'grain'>): { sheets: Plan['sheets']; exact: boolean } {
+export function packAll(pieces: readonly Pick<Piece, 'size' | 'why' | 'flat'>[], { sheets, trim, kerf, grain }: Pick<TopRules, 'sheets' | 'trim' | 'kerf' | 'grain'>): { sheets: Plan['sheets']; exact: boolean } {
   if (pieces.some((p) => p.why.includes('sheet')) || !sheets.length) return { sheets: null, exact: true };
   const free = grain === 'any';
   const fits = (shapes: readonly Size[]): number => { let best = -1; sheets.forEach((s, k) => { if (shapes.some(([a, b]) => a <= s.l - 2 * trim + EPS && b <= s.w - 2 * trim + EPS) && (best < 0 || s.l * s.w < sheets[best]!.l * sheets[best]!.w)) best = k; }); return best; };
@@ -382,8 +399,30 @@ export function packAll(pieces: readonly Pick<Piece, 'size' | 'why'>[], { sheets
     for (const i of [...pieces.keys()].sort((a, b) => pieces[b]!.size[0] * pieces[b]!.size[1] - pieces[a]!.size[0] * pieces[a]!.size[1])) { const to = open.find((l) => l.length < ALL && fits(shapesOf([...l, i].map((k) => pieces[k]!.size), kerf, free).at(-1)!) >= 0); if (to) to.push(i); else open.push([i]); }
     return { sheets: open.map((own) => ({ of: fits(shapesOf(own.map((k) => pieces[k]!.size), kerf, free).at(-1)!), own })), exact: false };
   }
-  const shapes = shapesOf(pieces.map((p) => p.size), kerf, free);
-  const of = shapes.map((s) => fits(s));
+  const sizes = pieces.map((p) => p.size);
+  const pairs = pairsOf(pieces, kerf);
+  const plain = shapesOf(sizes, kerf, free).map((s) => fits(s));
+  const bare = packed(plain);
+  if (!pairs.length) return bare;
+  // 마주 대어 앉히는 것은 원판이 덜 들 때만
+  const got = packed(shapesOf(sizes, kerf, free, pairs).map((s) => fits(s)));
+  if (!got.sheets || (bare.sheets && got.sheets.length >= bare.sheets.length)) return bare;
+  return { ...got, sheets: got.sheets.map((s) => ({ ...s, ...matesIn(s.own, plain[s.own.reduce((m, k) => m | (1 << k), 0)]! >= 0) })) };
+  /** 그 장을 앉히는 데 드는 짝: 하나로 되면 하나, 아니면 서로 겹치지 않는 둘이나 셋 */
+  function matesIn(own: readonly number[], apart: boolean): { mates?: [number, number][] } {
+    if (apart) return {};
+    const mine = pairs.filter((p) => own.includes(p.a) && own.includes(p.b));
+    const l = own.map((k) => sizes[k]!);
+    const goes = (some: readonly Pair[]): boolean => fits(shapesOf(l, kerf, free, some.map((p) => ({ ...p, a: own.indexOf(p.a), b: own.indexOf(p.b) }))).at(-1)!) >= 0;
+    let line: Pair[][] = mine.map((p) => [p]);
+    while (line.length) {
+      const hit = line.find(goes);
+      if (hit) return { mates: hit.map((p) => [p.a, p.b]) };
+      line = line.flatMap((some) => mine.filter((p) => p.a > some.at(-1)!.a && some.every((q) => ![q.a, q.b].some((k) => k === p.a || k === p.b))).map((p) => [...some, p]));
+    }
+    return {};
+  }
+  function packed(of: readonly number[]): { sheets: Plan['sheets']; exact: boolean } {
   /** 모인 것마다의 가장 적은 장과, 마지막 장에 든 것. 같으면 넓이가 작은 원판 */
   const least: { n: number; area: number; last: number }[] = [{ n: 0, area: 0, last: 0 }];
   for (let set = 1; set < 1 << n; set++) {
@@ -395,6 +434,7 @@ export function packAll(pieces: readonly Pick<Piece, 'size' | 'why'>[], { sheets
   const out: { of: number; own: number[] }[] = [];
   for (let set = (1 << n) - 1; set; set ^= least[set]!.last) { if (!Number.isFinite(least[set]!.n)) return { sheets: null, exact: true }; const p = least[set]!.last; out.push({ of: of[p]!, own: pieces.flatMap((_, k) => (p & (1 << k) ? [k] : [])) }); }
   return { sheets: out.sort((a, b) => a.own[0]! - b.own[0]!), exact: true };
+  }
 }
 
 // ───────────────────────── 나눔 찾기 ─────────────────────────
@@ -578,7 +618,7 @@ export function* findPlan(top: Top, shape: Shape, rules: TopRules): Generator<vo
     const seams = l.map((k) => list[k]!);
     // 원판의 수는 토막의 크기에만 달렸다
     const pieces = Array.from({ length: n + 1 }, (_, k) => fitPiece(top, shape, rules, seams[k - 1] ?? null, seams[k] ?? null, k ? chords.get(seams[k - 1]!)! : null, seams[k] ? chords.get(seams[k]!)! : null));
-    const key = pieces.map((p) => p.size.map((v) => v.toFixed(2)).join()).join(' ');
+    const key = pieces.map((p) => `${p.size.map((v) => v.toFixed(2)).join()}${p.flat ? `/${p.flat.map((q) => (q[0] - p.flat![0]![0]).toFixed(1)).join()}` : ''}`).join(' ');
     let sheets = cache.get(key);
     if (sheets === undefined) cache.set(key, (sheets = amount(packAll(pieces, rules))));
     if (sheets > mark[0] + 0.05) continue;

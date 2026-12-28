@@ -32,7 +32,7 @@
  * - 593차: 부품마다 고른 90° 돌리기는 이 파일의 것으로 기억한다(keep.ts). 568차에 기억하지 않은 까닭은 다른 파일의 같은 이름 부품을 돌리게 되어서였다
  * - 셈과 DXF 쓰기는 화면이 멈추지 않게 조금씩 나눠 하고 멈출 수 있다. 부품이나 장수가 많아도 자르지 않는다 — 그림은 몇 장씩 「더 보기」로 끝까지
  */
-import { freshOf, isOver, misfit, nestLots, nestSteps, OFFCUT, offcutsOf, ordered, overOf, poolSteps, type PoolWay, rankSheets, sizeOf, usable, type NestBoard, type NestLeft, type NestLot, type NestPiece, type NestPlace, type NestPlan, type NestScrap, type NestSetup, type NestSheet, type Turn, type TurnPick } from '../convert/nest';
+import { freshOf, isOver, misfit, nestLots, nestSteps, OFFCUT, offcutsOf, ordered, overOf, poolSteps, type PoolWay, rankSheets, sizeOf, totals, usable, type NestBoard, type NestGroup, type NestLeft, type NestLot, type NestPiece, type NestPlace, type NestPlan, type NestScrap, type NestSetup, type NestSheet, type Turn, type TurnPick } from '../convert/nest';
 import { moved, nestDxfSteps, type SawLine } from '../convert/nestdxf';
 import { MESH_MIME } from '../convert/rules';
 import { marksOf, type SawBoard, type SawBox, sawOrder, type SawPlan, type SawRules } from '../convert/sequence';
@@ -51,12 +51,13 @@ import type { EdgeView, PlateCut } from './edgeview';
 import { outlinePath } from './labelview';
 import type { KeptTurn } from './keep';
 import { type Block, blockOf, blockRow, type MatchAsk, type Matched, type Rect, spreadBlocks, worst } from '../convert/match';
+import { clumps, type Mated, mateOf, paired, pairName, slanted, trimmedBy } from '../convert/mitre';
 import { aimOf, cutKeys, handed, type HeldRest, holesOf, idKey, isHeld, joinLaid, type Laid, type LaidSheet, outOf, type Seated, seatLaid, sheetOf, sparesOf, spoiled, type Spot } from './laid';
 import { type Owners, seatsOf, type Seats, type Unit, unitNo, unitNos } from './owners';
 import { groupSection, hint } from './panel';
 import { noOf, noText, noTextOf, SITE, siteLetter } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
-import { inked, rimTexts } from './platetext';
+import { inked, put, rimTexts } from './platetext';
 import type { PartPrints, PlateList, PlateLoop, PlateRow } from './protocol';
 import type { Picks, RecutView, Spare } from './recut';
 import type { RouteInput, RouteWorks } from './routejob';
@@ -109,6 +110,8 @@ const label = (f: Field, unit: string): string =>
 /** 한 번에 그리는 원판 그림과 앉히지 못한 줄의 수 */
 const SHEETS = 10;
 const LEFT = 50;
+/** 맞물려 볼 짝의 수. 짝을 하나 늘릴 때마다 그 묶음을 다시 앉힌다 */
+const PAIRS = 12;
 /** 한 번에 보이는 묶음의 칸 */
 const LOTS = 12;
 /** 한 번에 보이는 부품의 돌리기 */
@@ -123,7 +126,7 @@ const title = (r: PlateRow): Mixed => (r.names.length > 1 ? mix`${nameText(r.nam
 /** 이름 하나의 글(CSV·DXF) */
 const plain = (s: string): string => (isAppName(s) ? uiText(s) : s);
 /** 611차: 무늬를 이은 판의 묶음과 몇째: 「무늬 A 1/3」. 아니면 빈 글 */
-export const matchText = (m: Pick<Matched, 'name' | 'k' | 'n'> | undefined): string => (m ? mixText(mix`무늬 ${F(`${m.name} ${m.k}/${m.n}`)}`) : '');
+export const matchText = (m: Pick<Matched, 'name' | 'k' | 'n'> | undefined): string => (!m ? '' : paired(m) ? mixText([`맞물림 ${m.name.slice(1)}`]) : mixText(mix`무늬 ${F(`${m.name} ${m.k}/${m.n}`)}`));
 
 /** 글의 폭(글자 높이의 배) */
 const em = (s: string): number => [...s].reduce((w, c) => w + (c.codePointAt(0)! >= 0x1100 ? 1 : 0.6), 0);
@@ -146,7 +149,7 @@ export function sheetSvg({ pieces, cuts, scrap, laid }: NestSheet, length: numbe
   const out: string[] = [];
   for (const p of pieces) {
     const { row, x, y, dx, dy } = p;
-    parts.push(`M${n(x)} ${n(width - y - dy)}h${n(dx)}v${n(dy)}h${n(-dx)}z`);
+    parts.push(paired(p.match) ? `M${trimmedBy(p, cuts).map((q) => `${n(q[0])} ${n(width - q[1])}`).join('L')}z` : `M${n(x)} ${n(width - y - dy)}h${n(dx)}v${n(dy)}h${n(-dx)}z`);
     const no = String(noAt(row));
     const size = Math.min(most, 0.8 * dy, (1.4 * dx) / no.length);
     if (size <= 0.45 * most) continue;
@@ -387,7 +390,7 @@ export class NestView {
   /** 612차: 톱의 한계와 고른 것, 잘못 친 칸, 장마다 지은 차례, 펴 둔 장들 */
   private pick: SawPick;
   private readonly sawBad = new Map<SawLimit | 'stack', string>();
-  private readonly saws = new WeakMap<NestSheet, { rules: string; marks: readonly number[] | undefined; board: SawBoard; plan: SawPlan }>();
+  private readonly saws = new WeakMap<NestSheet, { rules: string; marks: readonly number[] | undefined; board: SawBoard; plan: SawPlan; own?: number[][] }>();
   private sawOpen = false;
   /** 624차: 라우터 프로그램의 조각과, 폈는가, 받지 못했는가 */
   private router: RouteView | null = null;
@@ -704,7 +707,11 @@ export class NestView {
       if (!last) return;
       // 609차: 급한 현장의 부품이 든 장부터 번호를 준다(재질의 묶음을 넘어)
       const rank = way ? (s: NestSheet): number => (s.pieces.some((p) => way.rush(p.row)) ? 0 : 1) : null;
-      const own = made.list.length ? spreadBlocks(last, used.length, made.list, (k) => made.under[k]!, flip) : last;
+      const whole = made.list.length ? spreadBlocks(last, used.length, made.list, (k) => made.under[k]!, flip) : last;
+      // 629차: 비스듬히 끝난 부품 둘씩을 맞물려 앉혀 새 원판이 주는 묶음만 다시 앉힌다
+      const leaning = way ? [] : this.leaning(whole, used, v);
+      const own = !leaning.length ? whole : await this.run(this.mated(whole, leaning, used, v, add(scraps, v.spares), (row) => Array.from({ length: this.list!.rows[row]!.count }, (_, k) => k).filter((k) => free(row, k) && !made.list.some((b) => b.ask.pieces.some((p) => p.row === row && p.nth === k)))));
+      if (!own) return;
       const plan = held ? joinLaid(own, held.list, this.boardsNow(v, held.list), rank, flip) : own;
       this.matched = asks.length || this.host.match?.() ? { sign: this.matchSign(asks), blocks: made.list, without: bare && this.spent(bare.plan) } : null;
       const now = this.spent(own);
@@ -786,7 +793,78 @@ export class NestView {
   }
   /** 무늬를 이은 판이 든 배치인가 */
   private runs(plan: NestPlan): boolean {
-    return plan.groups.some((g) => g.sheets.some((s) => s.pieces.some((p) => p.match)));
+    return plan.groups.some((g) => g.sheets.some((s) => s.pieces.some((p) => p.match && !paired(p.match))));
+  }
+  /** 새 원판이 둘 넘게 드는 묶음의, 비스듬히 끝난 줄과 그 윤곽(mm). 짧은 쪽이 결인 줄은 뺀다 */
+  private leaning(plan: NestPlan, rows: readonly PlateRow[], v: Exclude<ReturnType<NestView['read']>, Wrong>): { row: number; ring: [number, number][]; mats: string }[] {
+    const own = [...new Set(plan.groups.filter((g) => freshOf(g.sheets) > 1).flatMap((g) => g.sheets.flatMap((s) => s.pieces.flatMap((p) => (p.match || v.turns.get(p.row) === 'cross' ? [] : [p.row])))))];
+    if (!own.length) return [];
+    const loops = this.edges.pieces();
+    const per = this.list!.unit === 'in' ? 25.4 : 1;
+    return own.flatMap((row) => {
+      const ring = (loops[row]?.find((l) => l.layer === 'OUTLINE')?.segs ?? []).flatMap((s): [number, number][] => {
+        if (s.kind === 'line') return [[s.a[0] * per, s.a[1] * per]];
+        const [from, to] = s.kind === 'arc' ? [s.from, s.to] : [0, 2 * Math.PI];
+        const by = to > from ? to - from : to - from + 2 * Math.PI;
+        const n = Math.max(2, Math.ceil(by / 0.1));
+        return Array.from({ length: n + 1 }, (_, k) => { const t = from + (by * k) / n; return [(s.c[0] + s.r * Math.cos(t)) * per, (s.c[1] + s.r * Math.sin(t)) * per]; });
+      });
+      return ring.length > 2 && slanted(ring) ? [{ row, ring, mats: JSON.stringify(rows[row]!.mats) }] : [];
+    });
+  }
+  /**
+   * 629차: 비스듬히 끝난 부품 둘을 마주 대어(반 바퀴만 돌린다) 네모 하나로 앉혀 본다. 새 원판이 줄 때만 그 묶음의 배치를 바꾼다. 많이 줄어드는 짝부터 하나씩 늘려 보고, 원판이 가장 적은 것 가운데 짝이 가장 적은 것이다. spare: 줄마다 앉힐 부품들의 몇째
+   * 일의 양: 비스듬한 줄의 수의 제곱 + 그 묶음을 짝의 수만큼 다시 앉히는 셈
+   */
+  private *mated(plan: NestPlan, leaning: readonly { row: number; ring: [number, number][]; mats: string }[], rows: readonly PlateRow[], v: Exclude<ReturnType<NestView['read']>, Wrong>, scraps: ReadonlyMap<string, readonly NestScrap[]>, spare: (row: number) => number[]): Generator<void, NestPlan> {
+    let pairs = 0;
+    const groups: NestGroup[] = [];
+    for (const g of plan.groups) {
+      groups.push(g);
+      const fresh = freshOf(g.sheets);
+      if (fresh < 2) continue;
+      const s = this.boardFor(g.sheets[0]!.pieces[0]!.row, v);
+      const own = [...new Set(g.sheets.flatMap((x) => x.pieces.flatMap((p) => (p.match ? [] : [p.row]))))];
+      const lean = leaning.filter((x) => own.includes(x.row));
+      const kinds = lean.flatMap((a, i) => lean.slice(i).flatMap((b) => { const got = a.mats === b.mats ? mateOf(a.ring, b.ring, s.kerf) : null; return got && !misfit(got.size, usable(s, s), false) ? [{ a: a.row, b: b.row, got, saves: got.less * Math.min(got.size[0], got.size[1]) }] : []; })).sort((p, q) => q.saves - p.saves);
+      yield;
+      const left = new Map(lean.map(({ row }) => [row, spare(row)]));
+      const list: { a: [number, number]; b: [number, number]; got: Mated }[] = [];
+      for (const { a, b, got } of kinds) while (list.length < PAIRS && left.get(a)!.length && left.get(b)!.length > +(a === b)) list.push({ a: [a, left.get(a)!.pop()!], b: [b, left.get(b)!.pop()!], got });
+      let best: { sheets: NestGroup; n: number; fresh: number } | null = null;
+      const mine = new Set(own);
+      for (let n = 1; n <= list.length; n++) {
+        const some = list.slice(0, n);
+        const less = new Map<number, number>();
+        for (const x of some) for (const [row] of [x.a, x.b]) less.set(row, (less.get(row) ?? 0) + 1);
+        const pool = [...rows.map((r, row) => ({ ...r, count: mine.has(row) ? spare(row).length - (less.get(row) ?? 0) : 0 })), ...some.map(({ a, got }): PlateRow => ({ ...rows[a[0]]!, count: 1, size: [got.size[0], got.size[1], rows[a[0]]!.size[2]], edges: [], nodes: [], holes: 0, depths: [], no: 0 }))];
+        const got: NestPlan = yield* nestSteps(pool, v.setup, v.own, new Map([...v.turns, ...some.map((_, k) => [rows.length + k, false] as const)]), null, scraps);
+        const to = got.groups[0];
+        if (got.groups.length === 1 && !got.left.some((x) => mine.has(x.row) || x.row >= rows.length) && freshOf(to!.sheets) < (best?.fresh ?? fresh)) best = { sheets: to!, n, fresh: freshOf(to!.sheets) };
+      }
+      // 무늬를 이은 덩이가 든 묶음은 그 덩이까지 다시 앉히지 못한다
+      if (!best || g.sheets.some((x) => x.pieces.some((p) => p.match))) continue;
+      const from = pairs;
+      pairs += best.n;
+      groups[groups.length - 1] = { ...best.sheets, over: new Set([...best.sheets.over].filter((row) => row < rows.length)), sheets: best.sheets.sheets.map((sheet): NestSheet => {
+        const out: NestSheet = { ...sheet, pieces: [], cuts: [...sheet.cuts] };
+        for (const p of sheet.pieces) {
+          if (p.row < rows.length) { out.pieces.push(p); continue; }
+          const { a, b, got: { size: [w], seats, line: [x0, y0, x1, y1] } } = list[p.row - rows.length]!;
+          // 뒤집어 놓는 줄이면 덩이도 좌우를 바꾼다
+          const down = best!.sheets.over.has(p.row);
+          [a, b].forEach(([row, nth], k) => {
+            const [dx, dy] = rows[row]!.size;
+            const q = seats[k]!;
+            out.pieces.push({ row, x: p.x + (down ? w - q.x - dx! : q.x), y: p.y + q.y, dx: dx!, dy: dy!, turned: false, match: { name: pairName(from + p.row - rows.length + 1), k: k + 1, n: 2, nth, over: down, half: q.half } });
+          });
+          const at = (x: number): number => p.x + (down ? w - x : x);
+          out.cuts.push([at(x0), p.y + y0, at(x1), p.y + y1]);
+        }
+        return out;
+      }) };
+    }
+    return pairs ? { ...plan, groups, ...totals(groups) } : plan;
   }
   private matchSign(asks: readonly MatchAsk[]): string {
     return JSON.stringify(asks.map(({ name, grain, join, pieces }) => [name, grain, join, pieces.map(({ row, nth, at }) => [row, nth, ...at.map((x) => Math.round(100 * x))])]));
@@ -856,7 +934,9 @@ export class NestView {
   }
   /** 배치 아래에 적을 말 */
   private matchNotes(plan: NestPlan): HTMLElement[] {
-    const pieces = plan.groups.flatMap((g) => g.sheets.flatMap((s) => s.pieces)).filter((p) => p.match);
+    const all = plan.groups.flatMap((g) => g.sheets.flatMap((s) => s.pieces));
+    const pieces = all.filter((p) => p.match && !paired(p.match));
+    const pairs = new Set(all.flatMap((p) => (paired(p.match) ? [p.match!.name] : []))).size;
     const asks = this.host.match?.()?.asks() ?? [];
     const { matched } = this;
     const { name: unit } = plainUnit(this.d.units);
@@ -869,6 +949,7 @@ export class NestView {
       ...(w ? [h('p', { class: 'hint nest-match-cost' }, w.fresh < 0 ? `무늬를 잇느라 더 드는 새 원판 ${fmtCount(-w.fresh)}장 · 늘어난 버리는 자리 ${m2(-w.area)}` : '무늬를 이어도 새 원판은 늘지 않습니다.')] : []),
       ...(matched?.blocks.length ? [hint(off > 0.05 ? `무늬를 이은 자리의 가장 큰 어긋남: ${this.len(off)} ${unit}` : '무늬를 이은 자리는 모두 어긋남 없이 이어집니다.')] : []),
       ...(pieces.length ? [hint('무늬를 이은 부품은 번호가 같아도 서로 바꾸지 마세요. 차례는 앞에서 보아 왼쪽부터, 위부터입니다.')] : []),
+      ...(pairs ? [h('p', { class: 'hint nest-pairs' }, `비스듬히 끝난 부품 ${fmtCount(pairs)}쌍을 마주 대어 앉혀 새 원판이 줄었습니다. 둘을 함께 네모로 켠 다음, 배치도의 비스듬한 줄로 잘라 나눕니다.`)] : []),
     ];
   }
   /** 번호 아래에 적을 글: 무늬의 묶음, 그다음 가구 */
@@ -889,18 +970,23 @@ export class NestView {
     return { first, far, long, tidy, step: plainUnit(this.d.units).per / 10 ** this.sawDigits };
   }
   /** 장 하나를 켜는 차례. held: 굳은 장이면 적어 둔 차례를 따라간다 */
-  private sequence(plan: NestPlan, group: NestPlan['groups'][number], sheet: NestSheet, held: boolean): { board: SawBoard; plan: SawPlan } {
+  private sequence(plan: NestPlan, group: NestPlan['groups'][number], sheet: NestSheet, held: boolean): { board: SawBoard; plan: SawPlan; own?: number[][] } {
     const rules = this.sawRules();
     const [ruled, marks] = [JSON.stringify(rules), held ? sheet.saw : undefined];
     let made = this.saws.get(sheet);
     if (made?.rules !== ruled || made.marks !== marks) {
       const { length, width } = sizeOf(group, sheet);
       const box = (what: SawBox['what']) => ({ x, y, dx, dy }: Pick<NestPiece, 'x' | 'y' | 'dx' | 'dy'>): SawBox => ({ what, x, y, dx, dy });
+      const each = [...sheet.pieces.map(box('part')), ...(sheet.laid?.used ?? []).map(box('gone')), ...offcutsOf(sheet, this.unit).map((r) => box('rest')({ x: r.x, y: r.y, dx: r.length, dy: r.width }))];
+      // 629차: 맞물린 짝은 네모 하나로 켠다. own: 켤 네모마다 거기 든 것들
+      const own = sheet.pieces.some((p) => paired(p.match)) ? clumps(each) : null;
       const board: SawBoard = {
         size: [length, width], kerf: sheet.laid?.board.kerf ?? group.board.kerf ?? plan.setup.kerf, tape: sheet.scrap?.tape ?? 0,
-        boxes: [...sheet.pieces.map(box('part')), ...(sheet.laid?.used ?? []).map(box('gone')), ...offcutsOf(sheet, this.unit).map((r) => box('rest')({ x: r.x, y: r.y, dx: r.length, dy: r.width }))],
+        boxes: own ? own.map(({ own: l, box: b }) => ({ what: l.some((i) => each[i]!.what === 'part') ? 'part' : each[l[0]!]!.what, ...b })) : each,
       };
-      this.saws.set(sheet, (made = { rules: ruled, marks, board, plan: sawOrder(board, rules, marks) }));
+      const sawn = sawOrder(board, rules, marks);
+      if (own) { const when = each.map(() => -1); own.forEach(({ own: l }, k) => { for (const i of l) when[i] = sawn.when[k]!; }); sawn.when = when; }
+      this.saws.set(sheet, (made = { rules: ruled, marks, board, plan: sawn, ...(own ? { own: own.map((x) => x.own) } : {}) }));
     }
     return made;
   }
@@ -911,14 +997,19 @@ export class NestView {
     const over = overOf(group, sheet);
     const { pieces, laid } = sheet;
     const limit = (f: SawLimit): string => { const v = this.sawRules()[f]; return v ? `${len(v)} ${unit}` : ''; };
-    const no = (i: number): string => (i < pieces.length ? noTextOf(rows, pieces[i]!.row) : noText(laid!.used[i - pieces.length]!.no));
+    const one = (i: number): string => (i < pieces.length ? noTextOf(rows, pieces[i]!.row) : noText(laid!.used[i - pieces.length]!.no));
+    const { own, ...made } = this.sequence(plan, group, sheet, held);
+    const no = (i: number): string => (own ? own[i]!.map(one).join('+') : one(i));
     return {
-      ...this.sequence(plan, group, sheet, held), step: per / 10 ** this.sawDigits, len, unit, no, far: limit('far'), long: limit('long'),
-      name: (i) => {
+      ...made, step: per / 10 ** this.sawDigits, len, unit, no, far: limit('far'), long: limit('long'),
+      name: (at) => {
+        const both = '맞물린 두 부품. 네모로 켠 다음 배치도의 비스듬한 줄로 잘라 나눔';
+        if (own && own[at]!.length > 1) return mix`${F(mixText([`${no(at)}번`]))} ${put([both])}`;
+        const i = own ? own[at]![0]! : at;
         const p = pieces[i];
-        if (!p) return laid && i < pieces.length + laid.used.length ? [`${no(i)}번이 있던 자리`] : ['자르고 남는 토막'];
+        if (!p) return laid && i < pieces.length + laid.used.length ? [`${one(i)}번이 있던 자리`] : ['자르고 남는 토막'];
         const u = seats ? unitNo(seats.of.get(p) ?? null) : '';
-        return joinMixed([mix`${F(mixText([`${no(i)}번`]))} ${title(rows[p.row]!)}`, ...(p.match ? [[F(matchText(p.match))]] : []), ...(u ? [[F(u)]] : []), [`${len(p.dx)} × ${len(p.dy)} ${unit}`], [isOver(over, p) ? '앞면이 아래' : '앞면이 위'], ...(p.turned ? [['90° 돌림']] : []), ...(p.match?.half ? [['반 바퀴 돌림']] : [])]);
+        return joinMixed([mix`${F(mixText([`${one(i)}번`]))} ${title(rows[p.row]!)}`, ...(p.match ? [[F(matchText(p.match))]] : []), ...(u ? [[F(u)]] : []), [`${len(p.dx)} × ${len(p.dy)} ${unit}`], [isOver(over, p) ? '앞면이 아래' : '앞면이 위'], ...(p.turned ? [['90° 돌림']] : []), ...(p.match?.half ? [['반 바퀴 돌림']] : [])]);
       },
     };
   }
@@ -1966,14 +2057,14 @@ export class NestView {
       const over = [...new Set(sheet.pieces.filter((p) => isOver(turned, p)).map((p) => p.row))].sort((a, b) => a - b).map((row) => noTextOf(rows, row));
       // 611차: 무늬를 이은 묶음마다 차례대로의 번호
       const runs = new Map<string, NestPiece[]>();
-      for (const p of sheet.pieces) if (p.match) runs.set(p.match.name, [...(runs.get(p.match.name) ?? []), p]);
+      for (const p of sheet.pieces) if (p.match && !paired(p.match)) runs.set(p.match.name, [...(runs.get(p.match.name) ?? []), p]);
       const taped = edges.chosen.size
         ? sheet.pieces.flatMap((p) => edgesOf(p.row).map((l): PlateLoop => ({ ...l, segs: l.segs.map((s) => moved(s, isOver(turned, p), p.turned, [rows[p.row]!.size[0] / per, rows[p.row]!.size[1] / per], [p.x / per, p.y / per], p.match?.half)) })))
         : [];
       // 612차: 인쇄에는 점선 대신 켜는 줄과 그 번호
       const stack = stacks.get(sheet)!;
       const saw = paper && this.pick.print ? this.told(plan, g, sheet, held) : null;
-      const drawn = saw && !saw.plan.stuck ? { ...sheet, cuts: sawCuts(saw.plan) } : sheet;
+      const drawn = saw && !saw.plan.stuck ? { ...sheet, cuts: [...sawCuts(saw.plan), ...sheet.cuts.filter(([x0, y0, x1, y1]) => Math.abs(x1 - x0) > 0.05 && Math.abs(y1 - y0) > 0.05)] } : sheet;
       const plain = sheetSvg(drawn, length, width, rest, { d: outlinePath(taped), per }, this.tagOf(seats), (row) => noTextOf(rows, row), this.host.tint);
       const pic = saw && !saw.plan.stuck ? plain.replace('</svg>', () => `${sawNumbers(saw.plan, length, width)}</svg>`) : plain;
       const twin = stack[0]!.sheet !== sheet;

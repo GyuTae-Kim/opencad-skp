@@ -352,6 +352,16 @@ const RAW: Record<string, string> = {
   'fitview.ts F(nos.join(\', \'))': '번호 — 가구 번호(묶지 않는다)',
   'fitview.ts F(letterOf(x.wall))': '글자 — 벽의 이름(A · B)',
   'fitview.ts F(letterOf(this.here!.wall))': '글자 — 〃',
+  // 629차: 함께 맞추는 벽 — 벽의 이름, 귀의 각(fmtNum), 가구의 뒤와 벽 사이, 모자란 폭, 배부름이 다른 만큼
+  'fitview.ts F(letterOf(this.world!.walls[k]!.wall))': '글자 — 〃',
+  'fitview.ts deg(own[0]!)': '수 도우미 — 각(fmtNum)',
+  'fitview.ts deg(v!)': '수 도우미 — 각(fmtNum)',
+  'fitview.ts this.len(by)': '수 도우미 — 받은 단위로 적은 길이(this.len)',
+  'fitview.ts this.len(left)': '수 도우미 — 〃',
+  'fitview.ts this.len(right)': '수 도우미 — 〃',
+  'fitview.ts this.len(room.short.by)': '수 도우미 — 〃',
+  // 629차: 마주 대어 앉힌 짝의 번호(한 묶음에 열둘까지)
+  'nestview.ts m.name.slice(1)': '번호 — 짝의 차례(묶지 않는다)',
   'fitview.ts a': '수 도우미 — 받은 단위로 적은 길이(this.len)',
   'fitview.ts b': '수 도우미 — 받은 단위로 적은 길이(this.len)',
   'fitview.ts c': '수 도우미 — 받은 단위로 적은 길이(this.len)',

@@ -565,14 +565,15 @@ function opened({ body }: Put, no: Int32Array, parts: readonly Placed[], all: Re
 }
 
 /** 지은 장면에서 부품을 찾는다. 크기 바꾸기 · 마감 · 벽에 맞추기를 함께 물었으면 이 장면에 한다 */
-export async function runPlates(ask: RunAsk, name: string, scope: MeshScope, job: typeof Job): Promise<MeshResult> {
-  const { scene, run } = await runScene(ask, job.sizedPlates);
+export async function runPlates(ask: RunAsk, name: string, scope: MeshScope, job: typeof Job, /** 629차: 지은 부엌과 앞의 고침까지 한 장면을 나눠 쓴다 */ had?: { built?: Awaited<ReturnType<typeof runScene>>; memo: Job.FitMemo }): Promise<MeshResult> {
+  const { scene, run } = had?.built ?? (await runScene(ask, job.sizedPlates));
+  if (had) had.built = { scene, run };
   if (!scene) return { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none', run };
   const { run: _, ...plates } = scope.plates!;
   void _;
   if (plates.size) return job.sizedPlates(scene, name, { ...scope, plates });
   if (plates.finish) return job.finishedPlates(scene, name, { ...scope, plates });
-  if (plates.fit) return job.fittedPlates(scene, name, { ...scope, plates });
+  if (plates.fit) return job.fittedPlates(scene, name, { ...scope, plates }, had?.memo);
   const { meshes, lines, meta } = scene;
   return { ...job.sceneToPlates(scene, name, whole(scene, plates)), run, made: { meshes, lines, meta: meta as Record<string, unknown> } };
 }

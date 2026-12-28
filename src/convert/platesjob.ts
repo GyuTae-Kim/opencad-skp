@@ -156,17 +156,34 @@ export async function finishedPlates(scene: Scene3d, name: string, scope: MeshSc
   const { tree, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
   return { ...out, made: { meshes, lines, meta: { tree, faceRuns, segmentCurves, materialStats } } };
 }
+/** 629차: 차례로 하는 고침이 나눠 쓰는 것: 지금까지 한 고침의 글과 저마다의 장면. 장면은 바꾸지 않고 새로 짓는다 */
+export interface FitMemo {
+  sign: string;
+  asks: string[];
+  made: ReturnType<typeof import('./fit').fitScene>[];
+}
 /** 616차: 필러와 걸레받이를 더하고 구멍을 뚫은 장면(fit.ts)에서 같은 길로 부품을 다시 찾는다. 628차: 앞에 한 고침(past)이 있으면 처음 장면에서 차례로 한 다음에 한다. 저마다 앞의 것까지 고친 장면에서 부품을 다시 찾으므로, 깎인 상판의 구멍과 이음도 한 번 고칠 때와 같은 길이다 */
-export async function fittedPlates(first: Scene3d, name: string, scope: MeshScope): Promise<MeshResult> {
+export async function fittedPlates(first: Scene3d, name: string, scope: MeshScope, memo?: FitMemo): Promise<MeshResult> {
   const { fitScene } = await import('./fit');
-  const { fit: ask, past = [], ...plates } = scope.plates!;
+  const { fit: ask, past = [], hold: _, ...plates } = scope.plates!;
+  void _;
   checkScope(first, scope);
   const none: MeshResult = { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' };
   let [scene, at] = [first, scope];
+  // 629차: 앞에서 이미 한 고침은 그 장면에서 이어 한다. 범위가 다르면 처음부터다
+  const sign = memo && JSON.stringify([scope.parts, plates.guess]);
+  if (memo && memo.sign !== sign) [memo.sign, memo.asks, memo.made] = [sign!, [], []];
+  const asks = memo ? [...past, ask!].map((x) => JSON.stringify(x)) : [];
+  let done = 0;
   const step = (own: FitAsk): ReturnType<typeof fitScene> | null => {
-    const was = scenePlates(scene, at);
-    if (!was) return null;
-    const got = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), own, at.parts);
+    let got = memo?.asks[done] === asks[done] ? memo?.made[done] : undefined;
+    if (!got) {
+      const was = scenePlates(scene, at);
+      if (!was) return null;
+      got = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), own, at.parts);
+      if (memo) { memo.asks.splice(done, Infinity, asks[done]!); memo.made.splice(done, Infinity, got); }
+    }
+    done++;
     [scene, at] = [got.scene, { ...scope, parts: got.parts, meshes: got.scene.meshes.length, triangles: got.scene.meshes.reduce((n, m) => n + triCount(m), 0), plates }];
     return got;
   };

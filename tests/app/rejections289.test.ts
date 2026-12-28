@@ -184,7 +184,7 @@ const VOID_SITES: Record<string, How> = {
   'platesview.ts this.toggleFit': { n: 2, inner: [['src/app/platesview.ts', 'makeFit', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'fitview.ts this.run': { n: 3, inner: [['src/app/fitview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'fitview.ts this.furn.remember': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
-  'fitview.ts this.doors': { n: 4, inner: [['src/app/fitview.ts', 'doors', /await pace\([\s\S]*\} catch \(e\) \{/]] },
+  'fitview.ts this.doors': { n: 5, inner: [['src/app/fitview.ts', 'doors', /await pace\([\s\S]*\} catch \(e\) \{/]] },
   'fitview.ts this.load': { n: 1, inner: [['src/app/fitview.ts', 'load', /await file\.text\(\)\);\s*\} catch \(e\) \{/]] },
   'fitview.ts this.build': { n: 2, inner: [['src/app/fitview.ts', 'build', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
   'fitview.ts this.dxf': { n: 1, inner: [['src/app/fitview.ts', 'dxf', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.said = /]] },

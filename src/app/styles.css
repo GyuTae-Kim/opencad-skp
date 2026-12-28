@@ -6458,6 +6458,15 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   font-weight: 600;
 }
 
+/* 629차: 맞추는 벽의 목록. 지금 칸을 고치는 벽과, 함께 놓은 것에서 알 것 */
+.fit-walls li[aria-current] .deed-name {
+  font-weight: 600;
+}
+
+.fit-together li {
+  display: list-item;
+}
+
 /* 624차 라우터 프로그램: 그림은 종이처럼 흰 바탕에. 길은 공구마다 색과 선의 꼴이 다르다(routepaper.ts) */
 .route-slot > .route {
   margin-top: 6px;
