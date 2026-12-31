@@ -79,10 +79,10 @@ export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope
   const was = scenePlates(scene, scope);
   const none: MeshResult = { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: was ? was.list : 'none' };
   if (!was) return none;
-  const { report, scene: next, parts, before, checks } = resizeScene(scene, was, ask!);
+  const { report, scene: next, parts, before, checks } = resizeScene(scene, was, ask!, scope.parts);
   if (!next || !parts || !before) return { ...none, sized: report };
   const mm = mmPerSceneUnit(scene.units);
-  const read = (x: { scene: Scene3d; parts: MeshScope['parts'] }, cross?: Parameters<typeof scenePlates>[2]): MeshResult => sceneToPlates(x.scene, name, { ...scope, parts: x.parts, hidden: 0, meshes: x.scene.meshes.length, triangles: x.scene.meshes.reduce((n, m) => n + triCount(m), 0), plates }, cross);
+  const read = (x: { scene: Scene3d; parts: MeshScope['parts'] }, cross?: Parameters<typeof scenePlates>[2]): MeshResult => sceneToPlates(x.scene, name, { ...scope, parts: x.parts, hidden: ask!.rest && x.scene === next ? scope.hidden : 0, meshes: x.scene.meshes.length, triangles: x.scene.meshes.reduce((n, m) => n + triCount(m), 0), plates }, cross);
   const { sits, crossed } = crossedIn(next, report, checks, mm);
   const [old, out] = [read(before), read({ scene: next, parts }, crossed)];
   if (typeof old.plates !== 'object' || typeof out.plates !== 'object') return { ...none, sized: { ...report, stops: [{ why: 'lost', axis: 0 }] } };
@@ -135,8 +135,8 @@ export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope
     if (why) report.worse.push({ a, b, why });
   }
   const { meshes, lines, meta } = next;
-  const { tree, faceRuns, segmentCurves } = meta as Record<string, unknown>;
-  return { ...out, sized: { ...report, scene: { meshes, lines, meta: { tree, faceRuns, segmentCurves } } } };
+  const { tree, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
+  return { ...out, sized: { ...report, scene: { meshes, lines, meta: { tree, faceRuns, segmentCurves, ...(ask!.rest ? { materialStats } : {}) } } } };
 }
 
 /** 615차: 긴 쪽이 바뀐 판은 처음의 결을 지킨다. 같은 크기가 된 다른 판과 한 줄로 묶이지 않는다. crossed: 그런 부품인가(없으면 undefined), sits: 상자가 셈한 자리에 있나(장면의 좌표) */
@@ -190,7 +190,7 @@ export async function fittedPlates(first: Scene3d, name: string, scope: MeshScop
       const was = scenePlates(scene, at, cross);
       if (!was) return null;
       if ('size' in own) {
-        const { report, scene: next, parts, checks } = resizeScene!(scene, was, own.size);
+        const { report, scene: next, parts, checks } = resizeScene!(scene, was, own.size, at.parts);
         if (!next || !parts) return null;
         const { crossed } = crossedIn(next, report, checks, mmPerSceneUnit(scene.units));
         got = { scene: next, parts, stops: [], kept: [], whole: [], unsplit: [], ...(crossed ? { crossed } : {}) };

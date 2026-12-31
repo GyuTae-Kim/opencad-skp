@@ -42,10 +42,10 @@ describe('609차: 모으기', () => {
     const cells = Array.from({ length: 8 }, (_, k): [number, number, 0 | 1] => [k === 1 ? 2 : 0, k === 2 ? 1 : 0, 1]);
     const one = job(1, [[1, [500, 500, 18], '참나무', 1]], { sets: 2, goods: [], rails: [['A', 450, 3]], survey: [[1, cells], [-1, cells]] });
     const back = (x: Job): Pick<Job, 'rails' | 'survey'> => { const { job: got } = readPool(jobFile(x)) as { job: Job }; return { ...(got.rails ? { rails: got.rails } : {}), ...(got.survey ? { survey: got.survey } : {}) }; };
-    // 630차: 갈래 하나(가전의 자리)가 늘기 전에 저장한 여덟 칸도 읽는다. 없는 답은 보지 않은 것이 아니라 해당 없음이다
-    const now = [...cells, [0, 0, 0]];
+    // 630차: 갈래 하나(가전의 자리)가 늘기 전에 저장한 여덟 칸도, 631차: 벽에 거는 고정이 늘기 전의 아홉 칸도 읽는다. 없는 답은 보지 않은 것이 아니라 해당 없음이다
+    const now = [...cells, [0, 0, 0], [0, 0, 0]];
     expect(back(one)).toEqual({ rails: [['A', 450, 3]], survey: [[1, now], [-1, now]] });
-    expect(back({ ...one, rails: undefined, survey: [[1, [...cells, [1, 0, 1]]]] })).toEqual({ survey: [[1, [...cells, [1, 0, 1]]]] });
+    expect(back({ ...one, rails: undefined, survey: [[1, [...cells, [1, 0, 1]]]] })).toEqual({ survey: [[1, [...cells, [1, 0, 1], [0, 0, 0]]]] });
     expect(back({ ...one, rails: [['A', -1, 3]], survey: [[1, cells.slice(1)]] })).toEqual({});
     const none = { stock: () => null, kinds: () => [] } as unknown as Parameters<typeof poolNeeds>[1];
     const two = job(2, [[1, [500, 500, 18], '참나무', 1]], { goods: [], rails: [['A', 450, 1], ['A', 500, 1]] });

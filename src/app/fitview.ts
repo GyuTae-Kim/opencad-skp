@@ -68,6 +68,8 @@ export interface FitHost {
   /** 626차: 잰 값을 고쳤다 */
   fresh?(): void;
 }
+/** 재어 넣은 벽들(630차)과, 뒤벽에 난 콘센트 · 배관 · 환풍구의 네 귀(631차) */
+export interface Rounded { solids: Solid[]; names: Mixed[]; outlets: V3[]; things: { kind: Exclude<ThingKind, 'post'>; wall: string; ring: V3[] }[] }
 const SKIP = { 'data-i18n-skip': '' };
 /** 두 벽에 적은 한 콘센트로 볼 거리(mm) */
 const SAME = 10;
@@ -690,9 +692,9 @@ export class FitView {
     return { solids, names };
   }
   /** 630차: 잰 벽들과 콘센트를 점검의 좌표로(「가전이 들어갈 자리」가 쓴다). 화면에 그리지 않는 것에서만 부른다. 잰 벽이 없으면 빈 것, 멈췄으면 null */
-  async around(alive: () => boolean): Promise<{ solids: Solid[]; names: Mixed[]; outlets: V3[] } | null> {
+  async around(alive: () => boolean): Promise<Rounded | null> {
     this.clear();
-    const out: { solids: Solid[]; names: Mixed[]; outlets: V3[] } = { solids: [], names: [], outlets: [] };
+    const out: Rounded = { solids: [], names: [], outlets: [], things: [] };
     if (!this.list || !this.keep.kept?.fit?.walls.some((x) => measured(x.site))) return out;
     const installs = await this.host.installs();
     if (!alive() || !(await installs?.ready()) || !alive() || !installs!.placed) return null;
@@ -709,9 +711,15 @@ export class FitView {
       const [lines, to] = [this.lines_(), this.toModel(r)];
       for (const t of had.site.things) {
         const [x, z, w, tall] = [t.x, t.z, t.w, t.h];
-        if (t.kind !== 'outlet' || t.on !== 'back' || x === null || z === null || w === null || tall === null) continue;
-        const at = lines.inFrom(x + w / 2, z + tall / 2);
-        if (at !== null) out.outlets.push(to([at, lines.rear(at, z + tall / 2) ?? 0, z + tall / 2]));
+        // 배관은 둥글고 폭이 지름이다
+        const h2 = t.kind === 'pipe' ? w : tall;
+        if (t.kind === 'post' || t.on !== 'back' || x === null || z === null || w === null || h2 === null) continue;
+        const at = lines.inFrom(x + w / 2, z + h2 / 2);
+        if (at === null) continue;
+        const y = lines.rear(at, z + h2 / 2) ?? 0;
+        if (t.kind === 'outlet') out.outlets.push(to([at, y, z + h2 / 2]));
+        // 631차: 고정이 피할 네모(hangjob.ts)
+        out.things.push({ kind: t.kind, wall: wall.key, ring: [[at - w / 2, z], [at + w / 2, z], [at + w / 2, z + h2], [at - w / 2, z + h2]].map(([p, q]) => to([p!, y, q!])) });
       }
     }
     return out;

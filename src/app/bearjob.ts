@@ -87,8 +87,10 @@ export interface Tipped {
   high: number;
   poses: { pose: Pose; plain: Tip; pushed: Tip | null; moved: { own: number[]; go: (q: Float64Array) => Float64Array }[] }[];
   /** 619차: 벽에 건 장이면 자세마다 두 걸이의 힘과, 놓은 물건의 무게(하중을 넣지 않은 판이 있으면 null) */
-  hung?: { pose: Pose; plain: [Hook, Hook]; pushed: [Hook, Hook] | null }[];
+  hung?: { pose: Pose; plain: [Hook, Hook]; pushed: [Hook, Hook] | null; /** 631차: 그 자세의 무게들과 누르는 힘(그 가구의 틀) */ loads: Mass[]; push: { n: number; at: V3 } | null }[];
   goods?: number | null;
+  /** 631차: 밀도를 몰라 넣지 않은 판의 수(hangs를 주었을 때만) */
+  vague?: number;
 }
 const real = (m: ReadonlyMap<string, string>, key: string): number | null => { const v = Number(m.get(key)); return v > 0 ? v : null; };
 
@@ -199,21 +201,22 @@ function* firstOf(n: number, ok: (i: number) => boolean): Generator<void, number
 }
 
 /** 넘어짐. acts: 가구마다의 문의 여는 법(model.units의 차례) */
-export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'aparts'>, ask: BearAsk, v: BearValues, acts: readonly Acts[], /** 619차: 건 장에 놓은 물건을 셀 판들 */ sagged: readonly Sagged[] = []): Generator<void, Tipped[]> {
+export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'aparts'>, ask: BearAsk, v: BearValues, acts: readonly Acts[], /** 619차: 건 장에 놓은 물건을 셀 판들 */ sagged: readonly Sagged[] = [], /** 631차: 벽에 거는 가구(model.units의 몇째)를 사람이 정했다. 이것만 보고, 밀도를 모르는 판은 세기만 한다(hangjob.ts) */ hangs?: ReadonlySet<number>): Generator<void, Tipped[]> {
   const out: Tipped[] = [];
   const low = (unit: number): number => { const { ask: { own, hard }, sight } = model.units[unit]!; return [...own, ...hard].reduce((m, i) => Math.min(m, sight.of(i).lo[2]), Infinity); };
   const ground = model.units.reduce((m, _, i) => Math.min(m, low(i)), Infinity);
   for (const [unit, { ask: { own, hard }, sight, fronts }] of model.units.entries()) {
+    if (hangs && !hangs.has(unit)) continue;
     const floor = low(unit);
     const all = [...own, ...hard];
     const none = { unit, kg: 0, bare: 0, back: 0, high: 0, poses: [] };
-    const hung = floor > ground + 200;
+    const hung = hangs ? true : floor > ground + 200;
     if (hung && v.hook == null) { out.push({ ...none, lack: 'hung' }); continue; }
     const moving = new Set([...fronts.leaves, ...fronts.drawers].flatMap((x) => [...x.own, ...x.along]));
     const foot = footOf(sight, all.filter((i) => !moving.has(i)), floor);
     if (!foot.length && !hung) { out.push({ ...none, lack: 'foot' }); continue; }
     let bare = 0;
-    let blind = false;
+    let [blind, vague] = [false, 0];
     const mass = new Map<number, Mass>();
     for (const i of all) {
       const { volume, at } = massOf(sight.of(i).q);
@@ -221,7 +224,7 @@ export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
       yield;
       if (!s.board) { const kg = ask.iron(i); if (kg === null) bare++; else mass.set(i, { kg, at }); continue; }
       const dense = real(ask.d, matMark(list.rows[furn.aparts[model.aparts[i]![0]!]!.row]!.mats));
-      if (dense === null) { blind = true; break; }
+      if (dense === null) { if (hangs) { vague++; continue; } blind = true; break; }
       mass.set(i, { kg: volume * 1e-9 * dense, at });
     }
     if (blind) { out.push({ ...none, lack: 'dense' }); continue; }
@@ -269,10 +272,10 @@ export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
       for (const m of moves) for (const i of m.own) { const q = m.go(sight.of(i).q); for (let k = 0; k < q.length; k += 3) if (!tip || q[k + 1]! < tip[1]) tip = [q[k]!, q[k + 1]!, q[k + 2]!]; }
       const force = v.push && tip ? { n: v.push, at: tip } : null;
       if (plain) told.push({ pose, plain, pushed: force && tipOf(foot, loads, force, high), moved: moves });
-      else hooks.push({ pose, plain: hooksOf([...loads, ...goods], null, mids, arm, wall), pushed: force && hooksOf([...loads, ...goods], force, mids, arm, wall) });
+      else hooks.push({ pose, plain: hooksOf([...loads, ...goods], null, mids, arm, wall), pushed: force && hooksOf([...loads, ...goods], force, mids, arm, wall), loads: [...loads, ...goods], push: force });
       yield;
     }
-    if (hung) { out.push({ ...none, kg: [...mass.values()].reduce((s, m) => s + m.kg, 0), bare, high: arm, hung: hooks, goods: shelves.some((x) => x.lack === 'load') ? null : goods.reduce((s, m) => s + m.kg, 0) + (v.pull ?? 0) * fronts.drawers.length }); continue; }
+    if (hung) { out.push({ ...none, kg: [...mass.values()].reduce((s, m) => s + m.kg, 0), bare, high: arm, hung: hooks, goods: shelves.some((x) => x.lack === 'load') ? null : goods.reduce((s, m) => s + m.kg, 0) + (v.pull ?? 0) * fronts.drawers.length, ...(vague ? { vague } : {}) }); continue; }
     if (!told.length) { out.push({ ...none, lack: 'foot' }); continue; }
     const kg = [...mass.values()].reduce((s, m) => s + m.kg, 0) + (v.pull ?? 0) * fronts.drawers.length;
     out.push({ unit, kg, bare, back: kg ? (told[0]!.plain.hold - told[0]!.plain.over) / (kg * G) : 0, high, poses: told });

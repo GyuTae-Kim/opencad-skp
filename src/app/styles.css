@@ -7679,3 +7679,21 @@ button.def-cell {
 .print-hinges dd p {
   margin: 0;
 }
+
+/* 631차: 벽에 다는 고정의 그림과 자리 */
+.hang-pic svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.hang-dots {
+  border-collapse: collapse;
+  margin-top: 2mm;
+}
+
+.hang-dots :is(th, td) {
+  border: 0.2mm solid #94a3b8;
+  padding: 0.6mm 2mm;
+  text-align: right;
+}

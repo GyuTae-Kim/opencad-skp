@@ -303,6 +303,13 @@ const VOID_SITES: Record<string, How> = {
   'platesview.ts this.toggleSurvey': { n: 2, inner: [['src/app/platesview.ts', 'getSurvey', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'platesview.ts this.goTo': { n: 1, inner: [['src/app/checkview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{/], ['src/app/hingeview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{/], ['src/app/railview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{/]] },
   'surveyview.ts this.run': { n: 4, inner: [['src/app/surveyview.ts', 'run', /await this\.told\([\s\S]*\} catch \(e\) \{/]] },
+  // 631차: 벽에 다는 장의 고정의 조각 받기(〃), 벽 찾기와 셈하기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다), DXF 짓기(try·catch — 까닭은 상태 글로), 나머지와 함께 짓기(try·catch — 까닭은 그 묶음에)
+  'platesview.ts this.toggleHangs': { n: 2, inner: [['src/app/platesview.ts', 'getHangs', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'hangview.ts this.run': { n: 6, inner: [['src/app/hangview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },
+  'hangview.ts this.editKept': { n: 7, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'hangview.ts this.keep.remember': { n: 1, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'hangview.ts this.dxf': { n: 1, inner: [['src/app/hangview.ts', 'dxf', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*DXF를 만들지 못했습니다/]] },
+  'resizeview.ts this.openAll': { n: 1, inner: [['src/app/resizeview.ts', 'openAll', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
   // 630차: 가전이 들어갈 자리의 조각 받기(〃), 칸 찾기와 놓아 보기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다), 표 읽기(try·catch — 까닭은 상태 글로), 3D에서 고른 둘레(셈만 — 던지지 않는다)
   'platesview.ts this.toggleNiches': { n: 2, inner: [['src/app/platesview.ts', 'getNiches', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'nicheview.ts this.run': { n: 6, inner: [['src/app/nicheview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },

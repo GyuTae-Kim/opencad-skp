@@ -180,6 +180,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   // 630차: 가전이 들어갈 자리
   105: { what: '가전의 몸과 자리의 크기, 띄울 거리, 문의 두께와 각, 바람 구멍의 넓이, 무게', handling: '오류 글(role=alert — 「값을 읽지 못했습니다. 0보다 큰 수를 넣으세요.」 · 받는 범위)과 aria-invalid. 친 글은 남고 앞의 값을 둔다. 비우면 보지 않은 것이 된다', verdict: '(가)' },
   106: { what: '가전의 이름, 문을 여는 쪽 · 콘센트를 둘 데 · 넣을 가전 · 칸(select)', handling: '받을 수 없는 값 없음(글 그대로 — 같은 이름이면 번호를 붙인다, 고르기)', verdict: '셈 밖' },
+  // 631차: 벽에 다는 장의 고정
+  107: { what: '하나가 견디는 무게와 힘, 간격과 거리, 여유의 배수, 속에 넣을 무게, 각재의 자리와 간격, 폭', handling: '오류 글(role=alert — 「값을 읽지 못했습니다. 0보다 큰 수를 넣으세요.」 · 받는 범위 · 각재의 자리는 넣는 보기까지)과 aria-invalid. 친 글은 남고 앞의 값을 둔다. 비우면 셈하지 않은 것이 된다', verdict: '(가)' },
+  108: { what: '고정의 이름, 고정하는 법 · 고정이 물리는 데 · 무게를 넣는 법(select), 거는 장인가 · 묶어 다는가(체크)', handling: '받을 수 없는 값 없음(글 그대로 — 같은 이름이면 번호를 붙인다, 고르기, 켬/끔)', verdict: '셈 밖' },
   91: { what: '다시 만든 날(date), 짝까지 함께 · 다시 살 철물(체크)', handling: '받을 수 없는 값 없음(브라우저의 달력, 켬·끔. 날을 비우면 오늘)', verdict: '셈 밖' },
   83: { what: '맞출 벽 · 기억한 벽 · 놓는 자리 · 필러의 판 · 무엇 · 어느 벽(select), 잰 벽의 이름, 더할 필러(체크)', handling: '받을 수 없는 값 없음(고르기, 글 그대로, 켬·끔). 이름 없이 기억하려 하면 상태 글로 「잰 벽의 이름을 먼저 넣으세요.」와 그 칸으로 초점', verdict: '셈 밖' },
   // 607차
@@ -232,6 +235,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/topview.ts': [['select', 104], ['text', 103], ['checkbox', 104], ['select', 104]],
   'app/holeview.ts': [['select', 99], ['text', 98], ['checkbox', 99]],
   'app/surveyview.ts': [['checkbox', 102]],
+  'app/hangview.ts': [['text', 107], ['select', 108], ['text', 108], ['text', 107], ['checkbox', 108], ['checkbox', 108]],
   'app/nicheview.ts': [['text', 105], ['select', 106], ['text', 106]],
   'app/railview.ts': [['text', 100], ['select', 101], ['text', 101], ['checkbox', 101], ['textarea', 101]],
   'app/leadview.ts': [['select', 89], ['text', 88], ['date', 89], ['checkbox', 89], ['text', 93], ['select', 93], ['checkbox', 93], ['date', 89], ['checkbox', 89], ['time', 89], ['select', 89]],
@@ -356,7 +360,7 @@ describe('245차: 입력 오류 알림(WCAG 3.3.1·3.3.3)', () => {
     // 유입 ④-1: 「주소로 열기」 창의 파일 주소 칸도 오류 글을 칸에 잇는다
     // 561차: 축척 직접 넣기 칸(까닭 글은 칸 바로 아래 알림 줄)
     // 579차: 각재 자르기의 칸 둘(까닭 글은 칸 묶음 바로 아래)
-    expect(invalidAt).toEqual(['app/barview.ts', 'app/checkview.ts', 'app/costview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/finishview.ts', 'app/fitview.ts', 'app/furnview.ts', 'app/hingeview.ts', 'app/holeview.ts', 'app/installview.ts', 'app/labelview.ts', 'app/leadview.ts', 'app/loadview.ts', 'app/matchview.ts', 'app/nestview.ts', 'app/nicheview.ts', 'app/openurl.ts', 'app/ordersample.ts', 'app/packview.ts', 'app/paintview.ts', 'app/poolview.ts', 'app/printscale.ts', 'app/quoteview.ts', 'app/railview.ts', 'app/recut.ts', 'app/resizeview.ts', 'app/routeview.ts', 'app/runview.ts', 'app/setsview.ts', 'app/sheetsview.ts', 'app/shopview.ts', 'app/stockview.ts', 'app/topview.ts', 'app/vcb.ts']);
+    expect(invalidAt).toEqual(['app/barview.ts', 'app/checkview.ts', 'app/costview.ts', 'app/drawview.ts', 'app/edgeview.ts', 'app/finishview.ts', 'app/fitview.ts', 'app/furnview.ts', 'app/hangview.ts', 'app/hingeview.ts', 'app/holeview.ts', 'app/installview.ts', 'app/labelview.ts', 'app/leadview.ts', 'app/loadview.ts', 'app/matchview.ts', 'app/nestview.ts', 'app/nicheview.ts', 'app/openurl.ts', 'app/ordersample.ts', 'app/packview.ts', 'app/paintview.ts', 'app/poolview.ts', 'app/printscale.ts', 'app/quoteview.ts', 'app/railview.ts', 'app/recut.ts', 'app/resizeview.ts', 'app/routeview.ts', 'app/runview.ts', 'app/setsview.ts', 'app/sheetsview.ts', 'app/shopview.ts', 'app/stockview.ts', 'app/topview.ts', 'app/vcb.ts']);
     // 601차: 작업장 화면의 이름표의 번호(까닭 글은 칸 바로 아래)
     expect(ROWS[FIELDS['app/shopview.ts']![0]![1]]!.handling).toMatch(/^오류 글/);
     // 565차: 재단 배치의 칸 넷(까닭 글은 칸 묶음 바로 아래)

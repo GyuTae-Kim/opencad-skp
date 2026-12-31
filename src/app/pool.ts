@@ -134,6 +134,8 @@ export interface Job {
   goods?: JobGood[];
   /** 627차: 그리지 않아 살 레일: 이름, 닫은 길이(mm), 조의 수 */
   rails?: [name: string, long: number, sets: number][];
+  /** 631차: 발주 목록에 넣은 벽 고정 */
+  fixes?: [name: string, n: number][];
   /** 627차: 가구마다 확인한 답(surveyjob.ts Brief). 그 파일에서 펴 보지 않았으면 없다 */
   survey?: Brief[];
   /** 611차: 무늬를 이을 묶음들(그 파일에서 고친다) */
@@ -550,6 +552,7 @@ export function jobOf(o: {
   sets?: Pick<SetsReport, 'sets' | 'found'> | null;
   /** 627차 */
   rails?: readonly (readonly [string, number, number])[] | undefined;
+  fixes?: readonly (readonly [string, number])[] | undefined;
   survey?: Brief[] | null;
   /** 623차: 부품마다(shopmarks.ts keyOf) 한 번 칠할 넓이 */
   coats?: ReadonlyMap<string, { area: number; flip: boolean }> | null;
@@ -590,7 +593,7 @@ export function jobOf(o: {
   const match = (o.match ?? []).map(({ name, grain, join, pieces }): JobMatch => ({ name, grain, join, pieces: pieces.map((p) => ({ ...p, row: line.get(p.row)! })) }));
   const fronts = o.fronts?.all.flatMap(({ id, unit, plane, front, piece }): JobFront[] => { const row = line.get(piece.row); return row === undefined ? [] : [{ id, row, nth: piece.nth, unit: unit?.no ?? 0, plane, at: [piece.at[0], piece.at[1]], way: piece.way, seen: piece.seen, ...(front ? { lead: true as const } : {}) }]; });
   const odd = [...(o.fronts?.odd ?? [])].flatMap(([key, why]): NonNullable<Job['odd']> => { const [r, nth] = key.split(' ').map(Number) as [number, number]; const row = line.get(r); return row === undefined ? [] : [[row, nth, why]]; });
-  return { id: 0, key: o.key, file: o.file, site: o.file.replace(/\.[^./\\]+$/, ''), sets: 1, unit: l.unit, rows, units: o.units.map((u) => [u.no, u.name]), tapes: edges.layers().map(([mat, layer]) => [layer, mat, edges.tape(mat)]), ...(o.goods ? { goods: o.goods } : {}), ...(o.rails?.length ? { rails: o.rails.map((x) => [...x]) } : {}), ...(o.survey?.length ? { survey: o.survey } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(o.groups ? { groups: o.groups.map((g) => ({ ...g, ids: [...g.ids] })) } : {}) } : {}), ...(used.length ? { kits: used.map((k) => o.sets!.sets[k]!) } : {}), ...(o.rec ? { rec: o.rec } : {}) };
+  return { id: 0, key: o.key, file: o.file, site: o.file.replace(/\.[^./\\]+$/, ''), sets: 1, unit: l.unit, rows, units: o.units.map((u) => [u.no, u.name]), tapes: edges.layers().map(([mat, layer]) => [layer, mat, edges.tape(mat)]), ...(o.goods ? { goods: o.goods } : {}), ...(o.rails?.length ? { rails: o.rails.map((x) => [...x]) } : {}), ...(o.fixes?.length ? { fixes: o.fixes.map((x) => [...x]) } : {}), ...(o.survey?.length ? { survey: o.survey } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(o.groups ? { groups: o.groups.map((g) => ({ ...g, ids: [...g.ids] })) } : {}) } : {}), ...(used.length ? { kits: used.map((k) => o.sets!.sets[k]!) } : {}), ...(o.rec ? { rec: o.rec } : {}) };
 }
 /** 614차: 그 줄에 든 묶음들을 글로 적을 꼴로(setjob.ts rowSaid) */
 export const kitsIn = (job: Pick<Job, 'kits' | 'rows'>, row: number): Pick<SetsReport, 'sets' | 'found'> => ({
@@ -688,8 +691,9 @@ const drawing = rec<JobDraw>({}, {
   loops: (v) => { const l = Array.isArray(v) ? (v as unknown[]).map((x) => (x === null ? null : readLoops([x])?.[0])) : [undefined]; return l.includes(undefined) ? undefined : l; },
 });
 const goodOf = rec<JobGood>({ mark: (v) => (word(v, 40) && /^[0-9a-f]{8}$/.test(v) ? v : undefined), name: (v) => (word(v) ? v : undefined), size: seat, mats: (v) => words(v) ?? undefined, n: (v) => (whole(v, 1) ? v : undefined) }, { flip: (v) => (whole(v) ? v : undefined) });
+const fixOf: Read<NonNullable<Job['fixes']>[number]> = (v) => { const [name, n, ...more] = list(v); return word(name, 200) && whole(n, 1) && !more.length ? [name, n] : undefined; };
 const railOf: Read<NonNullable<Job['rails']>[number]> = (v) => { const [name, long, sets, ...more] = list(v); return word(name, 200) && real(long) && long > 0 && whole(sets, 1) && !more.length ? [name, long, sets] : undefined; };
-/** 627차의 갈래의 수. 630차에 가전의 자리를 뒤에 더했다: 전에 저장한 모음에는 그 답이 없다 */
+/** 627차의 갈래의 수. 630차에 가전의 자리를, 631차에 벽에 거는 고정을 뒤에 더했다: 전에 저장한 모음에는 그 답이 없다 */
 const OLD = 8;
 const briefLine: Read<Brief> = (v) => { const [unit, cells] = list(v); const l = many((x): Brief[1][number] | undefined => { const [look, blind, any] = list(x); return whole(look) && whole(blind) && (any === 0 || any === 1) ? [look, blind, any] : undefined; })(cells); return whole(unit, -1) && l && l.length >= OLD && l.length <= ALL.length ? [unit, [...l, ...ALL.slice(l.length).map((): Brief[1][number] => [0, 0, 0])]] : undefined; };
 const sumOf: Read<[WorkKind, number]> = (v) => { const [k, n] = list(v); const kind = WORK_KINDS.find((x) => x === k); return kind && real(n) && n > 0 && (longWork(kind) || Number.isInteger(n)) ? [kind, n] : undefined; };
@@ -725,7 +729,7 @@ function readJob(v: unknown): Job | null {
   const tools = list(obj(v).kits).map(read);
   const kits = tools.every((s): s is HoleSet => !!s) ? tools : [];
   const goods = many(goodOf)(had);
-  const [rails, survey] = [many(railOf)(obj(v).rails), many(briefLine)(obj(v).survey)];
+  const [rails, fixes, survey] = [many(railOf)(obj(v).rails), many(fixOf)(obj(v).fixes), many(briefLine)(obj(v).survey)];
   const own = list(rows).map(readRow);
   const match = list(obj(v).match).flatMap((x) => matchOf(own)(x) ?? []);
   if (!whole(id, 0, 900) || !word(key, 64) || !/^(?:[0-9a-f]{64})?$/.test(key) || !word(file) || !word(site) || !whole(sets, 1, 999) || (unit !== 'mm' && unit !== 'in') || own.some((r) => !r)) return null;
@@ -746,7 +750,7 @@ function readJob(v: unknown): Job | null {
     id, key, file, site, sets, unit, rows: own as JobRow[], ...(rush === true ? { rush: true } : {}), ...(isDay(due) ? { due } : {}), ...(isDay(ready) ? { ready } : {}),
     units: list(units).flatMap((x): [number, string][] => { const [no, name] = list(x); return whole(no, 1) && word(name) ? [[no, name]] : []; }),
     tapes: list(tapes).flatMap((x): Job['tapes'] => { const [layer, mat, thick] = list(x); return word(layer, 20) && word(mat) && real(thick) ? [[layer, mat, thick]] : []; }),
-    ...(goods ? { goods } : {}), ...(rails?.length ? { rails } : {}), ...(survey?.length ? { survey } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(groups ? { groups } : {}) } : {}), ...(whole(bars, 1) ? { bars } : {}), ...(kits.length ? { kits } : {}), ...(kept ? { rec: kept } : {}),
+    ...(goods ? { goods } : {}), ...(rails?.length ? { rails } : {}), ...(fixes?.length ? { fixes } : {}), ...(survey?.length ? { survey } : {}), ...(match.length ? { match } : {}), ...(fronts ? { fronts, ...(odd.length ? { odd } : {}), ...(groups ? { groups } : {}) } : {}), ...(whole(bars, 1) ? { bars } : {}), ...(kits.length ? { kits } : {}), ...(kept ? { rec: kept } : {}),
   };
 }
 /** 파일의 글을 읽는다: 모음이거나 부품 목록. new: 이 앱보다 새 판이 적었다 */

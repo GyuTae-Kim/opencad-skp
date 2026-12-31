@@ -676,9 +676,9 @@ function* chain([rows, setup, own, turns, last, scraps = new Map()]: Asked, phas
   return { setup, own: mine, groups: l, left: left.sort((a, b) => a.row - b.row), ...totals(l) };
 }
 /** 여러 현장의 줄을 함께 앉힌다. alone: 현장마다 따로 앉히면(남은 토막 없이) 드는 원판의 수. 셈의 양은 nestSteps를 현장의 수만큼, 그리고 두 번 더 부르는 것이다 */
-export function* poolSteps(asked: Asked, way: PoolWay): Generator<void, { plan: NestPlan; alone: number }> {
+export function* poolSteps(asked: Asked, way: PoolWay, /** 631차: 따로 앉힌 수는 셈하지 않는다(0) */ bare = false): Generator<void, { plan: NestPlan; alone: number }> {
   const [rows, setup, own, turns] = asked;
-  const alone = (yield* chain([rows, setup, own, turns], way.job, 'none', null)).sheets;
+  const alone = bare ? 0 : (yield* chain([rows, setup, own, turns], way.job, 'none', null)).sheets;
   const plan = way.each
     ? yield* chain(asked, (row) => (way.rush(row) ? 0 : 1e6) + way.job(row), 'last', null)
     : yield* chain(asked, (row) => (way.rush(row) ? 0 : 1), 'all', way.job);

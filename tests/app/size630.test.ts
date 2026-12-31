@@ -14,9 +14,11 @@ import type { MeshFile } from '../../src/convert/rules';
 import { cabinet, kitchen, type Part } from '../deedents';
 import { type Scene, scopeOf } from '../finishents';
 
-/** 폭 600의 아래장 하나. 상판(600 × 580 × 30, 앞으로 20 나옴)이 장의 묶음 안에 있다 */
+/** 폭 600의 아래장 하나. 상판(600 × 580 × 30, 앞으로 20 나옴)이 장의 묶음 안에 있다. row(631차): 폭 600과 500의 장이 붙어 있고 상판이 저마다의 묶음에 있다 */
 let scene: Scene;
-beforeAll(() => { scene = kitchen([['A장', [0, 0, 0], [...cabinet('A', 600), ['상판', [0, -20, 720], [600, 580, 30]] as Part]]]); });
+let one: Scene;
+let row: Scene;
+beforeAll(() => { const top = (w: number): Part => ['상판', [0, -20, 720], [w, 580, 30]]; row = kitchen([['A장', [0, 0, 0], [...cabinet('A', 600), top(600)]], ['B장', [600, 0, 0], [...cabinet('B', 500), top(500)]]]); one = kitchen([['A장', [0, 0, 0], [...cabinet('A', 600), ['상판', [0, -20, 720], [600, 580, 30]] as Part]]]); });
 let view: PlatesView;
 afterEach(() => { view.drop(); resetSites(); resetTops(); vi.restoreAllMocks(); localStorage.clear(); document.body.replaceChildren(); });
 const $ = <E extends HTMLElement = HTMLElement>(q: string): E => { const x = document.querySelector<E>(q); if (!x) throw new Error(`없음 ${q}`); return x; };
@@ -25,7 +27,8 @@ const texts = (q: string): string[] => [...document.querySelectorAll(q)].map((x)
 const type = (q: string, v: string): void => { const x = $<HTMLInputElement>(q); x.value = v; x.dispatchEvent(new Event('change')); };
 const until = (what: () => unknown): Promise<void> => vi.waitFor(() => { if (!what()) throw new Error('아직'); }, { interval: 5, timeout: 5000 });
 let docs = 0;
-const open = async (): Promise<void> => {
+const open = async (now = one): Promise<void> => {
+  scene = now;
   document.body.replaceChildren();
   const d: SkpDoc = Object.assign(createDoc('부엌.skp', 1, { scene } as never), { id: ++docs });
   d.panelTab = 'plates';
@@ -42,12 +45,12 @@ const inner = (): Inside => (view as unknown as { inner: { view: Inside } }).inn
 const rows = (): string[] => inner().list.rows.flatMap((r) => (r.names.some((n) => /상판|필러|밑판/.test(n)) ? [`${r.names.map((n) => n.replace(/\(.*/, '')).sort().join('+')} ×${r.count} ${r.size.map((v) => Math.round(v * 10) / 10).join('×')}${r.holes ? ` 구멍 ${r.holes}` : ''}`] : [])).sort();
 const deeds = (): string[] => texts('.deeds li').map((x) => x.replace(/고치기|빼기|더하기/g, ''));
 const state = (...l: string[]): Promise<void> => vi.waitFor(() => expect(deeds()).toEqual(l.map((x, k) => ['크기를 바꾼 가구', '현장 벽에 맞추기', '콘센트와 전선 구멍', '상판을 나누고 잇기'][k] + x)), { interval: 5, timeout: 5000 });
-const size = async (w: string): Promise<void> => {
+const size = async (w: string, how = 'open'): Promise<void> => {
   await until(() => document.querySelector('[data-size="to-0"]'));
   type('[data-size="to-0"]', w);
   $('[data-size="go"]').click();
   await until(() => document.querySelector('[data-size="open"]'));
-  $('[data-size="open"]').click();
+  $(`[data-size="${how}"]`).click();
 };
 
 it('크기를 바꾼 가구를 벽에 맞추고 구멍을 낸다. 크기를 고치면 뒤의 것을 새 크기에서 다시 셈하고, 빼면 처음 크기에서 한다', async () => {
@@ -91,4 +94,44 @@ it('크기를 바꾼 가구를 벽에 맞추고 구멍을 낸다. 크기를 고�
   $('[data-deed="고치기 hole"]').click();
   await until(() => document.querySelector('[data-hole="0-x"]'));
   expect($<HTMLInputElement>('[data-hole="0-x"]').value).toBe('150');
+});
+
+it('631차: 가구가 여럿이면 나머지를 그대로 두고 하나만 바꾼 부품표를 연다. 뒤의 고침도 나머지까지 든 채로 하고, 겹치거나 벌어진 옆 장을 말한다', async () => {
+  await open(row);
+  $('.plate-resize').click();
+  await size('700', 'all');
+  await state('완료', '', '', '');
+  expect(rows()).toEqual(['A밑판 ×1 664×560×18', 'B밑판 ×1 560×464×18', '상판 ×1 580×500×30', '상판 ×1 700×580×30']);
+  // 옆 장은 옮기지 않는다: 600에 있던 옆판을 100 파고든다. 되돌아가 500으로 줄이면 100 벌어진다
+  $('[data-deed="고치기 size"]').click();
+  await until(() => document.querySelector('[data-size="go"]:not(:disabled)'));
+  $('[data-size="go"]').click();
+  await until(() => document.querySelector('[data-size="all"]'));
+  const near = (): string[] => texts('.resize .sum-row').filter((x) => /겹침|벌어짐/.test(x)).map((x) => x.replace(/^.*?:/, ''));
+  expect(near()).toEqual([' 이 가구와 오른쪽 끝에서 100 mm 겹침']);
+  await size('500', 'all');
+  await state('완료', '', '', '');
+  // 긴 쪽이 바뀐 판은 처음의 결을 지켜 앉히므로, 크기가 같아도 B장의 것과 따로 센다(615차)
+  expect(rows()).toEqual(['A밑판 ×1 560×464×18', 'B밑판 ×1 560×464×18', '상판 ×1 580×500×30', '상판 ×1 580×500×30']);
+  // 구멍을 내도 B장이 남는다
+  $('.plate-hole').click();
+  await until(() => document.querySelector('[data-hole="add"]'));
+  $('[data-hole="add"]').click();
+  const pick = (q: string, text: RegExp): void => { const x = $<HTMLSelectElement>(q); x.selectedIndex = [...x.options].findIndex((o) => text.test(clean(o.textContent!))); x.dispatchEvent(new Event('change')); };
+  pick('[data-hole="0-plank"]', /A밑판/);
+  for (const [k, v] of [['w', '60'], ['x', '100'], ['y', '200']]) type(`[data-hole="0-${k}"]`, v!);
+  $('[data-hole="open"]').click();
+  await state('완료', '', '완료', '');
+  expect(rows()).toEqual(['A밑판 ×1 560×464×18 구멍 1', 'B밑판 ×1 560×464×18', '상판 ×1 580×500×30', '상판 ×1 580×500×30']);
+  // 이 가구만 보기로 고르면 나머지는 없고, 기억한 것도 그렇다
+  $('[data-deed="고치기 size"]').click();
+  await until(() => document.querySelector('[data-size="go"]:not(:disabled)'));
+  // 고친 다음 다시 짓기 전에는 100 벌어진 것을 말하고 있다
+  type('[data-size="to-0"]', '500');
+  $('[data-size="go"]').click();
+  await until(() => document.querySelector('[data-size="all"]'));
+  expect(near()).toEqual([' 이 가구의 오른쪽 끝에서 100 mm 벌어짐']);
+  await size('650');
+  await state('완료', '', '완료', '');
+  expect(rows().map((x) => x.replace(/ 구멍 1$/, ''))).toEqual(['A밑판 ×1 614×560×18', '상판 ×1 650×580×30']);
 });

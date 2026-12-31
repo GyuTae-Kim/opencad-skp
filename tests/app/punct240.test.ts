@@ -648,6 +648,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 614차 크기를 바꾼 가구: 까닭과 살필 것은 틀 열쇠, 부품 이름들은 쉼표로 잇고, 이름과 크기는 파일 글이다
   'app/resizeview.ts': [
+    // 631차: 어느 가구: 이 가구의 어느 끝에서 얼마나 겹치거나 벌어졌나
+    ['const say = ({ name, axis, side, by }', 'dict'],
     // 619차: 두께를 바꾼 판의 줄과 문이 덮는 폭, 칸의 접근 이름(모두 틀 열쇠, 이름은 파일 글)
     ["...[...by.values()].map(({ x, n }): Mixed => joinMixed([this.part(x.i)", 'dict'],
     ['...[...doors.values()].map(({ i, more }): Mixed =>', 'dict'],
@@ -818,6 +820,28 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["this.button(key('see'), '3D에서 보기'", 'dict'],
   ],
   'app/railpaper.ts': [["r.sag, r.flags.join(' · ')]", 'dict'], ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same']],
+  // 631차 벽에 다는 장의 고정 — 무엇: 말(가구와 고정의 이름은 파일이나 사람이 적은 글), 벽의 글자와 기준
+  'app/hangpaper.ts': [
+    ['const cells = (r: HangLine): string[] =>', 'same'],
+    ['x.lines.flatMap((r) => { const own = cells(r)', 'same'],
+    ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
+  ],
+  'app/hangview.ts': [
+    ['thin: () => [`나사가 지나는 판이 얇음: ', 'dict'],
+    ['most: () => [`가로로 가장 넓은 간격 안에서', 'dict'],
+    ['return plan?.dots.length ? mix`${F(this.share(plan.worst))} · ', 'same'],
+    ['out = `${name.slice(0, MOST.name - 5)} (${k})`', 'file'],
+    ["at.value = s.at.map(", 'num'],
+    ["return h('fieldset', { class: 'nest-lot' }, h('legend', SKIP, ...mixNodes(mix`${put(this.wallName(k))} · ", 'same'],
+    ["const on = h('input', { type: 'checkbox', 'data-hang': `unit-${no}-on`", 'same'],
+    ["return h('fieldset', { class: 'nest-lot' }, h('legend', {}, h('label', { class: 'prow opt' }, on, h('span', SKIP, `${label}", 'same'],
+    ['const l = (all: number[]): string =>', 'num'],
+    ['return [`기준에서 오른쪽으로 ${l(', 'dict'],
+    ['mix`${put(this.wallName(wall))}${', 'same'],
+    ["mix`${put(['고정하는 법'])}: ${", 'same'],
+    ['`모든 자세에서 하나가 가장 크게 받는 힘: ', 'dict'],
+    ['name: mix`${put(this.wallName(k))} · ', 'same'],
+  ],
   // 630차 가전이 들어갈 자리 — 무엇: 말(가구와 부품, 가전의 이름은 파일이나 사람이 적은 글), 크기(폭 × 높이 × 깊이)
   'app/nichepaper.ts': [
     ['const cells = (x: NicheLine): string[] =>', 'same'],
@@ -1086,6 +1110,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   'app/costview.ts': [["...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(", 'file']],
   'app/goodsview.ts': [
+    // 631차: 발주에 넣은 벽 고정: 이름 × 개수
+    ['uiText(FIXES), ', 'same'],
     // 597차: 하나로 묶어 센 것의 이름과 수(틀 열쇠)
     ['`하나로 셈: ${', 'dict'],
     ['noOf(rows, row)).join(', 'num'],
@@ -1271,7 +1297,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 628차 함께 고치는 것과, 구멍과 같은 줄의 거리, 맞춘 가구에 하지 못한 것: 사전 +3 · 같음 +2
     // 629차 함께 맞추는 벽: 사전 +6 · 같음 +3 · 수 +1
     // 630차 가전이 들어갈 자리와 묶음에 든 상판: 사전 +12 · 같음 +8 · 수 +2 · 파일 글 +1
-    expect(counts).toEqual({ dict: 560, same: 102, num: 103, file: 70, code: 32 });
+    // 631차 벽에 다는 장의 고정과 겹치거나 벌어진 가구, 철물 목록의 벽 고정: 사전 +5 · 같음 +11 · 수 +2 · 파일 글 +1
+    expect(counts).toEqual({ dict: 565, same: 113, num: 105, file: 71, code: 32 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

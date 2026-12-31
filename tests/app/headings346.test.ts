@@ -44,7 +44,8 @@ const MAKES: Record<string, Record<string, number>> = {
   // 591차: 작업 묶음의 첫 쪽과 부품표(인쇄할 때만 — 쪽의 하나뿐인 머리글)
   'src/app/packview.ts': { h1: 2, h4: 1 },
   // 596차 +1: 가구마다의 부품표 아래의 철물(h4). 철물 목록의 인쇄 쪽의 하나뿐인 h1
-  'src/app/goodsview.ts': { h1: 1 },
+  // 631차 +1: 발주에 넣은 벽 고정
+  'src/app/goodsview.ts': { h1: 1, h4: 1 },
   // 598차: 재료비 셈의 갈래들(h4)과 인쇄 쪽의 하나뿐인 h1, 그 아래의 표마다의 h4
   // 621차 +1: 다시 만드느라 더 든 것
   'src/app/costview.ts': { h1: 1, h4: 9 },
@@ -98,6 +99,9 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/toppaper.ts': { h1: 1, h2: 2, h3: 1 },
   'src/app/topview.ts': { h4: 1 },
   // 630차: 가전이 들어갈 자리 — 인쇄하는 쪽의 제목, 가전마다와 넣은 값. 탭에서는 편 가전의 살필 것과 보지 않은 것
+  // 631차: 벽에 다는 장의 고정 — 인쇄하는 쪽의 제목, 벽마다의 그림과 장마다의 값, 설치도에 드는 표의 이름. 탭에서는 드는 고정과, 편 장의 살필 것 · 셈에 쓴 것 · 보지 않은 것
+  'src/app/hangpaper.ts': { h1: 1, h2: 3 },
+  'src/app/hangview.ts': { h4: 2 },
   'src/app/nichepaper.ts': { h1: 1, h2: 2 },
   'src/app/nicheview.ts': { h4: 1 },
   // 628차: 함께 고치는 것의 목록 — 「판 부품」 묶음과 고친 가구의 머리 안
@@ -112,7 +116,8 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/setsview.ts': { h4: 1 },
   // 614차: 크기를 바꾼 가구 — 달라진 부품의 표(「크기를 바꾼 가구」 묶음 안)
   // 615차 +1: 다보에 얹은 선반
-  'src/app/resizeview.ts': { h4: 2 },
+  // 631차 +1: 나머지와 겹치거나 벌어진 것
+  'src/app/resizeview.ts': { h4: 3 },
   // 615차: 마감 바꿔 보기 — 무엇을 무엇으로 · 갈래 · 처음과 견주기 · 값을 넣지 않은 재료 · 새로 드는 원판의 결, 제안서의 칸들(묶음 안), 고객의 종이(표지의 제목 · 부분 다섯 · 안의 이름)
   'src/app/finishview.ts': { h4: 5 },
   'src/app/proposalview.ts': { h4: 6 },

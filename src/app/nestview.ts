@@ -709,9 +709,16 @@ export class NestView {
       const rank = way ? (s: NestSheet): number => (s.pieces.some((p) => way.rush(p.row)) ? 0 : 1) : null;
       const whole = made.list.length ? spreadBlocks(last, used.length, made.list, (k) => made.under[k]!, flip) : last;
       // 629차: 비스듬히 끝난 부품 둘씩을 맞물려 앉혀 새 원판이 주는 묶음만 다시 앉힌다
-      const leaning = way ? [] : this.leaning(whole, used, v);
-      const own = !leaning.length ? whole : await this.run(this.mated(whole, leaning, used, v, add(scraps, v.spares), (row) => Array.from({ length: this.list!.rows[row]!.count }, (_, k) => k).filter((k) => free(row, k) && !made.list.some((b) => b.ask.pieces.some((p) => p.row === row && p.nth === k)))));
+      const leaning = this.leaning(whole, used, v, way ? 0 : 1);
+      const spare = (row: number): number[] => Array.from({ length: this.list!.rows[row]!.count }, (_, k) => k).filter((k) => free(row, k) && !made.list.some((b) => b.ask.pieces.some((p) => p.row === row && p.nth === k)));
+      const own = !leaning.length ? whole : await this.run(this.mated(whole, leaning, used, v, add(scraps, v.spares), spare, way));
       if (!own) return;
+      // 631차: 견줄 「현장마다 따로」도 맞물려 앉힌 것이어야 한다
+      if (way && leaning.length && !made.list.length) {
+        const alone = await this.run(this.apartMated(leaning, pool, v, spare, way));
+        if (alone === null) return;
+        this.alone = alone;
+      }
       const plan = held ? joinLaid(own, held.list, this.boardsNow(v, held.list), rank, flip) : own;
       this.matched = asks.length || this.host.match?.() ? { sign: this.matchSign(asks), blocks: made.list, without: bare && this.spent(bare.plan) } : null;
       const now = this.spent(own);
@@ -795,9 +802,9 @@ export class NestView {
   private runs(plan: NestPlan): boolean {
     return plan.groups.some((g) => g.sheets.some((s) => s.pieces.some((p) => p.match && !paired(p.match))));
   }
-  /** 새 원판이 둘 넘게 드는 묶음의, 비스듬히 끝난 줄과 그 윤곽(mm). 짧은 쪽이 결인 줄은 뺀다 */
-  private leaning(plan: NestPlan, rows: readonly PlateRow[], v: Exclude<ReturnType<NestView['read']>, Wrong>): { row: number; ring: [number, number][]; mats: string }[] {
-    const own = [...new Set(plan.groups.filter((g) => freshOf(g.sheets) > 1).flatMap((g) => g.sheets.flatMap((s) => s.pieces.flatMap((p) => (p.match || v.turns.get(p.row) === 'cross' ? [] : [p.row])))))];
+  /** 새 원판이 둘 넘게(least보다 많이) 드는 묶음의, 비스듬히 끝난 줄과 그 윤곽(mm). 짧은 쪽이 결인 줄은 뺀다 */
+  private leaning(plan: NestPlan, rows: readonly PlateRow[], v: Exclude<ReturnType<NestView['read']>, Wrong>, least = 1): { row: number; ring: [number, number][]; mats: string }[] {
+    const own = [...new Set(plan.groups.filter((g) => freshOf(g.sheets) > least).flatMap((g) => g.sheets.flatMap((s) => s.pieces.flatMap((p) => (p.match || v.turns.get(p.row) === 'cross' ? [] : [p.row])))))];
     if (!own.length) return [];
     const loops = this.edges.pieces();
     const per = this.list!.unit === 'in' ? 25.4 : 1;
@@ -814,9 +821,11 @@ export class NestView {
   }
   /**
    * 629차: 비스듬히 끝난 부품 둘을 마주 대어(반 바퀴만 돌린다) 네모 하나로 앉혀 본다. 새 원판이 줄 때만 그 묶음의 배치를 바꾼다. 많이 줄어드는 짝부터 하나씩 늘려 보고, 원판이 가장 적은 것 가운데 짝이 가장 적은 것이다. spare: 줄마다 앉힐 부품들의 몇째
+   * 631차: 여러 현장을 함께 앉힐 때도 한다(way). 전에는 하나의 파일에서만 맞물려, 모으면 원판이 도로 늘 수 있었다. 다른 현장의 토막끼리도 맞물리지만, 급한 현장의 것은 급한 것끼리, 현장마다 이어 앉히기로 했으면 한 현장의 것끼리만이다
    * 일의 양: 비스듬한 줄의 수의 제곱 + 그 묶음을 짝의 수만큼 다시 앉히는 셈
    */
-  private *mated(plan: NestPlan, leaning: readonly { row: number; ring: [number, number][]; mats: string }[], rows: readonly PlateRow[], v: Exclude<ReturnType<NestView['read']>, Wrong>, scraps: ReadonlyMap<string, readonly NestScrap[]>, spare: (row: number) => number[]): Generator<void, NestPlan> {
+  private *mated(plan: NestPlan, leaning: readonly { row: number; ring: [number, number][]; mats: string }[], rows: readonly PlateRow[], v: Exclude<ReturnType<NestView['read']>, Wrong>, scraps: ReadonlyMap<string, readonly NestScrap[]>, spare: (row: number) => number[], way?: PoolWay): Generator<void, NestPlan> {
+    const with_ = (a: number, b: number): boolean => !way || (way.rush(a) === way.rush(b) && (!way.each || way.job(a) === way.job(b)));
     let pairs = 0;
     const groups: NestGroup[] = [];
     for (const g of plan.groups) {
@@ -826,7 +835,7 @@ export class NestView {
       const s = this.boardFor(g.sheets[0]!.pieces[0]!.row, v);
       const own = [...new Set(g.sheets.flatMap((x) => x.pieces.flatMap((p) => (p.match ? [] : [p.row]))))];
       const lean = leaning.filter((x) => own.includes(x.row));
-      const kinds = lean.flatMap((a, i) => lean.slice(i).flatMap((b) => { const got = a.mats === b.mats ? mateOf(a.ring, b.ring, s.kerf) : null; return got && !misfit(got.size, usable(s, s), false) ? [{ a: a.row, b: b.row, got, saves: got.less * Math.min(got.size[0], got.size[1]) }] : []; })).sort((p, q) => q.saves - p.saves);
+      const kinds = lean.flatMap((a, i) => lean.slice(i).flatMap((b) => { const got = a.mats === b.mats && with_(a.row, b.row) ? mateOf(a.ring, b.ring, s.kerf) : null; return got && !misfit(got.size, usable(s, s), false) ? [{ a: a.row, b: b.row, got, saves: got.less * Math.min(got.size[0], got.size[1]) }] : []; })).sort((p, q) => q.saves - p.saves);
       yield;
       const left = new Map(lean.map(({ row }) => [row, spare(row)]));
       const list: { a: [number, number]; b: [number, number]; got: Mated }[] = [];
@@ -838,7 +847,9 @@ export class NestView {
         const less = new Map<number, number>();
         for (const x of some) for (const [row] of [x.a, x.b]) less.set(row, (less.get(row) ?? 0) + 1);
         const pool = [...rows.map((r, row) => ({ ...r, count: mine.has(row) ? spare(row).length - (less.get(row) ?? 0) : 0 })), ...some.map(({ a, got }): PlateRow => ({ ...rows[a[0]]!, count: 1, size: [got.size[0], got.size[1], rows[a[0]]!.size[2]], edges: [], nodes: [], holes: 0, depths: [], no: 0 }))];
-        const got: NestPlan = yield* nestSteps(pool, v.setup, v.own, new Map([...v.turns, ...some.map((_, k) => [rows.length + k, false] as const)]), null, scraps);
+        const turns = new Map([...v.turns, ...some.map((_, k) => [rows.length + k, false] as const)]);
+        const first = (row: number): number => (row < rows.length ? row : some[row - rows.length]!.a[0]);
+        const got: NestPlan = way ? (yield* poolSteps([pool, v.setup, v.own, turns, null, scraps], { ...way, job: (row) => way.job(first(row)), rush: (row) => way.rush(first(row)) }, true)).plan : yield* nestSteps(pool, v.setup, v.own, turns, null, scraps);
         const to = got.groups[0];
         if (got.groups.length === 1 && !got.left.some((x) => mine.has(x.row) || x.row >= rows.length) && freshOf(to!.sheets) < (best?.fresh ?? fresh)) best = { sheets: to!, n, fresh: freshOf(to!.sheets) };
       }
@@ -865,6 +876,17 @@ export class NestView {
       }) };
     }
     return pairs ? { ...plan, groups, ...totals(groups) } : plan;
+  }
+  /** 631차: 현장마다 따로 앉히면(남은 토막 없이, 맞물리는 것은 맞물려) 드는 원판의 수 */
+  private *apartMated(leaning: Parameters<NestView['mated']>[1], rows: readonly PlateRow[], v: Exclude<ReturnType<NestView['read']>, Wrong>, spare: (row: number) => number[], way: PoolWay): Generator<void, number> {
+    let n = 0;
+    for (const job of new Set(rows.flatMap((r, row) => (r.count && !r.bar ? [way.job(row)] : [])))) {
+      const mine = rows.map((r, row) => (way.job(row) === job ? r : { ...r, count: 0 }));
+      const plan: NestPlan = yield* nestSteps(mine, v.setup, v.own, v.turns);
+      const lean = leaning.filter((x) => way.job(x.row) === job);
+      n += (lean.length ? yield* this.mated(plan, lean, mine, v, new Map(), spare) : plan).sheets;
+    }
+    return n;
   }
   private matchSign(asks: readonly MatchAsk[]): string {
     return JSON.stringify(asks.map(({ name, grain, join, pieces }) => [name, grain, join, pieces.map(({ row, nth, at }) => [row, nth, ...at.map((x) => Math.round(100 * x))])]));

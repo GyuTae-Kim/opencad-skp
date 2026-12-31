@@ -25,7 +25,7 @@ import { unitText } from './owners';
 import { groupSection, hint } from './panel';
 import { noOf, runsOf, runText } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
-import { names } from './platetext';
+import { names, put } from './platetext';
 import type { GoodsPicks, PlateGoods, PlateList } from './protocol';
 import { plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 import type { Lit } from './worksview';
@@ -84,7 +84,7 @@ export class GoodsView {
 
   constructor(
     /** light: 3D 보기에서 강조한다(null이면 푼다). picked: 세는 것이 달라졌다(first: 처음 센 것뿐이고 고른 것은 그대로다 — 626차). recut(597차): 고른 것이 달라졌다. 이 파일에 기억하고, 부품 목록에서 빼는 것도 달라졌으면 목록을 다시 준다 */
-    private readonly host: { track(format: 'csv'): void; light(x: Lit | null): void; picked(first?: true): void; recut?(part: Pick<Kept, 'goods' | 'aside'>): void },
+    private readonly host: { track(format: 'csv'): void; light(x: Lit | null): void; picked(first?: true): void; recut?(part: Pick<Kept, 'goods' | 'aside'>): void; /** 631차: 모형에 그리지 않고 발주에 넣은 벽 고정: 이름과 개수 */ bought?(): readonly (readonly [string, number])[] },
     private readonly d: SkpDoc,
     private readonly furn: FurnView,
   ) {
@@ -231,6 +231,11 @@ export class GoodsView {
     return joinMixed([[kinds.length ? `철물 ${fmtCount(kinds.length)}종, 모두 ${fmtCount(kinds.reduce((n, k) => n + k.items.length, 0))}개` : '세는 것이 없습니다.'], ...(off ? [[`뺀 것 ${fmtCount(off)}종`]] : [])]);
   }
 
+  /** 631차: 모형에는 없고 「벽에 다는 장의 고정」에서 발주에 넣은 것 */
+  private fixes(): Mixed[] {
+    return (this.host.bought?.() ?? []).map(([name, n]) => mix`${name ? F(name) : put(['이름 없는 고정'])} × ${F(fmtCount(n))}`);
+  }
+
   // ───────────────────────── 인쇄 ─────────────────────────
 
   /** 작업 묶음에 넣을 쪽. unit: 그 가구의 것만(name은 쪽의 제목). 셀 것이 없으면 null */
@@ -253,6 +258,7 @@ export class GoodsView {
         h('tbody', {}, ...lines.map(({ k, items, more }) => h('tr', {}, td('is-name', title(k)), td('is-size', [F(this.size(k))]), td('', [`${fmtCount(items.length)}개`]), shared ? td('is-name', this.shares(k)) : null, noted ? td('is-name', joinMixed(more)) : null))),
       ),
       lines.some((x) => flips(x.items)) ? h('p', { class: 'draw-how' }, uiText(FLIPS)) : null,
+      !o.unit && this.fixes().length ? h('p', {}, uiText(FIXES), ': ', ...mixNodes(joinMixed(this.fixes(), ', '))) : null,
     );
   }
 
@@ -485,6 +491,7 @@ export class GoodsView {
       ...(kinds.some((k) => k.wood) ? [h('label', { class: 'prow opt goods-bare' }, bare, h('span', { class: 'name' }, '철물로 센 것의 조각을 부품 목록에서 빼기')), hint('경첩의 컵이나 봉 손잡이처럼 판이나 각재로도 읽히는 조각입니다. 빼면 부품 번호와 이름표, 배치, 가공 도면, CSV에서 모두 빠집니다. 이미 뽑은 번호는 그대로입니다.')] : []),
       h('div', { class: 'file-acts' }, ...(kinds.length ? [csv] : []), ...(main.length ? [all] : []), one),
       h('p', { class: 'hint goods-said', role: 'status', ...SKIP }),
+      ...(this.fixes().length ? [h('h4', { class: 'nest-head' }, FIXES), h('ul', { class: 'nest-lots', ...SKIP }, ...this.fixes().map((m) => h('li', {}, ...mixNodes(m))))] : []),
       hint('한 세트로 사는 것은 바깥 묶음 하나로, 묶어 두기만 한 것은 안의 것마다 세게 바꾸세요. 줄에 나오지 않는 가전처럼 큰 판으로 그린 것은 3D 보기나 구성 탭에서 고른 뒤 「고른 묶음을 하나로 세기」를 누르세요.'),
       ...(kinds.length ? [hint('여러 조각으로 그린 철물은 바깥 묶음 하나로 셉니다. 서로 떨어진 것들을 모아 두기만 한 묶음은 그 안의 것을 저마다 셉니다. 크기는 묶음의 축으로 잰 것이고, 늘인 것과 재질을 달리 칠한 것은 다른 줄입니다.')] : []),
       ...(main.some((k) => k.boards.size) ? [hint('부품 번호가 적힌 것은 든 조각이 판이나 각재로도 읽혀 「부품」 목록과 원판 배치, 각재 자르기에도 들어 있습니다.')] : []),
@@ -501,4 +508,5 @@ export class GoodsView {
     void this.ready();
   }
 }
+const FIXES = '「벽에 다는 장의 고정」에서 발주에 넣은 것';
 const FLIPS = '뒤집어 놓은 것은 거울에 비친 모양입니다. 왼쪽과 오른쪽이 다른 경첩이나 레일은 나눠 사고, 좌우가 같은 것은 모두 같은 물건입니다.';

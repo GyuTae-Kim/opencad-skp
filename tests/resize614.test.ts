@@ -214,4 +214,12 @@ describe('620차: 두 쪽에서 판 구멍', () => {
     };
     expect([await rail([40, 200, 330], 370), await rail([40, 200, 330], 350)]).toEqual([[[], [[6, 'lo', 0]]], [[], [[6, 'lo', 0]]]]);
   });
+  it('631차: 서랍의 레일 구멍이 우연히 긴 옆판의 한가운데에 와도 서랍을 따라간다', async () => {
+    // 층 둘(450 · 482)의 위층에 놓인 서랍 통. 구멍은 1000 옆판의 한가운데이고 통의 밑에서 22다. 전에는 옆판의 가운데를 지켜 통에서 어긋났다
+    const rail = (on: 'x+' | 'x-', z: number): Drill[] => [40, 200, 330].map((y) => ({ on, at: [y, z], r: 2, depth: 9, n: 12 }));
+    const flat = drilled([400, 430, 18], []);
+    const parts: Part[] = [['옆판', [0, 0, 0], drilled([18, 430, 1000], rail('x+', 500))], ['밑판', [18, 0, 0], flat], ['선반', [18, 0, 450], flat], ['윗판', [18, 0, 982], flat], ['통옆', [31, 0, 478], drilled([18, 400, 120], rail('x-', 22))]];
+    const { r } = await size(parts, [null, null, 1200], { split: [EVEN, EVEN, { how: 'one', k: 1 }] });
+    expect([r.stops, r.groups.map((g) => [g.n, g.at.map(Math.round), g.rule, g.by])]).toEqual([[], [40, 200, 330].map(() => [2, [20, 96], 'lo', 0])]);
+  });
 });

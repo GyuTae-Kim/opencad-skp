@@ -330,6 +330,20 @@ function roomOf({ legs }: Shape, seams: readonly Seam[], i: number): number {
   const { lo, hi } = legs[x.leg]!;
   return seams.reduce((m, y, k) => (k !== i && 'leg' in y && y.leg === x.leg ? Math.min(m, Math.abs(y.s - x.s)) : m), Math.min(x.s - lo, hi - x.s));
 }
+/** 토막에 든 구멍의 넓이. 631차: 이음이 구멍을 가로지르면 이쪽에 든 만큼만(전에는 구멍의 첫 귀가 든 토막에서 통째로 빼, 그 토막은 가볍고 옆 토막은 무겁게 나왔다) */
+function openIn(ring: readonly P2[], h: readonly P2[], from: Chord | null, to: Chord | null): number {
+  let l: readonly P2[] = h;
+  // 토막은 앞의 이음의 오른쪽, 뒤의 이음의 왼쪽이다(둘레는 왼쪽으로 돈다)
+  for (const [p, q] of [...(from ? [[from.b.p, from.a.p]] : []), ...(to ? [[to.a.p, to.b.p]] : [])] as [P2, P2][]) {
+    const s = sub(q, p);
+    const side = (x: P2): number => cross(s, sub(x, p));
+    if (!h.some((x) => side(x) > EPS) || !h.some((x) => side(x) < -EPS) || apart(p, q, h) > 0) continue;
+    const own: P2[] = [];
+    l.forEach((x, k) => { const y = l[(k + 1) % l.length]!; const [u, v] = [side(x), side(y)]; if (u >= 0) own.push(x); if (u >= 0 !== v >= 0) own.push(on(x, sub(y, x), u / (u - v))); });
+    l = own;
+  }
+  return l !== h || inside(ring, h[0]!) ? Math.abs(areaOf(l)) : 0;
+}
 /** 토막 하나를 잰다. 귀를 통째로 품은 토막은 한쪽 줄의 결이 어긋난다 */
 function fitPiece(top: Top, shape: Shape, rules: TopRules, from: Seam | null, to: Seam | null, a: Chord | null, b: Chord | null): Piece {
   const ring = pieceOf(shape, a, b);
@@ -353,8 +367,9 @@ function fitPiece(top: Top, shape: Shape, rules: TopRules, from: Seam | null, to
   const turned: [number, number] = [cut[1], cut[0]];
   const size_ = !goes(cut) && rules.grain === 'any' && goes(turned) ? turned : cut;
   if (!goes(size_)) why.push('sheet');
-  const holes = top.holes.flatMap((h, k) => (inside(ring, h[0]!) ? [k] : []));
-  const kg = top.dense === null ? null : (areaOf(ring) - holes.reduce((s, k) => s + Math.abs(areaOf(top.holes[k]!)), 0)) * top.dense;
+  const open = top.holes.map((h) => openIn(ring, h, a, b));
+  const holes = open.flatMap((v, k) => (v > EPS ? [k] : []));
+  const kg = top.dense === null ? null : (areaOf(ring) - open.reduce((s, v) => s + v, 0)) * top.dense;
   if (rules.long !== null && Math.max(own[0], own[1]) > rules.long + EPS) why.push('long');
   if (rules.kg !== null && kg !== null && kg > rules.kg + EPS) why.push('kg');
   const lean = [from, to].some((x) => x && 'at' in x && x.how === 'mitre');
