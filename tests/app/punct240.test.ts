@@ -827,6 +827,9 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
   ],
   'app/hangview.ts': [
+    ['return [alone === ', 'dict'],
+    ['...x.shares.map(({ n, pass }, k) => mix`', 'dict'],
+    ['...x.joints.map((v, k) => mix`', 'dict'],
     ['thin: () => [`나사가 지나는 판이 얇음: ', 'dict'],
     ['most: () => [`가로로 가장 넓은 간격 안에서', 'dict'],
     ['return plan?.dots.length ? mix`${F(this.share(plan.worst))} · ', 'same'],
@@ -1297,8 +1300,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 628차 함께 고치는 것과, 구멍과 같은 줄의 거리, 맞춘 가구에 하지 못한 것: 사전 +3 · 같음 +2
     // 629차 함께 맞추는 벽: 사전 +6 · 같음 +3 · 수 +1
     // 630차 가전이 들어갈 자리와 묶음에 든 상판: 사전 +12 · 같음 +8 · 수 +2 · 파일 글 +1
-    // 631차 벽에 다는 장의 고정과 겹치거나 벌어진 가구, 철물 목록의 벽 고정: 사전 +5 · 같음 +11 · 수 +2 · 파일 글 +1
-    expect(counts).toEqual({ dict: 565, same: 113, num: 105, file: 71, code: 32 });
+    // 631차 벽에 다는 장의 고정과 겹치거나 벌어진 가구, 철물 목록의 벽 고정: 사전 +8 · 같음 +11 · 수 +2 · 파일 글 +1
+    expect(counts).toEqual({ dict: 568, same: 113, num: 105, file: 71, code: 32 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

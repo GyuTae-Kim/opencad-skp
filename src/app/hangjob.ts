@@ -85,6 +85,14 @@ function heldBy(load: Sums, at: readonly Dot[], low: number): Force[] {
   }));
 }
 
+/** 고정마다 아래로 받는 힘(옆으로 밀리는 몫은 뺀다): 모두 더하면 온 무게다 */
+function fallsOf({ n: all, nu }: Sums, at: readonly Dot[]): number[] {
+  const n = at.length;
+  const [mu, mz] = [at.reduce((s, p) => s + p.u, 0) / n, at.reduce((s, p) => s + p.z, 0) / n];
+  const far = at.reduce((s, p) => s + (p.u - mu) ** 2 + (p.z - mz) ** 2, 0);
+  return at.map((p) => all / n + (far > 1e-6 ? ((nu - mu * all) * (p.u - mu)) / far : 0));
+}
+
 // ───────────────────────── 놓을 수 있는 데 ─────────────────────────
 
 /** 벽 쪽에서 본 칸들: 칸마다 벽에 닿은 판들(글)과 이어진 두께, 벽에서 뜬 거리 */
@@ -178,7 +186,7 @@ export interface PlaceAsk {
   blocks: readonly Rect[];
 }
 /** 고정들이 받는 몫 */
-function sharesOf({ fix, factor, box }: PlaceAsk, poses: readonly { pose: Pose; load: Sums }[], dots: readonly Dot[]): Pick<Plan, 'force' | 'share' | 'worst' | 'pose'> {
+function sharesOf({ fix, factor, box }: Pick<PlaceAsk, 'fix' | 'factor' | 'box'>, poses: readonly { pose: Pose; load: Sums }[], dots: readonly Dot[]): Pick<Plan, 'force' | 'share' | 'worst' | 'pose'> {
   const force = dots.map((): Force => ({ down: 0, out: 0 }));
   const share = dots.map(() => 0);
   let [worst, pose]: [number, Pose] = [0, 'shut'];
@@ -189,6 +197,38 @@ function sharesOf({ fix, factor, box }: PlaceAsk, poses: readonly { pose: Pose; 
     if (s > worst + 1e-9) [worst, pose] = [s, p.pose];
   });
   return { force, share, worst, pose };
+}
+/** 묶은 장 하나가 벽에 지는 것 */
+export interface Share {
+  /** 그 장의 폭에 든 고정의 수 */
+  n: number;
+  /** 그 장의 무게와 물건에서 제 고정들이 지는 아래쪽 힘을 뺀 것의 크기(N): 장끼리 죄는 데로 넘어간다. 모든 자세에서 가장 큰 것 */
+  pass: number;
+  /** 제 고정만으로는 들지 못하는 까닭: 고정이 없음 · 세로 한 줄뿐이라 돎 · 혼자 셈한 몫(1을 넘음). 들면 null */
+  alone: 'none' | 'line' | number | null;
+}
+/**
+ * 묶은 장마다 제 몫을 셈한다. 묶어서 든다는 답은 장끼리 죈 나사가 버틸 때의 것이라, 장 하나를 먼저 걸면 그 장의 고정만 남는다.
+ * loads: 자세마다, 장마다의 힘. joints: 왼쪽부터 이웃한 두 장의 사이마다 넘어가는 아래쪽 힘(셋 넘게 한 줄로 이었을 때만 — 둘이면 장마다의 것과 같다)
+ */
+export function sharesIn(cabs: readonly { box: Rect; foot: number }[], poses: readonly { pose: Pose; loads: readonly (readonly Pull[])[] }[], dots: readonly Dot[], { fix, factor }: Pick<PlaceAsk, 'fix' | 'factor'>): { shares: Share[]; joints: number[] } {
+  const past = (v: number, a: number, b: number): number => Math.max(a - v, v - b, 0);
+  const home = dots.map(({ u, z }) => cabs.reduce((m, { box: b }, k) => { const v = past(u, b[0], b[1]) + past(z, b[2], b[3]); return v < m[0] ? ([v, k] as const) : m; }, [Infinity, -1] as readonly [number, number])[1]);
+  const gone = poses.map(({ loads }) => {
+    const falls = fallsOf(sumsOf(loads.flat()), dots);
+    return cabs.map((_, k) => loads[k]!.reduce((s, f) => s + f.n, 0) - falls.reduce((s, v, i) => (home[i] === k ? s + v : s), 0));
+  });
+  const most = (f: (l: number[]) => number): number => gone.reduce((m, l) => Math.max(m, Math.abs(f(l))), 0);
+  const shares = cabs.map(({ box, foot }, k): Share => {
+    const own = dots.filter((_, i) => home[i] === k);
+    const pass = most((l) => l[k]!);
+    if (!own.length) return { n: 0, pass, alone: 'none' };
+    if (own.every((p) => Math.abs(p.u - own[0]!.u) < 1)) return { n: own.length, pass, alone: 'line' };
+    const { worst } = sharesOf({ fix, factor, box: [box[0], box[1], foot, box[3]] }, poses.map(({ pose, loads }) => ({ pose, load: sumsOf(loads[k]!) })), own);
+    return { n: own.length, pass, alone: worst > 1 + 1e-9 ? worst : null };
+  });
+  const chain = cabs.length > 2 && cabs.every(({ box }, k) => !k || Math.abs(box[0] - cabs[k - 1]!.box[1]) <= BESIDE);
+  return { shares, joints: chain ? cabs.slice(1).map((_, k) => most((l) => l.slice(0, k + 1).reduce((s, v) => s + v, 0))) : [] };
 }
 /** n개를 구간들의 두 끝에서부터 고르게. 막힌 데면 가장 가까운 빈 데로 */
 function spread(l: readonly Span[], n: number): number[] {
@@ -302,8 +342,8 @@ export function placeFix(ask: PlaceAsk): Plan {
 
 /** 비어서 셈하지 않은 것: 고정하는 법을 고르지 않음 · 견디는 무게 · 뽑는 힘 · 여유 · 가로 간격 · 끝에서의 거리 · 위 끝에서의 거리 · 속의 무게 · 각재의 자리 · 각재의 폭 · 벽에 닿지 않음 */
 export type Lack = 'fix' | 'hold' | 'pull' | 'factor' | 'gap' | 'edge' | 'drop' | 'goods' | 'studs' | 'wide' | 'wall';
-/** 셈에 넣지 못한 것: 밀도를 모르는 판, 무게를 모르는 철물, 콘센트와 배관을 넣지 않은 벽, 지나는 판의 두께를 넣지 않음, 물건을 놓을 판이 없음 */
-export type Blind = 'dense' | 'iron' | 'things' | 'thin' | 'shelf';
+/** 셈에 넣지 못한 것: 밀도를 모르는 판, 무게를 모르는 철물, 콘센트와 배관을 넣지 않은 벽, 지나는 판의 두께를 넣지 않음, 물건을 놓을 판이 없음, 묶은 장끼리 죄는 나사 */
+export type Blind = 'dense' | 'iron' | 'things' | 'thin' | 'shelf' | 'tie';
 /** 함께 셈한 장 하나(묶었으면 여럿) */
 export interface Rig {
   /** model.units의 몇째들과 lay.spots의 몇째들 */
@@ -326,6 +366,9 @@ export interface Rig {
   blinds: Blind[];
   /** 셈하지 못했으면 null */
   plan: Plan | null;
+  /** 묶은 장마다(units의 차례)와 그 사이마다. 묶지 않았거나 들지 못하면 비었다 */
+  shares: Share[];
+  joints: number[];
 }
 export interface HangAsk {
   model: Model;
@@ -356,6 +399,14 @@ export function studsIn({ how, first, pitch, at }: Studs, ref: number, end: numb
 export const seemsHung = (lay: Pick<Layout, 'spots'>, spot: number): boolean => lay.spots[spot]?.how === 'hung';
 export const spotOf = (model: Model, lay: Pick<Layout, 'spots'>, unit: number): number => lay.spots.findIndex((s) => s.thing.unit === (model.units[unit]!.unit?.no ?? 1));
 
+/** 선반이나 밑판에서 물건을 놓을 깊이(앞 끝에서). 뒤의 절반에 선 넓은 판(들어온 뒤판)이 있으면 그 앞면까지다. 없으면 온 깊이 */
+export function roomOn({ lo, size }: Pick<Lying, 'lo' | 'size'>, boards: readonly Seen[]): number {
+  const [x0, x1, top, back] = [lo[0], lo[0] + size[0], lo[2] + size[2], lo[1] + size[1]];
+  const up = boards.filter((s) => s.hi[1] - s.lo[1] <= THIN && s.lo[1] > lo[1] + size[1] / 2 && s.lo[1] < back && s.lo[2] < top + LID && s.hi[2] > top + LID);
+  const over = (s: Seen): number => Math.max(0, Math.min(s.hi[0], x1) - Math.max(s.lo[0], x0));
+  // 이은 뒤판은 같은 면의 것을 더한다
+  return up.reduce((m, s) => (up.reduce((w, q) => (Math.abs(q.lo[1] - s.lo[1]) < 1 ? w + over(q) : w), 0) > 0.6 * size[0] ? Math.min(m, s.lo[1] - lo[1]) : m), size[1]);
+}
 /**
  * 좁거나 얕아 통으로 읽히지 않은 서랍(clash.ts tray는 위에서 본 트인 자리의 몫을 보아, 판이 자리의 절반을 차지하는 작은 통을 놓친다).
  * 바닥 널의 네 변에 선 널이 둘러 있고 양옆 널의 위에 얹힌 것이 없으면 서랍이다. 놓치면 그 속의 물건과 서랍을 뺀 자세가 빠져, 모자란 고정을 든다고 한다
@@ -426,11 +477,14 @@ export function* hangAll({ model: drawn, lay, list, furn, hung, book, tie, studs
     // 윗판과, 깊이의 반도 되지 않는 가로대에는 싣지 않는다
     const shelves = lying.filter(({ lying: { drawer, lo, size } }) => drawer < 0 && lo[2] + size[2] < roof - LID && size[1] > 0.4 * (deep[1] - deep[0]));
     const seats = shelves.length + fronts.drawers.length;
+    // 물건은 뒤판의 앞에만 놓인다
+    const upright = own.filter((i) => !moving.has(i) && model.solids[i]!.board).map((i) => sight.of(i));
+    const laid = shelves.map((x) => ({ ...x, lying: { ...x.lying, size: [x.lying.size[0], roomOn(x.lying, upright), x.lying.size[2]] as V3 } }));
     const kg = goods.kg ?? 0;
     const area = (l: Lying): number => l.size[0] * l.size[1];
-    const whole = shelves.reduce((s, x) => s + area(x.lying), 0) + fronts.drawers.reduce((s, x) => s + (x.hi[0] - x.lo[0]) * (x.hi[1] - x.lo[1]), 0);
+    const whole = laid.reduce((s, x) => s + area(x.lying), 0) + fronts.drawers.reduce((s, x) => s + (x.hi[0] - x.lo[0]) * (x.hi[1] - x.lo[1]), 0);
     const share = (a: number): number => (goods.each ? kg : whole ? (kg * a) / whole : 0);
-    const loaded: Sagged[] = shelves.map((x) => ({ ...x, unit: 0, kg: share(area(x.lying)), lack: undefined as never }));
+    const loaded: Sagged[] = laid.map((x) => ({ ...x, unit: 0, kg: share(area(x.lying)), lack: undefined as never }));
     const each = fronts.drawers.length ? fronts.drawers.reduce((s, x) => s + share((x.hi[0] - x.lo[0]) * (x.hi[1] - x.lo[1])), 0) / fronts.drawers.length : 0;
     const keys = new Map(model.doors.map((x) => [x.leaf, x.key]));
     const acts = actsOf(fronts, (x) => way(keys.get(x) ?? ''));
@@ -475,17 +529,18 @@ export function* hangAll({ model: drawn, lay, list, furn, hung, book, tie, studs
     if (book.factor === null) lacks.push('factor');
     if (at === undefined) lacks.push('studs');
     const marks = w ? things(wall) : null;
-    const blinds: Blind[] = [...(sum((x) => x.vague) ? ['dense' as const] : []), ...(sum((x) => x.bare) ? ['iron' as const] : []), ...(marks ? [] : ['things' as const]), ...(fix?.kind === 'screw' && fix.thin === null ? ['thin' as const] : []), ...(l.some((x) => !x.shelves) ? ['shelf' as const] : [])];
+    const blinds: Blind[] = [...(sum((x) => x.vague) ? ['dense' as const] : []), ...(sum((x) => x.bare) ? ['iron' as const] : []), ...(marks ? [] : ['things' as const]), ...(fix?.kind === 'screw' && fix.thin === null ? ['thin' as const] : []), ...(l.some((x) => !x.shelves) ? ['shelf' as const] : []), ...(l.length > 1 ? ['tie' as const] : [])];
     // 묶은 장은 저마다 그 자세이거나 거기에 가장 가까운 자세다: 옆 장의 문과 이 장의 서랍을 함께 연 것도 본다. 문을 두 쪽으로 열어 본 것은 두 벌이다
     const had = new Set(l.flatMap((x) => x.poses.flatMap((q) => q.map((p) => p.pose))));
     if (had.has('doors') && (had.has('one') || had.has('drawers'))) had.add('all');
-    const poses = [0, 1].slice(0, Math.max(1, l.reduce((m, x) => Math.max(m, x.poses.length), 0))).flatMap((k) => [...had].map((pose) => ({ pose, loads: l.flatMap((x) => { const q = x.poses[k] ?? x.poses[0] ?? []; return LIKE[pose].flatMap((s2) => q.find((p) => p.pose === s2) ?? [])[0]?.loads ?? []; }) })));
+    const poses = [0, 1].slice(0, Math.max(1, l.reduce((m, x) => Math.max(m, x.poses.length), 0))).flatMap((k) => [...had].map((pose) => ({ pose, each: l.map((x) => { const q = x.poses[k] ?? x.poses[0] ?? []; return LIKE[pose].flatMap((s2) => q.find((p) => p.pose === s2) ?? [])[0]?.loads ?? []; }) }))).map(({ pose, each }) => ({ pose, each, loads: each.flat() }));
     const shut = poses.find((p) => p.pose === 'shut')?.loads ?? [];
     const heft = shut.reduce((m, f) => m + f.n, 0);
     const clear = book.clear ?? 0;
     const blocks = (marks ?? []).map((ring): Rect => { const r = ring.reduce<Rect>(([a, b, c, d], p) => { const u = dot(p, w!.u); return [Math.min(a, u), Math.max(b, u), Math.min(c, p[2]), Math.max(d, p[2])]; }, [Infinity, -Infinity, Infinity, -Infinity]); return [r[0] - clear, r[1] + clear, r[2] - clear, r[3] + clear]; });
     const plan = lacks.length ? null : placeFix({ fix: fix!, factor: book.factor!, poses, box: [box[0], box[1], foot, box[3]], boards: l.flatMap((x) => x.boards), back: l.reduce((m, x) => Math.min(m, x.back), Infinity), studs: at as number[] | null, wide: s.wide, blocks });
-    out.push({ units: l.map((x) => x.unit), spots: l.map((x) => x.spot), wall, fix, box, foot, kg: sum((x) => x.kg), goods: sum((x) => x.goods), shelves: sum((x) => x.shelves), vague: sum((x) => x.vague), bare: sum((x) => x.bare), out: heft ? shut.reduce((m, f) => m + f.n * f.v, 0) / heft : 0, lacks, blinds, plan });
+    const { shares, joints } = l.length > 1 && plan && !plan.miss ? sharesIn(l, poses.map(({ pose, each }) => ({ pose, loads: each })), plan.dots, { fix: fix!, factor: book.factor! }) : { shares: [], joints: [] };
+    out.push({ units: l.map((x) => x.unit), spots: l.map((x) => x.spot), wall, fix, box, foot, kg: sum((x) => x.kg), goods: sum((x) => x.goods), shelves: sum((x) => x.shelves), vague: sum((x) => x.vague), bare: sum((x) => x.bare), out: heft ? shut.reduce((m, f) => m + f.n * f.v, 0) / heft : 0, lacks, blinds, plan, shares, joints });
     yield;
   }
   return out;

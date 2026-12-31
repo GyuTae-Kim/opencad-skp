@@ -6168,5 +6168,13 @@
   "고정의 자리": "Positionen der Befestigungen",
   "기준에서 오른쪽으로 {0} {1} · 바닥에서 {2} {3}": "rechts vom Bezugspunkt {0} {1} · vom Boden {2} {3}",
   "벽에 닿는 아래 끝(장이 넘어가는 축)은 바닥에서 {0}": "tiefster Punkt an der Wand (Kippachse des Schranks), Höhe über dem Boden: {0}",
+  "{0}: 제 고정이 없어 혼자서는 들지 못함": "{0}: hat keine eigenen Befestigungen und hält allein nicht",
+  "{0}: 제 고정이 세로 한 줄뿐이라 혼자서는 들지 못함": "{0}: eigene Befestigungen nur in einer senkrechten Linie, hält allein nicht",
+  "{0}: 제 고정만으로는 모자람(혼자 셈한 몫 {1})": "{0}: eigene Befestigungen reichen nicht (Anteil allein berechnet: {1})",
+  "묶기 전에는 그 장을 받쳐 두거나, 바닥에서 묶어 함께 올리세요": "Bis die Schränke verbunden sind, diesen Schrank abstützen oder alle am Boden verbinden und gemeinsam anheben",
+  "{0}: 제 고정 {1}개, 장끼리 죄는 데로 넘어가는 아래쪽 힘 {2}": "{0}: eigene Befestigungen: {1}, über die Schrankverbindung übertragene Kraft nach unten: {2}",
+  "{0} + {1}: 두 장의 사이에 걸리는 아래쪽 힘 {2}": "{0} + {1}: Kraft nach unten an der Verbindung der beiden Schränke: {2}",
+  "장끼리 죄는 나사가 견디는지는 보지 않음": "Ob die Verbindungsschrauben zwischen den Schränken halten, wird nicht geprüft",
+  "묶은 장마다": "Je verbundenem Schrank",
   "가구마다 점검 · 경첩 · 쇼바 · 레일 · 선반의 휨 · 넘어짐 · 벽 · 빠진 값 · 가전의 자리 · 벽에 거는 고정의 답을 한 줄로 모읍니다. 답은 저마다의 화면이 낸 것이고, 가구를 누르면 낱낱이 나오고 낱낱을 누르면 그 화면의 그 자리로 갑니다.": "Fasst je Möbel in einer Zeile zusammen: Kontrolle, Scharniere, Klappenbeschläge, Auszüge, Durchbiegung der Böden, Kippen, Wände, fehlende Angaben und Gerätenischen, Wandbefestigung. Die Ergebnisse stammen aus den einzelnen Bereichen. Wählen Sie ein Möbel für Einzelheiten und eine Einzelheit, um zur Stelle im jeweiligen Bereich zu gelangen."
 }

@@ -84,6 +84,8 @@ export interface HangLine {
   dots: readonly (readonly [string, string, string, string, string])[];
   finds: readonly string[];
   blinds: readonly string[];
+  /** 묶은 장마다의 고정과 넘어가는 힘. 묶지 않았으면 비었다 */
+  parts: readonly string[];
 }
 export interface HangSheet {
   title: string;
@@ -93,16 +95,18 @@ export interface HangSheet {
   /** 고정마다의 표의 머리(단위까지, 이미 옮긴 글) */
   heads: readonly string[];
 }
-export const HEADS = ['가구', '벽', '셈한 답', '장의 무게', '물건의 무게', '고정하는 법', '고정의 수', '고정의 자리', '가장 많이 받는 몫', '살필 것', '보지 않은 것'] as const;
+export const HEADS = ['가구', '벽', '셈한 답', '장의 무게', '물건의 무게', '고정하는 법', '고정의 수', '고정의 자리', '가장 많이 받는 몫', '살필 것', '보지 않은 것', '묶은 장마다'] as const;
 /** 고정마다의 자리와 힘 */
 export const DOTS = ['몇째 고정', '기준에서 오른쪽으로', '바닥에서', '아래로 끄는 힘', '벽에서 뽑는 힘', '받는 몫'] as const;
-const cells = (r: HangLine): string[] => [r.name, r.wall, r.state, r.kg, r.goods, r.fix, r.count, r.at, r.worst, r.finds.join('\n'), r.blinds.join('\n')];
+const cells = (r: HangLine): string[] => [r.name, r.wall, r.state, r.kg, r.goods, r.fix, r.count, r.at, r.worst, r.finds.join('\n'), r.blinds.join('\n'), r.parts.join('\n')];
+/** 묶은 장이 없으면 그 칸도 없다 */
+const colsOf = (x: HangSheet): number => HEADS.length - (x.lines.some((r) => r.parts.length) ? 0 : 1);
 export const hangCsv = (x: HangSheet, comma: boolean): string =>
-  table([...HEADS, ...x.heads.map((raw) => ({ raw }))],
-    x.lines.flatMap((r) => { const own = cells(r).map((s) => text(s.replaceAll('\n', ' · '))); return r.dots.length ? r.dots.map((d, k) => [...own, String(k + 1), ...d]) : [[...own, '', '', '', '', '', '']]; }), comma);
-/** 표: 장마다 한 줄 */
+  table([...HEADS.slice(0, colsOf(x)), ...x.heads.map((raw) => ({ raw }))],
+    x.lines.flatMap((r) => { const own = cells(r).slice(0, colsOf(x)).map((s) => text(s.replaceAll('\n', ' · '))); return r.dots.length ? r.dots.map((d, k) => [...own, String(k + 1), ...d]) : [[...own, '', '', '', '', '', '']]; }), comma);
+/** 표: 장마다 한 줄. 묶은 것은 다는 사람이 알아야 할 것을 그 밑에 적는다 */
 export const hangTable = (x: HangSheet, cls: string): HTMLElement =>
-  h('div', { class: cls }, h('h2', {}, uiText('벽에 다는 장의 고정')), h('table', {}, h('thead', {}, h('tr', {}, ...[0, 1, 3, 4, 5, 6, 7, 8, 2].map((k) => h('th', {}, uiText(HEADS[k]!))))), h('tbody', {}, ...x.lines.map((r) => { const l = cells(r); return h('tr', {}, ...[0, 1, 3, 4, 5, 6, 7, 8, 2].map((k) => h('td', { class: 'is-name' }, l[k]!))); }))));
+  h('div', { class: cls }, h('h2', {}, uiText('벽에 다는 장의 고정')), h('table', {}, h('thead', {}, h('tr', {}, ...[0, 1, 3, 4, 5, 6, 7, 8, 2].map((k) => h('th', {}, uiText(HEADS[k]!))))), h('tbody', {}, ...x.lines.flatMap((r) => { const l = cells(r); return [h('tr', {}, ...[0, 1, 3, 4, 5, 6, 7, 8, 2].map((k) => h('td', { class: 'is-name' }, l[k]!))), ...(r.parts.length ? [h('tr', {}, h('td', { class: 'is-name', colspan: '9' }, ...[...r.finds, ...r.parts, ...r.blinds].map((s) => h('p', {}, s))))] : [])]; }))));
 /** 인쇄할 쪽: 벽마다의 그림, 표, 장마다의 자리 */
 export const hangPage = (x: HangSheet): HTMLElement =>
   h('section', { class: 'step-doc' },

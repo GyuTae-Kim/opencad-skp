@@ -9,6 +9,7 @@
  */
 import { dxfSteps } from '../convert/dxf';
 import { MESH_MIME } from '../convert/rules';
+import { G } from '../convert/tip';
 import { pace } from './apartmesh';
 import { safeStorage } from './backdrop';
 import { heavyUnits, LB, LBF, type Model, modelFor, POSES } from './checkjob';
@@ -257,8 +258,29 @@ export class HangView {
   private fixName(x: Fix): Mixed {
     return x.name ? [F(x.name)] : [KIND[x.kind]];
   }
+  private unitName(k: number): Mixed {
+    const { unit } = this.model!.units[k]!;
+    return unit ? [F(unitText(unit))] : ['가구'];
+  }
   private rigName(x: Rig): Mixed {
-    return joinMixed(x.units.map((k): Mixed => { const { unit } = this.model!.units[k]!; return unit ? [F(unitText(unit))] : ['가구']; }), ' + ');
+    return joinMixed(x.units.map((k) => this.unitName(k)), ' + ');
+  }
+  /** 묶은 장 가운데 제 고정만으로는 들지 못하는 것과, 그러면 어떻게 할지 */
+  private alone(x: Rig): Mixed[] {
+    const out = x.shares.flatMap(({ alone }, k): Mixed[] => {
+      const name = put(this.unitName(x.units[k]!));
+      if (alone === null) return [];
+      return [alone === 'none' ? mix`${name}: 제 고정이 없어 혼자서는 들지 못함` : alone === 'line' ? mix`${name}: 제 고정이 세로 한 줄뿐이라 혼자서는 들지 못함` : mix`${name}: 제 고정만으로는 모자람(혼자 셈한 몫 ${F(this.share(alone))})`];
+    });
+    return out.length ? [...out, ['묶기 전에는 그 장을 받쳐 두거나, 바닥에서 묶어 함께 올리세요']] : [];
+  }
+  /** 묶은 장마다의 고정과, 장끼리 죄는 데로 넘어가는 힘 */
+  private parts(x: Rig): Mixed[] {
+    const down = (v: number): string => `${this.force(v)}(${this.heavy(v / G)})`;
+    return [
+      ...x.shares.map(({ n, pass }, k) => mix`${put(this.unitName(x.units[k]!))}: 제 고정 ${fmtCount(n)}개, 장끼리 죄는 데로 넘어가는 아래쪽 힘 ${F(down(pass))}`),
+      ...x.joints.map((v, k) => mix`${put(this.unitName(x.units[k]!))} + ${put(this.unitName(x.units[k + 1]!))}: 두 장의 사이에 걸리는 아래쪽 힘 ${F(down(v))}`),
+    ];
   }
   private wallName(k: number): Mixed {
     return k < 0 ? ['벽을 모름'] : mix`벽 ${F(letterOf(k))}`;
@@ -291,6 +313,7 @@ export class HangView {
     const say: Readonly<Record<Blind, string>> = {
       dense: `밀도를 넣지 않은 판 ${fmtCount(x.vague)}개의 무게가 빠짐: 「만들기 전 점검」의 「처짐과 넘어짐에 쓸 값」에 넣으세요`, iron: `무게를 넣지 않은 철물 ${fmtCount(x.bare)}개는 빠짐`, things: '이 벽의 콘센트와 배관을 「현장 벽에 맞추기」에 넣지 않아 피하지 않음',
       thin: '지나는 판의 가장 얇은 두께를 넣지 않아 얇은 뒤판에도 놓음', shelf: '물건을 놓을 선반이나 밑판을 찾지 못해 장의 가운데에 실은 것으로 봄',
+      tie: '장끼리 죄는 나사가 견디는지는 보지 않음',
     };
     return [say[b]];
   }
@@ -298,6 +321,7 @@ export class HangView {
     const { plan, wall, fix } = x;
     const out: Mixed[] = [];
     if (plan?.miss) { out.push(this.missText(x)); const more = this.hintText(x); if (more.length) out.push(more); }
+    for (const m of this.alone(x)) out.push(m);
     const skew = x.spots.reduce((m, i) => Math.max(m, Math.abs(this.lay!.spots[i]?.skew ?? 0)), 0);
     if (skew > 0.5) out.push([`장이 벽과 ${fmtNum(skew, 1)}° 어긋나 있어 자리가 그만큼 틀릴 수 있음`]);
     // 걸이는 세운 판을 따라가 각재의 가운데가 아닐 수 있다
@@ -568,8 +592,11 @@ export class HangView {
       const b = this.button(`row${i}`, '', () => { this.open_ = on ? -1 : i; this.redraw(); }, { class: 'mini-btn paint-row', 'aria-expanded': String(on) });
       b.append(...mixNodes(this.rigName(x)));
       const state = stateOf(x);
-      const first = state === 'no' ? this.missText(x) : state === 'lack' ? ([LACKS[x.lacks[0]!]] as Mixed) : [];
-      tbody.append(h('tr', {}, h('th', { scope: 'row', ...SKIP }, b, ...(first.length ? [h('span', { class: 'hinge-odd' }, ...mixNodes(first))] : [])), td([STATES[state]]), td([F(this.kgOf(x))]), td(x.lacks.includes('goods') ? [] : [F(this.heavy(x.goods))]), td(this.count(x) ? [F(this.count(x))] : []), td(this.worst(x))));
+      const odd = state === 'no' ? [this.missText(x)] : state === 'lack' ? [[LACKS[x.lacks[0]!]] as Mixed] : [];
+      const alone = this.alone(x);
+      tbody.append(h('tr', {}, h('th', { scope: 'row', ...SKIP }, b, ...odd.map((m) => h('span', { class: 'hinge-odd' }, ...mixNodes(m)))), td([STATES[state]]), td([F(this.kgOf(x))]), td(x.lacks.includes('goods') ? [] : [F(this.heavy(x.goods))]), td(this.count(x) ? [F(this.count(x))] : []), td(this.worst(x))));
+      // 혼자서는 들지 못하는 장은 편 것과 상관없이 표의 폭으로 보인다
+      if (alone.length) tbody.append(h('tr', { class: 'paint-open' }, h('td', { colspan: '6', ...SKIP }, h('div', {}, ...alone.map((m) => h('p', { class: 'hinge-odd' }, ...mixNodes(m)))))));
       if (on) tbody.append(h('tr', { class: 'paint-open' }, h('td', { colspan: '6' }, h('div', {}, this.card(x)))));
     });
     return h('div', {}, h('div', { class: 'sets-table paint-table', role: 'group', tabindex: '0', 'aria-label': '거는 장마다의 답' }, h('table', {}, h('thead', {}, h('tr', {}, ...([0, 2, 3, 4, 6, 8] as const).map((k) => h('th', { scope: 'col' }, HEADS[k])))), tbody)), hint('장의 이름을 누르면 고정마다의 자리와 힘이 나옵니다.'));
@@ -589,6 +616,7 @@ export class HangView {
         ...(wall < 0 ? [] : [[`벽에 닿는 아래 끝(장이 넘어가는 축)은 바닥에서 ${this.long(x.foot - floor)}`] as Mixed]),
         ...(plan?.dots.length ? [[`모든 자세에서 하나가 가장 크게 받는 힘: 아래로 ${this.force(plan.force.reduce((m, f) => Math.max(m, f.down), 0))}, 벽에서 뽑는 쪽으로 ${this.force(plan.force.reduce((m, f) => Math.max(m, f.out), 0))}`] as Mixed] : []),
       ]),
+      ...list('묶은 장마다', this.parts(x)),
       ...(plan?.dots.length ? [h('div', { class: 'sets-table', role: 'group', tabindex: '0', 'aria-label': '고정마다의 자리' }, h('table', {}, h('thead', {}, h('tr', {}, ...this.heads.map((s) => h('th', { scope: 'col', ...SKIP }, s)))), h('tbody', SKIP, ...plan.dots.map((p, k) => h('tr', {}, ...[fmtCount(k + 1), this.n(p.u - ref), this.n(p.z - floor), this.heft(plan.force[k]!.down), this.heft(plan.force[k]!.out), this.part(plan.share[k]!)].map((s) => h('td', {}, s)))))))] : []),
       ...list('보지 않은 것', x.blinds.map((b) => this.blindText(x, b))),
       h('div', { class: 'file-acts' }, this.button('see', '3D에서 보기', () => { this.host.light(x.units.flatMap((k) => this.model!.units[k]!.ask.own.flatMap((i) => this.model!.aparts[i]!))); this.host.reveal(); })));
@@ -627,7 +655,7 @@ export class HangView {
     return {
       name: say(this.rigName(x)), wall: say(this.wallName(wall)), state: uiText(STATES[stateOf(x)]), kg: this.kgOf(x), goods: x.lacks.includes('goods') ? '' : this.heavy(x.goods), fix: fix ? say(this.fixName(fix)) : '', worst: say(this.worst(x)), count: this.count(x), at: say(this.places(x)),
       dots: plan?.dots.map((p, k) => [n((p.u - ref) / long, this.inch ? 3 : 1), n((p.z - floor) / long, this.inch ? 3 : 1), n(plan.force[k]!.down / pull, 1), n(plan.force[k]!.out / pull, 1), n(100 * plan.share[k]!, 1)] as const) ?? [],
-      finds: [...this.finds(x), ...x.lacks.map((k): Mixed => [LACKS[k]])].map(say), blinds: x.blinds.map((b) => say(this.blindText(x, b))),
+      finds: [...this.finds(x), ...x.lacks.map((k): Mixed => [LACKS[k]])].map(say), blinds: x.blinds.map((b) => say(this.blindText(x, b))), parts: this.parts(x).map(say),
     };
   }
   /** 고정마다의 표의 머리: 단위까지 */
@@ -695,7 +723,7 @@ export class HangView {
       const go: Goto = { view: 'hang', key: String(i) };
       const unit: Unit | null = model.units[k]!.unit;
       const one = (text: Mixed): Item => ({ names: [x.units.length > 1 ? this.rigName(x) : ['벽에 건 장']], text, go });
-      return { unit, kind: 'hang', n: 1, finds: this.finds(x).map(one), blinds: [...x.lacks.map((q) => one([LACKS[q]])), ...x.blinds.map((b) => one(this.blindText(x, b)))] };
+      return { unit, kind: 'hang', n: 1, finds: this.finds(x).map(one), blinds: [...x.lacks.map((q) => one([LACKS[q]])), ...x.blinds.map((b) => one(this.blindText(x, b)))], ...(x.shares.length ? { notes: this.parts(x) } : {}) };
     }));
   }
   /** 그 장을 펴고 초점을 둔다 */

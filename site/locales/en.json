@@ -6168,5 +6168,13 @@
   "고정의 자리": "Fixing positions",
   "기준에서 오른쪽으로 {0} {1} · 바닥에서 {2} {3}": "right of reference {0} {1} · from the floor {2} {3}",
   "벽에 닿는 아래 끝(장이 넘어가는 축)은 바닥에서 {0}": "lowest point against the wall, where the cabinet tips, height from the floor: {0}",
+  "{0}: 제 고정이 없어 혼자서는 들지 못함": "{0}: has no fixings of its own and does not hold alone",
+  "{0}: 제 고정이 세로 한 줄뿐이라 혼자서는 들지 못함": "{0}: its own fixings are in one vertical line only, so it does not hold alone",
+  "{0}: 제 고정만으로는 모자람(혼자 셈한 몫 {1})": "{0}: its own fixings are not enough (share when calculated alone: {1})",
+  "묶기 전에는 그 장을 받쳐 두거나, 바닥에서 묶어 함께 올리세요": "Until the cabinets are joined, keep that cabinet supported, or join them on the floor and lift them together",
+  "{0}: 제 고정 {1}개, 장끼리 죄는 데로 넘어가는 아래쪽 힘 {2}": "{0}: own fixings: {1}, downward force passed through the cabinet joints: {2}",
+  "{0} + {1}: 두 장의 사이에 걸리는 아래쪽 힘 {2}": "{0} + {1}: downward force at the joint between the two cabinets: {2}",
+  "장끼리 죄는 나사가 견디는지는 보지 않음": "Whether the screws joining the cabinets hold is not checked",
+  "묶은 장마다": "Each joined cabinet",
   "가구마다 점검 · 경첩 · 쇼바 · 레일 · 선반의 휨 · 넘어짐 · 벽 · 빠진 값 · 가전의 자리 · 벽에 거는 고정의 답을 한 줄로 모읍니다. 답은 저마다의 화면이 낸 것이고, 가구를 누르면 낱낱이 나오고 낱낱을 누르면 그 화면의 그 자리로 갑니다.": "Collects the results for each piece of furniture on one line: check, hinges, lift supports, slides, shelf sag, tipping, walls, missing data, appliance niches and wall fixings. The results come from each section. Select a piece of furniture for details, and select a detail to go to that place in its section."
 }
