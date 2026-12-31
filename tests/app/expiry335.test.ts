@@ -40,6 +40,7 @@ import { HINGE_KEY } from '../../src/app/hingestore';
 import { ROUTE_KEY } from '../../src/app/routestore';
 import { RAIL_KEY } from '../../src/app/railstore';
 import { TOP_KEY } from '../../src/app/topstore';
+import { HANG_KEY } from '../../src/app/hangstore';
 import { NICHE_KEY } from '../../src/app/nichestore';
 import { PAINT_KEY } from '../../src/app/paintstore';
 import { QUOTE_KEY } from '../../src/app/quotestore';
@@ -116,6 +117,7 @@ const STORES: [where: string, name: string, limit: string, wipe: string, know: s
   ['localStorage', ROUTE_KEY, '라우터의 공구와 이송, 구멍마다 고른 공구, 원점과 안전 높이, 프로그램의 꼴(잰 두께와 부품 · 파일의 이름은 두지 않는다)', '브라우저 지움', '「라우터 프로그램」의 칸에 보이는 값'],
   // 625차
   ['localStorage', RAIL_KEY, '레일의 표(사람이 적은 이름과 값), 봐주는 폭과 처짐(재질과 부품의 이름은 두지 않는다)', '브라우저 지움', '「서랍과 레일」의 칸에 보이는 값'],
+  ['localStorage', HANG_KEY, '사람이 넣은 고정하는 법의 표 하나(631차)', '브라우저 지움', '「판 부품」 탭의 벽에 다는 장의 고정(사람이 적은 고정의 이름, 견디는 값과 간격, 여유의 배수. 파일 이름은 넣지 않는다)'],
   ['localStorage', NICHE_KEY, '사람이 넣은 가전의 표 하나(630차)', '브라우저 지움', '「판 부품」 탭의 가전이 들어갈 자리(사람이 적은 가전의 이름, 크기와 띄울 거리. 파일 이름은 넣지 않는다)'],
   ['localStorage', TOP_KEY, '원판의 크기와 이음의 한도 하나(627차)', '브라우저 지움', '「판 부품」 탭의 상판을 나누고 잇기(상판과 이음의 자리, 파일 이름은 넣지 않는다)'],
   // 605차
@@ -140,9 +142,9 @@ function srcFiles(): [string, string][] {
 }
 
 describe('335차 (A) (가)·(나) 자료 자리 표 — 열쇠·한도가 소스와 같고, persist()를 저절로 부르지 않는다', () => {
-  it('IndexedDB 다섯·localStorage 스물아홉·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
+  it('IndexedDB 다섯·localStorage 서른·캐시 하나 — 소스의 열쇠 글자·한도·서비스 워커 같은 이름, persist·persisted 0', () => {
     const c = checker();
-    c.see(`시험 틀: 자리 ${STORES.length}(서른일곱)`, STORES.length === 37);
+    c.see(`시험 틀: 자리 ${STORES.length}(서른여덟)`, STORES.length === 38);
     // 열쇠·한도(바뀌면 표와 카드 안내를 함께 본다)
     c.see(`최근 문서 DB ${RECENT_DB}/${RECENT_STORE}·${RECENT_DATA_STORE}`, RECENT_DB === 'opencad-skp' && RECENT_STORE === 'recent' && RECENT_DATA_STORE === 'recent-data');
     c.see(`최근 문서 한도 ${RECENT_MAX}개·${RECENT_MAX_BYTES} B·공유 자리 ${SHARED_MAX_AGE_MS} ms`, RECENT_MAX === 8 && RECENT_MAX_BYTES === 60 * MB && SHARED_MAX_AGE_MS === 600_000);

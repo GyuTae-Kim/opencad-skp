@@ -77,7 +77,9 @@ import type { LeadView } from './leadview';
 import type { HingeView } from './hingeview';
 import type { HoleView } from './holeview';
 import type { TopView } from './topview';
-import type { NicheView, Walls } from './nicheview';
+import type { HangView } from './hangview';
+import type { NicheView } from './nicheview';
+import type { Rounded } from './fitview';
 import type { RailView } from './railview';
 import type { SurveyView } from './surveyview';
 import type { Goto } from './surveyjob';
@@ -412,6 +414,7 @@ export class PlatesView {
   private tops: TopView | null = null;
   private rails: RailView | null = null;
   private niches: NicheView | null = null;
+  private hangs: HangView | null = null;
   /** 626차: 가구마다 확인과, 펴 놓았나 */
   private survey: SurveyView | null = null;
   private surveying = false;
@@ -451,6 +454,7 @@ export class PlatesView {
   private topping = false;
   private railing = false;
   private seating = false;
+  private hanging = false;
   /** 617차: 우리 장으로 벽 채우기와, 지은 부엌의 3D에서 방금 누른 부품 */
   private runs: RunView | null = null;
   private filling = false;
@@ -552,6 +556,7 @@ export class PlatesView {
     this.tops?.set(null);
     this.rails?.set(null);
     this.niches?.set(null);
+    this.hangs?.set(null);
     this.survey?.set(null);
     this.fit?.set(null);
     this.runs?.set(null);
@@ -719,6 +724,7 @@ export class PlatesView {
     this.tops?.set(list);
     this.rails?.set(list);
     this.niches?.set(list);
+    this.hangs?.set(list);
     this.survey?.set(list);
     this.fit?.set(list);
     this.runs?.set(list);
@@ -810,6 +816,7 @@ export class PlatesView {
     this.hinges?.close();
     this.rails?.close();
     this.niches?.close();
+    this.hangs?.close();
     this.survey?.close();
     this.fit?.close();
     this.holes?.close();
@@ -822,6 +829,7 @@ export class PlatesView {
     this.tops?.set(null);
     this.rails?.set(null);
     this.niches?.set(null);
+    this.hangs?.set(null);
     this.survey?.set(null);
     this.fit?.set(null);
     this.runs?.set(null);
@@ -845,6 +853,7 @@ export class PlatesView {
     this.hinges?.close();
     this.rails?.close();
     this.niches?.close();
+    this.hangs?.close();
     this.survey?.close();
     this.shop?.end();
     this.drop();
@@ -949,9 +958,15 @@ export class PlatesView {
   /** 지은 가구의 목록을 이 탭과 같은 길로 읽는다. 표시와 번호의 기억은 파일과 치수마다 따로다 */
   private async sizedView(x: Built, host: Partial<PlatesHost>): Promise<PlatesView> {
     const info = this.d.scene.meta?.treeInfo as { volume?: Float64Array } | undefined;
-    const made = this.docOf(`${x.name}.skp`, x.file.sized!.scene!, info?.volume ? { treeInfo: { ...info, volume: info.volume.slice().fill(NaN) } } : {});
-    const { to, split, parts, groups, snap, thick } = x.ask;
-    const view = await this.innerView(made, x.file, JSON.stringify([x.unit.no, x.file.sized!.now.map((v) => v.toFixed(3)), to, split, parts, groups, ...(snap ? [snap] : []), ...(thick ? [{ thick }] : [])]), host);
+    const { to, split, parts, groups, snap, thick, rest, own, irons } = x.ask;
+    // 631차: 나머지를 그대로 둔 것이면 고친 부품의 부피만 모른다
+    const volume = info?.volume?.slice();
+    if (volume && !rest) volume.fill(NaN);
+    if (volume && rest) for (const i of [...own, ...irons.flat()]) { const a = this.furn?.aparts[i]; for (const n of a ? [a.node, ...a.path] : []) if (n >= 0) volume[n] = NaN; }
+    const made = this.docOf(`${x.name}.skp`, x.file.sized!.scene!, volume ? { treeInfo: { ...info, volume } } : {});
+    const view = await this.innerView(made, x.file, JSON.stringify([x.unit.no, x.file.sized!.now.map((v) => v.toFixed(3)), to, split, parts, groups, ...(snap ? [snap] : []), ...(thick ? [{ thick }] : []), ...(rest ? [{ rest }] : [])]), host);
+    // 631차: 온 파일이면 가구마다의 번호와 앞을 처음 모형에서 잇는다(furnview.ts Past)
+    if (rest) return view;
     // 앞으로 볼 쪽은 처음 모형에서 고른 것 그대로
     const furn = await view.getFurn(() => undefined);
     if (furn && this.furn && (await furn.ready())) {
@@ -1729,11 +1744,11 @@ export class PlatesView {
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.furn) {
       this.furn = new m.FurnView({
-        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.quote, this.lead, this.orders, this.steps, this.loads, this.installs, this.shop, this.checks, this.match, this.resizer, this.finish, this.paints, this.hinges, this.rails, this.holes, this.tops, this.fit, this.niches, this.runs, this.survey].forEach((x) => x?.regroup()),
+        changed: () => [this.sizes, this.apart, this.goods, this.pack, this.labels, this.nest, this.bars, this.cost, this.quote, this.lead, this.orders, this.steps, this.loads, this.installs, this.shop, this.checks, this.match, this.resizer, this.finish, this.paints, this.hinges, this.rails, this.holes, this.tops, this.fit, this.niches, this.hangs, this.runs, this.survey].forEach((x) => x?.regroup()),
         show: () => host.show(),
         light: (x) => this.goFurn(x),
         // 612차: 앞을 쓰는 것은 모두. 전에는 이미 연 점검 · 설명서 · 견적서 · 출고 · 설치도가 고치기 전의 앞에 남았다
-        faced: () => [this.steps, this.loads, this.installs, this.checks, this.hinges, this.rails, this.quote, this.match, this.resizer, this.finish, this.holes, this.tops, this.fit, this.niches, this.runs, this.survey].forEach((x) => x?.regroup()),
+        faced: () => [this.steps, this.loads, this.installs, this.checks, this.hinges, this.rails, this.quote, this.match, this.resizer, this.finish, this.holes, this.tops, this.fit, this.niches, this.hangs, this.runs, this.survey].forEach((x) => x?.regroup()),
         apply: (kept, exact) => {
           this.deeds_ = null;
           this.pack?.apply(kept?.pack ?? null);
@@ -1818,7 +1833,7 @@ export class PlatesView {
     host.loaded('철물 목록');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.goods) {
-      this.goods = new m.GoodsView({ track: (f) => host.track(f), light: (x) => this.goFurn(x, true), picked: (first) => [this.pack, this.cost, this.quote, this.steps, this.loads, this.shop, this.checks, this.sets, ...(first ? [] : [this.hinges, this.rails, this.fit, this.tops, this.niches, this.survey])].forEach((x) => x?.regroup()), recut: (part) => void this.repick(part) }, d, furn);
+      this.goods = new m.GoodsView({ track: (f) => host.track(f), light: (x) => this.goFurn(x, true), picked: (first) => [this.pack, this.cost, this.quote, this.steps, this.loads, this.shop, this.checks, this.sets, ...(first ? [] : [this.hinges, this.rails, this.fit, this.tops, this.niches, this.hangs, this.survey])].forEach((x) => x?.regroup()), recut: (part) => void this.repick(part), bought: () => (host.step?.root.furn ?? furn).kept?.hang?.buy ?? [] }, d, furn);
       this.goods.set(this.list, this.file?.goods);
     }
     return this.goods;
@@ -1898,7 +1913,7 @@ export class PlatesView {
       const site: ConstructorParameters<typeof StockView>[0]['site'] = (book) => { const name = siteFor(book, key, stem); return { name, mine: [name], key }; };
       this.stock = new StockView({
         id: 'stock', show: () => host.show(), track: (f) => host.track(f), site, rename: (name, book) => { renameSite(book, site(book).name, name, key); return null; },
-        gather: (name) => fileNeeds({ site: name, list: this.list!, edges: this.edges, picks: this.recut.picks(), nest: this.nest, bars: this.bars, goods: this.goods, run: ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'ft' : 'm', laid: furn.marked()?.laid, redo: { l: furn.marked()?.redo, pieces: furn.pieces() }, rails: furn.kept?.rails?.buy }),
+        gather: (name) => fileNeeds({ site: name, list: this.list!, edges: this.edges, picks: this.recut.picks(), nest: this.nest, bars: this.bars, goods: this.goods, run: ['in', 'ft', 'yd'].includes(plainUnit(d.units).name) ? 'ft' : 'm', laid: furn.marked()?.laid, redo: { l: furn.marked()?.redo, pieces: furn.pieces() }, rails: furn.kept?.rails?.buy, fixes: (host.step?.root.furn ?? furn).kept?.hang?.buy }),
         lend: (of) => this.nest.lend(of),
         warn: () => ((this.pool ? this.pool.has(key) : this.listed) ? ['이 파일은 「여러 현장 함께 재단」에 모은 현장입니다. 두 곳에서 세면 같은 것을 두 번 사게 되니 한 곳에서만 세세요.'] : null),
       }, d);
@@ -2102,8 +2117,52 @@ export class PlatesView {
     const furn = this.host.step?.root.furn ?? this.furn;
     return furn?.kept?.niches?.length ? ((await (await this.getNiches(() => this.host.show()))?.brief(cls)) ?? null) : null;
   }
+  // ───────────────────────── 631차: 벽에 다는 장의 고정 ─────────────────────────
+
+  /** 조각을 받는다(위와 같다) */
+  private async getHangs(again: () => void): Promise<HangView | null> {
+    const { d, host } = this;
+    if (this.hangs) return this.hangs;
+    const furn = await this.getFurn(again);
+    if (!furn) return null;
+    let m: typeof import('./hangview');
+    try {
+      m = await import('./hangview');
+    } catch (e) {
+      host.failed('벽에 다는 장의 고정', again, e);
+      return null;
+    }
+    host.loaded('벽에 다는 장의 고정');
+    if (host.doc() !== d || d.plates !== this) return null;
+    if (!this.hangs) {
+      this.hangs = new m.HangView({
+        goods: () => this.getGoods(() => host.show()), installs: () => this.getInstalls(() => host.show()), walls: (alive) => this.wallsAround(alive), light: (own) => this.goOwn(own), reveal: () => host.reveal?.(), track: (f) => host.track(f), bought: () => this.redraw(), fresh: () => this.survey?.poke(),
+      }, d, furn, host.step?.root.furn ?? furn);
+      this.hangs.set(this.list);
+    }
+    return this.hangs;
+  }
+  private async toggleHangs(): Promise<void> {
+    if (this.hanging) {
+      this.hanging = false;
+      this.hangs!.close();
+    } else {
+      const view = await this.getHangs(() => void this.toggleHangs());
+      if (!view || !(await this.furn!.ready())) return;
+      this.hanging = true;
+      view.open();
+    }
+    this.host.show();
+    this.body?.querySelector<HTMLElement>('.plate-hang')?.focus({ preventScroll: true });
+    if (this.hanging) this.body?.querySelector('.hangs')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** 설치도에 넣을 표. 넣은 것이 없으면 조각도 받지 않는다 */
+  private async hangBrief(cls: string): Promise<HTMLElement | null> {
+    const furn = this.host.step?.root.furn ?? this.furn;
+    return furn?.kept?.hang ? ((await (await this.getHangs(() => this.host.show()))?.brief(cls)) ?? null) : null;
+  }
   /** 「현장 벽에 맞추기」에 넣은 벽들을 이 모형의 자리로. 벽은 벽에 맞추기 전의 가구에서 잰 것이다 */
-  private async wallsAround(alive: () => boolean): Promise<Walls | null> {
+  private async wallsAround(alive: () => boolean): Promise<Rounded | null> {
     const { step } = this.host;
     const from = !step || step.kind === 'size' ? this : (step.root.chain.find((x) => x.kind === 'size')?.view ?? step.root);
     const fit = await from.makeFit(() => this.host.show());
@@ -2114,7 +2173,7 @@ export class PlatesView {
     const base = (v: PlatesView): readonly number[] => { const a = v.furn?.aparts[0]; return a ? boxOf(v.d, a).min : [0, 0, 0]; };
     const [p, q, mm] = [base(from), base(this), mmPerSceneUnit(this.d.scene.units)];
     const by = [0, 1, 2].map((c) => (p[c]! - q[c]!) * mm);
-    return { names: got.names, solids: got.solids.map((s) => ({ ...s, tris: s.tris.map((v, k) => v + by[k % 3]!) })), outlets: got.outlets.map((o) => o.map((v, c) => v + by[c]!) as [number, number, number]) };
+    return { names: got.names, solids: got.solids.map((s) => ({ ...s, tris: s.tris.map((v, k) => v + by[k % 3]!) })), outlets: got.outlets.map((o) => o.map((v, c) => v + by[c]!) as [number, number, number]), things: got.things.map((t) => ({ ...t, ring: t.ring.map((o) => o.map((v, c) => v + by[c]!) as [number, number, number]) })) };
   }
   /** 3D 보기나 구성 탭에서 고른 것에 든 부품들 */
   private pickedParts(): number[] {
@@ -2129,6 +2188,7 @@ export class PlatesView {
     this.hinges?.recheck();
     this.rails?.recheck();
     this.niches?.recheck();
+    this.hangs?.recheck();
     this.tops?.recheck();
     this.survey?.poke();
   }
@@ -2149,7 +2209,7 @@ export class PlatesView {
     if (!this.survey) {
       const show = (): void => host.show();
       this.survey = new m.SurveyView({
-        checks: () => this.getChecks(show), hinges: () => this.getHinges(show), rails: () => this.getRails(show), niches: () => this.getNiches(show), walls: host.sized && !host.base ? null : () => this.makeFit(show), goods: () => this.getGoods(show),
+        checks: () => this.getChecks(show), hinges: () => this.getHinges(show), rails: () => this.getRails(show), niches: () => this.getNiches(show), hangs: () => this.getHangs(show), walls: host.sized && !host.base ? null : () => this.makeFit(show), goods: () => this.getGoods(show),
         go: (to) => void this.goTo(to), light: (own) => this.goOwn(own), reveal: () => host.reveal?.(), out: () => this.out(), track: (f) => host.track(f),
       }, d, furn, this.edges, host.step?.root.furn ?? furn);
       this.survey.set(this.list);
@@ -2175,7 +2235,7 @@ export class PlatesView {
     const { view, key = '' } = to;
     if (view === 'edges') { if (key) this.go(Number(key)); return; }
     const [on, toggle] = ({
-      check: [this.checking, () => this.toggleChecks()], hinge: [this.hinging, () => this.toggleHinges()], rail: [this.railing, () => this.toggleRails()], niche: [this.seating, () => this.toggleNiches()], fit: [this.fitting, () => this.toggleFit()],
+      check: [this.checking, () => this.toggleChecks()], hinge: [this.hinging, () => this.toggleHinges()], rail: [this.railing, () => this.toggleRails()], niche: [this.seating, () => this.toggleNiches()], hang: [this.hanging, () => this.toggleHangs()], fit: [this.fitting, () => this.toggleFit()],
       furn: [this.furning, () => this.toggleFurn()], goods: [this.counting, () => this.toggleGoods()], nest: [this.nesting, async () => this.toggleNest()], bars: [this.barring, async () => this.toggleBars()],
     } as const satisfies Record<Exclude<Goto['view'], 'edges'>, readonly [boolean, () => Promise<void>]>)[view];
     if (!on) await toggle();
@@ -2183,6 +2243,7 @@ export class PlatesView {
     else if (view === 'hinge') { await this.hinges?.ready(); if (key) this.hinges?.goTo(key); }
     else if (view === 'rail') { await this.rails?.ready(); if (key) this.rails?.goTo(key); }
     else if (view === 'niche') { await this.niches?.ready(); if (key) this.niches?.goTo(key); }
+    else if (view === 'hang') { await this.hangs?.ready(); if (key) this.hangs?.goTo(key); }
     else if (view === 'fit') this.fit?.goTo(key);
     else if (on) this.body?.querySelector<HTMLElement>(`.plate-${view}`)?.focus({ preventScroll: true });
   }
@@ -2323,7 +2384,7 @@ export class PlatesView {
     host.loaded('설치도');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.installs) {
-      this.installs = new m.InstallView({ changed: () => { this.shop?.reput(); this.fit?.sync(this.installs?.placed?.lay ?? null); }, out: () => this.out(), track: (f) => host.track(f), niches: (cls) => this.nicheBrief(cls) }, d, furn);
+      this.installs = new m.InstallView({ changed: () => { this.shop?.reput(); this.fit?.sync(this.installs?.placed?.lay ?? null); }, out: () => this.out(), track: (f) => host.track(f), niches: (cls) => this.nicheBrief(cls), hangs: (cls) => this.hangBrief(cls) }, d, furn);
       this.installs.set(this.list);
     }
     return this.installs;
@@ -2415,7 +2476,7 @@ export class PlatesView {
     return jobOf({
       key: print ? digestHex(new Uint8Array(print)) : '', file: d.name, list: edges.seen(list), shapes, edges, pieces: furn.pieces(), done: furn.marked(), works: (row) => this.draws.works(row), rips: (row) => this.rips(row), turn: (row) => this.nest.turnOf(row),
       owner: (row, nth) => furn.owner(row, nth), units: furn.units.map((u) => ({ no: u.no, name: mixText(u.name) })),
-      match: match?.asks() ?? [], fronts: faces?.boards ?? null, groups: faces?.groups, sets: sets ?? null, coats: paint?.areas(true) ?? null, rails: kept?.rails?.buy, survey,
+      match: match?.asks() ?? [], fronts: faces?.boards ?? null, groups: faces?.groups, sets: sets ?? null, coats: paint?.areas(true) ?? null, rails: kept?.rails?.buy, fixes: (this.host.step?.root.furn?.kept ?? kept)?.hang?.buy, survey,
       sums: (row) => [...(sums.get(row) ?? [])], goods: counted ? goods!.usage().map(({ key, title, size, mats, n, flip }) => ({ mark: key, name: title, size: [...size], mats: [...mats], n, ...(flip ? { flip } : {}) })) : null,
       ...(kept ? { rec: packKept({ marks: kept.marks, ...(kept.no ? { no: kept.no } : {}), ...(kept.open ? { open: kept.open } : {}), ...(kept.sides ? { sides: kept.sides } : {}), ...(kept.parts ? { parts: kept.parts } : {}) }) } : {}),
     });
@@ -2586,6 +2647,7 @@ export class PlatesView {
       this.hinges?.close();
       this.rails?.close();
       this.niches?.close();
+    this.hangs?.close();
       this.aparting = true;
       apart.open();
       apart.mark(this.at);
@@ -2772,7 +2834,7 @@ export class PlatesView {
         if (host.doc() !== d || d.plates !== this) return;
         const { draws, nest, bars, works } = this;
         const again = (): void => this.pack!.start();
-        this.pack ??= new m.PackView({ sizes: () => this.getSizes(again), apart: () => this.getApart(again), goods: () => this.getGoods(again), cost: () => this.getCost(again), checks: () => this.getChecks(again), steps: () => this.getSteps(again), installs: () => this.getInstalls(again), hinges: () => this.getHinges(again), rails: () => this.getRails(again), niches: () => this.getNiches(again), survey: () => this.getSurvey(again), out: () => this.out(), draws, nest, bars, works }, d, this.edges, this.recut, furn, () => this.goods, () => this.cost, () => this.checks, () => this.installs, () => this.hinges, () => this.rails, () => this.survey, () => this.niches, host.step?.root.furn ?? furn);
+        this.pack ??= new m.PackView({ sizes: () => this.getSizes(again), apart: () => this.getApart(again), goods: () => this.getGoods(again), cost: () => this.getCost(again), checks: () => this.getChecks(again), steps: () => this.getSteps(again), installs: () => this.getInstalls(again), hinges: () => this.getHinges(again), rails: () => this.getRails(again), niches: () => this.getNiches(again), hangs: () => this.getHangs(again), survey: () => this.getSurvey(again), out: () => this.out(), draws, nest, bars, works }, d, this.edges, this.recut, furn, () => this.goods, () => this.cost, () => this.checks, () => this.installs, () => this.hinges, () => this.rails, () => this.survey, () => this.niches, () => this.hangs, host.step?.root.furn ?? furn);
         this.pack.set(this.list);
       }
       this.packing = true;
@@ -2908,6 +2970,8 @@ export class PlatesView {
     rail?.setAttribute('aria-expanded', String(this.railing));
     const niche = list?.rows.length ? btn('가전이 들어갈 자리', () => void this.toggleNiches(), 'plate-niche') : null;
     niche?.setAttribute('aria-expanded', String(this.seating));
+    const hang = list?.rows.length ? btn('벽에 다는 장의 고정', () => void this.toggleHangs(), 'plate-hang') : null;
+    hang?.setAttribute('aria-expanded', String(this.hanging));
     const finish = list?.rows.length && !sized ? btn('마감 바꿔 보기', () => void this.toggleFinish(), 'plate-finish') : null;
     finish?.setAttribute('aria-expanded', String(this.finishing));
     const loads = list?.rows.length ? btn('포장과 출고', () => void this.toggleLoads(), 'plate-loads') : null;
@@ -2954,7 +3018,7 @@ export class PlatesView {
         ...notes.map((x) => hint(x)),
         ...[...(notice ? [notice.title, notice.text] : []), ...warnings].map((m) => h('p', { class: 'hint', 'data-i18n-skip': '' }, ...mixNodes(m))),
         acts('저장', list?.rows.length ? btn('DXF 저장', () => void this.saveDxf(), 'plate-dxf') : null, list?.rows.length ? btn('CSV 받기', () => this.saveCsv(), 'plate-csv') : null, orders),
-        acts('작업', survey, checks, niche, sets, resize, fit, hole, tops, runs, shop, loads),
+        acts('작업', survey, checks, niche, hang, sets, resize, fit, hole, tops, runs, shop, loads),
         acts('인쇄', pack, sizes, steps, apart, draws, tags, puts, furn),
         acts('셈', sums, goods, nest, pool, cut, paint, hinge, rail, cost, stock, quote, lead, finish),
         sized ? null : acts('목록', old || null, busy ? null : btn('다시 찾기', () => void this.start(), 'plate-again'), btn(busy ? '취소' : '목록 닫기', () => this.stop(), 'plate-off')),
@@ -3053,6 +3117,7 @@ export class PlatesView {
     if (hinge && this.hinging) piece((el) => this.hinges!.render(el));
     if (rail && this.railing) piece((el) => this.rails!.render(el));
     if (niche && this.seating) piece((el) => this.niches!.render(el));
+    if (hang && this.hanging) piece((el) => this.hangs!.render(el));
     if (cost && this.costing) piece((el) => this.cost!.render(el));
     if (stock && this.stocking) piece((el) => this.stock!.render(el));
     if (quote && this.quoting) piece((el) => this.quote!.render(el));

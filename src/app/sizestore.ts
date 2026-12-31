@@ -5,7 +5,7 @@
  * - 부품의 줄과 구멍의 열쇠는 이 파일의 목록에서만 맞는다: 고친 파일로 잇지 않는다
  * - 읽은 값은 하나씩 확인한다
  */
-import type { SizeRule, SizeSplit, Thick } from './protocol';
+import type { SizeAxis, SizeReport, SizeRule, SizeSplit, Thick } from './protocol';
 
 export type N = number | null;
 type Three<T> = [T, T, T];
@@ -21,6 +21,8 @@ export interface KeptSize {
   snap: number[];
   /** 줄(또는 「t18.0」처럼 두께)마다 새 두께와 그대로 둘 면 */
   thick: [key: string, to: number, keep: '' | NonNullable<Thick['keep']>][];
+  /** 631차: 파일의 나머지는 빼고 이 가구만 */
+  only?: true;
 }
 type Obj = Record<string, unknown>;
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -36,14 +38,50 @@ function readSplit(v: unknown): SizeSplit {
   return { how: 'even' };
 }
 const rules = (v: unknown): Record<string, SizeRule> => Object.fromEntries(list(v).flatMap((x): [string, SizeRule][] => { const [key, rule] = list(x); const to = RULES.find((r) => r === rule); return typeof key === 'string' && key.length < 400 && to ? [[key, to]] : []; }));
-export const packSize = (k: KeptSize): Obj => ({ n: k.no, t: k.to, s: k.split.map(packSplit), p: Object.entries(k.parts), g: Object.entries(k.groups), a: k.snap, h: k.thick });
+export const packSize = (k: KeptSize): Obj => ({ n: k.no, t: k.to, s: k.split.map(packSplit), p: Object.entries(k.parts), g: Object.entries(k.groups), a: k.snap, h: k.thick, ...(k.only ? { o: 1 } : {}) });
 export function readSize(v: unknown): KeptSize | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
   const e = v as Obj;
   const [to, split] = [list(e.t), list(e.s)];
   const out: KeptSize = {
     no: count(e.n) ? e.n : 0, to: [long(to[0]), long(to[1]), long(to[2])], split: [readSplit(split[0]), readSplit(split[1]), readSplit(split[2])], parts: rules(e.p), groups: rules(e.g), snap: list(e.a).filter(count),
-    thick: list(e.h).flatMap((x): KeptSize['thick'] => { const [key, v, keep] = list(x); const mm = long(v); return typeof key === 'string' && /^(?:\d{1,9}|t\d{1,6}\.\d)$/.test(key) && mm !== null ? [[key, mm, keep === 'lo' || keep === 'mid' || keep === 'hi' ? keep : '']] : []; }),
+    thick: list(e.h).flatMap((x): KeptSize['thick'] => { const [key, v, keep] = list(x); const mm = long(v); return typeof key === 'string' && /^(?:\d{1,9}|t\d{1,6}\.\d)$/.test(key) && mm !== null ? [[key, mm, keep === 'lo' || keep === 'mid' || keep === 'hi' ? keep : '']] : []; }), ...(e.o === 1 ? { only: true as const } : {}),
   };
   return out.to.some((x) => x !== null) || out.thick.length || out.split.some((x) => x.how === 'own') ? out : null;
+}
+
+/** 처음에 닿은 것으로 볼 사이와, 달라졌다고 볼 만큼(mm) */
+export const [BESIDE, APART] = [3, 0.5];
+/** 새로 겹치거나(by > 0) 벌어진(by < 0) 가구 하나 */
+export interface Beside<K> {
+  who: K;
+  axis: SizeAxis;
+  side: 0 | 1;
+  by: number;
+}
+/** 631차: 부품마다의 사이를 가구끼리로. of: 그 부품이 든 가구(어느 가구에도 들지 않은 것은 저마다) */
+export function besideOf<K>(near: NonNullable<SizeReport['near']>, of: (i: number) => K): Beside<K>[] {
+  type Way = { axis: SizeAxis; was: [number, number]; by: [number, number]; at: Set<0 | 1 | null> };
+  const all = new Map<K, { ways: Map<SizeAxis, Way>; bite: boolean }>();
+  for (const { i, axis, was, by, at, bite } of near) {
+    const key = of(i);
+    const x = all.get(key) ?? { ways: new Map<SizeAxis, Way>(), bite: false };
+    all.set(key, x);
+    x.bite ||= !!bite;
+    const had = x.ways.get(axis);
+    const most = (p: readonly number[] | undefined, q: readonly number[]): [number, number] => [Math.max(p?.[0] ?? -Infinity, q[0]!), Math.max(p?.[1] ?? -Infinity, q[1]!)];
+    x.ways.set(axis, { axis, was: most(had?.was, was), by: most(had?.by, by), at: (had?.at ?? new Set<0 | 1 | null>()).add(at) });
+  }
+  return [...all].flatMap(([key, { ways, bite }]): Beside<K>[] => {
+    const on = [...ways.values()].flatMap(({ axis, was, by, at }): Beside<K>[] => {
+      // 처음에 어느 쪽에 있었나: 마주 보는 데가 있었으면 그 사이로, 없었으면 모두 같은 쪽 밖에 있던 것만
+      const [only] = at;
+      const side = was[1] > -Infinity || was[0] > -Infinity ? (was[1] <= BESIDE ? 1 : was[0] <= BESIDE ? 0 : null) : at.size === 1 ? only! : null;
+      if (side === null || by[side] === -Infinity) return [];
+      // 겹쳤으면 옮겨서 비킬 만큼, 아니면 닿아 있던 것이 벌어진 만큼
+      return (bite ? by[side] > APART : was[side] >= 0 - BESIDE && by[side] < was[side] - APART) ? [{ who: key, axis, side, by: by[side] }] : [];
+    });
+    const [best] = on.sort((p, q) => Math.abs(p.by) - Math.abs(q.by));
+    return best ? [best] : [];
+  });
 }

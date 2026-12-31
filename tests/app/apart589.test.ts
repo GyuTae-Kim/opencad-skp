@@ -479,7 +479,7 @@ describe('591차 작업 묶음 인쇄', () => {
   const drop = (x: HTMLElement): HTMLElement => { x.querySelectorAll('style, .draw-doc').forEach((e) => e.remove()); return x; };
 
   it('고른 것을 늘 같은 차례로 묶고, 첫 쪽의 차례와 쪽마다의 번호가 맞고, 저마다의 단추로 낸 것과 같은 글과 그림이다', async () => {
-    expect(all('.pack-why').filter((x) => !x.hidden).map((x) => x.dataset.why)).toEqual(['niche', 'nest', 'bars']);
+    expect(all('.pack-why').filter((x) => !x.hidden).map((x) => x.dataset.why)).toEqual(['niche', 'hang', 'nest', 'bars']);
     const pack = await print('.pack-go');
     const pages = [...pack.querySelectorAll<HTMLElement>(':scope > .pack-page')];
     const heads = pages.map((x) => x.querySelector('.pack-top b')!.textContent!);
@@ -978,8 +978,8 @@ describe('592차 가구마다', () => {
     $('.plate-pack')!.click();
     await until(() => !!$('.pack-go'), '펴는 중');
     const boxes = [...document.querySelectorAll<HTMLInputElement>('.pack [data-pack][type="checkbox"]')].filter((x) => !['worked', 'split'].includes(x.dataset.pack!));
-    // 608차: 점검과 조립 설명서, 609차: 설치도, 623차: 문의 경첩과 쇼바, 625차: 서랍과 레일, 626차: 가구마다 확인, 630차: 가전이 들어갈 자리도 고른 때만
-    expect(boxes.filter((x) => !x.checked).map((x) => x.dataset.pack)).toEqual(['survey', 'check', 'hinge', 'rail', 'niche', 'steps', 'puts', 'cost']);
+    // 608차: 점검과 조립 설명서, 609차: 설치도, 623차: 문의 경첩과 쇼바, 625차: 서랍과 레일, 626차: 가구마다 확인, 630차: 가전이 들어갈 자리, 631차: 벽에 다는 장의 고정도 고른 때만
+    expect(boxes.filter((x) => !x.checked).map((x) => x.dataset.pack)).toEqual(['survey', 'check', 'hinge', 'rail', 'niche', 'hang', 'steps', 'puts', 'cost']);
     for (const x of boxes) if (!['survey', 'check', 'hinge', 'steps', 'puts'].includes(x.dataset.pack!)) x.click();
     const pack = await print('.pack-go');
     expect([cells(pack, '.print-cover').map((x) => x[0]), pack.querySelector('.print-cost .draw-size')!.textContent]).toEqual([['재료비'], sum()]);

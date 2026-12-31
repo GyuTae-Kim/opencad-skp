@@ -294,6 +294,8 @@ export interface SizeAsk {
   snap?: number[];
   /** 619차: 두께를 바꿀 판들. 치수보다 먼저 바꾼다 */
   thick?: Thick[];
+  /** 631차: 파일의 나머지도 그대로 둔 온 장면으로 */
+  rest?: true;
 }
 /** 619차: 판들(apartsOf의 차례)과 새 두께(mm). keep: 그대로 둘 면(앞에서 본 왼쪽 · 앞 · 아래가 lo). 없으면 앱이 정한다 */
 export interface Thick {
@@ -359,6 +361,8 @@ export interface SizeReport {
   lids?: { i: number; by: number; more: number }[];
   /** 부품마다 앞에서 본 크기의 앞뒤 */
   boxes?: { i: number; was: [number, number, number]; now: [number, number, number] }[];
+  /** 631차: 둘레의 나머지 부품(apartsOf의 차례)마다 이 가구와의 사이. was · by: 처음과 지금, 그것을 아래쪽(왼쪽 · 앞 · 아래)과 위쪽(오른쪽 · 뒤 · 위)으로 얼마나 옮기면 꼭 닿나(mm. 떨어져 있으면 −, 마주 보는 데가 없으면 −Infinity). at: 처음에 상자가 통째로 어느 쪽 밖에 있었나, bite: 새로 겹쳤다 */
+  near?: { i: number; axis: SizeAxis; was: [number, number]; by: [number, number]; at: 0 | 1 | null; bite?: true }[];
   /** 새 모양의 모서리(장면의 좌표, 두 점씩) */
   lines: Float32Array;
 }

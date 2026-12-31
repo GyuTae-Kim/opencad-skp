@@ -28,10 +28,10 @@ const [TALL, WORD, PAD] = [2.6, 3.2, 13];
 export class Pen {
   readonly out: Lay;
   private readonly taken = new Taken();
-  constructor(readonly room: P2, private readonly box: readonly [number, number, number, number], pad = PAD) {
+  constructor(readonly room: P2, private readonly box: readonly [number, number, number, number], pad = PAD, /** 631차: 축척을 도면의 것으로 맞추지 않고 칸에 꽉 채운다 */ full = false) {
     const [x0, y0, x1, y1] = box;
     const need = Math.max((x1 - x0) / (room[0] - 2 * pad), (y1 - y0) / (room[1] - 2 * pad));
-    const scale = SCALES.find((s) => s >= need - 1e-9) ?? Math.ceil(need / 1000) * 1000;
+    const scale = full ? need : (SCALES.find((s) => s >= need - 1e-9) ?? Math.ceil(need / 1000) * 1000);
     this.out = { size: [room[0], Math.min(room[1], (y1 - y0) / scale + 2 * pad)], scale, light: [], dark: [], dash: [], dims: [], words: [], marks: [], lost: 0 };
     this.left = (room[0] - (x1 - x0) / scale) / 2;
     this.pad = pad;

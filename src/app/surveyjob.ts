@@ -13,14 +13,14 @@ import { fmtCount } from './format';
 import type { Unit } from './furnview';
 import { mixText } from './i18n';
 
-export const KINDS = { check: '만들기 전 점검', hinge: '경첩', stay: '쇼바', rail: '레일', sag: '선반의 휨', tip: '넘어짐', wall: '벽과의 맞음', blank: '재단과 철물의 빠진 값', seat: '가전의 자리' } as const;
+export const KINDS = { check: '만들기 전 점검', hinge: '경첩', stay: '쇼바', rail: '레일', sag: '선반의 휨', tip: '넘어짐', wall: '벽과의 맞음', blank: '재단과 철물의 빠진 값', seat: '가전의 자리', hang: '벽에 거는 고정' } as const;
 export type Kind = keyof typeof KINDS;
 export const ALL = Object.keys(KINDS) as Kind[];
 const PLAIN = { ok: '살필 것 없음', none: '해당 없음' } as const;
 export type State = 'look' | 'blind' | keyof typeof PLAIN;
 /** 누르면 갈 데: 어느 화면의 어느 줄이나 칸 */
 export interface Goto {
-  view: 'check' | 'hinge' | 'rail' | 'fit' | 'niche' | 'edges' | 'furn' | 'goods' | 'nest' | 'bars';
+  view: 'check' | 'hinge' | 'rail' | 'fit' | 'niche' | 'hang' | 'edges' | 'furn' | 'goods' | 'nest' | 'bars';
   /** 그 화면이 줄이나 칸을 찾는 열쇠 */
   key?: string;
   find?: Find;
@@ -58,7 +58,7 @@ export interface Row {
 export type Brief = [unit: number, cells: [look: number, blind: number, any: 0 | 1][]];
 export const briefOf = (rows: readonly Row[]): Brief[] => rows.map((r) => [r.unit === 'loose' ? -1 : (r.unit?.no ?? 0), ALL.map((k) => { const c = r.cells[k]; return [c.finds.length, c.blinds.length, c.n ? 1 : 0]; })]);
 /** 표의 짧은 이름과 기호의 뜻 */
-export const SHORT: Readonly<Record<Kind, string>> = { check: '점검', hinge: '경첩', stay: '쇼바', rail: '레일', sag: '휨', tip: '넘어짐', wall: '벽', blank: '빠진 값', seat: '가전' };
+export const SHORT: Readonly<Record<Kind, string>> = { check: '점검', hinge: '경첩', stay: '쇼바', rail: '레일', sag: '휨', tip: '넘어짐', wall: '벽', blank: '빠진 값', seat: '가전', hang: '벽걸이' };
 export const LEGEND = '●는 살필 것, ?는 보지 않은 것이 있음, ✓는 넣은 값에서 살필 것이 없음, –는 해당하는 것이 없음입니다.';
 export const LOOSE = '어느 가구에도 들지 않은 부품';
 export const signOf = (look: number, blind: number, s: State): string => (s === 'ok' ? '✓' : s === 'none' ? '–' : [look ? `●${fmtCount(look)}` : '', blind ? `?${fmtCount(blind)}` : ''].filter(Boolean).join('\u00a0'));

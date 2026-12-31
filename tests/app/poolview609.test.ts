@@ -70,6 +70,30 @@ describe('609차: 여러 현장 함께 재단', () => {
     await take(parts(HAN));
     expect([texts('.pool-same summary'), $<HTMLSelectElement>('.pool-same select').selectedOptions[0]!.text]).toEqual([['같은 판인지 고르기'], expect.stringContaining('참나무 합판')]);
   });
+  it('631차: 다른 현장의 45° 토막끼리도 마주 대어 원판을 줄인다. 현장마다 이어 앉히기로 하면 섞지 않고, 따로 앉힌 수도 맞물린 것으로 센다', async () => {
+    // 폭 600의 ㄷ자 상판을 두 귀에서 나눈 셋. 마주 대면 1300 + 1700 − 600 + 4√2 = 2405.7로 한 줄이라, 1220 폭의 원판 하나에 두 줄로 든다(629차). 두른 네모로는 세 줄이라 둘이다
+    const slanted = (j: Job, rings: [number, number][][]): Job => ({ ...j, rows: j.rows.map((r, k) => ({ ...r, shape: [{ layer: 'OUTLINE', segs: rings[k]!.map((a, i, l) => ({ kind: 'line' as const, a, b: l[(i + 1) % l.length]! })) }] })) });
+    const [first, mid, last]: [number, number][][] = [[[0, 0], [700, 0], [1300, 600], [0, 600]], [[600, 0], [1100, 0], [1700, 600], [0, 600]], [[600, 0], [1300, 0], [1300, 600], [0, 600]]];
+    const [HAN, NAM] = [slanted(job(1, '한강', [[1, '왼쪽', [1300, 600, 30], '돌', 1], [2, '오른쪽', [1300, 600, 30], '돌', 1]]), [first!, last!]), slanted(job(2, '남산', [[1, '가운데', [1700, 600, 30], '돌', 1]]), [mid!])];
+    await open();
+    await take(parts(HAN));
+    await take(parts(NAM));
+    for (const [k, v] of [['length', '2440'], ['width', '1220'], ['kerf', '4'], ['trim', '0']]) { const x = $<HTMLInputElement>(`[data-nest="${k}"]`); x.value = v!; for (const e of ['input', 'change']) x.dispatchEvent(new Event(e, { bubbles: true })); }
+    await seat();
+    const told = (): string[][] => [texts('.nest-pairs').map((x) => x.replace(/ .*/s, '')), texts('.pool-less')];
+    expect(told()).toEqual([['비스듬히'], ['현장마다 따로 앉히면 원판 2장입니다. 함께 앉혀 1장 줄었습니다.']]);
+    change('[data-pool="mode"]', '1');
+    await seat();
+    expect(told()).toEqual([[], ['현장마다 따로 앉혀도 원판 2장입니다.']]);
+    // 한 현장에 셋이 다 있으면 따로 앉혀도 맞물린다
+    resetPool();
+    root.remove();
+    await open();
+    await take(parts(slanted(job(1, '한강', [[1, '왼쪽', [1300, 600, 30], '돌', 1], [2, '오른쪽', [1300, 600, 30], '돌', 1], [3, '가운데', [1700, 600, 30], '돌', 1]]), [first!, last!, mid!])));
+    await take(parts(job(2, '남산', [[1, '쪽', [2000, 1200, 30], '돌', 1]])));
+    await seat();
+    expect(told()).toEqual([['비스듬히'], ['현장마다 따로 앉혀도 원판 2장입니다.']]);
+  });
   it('작업장에서 자른 것은 그 현장의 파일에 이어지고, 현장을 빼도 자른 원판은 그대로다. 저장한 모음을 다른 기기에서 열어도 같다', async () => {
     await open();
     await take(parts(HAN));
@@ -204,7 +228,7 @@ describe('609차: 여러 현장 함께 재단', () => {
     const fold = $('[data-pool="fold-survey"]').parentElement as HTMLDetailsElement;
     fold.open = true;
     fold.dispatchEvent(new Event('toggle'));
-    expect(texts('tbody tr', fold).map((s) => s.replace(/[\u2066-\u2069]/g, ''))).toEqual(['한강 · 가구 1 · 장●2 ?3?1–✓✓✓✓✓–', '한강 · 어느 가구에도 들지 않은 부품●2 ?3?1–✓✓✓✓✓–']);
+    expect(texts('tbody tr', fold).map((s) => s.replace(/[\u2066-\u2069]/g, ''))).toEqual(['한강 · 가구 1 · 장●2 ?3?1–✓✓✓✓✓––', '한강 · 어느 가구에도 들지 않은 부품●2 ?3?1–✓✓✓✓✓––']);
     expect([[...fold.querySelectorAll('tbody tr:first-child td span')].slice(0, 3).map((x) => x.getAttribute('aria-label')), texts('p', fold).at(-1)!.replace(/[\u2066-\u2069]/g, '')]).toEqual([['살필 것 2가지 · 보지 않은 것 3가지', '보지 않은 것 1가지', '해당 없음'], expect.stringMatching(/: 남산$/)]);
   });
   it('622차: 모은 작업장에서도 한 장만 다시 만든다. 판은 원판에서, 각재는 원재에서 고르고 엣지는 살 것에 더 든다. 다른 기기의 모음과 합쳐도 뺀 기록은 되살아나지 않는다', async () => {

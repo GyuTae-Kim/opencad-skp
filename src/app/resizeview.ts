@@ -8,6 +8,7 @@
  * - 지은 것은 이 탭에서 그대로 열거나(platesview.ts openSized) 모아서 함께 재단한다(poolview.ts). 새 모양은 3D 보기에 옅은 선으로 겹친다
  * - 619차: 고른 판의 두께를 바꾼다. 이웃 판의 폭과 홈, 맞댄 구멍을 함께 맞추고, 철물이라 맞출 수 없는 것(경첩이 덮는 폭)은 어느 문인지 말한다. 만들기 전 점검이 말한 두께를 바로 넣을 수 있다
  * - 630차: 지은 크기는 이 파일에 기억한다. 지은 가구를 벽에 맞추고 구멍을 내고 상판을 나눌 수 있고(platesview.ts 「함께 고치는 것」), 크기를 고치면 뒤의 것을 다시 셈한다
+ * - 631차: 가구가 여럿인 파일에서는 나머지를 그대로 두고 이 가구만 바꾼 온 부품표를 연다(「나머지와 함께 보기」). 전에는 지은 것에 이 가구만 있어 나머지가 재단과 견적에서 말없이 빠졌다. 나머지는 옮기지 않으므로 새로 겹치거나 벌어진 것을 말한다
  * - 여러 벌: 집마다의 치수를 표에 적으면(CSV로도) 벌마다 지어 모은다. 지을 수 없는 줄은 그 줄에 까닭을 적고 나머지는 모은다
  */
 import type { MeshFile } from '../convert/rules';
@@ -25,11 +26,12 @@ import { moreBtn } from './more';
 import { nestLength } from './neststore';
 import { type Overlay, screenSegment, svgEl } from './overlay';
 import { groupSection, hint } from './panel';
+import { unitText } from './owners';
 import { noOf } from './partno';
 import { nameOf, num, save, table, text } from './partscsv';
 import { names, put } from './platetext';
 import type { PlateList, SizeAsk, SizeAxis, SizeGroup, SizeReport, SizeRule, SizeSplit, SizeStop, Thick } from './protocol';
-import type { KeptSize } from './sizestore';
+import { besideOf, type KeptSize } from './sizestore';
 import { plainUnit, usesDecimalComma } from './units';
 
 /** 지은 가구 하나 */
@@ -79,6 +81,8 @@ const blank = (): Line => ({ name: '', w: '', h: '', d: '', n: '' });
 const empty = (l: Line): boolean => !Object.values(l).some((v) => v.trim());
 /** 619차: 그대로 둘 면. 쪽마다 부르는 말이 다르다 */
 const KEPT = { 0: { lo: '왼쪽 면', mid: '가운데', hi: '오른쪽 면' }, 1: { lo: '앞쪽 면', mid: '가운데', hi: '뒤쪽 면' }, 2: { lo: '아래쪽 면', mid: '가운데', hi: '위쪽 면' } } as const;
+/** 631차: 나머지가 이 가구의 어느 끝에 있나 */
+const END = { 0: ['왼쪽 끝', '오른쪽 끝'], 1: ['앞쪽 끝', '뒤쪽 끝'], 2: ['아래쪽 끝', '위쪽 끝'] } as const;
 type Split = { how: 'even' | 'ratio' | 'own' } | { how: 'one'; k: number };
 
 export class ResizeView {
@@ -162,7 +166,15 @@ export class ResizeView {
     this.reset();
     void this.measure();
   }
+  /** 631차: 이 가구 말고 다른 것이 파일에 있나 */
+  private get others(): boolean {
+    const { unit } = this;
+    return !!unit && unit.own.length < this.furn.aparts.length;
+  }
+  /** 나머지는 빼고 이 가구만 고치기로 했나 */
+  private only = false;
   private reset(): void {
+    this.only = false;
     [this.made, this.report, this.failed, this.said] = [null, null, [], []];
     [this.parts, this.groups] = [{}, {}];
     this.snap.clear();
@@ -192,13 +204,14 @@ export class ResizeView {
     [this.parts, this.groups] = [{ ...k.parts }, { ...k.groups }];
     for (const i of k.snap) this.snap.add(i);
     for (const [key, mm, keep] of k.thick) this.thick.set(key, { to: show(mm), keep });
+    this.only = !!k.only;
     return true;
   }
   /** 지금 칸에 넣은 것 */
   private snapshot(no: number, to: SizeAsk['to']): KeptSize {
     return {
       no, to: [...to], split: ([0, 1, 2] as const).map((a): SizeSplit => { const s = this.split[a]; return s.how === 'own' ? { how: 'own', grow: [...this.grow[a]] } : ({ ...s } as SizeSplit); }) as KeptSize['split'], parts: { ...this.parts }, groups: { ...this.groups }, snap: [...this.snap],
-      thick: [...this.thick].flatMap(([key, x]): KeptSize['thick'] => { const mm = this.read(x.to); return mm ? [[key, mm, x.keep]] : []; }),
+      thick: [...this.thick].flatMap(([key, x]): KeptSize['thick'] => { const mm = this.read(x.to); return mm ? [[key, mm, x.keep]] : []; }), ...(this.only ? { only: true as const } : {}),
     };
   }
   /** 630차: 기억한 크기로 다시 짓고 연다(다른 고침과 차례로). 열었으면 true */
@@ -208,7 +221,40 @@ export class ResizeView {
     await this.measure();
     await this.build();
     if (!this.made) return false;
+    if (this.others && !this.only) return this.openAll();
     this.host.open(this.made);
+    return true;
+  }
+  /** 이 가구만 */
+  private openOnly(made: Built): void {
+    if (this.others && !this.only) { this.only = true; this.host.keep?.(this.snapshot(made.unit.no, made.ask.to)); }
+    this.host.open(made);
+  }
+  /** 631차: 나머지는 그대로 두고 이 가구만 바꾼 온 파일. 열었으면 true */
+  private async openAll(): Promise<boolean> {
+    const { made } = this;
+    if (!made) return false;
+    const turn = ++this.turn;
+    if (this.only) { this.only = false; this.host.keep?.(this.snapshot(made.unit.no, made.ask.to)); }
+    [this.busy, this.failed] = ['all', []];
+    this.draw();
+    let got: MeshFile | { why: Mixed } = { why: [] };
+    try {
+      got = await this.host.make({ ...made.ask, rest: true }, (f) => { const bar = this.body?.querySelector('progress'); if (bar && turn === this.turn) bar.value = f; });
+    } catch (e) {
+      console.error(e);
+    }
+    if (turn !== this.turn) return false;
+    this.busy = '';
+    if ('why' in got || !got.sized?.scene) {
+      this.failed = 'why' in got && got.why.length ? got.why : ['가구를 짓지 못했습니다.'];
+      this.draw();
+      this.land('all');
+      return false;
+    }
+    this.draw();
+    const base = baseName(this.d.name).replace(/\.[^./\\]+$/, '');
+    this.host.open({ ...made, file: got, ask: { ...made.ask, rest: true }, name: made.name.startsWith(base) ? made.name : `${base} ${made.name}` });
     return true;
   }
   private get unit(): Unit | null {
@@ -508,7 +554,7 @@ export class ResizeView {
       pick.disabled = !!busy;
       pick.addEventListener('change', () => { this.turn++; this.no = Number(pick.value); this.size = null; this.reset(); void this.measure(); this.host.light(this.unit?.own ?? []); });
     }
-    const status: Mixed = busy ? ['새 크기로 짓는 중…'] : this.said.length ? this.said : made && r ? this.sum(r) : stops.length ? ['지을 수 없습니다'] : this.size ? joinMixed([['지금 크기'], ...AXES.map((a): Mixed => mix`${put([NAME[a]])} ${this.n(this.size![a]!)}`)]).concat([` ${plainUnit(this.d.units).name}`]) : ['가구의 크기를 재는 중…'];
+    const status: Mixed = busy ? [busy === 'all' ? '나머지와 함께 짓는 중…' : '새 크기로 짓는 중…'] : this.said.length ? this.said : made && r ? this.sum(r) : stops.length ? ['지을 수 없습니다'] : this.size ? joinMixed([['지금 크기'], ...AXES.map((a): Mixed => mix`${put([NAME[a]])} ${this.n(this.size![a]!)}`)]).concat([` ${plainUnit(this.d.units).name}`]) : ['가구의 크기를 재는 중…'];
     body.replaceChildren(
       hint('가구 하나의 폭, 높이, 깊이를 새로 넣으면 늘 부품과 옮길 구멍을 셈해 부품표와 도면, 재단, 견적까지 냅니다. 두께와 철물의 크기는 늘리지 않습니다. 모형 파일은 고치지 않습니다.'),
       ...(many.length > 1 ? [h('div', { class: 'nest-fields' }, field)] : []),
@@ -580,6 +626,17 @@ export class ResizeView {
       return [h('div', { class: 'nest-fields' }, this.field(SPLIT[a], pick)), ...own];
     });
   }
+  /** 631차: 나머지는 그대로 두므로, 새로 겹치거나 벌어진 가구를 말한다. 가구마다 가장 큰 것 하나 */
+  private beside(r: SizeReport): HTMLElement[] {
+    if (!this.others) return [];
+    const unitOf = (i: number): Unit | null => this.furn.units.find((q) => q.own.includes(i)) ?? null;
+    const l = besideOf(r.near ?? [], (i) => unitOf(i) ?? i).map((x) => ({ ...x, name: typeof x.who === 'number' ? this.part(x.who) : ([F(unitText(x.who))] as Mixed), own: typeof x.who === 'number' ? [x.who] : x.who.own })).sort((a, b) => b.by - a.by);
+    const say = ({ name, axis, side, by }: (typeof l)[number]): Mixed => (by > 0 ? mix`${put(name)}: 이 가구와 ${F(uiText(END[axis][side]))}에서 ${this.len(by)} 겹침` : mix`${put(name)}: 이 가구의 ${F(uiText(END[axis][side]))}에서 ${this.len(0 - by)} 벌어짐`);
+    return [
+      hint('「나머지와 함께 보기」는 파일의 다른 가구와 판을 그대로 두고 이 가구만 바꾼 부품표와 재단, 견적입니다. 「이 가구만 보기」에는 나머지가 없습니다.'),
+      ...(l.length ? [h('h4', { class: 'nest-head' }, '나머지와 겹치거나 벌어진 것'), hint('나머지는 옮기거나 줄이지 않습니다. 함께 쓰는 상판과 걸레받이의 길이도 그대로입니다.'), ...this.rows('near', l.length, (k) => { const x = l[k]!; const b = h('button', { class: `cmp-row sum-row${x.by > 0 ? ' fit-no' : ''}`, type: 'button' }, h('span', { class: 'cmp-name', ...SKIP }, ...mixNodes(say(x)))); b.addEventListener('click', () => this.host.light(x.own)); return h('li', {}, b); })] : []),
+    ];
+  }
   /** 지은 답 */
   private answer(r: SizeReport): HTMLElement[] {
     const { made } = this;
@@ -596,7 +653,8 @@ export class ResizeView {
     return [
       ...(notes.length ? [h('ul', { class: 'nest-lots resize-notes', ...SKIP }, ...notes.map((m) => h('li', {}, ...mixNodes(m))))] : []),
       ...(made ? [
-        h('div', { class: 'file-acts' }, this.button('open', '이 가구로 보기', () => this.host.open(made)), this.button('gather', '여러 현장 함께 재단에 더하기', () => void this.gather([made]))),
+        ...this.beside(r),
+        h('div', { class: 'file-acts' }, ...(this.others ? [this.button('all', '나머지와 함께 보기', () => void this.openAll())] : []), this.button('open', this.others ? '이 가구만 보기' : '이 가구로 보기', () => this.openOnly(made)), this.button('gather', '여러 현장 함께 재단에 더하기', () => void this.gather([made]))),
         h('label', { class: 'prow opt' }, check, h('span', { class: 'name' }, '3D 보기에 새 모양을 옅게 겹쳐 보기')),
         h('h4', { class: 'nest-head' }, '크기가 달라진 부품'),
         ...this.rows('changed', changed.length, (k) => {

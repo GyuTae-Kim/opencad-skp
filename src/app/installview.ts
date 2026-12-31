@@ -53,6 +53,8 @@ export interface InstallHost {
   track(format: 'dxf' | 'csv'): void;
   /** 630차: 칸에 넣을 가전의 표(정하지 않았으면 null) */
   niches?(cls: string): Promise<HTMLElement | null>;
+  /** 631차: 벽에 다는 장의 고정의 표(넣은 것이 없으면 null) */
+  hangs?(cls: string): Promise<HTMLElement | null>;
 }
 /** 놓을 것 하나에 적을 것(차례대로) */
 export interface PutLine {
@@ -600,8 +602,9 @@ export class InstallView {
       const [w, tall] = PAPERS[`${paper}l`]!;
       try {
         const seats = await this.host.niches?.('print-list print-table load-doc');
+        const hangs = await this.host.hangs?.('print-list print-table load-doc');
         if (turn !== this.turn) return;
-        const front = [...fold.cut(this.table()), ...(seats ? fold.cut(seats) : [])].map((x) => h('section', { class: 'sheet-list is-l' }, x));
+        const front = [...fold.cut(this.table()), ...(seats ? fold.cut(seats) : []), ...(hangs ? fold.cut(hangs) : [])].map((x) => h('section', { class: 'sheet-list is-l' }, x));
         const all = [...front, ...pages.map((x, i) => sheetPage({ paper, turn: 'l', per: 1, own: [x], title, page: front.length + i + 1, pages: front.length + pages.length }))];
         printPages(h('div', { class: 'print-sheet print-sheets print-puts', 'aria-hidden': 'true', ...SKIP, translate: 'no' }, h('style', {}, `@page{size:${w}mm ${tall}mm;margin:${MARGIN}mm}\n${SHEET_CSS}`), ...all));
         const lost = got.reduce((n, x) => n + x.lay.lost, 0);
@@ -647,7 +650,8 @@ export class InstallView {
         return h('div', { class: 'print-steps' }, h('section', { class: 'step-doc' }, title, h('div', { class: 'step-fig', html: laySvg(lay) }), lost));
       };
       const seats = got && (await this.host.niches?.('print-list print-table load-doc'));
-      if (got && turn === this.turn) return [this.table(), ...(seats ? [seats] : []), ...got.map(page)];
+      const hangs = got && (await this.host.hangs?.('print-list print-table load-doc'));
+      if (got && turn === this.turn) return [this.table(), ...(seats ? [seats] : []), ...(hangs ? [hangs] : []), ...got.map(page)];
       if (!alive()) return null;
     }
   }
