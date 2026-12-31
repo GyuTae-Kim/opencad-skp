@@ -109,7 +109,8 @@ it('묶은 장은 장끼리 죄는 데로 넘어가는 힘과, 혼자서는 들�
   const slim = upper.map(([, at, [w, d, h]]): Part => ['좁은판', [at[0] === 782 ? 382 : at[0], at[1], at[2]], [w === 764 ? 364 : w, d, h]]);
   await open(kitchen([['아래장', [0, 0, 0], cabinet('A', 800)], ['벽장', [0, 260, 1400], upper], ['좁은장', [800, 260, 1400], slim]]));
   $('.plate-hang').click();
-  await vi.waitFor(() => $('[data-hang="fix-add"]'), { interval: 5, timeout: 5000 });
+  // 장마다의 칸은 첫 셈이 끝나야 그려진다. 「법 더하기」는 그 앞에 보인다
+  await vi.waitFor(() => { $('[data-hang="fix"]'); expect(texts('.hangs [role="status"]').some((s) => s.includes('중…'))).toBe(false); }, { interval: 5, timeout: 5000 });
   $('[data-hang="fix-add"]').click();
   for (const [k, v] of Object.entries({ name: '나사', hold: '60', pull: '900', gap: '100', edge: '20', thin: '12' })) type(`[data-hang="fix-0-${k}"]`, v);
   type('[data-hang="factor"]', '2');
