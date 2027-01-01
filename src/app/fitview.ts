@@ -17,7 +17,7 @@ import type { V3 } from '../convert/remesh';
 import { actsOf } from '../convert/slides';
 import { boxOf, pace } from './apartmesh';
 import { safeStorage } from './backdrop';
-import { type Model, modelFor, partsName, settled } from './checkjob';
+import { LastRun, type Model, modelFor, partsName, settled } from './checkjob';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { downloadBlob, printPages } from './exporter';
@@ -243,7 +243,11 @@ export class FitView {
 
   // ───────────────────────── 가구와 벽 ─────────────────────────
 
-  private async run(): Promise<void> {
+  private readonly last = new LastRun();
+  private run(): Promise<void> {
+    return this.last.begin(this.look());
+  }
+  private async look(): Promise<void> {
     const turn = ++this.turn;
     const alive = (): boolean => turn === this.turn;
     this.draw();
@@ -909,7 +913,8 @@ export class FitView {
   async redo(): Promise<boolean> {
     this.opened = true;
     this.again();
-    if (!this.world) await this.run();
+    if (!this.world) void this.run();
+    await this.last.settled();
     const { listed } = this;
     if (!listed.length) { if (this.world) { this.failed = ['이 가구가 놓인 벽을 재지 않음']; this.draw(); } return false; }
     if (!listed.includes(this.at)) { this.at = listed[0]!; this.bad.clear(); }

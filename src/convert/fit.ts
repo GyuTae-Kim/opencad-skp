@@ -9,6 +9,7 @@
  * - 627차: 상판을 이음에서 나눈 토막(splits — sever.ts)은 저마다 새 노드의 부품이고, 처음의 판의 면과 모서리는 뺀다. 나누지 못하면 그대로 두고 말한다(unsplit)
  * - 628차: 안팎이 뒤집혀 그려진 면(부품 전체나 몇 면)은 밖을 보게 돌려 셈하고, 적을 때 그린 쪽으로 되돌린다: 보이는 재질이 그대로다. 전에는 뒤집힌 판에 구멍을 내지 못하면서 다른 구멍에 걸친다고 했다. 윗면이 여러 면으로 나뉜 상판도 벽까지 깎는다
  * - 629차: 상판의 변마다 보는 벽이 다를 수 있다(TrimSide): ㄱ자 상판의 두 변을 두 벽의 줄로 함께 옮긴다. 기둥만큼도 따낼 판이면 벽까지 옮긴 모양에서 따낸다(전에는 옮긴 것과 따낸 것이 겹쳐 두 벌이 되었다)
+ * - 632차: 깊이(deep)를 준 것은 뚫지 않고 그 면에서 홈으로 판다(groove.ts). 판의 끝까지 열린 홈도 된다. 홈을 먼저 파므로 홈의 바닥에서 뚫는 전선 구멍도 함께 낸다
  * - 일의 양: 더한 판의 꼭짓점의 수의 제곱, 뚫을 부품의 삼각형 수 × 구멍의 수
  */
 import type { LineSet3d, Mesh3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
@@ -21,8 +22,9 @@ import type { SkpTreeInfo } from '../meta';
 import type { SkpMaterialStat } from '../scene';
 import type { P2 } from './dxf';
 import { fillLoops } from './fill';
+import { grooveOf } from './groove';
 import { BARE } from './finish';
-import { insideOf, notchOf } from './notch';
+import { insideOf, notchOf, type NotchFace } from './notch';
 import { type Edge, severOf } from './sever';
 import { inOrder, type Made, type Piece, pieces, rebuild, runTree, shownIn, splitOff, type V3 } from './remesh';
 
@@ -317,6 +319,8 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
 
   // ── 구멍 ──
   const marks = new Map<number, { of: Uint16Array; kinds: number }>();
+  /** 632차: 판의 끝까지 열린 홈이 없앤 모서리 */
+  const opened: { node: number; edge: [V3, V3] }[] = [];
   const byPart = new Map<number, number[]>();
   ask.cuts.forEach((c, k) => byPart.set(c.i, [...(byPart.get(c.i) ?? []), k]));
   for (const [i, ks] of byPart) {
@@ -329,7 +333,40 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     const rest: [V3, V3, V3][] = [];
     const all = part ? merged(facesOf(scene, index, part)) : null;
     let whole = !!all;
-    for (const { item, tris, points, m, back } of all ?? []) {
+    // ── 632차: 홈 ── 구멍보다 먼저 판다: 홈의 바닥에서 뚫는 전선 구멍이 있다
+    const deeps = ks.filter((k) => ask.cuts[k]!.deep !== undefined);
+    /** 홈을 판 다음의 면들. from: 처음의 어느 면의 것인가 */
+    let dug: (NotchFace & { from: number; old: boolean })[] | null = null;
+    const [drawnDeep, goneDeep]: [[V3, V3][], [V3, V3][]] = [[], []];
+    if (deeps.length && all) {
+      const own = all.map(({ points, m }) => { const [a, b] = axesOf(m); return rimOf(points, (p) => [dot(p, a), dot(p, b)], true); });
+      if (own.some((l) => !l?.length)) whole = false;
+      else {
+        dug = all.map(({ m }, from) => ({ loops: own[from]!, m, from, old: true }));
+        for (const k of deeps) {
+          const { ring, n: way, deep, open } = ask.cuts[k]!;
+          const got = grooveOf(dug, ring.map((p) => p.map((v) => v / mm) as V3), unit(way), deep! / mm, open ?? [false, false], 0.01 / mm);
+          if (typeof got === 'string') { stops.push({ cut: k, why: got }); continue; }
+          const by = new Map(got.faces.map((x) => [x.k, x.parts]));
+          const from: number = dug[got.like]!.from;
+          dug = [...dug.flatMap((f, j) => { const l = by.get(j); return l ? l.map((loops) => ({ ...f, loops, old: false })) : [f]; }), ...got.fresh.map(({ loop, m }) => ({ loops: [loop], m, from, old: false }))];
+          for (const x of got.edges) drawnDeep.push(x);
+          for (const x of got.gone) goneDeep.push(x);
+        }
+        if (!dug.some((f) => !f.old)) dug = null;
+      }
+    } else if (deeps.length) whole = false;
+    if (deeps.length && !whole) for (const k of deeps) stops.push({ cut: k, why: 'miss' });
+    /** 홈이 바꾸거나 새로 만든 면 가운데 뚫는 쪽과 나란하지 않은 것 */
+    const beside = dug?.filter((f) => !f.old && Math.abs(dot(f.m, n)) <= 0.9999) ?? [];
+    if (dug) for (const { loops, m, from, old } of dug) {
+      const d = dot(m, n);
+      const { item, tris, points, back } = all![from]!;
+      if (Math.abs(d) > 0.9999) flats.push({ item, tris, back, up: d > 0, h: dot(loops[0]![0]!, n), loops: [...loops], seen: loops.map((r) => r.map(flat)), ...(old ? {} : { cut: true as const }) });
+      else if (old) for (const x of points) rest.push(x);
+      else for (const l of loops) for (let j = 1; j + 1 < l.length; j++) rest.push([l[0]!, l[j]!, l[j + 1]!]);
+    }
+    else for (const { item, tris, points, m, back } of all ?? []) {
       const d = dot(m, n);
       const loops = Math.abs(d) > 0.9999 ? rimOf(points, flat, d > 0) : [];
       if (!loops) { whole = false; break; }
@@ -341,7 +378,8 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     const drawn: number[] = [];
     const arcs: number[] = [];
     for (const k of ks) {
-      const { ring: own, round, arcs: bent } = ask.cuts[k]!;
+      const { ring: own, round, arcs: bent, deep } = ask.cuts[k]!;
+      if (deep !== undefined) continue;
       const ring = own.map((p) => p.map((v) => v / mm) as V3);
       const r = ring.map(flat);
       const stop = (why: FitStop['why']): void => void stops.push({ cut: k, why });
@@ -383,6 +421,8 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     if (!source) continue;
     const made: { s: Solid; id: string }[] = [];
     let ok = true;
+    for (const { loops, m, from } of beside) { const { item, back } = all![from]!; const s = blank(); ok &&= face(s, loops, m, back); made.push({ s, id: scene.meshes[item]!.id }); }
+    for (const [a, b] of drawnDeep) { for (const v of [...a, ...b]) drawn.push(v); arcs.push(0); }
     for (const f of flats) {
       if (!f.cut) continue;
       const s = blank();
@@ -390,12 +430,13 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
       made.push({ s, id: scene.meshes[f.item]!.id });
     }
     if (!ok) { for (const k of ks) if (!stops.some((x) => x.cut === k)) stops.push({ cut: k, why: 'hit' }); continue; }
-    for (const f of flats) if (f.cut) {
+    for (const f of [...flats.filter((x) => x.cut), ...beside.map((x) => all![x.from]!)]) {
       let m = marks.get(f.item);
       if (!m) marks.set(f.item, (m = { of: new Uint16Array(index.faceRuns[f.item] ? Math.floor((scene.meshes[f.item]!.indices?.length ?? scene.meshes[f.item]!.positions.length / 3) / 3) : 0), kinds: 1 }));
       for (const t of f.tris) m.of[t] = 1;
     }
-    made.push({ s: holes, id: scene.meshes[source.item]!.id });
+    if (holes.tri.length) made.push({ s: holes, id: scene.meshes[source.item]!.id });
+    for (const x of goneDeep) opened.push({ node, edge: x });
     for (const { s, id } of made) {
       more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
     }
@@ -410,7 +451,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
   /** 기둥에서도 따낼 판: 옮긴 면들과 더한 모서리를 따내는 데로 넘긴다 */
   const both = new Set((ask.notches ?? []).map((x) => x.i).filter((i) => ask.trims?.some((x) => x.i === i)));
   const shifted = new Map<number, { faces: { loops: V3[][]; m: V3; from: number; old: boolean }[]; extra: [V3, V3][] }>();
-  const runsAt = ask.trims?.length || ask.notches?.length || ask.splits?.length ? pieces(scene, runTree(scene), all) : new Map<number, Piece[]>();
+  const runsAt = ask.trims?.length || ask.notches?.length || ask.splits?.length || opened.length ? pieces(scene, runTree(scene), all) : new Map<number, Piece[]>();
   ask.trims?.forEach((trim, k) => {
     const part = aparts[trim.i];
     const node = part ? (part.node >= 0 ? part.node : (part.path.at(-1) ?? -1)) : -1;
@@ -496,6 +537,23 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
   const uncut: { notch: number; why: FitStop['why'] }[] = [];
   /** 덜어 낸 모서리: 선의 그물 → 선분들 */
   const gone = new Map<number, Set<number>>();
+  for (const node of new Set(opened.map((x) => x.node))) {
+    const own = opened.flatMap((x) => (x.node === node ? [x.edge] : []));
+    const left: number[] = [];
+    scene.lines.forEach((x, l) => { for (const { node: at, start, count } of runsAt.get(scene.meshes.length + l) ?? []) {
+      if (at !== node) continue;
+      const { origin: o = [0, 0, 0] } = x;
+      for (let s = start; s < start + count; s++) {
+        const [a, b] = [0, 3].map((e) => [0, 1, 2].map((c) => x.positions[6 * s + e + c]! + o[c]!) as V3) as [V3, V3];
+        const kept = own.reduce<[V3, V3][]>((l, e) => l.flatMap((y) => without(y, e, 0.05 / mm)), [[a, b]]);
+        if (kept.length === 1 && kept[0]![0] === a && kept[0]![1] === b) continue;
+        const had = gone.get(l);
+        if (had) had.add(s); else gone.set(l, new Set([s]));
+        for (const [p, q] of kept) for (const v of [...p, ...q]) left.push(v);
+      }
+    } });
+    rule(left, node);
+  }
   const byBoard = new Map<number, number[]>();
   ask.notches?.forEach((x, k) => byBoard.set(x.i, [...(byBoard.get(x.i) ?? []), k]));
   for (const [i, ks] of byBoard) {
@@ -659,6 +717,18 @@ function plain(m: Mesh3d): Mesh3d {
   return bare as Mesh3d;
 }
 const near = ([a, b]: readonly [V3, V3], [c, d]: readonly [V3, V3]): boolean => { const on = (p: V3, q: V3): boolean => p.every((v, k) => Math.abs(v - q[k]!) < 1e-5); return (on(a, c) && on(b, d)) || (on(a, d) && on(b, c)); };
+/** 한 줄에 놓인 선분에서 겹친 데를 덜어 낸 것. 한 줄이 아니거나 겹치지 않으면 그대로 */
+function without(own: [V3, V3], [p, q]: readonly [V3, V3], tol: number): [V3, V3][] {
+  const [a, b] = own;
+  const d = add(b, a, -1);
+  const len = Math.hypot(...d);
+  if (len < tol) return [own];
+  const at = [p, q].map((c) => { const r = add(c, a, -1); const t = dot(r, d) / len; return { t, off: Math.hypot(...add(r, d, 0 - t / len)) }; });
+  const [from, to] = [Math.min(at[0]!.t, at[1]!.t), Math.max(at[0]!.t, at[1]!.t)];
+  if (at.some((x) => x.off > tol) || to < tol || from > len - tol) return [own];
+  const spot = (t: number): V3 => add(a, d, t / len);
+  return [...(from > tol ? [[a, spot(from)] as [V3, V3]] : []), ...(to < len - tol ? [[spot(to), b] as [V3, V3]] : [])];
+}
 /** 네모들에 든 데를 덜어 낸 선분들 */
 function trimmed(l: [V3, V3][], rings: readonly (readonly P2[])[], axes: readonly [V3, V3]): [V3, V3][] {
   return rings.reduce<[V3, V3][]>((now, r) => now.flatMap((s): [V3, V3][] => {

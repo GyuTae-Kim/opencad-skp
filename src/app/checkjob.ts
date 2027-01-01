@@ -178,6 +178,21 @@ export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'apart
 }
 /** 626차: 같은 부품과 나눔, 철물이면 점검 · 경첩 · 레일 · 벽의 화면이 모형 하나를 나눠 쓴다. 전에는 화면마다 모두 다시 지었다. 여럿이 함께 부르면 저마다 짓고, 다 지은 것만 둔다 */
 const made = new WeakMap<object, { list: PlateList; units: readonly Unit[]; sign: string; model: Model }>();
+/**
+ * 632차: 마지막에 시작한 셈. 기다리는 사이에 철물을 다 세거나 가구를 다시 나누면 앞의 셈을 그만두고 새로 시작한다.
+ * 전에는 차례로 고치는 길이 그만둔 셈만 기다려, 느린 기기나 큰 모형에서 답이 없는 채로 짓다가 까닭 없이 「하지 못함」이 되었다
+ */
+export class LastRun {
+  private job: Promise<void> | null = null;
+  begin(job: Promise<void>): Promise<void> {
+    return (this.job = job);
+  }
+  /** 지금 도는 셈과, 기다리는 사이에 시작한 셈까지 모두 끝날 때까지 */
+  async settled(): Promise<void> {
+    for (let p = this.job; p; p = p === this.job ? null : this.job) await p;
+  }
+}
+/** 점검의 모형. 그만두었으면 null */
 export async function modelFor(d: SkpDoc, list: PlateList, furn: FurnView, goods: Goods, alive: () => boolean): Promise<Model | null> {
   const sign = JSON.stringify([furn.sidesSign, document.documentElement.lang, goods.map((x) => [mixText(x.name), x.own])]);
   const { units } = furn;

@@ -174,6 +174,12 @@ const RAW: Record<string, string> = {
   'hangview.ts this.force(plan.force.reduce((m, f) => Math.max(m, f.out), 0))': '〃',
   'resizeview.ts F(uiText(END[axis][side]))': '옮긴 글(어느 끝인가)',
   'resizeview.ts this.len(0 - by)': '수 도우미 — 받은 단위로 적은 길이(this.len · this.n)',
+  // 632차: 가구 속의 조명
+  'lightview.ts mm': '수 도우미 — this.len(fmtNum)으로 적은 길이와 단위',
+  'lightview.ts least': '〃',
+  'lightview.ts off': '〃',
+  'lightview.ts this.watt(c.by ?? 0)': '수 도우미 — fmtNum으로 적은 용량과 단위(W)',
+  'lightview.ts this.watt(watts)': '〃',
   // 630차: 가전이 들어갈 자리
   'nicheview.ts F(this.long(f.of!))': '수 도우미 — fmtNum으로 적은 길이와 단위',
   'nicheview.ts F(this.long(f.without))': '〃',

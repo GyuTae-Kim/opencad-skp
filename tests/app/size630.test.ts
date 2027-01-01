@@ -43,7 +43,8 @@ const open = async (now = one): Promise<void> => {
 interface Inside { list: PlateList; furn: { kept: Kept | null } }
 const inner = (): Inside => (view as unknown as { inner: { view: Inside } }).inner.view;
 const rows = (): string[] => inner().list.rows.flatMap((r) => (r.names.some((n) => /상판|필러|밑판/.test(n)) ? [`${r.names.map((n) => n.replace(/\(.*/, '')).sort().join('+')} ×${r.count} ${r.size.map((v) => Math.round(v * 10) / 10).join('×')}${r.holes ? ` 구멍 ${r.holes}` : ''}`] : [])).sort();
-const deeds = (): string[] => texts('.deeds li').map((x) => x.replace(/고치기|빼기|더하기/g, ''));
+/** 조명(632차, light632.test.ts)은 빼고 */
+const deeds = (): string[] => texts('.deeds li').filter((x) => !x.startsWith('가구 속의 조명')).map((x) => x.replace(/고치기|빼기|더하기/g, ''));
 const state = (...l: string[]): Promise<void> => vi.waitFor(() => expect(deeds()).toEqual(l.map((x, k) => ['크기를 바꾼 가구', '현장 벽에 맞추기', '콘센트와 전선 구멍', '상판을 나누고 잇기'][k] + x)), { interval: 5, timeout: 5000 });
 const size = async (w: string, how = 'open'): Promise<void> => {
   await until(() => document.querySelector('[data-size="to-0"]'));
@@ -94,6 +95,30 @@ it('크기를 바꾼 가구를 벽에 맞추고 구멍을 낸다. 크기를 고�
   $('[data-deed="고치기 hole"]').click();
   await until(() => document.querySelector('[data-hole="0-x"]'));
   expect($<HTMLInputElement>('[data-hole="0-x"]').value).toBe('150');
+});
+
+it('632차: 셈이 여러 번 나뉘어 도는 느린 기기에서도, 가구를 다 나눈 다음에 크기의 칸을 펴고 뒤의 구멍까지 다시 낸다', async () => {
+  // 시계를 부를 때마다 40 ms씩 가게 하면 시간을 보고 쉬는 셈이 걸음마다 쉰다
+  let t = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => (t += 40));
+  await open();
+  $('.plate-resize').click();
+  await size('700');
+  await state('완료', '', '', '');
+  $('.plate-hole').click();
+  await until(() => document.querySelector('[data-hole="add"]'));
+  $('[data-hole="add"]').click();
+  const plank = $<HTMLSelectElement>('[data-hole="0-plank"]');
+  plank.selectedIndex = [...plank.options].findIndex((o) => /상판/.test(clean(o.textContent!)));
+  plank.dispatchEvent(new Event('change'));
+  for (const [k, v] of [['w', '60'], ['x', '100'], ['y', '200']]) type(`[data-hole="0-${k}"]`, v!);
+  $('[data-hole="open"]').click();
+  await state('완료', '', '완료', '');
+  $('[data-deed="고치기 size"]').click();
+  await until(() => document.querySelector('[data-size="to-0"]'));
+  await size('650');
+  await state('완료', '', '완료', '');
+  expect(rows()).toEqual(['A밑판 ×1 614×560×18', '상판 ×1 650×580×30 구멍 1']);
 });
 
 it('631차: 가구가 여럿이면 나머지를 그대로 두고 하나만 바꾼 부품표를 연다. 뒤의 고침도 나머지까지 든 채로 하고, 겹치거나 벌어진 옆 장을 말한다', async () => {

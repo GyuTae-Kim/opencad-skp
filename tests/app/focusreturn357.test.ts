@@ -579,7 +579,8 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 628차 고친 가구를 한 번 더 고치기: 하나를 뺀 다음의 단추, 고칠 절을 연 그 단추(platesview.ts) +2(모두 preventScroll)
     // 630차 가전이 들어갈 자리: 펴고 접으면 그 단추(platesview.ts), 접는 묶음을 다시 그린 뒤 보던 칸 · 더하거나 뺀 다음의 칸 · 답을 다시 그린 뒤 보던 단추 · 눌러 간 줄(nicheview.ts) +5(모두 preventScroll)
     // 631차 벽에 다는 장의 고정: 펴고 접으면 그 단추(platesview.ts), 접는 묶음을 다시 그린 뒤 보던 칸 · 더하거나 뺀 다음의 칸 · 답을 다시 그린 뒤 보던 단추 · 눌러 간 줄(hangview.ts) +5(모두 preventScroll)
-    expect(calls).toBe(212);
+    // 632차 가구 속의 조명: 펴고 접으면 그 단추(platesview.ts), 접는 묶음을 다시 그린 뒤 보던 칸 · 더하거나 뺀 다음의 칸 · 답을 다시 그린 뒤 보던 단추(lightview.ts) +4(모두 preventScroll)
+    expect(calls).toBe(216);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

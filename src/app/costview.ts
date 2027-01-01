@@ -12,7 +12,7 @@
  */
 import { safeStorage } from './backdrop';
 import type { BarView } from './barview';
-import { barKey, boardKey, edgeKey, goodsKey, type Run, workKey } from './costkey';
+import { barKey, boardKey, edgeKey, fixMark, goodsKey, type Run, workKey } from './costkey';
 import { type Costed, costed, type CostLine, type Group, GROUP_KEYS, GROUPS, longWork, PERS, perOf, SAW, WORK_KINDS, workOf, WORKS } from './costs';
 import { type Book, bookFile, editBook, loadBook, readBook } from './coststore';
 import type { SkpDoc } from './doc';
@@ -44,6 +44,8 @@ export interface CostHost {
   goods(): Promise<GoodsView | null>;
   /** 622차: 살 도료(paintview.ts). 칠할 것을 고른 적이 없으면 null */
   paint?(): Promise<Bought | null>;
+  /** 632차: 모형에 그리지 않고 「가구 속의 조명」에서 발주에 넣은 것: 이름과 개수 */
+  lamps?(): readonly (readonly [string, number])[];
   track(format: 'csv'): void;
   /** 작업 묶음에 넣을 것이 달라졌다 */
   changed(): void;
@@ -237,6 +239,7 @@ export class CostView {
     else if (this.goodsFailed) missing.push(['철물: 세지 못했습니다.']);
     else if (!this.goods?.known) missing.push(['철물: 세는 중입니다.']);
     else for (const { key, say, n, by } of this.goods.usage()) lines.push({ key: goodsKey(key), group: 'goods', say, n, per: 'each', by });
+    if (!picks) for (const [name, n] of this.host.lamps?.() ?? []) lines.push({ key: goodsKey(fixMark(name)), group: 'goods', say: [F(name)], n, per: 'each', by: new Map([[null, n]]) });
     // 622차: 도료
     for (const x of this.paints?.lines ?? []) lines.push(x);
     for (const x of this.paints?.missing ?? []) missing.push(x);

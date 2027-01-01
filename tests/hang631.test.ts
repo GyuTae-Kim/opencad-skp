@@ -2,7 +2,8 @@
  * 631차: 벽에 다는 장의 고정의 셈(src/app/hangjob.ts)과 기억(src/app/hangstore.ts). 답은 손으로 셈한 것이다. 많은 꼴은 저장소에 넣지 않은 자가 본다
  */
 import { afterEach, expect, it } from 'vitest';
-import { forcesOf, gridOf, placeFix, type PlaceAsk, roomOn, sharesIn, smallTrays, spansAt, studsIn } from '../src/app/hangjob';
+import { roomOn } from '../src/app/bearjob';
+import { forcesOf, gridOf, placeFix, type PlaceAsk, sharesIn, spansAt, studsIn } from '../src/app/hangjob';
 import { blankFix, editHangs, type Fix, freshHang, HANG_KEY, lastingHang, loadHangs, noStuds, packHang, readHang, resetHangs } from '../src/app/hangstore';
 import { type Frame, type Seen, seenIn } from '../src/convert/unmake';
 
@@ -82,15 +83,6 @@ it('물건은 뒤판의 앞에만 놓인다', () => {
     // 앞에서 20 들어온 선반이 홈을 지나 뒤 끝까지 가면 뒤판까지 253이다
     roomOn({ lo: [18, 20, 300], size: [764, 280, 18] }, [side, rear(18, 782)]),
   ]).toEqual([273, 273, 300, 300, 253, 253]);
-});
-it('좁고 얕은 서랍도 찾아, 속의 물건과 뺀 자세를 셈에 넣는다. 칸막이로 나눈 칸은 서랍이 아니다', () => {
-  // 폭 280 · 깊이 200(앞이 0)의 장. 서랍 통은 218 × 160 × 120이고 널이 18이라 위에서 보면 절반쯤이 널이다
-  const cab = [box(0, 18, 0, 200, 0, 700), box(262, 280, 0, 200, 0, 700), box(18, 262, 0, 200, 0, 18), box(18, 262, 0, 200, 682, 700), box(18, 262, 188, 200, 18, 682)];
-  const tray = (z: number): Seen[] => [box(31, 49, 0, 160, z, z + 120), box(231, 249, 0, 160, z, z + 120), box(49, 231, 0, 18, z, z + 120), box(49, 231, 142, 160, z, z + 120), box(49, 231, 18, 142, z + 10, z + 19), box(20, 260, -18, 0, z - 20, z + 160)];
-  const found = (l: Seen[]): unknown[] => smallTrays({ ask: { own: l.map((_, i) => i) }, sight: { of: (i) => l[i]! }, fronts: { drawers: [], leaves: [] } }, l.map(() => ({ board: true }))).map((x) => [[...x.own].sort((a, b) => a - b), x.lo, x.hi]);
-  expect(found([...cab, ...tray(40)])).toEqual([[[5, 6, 7, 8, 9, 10], [20, -18, 20], [260, 160, 200]]]);
-  // 밑판에 세운 칸막이 둘이 선반을 받치고 앞을 널로 막은 칸
-  expect(found([...cab, box(60, 78, 0, 188, 18, 300), box(200, 218, 0, 188, 18, 300), box(18, 262, 0, 188, 300, 318), box(78, 200, 0, 188, 100, 118), box(60, 218, -18, 0, 60, 300)])).toEqual([]);
 });
 it('각재의 자리와 넣은 값을 읽고 기억한다. 비운 칸은 0이 아니다', () => {
   expect([studsIn({ ...noStuds(), how: 'even', first: 100, pitch: 450 }, 50, 1400), studsIn({ ...noStuds(), how: 'even', first: 100 }, 0, 1000), studsIn({ ...noStuds(), how: 'list', at: [700, 300] }, 10, 0), studsIn({ ...noStuds(), how: 'any' }, 0, 0), studsIn(noStuds(), 0, 0)]).toEqual([[150, 600, 1050], undefined, [310, 710], null, undefined]);

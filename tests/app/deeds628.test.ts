@@ -47,8 +47,8 @@ const root = (): Inside => view as unknown as Inside;
 const inner = (): Inside => (view as unknown as { inner: { view: Inside } }).inner.view;
 /** 이름 · 크기 · 구멍의 수. 상판과 필러만 */
 const rows = (l = inner().list): string[] => l.rows.flatMap((r) => (r.names.some((n) => /상판|필러/.test(n)) ? [`${r.names.map((n) => n.replace(/\(.*/, '')).sort().join('+')} ×${r.count} ${r.size.map((v) => Math.round(v * 10) / 10).join('×')}${r.holes ? ` 구멍 ${r.holes}` : ''}`] : [])).sort();
-/** 첫째(크기 바꾸기 — 630차, size630.test.ts)는 빼고 */
-const deeds = (): string[] => texts('.deeds li').slice(1).map((x) => x.replace(/^.*(벽|구멍|잇기)/, '$1').replace(/고치기|빼기|더하기/g, ''));
+/** 첫째(크기 바꾸기 — 630차, size630.test.ts)와 조명(632차, light632.test.ts)은 빼고 */
+const deeds = (): string[] => texts('.deeds li').slice(1).filter((x) => !x.startsWith('가구 속의 조명')).map((x) => x.replace(/^.*(벽|구멍|잇기)/, '$1').replace(/고치기|빼기|더하기/g, ''));
 /** 셋이 차례로 어떤가 */
 const state = (...l: string[]): Promise<void> => vi.waitFor(() => expect(deeds()).toEqual(l), { interval: 5, timeout: 5000 });
 /** 벽 1450(가구 1400)이 두 끝에서 25씩 남고 곧다 */
@@ -105,6 +105,9 @@ describe('628차: 고친 가구를 한 번 더 고치기', () => {
     expect([rows(), root().furn.kept?.deeds, !!root().furn.kept?.fit?.walls.length]).toEqual([['상판 1/2 ×1 875×580×30 구멍 1', '상판 2/2 ×1 580×525×30'], ['hole', 'top'], true]);
   });
   it('이음과 구멍을 먼저 넣고 벽을 나중에 재도 같은 가구가 된다. 다른 날 다시 열어도 함께 고칠 것이 남아 있고, 누르면 차례로 한다', async () => {
+    // 632차: 느린 기기처럼. 시계를 부를 때마다 40 ms씩 가면 시간을 보고 쉬는 셈이 걸음마다 쉰다. 전에는 그사이 다시 시작한 셈을 기다리지 않아 까닭 없이 「하지 못함」이 되었다
+    let t = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (t += 40));
     await open(7);
     await seam('875');
     $('[data-top="open"]').click();

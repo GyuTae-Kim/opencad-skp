@@ -66,6 +66,23 @@ const door = (b: B): Block => part('문', b);
 const inset: B = [S + 2, 0, S + 2, W - S - 2, 18, H - S - 2];
 const overlay: B = [1.5, -20, 1.5, W - 1.5, -2, H - 1.5];
 
+it('632차: 좁거나 얕은 서랍도 서랍이다. 겉모습이 같은 칸막이 · 가전의 틀 · 받침 틀 · 막힌 상자는 아니다', () => {
+  // 폭 280 · 깊이 190의 장과, 널 18 · 218 × 151 × 100의 통: 위에서 보면 절반 넘게가 널이다
+  const cab = [part('왼옆판', [0, 0, 0, 18, 190, 640]), part('오른옆판', [262, 0, 0, 280, 190, 640]), part('밑판', [18, 0, 0, 262, 190, 18]), part('윗판', [18, 0, 622, 262, 190, 640]), part('뒤판', [18, 181, 18, 262, 190, 622])];
+  const box = (front: number, path: number[] = [], t = 18): Block[] => ([['옆', [31, 0, 40, 31 + t, 151, 140]], ['옆', [249 - t, 0, 40, 249, 151, 140]], ...(front ? [['앞', [31 + t, 0, 40, 249 - t, t, 40 + front]]] : []), ['뒤', [31 + t, 151 - t, 40, 249 - t, 151, 140]], ['밑', [31 + t, t, 50, 249 - t, 151 - t, 56]]] as [string, B][]).map(([name, b]) => ({ ...part(name, b), path }));
+  const seen = (l: Block[]): string[] => { const { names, drawers } = look([...cab, ...l]); return names(drawers); };
+  expect([
+    seen(box(100)), seen([...box(100, [7]), part('앞판', [4, -18, 35, 276, 0, 170])]), seen([...box(100), part('속칸', [136, 18, 56, 144, 133, 130])]),
+    // 칸막이가 선반을 받친 칸 · 앞의 가로대만 낮은 틀 · 앞이 트인 상자 · 바닥 없는 틀 · 위를 막은 상자
+    seen([...box(100, [7]), part('선반', [18, 0, 140, 262, 181, 158])]), seen(box(24, [7], 32)), seen(box(0, [7], 32)), seen(box(100, [7]).slice(0, 4)), seen([...box(100, [7]), { ...part('뚜껑', [31, 0, 140, 249, 151, 149]), path: [7] }]),
+  ]).toEqual([['옆+옆+앞+뒤+밑'], ['옆+옆+앞+뒤+밑+앞판'], ['옆+옆+앞+뒤+밑+속칸'], [], [], [], [], []]);
+});
+it('632차: 앞이 앞판뿐이고 그 앞판이 통보다 사방으로 30 mm 안으로만 넓은 서랍도, 닫았든 빼 두었든 앞판까지 한 서랍이다', () => {
+  const pulled = (y: number, past: number): string[] => { const { names, drawers, leaves } = look([...body(), ...drawer(y).filter((p) => p.name !== '서랍앞'), part('앞판', [31 - past, y - 18, 60 - past, W - 31 + past, y, 200 + past])]); return [...names(drawers), ...names(leaves)]; };
+  const whole = ['서랍옆+서랍옆+서랍뒤+서랍밑+앞판'];
+  expect([pulled(0, 20), pulled(-250, 20), pulled(0, 40), pulled(-250, 40)]).toEqual([whole, whole, whole, whole]);
+});
+
 describe('604차: 파고든 부품과 떠 있는 부품', () => {
   it('파고든 두께는 가장 얇은 쪽으로 재고, 홈이나 장부로 맞물린 것은 파고든 것이 아니다', () => {
     const slot: B = [S - 8, 374, S, W - S + 8, 380, H - S];
