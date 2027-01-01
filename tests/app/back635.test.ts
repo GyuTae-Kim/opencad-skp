@@ -89,12 +89,14 @@ it('벽장과 겹치는 높이는 어느 것이 얼마인지 말하고 열지 �
   await wait(() => expect(texts('.back-box [role="alert"]')).toEqual(['지은 파일을 다시 읽어 보니 화면의 가구와 달라 저장하지 않습니다: A옆판 부피나 면의 앞뒤가 다름']));
   expect(document.querySelector('[data-back="save"]')).toBeNull();
   bend = () => {};
+  bend = (r) => { r.split = 3; };
   $('[data-back="only"]').click();
   expect(texts('.back-box [role="alert"]')).toEqual([]);
   await press('[data-back="make"]');
   await wait(() => $('[data-back="save"]'));
   // 벽장(P장의 부품 넷)은 그대로라 빠진다: 가구 둘과 부품 열, 상판
   expect(texts('.back-box > div:last-child > p')[0]).toContain('놓인 것 13개');
+  expect(texts('.back-box .nest-lots li')).toContain('구멍이 있거나 오목한 면 3개: 조각으로 나눠 적습니다. 가져올 때 「Merge Coplanar Faces」를 켜 두세요. 끄면 나눈 선이 남습니다');
   $('.plate-dae').click();
   expect(document.querySelector('.back-box')).toBeNull();
 });

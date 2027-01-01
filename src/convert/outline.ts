@@ -165,7 +165,7 @@ export function roundOf(pts: readonly P2[]): number {
 
 const NONE: readonly number[] = [];
 /** 남은 변 가운데 다른 변 위에 놓인 점을 찾는 함수(격자 — 칸은 변의 평균 길이라 변마다 보는 칸 수가 평균 몇 개다) */
-function onEdges(edges: readonly [number, number][], q: (i: number) => P2, tol: number): (a: number, b: number) => readonly number[] {
+export function onEdges(edges: readonly [number, number][], q: (i: number) => P2, tol: number): (a: number, b: number) => readonly number[] {
   const size = Math.max(edges.reduce((s, [a, b]) => s + gap(q(a), q(b)), 0) / edges.length, 4 * tol);
   const key = (x: number, y: number): number => (x + 0x2000000) * 0x4000000 + y;
   const cells = new Map<number, number[]>();

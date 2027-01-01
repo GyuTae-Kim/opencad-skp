@@ -6669,8 +6669,6 @@
   "달라진 부품": "Changed parts",
   "달라진 것을 글로 저장": "Save changes as text",
   "SketchUp에서 여는 법": "How to open it in SketchUp",
-  "SketchUp에서 「파일 > 가져오기」를 누르고 파일의 종류를 COLLADA(.dae)로 고릅니다. 「Options」의 「Merge Coplanar Faces」를 끄면 한 평면에서 면을 나눈 선까지 그대로 남습니다. 이름에 띄어쓰기나 기호가 있으면 규격에 맞지 않는다고 물을 수 있는데, 그대로 가져오면 이름이 지켜집니다.": "In SketchUp, choose File > Import and select COLLADA (.dae) as the file type. If you turn off “Merge Coplanar Faces” under “Options”, lines that divide faces in one plane are kept as well. If names contain spaces or symbols, SketchUp may say the file does not match the format; import it anyway and the names are kept.",
-  "SketchUp을 켜서 열어 본 것은 아닙니다. 처음 한 번은 빈 모형에서 열어 줄자로 재어 보고 쓰세요. 그룹과 컴포넌트를 SketchUp이 어느 것으로 여는지, 부드러운 모서리를 법선으로 알아보는지는 확인하지 못했습니다.": "This was not tested by opening it in SketchUp. The first time, open it in an empty model and measure it with the tape measure before using it. It is not confirmed whether SketchUp opens the items as groups or components, or whether it recognizes soft edges from the normals.",
   "오른쪽으로 {0} 옮김": "moved {0} to the right",
   "왼쪽으로 {0} 옮김": "moved {0} to the left",
   "앞으로 {0} 옮김": "moved {0} forward",
@@ -6683,5 +6681,8 @@
   "몸통의 깊이(문은 빼고)": "Carcass depth (without doors)",
   "몸통의 깊이": "Carcass depth",
   "지금 가장 많은 장: 높이 {0}, 몸통의 깊이 {1}": "Most cabinets now: height {0}, carcass depth {1}",
-  "문과 서랍의 앞판은 장마다 따로 고르게 늘거나 줄어듭니다. 나뉨이 다른 장끼리는 맞던 줄이 어긋날 수 있으니 지어 본 뒤 확인하세요.": "Doors and drawer fronts stretch or shrink evenly within each cabinet. Lines that matched between differently divided cabinets may no longer match, so check after a trial build."
+  "문과 서랍의 앞판은 장마다 따로 고르게 늘거나 줄어듭니다. 나뉨이 다른 장끼리는 맞던 줄이 어긋날 수 있으니 지어 본 뒤 확인하세요.": "Doors and drawer fronts stretch or shrink evenly within each cabinet. Lines that matched between differently divided cabinets may no longer match, so check after a trial build.",
+  "구멍이 있거나 오목한 면 {0}개: 조각으로 나눠 적습니다. 가져올 때 「Merge Coplanar Faces」를 켜 두세요. 끄면 나눈 선이 남습니다": "Faces with holes or concave corners ({0}): written as pieces. Keep “Merge Coplanar Faces” on when importing; if it is off, the dividing lines stay",
+  "SketchUp에서 「파일 > 가져오기」를 누르고 파일의 종류를 COLLADA(.dae)로 고릅니다. 「Options」의 「Merge Coplanar Faces」는 처음처럼 켜 두세요. 구멍이 있거나 오목한 면은 조각으로 나눠 적었는데, 이 칸이 재질이 같은 한 평면의 조각을 한 면으로 합칩니다. 끄면 나눈 선이 남고, 켜 두면 한 평면에서 일부러 나눠 그린 선도 지워질 수 있습니다. 이름에 띄어쓰기나 기호가 있으면 규격에 맞지 않는다고 물을 수 있는데, 그대로 가져오면 이름이 지켜집니다.": "In SketchUp, choose File > Import and select COLLADA (.dae) as the file type. Leave “Merge Coplanar Faces” under “Options” turned on, as it is by default. Faces with holes or concave corners were written as pieces, and this option merges pieces in one plane with the same material into one face. If it is off, the dividing lines stay. If it is on, lines you drew on purpose to divide a flat face may also be removed. If names contain spaces or symbols, SketchUp may say the file does not match the format; import it anyway and the names are kept.",
+  "SketchUp을 켜서 열어 본 것은 아닙니다. 처음 한 번은 빈 모형에서 열어 줄자로 재어 보고 쓰세요. 그룹과 컴포넌트를 SketchUp이 어느 것으로 여는지, 부드러운 모서리를 법선으로 알아보는지, 나눠 적은 조각이 한 면으로 합쳐지는지는 확인하지 못했습니다.": "This was not tested by opening it in SketchUp. The first time, open it in an empty model and measure it with the tape measure before using it. It is not confirmed whether SketchUp opens the items as groups or components, whether it recognizes soft edges from the normals, or whether the pieces are merged back into one face."
 }

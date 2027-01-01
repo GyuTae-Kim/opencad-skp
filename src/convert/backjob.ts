@@ -127,7 +127,7 @@ export function backFile(first: { scene: Scene3d; parts: SceneParts; list: Plate
   let only: Set<number> | undefined;
   if (ask.only) { only = new Set([...moved].filter((n) => now.lumps.has(n))); for (const u of units) if (u.on) for (const n of u.nodes) if (now.lumps.has(n)) only.add(n); }
   const report: BackReport = {
-    nodes: 0, components: 0, defs: 0, shared: 0, forked: 0, polys: 0, raw: 0, lines: 0, paints: 0, renamed: 0, faces: 0,
+    nodes: 0, components: 0, defs: 0, shared: 0, forked: 0, polys: 0, raw: 0, split: 0, lines: 0, paints: 0, renamed: 0, faces: 0,
     lost: lostOf(first.scene, made.scene, now, made.parts, only, !t && now.flat), parts: partsOf(t, { list: first.list, aparts: old }, { list: made.list, aparts: all }, moved), units: [], wrong: [],
   };
   for (const u of units) {
@@ -140,7 +140,7 @@ export function backFile(first: { scene: Scene3d; parts: SceneParts; list: Plate
   const none: MeshResult = { data: new ArrayBuffer(0), triangles: 0, meshes: 0, back: report };
   if (!(only ? only.size : now.lumps.size)) return none;
   const d = sceneToDae(now, was, { only, loose: ask.loose, plain: ask.plain, when: ask.when, title });
-  for (const k of ['nodes', 'components', 'defs', 'shared', 'forked', 'polys', 'raw', 'lines', 'renamed'] as const) report[k] = d[k];
+  for (const k of ['nodes', 'components', 'defs', 'shared', 'forked', 'polys', 'raw', 'split', 'lines', 'renamed'] as const) report[k] = d[k];
   report.paints = d.paints.length;
   report.wrong = proveDae(d, now, only).slice(0, 20);
   if (report.wrong.length) return none;

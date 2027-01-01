@@ -462,6 +462,7 @@
   "tests/edition27.test.ts": 107,
   "tests/entities.test.ts": 18,
   "tests/equiv508.test.ts": 3800,
+  "tests/fans635.test.ts": 150,
   "tests/finish615.test.ts": 1650,
   "tests/fit616.test.ts": 800,
   "tests/formats509.test.ts": 4500,

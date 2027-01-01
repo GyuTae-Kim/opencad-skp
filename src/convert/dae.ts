@@ -7,7 +7,7 @@
  * - 단위 인치, Z가 위: 모형의 좌표를 그대로 적고 unit과 up_axis로 말한다. 원점과 축은 처음 모형의 것이라 같은 자리에 겹쳐진다
  * - 나무: 그룹은 node, 컴포넌트는 library_nodes의 정의 하나와 instance_node다. 모양과 재질, 속의 자리가 모두 같은 것만 한 정의를 쓴다(허용 0.01 mm). 고쳐서 달라진 것은 「이름#1」로 나뉜다
  * - 축: 고치지 않은 것은 처음 배치 그대로다. 고친 부품은 제 상자의 처음 귀가 처음 자리를 지키게 배치를 옮긴다: 똑같이 늘어난 선반 셋이 그대로 한 컴포넌트다. 더한 부품은 제 상자의 귀와 가장 긴 변을 축으로 한다
- * - 면: 세모를 도로 이어 면의 둘레와 구멍의 고리로 적는다(polygons의 ph · h). 고리로 잇지 못한 면만 세모로 적고 그 수를 말한다. 거울로 놓은 것은 정의의 좌표에서 감는 방향을 되돌린다
+ * - 면: 세모를 도로 이어 면의 둘레로 적는다(polygons의 p). 구멍이 있거나 오목해서 첫 꼭짓점에서 다 보이지 않는 면은 조각으로 나눠 적고(fans.ts — 구멍을 적는 자리(ph · h)를 버리거나 오목한 데를 덮는 읽기가 있다) 그 수를 말한다. 나눈 금은 모서리로 적지 않는다. SketchUp의 가져오기는 처음부터 한 평면의 면을 합치므로(위 도움말) 그 금을 지운다. 고리로 잇지 못한 면만 세모로 적고 그 수를 말한다. 거울로 놓은 것은 정의의 좌표에서 감는 방향을 되돌린다
  * - 모서리: 보이는 모서리는 lines로. 부드러운 모서리로 이어진 면은 꼭짓점의 법선을 함께 써 둥글게 적는다
  * - 재질: 이름 · 색 · 불투명도. 칠하지 않은 면에는 재질을 적지 않는다. 무늬 그림과 뒷면의 재질은 담지 않고 그 수를 말한다
  * - 이름: XML에 쓸 수 없는 글자만 바꾼다. 스키마의 이름(NCName)은 띄어쓰기와 괄호를 받지 않으므로, 사람이 고르면 그것도 _로 바꾼다
@@ -24,6 +24,7 @@ import { areaOf, cross, dot, frameOf, rings, unit, Weld } from './outline';
 import type { P2 } from './dxf';
 import { pieces, runTree, type V3 } from './remesh';
 import { plainMeshName } from './meshjob';
+import { fanned, fansOf } from './fans';
 
 /** 같은 것으로 볼 어긋남과, 한 점으로 볼 거리(인치): 0.01 mm. SketchUp이 한 점으로 보는 0.001인치보다 작다 */
 export const SAME = 0.01 / 25.4;
@@ -147,14 +148,16 @@ export function spread(t: readonly number[]): number {
 interface Shape {
   n: number;
   pts: V3[];
-  /** 면마다의 고리(첫째가 둘레)와 재질, 꼭짓점의 법선을 나눠 쓰는 무리 */
-  polys: { loops: number[][]; paint: Paint | null; n: V3 }[];
+  /** 면마다의 고리(첫째가 둘레)와 재질, 법선. tri: 고리 하나로 적을 수 없는 면(구멍이 있거나, 모두 보이는 꼭짓점이 없게 오목함)의 세모들. 적을 때 조각으로 나눈다 */
+  polys: { loops: number[][]; paint: Paint | null; n: V3; tri?: number[] }[];
   lines: [number, number][];
   soft: [number, number][];
   kids: { node: number; rel: number[]; shape: number }[];
   weld: Weld;
   keys: Map<string, number>;
   strokes: Set<number>;
+  /** 면의 변(작은 번호 × 0x4000000 + 큰 번호) → 그 위에 놓인 이웃 면의 꼭짓점들(작은 번호 쪽부터) */
+  mids: Map<number, number[]>;
   /** 이것을 쓴 컴포넌트의 수 */
   used: number;
   name: string;
@@ -185,6 +188,8 @@ export interface Dae {
   polys: number;
   /** 고리로 잇지 못해 세모로 적은 면 */
   raw: number;
+  /** 구멍이 있거나 오목해서 조각으로 나눠 적은 면 */
+  split: number;
   lines: number;
   /** as: 파일에 적은 이름(이름이 같고 색이 다른 둘은 #1로 갈린다) */
   paints: (Paint & { as: string })[];
@@ -228,11 +233,46 @@ function newell(tri: readonly number[], p: readonly V3[]): V3 {
   for (let i = 0; i < tri.length; i += 3) { const [a, b, c] = [p[tri[i]!]!, p[tri[i + 1]!]!, p[tri[i + 2]!]!]; const x = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]); for (let k = 0; k < 3; k++) s[k]! += x[k]!; }
   return s;
 }
+/**
+ * 면의 변 위에 놓인 이웃 면의 꼭짓점을 찾아 둔다. 장면의 세모는 곧은 줄 위의 점을 건너뛰므로, 그대로 적으면 그 면과 이웃 면의 변이 맞지 않아 입체가 닫히지 않는다.
+ * 닫힌 입체의 모서리는 면 둘의 변이다: 모서리가 아닌 변과, 면 둘이 쓰지 않은 모서리의 끝점만 견준다(대개 둘 다 없다)
+ */
+function seated(s: Shape, p: readonly V3[]): void {
+  const key = (a: number, b: number): number => Math.min(a, b) * 0x4000000 + Math.max(a, b);
+  const uses = new Map<number, number>();
+  const on = new Set<number>();
+  for (const { loops } of s.polys) for (const l of loops) l.forEach((a, k) => { const e = key(a, l[(k + 1) % l.length]!); uses.set(e, (uses.get(e) ?? 0) + 1); on.add(a); });
+  const drawn = new Set([...s.lines, ...s.soft].map(([a, b]) => key(a, b)));
+  const odd = [...uses.keys()].filter((e) => !drawn.has(e));
+  if (!odd.length) return;
+  const ends = [...new Set([...s.lines, ...s.soft].filter(([a, b]) => (uses.get(key(a, b)) ?? 0) < 2).flat())].filter((v) => on.has(v)).sort((a, b) => p[a]![0] - p[b]![0]);
+  const from = (x: number): number => { let [lo, hi] = [0, ends.length]; while (lo < hi) { const m = (lo + hi) >> 1; if (p[ends[m]!]![0] < x) lo = m + 1; else hi = m; } return lo; };
+  for (const e of odd) {
+    const [a, b] = [p[Math.floor(e / 0x4000000)]!, p[e % 0x4000000]!];
+    const d: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const len = Math.hypot(...d);
+    const got: [number, number][] = [];
+    for (let k = from(Math.min(a[0], b[0]) - 2 * SAME); k < ends.length && p[ends[k]!]![0] <= Math.max(a[0], b[0]) + 2 * SAME; k++) {
+      const q = p[ends[k]!]!;
+      const t = dot([q[0] - a[0], q[1] - a[1], q[2] - a[2]], d) / len;
+      if (t > 2 * SAME && t < len - 2 * SAME && Math.hypot(...[0, 1, 2].map((c) => q[c]! - a[c]! - (t * d[c]!) / len)) <= 2 * SAME) got.push([t, ends[k]!]);
+    }
+    if (got.length) s.mids.set(e, got.sort((x, y) => x[0] - y[0]).map(([, v]) => v));
+  }
+}
+/** 점이 고리 안인가 */
+const within = (l: readonly number[], at: (i: number) => P2, [x, y]: P2): boolean => l.reduce((on, i, k) => { const [a, b] = [at(i), at(l[(k + 1) % l.length]!)]; return a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0] ? !on : on; }, false);
+/** k에서 시작하는 세모가 그 둘레 안인가(한 면이 떨어진 여러 자리로 나뉘었을 때) */
+function under(loops: readonly (readonly number[])[], at: (i: number) => P2, tri: readonly number[], k: number): boolean {
+  const [a, b, c] = [at(tri[k]!), at(tri[k + 1]!), at(tri[k + 2]!)];
+  const p: P2 = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3];
+  return loops.every((l, n) => within(l, at, p) === !n);
+}
 /** 고리들 → 둘레 하나와 그 속의 구멍들씩. 둘레는 반시계, 구멍은 시계다 */
 function nested(loops: readonly (readonly number[])[], at: (i: number) => P2): number[][][] {
   const all = loops.map((l) => ({ l: [...l], a: areaOf(l.map(at)) }));
   const outer = all.filter((x) => x.a > 0).sort((p, q) => p.a - q.a).map((x) => ({ ...x, holes: [] as number[][] }));
-  const holds = (l: readonly number[], p: P2): boolean => l.reduce((on, i, k) => { const [a, b] = [at(i), at(l[(k + 1) % l.length]!)]; return a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0] ? !on : on; }, false);
+  const holds = (l: readonly number[], p: P2): boolean => within(l, at, p);
   for (const h of all) if (h.a < 0) {
     // 둘레에 닿지 않는 점으로 본다: 변의 가운데에서 구멍 속으로 조금
     const [a, b] = [at(h.l[0]!), at(h.l[1]!)];
@@ -306,7 +346,7 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
   const shapes: Shape[] = [];
   const byDef = new Map<number, Shape[]>();
   const shapeOf = new Int32Array(count).fill(-1);
-  let raw = 0;
+  let [raw, split] = [0, 0];
   /** 그 노드에 바로 든 것을 그 배치의 좌표로 */
   const local = (i: number, m: readonly number[]): Shape => {
     const l = own(i);
@@ -314,7 +354,7 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
     const flip = detOf(m) < 0;
     const wide = Math.max(1e-9, grow(m));
     const weld = new Weld(SAME);
-    const s: Shape = { n: shapes.length, pts: [], polys: [], lines: [], soft: [], kids: [], weld: new Weld(SAME / wide), keys: new Map(), strokes: new Set(), used: 0, name: '' };
+    const s: Shape = { n: shapes.length, pts: [], polys: [], lines: [], soft: [], kids: [], weld: new Weld(SAME / wide), keys: new Map(), strokes: new Set(), mids: new Map(), used: 0, name: '' };
     if (!l) return s;
     const faces = new Map<number, number[]>();
     for (let k = 0; k < l.face.length; k++) { const had = faces.get(l.face[k]!); if (had) had.push(k); else faces.set(l.face[k]!, [k]); }
@@ -332,14 +372,20 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
       const area = sets.reduce((a, x) => a + x.reduce((b, r) => b + areaOf(r.map(at)), 0), 0);
       // 고리의 넓이가 삼각형의 것과 다르면 세모 그대로 적는다
       if (!sets.length || Math.abs(area - Math.hypot(...sum) / 2) > 1e-6 * area + 1e-5) { raw++; for (let k = 0; k < tri.length; k += 3) { const one = tri.slice(k, k + 3); const w = newell(one, weld.p); if (Math.hypot(...w) > 0) s.polys.push({ loops: [one], paint, n: unit(w) }); } }
-      else for (const loops of sets) s.polys.push({ loops, paint, n });
+      else for (const loops of sets) {
+        const one = loops.length === 1 ? fanned(loops[0]!, at) : null;
+        if (one) { s.polys.push({ loops: [one], paint, n }); continue; }
+        split++;
+        s.polys.push({ loops, paint, n, tri: sets.length > 1 ? tri.filter((_, k) => under(loops, at, tri, k - (k % 3))) : tri });
+      }
     }
     const strokes = (p: readonly number[], out: [number, number][]): void => { const seen = new Set<number>(); for (let k = 0; k < p.length; k += 6) { const [a, b] = [weld.id(corner(p, k)), weld.id(corner(p, k + 3))]; const key = Math.min(a, b) * 0x4000000 + Math.max(a, b); if (a !== b && !seen.has(key)) { seen.add(key); out.push([a, b]); } } };
     strokes(l.lines, s.lines);
     strokes(l.soft, s.soft);
+    seated(s, weld.p);
     s.pts = weld.p.map((p) => apply(inv, p));
     // 면의 앞은 배치의 역전치로 옮긴다. 거울이면 고리의 감는 방향도 되돌린다
-    for (const p of s.polys) { p.n = unit([dot(p.n, m.slice(0, 3)), dot(p.n, m.slice(3, 6)), dot(p.n, m.slice(6, 9))]); if (flip) p.loops = p.loops.map((r) => [...r].reverse()); }
+    for (const p of s.polys) { p.n = unit([dot(p.n, m.slice(0, 3)), dot(p.n, m.slice(3, 6)), dot(p.n, m.slice(6, 9))]); if (flip) p.loops = p.loops.map(([first, ...r]) => [first!, ...r.reverse()]); }
     return s;
   };
   const paintKey = (p: Paint | null): string => (p ? JSON.stringify([p.name, p.color, p.alpha]) : '');
@@ -429,14 +475,19 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
       const normal = (n: V3): number => { const text = n.map(num).join(' '); let k = seen.get(text); if (k === undefined) { seen.set(text, (k = normals.length)); normals.push(text); } return k; };
       /** 그 꼭짓점에서 부드러운 모서리로 이어진 면들의 법선을 더한 것 */
       const at = (k: number, v: number): number => {
-        const all = smooth.size ? corners.get(v)! : [];
+        const all = (smooth.size && corners.get(v)) || [];
         if (all.length < 2) return normal(s.polys[k]!.n);
         const set = new Set([k]);
         for (const x of set) for (const r of s.polys[x]!.loops) r.forEach((a, j) => { const b = r[(j + 1) % r.length]!; if (a !== v && b !== v) return; for (const y of byEdge.get(Math.min(a, b) * 0x4000000 + Math.max(a, b)) ?? []) set.add(y); });
         return normal(unit([...set].reduce<V3>((m, x) => { const { n } = s.polys[x]!; return [m[0] + n[0], m[1] + n[1], m[2] + n[2]]; }, [0, 0, 0])));
       };
       const no = new Map(s.polys.map((p, k) => [p, k] as const));
-      const body = [...groups].map(([k, l]) => `<polygons count="${l.length}"${k < 0 ? '' : ` material="S${k + 1}"`}><input semantic="VERTEX" source="#${id}-v" offset="0"/><input semantic="NORMAL" source="#${id}-n" offset="1"/>${l.map((p) => { const [out, ...holes] = p.loops.map((r) => r.map((v) => `${v} ${at(no.get(p)!, v)}`).join(' ')); return holes.length ? `<ph><p>${out}</p>${holes.map((h) => `<h>${h}</h>`).join('')}</ph>` : `<p>${out}</p>`; }).join('')}</polygons>`).join('\n');
+      // 나누는 것은 정의를 적을 때 한 번이다: 놓인 자리마다 금이 달라져 컴포넌트가 갈리지 않는다
+      const near = 2 * s.weld.tol;
+      const whole = (r: readonly number[]): number[] => (s.mids.size ? r.flatMap((a, j) => { const b = r[(j + 1) % r.length]!; const l = s.mids.get(Math.min(a, b) * 0x4000000 + Math.max(a, b)); return !l ? [a] : a < b ? [a, ...l] : [a, ...[...l].reverse()]; }) : [...r]);
+      const ringsOf = (p: Shape['polys'][number]): number[][] => { if (!p.tri) return p.loops; const { flat } = frameOf(p.n, s.pts[p.loops[0]![0]!]!); const q = new Map<number, P2>(); return fansOf(p.loops, p.tri, (i) => { let o = q.get(i); if (!o) q.set(i, (o = flat(s.pts[i]!))); return o; }, near); };
+      const pieced = [...groups].map(([k, l]) => [k, l.map((p) => ({ k: no.get(p)!, rings: ringsOf(p).map(whole) }))] as const);
+      const body = pieced.map(([k, l]) => `<polygons count="${l.reduce((m, x) => m + x.rings.length, 0)}"${k < 0 ? '' : ` material="S${k + 1}"`}><input semantic="VERTEX" source="#${id}-v" offset="0"/><input semantic="NORMAL" source="#${id}-n" offset="1"/>${l.flatMap(({ k: face, rings: list }) => list.map((r) => `<p>${r.map((v) => `${v} ${at(face, v)}`).join(' ')}</p>`)).join('')}</polygons>`).join('\n');
       const source = (key: string, l: readonly string[]): string => `<source id="${id}-${key}"><float_array id="${id}-${key}a" count="${3 * l.length}" digits="15">${l.join(' ')}</float_array><technique_common><accessor source="#${id}-${key}a" count="${l.length}" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>`;
       geos.push(`<geometry id="${id}"><mesh>\n${source('p', s.pts.map((p) => p.map(num).join(' ')))}\n${normals.length ? `${source('n', normals)}\n` : ''}<vertices id="${id}-v"><input semantic="POSITION" source="#${id}-p"/></vertices>\n${body}${s.lines.length ? `${body ? '\n' : ''}<lines count="${s.lines.length}"><input semantic="VERTEX" source="#${id}-v" offset="0"/><p>${s.lines.map((e) => e.join(' ')).join(' ')}</p></lines>` : ''}\n</mesh></geometry>`);
     }
@@ -508,5 +559,5 @@ ${tops.map((x) => x.xml).join('\n')}
 <scene><instance_visual_scene url="#V1"/></scene>
 </COLLADA>
 `;
-  return { text, roots: tops.map((x) => x.wrote), nodes, components, defs: defs.length, shared: shapes.filter((s) => s.used > 1).length, forked, polys, raw, lines: strokes, paints: looks.map(({ p, name }) => ({ ...p, as: name })), renamed };
+  return { text, roots: tops.map((x) => x.wrote), nodes, components, defs: defs.length, shared: shapes.filter((s) => s.used > 1).length, forked, polys, raw, split, lines: strokes, paints: looks.map(({ p, name }) => ({ ...p, as: name })), renamed };
 }

@@ -21,6 +21,11 @@ const MM = (v: number): number => +(v * 25.4).toFixed(2) + 0;
 /** 놓인 것마다: 이름의 줄 → 상자(mm)와 부피(dm³) */
 const flat = (l: readonly Placed[], up = ''): Record<string, unknown[]> => Object.fromEntries(l.flatMap((p) => { const at = `${up}${p.name}`; const box = [0, 1, 2].map((c) => p.pts.reduce<[number, number]>((m, q) => [Math.min(m[0], MM(q[c]!)), Math.max(m[1], MM(q[c]!))], [Infinity, -Infinity])); return [...(p.pts.length ? [[at, [...box, +((p.volume * 25.4 ** 3) / 1e6).toFixed(4)]] as const] : []), ...Object.entries(flat(p.kids, `${at}/`))]; }));
 
+/** 이웃한 면의 변과 맞지 않는 변: 금의 끝이나 꼭짓점이 옆 변의 가운데에 놓이면 남는다 */
+const open = (text: string): string[] => kidsOf(readXml(text), 'mesh').flatMap((m, g) => { const e = kidsOf(m, 'polygons').flatMap((q) => q.kids.filter((x) => x.name === 'p').flatMap((x) => { const l = x.text.split(' ').filter((_, k) => k % 2 === 0); return l.map((a, k) => `${a} ${l[(k + 1) % l.length]!}`); })); const has = new Set(e); return e.filter((x) => !has.has(x.split(' ').reverse().join(' '))).map((x) => `${g}: ${x}`); });
+type Tag = ReturnType<typeof readXml>;
+const kidsOf = (t: Tag, name: string): Tag[] => t.kids.flatMap((x) => (x.name === name ? [x] : kidsOf(x, name)));
+
 // ───────────────────────── 차례로 고친 부엌 ─────────────────────────
 
 describe('635차: 차례로 고친 가구를 그대로 담는다', () => {
@@ -39,10 +44,10 @@ describe('635차: 차례로 고친 가구를 그대로 담는다', () => {
     const after = named({ ...scene, ...now.made!, meta: { ...scene.meta, ...now.made!.meta } } as Scene, now.plates as PlateList);
     past = [{ size }, { adds: [{ name: '필러', mat: '', ring: [[720, 0, 0], [770, 0, 0], [770, 0, 700], [720, 0, 700]], n: [0, -1, 0], thick: 18 }], cuts: [{ i: after.indexOf('상판'), n: [0, 0, 1], ring: [[1000, 100, 750], [1400, 100, 750], [1400, 500, 750], [1000, 500, 750]] }] }];
   });
-  it('처음 모형과 같은 단위와 원점에, 넓힌 장과 뚫은 상판과 더한 필러를 적는다. 구멍은 면의 구멍으로 남는다', async () => {
+  it('처음 모형과 같은 단위와 원점에, 넓힌 장과 뚫은 상판과 더한 필러를 적는다. 구멍 난 면은 구멍이 없는 조각으로 나뉘고 입체는 닫혀 있다', async () => {
     const { text, back } = await run();
     const got = readDae(text);
-    expect([got.meter, got.up, back.wrong, back.raw, back.nodes, text.match(/<ph>/g)!.length]).toEqual([0.0254, 'Z_UP', [], 0, 14, 2]);
+    expect([got.meter, got.up, back.wrong, back.raw, back.nodes, back.split, /<ph>|<h>/.test(text), open(text)]).toEqual([0.0254, 'Z_UP', [], 0, 14, 2, false, []]);
     const at = flat(got.roots);
     // A의 속은 564 → 664. 오른 옆판만 100 간다. 상판 1700 × 580 × 30에서 400 × 400을 뚫었다
     expect([at['A장/A밑판'], at['B장/B밑판'], at['상판'], at['필러'], Object.keys(at).length]).toEqual([
@@ -105,6 +110,20 @@ describe('635차: 같은 컴포넌트와 이름을 지킨다', () => {
     const [as, plain] = [write(s), write(s, { plain: true })];
     expect([as, plain].map(({ r, text }) => [r.back!.renamed, r.back!.wrong, readDae(text).roots.map((p) => p.name)])).toEqual([[1, [], ['1번 (문)_', '선반']], [1, [], ['_1번__문__', '선반']]]);
   });
+  it('다보 구멍이 두 줄인 판과 오목한 판: 나눈 금이 모서리로 적히지 않고, 곧은 변 위의 이웃 꼭짓점까지 맞아 닫혀 있다', () => {
+    /** 고리들을 18 두께로 세운 것. 구멍은 시계로 돈다 */
+    const plate = (loops: [number, number][][]): Ents => { const pts: V[] = []; const put = (z: number): number[][] => loops.map((l) => l.map(([x, y]) => pts.push([x / 25.4, y / 25.4, z / 25.4]) - 1)); const [hi, lo] = [put(18), put(0)]; return { pts, faces: [{ loops: hi }, { loops: lo.map((l) => [...l].reverse()) }, ...hi.flatMap((l, k) => l.map((v, i) => ({ loops: [[v, lo[k]![i]!, lo[k]![(i + 1) % l.length]!, l[(i + 1) % l.length]!]] })))] }; };
+    const dot = (x: number, y: number): [number, number][] => Array.from({ length: 12 }, (_, k) => [x + 4 * Math.cos((-k * Math.PI) / 6), y + 4 * Math.sin((-k * Math.PI) / 6)]);
+    const holes = [37, 263].flatMap((y) => [60, 92, 124, 156].map((x) => dot(x, y)));
+    // ㄷ자의 윗변 300에는 꼭짓점 하나(200)가 곧은 줄 위에 있다: 그 밑의 옆면은 둘이다
+    const defs2: Model['defs'] = [{ name: '옆판', kind: 'component', ents: plate([[[0, 0], [720, 0], [720, 300], [0, 300]], ...holes]) }, { name: 'ㄷ자', kind: 'component', ents: plate([[[0, 0], [300, 0], [300, 200], [220, 200], [220, 80], [80, 80], [80, 300], [0, 300], [0, 150]]]) }];
+    const { d, r, text } = write(model([place(EYE, 0), place([-1, 0, 0, 0, 1, 0, 0, 0, 1], 900), { ...place(EYE, 1000), def: 1 }], { defs: defs2 }));
+    // 모서리: 옆판은 고리 아홉의 꼭짓점 100개마다 위 · 아래 · 세로로 셋, ㄷ자는 아홉마다 셋
+    expect([r.back!.wrong, r.back!.split, d.raw, open(text), d.lines, d.defs]).toEqual([[], 6, 0, [], 300 + 27, 2]);
+    // 옆면 100을 뺀 나머지가 위아래 면의 조각이다: 구멍마다 넷을 넘지 않는다
+    const most = kidsOf(readXml(text), 'polygons').reduce((m, q) => Math.max(m, q.kids.filter((x) => x.name === 'p').length), 0);
+    expect([most > 100 + 2, most <= 100 + 2 * 8 * 4]).toEqual([true, true]);
+  });
   it('둥근 데는 이웃한 면과 법선을 함께 쓰고, 부드러운 모서리는 선으로 적지 않는다', () => {
     const arc = Array.from({ length: 5 }, (_, i): [number, number] => [200 * Math.sin((i * Math.PI) / 8), 200 - 200 * Math.cos((i * Math.PI) / 8)]);
     const pts = [0, 300].flatMap((z) => arc.map(([x, y]): V => [x / 25.4, y / 25.4, z / 25.4]));
@@ -130,9 +149,9 @@ describe('635차: 다시 읽어 다르면 내지 않는다', () => {
   beforeAll(() => { ({ d, now } = write(read(vffOf({ materials: [{ name: '참나무', rgb: [200, 100, 0] }], defs: [{ name: '상자', kind: 'component', ents: cube() }], root: { insts: [{ kind: 'component', def: 0, m: IN(EYE, [0, 0, 0]), name: '하나', mat: 0 }] } } as Model)))); });
   const HARMS: [string, (s: string) => string, string[]][] = [
     ['그대로', (s) => s, []], ['단위', (s) => s.replace('0.0254', '0.001'), ['unit']], ['위쪽', (s) => s.replace('Z_UP', 'Y_UP'), ['unit']], ['놓인 것의 이름', (s) => s.replace('"하나"', '"둘"'), ['name']], ['꼭짓점 하나', (s) => s.replace(/(-pa" count="24" digits="15">)\S+/, '$10.5'), ['points', 'area', 'volume']],
-    ['한 면을 거꾸로 감음', (s) => s.replace(/<p>(\d+ \d+) (\d+ \d+) (\d+ \d+) (\d+ \d+)<\/p>/, '<p>$4 $3 $2 $1</p>'), ['volume']], ['면 하나가 없음', (s) => s.replace(/<p>[^<]*<\/p>/, ''), ['area', 'volume']], ['재질의 색', (s) => s.replace(/<color>0\.78/, '<color>0.18'), ['paint']], ['짝이 맞지 않는 글', (s) => s.replace('</mesh>', ''), ['tree']],
+    ['한 면을 거꾸로 감음', (s) => s.replace(/<p>(\d+ \d+) (\d+ \d+) (\d+ \d+) (\d+ \d+)<\/p>/, '<p>$4 $3 $2 $1</p>'), ['volume']], ['구멍을 적는 꼴로 바꿈', (s) => s.replace(/<p>([^<]*)<\/p>/, '<ph><p>$1</p></ph>'), ['area', 'volume']], ['한 점을 두 번 지남', (s) => s.replace(/<p>(\d+ \d+) (\d+ \d+) (\d+ \d+)/, '<p>$1 $2 $3 $2 $3'), ['area']], ['면 하나가 없음', (s) => s.replace(/<p>[^<]*<\/p>/, ''), ['area', 'volume']], ['재질의 색', (s) => s.replace(/<color>0\.78/, '<color>0.18'), ['paint']], ['짝이 맞지 않는 글', (s) => s.replace('</mesh>', ''), ['tree']],
   ];
-  it('단위 · 위쪽 · 이름 · 점 · 감는 방향 · 빠진 면 · 재질의 색 · 짝이 맞지 않는 글을 저마다 잡는다', () => {
+  it('단위 · 위쪽 · 이름 · 점 · 감는 방향 · 빠진 면 · 재질의 색 · 짝이 맞지 않는 글 · 구멍을 적는 꼴을 저마다 잡는다', () => {
     expect(HARMS.map(([name, harm]) => [name, proveDae({ ...d, text: harm(d.text) }, now).map((w) => w.why)])).toEqual(HARMS.map(([name, , why]) => [name, why]));
   });
 });

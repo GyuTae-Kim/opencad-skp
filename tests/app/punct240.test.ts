@@ -871,7 +871,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   // 635차 COLLADA의 글(화면에 적지 않는 파일의 꼴)
   'convert/dae.ts': [
-    ['const body = [...groups].map(([k, l]) => `<polygons', 'code'],
+    ['const body = pieced.map(([k, l]) => `<polygons', 'code'],
     ['${looks.map(({ p, k }) => `<effect', 'code'],
     ['${looks.map(({ k, name }) => `<material', 'code'],
     ["${geos.join('\\n')}", 'code'],

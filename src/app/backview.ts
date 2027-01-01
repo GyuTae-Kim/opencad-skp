@@ -36,8 +36,8 @@ export interface BackHost {
 }
 const SKIP = { 'data-i18n-skip': '' };
 /** 이 앱이 확인하지 못한 것 */
-const CAUTION = 'SketchUp을 켜서 열어 본 것은 아닙니다. 처음 한 번은 빈 모형에서 열어 줄자로 재어 보고 쓰세요. 그룹과 컴포넌트를 SketchUp이 어느 것으로 여는지, 부드러운 모서리를 법선으로 알아보는지는 확인하지 못했습니다.';
-const HOW = 'SketchUp에서 「파일 > 가져오기」를 누르고 파일의 종류를 COLLADA(.dae)로 고릅니다. 「Options」의 「Merge Coplanar Faces」를 끄면 한 평면에서 면을 나눈 선까지 그대로 남습니다. 이름에 띄어쓰기나 기호가 있으면 규격에 맞지 않는다고 물을 수 있는데, 그대로 가져오면 이름이 지켜집니다.';
+const CAUTION = 'SketchUp을 켜서 열어 본 것은 아닙니다. 처음 한 번은 빈 모형에서 열어 줄자로 재어 보고 쓰세요. 그룹과 컴포넌트를 SketchUp이 어느 것으로 여는지, 부드러운 모서리를 법선으로 알아보는지, 나눠 적은 조각이 한 면으로 합쳐지는지는 확인하지 못했습니다.';
+const HOW = 'SketchUp에서 「파일 > 가져오기」를 누르고 파일의 종류를 COLLADA(.dae)로 고릅니다. 「Options」의 「Merge Coplanar Faces」는 처음처럼 켜 두세요. 구멍이 있거나 오목한 면은 조각으로 나눠 적었는데, 이 칸이 재질이 같은 한 평면의 조각을 한 면으로 합칩니다. 끄면 나눈 선이 남고, 켜 두면 한 평면에서 일부러 나눠 그린 선도 지워질 수 있습니다. 이름에 띄어쓰기나 기호가 있으면 규격에 맞지 않는다고 물을 수 있는데, 그대로 가져오면 이름이 지켜집니다.';
 const WRONG: Readonly<Record<BackReport['wrong'][number]['why'], string>> = { name: '이름이 다름', tree: '그룹의 짜임이 다름', points: '꼭짓점의 자리가 다름', area: '면의 넓이나 재질이 다름', volume: '부피나 면의 앞뒤가 다름', paint: '재질의 색이 다름', unit: '단위나 위쪽이 다름' };
 const LINES = 30;
 
@@ -131,8 +131,9 @@ export class BackView {
     ] as [number, string][]).flatMap(([n, t]) => (n ? [[t]] : []));
   }
   /** 담았지만 달라지는 것 */
-  private minded({ raw, renamed, forked }: BackReport): Mixed[] {
+  private minded({ raw, split, renamed, forked }: BackReport): Mixed[] {
     return ([
+      [split, `구멍이 있거나 오목한 면 ${fmtCount(split)}개: 조각으로 나눠 적습니다. 가져올 때 「Merge Coplanar Faces」를 켜 두세요. 끄면 나눈 선이 남습니다`],
       [raw, `둘레를 한 줄로 잇지 못한 면 ${fmtCount(raw)}개: 세모로 나뉘어 들어갑니다`],
       [renamed, `이름 ${fmtCount(renamed)}개: 쓸 수 없는 글자를 _로 바꿉니다`],
       [forked, `컴포넌트 ${fmtCount(forked)}가지: 고치면서 모양이나 색이 달라져 「이름#1」처럼 나뉩니다`],

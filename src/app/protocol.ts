@@ -194,9 +194,10 @@ export interface BackReport {
   defs: number;
   shared: number;
   forked: number;
-  /** 적은 면(정의마다 한 번)과 세모로 적은 면, 모서리, 재질, 글자를 바꾼 이름, 놓인 자리마다 센 면 */
+  /** 적은 면(정의마다 한 번)과 세모로 적은 면, 구멍이 있거나 오목해서 조각으로 나눠 적은 면(놓인 자리마다), 모서리, 재질, 글자를 바꾼 이름, 놓인 자리마다 센 면 */
   polys: number;
   raw: number;
+  split: number;
   lines: number;
   paints: number;
   renamed: number;
