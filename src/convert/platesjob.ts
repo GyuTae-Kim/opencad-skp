@@ -161,11 +161,12 @@ function crossedIn(next: Scene3d, report: SizeReport, checks: ReturnType<typeof 
 /** 615차: 마감을 바꾼 장면(finish.ts)에서 같은 길로 부품을 다시 찾는다 */
 export async function finishedPlates(scene: Scene3d, name: string, scope: MeshScope): Promise<MeshResult> {
   const { finishScene } = await import('./finish');
-  const { finish: ask, ...plates } = scope.plates!;
+  const { finish: ask, back, ...plates } = scope.plates!;
   checkScope(scene, scope);
   const was = scenePlates(scene, scope);
   if (!was) return { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' };
   const { scene: next, parts } = finishScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), ask!, scope.parts);
+  if (back) return returned(scene, scope, name, { scene: next, parts }, back);
   const out = sceneToPlates(next, name, { ...scope, parts, meshes: next.meshes.length, triangles: next.meshes.reduce((n, m) => n + triCount(m), 0), plates });
   const { meshes, lines, meta } = next;
   const { tree, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
@@ -182,7 +183,7 @@ type Step = ReturnType<typeof import('./fit').fitScene> & { crossed?: Parameters
 /** 616차: 필러와 걸레받이를 더하고 구멍을 뚫은 장면(fit.ts)에서 같은 길로 부품을 다시 찾는다. 628차: 앞에 한 고침(past)이 있으면 처음 장면에서 차례로 한 다음에 한다. 저마다 앞의 것까지 고친 장면에서 부품을 다시 찾으므로, 깎인 상판의 구멍과 이음도 한 번 고칠 때와 같은 길이다 */
 export async function fittedPlates(first: Scene3d, name: string, scope: MeshScope, memo?: FitMemo): Promise<MeshResult> {
   const { fitScene } = await import('./fit');
-  const { fit: ask, past = [], hold: _, ...plates } = scope.plates!;
+  const { fit: ask, past = [], hold: _, back, ...plates } = scope.plates!;
   void _;
   checkScope(first, scope);
   const none: MeshResult = { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' };
@@ -190,12 +191,12 @@ export async function fittedPlates(first: Scene3d, name: string, scope: MeshScop
   // 629차: 앞에서 이미 한 고침은 그 장면에서 이어 한다. 범위가 다르면 처음부터다
   const sign = memo && JSON.stringify([scope.parts, plates.guess]);
   if (memo && memo.sign !== sign) [memo.sign, memo.asks, memo.made] = [sign!, [], []];
-  const asks = memo ? [...past, ask!].map((x) => JSON.stringify(x)) : [];
+  const asks = memo ? [...past, ...(ask ? [ask] : [])].map((x) => JSON.stringify(x)) : [];
   let done = 0;
   /** 630차: 크기를 바꾼 다음이면 긴 쪽이 바뀐 부품 */
   let cross: Step['crossed'];
   const { resizeScene } = past.some((x) => 'size' in x) ? await import('./resize') : { resizeScene: null };
-  const { rowScene } = [...past, ask!].some((x) => 'row' in x) ? await import('./rowed') : { rowScene: null };
+  const { rowScene } = [...past, ...(ask ? [ask] : [])].some((x) => 'row' in x) ? await import('./rowed') : { rowScene: null };
   /** 634차: 줄의 폭을 나눈 것을 처음 지을 때만 다시 읽어 견준다: 그 답과 까닭 */
   let rowed: { report: RowReport; out: MeshResult | null; list: PlateList } | null = null;
   const step = (own: PastAsk, last = false): Step | null => {
@@ -222,6 +223,8 @@ export async function fittedPlates(first: Scene3d, name: string, scope: MeshScop
   };
   // 앞의 것은 화면이 이미 되는 것을 보고 넘겼다
   for (const own of past) if (!step(own)) return none;
+  // 635차: 앞의 것을 모두 한 장면을 SketchUp이 여는 파일로
+  if (back) return returned(first, scope, name, { scene, parts: at.parts, cross }, back);
   const last = step(ask!, true);
   const told = rowed as { report: RowReport; out: MeshResult | null; list: PlateList } | null;
   if (!last) return told ? { ...none, plates: told.list, rowed: told.report } : none;
@@ -246,6 +249,13 @@ export async function fittedPlates(first: Scene3d, name: string, scope: MeshScop
     return best ? [{ row: best.row, side: best.side, deg: best.deg }] : [];
   });
   return { ...out, ...(told ? { rowed: told.report } : {}), fitted: { stops, ...(whole.length ? { whole } : {}), ...(kept.length ? { kept } : {}), ...(unsplit.length ? { unsplit } : {}), ...(bevels.length ? { bevels } : {}) }, made: { meshes, lines, meta: { tree, ...(treeInfo ? { treeInfo } : {}), faceRuns, segmentCurves, materialStats } } };
+}
+/** 635차: 고친 장면을 파일로. 두 판의 목록은 무엇이 달라졌는지 적는 데 쓴다 */
+async function returned(first: Scene3d, scope: MeshScope, name: string, made: { scene: Scene3d; parts: MeshScope['parts']; cross?: Parameters<typeof scenePlates>[2] }, back: NonNullable<MeshScope['plates']>['back'] & object): Promise<MeshResult> {
+  const { backFile } = await import('./backjob');
+  const [was, now] = [scenePlates(first, scope), scenePlates(made.scene, { ...scope, parts: made.parts }, made.cross)];
+  if (!was || !now) return { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: 'none' };
+  return backFile({ scene: first, parts: scope.parts, list: was.list }, { scene: made.scene, parts: made.parts, list: now.list }, back, name.replace(/\.skp$/i, ''));
 }
 /** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 표. 목록에 놓인 방향(turns)을 먼저 적어 두어야 한다 */
 function tableOf(scene: Scene3d, { list }: Pick<PlateSheet, 'list'>): PlateGoods {

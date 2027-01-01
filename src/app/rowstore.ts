@@ -14,6 +14,8 @@ export interface RowItem {
   share: boolean;
   lo: N;
   hi: N;
+  /** 635차: 줄째로 높이나 깊이를 바꿀 때 그대로 두나. 고르지 않았으면 없다 */
+  still?: boolean;
 }
 export interface KeptRow {
   /** 어느 줄인가(rowjob.ts Row.key). 비었으면 첫 줄 */
@@ -31,9 +33,15 @@ export interface KeptRow {
   items: RowItem[];
   /** 구멍과 따낸 자리 가운데 처음에 정한 것과 반대로 할 것: 판(부품의 글)과 왼쪽부터 몇째 */
   flip: [id: string, nth: number][];
+  /** 635차: 줄째로 바꿀 높이와 깊이, 벽에 건 줄에서 그대로 둘 끝. 바꾸지 않으면 없다 */
+  high?: number;
+  deep?: number;
+  hang?: 'top';
 }
 export const freshRow = (): KeptRow => ({ at: '', long: null, hold: 'left', how: 'even', split: 'even', follow: true, cut: false, items: [], flip: [] });
 export const blankItem = (key: string): RowItem => ({ key, to: null, share: false, lo: null, hi: null });
+/** 넣은 것이 있는 줄인가 */
+export const filled = (x: RowItem): boolean => x.to !== null || x.share || x.lo !== null || x.hi !== null || x.still !== undefined;
 type Obj = Record<string, unknown>;
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const long = (v: unknown, zero = false): N => (typeof v === 'number' && (zero ? v >= 0 : v > 0) && v <= 1e5 ? v : null);
@@ -41,15 +49,17 @@ const word = (v: unknown, most: number): v is string => typeof v === 'string' &&
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 1e6;
 export const packRow = (k: KeptRow): Obj => ({
   a: k.at, ...(k.long === null ? {} : { l: k.long }), ...(k.hold === 'right' ? { r: 1 } : {}), ...(k.how === 'ratio' ? { p: 1 } : {}), ...(k.split === 'ratio' ? { q: 1 } : {}), ...(k.follow ? {} : { f: 0 }), ...(k.cut ? { c: 1 } : {}),
-  i: k.items.map((x) => [x.key, x.to, +x.share, x.lo, x.hi]), ...(k.flip.length ? { h: k.flip } : {}),
+  i: k.items.map((x) => [x.key, x.to, +x.share, x.lo, x.hi, ...(x.still === undefined ? [] : [+x.still])]), ...(k.flip.length ? { h: k.flip } : {}), ...(k.high ? { z: k.high } : {}), ...(k.deep ? { d: k.deep } : {}), ...(k.hang ? { t: 1 } : {}),
 });
 export function readRow(v: unknown): KeptRow | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
   const e = v as Obj;
-  const items = list(e.i).flatMap((x): RowItem[] => { const [key, to, share, lo, hi] = list(x); return word(key, 300) ? [{ key, to: long(to), share: share === 1, lo: long(lo, true), hi: long(hi) }] : []; });
+  const items = list(e.i).flatMap((x): RowItem[] => { const [key, to, share, lo, hi, still] = list(x); return word(key, 300) ? [{ key, to: long(to), share: share === 1, lo: long(lo, true), hi: long(hi), ...(still === 0 || still === 1 ? { still: still === 1 } : {}) }] : []; });
+  const [high, deep] = [long(e.z), long(e.d)];
   const out: KeptRow = {
     at: word(e.a, 300) ? e.a : '', long: long(e.l), hold: e.r === 1 ? 'right' : 'left', how: e.p === 1 ? 'ratio' : 'even', split: e.q === 1 ? 'ratio' : 'even', follow: e.f !== 0, cut: e.c === 1,
-    items: items.filter((x) => x.to !== null || x.share || x.lo !== null || x.hi !== null), flip: list(e.h).flatMap((x): KeptRow['flip'] => { const [id, nth] = list(x); return word(id, 300) && count(nth) ? [[id, nth]] : []; }),
+    items: items.filter(filled), flip: list(e.h).flatMap((x): KeptRow['flip'] => { const [id, nth] = list(x); return word(id, 300) && count(nth) ? [[id, nth]] : []; }),
+    ...(high ? { high } : {}), ...(deep ? { deep } : {}), ...(e.t === 1 ? { hang: 'top' as const } : {}),
   };
-  return out.items.length || out.long !== null || out.flip.length ? out : null;
+  return out.items.length || out.long !== null || out.flip.length || high || deep ? out : null;
 }

@@ -204,6 +204,11 @@ const RAW: Record<string, string> = {
   // 634차: 본체의 자리와 이어진 장의 폭 나누기, 두 화면이 함께 쓰는 까닭의 글(sizetext.ts — 길이는 부르는 쪽의 this.len)
   'dropview.ts this.len(item.ox)': '수 도우미 — this.len(fmtNum)으로 적은 길이와 단위',
   'dropview.ts this.len(item.oy)': '〃',
+  // 635차: 줄째로 높이와 깊이, SketchUp으로 되돌리기
+  'rowview.ts now[0]': '〃',
+  'rowview.ts now[1]': '〃',
+  'backview.ts v': '〃(옮긴 거리)',
+  'backview.ts F(`${fmtCount(holes[0])} → ${fmtCount(holes[1])}`)': '수 도우미 — fmtCount로 적은 둘',
   'rowview.ts F(far)': '〃',
   'rowview.ts far': '〃',
   'rowview.ts F(this.len(by))': '〃',

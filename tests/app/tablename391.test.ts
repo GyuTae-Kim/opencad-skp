@@ -343,6 +343,9 @@ const KNOWN: readonly Known[] = [
   { file: 'app/platetext.ts', template: '{0}(길이 {1})', slot: 0, source: 'table SIDES', path: 'prev', why: '옆면 구멍의 변 이름(564차) — app() 조각', cover: ['tests/app/platesview563.test.ts', "describe('564차 옆면 구멍의 글 — 네 언어'"] },
   { file: 'app/platetext.ts', template: '{0}({1} 들어간 데)', slot: 0, source: 'fn faceName', path: 'prev', why: '각재의 면 이름(579차) — faceName이 uiText로 옮겨 끼움', cover: ['tests/app/bars579.test.ts', "describe('579차 각재의 글 — 네 언어'"] },
   { file: 'app/rowpaper.ts', template: '{0} · {1}', slot: 0, source: 'table HEADS', path: 'prev', why: '인쇄하는 쪽의 파일 이름과 날(634차) — 이름 표의 값이 아니라 문서의 이름(title)이 같은 글자의 칸으로 잡힘', cover: ['tests/app/row634.test.ts', "it('"] },
+  { file: 'app/backview.ts', template: '{0} {1}', slot: 1, source: 'table WRONG', path: 'prev', why: '다시 읽은 파일이 어디가 다른가(635차) — mix의 조각이라 따로 옮겨 끼움', cover: ['tests/app/back635.test.ts', "it('"] },
+  { file: 'app/backview.ts', template: '지은 파일을 다시 읽어 보니 화면의 가구와 달라 저장하지 않습니다: {0}', slot: 0, source: 'table WRONG', path: 'prev', why: '〃(이름과 까닭을 이은 것)', cover: ['tests/app/back635.test.ts', "it('"] },
+  { file: 'app/backview.ts', template: '{0}: {1}', slot: 0, source: 'fn whole', path: 'prev', why: '달라진 가구의 이름(635차) — 파일의 이름이거나, 이름이 없으면 조각으로 옮기는 「가구」', cover: ['tests/app/back635.test.ts', "it('"] },
   { file: 'app/resizeview.ts', template: '{0} {1}', slot: 0, source: 'table NAME', path: 'prev', why: '폭 · 높이 · 깊이(614차) — mix의 조각이라 따로 옮겨 끼움', cover: ['tests/app/resizeview614.test.ts', "describe('614차: 크기를 바꾼 가구의 화면'"] },
   { file: 'app/resizeview.ts', template: '{0} {1} → {2}', slot: 0, source: 'table NAME', path: 'prev', count: 2, why: '〃 — 지은 크기의 줄과 달라진 부품의 줄', cover: ['tests/app/resizeview614.test.ts', "describe('614차: 크기를 바꾼 가구의 화면'"] },
   { file: 'app/sizetext.ts', template: '{0}: 따낸 자리가 판과 함께 달라졌습니다({1} {2}). 그대로 두려면 「구멍과 홈이 지키는 자리」에서 그 두 끝을 「가운데를 지킴」으로 고르세요.', slot: 1, source: 'table NAME', path: 'prev', why: '〃 — 넓게 따낸 자리가 함께 달라진 것', cover: ['tests/app/resizeview614.test.ts', "describe('614차: 크기를 바꾼 가구의 화면'"] },
@@ -414,7 +417,8 @@ describe('391차 이름 표 값을 끼운 템플릿 자리 — 실제 표시 길
     // 579차: 각재의 면 이름(들어간 데, 비스듬히 자른 끝의 짧은 쪽) +2
     // 614차: 크기를 바꾼 가구의 폭 · 높이 · 깊이 넷과 표의 칸 이름 +5
     // 634차: 인쇄하는 쪽의 이름과 날 +1(까닭의 글은 resizeview.ts에서 sizetext.ts로 옮김)
-    expect(all.length).toBe(56);
+    // 635차: SketchUp으로 되돌리기의 다른 까닭 둘과 달라진 가구의 이름 +3
+    expect(all.length).toBe(59);
     expect(FILES['app/measure.ts']?.includes('export function snapTipLabel')).toBe(true);
   });
 

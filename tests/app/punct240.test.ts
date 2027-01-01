@@ -828,7 +828,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
   ],
   'app/rowview.ts': [
-    ['const who = put(joinMixed(keys.map(', 'file'],
+    ["const who = put(joinMixed([...(why === 'clash'", 'file'],
     ["case 'short': return mix`", 'dict'],
     ["case 'long': return mix`", 'dict'],
     ["case 'lo': return mix`", 'dict'],
@@ -848,6 +848,35 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['const about = (what: string): string => mixText(mix`', 'same'],
     ['return out.map(({ own, was, now }) =>', 'file'],
     ['const el = this.check(`hole-${x.i}-${x.nth}`', 'same'],
+    // 635차 줄째로 높이와 깊이
+    ["case 'over': return mix`", 'dict'],
+    ["case 'atop': return mix`", 'dict'],
+    ["case 'roof': return mix`", 'dict'],
+    ['if (axis) return mix`${who}: 줄어든 칸의 판으로', 'dict'],
+    ["h('p', { class: 'hint', ...SKIP }, ...mixNodes([`지금 가장 많은 장:", 'dict'],
+    ['return [mix`${put([what])}: ${F(far)}`, ...fronts]', 'same'],
+  ],
+  // 635차 SketchUp으로 되돌리기 — 무엇: 말(가구와 부품의 이름은 파일 글), 저장하는 글의 첫 줄은 이름과 날짜
+  'app/backview.ts': [
+    ["return `${l.map(this.n).join(' × ')} ${this.per.name}`", 'num'],
+    ['else if (file.back.wrong.length) this.failed = mix`', 'dict'],
+    ['return mix`${put(whole(all.get(no)))}: ${put(l.length', 'dict'],
+    ["if (what === 'new') return mix`더함:", 'dict'],
+    ["if (what === 'gone') return mix`없어짐:", 'dict'],
+    ["if (what === 'holes') return mix`", 'same'],
+    ['return mix`${put(own)}: ${F(`${this.size(was!)}', 'same'],
+    ['`${this.host.name} · ${new Date()', 'same'],
+    ["`${uiText('한 고침')}: ${this.host.did", 'same'],
+    ["h('p', { class: 'hint', ...SKIP }, `${this.fileName('.dae')} · ", 'same'],
+  ],
+  // 635차 COLLADA의 글(화면에 적지 않는 파일의 꼴)
+  'convert/dae.ts': [
+    ['const body = pieced.map(([k, l]) => `<polygons', 'code'],
+    ['${looks.map(({ p, k }) => `<effect', 'code'],
+    ['${looks.map(({ k, name }) => `<material', 'code'],
+    ["${geos.join('\\n')}", 'code'],
+    ["${defs.join('\\n')}", 'code'],
+    ["${tops.map((x) => x.xml).join('\\n')}", 'code'],
   ],
   // 633차 위에서 놓는 인덕션과 개수대 — 무엇: 말(가구와 기구의 이름은 파일이나 사람이 적은 글), 표의 한 칸에 모은 이름과 자리
   'app/droppaper.ts': [
@@ -1401,7 +1430,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 632차 가구 속의 조명: 사전 +9 · 같음 +17 · 수 +2 · 파일 글 +1
     // 633차 위에서 놓는 인덕션과 개수대, 조립 설명서의 조명과 전선: 사전 +14 · 같음 +11 · 수 +2 · 파일 글 +1
     // 634차 이어진 장의 폭 나누기: 사전 +14 · 같음 +4 · 파일 글 +3(까닭의 글은 resizeview.ts에서 sizetext.ts로 옮겨 그대로)
-    expect(counts).toEqual({ dict: 605, same: 145, num: 109, file: 76, code: 32 });
+    // 635차 줄째로 높이와 깊이, SketchUp으로 되돌리기: 사전 +9 · 같음 +6 · 수 +1 · 화면에 적지 않음 +6
+    expect(counts).toEqual({ dict: 614, same: 151, num: 110, file: 76, code: 38 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

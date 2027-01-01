@@ -23,6 +23,8 @@ const bytesOf = (groups: readonly Group[], loose: readonly Part[]): Uint8Array =
   const insts = [...groups.map(([name, at, parts]) => ({ kind: 'group' as const, def: defs.push({ name, kind: 'group', ents: { insts: parts.map(put) } }) - 1, m: place(at) })), ...loose.map(put)];
   return vffOf({ defs, root: { insts }, options: [['UnitsOptions', [['LengthUnit', { i32: 2 }]]]] } as Model);
 };
+/** 635차: 놓인 배치까지 읽을 때 */
+export const kitchenBytes = (groups: readonly Group[], loose: readonly Part[] = []): Uint8Array => bytesOf(groups, loose);
 export const kitchen = (groups: readonly Group[], loose: readonly Part[] = []): Scene => skpToScene(bytesOf(groups, loose), { name: 'a.skp', outline: true, extras: true, smooth: true, fine: true });
 /** 아래장 하나(폭 w, 깊이 560, 높이 720) */
 export const cabinet = (k: string, w: number): Part[] => [[`${k}옆판`, [0, 0, 0], [18, 560, 720]], [`${k}옆판`, [w - 18, 0, 0], [18, 560, 720]], [`${k}밑판`, [18, 0, 100], [w - 36, 560, 18]], [`${k}뒤판`, [18, 540, 118], [w - 36, 9, 602]], [`${k}가로대`, [18, 0, 702], [w - 36, 100, 18]]];

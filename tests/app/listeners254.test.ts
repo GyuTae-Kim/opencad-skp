@@ -538,7 +538,7 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/compareview.ts': { slices: [], rest: { row: 'C11', parts: { C: 4 } } },
   // 563차 판 부품 탭: 단추 하나(도우미)·라디오와 체크 change·목록 줄 click(탭을 다시 그리면 칸째 바뀜)
   // 597차 +1: 철물의 조각을 다시 넣거나 빼는 단추 click(〃)
-  'app/platesview.ts': { slices: [], rest: { row: 'C11', parts: { C: 7 } } },
+  'app/platesview.ts': { slices: [], rest: { row: 'C11', parts: { C: 8 } } },
   // 574차 옆면 재질과 엣지: 재질 체크 change(탭을 다시 그리면 칸째 바뀜)
   'app/edgeview.ts': { slices: [], rest: { row: 'C11', parts: { C: 4 } } },
   // 572차 앞 판의 부품과 견주기: 단추 하나(도우미)·목록 줄 click(탭을 다시 그리면 칸째 바뀜)
@@ -627,6 +627,8 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/dropview.ts': { slices: [], rest: { row: 'C11', parts: { C: 6 } } },
   // 634차 이어진 장의 폭 나누기: 단추 · 길이의 칸 · 고르는 칸 · 체크(도우미), 접는 묶음, 달라진 부품의 줄(〃)
   'app/rowview.ts': { slices: [], rest: { row: 'C11', parts: { C: 6 } } },
+  // 635차 SketchUp으로 되돌리기: 단추(도우미), 담을 것 고르기, 이름의 체크
+  'app/backview.ts': { slices: [], rest: { row: 'C11', parts: { C: 3 } } },
   // 615차 마감 바꿔 보기: 단추(도우미) click, 칸 여섯과 고르는 칸(도우미)의 input · change, 접는 묶음(도우미) toggle. 제안서: 단추(도우미) click, 칸 다섯의 input · change(다시 그리면 칸째 바뀜)
   // 616차 +1: 넣은 그림이 덮는 폭과 높이 change
   'app/finishview.ts': { slices: [], rest: { row: 'C11', parts: { C: 11 } } },
@@ -795,10 +797,11 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 603차 조립 설명서: 셈 밖 +4(C11)
     // 604차 만들기 전 점검: 셈 밖 +7(C11). 605차 견적서: +10. 606차 포장과 출고: +5. 607차 현장의 이름과 부품 옮기기: +2. 608차 설치도: +5. 609차 여러 현장: +11. 610차 가진 재료와 발주: +13과 창 +2(A23·A24). 611차 무늬 잇기: +5. 612차 켜는 차례: +5. 613차 철물 구멍의 틀: +11과 남는 토막 +1. 614차 크기를 바꾼 가구: +8. 615차 마감 바꿔 보기와 제안서, 얹은 선반: +19. 616차 현장 벽에 맞추기: +6과 모은 현장의 묶음 +1, 재질의 그림 +1. 617차 우리 장으로 벽 채우기: +8. 618차 처짐과 넘어짐, 좌우 뒤집기: +4. 619차 이름표의 QR과 단계 더하기, 몰린 무게: +8
     // 622차 칠하기와 사이에 끼울 공정: 셈 밖 +10(C11) · 623차 문의 경첩과 쇼바: +7(C11) · 624차 라우터 프로그램: +7(C11 — 조각을 받지 못했을 때의 단추와 접기까지) · 625차 구멍과 서랍: +10(C11) · 626차 가구마다 확인: +2(C11) · 627차 상판을 나누고 잇기: +6, 나무 조각: +2(C11) · 628차 함께 고치는 것: +2(C11) · 630차 가전이 들어갈 자리: +6, 묶음에 든 상판: +1(C11) · 631차 벽에 다는 장의 고정: +9, 겹치거나 벌어진 가구: +1(C11) · 632차 가구 속의 조명: +6(C11) · 633차 위에서 놓는 인덕션과 개수대: +6(C11) · 634차 이어진 장의 폭 나누기: +6(C11)
+    // 635차 SketchUp으로 되돌리기: +3, 그 단추 +1(C11)
     // 620차 공정 시간과 납기: 셈 밖 +11, 견적서의 다 되는 날 +1(C11)
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
     // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([22, 4, 84, 460, 570]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([22, 4, 84, 464, 574]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

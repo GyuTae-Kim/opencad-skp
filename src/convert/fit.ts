@@ -27,7 +27,7 @@ import { grooveOf } from './groove';
 import { BARE } from './finish';
 import { insideOf, notchOf, type NotchFace } from './notch';
 import { type Edge, severOf } from './sever';
-import { inOrder, type Made, type Piece, pieces, rebuild, runTree, shownIn, splitOff, type V3 } from './remesh';
+import { inOrder, kindOf, type Made, type Piece, pieces, rebuild, runTree, shownIn, splitOff, type V3 } from './remesh';
 
 /** 따낼 네모를 넓히는 만큼(mm) */
 const SKIN = 0.002;
@@ -309,12 +309,14 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
   const stops: FitStop[] = [];
   const more: { made: Made<Mesh3d>; first: Uint32Array; from: string | null; mat: string }[] = [];
   const lines: { made: Made<LineSet3d>; curves: Int32Array }[] = [];
+  /** 635차: 장면의 좌표가 64비트면 더한 것도 그렇다. 전에는 32비트라, 측량 좌표처럼 먼 데에 놓인 모형에서 깎거나 더한 판이 0.1 mm까지 어긋났다 */
+  const Pos = kindOf(scene.meshes[0]?.positions ?? new Float32Array());
   const pen = scene.lines.find((l) => /^skp-edges-/.test(l.id));
   const rule = (positions: number[], node: number, curve: (k: number) => number = () => 0): void => {
     if (!positions.length) return;
     const { origin: _, ...style } = pen ?? { color: [0, 0, 0, 1] as Rgba, id: '', positions: new Float32Array() };
     void _;
-    const l = { ...style, id: `skp-edges-${9e6 + lines.length}`, positions: Float32Array.from(positions) } as LineSet3d;
+    const l = { ...style, id: `skp-edges-${9e6 + lines.length}`, positions: Pos.from(positions) } as LineSet3d;
     lines.push({ made: { item: l, runs: [{ node, count: positions.length / 6 }] }, curves: Int32Array.from({ length: positions.length / 6 }, (_, k) => curve(k)) });
   };
 
@@ -439,7 +441,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     if (holes.tri.length) made.push({ s: holes, id: scene.meshes[source.item]!.id });
     for (const x of goneDeep) opened.push({ node, edge: x });
     for (const { s, id } of made) {
-      more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+      more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
     }
     rule(drawn, node, (k) => arcs[k]!);
   }
@@ -511,7 +513,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
       for (const x of tris) m.of[x] = 1;
     }
     for (const [id, s] of made) {
-      more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+      more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
     }
     // 모서리: 그 노드의 선분을 함께 옮긴다. 꺾이는 데가 있으면 첫 토막만 두고 나머지를 더한다
     const extra: number[] = [];
@@ -599,7 +601,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
       if (!m) marks.set(item, (m = { of: new Uint16Array(Math.floor((scene.meshes[item]!.indices?.length ?? scene.meshes[item]!.positions.length / 3) / 3)), kinds: 1 }));
       for (const x of tris) m.of[x] = 1;
     });
-    for (const [id, s] of made) more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+    for (const [id, s] of made) more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
     // 모서리: 네모에 든 데를 덜어 내고 새 변을 더한다
     let left: [V3, V3][] = [];
     scene.lines.forEach((x, l) => { for (const { node: own, start, count } of runsAt.get(scene.meshes.length + l) ?? []) {
@@ -660,7 +662,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     made.forEach((by, j) => {
       const to = t ? t.count + names.length : -1;
       names.push(own[j]!.name);
-      for (const [id, s] of by!) more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node: to, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+      for (const [id, s] of by!) more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node: to, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
       const { edges } = got[j]!;
       rule(edges.flatMap(([a, b]) => [...a, ...b].map((v) => v / mm)), to, (n) => edges[n]![2] ?? 0);
     });
@@ -679,7 +681,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     walls(s, top, low, false);
     const node = t ? t.count + names.length : -1;
     names.push(name);
-    more.push({ made: { item: { id: `skp-fit-${names.length}`, positions: Float32Array.from(s.pos), indices: Uint32Array.from(s.tri), color: [...(colors.get(mat || BARE) ?? color ?? WHITE)] as Rgba }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: null, mat: mat || BARE });
+    more.push({ made: { item: { id: `skp-fit-${names.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri), color: [...(colors.get(mat || BARE) ?? color ?? WHITE)] as Rgba }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: null, mat: mat || BARE });
     rule([...loopLines(top), ...loopLines(low), ...top.flatMap((p, k) => [...p, ...low[k]!])], node);
   }
   if (!more.length) return { scene, parts, stops, kept, whole: uncut, unsplit };

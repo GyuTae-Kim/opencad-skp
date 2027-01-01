@@ -174,7 +174,7 @@ async function mesh(req: MeshRequest): Promise<MeshResult> {
   // 615차: 마감 바꾸기
   if (plates && req.scope!.plates!.finish) return plates.finishedPlates(read.scene, req.name, req.scope!);
   // 616차: 현장의 벽에 맞춘 가구
-  if (plates && req.scope!.plates!.fit) {
+  if (plates && (req.scope!.plates!.fit || req.scope!.plates!.back)) {
     if (held) held.scene = read.scene;
     return plates.fittedPlates(read.scene, req.name, req.scope!, held?.memo);
   }

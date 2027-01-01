@@ -286,7 +286,8 @@ describe('language URLs and UI presentation', () => {
     // (621차: 다시 만들 한 장의 새 자리가 굳은 장으로 든다는 안내 — 固定 — 를 더해 65개)
     // (622차: 다시 만들 각재의 새 자리가 굳은 원재에 든다는 안내 — 固定 — 를 더해 66개)
     // (631차: 벽에 다는 장의 고정 — 固定 — 을 더해 101개)
-    expect(keys.length).toBe(101);
+    // (635차: SketchUp으로 되돌린 파일에서 잠금이 풀린다는 안내 — 锁定 — 를 더해 102개)
+    expect(keys.length).toBe(102);
     for (const k of keys) {
       same(/固定/.test(zh[k]), fix.test(k), `固定: ${k}`);
       same(/锁定/.test(zh[k]), lock.test(k), `锁定: ${k}`);

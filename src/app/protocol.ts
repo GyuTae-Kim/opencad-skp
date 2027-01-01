@@ -164,6 +164,8 @@ export interface PlateAsk {
   finish?: FinishAsk;
   /** 616차: 판을 더하고 구멍을 뚫은 목록을 낸다(convert/fit.ts) */
   fit?: FitAsk | { row: RowAsk };
+  /** 635차: 차례로 고친(past) 가구를 SketchUp이 여는 파일로 낸다(convert/backjob.ts). finish와 함께 주면 마감을 바꾼 것 */
+  back?: BackAsk;
   /** 628차: fit보다 먼저 차례로 할 고침들. 부품의 번호는 저마다 그 앞까지 고친 목록의 것이다 */
   past?: PastAsk[];
   /** 629차: 다음 고침도 이 파일의 것이다: 워커가 읽은 장면과 앞의 고침까지 한 장면을 쥐고 있는다 */
@@ -172,6 +174,42 @@ export interface PlateAsk {
   keep?: KeepAsk;
   /** 617차: 파일 대신 보관한 장들로 지은 장면에서(convert/cabs.ts). size · finish · fit과 함께 주면 지은 다음 그것을 한다 */
   run?: RunAsk;
+}
+/** 635차: SketchUp으로 되돌려 줄 파일. units: 처음 목록의 가구마다 든 부품과 앞 */
+export interface BackAsk {
+  /** 달라진 가구만 */
+  only?: true;
+  /** 이름의 띄어쓰기와 기호를 _로 바꾼다 */
+  plain?: true;
+  /** 그룹 없이 놓인 형상에 붙일 이름 */
+  loose: string;
+  when: string;
+  units: { no: number; own: number[]; right: [number, number]; front: [number, number] }[];
+}
+/** 635차: 그 답. 파일은 MeshResult.data이고, 다시 읽어 다르면(wrong) 비었다 */
+export interface BackReport {
+  /** 그룹과 컴포넌트를 놓은 자리, 그 가운데 컴포넌트, 적은 정의, 둘 넘게 나눠 쓴 정의, 달라져서 「이름#1」로 나뉜 정의 */
+  nodes: number;
+  components: number;
+  defs: number;
+  shared: number;
+  forked: number;
+  /** 적은 면(정의마다 한 번)과 세모로 적은 면, 구멍이 있거나 오목해서 조각으로 나눠 적은 면(놓인 자리마다), 모서리, 재질, 글자를 바꾼 이름, 놓인 자리마다 센 면 */
+  polys: number;
+  raw: number;
+  split: number;
+  lines: number;
+  paints: number;
+  renamed: number;
+  faces: number;
+  /** 담지 못하는 것의 수. textures: 무늬 그림이 든 재질, back: 뒷면에 다른 재질을 칠한 면, tags: 태그와 그것이 붙은 것, notes: 글과 치수, dynamic · attrs: 동적 컴포넌트와 그 밖의 속성이 든 것, hidden: 숨겼거나 끈 면, pictures: 놓은 그림, boards: 항상 카메라 보기, loose: 그룹을 읽지 못했다 */
+  lost: { textures: number; back: number; tags: [number, number]; scenes: number; notes: number; guides: number; sections: number; dynamic: number; attrs: number; hidden: number; pictures: number; locked: number; boards: number; /** 보이는 면 없이 선만 그린 그룹 */ wires: number; loose: boolean };
+  /** 달라진 가구마다: 폭 · 깊이 · 높이(mm)와, 왼쪽 끝 · 뒤 · 밑이 옮겨 간 만큼(오른쪽 · 앞 · 위가 +) */
+  units: { no: number; was: [number, number, number]; now: [number, number, number]; by: [number, number, number] }[];
+  /** 달라진 부품: 크기, 구멍과 홈의 수, 새것, 없어진 것. 크기는 목록의 길이 · 폭 · 두께(mm) */
+  parts: { what: 'size' | 'holes' | 'new' | 'gone'; name: string; count: number; was?: number[]; now?: number[]; holes?: [number, number] }[];
+  /** 다시 읽어 장면과 다른 자리. 하나라도 있으면 파일을 내지 않는다 */
+  wrong: { why: 'name' | 'tree' | 'points' | 'area' | 'volume' | 'paint' | 'unit'; name: string }[];
 }
 /** 617차: 보관할 가구. own · irons · right · front · kits는 SizeAsk와 같다 */
 export type KeepAsk = Pick<SizeAsk, 'own' | 'irons' | 'right' | 'front' | 'kits'>;
@@ -238,16 +276,16 @@ export type PastAsk = FitAsk | { size: SizeAsk } | { row: RowAsk };
 /** 634차: 벽을 따라 늘어선 것들의 폭을 함께 바꾸기(convert/rowed.ts) */
 export interface RowAsk extends Pick<SizeAsk, 'right' | 'front' | 'kits'> {
   /** 줄에 선 것(가구 · 필러 · 가전)과, 선이 맞아 따라오는 다른 줄의 것. by: 폭이 늘 만큼, at: 왼쪽 끝이 옮겨 갈 만큼(mm) */
-  members: (Pick<SizeAsk, 'own' | 'irons'> & { by: number; at: number; split: SizeSplit; /** 어느 줄의 것인가: 함께 쓰는 판이 따라갈 줄 */ tier: number; /** 필러처럼 판 하나다: 속의 칸 없이 두 끝만 옮긴다 */ plate?: true })[];
+  members: (Pick<SizeAsk, 'own' | 'irons'> & { by: number; at: number; split: SizeSplit; /** 어느 줄의 것인가: 함께 쓰는 판이 따라갈 줄 */ tier: number; /** 필러처럼 판 하나다: 속의 칸 없이 두 끝만 옮긴다 */ plate?: true; /** 635차: 밑과 위가 옮겨 갈 만큼, 앞이 나올 만큼(뒤는 그대로) */ up?: [number, number]; out?: number })[];
   /** 여러 장에 걸친 판과, 장의 위나 앞에 따로 놓인 것. tier: 어느 줄을 따라가나 */
-  shared: { i: number; tier: number; /** 늘리지 않고 함께 옮길 묶음(가전 · 수전 · 개수대의 그릇): 같은 수끼리 하나다 */ set?: number }[];
+  shared: { i: number; tier: number; /** 늘리지 않고 함께 옮길 묶음(가전 · 수전 · 개수대의 그릇): 같은 수끼리 하나다 */ set?: number; /** 635차: 밑과 위, 뒤와 앞이 옮겨 갈 만큼 */ up?: [number, number]; out?: [number, number] }[];
   /** 구멍과 따낸 자리 가운데 처음에 정한 것과 반대로 할 것(부품, 그 판의 왼쪽부터 몇째): 구멍은 제 장을 따라가고, 누운 판의 따낸 자리는 벽의 것이라 그 자리에 둔다 */
   flip: [i: number, nth: number][];
   /** 줄어든 칸을 가로지르는 철물은 새 길이로 자르거나 바꾼다: 막지 않고 말만 한다 */
   cut?: true;
 }
 /** 지을 수 없는 까닭. iron: 늘리거나 줄이지 못하는 철물이나 판이 아닌 것이 줄어든 칸의 옆판 · 칸막이로 by만큼 들어감, stiff: 비스듬하거나 판이 아니라 길이를 바꾸지 못하는 함께 쓰는 것, under: 구멍의 밑으로 세운 판(j)이 by만큼 들어옴, out: 구멍이 판의 끝에 걸침, hit: 구멍끼리 겹치거나 지나침, bite: 좁아진 자리에 놓인 가전이 장의 판(j)에 by만큼 파고듦 */
-export interface RowHalt { why: 'iron' | 'stiff' | 'under' | 'out' | 'hit' | 'bite'; i: number; j?: number; by: number }
+export interface RowHalt { why: 'iron' | 'stiff' | 'under' | 'out' | 'hit' | 'bite'; i: number; j?: number; by: number; /** 635차: 깊이나 높이를 바꾸다 걸린 철물 */ axis?: 1 | 2 }
 /** 함께 쓰는 판의 구멍이나 따낸 자리 하나. at: 처음 가운데(그 판의 왼쪽 끝에서), by: 옮긴 만큼, size: 폭과 다른 쪽의 길이. cut: 윤곽에 이어진 따낸 자리, stay: 그 자리에 둔다, on: 밑의 것(members의 몇째, 없으면 −1) */
 export interface RowHole { i: number; nth: number; at: number; by: number; size: [number, number]; cut?: true; stay?: true; on: number }
 export type RowReport = SizeReport & { halts: RowHalt[]; holes: RowHole[] };
@@ -1022,6 +1060,8 @@ export interface MeshResult {
   sized?: SizeMade;
   /** 634차: 줄의 폭을 나눈 것 */
   rowed?: RowReport;
+  /** 635차: SketchUp으로 되돌려 줄 파일(data)의 셈 */
+  back?: BackReport;
   /** 616차: 뚫지 못한 구멍들(지은 장면은 made) */
   /** kept(617차): 모양이 복잡해 깎지 못한 상판(trims의 몇째). bevels: 줄마다 눕혀 켠 변(도면의 왼쪽 · 오른쪽 · 위쪽 · 아래쪽)과 각(도) */
   /** whole(618차): 기둥만큼 따내지 못한 판(notches의 몇째). unsplit(627차): 나누지 못한 판(splits의 몇째) */
