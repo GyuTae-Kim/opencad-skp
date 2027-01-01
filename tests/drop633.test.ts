@@ -103,6 +103,24 @@ it('옮길 거리는 본 것이 모두 비는 가장 가까운 자리다. 한 �
   const joined = modelOf(BODY.slice(0, 4), TOP, [part('상판 2', [0, -600, 720, 500, -20, 750])]);
   expect(all(joined, [seat({ y: 40 })], book([{ ...HOB, w: 280, c: 300, f: 320 }]), {}, 30)[0]!.moves.map((m) => [m.side, +m.by.toFixed(2)])).toEqual([['left', 50], ['back', 10]]);
 });
+it('634차: 본체가 구멍의 한쪽에 있으면 그 자리로 견준다. 비운 쪽은 가운데이고, 구멍의 변 밖으로 나가면 들어가지 않는다', () => {
+  const m = modelOf(BODY);
+  // 구멍 −30 ~ 530, 본체 460은 가운데면 20 ~ 480이라 왼 옆판(0 ~ 18)에서 2 떨어진다
+  const at = (more: Partial<Drop>): DropGot => all(m, [seat({ how: 'hand', x: 250, y: 60 })], book([{ ...HOB, w: 460, d: 300, h: 40, under: 0, side: 0, ...more }]))[0]!;
+  const spot = (x: DropGot): number[] => [x.boxes.body!.lo[0], x.boxes.body!.lo[1]];
+  // 앞 변은 상판의 앞 끝(−20)에서 60이라 40, 깊이 490의 가운데면 135부터다
+  expect([spot(at({})), spot(at({ ox: 0 })), spot(at({ ox: 0, oy: 0 })), hits(m.names, at({})).filter((x) => (x as string[])[0] === '왼'), hits(m.names, at({ ox: 20, oy: 190 })).filter((x) => (x as string[])[0] === '왼')]).toEqual([[20, 135], [-30, 135], [-30, 40], [], [['왼', 'body', 18, 300, 10]]]);
+  expect([at({ ox: 100 }).misfits, at({ ox: 101 }).misfits, at({ oy: 191 }).misfits, at({ w: 570, ox: 0 }).misfits]).toEqual([[], ['beyond'], ['beyond'], ['big']]);
+  // 배수구는 본체의 끝에서 잰다: 본체를 따라간다
+  expect(round(all(m, [seat()], book([{ ...HOB, kind: 'sink', w: 400, ox: 10, px: 50, py: 60 }]))[0]!.drain!.slice(0, 1))).toEqual([180]);
+});
+it('634차: 옮길 거리는 이음을 가로지른 구멍에서도, 이음의 끝점에서 비스듬히도 꼭 그만큼 떨어지는 가장 가까운 자리다', () => {
+  // 상판이 x = 600에서 끊겼다. 구멍 300 × 490(귀의 반지름 0)의 가운데는 620: 이음에서 100 떨어지려면 왼쪽으로 270, 오른쪽으로 230
+  const two = modelOf(BODY.slice(0, 4), part('상판', [0, -20, 720, 600, 580, 750]), [part('옆상판', [600, -20, 720, 1400, 580, 750])]);
+  const small = { ...HOB, w: 280, d: 300, c: 300, r: 0, f: 320, h: 20, under: 0, side: 0 };
+  const x = all(two, [seat({ how: 'hand', x: 620, y: 60, id: two.planks.at(-1)!.id })], book([small]))[0]!;
+  expect(x.moves.filter((q) => q.side === 'left' || q.side === 'right').map((q) => [q.side, +q.by.toFixed(1)])).toEqual([['right', 230]]);
+});
 it('테두리와 이음, 두 기구의 사이, 이미 난 구멍을 본다. 넣지 않은 값은 견주지 않고 말한다', () => {
   // 두 토막의 상판: 이음이 700에. 구멍의 오른쪽 변 680에서 20
   const two = modelOf(BODY, part('상판', [0, -20, 720, 700, 580, 750]), [part('상판 2', [700, -20, 720, 1220, 580, 750])]);

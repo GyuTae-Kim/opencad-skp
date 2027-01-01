@@ -9,8 +9,8 @@
 export type N = number | null;
 export const KINDS = ['hob', 'sink'] as const;
 export type DropKind = (typeof KINDS)[number];
-/** 수로 넣는 칸들. 차례가 저장하는 차례다: 늘리면 뒤에 더한다. w · d · h 본체(h는 상판의 윗면에서 밑까지), c · e · r 구멍의 폭 · 깊이 · 귀의 반지름, f · g 테두리의 바깥 폭 · 깊이, front · back · side 구멍에서 상판의 끝까지, under 밑에 비울 높이, air 본체의 둘레에 비울 틈, px · py · pd · ph 배수구, qx · qy 전선 */
-export const SIZES = ['w', 'd', 'h', 'c', 'e', 'r', 'f', 'g', 'front', 'back', 'side', 'under', 'air', 'px', 'py', 'pd', 'ph', 'qx', 'qy'] as const;
+/** 수로 넣는 칸들. 차례가 저장하는 차례다: 늘리면 뒤에 더한다. w · d · h 본체(h는 상판의 윗면에서 밑까지), c · e · r 구멍의 폭 · 깊이 · 귀의 반지름, f · g 테두리의 바깥 폭 · 깊이, front · back · side 구멍에서 상판의 끝까지, under 밑에 비울 높이, air 본체의 둘레에 비울 틈, px · py · pd · ph 배수구, qx · qy 전선, ox · oy(634차) 구멍의 왼쪽 변과 앞 변에서 본체의 왼쪽 끝과 앞 끝까지(비면 가운데) */
+export const SIZES = ['w', 'd', 'h', 'c', 'e', 'r', 'f', 'g', 'front', 'back', 'side', 'under', 'air', 'px', 'py', 'pd', 'ph', 'qx', 'qy', 'ox', 'oy'] as const;
 export type Size = (typeof SIZES)[number];
 export interface Drop extends Record<Size, N> {
   name: string;
@@ -25,7 +25,7 @@ export interface DropBook extends Record<Rule, N> {
 export const DROP_KEY = 'opencad-skp.drops';
 export const MOST = { name: 60, long: 1e4, items: 200, seats: 200 } as const;
 /** 0도 되는 칸 */
-export const ZERO: ReadonlySet<Size | Rule> = new Set(['r', 'front', 'back', 'side', 'under', 'air', 'px', 'py', 'qx', 'qy', 'gap', 'slack', 'keep']);
+export const ZERO: ReadonlySet<Size | Rule> = new Set(['r', 'front', 'back', 'side', 'under', 'air', 'px', 'py', 'qx', 'qy', 'ox', 'oy', 'gap', 'slack', 'keep']);
 export const blankDrop = (name = '', kind: DropKind = 'hob'): Drop => ({ name, kind, ...(Object.fromEntries(SIZES.map((k) => [k, null])) as Record<Size, N>) });
 /** 저장이 막혔을 때 이 창의 것 */
 let session: DropBook | null = null;

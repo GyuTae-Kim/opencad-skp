@@ -32,6 +32,7 @@ import { nameOf, num, save, table, text } from './partscsv';
 import { names, put } from './platetext';
 import type { PlateList, SizeAsk, SizeAxis, SizeGroup, SizeReport, SizeRule, SizeSplit, SizeStop, Thick } from './protocol';
 import { besideOf, type KeptSize } from './sizestore';
+import { NAME, noteTexts, type SizeWords, stopText } from './sizetext';
 import { plainUnit, usesDecimalComma } from './units';
 
 /** 지은 가구 하나 */
@@ -64,7 +65,6 @@ const SKIP = { 'data-i18n-skip': '' };
 const LINES = 12;
 /** 화면의 차례: 폭 · 높이 · 깊이 */
 const AXES = [0, 2, 1] as const;
-const NAME = { 0: '폭', 1: '깊이', 2: '높이' } as const;
 const LABEL = { 0: (unit: string): string => `폭(${unit})`, 1: (unit: string): string => `깊이(${unit})`, 2: (unit: string): string => `높이(${unit})` } as const;
 const SPLIT = { 0: '폭을 나누는 법', 1: '깊이를 나누는 법', 2: '높이를 나누는 법' } as const;
 /** 쪽마다 처음 끝과 맞은 끝을 부르는 말 */
@@ -424,44 +424,15 @@ export class ResizeView {
     const r = rows[a.row]!;
     return mix`${put([`${noOf(rows, a.row)}번`])} ${put(names(r))}`;
   }
-  private stop({ why, axis, i, k = 0, by = 0, own }: SizeStop): Mixed {
-    const who = i === undefined ? null : put(this.part(i));
-    const say = (m: Mixed): Mixed => (who ? joinMixed([[who], m]) : m);
-    const far = this.len(Math.abs(by));
-    switch (why) {
-      case 'room': return joinMixed([[NAME[axis]], ['늘릴 칸을 찾지 못했습니다. 부품이 서로 너무 가깝습니다.']]);
-      case 'span': return joinMixed([[NAME[axis]], [`${fmtCount(k + 1)}번째 칸이 없어집니다`]]);
-      case 'part': return say(['남는 크기가 없습니다']);
-      case 'out': return say([`구멍이나 홈이 판 밖으로 ${far} 나갑니다`]);
-      case 'hit': return say(['옮긴 구멍이나 홈이 다른 것과 겹치거나 지나칩니다']);
-      case 'iron': return say(own?.length ? ['달린 철물보다 좁아집니다'] : ['철물이 판 밖으로 나갑니다']);
-      case 'skew': return say(['비스듬히 놓여 늘릴 수 없습니다']);
-      case 'dense': return say(['윤곽이 휘거나 촘촘해 늘릴 데를 알 수 없습니다']);
-      case 'curve': return say(['둥근 데가 늘릴 자리에 걸칩니다']);
-      case 'bend': return say(['면이 평평하지 않게 됩니다']);
-      case 'tilt': return say(['비스듬히 놓여 두께를 바꿀 수 없습니다']);
-      case 'miter': return say(['두께가 달라지면 비스듬히 켠 면의 각이 달라집니다']);
-      default: return say(['지은 모양을 부품으로 다시 읽지 못했습니다']);
-    }
+  private get words(): SizeWords {
+    return { part: (k) => this.part(k), iron: (own) => this.iron(own), len: (v) => this.len(v) };
+  }
+  private stop(x: SizeStop): Mixed {
+    return stopText(x, this.words);
   }
   /** 지었지만 살필 것 */
   private notes(r: SizeReport): Mixed[] {
-    const list = (l: readonly number[]): ReturnType<typeof F> => put(joinMixed([...new Map(l.map((i) => [mixText(this.part(i)), this.part(i)])).values()], ', '));
-    return [
-      ...this.thickNotes(r),
-      ...r.short.map(({ own, axis, by }): Mixed => joinMixed([this.iron(own), [NAME[axis]], [by > 0 ? `철물은 늘리지 않아 ${this.len(by)} 모자랍니다` : `철물은 줄이지 않아 ${this.len(-by)} 남습니다`]])),
-      ...(r.flips.length ? [mix`긴 쪽이 바뀐 부품: ${list(r.flips)}. 결이 돌아가지 않게 짧은 쪽을 결에 맞춰 앉힙니다. 「원판에 앉히기」의 「부품마다 90° 돌리기」에서 바꿀 수 있습니다.`] : []),
-      ...r.opened.map(({ i, axis, by }): Mixed => mix`${put(this.part(i))}: 따낸 자리가 판과 함께 달라졌습니다(${put([NAME[axis]])} ${this.len(Math.abs(by))}). 그대로 두려면 「구멍과 홈이 지키는 자리」에서 그 두 끝을 「가운데를 지킴」으로 고르세요.`),
-      ...r.perched.flatMap(({ i, by, at, done }): Mixed[] => (done ? [] : [at === undefined ? mix`${put(this.part(i))}: 얹은 다보 구멍과 ${this.len(Math.abs(by))} 어긋나게 됩니다. 구멍의 줄마다 어긋난 만큼이 달라 저절로 맞출 수 없습니다. 「칸마다 직접」으로 칸의 너비를 고쳐 맞추세요.` : mix`${put(this.part(i))}: 얹은 다보 구멍과 ${this.len(Math.abs(by))} 어긋나게 됩니다. 아래에서 가까운 구멍에 맞출 수 있습니다.`])),
-      ...r.parted.map(({ i, n }): Mixed => mix`${put(this.part(i))}: 한 줄에 놓인 같은 구멍 ${fmtCount(n)}개의 간격이 달라졌습니다. 레일처럼 함께 뚫는 구멍이면 「철물 구멍의 틀」에 기억한 뒤 다시 지으세요.`),
-      ...(['holes', 'apart', 'bite'] as const).flatMap((why): Mixed[] => {
-        const l = r.worse.filter((x) => x.why === why);
-        if (!l.length) return [];
-        const [n, where] = [fmtCount(l.length), F(`${l.slice(0, 6).map((x) => `${mixText(this.part(x.a))} ↔ ${mixText(this.part(x.b))}`).join(', ')}${l.length > 6 ? ' …' : ''}`)];
-        return [why === 'holes' ? mix`구멍이 서로 맞지 않게 된 자리 ${n}곳: ${where}` : why === 'apart' ? mix`떨어지게 된 자리 ${n}곳: ${where}` : mix`서로 파고들게 된 자리 ${n}곳: ${where}`];
-      }),
-      ...(r.off.length ? [mix`판이나 각재가 아니라 늘리지 않은 것 ${fmtCount(r.off.length)}개`] : []),
-    ];
+    return [...this.thickNotes(r), ...noteTexts(r, this.words)];
   }
   /** 619차: 두께를 바꾼 판과 그대로 둔 면, 맞출 수 없는 경첩 */
   private thickNotes({ thick = [], lids = [], now, size }: SizeReport): Mixed[] {
@@ -629,12 +600,14 @@ export class ResizeView {
   /** 631차: 나머지는 그대로 두므로, 새로 겹치거나 벌어진 가구를 말한다. 가구마다 가장 큰 것 하나 */
   private beside(r: SizeReport): HTMLElement[] {
     if (!this.others) return [];
-    const unitOf = (i: number): Unit | null => this.furn.units.find((q) => q.own.includes(i)) ?? null;
-    const l = besideOf(r.near ?? [], (i) => unitOf(i) ?? i).map((x) => ({ ...x, name: typeof x.who === 'number' ? this.part(x.who) : ([F(unitText(x.who))] as Mixed), own: typeof x.who === 'number' ? [x.who] : x.who.own })).sort((a, b) => b.by - a.by);
-    const say = ({ name, axis, side, by }: (typeof l)[number]): Mixed => (by > 0 ? mix`${put(name)}: 이 가구와 ${F(uiText(END[axis][side]))}에서 ${this.len(by)} 겹침` : mix`${put(name)}: 이 가구의 ${F(uiText(END[axis][side]))}에서 ${this.len(0 - by)} 벌어짐`);
+    // 모든 부품을 묻는다: 표를 한 번만 만든다
+    const units = new Map(this.furn.units.flatMap((q) => q.own.map((i) => [i, q] as const)));
+    const unitOf = (i: number): Unit | null => units.get(i) ?? null;
+    const l = besideOf(r, (i) => unitOf(i) ?? i).map((x) => ({ ...x, name: typeof x.who === 'number' ? this.part(x.who) : ([F(unitText(x.who))] as Mixed), own: typeof x.who === 'number' ? [x.who] : x.who.own })).sort((a, b) => b.by - a.by);
+    const say = ({ name, axis, side, by }: (typeof l)[number]): Mixed => (side === null ? mix`${put(name)}: 이 가구와 겹침(둘러싸거나 걸쳐 있어 어느 쪽으로 옮길지는 말하지 않습니다)` : by > 0 ? mix`${put(name)}: 이 가구와 ${F(uiText(END[axis][side]))}에서 ${this.len(by)} 겹침` : mix`${put(name)}: 이 가구의 ${F(uiText(END[axis][side]))}에서 ${this.len(0 - by)} 벌어짐`);
     return [
       hint('「나머지와 함께 보기」는 파일의 다른 가구와 판을 그대로 두고 이 가구만 바꾼 부품표와 재단, 견적입니다. 「이 가구만 보기」에는 나머지가 없습니다.'),
-      ...(l.length ? [h('h4', { class: 'nest-head' }, '나머지와 겹치거나 벌어진 것'), hint('나머지는 옮기거나 줄이지 않습니다. 함께 쓰는 상판과 걸레받이의 길이도 그대로입니다.'), ...this.rows('near', l.length, (k) => { const x = l[k]!; const b = h('button', { class: `cmp-row sum-row${x.by > 0 ? ' fit-no' : ''}`, type: 'button' }, h('span', { class: 'cmp-name', ...SKIP }, ...mixNodes(say(x)))); b.addEventListener('click', () => this.host.light(x.own)); return h('li', {}, b); })] : []),
+      ...(l.length ? [h('h4', { class: 'nest-head' }, '나머지와 겹치거나 벌어진 것'), hint('나머지는 옮기거나 줄이지 않습니다. 함께 쓰는 상판과 걸레받이의 길이도 그대로입니다.'), ...this.rows('near', l.length, (k) => { const x = l[k]!; const b = h('button', { class: `cmp-row sum-row${x.by > 0 || x.side === null ? ' fit-no' : ''}`, type: 'button' }, h('span', { class: 'cmp-name', ...SKIP }, ...mixNodes(say(x)))); b.addEventListener('click', () => this.host.light(x.own)); return h('li', {}, b); })] : []),
     ];
   }
   /** 지은 답 */

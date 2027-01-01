@@ -157,8 +157,8 @@ export interface Bump {
 export interface Margin { by: number; need: N; seam?: true }
 export const SIDES = ['front', 'back', 'left', 'right'] as const;
 export type Side = (typeof SIDES)[number];
-/** 본체나 구멍, 테두리끼리 맞지 않는 것: 본체가 구멍보다 큼 · 테두리가 구멍을 덮지 못함 · 이미 난 구멍에 본체가 들어가지 않음 · 이미 난 구멍이 테두리보다 큼 · 귀의 반지름이 너무 큼 */
-export type Misfit = 'big' | 'rim' | 'tight' | 'loose' | 'round';
+/** 본체나 구멍, 테두리끼리 맞지 않는 것: 본체가 구멍보다 큼 · 634차: 치우친 본체가 구멍의 변 밖으로 나감 · 테두리가 구멍을 덮지 못함 · 이미 난 구멍에 본체가 들어가지 않음 · 이미 난 구멍이 테두리보다 큼 · 귀의 반지름이 너무 큼 */
+export type Misfit = 'big' | 'beyond' | 'rim' | 'tight' | 'loose' | 'round';
 /** 다른 기구(seats의 몇째)의 구멍까지. rims: 테두리가 겹친다 */
 export interface Near { seat: number; by: number; need: N; rims: boolean }
 export interface Move { side: Side; by: number }
@@ -358,7 +358,8 @@ function siteOf({ model, planks }: DropAsk, seat: DropSeat, item: Drop | null, l
   const own = limits.get(plank.k)!;
   const deep = Math.max(item.h ?? 0, z[1] - z[0]) + (item.under ?? 0) + (item.ph ?? 0);
   /** 구멍의 가운데는 상판 안에 있어도 본체는 그만큼 밖으로 나간다 */
-  const wide = Math.max(size[0], size[1], item.w ?? 0, item.d ?? 0, item.f ?? 0, item.g ?? 0) + (item.air ?? 0) + 50;
+  const [aside, ahead] = asideOf(item, size);
+  const wide = Math.max(size[0], size[1], item.w ?? 0, item.d ?? 0, item.f ?? 0, item.g ?? 0) + Math.max(Math.abs(aside), Math.abs(ahead)) + (item.air ?? 0) + 50;
   const near = (b: Box, by: number): boolean => ([0, 1] as const).every((c) => b.lo[c] < own.hi[c] + by && b.hi[c] > own.lo[c] - by) && b.lo[2] < own.hi[2] + LIP && b.hi[2] > own.hi[2] - deep;
   const mates: P2[][] = [];
   const tops = new Set<number>();
@@ -413,6 +414,8 @@ const ORDER = ['body', 'air', 'under', 'drain'] as const;
 /** 서랍을 빼는 쪽이 이 틀의 축이면 그 축과 부호 */
 const axisOf = (way: V3): readonly [Axis, number] | null => { const c = way.findIndex((v) => Math.abs(v) === 1); return c === 0 || c === 1 ? [c, way[c]!] : null; };
 
+/** 634차: 본체의 가운데가 구멍의 가운데에서 벗어난 만큼. 표의 구멍에서 잰 것이라, 이미 난 구멍이면 그 가운데에 표의 구멍을 둔 것으로 본다 */
+const asideOf = ({ w, d, c, e, ox, oy }: Drop, size: P2): P2 => [ox === null || w === null ? 0 : ox + w / 2 - (c ?? size[0]) / 2, oy === null || d === null ? 0 : oy + d / 2 - (e ?? size[1]) / 2];
 /** 구멍의 가운데를 그 자리에 두었을 때의 모든 것 */
 function lookAt(site: Site, [cx, cy]: P2, book: DropBook, notch: boolean, seam: N, others: readonly { seat: number; hole: Rect; rim: Rect | null }[]): Pick<DropGot, 'hole' | 'boxes' | 'bumps' | 'misfits' | 'off' | 'margins' | 'thin' | 'over' | 'nears' | 'seam' | 'drain' | 'wire'> {
   const { item, size, r, z, rings, mates } = site;
@@ -423,7 +426,8 @@ function lookAt(site: Site, [cx, cy]: P2, book: DropBook, notch: boolean, seam: 
   const full = item.w !== null && item.d !== null && item.h !== null;
   let drain: V3 | null = null, wire: V3 | null = null;
   if (full) {
-    const plan = around([cx, cy], [item.w!, item.d!]);
+    const [ax, ay] = asideOf(item, size);
+    const plan = around([cx + ax, cy + ay], [item.w!, item.d!]);
     const low = z1 - item.h!;
     boxes.body = flat(plan, low, z1);
     if (item.air && low < z0) boxes.air = flat(grown(plan, item.air), low, z0);
@@ -473,6 +477,7 @@ function lookAt(site: Site, [cx, cy]: P2, book: DropBook, notch: boolean, seam: 
   const misfits: Misfit[] = [];
   const had = site.had >= 0;
   if (item.w !== null && item.d !== null && (item.w > size[0] + GRAIN || item.d > size[1] + GRAIN)) misfits.push(had ? 'tight' : 'big');
+  else if (item.w !== null && item.d !== null && asideOf(item, size).some((v, c) => Math.abs(v) + (c ? item.d! : item.w!) / 2 > size[c]! / 2 + GRAIN)) misfits.push('beyond');
   if (rim && (item.f! <= size[0] + GRAIN || item.g! <= size[1] + GRAIN)) misfits.push(had ? 'loose' : 'rim');
   if (!had && item.r !== null && 2 * item.r > Math.min(size[0], size[1]) + GRAIN) misfits.push('round');
   const rest = rings.filter((_, i) => i !== site.had);
@@ -507,7 +512,7 @@ function stepsAlong(site: Site, c: 0 | 1, now: ReturnType<typeof lookAt>, others
       if (notch && zone !== 'rim' && zone !== 'drain' && now.boxes.body && carveOf(s, role, site, now.boxes.body, book)) for (const x of spans) fit(x, box.lo[c] + 2 * GRAIN, box.hi[c] - 2 * GRAIN);
       // 가로대의 끝까지 파내면 두 동강이 된다
       const cut = zone === 'body' ? carveOf(s, role, site, box, book) : null;
-      if (cut) { const m = Math.max(book.slack ?? 0, item.air ?? 0); for (const at of [s.lo[c]!, s.hi[c]!]) out.push(at - (box.lo[c] - m), at - (box.hi[c] + m)); if (book.keep !== null && c) out.push(s.lo[c]! + book.keep - (box.lo[c] - m), s.hi[c]! - book.keep - (box.hi[c] + m)); }
+      if (cut) { const m = Math.max(book.slack ?? 0, item.air ?? 0); for (const at of [s.lo[c]!, s.hi[c]!]) out.push(at - (box.lo[c] - m), at - (box.hi[c] + m)); /* 634차: 그 끝을 막 넘어 살이 남는 자리 */ out.push(s.lo[c]! + 2 * GRAIN - (box.lo[c] - m), s.hi[c]! - 2 * GRAIN - (box.hi[c] + m)); if (book.keep !== null && c) out.push(s.lo[c]! + book.keep - (box.lo[c] - m), s.hi[c]! - book.keep - (box.hi[c] + m)); }
     }
     if (zone !== 'rim') for (const { parts, way, long } of site.drawers) {
       const axis = axisOf(way);
@@ -532,13 +537,18 @@ function stepsAlong(site: Site, c: 0 | 1, now: ReturnType<typeof lookAt>, others
   }
   // 이웃한 상판의 귀에서 끝이 이음으로 바뀐다
   for (const l of mates) for (const p of l) for (const { lo, hi } of rim ? [hole, rim] : [hole]) out.push(p[c] - lo[c]!, p[c] - hi[c]!);
+  // 634차: 이음의 줄에서 구멍의 둘레(귀의 반지름까지)가 꼭 그만큼 떨어지는 두 자리. 구멍이 이음을 지나고 있어도 안다
   if (seam !== null) for (const l of mates) for (const x of edgesOf(l)) {
     const long = Math.hypot(x[1][0] - x[0][0], x[1][1] - x[0][1]);
-    const n = (x[1][e] - x[0][e]) / long;
-    if (Math.abs(n) < 0.02) continue;
-    const by = toRound(x, hole, site.r);
-    for (const s of [1, -1]) out.push((s * (seam - by)) / Math.abs(n));
+    if (long < GRAIN) continue;
+    const n: P2 = [(x[1][1] - x[0][1]) / long, (x[0][0] - x[1][0]) / long];
+    if (Math.abs(n[c]) < 0.02) continue;
+    const at = ([0, 1] as const).reduce<number>((m, a) => m + n[a] * ((hole.lo[a] + hole.hi[a]) / 2 - x[0][a]), 0);
+    const half = ([0, 1] as const).reduce<number>((m, a) => m + Math.abs(n[a]) * ((hole.hi[a] - hole.lo[a]) / 2 - site.r), site.r) + seam;
+    out.push((half - at) / n[c], (0 - half - at) / n[c]);
   }
+  // 이음의 끝점에서 비스듬히 그만큼 떨어지는 자리
+  if (seam !== null) for (const l of mates) for (const p of l) { const far = seam + site.r; const off = Math.max(0, hole.lo[e]! + site.r - p[e]!, p[e]! - hole.hi[e]! + site.r); if (off < far) { const by = Math.sqrt(far * far - off * off); out.push(p[c] + by - hole.lo[c] - site.r, p[c] - by - hole.hi[c] + site.r); } }
   for (const o of others) { const g = book.gap ?? 0; out.push(o.hole.hi[c] + g - hole.lo[c], o.hole.lo[c] - g - hole.hi[c]); if (rim && o.rim) out.push(o.rim.hi[c] - rim.lo[c], o.rim.lo[c] - rim.hi[c]); }
   return out;
 }

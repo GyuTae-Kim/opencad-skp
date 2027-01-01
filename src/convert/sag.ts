@@ -1,7 +1,7 @@
 /**
  * 618차: 누운 판의 처짐(순수 셈, DOM 없음) — 네모난 판 하나를 받치는 자리와 고르게 놓인 하중, 두 쪽의 탄성 계수로 가장 처지는 만큼을 낸다. 받치는 자리를 형상에서 읽는 것은 bears.ts, 고르고 적는 것은 app/bearjob.ts다.
  *
- * - 얇은 판의 굽힘을 네모 조각으로 나눠 푼다(조각의 네 귀마다 처짐과 두 기울기, 12항). 양 끝만 얹힌 판은 보의 식 5qL⁴ ÷ 384EI, 물린 것은 qL⁴ ÷ 384EI 그대로고, 뒤나 네 변을 함께 받친 판, 다보 넷, 가운데 칸막이, 내민 끝도 같은 셈이다. 식마다 따로 두면 섞인 받침에서 어느 식인지 골라야 한다
+ * - 얇은 판의 굽힘을 네모 조각으로 나눠 푼다(조각의 네 귀마다 처짐과 두 기울기와 비틀림, 가로와 앞뒤의 3차식의 곱 16항. 634차: 12항이던 때는 앞뒤의 기울기가 가로로 곧아, 깊이에 비해 촘촘히 받친 판의 트인 앞이 헛되이 처졌다 — 간격 190에 깊이 580이면 1.2%, 1,200이면 18%). 양 끝만 얹힌 판은 보의 식 5qL⁴ ÷ 384EI, 물린 것은 qL⁴ ÷ 384EI 그대로고, 뒤나 네 변을 함께 받친 판, 다보 넷, 가운데 칸막이, 내민 끝도 같은 셈이다. 식마다 따로 두면 섞인 받침에서 어느 식인지 골라야 한다
  * - 푸아송 비는 0으로 본다: 양 끝만 얹힌 판이 보의 식과 같아지고, 0.3으로 볼 때보다 조금 더 처진다(안전한 쪽). 결이 있는 재료의 비틀림은 두 계수의 기하 평균의 반과 큰 계수의 16분의 1 가운데 작은 것이다(스스로 정함, 안전한 쪽)
  * - 앞 띠처럼 판을 따라 붙인 것은 판과 합친 단면의 굽힘에서 판만의 것을 뺀 만큼 그 줄을 뻣뻣하게 한다. 띠에서 먼 쪽은 띠가 없는 판에 가깝게 처지므로 온 단면이 함께 버틴다고 보는 식보다 더 처진다
  * - 한 자리에 몰린 무게(619차)는 그 자리에 조각의 귀를 두고 거기에 싣는다. 넓은 물건도 한 점에 실은 것으로 보아 조금 더 처진다(안전한 쪽)
@@ -43,7 +43,7 @@ export interface Sag {
   at: [x: number, y: number];
 }
 /** 한 쪽의 조각 수 */
-const FINE = [18, 10] as const;
+const FINE = [12, 6] as const;
 /** 같은 줄로 볼 거리(mm) */
 const SAME = 0.5;
 
@@ -54,44 +54,32 @@ function linesOf(long: number, must: readonly number[], n: number): number[] {
   keep.sort((a, b) => a - b);
   return keep.flatMap((a, i) => { const b = keep[i + 1]; if (b === undefined) return [a]; const k = 2 * Math.max(1, Math.round(((b - a) / long) * (n / 2))); return Array.from({ length: k }, (_, j) => a + ((b - a) * j) / k); });
 }
-/** 12항의 차수 */
-const TERMS = [[0, 0], [1, 0], [0, 1], [2, 0], [1, 1], [0, 2], [3, 0], [2, 1], [1, 2], [0, 3], [3, 1], [1, 3]] as const;
-const pow = (v: number, n: number): number => (n < 0 ? 0 : v ** n);
-/** x로 i번, y로 j번 미분한 항들 */
-const terms = (x: number, y: number, i: number, j: number): number[] => TERMS.map(([p, q]) => { const f = (n: number, k: number): number => (k === 0 ? 1 : k === 1 ? n : n * (n - 1)); return f(p, i) * f(q, j) * pow(x, p - i) * pow(y, q - j); });
-/** 정사각 행렬을 뒤집는다 */
-function inverse(m: number[][]): number[][] {
-  const n = m.length;
-  const a = m.map((r, i) => [...r, ...r.map((_, j) => +(i === j))]);
-  for (let c = 0; c < n; c++) {
-    let p = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(a[r]![c]!) > Math.abs(a[p]![c]!)) p = r;
-    [a[c], a[p]] = [a[p]!, a[c]!];
-    const d = a[c]![c]!;
-    for (let k = 0; k < 2 * n; k++) a[c]![k]! /= d;
-    for (let r = 0; r < n; r++) { const f = r === c ? 0 : a[r]![c]!; if (f) for (let k = 0; k < 2 * n; k++) a[r]![k]! -= f * a[c]![k]!; }
-  }
-  return a.map((r) => r.slice(n));
+/** 길이 a인 토막의 3차식 넷(처음 끝의 값 · 기울기, 맞은 끝의 값 · 기울기): 그것끼리 · 기울기끼리 · 굽음끼리의 적분과, 하중 1의 몫 */
+interface Span { m: number[][]; g: number[][]; b: number[][]; f: number[] }
+function spanOf(a: number): Span {
+  const [q, r] = [a * a, 2 * a * a];
+  const grid = (k: number, l: readonly number[][]): number[][] => l.map((x) => x.map((v) => v * k));
+  return {
+    m: grid(a / 420, [[156, 22 * a, 54, -13 * a], [22 * a, 4 * q, 13 * a, -3 * q], [54, 13 * a, 156, -22 * a], [-13 * a, -3 * q, -22 * a, 4 * q]]),
+    g: grid(1 / 30 / a, [[36, 3 * a, -36, 3 * a], [3 * a, 4 * q, -3 * a, 0 - q], [-36, -3 * a, 36, -3 * a], [3 * a, 0 - q, -3 * a, 4 * q]]),
+    b: grid(1 / a ** 3, [[12, 6 * a, -12, 6 * a], [6 * a, 2 * r, -6 * a, r], [-12, -6 * a, 12, -6 * a], [6 * a, r, -6 * a, 2 * r]]),
+    f: [a / 2, q / 12, a / 2, 0 - q / 12],
+  };
 }
-const GAUSS = [[-Math.sqrt(0.6), 5 / 9], [0, 8 / 9], [Math.sqrt(0.6), 5 / 9]] as const;
-interface Piece { k: number[][]; f: number[]; mid: number[] }
-/** 조각 하나(폭 a, 깊이 b)의 뻣뻣함과 하중 1의 몫, 가운데의 처짐. 귀의 차례: (0,0) (a,0) (a,b) (0,b)마다 처짐 · x의 기울기 · y의 기울기 */
+/** 토막의 s(0 ~ 1) 자리에서 네 식의 값 */
+const valueAt = (a: number, s: number): number[] => [1 - 3 * s * s + 2 * s ** 3, a * (s - 2 * s * s + s ** 3), 3 * s * s - 2 * s ** 3, a * (s ** 3 - s * s)];
+/** 조각의 16개: 가로의 네 식과 앞뒤의 네 식의 곱. 차례는 [가로의 몇째, 앞뒤의 몇째] */
+const BOTH = [0, 1, 2, 3].flatMap((i) => [0, 1, 2, 3].map((j) => [i, j] as const));
+interface Piece { k: number[][]; f: number[]; /** 조각 안의 점들에서 본 값 */ see: { x: number; y: number; n: number[] }[] }
+/** 조각 하나(폭 a, 깊이 b)의 뻣뻣함과 하중 1의 몫. 두 쪽이 모두 3차식이라, 한 쪽으로만 휘는 판은 깊이와 상관없이 보의 답 그대로다 */
 function pieceOf(a: number, b: number, dx: number, dy: number, dk: number): Piece {
-  // 길이를 조각의 폭으로 나눠 셈하면 수가 고르다
-  const c = inverse([[0, 0], [1, 0], [1, 1], [0, 1]].flatMap(([x, y]) => [terms(x!, y!, 0, 0), terms(x!, y!, 1, 0).map((v) => v / a), terms(x!, y!, 0, 1).map((v) => v / b)]));
-  const own = TERMS.map(() => TERMS.map(() => 0));
-  const load = TERMS.map(() => 0);
-  for (const [u, p] of GAUSS) for (const [v, q] of GAUSS) {
-    const [x, y, w] = [(1 + u) / 2, (1 + v) / 2, (p * q * a * b) / 4];
-    const [xx, yy, xy] = [terms(x, y, 2, 0).map((t) => t / a ** 2), terms(x, y, 0, 2).map((t) => t / b ** 2), terms(x, y, 1, 1).map((t) => t / a / b)];
-    const one = terms(x, y, 0, 0);
-    for (let i = 0; i < 12; i++) { load[i]! += w * one[i]!; for (let j = 0; j < 12; j++) own[i]![j]! += w * (dx * xx[i]! * xx[j]! + dy * yy[i]! * yy[j]! + 4 * dk * xy[i]! * xy[j]!); }
-  }
-  const col = (i: number): number[] => c.map((r) => r[i]!);
-  const cols = TERMS.map((_, i) => col(i));
-  const k = cols.map((p) => { const half = own[0]!.map((_, j) => p.reduce((s, v, i) => s + v * own[i]![j]!, 0)); return cols.map((q) => q.reduce((s, v, j) => s + v * half[j]!, 0)); });
-  const mid = terms(0.5, 0.5, 0, 0);
-  return { k, f: cols.map((p) => p.reduce((s, v, i) => s + v * load[i]!, 0)), mid: cols.map((p) => p.reduce((s, v, i) => s + v * mid[i]!, 0)) };
+  const [u, v] = [spanOf(a), spanOf(b)];
+  const at = [0.25, 0.5, 0.75];
+  return {
+    k: BOTH.map(([i, j]) => BOTH.map(([p, q]) => dx * u.b[i]![p]! * v.m[j]![q]! + dy * u.m[i]![p]! * v.b[j]![q]! + 4 * dk * u.g[i]![p]! * v.g[j]![q]!)),
+    f: BOTH.map(([i, j]) => u.f[i]! * v.f[j]!),
+    see: at.flatMap((s) => at.map((t) => { const [p, q] = [valueAt(a, s), valueAt(b, t)]; return { x: a * s, y: b * t, n: BOTH.map(([i, j]) => p[i]! * q[j]!) }; })),
+  };
 }
 
 /** 가장 처진 만큼. 받침이 모자라 판이 떨어지면 null */
@@ -103,9 +91,10 @@ export function sagOf({ size: [L, D, t], e: [ex, ey], q, holds, ribs = [], spots
   // 짧은 쪽을 따라 번호를 매겨 띠를 좁힌다
   const turn = xs.length < ys.length;
   const [nx, ny] = [xs.length, ys.length];
-  const no = (i: number, j: number): number => 3 * (turn ? j * nx + i : i * ny + j);
-  const n = 3 * nx * ny;
-  const band = 3 * ((turn ? nx : ny) + 2);
+  // 귀마다 처짐 · 가로의 기울기 · 앞뒤의 기울기 · 비틀림 넷
+  const no = (i: number, j: number): number => 4 * (turn ? j * nx + i : i * ny + j);
+  const n = 4 * nx * ny;
+  const band = 4 * ((turn ? nx : ny) + 2);
   const base = new Float64Array(n * band);
   const load = new Float64Array(n);
   const add = (r: number, c: number, v: number): void => { if (r >= c) base[r * band + (c - r + band - 1)]! += v; };
@@ -116,9 +105,9 @@ export function sagOf({ size: [L, D, t], e: [ex, ey], q, holds, ribs = [], spots
     const key = `${a.toFixed(6)} ${b.toFixed(6)}`;
     let p = made.get(key);
     if (!p) made.set(key, (p = pieceOf(a, b, ex * inertia, ey * inertia, g * inertia)));
-    const at = [no(i, j), no(i + 1, j), no(i + 1, j + 1), no(i, j + 1)].flatMap((k) => [k, k + 1, k + 2]);
+    const at = BOTH.map(([p, r]) => no(i + (p >> 1), j + (r >> 1)) + (p & 1) + 2 * (r & 1));
     at.forEach((r, m) => { load[r]! += q * p!.f[m]!; at.forEach((c, o) => add(r, c, p!.k[m]![o]!)); });
-    pieces.push({ at, p, x: (xs[i]! + xs[i + 1]!) / 2, y: (ys[j]! + ys[j + 1]!) / 2 });
+    pieces.push({ at, p, x: xs[i]!, y: ys[j]! });
   }
   const near = (l: readonly number[], v: number): number => l.reduce((m, x, i) => (Math.abs(x - v) < Math.abs(l[m]! - v) ? i : m), 0);
   for (const s of spots) load[no(near(xs, s.x), near(ys, s.y))]! += s.n;
@@ -136,16 +125,26 @@ export function sagOf({ size: [L, D, t], e: [ex, ey], q, holds, ribs = [], spots
   /** 멈춘 것: 처짐과 기울기의 번호. loose면 들릴 수 있다 */
   const still = new Map<number, boolean>();
   const stop = (k: number, loose: boolean): void => void still.set(k, (still.get(k) ?? true) && loose);
+  /** 634차: 이웃한 두 귀가 모두 받쳐졌으면 그 사이의 줄도(네 귀면 그 사이의 면도) 처지지 않는다: 그 줄을 따라간 기울기와 비틀림도 막는다 */
+  const lain: [of: number[], stop: number[]][] = [];
+  const tie = (of: number[], ways: number[]): void => void lain.push([of, of.flatMap((k) => ways.map((w) => k + w))]);
   for (const h of holds) {
     const [i0, i1, j0, j1] = [near(xs, h.x0), near(xs, h.x1), near(ys, h.y0), near(ys, h.y1)];
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { stop(no(i, j), !!h.loose); if (h.fixed) { stop(no(i, j) + 1, false); stop(no(i, j) + 2, false); } }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      stop(no(i, j), !!h.loose);
+      if (h.fixed) { stop(no(i, j) + 1, false); stop(no(i, j) + 2, false); }
+      if (i < i1) tie([no(i, j), no(i + 1, j)], h.fixed ? [1, 3] : [1]);
+      if (j < j1) tie([no(i, j), no(i, j + 1)], h.fixed ? [2, 3] : [2]);
+      if (i < i1 && j < j1) tie([no(i, j), no(i + 1, j), no(i, j + 1), no(i + 1, j + 1)], [3]);
+    }
   }
   /** 들려서 놓은 데 */
   const off = new Set<number>();
   for (let round = 0; ; round++) {
     const a = Float64Array.from(base);
     const x = Float64Array.from(load);
-    for (const k of still.keys()) { for (let c = Math.max(0, k - band + 1); c <= k; c++) a[k * band + (c - k + band - 1)] = +(c === k); for (let r = k + 1; r < Math.min(n, k + band); r++) a[r * band + (k - r + band - 1)] = 0; x[k] = 0; }
+    const flat = lain.flatMap(([of, more]) => (of.every((k) => still.has(k)) ? more : []));
+    for (const k of new Set([...still.keys(), ...flat])) { for (let c = Math.max(0, k - band + 1); c <= k; c++) a[k * band + (c - k + band - 1)] = +(c === k); for (let r = k + 1; r < Math.min(n, k + band); r++) a[r * band + (k - r + band - 1)] = 0; x[k] = 0; }
     if (!solve(a, x, n, band)) return null;
     // 얹힌 자리에서 받치는 힘이 아래로 당기면 거기는 들린다
     const [up, down]: [number[], number[]] = [[], [...off].filter((k) => x[k]! > 1e-9 * L)];
@@ -155,7 +154,7 @@ export function sagOf({ size: [L, D, t], e: [ex, ey], q, holds, ribs = [], spots
     let best: Sag = { most: 0, at: [0, 0] };
     const see = (w: number, px: number, py: number): void => { if (w > best.most) best = { most: w, at: [px, py] }; };
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) see(x[no(i, j)]!, xs[i]!, ys[j]!);
-    for (const { at, p, x: px, y: py } of pieces) see(at.reduce((s, k, m) => s + x[k]! * p.mid[m]!, 0), px, py);
+    for (const { at, p, x: px, y: py } of pieces) for (const g of p.see) see(at.reduce((s, k, m) => s + x[k]! * g.n[m]!, 0), px + g.x, py + g.y);
     // 받침이 모자라면 끝수만으로 풀려 터무니없이 처진다
     return Number.isFinite(best.most) && best.most < 10 * Math.max(L, D) ? best : null;
   }

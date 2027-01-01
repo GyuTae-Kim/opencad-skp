@@ -86,7 +86,7 @@ export const boxOf = (l: Iterable<V3>): Box => {
   for (const p of l) for (let c = 0; c < 3; c++) { b[0][c] = Math.min(b[0][c]!, p[c]!); b[1][c] = Math.max(b[1][c]!, p[c]!); }
   return b;
 };
-const hull = (l: readonly Box[]): Box => boxOf(l.flat());
+export const hull = (l: readonly Box[]): Box => boxOf(l.flat());
 export const meet = (p: Box, q: Box, gap: number): boolean => [0, 1, 2].every((c) => p[0][c]! <= q[1][c]! + gap && q[0][c]! <= p[1][c]! + gap);
 export class Sets {
   private readonly up: number[];
@@ -98,15 +98,15 @@ export class Sets {
 // ───────────────────────── 읽기 ─────────────────────────
 
 /** 가구의 좌표: 장면 ↔ 앞에서 본 mm */
-interface Sight {
+export interface Sight {
   o: V3;
   ax: [V3, V3, V3];
   mm: number;
 }
-const into = ({ o, ax, mm }: Sight, p: V3): V3 => { const d: V3 = [p[0] - o[0], p[1] - o[1], p[2] - o[2]]; return ax.map((a) => dot(a, d) * mm) as V3; };
-const outof = ({ o, ax, mm }: Sight, p: V3): V3 => [0, 1, 2].map((c) => o[c]! + (p[0] * ax[0][c]! + p[1] * ax[1][c]! + p[2] * ax[2][c]!) / mm) as V3;
+export const into = ({ o, ax, mm }: Sight, p: V3): V3 => { const d: V3 = [p[0] - o[0], p[1] - o[1], p[2] - o[2]]; return ax.map((a) => dot(a, d) * mm) as V3; };
+export const outof = ({ o, ax, mm }: Sight, p: V3): V3 => [0, 1, 2].map((c) => o[c]! + (p[0] * ax[0][c]! + p[1] * ax[1][c]! + p[2] * ax[2][c]!) / mm) as V3;
 
-function readBodies(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk): { bodies: Body[]; sight: Sight; all: readonly Apart[]; /** 선분의 항목마다 이 가구의 것 */ taken: Map<number, Set<number>> } {
+export function readBodies(scene: Scene3d, sheet: PlateSheet, ask: Pick<SizeAsk, 'own' | 'irons' | 'right' | 'front'>): { bodies: Body[]; sight: Sight; all: readonly Apart[]; /** 선분의 항목마다 이 가구의 것 */ taken: Map<number, Set<number>> } {
   const all = apartsOf({ scene, tree: readTree(scene) }, sheet.list);
   const iron = new Map(ask.irons.flatMap((l, k) => l.map((i) => [i, k] as const)));
   const index = readFaceIndex(scene);
@@ -323,7 +323,7 @@ export function featuresOf(b: Body, body: number, a: Axis, [lo, hi]: readonly [n
 
 // ───────────────────────── 한 쪽 ─────────────────────────
 
-interface Turned {
+export interface Turned {
   stops: SizeStop[];
   report: SizeReport['axes'][number];
   parts: SizeReport['parts'];
@@ -335,7 +335,7 @@ interface Turned {
   perched: SizeReport['perched'];
 }
 /** nudge: 다보 구멍에 맞추느라 더 옮길 선반(bodies의 차례)과 그만큼 */
-function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readonly V3[][], nudge: ReadonlyMap<number, number> = new Map()): Turned {
+export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts' | 'groups' | 'kits' | 'snap'>, a: Axis, sight: Sight, world: readonly V3[][], nudge: ReadonlyMap<number, number> = new Map()): Turned {
   const boxes = bodies.map((b) => boxOf(b.pts));
   const parts = [...bodies.keys()].filter((k) => bodies[k]!.iron < 0);
   const all = hull(parts.map((k) => boxes[k]!));
@@ -693,7 +693,7 @@ function turn(bodies: Body[], ask: SizeAsk, a: Axis, sight: Sight, world: readon
   };
 }
 /** 꼭짓점들을 그 쪽으로 옮기고 면을 다시 채운다. news: 부품마다 꼭짓점이 옮겨 갈 만큼(그대로면 null) */
-function shiftAll(bodies: Body[], news: readonly (Float64Array | null)[], a: Axis, stops: SizeStop[]): void {
+export function shiftAll(bodies: Body[], news: readonly (Float64Array | null)[], a: Axis, stops: SizeStop[]): void {
   bodies.forEach((b, k) => {
     const s = news[k];
     if (!s) return;
@@ -782,11 +782,7 @@ export function resizeScene(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk, sho
   const own = bodies.filter((b) => b.iron < 0);
   const sizeNow = (): V3 => { const b = hull(own.map((x) => boxOf(x.pts))); return [b[1][0] - b[0][0], b[1][1] - b[0][1], b[1][2] - b[0][2]]; };
   report.size = sizeNow();
-  const before = new Map(bodies.map((b) => [b.i, boxOf(b.pts)] as const));
-  const placed = new Map(own.map((b) => [b.i, boxOf(b.pts.map((p) => outof(sight, p)))] as const));
-  const first = sceneOf(scene, bodies, sight);
-  const solids = (): Float64Array[] => bodies.map((b) => Float64Array.from(b.faces.flatMap((f) => f.tri.flatMap((i) => b.pts[i]!))));
-  const drawn = solids();
+  const { before, placed, first, drawn } = wasOf(scene, bodies, sight);
   const y0 = hull(own.map((x) => boxOf(x.pts)))[1][1];
   // 틀의 구멍의 자리(장면의 좌표 × mm)를 앞에서 본 좌표로. 한 쪽을 늘린 다음에는 다시 찾지 않는다: 가장 가까운 꼭짓점과 함께 옮긴다
   const world = ask.kits.map(({ at }) => Array.from({ length: at.length / 3 }, (_, k) => into(sight, [at[3 * k]! / sight.mm, at[3 * k + 1]! / sight.mm, at[3 * k + 2]! / sight.mm])));
@@ -817,7 +813,20 @@ export function resizeScene(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk, sho
   // 뒤는 벽에 붙는 쪽이라 제자리에 둔다
   const slip = y0 - hull(own.map((x) => boxOf(x.pts)))[1][1];
   if (Math.abs(slip) > EPS) for (const b of bodies) b.pts = b.pts.map(([x, y, z]) => [x, y + slip, z]);
-  report.now = sizeNow();
+  return closing(scene, sheet, { bodies, sight, all, taken }, { before, placed, first, drawn }, report, ask.rest ? shown : null);
+}
+/** 고치기 앞의 것: 부품마다의 상자(앞에서 본 mm와 장면의 좌표), 그 가구만 든 장면, 부품마다의 삼각형 */
+export interface Was { before: ReadonlyMap<number, Box>; placed: ReadonlyMap<number, Box>; first: { scene: Scene3d; parts: SceneParts }; drawn: readonly Float64Array[] }
+export const solidsOf = (bodies: readonly Body[]): Float64Array[] => bodies.map((b) => Float64Array.from(b.faces.flatMap((f) => f.tri.flatMap((i) => b.pts[i]!))));
+export function wasOf(scene: Scene3d, bodies: readonly Body[], sight: Sight): Was {
+  const own = bodies.filter((b) => b.iron < 0);
+  return { before: new Map(bodies.map((b) => [b.i, boxOf(b.pts)] as const)), placed: new Map(own.map((b) => [b.i, boxOf(b.pts.map((p) => outof(sight, p)))] as const)), first: sceneOf(scene, bodies, sight), drawn: solidsOf(bodies) };
+}
+/** 꼭짓점을 모두 옮긴 다음(634차에 떼어 냄 — rowed.ts도 쓴다): 부품마다의 크기, 긴 쪽이 바뀐 판, 겹쳐 볼 모서리, 둘레와의 사이를 적고, 지킬 수 있었으면 장면을 짓는다. shown: 나머지도 둔 온 장면으로(찾은 범위). null이면 이 가구만. along: 둘레와의 사이를 꼭 볼 쪽 */
+export function closing(scene: Scene3d, sheet: PlateSheet, { bodies, sight, all, taken }: ReturnType<typeof readBodies>, { before, placed, first, drawn }: Was, report: SizeReport, shown: SceneParts | null, along: readonly SizeAxis[] = []): Resized {
+  const own = bodies.filter((b) => b.iron < 0);
+  const b = hull(own.map((x) => boxOf(x.pts)));
+  report.now = [b[1][0] - b[0][0], b[1][1] - b[0][1], b[1][2] - b[0][2]];
   report.boxes = own.map((b) => { const [p, q] = [before.get(b.i)!, boxOf(b.pts)]; return { i: b.i, was: [0, 1, 2].map((c) => p[1][c]! - p[0][c]!) as V3, now: [0, 1, 2].map((c) => q[1][c]! - q[0][c]!) as V3 }; });
   // 긴 쪽이 바뀐 판. 가장 짧은 쪽이 두께다. 정사각이던 것과 정사각이 된 것은 어느 쪽이 결인지 모형에 없다
   const long = (s: V3): number => { const thin = s.indexOf(Math.min(s[0], s[1], s[2])); const [p, q] = [0, 1, 2].filter((c) => c !== thin) as [Axis, Axis]; return s[p] > s[q] + 0.1 ? p : s[q] > s[p] + 0.1 ? q : -1; };
@@ -829,23 +838,24 @@ export function resizeScene(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk, sho
   const seen = new Set<string>();
   report.stops = report.stops.filter((s) => { const k = `${s.why} ${s.axis} ${s.i} ${s.k}`; return !seen.has(k) && seen.add(k); });
   if (report.stops.length) return { report, checks: [] };
-  const near = nearOf(scene, all, new Set(bodies.map((b) => b.i)), sight, drawn, solids());
-  if (near.length) report.near = near;
-  return { report, before: first, ...(ask.rest ? among(scene, shown, all, taken, bodies, sight) : sceneOf(scene, bodies, sight)), checks: own.flatMap((b) => (b.row < 0 ? [] : [{ i: b.i, node: b.node, was: placed.get(b.i)!, box: boxOf(usedPts(b).map((p) => outof(sight, p))), front: [before.get(b.i)!, boxOf(b.pts)] as const, filled: !!b.filled, more: (report.thick ?? []).reduce((n, x) => (x.i === b.i ? x.to - x.from : n), 0) }])) };
+  const { near, rest } = nearOf(scene, all, new Set(bodies.map((x) => x.i)), sight, drawn, solidsOf(bodies), along);
+  if (near.length) [report.near, report.rest] = [near, rest];
+  return { report, before: first, ...(shown ? among(scene, shown, all, taken, bodies, sight) : sceneOf(scene, bodies, sight)), checks: own.flatMap((x) => (x.row < 0 ? [] : [{ i: x.i, node: x.node, was: placed.get(x.i)!, box: boxOf(usedPts(x).map((p) => outof(sight, p))), front: [before.get(x.i)!, boxOf(x.pts)] as const, filled: !!x.filled, more: (report.thick ?? []).reduce((n, y) => (y.i === x.i ? y.to - y.from : n), 0) }])) };
 }
 const UNIT: Frame = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 /**
  * 631차: 둘레의 나머지 부품마다 이 가구와의 사이. 가구가 커지거나 작아진 쪽마다, 그 쪽으로 그은 줄에서 이 가구의 살의 끝과 그것의 살의 처음을 견준다
  * 새로 겹치거나 벌어졌는지는 가구끼리 본다(app/sizestore.ts besideOf): 선반 하나가 떨어져도 옆판이 그대로 닿아 있으면 벌어진 것이 아니다
  */
-function nearOf(scene: Scene3d, all: readonly Apart[], mine: ReadonlySet<number>, sight: Sight, was: readonly Float64Array[], now: readonly Float64Array[]): NonNullable<SizeReport['near']> {
+function nearOf(scene: Scene3d, all: readonly Apart[], mine: ReadonlySet<number>, sight: Sight, was: readonly Float64Array[], now: readonly Float64Array[], along: readonly SizeAxis[] = []): { near: NonNullable<SizeReport['near']>; rest?: SizeReport['rest'] } {
   const [p, q] = [was, now].map((l) => l.filter((t) => t.length).map((t) => seenIn(UNIT, t))) as [Seen[], Seen[]];
   const around = (l: readonly Seen[]): Box => boxOf(l.flatMap((s) => [s.lo, s.hi]));
   const [a0, a1] = [around(p), around(q)];
-  const axes = ([0, 1, 2] as const).filter((a) => [0, 1].some((e) => Math.abs(a0[e]![a] - a1[e]![a]) > 0.05));
-  if (!axes.length) return [];
+  const axes = ([0, 1, 2] as const).filter((a) => [0, 1].some((e) => Math.abs(a0[e]![a] - a1[e]![a]) > 0.05) || along.includes(a));
+  if (!axes.length) return { near: [] };
   const [lo, hi] = hull([a0, a1]);
   const out: NonNullable<SizeReport['near']> = [];
+  const boxes = new Float32Array(6 * all.length).fill(NaN);
   all.forEach(({ from }, i) => {
     if (mine.has(i)) return;
     /** 삼각형의 꼭짓점마다: 큰 모형에서는 거의 모두 상자만 보고 지나간다 */
@@ -857,6 +867,7 @@ function nearOf(scene: Scene3d, all: readonly Apart[], mine: ReadonlySet<number>
     };
     const b: Box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
     each((v) => { for (const c of [0, 1, 2] as const) { b[0][c] = Math.min(b[0][c], v[c]); b[1][c] = Math.max(b[1][c], v[c]); } });
+    if (b[0][0] < Infinity) boxes.set([...b[0], ...b[1]], 6 * i);
     const far = ([0, 1, 2] as const).some((c) => b[0][c] > hi[c] + BESIDE || b[1][c] < lo[c] - BESIDE);
     if (far || !(b[0][0] < Infinity)) return;
     const t: number[] = [];
@@ -894,7 +905,7 @@ function nearOf(scene: Scene3d, all: readonly Apart[], mine: ReadonlySet<number>
       out.push({ i, axis: a, was: [x.down, x.up], by: [y.down, y.up], at: b[0][a]! >= a0[1][a]! - BESIDE ? 1 : b[1][a]! <= a0[0][a]! + BESIDE ? 0 : null, ...(y.deep > Math.max(x.deep, 0) + 0.05 ? { bite: true as const } : {}) });
     }
   });
-  return out;
+  return { near: out, rest: { was: a0.flat(), now: a1.flat(), boxes } };
 }
 /** 631차: 이 가구만 고치고 나머지는 처음 그대로인 장면 */
 function among(scene: Scene3d, shown: SceneParts, all: readonly Apart[], taken: ReadonlyMap<number, ReadonlySet<number>>, bodies: readonly Body[], sight: Sight): { scene: Scene3d; parts: SceneParts } {

@@ -342,9 +342,10 @@ const KNOWN: readonly Known[] = [
   { file: 'app/compareview.ts', template: '{0} {1} → {2}', slot: 2, source: 'table PLACES', path: 'prev', why: '치수 글을 놓는 법(572차) — app() 조각이라 따로 옮겨 끼움', cover: ['tests/app/compareview561.test.ts', "describe('564차 바뀐 겉모습의 글 — 네 언어'"] },
   { file: 'app/platetext.ts', template: '{0}(길이 {1})', slot: 0, source: 'table SIDES', path: 'prev', why: '옆면 구멍의 변 이름(564차) — app() 조각', cover: ['tests/app/platesview563.test.ts', "describe('564차 옆면 구멍의 글 — 네 언어'"] },
   { file: 'app/platetext.ts', template: '{0}({1} 들어간 데)', slot: 0, source: 'fn faceName', path: 'prev', why: '각재의 면 이름(579차) — faceName이 uiText로 옮겨 끼움', cover: ['tests/app/bars579.test.ts', "describe('579차 각재의 글 — 네 언어'"] },
+  { file: 'app/rowpaper.ts', template: '{0} · {1}', slot: 0, source: 'table HEADS', path: 'prev', why: '인쇄하는 쪽의 파일 이름과 날(634차) — 이름 표의 값이 아니라 문서의 이름(title)이 같은 글자의 칸으로 잡힘', cover: ['tests/app/row634.test.ts', "it('"] },
   { file: 'app/resizeview.ts', template: '{0} {1}', slot: 0, source: 'table NAME', path: 'prev', why: '폭 · 높이 · 깊이(614차) — mix의 조각이라 따로 옮겨 끼움', cover: ['tests/app/resizeview614.test.ts', "describe('614차: 크기를 바꾼 가구의 화면'"] },
   { file: 'app/resizeview.ts', template: '{0} {1} → {2}', slot: 0, source: 'table NAME', path: 'prev', count: 2, why: '〃 — 지은 크기의 줄과 달라진 부품의 줄', cover: ['tests/app/resizeview614.test.ts', "describe('614차: 크기를 바꾼 가구의 화면'"] },
-  { file: 'app/resizeview.ts', template: '{0}: 따낸 자리가 판과 함께 달라졌습니다({1} {2}). 그대로 두려면 「구멍과 홈이 지키는 자리」에서 그 두 끝을 「가운데를 지킴」으로 고르세요.', slot: 1, source: 'table NAME', path: 'prev', why: '〃 — 넓게 따낸 자리가 함께 달라진 것', cover: ['tests/app/resizeview614.test.ts', "describe('614차: 크기를 바꾼 가구의 화면'"] },
+  { file: 'app/sizetext.ts', template: '{0}: 따낸 자리가 판과 함께 달라졌습니다({1} {2}). 그대로 두려면 「구멍과 홈이 지키는 자리」에서 그 두 끝을 「가운데를 지킴」으로 고르세요.', slot: 1, source: 'table NAME', path: 'prev', why: '〃 — 넓게 따낸 자리가 함께 달라진 것', cover: ['tests/app/resizeview614.test.ts', "describe('614차: 크기를 바꾼 가구의 화면'"] },
   { file: 'app/resizeview.ts', template: '{0}번째 줄 {1}', slot: 1, source: 'table HEAD', path: 'prev', why: '표의 머리 줄의 이름(614차) — mix의 조각이라 따로 옮겨 끼움', cover: ['tests/app/resizeview614.test.ts', "describe('614차: 크기를 바꾼 가구의 화면'"] },
   { file: 'app/platetext.ts', template: '{0} 비스듬히 자름: 직각에서 {1}°, 짧은 쪽은 {2}', slot: 2, source: 'fn faceName', path: 'prev', why: '각재의 면 이름(579차) — faceName이 uiText로 옮겨 끼움', cover: ['tests/app/bars579.test.ts', "describe('579차 각재의 글 — 네 언어'"] },
   { file: 'app/checkjob.ts', template: '받침 {0}', slot: 0, source: 'fn propped', path: 'prev', why: '받치는 변과 까닭(618차) — propped가 uiText로 옮겨 끼움', cover: ['tests/app/checks604.test.ts', "it('618차: 넣은 하중과 탄성 계수로"] },
@@ -412,7 +413,8 @@ describe('391차 이름 표 값을 끼운 템플릿 자리 — 실제 표시 길
     // 572차: 견주기의 화살표 이름과 치수 글을 놓는 법(앞 → 지금) +4
     // 579차: 각재의 면 이름(들어간 데, 비스듬히 자른 끝의 짧은 쪽) +2
     // 614차: 크기를 바꾼 가구의 폭 · 높이 · 깊이 넷과 표의 칸 이름 +5
-    expect(all.length).toBe(55);
+    // 634차: 인쇄하는 쪽의 이름과 날 +1(까닭의 글은 resizeview.ts에서 sizetext.ts로 옮김)
+    expect(all.length).toBe(56);
     expect(FILES['app/measure.ts']?.includes('export function snapTipLabel')).toBe(true);
   });
 

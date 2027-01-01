@@ -108,6 +108,9 @@ const MAKES: Record<string, Record<string, number>> = {
   // 633차: 위에서 놓는 인덕션과 개수대 — 인쇄하는 쪽의 제목과 기구마다의 이름, 설치도에 넣는 표의 이름. 탭에서는 사이와 여유, 기구마다의 이름, 내지 못한 것
   'src/app/droppaper.ts': { h1: 1, h2: 2 },
   'src/app/dropview.ts': { h4: 3 },
+  // 634차: 이어진 장의 폭 나누기 — 인쇄하는 쪽의 제목과 표의 이름. 탭에서는 줄의 폭, 함께 쓰는 판의 구멍, 살필 것, 크기가 달라진 부품
+  'src/app/rowpaper.ts': { h1: 1, h2: 1 },
+  'src/app/rowview.ts': { h4: 4 },
   'src/app/nichepaper.ts': { h1: 1, h2: 2 },
   'src/app/nicheview.ts': { h4: 1 },
   // 628차: 함께 고치는 것의 목록 — 「판 부품」 묶음과 고친 가구의 머리 안

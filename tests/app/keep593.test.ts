@@ -154,6 +154,27 @@ describe('593차: 고친 것을 파일마다 기억한다', () => {
     const has = (g: string): boolean => g === p;
     expect([now.work(() => [mark(p, 0)], has)?.rec.done?.list.map((x) => x.no), now.find(() => [mark(p, 0)], has)?.at]).toEqual([[2], 2000]);
   });
+  it('한 그룹뿐이라 그 속의 판을 저마다 둔 판은 부품의 GUID로 알아본다: 옮기고 돌려 저장해도 더 옛날 표시로 돌아가지 않는다(634차)', async () => {
+    const mark = (own: string, x: number, w = 600, sum = 'aaaaaaaa'): Mark => ({ path: '', own, name: '', def: '', n: own ? 6 : 1, box: [x, 0, 0, x + w, 500, 720], sum });
+    const [p, q] = ['11111111', '22222222'];
+    const s = store();
+    // 개수가 0인 것은 지운 가구의 부품이다: 번호만 맡아 두므로 알아보는 데 쓰지 않는다
+    const part = (no: number, own: string): KeptParts => ({ same: 0.01, list: [[no, 1, own], [7, 0, q], [8, 0, '44444444']].map(([n, count, g]) => ({ no: n as number, count: count as number, at: '', own: g as string, print: { still: [600, 500, 18, 0, 0, 0, n as number], mats: ['a', 'a', 'a'], cut: [0, 0], marks: [] } })) });
+    // 첫 판에는 가와 나, 둘째 판에는 가뿐이라 그 속의 판 둘(GUID 없음), 셋째는 그렇게 나뉜 남의 파일
+    for (const [n, marks, own] of [[1, [mark(p, 0), mark(q, 600)], p], [2, [mark('', 0, 18), mark('', 582, 18)], p], [3, [mark('', 9000, 30, 'cccccccc'), mark('', 9400, 30, 'cccccccc')], '33333333']] as const) {
+      const keep = new Keep(Promise.resolve(print(n)), { id: n, name: '장.skp' }, s);
+      await keep.open();
+      keep.put({ marks: [...marks], parts: part(n, own), done: { list: [{ no: n, mask: 1, at: `${n}`, path: '', own, unit: 1 }] } }, 1000 * n);
+    }
+    const now = new Keep(Promise.resolve(print(9)), { id: 9, name: '장.skp' }, s);
+    await now.open();
+    const has = (g: string): boolean => g === p;
+    // 지금은 5 m 옮기고 돌려 놓아 자리로는 이어지지 않는다
+    const moved = [mark('', 5000, 250, 'bbbbbbbb'), mark('', 5600, 250, 'bbbbbbbb')];
+    expect(now.work(() => moved, has)?.rec.done?.list.map((x) => x.no)).toEqual([2]);
+    // 가가 다시 가구로 서 있으면 번호와 앞은 가구가 이어지는 첫 판의 것이다
+    expect([now.work(() => [mark(p, 0)], has)?.rec.done?.list.map((x) => x.no), now.find(() => [mark(p, 0)], has)?.at]).toEqual([[2], 1000]);
+  });
   it('숨겨서 지금 목록에 없는 가구의 번호는 그사이 다른 것을 고쳐도 잃지 않고, 없어졌다고 말하지도 않는다', async () => {
     const s = store();
     const a = await open(row, 1, s);
