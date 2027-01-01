@@ -559,8 +559,12 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
         ...(run ? { run: { pitch: run.pitch, n: run.list.length } } : {}), ...(new Set(own.map((i) => features[i]!.body)).size > 1 ? { more: [...new Set(own.map((i) => bodies[features[i]!.body]!.i))].filter((i) => i !== bodies[lead]!.i) } : {}),
       });
     }
-    // 어디에도 닿지 않은 철물은 가까운 기둥과
-    to ??= step[columnAt(mid(box, a))]!;
+    // 어디에도 닿지 않은 철물은 가까운 기둥과. 636차: 두 기둥의 한가운데에 떠 있으면(뒤 가로대가 없는 장의 개수대) 가운데를 지킨다. 전에는 구멍과 함께 옮겨 가지 않았다
+    if (to === null) {
+      const m = mid(box, a);
+      const [p, q] = [columns.findLastIndex((c) => c.hi <= m), columns.findIndex((c) => c.lo >= m)];
+      to = p >= 0 && q >= 0 && Math.abs(m - columns[p]!.hi - columns[q]!.lo + m) <= 2 ? (step[p]! + step[q]!) / 2 : step[columnAt(m)]!;
+    }
     for (const i of list) shift[i] = to;
     // 칸을 가로지르는 철물은 늘리지 않고, 모자라는 만큼을 말한다
     for (const x of metal) {
@@ -774,6 +778,8 @@ export interface Resized {
   before?: { scene: Scene3d; parts: SceneParts };
   /** 견줄 부품들(판과 각재): 처음의 네모와 있어야 할 네모(장면의 좌표와, 앞에서 본 mm), 다보를 더하거나 뺐는가 */
   checks: { i: number; node: number; was: Box; box: Box; front: readonly [Box, Box]; filled: boolean; /** 619차: 두께가 달라진 만큼 */ more: number }[];
+  /** 636차: 고친 것마다 새로 놓인 네모(장면의 좌표). 이어서 고칠 때 같은 부품을 알아본다 */
+  spots?: ReadonlyMap<number, Box>;
 }
 /** shown: 찾은 범위. 나머지도 둘 때(ask.rest) 든다 */
 export function resizeScene(scene: Scene3d, sheet: PlateSheet, ask: SizeAsk, shown: SceneParts = []): Resized {
@@ -840,7 +846,7 @@ export function closing(scene: Scene3d, sheet: PlateSheet, { bodies, sight, all,
   if (report.stops.length) return { report, checks: [] };
   const { near, rest } = nearOf(scene, all, new Set(bodies.map((x) => x.i)), sight, drawn, solidsOf(bodies), along);
   if (near.length) [report.near, report.rest] = [near, rest];
-  return { report, before: first, ...(shown ? among(scene, shown, all, taken, bodies, sight) : sceneOf(scene, bodies, sight)), checks: own.flatMap((x) => (x.row < 0 ? [] : [{ i: x.i, node: x.node, was: placed.get(x.i)!, box: boxOf(usedPts(x).map((p) => outof(sight, p))), front: [before.get(x.i)!, boxOf(x.pts)] as const, filled: !!x.filled, more: (report.thick ?? []).reduce((n, y) => (y.i === x.i ? y.to - y.from : n), 0) }])) };
+  return { report, spots: new Map(bodies.map((x) => [x.i, boxOf(usedPts(x).map((p) => outof(sight, p)))])), before: first, ...(shown ? among(scene, shown, all, taken, bodies, sight) : sceneOf(scene, bodies, sight)), checks: own.flatMap((x) => (x.row < 0 ? [] : [{ i: x.i, node: x.node, was: placed.get(x.i)!, box: boxOf(usedPts(x).map((p) => outof(sight, p))), front: [before.get(x.i)!, boxOf(x.pts)] as const, filled: !!x.filled, more: (report.thick ?? []).reduce((n, y) => (y.i === x.i ? y.to - y.from : n), 0) }])) };
 }
 const UNIT: Frame = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 /**

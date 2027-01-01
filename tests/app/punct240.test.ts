@@ -827,6 +827,28 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/rowpaper.ts': [
     ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
   ],
+  // 636차 앞판의 줄과 틈 맞추기 — 무엇: 말(앞판의 이름은 번호를 붙인 파일 글), 이름들은 쉼표로 잇고, 틈의 크기와 곳 수는 괄호로 적는다
+  'app/frontview.ts': [
+    ["return put(joinMixed(l.map((f) => this.named(f)), ', '));", 'file'],
+    ["case 'frame': return mix`", 'dict'],
+    ["case 'nose': return mix`", 'dict'],
+    ["case 'tray': return mix`", 'dict'],
+    ["case 'thin': return mix`", 'dict'],
+    ["case 'gap': return mix`", 'dict'],
+    ["case 'lap': return mix`", 'dict'],
+    ["case 'cup': return mix`", 'dict'],
+    ['default: return swap ? mix`', 'dict'],
+    ["case 'out': return mix`", 'dict'],
+    ["case 'bite': return mix`", 'dict'],
+    ["case 'raster': return mix`", 'dict'],
+    ["case 'left': return mix`", 'dict'],
+    ['default: return mix`${who}: 두 앞판이', 'dict'],
+    ['const near = besideOf({ near:', 'dict'],
+    ['return l.map(({ gap, n }) => `${this.len(gap)} (', 'same'],
+    ["return [...(by[2] ? [`${edge}", 'same'],
+    ['const line = (keys: readonly string[], text: Mixed, on: boolean): HTMLElement =>', 'same'],
+    ["...(steps.length ? [h('h4', { class: 'nest-head' }, '앞면이 나온 깊이가", 'same'],
+  ],
   'app/rowview.ts': [
     ["const who = put(joinMixed([...(why === 'clash'", 'file'],
     ["case 'short': return mix`", 'dict'],
@@ -847,7 +869,10 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["return `${uiText(x.cut ? '따낸 자리' : '구멍')}", 'same'],
     ['const about = (what: string): string => mixText(mix`', 'same'],
     ['return out.map(({ own, was, now }) =>', 'file'],
-    ['const el = this.check(`hole-${x.i}-${x.nth}`', 'same'],
+    ["const el = this.check(`hole-${side ? 's' : ''}${x.i}-${x.nth}`", 'same'],
+    // 636차 벽의 것인지 알 수 없는 귀, 귀에서 만나는 옆 벽의 줄
+    ["case 'post': return mix`", 'dict'],
+    ["return mix`${put(['옆 벽의 줄'])}: ${put(this.rowName(row))}", 'dict'],
     // 635차 줄째로 높이와 깊이
     ["case 'over': return mix`", 'dict'],
     ["case 'atop': return mix`", 'dict'],
@@ -1431,7 +1456,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 633차 위에서 놓는 인덕션과 개수대, 조립 설명서의 조명과 전선: 사전 +14 · 같음 +11 · 수 +2 · 파일 글 +1
     // 634차 이어진 장의 폭 나누기: 사전 +14 · 같음 +4 · 파일 글 +3(까닭의 글은 resizeview.ts에서 sizetext.ts로 옮겨 그대로)
     // 635차 줄째로 높이와 깊이, SketchUp으로 되돌리기: 사전 +9 · 같음 +6 · 수 +1 · 화면에 적지 않음 +6
-    expect(counts).toEqual({ dict: 614, same: 151, num: 110, file: 76, code: 38 });
+    expect(counts).toEqual({ dict: 630, same: 155, num: 110, file: 77, code: 38 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

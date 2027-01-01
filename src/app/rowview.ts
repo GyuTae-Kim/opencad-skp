@@ -6,6 +6,7 @@
  * - 안 되면 열지 않는다: 나눌 수 없는 길이, 넣은 폭을 넘는 장, 줄어든 칸보다 긴 철물, 구멍 밑으로 들어온 옆판, 다른 가구와 겹치는 것을 까닭과 함께 말한다. 일부만 바꾼 가구는 내지 않는다
  * - 넣은 것은 처음 모형의 기억 하나다(keep). 크기를 바꾼 가구에서도 그 가구로 다시 셈한다. 뒤에 벽에 맞추고 구멍을 내면 폭을 나눈 가구의 끝에서 잰다(차례는 deeds.ts)
  * - 635차: 줄째로 높이나 깊이를 바꾼다. 바닥의 줄은 바닥에서 장의 윗면까지를 넣고, 걸레받이는 밑에, 상판과 그 위의 것은 윗면과 함께 간다. 위의 벽장과의 사이를 앞뒤로 말한다. 높이가 많이 다른 장(키 큰 장)은 그대로이고 장마다 고른다. 전에는 장마다 크기를 바꾸고 상판을 따로 맞춰야 했다
+ * - 636차: 귀에서 만나는 옆 벽의 줄도 한 번에 나눈다. 두 줄 모두 귀 쪽 끝을 그대로 둔다. 전에는 한 벽씩만 할 수 있어 ㄱ자로 이은 상판을 두 번에 나눠 고칠 길이 없었다
  * - 모형 파일은 고치지 않는다
  */
 import type { MeshFile } from '../convert/rules';
@@ -31,7 +32,7 @@ import { nameOf, num, save } from './partscsv';
 import { names, put } from './platetext';
 import { PAPERS } from './printscale';
 import type { PlateList, RowAsk, RowHole, RowReport, SizeAsk } from './protocol';
-import { askOf, changed, type Choice, deepOf, type Fail, type Member, type N, planRow, raise, raised, type RisePlan, type Row, type RowPlan, rowsOf, stays, tallOf, type Tier, usual } from './rowjob';
+import { askOf, changed, type Choice, cornered, deepOf, type Fail, type Member, type N, planRow, raise, raised, type RisePlan, type Row, type RowPlan, rowsOf, stays, tallOf, type Tier, usual } from './rowjob';
 import { type Mark, rowCsv, rowPage, type RowSheet, rowSvg, sizeRows, tableOf, TITLES } from './rowpaper';
 import { blankItem, filled, freshRow, type KeptRow, type RowItem } from './rowstore';
 import { besideOf } from './sizestore';
@@ -61,6 +62,8 @@ const KEY = '위가 처음, 아래가 바꾼 뒤입니다. 푸른 것은 폭이 
 const [GRAIN, GRAIN_IN, MOST] = [1, 25.4 / 16, 1e5];
 /** 한 번에 보일 부품의 줄 */
 const LINES = 40;
+/** 함께 바꿀 옆 벽의 줄. left: 귀가 이 줄과 그 줄의 왼쪽인가 */
+interface Side { row: Row; plan: RowPlan; left: [boolean, boolean] }
 interface Made { sign: string; file: MeshFile; ask: { row: RowAsk }; report: RowReport }
 
 export class RowView {
@@ -72,6 +75,8 @@ export class RowView {
   private failed: Mixed = [];
   private said: Mixed = [];
   private rows: Row[] | null = null;
+  /** 장이 하나뿐인 벽까지 모두: 귀에서 만나는 줄은 장이 하나여도 된다 */
+  private every: Row[] = [];
   private lay: Layout | null = null;
   private irons: { name: Mixed; own: readonly number[] }[] = [];
   /** 지은 것. 값을 고치면 낡는다(sign) */
@@ -144,6 +149,7 @@ export class RowView {
       if (!alive() || !rows) return;
       this.lay = placed.lay;
       // 나눌 것이 둘은 있어야 줄이다
+      this.every = rows;
       this.rows = rows.filter((r) => r.members.filter((m) => m.kind !== 'gap').length > 1);
     } catch (e) {
       console.error(e);
@@ -160,28 +166,36 @@ export class RowView {
   private itemOf(key: string): RowItem {
     return this.keep.kept?.row?.items.find((x) => x.key === key) ?? blankItem(key);
   }
-  private plan(row: Row): RowPlan {
+  private plan(row: Row, long = this.kept.long, left = this.side?.left[0]): RowPlan {
     const k = this.kept;
-    return planRow(row, { long: k.long, hold: k.hold, how: k.how, follow: k.follow, of: new Map(k.items.map((x): [string, Choice] => [x.key, x])) }, this.inch ? GRAIN_IN : GRAIN);
+    return planRow(row, { long, hold: left === undefined ? k.hold : left ? 'left' : 'right', how: k.how, follow: k.follow, of: new Map(k.items.map((x): [string, Choice] => [x.key, x])) }, this.inch ? GRAIN_IN : GRAIN);
+  }
+  /** 636차: 함께 나누기로 한 옆 벽의 줄. 귀 쪽 끝은 두 줄 모두 그대로다 */
+  private get side(): Side | null {
+    const [at, row] = [this.keep.kept?.row?.side, this.row];
+    const got = at && row ? cornered(row, this.every).find((x) => x.row.key === at.at) : undefined;
+    return got ? { row: got.row, plan: this.plan(got.row, at!.long, !got.ends[1]), left: [!got.ends[0], !got.ends[1]] } : null;
   }
   /** 635차: 줄째로 바꿀 높이와 깊이. 넣지 않았으면 null */
   private rise(row: Row): RisePlan | null {
     const { high = null, deep = null, hang = 'low', items } = this.kept;
-    return high === null && deep === null ? null : raise(row, this.rows!, { high, deep, hold: hang, still: new Map(items.flatMap((x) => (x.still === undefined ? [] : [[x.key, x.still] as const]))) });
+    return high === null && deep === null ? null : raise(row, this.every, { high, deep, hold: hang, still: new Map(items.flatMap((x) => (x.still === undefined ? [] : [[x.key, x.still] as const]))) });
   }
   /** 지금 넣은 값으로 안 되는 까닭들과, 바꾼 것이 있는가 */
-  private look2(row: Row): { plan: RowPlan; rise: RisePlan | null; fails: Fail[]; some: boolean } {
-    const [plan, rise] = [this.plan(row), this.rise(row)];
-    return { plan, rise, fails: [...plan.fails, ...(rise?.fails ?? [])], some: changed(plan) || raised(rise) };
+  private look2(row: Row): { plan: RowPlan; side: Side | null; rise: RisePlan | null; fails: Fail[]; some: boolean } {
+    const [plan, side, rise] = [this.plan(row), this.side, this.rise(row)];
+    return { plan, side, rise, fails: [...plan.fails, ...(side?.plan.fails ?? []), ...(rise?.fails ?? [])], some: changed(plan) || raised(rise) || (!!side && changed(side.plan)) };
   }
   private ironsIn(own: readonly number[]): number[][] {
     const mine = new Set(own);
     return this.irons.flatMap((x) => (x.own.length && x.own.every((i) => mine.has(i)) ? [[...x.own]] : []));
   }
-  private async ask(row: Row, plan: RowPlan, rise: RisePlan | null): Promise<RowAsk> {
+  private async ask(row: Row, plan: RowPlan, rise: RisePlan | null, side: Side | null = null): Promise<RowAsk> {
     const k = this.kept;
     const at = new Map(row.shared.map((x) => [this.furn.markOf(x.i), x.i] as const));
-    return askOf(row, plan, (own) => this.ironsIn(own), { flip: k.flip.flatMap(([id, nth]) => { const i = at.get(id); return i === undefined ? [] : [[i, nth] as [number, number]]; }), kits: await this.host.kits(), split: k.split, cut: k.cut }, rise);
+    // 옆 줄이 그대로면 이 줄만 짓는다
+    if (side && changed(side.plan)) { const also = await this.ask(side.row, side.plan, null); return { ...(await this.ask(row, plan, rise)), also }; }
+    return askOf(row, plan, (own) => this.ironsIn(own), { flip: (row === this.row ? k.flip : (k.side?.flip ?? [])).flatMap(([id, ...x]) => { const i = at.get(id); return i === undefined ? [] : [[i, ...x] as RowAsk['flip'][number]]; }), kits: await this.host.kits(), split: k.split, cut: k.cut, corners: cornered(row, this.every).map(({ ends: [end], deep }) => ({ end, deep })) }, rise);
   }
   /** 지금 넣은 값의 글: 지은 것이 낡았는지 본다 */
   private get sign(): string {
@@ -227,15 +241,17 @@ export class RowView {
     return unit ? [F(unitText(unit))] : m.kind === 'filler' ? ['필러'] : m.kind === 'gap' ? ['빈 자리'] : ['가구'];
   }
   /** 번호를 앞에 둔 이름. 다른 줄의 것은 번호가 없다 */
-  private named(key: string): Mixed {
-    const row = this.row!;
+  private named(key: string, row = this.row!): Mixed {
     const k = row.members.findIndex((m) => m.key === key);
+    const { side } = this;
+    if (k < 0 && side && row !== side.row && side.row.members.some((m) => m.key === key)) return mix`${put(['옆 벽'])} ${put(this.named(key, side.row))}`;
     const m = row.members[k] ?? row.others.find((x) => x.key === key);
     if (!m) { const no = /^u(\d+)$/.exec(key); const unit = no && this.furn.units.find((u) => u.no === Number(no[1])); return unit ? [F(unitText(unit))] : ['다른 가구']; }
     return k < 0 ? this.memberName(m) : mix`${F(fmtCount(k + 1))}. ${put(this.memberName(m))}`;
   }
   private rowName(r: Row): Mixed {
-    return joinMixed([[TIERS[r.tier]], mix`${put(this.memberName(r.members.find((m) => m.kind === 'unit') ?? r.members[0]!))} ~ ${put(this.memberName(r.members.filter((m) => m.kind === 'unit').at(-1) ?? r.members.at(-1)!))}`, [this.len(r.members.at(-1)!.x1)]]);
+    const [first, last] = [r.members.find((m) => m.kind === 'unit') ?? r.members[0]!, r.members.filter((m) => m.kind === 'unit').at(-1) ?? r.members.at(-1)!];
+    return joinMixed([[TIERS[r.tier]], first === last ? this.memberName(first) : mix`${put(this.memberName(first))} ~ ${put(this.memberName(last))}`, [this.len(r.members.at(-1)!.x1)]]);
   }
   private failText({ why, by, keys, i }: Fail): Mixed {
     const far = this.len(Math.abs(by));
@@ -265,6 +281,7 @@ export class RowView {
         case 'iron': return mix`${who}: 줄어든 칸의 옆판이나 칸막이로 ${far} 들어감. 폭이 정해진 것이면 그 장의 폭을 그대로 두고, 새 길이로 자르거나 바꿀 것이면 아래의 「줄어든 칸을 가로지르는 철물은 새 길이로 자르거나 바꾼다」를 켜세요`;
         case 'under': return j === undefined ? mix`${who}: 구멍의 밑으로 세운 판이 들어옴` : mix`${who}: 구멍의 밑에 새로 걸림: ${put(this.part(j))}, ${far}`;
         case 'bite': return mix`${put(joinMixed([this.part(i), ...(j === undefined ? [] : [this.part(j)])], ', '))}: 서로 ${far} 겹침`;
+        case 'post': return mix`${who}: 끝의 귀를 따낸 자리가 벽의 기둥인지 그 끝의 것인지 알 수 없는데 끝이 ${far} 옮겨 감. 끝과 함께 갈 자리면 아래에서 「그 자리에 둔다」를 끄고, 기둥이면 이 끝이 옮겨 가지 않게 폭을 나누세요`;
         case 'out': return mix`${who}: 구멍이 판의 끝에 걸치거나 ${far} 넘어감`;
         default: return joinMixed([[who], [HALTS[why]]]);
       }
@@ -292,7 +309,7 @@ export class RowView {
       f(k);
       k.at ||= this.row?.key ?? '';
       k.items = k.items.filter(filled);
-      return { row: k.items.length || k.long !== null || k.flip.length || k.high || k.deep || k.at !== (this.rows?.[0]?.key ?? '') ? k : undefined };
+      return { row: k.items.length || k.long !== null || k.flip.length || k.high || k.deep || k.side || k.at !== (this.rows?.[0]?.key ?? '') ? k : undefined };
     });
     this.said = [];
     this.failed = [];
@@ -347,15 +364,15 @@ export class RowView {
 
   // ───────────────────────── 넣는 칸 ─────────────────────────
 
-  private memberForm(m: Member, k: number, other: boolean): HTMLElement {
+  private memberForm(m: Member, k: number, other: boolean, row = this.row!): HTMLElement {
     const c = this.itemOf(m.key);
-    const id = other ? `o${k}` : `m${k}`;
+    const id = `${other ? 'o' : row === this.row ? 'm' : 's'}${k}`;
     const name = this.named(m.key);
     const about = (what: string): string => mixText(mix`${put(name)}: ${F(uiText(what))}`);
     return h('fieldset', { class: 'nest-lot row-lot', ...SKIP }, h('legend', {}, ...mixNodes(mix`${put(name)} ${F(this.len(m.x1 - m.x0))}`)), h('div', { class: 'nest-fields' },
       ...(other || m.pin ? [] : [this.number(`${id}-to`, '새 폭', c.to, false, (v) => void this.editItem(m.key, (x) => { x.to = v; }), about('새 폭')), this.check(`${id}-share`, '남는 것을 나눔', c.share, (on) => void this.editItem(m.key, (x) => { x.share = on; }), about('남는 것을 나눔'))]),
       ...(m.pin ? [] : [this.number(`${id}-lo`, '가장 좁은 폭', c.lo, true, (v) => void this.editItem(m.key, (x) => { x.lo = v; }), about('가장 좁은 폭')), this.number(`${id}-hi`, '가장 넓은 폭', c.hi, false, (v) => void this.editItem(m.key, (x) => { x.hi = v; }), about('가장 넓은 폭'))])),
-      ...(other || m.kind !== 'unit' ? [] : [this.check(`${id}-still`, '높이와 깊이는 그대로', stays(this.row!, m, new Map(c.still === undefined ? [] : [[m.key, c.still]])), (on) => void this.editItem(m.key, (x) => { x.still = on; }), about('높이와 깊이는 그대로'))]),
+      ...(other || m.kind !== 'unit' ? [] : [this.check(`${id}-still`, '높이와 깊이는 그대로', stays(row, m, new Map(c.still === undefined ? [] : [[m.key, c.still]])), (on) => void this.editItem(m.key, (x) => { x.still = on; }), about('높이와 깊이는 그대로'))]),
       ...(m.pin ? [hint('옆 벽까지 간 귀의 장이라 폭과 자리, 깊이를 바꾸지 않습니다.')] : []));
   }
   /** 635차: 줄째로 높이와 깊이. 지금의 것은 가장 많은 장의 값이다 */
@@ -379,17 +396,22 @@ export class RowView {
     if (!rows) return [hint(this.failed.length ? FAILED : '줄을 찾는 중…')];
     if (!row) return [hint('나란히 선 장이 둘 넘게 있는 줄을 찾지 못했습니다. 가구의 앞을 잘못 짚었으면 「치수 도면」에서 앞을 고르고, 벽이나 가전을 잘못 읽었으면 「설치도」에서 고르세요.')];
     const k = this.kept;
+    const [side, near] = [this.side, cornered(row, this.every)];
     const fold = (id: string, name: string, l: (Node | string)[]): HTMLElement => { const el = h('details', { class: 'nest-turns', open: this.folds[id] ?? true }, h('summary', { 'data-lineup': `fold-${id}` }, name), ...l); el.addEventListener('toggle', () => { this.folds[id] = el.open; }); return el; };
     return [
       h('div', { class: 'nest-fields' },
-        ...(rows.length > 1 ? [this.select('at', '어느 줄', rows.map((r): [string, Mixed] => [r.key, this.rowName(r)]), row.key, (v) => void this.edit((x) => { [x.at, x.long] = [v, null]; }, true, 'at'))] : []),
+        ...(rows.length > 1 ? [this.select('at', '어느 줄', rows.map((r): [string, Mixed] => [r.key, this.rowName(r)]), row.key, (v) => void this.edit((x) => { [x.at, x.long] = [v, null]; delete x.side; }, true, 'at'))] : []),
         this.number('long', '줄의 새 길이', k.long, false, (v) => void this.edit((x) => { x.long = v; })),
-        this.select('hold', '길이가 달라질 때 그대로 둘 끝', [['left', ['왼쪽 끝']], ['right', ['오른쪽 끝']]], k.hold, (v) => void this.edit((x) => { x.hold = v as KeptRow['hold']; })),
+        ...(near.length ? [this.select('side', '귀에서 만나는 옆 벽의 줄', [['', ['그대로 두기']], ...near.map((x): [string, Mixed] => [x.row.key, this.rowName(x.row)])], side?.row.key ?? '', (v) => void this.edit((x) => { if (v) x.side = { at: v, long: null, flip: [] }; else delete x.side; }, true, 'side'))] : []),
+        ...(side ? [this.number('side-long', '옆 벽 줄의 새 길이', k.side!.long, false, (v) => void this.edit((x) => { x.side!.long = v; }))] : []),
+        ...(side ? [] : [this.select('hold', '길이가 달라질 때 그대로 둘 끝', [['left', ['왼쪽 끝']], ['right', ['오른쪽 끝']]], k.hold, (v) => void this.edit((x) => { x.hold = v as KeptRow['hold']; }))]),
         this.select('how', '남는 것을 나누는 법', [['even', ['고르게']], ['ratio', ['지금 폭에 비례해']]], k.how, (v) => void this.edit((x) => { x.how = v as KeptRow['how']; })),
         this.select('split', '장 속의 칸을 나누는 법', [['even', ['고르게(같은 부품은 같게)']], ['ratio', ['지금 폭에 비례해']]], k.split, (v) => void this.edit((x) => { x.split = v as KeptRow['split']; }))),
       hint('줄의 길이를 비우면 지금 길이를 지킵니다. 바꿀 장에 새 폭을 넣고, 모자라거나 남는 만큼을 받을 장에 「남는 것을 나눔」을 켜세요. 아무것도 넣지 않은 장은 그대로입니다.'),
+      ...(side ? [hint('두 줄 모두 귀 쪽 끝을 그대로 두고 먼 끝으로 늘거나 줄입니다. 귀의 장은 옮기지 않습니다. 귀 옆에서 받을 몫이 있으면 그 옆의 장이나 필러에 「남는 것을 나눔」을 켜세요. ㄱ자로 이은 상판과 그 구멍은 두 벽의 장을 저마다 따라갑니다.')] : []),
       fold('rise', '줄째로 높이와 깊이', this.riseForm(row)),
       fold('members', '줄에 선 것(왼쪽부터)', row.members.map((m, i) => this.memberForm(m, i, false))),
+      ...(side ? [fold('side', '옆 벽의 줄에 선 것(왼쪽부터)', side.row.members.map((m, i) => this.memberForm(m, i, false, side.row)))] : []),
       ...(row.others.length ? [fold('others', '같은 벽의 다른 줄', [hint('이 줄의 끝과 선이 맞은 것만 함께 바뀝니다. 가장 좁은 폭과 넓은 폭을 넣으면 그것도 견줍니다.'), ...row.others.map((m, i) => this.memberForm(m, i, true))])] : []),
       ...(row.others.length ? [this.check('follow', '선이 맞은 다른 줄의 장도 함께 바꾼다', k.follow, (on) => void this.edit((x) => { x.follow = on; }))] : []),
       this.check('cut', '줄어든 칸을 가로지르는 철물은 새 길이로 자르거나 바꾼다', k.cut, (on) => void this.edit((x) => { x.cut = on; })),
@@ -431,7 +453,7 @@ export class RowView {
   /** 벽장과의 사이와, 높이가 달라지면 문과 서랍의 나뉨이 장마다 따로 늘어나는 것 */
   private spaceText({ space, rows }: RisePlan): Mixed[] {
     const first = rows[0];
-    const fronts: Mixed[] = rows.flatMap((x) => x.units).filter(({ up }) => Math.abs(up[1] - up[0]) > 0.005).length > 1 ? [['문과 서랍의 앞판은 장마다 따로 고르게 늘거나 줄어듭니다. 나뉨이 다른 장끼리는 맞던 줄이 어긋날 수 있으니 지어 본 뒤 확인하세요.']] : [];
+    const fronts: Mixed[] = rows.flatMap((x) => x.units).filter(({ up }) => Math.abs(up[1] - up[0]) > 0.005).length > 1 ? [['문과 서랍의 앞판은 장마다 따로 고르게 늘거나 줄어듭니다. 나뉨이 다른 장끼리는 맞던 줄이 어긋날 수 있으니, 이 줄로 본 다음 「앞판의 줄과 틈 맞추기」에서 맞추세요.']] : [];
     if (!space) return fronts;
     const far = Math.abs(space[1] - space[0]) < 0.005 ? this.len(space[0]) : `${this.n(space[0])} → ${this.len(space[1])}`;
     const what = first!.row.tier === 'floor' ? '이 줄의 윗면(상판)과 위의 벽장 사이' : '이 줄의 밑면과 아래 장 사이';
@@ -442,7 +464,7 @@ export class RowView {
     // 처음에 긴 쪽부터. 새 크기도 같은 차례로 적어야 어느 쪽이 달라졌는지 보인다
     const size = (v: readonly number[], was: readonly number[]): string => { const [a, b, c] = [0, 1, 2].sort((p, q) => was[q]! - was[p]!).map((k) => v[k]!); return `${this.n(a!)} × ${this.n(b!)} × ${this.len(c!)}`; };
     const out: { row: number; was: readonly number[]; now: readonly number[]; own: number[] }[] = [];
-    for (const x of r.boxes ?? []) {
+    for (const x of this.boxes(r)) {
       if (x.was.every((v, c) => Math.abs(v - x.now[c]!) <= 0.05)) continue;
       const row = this.furn.aparts[x.i]?.row ?? -1;
       // 반올림의 경계에서 갈리지 않게 허용 안에서 바로 견준다
@@ -451,8 +473,24 @@ export class RowView {
     }
     return out.map(({ own, was, now }) => ({ own, line: [[...new Set(own.map((i) => mixText(this.part(i))))].join(', '), fmtCount(own.length), size(was, was), size(now, was)] }));
   }
-  private picture(row: Row, plan: RowPlan, rise: RisePlan | null): string {
-    const r = this.report;
+  /** 636차: 두 줄에서 달라진 부품의 크기. 두 줄에 걸친 것(ㄱ자로 이은 상판)은 앞의 줄을 고친 다음 옆 줄에서 또 달라졌다 */
+  private boxes(r: RowReport): NonNullable<RowReport['boxes']> {
+    const out = [...(r.boxes ?? [])];
+    const [a, b] = [this.row!.right, this.side?.row.right];
+    const square = !!b && Math.abs(a[0] * b[0] + a[1] * b[1]) < 1e-3;
+    for (const x of r.also?.boxes ?? []) {
+      const k = out.findIndex((q) => q.i === x.i);
+      // 직각인 귀에서 옆 벽의 폭은 이 줄의 깊이다
+      if (k >= 0 && square) out[k] = { ...out[k]!, now: [x.now[1], x.now[0], x.now[2]] }; else out.push(x);
+    }
+    return out;
+  }
+  /** 두 줄에서 살필 것 */
+  private notes(r: RowReport): Mixed[] {
+    const two = r.also?.flips ?? [];
+    return [...noteTexts({ ...r, flips: [...r.flips.filter((i) => !two.includes(i)), ...two.filter((i) => !r.flips.includes(i))] }, this.words), ...(r.also ? noteTexts({ ...r.also, flips: [] }, this.words) : [])];
+  }
+  private picture(row: Row, plan: RowPlan, rise: RisePlan | null, r: RowReport | null = this.report): string {
     const edge = (x: number): number => { const m = [...plan.main].filter((p) => p.m.kind !== 'gap'); const near = m.flatMap((p) => [[p.m.x0, p.at], [p.m.x1, p.at + p.by]] as const).sort((p, q) => Math.abs(p[0] - x) - Math.abs(q[0] - x))[0]; return near ? near[1] : 0; };
     const grown = new Map(r?.boxes?.map((b) => [b.i, b.now[0] - b.was[0]] as const));
     const seen = row.shared.filter((x) => x.set === undefined && x.box.u1 - x.box.u0 > 100);
@@ -466,26 +504,27 @@ export class RowView {
     const said = h('p', { class: 'cmp-status', role: 'status', ...SKIP }, ...mixNodes(busy === 'look' ? ['줄을 찾는 중…'] : busy === 'make' ? ['줄을 짓는 중…'] : this.said));
     const wrong = failed.length ? [h('p', { class: 'nest-error', role: 'alert', ...SKIP }, ...mixNodes(failed))] : [];
     if (!row) return [...wrong, said];
-    const { plan, rise, fails, some } = this.look2(row);
+    const { plan, side, rise, fails, some } = this.look2(row);
     const [was, now] = plan.long;
     const report = this.report;
-    const halted = report ? [...report.stops.map((x) => stopText(x, this.words)), ...this.halts(report), ...this.bites(report)] : [];
-    const blinds = this.blindText(plan);
+    const halted = report ? [report, ...(report.also ? [report.also] : [])].flatMap((r) => [...r.stops.map((x) => stopText(x, this.words)), ...this.halts(r), ...this.bites(r)]) : [];
+    const blinds = [...this.blindText(plan), ...(side ? this.blindText(side.plan) : [])];
     const list = (l: readonly Mixed[], cls = ''): HTMLElement => h('ul', { class: `nest-lots${cls}`, ...SKIP }, ...l.map((m) => h('li', {}, ...mixNodes(m))));
-    const notes = report && !halted.length ? noteTexts(report, this.words) : [];
+    const notes = report && !halted.length ? this.notes(report) : [];
     const cuts = report && !halted.length ? this.cuts(report) : [];
     const note = this.host.note?.() ?? [];
     const table = (key: 'widths' | 'sizes' | 'parts' | 'holes', rows: readonly (readonly string[])[]): HTMLElement => h('div', { class: 'sets-table row-table', ...SKIP }, tableOf(key, rows));
     return [
       h('h4', { class: 'nest-head' }, TITLES.widths),
-      h('p', { class: fails.length || halted.length ? 'fit-no' : '', ...SKIP }, h('b', {}, ...mixNodes(mix`줄의 길이 ${F(Math.abs(now - was) < 0.005 ? this.len(was) : `${this.n(was)} → ${this.len(now)}`)}`)), ' ', uiText(plan.fails.length ? '이대로는 나눌 수 없음' : fails.length ? '이대로는 지을 수 없음' : !some ? '아직 바꾼 것이 없음' : halted.length ? '이대로는 지을 수 없음' : report ? (blinds.length ? '지을 수 있으나 견주지 않은 것이 있음' : '지을 수 있음') : changed(plan) ? '폭을 나눌 수 있음. 지어 보면 판과 구멍까지 확인합니다' : '높이와 깊이를 바꿀 수 있음. 지어 보면 판과 구멍까지 확인합니다')),
+      h('p', { class: fails.length || halted.length ? 'fit-no' : '', ...SKIP }, h('b', {}, ...mixNodes(mix`줄의 길이 ${F(Math.abs(now - was) < 0.005 ? this.len(was) : `${this.n(was)} → ${this.len(now)}`)}`)), ' ', uiText(plan.fails.length || side?.plan.fails.length ? '이대로는 나눌 수 없음' : fails.length ? '이대로는 지을 수 없음' : !some ? '아직 바꾼 것이 없음' : halted.length ? '이대로는 지을 수 없음' : report ? (blinds.length ? '지을 수 있으나 견주지 않은 것이 있음' : '지을 수 있음') : changed(plan) || (side && changed(side.plan)) ? '폭을 나눌 수 있음. 지어 보면 판과 구멍까지 확인합니다' : '높이와 깊이를 바꿀 수 있음. 지어 보면 판과 구멍까지 확인합니다')),
       ...(fails.length ? [list(fails.map((x) => this.failText(x)), ' niche-bad')] : []),
       ...(halted.length ? [list(halted, ' niche-bad')] : []),
       ...(some && blinds.length ? [list(blinds)] : []),
       table('widths', this.widths(plan)),
+      ...(side ? [h('h4', { class: 'nest-head', ...SKIP }, ...mixNodes(this.sideHead(side))), table('widths', this.widths(side.plan))] : []),
       ...(rise ? [h('h4', { class: 'nest-head' }, TITLES.sizes), table('sizes', sizeRows(this.sizes(rise))), ...this.spaceText(rise).map((m) => h('p', { ...SKIP }, ...mixNodes(m)))] : []),
-      ...(some ? [h('div', { class: 'row-pic', 'aria-hidden': 'true', html: this.picture(row, plan, rise) }), hint(KEY)] : []),
-      ...(report?.holes.length ? [h('h4', { class: 'nest-head' }, TITLES.holes), hint('구멍은 밑의 장을 따라가고, 상판의 변을 따낸 자리는 벽의 기둥으로 보아 그 자리에 둡니다. 창이나 벽에 맞춘 구멍이면 그 자리에 두게 고르세요.'), h('ul', { class: 'nest-lots row-holes', ...SKIP }, ...report.holes.map((x) => h('li', {}, this.holeLine(x))))] : []),
+      ...(some ? [h('div', { class: 'row-pic', 'aria-hidden': 'true', html: this.picture(row, plan, rise) }), ...(side ? [h('div', { class: 'row-pic', 'aria-hidden': 'true', html: this.picture(side.row, side.plan, null, report?.also ?? null) })] : []), hint(KEY)] : []),
+      ...(report && (report.holes.length || report.also?.holes.length) ? [h('h4', { class: 'nest-head' }, TITLES.holes), hint('구멍과 상판의 앞을 따낸 자리는 밑의 장을 따라가고, 벽 쪽을 따낸 자리는 벽의 기둥으로 보아 그 자리에 둡니다. 창이나 벽에 맞춘 구멍이면 그 자리에 두게 고르세요.'), h('ul', { class: 'nest-lots row-holes', ...SKIP }, ...report.holes.map((x) => h('li', {}, this.holeLine(x))), ...(report.also?.holes ?? []).map((x) => h('li', {}, this.holeLine(x, true))))] : []),
       ...(notes.length ? [h('h4', { class: 'nest-head' }, '살필 것'), list(notes)] : []),
       ...(cuts.length ? [h('h4', { class: 'nest-head' }, TITLES.parts), ...this.parted(cuts)] : []),
       h('p', { class: 'hint' }, PROMISE),
@@ -515,11 +554,15 @@ export class RowView {
     const more = moreBtn(cuts.length, to, LINES, (from, end) => { this.shown = end; const first = add(from); for (let k = from + 1; k < end; k++) add(k); return first; });
     return [ul, ...(more ? [more] : [])];
   }
-  private holeLine(x: RowHole): HTMLElement {
+  /** 옆 벽의 줄의 이름과 길이 */
+  private sideHead({ row, plan: { long: [was, now] } }: Side): Mixed {
+    return mix`${put(['옆 벽의 줄'])}: ${put(this.rowName(row))}${F(Math.abs(now - was) < 0.005 ? '' : ` → ${this.len(now)}`)}`;
+  }
+  /** side: 옆 벽의 줄을 앞에서 본 것이다 */
+  private holeLine(x: RowHole, side = false): HTMLElement {
     const id = this.furn.markOf(x.i);
-    const turned = this.kept.flip.some(([q, n]) => q === id && n === x.nth);
-    const say = mixText(joinMixed([this.part(x.i), [F(this.holeText(x))], ...(x.stay ? [] : [[F(`${uiText('옮김')} ${this.by(x.by)}`)] as Mixed])]));
-    const el = this.check(`hole-${x.i}-${x.nth}`, '그 자리에 둔다', !!x.stay, () => void this.edit((k) => { k.flip = turned ? k.flip.filter(([q, n]) => q !== id || n !== x.nth) : [...k.flip, [id, x.nth]]; }).then(() => this.tryOut()), `${say}: ${uiText('그 자리에 둔다')}`);
+    const say = mixText(joinMixed([...(side ? [['옆 벽의 줄'] as Mixed] : []), this.part(x.i), [F(this.holeText(x))], ...(x.stay ? [] : [[F(`${uiText('옮김')} ${this.by(x.by)}`)] as Mixed])]));
+    const el = this.check(`hole-${side ? 's' : ''}${x.i}-${x.nth}`, '그 자리에 둔다', !!x.stay, () => void this.edit((k) => { const at = side ? k.side! : k; at.flip = [...at.flip.filter(([q, n]) => q !== id || n !== x.nth), [id, x.nth, x.stay ? 0 : 1]]; }).then(() => this.tryOut()), `${say}: ${uiText('그 자리에 둔다')}`);
     return h('div', {}, h('span', {}, say), el);
   }
 
@@ -542,7 +585,7 @@ export class RowView {
     if (this.fresh) return this.fresh;
     const { row } = this;
     if (this.busy || !row) return null;
-    const { plan, rise, fails, some } = this.look2(row);
+    const { plan, side, rise, fails, some } = this.look2(row);
     if (this.bad.size) { this.failed = ['읽지 못한 칸을 먼저 고치세요.']; return null; }
     if (fails.length || !some) { this.failed = [some ? '나눌 수 없는 까닭을 먼저 고치세요.' : '새 폭이나 줄의 새 길이, 높이, 깊이 가운데 하나를 먼저 넣으세요.']; return null; }
     const turn = ++this.turn;
@@ -551,14 +594,14 @@ export class RowView {
     [this.busy, this.failed, this.said, this.stuck] = ['make', [], [], null];
     this.redraw();
     try {
-      const ask = { row: await this.ask(row, plan, rise) };
+      const ask = { row: await this.ask(row, plan, rise, side) };
       if (!alive()) return null;
       const file = await this.host.make(ask, (f) => { const bar = this.body?.querySelector('progress'); if (bar && alive()) bar.value = f; });
       if (!alive()) return null;
       this.busy = '';
       if ('why' in file) this.failed = file.why;
       else if (!file.rowed) this.failed = ['가구를 짓지 못했습니다.'];
-      else if (!file.made || this.bites(file.rowed).length) this.stuck = { sign, report: file.rowed };
+      else if (!file.made || this.bites(file.rowed).length || (file.rowed.also && this.bites(file.rowed.also).length)) this.stuck = { sign, report: file.rowed };
       else return (this.made = { sign, file, ask, report: file.rowed });
     } catch (e) {
       console.error(e);
@@ -578,7 +621,7 @@ export class RowView {
       this.redraw();
       return false;
     }
-    const name = mixText(joinMixed([[F(baseName(this.d.name).replace(/\.[^./\\]+$/, ''))], [changed(this.plan(this.row)) ? '줄의 폭을 나눈 것' : '줄의 높이나 깊이를 바꾼 것']]));
+    const name = mixText(joinMixed([[F(baseName(this.d.name).replace(/\.[^./\\]+$/, ''))], [changed(this.plan(this.row)) || (this.side && changed(this.side.plan)) ? '줄의 폭을 나눈 것' : '줄의 높이나 깊이를 바꾼 것']]));
     const key = JSON.stringify(made.ask);
     if (!gather) { this.redraw(); this.host.open(made.file, name, key, made.ask); return true; }
     const turn = this.turn;
@@ -594,11 +637,12 @@ export class RowView {
 
   private sheet(): RowSheet {
     const row = this.row!;
-    const [plan, rise, { report }] = [this.plan(row), this.rise(row), this.fresh!];
+    const [plan, side, rise, { report }] = [this.plan(row), this.side, this.rise(row), this.fresh!];
+    const holes = (r: RowReport | undefined, more: Mixed[]): [string, string, string][] => (r?.holes ?? []).map((x) => [mixText(joinMixed([...more, this.part(x.i)])), this.holeText(x), x.stay ? uiText('그 자리에 둔다') : this.by(x.by)]);
     return {
       title: this.d.name, line: mixText(joinMixed([this.rowName(row), ...(Math.abs(plan.long[1] - plan.long[0]) < 0.005 ? [] : [[F(`→ ${this.len(plan.long[1])}`)] as Mixed])])), state: uiText(PROMISE),
-      widths: this.widths(plan), sizes: rise ? this.sizes(rise) : [], parts: this.cuts(report).map((x) => x.line), holes: report.holes.map((x) => [mixText(this.part(x.i)), this.holeText(x), x.stay ? uiText('그 자리에 둔다') : this.by(x.by)]),
-      notes: [...(rise ? this.spaceText(rise) : []), ...this.blindText(plan), ...noteTexts(report, this.words)].map(mixText), svg: this.picture(row, plan, rise),
+      widths: [...this.widths(plan), ...(side ? this.widths(side.plan).map(([no, name, ...x]): RowSheet['widths'][number] => [`${uiText('옆 벽')} ${no}`.trim(), name, ...x]) : [])], sizes: rise ? this.sizes(rise) : [], parts: this.cuts(report).map((x) => x.line), holes: [...holes(report, []), ...holes(report.also, [['옆 벽의 줄']])],
+      notes: [...(rise ? this.spaceText(rise) : []), ...(side ? [this.sideHead(side)] : []), ...this.blindText(plan), ...(side ? this.blindText(side.plan) : []), ...this.notes(report)].map(mixText), svg: this.picture(row, plan, rise) + (side ? this.picture(side.row, side.plan, null, report.also ?? null) : ''),
     };
   }
   private print(): void {

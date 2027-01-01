@@ -9,6 +9,7 @@
  * - 다른 줄의 것: 그 끝이 이 줄의 끝과 맞아 있으면(ALIGN) 함께 간다. 그래서 선이 맞은 벽장의 폭도 바뀐다. 맞지 않은 끝은 그 자리에 있다
  * - 앱은 가장 좁은 폭과 철물의 폭을 모른다. 넣지 않은 것은 견주지 않고 그렇다고 말한다(blinds). 안 되면 까닭과 모자란 길이를 준다(fails): 일부만 바꾸지 않는다
  * - 635차: 줄째로 높이나 깊이를 바꾼다(raise). 바닥의 줄은 바닥에서 장의 윗면까지를 같게 하고 밑은 그대로, 뒤는 벽에 그대로 둔다. 걸레받이는 밑에 남고 상판과 그 위의 것은 윗면을 따라가며, 상판의 앞 내민 길이를 지킨다. 높이는 옆 벽으로 이어진 줄도 함께 바꾼다(linked). 높이가 많이 다른 장(키 큰 장)은 그대로 두고, 사람이 저마다 고칠 수 있다. 바꾸는 장과 그대로인 장에 함께 걸친 판이 있으면 안 된다고 말한다
+ * - 636차: 귀에서 만나는 옆 벽의 줄(cornered)도 함께 나눈다. 두 줄 모두 귀 쪽 끝을 그대로 두고 먼 끝으로 늘거나 준다. 귀의 장은 옮기지도 바꾸지도 않는다: 귀 옆에서 늘거나 준 몫은 사람이 「남는 것을 나눔」을 켠 장이나 필러가 받는다
  * - 일의 양: 부품의 삼각형 한 번, 줄에 선 것의 수의 제곱, 함께 쓰는 판의 수 × 장의 수
  */
 import { type Box, boxIn, hullOf, type Layout, type Thing } from './install';
@@ -297,6 +298,26 @@ export function planRow(row: Row, want: Want, grain = 0): RowPlan {
   if (room !== null && now - was > room + 0.5) fails.push({ why: 'wall', by: now - was - room, keys: [] });
   return { main, others, long: [was, now], fails, blinds };
 }
+// ───────────────────────── 636차: 귀에서 만나는 줄 ─────────────────────────
+
+/** 귀에서 만난 것으로 볼 두 끝의 사이(귀의 필러까지), 옆 벽의 장의 앞면에서 이만큼까지는 귀의 것으로 볼 거리(상판의 내민 길이까지, mm) */
+const [ELBOWS, NOSE] = [150, 60];
+/** 귀에서 만나는 옆 벽의 줄들. ends: 이 줄과 그 줄에서 귀가 있는 끝(0 왼쪽, 1 오른쪽), deep: 이 줄의 그 끝에서 옆 벽의 줄이 차지한 데까지. 나란한 줄과 높이가 다른 줄은 아니다 */
+export function cornered(row: Row, rows: readonly Row[]): { row: Row; ends: [0 | 1, 0 | 1]; deep: number }[] {
+  /** 그 끝의 세로 선. 앞뒤로는 줄의 장이 차지한 데까지다(끝의 것이 얇은 필러일 수 있다) */
+  const tip = (r: Row, e: 0 | 1): Box => { const l = r.members.filter((m) => m.kind !== 'gap'); const { box } = (e ? l.at(-1) : l[0])!; const { v0, v1 } = hullOf([box, ...unitsOf(r).filter((m) => !m.pin).map((m) => m.box)]); return { ...box, v0, v1, ...(e ? { u0: box.u1 } : { u1: box.u0 }) }; };
+  const wider = (b: Box): Box => ({ ...b, u0: b.u0 - ELBOWS, u1: b.u1 + ELBOWS, v0: b.v0 - ELBOWS, v1: b.v1 + ELBOWS });
+  return rows.flatMap((q) => {
+    if (q === row || q.tier !== row.tier || Math.abs(row.right[0] * q.right[0] + row.right[1] * q.right[1]) > 0.9) return [];
+    for (const e of [0, 1] as const) for (const f of [0, 1] as const) if (beside(row, wider(tip(row, e)), q, tip(q, f))) {
+      const edge = e ? tip(row, e).u1 : tip(row, e).u0;
+      // 그 줄의 장들의 네 귀 가운데 이 줄을 따라 가장 멀리 나온 데
+      const far = unitsOf(q).filter((m) => !m.pin).flatMap(({ box: b }) => [b.u0, b.u1].flatMap((u) => [b.v0, b.v1].map((v) => (u * q.right[0] + v * q.front[0]) * row.right[0] + (u * q.right[1] + v * q.front[1]) * row.right[1]))).reduce((m, x) => Math.max(m, e ? edge - x : x - edge), 0);
+      return [{ row: q, ends: [e, f] as [0 | 1, 0 | 1], deep: far + NOSE }];
+    }
+    return [];
+  });
+}
 /** 바꾼 것이 하나라도 있나 */
 export const changed = ({ main, others }: Pick<RowPlan, 'main' | 'others'>): boolean => [...main, ...others].some((p) => Math.abs(p.by) > EPS || Math.abs(p.at) > EPS);
 
@@ -439,7 +460,7 @@ export const raised = (p: RisePlan | null): boolean => !!p?.rows.some((r) => r.u
 // ───────────────────────── 짓기 ─────────────────────────
 
 /** 워커에 맡길 것. irons: 그 부품들 가운데 철물 하나하나 */
-export function askOf(row: Row, plan: RowPlan, irons: (own: readonly number[]) => number[][], more: Pick<RowAsk, 'flip' | 'kits'> & { split: SizeSplit['how'] & ('even' | 'ratio'); cut: boolean }, /** 635차: 줄째로 바꿀 높이와 깊이 */ rise: RisePlan | null = null): RowAsk {
+export function askOf(row: Row, plan: RowPlan, irons: (own: readonly number[]) => number[][], more: Pick<RowAsk, 'flip' | 'kits' | 'corners'> & { split: SizeSplit['how'] & ('even' | 'ratio'); cut: boolean }, /** 635차: 줄째로 바꿀 높이와 깊이 */ rise: RisePlan | null = null): RowAsk {
   const moved = plan.others.some((p) => Math.abs(p.by) > EPS || Math.abs(p.at) > EPS);
   const member = (tier: number) => ({ m, by, at }: Placed): RowAsk['members'] => {
     if (m.kind === 'gap') return [];
@@ -457,6 +478,6 @@ export function askOf(row: Row, plan: RowPlan, irons: (own: readonly number[]) =
     right: row.right, front: row.front, kits: more.kits, flip: more.flip,
     members: [...plan.main.flatMap(member(0)), ...(moved ? plan.others.flatMap(member(1)) : []), ...sides.flatMap((r, k) => [...r.units, ...r.fillers].filter((x) => x.up.some((v) => Math.abs(v) > EPS)).flatMap((x) => member(2 + k)({ m: x.m, by: 0, at: 0 })))],
     shared: [...row.shared.flatMap(({ i, on, set }) => (on && !moved && !Object.keys(also(i)).length ? [] : [{ i, tier: on, ...(set === undefined ? {} : { set }), ...also(i) }])), ...sides.flatMap((r, k) => r.shared.filter((x) => x.up.some((v) => Math.abs(v) > EPS) && !row.shared.some((s) => s.i === x.s.i)).map(({ s: { i, set } }) => ({ i, tier: 2 + k, ...(set === undefined ? {} : { set: 1000 * (k + 1) + set }), ...also(i) })))],
-    ...(more.cut ? { cut: true as const } : {}),
+    ...(more.cut ? { cut: true as const } : {}), ...(more.corners?.length ? { corners: more.corners } : {}),
   };
 }

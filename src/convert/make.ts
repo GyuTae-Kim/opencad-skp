@@ -36,6 +36,7 @@ export class MeshMaker {
     if (r.made) out.made = r.made;
     if (r.fitted) out.fitted = r.fitted;
     if (r.rowed) out.rowed = r.rowed;
+    if (r.faced) out.faced = r.faced;
     if (r.back) out.back = r.back;
     if (r.cab) out.cab = r.cab;
     if (r.run) out.run = r.run;

@@ -129,6 +129,9 @@ const LATE: Record<string, string> = {
   // 635차
   'src/app/platesview.ts ./backview': 'SketchUp으로 되돌리기 — loadFailed(〃)',
   'src/convert/platesjob.ts ./backjob': 'SketchUp으로 되돌려 줄 파일 짓기(워커) — 그 묶음의 까닭 줄(platesview.ts makeAs의 catch)',
+  // 636차
+  'src/app/platesview.ts ./frontview': '앞판의 줄과 틈 맞추기 — loadFailed(〃)',
+  'src/convert/platesjob.ts ./fronts': '앞판을 맞춘 가구의 셈(워커) — 그 묶음의 까닭 줄(platesview.ts makeAs의 catch)',
   // 630차
   'src/app/platesview.ts ./nicheview': '가전이 들어갈 자리 — loadFailed(〃)',
   // 627차

@@ -10,7 +10,7 @@ import { PlatesView } from '../../src/app/platesview';
 import type { FitAsk, PastAsk, PlateList, RowAsk, SizeAsk } from '../../src/app/protocol';
 import { fittedPlates, sceneToPlates, sizedPlates } from '../../src/convert/platesjob';
 import type { MeshFile } from '../../src/convert/rules';
-import { cabinet, type Group, kitchen, type Part } from '../deedents';
+import { cabinet, ell, type Group, kitchen, type Part } from '../deedents';
 import { type Scene, scopeOf } from '../finishents';
 import { rect, rowed, type Solid } from '../rowents';
 
@@ -140,4 +140,23 @@ it('크기를 바꾼 가구에 이어서 한다', async () => {
   await wait(() => expect(texts('.deeds li small').filter(Boolean)).toEqual(['완료', '완료']));
   // C의 밑판: 폭 564 − 60, 깊이 540
   expect([sizes(/C밑판/), sizes(/A밑판/), kept().deeds]).toEqual([['C밑판 ×1 540×504×18'], ['A밑판 ×1 624×560×18'], ['size', 'row']]);
+});
+
+it('636차: 귀에서 만나는 옆 벽의 줄도 한 번에 바꾼다. ㄱ자로 이은 상판은 두 벽의 끝까지 가고, 옆 벽이 안 되면 그 줄의 이름으로 말한다', async () => {
+  await open(ell());
+  expect(at<HTMLSelectElement>('side').options.length).toBe(2);
+  at<HTMLSelectElement>('side').selectedIndex = 1;
+  at('side').dispatchEvent(new Event('change'));
+  await wait(() => at('s0-to'));
+  // 귀 쪽 끝은 저절로 그대로라 고를 것이 없다
+  expect(document.querySelector('[data-lineup="hold"]')).toBe(null);
+  type('m1-to', '900');
+  type('long', '1800');
+  type('s0-to', '1060');
+  await wait(() => expect(texts('.lineup .niche-bad li')).toEqual(['60 mm 모자랍니다. 「남는 것을 나눔」을 켠 장이 없습니다.']));
+  type('side-long', '1060');
+  await press('open');
+  await wait(() => $('.plate-back'));
+  // 상판 1,700 × 1,640 → 1,800 × 1,700. 귀의 A장은 그대로다
+  expect([sizes(/상판/), sizes(/A밑판/), sizes(/B밑판/), sizes(/C밑판/), kept().row?.side]).toEqual([['상판 ×1 1800×1700×30'], ['A밑판+B밑판 ×2 864×560×18'], ['A밑판+B밑판 ×2 864×560×18'], ['C밑판 ×1 1024×560×18'], { at: kept().row!.side!.at, long: 1060, flip: [] }]);
 });
