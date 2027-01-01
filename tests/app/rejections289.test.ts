@@ -313,10 +313,16 @@ const VOID_SITES: Record<string, How> = {
   // 632차: 조명 · 구멍 · 상판 · 벽의 run과 plan은 마지막에 시작한 셈을 적어 두고 look · cut을 부른다(그 안에서 받는다)
   // 632차: 가구 속의 조명의 조각 받기(〃), 셈하기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다), 홈과 구멍을 낸 가구 짓기(try·catch — 까닭은 그 묶음에)
   'platesview.ts this.toggleLights': { n: 2, inner: [['src/app/platesview.ts', 'getLights', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
-  'lightview.ts this.run': { n: 7, inner: [['src/app/lightview.ts', 'look', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = \[FAILED\];/]] },
+  'lightview.ts this.run': { n: 8, inner: [['src/app/lightview.ts', 'look', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = \[FAILED\];/]] },
   'lightview.ts this.keep.remember': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'lightview.ts this.editKept': { n: 12, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'lightview.ts this.build': { n: 2, inner: [['src/app/lightview.ts', 'build', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
+  // 633차: 위에서 놓는 인덕션과 개수대의 조각 받기(〃), 셈하기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다), 구멍을 낸 가구 짓기(try·catch — 까닭은 그 묶음에)
+  'platesview.ts this.toggleDrops': { n: 2, inner: [['src/app/platesview.ts', 'getDrops', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'dropview.ts this.run': { n: 9, inner: [['src/app/dropview.ts', 'look', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = \[FAILED\];/]] },
+  'dropview.ts this.keep.remember': { n: 2, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'dropview.ts this.editKept': { n: 5, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'dropview.ts this.build': { n: 2, inner: [['src/app/dropview.ts', 'build', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
   // 630차: 가전이 들어갈 자리의 조각 받기(〃), 칸 찾기와 놓아 보기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다), 표 읽기(try·catch — 까닭은 상태 글로), 3D에서 고른 둘레(셈만 — 던지지 않는다)
   'platesview.ts this.toggleNiches': { n: 2, inner: [['src/app/platesview.ts', 'getNiches', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'nicheview.ts this.run': { n: 6, inner: [['src/app/nicheview.ts', 'run', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = true;/]] },

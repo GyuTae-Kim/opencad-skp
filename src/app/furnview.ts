@@ -30,6 +30,7 @@ import { carryLaid, cutKeys, type Laid, mergeLaid, renewed, tidy } from './laid'
 import { lastingFit } from './fitstore';
 import { lastingHung } from './hingestore';
 import { lastingHoles } from './holestore';
+import { lastingDrop } from './dropstore';
 import { lastingHang } from './hangstore';
 import { lastingLight } from './lightstore';
 import { lastingSeats } from './nichestore';
@@ -110,7 +111,7 @@ export interface Trimmed {
   cut: Cut | null;
 }
 /** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것, 재료비에 넣은 값(598차), 고친 조립 차례(603차), 고른 경첩의 쪽과 견적서에 적은 것(605차) */
-type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'shelves' | 'match' | 'quote' | 'finish' | 'load' | 'install' | 'fit' | 'lead' | 'paint' | 'hung' | 'holes' | 'tops' | 'rails' | 'deeds' | 'size' | 'niches' | 'hang' | 'light'>;
+type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'shelves' | 'match' | 'quote' | 'finish' | 'load' | 'install' | 'fit' | 'lead' | 'paint' | 'hung' | 'holes' | 'tops' | 'rails' | 'deeds' | 'size' | 'niches' | 'hang' | 'light' | 'drop'>;
 
 /** 다른 기기에서 온 조립 차례와 경첩의 쪽. mine: 이 파일에서 저장한 것인가 */
 const handed = ({ steps, ways, match, load, install, hung, holes, tops, rails }: Kept, mine: boolean): Pick<Kept, 'steps' | 'ways' | 'match' | 'load' | 'install' | 'hung' | 'holes' | 'tops' | 'rails'> => { const [s, w, m, i, g, o, t, r] = mine ? [steps, ways, match, install, hung, holes, tops, rails] : [lasting(steps), lastingWays(ways), lastingMatch(match), lastingInstall(install), lastingHung(hung), lastingHoles(holes), lastingTops(tops), lastingRails(rails)]; return { ...(g ? { hung: g } : {}), ...(o ? { holes: o } : {}), ...(t ? { tops: t } : {}), ...(r ? { rails: r } : {}), ...(s ? { steps: s } : {}), ...(w ? { ways: w } : {}), ...(m ? { match: m } : {}), ...(load ? { load } : {}), ...(i ? { install: i } : {}) }; };
@@ -293,7 +294,7 @@ export class FurnView {
         if (!alive()) return false;
         this.done = done ?? null;
       }
-      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs, steps: lasting(found.rec.steps), ways: lastingWays(found.rec.ways), shelves: found.rec.shelves?.filter(([id]) => !id.startsWith('@')), match: lastingMatch(found.rec.match), quote: found.rec.quote, finish: found.rec.finish, load: found.rec.load, install: lastingInstall(found.rec.install), fit: lastingFit(found.rec.fit), lead: found.rec.lead, paint: found.rec.paint, hung: lastingHung(found.rec.hung), holes: lastingHoles(found.rec.holes), tops: lastingTops(found.rec.tops), rails: lastingRails(found.rec.rails), niches: lastingSeats(found.rec.niches), hang: lastingHang(found.rec.hang), light: lastingLight(found.rec.light), deeds: this.host.past ? undefined : found.rec.deeds?.filter((k) => k !== 'size') });
+      if (found && !found.exact) this.save({ turns: this.host.turns?.(), pack: found.rec.pack, goods: found.rec.goods, aside: found.rec.aside, costs: found.rec.costs, steps: lasting(found.rec.steps), ways: lastingWays(found.rec.ways), shelves: found.rec.shelves?.filter(([id]) => !id.startsWith('@')), match: lastingMatch(found.rec.match), quote: found.rec.quote, finish: found.rec.finish, load: found.rec.load, install: lastingInstall(found.rec.install), fit: lastingFit(found.rec.fit), lead: found.rec.lead, paint: found.rec.paint, hung: lastingHung(found.rec.hung), holes: lastingHoles(found.rec.holes), tops: lastingTops(found.rec.tops), rails: lastingRails(found.rec.rails), niches: lastingSeats(found.rec.niches), hang: lastingHang(found.rec.hang), light: lastingLight(found.rec.light), drop: lastingDrop(found.rec.drop), deeds: this.host.past ? undefined : found.rec.deeds?.filter((k) => k !== 'size') });
       else if (given || (shop && !shop.own)) this.save(given ? handed(given.rec, given.mine) : {});
       this.tellKept();
       this.tellShop();
@@ -712,6 +713,7 @@ export class FurnView {
       ...('niches' in part ? { niches: part.niches } : {}),
       ...('hang' in part ? { hang: part.hang } : {}),
       ...('light' in part ? { light: part.light } : {}),
+      ...('drop' in part ? { drop: part.drop } : {}),
       ...(this.parts ? { parts: this.parts.kept } : {}),
       ...(this.done ? { done: (this.done = this.renew(this.done)) } : {}),
     });
@@ -1104,7 +1106,7 @@ export class FurnView {
     }
     if (!now) return;
     this.take(now.chunks, now.no);
-    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs, steps: wiped.steps, ways: wiped.ways, shelves: wiped.shelves, match: wiped.match, quote: wiped.quote, load: wiped.load, install: wiped.install, fit: wiped.fit, lead: wiped.lead, paint: wiped.paint, hung: wiped.hung, holes: wiped.holes, tops: wiped.tops, rails: wiped.rails, deeds: wiped.deeds, size: wiped.size, niches: wiped.niches, hang: wiped.hang, light: wiped.light });
+    this.save({ turns: this.host.turns?.(), pack: wiped.pack, goods: wiped.goods, aside: wiped.aside, costs: wiped.costs, steps: wiped.steps, ways: wiped.ways, shelves: wiped.shelves, match: wiped.match, quote: wiped.quote, load: wiped.load, install: wiped.install, fit: wiped.fit, lead: wiped.lead, paint: wiped.paint, hung: wiped.hung, holes: wiped.holes, tops: wiped.tops, rails: wiped.rails, deeds: wiped.deeds, size: wiped.size, niches: wiped.niches, hang: wiped.hang, light: wiped.light, drop: wiped.drop });
     // 603차: 되돌린 조립 차례로, 605차: 되돌린 경첩의 쪽으로 다시
     if (wiped.steps || wiped.ways || wiped.match) this.host.changed();
     this.host.show();

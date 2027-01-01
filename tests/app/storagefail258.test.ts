@@ -93,6 +93,8 @@ const TOUCHES: Record<string, number> = {
   'app/hangstore.ts': 2,
   // 632차: 프로파일 · 띠 · 안정기의 표 읽기·쓰기
   'app/lightstore.ts': 2,
+  // 633차: 위에서 놓는 기구의 표 읽기·쓰기
+  'app/dropstore.ts': 2,
   // 630차: 가전의 표 읽기·쓰기
   'app/nichestore.ts': 2,
   // 627차: 원판과 이음의 한도 읽기·쓰기

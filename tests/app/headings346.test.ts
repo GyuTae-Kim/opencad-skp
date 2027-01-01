@@ -105,6 +105,9 @@ const MAKES: Record<string, Record<string, number>> = {
   // 632차: 가구 속의 조명 — 인쇄하는 쪽의 제목, 표마다의 이름과 그림마다의 이름. 탭에서는 넣는 물건의 갈래 넷과 표마다의 이름, 보지 않은 것
   'src/app/lightpaper.ts': { h1: 1, h2: 2 },
   'src/app/lightview.ts': { h4: 6 },
+  // 633차: 위에서 놓는 인덕션과 개수대 — 인쇄하는 쪽의 제목과 기구마다의 이름, 설치도에 넣는 표의 이름. 탭에서는 사이와 여유, 기구마다의 이름, 내지 못한 것
+  'src/app/droppaper.ts': { h1: 1, h2: 2 },
+  'src/app/dropview.ts': { h4: 3 },
   'src/app/nichepaper.ts': { h1: 1, h2: 2 },
   'src/app/nicheview.ts': { h4: 1 },
   // 628차: 함께 고치는 것의 목록 — 「판 부품」 묶음과 고친 가구의 머리 안

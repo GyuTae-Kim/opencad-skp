@@ -47,8 +47,8 @@ const root = (): Inside => view as unknown as Inside;
 const inner = (): Inside => (view as unknown as { inner: { view: Inside } }).inner.view;
 /** 이름 · 크기 · 구멍의 수. 상판과 필러만 */
 const rows = (l = inner().list): string[] => l.rows.flatMap((r) => (r.names.some((n) => /상판|필러/.test(n)) ? [`${r.names.map((n) => n.replace(/\(.*/, '')).sort().join('+')} ×${r.count} ${r.size.map((v) => Math.round(v * 10) / 10).join('×')}${r.holes ? ` 구멍 ${r.holes}` : ''}`] : [])).sort();
-/** 첫째(크기 바꾸기 — 630차, size630.test.ts)와 조명(632차, light632.test.ts)은 빼고 */
-const deeds = (): string[] => texts('.deeds li').slice(1).filter((x) => !x.startsWith('가구 속의 조명')).map((x) => x.replace(/^.*(벽|구멍|잇기)/, '$1').replace(/고치기|빼기|더하기/g, ''));
+/** 첫째(크기 바꾸기 — 630차, size630.test.ts)와 조명(632차, light632.test.ts), 위에서 놓는 기구(633차, drop633.test.ts)는 빼고 */
+const deeds = (): string[] => texts('.deeds li').slice(1).filter((x) => !/^(?:가구 속의 조명|위에서 놓는)/.test(x)).map((x) => x.replace(/^.*(벽|구멍|잇기)/, '$1').replace(/고치기|빼기|더하기/g, ''));
 /** 셋이 차례로 어떤가 */
 const state = (...l: string[]): Promise<void> => vi.waitFor(() => expect(deeds()).toEqual(l), { interval: 5, timeout: 5000 });
 /** 벽 1450(가구 1400)이 두 끝에서 25씩 남고 곧다 */

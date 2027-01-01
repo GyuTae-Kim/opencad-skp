@@ -39,6 +39,6 @@ describe('626차: 가구마다의 답', () => {
   it('경첩일 수도 있는 작은 것이 판으로 읽힌 가구에는 문이 없다고 하지 않는다. 찾은 것이 있으면 그대로다', () => {
     const [a, b] = rowsOf([A, B], [{ unit: A, kind: 'blank', n: 1, unsure: true }, { unit: B, kind: 'blank', n: 1, unsure: true }, { unit: B, kind: 'hinge', n: 1 }]) as [Row, Row];
     expect([states(a, 'hinge', 'stay', 'rail'), states(b, 'hinge', 'stay', 'rail')]).toEqual([['blind', 'blind', 'blind'], ['ok', 'none', 'blind']]);
-    expect(ALL.length).toBe(10);
+    expect(ALL.length).toBe(12);
   });
 });

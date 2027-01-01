@@ -108,9 +108,26 @@ export function turnOf(bodies: readonly Body[]): number {
     area += a;
     turn += a * d;
   }
-  const out = mid + turn / area;
+  const out = mid + (finer(all, mid) ?? turn / area);
   // 45°로 놓은 것은 어느 쪽으로 펴도 되지만 늘 같은 쪽이어야 한다: 반올림에 갈리면 같은 가구를 따로 셈한 앞(furniture.ts frontOf)과 도면이 90° 어긋난다(592차 검토)
   return Math.abs(out) < NIL ? 0 : out > 45 + NIL ? out - 90 : out <= -45 + NIL ? out + 90 : out;
+}
+
+/** 633차: 그 둘레(±0.4°)에서 가장 넓은 면들이 나란한 각. 반을 넘게 차지하는 각이 없으면 null: 그때는 모두의 평균이다. 끝을 0.6° 비스듬히 자른 상판이 든 장은 평균이 0.0025° 끌려가, 3 m 떨어진 상판의 변이 벽에서 0.13 mm 떨어진 것으로 보여 그 벽에 맞추지 않았다 */
+function finer(all: readonly [deg: number, area: number][], mid: number): number | null {
+  const [WIDE, STEP] = [0.4, 0.01];
+  const bins = new Float64Array(2 * Math.round(WIDE / STEP) + 2);
+  const near = all.flatMap(([deg, a]) => { const d = deg - mid - 90 * Math.round((deg - mid) / 90); return Math.abs(d) > WIDE ? [] : [[d, a] as const]; });
+  let sum = 0;
+  for (const [d, a] of near) { bins[1 + Math.floor((d + WIDE) / STEP)]! += a; sum += a; }
+  let at = 1;
+  const trio = (i: number): number => bins[i - 1]! + bins[i]! + (bins[i + 1] ?? 0);
+  for (let i = 2; i < bins.length; i++) if (trio(i) > trio(at)) at = i;
+  if (trio(at) < 0.51 * sum) return null;
+  const from = (at - 2) * STEP - WIDE;
+  let [area, turn] = [0, 0];
+  for (const [d, a] of near) if (d >= from && d <= from + 3 * STEP) { area += a; turn += a * d; }
+  return area ? turn / area : null;
 }
 
 type Box6 = [number, number, number, number, number, number];

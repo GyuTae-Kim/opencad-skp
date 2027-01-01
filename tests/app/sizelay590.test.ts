@@ -1,6 +1,6 @@
 /** 590차: 치수 도면의 치수와 배치(src/app/sizelay.ts · sizeview.ts의 순수한 몫). 답은 지은 가구의 크기에서 바로 낸다 */
 import { describe, expect, it } from 'vitest';
-import { type Plan, planOf, sheetOf } from '../../src/app/sizelay';
+import { type Plan, planOf, sheetOf, turnOf } from '../../src/app/sizelay';
 import { notesOf, sizeDxf, sizeText } from '../../src/app/sizeview';
 import { plainText } from '../../src/app/filetext';
 import { outlineDxf } from '../../src/convert/dxf';
@@ -140,5 +140,14 @@ describe('590차 치수 도면의 종이', () => {
     expect([at(10, 14), at(16, 20).includes('500'), at(97, 102), s.narrow]).toEqual([['600', '300'], true, ['450', '450'], 1]);
     // 하나뿐이면 전체의 폭과 같아 따로 적지 않는다
     expect(run(planOf({ bodies: [{ row: 0, tris: boxTris(parts[0]![1], 0), part: 0 }], edges: Float64Array.from(boxEdges(parts[0]![1])), silent: new Float64Array(0), rows: [{ size: parts[0]![0]! }], side: 0, align: true, unit: () => 1 })).units).toBeUndefined();
+  });
+  it('633차: 끝을 0.6° 비스듬히 자른 상판이 들어도 가구가 놓인 각은 나란한 면들의 것이다', () => {
+    // 오른쪽 끝의 두 귀가 6 mm 어긋난 상판(2450 × 580 × 30). 전에는 그 좁은 끝면까지 평균에 들어 각이 0.002° 끌려갔고, 3 m 떨어진 상판의 변이 벽에서 0.1 mm 떨어져 보여 벽에 맞추지 않았다
+    const top = boxTris([0, 0, 900, 2450, 580, 930], 0).map((v, k, l) => (k % 3 === 0 && v > 2000 && l[k + 1]! < 1 ? 2444 : v));
+    const turns = [0, 23.7, -7].map((deg) => turnOf([...CASE.map(([, b], row) => ({ row, tris: spin(deg, boxTris(b, row)) })), { row: 20, tris: spin(deg, top) }]) - deg);
+    expect(turns.every((v) => Math.abs(v) < 1e-9)).toBe(true);
+    // 반을 넘는 각이 없으면 모두의 평균이다: 같은 벽 둘이 0°와 0.3°
+    const wall = (deg: number): { row: number; tris: Float64Array } => ({ row: 0, tris: spin(deg, boxTris([0, 0, 0, 1000, 1, 900], 0)) });
+    expect(turnOf([wall(0), wall(0.3)])).toBeCloseTo(0.15, 2);
   });
 });

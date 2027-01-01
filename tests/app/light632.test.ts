@@ -5,6 +5,7 @@
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
 import { resetHangs } from '../../src/app/hangstore';
+import { mixText } from '../../src/app/i18n';
 import type { Kept } from '../../src/app/keep';
 import { resetLights } from '../../src/app/lightstore';
 import * as partscsv from '../../src/app/partscsv';
@@ -99,9 +100,27 @@ it('비운 값을 말하고, 다 넣으면 자를 길이와 전선의 길, 남�
   const mills = (name: string): unknown[] => (inner().find((r) => r.names.includes(name))!.mills ?? []).map((m) => [m.kind, m.d ?? [m.len, m.wide], m.depth]).sort();
   expect([mills('윗밑판'), mills('윗윗판')]).toEqual([[['hole', 8, 18], ['pocket', [764, 17], 8]], [['hole', 8, 18]]]);
   expect(asks.at(-1)!.cuts.map((c) => c.deep ?? 0)).toEqual([8, 0, 0]);
+  // 633차: 조립 설명서는 전선을 구멍 낸 두 판이 선 다음에 끼우라고 한다. 낸 가구에서도 내기 앞의 가구에서 셈한 길이다
+  interface Steps { planOf(u: unknown): Promise<unknown>; cards(p: unknown): { adds: unknown[]; wires: unknown[]; leg: { at: number; group: { steps: unknown[] } } }[]; notes(p: unknown, k: null): unknown[]; edit: unknown }
+  interface Inner { getSteps(f: () => void): Promise<Steps>; furn: { units: { no: number }[] }; getSurvey(f: () => void): Promise<{ ready(): Promise<boolean>; rows(): { cells: Record<string, { n: number; finds: unknown[]; blinds: unknown[] }> }[] }>; getLights(f: () => void): Promise<{ pack(a: () => boolean): Promise<HTMLElement | null> }> }
+  /** later: 뒤판을 맨 나중에 붙이는 차례로 고친 것 */ const guide = async (v: Inner, later = false): Promise<{ wires: [string, string[]][]; notes: string[] }> => { const s = await v.getSteps(() => undefined); /* 철물을 처음 세는 동안에는 null이다 */ const plan = await vi.waitFor(async () => { const p = await s.planOf(v.furn.units.find((u) => u.no === 2)); expect(p).not.toBeNull(); return p; }, { interval: 5, timeout: 8000 }); if (later) { const back = s.cards(plan).find((c) => c.adds.some((m) => mixText(m as never).includes('윗뒤판')))!; const { steps } = back.leg.group; /* 처음 놓을 것이면 첫 단계다 */ const from = back.adds.some((m) => /^처음.*윗뒤판/.test(clean(mixText(m as never)))) ? 0 : back.leg.at; steps.push(...steps.splice(from, 1)); } return { wires: s.cards(plan).flatMap((c): [string, string[]][] => (c.wires.length ? [[clean(mixText(c.adds[0] as never)), c.wires.map((m) => clean(mixText(m as never)))]] : [])), notes: s.notes(plan, null).map((m) => clean(mixText(m as never))) }; };
+  const last = (view as unknown as { chain: { view: Inner }[] }).chain.at(-1)!.view;
+  const made = await guide(last);
+  expect(made.notes).toEqual([]);
+const lamp = expect.stringMatching(/^조명 달기: 조명 1 · 아래쪽 면 · 프로파일 758 mm · 띠 750 mm · 2번$/);
+  const wire = '조명 1 · 오른쪽 → 안정기 1 · 1432 mm · 구멍을 지나는 판 2, 3';
+  // 앱이 정한 차례는 뒤판을 먼저 붙인다: 마지막 구멍이 있는 윗판을 붙인 다음 앞에서 끼운다. 뒤판을 나중에 붙이게 고치면 그 단계의 앞이다
+  expect([made.wires, (await guide(last, true)).wires]).toEqual([[['붙일 것: 3번 윗윗판', [lamp, `뒤를 막은 판이 이미 있으니 이 단계 다음에 앞에서 전선 끼우기: ${wire}`]]], [[expect.stringContaining('윗뒤판'), [lamp, `이 단계의 판으로 막기 전에 전선 끼우기: ${wire}`]]]]);
+  // 처음 가구의 설명서는 그 부품들에 홈과 구멍이 없다고 말한다
+  expect((await guide(view as unknown as Inner)).notes).toEqual([expect.stringMatching(/^이 부품들에는 조명의 홈과 전선 구멍이 아직 없습니다/)]);
+  // 가구마다 확인과 작업 묶음에도 같은 답이 든다: 조명과 안정기가 벽장의 줄에
+  const survey = await last.getSurvey(() => undefined);
+  await survey.ready();
+  expect(survey.rows().map((r) => [r.cells.lamp!.n, r.cells.lamp!.finds.length + r.cells.lamp!.blinds.length])).toEqual([[0, 0], [2, 0]]);
+  expect(clean((await (await (view as unknown as Inner).getLights(() => undefined)).pack(() => true))!.textContent!)).toContain('조명마다 자를 길이');
   // 그 벽장을 900으로 넓히면 홈과 구멍을 새 크기에서 다시 셈한다. 조명은 구멍의 뒤, 나누기의 앞이다
   const deeds = (): string[] => texts('.deeds li').map((x) => x.replace(/고치기|빼기|더하기/g, ''));
-  expect(deeds()).toEqual(['크기를 바꾼 가구', '현장 벽에 맞추기', '콘센트와 전선 구멍', '가구 속의 조명완료', '상판을 나누고 잇기']);
+  expect(deeds()).toEqual(['크기를 바꾼 가구', '현장 벽에 맞추기', '콘센트와 전선 구멍', '위에서 놓는 인덕션과 개수대', '가구 속의 조명완료', '상판을 나누고 잇기']);
   $('[data-deed="더하기 size"]').click();
   const unit = await vi.waitFor(() => $<HTMLSelectElement>('[data-size="unit"]'), { interval: 5, timeout: 8000 });
   unit.selectedIndex = [...unit.options].findIndex((o) => /가구 2|벽장/.test(clean(o.textContent!)));
@@ -113,7 +132,7 @@ it('비운 값을 말하고, 다 넣으면 자를 길이와 전선의 길, 남�
   $('[data-size="go"]').click();
   await wait(() => $('[data-size="all"]'));
   $('[data-size="all"]').click();
-  await wait(() => expect([deeds(), mills('윗밑판')]).toEqual([['크기를 바꾼 가구완료', '현장 벽에 맞추기', '콘센트와 전선 구멍', '가구 속의 조명완료', '상판을 나누고 잇기'], [['hole', 8, 18], ['pocket', [864, 17], 8]]]));
+  await wait(() => expect([deeds(), mills('윗밑판')]).toEqual([['크기를 바꾼 가구완료', '현장 벽에 맞추기', '콘센트와 전선 구멍', '위에서 놓는 인덕션과 개수대', '가구 속의 조명완료', '상판을 나누고 잇기'], [['hole', 8, 18], ['pocket', [864, 17], 8]]]));
 });
 it('모자라거나 부딪히면 까닭을 말하고 열지 않는다. 넣지 않은 칸은 0이 아니다', async () => {
   await open();

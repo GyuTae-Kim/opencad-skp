@@ -121,6 +121,8 @@ const LATE: Record<string, string> = {
   'src/app/platesview.ts ./hangview': '벽에 다는 장의 고정 — loadFailed(〃)',
   // 632차
   'src/app/platesview.ts ./lightview': '가구 속의 조명 — loadFailed(〃)',
+  // 633차
+  'src/app/platesview.ts ./dropview': '위에서 놓는 인덕션과 개수대 — loadFailed(〃)',
   // 630차
   'src/app/platesview.ts ./nicheview': '가전이 들어갈 자리 — loadFailed(〃)',
   // 627차

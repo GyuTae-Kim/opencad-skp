@@ -8,6 +8,7 @@
  * - 607차: 미닫이와 접는 문은 본체를 세운 뒤에 단다. 어느 것이 그런 문인지는 만들기 전 점검과 같은 셈이고, 거기서 고른 여는 법을 따른다
  * - 이 차례가 맞다고 하지 않는다. 들어갈 길이 비어 있는지만 본 것이다. 사람이 옮기고 묶고 나눌 수 있고, 고친 차례에서도 길이 막혔으면 무엇이 막는지 말한다
  * - 고친 차례는 가구마다 이 브라우저에 기억한다(keep.ts). 부품이 하나라도 달라졌으면 쓰지 않고 그렇다고 적는다. 똑같은 가구에는 자리를 맞춰 같은 차례를 쓴다
+ * - 633차: 「가구 속의 조명」에 넣은 조명과 전선도 단계에 적는다(threads.ts): 구멍을 낸 판이 모두 선 다음, 뒤판으로 막기 전의 단계다. 차례를 고치면 그 차례에서 다시 정한다
  * - 목록에 든 것은 숨기거나 떨어뜨려 놓아도 모형의 제자리로 그린다. 문서는 바꾸지 않는다
  * - 일의 양: 한 가구의 부품끼리의 짝과, 단계마다의 그림(steplay.ts). 탭의 그림은 화면에 가까워진 것만 조금씩 그리고, 같은 그림은 다시 셈하지 않는다
  */
@@ -25,6 +26,7 @@ import { printPages } from './exporter';
 import { fileText as F, joinMixed, mix, type Mixed, nameText } from './filetext';
 import { fmtCount, fmtNum } from './format';
 import { type FurnView, type Kind, kindName, type Unit } from './furnview';
+import { unitText } from './owners';
 import type { GoodsView } from './goodsview';
 import { mixNodes, mixText, uiText } from './i18n';
 import { joinDetails } from './joinview';
@@ -38,6 +40,7 @@ import type { PlateJoin, PlateList } from './protocol';
 import { gather } from './sizeview';
 import { turnOf } from './sizelay';
 import { type Fig, figOf, figSvg, fromText, groupOf, type Leg, legsOf, offOf, placedAt, type Stand, standOf, startOf, treeOf, viewFor } from './steplay';
+import { backsOf, type Frame3, holderOf, into, spansOf, type Threads, whenOf } from './threads';
 import { mmPerSceneUnit, plainUnit } from './units';
 
 export interface StepHost {
@@ -47,6 +50,17 @@ export interface StepHost {
   out(): void;
   /** 차례가 달라졌다(작업장이 다시 그린다) */
   changed(): void;
+  /** 633차: 「가구 속의 조명」의 조명과 전선. 단 것이 없으면 null */
+  threads?(): Promise<Threads | null>;
+}
+/** 633차: 이 가구의 조명과 전선. need: 지나거나 달린 부품들(own의 몇째), backs: 뒤에서 막는 판들 */
+interface Wired {
+  from: Threads;
+  lamps: { text: Mixed; on: number }[];
+  wires: { text: Mixed; lamp: number; through: number[]; need: number[]; backs: number[] }[];
+  /** 단계에 적지 못한 전선: 옆 장으로 넘어가는 것, 길을 셈하지 못한 것, 지나는 판을 찾지 못한 것 */
+  across: Mixed[];
+  lost: Mixed[];
 }
 /** 한 가구의 설명서 */
 export interface Plan {
@@ -69,6 +83,9 @@ export interface Plan {
   /** 전체의 대각선(mm) */
   span: number;
   figs: Map<string, Promise<Fig | undefined>>;
+  /** 633차: shapes의 0이 놓인 자리(장면의 좌표 × mm)와 이 가구의 조명 */
+  zero: number[];
+  wired: Wired | null;
 }
 /** 단계 하나에 적을 것 */
 export interface Card {
@@ -80,6 +97,8 @@ export interface Card {
   from: Mixed;
   joins: Mixed[];
   hard: Mixed[];
+  /** 633차: 이 단계의 앞이나 뒤에 달 조명과 끼울 전선 */
+  wires: Mixed[];
   warns: Mixed[];
   /** 이 단계에서 처음 나오는 부품들(목록의 줄과 몇째) */
   pieces: [row: number, nth: number][];
@@ -168,7 +187,35 @@ export class StepView {
     const key = unit?.no ?? 0;
     let job = this.plans.get(key);
     if (!job) this.plans.set(key, (job = this.make(unit)));
-    return job;
+    return job.then(async (plan) => { if (plan) plan.wired = await this.wire(plan); return plan; });
+  }
+  /** 633차: 조명에 넣은 것이 달라졌다. 차례와 그림은 그대로다 */
+  rewire(): void {
+    if (this.opened && this.plan && !this.busy) this.show();
+  }
+  /** 이 가구를 지나는 조명과 전선을 부품에 놓는다 */
+  private async wire(plan: Plan): Promise<Wired | null> {
+    const all = await this.host.threads?.();
+    if (!all) return null;
+    const no = plan.unit?.no ?? 0;
+    const frame: Frame3 = [plan.at.right, plan.at.front, [0, 0, 1]];
+    const spans = spansOf(frame, plan.shapes.slice(0, plan.own.length).map((s) => s.tris));
+    const local = (p: readonly number[]): V3 => into(frame, p.map((v, c) => v - plan.zero[c]!));
+    const seat = (p: readonly number[]): number => holderOf(local(p), spans);
+    const out: Wired = { from: all, lamps: [], wires: [], across: [], lost: [] };
+    const at = new Map<number, number>();
+    all.lamps.forEach((x, i) => { if (x.unit !== no) return; at.set(i, out.lamps.length); out.lamps.push({ text: x.text, on: seat(x.at) }); });
+    for (const w of all.wires) {
+      const spots = [...w.holes, ...w.ends];
+      const mine = spots.filter((x) => x.unit === no);
+      if (!mine.length) continue;
+      if (w.stuck) { out.lost.push(w.text); continue; }
+      if (mine.length < spots.length) { out.across.push(w.text); continue; }
+      const need = spots.map((x) => seat(x.at));
+      if (need.includes(-1)) { out.lost.push(w.text); continue; }
+      out.wires.push({ text: w.text, lamp: at.get(w.lamp) ?? -1, through: [...new Set(need.slice(0, w.holes.length))], need: [...new Set(need)], backs: backsOf(w.path.map(local), spans) });
+    }
+    return out;
   }
   private async make(unit: Unit | null): Promise<Plan | null> {
     const { turn } = this;
@@ -225,7 +272,7 @@ export class StepView {
     });
     const boxes = ties.boxes[0]!;
     const span = Math.hypot(...[0, 1, 2].map((c) => boxes.reduce((m, b) => Math.max(m, b.hi[c]!), -Infinity) - boxes.reduce((m, b) => Math.min(m, b.lo[c]!), Infinity)));
-    const plan: Plan = { unit, own, row, hard: hard.map((x) => x.name), ties, shapes, at, top: copy(auto), auto, edited: false, stale: false, joins, span: boxes.length ? span : 0, figs: new Map() };
+    const plan: Plan = { unit, own, row, hard: hard.map((x) => x.name), ties, shapes, at, top: copy(auto), auto, edited: false, stale: false, joins, span: boxes.length ? span : 0, figs: new Map(), zero: base.map((v) => v * mm), wired: null };
     this.restore(plan);
     return plan;
   }
@@ -361,7 +408,8 @@ export class StepView {
     const [n, fine] = [0, 1].map((k) => (mm: number): string => fmtNum(mm / per, digits + k)) as [(mm: number) => string, (mm: number) => string];
     const seen = new Set<number>();
     const say = (l: readonly number[]): string => [...new Set(l.map((i) => this.no(plan, i) || uiText('번호 없는 것')))].join(', ');
-    return legs.map((leg): Card => {
+    const threads = this.threaded(plan, legs, say);
+    return legs.map((leg, nth): Card => {
       const items = leg.group.steps[leg.at] ?? [];
       const start = startOf(leg);
       const placed = placedAt(leg);
@@ -405,6 +453,7 @@ export class StepView {
           ...(leg.at && !lines.size && !nearby.length && !look.hang ? [['닿는 부품이 없습니다. 모형에서 떨어져 있습니다.']] : []),
         ],
         hard: times(tally).map((m): Mixed => mix`철물: ${F(mixText(m))}`),
+        wires: threads.get(nth) ?? [],
         warns: [
           ...(look.walls.length ? [mix`들어갈 길이 막혀 있습니다. 막는 부품: ${F(say(look.walls))}`] : []),
           ...(!leg.at && items.length > 1 ? [['서로 물려 있어 하나씩 곧게 넣을 차례를 정하지 못했습니다. 기울이거나 돌려 넣는 것은 보지 않습니다.']] : look.together ? [['서로 물려 있어 한꺼번에 맞춥니다.']] : []),
@@ -414,6 +463,42 @@ export class StepView {
         pieces,
       };
     });
+  }
+
+  /** 633차: 단계(legs의 몇째)마다 달 조명과 끼울 전선의 글 */
+  private threaded(plan: Plan, legs: readonly Leg[], say: (l: readonly number[]) => string): Map<number, Mixed[]> {
+    const out = new Map<number, Mixed[]>();
+    const { wired } = plan;
+    if (!wired) return out;
+    const stages = legs.map((leg) => ({ before: new Set(placedAt(leg)), now: new Set(leavesOf([...startOf(leg), ...(leg.group.steps[leg.at] ?? [])])) }));
+    const put = (k: number, m: Mixed): void => { out.set(k, [...(out.get(k) ?? []), m]); };
+    const lit = new Set<number>();
+    const hang = (i: number, k: number): void => { const x = wired.lamps[i]; if (!x || lit.has(i)) return; lit.add(i); put(k, mix`조명 달기: ${F(mixText(x.text))}${x.on < 0 ? '' : F(` · ${mixText([`${say([x.on])}번`])}`)}`); };
+    for (const w of wired.wires) {
+      const when = whenOf(stages, w.need, w.backs);
+      if (!when) { put(legs.length - 1, mix`모두 붙인 다음 전선 끼우기: ${F(mixText(w.text))}`); continue; }
+      hang(w.lamp, when.at);
+      const line = mixText(joinMixed([w.text, ...(w.through.length ? [mix`구멍을 지나는 판 ${F(say(w.through))}`] : [])]));
+      put(when.at, when.how === 'before' ? mix`이 단계의 판으로 막기 전에 전선 끼우기: ${F(line)}` : when.how === 'front' ? mix`뒤를 막은 판이 이미 있으니 이 단계 다음에 앞에서 전선 끼우기: ${F(line)}` : mix`이 단계 다음에 전선 끼우기: ${F(line)}`);
+    }
+    // 전선이 단계에 없는 조명은 그 판이 놓인 단계에
+    wired.lamps.forEach((x, i) => { const k = stages.findIndex((s) => x.on >= 0 && (s.now.has(x.on) || s.before.has(x.on))); hang(i, k < 0 ? legs.length - 1 : k); });
+    return out;
+  }
+  /** 633차: 단계에 적지 않은 것의 말. kind: 이 설명서로 만드는 똑같은 가구들 */
+  notes(plan: Plan, kind: Kind | null): Mixed[] {
+    const { wired } = plan;
+    if (!wired) return [];
+    const { from, across, lost, lamps, wires } = wired;
+    if (!lamps.length && !wires.length && !across.length && !lost.length && !from.lacks) return [];
+    return [
+      ...across.map((m): Mixed => mix`옆 장으로 이어지는 전선은 장을 나란히 세운 다음 앞에서 끼웁니다: ${F(mixText(m))}`),
+      ...lost.map((m): Mixed => mix`어느 단계에서 끼울지 정하지 못한 전선: ${F(mixText(m))}`),
+      ...(from.lacks ? [['「가구 속의 조명」에 빈 값이 있어 적지 못한 조명이나 전선이 있을 수 있습니다.'] as Mixed] : []),
+      ...(from.bad ? [['「가구 속의 조명」에 부딪히거나 모자란 것이 있습니다. 먼저 고치세요.'] as Mixed] : []),
+      ...(from.uncut && (lamps.length || wires.length) ? [['이 부품들에는 조명의 홈과 전선 구멍이 아직 없습니다. 「가구 속의 조명」에서 홈과 구멍을 낸 가구의 설명서를 쓰세요.'] as Mixed] : []),
+      ...(kind && kind.length > 1 && (lamps.length || wires.length || across.length) ? [mix`조명과 전선은 이 가운데 ${F(unitText(plan.unit!))}의 것입니다. 다른 것은 「가구 속의 조명」에서 확인하세요.`] : []),
+    ];
   }
 
   // ───────────────────────── 그림 ─────────────────────────
@@ -498,6 +583,7 @@ export class StepView {
       ...card.adds.map((m) => p(m, 'step-add')),
       ...(card.from.length || view ? [p(joinMixed([...(card.from.length ? [card.from] : []), ...(view ? [[view]] : [])]), 'step-way')] : []),
       ...card.warns.map((m) => p(m, 'step-warn')),
+      ...card.wires.map((m) => p(m, 'step-wire')),
       ...(card.joins.length || card.hard.length ? [h('ul', {}, ...[...card.joins, ...card.hard].map((m) => h('li', {}, ...mixNodes(m))))] : []),
     ];
   }
@@ -547,6 +633,7 @@ export class StepView {
       ...(walls ? [[`들어갈 길이 막힌 단계 ${fmtCount(walls)}개`]] : []),
       ...(plan.stale ? [['부품이 달라져 앞에 고친 차례를 쓰지 않았습니다.']] : []),
       ...(lost ? [[`어느 부품에 닿는지 찾지 못해 단계에 적지 않은 철물 ${fmtCount(lost)}개`]] : []),
+      ...this.notes(plan, this.kinds?.[this.at] ?? null),
     ] : [];
     const status = body.querySelector<HTMLElement>('.step-said')!;
     const text = said.map(mixText).join('\n');
@@ -740,6 +827,7 @@ export class StepView {
       hard.length ? h('div', { class: 'step-hard' }, h('h2', {}, uiText('철물')), h('ul', {}, ...hard.map(([text, n]) => h('li', {}, ...mixNodes(mix`${F(text)}${` × ${fmtCount(n)}`}`))))) : null,
       apart.length ? p(mix`어느 부품에 닿는지 찾지 못해 단계에 적지 않은 철물: ${F(apart.join(', '))}`) : null,
       p(['차례는 들어갈 길이 비어 있는지만 보고 정한 것입니다. 붙이기 전에 확인하세요. 무엇으로 붙이는지(나사 · 목심 · 본드)는 파일에 없어 적지 않았습니다.']),
+      ...this.notes(plan, kind).map(p),
       ...rows,
     );
   }

@@ -10,6 +10,7 @@
  * - 628차: 안팎이 뒤집혀 그려진 면(부품 전체나 몇 면)은 밖을 보게 돌려 셈하고, 적을 때 그린 쪽으로 되돌린다: 보이는 재질이 그대로다. 전에는 뒤집힌 판에 구멍을 내지 못하면서 다른 구멍에 걸친다고 했다. 윗면이 여러 면으로 나뉜 상판도 벽까지 깎는다
  * - 629차: 상판의 변마다 보는 벽이 다를 수 있다(TrimSide): ㄱ자 상판의 두 변을 두 벽의 줄로 함께 옮긴다. 기둥만큼도 따낼 판이면 벽까지 옮긴 모양에서 따낸다(전에는 옮긴 것과 따낸 것이 겹쳐 두 벌이 되었다)
  * - 632차: 깊이(deep)를 준 것은 뚫지 않고 그 면에서 홈으로 판다(groove.ts). 판의 끝까지 열린 홈도 된다. 홈을 먼저 파므로 홈의 바닥에서 뚫는 전선 구멍도 함께 낸다
+ * - 633차: 세운 가로대도 두께의 쪽(notches의 n)에서 따낸다: 위에서 놓는 기구의 본체가 지나갈 자리
  * - 일의 양: 더한 판의 꼭짓점의 수의 제곱, 뚫을 부품의 삼각형 수 × 구멍의 수
  */
 import type { LineSet3d, Mesh3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
@@ -559,7 +560,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
   for (const [i, ks] of byBoard) {
     const part = aparts[i];
     const node = part ? (part.node >= 0 ? part.node : (part.path.at(-1) ?? -1)) : -1;
-    const up: V3 = [0, 0, 1];
+    const up: V3 = ask.notches![ks[0]!]!.n ?? [0, 0, 1];
     const axes = axesOf(up);
     const found = part ? facesOf(scene, index, part) : null;
     const loops = found?.map(({ points, m }) => { const [e1, e2] = axesOf(m); return rimOf(points, (p) => [dot(p, e1), dot(p, e2)], true); });

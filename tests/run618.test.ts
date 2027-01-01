@@ -8,7 +8,7 @@ import { handedIrons } from '../src/app/cabhand';
 import { fitOf, freshCorner, freshSite, type P2, postsIn, type Site } from '../src/app/fitjob';
 import type { CabBody, FitAsk, PlateList, RunAsk } from '../src/app/protocol';
 import { planOf, type Want } from '../src/app/runjob';
-import { behind, coverRing, ellOf, framesOf, rangeOf, reach, reachAt, topRing } from '../src/app/runwall';
+import { behind, coverRings, ellOf, framesOf, rangeOf, reach, reachAt, topRing } from '../src/app/runwall';
 import { readTree } from '../src/app/tree';
 import { keepBody, mirrorBody, runPlates } from '../src/convert/cabs';
 import * as job from '../src/convert/platesjob';
@@ -86,13 +86,19 @@ describe('623차: 직각이 아닌 귀의 ㄱ자 장', () => {
     // 맞은 벽은 옆 벽과 직각이라 틀에서는 앞으로 1000에 50 들어온다: 뒤의 귀는 (1997.5, 99.9), 앞은 700에서 35 좁다
     expect(round(topRing(two!, 0, far, [false, true], 700, 0))).toEqual([[0, 0], [1997.5, 99.9], [far - 35, 700], [0, 700]].map((p) => p.map((v) => +v.toFixed(1))));
     // 3 mm보다 좁은 데는 덮지 않는다: 99.88 − 0.05x = 3
-    expect(round(coverRing(two!, 0, 1995)!)).toEqual([[0, 0], [1937.5, 96.9], [1937.5, 99.9], [0, 99.9]]);
-    expect(coverRing(two!, 1950, 1995)).toBe(null);
+    expect(coverRings(two!, 0, 1995).map(round)).toEqual([[[0, 0], [1937.5, 96.9], [1937.5, 99.9], [0, 99.9]]]);
+    expect(coverRings(two!, 1950, 1995)).toEqual([]);
     // 벌어진 귀에서는 먼 쪽이 넓다. 직각이면 빌 데가 없다
     const [, open] = framesOf([{ site: wall(3000, 50), wide: 3000 }, { site: null, wide: 2000 }], 1, 1000, true);
     expect([open!.frame.push, +behind(open!, 1000).toFixed(2)]).toEqual([0, 50]);
     const [, flat] = framesOf([{ site: wall(3000, 0), wide: 3000 }, { site: null, wide: 2000 }], 1, 1000, true);
-    expect([flat!.skew, coverRing(flat!, 0, 2000)]).toEqual([undefined, null]);
+    expect([flat!.skew, coverRings(flat!, 0, 2000)]).toEqual([undefined, []]);
+    // 633차: 벌어진 귀의 먼 끝. 옆 벽의 끝은 (1997.5, −99.9)이고 맞은 벽은 거기서 옆 벽에 직각이라 앞으로 오며 벌어져, 줄(y 0)에서는 2002.5다. 거기까지 선 장의 뒤를 덮는 판은 그 벽을 따라간다
+    // 0.05 mm까지는 닿은 것으로 본다: 줄에서 그만큼(1 mm 뒤부터) 벌어진 데에서 꺾인다
+    expect(coverRings(open!, 0, open!.ends[1], { at: 1, z: 0 }).map(round)).toEqual([[[60, -3], [1997.6, -99.9], [2002.5, -1], [2002.5, 0], [60, 0]]]);
+    // 옆 벽의 가운데가 배불러 그 둘레만 3 mm보다 좁으면 두 장이 된다: 뒤가 10 뜨고 1000에서 9 나온 벽은 10 − 0.009x = 3인 777.8과 1222.2에서 끊긴다
+    const [, swollen] = framesOf([{ site: wall(3000, 0), wide: 3000 }, { site: { ...wall(2000, 0), bow: [[0, 0], [1000, 9], [2000, 0]].map(([x, out]) => ({ x: x!, out: out! })) }, wide: 2000 }], 1, 1000, true);
+    expect(coverRings({ ...swollen!, frame: { ...swollen!.frame, push: 10 } }, 0, 2000).map((l) => l.map(([x]) => +x.toFixed(1)))).toEqual([[0, 777.8, 777.8, 0], [1222.2, 2000, 2000, 1222.2]]);
   });
 });
 
@@ -177,6 +183,13 @@ describe('618차: 기둥에서 따내기', () => {
     // 선반의 모서리: 둘레 둘과 선 모서리 열. 따낸 데의 처음 모서리는 없다
     const long = (o: { lines: { positions: ArrayLike<number> }[] }): number => o.lines.reduce((m, x) => { for (let k = 0; k < x.positions.length; k += 6) m += Math.hypot(...[0, 1, 2].map((c) => x.positions[k + 3 + c]! - x.positions[k + c]!)); return m; }, 0);
     expect(Math.round(long(out.made! as never) - long(scene as never))).toBe(2 * (2360 - 2200) + (10 - 4) * 18);
+  });
+  it('633차: 세운 판은 두께의 쪽에서 본 네모로 위에서 따낸다', async () => {
+    // 764 × 400 × 9의 뒤판에서 앞에서 보아 200 ~ 500을 위에서 100 깊이로
+    const at = (x: number, z: number): [number, number, number] => [x, 291, z];
+    const out = await job.fittedPlates(scene, 'a.skp', { ...scope, plates: { ...scope.plates, fit: { adds: [], cuts: [], notches: [{ i: no('뒤판'), n: [0, 1, 0], ring: [at(200, 300), at(500, 300), at(500, 401), at(200, 401)] }] } } });
+    const row = (out.plates as PlateList).rows.findIndex((r) => r.names[0] === '뒤판');
+    expect([out.fitted!.whole ?? [], out.shapes![row]!.find((x) => x.layer === 'OUTLINE')!.segs.map((s) => (s.kind === 'line' ? Math.round(Math.hypot(s.a[0] - s.b[0], s.a[1] - s.b[1])) : 0)).sort((x, y) => x - y)]).toEqual([[], [100, 100, 182, 282, 300, 400, 400, 764]]);
   });
   it('잰 기둥에 걸린 부품 가운데 누운 판만 따낼 것이고, 세운 판은 걸린다고 준다', () => {
     const site: Site = { ...freshSite(), widths: [0, 2400].map((z) => ({ z, w: 1240, l: 20 })), things: [{ kind: 'post', on: 'back', x: 320, z: 0, w: 100, h: 2400, d: 80 }] };

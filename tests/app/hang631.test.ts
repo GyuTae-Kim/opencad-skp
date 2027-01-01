@@ -90,7 +90,7 @@ it('비운 값을 말하고, 넣으면 무게와 힘, 드는 개수와 자리를
   // 먹줄의 수: 위에 150과 650, 왼쪽에 1902와 1962
   for (const s of ['150', '650', '1902', '1962']) expect(files[1]).toContain(`\r\n${s}\r\n`);
   $('.plate-survey').click();
-  await vi.waitFor(() => { const l = texts('.survey-table tbody tr'); if (!l.length || l.some((x) => x.includes('…'))) throw new Error('아직'); expect(texts('.survey-table thead th').at(-1)).toBe('벽걸이'); }, { interval: 5, timeout: 5000 });
+  await vi.waitFor(() => { const l = texts('.survey-table tbody tr'); if (!l.length || l.some((x) => x.includes('…'))) throw new Error('아직'); expect(texts('.survey-table thead th')).toContain('벽걸이'); }, { interval: 5, timeout: 5000 });
   // 벽장의 폭을 600으로 줄이면 650의 각재가 밖이다
   $('.plate-resize').click();
   await vi.waitFor(() => $('[data-size="unit"]'), { interval: 5 });
