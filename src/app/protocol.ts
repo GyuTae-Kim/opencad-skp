@@ -163,7 +163,7 @@ export interface PlateAsk {
   /** 615차: 마감을 이렇게 바꾼 목록을 낸다(convert/finish.ts) */
   finish?: FinishAsk;
   /** 616차: 판을 더하고 구멍을 뚫은 목록을 낸다(convert/fit.ts) */
-  fit?: FitAsk | { row: RowAsk };
+  fit?: FitAsk | { row: RowAsk } | { faces: FacesAsk };
   /** 635차: 차례로 고친(past) 가구를 SketchUp이 여는 파일로 낸다(convert/backjob.ts). finish와 함께 주면 마감을 바꾼 것 */
   back?: BackAsk;
   /** 628차: fit보다 먼저 차례로 할 고침들. 부품의 번호는 저마다 그 앞까지 고친 목록의 것이다 */
@@ -272,23 +272,45 @@ export interface RunMade {
   corners?: { high: boolean; item: number; by: number; gap: number; deg: number | null; guess: boolean; blocked?: true; /** 619차: 닫은 채로도 드는 폭이다(옆 줄의 손잡이와 이 장의 몸통) */ shut?: true }[];
 }
 /** 628차: 앞에 한 고침 하나. 630차: 맨 앞은 크기를 바꾼 것일 수 있다. 634차: 줄의 폭을 나눈 것도 */
-export type PastAsk = FitAsk | { size: SizeAsk } | { row: RowAsk };
+export type PastAsk = FitAsk | { size: SizeAsk } | { row: RowAsk } | { faces: FacesAsk };
 /** 634차: 벽을 따라 늘어선 것들의 폭을 함께 바꾸기(convert/rowed.ts) */
 export interface RowAsk extends Pick<SizeAsk, 'right' | 'front' | 'kits'> {
   /** 줄에 선 것(가구 · 필러 · 가전)과, 선이 맞아 따라오는 다른 줄의 것. by: 폭이 늘 만큼, at: 왼쪽 끝이 옮겨 갈 만큼(mm) */
   members: (Pick<SizeAsk, 'own' | 'irons'> & { by: number; at: number; split: SizeSplit; /** 어느 줄의 것인가: 함께 쓰는 판이 따라갈 줄 */ tier: number; /** 필러처럼 판 하나다: 속의 칸 없이 두 끝만 옮긴다 */ plate?: true; /** 635차: 밑과 위가 옮겨 갈 만큼, 앞이 나올 만큼(뒤는 그대로) */ up?: [number, number]; out?: number })[];
   /** 여러 장에 걸친 판과, 장의 위나 앞에 따로 놓인 것. tier: 어느 줄을 따라가나 */
   shared: { i: number; tier: number; /** 늘리지 않고 함께 옮길 묶음(가전 · 수전 · 개수대의 그릇): 같은 수끼리 하나다 */ set?: number; /** 635차: 밑과 위, 뒤와 앞이 옮겨 갈 만큼 */ up?: [number, number]; out?: [number, number] }[];
-  /** 구멍과 따낸 자리 가운데 처음에 정한 것과 반대로 할 것(부품, 그 판의 왼쪽부터 몇째): 구멍은 제 장을 따라가고, 누운 판의 따낸 자리는 벽의 것이라 그 자리에 둔다 */
-  flip: [i: number, nth: number][];
+  /** 구멍과 따낸 자리 가운데 사람이 고른 것(부품, 그 판의 왼쪽부터 몇째, 그 자리에 두면 1 · 옮기면 0). 셋째가 없으면 634차에 정한 것과 반대로다: 구멍은 제 장을 따라가고, 누운 판의 따낸 자리는 그 자리에 둔다 */
+  flip: [i: number, nth: number, stay?: 0 | 1][];
   /** 줄어든 칸을 가로지르는 철물은 새 길이로 자르거나 바꾼다: 막지 않고 말만 한다 */
   cut?: true;
+  /** 636차: 귀에서 옆 벽의 줄이 차지한 데: 줄의 그 끝(0 왼쪽, 1 오른쪽)에서 deep까지. 거기 끝이 있는 함께 쓰는 판은 귀의 장이 넓어져도 그 끝을 지킨다 */
+  corners?: { end: 0 | 1; deep: number }[];
+  /** 636차: 귀에서 만나는 옆 벽의 줄. 이 줄을 고친 장면에서 이어 한다. 부품은 이 줄과 같이 처음 모형의 차례로 적는다 */
+  also?: Omit<RowAsk, 'also'>;
 }
-/** 지을 수 없는 까닭. iron: 늘리거나 줄이지 못하는 철물이나 판이 아닌 것이 줄어든 칸의 옆판 · 칸막이로 by만큼 들어감, stiff: 비스듬하거나 판이 아니라 길이를 바꾸지 못하는 함께 쓰는 것, under: 구멍의 밑으로 세운 판(j)이 by만큼 들어옴, out: 구멍이 판의 끝에 걸침, hit: 구멍끼리 겹치거나 지나침, bite: 좁아진 자리에 놓인 가전이 장의 판(j)에 by만큼 파고듦 */
-export interface RowHalt { why: 'iron' | 'stiff' | 'under' | 'out' | 'hit' | 'bite'; i: number; j?: number; by: number; /** 635차: 깊이나 높이를 바꾸다 걸린 철물 */ axis?: 1 | 2 }
+/** 지을 수 없는 까닭. iron: 늘리거나 줄이지 못하는 철물이나 판이 아닌 것이 줄어든 칸의 옆판 · 칸막이로 by만큼 들어감, stiff: 비스듬하거나 판이 아니라 길이를 바꾸지 못하는 함께 쓰는 것, under: 구멍의 밑으로 세운 판(j)이 by만큼 들어옴, out: 구멍이 판의 끝에 걸침, hit: 구멍끼리 겹치거나 지나침, bite: 좁아진 자리에 놓인 가전이 장의 판(j)에 by만큼 파고듦, post(636차): 판의 귀를 따낸 자리가 벽의 것인지 그 끝의 것인지 알 수 없는데 끝이 by만큼 옮겨 감 */
+export interface RowHalt { why: 'iron' | 'stiff' | 'under' | 'out' | 'hit' | 'bite' | 'post'; i: number; j?: number; by: number; /** 635차: 깊이나 높이를 바꾸다 걸린 철물 */ axis?: 1 | 2 }
 /** 함께 쓰는 판의 구멍이나 따낸 자리 하나. at: 처음 가운데(그 판의 왼쪽 끝에서), by: 옮긴 만큼, size: 폭과 다른 쪽의 길이. cut: 윤곽에 이어진 따낸 자리, stay: 그 자리에 둔다, on: 밑의 것(members의 몇째, 없으면 −1) */
 export interface RowHole { i: number; nth: number; at: number; by: number; size: [number, number]; cut?: true; stay?: true; on: number }
-export type RowReport = SizeReport & { halts: RowHalt[]; holes: RowHole[] };
+export type RowReport = SizeReport & { halts: RowHalt[]; holes: RowHole[]; /** 636차: 옆 벽의 줄(RowAsk.also)의 답. 크기는 그 줄을 앞에서 본 것이다 */ also?: RowReport };
+/** 636차: 앞판의 줄과 틈을 맞추기(convert/fronts.ts) */
+export interface FacesAsk extends Pick<SizeAsk, 'right' | 'front' | 'own' | 'irons'> {
+  /** 앞판마다 왼쪽 · 오른쪽 · 아래 · 위의 변이 옮겨 갈 만큼(+ 오른쪽 · 위, mm) */
+  faces: {
+    i: number;
+    by: [number, number, number, number];
+    /** 경첩마다: 컵의 가운데(모형의 좌표 mm)와 반지름(그린 경첩만 있으면 0), 올라갈 만큼, 그 철물들 */
+    hinges: { at: [number, number, number]; r: number; up: number; irons: number[][] }[];
+    /** 앞판에 단 손잡이들 */
+    grips: number[][];
+    /** 서랍이면 통의 부품과 레일, 올라갈 만큼 */
+    box?: { own: number[]; rails: number[][]; up: number };
+  }[];
+}
+/** 지을 수 없는 까닭. out: 구멍이 판의 끝에 걸침, hit: 구멍끼리 겹침, bite: 옮긴 것이 j에 by만큼 걸림, raster: 옮길 구멍이 by만큼 옮길 수 없는 줄 구멍(j)임, both: 두 앞판이 함께 쓰는 구멍이라 따로 옮길 수 없음, left: 서랍 통(j)을 받치는데 레일로 알아보지 못해 함께 가지 않음 */
+export interface FaceHalt { why: 'out' | 'hit' | 'bite' | 'raster' | 'both' | 'left'; i: number; j?: number; by: number }
+/** drilled: 몸통에서 옮긴 구멍의 수(부품마다) */
+export type FaceReport = SizeReport & { halts: FaceHalt[]; drilled: { i: number; n: number; by: number }[] };
 /** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */
 export interface FitAsk {
   /** 더할 판: 앞면의 고리와 앞이 보는 쪽, 두께(mm). mat: 재질의 이름(빈 글이면 칠하지 않음), color: 파일에 없는 재질의 색 */
@@ -1060,6 +1082,8 @@ export interface MeshResult {
   sized?: SizeMade;
   /** 634차: 줄의 폭을 나눈 것 */
   rowed?: RowReport;
+  /** 636차: 앞판의 줄과 틈을 맞춘 것 */
+  faced?: FaceReport;
   /** 635차: SketchUp으로 되돌려 줄 파일(data)의 셈 */
   back?: BackReport;
   /** 616차: 뚫지 못한 구멍들(지은 장면은 made) */

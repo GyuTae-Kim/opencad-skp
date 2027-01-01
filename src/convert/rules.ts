@@ -74,6 +74,8 @@ export interface MeshFile {
   /** 616차: 뚫지 못한 구멍들 */
   fitted?: MeshResult['fitted'];
   rowed?: MeshResult['rowed'];
+  /** 636차: 앞판의 줄과 틈을 맞춘 것 */
+  faced?: MeshResult['faced'];
   /** 635차: SketchUp으로 되돌려 줄 파일의 셈 */
   back?: MeshResult['back'];
   /** 617차: 보관할 가구의 모양과, 보관한 장들로 지은 답 */

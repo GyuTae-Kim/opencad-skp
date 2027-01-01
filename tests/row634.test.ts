@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { apartsOf, pieceOf } from '../src/app/apartmesh';
 import type { Box } from '../src/app/install';
 import type { PlateList, RowAsk, RowReport } from '../src/app/protocol';
-import { askOf, changed, type Choice, freeChoice, type Member, planRow, type Row, shareOut, type Want } from '../src/app/rowjob';
+import { askOf, changed, type Choice, cornered, freeChoice, type Member, planRow, type Row, shareOut, type Want } from '../src/app/rowjob';
 import { freshRow, type KeptRow, packRow, readRow } from '../src/app/rowstore';
 import { readTree } from '../src/app/tree';
 import { fittedPlates, sceneToPlates } from '../src/convert/platesjob';
@@ -83,7 +83,7 @@ it('634차: 넣은 것을 기억한다. 이상한 것은 버린다', () => {
 
 const cab = (k: string, x: number, w: number): Solid[] => [[`${k}왼`, [x, 0, 0], [18, 560, 720]], [`${k}오`, [x + w - 18, 0, 0], [18, 560, 720]], [`${k}밑`, [x + 18, 0, 100], [w - 36, 560, 18]]];
 /** 장 A 600과 B 800을 by만큼 나누고, 함께 쓰는 것들(shared)과 함께 짓는다. 부품마다의 왼쪽 끝과 오른쪽 끝 */
-async function build(extra: readonly Solid[], by: number, shared: readonly string[], more: Partial<RowAsk> = {}, own: readonly string[] = [], irons: readonly string[] = [], drill?: P2[]): Promise<{ r: RowReport; at: Record<string, number[]>; xs: (name: string) => number[] }> {
+async function build(extra: readonly Solid[], by: number, shared: readonly string[], more: Partial<RowAsk> | ((row: RowAsk, of: (name: RegExp) => number[]) => RowAsk) = {}, own: readonly string[] = [], irons: readonly string[] = [], drill?: P2[]): Promise<{ r: RowReport; at: Record<string, number[]>; xs: (name: string) => number[]; ys: (name: string) => number[] }> {
   const parts = [...cab('A', 0, 600), ...cab('B', 600, 800), ...extra];
   const scene = rowed([], parts);
   const scope = scopeOf(scene);
@@ -91,11 +91,12 @@ async function build(extra: readonly Solid[], by: number, shared: readonly strin
   const named = (s: Scene, l: PlateList) => { const t = readTree(s)!; return apartsOf({ scene: s, tree: t }, l).map((a) => ({ a, name: t.definitionNames[t.definition[a.node]!]! })); };
   const all = named(scene, list);
   const of = (f: (n: string) => boolean): number[] => all.flatMap(({ name }, i) => (f(name) ? [i] : []));
-  const row: RowAsk = {
+  let row: RowAsk = {
     right: [1, 0], front: [0, -1], kits: [], flip: [],
     members: [{ own: of((n) => n.startsWith('A')), irons: [], by, at: 0, split: { how: 'even' }, tier: 0 }, { own: of((n) => n.startsWith('B') || own.includes(n)), irons: irons.flatMap((n) => [of((x) => x === n)]), by: 0 - by, at: by, split: { how: 'even' }, tier: 0 }],
-    shared: shared.flatMap((n) => of((x) => x === n).map((i) => ({ i, tier: 0, ...(n.startsWith('*') ? { set: 0 } : {}) }))), ...more,
+    shared: shared.flatMap((n) => of((x) => x === n).map((i) => ({ i, tier: 0, ...(n.startsWith('*') ? { set: 0 } : {}) }))), ...(typeof more === 'function' ? {} : more),
   };
+  if (typeof more === 'function') row = more(row, (name) => of((n) => name.test(n)));
   let got = await fittedPlates(scene, 'a.skp', { ...scope, plates: { ...scope.plates, fit: { row } } });
   const r = got.rowed!;
   // 나눈 가구의 상판에 이어서 구멍을 뚫는다: 부품의 번호는 나눈 가구의 것이다
@@ -104,8 +105,9 @@ async function build(extra: readonly Solid[], by: number, shared: readonly strin
     got = await fittedPlates(scene, 'a.skp', { ...scope, plates: { ...scope.plates, past: [{ row }], fit: { adds: [], cuts: [{ i, n: [0, 0, 1], ring: drill.map(([x, y]) => [x, y, 750]) }] } } });
   }
   const pts: Record<string, number[]> = {};
-  if (got.made) { const s = { ...scene, ...got.made, meta: { ...scene.meta, ...got.made.meta } } as Scene; for (const { a, name } of named(s, got.plates as PlateList)) { const { tris } = pieceOf({ scene: s }, a, [0, 0, 0]); pts[name] = [...new Set([...tris].flatMap((v, k) => (k % 3 ? [] : [+v.toFixed(1)])))].sort((p, q) => p - q); } }
-  return { r, at: Object.fromEntries(Object.entries(pts).map(([n, l]) => [n, [l[0]!, l.at(-1)!]])), xs: (n) => pts[n]! };
+  const deep: Record<string, number[]> = {};
+  if (got.made) { const s = { ...scene, ...got.made, meta: { ...scene.meta, ...got.made.meta } } as Scene; for (const { a, name } of named(s, got.plates as PlateList)) { const { tris } = pieceOf({ scene: s }, a, [0, 0, 0]); [pts[name], deep[name]] = [0, 1].map((c) => [...new Set([...tris].flatMap((v, k) => (k % 3 === c ? [+v.toFixed(1)] : [])))].sort((p, q) => p - q)) as [number[], number[]]; } }
+  return { r, at: Object.fromEntries(Object.entries(pts).map(([n, l]) => [n, [l[0]!, l.at(-1)!]])), xs: (n) => pts[n]!, ys: (n) => deep[n]! };
 }
 const top = (holes: P2[][] = [], ring?: P2[]): Solid => ['상판', [0, -20, 720], [1400, 600, 30], { holes, ...(ring ? { ring } : {}) }];
 
@@ -166,6 +168,75 @@ describe('634차: 함께 쓰는 판까지 줄의 새 자리에 맞춘다', () =>
     // 두 장에 걸쳐 놓인 덩어리: 왼쪽 끝은 그대로, 오른쪽 끝은 100 간다
     const lump = await build([['*덩이', [20, 100, 760], [900, 300, 300]]], 100, ['*덩이']);
     expect(lump.r.halts.map((h) => [h.why, h.by])).toEqual([['stiff', 100]]);
+  });
+});
+
+/** 이음이 600에 있는 두 토막. 고리는 세상의 자리로 적는다 */
+const halves = (left: P2[], right: P2[]): Solid[] => ([['상판왼', left, 0, 600], ['상판오', right, 600, 1400]] as const).map(([n, ring, x0]): Solid => [n, [x0, -20, 720], [800, 600, 30], { ring: ring.map(([x, y]): P2 => [x - x0, y + 20]) }]);
+describe('636차: 따낸 자리가 벽의 것인지 이음의 것인지', () => {
+  const [L0, L1]: [P2[], P2[]] = [[[0, 580], [0, -20]], [[1400, -20], [1400, 580]]];
+  const split = (left: P2[], right: P2[], by: number, more: Partial<RowAsk> = {}) => build(halves([...L0, ...left], [...right.slice(0, 1), ...L1, ...right.slice(1)]), by, ['상판왼', '상판오'], more);
+  const plain: P2[] = [[600, -20], [600, 580]];
+  it('이음에서 38 떨어진 기둥 자리는 이음이 옮겨 가도 그 자리에 남는다', async () => {
+    const got = await split(plain, [[600, -20], [788, 580], [788, 490], [638, 490], [638, 580], [600, 580]], -30);
+    expect([got.r.halts, got.xs('상판왼'), got.xs('상판오'), got.r.holes.map((h) => [h.cut, h.stay, h.size.map(Math.round)])]).toEqual([[], [0, 570], [570, 638, 788, 1400], [[true, true, [150, 90]]]]);
+  });
+  it('두 토막에 걸친 기둥은 이음이 그 안에 있는 동안 그대로 두고, 벗어나면 짓지 않는다', async () => {
+    const left: P2[] = [[600, -20], [600, 490], [560, 490], [560, 580]];
+    const right: P2[] = [[600, -20], [680, 580], [680, 490], [600, 490]];
+    const [inside, past] = [await split(left, right, 30), await split(left, right, 100)];
+    expect([inside.r.halts, inside.xs('상판왼'), inside.xs('상판오'), past.r.halts.map((h) => h.why), past.at]).toEqual([[], [0, 560, 630], [630, 680, 1400], ['out'], {}]);
+  });
+  it('한 토막의 귀만 따냈으면 알 수 없어 짓지 않고 묻는다. 이음과 함께 가게 고르면 함께 간다', async () => {
+    const right: P2[] = [[600, -20], [680, 580], [680, 490], [600, 490]];
+    const asked = await split(plain, right, 30);
+    const [hole] = asked.r.holes;
+    const gone = await split(plain, right, 30, { flip: [[hole!.i, hole!.nth, 0]] });
+    expect([asked.r.halts.map((h) => [h.why, h.by]), asked.at, gone.r.halts, gone.xs('상판오')]).toEqual([[['post', 30]], {}, [], [630, 710, 1400]]);
+  });
+  it('맞은편 토막이 그 귀를 채우는 혀와 홈은 이음과 함께 가고, 앞에서 따낸 자리는 밑의 장을 따라간다', async () => {
+    const got = await split([[600, -20], [600, 380], [650, 380], [650, 580]], [[600, -20], [650, 580], [650, 380], [600, 380]], 30);
+    // 앞치마 개수대의 자리 [800, 1,200]은 B의 가운데(1,000 → 1,050)를 따라간다. 634차에 그 자리에 두지 않기로 뒤집어 둔 것도 그대로 간다
+    const ring: P2[] = [[0, 0], [800, 0], [800, 420], [1200, 420], [1200, 0], [1400, 0], [1400, 600], [0, 600]];
+    const [sink, old] = [await build([top([], ring)], 100, ['상판']), await build([top([], ring)], 100, ['상판'], (row) => ({ ...row, flip: [[row.shared[0]!.i, 0]] }))];
+    expect([got.r.halts, got.xs('상판왼'), got.xs('상판오'), sink.xs('상판'), old.xs('상판')]).toEqual([[], [0, 630, 680], [630, 680, 1400], [0, 850, 1250, 1400], [0, 850, 1250, 1400]]);
+  });
+  it('깊이를 바꿔도 기둥 자리는 벽에서의 깊이를 지킨다: 상판의 반보다 깊어도 그렇다', async () => {
+    const ring: P2[] = [[0, 0], [1400, 0], [1400, 600], [900, 600], [900, 200], [800, 200], [800, 600], [0, 600]];
+    const got = await build([top([], ring)], 0, ['상판'], (row) => ({ ...row, members: row.members.map((m) => ({ ...m, out: 50 })), shared: row.shared.map((x) => ({ ...x, out: [0, 50] })) }));
+    // 앞이 50 나온다: −20 → −70. 기둥의 바닥은 180에 그대로
+    expect([got.r.halts, got.ys('상판')]).toEqual([[], [-70, 180, 580]]);
+  });
+});
+
+it('636차: 어느 판에도 닿지 않고 장의 한가운데에 떠 있는 개수대는 장의 폭이 바뀌어도 가운데를 지킨다', async () => {
+  // B는 600 ~ 1,400에서 700 ~ 1,400으로: 가운데가 1,000에서 1,050으로
+  const got = await build([['그릇', [850, 150, 590], [300, 300, 130]]], 100, [], {}, ['그릇'], ['그릇']);
+  expect([got.r.halts, got.at.그릇]).toEqual([[], [900, 1200]]);
+});
+
+describe('636차: 귀에서 만나는 두 줄을 함께', () => {
+  // A · B는 x를 따라, C는 옆 벽(x = 0)을 따라 y = −620 ~ −20에 서서 +x를 본다. 상판은 ㄱ자 한 장이다
+  const C: Solid[] = [['C왼', [0, -620, 0], [560, 18, 720]], ['C오', [0, -38, 0], [560, 18, 720]], ['C밑', [0, -602, 100], [560, 564, 18]]];
+  const ell = (holes: P2[][] = []): Solid => ['상판', [0, -620, 720], [1400, 1200, 30], { ring: [[0, 0], [580, 0], [580, 600], [1400, 600], [1400, 1200], [0, 1200]], holes }];
+  const both = (by: number) => (row: RowAsk, of: (name: RegExp) => number[]): RowAsk => ({ ...row, corners: [{ end: 0, deep: 620 }], also: { right: [0, 1], front: [1, 0], kits: [], flip: [], corners: [{ end: 1, deep: 60 }], members: [{ own: of(/^C/), irons: [], by, at: 0 - by, split: { how: 'even' }, tier: 0 }], shared: [{ i: of(/^상판/)[0]!, tier: 0 }] } });
+  it('귀 쪽 끝은 두 벽 모두 그대로 두고 먼 끝으로 늘린다. 옆 벽의 구멍은 옆 벽의 장을 따라간다', async () => {
+    // A만 100 넓히고 B는 그만큼 옮긴다: 줄이 1,500이 된다. C는 600 → 650
+    const got = await build([...C, ell([rect(100, 200, 400, 400)])], 100, [], (row, of) => both(50)({ ...row, members: row.members.map((m, k) => ({ ...m, by: k ? 0 : 100 })), shared: [{ i: of(/^상판/)[0]!, tier: 0 }] }, of));
+    expect([got.r.halts, got.r.also!.halts, got.xs('상판'), got.ys('상판'), got.at.A오, got.at.B오, got.ys('C왼'), got.ys('C오'), got.ys('C밑')]).toEqual([[], [], [0, 100, 400, 580, 1500], [-670, -445, -245, -20, 580], [682, 700], [1482, 1500], [-670, -652], [-38, -20], [-652, -38]]);
+    // 옆 벽에서 본 구멍: 상판의 왼쪽 끝에서 300이던 가운데가 C의 가운데를 따라 −25
+    expect(got.r.also!.holes.map((h) => [h.cut ?? false, h.at, h.by, h.size])).toContainEqual([false, 300, -25, [200, 300]]);
+  });
+  it('옆 벽의 줄이 안 되면 앞의 줄이 되어도 내지 않고, 어느 줄의 무엇 때문인지 준다', async () => {
+    const got = await build([...C, ell([rect(100, 150, 400, 450)])], 100, ['상판'], both(-300));
+    expect([got.r.halts, got.r.also!.halts.map((h) => h.why), got.at]).toEqual([[], expect.arrayContaining(['under']), {}]);
+  });
+  it('직각으로 만나는 줄과 귀가 있는 끝을 찾는다. 나란한 줄과 멀리 선 줄은 아니다', () => {
+    const a = rowOf([1000, 600]);
+    const b = { ...rowOf([600, 400]), key: 'b', right: [0, 1] as [number, number], front: [1, 0] as [number, number] };
+    // 벽의 틀에서 안쪽이 +v다: b의 장들은 세상에서 x 0 ~ 560, y −1,020 ~ −20
+    const put = (r: Row, u: number): Row => ({ ...r, members: r.members.map((m) => ({ ...m, box: { ...m.box, u0: m.box.u0 + u, u1: m.box.u1 + u } })) });
+    expect([cornered(a, [a, put(b, -1660)]).map((x) => [x.row.key, x.ends, x.deep]), cornered(put(b, -1660), [a]).map((x) => [x.ends, x.deep]), cornered(a, [put(b, -3000), { ...a, key: 'c' }])]).toEqual([[['b', [0, 1], 620]], [[[1, 0], 60]], []]);
   });
 });
 

@@ -4,7 +4,7 @@
  * 597차: 어느 묶음을 철물로 셀지 고르는 데 드는 표(app/goods.ts)를 목록과 함께 준다. 견줄 때는 철물의 조각을 두 판에서 모두 빼고 견준다: 지금 판은 화면이 뺀 것 그대로, 앞 판은 고른 것을 같은 셈에 넣어
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
-import type { GoodsPicks, MeshResult, MeshScope, PastAsk, PlateGoods, PlateList, PlatePiece, PlateRow, RowReport, SizeReport } from '../app/protocol';
+import type { FaceReport, FacesAsk, GoodsPicks, MeshResult, MeshScope, PastAsk, PlateGoods, PlateList, PlatePiece, PlateRow, RowAsk, RowReport, SizeReport } from '../app/protocol';
 import type { SkpTreeInfo } from '../meta';
 import type { SkpMaterialStat } from '../scene';
 import { apartsOf, boxOf } from '../app/apartmesh';
@@ -150,6 +150,14 @@ function provedIn(scene: Scene3d, name: string, scope: MeshScope, { report, scen
   return { out, crossed };
 }
 
+/** 636차: 서랍의 통과 레일은 몸통에 붙은 것이 아니다. 바로 위의 판에서 멀어진 것을 맞던 자리가 떨어진 것으로 말하지 않는다 */
+function unhung(report: FaceReport, { faces }: FacesAsk): void {
+  const [slid, front] = [new Map<number, number>(), new Map<number, number>()];
+  faces.forEach((f, k) => { if (!f.box) return; front.set(f.i, k); for (const i of [...f.box.own, ...f.box.rails.flat()]) slid.set(i, k); });
+  const of = (i: number): number | undefined => slid.get(i) ?? front.get(i);
+  report.worse = report.worse.filter((w) => w.why !== 'apart' || of(w.a) === of(w.b) || !(slid.has(w.a) || slid.has(w.b)));
+}
+
 /** 615차: 긴 쪽이 바뀐 판은 처음의 결을 지킨다. 같은 크기가 된 다른 판과 한 줄로 묶이지 않는다. crossed: 그런 부품인가(없으면 undefined), sits: 상자가 셈한 자리에 있나(장면의 좌표) */
 function crossedIn(next: Scene3d, report: SizeReport, checks: ReturnType<typeof import('./resize').resizeScene>['checks'], mm: number): { sits(b: ReturnType<typeof boxOf>, box: (typeof checks)[number]['box']): boolean; crossed: Parameters<typeof scenePlates>[2] } {
   const sits = (b: ReturnType<typeof boxOf>, [lo, hi]: (typeof checks)[number]['box']): boolean => b.min.every((v, c) => Math.abs(v - lo[c]!) * mm < 0.05) && b.max.every((v, c) => Math.abs(v - hi[c]!) * mm < 0.05);
@@ -179,7 +187,28 @@ export interface FitMemo {
   made: Step[];
 }
 /** 고침 하나를 한 장면. crossed(630차): 크기를 바꾸며 긴 쪽이 바뀐 부품 */
-type Step = ReturnType<typeof import('./fit').fitScene> & { crossed?: Parameters<typeof scenePlates>[2] };
+type Step = ReturnType<typeof import('./fit').fitScene> & { crossed?: Parameters<typeof scenePlates>[2]; /** 636차: 처음 모형의 부품마다 지금 어디 있나(노드, 노드의 일부면 그 네모) */ seats?: Seat[] };
+interface Seat { node: number; box: ReturnType<typeof boxOf> }
+/** 636차: 귀에서 만나는 두 줄은 한 줄씩 차례로 한다 */
+type Turn = { row: Omit<RowAsk, 'also'>; /** 앞의 줄과 한 고침이다 */ second: true };
+const oneByOne = (x: PastAsk): (PastAsk | Turn)[] => { if (!('row' in x) || !x.row.also) return [x]; const { also, ...row } = x.row; return [{ row }, { row: also, second: true }]; };
+/** 처음 모형의 차례로 적은 부품들을 지금 목록의 차례로. 찾지 못한 것은 뺀다 */
+function reseat(ask: Omit<RowAsk, 'also'>, to: readonly number[]): Omit<RowAsk, 'also'> {
+  const of = (l: readonly number[]): number[] => l.flatMap((i) => (to[i]! >= 0 ? [to[i]!] : []));
+  return { ...ask, members: ask.members.map((m) => ({ ...m, own: of(m.own), irons: m.irons.map(of) })), shared: ask.shared.flatMap((s) => (to[s.i]! >= 0 ? [{ ...s, i: to[s.i]! }] : [])), flip: ask.flip.flatMap(([i, ...x]) => (to[i]! >= 0 ? [[to[i]!, ...x] as RowAsk['flip'][number]] : [])) };
+}
+/** 답의 부품을 처음 모형의 차례로 */
+function retold(r: RowReport, from: readonly number[]): RowReport {
+  const at = (i: number): number => from[i] ?? -1;
+  const one = <T extends { i: number }>(l: readonly T[]): T[] => l.map((x) => ({ ...x, i: at(x.i) }));
+  const rest = r.rest && { ...r.rest, boxes: new Float32Array(r.rest.boxes.length).fill(NaN) };
+  if (rest) from.forEach((to, i) => { if (to >= 0 && 6 * to + 6 <= rest.boxes.length) rest.boxes.set(r.rest!.boxes.subarray(6 * i, 6 * i + 6), 6 * to); });
+  return {
+    ...r, parts: one(r.parts), off: one(r.off), opened: one(r.opened), perched: one(r.perched), parted: one(r.parted), flips: r.flips.map(at), short: r.short.map((x) => ({ ...x, own: x.own.map(at) })), worse: r.worse.map((x) => ({ ...x, a: at(x.a), b: at(x.b) })),
+    stops: r.stops.map((x) => ({ ...x, ...(x.i === undefined ? {} : { i: at(x.i) }), ...(x.own ? { own: x.own.map(at) } : {}) })), halts: r.halts.map((x) => ({ ...x, i: at(x.i), ...(x.j === undefined ? {} : { j: at(x.j) }) })), holes: one(r.holes),
+    ...(r.boxes ? { boxes: one(r.boxes) } : {}), ...(r.near ? { near: one(r.near) } : {}), ...(rest ? { rest } : {}),
+  };
+}
 /** 616차: 필러와 걸레받이를 더하고 구멍을 뚫은 장면(fit.ts)에서 같은 길로 부품을 다시 찾는다. 628차: 앞에 한 고침(past)이 있으면 처음 장면에서 차례로 한 다음에 한다. 저마다 앞의 것까지 고친 장면에서 부품을 다시 찾으므로, 깎인 상판의 구멍과 이음도 한 번 고칠 때와 같은 길이다 */
 export async function fittedPlates(first: Scene3d, name: string, scope: MeshScope, memo?: FitMemo): Promise<MeshResult> {
   const { fitScene } = await import('./fit');
@@ -191,51 +220,72 @@ export async function fittedPlates(first: Scene3d, name: string, scope: MeshScop
   // 629차: 앞에서 이미 한 고침은 그 장면에서 이어 한다. 범위가 다르면 처음부터다
   const sign = memo && JSON.stringify([scope.parts, plates.guess]);
   if (memo && memo.sign !== sign) [memo.sign, memo.asks, memo.made] = [sign!, [], []];
-  const asks = memo ? [...past, ...(ask ? [ask] : [])].map((x) => JSON.stringify(x)) : [];
+  const asks = memo ? [...past, ...(ask ? [ask] : [])].flatMap(oneByOne).map((x) => JSON.stringify(x)) : [];
   let done = 0;
   /** 630차: 크기를 바꾼 다음이면 긴 쪽이 바뀐 부품 */
   let cross: Step['crossed'];
   const { resizeScene } = past.some((x) => 'size' in x) ? await import('./resize') : { resizeScene: null };
   const { rowScene } = [...past, ...(ask ? [ask] : [])].some((x) => 'row' in x) ? await import('./rowed') : { rowScene: null };
+  const { facesScene } = [...past, ...(ask ? [ask] : [])].some((x) => 'faces' in x) ? await import('./fronts') : { facesScene: null };
   /** 634차: 줄의 폭을 나눈 것을 처음 지을 때만 다시 읽어 견준다: 그 답과 까닭 */
   let rowed: { report: RowReport; out: MeshResult | null; list: PlateList } | null = null;
-  const step = (own: PastAsk, last = false): Step | null => {
-    let got = memo?.asks[done] === asks[done] && !(last && 'row' in own) ? memo?.made[done] : undefined;
+  let faced: { report: FaceReport; out: MeshResult | null; list: PlateList } | null = null;
+  /** 636차: 앞의 줄을 고친 다음 처음 모형의 부품마다의 자리 */
+  let seats: Seat[] | undefined;
+  const step = (own: PastAsk | Turn, last = false): Step | null => {
+    let got = memo?.asks[done] === asks[done] && !(last && ('row' in own || 'faces' in own)) ? memo?.made[done] : undefined;
     if (!got) {
       const was = scenePlates(scene, at, cross);
       if (!was) return null;
-      if ('size' in own || 'row' in own) {
-        const made = 'size' in own ? resizeScene!(scene, was, own.size, at.parts) : rowScene!(scene, was, own.row, at.parts);
+      if ('size' in own || 'row' in own || 'faces' in own) {
+        const l = 'row' in own ? apartsOf({ scene, tree: readTree(scene) }, was.list) : [];
+        let [row, from]: [Omit<RowAsk, 'also'> | null, number[] | null] = ['row' in own ? own.row : null, null];
+        if (row && 'second' in own) {
+          const byNode = new Map(l.flatMap((a, i) => (a.node >= 0 ? [[a.node, i] as const] : [])));
+          const loose = l.flatMap((a, i) => (a.node >= 0 ? [] : [{ i, b: boxOf({ scene }, a) }]));
+          const mm = mmPerSceneUnit(scene.units);
+          const to = (seats ?? []).map(({ node, box }) => (node >= 0 ? byNode.get(node) : loose.find(({ b }) => [0, 1, 2].every((c) => Math.abs(b.min[c]! - box.min[c]!) * mm < 0.1 && Math.abs(b.max[c]! - box.max[c]!) * mm < 0.1))?.i) ?? -1);
+          row = reseat(row, to);
+          from = l.map(() => -1);
+          to.forEach((j, i) => { if (j >= 0) from![j] = i; });
+        }
+        const made = 'size' in own ? resizeScene!(scene, was, own.size, at.parts) : 'faces' in own ? facesScene!(scene, was, own.faces, at.parts) : rowScene!(scene, was, row!, at.parts);
         const { report, scene: next, parts, checks } = made;
-        if (last && 'row' in own) rowed = { report: report as RowReport, out: null, list: was.list };
+        if (last && 'row' in own) { const told = report as RowReport; if (from && rowed) { rowed.report.also = retold(told, from); rowed.out = null; } else rowed = { report: told, out: null, list: was.list }; }
+        if (last && 'faces' in own) faced = { report: report as FaceReport, out: null, list: was.list };
         if (!next || !parts) return null;
         let { crossed } = crossedIn(next, report, checks, mmPerSceneUnit(scene.units));
-        if (rowed) { const proof = provedIn(scene, name, at, made, true, cross); crossed = proof.crossed; rowed.out = proof.out; if (!proof.out) return null; }
+        if (rowed) { const proof = provedIn(scene, name, at, made, true, cross); crossed = proof.crossed; rowed.out = proof.out; if (from) rowed.report.also = retold(report as RowReport, from); if (!proof.out) return null; }
+        else if (faced) { const proof = provedIn(scene, name, at, made, true, cross); crossed = proof.crossed; faced.out = proof.out; if ('faces' in own) unhung(faced.report, own.faces); if (!proof.out) return null; }
         else if (cross && crossed) { const [p, q] = [cross, crossed]; crossed = (node, bit) => p(node, bit) !== q(node, bit); }
-        got = { scene: next, parts, stops: [], kept: [], whole: [], unsplit: [], ...(crossed ? { crossed } : {}) };
+        got = { scene: next, parts, stops: [], kept: [], whole: [], unsplit: [], ...(crossed ? { crossed } : {}), ...(row && !from ? { seats: l.map((a, i): Seat => { const b = made.spots?.get(i); return { node: a.node, box: b ? { min: b[0], max: b[1] } : boxOf({ scene }, a) }; }) } : {}) };
       } else got = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), own, at.parts);
       if (memo) { memo.asks.splice(done, Infinity, asks[done]!); memo.made.splice(done, Infinity, got); }
     }
     done++;
+    seats = got.seats;
     cross = got.crossed ?? cross;
     [scene, at] = [got.scene, { ...scope, parts: got.parts, meshes: got.scene.meshes.length, triangles: got.scene.meshes.reduce((n, m) => n + triCount(m), 0), plates }];
     return got;
   };
   // 앞의 것은 화면이 이미 되는 것을 보고 넘겼다
-  for (const own of past) if (!step(own)) return none;
+  for (const own of past.flatMap(oneByOne)) if (!step(own)) return none;
   // 635차: 앞의 것을 모두 한 장면을 SketchUp이 여는 파일로
   if (back) return returned(first, scope, name, { scene, parts: at.parts, cross }, back);
-  const last = step(ask!, true);
+  let last: Step | null = null;
+  for (const own of oneByOne(ask!)) if (!(last = step(own, true))) break;
   const told = rowed as { report: RowReport; out: MeshResult | null; list: PlateList } | null;
-  if (!last) return told ? { ...none, plates: told.list, rowed: told.report } : none;
+  const lined = faced as { report: FaceReport; out: MeshResult | null; list: PlateList } | null;
+  const said = { ...(told ? { rowed: told.report } : {}), ...(lined ? { faced: lined.report } : {}) };
+  if (!last) return told || lined ? { ...none, plates: (told ?? lined)!.list, ...said } : none;
   const { stops, kept, whole, unsplit } = last;
   const next = scene;
-  const out = told?.out ?? sceneToPlates(next, name, at, cross);
+  const out = told?.out ?? lined?.out ?? sceneToPlates(next, name, at, cross);
   const { meshes, lines, meta } = next;
   const { tree, treeInfo, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
   // 617차: 눕혀 켠 변이 그 줄의 도면에서 어느 변인지. 이름이 같은 것이 여럿이면 가장 가까운 것
   const mm = mmPerSceneUnit(scene.units);
-  const bevels = [...past, ask!].flatMap((x) => ('size' in x || 'row' in x ? [] : x.adds)).flatMap(({ name: own, bevel }): NonNullable<NonNullable<MeshResult['fitted']>['bevels']> => {
+  const bevels = [...past, ask!].flatMap((x) => ('size' in x || 'row' in x || 'faces' in x ? [] : x.adds)).flatMap(({ name: own, bevel }): NonNullable<NonNullable<MeshResult['fitted']>['bevels']> => {
     if (!bevel || typeof out.plates !== 'object') return [];
     const { rows } = out.plates;
     const all = rows.flatMap((r, row) => (r.names.includes(own) ? (out.lays?.[row] ?? []).map((l) => ({ row, l: l as readonly number[], size: r.size })) : [])).map(({ row, l, size: [L, W] }) => {
@@ -248,7 +298,7 @@ export async function fittedPlates(first: Scene3d, name: string, scope: MeshScop
     const best = all.reduce<(typeof all)[number] | null>((m, x) => (!m || x.off < m.off ? x : m), null);
     return best ? [{ row: best.row, side: best.side, deg: best.deg }] : [];
   });
-  return { ...out, ...(told ? { rowed: told.report } : {}), fitted: { stops, ...(whole.length ? { whole } : {}), ...(kept.length ? { kept } : {}), ...(unsplit.length ? { unsplit } : {}), ...(bevels.length ? { bevels } : {}) }, made: { meshes, lines, meta: { tree, ...(treeInfo ? { treeInfo } : {}), faceRuns, segmentCurves, materialStats } } };
+  return { ...out, ...said, fitted: { stops, ...(whole.length ? { whole } : {}), ...(kept.length ? { kept } : {}), ...(unsplit.length ? { unsplit } : {}), ...(bevels.length ? { bevels } : {}) }, made: { meshes, lines, meta: { tree, ...(treeInfo ? { treeInfo } : {}), faceRuns, segmentCurves, materialStats } } };
 }
 /** 635차: 고친 장면을 파일로. 두 판의 목록은 무엇이 달라졌는지 적는 데 쓴다 */
 async function returned(first: Scene3d, scope: MeshScope, name: string, made: { scene: Scene3d; parts: MeshScope['parts']; cross?: Parameters<typeof scenePlates>[2] }, back: NonNullable<MeshScope['plates']>['back'] & object): Promise<MeshResult> {

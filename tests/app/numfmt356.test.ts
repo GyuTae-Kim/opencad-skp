@@ -207,6 +207,8 @@ const RAW: Record<string, string> = {
   // 635차: 줄째로 높이와 깊이, SketchUp으로 되돌리기
   'rowview.ts now[0]': '〃',
   'rowview.ts now[1]': '〃',
+  // 636차: 앞판의 줄과 틈
+  'frontview.ts far': '〃',
   'backview.ts v': '〃(옮긴 거리)',
   'backview.ts F(`${fmtCount(holes[0])} → ${fmtCount(holes[1])}`)': '수 도우미 — fmtCount로 적은 둘',
   'rowview.ts F(far)': '〃',

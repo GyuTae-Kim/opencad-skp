@@ -56,7 +56,7 @@ it('줄째로 높이를 넣으면 장마다의 새 높이와 벽장까지의 사
   expect(texts('.lineup .hint').some((x) => x === '지금 가장 많은 장: 높이 720 mm, 몸통의 깊이 560 mm')).toBe(true);
   type('high', '800');
   await wait(() => expect(sizes()).toEqual(['1 | 가구 1 · A장 | 720 mm → 800 mm | 560 mm', '2 | 가구 3 · B장 | 720 mm → 800 mm | 560 mm']));
-  expect(texts('.lineup .paint-live > p')).toEqual(expect.arrayContaining(['이 줄의 윗면(상판)과 위의 벽장 사이: 650 → 570 mm', '문과 서랍의 앞판은 장마다 따로 고르게 늘거나 줄어듭니다. 나뉨이 다른 장끼리는 맞던 줄이 어긋날 수 있으니 지어 본 뒤 확인하세요.']));
+  expect(texts('.lineup .paint-live > p')).toEqual(expect.arrayContaining(['이 줄의 윗면(상판)과 위의 벽장 사이: 650 → 570 mm', '문과 서랍의 앞판은 장마다 따로 고르게 늘거나 줄어듭니다. 나뉨이 다른 장끼리는 맞던 줄이 어긋날 수 있으니, 이 줄로 본 다음 「앞판의 줄과 틈 맞추기」에서 맞추세요.']));
   await press('[data-lineup="open"]');
   await press('.plate-dae');
   await press('[data-back="make"]');

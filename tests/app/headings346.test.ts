@@ -110,8 +110,10 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/dropview.ts': { h4: 3 },
   // 634차: 이어진 장의 폭 나누기 — 인쇄하는 쪽의 제목과 표의 이름. 탭에서는 줄의 폭, 함께 쓰는 판의 구멍, 살필 것, 크기가 달라진 부품
   'src/app/rowpaper.ts': { h1: 1, h2: 1 },
-  // 635차 +1: 줄의 높이와 깊이
-  'src/app/rowview.ts': { h4: 5 },
+  // 635차 +1: 줄의 높이와 깊이. 636차 +1: 옆 벽의 줄
+  'src/app/rowview.ts': { h4: 6 },
+  // 636차: 앞판의 줄과 틈 맞추기 — 틈, 맞추려다 어긋난 것, 일부러 다르게 한 줄, 깊이가 다른 이웃, 새 앞판, 함께 옮긴 구멍, 살필 것
+  'src/app/frontview.ts': { h4: 7 },
   // 635차: SketchUp으로 되돌리기 — 묶음의 이름, 담지 못하는 것 · 달라진 것의 이름, 여는 법
   'src/app/backview.ts': { h4: 3 },
   'src/app/nichepaper.ts': { h1: 1, h2: 2 },

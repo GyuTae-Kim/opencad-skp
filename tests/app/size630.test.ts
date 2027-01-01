@@ -44,7 +44,7 @@ interface Inside { list: PlateList; furn: { kept: Kept | null } }
 const inner = (): Inside => (view as unknown as { inner: { view: Inside } }).inner.view;
 const rows = (): string[] => inner().list.rows.flatMap((r) => (r.names.some((n) => /상판|필러|밑판/.test(n)) ? [`${r.names.map((n) => n.replace(/\(.*/, '')).sort().join('+')} ×${r.count} ${r.size.map((v) => Math.round(v * 10) / 10).join('×')}${r.holes ? ` 구멍 ${r.holes}` : ''}`] : [])).sort();
 /** 조명(632차, light632.test.ts), 위에서 놓는 기구(633차, drop633.test.ts), 이어진 장의 폭 나누기(634차, row634.test.ts)는 빼고 */
-const deeds = (): string[] => texts('.deeds li').filter((x) => !/^(?:가구 속의 조명|위에서 놓는|이어진 장)/.test(x)).map((x) => x.replace(/고치기|빼기|더하기/g, ''));
+const deeds = (): string[] => texts('.deeds li').filter((x) => !/^(?:가구 속의 조명|위에서 놓는|이어진 장|앞판의 줄)/.test(x)).map((x) => x.replace(/고치기|빼기|더하기/g, ''));
 const state = (...l: string[]): Promise<void> => vi.waitFor(() => expect(deeds()).toEqual(l.map((x, k) => ['크기를 바꾼 가구', '현장 벽에 맞추기', '콘센트와 전선 구멍', '상판을 나누고 잇기'][k] + x)), { interval: 5, timeout: 5000 });
 const size = async (w: string, how = 'open'): Promise<void> => {
   await until(() => document.querySelector('[data-size="to-0"]'));
