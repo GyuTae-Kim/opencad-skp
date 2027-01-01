@@ -36,7 +36,7 @@ export function readTag(s: string): Tag | 'new' | null {
   if (more !== undefined || !/^(?:[0-9A-F]{8}|-)$/.test(file) || !/^(?:[0-9A-F]{8}|-)$/.test(path) || Object.values(out).some((v) => !Number.isInteger(v)) || out.no < 1 || out.nth < 1 || out.nth > out.count) return null;
   return { ...out, file: file === '-' ? '' : file, path: path === '-' ? '' : path.toLowerCase() };
 }
-/** 찾은 한 장. was: 이름표의 번호가 지금과 다르다(moved면 고친 파일에서 달라진 부품, 아니면 두 기기의 번호가 다름), moved: 고친 파일로 이어졌다, guess: 번호만 맞다 */
+/** 찾은 한 장. was: 이름표의 번호가 지금과 다르다(moved면 고친 파일에서 달라진 부품, 아니면 두 기기의 번호가 다름), moved: 고친 파일로 이어졌다(was가 없으면 번호가 같을 뿐이고, 크기까지 그대로인지는 모른다), guess: 번호만 맞다 */
 export interface Sought {
   row: number;
   nth: number;

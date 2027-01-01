@@ -25,15 +25,19 @@ import type { P2 } from './dxf';
 import { fillLoops } from './fill';
 import { cross, dot, frameOf, rings, unit, Weld } from './outline';
 import type { PlateSheet } from './plates';
+import { innerOf, ringsIn } from './frames';
 import { inOrder, kindOf, type Made, pieces, rebuild, runTree, shownIn, splitOff, type V3 } from './remesh';
 import { BESIDE } from '../app/sizestore';
 import { thicken, thinOf } from './thick';
+import { Dress, heldBy, type Skin, skinOf, skinned } from './skin';
 import { type Frame, runsAt, type Seen, seenIn } from './unmake';
 
 /** 한 기둥으로 볼 틈과, 다른 데가 있으면 늘리지 않을 좁은 사이(mm). 화면에 적는다 */
 export const [NEAR, SLIM] = [60, 150];
 /** 윤곽에서 한 가지로 볼 꼭짓점 사이(따낸 홈의 두 벽, 둥근 모퉁이의 토막), 줄로 볼 가장 넓은 간격, 닿은 것으로 볼 틈, 같은 높이로 볼 차이와 그때의 거리 */
 const [DENSE, PITCH, TOUCH, LEVEL, REACH] = [40, 100, 1, 1, 120];
+/** 짠 문의 칸으로 볼 가장 좁은 것: 두 문 사이의 틈은 칸이 아니다 */
+const SHUT = 12;
 /** 다보의 가운데에서 그 위에 얹은 선반의 밑까지로 볼 가장 먼 거리 */
 const PERCH = 12;
 /** 가운데를 함께 볼 만큼 비슷한 길이의 몫 */
@@ -52,6 +56,8 @@ interface Face {
   /** 고리를 잇지 못해 삼각형 그대로 두는 면 */
   raw: boolean;
   n: V3;
+  /** 637차: 처음 면의 무늬(앞에서 본 mm의 자리 → 무늬 좌표) */
+  skin?: Skin;
 }
 interface Line {
   item: number;
@@ -78,6 +84,14 @@ export interface Body {
   pts: V3[];
   faces: Face[];
   lines: Line[];
+  /** 637차: 짠 문의 울거미와 살이면 폭의 쪽(세로면 0, 가로면 2). 그 폭은 늘리지 않는다 */
+  frame?: 0 | 2;
+  /** 637차: 어느 틀의 것인가(읽은 차례). 속의 알판까지 */
+  ring?: number;
+  /** 637차: 고치기 앞의 네모 */
+  was: Box;
+  /** 637차: 홈과 장부를 새로 넣었다: 가공의 수가 처음과 다르다 */
+  loose?: true;
   /** 다보를 더하거나 뺐다 */
   filled?: true;
 }
@@ -125,12 +139,16 @@ export function readBodies(scene: Scene3d, sheet: PlateSheet, ask: Pick<SizeAsk,
     const faces: Face[] = [];
     for (const { item, tris } of from) {
       const runs = index.faceRuns[item];
+      const m = scene.meshes[item]!;
       let [k, last] = [0, -1];
+      const own: number[] = [];
+      const dress = (): void => { const skin = own.length ? skinOf(m, own, (p) => into(sight, p)) : null; if (skin) faces[faces.length - 1]!.skin = skin; own.length = 0; };
       for (const t of tris) {
         if (runs) while (k + 1 < runs.length && runs[k + 1]! <= t) k++;
         const key = runs ? k : t;
-        if (key !== last) faces.push({ item, node, tri: [], loops: [], raw: false, n: [0, 0, 0] });
+        if (key !== last) { dress(); faces.push({ item, node, tri: [], loops: [], raw: false, n: [0, 0, 0] }); }
         last = key;
+        if (skinned(m)) own.push(t);
         const f = faces[faces.length - 1]!;
         const ids = [0, 1, 2].map((c) => weld.id(into(sight, at(item, 3 * t + c))));
         for (const x of ids) f.tri.push(x);
@@ -138,6 +156,7 @@ export function readBodies(scene: Scene3d, sheet: PlateSheet, ask: Pick<SizeAsk,
         const x = cross([q[0] - p[0], q[1] - p[1], q[2] - p[2]], [r[0] - p[0], r[1] - p[1], r[2] - p[2]]);
         for (let c = 0; c < 3; c++) f.n[c]! += x[c]!;
       }
+      dress();
     }
     const [still, skew]: [Body['still'], Body['skew']] = [[true, true, true], [false, false, false]];
     const plate = row >= 0 && !iron.has(i) ? sheet.pieces[row]?.[nth] : undefined;
@@ -152,8 +171,9 @@ export function readBodies(scene: Scene3d, sheet: PlateSheet, ask: Pick<SizeAsk,
     }
     const edges = plate ? plate.rings.find((r) => r.layer === 'OUTLINE')!.parts : [];
     const round = !!plate && !edges.some(({ a, b, round: k }) => !k && Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.3 * plate.size[0]);
-    return { i, row: plate ? row : -1, iron: iron.get(i) ?? -1, node, still, skew, round, pts: weld.p, faces: faces.filter((f) => Math.hypot(...f.n) > 0).map((f) => ({ ...f, n: unit(f.n) })), lines: [] };
+    return { i, row: plate ? row : -1, iron: iron.get(i) ?? -1, node, still, skew, round, was: boxOf(weld.p), pts: weld.p, faces: faces.filter((f) => Math.hypot(...f.n) > 0).map((f) => ({ ...f, n: unit(f.n) })), lines: [] };
   });
+  framed(bodies);
   // 모서리: 노드의 선분을 그 꼭짓점을 가진 부품에
   const nm = scene.meshes.length;
   const byNode = new Map<number, number[]>();
@@ -195,6 +215,17 @@ export function readBodies(scene: Scene3d, sheet: PlateSheet, ask: Pick<SizeAsk,
   }
   return { bodies, sight, all, taken };
 }
+/** 637차: 울거미로 짠 틀(문 · 앞틀)을 찾아, 세로 울거미의 폭과 가로 울거미의 높이를 늘리지 않을 것으로 적는다. 전에는 칸이 150 mm보다 좁거나 아래 가로대가 그보다 높으면 울거미까지 넓어졌다 */
+function framed(bodies: readonly Body[]): void {
+  const at = bodies.flatMap((b, k) => (b.row >= 0 && b.iron < 0 && !b.still.every(Boolean) ? [k] : []));
+  const boxes = at.map((k) => { const [lo, hi] = bodies[k]!.was; return { lo, hi }; });
+  for (const [id, ring] of ringsIn(boxes).entries()) {
+    const [lo, hi] = [[...ring.v, ...ring.h].map((n) => boxes[n]!.lo), [...ring.v, ...ring.h].map((n) => boxes[n]!.hi)].map((l, e) => [0, 1, 2].map((c) => l.reduce((m, p) => (e ? Math.max(m, p[c]!) : Math.min(m, p[c]!)), e ? -Infinity : Infinity))) as [number[], number[]];
+    const rest = boxes.flatMap((b, n) => (!ring.v.includes(n) && !ring.h.includes(n) && [0, 1, 2].every((c) => b.lo[c]! > lo[c]! - 1 && b.hi[c]! < hi[c]! + 1) ? [n] : []));
+    for (const [l, c] of [[ring.v, 0], [ring.h, 2], ...innerOf(boxes, ring, rest).map(({ k, way }) => [[k], way === 'v' ? 0 : 2])] as [number[], 0 | 2][]) for (const n of l) { const b = bodies[at[n]!]!; b.frame = c; }
+    for (const n of [...ring.v, ...ring.h, ...rest]) bodies[at[n]!]!.ring ??= id;
+  }
+}
 /** 면마다의 고리. 늘리는 부품만 */
 export function loopsOf(b: Body): void {
   for (const f of b.faces) {
@@ -214,19 +245,21 @@ interface Column {
   lo: number;
   hi: number;
 }
-/** 줄 위의 끝과 두께들 → 기둥들 */
-function columnsOf(list: readonly Column[]): Column[] {
+/** 줄 위의 끝과 두께들 → 기둥들. bars: 짠 문의 울거미와 살. 그 사이의 칸은 좁아도 한 기둥으로 묶지 않는다: 살이 촘촘한 문은 온 폭이 한 기둥이 되어 늘릴 데가 없었다 */
+function columnsOf(list: readonly Column[], bars: readonly Column[] = []): Column[] {
   const out: Column[] = [];
   for (const x of [...list].sort((a, b) => a.lo - b.lo)) {
     const last = out[out.length - 1];
-    if (last && x.lo <= last.hi + NEAR + EPS) last.hi = Math.max(last.hi, x.hi);
+    if (last && x.lo <= last.hi + NEAR + EPS && !(x.lo > last.hi + SHUT && bars.some((b) => last.hi > b.hi - EPS && last.hi < b.hi + DENSE) && bars.some((b) => b.lo >= x.lo - EPS && b.lo <= x.lo + DENSE))) last.hi = Math.max(last.hi, x.hi);
     else out.push({ ...x });
   }
   return out;
 }
 /** 사이마다 늘어날 몫(더하면 1). same: 같은 만큼 늘어야 할 부품들(저마다 사이의 처음과 끝) */
 function weightsOf(wide: readonly number[], how: 'even' | 'ratio', same: readonly (readonly (readonly [number, number])[])[]): number[] {
-  const open = wide.some((w) => w >= SLIM) ? wide.map((w) => w >= SLIM) : wide.map(() => true);
+  // 637차: 꼭 150인 칸 넷이 끝자리 차이로 갈려 몇만 늘지 않게
+  const least = SLIM - EPS;
+  const open = wide.some((w) => w >= least) ? wide.map((w) => w >= least) : wide.map(() => true);
   const base = wide.map((w, k) => (open[k] ? (how === 'even' ? 1 : w) : 0));
   const sum = base.reduce((a, b) => a + b, 0);
   const p = base.map((w) => w / sum);
@@ -240,7 +273,8 @@ function weightsOf(wide: readonly number[], how: 'even' | 'ratio', same: readonl
   wide.forEach((_, k) => { if (!open[k]) need(wide.map((_, i) => (i === k ? 1 : 0)), 0); });
   need(wide.map(() => 1), 1);
   const span = ([from, to]: readonly [number, number]): number[] => wide.map((_, i) => (i >= from && i < to ? 1 : 0));
-  for (const l of same) for (const x of l.slice(1)) { const [u, v] = [span(l[0]!), span(x)]; need(u.map((q, i) => q - v[i]!), 0); }
+  // 637차: 늘리지 않는 좁은 칸에만 걸친 것이 있으면 그 묶음의 조건은 지킬 수 없다. 전에는 반만 지켜, 같은 것 셋 가운데 둘이 그대로이고 온 몫이 한 칸으로 갔다
+  for (const l of same) if (l.every(([from, to]) => open.slice(from, to).some(Boolean)) || l.every(([from, to]) => !open.slice(from, to).some(Boolean))) for (const x of l.slice(1)) { const [u, v] = [span(l[0]!), span(x)]; need(u.map((q, i) => q - v[i]!), 0); }
   const w = rows.reduce((s, r) => { const k = r.b - s.reduce((n, v, i) => n + v * r.a[i]!, 0); return s.map((v, i) => v + k * r.a[i]!); }, p);
   return w.some((v) => v < -1e-9) ? p : w.map((v) => (Math.abs(v) < 1e-12 ? 0 : v));
 }
@@ -281,8 +315,8 @@ function discOf(f: Feature, pts: readonly V3[]): Disc | null {
   return null;
 }
 
-/** 부품 하나의 구멍과 홈. a: 늘리는 쪽 */
-export function featuresOf(b: Body, body: number, a: Axis, [lo, hi]: readonly [number, number]): Feature[] {
+/** 부품 하나의 구멍과 홈. a: 늘리는 쪽. marks(637차): 그 쪽으로 늘어선 울거미의 대들이 차지한 자리. 대 여럿에 걸친 홈(가로대마다의 장부 구멍과 이어진 홈)은 대마다 나눈다 */
+export function featuresOf(b: Body, body: number, a: Axis, [lo, hi]: readonly [number, number], marks: readonly Column[] = []): Feature[] {
   const { pts } = b;
   const sets = new Sets(pts.length);
   const used = new Uint8Array(pts.length);
@@ -308,8 +342,18 @@ export function featuresOf(b: Body, body: number, a: Axis, [lo, hi]: readonly [n
     return got;
   };
   list.forEach((x) => {
-    if (x === main) return void runs(x.ids, DENSE).forEach((l) => put(l, true));
+    // 637차: 80 mm보다 짧은 부품은 두 끝이 DENSE 안에 들기도 한다. 그래도 두 끝은 두 끝이다(좁은 칸의 짧은 살)
+    if (x === main) return void runs(x.ids, Math.min(DENSE, (hi - lo) / 2)).forEach((l) => put(l, true));
     const [p, q] = [x.box[0][a], x.box[1][a]];
+    if (marks.length > 1) {
+      const far = (v: number, m: Column): number => Math.max(m.lo - v, v - m.hi, 0);
+      const own = marks.map((): number[] => []);
+      let all = true;
+      for (const i of x.ids) { const k = marks.reduce((m, c, n) => (far(pts[i]![a], c) < far(pts[i]![a], marks[m]!) ? n : m), 0); own[k]!.push(i); all &&= far(pts[i]![a], marks[k]!) <= TOUCH; }
+      const used_ = own.filter((l) => l.length);
+      // 대의 자리를 벗어난 점이 있으면 이음의 것이 아니라 두 대 사이에 난 구멍(경첩의 컵)이다
+      if (all && used_.length > 1) return void used_.forEach((l) => put(l, false));
+    }
     const parts = runs(x.ids, 0.5 * (q - p));
     // 두 끝이 저마다 판의 두 끝에 가까운 긴 홈. 넓게 따낸 자리는 둘레가 좁은 틀처럼 남을 때만(유리를 끼울 문): 상판의 개수대 자리는 늘리지 않는다
     const across = [0, 1, 2].reduce((m, c) => (c === a ? m : Math.max(m, x.box[1][c]! - x.box[0][c]!)), 0);
@@ -343,14 +387,38 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
   const stops: SizeStop[] = [];
   const act = ({ row }: Body): SizeRule | undefined => (row >= 0 ? ask.parts[`${a} ${row}`] : undefined);
   const wide = (k: number): number => boxes[k]![1][a] - boxes[k]![0][a];
+  /** 통째로 움직이는 좁은 것. 넓은 울거미도 그렇다 */
+  const slim = (k: number): boolean => wide(k) <= SLIM || bodies[k]!.frame === a;
   // 늘릴 수 있는 것은 두 끝을, 그쪽이 두께인 것은 통째로. 큰 덩어리와 늘리지 않기로 한 것은 기둥이 되지 않는다
-  const grows = (k: number): boolean => { const b = bodies[k]!; return b.row >= 0 && !b.still[a] && !b.skew[a]; };
-  const own = parts.flatMap((k): Column[] => { const [lo, hi] = [boxes[k]![0][a], boxes[k]![1][a]]; return grows(k) ? (act(bodies[k]!) ? [] : [{ lo, hi: lo }, { lo: hi, hi }]) : wide(k) <= SLIM ? [{ lo, hi }] : []; });
-  const columns = columnsOf(own.length ? own : [{ lo: all[0][a], hi: all[0][a] }, { lo: all[1][a], hi: all[1][a] }]);
+  const grows = (k: number): boolean => { const b = bodies[k]!; return b.row >= 0 && !b.still[a] && !b.skew[a] && b.frame !== a; };
+  /**
+   * 637차: 칸이 고른 짠 문(가운데의 살이나 가로대가 둘 넘게)은 기둥이 아니라 제 틀에서 고르게 넓힌다: 가운데의 것은 기둥에서 뺀다.
+   * 살이 선반 곁(NEAR)에 오면 선반과 한 기둥이 되어, 세 칸 가운데 가운데 칸만 그대로이고 바깥 두 칸이 늘었다
+   */
+  const evens: { l: number[]; cells: Column[] }[] = [];
+  const rings = new Map<number, number[]>();
+  for (const k of parts) { const { ring } = bodies[k]!; if (ring !== undefined) rings.set(ring, [...(rings.get(ring) ?? []), k]); }
+  for (const l of rings.values()) {
+    const cells: Column[] = [];
+    for (const k of l.filter((x) => bodies[x]!.frame === a).sort((x, y) => boxes[x]![0][a] - boxes[y]![0][a])) { const [lo, hi] = [boxes[k]![0][a], boxes[k]![1][a]]; if (!cells.some((c) => Math.abs(c.lo - lo) <= LEVEL && Math.abs(c.hi - hi) <= LEVEL)) cells.push({ lo, hi }); }
+    const gap = cells.slice(1).map((c, n) => c.lo - cells[n]!.hi);
+    // 하나뿐이거나 칸이 다르면 기둥을 따라간다: 가로대의 높이를 선반에 맞춘 문일 수 있다
+    if (cells.length > 3 && gap.every((v) => Math.abs(v - gap[0]!) <= LEVEL) && !l.some((k) => act(bodies[k]!))) evens.push({ l, cells });
+  }
+  const even = new Map(evens.flatMap((x) => x.l.map((k) => [k, x.cells] as const)));
+  /** 그 자리에서 가장 가까운 대가 몇째인가 */
+  const cellAt = (cells: readonly Column[], v: number): number => { const far = (c: Column): number => Math.max(c.lo - v, v - c.hi, 0); return cells.reduce((m, c, i) => (far(c) < far(cells[m]!) - 1e-9 ? i : m), 0); };
+  /** 고른 문의 가운데에 있는 끝 */
+  const inner = (k: number, v: number): boolean => { const cells = even.get(k); if (!cells) return false; const n = cellAt(cells, v); return n > 0 && n < cells.length - 1; };
+  const own = parts.flatMap((k): Column[] => { const [lo, hi] = [boxes[k]![0][a], boxes[k]![1][a]]; return grows(k) ? (act(bodies[k]!) ? [] : [lo, hi].flatMap((v) => (inner(k, v) ? [] : [{ lo: v, hi: v }]))) : slim(k) && !inner(k, mid(boxes[k]!, a)) ? [{ lo, hi }] : []; });
+  const bars = parts.flatMap((k): Column[] => (bodies[k]!.frame === a && !inner(k, mid(boxes[k]!, a)) ? [{ lo: boxes[k]![0][a], hi: boxes[k]![1][a] }] : []));
+  const columns = columnsOf(own.length ? own : [{ lo: all[0][a], hi: all[0][a] }, { lo: all[1][a], hi: all[1][a] }], bars);
   const gaps = columns.slice(1).map((c, k) => [columns[k]!.hi, c.lo] as const);
   const columnAt = (v: number): number => { let best = 0; columns.forEach((c, k) => { const d = (x: Column): number => Math.max(x.lo - v, v - x.hi, 0); if (d(c) < d(columns[best]!) - 1e-9) best = k; }); return best; };
   // ── 사이마다 늘어날 몫 ──
-  const split = ask.split[a];
+  // 637차: 고른 문의 칸이 기둥에서 빠져, 앞 판에서 칸마다 넣어 둔 몫이 지금의 칸보다 많을 수 있다. 그때 앞의 몇만 쓰면 넣은 크기가 되지 않으므로 고르게 나눈다
+  const given = ask.split[a];
+  const split: typeof given = given.how === 'own' && gaps.length && given.grow.length > gaps.length ? { how: 'even' } : given;
   let grow = gaps.map(() => 0);
   const by = split.how === 'own' ? split.grow.reduce((n, v) => n + v, 0) : to - from;
   if (!gaps.length) stops.push({ why: 'room', axis: a });
@@ -358,7 +426,7 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
   else if (split.how === 'one') grow[Math.min(split.k, gaps.length - 1)] = by;
   else {
     const same = new Map<string, [number, number][]>();
-    for (const k of parts) if (grows(k) && !act(bodies[k]!)) {
+    for (const k of parts) if (grows(k) && !act(bodies[k]!) && !even.has(k)) {
       const key = `${bodies[k]!.row} ${wide(k).toFixed(1)}`;
       same.set(key, [...(same.get(key) ?? []), [columnAt(boxes[k]![0][a]), columnAt(boxes[k]![1][a])]]);
     }
@@ -367,8 +435,17 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
   gaps.forEach(([p, q], k) => { if (q - p + grow[k]! < 1) stops.push({ why: 'span', axis: a, k, by: q - p + grow[k]! }); });
   const step = [0];
   grow.forEach((g) => step.push(step[step.length - 1]! + g));
+  // 고른 문: 틀의 두 끝이 옮겨 가는 사이를 살과 가운데 가로대가 똑같이 나눈다
+  const woven = new Map<number, [number, number]>();
+  for (const { l, cells } of evens) {
+    const [s0, s1] = [cells[0]!, cells.at(-1)!].map((c) => step[columnAt((c.lo + c.hi) / 2)]!) as [number, number];
+    const at = (v: number): number => s0 + ((s1 - s0) * cellAt(cells, v)) / (cells.length - 1);
+    for (const k of l) if (grows(k)) woven.set(k, [at(boxes[k]![0][a]), at(boxes[k]![1][a])]); else if (bodies[k]!.frame === a) { const by = at(mid(boxes[k]!, a)); woven.set(k, [by, by]); }
+  }
   // ── 부품의 두 끝 ──
   const ends = bodies.map((b, k): [number, number] => {
+    const own = woven.get(k);
+    if (own) return own;
     // 철물로 세지 않은 다보도 받친 선반과 함께
     const by = nudge.get(k) ?? (b.row < 0 && b.iron < 0 ? [...nudge].find(([j]) => rests(j, boxes[k]!))?.[1] : undefined);
     if (by) { const s = step[columnAt(boxes[k]![0][a])]! + by; return [s, s]; }
@@ -377,7 +454,7 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
     const rule = act(b);
     if (grows(k)) return rule === 'hi' ? [s1, s1] : rule === 'mid' ? [(s0 + s1) / 2, (s0 + s1) / 2] : rule ? [s0, s0] : [s0, s1];
     // 늘리지 않는 큰 덩어리: 가까운 기둥을 따라간다
-    if (wide(k) <= SLIM) return [s0, s0];
+    if (slim(k)) return [s0, s0];
     const d = (v: number): number => { const c = columns[columnAt(v)]!; return Math.max(c.lo - v, v - c.hi, 0); };
     if (Math.abs(s0 - s1) > EPS && b.iron < 0) {
       if (b.skew[a]) stops.push({ why: b.round ? 'dense' : 'skew', axis: a, i: b.i });
@@ -389,10 +466,11 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
   bodies.forEach((b, k) => { if (b.iron < 0 && b.row < 0 && wide(k) > SLIM && Math.abs(step[columnAt(boxes[k]![0][a])]! - step[columnAt(boxes[k]![1][a])]!) > EPS) off.push({ i: b.i, axis: a }); });
   // ── 구멍과 홈 ──
   // 두 끝이 그대로여도 그 사이의 선반이 옮겨 가면 구멍은 따라간다
-  const live = parts.filter((k) => { if (!grows(k) || act(bodies[k]!)) return false; const [p, q] = boxes[k]!.map((x) => columnAt(x[a])) as [number, number]; return step.slice(p, q + 1).some((v) => Math.abs(v - step[p]!) > EPS); });
+  const live = parts.filter((k) => { if (!grows(k) || act(bodies[k]!)) return false; if (woven.has(k)) return Math.abs(ends[k]![0] - ends[k]![1]) > EPS; const [p, q] = boxes[k]!.map((x) => columnAt(x[a])) as [number, number]; return step.slice(p, q + 1).some((v) => Math.abs(v - step[p]!) > EPS); });
   const alive = new Set(live);
   live.forEach((k) => loopsOf(bodies[k]!));
-  const features = live.flatMap((k) => featuresOf(bodies[k]!, k, a, [boxes[k]![0][a], boxes[k]![1][a]]));
+  const marksOf = (k: number): Column[] => (bodies[k]!.frame === undefined ? [] : parts.flatMap((j) => (bodies[j]!.frame === a && meet(boxes[j]!, boxes[k]!, TOUCH) ? [{ lo: boxes[j]![0][a], hi: boxes[j]![1][a] }] : [])));
+  const features = live.flatMap((k) => featuresOf(bodies[k]!, k, a, [boxes[k]![0][a], boxes[k]![1][a]], marksOf(k)));
   const ofBody = new Map<number, number[]>();
   features.forEach((f, i) => ofBody.set(f.body, [...(ofBody.get(f.body) ?? []), i]));
   /** 철물 하나하나도 함께 움직일 것이다 */
@@ -464,7 +542,7 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
   const kitted = new Set(kits.flatMap((k) => (k.run ? [] : k.hits)));
   for (const { hits } of kits) hits.forEach((i) => lined.add(i));
   for (const { hits } of kits) { const by = new Map<number, number[]>(); for (const i of hits) by.set(features[i]!.body, [...(by.get(features[i]!.body) ?? []), i]); for (const l of by.values()) l.forEach((i) => sets.join(l[0]!, i)); if (hits.length && !kits.find((k) => k.hits === hits)!.run) hits.forEach((i) => sets.join(hits[0]!, i)); }
-  function held(q: Feature): boolean { return parts.some((j) => j !== q.body && Math.abs(ends[j]![0] - ends[j]![1]) <= EPS && wide(j) <= SLIM && inside(q.box, boxes[j]!, a) && meet(q.box, boxes[j]!, TOUCH)); }
+  function held(q: Feature): boolean { return parts.some((j) => j !== q.body && Math.abs(ends[j]![0] - ends[j]![1]) <= EPS && slim(j) && inside(q.box, boxes[j]!, a) && meet(q.box, boxes[j]!, TOUCH)); }
   const inRow = new Set([...rows.values()].flatMap((r) => r.list));
   // 다른 부품의 구멍과: 맞댄 것(서로 닿고 10 mm 안)을 먼저, 그다음 같은 면에서 가까이 모인 것(컵과 나사)과, 같은 높이에서 가까운 다른 면의 것(경첩의 컵과 받침, 레일의 두 쪽)
   // 맞댄 것과 선반이 닿은 것은 그 판의 것이라 곁의 구멍을 끌고 가지 않는다. 앞뒤로 뚫린 손잡이 구멍은 옆 부품의 구멍과 높이가 같아도 남이다. 같은 쪽에 놓인 차례로 훑는다
@@ -508,7 +586,7 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
   const short: SizeReport['short'] = [];
   const byRoot = new Map<number, number[]>();
   for (let i = 0; i < features.length + irons.length; i++) byRoot.set(sets.find(i), [...(byRoot.get(sets.find(i)) ?? []), i]);
-  const rigid = parts.filter((j) => Math.abs(ends[j]![0] - ends[j]![1]) <= EPS && wide(j) <= SLIM);
+  const rigid = parts.filter((j) => Math.abs(ends[j]![0] - ends[j]![1]) <= EPS && slim(j));
   for (const list of byRoot.values()) {
     const [own, metal] = [list.filter((i) => i < features.length), list.filter((i) => i >= features.length).map((i) => irons[i - features.length]!)];
     const run = own.flatMap((i) => (rows.has(i) ? [rows.get(i)!] : []))[0];
@@ -777,7 +855,7 @@ export interface Resized {
   /** 고치기 전의 그 가구만 든 장면: 지은 것과 같은 길로 읽어 견준다 */
   before?: { scene: Scene3d; parts: SceneParts };
   /** 견줄 부품들(판과 각재): 처음의 네모와 있어야 할 네모(장면의 좌표와, 앞에서 본 mm), 다보를 더하거나 뺐는가 */
-  checks: { i: number; node: number; was: Box; box: Box; front: readonly [Box, Box]; filled: boolean; /** 619차: 두께가 달라진 만큼 */ more: number }[];
+  checks: { i: number; node: number; was: Box; box: Box; front: readonly [Box, Box]; filled: boolean; /** 619차: 두께가 달라진 만큼 */ more: number; /** 637차: 짠 문의 울거미와 살. 같은 모양이 길이만 달라도 홈의 수나 어느 면을 넓은 면으로 보는지가 달리 읽힌다(끝에 혀를 낸 대, 단면이 정사각인 살): 크기가 셈한 것과 같은지로 본다 */ loose?: true }[];
   /** 636차: 고친 것마다 새로 놓인 네모(장면의 좌표). 이어서 고칠 때 같은 부품을 알아본다 */
   spots?: ReadonlyMap<number, Box>;
 }
@@ -846,7 +924,7 @@ export function closing(scene: Scene3d, sheet: PlateSheet, { bodies, sight, all,
   if (report.stops.length) return { report, checks: [] };
   const { near, rest } = nearOf(scene, all, new Set(bodies.map((x) => x.i)), sight, drawn, solidsOf(bodies), along);
   if (near.length) [report.near, report.rest] = [near, rest];
-  return { report, spots: new Map(bodies.map((x) => [x.i, boxOf(usedPts(x).map((p) => outof(sight, p)))])), before: first, ...(shown ? among(scene, shown, all, taken, bodies, sight) : sceneOf(scene, bodies, sight)), checks: own.flatMap((x) => (x.row < 0 ? [] : [{ i: x.i, node: x.node, was: placed.get(x.i)!, box: boxOf(usedPts(x).map((p) => outof(sight, p))), front: [before.get(x.i)!, boxOf(x.pts)] as const, filled: !!x.filled, more: (report.thick ?? []).reduce((n, y) => (y.i === x.i ? y.to - y.from : n), 0) }])) };
+  return { report, spots: new Map(bodies.map((x) => [x.i, boxOf(usedPts(x).map((p) => outof(sight, p)))])), before: first, ...(shown ? among(scene, shown, all, taken, bodies, sight) : sceneOf(scene, bodies, sight)), checks: own.flatMap((x) => (x.row < 0 ? [] : [{ i: x.i, node: x.node, was: placed.get(x.i)!, box: boxOf(usedPts(x).map((p) => outof(sight, p))), front: [before.get(x.i)!, boxOf(x.pts)] as const, filled: !!x.filled, ...(x.frame === undefined && !x.loose ? {} : { loose: true as const }), more: (report.thick ?? []).reduce((n, y) => (y.i === x.i ? y.to - y.from : n), 0) }])) };
 }
 const UNIT: Frame = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 /**
@@ -979,22 +1057,27 @@ function remade(scene: Scene3d, bodies: readonly Body[], sight: Sight): { mesh: 
   const runsOf = (l: readonly { node: number; count: number }[]): Made<never>['runs'] => l.reduce<{ node: number; count: number }[]>((out, x) => { const last = out[out.length - 1]; if (last?.node === x.node) last.count += x.count; else out.push({ ...x }); return out; }, []);
   const faceRuns: (Uint32Array | null)[] = [];
   const curves: Int32Array[] = [];
+  const moved = new Map<Body, V3>();
+  const held = (b: Body): V3 => { let v = moved.get(b); if (!v) moved.set(b, (v = heldBy(b.was, boxOf(b.pts)))); return v; };
   const mesh = new Map<number, Made<Mesh3d>>();
   scene.meshes.forEach((m, item) => {
     const list = (faces.get(item) ?? []).sort((x, y) => by(x.f.node, y.f.node));
     const n = list.reduce((s, x) => s + x.f.tri.length, 0);
-    const { origin: o = [0, 0, 0], uvs: _u, backUvs: _b, indices: _i, matrix: _m, edges: _e, ...rest } = m;
-    void _u, void _b, void _i, void _m, void _e;
+    const { origin: o = [0, 0, 0], indices: _i, matrix: _m, edges: _e, uvs: _u, backUvs: _b, ...rest } = m;
+    void _i, void _m, void _e, void _u, void _b;
+    // 637차: 무늬는 부품마다 덜 옮겨 간 끝을 붙든다
+    const dress = skinned(m) ? new Dress(m) : null;
     const [positions, normals] = [new (kindOf(m.positions))(3 * n), new Float32Array(3 * n)];
     const starts: number[] = [];
     let k = 0;
     for (const { f, b } of list) {
       starts.push(k / 3);
       const nn = unit([0, 1, 2].map((c) => f.n[0] * sight.ax[0][c]! + f.n[1] * sight.ax[1][c]! + f.n[2] * sight.ax[2][c]!) as V3);
-      for (const i of f.tri) { const p = outof(sight, b.pts[i]!); for (let c = 0; c < 3; c++) { positions[3 * k + c] = p[c]! - o[c]!; normals[3 * k + c] = nn[c]!; } k++; }
+      const by = dress && held(b);
+      for (const i of f.tri) { const p = outof(sight, b.pts[i]!); if (by) { const q = b.pts[i]!; dress.put(f.skin ?? null, [q[0] - by[0], q[1] - by[1], q[2] - by[2]], f.n); } for (let c = 0; c < 3; c++) { positions[3 * k + c] = p[c]! - o[c]!; normals[3 * k + c] = nn[c]!; } k++; }
     }
     faceRuns.push(starts.length ? Uint32Array.from(starts) : null);
-    mesh.set(item, { item: { ...rest, origin: o, positions, normals, indices: Uint32Array.from({ length: n }, (_, i) => i) } as Mesh3d, runs: runsOf(list.map(({ f }) => ({ node: f.node, count: f.tri.length / 3 }))) });
+    mesh.set(item, { item: { ...rest, origin: o, positions, normals, indices: Uint32Array.from({ length: n }, (_, i) => i), ...dress?.done() } as Mesh3d, runs: runsOf(list.map(({ f }) => ({ node: f.node, count: f.tri.length / 3 }))) });
   });
   const line = new Map<number, Made<LineSet3d>>();
   scene.lines.forEach((x, item) => {

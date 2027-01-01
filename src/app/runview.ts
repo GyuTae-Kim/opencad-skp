@@ -381,7 +381,7 @@ export class RunView {
       else if (mate.plan) {
         // 이 줄의 깊이 안에 든 것의 앞면. 빈 자리는 옆의 장과 같은 깊이로 본다
         const span = tilt ? reach(deep, this.cabsIn(other, row).reduce((m, c) => Math.max(m, this.deepOf(row, c)), 0), tilt) : deep;
-        const near = mate.plan.list.filter((p) => (this.endOf(other) ? mate.wide - p.x - p.w : p.x) < span).flatMap((p) => { const c = this.cabOf(l[p.i]!.cab); return c ? [this.deepOf(row, c)] : []; });
+        const near = mate.plan.list.filter((p) => (this.endOf(other) ? mate.wide - p.x - p.w : p.x) < span - 0.05).flatMap((p) => { const c = this.cabOf(l[p.i]!.cab); return c ? [this.deepOf(row, c)] : []; });
         away = near.length ? near.reduce((m, v) => Math.max(m, v), 0) : this.cabsIn(other, row).reduce((m, c) => Math.max(m, this.deepOf(row, c)), 0);
         if (away) away = beyond(away);
       }

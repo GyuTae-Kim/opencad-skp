@@ -818,6 +818,10 @@ const LIVE: Record<number, Live> = {
   187: { what: '앞판을 읽는 중, 짓는 중, 모음에 더함', kinds: ['진행', '결과'], region: 'role=status', again: '펼 때와 지을 때 한 번, 끝나면 비움. 더할 때마다 한 번', verdict: '지킴', code: /const said = h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}/ },
   188: { what: '앞판을 읽거나 짓지 못함, 지을 수 없는 것이 있어 열지 않음', kinds: ['오류'], region: 'role=alert', again: '못 했을 때 한 번', verdict: '지킴', code: /const wrong = failed\.length \? \[h\('p', \{ class: 'nest-error', role: 'alert', \.\.\.SKIP \}/ },
   189: { what: '읽지 못했거나 범위를 벗어난 수', kinds: ['오류'], region: 'role=alert', again: '못 받았을 때 채우며, 고치면 숨김', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', id: 'front-error', role: 'alert', hidden: true/ },
+  // 637차: 짠 문의 홈과 장부
+  190: { what: '문을 읽는 중, 짓는 중, 모음에 더함', kinds: ['진행', '결과'], region: 'role=status', again: '펼 때와 지을 때 한 번, 끝나면 비움. 더할 때마다 한 번', verdict: '지킴', code: /const said = h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}/ },
+  191: { what: '문을 읽거나 짓지 못함, 지을 수 없는 것이 있어 열지 않음', kinds: ['오류'], region: 'role=alert', again: '못 했을 때 한 번', verdict: '지킴', code: /const wrong = failed\.length \? \[h\('p', \{ class: 'nest-error', role: 'alert', \.\.\.SKIP \}/ },
+  192: { what: '읽지 못했거나 범위를 벗어난 수', kinds: ['오류'], region: 'role=alert', again: '못 받았을 때 채우며, 고치면 숨김', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', id: 'door-error', role: 'alert', hidden: true/ },
   // 635차: SketchUp으로 되돌리기
   185: { what: '파일을 만들고 다시 읽는 중, 저장한 파일의 이름', kinds: ['진행', '결과'], region: 'role=status', again: '만들 때 한 번, 끝나면 비움. 저장할 때마다 한 번', verdict: '지킴', code: /const said = h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}, \.\.\.mixNodes\(busy \? \[/ },
   186: { what: '만들지 못함, 다시 읽은 것이 다름, 달라진 가구가 없음', kinds: ['오류'], region: 'role=alert', again: '못 했을 때 한 번', verdict: '지킴', code: /\.\.\.\(failed\.length \? \[h\('p', \{ class: 'nest-error', role: 'alert', \.\.\.SKIP \}/ },
@@ -888,6 +892,7 @@ const FILES: Record<string, number[]> = {
   'app/dropview.ts': [179, 180, 181],
   'app/rowview.ts': [182, 183, 184],
   'app/frontview.ts': [187, 188, 189],
+  'app/doorview.ts': [190, 191, 192],
   'app/backview.ts': [185, 186],
   'app/quoteview.ts': [71, 72, 73, 74, 75],
   'app/app.ts': [1, 2, 3, 4, 5, 6],
@@ -915,7 +920,7 @@ const FILES: Record<string, number[]> = {
 };
 
 const SRC = resolve(__dirname, '../../src');
-const ROWS = Array.from({ length: 189 }, (_, i) => i + 1);
+const ROWS = Array.from({ length: 192 }, (_, i) => i + 1);
 /** 알림 칸을 두는 글: aria-live 속성·role status/alert/log(h() 속성·setAttribute·HTML 글·속성 대입) */
 const MARK = /['"]aria-live['"]|\baria-live=|\bariaLive\b|\brole[:=] *[^,;}\n]*['"](?:status|alert|log)['"]|setAttribute\(['"]role['"], *['"](?:status|alert|log)['"]\)|\.role = ['"](?:status|alert|log)['"]/;
 /** 291차: 있는 알림 칸의 aria-live 끄고 켜기(setAttribute·removeAttribute — 칸을 새로 두지 않음) */
@@ -995,12 +1000,13 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 628차: 165 · 166(함께 고치는 것) 지킴 +2, 진행 +1 · 오류 +1
     // 633차: 179 ~ 181(위에서 놓는 인덕션과 개수대) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
     // 634차: 182 ~ 184(이어진 장의 폭 나누기) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
+    // 637차: 190 ~ 192(짠 문의 홈과 장부) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
     // 636차: 187 ~ 189(앞판의 줄과 틈 맞추기) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
     // 635차: 185 · 186(SketchUp으로 되돌리기) 지킴 +2, 결과 +1 · 진행 +1 · 오류 +1
-    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 184, 0]);
+    expect([by('고침'), by('지킴'), by('둠')]).toEqual([5, 187, 0]);
     expect(ROWS.filter((n) => LIVE[n]!.verdict === '고침')).toEqual([2, 3, 5, 12, 14]);
     const kind = (k: Kind): number => Object.values(LIVE).filter((r) => r.kinds.includes(k)).length;
-    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([98, 51, 85, 20]);
+    expect([kind('결과'), kind('진행'), kind('오류'), kind('수')]).toEqual([99, 52, 87, 20]);
     // 주석 속 글(role=status 등 — 따옴표 없음)은 세지 않고, 주석을 빼도 줄 차례는 그대로다
     expect(code("// role=status·aria-live\nconst a = 1; // 'aria-live'")).not.toMatch(MARK);
     expect(code('/* a\nb */x').split('\n')).toEqual(['', 'x']);

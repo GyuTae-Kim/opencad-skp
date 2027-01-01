@@ -13,7 +13,7 @@
  * - 일의 양: 한 가구의 부품끼리의 짝과, 단계마다의 그림(steplay.ts). 탭의 그림은 화면에 가까워진 것만 조금씩 그리고, 같은 그림은 다시 셈하지 않는다
  */
 import { assemble, type Group, hardAt, type Item, leavesOf, type Look, lookAt, reachable, type Ties, tiesOf } from '../convert/assemble';
-import { frontsOf, sightFor, type Solid } from '../convert/clash';
+import { frontsOf, lidded, sightFor, type Solid } from '../convert/clash';
 import { facing, hull, wide, X, Y, Z } from '../convert/glide';
 import { type Shape, shapeOf } from '../convert/hide';
 import type { V3 } from '../convert/remesh';
@@ -289,7 +289,8 @@ export class StepView {
     const keys = new Map(fronts.leaves.map((x, k) => [x, ids.filter((id) => id === ids[k]).length > 1 ? `${ids[k]!}~${ids.slice(0, k).filter((id) => id === ids[k]).length}` : ids[k]!]));
     // 608차: 앞이 이 가구의 다른 판으로 막힌 것은 나중에 앞에서 달 수 없다: 눕혀 그린 장의 비켜 선 두 선반도 미닫이와 꼴이 같다
     // 635차: 맨 나중에 다는 것끼리만 빼고 본다. 눕혀 그린 장의 밑판은 여닫이로 읽히고, 여닫이와 서랍도 이것보다 먼저 붙는다
-    const hangs = hangsOf(actsOf(fronts, (x) => ways.get(keys.get(x)!) ?? ''));
+    // 637차: 상자보다 아주 큰 앞판은 그 서랍의 것이다(점검 · 경첩과 같게)
+    const hangs = hangsOf(actsOf(lidded({ ask, sight, fronts }, (x) => !!ways.get(keys.get(x)!)).fronts, (x) => ways.get(keys.get(x)!) ?? ''));
     const later = new Set(hangs.flatMap((x) => x.leaves.flat()));
     const shut = (l: readonly number[]): boolean => { const box = hull(l.map((i) => sight.of(i))); return ask.own.some((i) => { const s = sight.of(i); return !later.has(i) && s.hi[Y] <= box.lo[Y] + 1 && facing(s, box) > 0.3 * wide(box, X) * wide(box, Z); }); };
     return hangs.filter((x) => !x.leaves.some(shut));

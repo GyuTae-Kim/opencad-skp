@@ -327,9 +327,15 @@ const VOID_SITES: Record<string, How> = {
   // 636차: 앞판의 줄과 틈 맞추기의 조각 받기(〃), 앞판 읽기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다), 지어 보기와 짓기(makeNow의 try·catch — 까닭은 그 묶음에. 모음에 더하기는 gatherViews가 받는다)
   'platesview.ts this.toggleFacing': { n: 2, inner: [['src/app/platesview.ts', 'getFacing', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'frontview.ts this.run': { n: 5, inner: [['src/app/frontview.ts', 'look', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = \[FAILED\];/]] },
-  'frontview.ts this.edit': { n: 7, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'frontview.ts this.edit': { n: 8, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'frontview.ts this.tryOut': { n: 1, inner: [['src/app/frontview.ts', 'makeNow', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
   'frontview.ts this.build': { n: 2, inner: [['src/app/frontview.ts', 'makeNow', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/], ['src/app/platesview.ts', 'gatherViews', /await pool\.gather\([\s\S]*\} catch \(e\) \{/]] },
+  // 637차: 짠 문의 홈과 장부의 조각 받기(〃), 문 읽기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다), 지어 보기와 짓기(makeNow의 try·catch — 까닭은 그 묶음에. 모음에 더하기는 gatherViews가 받는다)
+  'platesview.ts this.toggleDoors': { n: 2, inner: [['src/app/platesview.ts', 'getDoors', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'doorview.ts this.run': { n: 5, inner: [['src/app/doorview.ts', 'look', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = \[FAILED\];/]] },
+  'doorview.ts this.edit': { n: 4, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'doorview.ts this.tryOut': { n: 1, inner: [['src/app/doorview.ts', 'makeNow', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
+  'doorview.ts this.build': { n: 2, inner: [['src/app/doorview.ts', 'makeNow', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/], ['src/app/platesview.ts', 'gatherViews', /await pool\.gather\([\s\S]*\} catch \(e\) \{/]] },
   // 635차: SketchUp으로 되돌리기의 조각 받기(〃), 파일 만들기(try·catch — 까닭은 그 묶음에)
   'platesview.ts this.toggleBack': { n: 3, inner: [['src/app/platesview.ts', 'toggleBack', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'backview.ts this.make': { n: 1, inner: [['src/app/backview.ts', 'make', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },

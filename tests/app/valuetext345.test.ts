@@ -376,7 +376,8 @@ describe('345차 (가) 값 위젯 표', () => {
     // 614차 크기를 바꾼 가구의 진행 막대 하나(<progress max=1>, 이름 「새 크기로 짓는 중…」 — 곁의 상태 줄과 같은 글)
     // 635차 SketchUp으로 되돌리기의 진행 막대 하나(<progress max=1>, 이름 「파일을 만들고 다시 읽어 견주는 중…」 — 곁의 상태 줄과 같은 글)
     // 636차 앞판의 줄과 틈 맞추기의 진행 막대 하나(<progress max=1>, 이름 「앞판을 짓는 중…」 — 곁의 상태 줄과 같은 글)
-    expect(got).toEqual({ 'src/app/apartview.ts': 1, 'src/app/app.ts': 3, 'src/app/backview.ts': 1, 'src/app/compareview.ts': 1, 'src/app/dropview.ts': 1, 'src/app/exportmesh.ts': 1, 'src/app/finishview.ts': 1, 'src/app/fitview.ts': 1, 'src/app/frontview.ts': 1, 'src/app/holeview.ts': 1, 'src/app/lightview.ts': 1, 'src/app/packview.ts': 1, 'src/app/platesview.ts': 1, 'src/app/poolview.ts': 1, 'src/app/resizeview.ts': 1, 'src/app/rowview.ts': 1, 'src/app/runview.ts': 1, 'src/app/sheetsview.ts': 1, 'src/app/topview.ts': 1, 'src/app/versusview.ts': 1, 'src/convert/tool.ts': 1 });
+    // 637차 짠 문의 홈과 장부의 진행 막대 하나(<progress max=1>, 이름 「문을 짓는 중…」 — 곁의 상태 줄과 같은 글)
+    expect(got).toEqual({ 'src/app/apartview.ts': 1, 'src/app/app.ts': 3, 'src/app/backview.ts': 1, 'src/app/compareview.ts': 1, 'src/app/doorview.ts': 1, 'src/app/dropview.ts': 1, 'src/app/exportmesh.ts': 1, 'src/app/finishview.ts': 1, 'src/app/fitview.ts': 1, 'src/app/frontview.ts': 1, 'src/app/holeview.ts': 1, 'src/app/lightview.ts': 1, 'src/app/packview.ts': 1, 'src/app/platesview.ts': 1, 'src/app/poolview.ts': 1, 'src/app/resizeview.ts': 1, 'src/app/rowview.ts': 1, 'src/app/runview.ts': 1, 'src/app/sheetsview.ts': 1, 'src/app/topview.ts': 1, 'src/app/versusview.ts': 1, 'src/convert/tool.ts': 1 });
   });
 });
 

@@ -305,10 +305,14 @@ export interface FacesAsk extends Pick<SizeAsk, 'right' | 'front' | 'own' | 'iro
     grips: number[][];
     /** 서랍이면 통의 부품과 레일, 올라갈 만큼 */
     box?: { own: number[]; rails: number[][]; up: number };
+    /** 637차: 울거미로 짠 앞판이면 그 부품마다 네 변이 옮겨 갈 만큼. way: 세로 울거미와 세로 살은 v, 가로는 h, 알판과 유리는 없다 */
+    frame?: { i: number; by: [number, number, number, number]; way?: 'v' | 'h' }[];
   }[];
+  /** 637차: 보이는 대로만 그린 짠 문에 홈과 장부를 넣는다(convert/doors.ts). way: 지나가는 울거미가 세로면 v. posts: 지나가는 둘, beams: 그 사이에 든 둘, panes: 알판이나 유리. deep: 홈의 깊이, play: 홈의 폭에서 알판의 두께를 뺀 것, room: 알판의 끝에서 홈의 바닥까지(한 변), ten: 장부의 길이(홈보다 짧으면 홈만큼의 혀), shy: 장부의 바깥쪽 어깨 */
+  make?: { way: 'v' | 'h'; posts: number[]; beams: number[]; panes: number[]; deep: number; play: number; room: number; ten: number; shy: number }[];
 }
-/** 지을 수 없는 까닭. out: 구멍이 판의 끝에 걸침, hit: 구멍끼리 겹침, bite: 옮긴 것이 j에 by만큼 걸림, raster: 옮길 구멍이 by만큼 옮길 수 없는 줄 구멍(j)임, both: 두 앞판이 함께 쓰는 구멍이라 따로 옮길 수 없음, left: 서랍 통(j)을 받치는데 레일로 알아보지 못해 함께 가지 않음 */
-export interface FaceHalt { why: 'out' | 'hit' | 'bite' | 'raster' | 'both' | 'left'; i: number; j?: number; by: number }
+/** 지을 수 없는 까닭. out: 구멍이 판의 끝에 걸침, hit: 구멍끼리 겹침, bite: 옮긴 것이 j에 by만큼 걸림, raster: 옮길 구멍이 by만큼 옮길 수 없는 줄 구멍(j)임, both: 두 앞판이 함께 쓰는 구멍이라 따로 옮길 수 없음, left: 서랍 통(j)을 받치는데 레일로 알아보지 못해 함께 가지 않음. 637차 lip: 홈의 앞뒤에 남는 살이 by만큼 모자람, plain: 울거미에 이미 홈이나 턱이 있어 새로 파지 못함 */
+export interface FaceHalt { why: 'out' | 'hit' | 'bite' | 'raster' | 'both' | 'left' | 'lip' | 'plain'; i: number; j?: number; by: number }
 /** drilled: 몸통에서 옮긴 구멍의 수(부품마다) */
 export type FaceReport = SizeReport & { halts: FaceHalt[]; drilled: { i: number; n: number; by: number }[] };
 /** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */

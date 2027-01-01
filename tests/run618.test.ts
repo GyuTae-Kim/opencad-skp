@@ -151,6 +151,23 @@ describe('618차: 지은 ㄱ자 부엌', () => {
     // 귀까지 간 「나」의 문은 옆 줄(폭 580 + 손잡이 25) 뒤에 있다
     expect(near.run!.corners!.filter((x) => x.blocked).map((x) => x.item)).toEqual([1]);
   });
+  it('637차: 귀의 필러는 이 줄의 앞면에 서서 옆 줄의 앞면까지 간다: 손잡이만큼 더 본 데에 깊은 장이 있어도 그렇다', async () => {
+    // 「다」의 앞면은 580, 손잡이는 605까지. 첫 줄은 귀에서 600까지가 문 없는 장(앞면 560)이고, 600부터가 문이 있는 장(580)이다
+    const open = keep(painted(coat, parts.filter(([n]) => n !== '문' && n !== '손잡이')));
+    const base = ask(40);
+    const got = await runPlates({ ...base, cabs: [body, open], items: base.items.map((x, k) => (k === 1 ? { ...x, cab: 1, hand: 'none' as never } : x)) }, 'a.skp', scope, job);
+    const made = { units: 'mm', meshes: got.made!.meshes, lines: got.made!.lines, meta: got.made!.meta } as unknown as Scene;
+    expect(spots(made, got.plates as PlateList).filter((x) => x.startsWith('귀 필러'))).toEqual(['귀 필러(다) 650.0 -620.0 0.0 668.0 -560.0 820.0']);
+  });
+  it('637차: 통보다 아주 큰 앞판을 단 좁은 서랍장은 여닫이로 보지 않는다: 앞판을 곧게 빼는 만큼만 본다', async () => {
+    // 폭 300의 장에 통 [31, 269] × 100과 앞판 296 × 300: 앞판이 통의 2.2배보다 넓다. 손잡이는 앞판에서 25 나왔다: 여닫이로 보면 90° 열 때 그만큼(제 폭 안의 2를 빼고 23) 귀 쪽으로 나온다
+    const drawer: Part[] = [['옆판', [0, 0, 0], [18, 560, 340]], ['옆판', [282, 0, 0], [18, 560, 340]], ['밑판', [18, 0, 0], [264, 560, 18]], ['윗판', [18, 0, 322], [264, 560, 18]], ['뒤판', [18, 551, 18], [264, 9, 304]], ['앞판', [2, -20, 20], [296, 18, 300]], ['통옆', [31, -2, 60], [12, 500, 100]], ['통옆', [257, -2, 60], [12, 500, 100]], ['통앞', [43, -2, 60], [214, 12, 100]], ['통뒤', [43, 486, 60], [214, 12, 100]], ['통밑', [43, 10, 70], [214, 476, 6]], ['손잡이', [240, -45, 140], [12, 25, 60]]];
+    const own = keep(painted(coat, drawer), ['손잡이']);
+    const base = ask(40, { cab: 1 });
+    const got = await runPlates({ ...base, cabs: [body, own] }, 'a.skp', scope, job);
+    const first = got.run!.corners!.find((x) => !x.blocked)!;
+    expect([+(first.gap + first.by).toFixed(1), first.deg, first.guess]).toEqual([0, null, false]);
+  });
   it('좌우를 두 번 뒤집으면 처음 것이다. ㄱ자 장은 비운 귀로 알아보고, 뒤집을 수 없는 철물의 이름을 준다', () => {
     expect([mirrorBody(mirrorBody(body)).tris, mirrorBody(mirrorBody(body)).ends, mirrorBody(body).tris]).toEqual([body.tris, body.ends, expect.not.objectContaining(body.tris)]);
     const ell = keep(painted(() => 'White', [['밑', [0, 0, 0], [900, 560, 18]], ['밑 옆', [0, -340, 0], [580, 340, 18]], ['옆', [882, 0, 18], [18, 560, 600]], ['뒤', [0, 551, 18], [882, 9, 600]]]));

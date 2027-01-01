@@ -827,10 +827,47 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/rowpaper.ts': [
     ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
   ],
+  // 637차 짠 문의 홈과 장부 — 무엇: 말(문은 번호와 크기로 부른다). 한 칸에 든 크기들은 가운뎃점으로 잇는다
+  'app/doorview.ts': [
+    ["return mix`${F(fmtCount(k + 1))}. ${F(`${this.n(kind.size[0])}", 'dict'],
+    ["case 'bare': return mix`", 'dict'],
+    ["case 'buried': return mix`", 'dict'],
+    ["case 'apart': return mix`", 'dict'],
+    ["case 'fall': return mix`", 'dict'],
+    ["case 'slip': return mix`", 'dict'],
+    ["case 'short': return mix`", 'dict'],
+    ["case 'sunk': return mix`", 'dict'],
+    ["case 'tight': return mix`", 'dict'],
+    ["case 'swell': return mix`", 'dict'],
+    ["case 'glass': return mix`", 'dict'],
+    ["case 'through': return mix`", 'dict'],
+    ["case 'cup': return mix`", 'dict'],
+    ["case 'joint': return mix`", 'dict'],
+    ["case 'screw': return mix`", 'dict'],
+    ["case 'room': return mix`", 'dict'],
+    ["case 'deep': return mix`", 'dict'],
+    ["case 'ten': return mix`", 'dict'],
+    ["case 'shy': return mix`", 'dict'],
+    ["case 'plain': return mix`", 'dict'],
+    ["case 'lip': return mix`", 'dict', 2],
+    ['default: return mix`${who}: 뒤가 트인', 'dict'],
+    ['default: return mix`${who}: 경첩의 컵이 새로', 'dict'],
+    ['default: return mix`${who}: 경첩의 컵이나', 'dict'],
+    ['[[`왼쪽 ${n(k.posts[0])}`]', 'same'],
+    ['[mixText(rail.long - rail.seen', 'same'],
+    ["k.deep === null ? uiText('홈을 그리지 않음')", 'same'],
+    ["const size = ([x, y, z]: Cut['was']): string =>", 'same'],
+    ["return h('div', { class: 'sets-table row-table door-cuts', ...SKIP }, h('table', {}, h('thead', {}, h('tr', {}, ...CUTS", 'same'],
+    ["const skipped = plans.flatMap((p, k) => (p.not === 'inner'", 'dict'],
+    ["...(lost.length ? [h('h4', { class: 'nest-head' }, '울거미를 가르지 못한 문')", 'dict'],
+    ['...plans.flatMap((p, k) => (p.not ? [] : [this.check(`on-', 'dict'],
+  ],
   // 636차 앞판의 줄과 틈 맞추기 — 무엇: 말(앞판의 이름은 번호를 붙인 파일 글), 이름들은 쉼표로 잇고, 틈의 크기와 곳 수는 괄호로 적는다
   'app/frontview.ts': [
     ["return put(joinMixed(l.map((f) => this.named(f)), ', '));", 'file'],
-    ["case 'frame': return mix`", 'dict'],
+    ["case 'frame': { const odd", 'dict'],
+    ["case 'cell': return mix`", 'dict'],
+    ["case 'slot': return mix`", 'dict'],
     ["case 'nose': return mix`", 'dict'],
     ["case 'tray': return mix`", 'dict'],
     ["case 'thin': return mix`", 'dict'],
@@ -1456,7 +1493,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 633차 위에서 놓는 인덕션과 개수대, 조립 설명서의 조명과 전선: 사전 +14 · 같음 +11 · 수 +2 · 파일 글 +1
     // 634차 이어진 장의 폭 나누기: 사전 +14 · 같음 +4 · 파일 글 +3(까닭의 글은 resizeview.ts에서 sizetext.ts로 옮겨 그대로)
     // 635차 줄째로 높이와 깊이, SketchUp으로 되돌리기: 사전 +9 · 같음 +6 · 수 +1 · 화면에 적지 않음 +6
-    expect(counts).toEqual({ dict: 630, same: 155, num: 110, file: 77, code: 38 });
+    expect(counts).toEqual({ dict: 660, same: 160, num: 110, file: 77, code: 38 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

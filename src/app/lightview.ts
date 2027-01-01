@@ -213,6 +213,13 @@ export class LightView {
   private len(mm: number): string {
     return `${this.n(mm)} ${this.unit}`;
   }
+  /** 637차: 모자란 길이가 넣은 값과 같은 글로 보이면 갈리는 자리까지 적는다. 전에는 비스듬한 선반 끝의 2.98 mm를 「3 mm: 넣은 값 3 mm보다 얇음」이라고 했다 */
+  private under(mm: number, least: number): string {
+    let k = this.inch ? 3 : 1;
+    const text = (v: number): string => fmtNum(v / this.per, k);
+    while (k < 5 && text(mm) === text(least)) k++;
+    return `${text(mm)} ${this.unit}`;
+  }
   private watt(v: number): string {
     return `${fmtNum(v, 1)} W`;
   }
@@ -239,7 +246,7 @@ export class LightView {
     return joinMixed([this.part(p.k), ...(unit ? [[F(unitText(unit))]] : [])]);
   }
   private clash(c: Clash, on: 'strip' | 'place' | 'hole', s?: Strip): Mixed {
-    const mm = this.len(c.by ?? 0);
+    const mm = ['thick', 'side', 'end', 'twin'].includes(c.why) ? this.under(c.by ?? 0, this.book.left ?? 0) : this.len(c.by ?? 0);
     const who = (): ReturnType<typeof F> => put(this.part(c.k!));
     const least = this.len(this.book.left ?? 0);
     const say: Readonly<Record<Clash['why'], () => Mixed>> = {

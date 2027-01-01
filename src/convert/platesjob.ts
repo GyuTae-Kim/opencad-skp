@@ -116,9 +116,14 @@ function provedIn(scene: Scene3d, name: string, scope: MeshScope, { report, scen
   const [first, last] = [known(before.scene, old.plates, 'was'), known(next, out.plates, 'box')];
   // 두께와 가공의 수가 그대로여야 한다. 다보 줄을 더하거나 뺀 부품은 그만큼 다르다
   const count = (r: PlateRow): number => (r.mills?.length ?? 0) + (r.bores?.length ?? 0) + (r.slots?.length ?? 0) + (r.carves?.length ?? 0) + (r.works?.length ?? 0);
-  for (const { i, filled, more } of checks) {
+  for (const { i, filled, more, loose, front } of checks) {
     const [p, q] = [first.at.get(i), last.at.get(i)];
-    if (p && (!q || !!q.bar !== !!p.bar || (!p.bar && Math.abs(q.size[2] - p.size[2] - more) > 0.05) || (!filled && count(q) !== count(p)) || q.side !== p.side)) report.stops.push({ why: 'lost', axis: report.axes[0]?.axis ?? 0, i });
+    if (p && loose) {
+      // 한 줄에 묶인 것의 크기는 첫 것의 크기라 0.1 mm쯤 다를 수 있다
+      const up = (l: readonly number[]): number[] => [...l].sort((a, b) => a - b);
+      const want = up([0, 1, 2].map((c) => front[1][1][c]! - front[1][0][c]!));
+      if (!q || up(q.size).some((v, c) => Math.abs(v - want[c]!) > 0.3)) report.stops.push({ why: 'lost', axis: report.axes[0]?.axis ?? 0, i });
+    } else if (p && (!q || !!q.bar !== !!p.bar || (!p.bar && Math.abs(q.size[2] - p.size[2] - more) > 0.05) || (!filled && count(q) !== count(p)) || q.side !== p.side)) report.stops.push({ why: 'lost', axis: report.axes[0]?.axis ?? 0, i });
   }
   if (report.stops.length) return { out: null, crossed };
   // 붙는 자리: 처음과 견줘 나빠진 것만
@@ -151,7 +156,10 @@ function provedIn(scene: Scene3d, name: string, scope: MeshScope, { report, scen
 }
 
 /** 636차: 서랍의 통과 레일은 몸통에 붙은 것이 아니다. 바로 위의 판에서 멀어진 것을 맞던 자리가 떨어진 것으로 말하지 않는다 */
-function unhung(report: FaceReport, { faces }: FacesAsk): void {
+function unhung(report: FaceReport, { faces, make }: FacesAsk): void {
+  // 637차: 홈에 넣은 알판은 여유만큼 울거미에서 떨어져 있다. 맞던 자리가 벌어진 것이 아니다
+  const loose = new Set(make?.flatMap((m) => m.panes));
+  report.worse = report.worse.filter((w) => w.why !== 'apart' || !(loose.has(w.a) || loose.has(w.b)));
   const [slid, front] = [new Map<number, number>(), new Map<number, number>()];
   faces.forEach((f, k) => { if (!f.box) return; front.set(f.i, k); for (const i of [...f.box.own, ...f.box.rails.flat()]) slid.set(i, k); });
   const of = (i: number): number | undefined => slid.get(i) ?? front.get(i);

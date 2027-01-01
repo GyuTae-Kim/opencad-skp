@@ -27,6 +27,7 @@ import { grooveOf } from './groove';
 import { BARE } from './finish';
 import { insideOf, notchOf, type NotchFace } from './notch';
 import { type Edge, severOf } from './sever';
+import { Dress, type Skin, skinOf, skinned } from './skin';
 import { inOrder, kindOf, type Made, type Piece, pieces, rebuild, runTree, shownIn, splitOff, type V3 } from './remesh';
 
 /** 따낼 네모를 넓히는 만큼(mm) */
@@ -56,11 +57,14 @@ interface Solid {
   tri: number[];
   /** 면마다의 첫 삼각형 */
   first: number[];
+  /** 637차: 면마다 첫 꼭짓점과, 처음의 어느 면의 것인가(새로 생긴 벽이면 null) */
+  skins: { from: number; of: Source | null }[];
 }
-const blank = (): Solid => ({ pos: [], tri: [], first: [] });
+type Source = Pick<Side, 'item' | 'tris'>;
+const blank = (): Solid => ({ pos: [], tri: [], first: [], skins: [] });
 const put = (s: Solid, p: V3): number => { s.pos.push(p[0], p[1], p[2]); return s.pos.length / 3 - 1; };
 /** 고리들로 두른 평평한 면. 채우지 못하면 false. back: 안팎이 뒤집혀 그려진 면이다 */
-function face(s: Solid, loops: readonly (readonly V3[])[], n: V3, back = false): boolean {
+function face(s: Solid, loops: readonly (readonly V3[])[], n: V3, back = false, of: Source | null = null): boolean {
   const [e1, e2] = axesOf(n);
   const from = s.pos.length / 3;
   const ids = loops.map((l) => l.map((p) => put(s, p)));
@@ -68,6 +72,7 @@ function face(s: Solid, loops: readonly (readonly V3[])[], n: V3, back = false):
   const got = fillLoops(ids, (i) => flat[i - from]!);
   if (!got) return false;
   s.first.push(s.tri.length / 3);
+  s.skins.push({ from, of });
   for (let k = 0; k < got.length; k += 3) s.tri.push(got[k]!, got[k + (back ? 2 : 1)]!, got[k + (back ? 1 : 2)]!);
   return true;
 }
@@ -76,6 +81,7 @@ function walls(s: Solid, top: readonly V3[], low: readonly V3[], hole: boolean):
   top.forEach((a, k) => {
     const j = (k + 1) % top.length;
     const [b, c, d] = [top[j]!, low[j]!, low[k]!];
+    s.skins.push({ from: s.pos.length / 3, of: null });
     const [i0, i1, i2, i3] = [a, b, c, d].map((p) => put(s, p)) as [number, number, number, number];
     s.first.push(s.tri.length / 3);
     for (const i of hole ? [i0, i1, i2, i0, i2, i3] : [i0, i2, i1, i0, i3, i2]) s.tri.push(i);
@@ -424,12 +430,12 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     if (!source) continue;
     const made: { s: Solid; id: string }[] = [];
     let ok = true;
-    for (const { loops, m, from } of beside) { const { item, back } = all![from]!; const s = blank(); ok &&= face(s, loops, m, back); made.push({ s, id: scene.meshes[item]!.id }); }
+    for (const { loops, m, from } of beside) { const { item, back } = all![from]!; const s = blank(); ok &&= face(s, loops, m, back, all![from]!); made.push({ s, id: scene.meshes[item]!.id }); }
     for (const [a, b] of drawnDeep) { for (const v of [...a, ...b]) drawn.push(v); arcs.push(0); }
     for (const f of flats) {
       if (!f.cut) continue;
       const s = blank();
-      ok &&= face(s, f.loops, f.up ? n : (n.map((v) => 0 - v) as V3), f.back);
+      ok &&= face(s, f.loops, f.up ? n : (n.map((v) => 0 - v) as V3), f.back, f);
       made.push({ s, id: scene.meshes[f.item]!.id });
     }
     if (!ok) { for (const k of ks) if (!stops.some((x) => x.cut === k)) stops.push({ cut: k, why: 'hit' }); continue; }
@@ -441,7 +447,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     if (holes.tri.length) made.push({ s: holes, id: scene.meshes[source.item]!.id });
     for (const x of goneDeep) opened.push({ node, edge: x });
     for (const { s, id } of made) {
-      more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+      more.push({ made: { item: { ...dressed(scene, id, s, source), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
     }
     rule(drawn, node, (k) => arcs[k]!);
   }
@@ -465,7 +471,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     const passed: NonNullable<ReturnType<typeof shifted.get>>['faces'] = [];
     const ok = !!list && list.every(({ item, tris, points, m, back: turned }, from) => {
       const { id } = scene.meshes[item]!;
-      const keepOn = (loops: V3[][], w: V3): boolean => { if (both.has(trim.i)) { passed.push({ loops, m: w, from, old: false }); return true; } const s = made.get(id) ?? blank(); made.set(id, s); return face(s, loops, w, turned); };
+      const keepOn = (loops: V3[][], w: V3): boolean => { if (both.has(trim.i)) { passed.push({ loops, m: w, from, old: false }); return true; } const s = made.get(id) ?? blank(); made.set(id, s); return face(s, loops, w, turned, { item, tris }); };
       const [e1, e2] = axesOf(m);
       if (!points.some((x) => x.some((p) => t.on(p).length))) {
         if (!both.has(trim.i)) return true;
@@ -513,7 +519,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
       for (const x of tris) m.of[x] = 1;
     }
     for (const [id, s] of made) {
-      more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+      more.push({ made: { item: { ...dressed(scene, id, s), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
     }
     // 모서리: 그 노드의 선분을 함께 옮긴다. 꺾이는 데가 있으면 첫 토막만 두고 나머지를 더한다
     const extra: number[] = [];
@@ -586,7 +592,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     }
     if (!rings.length && !passed) continue;
     const made = new Map<string, Solid>();
-    const build = (): boolean => { made.clear(); return now.every((f) => { if (f.old) return true; const { id } = scene.meshes[found[f.from]!.item]!; const s = made.get(id) ?? blank(); made.set(id, s); return face(s, f.loops, f.m, found[f.from]!.back); }); };
+    const build = (): boolean => { made.clear(); return now.every((f) => { if (f.old) return true; const { id } = scene.meshes[found[f.from]!.item]!; const s = made.get(id) ?? blank(); made.set(id, s); return face(s, f.loops, f.m, found[f.from]!.back, found[f.from]!); }); };
     if (!build()) {
       for (const notch of ks) uncut.push({ notch, why: 'hit' });
       // 따내지 못해도 벽까지 옮긴 것은 남긴다
@@ -601,7 +607,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
       if (!m) marks.set(item, (m = { of: new Uint16Array(Math.floor((scene.meshes[item]!.indices?.length ?? scene.meshes[item]!.positions.length / 3) / 3)), kinds: 1 }));
       for (const x of tris) m.of[x] = 1;
     });
-    for (const [id, s] of made) more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+    for (const [id, s] of made) more.push({ made: { item: { ...dressed(scene, id, s), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
     // 모서리: 네모에 든 데를 덜어 내고 새 변을 더한다
     let left: [V3, V3][] = [];
     scene.lines.forEach((x, l) => { for (const { node: own, start, count } of runsAt.get(scene.meshes.length + l) ?? []) {
@@ -651,7 +657,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     const flat = (p: ArrayLike<number>): P2 => [dot(p, axes[0]), dot(p, axes[1])];
     const got = severOf(found.map(({ m }, f) => ({ loops: loops![f]!, m, from: f })), mine.map((x) => x.edge), chords.map(([a, b]) => [flat(a), flat(b)] as const), own.map((x) => x.ring.map(flat)), axes);
     if (got === 'hit') { unsplit.push(k); return; }
-    const made = got.map(({ faces }) => { const by = new Map<string, Solid>(); const ok = faces.every((f) => { const { id } = scene.meshes[found[f.from]!.item]!; const s = by.get(id) ?? blank(); by.set(id, s); return face(s, f.loops.map((l) => l.map((p) => p.map((v) => v / mm) as V3)), f.m, found[f.from]!.back); }); return ok ? by : null; });
+    const made = got.map(({ faces }) => { const by = new Map<string, Solid>(); const ok = faces.every((f) => { const { id } = scene.meshes[found[f.from]!.item]!; const s = by.get(id) ?? blank(); by.set(id, s); return face(s, f.loops.map((l) => l.map((p) => p.map((v) => v / mm) as V3)), f.m, found[f.from]!.back, found[f.from]!); }); return ok ? by : null; });
     if (made.some((x) => !x)) { unsplit.push(k); return; }
     for (const { item, tris } of found) {
       let m = marks.get(item);
@@ -662,7 +668,7 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
     made.forEach((by, j) => {
       const to = t ? t.count + names.length : -1;
       names.push(own[j]!.name);
-      for (const [id, s] of by!) more.push({ made: { item: { ...plain(scene.meshes.find((m) => m.id === id)!), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node: to, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
+      for (const [id, s] of by!) more.push({ made: { item: { ...dressed(scene, id, s), id: `${id}~fit${more.length}`, positions: Pos.from(s.pos), indices: Uint32Array.from(s.tri) }, runs: [{ node: to, count: s.tri.length / 3 }] }, first: Uint32Array.from(s.first), from: id, mat: '' });
       const { edges } = got[j]!;
       rule(edges.flatMap(([a, b]) => [...a, ...b].map((v) => v / mm)), to, (n) => edges[n]![2] ?? 0);
     });
@@ -713,11 +719,26 @@ export function fitScene(scene: Scene3d, aparts: readonly Apart[], ask: FitAsk, 
   };
   return { scene: out, parts: shownIn(got.parts, left), stops, kept, whole: uncut, unsplit };
 }
-/** 무늬와 법선을 뺀 그물의 꼴 */
-function plain(m: Mesh3d): Mesh3d {
-  const { texture: _1, uvs: _2, uvTransform: _3, backTexture: _4, backUvs: _5, backUvTransform: _6, normals: _7, edges: _8, origin: _9, colors: _10, ...bare } = m;
-  void [_1, _2, _3, _4, _5, _6, _7, _8, _9, _10];
-  return bare as Mesh3d;
+/** 법선을 뺀 그물의 꼴에, 처음 면의 무늬 자리를 그대로 이어 적은 것(637차. 전에는 무늬까지 빼, 구멍을 낸 나뭇결 판의 그 면이 평균 색 한 가지였다). like: 새로 생긴 벽이 따를 면. 무늬의 자리가 없는 그물이면 무늬를 뺀다 */
+function dressed(scene: Scene3d, id: string, s: Solid, like?: Source): Mesh3d {
+  const m = scene.meshes.find((x) => x.id === id)!;
+  const { normals: _1, edges: _2, origin: _3, colors: _4, texture, uvs: _5, uvTransform, backTexture, backUvs: _6, backUvTransform, ...bare } = m;
+  void [_1, _2, _3, _4, _5, _6];
+  if (!skinned(m)) return bare as Mesh3d;
+  const memo = new Map<Source, Skin | null>();
+  const skin = (x: Source): Skin | null => { let v = memo.get(x); if (v === undefined) memo.set(x, (v = skinOf(scene.meshes[x.item]!, x.tris))); return v; };
+  const main = like ?? s.skins.find((x) => x.of)?.of;
+  const dress = new Dress(m);
+  s.skins.forEach(({ from, of }, k) => {
+    const to = s.skins[k + 1]?.from ?? s.pos.length / 3;
+    const at = (i: number): V3 => [s.pos[3 * i]!, s.pos[3 * i + 1]!, s.pos[3 * i + 2]!];
+    const t = 3 * s.first[k]!;
+    const [a, b, c] = [0, 1, 2].map((e) => at(s.tri[t + e]!)) as [V3, V3, V3];
+    const n = unit(cross(add(b, a, -1), add(c, a, -1)));
+    const own = of ?? main;
+    for (let i = from; i < to; i++) dress.put(own ? skin(own) : null, at(i), n);
+  });
+  return { ...bare, ...(texture !== undefined ? { texture } : {}), ...(uvTransform ? { uvTransform } : {}), ...(backTexture !== undefined ? { backTexture } : {}), ...(backUvTransform ? { backUvTransform } : {}), ...dress.done() } as Mesh3d;
 }
 const near = ([a, b]: readonly [V3, V3], [c, d]: readonly [V3, V3]): boolean => { const on = (p: V3, q: V3): boolean => p.every((v, k) => Math.abs(v - q[k]!) < 1e-5); return (on(a, c) && on(b, d)) || (on(a, d) && on(b, c)); };
 /** 한 줄에 놓인 선분에서 겹친 데를 덜어 낸 것. 한 줄이 아니거나 겹치지 않으면 그대로 */

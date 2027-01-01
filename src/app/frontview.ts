@@ -5,6 +5,7 @@
  * - 일부러 다르게 한 줄은 저절로 맞추지 않는다. 사람이 하나씩 켠다. 맞추려던 것으로 볼 만큼도 사람이 고친다
  * - 덮는 폭과 컵의 거리의 한계는 비어 있다: 앱이 짐작하지 않고, 비었으면 견주지 않았다고 말한다
  * - 안 되면 열지 않는다: 덮는 폭이 모자람, 컵이 문 끝에 가까움, 통이 앞판 밖으로 나감, 레일이 선반에 걸림, 줄 구멍에 단 받침. 일부만 맞춘 가구는 내지 않는다
+ * - 637차: 울거미로 짠 문도 맞춘다. 가운데 가로대와 살이 따라갈 것은 사람이 고르고, 가르지 못한 문은 까닭을 말한다
  * - 넣은 것은 처음 모형의 기억 하나다(keep). 크기나 줄의 폭을 바꾼 가구에서도 그 가구로 다시 셈한다(차례는 deeds.ts)
  * - 모형 파일은 고치지 않는다
  */
@@ -15,6 +16,7 @@ import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
 import { baseName, fmtCount, fmtNum } from './format';
+import type { Middle, Odd } from '../convert/frames';
 import { type Apart, type Fail, type FacePlan, facesAsk, type Four, type N, type Near, planFaces, type Wall, wallsOf } from './frontjob';
 import { filledFront, freshFront, type KeptFront } from './frontstore';
 import type { FurnView } from './furnview';
@@ -45,6 +47,16 @@ const PROMISE = '모형의 치수로만 견준 것입니다. 달 때 경첩으�
 const KEY = '파선이 처음, 푸른 것이 크기나 자리가 달라진 앞판이고, 번호는 표와 같습니다.';
 /** 네 칸이면 좁은 탭에서도 넘치지 않는다: 처음과 새 크기는 한 칸에 */
 const HEAD = ['번호', '앞판', '새 크기', '옮김'] as const;
+/** 637차: 짠 앞판의 울거미를 가르지 못한 까닭 */
+const ODD: Readonly<Record<Odd, string>> = {
+  ring: '세로 울거미 둘과 가로 울거미 둘을 가르지 못함',
+  miter: '울거미를 비스듬히(연귀로) 맞댐',
+  bent: '굽거나 비스듬한 울거미가 있음',
+  lost: '어느 칸에도 들지 않는 부품이 있음',
+  empty: '울거미 사이에 알판이나 유리가 없음',
+};
+/** 가운데 가로대와 살이 따라갈 것 */
+const MIDDLE: readonly (readonly [Middle, string])[] = [['even', '칸을 지금 비율대로 나눔'], ['lo', '아래와 왼쪽에서의 거리를 지킴'], ['hi', '위와 오른쪽에서의 거리를 지킴']];
 /** 맞추려던 것으로 볼 만큼의 처음 값: 5 mm, 인치 모형은 3/16 in */
 const [NEAR, NEAR_IN, MOST] = [5, 25.4 * 0.1875, 1e4];
 interface Made { sign: string; file: MeshFile; ask: { faces: FacesAsk }; report: FaceReport }
@@ -137,7 +149,7 @@ export class FrontView {
   }
   private plan(wall: Wall): FacePlan {
     const k = this.kept;
-    return planFaces(wall, { ref: k.ref !== null && wall.units.includes(k.ref) ? k.ref : null, gap: k.gap, limit: k.limit ?? this.near, rows: k.rows, cols: k.cols, hold: k.hold, lap: k.lap, cup: k.cup, turn: new Set(k.turn) });
+    return planFaces(wall, { ref: k.ref !== null && wall.units.includes(k.ref) ? k.ref : null, gap: k.gap, limit: k.limit ?? this.near, rows: k.rows, cols: k.cols, hold: k.hold, lap: k.lap, cup: k.cup, turn: new Set(k.turn), middle: k.middle });
   }
   /** 지금 넣은 값의 글: 지은 것이 낡았는지 본다 */
   private get sign(): string {
@@ -205,7 +217,9 @@ export class FrontView {
   private failText({ why, f, g, by, swap }: Fail): Mixed {
     const [who, far] = [put(this.named(f)), F(this.len(Math.abs(by)))];
     switch (why) {
-      case 'frame': return mix`${who}: 여러 부품으로 짠 앞판이라 크기를 바꾸지 못함. 이 앞판이 든 줄의 「맞춘다」를 끄고, 틈을 넣었으면 비우세요`;
+      case 'frame': { const odd = this.wall!.faces[f]!.why; return odd ? mix`${who}: 여러 부품으로 짠 앞판의 크기를 바꾸지 못함(${F(uiText(ODD[odd]))}). 이 앞판이 든 줄의 「맞춘다」를 끄고, 틈을 넣었으면 비우세요` : mix`${who}: 여러 부품으로 짠 앞판이라 크기를 바꾸지 못함. 이 앞판이 든 줄의 「맞춘다」를 끄고, 틈을 넣었으면 비우세요`; }
+      case 'cell': return mix`${who}: 울거미 사이의 칸이 ${far} 모자라게 좁아짐`;
+      case 'slot': return mix`${who}: 경첩의 컵이 알판을 끼운 홈에 ${far} 넘게 가까워짐. 컵은 옆판에서의 거리가 정해져 있어 옆으로 옮기지 않음`;
       case 'nose': return mix`${who}: 서랍 통의 앞을 겸하는 판이라 크기를 바꾸지 못함. 이 앞판이 든 줄의 「맞춘다」를 끄고, 틈을 넣었으면 비우세요`;
       case 'tray': return mix`${who}: 뒤에 선 통을 서랍으로 읽지 못해 함께 옮기지 못함. 통이나 레일이 몸통에 닿게 그려졌는지 보거나, 「경첩과 레일은 그대로 두고 앞판만 다시 켠다」를 켜세요`;
       case 'thin': return mix`${who}: 앞판이 너무 작아짐`;
@@ -303,7 +317,9 @@ export class FrontView {
         this.number('gap', '맞출 틈', k.gap, false, length('gap')),
         this.number('limit', '이만큼까지는 맞추려던 것으로 봄', k.limit ?? this.near, false, length('limit')),
         this.number('lap', '몸통을 덮는 폭의 하한', k.lap, true, length('lap')),
-        this.number('cup', '컵에서 문 끝까지의 하한', k.cup, true, length('cup'))),
+        this.number('cup', '컵에서 문 끝까지의 하한', k.cup, true, length('cup')),
+        ...(wall.faces.some((f) => f.frame && [...f.frame.v, ...f.frame.h].some((m) => m.inner)) ? [this.select('middle', '짠 문의 가운데 가로대와 살', MIDDLE.map(([v, name]): [string, Mixed] => [v, [name]]), k.middle, (v) => void this.edit((x) => { x.middle = v as Middle; }))] : [])),
+      ...(wall.faces.some((f) => f.frame) ? [hint('울거미로 짠 앞판은 울거미의 폭을 그대로 두고, 가로 울거미의 길이와 알판이나 유리의 크기를 홈에 물린 만큼을 지키며 바꿉니다.')] : []),
       hint('틈을 비우면 지금 틈을 두고 줄만 맞춥니다. 틈을 넣으면 나란한 두 앞판 사이를 모두 그 크기로 하고, 사이의 가운데는 지킵니다. 더 많이 어긋난 줄은 일부러 다르게 한 것으로 보고, 아래에서 고른 것만 맞춥니다.'),
       this.check('rows', '가로 줄(윗변과 아랫변)을 맞춘다', k.rows, (on) => void this.edit((x) => { x.rows = on; })),
       this.check('cols', '세로 줄(왼쪽 변과 오른쪽 변)을 맞춘다', k.cols, (on) => void this.edit((x) => { x.cols = on; })),
@@ -441,7 +457,7 @@ export class FrontView {
     [this.busy, this.failed, this.said, this.stuck] = ['make', [], [], null];
     this.redraw();
     try {
-      const ask = { faces: facesAsk(model, wall, plan) };
+      const ask = { faces: facesAsk(model, wall, plan, this.kept.middle) };
       const file = await this.host.make(ask, (f) => { const bar = this.body?.querySelector('progress'); if (bar && alive()) bar.value = f; });
       if (!alive()) return null;
       this.busy = '';
