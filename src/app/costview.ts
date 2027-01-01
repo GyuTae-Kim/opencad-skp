@@ -44,7 +44,7 @@ export interface CostHost {
   goods(): Promise<GoodsView | null>;
   /** 622차: 살 도료(paintview.ts). 칠할 것을 고른 적이 없으면 null */
   paint?(): Promise<Bought | null>;
-  /** 632차: 모형에 그리지 않고 「가구 속의 조명」에서 발주에 넣은 것: 이름과 개수 */
+  /** 632차: 모형에 그리지 않고 「가구 속의 조명」에서 발주에 넣은 것: 이름과 개수. 633차: 「위에서 놓는 인덕션과 개수대」의 것도 */
   lamps?(): readonly (readonly [string, number])[];
   track(format: 'csv'): void;
   /** 작업 묶음에 넣을 것이 달라졌다 */

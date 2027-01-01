@@ -84,7 +84,7 @@ export class GoodsView {
 
   constructor(
     /** light: 3D 보기에서 강조한다(null이면 푼다). picked: 세는 것이 달라졌다(first: 처음 센 것뿐이고 고른 것은 그대로다 — 626차). recut(597차): 고른 것이 달라졌다. 이 파일에 기억하고, 부품 목록에서 빼는 것도 달라졌으면 목록을 다시 준다 */
-    private readonly host: { track(format: 'csv'): void; light(x: Lit | null): void; picked(first?: true): void; recut?(part: Pick<Kept, 'goods' | 'aside'>): void; /** 631차: 모형에 그리지 않고 발주에 넣은 벽 고정: 이름과 개수 */ bought?(): readonly (readonly [string, number])[]; /** 632차: 발주에 넣은 가구 속의 조명 */ lamps?(): readonly (readonly [string, number])[] },
+    private readonly host: { track(format: 'csv'): void; light(x: Lit | null): void; picked(first?: true): void; recut?(part: Pick<Kept, 'goods' | 'aside'>): void; /** 631차: 모형에 그리지 않고 발주에 넣은 벽 고정: 이름과 개수 */ bought?(): readonly (readonly [string, number])[]; /** 632차: 발주에 넣은 가구 속의 조명 */ lamps?(): readonly (readonly [string, number])[]; /** 633차: 발주에 넣은 위에서 놓는 기구 */ drops?(): readonly (readonly [string, number])[] },
     private readonly d: SkpDoc,
     private readonly furn: FurnView,
   ) {
@@ -238,7 +238,7 @@ export class GoodsView {
 
   /** 632차: 모형에 그리지 않은 것들: 어디서 넣었는지와 함께 */
   private extras(): [string, Mixed[]][] {
-    return ([[FIXES, this.fixes()], [LAMPS, this.fixes([...(this.host.lamps?.() ?? [])])]] as [string, Mixed[]][]).filter(([, l]) => l.length);
+    return ([[FIXES, this.fixes()], [LAMPS, this.fixes([...(this.host.lamps?.() ?? [])])], [DROPS, this.fixes([...(this.host.drops?.() ?? [])])]] as [string, Mixed[]][]).filter(([, l]) => l.length);
   }
 
   // ───────────────────────── 인쇄 ─────────────────────────
@@ -515,4 +515,5 @@ export class GoodsView {
 }
 const FIXES = '「벽에 다는 장의 고정」에서 발주에 넣은 것';
 const LAMPS = '「가구 속의 조명」에서 발주에 넣은 것';
+const DROPS = '「위에서 놓는 인덕션과 개수대」에서 발주에 넣은 것';
 const FLIPS = '뒤집어 놓은 것은 거울에 비친 모양입니다. 왼쪽과 오른쪽이 다른 경첩이나 레일은 나눠 사고, 좌우가 같은 것은 모두 같은 물건입니다.';

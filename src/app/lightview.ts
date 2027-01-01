@@ -33,6 +33,8 @@ import { groupSection, hint } from './panel';
 import { loadPaper } from './paperstore';
 import { nameOf, num, save } from './partscsv';
 import { put } from './platetext';
+import type { Goto, Item, Told } from './surveyjob';
+import type { Spot, Threads } from './threads';
 import { PAPERS } from './printscale';
 import type { FitAsk, FitStop, PlateList } from './protocol';
 import { plainUnit, usesDecimalComma } from './units';
@@ -48,6 +50,8 @@ export interface LightHost {
   track(format: 'csv'): void;
   /** 발주에 넣은 것이 달라졌다 */
   bought(): void;
+  /** 633차: 답이 달라졌다(가구마다 확인 · 조립 설명서) */
+  fresh?(): void;
   /** 함께 고칠 것이 더 있으면 그것까지 차례로 짓는 일을 맡고 true */
   chain?(gather: boolean): boolean;
   note?(): Mixed;
@@ -134,6 +138,19 @@ export class LightView {
   private inputs(): string {
     return JSON.stringify([loadLights(safeStorage()), { ...this.kept, buy: [] }]);
   }
+  /** 633차: 단 조명이 없다 */
+  get empty(): boolean {
+    return !this.keep.kept?.light?.lamps.length;
+  }
+  /** 답이 달라졌는지 볼 글(작업 묶음) */
+  get sign(): string {
+    return this.empty ? '' : this.inputs();
+  }
+  /** 지금 넣은 값의 답이 나올 때까지 */
+  async ready(): Promise<boolean> {
+    if (!this.failed.length || this.busy) { if (!this.busy && (!this.got || this.made !== this.inputs())) void this.run(); await this.last.settled(); }
+    return !!this.got && this.made === this.inputs();
+  }
 
   // ───────────────────────── 셈 ─────────────────────────
 
@@ -175,6 +192,7 @@ export class LightView {
     this.busy = '';
     this.redraw();
     if (this.shining) this.shine();
+    this.host.fresh?.();
   }
 
   // ───────────────────────── 글 ─────────────────────────
@@ -713,6 +731,14 @@ export class LightView {
     const lacks = this.lackLines().map(mixText);
     return { title: this.d.name, notes: [uiText(PROMISE), uiText(KEY), given.join(' · '), ...(lacks.length ? [`${uiText('비어서 셈하지 않은 것')}: ${lacks.join(' · ')}`] : []), ...this.got!.lamps.flatMap((l, i) => l.bad.map((b) => mixText(mix`${put(this.lampName(i))}: ${put(this.clash(b, 'strip'))}`)))], tables: this.tables(csv), pics: csv ? [] : this.pics() };
   }
+  /** 633차: 작업 묶음에 넣을 쪽. 단 조명이 없으면 null */
+  async pack(alive: () => boolean): Promise<HTMLElement | null> {
+    if (this.empty) return null;
+    const ok = await this.ready();
+    if (!alive()) return null;
+    if (!ok) throw new Error(FAILED);
+    return h('div', { class: 'print-steps print-checks print-hinges' }, lightPage(this.sheet()));
+  }
   private print(): void {
     if (!this.got) return;
     const [w, tall] = PAPERS[loadPaper(this.d.units)]!;
@@ -725,6 +751,65 @@ export class LightView {
     this.host.track('csv');
     this.said = [F(name)];
     this.redraw();
+  }
+
+  // ───────────────────────── 633차: 가구마다 확인 · 조립 설명서 ─────────────────────────
+
+  private unitOf(unit: number): Told['unit'] {
+    return this.model!.units[unit]!.unit;
+  }
+  /** 조명과 안정기, 스위치, 전선, 구멍마다의 답을 가구마다의 말로 */
+  tell(): Told[] {
+    const { got } = this;
+    if (!got || !this.model) return [];
+    const out: Told[] = [];
+    const one = (unit: Told['unit'], key: string, names: Mixed, finds: readonly Mixed[], lacks: readonly Lack[]): void => { const go: Goto = { view: 'light', key }; const item = (text: Mixed): Item => ({ names: [names], text, go }); out.push({ unit, kind: 'lamp', n: 1, finds: finds.map(item), blinds: lacks.map((k) => item([LACKS[k]])) }); };
+    got.lamps.forEach((l, i) => {
+      const units = new Set<Told['unit']>(l.planks.map((p) => this.unitOf(p.unit)));
+      // 달 판이 지금의 가구에 없으면 어느 가구의 것인지 모른다
+      for (const unit of units.size ? units : ['loose' as const]) {
+        const own = got.strips.flatMap((s, k) => (s.lamp === i && this.unitOf(s.plank.unit) === unit ? [{ s, k }] : []));
+        one(unit, `lamp-${i}-plank`, this.lampName(i), [...l.bad.map((b) => this.clash(b, 'strip')), ...own.flatMap(({ s }) => this.stripFinds(s))], [...l.lacks, ...got.lacks.filter((k) => !l.lacks.includes(k))]);
+        for (const w of got.wires) if (own.some((x) => x.k === w.strip) && (w.stuck || w.bad.length)) one(unit, 'rule-back', this.wireName(w), [...(w.stuck ? [[STUCK[w.stuck]] as Mixed] : []), ...w.bad.map((b) => this.clash(b, 'hole'))], []);
+      }
+    });
+    got.places.forEach((p, i) => one(p.plank ? this.unitOf(p.plank.unit) : 'loose', `place-${i}-driver`, this.placeName(i), p.bad.map((b) => this.clash(b, 'place')), p.lacks));
+    got.switches.forEach((s, i) => one(s.plank ? this.unitOf(s.plank.unit) : 'loose', `switch-${i}-plank`, this.switchName(i), s.bad.map((b) => this.clash(b, 'hole')), s.lacks));
+    got.wires.forEach((w) => { if (w.sw >= 0 && (w.stuck || w.bad.length)) one(this.unitOf(w.unit), 'rule-back', this.wireName(w), [...(w.stuck ? [[STUCK[w.stuck]] as Mixed] : []), ...w.bad.map((b) => this.clash(b, 'hole'))], []); });
+    got.holes.forEach((x, i) => { if (x.bad.length) one(this.unitOf(x.unit), 'rule-hole', [`구멍 ${fmtCount(i + 1)}`], x.bad.map((b) => this.clash(b, 'hole')), []); });
+    return out;
+  }
+  /** 그 칸으로. 접혔으면 편다 */
+  goTo(key: string): void {
+    const el = this.body?.querySelector<HTMLElement>(`[data-light="${key}"]`) ?? this.body?.querySelector<HTMLElement>('[data-light="lamp-add"]');
+    const fold = el?.closest('details');
+    if (fold) fold.open = true;
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView?.({ block: 'center' });
+  }
+  /** 조립 설명서가 쓸 것: 조명과 전선, 구멍의 자리를 장면의 좌표(× mm)로. cut: 홈과 구멍을 낸 가구에서 부른다 */
+  threads(cut: boolean): Threads {
+    const { got, model } = this;
+    if (!got || !model) return { lamps: [], wires: [], lacks: true, bad: false, uncut: !cut };
+    const spot = (unit: number, p: readonly number[], own = unit): Spot => { const { frame } = model.units[unit]!.sight; return { unit: model.units[own]!.unit?.no ?? 0, at: [0, 1, 2].map((c) => model.base[c]! * model.mm + frame[0][c]! * p[0]! + frame[1][c]! * p[1]! + frame[2][c]! * p[2]!) as V3 }; };
+    /** 그 부품이 든 가구 */
+    const homeOf = (k: number, unit: number): number => { const i = model.units.findIndex((u) => u.ask.own.includes(k)); return i < 0 ? unit : i; };
+    const mid = ({ lo, hi }: { lo: V3; hi: V3 }): number[] => lo.map((v, c) => (v + hi[c]!) / 2);
+    const on = got.strips.flatMap((s, k) => (s.tape > 0 ? [k] : []));
+    return {
+      lamps: on.map((k) => { const s = got.strips[k]!; const { a } = s.plank.board; const at = mid(s.body); at[a] = (s.plank.board.lo[a] + s.plank.board.hi[a]) / 2; return { ...spot(s.plank.unit, at, homeOf(s.plank.k, s.plank.unit)), text: joinMixed([this.stripName(k), [FACES[a][s.side]], [`프로파일 ${this.len(s.cut)}`], [`띠 ${this.len(s.tape)}`]]) }; }),
+      wires: got.wires.map((w) => {
+        const p = got.places[w.to]!;
+        const from = w.strip >= 0 ? got.strips[w.strip]!.plank : got.switches[w.sw]!.plank!;
+        const seat = (q: Plank): Spot => spot(q.unit, mid(q.board), homeOf(q.k, q.unit));
+        return {
+          text: joinMixed([mix`${put(this.wireName(w))} → ${put(this.placeName(w.to))}`, ...(w.stuck ? [] : [[this.len(this.wireLong(w))] as Mixed])]), lamp: w.strip < 0 ? -1 : on.indexOf(w.strip), stuck: !!w.stuck,
+          holes: w.holes.map((i) => { const x = got.holes[i]!; return spot(x.unit, x.at, homeOf(x.k, x.unit)); }),
+          ends: [seat(from), ...(p.plank ? [seat(p.plank)] : [])], path: w.path.map((q) => spot(w.unit, q).at),
+        };
+      }),
+      lacks: lacksOf(got).length > 0, bad: isBad(got), uncut: !cut && cutsOf(got, model).cuts.length > 0,
+    };
   }
 
   render(el: HTMLElement): void {

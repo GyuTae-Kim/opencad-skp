@@ -533,11 +533,12 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
     const sharing = [...g, ...(ml?.corner ?? []), ...(mr?.corner ?? [])];
     // 바닥까지 온 옆판이 있으면 그 사이마다 하나씩
     const feet = sharing.flatMap((i) => (units[i]!.feet ?? []).flatMap((x): P2[] => (x.runs.some(([v0, v1]) => shared(v0, v1, y - dy - BACK, y - dy) > EPS) ? [[X(x.u0), X(x.u1)]] : []))).sort((m, n) => m[0] - n[0]);
-    const spans: P2[] = [];
-    let from = p;
-    for (const [m, n] of feet) { spans.push([from, m]); from = Math.max(from, n); }
-    spans.push([from, q]);
-    for (const [s0, s1] of spans) {
+    // 633차: 가구가 벽에 들어가지 않아 벽이 옆판을 지나간 데에서도, 걸레받이는 벽과 옆판 어느 쪽도 지나지 않는다(was · next: 그 사이의 옆판)
+    const spans: [s0: number, s1: number, was: number, next: number][] = [];
+    let [from, was] = [p, -Infinity];
+    for (const [m, n] of feet) { spans.push([from, Math.min(m, q), was, m]); [from, was] = [Math.max(from, n), Math.max(was, n)]; }
+    spans.push([from, q, was, Infinity]);
+    for (const [s0, s1, left, right] of spans) {
       if (s1 - s0 < SCRAP) continue;
       const under = sharing.filter((i) => shared(X(units[i]!.box.u0), X(units[i]!.box.u1), s0, s1) > EPS);
       // 벽과 옆판 사이는 바닥까지 온 필러가 막는다
@@ -547,7 +548,7 @@ export function fitOf(site: Site, rules: FitRules, units: readonly FitUnit[], ro
       const line = ground as P2[];
       const tall = line.map((r) => z - r[1]);
       // 짧은 높이라 옆벽의 기움은 위와 아래의 두 점으로
-      const [tp, tq] = [lw === null || s0 !== p ? s0 : (w.left(z, Math.max(0, y)) ?? s0), rw === null || s1 !== q ? s1 : (w.right(z, Math.max(0, y)) ?? s1)];
+      const [tp, tq] = [lw === null || s0 !== p ? s0 : Math.max(left, w.left(z, Math.max(0, y)) ?? s0), rw === null || s1 !== q ? s1 : Math.min(right, w.right(z, Math.max(0, y)) ?? s1)];
       strips.push({ kind: 'kick', units: under, ring: tidy([...line, [tq, z], [tp, z]]), y, sides: [length(line), tq - tp, tall[0]!, tall.at(-1)!], low: least(tall), high: most(tall), bend: bendOf(line, 0), bevel: 0, notes: [] });
     }
   }

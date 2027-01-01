@@ -92,7 +92,7 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
    * 591차: 작업 묶음의 「종이」와 「가공 도면을 재는 기준」(packview.ts) — change는 고른 값을 적고 그 아래의 상태 글만 다시 쓴다(인쇄는 단추로)
    */
   /** 593차: 위의 종이들과 돌리기, 재는 기준은 고른 값을 이 브라우저에도 적는다(paperstore.ts · keep.ts). 이름표의 「찍는 차례」 — change는 고른 값을 적고 장수와 첫 이름표의 본만 다시 그린다 */
-  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts', 'furnview.ts', 'costview.ts', 'orderview.ts', 'ordersample.ts', 'sheetsview.ts', 'shopview.ts', 'stepview.ts', 'checkview.ts', 'quoteview.ts', 'loadview.ts', 'installview.ts', 'poolview.ts', 'stockview.ts', 'matchview.ts', 'setsview.ts', 'resizeview.ts', 'finishview.ts', 'runview.ts', 'proposalview.ts', 'fitview.ts', 'leadview.ts', 'paintview.ts', 'hingeview.ts', 'routeview.ts', 'holeview.ts', 'railview.ts', 'topview.ts', 'nicheview.ts', 'hangview.ts', 'lightview.ts'];
+  const SELECTS = ['printscale.ts', 'nestview.ts', 'labelview.ts', 'drawview.ts', 'apartview.ts', 'sizeview.ts', 'packview.ts', 'furnview.ts', 'costview.ts', 'orderview.ts', 'ordersample.ts', 'sheetsview.ts', 'shopview.ts', 'stepview.ts', 'checkview.ts', 'quoteview.ts', 'loadview.ts', 'installview.ts', 'poolview.ts', 'stockview.ts', 'matchview.ts', 'setsview.ts', 'resizeview.ts', 'finishview.ts', 'runview.ts', 'proposalview.ts', 'fitview.ts', 'leadview.ts', 'paintview.ts', 'hingeview.ts', 'routeview.ts', 'holeview.ts', 'railview.ts', 'topview.ts', 'nicheview.ts', 'hangview.ts', 'lightview.ts', 'dropview.ts'];
   it('(마)·(라) 닫힌 select 0(3.2.2로 판정한 둘 밖), 목록 이동(listKeys)은 초점만 옮기고 누르지 않는다, 장면 탭·패널 탭은 손으로 고르기(APG)', () => {
     const c = checker();
     for (const f of APP_FILES) {
@@ -151,6 +151,8 @@ describe('319차 (ㄱ) 소스 글 — 초점 듣기 표·닫힌 select 0·화살
     // 631차: 고정하는 법과 각재, 무게를 넣는 법은 고른 값을 적고 답만 다시 셈한다(가구는 그대로)
     c.see('hangview.ts: 고르는 칸의 change가 고른 값 적기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/hangview.ts')) && !/this\.select\([^\n]*(?:open\(|print\(|dxf\()/.test(read('src/app/hangview.ts')));
     // 632차: 판과 면, 재는 끝, 쓰는 물건은 고른 값을 적고 답만 다시 셈한다(가구는 그대로)
+    // 633차: 기구와 밑의 장, 자리를 정하는 법은 고른 값을 적고 답만 다시 셈한다(가구는 그대로)
+    c.see('dropview.ts: 고르는 칸의 change가 고른 값 적기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/dropview.ts')) && !/this\.select\([^\n]*(?:open\(|print\(|this\.build\()/.test(read('src/app/dropview.ts')));
     c.see('lightview.ts: 고르는 칸의 change가 고른 값 적기 밖의 일을 함', /x\.addEventListener\('change', \(\) => set\(x\.value\)\);/.test(read('src/app/lightview.ts')) && !/this\.select\([^\n]*(?:open\(|print\(|this\.build\()/.test(read('src/app/lightview.ts')));
     c.see('quoteview.ts: select의 change가 고른 값 적기·그 아래의 금액 다시 쓰기 밖의 일을 함', /x\.addEventListener\('change', \(\) => \{ set\(x\.value as T\); this\.said = \[\]; this\.tell\(\); \}\);/.test(read('src/app/quoteview.ts')) && /size\.addEventListener\('change', \(\) => savePaper\(this\.d\.units, size\.value\)\);/.test(read('src/app/quoteview.ts')));
     c.see('stepview.ts: which·paper의 change가 보일 가구 바꾸기·고른 값 적기 밖의 일을 함', /which\.addEventListener\('change', \(\) => \{\n\s*this\.at = Number\(which\.value\);\n\s*this\.said = \[\];\n\s*this\.show\(\);\n\s*\}\);/.test(read('src/app/stepview.ts')) && /paper\.addEventListener\('change', \(\) => savePaper\(this\.d\.units, \(this\.paper = paper\.value\)\)\);/.test(read('src/app/stepview.ts')));

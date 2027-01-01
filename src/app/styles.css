@@ -5730,6 +5730,29 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   font-weight: 600;
 }
 
+/* 633차 위에서 놓는 기구: 이름과 값을 나란히. 좁은 탭에서도 이름이 값과 섞이지 않게 */
+.drop-card dl {
+  display: grid;
+  grid-template-columns: minmax(0, 6.5em) minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 6px 0;
+}
+
+.drop-card dt {
+  color: var(--text-dim);
+}
+
+.drop-card dd,
+.drop-card dd p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.step-wire {
+  padding: 4px 8px;
+  border-left: 3px solid #b45309;
+}
+
 .step-warn {
   padding: 4px 8px;
   border-left: 3px solid currentcolor;

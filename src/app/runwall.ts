@@ -116,24 +116,47 @@ const backAt = ({ walls, skew }: Wall, x: number): number => (walls.bow.at(x) ??
 export const behind = (wall: Wall, x: number): number => wall.frame.push - backAt(wall, x);
 /** 이보다 좁은 데는 덮는 판을 두지 않는다(mm): 끝이 바늘처럼 뾰족해진다 */
 const TIP = 3;
-/** 장의 뒤와 벽 사이를 덮는 판의 고리(X · y, 뒤 왼쪽부터). 덮을 것이 없으면 null */
-export function coverRing(wall: Wall, from: number, to: number): P2[] | null {
-  const own = [from, ...wall.walls.bow.within(from, to), to].map((x) => [x, behind(wall, x)] as const);
-  // 가장 넓은 데에서 두 쪽으로, 너무 좁아지는 데까지
-  const top = own.reduce((m, p, i) => (p[1] > own[m]![1] ? i : m), 0);
-  if (own[top]![1] < TIP) return null;
-  const run = (step: 1 | -1): P2[] => {
-    const out: P2[] = [];
-    for (let i = top + step; i >= 0 && i < own.length; i += step) {
-      const [p, q] = [own[i - step]!, own[i]!];
-      if (q[1] >= TIP) { out.push([q[0], backAt(wall, q[0])]); continue; }
-      if (p[1] > TIP) { const x = p[0] + ((q[0] - p[0]) * (p[1] - TIP)) / (p[1] - q[1]); out.push([x, backAt(wall, x)]); }
-      break;
+/**
+ * 장의 뒤와 벽 사이를 덮는 판의 고리들(X · y, 뒤 왼쪽부터). 3 mm보다 좁은 데에서 끊는다: 벽이 배불러 가운데가 좁으면 둘이 된다
+ * end: 귀가 아닌 끝과 판의 높이. 그 끝의 벽이 비스듬하면 장의 뒤는 장보다 좁아, 그 벽까지만 간다(633차. 전에는 벽을 뚫었다)
+ */
+export function coverRings(wall: Wall, from: number, to: number, end?: { at: 0 | 1; z: number }): P2[][] {
+  const own = [from, ...wall.walls.bow.within(from, to), to].map((x): P2 => [x, behind(wall, x)]);
+  const spans: number[][] = [];
+  let run: number[] = [];
+  for (const [i, [x, g]] of own.entries()) {
+    const was = own[i - 1];
+    if (was && was[1] >= TIP !== g >= TIP) {
+      const at = was[0] + ((x - was[0]) * (was[1] - TIP)) / (was[1] - g);
+      if (run.at(-1) !== at) run.push(at);
+      if (g < TIP) { spans.push(run); run = []; }
     }
-    return out;
-  };
-  const back = [...run(-1).reverse(), [own[top]![0], backAt(wall, own[top]![0])] as P2, ...run(1)];
-  return back.length < 2 || back.at(-1)![0] - back[0]![0] < 50 ? null : [...back, [back.at(-1)![0], wall.frame.push], [back[0]![0], wall.frame.push]];
+    if (g >= TIP && run.at(-1) !== x) run.push(x);
+  }
+  spans.push(run);
+  const deep = wall.frame.push;
+  return spans.flatMap((xs): P2[][] => {
+    if (xs.length < 2) return [];
+    let ring: P2[] = [...xs.map((x): P2 => [x, backAt(wall, x)]), [xs.at(-1)!, deep], [xs[0]!, deep]];
+    if (end) {
+      const { walls } = wall;
+      const at = (y: number): number | null => (end.at ? walls.right(end.z, y) : walls.left(end.z, y));
+      // 벌어진 귀에서는 벽이 틀의 줄보다 뒤에 있다: 끝의 벽은 거기서도 그대로 이어진다
+      const [near, next] = [at(0), at(1)];
+      const line = (y: number): number | null => (y >= 0 ? at(y) : near === null || next === null ? null : near + (next - near) * y);
+      const ys = [ring.reduce((m, p) => Math.min(m, p[1]), 0), ...(deep > 0 ? [0, ...walls.turns(end.at, 0, deep)] : []), deep];
+      for (let k = 0; k + 1 < ys.length; k++) {
+        const [y0, y1] = [ys[k]!, ys[k + 1]!];
+        const [a, b] = [line(y0), line(y1)];
+        if (y1 - y0 < 1e-6 || a === null || b === null) continue;
+        /** 그 벽을 넘은 만큼 */
+        const over = ([x, y]: P2): number => (end.at ? 1 : -1) * (x - a - ((b - a) * (y - y0)) / (y1 - y0)) - 0.05;
+        ring = ring.flatMap((p, i) => { const q = ring[(i + 1) % ring.length]!; const [m, n] = [over(p), over(q)]; const cut: P2[] = m > 0 !== n > 0 ? [[p[0] + ((q[0] - p[0]) * m) / (m - n), p[1] + ((q[1] - p[1]) * m) / (m - n)]] : []; return m > 0 ? cut : [p, ...cut]; });
+      }
+    }
+    const wide = ring.reduce((m, p) => Math.max(m, p[0]), -Infinity) - ring.reduce((m, p) => Math.min(m, p[0]), Infinity);
+    return wide < 50 ? [] : [ring];
+  });
 }
 
 /** 상판에서 따낼 기둥: 왼쪽 · 오른쪽 · 나온 깊이(여유까지 넣은 것) */

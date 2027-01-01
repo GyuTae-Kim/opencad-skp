@@ -60,6 +60,9 @@ describe('616차: 잰 벽에 맞추기', () => {
     // 앞을 따낸 옆판이면 한 장으로 지나간다
     const notched = fitOf(site({ widths: plumb, corners: [square, square], floor }), RULES, [unit(0, 1200, 0, 820, { feet: feet.map((f) => ({ ...f, runs: [[0, 520]] })) })], [[0]]);
     expect(notched.strips.filter((s) => s.kind === 'kick').map((s) => +s.sides[1].toFixed(1))).toEqual([1240]);
+    // 633차: 벽이 높이 820에 24.6 기울었고 폭이 1,187.4면 1,200의 장은 두 쪽에서 18.6씩 모자란다. 밑에서는 왼쪽 벽이 옆판(18)의 안쪽 0.6을 지나고, 걸레받이의 위(100)에서는 3 물러나 옆판의 속이다: 걸레받이의 위 귀는 옆판까지만 간다
+    const tight = fitOf(site({ widths: [[0, 30], [2400, 102]].map(([z, l]) => ({ z: z!, w: 1187.4, l: l! })), corners: [square, square], floor: floor.map((f) => ({ ...f, back: 1000, front: 1000 })) }), RULES, [unit(0, 1200, 0, 820, { feet })], [[0]]);
+    expect([near([tight.dx]), tight.strips.filter((s) => s.kind === 'kick').map((s) => s.ring!.map(([x, z]) => near([x - tight.dx!, z])))]).toEqual([[-48.6], [[[18.6, 0], [1182, 0], [1182, 100], [18, 100]]]]);
   });
   it('콘센트는 그 높이의 벽에서 재어 가구의 자리로 옮기고, 기둥은 겹친 만큼, 처진 천장은 모자란 만큼 준다. 선반에 걸리거나 판의 끝에 걸치면 말한다', () => {
     const things: Site['things'] = [

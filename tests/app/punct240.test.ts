@@ -820,6 +820,34 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["this.button(key('see'), '3D에서 보기'", 'dict'],
   ],
   'app/railpaper.ts': [["r.sag, r.flags.join(' · ')]", 'dict'], ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same']],
+  // 633차 위에서 놓는 인덕션과 개수대 — 무엇: 말(가구와 기구의 이름은 파일이나 사람이 적은 글), 표의 한 칸에 모은 이름과 자리
+  'app/droppaper.ts': [
+    ["const cells = (x: DropLine): string[] =>", 'same'],
+    ["export const dropCsv = (x: DropSheet", 'same'],
+    ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
+  ],
+  'app/dropview.ts': [
+    ["return `${l.map((v) => this.n(v)).join(' × ')} ${this.unit}`", 'num'],
+    ["if (b.pull !== undefined) return b.pull < 0.05 ?", 'dict'],
+    ["const dig = !c ? [] : c.how === 'cut'", 'dict'],
+    ["return joinMixed([mix`${who}: ${zone}. 겹친 만큼은", 'dict'],
+    ["return mix`${put(this.part(b.k))}: ${F(uiText(c.how === 'hole'", 'dict'],
+    ["const near = (side: Side): Mixed[] =>", 'dict'],
+    ["...(x.seam && x.seam.need !== null", 'dict'],
+    ["...x.nears.flatMap((q): Mixed[] =>", 'dict'],
+    ["if (!m.back) return [say(mix`${what}: 장의 왼쪽", 'dict'],
+    ["]))}, 바닥에서 본체의 밑까지 ${low}`)];", 'dict'],
+    ["pipes: pipes.join('\\n'), finds:", 'same'],
+    ["notes: [...off, ...(x.drawn.length", 'dict'],
+    ["const given = RULES.flatMap((k) =>", 'same'],
+    ["return { title: this.d.name, notes: [uiText(PROMISE)", 'same'],
+    ["out = `${name.slice(0, MOST.name - 5)} (${k})`", 'file'],
+    ["this.button(`${id}-del`, '빼기'", 'same'],
+    ["this.select(`${key}-to`, ['이미 난 구멍']", 'num'],
+    ["this.button(`${key}-pick`, '3D에서 고른 것의 가운데에 맞추기'", 'same'],
+    ["this.button(`${key}-del`, '빼기'", 'same'],
+    ["this.stops = stuck.map(", 'same'],
+  ],
   // 632차 가구 속의 조명 — 무엇: 말(가구와 물건의 이름은 파일이나 사람이 적은 글), 표의 한 칸에 모은 이름과 자리
   'app/lightpaper.ts': [
     ['const bored = holes.map((x) =>', 'num'],
@@ -1080,6 +1108,12 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["mix`뒤로 옮김: ${", 'dict'],
     ["mix`앞 단계와 묶음: ${", 'dict'],
     ["mix`단계를 나눔: ${", 'dict'],
+    // 633차 조명과 전선
+    ["const hang = (i: number, k: number): void =>", 'same'],
+    ["if (!when) { put(legs.length - 1, mix`모두 붙인 다음", 'dict'],
+    ["put(when.at, when.how === 'before' ?", 'dict'],
+    ["...across.map((m): Mixed => mix`옆 장으로", 'dict'],
+    ["...lost.map((m): Mixed => mix`어느 단계에서", 'dict'],
   ],
   'app/sheetsview.ts': [["pageRule(' sheet-p', 'p'), SHEET_CSS].join(", 'code']],
   // 600차: 견본 CSV의 나눔표
@@ -1336,7 +1370,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 630차 가전이 들어갈 자리와 묶음에 든 상판: 사전 +12 · 같음 +8 · 수 +2 · 파일 글 +1
     // 631차 벽에 다는 장의 고정과 겹치거나 벌어진 가구, 철물 목록의 벽 고정: 사전 +8 · 같음 +11 · 수 +2 · 파일 글 +1
     // 632차 가구 속의 조명: 사전 +9 · 같음 +17 · 수 +2 · 파일 글 +1
-    expect(counts).toEqual({ dict: 577, same: 130, num: 107, file: 72, code: 32 });
+    // 633차 위에서 놓는 인덕션과 개수대, 조립 설명서의 조명과 전선: 사전 +14 · 같음 +11 · 수 +2 · 파일 글 +1
+    expect(counts).toEqual({ dict: 591, same: 141, num: 109, file: 73, code: 32 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -35,7 +35,7 @@ import { nameOf, num } from './partscsv';
 import { put } from './platetext';
 import type { KeepAsk, PlateList, RunAsk, RunMade, SizeAsk, SizeReport, SizeStop } from './protocol';
 import { type Block, type Edge, type Fail, type Limit, type N, type Placed, type Plan, planOf, type Want, type Way, WAYS } from './runjob';
-import { behind, coverRing, ellOf, framesOf, type Guess, type Post, rangeOf, reach, topRing, type Wall as Framed } from './runwall';
+import { behind, coverRings, ellOf, framesOf, type Guess, type Post, rangeOf, reach, topRing, type Wall as Framed } from './runwall';
 import { plainUnit, usesDecimalComma } from './units';
 
 export interface RunHost {
@@ -529,7 +529,12 @@ export class RunView {
   private covers(s: Answer): NonNullable<RunAsk['covers']> {
     const { on, long } = this.draft;
     if (!on.cover) return [];
-    return this.wedges(s).flatMap(({ row, from, to, z0, z1 }) => { const tall = row === 'low' && !this.tops(s).some((x) => x.w === 1 && Math.abs(x.z - z1) < 0.5); const ring = row === 'high' || tall ? coverRing(s.frames[1]!, from, to) : null; return ring ? [{ z: row === 'high' ? z0 : z1 - long.thick!, ring, wall: 1 as const }] : []; });
+    const at = (1 - this.endOf(1)) as At;
+    return this.wedges(s).flatMap(({ row, from, to, z0, z1 }) => {
+      if (row === 'low' && this.tops(s).some((x) => x.w === 1 && Math.abs(x.z - z1) < 0.5)) return [];
+      const z = row === 'high' ? z0 : z1 - long.thick!;
+      return coverRings(s.frames[1]!, from, to, { at, z }).map((ring) => ({ z, ring, wall: 1 as const }));
+    });
   }
   private wedgeText(s: Answer): Mixed[] {
     const l = this.wedges(s);

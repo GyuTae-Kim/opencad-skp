@@ -244,7 +244,7 @@ export interface FitAsk {
   /** 617차: 벽까지 넓히고 깎을 상판. u · n: 벽을 보고 오른쪽과 벽에서 방 쪽, box: 그 두 쪽으로 처음 차지한 자리(장면의 좌표 × mm), back: 오른쪽의 자리마다 벽 쪽으로 더 갈 만큼, left · right: 뒤와 앞에서 그 옆으로 더 갈 만큼 */
   trims?: { i: number; u: [number, number, number]; n: [number, number, number]; box: [u0: number, u1: number, v0: number, v1: number]; back: [at: number, by: number][]; left: [number, number] | null; right: [number, number] | null; /** 625차: 옆 벽이 배부르면 그 옆으로 더 갈 만큼을 자리마다(뒤에서 앞으로) */ bends?: { left?: [at: number, by: number][]; right?: [at: number, by: number][] }; /** 629차: 두 벽 넘게 보는 상판이면 벽마다의 변. 있으면 위의 것 대신 이것을 쓴다 */ sides?: TrimSide[] }[];
   /** 618차: 기둥만큼 따낼 누운 판들: 위에서 본 네모 */
-  notches?: { i: number; ring: [number, number, number][] }[];
+  notches?: { i: number; ring: [number, number, number][]; /** 633차: 누운 판이 아니면 판의 두께의 쪽(ring은 그쪽에서 본 네모) */ n?: [number, number, number] }[];
   /** 627차: 이음에서 나눌 누운 판들: 이음의 줄(앞과 뒤의 두 끝)과, 토막마다의 이름과 위에서 본 윤곽. 처음의 판은 없어지고 토막이 새 부품이 된다 */
   splits?: { i: number; chords: [[number, number, number], [number, number, number]][]; pieces: { name: string; ring: [number, number, number][] }[] }[];
 }

@@ -84,7 +84,7 @@ describe('626차: 가구마다 확인', () => {
     // 밀도는 세 화면이 함께 쓴다: 레일에서 고치면 점검의 넘어짐과 경첩의 무게도 새로 셈한다
     type('[data-rail^="d-"]', '700');
     await vi.waitFor(() => expect(rows()[2]![TIP]).toBe('살필 것 없음'), { interval: 5, timeout: 5000 });
-    expect(inner().hinges.got === got).toBe(false);
+    await vi.waitFor(() => expect(inner().hinges.got === got).toBe(false), { interval: 5, timeout: 5000 });
     type('[data-rail="dense"]', '0.5');
     $('.plate-checks').click();
     await vi.waitFor(() => void $('[data-check-field="pull"]'), { interval: 5, timeout: 5000 });
