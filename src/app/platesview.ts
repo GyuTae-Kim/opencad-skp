@@ -36,6 +36,7 @@
  * - 577차: 그때 옆면 구멍과 홈은 재단한 판의 끝에서 잰 자리와 깊이도 적는다(목록은 괄호 안에, CSV는 마감과 재단의 두 칸 — convert/sidecuts.ts)
  * - 586차: 「가공 합계」(worksview.ts)는 목록의 구멍과 홈을 규격마다 모두 더해 보인다. 펴지 않으면 셈하지 않는다. 587차: 그 줄을 눌러도 든 부품들을 같은 꼴로 강조한다
  * - 줄을 누르면 3D 보기에서 그 부품들을 강조한다(카메라와 숨긴 것은 그대로). 574차: 다른 부품 뒤에 가린 것도 모서리가 비쳐 보인다(plateglow.ts). 564차: 한 그룹 안의 떨어진 판과 그룹에 넣지 않은 판은 노드가 아니라 삼각형 구간으로 강조한다. 3D 보기에서 부품을 고르면 그 줄을 표시한다
+ * - 635차: 고친 가구를 보는 동안 「SketchUp으로 되돌리기」(backview.ts — 누를 때 받는 조각)로 그 가구를 COLLADA 파일로 저장한다. 차례로 한 고침을 워커가 처음 파일에서 다시 해 짓는다
  */
 import type { Box3, CameraState, IndexRange, Viewer3d } from 'opencad-viewer3d';
 import type { Pick3d } from 'opencad-viewer3d/types';
@@ -50,6 +51,7 @@ import type { FinishView, Trial } from './finishview';
 import type { FitView } from './fitview';
 import { held } from './press';
 import type { RunView } from './runview';
+import type { BackView } from './backview';
 import { type Deed, DEEDS, rank } from './deeds';
 import type { FurnView, Past, Trimmed } from './furnview';
 import type { CheckView } from './checkview';
@@ -112,7 +114,7 @@ import { nameOf, num, save, table, text } from './partscsv';
 import { creases } from './plateglow';
 import type { SideCut } from '../convert/sidecuts';
 import { barTexts, boreTexts, carveTexts, CAVITY, CROSS, lostNote, millTexts, names, put, rimSaid, rimsShown, rimTexts, rowNotes, type Sawn, sideNote, slopeNote, slotTexts, tieNote, tiltNote, untold } from './platetext';
-import { isBigScene, type FinishAsk, type FitAsk, type GoodsPicks, type PastAsk, type MadeScene, type MeshCut, type MeshScope, type PartPrints, type PlateCarve, type PlateLay, type PlateList, type PlateLoop, type PlateMill, type PlateRow, type PlateVersus, type PlateWhy, type KeepAsk, type RowAsk, type RunAsk, type SizeAsk } from './protocol';
+import { isBigScene, type BackAsk, type FinishAsk, type FitAsk, type GoodsPicks, type PastAsk, type MadeScene, type MeshCut, type MeshScope, type PartPrints, type PlateCarve, type PlateLay, type PlateList, type PlateLoop, type PlateMill, type PlateRow, type PlateVersus, type PlateWhy, type KeepAsk, type RowAsk, type RunAsk, type SizeAsk } from './protocol';
 import { nodeRanges, normalizeRanges, subtractRanges } from './tree';
 import { mmPerSceneUnit, plainUnit, usesDecimalComma, type UnitsDisplay } from './units';
 import { BarView } from './barview';
@@ -187,7 +189,7 @@ const NONE: ReadonlySet<string> = new Set();
 /** 이 탭에서 여는 다시 지은 가구: 크기를 바꾼 것(614차) · 마감을 바꾼 것(615차) · 현장 벽에 맞춘 것(616차) · 구멍을 낸 것(625차) · 조명의 홈을 낸 것(632차) · 위에서 놓을 기구의 구멍을 낸 것(633차). back: 돌아왔을 때 초점이 갈 단추 */
 const INNER = {
   size: { name: '크기를 바꾼 가구', title: '크기를 바꾼 가구를 보는 중', back: '[data-size="open"]', about: '부품과 도면, 재단, 셈은 모두 새 크기로 지은 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 「조립 그림」을 펴면 지은 가구를 그 자리에 보입니다.' },
-  row: { name: '이어진 장의 폭 나누기', title: '줄의 폭을 나눈 가구를 보는 중', back: '[data-lineup="open"]', about: '부품과 도면, 재단, 셈은 모두 폭을 나눈 줄의 것입니다. 이 줄에 들지 않은 가구는 그대로 있습니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 「조립 그림」을 펴면 바꾼 줄을 그 자리에 보입니다.' },
+  row: { name: '이어진 장의 폭 나누기', title: '줄의 크기를 바꾼 가구를 보는 중', back: '[data-lineup="open"]', about: '부품과 도면, 재단, 셈은 모두 크기를 바꾼 줄의 것입니다. 이 줄에 들지 않은 가구는 그대로 있습니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 「조립 그림」을 펴면 바꾼 줄을 그 자리에 보입니다.' },
   finish: { name: '마감 바꿔 보기', title: '마감을 바꾼 가구를 보는 중', back: '[data-finish="open"]', about: '부품과 도면, 재단, 셈은 모두 이 안의 마감으로 바꾼 가구의 것입니다. 배치의 값과 재료의 값을 여기서 넣으면 안을 견줄 때도 씁니다. 줄을 누르면 3D 보기에서 같은 부품을 강조합니다.' },
   hole: { name: '콘센트와 전선 구멍', title: '구멍을 낸 가구를 보는 중', back: '[data-hole="open"]', about: '부품과 도면, 재단, 셈은 모두 구멍을 낸 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 낸 구멍은 「조립 그림」을 펴면 보입니다.' },
   drop: { name: '위에서 놓는 인덕션과 개수대', title: '기구의 구멍을 낸 가구를 보는 중', back: '[data-drop="open"]', about: '부품과 도면, 재단, 셈은 모두 기구의 구멍을 내고 가로대를 파낸 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 낸 구멍은 「조립 그림」을 펴면 보입니다.' },
@@ -950,12 +952,12 @@ export class PlatesView {
   private makeSized(ask: SizeAsk, step: (f: number) => void): Promise<MeshFile | { why: Mixed }> {
     return this.makeAs({ size: ask }, step);
   }
-  private async makeAs(ask: { size: SizeAsk } | { finish: FinishAsk } | { fit: FitAsk | { row: RowAsk }; past?: PastAsk[] } | { keep: KeepAsk } | { run: RunAsk }, step: (f: number) => void): Promise<MeshFile | { why: Mixed }> {
+  private async makeAs(ask: { size: SizeAsk } | { finish: FinishAsk } | { fit: FitAsk | { row: RowAsk }; past?: PastAsk[] } | { keep: KeepAsk } | { run: RunAsk } | { back: BackAsk; past?: PastAsk[]; finish?: FinishAsk }, step: (f: number) => void): Promise<MeshFile | { why: Mixed }> {
     // 628차: 고친 가구를 또 고칠 때는 처음 파일에서 차례로 다시 한다. 찾는 범위도 처음 화면의 것이다
     const { step: at } = this.host;
     if (at && 'fit' in ask) return at.root.makeAs({ fit: ask.fit, past: [...at.past] }, step);
     // 629차: 차례로 고칠 때는 워커 하나가 읽은 장면을 쥐고 다음 고침까지 한다. 큰 모형은 이어서 할 것이 있을 때만
-    const hold = 'fit' in ask || 'size' in ask ? !isBigScene(this.d) || !!this.linking || this.deeds.size > 0 : false;
+    const hold = 'fit' in ask || 'size' in ask || ('back' in ask && !ask.finish) ? !isBigScene(this.d) || !!this.linking || this.deeds.size > 0 : false;
     const own = hold ? (this.reader ??= { maker: new MeshMaker(), busy: 0, last: false }) : null;
     if (own) [own.busy, own.last] = [own.busy + 1, false];
     const maker = own?.maker ?? new MeshMaker();
@@ -1543,8 +1545,12 @@ export class PlatesView {
   }
   /** 마감을 바꾼 장면에서 부품을 찾는다. 찾는 범위와 고른 것은 목록과 같다 */
   private async makeFinish(finish: FinishAsk, step: (f: number) => void): Promise<MeshFile | { why: Mixed }> {
-    return this.makeAs({ finish }, step);
+    const file = await this.makeAs({ finish }, step);
+    if (!('why' in file)) this.finished.set(file, finish);
+    return file;
   }
+  /** 635차: 마감을 바꿔 지은 파일마다 무엇을 바꿨나(SketchUp으로 되돌릴 때 다시 짓는다) */
+  private readonly finished = new WeakMap<MeshFile, FinishAsk>();
   /** 목록 하나를 화면에 띄우지 않고 원판부터 견적까지 셈한다(file이 없으면 지금 목록 그대로). 원판의 크기와 톱날, 재료의 값은 기억해 둔 것이고, 부품마다의 돌리기와 이 파일에 적은 값은 이 탭의 것이다. 적어 둔 남은 토막과 이미 자른 원판, 앞 판과 견줘 고른 부품은 넣지 않는다: 두 안을 같은 자로 잰다 */
   private async trial(file: MeshFile | null, tapes: ReadonlyMap<string, number>, alive: () => boolean): Promise<Trial | null> {
     const { d, furn } = this;
@@ -1584,7 +1590,44 @@ export class PlatesView {
   }
   /** 마감을 바꾼 목록을 이 탭에서 본다. 표시와 번호의 기억은 파일과 안마다 따로다 */
   private async openFinish(file: MeshFile, name: string, tapes: ReadonlyMap<string, number>, key: string): Promise<void> {
+    this.painted = this.finished.get(file) ?? null;
     await this.openInner((host) => this.innerView(this.docOf(`${name}.skp`, file.made!), file, key, { ...host, tapes }), joinMixed([[F(name)], ['마감을 바꾼 것']]), 'finish');
+  }
+
+  // ───────────────────────── 635차: SketchUp으로 되돌리기 ─────────────────────────
+
+  private painted: FinishAsk | null = null;
+  /** 지금 보는 고친 가구의 것. 다른 가구를 열면 새로 만든다 */
+  private back: { at: PlatesView; view: BackView } | null = null;
+  private async toggleBack(): Promise<void> {
+    const { inner, d, host } = this;
+    if (!inner) return;
+    if (this.back?.at === inner.view) { this.shut(); host.show(); this.body?.querySelector<HTMLElement>('.plate-dae')?.focus({ preventScroll: true }); return; }
+    let m: typeof import('./backview');
+    try {
+      m = await import('./backview');
+    } catch (e) {
+      host.failed('SketchUp으로 되돌리기', () => void this.toggleBack(), e);
+      return;
+    }
+    host.loaded('SketchUp으로 되돌리기');
+    if (host.doc() !== d || d.plates !== this || this.inner !== inner) return;
+    // 지은 부엌이면 그 부엌이 처음 것이다
+    const run = inner.kind === 'run';
+    const root = run ? inner.view : this;
+    const furn = await root.getFurn(() => void this.toggleBack());
+    if (!furn || this.inner !== inner) return;
+    const past = [...(inner.view.host.step?.past ?? [])];
+    const finish = inner.kind === 'finish' ? this.painted : null;
+    this.shut();
+    this.back = { at: inner.view, view: new m.BackView({ show: () => host.show(), make: (back, step) => root.makeAs({ back, past, ...(finish ? { finish } : {}) }, step), furn, d: root.d, did: (this.chain.length ? this.chain.map((x) => x.kind) : [inner.kind]).map((k) => INNER[k].name), name: baseName(inner.view.d.name).replace(/\.[^./\\]+$/, '') }) };
+    host.show();
+    this.body?.querySelector<HTMLElement>('.plate-dae')?.focus({ preventScroll: true });
+    this.body?.querySelector('.back-box')?.scrollIntoView?.({ block: 'nearest' });
+  }
+  private shut(): void {
+    this.back?.view.drop();
+    this.back = null;
   }
   /** 지은 가구를 이 탭에서 본다 */
   private async openSized(x: Built): Promise<void> {
@@ -1644,6 +1687,7 @@ export class PlatesView {
     for (const x of out) x.drop();
     this.inner = null;
     this.shone = null;
+    this.shut();
   }
   /** 지은 것들을 「여러 현장 함께 재단」에 더한다 */
   private gatherSized(l: readonly Built[]): Promise<Mixed | null> {
@@ -3074,7 +3118,12 @@ export class PlatesView {
       const { chain } = this;
       back.addEventListener('click', () => { this.leave(); this.rest(); this.host.select(null); this.host.show(); (this.body?.querySelector<HTMLElement>(INNER[chain[0]?.kind ?? inner.kind].back) ?? this.body?.querySelector<HTMLElement>('.deeds button'))?.focus({ preventScroll: true }); });
       const many = chain.length > 1;
-      body.append(section(many ? '차례로 고친 가구를 보는 중' : INNER[inner.kind].title, h('p', { class: 'cmp-status', 'data-i18n-skip': '' }, ...mixNodes(inner.title)), hint(many ? '부품과 도면, 재단, 셈은 모두 「함께 고치는 것」을 차례로 한 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 고친 모양은 「조립 그림」을 펴면 보입니다.' : INNER[inner.kind].about), chain.length ? this.deedList() : null, h('div', { class: 'file-acts' }, back)));
+      const on = this.back?.at === inner.view;
+      const dae = h('button', { class: 'mini-btn plate-dae', type: 'button', 'aria-expanded': String(on) }, 'SketchUp으로 되돌리기');
+      dae.addEventListener('click', () => void this.toggleBack());
+      const slot = h('div', {});
+      body.append(section(many ? '차례로 고친 가구를 보는 중' : INNER[inner.kind].title, h('p', { class: 'cmp-status', 'data-i18n-skip': '' }, ...mixNodes(inner.title)), hint(many ? '부품과 도면, 재단, 셈은 모두 「함께 고치는 것」을 차례로 한 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 고친 모양은 「조립 그림」을 펴면 보입니다.' : INNER[inner.kind].about), chain.length ? this.deedList() : null, h('div', { class: 'file-acts' }, back, dae), slot));
+      if (on) this.back!.view.render(slot);
       return inner.view.render(body);
     }
     // 583차: 고른 엣지에 따라 견준 줄의 갈래가 바뀐다. 배치가 그 줄에서 고른 부품을 쓰므로 먼저

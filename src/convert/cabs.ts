@@ -573,7 +573,7 @@ export async function runPlates(ask: RunAsk, name: string, scope: MeshScope, job
   void _;
   if (plates.size) return job.sizedPlates(scene, name, { ...scope, plates });
   if (plates.finish) return job.finishedPlates(scene, name, { ...scope, plates });
-  if (plates.fit) return job.fittedPlates(scene, name, { ...scope, plates }, had?.memo);
+  if (plates.fit || plates.back) return job.fittedPlates(scene, name, { ...scope, plates }, had?.memo);
   const { meshes, lines, meta } = scene;
   return { ...job.sceneToPlates(scene, name, whole(scene, plates)), run, made: { meshes, lines, meta: meta as Record<string, unknown> } };
 }

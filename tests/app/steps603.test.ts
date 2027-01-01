@@ -225,4 +225,10 @@ describe('603차: 작업장에서 차례대로 붙이기', () => {
     const a = await open(read(suites([[{ name: '눕힌장', boards: laid }, [0, 0, 0], I, 1]], 20)));
     expect([a.order().filter((x) => x.includes('선반')).length > 0, a.texts('.step-card').filter((x) => x.includes('본체를 세운 뒤에'))]).toEqual([true, []]);
   });
+  it('635차: 눕혀 그린 장의 밑판이 여닫이로 읽혀도 그 뒤의 선반은 나중에 다는 문이 아니다', async () => {
+    // 옆판을 밑판 위에 세운 장을 등을 대고 눕혔다: 밑판이 온 앞(y -24)을 막는다. 오른쪽 칸의 두 선반은 꼭 같은 크기로 포개져, 한쪽으로 밀어 연 미닫이와 꼴이 같다
+    const laid: Board[] = [['밑판', [0, -24, 0], [1000, 24, 350]], ['옆판', [0, 0, 0], [24, 1176, 350]], ['옆판', [976, 0, 0], [24, 1176, 350]], ['칸막이', [488, 0, 0], [24, 1152, 350]], ['윗판', [24, 1152, 0], [952, 24, 350]], ['선반', [513, 288, 0], [462, 24, 346]], ['선반', [513, 500, 0], [462, 24, 346]]];
+    const a = await open(read(suites([[{ name: '눕힌장', boards: laid }, [0, 0, 0], I, 1]], 20)));
+    expect([a.order().filter((x) => x.includes('선반')).length > 0, a.texts('.step-card').filter((x) => x.includes('본체를 세운 뒤에'))]).toEqual([true, []]);
+  });
 });

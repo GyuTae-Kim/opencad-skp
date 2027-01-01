@@ -6,7 +6,8 @@
  * - 함께 쓰는 판의 두 끝은 그 자리를 따라가고, 두께와 폭은 그대로다. 끝이 이음이면 이음 가까이의 홈(이음 볼트의 자리)도 이음과 함께 간다
  * - 구멍: 밑의 장과 맞댄 작은 구멍은 그 구멍과 함께, 한 칸 위의 큰 구멍들(개수대와 수전)은 가장 큰 것과 함께 한 덩이로 간다. 누운 판의 윤곽에서 따낸 자리는 벽이나 기둥의 것이라 그 자리에 둔다. 사람이 저마다 뒤집을 수 있다(flip)
  * - 지킬 수 없으면 짓지 않는다(stops · halts): 장이 줄어든 만큼 철물이 길다, 비스듬한 판이라 길이를 바꾸지 못한다, 구멍 밑으로 옆판이 들어온다, 구멍이 판의 끝에 걸치거나 서로 겹친다. 일부만 바꾼 것은 내지 않는다
- * - 일의 양: 장마다 turn 한 번, 함께 쓰는 판마다 구멍의 수의 제곱과 밑의 장의 꼭짓점 한 번
+ * - 635차: 폭을 나눈 다음 줄째로 높이나 깊이를 바꾼다(rise). 장마다 turn을 한 번 더 부르고, 함께 쓰는 판은 두 끝이 저마다 얼마나 옮겨 가는지(rowjob.ts raise)를 받아 그대로 옮기거나 늘린다. 상판의 구멍은 앞과 뒤 가운데 가까운 끝에서의 거리를 지키고(가운데면 가운데), 곁의 구멍과 그 속에 놓인 것이 함께 간다
+ * - 일의 양: 장마다 turn 한 번(높이와 깊이를 바꾸면 저마다 한 번 더), 함께 쓰는 판마다 구멍의 수의 제곱과 밑의 장의 꼭짓점 한 번
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { RowAsk, RowHalt, RowReport, SceneParts } from '../app/protocol';
@@ -18,6 +19,8 @@ const EPS = 0.01;
 /** 가운데로 볼 차이, 목록에 적을 구멍, 이음과 큰 구멍에 딸린 것으로 볼 거리, 맞댄 구멍으로 볼 가장 큰 것과 틈, 상판의 밑으로 볼 거리, 구멍의 밑으로 들어온 것으로 볼 만큼, 홈으로 볼 가장 넓은 폭(mm) */
 const [MID, WIDE, CLOSE, SMALL, TOUCH, BELOW, GRAIN, GROOVE] = [2, 20, 150, 60, 1, 60, 0.5, 40];
 
+/** 높이가 그대로인 것 */
+const STAY: [number, number] = [0, 0];
 /** 줄 하나에 선 것: 처음 차지한 자리와, 세운 판(옆판 · 칸막이)마다 옮겨 간 만큼. 두 끝도 하나씩 든다 */
 interface Stand { k: number; lo: number; hi: number; posts: { lo: number; hi: number; by: number }[] }
 /** 줄의 자리 → 옮겨 갈 만큼과, 어느 것의 어느 칸인가(같은 칸이면 같은 글). 세운 판 위면 그 판과 함께, 판 사이면 가까운 쪽 판에서의 거리를 지킨다(가운데면 가운데를) */
@@ -52,6 +55,8 @@ export function rowScene(scene: Scene3d, sheet: PlateSheet, ask: RowAsk, shown: 
   const report: RowReport = { size: [long(first, 0), long(first, 1), long(first, 2)], now: [0, 0, 0], axes: [], parts: [], groups: [], short: [], off: [], parted: [], opened: [], perched: [], flips: [], worse: [], stops: [], lines: new Float32Array(0), halts: [], holes: [] };
   const was = wasOf(scene, bodies, sight);
   const before = bodies.map((b) => b.pts);
+  /** 앞의 쪽을 옮기기 앞의 꼭짓점 */
+  let last = before;
   const at = new Map(bodies.map((b, k) => [b.i, k] as const));
   const world = ask.kits.map(({ at: l }) => Array.from({ length: l.length / 3 }, (_, k): V3 => into(sight, [l[3 * k]! / sight.mm, l[3 * k + 1]! / sight.mm, l[3 * k + 2]! / sight.mm])));
   // ── 줄에 선 것마다: 제 폭을 바꾸고 제자리로 ──
@@ -78,14 +83,17 @@ export function rowScene(scene: Scene3d, sheet: PlateSheet, ask: RowAsk, shown: 
   const loose = new Set([...pieces.map((p) => p.k), ...ask.shared.flatMap((x) => (x.set === undefined ? [] : [at.get(x.i) ?? -1]))]);
   const standing = bodies.flatMap((b, k) => (loose.has(k) ? [] : [{ b, was: before[k]!, box: boxOf(before[k]!) }]));
   // 늘리지 않은 철물이나 판이 아닌 것이 옆판 · 칸막이로 들어가나: 줄어든 칸보다 길다
-  const walls = standing.filter(({ b }) => b.iron < 0 && b.row >= 0 && b.still[0]).map((w) => ({ ...w, to: boxOf(w.b.pts) }));
-  const narrow = new Set(ask.members.flatMap((m) => (m.by < -EPS ? [...m.own, ...m.irons.flat()] : [])));
-  for (const { b, box } of standing) {
-    if (b.row >= 0 && b.iron < 0 || !narrow.has(b.i)) continue;
-    const to = boxOf(b.pts);
-    const deep = walls.reduce((m, w) => { if (([1, 2] as const).some((c) => Math.min(box[1][c], w.box[1][c]) - Math.max(box[0][c], w.box[0][c]) <= GRAIN)) return m; const over = (p: Box, q: Box): number => Math.max(0, Math.min(p[1][0], q[1][0]) - Math.max(p[0][0], q[0][0])); const more = over(to, w.to) - over(box, w.box); return Math.max(m, more); }, 0);
-    if (deep > GRAIN) report.halts.push({ why: 'iron', i: b.i, by: deep });
-  }
+  const jam = (c: 0 | 1 | 2, held: readonly { b: Body; was: V3[]; box: Box }[], narrow: ReadonlySet<number>): void => {
+    const others = ([0, 1, 2] as const).filter((x) => x !== c);
+    const walls = held.filter(({ b }) => b.iron < 0 && b.row >= 0 && b.still[c]).map((w) => ({ ...w, to: boxOf(w.b.pts) }));
+    for (const { b, box } of held) {
+      if ((b.row >= 0 && b.iron < 0) || !narrow.has(b.i)) continue;
+      const to = boxOf(b.pts);
+      const deep = walls.reduce((m, w) => { if (others.some((x) => Math.min(box[1][x], w.box[1][x]) - Math.max(box[0][x], w.box[0][x]) <= GRAIN)) return m; const over = (p: Box, q: Box): number => Math.max(0, Math.min(p[1][c], q[1][c]) - Math.max(p[0][c], q[0][c])); const more = over(to, w.to) - over(box, w.box); return Math.max(m, more); }, 0);
+      if (deep > GRAIN) report.halts.push({ why: 'iron', i: b.i, by: deep, ...(c ? { axis: c } : {}) });
+    }
+  };
+  jam(0, standing, new Set(ask.members.flatMap((m) => (m.by < -EPS ? [...m.own, ...m.irons.flat()] : []))));
   /** 밑의 장에 난 같은 자리의 구멍이 옮겨 간 만큼 */
   const mate = (f: Box): number | null => {
     let got: number | null = null;
@@ -266,9 +274,147 @@ export function rowScene(scene: Scene3d, sheet: PlateSheet, ask: RowAsk, shown: 
     }
     if (worst) report.halts.push(worst);
   }
-  if (ask.cut) report.halts = report.halts.filter((x) => x.why !== 'iron');
-  if (!report.stops.length && !report.halts.length) shiftAll([...moves.keys()], [...moves.values()], 0, report.stops);
+  const fine = (): boolean => !report.stops.length && !report.halts.length;
+  const dropped = (): void => { if (ask.cut) report.halts = report.halts.filter((x) => x.why !== 'iron'); };
+  dropped();
+  if (fine()) shiftAll([...moves.keys()], [...moves.values()], 0, report.stops);
+  // ── 635차: 높이(2)와 깊이(1) ──
+  for (const c of [2, 1] as const) {
+    if (!fine() || ![...ask.members, ...ask.shared].some((m) => (c === 2 ? m.up : m.out))) continue;
+    rise(c);
+    dropped();
+  }
   // 줄의 두 끝이 그대로여도 속이 옮겨 갔다: 둘레와의 사이를 늘 본다
   if (report.halts.length && !report.stops.length) return { report, checks: [] };
-  return { ...closing(scene, sheet, read, was, report, shown, [0]), report };
+  return { ...closing(scene, sheet, read, was, report, shown, [0, ...([1, 2] as const).filter((c) => [...ask.members, ...ask.shared].some((m) => (c === 2 ? m.up : m.out)))]), report };
+
+  /** 줄째로 한 쪽을 바꾼다. c: 1 깊이(앞이 0, 뒤가 +), 2 높이 */
+  function rise(c: 1 | 2): void {
+    const start = bodies.map((b) => b.pts);
+    const boxes = start.map((p) => boxOf(p));
+    // 틀의 구멍도 앞의 쪽에서 옮긴 자리로: 가장 가까운 꼭짓점과 함께
+    for (const l of world) for (const p of l) { let [best, by]: [number, V3] = [Infinity, [0, 0, 0]]; last.forEach((pts, k) => pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d < best) { const r = start[k]![i]!; [best, by] = [d, [r[0] - q[0], r[1] - q[1], r[2] - q[2]]]; } })); for (const x of [0, 1, 2] as const) p[x] += by[x]; }
+    last = start;
+    const slide = (b: Body, by: number): void => { if (Math.abs(by) > EPS) b.pts = b.pts.map((p) => { const q: V3 = [...p]; q[c] += by; return q; }); };
+    /** 처음 끝(앞 · 밑)과 맞은 끝(뒤 · 위)이 옮겨 갈 만큼 */
+    const ends = (m: { up?: [number, number]; out?: number | [number, number] }): [number, number] => (c === 2 ? (m.up ?? STAY) : Array.isArray(m.out) ? [0 - m.out[1], 0 - m.out[0]] : [0 - (m.out ?? 0), 0]);
+    const loose: { k: number; e: [number, number] }[] = [];
+    const sets = new Map<number, { ks: number[]; by: number }>();
+    const narrow = new Set<number>();
+    for (const m of ask.members) {
+      const [e0, e1] = ends(m);
+      // 필러는 앞을 보고 선 얇은 판이라 깊이를 바꾸면 통째로 나온다
+      if (m.plate) { for (const i of m.own) { const k = at.get(i); if (k !== undefined) loose.push({ k, e: [e0, c === 1 ? e0 : e1] }); } continue; }
+      const own = [...new Set([...m.own, ...m.irons.flat()])].flatMap((i) => { const b = bodies[at.get(i) ?? -1]; return b ? [b] : []; });
+      const wood = own.filter((b) => b.iron < 0);
+      if (!wood.length) continue;
+      if (Math.abs(e1 - e0) > EPS) {
+        const to: [number | null, number | null, number | null] = [null, null, null];
+        to[c] = long(hull(wood.map((b) => boxOf(b.pts))), c) + e1 - e0;
+        const got = turn(own, { to, split: [{ how: 'even' }, m.split, m.split], parts: {}, groups: {}, kits: ask.kits }, c, sight, world);
+        for (const q of ['parts', 'groups', 'short', 'off', 'parted', 'opened', 'stops'] as const) report[q] = [...report[q], ...got[q]] as never;
+        if (e1 < e0) for (const i of [...m.own, ...m.irons.flat()]) narrow.add(i);
+      }
+      for (const b of own) slide(b, e0);
+    }
+    for (const x of ask.shared) {
+      const k = at.get(x.i);
+      if (k === undefined) continue;
+      const e = ends(x);
+      if (x.set === undefined) loose.push({ k, e }); else { const had = sets.get(x.set); if (had) had.ks.push(k); else sets.set(x.set, { ks: [k], by: e[0] }); }
+    }
+    const taken = new Set([...loose.map((x) => x.k), ...[...sets.values()].flatMap((x) => x.ks)]);
+    const held = bodies.flatMap((b, k) => (taken.has(k) ? [] : [{ b, was: start[k]!, box: boxes[k]! }]));
+    jam(c, held, narrow);
+    /** 밑의 장에 난 같은 자리의 구멍이 옮겨 간 만큼 */
+    const tied = (f: Box): number | null => {
+      let [got, n]: [number | null, number] = [null, 0];
+      for (const { b, was: l, box } of held) {
+        if (([0, 1, 2] as const).some((x) => box[0][x] > f[1][x] + TOUCH || box[1][x] < f[0][x] - TOUCH)) continue;
+        for (const [q, p] of l.entries()) {
+          if (([0, 1, 2] as const).some((x) => p[x] < f[0][x] - TOUCH || p[x] > f[1][x] + TOUCH)) continue;
+          const by = b.pts[q]![c] - p[c];
+          if (got !== null && Math.abs(got - by) > EPS) return null;
+          [got, n] = [by, n + 1];
+        }
+      }
+      return n >= 6 ? got : null;
+    };
+    /** 누운 판의 큰 구멍이 옮겨 간 만큼: 그 속에 놓인 것이 따라간다 */
+    const wells: { box: Box; top: Box; by: number; i: number }[] = [];
+    const moved = new Map<Body, Float64Array>();
+    for (const { k, e: [e0, e1] } of loose) {
+      const b = bodies[k]!;
+      const box = boxes[k]!;
+      const [lo, hi] = [box[0][c], box[1][c]];
+      const lying = b.still[2];
+      if (Math.abs(e0 - e1) <= EPS) {
+        if (Math.abs(e0) > EPS) moved.set(b, new Float64Array(b.pts.length).fill(e0));
+      } else if (b.row < 0 || b.still[c] || b.skew[c]) { report.halts.push({ why: 'stiff', i: b.i, by: e1 - e0 }); continue; }
+      else if (hi + e1 - lo - e0 < 1) { report.stops.push({ why: 'part', axis: c, i: b.i }); continue; }
+      const feats = (loopsOf(b), featuresOf(b, k, c, [lo, hi]));
+      const by = new Float64Array(feats.length).fill(e0);
+      if (Math.abs(e0 - e1) > EPS) {
+        const nearer = (f: Box): number => { const [m0, m1] = [f[0][c] - lo, hi - f[1][c]]; return Math.abs(m0 - m1) <= MID ? (e0 + e1) / 2 : m0 < m1 ? e0 : e1; };
+        // 가까이 있는 구멍은 가장 큰 것과 한 덩이다(개수대와 수전)
+        const holes = feats.flatMap((f, n) => (f.main || f.end >= 0 ? [] : [n]));
+        const flock = new Sets(feats.length);
+        const apart = (p: Box, q: Box): number => ([0, lying ? 1 : 2] as const).reduce((m, x) => Math.max(m, q[0][x] - p[1][x], p[0][x] - q[1][x]), -Infinity);
+        for (const [x, n] of holes.entries()) for (const o of holes.slice(x + 1)) if (feats[n]!.comp === feats[o]!.comp ? long(feats[n]!.box, 0) > GROOVE : lying && apart(feats[n]!.box, feats[o]!.box) <= CLOSE) flock.join(n, o);
+        // 넓은 구멍은 앞과 뒤의 두 덩이로 오기도 한다: 고리마다 두른 네모로 견준다
+        const around = (n: number): Box => hull(holes.filter((o) => feats[o]!.comp === feats[n]!.comp).map((o) => feats[o]!.box));
+        const size = (n: number): number => { const q = around(n); return long(q, 0) * long(q, lying ? 1 : 2); };
+        feats.forEach((f, n) => {
+          if (f.end >= 0) { by[n] = f.end ? e1 : e0; return; }
+          if (f.main) { by[n] = nearer(f.box); return; }
+          const all = holes.filter((o) => flock.find(o) === flock.find(n));
+          by[n] = (Math.max(long(f.box, 0), long(f.box, lying ? 1 : 2)) <= SMALL ? tied(f.box) : null) ?? nearer(around(all.reduce((m, q) => (size(q) > size(m) ? q : m))));
+        });
+        // 지킬 수 있나: 구멍이 판의 끝에 걸치거나 서로 겹치면 짓지 않는다
+        feats.forEach((f, n) => {
+          const [p, q] = [f.box[0][c] + by[n]!, f.box[1][c] + by[n]!];
+          const [m0, m1] = [f.box[0][c] - lo, hi - f.box[1][c]];
+          if (f.end < 0) { const less = Math.max(lo + e0 + Math.min(m0, 1) - p, q + Math.min(m1, 1) - hi - e1); if (less > EPS) report.halts.push({ why: 'out', i: b.i, by: less }); }
+          for (let o = n + 1; o < feats.length; o++) {
+            const g = feats[o]!;
+            if (Math.abs(by[o]! - by[n]!) <= EPS || ([0, 1, 2] as const).some((x) => x !== c && (f.box[0][x] > g.box[1][x] - EPS || g.box[0][x] > f.box[1][x] - EPS))) continue;
+            const over = Math.min(q, g.box[1][c] + by[o]!) - Math.max(p, g.box[0][c] + by[o]!);
+            if (over > EPS && over > Math.min(f.box[1][c], g.box[1][c]) - Math.max(f.box[0][c], g.box[0][c]) + EPS) report.halts.push({ why: 'hit', i: b.i, by: over });
+          }
+        });
+        const to = new Float64Array(b.pts.length);
+        b.pts.forEach((p, q) => { to[q] = p[c] - lo < hi - p[c] ? e0 : e1; });
+        feats.forEach((f, n) => { for (const p of f.ids) to[p] = by[n]!; });
+        moved.set(b, to);
+      }
+      // 넓은 구멍은 앞과 뒤의 두 덩이로 오기도 한다: 고리마다 하나로 본다
+      if (lying) feats.forEach((f, n) => { if (f.main || feats.findIndex((g) => g.comp === f.comp) !== n) return; const q = hull(feats.filter((g) => g.comp === f.comp).map((g) => g.box)); if (Math.max(long(q, 0), long(q, 1)) >= WIDE && long(q, 2) >= long(box, 2) - 1) wells.push({ box: q, top: box, by: by[n]!, i: b.i }); });
+    }
+    const inWell = (b: Box): (typeof wells)[number] | undefined => wells.find((w) => ([0, 1] as const).every((x) => mid(b, x) > w.box[0][x] - 1 && mid(b, x) < w.box[1][x] + 1) && b[1][2] > w.top[0][2] - 1 && b[0][2] < w.top[1][2] + 50);
+    for (const { ks, by } of sets.values()) {
+      const to = inWell(hull(ks.map((k) => boxes[k]!)))?.by ?? by;
+      for (const k of ks) moved.set(bodies[k]!, new Float64Array(bodies[k]!.pts.length).fill(to));
+    }
+    // 장의 묶음에 든 개수대의 그릇도 구멍을 따라간다
+    for (const { b, was: l, box } of held) { if (b.row >= 0 && b.iron < 0) continue; const w = inWell(box); if (!w || box[1][0] > w.box[1][0] + 2 || box[0][0] < w.box[0][0] - 2) continue; const now = b.pts[0]![c] - l[0]![c]; slide(b, w.by - now); }
+    // 구멍의 밑으로 옆판이나 가로대가 새로 들어오나
+    for (const w of wells) for (const { b, box } of held) {
+      if (b.iron < 0 && !(b.row >= 0 && (b.still[c] || long(box, 1) <= SLIM))) continue;
+      if (inWell(box) || box[1][2] > w.top[0][2] + 1 || box[1][2] < w.top[0][2] - BELOW || Math.min(box[1][0], w.box[1][0]) - Math.max(box[0][0], w.box[0][0]) <= GRAIN) continue;
+      const over = (q: Box, d: number): number => Math.min(q[1][1], w.box[1][1] + d) - Math.max(q[0][1], w.box[0][1] + d);
+      const [old, now] = [Math.max(0, over(box, 0)), c === 1 ? over(boxOf(b.pts), w.by) : 0];
+      if (now > old + GRAIN) report.halts.push({ why: 'under', i: w.i, j: b.i, by: now });
+    }
+    if (fine()) shiftAll([...moved.keys()], [...moved.values()], c, report.stops);
+    // 놓인 자리가 얕아지거나 낮아져 가전이 둘레의 판으로 파고들면 들어가지 않는다
+    if (fine()) for (const { ks } of sets.values()) for (const k of ks) {
+      const now = boxOf(bodies[k]!.pts);
+      for (const o of bodies.keys()) {
+        if (ks.includes(o) || bodies[o]!.row < 0) continue;
+        const bite = (p: Box, q: Box): number => ([0, 1, 2] as const).reduce((m, x) => Math.min(m, Math.min(p[1][x], q[1][x]) - Math.max(p[0][x], q[0][x])), Infinity);
+        const more = bite(now, boxOf(bodies[o]!.pts));
+        if (more > Math.max(0, bite(boxes[k]!, boxes[o]!)) + GRAIN) { report.halts.push({ why: 'bite', i: bodies[k]!.i, j: bodies[o]!.i, by: more }); break; }
+      }
+    }
+  }
 }

@@ -288,9 +288,11 @@ export class StepView {
     const ids = fronts.leaves.map((x) => furn.idOf(own[x.own[0]!]!));
     const keys = new Map(fronts.leaves.map((x, k) => [x, ids.filter((id) => id === ids[k]).length > 1 ? `${ids[k]!}~${ids.slice(0, k).filter((id) => id === ids[k]).length}` : ids[k]!]));
     // 608차: 앞이 이 가구의 다른 판으로 막힌 것은 나중에 앞에서 달 수 없다: 눕혀 그린 장의 비켜 선 두 선반도 미닫이와 꼴이 같다
-    const moving = new Set([...fronts.leaves, ...fronts.drawers].flatMap((x) => x.own));
-    const shut = (l: readonly number[]): boolean => { const box = hull(l.map((i) => sight.of(i))); return ask.own.some((i) => { const s = sight.of(i); return !moving.has(i) && s.hi[Y] <= box.lo[Y] + 1 && facing(s, box) > 0.3 * wide(box, X) * wide(box, Z); }); };
-    return hangsOf(actsOf(fronts, (x) => ways.get(keys.get(x)!) ?? '')).filter((x) => !x.leaves.some(shut));
+    // 635차: 맨 나중에 다는 것끼리만 빼고 본다. 눕혀 그린 장의 밑판은 여닫이로 읽히고, 여닫이와 서랍도 이것보다 먼저 붙는다
+    const hangs = hangsOf(actsOf(fronts, (x) => ways.get(keys.get(x)!) ?? ''));
+    const later = new Set(hangs.flatMap((x) => x.leaves.flat()));
+    const shut = (l: readonly number[]): boolean => { const box = hull(l.map((i) => sight.of(i))); return ask.own.some((i) => { const s = sight.of(i); return !later.has(i) && s.hi[Y] <= box.lo[Y] + 1 && facing(s, box) > 0.3 * wide(box, X) * wide(box, Z); }); };
+    return hangs.filter((x) => !x.leaves.some(shut));
   }
 
   // ───────────────────────── 고친 차례 ─────────────────────────
