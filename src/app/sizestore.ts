@@ -52,15 +52,31 @@ export function readSize(v: unknown): KeptSize | null {
 
 /** 처음에 닿은 것으로 볼 사이와, 달라졌다고 볼 만큼(mm) */
 export const [BESIDE, APART] = [3, 0.5];
-/** 새로 겹치거나(by > 0) 벌어진(by < 0) 가구 하나 */
+/** 새로 겹치거나(by > 0) 벌어진(by < 0) 가구 하나. side가 null이면 겹쳤는데 처음에 어느 쪽에 있었는지 알 수 없는 것(둘러싸거나 걸친 것)이라 얼마나 옮길지 말하지 않는다 */
 export interface Beside<K> {
   who: K;
   axis: SizeAxis;
-  side: 0 | 1;
+  side: 0 | 1 | null;
   by: number;
 }
-/** 631차: 부품마다의 사이를 가구끼리로. of: 그 부품이 든 가구(어느 가구에도 들지 않은 것은 저마다) */
-export function besideOf<K>(near: NonNullable<SizeReport['near']>, of: (i: number) => K): Beside<K>[] {
+/**
+ * 631차: 부품마다의 사이를 가구끼리로. of: 그 부품이 든 가구(어느 가구에도 들지 않은 것은 저마다)
+ * 634차: 어느 쪽에 있었는지는 둘레(near)의 부품만이 아니라 그 가구의 모든 부품(rest)으로 본다. 전에는 밑의 장보다 넓어 양옆으로 내민 위 장에서, 밑의 장의 바로 곁에 선 옆판 하나만 보고 「옆에서 2 mm 겹침」이라고 했다(위에서 20 mm)
+ */
+export function besideOf<K>({ near = [], rest }: Pick<SizeReport, 'near' | 'rest'>, of: (i: number) => K): Beside<K>[] {
+  const whole = new Map<K, number[]>();
+  const close = new Set(near.map((x) => x.i));
+  if (rest && near.length) { const keys = new Set(near.map((x) => of(x.i))); for (let i = 0; 6 * i < rest.boxes.length; i++) if (!Number.isNaN(rest.boxes[6 * i]!)) { const key = of(i); if (!keys.has(key)) continue; const l = whole.get(key); if (l) l.push(i); else whole.set(key, [i]); } }
+  /** 그 가구가 통째로 그 쪽 밖에 있었나 */
+  const beyond = (key: K, a: SizeAxis, side: 0 | 1): boolean => !rest || (whole.get(key) ?? []).every((i) => (side ? rest.boxes[6 * i + a]! >= rest.was[3 + a]! - BESIDE : rest.boxes[6 * i + 3 + a]! <= rest.was[a]! + BESIDE));
+  /** 둘레 밖에서 이 가구를 마주 보던 부품: 그 쪽에 있었고 그만큼 떨어져 있었다 */
+  const faced = (key: K, a: SizeAxis): [number, number] => (rest ? (whole.get(key) ?? []) : []).reduce<[number, number]>((m, i) => {
+    const b = (k: number): number => rest!.boxes[6 * i + k]!;
+    const apart = [0, 1, 2].some((c) => c !== a && (b(c) >= rest!.was[3 + c]! - APART || b(3 + c) <= rest!.was[c]! + APART));
+    if (apart || close.has(i)) return m;
+    const [lo, hi] = [b(3 + a) - rest!.was[a]!, rest!.was[3 + a]! - b(a)];
+    return [Math.max(m[0], lo), Math.max(m[1], hi)];
+  }, [-Infinity, -Infinity]);
   type Way = { axis: SizeAxis; was: [number, number]; by: [number, number]; at: Set<0 | 1 | null> };
   const all = new Map<K, { ways: Map<SizeAxis, Way>; bite: boolean }>();
   for (const { i, axis, was, by, at, bite } of near) {
@@ -73,15 +89,18 @@ export function besideOf<K>(near: NonNullable<SizeReport['near']>, of: (i: numbe
     x.ways.set(axis, { axis, was: most(had?.was, was), by: most(had?.by, by), at: (had?.at ?? new Set<0 | 1 | null>()).add(at) });
   }
   return [...all].flatMap(([key, { ways, bite }]): Beside<K>[] => {
-    const on = [...ways.values()].flatMap(({ axis, was, by, at }): Beside<K>[] => {
+    const on = [...ways.values()].flatMap(({ axis, was: own, by, at }): Beside<K>[] => {
+      const far = faced(key, axis);
+      const was = [Math.max(own[0], far[0]), Math.max(own[1], far[1])] as const;
       // 처음에 어느 쪽에 있었나: 마주 보는 데가 있었으면 그 사이로, 없었으면 모두 같은 쪽 밖에 있던 것만
       const [only] = at;
-      const side = was[1] > -Infinity || was[0] > -Infinity ? (was[1] <= BESIDE ? 1 : was[0] <= BESIDE ? 0 : null) : at.size === 1 ? only! : null;
+      const side = was[1] > -Infinity || was[0] > -Infinity ? (was[1] <= BESIDE ? 1 : was[0] <= BESIDE ? 0 : null) : at.size === 1 && only !== null && beyond(key, axis, only!) ? only! : null;
       if (side === null || by[side] === -Infinity) return [];
       // 겹쳤으면 옮겨서 비킬 만큼, 아니면 닿아 있던 것이 벌어진 만큼
       return (bite ? by[side] > APART : was[side] >= 0 - BESIDE && by[side] < was[side] - APART) ? [{ who: key, axis, side, by: by[side] }] : [];
     });
     const [best] = on.sort((p, q) => Math.abs(p.by) - Math.abs(q.by));
-    return best ? [best] : [];
+    // 겹친 것은 어느 쪽인지 몰라도 말한다
+    return best ? [best] : bite ? [{ who: key, axis: 0, side: null, by: 0 }] : [];
   });
 }

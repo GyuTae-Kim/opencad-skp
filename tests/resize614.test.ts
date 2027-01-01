@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { apartsOf } from '../src/app/apartmesh';
 import type { PlateList, SizeAsk, SizeReport } from '../src/app/protocol';
+import { besideOf } from '../src/app/sizestore';
 import { readTree } from '../src/app/tree';
 import { mmPerSceneUnit } from '../src/app/units';
 import { fillLoops } from '../src/convert/fill';
@@ -221,5 +222,18 @@ describe('620차: 두 쪽에서 판 구멍', () => {
     const parts: Part[] = [['옆판', [0, 0, 0], drilled([18, 430, 1000], rail('x+', 500))], ['밑판', [18, 0, 0], flat], ['선반', [18, 0, 450], flat], ['윗판', [18, 0, 982], flat], ['통옆', [31, 0, 478], drilled([18, 400, 120], rail('x-', 22))]];
     const { r } = await size(parts, [null, null, 1200], { split: [EVEN, EVEN, { how: 'one', k: 1 }] });
     expect([r.stops, r.groups.map((g) => [g.n, g.at.map(Math.round), g.rule, g.by])]).toEqual([[], [40, 200, 330].map(() => [2, [20, 96], 'lo', 0])]);
+  });
+  it('634차: 이웃이 어느 쪽에 있었는지는 그 가구의 모든 판으로 본다. 밑의 장보다 넓어 양옆으로 내민 위 장은 위에서 겹친 것이고, 걸친 것은 겹쳤다고만 한다', async () => {
+    // 밑의 장 A 500 × 400 × 600, 옆판이 A의 양옆 밖에 선 위 장 B. 밑판은 옆판의 아래 끝에서 60 위다
+    const box = (k: string, [x, z, w, h]: readonly [number, number, number, number], foot: number): Part[] => ([['왼옆판', 0, 0, 18, h], ['오른옆판', w - 18, 0, 18, h], ['밑판', 18, foot, w - 36, 18], ['윗판', 18, h - 18, w - 36, 18]] as const).map(([name, u, v, ww, hh]): Part => [k + name, [x + u, 0, z + v], drilled([ww, D, hh], [])]);
+    const tell = async (z: number, to: SizeAsk['to']) => {
+      const parts = [...box('A', [0, 0, 500, 600], 0), ...box('B', [-38, z, 574, 400], 60)];
+      const scene = read(parts);
+      const names = named(scene, scenePlates(scene, scopeOf(scene))!.list);
+      const { r } = await size(parts, to, { own: names.flatMap((n, i) => (n.startsWith('A') ? [i] : [])) });
+      return besideOf(r, (i) => names[i]![0]!).map(({ who, axis, side, by }) => [who, axis, side, Math.round(10 * by) / 10]);
+    };
+    // B의 오른 옆판은 518 ~ 536이다. A를 520 × 620으로: 옆으로 2, 위로 20이 겹친다
+    expect([await tell(600, [520, null, 620]), await tell(550, [520, null, null]), await tell(600, [510, null, null])]).toEqual([[['B', 2, 1, 20]], [['B', 0, null, 0]], []]);
   });
 });

@@ -7739,3 +7739,55 @@ button.def-cell {
   display: block;
   font-weight: 400;
 }
+
+/* 634차: 이어진 장의 폭 나누기. 처음과 바꾼 뒤의 줄을 앞에서 본 그림, 줄의 폭의 표, 함께 쓰는 판의 구멍 */
+.row-pic svg {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  background: #fff;
+  border-radius: 4px;
+}
+
+.row-table :is(th, td) {
+  padding-inline-end: 6px;
+  vertical-align: top;
+}
+
+.row-table :is(th, td):last-child {
+  width: auto;
+}
+
+/* 머리 줄은 낱말에서만 나눈다: 좁은 칸에서 글자마다 끊기지 않게 */
+.row-table th {
+  overflow-wrap: break-word;
+  word-break: keep-all;
+}
+
+.row-holes {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.print-rows .row-pic svg {
+  max-height: 100mm;
+  break-inside: avoid;
+}
+
+.print-rows table {
+  margin-top: 2mm;
+  border-collapse: collapse;
+}
+
+.print-rows :is(th, td) {
+  border: 0.2mm solid #94a3b8;
+  padding: 0.6mm 2mm;
+  text-align: start;
+}
+
+.row-lot .prow {
+  align-self: end;
+}

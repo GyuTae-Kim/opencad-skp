@@ -68,7 +68,11 @@ const SIZE: Readonly<Record<Size, string>> = {
   w: '본체의 폭', d: '본체의 깊이(앞뒤)', h: '상판의 윗면에서 본체의 밑까지', c: '구멍의 폭', e: '구멍의 깊이(앞뒤)', r: '구멍의 귀의 반지름', f: '테두리의 바깥 폭', g: '테두리의 바깥 깊이(앞뒤)',
   front: '구멍에서 상판의 앞 끝까지', back: '구멍에서 상판의 뒤 끝까지', side: '구멍에서 상판의 옆 끝까지', under: '본체의 밑에 비울 높이', air: '본체의 둘레에 비울 틈',
   px: '배수구: 본체의 왼쪽 끝에서', py: '배수구: 본체의 앞 끝에서', pd: '배수관과 트랩의 지름', ph: '본체의 밑에서 트랩의 밑까지', qx: '전선: 본체의 왼쪽 끝에서', qy: '전선: 본체의 앞 끝에서',
+  ox: '구멍의 왼쪽 변에서 본체의 왼쪽 끝까지(비우면 가운데)', oy: '구멍의 앞 변에서 본체의 앞 끝까지(비우면 가운데)',
 };
+/** 칸을 놓는 차례: 본체의 자리는 구멍의 크기 다음에 */
+const FIRST: readonly Size[] = ['w', 'd', 'h', 'c', 'e', 'ox', 'oy'];
+const FORM: readonly Size[] = [...FIRST, ...SIZES.filter((k) => FIRST.indexOf(k) < 0)];
 const PIPE: ReadonlySet<Size> = new Set(['px', 'py', 'pd', 'ph']);
 const RULE: Readonly<Record<Rule, string>> = { gap: '두 기구의 구멍 사이에 띄울 거리', slack: '파낼 자리의 둘레에 둘 여유', keep: '파낸 판에 남길 폭' };
 const HOW: Readonly<Record<How, string>> = { mid: '밑의 장의 가운데', unit: '다른 가구의 가운데(후드를 단 장)', hand: '밑의 장의 끝에서 잰 자리', hole: '상판에 이미 난 구멍' };
@@ -79,13 +83,13 @@ const BLINDS: Readonly<Record<Blind, string>> = {
   body: '본체의 크기를 모두 넣지 않아 밑의 것과 부딪히는지 보지 않음', rim: '테두리의 크기를 넣지 않아 구멍을 덮는지와 상판 밖으로 나가는지 보지 않음', front: '앞 끝까지 띄울 거리를 넣지 않음', back: '뒤 끝까지 띄울 거리를 넣지 않음', side: '옆 끝까지 띄울 거리를 넣지 않음', under: '본체의 밑에 비울 높이를 넣지 않음. 비우지 않아도 되면 0을 넣으세요', air: '본체의 둘레에 비울 틈을 넣지 않음. 설명서에 없으면 0을 넣으세요',
   drain: '배수구의 자리와 크기를 모두 넣지 않아 배수관이 걸리는지 보지 않음', gap: '두 기구의 사이에 띄울 거리를 넣지 않음', seam: '「상판을 나누고 잇기」에 구멍에서 이음까지의 거리를 넣지 않음', r: '구멍의 귀의 반지름을 넣지 않음. 뾰족한 귀면 0을 넣으세요', slack: '파낼 자리의 둘레에 둘 여유를 넣지 않음. 두지 않으면 0을 넣으세요', keep: '파낸 판에 남길 폭을 넣지 않아 남는 폭이 넉넉한지 보지 않음',
 };
-const MISFITS: Readonly<Record<Misfit, string>> = { big: '본체가 구멍보다 커서 들어가지 않음', rim: '테두리가 구멍보다 크지 않아 걸치지 못하고 빠짐', tight: '이미 난 구멍이 본체보다 작아 들어가지 않음', loose: '이미 난 구멍이 테두리보다 커서 걸치지 못함', round: '귀의 반지름이 구멍의 반보다 큼' };
+const MISFITS: Readonly<Record<Misfit, string>> = { big: '본체가 구멍보다 커서 들어가지 않음', beyond: '본체가 구멍의 변 밖으로 나가 들어가지 않음. 구멍의 변에서 본체까지의 거리를 보세요', rim: '테두리가 구멍보다 크지 않아 걸치지 못하고 빠짐', tight: '이미 난 구멍이 본체보다 작아 들어가지 않음', loose: '이미 난 구멍이 테두리보다 커서 걸치지 못함', round: '귀의 반지름이 구멍의 반보다 큼' };
 const ZONES: Readonly<Record<Zone, string>> = { body: '본체와 겹침', air: '본체의 둘레에 비울 자리에 있음', under: '본체의 밑에 비울 자리에 있음', drain: '배수관의 자리에 있음', rim: '테두리를 놓을 자리에 있음' };
 const WAYS: Readonly<Record<Side, string>> = { front: '앞으로', back: '뒤로', left: '왼쪽으로', right: '오른쪽으로' };
 const ENDS: Readonly<Record<Side, string>> = { front: '앞', back: '뒤', left: '왼쪽', right: '오른쪽' };
 const STOPS: Readonly<Record<FitStop['why'], string>> = { miss: '그 자리에 판이 없음', edge: '판의 끝에 걸침', hit: '다른 구멍이나 홈에 걸침' };
 const PROMISE = '넣은 크기로 부딪히는지와 남는 거리만 봅니다. 열과 물이 새는지, 바람이 넉넉히 나가는지, 전기 규정, 설명서의 다른 조건은 보지 않습니다. 자르기 전에 기구의 설명서와 견주세요.';
-const KEY = '본체는 구멍의 가운데에 있는 것으로 보고, 배수관은 각진 상자로 봅니다. 서랍은 상자의 깊이만큼 다 뺄 때까지 지나는 자리를 봅니다. 판에 그리지 않은 나사와 벽은 모릅니다.';
+const KEY = '본체는 넣은 자리에(비웠으면 구멍의 가운데에) 있는 것으로 보고, 배수관은 각진 상자로 봅니다. 서랍은 상자의 깊이만큼 다 뺄 때까지 지나는 자리를 봅니다. 판에 그리지 않은 나사와 벽은 모릅니다.';
 
 export class DropView {
   private list: PlateList | null = null;
@@ -309,7 +313,7 @@ export class DropView {
     return {
       name: say(this.seatName(i)), where: say(this.where(x)), state: uiText(this.state(x)),
       hole: hole ? say(joinMixed([[F(this.size([hole.hi[0] - hole.lo[0], hole.hi[1] - hole.lo[1]]))], ...(!x.had && item!.r ? [[`귀의 반지름 ${this.len(item!.r)}`] as Mixed] : []), ...(x.had ? [['이미 난 구멍'] as Mixed] : [])])) : '',
-      body: item && item.w !== null && item.d !== null && item.h !== null ? this.size([item.w, item.d, item.h]) : '',
+      body: item && item.w !== null && item.d !== null && item.h !== null ? say(joinMixed([[F(this.size([item.w, item.d, item.h]))], ...(item.ox !== null ? [[`구멍의 왼쪽 변에서 ${this.len(item.ox)}`] as Mixed] : []), ...(item.oy !== null ? [[`구멍의 앞 변에서 ${this.len(item.oy)}`] as Mixed] : [])])) : '',
       at: hole ? say(joinMixed([mix`장의 왼쪽 끝에서 구멍의 왼쪽 변까지 ${F(this.len(hole.lo[0] - x.cab[0]))}`, ...(m.front ? [mix`상판의 앞 끝에서 구멍의 앞 변까지 ${F(this.len(m.front.by))}`] : []), ])) : '',
       edges: SIDES.some((k) => m[k]) ? say(joinMixed([...SIDES.flatMap((k) => (m[k] ? [mix`${F(uiText(ENDS[k]))} ${F(this.len(m[k].by))}${m[k].seam ? F(`(${uiText('이음')})`) : ''}`] : [])), ...(x.thin !== null ? [[`가장 얇은 데 ${this.len(x.thin)}`] as Mixed] : []), ...x.nears.filter((q) => q.by >= 0).map((q) => mix`${put(this.seatName(q.seat))}의 구멍까지 ${F(this.len(q.by))}`)])) : '',
       pipes: pipes.join('\n'), finds: this.finds(x).map(say),
@@ -414,7 +418,7 @@ export class DropView {
     return h('fieldset', { class: 'nest-lot' }, h('legend', SKIP, ...mixNodes(this.itemName(x))), h('div', { class: 'nest-fields' },
       h('label', { class: 'nest-field' }, h('span', {}, '이름'), name),
       this.select(`${id}-kind`, ['갈래'], KINDS.map((k) => [k, [KIND[k]]] as const), x.kind, (v) => this.editBook((b) => { b.items[i]!.kind = v as DropKind; }, 'items')),
-      ...SIZES.filter((k) => x.kind === 'sink' || !PIPE.has(k)).map((k) => this.number(`${id}-${k}`, [SIZE[k]], x[k], ZERO.has(k), (v) => this.editBook((b) => { b.items[i]![k] = v; })))),
+      ...FORM.filter((k) => x.kind === 'sink' || !PIPE.has(k)).map((k) => this.number(`${id}-${k}`, [SIZE[k]], x[k], ZERO.has(k), (v) => this.editBook((b) => { b.items[i]![k] = v; })))),
       h('div', { class: 'file-acts' }, this.button(`${id}-del`, '빼기', () => { for (const k of [...this.bad.keys()]) if (k.startsWith('item-')) this.bad.delete(k); this.editBook((b) => { b.items.splice(i, 1); }, 'items'); this.land('item-add'); }, { 'aria-label': `${mixText(this.itemName(x))}: ${uiText('빼기')}`, 'data-i18n-keep': 'aria-label' })));
   }
   private itemsForm(): (Node | string)[] {

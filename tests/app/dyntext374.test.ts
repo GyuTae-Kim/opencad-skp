@@ -646,6 +646,11 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/versusview.ts names other:VariableDeclarator', '앞 판 이름과 지금 이름 — 같으면 하나, 다르면 틀에 끼워 이름 칸으로'],
   // 583차: 일부만 칠한 변의 줄 — put(mixText)으로 옮겨 번호 뒤에 이음
   ['src/app/edgeview.ts names other:call:put#0', '「그 변 모두」 줄의 부품 이름 — put(mixText)으로만(edges574 네 언어)'],
+  // 634차: 이어진 장의 폭 나누기 — 부품의 이름
+  ['src/app/rowview.ts this.part ret:return:part', '까닭과 살필 것의 부품 이름 — sizetext.ts가 put(mixText)으로 옮겨 틀에 끼움(row634)'],
+  ['src/app/rowview.ts this.part ret:return:iron', '〃(철물로 묶이지 않은 것의 이름)'],
+  ['src/app/rowview.ts this.part other:call:put#0', '걸린 판과 겹친 판의 이름 — put(mixText)으로만(row634)'],
+  ['src/app/rowview.ts this.part other:call:joinMixed#0', '구멍의 줄의 판 이름 — mixText로만(row634)'],
   // 588차: 넓은 면에 곧게 판 구멍과 홈의 한 마디 — 그대로 돌려주거나 「{0}(재단한 판에서는 {1})」 틀에 끼움
   ['src/app/platetext.ts say other:VariableDeclarator', '넓은 면 가공 한 마디(millTexts) — 부르는 쪽이 세부는 mixNodes, CSV는 mixText로만(draws588 네 언어)'],
   // 588차: 같은 간격의 줄 — 이미 옮긴 글(uiText)을 돌려준다

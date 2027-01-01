@@ -89,6 +89,9 @@ const HTML_LINES: Record<string, number> = {
   'src/app/lightview.ts': 1,
   // 633차: 위 · 앞 · 옆에서 본 그림(droppaper.ts의 dropSvgs — 좌표와 수뿐이고 이름은 그림 밖의 글로 둔다)
   'src/app/droppaper.ts': 1,
+  // 634차: 앞에서 본 줄의 그림(rowpaper.ts의 rowSvg — 좌표와 수뿐이고 이름은 그림 밖의 표로 둔다)을 종이와 탭에
+  'src/app/rowpaper.ts': 1,
+  'src/app/rowview.ts': 1,
   // 630차: 칸과 가전의 그림 셋(nichepaper.ts의 placeSvgs — 좌표와 수뿐, 이름은 넣지 않는다) — 화면과 종이가 나눠 쓴다
   'src/app/nichepaper.ts': 1,
   // 627차: 위에서 본 상판(toppaper.ts의 topSvg — 좌표와 수뿐, 이름은 넣지 않는다) — 화면과 종이
@@ -139,7 +142,7 @@ const REGEXPS: [string, RegExp][] = [
 ];
 
 describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규식', () => {
-  it('HTML 자리 105줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
+  it('HTML 자리 107줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
     const bad: string[] = [];
     const lines: Record<string, number> = {};
     const slots = new Set<string>();
@@ -154,7 +157,7 @@ describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규
         });
     }
     expect(lines, '파일별 HTML 자리 줄(새 자리는 값 출처를 표에 판정한 뒤)').toEqual(HTML_LINES);
-    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(105);
+    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(107);
     expect([...slots].sort(), '끼움 식 이름(파일 글이 HTML 자리에 들 수 있는 새 이름이면 textContent·글 마디로)').toEqual(SLOTS);
     for (const [f, call, ok] of LABEL_CALLS) {
       const args = [...read(f).matchAll(call)].map((m) => m[1]!.trim());

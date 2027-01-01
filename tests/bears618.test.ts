@@ -31,6 +31,10 @@ describe('618차: 처짐', () => {
     // 결이 가로로 가면 그 쪽의 계수만 듣는다. 받침이 하나면 떨어진다
     expect([near(sag(ends, { e: [E, 300] }), (5 / 384) * beam), sag([line(0)]), sag([])]).toEqual([true, null, null]);
   });
+  it('634차: 한 쪽으로만 휘는 판의 처짐은 깊이와 상관이 없다: 촘촘히 받친 깊은 선반의 트인 앞이 헛되이 더 처지지 않는다', () => {
+    const at = (d: number): number | null => sag([0, 146, 336, 500].map((x) => line(x, { y1: d })), { size: [500, d, 9] });
+    expect([200, 580, 1200].map((d) => near(at(d), at(50)!, 1e-6))).toEqual([true, true, true]);
+  });
   it('뒤까지 받치면 덜 처지고, 앞 띠는 합친 단면만큼 뻣뻣하게 한다. 띠에서 먼 뒤는 온 단면이 함께 버틴다는 식보다 더 처진다', () => {
     const [free, back] = [sag([line(0), line(L)])!, sag([line(0), line(L), { x0: 0, x1: L, y0: D, y1: D }])!];
     expect(back / free).toBeGreaterThan(0.1);

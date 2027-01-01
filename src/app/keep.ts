@@ -50,6 +50,7 @@ import { type KeptDrop, packDrop, readDrop } from './dropstore';
 import { type KeptHang, packHang, readHang } from './hangstore';
 import { type KeptLight, packLight, readLight } from './lightstore';
 import { type KeptNiche, packSeats, readSeats } from './nichestore';
+import { type KeptRow, packRow, readRow } from './rowstore';
 import { type KeptSize, packSize, readSize } from './sizestore';
 import { type KeptTop, packTops, readTops } from './topstore';
 
@@ -146,7 +147,9 @@ export interface Kept {
   light?: KeptLight;
   /** 630차: 크기를 바꾼 가구에 넣은 것(sizestore.ts). 이 파일에서만 맞는다 */
   size?: KeptSize;
-  /** 628차: 함께 하는 고침(크기 · 벽에 맞추기 · 구멍 · 위에서 놓는 기구 · 조명 · 상판 나누기 — deeds.ts). 차례는 늘 정한 대로라 적지 않는다 */
+  /** 634차: 이어진 장의 폭 나누기에 넣은 것(rowstore.ts). 이 파일에서만 맞는다 */
+  row?: KeptRow;
+  /** 628차: 함께 하는 고침(크기 · 줄의 폭 · 벽에 맞추기 · 구멍 · 위에서 놓는 기구 · 조명 · 상판 나누기 — deeds.ts). 차례는 늘 정한 대로라 적지 않는다 */
   deeds?: Deed[];
   /** 625차: 서랍마다 실을 무게와 고른 레일, 발주 목록에 넣은 레일(railstore.ts) */
   rails?: KeptRails;
@@ -327,6 +330,8 @@ export function readKept(v: unknown): Kept | null {
   if (light) out.light = light;
   const size = readSize(e['=']);
   if (size) out.size = size;
+  const row = readRow(e['-']);
+  if (row) out.row = row;
   const deeds = DEEDS.filter((k) => list(e['+']).includes(k));
   if (deeds.length) out.deeds = deeds;
   if (p) out.pack = { off: words(p.x), ...(p.w === true ? { worked: true } : {}), ...(p.f === true ? { finish: true } : {}), ...(p.a === true ? { whole: true } : {}), ...(p.c === true ? { cost: true } : {}), ...(words(p.m).length ? { more: words(p.m) } : {}) };
@@ -364,13 +369,14 @@ export const packKept = (k: Kept): Obj => ({
   ...(k.light ? { '%': packLight(k.light) } : {}),
   ...(k.drop ? { '&': packDrop(k.drop) } : {}),
   ...(k.size ? { '=': packSize(k.size) } : {}),
+  ...(k.row ? { '-': packRow(k.row) } : {}),
   ...(k.deeds?.length ? { '+': k.deeds } : {}),
   ...(k.aside ? { k: { ...(k.aside.props ? { p: k.aside.props } : {}), ...(k.aside.open ? { o: k.aside.open } : {}), ...(k.aside.shut ? { w: k.aside.shut } : {}), ...(k.aside.wood ? { t: k.aside.wood } : {}), ...(k.aside.bare ? { b: true } : {}) } } : {}),
 });
 /** 적어 둘 것이 있는가 */
 export const some = (k: Kept): boolean => told(k) || !!k.aside || !!k.done || !!k.match;
 /** 처음 값과 다른 것이 있는가 */
-export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.shelves?.length || k.match?.length || k.quote || k.finish || k.load || k.install || k.fit || k.lead || k.paint || k.hung?.length || k.holes?.length || k.tops?.length || k.rails || k.size || k.niches?.length || k.hang || k.light || k.drop);
+export const told = (k: Kept): boolean => !!(k.no || k.sides?.length || k.lone || k.turns?.length || k.pack || k.parts || k.goods?.length || Object.keys(k.aside ?? {}).length || k.costs || k.steps?.length || k.ways?.length || k.shelves?.length || k.match?.length || k.quote || k.finish || k.load || k.install || k.fit || k.lead || k.paint || k.hung?.length || k.holes?.length || k.tops?.length || k.rails || k.size || k.row || k.niches?.length || k.hang || k.light || k.drop);
 
 const turned = (a: Turn, b: Turn): boolean => a.some((v, i) => Math.abs(v - b[i]!) > TURN);
 /** 594차: 앞의 묶음(a)이 지금의 묶음(b)과 같은 방향으로 놓였나. 방향을 모르거나, 같은 방향이어도 GUID로 이어지지 않으면 null. 묶음은 두고 그 안의 것을 돌렸을 수도 있어 든 부품의 방향도 본다: 문 하나를 열어 둔 것은 돌린 것이 아니므로 반 넘게 그대로여야 한다 */
@@ -603,8 +609,12 @@ export class Keep {
       const rec = isGuideKey(key) && key !== this.key ? this.keptOf(e) : null;
       if (!rec || !some(rec) || !rec.marks.length) continue;
       const own = [...new Set([...rec.marks, ...(rec.lone ? [rec.lone[0]] : [])].map((m) => m.own).filter(Boolean))];
-      let hits = own.filter(has).length;
-      const known = hits > 0 && 2 * hits >= own.length;
+      // 634차: 한 그룹뿐이라 그 속의 판을 저마다 둔 판은 묶음에 GUID가 없다. 부품에 적힌 GUID로 알아본다(옮기고 돌리면 자리로는 알아보지 못해 더 옛날 표시로 돌아갔다)
+      const kin = own.length ? own : [...new Set((rec.parts?.list ?? []).flatMap((q) => (q.count && q.own ? [q.own] : [])))];
+      const met = kin.filter(has).length;
+      const known = met > 0 && 2 * met >= kin.length;
+      // 부품으로만 알아본 판의 묶음은 자리로 잇는다: 번호와 앞은 묶음이 더 많이 이어지는 판의 것이다
+      let hits = own.length ? met : known && marks ? pairs(rec.marks, marks(), false).filter((j) => j >= 0).length : 0;
       if (!known) {
         if (fileOf(e) !== this.file) {
           if (hits) few.push({ rec, exact: false, at: timeOf(e), known: true, hits });

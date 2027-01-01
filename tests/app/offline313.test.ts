@@ -123,6 +123,9 @@ const LATE: Record<string, string> = {
   'src/app/platesview.ts ./lightview': '가구 속의 조명 — loadFailed(〃)',
   // 633차
   'src/app/platesview.ts ./dropview': '위에서 놓는 인덕션과 개수대 — loadFailed(〃)',
+  // 634차
+  'src/app/platesview.ts ./rowview': '이어진 장의 폭 나누기 — loadFailed(〃)',
+  'src/convert/platesjob.ts ./rowed': '줄의 폭을 나눈 가구의 셈(워커) — 그 묶음의 까닭 줄(platesview.ts makeSized의 catch)',
   // 630차
   'src/app/platesview.ts ./nicheview': '가전이 들어갈 자리 — loadFailed(〃)',
   // 627차

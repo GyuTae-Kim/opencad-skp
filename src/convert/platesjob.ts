@@ -4,7 +4,7 @@
  * 597차: 어느 묶음을 철물로 셀지 고르는 데 드는 표(app/goods.ts)를 목록과 함께 준다. 견줄 때는 철물의 조각을 두 판에서 모두 빼고 견준다: 지금 판은 화면이 뺀 것 그대로, 앞 판은 고른 것을 같은 셈에 넣어
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
-import type { GoodsPicks, MeshResult, MeshScope, PastAsk, PlateGoods, PlateList, PlatePiece, PlateRow, SizeReport } from '../app/protocol';
+import type { GoodsPicks, MeshResult, MeshScope, PastAsk, PlateGoods, PlateList, PlatePiece, PlateRow, RowReport, SizeReport } from '../app/protocol';
 import type { SkpTreeInfo } from '../meta';
 import type { SkpMaterialStat } from '../scene';
 import { apartsOf, boxOf } from '../app/apartmesh';
@@ -79,13 +79,26 @@ export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope
   const was = scenePlates(scene, scope);
   const none: MeshResult = { data: new ArrayBuffer(0), triangles: 0, meshes: 0, plates: was ? was.list : 'none' };
   if (!was) return none;
-  const { report, scene: next, parts, before, checks } = resizeScene(scene, was, ask!, scope.parts);
-  if (!next || !parts || !before) return { ...none, sized: report };
+  const got = resizeScene(scene, was, ask!, scope.parts);
+  if (!got.scene) return { ...none, sized: got.report };
+  const { report } = got;
+  const { out } = provedIn(scene, name, { ...scope, plates }, got, !!ask!.rest);
+  if (!out) return { ...none, sized: report };
+  const { meshes, lines, meta } = got.scene;
+  const { tree, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
+  return { ...out, sized: { ...report, scene: { meshes, lines, meta: { tree, faceRuns, segmentCurves, ...(ask!.rest ? { materialStats } : {}) } } } };
+}
+
+type Resized = ReturnType<typeof import('./resize').resizeScene>;
+/** 지은 장면에서 부품을 다시 찾아, 셈한 크기로 읽히는지와 처음에 맞던 붙는 자리와 구멍이 그대로 맞는지 본다(634차에 떼어 냄 — 줄의 폭을 나눈 것도 쓴다). 잃은 부품이 있으면 report.stops에 적고 out이 없다. rest: 나머지도 둔 온 장면이다, had: 앞의 고침에서 결이 짧은 쪽을 따라가게 된 부품 */
+function provedIn(scene: Scene3d, name: string, scope: MeshScope, { report, scene: made, parts, before: first_, checks }: Resized, rest: boolean, had?: Parameters<typeof scenePlates>[2]): { out: MeshResult | null; crossed: Parameters<typeof scenePlates>[2] } {
+  const [next, before] = [made!, first_!];
   const mm = mmPerSceneUnit(scene.units);
-  const read = (x: { scene: Scene3d; parts: MeshScope['parts'] }, cross?: Parameters<typeof scenePlates>[2]): MeshResult => sceneToPlates(x.scene, name, { ...scope, parts: x.parts, hidden: ask!.rest && x.scene === next ? scope.hidden : 0, meshes: x.scene.meshes.length, triangles: x.scene.meshes.reduce((n, m) => n + triCount(m), 0), plates }, cross);
-  const { sits, crossed } = crossedIn(next, report, checks, mm);
-  const [old, out] = [read(before), read({ scene: next, parts }, crossed)];
-  if (typeof old.plates !== 'object' || typeof out.plates !== 'object') return { ...none, sized: { ...report, stops: [{ why: 'lost', axis: 0 }] } };
+  const read = (x: { scene: Scene3d; parts: MeshScope['parts'] }, cross?: Parameters<typeof scenePlates>[2]): MeshResult => sceneToPlates(x.scene, name, { ...scope, parts: x.parts, hidden: rest && x.scene === next ? scope.hidden : 0, meshes: x.scene.meshes.length, triangles: x.scene.meshes.reduce((n, m) => n + triCount(m), 0) }, cross);
+  const { sits, crossed: turned } = crossedIn(next, report, checks, mm);
+  const crossed = had && turned ? ((node, bit) => had(node, bit) !== turned(node, bit)) as typeof turned : (turned ?? had);
+  const [old, out] = [read(before), read({ scene: next, parts: parts! }, crossed)];
+  if (typeof old.plates !== 'object' || typeof out.plates !== 'object') { report.stops = [{ why: 'lost', axis: 0 }]; return { out: null, crossed }; }
   /** 목록의 부품 하나하나가 처음의 어느 부품인가: 노드이거나, 한 노드에 여럿이면 자리로 */
   const known = (at: Scene3d, list: PlateList, where: 'was' | 'box'): { at: Map<number, PlateRow>; of: Map<string, number> } => {
     const l = apartsOf({ scene: at, tree: readTree(at) }, list);
@@ -107,7 +120,7 @@ export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope
     const [p, q] = [first.at.get(i), last.at.get(i)];
     if (p && (!q || !!q.bar !== !!p.bar || (!p.bar && Math.abs(q.size[2] - p.size[2] - more) > 0.05) || (!filled && count(q) !== count(p)) || q.side !== p.side)) report.stops.push({ why: 'lost', axis: report.axes[0]?.axis ?? 0, i });
   }
-  if (report.stops.length) return { ...none, sized: report };
+  if (report.stops.length) return { out: null, crossed };
   // 붙는 자리: 처음과 견줘 나빠진 것만
   const joints = (r: PlateList, of: ReadonlyMap<string, number>): Map<string, { off: number; bite: number; gap: number }> => {
     const m = new Map<string, { off: number; bite: number; gap: number }>();
@@ -134,9 +147,7 @@ export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope
     const why = !q ? (kept(a, b) ? null : 'apart') : q.off > (p?.off ?? 0) ? 'holes' : q.bite > (p?.bite ?? 0) + 0.1 ? 'bite' : p && q.gap > p.gap + 0.1 ? 'apart' : null;
     if (why) report.worse.push({ a, b, why });
   }
-  const { meshes, lines, meta } = next;
-  const { tree, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
-  return { ...out, sized: { ...report, scene: { meshes, lines, meta: { tree, faceRuns, segmentCurves, ...(ask!.rest ? { materialStats } : {}) } } } };
+  return { out, crossed };
 }
 
 /** 615차: 긴 쪽이 바뀐 판은 처음의 결을 지킨다. 같은 크기가 된 다른 판과 한 줄로 묶이지 않는다. crossed: 그런 부품인가(없으면 undefined), sits: 상자가 셈한 자리에 있나(장면의 좌표) */
@@ -184,15 +195,22 @@ export async function fittedPlates(first: Scene3d, name: string, scope: MeshScop
   /** 630차: 크기를 바꾼 다음이면 긴 쪽이 바뀐 부품 */
   let cross: Step['crossed'];
   const { resizeScene } = past.some((x) => 'size' in x) ? await import('./resize') : { resizeScene: null };
-  const step = (own: PastAsk): Step | null => {
-    let got = memo?.asks[done] === asks[done] ? memo?.made[done] : undefined;
+  const { rowScene } = [...past, ask!].some((x) => 'row' in x) ? await import('./rowed') : { rowScene: null };
+  /** 634차: 줄의 폭을 나눈 것을 처음 지을 때만 다시 읽어 견준다: 그 답과 까닭 */
+  let rowed: { report: RowReport; out: MeshResult | null; list: PlateList } | null = null;
+  const step = (own: PastAsk, last = false): Step | null => {
+    let got = memo?.asks[done] === asks[done] && !(last && 'row' in own) ? memo?.made[done] : undefined;
     if (!got) {
       const was = scenePlates(scene, at, cross);
       if (!was) return null;
-      if ('size' in own) {
-        const { report, scene: next, parts, checks } = resizeScene!(scene, was, own.size, at.parts);
+      if ('size' in own || 'row' in own) {
+        const made = 'size' in own ? resizeScene!(scene, was, own.size, at.parts) : rowScene!(scene, was, own.row, at.parts);
+        const { report, scene: next, parts, checks } = made;
+        if (last && 'row' in own) rowed = { report: report as RowReport, out: null, list: was.list };
         if (!next || !parts) return null;
-        const { crossed } = crossedIn(next, report, checks, mmPerSceneUnit(scene.units));
+        let { crossed } = crossedIn(next, report, checks, mmPerSceneUnit(scene.units));
+        if (rowed) { const proof = provedIn(scene, name, at, made, true, cross); crossed = proof.crossed; rowed.out = proof.out; if (!proof.out) return null; }
+        else if (cross && crossed) { const [p, q] = [cross, crossed]; crossed = (node, bit) => p(node, bit) !== q(node, bit); }
         got = { scene: next, parts, stops: [], kept: [], whole: [], unsplit: [], ...(crossed ? { crossed } : {}) };
       } else got = fitScene(scene, apartsOf({ scene, tree: readTree(scene) }, was.list), own, at.parts);
       if (memo) { memo.asks.splice(done, Infinity, asks[done]!); memo.made.splice(done, Infinity, got); }
@@ -204,16 +222,17 @@ export async function fittedPlates(first: Scene3d, name: string, scope: MeshScop
   };
   // 앞의 것은 화면이 이미 되는 것을 보고 넘겼다
   for (const own of past) if (!step(own)) return none;
-  const last = step(ask!);
-  if (!last) return none;
+  const last = step(ask!, true);
+  const told = rowed as { report: RowReport; out: MeshResult | null; list: PlateList } | null;
+  if (!last) return told ? { ...none, plates: told.list, rowed: told.report } : none;
   const { stops, kept, whole, unsplit } = last;
   const next = scene;
-  const out = sceneToPlates(next, name, at, cross);
+  const out = told?.out ?? sceneToPlates(next, name, at, cross);
   const { meshes, lines, meta } = next;
   const { tree, treeInfo, faceRuns, segmentCurves, materialStats } = meta as Record<string, unknown>;
   // 617차: 눕혀 켠 변이 그 줄의 도면에서 어느 변인지. 이름이 같은 것이 여럿이면 가장 가까운 것
   const mm = mmPerSceneUnit(scene.units);
-  const bevels = [...past, ask!].flatMap((x) => ('size' in x ? [] : x.adds)).flatMap(({ name: own, bevel }): NonNullable<NonNullable<MeshResult['fitted']>['bevels']> => {
+  const bevels = [...past, ask!].flatMap((x) => ('size' in x || 'row' in x ? [] : x.adds)).flatMap(({ name: own, bevel }): NonNullable<NonNullable<MeshResult['fitted']>['bevels']> => {
     if (!bevel || typeof out.plates !== 'object') return [];
     const { rows } = out.plates;
     const all = rows.flatMap((r, row) => (r.names.includes(own) ? (out.lays?.[row] ?? []).map((l) => ({ row, l: l as readonly number[], size: r.size })) : [])).map(({ row, l, size: [L, W] }) => {
@@ -226,7 +245,7 @@ export async function fittedPlates(first: Scene3d, name: string, scope: MeshScop
     const best = all.reduce<(typeof all)[number] | null>((m, x) => (!m || x.off < m.off ? x : m), null);
     return best ? [{ row: best.row, side: best.side, deg: best.deg }] : [];
   });
-  return { ...out, fitted: { stops, ...(whole.length ? { whole } : {}), ...(kept.length ? { kept } : {}), ...(unsplit.length ? { unsplit } : {}), ...(bevels.length ? { bevels } : {}) }, made: { meshes, lines, meta: { tree, ...(treeInfo ? { treeInfo } : {}), faceRuns, segmentCurves, materialStats } } };
+  return { ...out, ...(told ? { rowed: told.report } : {}), fitted: { stops, ...(whole.length ? { whole } : {}), ...(kept.length ? { kept } : {}), ...(unsplit.length ? { unsplit } : {}), ...(bevels.length ? { bevels } : {}) }, made: { meshes, lines, meta: { tree, ...(treeInfo ? { treeInfo } : {}), faceRuns, segmentCurves, materialStats } } };
 }
 /** 597차: 어느 묶음을 철물 하나로 셀지 고르는 데 드는 표. 목록에 놓인 방향(turns)을 먼저 적어 두어야 한다 */
 function tableOf(scene: Scene3d, { list }: Pick<PlateSheet, 'list'>): PlateGoods {

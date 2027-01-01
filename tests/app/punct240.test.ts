@@ -657,14 +657,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['const input = this.input(`thick-${x.key}`', 'dict'],
     ['const keep = this.select(`keep-${x.key}`', 'dict'],
     ['return `${base} ${([0, 2, 1] as const).flatMap(', 'file'],
-    ['const list = (l: readonly number[]): ReturnType<typeof F> => put(joinMixed(', 'file'],
-    ['[mix`긴 쪽이 바뀐 부품: ${list(', 'dict'],
-    ['...r.opened.map(({ i, axis, by }): Mixed => mix`${put(this.part(i))}: 따낸 자리가', 'dict'],
-    ['...r.perched.flatMap(({ i, by, at, done }): Mixed[] => (done ? [] : [at === undefined ? mix`${put(this.part(i))}: 얹은', 'dict'],
     ["return h('li', {}, h('label', { class: 'prow opt' }, x, h('span', { class: 'name', ...SKIP }, ...mixNodes(at === undefined ? mix`${part}: 맞출 수 없음`", 'dict'],
-    ['...r.parted.map(({ i, n }): Mixed => mix`${put(this.part(i))}: 한 줄에', 'dict'],
-    ['const [n, where] = [fmtCount(l.length), F(', 'file'],
-    ["return [why === 'holes' ? mix`구멍이 서로 맞지 않게 된 자리", 'dict'],
     ['mix`함께: ${put(joinMixed(', 'dict'],
     ['else this.said = [`모음에 더했습니다: ', 'dict'],
   ],
@@ -820,6 +813,42 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["this.button(key('see'), '3D에서 보기'", 'dict'],
   ],
   'app/railpaper.ts': [["r.sag, r.flags.join(' · ')]", 'dict'], ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same']],
+  // 634차 크기를 바꾼 가구와 줄의 폭 나누기가 함께 쓰는 까닭의 글(resizeview.ts에서 옮김)
+  'app/sizetext.ts': [
+    ['const list = (l: readonly number[]): ReturnType<typeof F> => put(joinMixed(', 'file'],
+    ['[mix`긴 쪽이 바뀐 부품: ${list(', 'dict'],
+    ['...r.opened.map(({ i, axis, by }): Mixed => mix`${put(part(i))}: 따낸 자리가', 'dict'],
+    ['...r.perched.flatMap(({ i, by, at, done }): Mixed[] => (done ? [] : [at === undefined ? mix`${put(part(i))}: 얹은', 'dict'],
+    ['...r.parted.map(({ i, n }): Mixed => mix`${put(part(i))}: 한 줄에', 'dict'],
+    ['const [n, where] = [fmtCount(l.length), F(', 'file'],
+    ["return [why === 'holes' ? mix`구멍이 서로 맞지 않게 된 자리", 'dict'],
+  ],
+  // 634차 이어진 장의 폭 나누기 — 무엇: 말(장과 부품의 이름은 파일 글), 이름들은 쉼표로 잇고, 구멍의 줄은 옮긴 조각과 수를 잇는다
+  'app/rowpaper.ts': [
+    ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
+  ],
+  'app/rowview.ts': [
+    ['const who = put(joinMixed(keys.map(', 'file'],
+    ["case 'short': return mix`", 'dict'],
+    ["case 'long': return mix`", 'dict'],
+    ["case 'lo': return mix`", 'dict'],
+    ["case 'hi': return mix`", 'dict'],
+    ["case 'thin': return mix`", 'dict'],
+    ["case 'clash': return mix`", 'dict'],
+    ["case 'lap': return mix`", 'dict'],
+    ['default: return mix`${who}: 옆 벽까지', 'dict'],
+    ["case 'iron': return mix`", 'dict'],
+    ["case 'under': return j === undefined", 'dict'],
+    ["case 'out': return mix`", 'dict'],
+    ["case 'bite': return mix`", 'dict'],
+    ['return by > 0 ? mix`${name}: 바꾼 줄과', 'dict'],
+    ['const of = (l: readonly string[]): ReturnType<typeof F> =>', 'file'],
+    ['return [...(blinds.lo.length ? [mix`', 'dict'],
+    ["return `${uiText(x.cut ? '따낸 자리' : '구멍')}", 'same'],
+    ['const about = (what: string): string => mixText(mix`', 'same'],
+    ['return out.map(({ own, was, now }) =>', 'file'],
+    ['const el = this.check(`hole-${x.i}-${x.nth}`', 'same'],
+  ],
   // 633차 위에서 놓는 인덕션과 개수대 — 무엇: 말(가구와 기구의 이름은 파일이나 사람이 적은 글), 표의 한 칸에 모은 이름과 자리
   'app/droppaper.ts': [
     ["const cells = (x: DropLine): string[] =>", 'same'],
@@ -1371,7 +1400,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 631차 벽에 다는 장의 고정과 겹치거나 벌어진 가구, 철물 목록의 벽 고정: 사전 +8 · 같음 +11 · 수 +2 · 파일 글 +1
     // 632차 가구 속의 조명: 사전 +9 · 같음 +17 · 수 +2 · 파일 글 +1
     // 633차 위에서 놓는 인덕션과 개수대, 조립 설명서의 조명과 전선: 사전 +14 · 같음 +11 · 수 +2 · 파일 글 +1
-    expect(counts).toEqual({ dict: 591, same: 141, num: 109, file: 73, code: 32 });
+    // 634차 이어진 장의 폭 나누기: 사전 +14 · 같음 +4 · 파일 글 +3(까닭의 글은 resizeview.ts에서 sizetext.ts로 옮겨 그대로)
+    expect(counts).toEqual({ dict: 605, same: 145, num: 109, file: 76, code: 32 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

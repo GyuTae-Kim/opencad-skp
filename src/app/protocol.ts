@@ -163,7 +163,7 @@ export interface PlateAsk {
   /** 615차: 마감을 이렇게 바꾼 목록을 낸다(convert/finish.ts) */
   finish?: FinishAsk;
   /** 616차: 판을 더하고 구멍을 뚫은 목록을 낸다(convert/fit.ts) */
-  fit?: FitAsk;
+  fit?: FitAsk | { row: RowAsk };
   /** 628차: fit보다 먼저 차례로 할 고침들. 부품의 번호는 저마다 그 앞까지 고친 목록의 것이다 */
   past?: PastAsk[];
   /** 629차: 다음 고침도 이 파일의 것이다: 워커가 읽은 장면과 앞의 고침까지 한 장면을 쥐고 있는다 */
@@ -233,8 +233,24 @@ export interface RunMade {
   /** 618차: 귀마다: 옆 줄의 첫 장의 문과 서랍이 열리는 데 드는 폭(need)과 지금의 폭(gap). blocked: 귀까지 간 줄의 장이 옆 줄의 장에 by만큼 가려 열리지 않는다 */
   corners?: { high: boolean; item: number; by: number; gap: number; deg: number | null; guess: boolean; blocked?: true; /** 619차: 닫은 채로도 드는 폭이다(옆 줄의 손잡이와 이 장의 몸통) */ shut?: true }[];
 }
-/** 628차: 앞에 한 고침 하나. 630차: 맨 앞은 크기를 바꾼 것일 수 있다 */
-export type PastAsk = FitAsk | { size: SizeAsk };
+/** 628차: 앞에 한 고침 하나. 630차: 맨 앞은 크기를 바꾼 것일 수 있다. 634차: 줄의 폭을 나눈 것도 */
+export type PastAsk = FitAsk | { size: SizeAsk } | { row: RowAsk };
+/** 634차: 벽을 따라 늘어선 것들의 폭을 함께 바꾸기(convert/rowed.ts) */
+export interface RowAsk extends Pick<SizeAsk, 'right' | 'front' | 'kits'> {
+  /** 줄에 선 것(가구 · 필러 · 가전)과, 선이 맞아 따라오는 다른 줄의 것. by: 폭이 늘 만큼, at: 왼쪽 끝이 옮겨 갈 만큼(mm) */
+  members: (Pick<SizeAsk, 'own' | 'irons'> & { by: number; at: number; split: SizeSplit; /** 어느 줄의 것인가: 함께 쓰는 판이 따라갈 줄 */ tier: number; /** 필러처럼 판 하나다: 속의 칸 없이 두 끝만 옮긴다 */ plate?: true })[];
+  /** 여러 장에 걸친 판과, 장의 위나 앞에 따로 놓인 것. tier: 어느 줄을 따라가나 */
+  shared: { i: number; tier: number; /** 늘리지 않고 함께 옮길 묶음(가전 · 수전 · 개수대의 그릇): 같은 수끼리 하나다 */ set?: number }[];
+  /** 구멍과 따낸 자리 가운데 처음에 정한 것과 반대로 할 것(부품, 그 판의 왼쪽부터 몇째): 구멍은 제 장을 따라가고, 누운 판의 따낸 자리는 벽의 것이라 그 자리에 둔다 */
+  flip: [i: number, nth: number][];
+  /** 줄어든 칸을 가로지르는 철물은 새 길이로 자르거나 바꾼다: 막지 않고 말만 한다 */
+  cut?: true;
+}
+/** 지을 수 없는 까닭. iron: 늘리거나 줄이지 못하는 철물이나 판이 아닌 것이 줄어든 칸의 옆판 · 칸막이로 by만큼 들어감, stiff: 비스듬하거나 판이 아니라 길이를 바꾸지 못하는 함께 쓰는 것, under: 구멍의 밑으로 세운 판(j)이 by만큼 들어옴, out: 구멍이 판의 끝에 걸침, hit: 구멍끼리 겹치거나 지나침, bite: 좁아진 자리에 놓인 가전이 장의 판(j)에 by만큼 파고듦 */
+export interface RowHalt { why: 'iron' | 'stiff' | 'under' | 'out' | 'hit' | 'bite'; i: number; j?: number; by: number }
+/** 함께 쓰는 판의 구멍이나 따낸 자리 하나. at: 처음 가운데(그 판의 왼쪽 끝에서), by: 옮긴 만큼, size: 폭과 다른 쪽의 길이. cut: 윤곽에 이어진 따낸 자리, stay: 그 자리에 둔다, on: 밑의 것(members의 몇째, 없으면 −1) */
+export interface RowHole { i: number; nth: number; at: number; by: number; size: [number, number]; cut?: true; stay?: true; on: number }
+export type RowReport = SizeReport & { halts: RowHalt[]; holes: RowHole[] };
 /** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */
 export interface FitAsk {
   /** 더할 판: 앞면의 고리와 앞이 보는 쪽, 두께(mm). mat: 재질의 이름(빈 글이면 칠하지 않음), color: 파일에 없는 재질의 색 */
@@ -363,6 +379,8 @@ export interface SizeReport {
   boxes?: { i: number; was: [number, number, number]; now: [number, number, number] }[];
   /** 631차: 둘레의 나머지 부품(apartsOf의 차례)마다 이 가구와의 사이. was · by: 처음과 지금, 그것을 아래쪽(왼쪽 · 앞 · 아래)과 위쪽(오른쪽 · 뒤 · 위)으로 얼마나 옮기면 꼭 닿나(mm. 떨어져 있으면 −, 마주 보는 데가 없으면 −Infinity). at: 처음에 상자가 통째로 어느 쪽 밖에 있었나, bite: 새로 겹쳤다 */
   near?: { i: number; axis: SizeAxis; was: [number, number]; by: [number, number]; at: 0 | 1 | null; bite?: true }[];
+  /** 634차: 이 가구를 두른 상자의 처음과 지금, 나머지 부품마다의 상자(부품마다 여섯: 왼쪽 · 앞 · 아래, 오른쪽 · 뒤 · 위. 이 가구의 것은 NaN). 둘레에 없는 것까지 보아야 이웃 가구가 어느 쪽에 있었는지 안다 */
+  rest?: { was: number[]; now: number[]; boxes: Float32Array };
   /** 새 모양의 모서리(장면의 좌표, 두 점씩) */
   lines: Float32Array;
 }
@@ -1002,6 +1020,8 @@ export interface MeshResult {
   lays?: PlateLay[][];
   /** 614차: 치수를 바꾼 가구 */
   sized?: SizeMade;
+  /** 634차: 줄의 폭을 나눈 것 */
+  rowed?: RowReport;
   /** 616차: 뚫지 못한 구멍들(지은 장면은 made) */
   /** kept(617차): 모양이 복잡해 깎지 못한 상판(trims의 몇째). bevels: 줄마다 눕혀 켠 변(도면의 왼쪽 · 오른쪽 · 위쪽 · 아래쪽)과 각(도) */
   /** whole(618차): 기둥만큼 따내지 못한 판(notches의 몇째). unsplit(627차): 나누지 못한 판(splits의 몇째) */
