@@ -240,7 +240,7 @@ export interface FitAsk {
   /** 더할 판: 앞면의 고리와 앞이 보는 쪽, 두께(mm). mat: 재질의 이름(빈 글이면 칠하지 않음), color: 파일에 없는 재질의 색 */
   adds: { name: string; mat: string; color?: [number, number, number, number]; ring: [number, number, number][]; n: [number, number, number]; thick: number; /** 617차: 뒷면의 고리(변을 눕혀 켠 것. 앞면과 같은 차례)와, 눕힌 변의 가운데와 각(도) */ back?: [number, number, number][]; bevel?: { at: [number, number, number]; deg: number } }[];
   /** 뚫을 구멍: 부품(apartsOf의 차례)과 뚫는 쪽, 고리. round: 원을 나눈 것이다. 625차 arcs: 고리의 토막(그 점에서 다음 점까지)마다 든 호의 번호(1부터, 곧은 변이면 0) */
-  cuts: { i: number; n: [number, number, number]; ring: [number, number, number][]; round?: true; arcs?: number[] }[];
+  cuts: { i: number; n: [number, number, number]; ring: [number, number, number][]; round?: true; arcs?: number[]; /** 632차: 뚫지 않고 이만큼(mm)만 판 홈. n은 홈을 파는 면이 보는 쪽이고, ring은 네모 [처음 끝, 맞은 끝, 맞은 끝의 다른 옆, 처음 끝의 다른 옆]이다. open: 처음 끝과 맞은 끝이 판의 끝까지 열렸나 */ deep?: number; open?: [boolean, boolean] }[];
   /** 617차: 벽까지 넓히고 깎을 상판. u · n: 벽을 보고 오른쪽과 벽에서 방 쪽, box: 그 두 쪽으로 처음 차지한 자리(장면의 좌표 × mm), back: 오른쪽의 자리마다 벽 쪽으로 더 갈 만큼, left · right: 뒤와 앞에서 그 옆으로 더 갈 만큼 */
   trims?: { i: number; u: [number, number, number]; n: [number, number, number]; box: [u0: number, u1: number, v0: number, v1: number]; back: [at: number, by: number][]; left: [number, number] | null; right: [number, number] | null; /** 625차: 옆 벽이 배부르면 그 옆으로 더 갈 만큼을 자리마다(뒤에서 앞으로) */ bends?: { left?: [at: number, by: number][]; right?: [at: number, by: number][] }; /** 629차: 두 벽 넘게 보는 상판이면 벽마다의 변. 있으면 위의 것 대신 이것을 쓴다 */ sides?: TrimSide[] }[];
   /** 618차: 기둥만큼 따낼 누운 판들: 위에서 본 네모 */

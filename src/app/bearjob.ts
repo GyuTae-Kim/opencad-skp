@@ -15,6 +15,7 @@ import type { V3 } from '../convert/remesh';
 import { ribOf, type SagAsk, sagOf } from '../convert/sag';
 import { type Acts, boundOf, foldedAt, foldingOf } from '../convert/slides';
 import { G, type Hook, hooksOf, type Mass, type Tip, tipOf } from '../convert/tip';
+import type { Seen } from '../convert/unmake';
 import type { Model } from './checkjob';
 import { matMark } from './loadworld';
 import type { FurnView } from './furnview';
@@ -121,6 +122,18 @@ export function spanOf(size: readonly number[], bears: readonly Pick<Bear, 'hold
   const deep = side(bears.filter(({ hold: h }) => h.x1 - h.x0 >= 0.5 * L).map(({ hold: h }) => [h.y0, h.y1]), my, D);
   // 앞뒤로도 받쳤으면 짧은 쪽이 폭이다. 뒤만 받친 것은 가로가 폭이다
   return Number.isFinite(deep.mid) && deep.span < along.span ? { span: deep.span, mid: NaN } : { span: along.span < Infinity ? along.span : deep.span, mid: along.mid };
+}
+
+/** 물건을 싣지 않는 윗판으로 볼 위 끝에서의 거리이자 물건의 높이로 보는 것, 뒤판으로 볼 가장 두꺼운 것(mm) */
+export const LID = 60;
+const THIN = 40;
+/** 631차: 선반이나 밑판에서 물건을 놓을 깊이(앞 끝에서). 뒤의 절반에 선 넓은 판(들어온 뒤판)이 있으면 그 앞면까지다. 없으면 온 깊이. 632차: 「걸이의 힘」도 이것으로 본다(전에는 뒤판 뒤의 빈틈까지 든 온 깊이의 가운데였다) */
+export function roomOn({ lo, size }: Pick<Lying, 'lo' | 'size'>, boards: readonly Seen[]): number {
+  const [x0, x1, top, back] = [lo[0], lo[0] + size[0], lo[2] + size[2], lo[1] + size[1]];
+  const up = boards.filter((s) => s.hi[1] - s.lo[1] <= THIN && s.lo[1] > lo[1] + size[1] / 2 && s.lo[1] < back && s.lo[2] < top + LID && s.hi[2] > top + LID);
+  const over = (s: Seen): number => Math.max(0, Math.min(s.hi[0], x1) - Math.max(s.lo[0], x0));
+  // 이은 뒤판은 같은 면의 것을 더한다
+  return up.reduce((m, s) => (up.reduce((w, q) => (Math.abs(q.lo[1] - s.lo[1]) < 1 ? w + over(q) : w), 0) > 0.6 * size[0] ? Math.min(m, s.lo[1] - lo[1]) : m), size[1]);
 }
 
 export function* sagAll(model: Model, list: PlateList, furn: Pick<FurnView, 'aparts'>, ask: BearAsk, v: BearValues): Generator<void, Sagged[]> {
@@ -249,7 +262,8 @@ export function* tipAll(model: Model, list: PlateList, furn: Pick<FurnView, 'apa
     const told: Tipped['poses'] = [];
     // ── 619차: 벽에 건 장 ──
     const shelves = hung ? sagged.filter((x) => x.unit === unit && x.lying.drawer < 0) : [];
-    const goods: Mass[] = shelves.flatMap(({ lying: { lo: [x, y, z], size: [L, D, T] }, kg, spot }) => [{ kg: kg - (spot?.kg ?? 0), at: [x + L / 2, y + D / 2, z + T] as V3 }, ...(spot ? [{ kg: spot.kg, at: [x + spot.x, y + D / 2, z + T] as V3 }] : [])]).filter((m) => m.kg > 0);
+    const upright = shelves.length ? own.filter((i) => !moving.has(i) && model.solids[i]!.board).map((i) => sight.of(i)) : [];
+    const goods: Mass[] = shelves.map((x) => ({ ...x, D: roomOn(x.lying, upright) })).flatMap(({ lying: { lo: [x, y, z], size: [L, , T] }, D, kg, spot }) => [{ kg: kg - (spot?.kg ?? 0), at: [x + L / 2, y + D / 2, z + T] as V3 }, ...(spot ? [{ kg: spot.kg, at: [x + spot.x, y + D / 2, z + T] as V3 }] : [])]).filter((m) => m.kg > 0);
     const hooks: NonNullable<Tipped['hung']> = [];
     const all_ = all.map((i) => sight.of(i));
     const wall = all_.reduce((m, s) => Math.max(m, s.hi[1]), -Infinity);

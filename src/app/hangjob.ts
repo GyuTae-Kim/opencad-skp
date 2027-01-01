@@ -10,11 +10,11 @@
  * - 일의 양: 장마다 벽에 가까운 판의 칸 수 × 판의 삼각형, 자리의 나눔(열둘까지 2의 거듭제곱, 넘으면 하나씩 옮겨 봄) × 자세 다섯
  */
 import type { Lying } from '../convert/bears';
-import type { Drawer, Hinge } from '../convert/clash';
+import type { Hinge } from '../convert/clash';
 import type { V3 } from '../convert/remesh';
 import { G } from '../convert/tip';
 import { type Frame, runsAt, type Seen, seenIn } from '../convert/unmake';
-import { type BearAsk, type Pose, sagAll, type Sagged, tipAll, type Tipped } from './bearjob';
+import { type BearAsk, LID, type Pose, roomOn, sagAll, type Sagged, tipAll, type Tipped } from './bearjob';
 import { type Model, settled } from './checkjob';
 import type { FurnView } from './furnview';
 import type { Layout } from './install';
@@ -29,10 +29,8 @@ const [TIGHT, SEAM] = [1, 1];
 const DEEP = 60;
 /** 벽에 가까운 판으로 볼 거리, 세운 판으로 볼 가장 두껍고 낮은 것, 비스듬한 판을 나눠 볼 칸(mm) */
 const [NEAR, POST, FINE] = [80, [60, 150], 8] as const;
-/** 물건을 싣지 않는 윗판으로 볼 위 끝에서의 거리, 나란히 닿은 장으로 볼 틈 */
-const [LID, BESIDE] = [60, 3];
-/** 작은 서랍의 널로 볼 가장 두꺼운 것과, 바닥 널의 변에 닿은 것으로 볼 틈(mm) */
-const [THIN, EDGE] = [40, 12];
+/** 나란히 닿은 장으로 볼 틈 */
+const BESIDE = 3;
 /** 모든 나눔을 대어 볼 자리의 수 */
 const EVERY = 12;
 /** 문을 여는 쪽의 차례 */
@@ -399,58 +397,9 @@ export function studsIn({ how, first, pitch, at }: Studs, ref: number, end: numb
 export const seemsHung = (lay: Pick<Layout, 'spots'>, spot: number): boolean => lay.spots[spot]?.how === 'hung';
 export const spotOf = (model: Model, lay: Pick<Layout, 'spots'>, unit: number): number => lay.spots.findIndex((s) => s.thing.unit === (model.units[unit]!.unit?.no ?? 1));
 
-/** 선반이나 밑판에서 물건을 놓을 깊이(앞 끝에서). 뒤의 절반에 선 넓은 판(들어온 뒤판)이 있으면 그 앞면까지다. 없으면 온 깊이 */
-export function roomOn({ lo, size }: Pick<Lying, 'lo' | 'size'>, boards: readonly Seen[]): number {
-  const [x0, x1, top, back] = [lo[0], lo[0] + size[0], lo[2] + size[2], lo[1] + size[1]];
-  const up = boards.filter((s) => s.hi[1] - s.lo[1] <= THIN && s.lo[1] > lo[1] + size[1] / 2 && s.lo[1] < back && s.lo[2] < top + LID && s.hi[2] > top + LID);
-  const over = (s: Seen): number => Math.max(0, Math.min(s.hi[0], x1) - Math.max(s.lo[0], x0));
-  // 이은 뒤판은 같은 면의 것을 더한다
-  return up.reduce((m, s) => (up.reduce((w, q) => (Math.abs(q.lo[1] - s.lo[1]) < 1 ? w + over(q) : w), 0) > 0.6 * size[0] ? Math.min(m, s.lo[1] - lo[1]) : m), size[1]);
-}
-/**
- * 좁거나 얕아 통으로 읽히지 않은 서랍(clash.ts tray는 위에서 본 트인 자리의 몫을 보아, 판이 자리의 절반을 차지하는 작은 통을 놓친다).
- * 바닥 널의 네 변에 선 널이 둘러 있고 양옆 널의 위에 얹힌 것이 없으면 서랍이다. 놓치면 그 속의 물건과 서랍을 뺀 자세가 빠져, 모자란 고정을 든다고 한다
- */
-export function smallTrays({ ask: { own }, sight, fronts }: { ask: { own: readonly number[] }; sight: { of(i: number): Seen }; fronts: Pick<Model['units'][number]['fronts'], 'drawers' | 'leaves'> }, solids: readonly { board: boolean }[]): Drawer[] {
-  const taken = new Set(fronts.drawers.flatMap((x) => [...x.own, ...x.along]));
-  const doors = new Set(fronts.leaves.flatMap((x) => [...x.own, ...x.along]));
-  const free = own.filter((i) => !taken.has(i) && solids[i]!.board).map((i) => ({ i, s: sight.of(i) }));
-  const wide = (s: Seen, c: 0 | 1 | 2): number => s.hi[c] - s.lo[c];
-  const roof = free.reduce((m, x) => (doors.has(x.i) ? m : Math.max(m, x.s.hi[2])), -Infinity);
-  const lying = free.filter(({ s }) => wide(s, 2) <= THIN && wide(s, 0) > THIN && wide(s, 1) > THIN);
-  const out: Drawer[] = [];
-  for (const { i, s: b } of lying) {
-    const by = (c: 0 | 1, end: 0 | 1, most: N): typeof free => free.filter(({ i: j, s }) => {
-      const o = c ? 0 : 1;
-      const at = end ? b.hi[c] : b.lo[c];
-      return j !== i && wide(s, c) <= THIN && s.hi[2] > b.hi[2] + 20 && s.hi[2] < roof - 5 && s.lo[2] <= b.hi[2] + 5 && (most === null || wide(s, 2) <= most)
-        && (end ? s.lo[c] <= at + EDGE && s.hi[c] >= at - 1 : s.hi[c] >= at - EDGE && s.lo[c] <= at + 1)
-        && Math.min(s.hi[o], b.hi[o]) - Math.max(s.lo[o], b.lo[o]) > 0.6 * wide(b, o);
-    });
-    // 칸을 이루는 칸막이는 선반이나 윗판을 받친다
-    const holds = ({ s }: (typeof free)[number]): boolean => lying.some(({ s: q }) => Math.abs(q.lo[2] - s.hi[2]) < 1.5 && [0, 1].every((c) => Math.min(q.hi[c]!, s.hi[c]!) - Math.max(q.lo[c]!, s.lo[c]!) > 1));
-    const [left, right] = [by(0, 0, null), by(0, 1, null)].map((l) => l.filter((x) => !holds(x))) as [typeof free, typeof free];
-    const tall = [...left, ...right].reduce((m, x) => Math.max(m, wide(x.s, 2)), 0);
-    const [face, rear] = [by(1, 0, tall + 150), by(1, 1, tall + 60)];
-    if (![left, right, face, rear].every((l) => l.length)) continue;
-    const ring = [{ i, s: b }, ...left, ...right, ...rear];
-    const hull = (l: typeof free): [V3, V3] => [[0, 1, 2].map((c) => l.reduce((m, x) => Math.min(m, x.s.lo[c]!), Infinity)) as V3, [0, 1, 2].map((c) => l.reduce((m, x) => Math.max(m, x.s.hi[c]!), -Infinity)) as V3];
-    const [lo, hi] = hull(ring);
-    const inner = free.filter(({ s }) => [0, 1, 2].every((c) => s.lo[c]! > lo[c]! - 1 && s.hi[c]! < hi[c]! + 1));
-    // 통에 덧댄 앞판도: 통의 앞에 붙어 통을 가린다
-    const lids = free.filter(({ s }) => wide(s, 1) <= THIN && Math.abs(s.hi[1] - lo[1]) < 1.5 && wide(s, 2) <= tall + 150 && Math.min(s.hi[0], hi[0]) - Math.max(s.lo[0], lo[0]) > 0.6 * (hi[0] - lo[0]) && Math.min(s.hi[2], hi[2]) - Math.max(s.lo[2], lo[2]) > 0.6 * (hi[2] - lo[2]));
-    const all = new Set([...ring, ...face, ...inner, ...lids].map((x) => x.i));
-    // 크기는 앞판까지다(통으로 읽힌 것과 같다)
-    const [from, to] = hull(free.filter((x) => all.has(x.i)));
-    if (!out.some((x) => x.own.some((j) => all.has(j)))) out.push({ own: [...all], along: [], rails: [], lo: from, hi: to });
-  }
-  return out;
-}
-
 export function* hangAll({ model: drawn, lay, list, furn, hung, book, tie, studs, things, heavy, way }: HangAsk): Generator<void, Rig[]> {
   // 상자보다 큰 앞판과 빼 둔 서랍도 서랍으로(점검과 같다)
-  const plain = settled(drawn, way).model;
-  const model: Model = { ...plain, units: plain.units.map((x, k) => { const more = hung.has(k) ? smallTrays(x, plain.solids) : []; const got = new Set(more.flatMap((q) => q.own)); return more.length ? { ...x, fronts: { ...x.fronts, drawers: [...x.fronts.drawers, ...more], leaves: x.fronts.leaves.filter((q) => !q.own.some((i) => got.has(i))) } } : x; }) };
+  const { model } = settled(drawn, way);
   interface One { unit: number; spot: number; wall: number; fix: Fix | null; box: Rect; foot: number; back: number; boards: Seen[]; kg: number; goods: number; shelves: number; vague: number; bare: number; poses: { pose: Pose; loads: Pull[] }[][]; lack: boolean }
   const ones: One[] = [];
   const none = new Map<string, string>();

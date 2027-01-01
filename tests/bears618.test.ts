@@ -159,6 +159,23 @@ describe('618차: 넘어짐', () => {
     const goods = [[564, 500], [564, 500], [400, 300]].reduce((m, [a_, b_]) => m + (100 * a_! * b_!) / 1e6, 0);
     expect([hung_.lack, hung_.high, +hung_.goods!.toFixed(6), hung_.hung!.map((p) => [p.pose, near(p.plain[0].down + p.plain[1].down, (hung_.kg + goods) * G, 1e-6)])]).toEqual([undefined, 650, +goods.toFixed(6), [['shut', true]]]);
   });
+  it('632차: 건 장의 물건은 뒤판의 앞면까지의 가운데에 놓인 것으로 본다. 전에는 뒤판 뒤의 빈틈까지 든 온 깊이의 가운데였다', () => {
+    // 깊이 300의 벽장. 뒤판(9)은 뒤에서 18 들어와 앞면이 273이다. 밑판과 선반에 100 kg/m²
+    const boards: Box[] = [[0, 0, 900, 18, 300, 1500], [582, 0, 900, 600, 300, 1500], [18, 0, 900, 582, 300, 918], [18, 0, 1482, 582, 300, 1500], [18, 273, 918, 582, 282, 1482], [18, 20, 1200, 582, 273, 1218]];
+    const floor: Box[] = [[700, 0, 0, 718, 300, 700], [1282, 0, 0, 1300, 300, 700], [718, 0, 0, 1282, 300, 18]];
+    const s = sight([...boards, ...floor]);
+    const unit = (own: number[]): unknown => { const ask = { own, hard: [], paths: new Map(own.map((i) => [i, []])), right: [1, 0, 0], front: [0, -1, 0] } as never; return { unit: null, ask, sight: s, fronts: run(frontsOf(s, ask)) }; };
+    const own = boards.map((_, i) => i);
+    const model = { solids: s.solids, aparts: [...boards, ...floor].map((_, i) => [i]), units: [unit(own), unit(floor.map((_, i) => boards.length + i))] } as unknown as Model;
+    const list = { rows: [{ mats: ['판'], size: [1, 1, 1] }], joins: [] } as unknown as PlateList;
+    const furn = { aparts: model.aparts.map((_, nth) => ({ row: 0, nth })) } as never;
+    const of = { e: new Map(), x: new Map(), d: new Map([[matMark(['판']), '700']]), iron: () => null, own: () => null, crossed: () => false } as BearAsk;
+    const v = { load: 100, least: null, creep: 1, fixed: false, pull: null, push: null, high: null, hook: 50, sizes: [], steps: [1, 10] } as BearValues;
+    const got = run(tipAll(model, list, furn, of, v, model.units.map((u) => actsOf(u.fronts, () => '')), run(sagAll(model, list, furn, of, v))))[0]!;
+    const goods = got.hung![0]!.loads.slice(boards.length).map((m) => +m.at[1].toFixed(6)).sort((a, b) => a - b);
+    // 밑판은 앞 끝(0)부터 273까지의 가운데(136.5), 앞에서 20 들어온 선반은 146.5다. 뒤에 아무것도 서지 않은 윗판의 위는 온 깊이의 가운데(150)다
+    expect([...new Set(goods)]).toEqual([136.5, 146.5, 150]);
+  });
   it('620차: 폭이 5 mm 다른 접는 문도 접히는 데까지 접은 것으로 본다. 전에는 둘째 짝을 닫힌 채로 세어 덜 넘어간다고 했다', () => {
     const boards: Box[] = [[0, 0, 0, 18, 300, 1800], [782, 0, 0, 800, 300, 1800], [18, 0, 0, 782, 300, 18], [18, 0, 1782, 782, 300, 1800], [2, -20, 2, 401, -2, 1798], [404, -20, 2, 798, -2, 1798]];
     const own = boards.map((_, i) => i);

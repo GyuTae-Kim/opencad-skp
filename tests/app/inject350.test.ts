@@ -84,6 +84,9 @@ const HTML_LINES: Record<string, number> = {
   // 631차: 벽을 앞에서 본 그림(hangpaper.ts의 hangLay를 laySvg로 — 좌표와 수, 가구 번호뿐이고 글은 laySvg가 막는다) — 화면과 종이가 나눠 쓴다
   'src/app/hangpaper.ts': 1,
   'src/app/hangview.ts': 1,
+  // 632차: 판의 그림과 앞에서 본 전선의 그림(lightpaper.ts의 boardPic · wirePic — 좌표와 수, 안정기의 차례뿐이고 이름은 그림 밖의 글로 둔다) — 화면과 종이가 나눠 쓴다
+  'src/app/lightpaper.ts': 1,
+  'src/app/lightview.ts': 1,
   // 630차: 칸과 가전의 그림 셋(nichepaper.ts의 placeSvgs — 좌표와 수뿐, 이름은 넣지 않는다) — 화면과 종이가 나눠 쓴다
   'src/app/nichepaper.ts': 1,
   // 627차: 위에서 본 상판(toppaper.ts의 topSvg — 좌표와 수뿐, 이름은 넣지 않는다) — 화면과 종이
@@ -134,7 +137,7 @@ const REGEXPS: [string, RegExp][] = [
 ];
 
 describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규식', () => {
-  it('HTML 자리 102줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
+  it('HTML 자리 104줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
     const bad: string[] = [];
     const lines: Record<string, number> = {};
     const slots = new Set<string>();
@@ -149,7 +152,7 @@ describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규
         });
     }
     expect(lines, '파일별 HTML 자리 줄(새 자리는 값 출처를 표에 판정한 뒤)').toEqual(HTML_LINES);
-    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(102);
+    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(104);
     expect([...slots].sort(), '끼움 식 이름(파일 글이 HTML 자리에 들 수 있는 새 이름이면 textContent·글 마디로)').toEqual(SLOTS);
     for (const [f, call, ok] of LABEL_CALLS) {
       const args = [...read(f).matchAll(call)].map((m) => m[1]!.trim());

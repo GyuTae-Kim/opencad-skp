@@ -12,7 +12,7 @@ import type { FitAsk, PlateList } from '../src/app/protocol';
 import { readTree } from '../src/app/tree';
 import { gcodeOf, type GcodeStyle } from '../src/convert/gcode';
 import { fittedPlates, sceneToPlates } from '../src/convert/platesjob';
-import type { RouteOp, RouteTool } from '../src/convert/route';
+import { type RouteOp, routeSteps, type RouteTool } from '../src/convert/route';
 import { type Frame, seenIn } from '../src/convert/unmake';
 import { painted, scopeOf } from './finishents';
 import { type Box, boxTris } from './sizeents';
@@ -53,6 +53,33 @@ describe('625차: 콘센트와 전선 구멍', () => {
     // 긴 쪽이 가로인 도면에서: 오른쪽과 뒤에서 100 · 200이면 (1100, 400)이거나 뒤집힌 자리
     const c = out.shapes![row('상판')]!.flatMap((l) => l.segs.flatMap((s) => (s.kind === 'circle' ? [s.c] : [])))[0]!;
     expect([Math.min(c[0], 1200 - c[0]), Math.min(c[1], 600 - c[1])]).toEqual([expect.closeTo(100, 1), expect.closeTo(200, 1)]);
+  });
+  it('632차: 깊이를 준 것은 홈으로 판다. 목록에 홈의 폭 · 길이 · 깊이가 나오고, 홈의 바닥에서 뚫은 구멍도 함께다. 구멍과 만나는 홈은 파지 않는다', async () => {
+    const parts = [['선반', [18, 0, 300], [564, 300, 18]], ['옆판', [0, 0, 0], [18, 560, 720]]] as [string, V, V][];
+    const scene = painted(() => 'White', parts);
+    const scope = scopeOf(scene);
+    const list = sceneToPlates(scene, 'a.skp', scope).plates as PlateList;
+    const tree = readTree(scene)!;
+    const names = apartsOf({ scene, tree }, list).map((a) => tree.definitionNames[tree.definition[a.node]!]!);
+    // 선반의 밑면(z 300)에서 위로 8, 앞에서 40 ~ 57. 옆판의 안쪽 면(x 18)에서 6, 앞에서 50 ~ 60에 세로로
+    const under = (x0: number, x1: number, open: [boolean, boolean], y = 40): FitAsk['cuts'][number] => ({ i: names.indexOf('선반'), n: [0, 0, -1], ring: [[x0, y, 300], [x1, y, 300], [x1, y + 17, 300], [x0, y + 17, 300]], deep: 8, open });
+    const wire: FitAsk['cuts'][number] = cutOf(hole({ x: 30, y: 48.5, w: 8 }), boardOf({ lo: [18, 0, 300], hi: [582, 300, 318] }, [564, 300, 18])!, names.indexOf('선반'), PLAIN, [0, 0, 0], 1);
+    const side: FitAsk['cuts'][number] = { i: names.indexOf('옆판'), n: [1, 0, 0], ring: [[18, 50, 100], [18, 50, 600], [18, 60, 600], [18, 60, 100]], deep: 6, open: [false, false] };
+    const made = async (cuts: FitAsk['cuts']) => { const out = await fittedPlates(scene, 'a.skp', { ...scope, plates: { ...scope.plates, fit: { adds: [], cuts } } }); const l = out.plates as PlateList; return { stops: out.fitted!.stops, mills: (name: string) => (l.rows.find((r) => r.names[0] === name)!.mills ?? []).map((m) => [m.kind, m.d ?? [m.len, m.wide], m.depth ?? 0]), rows: l.rows, shapes: out.shapes! }; };
+    const one = await made([wire, under(18, 582, [true, true]), side]);
+    expect([one.stops, one.mills('선반').sort(), one.mills('옆판')]).toEqual([[], [['hole', 8, 18], ['pocket', [564, 17], 8]].sort(), [['pocket', [500, 10], 6]]]);
+    // 라우터 프로그램에도 든다: 홈은 지름 6의 끝밀로 8까지, 홈의 바닥의 구멍은 지름 8의 드릴로 뚫는다. 열린 끝에서는 날이 판의 밖까지 나간다
+    const at = one.rows.findIndex((r) => r.names[0] === '선반');
+    const tool: RouteTool = { kind: 'mill', no: 1, d: 6, flute: 25, rpm: 18000, feed: 6000, plunge: 2000, step: 10, tip: 0 };
+    const down = !!one.rows[at]!.mills!.find((m) => m.kind === 'pocket')!.back;
+    const steps = routeSteps([{ size: one.rows[at]!.size, loops: one.shapes[at]!, mills: one.rows[at]!.mills!, tips: [] }], [{ part: 0, x: 20, y: 20, turned: false, over: down, half: false }], { thick: 18, through: 0.2, hole: () => 1, pocket: 0, cut: 0, aside: 3, hold: 'none', tabs: { count: 2, width: 8, thick: 3, under: null }, skin: 0.5, corner: 'leave', climb: true }, [tool, { ...tool, kind: 'drill', no: 2, d: 8, tip: 1 }]);
+    let got = steps.next();
+    while (!got.done) got = steps.next();
+    const dug = got.value.ops.find((o) => o.what === 'pocket')!;
+    const xs = dug.path.flatMap((q) => [q.a[0], q.b[0]]);
+    expect([got.value.stops, got.value.ops.map((o) => o.what), dug.zs.at(-1), Math.min(...xs) < 20, Math.max(...xs) > 584]).toEqual([[], ['hole', 'pocket', 'outer'], 8, true, true]);
+    const shut = await made([under(60, 500, [false, false]), under(300, 560, [false, false], 50)]);
+    expect([shut.stops, shut.mills('선반')]).toEqual([[{ cut: 1, why: 'hit' }], [['pocket', [440, 17], 8]]]);
   });
   it('기억은 넣지 않은 칸을 비운 채로 읽고, 알아볼 수 없는 것만 버린다', () => {
     const l = [hole({ y: null, far: [false, true], all: true }), hole({ id: '@3/1/0~2', shape: 'soft', h: 40, r: 5, x: 0 })];

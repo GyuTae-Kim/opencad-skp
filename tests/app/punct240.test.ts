@@ -820,6 +820,40 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["this.button(key('see'), '3D에서 보기'", 'dict'],
   ],
   'app/railpaper.ts': [["r.sag, r.flags.join(' · ')]", 'dict'], ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same']],
+  // 632차 가구 속의 조명 — 무엇: 말(가구와 물건의 이름은 파일이나 사람이 적은 글), 표의 한 칸에 모은 이름과 자리
+  'app/lightpaper.ts': [
+    ['const bored = holes.map((x) =>', 'num'],
+    ["const lines = (t: LightSheet['tables'][number])", 'same'],
+    ["h('tr', {}, h('th', { scope: 'row' }, r[0]!,", 'same'],
+    ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
+  ],
+  'app/lightview.ts': [
+    ['cut: () => (c.at === undefined', 'dict'],
+    ['thick: () => ((c.by ?? 0) < 0.01', 'dict'],
+    ["side: () => (on === 'hole'", 'dict'],
+    ['end: () => [`홈의 끝에 남는 살', 'dict'],
+    ['iron: () => mix`철물과 부딪힘: ', 'dict'],
+    ["twin: () => (on === 'place'", 'dict'],
+    ['bump: () => (c.k === undefined', 'dict'],
+    ['back: () => mix`맞은 면이나 뒤로 가는 길이 막힘: ', 'dict'],
+    ['const who = F(split.groups.map(', 'same'],
+    ['return split.sure ? mix`이 안정기 ', 'dict'],
+    ['out = `${name.slice(0, MOST.name - 5)} (${k})`', 'file'],
+    ["'aria-label': `${mixText(this.itemName(x, none))}: ${uiText('빼기')}`", 'same'],
+    ["...(rooms.length > 1 ? [h('div', { class: 'light-rooms'", 'same'],
+    ["this.button(`${key}-del`, '빼기', () => void this.editKept(", 'same'],
+    ['const del = (key: string, name: Mixed, run: () => void)', 'same'],
+    ['const all = (l: Mixed[]): string =>', 'same'],
+    ["{ name: uiText(NAMES.places), heads: heads('places'", 'same'],
+    ["{ name: uiText(NAMES.wires), heads: heads('wires'", 'num'],
+    ['const name = (x: { name: string }, none: string, long?: number)', 'same'],
+    ['...profiles.flatMap(({ profile, lot, caps })', 'same'],
+    ['const by = (name: Mixed, l: readonly Lack[])', 'same'],
+    ['const alone = got.lamps.flatMap((l, i) =>', 'same'],
+    ['this.stops = file.fitted.stops.map(', 'same'],
+    ["const given = ([['spare', spare, '%']", 'same'],
+    ['return { title: this.d.name, notes: [uiText(PROMISE)', 'same'],
+  ],
   // 631차 벽에 다는 장의 고정 — 무엇: 말(가구와 고정의 이름은 파일이나 사람이 적은 글), 벽의 글자와 기준
   'app/hangpaper.ts': [
     ['const cells = (r: HangLine): string[] =>', 'same'],
@@ -1113,8 +1147,8 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   ],
   'app/costview.ts': [["...mixNodes([F(this.d.name)]), ` · ${new Date().toLocaleDateString(", 'file']],
   'app/goodsview.ts': [
-    // 631차: 발주에 넣은 벽 고정: 이름 × 개수
-    ['uiText(FIXES), ', 'same'],
+    // 631차: 발주에 넣은 벽 고정: 이름 × 개수 · 632차: 가구 속의 조명에서 넣은 것도 같은 줄로
+    ['uiText(title), ', 'same'],
     // 597차: 하나로 묶어 센 것의 이름과 수(틀 열쇠)
     ['`하나로 셈: ${', 'dict'],
     ['noOf(rows, row)).join(', 'num'],
@@ -1301,7 +1335,8 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 629차 함께 맞추는 벽: 사전 +6 · 같음 +3 · 수 +1
     // 630차 가전이 들어갈 자리와 묶음에 든 상판: 사전 +12 · 같음 +8 · 수 +2 · 파일 글 +1
     // 631차 벽에 다는 장의 고정과 겹치거나 벌어진 가구, 철물 목록의 벽 고정: 사전 +8 · 같음 +11 · 수 +2 · 파일 글 +1
-    expect(counts).toEqual({ dict: 568, same: 113, num: 105, file: 71, code: 32 });
+    // 632차 가구 속의 조명: 사전 +9 · 같음 +17 · 수 +2 · 파일 글 +1
+    expect(counts).toEqual({ dict: 577, same: 130, num: 107, file: 72, code: 32 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

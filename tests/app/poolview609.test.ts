@@ -94,6 +94,24 @@ describe('609차: 여러 현장 함께 재단', () => {
     await seat();
     expect(told()).toEqual([['비스듬히'], ['현장마다 따로 앉혀도 원판 2장입니다.']]);
   });
+  it('632차: 똑같이 주는 짝이 여럿이어도, 현장마다 따로의 장수는 그 현장만 모아 앉힌 수의 합이다', async () => {
+    const at = (L: number, W: number, a: number, b: number, turned = false): [number, number][] => { const l: [number, number][] = [[a, 0], [L - b, 0], [L, W], [0, W]]; return turned ? l.map(([x, y]) => [L - x, W - y]) : l; };
+    const site = (no: number, name: string, rows: [size: [number, number], cuts: [number, number], count: number, turned?: boolean][]): Job => { const j = job(no, name, rows.map(([[L, W], , count], k) => [k + 1, `${name} ${k + 1}`, [L, W, 30], '돌', count])); return { ...j, rows: j.rows.map((r, k) => { const [[L, W], [a, b], , turned] = rows[k]!; return { ...r, shape: [{ layer: 'OUTLINE', segs: at(L, W, a, b, turned).map((p, i, l) => ({ kind: 'line' as const, a: p, b: l[(i + 1) % 4]! })) }] }; }) }; };
+    const sites = [site(1, '한강', [[[1340, 570], [570, 0], 2], [[1070, 570], [0, 570], 1, true], [[1890, 570], [0, 0], 2]]), site(2, '남산', [[[1720, 550], [550, 550], 1], [[1260, 570], [570, 0], 2], [[2060, 570], [570, 0], 1]]), site(3, '북촌', [[[1940, 570], [570, 0], 1], [[1310, 550], [550, 550], 1, true], [[1730, 570], [570, 0], 1, true]])];
+    const told = async (list: Job[]): Promise<[number, string[]]> => {
+      resetPool();
+      root.remove();
+      await open();
+      for (const j of list) await take(parts(j));
+      change('[data-pool="rush-1"]', true);
+      for (const [k, v] of [['length', '3050'], ['width', '1300'], ['kerf', '0'], ['trim', '0']]) { const x = $<HTMLInputElement>(`[data-nest="${k}"]`); x.value = v!; for (const e of ['input', 'change']) x.dispatchEvent(new Event(e, { bubbles: true })); }
+      await seat();
+      return [Number(/원판 (\d+)장에/.exec(document.querySelector('.nest')!.textContent!)![1]), texts('.pool-less')];
+    };
+    const own: number[] = [];
+    for (const j of sites) own.push((await told([j]))[0]);
+    expect([own, await told(sites)]).toEqual([[2, 1, 1], [4, ['현장마다 따로 앉혀도 원판 4장입니다.']]]);
+  });
   it('작업장에서 자른 것은 그 현장의 파일에 이어지고, 현장을 빼도 자른 원판은 그대로다. 저장한 모음을 다른 기기에서 열어도 같다', async () => {
     await open();
     await take(parts(HAN));

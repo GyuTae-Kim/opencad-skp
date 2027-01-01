@@ -102,6 +102,9 @@ const MAKES: Record<string, Record<string, number>> = {
   // 631차: 벽에 다는 장의 고정 — 인쇄하는 쪽의 제목, 벽마다의 그림과 장마다의 값, 설치도에 드는 표의 이름. 탭에서는 드는 고정과, 편 장의 살필 것 · 셈에 쓴 것 · 보지 않은 것
   'src/app/hangpaper.ts': { h1: 1, h2: 3 },
   'src/app/hangview.ts': { h4: 2 },
+  // 632차: 가구 속의 조명 — 인쇄하는 쪽의 제목, 표마다의 이름과 그림마다의 이름. 탭에서는 넣는 물건의 갈래 넷과 표마다의 이름, 보지 않은 것
+  'src/app/lightpaper.ts': { h1: 1, h2: 2 },
+  'src/app/lightview.ts': { h4: 6 },
   'src/app/nichepaper.ts': { h1: 1, h2: 2 },
   'src/app/nicheview.ts': { h4: 1 },
   // 628차: 함께 고치는 것의 목록 — 「판 부품」 묶음과 고친 가구의 머리 안

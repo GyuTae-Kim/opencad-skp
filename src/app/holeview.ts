@@ -11,14 +11,14 @@
 import { boxOfTris } from '../convert/clash';
 import type { MeshFile } from '../convert/rules';
 import type { Seen } from '../convert/unmake';
-import { type Model, modelFor, partsName } from './checkjob';
+import { LastRun, type Model, modelFor, partsName } from './checkjob';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { fileText as F, joinMixed, mix, type Mixed } from './filetext';
 import { baseName, fmtCount, fmtNum } from './format';
 import type { FurnView } from './furnview';
 import type { GoodsView } from './goodsview';
-import { aslant, blocksOf, type Blocked, centerOf, CLEAR, cutOf, here, type HoleLack, lackOf, type Plank, planksOf, ringOf } from './holejob';
+import { aslant, blocksOf, type Blocked, centerOf, CLEAR, cutOf, here, type HoleLack, lackOf, type Plank, planksOf, ringOf, sameOf } from './holejob';
 import { type HoleShape, type KeptHole, MOST_HOLE, type N } from './holestore';
 import { mixNodes, mixText, uiText } from './i18n';
 import { nestLength } from './neststore';
@@ -108,7 +108,11 @@ export class HoleView {
 
   // ───────────────────────── 판 ─────────────────────────
 
-  private async run(): Promise<void> {
+  private readonly last = new LastRun();
+  private run(): Promise<void> {
+    return this.last.begin(this.look());
+  }
+  private async look(): Promise<void> {
     const turn = ++this.turn;
     const alive = (): boolean => turn === this.turn;
     const { list, d, furn } = this;
@@ -120,8 +124,9 @@ export class HoleView {
       const goods = await this.host.goods();
       const counted = !!(await goods?.ready());
       if (!alive()) return;
-      this.model = await modelFor(d, list, furn, counted ? goods!.items() : [], alive);
-      if (!alive() || !this.model) return;
+      const model = await modelFor(d, list, furn, counted ? goods!.items() : [], alive);
+      if (!alive() || !model) return;
+      this.model = model;
       this.gather();
     } catch (e) {
       console.error(e);
@@ -139,11 +144,9 @@ export class HoleView {
   private get holes(): KeptHole[] {
     return (this.holes_ ??= structuredClone(this.keep.kept?.holes ?? []));
   }
-  /** 구멍의 판. all이면 처음 모형의 같은 줄에서 같은 쪽으로 놓인 것 모두: 한 장만 벽에 맞춰 깎였어도 함께다 */
+  /** 구멍의 판(holejob.ts sameOf) */
   private planksOf({ id, all }: KeptHole): Plank[] {
-    const one = this.planks.find((p) => p.id === id);
-    if (!one) return [];
-    return all ? this.planks.filter((p) => p === one || (p.like[0] === one.like[0] && p.board.a === one.board.a && Math.abs(p.like[1] - one.like[1]) < 0.2)) : [one];
+    return sameOf(this.planks, id, all);
   }
   /** 그 판의 둘레 CLEAR 안에 든 것들. 장면의 상자로 먼저 거른다: 가구마다 모형 전체를 제 틀로 옮기지 않게 */
   private around(p: Plank): readonly (readonly [number, Seen])[] {
@@ -251,7 +254,8 @@ export class HoleView {
   /** 628차: 앞의 고침을 지은 가구에서, 적어 둔 구멍을 다시 낸다. 열었으면 true */
   async redo(): Promise<boolean> {
     this.opened = true;
-    if (!this.model) await this.run();
+    if (!this.model) void this.run();
+    await this.last.settled();
     return this.build(false, true);
   }
   /** 열었으면 true. linked: 차례로 짓는 중이라 다른 고침을 다시 부르지 않는다 */

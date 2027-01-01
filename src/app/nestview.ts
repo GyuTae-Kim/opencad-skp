@@ -834,7 +834,8 @@ export class NestView {
       if (fresh < 2) continue;
       const s = this.boardFor(g.sheets[0]!.pieces[0]!.row, v);
       const own = [...new Set(g.sheets.flatMap((x) => x.pieces.flatMap((p) => (p.match ? [] : [p.row]))))];
-      const lean = leaning.filter((x) => own.includes(x.row));
+      // 632차: 그 배치에 놓인 차례로. 똑같이 주는 짝은 앞의 것부터라, 함께 앉힌 차례를 쓰면 현장마다 따로의 수가 그 현장만 앉힌 것과 달랐다
+      const lean = own.flatMap((row) => leaning.filter((x) => x.row === row));
       const kinds = lean.flatMap((a, i) => lean.slice(i).flatMap((b) => { const got = a.mats === b.mats && with_(a.row, b.row) ? mateOf(a.ring, b.ring, s.kerf) : null; return got && !misfit(got.size, usable(s, s), false) ? [{ a: a.row, b: b.row, got, saves: got.less * Math.min(got.size[0], got.size[1]) }] : []; })).sort((p, q) => q.saves - p.saves);
       yield;
       const left = new Map(lean.map(({ row }) => [row, spare(row)]));
@@ -882,9 +883,10 @@ export class NestView {
     let n = 0;
     for (const job of new Set(rows.flatMap((r, row) => (r.count && !r.bar ? [way.job(row)] : [])))) {
       const mine = rows.map((r, row) => (way.job(row) === job ? r : { ...r, count: 0 }));
-      const plan: NestPlan = yield* nestSteps(mine, v.setup, v.own, v.turns);
       const lean = leaning.filter((x) => way.job(x.row) === job);
-      n += (lean.length ? yield* this.mated(plan, lean, mine, v, new Map(), spare) : plan).sheets;
+      // 632차: 그 현장만 모아 앉힐 때와 같은 셈으로. 전에는 한 장을 더 세어, 줄지 않은 원판을 줄었다고 말할 수 있었다
+      const { plan } = yield* poolSteps([mine, v.setup, v.own, v.turns], way, true);
+      n += (lean.length ? yield* this.mated(plan, lean, mine, v, new Map(), spare, way) : plan).sheets;
     }
     return n;
   }

@@ -112,6 +112,12 @@ export function planksOf(model: Model, list: PlateList, furn: Pick<FurnView, 'ap
   }
   return { planks, tilted };
 }
+/** 그 판. all이면 처음 모형의 같은 줄에서 같은 쪽으로 놓인 것 모두: 한 장만 벽에 맞춰 깎였어도 함께다 */
+export function sameOf(planks: readonly Plank[], id: string, all: boolean): Plank[] {
+  const one = planks.find((p) => p.id === id);
+  if (!one) return [];
+  return all ? planks.filter((p) => p === one || (p.like[0] === one.like[0] && p.board.a === one.board.a && Math.abs(p.like[1] - one.like[1]) < 0.2)) : [one];
+}
 /** 628차: 기억하는 자리(처음 모형의 끝에서) → 지금의 끝에서 */
 export const here = (x: KeptHole, { out }: Pick<Plank, 'out'>): KeptHole => ({ ...x, x: x.x === null ? null : x.x + out[x.far[0] ? 1 : 0], y: x.y === null ? null : x.y + out[x.far[1] ? 3 : 2] });
 /** 다 넣지 않았거나 맞지 않는 것 */

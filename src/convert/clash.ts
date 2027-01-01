@@ -4,6 +4,7 @@
  * - 파고든 두께: 두 부품을 저마다의 세 축에서 네모 칸마다 줄을 그어(unmake.ts와 같다) 살이 함께 든 구간의 가장 긴 것을 재고, 축들 가운데 가장 작은 것을 적는다. 홈에 든 판처럼 맞물리기만 한 것은 함께 든 살이 없다
  * - 문: 가구의 앞을 막은 얇은 판이나 그 무리(울거미, 겹판). 옆이나 위아래로 몸통에 붙은 것은 문이 아니다. 뒤에 서랍의 통이 붙었으면 그 서랍의 앞판이다. 경첩(문과 몸통에 함께 닿은 철물)이 있으면 붙은 데가 어디든 문이다
  * - 서랍: 몸통에 붙지 않은, 위가 트인 통. 뒤판에만 딱 닿은 것과 절반 넘게 빼 둔 것도 안다(626차). 옆판이나 바닥에 딱 닿아 있으면 SketchUp의 묶음이 통일 때만 안다
+ * - 632차: 폭 220 ~ 350, 깊이 130 ~ 240쯤의 좁거나 얕은 통도 서랍이다. 네 쪽에 널이 선 것의 안만 본다(slim)
  * - 문의 축: 경첩이 모인 변. 심(둥근 막대)이 있으면 그 가운데에서 돌고, 없으면 컵 경첩처럼 경첩 쪽 모서리가 옆으로도 뒤로도 나가지 않게 돈다. 경첩이 없으면 축을 달 판이 곁에 있는 변마다 본다
  * - 문이 걸리는 각: 축에 수직으로 자른 단면에서, 문의 단면을 조금씩 돌리며 SWING보다 깊이 겹치는 첫 각을 찾고, 거기서 거꾸로 닿기 시작한 각까지 돌아온다
  * - 서랍이 걸리는 거리: 앞으로 가는 줄마다 처음 만나는 것까지의 거리. 문은 열어 놓은 자리에서 보고, 제 레일은 보지 않는다. 경첩은 문과 함께 도는 컵 쪽을 빼고 본다
@@ -306,26 +307,84 @@ function bulk(t: Float64Array): [area: number, volume: number] {
   }
   return [area, Math.abs(volume)];
 }
-/** 위가 트인 통인가: 위에서 내려다본 줄의 여섯에 넷 넘게가 아래쪽까지 내려간다 */
-function tray(l: readonly Seen[]): boolean {
+/** 위가 트인 통인가: 위에서 내려다본 줄의 여섯에 넷 넘게가 아래쪽까지 내려간다. 632차: 좁거나 얕은 통은 네 쪽의 널 안에서만 본다(slim) */
+function tray(l: readonly Seen[], /** 좁거나 얕은 통이면 더 볼 것 */ and: () => boolean = () => true): boolean {
   const { lo, hi } = hull(l);
   const [w, d, h] = [0, 1, 2].map((c) => hi[c]! - lo[c]!) as V3;
   if (w < 60 || d < 100 || h < 30) return false;
+  const [open, floor] = lookDown(l, lo[0], lo[1], w, d, lo[2] + 0.5 * h);
+  return (open >= 0.6 * LINES ** 2 && floor >= 0.5 * LINES ** 2) || (slim(l, lo, hi) && and());
+}
+/** 위에서 내려다보는 줄의 수(한 쪽) */
+const LINES = 7;
+/** 그 자리에 줄들을 내려, 처음 닿는 살이 level보다 낮은 것(트임)과 살이 있는 것(바닥)의 수 */
+function lookDown(l: readonly Seen[], x0: number, y0: number, w: number, d: number, level: number): [open: number, floor: number] {
   let [open, floor] = [0, 0];
-  const N = 7;
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const [x, y] = [lo[0] + (w * (i + 0.47)) / N, lo[1] + (d * (j + 0.53)) / N];
-    let most = -Infinity;
-    for (const { q, lo: a, hi: b } of l) {
-      if (a[0] > x || b[0] < x || a[1] > y || b[1] < y) continue;
-      const at: number[] = [];
-      for (let k = 0; k < q.length; k += 9) if (Math.min(q[k]!, q[k + 3]!, q[k + 6]!) <= x && Math.max(q[k]!, q[k + 3]!, q[k + 6]!) >= x) at.push(k);
-      for (const v of runsAt(q, at, Z, X, Y, x, y)) most = Math.max(most, v);
-    }
+  for (let i = 0; i < LINES; i++) for (let j = 0; j < LINES; j++) {
+    const most = topAt(l, x0 + (w * (i + 0.47)) / LINES, y0 + (d * (j + 0.53)) / LINES);
     if (most > -Infinity) floor++;
-    if (most < lo[2] + 0.5 * h) open++;
+    if (most < level) open++;
   }
-  return open >= 0.6 * N * N && floor >= 0.5 * N * N;
+  return [open, floor];
+}
+/** 그 자리의 살의 위 끝. 살이 없으면 -Infinity */
+function topAt(l: readonly Seen[], x: number, y: number): number {
+  let most = -Infinity;
+  for (const { q, lo: a, hi: b } of l) {
+    if (a[0] > x || b[0] < x || a[1] > y || b[1] < y) continue;
+    const at: number[] = [];
+    for (let k = 0; k < q.length; k += 9) if (Math.min(q[k]!, q[k + 3]!, q[k + 6]!) <= x && Math.max(q[k]!, q[k + 3]!, q[k + 6]!) >= x) at.push(k);
+    for (const v of runsAt(q, at, Z, X, Y, x, y)) most = Math.max(most, v);
+  }
+  return most;
+}
+/** 통의 널로 볼 가장 두꺼운 것(앞은 통의 앞 널에 덧댄 앞판까지), 앞판이 통의 옆으로 나온 것 · 뒤 널이 옆 널의 끝에서 들어간 것, 통의 속의 가장 좁은 쪽(mm) */
+const [SLAT, FACED, SPILL, ROOMY] = [40, 90, 60, 40] as const;
+/**
+ * 632차: 좁거나 얕은 통. 위에서 보면 절반 가까이가 널이라 트인 자리의 몫만 보면 통이 아니었다(폭 220 ~ 350 · 깊이 130 ~ 240쯤): 점검과 「서랍과 레일」에서 그 서랍이 말없이 빠졌다.
+ * 옆으로 줄을 그어 네 쪽에 선 얇은 널을 찾고, 그 안만 내려다본다. 앞이 트였거나(칸막이로 나눈 칸), 앞의 가로대가 낮거나(가전의 틀), 바닥이 없거나(받침 틀), 위가 덮인 것은 통이 아니다
+ * 일의 양: 줄 백쯤 × 그 줄에 걸린 부품의 삼각형
+ */
+function slim(l: readonly Seen[], lo: V3, hi: V3): boolean {
+  /** 축 a를 따라 그은 줄에서, 두 끝에 선 널의 안쪽 자리. 널이 없으면 null */
+  const between = (a: 0 | 1, at: number, z: number): [number, number] | null => {
+    const o = a === X ? Y : X;
+    const runs = l.flatMap(({ q, lo: p, hi: r }) => {
+      if (p[o] > at || r[o] < at || p[Z] > z || r[Z] < z) return [];
+      const near: number[] = [];
+      for (let k = 0; k < q.length; k += 9) if (Math.min(q[k + o]!, q[k + 3 + o]!, q[k + 6 + o]!) <= at && Math.max(q[k + o]!, q[k + 3 + o]!, q[k + 6 + o]!) >= at) near.push(k);
+      const got = runsAt(q, near, a, o, Z, at, z);
+      return Array.from({ length: got.length >> 1 }, (_, k) => [got[2 * k]!, got[2 * k + 1]!] as [number, number]);
+    }).sort((p, q) => p[0] - q[0]);
+    const joined: [number, number][] = [];
+    for (const r of runs) { const last = joined.at(-1); if (last && r[0] < last[1] + 3) last[1] = Math.max(last[1], r[1]); else joined.push([...r]); }
+    const [first, last] = [joined[0], joined.at(-1)];
+    if (!first || !last || first === last || first[0] > lo[a] + SPILL || last[1] < hi[a] - SPILL || first[1] - first[0] > (a === Y ? FACED : SLAT) || last[1] - last[0] > SLAT) return null;
+    return [first[1], last[0]];
+  };
+  /** 그 줄들 가운데 least 넘게에 널이 있으면 가장 안쪽의 두 자리 */
+  const across = (a: 0 | 1, from: number, to: number, z: number, least: number): [number, number] | null => {
+    const got = Array.from({ length: LINES }, (_, k) => between(a, from + ((to - from) * (k + 0.51)) / LINES, z)).filter((v) => v !== null);
+    if (got.length < least) return null;
+    const own = got.reduce(([p, q], [r, s]) => [Math.max(p, r), Math.min(q, s)]);
+    return own[1] - own[0] >= ROOMY ? own : null;
+  };
+  return [0.5, 0.35, 0.65].some((part) => {
+    const z = lo[Z] + part * (hi[Z] - lo[Z]);
+    // 앞판이 통보다 넓어 가의 줄은 앞판만 지나고, 앞뒤로 선 속 칸막이에 든 줄은 온통 살이다
+    const deep = across(Y, lo[X], hi[X], z, 3);
+    const wide_ = deep && across(X, deep[0], deep[1], z, LINES - 1);
+    if (!deep || !wide_) return false;
+    const my = (deep[0] + deep[1]) / 2;
+    // 양옆 널의 절반 높이에서 앞뒤에도 널이 온 폭에 서 있나
+    const sides = Math.min(topAt(l, wide_[0] - 1, my), topAt(l, wide_[1] + 1, my));
+    const floors = [0.13, 0.37, 0.61, 0.87].map((k) => topAt(l, wide_[0] + k * (wide_[1] - wide_[0]), my + 0.21 * (deep[1] - my))).filter((v) => v < sides - 20);
+    if (!floors.length) return false;
+    const half = (floors.reduce((m, v) => Math.min(m, v)) + sides) / 2;
+    if (!Number.isFinite(half) || !across(Y, wide_[0], wide_[1], half, LINES - 1)) return false;
+    const [open, floor] = lookDown(l, wide_[0], deep[0], wide_[1] - wide_[0], deep[1] - deep[0], half);
+    return open >= 0.6 * LINES ** 2 && floor >= 0.9 * LINES ** 2;
+  });
 }
 /** 둥근 막대면 축 c에 수직인 단면의 가운데와 반지름 */
 export function rodOf(t: Float64Array, f: Frame, c: number): { p: P2; r: number } | null {
@@ -437,7 +496,9 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     if (l.length < 3 || l.some((i) => box.has(i) || hung.has(i)) || 2 * l.reduce((s, i) => s + sizes.get(i)![0], 0) > total) continue;
     // 덧댄 앞판은 통의 높이를 넘는다
     const inner = l.filter((i) => !(big(i) && l.every((j) => j === i || S(j).lo[Y] > S(i).lo[Y] - 0.1)));
-    if (inner.length > 2 && tray(inner.map(S))) for (const i of l) box.set(i, n);
+    // 632차: 위에 선반이나 윗판이 얹힌 좁은 칸은 서랍이 아니라 칸막이다
+    const bears = (): boolean => { const { lo, hi } = hull(inner.map(S)); const mine = new Set(l); return own.some((j) => !mine.has(j) && wide(S(j), Z) <= THICK && Math.abs(S(j).lo[Z] - hi[Z]) < 1.5 && [X, Y].reduce<number>((m, a) => m * Math.max(0, Math.min(S(j).hi[a]!, hi[a]!) - Math.max(S(j).lo[a]!, lo[a]!)), 1) > 0.3 * (hi[X] - lo[X]) * (hi[Y] - lo[Y])); };
+    if (inner.length > 2 && tray(inner.map(S), () => !bears())) for (const i of l) box.set(i, n);
     yield;
   }
 
@@ -550,6 +611,8 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     const { lo, hi } = hull(l.map(S));
     return !drawn && snug({ lo, hi }, c.hi[Y], (k) => mine.has(k) || got.has(k)) ? null : l;
   };
+  /** 판 c가 바로 뒤의 서랍 통 d에 붙은 앞판인가 */
+  const fronted = (d: Pick<Seen, 'lo' | 'hi'>, c: Pick<Seen, 'lo' | 'hi'>): boolean => { const face = wide(d, X) * wide(d, Z); return d.lo[Y] > c.lo[Y] && d.lo[Y] - c.hi[Y] <= 3 && facing(d, c) >= 0.6 * face && wide(c, X) * wide(c, Z) < 2.2 * face; };
   const rides = new Map<(typeof comps)[number], Set<number>>();
   for (const c of comps) {
     const drawn = trays.includes(c);
@@ -559,6 +622,9 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     for (const { j } of c.l.flatMap((i) => next.get(i)!)) {
       if (seen.has(j) || on.has(j) || home.get(j) === c) continue;
       seen.add(j);
+      // 632차: 통보다 사방으로 조금만(30 mm 안) 넓은 앞판은 통에 딸린 것이 아니라 그 서랍의 앞판이다. 전에는 통의 앞이 앞판뿐인 서랍을 빼 둔 채 그리면 상자의 속과 빼 둔 거리를 읽지 못했다
+      const own = home.get(j);
+      if (drawn && own && flat(own) && own.l.some((i) => big(i)) && !own.l.some((i) => hung.has(i)) && fronted(c, own)) continue;
       for (const i of hangers(c, j, drawn) ?? []) on.add(i);
     }
     if (on.size) rides.set(c, on);
@@ -594,7 +660,7 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     const [w, h] = [c.hi[X] - c.lo[X], c.hi[Z] - c.lo[Z]];
     const door = c.l.some((i) => hung.has(i));
     /** 바로 뒤의 서랍 통에 붙은 앞판 */
-    const back = door ? undefined : drawers.filter((d) => d.lo[Y] > c.lo[Y] && d.lo[Y] - c.hi[Y] <= 3 && facing(d, c) >= 0.6 * (d.hi[X] - d.lo[X]) * (d.hi[Z] - d.lo[Z]) && w * h < 2.2 * (d.hi[X] - d.lo[X]) * (d.hi[Z] - d.lo[Z])).sort((p, q) => facing(q, c) - facing(p, c))[0];
+    const back = door ? undefined : drawers.filter((d) => fronted(d, c)).sort((p, q) => facing(q, c) - facing(p, c))[0];
     if (back) {
       back.own = [...back.own, ...c.l];
       back.along = [...back.along, ...carry(c)];

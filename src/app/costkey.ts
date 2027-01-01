@@ -15,6 +15,8 @@ export const barKey = (l: readonly string[], [w, t]: readonly [number, number], 
 export const edgeKey = (mat: string, run: Run): string => `e|${run}|${lotMark(mat)}`;
 /** mark: 철물의 종류의 지문(goods.ts GoodKind.key) */
 export const goodsKey = (mark: string): string => `g|${mark}`;
+/** 632차: 모형에 그리지 않고 발주에 넣은 것(벽 고정 · 조명)의 지문: 이름이 같으면 다른 파일에서도 같은 물건이다 */
+export const fixMark = (name: string): string => lotMark(JSON.stringify(['fix', name]));
 export const workKey = (kind: string, run?: Run): string => `w|${kind}${run ? `|${run}` : ''}`;
 /** 622차: 도료 한 통. 이름의 지문과 통의 크기(L) */
 export const paintKey = (name: string, can: number): string => `p|${lotMark(name.trim().toLowerCase())}|${Number(can.toFixed(4))}`;

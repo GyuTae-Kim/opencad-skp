@@ -13,7 +13,7 @@ import type { MeshFile } from '../convert/rules';
 import type { V3 } from '../convert/remesh';
 import { pace } from './apartmesh';
 import { safeStorage } from './backdrop';
-import { type Model, modelFor } from './checkjob';
+import { LastRun, type Model, modelFor } from './checkjob';
 import type { SkpDoc } from './doc';
 import { h } from './dom';
 import { printPages } from './exporter';
@@ -150,7 +150,11 @@ export class TopView {
 
   // ───────────────────────── 상판 찾기 ─────────────────────────
 
-  private async run(): Promise<void> {
+  private readonly last = new LastRun();
+  private run(): Promise<void> {
+    return this.last.begin(this.look());
+  }
+  private async look(): Promise<void> {
     const turn = ++this.turn;
     const alive = (): boolean => turn === this.turn;
     const { list, d, furn } = this;
@@ -162,8 +166,9 @@ export class TopView {
       const goods = await this.host.goods();
       const counted = !!(await goods?.ready());
       if (!alive()) return;
-      this.model = await modelFor(d, list, furn, counted ? goods!.items() : [], alive);
-      if (!alive() || !this.model) return;
+      const model = await modelFor(d, list, furn, counted ? goods!.items() : [], alive);
+      if (!alive() || !model) return;
+      this.model = model;
       this.gather();
     } catch (e) {
       console.error(e);
@@ -235,7 +240,10 @@ export class TopView {
   private get book(): TopBook {
     return loadTops(safeStorage(), this.inch);
   }
-  private async plan(): Promise<void> {
+  private plan(): Promise<void> {
+    return this.last.begin(this.cut());
+  }
+  private async cut(): Promise<void> {
     const turn = ++this.turn;
     const alive = (): boolean => turn === this.turn;
     const rules = this.book;
@@ -406,8 +414,8 @@ export class TopView {
   /** 628차: 앞의 고침을 지은 가구에서 이음을 다시 찾고 나눈다. 열었으면 true */
   async redo(): Promise<boolean> {
     this.opened = true;
-    if (this.model) await this.plan();
-    else await this.run();
+    void (this.model ? this.plan() : this.run());
+    await this.last.settled();
     return this.build(false, true);
   }
   /** 열었으면 true. linked: 차례로 짓는 중이라 다른 고침을 다시 부르지 않는다 */

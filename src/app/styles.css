@@ -7697,3 +7697,22 @@ button.def-cell {
   padding: 0.6mm 2mm;
   text-align: right;
 }
+
+/* 632차: 조명의 표. 첫 칸에 이름과 부품, 단 면을 모아 적는다 */
+.lights .paint-table small {
+  display: block;
+  white-space: normal;
+}
+
+.light-dots {
+  max-width: 99%;
+}
+
+.light-dots :is(tbody th, thead th:first-child, .paint-open td) {
+  text-align: start;
+}
+
+.light-dots small {
+  display: block;
+  font-weight: 400;
+}
