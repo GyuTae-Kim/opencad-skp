@@ -656,6 +656,10 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/frontview.ts this.part ret:return:iron', '〃(철물로 묶이지 않은 것의 이름)'],
   ['src/app/frontview.ts this.part other:call:put#0', '번호를 붙인 앞판과 걸린 판의 이름 — put(mixText)으로만(front636)'],
   ['src/app/frontview.ts this.part other:call:joinMixed#0', '함께 옮긴 구멍의 줄의 판 이름 — mixNodes로만(front636)'],
+  // 637차: 짠 문의 홈과 장부 — 부품의 이름(frontview.ts와 같은 꼴)
+  ['src/app/doorview.ts this.part ret:return:part', '까닭과 살필 것의 부품 이름 — sizetext.ts가 put(mixText)으로 옮겨 틀에 끼움(doors637)'],
+  ['src/app/doorview.ts this.part ret:return:iron', '〃(철물로 묶이지 않은 것의 이름)'],
+  ['src/app/doorview.ts this.part other:call:put#0', '지을 수 없는 울거미와 가르지 못한 문의 이름 — put(mixText)으로만(doors637)'],
   // 588차: 넓은 면에 곧게 판 구멍과 홈의 한 마디 — 그대로 돌려주거나 「{0}(재단한 판에서는 {1})」 틀에 끼움
   ['src/app/platetext.ts say other:VariableDeclarator', '넓은 면 가공 한 마디(millTexts) — 부르는 쪽이 세부는 mixNodes, CSV는 mixText로만(draws588 네 언어)'],
   // 588차: 같은 간격의 줄 — 이미 옮긴 글(uiText)을 돌려준다

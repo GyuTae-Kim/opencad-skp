@@ -311,7 +311,8 @@ function bulk(t: Float64Array): [area: number, volume: number] {
 function tray(l: readonly Seen[], /** 좁거나 얕은 통이면 더 볼 것 */ and: () => boolean = () => true): boolean {
   const { lo, hi } = hull(l);
   const [w, d, h] = [0, 1, 2].map((c) => hi[c]! - lo[c]!) as V3;
-  if (w < 60 || d < 100 || h < 30) return false;
+  // 637차: 꼭 그 크기인 통은 돌려 놓으면 끝자리가 모자란다(깊이 100이 99.9999999). 전에는 돌린 장에서만 서랍이 말없이 빠졌다
+  if (w < 60 - 0.01 || d < 100 - 0.01 || h < 30 - 0.01) return false;
   const [open, floor] = lookDown(l, lo[0], lo[1], w, d, lo[2] + 0.5 * h);
   return (open >= 0.6 * LINES ** 2 && floor >= 0.5 * LINES ** 2) || (slim(l, lo, hi) && and());
 }
@@ -531,6 +532,7 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   /**
    * 621차: 좁은 판의 두 끝이 넓은 널에 닿았는데, 그 이음의 바로 뒤에 선 판이 없으면 널로 짠 문의 가로 살이다. 옆 장의 낮은 앞판이면 두 이음의 뒤에 그 장의 옆판이 있다.
    * 620차에는 끝으로만 닿으면 모두 갈라, 넓은 널 둘을 가로 살로 이은 문이 널마다 한 짝이 되었다. 뒤에 몸통이 없으면 알 수 없으므로 가른 채로 둔다
+   * 637차: 제 긴 쪽의 두 끝이면 한 끝이 좁은 살이어도 그렇다. 가로가 지나가고 아래 가로만 높은 문(WIDE를 넘음)이 셋으로 갈렸다
    */
   const wove = new Map<string, boolean>();
   const woven = (i: number, a: 0 | 2): boolean => {
@@ -538,7 +540,7 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     let yes = wove.get(key);
     if (yes === undefined) {
       const [s, c] = [S(i), a === X ? Z : X] as const;
-      const ends = ([['lo', 'hi'], ['hi', 'lo']] as const).map(([k, o]) => next.get(i)!.some(({ j, on, bite }) => !bite && on[a] && big(j) && level(i, j) && Math.abs(S(j)[o][a] - s[k][a]) <= 1));
+      const ends = ([['lo', 'hi'], ['hi', 'lo']] as const).map(([k, o]) => next.get(i)!.some(({ j, on, bite }) => !bite && on[a] && (big(j) || (slab(j) && wide(s, a) > wide(s, c))) && level(i, j) && Math.abs(S(j)[o][a] - s[k][a]) <= 1));
       const back = own.filter((j) => j !== i && S(j).hi[Y] > s.hi[Y] + 30 && S(j).lo[c] < s.hi[c] && S(j).hi[c] > s.lo[c]);
       const stands = (at: number): boolean => back.some((j) => wide(S(j), a) <= THICK && S(j).lo[Y] < s.hi[Y] + 30 && S(j).lo[a] <= at + 3 && S(j).hi[a] >= at - 3 && Math.min(S(j).hi[c], s.hi[c]) - Math.max(S(j).lo[c], s.lo[c]) > 0.5 * wide(s, c));
       wove.set(key, (yes = ends.every(Boolean) && back.length > 0 && !(stands(s.lo[a]) && stands(s.hi[a]))));
@@ -577,9 +579,25 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
   }
   yield;
   const sets = gathered(bonds.filter((b) => !cut.has(b)));
+  // 637차: 뒤가 트인 턱에 놓은 유리와 그것을 누르는 쫄대는 울거미에 앞뒤로만 닿는다. 얇은 틀의 두께와 둘레 안에 통째로 들었으면 그 문의 것이다. 전에는 큰 유리가 따로 문 한 짝이 되어, 문 하나를 둘로 셌다. 틈을 두고 앞틀 안에 든 문과 서랍 앞판은 닿지 않으므로 그것이 아니다
+  const rings = sets.flatMap((l) => { const { lo, hi } = hull(l.map(S)); return l.length > 3 && hi[Y] - lo[Y] <= THICK && l.filter(slab).length > 3 ? [{ l, lo, hi }] : []; });
+  for (const r of rings) for (let more = true; more;) {
+    more = false;
+    for (let n = sets.length - 1; n >= 0; n--) {
+      const l = sets[n]!;
+      if (l === r.l || rings.some((x) => x.l === l) || l.some((i) => box.has(i) || hung.has(i))) continue;
+      const { lo, hi } = hull(l.map(S));
+      if (lo[Y] < r.lo[Y] - 0.5 || hi[Y] > r.hi[Y] + 0.5 || [X, Z].some((a) => lo[a] < r.lo[a] + 5 || hi[a] > r.hi[a] - 5) || !l.some((i) => next.get(i)!.some(({ j, on }) => on[Y] && r.l.includes(j)))) continue;
+      for (const i of l) r.l.push(i);
+      sets.splice(n, 1);
+      more = true;
+    }
+  }
   const comps = sets.map((l) => ({ l, area: l.reduce((s, i) => s + sizes.get(i)![0], 0), ...hull(l.map(S)) })).sort((a, b) => b.area - a.area);
   // 621차: 넓은 널의 두께 안에 든 토막은 문의 것이다. 널 사이가 좁아 가로 살이 두께의 두 배보다 짧으면 판으로 보이지 않아, 문이 통째로 몸통의 것이 되었다
-  const flat = (c: (typeof comps)[number]): boolean => c.hi[Y] - c.lo[Y] <= THICK && c.l.every((i) => slab(i) || c.l.some((j) => big(j) && S(i).lo[Y] > S(j).lo[Y] - 1 && S(i).hi[Y] < S(j).hi[Y] + 1));
+  // 637차: 울거미의 두께 안에 든 살도 그렇다. 18 mm 살은 폭이 좁아 판으로 보이지 않아, 살을 넣은 유리문을 문으로 보지 않았다. 칸이 비어 있으면 문이 아니라 몸통의 앞틀이다
+  const filled = (c: (typeof comps)[number]): boolean => c.l.reduce((m, i) => m + wide(S(i), X) * wide(S(i), Z), 0) > 0.7 * (c.hi[X] - c.lo[X]) * (c.hi[Z] - c.lo[Z]);
+  const flat = (c: (typeof comps)[number]): boolean => c.hi[Y] - c.lo[Y] <= THICK && c.l.every((i) => slab(i) || c.l.some((j) => (big(j) || (slab(j) && filled(c))) && S(i).lo[Y] > S(j).lo[Y] - 1 && S(i).hi[Y] < S(j).hi[Y] + 1));
   const bodies = comps.filter((c) => !flat(c));
 
   /** 통이 몸통 안에 사방 5 mm 넘게 들어앉았나: 뒷판 없는 장에 큰 서랍 하나면 통의 판 넓이가 몸통보다 넓다(616차 검토 — 전에는 그 앞판을 문짝으로 봤다) */

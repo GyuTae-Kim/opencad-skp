@@ -12,6 +12,7 @@
  * - 573차: V홈·주먹장 홈·T홈은 단면이 끝에서 끝까지 고른 것만(sectionOf — carves.ts). 폭은 입구의 폭이고 바닥이나 속의 폭을 함께 둔다.
  * - 584차: 비스듬한 끝으로 트인 홈(연귀로 자른 끝, 비스듬히 자른 판): 트인 끝의 점을 홈의 방향으로 가장 먼 데까지 옮겨 놓으면 위의 상자나 고른 단면이 되는 것(pullOf — carves.ts). 홈이 난 변은 곧게 선 옆면이어야 한다.
  *   적는 길이는 옮기기 전의 입구가 가장 먼 데까지 간 것이다.
+ * - 637차: 끝에 혀나 장부를 낸 막대의 변에 난 홈(짠 문의 가로 울거미): 홈의 바닥이 혀의 옆면과 한 평면이라 홈의 벽보다 양쪽으로 길다. 바닥을 벽이 있는 데까지로 줄여 보면 위의 상자다(tonguedOf). 전에는 홈이 있다고만 적어, 알판이 들 홈의 깊이가 도면에 없었다
  * - 넣지 않은 것(한쪽으로 기운 V자 홈, 비스듬한 면에 난 홈, 휜 변의 홈, 나누는 법이 여럿인 것)은 부르는 쪽이 「있다」고만 적는다: used에 그 면이 없다.
  */
 import { type Bore, eachEdge, partAt } from './bores';
@@ -101,7 +102,8 @@ export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<
     const slot = whole && !bent.size ? boxOf(faces, net, [...body], mouth, ask, xy, tols) : null;
     const tied = slot || !whole || bent.size ? null : joinedOf(faces, net, [...body], mouth, ask, xy, tols);
     const shaped = slot ?? (tied || !ok ? null : (leanOf(faces, net, body, mouth, bent, ask, xy, tols) ?? (bent.size ? null : carvedOf(faces, net, body, mouth, ask, xy))));
-    const got = shaped ? { slots: [shaped], bores: [] } : tied;
+    const tongue = shaped || tied || bent.size ? null : tonguedOf(faces, net, [...body], ask, xy, tols, on);
+    const got = shaped || tongue ? { slots: [(shaped ?? tongue)!], bores: [] } : tied;
     if (!got) {
       if (mouth.length) reaching = true;
       else within = true;
@@ -112,6 +114,37 @@ export function slotsOf(faces: Faces, net: Net, ask: SlotAsk, used: ReadonlySet<
     for (const f of body) out.add(f);
   }
   return { slots, bores, used: out, hidden: within && !reaching };
+}
+
+/** 637차: 바닥이 혀의 옆면까지 이어진 홈. 벽은 넓은 면에 나란한 면들이고, 바닥의 나머지 변은 혀의 넓은 면(넓은 면에 나란한 것)이나 바깥 옆면에만 닿는다 */
+function tonguedOf(faces: Faces, net: Net, body: readonly number[], ask: SlotAsk, xy: (i: number) => P2, tols: Tols, on: (p: P2) => number): Slot | null {
+  const { outline, high, level, wall, sign } = ask;
+  const pt = net.weld.p;
+  const side = new Set(wall);
+  const own = new Set(body);
+  const flatFace = (f: number): boolean => { const z = net.rim.get(f)!.map((v) => high(pt[v]!)); return z.reduce((m, v) => Math.max(m, v), -Infinity) - z.reduce((m, v) => Math.min(m, v), Infinity) <= level; };
+  const walls = body.filter(flatFace);
+  const floors = body.filter((f) => !walls.includes(f));
+  if (walls.length < 2 || !floors.length) return null;
+  const mouth: Mouth[] = [];
+  let ok = true;
+  const partOf = (i: number, j: number): number => { const [p, q] = [xy(i), xy(j)]; return on([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]); };
+  for (const f of walls) eachEdge(net, f, (i, j, _, g) => { if (own.has(g)) return; const part = side.has(g) ? partOf(i, j) : -1; if (part < 0) ok = false; else mouth.push(sign.get(f)! > 0 ? [i, j, part] : [j, i, part]); });
+  for (const f of floors) eachEdge(net, f, (i, j, _, g) => { if (!own.has(g) && !(side.has(g) ? partOf(i, j) >= 0 : g >= 0 && flatFace(g))) ok = false; });
+  if (!ok) return null;
+  for (const front of new Set(mouth.map((m) => m[2]))) {
+    const axes = axesOf(outline[front]!);
+    const real = (i: number): [number, number, number] => [...along(axes, xy(i)), high(pt[i]!)];
+    // 바닥은 한 깊이의 평면이다. 모따기하거나 둥글린 끝으로 막은 홈은 끝의 벽이 깊이를 따라 서므로 아니다: 그 끝을 잘라낸 네모로 적으면 없는 크기가 된다
+    const deep = floors.flatMap((f) => net.rim.get(f)!.map((v) => real(v)[1]));
+    if (deep.reduce((m, v) => Math.max(m, v), -Infinity) - deep.reduce((m, v) => Math.min(m, v), Infinity) > level) continue;
+    const s = walls.flatMap((f) => net.rim.get(f)!.map((v) => real(v)[0]));
+    const [s0, s1] = [s.reduce((m, v) => Math.min(m, v), Infinity), s.reduce((m, v) => Math.max(m, v), -Infinity)];
+    const at = (v: number): [number, number, number] => { const [a, d, z] = real(v); return [Math.min(Math.max(a, s0), s1), d, z]; };
+    const got = boxOf(faces, net, body, mouth, ask, xy, tols, { front, at });
+    if (got) return got;
+  }
+  return null;
 }
 
 /** 573차: 모은 면이 옆면의 한 토막에서 깎은, 단면이 고른 홈 하나를 이루나 */

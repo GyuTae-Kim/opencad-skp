@@ -5,13 +5,16 @@
  * - 손잡이 나사가 지나는 통의 앞널의 구멍은 손잡이와 함께 간다
  * - 몸통의 구멍: 경첩의 높이 둘레에서 문의 바로 뒤에 난 것이 받침의 구멍이고, 통의 바로 옆에서 그 앞판의 높이에 난 것이 레일의 구멍이다. 다른 판이 그 구멍을 덮고 있으면(선반과 칸막이의 다보) 그것이 아니다
  * - 고른 간격으로 그 밖까지 이어진 구멍(다보 줄, 32 mm 줄)은 그대로 둔다. 거기에만 단 것은 간격의 배수만큼만 옮길 수 있고, 아니면 짓지 않고 말한다(raster). 두 앞판이 함께 쓰는 구멍도 같은 만큼 갈 때만 옮긴다(both)
+ * - 637차: 울거미로 짠 앞판은 부품마다 네 변을 옮긴다(frames.ts movesOf). 폭의 쪽으로는 통째로, 길이의 쪽으로는 두 끝이 저마다 든 대와 함께 가고, 장부 구멍과 홈의 끝은 거기 든 대를 따라간다
  * - 옮긴 뒤 둘레의 살로 새로 파고드는 것이 있으면 짓지 않는다(bite): 레일이 선반에 걸림, 통이 가로대에 걸림, 안으로 든 문이 옆판에 닿음
  * - 일의 양: 바뀌는 앞판의 수 × 그 가구의 구멍의 수, 옮긴 것마다 상자가 겹치는 부품과의 삼각형
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
+import { clipIn } from '../app/lightjob';
 import type { FaceReport, FacesAsk, SceneParts } from '../app/protocol';
 import { mmPerSceneUnit } from '../app/units';
 import { overlap } from './clash';
+import { makeDoors } from './doors';
 import type { PlateSheet } from './plates';
 import type { V3 } from './remesh';
 import { type Box, boxOf, closing, type Feature, featuresOf, hull, into, loopsOf, readBodies, type Resized, Sets, shiftAll, solidsOf, wasOf } from './resize';
@@ -36,6 +39,12 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
   const at = new Map(bodies.map((b, k) => [b.i, k] as const));
   const seats = (l: readonly number[]): number[] => l.flatMap((i) => at.get(i) ?? []);
   const mm = mmPerSceneUnit(scene.units);
+  // ── 637차: 홈과 장부 넣기 ──
+  if (ask.make) {
+    makeDoors(bodies, at, ask.make, report);
+    if (report.stops.length || report.halts.length) return { report, checks: [] };
+    return { ...closing(scene, sheet, read, was, report, shown, [0, 2]), report };
+  }
   // ── 구멍: 판마다 윤곽이 아닌 고리의 덩이 ──
   const made = new Map<number, Hole[]>();
   const holesOf = (k: number): Hole[] => {
@@ -53,8 +62,14 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
   const sent = new Map<Hole, By>();
   const halt = (why: FaceReport['halts'][number]['why'], i: number, by: number, j?: number): void => { if (!report.halts.some((h) => h.why === why && h.i === i && h.j === j)) report.halts.push({ why, i, by, ...(j === undefined ? {} : { j }) }); };
   const send = (h: Hole, by: By): void => { const had = sent.get(h); if (had && (Math.abs(had[0] - by[0]) > EPS || Math.abs(had[1] - by[1]) > EPS)) halt('both', bodies[h.k]!.i, had[1] - by[1]); else sent.set(h, by); };
-  const faces = ask.faces.flatMap((f) => { const k = at.get(f.i); return k === undefined ? [] : [{ ...f, k, box0: boxes[k]! }]; });
-  const fronts = new Set(faces.map((f) => f.k));
+  const faces = ask.faces.flatMap((f) => {
+    const k = at.get(f.i);
+    if (k === undefined) return [];
+    /** 짠 앞판의 부품들. 한 장이면 그것 하나다 */
+    const own = f.frame ? f.frame.flatMap(({ i, by, way }) => { const q = at.get(i); return q === undefined ? [] : [{ k: q, by, way: way ?? null }]; }) : [{ k, by: f.by, way: null }];
+    return [{ ...f, k, own, box0: hull(own.map((x) => boxes[x.k]!)) }];
+  });
+  const fronts = new Set(faces.flatMap((f) => f.own.map((x) => x.k)));
   /** 통과, 철물로 세지 않은 레일: 몸통이 아니다 */
   const inBox = new Set(faces.flatMap((f) => [...seats(f.box?.own ?? []), ...(f.box?.rails ?? []).flatMap(seats)]));
   /** 몸통의 판과 거기 난 구멍. 다른 판이 덮고 있는 구멍은 그 판의 것이다 */
@@ -89,14 +104,19 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
     }
   };
   for (const f of faces) {
-    const { k, box0, by: [l, r, lo, hi] } = f;
-    const b = bodies[k]!;
+    const { own: parts, box0, by: [l, r, lo, hi] } = f;
     // 그대로인 앞판도 제 경첩과 레일의 구멍을 쥔다: 옆 문과 함께 쓰는 구멍을 옮기지 않게
     const idle = f.by.every((v) => Math.abs(v) <= EPS);
-    if (!idle && (b.row < 0 || b.still[0] || b.still[2] || b.skew[0] || b.skew[2])) { report.stops.push({ why: 'skew', axis: 0, i: b.i }); continue; }
+    /** 그 쪽으로 늘지 않는 것은 통째로 옮기므로, 두 끝이 같은 만큼 갈 때는 보지 않는다 */
+    const stiff = ({ k, by }: (typeof parts)[number]): boolean => { const b = bodies[k]!; return b.row < 0 || ([0, 2] as const).some((c) => Math.abs(by[c] - by[c + 1]!) > EPS && (b.still[c] || b.skew[c])) || (!f.frame && (b.still[0] || b.still[2] || b.skew[0] || b.skew[2])); };
+    const wrong = idle ? undefined : parts.find(stiff);
+    if (wrong) { report.stops.push({ why: 'skew', axis: 0, i: bodies[wrong.k]!.i }); continue; }
     const back = box0[1][1];
-    const holes = holesOf(k);
-    const free = new Set(holes);
+    const holes = parts.flatMap((x) => holesOf(x.k));
+    // 짠 앞판의 다른 부품이 든 구멍(장부 구멍 · 멈춘 홈 · 다보)은 그 이음의 것이다: 옮길 만큼은 아래에서 든 대를 보고 정한다
+    const free = new Set(holes.filter((h) => !parts.some((x) => x.k !== h.k && meet(boxes[x.k]!, h.box, 0.5))));
+    /** 폭의 쪽으로는 그 대와 함께 간다 */
+    const withBar = (h: Hole, by: By): By => { const x = parts.find((p) => p.k === h.k)!; return x.way === 'v' ? [x.by[0], by[1]] : x.way === 'h' ? [by[0], x.by[2]] : by; };
     const take = (h: Hole, by: By): void => { if (free.delete(h)) send(h, by); };
     // ── 경첩 ──
     for (const h of f.hinges) {
@@ -154,10 +174,10 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
       for (const n of own) if (n >= rest.length) for (const q of grips[n - rest.length]!.own) rigid.set(q, by);
       for (const q of mine) {
         // 길게 판 홈의 옆 끝은 저마다 가까운 변을 따라간다(아래에서)
-        send(q, by);
+        send(q, withBar(q, by));
         if (!through(q)) continue;
         // 손잡이 나사가 지나는 통의 앞널과 그 밖의 판
-        for (const p of box) for (const x of holesOf(p)) if (x.box[0][1] < back + 40 && Math.abs(mid(x.box, 0) - mid(q.box, 0)) < 1 && Math.abs(mid(x.box, 2) - mid(q.box, 2)) < 1) send(x, by);
+        for (const p of box) for (const x of holesOf(p)) if (x.box[0][1] < back + 40 && Math.abs(mid(x.box, 0) - mid(q.box, 0)) < 1 && Math.abs(mid(x.box, 2) - mid(q.box, 2)) < 1) send(x, withBar(q, by));
       }
     }
   }
@@ -165,28 +185,48 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
   // ── 꼭짓점마다 옮길 만큼 ──
   const shifts = ([0, 2] as const).map((c, e) => bodies.map((b, k): Float64Array | null => {
     const out = new Float64Array(b.pts.length);
-    const f = faces.find((x) => x.k === k);
+    const f = faces.find((x) => x.own.some((p) => p.k === k));
+    const part = f?.own.find((p) => p.k === k);
     const whole = rigid.get(k)?.[e] ?? 0;
     out.fill(whole);
-    if (f) {
+    if (f && part) {
       const [lo, hi] = [boxes[k]![0][c], boxes[k]![1][c]];
-      const [e0, e1] = c ? [f.by[2], f.by[3]] : [f.by[0], f.by[1]];
+      const [e0, e1] = c ? [part.by[2], part.by[3]] : [part.by[0], part.by[1]];
+      /** 이 쪽으로 늘어선 대들과 저마다 옮겨 갈 만큼: 짠 앞판의 긴 대에만 있다 */
+      const marks = part.way && part.way === (c ? 'v' : 'h') ? f.own.flatMap((x) => (x.way && x.way !== part.way ? [{ lo: boxes[x.k]![0][c], hi: boxes[x.k]![1][c], by: x.by[c]! }] : [])) : [];
+      const barAt = (v: number): number => marks.reduce((m, x) => (Math.max(x.lo - v, v - x.hi, 0) < Math.max(m.lo - v, v - m.hi, 0) ? x : m)).by;
       const box = seats(f.box?.own ?? []);
       b.pts.forEach((p, i) => { out[i] = p[c] - lo < hi - p[c] ? e0 : e1; });
-      const feats = featuresOf(b, k, c, [lo, hi]);
+      const feats = featuresOf(b, k, c, [lo, hi], marks);
       feats.forEach((x, n) => {
         const [m0, m1] = [x.box[0][c] - lo, hi - x.box[1][c]];
         // 두 끝이 저마다의 덩이로 온 긴 홈
         const twin = !x.main && feats.some((q, o) => o !== n && q.comp === x.comp);
         // 통의 밑판을 끼운 열린 홈은 윤곽에 이어져 있다: 통과 함께 간다
         const tray = x.main && x.end < 0 && c === 2 && long(x.box, 1) < long(boxes[k]!, 1) - 0.5 && box.some((p) => meet(boxes[p]!, x.box, 0.5));
-        const by = x.end >= 0 ? (x.end ? e1 : e0) : tray ? f.box!.up : Math.abs(m0 - m1) <= MID && !twin ? (e0 + e1) / 2 : m0 < m1 ? e0 : e1;
-        if (x.main || twin) for (const p of x.ids) out[p] = by;
+        const joint = marks.length > 0 && (twin || f.own.some((p) => p.k !== k && meet(boxes[p.k]!, x.box, 0.5)));
+        const by = x.end >= 0 ? (x.end ? e1 : e0) : joint ? barAt(mid(x.box, c)) : tray ? f.box!.up : Math.abs(m0 - m1) <= MID && !twin ? (e0 + e1) / 2 : m0 < m1 ? e0 : e1;
+        if (x.main || twin || joint) for (const p of x.ids) out[p] = by;
       });
-      for (const h of holesOf(k)) { const split = feats.filter((x: Feature) => !x.main && x.ids.some((p) => h.ids.includes(p))).length > 1; if (!split) for (const p of h.ids) out[p] = sent.get(h)?.[e] ?? 0; }
+      for (const h of holesOf(k)) { const split = feats.filter((x: Feature) => !x.main && x.ids.some((p) => h.ids.includes(p))).length > 1; if (!split && (sent.has(h) || !f.frame)) for (const p of h.ids) out[p] = sent.get(h)?.[e] ?? 0; }
     } else for (const h of made.get(k) ?? []) { const by = sent.get(h); if (by) for (const p of h.ids) out[p] = by[e]; }
     return out.some((v) => Math.abs(v) > EPS) ? out : null;
   }));
+  const deepOf = (x: Box, y: Box): number => ([0, 1, 2] as const).reduce((m, c) => Math.min(m, Math.min(x[1][c], y[1][c]) - Math.max(x[0][c], y[0][c])), Infinity);
+  /** 짠 앞판의 부품 o가 k의 안에 든 자리(장부 · 혀 · 알판의 가): o의 면을 k의 네모로 자른 것. 변에 닿기만 한 장부의 어깨는 들지 않는다 */
+  const zones = new Map<string, Box | null>();
+  const zoneOf = (k: number, o: number, now: boolean): Box | null => {
+    const key = `${k} ${o} ${now}`;
+    const known = zones.get(key);
+    if (known !== undefined) return known;
+    const put = (q: number): V3[] => bodies[q]!.pts.map((p, i): V3 => (now ? [p[0] + (shifts[0]![q]?.[i] ?? 0), p[1], p[2] + (shifts[1]![q]?.[i] ?? 0)] : p));
+    const [[lo, hi], pts] = [boxOf(put(k)), put(o)];
+    const cell = { lo: lo.map((v) => v + EPS) as V3, hi: hi.map((v) => v - EPS) as V3 };
+    const held = bodies[o]!.faces.flatMap((f) => { const q = f.tri.flatMap((i) => pts[i]!); return Array.from({ length: f.tri.length / 3 }, (_, n) => clipIn(q, 9 * n, cell)).flatMap((b) => (b ? [b.lo, b.hi] : [])); });
+    const got = held.length ? boxOf(held) : null;
+    zones.set(key, got);
+    return got;
+  };
   // ── 구멍이 판 안에 남고 서로 겹치지 않나 ──
   bodies.forEach((b, k) => {
     const [dx, dz] = [shifts[0]![k], shifts[1]![k]];
@@ -195,10 +235,52 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
     const whole = now(b.pts.map((_, i) => i));
     const l = holesOf(k).map((h) => ({ h, box: now(h.ids) }));
     const thin = b.still[0] ? 0 : b.still[1] ? 1 : 2;
+    const host = faces.find((f) => f.frame && f.own.some((x) => x.k === k));
+    /** 짠 앞판의 이음과 홈에 든 것인가: 거기 든 부품과 함께 가므로 저희끼리는 견주지 않는다 */
+    const joint = (h: Hole): boolean => !!host?.own.some((x) => { const zone = x.k === k ? null : zoneOf(k, x.k, false); return !!zone && meet(zone, h.box, 0.5); });
     const flat = ([0, 1, 2] as const).filter((c) => c !== thin);
+    /** 앞뒤로 난 둥근 구멍인가 */
+    const round = (ids: readonly number[]): boolean => { const box = boxOf(ids.map((i) => b.pts[i]!)); const rad = long(box, 0) / 2; return Math.abs(long(box, 0) - long(box, 2)) < 0.1 && ids.every((i) => { const p = b.pts[i]!; return Math.hypot(p[0] - mid(box, 0), p[2] - mid(box, 2)) < rad + 0.1; }); };
+    /** 둥근 구멍의 네모에는 들었으나 원에는 닿지 않나 */
+    const clear = (box: Box, x: Box): boolean => Math.hypot(...([0, 2] as const).map((c) => Math.max(0, x[0][c] - mid(box, c), mid(box, c) - x[1][c]))) > long(box, 0) / 2 - EPS;
+    /** 울거미에 파낸 벽들(홈 · 장부 구멍)의 처음과 옮긴 뒤. 컵과 나사, 손잡이 구멍이 난 면은 아니다 */
+    const drilled = new Set(host ? l.flatMap(({ h }) => (joint(h) ? [] : h.ids)) : []);
+    const walls = ([false, true] as const).map((after) => (host ? b.faces : []).flatMap((f) => {
+      if (f.tri.some((i) => drilled.has(i))) return [];
+      const pts = f.tri.map((i): V3 => { const p = b.pts[i]!; return after ? [p[0] + (dx?.[i] ?? 0), p[1], p[2] + (dz?.[i] ?? 0)] : p; });
+      return [{ box: boxOf(pts), q: pts.flat() }];
+    }));
+    /** 구멍이 그 벽을 얼마나 지나나: 빈 장부 구멍이나 홈으로 뚫고 나가는 것이다. 둥근 구멍은 원으로 본다 */
+    const broke = (ids: readonly number[], box: Box, after: boolean): number => {
+      const cell = { lo: box[0].map((v) => v + EPS) as V3, hi: box[1].map((v) => v - EPS) as V3 };
+      const disc = round(ids);
+      let most = 0;
+      for (const w of walls[after ? 1 : 0]!) for (let n = 0; n < w.q.length && meet(w.box, box); n += 9) {
+        const c = clipIn(w.q, n, cell);
+        if (!c || (disc && clear(box, [c.lo, c.hi]))) continue;
+        const past = (a: 0 | 2): number => Math.min(c.hi[a] - box[0][a], box[1][a] - c.lo[a]);
+        most = Math.max(most, Math.min(past(0), past(2)));
+      }
+      return most;
+    };
     l.forEach(({ h, box }, n) => {
       for (const c of flat) for (const e of [0, 1] as const) { const [old, left] = [e ? boxes[k]![1][c] - h.box[1][c] : h.box[0][c] - boxes[k]![0][c], e ? whole[1][c] - box[1][c] : box[0][c] - whole[0][c]]; if (left < Math.min(old, 1) - EPS) halt('out', b.i, Math.min(old, 1) - left); }
-      l.slice(n + 1).forEach((q) => { const into2 = (x: Box, y: Box): number => ([0, 1, 2] as const).reduce((m, c) => Math.min(m, Math.min(x[1][c], y[1][c]) - Math.max(x[0][c], y[0][c])), Infinity); const [a, z] = [into2(h.box, q.h.box), into2(box, q.box)]; if (z > EPS && z > Math.max(0, a) + EPS) halt('hit', b.i, z); });
+      if (joint(h)) return;
+      if (host) { const z = broke(h.ids, box, true); if (z > EPS && z > broke(h.ids, h.box, false) + EPS) halt('hit', b.i, z); }
+      // 컵이나 손잡이 구멍이 장부나 알판이 든 자리로 들어가나
+      for (const x of host?.own ?? []) {
+        if (x.k === k) continue;
+        const [was0, now0] = [zoneOf(k, x.k, false), zoneOf(k, x.k, true)];
+        if (!was0 || !now0) continue;
+        const [a, z] = [deepOf(h.box, was0), deepOf(box, now0)];
+        if (z > EPS && z > Math.max(0, a) + EPS && !(round(h.ids) && clear(box, now0))) halt('hit', b.i, z);
+      }
+      for (const q of l.slice(n + 1)) {
+        if (joint(q.h)) continue;
+        const [a, z] = [deepOf(h.box, q.h.box), deepOf(box, q.box)];
+        // 둥근 둘은 가운데 사이의 거리로
+        if (z > EPS && z > Math.max(0, a) + EPS && !(round(h.ids) && round(q.h.ids) && Math.hypot(mid(box, 0) - mid(q.box, 0), mid(box, 2) - mid(q.box, 2)) > (long(box, 0) + long(q.box, 0)) / 2 - EPS)) halt('hit', b.i, z);
+      }
     });
   });
   if (report.halts.length) return { report, checks: [] };

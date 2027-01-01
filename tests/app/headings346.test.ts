@@ -114,6 +114,8 @@ const MAKES: Record<string, Record<string, number>> = {
   'src/app/rowview.ts': { h4: 6 },
   // 636차: 앞판의 줄과 틈 맞추기 — 틈, 맞추려다 어긋난 것, 일부러 다르게 한 줄, 깊이가 다른 이웃, 새 앞판, 함께 옮긴 구멍, 살필 것
   'src/app/frontview.ts': { h4: 7 },
+  // 637차: 짠 문의 홈과 장부 — 넣을 홈과 장부, 견줄 값, 짠 문, 가르지 못한 문, 잘못, 살필 것, 보지 않은 것, 홈과 장부를 넣은 문
+  'src/app/doorview.ts': { h4: 8 },
   // 635차: SketchUp으로 되돌리기 — 묶음의 이름, 담지 못하는 것 · 달라진 것의 이름, 여는 법
   'src/app/backview.ts': { h4: 3 },
   'src/app/nichepaper.ts': { h1: 1, h2: 2 },

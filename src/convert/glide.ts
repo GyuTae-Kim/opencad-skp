@@ -64,6 +64,10 @@ export function glidersOf({ slabs, hard, S, next, tied, grips, cups, own, across
     const l = tall.filter((x) => x.on[Z] || x.held).map((x) => S(x.j));
     const lanes = l.some((a) => l.some((b) => behind(a, b) > -0.5));
     const full = hull(held);
+    // 637차: 두 끝에 저와 앞뒤가 같은 세로가 서고 문 것이 그 사이를 꽉 채우면 밀 데가 없다: 레일이 아니라 짠 문의 지나가는 가로다. 전에는 경첩의 컵을 그리지 않은 그런 문을 미닫이로 읽었다
+    const jamb = (e: 0 | 1): Span | undefined => tall.map((x) => S(x.j)).find((q) => Math.abs(q.lo[Y] - s.lo[Y]) < 1.5 && Math.abs(q.hi[Y] - s.hi[Y]) < 1.5 && (e ? q.hi[X] > s.hi[X] - 1 : q.lo[X] < s.lo[X] + 1));
+    const [left, right] = [jamb(0), jamb(1)];
+    if (!lanes && held.length && left && right && left !== right && full.lo[X] < left.hi[X] + PLAY && full.hi[X] > right.lo[X] - PLAY) continue;
     if (lanes || (held.length && wide(full, X) < 0.8 * wide(s, X))) tracks.add(i);
     if (!lanes && held.length && wide(full, X) < 0.8 * wide(s, X)) loose.add(i);
   }

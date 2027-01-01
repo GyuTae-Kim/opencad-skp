@@ -7764,6 +7764,15 @@ button.def-cell {
   word-break: keep-all;
 }
 
+/* 637차: 짠 문의 부품마다 자를 크기. 첫 칸은 번호가 아니라 이름이다 */
+.door-cuts th:first-child {
+  width: 34%;
+}
+
+.door-cuts td {
+  word-break: keep-all;
+}
+
 .row-holes {
   display: grid;
   gap: 4px;

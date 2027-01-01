@@ -9,11 +9,13 @@
  * - 경첩: 컵은 옆으로는 옮기지 않는다(경첩의 꼴이 옆판에서 컵까지의 거리를 정한다). 위아래로는 문 끝에서의 거리를 지키고 옆판의 받침과 함께 간다. 서랍의 통과 레일은 앞판의 아랫변과 함께 간다. 「그대로 두고 앞판만 다시 켠다」(hold)면 둘 다 그 자리다
  * - 안 되면 까닭과 모자란 길이를 준다(fails): 덮는 폭이 모자람, 컵이 문 끝에 가까움, 통이 앞판 밖으로 나감, 여러 부품으로 짠 앞판. 덮는 폭과 컵의 거리의 한계를 넣지 않았으면 견주지 않았다고 말한다(blinds)
  * - 레일을 철물로 세지 않은 파일이 흔하다: 통과 옆판 사이에 통째로 든 것도 레일로 보고 함께 옮긴다
+ * - 637차: 울거미로 짠 문과 서랍 앞판도 맞춘다: 세로 · 가로 울거미의 폭은 그대로이고 알판과 유리는 홈에 물린 만큼을 지킨다. 가운데 가로대와 살은 칸의 몫대로 나누거나 한쪽에서의 거리를 지킨다(사람이 고름). 가르지 못하면 까닭을 말한다(convert/frames.ts). 컵은 옆으로 옮기지 않으므로, 울거미가 좁혀 와 컵이 홈에 가까워지면 그렇다고 한다(slot)
  * - 걸레받이와 좁은 필러, 미는 문과 접는 문은 줄에 넣지 않는다. 앞면이 나온 깊이가 다른 이웃은 말만 한다(steps)
  * - 달 때 경첩으로 맞추는 몫은 모른다: 모형의 치수로만 견준다
  * - 일의 양: 앞판의 수의 제곱, 앞판마다 그 가구의 부품의 수
  */
 import { type Cup, cupsIn, type Hinge, type Leaf, Sight } from '../convert/clash';
+import { type Frame, frameOf, type Middle, movesOf, type Odd, spread } from '../convert/frames';
 import type { V3 } from '../convert/remesh';
 import type { Model } from './checkjob';
 import type { FacesAsk } from './protocol';
@@ -39,6 +41,10 @@ export interface Face {
   box?: { own: number[]; rails: number[][]; at: Four; /** 서랍으로 읽지 못한 통: 자리만 안다 */ lost?: true };
   /** 크기를 바꿀 수 없는 까닭: 여러 부품으로 짠 것, 통의 앞을 겸하는 것 */
   odd?: 'frame' | 'nose';
+  /** 637차: 여러 부품으로 짠 앞판인데 울거미를 가르지 못한 까닭 */
+  why?: Odd;
+  /** 637차: 울거미로 짠 앞판. own: 부품(apartsOf의 차례), at: 저마다의 네모(frame의 번호와 같은 차례) */
+  frame?: Frame & { own: number[]; at: { lo: V3; hi: V3 }[] };
   /** 변마다 뒤에서 덮고 있는 몸통의 판의 두 끝 */
   over: [Span, Span, Span, Span];
 }
@@ -52,7 +58,11 @@ export const [SAME, REACH, STEP, SLIM] = [0.05, 100, 0.5, 40];
 /** 일부러 다른 줄을 견줄 장까지 옆으로 가장 먼 거리: 서랍장 사이에 문 하나짜리 장이 끼어도 본다(mm) */
 const AWAY = 1000;
 const EPS = 0.005;
+/** 짠 앞판에 남아야 할 가장 좁은 칸(mm) */
+const CELL = 20;
 const wide = (s: { lo: V3; hi: V3 }, c: 0 | 1 | 2): number => s.hi[c] - s.lo[c];
+/** 옆으로 여는 문인가 */
+const sides = (x: Pick<Face, 'hinge'>): boolean => x.hinge !== 'up' && x.hinge !== 'down';
 const shared = (a0: number, a1: number, b0: number, b1: number): number => Math.min(a1, b1) - Math.max(a0, b0);
 const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 
@@ -144,15 +154,26 @@ export function* wallsOf(model: Model, keyOf: (i: number) => string): Generator<
         return body.some((q) => { const p = S(q); return q !== k && wide(p, X) < 0.5 * wide(p, Y) && (way < 0 ? Math.abs(p.hi[X] - s.lo[X]) <= 2 : Math.abs(p.lo[X] - s.hi[X]) <= 2) && shared(p.lo[Y], p.hi[Y], s.lo[Y], s.hi[Y]) > 0 && p.lo[Z] <= s.lo[Z] && p.hi[Z] >= s.hi[Z]; }) ? [parts([k])] : [];
       });
     };
+    /** 여러 부품으로 짠 앞판이면 울거미와 알판으로 가른다 */
+    const woven = (first: readonly number[], along: readonly number[]): Pick<Face, 'odd' | 'why' | 'frame'> & { own: readonly number[] } => {
+      if (first.length === 1 && solids[first[0]!]!.board) return { own: first };
+      // 뒤가 트인 턱에 놓은 유리와 쫄대는 한쪽으로만 닿아, 문에 딸린 것으로 읽힌다: 문의 두께와 네모 안에 든 판이면 문의 것이다
+      const [lo, hi] = [0, 1, 2].map((c) => first.map(S).reduce(([p, q], s) => [Math.min(p, s.lo[c]!), Math.max(q, s.hi[c]!)], [Infinity, -Infinity])).reduce<[number[], number[]]>(([p, q], [a, b]) => [[...p, a!], [...q, b!]], [[], []]);
+      const own = [...first, ...along.filter((k) => solids[k]!.board && [0, 1, 2].every((c) => S(k).lo[c]! > lo[c]! - 0.5 && S(k).hi[c]! < hi[c]! + 0.5))];
+      if (own.some((k) => !solids[k]!.board || aparts[k]!.length !== 1)) return { own, odd: 'frame' };
+      const got = frameOf(own.map(S));
+      return typeof got === 'string' ? { own, odd: 'frame', why: got } : { own, frame: { ...got, own: own.map((k) => aparts[k]![0]!), at: own.map((k) => ({ lo: S(k).lo, hi: S(k).hi })) } };
+    };
     const folded = new Set(fronts.joints.flatMap((j) => [j.a, j.b]));
     for (const x of fronts.leaves) {
       if (x.still) continue;
       const main = x.own[0]!;
-      const one = x.own.length === 1 && solids[main]!.board;
-      const cups = one ? cupsIn(S(main)) : [];
-      const odd = !one || folded.has(x) || x.along.some((k) => large(k, at(main)));
+      const { own: all, ...made } = woven(x.own, x.along);
+      const along = x.along.filter((k) => !all.includes(k));
+      const cups = made.odd ? [] : (made.frame ? made.frame.v.concat(made.frame.h).map((m) => all[m.k]!) : [main]).flatMap((k) => cupsIn(S(k)));
+      const odd = !!made.odd || folded.has(x) || along.some((k) => large(k, at(main)));
       // 경첩도 컵도 없으면 문인지 몸통에 붙인 판(개수대 앞의 덮는 판)인지 모형으로 알 수 없다
-      face(x.own, x.read || cups.length || x.irons.length ? 'door' : 'fixed', { hinge: x.read, hinges: hungOf(x, cups, S, parts), grips: grips(x.along), ...(odd ? { odd: 'frame' as const } : {}) });
+      face(all, x.read || cups.length || x.irons.length ? 'door' : 'fixed', { hinge: x.read, hinges: hungOf(x, cups, S, parts), grips: grips(along), ...made, ...(odd ? { odd: 'frame' as const, frame: undefined } : {}) });
       yield;
     }
     for (const d of fronts.drawers) {
@@ -167,9 +188,10 @@ export function* wallsOf(model: Model, keyOf: (i: number) => string): Generator<
       const rest = [...box, ...d.along.filter((k) => !mine.includes(k))];
       const b = box.map(S);
       const around: Four = [b.reduce((m, s) => Math.min(m, s.lo[X]), Infinity), b.reduce((m, s) => Math.max(m, s.hi[X]), -Infinity), b.reduce((m, s) => Math.min(m, s.lo[Z]), Infinity), b.reduce((m, s) => Math.max(m, s.hi[Z]), -Infinity)];
-      face(front, 'drawer', {
-        grips: grips(mine), box: { own: parts(rest), rails: [...d.rails.map((k) => parts([k])), ...runners(around, main, box, d.rails)], at: around },
-        ...(front.length > 1 || !solids[front[0]!]!.board || d.along.some((k) => large(k, main)) ? { odd: 'frame' as const } : {}),
+      const { own: all, ...made } = woven(front, mine);
+      face(all, 'drawer', {
+        grips: grips(mine.filter((k) => !all.includes(k))), box: { own: parts(rest), rails: [...d.rails.map((k) => parts([k])), ...runners(around, main, box, d.rails)], at: around },
+        ...made, ...(d.along.some((k) => !all.includes(k) && large(k, main)) ? { odd: 'frame' as const, frame: undefined } : {}),
       });
       yield;
     }
@@ -219,6 +241,8 @@ export interface Want {
   cols: boolean;
   /** 경첩과 레일은 그대로 두고 앞판만 */
   hold: boolean;
+  /** 637차: 짠 앞판의 가운데 가로대와 살이 따라갈 것. 없으면 칸의 몫대로 */
+  middle?: Middle;
   /** 덮는 폭과, 컵의 가장자리에서 문 끝까지의 가장 작은 값 */
   lap: N;
   cup: N;
@@ -230,7 +254,8 @@ export interface Near { keys: string[]; axis: 0 | 1; no: number; faces: number[]
 /** 일부러 다른 가로 줄. to: 옆 장의 가장 가까운 줄 */
 export interface Apart { keys: string[]; at: number; to: number; faces: number[]; on: boolean }
 export interface Move { f: number; by: Four; /** 경첩마다 올라갈 만큼 */ ups: number[]; /** 통과 레일이 올라갈 만큼 */ lift: number }
-export interface Fail { why: 'frame' | 'nose' | 'tray' | 'thin' | 'gap' | 'lap' | 'cup' | 'box'; f: number; by: number; g?: number; /** 통: 경첩과 레일을 두거나 옮기는 쪽을 바꾸면 안에 든다 */ swap?: true }
+/** slot(637차): 울거미가 좁혀 와 컵이 홈에 by만큼 모자라게 가까워짐, cell: 짠 앞판의 칸이 by만큼 모자라게 좁아짐 */
+export interface Fail { why: 'frame' | 'nose' | 'tray' | 'thin' | 'gap' | 'lap' | 'cup' | 'box' | 'slot' | 'cell'; f: number; by: number; g?: number; /** 통: 경첩과 레일을 두거나 옮기는 쪽을 바꾸면 안에 든다 */ swap?: true }
 export interface FacePlan {
   joints: Joint[];
   /** 틈의 크기마다 몇 군데 */
@@ -444,7 +469,25 @@ export function planFaces(wall: Wall, want: Want): FacePlan {
     const now = x.at.map((v, k) => v + by[k]!) as Four;
     const least = Math.min(now[1] - now[0], now[3] - now[2]);
     if (least < SLIM) fails.push({ why: 'thin', f, by: SLIM - least });
-    const sideways = x.hinge !== 'up' && x.hinge !== 'down';
+    if (x.frame) {
+      const { v, h, panes } = x.frame;
+      // 칸마다: 마주 보는 두 대가 옮겨 간 다음에도 남아야 한다
+      for (const [own, lo, hi] of [[v, by[0], by[1]], [h, by[2], by[3]]] as const) {
+        const to = spread(own, lo, hi, want.middle ?? 'even');
+        const left = own.slice(1).reduce((m, q, k) => { const p = own[k]!; const was = q.at[0] - p.at[1]; return was < CELL ? m : Math.min(m, was + to.get(q.k)! - to.get(p.k)!); }, Infinity);
+        if (left < CELL) fails.push({ why: 'cell', f, by: CELL - left });
+      }
+      // 컵은 옆으로 가지 않고 울거미의 안쪽 변과 홈이 간다
+      if (sides(x)) for (const c of x.hinges) {
+        if (!c.cup) continue;
+        const left = x.hinge !== 'right';
+        const post = left ? v[0]! : v.at(-1)!;
+        const deep = panes.reduce((m, p) => p.by.reduce((n, q) => (q.m === post.k ? Math.max(n, q.deep) : n), m), 0);
+        const [was, now_] = [0, left ? by[0] : by[1]].map((d) => (left ? post.at[1] + d - deep - c.u - c.r : c.u - c.r - post.at[0] - d - deep)) as [number, number];
+        if (now_ < was - EPS && now_ < 1 - EPS) fails.push({ why: 'slot', f, by: 1 - now_ });
+      }
+    }
+    const sideways = sides(x);
     const ups = x.hinges.map(({ z }) => { if (want.hold || !sideways) return 0; const [m0, m1] = [z - x.at[2], x.at[3] - z]; return Math.abs(m0 - m1) <= 2 ? (by[2] + by[3]) / 2 : m0 < m1 ? by[2] : by[3]; });
     const lift = want.hold ? 0 : by[2];
     moves.push({ f, by, ups, lift });
@@ -479,8 +522,13 @@ export function planFaces(wall: Wall, want: Want): FacePlan {
   };
 }
 
+/** 짠 앞판의 부품마다 네 변이 옮겨 갈 만큼 */
+function piecesOf(f: NonNullable<Face['frame']>, by: Four, middle: Middle): NonNullable<FacesAsk['faces'][number]['frame']> {
+  const way = new Map([...f.v.map((m) => [m.k, 'v'] as const), ...f.h.map((m) => [m.k, 'h'] as const)]);
+  return [...movesOf(f, f.at, by, middle)].map(([k, four]) => ({ i: f.own[k]!, by: four, ...(way.has(k) ? { way: way.get(k)! } : {}) }));
+}
 /** 워커에 맡길 것. 바뀌는 앞판이 든 가구의 부품을 모두 준다: 옮긴 레일이 무엇에 걸리는지 보고, 받침의 구멍을 찾는다 */
-export function facesAsk(model: Model, wall: Wall, { moves }: Pick<FacePlan, 'moves'>): FacesAsk {
+export function facesAsk(model: Model, wall: Wall, { moves }: Pick<FacePlan, 'moves'>, middle: Middle = 'even'): FacesAsk {
   const near = (a: Four, b: Four): boolean => shared(a[0], a[1], b[0], b[1]) > -60 && shared(a[2], a[3], b[2], b[3]) > -60;
   // 옆 장의 앞판까지: 칸막이나 함께 쓰는 옆판의 구멍을 옆 문도 쓰는지 본다
   const nos = new Set(wall.faces.flatMap((x) => (moves.some((m) => near(wall.faces[m.f]!.at, x.at)) ? [x.no] : [])));
@@ -495,7 +543,7 @@ export function facesAsk(model: Model, wall: Wall, { moves }: Pick<FacePlan, 'mo
     faces: wall.faces.flatMap((x, f): FacesAsk['faces'] => {
       if (!nos.has(x.no)) return [];
       const { by, ups, lift } = moves.find((m) => m.f === f) ?? { by: [0, 0, 0, 0] as Four, ups: x.hinges.map(() => 0), lift: 0 };
-      return [{ i: x.i, by, hinges: x.hinges.map((h, n) => ({ at: world(h.u, x.deep[1], h.z), r: h.r, up: ups[n]!, irons: h.irons })), grips: x.grips, ...(x.box && !x.box.lost ? { box: { own: x.box.own, rails: x.box.rails, up: lift } } : {}) }];
+      return [{ i: x.i, by, hinges: x.hinges.map((h, n) => ({ at: world(h.u, x.deep[1], h.z), r: h.r, up: ups[n]!, irons: h.irons })), grips: x.grips, ...(x.box && !x.box.lost ? { box: { own: x.box.own, rails: x.box.rails, up: lift } } : {}), ...(x.frame && !x.odd ? { frame: piecesOf(x.frame, by, middle) } : {}) }];
     }),
   };
 }

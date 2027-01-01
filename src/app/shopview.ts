@@ -1312,7 +1312,8 @@ export class ShopView {
   private soughtText({ was, moved, guess }: Sought, now: string): Mixed {
     if (guess) return ['다른 파일에서 뽑은 이름표라 번호만 맞춰 찾았습니다. 크기를 견준 뒤 표시하세요.'];
     if (was !== undefined) return moved ? mix`이름표를 뽑은 뒤 달라진 부품입니다(이름표 ${F(noText(was))}번 → 지금 ${F(now)}번). 이미 자른 판이면 크기와 구멍을 견준 뒤 표시하세요.` : mix`두 기기의 부품 번호가 다릅니다(이름표 ${F(noText(was))}번 → 이 기기 ${F(now)}번). 같은 한 장입니다.`;
-    return moved ? ['고치기 전 모형에서 뽑은 이름표입니다. 그대로인 부품이라 같은 한 장으로 이어집니다.'] : [];
+    // 637차: 번호가 같아도 그대로인지는 모른다. 이름표에는 크기가 없고, 번호를 이어받지 않은 다른 기기에서는 달라진 부품이 우연히 같은 번호일 수 있다
+    return moved ? ['다른 판의 모형에서 뽑은 이름표를 번호가 같은 한 장으로 이었습니다. 다른 기기에서 뽑은 것이면 크기가 달라졌을 수 있으니, 이름표의 크기와 견준 뒤 표시하세요.'] : [];
   }
   /** 다음에 할 단계: 자르고, 엣지를 붙이고, 가공하고, 조립한 다음 나머지 */
   private nextStage(row: number, m: Mask): Stage | null {

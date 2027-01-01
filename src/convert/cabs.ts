@@ -23,7 +23,7 @@ import { readTree, type TreeView } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
 import type { SkpTreeInfo } from '../meta';
 import type { SkpMaterialStat } from '../scene';
-import { boxOfTris, frontsOf, type FrontAsk, sightFor, type Solid } from './clash';
+import { boxOfTris, frontsOf, type FrontAsk, lidded, sightFor, type Solid } from './clash';
 import { BARE } from './finish';
 import { fitScene } from './fit';
 import { triCount } from './meshfile';
@@ -430,9 +430,11 @@ function dressed(scene: Scene3d, puts: readonly Put[], no: readonly Int32Array[]
     const { push } = ask.walls![own]!;
     if (ell) return ell.long + push;
     const l = atCorner(own, high);
-    const deep = atCorner((1 - own) as 0 | 1, high).reduce((m, k) => Math.max(m, units[k]!.box.v1), 0);
+    // 637차: 이 줄의 깊이는 손잡이가 아니라 앞면까지다. 필러가 거기 서고, 화면의 셈(runview.ts)도 그렇다. 전에는 손잡이만큼 더 본 데에 깊은 장이 있으면 필러가 옆 줄의 앞면에서 떨어졌다
+    const deep = atCorner((1 - own) as 0 | 1, high).reduce((m, k) => Math.max(m, units[k]!.face), 0);
     const span = reach(deep, l.reduce((m, k) => Math.max(m, units[k]!.box.v1), 0), tilt);
-    const near = l.filter((k) => fromCorner(own, nearEnd(own) ? units[k]!.box.u1 : units[k]!.box.u0) < span);
+    // 깊이가 끝나는 데에서 꼭 시작하는 장은 들지 않는다
+    const near = l.filter((k) => fromCorner(own, nearEnd(own) ? units[k]!.box.u1 : units[k]!.box.u0) < span - 0.05);
     return (near.length ? near : l).reduce((m, k) => Math.max(m, units[k]!.face), 0);
   };
   for (const { from, to, open, row, wall = 0, high = false, corner: touches, ends = [true, true] as [boolean, boolean] } of ask.spans) {
@@ -561,7 +563,8 @@ function opened({ body }: Put, no: Int32Array, parts: readonly Placed[], all: Re
   const r = frontsOf(sight, ask);
   let x = r.next();
   while (!x.done) x = r.next();
-  return { sight, fronts: x.value };
+  // 637차: 상자보다 아주 큰 앞판도 그 서랍의 것이다(점검 · 경첩과 같게). 전에는 좁은 서랍장의 앞판을 여닫이로 보아, 귀에서 문이 열릴 자리만큼 필러를 넓게 잡았다
+  return { sight, fronts: lidded({ ask, sight, fronts: x.value }, () => false).fronts };
 }
 
 /** 지은 장면에서 부품을 찾는다. 크기 바꾸기 · 마감 · 벽에 맞추기를 함께 물었으면 이 장면에 한다 */

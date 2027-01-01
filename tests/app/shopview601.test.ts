@@ -205,6 +205,10 @@ describe('601차: 작업장 화면', () => {
     expect([a.texts('.shop-said'), a.box().querySelector('.shop-one') !== null]).toEqual([['이 앱의 이름표가 아닌 QR입니다.'], true]);
     seek(tagText({ ...tag, file: 'DEADBEEF', path: '12345678' }));
     expect(a.texts('.shop-said')[0]).toContain('이 모형에 없는 부품입니다.');
+    // 637차: 다른 판의 이름표가 번호까지 같아도, 이름표에는 크기가 없어 그대로인 부품이라고 잘라 말하지 않는다
+    a.furn.tagger = () => ({ of: () => tag, find: () => ({ row, nth: 3, moved: true }) });
+    seek(tagText({ ...tag, file: 'DEADBEEF', path: '12345678' }));
+    expect(a.box().textContent).toContain('이름표의 크기와 견준 뒤 표시하세요.');
   });
   it('619차: 단계를 더하면 따로 표시하고, 남은 것의 표에 몇째까지 나온다. 없애면 그것만 한 부품은 자른 것으로 남는다', async () => {
     const a = await open();
