@@ -335,7 +335,9 @@ const VOID_SITES: Record<string, How> = {
   'platesview.ts this.toggleInside': { n: 2, inner: [['src/app/platesview.ts', 'getInside', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'insideview.ts this.run': { n: 5, inner: [['src/app/insideview.ts', 'look', /await this\.host\.make\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = \[FAILED\];/]] },
   // 639차: 서랍의 줄을 고치기 +1(〃)
-  'insideview.ts this.edit': { n: 6, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  // 640차: 문을 서랍으로 · 되돌리기 +2(〃), 레일을 철물로 세기(try·catch — 까닭은 답의 자리에)
+  'insideview.ts this.adopt': { n: 1, inner: [['src/app/insideview.ts', 'adopt', /try \{[\s\S]*await goods\?\.adopt\(own\)[\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'insideview.ts this.edit': { n: 8, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
   'insideview.ts this.pickUnit': { n: 1, inner: [['src/app/insideview.ts', 'look', /\} catch \(e\) \{[\s\S]*this\.failed = \[FAILED\];/]] },
   'insideview.ts this.tryOut': { n: 1, inner: [['src/app/insideview.ts', 'makeNow', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
   'insideview.ts this.build': { n: 2, inner: [['src/app/insideview.ts', 'makeNow', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/], ['src/app/platesview.ts', 'gatherViews', /await pool\.gather\([\s\S]*\} catch \(e\) \{/]] },

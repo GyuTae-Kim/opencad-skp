@@ -666,6 +666,8 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/insideview.ts this.part other:m→Property', '더하고 뺀 부품의 이름 — put(mixText)으로만(insideview639)'],
   ['src/app/insideview.ts this.part other:m→prop:m', '〃'],
   ['src/app/insideview.ts this.part other:call:joinMixed#0', '본보기로 쓸 서랍의 이름 — 고르는 칸이 mixText로 옮긴다(insideview639)'],
+  // 640차: 뗄 문의 이름(양문이면 둘) — put(mixText)으로만
+  ['src/app/insideview.ts this.part ret:return:doorName', '문의 이름 — put(mixText)으로 옮겨 적는다(insideview640)'],
   // 637차: 짠 문의 홈과 장부 — 부품의 이름(frontview.ts와 같은 꼴)
   ['src/app/doorview.ts this.part ret:return:part', '까닭과 살필 것의 부품 이름 — sizetext.ts가 put(mixText)으로 옮겨 틀에 끼움(doors637)'],
   ['src/app/doorview.ts this.part ret:return:iron', '〃(철물로 묶이지 않은 것의 이름)'],

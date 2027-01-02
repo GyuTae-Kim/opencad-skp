@@ -150,7 +150,7 @@ describe('638차: 얼마나 옮길지', () => {
     expect([many.drops, many.adds, many.lifts]).toEqual([[8], [{ like: 8, left: 0, right: 1, z: 420 }], []]);
   });
   it('넣은 것을 그대로 기억하고, 깨진 것은 버린다', () => {
-    const k: KeptInside = { unit: 2, shelves: { a: 300.5 }, off: ['b'], posts: { c: -40 }, adds: [{ cell: 'x|y|z', like: 'a', z: 120 }], least: 250, stacks: { 'x|y|q': { tall: { p: 180.5 }, off: ['q'], adds: [{ like: 'p', on: '', tall: null }, { like: 'p', on: 'p', tall: 120 }], gap: 3, even: true, snap: true } } };
+    const k: KeptInside = { unit: 2, shelves: { a: 300.5 }, off: ['b'], posts: { c: -40 }, adds: [{ cell: 'x|y|z', like: 'a', z: 120 }], least: 250, stacks: { 'x|y|q': { tall: { p: 180.5 }, off: ['q'], adds: [{ like: 'p', on: '', tall: null }, { like: 'p', on: 'p', tall: 120, box: 90 }], gap: 3, even: true, snap: true, box: { p: 100.5 }, top: true } } };
     expect([readInside(JSON.parse(JSON.stringify(packInside(k)))), readInside(null), readInside({ s: { a: '3' }, a: [['x', 'y', -1]], l: -2, o: [3] })]).toEqual([k, null, null]);
   });
 });

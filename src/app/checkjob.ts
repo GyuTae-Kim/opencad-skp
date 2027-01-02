@@ -198,6 +198,8 @@ export class LastRun {
 export async function modelFor(d: SkpDoc, list: PlateList, furn: FurnView, goods: Goods, alive: () => boolean): Promise<Model | null> {
   const sign = JSON.stringify([furn.sidesSign, document.documentElement.lang, goods.map((x) => [mixText(x.name), x.own])]);
   const { units } = furn;
+  // 640차: 철물로 셀 것을 고치면 부품의 번호가 다시 매겨지는데, 철물은 아직 앞의 번호다. 곧 새 목록이 와 처음부터 다시 센다
+  if (goods.some((x) => x.own.some((i) => i >= furn.aparts.length))) return null;
   const had = made.get(furn);
   if (had && had.list === list && had.units === units && had.sign === sign) return had.model;
   const model = (await pace(modelOf(d, list, furn, goods), alive)) ?? null;

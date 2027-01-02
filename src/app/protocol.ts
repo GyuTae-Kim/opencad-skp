@@ -323,7 +323,7 @@ export type FaceReport = SizeReport & { halts: FaceHalt[]; drilled: { i: number;
 /** 638차: 장 안의 선반 · 서랍 · 칸막이 바꾸기(convert/inside.ts). 부품은 apartsOf의 차례, 길이는 앞에서 본 mm다 */
 export interface InsideAsk extends Pick<SizeAsk, 'right' | 'front' | 'own' | 'irons'> {
   /** 문짝마다 그 부품과 함께 도는 것 · 경첩, 경첩을 단 쪽(모르면 null) */
-  leaves: { own: number[]; irons: number[]; side: 'left' | 'right' | null }[];
+  leaves: { own: number[]; irons: number[]; side: 'left' | 'right' | null; /** 640차: 문의 판만(손잡이를 뺀 것), still: 미는 문이나 걸레받이처럼 도는 문이 아닌 것 */ front?: number[]; still?: true }[];
   /** 서랍마다 통과 앞판, 레일 */
   drawers: number[][];
   /** 선반이 올라갈 만큼과 칸막이가 오른쪽으로 갈 만큼 */
@@ -337,7 +337,7 @@ export interface InsideAsk extends Pick<SizeAsk, 'right' | 'front' | 'own' | 'ir
   /** 본보기로 쓸 서랍이 든 다른 가구 */
   guests?: (Pick<SizeAsk, 'right' | 'front' | 'own' | 'irons'> & { leaves: number[][]; trays: InsideTray[] })[];
   /** 쌓인 서랍을 이렇게. at: 그 줄에 처음부터 있던 서랍 하나(trays의 차례), drawers: 밑에서 위로. n: 처음의 것이면 그 서랍, 더한 것이면 null, like: 본보기(guests의 몇째 · 이 가구면 −1, 그 가구의 몇째 서랍), z · tall: 앞판의 밑(가구의 밑에서)과 높이. snap: 줄 구멍에 단 레일이면 통만 가까운 구멍에 맞춘다 */
-  stacks?: { at: number; drawers: { n: number | null; like: [guest: number, n: number]; z: number; tall: number }[]; snap?: true }[];
+  stacks?: { at: number; drawers: { n: number | null; like: [guest: number, n: number]; z: number; tall: number; /** 640차: 통의 새 높이(없으면 본보기의 것) */ box?: number }[]; snap?: true; /** 640차: 높이를 바꾼 통의 위쪽 구멍은 위 끝을 따라간다 */ top?: true; /** 640차: 문을 떼고 그 자리에 쌓는 것이면 그 자리(InsideReport.doors의 차례). 그때 at은 −1이다 */ door?: number }[];
 }
 /** front: 덧댄 앞판(없으면 통의 앞이 앞판이다), box: 통의 부품, odd: 울거미로 짠 앞판이라 높이를 바꾸지 못한다 */
 export interface InsideTray { front: number[]; box: number[]; rails: number[][]; grips: number[][]; odd?: 'frame' }
@@ -345,9 +345,11 @@ export interface InsideTray { front: number[]; box: number[]; rails: number[][];
  * 옮기지 못하거나 지을 수 없는 까닭. i의 것이 j 때문에, by: 몇 mm인가.
  * post: j가 그 위에 서거나 밑에 매달림, drawer: 서랍이나 레일이 곁에 있음, hinge: 문을 단 판임, iron: 다른 판에도 닿은 철물, tilt: 비스듬하거나 판이 아니라 늘리지 못함, raster: 줄 구멍에서 벗어남, both: 두 선반이 함께 쓰는 구멍이라 따로 못 감,
  * 639차(서랍) tray: 통이 위아래의 앞판이나 가로대(j)에 by만큼 걸려 나오지 못함, wall: 양옆에 레일을 달 판이 없음, frame: 짠 앞판, beam: 서랍 사이의 가로대가 있는 데와 없는 데가 섞임, plain: 본보기에 레일의 구멍이 없거나 앞판의 꼴이 다름, lid: 통의 바로 앞에 붙은 판(j)이 이 서랍의 앞판인지 문인지 알 수 없음, over: 가로대의 끝이나 레일(i)이 옆판(j)에 난 다른 구멍을 덮음, grip: 앞판의 높이가 달라져 손잡이 나사의 자리를 통의 앞널이 by만큼 막음,
+ * 640차 part: 문이 칸의 폭을 by만큼 덜 덮음(나란한 문과 높이가 달라 따로 읽힘), web: 판의 맞은편 면에서 판 구멍과 바닥이 맞닿음(남는 살 by), back: 칸이 얕아 통의 뒤가 그 판(j)에 by만큼 걸림,
+ * 640차(통의 높이) comb: 위 끝까지 이어진 이음(도브테일 · 핑거)이나 따기가 있어 나눠 맞출 데가 없음, low: 통을 낮추면 그것이 by만큼 걸림(밑판의 홈 · 레일 · 통 속의 칸막이),
  * out: 구멍이 판 밖으로 나감, hit: 구멍끼리 겹침, bite: 걸림, cover: 선반의 끝이 다른 구멍을 덮음, face: 구멍을 낼 평평한 자리가 없음, deep: 판이 얇아 구멍이 뚫고 나감, open: 메울 수 없는 홈, room: 칸이 없어짐
  */
-export interface InsideHalt { why: 'tray' | 'grip' | 'wall' | 'frame' | 'beam' | 'plain' | 'over' | 'lid' | 'post' | 'drawer' | 'hinge' | 'iron' | 'tilt' | 'raster' | 'both' | 'out' | 'hit' | 'bite' | 'cover' | 'face' | 'deep' | 'open' | 'room'; i: number; j?: number; by: number }
+export interface InsideHalt { why: 'back' | 'part' | 'web' | 'comb' | 'low' | 'tray' | 'grip' | 'wall' | 'frame' | 'beam' | 'plain' | 'over' | 'lid' | 'post' | 'drawer' | 'hinge' | 'iron' | 'tilt' | 'raster' | 'both' | 'out' | 'hit' | 'bite' | 'cover' | 'face' | 'deep' | 'open' | 'room'; i: number; j?: number; by: number }
 /** 장 안을 읽은 것. 높이는 가구의 밑에서, 가로는 가구의 왼쪽 끝에서 잰다 */
 export interface InsideShelf {
   i: number;
@@ -390,8 +392,12 @@ export interface InsideCell {
 export interface InsideDrawer { n: number; i: number; z: number; tall: number; box: [number, number]; size: [number, number, number]; gaps: [number, number]; joint: 'row' | 'bore' | 'none'; step?: number; holes: number; rails: number; grips: number; nose?: true }
 /** 같은 두 판 사이에 쌓인 서랍(밑에서 위로). at: 앞판이 차지한 네모, gap: 앞판 사이의 틈(모르면 null), mixed: 틈이 저마다 다르면 가장 좁은 것과 넓은 것, beams: 사이마다의 가로대의 수, bars: 그 부품들 */
 export interface InsideStack { left: number; right: number; drawers: number[]; at: [number, number, number, number]; gap: number | null; mixed?: [number, number]; beams: number; bars: number[]; held?: InsideHalt }
+/** 640차: 문이 덮은 자리 하나. i: 문짝마다의 첫 부품, at: 문이 덮은 네모, gap: 양문 사이의 틈, plates: 메울 구멍의 수, shared · rowed · odd: 두는 구멍(다른 문과 함께 씀 · 줄 구멍 · 무엇의 것인지 모름), bare: 경첩과 컵을 그리지 않음, irons: 떼는 철물 */
+export interface InsideDoorway { i: number[]; left: number; right: number; at: [number, number, number, number]; gap: number | null; plates: number; shared: number; rowed: number; odd: number; bare: boolean; irons: number; held?: InsideHalt }
+/** 640차: 메울 구멍 하나(이미 깎은 판에). axis: 판의 두께가 그 쪽, at: 판의 면에서 본 자리 둘(앞이나 왼쪽 끝에서, 밑이나 앞 끝에서), d · deep: 지름과 깊이, size: 둥글지 않은 것의 두 길이 */
+export interface InsidePlug { i: number; axis: 0 | 1 | 2; at: [number, number]; d: number; deep: number; through: boolean; size?: [number, number] }
 /** read: 처음 모형의 칸들. moved · added · dropped: 한 일(부품의 수), drilled: 판마다 옮기거나 더하거나 메운 구멍, overs: 문의 변(j)이 그 앞에 있는 칸막이(i), fresh: 구성 나무의 끝에 더한 부품마다의 본보기 */
-export type InsideReport = SizeReport & { halts: InsideHalt[]; shelves: InsideShelf[]; posts: InsidePost[]; cells: InsideCell[]; size0: [number, number, number]; drilled: { i: number; moved: number; made: number; shut: number }[]; longer: { i: number; was: number; now: number }[]; overs: { i: number; j: number; by: number }[]; fresh: number[]; /** 639차 */ drawers: InsideDrawer[]; stacks: InsideStack[]; /** 통만 줄 구멍에 맞춘 것: 앞판에서 옮겨 간 만큼 */ slips: { i: number; by: number }[]; /** 뺀 부품 */ went: number[] };
+export type InsideReport = SizeReport & { halts: InsideHalt[]; shelves: InsideShelf[]; posts: InsidePost[]; cells: InsideCell[]; size0: [number, number, number]; drilled: { i: number; moved: number; made: number; shut: number }[]; longer: { i: number; was: number; now: number }[]; overs: { i: number; j: number; by: number }[]; fresh: number[]; /** 639차 */ drawers: InsideDrawer[]; stacks: InsideStack[]; /** 통만 줄 구멍에 맞춘 것: 앞판에서 옮겨 간 만큼 */ slips: { i: number; by: number }[]; /** 뺀 부품 */ went: number[]; /** 640차: 통의 높이를 바꾼 서랍(i: 앞판)과, 위 끝에서 가장 가까운 구멍까지 */ talls: { i: number; was: number; now: number; near: number | null }[]; doors: InsideDoorway[]; plugs: InsidePlug[]; /** 새 앞판의 앞면이 떼어 낸 문의 앞면보다 나온 만큼 */ proud: { i: number; by: number }[]; /** 레일의 구멍이 그려져 있지 않은 본보기(앞판) */ bare: number[] };
 /** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */
 export interface FitAsk {
   /** 더할 판: 앞면의 고리와 앞이 보는 쪽, 두께(mm). mat: 재질의 이름(빈 글이면 칠하지 않음), color: 파일에 없는 재질의 색 */

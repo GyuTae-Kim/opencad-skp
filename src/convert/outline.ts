@@ -615,7 +615,8 @@ export function linesOf(scene: Scene3d, nodes: ReadonlySet<number>): Lines {
   const out: Lines = new Map();
   const nm = scene.meshes.length;
   const curves = readFaceIndex(scene).segmentCurves;
-  const own = scene.lines.flatMap((l, i): MeshScope['parts'] => (/^skp-(?:soft|(?:hidden-|reveal-)?edges)-\d+$/.test(l.id) ? [[nm + i, null]] : []));
+  // 640차: 크기나 안을 바꿔 다시 짠 묶음에는 이름 뒤에 ~size가 붙는다(resize.ts). 그것을 빼면 원의 번호를 잃어, 8각으로 그린 구멍이 지은 가구에서 네모난 홈으로 읽혔다
+  const own = scene.lines.flatMap((l, i): MeshScope['parts'] => (/^skp-(?:soft|(?:hidden-|reveal-)?edges)-\d+(?:~size)*$/.test(l.id) ? [[nm + i, null]] : []));
   for (const [item, list] of pieces(scene, runTree(scene), own)) {
     const { id, positions: P, origin: o } = scene.lines[item - nm]!;
     const cls = id.startsWith('skp-soft-') ? 1 : id.startsWith('skp-hidden-') ? 2 : 0;

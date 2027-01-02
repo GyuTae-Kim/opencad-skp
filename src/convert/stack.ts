@@ -5,16 +5,20 @@
  * - 서랍이 차지한 자리(zone): 덧댄 앞판의 밑과 위. 앞판이 따로 없는 안쪽 서랍은 통의 밑과 위다. 통과 레일은 앞판의 밑을 따라간다
  * - 레일의 구멍(claims): 통의 바로 옆에 선 판에서 통 쪽을 보는 구멍 가운데 그 서랍의 높이에 난 것. 다른 판이 덮은 것(선반의 다보)과 문의 컵 곁에 난 것(경첩의 받침)은 아니다. 앞뒤로 늘어선 줄이면 컵 곁에 있어도 레일의 것이다
  * - 줄 구멍(ROWED보다 촘촘하게 서랍의 수보다 많이 늘어선 것)에 단 레일은 간격의 배수만큼만 옮긴다(raster). 사람이 고르면 통만 가까운 구멍에 맞추고 앞판에서 통의 자리가 달라진다(snap)
- * - 더한 서랍은 본보기의 사본이다. 통의 높이와 꼴, 양옆의 틈, 레일의 구멍이 통에서 어디에 있는지는 본보기의 것이고, 폭은 그 칸에, 앞판의 폭은 그 줄의 앞판에 맞춘다. 통의 높이는 바꾸지 않는다
+ * - 더한 서랍은 본보기의 사본이다. 통의 높이와 꼴, 양옆의 틈, 레일의 구멍이 통에서 어디에 있는지는 본보기의 것이고, 폭은 그 칸에, 앞판의 폭은 그 줄의 앞판에 맞춘다
+ * - 640차: 통의 높이를 넣으면 통의 네 널의 위 끝만 옮긴다(boxtall.ts). 높이는 먼저, 낮추는 것은 앞판과 손잡이를 옮긴 다음에: 도중에 손잡이 구멍이 널 밖으로 나가지 않는다
+ * - 640차: 문을 떼고 그 자리에 서랍을 쌓는 것도 여기서 한다(swap.ts가 읽은 자리). 앞판의 폭은 문의 것이고 뒷면은 문의 뒷면에 맞춘다. 새 서랍과 겹치는 선반은 함께 뺀다
  * - 통과 옆판 사이나 통의 밑에 레일로 알아보지 못한 것이 끼어 있으면(덧댐목, 철물로 세지 않은 레일) 서랍만 옮기지 않는다(post)
  * - 통은 위아래의 앞판과 가로대 사이로 나와야 한다: 처음보다 더 걸치면 몇 mm인지 말하고 짓지 않는다(tray)
  * - 일의 양: 서랍의 수 × 옆판의 구멍의 수, 나머지는 inside.ts의 것
  */
 import type { FaceReport, InsideAsk, InsideDrawer, InsideHalt, InsideStack } from '../app/protocol';
+import { boxTall } from './boxtall';
 import { overlap } from './clash';
 import { faceShifts } from './fronts';
 import type { V3 } from './remesh';
 import { type Body, type Box, boxOf, featuresOf, hull, loopsOf, shiftAll, type Sight, type Resized } from './resize';
+import type { Doorway } from './swap';
 
 type Axis = 0 | 1 | 2;
 export interface Hole { k: number; ids: number[]; box: Box; open?: number[] }
@@ -32,11 +36,11 @@ export interface Room { bodies: readonly Body[]; box: (k: number) => Box; holesO
 export interface Tray { front: number[]; box: number[]; rails: number[][]; grips: number[][]; odd?: 'frame' }
 export interface Chest extends Tray { n: number; /** 차지한 높이 */ zone: [number, number]; /** 통의 네모와, 그린 레일까지 */ shell: Box; gear: Box; sides: [number, number]; claims: Hole[]; /** 줄 구멍에 단 것이면 그 간격 */ step: number | null; held?: Omit<InsideHalt, 'i'> }
 
-const upright = (b: Body, box: Box): boolean => b.row >= 0 && b.iron < 0 && b.still[0] && !b.still[2] && long(box, 2) >= 80 && long(box, 1) >= 80;
+export const upright = (b: Body, box: Box): boolean => b.row >= 0 && b.iron < 0 && b.still[0] && !b.still[2] && long(box, 2) >= 80 && long(box, 1) >= 80;
 /** 왼쪽(0)이나 오른쪽(1) 판의 서랍 쪽에 있나: 칸막이 너머의 것은 아니다 */
 const within = (o: Box, side: Box, e: 0 | 1): boolean => (e ? o[0][0] < side[0][0] - 1 : o[1][0] > side[1][0] + 1);
 /** 같은 간격으로 촘촘히 늘어선 줄 */
-function runOf(h: Hole, list: readonly Hole[]): { step: number; list: Hole[] } | null {
+export function runOf(h: Hole, list: readonly Hole[]): { step: number; list: Hole[] } | null {
   const kin = list.filter((q) => ([0, 1, 2] as const).every((c) => Math.abs(long(q.box, c) - long(h.box, c)) < 0.2) && ([0, 1] as const).every((c) => Math.abs(mid(q.box, c) - mid(h.box, c)) < 0.3)).sort((p, q) => mid(p.box, 2) - mid(q.box, 2));
   const n = kin.indexOf(h);
   for (const way of [1, -1] as const) {
@@ -168,6 +172,10 @@ export function toldOf(room: Room, chests: readonly Chest[], piles: readonly Pil
   return { drawers, stacks };
 }
 
+/** 통의 뒤를 막는 판까지: 그 자리의 뒤에 선 얇은 판의 앞면 가운데 가장 앞의 것 */
+function backOf({ bodies, box, boards }: Pick<Room, 'bodies' | 'box' | 'boards'>, [l, r]: readonly [number, number], from: number, [z0, z1]: readonly [number, number]): { k: number; y: number } | null {
+  return boards.reduce<{ k: number; y: number } | null>((m, k) => { const b = box(k); const thin = (x: Body): boolean => x.still[1] && !x.still[2]; return thin(bodies[k]!) && b[0][1] > from && Math.min(b[1][0], box(r)[0][0]) - Math.max(b[0][0], box(l)[1][0]) > 5 && Math.min(b[1][2], z1) - Math.max(b[0][2], z0) > 5 && (!m || b[0][1] < m.y) ? { k, y: b[0][1] } : m; }, null);
+}
 /** 통의 앞을 막고 선 판인가: 겹친 높이 */
 const blocks = (shell: Box, b: Box): number => (lap(shell, b, 0) > 1 && b[1][1] <= shell[0][1] + EPS ? lap(shell, b, 2) : 0);
 /** 앞판을 뚫은 구멍(손잡이 나사)의 바로 뒤를 통의 널이 막은 만큼: 그 널에 맞는 구멍이 없는 것 */
@@ -196,11 +204,13 @@ export interface Tools {
   tell: (k: number, what: 'moved' | 'made' | 'shut') => void;
   /** 처음의 삼각형 */
   drawn: readonly Float64Array[];
+  /** 640차: 선반마다 그 두 판과, 딸린 것까지의 네모 */
+  shelves: readonly { i: number; sides: readonly [number, number]; box: Box }[];
 }
 export interface Guest { room: Room; chests: Chest[]; drawn: readonly Float64Array[] }
 /** 본보기의 구멍 하나가 놓일 데 */
 interface Hung { h: Hole; from: Body; host: number; by: V3; l: Live }
-interface Live { c: Chest | null; /** 더한 것이면 본보기 */ like: Chest; room: Room; drawn: readonly Float64Array[]; parts: Tray; zone: [number, number]; /** 통이 본보기의 자리에서 옮겨 갈 만큼 */ up: number; dz: number; slip: number; sides: [number, number]; /** 본보기에서 처음부터 통의 앞을 막던 만큼과, 앞널이 손잡이 나사의 자리를 막던 만큼 */ was: { blocked: number; shut: number } }
+interface Live { c: Chest | null; /** 더한 것이면 본보기 */ like: Chest; room: Room; drawn: readonly Float64Array[]; parts: Tray; zone: [number, number]; /** 통이 본보기의 자리에서 옮겨 갈 만큼 */ up: number; /** 640차: 통의 위 끝이 밑에서 더 올라갈 만큼 */ grow: number; dz: number; slip: number; sides: [number, number]; /** 본보기에서 처음부터 통의 앞을 막던 만큼과, 앞널이 손잡이 나사의 자리를 막던 만큼 */ was: { blocked: number; shut: number } }
 /** 서랍의 몫 하나: inside.ts의 걸음마다 불린다 */
 export class Restack {
   /** 가로대를 옮기고 빼고 더할 것: inside.ts가 선반처럼 다룬다 */
@@ -215,15 +225,18 @@ export class Restack {
   /** 더한 부품 → 본보기의 부품과 그 서랍 */
   private readonly from = new Map<number, { p: number; l: Live }>();
 
-  constructor(private readonly bodies: Body[], private readonly room: Room, private readonly chests: readonly Chest[], piles: readonly Pile[], guests: readonly Guest[], ask: NonNullable<InsideAsk['stacks']>, [, Z0]: readonly [number, number], private readonly t: Tools) {
+  constructor(private readonly bodies: Body[], private readonly room: Room, private readonly chests: readonly Chest[], piles: readonly Pile[], guests: readonly Guest[], ask: NonNullable<InsideAsk['stacks']>, [, Z0]: readonly [number, number], private readonly t: Tools, ways: readonly Doorway[] = []) {
     const no = (k: number): number => bodies[k]!.i;
     const head = (c: Chest): number => no(c.front[0] ?? c.box[0]!);
     for (const s of ask) {
       const had = new Set(s.drawers.flatMap((d) => (d.n === null ? [] : [d.n])));
-      const pile = piles.find((p) => p.chests.some((c) => c.n === s.at));
-      if (!pile) { t.halt('wall', bodies[0]!.i); continue; }
-      if (pile.held) { t.halt(pile.held.why, pile.held.i, pile.held.by, pile.held.j); continue; }
-      const { chests: old, beams } = pile;
+      const way = s.door === undefined ? null : ways[s.door];
+      const pile = way ? null : piles.find((p) => p.chests.some((c) => c.n === s.at));
+      if (!pile && !way) { t.halt('wall', bodies[0]!.i); continue; }
+      if (pile?.held) { t.halt(pile.held.why, pile.held.i, pile.held.by, pile.held.j); continue; }
+      if (way?.held) { t.halt(way.held.why, no(way.gone[0]!), way.held.by, way.held.j); continue; }
+      if (way) this.doors.push(way);
+      const { chests: old, beams, sides } = pile ?? { chests: [], beams: [], sides: way!.sides };
       for (const c of old) if (!had.has(c.n)) this.gone.push(c);
       // ── 가로대: 틈의 가운데에서 잰 자리를 지킨다 ──
       const centre = (a: readonly [number, number], b: readonly [number, number]): number => (a[1] + b[0]) / 2;
@@ -232,55 +245,89 @@ export class Restack {
       for (let j = 0; j < Math.max(zones.length - 1, beams.length); j++) {
         const at = j + 1 < zones.length ? centre(zones[j]!, zones[j + 1]!) : null;
         if (j < beams.length) beams[j]!.forEach((k, e) => { if (at === null) this.drops.push(no(k)); else this.lifts.push({ i: no(k), by: at + off[j]![e]! - mid(room.box(k), 2) }); });
-        else if (at !== null) beams.at(-1)?.forEach((k, e) => this.adds.push({ like: no(k), left: no(pile.sides[0]), right: no(pile.sides[1]), z: at + off.at(-1)![e]! - long(room.box(k), 2) / 2 - Z0, name: '' }));
+        else if (at !== null) beams.at(-1)?.forEach((k, e) => this.adds.push({ like: no(k), left: no(sides[0]), right: no(sides[1]), z: at + off.at(-1)![e]! - long(room.box(k), 2) / 2 - Z0, name: '' }));
       }
       // ── 서랍 ──
-      const model = old[0]!;
-      const face = model.front.length ? hull(model.front.map(room.box)) : null;
+      const model = old[0];
+      const face = way ? way.zone : model!.front.length ? hull(model!.front.map(room.box)) : null;
+      /** 통이 설 자리의 좌우: 위아래의 앞판을 찾는 데 쓴다 */
+      const span = model ? model.shell : way!.zone;
       s.drawers.forEach((d, slot) => {
         const own = d.n === null ? null : old.find((c) => c.n === d.n);
         const guest = d.like[0] < 0 ? null : guests[d.like[0]];
         const like = own ?? (guest ? guest.chests : chests).find((c) => c.n === d.like[1]);
-        if (own === undefined || !like) return t.halt('wall', head(model));
+        if (own === undefined || !like) return t.halt('wall', model ? head(model) : no(way!.gone[0]!));
         const r = own || !guest ? room : guest.room;
         if (!own && (like.held || !!like.front.length !== !!face)) return t.halt(like.held?.why ?? 'plain', r.bodies[like.front[0] ?? like.box[0]!]!.i, 0);
         const zone = zones[slot]!;
         const dz = zone[0] - like.zone[0];
-        const l: Live = { c: own, like, room: r, drawn: own || !guest ? t.drawn : guest.drawn, parts: like, zone, up: dz, dz, slip: 0, sides: pile.sides, was: { blocked: r.boards.reduce((m, k) => Math.max(m, blocks(like.shell, r.box(k))), 0), shut: shutBy(like, r.box, r.holesOf).by } };
-        if (!like.front.length && Math.abs(zone[1] - zone[0] - like.zone[1] + like.zone[0]) > 0.05) return t.halt('tray', head(like), Math.abs(zone[1] - zone[0] - like.zone[1] + like.zone[0]));
+        const grow = d.box === undefined ? 0 : d.box - long(like.shell, 2);
+        /** 통과 그린 레일의 밑과 위 */
+        const gear: [number, number] = [like.gear[0][2], Math.max(like.shell[1][2] + grow, like.gear[1][2] > like.shell[1][2] + EPS ? like.gear[1][2] : -Infinity)];
+        const l: Live = { c: own, like, room: r, drawn: own || !guest ? t.drawn : guest.drawn, parts: like, zone, up: dz, grow, dz, slip: 0, sides, was: { blocked: r.boards.reduce((m, k) => Math.max(m, blocks(like.shell, r.box(k))), 0), shut: shutBy(like, r.box, r.holesOf).by } };
+        if (!like.front.length && Math.abs(zone[1] - zone[0] - like.zone[1] + like.zone[0] - grow) > 0.05) return t.halt('tray', head(like), Math.abs(zone[1] - zone[0] - like.zone[1] + like.zone[0] - grow));
         // 줄 구멍에 단 레일: 간격의 배수만큼만
-        const inner = ([0, 1] as const).map((e) => (e ? room.box(pile.sides[1])[0][0] - r.box(like.sides[1])[0][0] : room.box(pile.sides[0])[1][0] - r.box(like.sides[0])[1][0])) as [number, number];
-        const dy = own ? 0 : face ? face[1][1] - hull(like.front.map(r.box))[1][1] : model.shell[0][1] - like.shell[0][1];
+        const inner = ([0, 1] as const).map((e) => (e ? room.box(sides[1])[0][0] - r.box(like.sides[1])[0][0] : room.box(sides[0])[1][0] - r.box(like.sides[0])[1][0])) as [number, number];
+        const dy = own ? 0 : face ? face[1][1] - hull(like.front.map(r.box))[1][1] : model!.shell[0][1] - like.shell[0][1];
         if (like.step !== null) {
-          const fits = like.claims.length ? this.rowed(like, pile.sides, dz, dy, s.snap ? this.reach(zones, slot, like, model) : null) : 0;
+          const fits = like.claims.length ? this.rowed(like, sides, dz, dy, s.snap ? this.reach(zones, slot, gear, span) : null) : 0;
           if (fits === null) return t.halt('raster', head(like), this.off);
           l.slip = fits;
           l.up = dz + fits;
-        } else if (!own) for (const h of like.claims) { const e = h.k === like.sides[0] ? 0 : 1; this.hung.push({ h, from: t.copied(r.bodies[h.k]!), host: pile.sides[e], by: [inner[e], dy, dz], l }); }
-        if (!own && !like.claims.length && !like.rails.length && model.claims.length) return t.halt('plain', r.bodies[like.front[0] ?? like.box[0]!]!.i, 0);
+        } else if (!own) for (const h of like.claims) { const e = h.k === like.sides[0] ? 0 : 1; this.hung.push({ h, from: t.copied(r.bodies[h.k]!), host: sides[e], by: [inner[e], dy, dz], l }); }
+        if (!own && !like.claims.length && !like.rails.length && model?.claims.length) return t.halt('plain', r.bodies[like.front[0] ?? like.box[0]!]!.i, 0);
         // 레일을 달 판이 거기까지 있나
-        const short = pile.sides.reduce((m, k) => Math.max(m, room.box(k)[0][2] - like.shell[0][2] - l.up, like.shell[1][2] + l.up - room.box(k)[1][2]), 0);
-        if (short > 1) return t.halt('wall', r.bodies[like.front[0] ?? like.box[0]!]!.i, short, no(pile.sides[0]));
+        const short = sides.reduce((m, k) => Math.max(m, room.box(k)[0][2] - like.shell[0][2] - l.up, like.shell[1][2] + grow + l.up - room.box(k)[1][2]), 0);
+        if (short > 1) return t.halt('wall', r.bodies[like.front[0] ?? like.box[0]!]!.i, short, no(sides[0]));
         // 통이 위아래의 앞판 사이로 나오나: 처음보다 더 걸친 만큼
-        const [under, over] = this.edges(zones, slot, model);
-        const lack = Math.max(under - like.gear[0][2] - l.up, like.gear[1][2] + l.up - over);
+        const [under, over] = this.edges(zones, slot, span);
+        const lack = Math.max(under - gear[0] - l.up, gear[1] + l.up - over);
         const was = this.lack0(own || !guest ? chests : guest.chests, like);
         if (lack > Math.max(0, was) + 0.05) return t.halt('tray', r.bodies[like.front[0] ?? like.box[0]!]!.i, lack);
+        if (way) {
+          // 깊이는 본보기 그대로다: 칸이 얕으면 모자란 만큼
+          const end = like.gear[1][1] + dy;
+          const back = backOf(room, sides, way.zone[1][1] + 30, [gear[0] + l.up, gear[1] + l.up]);
+          if (back && end > back.y + 0.05) return t.halt('back', r.bodies[like.front[0] ?? like.box[0]!]!.i, end - back.y, no(back.k));
+          const proud = way.zone[0][1] - hull(like.front.map(r.box))[0][1] - dy;
+          if (Math.abs(proud) > 0.1 && !this.proud.some((x) => x.i === r.bodies[like.front[0]!]!.i)) this.proud.push({ i: r.bodies[like.front[0]!]!.i, by: proud });
+          if (!like.claims.length) this.bare.add(r.bodies[like.front[0]!]!.i);
+          // 새 서랍이 지나가는 높이의 선반은 함께 뺀다
+          for (const x of t.shelves) if (x.sides[0] === sides[0] && x.sides[1] === sides[1] && Math.min(x.box[1][2], gear[1] + l.up) - Math.max(x.box[0][2], gear[0] + l.up) > 0.05 && !this.drops.includes(x.i)) this.drops.push(x.i);
+        }
         this.live.push(l);
+        if (s.top) this.go.add(l);
         if (!own) this.copy(l, inner, face, dy);
       });
     }
+    // 높이는 통은 먼저: 사본을 모두 베낀 다음이다
+    this.tall((l) => l.grow > 0);
     // 건드리지 않는 서랍도 제 구멍을 쥔다
     const moved = new Map(this.live.flatMap((l) => (l.c ? [[l.c, l.up] as const] : [])));
     for (const c of [...moved.keys()]) for (const h of c.step === null ? c.claims : []) for (const o of chests) if (o !== c && o.claims.some((x) => x.k === h.k && x.ids[0] === h.ids[0]) && !this.gone.includes(o) && Math.abs((moved.get(o) ?? 0) - moved.get(c)!) > EPS) t.halt('both', no(h.k), moved.get(c)!, head(o));
   }
+  /** 640차: 떼어 낼 문들과, 새 앞판의 앞면이 문의 앞면보다 나온 만큼(본보기마다) */
+  private readonly doors: Doorway[] = [];
+  readonly proud: { i: number; by: number }[] = [];
+  /** 레일의 구멍이 없는 본보기(앞판). 옆판에 낼 구멍을 모르므로 내지 않았다고 말한다 */
+  readonly bare = new Set<number>();
+  /** 640차: 통의 높이를 바꾼 서랍들 */
+  readonly talls: { i: number; was: number; now: number; near: number | null }[] = [];
+  private tall(of: (l: Live) => boolean): void {
+    for (const l of this.live) if (Math.abs(l.grow) > EPS && of(l)) {
+      const { near } = boxTall(this.bodies, l.parts, l.grow, this.go.has(l), this.t);
+      this.talls.push({ i: this.told(this.bodies[l.parts.front[0] ?? l.parts.box[0]!]!.i), was: long(l.like.shell, 2), now: long(l.like.shell, 2) + l.grow, near });
+    }
+  }
+  /** 통의 위쪽 구멍이 위 끝을 따라갈 서랍 */
+  private readonly go = new Set<Live>();
   private off = 0;
   /** 통만 줄 구멍에 맞춘 서랍: 앞판에서 옮겨 간 만큼 */
   get slips(): { i: number; by: number }[] { return this.live.flatMap((l) => (Math.abs(l.slip) > EPS ? [{ i: this.told(this.bodies[l.parts.front[0] ?? l.parts.box[0]!]!.i), by: l.slip }] : [])); }
   /** 위아래의 앞판이 차지한 데: 통은 그 사이로 나온다. 줄의 끝에서는 거기 나란한 문이나 다른 서랍 */
-  private edges(zones: readonly (readonly [number, number])[], slot: number, model: Chest): [number, number] {
+  private edges(zones: readonly (readonly [number, number])[], slot: number, span: Box): [number, number] {
     const z = zones[slot]!;
-    const others = [...this.room.leaves.filter((l) => l.length).map((l) => hull(l.map(this.room.box))), ...this.chests.filter((c) => c.front.length).map((c) => hull(c.front.map(this.room.box)))].filter((f) => f[0][2] >= zones.at(-1)![1] - 1 || f[1][2] <= zones[0]![0] + 1).filter((f) => lap(f, model.shell, 0) > 5);
+    const others = [...this.room.leaves.filter((l) => l.length).map((l) => hull(l.map(this.room.box))), ...this.chests.filter((c) => c.front.length).map((c) => hull(c.front.map(this.room.box)))].filter((f) => f[0][2] >= zones.at(-1)![1] - 1 || f[1][2] <= zones[0]![0] + 1).filter((f) => lap(f, span, 0) > 5);
     const [up, down] = [others.filter((f) => f[0][2] >= z[1] - 1).map((f) => f[0][2]), others.filter((f) => f[1][2] <= z[0] + 1).map((f) => f[1][2])];
     return [slot ? zones[slot - 1]![1] : down.reduce((m, v) => Math.max(m, v), -Infinity), slot + 1 < zones.length ? zones[slot + 1]![0] : up.reduce((m, v) => Math.min(m, v), Infinity)];
   }
@@ -290,7 +337,7 @@ export class Restack {
     return mine.reduce((m, o) => (o.zone[0] >= c.zone[1] - 1 ? Math.max(m, c.gear[1][2] - o.zone[0]) : o.zone[1] <= c.zone[0] + 1 ? Math.max(m, o.zone[1] - c.gear[0][2]) : m), 0);
   }
   /** 통만 구멍에 맞출 때 갈 수 있는 데(통이 옮겨 갈 만큼의 처음과 끝) */
-  private reach(zones: readonly (readonly [number, number])[], slot: number, like: Chest, model: Chest): [number, number] { const [a, b] = this.edges(zones, slot, model); return [a - like.gear[0][2], b - like.gear[1][2]]; }
+  private reach(zones: readonly (readonly [number, number])[], slot: number, gear: readonly [number, number], span: Box): [number, number] { const [a, b] = this.edges(zones, slot, span); return [a - gear[0], b - gear[1]]; }
   /** 줄 구멍에서 레일이 놓일 데: 통이 더 옮겨 갈 만큼(맞으면 0). 맞지 않으면 null이고 off에 벗어난 만큼 */
   private rowed(like: Chest, sides: [number, number], dz: number, dy: number, snap: [number, number] | null): number | null {
     /** 그 구멍이 dz에서 가장 가까운 줄 구멍까지 더 갈 만큼들 */
@@ -357,13 +404,17 @@ export class Restack {
     });
     l.parts = { front: seat(like.front, fr, ft, inFront), box: seat(like.box, ref, inner, inBox), rails: like.rails.map((x) => seat(x, ref, inner, null)), grips: like.grips.map((x) => seat(x, fr, ft, null)) };
   }
-  /** 뺀 서랍: 부품을 걷어 내고 구멍을 메운다. 줄 구멍과, 남은 서랍이 함께 쓰는 것은 둔다 */
+  /** 뺀 서랍과 문: 부품을 걷어 내고 구멍을 메운다. 줄 구멍과, 남은 서랍이나 문이 함께 쓰는 것은 둔다 */
   clear(): void {
     const stay = this.chests.filter((c) => !this.gone.includes(c));
     const shut = new Set<readonly number[]>();
     for (const c of this.gone) {
       for (const k of [...c.front, ...c.box, ...c.rails.flat(), ...c.grips.flat()]) this.bodies[k]!.gone = true;
       if (c.step === null) for (const h of c.claims) if (!shut.has(h.ids) && !stay.some((o) => o.claims.some((x) => x.k === h.k && x.ids[0] === h.ids[0]))) { shut.add(h.ids); this.t.drop(h.k, h.ids); this.t.tell(h.k, 'shut'); }
+    }
+    for (const d of this.doors) {
+      for (const k of d.gone) this.bodies[k]!.gone = true;
+      for (const h of d.plates) { if (shut.has(h.ids)) continue; shut.add(h.ids); this.t.drop(h.k, h.ids); this.t.tell(h.k, 'shut'); }
     }
   }
   /** 꼭짓점마다 위아래로 옮길 만큼을 더한다. lift: 옆판의 구멍 하나 */
@@ -396,6 +447,7 @@ export class Restack {
   /** 더한 서랍의 구멍을 두 옆판에 낸다 */
   drill(): void {
     const { t, bodies, room } = this;
+    this.tall((l) => l.grow < 0);
     for (const { h, from, host, by, l } of this.hung) {
       const own = { k: host, who: bodies[l.parts.box[0]!]!.i, e: l.sides.indexOf(host) as 0 | 1 };
       // 너머의 서랍이 칸막이를 뚫어 둔 꼭 같은 구멍이면 함께 쓴다: 이 서랍의 것이기도 하다

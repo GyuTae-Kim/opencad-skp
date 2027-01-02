@@ -169,6 +169,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['이어진 장의 폭 나누기의 체크 줄(〃 — 634차)', [['rowview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['앞판의 줄과 틈 맞추기의 체크 줄(〃 — 636차)', [['frontview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['통만 가까운 줄 구멍에 맞추기 체크 줄(〃 — 639차)', [['insideview.ts', /h\('label', \{ class: 'prow opt' \}, snap, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['위쪽 구멍이 위 끝을 따라가기 체크 줄(〃 — 640차)', [['insideview.ts', /h\('label', \{ class: 'prow opt' \}, top, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['SketchUp으로 되돌리기의 무늬 그림 체크 줄(〃 — 638차)', [['backview.ts', /h\('label', \{ class: 'prow opt' \}, pics, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['짠 문의 홈과 장부의 체크 줄(〃 — 637차)', [['doorview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['SketchUp으로 되돌리기의 담을 것 고르기(〃 — 635차)', [['backview.ts', /return h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, name\)\);/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -493,11 +494,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 76곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 77곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(76);
+    expect(NAME_ROWS.length).toBe(77);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {
