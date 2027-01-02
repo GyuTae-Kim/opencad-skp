@@ -168,6 +168,7 @@ const NAME_ROWS: readonly (readonly [row: string, ways: readonly Src[]])[] = [
   ['위에서 놓는 기구의 파내기 체크 줄(〃 — 633차)', [['dropview.ts', /h\('label', \{ class: 'prow opt' \}, dig, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['이어진 장의 폭 나누기의 체크 줄(〃 — 634차)', [['rowview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['앞판의 줄과 틈 맞추기의 체크 줄(〃 — 636차)', [['frontview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
+  ['SketchUp으로 되돌리기의 무늬 그림 체크 줄(〃 — 638차)', [['backview.ts', /h\('label', \{ class: 'prow opt' \}, pics, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['짠 문의 홈과 장부의 체크 줄(〃 — 637차)', [['doorview.ts', /h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['SketchUp으로 되돌리기의 담을 것 고르기(〃 — 635차)', [['backview.ts', /return h\('label', \{ class: 'prow opt' \}, x, h\('span', \{ class: 'name' \}, name\)\);/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
   ['SketchUp으로 되돌리기의 이름 체크 줄(〃 — 635차)', [['backview.ts', /h\('label', \{ class: 'prow opt' \}, plain, h\('span', \{ class: 'name'/], ['styles.css', /\.prow\.opt \.name \{\s*white-space: normal;/]]],
@@ -415,6 +416,8 @@ const SPACING: Readonly<Record<string, Cell>> = {
   '.survey-table th, .survey-table td': { row: 141, way: 'grows', text: '갈래의 짧은 이름과 가구의 이름, 답의 기호와 수' },
   // 630차: 칸과 가전을 앞과 옆, 위에서 본 그림 — 그림 안의 수는 곁의 글에 다시 있다
   '.niche-pic svg': { row: 142, way: 'none', text: '칸과 가전의 그림과 남는 틈' },
+  // 638차: 앞에서 본 장의 칸과 선반 — 칸의 번호만 있고 같은 값이 곁의 글에 있다
+  '.inside-pic svg': { row: 143, way: 'none', text: '장의 칸과 선반의 그림' },
 };
 
 const ruleOf = (k: string): Rule => RISKY.find((r) => key(r) === k)!;
@@ -434,7 +437,7 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     // 298차(최소 글꼴 — fontsize298)가 높이를 최소 높이로·px 줄 높이를 비율로 바꿔 위험 선언이 없어진 열 줄(9·15·30·33·35·36·58·59·68·69)도 표 밖. 323차 100·101(건너뛰기 링크), 544차 102(나무 배지)
     const rows = Object.values(SPACING).map((c) => c.row);
     const out298 = [9, 15, 30, 33, 35, 36, 58, 59, 68, 69];
-    expect(rows).toEqual(Array.from({ length: 142 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
+    expect(rows).toEqual(Array.from({ length: 143 }, (_, i) => i + 1).filter((n) => n !== 19 && n !== 26 && !out298.includes(n)));
     for (const w of ['none', 'fits', 'grows', 'scroll', 'alt', 'view'] as const) expect(cellsOf(w).length, w).toBeGreaterThan(0);
   });
 
@@ -489,11 +492,11 @@ describe('241차: 글 간격을 넓혀도(WCAG 1.4.12) 글이 든 칸이 잘리�
     }
   });
 
-  it('패널 줄 이름 칸(.prow .name)은 앱 코드 74곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
+  it('패널 줄 이름 칸(.prow .name)은 앱 코드 75곳 — 새 이름 줄은 다른 길을 이 목록에 더한다', () => {
     const files = readdirSync(APP).filter((f) => f.endsWith('.ts'));
     const count = files.reduce((n, f) => n + (src(f).match(/\{ class: 'name'/g)?.length ?? 0), 0);
     expect(count).toBe(NAME_ROWS.length);
-    expect(NAME_ROWS.length).toBe(74);
+    expect(NAME_ROWS.length).toBe(75);
   });
 
   it('241차 고친 것: 최근 문서 이름·여는 중 단계 글·단면 줄 이름은 말줄임 대신 줄을 바꾼다(다른 길이 없었다 — 다른 이름 줄·칸은 말줄임 그대로)', () => {

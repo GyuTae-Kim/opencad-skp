@@ -19,10 +19,12 @@ import { readFaceIndex } from '../app/faces';
 import type { SceneParts, SizeAsk, SizeAxis, SizeGroup, SizeReport, SizeRule, SizeStop } from '../app/protocol';
 import { readTree } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
+import type { SkpTreeInfo } from '../meta';
 import type { SkpMaterialStat } from '../scene';
 import { eachRun } from './clash';
 import type { P2 } from './dxf';
 import { fillLoops } from './fill';
+import { grown, infoOf } from './fit';
 import { cross, dot, frameOf, rings, unit, Weld } from './outline';
 import type { PlateSheet } from './plates';
 import { innerOf, ringsIn } from './frames';
@@ -94,6 +96,10 @@ export interface Body {
   loose?: true;
   /** 다보를 더하거나 뺐다 */
   filled?: true;
+  /** 638차: 새로 더한 부품의 본보기(apartsOf의 차례)와 이름. i는 음수다 */
+  fresh?: { like: number; name: string };
+  /** 638차: 뺀 부품 */
+  gone?: true;
 }
 export const boxOf = (l: Iterable<V3>): Box => {
   const b: Box = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
@@ -812,14 +818,14 @@ function normalOf(loops: readonly (readonly number[])[], pts: readonly V3[]): V3
   }
   return Math.hypot(...n) > 1e-9 ? unit(n) : null;
 }
-function refill(b: Body, f: Face): void {
+export function refill(b: Body, f: Face): void {
   const { flat } = frameOf(f.n, b.pts[f.loops[0]![0]!]!);
   const made = fillLoops(f.loops, (i) => flat(b.pts[i]!));
   if (made) f.tri = made;
 }
 /** 면이 쓰는 꼭짓점들 */
 const usedPts = (b: Body): V3[] => [...new Set(b.faces.flatMap((f) => f.tri))].map((i) => b.pts[i]!);
-function dropHoles(b: Body, ids: ReadonlySet<number>): void {
+export function dropHoles(b: Body, ids: ReadonlySet<number>): void {
   b.faces = b.faces.filter((f) => !f.loops.every((l) => ids.has(l[0]!)));
   for (const f of b.faces) { const l = f.loops.filter((x) => !ids.has(x[0]!)); if (l.length < f.loops.length) { f.loops = l; refill(b, f); } }
   b.lines = b.lines.filter((l) => !ids.has(l.a) && !ids.has(l.b));
@@ -855,7 +861,7 @@ export interface Resized {
   /** 고치기 전의 그 가구만 든 장면: 지은 것과 같은 길로 읽어 견준다 */
   before?: { scene: Scene3d; parts: SceneParts };
   /** 견줄 부품들(판과 각재): 처음의 네모와 있어야 할 네모(장면의 좌표와, 앞에서 본 mm), 다보를 더하거나 뺐는가 */
-  checks: { i: number; node: number; was: Box; box: Box; front: readonly [Box, Box]; filled: boolean; /** 619차: 두께가 달라진 만큼 */ more: number; /** 637차: 짠 문의 울거미와 살. 같은 모양이 길이만 달라도 홈의 수나 어느 면을 넓은 면으로 보는지가 달리 읽힌다(끝에 혀를 낸 대, 단면이 정사각인 살): 크기가 셈한 것과 같은지로 본다 */ loose?: true }[];
+  checks: { i: number; node: number; was: Box; box: Box; front: readonly [Box, Box]; filled: boolean; /** 619차: 두께가 달라진 만큼 */ more: number; /** 638차: 더한 부품의 본보기 */ like?: number; /** 637차: 짠 문의 울거미와 살. 같은 모양이 길이만 달라도 홈의 수나 어느 면을 넓은 면으로 보는지가 달리 읽힌다(끝에 혀를 낸 대, 단면이 정사각인 살): 크기가 셈한 것과 같은지로 본다 */ loose?: true }[];
   /** 636차: 고친 것마다 새로 놓인 네모(장면의 좌표). 이어서 고칠 때 같은 부품을 알아본다 */
   spots?: ReadonlyMap<number, Box>;
 }
@@ -907,24 +913,28 @@ export function wasOf(scene: Scene3d, bodies: readonly Body[], sight: Sight): Wa
   return { before: new Map(bodies.map((b) => [b.i, boxOf(b.pts)] as const)), placed: new Map(own.map((b) => [b.i, boxOf(b.pts.map((p) => outof(sight, p)))] as const)), first: sceneOf(scene, bodies, sight), drawn: solidsOf(bodies) };
 }
 /** 꼭짓점을 모두 옮긴 다음(634차에 떼어 냄 — rowed.ts도 쓴다): 부품마다의 크기, 긴 쪽이 바뀐 판, 겹쳐 볼 모서리, 둘레와의 사이를 적고, 지킬 수 있었으면 장면을 짓는다. shown: 나머지도 둔 온 장면으로(찾은 범위). null이면 이 가구만. along: 둘레와의 사이를 꼭 볼 쪽 */
-export function closing(scene: Scene3d, sheet: PlateSheet, { bodies, sight, all, taken }: ReturnType<typeof readBodies>, { before, placed, first, drawn }: Was, report: SizeReport, shown: SceneParts | null, along: readonly SizeAxis[] = []): Resized {
+export function closing(scene: Scene3d, sheet: PlateSheet, { bodies: every, sight, all, taken }: ReturnType<typeof readBodies>, { before, placed, first, drawn }: Was, report: SizeReport, shown: SceneParts | null, along: readonly SizeAxis[] = []): Resized {
+  // 638차: 뺀 부품은 처음 것만 걷어 내고, 더한 부품은 새 노드다
+  const bodies = every.filter((b) => !b.gone);
   const own = bodies.filter((b) => b.iron < 0);
   const b = hull(own.map((x) => boxOf(x.pts)));
   report.now = [b[1][0] - b[0][0], b[1][1] - b[0][1], b[1][2] - b[0][2]];
-  report.boxes = own.map((b) => { const [p, q] = [before.get(b.i)!, boxOf(b.pts)]; return { i: b.i, was: [0, 1, 2].map((c) => p[1][c]! - p[0][c]!) as V3, now: [0, 1, 2].map((c) => q[1][c]! - q[0][c]!) as V3 }; });
+  report.boxes = own.filter((b) => !b.fresh).map((b) => { const [p, q] = [before.get(b.i)!, boxOf(b.pts)]; return { i: b.i, was: [0, 1, 2].map((c) => p[1][c]! - p[0][c]!) as V3, now: [0, 1, 2].map((c) => q[1][c]! - q[0][c]!) as V3 }; });
   // 긴 쪽이 바뀐 판. 가장 짧은 쪽이 두께다. 정사각이던 것과 정사각이 된 것은 어느 쪽이 결인지 모형에 없다
   const long = (s: V3): number => { const thin = s.indexOf(Math.min(s[0], s[1], s[2])); const [p, q] = [0, 1, 2].filter((c) => c !== thin) as [Axis, Axis]; return s[p] > s[q] + 0.1 ? p : s[q] > s[p] + 0.1 ? q : -1; };
   const flat = new Set(own.flatMap((b) => (b.row >= 0 && !sheet.pieces[b.row]![0]!.bar ? [b.i] : [])));
   report.flips = report.boxes.flatMap(({ i, was, now }) => { const [p, q] = [long(was), long(now)]; return flat.has(i) && p >= 0 && q >= 0 && p !== q ? [i] : []; });
+  // 638차: 더한 부품은 본보기와 견준다: 본보기처럼 긴 쪽이 바뀌었으면 결도 본보기를 따른다
+  for (const b of own) if (b.fresh && b.row >= 0 && !sheet.pieces[b.row]![0]!.bar) { const [p, q] = [before.get(b.fresh.like)!, boxOf(usedPts(b))].map((x) => long([0, 1, 2].map((c) => x[1][c]! - x[0][c]!) as V3)) as [number, number]; if (p >= 0 && q >= 0 && p !== q) report.flips.push(b.i); }
   // 구멍의 벽을 나눈 부드러운 모서리는 그리지 않는다
   report.lines = Float32Array.from(bodies.flatMap((b) => b.lines.flatMap((l) => scene.lines[l.item]!.id.startsWith('skp-soft-') ? [] : [...outof(sight, b.pts[l.a]!), ...outof(sight, b.pts[l.b]!)])));
   // 같은 자리의 까닭은 한 번만
   const seen = new Set<string>();
   report.stops = report.stops.filter((s) => { const k = `${s.why} ${s.axis} ${s.i} ${s.k}`; return !seen.has(k) && seen.add(k); });
   if (report.stops.length) return { report, checks: [] };
-  const { near, rest } = nearOf(scene, all, new Set(bodies.map((x) => x.i)), sight, drawn, solidsOf(bodies), along);
+  const { near, rest } = nearOf(scene, all, new Set(every.map((x) => x.i)), sight, drawn, solidsOf(bodies), along);
   if (near.length) [report.near, report.rest] = [near, rest];
-  return { report, spots: new Map(bodies.map((x) => [x.i, boxOf(usedPts(x).map((p) => outof(sight, p)))])), before: first, ...(shown ? among(scene, shown, all, taken, bodies, sight) : sceneOf(scene, bodies, sight)), checks: own.flatMap((x) => (x.row < 0 ? [] : [{ i: x.i, node: x.node, was: placed.get(x.i)!, box: boxOf(usedPts(x).map((p) => outof(sight, p))), front: [before.get(x.i)!, boxOf(x.pts)] as const, filled: !!x.filled, ...(x.frame === undefined && !x.loose ? {} : { loose: true as const }), more: (report.thick ?? []).reduce((n, y) => (y.i === x.i ? y.to - y.from : n), 0) }])) };
+  return { report, spots: new Map(bodies.map((x) => [x.i, boxOf(usedPts(x).map((p) => outof(sight, p)))])), before: first, ...(shown ? among(scene, shown, all, taken, every, sight) : sceneOf(scene, bodies, sight)), checks: own.flatMap((x) => (x.row < 0 ? [] : [{ i: x.i, node: x.node, was: placed.get(x.fresh?.like ?? x.i)!, box: boxOf(usedPts(x).map((p) => outof(sight, p))), front: [before.get(x.fresh?.like ?? x.i)!, boxOf(x.pts)] as const, filled: !!x.filled, ...(x.fresh ? { like: x.fresh.like } : {}), ...(x.frame === undefined && !x.loose ? {} : { loose: true as const }), more: (report.thick ?? []).reduce((n, y) => (y.i === x.i ? y.to - y.from : n), 0) }])) };
 }
 const UNIT: Frame = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 /**
@@ -991,11 +1001,15 @@ function nearOf(scene: Scene3d, all: readonly Apart[], mine: ReadonlySet<number>
   });
   return { near: out, rest: { was: a0.flat(), now: a1.flat(), boxes } };
 }
-/** 631차: 이 가구만 고치고 나머지는 처음 그대로인 장면 */
-function among(scene: Scene3d, shown: SceneParts, all: readonly Apart[], taken: ReadonlyMap<number, ReadonlySet<number>>, bodies: readonly Body[], sight: Sight): { scene: Scene3d; parts: SceneParts } {
+/** 631차: 이 가구만 고치고 나머지는 처음 그대로인 장면. 638차: 더한 부품은 구성 나무의 끝에 새 노드로 든다 */
+function among(was: Scene3d, shown: SceneParts, all: readonly Apart[], taken: ReadonlyMap<number, ReadonlySet<number>>, bodies: readonly Body[], sight: Sight): { scene: Scene3d; parts: SceneParts } {
+  const names = bodies.flatMap((b) => (b.fresh ? [b.fresh.name] : []));
+  const old = was.meta?.treeInfo as SkpTreeInfo | undefined;
+  const count = (was.meta?.tree as { count: number } | undefined)?.count ?? 0;
+  const scene: Scene3d = names.length && was.meta?.tree ? { ...was, meta: { ...was.meta, tree: grown(was.meta.tree as Parameters<typeof grown>[0], names), ...(old ? { treeInfo: infoOf(old, count, names) } : {}) } } : was;
   const nm = scene.meshes.length;
   const marks = new Map<number, { of: Uint16Array; kinds: number }>();
-  for (const b of bodies) for (const { item, tris } of all[b.i]!.from) {
+  for (const b of bodies) if (!b.fresh) for (const { item, tris } of all[b.i]!.from) {
     const m = scene.meshes[item]!;
     let x = marks.get(item);
     if (!x) marks.set(item, (x = { of: new Uint16Array(Math.floor((m.indices?.length ?? m.positions.length / 3) / 3)), kinds: 1 }));
@@ -1012,7 +1026,7 @@ function among(scene: Scene3d, shown: SceneParts, all: readonly Apart[], taken: 
     if (c) curves[i] = Int32Array.from(rest.flatMap((x) => x.own.map((k) => c[k]!)));
     return [nm + i, { item: { ...scene.lines[i]!, positions: kindOf(positions).from(rest.flatMap((x) => x.own.flatMap((k) => [...positions.subarray(6 * k, 6 * k + 6)]))) }, runs: rest.map((x) => ({ node: x.node, count: x.own.length })) }];
   }));
-  const made = remade(scene, bodies, sight);
+  const made = remade(scene, bodies.filter((b) => !b.gone), sight);
   const fresh = <T extends { id: string }>({ item, runs: own }: Made<T>): Made<T> => ({ item: { ...item, id: `${item.id}~size` }, runs: own });
   const more = [...made.mesh].filter(([, x]) => x.runs.length);
   const moreLines = [...made.line].filter(([, x]) => x.runs.length);
@@ -1023,7 +1037,7 @@ function among(scene: Scene3d, shown: SceneParts, all: readonly Apart[], taken: 
   const stats = scene.meta?.materialStats as SkpMaterialStat[] | undefined;
   const info = scene.meta?.treeInfo as { volume?: Float64Array } | undefined;
   const volume = info?.volume?.slice();
-  if (volume) for (const b of bodies) { const { node, path } = all[b.i]!; for (const n of [node, ...path]) if (n >= 0) volume[n] = NaN; }
+  if (volume) for (const b of bodies) if (!b.fresh) { const { node, path } = all[b.i]!; for (const n of [node, ...path]) if (n >= 0) volume[n] = NaN; }
   out.meta = {
     ...out.meta, faceRuns: [...faceRuns, ...more.map(([i]) => made.faceRuns[i]!)], segmentCurves: [...curves, ...moreLines.map(([i]) => made.curves[i - nm]!)],
     ...(stats ? { materialStats: stats.map((s) => ({ ...s, meshIds: also(s.meshIds), ...(s.backMeshIds ? { backMeshIds: also(s.backMeshIds) } : {}) })) } : {}), ...(info ? { treeInfo: { ...info, ...(volume ? { volume } : {}) } } : {}),
@@ -1047,7 +1061,7 @@ function remade(scene: Scene3d, bodies: readonly Body[], sight: Sight): { mesh: 
   const t = runTree(scene);
   const rank = new Map<number, number>();
   t?.runNode.forEach((n, r) => { if (!rank.has(n)) rank.set(n, r); });
-  const by = (x: number, y: number): number => (rank.get(x) ?? x) - (rank.get(y) ?? y);
+  const by = (x: number, y: number): number => (rank.get(x) ?? (x < 0 ? x : 1e9 + x)) - (rank.get(y) ?? (y < 0 ? y : 1e9 + y));
   const faces = new Map<number, { f: Face; b: Body }[]>();
   const lines = new Map<number, { l: Line; b: Body }[]>();
   for (const b of bodies) {

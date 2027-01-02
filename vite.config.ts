@@ -49,6 +49,8 @@ export default defineConfig({
     // 570차: 아무 일 없이 오래 기다리는 시험을 알리고 막는다(tests/idle-wait.ts)
     setupFiles: ['./tests/compile-cache.ts', './tests/soon-timers.ts', './tests/file-end-timers.ts', './tests/fast-frames.ts', './tests/idle-wait.ts', './tests/fast-dom.ts'],
     testTimeout: 120_000,
+    // 638차: 준비 단계(beforeAll)도 시험과 같은 만큼. 기본 10초는 느린 CI에서 앱을 띄우는 준비에 모자랐다(STEP 624차)
+    hookTimeout: 120_000,
     // 568차: CI가 아니면 일꾼 하나만(tests/local-workers.ts)
     ...localWorkers,
     // CI 8차: --shard 조각을 파일 무게(tests/shard-weights.json)로 고르게 나눈다(tests/weighted-sequencer.ts)

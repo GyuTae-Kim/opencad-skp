@@ -331,6 +331,13 @@ const VOID_SITES: Record<string, How> = {
   'frontview.ts this.tryOut': { n: 1, inner: [['src/app/frontview.ts', 'makeNow', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
   'frontview.ts this.build': { n: 2, inner: [['src/app/frontview.ts', 'makeNow', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/], ['src/app/platesview.ts', 'gatherViews', /await pool\.gather\([\s\S]*\} catch \(e\) \{/]] },
   // 637차: 짠 문의 홈과 장부의 조각 받기(〃), 문 읽기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다), 지어 보기와 짓기(makeNow의 try·catch — 까닭은 그 묶음에. 모음에 더하기는 gatherViews가 받는다)
+  // 638차: 장 안의 선반과 칸막이의 조각 받기(〃), 장 읽기(try·catch — 까닭은 답의 자리에), 적어 두기(가구 나누기의 ready — 거절하지 않는다), 가구 고르기(적어 두기 뒤 읽기), 지어 보기와 짓기(〃)
+  'platesview.ts this.toggleInside': { n: 2, inner: [['src/app/platesview.ts', 'getInside', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
+  'insideview.ts this.run': { n: 5, inner: [['src/app/insideview.ts', 'look', /await this\.host\.make\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = \[FAILED\];/]] },
+  'insideview.ts this.edit': { n: 5, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },
+  'insideview.ts this.pickUnit': { n: 1, inner: [['src/app/insideview.ts', 'look', /\} catch \(e\) \{[\s\S]*this\.failed = \[FAILED\];/]] },
+  'insideview.ts this.tryOut': { n: 1, inner: [['src/app/insideview.ts', 'makeNow', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/]] },
+  'insideview.ts this.build': { n: 2, inner: [['src/app/insideview.ts', 'makeNow', /await this\.host\.make\([\s\S]*\} catch \(e\) \{/], ['src/app/platesview.ts', 'gatherViews', /await pool\.gather\([\s\S]*\} catch \(e\) \{/]] },
   'platesview.ts this.toggleDoors': { n: 2, inner: [['src/app/platesview.ts', 'getDoors', /await import\([\s\S]*\} catch \(e\) \{[\s\S]*host\.failed\(/]] },
   'doorview.ts this.run': { n: 5, inner: [['src/app/doorview.ts', 'look', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = \[FAILED\];/]] },
   'doorview.ts this.edit': { n: 4, inner: [['src/app/furnview.ts', 'start', /await pace\([\s\S]*\} catch \(e\) \{[\s\S]*this\.failed = /]] },

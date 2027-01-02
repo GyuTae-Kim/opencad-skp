@@ -92,6 +92,8 @@ const HTML_LINES: Record<string, number> = {
   // 634차: 앞에서 본 줄의 그림(rowpaper.ts의 rowSvg — 좌표와 수뿐이고 이름은 그림 밖의 표로 둔다)을 종이와 탭에
   'src/app/rowpaper.ts': 1,
   'src/app/rowview.ts': 1,
+  // 638차: 앞에서 본 장의 칸과 선반의 그림(insideview.ts의 drawing — 좌표와 칸의 번호뿐, 이름은 넣지 않는다)
+  'src/app/insideview.ts': 1,
   // 636차: 앞에서 본 앞판의 그림(frontview.ts의 picture — 좌표와 수뿐, 이름은 넣지 않는다)
   'src/app/frontview.ts': 1,
   // 630차: 칸과 가전의 그림 셋(nichepaper.ts의 placeSvgs — 좌표와 수뿐, 이름은 넣지 않는다) — 화면과 종이가 나눠 쓴다
@@ -124,7 +126,8 @@ const HTML_LINES: Record<string, number> = {
   'src/app/vcb.ts': 3,
 };
 /** HTML 자리 끼움 식(`${…}`)의 첫 이름: 아이콘 · 부르는 쪽이 고정 원문인 매개(label·paths) · 고정 상수 */
-const SLOTS = ['GUIDE_DELETE_TEXT', 'GUIDE_HIDE_TEXT', 'GUIDE_SELECT_ALL_TEXT', 'SELECT_ALL_PATHS', 'icon', 'label', 'paths'];
+/** draw · s: 638차 insideview.ts의 drawing — 수(toFixed)로만 지은 네모와 칸의 번호 */
+const SLOTS = ['GUIDE_DELETE_TEXT', 'GUIDE_HIDE_TEXT', 'GUIDE_SELECT_ALL_TEXT', 'SELECT_ALL_PATHS', 'draw', 'icon', 'label', 'paths', 's'];
 /** label을 HTML 자리에 넣는 도우미와 그 첫 인자로 받는 꼴(고정 원문 — 표의 「아이콘 + label 매개」) */
 const LABEL_CALLS: [file: string, call: RegExp, ok: RegExp][] = [
   ['src/app/app.ts', /\btbtn\(\s*([^,]+),/g, /^'[^']*'$|^label$/],
@@ -144,7 +147,7 @@ const REGEXPS: [string, RegExp][] = [
 ];
 
 describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규식', () => {
-  it('HTML 자리 108줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
+  it('HTML 자리 109줄은 표 그대로, 끼움 식은 아이콘·고정 원문 매개·고정 상수뿐, label 매개를 부르는 쪽은 모두 고정 원문', () => {
     const bad: string[] = [];
     const lines: Record<string, number> = {};
     const slots = new Set<string>();
@@ -159,7 +162,7 @@ describe('350차 (가) 소스 — HTML 자리 값 출처·이름 표 꼴·정규
         });
     }
     expect(lines, '파일별 HTML 자리 줄(새 자리는 값 출처를 표에 판정한 뒤)').toEqual(HTML_LINES);
-    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(108);
+    expect(Object.values(lines).reduce((s, n) => s + n, 0)).toBe(109);
     expect([...slots].sort(), '끼움 식 이름(파일 글이 HTML 자리에 들 수 있는 새 이름이면 textContent·글 마디로)').toEqual(SLOTS);
     for (const [f, call, ok] of LABEL_CALLS) {
       const args = [...read(f).matchAll(call)].map((m) => m[1]!.trim());

@@ -9,7 +9,8 @@
  * - 축: 고치지 않은 것은 처음 배치 그대로다. 고친 부품은 제 상자의 처음 귀가 처음 자리를 지키게 배치를 옮긴다: 똑같이 늘어난 선반 셋이 그대로 한 컴포넌트다. 더한 부품은 제 상자의 귀와 가장 긴 변을 축으로 한다
  * - 면: 세모를 도로 이어 면의 둘레로 적는다(polygons의 p). 구멍이 있거나 오목해서 첫 꼭짓점에서 다 보이지 않는 면은 조각으로 나눠 적고(fans.ts — 구멍을 적는 자리(ph · h)를 버리거나 오목한 데를 덮는 읽기가 있다) 그 수를 말한다. 나눈 금은 모서리로 적지 않는다. SketchUp의 가져오기는 처음부터 한 평면의 면을 합치므로(위 도움말) 그 금을 지운다. 고리로 잇지 못한 면만 세모로 적고 그 수를 말한다. 거울로 놓은 것은 정의의 좌표에서 감는 방향을 되돌린다
  * - 모서리: 보이는 모서리는 lines로. 부드러운 모서리로 이어진 면은 꼭짓점의 법선을 함께 써 둥글게 적는다
- * - 재질: 이름 · 색 · 불투명도. 칠하지 않은 면에는 재질을 적지 않는다. 무늬 그림과 뒷면의 재질은 담지 않고 그 수를 말한다
+ * - 재질: 이름 · 색 · 불투명도. 칠하지 않은 면에는 재질을 적지 않는다. 뒷면의 재질은 담지 않고 그 수를 말한다
+ * - 무늬(638차): 그림 파일은 곁에 두고(library_images) 꼭짓점마다 무늬의 좌표를 적는다. 좌표의 시작은 그림의 왼쪽 아래다(장면의 것 그대로). 한 면의 좌표는 일차식이라 가장 넓은 세모에서 내고, 원근으로 비튼 면은 세모마다 적는다. 컴포넌트를 함께 쓰는지도 무늬의 자리까지 본다
  * - 이름: XML에 쓸 수 없는 글자만 바꾼다. 스키마의 이름(NCName)은 띄어쓰기와 괄호를 받지 않으므로, 사람이 고르면 그것도 _로 바꾼다
  * - 일의 양: 삼각형의 수와, 같은 정의를 쓴 자리의 수 × 그 정의의 서로 다른 모양의 수(다르면 첫 점에서 멈춘다)
  */
@@ -25,6 +26,7 @@ import type { P2 } from './dxf';
 import { pieces, runTree, type V3 } from './remesh';
 import { plainMeshName } from './meshjob';
 import { fanned, fansOf } from './fans';
+import { printed, printOf } from './skin';
 
 /** 같은 것으로 볼 어긋남과, 한 점으로 볼 거리(인치): 0.01 mm. SketchUp이 한 점으로 보는 0.001인치보다 작다 */
 export const SAME = 0.01 / 25.4;
@@ -32,9 +34,9 @@ export const SAME = 0.01 / 25.4;
 const FAR = 3937;
 
 /** 재질 하나. 칠하지 않은 면은 재질이 없다(null) */
-export interface Paint { name: string; color: readonly [number, number, number]; alpha: number; textured: boolean }
+export interface Paint { name: string; color: readonly [number, number, number]; alpha: number; textured: boolean; /** 담을 무늬 그림 */ pic?: string }
 /** 노드 하나에 바로 든 것(세계 좌표, 인치). tris: 아홉 수씩, paint: 삼각형마다의 재질, face: 삼각형마다의 면, lines: 여섯 수씩 */
-export interface Lump { tris: number[]; paint: (Paint | null)[]; face: number[]; lines: number[]; soft: number[]; back: number }
+export interface Lump { tris: number[]; paint: (Paint | null)[]; face: number[]; lines: number[]; soft: number[]; back: number; /** 638차: 담을 무늬가 있는 삼각형 → 세 꼭짓점의 무늬 좌표(여섯 수) */ uv?: Map<number, number[]> }
 /** 장면에서 읽은 것: 노드(−1이면 그룹 없이 놓인 형상) → 든 것, 배치 행렬(세계, 열 셋과 옮김) */
 export interface Taken { tree: TreeView | null; lumps: Map<number, Lump>; /** 보이는 면 없이 모서리만 든 것 */ wires: number; world: (readonly number[])[]; local: (readonly number[])[]; /** 배치를 모르는 장면이다 */ flat: boolean }
 
@@ -57,7 +59,7 @@ export function inverse(m: readonly number[]): number[] {
 const grow = (m: readonly number[]): number => Math.max(Math.hypot(m[0]!, m[1]!, m[2]!), Math.hypot(m[3]!, m[4]!, m[5]!), Math.hypot(m[6]!, m[7]!, m[8]!));
 
 /** 그물마다의 앞면 재질과, 뒷면이 다른가 */
-function paintsOf(scene: Scene3d): { front(m: Mesh3d): Paint | null; back(m: Mesh3d): boolean } {
+function paintsOf(scene: Scene3d, pics?: ReadonlyMap<string, unknown>): { front(m: Mesh3d): Paint | null; back(m: Mesh3d): boolean } {
   const stats = (scene.meta?.materialStats ?? []) as SkpMaterialStat[];
   const [front, back, byName] = [new Map<string, SkpMaterialStat>(), new Set<string>(), new Map(stats.map((s) => [s.name, s] as const))];
   for (const s of stats) { const behind = new Set(s.backMeshIds); for (const id of s.meshIds) if (behind.has(id)) back.add(id); else front.set(id, s); }
@@ -70,7 +72,7 @@ function paintsOf(scene: Scene3d): { front(m: Mesh3d): Paint | null; back(m: Mes
       // 해석기가 붙인 이름(재질 없음)은 재질이 아니다
       const bare = !s || (s.folder === undefined && s.name === '기본 재질');
       const c = s?.color ?? m.color;
-      const paint = bare ? null : { name: s.name, color: [c[0], c[1], c[2]] as const, alpha: Math.min(1, Math.max(0, s.opacity ?? c[3])), textured: s.textured };
+      const paint = bare ? null : { name: s.name, color: [c[0], c[1], c[2]] as const, alpha: Math.min(1, Math.max(0, s.opacity ?? c[3])), textured: s.textured, ...(m.texture !== undefined && m.uvs?.length && pics?.has(m.texture) ? { pic: m.texture } : {}) };
       made.set(m.id, paint);
       return paint;
     },
@@ -78,13 +80,20 @@ function paintsOf(scene: Scene3d): { front(m: Mesh3d): Paint | null; back(m: Mes
   };
 }
 
+/** 그물의 꼭짓점마다의 무늬 좌표. 원근 무늬의 세 값은 나눈다 */
+function texAt({ uvs, uvTransform: [su, sv, ou, ov] = [1, 1, 0, 0], positions }: Mesh3d): (i: number) => P2 {
+  const src = uvs!;
+  const st = src.length / (positions.length / 3);
+  const k = src instanceof Int16Array ? 1 / 32767 : src instanceof Uint16Array ? 1 / 65535 : 1;
+  return (i) => { const q = st === 3 ? src[st * i + 2]! || 1 : 1; return [(src[st * i]! * k * su + ou) / q, (src[st * i + 1]! * k * sv + ov) / q]; };
+}
 /** 장면의 범위를 노드마다 나눠 읽는다 */
-export function takeScene(scene: Scene3d, parts: SceneParts): Taken {
+export function takeScene(scene: Scene3d, parts: SceneParts, pics?: ReadonlyMap<string, unknown>): Taken {
   const tree = runTree(scene);
   const matrix = (scene.meta?.treeInfo as SkpTreeInfo | undefined)?.matrix;
   const k = mmPerSceneUnit(scene.units) / 25.4;
   const index = readFaceIndex(scene);
-  const paints = paintsOf(scene);
+  const paints = paintsOf(scene, pics);
   const lumps = new Map<number, Lump>();
   const lone = new Set<number>();
   const nm = scene.meshes.length;
@@ -106,6 +115,7 @@ export function takeScene(scene: Scene3d, parts: SceneParts): Taken {
     const { positions: P, indices: I, origin: o = [0, 0, 0] } = m;
     const runs = index.faceRuns[item];
     const [paint, back] = [paints.front(m), paints.back(m)];
+    const tex = paint?.pic === undefined ? null : texAt(m);
     let [at, last] = [0, -2];
     for (let t = start; t < start + count; t++) {
       if (runs) while (at + 1 < runs.length && runs[at + 1]! <= t) at++;
@@ -113,6 +123,7 @@ export function takeScene(scene: Scene3d, parts: SceneParts): Taken {
       if (own !== last) { face++; if (back) l!.back++; }
       last = own;
       for (let c = 0; c < 3; c++) { const v = 3 * (I ? I[3 * t + c]! : 3 * t + c); for (let x = 0; x < 3; x++) l!.tris.push(k * (P[v + x]! + o[x]!)); }
+      if (tex) (l!.uv ??= new Map()).set(l!.face.length, [0, 1, 2].flatMap((c) => tex(I ? I[3 * t + c]! : 3 * t + c)));
       l!.paint.push(paint);
       l!.face.push(face);
     }
@@ -144,17 +155,33 @@ export function spread(t: readonly number[]): number {
   return s;
 }
 
+/** 같은 무늬로 볼 어긋남(무늬 한 장의 몫) */
+export const SLIP = 2e-3;
+/** 그 삼각형들(한 면)의 무늬: 자리 → 좌표. 한 식으로 되지 않으면(원근으로 비튼 것) bent. 식을 얻지 못하게 가는 면은 그 꼭짓점의 한 점으로 칠한다 */
+function uvOf(list: readonly number[], l: Lump, n: V3): ((p: V3) => P2) | 'bent' {
+  let best: { area: number; k: number } | null = null;
+  const at = (k: number): [V3, V3, V3] => [0, 3, 6].map((c) => corner(l.tris, 9 * k + c)) as [V3, V3, V3];
+  for (const k of list) { const [a, b, c] = at(k); const area = Math.hypot(...cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]])); if (l.uv?.has(k) && area > (best?.area ?? 0)) best = { area, k }; }
+  const own = l.uv!.get(best?.k ?? list[0]!)!;
+  const print = best && printOf(at(best.k), [own.slice(0, 2), own.slice(2, 4), own.slice(4, 6)] as [number[], number[], number[]]);
+  if (!print) return () => [own[0]!, own[1]!];
+  const see = (p: V3): P2 => printed(print, p, n) as [number, number];
+  return list.length === 1 || list.every((k) => { const t = l.uv!.get(k)!; return at(k).every((p, c) => { const [u, v] = see(p); return Math.abs(u - t[2 * c]!) < SLIP && Math.abs(v - t[2 * c + 1]!) < SLIP; }); }) ? see : 'bent';
+}
+
 /** 정의의 좌표로 옮긴 모양 하나 */
 interface Shape {
   n: number;
   pts: V3[];
   /** 면마다의 고리(첫째가 둘레)와 재질, 법선. tri: 고리 하나로 적을 수 없는 면(구멍이 있거나, 모두 보이는 꼭짓점이 없게 오목함)의 세모들. 적을 때 조각으로 나눈다 */
-  polys: { loops: number[][]; paint: Paint | null; n: V3; tri?: number[] }[];
+  polys: { loops: number[][]; paint: Paint | null; n: V3; tri?: number[]; /** 꼭짓점의 무늬 좌표 */ uv?: (v: number) => P2 }[];
   lines: [number, number][];
   soft: [number, number][];
   kids: { node: number; rel: number[]; shape: number }[];
   weld: Weld;
   keys: Map<string, number>;
+  /** 무늬를 입힌 면의 열쇠 → 면마다 용접한 번호의 무늬 좌표 */
+  prints: Map<string, Map<number, P2>[]>;
   strokes: Set<number>;
   /** 면의 변(작은 번호 × 0x4000000 + 큰 번호) → 그 위에 놓인 이웃 면의 꼭짓점들(작은 번호 쪽부터) */
   mids: Map<number, number[]>;
@@ -172,6 +199,8 @@ export interface DaeAsk {
   /** 만든 때(ISO) */
   when: string;
   title: string;
+  /** 638차: 담을 무늬 그림마다 .dae에서 본 자리와, 비치는 화소가 있나 */
+  pics?: ReadonlyMap<string, { path: string; alpha: boolean }> | undefined;
 }
 /** 적은 노드의 차례(다시 읽어 견줄 때 쓴다) */
 export interface Wrote { node: number; name: string; kids: Wrote[] }
@@ -191,6 +220,8 @@ export interface Dae {
   /** 구멍이 있거나 오목해서 조각으로 나눠 적은 면 */
   split: number;
   lines: number;
+  /** 원근으로 비튼 무늬라 세모마다 적은 면 */
+  warped: number;
   /** as: 파일에 적은 이름(이름이 같고 색이 다른 둘은 #1로 갈린다) */
   paints: (Paint & { as: string })[];
   /** 글자를 바꾼 이름 */
@@ -346,7 +377,7 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
   const shapes: Shape[] = [];
   const byDef = new Map<number, Shape[]>();
   const shapeOf = new Int32Array(count).fill(-1);
-  let [raw, split] = [0, 0];
+  let [raw, split, warped] = [0, 0, 0];
   /** 그 노드에 바로 든 것을 그 배치의 좌표로 */
   const local = (i: number, m: readonly number[]): Shape => {
     const l = own(i);
@@ -354,7 +385,7 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
     const flip = detOf(m) < 0;
     const wide = Math.max(1e-9, grow(m));
     const weld = new Weld(SAME);
-    const s: Shape = { n: shapes.length, pts: [], polys: [], lines: [], soft: [], kids: [], weld: new Weld(SAME / wide), keys: new Map(), strokes: new Set(), mids: new Map(), used: 0, name: '' };
+    const s: Shape = { n: shapes.length, pts: [], polys: [], lines: [], soft: [], kids: [], weld: new Weld(SAME / wide), keys: new Map(), prints: new Map(), strokes: new Set(), mids: new Map(), used: 0, name: '' };
     if (!l) return s;
     const faces = new Map<number, number[]>();
     for (let k = 0; k < l.face.length; k++) { const had = faces.get(l.face[k]!); if (had) had.push(k); else faces.set(l.face[k]!, [k]); }
@@ -364,6 +395,13 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
       const sum = newell(tri, weld.p);
       if (!(Math.hypot(...sum) > 0)) continue;
       const n = unit(sum);
+      const uv = paint?.pic === undefined ? null : uvOf(list, l, n);
+      if (uv === 'bent') {
+        warped++;
+        for (const k of list) { const one = [0, 3, 6].map((c) => weld.id(corner(l.tris, 9 * k + c))); const w = newell(one, weld.p); if (!(Math.hypot(...w) > 0)) continue; const g = uvOf([k], l, unit(w)); s.polys.push({ loops: [one], paint, n: unit(w), ...(g === 'bent' ? {} : { uv: (v: number): P2 => g(weld.p[v]!) }) }); }
+        continue;
+      }
+      const dress = uv ? { uv: (v: number): P2 => uv(weld.p[v]!) } : {};
       const { flat } = frameOf(n, weld.p[tri[0]!]!);
       const q = new Map<number, P2>();
       const at = (k: number): P2 => { let p = q.get(k); if (!p) q.set(k, (p = flat(weld.p[k]!))); return p; };
@@ -371,12 +409,12 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
       const sets = got ? nested(got, at) : [];
       const area = sets.reduce((a, x) => a + x.reduce((b, r) => b + areaOf(r.map(at)), 0), 0);
       // 고리의 넓이가 삼각형의 것과 다르면 세모 그대로 적는다
-      if (!sets.length || Math.abs(area - Math.hypot(...sum) / 2) > 1e-6 * area + 1e-5) { raw++; for (let k = 0; k < tri.length; k += 3) { const one = tri.slice(k, k + 3); const w = newell(one, weld.p); if (Math.hypot(...w) > 0) s.polys.push({ loops: [one], paint, n: unit(w) }); } }
+      if (!sets.length || Math.abs(area - Math.hypot(...sum) / 2) > 1e-6 * area + 1e-5) { raw++; for (let k = 0; k < tri.length; k += 3) { const one = tri.slice(k, k + 3); const w = newell(one, weld.p); if (Math.hypot(...w) > 0) s.polys.push({ loops: [one], paint, n: unit(w), ...dress }); } }
       else for (const loops of sets) {
         const one = loops.length === 1 ? fanned(loops[0]!, at) : null;
-        if (one) { s.polys.push({ loops: [one], paint, n }); continue; }
+        if (one) { s.polys.push({ loops: [one], paint, n, ...dress }); continue; }
         split++;
-        s.polys.push({ loops, paint, n, tri: sets.length > 1 ? tri.filter((_, k) => under(loops, at, tri, k - (k % 3))) : tri });
+        s.polys.push({ loops, paint, n, ...dress, tri: sets.length > 1 ? tri.filter((_, k) => under(loops, at, tri, k - (k % 3))) : tri });
       }
     }
     const strokes = (p: readonly number[], out: [number, number][]): void => { const seen = new Set<number>(); for (let k = 0; k < p.length; k += 6) { const [a, b] = [weld.id(corner(p, k)), weld.id(corner(p, k + 3))]; const key = Math.min(a, b) * 0x4000000 + Math.max(a, b); if (a !== b && !seen.has(key)) { seen.add(key); out.push([a, b]); } } };
@@ -388,17 +426,29 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
     for (const p of s.polys) { p.n = unit([dot(p.n, m.slice(0, 3)), dot(p.n, m.slice(3, 6)), dot(p.n, m.slice(6, 9))]); if (flip) p.loops = p.loops.map(([first, ...r]) => [first!, ...r.reverse()]); }
     return s;
   };
-  const paintKey = (p: Paint | null): string => (p ? JSON.stringify([p.name, p.color, p.alpha]) : '');
+  const paintKey = (p: Paint | null): string => (p ? JSON.stringify([p.name, p.color, p.alpha, p.pic]) : '');
   /** 고리들의 글: 저마다 가장 작은 번호에서 시작하고, 그 번호의 차례로 늘어놓는다 */
   const hoops = (loops: readonly (readonly number[])[], id: readonly number[]): string => loops.map((r) => { const l = r.map((v) => id[v]!); const k = l.indexOf(l.reduce((m, v) => Math.min(m, v), Infinity)); return [...l.slice(k), ...l.slice(0, k)]; }).sort((a, b) => a[0]! - b[0]! || a.length - b.length).map((l) => l.join()).join('|');
   /** 견줄 때 쓰는 표: 점의 번호는 용접한 번호다 */
-  const index = (s: Shape): void => { const id = s.pts.map((p) => s.weld.id(p)); for (const { loops, paint } of s.polys) { const k = `${hoops(loops, id)}#${paintKey(paint)}`; s.keys.set(k, (s.keys.get(k) ?? 0) + 1); } for (const [a, b] of s.lines) s.strokes.add(Math.min(id[a]!, id[b]!) * 0x4000000 + Math.max(id[a]!, id[b]!)); };
+  const index = (s: Shape): void => { const id = s.pts.map((p) => s.weld.id(p)); for (const { loops, paint, uv } of s.polys) { const k = `${hoops(loops, id)}#${paintKey(paint)}`; s.keys.set(k, (s.keys.get(k) ?? 0) + 1); if (uv) { const m = new Map(loops.flat().map((v) => [id[v]!, uv(v)] as const)); const l = s.prints.get(k); if (l) l.push(m); else s.prints.set(k, [m]); } } for (const [a, b] of s.lines) s.strokes.add(Math.min(id[a]!, id[b]!) * 0x4000000 + Math.max(id[a]!, id[b]!)); };
   const match = (a: Shape, b: Shape, wide: number): boolean => {
     if (a.polys.length !== b.polys.length || a.lines.length !== b.lines.length || a.kids.length !== b.kids.length) return false;
     const id: number[] = [];
     for (const p of b.pts) { const k = a.weld.id(p, false); if (k < 0) return false; const q = a.weld.p[k]!; if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) * wide > SAME) return false; id.push(k); }
     const left = new Map(a.keys);
-    for (const { loops, paint } of b.polys) { const k = `${hoops(loops, id)}#${paintKey(paint)}`; const n = left.get(k); if (!n) return false; left.set(k, n - 1); }
+    const worn = new Set<Map<number, P2>>();
+    for (const { loops, paint, uv } of b.polys) {
+      const k = `${hoops(loops, id)}#${paintKey(paint)}`;
+      const n = left.get(k);
+      if (!n) return false;
+      left.set(k, n - 1);
+      if (!uv) continue;
+      // 무늬는 한 장만큼 통째로 밀려도 같다
+      const mine = loops.flat().map((v) => [id[v]!, uv(v)] as const);
+      const hit = a.prints.get(k)?.find((m) => { if (worn.has(m)) return false; const d = [0, 1].map((c) => Math.round(mine[0]![1][c]! - m.get(mine[0]![0])![c]!)); return mine.every(([v, q]) => { const w = m.get(v)!; return Math.abs(q[0] - w[0] - d[0]!) < SLIP && Math.abs(q[1] - w[1] - d[1]!) < SLIP; }); });
+      if (!hit) return false;
+      worn.add(hit);
+    }
     if (b.lines.some(([p, q]) => !a.strokes.has(Math.min(id[p]!, id[q]!) * 0x4000000 + Math.max(id[p]!, id[q]!)))) return false;
     const taken = new Set<number>();
     return b.kids.every((x, k) => {
@@ -487,12 +537,16 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
       const whole = (r: readonly number[]): number[] => (s.mids.size ? r.flatMap((a, j) => { const b = r[(j + 1) % r.length]!; const l = s.mids.get(Math.min(a, b) * 0x4000000 + Math.max(a, b)); return !l ? [a] : a < b ? [a, ...l] : [a, ...[...l].reverse()]; }) : [...r]);
       const ringsOf = (p: Shape['polys'][number]): number[][] => { if (!p.tri) return p.loops; const { flat } = frameOf(p.n, s.pts[p.loops[0]![0]!]!); const q = new Map<number, P2>(); return fansOf(p.loops, p.tri, (i) => { let o = q.get(i); if (!o) q.set(i, (o = flat(s.pts[i]!))); return o; }, near); };
       const pieced = [...groups].map(([k, l]) => [k, l.map((p) => ({ k: no.get(p)!, rings: ringsOf(p).map(whole) }))] as const);
-      const body = pieced.map(([k, l]) => `<polygons count="${l.reduce((m, x) => m + x.rings.length, 0)}"${k < 0 ? '' : ` material="S${k + 1}"`}><input semantic="VERTEX" source="#${id}-v" offset="0"/><input semantic="NORMAL" source="#${id}-n" offset="1"/>${l.flatMap(({ k: face, rings: list }) => list.map((r) => `<p>${r.map((v) => `${v} ${at(face, v)}`).join(' ')}</p>`)).join('')}</polygons>`).join('\n');
+      const prints: string[] = [];
+      const known = new Map<string, number>();
+      const print = (q: P2): number => { const text = q.map(num).join(' '); let k = known.get(text); if (k === undefined) { known.set(text, (k = prints.length)); prints.push(text); } return k; };
+      const body = pieced.map(([k, l]) => { const pic = k >= 0 && paints[k]!.pic !== undefined; return `<polygons count="${l.reduce((m, x) => m + x.rings.length, 0)}"${k < 0 ? '' : ` material="S${k + 1}"`}><input semantic="VERTEX" source="#${id}-v" offset="0"/><input semantic="NORMAL" source="#${id}-n" offset="1"/>${pic ? `<input semantic="TEXCOORD" source="#${id}-t" offset="2" set="0"/>` : ''}${l.flatMap(({ k: face, rings: list }) => list.map((r) => `<p>${r.map((v) => `${v} ${at(face, v)}${pic ? ` ${print(s.polys[face]!.uv!(v))}` : ''}`).join(' ')}</p>`)).join('')}</polygons>`; }).join('\n');
       const source = (key: string, l: readonly string[]): string => `<source id="${id}-${key}"><float_array id="${id}-${key}a" count="${3 * l.length}" digits="15">${l.join(' ')}</float_array><technique_common><accessor source="#${id}-${key}a" count="${l.length}" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>`;
-      geos.push(`<geometry id="${id}"><mesh>\n${source('p', s.pts.map((p) => p.map(num).join(' ')))}\n${normals.length ? `${source('n', normals)}\n` : ''}<vertices id="${id}-v"><input semantic="POSITION" source="#${id}-p"/></vertices>\n${body}${s.lines.length ? `${body ? '\n' : ''}<lines count="${s.lines.length}"><input semantic="VERTEX" source="#${id}-v" offset="0"/><p>${s.lines.map((e) => e.join(' ')).join(' ')}</p></lines>` : ''}\n</mesh></geometry>`);
+      const flatSource = prints.length ? `<source id="${id}-t"><float_array id="${id}-ta" count="${2 * prints.length}" digits="15">${prints.join(' ')}</float_array><technique_common><accessor source="#${id}-ta" count="${prints.length}" stride="2"><param name="S" type="float"/><param name="T" type="float"/></accessor></technique_common></source>\n` : '';
+      geos.push(`<geometry id="${id}"><mesh>\n${source('p', s.pts.map((p) => p.map(num).join(' ')))}\n${normals.length ? `${source('n', normals)}\n` : ''}${flatSource}<vertices id="${id}-v"><input semantic="POSITION" source="#${id}-p"/></vertices>\n${body}${s.lines.length ? `${body ? '\n' : ''}<lines count="${s.lines.length}"><input semantic="VERTEX" source="#${id}-v" offset="0"/><p>${s.lines.map((e) => e.join(' ')).join(' ')}</p></lines>` : ''}\n</mesh></geometry>`);
     }
     const bound = [...groups.keys()].filter((k) => k >= 0);
-    return `<instance_geometry url="#${id}">${bound.length ? `<bind_material><technique_common>${bound.map((k) => `<instance_material symbol="S${k + 1}" target="#M${k + 1}"/>`).join('')}</technique_common></bind_material>` : ''}</instance_geometry>`;
+    return `<instance_geometry url="#${id}">${bound.length ? `<bind_material><technique_common>${bound.map((k) => (paints[k]!.pic === undefined ? `<instance_material symbol="S${k + 1}" target="#M${k + 1}"/>` : `<instance_material symbol="S${k + 1}" target="#M${k + 1}"><bind_vertex_input semantic="UV0" input_semantic="TEXCOORD" input_set="0"/></instance_material>`)).join('')}</technique_common></bind_material>` : ''}</instance_geometry>`;
   };
   const attr = (name: string): string => (name ? ` name="${escaped(name)}"` : '');
   const matrix = (m: readonly number[]): string => (m.every((v, k) => Math.abs(v - IDENTITY[k]!) < 1e-12) ? '' : `<matrix>${[0, 1, 2].map((r) => [m[r]!, m[3 + r]!, m[6 + r]!, m[9 + r]!].map(fine).join(' ')).join(' ')} 0 0 0 1</matrix>`);
@@ -537,12 +591,24 @@ export function sceneToDae(now: Taken, was: Taken | null, ask: DaeAsk): Dae {
   }
   const names = new Set<string>();
   const looks = paints.map((p, k) => { const base = say(p.name) || 'Material'; let name = base; for (let n = 1; names.has(name); n++) name = `${base}${ask.plain ? '_' : '#'}${n}`; names.add(name); return { p, k, name }; });
+  const shots = [...new Set(paints.flatMap((p) => (p.pic === undefined ? [] : [p.pic])))];
+  const effect = ({ p, k }: (typeof looks)[number]): string => {
+    const clear = (what: string): string => `<transparent opaque="A_ONE">${what}</transparent><transparency><float>${num(p.alpha)}</float></transparency>`;
+    const white = '<color>1 1 1 1</color>';
+    if (p.pic === undefined) return `<effect id="E${k + 1}"><profile_COMMON><technique sid="COMMON"><lambert><diffuse><color>${color(p.color)} 1</color></diffuse>${p.alpha < 1 ? clear(white) : ''}</lambert></technique></profile_COMMON></effect>`;
+    const map = `<texture texture="E${k + 1}-q" texcoord="UV0"/>`;
+    const seen = ask.pics!.get(p.pic)!.alpha;
+    return `<effect id="E${k + 1}"><profile_COMMON><newparam sid="E${k + 1}-s"><surface type="2D"><init_from>I${shots.indexOf(p.pic) + 1}</init_from></surface></newparam><newparam sid="E${k + 1}-q"><sampler2D><source>E${k + 1}-s</source><wrap_s>WRAP</wrap_s><wrap_t>WRAP</wrap_t></sampler2D></newparam><technique sid="COMMON"><lambert><diffuse>${map}</diffuse>${seen || p.alpha < 1 ? clear(seen ? map : white) : ''}</lambert></technique></profile_COMMON></effect>`;
+  };
   const color = (c: readonly number[]): string => c.map((v) => num(Math.min(1, Math.max(0, v)))).join(' ');
   const text = `<?xml version="1.0" encoding="UTF-8"?>
 <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
 <asset><contributor><authoring_tool>OpenCAD SketchUp viewer</authoring_tool></contributor><created>${ask.when}</created><modified>${ask.when}</modified><title>${escaped(ask.title)}</title><unit meter="0.0254" name="inch"/><up_axis>Z_UP</up_axis></asset>
-${looks.length ? `<library_effects>
-${looks.map(({ p, k }) => `<effect id="E${k + 1}"><profile_COMMON><technique sid="COMMON"><lambert><diffuse><color>${color(p.color)} 1</color></diffuse>${p.alpha < 1 ? `<transparent opaque="A_ONE"><color>1 1 1 1</color></transparent><transparency><float>${num(p.alpha)}</float></transparency>` : ''}</lambert></technique></profile_COMMON></effect>`).join('\n')}
+${shots.length ? `<library_images>
+${shots.map((id, k) => `<image id="I${k + 1}"><init_from>${ask.pics!.get(id)!.path}</init_from></image>`).join('\n')}
+</library_images>
+` : ''}${looks.length ? `<library_effects>
+${looks.map(effect).join('\n')}
 </library_effects>
 <library_materials>
 ${looks.map(({ k, name }) => `<material id="M${k + 1}"${attr(name)}><instance_effect url="#E${k + 1}"/></material>`).join('\n')}
@@ -559,5 +625,5 @@ ${tops.map((x) => x.xml).join('\n')}
 <scene><instance_visual_scene url="#V1"/></scene>
 </COLLADA>
 `;
-  return { text, roots: tops.map((x) => x.wrote), nodes, components, defs: defs.length, shared: shapes.filter((s) => s.used > 1).length, forked, polys, raw, split, lines: strokes, paints: looks.map(({ p, name }) => ({ ...p, as: name })), renamed };
+  return { text, roots: tops.map((x) => x.wrote), nodes, components, defs: defs.length, shared: shapes.filter((s) => s.used > 1).length, forked, polys, raw, split, warped, lines: strokes, paints: looks.map(({ p, name }) => ({ ...p, as: name })), renamed };
 }

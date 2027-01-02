@@ -7773,6 +7773,67 @@ button.def-cell {
   word-break: keep-all;
 }
 
+/* 638차: 장 안의 선반과 칸막이. 칸을 앞에서 본 그림과, 칸마다 위에서 밑으로 늘어놓은 선반과 열린 높이 */
+.inside-pic svg {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  margin: 8px 0;
+  background: #fff;
+  border-radius: 4px;
+}
+
+.inside-slots {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inside-slot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+
+.inside-slot .inside-name {
+  flex: 1 1 8em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.inside-slot.is-off .inside-name {
+  text-decoration: line-through;
+}
+
+.inside-z {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.inside-z .nest-input {
+  width: 6.5em;
+}
+
+.inside-slot > small {
+  flex-basis: 100%;
+  color: var(--text-dim);
+}
+
+.inside-slot > small.fit-no {
+  color: var(--danger);
+}
+
+.inside-gap {
+  padding-inline-start: 8px;
+  color: var(--text-dim);
+  border-inline-start: 2px solid var(--border);
+}
+
 .row-holes {
   display: grid;
   gap: 4px;

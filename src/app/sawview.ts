@@ -72,6 +72,16 @@ function outText(t: SawTold, o: SawOut): Mixed {
   const more = o.room[2] - o.room[0] > dx + 0.05 || o.room[3] - o.room[1] > dy + 0.05;
   return more ? [`자르고 남는 토막 ${size}(가장자리 여유가 붙은 채)`] : [`자르고 남는 토막 ${size}`];
 }
+/** 638차: 곧은 자로 걷는 켜기에서 얼마를 걷고, 얼마를 더 걷어도 뒤의 부품이 모자라지 않는지. 「조금 달라도 된다」고만 하면 딱 맞게 놓인 조각에서 마지막 부품이 좁아진다 */
+function rulerText(t: SawTold, s: SawStep): string {
+  const { axis } = s;
+  const out = s.room[axis + 2]! - s.room[axis]! - (s.kept.room[axis + 2]! - s.kept.room[axis]!);
+  const end = s.kept.ids.reduce((m, i) => { const b = t.board.boxes[i]!; return b.what === 'rest' ? m : Math.max(m, axis ? b.y + b.dy : b.x + b.dx); }, -Infinity);
+  const more = Math.floor((s.room[axis + 2]! - end) / t.step + 1e-6) * t.step;
+  if (more === Infinity) return `조기대가 ${t.far}까지라 닿지 않습니다. 걷어 내는 켜기라 크기가 조금 달라도 됩니다.`;
+  if (more < 0.5) return `조기대가 ${t.far}까지라 닿지 않습니다. 이 가장자리에서 꼭 ${t.len(out)} ${t.unit}만 걷으세요. 더 걷으면 뒤의 부품이 모자랍니다.`;
+  return `조기대가 ${t.far}까지라 닿지 않습니다. 이 가장자리에서 걷을 폭은 ${t.len(out)} ${t.unit}입니다. ${t.len(more)} ${t.unit}까지는 더 걷어도 되지만, 그보다 더 걷으면 뒤의 부품이 모자랍니다.`;
+}
 export function sawSaid(t: SawTold, k: number): SawSaid {
   const s = t.plan.steps[k]!;
   const ruler = s.lead && s.far;
@@ -88,7 +98,7 @@ export function sawSaid(t: SawTold, k: number): SawSaid {
     left: s.left && outText(t, s.left),
     notes: [
       ...(s.over ? [[`톱의 가장 긴 켜기(${t.long})보다 길어 이 톱으로는 켤 수 없습니다.`]] : []),
-      ...(ruler ? [[`조기대가 ${t.far}까지라 닿지 않습니다. 걷어 내는 켜기라 크기가 조금 달라도 됩니다.`]] : s.far ? [[`조기대가 ${t.far}까지라 이 크기에 맞출 수 없습니다. 자로 재어 금을 긋고 곧은 자를 대고 켜세요.`]] : []),
+      ...(ruler ? [[rulerText(t, s)]] : s.far ? [[`조기대가 ${t.far}까지라 이 크기에 맞출 수 없습니다. 자로 재어 금을 긋고 곧은 자를 대고 켜세요.`]] : []),
       ...(idle ? [['지금은 부품이 없는 자리라 켜지 않아도 됩니다.']] : s.slim && !ruler ? [[`조기대와 톱날 사이가 ${t.len(SLIM)} ${t.unit}보다 좁습니다. 밀대로 미세요.`]] : []),
     ],
   };

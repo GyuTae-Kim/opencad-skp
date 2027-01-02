@@ -111,7 +111,7 @@ export interface Trimmed {
   cut: Cut | null;
 }
 /** 돌리기나 작업 묶음에 넣을 것, 철물 목록에서 고른 것, 재료비에 넣은 값(598차), 고친 조립 차례(603차), 고른 경첩의 쪽과 견적서에 적은 것(605차) */
-type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'shelves' | 'match' | 'quote' | 'finish' | 'load' | 'install' | 'fit' | 'lead' | 'paint' | 'hung' | 'holes' | 'tops' | 'rails' | 'deeds' | 'size' | 'row' | 'front' | 'doors' | 'niches' | 'hang' | 'light' | 'drop'>;
+type Part = Pick<Kept, 'turns' | 'pack' | 'goods' | 'aside' | 'costs' | 'steps' | 'ways' | 'shelves' | 'match' | 'quote' | 'finish' | 'load' | 'install' | 'fit' | 'lead' | 'paint' | 'hung' | 'holes' | 'tops' | 'rails' | 'deeds' | 'size' | 'row' | 'front' | 'doors' | 'inside' | 'niches' | 'hang' | 'light' | 'drop'>;
 
 /** 다른 기기에서 온 조립 차례와 경첩의 쪽. mine: 이 파일에서 저장한 것인가 */
 const handed = ({ steps, ways, match, load, install, hung, holes, tops, rails }: Kept, mine: boolean): Pick<Kept, 'steps' | 'ways' | 'match' | 'load' | 'install' | 'hung' | 'holes' | 'tops' | 'rails'> => { const [s, w, m, i, g, o, t, r] = mine ? [steps, ways, match, install, hung, holes, tops, rails] : [lasting(steps), lastingWays(ways), lastingMatch(match), lastingInstall(install), lastingHung(hung), lastingHoles(holes), lastingTops(tops), lastingRails(rails)]; return { ...(g ? { hung: g } : {}), ...(o ? { holes: o } : {}), ...(t ? { tops: t } : {}), ...(r ? { rails: r } : {}), ...(s ? { steps: s } : {}), ...(w ? { ways: w } : {}), ...(m ? { match: m } : {}), ...(load ? { load } : {}), ...(i ? { install: i } : {}) }; };
@@ -713,6 +713,7 @@ export class FurnView {
       ...('row' in part ? { row: part.row } : {}),
       ...('front' in part ? { front: part.front } : {}),
       ...('doors' in part ? { doors: part.doors } : {}),
+      ...('inside' in part ? { inside: part.inside } : {}),
       ...('niches' in part ? { niches: part.niches } : {}),
       ...('hang' in part ? { hang: part.hang } : {}),
       ...('light' in part ? { light: part.light } : {}),

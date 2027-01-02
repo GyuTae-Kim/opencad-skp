@@ -150,13 +150,16 @@ class View {
 function besideOf(v: View, r: Room, face: 'left' | 'right', skip: ReadonlySet<number>): number | null {
   const at = face === 'left' ? r.lo[X] : r.hi[X];
   let front: number | null = null;
+  /** 638차: 판이 아닌데 그 변을 막고 선 것(갈수록 좁아지는 옆판). 판이 없을 때만 그것이 칸의 옆이다 */
+  let other: number | null = null;
   for (const i of v.sight.near) {
-    if (skip.has(i) || !v.sight.solids[i]!.board || v.built(i)) continue;
+    if (skip.has(i) || v.built(i)) continue;
     const s = v.sight.of(i);
     const edge = face === 'left' ? s.hi[X] : s.lo[X];
-    if (Math.abs(edge - at) > NEAR || Math.min(s.hi[Z], r.hi[Z]) - Math.max(s.lo[Z], r.lo[Z]) < 0.4 * (r.hi[Z] - r.lo[Z]) || s.lo[Y] > r.lo[Y] + 0.5 * (r.hi[Y] - r.lo[Y])) continue;
-    front = Math.min(front ?? Infinity, s.lo[Y]);
+    if ((i !== r.by[face] && Math.abs(edge - at) > NEAR) || Math.min(s.hi[Z], r.hi[Z]) - Math.max(s.lo[Z], r.lo[Z]) < 0.4 * (r.hi[Z] - r.lo[Z]) || s.lo[Y] > r.lo[Y] + 0.5 * (r.hi[Y] - r.lo[Y])) continue;
+    if (v.sight.solids[i]!.board) front = Math.min(front ?? Infinity, s.lo[Y]); else other = Math.min(other ?? Infinity, s.lo[Y]);
   }
+  front ??= other;
   // 앞 틀을 한 판으로 그렸으면 두른 네모의 끝이 칸에서 멀다: 바로 그 변을 막은 앞의 얇은 판
   const k = r.by[face];
   if (k !== null && !skip.has(k) && v.sight.solids[k]!.board && !v.built(k)) { const s = v.sight.of(k); if (s.hi[Y] - s.lo[Y] <= RIM && s.hi[Y] < r.lo[Y] + 0.5 * (r.hi[Y] - r.lo[Y])) front = Math.min(front ?? Infinity, s.lo[Y]); }

@@ -3,6 +3,7 @@
  * 무작위 배치와 견준 것은 README가 말한다. 화면은 tests/app/sawview612.test.ts
  */
 import { describe, expect, it } from 'vitest';
+import { sawSaid } from '../src/app/sawview';
 import { type HeldRest, holesOf, joinLaid, packLaid, readLaid, sparesOf } from '../src/app/laid';
 import type { PlateRow } from '../src/app/protocol';
 import { nestLots, type NestSheet, nestSteps, offcutsOf } from '../src/convert/nest';
@@ -66,6 +67,20 @@ describe('612차: 원판을 켜는 차례', () => {
     // 여유를 걷는 켜기는 조기대가 닿지 않아도 곧은 자로 된다. 720은 700까지의 조기대로 맞출 수 없다
     expect(short.steps.filter((s) => s.far).map((s) => `${s.fence}${s.lead ? ' 걷음' : ''}${s.moved ? ' 옮김' : ''}`)).toEqual(['2430 걷음', '720 옮김', '720', '1210 걷음', '720', '1210 걷음', '1210 걷음']);
     expect(sawOrder(SIX, { ...RULES, first: 'rip', long: 1000 }).cant).toBeGreaterThan(0);
+  });
+  it('638차: 곧은 자로 걷는 켜기는 얼마를 걷고 얼마까지 더 걷어도 되는지 말한다', () => {
+    // 288을 켜고 남은 조각은 291.2부터, 부품은 292.2부터다. 1만 걷어야 하고, 부품의 위에 남은 만큼만 더 걷어도 된다
+    const said = (h: number, what: SawBox['what'] = 'part'): string[] => {
+      const board: SawBoard = { size: [822, 1170], kerf: 3.2, tape: 0, boxes: [part(0, 0, 822, 288), part(0, 292.2, 822, h, what)] };
+      const plan = sawOrder(board, { ...RULES, tidy: true, far: 500 });
+      const t = { board, plan, step: 0.1, len: (v: number) => String(+v.toFixed(1)), unit: 'mm', name: (i: number) => [`부품 ${i}`], no: String, far: '500 mm', long: '' };
+      return plan.steps.flatMap((s, k) => (s.lead ? sawSaid(t, k).notes.map((n) => n.join('')) : []));
+    };
+    expect([said(877.8), said(870), said(870, 'rest')]).toEqual([
+      ['조기대가 500 mm까지라 닿지 않습니다. 이 가장자리에서 꼭 1 mm만 걷으세요. 더 걷으면 뒤의 부품이 모자랍니다.'],
+      ['조기대가 500 mm까지라 닿지 않습니다. 이 가장자리에서 걷을 폭은 1 mm입니다. 7.8 mm까지는 더 걷어도 되지만, 그보다 더 걷으면 뒤의 부품이 모자랍니다.'],
+      ['조기대가 500 mm까지라 닿지 않습니다. 걷어 내는 켜기라 크기가 조금 달라도 됩니다.'],
+    ]);
   });
   it('이은 무늬의 틈이 톱날보다 넓으면 얇게 한 번 더 걷고, 재료로 켜는 남은 부품은 성한 네모를 먼저 떼며 테이프뿐인 끝은 켜지 않는다', () => {
     const run: SawBoard = { size: [2440, 600], kerf: 3.2, tape: 0, boxes: [part(0, 0, 500, 600), part(506, 0, 500, 600)] };

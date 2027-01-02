@@ -584,8 +584,9 @@ describe('357차 (A) 정적 — 돌려주는 focus는 preventScroll', () => {
     // 634차 이어진 장의 폭 나누기: 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 보던 칸이나 단추 · 지어 본 다음의 여는 단추(rowview.ts의 land 한 자리) +2(모두 preventScroll)
     // 635차 SketchUp으로 되돌리기: 펴고 접으면 그 단추(platesview.ts), 만든 다음의 저장 단추 · 다시 그린 뒤 보던 단추(backview.ts) +4(모두 preventScroll)
     // 636차 앞판의 줄과 틈 맞추기: 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 보던 칸이나 단추 · 지어 본 다음의 여는 단추(frontview.ts의 land 한 자리) +2(모두 preventScroll)
+    // 638차 장 안의 선반과 칸막이: 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 보던 칸이나 단추(insideview.ts의 land 한 자리) +2(모두 preventScroll)
     // 637차 짠 문의 홈과 장부: 펴고 접으면 그 단추(platesview.ts), 다시 그린 뒤 보던 칸이나 단추 · 지어 본 다음의 여는 단추(doorview.ts의 land 한 자리) +2(모두 preventScroll)
-    expect(calls).toBe(232);
+    expect(calls).toBe(234);
     for (const rows of Object.values(OPEN)) for (const [, why] of rows) expect(why.length).toBeGreaterThan(8);
   });
 });

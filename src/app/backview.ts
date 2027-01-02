@@ -4,6 +4,7 @@
  *
  * - 먼저 만들고, 담지 못하는 것을 본 다음 저장한다. 다시 풀어 견준 것이 화면의 가구와 다르면 저장할 것이 없다
  * - 무엇이 달라졌는지는 글로도 저장한다: 가구마다의 폭 · 높이 · 깊이, 부품의 새 크기와 구멍, 더하거나 없어진 부품
+ * - 638차: 무늬 그림은 .dae 곁의 파일이라 함께 압축해 준다. 무늬가 없는 가구면 .dae 그대로다
  * - SKP를 고치거나 쓰지 않는다. SketchUp을 켜서 열어 본 것이 아니므로 처음 한 번은 빈 모형에서 열어 재어 보라고 말한다
  */
 import type { MeshFile } from '../convert/rules';
@@ -38,12 +39,16 @@ const SKIP = { 'data-i18n-skip': '' };
 /** 이 앱이 확인하지 못한 것 */
 const CAUTION = 'SketchUp을 켜서 열어 본 것은 아닙니다. 처음 한 번은 빈 모형에서 열어 줄자로 재어 보고 쓰세요. 그룹과 컴포넌트를 SketchUp이 어느 것으로 여는지, 부드러운 모서리를 법선으로 알아보는지, 나눠 적은 조각이 한 면으로 합쳐지는지는 확인하지 못했습니다.';
 const HOW = 'SketchUp에서 「파일 > 가져오기」를 누르고 파일의 종류를 COLLADA(.dae)로 고릅니다. 「Options」의 「Merge Coplanar Faces」는 처음처럼 켜 두세요. 구멍이 있거나 오목한 면은 조각으로 나눠 적었는데, 이 칸이 재질이 같은 한 평면의 조각을 한 면으로 합칩니다. 끄면 나눈 선이 남고, 켜 두면 한 평면에서 일부러 나눠 그린 선도 지워질 수 있습니다. 이름에 띄어쓰기나 기호가 있으면 규격에 맞지 않는다고 물을 수 있는데, 그대로 가져오면 이름이 지켜집니다.';
-const WRONG: Readonly<Record<BackReport['wrong'][number]['why'], string>> = { name: '이름이 다름', tree: '그룹의 짜임이 다름', points: '꼭짓점의 자리가 다름', area: '면의 넓이나 재질이 다름', volume: '부피나 면의 앞뒤가 다름', paint: '재질의 색이 다름', unit: '단위나 위쪽이 다름' };
+const WRONG: Readonly<Record<BackReport['wrong'][number]['why'], string>> = { name: '이름이 다름', tree: '그룹의 짜임이 다름', points: '꼭짓점의 자리가 다름', area: '면의 넓이나 재질이 다름', volume: '부피나 면의 앞뒤가 다름', paint: '재질의 색이 다름', unit: '단위나 위쪽이 다름', print: '무늬의 자리가 다름' };
+/** 638차: 무늬 그림을 함께 담은 파일 */
+const UNZIP = '먼저 압축을 풀고, .dae와 textures 폴더를 같은 자리에 둔 채 .dae를 가져오세요. 압축을 풀지 않고 열거나 .dae만 옮기면 무늬가 없이 열립니다. 무늬 그림의 크기와 자리를 SketchUp이 그대로 읽는지는 확인하지 못했으니, 처음 한 번은 나뭇결의 쪽과 크기를 보세요.';
 const LINES = 30;
 
 export class BackView {
   private only = false;
   private plain = false;
+  /** 638차: 무늬 그림도 담는다 */
+  private pics = true;
   private busy = false;
   private step = 0;
   private failed: Mixed = [];
@@ -90,7 +95,7 @@ export class BackView {
     [this.busy, this.failed, this.said, this.made, this.step] = [true, [], [], null, 0];
     this.redraw();
     try {
-      const ask: BackAsk = { loose: uiText('모형에 바로 놓인 형상'), when: `${new Date().toISOString().slice(0, 19)}Z`, units: await this.units(), ...(this.only ? { only: true as const } : {}), ...(this.plain ? { plain: true as const } : {}) };
+      const ask: BackAsk = { loose: uiText('모형에 바로 놓인 형상'), when: `${new Date().toISOString().slice(0, 19)}Z`, units: await this.units(), ...(this.only ? { only: true as const } : {}), ...(this.plain ? { plain: true as const } : {}), ...(this.pics ? { zip: this.fileName('.dae') } : {}) };
       const file = await this.host.make(ask, (f) => { this.step = f; const bar = this.live?.querySelector('progress'); if (bar) bar.value = f; });
       if (this.gone) return;
       if ('why' in file) this.failed = file.why;
@@ -131,9 +136,10 @@ export class BackView {
     ] as [number, string][]).flatMap(([n, t]) => (n ? [[t]] : []));
   }
   /** 담았지만 달라지는 것 */
-  private minded({ raw, split, renamed, forked }: BackReport): Mixed[] {
+  private minded({ raw, split, renamed, forked, warped }: BackReport): Mixed[] {
     return ([
       [split, `구멍이 있거나 오목한 면 ${fmtCount(split)}개: 조각으로 나눠 적습니다. 가져올 때 「Merge Coplanar Faces」를 켜 두세요. 끄면 나눈 선이 남습니다`],
+      [warped, `원근으로 비튼 무늬가 있는 면 ${fmtCount(warped)}개: 세모로 나눠 적습니다. 세모 속의 무늬는 조금 달라질 수 있습니다`],
       [raw, `둘레를 한 줄로 잇지 못한 면 ${fmtCount(raw)}개: 세모로 나뉘어 들어갑니다`],
       [renamed, `이름 ${fmtCount(renamed)}개: 쓸 수 없는 글자를 _로 바꿉니다`],
       [forked, `컴포넌트 ${fmtCount(forked)}가지: 고치면서 모양이나 색이 달라져 「이름#1」처럼 나뉩니다`],
@@ -167,7 +173,7 @@ export class BackView {
       `${this.host.name} · ${new Date().toLocaleDateString(document.documentElement.lang || undefined)}`,
       `${uiText('한 고침')}: ${this.host.did.map((x) => uiText(x)).join(', ')}`,
       ...part('달라진 가구', units), ...part('달라진 부품', parts), ...part('담지 못하는 것', this.lost(r)), ...part('살필 것', this.minded(r)),
-      '', uiText('SketchUp에서 여는 법'), uiText(HOW), uiText(CAUTION), '',
+      '', uiText('SketchUp에서 여는 법'), ...(r.images ? [uiText(UNZIP)] : []), uiText(HOW), uiText(CAUTION), '',
     ].join('\r\n');
   }
 
@@ -208,8 +214,9 @@ export class BackView {
         ...this.list('담지 못하는 것', lost), ...(lost.length ? [] : [h('p', {}, '담지 못하는 것이 없습니다.')]), ...this.list('살필 것', this.minded(r)),
         ...this.list('달라진 가구', units), ...this.list('달라진 부품', parts),
         h('div', { class: 'file-acts' }, this.button('save', '저장', () => this.save()), this.button('note', '달라진 것을 글로 저장', () => this.saveNote())),
-        h('p', { class: 'hint', ...SKIP }, `${this.fileName('.dae')} · ${formatBytes(made.file.blob.size)}`),
-        h('h4', { class: 'nest-head' }, 'SketchUp에서 여는 법'), hint(HOW), hint(CAUTION),
+        h('p', { class: 'hint', ...SKIP }, `${this.saved(r)} · ${formatBytes(made.file.blob.size)}`),
+        ...(r.images ? [h('p', {}, `무늬 그림 ${fmtCount(r.images)}장을 .dae와 함께 압축 파일 하나에 담았습니다.`)] : []),
+        h('h4', { class: 'nest-head' }, 'SketchUp에서 여는 법'), ...(r.images ? [hint(UNZIP)] : []), hint(HOW), hint(CAUTION),
       );
     }
     out.push(said);
@@ -219,11 +226,16 @@ export class BackView {
   private fileName(tail: string): string {
     return nameOf(`${this.host.name}.skp`, tail);
   }
+  /** 저장할 이름: 무늬 그림을 담았으면 압축 파일이다 */
+  private saved(r: BackReport): string {
+    return this.fileName(r.images ? '.zip' : '.dae');
+  }
   private save(): void {
     const { made } = this;
     if (!made) return;
-    downloadBlob(new Blob([made.file.blob], { type: 'model/vnd.collada+xml' }), this.fileName('.dae'));
-    this.said = [F(this.fileName('.dae'))];
+    const name = this.saved(made.report);
+    downloadBlob(new Blob([made.file.blob], { type: made.report.images ? 'application/zip' : 'model/vnd.collada+xml' }), name);
+    this.said = [F(name)];
     this.redraw();
   }
   private saveNote(): void {
@@ -244,11 +256,15 @@ export class BackView {
     const plain = h('input', { type: 'checkbox', 'data-back': 'plain' });
     plain.checked = this.plain;
     plain.addEventListener('change', () => { this.plain = plain.checked; this.forget(); });
+    const pics = h('input', { type: 'checkbox', 'data-back': 'pics' });
+    pics.checked = this.pics;
+    pics.addEventListener('change', () => { this.pics = pics.checked; this.forget(); });
     this.live = h('div', {});
     el.append(h('div', { class: 'back-box' },
       h('h4', { class: 'nest-head' }, 'SketchUp으로 되돌리기'),
-      hint('고친 가구를 SketchUp이 여는 COLLADA 파일(.dae)로 저장합니다. 그룹과 컴포넌트의 짜임, 이름, 자리와 축, 구멍 난 면과 모서리, 재질의 이름과 색을 담습니다. 원점과 축은 처음 모형 그대로입니다. SketchUp 파일(.skp)은 고치지 않습니다.'),
+      hint('고친 가구를 SketchUp이 여는 COLLADA 파일(.dae)로 저장합니다. 그룹과 컴포넌트의 짜임, 이름, 자리와 축, 구멍 난 면과 모서리, 재질의 이름과 색, 무늬를 담습니다. 원점과 축은 처음 모형 그대로입니다. SketchUp 파일(.skp)은 고치지 않습니다.'),
       h('div', { role: 'radiogroup', 'aria-label': '파일에 담을 것' }, scope(false, '보이는 것 모두'), scope(true, '처음 모형과 달라진 가구만')),
+      h('label', { class: 'prow opt' }, pics, h('span', { class: 'name' }, '무늬 그림도 담는다(.dae와 그림을 압축 파일 하나로)')),
       h('label', { class: 'prow opt' }, plain, h('span', { class: 'name' }, '이름의 띄어쓰기와 기호를 _로 바꾼다(규격 검사에 걸리지 않게)')),
       this.live));
     this.redraw();

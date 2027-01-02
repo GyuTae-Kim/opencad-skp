@@ -771,7 +771,7 @@ type Tree = Record<string, unknown> & { count: number; names: string[]; definiti
 /** 배열의 뒤에 그 값을 n개 */
 const longer = <T extends Int32Array | Uint32Array | Uint8Array | Float32Array | Float64Array>(a: T, n: number, v = 0): T => { const out = new (a.constructor as new (n: number) => T)(a.length + n); out.set(a); out.fill(v, a.length); return out; };
 /** 구성 나무의 끝에 그 이름의 노드들을 더한다(맨 위의 것이지만, 앞의 차례를 밀지 않게 뿌리의 수에는 넣지 않는다) */
-function grown(t: Tree, names: readonly string[]): Tree {
+export function grown(t: Tree, names: readonly string[]): Tree {
   const n = names.length;
   // 617차: 항목마다의 배열(itemOwner)은 항목과 노드의 수가 우연히 같을 때도 노드의 것이 아니다. 늘이면 나무를 읽지 못해 부품이 이름을 잃는다
   const same = Object.fromEntries(Object.entries(t).flatMap(([k, v]) => (ArrayBuffer.isView(v) && (v as Uint8Array).length === t.count && !k.startsWith('run') && k !== 'itemOwner' ? [[k, longer(v as Uint8Array, n, k === 'childCount' || k === 'depth' || k === 'kind' || k === 'flags' || k === 'faces' || k === 'edges' ? 0 : -1)]] : [])));
@@ -785,7 +785,7 @@ function grown(t: Tree, names: readonly string[]): Tree {
   };
 }
 /** 노드마다의 정보도 그만큼. GUID는 이름과 차례로 짓는다: 다시 지어도 번호와 표시가 이어지게 */
-function infoOf(info: SkpTreeInfo, count: number, names: readonly string[]): SkpTreeInfo {
+export function infoOf(info: SkpTreeInfo, count: number, names: readonly string[]): SkpTreeInfo {
   const n = names.length;
   const eye = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   const { looseAxes, looseNodes, ...rest } = info;

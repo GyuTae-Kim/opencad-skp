@@ -120,7 +120,7 @@ const lamp = expect.stringMatching(/^조명 달기: 조명 1 · 아래쪽 면 ·
   expect(clean((await (await (view as unknown as Inner).getLights(() => undefined)).pack(() => true))!.textContent!)).toContain('조명마다 자를 길이');
   // 그 벽장을 900으로 넓히면 홈과 구멍을 새 크기에서 다시 셈한다. 조명은 구멍의 뒤, 나누기의 앞이다
   const deeds = (): string[] => texts('.deeds li').map((x) => x.replace(/고치기|빼기|더하기/g, ''));
-  expect(deeds()).toEqual(['크기를 바꾼 가구', '이어진 장의 폭 나누기', '앞판의 줄과 틈 맞추기', '짠 문의 홈과 장부', '현장 벽에 맞추기', '콘센트와 전선 구멍', '위에서 놓는 인덕션과 개수대', '가구 속의 조명완료', '상판을 나누고 잇기']);
+  expect(deeds()).toEqual(['크기를 바꾼 가구', '이어진 장의 폭 나누기', '장 안의 선반과 칸막이', '앞판의 줄과 틈 맞추기', '짠 문의 홈과 장부', '현장 벽에 맞추기', '콘센트와 전선 구멍', '위에서 놓는 인덕션과 개수대', '가구 속의 조명완료', '상판을 나누고 잇기']);
   $('[data-deed="더하기 size"]').click();
   const unit = await vi.waitFor(() => $<HTMLSelectElement>('[data-size="unit"]'), { interval: 5, timeout: 8000 });
   unit.selectedIndex = [...unit.options].findIndex((o) => /가구 2|벽장/.test(clean(o.textContent!)));
@@ -132,7 +132,7 @@ const lamp = expect.stringMatching(/^조명 달기: 조명 1 · 아래쪽 면 ·
   $('[data-size="go"]').click();
   await wait(() => $('[data-size="all"]'));
   $('[data-size="all"]').click();
-  await wait(() => expect([deeds(), mills('윗밑판')]).toEqual([['크기를 바꾼 가구완료', '이어진 장의 폭 나누기', '앞판의 줄과 틈 맞추기', '짠 문의 홈과 장부', '현장 벽에 맞추기', '콘센트와 전선 구멍', '위에서 놓는 인덕션과 개수대', '가구 속의 조명완료', '상판을 나누고 잇기'], [['hole', 8, 18], ['pocket', [864, 17], 8]]]));
+  await wait(() => expect([deeds(), mills('윗밑판')]).toEqual([['크기를 바꾼 가구완료', '이어진 장의 폭 나누기', '장 안의 선반과 칸막이', '앞판의 줄과 틈 맞추기', '짠 문의 홈과 장부', '현장 벽에 맞추기', '콘센트와 전선 구멍', '위에서 놓는 인덕션과 개수대', '가구 속의 조명완료', '상판을 나누고 잇기'], [['hole', 8, 18], ['pocket', [864, 17], 8]]]));
 });
 it('모자라거나 부딪히면 까닭을 말하고 열지 않는다. 넣지 않은 칸은 0이 아니다', async () => {
   await open();

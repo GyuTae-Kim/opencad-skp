@@ -113,6 +113,8 @@ const NONE = new Set([
   '.hinge-pic svg',
   // 630차: 칸과 가전의 그림(〃)
   '.niche-pic svg',
+  // 638차: 장의 칸과 선반의 그림(〃)
+  '.inside-pic svg',
   // 624차: 라우터의 길을 그은 선의 본(글이 없다)
   '.route-look svg',
   // 620차: 그날 그 공정의 자리가 일하는 몫의 막대(탭과 종이 — 글 없음, 수는 그 아래에)
