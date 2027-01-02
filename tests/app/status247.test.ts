@@ -818,7 +818,7 @@ const LIVE: Record<number, Live> = {
   187: { what: '앞판을 읽는 중, 짓는 중, 모음에 더함', kinds: ['진행', '결과'], region: 'role=status', again: '펼 때와 지을 때 한 번, 끝나면 비움. 더할 때마다 한 번', verdict: '지킴', code: /const said = h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}/ },
   188: { what: '앞판을 읽거나 짓지 못함, 지을 수 없는 것이 있어 열지 않음', kinds: ['오류'], region: 'role=alert', again: '못 했을 때 한 번', verdict: '지킴', code: /const wrong = failed\.length \? \[h\('p', \{ class: 'nest-error', role: 'alert', \.\.\.SKIP \}/ },
   189: { what: '읽지 못했거나 범위를 벗어난 수', kinds: ['오류'], region: 'role=alert', again: '못 받았을 때 채우며, 고치면 숨김', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', id: 'front-error', role: 'alert', hidden: true/ },
-  // 638차: 장 안의 선반과 칸막이
+  // 638차: 장 안의 선반 · 서랍 · 칸막이
   193: { what: '장을 읽는 중, 짓는 중, 모음에 더함', kinds: ['진행', '결과'], region: 'role=status', again: '펼 때와 지을 때 한 번, 끝나면 비움. 더할 때마다 한 번', verdict: '지킴', code: /const said = h\('p', \{ class: 'cmp-status', role: 'status', \.\.\.SKIP \}/ },
   194: { what: '장을 읽거나 짓지 못함, 지을 수 없는 것이 있어 열지 않음', kinds: ['오류'], region: 'role=alert', again: '못 했을 때 한 번', verdict: '지킴', code: /const wrong = failed\.length \? \[h\('p', \{ class: 'nest-error', role: 'alert', \.\.\.SKIP \}/ },
   195: { what: '읽지 못했거나 범위를 벗어난 수', kinds: ['오류'], region: 'role=alert', again: '못 받았을 때 채우며, 고치면 숨김', verdict: '지킴', code: /h\('p', \{ class: 'nest-error', id: 'inside-error', role: 'alert', hidden: true/ },
@@ -1005,7 +1005,7 @@ describe('247차 감사 표 — 알림 칸 자리(소스 글)', () => {
     // 628차: 165 · 166(함께 고치는 것) 지킴 +2, 진행 +1 · 오류 +1
     // 633차: 179 ~ 181(위에서 놓는 인덕션과 개수대) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
     // 634차: 182 ~ 184(이어진 장의 폭 나누기) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
-    // 638차: 193 ~ 195(장 안의 선반과 칸막이) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
+    // 638차: 193 ~ 195(장 안의 선반 · 서랍 · 칸막이) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
     // 637차: 190 ~ 192(짠 문의 홈과 장부) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
     // 636차: 187 ~ 189(앞판의 줄과 틈 맞추기) 지킴 +3, 결과 +1 · 진행 +1 · 오류 +2
     // 635차: 185 · 186(SketchUp으로 되돌리기) 지킴 +2, 결과 +1 · 진행 +1 · 오류 +1

@@ -91,7 +91,7 @@ export async function sizedPlates(scene: Scene3d, name: string, scope: MeshScope
 
 type Resized = ReturnType<typeof import('./resize').resizeScene>;
 /** 지은 장면에서 부품을 다시 찾아, 셈한 크기로 읽히는지와 처음에 맞던 붙는 자리와 구멍이 그대로 맞는지 본다(634차에 떼어 냄 — 줄의 폭을 나눈 것도 쓴다). 잃은 부품이 있으면 report.stops에 적고 out이 없다. rest: 나머지도 둔 온 장면이다, had: 앞의 고침에서 결이 짧은 쪽을 따라가게 된 부품 */
-function provedIn(scene: Scene3d, name: string, scope: MeshScope, { report, scene: made, parts, before: first_, checks }: Resized, rest: boolean, had?: Parameters<typeof scenePlates>[2], /** 638차: 장 안의 선반과 칸막이를 바꾼 것 */ inner = false): { out: MeshResult | null; crossed: Parameters<typeof scenePlates>[2] } {
+function provedIn(scene: Scene3d, name: string, scope: MeshScope, { report, scene: made, parts, before: first_, checks }: Resized, rest: boolean, had?: Parameters<typeof scenePlates>[2], /** 638차: 장 안의 선반 · 서랍 · 칸막이를 바꾼 것 */ inner = false): { out: MeshResult | null; crossed: Parameters<typeof scenePlates>[2] } {
   const [next, before] = [made!, first_!];
   const mm = mmPerSceneUnit(scene.units);
   const read = (x: { scene: Scene3d; parts: MeshScope['parts'] }, cross?: Parameters<typeof scenePlates>[2]): MeshResult => sceneToPlates(x.scene, name, { ...scope, parts: x.parts, hidden: rest && x.scene === next ? scope.hidden : 0, meshes: x.scene.meshes.length, triangles: x.scene.meshes.reduce((n, m) => n + triCount(m), 0) }, cross);
@@ -289,7 +289,16 @@ export async function fittedPlates(first: Scene3d, name: string, scope: MeshScop
           const like = new Map(checks.flatMap((x) => (x.like === undefined ? [] : [[x.i, x.like] as const])));
           // 떨어졌다는 것은 선반이나 칸막이와 그것을 받친 판 사이에서만 본다: 얇은 칸막이 너머의 두 선반은 서로 붙은 것이 아니다
           const posts = new Set([...insided.report.cells.flatMap((c) => [c.left, c.right, c.floor, c.ceil]), ...insided.report.posts.map((p) => p.i)]);
-          insided.report.worse = insided.report.worse.filter((w) => w.why !== 'apart' || posts.has(w.a) || posts.has(w.b)).map((w) => ({ ...w, a: like.get(w.a) ?? w.a, b: like.get(w.b) ?? w.b }));
+          // 639차: 서랍은 몸통에 붙은 것이 아니다. 같은 서랍의 널끼리만 본다
+          const box = new Map('inside' in own ? own.inside.drawers.flatMap((l, n) => l.map((i) => [i, n] as const)) : []);
+          const drawerOf = (i: number): number | undefined => box.get(like.get(i) ?? i);
+          // 더한 레일과 손잡이를 판으로 그린 것: 거기에는 제 구멍이 없어 옆판의 구멍이 늘 짝 없이 보인다. 레일의 구멍은 지을 때 본보기와 맞췄다(stack.ts)
+          // 손잡이는 있던 것도 그렇다: 앞널의 구멍과 짝이던 앞판의 구멍이, 손잡이가 앞널을 벗어나면 짝 없이 보인다
+          const grips = new Set('inside' in own ? (own.inside.trays ?? []).flatMap((t) => t.grips.flat()) : []);
+          const metal = new Set('inside' in own ? [...(own.inside.trays ?? []), ...(own.inside.guests ?? []).flatMap((g) => g.trays)].flatMap((t) => [...t.rails.flat(), ...t.grips.flat()]) : []);
+          const added = (i: number): boolean => grips.has(i) || metal.has(like.get(i) ?? -1);
+          insided.report.worse = insided.report.worse.filter((w) => w.why !== 'holes' || !(added(w.a) || added(w.b)));
+          insided.report.worse = insided.report.worse.filter((w) => w.why !== 'apart' || (drawerOf(w.a) === drawerOf(w.b) && (drawerOf(w.a) !== undefined || posts.has(w.a) || posts.has(w.b)))).map((w) => ({ ...w, a: like.get(w.a) ?? w.a, b: like.get(w.b) ?? w.b }));
           insided.report.flips = [...new Set(insided.report.flips.map((i) => like.get(i) ?? i))];
           insided.report.stops = insided.report.stops.map((x) => (x.i !== undefined && like.has(x.i) ? { ...x, i: like.get(x.i)! } : x));
           if (!proof.out) return null;

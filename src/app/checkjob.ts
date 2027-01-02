@@ -159,7 +159,9 @@ export function* modelOf(d: SkpDoc, list: PlateList, furn: Pick<FurnView, 'apart
     const [lo, hi] = around(inside.flatMap((k) => (solids[k]!.board ? [boxes[k]!] : [])));
     // 가구의 판들 밖으로 나가는, 판도 각재도 아닌 것은 벽이나 바닥이다: 가구의 앞뒤를 재는 데 넣지 않는다(걸리는지는 본다)
     const held = (k: number): boolean => boxes[k]![0].every((v, c) => v > lo[c]! - 5) && boxes[k]![1].every((v, c) => v < hi[c]! + 5);
-    const mains = inside.filter((k) => solids[k]!.board || held(k));
+    // 639차: 작은 것은 벽도 가전도 아니다. 철물로 세지 않은 노브(판도 각재도 아닌 24 mm 덩이)가 빠져, 문은 손잡이 없이 돌고 앞판만 옮겨 갔다
+    const small = (k: number): boolean => boxes[k]![0].every((v, c) => boxes[k]![1][c]! - v <= KNOB && v > lo[c]! - KNOB - 1 && boxes[k]![1][c]! < hi[c]! + KNOB + 1);
+    const mains = inside.filter((k) => solids[k]!.board || held(k) || small(k));
     if (mains.length < 2) continue;
     const all = unit ?? { no: 0, name: [], own };
     const side = yield* furn.facing(all);
@@ -220,6 +222,8 @@ const doorsFace = (a: Leaf, b: Leaf, axis: 0 | 2): boolean => Math.min(a.hi[axis
 type Box = readonly [lo: V3, hi: V3];
 /** 철물이 판들 밖으로 나갈 수 있는 거리(mm). 더 나가면 벽이나 바닥이다 */
 const BEYOND = 200;
+/** 639차: 판들 밖으로 나와도 가구에 달린 것으로 볼 가장 큰 것: 노브(mm) */
+const KNOB = 60;
 /** 세운 판으로 볼 높이(mm) */
 const STAND = 200;
 /** 벽이나 슬래브로 볼 판: 두께와 폭(mm) */

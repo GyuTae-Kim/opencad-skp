@@ -1,5 +1,5 @@
 /**
- * 638차: 장 안의 선반과 칸막이 바꾸기 — 바꾼 장면(src/convert/inside.ts)과 얼마나 옮길지의 셈(src/app/insidejob.ts), 기억(src/app/insidestore.ts). 화면은 tests/app/insideview638.test.ts
+ * 638차: 장 안의 선반 · 서랍 · 칸막이 바꾸기 — 바꾼 장면(src/convert/inside.ts)과 얼마나 옮길지의 셈(src/app/insidejob.ts), 기억(src/app/insidestore.ts). 화면은 tests/app/insideview638.test.ts
  * 답은 바꾼 수를 넣어 표에서 처음부터 다시 지은 장이다: 부품마다 꼭짓점까지 같아야 한다. 이음 일곱 · 거울 · 인치 · 뒤집힌 면 · 나뉜 면까지 섞은 무작위의 장은 저장소에 넣지 않은 자가 본다
  */
 import { describe, expect, it } from 'vitest';
@@ -150,7 +150,7 @@ describe('638차: 얼마나 옮길지', () => {
     expect([many.drops, many.adds, many.lifts]).toEqual([[8], [{ like: 8, left: 0, right: 1, z: 420 }], []]);
   });
   it('넣은 것을 그대로 기억하고, 깨진 것은 버린다', () => {
-    const k: KeptInside = { unit: 2, shelves: { a: 300.5 }, off: ['b'], posts: { c: -40 }, adds: [{ cell: 'x|y|z', like: 'a', z: 120 }], least: 250 };
+    const k: KeptInside = { unit: 2, shelves: { a: 300.5 }, off: ['b'], posts: { c: -40 }, adds: [{ cell: 'x|y|z', like: 'a', z: 120 }], least: 250, stacks: { 'x|y|q': { tall: { p: 180.5 }, off: ['q'], adds: [{ like: 'p', on: '', tall: null }, { like: 'p', on: 'p', tall: 120 }], gap: 3, even: true, snap: true } } };
     expect([readInside(JSON.parse(JSON.stringify(packInside(k)))), readInside(null), readInside({ s: { a: '3' }, a: [['x', 'y', -1]], l: -2, o: [3] })]).toEqual([k, null, null]);
   });
 });

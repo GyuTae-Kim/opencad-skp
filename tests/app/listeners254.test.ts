@@ -629,8 +629,9 @@ const ADD_SITES: Record<string, { slices: Slice[]; rest?: { row: string; parts: 
   'app/rowview.ts': { slices: [], rest: { row: 'C11', parts: { C: 6 } } },
   // 636차 앞판의 줄과 틈 맞추기: 단추 · 길이의 칸 · 고르는 칸 · 체크(도우미), 표의 번호 단추(〃)
   'app/frontview.ts': { slices: [], rest: { row: 'C11', parts: { C: 5 } } },
-  // 638차 장 안의 선반과 칸막이: 단추 · 길이의 칸 · 고르는 칸(도우미), 선반의 이름 단추(〃)
-  'app/insideview.ts': { slices: [], rest: { row: 'C11', parts: { C: 4 } } },
+  // 638차 장 안의 선반 · 서랍 · 칸막이: 단추 · 길이의 칸 · 고르는 칸(도우미), 선반의 이름 단추(〃)
+  // 639차: 서랍의 이름 단추, 통만 줄 구멍에 맞추는 체크 +2
+  'app/insideview.ts': { slices: [], rest: { row: 'C11', parts: { C: 6 } } },
   // 637차 짠 문의 홈과 장부: 단추 · 길이의 칸 · 고르는 칸 · 체크(도우미), 표의 번호 단추(〃)
   'app/doorview.ts': { slices: [], rest: { row: 'C11', parts: { C: 5 } } },
   // 635차 SketchUp으로 되돌리기: 단추(도우미), 담을 것 고르기, 이름의 체크
@@ -805,12 +806,13 @@ describe('254차 감사 표 — 듣기·관찰자 다는 자리(소스 글)', ()
     // 622차 칠하기와 사이에 끼울 공정: 셈 밖 +10(C11) · 623차 문의 경첩과 쇼바: +7(C11) · 624차 라우터 프로그램: +7(C11 — 조각을 받지 못했을 때의 단추와 접기까지) · 625차 구멍과 서랍: +10(C11) · 626차 가구마다 확인: +2(C11) · 627차 상판을 나누고 잇기: +6, 나무 조각: +2(C11) · 628차 함께 고치는 것: +2(C11) · 630차 가전이 들어갈 자리: +6, 묶음에 든 상판: +1(C11) · 631차 벽에 다는 장의 고정: +9, 겹치거나 벌어진 가구: +1(C11) · 632차 가구 속의 조명: +6(C11) · 633차 위에서 놓는 인덕션과 개수대: +6(C11) · 634차 이어진 장의 폭 나누기: +6(C11)
     // 635차 SketchUp으로 되돌리기: +3, 그 단추 +1(C11)
     // 636차 앞판의 줄과 틈 맞추기: +5(C11)
-    // 638차 장 안의 선반과 칸막이: +4, 무늬 그림도 담는 체크 +1(C11)
+    // 639차 쌓인 서랍: +2(C11)
+    // 638차 장 안의 선반 · 서랍 · 칸막이: +4, 무늬 그림도 담는 체크 +1(C11)
     // 637차 짠 문의 홈과 장부: +5(C11)
     // 620차 공정 시간과 납기: 셈 밖 +11, 견적서의 다 되는 날 +1(C11)
     // 593차 이름표의 가구와 이 파일에서 고친 것: 셈 밖 +3(C11)
     // 595차 이미 자른 개수와 남은 부품: 셈 밖 +4(C11)
-    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([22, 4, 84, 479, 589]);
+    expect([by('A'), by('M'), by('B'), by('C'), Object.values(counted).reduce((a, b) => a + b, 0)]).toEqual([22, 4, 84, 481, 591]);
     // 셈이 비지 않는 대조: 꼴들이 잡을 것은 잡고 다른 낱말은 잡지 않는다
     for (const s of ['document.addEventListener("x", f)', 'el.ownerDocument.removeEventListener(`x`, f)', "on<KeyboardEvent>(window, 'k', f)", 'self.addEventListener(t, f)']) expect(GLOBAL.test(s), s).toBe(true);
     expect(GLOBAL.test("cv.addEventListener('pointerdown', f)") || GLOBAL.test('this.windowEl.addEventListener(t, f)')).toBe(false);

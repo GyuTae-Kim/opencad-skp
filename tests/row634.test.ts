@@ -69,6 +69,9 @@ describe('634차: 줄의 길이를 지키며 폭을 나눈다', () => {
     const r = rowOf([900, 600], [], { room: [0, 20], rest: [{ key: 'u9', x0: 1550, x1: 2100, box: box(1550, 2100) }] });
     const pin = { ...r, members: r.members.map((m, k) => (k ? m : { ...m, pin: true as const })) };
     expect([told(r, want({ u1: { share: true } }, { long: 1560 })), told(pin, want({ u1: { share: true } }, { long: 1450, hold: 'right' })), told({ ...r, rest: [], members: [r.members[0]!, { ...r.members[1]!, x0: 880, x1: 1480 }] }, want({}))].map((x) => (x as unknown[])[1])).toEqual([[['clash', 10, 'u1,u9'], ['wall', 40, '']], [['pin', 50, 'u0']], [['lap', 20, 'u0,u1']]]);
+    // 639차: 귀 쪽 끝이 그대로면 귀의 장도 폭을 바꾼다. 옆 벽을 따라간 팔(580)과 50은 남아야 한다
+    const arm = { ...rowOf([900, 600]), members: r.members.map((m, k) => (k ? m : { ...m, pin: true as const, arm: { end: 0 as const, deep: 580 } })) };
+    expect([told(arm, want({ u0: { to: 1000 }, u1: { share: true } })), told(arm, want({ u0: { to: 600 }, u1: { share: true } })), told(arm, want({ u0: { to: 1000 } }, { long: 1600, hold: 'right' }))]).toEqual([[[[100, 0], [-100, 100]], []], [[[-300, 0], [300, -300]], [['thin', 30, 'u0']]], [[[100, -100], [0, 0]], [['pin', 100, 'u0']]]]);
     expect([changed(planRow(r, want({}))), changed(planRow(r, want({ u1: { share: true } }, { long: 1490 })))]).toEqual([false, true]);
   });
 });
@@ -230,6 +233,12 @@ describe('636차: 귀에서 만나는 두 줄을 함께', () => {
   it('옆 벽의 줄이 안 되면 앞의 줄이 되어도 내지 않고, 어느 줄의 무엇 때문인지 준다', async () => {
     const got = await build([...C, ell([rect(100, 150, 400, 450)])], 100, ['상판'], both(-300));
     expect([got.r.halts, got.r.also!.halts.map((h) => h.why), got.at]).toEqual([[], expect.arrayContaining(['under']), {}]);
+  });
+  it('639차: 귀의 ㄱ자 장을 넓히면 옆 벽을 따라간 팔과 안쪽 귀는 그대로이고, 이 벽을 따라간 쪽만 길어진다', async () => {
+    // 귀는 (−900, 560). 팔은 이 벽을 따라 x 0까지, 옆 벽을 따라 y −340까지. 팔 속의 선반 받침 구멍(−620)도 그 자리다
+    const Z: Solid[] = [['Z먼', [-18, 0, 0], [18, 560, 720]], ['Z옆', [-900, -340, 0], [560, 18, 720]], ['Z밑', [-900, -322, 100], [882, 882, 18], { ring: [[0, 0], [560, 0], [560, 322], [882, 322], [882, 882], [0, 882]], holes: [rect(270, 400, 290, 420)] }]];
+    const got = await build(Z, 0, [], (row, of) => ({ ...row, members: [{ own: of(/^Z/), irons: [], by: 100, at: 0, split: { how: 'even' }, tier: 0, arm: { end: 0, deep: 560 } }, ...row.members.map((m) => ({ ...m, by: 0, at: 100 }))] }));
+    expect([got.r.stops, got.r.halts, got.xs('Z밑'), got.at.Z옆, got.at.Z먼, got.at.A왼]).toEqual([[], [], [-900, -630, -610, -340, 82], [-900, -340], [82, 100], [100, 118]]);
   });
   it('직각으로 만나는 줄과 귀가 있는 끝을 찾는다. 나란한 줄과 멀리 선 줄은 아니다', () => {
     const a = rowOf([1000, 600]);

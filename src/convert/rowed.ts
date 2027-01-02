@@ -111,7 +111,7 @@ export function rowScene(scene: Scene3d, sheet: PlateSheet, ask: RowAsk, shown: 
     const [lo, hi] = ((b: Box): [number, number] => [b[0][0], b[1][0]])(hull((wood.some((b) => b.row >= 0) ? wood.filter((b) => b.row >= 0) : own).map((b) => boxOf(b.pts))));
     const all = wood.length ? hull(wood.map((b) => boxOf(b.pts))) : null;
     if (Math.abs(m.by) > EPS && all && !m.plate) {
-      const got = turn(own, { to: [long(all, 0) + m.by, null, null], split: [m.split, { how: 'even' }, { how: 'even' }], parts: {}, groups: {}, kits: ask.kits }, 0, sight, world);
+      const got = turn(own, { to: [long(all, 0) + m.by, null, null], split: [m.split, { how: 'even' }, { how: 'even' }], parts: {}, groups: {}, kits: ask.kits }, 0, sight, world, undefined, m.arm ? (m.arm.end ? [all[1][0] - m.arm.deep, all[1][0]] : [all[0][0], all[0][0] + m.arm.deep]) : null);
       for (const q of ['parts', 'groups', 'short', 'off', 'parted', 'opened', 'stops'] as const) report[q] = [...report[q], ...got[q]] as never;
     }
     if (Math.abs(m.at) > EPS && !m.plate) for (const b of own) b.pts = b.pts.map(([x, y, z]) => [x + m.at, y, z]);

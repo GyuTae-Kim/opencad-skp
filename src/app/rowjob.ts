@@ -5,11 +5,11 @@
  * - 줄: 설치도(install.ts)가 찾은 벽마다 바닥에 선 것과 벽에 건 것. 필러(앞을 보는 좁은 판)와 장 사이의 빈 자리(식기세척기 · 냉장고가 드는 데)도 하나로 센다. 폭은 저마다의 판이 차지한 것이라, 옆판을 함께 쓰는 두 장에서 두께를 두 번 세지 않는다
  * - 함께 쓰는 판: 어느 가구에도 들지 않은 것과, 한 가구의 묶음에 들었지만 옆 장까지 덮은 것(한 장으로 이은 상판). 장의 위나 속에 놓인 판이 아닌 것(수전 · 가전)은 밑의 것과 함께 옮긴다
  * - 나누기: 사람이 넣은 새 폭과 그대로 둘 것을 빼고 남는 길이를 고른 것들에 나눈다(고르게 · 지금 폭에 비례해). 넣은 가장 좁은 폭과 넓은 폭을 넘지 않게 하고, 남은 몫은 다른 것이 나눠 갖는다. 걸음(1 mm나 1/16 in)으로 맞추고, 버린 끝수는 많이 버린 것부터 돌려준다
- * - 귀의 장(옆 벽까지 간 ㄱ자 장)은 폭도 자리도 바꾸지 않는다(pin): 옆 벽의 줄이 함께 어긋난다
+ * - 귀의 장(옆 벽까지 간 ㄱ자 장)은 옮기지 않는다(pin): 옆 벽의 줄이 함께 어긋난다. 639차: 귀 쪽 끝이 그대로면 폭은 바꾼다. 옆 벽을 따라간 팔(arm)은 그대로 두고 이 벽을 따라간 쪽만 늘리므로 옆 벽의 줄은 움직이지 않는다
  * - 다른 줄의 것: 그 끝이 이 줄의 끝과 맞아 있으면(ALIGN) 함께 간다. 그래서 선이 맞은 벽장의 폭도 바뀐다. 맞지 않은 끝은 그 자리에 있다
  * - 앱은 가장 좁은 폭과 철물의 폭을 모른다. 넣지 않은 것은 견주지 않고 그렇다고 말한다(blinds). 안 되면 까닭과 모자란 길이를 준다(fails): 일부만 바꾸지 않는다
  * - 635차: 줄째로 높이나 깊이를 바꾼다(raise). 바닥의 줄은 바닥에서 장의 윗면까지를 같게 하고 밑은 그대로, 뒤는 벽에 그대로 둔다. 걸레받이는 밑에 남고 상판과 그 위의 것은 윗면을 따라가며, 상판의 앞 내민 길이를 지킨다. 높이는 옆 벽으로 이어진 줄도 함께 바꾼다(linked). 높이가 많이 다른 장(키 큰 장)은 그대로 두고, 사람이 저마다 고칠 수 있다. 바꾸는 장과 그대로인 장에 함께 걸친 판이 있으면 안 된다고 말한다
- * - 636차: 귀에서 만나는 옆 벽의 줄(cornered)도 함께 나눈다. 두 줄 모두 귀 쪽 끝을 그대로 두고 먼 끝으로 늘거나 준다. 귀의 장은 옮기지도 바꾸지도 않는다: 귀 옆에서 늘거나 준 몫은 사람이 「남는 것을 나눔」을 켠 장이나 필러가 받는다
+ * - 636차: 귀에서 만나는 옆 벽의 줄(cornered)도 함께 나눈다. 두 줄 모두 귀 쪽 끝을 그대로 두고 먼 끝으로 늘거나 준다. 귀의 장은 옮기지 않는다: 귀 옆에서 늘거나 준 몫은 사람이 「남는 것을 나눔」을 켠 장이나 필러가 받는다
  * - 일의 양: 부품의 삼각형 한 번, 줄에 선 것의 수의 제곱, 함께 쓰는 판의 수 × 장의 수
  */
 import { type Box, boxIn, hullOf, type Layout, type Thing } from './install';
@@ -29,8 +29,10 @@ export interface Member {
   x0: number;
   x1: number;
   box: Box;
-  /** 옆 벽까지 간 귀의 장: 옮기거나 바꾸지 않는다 */
+  /** 옆 벽까지 간 귀의 장: 옮기지 않는다 */
   pin?: true;
+  /** 639차: 귀의 장에서 옆 벽을 따라간 팔이 차지한 데: 귀가 있는 끝(0 왼쪽, 1 오른쪽)과 거기서 잰 거리. 폭은 그 밖에서만 바꾼다 */
+  arm?: { end: 0 | 1; deep: number };
   /** 635차: 몸통(세운 옆판)의 뒤와 앞. 문과 서랍의 앞판은 뺀 것이다 */
   deep?: [number, number];
 }
@@ -60,6 +62,8 @@ export interface Row {
 /** 한 줄로 볼 틈, 선이 맞은 것으로 볼 차이, 빈 자리로 셀 가장 좁은 폭, 필러로 볼 가장 넓은 폭과 두께, 등의 줄이 같은 것으로 볼 차이, 귀의 장으로 볼 만큼 더 나온 깊이, 한 줄로 볼 가장 먼 사이(mm) */
 export const [LAP, ALIGN, GAP, FILLER, THIN, BACK, ELBOW, FAR] = [5, 5, 30, 300, 60, 100, 200, 1500];
 const EPS = 0.01;
+/** 639차: 귀의 장에서 이 벽을 따라간 쪽에 남아야 할 가장 짧은 길이(mm) */
+const ARM = 50;
 /** 사이가 FAR보다 벌어진 데에서 가른다(왼쪽부터 놓인 것들) */
 const apart = <T extends { x0: number; x1: number }>(l: readonly T[]): T[][] => l.reduce<T[][]>((out, x) => { const last = out.at(-1); if (last && x.x0 - last.reduce((m, q) => Math.max(m, q.x1), -Infinity) <= FAR) last.push(x); else out.push([x]); return out; }, []);
 const shared = (a0: number, a1: number, b0: number, b1: number): number => Math.min(a1, b1) - Math.max(a0, b0);
@@ -126,7 +130,14 @@ export function* rowsOf(lay: Layout, own: ReadonlyMap<string, readonly number[]>
     });
     // ㄱ자 장: 줄의 다른 장보다 훨씬 앞까지 나왔다
     const deep = (b: Member): number => b.box.v1 - b.box.v0;
-    for (const b of bodies) { const least = bodies.reduce((m, q) => (q !== b && (q.how === 'floor') === (b.how === 'floor') ? Math.min(m, deep(q)) : m), Infinity); if (deep(b) > least + ELBOW && b.x1 - b.x0 > least) b.pin = true; }
+    for (const b of bodies) { const least = bodies.reduce((m, q) => (q !== b && (q.how === 'floor') === (b.how === 'floor') ? Math.min(m, deep(q)) : m), Infinity); if (deep(b) > least + ELBOW && b.x1 - b.x0 > least) { b.pin = true; const arm = armOf(units.find((x) => x.spot.thing.key === b.key)!.spot.thing, b.box, b.box.v0 + least + ELBOW / 2); if (arm) b.arm = arm; } }
+    /** 줄의 앞보다 더 나온 살이 차지한 데: 한쪽 끝에 붙어 있을 때만 */
+    function armOf({ parts }: Thing, b: Box, front: number): Member['arm'] {
+      let [lo, hi] = [Infinity, -Infinity];
+      for (const { tris, board } of parts) if (board) for (let k = 0; k < tris.length; k += 3) if (tris[k]! * n[0] + tris[k + 1]! * n[1] > front) { const x = tris[k]! * u[0] + tris[k + 1]! * u[1]; [lo, hi] = [Math.min(lo, x), Math.max(hi, x)]; }
+      const [left, right] = [lo - b.u0 < LAP, b.u1 - hi < LAP];
+      return left === right ? undefined : { end: right ? 1 : 0, deep: right ? b.u1 - lo : hi - b.u0 };
+    }
     const tiers = (['floor', 'hung'] as const).map((t) => bodies.filter((b) => (b.how === 'floor') === (t === 'floor')).sort((p, q) => p.x0 - q.x0));
     const all = hullOf(bodies.map((b) => b.box));
     // ── 가구가 아닌 것 ──
@@ -269,13 +280,16 @@ export function planRow(row: Row, want: Want, grain = 0): RowPlan {
   // ── 넣은 한계와, 겹치는 것 ──
   const blinds: RowPlan['blinds'] = { lo: [], hi: [] };
   for (const { m, by: b, at } of [...main, ...others]) {
-    if (m.pin && (Math.abs(b) > EPS || Math.abs(at) > EPS)) fails.push({ why: 'pin', by: Math.max(Math.abs(b), Math.abs(at)), keys: [m.key] });
+    // 639차: 귀의 장은 귀 쪽 끝이 그대로면 폭을 바꾼다
+    const slip = m.arm && m.arm.end ? at + b : at;
+    if (m.pin && (Math.abs(slip) > EPS || (!m.arm && Math.abs(b) > EPS))) { fails.push({ why: 'pin', by: Math.max(Math.abs(b), Math.abs(at)), keys: [m.key] }); continue; }
     if (Math.abs(b) <= EPS) continue;
     const c = of(m);
     const to = wide(m) + b;
     // 필러가 제 두께보다 좁아지면 판이 아니라 각재다
-    const least = m.kind === 'filler' ? m.box.v1 - m.box.v0 + 1 : 1;
-    if (to < least) { fails.push({ why: 'thin', by: least - to, keys: [m.key] }); continue; }
+    const least = m.kind === 'filler' ? m.box.v1 - m.box.v0 + 1 : m.arm ? m.arm.deep + ARM : 1;
+    // 꼭 한계인 폭은 된다: 팔의 깊이를 잰 소수의 끝자리로 갈리지 않게
+    if (to < least - 1e-6) { fails.push({ why: 'thin', by: least - to, keys: [m.key] }); continue; }
     if (b < 0) { if (c.lo === null) blinds.lo.push(m.key); else if (to < c.lo - EPS) fails.push({ why: 'lo', by: c.lo - to, keys: [m.key] }); }
     else if (c.hi === null) blinds.hi.push(m.key);
     else if (to > c.hi + EPS) fails.push({ why: 'hi', by: to - c.hi, keys: [m.key] });
@@ -466,7 +480,7 @@ export function askOf(row: Row, plan: RowPlan, irons: (own: readonly number[]) =
     if (m.kind === 'gap') return [];
     const metal = m.kind === 'unit' ? irons(m.own) : [];
     const gone = new Set(metal.flat());
-    return [{ own: m.own.filter((i) => !gone.has(i)), irons: metal, by, at, split: { how: more.split }, tier, ...(m.kind === 'filler' ? { plate: true as const } : {}), ...grown(m.key) }];
+    return [{ own: m.own.filter((i) => !gone.has(i)), irons: metal, by, at, split: { how: more.split }, tier, ...(m.kind === 'filler' ? { plate: true as const } : {}), ...(m.arm && Math.abs(by) > EPS ? { arm: m.arm } : {}), ...grown(m.key) }];
   };
   const lifts = new Map(rise?.rows.flatMap((r) => [...r.units, ...r.fillers].map((x) => [x.m.key, x] as const)) ?? []);
   function grown(key: string): { up?: Ends; out?: number } { const x = lifts.get(key); return { ...(x && x.up.some((v) => Math.abs(v) > EPS) ? { up: x.up } : {}), ...(x && Math.abs(x.out) > EPS ? { out: x.out } : {}) }; }

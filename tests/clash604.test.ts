@@ -81,6 +81,16 @@ it('632차: 앞이 앞판뿐이고 그 앞판이 통보다 사방으로 30 mm �
   const pulled = (y: number, past: number): string[] => { const { names, drawers, leaves } = look([...body(), ...drawer(y).filter((p) => p.name !== '서랍앞'), part('앞판', [31 - past, y - 18, 60 - past, W - 31 + past, y, 200 + past])]); return [...names(drawers), ...names(leaves)]; };
   const whole = ['서랍옆+서랍옆+서랍뒤+서랍밑+앞판'];
   expect([pulled(0, 20), pulled(-250, 20), pulled(0, 40), pulled(-250, 40)]).toEqual([whole, whole, whole, whole]);
+  // 639차: 앞판이 120 mm보다 낮아도 그렇다(통 76, 앞판 116)
+  const low = (y: number): string[] => { const cheek = (x: number): Block => part('서랍옆', [x, y, 60, x + 12, y + 380, 130]); const { names, drawers, leaves } = look([...body(), cheek(31), cheek(W - 43), part('서랍뒤', [43, y + 368, 60, W - 43, y + 380, 130]), part('서랍밑', [31, y, 54, W - 31, y + 380, 60]), part('앞판', [11, y - 18, 34, W - 11, y, 150])]); return [...names(drawers), ...names(leaves)]; };
+  expect([low(0), low(-188)]).toEqual([['서랍옆+서랍옆+서랍뒤+서랍밑+앞판'], ['서랍옆+서랍옆+서랍뒤+서랍밑+앞판']]);
+});
+
+it('639차: 통의 밑에 단 긴 레일이 통의 앞널 밑변에 닿아도 앞널은 경첩으로 단 문이 아니다. 앞널과 앞판까지 한 서랍이다', () => {
+  const parts = [...body(), ...drawer(0, 5), part('앞판', [2, -18, 40, W - 2, 0, 230])];
+  const rail = (x0: number, x1: number): { name: string; bits: B[] } => ({ name: '레일', bits: [[x0, 2, 47, x1, 370, 60]] });
+  const { names, drawers, leaves } = look(parts, [rail(S, S + 45), rail(W - S - 45, W - S)]);
+  expect([names(drawers), names(leaves), drawers[0]!.rails.length]).toEqual([['서랍옆+서랍옆+서랍앞+서랍뒤+서랍밑+앞판'], [], 2]);
 });
 
 describe('604차: 파고든 부품과 떠 있는 부품', () => {

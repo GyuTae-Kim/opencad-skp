@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 638차: 「장 안의 선반과 칸막이」의 화면(src/app/insideview.ts · platesview.ts toggleInside). 셈은 tests/inside638.test.ts. 답은 손으로 셈한 것이다
+ * 638차: 「장 안의 선반 · 서랍 · 칸막이」의 화면(src/app/insideview.ts · platesview.ts toggleInside). 셈은 tests/inside638.test.ts. 답은 손으로 셈한 것이다
  */
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
@@ -56,7 +56,7 @@ it('칸마다 선반과 열린 높이를 보이고, 더하고 고르게 나눈 �
   await press('[data-inside="try"]');
   await wait(() => expect(texts('.inside b')).toEqual(['지을 수 있습니다.']));
   await press('[data-inside="open"]');
-  await wait(() => expect([...document.querySelectorAll('.inner-bar, h3, h4, strong')].some((x) => x.textContent!.includes('선반과 칸막이를 바꾼'))).toBe(true));
+  await wait(() => expect([...document.querySelectorAll('.inner-bar, h3, h4, strong')].some((x) => x.textContent!.includes('장 안을 바꾼'))).toBe(true));
   const shelves = (): [string, number][] => (view as unknown as { chain: { view: { list: { rows: { names: string[]; count: number; size: number[] }[] } } }[] }).chain.at(-1)!.view.list.rows.flatMap((r): [string, number][] => (r.names.some((n) => n.includes('선반')) ? [[`${r.names.join('+')} ${r.size.map((v) => +v.toFixed(1)).join('×')}`, r.count]] : []));
   expect([shelves(), kept().deeds]).toEqual([[['줄 선반 423×400×18', 2], ['고정 선반 423×400×18', 1]], ['inside']]);
   // 그 장을 1000으로 넓히면 두 칸이 473이 되고, 넣은 선반은 새 크기에서 다시 짓는다

@@ -269,7 +269,7 @@ export class RowView {
       case 'over': return mix`${put(i === undefined ? ['함께 쓰는 판'] : this.part(i))}: 높이나 깊이가 달라지는 장과 그대로인 장에 함께 걸쳐 있음. 그대로인 것: ${who}`;
       case 'atop': return mix`${who}: 위에 얹혀 있는데 함께 옮겨 가지 않아 ${F(far)} 어긋남`;
       case 'roof': return mix`${who}: 천장을 ${F(far)} 넘음`;
-      default: return mix`${who}: 옆 벽까지 간 귀의 장이라 옮기거나 폭을 바꾸지 않음. 줄에서 그대로 둘 끝을 귀 쪽으로 고르세요`;
+      default: return mix`${who}: 옆 벽까지 간 귀의 장이라 옮기지 않음. 줄에서 그대로 둘 끝을 귀 쪽으로 고르세요`;
     }
   }
   private halts(r: RowReport): Mixed[] {
@@ -370,10 +370,10 @@ export class RowView {
     const name = this.named(m.key);
     const about = (what: string): string => mixText(mix`${put(name)}: ${F(uiText(what))}`);
     return h('fieldset', { class: 'nest-lot row-lot', ...SKIP }, h('legend', {}, ...mixNodes(mix`${put(name)} ${F(this.len(m.x1 - m.x0))}`)), h('div', { class: 'nest-fields' },
-      ...(other || m.pin ? [] : [this.number(`${id}-to`, '새 폭', c.to, false, (v) => void this.editItem(m.key, (x) => { x.to = v; }), about('새 폭')), this.check(`${id}-share`, '남는 것을 나눔', c.share, (on) => void this.editItem(m.key, (x) => { x.share = on; }), about('남는 것을 나눔'))]),
-      ...(m.pin ? [] : [this.number(`${id}-lo`, '가장 좁은 폭', c.lo, true, (v) => void this.editItem(m.key, (x) => { x.lo = v; }), about('가장 좁은 폭')), this.number(`${id}-hi`, '가장 넓은 폭', c.hi, false, (v) => void this.editItem(m.key, (x) => { x.hi = v; }), about('가장 넓은 폭'))])),
+      ...(other || (m.pin && !m.arm) ? [] : [this.number(`${id}-to`, '새 폭', c.to, false, (v) => void this.editItem(m.key, (x) => { x.to = v; }), about('새 폭'))]), ...(other || m.pin ? [] : [this.check(`${id}-share`, '남는 것을 나눔', c.share, (on) => void this.editItem(m.key, (x) => { x.share = on; }), about('남는 것을 나눔'))]),
+      ...(m.pin && !m.arm ? [] : [this.number(`${id}-lo`, '가장 좁은 폭', c.lo, true, (v) => void this.editItem(m.key, (x) => { x.lo = v; }), about('가장 좁은 폭')), this.number(`${id}-hi`, '가장 넓은 폭', c.hi, false, (v) => void this.editItem(m.key, (x) => { x.hi = v; }), about('가장 넓은 폭'))])),
       ...(other || m.kind !== 'unit' ? [] : [this.check(`${id}-still`, '높이와 깊이는 그대로', stays(row, m, new Map(c.still === undefined ? [] : [[m.key, c.still]])), (on) => void this.editItem(m.key, (x) => { x.still = on; }), about('높이와 깊이는 그대로'))]),
-      ...(m.pin ? [hint('옆 벽까지 간 귀의 장이라 폭과 자리, 깊이를 바꾸지 않습니다.')] : []));
+      ...(!m.pin ? [] : [hint(m.arm ? '옆 벽까지 간 귀의 장입니다. 귀 쪽 끝과 옆 벽을 따라간 쪽은 그대로 두고, 이 벽을 따라간 쪽만 늘거나 줄입니다. 옆 벽 쪽을 바꾸려면 「치수 도면」에서 이 장의 앞을 그 벽의 장들과 같은 쪽으로 고르세요.' : '옆 벽까지 간 귀의 장이라 폭과 자리, 깊이를 바꾸지 않습니다.')]));
   }
   /** 635차: 줄째로 높이와 깊이. 지금의 것은 가장 많은 장의 값이다 */
   private riseForm(row: Row): (Node | string)[] {

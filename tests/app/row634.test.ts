@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createDoc, type SkpDoc } from '../../src/app/doc';
+import type { FurnView } from '../../src/app/furnview';
 import type { Kept } from '../../src/app/keep';
 import * as partscsv from '../../src/app/partscsv';
 import { PlatesView } from '../../src/app/platesview';
@@ -96,8 +97,9 @@ it('지어 보면 달라진 부품만 따로 보이고 CSV로 받는다. 벽장�
   expect(document.querySelector('[data-lineup="csv"]')).toBeNull();
 });
 
+const cab = (k: string, x: number, w: number): Solid[] => [[`${k}왼`, [x, 0, 0], [18, 560, 720]], [`${k}오`, [x + w - 18, 0, 0], [18, 560, 720]], [`${k}밑`, [x + 18, 0, 100], [w - 36, 560, 18]], [`${k}뒤`, [x + 18, 540, 118], [w - 36, 9, 602]]];
+
 it('그 자리에 두기로 한 구멍 밑으로 옆판이 들어오면 까닭을 말하고 열지 않는다. 구멍을 따라가게 하면 연다', async () => {
-  const cab = (k: string, x: number, w: number): Solid[] => [[`${k}왼`, [x, 0, 0], [18, 560, 720]], [`${k}오`, [x + w - 18, 0, 0], [18, 560, 720]], [`${k}밑`, [x + 18, 0, 100], [w - 36, 560, 18]], [`${k}뒤`, [x + 18, 540, 118], [w - 36, 9, 602]]];
   // 두 장의 뒤를 덮은 한 장은 A장의 묶음에 들어 있다: 줄의 길이를 따라가야 한다(A장과 함께 늘어나면 1,500이 된다)
   await open(rowed([['A장', [...cab('A', 0, 600), ['덮은 판', [0, 560, 0], [1400, 9, 720]]]], ['B장', cab('B', 600, 800)]], [['상판', [0, -20, 720], [1400, 600, 30], { holes: [rect(700, 100, 1300, 500)] }]]));
   type('m0-to', '700');
@@ -159,4 +161,24 @@ it('636차: 귀에서 만나는 옆 벽의 줄도 한 번에 바꾼다. ㄱ자�
   await wait(() => $('.plate-back'));
   // 상판 1,700 × 1,640 → 1,800 × 1,700. 귀의 A장은 그대로다
   expect([sizes(/상판/), sizes(/A밑판/), sizes(/B밑판/), sizes(/C밑판/), kept().row?.side]).toEqual([['상판 ×1 1800×1700×30'], ['A밑판+B밑판 ×2 864×560×18'], ['A밑판+B밑판 ×2 864×560×18'], ['C밑판 ×1 1024×560×18'], { at: kept().row!.side!.at, long: 1060, flip: [] }]);
+});
+it('639차: 귀의 ㄱ자 장은 귀 쪽 끝을 그대로 두고 폭을 바꾼다. 옆 벽을 따라간 쪽은 그대로다. 그 끝을 옮기게 하면 안 된다고 한다', async () => {
+  // 귀의 장: 이 벽을 따라 900, 옆 벽을 따라 900. 깊이 560
+  const Z: Parameters<typeof rowed>[1] = [['Z먼', [-18, 0, 0], [18, 560, 720]], ['Z옆', [-900, -340, 0], [560, 18, 720]], ['Z밑', [-900, -322, 100], [882, 882, 18], { ring: [[0, 0], [560, 0], [560, 322], [882, 322], [882, 882], [0, 882]] }], ['Z뒤', [-900, 551, 118], [882, 9, 584]]];
+  await open(rowed([['귀의 장', Z], ['A장', cab('A', 0, 600)], ['B장', cab('B', 600, 800)]], []));
+  // ㄱ자 장의 앞은 모형으로 알 수 없어 옆 벽 쪽으로 짚었다: 「치수 도면」에서 이 벽 쪽으로 고친다
+  expect(texts('.lineup .row-lot .hint')).toEqual([]);
+  const { furn } = view as unknown as { furn: FurnView };
+  furn.face(furn.units.find((u) => u.no === 1)!, 0);
+  await wait(() => expect(texts('.lineup .row-lot .hint')).toEqual(['옆 벽까지 간 귀의 장입니다. 귀 쪽 끝과 옆 벽을 따라간 쪽은 그대로 두고, 이 벽을 따라간 쪽만 늘거나 줄입니다. 옆 벽 쪽을 바꾸려면 「치수 도면」에서 이 장의 앞을 그 벽의 장들과 같은 쪽으로 고르세요.']));
+  type('m0-to', '1000');
+  type('long', '2400');
+  at<HTMLSelectElement>('hold').value = 'right';
+  at('hold').dispatchEvent(new Event('change'));
+  await wait(() => expect(texts('.lineup .niche-bad li')).toEqual(['1. 가구 1 · 귀의 장: 옆 벽까지 간 귀의 장이라 옮기지 않음. 줄에서 그대로 둘 끝을 귀 쪽으로 고르세요']));
+  at<HTMLSelectElement>('hold').value = 'left';
+  at('hold').dispatchEvent(new Event('change'));
+  await press('open');
+  await wait(() => $('.plate-back'));
+  expect([sizes(/Z밑/), sizes(/Z옆/), sizes(/A밑$/)]).toEqual([['Z밑 ×1 982×882×18'], ['A오+A왼+B오+B왼+Z먼+Z옆 ×6 720×560×18'], ['A밑 ×1 564×560×18']]);
 });

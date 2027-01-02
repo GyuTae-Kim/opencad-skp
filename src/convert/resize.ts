@@ -385,7 +385,7 @@ export interface Turned {
   perched: SizeReport['perched'];
 }
 /** nudge: 다보 구멍에 맞추느라 더 옮길 선반(bodies의 차례)과 그만큼 */
-export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts' | 'groups' | 'kits' | 'snap'>, a: Axis, sight: Sight, world: readonly V3[][], nudge: ReadonlyMap<number, number> = new Map()): Turned {
+export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts' | 'groups' | 'kits' | 'snap'>, a: Axis, sight: Sight, world: readonly V3[][], nudge: ReadonlyMap<number, number> = new Map(), /** 639차: 늘리지 않고 통째로 움직일 자리. 귀의 장에서 옆 벽을 따라간 팔이 차지한 데다 */ fixed: readonly [lo: number, hi: number] | null = null): Turned {
   const boxes = bodies.map((b) => boxOf(b.pts));
   const parts = [...bodies.keys()].filter((k) => bodies[k]!.iron < 0);
   const all = hull(parts.map((k) => boxes[k]!));
@@ -418,6 +418,7 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
   const inner = (k: number, v: number): boolean => { const cells = even.get(k); if (!cells) return false; const n = cellAt(cells, v); return n > 0 && n < cells.length - 1; };
   const own = parts.flatMap((k): Column[] => { const [lo, hi] = [boxes[k]![0][a], boxes[k]![1][a]]; return grows(k) ? (act(bodies[k]!) ? [] : [lo, hi].flatMap((v) => (inner(k, v) ? [] : [{ lo: v, hi: v }]))) : slim(k) && !inner(k, mid(boxes[k]!, a)) ? [{ lo, hi }] : []; });
   const bars = parts.flatMap((k): Column[] => (bodies[k]!.frame === a && !inner(k, mid(boxes[k]!, a)) ? [{ lo: boxes[k]![0][a], hi: boxes[k]![1][a] }] : []));
+  if (fixed) own.push({ lo: fixed[0], hi: fixed[1] });
   const columns = columnsOf(own.length ? own : [{ lo: all[0][a], hi: all[0][a] }, { lo: all[1][a], hi: all[1][a] }], bars);
   const gaps = columns.slice(1).map((c, k) => [columns[k]!.hi, c.lo] as const);
   const columnAt = (v: number): number => { let best = 0; columns.forEach((c, k) => { const d = (x: Column): number => Math.max(x.lo - v, v - x.hi, 0); if (d(c) < d(columns[best]!) - 1e-9) best = k; }); return best; };
@@ -607,6 +608,8 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
       const wrong = fast.find((i) => { const f = features[i]!; const [lo, hi] = cut(f); return f.main && f.box[0][a] <= lo + EPS && f.box[1][a] >= hi - EPS; });
       if (wrong !== undefined) stops.push({ why: 'dense', axis: a, i: bodies[features[wrong]!.body]!.i });
     }
+    // 639차: 통째로 움직일 자리에 온전히 든 것(ㄱ자 판의 안쪽 귀, 옆 벽 쪽 팔에 난 구멍)
+    if (to === null && fixed && box[0][a] > fixed[0] - TOUCH && box[1][a] < fixed[1] + TOUCH) to = step[columnAt((fixed[0] + fixed[1]) / 2)]!;
     // 그쪽으로 움직이기만 하는 판이 닿은 자리(다보 구멍, 선반을 끼운 홈)
     if (to === null && !run) {
       const touch = new Map<number, number>();
@@ -699,7 +702,7 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
     else if (Math.abs(off) > 0.5) { perched.push({ i: bodies[j]!.i, by: off, ...at }); if ('at' in at && ask.snap?.includes(bodies[j]!.i)) snaps.set(j, -off); }
   }
   // 맞춘 자리에서 처음부터 다시 셈한다: 선반을 따라가는 것까지 함께 옮긴다. 아직 아무것도 옮기지 않았다
-  if (snaps.size) return turn(bodies, ask, a, sight, world, snaps);
+  if (snaps.size) return turn(bodies, ask, a, sight, world, snaps, fixed);
   function ruled(i: number): SizeGroup['rule'] | undefined { return grouped.get(sets.find(i))?.rule; }
   // ── 지킬 수 있나 ──
   const moved = (f: Feature, i: number): [number, number] => [f.box[0][a] + shift[i]!, f.box[1][a] + shift[i]!];

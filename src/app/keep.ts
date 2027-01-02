@@ -156,7 +156,7 @@ export interface Kept {
   front?: KeptFront;
   /** 637차: 짠 문의 홈과 장부에 넣은 것(doorstore.ts). 이 파일에서만 맞는다 */
   doors?: KeptDoors;
-  /** 638차: 장 안의 선반과 칸막이에 넣은 것(insidestore.ts). 이 파일에서만 맞는다 */
+  /** 638차: 장 안의 선반 · 서랍 · 칸막이에 넣은 것(insidestore.ts). 이 파일에서만 맞는다 */
   inside?: KeptInside;
   /** 628차: 함께 하는 고침(크기 · 줄의 폭 · 벽에 맞추기 · 구멍 · 위에서 놓는 기구 · 조명 · 상판 나누기 — deeds.ts). 차례는 늘 정한 대로라 적지 않는다 */
   deeds?: Deed[];
