@@ -877,21 +877,39 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["case 'lid': return mix`", 'dict'],
     ["case 'plain': return mix`", 'dict'],
     ['return joinMixed([...box, ', 'same'],
-    ["const head = h('h4', { class: 'nest-head', ...SKIP }, ...mixNodes(mix`${F(uiText(this.stackName(k, of)))}", 'same'],
+    ["const head = h('h4', { class: 'nest-head', ...SKIP }, ...mixNodes(mix`${door ?", 'same'],
     ["...(p.stack.mixed ? [h('p', ", 'same'],
     ['return s.n === null ? mix`', 'same'],
     ['const tallName = mix`${put(name)}: ', 'same'],
     ['const said = (word: string)', 'same'],
-    ["return h('li', { class: `inside-slot${s.off ? ' is-off' : ''}` }, light, ...(input ?", 'same'],
+    ["return h('li', { class: `inside-slot${s.off ? ' is-off' : ''}` }, light, off, h('div'", 'same'],
     ['if (s.off) return [mix`서랍을 뺌: ', 'dict'],
     ['if (s.n === null) return [p.nose ? mix`', 'dict'],
-    ['return Math.abs(s.was! - s.tall) > 0.05 ? [mix`', 'same'],
+    ['return Math.abs(s.was! - s.tall) > 0.05 && !p.nose ? [mix`', 'same'],
     ['if (!fail) return p.slots.flatMap(', 'same'],
     ["if (fail.why === 'sum') return [", 'dict'],
     ["if (fail.why === 'gap') return [", 'dict'],
     ["if (fail.why === 'none') return [", 'dict'],
     ['return [mix`${name}: 높이를 넣지 않은 앞판에', 'dict'],
     ['...report.slips.map(({ i, by }): Mixed => mix`', 'same'],
+    // 640차: 문을 서랍으로 · 통의 높이 · 레일인지 묻기 — 문과 앞판, 판의 이름은 파일 글, 크기와 자리는 가운뎃점과 쉼표로 잇는다
+    ["case 'back': return mix`", 'dict'],
+    ["case 'web': return mix`", 'dict'],
+    ["case 'comb': return mix`", 'dict'],
+    ["case 'low': return mix`", 'dict'],
+    ["return joinMixed(w.i.map((i) => this.part(i)), ' · ');", 'same'],
+    ["...(said.length ? [h('p', { class: 'hint', ...SKIP }", 'same'],
+    ["const head = h('h4', { class: 'nest-head', ...SKIP }, ...mixNodes(mix`${put(this.doorName(w))}", 'same'],
+    ["const deep = box ? this.number(", 'same'],
+    ["for (const [name, v] of Object.entries({ 'aria-label': ", 'same'],
+    ['return plans.flatMap((p): Mixed[] => (p.door === null ? [] : [mix`', 'dict'],
+    ['}).concat(p.slots.filter((s) => !s.off && s.box?.typed', 'same'],
+    ['return mix`${put(this.part(x.i))}: ${F([', 'same'],
+    ["h('p', { class: 'hint', ...SKIP }, ...mixNodes(mix`${put(joinMixed(this.counted(own), ', '))}", 'same'],
+    ['...report.talls.map(({ i, was, now, near }): Mixed => mix`', 'same'],
+    ['...report.proud.map(({ i, by }): Mixed => mix`', 'same'],
+    ['...report.bare.map((i): Mixed => mix`', 'dict'],
+    ['const torn = piles.flatMap(', 'dict'],
   ],
   // 637차 짠 문의 홈과 장부 — 무엇: 말(문은 번호와 크기로 부른다). 한 칸에 든 크기들은 가운뎃점으로 잇는다
   'app/doorview.ts': [
@@ -944,6 +962,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["case 'out': return mix`", 'dict'],
     ["case 'bite': return mix`", 'dict'],
     ["case 'raster': return mix`", 'dict'],
+    ["case 'mixed': return mix`", 'dict'],
     ["case 'left': return mix`", 'dict'],
     ['default: return mix`${who}: 두 앞판이', 'dict'],
     ['const near = besideOf({ near:', 'dict'],
@@ -1560,7 +1579,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 633차 위에서 놓는 인덕션과 개수대, 조립 설명서의 조명과 전선: 사전 +14 · 같음 +11 · 수 +2 · 파일 글 +1
     // 634차 이어진 장의 폭 나누기: 사전 +14 · 같음 +4 · 파일 글 +3(까닭의 글은 resizeview.ts에서 sizetext.ts로 옮겨 그대로)
     // 635차 줄째로 높이와 깊이, SketchUp으로 되돌리기: 사전 +9 · 같음 +6 · 수 +1 · 화면에 적지 않음 +6
-    expect(counts).toEqual({ dict: 694, same: 188, num: 110, file: 77, code: 39 });
+    expect(counts).toEqual({ dict: 702, same: 198, num: 110, file: 77, code: 39 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

@@ -218,6 +218,9 @@ const RAW: Record<string, string> = {
   // 639차: 쌓인 서랍 — 줄 구멍에서 벗어난 만큼과 앞판에 남는 높이
   'insideview.ts F(this.len(Math.abs(s.astray)))': '〃',
   'insideview.ts F(this.len(fail.by))': '〃',
+  // 640차: 문을 몇 단으로 나눴나
+  'insideview.ts F(fmtCount(p.slots.length))': '수 도우미 — fmtCount로 적은 단수',
+  'insideview.ts F(this.len(held.by))': '〃(수 도우미) — 문이 덜 덮은 폭',
   'sawview.ts t.len(out)': '〃(곧은 자로 걷을 폭)',
   // 637차: 짠 문의 홈과 장부
   'doorview.ts far': '〃',

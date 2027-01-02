@@ -334,6 +334,22 @@ export class GoodsView {
     this.tell();
     this.refocus();
   }
+  /** 640차: 사람이 레일이라고 한 부품들을 철물로 센다(insideview.ts). 묶지 않은 형상이 있으면 셀 수 없다: 그대로 두고 false */
+  async adopt(own: readonly number[]): Promise<boolean> {
+    if (!(await this.ready()) || !this.table) return false;
+    const keys = [...new Set(own.map((i) => { const { node } = this.furn.aparts[i]!; return node < 0 ? null : kindAt(this.table!, node); }))];
+    if (!keys.length || keys.some((k) => k === null)) return false;
+    for (const key of keys as string[]) {
+      const of = (): GoodKind | undefined => this.goods!.kinds.find((k) => k.key === key);
+      if (!of()) this.level([key], true);
+      const k = of();
+      if (k && !this.on(k) && !this.changed.delete(key)) this.changed.add(key);
+      this.timber.delete(key);
+    }
+    this.draw();
+    this.put();
+    return true;
+  }
   /** 다시 그린 뒤 고치던 칸으로 */
   refocus(): void {
     const { focus: f, body } = this;

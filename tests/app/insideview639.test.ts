@@ -52,10 +52,10 @@ it('서랍을 하나 더하면 앞판을 고르게 다시 나누고, 더한 부�
   await open();
   // 서랍이 다 보이면 레일을 철물로 고르라는 말은 없다
   expect(texts('.inside .hint').some((x) => x.startsWith('빠진 서랍이'))).toBe(false);
-  expect([texts('.inside h4'), rows(), texts('[data-inside="sample-0"] option')]).toEqual([['서랍 · 596 × 716 mm'], ['앞판 c (밑에서 3번째) | 220 | 통의 높이 120 mm', '앞판 b (밑에서 2번째) | 220 | 통의 높이 120 mm', '앞판 a (밑에서 1번째) | 270 | 통의 높이 120 mm'], expect.arrayContaining(['통의 높이 120 mm · 앞판의 밑에서 24 mm · 앞판 a', '통의 높이 90 mm · 앞판의 밑에서 24 mm · 가구 2 · 장 2 · 앞판 a'])]);
+  expect([texts('.inside h4'), rows(), texts('[data-inside="sample-0"] option')]).toEqual([['서랍 · 596 × 716 mm'], ['앞판 c (밑에서 3번째) | 220 | ', '앞판 b (밑에서 2번째) | 220 | ', '앞판 a (밑에서 1번째) | 270 | '], expect.arrayContaining(['통의 높이 120 mm · 앞판의 밑에서 24 mm · 앞판 a', '통의 높이 90 mm · 앞판의 밑에서 24 mm · 가구 2 · 장 2 · 앞판 a'])]);
   await press('[data-inside="stack-add-0"]');
   // (716 − 9) ÷ 4 = 176.75: 0.1씩 버린 끝수는 밑에서부터 돌려준다. 통의 위 끝은 앞판의 밑에서 132(맨 아래는 144)
-  await wait(() => expect(rows()).toEqual(['앞판 c (더한 것) | 176.7 | 통의 높이 120 mm', '앞판 c (밑에서 3번째) | 176.7 | 통의 높이 120 mm · 통 위로 남는 높이 47.7 mm · 처음 220 mm', '앞판 b (밑에서 2번째) | 176.8 | 통의 높이 120 mm · 통 위로 남는 높이 47.8 mm · 처음 220 mm', '앞판 a (밑에서 1번째) | 176.8 | 통의 높이 120 mm · 통 위로 남는 높이 35.8 mm · 처음 270 mm']));
+  await wait(() => expect(rows()).toEqual(['앞판 c (더한 것) | 176.7 | ', '앞판 c (밑에서 3번째) | 176.7 | 통 위로 남는 높이 47.7 mm · 처음 220 mm', '앞판 b (밑에서 2번째) | 176.8 | 통 위로 남는 높이 47.8 mm · 처음 220 mm', '앞판 a (밑에서 1번째) | 176.8 | 통 위로 남는 높이 35.8 mm · 처음 270 mm']));
   expect(listed('바꿀 것')[0]).toBe('서랍을 더함: 앞판 c (더한 것), 앞판의 높이 176.7 mm');
   await press('[data-inside="try"]');
   await wait(() => expect([texts('.inside b'), listed('함께 바뀌는 것'), listed('더한 부품과 철물')]).toEqual([['지을 수 있습니다.'], ['왼옆판', '오른옆판'].map((n) => `${n}: 옮긴 구멍과 홈 4곳, 새로 낸 구멍과 홈 2곳`), expect.arrayContaining(['앞판 c ×1', '통옆 c ×2', '바깥 ×2', '안 ×2', '손잡이 ×1'])]));
@@ -79,7 +79,7 @@ it('서랍을 하나 더하면 앞판을 고르게 다시 나누고, 더한 부�
 });
 it('넣은 높이의 합이 남거나 통이 들어가지 않으면 몇 mm인지 말하고 짓지 않는다. 다른 가구의 낮은 통을 본보기로 고르면 들어간다', async () => {
   await open();
-  const [top, mid, low] = [...document.querySelectorAll<HTMLInputElement>('.inside-slot input')].map((x) => `[data-inside="${x.dataset.inside}"]`) as [string, string, string];
+  const [top, mid, low] = [...document.querySelectorAll<HTMLInputElement>('.inside-slot input[data-inside^="tall"]')].map((x) => `[data-inside="${x.dataset.inside}"]`) as [string, string, string];
   put(top, '220');
   put(mid, '220');
   put(low, '300');
@@ -100,7 +100,7 @@ it('넣은 높이의 합이 남거나 통이 들어가지 않으면 몇 mm인지
   await wait(() => expect(rows()).toHaveLength(4));
   // 통의 위 끝은 102, 위 앞판의 밑은 108. 나머지 둘은 302.5라 손잡이가 앞널보다 위로 가고, 앞널의 구멍은 메운다
   put('[data-inside="tall-new-0-0"]', '105');
-  await wait(() => expect([texts('.inside .niche-bad li'), rows()[2]]).toEqual([[], '앞판 b (더한 것) | 105 | 통의 높이 90 mm · 통 위로 남는 높이 6 mm']));
+  await wait(() => expect([texts('.inside .niche-bad li'), rows()[2]]).toEqual([[], '앞판 b (더한 것) | 105 | 통 위로 남는 높이 6 mm']));
   await press('[data-inside="try"]');
   await wait(() => expect([texts('.inside b'), listed('뺀 부품과 철물').includes('통옆 b ×2'), listed('더한 부품과 철물').includes('통옆 b ×2'), listed('함께 바뀌는 것').includes('앞널 a: 메운 구멍과 홈 2곳')]).toEqual([['지을 수 있습니다.'], true, true, true]));
   await press('[data-inside="reset"]');
@@ -111,4 +111,9 @@ it('레일이 판으로 읽혀 서랍이 보이지 않으면, 「철물 목록�
   // 앞판 뒤의 통을 철물로 세지 않은 각재 레일이 두 옆판에 이었다
   await open(chestScene({ drawers: stacked([157, 157, 125, 124, 138], [88, 120, 60, 60, 60], { grip: true }), rails: 'box', beams: true, loose: 2 }), false);
   expect(document.querySelector('[data-inside="stack-add-0"]')).toBe(null);
+  // 640차: 통과 옆판 사이에 낀 것이 레일인지 묻고, 그렇다고 하면 철물로 세어 서랍 다섯이 나온다
+  expect(texts('.inside h4')).toContain('이것이 서랍의 레일입니까?');
+  expect(texts('.inside .hint').find((x) => x.startsWith('레일'))).toBe('레일 ×10: 통의 옆널과 몸통의 판 사이에 낀 얇고 긴 것입니다. 레일이면 그 서랍이 몸통에 붙은 것으로 보여 여기 나오지 않습니다.');
+  await press('[data-inside="rails-yes"]');
+  await wait(() => expect([rows().filter((x) => x.startsWith('앞판')).length, texts('.inside h4').includes('이것이 서랍의 레일입니까?'), kept().aside?.shut?.length]).toEqual([5, false, 1]));
 });

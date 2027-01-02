@@ -7819,6 +7819,17 @@ button.def-cell {
   width: 6.5em;
 }
 
+/* 640차: 서랍마다 앞판과 통의 높이, 본보기 */
+.inside-slot > .nest-fields {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+/* 본보기는 통의 높이로 가린다: 좁은 칸에서는 그 수가 잘린다 */
+.inside-slot > .nest-fields > :has(> select) {
+  grid-column: 1 / -1;
+}
+
 .inside-slot > small {
   flex-basis: 100%;
   color: var(--text-dim);

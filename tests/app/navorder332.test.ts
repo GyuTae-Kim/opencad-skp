@@ -89,6 +89,7 @@ const ORDER_RULES: [rule: string, why: string][] = [['@media (max-width: 400px) 
   ['.nest-scrap-row.quote-extra > .cost-amount { grid-column: 1 / 4 }', '지킴 — 견적서의 더하는 줄: 칸 넷 → 금액 → 지우기(같은 차례)'],
   ['.cmp-row small { grid-column: 2 / -1 }', '지킴 — 견주기 목록 줄: 견본 → 무엇이 → 이름 → 바뀐 값(아래 줄 둘째 칸부터, 같은 차례 — 561차)'],
   ['.sum-row small { grid-column: 1 / -1 }', '지킴 — 가공 합계의 줄: 규격 → 개수 → 길이의 합과 부품 번호(아래 줄 전체, 같은 차례 — 587차)'],
+  ['.inside-slot > .nest-fields > :has(> select) { grid-column: 1 / -1 }', '지킴 — 서랍 한 줄의 칸들: 앞판의 높이 → 통의 높이 → 본보기(아래 줄 전체, 같은 차례 — 640차)'],
 ];
 
 type Band = '위' | '3D 보기' | '아래' | '덮개';

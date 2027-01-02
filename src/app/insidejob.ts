@@ -5,11 +5,11 @@
  * - 줄 구멍에서 벗어난 높이는 옮기지 않고, 벗어난 만큼과 아래위의 가까운 자리를 말한다
  * - 더하는 선반은 같은 가구의 선반 하나를 본보기로 한다. 여유와 이음은 본보기에서 읽은 것이고 앱이 짓지 않는다
  * - 639차: 쌓인 서랍(planStacks)은 줄마다 앞판의 높이를 나눈다. 모두 합친 높이와 틈을 지키고, 넣지 않은 것은 남은 높이를 고르게 나눠 갖는다. 아무것도 넣지 않았으면 처음 그대로다. 앞판이 따로 없는 안쪽 서랍은 통 사이를 고르게 한다
- *   더하는 서랍은 이 가구나 다른 가구의 서랍 하나가 본보기다(samplesOf). 통의 높이는 바꾸지 않으므로, 통이 들어가지 않으면 몇 mm 모자라는지 낸다(lack)
+ *   더하는 서랍은 이 가구나 다른 가구의 서랍 하나가 본보기다(samplesOf). 통이 들어가지 않으면 몇 mm 모자라는지 낸다(lack). 640차: 통의 높이도 넣을 수 있다(box)
  */
 import type { Model } from './checkjob';
-import type { InsideAsk, InsideCell, InsideReport, InsideShelf, InsideStack, InsideTray } from './protocol';
-import type { Face } from './frontjob';
+import type { InsideAsk, InsideCell, InsideDoorway, InsideReport, InsideShelf, InsideStack, InsideTray } from './protocol';
+import type { Face, Four } from './frontjob';
 import { changesStack, freshStack, type KeptInside, type KeptStack } from './insidestore';
 import { shareOut } from './rowjob';
 
@@ -129,17 +129,41 @@ export function insideBase(model: Model, unit: Model['units'][number], faces: re
   });
   return {
     own: parts(ask.own.filter((k) => !hard.has(k))), irons: ask.hard.map((k) => [...model.aparts[k]!]), right: [right[0], right[1]], front: [front[0]!, front[1]!],
-    leaves: fronts.leaves.map((l) => { const side = l.read ?? (l.maybe.length === 1 ? l.maybe[0]! : null); return { own: parts([...l.own, ...l.along]), irons: parts(l.irons), side: side === 'left' || side === 'right' ? side : null }; }),
+    leaves: fronts.leaves.map((l) => { const side = l.read ?? (l.maybe.length === 1 ? l.maybe[0]! : null); return { own: parts([...l.own, ...l.along]), irons: parts(l.irons), side: side === 'left' || side === 'right' ? side : null, front: parts(l.own), ...(l.still ? { still: true as const } : {}) }; }),
     // 철물로 세지 않은 레일도 그 서랍의 것이다
     drawers: fronts.drawers.map((x, n) => [...new Set([...parts([...x.own, ...x.along, ...x.rails]), ...trays[n]!.rails.flat()])]),
     trays,
   };
 }
 
+/** 레일로 볼 가장 짧은 길이 · 높이와 두께의 끝 · 통의 널로 볼 가장 두꺼운 것(mm) */
+const [RUN, TALL, DEEP, BOARD] = [150, 80, 45, 40];
+/**
+ * 640차: 철물로 세지 않은 것 가운데 레일일 수 있는 것 — 몸통의 세운 판과 그보다 낮은 널(통의 옆널) 사이에 낀 얇고 긴 것이나, 그 판에 닿아 널을 밑에서 받친 것. 부품(apartsOf의 차례)마다.
+ * 레일이 판으로 읽히면 통이 몸통에 붙은 것으로 보여 서랍이 나오지 않는다. 레일인지는 앱이 정하지 않고 사람에게 묻는다
+ */
+export function railsMaybe(model: Model, { ask, sight, fronts }: Model['units'][number]): number[][] {
+  const box = (k: number): { lo: readonly number[]; hi: readonly number[] } => sight.of(k);
+  const long = (k: number, c: number): number => box(k).hi[c]! - box(k).lo[c]!;
+  const lap = (a: number, b: number, c: number): number => Math.min(box(a).hi[c]!, box(b).hi[c]!) - Math.max(box(a).lo[c]!, box(b).lo[c]!);
+  const known = new Set(fronts.drawers.flatMap((d) => [...d.own, ...d.along, ...d.rails]));
+  const walls = ask.own.filter((k) => model.solids[k]!.board && !known.has(k) && long(k, 0) <= BOARD && long(k, 1) >= RUN && long(k, 2) >= 40);
+  const lower = (a: number, b: number): boolean => long(a, 2) > 1.3 * long(b, 2) || long(b, 2) > 1.3 * long(a, 2);
+  return ask.own.flatMap((k) => {
+    const [w, d, t] = [long(k, 0), long(k, 1), long(k, 2)];
+    if (known.has(k) || w < 3 || w > DEEP || t > TALL || d < RUN || d < 2 * t) return [];
+    const near = walls.filter((q) => q !== k && lap(k, q, 1) >= 0.5 * d);
+    const side = (e: 0 | 1): number[] => near.filter((q) => lap(k, q, 2) >= 0.5 * t && Math.abs(e ? box(q).lo[0]! - box(k).hi[0]! : box(k).lo[0]! - box(q).hi[0]!) <= 2);
+    const [l, r] = [side(0), side(1)];
+    const under = near.filter((q) => Math.abs(box(q).lo[2]! - box(k).hi[2]!) <= 1 && lap(k, q, 0) >= 3);
+    return l.some((p) => r.some((q) => lower(p, q))) || [...l, ...r].some((p) => under.some((q) => long(p, 2) > 1.3 * long(q, 2))) ? [[...model.aparts[k]!]] : [];
+  });
+}
+
 // ───────────────────────── 639차: 쌓인 서랍 ─────────────────────────
 
 /** 본보기로 쓸 서랍. unit: 가구의 번호, n: 그 가구의 몇째 서랍, i: 앞판(없으면 통의 첫 널), tall: 앞판의 높이, box: 통의 밑과 위가 앞판의 밑에서 얼마인가(그린 레일까지), size: 통의 폭 · 높이 */
-export interface Sample { mark: string; unit: number; n: number; i: number; nose: boolean; tall: number; box: [number, number]; size: [number, number]; rails: number; grips: number }
+export interface Sample { mark: string; unit: number; n: number; i: number; nose: boolean; tall: number; box: [number, number]; size: [number, number]; rails: number; grips: number; /** 640차: 앞판(없으면 통)의 왼쪽 · 오른쪽 · 밑 · 위(벽의 틀) */ at: Four }
 /** 모형의 서랍 모두. 앞판의 높이를 바꾸지 못하는 것은 뺀다 */
 export function samplesOf(model: Model, faces: readonly Face[], mark: (i: number) => string): Sample[] {
   return model.units.flatMap((unit) => unit.fronts.drawers.flatMap((x, n): Sample[] => {
@@ -150,13 +174,15 @@ export function samplesOf(model: Model, faces: readonly Face[], mark: (i: number
     if (!f || !box) return [];
     const nose = !!f.tray;
     const z = nose ? box.at[2] : f.at[2];
-    return [{ mark: mark(f.i), unit: no, n, i: f.i, nose, tall: nose ? box.at[3] - box.at[2] : f.at[3] - f.at[2], box: [box.at[2] - z, box.at[3] - z], size: [box.at[1] - box.at[0], box.at[3] - box.at[2]], rails: box.rails.length, grips: f.grips.length }];
+    return [{ mark: mark(f.i), unit: no, n, i: f.i, nose, tall: nose ? box.at[3] - box.at[2] : f.at[3] - f.at[2], box: [box.at[2] - z, box.at[3] - z], size: [box.at[1] - box.at[0], box.at[3] - box.at[2]], rails: box.rails.length, grips: f.grips.length, at: nose ? box.at : f.at }];
   }));
 }
 /** 줄의 서랍 하나. n: 처음의 것이면 몇째, add: 더한 것이면 몇째 */
-export interface StackSlot { n: number | null; add: number | null; mark: string; like: Sample | null; z: number; tall: number; /** 사람이 넣은 높이 */ typed: boolean; off: boolean; /** 처음 높이(더한 것이면 null) */ was: number | null; /** 통이 위의 앞판에 걸치는 만큼(모자란 높이). 들어가면 음수: 남는 높이 */ lack: number | null; /** 줄 구멍에서 벗어난 만큼 */ astray: number | null }
+export interface StackSlot { n: number | null; add: number | null; mark: string; like: Sample | null; z: number; tall: number; /** 사람이 넣은 높이 */ typed: boolean; off: boolean; /** 처음 높이(더한 것이면 null) */ was: number | null; /** 통이 위의 앞판에 걸치는 만큼(모자란 높이). 들어가면 음수: 남는 높이 */ lack: number | null; /** 줄 구멍에서 벗어난 만큼 */ astray: number | null; /** 640차: 통의 높이. typed: 사람이 넣은 것 */ box: { now: number; was: number; typed: boolean } | null }
 export interface StackPlan {
   stack: InsideStack;
+  /** 640차: 문을 떼고 그 자리에 쌓는 것이면 그 자리(InsideReport.doors의 차례) */
+  door: number | null;
   key: string;
   kept: KeptStack;
   /** 밑에서 위로. 뺀 것도 든다 */
@@ -167,47 +193,65 @@ export interface StackPlan {
   /** sum: 넣은 높이의 합이 by만큼 남거나 모자람, gap: 틈을 모름, low: 앞판이 by보다 낮아짐, none: 서랍이 하나도 없음 */
   fail: { why: 'sum' | 'gap' | 'low' | 'none'; by: number } | null;
 }
-/** 앞판으로 남아야 할 가장 낮은 높이(mm) */
-const LEAST = 30;
+/** 앞판으로 남아야 할 가장 낮은 높이와, 쌓인 서랍의 틈으로 볼 가장 넓은 것(mm) */
+const [LEAST, FAR] = [30, 80];
 export const stackKey = (s: InsideStack, r: InsideReport, mark: (i: number) => string): string => [s.left, s.right, r.drawers.find((d) => d.n === s.drawers[0])!.i].map(mark).join('|');
+/** 640차: 문이 덮은 자리의 열쇠: 두 판과 문짝 */
+export const doorKey = (w: InsideDoorway, mark: (i: number) => string): string => ['door', ...[w.left, w.right, w.i[0]!].map(mark)].join('|');
+/** 640차: 본보기가 그 가구에서 쌓여 있던 틈. 곁에 쌓인 것이 없으면 null */
+export function gapOf(s: Sample, pool: readonly Sample[]): number | null {
+  const near = pool.filter((x) => x.unit === s.unit && x !== s && x.nose === s.nose && Math.min(x.at[1], s.at[1]) - Math.max(x.at[0], s.at[0]) > 0.5 * (s.at[1] - s.at[0]));
+  return near.reduce<number | null>((m, x) => [x.at[2] - s.at[3], s.at[2] - x.at[3]].reduce<number | null>((n, v) => (v > -SAME && v <= FAR && (n === null || v < n) ? Math.max(0, v) : n), m), null);
+}
+/** 640차: 본보기가 쌓인 줄의 맨 아래 서랍. 밑판 위로 통을 더 올려 단 것이라, 맨 아래 자리의 본보기로 쓴다 */
+export const lowestOf = (s: Sample, pool: readonly Sample[]): Sample => pool.reduce((m, x) => (x.unit === s.unit && x.nose === s.nose && Math.min(x.at[1], s.at[1]) - Math.max(x.at[0], s.at[0]) > 0.5 * (s.at[1] - s.at[0]) && x.at[2] < m.at[2] - 1 ? x : m), s);
 export function planStacks(r: InsideReport, kept: KeptInside, mark: (i: number) => string, pool: readonly Sample[], unit: number, grain = 0.1): StackPlan[] {
   const named = new Map(pool.map((s) => [s.mark, s]));
-  return r.stacks.map((stack): StackPlan => {
-    const key = stackKey(stack, r, mark);
+  // 640차: 서랍을 넣은 문의 자리는 처음에 서랍이 하나도 없는 줄이다
+  const doors = r.doors.flatMap((w, door): { stack: InsideStack; door: number; key: string }[] => {
+    const key = doorKey(w, mark);
+    const first = kept.stacks[key]?.adds.map((a) => named.get(a.like)).find((x) => x);
+    return first && !w.held ? [{ door, key, stack: { left: w.left, right: w.right, drawers: [], at: w.at, gap: gapOf(first, pool) ?? w.gap, beams: 0, bars: [] } }] : [];
+  });
+  return [...r.stacks.map((stack) => ({ stack, door: null, key: stackKey(stack, r, mark) })), ...doors].map(({ stack, door, key }): StackPlan => {
     const k = kept.stacks[key] ?? freshStack();
     const own = stack.drawers.map((n) => r.drawers.find((d) => d.n === n)!);
-    const nose = !!own[0]!.nose;
+    const nose = !!own[0]?.nose;
     const ids = own.map((d) => mark(d.i));
     const sampleOf = (n: number): Sample | null => pool.find((s) => s.unit === unit && s.n === n) ?? null;
-    const slots: StackSlot[] = own.map((d, q) => ({ n: d.n, add: null, mark: ids[q]!, like: sampleOf(d.n), z: d.z, tall: d.tall, typed: !nose && k.tall[ids[q]!] !== undefined, off: k.off.includes(ids[q]!), was: d.tall, lack: null, astray: null }));
+    const slots: StackSlot[] = own.map((d, q) => ({ n: d.n, add: null, mark: ids[q]!, like: sampleOf(d.n), z: d.z, tall: d.tall, typed: !nose && k.tall[ids[q]!] !== undefined, off: k.off.includes(ids[q]!), was: d.tall, lack: null, astray: null, box: { now: k.box[ids[q]!] ?? d.size[2], was: d.size[2], typed: k.box[ids[q]!] !== undefined } }));
     k.adds.forEach((a, add) => {
       const like = named.get(a.like);
       if (!like || like.nose !== nose) return;
-      const slot: StackSlot = { n: null, add, mark: '', like, z: 0, tall: like.tall, typed: !nose && a.tall !== null, off: false, was: null, lack: null, astray: null };
+      const slot: StackSlot = { n: null, add, mark: '', like, z: 0, tall: like.tall, typed: !nose && a.tall !== null, off: false, was: null, lack: null, astray: null, box: { now: a.box ?? like.size[1], was: like.size[1], typed: a.box !== undefined } };
       // 같은 자리에 더한 것은 먼저 더한 것이 밑이다
       let at = a.on ? slots.findIndex((s) => s.mark === a.on) + 1 : 0;
       while (slots[at] && slots[at]!.n === null) at++;
       slots.splice(at, 0, slot);
     });
     const live = slots.filter((s) => !s.off);
+    // 앞판이 따로 없는 서랍은 통의 높이가 그 서랍의 높이다
+    if (nose) for (const s of live) if (s.box?.typed) s.tall = s.box.now;
     const [, , z0, z1] = stack.at;
     const m = live.length;
     const count = slots.some((s) => s.off || s.n === null);
-    const changed = !stack.held && changesStack(k) && (count || !!k.even || live.some((s) => s.typed) || (k.gap !== null && Math.abs(k.gap - (stack.gap ?? NaN)) > SAME));
-    const plan: StackPlan = { stack, key, kept: k, slots, nose, gap: nose ? null : (k.gap ?? stack.gap), changed, fail: null };
+    const changed = !stack.held && changesStack(k) && (count || !!k.even || live.some((s) => s.typed || s.box?.typed) || (k.gap !== null && Math.abs(k.gap - (stack.gap ?? NaN)) > SAME));
+    const plan: StackPlan = { stack, door, key, kept: k, slots, nose, gap: nose ? null : (k.gap ?? stack.gap), changed, fail: null };
     if (changed && !m) plan.fail = { why: 'none', by: 0 };
     else if (changed && nose) {
       const open = m > 1 ? (z1 - z0 - live.reduce((s, x) => s + x.tall, 0)) / (m - 1) : 0;
-      if (open < 0) plan.fail = { why: 'sum', by: open * (m - 1) };
+      if (open < 0 && (count || k.even)) plan.fail = { why: 'sum', by: open * (m - 1) };
       let z = z0;
       for (const s of live) {
         const from = s.n === null ? null : own.find((d) => d.n === s.n)!;
         const d = from ?? (s.like!.unit === unit ? r.drawers.find((x) => x.n === s.like!.n) : undefined);
         // 줄 구멍에 단 것은 가까운 구멍에
         s.z = d?.step ? d.z + d.step * Math.round((z - d.z) / d.step) : z;
+        // 640차: 통의 높이만 넣었으면 자리는 그대로다
+        if (from && !count && !k.even) s.z = from.z;
         z += s.tall + open;
       }
-    } else if (changed) {
+    } else if (changed && (count || k.even || live.some((s) => s.typed) || (k.gap !== null && Math.abs(k.gap - (stack.gap ?? NaN)) > SAME))) {
       const gap = plan.gap ?? (m > 1 ? null : 0);
       if (gap === null) plan.fail = { why: 'gap', by: 0 };
       else {
@@ -225,7 +269,7 @@ export function planStacks(r: InsideReport, kept: KeptInside, mark: (i: number) 
     if (!nose) live.forEach((s, q) => {
       const over = live[q + 1];
       if (!s.like || !over) return;
-      s.lack = s.z + s.like.box[1] - over.z;
+      s.lack = s.z + s.like.box[1] + (s.box!.now - s.box!.was) - over.z;
       // 처음부터 그만큼 걸쳐 그린 것은 말하지 않는다
       const at = own.findIndex((d) => d.n === s.n);
       const had = at >= 0 && own[at + 1] ? own[at]!.box[1] - own[at + 1]!.z : 0;
@@ -247,13 +291,13 @@ export function evenRow(p: StackPlan, step: number): { slot: StackSlot; to: numb
 export function stacksAsk(plans: readonly StackPlan[], unit: number): { stacks: NonNullable<InsideAsk['stacks']>; guests: number[] } {
   const guests: number[] = [];
   const stacks = plans.filter((p) => p.changed && !p.fail).map((p) => ({
-    at: p.stack.drawers[0]!,
+    at: p.stack.drawers[0] ?? -1, ...(p.door === null ? {} : { door: p.door }),
     drawers: p.slots.filter((s) => !s.off).map((s) => {
       const from = s.like && s.like.unit !== unit ? s.like.unit : null;
       if (from !== null && !guests.includes(from)) guests.push(from);
-      return { n: s.n, like: [from === null ? -1 : guests.indexOf(from), s.n ?? s.like!.n] as [number, number], z: s.z, tall: s.tall };
+      return { n: s.n, like: [from === null ? -1 : guests.indexOf(from), s.n ?? s.like!.n] as [number, number], z: s.z, tall: s.tall, ...(s.box?.typed && Math.abs(s.box.now - s.box.was) > SAME ? { box: s.box.now } : {}) };
     }),
-    ...(p.kept.snap ? { snap: true as const } : {}),
+    ...(p.kept.snap ? { snap: true as const } : {}), ...(p.kept.top ? { top: true as const } : {}),
   }));
   return { stacks, guests };
 }

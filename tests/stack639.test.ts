@@ -145,9 +145,9 @@ describe('639차: 본보기와 줄 구멍', () => {
 });
 describe('639차: 높이를 나누는 셈', () => {
   const mark = (i: number): string => `m${i}`;
-  const pool: Sample[] = [0, 1, 2].map((n) => ({ mark: `m${n}`, unit: 0, n, i: n, nose: false, tall: 0, box: [12, 132], size: [500, 120], rails: 2, grips: 1 }));
+  const pool: Sample[] = [0, 1, 2].map((n) => ({ mark: `m${n}`, unit: 0, n, i: n, nose: false, tall: 0, box: [12, 132], size: [500, 120], rails: 2, grips: 1, at: [2, 598, 0, 0] as [number, number, number, number] }));
   /** 앞판 셋(밑 2부터 270 · 220 · 220, 틈 3) */
-  const report = (step?: number): InsideReport => ({ stacks: [{ left: 8, right: 9, drawers: [0, 1, 2], at: [2, 598, 2, 718], gap: 3, beams: 0, bars: [] }], drawers: [[2, 270], [275, 220], [498, 220]].map(([z, tall], n) => ({ n, i: n, z: z!, tall: tall!, box: [z! + 12, z! + 132], size: [500, 400, 120], gaps: [13, 13], joint: step ? 'row' : 'bore', holes: 4, rails: 2, grips: 1, ...(step ? { step } : {}) })) }) as unknown as InsideReport;
+  const report = (step?: number): InsideReport => ({ stacks: [{ left: 8, right: 9, drawers: [0, 1, 2], at: [2, 598, 2, 718], gap: 3, beams: 0, bars: [] }], doors: [], drawers: [[2, 270], [275, 220], [498, 220]].map(([z, tall], n) => ({ n, i: n, z: z!, tall: tall!, box: [z! + 12, z! + 132], size: [500, 400, 120], gaps: [13, 13], joint: step ? 'row' : 'bore', holes: 4, rails: 2, grips: 1, ...(step ? { step } : {}) })) }) as unknown as InsideReport;
   const plan = (k: Partial<KeptStack>, step?: number) => planStacks(report(step), { ...freshInside(), stacks: { 'm8|m9|m0': { ...freshStack(), ...k } } }, mark, pool, 0)[0]!;
   const tall = (p: ReturnType<typeof plan>): number[] => p.slots.filter((s) => !s.off).map((s) => +s.tall.toFixed(3));
   it('넣지 않은 앞판이 남은 높이를 고르게 갖고 합과 틈을 지킨다. 모두 넣으면 합이 맞아야 하고, 아무것도 넣지 않으면 처음 그대로다', () => {

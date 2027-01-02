@@ -17,9 +17,11 @@ import { overlap } from './clash';
 import { makeDoors } from './doors';
 import type { PlateSheet } from './plates';
 import type { V3 } from './remesh';
+import { claimOf, fixes, twinOf } from './covered';
 import { type Body, type Box, boxOf, closing, type Feature, featuresOf, hull, into, loopsOf, readBodies, type Resized, Sets, shiftAll, type Sight, solidsOf, wasOf } from './resize';
 
 const EPS = 0.005;
+const NONE: ReadonlySet<Hole> = new Set();
 /** 가운데로 볼 차이 · 한 손잡이의 두 구멍으로 볼 가장 먼 사이 · 경첩의 높이에서 받침의 구멍까지 · 문의 뒷면에서 받침의 구멍까지 · 문의 경첩 쪽 변에서 받침을 단 판까지 · 통의 옆에서 레일을 단 판까지 · 새로 파고든 것으로 볼 만큼 · 컵의 나사 구멍까지 · 앞판의 뒤에서 통까지 */
 const [MID, GRIP, PLATE, REACH, NEAR, ASIDE, BITE, SCREW, AWAY] = [2, 321, 45, 120, 80, 45, 0.3, 32, 6];
 interface Hole { k: number; ids: number[]; box: Box }
@@ -66,6 +68,7 @@ export function faceShifts(bodies: readonly Body[], sight: Sight, mm: number, li
   /** 몸통의 판과 거기 난 구멍. 다른 판이 덮고 있는 구멍은 그 판의 것이다 */
   const body = bodies.flatMap((b, k) => (b.row >= 0 && b.iron < 0 && !b.gone && !fronts.has(k) && !inBox.has(k) ? [k] : []));
   const bare = (h: Hole): boolean => !body.some((k) => k !== h.k && meet(boxes[k]!, h.box, 0.5));
+  const room = { box: (k: number): Box => boxes[k]!, holesOf, boards: body };
   /** 같은 줄에 고른 간격으로 이어진 구멍들의 간격. 모두 own에 든 것이면 줄이 아니다 */
   const pitchOf = (h: Hole, own: ReadonlySet<Hole>): number | null => {
     const kin = holesOf(h.k).filter((q) => ([0, 1, 2] as const).every((c) => Math.abs(long(q.box, c) - long(h.box, c)) < 0.2) && ([0, 1] as const).every((c) => Math.abs(mid(q.box, c) - mid(h.box, c)) < 0.3)).sort((p, q) => mid(p.box, 2) - mid(q.box, 2));
@@ -123,7 +126,19 @@ export function faceShifts(bodies: readonly Body[], sight: Sight, mm: number, li
         if (p[0][0] > side + NEAR || p[1][0] < side - NEAR) return [];
         // 세운 판이면 문의 안쪽을 보는 구멍만: 등을 맞댄 옆 장의 옆판에 난 것은 그 장의 것이다
         const inward = (x: Hole): boolean => !bodies[q]!.still[0] || (left ? x.box[1][0] > p[1][0] - 0.1 : x.box[0][0] < p[0][0] + 0.1);
-        return holesOf(q).filter((x) => inward(x) && mid(x.box, 1) > back - 1 && mid(x.box, 1) < back + REACH && ((Math.abs(mid(x.box, 2) - c[2]) <= PLATE && Math.abs(mid(x.box, 0) - side) <= NEAR) || near.some((y) => meet(y, x.box))) && bare(x));
+        const list = holesOf(q).filter((x) => inward(x) && mid(x.box, 1) > back - 1 && mid(x.box, 1) < back + REACH && ((Math.abs(mid(x.box, 2) - c[2]) <= PLATE && Math.abs(mid(x.box, 0) - side) <= NEAR) || near.some((y) => meet(y, x.box))));
+        // 640차: 선반의 마구리가 덮었어도 컵의 높이를 사이에 둔 짝이면 받침의 구멍이다. 두고 가면 받침의 두 구멍이 어긋난다
+        return list.filter((x) => {
+          if (bare(x)) return true;
+          const y = twinOf(x, list, c[2], 2);
+          // 줄 구멍은 옮기지 않는다: 간격의 배수인지만 drill이 본다
+          if (pitchOf(x, NONE) !== null) return !!y;
+          const whose = claimOf(room, x);
+          if (whose === 'mate' || (!y && Math.abs(mid(x.box, 2) - c[2]) >= 1)) return false;
+          if (y ? !fixes(whose) && !fixes(claimOf(room, y)) : whose === 'none' || whose === 'row') return true;
+          if (Math.abs(h.up) > EPS && y) halt('mixed', bodies[q]!.i, h.up);
+          return false;
+        });
       }), h.up);
     }
     // ── 통과 레일 ──
