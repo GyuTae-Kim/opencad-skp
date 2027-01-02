@@ -197,9 +197,9 @@ const ROWS: Record<number, { what: string; handling: string; verdict: string }> 
   // 636차: 앞판의 줄과 틈 맞추기
   116: { what: '맞출 틈, 맞추려던 것으로 볼 만큼, 덮는 폭과 컵의 거리의 하한', handling: '오류 글(role=alert — 「값을 읽지 못했습니다. 0보다 큰 수를 넣으세요.」 · 받는 범위)과 aria-invalid. 친 글은 남고 앞의 값을 둔다. 못 읽은 칸이 있으면 짓지 않는다. 비우면 지금 틈을 두거나(틈) 견주지 않고(하한) 그렇다고 답이 말한다', verdict: '(가)' },
   117: { what: '어느 벽 · 줄을 맞출 장(select), 가로 줄 · 세로 줄 · 앞판만 다시 켠다 · 줄마다 맞춘다(체크)', handling: '받을 수 없는 값 없음(고르기, 켬/끔)', verdict: '셈 밖' },
-  // 638차: 장 안의 선반과 칸막이
-  120: { what: '선반의 높이, 왼쪽 칸의 폭, 이보다 낮은 칸은 말하기', handling: '오류 글(role=alert — 「값을 읽지 못했습니다. 0이나 0보다 큰 수를 넣으세요.」 · 받는 범위)과 aria-invalid. 친 글은 남고 앞의 값을 둔다. 못 읽은 칸이 있으면 짓지 않는다. 비우면 처음 값이다', verdict: '지킴' },
-  121: { what: '어느 가구, 본보기로 쓸 선반(select)', handling: '받을 수 없는 값 없음(고르기)', verdict: '셈 밖' },
+  // 638차: 장 안의 선반 · 서랍 · 칸막이
+  120: { what: '선반의 높이, 왼쪽 칸의 폭, 이보다 낮은 칸은 말하기, 앞판의 높이와 틈(639차)', handling: '오류 글(role=alert — 「값을 읽지 못했습니다. 0이나 0보다 큰 수를 넣으세요.」 · 받는 범위)과 aria-invalid. 친 글은 남고 앞의 값을 둔다. 못 읽은 칸이 있으면 짓지 않는다. 비우면 처음 값이다', verdict: '지킴' },
+  121: { what: '어느 가구, 본보기로 쓸 선반과 서랍, 더할 자리(select), 통만 줄 구멍에 맞추기(체크 — 639차)', handling: '받을 수 없는 값 없음(고르기, 켬/끔)', verdict: '셈 밖' },
   // 637차: 짠 문의 홈과 장부
   118: { what: '홈의 깊이, 여유, 홈의 폭에 더할 여유, 장부의 길이와 어깨, 견줄 값 다섯', handling: '오류 글(role=alert — 「값을 읽지 못했습니다. 0보다 큰 수를 넣으세요.」 · 받는 범위)과 aria-invalid. 친 글은 남고 앞의 값을 둔다. 못 읽은 칸이 있으면 짓지 않는다. 비우면 짓지 않거나(홈의 깊이 · 여유) 보지 않고(견줄 값) 그렇다고 답이 말한다', verdict: '(가)' },
   119: { what: '어느 벽 · 칸에 든 것(select), 홈과 장부를 넣는다(체크)', handling: '받을 수 없는 값 없음(고르기, 켬/끔)', verdict: '셈 밖' },
@@ -260,7 +260,7 @@ const FIELDS: Record<string, [kind: string, row: number][]> = {
   'app/dropview.ts': [['text', 111], ['select', 112], ['text', 112], ['checkbox', 112]],
   'app/rowview.ts': [['text', 113], ['select', 114], ['checkbox', 114]],
   'app/frontview.ts': [['text', 116], ['select', 117], ['checkbox', 117]],
-  'app/insideview.ts': [['text', 120], ['select', 121]],
+  'app/insideview.ts': [['checkbox', 121], ['text', 120], ['select', 121]],
   'app/doorview.ts': [['text', 118], ['select', 119], ['checkbox', 119]],
   'app/backview.ts': [['radio', 115], ['checkbox', 115], ['checkbox', 115]],
   'app/nicheview.ts': [['text', 105], ['select', 106], ['text', 106]],

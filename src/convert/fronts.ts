@@ -17,34 +17,24 @@ import { overlap } from './clash';
 import { makeDoors } from './doors';
 import type { PlateSheet } from './plates';
 import type { V3 } from './remesh';
-import { type Box, boxOf, closing, type Feature, featuresOf, hull, into, loopsOf, readBodies, type Resized, Sets, shiftAll, solidsOf, wasOf } from './resize';
+import { type Body, type Box, boxOf, closing, type Feature, featuresOf, hull, into, loopsOf, readBodies, type Resized, Sets, shiftAll, type Sight, solidsOf, wasOf } from './resize';
 
 const EPS = 0.005;
-/** 가운데로 볼 차이 · 한 손잡이의 두 구멍으로 볼 가장 먼 사이 · 경첩의 높이에서 받침의 구멍까지 · 문의 뒷면에서 받침의 구멍까지 · 문의 경첩 쪽 변에서 받침을 단 판까지 · 통의 옆에서 레일을 단 판까지 · 새로 파고든 것으로 볼 만큼 · 컵의 나사 구멍까지 */
-const [MID, GRIP, PLATE, REACH, NEAR, ASIDE, BITE, SCREW] = [2, 321, 45, 120, 80, 45, 0.3, 32];
+/** 가운데로 볼 차이 · 한 손잡이의 두 구멍으로 볼 가장 먼 사이 · 경첩의 높이에서 받침의 구멍까지 · 문의 뒷면에서 받침의 구멍까지 · 문의 경첩 쪽 변에서 받침을 단 판까지 · 통의 옆에서 레일을 단 판까지 · 새로 파고든 것으로 볼 만큼 · 컵의 나사 구멍까지 · 앞판의 뒤에서 통까지 */
+const [MID, GRIP, PLATE, REACH, NEAR, ASIDE, BITE, SCREW, AWAY] = [2, 321, 45, 120, 80, 45, 0.3, 32, 6];
 interface Hole { k: number; ids: number[]; box: Box }
 const mid = (b: Box, c: 0 | 1 | 2): number => (b[0][c] + b[1][c]) / 2;
 const long = (b: Box, c: 0 | 1 | 2): number => b[1][c] - b[0][c];
 const meet = (a: Box, b: Box, by = 0): boolean => ([0, 1, 2] as const).every((c) => a[0][c] <= b[1][c] + by && a[1][c] >= b[0][c] - by);
 type By = readonly [x: number, z: number];
 
-export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, shown: SceneParts): Omit<Resized, 'report'> & { report: FaceReport } {
-  const read = readBodies(scene, sheet, ask);
-  const { bodies, sight } = read;
-  const first = hull(bodies.filter((b) => b.iron < 0).map((b) => boxOf(b.pts)));
-  const size: [number, number, number] = [long(first, 0), long(first, 1), long(first, 2)];
-  const report: FaceReport = { size, now: [0, 0, 0], axes: [], parts: [], groups: [], short: [], off: [], parted: [], opened: [], perched: [], flips: [], worse: [], stops: [], lines: new Float32Array(0), halts: [], drilled: [] };
-  const was = wasOf(scene, bodies, sight);
+/**
+ * 앞판과 거기 단 것, 몸통의 구멍이 옮겨 갈 만큼(639차에 떼어 냄 — stack.ts도 쓴다). 아직 옮기지 않는다. 지킬 수 없으면 까닭을 report에 적고 null. still: 레일의 구멍은 부르는 쪽이 옮긴다
+ */
+export function faceShifts(bodies: readonly Body[], sight: Sight, mm: number, list: FacesAsk['faces'], report: Pick<FaceReport, 'halts' | 'stops'>, still = false): { shifts: (Float64Array | null)[][]; rigid: Map<number, By>; sent: Map<Hole, By>; made: Map<number, Hole[]>; faces: (FacesAsk['faces'][number] & { k: number; box0: Box })[]; fronts: Set<number>; inBox: Set<number>; body: number[]; /** 손잡이가 벗어나 메울 앞널의 구멍(still일 때만) */ lost: Hole[]; halt: (why: FaceReport['halts'][number]['why'], i: number, by: number, j?: number) => void } | null {
   const boxes = bodies.map((b) => boxOf(b.pts));
   const at = new Map(bodies.map((b, k) => [b.i, k] as const));
   const seats = (l: readonly number[]): number[] => l.flatMap((i) => at.get(i) ?? []);
-  const mm = mmPerSceneUnit(scene.units);
-  // ── 637차: 홈과 장부 넣기 ──
-  if (ask.make) {
-    makeDoors(bodies, at, ask.make, report);
-    if (report.stops.length || report.halts.length) return { report, checks: [] };
-    return { ...closing(scene, sheet, read, was, report, shown, [0, 2]), report };
-  }
   // ── 구멍: 판마다 윤곽이 아닌 고리의 덩이 ──
   const made = new Map<number, Hole[]>();
   const holesOf = (k: number): Hole[] => {
@@ -57,12 +47,13 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
     }
     return l;
   };
+  const lost: Hole[] = [];
   /** 통째로 옮길 것과, 저마다 옮길 구멍 */
   const rigid = new Map<number, By>();
   const sent = new Map<Hole, By>();
   const halt = (why: FaceReport['halts'][number]['why'], i: number, by: number, j?: number): void => { if (!report.halts.some((h) => h.why === why && h.i === i && h.j === j)) report.halts.push({ why, i, by, ...(j === undefined ? {} : { j }) }); };
   const send = (h: Hole, by: By): void => { const had = sent.get(h); if (had && (Math.abs(had[0] - by[0]) > EPS || Math.abs(had[1] - by[1]) > EPS)) halt('both', bodies[h.k]!.i, had[1] - by[1]); else sent.set(h, by); };
-  const faces = ask.faces.flatMap((f) => {
+  const faces = list.flatMap((f) => {
     const k = at.get(f.i);
     if (k === undefined) return [];
     /** 짠 앞판의 부품들. 한 장이면 그것 하나다 */
@@ -73,7 +64,7 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
   /** 통과, 철물로 세지 않은 레일: 몸통이 아니다 */
   const inBox = new Set(faces.flatMap((f) => [...seats(f.box?.own ?? []), ...(f.box?.rails ?? []).flatMap(seats)]));
   /** 몸통의 판과 거기 난 구멍. 다른 판이 덮고 있는 구멍은 그 판의 것이다 */
-  const body = bodies.flatMap((b, k) => (b.row >= 0 && b.iron < 0 && !fronts.has(k) && !inBox.has(k) ? [k] : []));
+  const body = bodies.flatMap((b, k) => (b.row >= 0 && b.iron < 0 && !b.gone && !fronts.has(k) && !inBox.has(k) ? [k] : []));
   const bare = (h: Hole): boolean => !body.some((k) => k !== h.k && meet(boxes[k]!, h.box, 0.5));
   /** 같은 줄에 고른 간격으로 이어진 구멍들의 간격. 모두 own에 든 것이면 줄이 아니다 */
   const pitchOf = (h: Hole, own: ReadonlySet<Hole>): number | null => {
@@ -143,7 +134,7 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
       for (const q of [...box, ...rails]) rigid.set(q, [0, up]);
       const all = hull(box.map((q) => boxes[q]!));
       const held = rails.map((q) => boxes[q]!);
-      drill(body.flatMap((q) => {
+      if (!still) drill(body.flatMap((q) => {
         const p = boxes[q]!;
         // 통의 바로 옆에 선 판: 통 쪽을 보는 구멍만
         const way: 0 | 1 | null = p[1][0] <= all[0][0] + 1 && all[0][0] - p[1][0] <= ASIDE ? 1 : p[0][0] >= all[1][0] - 1 && p[0][0] - all[1][0] <= ASIDE ? 0 : null;
@@ -156,7 +147,9 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
     // 몸통에서 뒤로 박은 나사의 구멍: 몸통의 것이 그대로이므로 앞판의 것도 그 자리다
     for (const q of [...free]) if (q.box[0][1] > box0[0][1] + 0.5 && q.box[1][1] > back - 0.1 && body.some((p) => meet(boxes[p]!, q.box, 0.5) && holesOf(p).some((x) => meet(x.box, q.box, 0.5) && Math.abs(mid(x.box, 0) - mid(q.box, 0)) < 1 && Math.abs(mid(x.box, 2) - mid(q.box, 2)) < 1))) take(q, [0, 0]);
     const through = (q: Hole): boolean => q.box[0][1] < box0[0][1] + 0.1 && q.box[1][1] > back - 0.1;
-    for (const q of holes) if (f.box && !through(q) && box.some((p) => meet(boxes[p]!, q.box, 0.1) && (q.box[1][1] > back - 0.1))) take(q, [0, up]);
+    // 639차: 통이 앞판에서 조금 떨어져 있어도 통의 앞널에 마주 본 구멍이 있으면 그 나사의 것이다
+    const facing = (q: Hole): boolean => box.some((p) => holesOf(p).some((x) => x.box[0][1] < back + AWAY && Math.abs(mid(x.box, 0) - mid(q.box, 0)) < 1 && Math.abs(mid(x.box, 2) - mid(q.box, 2)) < 1));
+    for (const q of holes) if (f.box && !through(q) && q.box[1][1] > back - 0.1 && (box.some((p) => meet(boxes[p]!, q.box, 0.1)) || facing(q))) take(q, [0, up]);
     const rule = (x: Box): By => { const one = (c: 0 | 2, e0: number, e1: number): number => { const [m0, m1] = [x[0][c] - box0[0][c], box0[1][c] - x[1][c]]; return Math.abs(m0 - m1) <= MID ? (e0 + e1) / 2 : m0 < m1 ? e0 : e1; }; return [one(0, l, r), one(2, lo, hi)]; };
     const rest = [...free];
     const grips = f.grips.map((x) => { const own = seats(x); return { own, box: hull(own.map((q) => boxes[q]!)) }; }).filter((x) => x.own.length);
@@ -177,11 +170,14 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
         send(q, withBar(q, by));
         if (!through(q)) continue;
         // 손잡이 나사가 지나는 통의 앞널과 그 밖의 판
-        for (const p of box) for (const x of holesOf(p)) if (x.box[0][1] < back + 40 && Math.abs(mid(x.box, 0) - mid(q.box, 0)) < 1 && Math.abs(mid(x.box, 2) - mid(q.box, 2)) < 1) send(x, withBar(q, by));
+        for (const p of box) for (const x of holesOf(p)) if (x.box[0][1] < back + 40 && Math.abs(mid(x.box, 0) - mid(q.box, 0)) < 1 && Math.abs(mid(x.box, 2) - mid(q.box, 2)) < 1) {
+          // 639차: 손잡이가 앞널의 위나 아래로 벗어나면 앞널에는 구멍이 없어야 한다
+          if (still && (x.box[1][2] + by[1] < boxes[p]![0][2] + up - 0.5 || x.box[0][2] + by[1] > boxes[p]![1][2] + up + 0.5)) lost.push(x); else send(x, withBar(q, by));
+        }
       }
     }
   }
-  if (report.stops.length || report.halts.length) return { report, checks: [] };
+  if (report.stops.length || report.halts.length) return null;
   // ── 꼭짓점마다 옮길 만큼 ──
   const shifts = ([0, 2] as const).map((c, e) => bodies.map((b, k): Float64Array | null => {
     const out = new Float64Array(b.pts.length);
@@ -233,7 +229,7 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
     if ((!dx && !dz) || b.row < 0) return;
     const now = (ids: readonly number[]): Box => boxOf(ids.map((i): V3 => { const p = b.pts[i]!; return [p[0] + (dx?.[i] ?? 0), p[1], p[2] + (dz?.[i] ?? 0)]; }));
     const whole = now(b.pts.map((_, i) => i));
-    const l = holesOf(k).map((h) => ({ h, box: now(h.ids) }));
+    const l = holesOf(k).filter((h) => !lost.includes(h)).map((h) => ({ h, box: now(h.ids) }));
     const thin = b.still[0] ? 0 : b.still[1] ? 1 : 2;
     const host = faces.find((f) => f.frame && f.own.some((x) => x.k === k));
     /** 짠 앞판의 이음과 홈에 든 것인가: 거기 든 부품과 함께 가므로 저희끼리는 견주지 않는다 */
@@ -283,7 +279,30 @@ export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, sho
       }
     });
   });
-  if (report.halts.length) return { report, checks: [] };
+  if (report.halts.length) return null;
+  return { shifts, rigid, sent, made, faces, fronts, inBox, body, halt, lost };
+}
+
+export function facesScene(scene: Scene3d, sheet: PlateSheet, ask: FacesAsk, shown: SceneParts): Omit<Resized, 'report'> & { report: FaceReport } {
+  const read = readBodies(scene, sheet, ask);
+  const { bodies, sight } = read;
+  const first = hull(bodies.filter((b) => b.iron < 0).map((b) => boxOf(b.pts)));
+  const size: [number, number, number] = [long(first, 0), long(first, 1), long(first, 2)];
+  const report: FaceReport = { size, now: [0, 0, 0], axes: [], parts: [], groups: [], short: [], off: [], parted: [], opened: [], perched: [], flips: [], worse: [], stops: [], lines: new Float32Array(0), halts: [], drilled: [] };
+  const was = wasOf(scene, bodies, sight);
+  const boxes = bodies.map((b) => boxOf(b.pts));
+  const at = new Map(bodies.map((b, k) => [b.i, k] as const));
+  const seats = (l: readonly number[]): number[] => l.flatMap((i) => at.get(i) ?? []);
+  const mm = mmPerSceneUnit(scene.units);
+  // ── 637차: 홈과 장부 넣기 ──
+  if (ask.make) {
+    makeDoors(bodies, at, ask.make, report);
+    if (report.stops.length || report.halts.length) return { report, checks: [] };
+    return { ...closing(scene, sheet, read, was, report, shown, [0, 2]), report };
+  }
+  const got = faceShifts(bodies, sight, mm, ask.faces, report);
+  if (!got) return { report, checks: [] };
+  const { shifts, rigid, sent, made, faces, fronts, inBox, body, halt } = got;
   const old = was.drawn;
   for (const [e, c] of ([0, 2] as const).entries()) shiftAll(bodies, shifts[e]!, c, report.stops);
   if (report.stops.length) return { report, checks: [] };

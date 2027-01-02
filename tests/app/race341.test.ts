@@ -103,8 +103,9 @@ const WAITS: Record<string, number> = {
   'rowview.ts': 16,
   // 636차 앞판의 줄과 틈 맞추기: 가구 · 철물 · 점검의 모형을 기다리기와 앞판 읽기(차례가 지났으면 버린다), 적어 두기, 맞춘 가구 짓기와 모음에 더하기 — 636차 줄
   'frontview.ts': 14,
-  // 638차 장 안의 선반과 칸막이: 가구 · 철물을 기다리기와 장 읽기(차례가 지났으면 버린다), 적어 두기, 바꾼 장 짓기와 모음에 더하기 — 638차 줄
-  'insideview.ts': 13,
+  // 638차 장 안의 선반 · 서랍 · 칸막이: 가구 · 철물을 기다리기와 장 읽기(차례가 지났으면 버린다), 적어 두기, 바꾼 장 짓기와 모음에 더하기 — 638차 줄
+  // 639차: 모형의 앞판을 읽기(+1 — 차례가 지났으면 버린다)
+  'insideview.ts': 14,
   // 637차 짠 문의 홈과 장부: 가구 · 철물 · 점검의 모형을 기다리기와 문 읽기(차례가 지났으면 버린다), 적어 두기, 홈을 넣은 가구 짓기와 모음에 더하기 — 637차 줄
   'doorview.ts': 11,
   // 635차 SketchUp으로 되돌리기: 가구를 나눌 때까지와 파일 만들기(보던 가구를 떠났으면 버린다 — gone), 만들기 — 635차 줄
@@ -358,7 +359,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
   ['벽에 다는 장의 고정(조각 받기·벽 찾기·셈하기·DXF 짓기 — 631차)', '표와 각재, 무게 고치기·접기·벽을 다시 재기·다시 찾기·다른 문서 열기', [['platesview.ts', "host.loaded('벽에 다는 장의 고정');\n    if (host.doc() !== d || d.plates !== this) return null;"], ['hangview.ts', 'if (!alive() || !model) return;'], ['hangview.ts', 'if (!alive() || !got) return;'], ['hangview.ts', 'if (!alive()) return;\n    this.busy = false;'], ['hangview.ts', 'if (out === undefined) return;'], ['resizeview.ts', 'if (turn !== this.turn) return false;']], '막음'],
   ['이어진 장의 폭 나누기(조각 받기·줄 읽기·폭을 나눈 가구 짓기 — 634차)', '폭과 구멍의 자리 고치기·다른 줄 고르기·접기·다시 찾기·다른 문서 열기·거듭 누르기', [['platesview.ts', "host.loaded('이어진 장의 폭 나누기');\n    if (host.doc() !== d || d.plates !== this) return null;"], ['rowview.ts', 'const ok = await installs?.ready();\n      if (!alive()) return;'], ['rowview.ts', 'if (!alive() || !rows) return;'], ['rowview.ts', "if (!alive()) return null;\n      this.busy = '';"], ['rowview.ts', 'if (turn !== this.turn) return false;']], '막음'],
   ['앞판의 줄과 틈 맞추기(조각 받기·앞판 읽기·맞춘 가구 짓기 — 636차)', '틈과 맞출 장 고치기·줄 켜고 끄기·접기·다시 찾기·다른 문서 열기·거듭 누르기', [['platesview.ts', "host.loaded('앞판의 줄과 틈 맞추기');\n    if (host.doc() !== d || d.plates !== this) return null;"], ['frontview.ts', 'if (!alive() || !drawn) return;'], ['frontview.ts', 'if (!alive() || !walls) return;'], ['frontview.ts', "if (!alive()) return null;\n      this.busy = '';"], ['frontview.ts', 'if (turn !== this.turn) return false;']], '막음'],
-  ['장 안의 선반과 칸막이(조각 받기·장 읽기·바꾼 장 짓기 — 638차)', '선반의 높이 고치기·더하기·빼기·칸막이 옮기기·가구 고르기·접기·다시 찾기·다른 문서 열기·거듭 누르기', [['platesview.ts', "host.loaded('장 안의 선반과 칸막이');\n    if (host.doc() !== d || d.plates !== this) return null;"], ['insideview.ts', 'if (!alive() || !drawn) return;'], ['insideview.ts', "if (!alive()) return;\n        if ('why' in got)"], ['insideview.ts', "if (!alive()) return null;\n      this.busy = '';"], ['insideview.ts', 'if (turn !== this.turn) return false;']], '막음'],
+  ['장 안의 선반 · 서랍 · 칸막이(조각 받기·장 읽기·바꾼 장 짓기 — 638차)', '선반의 높이 고치기·더하기·빼기·칸막이 옮기기·가구 고르기·접기·다시 찾기·다른 문서 열기·거듭 누르기', [['platesview.ts', "host.loaded('장 안의 선반 · 서랍 · 칸막이');\n    if (host.doc() !== d || d.plates !== this) return null;"], ['insideview.ts', 'if (!alive() || !drawn) return;'], ['insideview.ts', "if (!alive()) return;\n        if ('why' in got)"], ['insideview.ts', "if (!alive()) return null;\n      this.busy = '';"], ['insideview.ts', 'if (turn !== this.turn) return false;']], '막음'],
   ['짠 문의 홈과 장부(조각 받기·문 읽기·홈을 넣은 가구 짓기 — 637차)', '홈의 깊이와 여유 고치기·문 켜고 끄기·접기·다시 찾기·다른 문서 열기·거듭 누르기', [['platesview.ts', "host.loaded('짠 문의 홈과 장부');\n    if (host.doc() !== d || d.plates !== this) return null;"], ['doorview.ts', 'if (!alive() || !drawn) return;'], ['doorview.ts', 'if (!alive() || !walls) return;'], ['doorview.ts', "if (!alive()) return null;\n      this.busy = '';"], ['doorview.ts', 'if (turn !== this.turn) return false;']], '막음'],
   ['SketchUp으로 되돌리기(조각 받기·가구를 나누기·파일 만들기 — 635차)', '처음 모형으로 돌아가기·다른 고침을 고치기·다시 찾기·다른 문서 열기·거듭 누르기', [['platesview.ts', 'if (host.doc() !== d || d.plates !== this || this.inner !== inner) return;'], ['platesview.ts', 'if (!furn || this.inner !== inner) return;'], ['backview.ts', 'if (this.busy) return;'], ['backview.ts', 'if (this.gone) return;']], '막음'],
   ['위에서 놓는 인덕션과 개수대(조각 받기·셈하기·구멍을 낸 가구 짓기 — 633차)', '표와 자리 고치기·접기·다시 찾기·다른 문서 열기·거듭 누르기', [['platesview.ts', "host.loaded('위에서 놓는 인덕션과 개수대');\n    if (host.doc() !== d || d.plates !== this) return null;"], ['dropview.ts', 'const counted = !!(await goods?.ready());\n      if (!alive()) return;'], ['dropview.ts', 'if (!alive() || !model) return;'], ['dropview.ts', 'if (!alive() || !got) return;'], ['dropview.ts', "if (!alive()) return false;\n      this.busy = '';"], ['dropview.ts', 'if (!alive()) return false;\n          if (no) this.failed = no;']], '막음'],
@@ -420,7 +421,7 @@ const SITES: [what: string, between: string, guards: [string, string][], verdict
 ];
 
 describe('341차 (가) 겹치는 일 표(소스 글)', () => {
-  it('기다림 줄은 표의 파일·수 그대로(982줄 71파일 — 638차 +17·637차 +15·636차 +19·635차 +6·634차 +19·633차 +34·632차 +15·631차 +30·630차 +43·629차 +2·628차 +14·627차 +14·626차 +39·625차 +26·624차 +3·623차 +19·622차 +14·621차 +9·620차 +18·619차 +15·618차 +9·617차 +37·616차 +26·615차 +36·614차 +33·613차 +11·612차 +2·611차 +12·610차 +14·609차 +40·608차 +31·607차 +1·606차 +11·605차 +22·604차 +9·603차 +20·602차 +2·601차 +18·600차 +12·599차 +6·598차 +8·597차 +9·596차 +7·595차 +1·594차 +13·593차 +9·592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 70마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
+  it('기다림 줄은 표의 파일·수 그대로(983줄 71파일 — 639차 +1·638차 +17·637차 +15·636차 +19·635차 +6·634차 +19·633차 +34·632차 +15·631차 +30·630차 +43·629차 +2·628차 +14·627차 +14·626차 +39·625차 +26·624차 +3·623차 +19·622차 +14·621차 +9·620차 +18·619차 +15·618차 +9·617차 +37·616차 +26·615차 +36·614차 +33·613차 +11·612차 +2·611차 +12·610차 +14·609차 +40·608차 +31·607차 +1·606차 +11·605차 +22·604차 +9·603차 +20·602차 +2·601차 +18·600차 +12·599차 +6·598차 +8·597차 +9·596차 +7·595차 +1·594차 +13·593차 +9·592차 +21·591차 +15·590차 +4·589차 +9·574차 +2·572차 +1·565차 +3·563차 +2· 364차 +6·378차 +2·유입 ④-1 +6·④-2 +3·⑤ +1·484차 +4·485차 +1·558차 +1·559차 +3·561차 +6), 자리 70마다 막는 꼴 글이 있고, 워커 오류 둘레는 「지금 워커가 있을 때만」 버리는 꼴이 아니다', () => {
     const bad: string[] = [];
     const got: Record<string, number> = {};
     for (const f of readdirSync(resolve(SRC, 'app')).filter((x) => x.endsWith('.ts'))) {
@@ -432,7 +433,7 @@ describe('341차 (가) 겹치는 일 표(소스 글)', () => {
     for (const k of new Set([...Object.keys(got), ...Object.keys(WAITS)]))
       if (got[k] !== WAITS[k]) bad.push(`기다림 줄 ${k}: ${got[k] ?? 0} — 표 ${WAITS[k] ?? 0}(새 자리면 사이에 다른 일을 할 수 있는지·막는 꼴을 정해 표에)`);
     const total = Object.values(WAITS).reduce((s, n) => s + n, 0);
-    see(bad, `기다림 줄 합 ${total} — 982`, total === 982);
+    see(bad, `기다림 줄 합 ${total} — 983`, total === 983);
     see(bad, `자리 ${SITES.length} — 89`, SITES.length === 89);
     for (const [what, , guards] of SITES) for (const [f, text] of guards) see(bad, `${what}: ${f}에 「${text}」 없음`, read(`app/${f}`).includes(text));
     const count = (v: Verdict): number => SITES.filter((s) => s[3] === v).length;

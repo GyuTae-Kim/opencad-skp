@@ -154,6 +154,11 @@ describe('636차: 앞판과 거기 단 것이 함께 간다', () => {
     const got = await build(read([plain(drawers('나', 0, 503)), plain(drawers('다', 600, 500))]), want({ ref: 2 }));
     expect([got.halts, ends(got.z('각재나위왼')), ends(got.z('각재나위오른')), ends(got.z('각재나아래왼')), pinsOf(got.z('나왼옆판')), pinsOf(got.z('나오른옆판'))]).toEqual([[], [531.5, 571.5], [531.5, 571.5], [130, 170], [150, 551.5], [150, 551.5]]);
   });
+  it('639차: 철물로 세지 않은 작은 노브(판도 각재도 아닌 덩이)도 앞판의 손잡이다. 전에는 벽이나 가전으로 보아 앞판만 내려가고 노브가 제자리에 남았다', async () => {
+    const k = read([drawers('나', 600, 503, [{ name: '나노브', lo: [888, -605, 532.5], hi: [912, -580, 556.5] }]), drawers('다', 1200, 500)]);
+    const got = await build(k, want({ ref: 2 }));
+    expect([k.walls[0]!.faces.map((f) => f.grips.flat().map(k.name)), got.halts, ends(got.z('나위앞판')), ends(got.z('나노브'))]).toEqual([[[], ['나노브'], [], []], [], [501.5, 818], [529.5, 553.5]]);
+  });
   it('통은 몸통에 붙은 것이 아니다: 바로 위의 판에서 멀어져도 맞던 자리가 떨어졌다고 하지 않는다', async () => {
     // 위 통의 윗면 704.5에서 0.7 위에 칸막이가 있고, 통은 3 내려간다
     const got = await build(read([drawers('나', 600, 503, [{ name: '나선반', lo: [618, -550, 705.2], hi: [1182, -12, 723.2] }]), drawers('다', 1200, 500)]), want({ ref: 2 }));

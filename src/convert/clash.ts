@@ -314,6 +314,8 @@ export interface Fronts {
 }
 /** 문으로 볼 가장 두꺼운 것, 문짝 하나로 볼 가장 좁은 판(이보다 좁은 것은 울거미의 살일 수 있다), 경첩이 없을 때 문으로 볼 가장 좁은 것, 붙은 것으로 볼 틈(mm) */
 const [THICK, WIDE, NARROW, CLOSE] = [60, 120, 90, 0.4];
+/** 레일로 볼 가장 짧은 철물(mm) */
+const RUNNER = 150;
 /** 627차: 문에 붙은 것으로 볼 끝(mm): 앞면에서 튀어나온 것, 뒷면에서 들어간 것, 문의 변 밖으로 나간 것, 뒷면의 것이 옆의 몸통과 떨어져야 하는 것 */
 const [JUT, SINK, PAST, SHY] = [120, 60, 30, 10];
 /** 626차: 빼 둔 서랍의 뒤 끝이 이만큼은 몸통 안에 남았다(mm). 전에는 통의 가운데가 몸통 안에 있어야 해서, 절반 넘게 빼 둔 채 그린 서랍을 보지 못했다 */
@@ -503,7 +505,9 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
     const tall = wide(S(h), X) >= 300 ? l.map(S).filter((s) => wide(s, Y) <= THICK && wide(s, Z) >= 200) : [];
     if (tall.some((a) => tall.some((b) => b.lo[Y] >= a.hi[Y] - 0.5))) continue;
     const first = l.reduce((m, i) => Math.min(m, mid(S(i))), Infinity);
-    const doors = l.filter((i) => slab(i) && mid(S(i)) < first + 5);
+    // 639차: 앞뒤로 긴 철물이 얇은 판의 밑변에만 닿았으면 통의 밑에 단 레일이다. 전에는 그 앞널을 경첩으로 단 문으로 보아, 통에서 앞널과 앞판이 떨어져 나갔다
+    const under = new Set(wide(S(h), Y) >= RUNNER && wide(S(h), Y) >= Math.max(wide(S(h), X), wide(S(h), Z)) ? next.get(h)!.filter((x) => !x.bite && x.on[Z] && !x.on[Y]).map((x) => x.j) : []);
+    const doors = l.filter((i) => slab(i) && !under.has(i) && mid(S(i)) < first + 5);
     // 앞 틀(울거미)에 단 문이면 넓은 쪽이 문이다
     if (doors.length < l.length || doors.some((i) => !big(i))) { const door = doors.find(big) ?? (doors.length < l.length ? doors[0] : undefined); if (door !== undefined) hung.add(door); }
   }
@@ -665,8 +669,9 @@ export function* frontsOf(sight: Sight, { own, hard, paths }: FrontAsk): Generat
       if (seen.has(j) || on.has(j) || home.get(j) === c) continue;
       seen.add(j);
       // 632차: 통보다 사방으로 조금만(30 mm 안) 넓은 앞판은 통에 딸린 것이 아니라 그 서랍의 앞판이다. 전에는 통의 앞이 앞판뿐인 서랍을 빼 둔 채 그리면 상자의 속과 빼 둔 거리를 읽지 못했다
+      // 639차: 120 mm보다 낮은 앞판도 그렇다. 통의 앞을 거의 다 가리는 얇은 판이므로(fronted) 손잡이나 몰딩이 아니다
       const own = home.get(j);
-      if (drawn && own && flat(own) && own.l.some((i) => big(i)) && !own.l.some((i) => hung.has(i)) && fronted(c, own)) continue;
+      if (drawn && own && flat(own) && own.l.some((i) => slab(i)) && !own.l.some((i) => hung.has(i)) && fronted(c, own)) continue;
       for (const i of hangers(c, j, drawn) ?? []) on.add(i);
     }
     if (on.size) rides.set(c, on);

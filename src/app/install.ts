@@ -524,7 +524,8 @@ function measure(w: Wall, at: number, { spots, boxes, own, virtual, say }: { spo
     const last = [stops[0]!, stops.at(-1)!].map((x) => boxes[x.spot]!);
     const zs = [...new Set([...linesIn(band.z0, band.z1, own.flatMap((o) => levels(o, Z))), ...last.flatMap((b) => [b.z0 + 1, b.z1 - 1])])];
     const vs = [...new Set([0.1, ...linesIn(0, Math.max(2, band.v1), own.flatMap((o) => levels(o, Y))), ...last.flatMap((b) => [Math.max(1, b.v0 + 1), Math.max(1, b.v1 - 1)])])];
-    const lines = vs.flatMap((v) => zs.map((z) => ({ v, z, runs: wallsOn(own, units, v, z) })));
+    // 639차: 줄에서 한참 앞에 있는 가구는 기둥의 속에 든 것이 아니다. 비스듬한 옆 벽의 장이 좌우로 기둥과 겹쳐 보여, 기둥이 치수에서 말없이 빠졌다
+    const lines = vs.flatMap((v) => { const near = units.filter((b) => b.v0 <= v + OFF); return zs.map((z) => ({ v, z, runs: wallsOn(own, near, v, z) })); });
     const pillars: [number, number][] = [];
     for (const { runs } of lines) for (const [a, b] of runs) {
       if (b - a < 1 || a < stops[0]!.b - EPS || b > stops.at(-1)!.a + EPS || stops.some((x) => shared(x.a, x.b, a, b) > SMALL)) continue;

@@ -1,5 +1,5 @@
 /**
- * 638차: 장 안의 선반과 칸막이를 바꾼 장면(순수 셈, DOM 없음) — 선반을 올리고 내리고 빼고 더하며, 칸막이를 좌우로 옮긴다. 거기 딸린 것이 함께 간다: 양쪽 판의 다보 구멍 · 나사 구멍 · 홈, 뒤판에서 박은 구멍, 그린 다보와 받침목, 앞 띠, 칸막이에 끝이 닿은 선반과 뒤판의 길이.
+ * 638차: 장 안의 선반 · 서랍 · 칸막이를 바꾼 장면(순수 셈, DOM 없음) — 선반을 올리고 내리고 빼고 더하며, 칸막이를 좌우로 옮긴다. 거기 딸린 것이 함께 간다: 양쪽 판의 다보 구멍 · 나사 구멍 · 홈, 뒤판에서 박은 구멍, 그린 다보와 받침목, 앞 띠, 칸막이에 끝이 닿은 선반과 뒤판의 길이.
  * 무엇을 얼마나 옮길지는 app/insidejob.ts가 정하고, 여기서는 먼저 장을 읽어 칸과 선반, 칸막이와 저마다의 이음을 준다(InsideReport). 전에는 SketchUp에서 선반을 옮기고 옆판의 구멍을 하나씩 다시 맞춰야 했다.
  *
  * - 선반: 두 끝에 위아래로 지나가는 세운 판이 있고, 위와 아래에 다른 판이 있는 누운 판. 다른 판이 그 위에 서거나 밑에 매달렸으면 옮기지 않는다(post)
@@ -7,12 +7,13 @@
  * - 두 선반이 함께 쓰는 구멍(칸막이를 뚫은 것)은 둘이 같은 만큼 갈 때만 옮긴다(both). 뺀 선반의 구멍은 메우지만, 남은 선반이 쓰는 것은 둔다
  * - 더한 선반은 본보기의 판과 다보, 앞 띠를 그대로 베끼고 두 끝의 여유도 본보기의 것이다. 칸이 좁거나 넓으면 길이만 그 칸에 맞춘다. 구멍은 본보기의 것을 그 판의 면에 옮겨 낸다
  * - 칸막이: 밑판과 윗판, 뒤판에 난 제 구멍과 홈이 함께 가고, 거기 끝이 닿은 판(선반 · 나눈 뒤판 · 가로대)은 그쪽 끝만 간다. 문을 달았거나 곁에 서랍이 있으면 옮기지 않는다(hinge · drawer)
+ * - 639차: 쌓인 서랍의 수와 앞판의 높이는 stack.ts가 정한다. 서랍 사이의 가로대는 여기서 선반처럼 다루고, 서랍과 한 번에 옮긴다: 지나치는 도중에 구멍이 겹치지 않는다
  * - 지킬 수 없으면 짓지 않는다(halts): 구멍이 판 밖으로 나가거나 겹침, 새로 걸림, 선반의 끝이 다른 구멍을 덮음, 구멍을 낼 평평한 면이 없음. 일부만 바꾼 것은 내지 않는다
  * - 일의 양: 부품의 수의 제곱(네모끼리)과, 바꾼 것마다 상자가 겹치는 부품과의 삼각형
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { type Apart, apartsOf, pieceOf } from '../app/apartmesh';
-import type { InsideAsk, InsideHalt, InsideReport, InsideShelf, SceneParts } from '../app/protocol';
+import type { InsideAsk, InsideHalt, InsideReport, InsideShelf, InsideTray, SceneParts } from '../app/protocol';
 import { readTree } from '../app/tree';
 import { mmPerSceneUnit } from '../app/units';
 import { overlap } from './clash';
@@ -20,7 +21,8 @@ import type { P2 } from './dxf';
 import { frameOf } from './outline';
 import type { PlateSheet } from './plates';
 import type { V3 } from './remesh';
-import { type Body, type Box, boxOf, closing, dropHoles, featuresOf, hull, into, loopsOf, readBodies, refill, type Resized, Sets, shiftAll, solidsOf, wasOf } from './resize';
+import { type Body, type Box, boxOf, closing, dropHoles, featuresOf, hull, into, loopsOf, readBodies, refill, type Resized, Sets, shiftAll, solidsOf, wasOf, outof, type Was } from './resize';
+import { chestsOf, type Guest, pilesOf, Restack, type Room, toldOf } from './stack';
 
 const EPS = 0.01;
 /** 닿은 것으로 볼 틈 · 선반의 끝과 판 사이로 볼 가장 넓은 여유 · 다보의 가운데에서 선반의 밑면까지 · 다보로 볼 가장 큰 구멍과 철물 · 줄로 볼 가장 넓은 간격 · 칸으로 볼 가장 좁은 것 · 서랍의 통과 옆판 사이로 볼 가장 넓은 틈 · 받침목으로 볼 가장 큰 단면 · 새로 걸린 것으로 볼 만큼 · 위아래로 지나가는 것으로 볼 길이 */
@@ -61,7 +63,7 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
   const whole = hull(body0.length ? body0 : boxes);
   const [X0, Z0] = [whole[0][0], whole[0][2]];
   const size: [number, number, number] = [long(whole, 0), long(whole, 1), long(whole, 2)];
-  const report: InsideReport = { size, now: size, axes: [], parts: [], groups: [], short: [], off: [], parted: [], opened: [], perched: [], flips: [], worse: [], stops: [], lines: new Float32Array(0), halts: [], shelves: [], posts: [], cells: [], size0: size, drilled: [], longer: [], overs: [], fresh: [] };
+  const report: InsideReport = { size, now: size, axes: [], parts: [], groups: [], short: [], off: [], parted: [], opened: [], perched: [], flips: [], worse: [], stops: [], lines: new Float32Array(0), halts: [], shelves: [], posts: [], cells: [], size0: size, drilled: [], longer: [], overs: [], fresh: [], drawers: [], stacks: [], slips: [], went: [] };
   const was = wasOf(scene, bodies, sight);
   const at = new Map(bodies.map((b, k) => [b.i, k] as const));
   const seats = (l: readonly number[]): number[] => l.flatMap((i) => at.get(i) ?? []);
@@ -85,10 +87,7 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
   const holesOf = (k: number): Hole[] => {
     let l = made.get(k);
     if (!l) {
-      const b = bodies[k]!;
-      const sets = new Map<number, number[]>();
-      if (b.row >= 0) { loopsOf(b); for (const f of featuresOf(b, k, 2, [boxes[k]![0][2], boxes[k]![1][2]])) if (!f.main) sets.set(f.comp, [...(sets.get(f.comp) ?? []), ...f.ids]); }
-      made.set(k, (l = [...sets.values()].map((ids): Hole => ({ k, ids, box: boxOf(ids.map((p) => b.pts[p]!)) }))));
+      made.set(k, (l = holesIn(bodies[k]!, k, boxes[k]!)));
     }
     return l;
   };
@@ -149,14 +148,19 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
   };
   const passes = (q: number, p: Box): boolean => boxes[q]![0][2] < p[0][2] - PAST && boxes[q]![1][2] > p[1][2] + PAST;
 
+  /** 639차: 서랍 사이의 가로대. 선반과 같은 이음으로 두 판에 달렸다 */
+  let beams: ReadonlySet<number> = new Set();
+  /** 그 판의 구멍에 레일을 단 서랍이 판의 어느 쪽에 있나(0: 판이 서랍의 왼쪽) */
+  let railed: (q: number, id: number) => number[] = () => [];
   /** 선반과 거기 딸린 것 */
   const kinOf = (k: number): Kin | null => {
     const p = boxes[k]!;
-    if (!lying(k) || bodies[k]!.still[1] || bodies[k]!.skew.some(Boolean) || long(p, 0) < LEAST) return null;
+    const beam = beams.has(k);
+    if (beam ? bodies[k]!.still[0] || bodies[k]!.skew.some(Boolean) : !lying(k) || bodies[k]!.still[1] || bodies[k]!.skew.some(Boolean) || long(p, 0) < LEAST) return null;
     const sides: [number, number] = [sideOf(k, 0), sideOf(k, 1)];
     if (sides.some((q) => q < 0 || !passes(q, p))) return null;
     const over = (q: number): boolean => q !== k && !upright(q) && lap(p, boxes[q]!, 0) >= 0.5 * long(p, 0) && lap(p, boxes[q]!, 1) > 5;
-    if (!boards.some((q) => over(q) && !bodies[q]!.still[1] && boxes[q]![1][2] <= p[0][2] + EPS) || !boards.some((q) => over(q) && boxes[q]![0][2] >= p[1][2] - EPS && long(boxes[q]!, 2) <= 0.5 * size[2])) return null;
+    if (!beam && (!boards.some((q) => over(q) && !bodies[q]!.still[1] && boxes[q]![1][2] <= p[0][2] + EPS) || !boards.some((q) => over(q) && boxes[q]![0][2] >= p[1][2] - EPS && long(boxes[q]!, 2) <= 0.5 * size[2]))) return null;
     const kin: Kin = { k, own: [k], irons: [], sides, holes: [], rows: [], joint: 'none' };
     const hosts: number[] = [];
     for (const q of boards) {
@@ -172,7 +176,7 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
       // 칸막이 너머의 홈에 든 선반처럼 끝만 가까운 것은 아니다
       else if (lap(b, p, 0) > 3 && lap(b, p, 1) > 3) kin.held ??= { why: 'post', j: bodies[q]!.i, by: 0 };
     }
-    for (const q of inBox.keys()) if (meet(boxes[q]!, p, 3)) kin.held ??= { why: 'drawer', j: bodies[q]!.i, by: 0 };
+    if (!beam) for (const q of inBox.keys()) if (meet(boxes[q]!, p, 3)) kin.held ??= { why: 'drawer', j: bodies[q]!.i, by: 0 };
     // ── 이음 ──
     const mates = kin.own.flatMap(holesOf);
     /** 그 구멍이 다른 판(칸막이 너머의 선반)의 구멍과 맞댄 것인가 */
@@ -185,6 +189,8 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
         if (!joint(h)) continue;
         const list = rowOf(h);
         const mated = mates.some((m) => paired(m, h));
+        // 끝에 가렸을 뿐인 서랍의 레일 구멍(칸막이 너머에서 뚫은 것): 가로대를 빼면서 메우거나 데리고 가지 않는다
+        if (!mated && railed(q, h.ids[0]!).length) continue;
         // 선반의 끝이 줄 구멍을 덮기만 한 것은 이음이 아니다: 선반의 마구리에 짝이 있어야 한다. 칸막이 너머의 선반에 짝이 있는 구멍도 그 선반의 것이다
         if (!list) { if (mated || !others(q, h)) kin.holes.push(h); }
         else if (mated) kin.rows.push({ h, list });
@@ -196,7 +202,7 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
       const near = sides.flatMap((q, e) => holesOf(q).flatMap((h) => {
         const d = p[0][2] - mid(h.box, 2);
         const face = e ? h.box[0][0] < boxes[q]![0][0] + 0.1 : h.box[1][0] > boxes[q]![1][0] - 0.1;
-        if (!face || d < -EPS || d > PERCH || long(h.box, 2) > PIN || mid(h.box, 1) < p[0][1] - 5 || mid(h.box, 1) > p[1][1] + 5) return [];
+        if (!face || d < -EPS || d > PERCH || long(h.box, 2) > PIN || mid(h.box, 1) < p[0][1] - 5 || mid(h.box, 1) > p[1][1] + 5 || railed(q, h.ids[0]!).length) return [];
         const list = rowOf(h);
         return list || !others(q, h) ? [{ h, e, d, list }] : [];
       }));
@@ -204,6 +210,8 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
       const sets = near.map((x) => near.filter((y) => Math.abs(x.d - y.d) < 1 && Math.abs(long(x.h.box, 2) - long(y.h.box, 2)) < 0.3));
       const both = (l: typeof near): number => { const n = l.filter((x) => x.e === 0).length; return Math.min(n, l.length - n); };
       const best = sets.reduce<typeof near>((m, l) => (!m.length || both(l) > both(m) || (both(l) === both(m) && l[0]!.d < m[0]!.d - 0.01) ? l : m), []);
+      // 639차: 가로대는 앞뒤 두 줄에 얹혀야 선다. 한 줄이면 우연히 그 위에 온 줄 구멍이다
+      if (beam && best.every((x) => Math.abs(mid(x.h.box, 1) - mid(best[0]!.h.box, 1)) < 1)) best.length = 0;
       for (const { h, list } of best) if (!list) kin.holes.push(h); else if (!kin.rows.some((r) => r.h.k === h.k && Math.abs(mid(r.h.box, 1) - mid(h.box, 1)) < 1)) kin.rows.push({ h, list });
     }
     kin.joint = kin.rows.length ? 'row' : !kin.holes.length ? 'none' : !fixed ? 'pin' : kin.holes.some((h) => h.open || long(h.box, bodies[h.k]!.still[1] ? 0 : 1) > 3 * long(h.box, 2)) ? 'slot' : 'bore';
@@ -220,6 +228,10 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
     }
     return kin;
   };
+  // 639차: 서랍을 먼저 읽는다 — 그 레일의 구멍은 선반이나 가로대의 이음이 아니다
+  const room: Room = { bodies, box: (k) => boxes[k]!, holesOf, boards, leaves: leaves.map((l) => l.own), trays: (ask.trays ?? []).map((t) => seated(t, seats)) };
+  const chests = chestsOf(room);
+  railed = (q, id) => chests.flatMap((c) => (c.claims.some((h) => h.k === q && h.ids[0] === id) ? [c.sides.indexOf(q)] : []));
   let kins: Kin[] = [];
   const readKins = (): void => { boxes = bodies.map((b) => boxOf(b.pts)); made = new Map(); for (const x of irons) x.box = hull(x.own.map((k) => boxes[k]!)); kins = boards.flatMap((k) => (bodies[k]!.gone ? [] : (kinOf(k) ?? []))); };
   readKins();
@@ -306,7 +318,11 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
     const near = (e: 0 | 1): number => ups.filter((q) => q !== p.k && lap(boxes[q]!, b, 2) > 5 && lap(boxes[q]!, b, 1) > 50).reduce((m, q) => (e ? (boxes[q]![0][0] >= b[1][0] - 1 ? Math.min(m, boxes[q]![0][0]) : m) : boxes[q]![1][0] <= b[0][0] + 1 ? Math.max(m, boxes[q]![1][0]) : m), e ? Infinity : -Infinity);
     report.posts.push({ i, x: b[0][0] - X0, thick: long(b, 0), room: [near(0) - X0 + LEAST, near(1) - X0 - LEAST - long(b, 0)], ...(p.held ? { held: { ...p.held, i } } : {}) });
   }
-  if (!ask.lifts.length && !ask.slides.length && !ask.drops.length && !ask.adds.length) return { report, checks: [] };
+  // ── 639차: 쌓인 서랍 ──
+  const piles = pilesOf(room, chests);
+  Object.assign(report, toldOf(room, chests, piles, [X0, Z0]));
+  if (!ask.lifts.length && !ask.slides.length && !ask.drops.length && !ask.adds.length && !ask.stacks?.length) return { report, checks: [] };
+  if (ask.stacks?.length) { beams = new Set(piles.flatMap((p) => p.beams.flat())); readKins(); for (const x of kins) if (beams.has(x.k)) shelfAt.set(x.k, x); }
 
   // ───────────────────────── 바꾸기 ─────────────────────────
 
@@ -344,11 +360,13 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
     });
     return { hit, out };
   }
+  /** 639차: 칸막이 너머의 서랍만 쓰는 구멍인가. 레일은 너머에서 다니 이쪽에서 덮어도 된다(taken0과 같은 까닭) */
+  function beyond(q: number, id: number, e: number): boolean { const l = railed(q, id); return l.length > 0 && !l.includes(e); }
   /** 선반의 끝이 덮은, 제 것이 아닌 구멍들(줄 구멍은 아니다): 겹친 만큼 */
   function coversOf(k: number, sides: readonly number[]): number {
     const s = boxes[k]!;
     return sides.reduce((m, q, e) => holesOf(q).reduce((n, h) => {
-      if (mine.get(q)?.has(h.ids[0]!) || taken0.has(`${q} ${h.ids[0]}`) || (e ? h.box[0][0] > boxes[q]![0][0] + 0.1 : h.box[1][0] < boxes[q]![1][0] - 0.1) || rowOf(h)) return n;
+      if (mine.get(q)?.has(h.ids[0]!) || taken0.has(`${q} ${h.ids[0]}`) || beyond(q, h.ids[0]!, e) || (e ? h.box[0][0] > boxes[q]![0][0] + 0.1 : h.box[1][0] < boxes[q]![1][0] - 0.1) || rowOf(h)) return n;
       const d = Math.min(lap(h.box, s, 1), lap(h.box, s, 2));
       return d > 0.5 ? Math.max(n, d) : n;
     }, m), 0);
@@ -445,9 +463,34 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
     readKins();
   }
 
+  // ── 639차: 쌓인 서랍을 다시 나눌 셈과 더할 서랍의 사본 ──
+  const tree = readTree(scene);
+  let node = tree?.count ?? -1;
+  let births = 0;
+  /** 부품 하나를 베낀다: 새 번호와, 구성 나무의 끝에 새 노드 */
+  const birth = (from: Body, name = nameOf(tree, from)): Body => {
+    const { gone: _, ...rest } = from;
+    void _;
+    const copy: Body = { ...rest, i: -1 - births++, node, pts: from.pts.map((p): V3 => [...p]), faces: from.faces.map((f) => ({ ...f, node, tri: [...f.tri], loops: f.loops.map((l) => [...l]) })), lines: from.lines.map((l) => ({ ...l, node })), fresh: { like: from.i, name }, ...(from.still[1] && from.still[2] && long(boxOf(from.pts), 0) > SMALL ? { loose: true as const } : {}) };
+    if (node >= 0) node++;
+    report.fresh.push(from.i);
+    return copy;
+  };
+  const guests = ask.stacks?.length ? (ask.guests ?? []).map((g) => guestOf(scene, sheet, g)) : [];
+  const work = ask.stacks?.length
+    ? new Restack(bodies, room, chests, piles, guests, ask.stacks, [X0, Z0], {
+      sight, mm: mmPerSceneUnit(scene.units), halt, stops: report.stops, birth, copied, plant, mark, tell, drawn: was.drawn,
+      drop: (k, ids) => { dropHoles(bodies[k]!, new Set(ids)); bodies[k]!.filled = true; },
+    })
+    : null;
+  if (report.halts.length || report.stops.length) return { report, checks: [] };
+  if (work) { boxes = bodies.map((b) => boxOf(b.pts)); made = new Map(); const first = railed; railed = (q, id) => [...first(q, id), ...work.railed(q, id)]; }
+
   // ── 선반의 높이 ──
-  const lifts = ask.lifts.filter((s) => Math.abs(s.by) > EPS);
-  const drops = new Set(ask.drops.map(named));
+  const lifts = [...ask.lifts, ...(work?.lifts ?? [])].filter((s) => Math.abs(s.by) > EPS);
+  const allDrops = [...ask.drops, ...(work?.drops ?? [])];
+  const allAdds = [...ask.adds, ...(work?.adds ?? []).map((x) => ({ ...x, name: nameOf(tree, bodies[named(x.like)]!) }))];
+  const drops = new Set(allDrops.map(named));
   const claims = (h: Hole, but: number): Kin[] => kins.filter((s) => s.k !== but && s.holes.some((x) => x.k === h.k && x.ids[0] === h.ids[0]));
   const find = (i: number): Kin | null => { const s = kins.find((x) => x.k === named(i)); if (!s) { halt('tilt', i); return null; } if (s.held) { report.halts.push({ ...s.held, i }); return null; } return s; };
   /** 그만큼 올리면 다른 홈이나 구멍을 넘어 다른 면에 놓이나 */
@@ -472,10 +515,10 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
   // ── 빼기: 맨 먼저 한다. 뺀 자리를 지나가거나 그 가까이에 새로 내는 것이 옛 구멍에 걸리지 않게 ──
   /** 더할 것의 본보기: 선반의 번호 → 메우거나 옮기기 앞의 이음과 자리, 그 구멍이 난 판들. 옮긴 다음에 다시 읽으면 새 자리 곁의 경첩 받침의 구멍까지 제 것으로 본다 */
   const models = new Map<number, { s: Kin; base: number; hosts: Map<number, Body> }>();
-  for (const { like } of ask.adds) { const s = models.has(like) ? null : find(like); if (s) models.set(like, { s, base: boxes[s.k]![0][2], hosts: new Map([...new Set(s.holes.map((h) => h.k))].map((k) => [k, copied(bodies[k]!)] as const)) }); }
+  for (const { like } of allAdds) { const s = models.has(like) ? null : find(like); if (s) models.set(like, { s, base: boxes[s.k]![0][2], hosts: new Map([...new Set(s.holes.map((h) => h.k))].map((k) => [k, copied(bodies[k]!)] as const)) }); }
   /** 함께 뺀 두 선반이 나눠 쓰던 구멍은 한 번만 */
   const shut = new Set<readonly number[]>();
-  for (const i of ask.drops) {
+  for (const i of allDrops) {
     const own = kin0.get(named(i));
     const s = (own && !own.held && kins.find((x) => x.k === own.k)) || find(i);
     if (!s) continue;
@@ -490,8 +533,9 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
     for (const k of [...s.own, ...s.irons, ...(own?.irons ?? [])]) bodies[k]!.gone = true;
   }
   if (report.halts.length) return { report, checks: [] };
-  if (shut.size) readKins();
-  if (lifts.length) {
+  work?.clear();
+  if (shut.size || work) readKins();
+  if (lifts.length || work) {
     const leaps: { h: Hole; by: number; side: number }[] = [];
     const shifts: (Float64Array | null)[] = bodies.map(() => null);
     const up = new Map(lifts.map((s) => [named(s.i), s.by] as const));
@@ -513,7 +557,14 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
         mark(h.k, h.ids);
       }
     }
-    if (report.halts.length) return { report, checks: [] };
+    work?.shift(shifts, (h, by, side) => {
+      tell(h.k, 'moved');
+      if (jumps(h, by)) { leaps.push({ h, by, side }); return; }
+      const x = (shifts[h.k] ??= blank(h.k));
+      for (const id of h.ids) x[id] = by;
+      mark(h.k, h.ids);
+    });
+    if (report.halts.length || report.stops.length) return { report, checks: [] };
     // 다른 홈 너머로 가는 구멍은 다른 면에 놓인다: 걷어 낸 다음 새 자리에 다시 낸다
     const old_ = new Map([...new Set(leaps.map((x) => x.h.k))].map((k) => [k, copied(bodies[k]!)] as const));
     for (const { h } of leaps) { if (!h.open) dropHoles(bodies[h.k]!, new Set(h.ids)); else if (!sealed(bodies[h.k]!, h.open)) halt('open', bodies[h.k]!.i); bodies[h.k]!.filled = true; }
@@ -521,17 +572,17 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
     run(shifts, 2);
     for (const { h, by, side } of leaps) {
       const got = h.open ? notched(bodies[h.k]!, [[h.box[0][0], h.box[0][1], h.box[0][2] + by], [h.box[1][0], h.box[1][1], h.box[1][2] + by]], side as 0 | 1) : plant(old_.get(h.k)!, h.ids, bodies[h.k]!, [0, 0, by]);
-      if (typeof got === 'string') halt(got, bodies[h.k]!.i); else mark(h.k, got);
+      if (typeof got === 'string') halt(got, bodies[h.k]!.i); else { mark(h.k, got); work?.again(h.k, h.ids[0]!, got); }
     }
     if (report.halts.length || report.stops.length) return { report, checks: [] };
     readKins();
   }
 
   // ── 더하기 ──
-  const tree = readTree(scene);
-  let node = tree?.count ?? -1;
+  work?.drill();
+  made = new Map();
   const fresh: number[] = [];
-  ask.adds.forEach(({ like, left, right, z, name }) => {
+  allAdds.forEach(({ like, left, right, z, name }) => {
     const model = models.get(like);
     const sides: [number, number] = [named(left), named(right)];
     if (!model || sides.some((k) => k < 0)) return;
@@ -569,11 +620,8 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
     for (const k of [...s.own, ...s.irons]) {
       const from = bodies[k]!;
       const at0 = boxes[k]!;
-      const { gone: _, ...rest } = from;
-      void _;
-      const copy: Body = { ...rest, i: -1 - fresh.length, node, was: from.was, pts: from.pts.map((p): V3 => [...p]), faces: from.faces.map((f) => ({ ...f, node, tri: [...f.tri], loops: f.loops.map((l) => [...l]) })), lines: from.lines.map((l) => ({ ...l, node })), fresh: { like: from.i, name: first ? name : nameOf(tree, from) }, ...(from.still[1] && from.still[2] && long(at0, 0) > SMALL ? { loose: true as const } : {}) };
+      const copy = first ? birth(from, name) : birth(from);
       first = false;
-      if (node >= 0) node++;
       if (k === s.k && perches.has(k)) perches.set(bodies.length, perches.get(k)!);
       const spans = long(at0, 0) > 0.5 * long(b, 0) && from.row >= 0 && !from.still[0];
       const out = new Float64Array(copy.pts.length);
@@ -587,7 +635,6 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
       const holder = [copy];
       shiftAll(holder, [new Float64Array(copy.pts.length).fill(dz)], 2, report.stops);
       if (out.some((v) => Math.abs(v) > EPS)) shiftAll(holder, [out], 0, report.stops);
-      report.fresh.push(from.i);
       fresh.push(bodies.push(copy) - 1);
       boxes.push(boxOf(copy.pts));
     }
@@ -606,7 +653,7 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
   const changed = bodies.flatMap((b, k) => (!b.gone && (k >= count0 || ([0, 1, 2] as const).some((c) => Math.abs(boxes[k]![0][c] - old[k]![0][c]) > EPS || Math.abs(boxes[k]![1][c] - old[k]![1][c]) > EPS)) ? [k] : []));
   // 선반의 끝이 남의 구멍을 덮나
   for (const k of changed) {
-    if (bodies[k]!.row < 0 || !lying(k) || bodies[k]!.gone) continue;
+    if (bodies[k]!.row < 0 || !lying(k) || bodies[k]!.gone || busy(k) || work?.owns(k)) continue;
     const sides = ([0, 1] as const).map((e) => sideOf(k, e, boards.filter((q) => !bodies[q]!.gone)));
     if (sides.some((q) => q < 0)) continue;
     const by = coversOf(k, sides);
@@ -631,7 +678,7 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
     const now = overlap(nowT[k]!, nowT[o]!)?.deep ?? 0;
     if (now <= BITE) continue;
     const [p, q] = [bodies[k]!.fresh ? named(bodies[k]!.fresh!.like) : k, bodies[o]!.fresh ? named(bodies[o]!.fresh!.like) : o];
-    const before = k < count0 && o < count0 ? (meet(old[k]!, old[o]!, -EPS) ? (overlap(was.drawn[k]!, was.drawn[o]!)?.deep ?? 0) : 0) : near2(p, q, o);
+    const before = work && (work.owns(k) || work.owns(o)) ? work.before(k, o) : k < count0 && o < count0 ? (meet(old[k]!, old[o]!, -EPS) ? (overlap(was.drawn[k]!, was.drawn[o]!)?.deep ?? 0) : 0) : near2(p, q, o);
     if (now > before + BITE) halt('bite', told2(k), now, told2(o));
   }
   /** 더한 부품이 제 짝과 처음부터 물려 있던 만큼(홈에 든 선반, 구멍보다 굵게 그린 다보): 본보기가 같은 쪽의 판과 물린 만큼 */
@@ -642,6 +689,7 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
     const s = boards.find((x) => shelfAt.has(x) && [...shelfAt.get(x)!.own, ...shelfAt.get(x)!.irons].includes(p));
     return s === undefined ? 0 : shelfAt.get(s)!.sides.reduce((m, x) => Math.max(m, meet(old[p]!, old[x]!, -EPS) ? (overlap(was.drawn[p]!, was.drawn[x]!)?.deep ?? 0) : 0), 0);
   }
+  work?.check(boxes, boards.concat(fresh));
   // 이 가구의 것이 아닌 것(칸에 넣은 가전)에 걸리나
   {
     const mm = mmPerSceneUnit(scene.units);
@@ -662,10 +710,31 @@ export function insideScene(scene: Scene3d, sheet: PlateSheet, ask: InsideAsk, s
     });
   }
   if (report.halts.length) return { report, checks: [] };
-  report.drilled = [...told].map(([k, x]) => ({ i: bodies[k]!.i, ...x }));
-  return { ...closing(scene, sheet, read, was, report, shown, []), report };
+  report.drilled = [...told].flatMap(([k, x]) => (bodies[k]!.fresh ? [] : [{ i: bodies[k]!.i, ...x }]));
+  report.went = bodies.flatMap((b) => (b.gone && !b.fresh ? [b.i] : []));
+  if (work) report.slips = work.slips;
+  return { ...closing(scene, sheet, read, guests.length ? { ...was, before: new Map([...guests.flatMap((g) => [...g.before]), ...was.before]), placed: new Map([...guests.flatMap((g) => [...g.placed]), ...was.placed]) } : was, report, shown, []), report };
 }
 
+/** 판의 구멍: 윤곽이 아닌 고리의 덩이 */
+function holesIn(b: Body, k: number, box: Box): Hole[] {
+  const sets = new Map<number, number[]>();
+  if (b.row >= 0) { loopsOf(b); for (const f of featuresOf(b, k, 2, [box[0][2], box[1][2]])) if (!f.main) sets.set(f.comp, [...(sets.get(f.comp) ?? []), ...f.ids]); }
+  return [...sets.values()].map((ids): Hole => ({ k, ids, box: boxOf(ids.map((p) => b.pts[p]!)) }));
+}
+const seated = (t: InsideTray, seat: (l: readonly number[]) => number[]): Room['trays'][number] => ({ front: seat(t.front), box: seat(t.box), rails: t.rails.map(seat).filter((l) => l.length), grips: t.grips.map(seat).filter((l) => l.length), ...(t.odd ? { odd: t.odd } : {}) });
+/** 639차: 본보기로 쓸 서랍이 든 다른 가구. 그 가구를 앞에서 본 좌표로 읽는다 */
+function guestOf(scene: Scene3d, sheet: PlateSheet, g: NonNullable<InsideAsk['guests']>[number]): Guest & Pick<Was, 'before' | 'placed'> {
+  const { bodies, sight } = readBodies(scene, sheet, g);
+  const at = new Map(bodies.map((b, k) => [b.i, k] as const));
+  const seat = (l: readonly number[]): number[] => l.flatMap((i) => at.get(i) ?? []);
+  const boxes = bodies.map((b) => boxOf(b.pts));
+  const [leaves, trays] = [g.leaves.map(seat), g.trays.map((t) => seated(t, seat))];
+  const busy = new Set([...leaves.flat(), ...trays.flatMap((t) => [...t.front, ...t.box, ...t.rails.flat(), ...t.grips.flat()])]);
+  const made = new Map<number, Hole[]>();
+  const room: Room = { bodies, box: (k) => boxes[k]!, holesOf: (k) => { let l = made.get(k); if (!l) made.set(k, (l = holesIn(bodies[k]!, k, boxes[k]!))); return l; }, boards: bodies.flatMap((b, k) => (b.row >= 0 && b.iron < 0 && !busy.has(k) ? [k] : [])), leaves, trays };
+  return { room, chests: chestsOf(room), drawn: solidsOf(bodies), before: new Map(bodies.map((b, k) => [b.i, boxes[k]!] as const)), placed: new Map(bodies.map((b) => [b.i, boxOf(b.pts.map((p) => outof(sight, p)))] as const)) };
+}
 /** 꼭짓점과 면까지 베낀 것 */
 const copied = (b: Body): Body => ({ ...b, pts: b.pts.map((p): V3 => [...p]), faces: b.faces.map((f) => ({ ...f, loops: f.loops.map((l) => [...l]), tri: [...f.tri] })), lines: b.lines.map((l) => ({ ...l })) });
 /** 더한 부품의 이름: 처음 것이 그룹이나 컴포넌트에서 얻은 이름 그대로 */

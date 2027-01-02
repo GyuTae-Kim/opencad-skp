@@ -41,6 +41,8 @@ export interface Face {
   box?: { own: number[]; rails: number[][]; at: Four; /** 서랍으로 읽지 못한 통: 자리만 안다 */ lost?: true };
   /** 크기를 바꿀 수 없는 까닭: 여러 부품으로 짠 것, 통의 앞을 겸하는 것 */
   odd?: 'frame' | 'nose';
+  /** 639차: 앞판이 따로 없는 서랍(통의 앞을 겸함)의 통과 레일 */
+  tray?: { own: number[]; rails: number[][]; at: Four };
   /** 637차: 여러 부품으로 짠 앞판인데 울거미를 가르지 못한 까닭 */
   why?: Odd;
   /** 637차: 울거미로 짠 앞판. own: 부품(apartsOf의 차례), at: 저마다의 네모(frame의 번호와 같은 차례) */
@@ -51,8 +53,8 @@ export interface Face {
 type Span = [number, number] | null;
 export interface Wall { right: V3; front: V3; faces: Face[]; units: number[] }
 const [X, Y, Z] = [0, 1, 2] as const;
-/** 앞판으로 볼 가장 두꺼운 것 · 덮는 판으로 볼 가장 좁은 폭과 높이 · 한 벽으로 볼 앞면의 깊이의 차이와 옆으로 벌어진 거리 · 이웃으로 볼 틈 · 통의 옆에서 레일까지 · 레일로 볼 가장 짧은 것(mm) */
-const [THICK, BROAD, TALL, LAYER, FAR, JOINT, SIDE, RUN] = [60, 200, 60, 450, 1500, 12, 45, 150];
+/** 앞판으로 볼 가장 두꺼운 것 · 덮는 판으로 볼 가장 좁은 폭과 높이 · 한 벽으로 볼 앞면의 깊이의 차이와 옆으로 벌어진 거리 · 이웃으로 볼 틈 · 통의 옆에서 레일까지 · 레일로 볼 가장 짧은 것 · 앞판이 없는 통에서 레일이 위아래로 나갈 만큼(mm) */
+const [THICK, BROAD, TALL, LAYER, FAR, JOINT, SIDE, RUN, LOW] = [60, 200, 60, 450, 1500, 12, 45, 150, 20];
 /** 같은 자리로 볼 차이, 일부러 다른 줄을 맞출 수 있는 가장 먼 거리, 앞면의 깊이가 다른 것으로 볼 차이, 남아야 할 가장 좁은 앞판 */
 export const [SAME, REACH, STEP, SLIM] = [0.05, 100, 0.5, 40];
 /** 일부러 다른 줄을 견줄 장까지 옆으로 가장 먼 거리: 서랍장 사이에 문 하나짜리 장이 끼어도 본다(mm) */
@@ -180,7 +182,11 @@ export function* wallsOf(model: Model, keyOf: (i: number) => string): Generator<
       const { front, box } = splitFront(sight, d.own);
       if (!front.length) {
         const first = d.own.filter((k) => solids[k]!.board).sort((p, q) => S(p).lo[Y] - S(q).lo[Y])[0];
-        if (first !== undefined) face([first], 'drawer', { odd: 'nose' });
+        if (first === undefined) continue;
+        const l = box.map(S);
+        const at4: Four = [l.reduce((m, s) => Math.min(m, s.lo[X]), Infinity), l.reduce((m, s) => Math.max(m, s.hi[X]), -Infinity), l.reduce((m, s) => Math.min(m, s.lo[Z]), Infinity), l.reduce((m, s) => Math.max(m, s.hi[Z]), -Infinity)];
+        // 밑에 다는 레일은 통보다 낮다
+        face([first], 'drawer', { odd: 'nose', tray: { own: parts([...box, ...d.along]), rails: [...d.rails.map((k) => parts([k])), ...runners(at4, [at4[0], at4[1], at4[2] - LOW, at4[3] + LOW], box, d.rails)], at: at4 } });
         continue;
       }
       const main = at(front[0]!);

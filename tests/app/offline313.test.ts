@@ -132,7 +132,7 @@ const LATE: Record<string, string> = {
   // 636차
   'src/app/platesview.ts ./frontview': '앞판의 줄과 틈 맞추기 — loadFailed(〃)',
   // 638차
-  'src/app/platesview.ts ./insideview': '장 안의 선반과 칸막이 — loadFailed(〃)',
+  'src/app/platesview.ts ./insideview': '장 안의 선반 · 서랍 · 칸막이 — loadFailed(〃)',
   'src/convert/platesjob.ts ./inside': '선반과 칸막이를 바꾼 가구의 셈(워커) — 그 묶음의 까닭 줄(platesview.ts makeAs의 catch)',
   'src/convert/backjob.ts ./glbjob': '되돌려 줄 파일에 담을 무늬 그림 뽑기(워커) — 〃',
   'src/convert/backjob.ts ./zip': '.dae와 그림을 압축 파일 하나로(워커) — 〃',

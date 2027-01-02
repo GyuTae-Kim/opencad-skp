@@ -194,7 +194,7 @@ const NONE: ReadonlySet<string> = new Set();
 const INNER = {
   size: { name: '크기를 바꾼 가구', title: '크기를 바꾼 가구를 보는 중', back: '[data-size="open"]', about: '부품과 도면, 재단, 셈은 모두 새 크기로 지은 가구의 것입니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 「조립 그림」을 펴면 지은 가구를 그 자리에 보입니다.' },
   row: { name: '이어진 장의 폭 나누기', title: '줄의 크기를 바꾼 가구를 보는 중', back: '[data-lineup="open"]', about: '부품과 도면, 재단, 셈은 모두 크기를 바꾼 줄의 것입니다. 이 줄에 들지 않은 가구는 그대로 있습니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 「조립 그림」을 펴면 바꾼 줄을 그 자리에 보입니다.' },
-  inside: { name: '장 안의 선반과 칸막이', title: '선반과 칸막이를 바꾼 가구를 보는 중', back: '[data-inside="open"]', about: '부품과 도면, 재단, 셈은 모두 선반과 칸막이를 바꾼 가구의 것입니다. 양쪽 판의 구멍과 홈도 옮긴 자리입니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 「조립 그림」을 펴면 바꾼 가구를 그 자리에 보입니다.' },
+  inside: { name: '장 안의 선반 · 서랍 · 칸막이', title: '장 안을 바꾼 가구를 보는 중', back: '[data-inside="open"]', about: '부품과 도면, 재단, 셈은 모두 장 안을 바꾼 가구의 것입니다. 양쪽 판의 구멍과 홈도 옮긴 자리입니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 「조립 그림」을 펴면 바꾼 가구를 그 자리에 보입니다.' },
   front: { name: '앞판의 줄과 틈 맞추기', title: '앞판의 줄과 틈을 맞춘 가구를 보는 중', back: '[data-front="open"]', about: '부품과 도면, 재단, 셈은 모두 앞판을 맞춘 가구의 것입니다. 경첩과 손잡이 구멍, 서랍의 통과 레일도 옮긴 자리입니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 「조립 그림」을 펴면 맞춘 앞판을 그 자리에 보입니다.' },
   door: { name: '짠 문의 홈과 장부', title: '짠 문에 홈과 장부를 넣은 가구를 보는 중', back: '[data-door="open"]', about: '부품과 도면, 재단, 셈은 모두 홈과 장부를 넣은 가구의 것입니다. 사이에 든 울거미는 장부만큼 길고, 알판은 홈에 드는 만큼 큽니다. 3D 보기에는 처음 모형이 그대로 있고, 줄을 누르면 거기서 같은 부품을 강조합니다. 「조립 설명서」에서는 짜는 차례를 봅니다.' },
   finish: { name: '마감 바꿔 보기', title: '마감을 바꾼 가구를 보는 중', back: '[data-finish="open"]', about: '부품과 도면, 재단, 셈은 모두 이 안의 마감으로 바꾼 가구의 것입니다. 배치의 값과 재료의 값을 여기서 넣으면 안을 견줄 때도 씁니다. 줄을 누르면 3D 보기에서 같은 부품을 강조합니다.' },
@@ -1354,7 +1354,7 @@ export class PlatesView {
     if (this.dooring) this.body?.querySelector('.doors-made')?.scrollIntoView?.({ block: 'nearest' });
   }
 
-  // ───────────────────────── 638차: 장 안의 선반과 칸막이 ─────────────────────────
+  // ───────────────────────── 638차: 장 안의 선반 · 서랍 · 칸막이 ─────────────────────────
 
   /** 조각을 받는다(위와 같다) */
   private async getInside(again: () => void): Promise<InsideView | null> {
@@ -1366,10 +1366,10 @@ export class PlatesView {
     try {
       m = await import('./insideview');
     } catch (e) {
-      host.failed('장 안의 선반과 칸막이', again, e);
+      host.failed('장 안의 선반 · 서랍 · 칸막이', again, e);
       return null;
     }
-    host.loaded('장 안의 선반과 칸막이');
+    host.loaded('장 안의 선반 · 서랍 · 칸막이');
     if (host.doc() !== d || d.plates !== this) return null;
     if (!this.inside) {
       this.inside = new m.InsideView({ goods: () => this.getGoods(() => host.show()), make: (fit, step) => this.makeAs({ fit }, step), light: (own) => this.goOwn(own), ...this.deedHost('inside', (name) => [F(name)]) }, d, furn, host.step?.root.furn ?? furn);
@@ -3368,7 +3368,7 @@ export class PlatesView {
     facing?.setAttribute('aria-expanded', String(this.fronting));
     const doors = list?.rows.some((x) => !x.bar) && more('door') ? btn('짠 문의 홈과 장부', () => void this.toggleDoors(), 'plate-door') : null;
     doors?.setAttribute('aria-expanded', String(this.dooring));
-    const within = list?.rows.some((x) => !x.bar) && more('inside') ? btn('장 안의 선반과 칸막이', () => void this.toggleInside(), 'plate-inside') : null;
+    const within = list?.rows.some((x) => !x.bar) && more('inside') ? btn('장 안의 선반 · 서랍 · 칸막이', () => void this.toggleInside(), 'plate-inside') : null;
     within?.setAttribute('aria-expanded', String(this.insiding));
     const fit = list?.rows.some((x) => !x.bar) && more('fit') ? btn('현장 벽에 맞추기', () => void this.toggleFit(), 'plate-fit') : null;
     fit?.setAttribute('aria-expanded', String(this.fitting));
