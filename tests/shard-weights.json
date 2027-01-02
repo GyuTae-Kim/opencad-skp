@@ -551,7 +551,7 @@
   "tests/soontimers.test.ts": 200,
   "tests/splitkeys.test.ts": 345,
   "tests/stack639.test.ts": 5550,
-  "tests/stack640.test.ts": 3650,
+  "tests/stack640.test.ts": 5200,
   "tests/steps343.test.ts": 9,
   "tests/stock610.test.ts": 50,
   "tests/survey626.test.ts": 150,

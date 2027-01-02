@@ -412,9 +412,11 @@ export class Restack {
       for (const k of [...c.front, ...c.box, ...c.rails.flat(), ...c.grips.flat()]) this.bodies[k]!.gone = true;
       if (c.step === null) for (const h of c.claims) if (!shut.has(h.ids) && !stay.some((o) => o.claims.some((x) => x.k === h.k && x.ids[0] === h.ids[0]))) { shut.add(h.ids); this.t.drop(h.k, h.ids); this.t.tell(h.k, 'shut'); }
     }
+    // 칸막이를 뚫고 함께 쓰던 구멍: 그 문들을 한 번에 모두 떼면 남길 까닭이 없다
+    const off = new Set(this.doors.flatMap((d) => d.doors));
     for (const d of this.doors) {
       for (const k of d.gone) this.bodies[k]!.gone = true;
-      for (const h of d.plates) { if (shut.has(h.ids)) continue; shut.add(h.ids); this.t.drop(h.k, h.ids); this.t.tell(h.k, 'shut'); }
+      for (const h of [...d.plates, ...d.common.flatMap((c) => (c.doors.every((n) => off.has(n)) ? [c.h] : []))]) { if (shut.has(h.ids)) continue; shut.add(h.ids); this.t.drop(h.k, h.ids); this.t.tell(h.k, 'shut'); }
     }
   }
   /** 꼭짓점마다 위아래로 옮길 만큼을 더한다. lift: 옆판의 구멍 하나 */

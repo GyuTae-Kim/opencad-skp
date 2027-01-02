@@ -698,7 +698,7 @@ export class InsideView {
     ]) : [];
     /** 무늬를 이은 묶음에 든 문을 떼면 그 묶음에서 빠진다 */
     const torn = piles.flatMap((p) => (p.door === null ? [] : read.report.doors[p.door]!.i.filter((i) => this.keep.kept?.match?.some((m) => m.ids.includes(this.furn.idOf(i)))))).map((i): Mixed => mix`${put(this.part(i))}: 무늬를 이은 묶음에서 빠집니다. 새 앞판은 「무늬 잇기」에서 다시 묶으세요`);
-    const plugs = report && !halted.length ? this.plugTexts(report.plugs) : [];
+    const [plugs, left] = report && !halted.length ? [this.plugTexts(report.plugs), this.plugTexts(report.left)] : [[], []];
     const [more, less] = report && !halted.length && piles.some((p) => p.changed) ? [this.counted(report.fresh), this.counted(report.went)] : [[], []];
     const changed = some ? [...this.changes(read.report, plan), ...this.stackChanges(piles)] : [];
     return [
@@ -709,6 +709,7 @@ export class InsideView {
       ...(look.length ? [h('h4', { class: 'nest-head' }, '함께 바뀌는 것'), list(look)] : []),
       ...(torn.length ? [h('h4', { class: 'nest-head' }, '무늬 잇기'), list(torn)] : []),
       ...(plugs.length ? [h('h4', { class: 'nest-head' }, '이미 깎은 판이면 메울 구멍'), list(plugs)] : []),
+      ...(left.length ? [h('h4', { class: 'nest-head' }, '무엇의 것인지 몰라 그대로 둔 구멍'), list(left)] : []),
       ...(more.length ? [h('h4', { class: 'nest-head' }, '더한 부품과 철물'), list(more)] : []),
       ...(less.length ? [h('h4', { class: 'nest-head' }, '뺀 부품과 철물'), list(less)] : []),
       h('p', { class: 'hint' }, PROMISE),

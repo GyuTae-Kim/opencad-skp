@@ -316,8 +316,8 @@ export interface FacesAsk extends Pick<SizeAsk, 'right' | 'front' | 'own' | 'iro
   /** 637차: 보이는 대로만 그린 짠 문에 홈과 장부를 넣는다(convert/doors.ts). way: 지나가는 울거미가 세로면 v. posts: 지나가는 둘, beams: 그 사이에 든 둘, panes: 알판이나 유리. deep: 홈의 깊이, play: 홈의 폭에서 알판의 두께를 뺀 것, room: 알판의 끝에서 홈의 바닥까지(한 변), ten: 장부의 길이(홈보다 짧으면 홈만큼의 혀), shy: 장부의 바깥쪽 어깨 */
   make?: { way: 'v' | 'h'; posts: number[]; beams: number[]; panes: number[]; deep: number; play: number; room: number; ten: number; shy: number }[];
 }
-/** 지을 수 없는 까닭. out: 구멍이 판의 끝에 걸침, hit: 구멍끼리 겹침, bite: 옮긴 것이 j에 by만큼 걸림, raster: 옮길 구멍이 by만큼 옮길 수 없는 줄 구멍(j)임, both: 두 앞판이 함께 쓰는 구멍이라 따로 옮길 수 없음, left: 서랍 통(j)을 받치는데 레일로 알아보지 못해 함께 가지 않음. 637차 lip: 홈의 앞뒤에 남는 살이 by만큼 모자람, plain: 울거미에 이미 홈이나 턱이 있어 새로 파지 못함 */
-export interface FaceHalt { why: 'out' | 'hit' | 'bite' | 'raster' | 'both' | 'left' | 'lip' | 'plain'; i: number; j?: number; by: number }
+/** 지을 수 없는 까닭. out: 구멍이 판의 끝에 걸침, hit: 구멍끼리 겹침, bite: 옮긴 것이 j에 by만큼 걸림, raster: 옮길 구멍이 by만큼 옮길 수 없는 줄 구멍(j)임, both: 두 앞판이 함께 쓰는 구멍이라 따로 옮길 수 없음, 640차 mixed: 경첩의 받침인지 선반의 이음인지 가를 수 없는 구멍이라 옮기지 못함, left: 서랍 통(j)을 받치는데 레일로 알아보지 못해 함께 가지 않음. 637차 lip: 홈의 앞뒤에 남는 살이 by만큼 모자람, plain: 울거미에 이미 홈이나 턱이 있어 새로 파지 못함 */
+export interface FaceHalt { why: 'out' | 'hit' | 'bite' | 'raster' | 'both' | 'mixed' | 'left' | 'lip' | 'plain'; i: number; j?: number; by: number }
 /** drilled: 몸통에서 옮긴 구멍의 수(부품마다) */
 export type FaceReport = SizeReport & { halts: FaceHalt[]; drilled: { i: number; n: number; by: number }[] };
 /** 638차: 장 안의 선반 · 서랍 · 칸막이 바꾸기(convert/inside.ts). 부품은 apartsOf의 차례, 길이는 앞에서 본 mm다 */
@@ -397,7 +397,7 @@ export interface InsideDoorway { i: number[]; left: number; right: number; at: [
 /** 640차: 메울 구멍 하나(이미 깎은 판에). axis: 판의 두께가 그 쪽, at: 판의 면에서 본 자리 둘(앞이나 왼쪽 끝에서, 밑이나 앞 끝에서), d · deep: 지름과 깊이, size: 둥글지 않은 것의 두 길이 */
 export interface InsidePlug { i: number; axis: 0 | 1 | 2; at: [number, number]; d: number; deep: number; through: boolean; size?: [number, number] }
 /** read: 처음 모형의 칸들. moved · added · dropped: 한 일(부품의 수), drilled: 판마다 옮기거나 더하거나 메운 구멍, overs: 문의 변(j)이 그 앞에 있는 칸막이(i), fresh: 구성 나무의 끝에 더한 부품마다의 본보기 */
-export type InsideReport = SizeReport & { halts: InsideHalt[]; shelves: InsideShelf[]; posts: InsidePost[]; cells: InsideCell[]; size0: [number, number, number]; drilled: { i: number; moved: number; made: number; shut: number }[]; longer: { i: number; was: number; now: number }[]; overs: { i: number; j: number; by: number }[]; fresh: number[]; /** 639차 */ drawers: InsideDrawer[]; stacks: InsideStack[]; /** 통만 줄 구멍에 맞춘 것: 앞판에서 옮겨 간 만큼 */ slips: { i: number; by: number }[]; /** 뺀 부품 */ went: number[]; /** 640차: 통의 높이를 바꾼 서랍(i: 앞판)과, 위 끝에서 가장 가까운 구멍까지 */ talls: { i: number; was: number; now: number; near: number | null }[]; doors: InsideDoorway[]; plugs: InsidePlug[]; /** 새 앞판의 앞면이 떼어 낸 문의 앞면보다 나온 만큼 */ proud: { i: number; by: number }[]; /** 레일의 구멍이 그려져 있지 않은 본보기(앞판) */ bare: number[] };
+export type InsideReport = SizeReport & { halts: InsideHalt[]; shelves: InsideShelf[]; posts: InsidePost[]; cells: InsideCell[]; size0: [number, number, number]; drilled: { i: number; moved: number; made: number; shut: number }[]; longer: { i: number; was: number; now: number }[]; overs: { i: number; j: number; by: number }[]; fresh: number[]; /** 639차 */ drawers: InsideDrawer[]; stacks: InsideStack[]; /** 통만 줄 구멍에 맞춘 것: 앞판에서 옮겨 간 만큼 */ slips: { i: number; by: number }[]; /** 뺀 부품 */ went: number[]; /** 640차: 통의 높이를 바꾼 서랍(i: 앞판)과, 위 끝에서 가장 가까운 구멍까지 */ talls: { i: number; was: number; now: number; near: number | null }[]; doors: InsideDoorway[]; plugs: InsidePlug[]; /** 무엇의 것인지 몰라 둔 구멍 */ left: InsidePlug[]; /** 새 앞판의 앞면이 떼어 낸 문의 앞면보다 나온 만큼 */ proud: { i: number; by: number }[]; /** 레일의 구멍이 그려져 있지 않은 본보기(앞판) */ bare: number[] };
 /** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */
 export interface FitAsk {
   /** 더할 판: 앞면의 고리와 앞이 보는 쪽, 두께(mm). mat: 재질의 이름(빈 글이면 칠하지 않음), color: 파일에 없는 재질의 색 */

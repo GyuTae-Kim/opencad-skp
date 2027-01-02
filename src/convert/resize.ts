@@ -22,6 +22,7 @@ import { mmPerSceneUnit } from '../app/units';
 import type { SkpTreeInfo } from '../meta';
 import type { SkpMaterialStat } from '../scene';
 import { eachRun } from './clash';
+import { claimOf, fixes, twinOf } from './covered';
 import type { P2 } from './dxf';
 import { fillLoops } from './fill';
 import { grown, infoOf } from './fit';
@@ -46,6 +47,8 @@ const PERCH = 12;
 const ALIKE = 0.8;
 /** 손잡이로 볼 두 구멍의 가장 먼 간격과, 틀처럼 남은 둘레로 볼 가장 넓은 폭 */
 const [GRIP, FRAME] = [321, 100];
+/** 640차: 경첩의 컵으로 볼 가장 작은 지름과 큰 지름, 컵의 높이에서 받침의 구멍까지 */
+const CUP = [20, 60, 45] as const;
 const EPS = 0.01;
 type Axis = 0 | 1 | 2;
 export type Box = [V3, V3];
@@ -490,6 +493,8 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
   const mated = new Set<number>();
   /** 늘어선 줄과 틀의 것: 곁의 구멍과 묶지 않는다 */
   const lined = new Set<number>();
+  /** 640차: 경첩의 받침으로 본 구멍(아래에서 정한다) */
+  const plates = new Set<Feature>();
   const cut = (f: Feature): [number, number] => [boxes[f.body]![0][a], boxes[f.body]![1][a]];
   const margins = (f: Pick<Feature, 'box' | 'body'>): [number, number] => { const [lo, hi] = [boxes[f.body]![0][a], boxes[f.body]![1][a]]; return [f.box[0][a] - lo, hi - f.box[1][a]]; };
   const others = ([0, 1, 2] as const).filter((c) => c !== a);
@@ -549,8 +554,46 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
   const kitted = new Set(kits.flatMap((k) => (k.run ? [] : k.hits)));
   for (const { hits } of kits) hits.forEach((i) => lined.add(i));
   for (const { hits } of kits) { const by = new Map<number, number[]>(); for (const i of hits) by.set(features[i]!.body, [...(by.get(features[i]!.body) ?? []), i]); for (const l of by.values()) l.forEach((i) => sets.join(l[0]!, i)); if (hits.length && !kits.find((k) => k.hits === hits)!.run) hits.forEach((i) => sets.join(hits[0]!, i)); }
-  function held(q: Feature): boolean { return parts.some((j) => j !== q.body && Math.abs(ends[j]![0] - ends[j]![1]) <= EPS && slim(j) && inside(q.box, boxes[j]!, a) && meet(q.box, boxes[j]!, TOUCH)); }
+  // 640차: 선반의 끝이 덮은 구멍이라도 컵을 사이에 둔 짝이면 경첩의 받침이다(covered.ts). 선반을 따라가면 받침의 두 구멍이 어긋난다
+  const bored = new Map<number, { k: number; comp: number; box: Box }[]>();
+  const holesOf = (k: number): { k: number; comp: number; box: Box }[] => {
+    let l = bored.get(k);
+    if (!l) {
+      // 늘지 않는 판은 고리를 내지 않았다. 사본에서 읽는다: 그 판의 면은 그대로 적혀야 한다
+      const copy = (): Feature[] => { const b: Body = { ...bodies[k]!, faces: bodies[k]!.faces.map((f) => ({ ...f, loops: [...f.loops] })) }; loopsOf(b); return featuresOf(b, k, a, [boxes[k]![0][a], boxes[k]![1][a]]); };
+      const by = new Map<number, Box[]>();
+      for (const f of alive.has(k) ? (ofBody.get(k) ?? []).map((i) => features[i]!) : bodies[k]!.row < 0 ? [] : copy()) if (!f.main) by.set(f.comp, [...(by.get(f.comp) ?? []), f.box]);
+      bored.set(k, (l = [...by].map(([comp, x]) => ({ k, comp, box: hull(x) }))));
+    }
+    return l;
+  };
+  /** 구멍마다 그 컵과 짝. 늘어선 줄과, 둘 다 뒤쪽에 짝이 있는 것(컵을 사이에 둔 두 레일)은 받침이 아니다 */
+  const hung = new Map<number, [cup: number, twin: number]>();
+  const cups = features.flatMap((f, i) => { if (f.main) return []; const [, u, v] = [0, 1, 2].map((c) => f.box[1][c]! - f.box[0][c]!).sort((x, y) => x - y) as V3; return u >= CUP[0] && v <= CUP[1] && v - u < 1 ? [i] : []; });
+  if (cups.length) {
+    const room = { box: (k: number): Box => boxes[k]!, holesOf, boards: parts };
+    features.forEach((q, i) => {
+      if (q.main || q.end >= 0 || lined.has(i) || hung.has(i)) return;
+      for (const c of cups) {
+        const cup = features[c]!;
+        if (cup.body === q.body || Math.abs(mid(cup.box, a) - mid(q.box, a)) > CUP[2] || others.some((x) => Math.abs(mid(cup.box, x) - mid(q.box, x)) > REACH)) continue;
+        const list = holesOf(q.body);
+        const h = list.find((x) => x.comp === q.comp);
+        const y = h && twinOf(h, list, mid(cup.box, a), a);
+        if (!h || !y) continue;
+        const far = (p: typeof h): boolean => list.some((x) => x !== p && Math.abs(mid(x.box, a) - mid(p.box, a)) < 1 && Math.abs(mid(x.box, 1) - mid(p.box, 1)) >= PITCH);
+        const n = (ofBody.get(q.body) ?? []).find((k) => features[k]!.comp === y.comp && !features[k]!.main);
+        if (n === undefined || (far(h) && far(y)) || fixes(claimOf(room, h)) || fixes(claimOf(room, y))) continue;
+        hung.set(i, [c, n]);
+        plates.add(q);
+        break;
+      }
+    });
+  }
+  function held(q: Feature): boolean { return parts.some((j) => j !== q.body && Math.abs(ends[j]![0] - ends[j]![1]) <= EPS && slim(j) && inside(q.box, boxes[j]!, a) && meet(q.box, boxes[j]!, TOUCH)) && !plates.has(q); }
   const inRow = new Set([...rows.values()].flatMap((r) => r.list));
+  // 받침의 두 구멍은 그 컵과. 곁의 다보 구멍과 묶이면 가운데의 높이가 컵과 달라져 받침만 따로 갔다
+  for (const [i, [cup, twin]] of hung) { sets.join(i, twin); sets.join(i, cup); }
   // 다른 부품의 구멍과: 맞댄 것(서로 닿고 10 mm 안)을 먼저, 그다음 같은 면에서 가까이 모인 것(컵과 나사)과, 같은 높이에서 가까운 다른 면의 것(경첩의 컵과 받침, 레일의 두 쪽)
   // 맞댄 것과 선반이 닿은 것은 그 판의 것이라 곁의 구멍을 끌고 가지 않는다. 앞뒤로 뚫린 손잡이 구멍은 옆 부품의 구멍과 높이가 같아도 남이다. 같은 쪽에 놓인 차례로 훑는다
   const order = features.flatMap((f, i) => (f.main ? [] : [i])).sort((x, y) => mid(features[x]!.box, a) - mid(features[y]!.box, a));
@@ -565,7 +608,7 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
     sets.join(i, j);
     mated.add(i).add(j);
   });
-  const free = features.map((f, i) => !f.main && f.end < 0 && !mated.has(i) && !inRow.has(i) && !held(f));
+  const free = features.map((f, i) => !f.main && f.end < 0 && !mated.has(i) && !inRow.has(i) && !hung.has(i) && !held(f));
   const apart = (f: Feature, g: Feature): number => Math.hypot(...[0, 1, 2].map((c) => mid(f.box, c as Axis) - mid(g.box, c as Axis)));
   pairs(NEAR, (i, j) => {
     const [f, g] = [features[i]!, features[j]!];
@@ -614,7 +657,7 @@ export function turn(bodies: Body[], ask: Pick<SizeAsk, 'to' | 'split' | 'parts'
     if (to === null && !run) {
       const touch = new Map<number, number>();
       const see = (b: Box, from: number): void => { for (const j of rigid) if (j !== from && inside(b, boxes[j]!, a) && meet(b, boxes[j]!, TOUCH)) { const k = [...touch.keys()].find((v) => Math.abs(v - ends[j]![0]) <= EPS) ?? ends[j]![0]; touch.set(k, (touch.get(k) ?? 0) + 1); } };
-      own.forEach((i) => see(features[i]!.box, features[i]!.body));
+      own.forEach((i) => { if (!hung.has(i)) see(features[i]!.box, features[i]!.body); });
       if (touch.size) own.forEach((i) => mated.add(i));
       if (touch.size) to = [...touch].sort((x, y) => y[1] - x[1])[0]![0];
     }

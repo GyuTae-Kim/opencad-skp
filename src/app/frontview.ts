@@ -237,6 +237,7 @@ export class FrontView {
         case 'hit': return joinMixed([[who], ['옮긴 구멍이 다른 구멍과 겹치거나 지나침']]);
         case 'bite': return mix`${put(joinMixed([this.part(i), ...(j === undefined ? [] : [this.part(j)])], ', '))}: 서로 ${far} 겹침`;
         case 'raster': return mix`${who}: 경첩의 받침이나 레일을 고른 간격의 줄 구멍에 달아 ${far}만큼은 옮길 수 없음. 「경첩과 레일은 그대로 두고 앞판만 다시 켠다」를 켜세요`;
+        case 'mixed': return mix`${who}: 경첩의 받침인지 선반을 붙인 것인지 가릴 수 없는 구멍이 있어 함께 옮기지 못함. 「경첩과 레일은 그대로 두고 앞판만 다시 켠다」를 켜세요`;
         case 'left': return mix`${who}: 서랍 통을 받치고 있는데 레일로 알아보지 못해 함께 옮기지 못함. 레일이면 「철물 목록」에 더하고, 아니면 「경첩과 레일은 그대로 두고 앞판만 다시 켠다」를 켜세요`;
         default: return mix`${who}: 두 앞판이 함께 쓰는 구멍이라 한쪽만 옮길 수 없음. 「경첩과 레일은 그대로 두고 앞판만 다시 켠다」를 켜세요`;
       }

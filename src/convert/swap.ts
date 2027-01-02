@@ -8,6 +8,7 @@
  * - 일의 양: 문의 수 × 그 옆에 선 판의 구멍의 수
  */
 import type { InsideHalt } from '../app/protocol';
+import { claimOf, fixes, twinOf } from './covered';
 import { type Box, hull } from './resize';
 import { type Chest, type Hole, runOf, type Room, upright } from './stack';
 
@@ -32,18 +33,20 @@ export interface Doorway {
   shared: number;
   rowed: number;
   odd: Hole[];
+  /** 다른 문과 함께 쓰는 구멍과 그 문들: 그 문들도 모두 떼면 메운다 */
+  common: { h: Hole; doors: number[] }[];
   /** 그린 경첩이나 컵이 하나도 없다 */
   bare: boolean;
   held?: Omit<InsideHalt, 'i'>;
 }
-/** 문짝마다: 받침의 구멍 · 줄 구멍이라 세지 않은 수 · 무엇의 것인지 모르는 것 */
-export interface Plates { own: Hole[]; rowed: number; odd: Hole[]; bare: boolean }
+/** 문짝마다: 받침의 구멍 · 줄 구멍이라 세지 않은 수 · 무엇의 것인지 모르는 것 · 그 가운데 컵과 짝이 맞는데 선반의 이음으로도 보이는 것 */
+export interface Plates { own: Hole[]; rowed: number; odd: Hole[]; vague: Hole[]; bare: boolean }
 const zoneIn = ({ box }: Pick<Room, 'box'>, d: Door): Box => hull(d.front.map(box));
 export function platesOf(room: Room, doors: readonly Door[], chests: readonly Chest[], /** 선반의 이음이 쓰는 구멍인가 */ shelved: (k: number, id: number) => boolean): Plates[] {
   const { bodies, box, holesOf, boards } = room;
   const posts = boards.filter((k) => upright(bodies[k]!, box(k)));
   return doors.map((d): Plates => {
-    const got: Plates = { own: [], rowed: 0, odd: [], bare: true };
+    const got: Plates = { own: [], rowed: 0, odd: [], vague: [], bare: true };
     if (!d.front.length || d.still) return got;
     const z = zoneIn(room, d);
     const cups = d.front.flatMap((k) => holesOf(k).filter((h) => long(h.box, 0) >= CUP && long(h.box, 0) <= WIDE && Math.abs(long(h.box, 0) - long(h.box, 2)) < 1).map((h) => [mid(h.box, 0), mid(h.box, 2)] as const));
@@ -53,10 +56,10 @@ export function platesOf(room: Room, doors: readonly Door[], chests: readonly Ch
     const seen = new Set<Hole>();
     /** 컵의 높이로 짝을 찾은 것(줄 구멍까지) */
     const paired = new Set<Hole>();
-    const take = (h: Hole, sure: boolean): void => {
+    const take = (h: Hole, sure: boolean, /** 선반이 덮었다: 선반의 이음으로 읽혔어도 모른다고 말한다 */ over = false): void => {
       if (seen.has(h)) { const n = sure ? got.odd.indexOf(h) : -1; if (n >= 0) { got.odd.splice(n, 1); got.own.push(h); } return; }
       seen.add(h);
-      if (shelved(h.k, h.ids[0]!) || chests.some((c) => c.claims.some((x) => x.k === h.k && x.ids[0] === h.ids[0]))) return;
+      if ((!over && shelved(h.k, h.ids[0]!)) || chests.some((c) => c.claims.some((x) => x.k === h.k && x.ids[0] === h.ids[0]))) return;
       if (lined(h)) got.rowed += sure ? 1 : 0; else if (sure) got.own.push(h); else got.odd.push(h);
     };
     // 눕힌 판(위로 여는 문의 경첩을 단 윗판)까지
@@ -74,15 +77,33 @@ export function platesOf(room: Room, doors: readonly Door[], chests: readonly Ch
         const [x, v] = [cup[a / 2]!, cup[t / 2]!];
         const face = e ? b[0][a] : b[1][a];
         if (Math.abs(face - z[e][a]) > NEAR || (e ? face < x : face > x)) continue;
-        const mine = near.filter((h) => Math.abs(mid(h.box, t) - v) <= PLATE && (e ? h.box[0][a] < face + 0.1 : h.box[1][a] > face - 0.1) && !boards.some((o) => o !== k && meet(box(o), h.box, 0.5) && (e ? box(o)[1][a] < face + 1 : box(o)[0][a] > face - 1)));
-        const twin = (h: Hole): Hole | undefined => mine.find((q) => q !== h && Math.abs(mid(q.box, 1) - mid(h.box, 1)) < 1 && Math.abs(long(q.box, t) - long(h.box, t)) < 0.3 && Math.abs(mid(q.box, t) + mid(h.box, t) - 2 * v) < 1.5);
+        const beside = (o: number): boolean => (e ? box(o)[1][a] < face + 1 : box(o)[0][a] > face - 1);
+        // 선반의 마구리가 덮은 구멍도 본다: 받침이 선반과 같은 높이에 오면 둘 가운데 하나가 선반에 걸친다. 선반에 맞댄 것만 뺀다
+        const whose = new Map(near.filter((h) => Math.abs(mid(h.box, t) - v) <= PLATE && (e ? h.box[0][a] < face + 0.1 : h.box[1][a] > face - 0.1)).map((h) => [h, claimOf(room, h, beside)] as const));
+        const mine = [...whose.keys()].filter((h) => whose.get(h) !== 'mate');
+        const twin = (h: Hole): Hole | undefined => twinOf(h, mine, v, t);
         // 컵의 높이에 난 하나는 가로로 놓인 받침의 것이다. 다른 짝이 있으면 그것도 앞뒤로 둘일 때만: 우연히 그 높이에 온 자석의 구멍이 있었다
         const level = (h: Hole): boolean => Math.abs(mid(h.box, t) - v) < 1;
         const pairs = mine.some((h) => twin(h));
-        const sure = (h: Hole): boolean => !!twin(h) || (level(h) && (!pairs || mine.some((q) => q !== h && level(q) && Math.abs(long(q.box, t) - long(h.box, t)) < 0.3)));
+        const sure = (h: Hole): boolean => {
+          const q = twin(h);
+          // 줄 구멍은 어느 쪽의 것이든 메우지 않는다
+          if (q) return lined(h) || (!fixes(whose.get(h)) && !fixes(whose.get(q)));
+          const c = whose.get(h);
+          return level(h) && c !== 'joint' && c !== 'facing' && (!pairs || mine.some((x) => x !== h && level(x) && Math.abs(long(x.box, t) - long(h.box, t)) < 0.3));
+        };
         // 따로 낸 짝이 있으면 거기 지나가는 줄 구멍은 받침의 것이 아니다
         const apart = mine.some((h) => sure(h) && !lined(h));
-        for (const h of mine) { const q = twin(h); if (!apart || !lined(h) || (q && !lined(q))) { if (sure(h)) paired.add(h); take(h, sure(h)); } }
+        for (const h of mine) {
+          const [q, c] = [twin(h), whose.get(h)];
+          if (apart && lined(h) && !(q && !lined(q))) continue;
+          const ok = sure(h);
+          // 덮은 판의 이음으로 볼 까닭이 하나라도 있고 컵과는 맞지 않는 것은 그 판의 것이다
+          if (!ok && c && c !== 'none' && !q && !level(h)) continue;
+          if (ok) paired.add(h);
+          if (!ok && q && !lined(h)) got.vague.push(h);
+          take(h, ok, !!c);
+        }
       }
     }
     for (const m of metal) {
@@ -122,7 +143,8 @@ export function doorwaysOf(room: Room, doors: readonly Door[], chests: readonly 
     const inner = chests.find((c) => !c.front.length && lap(c.shell, zone, 0) > 5 && lap(c.shell, zone, 2) > 5);
     const held: Doorway['held'] = split !== undefined ? { why: 'post', j: no(split), by: 0 } : sides.some((k) => k < 0) ? { why: 'wall', by: 0 } : open > SHY ? { why: 'part', by: open } : inner ? { why: 'drawer', j: no(inner.box[0]!), by: 0 } : undefined;
     const key = (h: Hole): string => `${h.k} ${h.ids[0]}`;
-    const others = new Set(claims.flatMap((c, n) => (own.has(n) ? [] : c.own.map(key))));
+    const others = new Map<string, number[]>();
+    claims.forEach((c, n) => { if (!own.has(n)) for (const h of [...c.own, ...c.vague]) others.set(key(h), [...(others.get(key(h)) ?? []), n]); });
     // 닫은 문의 뒤에 닿는 작은 것: 문 받이와 자석
     const stops = irons.filter(({ box: b }) => ([0, 1, 2] as const).every((c) => long(b, c) <= STOP) && Math.abs(b[0][1] - zone[1][1]) <= TOUCH && lap(b, zone, 0) > 0 && lap(b, zone, 2) > 0 && !doors.some((d, n) => !own.has(n) && d.front.length && lap(b, zoneOf(d), 0) > 0 && lap(b, zoneOf(d), 2) > 0));
     const mine = g.map((d) => claims[d.n]!);
@@ -130,6 +152,7 @@ export function doorwaysOf(room: Room, doors: readonly Door[], chests: readonly 
     const gone = [...new Set([...g.flatMap((d) => [...doors[d.n]!.own, ...doors[d.n]!.irons]), ...stops.flatMap((s) => s.own)])];
     return {
       doors: [...own], gone, zone, sides, plates: all.filter((h) => !others.has(key(h))), shared: all.filter((h) => others.has(key(h))).length, rowed: mine.reduce((n, c) => n + c.rowed, 0),
+      common: all.flatMap((h) => { const l = others.get(key(h)); return l ? [{ h, doors: l }] : []; }),
       odd: [...new Map(mine.flatMap((c) => c.odd).map((h) => [key(h), h] as const)).values()].filter((h) => !others.has(key(h)) && !all.some((x) => key(x) === key(h))), bare: mine.every((c) => c.bare), ...(held ? { held } : {}),
     };
   });

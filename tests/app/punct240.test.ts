@@ -962,6 +962,7 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ["case 'out': return mix`", 'dict'],
     ["case 'bite': return mix`", 'dict'],
     ["case 'raster': return mix`", 'dict'],
+    ["case 'mixed': return mix`", 'dict'],
     ["case 'left': return mix`", 'dict'],
     ['default: return mix`${who}: 두 앞판이', 'dict'],
     ['const near = besideOf({ near:', 'dict'],
@@ -1578,7 +1579,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 633차 위에서 놓는 인덕션과 개수대, 조립 설명서의 조명과 전선: 사전 +14 · 같음 +11 · 수 +2 · 파일 글 +1
     // 634차 이어진 장의 폭 나누기: 사전 +14 · 같음 +4 · 파일 글 +3(까닭의 글은 resizeview.ts에서 sizetext.ts로 옮겨 그대로)
     // 635차 줄째로 높이와 깊이, SketchUp으로 되돌리기: 사전 +9 · 같음 +6 · 수 +1 · 화면에 적지 않음 +6
-    expect(counts).toEqual({ dict: 701, same: 198, num: 110, file: 77, code: 39 });
+    expect(counts).toEqual({ dict: 702, same: 198, num: 110, file: 77, code: 39 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

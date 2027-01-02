@@ -1,5 +1,5 @@
 /**
- * 640차: 서랍 통의 높이(src/convert/boxtall.ts), 문이 달린 칸을 서랍으로(src/convert/swap.ts · stack.ts), 8각으로 그린 구멍(src/convert/outline.ts linesOf). 화면은 tests/app/insideview640.test.ts
+ * 640차: 서랍 통의 높이(src/convert/boxtall.ts), 문이 달린 칸을 서랍으로(src/convert/swap.ts · stack.ts), 선반의 끝이 덮은 경첩의 받침(src/convert/covered.ts), 8각으로 그린 구멍(src/convert/outline.ts linesOf). 화면은 tests/app/insideview640.test.ts
  * 답은 바꾼 수를 넣어 표에서 처음부터 다시 지은 장이다(tests/chestents.ts): 부품마다 꼭짓점까지 같아야 한다. 무작위의 장은 저장소에 넣지 않은 자가 본다
  */
 import { describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import { gapOf, lowestOf, planStacks, type Sample, stacksAsk } from '../src/app/
 import { freshInside, freshStack } from '../src/app/insidestore';
 import type { InsideAsk, InsideReport, PlateList } from '../src/app/protocol';
 import { readTree } from '../src/app/tree';
-import { fittedPlates, sceneToPlates } from '../src/convert/platesjob';
+import { fittedPlates, sceneToPlates, sizedPlates } from '../src/convert/platesjob';
 import { type Chest, type Chest1, chestScene, stacked } from './chestents';
 import { type Scene, scopeOf } from './finishents';
 
@@ -113,6 +113,45 @@ describe('640차: 문이 달린 칸을 서랍으로', () => {
     // 통의 뒤는 400, 문의 뒤에만 세운 판의 앞면은 385
     const shallow = await change({ ...BOTH, more: [['등판', [18, 385, 400], [582, 400, 702]]], shelves: [] }, swap([{ ...LOW[1]!, z: 363, tall: 355 }], [1]));
     expect([shallow.now, why(shallow.r, shallow.report)]).toEqual([null, [['back', '앞판 b', '등판', 15]]]);
+  });
+});
+
+describe('640차: 경첩의 받침이 문 뒤의 선반과 높이가 겹칠 때', () => {
+  /** 서랍 하나 위의 문 [188, 718]. 가운데 경첩 458의 받침의 구멍은 왼옆판의 442와 474 */
+  const low: Chest1 = { name: 'a', z: 2, tall: 183, box: 80, under: 24 };
+  const hung = (shelf: number, more: Partial<Chest> = {}, up = 0): Chest => ({ drawers: [low], doors: [{ name: '문', x: [2, 598], z: [188 + up, 718 + up], left: true, cups: [284, 458, 625].map((v) => v + up) }], shelves: [{ name: '선반', z: shelf }], ...more });
+  const lie = (r: Read, l: InsideReport['plugs']): string[] => l.map((p) => [r.names[p.i], ...p.at.map((v) => +v.toFixed(1))].join(' ')).sort();
+  it('문을 서랍으로 바꾸면 선반의 마구리에 걸친 구멍까지 여섯을 모두 메운다. 선반의 다보 구멍은 선반의 것이다', async () => {
+    const two = [188, 454.5].map((z): Chest1 => ({ ...low, z, tall: 263.5 }));
+    const { r, report, now } = await change(hung(453), [{ at: -1, door: 0, drawers: two.map((d) => slot(null, d, { like: [-1, 0] })) }]);
+    expect([report.doors.map((d) => [d.plates, d.shared, d.odd]), why(r, report), report.left]).toEqual([[[6, 0, 0]], [], []]);
+    expect(lie(r, report.plugs)).toEqual([268, 300, 442, 474, 609, 641].map((z) => `왼옆판 37 ${z}`));
+    expect(now?.spots).toEqual(made({ drawers: [low, ...two], shelves: [{ name: '선반', z: 453 }] }).spots);
+  });
+  it('선반을 빼거나 올리거나, 문을 옮기거나, 높이를 바꿔도 받침의 두 구멍은 경첩과 함께 있다', async () => {
+    // 선반 [465, 483]: 구멍 474의 가운데가 선반의 두께 안에 든다
+    const r = made(hung(465));
+    const [shelf, door] = ['선반', '문'].map((n) => r.names.indexOf(n)) as [number, number];
+    const [off, lift] = [await change(hung(465), [], { stacks: [], drops: [shelf] }), await change(hung(465), [], { stacks: [], lifts: [{ i: shelf, by: 60 }] })];
+    expect([off.now?.spots, lift.now?.spots]).toEqual([made(hung(0, { shelves: [] })).spots, made(hung(525)).spots]);
+    // 35 내리면 걸쳐 있던 474에서 벗어나 442를 덮는다: 처음에 덮은 것과 다른 구멍이라 걸린 것이다
+    const other = await change(hung(465), [], { stacks: [], lifts: [{ i: shelf, by: -35 }] });
+    expect([other.now, why(r, other.report)]).toEqual([null, [['cover', '선반', '왼옆판', 5]]]);
+    const scope = scopeOf(r.scene);
+    const frame = { own: r.names.map((_, i) => i), irons: [], right: [1, 0] as [number, number], front: [0, -1] as [number, number] };
+    const moved = await fittedPlates(r.scene, 'a.skp', { ...scope, plates: { ...scope.plates, fit: { faces: { ...frame, faces: [{ i: door, by: [0, 0, 2, 2], hinges: [284, 458, 625].map((z) => ({ at: [24, 0, z] as [number, number, number], r: 17.5, up: 2, irons: [] })), grips: [] }] } } } });
+    expect(readOf({ ...r.scene, ...moved.made!, meta: { ...r.scene.meta, ...moved.made!.meta } } as Scene, moved.plates as PlateList).spots).toEqual(made(hung(465, {}, 2)).spots);
+    // 720 → 800: 문의 위쪽에 가까운 경첩 둘은 80 올라간다. 구멍마다 앞뒤로 가장 먼 점(37 + 2.5)의 높이가 그 가운데다
+    const even = { how: 'even' } as const;
+    const tall = await sizedPlates(r.scene, 'a.skp', { ...scope, plates: { ...scope.plates, size: { ...frame, to: [null, null, 800], split: [even, even, even], parts: {}, groups: {}, kits: [] } } });
+    const wall = readOf({ ...r.scene, ...tall.sized!.scene!, meta: { ...r.scene.meta, ...tall.sized!.scene!.meta } } as Scene, tall.plates as PlateList).spots.find((x) => x.startsWith('왼옆판'))!;
+    expect([...wall.matchAll(/18\.00,39\.50,([\d.]+)/g)].map((m) => +m[1]!).sort((a, b) => a - b)).toEqual([268, 300, 522, 554, 689, 721]);
+  });
+  it('양문의 받침과 선반의 다보 구멍이 꼭 같은 높이면 가릴 수 없다: 두고, 어디인지 모두 말한다', async () => {
+    // 선반 476.5: 다보 구멍이 두 옆판의 474에 있다
+    const pair = hung(476.5, { doors: [{ name: '왼문', x: [2, 298.5], z: [188, 718], left: true, cups: [284, 458, 625] }, { name: '오른문', x: [301.5, 598], z: [188, 718], left: false, cups: [284, 458, 625] }] });
+    const { r, report } = await change(pair, [{ at: -1, door: 0, drawers: [slot(null, { ...low, z: 188, tall: 530 }, { like: [-1, 0] })] }]);
+    expect([report.doors.map((d) => [d.plates, d.odd]), why(r, report), lie(r, report.left)]).toEqual([[[8, 4]], [], ['오른옆판', '왼옆판'].flatMap((n) => [442, 474].map((z) => `${n} 37 ${z}`))]);
   });
 });
 
