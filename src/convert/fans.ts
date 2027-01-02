@@ -83,18 +83,31 @@ export function fansOf(loops: readonly Ring[], tri: Ring, at: At, tol: number): 
     const [a, b, c] = [tri[k]!, tri[k + 1]!, tri[k + 2]!];
     if (a !== b && b !== c && c !== a) all.push(areaOf([at(a), at(b), at(c)]) < 0 ? [a, c, b] : [a, b, c]);
   }
-  plump(all, at, 4 * tol);
-  // 그래도 폭이 없는 세모는 뺀다
-  const solid = all.filter((x) => height(x, at) > tol / 2);
-  // 세모를 나눈 셈이 곧은 줄 위의 점을 건너뛰었으면 그 변에 점을 넣는다: 이웃한 세모의 변과도 둘레와도 맞지 않는 변만 본다
   const sides = (l: Ring): [number, number][] => l.map((a, k) => [a, l[(k + 1) % l.length]!]);
-  const known = new Set<number>();
-  for (const l of loops) l.forEach((a, k) => known.add(edge(l[(k + 1) % l.length]!, a)));
-  for (const [a, b, c] of solid) known.add(edge(a, b)).add(edge(b, c)).add(edge(c, a));
-  const odd = solid.flatMap(([a, b, c]) => ([[a, b], [b, c], [c, a]] as [number, number][]).filter(([i, j]) => !known.has(edge(j, i))));
-  const seek = odd.length ? onEdges([...odd, ...loops.flatMap(sides)], at, tol) : null;
-  const mids = new Map(seek ? odd.map(([a, b]) => [edge(a, b), seek(a, b)] as const) : []);
-  const on = (a: number, b: number): readonly number[] => (mids.size && mids.get(edge(a, b))) || [];
+  /** 세모를 나눈 셈이 곧은 줄 위의 점을 건너뛰었으면 그 변에 든 점들: 이웃한 세모의 변과도 둘레와도 맞지 않는 변만 본다 */
+  const midsOf = (l: readonly Tri[]): ((a: number, b: number) => readonly number[]) => {
+    const known = new Set<number>();
+    for (const r of loops) r.forEach((a, k) => known.add(edge(r[(k + 1) % r.length]!, a)));
+    for (const [a, b, c] of l) known.add(edge(a, b)).add(edge(b, c)).add(edge(c, a));
+    const odd = l.flatMap(([a, b, c]) => ([[a, b], [b, c], [c, a]] as [number, number][]).filter(([i, j]) => !known.has(edge(j, i))));
+    const seek = odd.length ? onEdges([...odd, ...loops.flatMap(sides)], at, tol) : null;
+    const mids = new Map(seek ? odd.map(([a, b]) => [edge(a, b), seek(a, b)] as const) : []);
+    return (a, b) => (mids.size && mids.get(edge(a, b))) || [];
+  };
+  // 638차: 건너뛴 점에서 세모를 먼저 나눈다. 넓은 세모의 뾰족한 귀 곁에 그런 점이 있으면 꼭짓점이 제 변에 붙는데, 나누어야 그 납작한 몫이 보여 대각선을 바꾼다
+  const skipped = midsOf(all);
+  const split = ([a, b, c]: Tri): Tri[] => {
+    for (const [p, q, r] of [[a, b, c], [b, c, a], [c, a, b]] as Tri[]) {
+      const m = skipped(p, q);
+      if (m.length) return [p, ...m].flatMap((v, k) => split([v, m[k] ?? q, r]));
+    }
+    return [[a, b, c]];
+  };
+  const whole = all.flatMap(split);
+  plump(whole, at, 4 * tol);
+  // 그래도 폭이 없는 세모는 뺀다. 그래서 다시 맞지 않게 된 변에는 그 점을 넣어 적는다
+  const solid = whole.filter((x) => height(x, at) > tol / 2);
+  const on = midsOf(solid);
   /** 꼭짓점 → 그것이 든 세모들 */
   const round = new Map<number, number[]>();
   solid.forEach((l, k) => { for (const v of l) { const had = round.get(v); if (had) had.push(k); else round.set(v, [k]); } });

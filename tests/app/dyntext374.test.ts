@@ -656,6 +656,12 @@ const REVIEWED: [key: string, why: string][] = [
   ['src/app/frontview.ts this.part ret:return:iron', '〃(철물로 묶이지 않은 것의 이름)'],
   ['src/app/frontview.ts this.part other:call:put#0', '번호를 붙인 앞판과 걸린 판의 이름 — put(mixText)으로만(front636)'],
   ['src/app/frontview.ts this.part other:call:joinMixed#0', '함께 옮긴 구멍의 줄의 판 이름 — mixNodes로만(front636)'],
+  // 638차: 장 안의 선반과 칸막이 — 부품의 이름(〃)
+  ['src/app/insideview.ts this.part ret:return:part', '까닭과 살필 것의 부품 이름 — sizetext.ts가 put(mixText)으로 옮겨 틀에 끼움(insideview638)'],
+  ['src/app/insideview.ts this.part ret:return:iron', '〃(철물로 묶이지 않은 것의 이름)'],
+  ['src/app/insideview.ts this.part other:call:put#0', '선반과 칸막이, 걸리는 것의 이름 — put(mixText)으로만(insideview638)'],
+  ['src/app/insideview.ts this.part other:name→call:put#0', '〃(칸막이의 이름)'],
+  ['src/app/insideview.ts this.slotName other:name→call:put#0', '〃(더한 선반은 본보기의 이름과 「더한 것」)'],
   // 637차: 짠 문의 홈과 장부 — 부품의 이름(frontview.ts와 같은 꼴)
   ['src/app/doorview.ts this.part ret:return:part', '까닭과 살필 것의 부품 이름 — sizetext.ts가 put(mixText)으로 옮겨 틀에 끼움(doors637)'],
   ['src/app/doorview.ts this.part ret:return:iron', '〃(철물로 묶이지 않은 것의 이름)'],

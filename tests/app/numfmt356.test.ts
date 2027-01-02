@@ -209,6 +209,13 @@ const RAW: Record<string, string> = {
   'rowview.ts now[1]': '〃',
   // 636차: 앞판의 줄과 틈
   'frontview.ts far': '〃',
+  // 638차: 장 안의 선반과 칸막이(가구의 길이 — 만을 넘지 않음), 곧은 자로 걷을 폭
+  'insideview.ts other': '걸리는 것의 이름(글)',
+  'insideview.ts far': '수 도우미 — this.len(fmtNum)으로 적은 길이',
+  'insideview.ts put(this.part(i))': '칸막이의 이름(글)',
+  'insideview.ts this.len(by)': '〃(수 도우미)',
+  'insideview.ts this.len(-by)': '〃',
+  'sawview.ts t.len(out)': '〃(곧은 자로 걷을 폭)',
   // 637차: 짠 문의 홈과 장부
   'doorview.ts far': '〃',
   'doorview.ts F(this.len(by))': '〃',

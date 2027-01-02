@@ -94,6 +94,18 @@ describe('617차: 보관한 장으로 지은 부엌', () => {
     const rows = (got.plates as PlateList).rows.filter((r) => /밑판|윗판/.test(r.names.join()));
     expect(rows.map((r) => [r.size.map(Math.round), r.count, !!r.cross]).sort()).toEqual([[[564, 560, 18], 2, false], [[564, 560, 18], 2, true]]);
   });
+  it('638차: 두 장 사이의 빈 자리 밑의 걸레받이는 왼쪽 장의 폭과 상관없이 앞으로 더 나온 장의 것에 잇는다', async () => {
+    // 앞면 580인 장과 370인 장 사이의 빈 자리 600. 왼쪽 끝끼리 재면 왼쪽 장이 600보다 넓을 때만 얕은 장을 따랐다
+    const thin = keep(painted(coat, parts(600).map(([n, [x, y, z], [w, d, h]]): Part => [n, [x, n === '뒤판' ? 341 : y, z], [w, d > 500 ? d - 210 : d, h]])));
+    const kicks = async (w: number): Promise<string[]> => {
+      const got = await runPlates({
+        units: 'mm', cabs: [body, thin], items: [{ cab: 0, at: [0, 100], to: [w, null, null], name: '가' }, { cab: 1, at: [w + 600, 100], to: [null, null, null], name: '나' }], spans: [{ from: 0, to: w + 1200, open: [true, true], row: [0, [w, 600], 1] }],
+        rules: { ...F, inset: 50, sides: false, between: false, kick: true }, panel: { mat: 'White', thick: 18 }, top: null, names: { left: '', right: '', between: '', kick: '걸레받이', top: '' },
+      }, 'a.skp', { parts: [], hidden: 0, meshes: 0, triangles: 0, plates: { label: '{0}', bar: '{0}', guess: false } }, job);
+      return spots({ units: 'mm', meshes: got.made!.meshes, lines: got.made!.lines, meta: got.made!.meta } as unknown as Scene, got.plates as PlateList).filter((t) => t.endsWith(' 100.0'));
+    };
+    expect([await kicks(500), await kicks(800)]).toEqual([['0.0 -530.0 0.0 1100.0 -512.0 100.0', '1100.0 -320.0 0.0 1700.0 -302.0 100.0'], ['0.0 -530.0 0.0 1400.0 -512.0 100.0', '1400.0 -320.0 0.0 2000.0 -302.0 100.0']]);
+  });
   it('지을 수 없는 폭이면 어느 장이 왜 안 되는지 주고 아무것도 내지 않는다', async () => {
     const got = await runPlates({ units: 'mm', cabs: [body], items: [{ cab: 0, at: [0, 0], to: [30, null, null], name: '아래장 30' }], spans: [], rules: { ...F, inset: 50, sides: true, between: true, kick: true }, panel: { mat: '', thick: 18 }, top: null, names: { left: '', right: '', between: '', kick: '', top: '' } }, 'a', { parts: [], hidden: 0, meshes: 0, triangles: 0, plates: { label: '', guess: false } }, job);
     expect([got.plates, got.made, got.run!.stops.map((x) => [x.item, x.report.stops[0]!.why])]).toEqual(['none', undefined, [[0, 'span']]]);

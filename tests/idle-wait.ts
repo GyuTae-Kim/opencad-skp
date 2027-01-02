@@ -3,12 +3,15 @@
  * 무엇을 기다렸는지도 지키지 못한다(DWG 717차의 시험 하나가 나오지 않는 물음 글을 15초 기다리고 통과했다).
  * 재는 것은 이벤트 루프가 논 시간이라 기계가 바빠도 늘지 않는다. 1초부터 CI 기록에 한 줄, IDLE_MAX부터 실패.
  * vi.waitFor는 간격을 적지 않으면 5 ms마다 본다(vitest 기본은 50 ms — 바로 참이 되는 조건도 한 번에 50 ms씩 놀아, 많이 쓰는 여덟 파일이 14.1초 가운데 8초를 그렇게 썼다)
+ * 638차: 시간 한도를 적지 않으면 10초까지 본다. vitest의 기본 1초는 여기서는 넉넉해도 예닐곱 배 느린 CI에서는 모자라, 맞는 코드가 떨어졌다(DWG 831차). 참이 되면 바로 끝나므로 통과하는 시험의 시간은 그대로다
  */
 import { performance as real } from 'node:perf_hooks';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { watch } from './soon-timers';
 
 export const IDLE_MAX = 8_000;
+/** 시간 한도를 적지 않은 vi.waitFor가 기다리는 만큼 */
+export const WAIT = 10_000;
 /** 정말 기다려야 하는 시험(자식 프로세스를 돌림) — 파일마다 까닭과 함께 */
 export const WAITS: Readonly<Record<string, string>> = {};
 
@@ -55,6 +58,6 @@ vi.waitFor = <T>(check: () => T | Promise<T>, how?: number | { timeout?: number;
       stop();
       return true;
     });
-    waitFor(look, { interval: 5, ...(typeof how === 'number' ? { timeout: how } : how) }).then(ok, no).finally(stop);
+    waitFor(look, { interval: 5, timeout: WAIT, ...(typeof how === 'number' ? { timeout: how } : how) }).then(ok, no).finally(stop);
   });
 };

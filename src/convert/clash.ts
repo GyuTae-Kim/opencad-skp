@@ -99,45 +99,69 @@ export function eachRun(i: Seen, j: Seen, a: number, see: (r: readonly number[],
     }
   }
 }
-/** 한 틀에서 두 부품의 살이 함께 든 두께(세 축 가운데 가장 작은 것)와 그 가운데. 겹치지 않으면 null */
-function overIn(f: Frame, i: Seen, j: Seen): { deep: number; at: V3 } | null {
-  const box = i.square && j.square ? undefined : sharedBox(i, j);
+/**
+ * 한 틀에서 두 부품의 살이 함께 든 두께(세 축 가운데 가장 작은 것)와 그 가운데. 겹치지 않으면 null
+ * 638차: 가늘고 긴 것이 비스듬히 지나가면 한 축의 칸은 그 가운데마다 비껴가, 상자를 뚫고 지나간 18 mm 각재를 겹치지 않는다고 했다. 다른 축이나 다른 틀(from)에서 함께 든 자리를 찾았으면 그 자리에서 다시 본다
+ */
+function overIn(f: Frame, i: Seen, j: Seen, from: V3 | null = null): { deep: number; at: V3 } | null {
+  const slant = !(i.square && j.square);
+  const box = slant ? sharedBox(i, j) : undefined;
   if (box === null) return null;
-  let best = null as { deep: number; at: V3 } | null;
-  for (const a of [X, Y, Z]) {
-    let [deep, spot]: [number, number[]] = [0, []];
+  const every = slant ? ([i, j].map(({ q }) => Array.from({ length: q.length / 9 }, (_, k) => 9 * k)) as [number[], number[]]) : null;
+  /** 축마다 가장 두꺼운 데와 그 자리(이 틀의 좌표) */
+  const found: { deep: number; spot: V3 }[] = [];
+  const look = (a: number, seeds: readonly V3[]): { deep: number; spot: V3 } => {
+    const [b, c] = [(a + 1) % 3, (a + 2) % 3] as [number, number];
+    let deep = 0;
+    const spot: V3 = [0, 0, 0];
     const see = (r: readonly number[], s: readonly number[], x: number, y: number): void => {
       for (let m = 0; m + 1 < r.length; m += 2) for (let n = 0; n + 1 < s.length; n += 2) {
-        const [from, to] = [Math.max(r[m]!, s[n]!), Math.min(r[m + 1]!, s[n + 1]!)];
-        if (to - from > deep) [deep, spot] = [to - from, [(from + to) / 2, x, y]];
+        const [lo, hi] = [Math.max(r[m]!, s[n]!), Math.min(r[m + 1]!, s[n + 1]!)];
+        if (hi - lo > deep) { deep = hi - lo; spot[a] = (lo + hi) / 2; spot[b] = x; spot[c] = y; }
       }
     };
-    eachRun(i, j, a, see, box);
-    if (deep && !(i.square && j.square)) {
+    const line = (x: number, y: number): void => see(runsAt(i.q, every![0], a, b, c, x, y), runsAt(j.q, every![1], a, b, c, x, y), x, y);
+    if (seeds.length) for (const p of seeds) line(p[b]!, p[c]!);
+    else eachRun(i, j, a, see, box);
+    if (deep && slant) {
       // 둥글거나 기운 것은 칸의 가운데가 가장 깊은 데가 아니다: 가장 깊은 줄의 둘레를 반씩 좁혀 본다
-      const [b, c] = [(a + 1) % 3, (a + 2) % 3];
-      const every = [i, j].map(({ q }) => Array.from({ length: q.length / 9 }, (_, k) => 9 * k)) as [number[], number[]];
       let step = [b, c].reduce((m, k) => Math.max(m, Math.min(i.hi[k]!, j.hi[k]!) - Math.max(i.lo[k]!, j.lo[k]!)), 0) / 12;
-      for (; step > 0.05; step /= 2) for (const [u, v] of [[step, 0], [-step, 0], [0, step], [0, -step]] as const) {
-        const [x, y] = [spot[1]! + u, spot[2]! + v];
-        see(runsAt(i.q, every[0], a, b, c, x, y), runsAt(j.q, every[1], a, b, c, x, y), x, y);
-      }
+      for (; step > 0.05; step /= 2) for (const [u, v] of [[step, 0], [-step, 0], [0, step], [0, -step]] as const) line(spot[b]! + u, spot[c]! + v);
     }
-    if (deep <= EPS) return null;
-    if (best && deep >= best.deep) continue;
-    const at: V3 = [0, 0, 0];
-    spot.forEach((v, k) => f[(a + k) % 3]!.forEach((w, c) => (at[c]! += v * w)));
-    best = { deep, at };
+    return { deep, spot };
+  };
+  for (const a of [X, Y, Z]) {
+    found.push(look(a, []));
+    // 네모로만 된 것은 변의 자리에서 칸을 나누어 비껴가지 않는다
+    if (!slant && found[a]!.deep <= EPS) return null;
   }
-  return best;
+  const seeds = [...found.flatMap((x) => (x.deep > EPS ? [x.spot] : [])), ...(from ? [f.map((v) => v[0] * from[0] + v[1] * from[1] + v[2] * from[2]) as V3] : [])];
+  let best = null as { deep: number; spot: V3 } | null;
+  for (const a of [X, Y, Z]) {
+    if (found[a]!.deep <= EPS) {
+      if (!seeds.length) return null;
+      found[a] = look(a, seeds);
+      if (found[a]!.deep <= EPS) return null;
+    }
+    if (!best || found[a]!.deep < best.deep) best = found[a]!;
+  }
+  const at: V3 = [0, 0, 0];
+  best!.spot.forEach((v, k) => f[k]!.forEach((w, c) => (at[c]! += v * w)));
+  return { deep: best!.deep, at };
 }
 /** 두 부품이 파고든 두께와 자리(모형의 좌표) */
 export function overlap(p: Float64Array, q: Float64Array): { deep: number; at: V3 } | null {
   let best = null as { deep: number; at: V3 } | null;
+  const missed: [Frame, Seen, Seen][] = [];
   for (const f of framesOf([{ tris: p, path: [] }, { tris: q, path: [] }], [0, 1])) {
-    const got = overIn(f, seenIn(f, p), seenIn(f, q));
+    const [i, j] = [seenIn(f, p), seenIn(f, q)];
+    const got = overIn(f, i, j);
+    if (!got) { if (i.square && j.square) return null; missed.push([f, i, j]); } else if (!best || got.deep < best.deep) best = got;
+  }
+  if (best) for (const [f, i, j] of missed) {
+    const got = overIn(f, i, j, best.at);
     if (!got) return null;
-    if (!best || got.deep < best.deep) best = got;
+    if (got.deep < best.deep) best = got;
   }
   return best;
 }

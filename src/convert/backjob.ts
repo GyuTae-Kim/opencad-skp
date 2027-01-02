@@ -3,6 +3,7 @@
  *
  * - 견준 것이 다르면 파일을 내지 않고 어디가 다른지 준다
  * - 달라진 가구: 가구마다의 부품 가운데 하나라도 모양이나 자리가 달라졌으면 그 가구의 것을 모두. 어느 가구에도 들지 않은 것(함께 쓰는 상판 · 더한 필러)은 저마다 본다
+ * - 무늬 그림(638차): 고르면 그림과 .dae를 압축 파일 하나로 낸다. 색을 바꾼 무늬는 바꾼 그림이다(glbjob.ts). 그림을 만들지 못한 재질은 전처럼 평균 색이고 그 수를 말한다
  * - 보이지 않는 것은 적지 않는다: 숨긴 것과 끈 태그의 것을 수로 말한다
  * - 일의 양: 장면의 삼각형 몇 번
  */
@@ -11,7 +12,9 @@ import { type Apart, apartsOf } from '../app/apartmesh';
 import { readFaceIndex } from '../app/faces';
 import type { BackAsk, BackReport, MeshResult, PlateList, PlateRow, SceneParts } from '../app/protocol';
 import { nodeTag, readTree, type TreeView } from '../app/tree';
+import type { SkpTextureInfo } from '../index';
 import type { SkpAttrDictsMeta, SkpMetaExtras } from '../meta';
+import { isOutOfMemory } from '../oom';
 import { type Lump, sameLump, sceneToDae, spread, takeScene, type Taken } from './dae';
 import { proveDae } from './daeread';
 import { pieces, runTree } from './remesh';
@@ -75,7 +78,7 @@ function lostOf(first: Scene3d, scene: Scene3d, now: Taken, parts: SceneParts, o
   const extra = meta.annotationItems;
   const looks = new Map<string, boolean>();
   let back = 0;
-  for (const [n, l] of now.lumps) if (on(n)) { back += l.back; for (const p of l.paint) if (p?.textured) looks.set(p.name, true); }
+  for (const [n, l] of now.lumps) if (on(n)) { back += l.back; for (const p of l.paint) if (p?.textured && p.pic === undefined) looks.set(p.name, true); }
   const facing = info?.definitionFaceCamera;
   return {
     textures: looks.size, back, tags: [new Set(tagged).size, tagged.length], scenes: meta.pages?.length ?? 0,
@@ -116,8 +119,23 @@ function partsOf(t: TreeView | null, was: { list: PlateList; aparts: readonly Ap
 }
 
 /** first · was: 처음 장면과 그 범위, 목록. scene · parts · list: 고친 것 */
-export function backFile(first: { scene: Scene3d; parts: SceneParts; list: PlateList }, made: { scene: Scene3d; parts: SceneParts; list: PlateList }, ask: BackAsk, title: string): MeshResult {
-  const [was, now] = [takeScene(first.scene, first.parts), takeScene(made.scene, made.parts)];
+/** 638차: 적을 면이 쓰는 무늬 그림들. 못 만든 것은 빠지고 평균 색으로 적는다. 푼 그림을 여럿 함께 들지 않게 하나씩 한다 */
+async function picturesOf(scene: Scene3d, parts: SceneParts): Promise<Map<string, { path: string; alpha: boolean; data: Uint8Array }>> {
+  const out = new Map<string, { path: string; alpha: boolean; data: Uint8Array }>();
+  const used = new Set(parts.flatMap(([i]) => { const m = scene.meshes[i]; return m?.texture !== undefined && m.uvs?.length ? [m.texture] : []; }));
+  if (!used.size) return out;
+  const { glbImage } = await import('./glbjob');
+  const infos = new Map(((scene.meta?.textures ?? []) as SkpTextureInfo[]).map((t) => [t.id, t] as const));
+  for (const t of scene.textures ?? []) {
+    if (!used.has(t.id) || !t.data) continue;
+    const img = await glbImage({ ...t }, infos.get(t.id)).catch((e: unknown) => { if (isOutOfMemory(e)) throw e; return null; });
+    if (img) out.set(t.id, { path: `textures/${out.size + 1}.${img.mime === 'image/png' ? 'png' : 'jpg'}`, alpha: img.alpha, data: img.data });
+  }
+  return out;
+}
+export async function backFile(first: { scene: Scene3d; parts: SceneParts; list: PlateList }, made: { scene: Scene3d; parts: SceneParts; list: PlateList }, ask: BackAsk, title: string): Promise<MeshResult> {
+  const pics = ask.zip === undefined ? undefined : await picturesOf(made.scene, made.parts);
+  const [was, now] = [takeScene(first.scene, first.parts), takeScene(made.scene, made.parts, pics)];
   const t = now.tree;
   const [old, all] = [first, made].map(({ scene, list }) => apartsOf({ scene, tree: readTree(scene) }, list)) as [Apart[], Apart[]];
   // ── 달라진 노드 ──
@@ -127,7 +145,7 @@ export function backFile(first: { scene: Scene3d; parts: SceneParts; list: Plate
   let only: Set<number> | undefined;
   if (ask.only) { only = new Set([...moved].filter((n) => now.lumps.has(n))); for (const u of units) if (u.on) for (const n of u.nodes) if (now.lumps.has(n)) only.add(n); }
   const report: BackReport = {
-    nodes: 0, components: 0, defs: 0, shared: 0, forked: 0, polys: 0, raw: 0, split: 0, lines: 0, paints: 0, renamed: 0, faces: 0,
+    nodes: 0, components: 0, defs: 0, shared: 0, forked: 0, polys: 0, raw: 0, split: 0, lines: 0, paints: 0, renamed: 0, faces: 0, warped: 0, images: 0,
     lost: lostOf(first.scene, made.scene, now, made.parts, only, !t && now.flat), parts: partsOf(t, { list: first.list, aparts: old }, { list: made.list, aparts: all }, moved), units: [], wrong: [],
   };
   for (const u of units) {
@@ -139,14 +157,21 @@ export function backFile(first: { scene: Scene3d; parts: SceneParts; list: Plate
   }
   const none: MeshResult = { data: new ArrayBuffer(0), triangles: 0, meshes: 0, back: report };
   if (!(only ? only.size : now.lumps.size)) return none;
-  const d = sceneToDae(now, was, { only, loose: ask.loose, plain: ask.plain, when: ask.when, title });
-  for (const k of ['nodes', 'components', 'defs', 'shared', 'forked', 'polys', 'raw', 'split', 'lines', 'renamed'] as const) report[k] = d[k];
+  const d = sceneToDae(now, was, { only, loose: ask.loose, plain: ask.plain, when: ask.when, title, pics });
+  for (const k of ['nodes', 'components', 'defs', 'shared', 'forked', 'polys', 'raw', 'split', 'lines', 'renamed', 'warped'] as const) report[k] = d[k];
   report.paints = d.paints.length;
-  report.wrong = proveDae(d, now, only).slice(0, 20);
+  report.wrong = proveDae(d, now, only, pics).slice(0, 20);
   if (report.wrong.length) return none;
   let triangles = 0;
   for (const [n, l] of now.lumps) if (!only || only.has(n)) { triangles += l.face.length; report.faces += new Set(l.face).size; }
-  return { ...none, data: new TextEncoder().encode(d.text).slice().buffer, triangles, meshes: d.defs };
+  const text = new TextEncoder().encode(d.text).slice();
+  // 적은 면이 쓴 그림만 담는다
+  const shots = [...new Set(d.paints.flatMap((p) => (p.pic === undefined ? [] : [p.pic])))].map((id) => pics!.get(id)!);
+  report.images = shots.length;
+  if (!shots.length) return { ...none, data: text.buffer, triangles, meshes: d.defs };
+  const { buildZip } = await import('./zip');
+  const zip = await buildZip([{ name: ask.zip!, data: text }, ...shots.map(({ path, data }) => ({ name: path, data }))]);
+  return { ...none, data: await zip.arrayBuffer(), triangles, meshes: d.defs };
 }
 /** 시험과 자가 쓴다 */
 export type { Lump };

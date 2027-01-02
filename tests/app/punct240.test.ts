@@ -827,6 +827,47 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
   'app/rowpaper.ts': [
     ["h('p', { class: 'draw-doc' }, `${x.title} · ${", 'same'],
   ],
+  // 638차 장 안의 선반과 칸막이 — 무엇: 말(선반과 칸막이의 이름은 파일 글). 한 칸에 든 크기들은 가운뎃점으로 잇는다
+  'app/insideview.ts': [
+    ["case 'post': return mix`", 'dict'],
+    ["case 'drawer': return mix`", 'dict'],
+    ["case 'hinge': return mix`", 'dict'],
+    ["case 'iron': return mix`", 'dict'],
+    ["case 'tilt': return j ===", 'dict'],
+    ["case 'raster': return j ===", 'dict'],
+    ["case 'both': return mix`", 'dict'],
+    ["case 'out': return mix`", 'dict'],
+    ["case 'hit': return mix`", 'dict'],
+    ["case 'bite': return mix`", 'dict'],
+    ["case 'cover': return mix`", 'dict'],
+    ["case 'face': return mix`", 'dict'],
+    ["case 'deep': return mix`", 'dict'],
+    ["case 'open': return mix`", 'dict'],
+    ['default: return mix`', 'dict'],
+    ['return s.i === null ? mix`', 'same'],
+    ['...plan.slides.map(({ i, by }) => mix`', 'same'],
+    ['...plan.lifts.map(({ i, by }) =>', 'same'],
+    ['...plan.drops.map((i) => mix`', 'dict'],
+    ['...plan.adds.map(({ like, left, right, z }) =>', 'dict'],
+    ["h('h4', { class: 'nest-head', ...SKIP }, ...mixNodes(mix`${F(uiText(this.cellName(k)))}", 'same'],
+    ["...(options.length > 1 ? [h('div', { class: 'nest-fields' }, this.select(`like-", 'same'],
+    ['return mix`${put(this.part(s.i))} (${F(uiText(JOINT', 'same'],
+    ['const label = mix`${put(name)}: ', 'same'],
+    ['? this.button(`cut-', 'same'],
+    [': this.button(`off-', 'same'],
+    ["const note: Mixed = s.off ? ['뺀 선반']", 'same'],
+    ['if (!left || !right) return', 'same'],
+    ['const input = this.number(`post-', 'same'],
+    ["return h('div', { class: 'inside-post' }", 'same'],
+    ["h('p', { class: 'hint', ...SKIP }, ...mixNodes(mix`${F(uiText('처음'))}", 'same'],
+    ['...plan.tight.map((k): Mixed => mix`', 'dict'],
+    ['...plan.cells.flatMap((c, k) => c.slots.flatMap(', 'same'],
+    ['const low = plan.low.map(', 'same'],
+    ['return [...by.values()].map(({ m, n }) => (n > 1 ? mix`', 'same'],
+    ['...report.drilled.map(({ i, moved, made, shut }): Mixed => mix`', 'dict'],
+    ['...report.longer.map(({ i, was, now }): Mixed => mix`', 'same'],
+    ['...report.overs.map(({ i, j }): Mixed => mix`', 'dict'],
+  ],
   // 637차 짠 문의 홈과 장부 — 무엇: 말(문은 번호와 크기로 부른다). 한 칸에 든 크기들은 가운뎃점으로 잇는다
   'app/doorview.ts': [
     ["return mix`${F(fmtCount(k + 1))}. ${F(`${this.n(kind.size[0])}", 'dict'],
@@ -929,12 +970,13 @@ const AUDIT: Record<string, [snippet: string, verdict: Verdict, lines?: number][
     ['return mix`${put(own)}: ${F(`${this.size(was!)}', 'same'],
     ['`${this.host.name} · ${new Date()', 'same'],
     ["`${uiText('한 고침')}: ${this.host.did", 'same'],
-    ["h('p', { class: 'hint', ...SKIP }, `${this.fileName('.dae')} · ", 'same'],
+    ["h('p', { class: 'hint', ...SKIP }, `${this.saved(r)} · ", 'same'],
   ],
   // 635차 COLLADA의 글(화면에 적지 않는 파일의 꼴)
   'convert/dae.ts': [
-    ['const body = pieced.map(([k, l]) => `<polygons', 'code'],
-    ['${looks.map(({ p, k }) => `<effect', 'code'],
+    ['const body = pieced.map(([k, l]) => { const pic', 'code'],
+    ['${shots.map((id, k) => `<image', 'code'],
+    ["${looks.map(effect).join('\\n')}", 'code'],
     ['${looks.map(({ k, name }) => `<material', 'code'],
     ["${geos.join('\\n')}", 'code'],
     ["${defs.join('\\n')}", 'code'],
@@ -1493,7 +1535,7 @@ describe('240차: 소스에서 화면 글을 이어 붙이는 문장부호(감�
     // 633차 위에서 놓는 인덕션과 개수대, 조립 설명서의 조명과 전선: 사전 +14 · 같음 +11 · 수 +2 · 파일 글 +1
     // 634차 이어진 장의 폭 나누기: 사전 +14 · 같음 +4 · 파일 글 +3(까닭의 글은 resizeview.ts에서 sizetext.ts로 옮겨 그대로)
     // 635차 줄째로 높이와 깊이, SketchUp으로 되돌리기: 사전 +9 · 같음 +6 · 수 +1 · 화면에 적지 않음 +6
-    expect(counts).toEqual({ dict: 660, same: 160, num: 110, file: 77, code: 38 });
+    expect(counts).toEqual({ dict: 680, same: 178, num: 110, file: 77, code: 39 });
     // 고친 셋의 옛 꼴: 옮긴 추정 이름 + 반각 쌍점 + 좌표, 「고른 것」·「: 」·설명 세 마디(고르기 후보 글은 코어 기본 틀 — 아래 셋째 it)
     expect(read('app/measure.ts')).not.toContain('`${tr(tip)}: ${at}`');
     expect(read('app/app.ts')).not.toContain("h('span', {}, '고른 것'), ': '");

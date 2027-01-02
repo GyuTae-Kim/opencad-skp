@@ -92,7 +92,7 @@ it('걸린 것과 겹친 만큼, 파낼 크기를 말하고, 파내기로 하면
   // 상판에는 구멍 하나, 파낸 가로대는 윤곽의 점이 넷 는다(오른쪽 장의 것은 그대로)
   const outline = (name: string): number => shapes[of(name)]!.find((l) => l.layer === 'OUTLINE')!.segs.length;
   expect([shapes[of('상판')]!.filter((l) => l.layer !== 'OUTLINE').length, outline('A가로대'), outline('B가로대')]).toEqual([1, 8, 4]);
-  expect(texts('.deeds li').map((x) => x.replace(/고치기|빼기|더하기/g, ''))).toEqual(['크기를 바꾼 가구', '이어진 장의 폭 나누기', '앞판의 줄과 틈 맞추기', '짠 문의 홈과 장부', '현장 벽에 맞추기', '콘센트와 전선 구멍', '위에서 놓는 인덕션과 개수대완료', '가구 속의 조명', '상판을 나누고 잇기']);
+  expect(texts('.deeds li').map((x) => x.replace(/고치기|빼기|더하기/g, ''))).toEqual(['크기를 바꾼 가구', '이어진 장의 폭 나누기', '장 안의 선반과 칸막이', '앞판의 줄과 틈 맞추기', '짠 문의 홈과 장부', '현장 벽에 맞추기', '콘센트와 전선 구멍', '위에서 놓는 인덕션과 개수대완료', '가구 속의 조명', '상판을 나누고 잇기']);
   // 낸 가구의 「가구마다 확인」도 내기 앞의 가구에서 본 답이다: 제가 낸 구멍에 걸린다고 하지 않는다. 셋째 줄은 어느 가구에도 들지 않은 상판이다
   const survey = await (inner() as unknown as { getSurvey(f: () => void): Promise<{ ready(): Promise<boolean>; rows(): { unit: { no: number } | null; cells: Record<string, { n: number; finds: unknown[]; blinds: unknown[] }> }[] }> }).getSurvey(() => undefined);
   await survey.ready();

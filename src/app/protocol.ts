@@ -163,7 +163,7 @@ export interface PlateAsk {
   /** 615차: 마감을 이렇게 바꾼 목록을 낸다(convert/finish.ts) */
   finish?: FinishAsk;
   /** 616차: 판을 더하고 구멍을 뚫은 목록을 낸다(convert/fit.ts) */
-  fit?: FitAsk | { row: RowAsk } | { faces: FacesAsk };
+  fit?: FitAsk | { row: RowAsk } | { faces: FacesAsk } | { inside: InsideAsk };
   /** 635차: 차례로 고친(past) 가구를 SketchUp이 여는 파일로 낸다(convert/backjob.ts). finish와 함께 주면 마감을 바꾼 것 */
   back?: BackAsk;
   /** 628차: fit보다 먼저 차례로 할 고침들. 부품의 번호는 저마다 그 앞까지 고친 목록의 것이다 */
@@ -181,6 +181,8 @@ export interface BackAsk {
   only?: true;
   /** 이름의 띄어쓰기와 기호를 _로 바꾼다 */
   plain?: true;
+  /** 638차: 무늬 그림도 담는다. 압축 파일 속의 .dae의 이름. 담을 그림이 없으면 .dae 그대로다 */
+  zip?: string;
   /** 그룹 없이 놓인 형상에 붙일 이름 */
   loose: string;
   when: string;
@@ -202,6 +204,9 @@ export interface BackReport {
   paints: number;
   renamed: number;
   faces: number;
+  /** 638차: 담은 무늬 그림(있으면 파일은 ZIP이다)과, 원근으로 비튼 무늬라 세모마다 적은 면 */
+  images: number;
+  warped: number;
   /** 담지 못하는 것의 수. textures: 무늬 그림이 든 재질, back: 뒷면에 다른 재질을 칠한 면, tags: 태그와 그것이 붙은 것, notes: 글과 치수, dynamic · attrs: 동적 컴포넌트와 그 밖의 속성이 든 것, hidden: 숨겼거나 끈 면, pictures: 놓은 그림, boards: 항상 카메라 보기, loose: 그룹을 읽지 못했다 */
   lost: { textures: number; back: number; tags: [number, number]; scenes: number; notes: number; guides: number; sections: number; dynamic: number; attrs: number; hidden: number; pictures: number; locked: number; boards: number; /** 보이는 면 없이 선만 그린 그룹 */ wires: number; loose: boolean };
   /** 달라진 가구마다: 폭 · 깊이 · 높이(mm)와, 왼쪽 끝 · 뒤 · 밑이 옮겨 간 만큼(오른쪽 · 앞 · 위가 +) */
@@ -209,7 +214,7 @@ export interface BackReport {
   /** 달라진 부품: 크기, 구멍과 홈의 수, 새것, 없어진 것. 크기는 목록의 길이 · 폭 · 두께(mm) */
   parts: { what: 'size' | 'holes' | 'new' | 'gone'; name: string; count: number; was?: number[]; now?: number[]; holes?: [number, number] }[];
   /** 다시 읽어 장면과 다른 자리. 하나라도 있으면 파일을 내지 않는다 */
-  wrong: { why: 'name' | 'tree' | 'points' | 'area' | 'volume' | 'paint' | 'unit'; name: string }[];
+  wrong: { why: 'name' | 'tree' | 'points' | 'area' | 'volume' | 'paint' | 'unit' | 'print'; name: string }[];
 }
 /** 617차: 보관할 가구. own · irons · right · front · kits는 SizeAsk와 같다 */
 export type KeepAsk = Pick<SizeAsk, 'own' | 'irons' | 'right' | 'front' | 'kits'>;
@@ -272,7 +277,7 @@ export interface RunMade {
   corners?: { high: boolean; item: number; by: number; gap: number; deg: number | null; guess: boolean; blocked?: true; /** 619차: 닫은 채로도 드는 폭이다(옆 줄의 손잡이와 이 장의 몸통) */ shut?: true }[];
 }
 /** 628차: 앞에 한 고침 하나. 630차: 맨 앞은 크기를 바꾼 것일 수 있다. 634차: 줄의 폭을 나눈 것도 */
-export type PastAsk = FitAsk | { size: SizeAsk } | { row: RowAsk } | { faces: FacesAsk };
+export type PastAsk = FitAsk | { size: SizeAsk } | { row: RowAsk } | { inside: InsideAsk } | { faces: FacesAsk };
 /** 634차: 벽을 따라 늘어선 것들의 폭을 함께 바꾸기(convert/rowed.ts) */
 export interface RowAsk extends Pick<SizeAsk, 'right' | 'front' | 'kits'> {
   /** 줄에 선 것(가구 · 필러 · 가전)과, 선이 맞아 따라오는 다른 줄의 것. by: 폭이 늘 만큼, at: 왼쪽 끝이 옮겨 갈 만큼(mm) */
@@ -315,6 +320,65 @@ export interface FacesAsk extends Pick<SizeAsk, 'right' | 'front' | 'own' | 'iro
 export interface FaceHalt { why: 'out' | 'hit' | 'bite' | 'raster' | 'both' | 'left' | 'lip' | 'plain'; i: number; j?: number; by: number }
 /** drilled: 몸통에서 옮긴 구멍의 수(부품마다) */
 export type FaceReport = SizeReport & { halts: FaceHalt[]; drilled: { i: number; n: number; by: number }[] };
+/** 638차: 장 안의 선반과 칸막이 바꾸기(convert/inside.ts). 부품은 apartsOf의 차례, 길이는 앞에서 본 mm다 */
+export interface InsideAsk extends Pick<SizeAsk, 'right' | 'front' | 'own' | 'irons'> {
+  /** 문짝마다 그 부품과 함께 도는 것 · 경첩, 경첩을 단 쪽(모르면 null) */
+  leaves: { own: number[]; irons: number[]; side: 'left' | 'right' | null }[];
+  /** 서랍마다 통과 앞판, 레일 */
+  drawers: number[][];
+  /** 선반이 올라갈 만큼과 칸막이가 오른쪽으로 갈 만큼 */
+  lifts: { i: number; by: number }[];
+  slides: { i: number; by: number }[];
+  drops: number[];
+  /** 본보기(like)와 같은 선반을 두 판 사이에, 밑면이 가구의 밑에서 z만큼 오게 */
+  adds: { like: number; left: number; right: number; z: number; name: string }[];
+}
+/**
+ * 옮기지 못하거나 지을 수 없는 까닭. i의 것이 j 때문에, by: 몇 mm인가.
+ * post: j가 그 위에 서거나 밑에 매달림, drawer: 서랍이나 레일이 곁에 있음, hinge: 문을 단 판임, iron: 다른 판에도 닿은 철물, tilt: 비스듬하거나 판이 아니라 늘리지 못함, raster: 줄 구멍에서 벗어남, both: 두 선반이 함께 쓰는 구멍이라 따로 못 감,
+ * out: 구멍이 판 밖으로 나감, hit: 구멍끼리 겹침, bite: 걸림, cover: 선반의 끝이 다른 구멍을 덮음, face: 구멍을 낼 평평한 자리가 없음, deep: 판이 얇아 구멍이 뚫고 나감, open: 메울 수 없는 홈, room: 칸이 없어짐
+ */
+export interface InsideHalt { why: 'post' | 'drawer' | 'hinge' | 'iron' | 'tilt' | 'raster' | 'both' | 'out' | 'hit' | 'bite' | 'cover' | 'face' | 'deep' | 'open' | 'room'; i: number; j?: number; by: number }
+/** 장 안을 읽은 것. 높이는 가구의 밑에서, 가로는 가구의 왼쪽 끝에서 잰다 */
+export interface InsideShelf {
+  i: number;
+  cell: number;
+  /** 밑면의 높이와 두께, 길이, 두 끝과 판 사이의 여유 */
+  z: number;
+  thick: number;
+  long: number;
+  gaps: [number, number];
+  /** row: 줄 구멍의 다보에 얹음, pin: 따로 낸 다보 구멍에 얹음, slot: 홈에 끼움, bore: 구멍을 맞춰 박음, none: 이음을 그리지 않음 */
+  joint: 'row' | 'pin' | 'slot' | 'bore' | 'none';
+  /** 줄 구멍에 얹었으면 밑면이 올 수 있는 높이들과, 구멍의 가운데에서 밑면까지 */
+  rows?: number[];
+  perch?: number;
+  /** 옮기지 못하는 까닭 */
+  held?: InsideHalt;
+}
+export interface InsidePost {
+  i: number;
+  /** 왼쪽 면의 자리와 두께, 옮길 수 있는 데까지(왼쪽 면의 자리) */
+  x: number;
+  thick: number;
+  room: [number, number];
+  held?: InsideHalt;
+}
+export interface InsideCell {
+  left: number;
+  right: number;
+  floor: number;
+  ceil: number;
+  /** 빈 네모: 왼쪽 · 오른쪽 · 밑 · 위 */
+  at: [number, number, number, number];
+  shelves: number[];
+  /** 두 판에 함께 난 줄 구멍의 높이들 */
+  rows: number[];
+  /** 그 칸에 든 서랍의 수 */
+  drawers: number;
+}
+/** read: 처음 모형의 칸들. moved · added · dropped: 한 일(부품의 수), drilled: 판마다 옮기거나 더하거나 메운 구멍, overs: 문의 변(j)이 그 앞에 있는 칸막이(i), fresh: 구성 나무의 끝에 더한 부품마다의 본보기 */
+export type InsideReport = SizeReport & { halts: InsideHalt[]; shelves: InsideShelf[]; posts: InsidePost[]; cells: InsideCell[]; size0: [number, number, number]; drilled: { i: number; moved: number; made: number; shut: number }[]; longer: { i: number; was: number; now: number }[]; overs: { i: number; j: number; by: number }[]; fresh: number[] };
 /** 616차: 현장의 벽에 맞추기. 자리는 모두 장면의 좌표에 mm를 곱한 것이다 */
 export interface FitAsk {
   /** 더할 판: 앞면의 고리와 앞이 보는 쪽, 두께(mm). mat: 재질의 이름(빈 글이면 칠하지 않음), color: 파일에 없는 재질의 색 */
@@ -1088,6 +1152,8 @@ export interface MeshResult {
   rowed?: RowReport;
   /** 636차: 앞판의 줄과 틈을 맞춘 것 */
   faced?: FaceReport;
+  /** 638차: 장 안의 선반과 칸막이를 읽거나 바꾼 답 */
+  insided?: InsideReport;
   /** 635차: SketchUp으로 되돌려 줄 파일(data)의 셈 */
   back?: BackReport;
   /** 616차: 뚫지 못한 구멍들(지은 장면은 made) */

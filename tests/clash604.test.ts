@@ -13,7 +13,7 @@ import { skpToScene } from '../src/index';
 import { type B, type Block, cut, mesh, part, run } from './boxes';
 import { drilled } from './mateents';
 import { boxTris } from './sizeents';
-import { vffOf } from './twowriters';
+import { type V, vffOf } from './twowriters';
 
 const [W, D, H, S] = [600, 400, 700, 18];
 /** 온 장을 세운 축으로 돌려 놓는다 */
@@ -122,6 +122,19 @@ describe('604차: 파고든 부품과 떠 있는 부품', () => {
     const { solids } = look(parts);
     const { groups } = run(meetAll(solids, 3));
     expect([groups.map((g) => g.length).sort(), nearest(solids, [4])]).toEqual([[1, 5], { to: 0, gap: expect.closeTo(6, 3) }]);
+  });
+  it('638차: 가늘고 긴 각재가 비스듬히 지나가도 파고든 것이다', () => {
+    // 823 × 361 × 347의 덩이를 18 × 18의 각재가 32°로 지나간다(함께 든 높이 18). 한 축의 칸은 그 사이마다 비껴가, 전에는 겹치지 않는다고 했다. 줄의 꼴은 온 자세를 돌려 흔든다
+    const spin = ([e, f]: readonly [number, number]): number[] => { const [a, b, c, d] = [Math.cos(e), Math.sin(e), Math.cos(f), Math.sin(f)]; return [a, -b, 0, c * b, c * a, -d, d * b, d * a, c]; };
+    const meet = (big: B, stick: B, deg: number, [x, y, z]: V, pose: readonly [number, number]): number => {
+      const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+      const put = turned(boxTris(stick), [c, -s, 0, s, c, 0, 0, 0, 1]).map((v, k) => v + [x, y, z][k % 3]!);
+      return overlap(turned(put, spin(pose)), turned(boxTris(big), spin(pose)))?.deep ?? 0;
+    };
+    const through = [meet([0, 0, 0, 823, 361, 347], [0, 0, 0, 714, 18, 18], 32, [-46.44235120037397, -1.8950099514510406, 2], [5.0550753376704, 5.54162468367332]), meet([0, 0, 0, 677, 331, 332], [0, 0, 0, 844, 18, 18], 38, [241.72425695618455, -52.35653725777843, 5], [4.25625820004207, 1.83957423076014])];
+    expect(through.map((v) => Math.abs(v - 18) < 0.5)).toEqual([true, true]);
+    // 덩이의 위에 1 mm 떠서 지나가면 아니다
+    expect(meet([0, 0, 0, 823, 361, 347], [0, 0, 0, 714, 18, 18], 32, [-46, -2, 348], [5.055, 5.5416])).toBe(0);
   });
 });
 

@@ -32,7 +32,7 @@ async function toPng(bmp: ImageBitmap): Promise<Uint8Array> {
 }
 
 /** 무늬 하나 → GLB에 넣을 그림. 앱이 여는 것과 같은 손질(색 바꾸기·투명 화소 재기 — 줄이지 않는다)이 안 되면 null */
-async function glbImage(t: Texture3d, info: SkpTextureInfo | undefined): Promise<GlbImage | null> {
+export async function glbImage(t: Texture3d, info: SkpTextureInfo | undefined): Promise<GlbImage | null> {
   // 무늬 하나만 든 장면으로 손질한다(그물이 없어 못 하면 그 장면에서 무늬만 빠진다)
   const one = { name: '', units: 'unknown', meshes: [], lines: [], textures: [t], meta: { textures: info ? [info] : [] } } satisfies Scene3d;
   if ((await prepareSceneTextures(one, Infinity, undefined, { swatches: false })).dropped) return null;

@@ -3,10 +3,11 @@
  *
  * - 면은 둘레 하나짜리(p)만 읽는다. 면을 나눈 조각이 같은 점을 두 번 지나거나 첫 꼭짓점에서 부채꼴로 나눈 넓이가 다르면 다르다고 한다
  * - 견주는 것: 놓인 자리마다의 이름, 꼭짓점의 자리, 재질마다의 넓이, 안팎을 가른 부피(면의 앞뒤가 뒤집히면 부호가 바뀐다), 속에 든 것의 수
+ * - 무늬(638차): 삼각형의 귀마다 그 자리의 무늬 좌표가 파일에도 있는지(한 장만큼 밀린 것은 같다)와, 넓이로 잰 무늬의 기울기의 합. 기울기는 어디서 나누든, 거울로 놓든 같다
  * - 견줄 값은 파일을 지을 때 이은 고리가 아니라 장면의 삼각형에서 바로 센다
  * - 일의 양: 파일의 글자 수와 놓인 자리마다의 꼭짓점
  */
-import { compose, type Dae, detOf, type Paint, SAME, type Taken } from './dae';
+import { compose, type Dae, detOf, type Paint, SAME, SLIP, type Taken } from './dae';
 import { cross, Weld } from './outline';
 import type { V3 } from './remesh';
 
@@ -43,14 +44,30 @@ const kids = (t: Tag | undefined, name: string): Tag[] => t?.kids.filter((x) => 
 const numbers = (s: string): number[] => { const l = s.trim().split(/\s+/).map(Number); if (l.some((v) => !Number.isFinite(v))) throw new Error('수가 아님'); return l; };
 
 /** 놓인 것 하나: 세계 좌표(인치)의 점과, 재질마다의 넓이, 부피 */
-export interface Placed { name: string; pts: V3[]; areas: Map<string, number>; /** 앞뒤를 가른 부피와, 면마다의 넓이 벡터의 합 */ volume: number; sum: V3; lines: number; /** 같은 점을 두 번 지나는 고리 */ knots: number; kids: Placed[] }
-interface Body { pts: V3[]; faces: { ring: number[]; symbol: string }[]; lines: number }
+export interface Placed { name: string; pts: V3[]; areas: Map<string, number>; /** 앞뒤를 가른 부피와, 면마다의 넓이 벡터의 합 */ volume: number; sum: V3; lines: number; /** 같은 점을 두 번 지나는 고리 */ knots: number; /** 무늬를 입힌 면의 귀(자리 · 좌표 · 재질)와, 재질마다 넓이를 곱한 기울기(u 셋, v 셋) */ prints: { p: V3; u: number; v: number; key: string }[]; slopes: Map<string, number[]>; kids: Placed[] }
+interface Body { pts: V3[]; faces: { ring: number[]; symbol: string; uv?: [number, number][] }[]; lines: number }
 
+/** 삼각형 하나의 무늬의 기울기 × 넓이를 더한다: ½ Σ uᵢ (n × 맞은편 변) */
+function slope(to: Map<string, number[]>, key: string, [a, b, c]: readonly [V3, V3, V3], uv: readonly (readonly [number, number])[]): void {
+  const less = (p: V3, q: V3): V3 => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+  const n = cross(less(b, a), less(c, a));
+  const long = Math.hypot(...n);
+  if (!(long > 0)) return;
+  let sum = to.get(key);
+  if (!sum) to.set(key, (sum = Array<number>(7).fill(0)));
+  const own = [0, 0, 0, 0, 0, 0];
+  [less(c, b), less(a, c), less(b, a)].forEach((e, i) => { const x = cross(n, e); for (let k = 0; k < 2; k++) for (let j = 0; j < 3; j++) own[3 * k + j]! += (uv[i]![k]! * x[j]!) / (2 * long); });
+  own.forEach((v, j) => (sum![j]! += v));
+  // 재는 허용: 더한 것들의 크기
+  sum[6]! += Math.hypot(...own);
+}
 /** 파일의 글 → 놓인 것들 */
-export function readDae(text: string): { meter: number; up: string; roots: Placed[]; paints: Map<string, { color: number[]; alpha: number }> } {
+export function readDae(text: string): { meter: number; up: string; roots: Placed[]; paints: Map<string, { color: number[]; alpha: number; pic?: string }> } {
   const doc = kid(readXml(text), 'COLLADA')!;
   const asset = kid(doc, 'asset')!;
-  const effects = new Map(kids(kid(doc, 'library_effects'), 'effect').map((e) => { const l = kid(kid(kid(e, 'profile_COMMON')!, 'technique')!, 'lambert')!; return [e.at.id!, { color: numbers(kid(kid(l, 'diffuse')!, 'color')!.text).slice(0, 3), alpha: kid(l, 'transparency') ? Number(kid(kid(l, 'transparency')!, 'float')!.text) : 1 }] as const; }));
+  const shots = new Map(kids(kid(doc, 'library_images'), 'image').map((m) => [m.at.id!, kid(m, 'init_from')!.text] as const));
+  const shotOf = (profile: Tag, sampler: string): string => { const param = (sid: string): Tag => kids(profile, 'newparam').find((x) => x.at.sid === sid)!; return shots.get(kid(kid(param(kid(kid(param(sampler), 'sampler2D')!, 'source')!.text), 'surface')!, 'init_from')!.text)!; };
+  const effects = new Map(kids(kid(doc, 'library_effects'), 'effect').map((e) => { const l = kid(kid(kid(e, 'profile_COMMON')!, 'technique')!, 'lambert')!; const skin = kid(kid(l, 'diffuse')!, 'texture'); return [e.at.id!, { ...(skin ? { color: [], pic: shotOf(kid(e, 'profile_COMMON')!, skin.at.texture!) } : { color: numbers(kid(kid(l, 'diffuse')!, 'color')!.text).slice(0, 3) }), alpha: kid(l, 'transparency') ? Number(kid(kid(l, 'transparency')!, 'float')!.text) : 1 }] as const; }));
   const materials = new Map(kids(kid(doc, 'library_materials'), 'material').map((m) => [m.at.id!, { name: m.at.name ?? '', ...effects.get(kid(m, 'instance_effect')!.at.url!.slice(1))! }] as const));
   const bodies = new Map<string, Body>();
   for (const g of kids(kid(doc, 'library_geometries'), 'geometry')) {
@@ -61,8 +78,11 @@ export function readDae(text: string): { meter: number; up: string; roots: Place
     const faces = kids(mesh, 'polygons').flatMap((p) => {
       const step = kids(p, 'input').length;
       const ring = (t: Tag): number[] => numbers(t.text).filter((_, k) => k % step === 0);
+      const coat = kids(p, 'input').find((x) => x.at.semantic === 'TEXCOORD');
+      const st = coat ? numbers(kid(kids(mesh, 'source').find((s) => `#${s.at.id}` === coat.at.source)!, 'float_array')!.text) : null;
+      const skin = (t: Tag): [number, number][] => numbers(t.text).filter((_, k) => k % step === Number(coat!.at.offset)).map((k) => { if (!(2 * k + 1 < st!.length)) throw new Error('없는 무늬 좌표'); return [st![2 * k]!, st![2 * k + 1]!]; });
       // 구멍 난 면(ph)은 적지 않는다: 있어도 읽지 않으니 넓이가 어긋난다
-      return kids(p, 'p').map((x) => ({ ring: ring(x), symbol: p.at.material ?? '' }));
+      return kids(p, 'p').map((x) => ({ ring: ring(x), symbol: p.at.material ?? '', ...(coat ? { uv: skin(x) } : {}) }));
     });
     if (faces.some((f) => f.ring.some((v) => !pts[v]))) throw new Error('없는 점');
     bodies.set(g.at.id!, { pts, faces, lines: kids(mesh, 'lines').reduce((n, l) => n + numbers(kid(l, 'p')!.text).length / 2, 0) });
@@ -73,7 +93,7 @@ export function readDae(text: string): { meter: number; up: string; roots: Place
     const M = kid(n, 'matrix');
     const m = M ? numbers(M.text) : null;
     const own = m ? compose(up, [m[0]!, m[4]!, m[8]!, m[1]!, m[5]!, m[9]!, m[2]!, m[6]!, m[10]!, m[3]!, m[7]!, m[11]!]) : up;
-    const out: Placed = { name: n.at.name ?? '', pts: [], areas: new Map(), volume: 0, sum: [0, 0, 0], lines: 0, knots: 0, kids: [] };
+    const out: Placed = { name: n.at.name ?? '', pts: [], areas: new Map(), volume: 0, sum: [0, 0, 0], lines: 0, knots: 0, prints: [], slopes: new Map(), kids: [] };
     for (const x of n.kids) {
       if (x.name === 'instance_geometry') {
         const b = bodies.get(x.at.url!.slice(1))!;
@@ -82,7 +102,7 @@ export function readDae(text: string): { meter: number; up: string; roots: Place
         const used = new Set<number>();
         const o = at[b.faces[0]?.ring[0] ?? 0]!;
         const sign = detOf(own) < 0 ? -1 : 1;
-        for (const { ring: l, symbol } of b.faces) {
+        for (const { ring: l, symbol, uv } of b.faces) {
           const s: V3 = [0, 0, 0];
           let size = 0;
           const p = at[l[0]!]!;
@@ -91,6 +111,10 @@ export function readDae(text: string): { meter: number; up: string; roots: Place
           for (const v of l) used.add(v);
           const key = symbol ? (bound.get(symbol) ?? '?') : '';
           out.areas.set(key, (out.areas.get(key) ?? 0) + size);
+          if (uv) {
+            l.forEach((v, k) => out.prints.push({ p: at[v]!, u: uv[k]![0], v: uv[k]![1], key }));
+            for (let k = 1; k + 1 < l.length; k++) slope(out.slopes, key, [at[l[0]!]!, at[l[k]!]!, at[l[k + 1]!]!], [uv[0]!, uv[k]!, uv[k + 1]!]);
+          }
           for (let c = 0; c < 3; c++) out.sum[c]! += sign * s[c]!;
           out.volume += (sign * ((p[0] - o[0]) * s[0] + (p[1] - o[1]) * s[1] + (p[2] - o[2]) * s[2])) / 3;
         }
@@ -110,9 +134,9 @@ export function readDae(text: string): { meter: number; up: string; roots: Place
 }
 
 /** 무엇이 다른가. name: 그 자리의 이름 */
-export interface Wrong { why: 'name' | 'tree' | 'points' | 'area' | 'volume' | 'paint' | 'unit'; name: string }
+export interface Wrong { why: 'name' | 'tree' | 'points' | 'area' | 'volume' | 'paint' | 'unit' | 'print'; name: string }
 /** 파일을 다시 풀어 장면의 삼각형과 견준다. 같으면 빈 목록 */
-export function proveDae({ text, roots, paints }: Pick<Dae, 'text' | 'roots' | 'paints'>, now: Taken, only?: ReadonlySet<number>): Wrong[] {
+export function proveDae({ text, roots, paints }: Pick<Dae, 'text' | 'roots' | 'paints'>, now: Taken, only?: ReadonlySet<number>, pics?: ReadonlyMap<string, { path: string }>): Wrong[] {
   let got: ReturnType<typeof readDae>;
   try {
     got = readDae(text);
@@ -121,9 +145,9 @@ export function proveDae({ text, roots, paints }: Pick<Dae, 'text' | 'roots' | '
   }
   const out: Wrong[] = [];
   if (got.meter !== 0.0254 || got.up !== 'Z_UP') out.push({ why: 'unit', name: '' });
-  for (const p of paints) { const q = got.paints.get(p.as); if (!q || p.color.some((v, c) => Math.abs(Math.min(1, Math.max(0, v)) - q.color[c]!) > 1e-6) || Math.abs(p.alpha - q.alpha) > 1e-6) out.push({ why: 'paint', name: p.name }); }
+  for (const p of paints) { const q = got.paints.get(p.as); if (!q || (p.pic === undefined ? p.color.some((v, c) => !(Math.abs(Math.min(1, Math.max(0, v)) - q.color[c]!) <= 1e-6)) : q.pic !== pics?.get(p.pic)?.path) || Math.abs(p.alpha - q.alpha) > 1e-6) out.push({ why: 'paint', name: p.name }); }
   /** 재질 → 파일에서의 이름 */
-  const named = (p: Paint | null): string => (p ? (paints.find((q) => q.name === p.name && q.alpha === p.alpha && q.color.every((v, c) => v === p.color[c]))?.as ?? '?') : '');
+  const named = (p: Paint | null): string => (p ? (paints.find((q) => q.name === p.name && q.pic === p.pic && q.alpha === p.alpha && q.color.every((v, c) => v === p.color[c]))?.as ?? '?') : '');
   const check = (w: Dae['roots'][number], p: Placed | undefined): void => {
     if (!p) { out.push({ why: 'tree', name: w.name }); return; }
     if (p.name !== w.name) out.push({ why: 'name', name: w.name });
@@ -135,6 +159,10 @@ export function proveDae({ text, roots, paints }: Pick<Dae, 'text' | 'roots' | '
     let [volume, area] = [0, 0];
     const sum: V3 = [0, 0, 0];
     const areas = new Map<string, number>();
+    const slopes: Placed['slopes'] = new Map();
+    const seats = new Map<number, Placed['prints']>();
+    for (const q of p.prints) { const k = theirs.id(q.p); const had = seats.get(k); if (had) had.push(q); else seats.set(k, [q]); }
+    let astray = false;
     for (let k = 0; k < t.length; k += 9) {
       const [a, b, c] = [0, 3, 6].map((x): V3 => [t[k + x]!, t[k + x + 1]!, t[k + x + 2]!]) as [V3, V3, V3];
       const s = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
@@ -146,7 +174,14 @@ export function proveDae({ text, roots, paints }: Pick<Dae, 'text' | 'roots' | '
       for (let c2 = 0; c2 < 3; c2++) sum[c2]! += s[c2]! / 2;
       const key = named(l!.paint[k / 9]!);
       areas.set(key, (areas.get(key) ?? 0) + v);
+      const uv = l!.uv?.get(k / 9);
+      if (!uv) continue;
+      const st = [0, 2, 4].map((x) => [uv[x]!, uv[x + 1]!] as const);
+      slope(slopes, key, [a, b, c], st);
+      const off = (x: number): number => Math.abs(x - Math.round(x));
+      astray ||= [a, b, c].some((q, i) => !seats.get(theirs.id(q, false))?.some((x) => x.key === key && off(x.u - st[i]![0]) < 2 * SLIP && off(x.v - st[i]![1]) < 2 * SLIP));
     }
+    if (astray || [...new Set([...slopes.keys(), ...p.slopes.keys()])].some((k) => { const [x, y] = [slopes.get(k), p.slopes.get(k)]; return !x || !y || x.slice(0, 6).some((v, c) => Math.abs(v - y[c]!) > 1e-3 * x[6]! + 4 * SLIP * Math.sqrt(area)); })) out.push({ why: 'print', name: w.name });
     for (const q of p.pts) theirs.id(q);
     const off = (x: Weld, y: Weld): boolean => x.p.some((q) => y.id(q, false) < 0);
     if (off(mine, theirs) || off(theirs, mine)) out.push({ why: 'points', name: w.name });

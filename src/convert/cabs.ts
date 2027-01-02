@@ -441,10 +441,11 @@ function dressed(scene: Scene3d, puts: readonly Put[], no: readonly Int32Array[]
     const real = row.filter((x): x is number => typeof x === 'number').map((k) => units[k]!);
     if (!real.length) continue;
     const side = sides[wall]!;
-    // 빈 자리는 가장 가까운 장의 앞줄과 밑을 따른다
+    // 빈 자리는 가장 가까운 장의 앞줄과 밑을 따른다. 638차: 왼쪽 끝끼리 재면 왼쪽 장의 폭에 따라 갈렸다. 장과의 틈으로 재고, 양쪽에 붙었으면 앞으로 더 나온 장을 따른다
     const l = row.map((x): FitUnit => {
       if (typeof x === 'number') return units[x]!;
-      const next = real.reduce((m, o) => (Math.abs(o.box.u0 - x[0]) < Math.abs(m.box.u0 - x[0]) ? o : m));
+      const off = (o: FitUnit): number => Math.max(0, o.box.u0 - x[0] - x[1], x[0] - o.box.u1);
+      const next = real.reduce((m, o) => { const d = off(o) - off(m); return d < -0.5 || (d < 0.5 && o.face > m.face + 0.5) ? o : m; });
       return { key: '', box: { ...next.box, u0: x[0], u1: x[0] + x[1] }, face: next.face, how: next.how, low: next.low, kicked: next.kicked };
     });
     const meet = touches && corner ? corner[high ? 'high' : 'low'] : null;

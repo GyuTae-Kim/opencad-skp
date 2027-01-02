@@ -44,6 +44,14 @@ describe('635차: 첫 꼭짓점에서 부채꼴로 나눠도 바른 고리', () 
     const b = fansOf(q.loops, [0, 1, 2, 0, 2, 3], q.at, 0.01);
     expect([harm(a, t.loops, t.at), a.flat().includes(1), harm(b, q.loops, q.at), b.map((r) => r[0]! % 2)]).toEqual([[], true, [], [1]]);
   });
+  it('638차: 세모로 나눈 셈이 변 위의 점을 건너뛰었으면 거기서 먼저 나눈 다음 대각선을 바꿔, 제 변에 붙는 꼭짓점이 없다', () => {
+    // 180 × 60인 판의 밑변에 처음 귀에서 0.4 떨어진 점(1)이 있고, 세모로 나눈 셈은 그 점을 모른다. 전에는 조각의 꼭짓점 하나가 제 변에서 0.0023에 있었다
+    const t = face([[0, 0], [0.4, 0], [180, 0], [180, 60], [0, 60]], [[42.1, 12.4], [27.1, 14.5], [34.3, 0.2], [42.5, 6.6]]);
+    const a = fansOf(t.loops, [2, 5, 6, 8, 5, 2, 2, 3, 4, 0, 2, 6, 7, 8, 2, 4, 0, 6, 7, 2, 4, 4, 6, 7], t.at, 0.01);
+    const off = ([x, y]: P2, [x0, y0]: P2, [x1, y1]: P2): number => { const [dx, dy] = [x1 - x0, y1 - y0]; const k = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - x0 - k * dx, y - y0 - k * dy); };
+    const near = a.flatMap((l) => l.flatMap((v) => l.flatMap((p, k) => { const q = l[(k + 1) % l.length]!; return v === p || v === q ? [] : [off(t.at(v), t.at(p), t.at(q))]; })));
+    expect([harm(a, t.loops, t.at), near.filter((d) => d < 0.1)]).toEqual([[], []]);
+  });
   it('귀가 맞닿은 두 구멍도 같은 점을 두 번 지나지 않는 조각이 된다', () => {
     // 30 × 30의 가운데 점(15, 15)에서 두 구멍 (5 ~ 15)²과 (15 ~ 25)²이 만난다
     const p: P2[] = [[0, 0], [30, 0], [30, 30], [0, 30], [5, 5], [15, 5], [15, 15], [5, 15], [25, 15], [25, 25], [15, 25]];
