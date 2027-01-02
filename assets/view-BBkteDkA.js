@@ -1,0 +1,2 @@
+import{a as s,y as o}from"./camera-DzYdg9Xp.js";function f(t,e,a){if(!(e>0)||!(a>0)||Math.abs(e-a)<.5)return t;const i=2*t.distance*Math.tan(t.fovY/2)/e,r=(e-a)/2*i,n=s(t).up;return{...t,distance:t.distance*a/e,target:[t.target[0]+n[0]*r,t.target[1]+n[1]*r,t.target[2]+n[2]*r]}}function g(t,e,a){return o(t,e,a>0&&Number.isFinite(a)?a:1)}export{g as c,f as k};
+//# sourceMappingURL=view-BBkteDkA.js.map

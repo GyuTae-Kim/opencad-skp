@@ -1,0 +1,2 @@
+const m=e=>typeof e=="number"&&Number.isInteger(e)&&e>=0&&e<=73e3,y=e=>[e.due??0,e.ready??0,e.from??0];function c(e){const[r,a,n]=Array.isArray(e)?e:[],t=i=>m(i)&&i>0?i:void 0,[o,s,d]=[t(r),t(a),t(n)];return o||s||d?{...o?{due:o}:{},...s?{ready:s}:{},...d?{from:d}:{}}:null}const f=new Map;function u(e,r,a={dateStyle:"full"}){const n=`${r} ${JSON.stringify(a)}`;let t=f.get(n);return t||f.set(n,t=new Intl.DateTimeFormat(r||void 0,{...a,timeZone:"UTC"})),t.format(new Date(e*864e5))}export{u as d,m as i,y as p,c as r};
+//# sourceMappingURL=leaddates-gL8WQech.js.map
